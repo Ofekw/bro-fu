@@ -26,9 +26,11 @@ func _ticks(count: int) -> void:
 
 
 func _run() -> void:
+	_aim_and_fire()
+	_off_axis()
 	_fresh_game()
 	_key(KEY_F)
-	_key(KEY_K)
+	_pad(9, JOY_BUTTON_A)
 	_opening_input()
 	_opening_chord()
 	_countdown_focus()
@@ -36,7 +38,7 @@ func _run() -> void:
 	game.next_seed = 424242
 	_key(KEY_ENTER)
 	if game.series == null or game.series.mode != Series.Mode.SLAYER:
-		_fail("Keyboard lobby must launch selected mode")
+		_fail("The mixed lobby must launch the selected mode")
 		quit(1)
 		return
 	var first := game.series
@@ -79,8 +81,86 @@ func _run() -> void:
 	quit(failures)
 
 
+func _aim_and_fire() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	var devices := [7, 2, 11]
+	for device: int in devices:
+		_pad(device, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	var directions := [Vector2(4, -3), Vector2(-2, 3), Vector2(-5, -2), Vector2(0, 1)]
+	var mouse := InputEventMouseButton.new()
+	mouse.position = bout.fighters[0].center() + directions[0] * 41
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	root.push_input(mouse, true)
+	for i: int in devices.size():
+		var aim: Vector2 = directions[i + 1].normalized()
+		_axis(devices[i], JOY_AXIS_RIGHT_Y, aim.y)
+		_axis(devices[i], JOY_AXIS_RIGHT_X, aim.x)
+		_axis(devices[i], JOY_AXIS_TRIGGER_RIGHT, 0.86)
+	_ticks(1)
+	if bout.pulses.size() != 4:
+		_fail("Left click and three simultaneous trigger squeezes must fire four independent shots")
+		return
+	for i: int in 4:
+		var shot := bout.pulses[i]
+		if shot.caster.id != i or not shot.velocity.normalized().is_equal_approx(directions[i].normalized()):
+			_fail("P%d's shot steered away from the chosen angle" % (i + 1))
+		if shot.caster.ammo != 0:
+			_fail("Firing must spend the only shot")
+	var extra := []
+	bout.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind == &"cast":
+			extra.append(id)
+	)
+	for i: int in 75:
+		_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.54 if i % 2 else 0.60)
+		_pad(2, JOY_BUTTON_X)
+		_ticks(1)
+	if not extra.is_empty():
+		_fail("Held, noisy or mashed controls cannot repeat a spent shot: %s" % [extra])
+
+
+func _off_axis() -> void:
+	for pad: bool in [false, true]:
+		for miss: bool in [true, false]:
+			_fresh_game()
+			game.next_seed = 108
+			_key(KEY_F)
+			for device: int in [7, 2, 11]:
+				_pad(device, JOY_BUTTON_X)
+			_key(KEY_TAB)
+			_key(KEY_ENTER)
+			_ticks(68)
+			var crew := game.series.fighters
+			var source := crew[1 if pad else 0]
+			var target := crew[2 if pad else 3]
+			var at := target.center() + Vector2.DOWN * (94 if miss else 0)
+			if pad:
+				var direction := source.center().direction_to(at)
+				_axis(7, JOY_AXIS_RIGHT_X, direction.x)
+				_axis(7, JOY_AXIS_RIGHT_Y, direction.y)
+				_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
+			else:
+				_click(at)
+			_ticks(60)
+			if source.ammo != 0 or (target.hp > 0) != miss or target.ko_by != (-1 if miss else source.id):
+				_fail("Free aim should hit only on the chosen line, pad=%s miss=%s" % [pad, miss])
+
+
+func _opening_action(action: int) -> void:
+	if action == Controls.ATTACK:
+		_click(Vector2(628, 242))
+	else:
+		_key(KEY_W if action == Controls.JUMP else KEY_G)
+
+
 func _opening_input() -> void:
-	for code: Key in [KEY_W, KEY_G, KEY_F]:
+	for action: int in [Controls.JUMP, Controls.DODGE, Controls.ATTACK]:
 		for lead: int in [1, 3, 6, 18]:
 			_press(KEY_D, true)
 			_key(KEY_ENTER)
@@ -91,10 +171,10 @@ func _opening_input() -> void:
 			)
 			for frame: int in 69:
 				if frame == 67 - lead:
-					_key(code)
+					_opening_action(action)
 				game.tick(1.0 / 60)
 			if (actions.size() == 1) != (lead <= 6):
-				_fail("GO buffer for %s with %d frames lead: %s" % [OS.get_keycode_string(code), lead, actions])
+				_fail("GO buffer for action %d with %d frames lead: %s" % [action, lead, actions])
 			var player := game.series.fighters[0]
 			if player.pos.x <= game.series.arena.spawns[0].x:
 				_fail("Direction held before Enter must carry into play")
@@ -109,7 +189,7 @@ func _opening_input() -> void:
 
 
 func _opening_chord() -> void:
-	for first: Key in [KEY_F, KEY_G]:
+	for first: int in [Controls.ATTACK, Controls.DODGE]:
 		game.next_seed = 108
 		_key(KEY_ENTER)
 		var events := []
@@ -119,9 +199,9 @@ func _opening_chord() -> void:
 		)
 		for frame: int in range(1, 92):
 			if frame == 65:
-				_key(first)
+				_opening_action(first)
 			if frame == 66:
-				_key(KEY_F if first == KEY_G else KEY_G)
+				_opening_action(Controls.ATTACK if first == Controls.DODGE else Controls.DODGE)
 			game.tick(1.0 / 60)
 		if events != [&"dash", &"cast"]:
 			_fail("Adjacent GO inputs must dash then counter once, got %s" % [events])
@@ -136,7 +216,7 @@ func _countdown_focus() -> void:
 	_ticks(64)
 	_press(KEY_D, true)
 	_key(KEY_G)
-	_key(KEY_F)
+	_click(Vector2(700, 410))
 	_ticks(1)
 	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	if not game.paused or game.controls.seats[0].move_axis() != 0:
@@ -154,7 +234,7 @@ func _countdown_focus() -> void:
 
 
 func _mixed_seats() -> void:
-	_key(KEY_L)
+	_pad(9, JOY_BUTTON_B)
 	_pad(4, JOY_BUTTON_X)
 	_key(KEY_C)
 	_pad(4, JOY_BUTTON_RIGHT_SHOULDER)
@@ -167,11 +247,11 @@ func _mixed_seats() -> void:
 		if actor >= 2:
 			observed[kind] = true
 	)
-	for tick: int in 650:
+	for tick: int in 2050:
 		game.tick(1.0 / 60)
-		if match_now.scores.max() > 0:
+		if match_now.phase == Series.Phase.RESULT or (observed.has(&"pickup") and (observed.has(&"hit") or observed.has(&"ko"))):
 			break
-	if not observed.has(&"cast") or not observed.has(&"pickup") or not observed.has(&"hit"):
+	if not observed.has(&"cast") or not observed.has(&"pickup") or not (observed.has(&"hit") or observed.has(&"ko")):
 		_fail("CPU players must navigate, transform and compete using the actual moves")
 	var hp := player.hp
 	var score := match_now.scores.duplicate()
@@ -207,13 +287,13 @@ func _opening_drop() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(3, JOY_BUTTON_A)
-	_key(KEY_K)
+	_pad(5, JOY_BUTTON_A)
 	_pad(7, JOY_BUTTON_A)
 	_key(KEY_ENTER)
 	_press(KEY_S, true)
 	_ticks(64)
 	_pad(3, JOY_BUTTON_DPAD_DOWN)
-	_key(KEY_DOWN)
+	_pad(5, JOY_BUTTON_DPAD_DOWN)
 	_axis(7, JOY_AXIS_LEFT_Y, 0.71)
 	_axis(7, JOY_AXIS_LEFT_X, 0.71)
 	_ticks(4)
@@ -233,7 +313,7 @@ func _opening_drop() -> void:
 		return
 	_ticks(44)
 	_axis(3, JOY_AXIS_LEFT_Y, 0.9)
-	_key(KEY_DOWN)
+	_pad(5, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_ticks(1)
 	Input.joy_connection_changed.emit(7, false)
@@ -327,11 +407,11 @@ func _analog_drop() -> void:
 		_fail("Reusing a disconnected device ID must not inherit its stick")
 	_fresh_game()
 	_key(KEY_F)
-	_key(KEY_K)
+	_pad(5, JOY_BUTTON_A)
 	_key(KEY_ENTER)
 	_ticks(68)
 	_key(KEY_S)
-	_key(KEY_DOWN)
+	_pad(5, JOY_BUTTON_DPAD_DOWN)
 	_ticks(1)
 	if game.series.fighters[0].ground or game.series.fighters[1].ground:
 		_fail("Analog filtering must not cancel keyboard Drop taps")
@@ -388,7 +468,7 @@ func _queued_handoff() -> void:
 				actions[actor].append(kind)
 		)
 		_key(KEY_G)
-		_key(KEY_F)
+		_click(Vector2(730, 396))
 		_key(KEY_W)
 		_pad(0, JOY_BUTTON_B)
 		_pad(0, JOY_BUTTON_X)
@@ -412,7 +492,8 @@ func _queued_handoff() -> void:
 			_pad(0, JOY_BUTTON_A)
 		_key(KEY_ENTER)
 		_ticks(30)
-		var kept := [&"jump", &"cast"]
+		# The dash leaves this short roof, so the queued jump spends the air jump.
+		var kept := [&"flip", &"cast"]
 		var first := [] if change in ["swap", "reclaim"] else kept
 		var second := [] if change == "disconnect" else kept
 		if actions != [first, second] or game.controls.seats[0].source != (8 if change == "swap" else Controls.WASD) or game.controls.seats[1].source != 0:
@@ -424,7 +505,7 @@ func _cpu_handoff() -> void:
 		_fresh_game()
 		game.next_seed = 108
 		_key(KEY_C)
-		_key(KEY_K)
+		_pad(5, JOY_BUTTON_A)
 		_key(KEY_ENTER)
 		var jumps := []
 		game.series.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
@@ -464,7 +545,7 @@ func _pause_guard() -> void:
 		_fresh_game()
 		game.next_seed = seed_key
 		_key(KEY_F)
-		_key(KEY_K)
+		_pad(9, JOY_BUTTON_A)
 		_key(KEY_C)
 		_pad(0, JOY_BUTTON_A)
 		_key(KEY_TAB)
@@ -485,7 +566,7 @@ func _pause_guard() -> void:
 			_press(KEY_G, true)
 			for frame: int in 16:
 				if frame in [0, 1, 5, 10, 15]:
-					_key(KEY_L)
+					_pad(9, JOY_BUTTON_B)
 					_pad(0, JOY_BUTTON_B)
 				if frame == 15:
 					_pad(0, JOY_BUTTON_BACK)
@@ -494,17 +575,17 @@ func _pause_guard() -> void:
 			_press(KEY_G, false)
 			var slots := game.controls.seats
 			var fourth := Controls.CPU if cause == "disconnect" else 0
-			if not game.paused or not game.series or slots[0].source != Controls.WASD or slots[1].source != Controls.ARROWS or slots[3].source != fourth:
+			if not game.paused or not game.series or slots[0].source != Controls.WASD or slots[1].source != 9 or slots[3].source != fourth:
 				_fail("Early Dodge/Back lost a fighter or exited during " + cause)
 				return
-			_key(KEY_L)
+			_pad(9, JOY_BUTTON_B)
 			if slots[1].source != Controls.CPU:
 				_fail("A fresh post-guard Dodge should yield P2")
-			_key(KEY_K)
+			_pad(9, JOY_BUTTON_A)
 			if cause == "disconnect":
 				_pad(0, JOY_BUTTON_X)
 			_key(KEY_ENTER)
-			if game.paused or slots[1].source != Controls.ARROWS or slots[3].source != 0:
+			if game.paused or slots[1].source != 9 or slots[3].source != 0:
 				_fail("Deliberate handoff and reclaim must preserve P2 and P4")
 			_ticks(12)
 
@@ -527,8 +608,8 @@ func _fresh_cpus() -> void:
 					if game.controls.seats[body.id].held or body.pos != bout.arena.spawns[body.id] or not bout.pulses.is_empty():
 						_fail("Seed %d map %d: CPU must react anew, not replay old commands" % [seed_key, bout.map])
 						return
-		if bout.phase != Series.Phase.DONE or bout.map != 7:
-			_fail("CPU series failed to complete")
+		if bout.phase != Series.Phase.DONE or bout.map != 7 or bout.scores.max() == 0:
+			_fail("CPU series failed to complete with credited KOs")
 
 
 func _axis(device: int, axis: JoyAxis, value: float) -> void:
@@ -537,6 +618,15 @@ func _axis(device: int, axis: JoyAxis, value: float) -> void:
 	motion.axis = axis
 	motion.axis_value = value
 	root.push_input(motion, true)
+
+
+func _click(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = at
+		click.pressed = down
+		root.push_input(click, true)
 
 
 func _pad(device: int, button: JoyButton) -> void:

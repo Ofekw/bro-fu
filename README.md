@@ -2,29 +2,42 @@
 
 One vacancy, four superheroes, no paid time off. A single-screen local PvP platform game for Windows x64, built with Godot 4.8 and typed GDScript. The pixel art, synth sounds, heroes and rooftop arenas are original and generated in the game. Expect exaggerated pixel blood and flying robot parts.
 
+**One shot each. One clean hit knocks you out.** Aim independently of movement. The first prize buys one shield; after that, fight over reloads. Run off either edge or fall through the city and come back on the opposite side. Shots wrap too.
+
 ## Clock in
 
-Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F**, **K**, or **A/X** on a gamepad to join. Your numbered card lights up. Press Join again in the lobby or pause to **find your card** without moving the gold selector.
+Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F** to join with keyboard and mouse or **A/X** on a gamepad. Your numbered card lights up. Press Join again in the lobby or pause to **find your card** without moving the gold selector. Use one keyboard and mouse plus up to three pads, or up to four pads.
 
-Before joining, move the gold seat selector with **Left/Right**, **A/D**, or **D-pad Left/Right**. The stick moves your fighter, not the selector. With four seats filled, **P1 + P3** face **P2 + P4**. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / L / pad B** leaves your own slot. A solo player can press **F**, then **C** three times for a full 2v2.
+Choose a seat with **A/D** or **D-pad Left/Right**. The stick moves your fighter, not the gold selector. With four seats filled, **P1 + P3** face **P2 + P4**. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / pad B** leaves your own slot.
 
-**Sharing one keyboard?** From an empty lobby, press **F, C, K, C, Enter** to team up as WASD and arrows against two CPUs. **F, K, C, C, Enter** puts you on opposite teams with a CPU partner each. Teams lock at the start, even if you pause to swap pilots.
+**Quick start:** From an empty lobby, press **F, C, Enter** to duel a CPU, or **F, C, C, C, Enter** to play 2v2. With a friend, use **F, C, pad A, C, Enter** to team up against two CPUs. Use **F, pad A, C, C, Enter** to face each other with a CPU partner each. Teams lock at the start, even if you pause to swap pilots.
 
 **Tab / pad Y** switches modes. **Enter / Start** begins a match, skips a settled round result, or rematches with the same seats. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** toggles sound.
 
-| Controls | Move | Jump | Drop through | Attack | Dash |
-|---|---|---|---|---|---|
-| Keyboard F | A / D | W | S | F | G |
-| Keyboard K | Left / Right | Up | Down | K | L |
-| Gamepad | Left stick / D-pad | A | Down | X | B |
+| Controls | Move | Jump | Drop through | Aim | Shoot | Dash |
+|---|---|---|---|---|---|---|
+| Keyboard + mouse | A / D | W | S | Mouse | Left click | G or Shift |
+| Gamepad | Left stick / D-pad | A | Down | Right stick | RT / R2 or X | B |
 
-Pad buttons use Xbox positions: south jumps, west attacks, east dashes. Push the stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. Holding D-pad Left or Right overrides the stick, even when taking a seat. Release to steer with the stick again. Use four pads or two keyboard layouts plus two pads. Some physical keyboards limit simultaneous keys.
+Pad buttons use Xbox positions: south jumps, east dashes and west is an alternate shot. Push the left stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. D-pad Left or Right overrides the stick until released.
 
-In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash** button to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; a returning player gets their old seat first if still CPU-controlled. If the controller reconnects as a new device, select the seat manually. Pausing preserves queued jumps and counters. Switching pilots cancels those inputs but keeps health, team and score.
+In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; a returning player gets their old seat first if still CPU-controlled. If the controller reconnects as a new device, select the seat manually. Switching pilots clears queued inputs but keeps the same fighter, team and score.
+
+## Make it count
+
+**Aim the colored crosshair.** Your mouse points from your fighter toward the cursor. On a pad, aim with the right stick, then keep aiming or let it center to keep your last direction. There's no auto-aim. Lead a moving rival or point out of the arena for a wrap shot. A filled crosshair means you're ready; a hollow one means you can't fire yet.
+
+**Click or squeeze once.** You start each map unshielded with one straight Temp shot. Even a multi-pulse attack spends just that one shot. Release and press again after reloading. Holding fire or pressing while empty won't spend the next charge.
+
+**Chase the one prize.** The first gold **SHIELD** charges in the middle. It gives one hit of protection, a new form and a full shot, never two. The gold ring breaks into sparks instead of a KO. You're briefly safe, and the rest of that same attack can't finish you off, even on its return.
+
+**Missed?** Look for **+SHOT** on the next central roof. Only an empty fighter can take it. It grants a new form and one shot, not another shield. The strip fills in five seconds, or speeds up if everyone runs dry. There's no passive reload.
+
+**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. Gold diamonds and a rising chime mean you got a shot back and the dash bar under your number refills sooner. A regular white-ring block still stops the pulse, even for someone behind you. If two guards meet the same hit at the same point, the newer dash takes it.
 
 ## One life per map
 
-- Two seats duel. Three play free-for-all, rotating through the left roof, right roof and bridge each map. All three face an equally close first pickup; the bridge player approaches the center from either side. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
+- Two seats duel. Three play free-for-all, rotating through the high left roof, high right roof and lower bridge each map. All three starts are equally far from the opening prize. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
 - The last side standing ends the map. Eliminations on the same tick count together. **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid awards no kills. In 2v2 Slayer, **KO BY P1** on your card means P1 scored, even if their cast landed after they went out. A grid KO just says **OUT**.
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
 - Each round opens a new mirrored map. A district can appear twice in a row, never three times. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The six-digit seed at bottom right identifies the layout for that player count.
@@ -32,49 +45,47 @@ In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash**
 
 The final timecard shows **total KOs across all seven maps** or **survival points**. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 
-When the two white lights meet, the strip turns gold for the last tenth of a second before **GO**. Tap Jump, Drop, Attack or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
+When the two white lights meet, the strip turns gold for the last tenth of a second before **GO**. Tap Jump, Drop, Shoot or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
 
-Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Hold toward a nearby rail and press Jump and Dash together for a diagonal escape, even from the floor. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
+Tap Jump for a short hop, hold to climb or jump again in the air. The striped posts on the low roofs are kick rails. Hold toward one and jump to kick away, or press Jump and Dash together for a diagonal escape. Away from a rail, pressing Jump during a dash queues a hop or an available air jump for the exit. With a shot ready, tap Shoot in the ring to counter on the way out.
 
-Dash on the ground or in air. The white ring consumes incoming hits, even ones headed for a teammate behind you. If two guards meet the same hit at the same point, the newer dash takes it. Dash just before impact for **gold diamonds and a rising chime**: the bar under your number refills sooner. Tap Attack in the ring to queue a counter if the cast is ready at or shortly after the exit, or hold to cast repeatedly. Face a rival to angle a cast toward them. The **Temp** already has a usable attack.
+### Read the prize
 
-### Read the kiosks
-
-Touch a diamond to transform until another pickup or the next map. Each arena offers three mirrored choices from **240** combinations. The icon tells the hero. The small mark underneath tells the pattern; its name also appears during the countdown. The HUD shows your equipped pattern and effect. Each hero keeps a distinct cast sound across all variants, like Skip Ad's three blips or Cashback's double chime.
+Each map cycles through three forms from **240** combinations, one prize at a time. Your form lasts until another pickup or the next map. The icon tells the hero. The small mark underneath tells the pattern. The HUD shows your equipped pattern and effect. Each hero keeps a distinct cast sound across all variants, like Skip Ad's three blips or Cashback's double chime.
 
 | Mark | Pattern | What to expect |
 |---|---|---|
-| Solid gold diamond | Heavy | One double-strength cast |
+| Solid gold diamond | Heavy | One extra-wide pulse |
 | Three rays | Fan | Immediate wide coverage |
 | Two dots | Echo | A delayed repeat from the same spot |
 | Outward arrows joined by a line | Back | Front and rear at once |
-| Three bars | Stack | Three staggered lanes, slower recovery, at most two hits per rival |
+| Three bars | Stack | Three staggered lanes, slower recovery |
 | Inward arrows around a white dot | Pincer | A second pulse closes in from ahead |
 
-**Spin Doc** throws a returning disc; catching the current main disc trims dash and cast recovery. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. **Buzz CEO** curves after nearby rivals. **Cashback** bounces off roofs. **Orb Boss** circles before release. **Late Fee** marks a future pulse; get out before the ring fills. Effects push away from the caster, pull inward, lift the target, frost their movement or grant the caster haste.
+**Spin Doc** throws a returning disc; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off roofs. **Orb Boss** circles before release. **Late Fee** marks a future pulse; get out before the ring fills. Shield-breaking hits can push, pull, lift or frost the target. Haste speeds up the caster on contact.
 
 ## Reproducible playtests
 
 From the repository root in PowerShell, point `$godot` at the Godot 4.8 console executable. These runs load `game\main.tscn`, send ordinary viewport input events and advance the same 60 Hz game tick as the release. The driver does not supply replacement combat, scores or CPU logic. No editor or asset import is needed. Each headless process can run independently without desktop focus. Give concurrent processes separate `--log-file` paths if saving engine logs.
 
 ```powershell
-& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=rush,kite,guard,rush
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=rush,kite,guard,rush --mixed
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=424242 --mode=last --seats=rush,guard,cpu,cpu --mixed --detail
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=2 --mode=last --seats=surge,surge,surge --seconds=38
 ```
 
-Use two to four comma-separated seats. `cpu` uses the shipping CPU. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase, counter, retreat, chain wall kicks into dashes or take the starting kiosk and hold fire. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads; `--mixed` uses the F and K layouts for the first two non-CPU positions if they occupy P1 and P2. The first kiosk pair on seeds 0 through 239 covers every variant in order (try 0 for Heavy Spin Doc, 19 for Echo Skip Ad, 32 for Stack Spin Doc and 47 for Pincer Late Fee).
+Use two to four comma-separated seats. `cpu` uses the shipping CPU. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU. The opening prize on seeds 0 through 239 covers every variant in order (try 0 for Heavy Spin Doc, 19 for Echo Skip Ad, 32 for Stack Spin Doc and 47 for Pincer Late Fee).
 
-For precise inputs, `tape` changes its held buttons at each `frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S` mean left, right, jump, fire, dash and drop; an empty button field releases everything. Example: run toward the first pickup, jump, dash and counter.
+For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S` mean left, right, jump, fire, dash and drop; an empty button field releases everything. `--aim=frame:seat:x:y` sets an absolute 1280 by 720 mouse position for mixed P1, or right-stick components from -1 to 1 for a pad. Positive Y points down. Example: shoot diagonally across the arena with P1 and straight up with P2 on the first playable tick.
 
 ```powershell
-& $godot --headless --path . --script .\tests\drive.gd -- --seed=0 --mode=last --seats=tape,cpu --moves=69:1:RF,86:1:RJF,103:1:RFD,116:1:F,160:1: --seconds=8 --detail
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266,69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
 ```
 
-Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes casts, pickups, hits and movement events. A `perfect` is also counted in `absorb`; `GRID` has no attacker. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
+Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. `GRID` has no attacker. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
 
 ```powershell
-& $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=1237 "--capture=$PWD\action.png"
+& $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.png"
 ```
 
 ## Build and check

@@ -7,14 +7,14 @@ enum Effect { PUSH, PULL, LIFT, FROST, HASTE }
 const HEROES := ["TEMP", "SPIN DOC", "HYPE MAN", "TAX COMET", "SKIP AD", "BUZZ CEO", "CASHBACK", "ORB BOSS", "LATE FEE"]
 const PATTERNS := ["HEAVY", "FAN", "ECHO", "BACK", "STACK", "PINCER"]
 const EFFECTS := ["PUSH", "PULL", "LIFT", "FROST", "HASTE"]
-const INTERVALS := [0.30, 0.62, 0.52, 0.61, 0.46, 0.66, 0.51, 0.58, 0.59]
+const INTERVALS := [0.74, 0.90, 0.84, 0.90, 0.72, 0.96, 0.78, 0.92, 0.87]
 const FAMILIES := 8
 const BAND := FAMILIES * 6
 const COUNT := BAND * 5
 
 
 static func for_map(map_seed: int) -> Array[int]:
-	# Consecutive seeds expose every opening form. The other two pairs draw
+	# Consecutive seeds expose every opening form. The two refills draw
 	# each trait without replacement on a stream independent of the terrain.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = map_seed ^ 0x7B015

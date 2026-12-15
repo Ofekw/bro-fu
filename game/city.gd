@@ -6,6 +6,7 @@ const SHADE := Color("0e1023")
 const GLASS := Color("233251")
 const DAWN := Color("f07186")
 const SIGNAL := Color("42b8cb")
+const RIMS := [Color("e8639b"), Color("f88359"), Color("32d7c7")]
 
 var key := 0
 var route := Arena.Route.STAIRS
@@ -30,30 +31,37 @@ func _draw() -> void:
 
 func _sky(horizon: Color, west: Color, east: Color) -> void:
 	for y: int in range(0, 720, 4):
-		var sky := Color("090f27").lerp(horizon, smoothstep(0, 424, y))
+		var sky := Color("0c1030").lerp(horizon, snappedf(smoothstep(0, 354, y), 0.08))
 		box(0, y, 1280, 4, sky)
 	halo(Vector2(360, 290), 424, west)
 	halo(Vector2(890, 323), 505, east)
-	for i: int in 94:
-		var star := Vector2(_n(0, 1280), _n(0, 288))
-		box(star.x, star.y, 2, 2, Color(0.8, 0.8, 1, _rng.randf_range(0.12, 0.42)))
-	for i: int in 52:
-		var x := _n(-64, 1240)
-		var y := _n(78, 312)
-		for j: int in _n(2, 6):
-			box(x + _n(-62, 62), y + _n(-3, 3) * 3, _n(38, 196), _n(1, 4) * 2, Color("cc9ab20b"))
-	# Long searchlights behind the architecture, away from the play plane.
-	for x: float in [90, 786, 1114]:
-		var aim := x + _n(-200, 190)
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(x, 400), Vector2(aim - 46, 0), Vector2(aim + 46, 0),
-		]), Color("d3dcff08"))
+	for i: int in 90:
+		var star := Vector2(_n(0, 320), _n(22, 70)) * 4
+		var tint := Color(0.8, 0.8, 1, _rng.randf_range(0.12, 0.5))
+		if i % 14 == 0:
+			cross_at(star, 5, tint)
+		else:
+			box(star.x, star.y, 3, 3, tint)
+
+
+func _smog(light: Color, shade: Color) -> void:
+	for i: int in 22:
+		var x := _n(-38, 306) * 4
+		var y := _n(28, 75) * 4
+		var w := _n(16, 53) * 4
+		for j: int in _n(3, 6):
+			var dx := _n(-8, 6) * 4
+			box(x + dx, y + j * 4, w, 4, shade)
+		box(x + 12, y, w - 28, 4, light)
+		box(x + w, y + 8, _n(3, 12) * 4, 4, light)
+		box(x - 64, y + 16, _n(3, 9) * 4, 4, light)
 
 
 func _uptown() -> void:
-	var skies := [Color("69375f"), Color("553765"), Color("334260"), Color("603447")]
-	var horizon: Color = skies[key % skies.size()]
-	_sky(horizon, Color("395e985a"), Color("fb715134"))
+	var horizon := Color("a43a6d").lerp(Color("4c4798"), (key % 5) * 0.16)
+	_sky(horizon, Color("734cda75"), Color("f94f8946"))
+	_moon_clock(422, 186)
+	_smog(Color("ffa5ca3d"), Color("27183e6b"))
 	_skyline(0, 28, 55, Color("422e52"), horizon.darkened(0.14))
 	_skyline(1, 44, 100, Color("302742"), Color("253156"))
 	_skyline(2, 64, 138, Color("191b39"), Color("211d39"))
@@ -61,7 +69,7 @@ func _uptown() -> void:
 	_antenna(1048, 106)
 	_office(932, 196, 154, STEEL, GLASS, 3)
 	_office(1076, 262, 90, SHADE, STEEL, 3)
-	_box_sign(935, 230)
+	_box_sign(942, 158)
 	_office(-16, 232, 110, SHADE, STEEL, 3)
 	_office(1186, 140, 112, STEEL, GLASS, 3)
 	_neon_sign(1200, 191)
@@ -71,17 +79,39 @@ func _uptown() -> void:
 	_wire(Vector2(1090, 184), Vector2(1280, 92), 62, 2)
 
 
+func _moon_clock(x: int, y: int) -> void:
+	# The company has put the moon on the payroll.
+	halo(Vector2(x, y), 214, Color("eb8dff7a"))
+	for row: int in range(-19, 19):
+		var w := roundi(sqrt(361 - row * row)) * 4
+		var tint := Color("e18ac4").lerp(Color("814f98"), (row + 19) / 38.0)
+		box(x - w, y + row * 4, w * 2, 4, tint)
+		if w > 20:
+			box(x - w + 8, y + row * 4, w * 2 - 16, 4, Color("5b437d"))
+			box(x - w + 12, y + row * 4, w * 2 - 24, 4, tint.darkened(0.24))
+	for i: int in 12:
+		var v := Vector2.from_angle(i * TAU / 12.0)
+		var at := (v * 54).snapped(Vector2(4, 4))
+		box(x + at.x - 4, y + at.y - 4, 8, 8, Color("603773"))
+	for i: int in 10:
+		box(x + i * 4, y - (i >> 1) * 4 - 4, 8, 8, Color("3e295f"))
+	for i: int in 8:
+		box(x - (i >> 1) * 4 - 4, y - i * 4 - 4, 8, 8, Color("3e295f"))
+	box(x - 6, y - 6, 12, 12, Color("f092bb"))
+
+
 func _cut() -> void:
-	_sky(Color("6f3848"), Color("9c334332"), Color("f3703640"))
+	_sky(Color("bb4a54"), Color("9c334355"), Color("f3703654"))
 	# Two misregistered halves of the same artificial sunset.
-	halo(Vector2(927, 200), 310, Color("ff81474f"))
-	for y: int in range(-92, 92, 4):
-		var w := 4 * roundi(sqrt(92 * 92 - y * y) / 4.0)
-		var sun := Color("c67e56").lerp(Color("9b3d4b"), (y + 92) / 184.0)
+	halo(Vector2(852, 216), 368, Color("ff814785"))
+	for y: int in range(-104, 104, 4):
+		var w := 4 * roundi(sqrt(104 * 104 - y * y) / 4.0)
+		var sun := Color("f9b867").lerp(Color("cd455c"), (y + 104) / 208.0)
 		if y < -4:
-			box(917 - w, 200 + y, w * 2, 4, sun)
+			box(840 - w, 216 + y, w * 2, 4, sun)
 		elif y >= 4 and y % 16 != 0:
-			box(939 - w, 200 + y, w * 2, 4, sun)
+			box(864 - w, 216 + y, w * 2, 4, sun)
+	_smog(Color("ffb45948"), Color("67163354"))
 	_skyline(0, 54, 93, Color("582e48"), Color("69384d"))
 	_skyline(1, 60, 120, Color("3c233d"), Color("492843"))
 	_skyline(2, 92, 169, Color("211b34"), Color("291c33"))
@@ -105,10 +135,27 @@ func _cut() -> void:
 	text("PAY", 134, 188, 4, Color("e98760"), MID)
 	for y: int in range(143, 223, 4):
 		box(67, y, 114, 1, Color("30122a44"))
+	_wire(Vector2(202, 217), Vector2(560, 304), 38, 4)
+	_wire(Vector2(970, 271), Vector2(1212, 120), 48, 4)
+	_wire(Vector2(970, 271), Vector2(1212, 120), 68, 3)
+	for j: int in 3:
+		var x := 352 + 60 * j
+		var y := 180 + j * 28
+		box(x, y, 26, 336, SHADE)
+		box(x + 19, y + 12, 7, 212, Color("653049"))
+		for i: int in 3:
+			box(x, y + i * 20, 26, 8, Color("89324b"))
+		box(x - 5, y - 5, 36, 10, SHADE)
+		box(x - 2, y - 6, 30, 4, Color("d45d46"))
+		for i: int in range(7):
+			box(x - i * 8 - 4, y - 16 - i * 8, 24 + i * 8, 8, Color("28143180"))
 
 
 func _switchyard() -> void:
-	_sky(Color("226064"), Color("3ca79947"), Color("3090ad35"))
+	_sky(Color("218786"), Color("3ca79963"), Color("3183dc5f"))
+	_smog(Color("98e8d834"), Color("10234250"))
+	_turbine(458, 184, 7)
+	_turbine(794, 216, 11)
 	_skyline(0, 48, 91, Color("1a3b4c"), Color("1f5058"))
 	_skyline(1, 67, 111, Color("12253c"), Color("143544"))
 	_skyline(2, 88, 162, Color("10192e"), Color("112335"))
@@ -134,6 +181,24 @@ func _switchyard() -> void:
 	text("DELAYED", 1122, 214, 3, Color("cf9057"), MID)
 	_office(1190, 298, 110, SHADE, STEEL, 3)
 	_horizon_rail(524)
+
+
+func _turbine(x: int, y: int, tilt: int) -> void:
+	var c := Color("112441")
+	var light := Color("389496")
+	halo(Vector2(x, y), 207, Color("53e5c661"))
+	box(x - 8, y, 16, 262, c)
+	box(x + 4, y, 4, 189, light)
+	for i: int in 3:
+		var axis := Vector2.from_angle(i * TAU / 3.0 + tilt * 0.1)
+		for j: int in range(2, 24):
+			var p := (axis * (j * 4) + axis.orthogonal() * floorf(j * j / 40.0)).snapped(Vector2(4, 4))
+			var w := 12 if j < 15 else 8
+			box(x + p.x - 4, y + p.y - 4, w, w, c)
+			box(x + p.x - 4, y + p.y - 4, 4, 4, light if j < 20 else Color("dc735a"))
+	box(x - 12, y - 8, 24, 16, c)
+	box(x - 8, y - 12, 16, 24, c)
+	box(x - 4, y - 4, 8, 8, Color("ea8857"))
 
 
 func _crane() -> void:
@@ -212,10 +277,14 @@ func _skyline(depth: int, lo: int, hi: int, shadow: Color, lit: Color) -> void:
 
 
 func _office(x: int, y: int, w: int, facade: Color, edge: Color, depth: int) -> void:
+	var rim: Color = RIMS[route]
+	var lit := x + w - 4 if x < 640 else x
 	box(x, y, w, 720 - y, facade)
 	box(x, y, w * 0.2, 720 - y, edge)
 	box(x - 3, y - 4, w + 6, 6, facade.darkened(0.3))
-	box(x + 4, y - 7, w - 8, 3, edge)
+	box(x + 4, y - 7, w - 8, 3, edge.lerp(rim, 0.32))
+	box(lit, y, 4, 100, rim.darkened(0.39))
+	box(lit, y + 100, 4, 76, rim.darkened(0.59))
 	var stride := 6 + 2 * depth
 	var windows := [Color("345979"), Color("a65f80"), Color("887293"), Color("5962a0"), Color("ff9771")]
 	var line: Color = windows[_n(0, 3)]
@@ -227,7 +296,7 @@ func _office(x: int, y: int, w: int, facade: Color, edge: Color, depth: int) -> 
 			if _rng.randf() < 0.62:
 				continue
 			var c: Color = line if _rng.randf() < 0.84 else windows[_n(0, 4)]
-			box(k, j, stride - 5, _n(2, 5), facade.lerp(c, _rng.randf_range(0.27, 0.73)))
+			box(k, j, stride - 4, 4, facade.lerp(c, _rng.randf_range(0.27, 0.73)))
 	if depth == 3:
 		for k: int in range(x + 2, x + w, 27):
 			box(k, y + 4, 2, 560, Color("0b0f253e"))
@@ -311,11 +380,14 @@ func _horizon_rail(y: int) -> void:
 
 
 func _wire(start: Vector2, end: Vector2, sag: int, size: int) -> void:
-	var line := PackedVector2Array()
-	for i: int in 33:
-		var t := i / 32.0
-		line.append(start.lerp(end, t) + Vector2.DOWN * (sag * 4 * t * (1 - t)))
-	draw_polyline(line, SHADE, size)
+	var last := start
+	var count := ceili(start.distance_to(end) / 4)
+	for i: int in count:
+		var t := (i + 1.0) / count
+		var point := start.lerp(end, t) + Vector2.DOWN * (sag * 4 * t * (1 - t))
+		point = point.snapped(Vector2(4, 4))
+		box(last.x, minf(last.y, point.y), point.x - last.x + size, absf(point.y - last.y) + size, SHADE)
+		last = point
 
 
 func _foreground() -> void:
@@ -324,8 +396,11 @@ func _foreground() -> void:
 		var y := _n(560, 646)
 		var w := _n(74, 177)
 		box(x, y, w, 720 - y, SHADE)
+		var rim: Color = RIMS[route]
+		box(x, y, w, 4, rim.darkened(0.63))
 		for j: int in range(x + 6, x + w - 6, 18):
 			box(j, y + 6, 12, 34, STEEL)
+			box(j + 2, y + 11, 8, 5, rim.darkened(0.78))
 			box(j, y - 18, 2, 18, SHADE)
 		box(x + 4, y - 17, w - 11, 2, SHADE)
 		box(x + 8, y - 8, w - 16, 2, SHADE)

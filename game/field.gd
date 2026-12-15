@@ -3,10 +3,12 @@ extends "res://game/crew.gd"
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const City = preload("res://game/city.gd")
+const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Series = preload("res://game/series.gd")
 const DISTRICTS := ["UPTOWN", "THE CUT", "SWITCHYARD"]
+const STRIP := [Color("ff6893"), Color("ff915a"), Color("4ae6cb")]
 const TAG_SLOTS := [
 	Vector2(0, -39), Vector2(32, -39), Vector2(-32, -39),
 	Vector2(40, -18), Vector2(-40, -18), Vector2(40, 14), Vector2(-40, 14),
@@ -48,22 +50,23 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			debris.reset(value)
 			_flash = 0
 			_tag_slots.fill(0)
-		&"ko", &"hit":
-			var direction := 0.0
+		&"ko":
 			for player: Fighter in series.fighters:
-				if player.id == actor:
-					direction = signf(at.x - player.pos.x)
-			debris.burst(at, target, kind == &"ko", direction)
-			if kind == &"ko":
-				_tag_slots[target] = 0
-				_flash = 0.22
-				_point = at
+				if player.id == target:
+					debris.burst(at, target, player.impact)
+					break
+			_tag_slots[target] = 0
+			_flash = 0.22
+			_point = at
+		&"hit":
+			debris.sparks(at, GOLD, 26, 372)
+			debris.sparks(at, PAPER, 10, 206)
 		&"jump", &"flip", &"land", &"kick":
 			debris.sparks(at, PAINT[actor], 5, 125)
 		&"dash":
 			debris.sparks(at - Vector2(0, 16), PAINT[actor], 10, 244)
-		&"absorb", &"catch":
-			debris.sparks(at, GOLD, 19, 300)
+		&"absorb", &"catch", &"perfect":
+			debris.sparks(at, GOLD if kind == &"perfect" else PAPER, 16, 275)
 		&"pickup":
 			debris.sparks(at, FAMILY_INK[Powers.family(value)], 14, 230)
 		&"glass":
@@ -88,29 +91,68 @@ func _draw() -> void:
 		_platform(panel)
 	_grid()
 	debris.paint(self)
-	for pad: Arena.Pickup in series.arena.pickups:
-		_kiosk(pad)
 	if _flash > 0:
 		var f := _flash / 0.22
-		halo(_point, 125, Color(1, 0.1, 0.29, f * 0.56))
-		ring(_point, 14 + 50 * (1 - f), Color(1, 0.76, 0.62, f), 2)
+		for at: Vector2 in _images(_point, 80):
+			halo(at, 125, Color(1, 0.1, 0.29, f * 0.56))
+			ring(at, 14 + 50 * (1 - f), Color(1, 0.76, 0.62, f), 2)
+	_kiosk(series.arena.pickups[0])
 	var labels := _tethers()
 	for shot: Cast.Pulse in series.pulses:
-		_pulse(shot)
+		var reach := 354.0 if shot.family == Family.LAG else 105.0
+		for at: Vector2 in _images(shot.pos, reach):
+			_pulse(shot, at.round())
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			_fighter(body)
+			for at: Vector2 in _images(body.center(), 72):
+				_fighter(body, at.round())
+	for body: Fighter in series.fighters:
+		if body.hp > 0:
+			_reticle(body)
 	_tags(labels)
+	_trim()
+
+
+func _images(point: Vector2, reach: float) -> Array[Vector2]:
+	var copies: Array[Vector2] = [point]
+	if point.x < reach or point.x > Arena.WIDTH - reach:
+		copies.append(point + Vector2(Arena.WIDTH if point.x < reach else -Arena.WIDTH, 0))
+	var row := copies.size()
+	for i: int in row:
+		if point.y < Arena.TOP + reach:
+			copies.append(copies[i] + Vector2(0, Arena.HEIGHT))
+		if point.y > Arena.BOTTOM - reach:
+			copies.append(copies[i] - Vector2(0, Arena.HEIGHT))
+	return copies
+
+
+func _trim() -> void:
+	# Mask the ghost images exactly at the two vertical seams.
+	box(0, 0, 1280, Arena.TOP, Color("090b1d"))
+	box(0, Arena.BOTTOM, 1280, 24, Color("090b1d"))
+	text("BF // " + DISTRICTS[series.arena.route], 24, 701, 2, MUTED)
+	text("SEED  %06d" % series.arena.map_seed, 1254, 701, 2, MUTED, RIGHT)
+	for x: int in [350, 930]:
+		for row: int in 3:
+			box(x - 40, 703 + row * 4, 80, 2, Color("283350"))
+		for i: int in [-1, 1]:
+			for k: int in 4:
+				box(x + i * (10 - k * 3) - 2, 702 + k * 3, 4, 3, MINT)
 
 
 func _weather() -> void:
 	if city.route != Arena.Route.CANYON:
 		_train()
-	for i: int in 132:
-		var t := time * (170 + i % 4 * 48)
-		var y := fposmod(i * 131.0 + t, 724)
+	for i: int in 96:
+		var heat := city.route == Arena.Route.CANYON
+		var t := time * (34 if heat else 172 + i % 4 * 52)
+		var y := fposmod(i * 131.0 + (-t if heat else t), 724)
 		var x := fposmod(i * 307.0 - t * 0.24, 1280)
-		draw_line(Vector2(x, y), Vector2(x - 2, y + 8 + i % 6), Color("b6caff20"), 1)
+		if heat:
+			box(x, y, 3, 3, Color("ff956669"))
+		else:
+			box(x, y, 2, 6, Color("bedaff26"))
+			box(x - 2, y + 5, 2, 5, Color("bedaff18"))
 	if city.route == Arena.Route.STAIRS and fmod(time, 1.5) < 0.36:
 		halo(Vector2(1048, 54), 23, Color("ff3a6594"))
 
@@ -127,15 +169,27 @@ func _train() -> void:
 
 
 func _rails() -> void:
-	for x: int in [0, 1266]:
-		box(x, 94, 14, 585, INK)
-		box(x + 4, 96, 6, 574, Color("384265"))
-		for y: int in range(112, 661, 46):
-			box(x + 4, y, 6, 24, Color("8798b8"))
-			box(x + 6, y + 1, 2, 18, Color("b4f3f2"))
-			box(x, y - 2, 14, 3, Color("485574"))
-	for y: int in range(274, 594, 12):
-		box(637, y, 6, 5, Color("8fc7e23b"))
+	for rail: Vector2 in series.arena.rails:
+		var x := rail.x
+		var y := rail.y - Arena.RAIL_HEIGHT
+		box(x - 8, y, 16, Arena.RAIL_HEIGHT, INK)
+		box(x - 5, y + 4, 10, Arena.RAIL_HEIGHT - 4, Color("344069"))
+		box(x - 3, y + 4, 6, Arena.RAIL_HEIGHT - 4, Color("151c38"))
+		for k: int in 4:
+			box(x - 5, y + 11 + k * 18, 10, 7, Color("6783ae"))
+			box(x - 5, y + 11 + k * 18, 10, 3, Color("b1dcf4"))
+		box(x - 10, y, 20, 9, INK)
+		box(x - 7, y + 2, 14, 4, GOLD)
+		halo(Vector2(x, y), 25, Color("ffbe3460"))
+	for x: int in [8, 1272]:
+		var dir := 1 if x == 8 else -1
+		for y: int in [171, 370, 621]:
+			for k: int in 4:
+				box(x + k * dir * 2 - 2, y + k * 3, 4, 4, Color("97e4faac"))
+				box(x + k * dir * 2 - 2, y + 18 - k * 3, 4, 4, Color("97e4faac"))
+	for y: int in range(426, 594, 12):
+		box(624, y, 4, 6, Color("8fc7e257"))
+		box(652, y, 4, 6, Color("8fc7e257"))
 
 
 func _platform(p: Arena.Platform) -> void:
@@ -148,61 +202,75 @@ func _platform(p: Arena.Platform) -> void:
 		return
 	if p.kind == Arena.Kind.GLASS:
 		var warn := p.timer > 0 and int(time * 15) % 2 == 0
-		var tint := GOLD if warn else Color("9ad6ff")
-		box(x - 2, y - 2, w + 4, 14, Color("080d25af"))
+		var tint := GOLD if warn else Color("9ceaff")
+		box(x - 2, y - 2, w + 4, 17, Color("060920da"))
 		box(x, y, w, 3, tint)
-		box(x, y + 4, w, 7, Color(tint, 0.22))
-		for i: int in range(4, int(w) - 10, 18):
-			draw_line(Vector2(x + i, y + 10), Vector2(x + i + 7, y + 3), tint, 2)
+		box(x, y + 3, w, 10, Color(tint, 0.27))
+		box(x, y + 12, w, 2, Color(tint, 0.7))
+		for i: int in range(6, int(w) - 14, 24):
+			for k: int in 3:
+				box(x + i + k * 3, y + 9 - k * 3, 5, 3, Color(tint, 0.8))
+				box(x + i + k * 3 + 7, y + 9 - k * 3, 2, 3, Color(tint, 0.52))
 		for end: float in [x, x + w - 6]:
 			box(end, y - 1, 6, 15, tint)
 		if p.timer > 0:
-			box(x, y + 11, w * p.timer / Arena.GLASS_WARNING, 3, ROSE)
+			for i: int in range(14, int(w) - 12, 28):
+				box(x + i, y, 3, 6, INK)
+				box(x + i - 3, y + 5, 4, 4, INK)
+				box(x + i + 1, y + 9, 3, 5, INK)
+			box(x, y + 12, w * p.timer / Arena.GLASS_WARNING, 3, ROSE)
 		return
 	if p.kind == Arena.Kind.LIFT:
-		plate(x - 4, y - 2, w + 8, 24, INK)
+		box(x - 4, y - 2, w + 8, 24, INK)
 		box(x, y, w, 4, MINT)
 		box(x + 6, y + 6, w - 12, 13, Color("174753"))
 		var sign_y := 1 if p.pos.y > p.last_y else -1
 		for k: int in [-1, 0, 1]:
-			var a := p.pos.x + k * 23
-			var b := y + 12
-			draw_polyline(PackedVector2Array([Vector2(a - 6, b - sign_y * 3), Vector2(a, b + sign_y * 3),
-				Vector2(a + 6, b - sign_y * 3)]), MINT, 3)
+			for j: int in 3:
+				var a := p.pos.x + k * 23
+				var b := y + 11 + (j - 1) * 3 * sign_y
+				box(a - 8 + j * 3, b, 5, 3, MINT)
+				box(a + 3 - j * 3, b, 5, 3, MINT)
 		for tip: float in [x + 12, x + w - 12]:
+			box(tip - 7, y + 6, 14, 18, INK)
 			halo(Vector2(tip, y + 16), 29, Color("43fcec68"))
 			box(tip - 3, y + 9, 6, 7, PAPER)
+			box(tip - 4, y + 20, 8, 3, MINT)
 		return
-	var floor_panel := p == series.arena.floor_panel
-	var deep := 48 if floor_panel else 24
-	box(x - 3, y - 3, w + 6, deep + 7, INK)
-	box(x, y, w, deep, Color("20263d"))
-	box(x, y, w, 4, Color("bccadd"))
-	box(x, y + 4, w, 4, Color("536187"))
-	box(x, y + 9, w, 3, Color("111426"))
-	for i: int in range(8, int(w) - 22, 28):
-		box(x + i, y + 14, 21, 6, Color("101327"))
-		box(x + i, y + 14, 14, 2, Color("293653"))
-		box(x + i + 18, y + 18, 3, 2, Color("5a6479"))
-	for i: int in range(0, int(w) - 16, 52):
-		box(x + i, y + 3, 2, 6, Color("253552"))
-	if floor_panel:
-		text("BF // " + DISTRICTS[series.arena.route], 24, y + 27, 2, Color("7586aa"))
-		text("SEED  %06d" % series.arena.map_seed, 1254, y + 27, 2, Color("7586aa"), RIGHT)
-		for i: int in range(350, 930, 24):
-			box(i, y + 31, 14, 3, Color("414c68"))
+	var neon: Color = STRIP[city.route]
+	var face := Color("343658").lerp(neon, 0.14)
+	box(x - 3, y - 3, w + 6, 28, INK)
+	box(x, y, w, 4, Color("d7e2f4"))
+	box(x, y + 4, w, 4, face.lightened(0.26))
+	box(x, y + 8, w, 4, Color("1c213e"))
+	box(x + 5, y + 12, w - 10, 9, face)
+	for i: int in range(12, int(w) - 20, 32):
+		box(x + i, y, 2, 8, face)
+		box(x + i + 3, y + 4, 5, 2, PAPER)
+		box(x + i - 4, y + 12, 18, 7, INK)
+		box(x + i - 2, y + 14, 14, 2, Color("282544"))
+	if p.pos.y == Arena.FLOOR_Y:
+		box(x - 3, y + 20, w + 6, 27, INK)
+		for i: int in range(6, int(w) - 22, 26):
+			box(x + i, y + 23, 21, 24, Color("23203e"))
+			box(x + i + 3, y + 26, 16, 20, Color("10122c"))
+			box(x + i, y + 23, 10, 2, face)
 	else:
-		for tip: float in [x, x + w - 26]:
-			box(tip - 2, y + 3, 28, 19, Color("14182d"))
-			box(tip, y, 26, 3, PAPER)
-			for k: int in 3:
-				var stripe := tip + 4 + k * 8
-				draw_line(Vector2(stripe, y + 15), Vector2(stripe + 4, y + 8), Color("cc9252"), 4)
-		box(x + 22, y + 24, w - 44, 6, INK)
-		box(x + 44, y + 26, w - 89, 2, Color("60476e"))
-		var light := Vector2(x + w * 0.5, y + 18)
-		halo(light, 26, Color("f8915488"))
-		box(light.x - 10, light.y - 3, 20, 3, Color("ffad6f"))
+		box(x + 18, y + 22, w - 36, 7, INK)
+		box(x + 34, y + 22, w - 68, 3, neon.darkened(0.59))
+		for i: int in [-1, 1]:
+			box(p.pos.x + i * 48 - 8, y + 23, 16, 10, INK)
+			box(p.pos.x + i * 48 - 5, y + 24, 10, 5, face)
+	for tip: float in [x, x + w - 35]:
+		box(tip, y, 35, 4, PAPER)
+		box(tip, y + 5, 35, 17, INK)
+		box(tip + 2, y + 6, 31, 3, neon)
+		for k: int in 3:
+			for j: int in 3:
+				box(tip + 3 + 9 * k + j * 2, y + 17 - j * 3, 5, 3, neon.darkened(0.25))
+		halo(Vector2(tip + 16, y + 13), 36, Color(neon, 0.23))
+	box(p.pos.x - 14, y + 11, 28, 10, INK)
+	box(p.pos.x - 10, y + 14, 20, 4, neon)
 
 
 func _grid() -> void:
@@ -210,36 +278,52 @@ func _grid() -> void:
 		return
 	var limit := minf(640, series.edge)
 	var opacity := 0.12 + sin(series.elapsed * 10.3) * 0.035
-	box(0, 82, limit, 592, Color(1, 0.12, 0.24, opacity))
-	box(1280 - limit, 82, limit, 592, Color(1, 0.12, 0.24, opacity))
+	box(0, Arena.TOP, limit, Arena.HEIGHT, Color(1, 0.12, 0.24, opacity))
+	box(1280 - limit, Arena.TOP, limit, Arena.HEIGHT, Color(1, 0.12, 0.24, opacity))
 	for x: float in [limit, 1280 - limit]:
-		for y: int in range(90, 674, 24):
+		for y: int in range(90, int(Arena.BOTTOM), 24):
 			box(x - 2, y, 4, 16, ROSE)
 
 
 func _kiosk(pad: Arena.Pickup) -> void:
 	var family := Powers.family(pad.power)
-	var color: Color = FAMILY_INK[family]
+	var color := GOLD if pad.shield else MINT
 	var x := pad.pos.x
 	var y := pad.pos.y
-	box(x - 17, y - 4, 34, 5, INK)
+	var center := Vector2(x, roundf(y - 30 + sin(time * 4.2) * 3))
+	box(x - 42, y + 3, 84, 23, INK)
+	text("SHIELD" if pad.shield else "+SHOT", x, y + 7, 2, color, MID)
+	box(x - 38, y + 23, 76, 3, color.darkened(0.68))
 	if pad.cooldown > 0:
-		box(x - 14, y - 3, 28 * (1.0 - pad.cooldown / Arena.PAD_RECHARGE), 2, color)
-		return
-	var center := Vector2(x, roundf(y - 27 + sin(time * 3.4 + x * 0.026) * 3))
-	box(x - 14, y - 3, 28, 3, color)
-	halo(center, 53, Color(color, 0.48))
-	kite(center, 21, INK)
-	kite(center, 18, color)
-	kite(center, 15, Color("141229"))
-	emblem(family, center, color)
+		var duration := Arena.OPENING_CHARGE if pad.shield else Arena.PAD_RECHARGE
+		box(x - 38, y + 23, 76 * (1 - pad.cooldown / duration), 3, PAPER)
+		if pad.cooldown > 1.5:
+			return
+		kite(center, 22, Color(color, 0.62))
+		kite(center, 19, INK)
+		if pad.shield:
+			shield_badge(center, GOLD)
+		else:
+			kite(center, 10, MINT)
+			kite(center, 7, INK)
+		for side: int in [-1, 1]:
+			var px := x + (23 + ceilf(pad.cooldown * 10)) * side
+			box(px - 2, center.y - 6, 4, 12, color)
+	else:
+		halo(center, 74, Color(color, 0.66))
+		kite(center, 27, INK)
+		kite(center, 24, color)
+		kite(center, 20, INK)
+		emblem(family, center, FAMILY_INK[family], 1.3)
+		if pad.shield:
+			shield_badge(center - Vector2(0, 24), GOLD)
+		if sin(time * 5 + x) > 0.4:
+			cross_at(center + Vector2(-18, -13), 4, PAPER)
 	var pattern := Powers.pattern(pad.power)
 	_pattern_mark(x, y, pattern, color)
 	if series.phase == Series.Phase.READY:
-		plate(x - 41, y - 74, 82, 21, INK, 3)
-		text(Powers.PATTERNS[pattern], x, y - 70, 2, color, MID)
-	if sin(time * 5 + x) > 0.4:
-		cross_at(center + Vector2(-14, -12), 3, PAPER)
+		plate(x - 65, y - 76, 130, 21, INK, 3)
+		text(Powers.HEROES[family], x, y - 72, 2, FAMILY_INK[family], MID)
 
 
 func _pattern_mark(x: float, y: float, pattern: int, color: Color) -> void:
@@ -270,18 +354,19 @@ func _pattern_mark(x: float, y: float, pattern: int, color: Color) -> void:
 					Vector2(base, y - 1)]), color, 2)
 
 
-func _pulse(p: Cast.Pulse) -> void:
+func _pulse(p: Cast.Pulse, at: Vector2) -> void:
 	var color: Color = PAINT[p.caster.id]
 	var accent: Color = FAMILY_INK[p.family]
-	var at := p.pos.round()
 	if p.age < 0:
 		kite(at, 4, Color(color, 0.72))
 		return
 	if p.family == Family.LAG and not p.burst:
-		ring(p.zone, 71, Color(color, 0.45))
-		draw_arc(p.zone, 71, -PI * 0.5, -PI * 0.5 + TAU * p.age / 0.76, 28, color, 3)
-		cross_at(p.zone, 8, color)
-		draw_dashed_line(at, p.zone, Color(color, 0.5), 1.0, 6)
+		var zone := at + Arena.delta(p.pos, Arena.wrap_point(p.zone))
+		var radius := 84 if p.heavy else 71
+		ring(zone, radius, Color(color, 0.45))
+		draw_arc(zone, radius, -PI * 0.5, -PI * 0.5 + TAU * p.age / 0.76, 28, color, 3)
+		cross_at(zone, 8, color)
+		draw_dashed_line(at, zone, Color(color, 0.5), 1.0, 6)
 	if p.family == Family.SKIP:
 		var ghost := at + p.velocity.normalized() * 84
 		ring(ghost, 12, Color(color, 0.42))
@@ -295,23 +380,30 @@ func _pulse(p: Cast.Pulse) -> void:
 		ring(at, p.radius * 0.79, Color(accent, 0.54))
 	halo(at, 43, Color(color, 0.45))
 	var twist := time * 14 if p.family in [Family.SPIN, Family.ORBIT, Family.COMET] else 0.0
-	var size := 1.24 if p.damage == 2 else 1.0
-	if p.family == Family.SKIP and p.velocity.x < 0:
-		twist = PI
+	var size := 1.24 if p.heavy else 1.0
+	if p.family == Family.SKIP:
+		twist = p.velocity.angle()
 	draw_circle(at, 9 * size, INK)
 	ring(at, 10 * size, color, 2)
 	emblem(p.family, at, accent if p.power else color, size, twist)
 
 
-func _fighter(body: Fighter) -> void:
-	var at := body.center().round()
+func _fighter(body: Fighter, at: Vector2) -> void:
 	var tint: Color = PAINT[body.id]
 	var pose := Pose.IDLE
 	var family := Powers.family(body.power)
 	var flash := body.protection > 0.24 and int(time * 35) % 2 == 0
 	halo(at, 46, Color(tint, 0.30))
 	if body.ground:
-		box(at.x - 15, body.pos.y - 2, 30, 4, Color(INK, 0.76))
+		box(at.x - 15, at.y + 14, 30, 4, Color(INK, 0.76))
+	if body.shielded:
+		draw_circle(at, 28, Color("ffce561f"))
+		ring(at, 28, INK, 5)
+		ring(at, 28, GOLD, 3)
+		for i: int in 2:
+			var angle := time * 2.5 + PI * i
+			draw_arc(at, 28, angle, angle + 0.6, 5, PAPER, 4)
+		shield_badge(at + Vector2(-20, 16), GOLD)
 	if body.dash > 0:
 		pose = Pose.RUSH
 		var back := -body.velocity.normalized()
@@ -348,9 +440,39 @@ func _fighter(body: Fighter) -> void:
 		for i: int in 3:
 			var px := at.x - body.facing * (8 + i * 4)
 			box(px - 3, at.y + 3 - 6 * i, 6, 2, color)
-	worker(body.pos, body.id, family, body.facing, pose, 2, flash)
+	var facing := body.facing
+	if pose in [Pose.CAST, Pose.AIR_CAST] and absf(body.aim.x) > 0.01:
+		facing = signf(body.aim.x)
+	worker(at + Vector2(0, 16), body.id, family, facing, pose, 2, flash, body.aim)
 	if body.protection > 0:
-		ring(at, 20, Color(PAPER, body.protection * 1.9))
+		var fade := body.protection / 0.42
+		ring(at, 28 + 20 * (1 - fade), Color(GOLD, fade), 3)
+		ring(at, 21, Color(PAPER, fade))
+
+
+func _reticle(body: Fighter) -> void:
+	if series.phase not in [Series.Phase.READY, Series.Phase.PLAY]:
+		return
+	var cpu := series.controls.seats[body.id].source == Controls.CPU
+	var ready := body.ammo > 0 and body.cooldown <= 0
+	var color: Color = PAINT[body.id]
+	if cpu:
+		if ready:
+			var tip := Arena.wrap_point(body.center() + body.aim * 39)
+			for at: Vector2 in _images(tip.round(), 12):
+				draw_line(at, at + body.aim * 10, INK, 6)
+				draw_line(at, at + body.aim * 9, color, 3)
+		return
+	var point := Arena.wrap_point(body.center() + body.aim * 68)
+	for at: Vector2 in _images(point.round(), 13):
+		for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var start := at + axis * 6
+			draw_line(start, start + axis * 6, INK, 7)
+			draw_line(start, start + axis * 5, color if ready else color.darkened(0.33), 3)
+		if ready:
+			kite(at, 7, INK)
+			kite(at, 5, color)
+			box(at.x - 1, at.y - 1, 2, 2, PAPER)
 
 
 func _tag_spot(id: int, used: Array[Rect2]) -> Vector2:

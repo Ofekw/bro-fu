@@ -11,12 +11,22 @@ var failures := 0
 
 func _initialize() -> void:
 	var game := _duel(Series.Mode.LAST)
+	if game.arena.pickups.size() != 1:
+		_fail("There must be only one contested prize on the whole map")
+	var victim := game.fighters[1]
+	if Cast.Pulse.new(game.fighters[0], victim.center(), Vector2.RIGHT).contact(victim) != Fighter.Hit.KO:
+		_fail("One clean hit on an unshielded player must be lethal")
+	game = _duel(Series.Mode.LAST)
 	_play_map(game, 0)
 	if game.round_winner != 0 or game.scores[0] != 1 or game.fighters[1].hp != 0:
 		_fail("The default attack must be able to end a duel and score a survival point")
 	_check_sides()
 	_rotating_starts()
-	_bridge_approach()
+	_prize_race()
+	_closest_claim()
+	_shield_supply()
+	_returning_volley()
+	_seam_contacts()
 	_dash_contacts()
 	_front_guard()
 	_guard_ties()
@@ -27,7 +37,7 @@ func _initialize() -> void:
 	_district_streaks()
 	_team_trades()
 	_synchronized_surges()
-	_disc_pressure()
+	_empty_hands()
 	quit(failures)
 
 
@@ -68,63 +78,147 @@ func _rotating_starts() -> void:
 		_fail("The match seed must vary the opening FFA assignment")
 
 
-func _bridge_approach() -> void:
-	var approaches := {}
-	for key: int in range(108, 208):
+func _prize_race() -> void:
+	var winners := [0, 0]
+	for key: int in 16:
+		var game := _duel(Series.Mode.LAST, key)
+		var pad := game.arena.pickups[0]
+		var point := pad.pos
+		var form := pad.power
+		for id: int in 2:
+			game.fighters[id] = Fighter.new(id, id, point + Vector2(-12 if id == 0 else 12, 0), game.arena)
+		_ticks(game, 68 + 60)
+		if game.fighters.any(func(b: Fighter) -> bool: return b.shielded):
+			_fail("The central prize must allow both roofs time to approach")
+		_ticks(game, 25)
+		var claimed := game.fighters.filter(func(b: Fighter) -> bool: return b.shielded)
+		if claimed.size() != 1 or claimed[0].power != form or claimed[0].ammo != 1 or pad.pos == point or pad.cooldown <= 0:
+			_fail("Simultaneous arrival must grant a single shield, form and charge and move the prize")
+			return
+		winners[claimed[0].id] += 1
+	if winners != [8, 8]:
+		_fail("Seat order must not decide every tied pickup")
+
+
+func _empty_hands() -> void:
+	var game := _duel(Series.Mode.SLAYER, 32)
+	var casts := []
+	game.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _data: int) -> void:
+		if kind == &"cast":
+			casts.append(id)
+	)
+	_ticks(game, 68)
+	for id: int in 2:
+		game.controls.seats[id].aim = Vector2.UP
+		game.controls.seats[id].button(Controls.ATTACK, true)
+	_ticks(game, 61)
+	var pad := game.arena.pickups[0]
+	var actor := game.fighters[0]
+	actor.pos = pad.pos
+	actor.ground = null
+	var seat := game.controls.seats[0]
+	# Squeeze again while empty, including the exact collection tick.
+	for tick: int in 30:
+		seat.button(Controls.ATTACK, false)
+		seat.button(Controls.ATTACK, true)
+		_ticks(game, 1)
+		if actor.shielded:
+			break
+	_ticks(game, 60)
+	if casts != [0, 1] or actor.ammo != 1 or not actor.shielded:
+		_fail("Held fire or dry presses must not spend a prize refill")
+	seat.button(Controls.ATTACK, false)
+	seat.button(Controls.ATTACK, true)
+	_ticks(game, 1)
+	if casts != [0, 1, 0] or actor.ammo != 0 or game.pulses.size() != 3:
+		_fail("A fresh press should pay once for the whole three-pulse Stack")
+	_ticks(game, 150)
+	if pad.cooldown > 0 or actor.ammo != 0 or game.fighters[1].ammo != 0:
+		_fail("An all-miss board must get a reachable prize back, not a passive refill")
+
+
+func _closest_claim() -> void:
+	var game := _duel(Series.Mode.LAST)
+	var pad := game.arena.pickups[0]
+	var empty := Fighter.new(0, 0, pad.pos, game.arena)
+	var rival := Fighter.new(1, 1, pad.pos + Vector2.RIGHT * 28, game.arena)
+	game.fighters = [empty, rival]
+	empty.ammo = 0
+	empty.shielded = true
+	_ticks(game, 68 + 88)
+	if not empty.ammo or not empty.shielded or rival.shielded:
+		_fail("An empty player on the prize must not lose it to a more distant rival")
+	if empty.strike(0, Vector2.LEFT) != Fighter.Hit.HURT or empty.shielded:
+		_fail("Refreshing ammo must not stack a second shield")
+
+
+func _shield_supply() -> void:
+	var game := _duel(Series.Mode.SLAYER)
+	var pad := game.arena.pickups[0]
+	var rival := game.fighters[1]
+	rival.ammo = 0
+	game.fighters[0] = Fighter.new(0, 0, pad.pos, game.arena)
+	_ticks(game, 68 + 125)
+	var pilot := game.fighters[0]
+	game.pulses.append(Cast.Pulse.new(rival, pilot.center(), Vector2.LEFT))
+	_ticks(game, 1)
+	if not pilot.hp or pilot.shielded:
+		_fail("The opening prize must save a single clean hit")
+	pilot.ammo = 0
+	var next := pad.power
+	var empty := Fighter.new(1, 1, pad.pos, game.arena)
+	empty.ammo = 0
+	game.fighters[1] = empty
+	_ticks(game, 150)
+	if empty.ammo != 1 or empty.power != next or empty.shielded or pilot.shielded:
+		_fail("Later charges must grant a new form and a shot, not another shield trade")
+	game.pulses.append(Cast.Pulse.new(pilot, empty.center(), Vector2.UP))
+	_ticks(game, 1)
+	if empty.hp or game.round_winner != 0:
+		_fail("A clean hit ends the fight after a later recharge")
+
+
+func _returning_volley() -> void:
+	var game := _duel(Series.Mode.LAST)
+	game.fighters[0] = Fighter.new(0, 0, Vector2(504, Arena.FLOOR_Y), game.arena)
+	game.fighters[1] = Fighter.new(1, 1, Vector2(604, Arena.FLOOR_Y), game.arena)
+	var target := game.fighters[1]
+	target.shielded = true
+	game.fighters[0].power = 225 # Staggered discs, each with an outward and a return pass.
+	_ticks(game, 68)
+	game.controls.seats[0].button(Controls.ATTACK, true)
+	_ticks(game, 140)
+	if not target.hp or target.shielded or target.protection > 0 or not game.pulses.is_empty():
+		_fail("Neither the delayed lanes nor returning discs can KO after breaking a shield")
+	game.pulses.append(Cast.Pulse.new(game.fighters[0], target.center(), Vector2.DOWN))
+	_ticks(game, 1)
+	if target.hp:
+		_fail("Protection against a volley must not make the player immune to the next one")
+
+
+func _seam_contacts() -> void:
+	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN, Vector2(1, -1).normalized()]:
 		var controls := Controls.new()
 		for id: int in 3:
 			controls.seats[id].assign(id)
-		var game := Series.new(controls, key, Series.Mode.LAST)
-		var bridge := game.arena.spawns[2]
-		var kiosk := game.arena.pickups[0]
-		var replay := Arena.new(key, 3)
-		if replay.spawns[2] != bridge or replay.pickups[0].pos != kiosk.pos or bridge.distance_to(kiosk.pos) != 80:
-			_fail("Bridge approach must be reproducible and 80 px on seed %d" % key)
-			return
-		if kiosk.pos.x != Arena.WIDTH * 0.5 or kiosk.pos.y != bridge.y:
-			_fail("The bridge kiosk must not favor either roof on seed %d" % key)
-			return
-		approaches[signf(kiosk.pos.x - bridge.x)] = true
-		for body: Fighter in game.fighters:
-			if body.pos == bridge and (not body.ground or minf(bridge.x - body.ground.left(), body.ground.right() - bridge.x) < 16):
-				_fail("The entire bridge fighter needs room to stand on seed %d" % key)
-				return
-			controls.seats[body.id].button(Controls.RIGHT if body.facing > 0 else Controls.LEFT, true)
-		_ticks(game, 68 + 10)
-		for body: Fighter in game.fighters:
-			if body.power:
-				_fail("Unequal early kiosk pickup on seed %d" % key)
-				return
-		_ticks(game, 1)
-		for body: Fighter in game.fighters:
-			if body.power != kiosk.power:
-				_fail("All three starts must face the same opening form at GO+11, seed %d" % key)
-				return
-	if not approaches.has(-1.0) or not approaches.has(1.0):
-		_fail("The bridge must sometimes approach the kiosk from the right, sometimes from the left")
-
-
-func _disc_pressure() -> void:
-	for toward_wall: bool in [false, true]:
-		var game := Series.new(_duel(Series.Mode.LAST).controls, 32, Series.Mode.SLAYER)
-		var casts := []
-		game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, _data: int) -> void:
-			if kind == &"cast":
-				casts.append(true)
-		)
+		var game := Series.new(controls, 108, Series.Mode.SLAYER)
+		var start := Vector2(640, 392)
+		var end := start
+		if direction.x:
+			start.x = 1276 if direction.x > 0 else 4
+			end.x = 8 if direction.x > 0 else 1272
+		if direction.y:
+			start.y = 692 if direction.y > 0 else 92
+			end.y = 96 if direction.y > 0 else 688
 		_ticks(game, 68)
-		var seat := game.controls.seats[0]
-		seat.button(Controls.RIGHT, true)
-		_ticks(game, 15)
-		seat.button(Controls.RIGHT, false)
-		seat.button(Controls.LEFT, toward_wall)
-		seat.button(Controls.ATTACK, true)
-		var peak := 0
-		for tick: int in 480:
-			_ticks(game, 1)
-			peak = maxi(peak, game.pulses.size())
-		if casts.size() > 18 or peak > 9 or casts.size() < 6:
-			_fail("Unbounded or unresponsive disc returns: %d volleys, %d concurrent" % [casts.size(), peak])
+		game.fighters[1] = Fighter.new(1, 1, end + Vector2(0, 16), game.arena)
+		game.fighters[2] = Fighter.new(2, 2, Vector2(640, 408), game.arena)
+		game.pulses.append(Cast.Pulse.new(game.fighters[0], start, direction))
+		_ticks(game, 1)
+		if game.fighters[1].hp or not game.fighters[2].hp or game.scores[0] != 1:
+			_fail("Only the adjacent image should be hit at the seam, direction %s" % direction)
+		if game.fighters[1].impact.dot(direction) < 0.99:
+			_fail("The impact should follow the shot through the seam, not the long chord")
 
 
 func _synchronized_surges() -> void:
@@ -134,14 +228,19 @@ func _synchronized_surges() -> void:
 			controls.seats[id].assign(id)
 			controls.seats[id].button(Controls.LEFT if id != 1 else Controls.RIGHT, true)
 		var game := Series.new(controls, key, Series.Mode.LAST)
-		# Surge zero is harmless: the grid has not yet reached the walls.
+		# Brace against a post, not the open edge. Dodge only inside the grid:
+		# an empty dash takes longer to recover than the interval between beats.
+		var rail := game.arena.rails[0] + Vector2.RIGHT * Arena.RAIL_REACH
+		for id: int in 3:
+			var point := Vector2(Arena.WIDTH - rail.x, rail.y) if id == 1 else rail
+			game.fighters[id] = Fighter.new(id, id, point, game.arena)
 		var beat := Series.SHRINK + Series.SURGE_PERIOD
 		for tick: int in 2400:
 			var tap := game.elapsed + 1.0 / 60 >= beat
 			if tap:
 				beat += Series.SURGE_PERIOD
 			for seat: Controls.Seat in controls.seats:
-				seat.button(Controls.DODGE, tap)
+				seat.button(Controls.DODGE, tap and game.edge + 1 >= rail.x)
 			_ticks(game, 1)
 			if game.elapsed < Series.BLACKOUT:
 				for player: Fighter in game.fighters:
@@ -300,7 +399,7 @@ func _front_guard() -> void:
 					inputs.seats[front].button(Controls.DODGE, true)
 				_ticks(game, 1)
 				if not guard:
-					if game.fighters[front].hp != 3 or game.fighters[back].hp != 3:
+					if game.fighters[front].hp or game.fighters[back].hp:
 						_fail("An unguarded Hype wave must still hit both players")
 				elif game.fighters[front].absorbed <= 0 or game.fighters[back].hp != Fighter.FULL_HP:
 					_fail("P%d should guard P%d from power %d, direction %d" % [front + 1, back + 1, power, direction])
@@ -381,36 +480,31 @@ func _buffer_counters() -> void:
 
 
 func _cooling_counter() -> void:
-	for delay: int in [12, 14]:
-		var game := Series.new(_duel(Series.Mode.LAST).controls, 108, Series.Mode.SLAYER)
-		var cashback := game.arena.pickups[4]
-		game.fighters[0] = Fighter.new(0, 0, cashback.pos, game.arena)
-		var casts := []
-		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
-			if kind == &"cast":
-				casts.append(true)
-		)
+	for delay: int in [4, 30]:
+		var game := _duel(Series.Mode.LAST, 108)
 		var seat := game.controls.seats[0]
+		var player := game.fighters[0]
+		seat.aim = Vector2.UP
 		_ticks(game, 68)
 		seat.button(Controls.ATTACK, true)
 		_ticks(game, 1)
 		seat.button(Controls.ATTACK, false)
 		_ticks(game, delay - 1)
-		seat.button(Controls.ATTACK, true)
 		seat.button(Controls.DODGE, true)
+		game.pulses.append(Cast.Pulse.new(game.fighters[1], player.center(), Vector2.RIGHT))
+		_ticks(game, 1)
+		if player.ammo != 1 or not player.precise:
+			_fail("A perfect guard must restore the spent shot")
+		seat.button(Controls.ATTACK, true)
 		_ticks(game, 1)
 		seat.button(Controls.ATTACK, false)
 		seat.button(Controls.DODGE, false)
-		_ticks(game, 16)
-		if casts.size() != 1:
-			_fail("Counter must not bypass a cast already on cooldown")
-		_ticks(game, 1)
-		var expected := 2 if delay == 14 else 1
-		if casts.size() != expected:
-			_fail("Cashback tap with %.3fs remaining at exit: %d casts" % [0.51 - (delay + 11) / 60.0, casts.size()])
-		_ticks(game, 150)
-		if casts.size() != expected:
-			_fail("A queued counter repeated or fired after expiry")
+		_ticks(game, 12)
+		if player.ammo != 1:
+			_fail("Counter must not bypass the firing rhythm")
+		_ticks(game, 48)
+		if player.ammo != (0 if delay == 30 else 1):
+			_fail("Only a loaded counter close to cooldown expiry may fire")
 
 
 func _ticks(game: Series, frames: int) -> void:
@@ -431,11 +525,11 @@ func _check_sides() -> void:
 		var actors := game.fighters
 		for i: int in count:
 			for j: int in range(i + 1, count):
-				var pulse := Cast.Pulse.new(actors[i], actors[j].center(), Vector2.RIGHT)
-				var blocked := pulse.contact(actors[j]) == Fighter.Hit.NONE
+				var target := Fighter.new(j, actors[j].side, actors[j].pos, game.arena)
+				var pulse := Cast.Pulse.new(actors[i], target.center(), Vector2.RIGHT)
+				var blocked := pulse.contact(target) == Fighter.Hit.NONE
 				if blocked != (count == 4 and j - i == 2):
 					_fail("Three-way FFA has no allies; only P1+P3 and P2+P4 share immunity in 2v2")
-				actors[j].advance(0.4, controls.seats[j], game.arena)
 		if count == 4:
 			for i: int in [0, 2]:
 				var left := game.arena.spawns[i]
@@ -446,20 +540,14 @@ func _check_sides() -> void:
 
 func _duel(mode: Series.Mode, key := 57) -> Series:
 	var controls := Controls.new()
-	for code: Key in [KEY_F, KEY_K]:
-		var event := InputEventKey.new()
-		event.physical_keycode = code
-		event.pressed = true
-		controls.feed(event, true)
+	for id: int in 2:
+		controls.seats[id].assign(id)
 	return Series.new(controls, key, mode)
 
 
 func _play_map(game: Series, attacking: int) -> void:
 	for tick: int in 2700:
-		var runner := 1 - attacking
-		var distance := absf(game.fighters[0].pos.x - game.fighters[1].pos.x)
-		game.controls.seats[attacking].button(Controls.ATTACK, true)
-		game.controls.seats[runner].button(Controls.LEFT if runner == 1 else Controls.RIGHT, distance > 260)
+		game.controls.seats[attacking].button(Controls.ATTACK, game.phase == Series.Phase.PLAY)
 		game.step(1.0 / 60)
 		game.controls.end_tick()
 		if game.phase == Series.Phase.RESULT:

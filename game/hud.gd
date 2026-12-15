@@ -101,18 +101,18 @@ func _desk() -> void:
 		else:
 			text(notice, 640, 197, 2, GOLD, MID)
 		if controls.leave_guard <= 0.0:
-			text("YIELD YOUR SEAT TO CPU WITH G / L / PAD B.", 640, 227, 2, MUTED, MID)
+			text("YIELD YOUR SEAT TO CPU WITH G / PAD B.", 640, 227, 2, MUTED, MID)
 	else:
 		_logo()
 		var survival := mode == Series.Mode.LAST
-		plate(341, 187, 594, 38, INK, 9)
+		plate(208, 187, 864, 38, INK, 9)
 		plate(344 if survival else 643, 190, 293, 32, MINT, 7)
 		text("LAST MAN STANDING", 491, 199, 2, INK if survival else MUTED, MID)
 		text("SLAYER", 789, 199, 2, MUTED if survival else INK, MID)
 		text("TAB / Y", 318, 199, 2, GOLD, RIGHT)
 		text("MODE", 960, 199, 2, GOLD)
 		var rules := "LAST SIDE ALIVE SCORES. FIRST TO 4." if survival else "MOST TOTAL KOS AFTER 7 MAPS."
-		text("ONE LIFE  /  " + rules, 640, 232, 2, PAPER, MID)
+		text("ONE HIT AND YOU'RE OUT.  " + rules, 640, 232, 2, PAPER, MID)
 		plate(415, 251, 450, 24, INK)
 		text("4 SEATS = 2V2", 431, 256, 2, PAPER)
 		text("P1 + P3", 613, 256, 2, MINT)
@@ -123,11 +123,11 @@ func _desk() -> void:
 	plate(116, 439, 1048, 37, INK)
 	if paused:
 		var lobby := "    LOBBY  ESC / BACK" if controls.leave_guard <= 0.0 else ""
-		text("SELECT  LEFT / RIGHT    TAKE/FIND  F / K / PAD A OR X" + lobby, 640, 451, 2, PAPER, MID)
+		text("SELECT  A/D OR D-PAD    TAKE/FIND  F / PAD A OR X" + lobby, 640, 451, 2, PAPER, MID)
 	else:
-		text("JOIN/FIND  F / K / PAD A OR X", 143, 451, 2, PAPER)
-		text("PICK SEAT  A/D  < >  D-PAD", 514, 451, 2, GOLD)
-		text("CPU  C/RB   LEAVE  G/L/B", 1136, 451, 2, PAPER, RIGHT)
+		text("JOIN/FIND  F OR PAD A/X", 143, 451, 2, PAPER)
+		text("PICK SEAT  A/D OR D-PAD", 640, 451, 2, GOLD, MID)
+		text("CPU  C/RB   LEAVE  G/B", 1136, 451, 2, PAPER, RIGHT)
 	_controls()
 	plate(339, 633, 602, 50, INK, 10)
 	plate(344, 633, 592, 44, GOLD if n >= 2 else PAPER, 10)
@@ -154,43 +154,44 @@ func _pass(x: int, y: int, id: int, teams: bool) -> void:
 	plate(x, y + 5, 237, 138, Color("060918a0"), 11)
 	plate(x, y, 237, 138, GOLD if active else edge, 11)
 	plate(x + 3, y + 3, 231, 132, PANEL.lerp(c, light * 0.22), 9)
-	box(x + 12, y + 11, 6, 116, c if joined else STEEL)
+	box(x + 9, y + 11, 5, 116, c if joined else STEEL)
 	if active:
 		kite(Vector2(x + 120, y), 7, GOLD)
 	halo(Vector2(x + 67, y + 71), 75, Color(c, 0.28 if joined else 0.11))
 	var lift := 3 if int(time * 3 + id) % 2 == 0 else 0
 	var pose := Pose.CAST if joined and lift == 0 else Pose.IDLE
-	worker(Vector2(x + 67, y + 101 - lift), id, 0, 1.0, pose, 4)
+	worker(Vector2(x + 68, y + 106 - lift), id, 0, 1.0, pose, 4)
 	if not joined:
-		box(x + 21, y + 20, 81, 94, Color("10142780"))
+		box(x + 15, y + 20, 100, 94, Color("10142780"))
 	if light > 0:
-		plate(x + 101, y + 14, 62, 44, c.lerp(PAPER, light * 0.6))
-	text("P%d" % (id + 1), x + 110, y + 22, 4, INK if light > 0 else c)
+		plate(x + 111, y + 14, 62, 44, c.lerp(PAPER, light * 0.6))
+	text("P%d" % (id + 1), x + 120, y + 22, 4, INK if light > 0 else c)
 	if teams:
 		text(TEAM[id % 2], x + 216, y + 29, 2, PAINT[id % 2], RIGHT)
-	text(seat.label(), x + 110, y + 65, 2, PAPER if joined else MUTED)
+	text(seat.label(), x + 120, y + 65, 2, PAPER if joined else MUTED)
 	var status := "READY" if joined else "JOIN"
 	if paused:
 		status = "COVER" if seat.source == Controls.CPU else "IN PLAY" if joined else "LOCKED"
-	text(status, x + 110, y + 94, 2, c if joined else MUTED)
+	text(status, x + 120, y + 94, 2, c if joined else MUTED)
 	for i: int in 14:
-		box(x + 110 + i * 7, y + 119, 2 if (i + id) % 3 else 5, 6, edge)
+		box(x + 120 + i * 7, y + 119, 2 if (i + id) % 3 else 5, 6, edge)
 
 
 func _controls() -> void:
-	plate(214, 489, 852, 136, Color("0c1023ee"), 8)
-	var columns := [297, 444, 592, 715, 833, 978]
+	plate(116, 483, 1048, 142, Color("090c20f7"), 8)
+	var columns := [210, 383, 535, 660, 811, 968, 1090]
 	var keys := [
-		["INPUT", "MOVE", "JUMP X2", "DROP", "ATTACK", "DASH"],
-		["WASD", "A D", "W", "S", "F", "G"],
-		["ARROWS", "< >", "UP", "DOWN", "K", "L"],
-		["PAD", "STICK/DPAD", "A", "DOWN", "X", "B"],
+		["INPUT", "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
+		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "G"],
+		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / R2", "B"],
 	]
-	for row: int in 4:
-		for col: int in 6:
-			text(keys[row][col], columns[col], 497 + row * 22, 2, MUTED if row == 0 else PAPER, MID)
-	text("JUMP AT WALLS  /  HOLD ATTACK  /  DASH THROUGH HITS TO ABSORB", 640, 582, 2, MINT, MID)
-	text("DASH JUST BEFORE IMPACT  /  GOLD DIAMONDS = FAST RECHARGE", 640, 604, 2, GOLD, MID)
+	for row: int in keys.size():
+		for col: int in columns.size():
+			text(keys[row][col], columns[col], 493 + row * 24, 2, MUTED if row == 0 else PAPER, MID)
+	box(149, 564, 982, 2, STEEL)
+	text("ONE SHOT EACH.  RELOAD AT THE PRIZE OR DASH JUST BEFORE IMPACT.", 640, 575, 2, MINT, MID)
+	shield_badge(Vector2(265, 605), GOLD)
+	text("FIRST PRIZE ADDS A SHIELD    /    ALL FOUR EDGES WRAP", 651, 598, 2, GOLD, MID)
 
 
 func _scoreboard() -> void:
@@ -199,17 +200,17 @@ func _scoreboard() -> void:
 	var center := 640
 	if n == 4:
 		for i: int in 4:
-			_health(actors[i], [12, 854, 222, 1064][i])
+			_status(actors[i], [12, 854, 222, 1064][i])
 		_score(432, 0)
 		_score(754, 1)
 	elif n == 3:
 		center = 155
 		for i: int in 3:
-			_health(actors[i], 294 + 326 * i)
+			_status(actors[i], 294 + 326 * i)
 			_score(504 + 326 * i, actors[i].id)
 	else:
-		_health(actors[0], 18)
-		_health(actors[1], 1058)
+		_status(actors[0], 18)
+		_status(actors[1], 1058)
 		_score(228, actors[0].id)
 		_score(958, actors[1].id)
 	var slayer := mode == Series.Mode.SLAYER
@@ -228,7 +229,7 @@ func _score(x: int, id: int) -> void:
 	text(str(series.scores[id]), x + 65, 23, 4, INK, MID)
 
 
-func _health(body: Fighter, x: int) -> void:
+func _status(body: Fighter, x: int) -> void:
 	var color: Color = PAINT[body.id]
 	var alive := body.hp > 0
 	var cpu := controls.seats[body.id].source == Controls.CPU
@@ -244,8 +245,17 @@ func _health(body: Fighter, x: int) -> void:
 		text("OUT", x + 52, 21, 2, MUTED)
 	if cpu:
 		text("CPU", x + 197, 21, 2, color, RIGHT)
-	for i: int in Fighter.FULL_HP:
-		box(x + 52 + i * 29, 43, 26, 9, color if body.hp > i else STEEL)
+	if alive:
+		var stamp := Vector2(x + 60, 48)
+		var charge := color if body.ammo else MUTED
+		kite(stamp, 8, charge)
+		kite(stamp, 5, PAPER if body.ammo and body.cooldown <= 0 else INK)
+		text("1 SHOT" if body.ammo else "EMPTY", x + 75, 41, 2, charge)
+		if body.shielded:
+			shield_badge(Vector2(x + 181, 48), GOLD)
+	else:
+		for i: int in 12:
+			box(x + 52 + i * 12, 45, 7, 5, STEEL)
 	if body.power and alive:
 		var traits := "%s / %s" % [Powers.PATTERNS[Powers.pattern(body.power)], Powers.EFFECTS[Powers.effect(body.power)]]
 		plate(x + 13, 64, 178, 22, Color("080918dd"), 4)
@@ -281,8 +291,8 @@ func _callouts() -> void:
 				var label := "LAST STAND  /  %02d" % ceili(Series.BLACKOUT - series.elapsed)
 				if series.elapsed >= Series.BLACKOUT:
 					label = "BLACKOUT  /  NO GUARD"
-				plate(482, 683, 316, 28, ROSE)
-				text(label, 640, 690, 2, INK, MID)
+				plate(482, 696, 316, 24, ROSE)
+				text(label, 640, 701, 2, INK, MID)
 		Series.Phase.RESULT:
 			if series.clock < Series.RESULT_GUARD:
 				return

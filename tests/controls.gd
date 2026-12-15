@@ -8,7 +8,8 @@ var failures := 0
 func _initialize() -> void:
 	_check_four_pads()
 	_check_seat_finder()
-	_check_keyboard_pair_and_pads()
+	_check_keyboard_and_pads()
+	_check_twin_sticks()
 	_check_swaps()
 	_check_reassigned_pad()
 	quit(failures)
@@ -59,27 +60,26 @@ func _check_seat_finder() -> void:
 	inputs = Controls.new()
 	cards.clear()
 	inputs.seat_identified.connect(func(id: int) -> void: cards.append(id))
-	for key: Key in [KEY_F, KEY_K, KEY_C, KEY_F, KEY_K]:
+	for key: Key in [KEY_F, KEY_K, KEY_C, KEY_F]:
 		inputs.feed(_key(key), true)
-	if cards != [0, 1, 0, 1] or inputs.seats[2].source != Controls.CPU:
+	if cards != [0, 0] or inputs.seats[1].source != Controls.CPU or inputs.lineup().size() != 2:
 		_fail("Keyboard Find must remain separate from CPU setup")
 
 
-func _check_keyboard_pair_and_pads() -> void:
+func _check_keyboard_and_pads() -> void:
 	var inputs := Controls.new()
 	inputs.feed(_button(7, JOY_BUTTON_X, true), true)
-	inputs.feed(_key(KEY_K), true)
-	inputs.feed(_key(KEY_K), true)
+	inputs.feed(_button(8, JOY_BUTTON_X, true), true)
 	inputs.feed(_button(1, JOY_BUTTON_X, true), true)
 	inputs.feed(_key(KEY_F), true)
 	inputs.feed(_button(4, JOY_BUTTON_X, true), true)
 	if inputs.lineup().size() != 4:
-		_fail("Two keyboard layouts and two pads must fill exactly four slots")
+		_fail("One mouse pilot and three pads must fill exactly four slots")
 		return
 	inputs.feed(_key(KEY_D), false)
 	inputs.feed(_key(KEY_W), false)
-	inputs.feed(_key(KEY_LEFT), false)
-	inputs.feed(_key(KEY_L), false)
+	inputs.feed(_button(8, JOY_BUTTON_DPAD_LEFT, true), false)
+	inputs.feed(_button(8, JOY_BUTTON_B, true), false)
 	inputs.feed(_button(7, JOY_BUTTON_X, true), false)
 	var stick := InputEventJoypadMotion.new()
 	stick.device = 1
@@ -89,9 +89,53 @@ func _check_keyboard_pair_and_pads() -> void:
 	_expect_masks(inputs, [Controls.ATTACK, Controls.LEFT | Controls.DODGE, 0, Controls.RIGHT | Controls.JUMP])
 	if inputs.seats[2].move_axis() > -0.5 or inputs.seats[0].move_axis() != 0.0:
 		_fail("Stick motion must affect only its owner's movement")
-	inputs.feed(_key(KEY_L), true)
+	inputs.feed(_button(8, JOY_BUTTON_B, true), true)
 	if inputs.lineup() != [0, 2, 3] or inputs.seats[3].source != Controls.WASD:
 		_fail("Leaving must free one slot without moving anyone else")
+
+
+func _check_twin_sticks() -> void:
+	var inputs := Controls.new()
+	var motion := InputEventJoypadMotion.new()
+	motion.device = 11
+	motion.axis = JOY_AXIS_RIGHT_Y
+	motion.axis_value = -0.8
+	inputs.feed(motion, true)
+	inputs.feed(_button(11, JOY_BUTTON_A, true), true)
+	inputs.feed(_button(2, JOY_BUTTON_A, true), true)
+	inputs.sample_sticks()
+	var pilot := inputs.seats[0]
+	motion.axis_value = 0.11
+	inputs.feed(motion, false)
+	inputs.sample_sticks()
+	if pilot.aim != Vector2.UP or pilot.move_axis() != 0 or inputs.seats[1].aim:
+		_fail("A neutral stick must keep only its owner's previous heading")
+	motion.axis = JOY_AXIS_TRIGGER_RIGHT
+	var presses := []
+	for value: float in [0.2, 0.84, 0.55, 0.97, 0.36, 0.72, 0.14, 0.91]:
+		motion.axis_value = value
+		inputs.feed(motion, false)
+		if pilot.pressed & Controls.ATTACK:
+			presses.append(value)
+		inputs.end_tick()
+	if presses != [0.84, 0.91]:
+		_fail("Jitter must never create a second trigger squeeze")
+	inputs.disconnect_pad(11)
+	inputs.feed(_button(11, JOY_BUTTON_X, true), false, true)
+	inputs.sample_sticks()
+	if pilot.aim or pilot.pressed:
+		_fail("Disconnected right stick and trigger state must not follow a reused ID")
+	motion.axis_value = 0.91
+	inputs.feed(motion, false, true)
+	motion.axis_value = 1.0
+	inputs.feed(motion, false)
+	if pilot.pressed & Controls.ATTACK:
+		_fail("A squeeze begun in pause cannot fire on resume")
+	inputs.release_devices()
+	motion.axis_value = 0.8
+	inputs.feed(motion, false)
+	if pilot.pressed & Controls.ATTACK:
+		_fail("Focus loss must not turn a held trigger into a new squeeze")
 
 
 func _check_swaps() -> void:
@@ -107,13 +151,13 @@ func _check_swaps() -> void:
 	inputs.disconnect_pad(3)
 	if inputs.seats[3].source != Controls.CPU or inputs.lineup().size() != 4:
 		_fail("Disconnect must not remove a seat")
-	inputs.feed(_key(KEY_LEFT), false, true)
+	inputs.feed(_key(KEY_A), false, true)
 	inputs.feed(_button(3, JOY_BUTTON_X, true), false, true)
 	if inputs.seats[3].source != 3:
 		_fail("Returning pad must reclaim its previous CPU seat even if selection moved")
 	inputs.disconnect_pad(3)
-	inputs.feed(_key(KEY_K), false, true)
-	if inputs.seats[3].source != Controls.ARROWS:
+	inputs.feed(_button(10, JOY_BUTTON_X, true), false, true)
+	if inputs.seats[3].source != 10:
 		_fail("Unbound controls can claim the disconnected seat in pause")
 	inputs.feed(_button(8, JOY_BUTTON_DPAD_RIGHT, true), false, true)
 	inputs.feed(_button(8, JOY_BUTTON_A, true), false, true)
@@ -121,7 +165,7 @@ func _check_swaps() -> void:
 		_fail("Another device must never evict an active player")
 	inputs.feed(_key(KEY_G), false, true)
 	inputs.feed(_button(8, JOY_BUTTON_X, true), false, true)
-	if inputs.seats[0].source != 8 or inputs.seats[3].source != Controls.ARROWS:
+	if inputs.seats[0].source != 8 or inputs.seats[3].source != 10:
 		_fail("Turning a person into a CPU and back must preserve neighbors")
 
 
@@ -130,7 +174,7 @@ func _check_reassigned_pad() -> void:
 	inputs.feed(_button(7, JOY_BUTTON_A, true), true)
 	inputs.feed(_key(KEY_C), true)
 	inputs.disconnect_pad(7)
-	inputs.feed(_key(KEY_RIGHT), true)
+	inputs.feed(_key(KEY_D), true)
 	inputs.feed(_button(7, JOY_BUTTON_A, true), true)
 	inputs.disconnect_pad(7)
 	inputs.feed(_button(7, JOY_BUTTON_X, true), false, true)

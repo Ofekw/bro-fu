@@ -98,3 +98,13 @@ func kite(at: Vector2, r: float, color: Color) -> void:
 func cross_at(point: Vector2, r: float, c: Color) -> void:
 	box(point.x - r, point.y - 1, r * 2, 2, c)
 	box(point.x - 1, point.y - r, 2, r * 2, c)
+
+
+func shield_badge(at: Vector2, color: Color) -> void:
+	box(at.x - 9, at.y - 8, 18, 10, color)
+	for i: int in 4:
+		box(at.x - 7 + i * 2, at.y + 2 + i * 2, 14 - i * 4, 2, color)
+	box(at.x - 6, at.y - 5, 12, 6, INK)
+	box(at.x - 4, at.y + 1, 8, 2, INK)
+	box(at.x - 2, at.y + 3, 4, 2, INK)
+	box(at.x - 1, at.y - 5, 5, 6, color)

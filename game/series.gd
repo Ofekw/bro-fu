@@ -56,6 +56,19 @@ func side_of(id: int) -> int:
 	return id % 2 if players.size() == 4 else id
 
 
+func nearest_rival(actor: Fighter) -> Fighter:
+	var nearest: Fighter
+	var best := INF
+	for other: Fighter in fighters:
+		if other.side == actor.side or other.hp <= 0:
+			continue
+		var gap := Arena.delta(actor.pos, other.pos).length_squared()
+		if gap < best:
+			nearest = other
+			best = gap
+	return nearest
+
+
 func _open_map() -> void:
 	var key := posmod(initial_seed + (map - 1) * 104729, 1000000)
 	var candidate := Arena.new(key, players.size())
@@ -108,6 +121,8 @@ func step(dt: float) -> void:
 			advance_result()
 		return
 	if phase == Phase.READY:
+		for body: Fighter in fighters:
+			_aim(body)
 		if clock >= queue_opens_at():
 			for seat: Controls.Seat in controls.seats:
 				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
@@ -127,12 +142,13 @@ func step(dt: float) -> void:
 		seat.pressed |= seat.queued
 		seat.queued = 0
 		var motion := body.advance(dt, seat, arena)
+		_aim(body)
 		if motion != Fighter.Move.NONE:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
-		_collect(body)
+	_collect()
 	for body: Fighter in fighters:
-		if body.hp > 0 and body.wants_attack(controls.seats[body.id]):
-			Cast.fire(body, fighters, pulses)
+		if body.hp > 0 and body.wants_attack():
+			Cast.fire(body, pulses)
 			event.emit(&"cast", body.id, -1, body.center(), body.power)
 	_resolve_pulses(dt)
 	_standoff(dt)
@@ -140,19 +156,51 @@ func step(dt: float) -> void:
 	_check_survivors()
 
 
-func _collect(body: Fighter) -> void:
-	for pad: Arena.Pickup in arena.pickups:
-		if pad.cooldown <= 0.0 and pad.power != body.power and body.pos.distance_to(pad.pos) < 28:
-			pad.take()
-			body.volley += 1
-			body.power = pad.power
-			body.cooldown = minf(body.cooldown, 0.12)
-			event.emit(&"pickup", body.id, -1, body.center(), body.power)
+func _aim(body: Fighter) -> void:
+	var seat := controls.seats[body.id]
+	if seat.source == Controls.WASD and controls.pointer.is_finite():
+		var ray := controls.pointer - body.center()
+		if ray.length_squared() > 1.0:
+			seat.aim = ray.normalized()
+	if seat.aim:
+		body.aim = seat.aim
+
+
+func _collect() -> void:
+	var pad := arena.pickups[0]
+	if pad.cooldown > 0.0:
+		if pad.cooldown > Arena.DRY_CHARGE and not fighters.any(func(b: Fighter) -> bool: return b.hp > 0 and b.ammo > 0):
+			pad.cooldown = Arena.DRY_CHARGE
+		return
+	# Compare all seats after movement. A seeded tie is fair to both approaches.
+	var closest := INF
+	var tied: Array[Fighter] = []
+	for body: Fighter in fighters:
+		if body.hp == 0 or (body.ammo > 0 and not pad.shield):
+			continue
+		var gap := body.center().distance_to(pad.pos - Vector2(0, 24))
+		if gap > 31:
+			continue
+		if gap < closest - 0.01:
+			closest = gap
+			tied.clear()
+		if absf(gap - closest) <= 0.01:
+			tied.append(body)
+	if tied.is_empty():
+		return
+	var winner := tied[arena.map_seed % tied.size()]
+	winner.volley += 1
+	winner.power = pad.power
+	winner.ammo = 1
+	if pad.shield:
+		winner.shielded = true
+	event.emit(&"pickup", winner.id, -1, winner.center(), winner.power)
+	pad.take()
 
 
 func _resolve_pulses(dt: float) -> void:
 	for pulse: Cast.Pulse in pulses:
-		pulse.advance(dt, arena, fighters)
+		pulse.advance(dt, arena)
 		var owner := pulse.caster
 		if pulse.caught and pulse.primary_volley == owner.volley:
 			owner.recharge = maxf(0.0, owner.recharge - 0.24)
@@ -199,7 +247,7 @@ func _standoff(dt: float) -> void:
 		_next_surge += SURGE_PERIOD
 		for body: Fighter in fighters:
 			if body.hp > 0 and (body.pos.x <= edge or body.pos.x >= Arena.WIDTH - edge):
-				var hit := body.strike(0.0, 0, 1, 0.0, elapsed >= BLACKOUT)
+				var hit := body.strike(0, Vector2.UP, elapsed >= BLACKOUT)
 				_impact(hit, body, null, 0)
 
 

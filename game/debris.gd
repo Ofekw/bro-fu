@@ -2,9 +2,9 @@ extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
 const Ink = preload("res://game/ink.gd")
-const MAX_BITS := 480
-const MAX_SPLASHES := 260
-const OIL := [Color("ff2448"), Color("d30b37"), Color("ff3856"), Color("9f0935"), Color("730d2f")]
+const MAX_BITS := 800
+const MAX_SPLASHES := 390
+const OIL := [Color("ff183d"), Color("ed003d"), Color("ff4a57"), Color("bd073b"), Color("800d36")]
 
 enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP }
 
@@ -23,6 +23,7 @@ class Splash:
 	var x: float
 	var width: int
 	var depth: int
+	var drip := 0.0
 	var tint: Color
 
 var bits: Array[Bit] = []
@@ -36,17 +37,25 @@ func reset(key: int) -> void:
 	splashes.clear()
 
 
-func burst(at: Vector2, id: int, knockout: bool, direction: float) -> void:
-	for i: int in (128 if knockout else 24):
-		var speed := _rng.randf_range(85, 580 if knockout else 343)
-		var v := Vector2(_rng.randf_range(-0.72, 0.72) + direction * 0.52, _rng.randf_range(-1.25, 0.45))
-		_emit(Kind.DROP, at, speed * v, OIL[_rng.randi_range(0, 4)], _rng.randi_range(2, 6), 1.33)
-	if knockout:
-		for i: int in 7:
-			var type: Kind = [Kind.ARM, Kind.BOOT, Kind.HELMET, Kind.BOOT, Kind.ARM, Kind.CHIP, Kind.CHIP][i]
-			var impulse := Vector2(_rng.randf_range(-357, 357), _rng.randf_range(-657, -244))
-			_emit(type, at, impulse, Ink.PAINT[id], 5, 1.65)
-		sparks(at, Ink.PAPER, 16, 346)
+func burst(at: Vector2, id: int, direction: Vector2) -> void:
+	# A tight streak along the hit, then a wider, slower fountain.
+	for i: int in 82:
+		var speed := _rng.randf_range(215, 760)
+		var v := direction.rotated(_rng.randf_range(-0.61, 0.61)) * speed
+		_drop(at, v, 7)
+	for i: int in 96:
+		var fan := Vector2(_rng.randf_range(-438, 438), _rng.randf_range(-660, 96))
+		_drop(at, fan + direction * 104, 5)
+	for part: Kind in [Kind.ARM, Kind.BOOT, Kind.BOOT, Kind.ARM, Kind.CHIP, Kind.CHIP, Kind.HELMET]:
+		var impulse := Vector2(_rng.randf_range(-338, 338), _rng.randf_range(-557, -244))
+		if part == Kind.HELMET:
+			impulse = Vector2(_rng.randf_range(-140, 140), -700)
+		_emit(part, at, impulse + direction * 152, Ink.PAINT[id], 5, 1.82)
+	sparks(at, Ink.PAPER, 12, 360)
+
+
+func _drop(at: Vector2, velocity: Vector2, size: int) -> void:
+	_emit(Kind.DROP, at, velocity, OIL[_rng.randi_range(0, OIL.size() - 1)], _rng.randi_range(2, size), 1.25)
 
 
 func sparks(at: Vector2, c: Color, count: int, speed := 169.0) -> void:
@@ -70,13 +79,18 @@ func _emit(kind: Kind, point: Vector2, velocity: Vector2, color: Color, size: in
 
 
 func advance(dt: float, arena: Arena) -> void:
+	for mark: Splash in splashes:
+		if mark.drip < mark.depth:
+			mark.drip = minf(mark.depth, mark.drip + dt * (25 + mark.width * 2))
 	for i: int in range(bits.size() - 1, -1, -1):
 		var b := bits[i]
 		b.life -= dt
 		var previous := b.pos
 		b.velocity.y += (280.0 if b.kind == Kind.SPARK else 1260.0) * dt
-		b.pos += dt * b.velocity
-		if b.kind != Kind.SPARK and b.velocity.y > 0:
+		b.pos = Arena.wrap_point(b.pos + dt * b.velocity)
+		if b.kind == Kind.HELMET and b.life > 1.28 and b.life < 1.68 and bits.size() < MAX_BITS:
+			_drop(b.pos, Vector2(_rng.randf_range(-95, 95), _rng.randf_range(36, 126)), 4)
+		if b.kind != Kind.SPARK and b.velocity.y > 0 and previous.y < b.pos.y:
 			for panel: Arena.Platform in arena.platforms:
 				if not panel.solid or b.pos.x < panel.left() or b.pos.x > panel.right():
 					continue
@@ -90,7 +104,7 @@ func advance(dt: float, arena: Arena) -> void:
 					_stain(b, panel)
 					b.life = 0.0
 				break
-		if b.life <= 0 or b.pos.y > 724 or b.pos.x < 0 or b.pos.x > 1280:
+		if b.life <= 0:
 			bits.remove_at(i)
 
 
@@ -100,8 +114,8 @@ func _stain(bit: Bit, panel: Arena.Platform) -> void:
 	var mark := Splash.new()
 	mark.panel = panel
 	mark.x = roundf(bit.pos.x)
-	mark.width = _rng.randi_range(3, 13)
-	mark.depth = _rng.randi_range(3, 19) if _rng.randf() < 0.29 else 0
+	mark.width = _rng.randi_range(3, 16)
+	mark.depth = _rng.randi_range(5, 34) if _rng.randf() < 0.25 else 0
 	mark.tint = OIL[_rng.randi_range(0, 4)]
 	splashes.append(mark)
 
@@ -111,23 +125,34 @@ func paint(canvas: Ink) -> void:
 		if mark.panel.solid:
 			var y := mark.panel.pos.y
 			canvas.box(mark.x - mark.width * 0.5, y - 2, mark.width, 4, mark.tint)
-			if mark.depth:
-				canvas.box(mark.x, y + 1, 3, mark.depth, mark.tint.darkened(0.15))
+			if mark.drip >= 1:
+				canvas.box(mark.x, y + 1, 3, mark.drip, mark.tint.darkened(0.16))
+				canvas.box(mark.x - 1, y + mark.drip, 5, 4, mark.tint)
 	for b: Bit in bits:
 		var p := b.pos.round()
 		if b.kind == Kind.SPARK:
 			canvas.draw_line(p, p - b.velocity * 0.032, b.tint, b.size)
 		elif b.kind == Kind.DROP:
-			canvas.draw_line(p, p - b.velocity * 0.015, b.tint, b.size)
-			canvas.box(p.x, p.y, b.size, b.size, b.tint)
+			var trail := b.velocity.limit_length(710) * 0.006
+			for i: int in 3:
+				var pixel := p - trail * i
+				canvas.box(pixel.x, pixel.y, maxi(2, b.size - i), maxi(2, b.size - i), b.tint)
+			if b.size > 5:
+				canvas.box(p.x, p.y, 3, 2, Color("ff9a92"))
 		else:
-			canvas.draw_set_transform(p, b.life * b.turn)
+			canvas.draw_set_transform(p, snappedf(b.life * b.turn, PI / 8))
 			canvas.box(-6, -5, 13, 10, Ink.INK)
 			canvas.box(-5, -3, 10, 6, b.tint.darkened(0.12))
 			match b.kind:
 				Kind.HELMET:
-					canvas.box(-7, -6, 16, 4, b.tint)
-					canvas.box(-1, -2, 9, 4, Ink.PAPER)
+					canvas.box(-11, -8, 22, 15, Ink.INK)
+					canvas.box(-8, -11, 15, 20, Ink.INK)
+					canvas.box(-9, -6, 17, 11, b.tint.darkened(0.4))
+					canvas.box(-7, -9, 13, 5, b.tint)
+					canvas.box(-5, -8, 6, 2, Ink.PAPER)
+					canvas.box(-3, -4, 15, 6, Ink.INK)
+					canvas.box(0, -3, 9, 3, Ink.PAPER)
+					canvas.box(-5, 5, 10, 2, b.tint)
 				Kind.ARM:
 					canvas.box(-10, -2, 6, 4, Ink.PAPER)
 					canvas.box(3, -5, 5, 10, b.tint)

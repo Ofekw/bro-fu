@@ -11,14 +11,10 @@ const ATTACK := 8
 const DODGE := 16
 const DROP := 32
 const WASD := -2
-const ARROWS := -1
 const CPU := -3
 const EMPTY := -4
 const KEYS := {
-	KEY_A: LEFT, KEY_D: RIGHT, KEY_W: JUMP, KEY_S: DROP, KEY_F: ATTACK, KEY_G: DODGE,
-}
-const ALTERNATE_KEYS := {
-	KEY_LEFT: LEFT, KEY_RIGHT: RIGHT, KEY_UP: JUMP, KEY_DOWN: DROP, KEY_K: ATTACK, KEY_L: DODGE,
+	KEY_A: LEFT, KEY_D: RIGHT, KEY_W: JUMP, KEY_S: DROP, KEY_G: DODGE, KEY_SHIFT: DODGE,
 }
 const PAD := {
 	JOY_BUTTON_DPAD_LEFT: LEFT, JOY_BUTTON_DPAD_RIGHT: RIGHT, JOY_BUTTON_DPAD_DOWN: DROP,
@@ -35,6 +31,7 @@ class Seat:
 	var pressed := 0
 	var queued := 0
 	var returning_source := EMPTY
+	var aim := Vector2.ZERO
 	var _stick := Vector2.ZERO
 	var _stick_down := false
 
@@ -50,6 +47,7 @@ class Seat:
 	func release() -> void:
 		release_physical()
 		queued = 0
+		aim = Vector2.ZERO
 
 	func release_physical() -> void:
 		held = 0
@@ -59,8 +57,7 @@ class Seat:
 
 	func label() -> String:
 		match source:
-			WASD: return "WASD"
-			ARROWS: return "ARROWS"
+			WASD: return "KB+MOUSE"
 			CPU: return "CPU"
 			EMPTY: return "OPEN"
 			_: return "GAMEPAD"
@@ -94,7 +91,10 @@ class Seat:
 var seats: Array[Seat] = [Seat.new(), Seat.new(), Seat.new(), Seat.new()]
 var cursor := 0
 var leave_guard := 0.0
+var pointer := Vector2.INF
 var _sticks: Dictionary[int, Vector2] = {}
+var _right_sticks: Dictionary[int, Vector2] = {}
+var _triggers: Dictionary[int, bool] = {}
 var _dpad_directions: Dictionary[int, int] = {}
 
 
@@ -118,10 +118,15 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				KEY_M: return Cue.SOUND
 				KEY_TAB when lobby: return Cue.MODE
 				KEY_C when menu: return _cpu(lobby)
-		if KEYS.has(key):
+				KEY_F when menu: return _route(WASD, ATTACK, true, true, lobby)
+		if KEYS.has(key) and (not menu or key != KEY_SHIFT or not event.pressed):
 			return _route(WASD, KEYS[key], event.pressed, menu, lobby)
-		if ALTERNATE_KEYS.has(key):
-			return _route(ARROWS, ALTERNATE_KEYS[key], event.pressed, menu, lobby)
+	elif event is InputEventMouseMotion:
+		pointer = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		pointer = event.position
+		if not menu or not event.pressed:
+			return _route(WASD, ATTACK, event.pressed, menu, lobby)
 	elif event is InputEventJoypadButton:
 		if event.pressed:
 			match event.button_index:
@@ -131,14 +136,31 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
 				JOY_BUTTON_A when menu: return _route(event.device, ATTACK, true, true, lobby)
 		return _route(event.device, PAD.get(event.button_index, 0), event.pressed, menu, lobby)
-	elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
-		# Keep the device's current position even while it has no seat.
-		var stick: Vector2 = _sticks.get(event.device, Vector2.ZERO)
-		stick[event.axis] = event.axis_value
-		_sticks[event.device] = stick
-		for seat: Seat in seats:
-			if seat.source == event.device:
-				seat.motion(stick, menu)
+	elif event is InputEventJoypadMotion:
+		var device := event.device
+		match event.axis:
+			JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y:
+				var stick: Vector2 = _sticks.get(device, Vector2.ZERO)
+				stick[event.axis] = event.axis_value
+				_sticks[device] = stick
+				for seat: Seat in seats:
+					if seat.source == device:
+						seat.motion(stick, menu)
+			JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y:
+				var aim: Vector2 = _right_sticks.get(device, Vector2.ZERO)
+				aim[event.axis - JOY_AXIS_RIGHT_X] = event.axis_value
+				_right_sticks[device] = aim
+			JOY_AXIS_TRIGGER_RIGHT:
+				# Latch even in menus. Crossing the firing threshold again without
+				# releasing the trigger is still the same squeeze.
+				if event.axis_value < 0.28:
+					_triggers.erase(device)
+				elif event.axis_value >= 0.60 and not _triggers.has(device):
+					_triggers[device] = true
+					if not menu:
+						for seat: Seat in seats:
+							if seat.source == device:
+								seat.pressed |= ATTACK
 	return Cue.NONE
 
 
@@ -222,6 +244,8 @@ func _cpu(lobby: bool) -> Cue:
 
 func disconnect_pad(device: int) -> bool:
 	_sticks.erase(device)
+	_right_sticks.erase(device)
+	_triggers.erase(device)
 	_dpad_directions.erase(device)
 	for i: int in seats.size():
 		if seats[i].source == device:
@@ -233,8 +257,11 @@ func disconnect_pad(device: int) -> bool:
 
 
 func release_devices() -> void:
+	# A squeezed trigger stays latched until physical release or disconnection.
 	_sticks.clear()
+	_right_sticks.clear()
 	_dpad_directions.clear()
+	pointer = Vector2.INF
 	for seat: Seat in seats:
 		if seat.source != CPU:
 			seat.release_physical()
@@ -253,6 +280,10 @@ func clear_actions() -> void:
 func sample_sticks() -> void:
 	for seat: Seat in seats:
 		seat.sample_stick()
+		if seat.source >= 0:
+			var stick: Vector2 = _right_sticks.get(seat.source, Vector2.ZERO)
+			if stick.length_squared() >= 0.25 * 0.25:
+				seat.aim = stick.normalized()
 
 
 func end_tick() -> void:

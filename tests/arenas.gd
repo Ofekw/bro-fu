@@ -12,6 +12,8 @@ func _initialize() -> void:
 	for key: int in 1024:
 		var arena := Arena.new(key, 2 + key % 3)
 		var problem := _check(arena)
+		if problem.is_empty() and arena.spawns.size() == 3:
+			problem = _ffa_race(key)
 		if not problem.is_empty():
 			push_error("Seed %d: %s" % [key, problem])
 			quit(1)
@@ -23,7 +25,7 @@ func _initialize() -> void:
 		if key < 128:
 			var x: Array[float] = []
 			for p: Arena.Platform in arena.platforms:
-				if p.home.x < 640 and p.kind == Arena.Kind.ROOF:
+				if p.home.x < 640 and p.home.y < Arena.FLOOR_Y and p.kind == Arena.Kind.ROOF:
 					x.append(p.home.x)
 			profiles[Vector2i(signf(x[1] - x[0]), signf(x[2] - x[1]))] = true
 			if x[0] > 310 and x[1] < 235 and x[2] > 310:
@@ -47,6 +49,38 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit()
+
+
+func _ffa_race(key: int) -> String:
+	var arena := Arena.new(key, 3)
+	var prize := arena.pickups[0]
+	var distance := Arena.delta(arena.spawns[0], prize.pos).length()
+	var players: Array[Fighter] = []
+	var inputs: Array[Controls.Seat] = []
+	for id: int in 3:
+		var spawn := arena.spawns[id]
+		if absf(Arena.delta(spawn, prize.pos).length() - distance) > 1:
+			return "unequal three-way opening distances"
+		players.append(Fighter.new(id, id, spawn, arena))
+		inputs.append(Controls.Seat.new(id))
+	# Run in from the high roofs or double-jump from below, without dashing.
+	for tick: int in 90:
+		arena.advance(1.0 / 60)
+		for id: int in 3:
+			var body := players[id]
+			var seat := inputs[id]
+			var dx := prize.pos.x - body.pos.x
+			seat.button(Controls.LEFT, dx < -10)
+			seat.button(Controls.RIGHT, dx > 10)
+			seat.button(Controls.JUMP, arena.spawns[id].y > prize.pos.y and tick != 21)
+			body.advance(1.0 / 60, seat, arena)
+			seat.pressed = 0
+		if prize.cooldown == 0:
+			for body: Fighter in players:
+				if body.center().distance_to(prize.pos - Vector2(0, 24)) > 31:
+					return "FFA start %d missed the opening charge" % body.id
+			return ""
+	return "opening prize did not charge"
 
 
 func _lift_drop() -> bool:
@@ -80,37 +114,65 @@ func _lift_drop() -> bool:
 
 
 func _check(arena: Arena) -> String:
-	# Only count permanent routes, even when the lift is parked and every bridge is gone.
+	var roofs: Array[Arena.Platform] = []
+	var edges: Array[Arena.Platform] = []
+	for p: Arena.Platform in arena.platforms:
+		if p.left() < 0 or p.right() > Arena.WIDTH or p.pos.y - Arena.TOP < 140 or p.pos.y > Arena.FLOOR_Y:
+			return "platform out of bounds or insufficient jump clearance at " + str(p.pos)
+		# Make the real jumps without any help from temporary platforms.
+		if p.kind != Arena.Kind.ROOF:
+			p.solid = false
+		elif p.pos.y == Arena.FLOOR_Y and p != arena.floor_panel:
+			edges.append(p)
+		else:
+			roofs.append(p)
+	if edges.size() != 2 or edges[0].left() != 0 or edges[1].right() != Arena.WIDTH:
+		return "missing walk-through lane"
+	for x: int in [320, 960]:
+		var falling := Fighter.new(0, 0, Vector2(x, 632), arena)
+		var idle := Controls.Seat.new()
+		for tick: int in 20:
+			falling.advance(1.0 / 60, idle, arena)
+		if falling.pos.y > 220 or falling.velocity.y < 600:
+			return "missing open shaft at x%d" % x
 	var reachable: Array[Arena.Platform] = [arena.floor_panel]
 	for step: int in arena.platforms.size():
 		var before := reachable.size()
-		for p: Arena.Platform in arena.platforms:
-			if p.kind != Arena.Kind.ROOF or p in reachable:
+		for p: Arena.Platform in roofs:
+			if p in reachable:
 				continue
 			for lower: Arena.Platform in reachable:
 				var gap := absf(p.home.x - lower.home.x) - (p.width + lower.width) * 0.5
 				var rise := lower.home.y - p.home.y
-				if rise > 0 and rise <= 144 and gap <= 110:
-					if arena.map_seed < 128 and not _can_jump(lower, p, arena):
-						continue
+				if rise > 0 and rise <= 265 and gap < 245 and _can_jump(lower, p, arena):
 					reachable.append(p)
 					break
 		if before == reachable.size():
 			break
+	for p: Arena.Platform in roofs:
+		if p not in reachable:
+			return "isolated rooftop " + str(p.home)
+	for p: Arena.Platform in edges:
+		var connected := false
+		for other: Arena.Platform in reachable:
+			if other.pos.y < p.pos.y and absf(other.pos.x - p.pos.x) < 340 and _can_jump(p, other, arena):
+				connected = true
+				break
+		if not connected:
+			return "no way up from the seam lane"
 	for point: Vector2 in arena.spawns:
 		if not _supported(point, reachable):
 			return "unreachable spawn " + str(point)
 		for other: Vector2 in arena.spawns:
-			if point != other and point.distance_to(other) < 220.0:
+			if point != other and Arena.delta(point, other).length() < 220.0:
 				return "spawn points are too close"
-	for pad: Arena.Pickup in arena.pickups:
-		if not _supported(pad.pos, reachable):
-			return "unreachable pickup " + str(pad.pos)
-	for p: Arena.Platform in arena.platforms:
-		if p.kind == Arena.Kind.ROOF and p not in reachable:
-			return "isolated rooftop " + str(p.home)
-		if p.left() < 0 or p.right() > 1280 or p.pos.y - Arena.CEILING < 140 or p.pos.y > 680:
-			return "platform out of bounds or insufficient jump clearance at " + str(p.pos)
+	var pad := arena.pickups[0]
+	var seen := {}
+	for stop: int in 3:
+		if pad.pos.x != 640 or not _supported(pad.pos, reachable) or seen.has(pad.pos):
+			return "prize must visit three accessible central roofs"
+		seen[pad.pos] = true
+		pad.take()
 	return ""
 
 
@@ -118,7 +180,7 @@ func _climb(key: int, broken: bool) -> int:
 	var arena := Arena.new(key, 4)
 	var roofs: Array[Arena.Platform] = []
 	for panel: Arena.Platform in arena.platforms:
-		if panel.home.x < 640 and panel.kind == Arena.Kind.ROOF:
+		if panel.home.x < 640 and panel.home.y < Arena.FLOOR_Y and panel.kind == Arena.Kind.ROOF:
 			roofs.append(panel)
 		if broken and panel.kind == Arena.Kind.GLASS:
 			panel.land()
@@ -146,18 +208,24 @@ func _climb(key: int, broken: bool) -> int:
 
 
 func _can_jump(start: Arena.Platform, target: Arena.Platform, arena: Arena) -> bool:
-	var x := clampf(target.pos.x, start.left() + 12, start.right() - 12)
-	var body := Fighter.new(0, 0, Vector2(x, start.pos.y), arena)
-	var seat := Controls.Seat.new(0)
-	seat.button(Controls.JUMP, true)
-	for tick: int in 60:
-		seat.button(Controls.LEFT, target.pos.x < body.pos.x - 8)
-		seat.button(Controls.RIGHT, target.pos.x > body.pos.x + 8)
-		arena.advance(1.0 / 60)
-		body.advance(1.0 / 60, seat, arena)
-		seat.pressed = 0
-		if body.ground != null:
-			return body.ground == target
+	var margin := 32 if start.pos.y == arena.rails[0].y else 14
+	var x := clampf(target.pos.x, start.left() + margin, start.right() - margin)
+	for double: bool in [false, true]:
+		var body := Fighter.new(0, 0, Vector2(x, start.pos.y), arena)
+		var seat := Controls.Seat.new(0)
+		seat.button(Controls.JUMP, true)
+		for tick: int in 80:
+			if double and tick == 23:
+				seat.button(Controls.JUMP, false)
+				seat.button(Controls.JUMP, true)
+			seat.button(Controls.LEFT, target.pos.x < body.pos.x - 8)
+			seat.button(Controls.RIGHT, target.pos.x > body.pos.x + 8)
+			body.advance(1.0 / 60, seat, arena)
+			seat.pressed = 0
+			if body.ground == target:
+				return true
+			if body.ground:
+				break
 	return false
 
 

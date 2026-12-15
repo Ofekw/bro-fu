@@ -6,11 +6,12 @@ const Fighter = preload("res://game/fighter.gd")
 
 var arena := Arena.new(70, 4)
 var seat := Controls.Seat.new(0)
-var body := Fighter.new(0, 0, Vector2(Arena.WALL + 28, Arena.FLOOR_Y), arena)
+var body: Fighter
 var failures := 0
 
 
 func _initialize() -> void:
+	_wrap()
 	_held_wall()
 	_chord()
 	_dash_jump()
@@ -24,12 +25,44 @@ func _initialize() -> void:
 	quit(failures)
 
 
+func _wrap() -> void:
+	for direction: int in [-1, 1]:
+		for dodge: bool in [false, true]:
+			var x := 1278 if direction > 0 else 2
+			body = Fighter.new(0, 0, Vector2(x, Arena.FLOOR_Y), arena)
+			seat = Controls.Seat.new()
+			seat.button(Controls.RIGHT if direction > 0 else Controls.LEFT, true)
+			seat.button(Controls.DODGE, dodge)
+			_step(6)
+			var carried := body.pos.x if direction > 0 else Arena.WIDTH - body.pos.x
+			if carried < (72 if dodge else 22) or carried > 75 or not body.ground or body.wall:
+				_fail("Run/dash through the edge must land on the opposite walk without a wall: %s" % body.pos)
+			if body.velocity.x * direction < (750 if dodge else 320):
+				_fail("A seam cannot cancel horizontal momentum")
+	body = Fighter.new(1, 1, Vector2(320, 670), arena)
+	seat = Controls.Seat.new()
+	body.velocity.y = 792
+	_step(5)
+	if body.ground or body.pos.y > 160 or body.velocity.y < 792:
+		_fail("An open bottom gap must carry a fall back through the sky")
+	body = Fighter.new(1, 1, Vector2(320, 108), arena)
+	seat.button(Controls.JUMP, true)
+	if _step(1) != Fighter.Move.FLIP or body.pos.y < 690 or body.velocity.y > -670 or body.air_jump:
+		_fail("An upward wrap should keep the jump, not award another one")
+
+
+func _face(away: int) -> Vector2:
+	return arena.rails[0 if away > 0 else 1] + Vector2(away * Arena.RAIL_REACH, 0)
+
+
 func _held_wall() -> void:
+	body = Fighter.new(0, 0, _face(1) + Vector2(18, 0), arena)
+	seat = Controls.Seat.new()
 	seat.button(Controls.LEFT, true)
 	seat.button(Controls.JUMP, true)
-	_step(8)
+	_step(2)
 	seat.button(Controls.JUMP, false)
-	_step(3)
+	_step(5)
 	seat.button(Controls.JUMP, true)
 	if _step(1) != Fighter.Move.KICK or body.velocity.x <= 0 or body.velocity.y >= 0:
 		_fail("Jumping at the wall should kick away and up")
@@ -48,7 +81,8 @@ func _held_wall() -> void:
 
 
 func _chord() -> void:
-	body = Fighter.new(0, 0, Vector2(Arena.WALL, 480), arena)
+	var start := _face(1) - Vector2(0, 28)
+	body = Fighter.new(0, 0, start, arena)
 	seat = Controls.Seat.new()
 	seat.button(Controls.LEFT, true)
 	seat.button(Controls.JUMP, true)
@@ -56,7 +90,7 @@ func _chord() -> void:
 	if _step(1) != Fighter.Move.DASH:
 		_fail("Wall recovery chord must start absorbing immediately")
 	_step(10)
-	if body.pos.x < Arena.WALL + 90 or body.pos.y > 435:
+	if body.pos.x < start.x + 90 or body.pos.y > start.y - 45:
 		_fail("Wall chord needs outward and upward travel; ended at " + str(body.pos))
 	if _step(1) == Fighter.Move.FLIP or not body.air_jump:
 		_fail("A wall chord must not spend a second jump on exit")
@@ -66,7 +100,7 @@ func _dash_jump() -> void:
 	for airborne: bool in [false, true]:
 		for held: bool in [false, true]:
 			for lead: int in 4:
-				var start := Vector2(300, 610) if airborne else arena.spawns[0]
+				var start := Vector2(300, 610) if airborne else Vector2(540, Arena.FLOOR_Y)
 				body = Fighter.new(0, 0, start, arena)
 				seat = Controls.Seat.new()
 				seat.button(Controls.DODGE, true)
@@ -85,7 +119,7 @@ func _dash_jump() -> void:
 				if (held and rise < 60) or (not held and (rise < 10 or rise > 35)):
 					_fail("Jump height at dash exit must reflect tap versus hold")
 
-	body = Fighter.new(0, 0, Vector2(300, Arena.FLOOR_Y - 4), arena)
+	body = Fighter.new(0, 0, Vector2(540, Arena.FLOOR_Y - 4), arena)
 	body.air_jump = false
 	seat = Controls.Seat.new()
 	seat.button(Controls.DODGE, true)
@@ -99,7 +133,7 @@ func _dash_jump() -> void:
 
 
 func _fresh_direction() -> void:
-	body = Fighter.new(0, 0, Vector2(Arena.WALL, 480), arena)
+	body = Fighter.new(0, 0, _face(1) - Vector2(0, 26), arena)
 	seat = Controls.Seat.new()
 	seat.button(Controls.JUMP, true)
 	_step(2)
@@ -113,33 +147,33 @@ func _fresh_direction() -> void:
 func _rail_reach() -> void:
 	arena = Arena.new(209566, 4)
 	for away: int in [1, -1]:
-		var rail := Arena.WALL if away > 0 else Arena.WIDTH - Arena.WALL
+		var rail := _face(away)
 		for gap: int in [3, 6]:
 			for dash: bool in [false, true]:
-				var start := Vector2(rail + away * gap, 480)
+				var start := rail + Vector2(away * gap, -40)
 				body = Fighter.new(0, 0, start, arena)
 				seat = Controls.Seat.new()
 				seat.button(Controls.JUMP, true)
 				seat.button(Controls.DODGE, dash)
 				var action := _step(1)
 				_step(9)
-				if action != (Fighter.Move.DASH if dash else Fighter.Move.KICK) or body.pos.y > 430 or (body.pos.x - start.x) * away < 55:
+				if action != (Fighter.Move.DASH if dash else Fighter.Move.KICK) or body.pos.y > start.y - 50 or (body.pos.x - start.x) * away < 55:
 					_fail("Missing near-rail recovery from %s, chord %s" % [start, dash])
 		for gap: int in [3, 7]:
-			body = Fighter.new(0, 0, Vector2(rail + away * gap, 480), arena)
+			body = Fighter.new(0, 0, rail + Vector2(away * gap, -40), arena)
 			seat = Controls.Seat.new()
 			seat.button(Controls.RIGHT if away > 0 else Controls.LEFT, gap == 3)
 			seat.button(Controls.JUMP, true)
 			if _step(1) != Fighter.Move.FLIP:
 				_fail("Steering away or being out of reach must retain the normal air jump")
-		body = Fighter.new(0, 0, Vector2(rail + away * 5, 480), arena)
+		body = Fighter.new(0, 0, rail + Vector2(away * 5, -40), arena)
 		seat = Controls.Seat.new()
 		body.velocity.y = 300
 		seat.button(Controls.LEFT if away > 0 else Controls.RIGHT, true)
 		_step(1)
 		if body.wall != 0.0 or body.velocity.y < 300:
 			_fail("Kick tolerance must not widen the wall or catch a falling fighter")
-		body = Fighter.new(0, 0, Vector2(rail + away * 3, Arena.FLOOR_Y), arena)
+		body = Fighter.new(0, 0, rail + Vector2(away * 3, 0), arena)
 		seat = Controls.Seat.new()
 		seat.button(Controls.JUMP, true)
 		if _step(1) != Fighter.Move.JUMP:
@@ -148,10 +182,10 @@ func _rail_reach() -> void:
 
 func _floor_escape() -> void:
 	for away: int in [-1, 1]:
-		var rail := Arena.WALL if away > 0 else Arena.WIDTH - Arena.WALL
+		var rail := _face(away)
 		for gap: int in [0, 3, 6, 7]:
 			for toward: bool in [true, false]:
-				var start := Vector2(rail + gap * away, Arena.FLOOR_Y)
+				var start := rail + Vector2(gap * away, 0)
 				body = Fighter.new(0, 0, start, arena)
 				seat = Controls.Seat.new()
 				seat.button(Controls.LEFT if (away > 0) == toward else Controls.RIGHT, true)
@@ -169,7 +203,7 @@ func _floor_escape() -> void:
 
 
 func _exit_travel(forward: bool) -> float:
-	body = Fighter.new(0, 0, Vector2(300, 470), arena)
+	body = Fighter.new(0, 0, Vector2(510, 180), arena)
 	seat = Controls.Seat.new()
 	seat.button(Controls.RIGHT, forward)
 	seat.button(Controls.DODGE, true)

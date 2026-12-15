@@ -10,104 +10,97 @@ var _rng := RandomNumberGenerator.new()
 var _map := 0
 var _reaction := 0.0
 var _jump_time := 0.0
-var _seek_time := 0.0
+var _line_up := 0.0
 var _reach := 0.0
+var _loaded := true
 
 
 func _init(key: int, id: int) -> void:
 	_rng.seed = key * 1337 + id * 17
-	_reach = _rng.randf_range(155, 305)
+	_reach = _rng.randf_range(134, 244)
 
 
 func reset_intent(map: int) -> void:
 	_map = map
 	_jump_time = 0.0
-	_seek_time = 0.0
+	_loaded = true
+	_line_up = _rng.randf_range(1.85, 3.25)
 	_reaction = _rng.randf_range(0.06, 0.28)
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _map != game.map:
 		reset_intent(game.map)
+	if body.ammo and not _loaded:
+		_line_up = _rng.randf_range(0.2, 0.48)
+	_loaded = body.ammo > 0
 	_reaction -= dt
 	_jump_time -= dt
-	_seek_time -= dt
+	_line_up -= dt
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
 	seat.button(Controls.DROP, false)
+	seat.button(Controls.ATTACK, false)
 	if _reaction > 0:
 		return
 	_reaction = _rng.randf_range(0.085, 0.19)
-	var rival := Cast.Pulse.nearest(body, body.center(), game.fighters)
+	var rival := game.nearest_rival(body)
 	if not rival:
 		return
-	var delta := rival.pos - body.pos
-	var goal := rival.pos
-	var prize := _prize(game, body)
-	var fleeing := body.pos.x < game.edge + 105 or body.pos.x > Arena.WIDTH - game.edge - 105
+	var delta := Arena.delta(body.pos, rival.pos)
+	var flight: float = delta.length() / Cast.SPEEDS[Cast.Powers.family(body.power)]
+	var lead := rival.velocity.limit_length(340) * minf(flight, 0.4) * _rng.randf_range(0.45, 1.03)
+	var ray := delta + lead
+	if ray:
+		seat.aim = ray.normalized().rotated(_rng.randf_range(-0.11, 0.11))
+	if _loaded and body.cooldown <= 0 and _line_up <= 0 and rival.dash <= 0 and rival.protection <= 0 and delta.length() < _reach + 150:
+		seat.button(Controls.ATTACK, true)
+	var pad := game.arena.pickups[0]
+	var seeking := _seek_prize(game, body, pad)
+	var fleeing := game.edge > 0 and absf(body.pos.x - 640) > 555 - game.edge
+	var travel := delta
 	if fleeing:
-		goal = Vector2(640, body.pos.y)
-	elif prize:
-		goal = prize.pos
-	elif absf(delta.x) < _reach and absf(delta.y) < 90:
-		if body.facing == signf(delta.x):
-			goal.x = body.pos.x
-		if absf(delta.x) < 68 and _rng.randf() < 0.52:
-			goal.x = body.pos.x - signf(delta.x) * 106
-	if body.pos.y - goal.y > 245:
-		goal = _step_up(game, body.pos, goal)
-	var travel := goal - body.pos
+		travel = Vector2(640 - body.pos.x, 0)
+	elif seeking:
+		travel = pad.pos - body.pos
+	elif absf(delta.x) < _reach:
+		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
 	seat.button(Controls.LEFT, travel.x < -14)
 	seat.button(Controls.RIGHT, travel.x > 14)
-	seat.button(Controls.ATTACK, delta.length() < 620 and _rng.randf() < 0.81)
-	var dodge := fleeing or (_danger(game, body) and _rng.randf() < 0.61)
-	if absf(travel.x) > 360 and _rng.randf() < 0.10:
+	var dodge := _danger(game, body) and _rng.randf() < 0.42
+	if absf(travel.x) > 285 and (fleeing or _rng.randf() < 0.08):
 		dodge = true
 	if dodge and body.recharge <= 0:
 		seat.button(Controls.DODGE, true)
-	elif travel.y > 96 and body.ground and body.ground != game.arena.floor_panel:
+	elif travel.y > 60 and body.ground and absf(travel.x) < 150:
 		seat.button(Controls.DROP, true)
 	elif _jump_time < -0.05 and (body.ground or body.wall != 0 or (body.air_jump and body.velocity.y > -65)):
-		if travel.y < -45 or (not prize and _rng.randf() < 0.116):
+		if travel.y < -45 or body.wall or (not seeking and _rng.randf() < 0.16):
 			_jump_time = 0.34 if travel.y < -82 else _rng.randf_range(0.08, 0.28)
 			seat.button(Controls.JUMP, true)
 
 
-func _prize(game: Series, body: Fighter) -> Arena.Pickup:
-	if body.power != 0 and _seek_time > 0:
-		return null
-	var best: Arena.Pickup
-	var distance := 435.0 if body.power == 0 else 106.0
-	for pad: Arena.Pickup in game.arena.pickups:
+func _seek_prize(game: Series, body: Fighter, pad: Arena.Pickup) -> bool:
+	if pad.cooldown > 2.3 or (_loaded and not pad.shield):
+		return false
+	# Hold a firing lane instead of piling onto a teammate who's already closer.
+	if game.players.size() == 4:
 		var gap := body.pos.distance_to(pad.pos)
-		if gap < distance and pad.cooldown <= 0 and pad.power != body.power:
-			distance = gap
-			best = pad
-	if best and distance < 58:
-		_seek_time = _rng.randf_range(2.7, 5.0)
-	return best
-
-
-func _step_up(game: Series, origin: Vector2, goal: Vector2) -> Vector2:
-	var best := goal
-	var cost := INF
-	for p: Arena.Platform in game.arena.platforms:
-		var rise := origin.y - p.pos.y
-		var point := Vector2(clampf(goal.x, p.left() + 18, p.right() - 18), p.pos.y)
-		var gap := absf(point.x - origin.x)
-		if p.solid and rise > 56 and rise <= 155 and gap < 220:
-			var estimate := gap + point.distance_to(goal)
-			if estimate < cost:
-				cost = estimate
-				best = point
-	return best
+		for ally: Fighter in game.fighters:
+			if ally == body or ally.side != body.side or not ally.hp:
+				continue
+			if (pad.shield or not ally.ammo) and ally.pos.distance_to(pad.pos) < minf(258, gap):
+				return false
+	elif game.players.size() == 3 and pad.shield and _reach > 200:
+		return pad.cooldown < 0.3
+	return true
 
 
 func _danger(game: Series, body: Fighter) -> bool:
 	for p: Cast.Pulse in game.pulses:
 		if p.caster.side == body.side or p.age < 0.0:
 			continue
-		var gap := body.center() - p.pos
+		var gap := Arena.delta(p.pos, body.center())
 		if gap.length() < 144 and gap.dot(p.velocity) > 0:
 			return true
 	return false

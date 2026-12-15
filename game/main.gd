@@ -28,6 +28,7 @@ func _ready() -> void:
 	for id: int in controls.seats.size():
 		controls.seats[id].pilot_changed.connect(_pilot_changed.bind(id))
 	if DisplayServer.get_name() != "headless":
+		Input.set_default_cursor_shape(Input.CURSOR_CROSS)
 		field = Field.new()
 		add_child(field)
 		field.show_match(null)
@@ -81,9 +82,9 @@ func _input(event: InputEvent) -> void:
 			AudioServer.set_bus_mute(0, muted)
 			_note("SOUND OFF" if muted else "SOUND ON")
 		Controls.Cue.NEED_DEVICE:
-			_note("UNUSED F / K / PAD X TO TAKE THIS SEAT")
+			_note("TAKE WITH UNUSED F / PAD A OR X")
 		Controls.Cue.OCCUPIED:
-			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH G / L / PAD B")
+			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH G / PAD B")
 		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
 			notice_time = 0.0
 
@@ -119,6 +120,7 @@ func _pilot_changed(id: int) -> void:
 	for body: Fighter in series.fighters:
 		if body.id == id:
 			body.clear_buffered_input()
+			body.aim = Vector2.RIGHT if body.pos.x < 640 else Vector2.LEFT
 			if controls.seats[id].source == Controls.CPU:
 				_brains[id].reset_intent(series.map)
 			break

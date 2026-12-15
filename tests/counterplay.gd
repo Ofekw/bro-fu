@@ -15,7 +15,7 @@ func _initialize() -> void:
 			blink_hits += 1
 	var distinct := 0
 	var displacements := 0
-	var remaining := Fighter.FULL_HP
+	var remaining := 1
 	for family: int in range(1, 9):
 		for range_px: int in range(240, 301, 10):
 			remaining = mini(remaining, _duel(32 + family, range_px).x)
@@ -23,18 +23,21 @@ func _initialize() -> void:
 			for dodge: int in [-1, 13]:
 				if _duel(8 + family, gap, dodge).x != _duel(32 + family, gap, dodge).x:
 					distinct += 1
-		var push := _duel(40 + family, 300)
-		var pull := _duel(88 + family, 300)
+		# Use a direct hit: the second Pincer travels the other way.
+		var push := _duel(family, 264)
+		var pull := _duel(48 + family, 264)
 		if push.y > 0 and pull.y < 0:
 			displacements += 1
+		else:
+			push_error("Family %d push %s / pull %s" % [family, push, pull])
 	var traps := 0
-	for gap: int in range(90, 331, 20):
+	for gap: int in range(10, 251, 20):
 		if _duel(8, gap, -1, true).x < Fighter.FULL_HP:
 			traps += 1
-	print("Skip contacts %d/91; FAN vs STACK different HP %d/128; push/pull %d/8; retreat zones %d/13" %
+	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13" %
 		[blink_hits, distinct, displacements, traps])
-	if remaining < 3:
-		push_error("One stacked cast reduced a player to %d HP" % remaining)
+	if remaining < 0:
+		push_error("One stacked volley killed a shielded player")
 		quit(1)
 	elif blink_hits < 35 or blink_hits > 76 or distinct < 18 or displacements < 8 or traps < 3:
 		push_error("No safe blink gaps, redundant patterns, inverted displacement or ineffective lead")
@@ -45,9 +48,11 @@ func _initialize() -> void:
 
 func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
 	var arena := Arena.new(91, 2)
-	var source := Fighter.new(0, 0, Vector2(240, Arena.FLOOR_Y), arena)
-	var target := Fighter.new(1, 1, Vector2(240 + gap, Arena.FLOOR_Y), arena)
-	var actors: Array[Fighter] = [source, target]
+	var lane := 1090 if retreat else 768
+	var source := Fighter.new(0, 0, Vector2(lane - gap, Arena.FLOOR_Y), arena)
+	source.aim = Vector2.RIGHT
+	var target := Fighter.new(1, 1, Vector2(lane, Arena.FLOOR_Y), arena)
+	target.shielded = true
 	source.power = power
 	var pulses: Array[Cast.Pulse] = []
 	var seat := Controls.Seat.new()
@@ -56,7 +61,7 @@ func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
 		for frame: int in 6:
 			target.advance(STEP, seat, arena)
 			seat.pressed = 0
-	Cast.fire(source, actors, pulses)
+	Cast.fire(source, pulses)
 	var before := target.pos.x
 	var first_push := 0
 	for tick: int in 120:
@@ -64,10 +69,10 @@ func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
 		seat.button(Controls.DODGE, tick == dodge)
 		target.advance(STEP, seat, arena)
 		seat.pressed = 0
-		if first_push == 0 and target.hp < Fighter.FULL_HP:
+		if first_push == 0 and not target.shielded:
 			first_push = roundi(target.pos.x - before)
 		for pulse: Cast.Pulse in pulses:
 			if not pulse.dead:
-				pulse.advance(STEP, arena, actors)
+				pulse.advance(STEP, arena)
 				pulse.contact(target)
-	return Vector2i(target.hp, first_push)
+	return Vector2i(int(target.shielded) if target.hp else -1, first_push)
