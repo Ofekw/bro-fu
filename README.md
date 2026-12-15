@@ -8,6 +8,8 @@ Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F**, **K**, or **A/X** on 
 
 Select a slot with **Left/Right**, **A/D**, or the D-pad. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / L / pad B** leaves your own slot. A solo player can press **F**, then **C** three times for a full 2v2.
 
+**Sharing one keyboard?** From an empty lobby, press **F, C, K, C, Enter** to team up as WASD and arrows against two CPUs. **F, K, C, C, Enter** puts you on opposite teams with a CPU partner each. Teams lock at the start, even if you pause to swap pilots.
+
 **Tab / pad Y** switches modes. **Enter / Start** begins a match, skips a settled round result, or rematches with the same seats. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** toggles sound.
 
 | Controls | Move | Jump | Drop through | Attack | Dash |
@@ -25,7 +27,8 @@ In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash**
 - Two seats duel. Three play free-for-all, rotating through the left roof, right roof and bridge each map. All three face an equally close first pickup; the bridge player approaches the center from either side. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
 - The last side standing ends the map. Eliminations on the same tick count together. **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid awards no kills.
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
-- A fresh mirrored district opens after each round. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
+- Each round opens a new mirrored map. A district can appear twice in a row, never three times. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The six-digit seed at bottom right identifies the layout for that player count.
+- The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
 
 Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Hold toward a nearby rail and press Jump and Dash together for a diagonal escape, even from the floor. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
 

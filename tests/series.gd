@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_buffer_counters()
 	_cooling_counter()
 	_complete_series()
+	_district_streaks()
 	_team_trades()
 	_synchronized_surges()
 	_disc_pressure()
@@ -179,6 +180,35 @@ func _complete_series() -> void:
 		_fail("Seven symmetrical blackouts must be a draw without credited kills")
 	if tied.map_kos.max() != 0:
 		_fail("No KO credit for surviving the grid")
+
+
+func _district_streaks() -> void:
+	# These original schedules had seven Uptowns and five consecutive Cuts.
+	var schedules := [
+		[17, 104746, 209475, 314204, 418933, 523662, 628391],
+		[1, 104730, 209459, 314188, 418917, 523646, 628375],
+	]
+	for schedule: Array in schedules:
+		var game := _duel(Series.Mode.SLAYER, schedule[0])
+		var routes: Array[Arena.Route] = []
+		var changed: Array[int] = []
+		for key: int in schedule:
+			var arena := game.arena
+			if routes.size() >= 2 and routes[-2] == arena.route and routes[-1] == arena.route:
+				_fail("Seed %d repeats a district three times at map %d" % [schedule[0], game.map])
+				break
+			routes.append(arena.route)
+			if arena.map_seed != key:
+				changed.append(game.map)
+				var replay := Arena.new(arena.map_seed, 2)
+				if arena.route != replay.route or arena.spawns != replay.spawns:
+					_fail("A replacement must replay from its own seed")
+				if arena.pickups[0].power != Arena.new(key, 2).pickups[0].power:
+					_fail("A replacement must keep the original opening power")
+			_play_map(game, 0)
+			_ticks(game, 90)
+		if changed != ([3, 6] if schedule[0] == 17 else [3]):
+			_fail("Only third consecutive districts should change, seed %d changed %s" % [schedule[0], changed])
 
 
 func _team_trades() -> void:
@@ -406,14 +436,14 @@ func _check_sides() -> void:
 					_fail("Team starts must mirror one another")
 
 
-func _duel(mode: Series.Mode) -> Series:
+func _duel(mode: Series.Mode, key := 57) -> Series:
 	var controls := Controls.new()
-	for key: Key in [KEY_F, KEY_K]:
+	for code: Key in [KEY_F, KEY_K]:
 		var event := InputEventKey.new()
-		event.physical_keycode = key
+		event.physical_keycode = code
 		event.pressed = true
 		controls.feed(event, true)
-	return Series.new(controls, 57, mode)
+	return Series.new(controls, key, mode)
 
 
 func _play_map(game: Series, attacking: int) -> void:

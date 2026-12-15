@@ -4,6 +4,7 @@ const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Powers = preload("res://game/powers.gd")
 
 enum Mode { LAST, SLAYER }
 enum Phase { READY, PLAY, RESULT, DONE }
@@ -37,6 +38,7 @@ var round_winner := -1
 var winner := -1
 var edge := 0.0
 var _next_surge := SHRINK
+var _district_repeated := false
 
 
 func _init(inputs: Controls, key: int, rules: Mode) -> void:
@@ -55,7 +57,19 @@ func side_of(id: int) -> int:
 
 
 func _open_map() -> void:
-	arena = Arena.new(posmod(initial_seed + (map - 1) * 104729, 1000000), players.size())
+	var key := posmod(initial_seed + (map - 1) * 104729, 1000000)
+	var candidate := Arena.new(key, players.size())
+	if _district_repeated and candidate.route == arena.route:
+		# Step inward by a full deck to keep the opener. Across all six-digit
+		# seeds, the longest run of one district at this stride is 13.
+		var stride := Powers.COUNT if key < 500000 else -Powers.COUNT
+		for attempt: int in 16:
+			key += stride
+			candidate = Arena.new(key, players.size())
+			if candidate.route != arena.route:
+				break
+	_district_repeated = arena != null and candidate.route == arena.route
+	arena = candidate
 	arena.shattered.connect(_glass)
 	fighters.clear()
 	pulses.clear()
