@@ -6,7 +6,7 @@ One vacancy, four superheroes, no paid time off. A single-screen local PvP platf
 
 Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F**, **K**, or **A/X** on a gamepad to join. Your numbered card lights up. Press Join again in the lobby or pause to **find your card** without moving the gold selector.
 
-Select a slot with **Left/Right**, **A/D**, or the D-pad. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / L / pad B** leaves your own slot. A solo player can press **F**, then **C** three times for a full 2v2.
+Before joining, move the gold seat selector with **Left/Right**, **A/D**, or **D-pad Left/Right**. The stick moves your fighter, not the selector. With four seats filled, **P1 + P3** face **P2 + P4**. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / L / pad B** leaves your own slot. A solo player can press **F**, then **C** three times for a full 2v2.
 
 **Sharing one keyboard?** From an empty lobby, press **F, C, K, C, Enter** to team up as WASD and arrows against two CPUs. **F, K, C, C, Enter** puts you on opposite teams with a CPU partner each. Teams lock at the start, even if you pause to swap pilots.
 

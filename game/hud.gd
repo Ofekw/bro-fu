@@ -6,6 +6,7 @@ const Series = preload("res://game/series.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
 const TEAM := ["AM", "PM"]
+const LINEUPS := ["DUEL", "FREE FOR ALL", "2V2   AM VS PM"]
 const LETTERS := [
 	["1111110", "1111111", "1100011", "1100011", "1111110", "1100011", "1100011", "1111111", "1111110"],
 	["1111110", "1111111", "1100011", "1100011", "1111110", "1111100", "1101110", "1100111", "1100011"],
@@ -104,14 +105,19 @@ func _desk() -> void:
 	else:
 		_logo()
 		var survival := mode == Series.Mode.LAST
-		plate(341, 199, 594, 38, INK, 9)
-		plate(344 if survival else 643, 202, 293, 32, MINT, 7)
-		text("LAST MAN STANDING", 491, 211, 2, INK if survival else MUTED, MID)
-		text("SLAYER", 789, 211, 2, MUTED if survival else INK, MID)
-		text("TAB / Y", 318, 211, 2, GOLD, RIGHT)
-		text("MODE", 960, 211, 2, GOLD)
+		plate(341, 187, 594, 38, INK, 9)
+		plate(344 if survival else 643, 190, 293, 32, MINT, 7)
+		text("LAST MAN STANDING", 491, 199, 2, INK if survival else MUTED, MID)
+		text("SLAYER", 789, 199, 2, MUTED if survival else INK, MID)
+		text("TAB / Y", 318, 199, 2, GOLD, RIGHT)
+		text("MODE", 960, 199, 2, GOLD)
 		var rules := "LAST SIDE ALIVE SCORES. FIRST TO 4." if survival else "MOST TOTAL KOS AFTER 7 MAPS."
-		text("ONE LIFE  /  " + rules, 640, 250, 2, PAPER, MID)
+		text("ONE LIFE  /  " + rules, 640, 232, 2, PAPER, MID)
+		plate(415, 251, 450, 24, INK)
+		text("4 SEATS = 2V2", 431, 256, 2, PAPER)
+		text("P1 + P3", 613, 256, 2, MINT)
+		text("VS", 720, 256, 2, PAPER)
+		text("P2 + P4", 767, 256, 2, ROSE)
 	for i: int in 4:
 		_pass(143 + i * 252, 286, i, n == 4)
 	plate(116, 439, 1048, 37, INK)
@@ -119,21 +125,22 @@ func _desk() -> void:
 		var lobby := "    LOBBY  ESC / BACK" if controls.leave_guard <= 0.0 else ""
 		text("SELECT  LEFT / RIGHT    TAKE/FIND  F / K / PAD A OR X" + lobby, 640, 451, 2, PAPER, MID)
 	else:
-		text("JOIN/FIND  F / K / PAD A OR X    SELECT  < >    CPU  C / RB    LEAVE  G / L / B", 640, 451, 2, PAPER, MID)
+		text("JOIN/FIND  F / K / PAD A OR X", 143, 451, 2, PAPER)
+		text("PICK SEAT  A/D  < >  D-PAD", 514, 451, 2, GOLD)
+		text("CPU  C/RB   LEAVE  G/L/B", 1136, 451, 2, PAPER, RIGHT)
 	_controls()
-	var lineup := "2-4 PLAYERS"
-	match n:
-		2: lineup = "DUEL"
-		3: lineup = "FREE FOR ALL"
-		4: lineup = "2V2   AM 1+3 VS PM 2+4"
-	var action := "ENTER / START    RESUME" if paused else "ENTER / START    " + lineup
-	if n < 2:
-		action = "JOIN OR ADD CPU"
-	if not paused and not notice.is_empty():
-		action = notice
 	plate(339, 633, 602, 50, INK, 10)
 	plate(344, 633, 592, 44, GOLD if n >= 2 else PAPER, 10)
-	text(action, 640, 648, 2, INK, MID)
+	var action: String = "ENTER / START    " + LINEUPS[n - 2] if n >= 2 else "JOIN OR ADD CPU"
+	if paused:
+		text("ENTER / START    RESUME", 640, 648, 2, INK, MID)
+	elif notice.is_empty():
+		text(action, 640, 645, 3, INK, MID)
+	elif n >= 2:
+		text(action, 640, 638, 2, INK, MID)
+		text(notice, 640, 658, 2, INK, MID)
+	else:
+		text(notice, 640, 648, 2, INK, MID)
 	text("F11  FULLSCREEN      M  SOUND", 640, 698, 1, MUTED, MID)
 
 
@@ -247,7 +254,7 @@ func _side(id: int) -> String:
 func _callouts() -> void:
 	match series.phase:
 		Series.Phase.READY:
-			var title: String = ["DUEL", "FREE FOR ALL", "2V2   AM VS PM"][series.players.size() - 2]
+			var title: String = LINEUPS[series.players.size() - 2]
 			var cue := "CLOCK IN"
 			if mode == Series.Mode.SLAYER and series.map == Series.MAPS:
 				cue = "FINAL MAP"
