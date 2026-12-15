@@ -25,7 +25,7 @@ In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash**
 - Two seats duel. Three play free-for-all, rotating through the left roof, right roof and bridge each map. All three face an equally close first pickup; the bridge player approaches the center from either side. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
 - The last side standing ends the map. Eliminations on the same tick count together. **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid awards no kills.
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
-- A fresh mirrored district opens after each round. The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
+- A fresh mirrored district opens after each round. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
 
 Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Hold toward a nearby rail and press Jump and Dash together for a diagonal escape, even from the floor. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
 
@@ -33,7 +33,7 @@ Dash on the ground or in air. The white ring consumes incoming hits, even ones h
 
 ### Read the kiosks
 
-Touch a diamond to transform until another pickup or the next map. Each arena offers three mirrored choices from **240** combinations. The icon tells the hero. The small mark underneath tells the pattern; its name also appears during the countdown. The HUD shows your equipped pattern and effect.
+Touch a diamond to transform until another pickup or the next map. Each arena offers three mirrored choices from **240** combinations. The icon tells the hero. The small mark underneath tells the pattern; its name also appears during the countdown. The HUD shows your equipped pattern and effect. Each hero keeps a distinct cast sound across all variants, like Skip Ad's three blips or Cashback's double chime.
 
 | Mark | Pattern | What to expect |
 |---|---|---|

@@ -35,7 +35,7 @@ func show_match(game: Series) -> void:
 	_flash = 0
 	_tag_slots.fill(0)
 	var key := game.arena.map_seed if game else 7
-	city.reset(key)
+	city.reset(key, game.arena.route if game else Arena.Route.STAIRS)
 	debris.reset(key)
 	if series:
 		series.event.connect(_event)
@@ -44,7 +44,7 @@ func show_match(game: Series) -> void:
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"map":
-			city.reset(value)
+			city.reset(value, series.arena.route)
 			debris.reset(value)
 			_flash = 0
 			_tag_slots.fill(0)
@@ -104,6 +104,18 @@ func _draw() -> void:
 
 
 func _weather() -> void:
+	if city.route != Arena.Route.CANYON:
+		_train()
+	for i: int in 132:
+		var t := time * (170 + i % 4 * 48)
+		var y := fposmod(i * 131.0 + t, 724)
+		var x := fposmod(i * 307.0 - t * 0.24, 1280)
+		draw_line(Vector2(x, y), Vector2(x - 2, y + 8 + i % 6), Color("b6caff20"), 1)
+	if city.route == Arena.Route.STAIRS and fmod(time, 1.5) < 0.36:
+		halo(Vector2(1048, 54), 23, Color("ff3a6594"))
+
+
+func _train() -> void:
 	var car := fposmod(time * 108 + 258, 1830) - 534
 	for i: int in 4:
 		var x := car + i * 108
@@ -112,13 +124,6 @@ func _weather() -> void:
 		for j: int in 6:
 			box(x + 5 + j * 16, 504, 10, 8, Color("885872") if j != 3 else Color("352442"))
 		box(x, 519, 104, 2, Color("503553"))
-	for i: int in 132:
-		var t := time * (170 + i % 4 * 48)
-		var y := fposmod(i * 131.0 + t, 724)
-		var x := fposmod(i * 307.0 - t * 0.24, 1280)
-		draw_line(Vector2(x, y), Vector2(x - 2, y + 8 + i % 6), Color("b6caff20"), 1)
-	if fmod(time, 1.5) < 0.36:
-		halo(Vector2(1048, 54), 23, Color("ff3a6594"))
 
 
 func _rails() -> void:
