@@ -45,7 +45,7 @@ In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to h
 
 The final timecard shows **total KOs across all seven maps** or **survival points**. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 
-When the two white lights meet, the strip turns gold for the last tenth of a second before **GO**. Tap Jump, Drop, Shoot or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
+When the two white lights meet, the strip turns gold and your shot diamond lights up for the last tenth of a second before **GO**. Tap Jump, Drop, Shoot or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
 
 Tap Jump for a short hop, hold to climb higher or jump again in the air. The striped posts on the low roofs are kick rails. Jumping from the roof beside one is still a normal jump. In midair, hold toward the rail and tap Jump to kick away. Hold toward it and press **Jump + Dash** for a diagonal escape, even from the floor.
 

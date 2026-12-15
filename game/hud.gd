@@ -249,7 +249,7 @@ func _status(body: Fighter, x: int) -> void:
 		var stamp := Vector2(x + 60, 48)
 		var charge := color if body.ammo else MUTED
 		kite(stamp, 8, charge)
-		kite(stamp, 5, PAPER if body.ammo and body.cooldown <= 0 else INK)
+		kite(stamp, 5, PAPER if series.shot_ready(body) else INK)
 		text("1 SHOT" if body.ammo else "EMPTY", x + 75, 41, 2, charge)
 		if body.shielded:
 			shield_badge(Vector2(x + 181, 48), GOLD)

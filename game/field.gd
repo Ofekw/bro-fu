@@ -519,7 +519,7 @@ func _reticle(body: Fighter) -> void:
 		elif body.ammo:
 			kite(at, 7, INK)
 			kite(at, 5, color)
-			kite(at, 3, PAPER if body.cooldown <= 0 else INK)
+			kite(at, 3, PAPER if series.shot_ready(body) else INK)
 
 
 func _tag_spot(tag: Tag, index: int, used: Array[Rect2]) -> Vector2:

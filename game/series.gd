@@ -114,6 +114,11 @@ func queue_opens_at() -> float:
 	return _ready_duration() - 0.10
 
 
+func shot_ready(body: Fighter) -> bool:
+	var open := phase == Phase.PLAY or (phase == Phase.READY and clock >= queue_opens_at())
+	return open and body.ammo > 0 and body.cooldown <= 0.0
+
+
 func step(dt: float) -> void:
 	clock += dt
 	if phase == Phase.RESULT:
