@@ -69,6 +69,7 @@ func _run() -> void:
 	if game.series != null or game.controls.lineup() != [0, 1]:
 		_fail("Pause to lobby must keep the joined players")
 	_mixed_seats()
+	_opening_drop()
 	_analog_drop()
 	_claim_direction()
 	_queued_handoff()
@@ -199,6 +200,52 @@ func _mixed_seats() -> void:
 	_key(KEY_F)
 	if game.controls.seats[0].source != Controls.WASD or game.controls.seats[3].source != Controls.CPU:
 		_fail("A yielding keyboard must not change teams by moving the selection before reclaim")
+
+
+func _opening_drop() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(3, JOY_BUTTON_A)
+	_key(KEY_K)
+	_pad(7, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_press(KEY_S, true)
+	_ticks(64)
+	_pad(3, JOY_BUTTON_DPAD_DOWN)
+	_key(KEY_DOWN)
+	_axis(7, JOY_AXIS_LEFT_Y, 0.71)
+	_axis(7, JOY_AXIS_LEFT_X, 0.71)
+	_ticks(4)
+	var crew := game.series.fighters
+	if not crew[1].ground or not crew[2].ground:
+		_fail("A buffered Drop must wait for the first playable tick")
+	_ticks(1)
+	if not crew[0].ground or crew[1].ground or crew[2].ground or not crew[3].ground:
+		_fail("Only the late D-pad and arrow taps should drop, not an early hold or diagonal")
+	_axis(7, JOY_AXIS_LEFT_X, 0.0)
+	_axis(7, JOY_AXIS_LEFT_Y, 0.0)
+	for tick: int in 2400:
+		_ticks(1)
+		if game.series.map == 2:
+			break
+	if game.series.map != 2:
+		_fail("Expected the grid to settle the first map")
+		return
+	_ticks(44)
+	_axis(3, JOY_AXIS_LEFT_Y, 0.9)
+	_key(KEY_DOWN)
+	_pad(7, JOY_BUTTON_DPAD_DOWN)
+	_ticks(1)
+	Input.joy_connection_changed.emit(7, false)
+	_pad(7, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(1)
+	if game.paused or game.controls.seats[3].source != 7:
+		_fail("The disconnected pilot must be back in P4 on the first playable tick")
+	crew = game.series.fighters
+	if not crew[0].ground or crew[1].ground or crew[2].ground or not crew[3].ground:
+		_fail("GO-tick Drop must survive pause, not a map-long hold or a pilot change")
 
 
 func _analog_drop() -> void:

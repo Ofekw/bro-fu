@@ -103,7 +103,7 @@ func step(dt: float) -> void:
 		var ready_at := 1.12 if map == 1 else 0.74
 		if clock >= ready_at - 0.10:
 			for seat: Controls.Seat in controls.seats:
-				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE)
+				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
 		if clock >= ready_at:
 			phase = Phase.PLAY
 			clock = 0.0
