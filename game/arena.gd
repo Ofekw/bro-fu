@@ -15,7 +15,8 @@ const RAIL_REACH := 13.0
 const GLASS_WARNING := 0.68
 const PAD_RECHARGE := 5.0
 const OPENING_CHARGE := 1.35
-const DRY_CHARGE := 1.75
+const DRY_CHARGE := 0.85
+const PRIZE_PREVIEW := 1.5
 
 
 static func wrap_point(point: Vector2) -> Vector2:
@@ -68,14 +69,20 @@ class Pickup:
 	var cooldown := OPENING_CHARGE
 	var shield := true
 	var _stops: Array[Vector2]
+	var _shelter: Array[Vector2]
 	var _deck: Array[int]
 	var _next := 0
 
-	func _init(stops: Array[Vector2], deck: Array[int]) -> void:
+	func _init(stops: Array[Vector2], shelter: Array[Vector2], deck: Array[int]) -> void:
 		_stops = stops
+		_shelter = shelter
 		_deck = deck
 		pos = stops[0]
 		power = deck[0]
+
+	func pull_in() -> void:
+		_stops = _shelter
+		pos = _stops[_next]
 
 	func take() -> void:
 		shield = false
@@ -172,10 +179,21 @@ func _init(key: int, count: int) -> void:
 		_spawn_pair(Vector2(x0 + (60 if x0 < 320 else -48), y0))
 		if count == 4:
 			_spawn_pair(Vector2(x2 + (60 if x2 < 320 else -48), y2))
-	var stops: Array[Vector2] = [middle.pos, high.pos, floor_panel.pos]
+	# Race between the inner ends of opposite permanent roofs. Only the
+	# shield starts in the middle; the grid draws the route back in.
+	var lower_first := _rng.randi() & 1
+	var upper := Vector2(x2 + (w2 >> 1) - 36, y2)
+	var lower := Vector2(x0 + (w0 >> 1) - 36, y0)
 	if _rng.randi() & 1:
-		stops = [middle.pos, floor_panel.pos, high.pos]
-	pickups.append(Pickup.new(stops, Powers.for_map(key)))
+		upper.x = WIDTH - upper.x
+	else:
+		lower.x = WIDTH - lower.x
+	var stops: Array[Vector2] = [middle.pos, upper, lower]
+	var shelter: Array[Vector2] = [middle.pos, high.pos, floor_panel.pos]
+	if lower_first:
+		stops = [middle.pos, lower, upper]
+		shelter = [middle.pos, floor_panel.pos, high.pos]
+	pickups.append(Pickup.new(stops, shelter, Powers.for_map(key)))
 
 
 func advance(dt: float) -> void:

@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_check_sides()
 	_rotating_starts()
 	_prize_race()
+	_grid_prize()
 	_closest_claim()
 	_shield_supply()
 	_shield_break()
@@ -117,6 +118,8 @@ func _empty_hands() -> void:
 	_ticks(game, 61)
 	var pad := game.arena.pickups[0]
 	var actor := game.fighters[0]
+	if pad.cooldown <= 0:
+		_fail("Spending both opening shots must not skip the shield race")
 	actor.pos = pad.pos
 	actor.ground = null
 	var seat := game.controls.seats[0]
@@ -135,9 +138,36 @@ func _empty_hands() -> void:
 	_ticks(game, 1)
 	if casts != [0, 1, 0] or actor.ammo != 0 or game.pulses.size() != 3:
 		_fail("A fresh press should pay once for the whole three-pulse Stack")
-	_ticks(game, 150)
-	if pad.cooldown > 0 or actor.ammo != 0 or game.fighters[1].ammo != 0:
-		_fail("An all-miss board must get a reachable prize back, not a passive refill")
+	for tick: int in 150:
+		if pad.cooldown <= 0:
+			break
+		_ticks(game, 1)
+	if pad.cooldown > 0 or game.pulses.is_empty():
+		_fail("An empty board should race for a live refill before the last staggered disc returns")
+	if actor.ammo != 0 or game.fighters[1].ammo != 0:
+		_fail("A dry board must not grant passive ammo")
+
+
+func _grid_prize() -> void:
+	var game := _duel(Series.Mode.SLAYER)
+	var pad := game.arena.pickups[0]
+	game.fighters[0] = Fighter.new(0, 0, pad.pos, game.arena)
+	_ticks(game, 68 + 90)
+	var form := pad.power
+	var start := pad.pos
+	for id: int in 2:
+		game.fighters[id] = Fighter.new(id, id, game.arena.floor_panel.pos + Vector2(80 if id else -80, 0), game.arena)
+		game.fighters[id].ammo = 0
+	_ticks(game, 60 * 29)
+	if minf(pad.pos.x, Arena.WIDTH - pad.pos.x) <= game.edge or pad.power != form or pad.shield or pad.cooldown > 0:
+		_fail("The closing grid must not strand, replace or re-lock an unclaimed reload at %s" % start)
+		return
+	var runner := Fighter.new(0, 0, pad.pos, game.arena)
+	runner.ammo = 0
+	game.fighters[0] = runner
+	_ticks(game, 1)
+	if not runner.ammo or runner.shielded or runner.power != form or minf(pad.pos.x, Arena.WIDTH - pad.pos.x) <= game.edge:
+		_fail("After the grid closes, the one-shot race should keep moving between safe roofs")
 
 
 func _closest_claim() -> void:

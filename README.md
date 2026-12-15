@@ -25,15 +25,15 @@ In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to h
 
 ## Make it count
 
-**Aim the colored crosshair.** Your mouse points from your fighter toward the cursor. On a pad, aim with the right stick, then keep aiming or let it center to keep your last direction. There's no auto-aim. Lead a moving rival or point out of the arena for a wrap shot. A filled crosshair means you're ready; a hollow one means you can't fire yet.
+**Aim the colored crosshair.** Your mouse points from your fighter toward the cursor. On a pad, aim with the right stick, then let it center to keep your last direction. There's no auto-aim. Lead a moving rival or point out of the arena for a wrap shot. The center is open when empty. A diamond means you have a shot; its center turns white when ready.
 
 **Click or squeeze once.** You start each map unshielded with one straight Temp shot. Even a multi-pulse attack spends just that one shot. Release and press again after reloading. Holding fire or pressing while empty won't spend the next charge.
 
-**Chase the one prize.** The first gold **SHIELD** charges in the middle. It gives one hit of protection, a new form and a full shot, never two. The gold ring breaks into sparks instead of a KO. The brief flash protects you from simultaneous hits. After that a new shot is lethal, but the rest of the shield-breaking attack can't finish you off, even on its return.
+**Chase the one prize.** The first gold **SHIELD** charges in the middle. It gives one hit of protection, a new form and a full shot, never two. Look for the gold shield next to the owner's number in a crowd. It breaks into sparks instead of a KO. The brief flash protects you from simultaneous hits. After that a new shot is lethal, but the rest of the shield-breaking attack can't finish you off, even on its return.
 
-**Missed?** Look for **+SHOT** on the next central roof. Only an empty fighter can take it. It grants a new form and one shot, not another shield. The strip fills in five seconds, or speeds up if everyone runs dry. There's no passive reload.
+**Missed?** Race to **+SHOT**. The prize visits opposite rooftops before returning to the middle. Only an empty fighter can take it. You get a new form and one shot, not another shield. The strip fills in five seconds. If everyone runs dry, it jumps to the last 0.85 seconds: watch the mint arrows close in. Shots already in flight are still dangerous. There's no passive reload. The route moves to the center roofs when the grid closes.
 
-**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. Gold diamonds and a rising chime mean you got a shot back and the dash bar under your number refills sooner. A regular white-ring block still stops the pulse, even for someone behind you. If two guards meet the same hit at the same point, the newer dash takes it.
+**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. If you were empty, a gold plus flashes in your sight as you earn a shot. A regular white-ring block still stops the pulse, even for someone behind you. If two guards meet the same hit at the same point, the newer dash takes it.
 
 ## One life per map
 

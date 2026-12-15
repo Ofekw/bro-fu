@@ -16,7 +16,23 @@ const TAG_SLOTS := [
 	Vector2(0, -55), Vector2(44, -44), Vector2(-44, -44),
 	Vector2(54, 0), Vector2(-54, 0),
 	Vector2(0, -70), Vector2(0, 70),
+	Vector2(48, -74), Vector2(-48, -74), Vector2(48, 74), Vector2(-48, 74),
+	Vector2(82, -40), Vector2(-82, -40), Vector2(82, 40), Vector2(-82, 40),
+	Vector2(82, 74), Vector2(-82, 74), Vector2(82, -74), Vector2(-82, -74),
 ]
+
+
+class Tag:
+	var actor: Fighter
+	var anchor: Vector2
+	var label: Vector2
+	var size: Vector2
+
+	func _init(body: Fighter, point: Vector2) -> void:
+		actor = body
+		anchor = point
+		size = Vector2(48 if body.shielded else 30, 30)
+
 
 var city := City.new()
 var debris := Debris.new()
@@ -297,7 +313,7 @@ func _kiosk(pad: Arena.Pickup) -> void:
 	if pad.cooldown > 0:
 		var duration := Arena.OPENING_CHARGE if pad.shield else Arena.PAD_RECHARGE
 		box(x - 38, y + 23, 76 * (1 - pad.cooldown / duration), 3, PAPER)
-		if pad.cooldown > 1.5:
+		if pad.cooldown > Arena.PRIZE_PREVIEW:
 			return
 		kite(center, 22, Color(color, 0.62))
 		kite(center, 19, INK)
@@ -307,8 +323,16 @@ func _kiosk(pad: Arena.Pickup) -> void:
 			kite(center, 10, MINT)
 			kite(center, 7, INK)
 		for side: int in [-1, 1]:
-			var px := x + (23 + ceilf(pad.cooldown * 10)) * side
-			box(px - 2, center.y - 6, 4, 12, color)
+			if not pad.shield and pad.cooldown <= Arena.DRY_CHARGE:
+				var tip := 23 + roundi(44 * pad.cooldown / Arena.DRY_CHARGE)
+				for edge: int in [2, 0]:
+					for step: int in range(-2, 3):
+						var px := x + (tip + 3 * absi(step)) * side
+						box(px - 4 - edge, center.y + step * 3 - 1 - edge,
+							8 + 2 * edge, 3 + 2 * edge, INK if edge else MINT)
+			else:
+				var px := x + (23 + ceilf(pad.cooldown * 10)) * side
+				box(px - 2, center.y - 6, 4, 12, color)
 	else:
 		halo(center, 74, Color(color, 0.66))
 		kite(center, 27, INK)
@@ -388,6 +412,23 @@ func _pulse(p: Cast.Pulse, at: Vector2) -> void:
 	emblem(p.family, at, accent if p.power else color, size, twist)
 
 
+func _shield(body: Fighter, at: Vector2) -> void:
+	# Don't draw a shared-looking bubble when two fighters overlap.
+	var opacity := 1.0
+	for other: Fighter in series.fighters:
+		if other != body and other.hp:
+			var gap := Arena.delta(body.center(), other.center()).length()
+			opacity = minf(opacity, (gap - 32) / 22)
+	if opacity <= 0:
+		return
+	draw_circle(at, 28, Color(GOLD, opacity * 0.12))
+	ring(at, 28, Color(INK, opacity), 5)
+	ring(at, 28, Color(GOLD, opacity), 3)
+	for i: int in 2:
+		var angle := time * 2.5 + PI * i
+		draw_arc(at, 28, angle, angle + 0.6, 5, Color(PAPER, opacity), 4)
+
+
 func _fighter(body: Fighter, at: Vector2) -> void:
 	var tint: Color = PAINT[body.id]
 	var pose := Pose.IDLE
@@ -397,13 +438,7 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 	if body.ground:
 		box(at.x - 15, at.y + 14, 30, 4, Color(INK, 0.76))
 	if body.shielded:
-		draw_circle(at, 28, Color("ffce561f"))
-		ring(at, 28, INK, 5)
-		ring(at, 28, GOLD, 3)
-		for i: int in 2:
-			var angle := time * 2.5 + PI * i
-			draw_arc(at, 28, angle, angle + 0.6, 5, PAPER, 4)
-		shield_badge(at + Vector2(-20, 16), GOLD)
+		_shield(body, at)
 	if body.dash > 0:
 		pose = Pose.RUSH
 		var back := -body.velocity.normalized()
@@ -450,35 +485,44 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 		ring(at, 21, Color(PAPER, fade))
 
 
-func _reticle(body: Fighter) -> void:
+func _sight(body: Fighter) -> Vector2:
 	if series.phase not in [Series.Phase.READY, Series.Phase.PLAY]:
-		return
+		return Vector2.INF
 	var cpu := series.controls.seats[body.id].source == Controls.CPU
-	var ready := body.ammo > 0 and body.cooldown <= 0
-	var color: Color = PAINT[body.id]
-	if cpu:
-		if ready:
-			var tip := Arena.wrap_point(body.center() + body.aim * 39)
-			for at: Vector2 in _images(tip.round(), 12):
-				draw_line(at, at + body.aim * 10, INK, 6)
-				draw_line(at, at + body.aim * 9, color, 3)
+	if cpu and (not body.ammo or body.cooldown > 0):
+		return Vector2.INF
+	return Arena.wrap_point(body.center() + body.aim * (44 if cpu else 68)).round()
+
+
+func _reticle(body: Fighter) -> void:
+	var point := _sight(body)
+	if not point.is_finite():
 		return
-	var point := Arena.wrap_point(body.center() + body.aim * 68)
-	for at: Vector2 in _images(point.round(), 13):
+	var color: Color = PAINT[body.id]
+	for at: Vector2 in _images(point, 13):
+		if series.controls.seats[body.id].source == Controls.CPU:
+			draw_line(at - body.aim * 5, at + body.aim * 5, INK, 6)
+			draw_line(at - body.aim * 5, at + body.aim * 4, color, 3)
+			continue
 		for axis: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 			var start := at + axis * 6
 			draw_line(start, start + axis * 6, INK, 7)
-			draw_line(start, start + axis * 5, color if ready else color.darkened(0.33), 3)
-		if ready:
+			draw_line(start, start + axis * 5, color, 3)
+		if body.ammo and body.refill_flash > 0:
+			kite(at, 11, INK)
+			kite(at, 9, GOLD)
+			cross_at(at, 5, INK)
+		elif body.ammo:
 			kite(at, 7, INK)
 			kite(at, 5, color)
-			box(at.x - 1, at.y - 1, 2, 2, PAPER)
+			kite(at, 3, PAPER if body.cooldown <= 0 else INK)
 
 
-func _tag_spot(id: int, used: Array[Rect2]) -> Vector2:
-	var point := used[id].get_center()
+func _tag_spot(tag: Tag, index: int, used: Array[Rect2]) -> Vector2:
+	var point := tag.anchor
+	var primary := point == tag.actor.center().round()
 	# Only return from a side slot when there's room to stay overhead.
-	var previous := _tag_slots[id]
+	var previous := _tag_slots[tag.actor.id] if primary else 0
 	var preferred := [0, previous] if previous > 0 else []
 	var fallback := Vector2.ZERO
 	for attempt: int in preferred.size() + TAG_SLOTS.size() + 32:
@@ -493,55 +537,64 @@ func _tag_spot(id: int, used: Array[Rect2]) -> Vector2:
 			# A cluster pinned in a corner can exhaust all the adjacent slots.
 			var step := i - TAG_SLOTS.size()
 			offset = Vector2((2 + (step >> 1)) * (40 if step % 2 == 0 else -40), -39)
-		var label := (point + offset).clamp(Vector2(18, 105), Vector2(1262, 658))
-		var space := Rect2(label - Vector2(15, 15), Vector2(30, 30))
+		var limit := Vector2(Arena.WIDTH - (tag.size.x - 15) - 3, 658)
+		var label := (point + offset).clamp(Vector2(18, 105), limit)
+		var space := Rect2(label - Vector2(15, 15), tag.size)
 		var clearance := space.grow(8) if retry and i == 0 else space
 		var midpoint := point.lerp(label, 0.6)
 		var free := true
 		var clear := true
 		for j: int in used.size():
-			if used[j].intersects(space if j == id else clearance):
+			if used[j].intersects(space if j == index else clearance):
 				free = false
 				break
-			if j != id and used[j].has_point(midpoint):
+			if j != index and used[j].has_point(midpoint):
 				clear = false
 		if free:
 			if clear or i >= TAG_SLOTS.size():
-				_tag_slots[id] = i if i < TAG_SLOTS.size() else 0
+				if primary:
+					_tag_slots[tag.actor.id] = i if i < TAG_SLOTS.size() else 0
 				return label
 			if not retry and fallback == Vector2.ZERO:
 				fallback = label
-				_tag_slots[id] = i
+				if primary:
+					_tag_slots[tag.actor.id] = i
 	return fallback
 
 
-func _tethers() -> Array[Vector2]:
-	var labels: Array[Vector2] = []
-	labels.resize(4)
+func _tethers() -> Array[Tag]:
+	var tags: Array[Tag] = []
 	var used: Array[Rect2] = []
-	used.resize(4)
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			used[body.id] = Rect2(body.center().round() - Vector2(23, 21), Vector2(46, 42))
-	for actor: Fighter in series.fighters:
-		if actor.hp <= 0:
-			continue
-		var point := actor.center().round()
-		var label := _tag_spot(actor.id, used)
-		labels[actor.id] = label
-		used.append(Rect2(label - Vector2(15, 15), Vector2(30, 30)))
-		if label != point - Vector2(0, 39):
-			draw_line(label, point, INK, 4)
-			draw_line(label, point, PAINT[actor.id], 2)
-	return labels
+			# An edge or corner can show more than one part of the same fighter.
+			for point: Vector2 in _images(body.center().round(), 16):
+				tags.append(Tag.new(body, point))
+				used.append(Rect2(point - Vector2(23, 21), Vector2(46, 42)))
+	for body: Fighter in series.fighters:
+		var sight := _sight(body)
+		if body.hp and sight.is_finite():
+			for point: Vector2 in _images(sight, 13):
+				used.append(Rect2(point - Vector2(13, 13), Vector2(26, 26)))
+	used.append(Rect2(series.arena.pickups[0].pos - Vector2(42, 0), Vector2(84, 26)))
+	for i: int in tags.size():
+		var tag := tags[i]
+		tag.label = _tag_spot(tag, i, used)
+		used.append(Rect2(tag.label - Vector2(15, 15), tag.size))
+		if tag.label != tag.anchor - Vector2(0, 39):
+			draw_line(tag.label, tag.anchor, INK, 4)
+			draw_line(tag.label, tag.anchor, PAINT[tag.actor.id], 2)
+	return tags
 
 
-func _tags(labels: Array[Vector2]) -> void:
-	for actor: Fighter in series.fighters:
-		if actor.hp <= 0:
-			continue
+func _tags(tags: Array[Tag]) -> void:
+	for tag: Tag in tags:
+		var actor := tag.actor
 		var color: Color = PAINT[actor.id]
-		var label := labels[actor.id]
+		var label := tag.label
+		if actor.shielded:
+			plate(label.x + 6, label.y - 12, 26, 24, INK, 4)
+			shield_badge(label + Vector2(21, -1), GOLD)
 		if actor.id % 2 == 0:
 			plate(label.x - 12, label.y - 11, 24, 22, INK, 5)
 			plate(label.x - 10, label.y - 9, 20, 18, color, 4)

@@ -13,6 +13,7 @@ var _jump_time := 0.0
 var _line_up := 0.0
 var _reach := 0.0
 var _loaded := true
+var _spotted := Vector2.ZERO
 
 
 func _init(key: int, id: int) -> void:
@@ -24,6 +25,7 @@ func reset_intent(map: int) -> void:
 	_map = map
 	_jump_time = 0.0
 	_loaded = true
+	_spotted = Vector2.ZERO
 	_line_up = _rng.randf_range(1.85, 3.25)
 	_reaction = _rng.randf_range(0.06, 0.28)
 
@@ -82,7 +84,10 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 
 
 func _seek_prize(game: Series, body: Fighter, pad: Arena.Pickup) -> bool:
-	if pad.cooldown > 2.3 or (_loaded and not pad.shield):
+	# Read the new beacon on one decision beat, then commit on the next.
+	var spotted := _spotted == pad.pos
+	_spotted = pad.pos if pad.cooldown <= Arena.PRIZE_PREVIEW else Vector2.ZERO
+	if not pad.shield and (_loaded or not spotted):
 		return false
 	# Hold a firing lane instead of piling onto a teammate who's already closer.
 	if game.players.size() == 4:

@@ -40,6 +40,7 @@ var protection := 0.0
 var absorbed := 0.0
 var precise := false
 var perfect_flash := 0.0
+var refill_flash := 0.0
 var haste := 0.0
 var frost := 0.0
 var _shove := 0.0
@@ -90,6 +91,8 @@ func strike(form: int, direction: Vector2, blackout := false) -> Hit:
 		if precise:
 			recharge = minf(recharge, 0.37)
 			perfect_flash = absorbed
+			if not ammo:
+				refill_flash = absorbed
 			ammo = 1
 		return Hit.ABSORB
 	if protection > 0.0:
@@ -124,6 +127,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	protection = maxf(0.0, protection - dt)
 	absorbed = maxf(0.0, absorbed - dt)
 	perfect_flash = maxf(0.0, perfect_flash - dt)
+	refill_flash = maxf(0.0, refill_flash - dt)
 	haste = maxf(0.0, haste - dt)
 	frost = maxf(0.0, frost - dt)
 	_shove = move_toward(_shove, 0.0, 1550.0 * dt)

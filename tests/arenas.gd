@@ -168,10 +168,17 @@ func _check(arena: Arena) -> String:
 				return "spawn points are too close"
 	var pad := arena.pickups[0]
 	var seen := {}
+	var first_refill := 0.0
 	for stop: int in 3:
-		if pad.pos.x != 640 or not _supported(pad.pos, reachable) or seen.has(pad.pos):
-			return "prize must visit three accessible central roofs"
-		seen[pad.pos] = true
+		if absf(pad.pos.x - 640) > 350 or not _supported(pad.pos, reachable) or seen.has(pad.pos.y):
+			return "prize must visit three accessible roofs in the central lanes"
+		if stop == 0 and pad.pos.x != 640:
+			return "both teams need a centered opening shield"
+		if stop == 1:
+			first_refill = pad.pos.x - 640
+		if stop == 2 and (absf(first_refill) < 150 or signf(first_refill) * (pad.pos.x - 640) > -150):
+			return "each reload must require more than a single dash from the previous prize"
+		seen[pad.pos.y] = true
 		pad.take()
 	return ""
 

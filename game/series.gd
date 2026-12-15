@@ -171,7 +171,7 @@ func _aim(body: Fighter, before: Vector2) -> void:
 func _collect() -> void:
 	var pad := arena.pickups[0]
 	if pad.cooldown > 0.0:
-		if pad.cooldown > Arena.DRY_CHARGE and not fighters.any(func(b: Fighter) -> bool: return b.hp > 0 and b.ammo > 0):
+		if not pad.shield and pad.cooldown > Arena.DRY_CHARGE and not fighters.any(func(b: Fighter) -> bool: return b.hp > 0 and b.ammo > 0):
 			pad.cooldown = Arena.DRY_CHARGE
 		return
 	# Compare all seats after movement. A seeded tie is fair to both approaches.
@@ -244,6 +244,8 @@ func _standoff(dt: float) -> void:
 		event.emit(&"warning", -1, -1, Vector2.ZERO, 0)
 	if elapsed < SHRINK:
 		return
+	if elapsed - dt < SHRINK:
+		arena.pickups[0].pull_in()
 	edge = 650.0 * clampf((elapsed - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
 	if elapsed >= _next_surge:
 		_next_surge += SURGE_PERIOD
