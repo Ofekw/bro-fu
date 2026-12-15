@@ -16,6 +16,7 @@ const DASH_WINDOW := 0.175
 const DASH_COOLDOWN := 0.82
 const DASH_SPEED := 756.0
 const SHIELD_FLASH := 0.18
+const IMPULSE_DECAY := 1550.0
 
 var id: int
 var side: int
@@ -69,6 +70,14 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 
 func center() -> Vector2:
 	return pos - Vector2(0, 16)
+
+
+func estimated_travel(seconds: float, speed_limit: float) -> Vector2:
+	# Lead the part of the cast step still moving at contact, not a sustained leap.
+	var step := _cast_step.move_toward(Vector2.ZERO, IMPULSE_DECAY * seconds)
+	var speed := (velocity + step).limit_length(speed_limit)
+	var vertical := minf(seconds, 0.1) if _cast_step.y else seconds
+	return Vector2(speed.x * seconds, speed.y * vertical)
 
 
 func clear_buffered_input() -> void:
@@ -150,8 +159,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	refill_flash = maxf(0.0, refill_flash - dt)
 	haste = maxf(0.0, haste - dt)
 	frost = maxf(0.0, frost - dt)
-	_shove = move_toward(_shove, 0.0, 1550.0 * dt)
-	_cast_step = _cast_step.move_toward(Vector2.ZERO, 1550.0 * dt)
+	_shove = move_toward(_shove, 0.0, IMPULSE_DECAY * dt)
+	_cast_step = _cast_step.move_toward(Vector2.ZERO, IMPULSE_DECAY * dt)
 	dash = maxf(0.0, dash - dt)
 	recharge = maxf(0.0, recharge - dt)
 	_kick_lock = maxf(0.0, _kick_lock - dt)
