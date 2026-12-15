@@ -235,8 +235,13 @@ func _health(body: Fighter, x: int) -> void:
 	plate(x, 11, 204, 52, PANEL, 8)
 	plate(x + 4, 15, 39, 44, color if alive else STEEL)
 	text("P%d" % (body.id + 1), x + 23, 30, 2, INK if alive else MUTED, MID)
-	var title: String = Powers.HEROES[Powers.family(body.power)] if alive else "OUT"
-	text(title, x + 52, 21, 2, PAPER if alive else MUTED)
+	if alive:
+		text(Powers.HEROES[Powers.family(body.power)], x + 52, 21, 2, PAPER)
+	elif body.ko_by >= 0:
+		text("KO BY", x + 52, 21, 2, MUTED)
+		text("P%d" % (body.ko_by + 1), x + 124, 21, 2, PAINT[body.ko_by])
+	else:
+		text("OUT", x + 52, 21, 2, MUTED)
 	if cpu:
 		text("CPU", x + 197, 21, 2, color, RIGHT)
 	for i: int in Fighter.FULL_HP:

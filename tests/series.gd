@@ -228,6 +228,14 @@ func _team_trades() -> void:
 			_fail("A full team trade must credit all four KOs in Slayer but no survival point")
 		if mode == Series.Mode.SLAYER and game.map_kos != [2, 2, 0, 0]:
 			_fail("Double team wipes must credit each side's KOs in the intermission")
+		for body: Fighter in game.fighters:
+			var scorer := (body.id ^ 1) if mode == Series.Mode.SLAYER else -1
+			if body.ko_by != scorer:
+				_fail("Each 2v2 Slayer victim must name the rival who scored, even in a trade")
+		_ticks(game, 90)
+		for body: Fighter in game.fighters:
+			if body.ko_by != -1:
+				_fail("The next map must open without KO labels")
 
 
 func _dash_contacts() -> void:

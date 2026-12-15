@@ -177,6 +177,8 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
 				map_kos[attacker.side] += 1
+				if players.size() == 4:
+					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
 
 

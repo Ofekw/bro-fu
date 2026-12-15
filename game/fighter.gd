@@ -27,6 +27,7 @@ var dash := 0.0
 var recharge := 0.0
 var wall := 0.0
 var hp := FULL_HP
+var ko_by := -1
 var power := 0
 var volley := 0
 var cooldown := 0.0
