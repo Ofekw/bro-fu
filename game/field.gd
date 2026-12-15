@@ -112,8 +112,8 @@ func _draw() -> void:
 		for at: Vector2 in _images(_point, 80):
 			halo(at, 125, Color(1, 0.1, 0.29, f * 0.56))
 			ring(at, 14 + 50 * (1 - f), Color(1, 0.76, 0.62, f), 2)
-	_kiosk(series.arena.pickups[0])
-	var labels := _tethers()
+	var kiosk := _kiosk(series.arena.pickups[0])
+	var labels := _tethers(kiosk)
 	for shot: Cast.Pulse in series.pulses:
 		var reach := 354.0 if shot.family == Family.LAG else 105.0
 		for at: Vector2 in _images(shot.pos, reach):
@@ -301,20 +301,21 @@ func _grid() -> void:
 			box(x - 2, y, 4, 16, ROSE)
 
 
-func _kiosk(pad: Arena.Pickup) -> void:
+func _kiosk(pad: Arena.Pickup) -> Rect2:
 	var family := Powers.family(pad.power)
 	var color := GOLD if pad.shield else MINT
 	var x := pad.pos.x
 	var y := pad.pos.y
 	var center := Vector2(x, roundf(y - 30 + sin(time * 4.2) * 3))
-	box(x - 42, y + 3, 84, 23, INK)
+	var bounds := Rect2(x - 42, y + 3, 84, 23)
+	draw_rect(bounds, INK)
 	text("SHIELD" if pad.shield else "+SHOT", x, y + 7, 2, color, MID)
 	box(x - 38, y + 23, 76, 3, color.darkened(0.68))
 	if pad.cooldown > 0:
 		var duration := Arena.OPENING_CHARGE if pad.shield else Arena.PAD_RECHARGE
 		box(x - 38, y + 23, 76 * (1 - pad.cooldown / duration), 3, PAPER)
 		if pad.cooldown > Arena.PRIZE_PREVIEW:
-			return
+			return bounds
 		kite(center, 22, Color(color, 0.62))
 		kite(center, 19, INK)
 		if pad.shield:
@@ -325,6 +326,7 @@ func _kiosk(pad: Arena.Pickup) -> void:
 		for side: int in [-1, 1]:
 			if not pad.shield and pad.cooldown <= Arena.DRY_CHARGE:
 				var tip := 23 + roundi(44 * pad.cooldown / Arena.DRY_CHARGE)
+				bounds = bounds.expand(center + Vector2((tip + 12) * side, 0))
 				for edge: int in [2, 0]:
 					for step: int in range(-2, 3):
 						var px := x + (tip + 3 * absi(step)) * side
@@ -348,6 +350,8 @@ func _kiosk(pad: Arena.Pickup) -> void:
 	if series.phase == Series.Phase.READY:
 		plate(x - 65, y - 76, 130, 21, INK, 3)
 		text(Powers.HEROES[family], x, y - 72, 2, FAMILY_INK[family], MID)
+		return bounds.merge(Rect2(x - 65, y - 76, 130, 21))
+	return bounds.expand(center - Vector2(0, 35 if pad.shield else 27))
 
 
 func _pattern_mark(x: float, y: float, pattern: int, color: Color) -> void:
@@ -562,7 +566,7 @@ func _tag_spot(tag: Tag, index: int, used: Array[Rect2]) -> Vector2:
 	return fallback
 
 
-func _tethers() -> Array[Tag]:
+func _tethers(kiosk: Rect2) -> Array[Tag]:
 	var tags: Array[Tag] = []
 	var used: Array[Rect2] = []
 	for body: Fighter in series.fighters:
@@ -576,7 +580,7 @@ func _tethers() -> Array[Tag]:
 		if body.hp and sight.is_finite():
 			for point: Vector2 in _images(sight, 13):
 				used.append(Rect2(point - Vector2(13, 13), Vector2(26, 26)))
-	used.append(Rect2(series.arena.pickups[0].pos - Vector2(42, 0), Vector2(84, 26)))
+	used.append(kiosk)
 	for i: int in tags.size():
 		var tag := tags[i]
 		tag.label = _tag_spot(tag, i, used)

@@ -64,7 +64,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if fleeing:
 		travel = Vector2(640 - body.pos.x, 0)
 	elif seeking:
-		travel = pad.pos - body.pos
+		travel = Arena.delta(body.pos, pad.pos)
 	elif absf(delta.x) < _reach:
 		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
 	seat.button(Controls.LEFT, travel.x < -14)

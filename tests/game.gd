@@ -78,6 +78,7 @@ func _run() -> void:
 	_queued_handoff()
 	_cpu_handoff()
 	_cpu_rail_exit()
+	_cpu_refill_seam()
 	_pause_guard()
 	_fresh_cpus()
 	quit(failures)
@@ -594,6 +595,28 @@ func _cpu_rail_exit() -> void:
 	_ticks(270)
 	if not bot.power:
 		_fail("An empty CPU outside the kick rail should escape and contest the floor prize")
+
+
+func _cpu_refill_seam() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_C)
+	_pad(7, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	bout.arena.pickups[0].take() # The next prize is on the left roof.
+	var bot := bout.fighters[0]
+	bot.pos = Vector2(1264, bout.arena.floor_panel.pos.y)
+	bout.fighters[1].pos = bout.arena.floor_panel.pos
+	for body in bout.fighters:
+		body.ground = null
+		body.ammo = 0
+	for tick: int in 90:
+		_ticks(1)
+		if bot.pos.x < 128:
+			return
+	_fail("A dry CPU beside the right edge should cross it for the nearer left refill")
 
 
 func _pause_guard() -> void:
