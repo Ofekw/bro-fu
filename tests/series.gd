@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Series = preload("res://game/series.gd")
 const Cast = preload("res://game/cast.gd")
@@ -15,8 +16,11 @@ func _initialize() -> void:
 		_fail("The default attack must be able to end a duel and score a survival point")
 	_check_sides()
 	_rotating_starts()
+	_bridge_approach()
 	_dash_contacts()
+	_front_guard()
 	_buffer_counters()
+	_cooling_counter()
 	_complete_series()
 	_team_trades()
 	_synchronized_surges()
@@ -61,6 +65,36 @@ func _rotating_starts() -> void:
 		_fail("The match seed must vary the opening FFA assignment")
 
 
+func _bridge_approach() -> void:
+	var approaches := {}
+	for key: int in range(108, 208):
+		var controls := Controls.new()
+		for id: int in 3:
+			controls.seats[id].assign(id)
+		var game := Series.new(controls, key, Series.Mode.LAST)
+		var bridge := game.arena.spawns[2]
+		var kiosk := game.arena.pickups[0]
+		var replay := Arena.new(key, 3)
+		if replay.spawns[2] != bridge or replay.pickups[0].pos != kiosk.pos or bridge.distance_to(kiosk.pos) != 80:
+			_fail("Bridge approach must be reproducible and 80 px on seed %d" % key)
+			return
+		approaches[signf(kiosk.pos.x - bridge.x)] = true
+		for body: Fighter in game.fighters:
+			controls.seats[body.id].button(Controls.RIGHT if body.facing > 0 else Controls.LEFT, true)
+		_ticks(game, 68 + 10)
+		for body: Fighter in game.fighters:
+			if body.power:
+				_fail("Unequal early kiosk pickup on seed %d" % key)
+				return
+		_ticks(game, 1)
+		for body: Fighter in game.fighters:
+			if body.power != kiosk.power:
+				_fail("All three starts must face the same opening form at GO+11, seed %d" % key)
+				return
+	if not approaches.has(-1.0) or not approaches.has(1.0):
+		_fail("The bridge must sometimes approach the kiosk from the right, sometimes from the left")
+
+
 func _disc_pressure() -> void:
 	for toward_wall: bool in [false, true]:
 		var game := Series.new(_duel(Series.Mode.LAST).controls, 32, Series.Mode.SLAYER)
@@ -91,14 +125,20 @@ func _synchronized_surges() -> void:
 			controls.seats[id].assign(id)
 			controls.seats[id].button(Controls.LEFT if id != 1 else Controls.RIGHT, true)
 		var game := Series.new(controls, key, Series.Mode.LAST)
-		var beat := 22.0
+		# Surge zero is harmless: the grid has not yet reached the walls.
+		var beat := Series.SHRINK + Series.SURGE_PERIOD
 		for tick: int in 2400:
 			var tap := game.elapsed + 1.0 / 60 >= beat
 			if tap:
-				beat += 0.61
+				beat += Series.SURGE_PERIOD
 			for seat: Controls.Seat in controls.seats:
 				seat.button(Controls.DODGE, tap)
 			_ticks(game, 1)
+			if game.elapsed < Series.BLACKOUT:
+				for player: Fighter in game.fighters:
+					if player.hp != Fighter.FULL_HP:
+						_fail("Surge fixture lost HP before blackout at %.3fs" % game.elapsed)
+						return
 			if game.phase == Series.Phase.RESULT:
 				break
 		if game.phase != Series.Phase.RESULT or game.round_winner != -1 or game.scores.max() != 0:
@@ -113,6 +153,10 @@ func _complete_series() -> void:
 		for i: int in maps:
 			seeds[game.arena.map_seed] = true
 			_play_map(game, 0 if i < 4 else 1)
+			if rules == Series.Mode.SLAYER:
+				var credit := [1, 0, 0, 0] if i < 4 else [0, 1, 0, 0]
+				if game.map_kos != credit:
+					_fail("Slayer intermission must show only this map's credited KO")
 			_ticks(game, 100)
 		if seeds.size() != maps or game.phase != Series.Phase.DONE or game.winner != 0:
 			_fail("Wrong end or repeated map in mode %d: %s" % [rules, game.scores])
@@ -125,6 +169,8 @@ func _complete_series() -> void:
 			break
 	if tied.map != 7 or tied.winner != -1 or tied.scores.max() != 0 or tied.phase != Series.Phase.DONE:
 		_fail("Seven symmetrical blackouts must be a draw without credited kills")
+	if tied.map_kos.max() != 0:
+		_fail("No KO credit for surviving the grid")
 
 
 func _team_trades() -> void:
@@ -142,11 +188,18 @@ func _team_trades() -> void:
 		var expected := 2 if mode == Series.Mode.SLAYER else 0
 		if game.phase != Series.Phase.RESULT or game.round_winner != -1 or game.scores != [expected, expected, 0, 0]:
 			_fail("A full team trade must credit all four KOs in Slayer but no survival point")
+		if mode == Series.Mode.SLAYER and game.map_kos != [2, 2, 0, 0]:
+			_fail("Double team wipes must credit each side's KOs in the intermission")
 
 
 func _dash_contacts() -> void:
-	for offset: int in [-1, 0, 5, 10, 11, 15]:
+	for offset: int in [-1, 0, 3, 4, 5, 10, 11, 15]:
 		var game := _duel(Series.Mode.LAST)
+		var cues := []
+		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind in [&"absorb", &"perfect"]:
+				cues.append(kind)
+		)
 		_ticks(game, 68)
 		var runner := game.fighters[0]
 		if offset >= 0:
@@ -160,6 +213,40 @@ func _dash_contacts() -> void:
 			_fail("Wrong contact result at dash offset %d" % offset)
 		if protected and (runner.absorbed <= 0 or runner.velocity.y != 0 or runner.velocity.x < 700):
 			_fail("An absorbed hit must not knock back the runner")
+		var precise := protected and offset <= 3
+		if cues.has(&"absorb") != protected or cues.has(&"perfect") != precise:
+			_fail("Wrong contact tell at dash +%d" % offset)
+		if protected and (runner.recharge <= 0.37) != precise:
+			_fail("Only a precisely timed absorb should refund recovery")
+
+
+func _front_guard() -> void:
+	for front: int in [1, 3]:
+		for direction: int in [-1, 1]:
+			for scenario: Array in [[0, true], [5, true], [6, true], [1, true], [2, true], [2, false]]:
+				var power: int = scenario[0]
+				var guard: bool = scenario[1]
+				var inputs := Controls.new()
+				for i: int in 4:
+					inputs.seats[i].assign(i)
+				var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+				_ticks(game, 68)
+				var back := 4 - front
+				var lane := Vector2(640, Arena.FLOOR_Y)
+				var heading := Vector2(direction, 0)
+				game.fighters[front] = Fighter.new(front, 1, lane + heading * 31, game.arena)
+				game.fighters[back] = Fighter.new(back, 1, lane + heading * 34, game.arena)
+				var source := game.fighters[0]
+				source.power = power
+				game.pulses.append(Cast.Pulse.new(source, lane - Vector2(0, 16), heading))
+				if guard:
+					inputs.seats[front].button(Controls.DODGE, true)
+				_ticks(game, 1)
+				if not guard:
+					if game.fighters[front].hp != 3 or game.fighters[back].hp != 3:
+						_fail("An unguarded Hype wave must still hit both players")
+				elif game.fighters[front].absorbed <= 0 or game.fighters[back].hp != Fighter.FULL_HP:
+					_fail("P%d should guard P%d from power %d, direction %d" % [front + 1, back + 1, power, direction])
 
 
 func _buffer_counters() -> void:
@@ -186,20 +273,39 @@ func _buffer_counters() -> void:
 		_ticks(game, 45)
 		if casts.size() > 1:
 			_fail("A single tap must never repeat")
-	var cooling := _duel(Series.Mode.LAST)
-	_ticks(cooling, 68)
-	var player := cooling.controls.seats[0]
-	player.button(Controls.ATTACK, true)
-	_ticks(cooling, 1)
-	player.button(Controls.ATTACK, false)
-	_ticks(cooling, 1)
-	player.button(Controls.DODGE, true)
-	player.button(Controls.ATTACK, true)
-	_ticks(cooling, 1)
-	player.button(Controls.ATTACK, false)
-	_ticks(cooling, 18)
-	if cooling.pulses.size() != 1:
-		_fail("Counter must not bypass a cast already on cooldown")
+
+
+func _cooling_counter() -> void:
+	for delay: int in [12, 14]:
+		var game := Series.new(_duel(Series.Mode.LAST).controls, 108, Series.Mode.SLAYER)
+		var cashback := game.arena.pickups[4]
+		game.fighters[0] = Fighter.new(0, 0, cashback.pos, game.arena)
+		var casts := []
+		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind == &"cast":
+				casts.append(true)
+		)
+		var seat := game.controls.seats[0]
+		_ticks(game, 68)
+		seat.button(Controls.ATTACK, true)
+		_ticks(game, 1)
+		seat.button(Controls.ATTACK, false)
+		_ticks(game, delay - 1)
+		seat.button(Controls.ATTACK, true)
+		seat.button(Controls.DODGE, true)
+		_ticks(game, 1)
+		seat.button(Controls.ATTACK, false)
+		seat.button(Controls.DODGE, false)
+		_ticks(game, 16)
+		if casts.size() != 1:
+			_fail("Counter must not bypass a cast already on cooldown")
+		_ticks(game, 1)
+		var expected := 2 if delay == 14 else 1
+		if casts.size() != expected:
+			_fail("Cashback tap with %.3fs remaining at exit: %d casts" % [0.51 - (delay + 11) / 60.0, casts.size()])
+		_ticks(game, 150)
+		if casts.size() != expected:
+			_fail("A queued counter repeated or fired after expiry")
 
 
 func _ticks(game: Series, frames: int) -> void:

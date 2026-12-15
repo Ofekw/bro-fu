@@ -10,10 +10,12 @@ enum Phase { READY, PLAY, RESULT, DONE }
 const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land"]
 const WARNING := 19.0
 const SHRINK := 22.0
+const SURGE_PERIOD := 0.61
 const BLACKOUT := 33.0
 const MAPS := 7
 const TO_WIN := 4
 const INTERMISSION := 1.48
+const RESULT_GUARD := 0.38
 
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
 
@@ -26,6 +28,7 @@ var fighters: Array[Fighter] = []
 var pulses: Array[Cast.Pulse] = []
 var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
+var map_kos: Array[int] = [0, 0, 0, 0]
 var map := 1
 var phase := Phase.READY
 var clock := 0.0
@@ -56,9 +59,12 @@ func _open_map() -> void:
 	arena.shattered.connect(_glass)
 	fighters.clear()
 	pulses.clear()
+	map_kos.fill(0)
 	var rotation := posmod(initial_seed + map - 1, 3) if players.size() == 3 else 0
 	for i: int in players.size():
 		var id := players[i]
+		if controls.seats[id].source == Controls.CPU:
+			controls.seats[id].release()
 		var start := arena.spawns[(i + rotation) % players.size()]
 		fighters.append(Fighter.new(id, side_of(id), start, arena))
 	phase = Phase.READY
@@ -83,9 +89,7 @@ func step(dt: float) -> void:
 		var ready_at := 1.12 if map == 1 else 0.74
 		if clock >= ready_at - 0.10:
 			for seat: Controls.Seat in controls.seats:
-				var actions := seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE)
-				if actions:
-					seat.queued = actions
+				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE)
 		if clock >= ready_at:
 			phase = Phase.PLAY
 			clock = 0.0
@@ -133,7 +137,9 @@ func _resolve_pulses(dt: float) -> void:
 			owner.recharge = maxf(0.0, owner.recharge - 0.24)
 			owner.cooldown = maxf(0.0, owner.cooldown - 0.13)
 			event.emit(&"catch", owner.id, -1, owner.center(), pulse.power)
-		for target: Fighter in fighters:
+		if not pulse.live():
+			continue
+		for target: Fighter in pulse.contact_order(fighters):
 			if pulse.dead:
 				break
 			var hit := pulse.contact(target)
@@ -149,11 +155,14 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 	match hit:
 		Fighter.Hit.ABSORB:
 			event.emit(&"absorb", target.id, source, target.center(), power)
+			if target.precise:
+				event.emit(&"perfect", target.id, source, target.center(), power)
 		Fighter.Hit.HURT:
 			event.emit(&"hit", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
+				map_kos[attacker.side] += 1
 			event.emit(&"ko", source, target.id, target.center(), power)
 
 
@@ -164,7 +173,7 @@ func _standoff(dt: float) -> void:
 		return
 	edge = 650.0 * clampf((elapsed - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
 	if elapsed >= _next_surge:
-		_next_surge += 0.61
+		_next_surge += SURGE_PERIOD
 		for body: Fighter in fighters:
 			if body.hp > 0 and (body.pos.x <= edge or body.pos.x >= Arena.WIDTH - edge):
 				var hit := body.strike(0.0, 0, 1, 0.0, elapsed >= BLACKOUT)
@@ -187,7 +196,7 @@ func _check_survivors() -> void:
 
 
 func advance_result() -> void:
-	if phase != Phase.RESULT or clock < 0.38:
+	if phase != Phase.RESULT or clock < RESULT_GUARD:
 		return
 	var over: bool = map >= MAPS if mode == Mode.SLAYER else scores.max() >= TO_WIN
 	if not over:

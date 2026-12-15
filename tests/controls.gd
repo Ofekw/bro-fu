@@ -9,6 +9,7 @@ func _initialize() -> void:
 	_check_four_pads()
 	_check_keyboard_pair_and_pads()
 	_check_swaps()
+	_check_reassigned_pad()
 	quit(failures)
 
 
@@ -91,6 +92,24 @@ func _check_swaps() -> void:
 	inputs.feed(_button(8, JOY_BUTTON_X, true), false, true)
 	if inputs.seats[0].source != 8 or inputs.seats[3].source != Controls.ARROWS:
 		_fail("Turning a person into a CPU and back must preserve neighbors")
+
+
+func _check_reassigned_pad() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_button(7, JOY_BUTTON_A, true), true)
+	inputs.feed(_key(KEY_C), true)
+	inputs.disconnect_pad(7)
+	inputs.feed(_key(KEY_RIGHT), true)
+	inputs.feed(_button(7, JOY_BUTTON_A, true), true)
+	inputs.disconnect_pad(7)
+	inputs.feed(_button(7, JOY_BUTTON_X, true), false, true)
+	if inputs.seats[0].source != Controls.CPU or inputs.seats[1].source != 7:
+		_fail("A pad that switched seats in the lobby must reclaim only its latest fighter")
+	inputs.seats[0].button(Controls.RIGHT, true)
+	inputs.feed(_button(7, JOY_BUTTON_DPAD_LEFT, true), false)
+	inputs.clear_actions()
+	if inputs.seats[0].move_axis() != 0 or inputs.seats[1].move_axis() != -1:
+		_fail("Only human-held movement may carry into a rematch")
 
 
 func _key(code: Key) -> InputEventKey:

@@ -182,8 +182,9 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.player = actor + 1
 		if target >= 0:
 			report.target = target + 1
-		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb"]:
-			report.form = Powers.title(data) if actor >= 0 else "GRID"
+		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect"]:
+			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
+			report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			report.xy = [roundi(at.x), roundi(at.y)]
 	print(JSON.stringify(report))
@@ -209,8 +210,10 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 	match style:
 		"idle": return 0
 		"surge":
-			var beat := roundi((bout.elapsed + STEP - 22.0) / 0.61)
-			return outward | (Controls.DODGE if beat >= 0 and absf(bout.elapsed + STEP - 22.0 - beat * 0.61) < STEP * 0.5 else 0)
+			var closing := bout.elapsed + STEP - Series.SHRINK
+			var beat := roundi(closing / Series.SURGE_PERIOD)
+			var dodge := beat > 0 and absf(closing - beat * Series.SURGE_PERIOD) < STEP * 0.5
+			return outward | (Controls.DODGE if dodge else 0)
 		"sample":
 			if not body.power:
 				return Controls.RIGHT if body.facing > 0 else Controls.LEFT

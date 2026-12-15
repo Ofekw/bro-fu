@@ -42,7 +42,7 @@ func _draw() -> void:
 			_callouts()
 	if paused or not series:
 		_desk()
-	if not notice.is_empty():
+	if series and not paused and not notice.is_empty():
 		var w := notice.length() * 12 + 34
 		plate(640 - w * 0.5, 92, w, 36, GOLD)
 		text(notice, 640, 103, 2, INK, MID)
@@ -86,7 +86,10 @@ func _desk() -> void:
 	if paused:
 		text("ON BREAK", 640, 113, 7, PAPER, MID)
 		text("SELECT A CPU SEAT. JOIN WITH AN UNUSED DEVICE.", 640, 197, 2, MINT, MID)
-		text("YIELD YOUR SEAT TO CPU WITH G / L / PAD B.", 640, 227, 2, MUTED, MID)
+		if not notice.is_empty():
+			text(notice, 640, 227, 2, GOLD, MID)
+		elif controls.leave_guard <= 0.0:
+			text("YIELD YOUR SEAT TO CPU WITH G / L / PAD B.", 640, 227, 2, MUTED, MID)
 	else:
 		_logo()
 		var survival := mode == Series.Mode.LAST
@@ -102,7 +105,8 @@ func _desk() -> void:
 		_pass(143 + i * 252, 286, i, n == 4)
 	plate(116, 439, 1048, 37, INK)
 	if paused:
-		text("SELECT  LEFT / RIGHT    TAKE  F / K / PAD A OR X    LOBBY  ESC / BACK", 640, 451, 2, PAPER, MID)
+		var lobby := "    LOBBY  ESC / BACK" if controls.leave_guard <= 0.0 else ""
+		text("SELECT  LEFT / RIGHT    TAKE  F / K / PAD A OR X" + lobby, 640, 451, 2, PAPER, MID)
 	else:
 		text("JOIN  F / K / PAD A OR X     SELECT  < >     CPU  C / RB     LEAVE  G / L / B", 640, 451, 2, PAPER, MID)
 	_controls()
@@ -111,12 +115,14 @@ func _desk() -> void:
 		2: lineup = "DUEL"
 		3: lineup = "FREE FOR ALL"
 		4: lineup = "2V2   AM 1+3 VS PM 2+4"
-	var action := "RESUME" if paused else "START  /  " + lineup
+	var action := "ENTER / START    RESUME" if paused else "ENTER / START    " + lineup
 	if n < 2:
 		action = "JOIN OR ADD CPU"
+	if not paused and not notice.is_empty():
+		action = notice
 	plate(339, 633, 602, 50, INK, 10)
 	plate(344, 633, 592, 44, GOLD if n >= 2 else PAPER, 10)
-	text("ENTER / START    " + action, 640, 648, 2, INK, MID)
+	text(action, 640, 648, 2, INK, MID)
 	text("F11  FULLSCREEN      M  SOUND", 640, 698, 1, MUTED, MID)
 
 
@@ -135,7 +141,7 @@ func _pass(x: int, y: int, id: int, teams: bool) -> void:
 	halo(Vector2(x + 67, y + 71), 75, Color(c, 0.28 if joined else 0.11))
 	var lift := 3 if int(time * 3 + id) % 2 == 0 else 0
 	var pose := Pose.CAST if joined and lift == 0 else Pose.IDLE
-	worker(Vector2(x + 63, y + 101 - lift), id, 0, 1.0, pose, 4)
+	worker(Vector2(x + 67, y + 101 - lift), id, 0, 1.0, pose, 4)
 	if not joined:
 		box(x + 21, y + 20, 81, 94, Color("10142780"))
 	text("P%d" % (id + 1), x + 110, y + 22, 4, c)
@@ -151,7 +157,7 @@ func _pass(x: int, y: int, id: int, teams: bool) -> void:
 
 
 func _controls() -> void:
-	plate(214, 492, 852, 123, Color("0c1023ee"), 8)
+	plate(214, 489, 852, 136, Color("0c1023ee"), 8)
 	var columns := [297, 444, 592, 715, 833, 978]
 	var keys := [
 		["INPUT", "MOVE", "JUMP X2", "DROP", "ATTACK", "DASH"],
@@ -161,8 +167,9 @@ func _controls() -> void:
 	]
 	for row: int in 4:
 		for col: int in 6:
-			text(keys[row][col], columns[col], 503 + row * 22, 2, MUTED if row == 0 else PAPER, MID)
-	text("JUMP AT WALLS  /  HOLD ATTACK  /  DASH THROUGH HITS TO ABSORB", 640, 592, 2, MINT, MID)
+			text(keys[row][col], columns[col], 497 + row * 22, 2, MUTED if row == 0 else PAPER, MID)
+	text("JUMP AT WALLS  /  HOLD ATTACK  /  DASH THROUGH HITS TO ABSORB", 640, 582, 2, MINT, MID)
+	text("DASH JUST BEFORE IMPACT  /  GOLD DIAMONDS = FAST RECHARGE", 640, 604, 2, GOLD, MID)
 
 
 func _scoreboard() -> void:
@@ -227,12 +234,22 @@ func _callouts() -> void:
 	match series.phase:
 		Series.Phase.READY:
 			var title: String = ["DUEL", "FREE FOR ALL", "2V2   AM VS PM"][series.players.size() - 2]
+			var cue := "CLOCK IN"
+			if mode == Series.Mode.SLAYER and series.map == Series.MAPS:
+				cue = "FINAL MAP"
+			elif mode == Series.Mode.LAST and series.scores.max() == Series.TO_WIN - 1:
+				title = "MATCH POINT"
+				var leaders := PackedStringArray()
+				for id: int in series.sides:
+					if series.scores[id] == Series.TO_WIN - 1:
+						leaders.append(_side(id))
+				cue = " + ".join(leaders)
 			plate(472, 99, 336, 70, PANEL)
 			text(title, 640, 111, 3, PAPER, MID)
-			text("MAP %02d   /   CLOCK IN" % series.map, 640, 143, 2, GOLD, MID)
+			text("MAP %02d   /   %s" % [series.map, cue], 640, 143, 2, GOLD, MID)
 		Series.Phase.PLAY:
 			if series.elapsed < 0.28:
-				text("GO!", 640, 110, 6, GOLD, MID)
+				text("GO!", 155 if series.players.size() == 3 else 640, 110, 6, GOLD, MID)
 			if series.elapsed > Series.WARNING:
 				var label := "LAST STAND  /  %02d" % ceili(Series.BLACKOUT - series.elapsed)
 				if series.elapsed >= Series.BLACKOUT:
@@ -240,26 +257,32 @@ func _callouts() -> void:
 				plate(482, 683, 316, 28, ROSE)
 				text(label, 640, 690, 2, INK, MID)
 		Series.Phase.RESULT:
-			if series.clock > 0.38:
+			if series.clock < Series.RESULT_GUARD:
+				return
+			if mode == Series.Mode.SLAYER:
+				_slab("MAP %02d KOS" % series.map, _tally(series.map_kos), GOLD)
+			else:
 				var side := series.round_winner
 				var tagline := "CLOCKED OUT" if side < 0 else _side(side) + " SURVIVES"
-				var tally := "NO POINT" if mode == Series.Mode.LAST and side < 0 else _tally()
+				var tally := "NO POINT" if side < 0 else _tally(series.scores)
 				_slab(tagline, tally, GOLD if side < 0 else PAINT[side])
 		Series.Phase.DONE:
 			box(0, 90, 1280, 630, Color("060714bd"))
 			var win := series.winner
 			var title := "DRAW" if win < 0 else _side(win) + " WINS"
 			text("SHIFT OVER", 640, 213, 3, MUTED, MID)
-			_slab(title, _tally(), GOLD if win < 0 else PAINT[win])
+			_slab(title, _tally(series.scores), GOLD if win < 0 else PAINT[win])
+			if series.clock < Series.RESULT_GUARD:
+				return
 			plate(356, 456, 568, 52, GOLD, 9)
 			text("ENTER / START   REMATCH", 640, 472, 3, INK, MID)
 			text("ESC / BACK   LOBBY", 640, 538, 2, PAPER, MID)
 
 
-func _tally() -> String:
+func _tally(values: Array[int]) -> String:
 	var items := PackedStringArray()
 	for id: int in series.sides:
-		items.append("%s %d" % [_side(id), series.scores[id]])
+		items.append("%s %d" % [_side(id), values[id]])
 	return "    ".join(items)
 
 

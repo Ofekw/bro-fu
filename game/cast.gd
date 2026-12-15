@@ -9,6 +9,8 @@ const SPEEDS := [838.0, 760.0, 558.0, 590.0, 770.0, 490.0, 690.0, 711.0, 540.0]
 const DURATION := [0.84, 1.50, 0.88, 0.89, 0.90, 1.58, 1.80, 1.21, 1.14]
 
 class Pulse:
+	const TARGET_RADIUS := 13.0
+
 	var caster: Fighter
 	var power: int
 	var family: int
@@ -128,6 +130,30 @@ class Pulse:
 			if pos.x < -80 or pos.x > 1360 or pos.y < 20 or pos.y > 760:
 				dead = true
 
+	func contact_order(actors: Array[Fighter]) -> Array[Fighter]:
+		if actors.size() < 3:
+			return actors
+		# A guard consumes even piercing pulses. Order up to two rivals by the
+		# near edge along the sweep, or by distance from a stationary burst.
+		var order: Array[Fighter] = []
+		var axis := last.direction_to(pos)
+		var reach := radius + TARGET_RADIUS
+		var first := INF
+		for body: Fighter in actors:
+			if body.side == caster.side or body.hp <= 0:
+				continue
+			var offset := body.center() - last
+			var entry := offset.length_squared()
+			if axis != Vector2.ZERO:
+				var across := offset.cross(axis)
+				entry = offset.dot(axis) - sqrt(maxf(0.0, reach * reach - across * across))
+			if entry < first or (is_equal_approx(entry, first) and body.dash > 0):
+				order.push_front(body)
+				first = entry
+			else:
+				order.append(body)
+		return order
+
 	func contact(target: Fighter) -> Fighter.Hit:
 		if not live() or target.side == caster.side or (_hit_mask & (1 << target.id)):
 			return Fighter.Hit.NONE
@@ -136,7 +162,7 @@ class Pulse:
 		var point := pos
 		if last != pos:
 			point = Geometry2D.get_closest_point_to_segment(target.center(), last, pos)
-		if point.distance_to(target.center()) > radius + 13:
+		if point.distance_to(target.center()) > radius + TARGET_RADIUS:
 			return Fighter.Hit.NONE
 		var hit := target.strike(caster.pos.x, power, damage, signf(velocity.x))
 		if hit == Fighter.Hit.NONE:

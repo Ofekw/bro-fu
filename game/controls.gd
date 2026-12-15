@@ -78,6 +78,7 @@ class Seat:
 
 var seats: Array[Seat] = [Seat.new(), Seat.new(), Seat.new(), Seat.new()]
 var cursor := 0
+var leave_guard := 0.0
 
 
 func lineup() -> Array[int]:
@@ -135,6 +136,8 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 		var seat := seats[i]
 		if seat.source == device:
 			if menu and down and bit == DODGE:
+				if not lobby and leave_guard > 0.0:
+					return Cue.NONE
 				cursor = i
 				seat.assign(EMPTY if lobby else CPU)
 				if not lobby:
@@ -151,6 +154,9 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 		if lobby and seats[cursor].source != CPU:
 			_find_open()
 		if seats[cursor].source == CPU or (lobby and seats[cursor].source == EMPTY):
+			for seat: Seat in seats:
+				if seat.returning_source == device:
+					seat.returning_source = EMPTY
 			seats[cursor].assign(device)
 			if lobby:
 				_find_open()
@@ -200,6 +206,9 @@ func release_all() -> void:
 
 func clear_actions() -> void:
 	for seat: Seat in seats:
+		if seat.source == CPU:
+			seat.release()
+			continue
 		seat.held &= LEFT | RIGHT
 		seat.pressed = 0
 		seat.queued = 0

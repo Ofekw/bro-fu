@@ -7,6 +7,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Series = preload("res://game/series.gd")
 
 var _rng := RandomNumberGenerator.new()
+var _map := 0
 var _reaction := 0.0
 var _jump_time := 0.0
 var _seek_time := 0.0
@@ -16,10 +17,14 @@ var _reach := 0.0
 func _init(key: int, id: int) -> void:
 	_rng.seed = key * 1337 + id * 17
 	_reach = _rng.randf_range(155, 305)
-	_reaction = _rng.randf_range(0.06, 0.28)
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	if _map != game.map:
+		_map = game.map
+		_jump_time = 0.0
+		_seek_time = 0.0
+		_reaction = _rng.randf_range(0.06, 0.28)
 	_reaction -= dt
 	_jump_time -= dt
 	_seek_time -= dt

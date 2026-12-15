@@ -37,19 +37,21 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	var cue := controls.feed(event, series == null, paused)
+	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
+		return
+	if cue == Controls.Cue.BACK and controls.leave_guard > 0.0:
+		return
+	if cue == Controls.Cue.START and series:
+		if _start_guard > 0.0 or (not paused and series.phase == Series.Phase.READY):
+			return
+		if not paused and series.phase == Series.Phase.RESULT and series.clock < Series.RESULT_GUARD:
+			return
 	if _sound and cue != Controls.Cue.NONE:
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
 		Controls.Cue.MODE:
 			mode = Series.Mode.SLAYER if mode == Series.Mode.LAST else Series.Mode.LAST
 		Controls.Cue.START:
-			if series and _start_guard > 0.0:
-				return
-			if series and not paused:
-				if series.phase == Series.Phase.DONE and series.clock < 0.38:
-					return
-				if series.phase == Series.Phase.READY and series.clock < 0.18:
-					return
 			_start_guard = 0.18
 			if paused:
 				_set_pause(false)
@@ -78,7 +80,7 @@ func _input(event: InputEvent) -> void:
 		Controls.Cue.NEED_DEVICE:
 			_note("UNUSED F / K / PAD X TO TAKE THIS SEAT")
 		Controls.Cue.OCCUPIED:
-			_note("OWNER CAN YIELD WITH G / L / PAD B")
+			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH G / L / PAD B")
 		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
 			notice_time = 0.0
 
@@ -101,10 +103,14 @@ func _start() -> void:
 
 func _set_pause(on: bool) -> void:
 	paused = on
+	controls.leave_guard = 0.38 if on else 0.0
 	controls.clear_actions()
 	notice_time = 0.0
-	if on and controls.cursor not in series.players:
-		controls.cursor = series.players[0]
+	if on:
+		for body: Fighter in series.fighters:
+			body.clear_buffered_input()
+		if controls.cursor not in series.players:
+			controls.cursor = series.players[0]
 
 
 func _pad_changed(device: int, connected: bool) -> void:
@@ -132,6 +138,7 @@ func _physics_process(dt: float) -> void:
 
 func tick(dt: float) -> void:
 	_start_guard = maxf(0.0, _start_guard - dt)
+	controls.leave_guard = maxf(0.0, controls.leave_guard - dt)
 	notice_time = maxf(0.0, notice_time - dt)
 	if series and not paused:
 		if series.phase == Series.Phase.PLAY:
@@ -144,5 +151,5 @@ func tick(dt: float) -> void:
 	if field:
 		if not paused:
 			field.tick(dt)
-			_sound.music(dt, series != null)
+			_sound.tick(dt, series != null)
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

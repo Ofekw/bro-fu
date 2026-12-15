@@ -7,6 +7,14 @@ const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Series = preload("res://game/series.gd")
 const DISTRICTS := ["UPTOWN", "THE CUT", "SWITCHYARD"]
+const TAG_SLOTS := [
+	Vector2(0, -39), Vector2(32, -39), Vector2(-32, -39),
+	Vector2(40, -18), Vector2(-40, -18), Vector2(40, 14), Vector2(-40, 14),
+	Vector2(0, 39), Vector2(32, 39), Vector2(-32, 39),
+	Vector2(0, -55), Vector2(44, -44), Vector2(-44, -44),
+	Vector2(54, 0), Vector2(-54, 0),
+	Vector2(0, -70), Vector2(0, 70),
+]
 
 var city := City.new()
 var debris := Debris.new()
@@ -75,19 +83,20 @@ func _draw() -> void:
 	for panel: Arena.Platform in series.arena.platforms:
 		_platform(panel)
 	_grid()
+	debris.paint(self)
 	for pad: Arena.Pickup in series.arena.pickups:
 		_kiosk(pad)
-	debris.paint(self)
 	if _flash > 0:
 		var f := _flash / 0.22
 		halo(_point, 125, Color(1, 0.1, 0.29, f * 0.56))
 		ring(_point, 14 + 50 * (1 - f), Color(1, 0.76, 0.62, f), 2)
+	var labels := _tethers()
 	for shot: Cast.Pulse in series.pulses:
 		_pulse(shot)
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
 			_fighter(body)
-	_tags()
+	_tags(labels)
 
 
 func _weather() -> void:
@@ -240,10 +249,14 @@ func _pattern_mark(x: float, y: float, pattern: int, color: Color) -> void:
 			for i: int in 3:
 				box(x - 9, y - 9 + i * 4, 18, 2, color)
 		_:
-			var sign_x := 1 if pattern == Powers.Pattern.BACK else -1
+			var outward := pattern == Powers.Pattern.BACK
+			if outward:
+				box(x - 12, y - 6, 24, 2, color)
+			else:
+				box(x - 2, y - 7, 4, 4, PAPER)
 			for i: int in [-1, 1]:
-				var tip := x + 8 * i
-				var base := tip - sign_x * i * 5
+				var tip := x + (13 if outward else 6) * i
+				var base := x + (7 if outward else 12) * i
 				draw_polyline(PackedVector2Array([Vector2(base, y - 9), Vector2(tip, y - 5),
 					Vector2(base, y - 1)]), color, 2)
 
@@ -307,8 +320,17 @@ func _fighter(body: Fighter) -> void:
 	elif absf(body.velocity.x) > 70:
 		pose = Pose.STRIDE if int(time * 14) % 2 == 0 else Pose.PASS
 	if body.absorbed > 0:
-		ring(at, 44.0 - body.absorbed * 95.0, Color(GOLD, body.absorbed * 6), 4)
-		cross_at(at + Vector2(21, -19), 7, PAPER)
+		var size := 44.0 - body.absorbed * 72.0
+		var flash_color := Color(GOLD if body.precise else PAPER, minf(1.0, body.absorbed * 7))
+		ring(at, size, flash_color, 4 if body.precise else 2)
+		if body.precise:
+			for side: int in [-1, 1]:
+				var mark := at + Vector2(side * size, 0)
+				kite(mark, 8, INK)
+				kite(mark, 6, flash_color)
+				kite(mark, 3, PAPER)
+		else:
+			cross_at(at + Vector2(21, -19), 7, PAPER)
 	if body.frost > 0 or body.haste > 0:
 		var color := Color("93d9ff") if body.frost > 0 else GOLD
 		box(at.x - 10, at.y + 11, 21, 2, color)
@@ -320,35 +342,62 @@ func _fighter(body: Fighter) -> void:
 		ring(at, 20, Color(PAPER, body.protection * 1.9))
 
 
-func _tags() -> void:
+func _tag_spot(point: Vector2, used: Array[Rect2]) -> Vector2:
+	var fallback := Vector2.ZERO
+	for i: int in TAG_SLOTS.size() + 32:
+		var offset: Vector2
+		if i < TAG_SLOTS.size():
+			offset = TAG_SLOTS[i]
+		else:
+			if fallback != Vector2.ZERO:
+				return fallback
+			# A cluster pinned in a corner can exhaust all the adjacent slots.
+			var step := i - TAG_SLOTS.size()
+			offset = Vector2((2 + (step >> 1)) * (40 if step % 2 == 0 else -40), -39)
+		var label := (point + offset).clamp(Vector2(18, 105), Vector2(1262, 658))
+		var space := Rect2(label - Vector2(15, 15), Vector2(30, 30))
+		var free := true
+		var clear := true
+		for prior: Rect2 in used:
+			if prior.intersects(space):
+				free = false
+				break
+			if prior.get_center() != point and prior.has_point(point.lerp(label, 0.6)):
+				clear = false
+		if free:
+			if clear or i >= TAG_SLOTS.size():
+				return label
+			if fallback == Vector2.ZERO:
+				fallback = label
+	return fallback
+
+
+func _tethers() -> Array[Vector2]:
+	var labels: Array[Vector2] = []
+	labels.resize(4)
 	var used: Array[Rect2] = []
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			used.append(Rect2(body.center().round() - Vector2(18, 21), Vector2(36, 42)))
+			used.append(Rect2(body.center().round() - Vector2(23, 21), Vector2(46, 42)))
+	for actor: Fighter in series.fighters:
+		if actor.hp <= 0:
+			continue
+		var point := actor.center().round()
+		var label := _tag_spot(point, used)
+		labels[actor.id] = label
+		used.append(Rect2(label - Vector2(15, 15), Vector2(30, 30)))
+		if label != point - Vector2(0, 39):
+			draw_line(label, point, INK, 4)
+			draw_line(label, point, PAINT[actor.id], 2)
+	return labels
+
+
+func _tags(labels: Array[Vector2]) -> void:
 	for actor: Fighter in series.fighters:
 		if actor.hp <= 0:
 			continue
 		var color: Color = PAINT[actor.id]
-		var point := actor.center().round()
-		var label := Vector2(point.x, maxf(point.y - 39, 105))
-		# Search outwards along the same row; above the jump apex that row
-		# starts beside the helmet, below even the extended HUD tabs.
-		for step: int in 32:
-			var offset := ((step + 1) >> 1) * (36 if step % 2 else -36)
-			label.x = clampf(point.x + offset, 18, 1262)
-			var space := Rect2(label - Vector2(15, 15), Vector2(30, 30))
-			var free := true
-			for prior: Rect2 in used:
-				if prior.intersects(space):
-					free = false
-					break
-			if free:
-				used.append(space)
-				break
-		if label.x != point.x or label.y > point.y - 39:
-			var end := point + point.direction_to(label) * 18
-			draw_line(label, end, INK, 4)
-			draw_line(label, end, color, 2)
+		var label := labels[actor.id]
 		if actor.id % 2 == 0:
 			plate(label.x - 12, label.y - 11, 24, 22, INK, 5)
 			plate(label.x - 10, label.y - 9, 20, 18, color, 4)

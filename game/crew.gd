@@ -13,12 +13,7 @@ func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoo
 	var trim: Color = FAMILY_INK[family] if family else suit
 	var bend := 1 if pose in [Pose.PASS, Pose.CAST, Pose.RUSH] else 0
 	draw_set_transform(at.round(), 0, Vector2(zoom * direction, zoom))
-	# Loose tie and its two tails trail behind the suit.
-	var tail := 12 if pose == Pose.RUSH else 9
-	box(-tail, -10, tail, 3, INK)
-	box(-tail, -10, tail - 1, 2, shade)
-	box(-tail - 2, -11 + bend, 5, 2, suit)
-	box(-tail + 2, -8, 4, 2, trim)
+	_back_gear(id, bend)
 	var spread := 3 if pose == Pose.STRIDE else 1
 	var foot := -4 if pose == Pose.LEAP else -2
 	box(-4 - spread, foot - 3, 5, 5, INK)
@@ -87,6 +82,39 @@ func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoo
 		_:
 			box(-3 + bend, -14 + bend, 8, 1, PAPER)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _back_gear(id: int, bend: int) -> void:
+	# Seat silhouettes stay in the pilot's color through transformations and hit flashes.
+	var c: Color = PAINT[id]
+	var shade := c.darkened(0.4)
+	match id:
+		0: # Loose tie
+			box(-11, -11 + bend, 9, 5, INK)
+			box(-12, -10 + bend, 3, 3, INK)
+			box(-10, -10 + bend, 7, 3, c)
+			box(-11, -9 + bend, 4, 1, PAPER)
+			box(-8, -8 + bend, 5, 1, shade)
+		1: # Split ribbons
+			for i: int in [-1, 1]:
+				box(-9, -10 + i * 2, 6, 4, INK)
+				box(-12, -10 + i * 4 + bend, 5, 4, INK)
+				box(-8, -9 + i * 2, 5, 2, shade)
+				box(-9, -9 + i * 3 + bend, 3, 2, c)
+				box(-11, -9 + i * 4 + bend, 4, 2, c)
+		2: # Battery pack
+			box(-11, -13, 8, 11, INK)
+			box(-10, -12, 5, 9, shade)
+			box(-10, -11, 3, 7, c)
+			box(-9, -14, 2, 3, PAPER)
+			for i: int in 3:
+				box(-10, -10 + 2 * i, 3, 1, INK)
+		3: # Swept wing
+			for i: int in 3:
+				box(-12 + i * 2, -16 + i * 2 + bend, 5, 8, INK)
+				box(-11 + i * 2, -15 + i * 2 + bend, 3, 6, shade)
+				box(-11 + i * 2, -15 + i * 2 + bend, 2, 4, c)
+			box(-11, -15 + bend, 2, 2, PAPER)
 
 
 func emblem(family: int, pos: Vector2, color: Color, size := 1.0, angle := 0.0) -> void:

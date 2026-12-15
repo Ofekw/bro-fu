@@ -117,7 +117,8 @@ func _init(key: int, count: int) -> void:
 		lift_bottom = crossing - 80
 	_lift_height = (lift_bottom - lift_top) * 0.5
 	_lift_phase = _rng.randf_range(0.0, TAU)
-	_lift_speed = _rng.randf_range(0.77, 1.2)
+	# Keep a rising step below Drop's 5 px clearance at 60 Hz.
+	_lift_speed = minf(_rng.randf_range(2.6, 3.15), 290.0 / _lift_height)
 	lift = Platform.new(640, lift_bottom - _lift_height, _even(116, 164), Kind.LIFT)
 	platforms.append(lift)
 	advance(0.0)
@@ -127,8 +128,11 @@ func _init(key: int, count: int) -> void:
 	if count == 4:
 		_spawn_pair(Vector2(x2 - 40, y2))
 	if count == 3:
-		spawns.append(Vector2(600, bridge_y))
-		pickups.append(Pickup.new(Vector2(680, bridge_y), deck[0]))
+		var flip := RandomNumberGenerator.new()
+		flip.seed = key ^ 0x5bd1e995
+		var approach := -40 if flip.randi() & 1 else 40
+		spawns.append(Vector2(640 - approach, bridge_y))
+		pickups.append(Pickup.new(Vector2(640 + approach, bridge_y), deck[0]))
 	_pad_pair(Vector2(x0 + 40, y0), deck[0])
 	_pad_pair(Vector2(x2 + 40, y2), deck[1])
 	var bonus := Vector2(x1, y1) if _rng.randf() < 0.5 else Vector2(520, FLOOR_Y)

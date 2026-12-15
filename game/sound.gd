@@ -10,6 +10,8 @@ var _samples: Dictionary[StringName, AudioStreamWAV] = {}
 var _cursor := 0
 var _beat := 0
 var _until := 0.0
+var _guard: StringName
+var _impact: StringName
 var _rng := RandomNumberGenerator.new()
 
 
@@ -25,6 +27,7 @@ func _ready() -> void:
 	_tone(&"dash", 0.16, 308, 84, 0.42)
 	_tone(&"glass", 0.17, 1207, 516, 0.64)
 	_tone(&"bell", 0.33, 903, 1616, 0.02)
+	_tone(&"quick", 0.25, 659, 1318, 0.01)
 	_tone(&"hit", 0.16, 196, 42, 0.50)
 	_tone(&"stamp", 0.39, 142, 26, 0.42)
 	_tone(&"alarm", 0.46, 294, 294, 0.01)
@@ -51,7 +54,10 @@ func _tone(key: StringName, duration: float, high: float, low: float, grit: floa
 	for i: int in n:
 		var t := i / float(RATE)
 		var s := i / float(n)
-		phase += TAU * lerpf(high, low, s) / RATE
+		var frequency := lerpf(high, low, s)
+		if key == &"quick":
+			frequency = high if t < 0.045 else high * 1.5 if t < 0.09 else low
+		phase += TAU * frequency / RATE
 		var wave := sin(phase) * 0.7 + signf(sin(phase * 2)) * 0.16 + sin(phase * 3) * 0.14
 		var env := minf(1, t * 525.0) * (1.0 - s) * (1.0 - s)
 		var noise := _rng.randf_range(-1, 1)
@@ -81,13 +87,14 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 		&"pickup": sound(&"in", -13, 0.83 + Powers.family(value) * 0.07)
 		&"cast": sound(&"cast", -21, 0.74 + Powers.family(value) * 0.112)
 		&"dash": sound(&"dash", -16)
-		&"absorb":
-			sound(&"bell", -11, 1.14)
-			sound(&"bell", -13, 1.7)
+		&"absorb", &"perfect":
+			if _guard != &"perfect":
+				_guard = kind
 		&"catch": sound(&"tick", -18, 1.46)
 		&"glass": sound(&"glass", -16)
-		&"hit": sound(&"hit", -10, _rng.randf_range(0.91, 1.08))
-		&"ko": sound(&"stamp", -6)
+		&"hit", &"ko":
+			if _impact != &"ko":
+				_impact = kind
 		&"warning": sound(&"alarm", -12)
 		&"go": sound(&"in", -11, 0.68)
 		&"done":
@@ -95,7 +102,19 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 				sound(&"bell", -13, pitch)
 
 
-func music(dt: float, playing: bool) -> void:
+func tick(dt: float, playing: bool) -> void:
+	# Synchronized impacts share a cue instead of summing identical waveforms.
+	if _guard == &"perfect":
+		sound(&"quick", -10)
+	elif _guard == &"absorb":
+		sound(&"bell", -13, 1.14)
+		sound(&"bell", -15, 1.7)
+	if _impact == &"ko":
+		sound(&"stamp", -8)
+	elif _impact == &"hit":
+		sound(&"hit", -10, _rng.randf_range(0.91, 1.08))
+	_guard = &""
+	_impact = &""
 	_until -= dt
 	if _until > 0:
 		return

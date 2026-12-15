@@ -43,7 +43,40 @@ func _initialize() -> void:
 	saved.sort()
 	print("Climb types %d; faster temporary routes %d; median saving %d frames" %
 		[profiles.size(), saved.size(), saved[saved.size() >> 1]])
+	if not _lift_drop():
+		quit(1)
+		return
 	quit()
+
+
+func _lift_drop() -> bool:
+	var fast := 0
+	for key: int in 48:
+		var arena := Arena.new(key, 4)
+		var lift := arena.lift
+		var rider := Fighter.new(0, 0, lift.pos, arena)
+		var seat := Controls.Seat.new()
+		# A rising sine lift is fastest as it crosses its midpoint.
+		for tick: int in 240:
+			arena.advance(1.0 / 60)
+			var crossing := lift.last_y > lift.home.y and lift.pos.y <= lift.home.y
+			seat.button(Controls.DROP, crossing)
+			rider.advance(1.0 / 60, seat, arena)
+			if crossing:
+				if rider.ground != null or rider.pos.y <= lift.pos.y:
+					push_error("Rising lift caught Drop again on seed %d" % key)
+					return false
+				if (lift.last_y - lift.pos.y) * 60 > 280:
+					fast += 1
+				break
+			if rider.ground != lift:
+				push_error("Rider fell off before dropping on seed %d" % key)
+				return false
+	if not fast:
+		push_error("No rapid lift ascent was reachable in four seconds")
+		return false
+	print("Successful fast-rising lift drops above 280 px/s: ", fast)
+	return true
 
 
 func _check(arena: Arena) -> String:
