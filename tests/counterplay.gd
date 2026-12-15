@@ -1,14 +1,19 @@
 extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
-const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Series = preload("res://game/series.gd")
 
 const STEP := 1.0 / 60
 
 
 func _initialize() -> void:
+	# The caster falls through the shaft before the orb leaves its circle.
+	if _duel(7, 310).x != 1:
+		push_error("An orbital release followed the old floor line instead of the falling caster")
+		quit(1)
+		return
 	var blink_hits := 0
 	for gap: int in range(50, 501, 5):
 		if _duel(4, gap).x < Fighter.FULL_HP:
@@ -47,32 +52,29 @@ func _initialize() -> void:
 
 
 func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
-	var arena := Arena.new(91, 2)
+	var controls := Controls.new()
+	for id: int in 2:
+		controls.seats[id].assign(id)
+	var game := Series.new(controls, 91, Series.Mode.SLAYER)
 	var lane := 1090 if retreat else 768
-	var source := Fighter.new(0, 0, Vector2(lane - gap, Arena.FLOOR_Y), arena)
-	source.aim = Vector2.RIGHT
-	var target := Fighter.new(1, 1, Vector2(lane, Arena.FLOOR_Y), arena)
+	var source := Fighter.new(0, 0, Vector2(lane - gap, Arena.FLOOR_Y), game.arena)
+	var target := Fighter.new(1, 1, Vector2(lane, Arena.FLOOR_Y), game.arena)
+	game.fighters = [source, target]
 	target.shielded = true
 	source.power = power
-	var pulses: Array[Cast.Pulse] = []
-	var seat := Controls.Seat.new()
-	if retreat:
-		seat.button(Controls.RIGHT, true)
-		for frame: int in 6:
-			target.advance(STEP, seat, arena)
-			seat.pressed = 0
-	Cast.fire(source, pulses)
-	var before := target.pos.x
+	controls.seats[0].aim = Vector2.RIGHT
+	for tick: int in 68:
+		game.step(STEP)
+		controls.end_tick()
+	controls.seats[1].button(Controls.RIGHT, retreat)
 	var first_push := 0
-	for tick: int in 120:
-		arena.advance(STEP)
-		seat.button(Controls.DODGE, tick == dodge)
-		target.advance(STEP, seat, arena)
-		seat.pressed = 0
-		if first_push == 0 and not target.shielded:
+	for tick: int in range(-6 if retreat else 0, 120):
+		controls.seats[0].button(Controls.ATTACK, tick == 0)
+		controls.seats[1].button(Controls.DODGE, tick >= 0 and tick == dodge)
+		var before := target.pos.x
+		var exposed := not target.shielded
+		game.step(STEP)
+		controls.end_tick()
+		if exposed and first_push == 0:
 			first_push = roundi(target.pos.x - before)
-		for pulse: Cast.Pulse in pulses:
-			if not pulse.dead:
-				pulse.advance(STEP, arena)
-				pulse.contact(target)
 	return Vector2i(int(target.shielded) if target.hp else -1, first_push)

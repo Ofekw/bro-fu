@@ -28,7 +28,9 @@ func _initialize() -> void:
 	_shield_supply()
 	_shield_break()
 	_returning_volley()
+	_moving_disc()
 	_seam_contacts()
+	_orb_seam()
 	_orb_activation()
 	_dash_contacts()
 	_front_guard()
@@ -246,6 +248,26 @@ func _returning_volley() -> void:
 		_fail("Protection against a volley must not make the player immune to the next one")
 
 
+func _moving_disc() -> void:
+	var game := _duel(Series.Mode.SLAYER)
+	var runner := Fighter.new(0, 0, Vector2(120, Arena.FLOOR_Y), game.arena)
+	var rival := Fighter.new(1, 1, Vector2(1240, Arena.FLOOR_Y), game.arena)
+	game.fighters = [runner, rival]
+	runner.power = 1 # Throw right, then run left through the seam past the rival.
+	_ticks(game, 68)
+	var seat := game.controls.seats[0]
+	seat.aim = Vector2.RIGHT
+	seat.button(Controls.ATTACK, true)
+	_ticks(game, 1)
+	seat.button(Controls.LEFT, true)
+	_ticks(game, 35)
+	if not rival.hp or runner.pos.x >= rival.pos.x or runner.pos.x < 1064:
+		_fail("The outbound disc must miss while its owner runs behind the rival")
+	_ticks(game, 25)
+	if rival.hp or rival.impact.x > -0.99 or game.scores[0] != 1:
+		_fail("The returning disc must follow its moving owner back through the seam")
+
+
 func _seam_contacts() -> void:
 	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN, Vector2(1, -1).normalized()]:
 		var controls := Controls.new()
@@ -269,6 +291,26 @@ func _seam_contacts() -> void:
 			_fail("Only the adjacent image should be hit at the seam, direction %s" % direction)
 		if game.fighters[1].impact.dot(direction) < 0.99:
 			_fail("The impact should follow the shot through the seam, not the long chord")
+
+
+func _orb_seam() -> void:
+	# Inside the empty center, on the ring, and beyond it on the release line.
+	for x: int in [10, 46, 112]:
+		var game := _duel(Series.Mode.SLAYER, 166)
+		game.fighters[0] = Fighter.new(0, 0, Vector2(1250, Arena.FLOOR_Y), game.arena)
+		var rival := Fighter.new(1, 1, Vector2(x, Arena.FLOOR_Y), game.arena)
+		game.fighters[1] = rival
+		game.fighters[0].power = 167 # Frost Echo Orb Boss.
+		_ticks(game, 68)
+		game.controls.seats[0].aim = Vector2.RIGHT
+		game.controls.seats[0].button(Controls.ATTACK, true)
+		_ticks(game, 1)
+		if (rival.hp == 0) != (x == 46):
+			_fail("Only the wrapped ring should hit at launch, rival x=%d" % x)
+			continue
+		_ticks(game, 38)
+		if (rival.hp > 0) != (x == 10):
+			_fail("The released orb should hit ahead but spare the empty center, rival x=%d" % x)
 
 
 func _orb_activation() -> void:

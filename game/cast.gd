@@ -11,6 +11,7 @@ const DURATION := [0.94, 1.50, 0.88, 0.89, 0.90, 1.58, 1.80, 1.21, 1.14]
 class Pulse:
 	const TARGET_RADIUS := 13.0
 	const CONTACT_TIE := 0.001
+	const ORBIT_RADIUS := 62.0
 	const ORBIT_TIME := 0.40
 
 	var caster: Fighter
@@ -44,7 +45,8 @@ class Pulse:
 		age = -wait
 		origin = Arena.wrap_point(at)
 		_offset = Arena.delta(actor.center(), origin)
-		pos = origin
+		# The first live sweep starts on the ring, not at its empty center.
+		pos = Arena.wrap_point(origin + heading * ORBIT_RADIUS) if family == Family.ORBIT else origin
 		last = pos
 		velocity = heading * SPEEDS[family]
 		if family == Family.COMET:
@@ -63,7 +65,7 @@ class Pulse:
 		age += dt
 		if age < 0:
 			if family == Family.ORBIT:
-				pos = Arena.wrap_point(caster.center() + _offset + _direction * 62.0)
+				pos = Arena.wrap_point(caster.center() + _offset + _direction * ORBIT_RADIUS)
 			return
 		if age >= DURATION[family]:
 			dead = true
@@ -112,7 +114,7 @@ class Pulse:
 			Family.ORBIT:
 				if previous_age < ORBIT_TIME:
 					var turn := minf(age / ORBIT_TIME, 1.0)
-					pos = caster.center() + _offset + _direction.rotated(turn * TAU) * 62.0
+					pos = caster.center() + _offset + _direction.rotated(turn * TAU) * ORBIT_RADIUS
 					if previous_age < 0:
 						# The wake-up placement isn't a sweep from the old launch point.
 						last = Arena.wrap_point(pos)

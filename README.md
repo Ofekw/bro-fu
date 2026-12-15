@@ -47,7 +47,9 @@ The final timecard shows **total KOs across all seven maps** or **survival point
 
 When the two white lights meet, the strip turns gold for the last tenth of a second before **GO**. Tap Jump, Drop, Shoot or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
 
-Tap Jump for a short hop, hold to climb or jump again in the air. The striped posts on the low roofs are kick rails. Hold toward one and jump to kick away, or press Jump and Dash together for a diagonal escape. Away from a rail, pressing Jump during a dash queues a hop or an available air jump for the exit. With a shot ready, tap Shoot in the ring to counter on the way out. A queued shot keeps the angle you picked, even through a wrap.
+Tap Jump for a short hop, hold to climb higher or jump again in the air. The striped posts on the low roofs are kick rails. Jumping from the roof beside one is still a normal jump. In midair, hold toward the rail and tap Jump to kick away. Hold toward it and press **Jump + Dash** for a diagonal escape, even from the floor.
+
+Away from a rail, pressing Jump during a dash queues a hop or an available air jump for the exit. With a shot ready, tap Shoot in the ring to counter on the way out. A queued shot keeps the angle you picked, even through a wrap.
 
 ### Read the prize
 
@@ -57,14 +59,14 @@ Each map cycles through three forms from **240** combinations, one prize at a ti
 |---|---|---|
 | Solid gold diamond | Heavy | One extra-wide pulse |
 | Three rays | Fan | Immediate wide coverage |
-| Two dots | Echo | A delayed repeat from the same spot |
+| Two dots | Echo | A delayed repeat from the same spot, except Orb Boss moves with you |
 | Outward arrows joined by a line | Back | Front and rear at once |
 | Three bars | Stack | Three staggered lanes, slower recovery |
 | Inward arrows around a white dot | Pincer | A second pulse closes in from ahead |
 
-**Spin Doc** throws a returning disc; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off roofs. **Orb Boss** circles before release. **Late Fee** marks a future pulse; get out before the ring fills.
+**Spin Doc** throws a disc that returns to you; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off roofs. **Orb Boss** circles with you, then flies in the direction you aimed. **Late Fee** marks a future pulse; get out before the ring fills.
 
-**The last word on your card changes every shot, even a miss.** Push kicks you back from your aim, Pull nudges you toward it, and Lift gives you a small hop. You move once per volley. Frost slows the shot so it lingers; Haste speeds it up. The base cooldown stays the same, but Spin Doc's disc can return later or sooner.
+**The last word on your card changes every shot, even a miss.** Push kicks you back from your aim, Pull nudges you toward it, and Lift gives you a small hop. You get one short move per volley. Dashing or having your shield broken interrupts it. Frost slows the shot so it lingers; Haste speeds it up. The base cooldown stays the same, but Spin Doc's disc can return later or sooner.
 
 Break a shield and Push, Pull or Lift also moves your rival. Frost briefly slows them. Haste gives you a burst of running speed on a hit.
 
