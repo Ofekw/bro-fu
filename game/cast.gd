@@ -151,8 +151,9 @@ class Pulse:
 				var across := offset.cross(axis)
 				entry = offset.dot(axis) - sqrt(maxf(0.0, reach * reach - across * across))
 			var earlier := entry < first
-			if absf(entry - first) <= CONTACT_TIE and (body.dash > 0) != (order[0].dash > 0):
-				earlier = body.dash > 0
+			# At the same contact point, more dash time left means a fresher guard.
+			if absf(entry - first) <= CONTACT_TIE and body.dash != order[0].dash:
+				earlier = body.dash > order[0].dash
 			if earlier:
 				order.push_front(body)
 				first = entry

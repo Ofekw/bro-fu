@@ -16,7 +16,7 @@ Select a slot with **Left/Right**, **A/D**, or the D-pad. **C / pad RB** fills a
 | Keyboard K | Left / Right | Up | Down | K | L |
 | Gamepad | Left stick / D-pad | A | Down | X | B |
 
-Pad buttons use Xbox positions: south jumps, west attacks, east dashes. Push the stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. Use four pads or two keyboard layouts plus two pads. Some physical keyboards limit simultaneous keys.
+Pad buttons use Xbox positions: south jumps, west attacks, east dashes. Push the stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. Holding D-pad Left or Right overrides the stick, even when taking a seat. Release to steer with the stick again. Use four pads or two keyboard layouts plus two pads. Some physical keyboards limit simultaneous keys.
 
 In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash** button to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; a returning player gets their old seat first if still CPU-controlled. If the controller reconnects as a new device, select the seat manually. Pausing preserves queued jumps and counters. Switching pilots cancels those inputs but keeps health, team and score.
 
@@ -29,7 +29,7 @@ In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash**
 
 Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Hold toward a nearby rail and press Jump and Dash together for a diagonal escape, even from the floor. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
 
-Dash on the ground or in air. The white ring consumes incoming hits, even ones headed for a teammate behind you. Dash just before impact for **gold diamonds and a rising chime**: the bar under your number refills sooner. Tap Attack in the ring to queue a counter if the cast is ready at or shortly after the exit, or hold to cast repeatedly. Face a rival to angle a cast toward them. The **Temp** already has a usable attack.
+Dash on the ground or in air. The white ring consumes incoming hits, even ones headed for a teammate behind you. If two guards meet the same hit at the same point, the newer dash takes it. Dash just before impact for **gold diamonds and a rising chime**: the bar under your number refills sooner. Tap Attack in the ring to queue a counter if the cast is ready at or shortly after the exit, or hold to cast repeatedly. Face a rival to angle a cast toward them. The **Temp** already has a usable attack.
 
 ### Read the kiosks
 

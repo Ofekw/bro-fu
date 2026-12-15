@@ -95,6 +95,7 @@ var seats: Array[Seat] = [Seat.new(), Seat.new(), Seat.new(), Seat.new()]
 var cursor := 0
 var leave_guard := 0.0
 var _sticks: Dictionary[int, Vector2] = {}
+var _dpad_directions: Dictionary[int, int] = {}
 
 
 func lineup() -> Array[int]:
@@ -142,7 +143,11 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 
 
 func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
-	if menu and down and (bit == LEFT or bit == RIGHT):
+	var horizontal := bit == LEFT or bit == RIGHT
+	if device >= 0 and horizontal:
+		var held: int = _dpad_directions.get(device, 0)
+		_dpad_directions[device] = held | bit if down else held & ~bit
+	if menu and down and horizontal:
 		for seat: Seat in seats:
 			if seat.source == device:
 				seat.button(bit, true)
@@ -181,6 +186,7 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 					seat.returning_source = EMPTY
 			seats[cursor].assign(device)
 			if device >= 0:
+				seats[cursor].held = _dpad_directions.get(device, 0)
 				seats[cursor].motion(_sticks.get(device, Vector2.ZERO), true)
 			seat_identified.emit(cursor)
 			if lobby:
@@ -216,6 +222,7 @@ func _cpu(lobby: bool) -> Cue:
 
 func disconnect_pad(device: int) -> bool:
 	_sticks.erase(device)
+	_dpad_directions.erase(device)
 	for i: int in seats.size():
 		if seats[i].source == device:
 			cursor = i
@@ -227,6 +234,7 @@ func disconnect_pad(device: int) -> bool:
 
 func release_devices() -> void:
 	_sticks.clear()
+	_dpad_directions.clear()
 	for seat: Seat in seats:
 		if seat.source != CPU:
 			seat.release_physical()

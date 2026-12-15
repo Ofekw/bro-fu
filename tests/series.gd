@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_dash_contacts()
 	_front_guard()
 	_guard_ties()
+	_stacked_guards()
 	_buffer_counters()
 	_cooling_counter()
 	_complete_series()
@@ -290,6 +291,29 @@ func _guard_ties() -> void:
 				var saved := behind < 0.01
 				if (game.fighters[guard].absorbed > 0) != saved or (game.fighters[ally].hp == Fighter.FULL_HP) != saved:
 					_fail("Guard tie depends on seat or steals a nearer hit: P%d, heading %d, gap %.5f" % [guard + 1, direction, behind])
+
+
+func _stacked_guards() -> void:
+	for early_id: int in [0, 2]:
+		for gap: float in [0.0, 2.0]:
+			var inputs := Controls.new()
+			for id: int in 4:
+				inputs.seats[id].assign(id)
+			var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+			_ticks(game, 68)
+			var early := game.fighters[early_id]
+			inputs.seats[early.id].button(Controls.DODGE, true)
+			_ticks(game, 4)
+			var fresh := Fighter.new(2 - early.id, early.side, early.pos - Vector2(gap, 0), game.arena)
+			game.fighters[fresh.id] = fresh
+			inputs.seats[fresh.id].button(Controls.DODGE, true)
+			game.pulses.append(Cast.Pulse.new(game.fighters[1], early.center() + Vector2(40, 0), Vector2.LEFT))
+			_ticks(game, 1)
+			if gap == 0:
+				if early.absorbed > 0 or not fresh.precise or fresh.recharge > 0.37:
+					_fail("Only the fresh P%d guard should earn the tied perfect" % (fresh.id + 1))
+			elif early.absorbed <= 0 or early.precise or fresh.absorbed > 0:
+				_fail("A fresh guard behind P%d must not steal the front absorb" % (early.id + 1))
 
 
 func _buffer_counters() -> void:

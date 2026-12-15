@@ -70,6 +70,7 @@ func _run() -> void:
 		_fail("Pause to lobby must keep the joined players")
 	_mixed_seats()
 	_analog_drop()
+	_claim_direction()
 	_queued_handoff()
 	_cpu_handoff()
 	_pause_guard()
@@ -282,6 +283,43 @@ func _analog_drop() -> void:
 		_fail("Analog filtering must not cancel keyboard Drop taps")
 
 
+func _claim_direction() -> void:
+	for timing: String in ["before", "after", "disconnect", "focus"]:
+		_fresh_game()
+		game.next_seed = 108
+		_key(KEY_F)
+		_pad(7, JOY_BUTTON_A)
+		_key(KEY_ENTER)
+		_ticks(68)
+		_key(KEY_ESCAPE)
+		_ticks(24)
+		_pad(7, JOY_BUTTON_B)
+		_axis(7, JOY_AXIS_LEFT_X, -0.58)
+		if timing != "after":
+			_pad_press(7, JOY_BUTTON_DPAD_RIGHT, true)
+		_pad_press(7, JOY_BUTTON_DPAD_DOWN, true)
+		_pad_press(11, JOY_BUTTON_DPAD_LEFT, true)
+		if timing == "disconnect":
+			Input.joy_connection_changed.emit(7, false)
+		elif timing == "focus":
+			game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		_pad(7, JOY_BUTTON_A)
+		if timing == "after":
+			_pad_press(7, JOY_BUTTON_DPAD_RIGHT, true)
+		_key(KEY_ENTER)
+		_ticks(1)
+		var seat := game.controls.seats[1]
+		var player := game.series.fighters[1]
+		var cleared := timing in ["disconnect", "focus"]
+		if seat.source != 7 or seat.move_axis() != (0.0 if cleared else 1.0):
+			_fail("Only the current pad direction should survive reclaim (%s): axis %.2f" % [timing, seat.move_axis()])
+		if not player.ground or player.dash > 0 or not game.series.pulses.is_empty():
+			_fail("Reclaim should not replay menu actions")
+		_pad_press(7, JOY_BUTTON_DPAD_RIGHT, false)
+		if not is_equal_approx(seat.move_axis(), 0.0 if cleared else -0.5):
+			_fail("Releasing the D-pad must restore only its own stick (%s)" % timing)
+
+
 func _queued_handoff() -> void:
 	for change: String in ["none", "swap", "reclaim", "disconnect"]:
 		_fresh_game()
@@ -449,11 +487,15 @@ func _axis(device: int, axis: JoyAxis, value: float) -> void:
 
 func _pad(device: int, button: JoyButton) -> void:
 	for pressed: bool in [true, false]:
-		var event := InputEventJoypadButton.new()
-		event.device = device
-		event.button_index = button
-		event.pressed = pressed
-		root.push_input(event, true)
+		_pad_press(device, button, pressed)
+
+
+func _pad_press(device: int, button: JoyButton, pressed: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.device = device
+	event.button_index = button
+	event.pressed = pressed
+	root.push_input(event, true)
 
 
 func _key(code: Key) -> void:
