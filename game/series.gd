@@ -122,7 +122,8 @@ func step(dt: float) -> void:
 		return
 	if phase == Phase.READY:
 		for body: Fighter in fighters:
-			_aim(body, body.center())
+			if body.tracks_aim(controls.seats[body.id]):
+				_aim(body, body.center())
 		if clock >= queue_opens_at():
 			for seat: Controls.Seat in controls.seats:
 				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
@@ -139,11 +140,13 @@ func step(dt: float) -> void:
 		if body.hp <= 0:
 			continue
 		var seat := controls.seats[body.id]
+		var track_aim := body.tracks_aim(seat)
 		seat.pressed |= seat.queued
 		seat.queued = 0
 		var before := body.center()
 		var motion := body.advance(dt, seat, arena)
-		_aim(body, before)
+		if track_aim:
+			_aim(body, before)
 		if motion != Fighter.Move.NONE:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
 	_collect()

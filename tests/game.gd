@@ -158,7 +158,8 @@ func _off_axis() -> void:
 
 
 func _mouse_crossing() -> void:
-	for falling: bool in [false, true]:
+	for crossing: String in ["walk", "fall", "dash"]:
+		var falling := crossing == "fall"
 		_fresh_game()
 		game.next_seed = 108
 		_key(KEY_F)
@@ -174,12 +175,16 @@ func _mouse_crossing() -> void:
 			if (falling and body.center().y >= 681) or (not falling and body.pos.x <= 5.4):
 				break
 		var aim := Vector2.UP if falling else Vector2.RIGHT
+		if crossing == "dash":
+			_key(KEY_G)
 		_click(body.center() + aim * 120)
 		_ticks(1)
-		if (falling and body.center().y > 104) or (not falling and body.pos.x < 1274):
-			_fail("Expected a real wrap on the click tick, falling=%s" % falling)
+		if (falling and body.center().y > 104) or (not falling and body.pos.x < 1267):
+			_fail("Expected a real wrap on the click tick, crossing=%s" % crossing)
+		if crossing == "dash":
+			_ticks(11)
 		if game.series.pulses.size() != 1 or game.series.pulses[0].velocity.normalized() != aim:
-			_fail("Seam crossing reversed a mouse click, expected %s" % aim)
+			_fail("A %s across the seam changed a mouse click, expected %s" % [crossing, aim])
 
 
 func _opening_action(action: int) -> void:
@@ -222,6 +227,7 @@ func _opening_chord() -> void:
 	for first: int in [Controls.ATTACK, Controls.DODGE]:
 		game.next_seed = 108
 		_key(KEY_ENTER)
+		var heading := game.series.fighters[0].center().direction_to(Vector2(628, 242))
 		var events := []
 		game.series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
 			if kind in [&"dash", &"cast"]:
@@ -235,6 +241,8 @@ func _opening_chord() -> void:
 			game.tick(1.0 / 60)
 		if events != [&"dash", &"cast"]:
 			_fail("Adjacent GO inputs must dash then counter once, got %s" % [events])
+		if game.series.pulses.size() != 1 or not game.series.pulses[0].velocity.normalized().is_equal_approx(heading):
+			_fail("A queued opening counter must keep the clicked angle through the dash")
 		_key(KEY_ESCAPE)
 		_ticks(24)
 		_key(KEY_ESCAPE)

@@ -11,6 +11,7 @@ const DURATION := [0.94, 1.50, 0.88, 0.89, 0.90, 1.58, 1.80, 1.21, 1.14]
 class Pulse:
 	const TARGET_RADIUS := 13.0
 	const CONTACT_TIE := 0.001
+	const ORBIT_TIME := 0.40
 
 	var caster: Fighter
 	var power: int
@@ -58,7 +59,7 @@ class Pulse:
 	func advance(dt: float, arena: Arena) -> void:
 		# Scale the whole flight, including telegraphs and blinks, not the cooldown.
 		dt *= _tempo
-		var delayed := age < 0
+		var previous_age := age
 		age += dt
 		if age < 0:
 			if family == Family.ORBIT:
@@ -109,13 +110,15 @@ class Pulse:
 							pos.y = panel.pos.y - 6
 							velocity.y = -maxf(176, absf(velocity.y))
 			Family.ORBIT:
-				if age <= 0.40:
-					pos = caster.center() + _offset + _direction.rotated(age * TAU / 0.40) * 62.0
-					if delayed:
+				if previous_age < ORBIT_TIME:
+					var turn := minf(age / ORBIT_TIME, 1.0)
+					pos = caster.center() + _offset + _direction.rotated(turn * TAU) * 62.0
+					if previous_age < 0:
 						# The wake-up placement isn't a sweep from the old launch point.
 						last = Arena.wrap_point(pos)
-				else:
-					pos += velocity * dt
+				if age > ORBIT_TIME:
+					# Finish the circle on the aimed line even between ticks.
+					pos += velocity * minf(dt, age - ORBIT_TIME)
 			Family.LAG:
 				zone = origin + _direction * 270.0
 				pos = origin.lerp(zone, minf(age / 0.46, 1.0))

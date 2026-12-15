@@ -14,6 +14,12 @@ func _initialize() -> void:
 		push_error("Pull after a shield break moved the caster an extra %.1f px" % step)
 		quit(1)
 		return
+	for power: int in [151, 199]: # Frost and Haste Orb Boss.
+		var drift := _orbit_drift(power)
+		if absf(drift) > 0.5:
+			push_error("%s released %.1f px off the aimed line" % [Powers.title(power), drift])
+			quit(1)
+			return
 	var reached := {}
 	for key: int in Powers.COUNT:
 		var arena := Arena.new(key, 4)
@@ -63,6 +69,18 @@ func _counter_distance(power: int) -> float:
 	for tick: int in 36:
 		body.advance(1.0 / 60, still, arena)
 	return body.pos.x - start.x
+
+
+func _orbit_drift(power: int) -> float:
+	var arena := Arena.new(108, 2)
+	var body := Fighter.new(0, 0, arena.floor_panel.pos, arena)
+	body.power = power
+	body.aim = Vector2(4, -3).normalized()
+	var pulses: Array[Cast.Pulse] = []
+	Cast.fire(body, pulses)
+	for tick: int in 42:
+		pulses[0].advance(1.0 / 60, arena)
+	return body.aim.cross(Arena.delta(body.center(), pulses[0].pos))
 
 
 func _rosters() -> bool:

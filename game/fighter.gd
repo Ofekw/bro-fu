@@ -76,6 +76,11 @@ func clear_buffered_input() -> void:
 	_queued_jump = 0.0
 
 
+func tracks_aim(seat: Controls.Seat) -> bool:
+	# Keep the angle, not a screen coordinate, through a queued shot or dash.
+	return bool(seat.pressed & Controls.ATTACK) or (_attack_buffer <= 0 and not (seat.queued & Controls.ATTACK))
+
+
 func wants_attack() -> bool:
 	if ammo > 0 and cooldown <= 0.0 and dash <= 0.0 and _attack_buffer > 0.0:
 		_attack_buffer = 0.0
