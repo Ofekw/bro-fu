@@ -110,7 +110,9 @@ func _init(key: int, count: int) -> void:
 	var lift_top := bridge_y + 86 if high_bridge else 274
 	var lift_bottom := 596
 	if high_bridge:
-		platforms.append(Platform.new(640, bridge_y, _even(164, 190), Kind.ROOF))
+		# Draw even for the fixed FFA span to keep every later seeded choice stable.
+		var span := _even(164, 190)
+		platforms.append(Platform.new(640, bridge_y, 192 if count == 3 else span, Kind.ROOF))
 	elif low_bridge:
 		var crossing := _even(552, 586)
 		platforms.append(Platform.new(640, crossing, _even(158, 198), Kind.ROOF))
@@ -130,9 +132,9 @@ func _init(key: int, count: int) -> void:
 	if count == 3:
 		var flip := RandomNumberGenerator.new()
 		flip.seed = key ^ 0x5bd1e995
-		var approach := -40 if flip.randi() & 1 else 40
+		var approach := -80 if flip.randi() & 1 else 80
 		spawns.append(Vector2(640 - approach, bridge_y))
-		pickups.append(Pickup.new(Vector2(640 + approach, bridge_y), deck[0]))
+		pickups.append(Pickup.new(Vector2(640, bridge_y), deck[0]))
 	_pad_pair(Vector2(x0 + 40, y0), deck[0])
 	_pad_pair(Vector2(x2 + 40, y2), deck[1])
 	var bonus := Vector2(x1, y1) if _rng.randf() < 0.5 else Vector2(520, FLOOR_Y)

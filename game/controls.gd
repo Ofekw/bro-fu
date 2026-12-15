@@ -2,6 +2,8 @@ extends RefCounted
 
 enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED }
 
+signal seat_identified(id: int)
+
 const LEFT := 1
 const RIGHT := 2
 const JUMP := 4
@@ -24,12 +26,14 @@ const PAD := {
 }
 
 class Seat:
+	signal pilot_changed
+
 	var source := EMPTY
 	var held := 0
 	var pressed := 0
 	var queued := 0
 	var returning_source := EMPTY
-	var stick_x := 0.0
+	var stick := Vector2.ZERO
 	var stick_down := false
 
 	func _init(device := EMPTY) -> void:
@@ -39,12 +43,13 @@ class Seat:
 		source = device
 		returning_source = EMPTY
 		release()
+		pilot_changed.emit()
 
 	func release() -> void:
 		held = 0
 		pressed = 0
 		queued = 0
-		stick_x = 0.0
+		stick = Vector2.ZERO
 		stick_down = false
 
 	func label() -> String:
@@ -53,20 +58,19 @@ class Seat:
 			ARROWS: return "ARROWS"
 			CPU: return "CPU"
 			EMPTY: return "OPEN"
-			_: return "PAD %02d" % (source + 1)
+			_: return "GAMEPAD"
 
 	func move_axis() -> float:
 		if held & (LEFT | RIGHT):
 			return float(bool(held & RIGHT)) - float(bool(held & LEFT))
-		return stick_x
+		return signf(stick.x) * clampf((absf(stick.x) - 0.22) / 0.72, 0.0, 1.0)
 
-	func motion(axis: JoyAxis, value: float) -> void:
-		if axis == JOY_AXIS_LEFT_X:
-			stick_x = signf(value) * clampf((absf(value) - 0.22) / 0.72, 0.0, 1.0)
-		elif axis == JOY_AXIS_LEFT_Y:
-			if value > 0.65 and not stick_down:
-				pressed |= DROP
-			stick_down = value > 0.65
+	func motion(raw: Vector2, menu: bool) -> void:
+		stick = raw
+		if stick.y <= 0.50:
+			stick_down = false
+		elif menu:
+			stick_down = true
 
 	func button(bit: int, down: bool) -> void:
 		if down:
@@ -79,6 +83,7 @@ class Seat:
 var seats: Array[Seat] = [Seat.new(), Seat.new(), Seat.new(), Seat.new()]
 var cursor := 0
 var leave_guard := 0.0
+var _sticks: Dictionary[int, Vector2] = {}
 
 
 func lineup() -> Array[int]:
@@ -114,19 +119,22 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
 				JOY_BUTTON_A when menu: return _route(event.device, ATTACK, true, true, lobby)
 		return _route(event.device, PAD.get(event.button_index, 0), event.pressed, menu, lobby)
-	elif event is InputEventJoypadMotion:
+	elif event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		# Keep the device's current position even while it has no seat.
+		var stick: Vector2 = _sticks.get(event.device, Vector2.ZERO)
+		stick[event.axis] = event.axis_value
+		_sticks[event.device] = stick
 		for seat: Seat in seats:
 			if seat.source == event.device:
-				seat.motion(event.axis, event.axis_value)
+				seat.motion(stick, menu)
 	return Cue.NONE
 
 
 func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
-	if menu and (bit == LEFT or bit == RIGHT):
+	if menu and down and (bit == LEFT or bit == RIGHT):
 		for seat: Seat in seats:
 			if seat.source == device:
-				seat.button(bit, down)
-	if menu and down and (bit == LEFT or bit == RIGHT):
+				seat.button(bit, true)
 		for step: int in 4:
 			cursor = posmod(cursor + (1 if bit == RIGHT else -1), 4)
 			if lobby or seats[cursor].source != EMPTY:
@@ -135,6 +143,9 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 	for i: int in seats.size():
 		var seat := seats[i]
 		if seat.source == device:
+			if menu and down and bit == ATTACK:
+				seat_identified.emit(i)
+				return Cue.NONE
 			if menu and down and bit == DODGE:
 				if not lobby and leave_guard > 0.0:
 					return Cue.NONE
@@ -143,7 +154,7 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 				if not lobby:
 					seat.returning_source = device
 				return Cue.LEAVE
-			if not menu:
+			if not menu or not down:
 				seat.button(bit, down)
 			return Cue.NONE
 	if menu and down and bit == ATTACK:
@@ -158,6 +169,9 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 				if seat.returning_source == device:
 					seat.returning_source = EMPTY
 			seats[cursor].assign(device)
+			if device >= 0:
+				seats[cursor].motion(_sticks.get(device, Vector2.ZERO), true)
+			seat_identified.emit(cursor)
 			if lobby:
 				_find_open()
 			return Cue.JOIN
@@ -190,6 +204,7 @@ func _cpu(lobby: bool) -> Cue:
 
 
 func disconnect_pad(device: int) -> bool:
+	_sticks.erase(device)
 	for i: int in seats.size():
 		if seats[i].source == device:
 			cursor = i
@@ -199,9 +214,11 @@ func disconnect_pad(device: int) -> bool:
 	return false
 
 
-func release_all() -> void:
+func release_devices() -> void:
+	_sticks.clear()
 	for seat: Seat in seats:
-		seat.release()
+		if seat.source != CPU:
+			seat.release()
 
 
 func clear_actions() -> void:
@@ -212,6 +229,15 @@ func clear_actions() -> void:
 		seat.held &= LEFT | RIGHT
 		seat.pressed = 0
 		seat.queued = 0
+
+
+func sample_sticks() -> void:
+	# X and Y arrive separately, in either order. Decide on the final raw pair.
+	for seat: Seat in seats:
+		var stick := seat.stick
+		if not seat.stick_down and stick.y > 0.65 and stick.y > absf(stick.x) + 0.05:
+			seat.pressed |= DROP
+			seat.stick_down = true
 
 
 func end_tick() -> void:

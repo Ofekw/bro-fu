@@ -7,6 +7,7 @@ var failures := 0
 
 func _initialize() -> void:
 	_check_four_pads()
+	_check_seat_finder()
 	_check_keyboard_pair_and_pads()
 	_check_swaps()
 	_check_reassigned_pad()
@@ -32,6 +33,36 @@ func _check_four_pads() -> void:
 	for seat: Controls.Seat in inputs.seats:
 		if seat.pressed != 0:
 			_fail("A held button must not generate new press edges")
+
+
+func _check_seat_finder() -> void:
+	var inputs := Controls.new()
+	var cards: Array[int] = []
+	inputs.seat_identified.connect(func(id: int) -> void: cards.append(id))
+	var pads := [7, 2, 11, 4]
+	for device: int in pads:
+		inputs.feed(_button(device, JOY_BUTTON_X, true), true)
+		inputs.feed(_button(device, JOY_BUTTON_X, false), true)
+	var cursor := inputs.cursor
+	inputs.feed(_button(11, JOY_BUTTON_A, true), true)
+	inputs.feed(_button(7, JOY_BUTTON_X, true), false, true)
+	inputs.feed(_button(2, JOY_BUTTON_A, true), false, true)
+	if cards != [0, 1, 2, 3, 2, 0, 1] or inputs.cursor != cursor:
+		_fail("Join and Find should light each owner's card without moving the selector")
+	for i: int in 4:
+		var seat := inputs.seats[i]
+		if seat.source != pads[i] or seat.held or seat.pressed or seat.label() != "GAMEPAD":
+			_fail("Finding a sparse pad must not play a move or display an OS number")
+	inputs.feed(_button(4, JOY_BUTTON_X, true), false)
+	if cards.size() != 7 or inputs.seats[3].pressed != Controls.ATTACK:
+		_fail("A gameplay press must attack, not identify a card")
+	inputs = Controls.new()
+	cards.clear()
+	inputs.seat_identified.connect(func(id: int) -> void: cards.append(id))
+	for key: Key in [KEY_F, KEY_K, KEY_C, KEY_F, KEY_K]:
+		inputs.feed(_key(key), true)
+	if cards != [0, 1, 0, 1] or inputs.seats[2].source != Controls.CPU:
+		_fail("Keyboard Find must remain separate from CPU setup")
 
 
 func _check_keyboard_pair_and_pads() -> void:

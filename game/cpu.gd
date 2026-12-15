@@ -19,12 +19,16 @@ func _init(key: int, id: int) -> void:
 	_reach = _rng.randf_range(155, 305)
 
 
+func reset_intent(map: int) -> void:
+	_map = map
+	_jump_time = 0.0
+	_seek_time = 0.0
+	_reaction = _rng.randf_range(0.06, 0.28)
+
+
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _map != game.map:
-		_map = game.map
-		_jump_time = 0.0
-		_seek_time = 0.0
-		_reaction = _rng.randf_range(0.06, 0.28)
+		reset_intent(game.map)
 	_reaction -= dt
 	_jump_time -= dt
 	_seek_time -= dt

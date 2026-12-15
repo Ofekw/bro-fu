@@ -25,12 +25,15 @@ var _start_guard := 0.0
 
 func _ready() -> void:
 	Input.joy_connection_changed.connect(_pad_changed)
+	for id: int in controls.seats.size():
+		controls.seats[id].pilot_changed.connect(_pilot_changed.bind(id))
 	if DisplayServer.get_name() != "headless":
 		field = Field.new()
 		add_child(field)
 		field.show_match(null)
 		hud = Hud.new()
 		add_child(hud)
+		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
 		add_child(_sound)
 
@@ -104,13 +107,21 @@ func _start() -> void:
 func _set_pause(on: bool) -> void:
 	paused = on
 	controls.leave_guard = 0.38 if on else 0.0
-	controls.clear_actions()
+	controls.end_tick()
 	notice_time = 0.0
-	if on:
-		for body: Fighter in series.fighters:
+	if on and controls.cursor not in series.players:
+		controls.cursor = series.players[0]
+
+
+func _pilot_changed(id: int) -> void:
+	if not series:
+		return
+	for body: Fighter in series.fighters:
+		if body.id == id:
 			body.clear_buffered_input()
-		if controls.cursor not in series.players:
-			controls.cursor = series.players[0]
+			if controls.seats[id].source == Controls.CPU:
+				_brains[id].reset_intent(series.map)
+			break
 
 
 func _pad_changed(device: int, connected: bool) -> void:
@@ -122,7 +133,7 @@ func _pad_changed(device: int, connected: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and controls:
-		controls.release_all()
+		controls.release_devices()
 		if series and series.phase != Series.Phase.DONE:
 			_set_pause(true)
 
@@ -141,6 +152,7 @@ func tick(dt: float) -> void:
 	controls.leave_guard = maxf(0.0, controls.leave_guard - dt)
 	notice_time = maxf(0.0, notice_time - dt)
 	if series and not paused:
+		controls.sample_sticks()
 		if series.phase == Series.Phase.PLAY:
 			for body: Fighter in series.fighters:
 				var seat := controls.seats[body.id]

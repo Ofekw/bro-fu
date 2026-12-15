@@ -21,6 +21,11 @@ var paused := false
 var mode: Series.Mode
 var notice := ""
 var time := 0.0
+var _card_flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
+
+
+func identify(id: int) -> void:
+	_card_flash[id] = 0.75
 
 
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
@@ -30,6 +35,11 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	mode = rules
 	paused = frozen
 	notice = message
+	for id: int in _card_flash.size():
+		if (series and not paused) or controls.seats[id].source in [Controls.CPU, Controls.EMPTY]:
+			_card_flash[id] = 0.0
+		else:
+			_card_flash[id] = maxf(0.0, _card_flash[id] - dt)
 	queue_redraw()
 
 
@@ -85,10 +95,11 @@ func _desk() -> void:
 	box(0, 0, 1280, 720, Color("070819cb") if paused else Color("06081757"))
 	if paused:
 		text("ON BREAK", 640, 113, 7, PAPER, MID)
-		text("SELECT A CPU SEAT. JOIN WITH AN UNUSED DEVICE.", 640, 197, 2, MINT, MID)
-		if not notice.is_empty():
-			text(notice, 640, 227, 2, GOLD, MID)
-		elif controls.leave_guard <= 0.0:
+		if notice.is_empty():
+			text("SELECT A CPU SEAT. JOIN WITH AN UNUSED DEVICE.", 640, 197, 2, MINT, MID)
+		else:
+			text(notice, 640, 197, 2, GOLD, MID)
+		if controls.leave_guard <= 0.0:
 			text("YIELD YOUR SEAT TO CPU WITH G / L / PAD B.", 640, 227, 2, MUTED, MID)
 	else:
 		_logo()
@@ -106,9 +117,9 @@ func _desk() -> void:
 	plate(116, 439, 1048, 37, INK)
 	if paused:
 		var lobby := "    LOBBY  ESC / BACK" if controls.leave_guard <= 0.0 else ""
-		text("SELECT  LEFT / RIGHT    TAKE  F / K / PAD A OR X" + lobby, 640, 451, 2, PAPER, MID)
+		text("SELECT  LEFT / RIGHT    TAKE/FIND  F / K / PAD A OR X" + lobby, 640, 451, 2, PAPER, MID)
 	else:
-		text("JOIN  F / K / PAD A OR X     SELECT  < >     CPU  C / RB     LEAVE  G / L / B", 640, 451, 2, PAPER, MID)
+		text("JOIN/FIND  F / K / PAD A OR X    SELECT  < >    CPU  C / RB    LEAVE  G / L / B", 640, 451, 2, PAPER, MID)
 	_controls()
 	var lineup := "2-4 PLAYERS"
 	match n:
@@ -132,9 +143,10 @@ func _pass(x: int, y: int, id: int, teams: bool) -> void:
 	var joined := seat.source != Controls.EMPTY
 	var c: Color = PAINT[id]
 	var edge := c if joined else STEEL
+	var light := minf(1.0, _card_flash[id] * 3.0)
 	plate(x, y + 5, 237, 138, Color("060918a0"), 11)
 	plate(x, y, 237, 138, GOLD if active else edge, 11)
-	plate(x + 3, y + 3, 231, 132, PANEL, 9)
+	plate(x + 3, y + 3, 231, 132, PANEL.lerp(c, light * 0.22), 9)
 	box(x + 12, y + 11, 6, 116, c if joined else STEEL)
 	if active:
 		kite(Vector2(x + 120, y), 7, GOLD)
@@ -144,7 +156,9 @@ func _pass(x: int, y: int, id: int, teams: bool) -> void:
 	worker(Vector2(x + 67, y + 101 - lift), id, 0, 1.0, pose, 4)
 	if not joined:
 		box(x + 21, y + 20, 81, 94, Color("10142780"))
-	text("P%d" % (id + 1), x + 110, y + 22, 4, c)
+	if light > 0:
+		plate(x + 101, y + 14, 62, 44, c.lerp(PAPER, light * 0.6))
+	text("P%d" % (id + 1), x + 110, y + 22, 4, INK if light > 0 else c)
 	if teams:
 		text(TEAM[id % 2], x + 216, y + 29, 2, PAINT[id % 2], RIGHT)
 	text(seat.label(), x + 110, y + 65, 2, PAPER if joined else MUTED)

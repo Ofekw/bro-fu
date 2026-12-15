@@ -68,7 +68,9 @@ func _run() -> void:
 	if game.series != null or game.controls.lineup() != [0, 1]:
 		_fail("Pause to lobby must keep the joined players")
 	_mixed_seats()
+	_analog_drop()
 	_queued_handoff()
+	_cpu_handoff()
 	_pause_guard()
 	_fresh_cpus()
 	quit(failures)
@@ -174,27 +176,161 @@ func _mixed_seats() -> void:
 		_fail("A yielding keyboard must not change teams by moving the selection before reclaim")
 
 
-func _queued_handoff() -> void:
-	_key(KEY_ESCAPE)
+func _analog_drop() -> void:
+	_fresh_game()
 	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_X)
 	_key(KEY_ENTER)
 	_ticks(68)
-	var casts := []
-	game.series.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
-		if actor == 0 and kind == &"cast":
-			casts.append(true)
-	)
-	_key(KEY_G)
-	_key(KEY_F)
-	game.tick(1.0 / 60)
+	var crew := game.series.fighters
+	for id: int in 4:
+		var x := -0.71 if id % 2 else 0.71
+		if id < 2:
+			_axis(id, JOY_AXIS_LEFT_X, x)
+		_axis(id, JOY_AXIS_LEFT_Y, 0.71)
+		if id >= 2:
+			_axis(id, JOY_AXIS_LEFT_X, x)
+	_ticks(1)
+	for id: int in 4:
+		if not crew[id].ground or absf(game.controls.seats[id].move_axis()) < 0.67:
+			_fail("Diagonal run must stay on P%d's roof in either axis order" % (id + 1))
+		_axis(id, JOY_AXIS_LEFT_Y, 0.0)
+		_axis(id, JOY_AXIS_LEFT_X, 0.0)
+	_ticks(1)
 	_key(KEY_ESCAPE)
+	_axis(0, JOY_AXIS_LEFT_Y, 0.92)
 	_ticks(24)
-	_key(KEY_G)
+	_pad(1, JOY_BUTTON_B)
+	_axis(8, JOY_AXIS_LEFT_X, -0.58)
+	_axis(8, JOY_AXIS_LEFT_Y, 0.88)
 	_pad(8, JOY_BUTTON_X)
 	_key(KEY_ENTER)
-	_ticks(30)
-	if game.controls.seats[0].source != 8 or not casts.is_empty():
-		_fail("An incoming pilot must not inherit their predecessor's dash counter")
+	_axis(2, JOY_AXIS_LEFT_Y, 0.66)
+	_axis(3, JOY_AXIS_LEFT_Y, 0.71)
+	_pad(3, JOY_BUTTON_DPAD_DOWN)
+	_axis(3, JOY_AXIS_LEFT_X, -0.71)
+	_ticks(1)
+	if not crew[0].ground or not crew[1].ground or crew[2].ground or crew[3].ground:
+		_fail("Only fresh straight-down and D-pad commands should drop through at resume")
+	if game.controls.seats[1].source != 8 or not is_equal_approx(game.controls.seats[1].move_axis(), -0.5):
+		_fail("A claiming pad must keep its own held X, with the normal ramp")
+	for frame: int in 55:
+		_ticks(1)
+		if crew[2].ground:
+			break
+	if not crew[2].ground or crew[2].ground == game.series.arena.floor_panel:
+		_fail("Expected a second raised landing for the analog rearm check")
+		return
+	for y: float in [0.64, 0.68, 0.52, 0.8]:
+		_axis(2, JOY_AXIS_LEFT_Y, y)
+		_ticks(1)
+	if not crew[2].ground:
+		_fail("Wobble above the rearm threshold dropped through a second roof")
+	_axis(2, JOY_AXIS_LEFT_Y, 0.49)
+	_axis(2, JOY_AXIS_LEFT_Y, 0.8)
+	_ticks(1)
+	if crew[2].ground:
+		_fail("Returning the stick past neutral must rearm Drop")
+	Input.joy_connection_changed.emit(8, false)
+	_pad(8, JOY_BUTTON_X)
+	if game.controls.seats[1].move_axis() != 0:
+		_fail("Reusing a disconnected device ID must not inherit its stick")
+	_fresh_game()
+	_key(KEY_F)
+	_key(KEY_K)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_key(KEY_S)
+	_key(KEY_DOWN)
+	_ticks(1)
+	if game.series.fighters[0].ground or game.series.fighters[1].ground:
+		_fail("Analog filtering must not cancel keyboard Drop taps")
+
+
+func _queued_handoff() -> void:
+	for change: String in ["none", "swap", "reclaim", "disconnect"]:
+		_fresh_game()
+		game.next_seed = 108
+		_key(KEY_F)
+		_pad(0, JOY_BUTTON_X)
+		_key(KEY_ENTER)
+		_ticks(68)
+		var actions := [[], []]
+		game.series.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind in [&"cast", &"jump", &"flip"]:
+				actions[actor].append(kind)
+		)
+		_key(KEY_G)
+		_key(KEY_F)
+		_key(KEY_W)
+		_pad(0, JOY_BUTTON_B)
+		_pad(0, JOY_BUTTON_X)
+		_pad(0, JOY_BUTTON_A)
+		_ticks(1)
+		if change == "disconnect":
+			Input.joy_connection_changed.emit(0, false)
+		else:
+			_key(KEY_ESCAPE)
+		_ticks(24)
+		if change in ["swap", "reclaim"]:
+			_key(KEY_G)
+			if change == "swap":
+				_pad(8, JOY_BUTTON_X)
+			else:
+				_key(KEY_F)
+		elif change == "disconnect":
+			_pad(0, JOY_BUTTON_A)
+		else:
+			_key(KEY_F)
+			_pad(0, JOY_BUTTON_A)
+		_key(KEY_ENTER)
+		_ticks(30)
+		var kept := [&"jump", &"cast"]
+		var first := [] if change in ["swap", "reclaim"] else kept
+		var second := [] if change == "disconnect" else kept
+		if actions != [first, second] or game.controls.seats[0].source != (8 if change == "swap" else Controls.WASD) or game.controls.seats[1].source != 0:
+			_fail("Only uninterrupted pilots keep queued jumps and counters on %s: %s" % [change, actions])
+
+
+func _cpu_handoff() -> void:
+	for handoff: bool in [false, true]:
+		_fresh_game()
+		game.next_seed = 108
+		_key(KEY_C)
+		_key(KEY_K)
+		_key(KEY_ENTER)
+		var jumps := []
+		game.series.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+			if actor == 0 and kind == &"jump":
+				jumps.append(true)
+		)
+		for tick: int in 400:
+			_ticks(1)
+			if not jumps.is_empty():
+				break
+		var player := game.series.fighters[0]
+		var seat := game.controls.seats[0]
+		if jumps.is_empty() or not player.air_jump:
+			_fail("Expected an actual CPU takeoff")
+			return
+		_key(KEY_ESCAPE)
+		if handoff:
+			_key(KEY_F)
+			if seat.source != Controls.WASD:
+				_fail("Expected WASD to take P1 from the CPU")
+			_key(KEY_ENTER)
+			_ticks(1)
+			_key(KEY_ESCAPE)
+		_ticks(24)
+		if handoff:
+			_key(KEY_G)
+		_key(KEY_ENTER)
+		_ticks(3)
+		if seat.source != Controls.CPU or not player.air_jump:
+			_fail("A pause or pilot change must not repeat a CPU jump, handoff=%s" % handoff)
+		if (handoff and seat.held) or (not handoff and not seat.held & Controls.JUMP):
+			_fail("The CPU must keep its hold on pause but react anew on takeover")
 
 
 func _pause_guard() -> void:
@@ -267,6 +403,14 @@ func _fresh_cpus() -> void:
 						return
 		if bout.phase != Series.Phase.DONE or bout.map != 7:
 			_fail("CPU series failed to complete")
+
+
+func _axis(device: int, axis: JoyAxis, value: float) -> void:
+	var motion := InputEventJoypadMotion.new()
+	motion.device = device
+	motion.axis = axis
+	motion.axis_value = value
+	root.push_input(motion, true)
 
 
 func _pad(device: int, button: JoyButton) -> void:

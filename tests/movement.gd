@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_dash_jump()
 	_fresh_direction()
 	_rail_reach()
+	_floor_escape()
 	var coast := _exit_travel(false)
 	var carry := _exit_travel(true)
 	if coast >= carry:
@@ -143,6 +144,28 @@ func _rail_reach() -> void:
 		seat.button(Controls.JUMP, true)
 		if _step(1) != Fighter.Move.JUMP:
 			_fail("A grounded jump by the rail must be a normal jump")
+
+
+func _floor_escape() -> void:
+	for away: int in [-1, 1]:
+		var rail := Arena.WALL if away > 0 else Arena.WIDTH - Arena.WALL
+		for gap: int in [0, 3, 6, 7]:
+			for toward: bool in [true, false]:
+				var start := Vector2(rail + gap * away, Arena.FLOOR_Y)
+				body = Fighter.new(0, 0, start, arena)
+				seat = Controls.Seat.new()
+				seat.button(Controls.LEFT if (away > 0) == toward else Controls.RIGHT, true)
+				seat.button(Controls.JUMP, true)
+				seat.button(Controls.DODGE, true)
+				var action := _step(1)
+				_step(9)
+				var escaped := body.pos.y < start.y - 50 and (body.pos.x - start.x) * away > 90
+				if action != Fighter.Move.DASH or escaped != (gap <= 6 and toward):
+					_fail("Wrong floor escape at x%d, toward=%s, ended %s" % [start.x, toward, body.pos])
+				if not toward and (body.pos.x - start.x) * away < 120:
+					_fail("Steering away must keep a full horizontal dash")
+				if escaped and (_step(2) == Fighter.Move.FLIP or not body.air_jump):
+					_fail("Floor escape must not repeat the jump on exit")
 
 
 func _exit_travel(forward: bool) -> float:

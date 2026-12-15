@@ -4,7 +4,9 @@ One vacancy, four superheroes, no paid time off. A single-screen local PvP platf
 
 ## Clock in
 
-Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F**, **K**, or **A/X** on a gamepad to join. Select a slot with **Left/Right**, **A/D**, or the D-pad. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / L / pad B** leaves your own slot. A solo player can press **F**, then **C** three times for a full 2v2. Each input keeps its slot number and color.
+Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F**, **K**, or **A/X** on a gamepad to join. Your numbered card lights up. Press Join again in the lobby or pause to **find your card** without moving the gold selector.
+
+Select a slot with **Left/Right**, **A/D**, or the D-pad. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / L / pad B** leaves your own slot. A solo player can press **F**, then **C** three times for a full 2v2.
 
 **Tab / pad Y** switches modes. **Enter / Start** begins a match, skips a settled round result, or rematches with the same seats. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** toggles sound.
 
@@ -14,18 +16,18 @@ Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F**, **K**, or **A/X** on 
 | Keyboard K | Left / Right | Up | Down | K | L |
 | Gamepad | Left stick / D-pad | A | Down | X | B |
 
-Pad buttons use Xbox positions: south jumps, west attacks, east dashes. Use four pads or two keyboard layouts plus two pads. Some physical keyboards limit simultaneous keys.
+Pad buttons use Xbox positions: south jumps, west attacks, east dashes. Push the stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. Use four pads or two keyboard layouts plus two pads. Some physical keyboards limit simultaneous keys.
 
-In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash** button to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; the same device or a returning keyboard gets its old seat first if still CPU-controlled. Select the seat manually if the pad came back with a different ID. No life, side or points reset.
+In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash** button to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; a returning player gets their old seat first if still CPU-controlled. If the controller reconnects as a new device, select the seat manually. Pausing preserves queued jumps and counters. Switching pilots cancels those inputs but keeps health, team and score.
 
 ## One life per map
 
-- Two seats duel. Three play free-for-all, rotating through the left roof, right roof and bridge each map from a seeded starting order. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
+- Two seats duel. Three play free-for-all, rotating through the left roof, right roof and bridge each map. All three face an equally close first pickup; the bridge player approaches the center from either side. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
 - The last side standing ends the map. Eliminations on the same tick count together. **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid awards no kills.
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
 - A fresh mirrored district opens after each round. The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
 
-Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Jump and Dash together at a wall for a diagonal escape. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
+Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Hold toward a nearby rail and press Jump and Dash together for a diagonal escape, even from the floor. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
 
 Dash on the ground or in air. The white ring consumes incoming hits, even ones headed for a teammate behind you. Dash just before impact for **gold diamonds and a rising chime**: the bar under your number refills sooner. Tap Attack in the ring to queue a counter if the cast is ready at or shortly after the exit, or hold to cast repeatedly. Face a rival to angle a cast toward them. The **Temp** already has a usable attack.
 

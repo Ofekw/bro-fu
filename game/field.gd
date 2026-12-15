@@ -22,6 +22,7 @@ var series: Series
 var time := 0.0
 var _flash := 0.0
 var _point := Vector2.ZERO
+var _tag_slots: Array[int] = [0, 0, 0, 0]
 
 
 func _ready() -> void:
@@ -32,6 +33,7 @@ func _ready() -> void:
 func show_match(game: Series) -> void:
 	series = game
 	_flash = 0
+	_tag_slots.fill(0)
 	var key := game.arena.map_seed if game else 7
 	city.reset(key)
 	debris.reset(key)
@@ -45,6 +47,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			city.reset(value)
 			debris.reset(value)
 			_flash = 0
+			_tag_slots.fill(0)
 		&"ko", &"hit":
 			var direction := 0.0
 			for player: Fighter in series.fighters:
@@ -52,6 +55,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 					direction = signf(at.x - player.pos.x)
 			debris.burst(at, target, kind == &"ko", direction)
 			if kind == &"ko":
+				_tag_slots[target] = 0
 				_flash = 0.22
 				_point = at
 		&"jump", &"flip", &"land", &"kick":
@@ -319,17 +323,19 @@ func _fighter(body: Fighter) -> void:
 		pose = Pose.CAST
 	elif absf(body.velocity.x) > 70:
 		pose = Pose.STRIDE if int(time * 14) % 2 == 0 else Pose.PASS
-	if body.absorbed > 0:
-		var size := 44.0 - body.absorbed * 72.0
-		var flash_color := Color(GOLD if body.precise else PAPER, minf(1.0, body.absorbed * 7))
-		ring(at, size, flash_color, 4 if body.precise else 2)
-		if body.precise:
+	var gold := body.perfect_flash > 0
+	var remaining := body.perfect_flash if gold else body.absorbed
+	if remaining > 0:
+		var size := 44.0 - remaining * 72.0
+		var flash_color := Color(GOLD if gold else PAPER, minf(1.0, remaining * 7))
+		ring(at, size, flash_color, 4 if gold else 2)
+		if gold:
 			for side: int in [-1, 1]:
 				var mark := at + Vector2(side * size, 0)
 				kite(mark, 8, INK)
 				kite(mark, 6, flash_color)
 				kite(mark, 3, PAPER)
-		else:
+		if not body.precise:
 			cross_at(at + Vector2(21, -19), 7, PAPER)
 	if body.frost > 0 or body.haste > 0:
 		var color := Color("93d9ff") if body.frost > 0 else GOLD
@@ -342,9 +348,15 @@ func _fighter(body: Fighter) -> void:
 		ring(at, 20, Color(PAPER, body.protection * 1.9))
 
 
-func _tag_spot(point: Vector2, used: Array[Rect2]) -> Vector2:
+func _tag_spot(id: int, used: Array[Rect2]) -> Vector2:
+	var point := used[id].get_center()
+	# Only return from a side slot when there's room to stay overhead.
+	var previous := _tag_slots[id]
+	var preferred := [0, previous] if previous > 0 else []
 	var fallback := Vector2.ZERO
-	for i: int in TAG_SLOTS.size() + 32:
+	for attempt: int in preferred.size() + TAG_SLOTS.size() + 32:
+		var retry := attempt < preferred.size()
+		var i: int = preferred[attempt] if retry else attempt - preferred.size()
 		var offset: Vector2
 		if i < TAG_SLOTS.size():
 			offset = TAG_SLOTS[i]
@@ -356,19 +368,23 @@ func _tag_spot(point: Vector2, used: Array[Rect2]) -> Vector2:
 			offset = Vector2((2 + (step >> 1)) * (40 if step % 2 == 0 else -40), -39)
 		var label := (point + offset).clamp(Vector2(18, 105), Vector2(1262, 658))
 		var space := Rect2(label - Vector2(15, 15), Vector2(30, 30))
+		var clearance := space.grow(8) if retry and i == 0 else space
+		var midpoint := point.lerp(label, 0.6)
 		var free := true
 		var clear := true
-		for prior: Rect2 in used:
-			if prior.intersects(space):
+		for j: int in used.size():
+			if used[j].intersects(space if j == id else clearance):
 				free = false
 				break
-			if prior.get_center() != point and prior.has_point(point.lerp(label, 0.6)):
+			if j != id and used[j].has_point(midpoint):
 				clear = false
 		if free:
 			if clear or i >= TAG_SLOTS.size():
+				_tag_slots[id] = i if i < TAG_SLOTS.size() else 0
 				return label
-			if fallback == Vector2.ZERO:
+			if not retry and fallback == Vector2.ZERO:
 				fallback = label
+				_tag_slots[id] = i
 	return fallback
 
 
@@ -376,14 +392,15 @@ func _tethers() -> Array[Vector2]:
 	var labels: Array[Vector2] = []
 	labels.resize(4)
 	var used: Array[Rect2] = []
+	used.resize(4)
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			used.append(Rect2(body.center().round() - Vector2(23, 21), Vector2(46, 42)))
+			used[body.id] = Rect2(body.center().round() - Vector2(23, 21), Vector2(46, 42))
 	for actor: Fighter in series.fighters:
 		if actor.hp <= 0:
 			continue
 		var point := actor.center().round()
-		var label := _tag_spot(point, used)
+		var label := _tag_spot(actor.id, used)
 		labels[actor.id] = label
 		used.append(Rect2(label - Vector2(15, 15), Vector2(30, 30)))
 		if label != point - Vector2(0, 39):

@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_bridge_approach()
 	_dash_contacts()
 	_front_guard()
+	_guard_ties()
 	_buffer_counters()
 	_cooling_counter()
 	_complete_series()
@@ -78,8 +79,14 @@ func _bridge_approach() -> void:
 		if replay.spawns[2] != bridge or replay.pickups[0].pos != kiosk.pos or bridge.distance_to(kiosk.pos) != 80:
 			_fail("Bridge approach must be reproducible and 80 px on seed %d" % key)
 			return
+		if kiosk.pos.x != Arena.WIDTH * 0.5 or kiosk.pos.y != bridge.y:
+			_fail("The bridge kiosk must not favor either roof on seed %d" % key)
+			return
 		approaches[signf(kiosk.pos.x - bridge.x)] = true
 		for body: Fighter in game.fighters:
+			if body.pos == bridge and (not body.ground or minf(bridge.x - body.ground.left(), body.ground.right() - bridge.x) < 16):
+				_fail("The entire bridge fighter needs room to stand on seed %d" % key)
+				return
 			controls.seats[body.id].button(Controls.RIGHT if body.facing > 0 else Controls.LEFT, true)
 		_ticks(game, 68 + 10)
 		for body: Fighter in game.fighters:
@@ -218,6 +225,17 @@ func _dash_contacts() -> void:
 			_fail("Wrong contact tell at dash +%d" % offset)
 		if protected and (runner.recharge <= 0.37) != precise:
 			_fail("Only a precisely timed absorb should refund recovery")
+		if offset == 3:
+			var flash := runner.perfect_flash
+			game.pulses.append(Cast.Pulse.new(game.fighters[1], runner.center(), Vector2.RIGHT))
+			_ticks(game, 1)
+			if cues != [&"absorb", &"perfect", &"absorb"] or not is_equal_approx(runner.recharge, 0.37 - 1.0 / 60):
+				_fail("An ordinary follow-up must not repeat the perfect reward or sound")
+			if runner.perfect_flash >= flash or runner.perfect_flash < 0.19:
+				_fail("An ordinary follow-up must neither restart nor erase the gold flash")
+			_ticks(game, 13)
+			if runner.perfect_flash > 0.0:
+				_fail("Gold feedback must expire after the brief perfect window")
 
 
 func _front_guard() -> void:
@@ -247,6 +265,31 @@ func _front_guard() -> void:
 						_fail("An unguarded Hype wave must still hit both players")
 				elif game.fighters[front].absorbed <= 0 or game.fighters[back].hp != Fighter.FULL_HP:
 					_fail("P%d should guard P%d from power %d, direction %d" % [front + 1, back + 1, power, direction])
+
+
+func _guard_ties() -> void:
+	for guard: int in [1, 3]:
+		for direction: int in [-1, 1]:
+			for behind: float in [0.0, 0.00006, 0.01]:
+				var inputs := Controls.new()
+				for id: int in 4:
+					inputs.seats[id].assign(id)
+				var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+				_ticks(game, 68)
+				var ally := 4 - guard
+				var lane := Vector2(640, Arena.FLOOR_Y)
+				var heading := Vector2(direction, 0)
+				var target := lane + heading * 34
+				# After one dash step the guard is level, one float step behind, or clearly behind.
+				var start := target + heading * (12.6 + behind)
+				game.fighters[guard] = Fighter.new(guard, 1, start, game.arena)
+				game.fighters[ally] = Fighter.new(ally, 1, target, game.arena)
+				inputs.seats[guard].button(Controls.DODGE, true)
+				game.pulses.append(Cast.Pulse.new(game.fighters[0], lane - Vector2(0, 16), heading))
+				_ticks(game, 1)
+				var saved := behind < 0.01
+				if (game.fighters[guard].absorbed > 0) != saved or (game.fighters[ally].hp == Fighter.FULL_HP) != saved:
+					_fail("Guard tie depends on seat or steals a nearer hit: P%d, heading %d, gap %.5f" % [guard + 1, direction, behind])
 
 
 func _buffer_counters() -> void:
@@ -358,7 +401,7 @@ func _play_map(game: Series, attacking: int) -> void:
 		game.step(1.0 / 60)
 		game.controls.end_tick()
 		if game.phase == Series.Phase.RESULT:
-			game.controls.release_all()
+			game.controls.release_devices()
 			return
 	_fail("Duel did not resolve")
 

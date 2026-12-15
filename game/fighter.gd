@@ -33,6 +33,7 @@ var cooldown := 0.0
 var protection := 0.0
 var absorbed := 0.0
 var precise := false
+var perfect_flash := 0.0
 var haste := 0.0
 var frost := 0.0
 var _shove := 0.0
@@ -77,9 +78,10 @@ func strike(attacker_x: float, form: int, damage: int, direction: float, blackou
 		return Hit.NONE
 	if not blackout and dash > 0.0:
 		precise = dash >= DASH_WINDOW - 0.055
+		absorbed = 0.22 if precise else 0.16
 		if precise:
 			recharge = minf(recharge, 0.37)
-		absorbed = 0.22 if precise else 0.16
+			perfect_flash = absorbed
 		return Hit.ABSORB
 	if not blackout and protection > 0.0:
 		return Hit.NONE
@@ -108,6 +110,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	_attack_buffer = 0.12 if seat.pressed & Controls.ATTACK else maxf(0.0, _attack_buffer - dt)
 	protection = maxf(0.0, protection - dt)
 	absorbed = maxf(0.0, absorbed - dt)
+	perfect_flash = maxf(0.0, perfect_flash - dt)
 	haste = maxf(0.0, haste - dt)
 	frost = maxf(0.0, frost - dt)
 	_shove = move_toward(_shove, 0.0, 1550.0 * dt)
@@ -134,11 +137,12 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if ground == null and (pos.x <= Arena.WALL or pos.x >= Arena.WIDTH - Arena.WALL):
 		wall = 1.0 if pos.x <= Arena.WALL else -1.0
 		_wall_grace = 0.085
-	# Forgive a near miss only on a jump, never for sliding or steering away.
+	# On the floor only a chord aimed into the rail gets the extra reach.
 	var can_kick := _wall_grace > 0.0
-	if ground == null and _queued_jump > 0.0:
-		can_kick = can_kick or (axis <= 0 and pos.x <= Arena.WALL + KICK_REACH) \
-			or (axis >= 0 and pos.x >= Arena.WIDTH - Arena.WALL - KICK_REACH)
+	if _queued_jump > 0.0:
+		var reach := KICK_REACH if ground == null or axis != 0 else 0.0
+		can_kick = can_kick or (axis <= 0 and pos.x <= Arena.WALL + reach) \
+			or (axis >= 0 and pos.x >= Arena.WIDTH - Arena.WALL - reach)
 
 	# Ignore pressure held into the wall at takeoff, not a deliberate new input.
 	if signf(axis) != _kick_axis or seat.pressed & (Controls.LEFT | Controls.RIGHT):
@@ -155,7 +159,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0)
 		velocity.x = move_toward(velocity.x, axis * speed, accel * dt)
 	if seat.pressed & Controls.DODGE and recharge <= 0.0:
-		var wall_chord := _queued_jump > 0.0 and (can_kick or pos.x == Arena.WALL or pos.x == Arena.WIDTH - Arena.WALL)
+		var wall_chord := _queued_jump > 0.0 and can_kick
 		if wall_chord:
 			facing = 1.0 if pos.x < Arena.WIDTH * 0.5 else -1.0
 			_queued_jump = 0.0
@@ -180,7 +184,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		return motion
 
 	if _queued_jump > 0.0:
-		if can_kick:
+		if ground == null and can_kick:
 			motion = Move.KICK
 			facing = 1.0 if pos.x < Arena.WIDTH * 0.5 else -1.0
 			velocity = Vector2(425.0 * facing, -JUMP_SPEED)

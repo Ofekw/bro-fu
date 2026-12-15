@@ -10,6 +10,7 @@ const DURATION := [0.84, 1.50, 0.88, 0.89, 0.90, 1.58, 1.80, 1.21, 1.14]
 
 class Pulse:
 	const TARGET_RADIUS := 13.0
+	const CONTACT_TIE := 0.001
 
 	var caster: Fighter
 	var power: int
@@ -143,11 +144,16 @@ class Pulse:
 			if body.side == caster.side or body.hp <= 0:
 				continue
 			var offset := body.center() - last
-			var entry := offset.length_squared()
-			if axis != Vector2.ZERO:
+			var entry: float
+			if axis == Vector2.ZERO:
+				entry = offset.length()
+			else:
 				var across := offset.cross(axis)
 				entry = offset.dot(axis) - sqrt(maxf(0.0, reach * reach - across * across))
-			if entry < first or (is_equal_approx(entry, first) and body.dash > 0):
+			var earlier := entry < first
+			if absf(entry - first) <= CONTACT_TIE and (body.dash > 0) != (order[0].dash > 0):
+				earlier = body.dash > 0
+			if earlier:
 				order.push_front(body)
 				first = entry
 			else:
