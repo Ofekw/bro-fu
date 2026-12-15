@@ -29,7 +29,7 @@ In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to h
 
 **Click or squeeze once.** You start each map unshielded with one straight Temp shot. Even a multi-pulse attack spends just that one shot. Release and press again after reloading. Holding fire or pressing while empty won't spend the next charge.
 
-**Chase the one prize.** The first gold **SHIELD** charges in the middle. It gives one hit of protection, a new form and a full shot, never two. The gold ring breaks into sparks instead of a KO. You're briefly safe, and the rest of that same attack can't finish you off, even on its return.
+**Chase the one prize.** The first gold **SHIELD** charges in the middle. It gives one hit of protection, a new form and a full shot, never two. The gold ring breaks into sparks instead of a KO. The brief flash protects you from simultaneous hits. After that a new shot is lethal, but the rest of the shield-breaking attack can't finish you off, even on its return.
 
 **Missed?** Look for **+SHOT** on the next central roof. Only an empty fighter can take it. It grants a new form and one shot, not another shield. The strip fills in five seconds, or speeds up if everyone runs dry. There's no passive reload.
 

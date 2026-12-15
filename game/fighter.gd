@@ -15,6 +15,7 @@ const KICK_REACH := 6.0
 const DASH_WINDOW := 0.175
 const DASH_COOLDOWN := 0.82
 const DASH_SPEED := 756.0
+const SHIELD_FLASH := 0.18
 
 var id: int
 var side: int
@@ -98,7 +99,7 @@ func strike(form: int, direction: Vector2, blackout := false) -> Hit:
 		hp = 0
 		return Hit.KO
 	shielded = false
-	protection = 0.42
+	protection = SHIELD_FLASH
 	_shove = direction.x * 172.0
 	velocity.y = -146.0
 	_jumping = false
@@ -145,14 +146,14 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			pos.y += 5.0
 			velocity.y = 190.0
 			_ledge_grace = 0.0
-	wall = _rail_normal(arena, 0) if not ground else 0.0
+	wall = rail_normal(arena) if not ground else 0.0
 	if wall:
 		_wall_grace = 0.085
 		_wall_normal = wall
 	var kick := _wall_normal if _wall_grace > 0.0 else 0.0
 	if _queued_jump > 0.0:
 		var reach := KICK_REACH if ground == null or axis != 0 else 0.0
-		var nearby := _rail_normal(arena, reach)
+		var nearby := rail_normal(arena, reach)
 		if nearby and nearby * axis <= 0:
 			kick = nearby
 		elif kick * axis > 0:
@@ -232,7 +233,7 @@ func _overlaps(p: Arena.Platform) -> bool:
 	return pos.x >= p.left() - 6 and pos.x <= p.right() + 6
 
 
-func _rail_normal(arena: Arena, extra: float) -> float:
+func rail_normal(arena: Arena, extra := 0.0) -> float:
 	for post: Vector2 in arena.rails:
 		if pos.y <= post.y - Arena.RAIL_HEIGHT or pos.y > post.y:
 			continue

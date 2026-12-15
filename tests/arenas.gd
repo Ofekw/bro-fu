@@ -54,14 +54,14 @@ func _initialize() -> void:
 func _ffa_race(key: int) -> String:
 	var arena := Arena.new(key, 3)
 	var prize := arena.pickups[0]
-	var distance := Arena.delta(arena.spawns[0], prize.pos).length()
+	var target := prize.pos - Vector2(0, 24)
 	var players: Array[Fighter] = []
 	var inputs: Array[Controls.Seat] = []
 	for id: int in 3:
 		var spawn := arena.spawns[id]
-		if absf(Arena.delta(spawn, prize.pos).length() - distance) > 1:
-			return "unequal three-way opening distances"
 		players.append(Fighter.new(id, id, spawn, arena))
+		if absf(players[id].center().distance_to(target) - players[0].center().distance_to(target)) > 1:
+			return "unequal three-way distances to the collectable center"
 		inputs.append(Controls.Seat.new(id))
 	# Run in from the high roofs or double-jump from below, without dashing.
 	for tick: int in 90:
@@ -77,7 +77,7 @@ func _ffa_race(key: int) -> String:
 			seat.pressed = 0
 		if prize.cooldown == 0:
 			for body: Fighter in players:
-				if body.center().distance_to(prize.pos - Vector2(0, 24)) > 31:
+				if body.center().distance_to(target) > 31:
 					return "FFA start %d missed the opening charge" % body.id
 			return ""
 	return "opening prize did not charge"

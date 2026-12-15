@@ -59,6 +59,10 @@ class Platform:
 
 
 class Pickup:
+	# Contact is measured at the fighter's feet: the prize is eight pixels
+	# higher above the roof than a standing fighter's center.
+	const CONTACT_OFFSET := Vector2(0, -8)
+
 	var pos: Vector2
 	var power: int
 	var cooldown := OPENING_CHARGE
@@ -159,9 +163,10 @@ func _init(key: int, count: int) -> void:
 	if count == 3:
 		# Put all three starts on the same radius around the opening prize.
 		var low := floor_panel.pos + Vector2(120 if _rng.randi() & 1 else -120, 0)
-		var rise := middle.pos.y - y2
-		var run := roundf(sqrt(low.distance_squared_to(middle.pos) - rise * rise))
-		_spawn_pair(Vector2(middle.pos.x - run, y2))
+		var target := middle.pos + Pickup.CONTACT_OFFSET
+		var rise := target.y - y2
+		var run := roundf(sqrt(low.distance_squared_to(target) - rise * rise))
+		_spawn_pair(Vector2(target.x - run, y2))
 		spawns.append(low)
 	else:
 		_spawn_pair(Vector2(x0 + (60 if x0 < 320 else -48), y0))

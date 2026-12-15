@@ -67,16 +67,17 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
 	seat.button(Controls.LEFT, travel.x < -14)
 	seat.button(Controls.RIGHT, travel.x > 14)
+	var blocked := body.ground != null and body.rail_normal(game.arena) * travel.x < 0
 	var dodge := _danger(game, body) and _rng.randf() < 0.42
 	if absf(travel.x) > 285 and (fleeing or _rng.randf() < 0.08):
 		dodge = true
 	if dodge and body.recharge <= 0:
 		seat.button(Controls.DODGE, true)
-	elif travel.y > 60 and body.ground and absf(travel.x) < 150:
+	elif travel.y > 60 and body.ground and (blocked or absf(travel.x) < 150):
 		seat.button(Controls.DROP, true)
 	elif _jump_time < -0.05 and (body.ground or body.wall != 0 or (body.air_jump and body.velocity.y > -65)):
-		if travel.y < -45 or body.wall or (not seeking and _rng.randf() < 0.16):
-			_jump_time = 0.34 if travel.y < -82 else _rng.randf_range(0.08, 0.28)
+		if blocked or travel.y < -45 or body.wall or (not seeking and _rng.randf() < 0.16):
+			_jump_time = 0.34 if blocked or travel.y < -82 else _rng.randf_range(0.08, 0.28)
 			seat.button(Controls.JUMP, true)
 
 

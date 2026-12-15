@@ -392,7 +392,7 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 	var tint: Color = PAINT[body.id]
 	var pose := Pose.IDLE
 	var family := Powers.family(body.power)
-	var flash := body.protection > 0.24 and int(time * 35) % 2 == 0
+	var flash := body.protection > 0 and int(time * 35) % 2 == 0
 	halo(at, 46, Color(tint, 0.30))
 	if body.ground:
 		box(at.x - 15, at.y + 14, 30, 4, Color(INK, 0.76))
@@ -445,7 +445,7 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 		facing = signf(body.aim.x)
 	worker(at + Vector2(0, 16), body.id, family, facing, pose, 2, flash, body.aim)
 	if body.protection > 0:
-		var fade := body.protection / 0.42
+		var fade := body.protection / Fighter.SHIELD_FLASH
 		ring(at, 28 + 20 * (1 - fade), Color(GOLD, fade), 3)
 		ring(at, 21, Color(PAPER, fade))
 

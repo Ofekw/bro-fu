@@ -122,7 +122,7 @@ func step(dt: float) -> void:
 		return
 	if phase == Phase.READY:
 		for body: Fighter in fighters:
-			_aim(body)
+			_aim(body, body.center())
 		if clock >= queue_opens_at():
 			for seat: Controls.Seat in controls.seats:
 				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
@@ -141,8 +141,9 @@ func step(dt: float) -> void:
 		var seat := controls.seats[body.id]
 		seat.pressed |= seat.queued
 		seat.queued = 0
+		var before := body.center()
 		var motion := body.advance(dt, seat, arena)
-		_aim(body)
+		_aim(body, before)
 		if motion != Fighter.Move.NONE:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
 	_collect()
@@ -156,10 +157,11 @@ func step(dt: float) -> void:
 	_check_survivors()
 
 
-func _aim(body: Fighter) -> void:
+func _aim(body: Fighter, before: Vector2) -> void:
 	var seat := controls.seats[body.id]
 	if seat.source == Controls.WASD and controls.pointer.is_finite():
-		var ray := controls.pointer - body.center()
+		# On a wrap tick the click was aimed from the image still on screen.
+		var ray := controls.click - before if controls.click.is_finite() else controls.pointer - body.center()
 		if ray.length_squared() > 1.0:
 			seat.aim = ray.normalized()
 	if seat.aim:
@@ -178,7 +180,7 @@ func _collect() -> void:
 	for body: Fighter in fighters:
 		if body.hp == 0 or (body.ammo > 0 and not pad.shield):
 			continue
-		var gap := body.center().distance_to(pad.pos - Vector2(0, 24))
+		var gap := body.pos.distance_to(pad.pos + Arena.Pickup.CONTACT_OFFSET)
 		if gap > 31:
 			continue
 		if gap < closest - 0.01:

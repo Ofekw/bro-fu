@@ -246,7 +246,7 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 			if body.wall != 0 and body.recharge <= 0:
 				wall_dash[body.id] = frame + 3
 				return Controls.JUMP | outward
-			if body.ground and absf(body.pos.x - bout.arena.rails[0 if left else 1].x) <= 15:
+			if body.ground and body.rail_normal(bout.arena, Fighter.KICK_REACH) == (1 if left else -1):
 				return Controls.JUMP | Controls.DODGE | outward
 			return outward
 	var foe := bout.nearest_rival(body)

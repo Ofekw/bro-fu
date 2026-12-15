@@ -28,6 +28,7 @@ func _ticks(count: int) -> void:
 func _run() -> void:
 	_aim_and_fire()
 	_off_axis()
+	_mouse_crossing()
 	_fresh_game()
 	_key(KEY_F)
 	_pad(9, JOY_BUTTON_A)
@@ -76,6 +77,7 @@ func _run() -> void:
 	_claim_direction()
 	_queued_handoff()
 	_cpu_handoff()
+	_cpu_rail_exit()
 	_pause_guard()
 	_fresh_cpus()
 	quit(failures)
@@ -147,9 +149,37 @@ func _off_axis() -> void:
 				_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
 			else:
 				_click(at)
+				var flick := InputEventMouseMotion.new()
+				flick.position = source.center() + Vector2.UP * 90
+				root.push_input(flick, true)
 			_ticks(60)
 			if source.ammo != 0 or (target.hp > 0) != miss or target.ko_by != (-1 if miss else source.id):
 				_fail("Free aim should hit only on the chosen line, pad=%s miss=%s" % [pad, miss])
+
+
+func _mouse_crossing() -> void:
+	for falling: bool in [false, true]:
+		_fresh_game()
+		game.next_seed = 108
+		_key(KEY_F)
+		_pad(11, JOY_BUTTON_A)
+		_key(KEY_ENTER)
+		_ticks(68)
+		_key(KEY_S)
+		if not falling:
+			_press(KEY_A, true)
+		var body := game.series.fighters[0]
+		for tick: int in 120:
+			_ticks(1)
+			if (falling and body.center().y >= 681) or (not falling and body.pos.x <= 5.4):
+				break
+		var aim := Vector2.UP if falling else Vector2.RIGHT
+		_click(body.center() + aim * 120)
+		_ticks(1)
+		if (falling and body.center().y > 104) or (not falling and body.pos.x < 1274):
+			_fail("Expected a real wrap on the click tick, falling=%s" % falling)
+		if game.series.pulses.size() != 1 or game.series.pulses[0].velocity.normalized() != aim:
+			_fail("Seam crossing reversed a mouse click, expected %s" % aim)
 
 
 func _opening_action(action: int) -> void:
@@ -538,6 +568,24 @@ func _cpu_handoff() -> void:
 			_fail("A pause or pilot change must not repeat a CPU jump, handoff=%s" % handoff)
 		if (handoff and seat.held) or (not handoff and not seat.held & Controls.JUMP):
 			_fail("The CPU must keep its hold on pause but react anew on takeover")
+
+
+func _cpu_rail_exit() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_C)
+	_pad(7, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	var bot := bout.fighters[0]
+	bot.pos = bout.arena.rails[0] + Vector2.LEFT * bout.arena.RAIL_REACH
+	bot.ammo = 0
+	bout.fighters[1].ammo = 0
+	bout.arena.pickups[0].take()
+	_ticks(270)
+	if not bot.power:
+		_fail("An empty CPU outside the kick rail should escape and contest the floor prize")
 
 
 func _pause_guard() -> void:

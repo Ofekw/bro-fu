@@ -25,10 +25,13 @@ func _initialize() -> void:
 	_prize_race()
 	_closest_claim()
 	_shield_supply()
+	_shield_break()
 	_returning_volley()
 	_seam_contacts()
+	_orb_activation()
 	_dash_contacts()
 	_front_guard()
+	_guard_after_break()
 	_guard_ties()
 	_stacked_guards()
 	_buffer_counters()
@@ -178,6 +181,23 @@ func _shield_supply() -> void:
 		_fail("A clean hit ends the fight after a later recharge")
 
 
+func _shield_break() -> void:
+	for delay: int in [0, 12]:
+		var inputs := Controls.new()
+		for id: int in 4:
+			inputs.seats[id].assign(id)
+		var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+		_ticks(game, 68)
+		var target := game.fighters[0]
+		target.shielded = true
+		game.pulses.append(Cast.Pulse.new(game.fighters[1], target.center(), Vector2.LEFT))
+		_ticks(game, delay)
+		game.pulses.append(Cast.Pulse.new(game.fighters[3], target.center(), Vector2.DOWN))
+		_ticks(game, 1)
+		if target.shielded or (target.hp > 0) != (delay == 0):
+			_fail("Block an instant double hit, but not a separate shot after the break flash")
+
+
 func _returning_volley() -> void:
 	var game := _duel(Series.Mode.LAST)
 	game.fighters[0] = Fighter.new(0, 0, Vector2(504, Arena.FLOOR_Y), game.arena)
@@ -219,6 +239,24 @@ func _seam_contacts() -> void:
 			_fail("Only the adjacent image should be hit at the seam, direction %s" % direction)
 		if game.fighters[1].impact.dot(direction) < 0.99:
 			_fail("The impact should follow the shot through the seam, not the long chord")
+
+
+func _orb_activation() -> void:
+	var game := _duel(Series.Mode.SLAYER, 108)
+	var source := Fighter.new(0, 0, Vector2(1120, Arena.FLOOR_Y), game.arena)
+	var rival := Fighter.new(1, 1, Vector2(5, Arena.FLOOR_Y), game.arena)
+	game.fighters = [source, rival]
+	source.power = 23 # Echo Orb Boss.
+	var seat := game.controls.seats[0]
+	seat.aim = Vector2.RIGHT
+	_ticks(game, 68)
+	seat.button(Controls.ATTACK, true)
+	_ticks(game, 1)
+	seat.button(Controls.RIGHT, true)
+	seat.button(Controls.DODGE, true)
+	_ticks(game, 22)
+	if source.pos.x >= 200 or not rival.hp:
+		_fail("A delayed orbit must not hit the empty space between the old launch point and the moving caster")
 
 
 func _synchronized_surges() -> void:
@@ -403,6 +441,29 @@ func _front_guard() -> void:
 						_fail("An unguarded Hype wave must still hit both players")
 				elif game.fighters[front].absorbed <= 0 or game.fighters[back].hp != Fighter.FULL_HP:
 					_fail("P%d should guard P%d from power %d, direction %d" % [front + 1, back + 1, power, direction])
+
+
+func _guard_after_break() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+	var guard := Fighter.new(1, 1, Vector2(650, Arena.FLOOR_Y), game.arena)
+	guard.shielded = true
+	guard.ammo = 0
+	game.fighters[0] = Fighter.new(0, 0, Vector2(520, Arena.FLOOR_Y), game.arena)
+	game.fighters[0].power = 213 # Echo Buzz CEO.
+	game.fighters[1] = guard
+	game.fighters[3] = Fighter.new(3, 1, Vector2(764, Arena.FLOOR_Y), game.arena)
+	_ticks(game, 68)
+	inputs.seats[0].button(Controls.ATTACK, true)
+	_ticks(game, 31)
+	if not guard.hp or guard.shielded:
+		_fail("The first pulse must break the shield")
+	inputs.seats[1].button(Controls.DODGE, true)
+	_ticks(game, 23)
+	if not guard.ammo or not game.fighters[3].hp:
+		_fail("A perfect dash into the echo after a shield break should reload and save the partner")
 
 
 func _guard_ties() -> void:

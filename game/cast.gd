@@ -54,8 +54,11 @@ class Pulse:
 		return not dead and age >= 0 and (family != Family.LAG or burst)
 
 	func advance(dt: float, arena: Arena) -> void:
+		var delayed := age < 0
 		age += dt
 		if age < 0:
+			if family == Family.ORBIT:
+				pos = Arena.wrap_point(caster.center() + _offset + _direction * 62.0)
 			return
 		if age >= DURATION[family]:
 			dead = true
@@ -104,6 +107,9 @@ class Pulse:
 			Family.ORBIT:
 				if age <= 0.40:
 					pos = caster.center() + _offset + _direction.rotated(age * TAU / 0.40) * 62.0
+					if delayed:
+						# The wake-up placement isn't a sweep from the old launch point.
+						last = Arena.wrap_point(pos)
 				else:
 					pos += velocity * dt
 			Family.LAG:
@@ -149,7 +155,7 @@ class Pulse:
 	func contact(target: Fighter) -> Fighter.Hit:
 		if not live() or target.side == caster.side or (_hit_mask & (1 << target.id)):
 			return Fighter.Hit.NONE
-		if target.id in shield_hits:
+		if target.id in shield_hits and target.dash <= 0:
 			return Fighter.Hit.NONE
 		var offset := Arena.delta(last, target.center())
 		var sweep := Arena.delta(last, pos)

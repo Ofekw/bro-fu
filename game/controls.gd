@@ -92,6 +92,7 @@ var seats: Array[Seat] = [Seat.new(), Seat.new(), Seat.new(), Seat.new()]
 var cursor := 0
 var leave_guard := 0.0
 var pointer := Vector2.INF
+var click := Vector2.INF
 var _sticks: Dictionary[int, Vector2] = {}
 var _right_sticks: Dictionary[int, Vector2] = {}
 var _triggers: Dictionary[int, bool] = {}
@@ -125,6 +126,8 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 		pointer = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		pointer = event.position
+		if event.pressed and not menu and not click.is_finite():
+			click = event.position
 		if not menu or not event.pressed:
 			return _route(WASD, ATTACK, event.pressed, menu, lobby)
 	elif event is InputEventJoypadButton:
@@ -262,6 +265,7 @@ func release_devices() -> void:
 	_right_sticks.clear()
 	_dpad_directions.clear()
 	pointer = Vector2.INF
+	click = Vector2.INF
 	for seat: Seat in seats:
 		if seat.source != CPU:
 			seat.release_physical()
@@ -287,5 +291,6 @@ func sample_sticks() -> void:
 
 
 func end_tick() -> void:
+	click = Vector2.INF
 	for seat: Seat in seats:
 		seat.pressed = 0
