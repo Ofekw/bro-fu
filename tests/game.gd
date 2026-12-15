@@ -31,6 +31,7 @@ func _run() -> void:
 	_key(KEY_K)
 	_opening_input()
 	_opening_chord()
+	_countdown_focus()
 	_key(KEY_TAB)
 	game.next_seed = 424242
 	_key(KEY_ENTER)
@@ -125,6 +126,29 @@ func _opening_chord() -> void:
 		_key(KEY_ESCAPE)
 		_ticks(24)
 		_key(KEY_ESCAPE)
+
+
+func _countdown_focus() -> void:
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_ticks(64)
+	_press(KEY_D, true)
+	_key(KEY_G)
+	_key(KEY_F)
+	_ticks(1)
+	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if not game.paused or game.controls.seats[0].move_axis() != 0:
+		_fail("Losing focus should pause and release physical inputs")
+	_key(KEY_ENTER)
+	_ticks(5)
+	if game.series.fighters[0].dash <= 0:
+		_fail("Focus pause lost a dash already accepted during the countdown")
+	_ticks(12)
+	if game.series.pulses.is_empty():
+		_fail("Focus pause lost a queued opening counter")
+	_key(KEY_ESCAPE)
+	_ticks(24)
+	_key(KEY_ESCAPE)
 
 
 func _mixed_seats() -> void:
@@ -232,6 +256,16 @@ func _analog_drop() -> void:
 	_ticks(1)
 	if crew[2].ground:
 		_fail("Returning the stick past neutral must rearm Drop")
+	_axis(0, JOY_AXIS_LEFT_Y, 0.0)
+	_axis(0, JOY_AXIS_LEFT_Y, 0.60)
+	_ticks(1)
+	_key(KEY_ESCAPE)
+	_axis(0, JOY_AXIS_LEFT_X, 0.02)
+	_key(KEY_ENTER)
+	_axis(0, JOY_AXIS_LEFT_Y, 0.90)
+	_ticks(1)
+	if crew[0].ground:
+		_fail("An X twitch while paused must not swallow a fresh downward push")
 	Input.joy_connection_changed.emit(8, false)
 	_pad(8, JOY_BUTTON_X)
 	if game.controls.seats[1].move_axis() != 0:
