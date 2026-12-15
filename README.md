@@ -30,6 +30,8 @@ In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash**
 - Each round opens a new mirrored map. A district can appear twice in a row, never three times. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The six-digit seed at bottom right identifies the layout for that player count.
 - The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
 
+The final timecard shows **total KOs across all seven maps** or **survival points**. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
+
 Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Hold toward a nearby rail and press Jump and Dash together for a diagonal escape, even from the floor. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
 
 Dash on the ground or in air. The white ring consumes incoming hits, even ones headed for a teammate behind you. If two guards meet the same hit at the same point, the newer dash takes it. Dash just before impact for **gold diamonds and a rising chime**: the bar under your number refills sooner. Tap Attack in the ring to queue a counter if the cast is ready at or shortly after the exit, or hold to cast repeatedly. Face a rival to angle a cast toward them. The **Temp** already has a usable attack.

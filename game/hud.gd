@@ -288,16 +288,58 @@ func _callouts() -> void:
 				var tally := "NO POINT" if side < 0 else _tally(series.scores)
 				_slab(tagline, tally, GOLD if side < 0 else PAINT[side])
 		Series.Phase.DONE:
-			box(0, 90, 1280, 630, Color("060714bd"))
-			var win := series.winner
-			var title := "DRAW" if win < 0 else _side(win) + " WINS"
-			text("SHIFT OVER", 640, 213, 3, MUTED, MID)
-			_slab(title, _tally(series.scores), GOLD if win < 0 else PAINT[win])
-			if series.clock < Series.RESULT_GUARD:
-				return
-			plate(356, 456, 568, 52, GOLD, 9)
-			text("ENTER / START   REMATCH", 640, 472, 3, INK, MID)
-			text("ESC / BACK   LOBBY", 640, 538, 2, PAPER, MID)
+			_shift_over()
+
+
+func _shift_over() -> void:
+	box(0, 90, 1280, 630, Color("060714bd"))
+	var win := series.winner
+	var tied := win < 0
+	var top := 218 if tied else 273
+	var color: Color = GOLD if tied else PAINT[win]
+	var title := "DRAW" if tied else _side(win) + " WINS"
+	var units := "TOTAL KOS ACROSS %d MAPS" % series.map if mode == Series.Mode.SLAYER else "SURVIVAL POINTS  /  FIRST TO %d" % Series.TO_WIN
+	var pay := "OVERTIME DENIED" if tied else "PAID IN BRAGGING RIGHTS"
+	if not tied:
+		_victory_pose(win, top)
+	plate(356, top, 568, 211, PANEL, 12)
+	box(368, top, 544, 6, color)
+	text(title, 640, top + 29, 8, color.darkened(0.62), MID)
+	text(title, 640, top + 24, 8, color, MID)
+	text(units, 640, top + 99, 2, PAPER, MID)
+	text(_tally(series.scores), 640, top + 126, 4, PAPER, MID)
+	for i: int in 34:
+		box(372 + 16 * i, top + 170, 8, 2, STEEL)
+	text("SHIFT OVER  /  " + pay, 640, top + 185, 2, MUTED, MID)
+	if series.clock < Series.RESULT_GUARD:
+		return
+	plate(356, top + 239, 568, 52, GOLD, 9)
+	text("ENTER / START   REMATCH", 640, top + 255, 3, INK, MID)
+	text("ESC / BACK   LOBBY", 640, top + 312, 2, PAPER, MID)
+
+
+func _victory_pose(win: int, floor_y: int) -> void:
+	var pair := series.players.size() == 4
+	var t := minf(series.clock / 0.28, 1.0)
+	var y := floor_y - roundf(14.0 * sin(PI * t))
+	var reach := 60.0 + 34.0 * pow(maxf(0.0, 1.0 - 2.0 * t), 2) if pair else 0.0
+	var facing := 1.0
+	for body: Fighter in series.fighters:
+		if body.side != win:
+			continue
+		var suit: Color = PAINT[body.id]
+		var feet := Vector2(640 - facing * reach, y)
+		halo(feet - Vector2(0, 48), 112, Color(suit, 0.28))
+		worker(feet, body.id, Powers.family(body.power), facing, Pose.LEAP if t < 0.5 else Pose.CAST, 6)
+		if pair:
+			var x := 640 - facing * 220
+			plate(x - 39, floor_y - 78, 78, 53, suit, 9)
+			text("P%d" % (body.id + 1), x, floor_y - 69, 5, INK, MID)
+		facing = -1.0
+	if t >= 0.5:
+		var bump := Vector2(640 if pair else 699, y - 40)
+		kite(bump, 9, GOLD)
+		cross_at(bump, 12, PAPER)
 
 
 func _tally(values: Array[int]) -> String:
