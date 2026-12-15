@@ -322,10 +322,10 @@ func _fighter(body: Fighter) -> void:
 		ring(at, 25, PAPER, 3)
 		ring(at, 29, tint)
 		draw_arc(at, 32, -PI * 0.5, -PI * 0.5 + TAU * body.dash / Fighter.DASH_WINDOW, 20, PAPER, 2)
+	elif body.cooldown > Powers.interval(body.power) - 0.105:
+		pose = Pose.CAST if body.ground else Pose.AIR_CAST
 	elif not body.ground:
 		pose = Pose.LEAP
-	elif body.cooldown > Powers.interval(body.power) - 0.105:
-		pose = Pose.CAST
 	elif absf(body.velocity.x) > 70:
 		pose = Pose.STRIDE if int(time * 14) % 2 == 0 else Pose.PASS
 	var gold := body.perfect_flash > 0

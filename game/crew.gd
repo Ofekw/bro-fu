@@ -3,7 +3,7 @@ extends "res://game/ink.gd"
 const Powers = preload("res://game/powers.gd")
 const Family = Powers.Family
 
-enum Pose { IDLE, STRIDE, PASS, LEAP, RUSH, CAST }
+enum Pose { IDLE, STRIDE, PASS, LEAP, RUSH, CAST, AIR_CAST }
 
 
 func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoom := 2, flash := false) -> void:
@@ -11,11 +11,12 @@ func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoo
 	var shade := suit.darkened(0.43)
 	var light := suit.lightened(0.45)
 	var trim: Color = FAMILY_INK[family] if family else suit
-	var bend := 1 if pose in [Pose.PASS, Pose.CAST, Pose.RUSH] else 0
+	var casting := pose in [Pose.CAST, Pose.AIR_CAST]
+	var bend := 1 if casting or pose in [Pose.PASS, Pose.RUSH] else 0
 	draw_set_transform(at.round(), 0, Vector2(zoom * direction, zoom))
 	_back_gear(id, bend)
 	var spread := 3 if pose == Pose.STRIDE else 1
-	var foot := -4 if pose == Pose.LEAP else -2
+	var foot := -4 if pose in [Pose.LEAP, Pose.AIR_CAST] else -2
 	box(-4 - spread, foot - 3, 5, 5, INK)
 	box(-3 - spread, foot - 1, 3, 2, shade)
 	box(-4 - spread, foot + 1, 4, 1, light)
@@ -31,7 +32,7 @@ func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoo
 	box(-4, -5, 7, 1, suit)
 	box(-6, -9 + bend, 4, 5, INK)
 	box(-6, -8 + bend, 3, 2, trim)
-	var glove := 7 if pose == Pose.CAST else 4
+	var glove := 7 if casting else 4
 	box(2, -8, glove, 4, INK)
 	box(glove - 1, -9, 4, 5, INK)
 	box(glove - 1, -8, 3, 3, trim)
