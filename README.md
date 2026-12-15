@@ -32,7 +32,7 @@ In pause, wait for the **Yield** and **Lobby** prompts, then press your **Dash**
 
 The final timecard shows **total KOs across all seven maps** or **survival points**. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 
-Tap Jump, Drop, Attack or Dash in the last tenth of a second before **GO** to queue it for the first playable moment. For Drop, press Down again rather than holding it from the last map.
+When the two white lights meet, the strip turns gold for the last tenth of a second before **GO**. Tap Jump, Drop, Attack or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
 
 Tap Jump for a short hop, hold to climb, jump again in air, or jump against a side rail to kick away. Hold toward a nearby rail and press Jump and Dash together for a diagonal escape, even from the floor. Away from the wall, pressing Jump during a dash queues a hop or an available air jump for the exit. Tap for a short jump or keep holding for height.
 

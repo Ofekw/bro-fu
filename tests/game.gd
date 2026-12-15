@@ -221,8 +221,7 @@ func _opening_drop() -> void:
 	if not crew[1].ground or not crew[2].ground:
 		_fail("A buffered Drop must wait for the first playable tick")
 	_ticks(1)
-	if not crew[0].ground or crew[1].ground or crew[2].ground or not crew[3].ground:
-		_fail("Only the late D-pad and arrow taps should drop, not an early hold or diagonal")
+	_check_opening_drops()
 	_axis(7, JOY_AXIS_LEFT_X, 0.0)
 	_axis(7, JOY_AXIS_LEFT_Y, 0.0)
 	for tick: int in 2400:
@@ -243,9 +242,17 @@ func _opening_drop() -> void:
 	_ticks(1)
 	if game.paused or game.controls.seats[3].source != 7:
 		_fail("The disconnected pilot must be back in P4 on the first playable tick")
-	crew = game.series.fighters
-	if not crew[0].ground or crew[1].ground or crew[2].ground or not crew[3].ground:
-		_fail("GO-tick Drop must survive pause, not a map-long hold or a pilot change")
+	_check_opening_drops()
+
+
+func _check_opening_drops() -> void:
+	var bout := game.series
+	for id: int in [1, 2]:
+		var player := bout.fighters[id]
+		if player.ground or player.pos.y <= bout.arena.spawns[id].y:
+			_fail("Map %d: P%d must drop below the starting roof on the first playable tick" % [bout.map, id + 1])
+	if not bout.fighters[0].ground or not bout.fighters[3].ground:
+		_fail("Map %d: P1 and P4 must stay on the roof without a fresh Drop from the current pilot" % bout.map)
 
 
 func _analog_drop() -> void:

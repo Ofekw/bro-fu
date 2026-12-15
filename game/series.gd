@@ -93,6 +93,14 @@ func _glass(panel: Arena.Platform) -> void:
 	event.emit(&"glass", -1, -1, panel.pos, int(panel.width))
 
 
+func _ready_duration() -> float:
+	return 1.12 if map == 1 else 0.74
+
+
+func queue_opens_at() -> float:
+	return _ready_duration() - 0.10
+
+
 func step(dt: float) -> void:
 	clock += dt
 	if phase == Phase.RESULT:
@@ -100,11 +108,10 @@ func step(dt: float) -> void:
 			advance_result()
 		return
 	if phase == Phase.READY:
-		var ready_at := 1.12 if map == 1 else 0.74
-		if clock >= ready_at - 0.10:
+		if clock >= queue_opens_at():
 			for seat: Controls.Seat in controls.seats:
 				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
-		if clock >= ready_at:
+		if clock >= _ready_duration():
 			phase = Phase.PLAY
 			clock = 0.0
 			event.emit(&"go", -1, -1, Vector2.ZERO, arena.map_seed)

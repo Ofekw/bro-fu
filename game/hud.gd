@@ -273,6 +273,7 @@ func _callouts() -> void:
 			plate(472, 99, 336, 70, PANEL)
 			text(title, 640, 111, 3, PAPER, MID)
 			text("MAP %02d   /   %s" % [series.map, cue], 640, 143, 2, GOLD, MID)
+			_clock_lights()
 		Series.Phase.PLAY:
 			if series.elapsed < 0.28:
 				text("GO!", 155 if series.players.size() == 3 else 640, 110, 6, GOLD, MID)
@@ -294,6 +295,20 @@ func _callouts() -> void:
 				_slab(tagline, tally, GOLD if side < 0 else PAINT[side])
 		Series.Phase.DONE:
 			_shift_over()
+
+
+func _clock_lights() -> void:
+	const HALF_RAIL := 156
+	const CONTACT := 16
+	var opens_at := series.queue_opens_at()
+	if series.clock >= opens_at:
+		box(640 - HALF_RAIL, 160, HALF_RAIL * 2, 8, GOLD)
+		return
+	var gap := ceili((HALF_RAIL - CONTACT) * (1.0 - series.clock / opens_at))
+	box(640 - HALF_RAIL, 162, HALF_RAIL * 2, 4, MUTED)
+	box(640 - gap, 162, gap * 2, 4, STEEL)
+	box(640 - gap - CONTACT, 160, CONTACT, 8, PAPER)
+	box(640 + gap, 160, CONTACT, 8, PAPER)
 
 
 func _shift_over() -> void:
