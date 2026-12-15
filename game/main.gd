@@ -163,5 +163,5 @@ func tick(dt: float) -> void:
 	if field:
 		if not paused:
 			field.tick(dt)
-			_sound.tick(dt, series != null)
+			_sound.tick(dt, series)
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

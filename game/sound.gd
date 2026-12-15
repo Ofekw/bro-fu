@@ -1,16 +1,32 @@
 extends Node
 
+const Arena = preload("res://game/arena.gd")
 const Powers = preload("res://game/powers.gd")
+const Series = preload("res://game/series.gd")
 const Family = Powers.Family
 const CAST_KEYS := [&"cast", &"spin", &"hype", &"comet", &"skip", &"buzz", &"cash", &"orbit", &"lag"]
 const RATE := 22050
-const ROOTS := [0, -3, 5, 2]
-const ARP := [0, 7, 12, 15, 19, 12, 7, 10]
+const SIXTEENTH := 60.0 / (112 * 4)
+# Scale degrees start on the low A below D. Each bar has one bass root.
+const D_MINOR := [-5, -4, -2, 0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17]
+const ROOTS := [
+	3, 3, 2, 0, 1, 2, 3, 3,
+	5, 2, 6, 3, 1, 1, 2, 0,
+	3, 0, 1, 2, 6, 5, 2, 0,
+	1, 2, 5, 6, 1, 0, 3, 3,
+]
+# Sixteenth -> degrees above the root. Climb, fall across a gap, zigzag.
+const CALLS := {
+	Arena.Route.STAIRS: {1: 0, 4: 2, 7: 4, 11: 7},
+	Arena.Route.CANYON: {1: 7, 5: 4, 12: 0},
+	Arena.Route.SWITCHBACK: {1: 4, 3: 0, 6: 5, 10: 2, 13: 4},
+}
+const ANSWER := {2: 6, 6: 4, 9: 2, 13: 0}
 
 var _voices: Array[AudioStreamPlayer] = []
 var _samples: Dictionary[StringName, AudioStreamWAV] = {}
 var _cursor := 0
-var _beat := 0
+var _step := 0
 var _until := 0.0
 var _guard: StringName
 var _impact: StringName
@@ -154,12 +170,16 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 				_impact = kind
 		&"warning": sound(&"alarm", -12)
 		&"go": sound(&"in", -11, 0.68)
+		&"result":
+			# Leave space for the KO, then start the next district on a downbeat.
+			_step = (ceili(_step / 16.0) % ROOTS.size()) * 16
+			_until = 0.0
 		&"done":
 			for pitch: float in [0.50, 0.75, 1.0]:
 				sound(&"bell", -13, pitch)
 
 
-func tick(dt: float, playing: bool) -> void:
+func tick(dt: float, series: Series) -> void:
 	# Synchronized impacts share a cue instead of summing identical waveforms.
 	if _guard == &"perfect":
 		sound(&"quick", -10)
@@ -172,19 +192,36 @@ func tick(dt: float, playing: bool) -> void:
 		sound(&"hit", -10, _rng.randf_range(0.91, 1.08))
 	_guard = &""
 	_impact = &""
+	if series and series.phase in [Series.Phase.RESULT, Series.Phase.DONE]:
+		return
 	_until -= dt
 	if _until > 0:
 		return
-	_until += 0.13393
-	var root: int = ROOTS[(_beat >> 4) % 4]
-	var level := -24 if playing else -27
-	if _beat % 4 == 0:
-		sound(&"kick", level + 4)
-	if _beat % 4 == 2:
-		sound(&"hat", level - 7)
-	if _beat % 8 in [0, 3, 6]:
-		sound(&"bass", level, pow(2, root / 12.0))
-	if _beat % 2 and _beat % 32 < 26:
-		var note: int = ARP[(_beat >> 1) % 8]
-		sound(&"arp", level - 8, pow(2, (root + note) / 12.0))
-	_beat = (_beat + 1) % 64
+	_until += SIXTEENTH
+	var route := series.arena.route if series else Arena.Route.STAIRS
+	_music(route, -24 if series and series.phase == Series.Phase.PLAY else -27)
+	_step = (_step + 1) % (16 * ROOTS.size())
+
+
+func _music(route: Arena.Route, level: int) -> void:
+	var bar := _step >> 4
+	var beat := _step % 16
+	if bar % 8 == 7 and beat >= 8:
+		return
+	var root: int = ROOTS[bar]
+	var breakdown := bar >= 16 and bar < 20
+	var driving := (bar >= 8 and bar < 16) or (bar >= 24 and bar < 30)
+	if not breakdown:
+		if beat % 8 == 0 or (driving and beat % 8 == 4):
+			sound(&"kick", level + 4)
+		if beat % 4 == 2:
+			sound(&"hat", level - 7)
+	if beat == 0 or (breakdown and beat == 10) or (not breakdown and beat in [3, 6, 11, 14]):
+		var bass: int = D_MINOR[root + 4 if beat == 11 else root]
+		sound(&"bass", level, pow(2, bass / 12.0))
+	if bar % 4 == 3:
+		return
+	var phrase: Dictionary = ANSWER if bar % 4 == 1 else CALLS[route]
+	if phrase.has(beat):
+		var note: int = D_MINOR[root + phrase[beat]]
+		sound(&"arp", level - 6, pow(2, note / 12.0))
