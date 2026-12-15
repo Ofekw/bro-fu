@@ -50,7 +50,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if not rival:
 		return
 	var delta := Arena.delta(body.pos, rival.pos)
-	var flight: float = delta.length() / Cast.SPEEDS[Cast.Powers.family(body.power)]
+	var flight: float = delta.length() / (Cast.SPEEDS[Cast.Powers.family(body.power)] * Cast.Powers.tempo(body.power))
 	var lead := rival.velocity.limit_length(340) * minf(flight, 0.4) * _rng.randf_range(0.45, 1.03)
 	var ray := delta + lead
 	if ray:

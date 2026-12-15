@@ -62,7 +62,11 @@ Each map cycles through three forms from **240** combinations, one prize at a ti
 | Three bars | Stack | Three staggered lanes, slower recovery |
 | Inward arrows around a white dot | Pincer | A second pulse closes in from ahead |
 
-**Spin Doc** throws a returning disc; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off roofs. **Orb Boss** circles before release. **Late Fee** marks a future pulse; get out before the ring fills. Shield-breaking hits can push, pull, lift or frost the target. Haste speeds up the caster on contact.
+**Spin Doc** throws a returning disc; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off roofs. **Orb Boss** circles before release. **Late Fee** marks a future pulse; get out before the ring fills.
+
+**The last word on your card changes every shot, even a miss.** Push kicks you back from your aim, Pull nudges you toward it, and Lift gives you a small hop. You move once per volley. Frost slows the shot so it lingers; Haste speeds it up. Neither changes when you can shoot again.
+
+Break a shield and Push, Pull or Lift also moves your rival. Frost briefly slows them. Haste gives you a burst of running speed on a hit.
 
 ## Reproducible playtests
 

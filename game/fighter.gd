@@ -44,6 +44,7 @@ var refill_flash := 0.0
 var haste := 0.0
 var frost := 0.0
 var _shove := 0.0
+var _cast_step := Vector2.ZERO
 var _attack_buffer := 0.0
 var _jumping := false
 var _wall_grace := 0.0
@@ -82,6 +83,19 @@ func wants_attack() -> bool:
 	return false
 
 
+func begin_cast() -> void:
+	ammo = 0
+	cooldown = Powers.interval(power)
+	volley += 1
+	if not power:
+		return
+	# Decay this separately so a counter can't amplify a shield-break shove.
+	match Powers.effect(power):
+		Powers.Effect.PUSH: _cast_step = -aim * 240.0
+		Powers.Effect.PULL: _cast_step = aim * 240.0
+		Powers.Effect.LIFT: _cast_step = Vector2.UP * 380.0
+
+
 func strike(form: int, direction: Vector2, blackout := false) -> Hit:
 	if hp <= 0:
 		return Hit.NONE
@@ -104,6 +118,7 @@ func strike(form: int, direction: Vector2, blackout := false) -> Hit:
 	shielded = false
 	protection = SHIELD_FLASH
 	_shove = direction.x * 172.0
+	_cast_step = Vector2.ZERO
 	velocity.y = -146.0
 	_jumping = false
 	ground = null
@@ -131,6 +146,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	haste = maxf(0.0, haste - dt)
 	frost = maxf(0.0, frost - dt)
 	_shove = move_toward(_shove, 0.0, 1550.0 * dt)
+	_cast_step = _cast_step.move_toward(Vector2.ZERO, 1550.0 * dt)
 	dash = maxf(0.0, dash - dt)
 	recharge = maxf(0.0, recharge - dt)
 	_kick_lock = maxf(0.0, _kick_lock - dt)
@@ -193,6 +209,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		dash = DASH_WINDOW
 		recharge = DASH_COOLDOWN
 		_shove = 0.0
+		_cast_step = Vector2.ZERO
 		motion = Move.DASH
 	if dash > 0.0:
 		if seat.pressed & Controls.JUMP and _queued_jump > 0.0:
@@ -248,7 +265,7 @@ func rail_normal(arena: Arena, extra := 0.0) -> float:
 
 
 func _move(dt: float, arena: Arena) -> bool:
-	var next_x := pos.x + (velocity.x + _shove) * dt
+	var next_x := pos.x + (velocity.x + _shove + _cast_step.x) * dt
 	for post: Vector2 in arena.rails:
 		if pos.y <= post.y - Arena.RAIL_HEIGHT or pos.y > post.y:
 			continue
@@ -258,12 +275,13 @@ func _move(dt: float, arena: Arena) -> bool:
 			next_x = face
 			velocity.x = 0
 	pos.x = wrapf(next_x, 0, Arena.WIDTH)
+	var vertical := velocity.y + _cast_step.y
 	if ground != null:
-		if _overlaps(ground):
+		if _overlaps(ground) and vertical >= 0:
 			velocity.y = 0
 			return false
 		ground = null
-	var next_y := pos.y + velocity.y * dt
+	var next_y := pos.y + vertical * dt
 	# Sweep feet against both ends of the lift's motion, not just its new height.
 	for p: Arena.Platform in arena.platforms:
 		if p.solid and _overlaps(p) and pos.y <= p.last_y and next_y >= p.pos.y:
@@ -274,6 +292,7 @@ func _move(dt: float, arena: Arena) -> bool:
 		return false
 	var landed := velocity.y > 285.0
 	velocity.y = 0
+	_cast_step.y = 0
 	air_jump = true
 	ground.land()
 	return landed

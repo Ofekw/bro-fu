@@ -46,6 +46,13 @@ static func effect(power: int) -> int:
 	return floori(maxi(0, power - 1) / float(BAND))
 
 
+static func tempo(power: int) -> float:
+	match effect(power):
+		Effect.FROST: return 0.84
+		Effect.HASTE: return 1.16
+		_: return 1.0
+
+
 static func interval(power: int) -> float:
 	return INTERVALS[family(power)] + (0.16 if pattern(power) == Pattern.STACK else 0.0)
 

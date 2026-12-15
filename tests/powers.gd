@@ -8,6 +8,12 @@ const Powers = preload("res://game/powers.gd")
 
 
 func _initialize() -> void:
+	# A counter should still take a short step, not amplify the incoming shove.
+	var step := _counter_distance(57) - _counter_distance(0) # Fan / Pull vs Temp.
+	if step < 8 or step > 24:
+		push_error("Pull after a shield break moved the caster an extra %.1f px" % step)
+		quit(1)
+		return
 	var reached := {}
 	for key: int in Powers.COUNT:
 		var arena := Arena.new(key, 4)
@@ -22,19 +28,41 @@ func _initialize() -> void:
 		push_error("Only %d different opening powers in 240 maps" % reached.size())
 		quit(1)
 		return
-	var traces := {}
-	for power: int in reached:
-		var trace := _play_cast(power)
-		if trace.is_empty() or traces.has(trace):
-			push_error("Power %d missed or played identically to %s" % [power, traces.get(trace)])
+	var cases := {Fighter.Hit.NONE: "moving misses", Fighter.Hit.KO: "clean KOs", Fighter.Hit.HURT: "shield breaks"}
+	for expected: Fighter.Hit in cases:
+		var traces := {}
+		for power: int in reached:
+			var trace := _play_cast(power, expected)
+			if trace.is_empty():
+				push_error("Unexpected contact outcome for power %d in %s" % [power, cases[expected]])
+				quit(1)
+				return
+			traces[trace] = power
+		print("%d opening powers, %d distinct %s" % [reached.size(), traces.size(), cases[expected]])
+		if traces.size() != reached.size():
+			push_error("Each combination must change play even without a shield to break")
 			quit(1)
 			return
-		traces[trace] = power
-	print("%d opening powers, %d different combat traces" % [reached.size(), traces.size()])
 	if not _rosters():
 		quit(1)
 		return
 	quit()
+
+
+func _counter_distance(power: int) -> float:
+	var arena := Arena.new(108, 2)
+	var start := Vector2(512, Arena.FLOOR_Y)
+	var body := Fighter.new(0, 0, start, arena)
+	body.shielded = true
+	body.power = power
+	body.strike(1, Vector2.RIGHT)
+	var still := Controls.Seat.new()
+	body.advance(1.0 / 60, still, arena)
+	var pulses: Array[Cast.Pulse] = []
+	Cast.fire(body, pulses)
+	for tick: int in 36:
+		body.advance(1.0 / 60, still, arena)
+	return body.pos.x - start.x
 
 
 func _rosters() -> bool:
@@ -68,23 +96,29 @@ func _rosters() -> bool:
 	return trios.size() == 56 and pairs.size() == 28
 
 
-func _play_cast(power: int) -> Array:
-	# Same floor, range and input for all casts. Compare space occupied over time
-	# and actual movement after contact, never the names, IDs, tints or modifiers.
-	var arena := Arena.new(108, 2)
+func _play_cast(power: int, expected: Fighter.Hit) -> Array:
+	# Run beneath a rival on a high roof, or shoot one on the same floor.
+	# Compare occupied space over time, never the names, IDs, tints or modifiers.
+	var arena := Arena.new(108, 4)
 	var source := Fighter.new(0, 0, Vector2(504, Arena.FLOOR_Y), arena)
-	var target := Fighter.new(1, 1, Vector2(768, Arena.FLOOR_Y), arena)
-	target.shielded = true
+	var point := arena.spawns[2] if expected == Fighter.Hit.NONE else Vector2(768, Arena.FLOOR_Y)
+	var target := Fighter.new(1, 1, point, arena)
+	target.shielded = expected == Fighter.Hit.HURT
 	source.power = power
 	var pulses: Array[Cast.Pulse] = []
-	Cast.fire(source, pulses)
 	var trace := []
-	var hit := false
+	var result := Fighter.Hit.NONE
+	var runner := Controls.Seat.new()
 	var forward := Controls.Seat.new()
-	for tick: int in 144:
+	for tick: int in 180:
 		arena.advance(1.0 / 60)
-		source.advance(1.0 / 60, forward, arena)
-		target.advance(1.0 / 60, forward, arena)
+		runner.button(Controls.RIGHT, tick < 32)
+		source.advance(1.0 / 60, runner, arena)
+		runner.pressed = 0
+		if target.hp:
+			target.advance(1.0 / 60, forward, arena)
+		if tick == 0:
+			Cast.fire(source, pulses)
 		var occupied: Array[Vector3i] = []
 		for pulse: Cast.Pulse in pulses:
 			if pulse.dead:
@@ -92,12 +126,12 @@ func _play_cast(power: int) -> Array:
 			pulse.advance(1.0 / 60, arena)
 			if pulse.live():
 				occupied.append(Vector3i(roundi(pulse.pos.x / 12), roundi(pulse.pos.y / 12), roundi(pulse.radius / 8)))
-			if pulse.contact(target) != Fighter.Hit.NONE:
-				if hit or not target.hp or target.shielded:
-					push_error("A single volley must expend only the shield, form %d" % power)
+			var hit := pulse.contact(target)
+			if hit != Fighter.Hit.NONE:
+				if result != Fighter.Hit.NONE or target.shielded or bool(target.hp) != (hit == Fighter.Hit.HURT):
 					return []
-				hit = true
+				result = hit
 				forward.button(Controls.RIGHT, true)
 		if tick % 5 == 0:
 			trace.append([occupied, Vector2i(source.pos / 8), Vector2i(target.pos / 8), target.hp])
-	return trace if hit else []
+	return trace if result == expected and not source.ammo else []

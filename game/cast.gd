@@ -31,12 +31,14 @@ class Pulse:
 	var burst := false
 	var _offset: Vector2
 	var _direction: Vector2
+	var _tempo: float
 	var _hit_mask := 0
 
 	func _init(actor: Fighter, at: Vector2, heading: Vector2, wait := 0.0) -> void:
 		caster = actor
 		power = actor.power
 		family = Powers.family(power)
+		_tempo = Powers.tempo(power)
 		_direction = heading
 		age = -wait
 		origin = Arena.wrap_point(at)
@@ -54,6 +56,8 @@ class Pulse:
 		return not dead and age >= 0 and (family != Family.LAG or burst)
 
 	func advance(dt: float, arena: Arena) -> void:
+		# Scale the whole flight, including telegraphs and blinks, not the cooldown.
+		dt *= _tempo
 		var delayed := age < 0
 		age += dt
 		if age < 0:
@@ -179,9 +183,7 @@ class Pulse:
 static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
 	var heading := actor.aim
 	var origin := actor.center() + heading * 14
-	actor.ammo = 0
-	actor.cooldown = Powers.interval(actor.power)
-	actor.volley += 1
+	actor.begin_cast()
 	var first := pulses.size()
 	var primary := Pulse.new(actor, origin, heading)
 	primary.primary_volley = actor.volley
