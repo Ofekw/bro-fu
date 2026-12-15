@@ -1,0 +1,6 @@
+.godot/
+/dist/
+*.exe
+*.pck
+*.zip
+*.log

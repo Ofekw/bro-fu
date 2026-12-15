@@ -1,0 +1,207 @@
+extends RefCounted
+
+const Arena = preload("res://game/arena.gd")
+const Cast = preload("res://game/cast.gd")
+const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
+
+enum Mode { LAST, SLAYER }
+enum Phase { READY, PLAY, RESULT, DONE }
+const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land"]
+const WARNING := 19.0
+const SHRINK := 22.0
+const BLACKOUT := 33.0
+const MAPS := 7
+const TO_WIN := 4
+const INTERMISSION := 1.48
+
+signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
+
+var controls: Controls
+var mode: Mode
+var initial_seed: int
+var players: Array[int]
+var sides: Array[int] = []
+var fighters: Array[Fighter] = []
+var pulses: Array[Cast.Pulse] = []
+var arena: Arena
+var scores: Array[int] = [0, 0, 0, 0]
+var map := 1
+var phase := Phase.READY
+var clock := 0.0
+var elapsed := 0.0
+var round_winner := -1
+var winner := -1
+var edge := 0.0
+var _next_surge := SHRINK
+
+
+func _init(inputs: Controls, key: int, rules: Mode) -> void:
+	controls = inputs
+	mode = rules
+	initial_seed = key
+	players = controls.lineup()
+	for id: int in players:
+		if side_of(id) not in sides:
+			sides.append(side_of(id))
+	_open_map()
+
+
+func side_of(id: int) -> int:
+	return id % 2 if players.size() == 4 else id
+
+
+func _open_map() -> void:
+	arena = Arena.new(posmod(initial_seed + (map - 1) * 104729, 1000000), players.size())
+	arena.shattered.connect(_glass)
+	fighters.clear()
+	pulses.clear()
+	var rotation := posmod(initial_seed + map - 1, 3) if players.size() == 3 else 0
+	for i: int in players.size():
+		var id := players[i]
+		var start := arena.spawns[(i + rotation) % players.size()]
+		fighters.append(Fighter.new(id, side_of(id), start, arena))
+	phase = Phase.READY
+	round_winner = -1
+	clock = 0.0
+	elapsed = 0.0
+	edge = 0.0
+	_next_surge = SHRINK
+
+
+func _glass(panel: Arena.Platform) -> void:
+	event.emit(&"glass", -1, -1, panel.pos, int(panel.width))
+
+
+func step(dt: float) -> void:
+	clock += dt
+	if phase == Phase.RESULT:
+		if clock >= INTERMISSION:
+			advance_result()
+		return
+	if phase == Phase.READY:
+		var ready_at := 1.12 if map == 1 else 0.74
+		if clock >= ready_at - 0.10:
+			for seat: Controls.Seat in controls.seats:
+				var actions := seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE)
+				if actions:
+					seat.queued = actions
+		if clock >= ready_at:
+			phase = Phase.PLAY
+			clock = 0.0
+			event.emit(&"go", -1, -1, Vector2.ZERO, arena.map_seed)
+		return
+	if phase != Phase.PLAY:
+		return
+	elapsed += dt
+	arena.advance(dt)
+	for body: Fighter in fighters:
+		if body.hp <= 0:
+			continue
+		var seat := controls.seats[body.id]
+		seat.pressed |= seat.queued
+		seat.queued = 0
+		var motion := body.advance(dt, seat, arena)
+		if motion != Fighter.Move.NONE:
+			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
+		_collect(body)
+	for body: Fighter in fighters:
+		if body.hp > 0 and body.wants_attack(controls.seats[body.id]):
+			Cast.fire(body, fighters, pulses)
+			event.emit(&"cast", body.id, -1, body.center(), body.power)
+	_resolve_pulses(dt)
+	_standoff(dt)
+	# Process the entire tick before choosing a winner: the last two can trade.
+	_check_survivors()
+
+
+func _collect(body: Fighter) -> void:
+	for pad: Arena.Pickup in arena.pickups:
+		if pad.cooldown <= 0.0 and pad.power != body.power and body.pos.distance_to(pad.pos) < 28:
+			pad.take()
+			body.volley += 1
+			body.power = pad.power
+			body.cooldown = minf(body.cooldown, 0.12)
+			event.emit(&"pickup", body.id, -1, body.center(), body.power)
+
+
+func _resolve_pulses(dt: float) -> void:
+	for pulse: Cast.Pulse in pulses:
+		pulse.advance(dt, arena, fighters)
+		var owner := pulse.caster
+		if pulse.caught and pulse.primary_volley == owner.volley:
+			owner.recharge = maxf(0.0, owner.recharge - 0.24)
+			owner.cooldown = maxf(0.0, owner.cooldown - 0.13)
+			event.emit(&"catch", owner.id, -1, owner.center(), pulse.power)
+		for target: Fighter in fighters:
+			if pulse.dead:
+				break
+			var hit := pulse.contact(target)
+			if hit != Fighter.Hit.NONE:
+				_impact(hit, target, owner, pulse.power)
+	for i: int in range(pulses.size() - 1, -1, -1):
+		if pulses[i].dead:
+			pulses.remove_at(i)
+
+
+func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -> void:
+	var source := attacker.id if attacker else -1
+	match hit:
+		Fighter.Hit.ABSORB:
+			event.emit(&"absorb", target.id, source, target.center(), power)
+		Fighter.Hit.HURT:
+			event.emit(&"hit", source, target.id, target.center(), power)
+		Fighter.Hit.KO:
+			if attacker and mode == Mode.SLAYER:
+				scores[attacker.side] += 1
+			event.emit(&"ko", source, target.id, target.center(), power)
+
+
+func _standoff(dt: float) -> void:
+	if elapsed >= WARNING and elapsed - dt < WARNING:
+		event.emit(&"warning", -1, -1, Vector2.ZERO, 0)
+	if elapsed < SHRINK:
+		return
+	edge = 650.0 * clampf((elapsed - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
+	if elapsed >= _next_surge:
+		_next_surge += 0.61
+		for body: Fighter in fighters:
+			if body.hp > 0 and (body.pos.x <= edge or body.pos.x >= Arena.WIDTH - edge):
+				var hit := body.strike(0.0, 0, 1, 0.0, elapsed >= BLACKOUT)
+				_impact(hit, body, null, 0)
+
+
+func _check_survivors() -> void:
+	var survivor := -1
+	for body: Fighter in fighters:
+		if body.hp > 0:
+			if survivor != -1 and body.side != survivor:
+				return
+			survivor = body.side
+	round_winner = survivor
+	if mode == Mode.LAST and survivor >= 0:
+		scores[survivor] += 1
+	phase = Phase.RESULT
+	clock = 0.0
+	event.emit(&"result", survivor, -1, Vector2.ZERO, map)
+
+
+func advance_result() -> void:
+	if phase != Phase.RESULT or clock < 0.38:
+		return
+	var over: bool = map >= MAPS if mode == Mode.SLAYER else scores.max() >= TO_WIN
+	if not over:
+		map += 1
+		_open_map()
+		event.emit(&"map", -1, -1, Vector2.ZERO, arena.map_seed)
+		return
+	var best := -1
+	for side: int in sides:
+		if scores[side] > best:
+			winner = side
+			best = scores[side]
+		elif scores[side] == best:
+			winner = -1
+	phase = Phase.DONE
+	clock = 0.0
+	event.emit(&"done", winner, -1, Vector2.ZERO, map)

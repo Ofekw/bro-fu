@@ -1,0 +1,119 @@
+extends SceneTree
+
+const Controls = preload("res://game/controls.gd")
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_check_four_pads()
+	_check_keyboard_pair_and_pads()
+	_check_swaps()
+	quit(failures)
+
+
+func _check_four_pads() -> void:
+	var inputs := Controls.new()
+	for id: int in [3, 9, 0, 5]:
+		inputs.feed(_button(id, JOY_BUTTON_X, true), true)
+		inputs.feed(_button(id, JOY_BUTTON_X, false), true)
+	if inputs.lineup().size() != 4:
+		_fail("Four distinct pads must join in press order, even with sparse device IDs")
+		return
+	inputs.feed(_button(3, JOY_BUTTON_DPAD_LEFT, true), false)
+	inputs.feed(_button(9, JOY_BUTTON_A, true), false)
+	inputs.feed(_button(0, JOY_BUTTON_X, true), false)
+	inputs.feed(_button(5, JOY_BUTTON_B, true), false)
+	_expect_masks(inputs, [Controls.LEFT, Controls.JUMP, Controls.ATTACK, Controls.DODGE])
+	inputs.end_tick()
+	inputs.feed(_button(0, JOY_BUTTON_X, false), false)
+	_expect_masks(inputs, [Controls.LEFT, Controls.JUMP, 0, Controls.DODGE])
+	for seat: Controls.Seat in inputs.seats:
+		if seat.pressed != 0:
+			_fail("A held button must not generate new press edges")
+
+
+func _check_keyboard_pair_and_pads() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_button(7, JOY_BUTTON_X, true), true)
+	inputs.feed(_key(KEY_K), true)
+	inputs.feed(_key(KEY_K), true)
+	inputs.feed(_button(1, JOY_BUTTON_X, true), true)
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_button(4, JOY_BUTTON_X, true), true)
+	if inputs.lineup().size() != 4:
+		_fail("Two keyboard layouts and two pads must fill exactly four slots")
+		return
+	inputs.feed(_key(KEY_D), false)
+	inputs.feed(_key(KEY_W), false)
+	inputs.feed(_key(KEY_LEFT), false)
+	inputs.feed(_key(KEY_L), false)
+	inputs.feed(_button(7, JOY_BUTTON_X, true), false)
+	var stick := InputEventJoypadMotion.new()
+	stick.device = 1
+	stick.axis = JOY_AXIS_LEFT_X
+	stick.axis_value = -0.8
+	inputs.feed(stick, false)
+	_expect_masks(inputs, [Controls.ATTACK, Controls.LEFT | Controls.DODGE, 0, Controls.RIGHT | Controls.JUMP])
+	if inputs.seats[2].move_axis() > -0.5 or inputs.seats[0].move_axis() != 0.0:
+		_fail("Stick motion must affect only its owner's movement")
+	inputs.feed(_key(KEY_L), true)
+	if inputs.lineup() != [0, 2, 3] or inputs.seats[3].source != Controls.WASD:
+		_fail("Leaving must free one slot without moving anyone else")
+
+
+func _check_swaps() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_key(KEY_C), true)
+	inputs.feed(_button(2, JOY_BUTTON_RIGHT_SHOULDER, true), true)
+	inputs.feed(_button(3, JOY_BUTTON_A, true), true)
+	if inputs.lineup() != [0, 1, 2, 3] or inputs.seats[1].source != Controls.CPU:
+		_fail("A single player can fill seats with CPU from either layout")
+	if inputs.seats[3].source != 3:
+		_fail("Pad A should join as a human")
+	inputs.disconnect_pad(3)
+	if inputs.seats[3].source != Controls.CPU or inputs.lineup().size() != 4:
+		_fail("Disconnect must not remove a seat")
+	inputs.feed(_key(KEY_LEFT), false, true)
+	inputs.feed(_button(3, JOY_BUTTON_X, true), false, true)
+	if inputs.seats[3].source != 3:
+		_fail("Returning pad must reclaim its previous CPU seat even if selection moved")
+	inputs.disconnect_pad(3)
+	inputs.feed(_key(KEY_K), false, true)
+	if inputs.seats[3].source != Controls.ARROWS:
+		_fail("Unbound controls can claim the disconnected seat in pause")
+	inputs.feed(_button(8, JOY_BUTTON_DPAD_RIGHT, true), false, true)
+	inputs.feed(_button(8, JOY_BUTTON_A, true), false, true)
+	if inputs.seats[0].source != Controls.WASD:
+		_fail("Another device must never evict an active player")
+	inputs.feed(_key(KEY_G), false, true)
+	inputs.feed(_button(8, JOY_BUTTON_X, true), false, true)
+	if inputs.seats[0].source != 8 or inputs.seats[3].source != Controls.ARROWS:
+		_fail("Turning a person into a CPU and back must preserve neighbors")
+
+
+func _key(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	return event
+
+
+func _button(device: int, code: JoyButton, down: bool) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.device = device
+	event.button_index = code
+	event.pressed = down
+	return event
+
+
+func _expect_masks(inputs: Controls, expected: Array) -> void:
+	for i: int in expected.size():
+		if inputs.seats[i].held != expected[i]:
+			_fail("Cross-talk or missing command on P%d" % (i + 1))
+
+
+func _fail(reason: String) -> void:
+	failures += 1
+	push_error(reason)

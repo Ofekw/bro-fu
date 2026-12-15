@@ -1,0 +1,100 @@
+extends Node2D
+
+const INK := Color("080916")
+const PAPER := Color("f0f7ff")
+const MUTED := Color("96a6c1")
+const GOLD := Color("ffd15a")
+const MINT := Color("4dfbd6")
+const ROSE := Color("ff5c80")
+const PAINT := [MINT, ROSE, Color("69b8ff"), Color("ffbc46")]
+const FAMILY_INK := [PAPER, Color("ffda55"), Color("f87df9"), Color("ff9559"), Color("51edec"),
+	Color("cdff65"), Color("80fbc2"), Color("92a2ff"), Color("ff709b")]
+const LEFT := HORIZONTAL_ALIGNMENT_LEFT
+const MID := HORIZONTAL_ALIGNMENT_CENTER
+const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
+
+# A tiny bespoke punch-card alphabet. Five columns per glyph, seven rows.
+const GLYPHS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?-+:/<>.[]'|#=,()"
+const ROWS := [
+	"0e11111f111111", "1e11111e11111e", "0f10101010100f", "1e11111111111e",
+	"1f10101e10101f", "1f10101e101010", "0f10101311110f", "1111111f111111",
+	"1f04040404041f", "0702020202120c", "11121418141211", "1010101010101f",
+	"111b1515111111", "11191915131311", "0e11111111110e", "1e11111e101010",
+	"0e11111115120d", "1e11111e141211", "0f10100e01011e", "1f040404040404",
+	"1111111111110e", "11111111110a04", "1111111515150a", "11110a040a1111",
+	"11110a04040404", "1f01020408101f", "0e11131519110e", "040c040404040e",
+	"1e01010e10101f", "1e01010601011e", "021212121f0202", "1f10101e01011e",
+	"0e10101e11110e", "1f010204040404", "0e11110e11110e", "0e11110f01010e",
+	"04040404040004", "0e110106040004", "0000001f000000", "0004041f040400",
+	"00040000000400", "01010204081010", "01020408040201", "10080402040810",
+	"00000000000606", "0e08080808080e", "0e02020202020e", "04040800000000",
+	"04040404040404", "000a1f0a1f0a00", "00001f001f0000", "00000000040408",
+	"02040808080402", "08040202020408",
+]
+
+static var _letters: ImageTexture
+static var _glow: ImageTexture
+
+
+func _init() -> void:
+	if _letters:
+		return
+	var sheet := Image.create(GLYPHS.length() * 6, 8, false, Image.FORMAT_RGBA8)
+	for i: int in GLYPHS.length():
+		for y: int in 7:
+			var mask := String(ROWS[i]).substr(y * 2, 2).hex_to_int()
+			for x: int in 5:
+				if mask & (16 >> x):
+					sheet.set_pixel(i * 6 + x, y, Color.WHITE)
+	_letters = ImageTexture.create_from_image(sheet)
+	var disc := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y: int in 128:
+		for x: int in 128:
+			var k := maxf(0, 1.0 - Vector2(x - 64, y - 64).length() / 64.0)
+			disc.set_pixel(x, y, Color(1.0, 1.0, 1.0, k * k))
+	_glow = ImageTexture.create_from_image(disc)
+
+
+func box(x: float, y: float, w: float, h: float, color: Color) -> void:
+	draw_rect(Rect2(roundf(x), roundf(y), roundf(w), roundf(h)), color)
+
+
+func halo(point: Vector2, radius: float, color: Color) -> void:
+	var size := Vector2.ONE * radius
+	draw_texture_rect(_glow, Rect2(point - size, size * 2), false, color)
+
+
+func plate(x: float, y: float, w: float, h: float, c: Color, cut := 6.0) -> void:
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(x, y + cut), Vector2(x + cut, y), Vector2(x + w, y),
+		Vector2(x + w, y + h - cut), Vector2(x + w - cut, y + h), Vector2(x, y + h),
+	]), c)
+
+
+func text(line: String, x: float, y: float, size: int, color: Color, align := LEFT) -> void:
+	var width := (line.length() * 6 - 1) * size
+	if align == MID:
+		x -= width * 0.5
+	elif align == RIGHT:
+		x -= width
+	var rect := Rect2(roundf(x), roundf(y), size * 5, size * 7)
+	for letter: String in line:
+		var glyph := GLYPHS.find(letter)
+		if glyph >= 0:
+			draw_texture_rect_region(_letters, rect, Rect2(glyph * 6, 0, 5, 7), color)
+		rect.position.x += size * 6
+
+
+func ring(point: Vector2, radius: float, color: Color, width := 2.0) -> void:
+	draw_arc(point, radius, 0, TAU, 24, color, width)
+
+
+func kite(at: Vector2, r: float, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([
+		at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0),
+	]), color)
+
+
+func cross_at(point: Vector2, r: float, c: Color) -> void:
+	box(point.x - r, point.y - 1, r * 2, 2, c)
+	box(point.x - 1, point.y - r, 2, r * 2, c)

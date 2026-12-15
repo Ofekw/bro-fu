@@ -1,0 +1,148 @@
+extends Node2D
+
+const Controls = preload("res://game/controls.gd")
+const Cpu = preload("res://game/cpu.gd")
+const Field = preload("res://game/field.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Hud = preload("res://game/hud.gd")
+const Series = preload("res://game/series.gd")
+const Sound = preload("res://game/sound.gd")
+
+var controls := Controls.new()
+var series: Series
+var mode := Series.Mode.LAST
+var next_seed := randi_range(0, 999999)
+var paused := false
+var muted := false
+var notice := ""
+var notice_time := 0.0
+var _brains: Array[Cpu] = []
+var field: Field
+var hud: Hud
+var _sound: Sound
+var _start_guard := 0.0
+
+
+func _ready() -> void:
+	Input.joy_connection_changed.connect(_pad_changed)
+	if DisplayServer.get_name() != "headless":
+		field = Field.new()
+		add_child(field)
+		field.show_match(null)
+		hud = Hud.new()
+		add_child(hud)
+		_sound = Sound.new()
+		add_child(_sound)
+
+
+func _input(event: InputEvent) -> void:
+	var cue := controls.feed(event, series == null, paused)
+	if _sound and cue != Controls.Cue.NONE:
+		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
+	match cue:
+		Controls.Cue.MODE:
+			mode = Series.Mode.SLAYER if mode == Series.Mode.LAST else Series.Mode.LAST
+		Controls.Cue.START:
+			if series and _start_guard > 0.0:
+				return
+			if series and not paused:
+				if series.phase == Series.Phase.DONE and series.clock < 0.38:
+					return
+				if series.phase == Series.Phase.READY and series.clock < 0.18:
+					return
+			_start_guard = 0.18
+			if paused:
+				_set_pause(false)
+			elif not series or series.phase == Series.Phase.DONE:
+				_start()
+			elif series.phase == Series.Phase.RESULT:
+				series.advance_result()
+			else:
+				_set_pause(true)
+		Controls.Cue.BACK:
+			_start_guard = 0.0
+			if series and (paused or series.phase == Series.Phase.DONE):
+				series = null
+				if field:
+					field.show_match(null)
+				_set_pause(false)
+			elif series:
+				_set_pause(true)
+		Controls.Cue.FULLSCREEN:
+			var window := get_window()
+			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		Controls.Cue.SOUND:
+			muted = not muted
+			AudioServer.set_bus_mute(0, muted)
+			_note("SOUND OFF" if muted else "SOUND ON")
+		Controls.Cue.NEED_DEVICE:
+			_note("UNUSED F / K / PAD X TO TAKE THIS SEAT")
+		Controls.Cue.OCCUPIED:
+			_note("OWNER CAN YIELD WITH G / L / PAD B")
+		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
+			notice_time = 0.0
+
+
+func _start() -> void:
+	if controls.lineup().size() < 2:
+		_note("ADD A RIVAL WITH C / PAD RB")
+		return
+	controls.clear_actions()
+	series = Series.new(controls, next_seed, mode)
+	if field:
+		field.show_match(series)
+		series.event.connect(_sound.event)
+	_brains.clear()
+	for i: int in 4:
+		_brains.append(Cpu.new(next_seed, i))
+	next_seed = randi_range(0, 999999)
+	notice_time = 0.0
+
+
+func _set_pause(on: bool) -> void:
+	paused = on
+	controls.clear_actions()
+	notice_time = 0.0
+	if on and controls.cursor not in series.players:
+		controls.cursor = series.players[0]
+
+
+func _pad_changed(device: int, connected: bool) -> void:
+	if not connected and controls.disconnect_pad(device):
+		if series and series.phase != Series.Phase.DONE:
+			_set_pause(true)
+		_note("PAD LOST  /  CPU COVERING P%d" % (controls.cursor + 1))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and controls:
+		controls.release_all()
+		if series and series.phase != Series.Phase.DONE:
+			_set_pause(true)
+
+
+func _note(text: String) -> void:
+	notice = text
+	notice_time = 2.2
+
+
+func _physics_process(dt: float) -> void:
+	tick(dt)
+
+
+func tick(dt: float) -> void:
+	_start_guard = maxf(0.0, _start_guard - dt)
+	notice_time = maxf(0.0, notice_time - dt)
+	if series and not paused:
+		if series.phase == Series.Phase.PLAY:
+			for body: Fighter in series.fighters:
+				var seat := controls.seats[body.id]
+				if body.hp > 0 and seat.source == Controls.CPU:
+					_brains[body.id].drive(dt, series, body, seat)
+		series.step(dt)
+	controls.end_tick()
+	if field:
+		if not paused:
+			field.tick(dt)
+			_sound.music(dt, series != null)
+		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

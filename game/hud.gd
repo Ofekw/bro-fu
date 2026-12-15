@@ -1,0 +1,271 @@
+extends "res://game/crew.gd"
+
+const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Series = preload("res://game/series.gd")
+const PANEL := Color("101427f5")
+const STEEL := Color("303959")
+const TEAM := ["AM", "PM"]
+const LETTERS := [
+	["1111110", "1111111", "1100011", "1100011", "1111110", "1100011", "1100011", "1111111", "1111110"],
+	["1111110", "1111111", "1100011", "1100011", "1111110", "1111100", "1101110", "1100111", "1100011"],
+	["0111110", "1111111", "1100011", "1100011", "1100011", "1100011", "1100011", "1111111", "0111110"],
+	["0000", "0000", "0000", "1111", "1111", "0000", "0000", "0000", "0000"],
+	["1111111", "1111111", "1100000", "1100000", "1111110", "1111110", "1100000", "1100000", "1100000"],
+	["1100011", "1100011", "1100011", "1100011", "1100011", "1100011", "1100011", "1111111", "0111110"],
+]
+
+var controls: Controls
+var series: Series
+var paused := false
+var mode: Series.Mode
+var notice := ""
+var time := 0.0
+
+
+func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
+	time += dt
+	controls = inputs
+	series = game
+	mode = rules
+	paused = frozen
+	notice = message
+	queue_redraw()
+
+
+func _draw() -> void:
+	if not controls:
+		return
+	if series:
+		_scoreboard()
+		if not paused:
+			_callouts()
+	if paused or not series:
+		_desk()
+	if not notice.is_empty():
+		var w := notice.length() * 12 + 34
+		plate(640 - w * 0.5, 92, w, 36, GOLD)
+		text(notice, 640, 103, 2, INK, MID)
+
+
+func _logo() -> void:
+	halo(Vector2(680, 95), 315, Color("f2346326"))
+	for i: int in 3:
+		box(316 - i * 27, 79 + 11 * i, 60 + 19 * i, 5, Color("40bfb9"))
+		box(925 + i * 6, 79 + 11 * i, 94 - 19 * i, 5, Color("ef4467"))
+	for layer: int in [2, 1, 0]:
+		var start := 374
+		for i: int in LETTERS.size():
+			var glyph: Array = LETTERS[i]
+			for y: int in 9:
+				var row: String = glyph[y]
+				var frost := PAPER.lerp(Color("7ce1d6"), pow(y / 8.0, 3))
+				var fire := Color("ff8751").lerp(Color("ff285e"), y / 8.0)
+				var color := frost if i < 3 else fire
+				if i == 3:
+					color = GOLD
+				if layer == 1:
+					color = Color("275278") if i < 3 else Color("8b244b")
+				for x: int in row.length():
+					if row[x] == "1":
+						var a := start + x * 12 - y * 2
+						var b := 35 + y * 11
+						if layer == 2:
+							box(a - 7, b - 7, 26, 34, INK)
+						else:
+							box(a, b + layer * 8, 13, 11, color)
+			start += (glyph[0].length() + 1) * 12
+	plate(513, 140, 254, 39, INK, 10)
+	plate(517, 143, 246, 33, GOLD, 8)
+	text("NIGHT SHIFT", 640, 149, 3, INK, MID)
+
+
+func _desk() -> void:
+	var n := controls.lineup().size()
+	box(0, 0, 1280, 720, Color("070819cb") if paused else Color("06081757"))
+	if paused:
+		text("ON BREAK", 640, 113, 7, PAPER, MID)
+		text("SELECT A CPU SEAT. JOIN WITH AN UNUSED DEVICE.", 640, 197, 2, MINT, MID)
+		text("YIELD YOUR SEAT TO CPU WITH G / L / PAD B.", 640, 227, 2, MUTED, MID)
+	else:
+		_logo()
+		var survival := mode == Series.Mode.LAST
+		plate(341, 199, 594, 38, INK, 9)
+		plate(344 if survival else 643, 202, 293, 32, MINT, 7)
+		text("LAST MAN STANDING", 491, 211, 2, INK if survival else MUTED, MID)
+		text("SLAYER", 789, 211, 2, MUTED if survival else INK, MID)
+		text("TAB / Y", 318, 211, 2, GOLD, RIGHT)
+		text("MODE", 960, 211, 2, GOLD)
+		var rules := "LAST SIDE ALIVE SCORES. FIRST TO 4." if survival else "MOST TOTAL KOS AFTER 7 MAPS."
+		text("ONE LIFE  /  " + rules, 640, 250, 2, PAPER, MID)
+	for i: int in 4:
+		_pass(143 + i * 252, 286, i, n == 4)
+	plate(116, 439, 1048, 37, INK)
+	if paused:
+		text("SELECT  LEFT / RIGHT    TAKE  F / K / PAD A OR X    LOBBY  ESC / BACK", 640, 451, 2, PAPER, MID)
+	else:
+		text("JOIN  F / K / PAD A OR X     SELECT  < >     CPU  C / RB     LEAVE  G / L / B", 640, 451, 2, PAPER, MID)
+	_controls()
+	var lineup := "2-4 PLAYERS"
+	match n:
+		2: lineup = "DUEL"
+		3: lineup = "FREE FOR ALL"
+		4: lineup = "2V2   AM 1+3 VS PM 2+4"
+	var action := "RESUME" if paused else "START  /  " + lineup
+	if n < 2:
+		action = "JOIN OR ADD CPU"
+	plate(339, 633, 602, 50, INK, 10)
+	plate(344, 633, 592, 44, GOLD if n >= 2 else PAPER, 10)
+	text("ENTER / START    " + action, 640, 648, 2, INK, MID)
+	text("F11  FULLSCREEN      M  SOUND", 640, 698, 1, MUTED, MID)
+
+
+func _pass(x: int, y: int, id: int, teams: bool) -> void:
+	var active := controls.cursor == id
+	var seat := controls.seats[id]
+	var joined := seat.source != Controls.EMPTY
+	var c: Color = PAINT[id]
+	var edge := c if joined else STEEL
+	plate(x, y + 5, 237, 138, Color("060918a0"), 11)
+	plate(x, y, 237, 138, GOLD if active else edge, 11)
+	plate(x + 3, y + 3, 231, 132, PANEL, 9)
+	box(x + 12, y + 11, 6, 116, c if joined else STEEL)
+	if active:
+		kite(Vector2(x + 120, y), 7, GOLD)
+	halo(Vector2(x + 67, y + 71), 75, Color(c, 0.28 if joined else 0.11))
+	var lift := 3 if int(time * 3 + id) % 2 == 0 else 0
+	var pose := Pose.CAST if joined and lift == 0 else Pose.IDLE
+	worker(Vector2(x + 63, y + 101 - lift), id, 0, 1.0, pose, 4)
+	if not joined:
+		box(x + 21, y + 20, 81, 94, Color("10142780"))
+	text("P%d" % (id + 1), x + 110, y + 22, 4, c)
+	if teams:
+		text(TEAM[id % 2], x + 216, y + 29, 2, PAINT[id % 2], RIGHT)
+	text(seat.label(), x + 110, y + 65, 2, PAPER if joined else MUTED)
+	var status := "READY" if joined else "JOIN"
+	if paused:
+		status = "COVER" if seat.source == Controls.CPU else "IN PLAY" if joined else "LOCKED"
+	text(status, x + 110, y + 94, 2, c if joined else MUTED)
+	for i: int in 14:
+		box(x + 110 + i * 7, y + 119, 2 if (i + id) % 3 else 5, 6, edge)
+
+
+func _controls() -> void:
+	plate(214, 492, 852, 123, Color("0c1023ee"), 8)
+	var columns := [297, 444, 592, 715, 833, 978]
+	var keys := [
+		["INPUT", "MOVE", "JUMP X2", "DROP", "ATTACK", "DASH"],
+		["WASD", "A D", "W", "S", "F", "G"],
+		["ARROWS", "< >", "UP", "DOWN", "K", "L"],
+		["PAD", "STICK/DPAD", "A", "DOWN", "X", "B"],
+	]
+	for row: int in 4:
+		for col: int in 6:
+			text(keys[row][col], columns[col], 503 + row * 22, 2, MUTED if row == 0 else PAPER, MID)
+	text("JUMP AT WALLS  /  HOLD ATTACK  /  DASH THROUGH HITS TO ABSORB", 640, 592, 2, MINT, MID)
+
+
+func _scoreboard() -> void:
+	var actors := series.fighters
+	var n := actors.size()
+	var center := 640
+	if n == 4:
+		for i: int in 4:
+			_health(actors[i], [12, 854, 222, 1064][i])
+		_score(432, 0)
+		_score(754, 1)
+	elif n == 3:
+		center = 155
+		for i: int in 3:
+			_health(actors[i], 294 + 326 * i)
+			_score(504 + 326 * i, actors[i].id)
+	else:
+		_health(actors[0], 18)
+		_health(actors[1], 1058)
+		_score(228, actors[0].id)
+		_score(958, actors[1].id)
+	var slayer := mode == Series.Mode.SLAYER
+	plate(center - 112, 11, 224, 52, PANEL, 8)
+	text("SLAYER" if slayer else "LAST MAN STANDING", center, 19, 2, PAPER, MID)
+	var counter := "MAP  %02d" % series.map
+	counter += " / 07" if slayer else "   TO 4"
+	text(counter, center, 41, 2, GOLD, MID)
+
+
+func _score(x: int, id: int) -> void:
+	var color: Color = PAINT[id]
+	var what: String = TEAM[id] if series.players.size() == 4 else "KO" if mode == Series.Mode.SLAYER else "PT"
+	plate(x, 11, 94, 52, color, 8)
+	text(what, x + 10, 31, 2, INK)
+	text(str(series.scores[id]), x + 65, 23, 4, INK, MID)
+
+
+func _health(body: Fighter, x: int) -> void:
+	var color: Color = PAINT[body.id]
+	var alive := body.hp > 0
+	var cpu := controls.seats[body.id].source == Controls.CPU
+	plate(x, 11, 204, 52, PANEL, 8)
+	plate(x + 4, 15, 39, 44, color if alive else STEEL)
+	text("P%d" % (body.id + 1), x + 23, 30, 2, INK if alive else MUTED, MID)
+	var title: String = Powers.HEROES[Powers.family(body.power)] if alive else "OUT"
+	text(title, x + 52, 21, 2, PAPER if alive else MUTED)
+	if cpu:
+		text("CPU", x + 197, 21, 2, color, RIGHT)
+	for i: int in Fighter.FULL_HP:
+		box(x + 52 + i * 29, 43, 26, 9, color if body.hp > i else STEEL)
+	if body.power and alive:
+		var traits := "%s / %s" % [Powers.PATTERNS[Powers.pattern(body.power)], Powers.EFFECTS[Powers.effect(body.power)]]
+		plate(x + 13, 64, 178, 22, Color("080918dd"), 4)
+		text(traits, x + 102, 68, 2, FAMILY_INK[Powers.family(body.power)], MID)
+
+
+func _side(id: int) -> String:
+	return TEAM[id] if series.players.size() == 4 else "P%d" % (id + 1)
+
+
+func _callouts() -> void:
+	match series.phase:
+		Series.Phase.READY:
+			var title: String = ["DUEL", "FREE FOR ALL", "2V2   AM VS PM"][series.players.size() - 2]
+			plate(472, 99, 336, 70, PANEL)
+			text(title, 640, 111, 3, PAPER, MID)
+			text("MAP %02d   /   CLOCK IN" % series.map, 640, 143, 2, GOLD, MID)
+		Series.Phase.PLAY:
+			if series.elapsed < 0.28:
+				text("GO!", 640, 110, 6, GOLD, MID)
+			if series.elapsed > Series.WARNING:
+				var label := "LAST STAND  /  %02d" % ceili(Series.BLACKOUT - series.elapsed)
+				if series.elapsed >= Series.BLACKOUT:
+					label = "BLACKOUT  /  NO GUARD"
+				plate(482, 683, 316, 28, ROSE)
+				text(label, 640, 690, 2, INK, MID)
+		Series.Phase.RESULT:
+			if series.clock > 0.38:
+				var side := series.round_winner
+				var tagline := "CLOCKED OUT" if side < 0 else _side(side) + " SURVIVES"
+				var tally := "NO POINT" if mode == Series.Mode.LAST and side < 0 else _tally()
+				_slab(tagline, tally, GOLD if side < 0 else PAINT[side])
+		Series.Phase.DONE:
+			box(0, 90, 1280, 630, Color("060714bd"))
+			var win := series.winner
+			var title := "DRAW" if win < 0 else _side(win) + " WINS"
+			text("SHIFT OVER", 640, 213, 3, MUTED, MID)
+			_slab(title, _tally(), GOLD if win < 0 else PAINT[win])
+			plate(356, 456, 568, 52, GOLD, 9)
+			text("ENTER / START   REMATCH", 640, 472, 3, INK, MID)
+			text("ESC / BACK   LOBBY", 640, 538, 2, PAPER, MID)
+
+
+func _tally() -> String:
+	var items := PackedStringArray()
+	for id: int in series.sides:
+		items.append("%s %d" % [_side(id), series.scores[id]])
+	return "    ".join(items)
+
+
+func _slab(title: String, sub: String, color: Color) -> void:
+	var w := maxf(421, title.length() * 30 + 60)
+	plate(640 - w * 0.5, 285, w, 113, PANEL, 11)
+	box(665 - w * 0.5, 285, w - 50, 4, color)
+	text(title, 640, 308, 5, color, MID)
+	text(sub, 640, 365, 2, PAPER, MID)
