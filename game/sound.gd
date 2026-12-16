@@ -158,6 +158,9 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 	match kind:
 		&"jump", &"flip", &"kick": sound(&"jump", -22, 1.35 if kind == &"kick" else 1.0)
 		&"pickup": sound(&"in", -13, 0.83 + Powers.family(value) * 0.07)
+		&"ammo": sound(&"quick", -17, 0.92)
+		&"return": sound(&"in", -16, 1.23)
+		&"world": sound(&"bell", -12, 0.72 if value else 0.48)
 		&"cast": sound(CAST_KEYS[Powers.family(value)], -21, 0.74 if value == 0 else 1.0)
 		&"dash": sound(&"dash", -16)
 		&"absorb", &"perfect":

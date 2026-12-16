@@ -8,6 +8,9 @@ const Powers = preload("res://game/powers.gd")
 
 
 func _initialize() -> void:
+	if not _custom_pools():
+		quit(1)
+		return
 	# A counter should still take a short step, not amplify the incoming shove.
 	var step := _counter_distance(57) - _counter_distance(0) # Fan / Pull vs Temp.
 	if step < 8 or step > 24:
@@ -21,8 +24,10 @@ func _initialize() -> void:
 			quit(1)
 			return
 	var reached := {}
+	var suits := Arena.Rules.new()
+	suits.first = Arena.Rules.First.SUIT
 	for key: int in Powers.COUNT:
-		var arena := Arena.new(key, 4)
+		var arena := Arena.new(key, 4, suits)
 		var pad := arena.pickups[0]
 		for id: int in [0, 2]:
 			if pad.pos.distance_to(arena.spawns[id]) != pad.pos.distance_to(arena.spawns[id + 1]):
@@ -55,9 +60,42 @@ func _initialize() -> void:
 	quit()
 
 
+func _custom_pools() -> bool:
+	var mix := Arena.Rules.new()
+	var pair := Arena.Rules.new()
+	pair.first = Arena.Rules.First.SUIT
+	pair.forms = 3
+	var suits := [0, 0]
+	var ready := [0, 0, 0, 0, 0, 0, 0, 0]
+	var worlds := [[0, 0], [0, 0, 0, 0]]
+	for key: int in Powers.COUNT:
+		var ref := Arena.new(key, 4, pair)
+		var offer := ref.special()
+		if Powers.family(offer.power) not in [1, 2]:
+			push_error("Disabled suit in the first offer")
+			return false
+		suits[Powers.family(offer.power) - 1] += 1
+		for tally: Array in worlds:
+			mix.worlds = (1 << tally.size()) - 1
+			var arena := Arena.new(key, 4, mix)
+			var item := arena.special()
+			if ref.spawns != arena.spawns or ref.lift.pos != arena.lift.pos or offer.pos != item.pos:
+				push_error("A pool change must not move starts, lifts or the opening prize")
+				return false
+			if item.world:
+				tally[item.world - 1] += 1
+			elif tally.size() == 2:
+				ready[Powers.family(item.power) - 1] += 1
+	print("First offers over 240 seeds: pair ", suits, " / mix ", ready, " / worlds ", worlds)
+	if suits.min() < 100 or ready.min() < 12 or worlds[0].min() < 16 or worlds[1].min() < 6:
+		push_error("Filtering and mixing should not starve an enabled suit or world")
+		return false
+	return true
+
+
 func _counter_distance(power: int) -> float:
 	var arena := Arena.new(108, 2)
-	var start := Vector2(512, Arena.FLOOR_Y)
+	var start := arena.floor_panel.pos - Vector2(128, 0)
 	var body := Fighter.new(0, 0, start, arena)
 	body.shielded = true
 	body.power = power
@@ -80,15 +118,17 @@ func _orbit_drift(power: int) -> float:
 	Cast.fire(body, pulses)
 	for tick: int in 42:
 		pulses[0].advance(1.0 / 60, arena)
-	return body.aim.cross(Arena.delta(body.center(), pulses[0].pos))
+	return body.aim.cross(arena.delta(body.center(), pulses[0].pos))
 
 
 func _rosters() -> bool:
 	var trios := {}
 	var pairs := {}
+	var suits := Arena.Rules.new()
+	suits.worlds = 0
 	for key: int in 2048:
-		var pad := Arena.new(key, 4).pickups[0]
-		var replay := Arena.new(key, 4).pickups[0]
+		var pad := Arena.new(key, 4, suits).pickups[0]
+		var replay := Arena.new(key, 4, suits).pickups[0]
 		var families: Array[int] = []
 		var patterns := {}
 		var effects := {}
@@ -117,7 +157,10 @@ func _rosters() -> bool:
 func _play_cast(power: int, expected: Fighter.Hit) -> Array:
 	# Run beneath a rival on a high roof, or shoot one on the same floor.
 	# Compare occupied space over time, never the names, IDs, tints or modifiers.
-	var arena := Arena.new(108, 4)
+	var rules := Arena.Rules.new()
+	rules.ammo = 1
+	rules.wide = false
+	var arena := Arena.new(108, 4, rules)
 	var source := Fighter.new(0, 0, Vector2(504, Arena.FLOOR_Y), arena)
 	var point := arena.spawns[2] if expected == Fighter.Hit.NONE else Vector2(768, Arena.FLOOR_Y)
 	var target := Fighter.new(1, 1, point, arena)

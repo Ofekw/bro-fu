@@ -2,7 +2,7 @@
 
 One vacancy, four superheroes, no paid time off. A single-screen local PvP platform game for Windows x64, built with Godot 4.8 and typed GDScript. The pixel art, synth sounds, heroes and rooftop arenas are original and generated in the game. Expect exaggerated pixel blood and flying robot parts.
 
-**One shot each. One clean hit knocks you out.** Aim independently of movement. The first prize buys one shield; after that, fight over reloads. Run off either edge or fall through the city and come back on the opposite side. Shots wrap too.
+**Five shots each. One clean hit knocks you out.** Aim independently of movement. Run off either edge or fall through the city and come back on the opposite side. Shots wrap too. Two blue caches supply ammo. One roaming special offers superhero suits, a shield or a temporary rule for the whole city.
 
 ## Clock in
 
@@ -16,29 +16,40 @@ Choose a seat with **A/D** or **D-pad Left/Right**. The stick moves your fighter
 
 | Controls | Move | Jump | Drop through | Aim | Shoot | Dash |
 |---|---|---|---|---|---|---|
-| Keyboard + mouse | A / D | W | S | Mouse | Left click | G or Shift |
+| Keyboard + mouse | A / D | W | S | Mouse | Left click | Space (also G or Shift) |
 | Gamepad | Left stick / D-pad | A | Down | Right stick | RT / R2 or X | B |
 
 Pad buttons use Xbox positions: south jumps, east dashes and west is an alternate shot. Push the left stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. D-pad Left or Right overrides the stick until released.
 
 In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; a returning player gets their old seat first if still CPU-controlled. If the controller reconnects as a new device, select the seat manually. Switching pilots clears queued inputs but keeps the same fighter, team and score.
 
+## House rules
+
+Press **O / pad LB** in the lobby. Change tabs with **Tab / RB** or **Q / LB**. Use the arrows, WASD or D-pad to select a row and change its value. **R / X** resets the draft, **Esc / B** cancels it and **Enter / A** saves locally for future matches. The Windows file is `%APPDATA%\BroFuNightShift\house-rules.cfg`.
+
+**Match** sets starting shots (1-9, also your cap), starting suit and shield, Wide or Compact roofs, Glide or Classic dash, wall grip and optional timed Slayer. Starting gear is the same for everyone and independent of pickup pools. Wide adds an extra rooftop route and 25% more space on each axis.
+
+**Pickups** sets cache amount, both refill clocks, the prize shield, opening order and world duration. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off and disable Prize Shield for a caches-only match.
+
+**Low Gravity** gives extra hang time. **High Gravity** pulls harder; use both jumps. **Flip World** pulls you onto roof undersides and you jump down, but the mouse and right stick still point where you aim. **Rush Hour** speeds up running by 30%. **Slow Mail** halves shot travel speed, not firing recovery. Only one world can run at a time; the special doesn't recharge until the rule expires.
+
 ## Make it count
 
 **Aim the colored crosshair.** Your mouse points from your fighter toward the cursor. On a pad, aim with the right stick, then let it center to keep your last direction. There's no auto-aim. Lead a moving rival or point out of the arena for a wrap shot. The center is open when empty. A diamond means you have a shot; its center turns white when ready.
 
-**Click or squeeze once.** You start each map unshielded with one straight Temp shot. Even a multi-pulse attack spends just that one shot. Release and press again after reloading. Holding fire or pressing while empty won't spend the next charge.
+**Click or squeeze once per volley.** Even a multi-pulse attack spends just one shot. Wait for the white center before the next press. Holding fire or pressing while empty won't spend the next charge.
 
-**Chase the one prize.** The first gold **SHIELD** charges in the middle. It gives one hit of protection, a new form and a full shot, never two. Look for the gold shield next to the owner's number in a crowd. It breaks into sparks instead of a KO. The brief flash protects you from simultaneous hits. After that a new shot is lethal, but the rest of the shield-breaking attack can't finish you off, even on its return.
+**Chase the one prize.** The center special opens after 1.35 seconds. By default a suit comes with full ammo; the first suit also has the map's only gold pickup shield. If suits are disabled, the shield can appear on its own. Look for the gold shield next to its owner's number. Shields don't stack. The brief flash protects against simultaneous hits. A new shot can then knock you out, but the rest of the shield-breaking volley can't, even on its return.
 
-**Missed?** Race to **+SHOT**. The prize visits opposite rooftops before returning to the middle. Only an empty fighter can take it. You get a new form and one shot, not another shield. The strip fills in five seconds. If everyone runs dry, it jumps to the last 0.85 seconds: watch the mint arrows close in. Shots already in flight are still dangerous. There's no passive reload. The route moves to the center roofs when the grid closes.
+**Need ammo?** Each blue cache gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again. There's no passive reload. Watch for returning shots even when everyone is empty.
 
-**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. If you were empty, a gold plus flashes in your sight as you earn a shot. A regular white-ring block still stops the pulse, even for someone behind you. If two guards meet the same hit at the same point, the newer dash takes it.
+**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. Below capacity, earn one shot per incoming volley, even if you catch all three pulses of a Fan. A regular white-ring block still stops the pulse, even for someone behind you. Glide coasts briefly after the guard ends. Hold forward to run or reverse to brake immediately.
 
-## One life per map
+## Winning a shift
 
 - Two seats duel. Three play free-for-all, rotating through the high left roof, high right roof and lower bridge each map. All three starts are equally far from the opening prize. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
 - The last side standing ends the map. Eliminations on the same tick count together. **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid awards no kills. In 2v2 Slayer, **KO BY P1** on your card means P1 scored, even if their cast landed after they went out. A grid KO just says **OUT**.
+- **Timed Slayer:** Set Slayer Respawn to a delay instead of Off. Each map then lasts the chosen 15-60 seconds. No closing grid. Come back away from other players with your starting gear. A white arc protects your first 0.7 seconds, ending as soon as you shoot. KOs still count across all seven maps.
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
 - Each round opens a new mirrored map. A district can appear twice in a row, never three times. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The six-digit seed at bottom right identifies the layout for that player count.
 - The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
@@ -47,7 +58,7 @@ The final timecard shows **total KOs across all seven maps** or **survival point
 
 When the two white lights meet, the strip turns gold and your shot diamond lights up for the last tenth of a second before **GO**. Tap Jump, Drop, Shoot or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
 
-Tap Jump for a short hop, hold to climb higher or jump again in the air. The striped posts on the low roofs are kick rails. Jumping from the roof beside one is still a normal jump. In midair, hold toward the rail and tap Jump to kick away. Hold toward it and press **Jump + Dash** for a diagonal escape, even from the floor.
+Tap Jump for a short hop, hold to climb higher or jump again in the air. To climb a striped post, hold toward it as you fall or press toward it again at its foot. You climb, hang, then slide down. Let go to drop, jump to kick away or dash out. Jump from the roof beside a post for a normal jump. Hold toward it and press **Jump + Dash** for a diagonal escape, even from the floor.
 
 Away from a rail, pressing Jump during a dash queues a hop or an available air jump for the exit. With a shot ready, tap Shoot in the ring to counter on the way out. A queued shot keeps the angle you picked, even through a wrap.
 
@@ -80,7 +91,9 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=2 --mode=last --seats=surge,surge,surge --seconds=38
 ```
 
-Use two to four comma-separated seats. `cpu` uses the shipping CPU. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU. The opening prize on seeds 0 through 239 covers every variant in order (try 0 for Heavy Spin Doc, 19 for Echo Skip Ad, 32 for Stack Spin Doc and 47 for Pincer Late Fee).
+Use two to four comma-separated seats. `cpu` uses the shipping CPU. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
+
+Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. The `forms` and `worlds` bit masks follow menu order; zero disables the pool.
 
 For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S` mean left, right, jump, fire, dash and drop; an empty button field releases everything. `--aim=frame:seat:x:y` sets an absolute 1280 by 720 mouse position for mixed P1, or right-stick components from -1 to 1 for a pad. Positive Y points down. Example: shoot diagonally across the arena with P1 and straight up with P2 on the first playable tick.
 

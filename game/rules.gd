@@ -1,0 +1,89 @@
+extends Resource
+
+const Powers = preload("res://game/powers.gd")
+
+enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW }
+enum First { MIX, SUIT, WORLD }
+const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "RUSH HOUR", "SLOW MAIL"]
+const WORLD_HINTS := [
+	"STANDARD ROOFTOP RULES.",
+	"LONGER HANG TIME. LEAD YOUR LANDINGS.",
+	"FALL FAST. DOUBLE JUMP FOR HIGH ROOFS.",
+	"FALL UP. JUMP DOWN. AIM AS USUAL.",
+	"EVERYONE RUNS 30 PERCENT FASTER.",
+	"ALL SHOTS MOVE AT HALF SPEED.",
+]
+const RANDOM_FORM := Powers.FAMILIES + 1
+const ALL_FORMS := (1 << Powers.FAMILIES) - 1
+const ALL_WORLDS := (1 << World.SLOW) - 1
+const TOGGLE := [false, true]
+const OPTIONS := {
+	&"ammo": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+	&"start_form": [0, 1, 2, 3, 4, 5, 6, 7, 8, RANDOM_FORM],
+	&"start_shield": TOGGLE,
+	&"respawn": [0, 1, 2, 3, 4, 5, 8],
+	&"seconds": [15, 20, 30, 45, 60],
+	&"wide": TOGGLE,
+	&"flow": TOGGLE,
+	&"climb": TOGGLE,
+	&"cache_amount": [1, 2, 3, 4, 5],
+	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
+	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
+	&"first": [First.MIX, First.SUIT, First.WORLD],
+	&"shield": TOGGLE,
+	&"duration": [4, 6, 8, 10, 12, 15],
+}
+
+@export var ammo := 5
+@export var start_form := 0
+@export var start_shield := false
+@export var respawn := 0
+@export var seconds := 30
+@export var wide := true
+@export var flow := true
+@export var climb := true
+@export var cache_amount := 2
+@export var cache_delay := 4
+@export var special_delay := 4
+@export var first := First.MIX
+@export var shield := true
+@export var duration := 8
+@export var forms := ALL_FORMS
+@export var worlds := ALL_WORLDS
+
+
+func starting_power(seed_key: int) -> int:
+	if not start_form:
+		return 0
+	var roll := posmod(seed_key + 79, Powers.COUNT)
+	if start_form == RANDOM_FORM:
+		return roll + 1
+	return roll - roll % Powers.FAMILIES + start_form
+
+
+func save_to(path: String) -> Error:
+	var file := ConfigFile.new()
+	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
+		file.set_value("rules", key, get(key))
+	return file.save(path)
+
+
+func accepts(key: StringName, value: Variant) -> bool:
+	if key == &"forms" or key == &"worlds":
+		var limit := ALL_FORMS if key == &"forms" else ALL_WORLDS
+		return value is int and value >= 0 and value <= limit
+	return OPTIONS.has(key) and typeof(value) == typeof(get(key)) and value in OPTIONS[key]
+
+
+func read_from(path: String) -> Error:
+	var file := ConfigFile.new()
+	var result := file.load(path)
+	if result != OK:
+		return result
+	# Validate the entire ticket before applying any of it.
+	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
+		if not accepts(key, file.get_value("rules", key, get(key))):
+			return ERR_INVALID_DATA
+	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
+		set(key, file.get_value("rules", key, get(key)))
+	return OK

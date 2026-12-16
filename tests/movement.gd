@@ -11,6 +11,9 @@ var failures := 0
 
 
 func _initialize() -> void:
+	_glide()
+	_grip()
+	_inverted_grip()
 	_wrap()
 	_held_wall()
 	_chord()
@@ -25,21 +28,106 @@ func _initialize() -> void:
 	quit(failures)
 
 
+func _glide() -> void:
+	for forward: int in [0, -1, 1]:
+		var lane := arena.floor_panel.pos
+		var start := lane - Vector2(128, 0)
+		body = Fighter.new(0, 0, start, arena)
+		seat = Controls.Seat.new()
+		seat.button(Controls.DODGE, true)
+		_step(11)
+		if body.dash <= 0 or body.pos.x - start.x < 156:
+			_fail("Glide should cover more ground during the same 11 guard ticks")
+		var last := body.pos.x
+		seat.button(Controls.RIGHT, forward > 0)
+		seat.button(Controls.LEFT, forward < 0)
+		_step(1)
+		if body.dash > 0:
+			_fail("The extra distance is not extra protection")
+		if forward < 0 and body.pos.x >= last:
+			_fail("A fresh reverse direction should brake on the first free tick")
+		for tick: int in 10:
+			var previous := body.velocity.x
+			_step(1)
+			if forward == 0 and (body.velocity.x > previous or (tick < 5 and body.velocity.x <= 0)):
+				_fail("Neutral glide must coast with decaying speed")
+				return
+			if forward > 0 and body.velocity.x < 320:
+				_fail("Holding toward the dash must blend into a run")
+		var distance := body.pos.x - start.x
+		if forward == 0 and (distance < 181 or distance > 199 or body.velocity.x != 0):
+			_fail("Neutral glide should stop within one short slide, moved %.1f" % distance)
+
+
+func _grip() -> void:
+	for side: int in [1, -1]:
+		var face := _face(side)
+		var into := Controls.LEFT if side == 1 else Controls.RIGHT
+		for y: int in [0, -16]:
+			body = Fighter.new(0, 0, face + Vector2(side * 30, y), arena)
+			seat = Controls.Seat.new()
+			seat.button(into, true)
+			_step(30)
+			if not body.ground or body.pos.y != face.y:
+				_fail("Walking or landing against a stripe must not start a climb")
+			seat.button(into, false)
+			_step(1)
+			seat.button(into, true)
+			_step(16)
+			if face.y - body.pos.y < 35:
+				_fail("A fresh steer into a rail should deliberately climb")
+		body = Fighter.new(0, 0, face, arena)
+		seat = Controls.Seat.new()
+		seat.button(into, true)
+		_step(20)
+		if body.ground or face.y - body.pos.y < 40:
+			_fail("Hold into stripes to climb the rail")
+		var height := body.pos.y
+		_step(24)
+		if body.pos.y <= height or body.pos.y >= face.y or body.velocity.y > 70:
+			_fail("A wall hold must turn into a slow downward slide")
+		_step(120)
+		if not body.ground or body.pos.y != face.y:
+			_fail("Holding into a wall can't restart the climb indefinitely")
+		body = Fighter.new(0, 0, face, arena)
+		_step(24)
+		seat.button(Controls.JUMP, true)
+		if _step(1) != Fighter.Move.KICK or body.velocity.x * side < 400:
+			_fail("A climbing pilot can kick away at once")
+
+
+func _inverted_grip() -> void:
+	arena.world = Arena.Rules.World.FLIP
+	arena.world_left = 4
+	for side: int in [-1, 1]:
+		var foot := _face(side)
+		body = Fighter.new(0, 0, foot, arena)
+		seat = Controls.Seat.new()
+		seat.motion(Vector2(-side, 0), false)
+		_step(16)
+		if not body.gripping or body.pos.y < foot.y + 60:
+			_fail("Inverted rails and stick input must climb down from the underside")
+		seat.button(Controls.JUMP, true)
+		if _step(1) != Fighter.Move.KICK or body.velocity.y < 600 or body.velocity.x * side < 400:
+			_fail("Inverted wall kick must launch down and away")
+	arena.world = Arena.Rules.World.NORMAL
+
+
 func _wrap() -> void:
 	for direction: int in [-1, 1]:
 		for dodge: bool in [false, true]:
-			var x := 1278 if direction > 0 else 2
-			body = Fighter.new(0, 0, Vector2(x, Arena.FLOOR_Y), arena)
+			var x := arena.width - 2.0 if direction > 0 else 2.0
+			body = Fighter.new(0, 0, Vector2(x, arena.floor_y), arena)
 			seat = Controls.Seat.new()
 			seat.button(Controls.RIGHT if direction > 0 else Controls.LEFT, true)
 			seat.button(Controls.DODGE, dodge)
 			_step(6)
-			var carried := body.pos.x if direction > 0 else Arena.WIDTH - body.pos.x
-			if carried < (72 if dodge else 22) or carried > 75 or not body.ground or body.wall:
+			var carried := body.pos.x if direction > 0 else arena.width - body.pos.x
+			if carried < (86 if dodge else 22) or carried > 90 or not body.ground or body.wall:
 				_fail("Run/dash through the edge must land on the opposite walk without a wall: %s" % body.pos)
 			if body.velocity.x * direction < (750 if dodge else 320):
 				_fail("A seam cannot cancel horizontal momentum")
-	body = Fighter.new(1, 1, Vector2(320, 670), arena)
+	body = Fighter.new(1, 1, Vector2(400, arena.floor_y + 20), arena)
 	seat = Controls.Seat.new()
 	body.velocity.y = 792
 	_step(5)
@@ -47,7 +135,7 @@ func _wrap() -> void:
 		_fail("An open bottom gap must carry a fall back through the sky")
 	body = Fighter.new(1, 1, Vector2(320, 108), arena)
 	seat.button(Controls.JUMP, true)
-	if _step(1) != Fighter.Move.FLIP or body.pos.y < 690 or body.velocity.y > -670 or body.air_jump:
+	if _step(1) != Fighter.Move.FLIP or body.pos.y < arena.bottom or body.velocity.y > -670 or body.air_jump:
 		_fail("An upward wrap should keep the jump, not award another one")
 
 
@@ -100,7 +188,7 @@ func _dash_jump() -> void:
 	for airborne: bool in [false, true]:
 		for held: bool in [false, true]:
 			for lead: int in 4:
-				var start := Vector2(300, 610) if airborne else Vector2(540, Arena.FLOOR_Y)
+				var start := Vector2(400, arena.floor_y - 40) if airborne else arena.floor_panel.pos - Vector2(100, 0)
 				body = Fighter.new(0, 0, start, arena)
 				seat = Controls.Seat.new()
 				seat.button(Controls.DODGE, true)
@@ -119,7 +207,7 @@ func _dash_jump() -> void:
 				if (held and rise < 60) or (not held and (rise < 10 or rise > 35)):
 					_fail("Jump height at dash exit must reflect tap versus hold")
 
-	body = Fighter.new(0, 0, Vector2(540, Arena.FLOOR_Y - 4), arena)
+	body = Fighter.new(0, 0, arena.floor_panel.pos - Vector2(100, 4), arena)
 	body.air_jump = false
 	seat = Controls.Seat.new()
 	seat.button(Controls.DODGE, true)

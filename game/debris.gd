@@ -87,7 +87,7 @@ func advance(dt: float, arena: Arena) -> void:
 		b.life -= dt
 		var previous := b.pos
 		b.velocity.y += (280.0 if b.kind == Kind.SPARK else 1260.0) * dt
-		b.pos = Arena.wrap_point(b.pos + dt * b.velocity)
+		b.pos = arena.wrap_point(b.pos + dt * b.velocity)
 		if b.kind == Kind.HELMET and b.life > 1.28 and b.life < 1.68 and bits.size() < MAX_BITS:
 			_drop(b.pos, Vector2(_rng.randf_range(-95, 95), _rng.randf_range(36, 126)), 4)
 		if b.kind != Kind.SPARK and b.velocity.y > 0 and previous.y < b.pos.y:

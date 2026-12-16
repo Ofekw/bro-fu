@@ -10,12 +10,13 @@ const Powers = preload("res://game/powers.gd")
 const STEP := 1.0 / 60.0
 const SCHEMES := ["cpu", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN]
-const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_G, KEY_S]
+const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_SPACE, KEY_S]
 const CODES := "LRJFDS"
 
 var game: Main
 var styles := PackedStringArray()
 var rules := "last"
+var options := Main.Rules.new()
 var key := 108
 var duration := 300
 var detail := false
@@ -52,6 +53,16 @@ func _parse() -> bool:
 			"--capture": capture = arg.trim_prefix("--capture=")
 			"--moves": steps = value
 			"--aim": aims = value
+			"--rules":
+				for entry: String in value.split(","):
+					var setting := StringName(entry.get_slice(":", 0))
+					var raw := entry.get_slice(":", 1)
+					if entry.count(":") != 1 or (not raw.is_valid_int() and raw not in ["true", "false"]):
+						return false
+					var option: Variant = raw.to_int() if raw.is_valid_int() else raw == "true"
+					if not options.accepts(setting, option):
+						return false
+					options.set(setting, option)
 			"--seed", "--seconds", "--frame":
 				if not value.is_valid_int():
 					return false
@@ -105,7 +116,7 @@ func _parse() -> bool:
 
 func _run() -> void:
 	if not _parse():
-		push_error("Use --seed=0..999999 --mode=last|slayer --seats=2..4 styles %s. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
+		push_error("Use --seed=0..999999 --mode=last|slayer --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
 		quit(2)
 		return
 	if not capture.is_empty():
@@ -113,6 +124,8 @@ func _run() -> void:
 		root.unfocusable = true
 		await process_frame
 	game = preload("res://game/main.tscn").instantiate()
+	game.settings_path = ""
+	game.rules = options
 	root.add_child(game)
 	# Drive the production tick at exactly 60 Hz, independent of the display clock.
 	game.set_physics_process(false)
@@ -190,17 +203,15 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 		"map":match_now.map, "in_map":frame - map_start}
 	if kind in [&"go", &"map"]:
 		report.seed = match_now.arena.map_seed
-		var deck := []
-		for power: int in Powers.for_map(report.seed):
-			deck.append(Powers.title(power))
-		report.deck = deck
+		var offer := match_now.arena.special()
+		report.opening = _offer(offer)
 	elif kind in [&"result", &"done"]:
 		report.winner = _side(actor)
 		report.score = _scores()
 	else:
 		if actor >= 0:
 			report.player = actor + 1
-			if detail and kind in [&"cast", &"perfect", &"pickup"]:
+			if detail and kind in [&"cast", &"perfect", &"pickup", &"ammo", &"return"]:
 				var body := match_now.fighters[match_now.players.find(actor)]
 				report.ammo = body.ammo
 				report.shield = body.shielded
@@ -208,12 +219,24 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 					report.aim = [snappedf(body.aim.x, 0.001), snappedf(body.aim.y, 0.001)]
 		if target >= 0:
 			report.target = target + 1
+		if kind == &"world":
+			report.world = Main.Rules.WORLD_NAMES[data]
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
 			report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			report.xy = [roundi(at.x), roundi(at.y)]
 	print(JSON.stringify(report))
+
+
+func _offer(item: Arena.Pickup) -> String:
+	if not item:
+		return "OFF"
+	if item.world:
+		return Main.Rules.WORLD_NAMES[item.world]
+	if not item.power:
+		return "SHIELD"
+	return ("SHIELD + " if item.shield else "") + Powers.title(item.power)
 
 
 func _scores() -> Dictionary:
@@ -230,7 +253,7 @@ func _side(id: int) -> String:
 
 
 func _decide(body: Fighter, style: String, bout: Series) -> int:
-	var left := body.pos.x < 640
+	var left := body.pos.x < bout.arena.width * 0.5
 	var outward := Controls.LEFT if left else Controls.RIGHT
 	var tick := frame - map_start
 	match style:
@@ -253,11 +276,24 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 	if not foe:
 		return 0
 	var mouse := mixed and body.id == 0
-	var delta := foe.pos - body.pos if mouse else Arena.delta(body.pos, foe.pos)
+	var delta := foe.pos - body.pos if mouse else bout.arena.delta(body.pos, foe.pos)
 	var aim := delta + foe.velocity.limit_length(325) * minf(delta.length() / 900, 0.24)
-	_aim(body.id, body.center() + aim if mouse else aim.normalized())
-	var seeking := body.ammo == 0 or (not body.shielded and (style == "sample" or style == "rush"))
-	var travel := bout.arena.pickups[0].pos - body.pos if seeking else delta
+	_aim(body.id, bout.arena.view * (body.center() + aim) if mouse else aim.normalized())
+	var offer := bout.arena.special()
+	var seeking := offer != null and (body.ammo == 0 or (not body.shielded and style in ["sample", "rush"]))
+	var travel := offer.pos - body.pos if seeking else delta
+	if not body.ammo and (not offer or not offer.power or offer.cooldown > 1.0):
+		var best := INF
+		for crate: Arena.Cache in bout.arena.caches:
+			if crate.last_user == body.id:
+				continue
+			var offset := bout.arena.delta(body.pos, bout.arena.face(crate.pos))
+			var cost := offset.length() + crate.cooldown * 250
+			if cost < best:
+				best = cost
+				seeking = true
+				travel = offset
+	travel.y *= body.down
 	var mask := 0
 	if not seeking and style == "kite" and absf(delta.x) < 200 and tick % 40 < 24:
 		travel.x *= -1
@@ -271,7 +307,7 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 		mask |= Controls.ATTACK
 	if style == "guard" and body.recharge <= 0:
 		for pulse: Cast.Pulse in bout.pulses:
-			if pulse.caster.side != body.side and Arena.delta(body.center(), pulse.pos).length() < 94:
+			if pulse.caster.side != body.side and bout.arena.delta(body.center(), pulse.pos).length() < 94:
 				mask |= Controls.DODGE
 				break
 	return mask

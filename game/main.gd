@@ -5,10 +5,15 @@ const Cpu = preload("res://game/cpu.gd")
 const Field = preload("res://game/field.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Hud = preload("res://game/hud.gd")
+const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
+const Settings = preload("res://game/settings.gd")
 const Sound = preload("res://game/sound.gd")
 
 var controls := Controls.new()
+var settings_path := "user://house-rules.cfg"
+var rules := Rules.new()
+var settings: Settings
 var series: Series
 var mode := Series.Mode.LAST
 var next_seed := randi_range(0, 999999)
@@ -24,6 +29,11 @@ var _start_guard := 0.0
 
 
 func _ready() -> void:
+	if not settings_path.is_empty() and FileAccess.file_exists(settings_path):
+		var error := rules.read_from(settings_path)
+		if error != OK:
+			push_warning("Could not read house rules: " + error_string(error))
+			_note("BAD SETTINGS FILE / USING DEFAULTS")
 	Input.joy_connection_changed.connect(_pad_changed)
 	for id: int in controls.seats.size():
 		controls.seats[id].pilot_changed.connect(_pilot_changed.bind(id))
@@ -40,6 +50,9 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if settings:
+		_settings_input(event)
+		return
 	var cue := controls.feed(event, series == null, paused)
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
@@ -53,6 +66,9 @@ func _input(event: InputEvent) -> void:
 	if _sound and cue != Controls.Cue.NONE:
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
+		Controls.Cue.SETTINGS:
+			settings = Settings.new(rules)
+			notice_time = 0.0
 		Controls.Cue.MODE:
 			mode = Series.Mode.SLAYER if mode == Series.Mode.LAST else Series.Mode.LAST
 		Controls.Cue.START:
@@ -89,12 +105,35 @@ func _input(event: InputEvent) -> void:
 			notice_time = 0.0
 
 
+func _settings_input(event: InputEvent) -> void:
+	# Track physical releases and trigger latches behind the modal, never joins.
+	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
+		controls.feed(event, true)
+	var action := settings.feed(event)
+	if action == Settings.Action.NONE:
+		return
+	if _sound:
+		_sound.sound(&"tick")
+	notice_time = 0.0
+	if action == Settings.Action.APPLY:
+		if not settings_path.is_empty():
+			var error := settings.draft.save_to(settings_path)
+			if error != OK:
+				push_warning("Could not save house rules: " + error_string(error))
+				_note("SAVE FAILED / RETRY OR CANCEL")
+				return
+		rules = settings.draft
+		_note("SETTINGS SAVED")
+	if action != Settings.Action.EDIT:
+		settings = null
+
+
 func _start() -> void:
 	if controls.lineup().size() < 2:
 		_note("ADD A RIVAL WITH C / PAD RB")
 		return
 	controls.clear_actions()
-	series = Series.new(controls, next_seed, mode)
+	series = Series.new(controls, next_seed, mode, rules)
 	if field:
 		field.show_match(series)
 		series.event.connect(_sound.event)
@@ -120,7 +159,7 @@ func _pilot_changed(id: int) -> void:
 	for body: Fighter in series.fighters:
 		if body.id == id:
 			body.clear_buffered_input()
-			body.aim = Vector2.RIGHT if body.pos.x < 640 else Vector2.LEFT
+			body.aim = Vector2.RIGHT if body.pos.x < series.arena.width * 0.5 else Vector2.LEFT
 			if controls.seats[id].source == Controls.CPU:
 				_brains[id].reset_intent(series.map)
 			break
@@ -166,4 +205,6 @@ func tick(dt: float) -> void:
 		if not paused:
 			field.tick(dt)
 			_sound.tick(dt, series)
+		hud.settings = settings
+		hud.options = rules
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

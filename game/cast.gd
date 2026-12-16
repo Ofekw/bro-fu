@@ -29,6 +29,7 @@ class Pulse:
 	var caught := false
 	var primary_volley := -1
 	var shield_hits: Array[int] = []
+	var charge_claims: Array[int] = []
 	var dead := false
 	var burst := false
 	var _offset: Vector2
@@ -43,10 +44,10 @@ class Pulse:
 		_tempo = Powers.tempo(power)
 		_direction = heading
 		age = -wait
-		origin = Arena.wrap_point(at)
-		_offset = Arena.delta(actor.center(), origin)
+		origin = actor.stage.wrap_point(at)
+		_offset = actor.stage.delta(actor.center(), origin)
 		# The first live sweep starts on the ring, not at its empty center.
-		pos = Arena.wrap_point(origin + heading * ORBIT_RADIUS) if family == Family.ORBIT else origin
+		pos = actor.stage.wrap_point(origin + heading * ORBIT_RADIUS) if family == Family.ORBIT else origin
 		last = pos
 		velocity = heading * SPEEDS[family]
 		if family == Family.COMET:
@@ -60,12 +61,12 @@ class Pulse:
 
 	func advance(dt: float, arena: Arena) -> void:
 		# Scale the whole flight, including telegraphs and blinks, not the cooldown.
-		dt *= _tempo
+		dt *= _tempo * (0.5 if arena.world == Arena.Rules.World.SLOW else 1.0)
 		var previous_age := age
 		age += dt
 		if age < 0:
 			if family == Family.ORBIT:
-				pos = Arena.wrap_point(caster.center() + _offset + _direction * ORBIT_RADIUS)
+				pos = arena.wrap_point(caster.center() + _offset + _direction * ORBIT_RADIUS)
 			return
 		if age >= DURATION[family]:
 			dead = true
@@ -77,9 +78,9 @@ class Pulse:
 					returning = true
 					_hit_mask = 0
 				if returning:
-					velocity = Arena.delta(pos, caster.center()).normalized() * 960.0
+					velocity = arena.delta(pos, caster.center()).normalized() * 960.0
 				pos += velocity * dt
-				if returning and Arena.delta(pos, caster.center()).length() <= 20:
+				if returning and arena.delta(pos, caster.center()).length() <= 20:
 					caught = caster.hp > 0
 					dead = true
 			Family.HYPE:
@@ -94,18 +95,18 @@ class Pulse:
 					radius = minf(96 if heavy else 82, radius + 520 * dt)
 			Family.SKIP:
 				# The gaps between blinks are safe, unlike a continuous beam.
-				pos = Arena.wrap_point(origin + _direction * 84 * floorf(age / 0.11))
+				pos = arena.wrap_point(origin + _direction * 84 * floorf(age / 0.11))
 				last = pos
 				radius = 20 if heavy else 16
 			Family.BUZZ:
 				# A predictable weave about the chosen line, not a homing shot.
 				var wave := _direction.orthogonal() * sin(age * 17.0) * 22.0
 				pos = origin + _direction * SPEEDS[family] * age + wave
-				velocity = Arena.delta(last, Arena.wrap_point(pos)) / dt
+				velocity = arena.delta(last, arena.wrap_point(pos)) / dt
 			Family.CASH:
 				velocity.y += 545 * dt
 				pos += velocity * dt
-				pos.x = wrapf(pos.x, 0, Arena.WIDTH)
+				pos.x = wrapf(pos.x, 0, arena.width)
 				for panel: Arena.Platform in arena.platforms:
 					if panel.solid and pos.x >= panel.left() and pos.x <= panel.right():
 						if last.y <= panel.last_y - 6 and pos.y >= panel.pos.y - 6:
@@ -117,7 +118,7 @@ class Pulse:
 					pos = caster.center() + _offset + _direction.rotated(turn * TAU) * ORBIT_RADIUS
 					if previous_age < 0:
 						# The wake-up placement isn't a sweep from the old launch point.
-						last = Arena.wrap_point(pos)
+						last = arena.wrap_point(pos)
 				if age > ORBIT_TIME:
 					# Finish the circle on the aimed line even between ticks.
 					pos += velocity * minf(dt, age - ORBIT_TIME)
@@ -129,7 +130,7 @@ class Pulse:
 					radius = 84.0 if heavy else 71.0
 			_:
 				pos += velocity * dt
-		pos = Arena.wrap_point(pos)
+		pos = arena.wrap_point(pos)
 
 	func contact_order(actors: Array[Fighter]) -> Array[Fighter]:
 		if actors.size() < 3:
@@ -137,13 +138,13 @@ class Pulse:
 		# A guard consumes even piercing pulses. Order up to two rivals by the
 		# near edge along the sweep, or by distance from a stationary burst.
 		var order: Array[Fighter] = []
-		var axis := Arena.delta(last, pos).normalized()
+		var axis := caster.stage.delta(last, pos).normalized()
 		var reach := radius + TARGET_RADIUS
 		var first := INF
 		for body: Fighter in actors:
 			if body.side == caster.side or body.hp <= 0:
 				continue
-			var offset := Arena.delta(last, body.center())
+			var offset := caster.stage.delta(last, body.center())
 			var entry: float
 			if axis == Vector2.ZERO:
 				entry = offset.length()
@@ -166,13 +167,13 @@ class Pulse:
 			return Fighter.Hit.NONE
 		if target.id in shield_hits and target.dash <= 0:
 			return Fighter.Hit.NONE
-		var offset := Arena.delta(last, target.center())
-		var sweep := Arena.delta(last, pos)
+		var offset := caster.stage.delta(last, target.center())
+		var sweep := caster.stage.delta(last, pos)
 		var point := Geometry2D.get_closest_point_to_segment(offset, Vector2.ZERO, sweep) if sweep else Vector2.ZERO
 		if point.distance_to(offset) > radius + TARGET_RADIUS:
 			return Fighter.Hit.NONE
 		var direction := sweep.normalized() if sweep else velocity.normalized()
-		var hit := target.strike(power, direction)
+		var hit := target.strike(power, direction, false, charge_claims)
 		if hit == Fighter.Hit.NONE:
 			return hit
 		_hit_mask |= 1 << target.id
@@ -213,3 +214,4 @@ static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
 	# All delayed pulses and disc returns belong to this one paid attack.
 	for i: int in range(first + 1, pulses.size()):
 		pulses[i].shield_hits = primary.shield_hits
+		pulses[i].charge_claims = primary.charge_claims

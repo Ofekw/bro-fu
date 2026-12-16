@@ -23,6 +23,8 @@ func _initialize() -> void:
 	_check_sides()
 	_rotating_starts()
 	_prize_race()
+	_crate_lane()
+	_worlds()
 	_grid_prize()
 	_closest_claim()
 	_shield_supply()
@@ -35,16 +37,174 @@ func _initialize() -> void:
 	_dash_contacts()
 	_front_guard()
 	_guard_after_break()
+	_independent_catches()
 	_guard_ties()
 	_stacked_guards()
 	_buffer_counters()
 	_cooling_counter()
 	_complete_series()
+	_timed_return()
 	_district_streaks()
 	_team_trades()
 	_synchronized_surges()
 	_empty_hands()
 	quit(failures)
+
+
+func _timed_return() -> void:
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.respawn = 2
+	rules.seconds = 15
+	var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+	_ticks(game, 68)
+	var first := game.fighters[1]
+	game.pulses.append(Cast.Pulse.new(game.fighters[0], first.center(), Vector2.RIGHT))
+	_ticks(game, 1)
+	inputs.seats[1].button(Controls.ATTACK, true)
+	_ticks(game, 119)
+	if game.phase != Series.Phase.PLAY or game.fighters[1].hp or game.scores[0] != 1:
+		_fail("A timed Slayer KO scores but must not end the map or return a player early")
+		return
+	_ticks(game, 1)
+	var back := game.fighters[1]
+	if back.hp != 1 or back.ammo != 5 or game.arena.delta(back.pos, game.fighters[0].pos).length() < 250:
+		_fail("Respawn at the configured time with fresh shots and room to move")
+		return
+	game.pulses.append(Cast.Pulse.new(game.fighters[0], back.center(), Vector2.RIGHT))
+	_ticks(game, 2)
+	if back.hp != 1 or back.ammo != 5:
+		_fail("Spawn protection must stop an overlapping shot and a held attack must not carry over")
+	inputs.seats[1].button(Controls.ATTACK, false)
+	inputs.seats[1].aim = Vector2.UP
+	inputs.seats[1].button(Controls.ATTACK, true)
+	game.pulses.append(Cast.Pulse.new(game.fighters[0], back.center(), Vector2.RIGHT))
+	_ticks(game, 1)
+	if back.ammo != 4 or back.hp != 0 or game.scores[0] != 2:
+		_fail("A new cast should be available immediately but ends spawn protection")
+	_ticks(game, 775)
+	if game.phase != Series.Phase.PLAY:
+		_fail("A timed map cannot end before its clock")
+	_ticks(game, 1)
+	if game.phase != Series.Phase.RESULT or game.round_winner != 0 or game.edge:
+		_fail("Timed rounds settle on map KOs at the bell, without a closing grid")
+	_ticks(game, 6700)
+	if game.phase != Series.Phase.DONE or game.map != 7 or game.winner != 0:
+		_fail("Timed Slayer must finish after seven maps including ties")
+	inputs.release_devices()
+	game = Series.new(inputs, 108, Series.Mode.LAST, rules)
+	_ticks(game, 68)
+	game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.RIGHT))
+	_ticks(game, 1)
+	if game.phase != Series.Phase.RESULT or game.scores[0] != 1:
+		_fail("Slayer respawns must never change Last Man Standing")
+
+
+func _crate_lane() -> void:
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.cache_delay = 2
+	rules.cache_amount = 3
+	rules.start_form = 5
+	rules.shield = false
+	rules.forms = 0
+	rules.worlds = 0
+	var game := Series.new(inputs, 108, Series.Mode.LAST, rules)
+	if not game.arena.pickups.is_empty():
+		_fail("Switching every special off must leave only the two crates")
+		return
+	var crates := game.arena.caches
+	if crates.size() != 2:
+		_fail("Two permanent ammo sites must remain when specials are off")
+		return
+	var stock := []
+	game.event.connect(func(kind: StringName, id: int, _who: int, _p: Vector2, count: int) -> void:
+		if kind == &"ammo":
+			stock.append([id, count])
+	)
+	for id: int in 2:
+		game.fighters[id] = Fighter.new(id, id, crates[id].pos, game.arena)
+	var left := game.fighters[0]
+	var right := game.fighters[1]
+	var suit := left.power
+	left.ammo = 0
+	inputs.seats[0].aim = Vector2.UP
+	_ticks(game, 68)
+	inputs.seats[0].button(Controls.ATTACK, true)
+	_ticks(game, 1)
+	right.ammo = 4
+	_ticks(game, 1)
+	if stock != [[0, 3], [1, 1]] or left.ammo != 3 or right.ammo != 5 or left.power != suit or left.shielded or not game.pulses.is_empty():
+		_fail("Independent ammo-only crates should respect cap, loadout and dry-input rules")
+	left.pos.x += 70
+	_ticks(game, 115)
+	left.pos.x -= 70
+	_ticks(game, 2)
+	if left.ammo != 3:
+		_fail("A 2 second crate must not restock before the selected time")
+	_ticks(game, 4)
+	if left.ammo != 5 or stock.size() != 3:
+		_fail("A recharging crate must open independently after the configured delay")
+
+
+func _worlds() -> void:
+	var distances := []
+	for rule: int in Arena.Rules.WORLD_NAMES.size():
+		var inputs := Controls.new()
+		for id: int in 2:
+			inputs.seats[id].assign(id)
+		var options := Arena.Rules.new()
+		options.first = Arena.Rules.First.WORLD
+		options.worlds = (1 << (rule - 1)) if rule else 0
+		options.forms = 1 << 2
+		options.duration = 4
+		options.special_delay = 2
+		var game := Series.new(inputs, 70, Series.Mode.LAST, options)
+		var pad := game.arena.pickups[0]
+		var body := Fighter.new(0, 0, pad.pos, game.arena)
+		game.fighters[0] = body
+		var called: Array[int] = []
+		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, data: int) -> void:
+			if kind == &"world":
+				called.append(data)
+		)
+		_ticks(game, 68 + 82)
+		if not rule:
+			if Series.Powers.family(body.power) != 3 or not body.shielded:
+				_fail("With worlds off only the selected suit should appear")
+		elif called != [rule] or body.power or body.shielded:
+			_fail("The requested world must activate alone, got %s for %d" % [called, rule])
+			continue
+		var start := body.center()
+		inputs.seats[0].button(Controls.JUMP, true)
+		inputs.seats[0].button(Controls.RIGHT, true)
+		if rule == Arena.Rules.World.SLOW:
+			inputs.seats[0].aim = Vector2.UP
+			inputs.seats[0].button(Controls.ATTACK, true)
+		_ticks(game, 16)
+		distances.append(body.center() - start)
+		if rule == Arena.Rules.World.SLOW and (game.pulses.is_empty() or absf(game.pulses[0].age - 0.13333) > 0.001):
+			_fail("Slow Mail should slow projectiles only")
+		if not rule:
+			continue
+		if rule == Arena.Rules.World.FLIP and body.velocity.y <= 0:
+			_fail("Jump under inverted gravity must point down")
+		var wait := pad.cooldown
+		_ticks(game, 180)
+		if wait != pad.cooldown or called != [rule] or game.arena.pickups.size() != 1:
+			_fail("The special slot should stay locked during an active world")
+		_ticks(game, 60)
+		if called != [rule, 0] or pad.cooldown >= wait or not pad.shield or Series.Powers.family(pad.power) != 3:
+			_fail("After expiry the next enabled special should resume charging, not stack")
+	if distances.size() == 6:
+		if distances[1].y >= distances[0].y or distances[2].y <= distances[0].y or distances[3].y < 70:
+			_fail("Jump did not reflect low, high and inverted gravity: %s" % [distances])
+		if distances[4].x < distances[0].x * 1.19 or not distances[5].is_equal_approx(distances[0]):
+			_fail("Rush Hour must accelerate only running; Slow Mail must not slow pilots")
 
 
 func _rotating_starts() -> void:
@@ -140,12 +300,9 @@ func _empty_hands() -> void:
 	_ticks(game, 1)
 	if casts != [0, 1, 0] or actor.ammo != 0 or game.pulses.size() != 3:
 		_fail("A fresh press should pay once for the whole three-pulse Stack")
-	for tick: int in 150:
-		if pad.cooldown <= 0:
-			break
-		_ticks(game, 1)
-	if pad.cooldown > 0 or game.pulses.is_empty():
-		_fail("An empty board should race for a live refill before the last staggered disc returns")
+	_ticks(game, 52)
+	if pad.cooldown <= 0 or game.pulses.is_empty() or game.arena.caches.any(func(c: Arena.Cache) -> bool: return c.cooldown > 0):
+		_fail("An empty board can race for both crates while the disc returns, without skipping the prize timer")
 	if actor.ammo != 0 or game.fighters[1].ammo != 0:
 		_fail("A dry board must not grant passive ammo")
 
@@ -204,7 +361,7 @@ func _shield_supply() -> void:
 	var empty := Fighter.new(1, 1, pad.pos, game.arena)
 	empty.ammo = 0
 	game.fighters[1] = empty
-	_ticks(game, 150)
+	_ticks(game, 250)
 	if empty.ammo != 1 or empty.power != next or empty.shielded or pilot.shielded:
 		_fail("Later charges must grant a new form and a shot, not another shield trade")
 	game.pulses.append(Cast.Pulse.new(pilot, empty.center(), Vector2.UP))
@@ -273,7 +430,7 @@ func _seam_contacts() -> void:
 		var controls := Controls.new()
 		for id: int in 3:
 			controls.seats[id].assign(id)
-		var game := Series.new(controls, 108, Series.Mode.SLAYER)
+		var game := Series.new(controls, 108, Series.Mode.SLAYER, _compact())
 		var start := Vector2(640, 392)
 		var end := start
 		if direction.x:
@@ -342,7 +499,7 @@ func _synchronized_surges() -> void:
 		# an empty dash takes longer to recover than the interval between beats.
 		var rail := game.arena.rails[0] + Vector2.RIGHT * Arena.RAIL_REACH
 		for id: int in 3:
-			var point := Vector2(Arena.WIDTH - rail.x, rail.y) if id == 1 else rail
+			var point := Vector2(game.arena.width - rail.x, rail.y) if id == 1 else rail
 			game.fighters[id] = Fighter.new(id, id, point, game.arena)
 		var beat := Series.SHRINK + Series.SURGE_PERIOD
 		for tick: int in 2400:
@@ -409,10 +566,10 @@ func _district_streaks() -> void:
 			routes.append(arena.route)
 			if arena.map_seed != key:
 				changed.append(game.map)
-				var replay := Arena.new(arena.map_seed, 2)
+				var replay := Arena.new(arena.map_seed, 2, game.rules)
 				if arena.route != replay.route or arena.spawns != replay.spawns:
 					_fail("A replacement must replay from its own seed")
-				if arena.pickups[0].power != Arena.new(key, 2).pickups[0].power:
+				if arena.pickups[0].power != Arena.new(key, 2, game.rules).pickups[0].power:
 					_fail("A replacement must keep the original opening power")
 			_play_map(game, 0)
 			_ticks(game, 90)
@@ -498,7 +655,7 @@ func _front_guard() -> void:
 				var game := Series.new(inputs, 108, Series.Mode.SLAYER)
 				_ticks(game, 68)
 				var back := 4 - front
-				var lane := Vector2(640, Arena.FLOOR_Y)
+				var lane := game.arena.floor_panel.pos
 				var heading := Vector2(direction, 0)
 				game.fighters[front] = Fighter.new(front, 1, lane + heading * 31, game.arena)
 				game.fighters[back] = Fighter.new(back, 1, lane + heading * 34, game.arena)
@@ -519,7 +676,7 @@ func _guard_after_break() -> void:
 	var inputs := Controls.new()
 	for id: int in 4:
 		inputs.seats[id].assign(id)
-	var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+	var game := Series.new(inputs, 108, Series.Mode.SLAYER, _compact())
 	var guard := Fighter.new(1, 1, Vector2(650, Arena.FLOOR_Y), game.arena)
 	guard.shielded = true
 	guard.ammo = 0
@@ -538,6 +695,26 @@ func _guard_after_break() -> void:
 		_fail("A perfect dash into the echo after a shield break should reload and save the partner")
 
 
+func _independent_catches() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+	_ticks(game, 68)
+	var defender := game.fighters[1]
+	defender.ammo = 0
+	for id: int in [0, 2]:
+		var shooter := game.fighters[id]
+		game.fighters[id] = Fighter.new(id, shooter.side, defender.pos - Vector2(40, 0), game.arena)
+		game.fighters[id].power = 10
+		inputs.seats[id].aim = Vector2.RIGHT
+		inputs.seats[id].button(Controls.ATTACK, true)
+	inputs.seats[1].button(Controls.DODGE, true)
+	_ticks(game, 1)
+	if defender.ammo != 2 or not game.pulses.is_empty():
+		_fail("Two opponents' simultaneous Fans must pay two charges even at equal volley numbers")
+
+
 func _guard_ties() -> void:
 	for guard: int in [1, 3]:
 		for direction: int in [-1, 1]:
@@ -548,11 +725,11 @@ func _guard_ties() -> void:
 				var game := Series.new(inputs, 108, Series.Mode.SLAYER)
 				_ticks(game, 68)
 				var ally := 4 - guard
-				var lane := Vector2(640, Arena.FLOOR_Y)
+				var lane := game.arena.floor_panel.pos
 				var heading := Vector2(direction, 0)
 				var target := lane + heading * 34
 				# After one dash step the guard is level, one float step behind, or clearly behind.
-				var start := target + heading * (12.6 + behind)
+				var start := target + heading * (15.0 + behind)
 				game.fighters[guard] = Fighter.new(guard, 1, start, game.arena)
 				game.fighters[ally] = Fighter.new(ally, 1, target, game.arena)
 				inputs.seats[guard].button(Controls.DODGE, true)
@@ -667,15 +844,24 @@ func _check_sides() -> void:
 			for i: int in [0, 2]:
 				var left := game.arena.spawns[i]
 				var right := game.arena.spawns[i + 1]
-				if left.x + right.x != 1280 or left.y != right.y:
+				if left.x + right.x != game.arena.width or left.y != right.y:
 					_fail("Team starts must mirror one another")
+
+
+func _compact() -> Arena.Rules:
+	# Keep the original seam and cooldown fixtures on the compact, one-shot rules.
+	var rules := Arena.Rules.new()
+	rules.ammo = 1
+	rules.wide = false
+	rules.worlds = 0
+	return rules
 
 
 func _duel(mode: Series.Mode, key := 57) -> Series:
 	var controls := Controls.new()
 	for id: int in 2:
 		controls.seats[id].assign(id)
-	return Series.new(controls, key, mode)
+	return Series.new(controls, key, mode, _compact())
 
 
 func _play_map(game: Series, attacking: int) -> void:

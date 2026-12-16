@@ -5,6 +5,7 @@ const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Powers = preload("res://game/powers.gd")
+const Rules = preload("res://game/rules.gd")
 
 enum Mode { LAST, SLAYER }
 enum Phase { READY, PLAY, RESULT, DONE }
@@ -21,6 +22,7 @@ const RESULT_GUARD := 0.38
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
 
 var controls: Controls
+var rules: Rules
 var mode: Mode
 var initial_seed: int
 var players: Array[int]
@@ -31,6 +33,8 @@ var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
 var map := 1
+var timed: bool:
+	get: return mode == Mode.SLAYER and rules.respawn > 0
 var phase := Phase.READY
 var clock := 0.0
 var elapsed := 0.0
@@ -41,9 +45,10 @@ var _next_surge := SHRINK
 var _district_repeated := false
 
 
-func _init(inputs: Controls, key: int, rules: Mode) -> void:
+func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) -> void:
 	controls = inputs
-	mode = rules
+	mode = scoring
+	rules = options
 	initial_seed = key
 	players = controls.lineup()
 	for id: int in players:
@@ -62,7 +67,7 @@ func nearest_rival(actor: Fighter) -> Fighter:
 	for other: Fighter in fighters:
 		if other.side == actor.side or other.hp <= 0:
 			continue
-		var gap := Arena.delta(actor.pos, other.pos).length_squared()
+		var gap := arena.delta(actor.pos, other.pos).length_squared()
 		if gap < best:
 			nearest = other
 			best = gap
@@ -71,14 +76,14 @@ func nearest_rival(actor: Fighter) -> Fighter:
 
 func _open_map() -> void:
 	var key := posmod(initial_seed + (map - 1) * 104729, 1000000)
-	var candidate := Arena.new(key, players.size())
+	var candidate := Arena.new(key, players.size(), rules)
 	if _district_repeated and candidate.route == arena.route:
 		# Step inward by a full deck to keep the opener. Across all six-digit
 		# seeds, the longest run of one district at this stride is 13.
 		var stride := Powers.COUNT if key < 500000 else -Powers.COUNT
 		for attempt: int in 16:
 			key += stride
-			candidate = Arena.new(key, players.size())
+			candidate = Arena.new(key, players.size(), rules)
 			if candidate.route != arena.route:
 				break
 	_district_repeated = arena != null and candidate.route == arena.route
@@ -140,7 +145,12 @@ func step(dt: float) -> void:
 	if phase != Phase.PLAY:
 		return
 	elapsed += dt
+	var previous := arena.world
 	arena.advance(dt)
+	if previous != arena.world:
+		event.emit(&"world", -1, -1, Vector2.ZERO, arena.world)
+	if timed:
+		_returns(dt)
 	for body: Fighter in fighters:
 		if body.hp <= 0:
 			continue
@@ -160,16 +170,50 @@ func step(dt: float) -> void:
 			Cast.fire(body, pulses)
 			event.emit(&"cast", body.id, -1, body.center(), body.power)
 	_resolve_pulses(dt)
+	if timed:
+		if elapsed + 0.00001 >= rules.seconds:
+			_end_map(_leader(map_kos))
+		return
 	_standoff(dt)
 	# Process the entire tick before choosing a winner: the last two can trade.
 	_check_survivors()
+
+
+func _returns(dt: float) -> void:
+	for i: int in fighters.size():
+		var out := fighters[i]
+		if out.hp > 0:
+			continue
+		out.return_in = maxf(0.0, out.return_in - dt)
+		if out.return_in > 0.00001:
+			continue
+		# Stay clear of living players, including earlier returns on this tick.
+		var start := arena.spawns[i]
+		var best := -1.0
+		for spawn: Vector2 in arena.spawns:
+			var clearance := INF
+			for other: Fighter in fighters:
+				if other.hp > 0:
+					clearance = minf(clearance, arena.delta(arena.face(spawn), other.pos).length_squared())
+			if clearance > best:
+				best = clearance
+				start = spawn
+		var seat := controls.seats[out.id]
+		seat.queued = 0
+		seat.pressed = 0
+		if seat.source == Controls.CPU:
+			seat.release()
+		var back := Fighter.new(out.id, out.side, start, arena)
+		back.entry = Fighter.ENTRY_TIME
+		fighters[i] = back
+		event.emit(&"return", back.id, -1, back.center(), 0)
 
 
 func _aim(body: Fighter, before: Vector2) -> void:
 	var seat := controls.seats[body.id]
 	if seat.source == Controls.WASD and controls.pointer.is_finite():
 		# On a wrap tick the click was aimed from the image still on screen.
-		var ray := controls.click - before if controls.click.is_finite() else controls.pointer - body.center()
+		var ray := controls.click - arena.view * before if controls.click.is_finite() else controls.pointer - arena.view * body.center()
 		if ray.length_squared() > 1.0:
 			seat.aim = ray.normalized()
 	if seat.aim:
@@ -177,18 +221,53 @@ func _aim(body: Fighter, before: Vector2) -> void:
 
 
 func _collect() -> void:
-	var pad := arena.pickups[0]
-	if pad.cooldown > 0.0:
-		if not pad.shield and pad.cooldown > Arena.DRY_CHARGE and not fighters.any(func(b: Fighter) -> bool: return b.hp > 0 and b.ammo > 0):
-			pad.cooldown = Arena.DRY_CHARGE
+	for crate: Arena.Cache in arena.caches:
+		if crate.last_user >= 0:
+			var last := fighters[players.find(crate.last_user)]
+			if last.hp == 0 or arena.delta(last.pos, arena.face(crate.pos)).length() > 48:
+				crate.last_user = -1
+		if crate.cooldown > 0:
+			continue
+		var taker := _claimant(crate.pos, crate)
+		if taker:
+			var amount := mini(rules.cache_amount, taker.capacity - taker.ammo)
+			taker.ammo += amount
+			taker.refill_flash = 0.24
+			crate.cooldown = rules.cache_delay
+			crate.last_user = taker.id
+			event.emit(&"ammo", taker.id, -1, taker.center(), amount)
+	var pad := arena.special()
+	if not pad or pad.cooldown > 0:
 		return
+	var winner := _claimant(pad.pos)
+	if not winner:
+		return
+	if pad.power:
+		winner.volley += 1
+		winner.power = pad.power
+		winner.ammo = rules.ammo
+	if pad.shield:
+		winner.shielded = true
+	if pad.world != Rules.World.NORMAL:
+		arena.world = pad.world
+		arena.world_left = rules.duration
+		for body: Fighter in fighters:
+			body.align_gravity()
+		event.emit(&"world", winner.id, -1, winner.center(), pad.world)
+	else:
+		event.emit(&"pickup", winner.id, -1, winner.center(), winner.power)
+	if not pad.take():
+		arena.pickups.clear()
+
+
+func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
 	# Compare all seats after movement. A seeded tie is fair to both approaches.
 	var closest := INF
 	var tied: Array[Fighter] = []
 	for body: Fighter in fighters:
-		if body.hp == 0 or (body.ammo > 0 and not pad.shield):
+		if body.hp == 0 or (crate and (body.ammo >= body.capacity or body.id == crate.last_user)):
 			continue
-		var gap := body.pos.distance_to(pad.pos + Arena.Pickup.CONTACT_OFFSET)
+		var gap := arena.delta(body.pos, arena.face(point) + Arena.Pickup.CONTACT_OFFSET * body.down).length()
 		if gap > 31:
 			continue
 		if gap < closest - 0.01:
@@ -196,16 +275,7 @@ func _collect() -> void:
 			tied.clear()
 		if absf(gap - closest) <= 0.01:
 			tied.append(body)
-	if tied.is_empty():
-		return
-	var winner := tied[arena.map_seed % tied.size()]
-	winner.volley += 1
-	winner.power = pad.power
-	winner.ammo = 1
-	if pad.shield:
-		winner.shielded = true
-	event.emit(&"pickup", winner.id, -1, winner.center(), winner.power)
-	pad.take()
+	return null if tied.is_empty() else tied[arena.map_seed % tied.size()]
 
 
 func _resolve_pulses(dt: float) -> void:
@@ -239,6 +309,8 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 		Fighter.Hit.HURT:
 			event.emit(&"hit", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
+			if timed:
+				target.return_in = rules.respawn
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
 				map_kos[attacker.side] += 1
@@ -253,12 +325,12 @@ func _standoff(dt: float) -> void:
 	if elapsed < SHRINK:
 		return
 	if elapsed - dt < SHRINK:
-		arena.pickups[0].pull_in()
-	edge = 650.0 * clampf((elapsed - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
+		arena.pull_in()
+	edge = (arena.width * 0.5 + 10) * clampf((elapsed - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
 	if elapsed >= _next_surge:
 		_next_surge += SURGE_PERIOD
 		for body: Fighter in fighters:
-			if body.hp > 0 and (body.pos.x <= edge or body.pos.x >= Arena.WIDTH - edge):
+			if body.hp > 0 and (body.pos.x <= edge or body.pos.x >= arena.width - edge):
 				var hit := body.strike(0, Vector2.UP, elapsed >= BLACKOUT)
 				_impact(hit, body, null, 0)
 
@@ -270,12 +342,28 @@ func _check_survivors() -> void:
 			if survivor != -1 and body.side != survivor:
 				return
 			survivor = body.side
-	round_winner = survivor
 	if mode == Mode.LAST and survivor >= 0:
 		scores[survivor] += 1
+	_end_map(survivor)
+
+
+func _end_map(side: int) -> void:
+	round_winner = side
 	phase = Phase.RESULT
 	clock = 0.0
-	event.emit(&"result", survivor, -1, Vector2.ZERO, map)
+	event.emit(&"result", side, -1, Vector2.ZERO, map)
+
+
+func _leader(points: Array[int]) -> int:
+	var best := -1
+	var leader := -1
+	for side: int in sides:
+		if points[side] > best:
+			leader = side
+			best = points[side]
+		elif points[side] == best:
+			leader = -1
+	return leader
 
 
 func advance_result() -> void:
@@ -287,13 +375,7 @@ func advance_result() -> void:
 		_open_map()
 		event.emit(&"map", -1, -1, Vector2.ZERO, arena.map_seed)
 		return
-	var best := -1
-	for side: int in sides:
-		if scores[side] > best:
-			winner = side
-			best = scores[side]
-		elif scores[side] == best:
-			winner = -1
+	winner = _leader(scores)
 	phase = Phase.DONE
 	clock = 0.0
 	event.emit(&"done", winner, -1, Vector2.ZERO, map)

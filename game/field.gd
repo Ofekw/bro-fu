@@ -6,7 +6,10 @@ const City = preload("res://game/city.gd")
 const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
+const CRATE := Color("82efff")
+const VIOLET := Color("d8a1ff")
 const DISTRICTS := ["UPTOWN", "THE CUT", "SWITCHYARD"]
 const STRIP := [Color("ff6893"), Color("ff915a"), Color("4ae6cb")]
 const TAG_SLOTS := [
@@ -37,6 +40,7 @@ class Tag:
 var city := City.new()
 var debris := Debris.new()
 var series: Series
+var arena: Arena
 var time := 0.0
 var _flash := 0.0
 var _point := Vector2.ZERO
@@ -50,6 +54,9 @@ func _ready() -> void:
 
 func show_match(game: Series) -> void:
 	series = game
+	arena = game.arena if game else null
+	transform = arena.view if arena else Transform2D.IDENTITY
+	city.transform = transform.affine_inverse()
 	_flash = 0
 	_tag_slots.fill(0)
 	var key := game.arena.map_seed if game else 7
@@ -62,6 +69,7 @@ func show_match(game: Series) -> void:
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"map":
+			arena = series.arena
 			city.reset(value, series.arena.route)
 			debris.reset(value)
 			_flash = 0
@@ -80,11 +88,18 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"jump", &"flip", &"land", &"kick":
 			debris.sparks(at, PAINT[actor], 5, 125)
 		&"dash":
-			debris.sparks(at - Vector2(0, 16), PAINT[actor], 10, 244)
+			debris.sparks(at - Vector2(0, 16 * arena.down), PAINT[actor], 10, 244)
 		&"absorb", &"catch", &"perfect":
 			debris.sparks(at, GOLD if kind == &"perfect" else PAPER, 16, 275)
 		&"pickup":
 			debris.sparks(at, FAMILY_INK[Powers.family(value)], 14, 230)
+		&"ammo":
+			debris.sparks(at, CRATE, 10, 165)
+		&"return":
+			debris.sparks(at, PAINT[actor], 14, 230)
+		&"world":
+			if value:
+				debris.sparks(at, VIOLET, 24, 280)
 		&"glass":
 			for i: int in 8:
 				debris.sparks(at + Vector2((i / 7.0 - 0.5) * value, 0), Color("a2d0ff"), 4, 133)
@@ -99,7 +114,9 @@ func tick(dt: float) -> void:
 
 
 func _draw() -> void:
+	draw_set_transform_matrix(city.transform)
 	_weather()
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not series:
 		return
 	_rails()
@@ -112,7 +129,9 @@ func _draw() -> void:
 		for at: Vector2 in _images(_point, 80):
 			halo(at, 125, Color(1, 0.1, 0.29, f * 0.56))
 			ring(at, 14 + 50 * (1 - f), Color(1, 0.76, 0.62, f), 2)
-	var kiosk := _kiosk(series.arena.pickups[0])
+	var kiosk := _kiosk(arena.special())
+	for crate: Arena.Cache in arena.caches:
+		_ammo_crate(crate)
 	var labels := _tethers(kiosk)
 	for shot: Cast.Pulse in series.pulses:
 		var reach := 354.0 if shot.family == Family.LAG else 105.0
@@ -125,20 +144,21 @@ func _draw() -> void:
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
 			_reticle(body)
+	draw_set_transform_matrix(city.transform)
 	_tags(labels)
 	_trim()
 
 
 func _images(point: Vector2, reach: float) -> Array[Vector2]:
 	var copies: Array[Vector2] = [point]
-	if point.x < reach or point.x > Arena.WIDTH - reach:
-		copies.append(point + Vector2(Arena.WIDTH if point.x < reach else -Arena.WIDTH, 0))
+	if point.x < reach or point.x > arena.width - reach:
+		copies.append(point + Vector2(arena.width if point.x < reach else -arena.width, 0))
 	var row := copies.size()
 	for i: int in row:
 		if point.y < Arena.TOP + reach:
-			copies.append(copies[i] + Vector2(0, Arena.HEIGHT))
-		if point.y > Arena.BOTTOM - reach:
-			copies.append(copies[i] - Vector2(0, Arena.HEIGHT))
+			copies.append(copies[i] + Vector2(0, arena.height))
+		if point.y > arena.bottom - reach:
+			copies.append(copies[i] - Vector2(0, arena.height))
 	return copies
 
 
@@ -186,8 +206,9 @@ func _train() -> void:
 
 func _rails() -> void:
 	for rail: Vector2 in series.arena.rails:
+		draw_set_transform(Vector2(0, arena.face(rail).y), 0, Vector2(1, arena.down))
 		var x := rail.x
-		var y := rail.y - Arena.RAIL_HEIGHT
+		var y := -Arena.RAIL_HEIGHT
 		box(x - 8, y, 16, Arena.RAIL_HEIGHT, INK)
 		box(x - 5, y + 4, 10, Arena.RAIL_HEIGHT - 4, Color("344069"))
 		box(x - 3, y + 4, 6, Arena.RAIL_HEIGHT - 4, Color("151c38"))
@@ -197,15 +218,16 @@ func _rails() -> void:
 		box(x - 10, y, 20, 9, INK)
 		box(x - 7, y + 2, 14, 4, GOLD)
 		halo(Vector2(x, y), 25, Color("ffbe3460"))
-	for x: int in [8, 1272]:
+	draw_set_transform(Vector2.ZERO)
+	for x: int in [8, int(arena.width) - 8]:
 		var dir := 1 if x == 8 else -1
-		for y: int in [171, 370, 621]:
+		for y: float in [Arena.TOP + 83, Arena.TOP + arena.height * 0.5, arena.bottom - 75]:
 			for k: int in 4:
 				box(x + k * dir * 2 - 2, y + k * 3, 4, 4, Color("97e4faac"))
 				box(x + k * dir * 2 - 2, y + 18 - k * 3, 4, 4, Color("97e4faac"))
-	for y: int in range(426, 594, 12):
-		box(624, y, 4, 6, Color("8fc7e257"))
-		box(652, y, 4, 6, Color("8fc7e257"))
+	for y: int in range(int(arena.floor_y) - 224, int(arena.floor_y) - 56, 12):
+		box(arena.lift.pos.x - 16, y, 4, 6, Color("8fc7e257"))
+		box(arena.lift.pos.x + 12, y, 4, 6, Color("8fc7e257"))
 
 
 func _platform(p: Arena.Platform) -> void:
@@ -265,7 +287,7 @@ func _platform(p: Arena.Platform) -> void:
 		box(x + i + 3, y + 4, 5, 2, PAPER)
 		box(x + i - 4, y + 12, 18, 7, INK)
 		box(x + i - 2, y + 14, 14, 2, Color("282544"))
-	if p.pos.y == Arena.FLOOR_Y:
+	if p.pos.y == arena.floor_y and arena.down > 0:
 		box(x - 3, y + 20, w + 6, 27, INK)
 		for i: int in range(6, int(w) - 22, 26):
 			box(x + i, y + 23, 21, 24, Color("23203e"))
@@ -287,67 +309,82 @@ func _platform(p: Arena.Platform) -> void:
 		halo(Vector2(tip + 16, y + 13), 36, Color(neon, 0.23))
 	box(p.pos.x - 14, y + 11, 28, 10, INK)
 	box(p.pos.x - 10, y + 14, 20, 4, neon)
+	if arena.down < 0:
+		box(x, y + Arena.UNDERSIDE - 2, w, 4, VIOLET)
 
 
 func _grid() -> void:
 	if series.edge <= 0:
 		return
-	var limit := minf(640, series.edge)
+	var limit := minf(arena.width * 0.5, series.edge)
 	var opacity := 0.12 + sin(series.elapsed * 10.3) * 0.035
-	box(0, Arena.TOP, limit, Arena.HEIGHT, Color(1, 0.12, 0.24, opacity))
-	box(1280 - limit, Arena.TOP, limit, Arena.HEIGHT, Color(1, 0.12, 0.24, opacity))
-	for x: float in [limit, 1280 - limit]:
-		for y: int in range(90, int(Arena.BOTTOM), 24):
+	box(0, Arena.TOP, limit, arena.height, Color(1, 0.12, 0.24, opacity))
+	box(arena.width - limit, Arena.TOP, limit, arena.height, Color(1, 0.12, 0.24, opacity))
+	for x: float in [limit, arena.width - limit]:
+		for y: int in range(90, int(arena.bottom), 24):
 			box(x - 2, y, 4, 16, ROSE)
 
 
+func _ammo_crate(crate: Arena.Cache) -> void:
+	var at := arena.face(crate.pos)
+	var charge := 1.0 - crate.cooldown / series.rules.cache_delay
+	var live := crate.cooldown <= 0
+	var color := CRATE if live else Color("537b9c")
+	draw_set_transform(at.round(), 0, Vector2(1, arena.down))
+	box(-26, -7, 52, 9, INK)
+	box(-22, -22, 44, 23, INK)
+	box(-18, -19, 36, 17, Color("19465e"))
+	# Twin stacks of cells rise out of the loading tray.
+	var lift := roundf(11 * charge)
+	for i: int in [-1, 1]:
+		var x := 11 * i
+		box(x - 7, -17 - lift, 14, lift + 8, INK)
+		box(x - 4, -14 - lift, 8, lift, color)
+		box(x - 3, -18 - lift, 6, 3, PAPER if live else color)
+		box(x - 4, -14 - lift, 3, lift, Color("d5fffc") if live else color)
+	box(-24, -14, 48, 10, INK)
+	box(-21, -11, 42 * charge, 4, color)
+	if live:
+		halo(Vector2(0, -18), 44, Color(CRATE, 0.28))
+		box(-4, -27, 8, 4, PAPER)
+		box(-2, -29, 4, 8, PAPER)
+	draw_set_transform(Vector2.ZERO)
+	var label := "+%d" % mini(series.rules.cache_amount, series.rules.ammo) if live else "%dS" % ceili(crate.cooldown)
+	box(at.x - 23, crate.pos.y + 2, 46, 19, INK)
+	text(label, at.x, crate.pos.y + 5, 2, CRATE if live else MUTED, MID)
+
+
 func _kiosk(pad: Arena.Pickup) -> Rect2:
+	if not pad:
+		return Rect2()
 	var family := Powers.family(pad.power)
-	var color := GOLD if pad.shield else MINT
+	var color := VIOLET if pad.world else GOLD
 	var x := pad.pos.x
 	var y := pad.pos.y
-	var center := Vector2(x, roundf(y - 30 + sin(time * 4.2) * 3))
-	var bounds := Rect2(x - 42, y + 3, 84, 23)
+	var center := Vector2(x, y - 31)
+	var label: String = Rules.WORLD_NAMES[pad.world] if pad.world else "SHIELD" if pad.shield else Powers.HEROES[family]
+	var half := maxf(46, label.length() * 6 + 8)
+	var bounds := Rect2(x - half, y + 3, half * 2, 23)
 	draw_rect(bounds, INK)
-	text("SHIELD" if pad.shield else "+SHOT", x, y + 7, 2, color, MID)
-	box(x - 38, y + 23, 76, 3, color.darkened(0.68))
-	if pad.cooldown > 0:
-		var duration := Arena.OPENING_CHARGE if pad.shield else Arena.PAD_RECHARGE
-		box(x - 38, y + 23, 76 * (1 - pad.cooldown / duration), 3, PAPER)
-		if pad.cooldown > Arena.PRIZE_PREVIEW:
-			return bounds
-		kite(center, 22, Color(color, 0.62))
-		kite(center, 19, INK)
-		if pad.shield:
-			shield_badge(center, GOLD)
-		else:
-			kite(center, 10, MINT)
-			kite(center, 7, INK)
-		for side: int in [-1, 1]:
-			if not pad.shield and pad.cooldown <= Arena.DRY_CHARGE:
-				var tip := 23 + roundi(44 * pad.cooldown / Arena.DRY_CHARGE)
-				bounds = bounds.expand(center + Vector2((tip + 12) * side, 0))
-				for edge: int in [2, 0]:
-					for step: int in range(-2, 3):
-						var px := x + (tip + 3 * absi(step)) * side
-						box(px - 4 - edge, center.y + step * 3 - 1 - edge,
-							8 + 2 * edge, 3 + 2 * edge, INK if edge else MINT)
-			else:
-				var px := x + (23 + ceilf(pad.cooldown * 10)) * side
-				box(px - 2, center.y - 6, 4, 12, color)
+	text(label, x, y + 7, 2, color, MID)
+	var charge := 1.0 - pad.cooldown / pad.charge_time
+	box(x - half, y + 23, half * 2, 3, color.darkened(0.68))
+	box(x - half, y + 23, half * 2 * charge, 3, PAPER)
+	if pad.cooldown <= 0:
+		halo(center, 74, Color(color, 0.6))
+	kite(center, 27, INK)
+	kite(center, 24, Color(color, 0.3 + charge * 0.7))
+	kite(center, 20, INK)
+	if pad.world:
+		ring(center, 11, color, 3)
+		draw_line(center + Vector2(-10, 0), center + Vector2(10, 0), PAPER, 2)
+		box(x - 2, y - 40, 4, 18, color)
+	elif pad.power:
+		emblem(family, center, FAMILY_INK[family], 1.2)
+		_pattern_mark(x, y, Powers.pattern(pad.power), color)
 	else:
-		halo(center, 74, Color(color, 0.66))
-		kite(center, 27, INK)
-		kite(center, 24, color)
-		kite(center, 20, INK)
-		emblem(family, center, FAMILY_INK[family], 1.3)
-		if pad.shield:
-			shield_badge(center - Vector2(0, 24), GOLD)
-		if sin(time * 5 + x) > 0.4:
-			cross_at(center + Vector2(-18, -13), 4, PAPER)
-	var pattern := Powers.pattern(pad.power)
-	_pattern_mark(x, y, pattern, color)
-	if series.phase == Series.Phase.READY:
+		shield_badge(center, GOLD)
+	if series.phase == Series.Phase.READY and pad.power and pad.shield:
 		plate(x - 65, y - 76, 130, 21, INK, 3)
 		text(Powers.HEROES[family], x, y - 72, 2, FAMILY_INK[family], MID)
 		return bounds.merge(Rect2(x - 65, y - 76, 130, 21))
@@ -389,7 +426,7 @@ func _pulse(p: Cast.Pulse, at: Vector2) -> void:
 		kite(at, 4, Color(color, 0.72))
 		return
 	if p.family == Family.LAG and not p.burst:
-		var zone := at + Arena.delta(p.pos, Arena.wrap_point(p.zone))
+		var zone := at + arena.delta(p.pos, arena.wrap_point(p.zone))
 		var radius := 84 if p.heavy else 71
 		ring(zone, radius, Color(color, 0.45))
 		draw_arc(zone, radius, -PI * 0.5, -PI * 0.5 + TAU * p.age / 0.76, 28, color, 3)
@@ -421,7 +458,7 @@ func _shield(body: Fighter, at: Vector2) -> void:
 	var opacity := 1.0
 	for other: Fighter in series.fighters:
 		if other != body and other.hp:
-			var gap := Arena.delta(body.center(), other.center()).length()
+			var gap := arena.delta(body.center(), other.center()).length()
 			opacity = minf(opacity, (gap - 32) / 22)
 	if opacity <= 0:
 		return
@@ -440,9 +477,11 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 	var flash := body.protection > 0 and int(time * 35) % 2 == 0
 	halo(at, 46, Color(tint, 0.30))
 	if body.ground:
-		box(at.x - 15, at.y + 14, 30, 4, Color(INK, 0.76))
+		box(at.x - 15, at.y + 16 * body.down - 2, 30, 4, Color(INK, 0.76))
 	if body.shielded:
 		_shield(body, at)
+	if body.entry > 0:
+		draw_arc(at, 26, -PI * 0.5, TAU * body.entry / Fighter.ENTRY_TIME - PI * 0.5, 24, PAPER, 3)
 	if body.dash > 0:
 		pose = Pose.RUSH
 		var back := -body.velocity.normalized()
@@ -482,7 +521,15 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 	var facing := body.facing
 	if pose in [Pose.CAST, Pose.AIR_CAST] and absf(body.aim.x) > 0.01:
 		facing = signf(body.aim.x)
-	worker(at + Vector2(0, 16), body.id, family, facing, pose, 2, flash, body.aim)
+	var direction := Vector2(1, body.down)
+	worker(at + Vector2(0, 16 * body.down), body.id, family, facing * body.down, pose, int(2 * body.down), flash, body.aim * direction)
+	if body.gripping:
+		var palm := at + Vector2(-body.wall * 12, -6 * body.down)
+		box(palm.x - 4, palm.y - 4, 8, 8, INK)
+		box(palm.x - 3, palm.y - 3, 6, 6, GOLD if body.grip_time <= Fighter.HANG_TIME else PAPER)
+	elif body.coast > 0:
+		var heel := at + Vector2(-body.facing * 8, 14 * body.down)
+		draw_line(heel, heel - Vector2(40 * body.coast / Fighter.COAST_TIME * body.facing, 0), tint, 3)
 	if body.protection > 0:
 		var fade := body.protection / Fighter.SHIELD_FLASH
 		ring(at, 28 + 20 * (1 - fade), Color(GOLD, fade), 3)
@@ -495,7 +542,7 @@ func _sight(body: Fighter) -> Vector2:
 	var cpu := series.controls.seats[body.id].source == Controls.CPU
 	if cpu and (not body.ammo or body.cooldown > 0):
 		return Vector2.INF
-	return Arena.wrap_point(body.center() + body.aim * (44 if cpu else 68)).round()
+	return arena.wrap_point(body.center() + body.aim * (44 if cpu else 68)).round()
 
 
 func _reticle(body: Fighter) -> void:
@@ -524,7 +571,7 @@ func _reticle(body: Fighter) -> void:
 
 func _tag_spot(tag: Tag, index: int, used: Array[Rect2]) -> Vector2:
 	var point := tag.anchor
-	var primary := point == tag.actor.center().round()
+	var primary := point == (arena.view * tag.actor.center().round()).round()
 	# Only return from a side slot when there's room to stay overhead.
 	var previous := _tag_slots[tag.actor.id] if primary else 0
 	var preferred := [0, previous] if previous > 0 else []
@@ -567,20 +614,26 @@ func _tag_spot(tag: Tag, index: int, used: Array[Rect2]) -> Vector2:
 
 
 func _tethers(kiosk: Rect2) -> Array[Tag]:
+	# Labels stay pixel-aligned and full-sized at both zoom levels.
+	draw_set_transform_matrix(city.transform)
 	var tags: Array[Tag] = []
 	var used: Array[Rect2] = []
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
 			# An edge or corner can show more than one part of the same fighter.
 			for point: Vector2 in _images(body.center().round(), 16):
-				tags.append(Tag.new(body, point))
-				used.append(Rect2(point - Vector2(23, 21), Vector2(46, 42)))
+				var anchor := (arena.view * point).round()
+				tags.append(Tag.new(body, anchor))
+				used.append(Rect2(anchor - Vector2(23, 21), Vector2(46, 42)))
 	for body: Fighter in series.fighters:
 		var sight := _sight(body)
 		if body.hp and sight.is_finite():
 			for point: Vector2 in _images(sight, 13):
-				used.append(Rect2(point - Vector2(13, 13), Vector2(26, 26)))
-	used.append(kiosk)
+				used.append(Rect2(arena.view * point - Vector2(13, 13), Vector2(26, 26)))
+	used.append(arena.view * kiosk)
+	for crate: Arena.Cache in arena.caches:
+		var anchor := arena.view * (crate.pos + Vector2(0, 11))
+		used.append(Rect2(anchor - Vector2(24, 22), Vector2(48, 44)))
 	for i: int in tags.size():
 		var tag := tags[i]
 		tag.label = _tag_spot(tag, i, used)
@@ -588,6 +641,7 @@ func _tethers(kiosk: Rect2) -> Array[Tag]:
 		if tag.label != tag.anchor - Vector2(0, 39):
 			draw_line(tag.label, tag.anchor, INK, 4)
 			draw_line(tag.label, tag.anchor, PAINT[tag.actor.id], 2)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 	return tags
 
 

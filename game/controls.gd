@@ -1,6 +1,6 @@
 extends RefCounted
 
-enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED }
+enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS }
 
 signal seat_identified(id: int)
 
@@ -14,7 +14,7 @@ const WASD := -2
 const CPU := -3
 const EMPTY := -4
 const KEYS := {
-	KEY_A: LEFT, KEY_D: RIGHT, KEY_W: JUMP, KEY_S: DROP, KEY_G: DODGE, KEY_SHIFT: DODGE,
+	KEY_A: LEFT, KEY_D: RIGHT, KEY_W: JUMP, KEY_S: DROP, KEY_SPACE: DODGE, KEY_G: DODGE, KEY_SHIFT: DODGE,
 }
 const PAD := {
 	JOY_BUTTON_DPAD_LEFT: LEFT, JOY_BUTTON_DPAD_RIGHT: RIGHT, JOY_BUTTON_DPAD_DOWN: DROP,
@@ -118,9 +118,10 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				KEY_F11: return Cue.FULLSCREEN
 				KEY_M: return Cue.SOUND
 				KEY_TAB when lobby: return Cue.MODE
+				KEY_O when lobby: return Cue.SETTINGS
 				KEY_C when menu: return _cpu(lobby)
 				KEY_F when menu: return _route(WASD, ATTACK, true, true, lobby)
-		if KEYS.has(key) and (not menu or key != KEY_SHIFT or not event.pressed):
+		if KEYS.has(key) and (not menu or key not in [KEY_SPACE, KEY_SHIFT] or not event.pressed):
 			return _route(WASD, KEYS[key], event.pressed, menu, lobby)
 	elif event is InputEventMouseMotion:
 		pointer = event.position
@@ -136,6 +137,7 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_START: return Cue.START
 				JOY_BUTTON_BACK: return Cue.BACK
 				JOY_BUTTON_Y when lobby: return Cue.MODE
+				JOY_BUTTON_LEFT_SHOULDER when lobby: return Cue.SETTINGS
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
 				JOY_BUTTON_A when menu: return _route(event.device, ATTACK, true, true, lobby)
 		return _route(event.device, PAD.get(event.button_index, 0), event.pressed, menu, lobby)

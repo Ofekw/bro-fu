@@ -2,7 +2,9 @@ extends "res://game/crew.gd"
 
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
+const Settings = preload("res://game/settings.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
 const TEAM := ["AM", "PM"]
@@ -17,6 +19,8 @@ const LETTERS := [
 ]
 
 var controls: Controls
+var settings: Settings
+var options: Rules
 var series: Series
 var paused := false
 var mode: Series.Mode
@@ -47,6 +51,9 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 func _draw() -> void:
 	if not controls:
 		return
+	if settings:
+		_house_rules()
+		return
 	if series:
 		_scoreboard()
 		if not paused:
@@ -57,6 +64,49 @@ func _draw() -> void:
 		var w := notice.length() * 12 + 34
 		plate(640 - w * 0.5, 92, w, 36, GOLD)
 		text(notice, 640, 103, 2, INK, MID)
+
+
+func _house_rules() -> void:
+	box(0, 0, 1280, 720, Color("060817ad"))
+	plate(104, 42, 1072, 630, PANEL, 18)
+	text("HOUSE RULES", 154, 74, 5, PAPER)
+	text("TAB / RB   NEXT      Q / LB   PREV", 1128, 90, 2, MUTED, RIGHT)
+	for i: int in Settings.TABS.size():
+		var x := 150 + i * 246
+		plate(x, 130, 240, 37, MINT if i == settings.page else STEEL)
+		text(Settings.TABS[i], x + 120, 141, 2, INK if i == settings.page else PAPER, MID)
+	var draft := settings.draft
+	for i: int in settings.count():
+		var y := 182 + i * 40
+		var selected := i == settings.index
+		if selected:
+			plate(150, y, 604, 36, GOLD)
+			text("<", 514, y + 11, 2, INK)
+			text(">", 721, y + 11, 2, INK)
+		text(settings.label(i), 174, y + 11, 2, INK if selected else PAPER)
+		var value := settings.value(i)
+		text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
+	for i: int in 24:
+		box(783, 184 + 15 * i, 2, 7, STEEL)
+	var suit := settings.index if settings.page == Settings.Page.FORMS and settings.index else draft.start_form
+	var id := int(time * 0.4) % 4 if suit == Rules.RANDOM_FORM else 0
+	if suit == Rules.RANDOM_FORM:
+		suit = 1 + int(time * 0.4) % Powers.FAMILIES
+	halo(Vector2(961, 291), 154, Color(PAINT[id], 0.17))
+	worker(Vector2(961, 343), id, suit, 1, Pose.IDLE if int(time * 2) % 4 else Pose.CAST, 7)
+	box(878, 343, 166, 4, MINT)
+	text(Powers.HEROES[suit], 961, 368, 3, FAMILY_INK[suit], MID)
+	for i: int in draft.ammo:
+		kite(Vector2(961 + (i - (draft.ammo - 1) * 0.5) * 24, 418), 9, MINT)
+	text("SHIELD" if draft.start_shield else "ONE HIT KO", 961, 448, 2, GOLD, MID)
+	var live := draft.shield or draft.forms != 0 or draft.worlds != 0
+	text("2 CRATES  /  " + ("1 SPECIAL" if live else "NO SPECIAL"), 961, 494, 2, PAPER, MID)
+	box(150, 550, 978, 2, STEEL)
+	text(settings.hint().to_upper() if notice.is_empty() else notice, 640, 572, 2, MINT if notice.is_empty() else ROSE, MID)
+	text("ARROWS / D-PAD   EDIT", 150, 626, 2, PAPER)
+	text("R/X  RESET    ESC/B  CANCEL", 624, 626, 2, PAPER, MID)
+	plate(874, 613, 254, 40, GOLD)
+	text("ENTER / A   SAVE", 1001, 626, 2, INK, MID)
 
 
 func _logo() -> void:
@@ -112,6 +162,8 @@ func _desk() -> void:
 		text("TAB / Y", 318, 199, 2, GOLD, RIGHT)
 		text("MODE", 960, 199, 2, GOLD)
 		var rules := "LAST SIDE ALIVE SCORES. FIRST TO 4." if survival else "MOST TOTAL KOS AFTER 7 MAPS."
+		if not survival and options.respawn:
+			rules = "RETURN IN %dS. MOST KOS IN 7 X %dS." % [options.respawn, options.seconds]
 		text("ONE HIT AND YOU'RE OUT.  " + rules, 640, 232, 2, PAPER, MID)
 		plate(415, 251, 450, 24, INK)
 		text("4 SEATS = 2V2", 431, 256, 2, PAPER)
@@ -141,7 +193,10 @@ func _desk() -> void:
 		text(notice, 640, 658, 2, INK, MID)
 	else:
 		text(notice, 640, 648, 2, INK, MID)
-	text("F11  FULLSCREEN      M  SOUND", 640, 698, 1, MUTED, MID)
+	if not paused:
+		plate(959, 636, 205, 38, MINT)
+		text("O / LB SETTINGS", 1061, 648, 2, INK, MID)
+	text("F11  FULLSCREEN      M  SOUND", 640, 694, 2, MUTED, MID)
 
 
 func _pass(x: int, y: int, id: int, teams: bool) -> void:
@@ -182,16 +237,17 @@ func _controls() -> void:
 	var columns := [210, 383, 535, 660, 811, 968, 1090]
 	var keys := [
 		["INPUT", "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
-		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "G"],
+		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "SPACE"],
 		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / R2", "B"],
 	]
 	for row: int in keys.size():
 		for col: int in columns.size():
 			text(keys[row][col], columns[col], 493 + row * 24, 2, MUTED if row == 0 else PAPER, MID)
 	box(149, 564, 982, 2, STEEL)
-	text("ONE SHOT EACH.  RELOAD AT THE PRIZE OR DASH JUST BEFORE IMPACT.", 640, 575, 2, MINT, MID)
-	shield_badge(Vector2(265, 605), GOLD)
-	text("FIRST PRIZE ADDS A SHIELD    /    ALL FOUR EDGES WRAP", 651, 598, 2, GOLD, MID)
+	var ammo := "1 SHOT" if options.ammo == 1 else "%d SHOTS" % options.ammo
+	text(ammo + " EACH.  RELOAD AT CRATES OR DASH JUST BEFORE IMPACT.", 640, 575, 2, MINT, MID)
+	var rail := "CLIMB STRIPES: HOLD IN AIR OR TAP IN AT BASE" if options.climb else "JUMP OFF STRIPED WALLS"
+	text(rail + "    /    ALL FOUR EDGES WRAP", 640, 598, 2, GOLD, MID)
 
 
 func _scoreboard() -> void:
@@ -218,7 +274,13 @@ func _scoreboard() -> void:
 	text("SLAYER" if slayer else "LAST MAN STANDING", center, 19, 2, PAPER, MID)
 	var counter := "MAP  %02d" % series.map
 	counter += " / 07" if slayer else "   TO 4"
+	if series.timed:
+		counter = "MAP %d/7    %02dS" % [series.map, ceili(series.rules.seconds - series.elapsed)]
 	text(counter, center, 41, 2, GOLD, MID)
+	if series.arena.world:
+		var effect := "%s  %02d" % [Rules.WORLD_NAMES[series.arena.world], ceili(series.arena.world_left)]
+		plate(center - 126, 64, 252, 22, Color("d8a1ff"), 4)
+		text(effect, center, 68, 2, INK, MID)
 
 
 func _score(x: int, id: int) -> void:
@@ -226,7 +288,8 @@ func _score(x: int, id: int) -> void:
 	var what: String = TEAM[id] if series.players.size() == 4 else "KO" if mode == Series.Mode.SLAYER else "PT"
 	plate(x, 11, 94, 52, color, 8)
 	text(what, x + 10, 31, 2, INK)
-	text(str(series.scores[id]), x + 65, 23, 4, INK, MID)
+	var small := series.scores[id] >= 100
+	text(str(series.scores[id]), x + 65, 27 if small else 23, 3 if small else 4, INK, MID)
 
 
 func _status(body: Fighter, x: int) -> void:
@@ -238,6 +301,8 @@ func _status(body: Fighter, x: int) -> void:
 	text("P%d" % (body.id + 1), x + 23, 30, 2, INK if alive else MUTED, MID)
 	if alive:
 		text(Powers.HEROES[Powers.family(body.power)], x + 52, 21, 2, PAPER)
+	elif body.return_in > 0 and series.phase == Series.Phase.PLAY:
+		text("BACK IN %d" % ceili(body.return_in), x + 52, 21, 2, GOLD)
 	elif body.ko_by >= 0:
 		text("KO BY", x + 52, 21, 2, MUTED)
 		text("P%d" % (body.ko_by + 1), x + 124, 21, 2, PAINT[body.ko_by])
@@ -250,7 +315,8 @@ func _status(body: Fighter, x: int) -> void:
 		var charge := color if body.ammo else MUTED
 		kite(stamp, 8, charge)
 		kite(stamp, 5, PAPER if series.shot_ready(body) else INK)
-		text("1 SHOT" if body.ammo else "EMPTY", x + 75, 41, 2, charge)
+		var count := "%d SHOTS" % body.ammo if body.ammo > 1 else "1 SHOT" if body.ammo else "EMPTY"
+		text(count, x + 75, 41, 2, charge)
 		if body.shielded:
 			shield_badge(Vector2(x + 181, 48), GOLD)
 	else:
@@ -287,7 +353,7 @@ func _callouts() -> void:
 		Series.Phase.PLAY:
 			if series.elapsed < 0.28:
 				text("GO!", 155 if series.players.size() == 3 else 640, 110, 6, GOLD, MID)
-			if series.elapsed > Series.WARNING:
+			if not series.timed and series.elapsed > Series.WARNING:
 				var label := "LAST STAND  /  %02d" % ceili(Series.BLACKOUT - series.elapsed)
 				if series.elapsed >= Series.BLACKOUT:
 					label = "BLACKOUT  /  NO GUARD"

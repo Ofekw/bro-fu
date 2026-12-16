@@ -55,7 +55,9 @@ func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
 	var controls := Controls.new()
 	for id: int in 2:
 		controls.seats[id].assign(id)
-	var game := Series.new(controls, 91, Series.Mode.SLAYER)
+	var rules := Arena.Rules.new()
+	rules.wide = false
+	var game := Series.new(controls, 91, Series.Mode.SLAYER, rules)
 	var lane := 1090 if retreat else 768
 	var source := Fighter.new(0, 0, Vector2(lane - gap, Arena.FLOOR_Y), game.arena)
 	var target := Fighter.new(1, 1, Vector2(lane, Arena.FLOOR_Y), game.arena)

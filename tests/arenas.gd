@@ -10,14 +10,18 @@ func _initialize() -> void:
 	var profiles := {}
 	var saved: Array[int] = []
 	for key: int in 1024:
-		var arena := Arena.new(key, 2 + key % 3)
-		var problem := _check(arena)
-		if problem.is_empty() and arena.spawns.size() == 3:
-			problem = _ffa_race(key)
-		if not problem.is_empty():
-			push_error("Seed %d: %s" % [key, problem])
-			quit(1)
-			return
+		var arena: Arena
+		for wide: bool in [true, false]:
+			var rules := Arena.Rules.new()
+			rules.wide = wide
+			arena = Arena.new(key, 2 + key % 3, rules)
+			var problem := _check(arena)
+			if problem.is_empty() and arena.spawns.size() == 3:
+				problem = _ffa_race(key, rules)
+			if not problem.is_empty():
+				push_error("Seed %d (wide=%s): %s" % [key, wide, problem])
+				quit(1)
+				return
 		var shape: Array[Vector2] = []
 		for p: Arena.Platform in arena.platforms:
 			shape.append(p.home)
@@ -37,7 +41,7 @@ func _initialize() -> void:
 		push_error("Too many repeated routes")
 		quit(1)
 		return
-	print("Arenas: %d distinct layouts, 1024 seeds" % layouts.size())
+	print("Arenas: %d distinct base layouts, 1024 seeds on both sizes" % layouts.size())
 	if profiles.size() < 3 or saved.is_empty():
 		push_error("Need distinct climbs and a working shortcut over the permanent route")
 		quit(1)
@@ -51,8 +55,8 @@ func _initialize() -> void:
 	quit()
 
 
-func _ffa_race(key: int) -> String:
-	var arena := Arena.new(key, 3)
+func _ffa_race(key: int, rules: Arena.Rules) -> String:
+	var arena := Arena.new(key, 3, rules)
 	var prize := arena.pickups[0]
 	var target := prize.pos - Vector2(0, 24)
 	var players: Array[Fighter] = []
@@ -117,19 +121,19 @@ func _check(arena: Arena) -> String:
 	var roofs: Array[Arena.Platform] = []
 	var edges: Array[Arena.Platform] = []
 	for p: Arena.Platform in arena.platforms:
-		if p.left() < 0 or p.right() > Arena.WIDTH or p.pos.y - Arena.TOP < 140 or p.pos.y > Arena.FLOOR_Y:
+		if p.left() < 0 or p.right() > arena.width or p.pos.y - Arena.TOP < 140 or p.pos.y > arena.floor_y:
 			return "platform out of bounds or insufficient jump clearance at " + str(p.pos)
 		# Make the real jumps without any help from temporary platforms.
 		if p.kind != Arena.Kind.ROOF:
 			p.solid = false
-		elif p.pos.y == Arena.FLOOR_Y and p != arena.floor_panel:
+		elif p.pos.y == arena.floor_y and p != arena.floor_panel:
 			edges.append(p)
 		else:
 			roofs.append(p)
-	if edges.size() != 2 or edges[0].left() != 0 or edges[1].right() != Arena.WIDTH:
+	if edges.size() != 2 or edges[0].left() != 0 or edges[1].right() != arena.width:
 		return "missing walk-through lane"
-	for x: int in [320, 960]:
-		var falling := Fighter.new(0, 0, Vector2(x, 632), arena)
+	for x: float in [arena.width * 0.25, arena.width * 0.75]:
+		var falling := Fighter.new(0, 0, Vector2(x, arena.floor_y - 18), arena)
 		var idle := Controls.Seat.new()
 		for tick: int in 20:
 			falling.advance(1.0 / 60, idle, arena)
@@ -155,7 +159,7 @@ func _check(arena: Arena) -> String:
 	for p: Arena.Platform in edges:
 		var connected := false
 		for other: Arena.Platform in reachable:
-			if other.pos.y < p.pos.y and absf(other.pos.x - p.pos.x) < 340 and _can_jump(p, other, arena):
+			if other.pos.y < p.pos.y and absf(other.pos.x - p.pos.x) < 425 and _can_jump(p, other, arena):
 				connected = true
 				break
 		if not connected:
@@ -164,19 +168,27 @@ func _check(arena: Arena) -> String:
 		if not _supported(point, reachable):
 			return "unreachable spawn " + str(point)
 		for other: Vector2 in arena.spawns:
-			if point != other and Arena.delta(point, other).length() < 220.0:
+			if point != other and arena.delta(point, other).length() < 220.0:
 				return "spawn points are too close"
+	if arena.caches.size() != 2 or arena.pickups.size() != 1:
+		return "expected two crates and exactly one special slot"
+	for crate: Arena.Cache in arena.caches:
+		if not _supported(crate.pos, reachable) or absf(crate.pos.x - arena.width * 0.5) < 180:
+			return "ammo cache needs a separate permanent route"
+	if arena.caches[1].pos.x - arena.caches[0].pos.x < 360:
+		return "ammo sites must stay distinct"
 	var pad := arena.pickups[0]
 	var seen := {}
 	var first_refill := 0.0
+	var center := arena.width * 0.5
 	for stop: int in 3:
-		if absf(pad.pos.x - 640) > 350 or not _supported(pad.pos, reachable) or seen.has(pad.pos.y):
+		if absf(pad.pos.x - center) > center * 0.55 or not _supported(pad.pos, reachable) or seen.has(pad.pos.y):
 			return "prize must visit three accessible roofs in the central lanes"
-		if stop == 0 and pad.pos.x != 640:
+		if stop == 0 and pad.pos.x != center:
 			return "both teams need a centered opening shield"
 		if stop == 1:
-			first_refill = pad.pos.x - 640
-		if stop == 2 and (absf(first_refill) < 150 or signf(first_refill) * (pad.pos.x - 640) > -150):
+			first_refill = pad.pos.x - center
+		if stop == 2 and (absf(first_refill) < 150 or signf(first_refill) * (pad.pos.x - center) > -150):
 			return "each reload must require more than a single dash from the previous prize"
 		seen[pad.pos.y] = true
 		pad.take()
@@ -184,7 +196,9 @@ func _check(arena: Arena) -> String:
 
 
 func _climb(key: int, broken: bool) -> int:
-	var arena := Arena.new(key, 4)
+	var rules := Arena.Rules.new()
+	rules.wide = false
+	var arena := Arena.new(key, 4, rules)
 	var roofs: Array[Arena.Platform] = []
 	for panel: Arena.Platform in arena.platforms:
 		if panel.home.x < 640 and panel.home.y < Arena.FLOOR_Y and panel.kind == Arena.Kind.ROOF:

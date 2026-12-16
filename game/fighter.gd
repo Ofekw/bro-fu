@@ -14,12 +14,19 @@ const JUMP_SPEED := 830.0
 const KICK_REACH := 6.0
 const DASH_WINDOW := 0.175
 const DASH_COOLDOWN := 0.82
-const DASH_SPEED := 756.0
+const DASH_SPEED := 900.0
+const COAST_TIME := 0.18
+const CLIMB_TIME := 0.28
+const HANG_TIME := 0.46
+const GRIP_TIME := 1.6
+const ENTRY_TIME := 0.7
 const SHIELD_FLASH := 0.18
 const IMPULSE_DECAY := 1550.0
 
 var id: int
 var side: int
+var stage: Arena
+var down := 1.0
 var pos: Vector2
 var velocity := Vector2.ZERO
 var facing := 1.0
@@ -28,10 +35,16 @@ var impact := Vector2.ZERO
 var ground: Arena.Platform
 var air_jump := true
 var dash := 0.0
+var coast := 0.0
+var gripping := false
+var grip_time := 0.0
 var recharge := 0.0
 var wall := 0.0
 var hp := FULL_HP
-var ammo := 1
+var return_in := 0.0
+var entry := 0.0
+var ammo: int
+var capacity: int
 var shielded := false
 var ko_by := -1
 var power := 0
@@ -52,6 +65,7 @@ var _wall_grace := 0.0
 var _wall_normal := 0.0
 var _kick_lock := 0.0
 var _kick_axis := 0.0
+var _last_axis := 0.0
 var _ledge_grace := 0.0
 var _queued_jump := 0.0
 
@@ -59,17 +73,39 @@ var _queued_jump := 0.0
 func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	id = index
 	side = team
+	stage = arena
+	down = arena.down
 	pos = point
-	facing = 1.0 if point.x < Arena.WIDTH * 0.5 else -1.0
+	capacity = arena.rules.ammo
+	ammo = capacity
+	shielded = arena.rules.start_shield
+	power = arena.rules.starting_power(arena.map_seed)
+	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
 	for p: Arena.Platform in arena.platforms:
 		if p.solid and pos.y == p.pos.y and _overlaps(p):
 			ground = p
+			pos.y = p.surface(down)
 			break
 
 
 func center() -> Vector2:
-	return pos - Vector2(0, 16)
+	return pos - Vector2(0, 16 * down)
+
+
+func align_gravity() -> void:
+	if down == stage.down:
+		return
+	# Flip about the hitbox, not the feet. No teleport through a passing pulse.
+	pos.y += 16 * (stage.down - down)
+	down = stage.down
+	ground = null
+	gripping = false
+	wall = 0
+	_wall_grace = 0
+	_ledge_grace = 0
+	_jumping = false
+	air_jump = true
 
 
 func estimated_travel(seconds: float, speed_limit: float) -> Vector2:
@@ -98,7 +134,8 @@ func wants_attack() -> bool:
 
 
 func begin_cast() -> void:
-	ammo = 0
+	entry = 0.0
+	ammo -= 1
 	cooldown = Powers.interval(power)
 	volley += 1
 	if not power:
@@ -107,11 +144,11 @@ func begin_cast() -> void:
 	match Powers.effect(power):
 		Powers.Effect.PUSH: _cast_step = -aim * 240.0
 		Powers.Effect.PULL: _cast_step = aim * 240.0
-		Powers.Effect.LIFT: _cast_step = Vector2.UP * 380.0
+		Powers.Effect.LIFT: _cast_step = Vector2.UP * 380.0 * down
 
 
-func strike(form: int, direction: Vector2, blackout := false) -> Hit:
-	if hp <= 0:
+func strike(form: int, direction: Vector2, blackout := false, charge_claims: Array[int] = []) -> Hit:
+	if hp <= 0 or entry > 0:
 		return Hit.NONE
 	if not blackout and dash > 0.0:
 		precise = dash >= DASH_WINDOW - 0.055
@@ -119,9 +156,10 @@ func strike(form: int, direction: Vector2, blackout := false) -> Hit:
 		if precise:
 			recharge = minf(recharge, 0.37)
 			perfect_flash = absorbed
-			if not ammo:
+			if ammo < capacity and id not in charge_claims:
+				charge_claims.append(id)
 				refill_flash = absorbed
-			ammo = 1
+				ammo += 1
 		return Hit.ABSORB
 	if protection > 0.0:
 		return Hit.NONE
@@ -132,8 +170,10 @@ func strike(form: int, direction: Vector2, blackout := false) -> Hit:
 	shielded = false
 	protection = SHIELD_FLASH
 	_shove = direction.x * 172.0
+	coast = 0.0
+	gripping = false
 	_cast_step = Vector2.ZERO
-	velocity.y = -146.0
+	velocity.y = -146.0 * down
 	_jumping = false
 	ground = null
 	if form != 0:
@@ -142,14 +182,18 @@ func strike(form: int, direction: Vector2, blackout := false) -> Hit:
 				var force := 570.0 if Powers.effect(form) == Powers.Effect.PUSH else -540.0
 				_shove = direction.x * force
 				velocity.y += direction.y * force
-			Powers.Effect.LIFT: velocity.y = -697.0
+			Powers.Effect.LIFT: velocity.y = -697.0 * down
 			Powers.Effect.FROST: frost = 0.88
 	return Hit.HURT
 
 
 func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
+	align_gravity()
 	var motion := Move.NONE
 	var axis := seat.move_axis()
+	var fresh_steer := signf(axis) != _last_axis or bool(seat.pressed & (Controls.LEFT | Controls.RIGHT))
+	_last_axis = signf(axis)
+	entry = maxf(0.0, entry - dt)
 	cooldown = maxf(0.0, cooldown - dt)
 	var shooting := ammo > 0 and bool(seat.pressed & Controls.ATTACK)
 	_attack_buffer = 0.12 if shooting else maxf(0.0, _attack_buffer - dt)
@@ -161,6 +205,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	frost = maxf(0.0, frost - dt)
 	_shove = move_toward(_shove, 0.0, IMPULSE_DECAY * dt)
 	_cast_step = _cast_step.move_toward(Vector2.ZERO, IMPULSE_DECAY * dt)
+	if dash > 0 and dash <= dt and arena.rules.flow and velocity.x:
+		coast = COAST_TIME
 	dash = maxf(0.0, dash - dt)
 	recharge = maxf(0.0, recharge - dt)
 	_kick_lock = maxf(0.0, _kick_lock - dt)
@@ -171,14 +217,16 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_queued_jump = 0.12
 	if ground != null:
 		_wall_grace = 0.0
-		pos.y = ground.pos.y
+		pos.y = ground.surface(down)
+		if not axis or not rail_normal(arena):
+			grip_time = 0.0
 		_ledge_grace = 0.095
 		if not ground.solid:
 			ground = null
 		elif seat.pressed & Controls.DROP:
 			ground = null
-			pos.y += 5.0
-			velocity.y = 190.0
+			pos.y += 5.0 * down
+			velocity.y = 190.0 * down
 			_ledge_grace = 0.0
 	wall = rail_normal(arena) if not ground else 0.0
 	if wall:
@@ -196,6 +244,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	# Ignore pressure held into the wall at takeoff, not a deliberate new input.
 	if signf(axis) != _kick_axis or seat.pressed & (Controls.LEFT | Controls.RIGHT):
 		_kick_lock = 0.0
+	if axis * velocity.x < 0.0 or _kick_lock > 0.0:
+		coast = 0.0
 	if dash <= 0.0 and _kick_lock <= 0.0:
 		if axis != 0.0:
 			facing = signf(axis)
@@ -203,10 +253,19 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.x = 0
 		var accel := 6300.0 if ground else 3650.0
 		velocity.x = clampf(velocity.x, -430.0, 430.0)
-		if velocity.x * axis > SPEED:
-			accel = 620.0
 		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0)
-		velocity.x = move_toward(velocity.x, axis * speed, accel * dt)
+		if arena.world == Arena.Rules.World.RUSH:
+			speed = minf(430, speed * 1.3)
+		if velocity.x * axis > speed:
+			accel = 620.0
+		var running := move_toward(velocity.x, axis * speed, accel * dt)
+		# Forward blends into a run without spending the remaining glide.
+		if coast > 0.0:
+			coast = maxf(0.0, coast - dt)
+			var glide := 470.0 * pow(coast / COAST_TIME, 1.5)
+			if glide > absf(running):
+				running = signf(velocity.x) * glide
+		velocity.x = running
 	if seat.pressed & Controls.DODGE and recharge <= 0.0:
 		var wall_chord := _queued_jump > 0.0 and kick != 0.0
 		if wall_chord:
@@ -219,8 +278,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_jumping = true
 		elif wall * facing < 0:
 			facing = wall
-		velocity = Vector2(facing * 0.84, -0.52) * DASH_SPEED if wall_chord else Vector2(facing * DASH_SPEED, 0)
+		var speed := DASH_SPEED if arena.rules.flow else 756.0
+		velocity = Vector2(facing * 0.84, -0.52 * down) * speed if wall_chord else Vector2(facing * speed, 0)
 		dash = DASH_WINDOW
+		coast = 0.0
+		gripping = false
 		recharge = DASH_COOLDOWN
 		_shove = 0.0
 		_cast_step = Vector2.ZERO
@@ -237,28 +299,36 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		if ground == null and kick:
 			motion = Move.KICK
 			facing = kick
-			velocity = Vector2(425.0 * facing, -JUMP_SPEED)
+			velocity = Vector2(425.0 * facing, -JUMP_SPEED * down)
 			_kick_lock = 0.075
 			_kick_axis = signf(axis)
 			_wall_grace = 0.0
 			air_jump = true
 		elif _ledge_grace > 0.0:
 			motion = Move.JUMP
-			velocity.y = -JUMP_SPEED
+			velocity.y = -JUMP_SPEED * down
 		elif air_jump:
 			motion = Move.FLIP
-			velocity.y = -JUMP_SPEED * 0.88
+			velocity.y = -JUMP_SPEED * down * 0.88
 			air_jump = false
 		if motion != Move.NONE:
 			_jumping = true
 			ground = null
 			_queued_jump = 0.0
 			_ledge_grace = 0.0
-	if _jumping and velocity.y < -340.0 and not (seat.held & Controls.JUMP) and _kick_lock <= 0.0:
-		velocity.y = -340.0
-	velocity.y = minf(920.0, velocity.y + GRAVITY * dt)
-	if wall * axis < 0.0 and velocity.y > 0:
-		velocity.y = minf(velocity.y, 118.0)
+	if _jumping and velocity.y * down < -340.0 and not (seat.held & Controls.JUMP) and _kick_lock <= 0.0:
+		velocity.y = -340.0 * down
+	var rail := wall if not ground else rail_normal(arena)
+	var can_grip := not ground or (fresh_steer and grip_time == 0)
+	gripping = arena.rules.climb and can_grip and rail * axis < 0.0 and grip_time < GRIP_TIME \
+		and (gripping or velocity.y * down >= 0) and motion == Move.NONE and protection <= 0 and not _cast_step
+	if gripping:
+		ground = null
+		_ledge_grace = 0.0
+		grip_time += dt
+		velocity.y = down * (-192.0 if grip_time <= CLIMB_TIME else 0.0 if grip_time <= HANG_TIME else 54.0)
+	else:
+		velocity.y = down * minf(920.0, velocity.y * down + GRAVITY * arena.gravity * dt)
 	if _move(dt, arena):
 		return Move.LAND
 	return motion
@@ -270,7 +340,8 @@ func _overlaps(p: Arena.Platform) -> bool:
 
 func rail_normal(arena: Arena, extra := 0.0) -> float:
 	for post: Vector2 in arena.rails:
-		if pos.y <= post.y - Arena.RAIL_HEIGHT or pos.y > post.y:
+		var height := (arena.face(post).y - pos.y) * down
+		if height < 0 or height >= Arena.RAIL_HEIGHT:
 			continue
 		var gap := pos.x - post.x
 		if absf(gap) <= Arena.RAIL_REACH + extra:
@@ -281,32 +352,39 @@ func rail_normal(arena: Arena, extra := 0.0) -> float:
 func _move(dt: float, arena: Arena) -> bool:
 	var next_x := pos.x + (velocity.x + _shove + _cast_step.x) * dt
 	for post: Vector2 in arena.rails:
-		if pos.y <= post.y - Arena.RAIL_HEIGHT or pos.y > post.y:
+		var height := (arena.face(post).y - pos.y) * down
+		if height < 0 or height >= Arena.RAIL_HEIGHT:
 			continue
 		var side := signf(pos.x - post.x)
 		var face := post.x + side * Arena.RAIL_REACH
 		if (next_x - face) * side < 0.0 and (next_x - pos.x) * side < 0.0:
 			next_x = face
 			velocity.x = 0
-	pos.x = wrapf(next_x, 0, Arena.WIDTH)
+			coast = 0.0
+	pos.x = wrapf(next_x, 0, arena.width)
 	var vertical := velocity.y + _cast_step.y
 	if ground != null:
-		if _overlaps(ground) and vertical >= 0:
+		if _overlaps(ground) and vertical * down >= 0:
 			velocity.y = 0
 			return false
 		ground = null
 	var next_y := pos.y + vertical * dt
 	# Sweep feet against both ends of the lift's motion, not just its new height.
 	for p: Arena.Platform in arena.platforms:
-		if p.solid and _overlaps(p) and pos.y <= p.last_y and next_y >= p.pos.y:
+		if not p.solid or not _overlaps(p):
+			continue
+		var surface := p.surface(down)
+		var previous := surface + (p.last_y - p.pos.y)
+		if (pos.y - previous) * down <= 0 and (next_y - surface) * down >= 0:
 			ground = p
-			next_y = p.pos.y
-	pos.y = wrapf(next_y - 16, Arena.TOP, Arena.BOTTOM) + 16
+			next_y = surface
+	pos.y = wrapf(next_y - 16 * down, Arena.TOP, arena.bottom) + 16 * down
 	if ground == null:
 		return false
-	var landed := velocity.y > 285.0
+	var landed := velocity.y * down > 285.0
 	velocity.y = 0
 	_cast_step.y = 0
 	air_jump = true
+	gripping = false
 	ground.land()
 	return landed
