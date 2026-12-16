@@ -176,6 +176,7 @@ var rails: Array[Vector2] = []
 var pickups: Array[Pickup] = []
 var caches: Array[Cache] = []
 var spawns: Array[Vector2] = []
+var circuit: Array[Platform] = []
 var floor_panel: Platform
 var lift: Platform
 var ferries: Array[Platform] = []
@@ -222,9 +223,9 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	var x1 := _even(122, 162) if route == Route.SWITCHBACK else inner
 	if route == Route.STAIRS:
 		x1 = _even(x0 + 44, x2 - 44)
-	_pair(x0, y0, w0)
+	var lower_roofs := _pair(x0, y0, w0)
 	_pair(x1, y1, w1)
-	_pair(x2, y2, w2)
+	var upper_roofs := _pair(x2, y2, w2)
 	var post := x0 - (w0 >> 1) + 16
 	rails = [Vector2(post, y0), Vector2(WIDTH - post, y0)]
 
@@ -310,6 +311,12 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	if rules.shield or rules.forms or rules.worlds:
 		pickups.append(Pickup.new(stops, shelter, key, rules))
 	_services(scale)
+	# Start on the neutral bridge, then visit both flanks in mirrored order.
+	var first := (key >> 2) & 1
+	if key & 1:
+		circuit = [high, lower_roofs[first], upper_roofs[first], floor_panel, upper_roofs[1 - first], lower_roofs[1 - first]]
+	else:
+		circuit = [high, upper_roofs[first], lower_roofs[first], floor_panel, lower_roofs[1 - first], upper_roofs[1 - first]]
 	advance(0.0)
 
 
@@ -410,9 +417,12 @@ func _even(low: int, high: int) -> int:
 	return 2 * _rng.randi_range((low + 1) >> 1, high >> 1)
 
 
-func _pair(x: int, y: float, length: int, kind := Kind.ROOF) -> void:
-	platforms.append(Platform.new(x, y, length, kind))
-	platforms.append(Platform.new(width - x, y, length, kind))
+func _pair(x: int, y: float, length: int, kind := Kind.ROOF) -> Array[Platform]:
+	var left := Platform.new(x, y, length, kind)
+	var right := Platform.new(width - x, y, length, kind)
+	platforms.append(left)
+	platforms.append(right)
+	return [left, right]
 
 
 func _glass(low: int, high: int, y: int) -> void:

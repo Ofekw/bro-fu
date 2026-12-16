@@ -27,7 +27,7 @@ In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to h
 
 Press **O / pad LB** in the lobby. Change tabs with **Tab / RB** or **Q / LB**. Use the arrows, WASD or D-pad to select a row and change its value. **R / X** resets the draft, **Esc / B** cancels it and **Enter / A** saves locally for future matches. The Windows file is `%APPDATA%\BroFuNightShift\house-rules.cfg`.
 
-**Match** sets starting shots (1-9, also your cap), starting suit and shield, Wide or Compact roofs, Glide or Classic dash, wall grip and optional timed Slayer. Starting gear is the same for everyone and independent of pickup pools. Wide adds an extra rooftop route and 25% more space on each axis.
+**Match** sets starting shots (1-9, also your cap), starting suit and shield, Wide or Compact roofs, Glide or Classic dash, wall grip, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. Wide adds an extra rooftop route and 25% more space on each axis.
 
 **Pickups** sets cache amount, both refill clocks, the prize shield, opening order and world duration. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off and disable Prize Shield for a caches-only match.
 
@@ -52,13 +52,20 @@ Watch the outside walks: gold warning lights give you a second to jump, dash or 
 ## Winning a shift
 
 - Two seats duel. Three play free-for-all, rotating through the high left roof, high right roof and lower bridge each map. All three starts are equally far from the opening prize. Four automatically split into **AM (P1 + P3, square badges)** and **PM (P2 + P4, round badges)** with no friendly fire. Your tie, split ribbons, battery pack or wing stays with P1, P2, P3 or P4 respectively, even when your suit changes.
-- The last side standing ends the map. Eliminations on the same tick count together. **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid awards no kills. In 2v2 Slayer, **KO BY P1** on your card means P1 scored, even if their cast landed after they went out. A grid KO just says **OUT**.
-- **Timed Slayer:** Set Slayer Respawn to a delay instead of Off. Each map then lasts the chosen 15-60 seconds. No closing grid. Come back away from other players with your starting gear. A white arc protects your first 0.7 seconds, ending as soon as you shoot. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score, but won't give your next life a bonus. KOs count across all seven maps.
+- **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. By default the last surviving side ends each map. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid and spikes award no kills. In 2v2 Slayer, **KO BY P1** on your card means P1 scored, even if their cast landed after they went out.
+- **Timed Slayer:** Set Respawn Time to a delay instead of Off. Each map then lasts the chosen 15-60 seconds and KOs count across all seven maps.
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
+- **Hot Desk:** Stand between the lit posts without a rival to earn two points a second. The job moves every five seconds, sometimes onto a moving car. Look for NEXT. The team gets paid once, not twice, and a contested roof pays nothing.
+- **Punch Run:** Race through the green GO gate for one point, then dash to NEXT. You can cross in midair. Anyone waiting inside when a gate opens must leave and re-enter. Simultaneous crossings score once for each side that made it.
+- **Payday:** Grab the green envelope and evade your rivals for two points a second. The carrier can jump, dash and use routes but can't shoot. A KO drops the check right there, even in midair. The closest pilot takes it; an exact tie leaves it loose.
 - Each round opens a new mirrored map. A district can appear twice in a row, never three times. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The six-digit seed at bottom right identifies the layout for that player count.
-- The center lift and cracking glass are optional shortcuts. A warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
+- In elimination play only, a warning at 19 seconds precedes the closing grid at 22. At 33 seconds, **Blackout** damage goes through guards until the round resolves.
 
-The final timecard shows **total KOs across all seven maps** or **survival points**. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
+**The three objective modes** last three timed maps (30 seconds each by default). Most points in total wins, tied leaders draw. Hits resolve before points, even at the bell. KOs interrupt the other side but never score. Hot Desk and Payday bank a point per half second of work; unfinished fractions stay with the side until the map ends.
+
+**Returns:** Respawn Time sets the delay in all timed modes. Off means elimination in Slayer and two-second returns in objective modes. Last Man Standing never has returns. Come back away from other players with starting gear. A white arc protects the first 0.7 seconds, ending as soon as you shoot. You can't score an objective or contest the desk under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
+
+The final timecard shows series totals. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 
 When the two white lights meet, the strip turns gold and your shot diamond lights up for the last tenth of a second before **GO**. Tap Jump, Drop, Shoot or Dash while it's gold to queue the move for the first playable moment. For Drop, press Down again rather than holding it from the last map.
 
@@ -93,6 +100,9 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=rush,kite,guard,rush --mixed
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=424242 --mode=last --seats=rush,guard,cpu,cpu --mixed --detail
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=2 --mode=last --seats=surge,surge,surge --seconds=38
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=desk --seats=cpu,cpu,cpu,cpu --rules=seconds:15 --detail
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=129 --mode=run --seats=cpu,cpu,cpu
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=pay --seats=cpu,cpu
 ```
 
 Use two to four comma-separated seats. `cpu` uses the shipping CPU. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
@@ -105,7 +115,7 @@ For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266,69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
 ```
 
-Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. `GRID` has no attacker. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
+Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
 
 ```powershell
 & $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.png"

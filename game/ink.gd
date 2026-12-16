@@ -4,6 +4,7 @@ const INK := Color("080916")
 const PAPER := Color("f0f7ff")
 const MUTED := Color("96a6c1")
 const GOLD := Color("ffd15a")
+const LIME := Color("d1ff68")
 const MINT := Color("4dfbd6")
 const ROSE := Color("ff5c80")
 const PAINT := [MINT, ROSE, Color("69b8ff"), Color("ffbc46")]

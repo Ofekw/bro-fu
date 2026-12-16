@@ -87,6 +87,9 @@ func _run() -> void:
 	_cpu_refill_seam()
 	_cpu_transfer()
 	_cpu_launch()
+	_cpu_objectives()
+	_cpu_heavy_step()
+	_cpu_dry_contest()
 	_pause_guard()
 	_fresh_cpus()
 	quit(failures)
@@ -870,6 +873,73 @@ func _cpu_launch() -> void:
 	_ticks(60)
 	if called != [0]:
 		_fail("A CPU on the outer apron should use a launch pad to get up to the ammo route")
+
+
+func _cpu_objectives() -> void:
+	for mode: Series.Mode in [Series.Mode.DESK, Series.Mode.RUN, Series.Mode.PAY]:
+		_fresh_game()
+		game.next_seed = 108
+		game.rules.seconds = 15
+		for id: int in 4:
+			_key(KEY_C)
+		for i: int in mode:
+			_pad(3, JOY_BUTTON_Y)
+		_key(KEY_ENTER)
+		var series := game.series
+		var results: Array[int] = []
+		series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind == &"result":
+				results.append(game.series.job.points[0] + game.series.job.points[1])
+		)
+		_ticks(3180)
+		if series.mode != mode or series.phase != Series.Phase.DONE or results.size() != 3:
+			_fail("Each objective mode must settle after three timed maps")
+			continue
+		print(Series.MODE_NAMES[mode], " 2v2 CPU points by map ", results, " totals ", series.scores)
+		if results.min() < 3 or series.scores[0] < 2 or series.scores[1] < 2:
+			_fail("Each CPU team must pursue the goal, including on later maps")
+		_pad(3, JOY_BUTTON_START)
+		if game.series == series or game.series.map != 1 or game.series.mode != mode or game.series.scores.max():
+			_fail("Rematch must keep the objective but reset the route and score")
+
+
+func _cpu_heavy_step() -> void:
+	_fresh_game()
+	game.next_seed = 129
+	_key(KEY_C)
+	_key(KEY_F)
+	for i: int in 3:
+		_key(KEY_TAB)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	var stage := bout.arena
+	stage.set_world(Main.Rules.World.HEAVY)
+	bout.fighters[0] = Main.Fighter.new(0, 0, bout.job.stop.pos, stage)
+	_ticks(1)
+	bout.fighters[0] = Main.Fighter.new(0, 0, bout.job.stop.pos, stage)
+	_ticks(1)
+	_ticks(248)
+	if bout.scores[0] < 3:
+		_fail("In high gravity take an intermediate step instead of missing the high gate repeatedly")
+
+
+func _cpu_dry_contest() -> void:
+	_fresh_game()
+	game.next_seed = 2030
+	_key(KEY_C)
+	_key(KEY_F)
+	_key(KEY_TAB)
+	_key(KEY_TAB)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	for id: int in 2:
+		bout.fighters[id] = Main.Fighter.new(id, id, bout.job.stop.pos, bout.arena)
+		bout.fighters[id].ammo = 0
+	_ticks(260)
+	if not bout.scores[1] and not bout.fighters[0].ammo:
+		_fail("An empty CPU should break a deadlocked desk fight to get a shot")
 
 
 func _pause_guard() -> void:

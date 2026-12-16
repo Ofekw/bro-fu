@@ -14,6 +14,8 @@ var _line_up := 0.0
 var _reach := 0.0
 var _loaded := true
 var _spotted := Vector2.ZERO
+var _refill_for: Arena.Platform
+var _foothold: Arena.Platform
 
 
 func _init(key: int, id: int) -> void:
@@ -26,6 +28,8 @@ func reset_intent(map: int) -> void:
 	_jump_time = 0.0
 	_loaded = true
 	_spotted = Vector2.ZERO
+	_refill_for = null
+	_foothold = null
 	_line_up = _rng.randf_range(1.85, 3.25)
 	_reaction = _rng.randf_range(0.06, 0.28)
 
@@ -47,18 +51,17 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	_reaction = _rng.randf_range(0.085, 0.19)
 	var rival := game.nearest_rival(body)
+	if rival and not game.carrying(body):
+		_aim_at(game, body, seat, rival)
+	if game.mode == Series.Mode.PAY:
+		_chase_pay(game, body, seat, rival)
+		return
+	if game.job:
+		_run_job(game, body, seat)
+		return
 	if not rival:
 		return
 	var delta := game.arena.delta(body.pos, rival.pos)
-	var flight: float = delta.length() / (Cast.SPEEDS[Cast.Powers.family(body.power)] * Cast.Powers.tempo(body.power))
-	if game.arena.world == Arena.Rules.World.SLOW:
-		flight *= 2
-	var lead := rival.estimated_travel(minf(flight, 0.4), 340) * _rng.randf_range(0.45, 1.03)
-	var ray := delta + lead
-	if ray:
-		seat.aim = ray.normalized().rotated(_rng.randf_range(-0.11, 0.11))
-	if _loaded and body.cooldown <= 0 and _line_up <= 0 and rival.dash <= 0 and rival.protection <= 0 and rival.entry <= 0 and delta.length() < _reach + 150:
-		seat.button(Controls.ATTACK, true)
 	var pad := game.arena.special()
 	var prize := pad != null and _seek_prize(game, body, pad)
 	var dry := not body.ammo
@@ -80,6 +83,105 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	elif absf(delta.x) < _reach:
 		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
 	_steer(game, body, seat, travel, seeking, fleeing)
+
+
+func _aim_at(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
+	var delta := game.arena.delta(body.pos, rival.pos)
+	var flight: float = delta.length() / (Cast.SPEEDS[Cast.Powers.family(body.power)] * Cast.Powers.tempo(body.power))
+	if game.arena.world == Arena.Rules.World.SLOW:
+		flight *= 2
+	var lead := rival.estimated_travel(minf(flight, 0.4), 340) * _rng.randf_range(0.45, 1.03)
+	var ray := delta + lead
+	if ray:
+		seat.aim = ray.normalized().rotated(_rng.randf_range(-0.11, 0.11))
+	if _loaded and body.cooldown <= 0 and _line_up <= 0 and rival.dash <= 0 and rival.protection <= 0 and rival.entry <= 0 and delta.length() < _reach + 150:
+		seat.button(Controls.ATTACK, true)
+
+
+func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
+	var holder := game.job.carrier
+	var stage := game.arena
+	var travel := stage.delta(body.center(), game.job.cash)
+	if holder == body:
+		# Keep running even if the other team is on its way back.
+		var away := stage.delta(rival.pos, body.pos) if rival else Vector2.ZERO
+		var direction := signf(away.x) if absf(away.x) > 24 else body.facing
+		travel = Vector2(direction * 370, -118 * body.down if absf(away.y) < 112 else 0.0)
+	elif holder and not body.ammo:
+		var supply := _supply(game, body)
+		if supply.is_finite():
+			travel = supply
+	elif holder and holder.side == body.side:
+		if rival:
+			travel += stage.delta(holder.pos, rival.pos).limit_length(150)
+	elif holder:
+		travel += holder.estimated_travel(0.25, 340)
+	elif travel.y * body.down > 32 and absf(travel.x) < 48:
+		travel.y = maxf(70, absf(travel.y)) * body.down
+	_steer(game, body, seat, travel, true, false)
+
+
+func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	var job := game.job
+	var relay := game.mode == Series.Mode.RUN
+	var arena := game.arena
+	var roof := job.stop
+	var travel := arena.delta(body.pos, arena.face(roof.pos))
+	var gap := travel.length()
+	var support := false
+	for ally: Fighter in game.fighters:
+		if ally == body or ally.side != body.side or not ally.hp:
+			continue
+		var lead := arena.delta(ally.pos, arena.face(roof.pos)).length()
+		support = lead < minf(312, gap) or (is_equal_approx(lead, gap) and ally.id < body.id)
+	# One partner runs, the other covers a firing lane or lines up the next stop.
+	var offered := arena.special()
+	if support and offered and _seek_prize(game, body, offered):
+		travel = arena.delta(body.pos, arena.face(offered.pos))
+	elif support and (relay or job.remaining < 1.4):
+		var next := arena.face(job.upcoming.pos)
+		next.x += 86 * signf(roof.pos.x - next.x)
+		travel = arena.delta(body.pos, next)
+	elif relay and job.inside & (1 << body.id):
+		travel.x = 85.0 * body.facing
+	elif not relay and body.ground == roof:
+		travel.x = 0 if absf(travel.x) < job.half_width - 12 else travel.x
+		travel.y = 0
+	elif roof.shift_x:
+		travel.x += roof.shift_x * clampf(gap / 7.0, 0, 25)
+	if body.ammo or _refill_for != roof:
+		_refill_for = null
+	if not body.ammo and job.owner == Series.Objective.CONTESTED and body.ground == roof:
+		_refill_for = roof
+	if not body.ammo and (_refill_for or support or gap > 140):
+		var supply := _supply(game, body)
+		if supply.is_finite() and (_refill_for or supply.length() < minf(gap + 40, 265)):
+			travel = supply
+	if arena.world == Arena.Rules.World.HEAVY:
+		travel = _heavy_step(arena, body, travel)
+	if body.ground and travel.y * body.down > 56 and arena.station_at(body.pos, arena.doors) >= 0 and absf(travel.x) < 55:
+		travel.x = 58 * body.facing
+	_steer(game, body, seat, travel, true, false)
+
+
+func _heavy_step(stage: Arena, body: Fighter, travel: Vector2) -> Vector2:
+	# Two full jumps in heavy gravity still don't clear two tiers. Finish
+	# the intermediate landing before steering away to the final gate.
+	if body.ground:
+		_foothold = null
+		if travel.y < -178:
+			var best := INF
+			for roof: Arena.Platform in stage.platforms:
+				var rise := body.pos.y - roof.pos.y
+				if roof.kind != Arena.Kind.ROOF or rise < 56 or rise > 157:
+					continue
+				var cost := stage.delta(body.pos, roof.pos).length() + stage.delta(roof.pos, body.pos + travel).length()
+				if cost < best:
+					best = cost
+					_foothold = roof
+	if _foothold:
+		return stage.delta(body.pos, _foothold.pos)
+	return travel
 
 
 func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, seeking: bool, fleeing: bool) -> void:

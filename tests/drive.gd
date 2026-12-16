@@ -9,6 +9,7 @@ const Series = preload("res://game/series.gd")
 const Powers = preload("res://game/powers.gd")
 const STEP := 1.0 / 60.0
 const SCHEMES := ["cpu", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const MODES := ["last", "slayer", "desk", "run", "pay"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN]
 const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_SPACE, KEY_S]
 const CODES := "LRJFDS"
@@ -73,7 +74,7 @@ func _parse() -> bool:
 				else:
 					capture_frame = value.to_int()
 			_: return false
-	if key < 0 or key > 999999 or rules not in ["slayer", "last"] or duration < 1 or duration > 900:
+	if key < 0 or key > 999999 or rules not in MODES or duration < 1 or duration > 900:
 		return false
 	if styles.size() < 2 or styles.size() > 4:
 		return false
@@ -116,7 +117,7 @@ func _parse() -> bool:
 
 func _run() -> void:
 	if not _parse():
-		push_error("Use --seed=0..999999 --mode=last|slayer --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
+		push_error("Use --seed=0..999999 --mode=last|slayer|desk|run|pay --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
 		quit(2)
 		return
 	if not capture.is_empty():
@@ -136,10 +137,10 @@ func _run() -> void:
 		else:
 			_send(id, 3, true)
 			_send(id, 3, false)
-	if rules == "slayer":
+	for i: int in MODES.find(rules):
 		_tap(KEY_TAB)
 	_tap(KEY_ENTER)
-	if not game.series or game.series.players.size() != styles.size():
+	if not game.series or game.series.players.size() != styles.size() or game.series.mode != MODES.find(rules):
 		push_error("Viewport events did not produce the requested lobby")
 		quit(1)
 		return
@@ -197,7 +198,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 	totals[kind] = totals.get(kind, 0) + 1
 	if kind == &"go":
 		map_start = frame
-	if not detail and kind not in [&"go", &"ko", &"warning", &"result", &"done"]:
+	if not detail and kind not in [&"go", &"ko", &"warning", &"point", &"move", &"carry", &"drop", &"result", &"done"]:
 		return
 	var report := {"event":kind, "frame":frame, "t":snappedf(frame * STEP, 0.01),
 		"map":match_now.map, "in_map":frame - map_start}
@@ -208,6 +209,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 	elif kind in [&"result", &"done"]:
 		report.winner = _side(actor)
 		report.score = _scores()
+		if match_now.job:
+			report.points = match_now.job.points
 	else:
 		if actor >= 0:
 			report.player = actor + 1
@@ -221,11 +224,16 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.target = target + 1
 		if kind == &"world":
 			report.world = Main.Rules.WORLD_NAMES[data]
+		if kind == &"point":
+			report.score = _scores()
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
 			report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			report.xy = [roundi(at.x), roundi(at.y)]
+	if match_now.job and kind in [&"go", &"move"]:
+		var stop := match_now.job.cash if match_now.mode == Series.Mode.PAY else match_now.arena.face(match_now.job.stop.pos)
+		report.goal = [roundi(stop.x), roundi(stop.y)]
 	print(JSON.stringify(report))
 
 

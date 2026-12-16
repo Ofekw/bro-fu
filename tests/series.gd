@@ -47,6 +47,10 @@ func _initialize() -> void:
 	_complete_series()
 	_timed_return()
 	_end_tether()
+	_hot_desk()
+	_punch_run()
+	_payday()
+	_unclaimed_jobs()
 	_district_streaks()
 	_team_trades()
 	_synchronized_surges()
@@ -214,6 +218,116 @@ func _end_tether() -> void:
 		var expected := 1 if power == 200 else 0
 		if game.scores != [expected, 1, 0, 0] or back.haste or not back.hp:
 			_fail("Detached attacks can score for the original side but never buff or sweep to a new life")
+
+
+func _hot_desk() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var game := Series.new(inputs, 108, Series.Mode.DESK)
+	var roof := game.job.stop
+	_ticks(game, 68)
+	for id: int in [0, 2]:
+		game.fighters[id] = Fighter.new(id, 0, roof.pos + Vector2(id * 36 - 36, 0), game.arena)
+	_ticks(game, 60)
+	if game.scores != [2, 0, 0, 0]:
+		_fail("Two colleagues on the same desk must not earn double time")
+	game.fighters[1] = Fighter.new(1, 1, roof.pos, game.arena)
+	_ticks(game, 60)
+	if game.scores != [2, 0, 0, 0]:
+		_fail("A contested desk pays neither side")
+	game.fighters[1] = Fighter.new(1, 1, game.arena.spawns[1], game.arena)
+	_ticks(game, 29)
+	for id: int in [0, 2]:
+		game.pulses.append(Cast.Pulse.new(game.fighters[1], game.fighters[id].center(), Vector2.UP))
+	_ticks(game, 1)
+	if game.scores != [2, 0, 0, 0] or game.phase != Series.Phase.PLAY:
+		_fail("Resolve KOs before work time, without scoring kills or ending the shift")
+	_ticks(game, 151)
+	if game.job.stop == roof or not game.fighters[0].hp or not game.fighters[2].hp:
+		_fail("Move the desk after five seconds and bring back both pilots by default")
+
+
+func _punch_run() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var game := Series.new(inputs, 108, Series.Mode.RUN)
+	_ticks(game, 68)
+	var gate := game.job.stop
+	var preview := game.job.upcoming
+	for id: int in [0, 1, 2]:
+		game.fighters[id] = Fighter.new(id, id % 2, gate.pos, game.arena)
+	game.fighters[3] = Fighter.new(3, 1, preview.pos, game.arena)
+	_ticks(game, 1)
+	if game.scores != [1, 1, 0, 0] or game.job.stop != preview:
+		_fail("A tied arrival stamps once per side, then opens the previewed gate")
+	_ticks(game, 36)
+	if game.scores != [1, 1, 0, 0] or game.job.stop != preview:
+		_fail("A runner camping in the next gate must actually leave it and re-enter")
+	var direction := Controls.RIGHT if preview.pos.x < game.arena.width * 0.5 else Controls.LEFT
+	inputs.seats[3].button(direction, true)
+	_ticks(game, 13)
+	inputs.seats[3].button(direction, false)
+	inputs.seats[3].button(Controls.LEFT if direction == Controls.RIGHT else Controls.RIGHT, true)
+	_ticks(game, 12)
+	if game.scores != [1, 2, 0, 0] or game.job.stop == preview:
+		_fail("A fresh pass through the gate should stamp immediately")
+	var victim := Fighter.new(0, 0, game.job.stop.pos, game.arena)
+	game.fighters[0] = victim
+	game.pulses.append(Cast.Pulse.new(game.fighters[1], victim.center(), Vector2.UP))
+	_ticks(game, 1)
+	if game.scores != [1, 2, 0, 0] or victim.hp:
+		_fail("A same-frame knockout must interrupt a stamp")
+
+
+func _payday() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var game := Series.new(inputs, 24, Series.Mode.PAY)
+	_ticks(game, 68)
+	var carrier := Fighter.new(2, 0, game.job.stop.pos, game.arena)
+	game.fighters[2] = carrier
+	_ticks(game, 1)
+	if game.job.carrier != carrier or game.shot_ready(carrier):
+		_fail("Touching the paycheck must identify its carrier and close their shot cue")
+		return
+	inputs.seats[2].button(Controls.ATTACK, true)
+	inputs.seats[2].button(Controls.DODGE, true)
+	_ticks(game, 59)
+	if game.scores != [1, 0, 0, 0] or carrier.ammo != 5 or carrier.pos == game.job.stop.pos:
+		_fail("A carrier can escape and earn team pay, but cannot shoot")
+	var lost := carrier.center()
+	game.pulses.append(Cast.Pulse.new(game.fighters[1], lost, Vector2.UP))
+	_ticks(game, 1)
+	if game.scores != [1, 0, 0, 0] or game.job.carrier or game.arena.delta(lost, game.job.cash).length() > 16:
+		_fail("A KO at the pay tick must drop the check, not pay either side")
+	var rival := Fighter.new(3, 1, carrier.pos, game.arena)
+	game.fighters[3] = rival
+	_ticks(game, 31)
+	if game.job.carrier != rival or game.scores != [1, 1, 0, 0]:
+		_fail("A rival must be able to recover a dropped check and score for the other side")
+
+
+func _unclaimed_jobs() -> void:
+	for mode: Series.Mode in [Series.Mode.DESK, Series.Mode.RUN, Series.Mode.PAY]:
+		var inputs := Controls.new()
+		for id: int in [0, 2, 3]:
+			inputs.seats[id].assign(id)
+		var rules := Arena.Rules.new()
+		rules.seconds = 15
+		var game := Series.new(inputs, 108, mode, rules)
+		for i: int in 3:
+			for id: int in game.fighters.size():
+				var pilot := game.players[id]
+				game.fighters[id] = Fighter.new(pilot, pilot, game.arena.caches[0].pos, game.arena)
+			for tick: int in 1100:
+				_ticks(game, 1)
+				if game.map != i + 1 or game.phase == Series.Phase.DONE:
+					break
+		if game.phase != Series.Phase.DONE or game.map != 3 or game.winner != -1 or game.scores.max():
+			_fail("Idle three-way shifts should draw after three maps, without spawn points")
 
 
 func _crate_lane() -> void:

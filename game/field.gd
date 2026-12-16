@@ -6,6 +6,7 @@ const City = preload("res://game/city.gd")
 const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Objective = preload("res://game/objective.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const CRATE := Color("82efff")
@@ -102,6 +103,10 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			debris.sparks(at, CRATE, 10, 165)
 		&"return":
 			debris.sparks(at, PAINT[actor], 14, 230)
+		&"point":
+			debris.sparks(at, LIME, 5, 132)
+		&"carry", &"drop", &"move":
+			debris.sparks(at, LIME, 18, 219)
 		&"unlink":
 			debris.sparks(at, PAINT[actor], 9, 117)
 		&"world":
@@ -136,7 +141,10 @@ func _draw() -> void:
 		for at: Vector2 in _images(_point, 80):
 			halo(at, 125, Color(1, 0.1, 0.29, f * 0.56))
 			ring(at, 14 + 50 * (1 - f), Color(1, 0.76, 0.62, f), 2)
-	var kiosk := _kiosk(arena.special())
+	var signs: Array[Rect2] = []
+	if series.job:
+		_objective(signs)
+	signs.append(_kiosk(arena.special()))
 	for pod: Vector2 in arena.pods:
 		_launch_pod(pod)
 	for door: Vector2 in arena.doors:
@@ -145,7 +153,7 @@ func _draw() -> void:
 		_teeth(trap)
 	for crate: Arena.Cache in arena.caches:
 		_ammo_crate(crate)
-	var labels := _tethers(kiosk)
+	var labels := _tethers(signs)
 	for shot: Cast.Pulse in series.pulses:
 		var reach := 354.0 if shot.family == Family.LAG else 105.0
 		for at: Vector2 in _images(shot.pos, reach):
@@ -439,6 +447,94 @@ func _grid() -> void:
 			box(x - 2, y, 4, 16, ROSE)
 
 
+func _objective(signs: Array[Rect2]) -> void:
+	var job := series.job
+	if job.mode == Series.Mode.PAY:
+		if not job.carrier:
+			for point: Vector2 in _images(job.cash, 60):
+				halo(point, 63, Color(LIME, 0.47))
+				_envelope(point, 2)
+				_sign(signs, point - Vector2(0, 32), "PAY", LIME)
+		return
+	var relay := job.mode == Series.Mode.RUN
+	if relay or job.remaining <= 1.5:
+		for point: Vector2 in _images(arena.face(job.upcoming.pos), 58):
+			var next := point - Vector2(0, 29 * arena.down)
+			_sign(signs, next, "NEXT", MUTED)
+			for i: int in 3:
+				box(point.x - 7 + i * 2, point.y - (15 - i * 3) * arena.down, 14 - i * 4, 3, MUTED)
+	for point: Vector2 in _images(arena.face(job.stop.pos), 105):
+		if relay:
+			_gate(point, signs)
+		else:
+			_desk_zone(point, signs)
+
+
+func _sign(signs: Array[Rect2], point: Vector2, label: String, color: Color) -> void:
+	var size := Vector2(label.length() * 12 + 16, 22)
+	var bounds := Rect2(point - size * 0.5, size)
+	box(bounds.position.x - 3, bounds.position.y - 3, size.x + 6, size.y + 6, INK)
+	draw_rect(bounds, color)
+	text(label, point.x, point.y - 7, 2, INK, MID)
+	signs.append(bounds.grow(3))
+
+
+func _gate(at: Vector2, signs: Array[Rect2]) -> void:
+	var half := Objective.GATE_WIDTH * 0.5
+	var rise := Objective.GATE_HEIGHT
+	draw_set_transform(at.round(), 0, Vector2(1, arena.down))
+	box(-half, -rise, half * 2, rise, Color(LIME, 0.16))
+	for side: int in [-1, 1]:
+		var post := side * (half + 3)
+		box(post - 6, -rise - 4, 12, rise + 5, INK)
+		box(post - 3, -rise, 6, rise, LIME)
+		for i: int in 4:
+			box(post - 4, -14 - i * 16, 8, 6, Color("68953b"))
+		for i: int in 3:
+			box(side * (half - 8 - i * 4) - 2, -44 + i * 4, 5, 5, PAPER)
+			box(side * (half - 8 - i * 4) - 2, -28 - i * 4, 5, 5, PAPER)
+	box(-half - 5, -rise - 3, half * 2 + 10, 7, LIME)
+	var scan := fmod(time * 65, rise - 8)
+	box(-half, -scan - 4, half * 2, 3, Color(LIME, 0.74))
+	draw_set_transform(Vector2.ZERO)
+	_sign(signs, at - Vector2(0, rise * arena.down), "GO", LIME)
+
+
+func _desk_zone(at: Vector2, signs: Array[Rect2]) -> void:
+	var job := series.job
+	var half := job.half_width
+	var tint: Color = PAINT[job.owner] if job.owner >= 0 else LIME
+	var split := job.owner == Objective.CONTESTED
+	var title := "TIED" if split else "HOLD"
+	draw_set_transform(at.round(), 0, Vector2(1, arena.down))
+	for i: int in 4:
+		box(-half, -56 + i * 14, half * 2, 14, Color(tint, 0.06 + 0.04 * i))
+	for side: int in [-1, 1]:
+		var lamp := side * half
+		box(lamp - 5, -53, 10, 55, INK)
+		box(lamp - 2, -51, 4, 50, LIME)
+		box(lamp - 7, -54, 14, 10, INK)
+		box(lamp - 4, -51, 8, 5, PAPER)
+		halo(Vector2(lamp, -48), 26, Color(LIME, 0.5))
+	box(-half, -6, half * 2, 9, INK)
+	box(-half, -4, half * 2 * job.remaining / Objective.CHANGE, 5, LIME)
+	if split:
+		for i: int in range(-int(half), int(half), 16):
+			box(i, -4, 7, 5, ROSE)
+	draw_set_transform(Vector2.ZERO)
+	_sign(signs, at - Vector2(0, 69 * arena.down), "%s %d" % [title, ceili(job.remaining)], LIME if not split else PAPER)
+
+
+func _envelope(at: Vector2, s: int) -> void:
+	box(at.x - 11 * s, at.y - 8 * s, 22 * s, 16 * s, INK)
+	box(at.x - 9 * s, at.y - 6 * s, 18 * s, 12 * s, LIME)
+	box(at.x - 8 * s, at.y - 5 * s, 16 * s, 5 * s, PAPER)
+	for i: int in 5:
+		box(at.x + (-9 + i * 2) * s, at.y + (-4 + i) * s, 3 * s, 2 * s, INK)
+		box(at.x + (6 - i * 2) * s, at.y + (-4 + i) * s, 3 * s, 2 * s, INK)
+	box(at.x - 2 * s, at.y, 4 * s, 3 * s, Color("629a43"))
+
+
 func _ammo_crate(crate: Arena.Cache) -> void:
 	var at := arena.face(crate.pos)
 	var charge := 1.0 - crate.cooldown / series.rules.cache_delay
@@ -651,7 +747,7 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 
 
 func _sight(body: Fighter) -> Vector2:
-	if series.phase not in [Series.Phase.READY, Series.Phase.PLAY]:
+	if series.phase not in [Series.Phase.READY, Series.Phase.PLAY] or series.carrying(body):
 		return Vector2.INF
 	var cpu := series.controls.seats[body.id].source == Controls.CPU
 	if cpu and (not body.ammo or body.cooldown > 0):
@@ -727,7 +823,7 @@ func _tag_spot(tag: Tag, index: int, used: Array[Rect2]) -> Vector2:
 	return fallback
 
 
-func _tethers(kiosk: Rect2) -> Array[Tag]:
+func _tethers(signs: Array[Rect2]) -> Array[Tag]:
 	# Labels stay pixel-aligned and full-sized at both zoom levels.
 	draw_set_transform_matrix(city.transform)
 	var tags: Array[Tag] = []
@@ -737,14 +833,18 @@ func _tethers(kiosk: Rect2) -> Array[Tag]:
 			# An edge or corner can show more than one part of the same fighter.
 			for point: Vector2 in _images(body.center().round(), 16):
 				var anchor := (arena.view * point).round()
-				tags.append(Tag.new(body, anchor))
+				var tag := Tag.new(body, anchor)
+				if series.carrying(body):
+					tag.size.x += 22
+				tags.append(tag)
 				used.append(Rect2(anchor - Vector2(23, 21), Vector2(46, 42)))
 	for body: Fighter in series.fighters:
 		var sight := _sight(body)
 		if body.hp and sight.is_finite():
 			for point: Vector2 in _images(sight, 13):
 				used.append(Rect2(arena.view * point - Vector2(13, 13), Vector2(26, 26)))
-	used.append(arena.view * kiosk)
+	for sign_box: Rect2 in signs:
+		used.append(arena.view * sign_box)
 	for crate: Arena.Cache in arena.caches:
 		var anchor := arena.view * (crate.pos + Vector2(0, 11))
 		used.append(Rect2(anchor - Vector2(24, 22), Vector2(48, 44)))
@@ -767,6 +867,10 @@ func _tags(tags: Array[Tag]) -> void:
 		if actor.shielded:
 			plate(label.x + 6, label.y - 12, 26, 24, INK, 4)
 			shield_badge(label + Vector2(21, -1), GOLD)
+		if series.carrying(actor):
+			var envelope := label + Vector2(43 if actor.shielded else 24, 0)
+			_envelope(envelope, 1)
+			halo(envelope, 28, Color(LIME, 0.26))
 		if actor.id % 2 == 0:
 			plate(label.x - 12, label.y - 11, 24, 22, INK, 5)
 			plate(label.x - 10, label.y - 9, 20, 18, color, 4)

@@ -9,6 +9,17 @@ const PANEL := Color("101427f5")
 const STEEL := Color("303959")
 const TEAM := ["AM", "PM"]
 const LINEUPS := ["DUEL", "FREE FOR ALL", "2V2   AM VS PM"]
+const MODE_TABS := [
+	Rect2(252, 190, 246, 32), Rect2(502, 190, 148, 32), Rect2(654, 190, 164, 32),
+	Rect2(822, 190, 184, 32), Rect2(1010, 190, 148, 32)
+]
+const GOALS := [
+	"LAST SIDE ALIVE SCORES. FIRST TO 4.",
+	"MOST TOTAL KOS AFTER 7 MAPS.",
+	"HOLD THE LIT ROOF WITHOUT RIVALS.",
+	"RACE THROUGH THE GREEN GATES.",
+	"CARRY THE CHECK. NO SHOOTING WITH IT.",
+]
 const LETTERS := [
 	["1111110", "1111111", "1100011", "1100011", "1111110", "1100011", "1100011", "1111111", "1111110"],
 	["1111110", "1111111", "1100011", "1100011", "1111110", "1111100", "1101110", "1100111", "1100011"],
@@ -154,16 +165,17 @@ func _desk() -> void:
 			text("YIELD YOUR SEAT TO CPU WITH G / PAD B.", 640, 227, 2, MUTED, MID)
 	else:
 		_logo()
-		var survival := mode == Series.Mode.LAST
-		plate(208, 187, 864, 38, INK, 9)
-		plate(344 if survival else 643, 190, 293, 32, MINT, 7)
-		text("LAST MAN STANDING", 491, 199, 2, INK if survival else MUTED, MID)
-		text("SLAYER", 789, 199, 2, MUTED if survival else INK, MID)
-		text("TAB / Y", 318, 199, 2, GOLD, RIGHT)
-		text("MODE", 960, 199, 2, GOLD)
-		var rules := "LAST SIDE ALIVE SCORES. FIRST TO 4." if survival else "MOST TOTAL KOS AFTER 7 MAPS."
-		if not survival and options.respawn:
+		plate(116, 187, 1048, 38, INK, 9)
+		text("TAB / Y", 184, 199, 2, GOLD, MID)
+		for i: int in MODE_TABS.size():
+			var tab: Rect2 = MODE_TABS[i]
+			plate(tab.position.x, tab.position.y, tab.size.x, tab.size.y, MINT if mode == i else STEEL)
+			text(Series.MODE_NAMES[i], tab.get_center().x, 199, 2, INK if mode == i else PAPER, MID)
+		var rules: String = GOALS[mode]
+		if mode == Series.Mode.SLAYER and options.respawn:
 			rules = "RETURN IN %dS. MOST KOS IN 7 X %dS." % [options.respawn, options.seconds]
+		elif mode >= Series.Mode.DESK:
+			rules += "  %d X %dS. RETURN %dS." % [Series.JOB_MAPS, options.seconds, options.respawn if options.respawn else 2]
 		var opening := "START SHIELDED.  " if options.start_shield else "ONE HIT KO.  "
 		text(opening + rules, 640, 232, 2, PAPER, MID)
 		plate(415, 251, 450, 24, INK)
@@ -270,13 +282,12 @@ func _scoreboard() -> void:
 		_status(actors[1], 1058)
 		_score(228, actors[0].id)
 		_score(958, actors[1].id)
-	var slayer := mode == Series.Mode.SLAYER
 	plate(center - 112, 11, 224, 52, PANEL, 8)
-	text("SLAYER" if slayer else "LAST MAN STANDING", center, 19, 2, PAPER, MID)
+	text(Series.MODE_NAMES[mode], center, 19, 2, PAPER, MID)
 	var counter := "MAP  %02d" % series.map
-	counter += " / 07" if slayer else "   TO 4"
+	counter += "   TO 4" if mode == Series.Mode.LAST else " / 07"
 	if series.timed:
-		counter = "MAP %d/7    %02dS" % [series.map, ceili(series.rules.seconds - series.elapsed)]
+		counter = "MAP %d/%d    %02dS" % [series.map, series.map_limit, maxi(0, ceili(series.rules.seconds - series.elapsed - 0.00001))]
 	text(counter, center, 41, 2, GOLD, MID)
 	if series.arena.world:
 		var effect := "%s  %02d" % [Rules.WORLD_NAMES[series.arena.world], ceili(series.arena.world_left)]
@@ -311,7 +322,12 @@ func _status(body: Fighter, x: int) -> void:
 		text("OUT", x + 52, 21, 2, MUTED)
 	if cpu:
 		text("CPU", x + 197, 21, 2, color, RIGHT)
-	if alive:
+	if series.carrying(body):
+		box(x + 52, 37, 114, 21, LIME)
+		text("NO SHOTS", x + 109, 41, 2, INK, MID)
+		if body.shielded:
+			shield_badge(Vector2(x + 181, 48), GOLD)
+	elif alive:
 		var stamp := Vector2(x + 60, 48)
 		var charge := color if body.ammo else MUTED
 		kite(stamp, 8, charge)
@@ -338,7 +354,7 @@ func _callouts() -> void:
 		Series.Phase.READY:
 			var title: String = LINEUPS[series.players.size() - 2]
 			var cue := "CLOCK IN"
-			if mode == Series.Mode.SLAYER and series.map == Series.MAPS:
+			if mode != Series.Mode.LAST and series.map == series.map_limit:
 				cue = "FINAL MAP"
 			elif mode == Series.Mode.LAST and series.scores.max() == Series.TO_WIN - 1:
 				title = "MATCH POINT"
@@ -354,7 +370,9 @@ func _callouts() -> void:
 		Series.Phase.PLAY:
 			if series.elapsed < 0.28:
 				text("GO!", 155 if series.players.size() == 3 else 640, 110, 6, GOLD, MID)
-			if not series.timed and series.elapsed > Series.WARNING:
+			if series.job:
+				_job_call()
+			elif not series.timed and series.elapsed > Series.WARNING:
 				var label := "LAST STAND  /  %02d" % ceili(Series.BLACKOUT - series.elapsed)
 				if series.elapsed >= Series.BLACKOUT:
 					label = "BLACKOUT  /  NO GUARD"
@@ -363,7 +381,9 @@ func _callouts() -> void:
 		Series.Phase.RESULT:
 			if series.clock < Series.RESULT_GUARD:
 				return
-			if mode == Series.Mode.SLAYER:
+			if series.job:
+				_slab("MAP %02d POINTS" % series.map, _tally(series.job.points), LIME)
+			elif mode == Series.Mode.SLAYER:
 				_slab("MAP %02d KOS" % series.map, _tally(series.map_kos), GOLD)
 			else:
 				var side := series.round_winner
@@ -372,6 +392,29 @@ func _callouts() -> void:
 				_slab(tagline, tally, GOLD if side < 0 else PAINT[side])
 		Series.Phase.DONE:
 			_shift_over()
+
+
+func _job_call() -> void:
+	var job := series.job
+	var message: String
+	var color := LIME
+	match mode:
+		Series.Mode.DESK:
+			if job.owner >= 0:
+				message = "%s HOLDS   +2 PER SECOND" % _side(job.owner)
+				color = PAINT[job.owner]
+			else:
+				message = "CONTESTED   NO POINTS" if job.owner == Series.Objective.CONTESTED else "HOLD THE LIT ROOF ALONE"
+		Series.Mode.RUN:
+			message = "CROSS THE GREEN GATE   +1"
+			if job.inside:
+				message = "INSIDE? EXIT AND RE-ENTER"
+		Series.Mode.PAY:
+			message = "GRAB THE PAYCHECK"
+			if job.carrier:
+				message = "P%d CARRIES   +2/S   NO SHOTS" % (job.carrier.id + 1)
+				color = PAINT[job.carrier.id]
+	text(message, 640, 701, 2, color, MID)
 
 
 func _clock_lights() -> void:
@@ -396,6 +439,8 @@ func _shift_over() -> void:
 	var color: Color = GOLD if tied else PAINT[win]
 	var title := "DRAW" if tied else _side(win) + " WINS"
 	var units := "TOTAL KOS ACROSS %d MAPS" % series.map if mode == Series.Mode.SLAYER else "SURVIVAL POINTS  /  FIRST TO %d" % Series.TO_WIN
+	if series.job:
+		units = "%s POINTS ACROSS %d MAPS" % [Series.MODE_NAMES[mode], series.map]
 	var pay := "OVERTIME DENIED" if tied else "PAID IN BRAGGING RIGHTS"
 	if not tied:
 		_victory_pose(win, top)
@@ -404,7 +449,8 @@ func _shift_over() -> void:
 	text(title, 640, top + 29, 8, color.darkened(0.62), MID)
 	text(title, 640, top + 24, 8, color, MID)
 	text(units, 640, top + 99, 2, PAPER, MID)
-	text(_tally(series.scores), 640, top + 126, 4, PAPER, MID)
+	var totals := _tally(series.scores)
+	text(totals, 640, top + 126, 3 if totals.length() > 22 else 4, PAPER, MID)
 	for i: int in 34:
 		box(372 + 16 * i, top + 170, 8, 2, STEEL)
 	text("SHIFT OVER  /  " + pay, 640, top + 185, 2, MUTED, MID)

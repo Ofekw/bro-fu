@@ -70,7 +70,7 @@ func _input(event: InputEvent) -> void:
 			settings = Settings.new(rules)
 			notice_time = 0.0
 		Controls.Cue.MODE:
-			mode = Series.Mode.SLAYER if mode == Series.Mode.LAST else Series.Mode.LAST
+			mode = (int(mode) + 1) % Series.Mode.size() as Series.Mode
 		Controls.Cue.START:
 			_start_guard = 0.18
 			if paused:

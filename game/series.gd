@@ -4,10 +4,12 @@ const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Objective = preload("res://game/objective.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 
-enum Mode { LAST, SLAYER }
+const Mode = Rules.Mode
+const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT DESK", "PUNCH RUN", "PAYDAY"]
 enum Phase { READY, PLAY, RESULT, DONE }
 const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp"]
 const WARNING := 19.0
@@ -15,6 +17,7 @@ const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
 const BLACKOUT := 33.0
 const MAPS := 7
+const JOB_MAPS := 3
 const TO_WIN := 4
 const INTERMISSION := 1.48
 const RESULT_GUARD := 0.38
@@ -32,9 +35,12 @@ var pulses: Array[Cast.Pulse] = []
 var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
+var job: Objective
 var map := 1
 var timed: bool:
-	get: return mode == Mode.SLAYER and rules.respawn > 0
+	get: return job != null or (mode == Mode.SLAYER and rules.respawn > 0)
+var map_limit: int:
+	get: return JOB_MAPS if job else MAPS
 var phase := Phase.READY
 var clock := 0.0
 var elapsed := 0.0
@@ -90,6 +96,8 @@ func _open_map() -> void:
 	_district_repeated = arena != null and candidate.route == arena.route
 	arena = candidate
 	arena.shattered.connect(_glass)
+	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
+		job = Objective.new(arena, mode)
 	fighters.clear()
 	pulses.clear()
 	map_kos.fill(0)
@@ -123,7 +131,11 @@ func queue_opens_at() -> float:
 
 func shot_ready(body: Fighter) -> bool:
 	var open := phase == Phase.PLAY or (phase == Phase.READY and clock >= queue_opens_at())
-	return open and body.ammo > 0 and body.cooldown <= 0.0
+	return open and body.ammo > 0 and body.cooldown <= 0.0 and not carrying(body)
+
+
+func carrying(body: Fighter) -> bool:
+	return job and job.carrier == body
 
 
 func step(dt: float) -> void:
@@ -168,14 +180,28 @@ func step(dt: float) -> void:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
 	_collect()
 	for body: Fighter in fighters:
-		if body.hp > 0 and body.wants_attack():
+		if body.hp > 0 and body.wants_attack() and not carrying(body):
 			Cast.fire(body, pulses)
 			event.emit(&"cast", body.id, -1, body.center(), body.power)
 	_resolve_pulses(dt)
 	_spikes(dt)
 	if timed:
+		if job:
+			var before := job.stop
+			var holder := job.carrier
+			for worker: Fighter in job.advance(dt, fighters):
+				job.points[worker.side] += 1
+				scores[worker.side] += 1
+				event.emit(&"point", worker.id, -1, worker.center(), scores[worker.side])
+			if holder != job.carrier:
+				if holder:
+					event.emit(&"drop", holder.id, -1, job.cash, 0)
+				else:
+					event.emit(&"carry", job.carrier.id, -1, job.cash, 0)
+			if before != job.stop and elapsed + 0.00001 < rules.seconds:
+				event.emit(&"move", -1, -1, job.stop.pos, 0)
 		if elapsed + 0.00001 >= rules.seconds:
-			_end_map(_leader(map_kos))
+			_end_map(_leader(job.points if job else map_kos))
 		return
 	_standoff(dt)
 	# Process the entire tick before choosing a winner: the last two can trade.
@@ -201,6 +227,8 @@ func _returns(dt: float) -> void:
 		var best := -1.0
 		for spawn: Vector2 in arena.spawns:
 			var clearance := INF
+			if job and mode != Mode.PAY and absf(spawn.x - job.stop.pos.x) < job.half_width and spawn.y == job.stop.pos.y:
+				continue
 			for other: Fighter in fighters:
 				if other.hp > 0:
 					clearance = minf(clearance, arena.delta(arena.face(spawn), other.pos).length_squared())
@@ -318,7 +346,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 			event.emit(&"hit", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
 			if timed:
-				target.return_in = rules.respawn
+				target.return_in = rules.respawn if rules.respawn else 2
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
 				map_kos[attacker.side] += 1
@@ -399,7 +427,7 @@ func _leader(points: Array[int]) -> int:
 func advance_result() -> void:
 	if phase != Phase.RESULT or clock < RESULT_GUARD:
 		return
-	var over: bool = map >= MAPS if mode == Mode.SLAYER else scores.max() >= TO_WIN
+	var over: bool = scores.max() >= TO_WIN if mode == Mode.LAST else map >= map_limit
 	if not over:
 		map += 1
 		_open_map()

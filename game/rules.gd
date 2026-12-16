@@ -4,6 +4,7 @@ const Powers = preload("res://game/powers.gd")
 
 enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW }
 enum First { MIX, SUIT, WORLD }
+enum Mode { LAST, SLAYER, DESK, RUN, PAY }
 const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "RUSH HOUR", "SLOW MAIL"]
 const WORLD_HINTS := [
 	"STANDARD ROOFTOP RULES.",
