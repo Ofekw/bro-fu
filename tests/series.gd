@@ -40,6 +40,7 @@ func _initialize() -> void:
 	_dash_contacts()
 	_front_guard()
 	_entry_guard()
+	_returning_guard()
 	_guard_after_break()
 	_independent_catches()
 	_guard_ties()
@@ -210,7 +211,7 @@ func _objective_returns() -> void:
 			if trade:
 				game.pulses.append(Cast.Pulse.new(left, right.center(), Vector2.UP))
 			_ticks(game, 60)
-			if left.hp or bool(right.hp) == trade:
+			if game.fighters[0].hp or bool(game.fighters[1].hp) == trade:
 				_fail("A one-second return must not happen early")
 				continue
 			_ticks(game, 1)
@@ -490,14 +491,18 @@ func _cache_visits() -> void:
 	if first.ammo != 3 or second.ammo != 1:
 		_fail("Flipping the same visit around a stationary hitbox cannot refresh a crate")
 	game.pulses.append(Cast.Pulse.new(game.fighters[1], first.center(), Vector2.UP))
-	_ticks(game, 62)
+	_ticks(game, 60)
+	if first.hp or second.ammo != 1:
+		_fail("A KO must not clear a stationary partner's lock")
+	# Return directly to the crate so leaving cannot hide a stale visit.
+	game.arena.spawns[0] = left
+	game.fighters[2] = Fighter.new(2, 0, game.arena.spawns[2], game.arena)
+	_ticks(game, 1)
 	var back := game.fighters[0]
-	back.ground = null
-	back.pos = left
 	back.ammo = 0
 	_ticks(game, 1)
-	if back == first or back.ammo != 1 or second.ammo != 1:
-		_fail("A KO ends that fighter's visit without clearing the partner's lock")
+	if back == first or back.pos != left or back.ammo != 1:
+		_fail("A returning fighter can refill on the same spot after a KO")
 
 
 func _worlds() -> void:
@@ -1046,6 +1051,33 @@ func _entry_guard() -> void:
 			_fail("Only an active dash during entry can stop a Fan for a teammate, dash=%s" % dash)
 		if guard.ammo != (2 if dash else 1) or (dash and not game.pulses.is_empty()):
 			_fail("An entry guard must absorb three pulses for one credit; passive entry gets none")
+
+
+func _returning_guard() -> void:
+	for dash: bool in [false, true]:
+		var inputs := Controls.new()
+		for id: int in 4:
+			inputs.seats[id].assign(id)
+		var rules := Arena.Rules.new()
+		rules.respawn = 1
+		var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+		_ticks(game, 68)
+		game.arena.set_world(Arena.Rules.World.SLOW)
+		var start := game.arena.spawns[1]
+		var victim := Fighter.new(1, 1, start - Vector2(345, 0), game.arena)
+		game.fighters[1] = victim
+		game.fighters[0].power = 2
+		var wave := Cast.Pulse.new(game.fighters[0], victim.center(), Vector2.RIGHT)
+		game.pulses.append(wave)
+		_ticks(game, 61)
+		if victim.hp or not game.fighters[1].entry or not wave.live():
+			_fail("The Slow Mail wave must outlive the fighter it knocked out")
+			continue
+		game.fighters[3] = Fighter.new(3, 1, start + Vector2(2, 0), game.arena)
+		inputs.seats[1].button(Controls.DODGE, dash)
+		_ticks(game, 8)
+		if wave.dead != dash or bool(game.fighters[3].hp) != dash:
+			_fail("A returning pilot can guard a partner even from the same wave, dash=%s" % dash)
 
 
 func _guard_after_break() -> void:

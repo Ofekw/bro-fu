@@ -173,7 +173,11 @@ class Pulse:
 		return order
 
 	func contact(target: Fighter) -> Fighter.Hit:
-		if not live() or target.side == caster.side or (_hit_mask & (1 << target.id)):
+		if not live() or target.side == caster.side:
+			return Fighter.Hit.NONE
+		# Slow Mail can outlive a KO. A new pilot may block the old wave,
+		# but the same seat still can't take damage from it twice.
+		if _hit_mask & (1 << target.id) and not (target.entry > 0 and target.dash > 0):
 			return Fighter.Hit.NONE
 		if target.id in shield_hits and target.dash <= 0:
 			return Fighter.Hit.NONE
