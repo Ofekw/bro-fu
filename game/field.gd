@@ -102,6 +102,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			debris.sparks(at, CRATE, 10, 165)
 		&"return":
 			debris.sparks(at, PAINT[actor], 14, 230)
+		&"unlink":
+			debris.sparks(at, PAINT[actor], 9, 117)
 		&"world":
 			if value:
 				debris.sparks(at, VIOLET, 24, 280)

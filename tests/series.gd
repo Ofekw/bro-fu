@@ -46,6 +46,7 @@ func _initialize() -> void:
 	_cooling_counter()
 	_complete_series()
 	_timed_return()
+	_end_tether()
 	_district_streaks()
 	_team_trades()
 	_synchronized_surges()
@@ -176,6 +177,43 @@ func _timed_return() -> void:
 	_ticks(game, 1)
 	if game.phase != Series.Phase.RESULT or game.scores[0] != 1:
 		_fail("Slayer respawns must never change Last Man Standing")
+
+
+func _end_tether() -> void:
+	for power: int in [167, 145, 200]: # Frost Echo Orbit, Frost Spin, Haste Late Fee.
+		var inputs := Controls.new()
+		inputs.seats[0].assign(0)
+		inputs.seats[1].assign(1)
+		var rules := Arena.Rules.new()
+		rules.respawn = 1
+		var game := Series.new(inputs, 2026, Series.Mode.SLAYER, rules)
+		var arena := game.arena
+		var start := arena.floor_panel.pos - Vector2(142, 0)
+		var original := Fighter.new(0, 0, start, arena)
+		game.fighters[0] = original
+		game.fighters[1] = Fighter.new(1, 1, start + Vector2(284, 0), arena)
+		original.power = power
+		_ticks(game, 68)
+		arena.set_world(Arena.Rules.World.SLOW)
+		inputs.seats[0].aim = Vector2.RIGHT if power == 200 else Vector2.UP
+		inputs.seats[0].button(Controls.ATTACK, true)
+		game.pulses.append(Cast.Pulse.new(game.fighters[1], original.center(), Vector2.LEFT))
+		_ticks(game, 60)
+		if original.hp or game.pulses.is_empty():
+			_fail("A KO must not erase the old life's in-flight cast")
+			continue
+		_ticks(game, 1)
+		var back := game.fighters[0]
+		if not back.hp or back.center().distance_to(original.center()) < 120:
+			_fail("The old and new bodies must be separate")
+		if power == 167 and (game.pulses.size() != 1 or game.pulses[0].pos.distance_to(original.center()) > 140):
+			_fail("Keep the launched orb in flight but dissolve the still-orbiting echo on return")
+		if power == 145 and game.pulses:
+			_fail("A disc cannot continue homing to an absent pilot")
+		_ticks(game, 26)
+		var expected := 1 if power == 200 else 0
+		if game.scores != [expected, 1, 0, 0] or back.haste or not back.hp:
+			_fail("Detached attacks can score for the original side but never buff or sweep to a new life")
 
 
 func _crate_lane() -> void:

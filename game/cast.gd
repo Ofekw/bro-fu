@@ -61,6 +61,9 @@ class Pulse:
 	func live() -> bool:
 		return not dead and age >= 0 and (family != Family.LAG or burst)
 
+	func tethered() -> bool:
+		return family == Family.SPIN or (family == Family.ORBIT and age < ORBIT_TIME)
+
 	func advance(dt: float, arena: Arena) -> void:
 		# Scale the whole flight, including telegraphs and blinks, not the cooldown.
 		dt *= _tempo * (0.5 if arena.world == Arena.Rules.World.SLOW else 1.0)
@@ -188,7 +191,7 @@ class Pulse:
 			shield_hits.append(target.id)
 		if hit == Fighter.Hit.ABSORB or family in [Family.TEMP, Family.BUZZ, Family.CASH]:
 			dead = true
-		if hit != Fighter.Hit.ABSORB and power != 0 and Powers.effect(power) == Powers.Effect.HASTE:
+		if caster.hp and hit != Fighter.Hit.ABSORB and power != 0 and Powers.effect(power) == Powers.Effect.HASTE:
 			caster.haste = 0.98
 		return hit
 

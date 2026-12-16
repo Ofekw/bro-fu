@@ -190,6 +190,12 @@ func _returns(dt: float) -> void:
 		out.return_in = maxf(0.0, out.return_in - dt)
 		if out.return_in > 0.00001:
 			continue
+		# Detached shots keep their original life for credit, never the new pilot.
+		for j: int in range(pulses.size() - 1, -1, -1):
+			var shot := pulses[j]
+			if shot.caster == out and shot.tethered():
+				pulses.remove_at(j)
+				event.emit(&"unlink", out.id, -1, shot.pos, shot.power)
 		# Stay clear of living players, including earlier returns on this tick.
 		var start := arena.spawns[i]
 		var best := -1.0
