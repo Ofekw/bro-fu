@@ -27,10 +27,14 @@ func _ticks(count: int) -> void:
 
 
 func _run() -> void:
+	_quick_start()
+	_team_setup()
+	_mouse_setup()
 	_default_loadout()
 	_dash_releases()
 	_close_fan()
 	_house_rules()
+	_mode_recall()
 	_inverted_match()
 	_aim_and_fire()
 	_off_axis()
@@ -96,6 +100,68 @@ func _run() -> void:
 	quit(failures)
 
 
+func _quick_start() -> void:
+	for pad: bool in [false, true]:
+		_fresh_game()
+		if pad:
+			_pad(9, JOY_BUTTON_START)
+		else:
+			_key(KEY_ENTER)
+		if not game.series or game.series.players != [0, 1] or game.controls.seats[1].source != Controls.CPU:
+			_fail("Start on an empty machine should immediately deal a duel against the CPU")
+			continue
+		_ticks(69)
+		var human := game.series.fighters[0]
+		if game.controls.seats[0].source != (9 if pad else Controls.WASD) or not human.ground or human.ammo != 5:
+			_fail("A quick start must use the requesting device without replaying the join as a move")
+	_fresh_game()
+	_pad(8, JOY_BUTTON_X)
+	_key(KEY_ENTER)
+	if not game.series or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
+		_fail("A pre-joined human should keep their own device when starting alone")
+
+
+func _team_setup() -> void:
+	_fresh_game()
+	_pad(9, JOY_BUTTON_DPAD_UP)
+	if game.controls.lineup().size() != 4 or game.controls.seats[0].source != 9 or game.controls.humans().size() != 1:
+		_fail("Quick 2v2 must include the requesting pilot, not deal four CPUs")
+	_fresh_game()
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
+	_pad(7, JOY_BUTTON_DPAD_UP)
+	var seats := game.controls.seats
+	if game.controls.lineup().size() != 4 or seats[0].source != Controls.WASD or seats[2].source != 7:
+		_fail("Two friends should team up against two CPUs without leaving and rejoining")
+		return
+	_key(KEY_T)
+	if seats[1].source != 7 or seats[2].source != Controls.CPU:
+		_fail("Friends should be able to face off in the same lobby")
+	_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
+	_key(KEY_T)
+	_pad_press(7, JOY_BUTTON_DPAD_LEFT, false)
+	_key(KEY_ENTER)
+	if game.series.fighters[0].side != game.series.fighters[2].side or seats[2].source != 7 or seats[2].move_axis():
+		_fail("A paired pad must own its new teammate with no stuck direction")
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_T)
+	_pad(7, JOY_BUTTON_DPAD_UP)
+	if seats[2].source != 7:
+		_fail("Teams are locked until returning to the lobby")
+	_fresh_game()
+	for id: int in [4, 8, 5, 2]:
+		_pad(id, JOY_BUTTON_X)
+	seats = game.controls.seats
+	var partners := []
+	for i: int in 3:
+		partners.append(seats[2].source)
+		_pad(5, JOY_BUTTON_DPAD_UP)
+	partners.sort()
+	if partners != [2, 5, 8] or seats[0].source != 4 or seats[2].source != 5:
+		_fail("Four pads must be able to cycle through all teammate pairings")
+
+
 func _house_rules() -> void:
 	var path := "user://test-house-%d.cfg" % OS.get_process_id()
 	_fresh_game(path)
@@ -125,12 +191,69 @@ func _house_rules() -> void:
 	_fresh_game(path)
 	_pad(2, JOY_BUTTON_LEFT_SHOULDER)
 	_pad(2, JOY_BUTTON_X)
+	_pad(2, JOY_BUTTON_A)
+	_fresh_game(path)
+	if game.rules.ammo != 1 or not game.rules.start_shield:
+		_fail("A single pad Join followed by Save must not wipe a custom loadout")
+	_key(KEY_O)
+	_key(KEY_R)
+	_key(KEY_TAB)
+	_key(KEY_R)
+	_key(KEY_ENTER)
+	_fresh_game(path)
+	if game.rules.ammo != 1:
+		_fail("Switching pages must disarm an earlier reset request")
+	_pad(2, JOY_BUTTON_LEFT_SHOULDER)
+	_pad(2, JOY_BUTTON_X)
+	_pad(2, JOY_BUTTON_X)
 	_key(KEY_ENTER)
 	_fresh_game(path)
 	if game.rules.ammo != 5 or game.rules.start_shield or game.rules.start_form:
 		_fail("Confirming the reset must restore defaults on disk")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test house rules")
+
+
+func _mouse_setup() -> void:
+	_fresh_game()
+	_click(Vector2(900, 196)) # Punch Run
+	_click(Vector2(247, 348)) # First empty slot
+	_click(Vector2(833, 444)) # CPU
+	_click(Vector2(215, 642)) # Settings
+	if not game.settings or game.mode != Series.Mode.RUN or game.controls.lineup() != [0, 1]:
+		_fail("Mouse controls must select a mode, join, add a CPU and open the editor")
+		return
+	_click(Vector2(513, 198))
+	_click(Vector2(852, 147)) # World
+	_click(Vector2(724, 198)) # Pool off
+	_click(Vector2(510, 634)) # Arm reset, do not reset
+	_click(Vector2(1000, 634))
+	if game.settings or game.rules.ammo != 4 or game.rules.worlds or game.series:
+		_fail("Clicks on tabs, arrows and Save must edit the draft without starting play")
+		return
+	_click(Vector2(215, 642))
+	_click(Vector2(722, 198))
+	_click(Vector2(708, 633))
+	_click(Vector2(640, 642))
+	_ticks(69)
+	if not game.series or game.series.mode != Series.Mode.RUN or game.series.fighters[0].ammo != 4 or game.series.pulses:
+		_fail("Cancel must discard the last edit; Start must not leak a click into combat")
+		return
+	_key(KEY_ESCAPE)
+	_click(Vector2(640, 642))
+	_ticks(1)
+	if game.paused or game.series.fighters[0].ammo != 4:
+		_fail("A mouse resume cannot also fire a shot")
+	var first := game.series
+	_ticks(5940)
+	_click(Vector2(636, 548))
+	if game.series == first or game.series.mode != Series.Mode.RUN or game.series.map != 1:
+		_fail("Clicking Rematch must start a new series with the same selection")
+		return
+	_ticks(5940)
+	_click(Vector2(636, 599))
+	if game.series or game.controls.lineup() != [0, 1]:
+		_fail("Clicking Lobby must return to the original cards")
 
 
 func _default_loadout() -> void:
@@ -159,6 +282,34 @@ func _default_loadout() -> void:
 		if actor.ammo != remaining:
 			_fail("Each fresh volley should cost one shot, expected %d got %d" % [remaining, actor.ammo])
 			return
+
+
+func _mode_recall() -> void:
+	var path := "user://test-mode-%d.cfg" % OS.get_process_id()
+	var previous := ConfigFile.new()
+	previous.set_value("rules", "ammo", 3)
+	if previous.save(path) != OK:
+		_fail("Could not create a previous-edition preset")
+		return
+	_fresh_game(path)
+	_key(KEY_TAB)
+	_pad(5, JOY_BUTTON_Y)
+	_fresh_game(path)
+	if game.mode != Series.Mode.DESK or game.rules.ammo != 3:
+		_fail("Changing mode must survive restart without losing older rules")
+	_key(KEY_O)
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
+	_key(KEY_UP)
+	_key(KEY_LEFT)
+	_pad(5, JOY_BUTTON_START)
+	_fresh_game(path)
+	_key(KEY_F)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	if game.series.mode != Series.Mode.DESK or not game.series.timed or not game.rules.still:
+		_fail("The next launch must use the chosen job and still skyline, not revert to elimination")
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+		_fail("Could not remove test mode")
 
 
 func _dash_releases() -> void:

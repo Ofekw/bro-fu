@@ -6,13 +6,15 @@ One vacancy, four superheroes, no paid time off. A single-screen local PvP platf
 
 ## Clock in
 
-Extract the Windows ZIP and run `Bro-Fu.exe`. Press **F** to join with keyboard and mouse or **A/X** on a gamepad. Your numbered card lights up. Press Join again in the lobby or pause to **find your card** without moving the gold selector. Use one keyboard and mouse plus up to three pads, or up to four pads.
+Extract the Windows ZIP and run `Bro-Fu.exe`. **Enter / pad Start** from an empty lobby puts you straight into a duel with a CPU. For a team match, press **T / D-pad Up** to fill the other seats with CPUs, then **Enter / Start**.
 
-Choose a seat with **A/D** or **D-pad Left/Right**. The stick moves your fighter, not the gold selector. With four seats filled, **P1 + P3** face **P2 + P4**. **C / pad RB** fills an open slot with a CPU or removes a CPU. **G / pad B** leaves your own slot.
+**Playing with friends:** Join with **F** for keyboard and mouse or **A/X** on each gamepad. Use one keyboard and mouse plus up to three pads, or up to four pads. Press Join again in the lobby or pause to **find your card**. Cream tickets are people, blue-gray tickets are CPUs. The four-player rack groups partners together: **AM (P1 + P3)** faces **PM (P2 + P4)**.
 
-**Quick start:** From an empty lobby, press **F, C, Enter** to duel a CPU, or **F, C, C, C, Enter** to play 2v2. With a friend, use **F, C, pad A, C, Enter** to team up against two CPUs. Use **F, pad A, C, C, Enter** to face each other with a CPU partner each. Teams lock at the start, even if you pause to swap pilots.
+**T / D-pad Up** also changes partners without making anyone rejoin. With two people, **Team Up** puts you together against CPUs and **Face Off** gives each of you a CPU partner. With three or four people and a full rack, **Mix Teams** cycles through pairings. Check your new player number and color. Teams lock when the match starts.
 
-**Tab / pad Y** switches modes. **Enter / Start** begins a match, skips a settled round result, or rematches with the same seats. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** toggles sound.
+Move the gold selector with **A/D** or **D-pad Left/Right**. **C / pad RB** adds or removes a CPU there. **G / pad B** leaves your own slot. You can also click the cards, mode names and buttons. Clicking an empty card joins with keyboard and mouse if it's not already in use.
+
+**Tab / pad Y** changes mode. The game remembers your choice. **Enter / Start** begins, skips a settled map result, or rematches with the same seats on fresh maps. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** toggles sound.
 
 | Controls | Move | Jump | Drop through | Aim | Shoot | Dash |
 |---|---|---|---|---|---|---|
@@ -25,7 +27,9 @@ In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to h
 
 ## House rules
 
-Press **O / pad LB** in the lobby. Change tabs with **Tab / RB** or **Q / LB**. Use the arrows, WASD or D-pad to select a row and change its value. **R / X** resets the draft, **Esc / B** cancels it and **Enter / A** saves locally for future matches. The Windows file is `%APPDATA%\BroFuNightShift\house-rules.cfg`.
+Open **Settings** with **O / pad LB** in the lobby. Switch tabs with **Tab / RB** or **Q / LB**. Use arrows, WASD or D-pad to select a row and change its value, or click the tabs and value arrows. The ticket shows the current mode's timer and returns. Press **R / X twice** to reset the draft without changing modes. **Esc / B** discards edits; **Enter / A** saves them locally.
+
+The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel.
 
 **Match** sets starting shots (1-9, also your cap), starting suit and shield, Wide or Compact roofs, Glide or Classic dash, wall grip, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. Wide adds an extra rooftop route and 25% more space on each axis.
 
@@ -33,7 +37,7 @@ Press **O / pad LB** in the lobby. Change tabs with **Tab / RB** or **Q / LB**. 
 
 **Low Gravity** gives extra hang time. **High Gravity** pulls harder; use both jumps. **Flip World** pulls you onto roof undersides and you jump down, but the mouse and right stick still point where you aim. **Rush Hour** speeds up running by 30%. **Slow Mail** halves shot travel speed, not firing recovery. Only one world can run at a time; the special doesn't recharge until the rule expires.
 
-**Roofs** lets you disable individual pieces of the city's night service. The map seed picks which enabled routes are running. Ride the center lift and upper express cars or take the fixed stairs. Glass cracks, drops away and comes back. **Jump** on a yellow launcher to reach the high flank with your air jump intact. Press **Down** in a purple door to cross to its twin; move clear before reusing. Only fighters transfer, not shots in free flight.
+**Roofs** lets you disable individual parts of the city's night service. The map seed picks which enabled routes are running. Ride the center lift and upper express cars or take the fixed stairs. Glass cracks, drops away and comes back. Tap **Jump** on a yellow pad without steering to reach the high flank on Wide, keeping your air jump. Press **Drop** in a purple door to cross to its twin; move clear before reusing. Only fighters transfer, not shots in free flight. **Still City** freezes the skyline, trains and weather without stopping playable platforms.
 
 Watch the outside walks: gold warning lights give you a second to jump, dash or drop before the teeth rise. A single extension can't break your shield and knock you out. Spikes never score a KO for an opponent. The center floor is always safe to drop through for a wrap.
 
@@ -43,7 +47,7 @@ Watch the outside walks: gold warning lights give you a second to jump, dash or 
 
 **Click or squeeze once per volley.** Even a multi-pulse attack spends just one shot. Wait for the white center before the next press. Holding fire or pressing while empty won't spend the next charge.
 
-**Chase the one prize.** The center special opens after 1.35 seconds. By default a suit comes with full ammo; the first suit also has the map's only gold pickup shield. If suits are disabled, the shield can appear on its own. Look for the gold shield next to its owner's number. Shields don't stack. The brief flash protects against simultaneous hits. A new shot can then knock you out, but the rest of the shield-breaking volley can't, even on its return.
+**Chase the punch clock.** The first prize opens in the center after 1.35 seconds. Look for the card popping out and the white arrows. A suit refills your ammo; by default the first suit also has the map's only gold pickup shield. If suits are disabled, the shield can appear on its own. Look for the gold shield next to its owner's number. Shields don't stack. The brief flash protects against simultaneous hits. A new shot can then knock you out, but the rest of the shield-breaking volley can't, even on its return.
 
 **Need ammo?** Each blue cache gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again. There's no passive reload. Watch for returning shots even when everyone is empty.
 
@@ -63,7 +67,7 @@ Watch the outside walks: gold warning lights give you a second to jump, dash or 
 
 **The three objective modes** last three timed maps (30 seconds each by default). Most points in total wins, tied leaders draw. Hits resolve before points, even at the bell. KOs interrupt the other side but never score. Hot Desk and Payday bank a point per half second of work; unfinished fractions stay with the side until the map ends.
 
-**Returns:** Respawn Time sets the delay in all timed modes. Off means elimination in Slayer and two-second returns in objective modes. Last Man Standing never has returns. Come back away from other players with starting gear. A white arc protects the first 0.7 seconds, ending as soon as you shoot. You can't score an objective or contest the desk under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
+**Returns:** Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing never has returns. Come back away from other players with starting gear. A white arc protects the first 0.7 seconds, ending as soon as you shoot. You can't score an objective or contest the desk under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
 
 The final timecard shows series totals. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 
@@ -75,7 +79,7 @@ Away from a rail, pressing Jump during a dash queues a hop or an available air j
 
 ### Read the prize
 
-Each map cycles through three forms from **240** combinations, one prize at a time. Your form lasts until another pickup or the next map. The icon tells the hero. The small mark underneath tells the pattern. The HUD shows your equipped pattern and effect. Each hero keeps a distinct cast sound across all variants, like Skip Ad's three blips or Cashback's double chime.
+With suits enabled, each map cycles through three forms from **240** combinations, one prize at a time. Your form lasts until you take another suit, respawn or start a new map. The icon tells the hero. The small mark underneath tells the pattern. The HUD shows your equipped pattern and effect. Each hero keeps a distinct cast sound across all variants, like Skip Ad's three blips or Cashback's double chime.
 
 | Mark | Pattern | What to expect |
 |---|---|---|
@@ -105,7 +109,7 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=pay --seats=cpu,cpu
 ```
 
-Use two to four comma-separated seats. `cpu` uses the shipping CPU. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
+Use two to four comma-separated seats. `cpu` uses the shipping CPU, including objective play. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
 
 Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. The `forms` and `worlds` bit masks follow menu order; zero disables the pool.
 
@@ -119,6 +123,14 @@ Output is a stream of JSON lines after Godot's startup banner. `frame` is absolu
 
 ```powershell
 & $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.png"
+```
+
+To exercise an extracted Windows build, keep the matching revision's test scripts outside the package and load the embedded game as the main pack:
+
+```powershell
+$exe = (Resolve-Path '.\dist\Bro-Fu.exe').Path
+$driver = (Resolve-Path '.\tests\drive.gd').Path
+& $godot --headless --main-pack $exe --script $driver -- --seed=119 --mode=pay --seats=cpu,cpu --detail
 ```
 
 ## Build and check

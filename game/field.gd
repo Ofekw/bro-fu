@@ -7,6 +7,7 @@ const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Objective = preload("res://game/objective.gd")
+const PunchClock = preload("res://game/punch_clock.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const CRATE := Color("82efff")
@@ -43,8 +44,11 @@ var debris := Debris.new()
 var series: Series
 var arena: Arena
 var time := 0.0
+var still := false
 var _flash := 0.0
 var _point := Vector2.ZERO
+var _pod_kick: Array[float] = [0.0, 0.0]
+var _door_flash := 0.0
 var _tag_slots: Array[int] = [0, 0, 0, 0]
 
 
@@ -59,6 +63,8 @@ func show_match(game: Series) -> void:
 	transform = arena.view if arena else Transform2D.IDENTITY
 	city.transform = transform.affine_inverse()
 	_flash = 0
+	_pod_kick.fill(0.0)
+	_door_flash = 0.0
 	_tag_slots.fill(0)
 	var key := game.arena.map_seed if game else 7
 	city.reset(key, game.arena.route if game else Arena.Route.STAIRS)
@@ -74,11 +80,13 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			city.reset(value, series.arena.route)
 			debris.reset(value)
 			_flash = 0
+			_pod_kick.fill(0.0)
+			_door_flash = 0.0
 			_tag_slots.fill(0)
 		&"ko":
 			for player: Fighter in series.fighters:
 				if player.id == target:
-					debris.burst(at, target, player.impact)
+					debris.burst(at, target, player.impact, arena.down)
 					break
 			_tag_slots[target] = 0
 			_flash = 0.22
@@ -89,8 +97,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"jump", &"flip", &"land", &"kick":
 			debris.sparks(at, PAINT[actor], 5, 125)
 		&"launch":
-			debris.sparks(at, GOLD, 21, 223)
+			var lane := int(at.x > arena.width * 0.5)
+			_pod_kick[lane] = 0.22
+			debris.sparks(arena.face(arena.pods[lane]), GOLD, 21, 223)
 		&"warp":
+			_door_flash = 0.24
 			for door: Vector2 in arena.doors:
 				debris.sparks(arena.face(door) - Vector2(0, 22 * arena.down), VIOLET, 18, 241)
 		&"dash":
@@ -117,18 +128,29 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 				debris.sparks(at + Vector2((i / 7.0 - 0.5) * value, 0), Color("a2d0ff"), 4, 133)
 
 
-func tick(dt: float) -> void:
+func tick(dt: float, quiet := false) -> void:
 	time += dt
+	still = quiet
 	_flash = maxf(0.0, _flash - dt)
+	_door_flash = maxf(0.0, _door_flash - dt)
+	for i: int in _pod_kick.size():
+		_pod_kick[i] = maxf(0.0, _pod_kick[i] - dt)
+	var focus := Vector2.ZERO
+	if series and series.phase == Series.Phase.PLAY:
+		var living := 0
+		for body: Fighter in series.fighters:
+			if body.hp:
+				focus += arena.view * body.center()
+				living += 1
+		if living:
+			focus = (focus / living / Vector2(640, 360) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
+	city.tick(dt, focus, still)
 	if series:
 		debris.advance(dt, series.arena)
 	queue_redraw()
 
 
 func _draw() -> void:
-	draw_set_transform_matrix(city.transform)
-	_weather()
-	draw_set_transform_matrix(Transform2D.IDENTITY)
 	if not series:
 		return
 	_rails()
@@ -195,34 +217,6 @@ func _trim() -> void:
 		for i: int in [-1, 1]:
 			for k: int in 4:
 				box(x + i * (10 - k * 3) - 2, 702 + k * 3, 4, 3, MINT)
-
-
-func _weather() -> void:
-	if city.route != Arena.Route.CANYON:
-		_train()
-	for i: int in 96:
-		var heat := city.route == Arena.Route.CANYON
-		var t := time * (34 if heat else 172 + i % 4 * 52)
-		var y := fposmod(i * 131.0 + (-t if heat else t), 724)
-		var x := fposmod(i * 307.0 - t * 0.24, 1280)
-		if heat:
-			box(x, y, 3, 3, Color("ff956669"))
-		else:
-			box(x, y, 2, 6, Color("bedaff26"))
-			box(x - 2, y + 5, 2, 5, Color("bedaff18"))
-	if city.route == Arena.Route.STAIRS and fmod(time, 1.5) < 0.36:
-		halo(Vector2(1048, 54), 23, Color("ff3a6594"))
-
-
-func _train() -> void:
-	var car := fposmod(time * 108 + 258, 1830) - 534
-	for i: int in 4:
-		var x := car + i * 108
-		box(x, 496, 104, 28, Color("21192f"))
-		box(x + 5, 498, 94, 2, Color("764060"))
-		for j: int in 6:
-			box(x + 5 + j * 16, 504, 10, 8, Color("885872") if j != 3 else Color("352442"))
-		box(x, 519, 104, 2, Color("503553"))
 
 
 func _rails() -> void:
@@ -302,17 +296,35 @@ func _platform(p: Arena.Platform) -> void:
 			box(tip - 4, y + 20, 8, 3, MINT)
 		return
 	var neon: Color = STRIP[city.route]
-	var face := Color("343658").lerp(neon, 0.14)
+	var face := Color("343658").lerp(neon, 0.18)
 	box(x - 3, y - 3, w + 6, 28, INK)
 	box(x, y, w, 4, Color("d7e2f4"))
-	box(x, y + 4, w, 4, face.lightened(0.26))
-	box(x, y + 8, w, 4, Color("1c213e"))
-	box(x + 5, y + 12, w - 10, 9, face)
-	for i: int in range(12, int(w) - 20, 32):
-		box(x + i, y, 2, 8, face)
-		box(x + i + 3, y + 4, 5, 2, PAPER)
-		box(x + i - 4, y + 12, 18, 7, INK)
-		box(x + i - 2, y + 14, 14, 2, Color("282544"))
+	box(x, y + 4, w, 3, face.lightened(0.26))
+	match city.route:
+		Arena.Route.STAIRS:
+			# Uptown diner canopies, with a continuous pink tube behind the valance.
+			box(x + 8, y + 9, w - 16, 12, Color("592548"))
+			box(x + 10, y + 16, w - 20, 3, neon)
+			for i: int in range(8, int(w) - 21, 26):
+				box(x + i, y + 5, 22, 8, Color("8c4a6e"))
+				box(x + i + 3, y + 12, 16, 3, Color("bd6c91"))
+				box(x + i, y + 5, 5, 8, face)
+		Arena.Route.CANYON:
+			# The Cut's heat vents show between sections of bolted copper.
+			box(x, y + 10, w, 11, Color("6c363c"))
+			box(x, y + 13, w, 5, neon)
+			for i: int in range(5, int(w) - 17, 17):
+				box(x + i, y + 9, 12, 13, INK)
+				box(x + i, y + 9, 8, 9, Color("894957"))
+				box(x + i, y + 9, 8, 3, Color("da8569"))
+		Arena.Route.SWITCHBACK:
+			# Switchyard through-girders.
+			box(x + 5, y + 19, w - 10, 3, Color("279c9f"))
+			for i: int in range(10, int(w) - 30, 32):
+				for step: int in 4:
+					box(x + i + step * 3, y + 7 + step * 3, 7, 4, Color("417386"))
+					box(x + i + 22 - step * 3, y + 7 + step * 3, 7, 4, Color("335068"))
+				box(x + i + 10, y + 17, 8, 4, neon)
 	if p.pos.y == arena.floor_y and arena.down > 0:
 		box(x - 3, y + 20, w + 6, 27, INK)
 		for i: int in range(6, int(w) - 22, 26):
@@ -328,13 +340,20 @@ func _platform(p: Arena.Platform) -> void:
 	for tip: float in [x, x + w - 35]:
 		box(tip, y, 35, 4, PAPER)
 		box(tip, y + 5, 35, 17, INK)
-		box(tip + 2, y + 6, 31, 3, neon)
-		for k: int in 3:
-			for j: int in 3:
-				box(tip + 3 + 9 * k + j * 2, y + 17 - j * 3, 5, 3, neon.darkened(0.25))
+		if city.route == Arena.Route.STAIRS:
+			box(tip + 3, y + 6, 29, 4, neon)
+			for i: int in 3:
+				box(tip + 5 + i * 10, y + 13, 5, 6, Color("ffbc97"))
+		elif city.route == Arena.Route.CANYON:
+			box(tip + 3, y + 6, 29, 14, Color("874550"))
+			for i: int in [8, 22]:
+				box(tip + i, y + 9, 6, 7, INK)
+				box(tip + i, y + 9, 6, 4, neon)
+		else:
+			for k: int in 3:
+				for j: int in 4:
+					box(tip + 3 + 9 * k + j * 2, y + 17 - j * 3, 5, 3, neon.darkened(0.25))
 		halo(Vector2(tip + 16, y + 13), 36, Color(neon, 0.23))
-	box(p.pos.x - 14, y + 11, 28, 10, INK)
-	box(p.pos.x - 10, y + 14, 20, 4, neon)
 	if arena.down < 0:
 		box(x, y + Arena.UNDERSIDE - 2, w, 4, VIOLET)
 
@@ -365,22 +384,25 @@ func _express(p: Arena.Platform) -> void:
 func _launch_pod(point: Vector2) -> void:
 	var up := arena.down
 	var heading := signf(arena.width * 0.5 - point.x)
+	var force := _pod_kick[int(heading < 0)] / 0.22
+	var height := roundf(10 * force)
 	draw_set_transform(arena.face(point).round(), 0, Vector2(heading, up))
 	box(-30, -6, 60, 21, INK)
-	box(-28, 0, 56, 6, GOLD)
+	box(-28, -height, 56, 6 + height, Color("8e4924"))
+	box(-28, -height, 56, 5, PAPER if force else GOLD)
 	for x: int in [-24, 17]:
 		box(x, -9, 8, 11, Color("b65f29"))
 		box(x, -9, 8, 4, GOLD)
 		box(x + 2, -6, 3, 8, PAPER)
 	for i: int in 6:
 		box(-25 + i * 9, 6, 5, 6, Color("754522"))
-	var lift := floorf(fmod(time * 11, 6))
+	var lift := 2.0 if still else floorf(fmod(time * 11, 6))
 	for i: int in 2:
-		var y := -6 - lift - i * 10
+		var y := -6 - lift - i * 10 - height * 2
 		for j: int in 4:
 			box(-9 + j * 3, y - j * 2, 5, 4, PAPER if i else GOLD)
 			box(10 - j * 3, y - j * 2, 5, 4, PAPER if i else GOLD)
-	halo(Vector2(0, -6), 52, Color(GOLD, 0.29))
+	halo(Vector2(0, -6), 52, Color(GOLD, 0.29 + force * 0.4))
 	draw_set_transform(Vector2.ZERO)
 	box(point.x - 30, point.y + 3, 60, 18, INK)
 	text("JUMP", point.x, point.y + 5, 2, GOLD, MID)
@@ -388,21 +410,22 @@ func _launch_pod(point: Vector2) -> void:
 
 func _transfer_door(point: Vector2) -> void:
 	var direction := signf(arena.width * 0.5 - point.x)
+	var lit := _door_flash / 0.24
 	draw_set_transform(arena.face(point).round(), 0, Vector2(direction, arena.down))
 	plate(-24, -60, 48, 63, INK, 10)
 	plate(-20, -56, 40, 58, Color("7844b2"), 8)
-	plate(-16, -52, 32, 52, Color("261543"), 6)
+	plate(-16, -52, 32, 52, Color("261543").lerp(VIOLET, lit), 6)
 	for x: int in [-20, 16]:
 		box(x, -46, 4, 46, VIOLET)
 		box(x, -39, 4, 14, PAPER)
 		box(x - 3, -6, 10, 6, INK)
 	box(-10, -57, 20, 4, PAPER)
 	for k: int in 2:
-		var x := -12 + k * 10 + floorf(fmod(time * 14, 6))
+		var x := -12 + k * 10 + (2.0 if still else floorf(fmod(time * 14, 6)))
 		for j: int in 4:
 			box(x + j * 2, -35 + j * 3, 5, 4, VIOLET)
 			box(x + j * 2, -15 - j * 3, 5, 4, VIOLET)
-	halo(Vector2(0, -32), 54, Color(VIOLET, 0.24))
+	halo(Vector2(0, -32), 54, Color(VIOLET, 0.24 + lit * 0.5))
 	draw_set_transform(Vector2.ZERO)
 	box(point.x - 30, point.y + 2, 60, 19, INK)
 	text("DOWN", point.x, point.y + 5, 2, VIOLET, MID)
@@ -494,7 +517,7 @@ func _gate(at: Vector2, signs: Array[Rect2]) -> void:
 			box(side * (half - 8 - i * 4) - 2, -44 + i * 4, 5, 5, PAPER)
 			box(side * (half - 8 - i * 4) - 2, -28 - i * 4, 5, 5, PAPER)
 	box(-half - 5, -rise - 3, half * 2 + 10, 7, LIME)
-	var scan := fmod(time * 65, rise - 8)
+	var scan := 8.0 if still else fmod(time * 65, rise - 8)
 	box(-half, -scan - 4, half * 2, 3, Color(LIME, 0.74))
 	draw_set_transform(Vector2.ZERO)
 	_sign(signs, at - Vector2(0, rise * arena.down), "GO", LIME)
@@ -569,36 +592,53 @@ func _kiosk(pad: Arena.Pickup) -> Rect2:
 		return Rect2()
 	var family := Powers.family(pad.power)
 	var color := VIOLET if pad.world else GOLD
+	var live := pad.cooldown <= 0.0
 	var x := pad.pos.x
 	var y := pad.pos.y
-	var center := Vector2(x, y - 31)
-	var label: String = Rules.WORLD_NAMES[pad.world] if pad.world else "SHIELD" if pad.shield else Powers.HEROES[family]
-	var half := maxf(46, label.length() * 6 + 8)
+	var center := Vector2(x, y - 35)
+	var label: String = Rules.WORLD_NAMES[pad.world] if pad.world else Powers.HEROES[family] if family else "SHIELD"
+	var pair := pad.shield and family != 0
+	var half := maxf(46, label.length() * 6 + (20 if pair else 8))
 	var bounds := Rect2(x - half, y + 3, half * 2, 23)
 	draw_rect(bounds, INK)
-	text(label, x, y + 7, 2, color, MID)
+	text(label, x + (12 if pair else 0), y + 7, 2, color if live else PAPER, MID)
+	if pair:
+		shield_badge(Vector2(x - half + 14, y + 13), GOLD)
 	var charge := 1.0 - pad.cooldown / pad.charge_time
 	box(x - half, y + 23, half * 2, 3, color.darkened(0.68))
 	box(x - half, y + 23, half * 2 * charge, 3, PAPER)
-	if pad.cooldown <= 0:
+	if live:
 		halo(center, 74, Color(color, 0.6))
-	kite(center, 27, INK)
-	kite(center, 24, Color(color, 0.3 + charge * 0.7))
-	kite(center, 20, INK)
+		for side: int in [-1, 1]:
+			for i: int in 3:
+				var tip := x + side * (39 - 3 * i)
+				box(tip - 2, center.y - 8 + 3 * i, 4, 4, PAPER)
+				box(tip - 2, center.y + 4 - 3 * i, 4, 4, PAPER)
+	PunchClock.paint(self, center, color if live else color.darkened(0.3), charge, 0.0 if still else time)
 	if pad.world:
-		ring(center, 11, color, 3)
-		draw_line(center + Vector2(-10, 0), center + Vector2(10, 0), PAPER, 2)
-		box(x - 2, y - 40, 4, 18, color)
+		_world_glyph(center, pad.world)
 	elif pad.power:
-		emblem(family, center, FAMILY_INK[family], 1.2)
+		emblem(family, center, FAMILY_INK[family])
 		_pattern_mark(x, y, Powers.pattern(pad.power), color)
 	else:
 		shield_badge(center, GOLD)
-	if series.phase == Series.Phase.READY and pad.power and pad.shield:
-		plate(x - 65, y - 76, 130, 21, INK, 3)
-		text(Powers.HEROES[family], x, y - 72, 2, FAMILY_INK[family], MID)
-		return bounds.merge(Rect2(x - 65, y - 76, 130, 21))
-	return bounds.expand(center - Vector2(0, 35 if pad.shield else 27))
+	return bounds.expand(center - Vector2(0, 25))
+
+
+func _world_glyph(at: Vector2, effect: Rules.World) -> void:
+	if effect == Rules.World.SLOW:
+		for i: int in 4:
+			box(at.x - 7 + i * 2, at.y - 8 + i * 2, 14 - i * 4, 2, PAPER)
+			box(at.x - 7 + i * 2, at.y + 6 - i * 2, 14 - i * 4, 2, VIOLET)
+		return
+	var rushing := effect == Rules.World.RUSH
+	draw_set_transform(at.round(), PI / 2 if rushing else 0)
+	for i: int in 2:
+		var sign_y := 1 if effect == Rules.World.HEAVY or (effect == Rules.World.FLIP and i) else -1
+		var base := (7 if not i else -1) * sign_y
+		for j: int in 3:
+			box(-2 - j * 3, base - j * 2 * sign_y - 2, 4 + j * 6, 3, PAPER if not i else VIOLET)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _pattern_mark(x: float, y: float, pattern: int, color: Color) -> void:
@@ -704,8 +744,12 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 		draw_arc(at, 32, -PI * 0.5, -PI * 0.5 + TAU * body.dash / Fighter.DASH_WINDOW, 20, PAPER, 2)
 	elif body.cooldown > Powers.interval(body.power) - 0.105:
 		pose = Pose.CAST if body.ground else Pose.AIR_CAST
+	elif body.gripping:
+		pose = Pose.CLING
 	elif not body.ground:
 		pose = Pose.LEAP
+	elif body.coast > 0 and body.velocity.x:
+		pose = Pose.SLIDE
 	elif absf(body.velocity.x) > 70:
 		pose = Pose.STRIDE if int(time * 14) % 2 == 0 else Pose.PASS
 	var gold := body.perfect_flash > 0
@@ -731,13 +775,16 @@ func _fighter(body: Fighter, at: Vector2) -> void:
 	var facing := body.facing
 	if pose in [Pose.CAST, Pose.AIR_CAST] and absf(body.aim.x) > 0.01:
 		facing = signf(body.aim.x)
+	elif pose == Pose.CLING and body.wall:
+		facing = -body.wall
+	elif pose == Pose.SLIDE:
+		facing = signf(body.velocity.x)
 	var direction := Vector2(1, body.down)
 	worker(at + Vector2(0, 16 * body.down), body.id, family, facing * body.down, pose, int(2 * body.down), flash, body.aim * direction)
-	if body.gripping:
-		var palm := at + Vector2(-body.wall * 12, -6 * body.down)
-		box(palm.x - 4, palm.y - 4, 8, 8, INK)
-		box(palm.x - 3, palm.y - 3, 6, 6, GOLD if body.grip_time <= Fighter.HANG_TIME else PAPER)
-	elif body.coast > 0:
+	if pose == Pose.CLING:
+		var palm := at + Vector2(facing * 13, -14 * body.down)
+		box(palm.x - 2, palm.y - 2, 4, 4, GOLD if body.grip_time <= Fighter.HANG_TIME else PAPER)
+	elif pose == Pose.SLIDE:
 		var heel := at + Vector2(-body.facing * 8, 14 * body.down)
 		draw_line(heel, heel - Vector2(40 * body.coast / Fighter.COAST_TIME * body.facing, 0), tint, 3)
 	if body.protection > 0:

@@ -15,7 +15,8 @@ var settings_path := "user://house-rules.cfg"
 var rules := Rules.new()
 var settings: Settings
 var series: Series
-var mode := Series.Mode.LAST
+var mode: Series.Mode:
+	get: return rules.mode
 var next_seed := randi_range(0, 999999)
 var paused := false
 var muted := false
@@ -26,19 +27,20 @@ var field: Field
 var hud: Hud
 var _sound: Sound
 var _start_guard := 0.0
+var _preset_rejected := false
 
 
 func _ready() -> void:
 	if not settings_path.is_empty() and FileAccess.file_exists(settings_path):
 		var error := rules.read_from(settings_path)
 		if error != OK:
+			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
 	Input.joy_connection_changed.connect(_pad_changed)
-	for id: int in controls.seats.size():
-		controls.seats[id].pilot_changed.connect(_pilot_changed.bind(id))
+	for seat: Controls.Seat in controls.seats:
+		seat.pilot_changed.connect(_pilot_changed.bind(seat))
 	if DisplayServer.get_name() != "headless":
-		Input.set_default_cursor_shape(Input.CURSOR_CROSS)
 		field = Field.new()
 		add_child(field)
 		field.show_match(null)
@@ -53,7 +55,13 @@ func _input(event: InputEvent) -> void:
 	if settings:
 		_settings_input(event)
 		return
-	var cue := controls.feed(event, series == null, paused)
+	var cue: Controls.Cue
+	var menu := not series or paused or series.phase == Series.Phase.DONE
+	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		controls.pointer = event.position
+		cue = _menu_click(event.position)
+	else:
+		cue = controls.feed(event, series == null, paused)
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
 	if cue == Controls.Cue.BACK and controls.leave_guard > 0.0:
@@ -70,12 +78,14 @@ func _input(event: InputEvent) -> void:
 			settings = Settings.new(rules)
 			notice_time = 0.0
 		Controls.Cue.MODE:
-			mode = (int(mode) + 1) % Series.Mode.size() as Series.Mode
+			_select_mode((int(mode) + 1) % Series.Mode.size() as Series.Mode)
 		Controls.Cue.START:
 			_start_guard = 0.18
 			if paused:
 				_set_pause(false)
 			elif not series or series.phase == Series.Phase.DONE:
+				if controls.lineup().size() < 2:
+					controls.complete_duel(event.device if event is InputEventJoypadButton else Controls.WASD)
 				_start()
 			elif series.phase == Series.Phase.RESULT:
 				series.advance_result()
@@ -105,6 +115,42 @@ func _input(event: InputEvent) -> void:
 			notice_time = 0.0
 
 
+func _menu_click(point: Vector2) -> Controls.Cue:
+	if series and not paused:
+		if Hud.REMATCH.has_point(point):
+			return Controls.Cue.START
+		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE
+	for i: int in 4:
+		if Hud.card_rect(i).has_point(point):
+			return controls.select_card(i, not paused)
+	if Hud.SELECT.has_point(point):
+		return controls.select_next(-1 if point.x < Hud.SELECT.get_center().x else 1, not paused)
+	if not paused:
+		for i: int in Hud.MODE_TABS.size():
+			if Hud.MODE_TABS[i].has_point(point):
+				_select_mode(i as Series.Mode)
+				return Controls.Cue.NONE
+	for key: Key in Hud.KEYPAD:
+		if (paused and key in [KEY_TAB, KEY_O, KEY_T, KEY_C]) or (not paused and key == KEY_ESCAPE):
+			continue
+		if Hud.KEYPAD[key].has_point(point):
+			return controls.key_down(key, not paused, paused)
+	return Controls.Cue.NONE
+
+
+func _select_mode(selected: Series.Mode) -> void:
+	rules.mode = selected
+	notice_time = 0.0
+	if _preset_rejected:
+		_note("BAD FILE / SAVE SETTINGS TO REPLACE")
+		return
+	if not settings_path.is_empty():
+		var error := rules.save_to(settings_path)
+		if error != OK:
+			push_warning("Could not remember mode: " + error_string(error))
+			_note("MODE CHANGED / NOT SAVED")
+
+
 func _settings_input(event: InputEvent) -> void:
 	# Track physical releases and trigger latches behind the modal, never joins.
 	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
@@ -122,6 +168,7 @@ func _settings_input(event: InputEvent) -> void:
 				push_warning("Could not save house rules: " + error_string(error))
 				_note("SAVE FAILED / RETRY OR CANCEL")
 				return
+			_preset_rejected = false
 		rules = settings.draft
 		_note("SETTINGS SAVED")
 	if action != Settings.Action.EDIT:
@@ -129,9 +176,6 @@ func _settings_input(event: InputEvent) -> void:
 
 
 func _start() -> void:
-	if controls.lineup().size() < 2:
-		_note("ADD A RIVAL WITH C / PAD RB")
-		return
 	controls.clear_actions()
 	series = Series.new(controls, next_seed, mode, rules)
 	if field:
@@ -153,9 +197,10 @@ func _set_pause(on: bool) -> void:
 		controls.cursor = series.players[0]
 
 
-func _pilot_changed(id: int) -> void:
+func _pilot_changed(seat: Controls.Seat) -> void:
 	if not series:
 		return
+	var id := controls.seats.find(seat)
 	for body: Fighter in series.fighters:
 		if body.id == id:
 			body.clear_buffered_input()
@@ -203,8 +248,11 @@ func tick(dt: float) -> void:
 	controls.end_tick()
 	if field:
 		if not paused:
-			field.tick(dt)
+			field.tick(dt, settings.draft.still if settings else rules.still)
 			_sound.tick(dt, series)
+		var cursor := Input.CURSOR_CROSS if series and not paused and series.phase != Series.Phase.DONE else Input.CURSOR_ARROW
+		if Input.get_current_cursor_shape() != cursor:
+			Input.set_default_cursor_shape(cursor)
 		hud.settings = settings
 		hud.options = rules
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

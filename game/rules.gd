@@ -38,8 +38,10 @@ const OPTIONS := {
 	&"pods": TOGGLE,
 	&"doors": TOGGLE,
 	&"spikes": TOGGLE,
+	&"still": TOGGLE,
 }
 
+@export var mode := Mode.LAST
 @export var ammo := 5
 @export var start_form := 0
 @export var start_shield := false
@@ -59,6 +61,7 @@ const OPTIONS := {
 @export var pods := true
 @export var doors := true
 @export var spikes := true
+@export var still := false
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
 
@@ -72,8 +75,15 @@ func starting_power(seed_key: int) -> int:
 	return roll - roll % Powers.FAMILIES + start_form
 
 
+func return_delay(scoring: Mode) -> int:
+	if scoring == Mode.LAST:
+		return 0
+	return 2 if not respawn and scoring != Mode.SLAYER else respawn
+
+
 func save_to(path: String) -> Error:
 	var file := ConfigFile.new()
+	file.set_value("lobby", "mode", mode)
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		file.set_value("rules", key, get(key))
 	return file.save(path)
@@ -92,9 +102,13 @@ func read_from(path: String) -> Error:
 	if result != OK:
 		return result
 	# Validate the entire ticket before applying any of it.
+	var selected: Variant = file.get_value("lobby", "mode", Mode.LAST)
+	if not selected is int or selected not in Mode.values():
+		return ERR_INVALID_DATA
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		if not accepts(key, file.get_value("rules", key, get(key))):
 			return ERR_INVALID_DATA
+	mode = selected
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		set(key, file.get_value("rules", key, get(key)))
 	return OK

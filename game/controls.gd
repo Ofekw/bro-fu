@@ -13,6 +13,8 @@ const DROP := 32
 const WASD := -2
 const CPU := -3
 const EMPTY := -4
+const SOLO_ORDER := [0, 1, 2, 3]
+const TEAM_ORDER := [0, 2, 1, 3]
 const KEYS := {
 	KEY_A: LEFT, KEY_D: RIGHT, KEY_W: JUMP, KEY_S: DROP, KEY_SPACE: DODGE, KEY_G: DODGE, KEY_SHIFT: DODGE,
 }
@@ -27,6 +29,7 @@ class Seat:
 	const DROP_PRESS := 0.65
 
 	var source := EMPTY
+	var pad_number := 0
 	var held := 0
 	var pressed := 0
 	var queued := 0
@@ -40,6 +43,7 @@ class Seat:
 
 	func assign(device: int) -> void:
 		source = device
+		pad_number = 0
 		returning_source = EMPTY
 		release()
 		pilot_changed.emit()
@@ -107,22 +111,120 @@ func lineup() -> Array[int]:
 	return result
 
 
+func humans() -> Array[int]:
+	var result: Array[int] = []
+	for i: int in seats.size():
+		if seats[i].source not in [EMPTY, CPU]:
+			result.append(i)
+	return result
+
+
+func card_order() -> Array:
+	return TEAM_ORDER if lineup().size() == 4 else SOLO_ORDER
+
+
+func select_next(step: int, lobby: bool) -> Cue:
+	var order := card_order()
+	var slot := order.find(cursor)
+	for offset: int in range(1, 5):
+		cursor = order[posmod(slot + step * offset, 4)]
+		if lobby or seats[cursor].source != EMPTY:
+			break
+	return Cue.SELECT
+
+
+func select_card(slot: int, lobby: bool) -> Cue:
+	var id: int = card_order()[slot]
+	if not lobby and seats[id].source == EMPTY:
+		return Cue.NONE
+	cursor = id
+	if lobby and seats[id].source == EMPTY:
+		for seat: Seat in seats:
+			if seat.source == WASD:
+				return Cue.SELECT
+		return key_down(KEY_F, true)
+	return Cue.SELECT
+
+
+func _next_pad_number() -> int:
+	var used := 0
+	for seat: Seat in seats:
+		used |= 1 << seat.pad_number
+	var number := 1
+	while used & (1 << number):
+		number += 1
+	return number
+
+
+func _swap(first: int, second: int) -> void:
+	# The entire controller (held directions, pad number and reconnect claim)
+	# moves with its card. The seat's color and AM/PM assignment stay put.
+	var pilot := seats[first]
+	seats[first] = seats[second]
+	seats[second] = pilot
+
+
+func teams(device: int) -> Cue:
+	var full := lineup().size() == 4
+	if not full and humans().is_empty():
+		_route(device, ATTACK, true, true, true)
+	var friends := humans()
+	for seat: Seat in seats:
+		if seat.source == EMPTY:
+			seat.assign(CPU)
+	if friends.size() == 2:
+		var partner := friends[0] ^ 2
+		if friends[1] != partner:
+			_swap(friends[1], partner)
+		elif full:
+			_swap(partner, friends[0] ^ 1)
+	elif full and friends.size() >= 3:
+		_swap(1, 2)
+		_swap(1, 3)
+	elif full:
+		return Cue.NONE
+	for id: int in humans():
+		seat_identified.emit(id)
+	for i: int in seats.size():
+		if seats[i].source == CPU:
+			cursor = i
+			break
+	return Cue.JOIN
+
+
+func complete_duel(device: int) -> void:
+	_find_open()
+	if humans().is_empty():
+		_route(device, ATTACK, true, true, true)
+	if lineup().size() == 1:
+		_cpu(true)
+
+
+func key_down(key: Key, lobby: bool, paused := false) -> Cue:
+	var menu := lobby or paused
+	match key:
+		KEY_ENTER, KEY_KP_ENTER: return Cue.START
+		KEY_ESCAPE: return Cue.BACK
+		KEY_F11: return Cue.FULLSCREEN
+		KEY_M: return Cue.SOUND
+		KEY_TAB when lobby: return Cue.MODE
+		KEY_O when lobby: return Cue.SETTINGS
+		KEY_T when lobby: return teams(WASD)
+		KEY_C when menu: return _cpu(lobby)
+		KEY_F when menu: return _route(WASD, ATTACK, true, true, lobby)
+	if KEYS.has(key) and (not menu or key not in [KEY_SPACE, KEY_SHIFT]):
+		return _route(WASD, KEYS[key], true, menu, lobby)
+	return Cue.NONE
+
+
 func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 	var menu := lobby or paused
 	if event is InputEventKey and not event.echo:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		if event.pressed:
-			match key:
-				KEY_ENTER, KEY_KP_ENTER: return Cue.START
-				KEY_ESCAPE: return Cue.BACK
-				KEY_F11: return Cue.FULLSCREEN
-				KEY_M: return Cue.SOUND
-				KEY_TAB when lobby: return Cue.MODE
-				KEY_O when lobby: return Cue.SETTINGS
-				KEY_C when menu: return _cpu(lobby)
-				KEY_F when menu: return _route(WASD, ATTACK, true, true, lobby)
-		if KEYS.has(key) and (not menu or key not in [KEY_SPACE, KEY_SHIFT] or not event.pressed):
-			return _route(WASD, KEYS[key], event.pressed, menu, lobby)
+			return key_down(key, lobby, paused)
+		if KEYS.has(key):
+			return _route(WASD, KEYS[key], false, menu, lobby)
 	elif event is InputEventMouseMotion:
 		pointer = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -137,6 +239,7 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_START: return Cue.START
 				JOY_BUTTON_BACK: return Cue.BACK
 				JOY_BUTTON_Y when lobby: return Cue.MODE
+				JOY_BUTTON_DPAD_UP when lobby: return teams(event.device)
 				JOY_BUTTON_LEFT_SHOULDER when lobby: return Cue.SETTINGS
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
 				JOY_BUTTON_A when menu: return _route(event.device, ATTACK, true, true, lobby)
@@ -178,11 +281,7 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 		for seat: Seat in seats:
 			if seat.source == device:
 				seat.button(bit, true)
-		for step: int in 4:
-			cursor = posmod(cursor + (1 if bit == RIGHT else -1), 4)
-			if lobby or seats[cursor].source != EMPTY:
-				break
-		return Cue.SELECT
+		return select_next(1 if bit == RIGHT else -1, lobby)
 	for i: int in seats.size():
 		var seat := seats[i]
 		if seat.source == device:
@@ -213,6 +312,7 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 					seat.returning_source = EMPTY
 			seats[cursor].assign(device)
 			if device >= 0:
+				seats[cursor].pad_number = _next_pad_number()
 				seats[cursor].held = _dpad_directions.get(device, 0)
 				seats[cursor].motion(_sticks.get(device, Vector2.ZERO), true)
 			seat_identified.emit(cursor)

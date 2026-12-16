@@ -38,7 +38,7 @@ var map_kos: Array[int] = [0, 0, 0, 0]
 var job: Objective
 var map := 1
 var timed: bool:
-	get: return job != null or (mode == Mode.SLAYER and rules.respawn > 0)
+	get: return rules.return_delay(mode) > 0
 var map_limit: int:
 	get: return JOB_MAPS if job else MAPS
 var phase := Phase.READY
@@ -346,7 +346,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 			event.emit(&"hit", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
 			if timed:
-				target.return_in = rules.respawn if rules.respawn else 2
+				target.return_in = rules.return_delay(mode)
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
 				map_kos[attacker.side] += 1

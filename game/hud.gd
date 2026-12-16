@@ -5,20 +5,35 @@ const Fighter = preload("res://game/fighter.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
+const PunchClock = preload("res://game/punch_clock.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
+const SOCKET := Color("14192f")
+const RIM := Color("536282")
+const STOCK := Color("fff1ca")
 const TEAM := ["AM", "PM"]
 const LINEUPS := ["DUEL", "FREE FOR ALL", "2V2   AM VS PM"]
 const MODE_TABS := [
-	Rect2(252, 190, 246, 32), Rect2(502, 190, 148, 32), Rect2(654, 190, 164, 32),
-	Rect2(822, 190, 184, 32), Rect2(1010, 190, 148, 32)
+	Rect2(250, 181, 246, 34), Rect2(502, 181, 148, 34), Rect2(656, 181, 162, 34),
+	Rect2(824, 181, 182, 34), Rect2(1012, 181, 144, 34)
 ]
+const KEYPAD := {
+	KEY_TAB: Rect2(124, 181, 120, 34),
+	KEY_F: Rect2(124, 430, 288, 34), KEY_C: Rect2(702, 430, 236, 34),
+	KEY_G: Rect2(946, 430, 210, 34),
+	KEY_O: Rect2(124, 619, 222, 46), KEY_ENTER: Rect2(356, 619, 516, 46),
+	KEY_T: Rect2(882, 619, 274, 46), KEY_ESCAPE: Rect2(124, 619, 222, 46),
+	KEY_F11: Rect2(420, 686, 224, 28), KEY_M: Rect2(655, 686, 210, 28),
+}
+const SELECT := Rect2(420, 430, 274, 34)
+const REMATCH := Rect2(356, 523, 568, 52)
+const LOBBY := Rect2(458, 585, 364, 38)
 const GOALS := [
 	"LAST SIDE ALIVE SCORES. FIRST TO 4.",
 	"MOST TOTAL KOS AFTER 7 MAPS.",
-	"HOLD THE LIT ROOF WITHOUT RIVALS.",
-	"RACE THROUGH THE GREEN GATES.",
-	"CARRY THE CHECK. NO SHOOTING WITH IT.",
+	"HOLD WITH NO RIVALS FOR 2 PT/S.",
+	"CROSS EACH GREEN GATE FOR 1 PT.",
+	"CARRY THE CHECK FOR 2 PT/S. NO SHOTS.",
 ]
 const LETTERS := [
 	["1111110", "1111111", "1100011", "1100011", "1111110", "1100011", "1100011", "1111111", "1111110"],
@@ -38,6 +53,12 @@ var mode: Series.Mode
 var notice := ""
 var time := 0.0
 var _card_flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _printed: Array[int] = [0, 0, 0, 0]
+var _stamp: Array[float] = [0.0, 0.0, 0.0, 0.0]
+
+
+static func card_rect(slot: int) -> Rect2:
+	return Rect2(128 + slot * 256 + (8 if slot >= 2 else 0), 278, 248, 137)
 
 
 func identify(id: int) -> void:
@@ -47,11 +68,17 @@ func identify(id: int) -> void:
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
 	time += dt
 	controls = inputs
+	if series != game:
+		_printed.fill(0)
+		_stamp.fill(0.0)
 	series = game
 	mode = rules
 	paused = frozen
 	notice = message
 	for id: int in _card_flash.size():
+		if series and not frozen:
+			_stamp[id] = 0.2 if series.scores[id] != _printed[id] else maxf(0, _stamp[id] - dt)
+			_printed[id] = series.scores[id]
 		if (series and not paused) or controls.seats[id].source in [Controls.CPU, Controls.EMPTY]:
 			_card_flash[id] = 0.0
 		else:
@@ -77,50 +104,123 @@ func _draw() -> void:
 		text(notice, 640, 103, 2, INK, MID)
 
 
+func _machine(top: int) -> void:
+	var h := 678 - top
+	plate(94, top - 5, 1092, h + 14, INK, 28)
+	plate(100, top, 1080, h, Color("252841"), 24)
+	plate(100, top, 1080, h - 10, RIM, 24)
+	plate(100, top + 4, 1080, h - 16, STEEL, 22)
+	plate(112, top + 10, 1056, h - 15, Color("191c33"), 12)
+	plate(118, top + 13, 1044, h - 21, INK, 9)
+	for side: int in [106, 1174]:
+		for y: int in [top + 34, 645]:
+			box(side - 4, y - 4, 9, 10, INK)
+			box(side - 3, y - 4, 7, 7, RIM)
+			box(side - 2, y - 2, 5, 2, STEEL)
+		for i: int in 6:
+			box(side - 4, 510 + i * 12, 9, 6, INK)
+			box(side - 4, 516 + i * 12, 9, 2, RIM)
+
+
+func _keycap(rect: Rect2, label: String, face := STEEL, size := 2) -> void:
+	var hover := rect.has_point(controls.pointer)
+	var top := face.lightened(0.18) if hover else face
+	var ink := INK if face.get_luminance() > 0.35 else PAPER
+	draw_rect(rect, top.darkened(0.52))
+	box(rect.position.x, rect.position.y, rect.size.x, rect.size.y - 4, top)
+	box(rect.position.x, rect.position.y, rect.size.x, 2, PAPER if hover else top.lightened(0.24))
+	var center := rect.get_center()
+	text(label, center.x, center.y - 3.5 * size - 1, size, ink, MID)
+
+
 func _house_rules() -> void:
-	box(0, 0, 1280, 720, Color("060817ad"))
-	plate(104, 42, 1072, 630, PANEL, 18)
-	text("HOUSE RULES", 154, 74, 5, PAPER)
-	text("TAB / RB   NEXT      Q / LB   PREV", 1128, 90, 2, MUTED, RIGHT)
-	for i: int in Settings.TABS.size():
-		var x := 150 + i * 196
-		plate(x, 130, 192, 37, MINT if i == settings.page else STEEL)
-		text(Settings.TABS[i], x + 96, 141, 2, INK if i == settings.page else PAPER, MID)
 	var draft := settings.draft
+	box(0, 0, 1280, 720, Color("0608178a"))
+	_machine(40)
+	box(124, 60, 1032, 60, SOCKET)
+	text("HOUSE RULES", 150, 73, 5, PAPER)
+	text("ACTIVE SHIFT", 660, 72, 2, MUTED, MID)
+	text(Series.MODE_NAMES[draft.mode], 660, 95, 2, GOLD, MID)
+	text("Q/LB  <    >  TAB/RB", 1128, 84, 2, MUTED, RIGHT)
+	for i: int in Settings.TABS.size():
+		_keycap(Settings.tab_rect(i), Settings.TABS[i], MINT if i == settings.page else STEEL)
+	box(124, 172, 1032, 370, SOCKET)
 	for i: int in settings.count():
-		var y := 182 + i * 40
+		var row := Settings.row_rect(i)
+		var y := row.position.y
 		var selected := i == settings.index
-		if selected:
-			plate(150, y, 604, 36, GOLD)
-			text("<", 514, y + 11, 2, INK)
-			text(">", 721, y + 11, 2, INK)
-		text(settings.label(i), 174, y + 11, 2, INK if selected else PAPER)
+		var over := row.has_point(controls.pointer)
+		var ink := INK if selected else PAPER
+		if selected or over:
+			draw_rect(row, GOLD if selected else STEEL)
+		else:
+			box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
+		var arrow := ink if selected or over else RIM
+		text("<", 514, y + 11, 2, arrow)
+		text(">", 721, y + 11, 2, arrow)
+		text(settings.label(i), 174, y + 11, 2, ink)
 		var value := settings.value(i)
 		text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
-	for i: int in 24:
-		box(783, 184 + 15 * i, 2, 7, STEEL)
-	var suit := settings.index if settings.page == Settings.Page.FORMS and settings.index else draft.start_form
-	var id := int(time * 0.4) % 4 if suit == Rules.RANDOM_FORM else 0
-	if suit == Rules.RANDOM_FORM:
-		suit = 1 + int(time * 0.4) % Powers.FAMILIES
-	halo(Vector2(961, 291), 154, Color(PAINT[id], 0.17))
-	worker(Vector2(961, 343), id, suit, 1, Pose.IDLE if int(time * 2) % 4 else Pose.CAST, 7)
-	box(878, 343, 166, 4, MINT)
-	text(Powers.HEROES[suit], 961, 368, 3, FAMILY_INK[suit], MID)
-	for i: int in draft.ammo:
-		kite(Vector2(961 + (i - (draft.ammo - 1) * 0.5) * 24, 418), 9, MINT)
-	text("SHIELD" if draft.start_shield else "ONE HIT KO", 961, 448, 2, GOLD, MID)
-	var live := draft.shield or draft.forms != 0 or draft.worlds != 0
-	text("2 CRATES  /  " + ("1 SPECIAL" if live else "NO SPECIAL"), 961, 494, 2, PAPER, MID)
-	box(150, 550, 978, 2, STEEL)
-	text(settings.hint().to_upper() if notice.is_empty() else notice, 640, 572, 2, MINT if notice.is_empty() else ROSE, MID)
-	text("ARROWS / D-PAD   EDIT", 150, 626, 2, PAPER)
-	text("R/X  RESET    ESC/B  CANCEL", 624, 626, 2, PAPER, MID)
-	plate(874, 613, 254, 40, GOLD)
-	text("ENTER / A   SAVE", 1001, 626, 2, INK, MID)
+	_ticket_preview(draft)
+	var hint := settings.hint().to_upper() if notice.is_empty() else notice
+	text(hint, 640, 568, 2, GOLD if settings.reset_armed else MINT if notice.is_empty() else ROSE, MID)
+	text("ARROWS / D-PAD  EDIT", 150, 625, 2, PAPER)
+	_keycap(Settings.RESET, "R/X  AGAIN" if settings.reset_armed else "R/X  RESET", GOLD if settings.reset_armed else STEEL)
+	_keycap(Settings.CANCEL, "ESC/B  CANCEL")
+	_keycap(Settings.SAVE, "ENTER / A   SAVE", GOLD)
+
+
+func _ticket_preview(draft: Rules) -> void:
+	box(782, 178, 354, 18, INK)
+	plate(792, 183, 334, 343, STOCK, 14)
+	box(792, 183, 334, 5, Color("c59a75"))
+	for i: int in 20:
+		box(803 + i * 16, 400, 9, 2, Color("bc9175"))
+		box(804 + i * 16, 520, 8, 6, SOCKET)
+	box(808, 201, 302, 152, INK)
+	var t := 0.0 if draft.still else time
+	var stock := draft.shield or draft.forms != 0 or draft.worlds != 0
+	if settings.page == Settings.Page.SUPPLY:
+		var center := Vector2(959, 277)
+		var charge := 1.0 if draft.still else minf(1, fmod(t, 3.0) * 0.55)
+		PunchClock.paint(self, center, GOLD if stock else MUTED, charge if stock else 0.0, t, 6)
+		if stock:
+			kite(center, 15, GOLD)
+			kite(center, 9, PAPER)
+		text("1 SPECIAL" if stock else "NO SPECIAL", 959, 367, 3, INK, MID)
+		text("2 AMMO CACHES", 959, 420, 2, INK, MID)
+		var amount := mini(draft.cache_amount, draft.ammo)
+		text("+%d %s   /   %d SEC" % [amount, "SHOT" if amount == 1 else "SHOTS", draft.cache_delay], 959, 449, 2, STEEL, MID)
+	else:
+		var preview := settings.page == Settings.Page.FORMS and settings.index > 0
+		var suit := settings.index if preview else draft.start_form
+		if suit == Rules.RANDOM_FORM:
+			suit = 1 + int(t * 0.4) % Powers.FAMILIES
+		var inverted := settings.page == Settings.Page.WORLDS and settings.index == Rules.World.FLIP
+		var direction := -1 if inverted else 1
+		var pose := Pose.IDLE if draft.still or int(t * 2) % 5 else Pose.CAST
+		if settings.page == Settings.Page.MATCH:
+			if settings.index == 4 and draft.flow:
+				pose = Pose.SLIDE
+			elif settings.index == 5 and draft.climb:
+				pose = Pose.CLING
+				box(995, 219, 8, 122, RIM)
+				for i: int in 6:
+					box(995, 225 + i * 19, 8, 5, MUTED)
+		halo(Vector2(959, 288), 124, Color(MINT, 0.20))
+		worker(Vector2(959, 214 if inverted else 340), 0, suit, direction, pose, 6 * direction)
+		text(Powers.HEROES[suit], 959, 367, 3, INK, MID)
+		for i: int in draft.ammo:
+			kite(Vector2(959 + (i - (draft.ammo - 1) * 0.5) * 24, 425), 9, STEEL)
+		text("START SHIELDED" if draft.start_shield else "ONE HIT KO", 959, 450, 2, INK, MID)
+	box(808, 478, 302, 30, INK)
+	var back := draft.return_delay(draft.mode)
+	var limits := "%dS MAPS / %dS RETURN" % [draft.seconds, back] if back else "NO RESPAWNS"
+	text(limits, 959, 486, 2, MINT, MID)
 
 
 func _logo() -> void:
+	draw_set_transform(Vector2(0, -10))
 	halo(Vector2(680, 95), 315, Color("f2346326"))
 	for i: int in 3:
 		box(316 - i * 27, 79 + 11 * i, 60 + 19 * i, 5, Color("40bfb9"))
@@ -150,117 +250,196 @@ func _logo() -> void:
 	plate(513, 140, 254, 39, INK, 10)
 	plate(517, 143, 246, 33, GOLD, 8)
 	text("NIGHT SHIFT", 640, 149, 3, INK, MID)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _clock(n: int) -> void:
+	var origin := Vector2(181, 118)
+	draw_set_transform(origin)
+	box(-54, 6, 108, 44, INK)
+	box(-50, 10, 100, 40, STEEL)
+	for ring_size: int in [55, 49, 43]:
+		var tint := INK if ring_size == 55 else GOLD if ring_size == 49 else STOCK
+		for row: int in range(-ring_size + 2, ring_size, 4):
+			var span := roundf(sqrt(ring_size * ring_size - row * row) / 4) * 4
+			box(-span, row - 2, span * 2, 4, tint)
+	for i: int in 12:
+		var p := (Vector2.from_angle(TAU * i / 12) * 36).round()
+		box(p.x - 2, p.y - 2, 5, 5, INK)
+	var t := 0.0 if options.still else floorf(time)
+	draw_line(Vector2.ZERO, Vector2(-12, -18), INK, 7)
+	draw_line(Vector2.ZERO, Vector2(25, 11), INK, 5)
+	draw_line(Vector2.ZERO, Vector2.from_angle(t * TAU / 60 - PI / 2) * 31, ROSE, 3)
+	box(-4, -4, 9, 9, INK)
+	draw_set_transform(Vector2.ZERO)
+	# Each occupied slot advances the clock's rack by one tooth.
+	var lever := 276 + n * 30
+	box(1180, 246, 19, 191, INK)
+	box(1180, 252, 12, 178, STEEL)
+	for i: int in 5:
+		box(1180, 273 + i * 30, 10, 6, RIM)
+	plate(1186, lever - 29, 42, 58, INK, 8)
+	plate(1190, lever - 24, 33, 48, Color("912454"))
+	plate(1190, lever - 24, 33, 39, ROSE)
+	box(1196, lever - 17, 21, 5, Color("ffb588"))
 
 
 func _desk() -> void:
 	var n := controls.lineup().size()
-	box(0, 0, 1280, 720, Color("070819cb") if paused else Color("06081757"))
+	box(0, 0, 1280, 720, Color("070819cb") if paused else Color("06081739"))
+	_machine(162)
 	if paused:
-		text("ON BREAK", 640, 113, 7, PAPER, MID)
+		text("ON BREAK", 640, 97, 7, PAPER, MID)
 		if notice.is_empty():
-			text("SELECT A CPU SEAT. JOIN WITH AN UNUSED DEVICE.", 640, 197, 2, MINT, MID)
+			text("PICK A CPU. JOIN WITH AN UNUSED DEVICE.", 640, 193, 2, MINT, MID)
 		else:
-			text(notice, 640, 197, 2, GOLD, MID)
-		if controls.leave_guard <= 0.0:
-			text("YIELD YOUR SEAT TO CPU WITH G / PAD B.", 640, 227, 2, MUTED, MID)
+			text(notice, 640, 193, 2, GOLD, MID)
+		text("YIELD HANDS YOUR FIGHTER TO THE CPU. THE SCORE STAYS.", 640, 226, 2, MUTED, MID)
 	else:
+		_clock(n)
 		_logo()
-		plate(116, 187, 1048, 38, INK, 9)
-		text("TAB / Y", 184, 199, 2, GOLD, MID)
+		_keycap(KEYPAD[KEY_TAB], "TAB / Y")
 		for i: int in MODE_TABS.size():
-			var tab: Rect2 = MODE_TABS[i]
-			plate(tab.position.x, tab.position.y, tab.size.x, tab.size.y, MINT if mode == i else STEEL)
-			text(Series.MODE_NAMES[i], tab.get_center().x, 199, 2, INK if mode == i else PAPER, MID)
-		var rules: String = GOALS[mode]
-		if mode == Series.Mode.SLAYER and options.respawn:
-			rules = "RETURN IN %dS. MOST KOS IN 7 X %dS." % [options.respawn, options.seconds]
-		elif mode >= Series.Mode.DESK:
-			rules += "  %d X %dS. RETURN %dS." % [Series.JOB_MAPS, options.seconds, options.respawn if options.respawn else 2]
-		var opening := "START SHIELDED.  " if options.start_shield else "ONE HIT KO.  "
-		text(opening + rules, 640, 232, 2, PAPER, MID)
-		plate(415, 251, 450, 24, INK)
-		text("4 SEATS = 2V2", 431, 256, 2, PAPER)
-		text("P1 + P3", 613, 256, 2, MINT)
-		text("VS", 720, 256, 2, PAPER)
-		text("P2 + P4", 767, 256, 2, ROSE)
-	for i: int in 4:
-		_pass(143 + i * 252, 286, i, n == 4)
-	plate(116, 439, 1048, 37, INK)
+			_keycap(MODE_TABS[i], Series.MODE_NAMES[i], MINT if mode == i else STEEL)
+		var goal: String = GOALS[mode]
+		var delay := options.return_delay(mode)
+		if delay:
+			var maps := Series.MAPS if mode == Series.Mode.SLAYER else Series.JOB_MAPS
+			goal += "   %d X %dS   RETURN %dS" % [maps, options.seconds, delay]
+		var opening := "START SHIELDED" if options.start_shield else "ONE HIT KO"
+		text(opening + "   /   " + goal if notice.is_empty() else notice, 640, 226, 2, PAPER if notice.is_empty() else GOLD, MID)
+	_rack(n)
+	var guard := paused and controls.leave_guard > 0
+	_keycap(KEYPAD[KEY_F], "F / PAD A,X  TAKE/FIND" if paused else "F / PAD A,X  JOIN/FIND")
+	_keycap(SELECT, "< SEAT  A/D  D-PAD >")
 	if paused:
-		var lobby := "    LOBBY  ESC / BACK" if controls.leave_guard <= 0.0 else ""
-		text("SELECT  A/D OR D-PAD    TAKE/FIND  F / PAD A OR X" + lobby, 640, 451, 2, PAPER, MID)
+		text("TEAMS LOCKED" if n == 4 else "SEATS LOCKED", 820, 440, 2, MUTED, MID)
+		if not guard:
+			_keycap(KEYPAD[KEY_G], "G / B   YIELD")
+			_keycap(KEYPAD[KEY_ESCAPE], "ESC/BACK  LOBBY")
+		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   RESUME", GOLD, 3)
 	else:
-		text("JOIN/FIND  F OR PAD A/X", 143, 451, 2, PAPER)
-		text("PICK SEAT  A/D OR D-PAD", 640, 451, 2, GOLD, MID)
-		text("CPU  C/RB   LEAVE  G/B", 1136, 451, 2, PAPER, RIGHT)
+		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
+		var cpu := controls.seats[controls.cursor].source == Controls.CPU
+		_keycap(KEYPAD[KEY_C], "C / RB  - CPU" if cpu else "C / RB  + CPU")
+		_keycap(KEYPAD[KEY_G], "G / B   LEAVE")
+		_keycap(KEYPAD[KEY_O], "O / LB  SETTINGS", MINT)
+		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   " + action, GOLD, 3)
+		_pair_key(n)
 	_controls()
-	plate(339, 633, 602, 50, INK, 10)
-	plate(344, 633, 592, 44, GOLD if n >= 2 else PAPER, 10)
-	var action: String = "ENTER / START    " + LINEUPS[n - 2] if n >= 2 else "JOIN OR ADD CPU"
-	if paused:
-		text("ENTER / START    RESUME", 640, 648, 2, INK, MID)
-	elif notice.is_empty():
-		text(action, 640, 645, 3, INK, MID)
-	elif n >= 2:
-		text(action, 640, 638, 2, INK, MID)
-		text(notice, 640, 658, 2, INK, MID)
+	text("F11  FULLSCREEN", 532, 694, 2, PAPER if KEYPAD[KEY_F11].has_point(controls.pointer) else MUTED, MID)
+	var sound := "OFF" if AudioServer.is_bus_mute(0) else "ON"
+	text("M  SOUND " + sound, 760, 694, 2, PAPER if KEYPAD[KEY_M].has_point(controls.pointer) else MUTED, MID)
+
+
+func _pair_key(n: int) -> void:
+	var pilots := controls.humans()
+	var prompt := "FILL 2V2"
+	if pilots.size() == 2:
+		var together := n == 4 and pilots[0] % 2 == pilots[1] % 2
+		prompt = "FACE OFF" if together else "TEAM UP"
+	elif n == 4:
+		if pilots.size() < 2:
+			text("2V2  /  AM VS PM", 1019, 635, 2, MUTED, MID)
+			return
+		prompt = "MIX TEAMS"
+	_keycap(KEYPAD[KEY_T], "T / PAD UP  " + prompt, STOCK if pilots.size() >= 2 else STEEL)
+
+
+func _rack(n: int) -> void:
+	if n == 4:
+		for side: int in 2:
+			var x := 380 + 520 * side
+			var c: Color = PAINT[side]
+			box(x - 252, 258, 134, 4, c)
+			box(x + 118, 258, 134, 4, c)
+			text("%s   P%d + P%d" % [TEAM[side], side + 1, side + 3], x, 253, 2, c, MID)
+		box(616, 249, 48, 24, INK)
+		text("VS", 640, 253, 2, GOLD, MID)
 	else:
-		text(notice, 640, 648, 2, INK, MID)
-	if not paused:
-		plate(959, 636, 205, 38, MINT)
-		text("O / LB SETTINGS", 1061, 648, 2, INK, MID)
-	text("F11  FULLSCREEN      M  SOUND", 640, 694, 2, MUTED, MID)
+		text("2P DUEL", 226, 253, 2, GOLD if n == 2 else MUTED, MID)
+		text("3P FREE FOR ALL", 490, 253, 2, GOLD if n == 3 else MUTED, MID)
+		text("4P  2V2   P1 + P3 VS P2 + P4", 908, 253, 2, MUTED, MID)
+	box(124, 275, 1032, 146, STEEL)
+	var order := controls.card_order()
+	for slot: int in 4:
+		_pass(card_rect(slot), order[slot], n == 4)
+	box(124, 412, 1032, 9, INK)
+	box(124, 421, 1032, 3, RIM)
+	for slot: int in 4:
+		var id: int = order[slot]
+		var rect := card_rect(slot)
+		var x := rect.get_center().x
+		box(x - 108, 412, 216, 3, PAINT[id] if controls.seats[id].source != Controls.EMPTY else STEEL)
+		if controls.cursor == id:
+			for row: int in 5:
+				box(x - 13 + row * 3, 416 - row * 3, 26 - row * 6, 3, GOLD)
 
 
-func _pass(x: int, y: int, id: int, teams: bool) -> void:
+func _pass(rect: Rect2, id: int, teams: bool) -> void:
 	var active := controls.cursor == id
 	var seat := controls.seats[id]
 	var joined := seat.source != Controls.EMPTY
+	var cpu := seat.source == Controls.CPU
 	var c: Color = PAINT[id]
-	var edge := c if joined else STEEL
 	var light := minf(1.0, _card_flash[id] * 3.0)
-	plate(x, y + 5, 237, 138, Color("060918a0"), 11)
-	plate(x, y, 237, 138, GOLD if active else edge, 11)
-	plate(x + 3, y + 3, 231, 132, PANEL.lerp(c, light * 0.22), 9)
-	box(x + 9, y + 11, 5, 116, c if joined else STEEL)
-	if active:
-		kite(Vector2(x + 120, y), 7, GOLD)
-	halo(Vector2(x + 67, y + 71), 75, Color(c, 0.28 if joined else 0.11))
-	var lift := 3 if int(time * 3 + id) % 2 == 0 else 0
-	var pose := Pose.CAST if joined and lift == 0 else Pose.IDLE
-	worker(Vector2(x + 68, y + 106 - lift), id, 0, 1.0, pose, 4)
+	var travel := 0 if options.still else roundi(16 * maxf(0, _card_flash[id] - 0.55) / 0.2)
+	var x := rect.position.x
+	var y := rect.position.y + travel
+	draw_rect(rect, GOLD if active else PAPER if rect.has_point(controls.pointer) else RIM)
+	draw_rect(rect.grow(-3), INK)
+	var human := joined and not cpu
+	var ink := INK if human else PAPER if joined else MUTED
+	if joined:
+		var stock := STOCK.lerp(c, light * 0.35) if human else STEEL
+		plate(x + 8, y + 7, 232, 127 - travel, stock, 13)
+		box(x + 8, y + 25, 7, 93, c)
+		box(x + 21, y + 17, 101, 96, INK)
+		for i: int in 9:
+			box(x + 123 + i * 12, y + 13, 6, 4, INK if i == id * 2 else stock.darkened(0.23))
+		halo(Vector2(x + 72, y + 74), 68, Color(c, 0.28))
+	else:
+		box(x + 8, y + 7, 232, 115, SOCKET)
+		box(x + 8, y + 122, 232, 12, RIM)
+		for i: int in 12:
+			box(x + 16 + i * 19, y + 125, 7, 5, INK)
+	var family := options.start_form if options.start_form != Rules.RANDOM_FORM else 0
+	if paused and joined:
+		family = Powers.family(series.fighters[series.players.find(id)].power)
+	var pose := Pose.CAST if light > 0.1 else Pose.IDLE
+	worker(Vector2(x + 71, y + 105), id, family, 1, pose, 4)
 	if not joined:
-		box(x + 15, y + 20, 100, 94, Color("10142780"))
-	if light > 0:
-		plate(x + 111, y + 14, 62, 44, c.lerp(PAPER, light * 0.6))
-	text("P%d" % (id + 1), x + 120, y + 22, 4, INK if light > 0 else c)
+		box(x + 11, y + 10, 110, 108, Color("10142785"))
+	text("P%d" % (id + 1), x + 132, y + 27, 4, INK if human else c)
 	if teams:
-		text(TEAM[id % 2], x + 216, y + 29, 2, PAINT[id % 2], RIGHT)
-	text(seat.label(), x + 120, y + 65, 2, PAPER if joined else MUTED)
+		box(x + 184, y + 29, 43, 24, INK)
+		text(TEAM[id % 2], x + 206, y + 34, 2, PAINT[id % 2], MID)
+	var label := "PAD %d" % seat.pad_number if seat.source >= 0 else seat.label()
+	text(label, x + 132, y + 66, 2, ink)
 	var status := "READY" if joined else "JOIN"
 	if paused:
-		status = "COVER" if seat.source == Controls.CPU else "IN PLAY" if joined else "LOCKED"
-	text(status, x + 120, y + 94, 2, c if joined else MUTED)
-	for i: int in 14:
-		box(x + 120 + i * 7, y + 119, 2 if (i + id) % 3 else 5, 6, edge)
+		status = "COVER" if cpu else "IN PLAY" if joined else "LOCKED"
+	if joined:
+		box(x + 128, y + 91, 102, 22, INK)
+	text(status, x + 179, y + 95, 2, c if joined else MUTED, MID)
 
 
 func _controls() -> void:
-	plate(116, 483, 1048, 142, Color("090c20f7"), 8)
+	box(124, 473, 1032, 136, SOCKET)
 	var columns := [210, 383, 535, 660, 811, 968, 1090]
 	var keys := [
 		["INPUT", "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
 		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "SPACE"],
-		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / R2", "B"],
+		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / X", "B"],
 	]
 	for row: int in keys.size():
 		for col: int in columns.size():
-			text(keys[row][col], columns[col], 493 + row * 24, 2, MUTED if row == 0 else PAPER, MID)
-	box(149, 564, 982, 2, STEEL)
+			text(keys[row][col], columns[col], 482 + row * 23, 2, MUTED if row == 0 else GOLD if col == 6 else PAPER, MID)
+	box(149, 550, 982, 2, STEEL)
 	var ammo := "1 SHOT" if options.ammo == 1 else "%d SHOTS" % options.ammo
-	text(ammo + " EACH.  RELOAD AT CRATES OR DASH JUST BEFORE IMPACT.", 640, 575, 2, MINT, MID)
+	text(ammo + " EACH.  RELOAD AT BLUE CRATES OR DASH JUST BEFORE IMPACT.", 640, 562, 2, MINT, MID)
 	var rail := "CLIMB STRIPES: HOLD IN AIR OR TAP IN AT BASE" if options.climb else "JUMP OFF STRIPED WALLS"
-	text(rail + "    /    ALL FOUR EDGES WRAP", 640, 598, 2, GOLD, MID)
+	text(rail + "   /   ALL FOUR EDGES WRAP", 640, 586, 2, MUTED, MID)
 
 
 func _scoreboard() -> void:
@@ -268,6 +447,8 @@ func _scoreboard() -> void:
 	var n := actors.size()
 	var center := 640
 	if n == 4:
+		box(12, 5, 514, 3, MINT.darkened(0.46))
+		box(754, 5, 514, 3, ROSE.darkened(0.46))
 		for i: int in 4:
 			_status(actors[i], [12, 854, 222, 1064][i])
 		_score(432, 0)
@@ -282,13 +463,23 @@ func _scoreboard() -> void:
 		_status(actors[1], 1058)
 		_score(228, actors[0].id)
 		_score(958, actors[1].id)
-	plate(center - 112, 11, 224, 52, PANEL, 8)
-	text(Series.MODE_NAMES[mode], center, 19, 2, PAPER, MID)
-	var counter := "MAP  %02d" % series.map
-	counter += "   TO 4" if mode == Series.Mode.LAST else " / 07"
+	box(center - 110, 10, 220, 53, SOCKET)
+	text(Series.MODE_NAMES[mode], center, 16, 2, PAPER, MID)
+	var counter := "MAP %02d" % series.map
+	var limit := "TO 4" if mode == Series.Mode.LAST else "OF 7"
+	var tint := GOLD
 	if series.timed:
-		counter = "MAP %d/%d    %02dS" % [series.map, series.map_limit, maxi(0, ceili(series.rules.seconds - series.elapsed - 0.00001))]
-	text(counter, center, 41, 2, GOLD, MID)
+		var secs := maxi(0, ceili(series.rules.seconds - series.elapsed - 0.00001))
+		counter = "MAP %d/%d" % [series.map, series.map_limit]
+		limit = "%02dS" % secs
+		if secs <= 5:
+			tint = ROSE
+	box(center - 105, 35, 132, 26, INK)
+	box(center + 31, 35, 74, 26, tint)
+	text(counter, center - 39, 41, 2, GOLD, MID)
+	text(limit, center + 68, 41, 2, INK, MID)
+	for end: int in [-1, 1]:
+		box(center - 39 + end * 63, 46, 3, 5, RIM)
 	if series.arena.world:
 		var effect := "%s  %02d" % [Rules.WORLD_NAMES[series.arena.world], ceili(series.arena.world_left)]
 		plate(center - 126, 64, 252, 22, Color("d8a1ff"), 4)
@@ -298,23 +489,31 @@ func _scoreboard() -> void:
 func _score(x: int, id: int) -> void:
 	var color: Color = PAINT[id]
 	var what: String = TEAM[id] if series.players.size() == 4 else "KO" if mode == Series.Mode.SLAYER else "PT"
-	plate(x, 11, 94, 52, color, 8)
-	text(what, x + 10, 31, 2, INK)
+	box(x, 11, 94, 52, color)
+	box(x + 33, 15, 57, 44, INK)
+	text(what, x + 17, 31, 2, INK, MID)
 	var small := series.scores[id] >= 100
-	text(str(series.scores[id]), x + 65, 27 if small else 23, 3 if small else 4, INK, MID)
+	var paper := PAPER if _stamp[id] > 0 else color
+	var depth := 2 if not options.still and _stamp[id] > 0.13 else 0
+	text(str(series.scores[id]), x + 62, (27 if small else 23) + depth, 3 if small else 4, paper, MID)
+	if _stamp[id] > 0:
+		box(x + 33, 56, 57, 3, PAPER)
 
 
 func _status(body: Fighter, x: int) -> void:
 	var color: Color = PAINT[body.id]
 	var alive := body.hp > 0
 	var cpu := controls.seats[body.id].source == Controls.CPU
-	plate(x, 11, 204, 52, PANEL, 8)
-	plate(x + 4, 15, 39, 44, color if alive else STEEL)
+	box(x, 11, 204, 52, SOCKET)
+	if body.id % 2 == 0:
+		plate(x + 4, 16, 39, 42, color if alive else STEEL)
+	else:
+		draw_circle(Vector2(x + 23, 37), 20, color if alive else STEEL)
 	text("P%d" % (body.id + 1), x + 23, 30, 2, INK if alive else MUTED, MID)
 	if alive:
 		text(Powers.HEROES[Powers.family(body.power)], x + 52, 21, 2, PAPER)
 	elif body.return_in > 0 and series.phase == Series.Phase.PLAY:
-		text("BACK IN %d" % ceili(body.return_in), x + 52, 21, 2, GOLD)
+		text("BACK %dS" % ceili(body.return_in), x + 52, 21, 2, GOLD)
 	elif body.ko_by >= 0:
 		text("KO BY", x + 52, 21, 2, MUTED)
 		text("P%d" % (body.ko_by + 1), x + 124, 21, 2, PAINT[body.ko_by])
@@ -404,7 +603,7 @@ func _job_call() -> void:
 				message = "%s HOLDS   +2 PER SECOND" % _side(job.owner)
 				color = PAINT[job.owner]
 			else:
-				message = "CONTESTED   NO POINTS" if job.owner == Series.Objective.CONTESTED else "HOLD THE LIT ROOF ALONE"
+				message = "CONTESTED   NO POINTS" if job.owner == Series.Objective.CONTESTED else "HOLD THE ROOF WITHOUT RIVALS"
 		Series.Mode.RUN:
 			message = "CROSS THE GREEN GATE   +1"
 			if job.inside:
@@ -435,30 +634,35 @@ func _shift_over() -> void:
 	box(0, 90, 1280, 630, Color("060714bd"))
 	var win := series.winner
 	var tied := win < 0
-	var top := 218 if tied else 273
+	var top := 272
 	var color: Color = GOLD if tied else PAINT[win]
 	var title := "DRAW" if tied else _side(win) + " WINS"
 	var units := "TOTAL KOS ACROSS %d MAPS" % series.map if mode == Series.Mode.SLAYER else "SURVIVAL POINTS  /  FIRST TO %d" % Series.TO_WIN
 	if series.job:
 		units = "%s POINTS ACROSS %d MAPS" % [Series.MODE_NAMES[mode], series.map]
 	var pay := "OVERTIME DENIED" if tied else "PAID IN BRAGGING RIGHTS"
-	if not tied:
+	if tied:
+		PunchClock.paint(self, Vector2(640, 204), GOLD, 1.0, 0.0 if options.still else time, 6)
+		text("=", 640, 185, 5, PAPER, MID)
+	else:
 		_victory_pose(win, top)
-	plate(356, top, 568, 211, PANEL, 12)
-	box(368, top, 544, 6, color)
-	text(title, 640, top + 29, 8, color.darkened(0.62), MID)
-	text(title, 640, top + 24, 8, color, MID)
-	text(units, 640, top + 99, 2, PAPER, MID)
+	plate(342, top, 596, 247, INK, 14)
+	box(356, top + 11, 568, 218, STOCK)
+	box(356, top + 11, 568, 7, Color("c59a75"))
+	box(370, top + 23, 540, 75, INK)
+	text(title, 640, top + 37, 8, color.darkened(0.62), MID)
+	text(title, 640, top + 32, 8, color, MID)
+	text(units, 640, top + 111, 2, STEEL, MID)
 	var totals := _tally(series.scores)
-	text(totals, 640, top + 126, 3 if totals.length() > 22 else 4, PAPER, MID)
+	text(totals, 640, top + 139, 3 if totals.length() > 22 else 4, INK, MID)
 	for i: int in 34:
-		box(372 + 16 * i, top + 170, 8, 2, STEEL)
-	text("SHIFT OVER  /  " + pay, 640, top + 185, 2, MUTED, MID)
+		box(372 + 16 * i, top + 180, 8, 2, Color("be9271"))
+		box(372 + 16 * i, top + 224, 8, 5, INK)
+	text("SHIFT OVER  /  " + pay, 640, top + 195, 2, STEEL, MID)
 	if series.clock < Series.RESULT_GUARD:
 		return
-	plate(356, top + 239, 568, 52, GOLD, 9)
-	text("ENTER / START   REMATCH", 640, top + 255, 3, INK, MID)
-	text("ESC / BACK   LOBBY", 640, top + 312, 2, PAPER, MID)
+	_keycap(REMATCH, "ENTER / START   REMATCH", GOLD, 3)
+	_keycap(LOBBY, "ESC / BACK   LOBBY")
 
 
 func _victory_pose(win: int, floor_y: int) -> void:
@@ -473,7 +677,7 @@ func _victory_pose(win: int, floor_y: int) -> void:
 		var suit: Color = PAINT[body.id]
 		var feet := Vector2(640 - facing * reach, y)
 		halo(feet - Vector2(0, 48), 112, Color(suit, 0.28))
-		worker(feet, body.id, Powers.family(body.power), facing, Pose.LEAP if t < 0.5 else Pose.CAST, 6)
+		worker(feet, body.id, Powers.family(body.power), facing, Pose.LEAP if t < 0.5 else Pose.WIN, 6)
 		if pair:
 			var x := 640 - facing * 220
 			plate(x - 39, floor_y - 78, 78, 53, suit, 9)
@@ -493,7 +697,7 @@ func _tally(values: Array[int]) -> String:
 
 
 func _slab(title: String, sub: String, color: Color) -> void:
-	var w := maxf(421, title.length() * 30 + 60)
+	var w := maxf(421, maxf(title.length() * 30 + 60, sub.length() * 12 + 44))
 	plate(640 - w * 0.5, 285, w, 113, PANEL, 11)
 	box(665 - w * 0.5, 285, w - 50, 4, color)
 	text(title, 640, 308, 5, color, MID)
