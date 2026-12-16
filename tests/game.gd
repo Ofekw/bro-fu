@@ -88,6 +88,7 @@ func _run() -> void:
 	_cpu_transfer()
 	_cpu_launch()
 	_cpu_objectives()
+	_cpu_loose_pay()
 	_cpu_heavy_step()
 	_cpu_dry_contest()
 	_pause_guard()
@@ -901,6 +902,45 @@ func _cpu_objectives() -> void:
 		_pad(3, JOY_BUTTON_START)
 		if game.series == series or game.series.map != 1 or game.series.mode != mode or game.series.scores.max():
 			_fail("Rematch must keep the objective but reset the route and score")
+
+
+func _cpu_loose_pay() -> void:
+	for spot: String in ["above", "door", "inverted", "high"]:
+		_fresh_game()
+		game.next_seed = 104848 if spot == "above" else 104837 if spot == "high" else 108
+		_key(KEY_C)
+		_key(KEY_F)
+		if spot == "high":
+			_pad(4, JOY_BUTTON_A)
+			_pad(5, JOY_BUTTON_A)
+		for tab: int in Series.Mode.PAY:
+			_key(KEY_TAB)
+		_key(KEY_ENTER)
+		_ticks(68)
+		var bout := game.series
+		var stage := bout.arena
+		var foot := stage.caches[0].pos
+		match spot:
+			"high":
+				stage.set_world(Main.Rules.World.HEAVY)
+				foot = stage.spawns[2]
+				bout.job.cash = Vector2(168, 165)
+			"door":
+				foot = stage.doors[0]
+				bout.job.cash = foot + Vector2(0, 29)
+			"inverted":
+				stage.set_world(Main.Rules.World.FLIP)
+				bout.job.cash = stage.face(foot) + Vector2(0, 60)
+			"above":
+				bout.job.cash = Vector2(387, 510)
+		var pilot := Main.Fighter.new(0, 0, foot, stage)
+		bout.fighters[0] = pilot
+		for frame: int in 180:
+			_ticks(1)
+			if bout.job.carrier:
+				break
+		if bout.job.carrier != pilot:
+			_fail("CPU must recover a floating paycheck: " + spot)
 
 
 func _cpu_heavy_step() -> void:

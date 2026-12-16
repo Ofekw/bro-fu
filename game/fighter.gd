@@ -324,7 +324,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			if ground and arena.station_at(pos, arena.pods) >= 0:
 				motion = Move.LAUNCH
 				facing = signf(arena.width * 0.5 - pos.x)
-				velocity = Vector2(402 * facing, -1330 * sqrt(arena.gravity) * down)
+				# Wide has one extra roof tier. Keep the arc's height in every gravity.
+				var launch := 1540.0 if arena.rules.wide else 1330.0
+				velocity = Vector2(402 * facing, -launch * sqrt(arena.gravity) * down)
 				_kick_lock = 0.32
 				_kick_axis = 0
 				coast = 0

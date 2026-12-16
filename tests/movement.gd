@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_grip()
 	_inverted_grip()
 	_pneumatic_jump()
+	_rooftop_express()
 	_wrap()
 	_held_wall()
 	_chord()
@@ -141,6 +142,35 @@ func _pneumatic_jump() -> void:
 				_fail("A launched player must be able to dash out")
 	if maps == 0 or maps == 16:
 		_fail("Launch locations must vary by map")
+
+
+func _rooftop_express() -> void:
+	for key: int in 24:
+		var stage := Arena.new(key, 4)
+		var crown := stage.floor_y
+		for roof: Arena.Platform in stage.platforms:
+			if roof.kind == Arena.Kind.ROOF:
+				crown = minf(crown, roof.pos.y)
+		for point: Vector2 in stage.pods:
+			for sky: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLOAT, Arena.Rules.World.HEAVY]:
+				stage.set_world(sky)
+				var jumper := Fighter.new(0, 0, point, stage)
+				var input := Controls.Seat.new()
+				input.button(Controls.JUMP, true)
+				jumper.advance(1.0 / 60, input, stage)
+				input.pressed = 0
+				input.button(Controls.JUMP, false)
+				for tick: int in 120:
+					stage.advance(1.0 / 60)
+					jumper.advance(1.0 / 60, input, stage)
+					if not jumper.air_jump:
+						_fail("A single pad tap should leave the air jump available")
+						return
+					if jumper.ground:
+						break
+				if not jumper.ground or jumper.pos.y != crown or absf(jumper.pos.x - point.x) > 220:
+					_fail("Neutral Wide launch missed its near crown: seed %d, world %d, %s to %s, expected y=%d" % [key, sky, point, jumper.pos, crown])
+					return
 
 
 func _wrap() -> void:

@@ -102,22 +102,29 @@ func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter
 	var holder := game.job.carrier
 	var stage := game.arena
 	var travel := stage.delta(body.center(), game.job.cash)
-	if holder == body:
+	if holder:
+		_foothold = null
+	if not holder:
+		if stage.world == Arena.Rules.World.HEAVY:
+			travel = _heavy_step(stage, body, travel)
+		# A drop can hover between the normal roof-steering dead zone and
+		# the 36 px claim circle. Allow room for 14 px of horizontal error.
+		if absf(travel.x) < 48 and absf(travel.y) > 32:
+			travel.y = signf(travel.y) * maxf(70, absf(travel.y))
+	elif holder == body:
 		# Keep running even if the other team is on its way back.
 		var away := stage.delta(rival.pos, body.pos) if rival else Vector2.ZERO
 		var direction := signf(away.x) if absf(away.x) > 24 else body.facing
 		travel = Vector2(direction * 370, -118 * body.down if absf(away.y) < 112 else 0.0)
-	elif holder and not body.ammo:
+	elif not body.ammo:
 		var supply := _supply(game, body)
 		if supply.is_finite():
 			travel = supply
-	elif holder and holder.side == body.side:
+	elif holder.side == body.side:
 		if rival:
 			travel += stage.delta(holder.pos, rival.pos).limit_length(150)
-	elif holder:
+	else:
 		travel += holder.estimated_travel(0.25, 340)
-	elif travel.y * body.down > 32 and absf(travel.x) < 48:
-		travel.y = maxf(70, absf(travel.y)) * body.down
 	_steer(game, body, seat, travel, true, false)
 
 
@@ -159,8 +166,6 @@ func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			travel = supply
 	if arena.world == Arena.Rules.World.HEAVY:
 		travel = _heavy_step(arena, body, travel)
-	if body.ground and travel.y * body.down > 56 and arena.station_at(body.pos, arena.doors) >= 0 and absf(travel.x) < 55:
-		travel.x = 58 * body.facing
 	_steer(game, body, seat, travel, true, false)
 
 
@@ -198,6 +203,9 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 					seat.button(Controls.DROP, true)
 				break
 	travel.y *= body.down
+	if seeking and door >= 0 and travel.y > 60 and absf(travel.x) < 55:
+		# Step off the door before using Down to drop a floor.
+		travel.x = 58 * body.facing
 	if not fleeing and body.ground and travel.y < -175:
 		for point: Vector2 in stage.pods:
 			var approach := stage.face(point) - body.pos
