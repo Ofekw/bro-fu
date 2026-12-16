@@ -87,6 +87,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			debris.sparks(at, PAPER, 10, 206)
 		&"jump", &"flip", &"land", &"kick":
 			debris.sparks(at, PAINT[actor], 5, 125)
+		&"launch":
+			debris.sparks(at, GOLD, 21, 223)
+		&"warp":
+			for door: Vector2 in arena.doors:
+				debris.sparks(arena.face(door) - Vector2(0, 22 * arena.down), VIOLET, 18, 241)
 		&"dash":
 			debris.sparks(at - Vector2(0, 16 * arena.down), PAINT[actor], 10, 244)
 		&"absorb", &"catch", &"perfect":
@@ -130,6 +135,12 @@ func _draw() -> void:
 			halo(at, 125, Color(1, 0.1, 0.29, f * 0.56))
 			ring(at, 14 + 50 * (1 - f), Color(1, 0.76, 0.62, f), 2)
 	var kiosk := _kiosk(arena.special())
+	for pod: Vector2 in arena.pods:
+		_launch_pod(pod)
+	for door: Vector2 in arena.doors:
+		_transfer_door(door)
+	for trap: Vector2 in arena.spikes:
+		_teeth(trap)
 	for crate: Arena.Cache in arena.caches:
 		_ammo_crate(crate)
 	var labels := _tethers(kiosk)
@@ -225,6 +236,8 @@ func _rails() -> void:
 			for k: int in 4:
 				box(x + k * dir * 2 - 2, y + k * 3, 4, 4, Color("97e4faac"))
 				box(x + k * dir * 2 - 2, y + 18 - k * 3, 4, 4, Color("97e4faac"))
+	if not arena.lift:
+		return
 	for y: int in range(int(arena.floor_y) - 224, int(arena.floor_y) - 56, 12):
 		box(arena.lift.pos.x - 16, y, 4, 6, Color("8fc7e257"))
 		box(arena.lift.pos.x + 12, y, 4, 6, Color("8fc7e257"))
@@ -259,6 +272,9 @@ func _platform(p: Arena.Platform) -> void:
 			box(x, y + 12, w * p.timer / Arena.GLASS_WARNING, 3, ROSE)
 		return
 	if p.kind == Arena.Kind.LIFT:
+		if p != arena.lift:
+			_express(p)
+			return
 		box(x - 4, y - 2, w + 8, 24, INK)
 		box(x, y, w, 4, MINT)
 		box(x + 6, y + 6, w - 12, 13, Color("174753"))
@@ -311,6 +327,102 @@ func _platform(p: Arena.Platform) -> void:
 	box(p.pos.x - 10, y + 14, 20, 4, neon)
 	if arena.down < 0:
 		box(x, y + Arena.UNDERSIDE - 2, w, 4, VIOLET)
+
+
+func _express(p: Arena.Platform) -> void:
+	var x := p.left()
+	var y := p.pos.y
+	var w := p.width
+	var right := p.shift_x > 0
+	plate(x - 4, y - 3, w + 8, 29, INK, 9)
+	plate(x, y, w, 22, Color("185469"), 7)
+	box(x + 6, y, w - 8, 4, MINT)
+	box(x + 5, y + 18, w - 13, 3, MINT.darkened(0.25))
+	for i: int in range(16, int(w) - 25, 17):
+		box(x + i, y + 6, 14, 10, INK)
+		box(x + i + 1, y + 7, 12, 4, Color("5197af"))
+		box(x + i + 3, y + 7, 2, 5, PAPER)
+	for end: int in [0, 1]:
+		var light := PAPER if bool(end) == right else ROSE
+		var tip := x + 6 if not end else x + w - 11
+		box(tip, y + 9, 6, 7, light)
+		halo(Vector2(tip, y + 12), 24, Color(light, 0.38))
+	for wheel: float in [x + 22, x + w - 29]:
+		box(wheel, y + 22, 16, 7, INK)
+		box(wheel + 3, y + 24, 10, 3, MINT)
+
+
+func _launch_pod(point: Vector2) -> void:
+	var up := arena.down
+	var heading := signf(arena.width * 0.5 - point.x)
+	draw_set_transform(arena.face(point).round(), 0, Vector2(heading, up))
+	box(-30, -6, 60, 21, INK)
+	box(-28, 0, 56, 6, GOLD)
+	for x: int in [-24, 17]:
+		box(x, -9, 8, 11, Color("b65f29"))
+		box(x, -9, 8, 4, GOLD)
+		box(x + 2, -6, 3, 8, PAPER)
+	for i: int in 6:
+		box(-25 + i * 9, 6, 5, 6, Color("754522"))
+	var lift := floorf(fmod(time * 11, 6))
+	for i: int in 2:
+		var y := -6 - lift - i * 10
+		for j: int in 4:
+			box(-9 + j * 3, y - j * 2, 5, 4, PAPER if i else GOLD)
+			box(10 - j * 3, y - j * 2, 5, 4, PAPER if i else GOLD)
+	halo(Vector2(0, -6), 52, Color(GOLD, 0.29))
+	draw_set_transform(Vector2.ZERO)
+	box(point.x - 30, point.y + 3, 60, 18, INK)
+	text("JUMP", point.x, point.y + 5, 2, GOLD, MID)
+
+
+func _transfer_door(point: Vector2) -> void:
+	var direction := signf(arena.width * 0.5 - point.x)
+	draw_set_transform(arena.face(point).round(), 0, Vector2(direction, arena.down))
+	plate(-24, -60, 48, 63, INK, 10)
+	plate(-20, -56, 40, 58, Color("7844b2"), 8)
+	plate(-16, -52, 32, 52, Color("261543"), 6)
+	for x: int in [-20, 16]:
+		box(x, -46, 4, 46, VIOLET)
+		box(x, -39, 4, 14, PAPER)
+		box(x - 3, -6, 10, 6, INK)
+	box(-10, -57, 20, 4, PAPER)
+	for k: int in 2:
+		var x := -12 + k * 10 + floorf(fmod(time * 14, 6))
+		for j: int in 4:
+			box(x + j * 2, -35 + j * 3, 5, 4, VIOLET)
+			box(x + j * 2, -15 - j * 3, 5, 4, VIOLET)
+	halo(Vector2(0, -32), 54, Color(VIOLET, 0.24))
+	draw_set_transform(Vector2.ZERO)
+	box(point.x - 30, point.y + 2, 60, 19, INK)
+	text("DOWN", point.x, point.y + 5, 2, VIOLET, MID)
+
+
+func _teeth(point: Vector2) -> void:
+	var wait := arena.spikes_in
+	var raised := wait <= 0
+	var warning := wait <= Arena.SPIKE_WARNING
+	var color := PAPER if raised else ROSE if warning else Color("94516c")
+	draw_set_transform(arena.face(point).round(), 0, Vector2(1, arena.down))
+	box(-34, -3, 68, 20, INK)
+	for i: int in 5:
+		var x := -25 + 12 * i
+		var height := 18 if raised else 6
+		for j: int in 3:
+			box(x - 5 + j * 2, -height * (j + 1) / 3.0, 11 - j * 4, height / 3.0 + 2, color)
+		box(x - 5, 1, 11, 5, ROSE if warning else Color("672641"))
+	if warning:
+		halo(Vector2(0, -5), 66, Color(ROSE, 0.44))
+		var amount := 1.0 + wait / Arena.SPIKE_OUT if raised else 1.0 - wait / Arena.SPIKE_WARNING
+		box(-30, 9, 60 * amount, 5, ROSE if raised else GOLD)
+		if not raised:
+			for side: int in [-1, 1]:
+				box(23 * side - 4, -22, 8, 11, GOLD)
+				box(23 * side - 4, -9, 8, 4, GOLD)
+	else:
+		for i: int in 8:
+			box(-28 + i * 7, 9, 4, 4, color)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _grid() -> void:

@@ -36,9 +36,11 @@ class Pulse:
 	var _direction: Vector2
 	var _tempo: float
 	var _hit_mask := 0
+	var _transfers: int
 
 	func _init(actor: Fighter, at: Vector2, heading: Vector2, wait := 0.0) -> void:
 		caster = actor
+		_transfers = actor.transfers
 		power = actor.power
 		family = Powers.family(power)
 		_tempo = Powers.tempo(power)
@@ -119,6 +121,11 @@ class Pulse:
 					if previous_age < 0:
 						# The wake-up placement isn't a sweep from the old launch point.
 						last = arena.wrap_point(pos)
+					elif _transfers != caster.transfers:
+						# Sweep just the live arc at the exit, never the gap between doors.
+						var from := _direction.rotated(previous_age / ORBIT_TIME * TAU)
+						last = arena.wrap_point(caster.center() + _offset + from * ORBIT_RADIUS)
+					_transfers = caster.transfers
 				if age > ORBIT_TIME:
 					# Finish the circle on the aimed line even between ticks.
 					pos += velocity * minf(dt, age - ORBIT_TIME)

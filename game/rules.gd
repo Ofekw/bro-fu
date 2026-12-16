@@ -32,6 +32,11 @@ const OPTIONS := {
 	&"first": [First.MIX, First.SUIT, First.WORLD],
 	&"shield": TOGGLE,
 	&"duration": [4, 6, 8, 10, 12, 15],
+	&"lifts": TOGGLE,
+	&"glass": TOGGLE,
+	&"pods": TOGGLE,
+	&"doors": TOGGLE,
+	&"spikes": TOGGLE,
 }
 
 @export var ammo := 5
@@ -48,6 +53,11 @@ const OPTIONS := {
 @export var first := First.MIX
 @export var shield := true
 @export var duration := 8
+@export var lifts := true
+@export var glass := true
+@export var pods := true
+@export var doors := true
+@export var spikes := true
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
 

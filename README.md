@@ -33,6 +33,10 @@ Press **O / pad LB** in the lobby. Change tabs with **Tab / RB** or **Q / LB**. 
 
 **Low Gravity** gives extra hang time. **High Gravity** pulls harder; use both jumps. **Flip World** pulls you onto roof undersides and you jump down, but the mouse and right stick still point where you aim. **Rush Hour** speeds up running by 30%. **Slow Mail** halves shot travel speed, not firing recovery. Only one world can run at a time; the special doesn't recharge until the rule expires.
 
+**Roofs** lets you disable individual pieces of the city's night service. The map seed picks which enabled routes are running. Ride the center lift and upper express cars or take the fixed stairs. Glass cracks, drops away and comes back. **Jump** on a yellow launcher to reach the high flank with your air jump intact. Press **Down** in a purple door to cross to its twin; move clear before reusing. Only fighters transfer, not shots in free flight.
+
+Watch the outside walks: gold warning lights give you a second to jump, dash or drop before the teeth rise. A single extension can't break your shield and knock you out. Spikes never score a KO for an opponent. The center floor is always safe to drop through for a wrap.
+
 ## Make it count
 
 **Aim the colored crosshair.** Your mouse points from your fighter toward the cursor. On a pad, aim with the right stick, then let it center to keep your last direction. There's no auto-aim. Lead a moving rival or point out of the arena for a wrap shot. The center is open when empty. A diamond means you have a shot; its center turns white when ready.

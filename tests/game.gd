@@ -85,6 +85,8 @@ func _run() -> void:
 	_cpu_handoff()
 	_cpu_rail_exit()
 	_cpu_refill_seam()
+	_cpu_transfer()
+	_cpu_launch()
 	_pause_guard()
 	_fresh_cpus()
 	quit(failures)
@@ -818,6 +820,56 @@ func _cpu_refill_seam() -> void:
 		if bot.pos.x < 128:
 			return
 	_fail("A dry CPU beside the right edge should cross it for the nearer left refill")
+
+
+func _cpu_transfer() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	game.rules.shield = false
+	game.rules.forms = 0
+	game.rules.worlds = 0
+	game.rules.spikes = false
+	game.rules.pods = false
+	_key(KEY_C)
+	_key(KEY_F)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	var stage := bout.arena
+	stage.caches[0].cooldown = 5
+	var pilot := Main.Fighter.new(0, 0, stage.doors[0], stage)
+	bout.fighters[0] = pilot
+	pilot.ammo = 0
+	_ticks(69)
+	if pilot.transfers != 1 or not pilot.ammo:
+		_fail("Dry CPU at a door should take the short route to a stocked opposite crate")
+
+
+func _cpu_launch() -> void:
+	_fresh_game()
+	game.next_seed = 12
+	game.rules.shield = false
+	game.rules.forms = 0
+	game.rules.worlds = 0
+	game.rules.doors = false
+	game.rules.spikes = false
+	_key(KEY_C)
+	_key(KEY_F)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	var stage := bout.arena
+	var pilot := Main.Fighter.new(0, 0, stage.pods[0] - Vector2(74, 0), stage)
+	bout.fighters[0] = pilot
+	pilot.ammo = 0
+	var called := []
+	bout.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _data: int) -> void:
+		if kind == &"launch" and id == 0:
+			called.append(id)
+	)
+	_ticks(60)
+	if called != [0]:
+		_fail("A CPU on the outer apron should use a launch pad to get up to the ammo route")
 
 
 func _pause_guard() -> void:

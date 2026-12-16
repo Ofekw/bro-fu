@@ -18,6 +18,9 @@ const RAIL_REACH := 13.0
 const GLASS_WARNING := 0.68
 const OPENING_CHARGE := 1.35
 const PRIZE_PREVIEW := 1.5
+const SPIKE_WARNING := 1.05
+const SPIKE_OUT := 0.8
+const SPIKE_PERIOD := 4.6
 
 
 var width := WIDTH
@@ -44,6 +47,7 @@ class Platform:
 	var home: Vector2
 	var pos: Vector2
 	var last_y: float
+	var shift_x := 0.0
 	var width: float
 	var kind: Kind
 	var solid := true
@@ -64,6 +68,11 @@ class Platform:
 
 	func surface(down: float) -> float:
 		return pos.y if down > 0 else pos.y + (14.0 if kind == Kind.GLASS else UNDERSIDE)
+
+	func ride(point: Vector2) -> void:
+		last_y = pos.y
+		shift_x = point.x - pos.x
+		pos = point
 
 	func land() -> void:
 		if kind == Kind.GLASS and timer <= 0.0:
@@ -169,6 +178,11 @@ var caches: Array[Cache] = []
 var spawns: Array[Vector2] = []
 var floor_panel: Platform
 var lift: Platform
+var ferries: Array[Platform] = []
+var pods: Array[Vector2] = []
+var doors: Array[Vector2] = []
+var spikes: Array[Vector2] = []
+var spikes_in := SPIKE_PERIOD - SPIKE_OUT
 var map_seed: int
 var rules: Rules
 var world := Rules.World.NORMAL
@@ -182,6 +196,7 @@ var _rng := RandomNumberGenerator.new()
 var _lift_phase: float
 var _lift_height: float
 var _lift_speed: float
+var _express_phase: float
 
 
 func _init(key: int, count: int, options := Rules.new()) -> void:
@@ -263,7 +278,6 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 			rails[i] = Vector2(rails[i].x * scale, rails[i].y + rise_by)
 		var crown := roundi((x2 - 94 if x2 > 320 else x2 + 94) * scale)
 		_pair(crown, y2 + rise_by - _even(116, 140), _even(160, 220))
-	advance(0.0)
 	caches = [Cache.new(Vector2(x1 * scale, y1 + rise_by)), Cache.new(Vector2(width - x1 * scale, y1 + rise_by))]
 
 	if count == 3:
@@ -295,9 +309,41 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 		shelter = [middle.pos, floor_panel.pos, high.pos]
 	if rules.shield or rules.forms or rules.worlds:
 		pickups.append(Pickup.new(stops, shelter, key, rules))
+	_services(scale)
+	advance(0.0)
+
+
+func _services(scale: float) -> void:
+	# Add optional routes only after laying out the permanent roofs and starts.
+	var schedule := _rng.randi_range(0, 3)
+	var single := int(rules.pods) + int(rules.doors) + int(rules.spikes) == 1
+	for i: int in 2:
+		var direction := 1 if i == 0 else -1
+		var edge := width * i
+		if rules.pods and (schedule != 0 or single):
+			pods.append(Vector2(edge + 178 * scale * direction, floor_y))
+		if rules.doors and (schedule != 1 or single):
+			var inward := caches[0].pos.x < 230 * scale
+			doors.append(caches[i].pos + Vector2((74 if inward else -74) * scale * direction, 0))
+		if rules.spikes and (schedule != 2 or single):
+			spikes.append(Vector2(edge + 67 * scale * direction, floor_y))
+	if not rules.glass:
+		for i: int in range(platforms.size() - 1, -1, -1):
+			if platforms[i].kind == Kind.GLASS:
+				platforms.remove_at(i)
+	if not rules.lifts:
+		platforms.erase(lift)
+		lift = null
+	elif schedule != 2:
+		_express_phase = _rng.randf_range(0, TAU)
+		for i: int in [-1, 1]:
+			var p := Platform.new(width * 0.5 + i * 346 * scale, TOP + 100 * scale, 132 * scale, Kind.LIFT)
+			platforms.append(p)
+			ferries.append(p)
 
 
 func pull_in() -> void:
+	spikes.clear()
 	for prize: Pickup in pickups:
 		prize.pull_in()
 	for i: int in caches.size():
@@ -313,10 +359,33 @@ func face(point: Vector2) -> Vector2:
 	return point + Vector2(0, UNDERSIDE) if down < 0 else point
 
 
+func station_at(feet: Vector2, stations: Array[Vector2]) -> int:
+	for i: int in stations.size():
+		var offset := feet - face(stations[i])
+		if absf(offset.x) <= 28 and absf(offset.y) < 1:
+			return i
+	return -1
+
+
+func set_world(effect: Rules.World) -> void:
+	if world == Rules.World.FLIP or effect == Rules.World.FLIP:
+		spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
+	world = effect
+	world_left = rules.duration if effect else 0.0
+
+
 func advance(dt: float) -> void:
-	_lift_phase += dt * _lift_speed
-	lift.last_y = lift.pos.y
-	lift.pos.y = lift.home.y + sin(_lift_phase) * _lift_height
+	if spikes:
+		spikes_in -= dt
+		if spikes_in <= -SPIKE_OUT:
+			spikes_in += SPIKE_PERIOD
+	if lift:
+		_lift_phase += dt * _lift_speed
+		lift.ride(lift.home + Vector2(0, sin(_lift_phase) * _lift_height))
+		_express_phase += dt * 1.19
+		for p: Platform in ferries:
+			var across := signf(p.home.x - width * 0.5) * width * 0.146
+			p.ride(p.home + Vector2(sin(_express_phase) * across, cos(_express_phase) * 16))
 	for p: Platform in platforms:
 		if p.timer <= 0.0:
 			continue
@@ -331,7 +400,7 @@ func advance(dt: float) -> void:
 	if world != Rules.World.NORMAL:
 		world_left = maxf(0.0, world_left - dt)
 		if world_left <= 0.00001:
-			world = Rules.World.NORMAL
+			set_world(Rules.World.NORMAL)
 		return
 	for pad: Pickup in pickups:
 		pad.cooldown = maxf(0.0, pad.cooldown - dt)

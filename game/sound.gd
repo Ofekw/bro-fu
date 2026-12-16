@@ -43,6 +43,8 @@ func _ready() -> void:
 	_tone(&"jump", 0.14, 159, 461, 0.05)
 	_tone(&"cast", 0.15, 647, 121, 0.12)
 	_tone(&"dash", 0.16, 308, 84, 0.42)
+	_tone(&"launch", 0.29, 115, 1185, 0.16)
+	_tone(&"warp", 0.25, 1390, 216, 0.03)
 	_tone(&"glass", 0.17, 1207, 516, 0.64)
 	_tone(&"bell", 0.33, 903, 1616, 0.02)
 	_tone(&"quick", 0.25, 659, 1318, 0.01)
@@ -163,6 +165,8 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 		&"world": sound(&"bell", -12, 0.72 if value else 0.48)
 		&"cast": sound(CAST_KEYS[Powers.family(value)], -21, 0.74 if value == 0 else 1.0)
 		&"dash": sound(&"dash", -16)
+		&"launch": sound(&"launch", -15)
+		&"warp": sound(&"warp", -17)
 		&"absorb", &"perfect":
 			if _guard != &"perfect":
 				_guard = kind
@@ -172,6 +176,7 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 			if _impact != &"ko":
 				_impact = kind
 		&"warning": sound(&"alarm", -12)
+		&"teeth": sound(&"tick", -17, 0.58)
 		&"go": sound(&"in", -11, 0.68)
 		&"result":
 			# Leave space for the KO, then start the next district on a downbeat.

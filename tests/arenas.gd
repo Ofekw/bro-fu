@@ -6,6 +6,27 @@ const Fighter = preload("res://game/fighter.gd")
 
 
 func _initialize() -> void:
+	var calm := Arena.Rules.new()
+	calm.lifts = false
+	calm.glass = false
+	calm.spikes = false
+	calm.doors = false
+	calm.pods = false
+	for key: int in 24:
+		var still := Arena.new(key, 4, calm)
+		var live := Arena.new(key, 4)
+		if still.spawns != live.spawns or still.caches[0].pos != live.caches[0].pos or still.lift or still.pods or still.spikes or still.doors:
+			push_error("Opting out must remove mechanics, not reroll the arena")
+			quit(1)
+			return
+		for roof: Arena.Platform in still.platforms:
+			if roof.kind != Arena.Kind.ROOF:
+				push_error("Only permanent roofs should remain after opting out")
+				quit(1)
+				return
+	if not _express():
+		quit(1)
+		return
 	var layouts := {}
 	var profiles := {}
 	var saved: Array[int] = []
@@ -53,6 +74,49 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit()
+
+
+func _express() -> bool:
+	var rides := 0
+	var plain := 0
+	for key: int in 24:
+		var arena := Arena.new(key, 4)
+		var riders: Array[Fighter] = []
+		for p: Arena.Platform in arena.platforms:
+			if p.kind == Arena.Kind.LIFT and p != arena.lift:
+				riders.append(Fighter.new(0, 0, p.pos, arena))
+		if riders.is_empty():
+			plain += 1
+			continue
+		if riders.size() != 2:
+			push_error("Both flanks need the same express route")
+			return false
+		var seat := Controls.Seat.new()
+		var start := riders[0].pos
+		var carried := 0.0
+		for tick: int in 300:
+			arena.advance(1.0 / 60.0)
+			for body: Fighter in riders:
+				body.advance(1.0 / 60.0, seat, arena)
+				if not body.ground or not body.pos.is_equal_approx(body.ground.pos):
+					push_error("A hands-free rider slipped off the express")
+					return false
+			if absf(riders[0].pos.x + riders[1].pos.x - arena.width) > 0.1:
+				push_error("Express platforms must follow mirrored paths")
+				return false
+			carried = maxf(carried, absf(riders[0].pos.x - start.x))
+		if carried < 150:
+			push_error("The extra lift must carry a rider to a different lane")
+			return false
+		seat.button(Controls.JUMP, true)
+		if riders[0].advance(1.0 / 60.0, seat, arena) != Fighter.Move.JUMP:
+			push_error("Jump must disengage from a moving express")
+			return false
+		rides += 1
+	if not rides or not plain:
+		push_error("Maps should vary between local lifts and express routes")
+		return false
+	return true
 
 
 func _ffa_race(key: int, rules: Arena.Rules) -> String:
@@ -121,7 +185,8 @@ func _check(arena: Arena) -> String:
 	var roofs: Array[Arena.Platform] = []
 	var edges: Array[Arena.Platform] = []
 	for p: Arena.Platform in arena.platforms:
-		if p.left() < 0 or p.right() > arena.width or p.pos.y - Arena.TOP < 140 or p.pos.y > arena.floor_y:
+		var clearance := 80 if p in arena.ferries else 140
+		if p.left() < 0 or p.right() > arena.width or p.pos.y - Arena.TOP < clearance or p.pos.y > arena.floor_y:
 			return "platform out of bounds or insufficient jump clearance at " + str(p.pos)
 		# Make the real jumps without any help from temporary platforms.
 		if p.kind != Arena.Kind.ROOF:
@@ -167,6 +232,9 @@ func _check(arena: Arena) -> String:
 	for point: Vector2 in arena.spawns:
 		if not _supported(point, reachable):
 			return "unreachable spawn " + str(point)
+		for gadget: Vector2 in arena.spikes + arena.doors + arena.pods:
+			if arena.delta(point, gadget).length() < 75:
+				return "device interferes with a safe spawn " + str(point)
 		for other: Vector2 in arena.spawns:
 			if point != other and arena.delta(point, other).length() < 220.0:
 				return "spawn points are too close"

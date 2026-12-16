@@ -9,7 +9,7 @@ const Rules = preload("res://game/rules.gd")
 
 enum Mode { LAST, SLAYER }
 enum Phase { READY, PLAY, RESULT, DONE }
-const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land"]
+const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp"]
 const WARNING := 19.0
 const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
@@ -43,6 +43,7 @@ var winner := -1
 var edge := 0.0
 var _next_surge := SHRINK
 var _district_repeated := false
+var _spiked := 0
 
 
 func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) -> void:
@@ -105,6 +106,7 @@ func _open_map() -> void:
 	elapsed = 0.0
 	edge = 0.0
 	_next_surge = SHRINK
+	_spiked = 0
 
 
 func _glass(panel: Arena.Platform) -> void:
@@ -170,6 +172,7 @@ func step(dt: float) -> void:
 			Cast.fire(body, pulses)
 			event.emit(&"cast", body.id, -1, body.center(), body.power)
 	_resolve_pulses(dt)
+	_spikes(dt)
 	if timed:
 		if elapsed + 0.00001 >= rules.seconds:
 			_end_map(_leader(map_kos))
@@ -249,8 +252,7 @@ func _collect() -> void:
 	if pad.shield:
 		winner.shielded = true
 	if pad.world != Rules.World.NORMAL:
-		arena.world = pad.world
-		arena.world_left = rules.duration
+		arena.set_world(pad.world)
 		for body: Fighter in fighters:
 			body.align_gravity()
 		event.emit(&"world", winner.id, -1, winner.center(), pad.world)
@@ -317,6 +319,28 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 				if players.size() == 4:
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
+
+
+func _spikes(dt: float) -> void:
+	if not arena.spikes:
+		return
+	if arena.spikes_in > 0:
+		_spiked = 0
+		if arena.spikes_in <= Arena.SPIKE_WARNING and arena.spikes_in + dt > Arena.SPIKE_WARNING:
+			event.emit(&"teeth", -1, -1, Vector2.ZERO, 0)
+		return
+	for body: Fighter in fighters:
+		if not body.hp or body.dash > 0 or (_spiked & (1 << body.id)):
+			continue
+		for point: Vector2 in arena.spikes:
+			var gap := arena.face(point) - body.pos
+			if absf(gap.x) > 32 or gap.y * body.down < -3 or gap.y * body.down > 18:
+				continue
+			var hit := body.strike(0, Vector2.UP * body.down)
+			if hit != Fighter.Hit.NONE:
+				_spiked |= 1 << body.id
+				_impact(hit, body, null, 0)
+			break
 
 
 func _standoff(dt: float) -> void:

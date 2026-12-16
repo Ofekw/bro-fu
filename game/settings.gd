@@ -4,12 +4,13 @@ const Rules = preload("res://game/rules.gd")
 const Powers = preload("res://game/powers.gd")
 
 enum Action { NONE, EDIT, APPLY, CANCEL }
-enum Page { MATCH, SUPPLY, FORMS, WORLDS }
-const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD"]
-const ROWS := [
-	[&"ammo", &"start_form", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds"],
-	[&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration"],
-]
+enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS }
+const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "ROOFS"]
+const ROWS := {
+	Page.MATCH: [&"ammo", &"start_form", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds"],
+	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration"],
+	Page.ROOFS: [&"lifts", &"glass", &"pods", &"doors", &"spikes"],
+}
 const LABELS := {
 	&"ammo": ["STARTING SHOTS", "Your starting ammo is also your cap. One hit still knocks you out."],
 	&"start_form": ["STARTING SUIT", "All players get the same suit. Random draws a new one each map."],
@@ -25,6 +26,11 @@ const LABELS := {
 	&"shield": ["PRIZE SHIELD", "One shield per map, on the first suit or on its own."],
 	&"first": ["FIRST SPECIAL", "Mix leads with a suit or a world. Only enabled items appear."],
 	&"duration": ["WORLD DURATION", "One rule changes for everyone. The HUD counts down its duration."],
+	&"lifts": ["LIFTS AND EXPRESS", "Ride the center lift or hitch a ride across the skyline."],
+	&"glass": ["CRACKING GLASS", "These temporary shortcuts crack underfoot, then grow back."],
+	&"pods": ["LAUNCH PADS", "Jump on the yellow plate for a high launch. Keep your air jump."],
+	&"doors": ["EXPRESS DOORS", "Press Down on a purple door to cross. Walk clear before reusing."],
+	&"spikes": ["TIMED SPIKES", "Gold warns of rising spikes. Jump or dash past while they are up."],
 }
 const SUIT_HINTS := [
 	"Pick which suits can appear at the special. Starting suits are separate.",
@@ -79,7 +85,7 @@ func hint() -> String:
 
 
 func value(row: int) -> String:
-	if page >= Page.FORMS:
+	if page in [Page.FORMS, Page.WORLDS]:
 		var mask := draft.forms if page == Page.FORMS else draft.worlds
 		if row:
 			return "ON" if mask & (1 << (row - 1)) else "OFF"
@@ -121,7 +127,7 @@ func feed(event: InputEvent) -> Action:
 
 
 func _adjust(direction: int) -> void:
-	if page >= Page.FORMS:
+	if page in [Page.FORMS, Page.WORLDS]:
 		var mask := draft.forms if page == Page.FORMS else draft.worlds
 		var all := (1 << (count() - 1)) - 1
 		if index:

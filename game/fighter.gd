@@ -4,7 +4,7 @@ const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Powers = preload("res://game/powers.gd")
 
-enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND }
+enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP }
 enum Hit { NONE, ABSORB, HURT, KO }
 
 const FULL_HP := 1
@@ -36,6 +36,8 @@ var ground: Arena.Platform
 var air_jump := true
 var dash := 0.0
 var coast := 0.0
+var transfers := 0
+var door_locked := false
 var gripping := false
 var grip_time := 0.0
 var recharge := 0.0
@@ -213,10 +215,13 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	_wall_grace = maxf(0.0, _wall_grace - dt)
 	_ledge_grace = maxf(0.0, _ledge_grace - dt)
 	_queued_jump = maxf(0.0, _queued_jump - dt)
+	if door_locked and arena.station_at(pos, arena.doors) < 0:
+		door_locked = false
 	if seat.pressed & Controls.JUMP:
 		_queued_jump = 0.12
 	if ground != null:
 		_wall_grace = 0.0
+		pos.x += ground.shift_x
 		pos.y = ground.surface(down)
 		if not axis or not rail_normal(arena):
 			grip_time = 0.0
@@ -224,6 +229,17 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		if not ground.solid:
 			ground = null
 		elif seat.pressed & Controls.DROP:
+			var door := arena.station_at(pos, arena.doors)
+			if door >= 0 and not door_locked and dash <= 0 and not (seat.pressed & Controls.DODGE):
+				var destination := arena.doors[1 - door]
+				pos = arena.face(destination)
+				for p: Arena.Platform in arena.platforms:
+					if p.kind == Arena.Kind.ROOF and p.pos.y == destination.y and _overlaps(p):
+						ground = p
+						break
+				transfers += 1
+				door_locked = true
+				return Move.WARP
 			ground = null
 			pos.y += 5.0 * down
 			velocity.y = 190.0 * down
@@ -305,14 +321,22 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_wall_grace = 0.0
 			air_jump = true
 		elif _ledge_grace > 0.0:
-			motion = Move.JUMP
-			velocity.y = -JUMP_SPEED * down
+			if ground and arena.station_at(pos, arena.pods) >= 0:
+				motion = Move.LAUNCH
+				facing = signf(arena.width * 0.5 - pos.x)
+				velocity = Vector2(402 * facing, -1330 * sqrt(arena.gravity) * down)
+				_kick_lock = 0.32
+				_kick_axis = 0
+				coast = 0
+			else:
+				motion = Move.JUMP
+				velocity.y = -JUMP_SPEED * down
 		elif air_jump:
 			motion = Move.FLIP
 			velocity.y = -JUMP_SPEED * down * 0.88
 			air_jump = false
 		if motion != Move.NONE:
-			_jumping = true
+			_jumping = motion != Move.LAUNCH
 			ground = null
 			_queued_jump = 0.0
 			_ledge_grace = 0.0

@@ -34,6 +34,8 @@ func _initialize() -> void:
 	_seam_contacts()
 	_orb_seam()
 	_orb_activation()
+	_transfer()
+	_retracting_teeth()
 	_dash_contacts()
 	_front_guard()
 	_guard_after_break()
@@ -49,6 +51,80 @@ func _initialize() -> void:
 	_synchronized_surges()
 	_empty_hands()
 	quit(failures)
+
+
+func _transfer() -> void:
+	for in_path: bool in [true, false]:
+		var controls := Controls.new()
+		controls.seats[0].assign(0)
+		controls.seats[1].assign(1)
+		var rules := Arena.Rules.new()
+		rules.pods = false
+		rules.spikes = false
+		var game := Series.new(controls, 108, Series.Mode.SLAYER, rules)
+		var stage := game.arena
+		var here := stage.doors[0]
+		var there := stage.doors[1]
+		var pilot := Fighter.new(0, 0, here, stage)
+		game.fighters[0] = pilot
+		pilot.power = 7
+		var point := here + stage.delta(here, there) * 0.5 if in_path else there
+		game.fighters[1] = Fighter.new(1, 1, stage.wrap_point(point + Vector2(76, 10)), stage)
+		_ticks(game, 68)
+		Cast.fire(pilot, game.pulses)
+		var seat := controls.seats[0]
+		seat.button(Controls.DROP, true)
+		_ticks(game, 1)
+		if pilot.pos.distance_to(there) > 6 or not pilot.ground:
+			_fail("A Down press on the door must cross directly to the linked roof")
+			return
+		if bool(game.fighters[1].hp) != in_path:
+			_fail("An orbit after transfer can hit at the destination, not across the unseen chord")
+		if in_path:
+			_ticks(game, 45)
+			seat.button(Controls.DROP, false)
+			seat.button(Controls.DROP, true)
+			_ticks(game, 1)
+			if pilot.pos.x < stage.width * 0.5:
+				_fail("Holding or re-tapping Down cannot bounce between doors without leaving")
+
+
+func _retracting_teeth() -> void:
+	for escape: bool in [false, true]:
+		var inputs := Controls.new()
+		inputs.seats[0].assign(0)
+		inputs.seats[1].assign(1)
+		var rules := Arena.Rules.new()
+		rules.pods = false
+		rules.doors = false
+		var game := Series.new(inputs, 92, Series.Mode.SLAYER, rules)
+		var stage := game.arena
+		for id: int in 2:
+			game.fighters[id] = Fighter.new(id, id, stage.spikes[id], stage)
+		game.fighters[1].shielded = true
+		_ticks(game, 68)
+		var warning := []
+		game.event.connect(func(kind: StringName, _id: int, _other: int, _at: Vector2, _v: int) -> void:
+			if kind == &"teeth":
+				warning.append(true)
+		)
+		for tick: int in 300:
+			_ticks(game, 1)
+			if warning:
+				break
+		if not warning or not game.fighters[0].hp:
+			_fail("Retracting spikes must signal before becoming dangerous")
+			return
+		_ticks(game, 55)
+		if not game.fighters[0].hp:
+			_fail("The spike warning must leave nearly a second for a response")
+		if escape:
+			inputs.seats[0].button(Controls.DODGE, true)
+		_ticks(game, 75)
+		if bool(game.fighters[0].hp) != escape or game.scores.max():
+			_fail("Dash must clear a rising trap, and a hazard cannot score a rival KO")
+		if game.fighters[1].hp != 1 or game.fighters[1].shielded:
+			_fail("A single extension can break a shield or KO, not both")
 
 
 func _timed_return() -> void:

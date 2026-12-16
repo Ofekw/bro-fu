@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_glide()
 	_grip()
 	_inverted_grip()
+	_pneumatic_jump()
 	_wrap()
 	_held_wall()
 	_chord()
@@ -111,6 +112,35 @@ func _inverted_grip() -> void:
 		if _step(1) != Fighter.Move.KICK or body.velocity.y < 600 or body.velocity.x * side < 400:
 			_fail("Inverted wall kick must launch down and away")
 	arena.world = Arena.Rules.World.NORMAL
+
+
+func _pneumatic_jump() -> void:
+	var maps := 0
+	for key: int in 16:
+		var stage := Arena.new(key, 4)
+		if stage.pods.is_empty():
+			continue
+		maps += 1
+		for point: Vector2 in stage.pods:
+			var jumper := Fighter.new(0, 0, point, stage)
+			var input := Controls.Seat.new()
+			input.button(Controls.JUMP, true)
+			if jumper.advance(1.0 / 60, input, stage) != Fighter.Move.LAUNCH:
+				_fail("Jump on a pneumatic plate should fire even on a tap")
+				return
+			input.pressed = 0
+			input.button(Controls.JUMP, false)
+			for tick: int in 32:
+				stage.advance(1.0 / 60)
+				jumper.advance(1.0 / 60, input, stage)
+			if jumper.pos.y > point.y - 350 or absf(jumper.pos.x - point.x) < 72 or not jumper.air_jump:
+				_fail("A launch should clear the upper flank with a flip to spare")
+				return
+			input.button(Controls.DODGE, true)
+			if jumper.advance(1.0 / 60, input, stage) != Fighter.Move.DASH:
+				_fail("A launched player must be able to dash out")
+	if maps == 0 or maps == 16:
+		_fail("Launch locations must vary by map")
 
 
 func _wrap() -> void:

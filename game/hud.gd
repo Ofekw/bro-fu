@@ -72,9 +72,9 @@ func _house_rules() -> void:
 	text("HOUSE RULES", 154, 74, 5, PAPER)
 	text("TAB / RB   NEXT      Q / LB   PREV", 1128, 90, 2, MUTED, RIGHT)
 	for i: int in Settings.TABS.size():
-		var x := 150 + i * 246
-		plate(x, 130, 240, 37, MINT if i == settings.page else STEEL)
-		text(Settings.TABS[i], x + 120, 141, 2, INK if i == settings.page else PAPER, MID)
+		var x := 150 + i * 196
+		plate(x, 130, 192, 37, MINT if i == settings.page else STEEL)
+		text(Settings.TABS[i], x + 96, 141, 2, INK if i == settings.page else PAPER, MID)
 	var draft := settings.draft
 	for i: int in settings.count():
 		var y := 182 + i * 40
@@ -164,7 +164,8 @@ func _desk() -> void:
 		var rules := "LAST SIDE ALIVE SCORES. FIRST TO 4." if survival else "MOST TOTAL KOS AFTER 7 MAPS."
 		if not survival and options.respawn:
 			rules = "RETURN IN %dS. MOST KOS IN 7 X %dS." % [options.respawn, options.seconds]
-		text("ONE HIT AND YOU'RE OUT.  " + rules, 640, 232, 2, PAPER, MID)
+		var opening := "START SHIELDED.  " if options.start_shield else "ONE HIT KO.  "
+		text(opening + rules, 640, 232, 2, PAPER, MID)
 		plate(415, 251, 450, 24, INK)
 		text("4 SEATS = 2V2", 431, 256, 2, PAPER)
 		text("P1 + P3", 613, 256, 2, MINT)

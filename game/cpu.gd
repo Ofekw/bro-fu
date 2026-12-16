@@ -57,7 +57,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var ray := delta + lead
 	if ray:
 		seat.aim = ray.normalized().rotated(_rng.randf_range(-0.11, 0.11))
-	if _loaded and body.cooldown <= 0 and _line_up <= 0 and rival.dash <= 0 and rival.protection <= 0 and delta.length() < _reach + 150:
+	if _loaded and body.cooldown <= 0 and _line_up <= 0 and rival.dash <= 0 and rival.protection <= 0 and rival.entry <= 0 and delta.length() < _reach + 150:
 		seat.button(Controls.ATTACK, true)
 	var pad := game.arena.special()
 	var prize := pad != null and _seek_prize(game, body, pad)
@@ -79,16 +79,47 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel = game.arena.delta(body.pos, pad.pos)
 	elif absf(delta.x) < _reach:
 		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
+	_steer(game, body, seat, travel, seeking, fleeing)
+
+
+func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, seeking: bool, fleeing: bool) -> void:
+	var stage := game.arena
+	var door := stage.station_at(body.pos, stage.doors) if body.ground else -1
+	if not fleeing and not body.door_locked and travel.length() > 255:
+		var destination := stage.wrap_point(body.pos + travel)
+		for i: int in stage.doors.size():
+			var approach := stage.delta(body.pos, stage.face(stage.doors[i]))
+			var exit := stage.delta(stage.face(stage.doors[1 - i]), destination)
+			if approach.length() + exit.length() + 145 < travel.length():
+				travel = approach
+				if door == i:
+					seat.button(Controls.DROP, true)
+				break
 	travel.y *= body.down
+	if not fleeing and body.ground and travel.y < -175:
+		for point: Vector2 in stage.pods:
+			var approach := stage.face(point) - body.pos
+			if approach.y == 0 and absf(approach.x) < 184:
+				if absf(approach.x) > 28:
+					travel = approach
+					seeking = true
+				break
 	seat.button(Controls.LEFT, travel.x < -14)
 	seat.button(Controls.RIGHT, travel.x > 14)
-	var blocked := body.ground != null and body.rail_normal(game.arena) * travel.x < 0
+	var blocked := body.ground != null and body.rail_normal(stage) * travel.x < 0
+	if body.ground and stage.spikes_in <= 0.44:
+		for point: Vector2 in stage.spikes:
+			var offset := stage.delta(body.pos, stage.face(point))
+			if offset.y == 0 and absf(offset.x) < 106 and (absf(offset.x) < 42 or travel.x * offset.x > 0):
+				_jump_time = 0.34
+				seat.button(Controls.JUMP, true)
+				return
 	var dodge := _danger(game, body) and _rng.randf() < 0.42
 	if absf(travel.x) > 285 and (fleeing or _rng.randf() < 0.08):
 		dodge = true
 	if dodge and body.recharge <= 0:
 		seat.button(Controls.DODGE, true)
-	elif travel.y > 60 and body.ground and (blocked or absf(travel.x) < 150):
+	elif travel.y > 60 and body.ground and door < 0 and (blocked or absf(travel.x) < 150):
 		seat.button(Controls.DROP, true)
 	elif _jump_time < -0.05 and (body.ground or body.wall != 0 or (body.air_jump and body.velocity.y * body.down > -65)):
 		if blocked or travel.y < -45 or body.wall or (not seeking and _rng.randf() < 0.16):
