@@ -8,6 +8,7 @@ enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP }
 enum Hit { NONE, ABSORB, HURT, KO }
 
 const FULL_HP := 1
+const HALF_HEIGHT := 16.0
 const SPEED := 324.0
 const GRAVITY := 2100.0
 const JUMP_SPEED := 830.0
@@ -92,14 +93,14 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 
 
 func center() -> Vector2:
-	return pos - Vector2(0, 16 * down)
+	return pos - Vector2(0, HALF_HEIGHT * down)
 
 
 func align_gravity() -> void:
 	if down == stage.down:
 		return
 	# Flip about the hitbox, not the feet. No teleport through a passing pulse.
-	pos.y += 16 * (stage.down - down)
+	pos.y += HALF_HEIGHT * (stage.down - down)
 	down = stage.down
 	ground = null
 	gripping = false
@@ -150,7 +151,7 @@ func begin_cast() -> void:
 
 
 func strike(form: int, direction: Vector2, blackout := false, charge_claims: Array[int] = []) -> Hit:
-	if hp <= 0 or entry > 0:
+	if hp <= 0:
 		return Hit.NONE
 	if not blackout and dash > 0.0:
 		precise = dash >= DASH_WINDOW - 0.055
@@ -163,7 +164,7 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 				refill_flash = absorbed
 				ammo += 1
 		return Hit.ABSORB
-	if protection > 0.0:
+	if entry > 0.0 or protection > 0.0:
 		return Hit.NONE
 	impact = direction
 	if not shielded:
@@ -401,10 +402,13 @@ func _move(dt: float, arena: Arena) -> bool:
 			continue
 		var surface := p.surface(down)
 		var previous := surface + (p.last_y - p.pos.y)
-		if (pos.y - previous) * down <= 0 and (next_y - surface) * down >= 0:
+		# Sweep to the next copy of the face, not across the gap between images.
+		if (pos.y - previous) * down > 0:
+			surface += arena.height * down
+		if (next_y - surface) * down >= 0:
 			ground = p
 			next_y = surface
-	pos.y = wrapf(next_y - 16 * down, Arena.TOP, arena.bottom) + 16 * down
+	pos.y = wrapf(next_y - HALF_HEIGHT * down, Arena.TOP, arena.bottom) + HALF_HEIGHT * down
 	if ground == null:
 		return false
 	var landed := velocity.y * down > 285.0

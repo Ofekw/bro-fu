@@ -8,6 +8,7 @@ const Series = preload("res://game/series.gd")
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
+var _pilot: Fighter
 var _reaction := 0.0
 var _jump_time := 0.0
 var _line_up := 0.0
@@ -25,11 +26,9 @@ func _init(key: int, id: int) -> void:
 
 func reset_intent(map: int) -> void:
 	_map = map
-	_jump_time = 0.0
+	_pilot = null
 	_loaded = true
 	_spotted = Vector2.ZERO
-	_refill_for = null
-	_foothold = null
 	_line_up = _rng.randf_range(1.85, 3.25)
 	_reaction = _rng.randf_range(0.06, 0.28)
 
@@ -37,6 +36,11 @@ func reset_intent(map: int) -> void:
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _map != game.map:
 		reset_intent(game.map)
+	if _pilot != body:
+		_pilot = body
+		_jump_time = 0.0
+		_refill_for = null
+		_foothold = null
 	if body.ammo and not _loaded:
 		_line_up = _rng.randf_range(0.2, 0.48)
 	_loaded = body.ammo > 0
@@ -133,21 +137,22 @@ func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var relay := game.mode == Series.Mode.RUN
 	var arena := game.arena
 	var roof := job.stop
-	var travel := arena.delta(body.pos, arena.face(roof.pos))
+	var travel := arena.delta(body.pos, job.target)
 	var gap := travel.length()
 	var support := false
 	for ally: Fighter in game.fighters:
 		if ally == body or ally.side != body.side or not ally.hp:
 			continue
-		var lead := arena.delta(ally.pos, arena.face(roof.pos)).length()
+		var lead := arena.delta(ally.pos, job.target).length()
 		support = lead < minf(312, gap) or (is_equal_approx(lead, gap) and ally.id < body.id)
 	# One partner runs, the other covers a firing lane or lines up the next stop.
 	var offered := arena.special()
 	if support and offered and _seek_prize(game, body, offered):
 		travel = arena.delta(body.pos, arena.face(offered.pos))
 	elif support and (relay or job.remaining < 1.4):
-		var next := arena.face(job.upcoming.pos)
-		next.x += 86 * signf(roof.pos.x - next.x)
+		var next := job.preview
+		if relay:
+			next.x += 86 * signf(job.target.x - next.x)
 		travel = arena.delta(body.pos, next)
 	elif relay and job.inside & (1 << body.id):
 		travel.x = 85.0 * body.facing
@@ -241,7 +246,7 @@ func _supply(game: Series, body: Fighter) -> Vector2:
 	var best := INF
 	var travel := Vector2.INF
 	for crate: Arena.Cache in game.arena.caches:
-		if crate.last_user == body.id or (body.ammo and crate.cooldown > 0.6):
+		if body.id in crate.visitors or (body.ammo and crate.cooldown > 0.6):
 			continue
 		var offset := game.arena.delta(body.pos, game.arena.face(crate.pos))
 		var cost := offset.length() + maxf(0.0, crate.cooldown - 0.5) * 270

@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_pneumatic_jump()
 	_rooftop_express()
 	_wrap()
+	_wrap_landings()
 	_held_wall()
 	_chord()
 	_dash_jump()
@@ -197,6 +198,37 @@ func _wrap() -> void:
 	seat.button(Controls.JUMP, true)
 	if _step(1) != Fighter.Move.FLIP or body.pos.y < arena.bottom or body.velocity.y > -670 or body.air_jump:
 		_fail("An upward wrap should keep the jump, not award another one")
+
+
+func _wrap_landings() -> void:
+	for wide: bool in [true, false]:
+		var rules := Arena.Rules.new()
+		rules.wide = wide
+		var stage := Arena.new(108, 4, rules)
+		stage.set_world(Arena.Rules.World.FLIP)
+		var input := Controls.Seat.new()
+		var pilot := Fighter.new(0, 0, Vector2(stage.width / 2, 74), stage)
+		pilot.velocity.y = -920
+		pilot.advance(1.0 / 60, input, stage)
+		if pilot.ground != stage.floor_panel or pilot.pos.y != stage.floor_y + 22 or pilot.velocity.y:
+			_fail("Full inverted fall skipped the floor underside after wrapping: wide=%s, feet=%s" % [wide, pilot.pos])
+		input.button(Controls.DROP, true)
+		pilot.advance(1.0 / 60, input, stage)
+		if pilot.ground or pilot.velocity.y >= 0:
+			_fail("Drop must still leave the underside after a wrap landing")
+		input.release()
+		pilot = Fighter.new(0, 0, Vector2(stage.width * 0.3, 74), stage)
+		pilot.velocity.y = -920
+		pilot.advance(1.0 / 60, input, stage)
+		if pilot.ground or pilot.pos.y < stage.floor_y or pilot.velocity.y != -920:
+			_fail("An open shaft should keep full speed through an inverted wrap")
+		stage.set_world(Arena.Rules.World.NORMAL)
+		pilot = Fighter.new(0, 0, Vector2(stage.width / 2, 106), stage)
+		pilot.velocity.y = -920
+		for i: int in 5:
+			pilot.advance(1.0 / 60, input, stage)
+		if pilot.ground or pilot.pos.y >= stage.floor_y or pilot.velocity.y >= 0:
+			_fail("A rising pilot must pass through the wrong side of the wrapped floor")
 
 
 func _face(away: int) -> Vector2:

@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_rotating_starts()
 	_prize_race()
 	_crate_lane()
+	_cache_visits()
 	_worlds()
 	_grid_prize()
 	_closest_claim()
@@ -38,6 +39,7 @@ func _initialize() -> void:
 	_retracting_teeth()
 	_dash_contacts()
 	_front_guard()
+	_entry_guard()
 	_guard_after_break()
 	_independent_catches()
 	_guard_ties()
@@ -46,8 +48,10 @@ func _initialize() -> void:
 	_cooling_counter()
 	_complete_series()
 	_timed_return()
+	_objective_returns()
 	_end_tether()
 	_hot_desk()
+	_desk_starts()
 	_punch_run()
 	_payday()
 	_unclaimed_jobs()
@@ -183,6 +187,46 @@ func _timed_return() -> void:
 		_fail("Slayer respawns must never change Last Man Standing")
 
 
+func _objective_returns() -> void:
+	for mode: Series.Mode in [Series.Mode.RUN, Series.Mode.DESK]:
+		for trade: bool in [false, true]:
+			var inputs := Controls.new()
+			inputs.seats[0].assign(0)
+			inputs.seats[1].assign(1)
+			var rules := Arena.Rules.new()
+			rules.respawn = 1
+			var game := Series.new(inputs, 1, mode, rules)
+			_ticks(game, 68)
+			if mode == Series.Mode.RUN:
+				game.fighters[0] = Fighter.new(0, 0, game.job.stop.pos, game.arena)
+				_ticks(game, 1)
+			else:
+				_ticks(game, 300)
+				# Force one return site onto the live desk even when opening sites are clear.
+				game.arena.spawns[0] = game.job.stop.pos
+			var left := game.fighters[0]
+			var right := game.fighters[1]
+			game.pulses.append(Cast.Pulse.new(right, left.center(), Vector2.UP))
+			if trade:
+				game.pulses.append(Cast.Pulse.new(left, right.center(), Vector2.UP))
+			_ticks(game, 60)
+			if left.hp or bool(right.hp) == trade:
+				_fail("A one-second return must not happen early")
+				continue
+			_ticks(game, 1)
+			var a := game.fighters[0]
+			var b := game.fighters[1]
+			if not a.entry or not b.hp or (trade and not b.entry) or game.arena.delta(a.pos, b.pos).length() < 150:
+				_fail("Separate returns from live or returning opponents: %s, trade=%s, %s / %s" % [Series.MODE_NAMES[mode], trade, a.pos, b.pos])
+			if mode == Series.Mode.RUN:
+				if a.pos != game.arena.spawns[0] or game.job.inside or game.scores != [1, 0, 0, 0]:
+					_fail("Use the free start outside the gate without awarding a stamp")
+			else:
+				_ticks(game, 80)
+				if not a.ground or not b.ground or game.scores.max() or game.job.owner >= 0:
+					_fail("Find a safe permanent roof when the desk and opponent block both starts")
+
+
 func _end_tether() -> void:
 	for power: int in [167, 145, 200]: # Frost Echo Orbit, Frost Spin, Haste Late Fee.
 		var inputs := Controls.new()
@@ -246,6 +290,38 @@ func _hot_desk() -> void:
 	_ticks(game, 151)
 	if game.job.stop == roof or not game.fighters[0].hp or not game.fighters[2].hp:
 		_fail("Move the desk after five seconds and bring back both pilots by default")
+
+
+func _desk_starts() -> void:
+	for count: int in [2, 3, 4]:
+		var inputs := Controls.new()
+		for id: int in count:
+			inputs.seats[id].assign(id)
+		for wide: bool in [false, true]:
+			for lifts: bool in [false, true]:
+				var rules := Arena.Rules.new()
+				rules.wide = wide
+				rules.lifts = lifts
+				rules.seconds = 15
+				var idle := Series.new(inputs, 108, Series.Mode.DESK, rules)
+				_ticks(idle, 3200)
+				if idle.scores.max() or idle.phase != Series.Phase.DONE:
+					_fail("Idle starts earned desk points: %dP, wide=%s, lifts=%s, %s" % [count, wide, lifts, idle.scores])
+
+	var players := Controls.new()
+	players.seats[0].assign(0)
+	players.seats[1].assign(1)
+	var game := Series.new(players, 1, Series.Mode.DESK)
+	_ticks(game, 68 + 299)
+	var next := game.job.upcoming
+	game.fighters[0] = Fighter.new(0, 0, next.pos, game.arena)
+	_ticks(game, 31)
+	if game.scores != [1, 0, 0, 0]:
+		_fail("Pre-positioning inside NEXT must earn time immediately when it lights")
+	game.fighters[1] = Fighter.new(1, 1, next.pos - Vector2(24, 0), game.arena)
+	_ticks(game, 30)
+	if game.job.owner != Series.Objective.CONTESTED or game.scores != [1, 0, 0, 0]:
+		_fail("An opposing pilot between the lit posts must contest the shortened desk")
 
 
 func _punch_run() -> void:
@@ -377,6 +453,51 @@ func _crate_lane() -> void:
 	_ticks(game, 4)
 	if left.ammo != 5 or stock.size() != 3:
 		_fail("A recharging crate must open independently after the configured delay")
+
+
+func _cache_visits() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.cache_amount = 1
+	rules.cache_delay = 1
+	rules.respawn = 1
+	var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+	var left := game.arena.caches[0].pos
+	for id: int in [0, 2]:
+		game.fighters[id] = Fighter.new(id, 0, left, game.arena)
+		game.fighters[id].ammo = 0
+	var first := game.fighters[0]
+	var second := game.fighters[2]
+	_ticks(game, 68 + 130)
+	if first.ammo != 1 or second.ammo != 1:
+		_fail("Two stationary teammates must each get just one refill per visit: %d / %d" % [first.ammo, second.ammo])
+	first.ground = null
+	first.pos = game.arena.caches[1].pos
+	_ticks(game, 1)
+	if first.ammo != 2 or second.ammo != 1:
+		_fail("The other crate remains available without unlocking a stationary partner")
+	first.ground = null
+	first.pos = left
+	_ticks(game, 65)
+	if first.ammo != 3 or second.ammo != 1:
+		_fail("Only the teammate who left may claim another refill")
+	game.arena.set_world(Arena.Rules.World.FLIP)
+	_ticks(game, 1)
+	game.arena.set_world(Arena.Rules.World.NORMAL)
+	_ticks(game, 5)
+	if first.ammo != 3 or second.ammo != 1:
+		_fail("Flipping the same visit around a stationary hitbox cannot refresh a crate")
+	game.pulses.append(Cast.Pulse.new(game.fighters[1], first.center(), Vector2.UP))
+	_ticks(game, 62)
+	var back := game.fighters[0]
+	back.ground = null
+	back.pos = left
+	back.ammo = 0
+	_ticks(game, 1)
+	if back == first or back.ammo != 1 or second.ammo != 1:
+		_fail("A KO ends that fighter's visit without clearing the partner's lock")
 
 
 func _worlds() -> void:
@@ -898,6 +1019,33 @@ func _front_guard() -> void:
 						_fail("An unguarded Hype wave must still hit both players")
 				elif game.fighters[front].absorbed <= 0 or game.fighters[back].hp != Fighter.FULL_HP:
 					_fail("P%d should guard P%d from power %d, direction %d" % [front + 1, back + 1, power, direction])
+
+
+func _entry_guard() -> void:
+	for dash: bool in [false, true]:
+		var inputs := Controls.new()
+		for id: int in 4:
+			inputs.seats[id].assign(id)
+		var rules := Arena.Rules.new()
+		rules.respawn = 1
+		var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+		_ticks(game, 68)
+		game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.UP))
+		_ticks(game, 61)
+		var guard := game.fighters[1]
+		var heading := Vector2(-guard.facing, 0)
+		game.fighters[0] = Fighter.new(0, 0, guard.pos - heading * 40, game.arena)
+		game.fighters[0].power = 10 # Hype Fan
+		game.fighters[3] = Fighter.new(3, 1, guard.pos + heading * 6, game.arena)
+		guard.ammo = 1
+		inputs.seats[0].aim = heading
+		inputs.seats[0].button(Controls.ATTACK, true)
+		inputs.seats[1].button(Controls.DODGE, dash)
+		_ticks(game, 1)
+		if not guard.entry or not guard.hp or bool(game.fighters[3].hp) != dash:
+			_fail("Only an active dash during entry can stop a Fan for a teammate, dash=%s" % dash)
+		if guard.ammo != (2 if dash else 1) or (dash and not game.pulses.is_empty()):
+			_fail("An entry guard must absorb three pulses for one credit; passive entry gets none")
 
 
 func _guard_after_break() -> void:

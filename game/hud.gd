@@ -31,7 +31,7 @@ const LOBBY := Rect2(458, 585, 364, 38)
 const GOALS := [
 	"LAST SIDE ALIVE SCORES. FIRST TO 4.",
 	"MOST TOTAL KOS AFTER 7 MAPS.",
-	"HOLD WITH NO RIVALS FOR 2 PT/S.",
+	"HOLD BETWEEN POSTS. NO RIVALS. +2/S.",
 	"CROSS EACH GREEN GATE FOR 1 PT.",
 	"CARRY THE CHECK FOR 2 PT/S. NO SHOTS.",
 ]
@@ -320,6 +320,8 @@ func _desk() -> void:
 		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   RESUME", GOLD, 3)
 	else:
 		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
+		if n >= 2 and controls.humans().is_empty():
+			action = "WATCH CPUS"
 		var cpu := controls.seats[controls.cursor].source == Controls.CPU
 		_keycap(KEYPAD[KEY_C], "C / RB  - CPU" if cpu else "C / RB  + CPU")
 		_keycap(KEYPAD[KEY_G], "G / B   LEAVE")
@@ -603,7 +605,7 @@ func _job_call() -> void:
 				message = "%s HOLDS   +2 PER SECOND" % _side(job.owner)
 				color = PAINT[job.owner]
 			else:
-				message = "CONTESTED   NO POINTS" if job.owner == Series.Objective.CONTESTED else "HOLD THE ROOF WITHOUT RIVALS"
+				message = "CONTESTED   NO POINTS" if job.owner == Series.Objective.CONTESTED else "HOLD BETWEEN POSTS WITHOUT RIVALS"
 		Series.Mode.RUN:
 			message = "CROSS THE GREEN GATE   +1"
 			if job.inside:

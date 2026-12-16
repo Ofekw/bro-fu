@@ -82,7 +82,7 @@ class Platform:
 class Cache:
 	var pos: Vector2
 	var cooldown := 0.0
-	var last_user := -1
+	var visitors: Array[int] = []
 
 	func _init(point: Vector2) -> void:
 		pos = point
@@ -355,7 +355,7 @@ func pull_in() -> void:
 		prize.pull_in()
 	for i: int in caches.size():
 		caches[i].pos = floor_panel.pos + Vector2((2 * i - 1) * 120, 0)
-		caches[i].last_user = -1
+		caches[i].visitors.clear()
 
 
 func special() -> Pickup:

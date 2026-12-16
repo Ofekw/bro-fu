@@ -481,12 +481,12 @@ func _objective(signs: Array[Rect2]) -> void:
 		return
 	var relay := job.mode == Series.Mode.RUN
 	if relay or job.remaining <= 1.5:
-		for point: Vector2 in _images(arena.face(job.upcoming.pos), 58):
+		for point: Vector2 in _images(job.preview, 58):
 			var next := point - Vector2(0, 29 * arena.down)
 			_sign(signs, next, "NEXT", MUTED)
 			for i: int in 3:
 				box(point.x - 7 + i * 2, point.y - (15 - i * 3) * arena.down, 14 - i * 4, 3, MUTED)
-	for point: Vector2 in _images(arena.face(job.stop.pos), 105):
+	for point: Vector2 in _images(job.target, 105):
 		if relay:
 			_gate(point, signs)
 		else:

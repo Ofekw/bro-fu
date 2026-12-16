@@ -165,9 +165,13 @@ func _swap(first: int, second: int) -> void:
 
 
 func teams(device: int) -> Cue:
-	var full := lineup().size() == 4
-	if not full and humans().is_empty():
-		_route(device, ATTACK, true, true, true)
+	var reshuffle := lineup().size() == 4
+	var new_pad := device >= 0 and not seats.any(func(seat: Seat) -> bool: return seat.source == device)
+	if new_pad or (not reshuffle and humans().is_empty()):
+		var joined := _route(device, ATTACK, true, true, true)
+		if joined != Cue.JOIN:
+			return joined
+		reshuffle = false
 	var friends := humans()
 	for seat: Seat in seats:
 		if seat.source == EMPTY:
@@ -176,12 +180,12 @@ func teams(device: int) -> Cue:
 		var partner := friends[0] ^ 2
 		if friends[1] != partner:
 			_swap(friends[1], partner)
-		elif full:
+		elif reshuffle:
 			_swap(partner, friends[0] ^ 1)
-	elif full and friends.size() >= 3:
+	elif reshuffle and friends.size() >= 3:
 		_swap(1, 2)
 		_swap(1, 3)
-	elif full:
+	elif reshuffle:
 		return Cue.NONE
 	for id: int in humans():
 		seat_identified.emit(id)

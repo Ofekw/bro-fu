@@ -232,7 +232,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 		if detail:
 			report.xy = [roundi(at.x), roundi(at.y)]
 	if match_now.job and kind in [&"go", &"move"]:
-		var stop := match_now.job.cash if match_now.mode == Series.Mode.PAY else match_now.arena.face(match_now.job.stop.pos)
+		var stop := match_now.job.target
 		report.goal = [roundi(stop.x), roundi(stop.y)]
 	print(JSON.stringify(report))
 
@@ -293,7 +293,7 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 	if not body.ammo and (not offer or not offer.power or offer.cooldown > 1.0):
 		var best := INF
 		for crate: Arena.Cache in bout.arena.caches:
-			if crate.last_user == body.id:
+			if body.id in crate.visitors:
 				continue
 			var offset := bout.arena.delta(body.pos, bout.arena.face(crate.pos))
 			var cost := offset.length() + crate.cooldown * 250

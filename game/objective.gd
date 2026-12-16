@@ -5,9 +5,32 @@ const Fighter = preload("res://game/fighter.gd")
 const Mode = Arena.Rules.Mode
 const CHANGE := 5.0
 const PAY_PERIOD := 0.5
+const CLAIM_RADIUS := 36.0
 const CONTESTED := -2
 const GATE_WIDTH := 88.0
 const GATE_HEIGHT := 74.0
+
+class Desk:
+	var offset: float
+	var half_width: float
+
+	func _init(roof: Arena.Platform, arena: Arena) -> void:
+		var right := minf(94, roof.width * 0.5 - 6)
+		var left := -right
+		if roof.kind == Arena.Kind.ROOF:
+			# A three-way start can be at the very center. Keep the larger
+			# free stretch of roof instead of shrinking both sides to zero.
+			for start: Vector2 in arena.spawns:
+				if start.y != roof.pos.y:
+					continue
+				var x := start.x - roof.pos.x
+				if x > 0 or (x == 0 and roof.pos.x > arena.width * 0.5):
+					right = minf(right, x - 20)
+				else:
+					left = maxf(left, x + 20)
+		offset = (left + right) * 0.5
+		half_width = (right - left) * 0.5
+
 
 var mode: Mode
 var carrier: Fighter
@@ -21,8 +44,16 @@ var stop: Arena.Platform:
 	get: return _stops[_index]
 var upcoming: Arena.Platform:
 	get: return _stops[(_index + 1) % _stops.size()]
+var target: Vector2:
+	get: return cash if mode == Mode.PAY else _marker(stop)
+var preview: Vector2:
+	get: return _marker(upcoming)
 var half_width: float:
-	get: return minf(94, stop.width * 0.5 - 6)
+	get:
+		if mode == Mode.DESK:
+			return _desks[stop].half_width
+		return CLAIM_RADIUS if mode == Mode.PAY else GATE_WIDTH * 0.5
+var _desks: Dictionary[Arena.Platform, Desk] = {}
 var _stops: Array[Arena.Platform]
 var _index := 0
 var _arena: Arena
@@ -41,6 +72,15 @@ func _init(arena: Arena, scoring: Mode) -> void:
 	if arena.ferries:
 		for i: int in [2, 4]:
 			_stops[i] = arena.ferries[0 if _stops[i].pos.x < arena.width * 0.5 else 1]
+	for roof: Arena.Platform in _stops:
+		_desks[roof] = Desk.new(roof, arena)
+
+
+func _marker(roof: Arena.Platform) -> Vector2:
+	var at := _arena.face(roof.pos)
+	if mode == Mode.DESK:
+		at.x += _desks[roof].offset
+	return at
 
 
 func advance(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
@@ -49,6 +89,19 @@ func advance(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 	if mode == Mode.PAY:
 		return _payday(dt, fighters)
 	return _hold(dt, fighters)
+
+
+func covers(body: Fighter) -> bool:
+	if mode == Mode.RUN:
+		var offset := _arena.delta(target, body.center())
+		var y := -offset.y * _arena.down
+		return absf(offset.x) <= half_width and y >= 0 and y <= GATE_HEIGHT
+	if mode == Mode.PAY:
+		return not carrier and _arena.delta(body.center(), cash).length() <= CLAIM_RADIUS
+	if body.ground != stop:
+		return false
+	var gap := absf(body.pos.x - target.x)
+	return gap < half_width or is_equal_approx(gap, half_width)
 
 
 func _earn(worker: Fighter, dt: float, earners: Array[Fighter]) -> void:
@@ -63,7 +116,7 @@ func _hold(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 	owner = -1
 	var worker: Fighter
 	for body: Fighter in fighters:
-		if not body.hp or body.entry > 0 or body.ground != stop or absf(body.pos.x - stop.pos.x) > half_width:
+		if not body.hp or body.entry > 0 or not covers(body):
 			continue
 		if worker and worker.side != body.side:
 			owner = CONTESTED
@@ -94,7 +147,7 @@ func _payday(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 		if not body.hp or body.entry > 0:
 			continue
 		var distance := _arena.delta(body.center(), cash).length()
-		if distance > 36:
+		if distance > CLAIM_RADIUS:
 			continue
 		if distance < closest - 0.01:
 			closest = distance
@@ -108,9 +161,7 @@ func _payday(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 func _occupants(fighters: Array[Fighter]) -> int:
 	var mask := 0
 	for body: Fighter in fighters:
-		var offset := _arena.delta(_arena.face(stop.pos), body.center())
-		var y := -offset.y * _arena.down
-		if body.hp and absf(offset.x) <= GATE_WIDTH * 0.5 and y >= 0 and y <= GATE_HEIGHT:
+		if body.hp and covers(body):
 			mask |= 1 << body.id
 	return mask
 

@@ -199,7 +199,7 @@ func step(dt: float) -> void:
 				else:
 					event.emit(&"carry", job.carrier.id, -1, job.cash, 0)
 			if before != job.stop and elapsed + 0.00001 < rules.seconds:
-				event.emit(&"move", -1, -1, job.stop.pos, 0)
+				event.emit(&"move", -1, -1, job.target, 0)
 		if elapsed + 0.00001 >= rules.seconds:
 			_end_map(_leader(job.points if job else map_kos))
 		return
@@ -222,28 +222,37 @@ func _returns(dt: float) -> void:
 			if shot.caster == out and shot.tethered():
 				pulses.remove_at(j)
 				event.emit(&"unlink", out.id, -1, shot.pos, shot.power)
-		# Stay clear of living players, including earlier returns on this tick.
-		var start := arena.spawns[i]
-		var best := -1.0
-		for spawn: Vector2 in arena.spawns:
-			var clearance := INF
-			if job and mode != Mode.PAY and absf(spawn.x - job.stop.pos.x) < job.half_width and spawn.y == job.stop.pos.y:
-				continue
-			for other: Fighter in fighters:
-				if other.hp > 0:
-					clearance = minf(clearance, arena.delta(arena.face(spawn), other.pos).length_squared())
-			if clearance > best:
-				best = clearance
-				start = spawn
 		var seat := controls.seats[out.id]
 		seat.queued = 0
 		seat.pressed = 0
 		if seat.source == Controls.CPU:
 			seat.release()
-		var back := Fighter.new(out.id, out.side, start, arena)
+		var back := _return_spot(out)
 		back.entry = Fighter.ENTRY_TIME
 		fighters[i] = back
 		event.emit(&"return", back.id, -1, back.center(), 0)
+
+
+func _return_spot(out: Fighter) -> Fighter:
+	var safest: Fighter
+	var best := -1.0
+	# Use the permanent center roofs only if the job and living players
+	# (including this tick's earlier returns) have crowded out every start.
+	for group: Array in [arena.spawns, [arena.floor_panel.pos, arena.circuit[0].pos]]:
+		for spawn: Vector2 in group:
+			var pilot := Fighter.new(out.id, out.side, spawn, arena)
+			if job and job.covers(pilot):
+				continue
+			var clearance := INF
+			for other: Fighter in fighters:
+				if other.hp > 0:
+					clearance = minf(clearance, arena.delta(pilot.center(), other.center()).length_squared())
+			if clearance > best:
+				best = clearance
+				safest = pilot
+		if best >= 100 * 100:
+			break
+	return safest
 
 
 func _aim(body: Fighter, before: Vector2) -> void:
@@ -259,10 +268,14 @@ func _aim(body: Fighter, before: Vector2) -> void:
 
 func _collect() -> void:
 	for crate: Arena.Cache in arena.caches:
-		if crate.last_user >= 0:
-			var last := fighters[players.find(crate.last_user)]
-			if last.hp == 0 or arena.delta(last.pos, arena.face(crate.pos)).length() > 48:
-				crate.last_user = -1
+		for body: Fighter in fighters:
+			if body.id not in crate.visitors:
+				continue
+			# One visit covers both faces. A flip moves the feet, not the center.
+			var gap := arena.delta(crate.pos, body.center())
+			gap.y -= clampf(gap.y, -Fighter.HALF_HEIGHT, Arena.UNDERSIDE + Fighter.HALF_HEIGHT)
+			if not body.hp or gap.length() > 48:
+				crate.visitors.erase(body.id)
 		if crate.cooldown > 0:
 			continue
 		var taker := _claimant(crate.pos, crate)
@@ -271,7 +284,7 @@ func _collect() -> void:
 			taker.ammo += amount
 			taker.refill_flash = 0.24
 			crate.cooldown = rules.cache_delay
-			crate.last_user = taker.id
+			crate.visitors.append(taker.id)
 			event.emit(&"ammo", taker.id, -1, taker.center(), amount)
 	var pad := arena.special()
 	if not pad or pad.cooldown > 0:
@@ -301,7 +314,7 @@ func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
 	var closest := INF
 	var tied: Array[Fighter] = []
 	for body: Fighter in fighters:
-		if body.hp == 0 or (crate and (body.ammo >= body.capacity or body.id == crate.last_user)):
+		if body.hp == 0 or (crate and (body.ammo >= body.capacity or body.id in crate.visitors)):
 			continue
 		var gap := arena.delta(body.pos, arena.face(point) + Arena.Pickup.CONTACT_OFFSET * body.down).length()
 		if gap > 31:

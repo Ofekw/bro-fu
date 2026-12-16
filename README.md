@@ -10,6 +10,8 @@ Extract the Windows ZIP and run `Bro-Fu.exe`. **Enter / pad Start** from an empt
 
 **Playing with friends:** Join with **F** for keyboard and mouse or **A/X** on each gamepad. Use one keyboard and mouse plus up to three pads, or up to four pads. Press Join again in the lobby or pause to **find your card**. Cream tickets are people, blue-gray tickets are CPUs. The four-player rack groups partners together: **AM (P1 + P3)** faces **PM (P2 + P4)**.
 
+**Quick pair:** Press **F**, then **D-pad Up** on your friend's pad, then **Start**. Up joins the pad and puts you together against two CPUs. Start alone on a spare pad doesn't take a seat in a match you've set up. To watch a CPU duel, press **C** twice and **Enter**.
+
 **T / D-pad Up** also changes partners without making anyone rejoin. With two people, **Team Up** puts you together against CPUs and **Face Off** gives each of you a CPU partner. With three or four people and a full rack, **Mix Teams** cycles through pairings. Check your new player number and color. Teams lock when the match starts.
 
 Move the gold selector with **A/D** or **D-pad Left/Right**. **C / pad RB** adds or removes a CPU there. **G / pad B** leaves your own slot. You can also click the cards, mode names and buttons. Clicking an empty card joins with keyboard and mouse if it's not already in use.
@@ -49,7 +51,7 @@ Watch the outside walks: gold warning lights give you a second to jump, dash or 
 
 **Chase the punch clock.** The first prize opens in the center after 1.35 seconds. Look for the card popping out and the white arrows. A suit refills your ammo; by default the first suit also has the map's only gold pickup shield. If suits are disabled, the shield can appear on its own. Look for the gold shield next to its owner's number. Shields don't stack. The brief flash protects against simultaneous hits. A new shot can then knock you out, but the rest of the shield-breaking volley can't, even on its return.
 
-**Need ammo?** Each blue cache gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again. There's no passive reload. Watch for returning shots even when everyone is empty.
+**Need ammo?** Each blue cache gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again, even if someone else takes a refill in between. A KO ends your visit. There's no passive reload. Watch for returning shots even when everyone is empty.
 
 **Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. Below capacity, earn one shot per incoming volley, even if you catch all three pulses of a Fan. A regular white-ring block still stops the pulse, even for someone behind you. Glide coasts briefly after the guard ends. Hold forward to run or reverse to brake immediately.
 
@@ -59,7 +61,7 @@ Watch the outside walks: gold warning lights give you a second to jump, dash or 
 - **Slayer** adds credited opponent KOs over **exactly seven** maps, even after a clinch. By default the last surviving side ends each map. The intermission shows just that map's KOs; the top scores are the running totals. The highest total wins; tied leaders draw. Trades count, but the grid and spikes award no kills. In 2v2 Slayer, **KO BY P1** on your card means P1 scored, even if their cast landed after they went out.
 - **Timed Slayer:** Set Respawn Time to a delay instead of Off. Each map then lasts the chosen 15-60 seconds and KOs count across all seven maps.
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
-- **Hot Desk:** Stand between the lit posts without a rival to earn two points a second. The job moves every five seconds, sometimes onto a moving car. Look for NEXT. The team gets paid once, not twice, and a contested roof pays nothing.
+- **Hot Desk:** Stand between the lit posts without a rival to earn two points a second. The job moves every five seconds, sometimes onto a moving car. The posts leave starting spots clear. Get to NEXT early and you start earning when it lights up. The team gets paid once, not twice, and a contested desk pays nothing.
 - **Punch Run:** Race through the green GO gate for one point, then dash to NEXT. You can cross in midair. Anyone waiting inside when a gate opens must leave and re-enter. Simultaneous crossings score once for each side that made it.
 - **Payday:** Grab the green envelope and evade your rivals for two points a second. The carrier can jump, dash and use routes but can't shoot. A KO drops the check right there, even in midair. The closest pilot takes it; an exact tie leaves it loose.
 - Each round opens a new mirrored map. A district can appear twice in a row, never three times. Look for the coffee cup on Uptown's stair climb, the split sunset between The Cut's high outer roofs, or the freight crane over Switchyard's zigzag. The six-digit seed at bottom right identifies the layout for that player count.
@@ -67,7 +69,7 @@ Watch the outside walks: gold warning lights give you a second to jump, dash or 
 
 **The three objective modes** last three timed maps (30 seconds each by default). Most points in total wins, tied leaders draw. Hits resolve before points, even at the bell. KOs interrupt the other side but never score. Hot Desk and Payday bank a point per half second of work; unfinished fractions stay with the side until the map ends.
 
-**Returns:** Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing never has returns. Come back away from other players with starting gear. A white arc protects the first 0.7 seconds, ending as soon as you shoot. You can't score an objective or contest the desk under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
+**Returns:** Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing never has returns. You come back with starting gear, away from other players and the active goal. A white arc protects the first 0.7 seconds, ending as soon as you shoot. Shots pass through you unless you dash to block them. You can't score an objective or contest the desk under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
 
 The final timecard shows series totals. The portraits belong to the series winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 

@@ -87,6 +87,7 @@ func _run() -> void:
 	_claim_direction()
 	_queued_handoff()
 	_cpu_handoff()
+	_cpu_return()
 	_cpu_rail_exit()
 	_cpu_refill_seam()
 	_cpu_transfer()
@@ -119,6 +120,17 @@ func _quick_start() -> void:
 	_key(KEY_ENTER)
 	if not game.series or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
 		_fail("A pre-joined human should keep their own device when starting alone")
+	_fresh_game()
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_START)
+	if not game.series or game.controls.humans() != [0] or game.controls.seats[0].source != Controls.WASD:
+		_fail("Start alone on a spare pad must not join or replace a seated human")
+	_fresh_game()
+	_key(KEY_C)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	if not game.series or game.series.players != [0, 1] or not game.controls.humans().is_empty():
+		_fail("Starting a deliberate CPU duel must leave both seats under CPU control")
 
 
 func _team_setup() -> void:
@@ -126,6 +138,19 @@ func _team_setup() -> void:
 	_pad(9, JOY_BUTTON_DPAD_UP)
 	if game.controls.lineup().size() != 4 or game.controls.seats[0].source != 9 or game.controls.humans().size() != 1:
 		_fail("Quick 2v2 must include the requesting pilot, not deal four CPUs")
+	_fresh_game()
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_DPAD_UP)
+	_pad(7, JOY_BUTTON_START)
+	_ticks(69)
+	if not game.series or game.controls.humans() != [0, 2] or game.controls.seats[0].source != Controls.WASD or game.controls.seats[2].source != 7:
+		_fail("F then a friend's D-pad Up and Start should pair the two humans against CPUs")
+	else:
+		var partner := game.series.fighters[2]
+		_pad(7, JOY_BUTTON_A)
+		_ticks(1)
+		if partner.velocity.y >= 0 or not game.series.fighters[0].ground:
+			_fail("The friend should control only their new teammate from the first jump")
 	_fresh_game()
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
@@ -153,6 +178,9 @@ func _team_setup() -> void:
 	for id: int in [4, 8, 5, 2]:
 		_pad(id, JOY_BUTTON_X)
 	seats = game.controls.seats
+	_pad(7, JOY_BUTTON_DPAD_UP)
+	if seats[0].source != 4 or seats[1].source != 8 or seats[2].source != 5 or seats[3].source != 2:
+		_fail("An unused controller cannot rearrange a full rack of friends")
 	var partners := []
 	for i: int in 3:
 		partners.append(seats[2].source)
@@ -930,6 +958,36 @@ func _cpu_handoff() -> void:
 			_fail("A pause or pilot change must not repeat a CPU jump, handoff=%s" % handoff)
 		if (handoff and seat.held) or (not handoff and not seat.held & Controls.JUMP):
 			_fail("The CPU must keep its hold on pause but react anew on takeover")
+
+
+func _cpu_return() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	game.rules.respawn = 1
+	_key(KEY_C)
+	_pad(7, JOY_BUTTON_A)
+	_key(KEY_TAB)
+	_key(KEY_ENTER)
+	var bout := game.series
+	var bot := bout.fighters[0]
+	for tick: int in 240:
+		_ticks(1)
+		if bot.velocity.y < 0 and game.controls.seats[0].held & Controls.JUMP:
+			break
+	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], bot.center(), Vector2.UP))
+	_ticks(1)
+	if bot.hp or not (game.controls.seats[0].held & Controls.JUMP):
+		_fail("Expected a CPU KO during a held jump")
+		return
+	_ticks(59)
+	_pad_press(7, JOY_BUTTON_DPAD_RIGHT, true)
+	_ticks(2)
+	var back := bout.fighters[0]
+	if not back.entry or not back.ground or game.controls.seats[0].held & Controls.JUMP:
+		_fail("A returning CPU must not replay the previous life's jump")
+	if bout.fighters[1].velocity.x <= 0:
+		_fail("CPU cleanup must not release a human's direction")
+	_pad_press(7, JOY_BUTTON_DPAD_RIGHT, false)
 
 
 func _cpu_rail_exit() -> void:
