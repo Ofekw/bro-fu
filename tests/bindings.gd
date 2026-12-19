@@ -139,28 +139,37 @@ func _check_capture() -> void:
 		_fail("Sticks must never be captured as buttons")
 
 
+func _layouts() -> Array[Bindings]:
+	var result: Array[Bindings] = []
+	for i: int in Bindings.SECTIONS.size():
+		result.append(Bindings.new())
+	return result
+
+
 func _check_round_trip() -> void:
 	var path := "user://test-bindings-%d.cfg" % OS.get_process_id()
-	var table := Bindings.new()
-	table.bind(DESK, 2, 0, KEY_UP)
-	table.bind(DESK, 4, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
-	table.bind(PAD, 5, 0, LT)
-	table.clear(PAD, 4, 1)
-	if table.save_to(path) != OK:
+	var saved := _layouts()
+	saved[0].bind(DESK, 2, 0, KEY_UP)
+	saved[1].bind(DESK, 4, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
+	saved[2].bind(PAD, 5, 0, LT)
+	saved[3].clear(PAD, 4, 1)
+	if Controls.save_layouts(path, saved) != OK:
 		_fail("Could not save test bindings")
 		return
-	var loaded := Bindings.new()
-	if loaded.read_from(path) != OK or loaded.repairs:
-		_fail("Saved bindings must load without repairs")
-	elif not loaded.matches(table):
-		_fail("Bindings must survive a save and load")
-	elif loaded.bits(PAD, RT) or loaded.bits(PAD, JOY_BUTTON_B):
-		_fail("Cleared and replaced pad inputs must stay unbound after loading")
+	var loaded := Controls.load_layouts(path)
+	if loaded.size() != 4:
+		_fail("Saved layouts must load for all four players")
+	else:
+		for i: int in 4:
+			if not loaded[i].matches(saved[i]) or loaded[i].repairs:
+				_fail("P%d's layout must survive a save and load untouched" % (i + 1))
+		if loaded[3].bits(PAD, RT) or not loaded[0].bits(PAD, RT):
+			_fail("A cleared slot belongs to its own player only")
 	var rules := Rules.new()
 	rules.save_to(path)
 	var preset := ConfigFile.new()
 	preset.load(path)
-	if preset.has_section("controls") or preset.has_section("layout"):
+	if preset.has_section("controls") or preset.has_section("p1"):
 		_fail("House rules must be saved without any controls")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
@@ -183,48 +192,60 @@ func _check_repairs() -> void:
 	for reason: String in cases:
 		var entry: Array = cases[reason]
 		var loaded := _tampered(path, {entry[0]: entry[1]})
-		if loaded == null:
+		if loaded.is_empty():
 			_fail("A file where %s must still load" % reason)
 			continue
+		var p2 := loaded[1]
 		var side: int = entry[3]
 		var slots := []
 		for slot: int in Bindings.SLOTS[side]:
-			slots.append(loaded.code(side, entry[2], slot))
-		if slots != entry[4] or loaded.repairs != entry[5]:
-			_fail("Expected %s: got %s with %d repairs" % [reason, slots, loaded.repairs])
-		if loaded.code(DESK, 1, 0) != KEY_D or loaded.code(PAD, 5, 0) != JOY_BUTTON_B:
+			slots.append(p2.code(side, entry[2], slot))
+		if slots != entry[4] or p2.repairs != entry[5]:
+			_fail("Expected %s: got %s with %d repairs" % [reason, slots, p2.repairs])
+		if p2.code(DESK, 1, 0) != KEY_D or p2.code(PAD, 5, 0) != JOY_BUTTON_B:
 			_fail("Repairing one entry must keep the rest of the file when %s" % reason)
+		if loaded[0].repairs or loaded[0].code(DESK, 2, 0) != KEY_UP:
+			_fail("Repairing P2 must leave P1's layout alone when %s" % reason)
 	var crowded := _tampered(path, {"jump_keys": [KEY_SPACE, none, none], "dash_keys": "oops"})
-	if not crowded or [crowded.code(DESK, 5, 0), crowded.code(DESK, 5, 1), crowded.code(DESK, 5, 2)] != [KEY_SHIFT, KEY_G, none]:
+	if crowded.is_empty() or [crowded[1].code(DESK, 5, 0), crowded[1].code(DESK, 5, 1), crowded[1].code(DESK, 5, 2)] != [KEY_SHIFT, KEY_G, none]:
 		_fail("A broken row's defaults must skip inputs the file already uses")
+	var partial := ConfigFile.new()
+	partial.set_value("controls", "version", Bindings.VERSION)
+	partial.set_value("p3", "jump_keys", [KEY_UP, none, none])
+	partial.save(path)
+	var sparse := Controls.load_layouts(path)
+	if sparse.size() != 4 or not sparse[0].matches(Bindings.new()) or sparse[0].repairs or sparse[2].code(DESK, 2, 0) != KEY_UP:
+		_fail("A player missing from the file must quietly keep the defaults")
 	var garbage := FileAccess.open(path, FileAccess.WRITE)
 	garbage.store_string("[[[ not a config")
 	garbage.close()
-	var kept := Bindings.new()
-	kept.bind(DESK, 0, 0, KEY_J)
-	var before := kept.copy() as Bindings
-	if kept.read_from(path) == OK or not kept.matches(before):
-		_fail("An unreadable controls file must be refused and change nothing")
-	var newer := ConfigFile.new()
-	newer.set_value("controls", "version", Bindings.VERSION + 1)
-	newer.save(path)
-	if kept.read_from(path) != ERR_FILE_UNRECOGNIZED or not kept.matches(before):
-		_fail("A controls file from a newer version must be refused and change nothing")
+	if not Controls.load_layouts(path).is_empty():
+		_fail("An unreadable controls file must be refused")
+	for version: Variant in [1, Bindings.VERSION + 1, "2", null]:
+		var other := ConfigFile.new()
+		if version != null:
+			other.set_value("controls", "version", version)
+		other.set_value("p1", "jump_keys", [KEY_UP, none, none])
+		other.save(path)
+		if not Controls.load_layouts(path).is_empty():
+			_fail("A controls file with version %s must be refused" % [version])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
-func _tampered(path: String, changes: Dictionary) -> Bindings:
-	Bindings.new().save_to(path)
+func _tampered(path: String, changes: Dictionary) -> Array[Bindings]:
+	# P1 gets a custom jump; the changes land in P2's section.
+	var layouts := _layouts()
+	layouts[0].bind(DESK, 2, 0, KEY_UP)
+	Controls.save_layouts(path, layouts)
 	var file := ConfigFile.new()
 	file.load(path)
 	for entry: String in changes:
 		if changes[entry] == null:
-			file.erase_section_key("layout", entry)
+			file.erase_section_key("p2", entry)
 		else:
-			file.set_value("layout", entry, changes[entry])
+			file.set_value("p2", entry, changes[entry])
 	file.save(path)
-	var loaded := Bindings.new()
-	return loaded if loaded.read_from(path) == OK else null
+	return Controls.load_layouts(path)
 
 
 func _fail(reason: String) -> void:

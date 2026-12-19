@@ -63,8 +63,12 @@ const PAD_KEYS := {
 }
 
 var draft: Rules
-# Saved to its own file, so a controls edit never rewrites the house rules.
-var bindings: Bindings
+# Every seat's layout, saved to its own file so a controls edit never rewrites
+# the house rules. The controls page shows and edits one seat at a time.
+var layouts: Array[Bindings] = []
+var seat := 0
+var bindings: Bindings:
+	get: return layouts[seat]
 var page := Page.MATCH
 var index := 0
 var reset_armed := false
@@ -74,16 +78,23 @@ var listening := false
 var clicked := false
 var column := 0
 var message := ""
-# Opened from pause: only the controls page, since house rules stay fixed mid-series.
+# Opened from pause: only the opener's controls, since house rules stay fixed mid-series.
 var locked := false
 
 
-func _init(current: Rules, layout: Bindings, controls_only := false) -> void:
+func _init(current: Rules, current_layouts: Array[Bindings], opener: int, controls_only := false) -> void:
 	draft = current.duplicate()
-	bindings = layout.copy() as Bindings
+	for layout: Bindings in current_layouts:
+		layouts.append(layout.copy() as Bindings)
+	seat = opener
 	locked = controls_only
 	if locked:
 		page = Page.CONTROLS
+
+
+static func seat_rect() -> Rect2:
+	# The player picker above the action labels; each half steps one way.
+	return Rect2(150, 178, 204, 32)
 
 
 static func tab_rect(i: int) -> Rect2:
@@ -201,6 +212,9 @@ func feed(event: InputEvent) -> Action:
 				if tab_rect(i).has_point(point):
 					_turn_to(i as Page)
 					return Action.EDIT
+			if page == Page.CONTROLS and seat_rect().has_point(point):
+				_pick_seat(-1 if point.x < seat_rect().get_center().x else 1)
+				return Action.EDIT
 			if page == Page.CONTROLS:
 				return _listen_at(point)
 			for i: int in count():
@@ -230,12 +244,22 @@ func feed(event: InputEvent) -> Action:
 			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
 		KEY_DOWN, KEY_S, KEY_UP, KEY_W:
 			index = posmod(index + (1 if key in [KEY_DOWN, KEY_S] else -1), count())
-		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D when page != Page.CONTROLS:
+		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D when page == Page.CONTROLS:
+			_pick_seat(1 if key in [KEY_RIGHT, KEY_D] else -1)
+		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
 			_adjust(1 if key in [KEY_RIGHT, KEY_D] else -1)
 		KEY_SPACE when page == Page.CONTROLS:
 			editing = true
 		_: return Action.NONE
 	return Action.EDIT
+
+
+func _pick_seat(step: int) -> void:
+	# Mid-series the editor belongs to the player who opened it.
+	if locked:
+		message = "ONLY YOUR OWN CONTROLS MID-SHIFT"
+		return
+	seat = posmod(seat + step, layouts.size())
 
 
 func _turn_to(next: Page) -> void:
@@ -359,8 +383,10 @@ func _controls_hint() -> String:
 	if editing:
 		return "A/Enter bind   X/Del clear   B/Esc done   Start save"
 	if reset_armed:
-		return "Press reset again for default controls. Other pages keep theirs."
-	return "Space/Y or click a slot to edit. Right-click clears a slot."
+		return "Press reset again for P%d default controls. Others keep theirs." % (seat + 1)
+	if locked:
+		return "Space/Y or click a slot to edit. Right-click clears a slot."
+	return "Left/Right picks a player. Space/Y or click a slot to edit."
 
 
 func _adjust(direction: int) -> void:

@@ -42,6 +42,9 @@ func _run() -> void:
 	_custom_controls()
 	_pause_controls()
 	_controls_storage()
+	_seat_controls()
+	_shuffle_controls()
+	_late_join_controls()
 	_inverted_match()
 	_aim_and_fire()
 	_off_axis()
@@ -388,6 +391,11 @@ func _custom_controls() -> void:
 	_key(KEY_UP)
 	if screen.listening or screen.binding(2, 0) != KEY_UP or screen.binding(3, 0) != KEY_S:
 		_fail("The next key press must replace only the selected slot")
+	_key(KEY_ESCAPE) # Out of edit mode to reach the player picker
+	_key(KEY_RIGHT) # P2, who will play on pad 4
+	_key(KEY_SPACE)
+	if screen.seat != 1 or screen.binding(2, 0) != KEY_W:
+		_fail("Right outside edit mode must show P2's own layout")
 	for i: int in 3:
 		_key(KEY_RIGHT) # First pad slot
 	_pad(4, JOY_BUTTON_A) # Listen
@@ -408,11 +416,14 @@ func _custom_controls() -> void:
 	_fresh_game(path)
 	_key(KEY_TAB) # A mode change rewrites the preset
 	_fresh_game(path)
-	var table := game.controls.bindings
+	var table := game.controls.seats[0].layout
 	if table.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or table.bits(Bindings.Side.DESK, KEY_W):
 		_fail("A saved keyboard binding must survive a restart and a mode change")
+	table = game.controls.seats[1].layout
 	if table.bits(Bindings.Side.PAD, JOY_BUTTON_RIGHT_SHOULDER) != Controls.JUMP or table.bits(Bindings.Side.PAD, JOY_BUTTON_A):
 		_fail("A saved pad binding must survive a restart and a mode change")
+	if not table.bits(Bindings.Side.DESK, KEY_W) or not game.controls.seats[0].layout.bits(Bindings.Side.PAD, JOY_BUTTON_A):
+		_fail("Each player's edits must stay in their own layout")
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A) # Menu Join stays on A
@@ -472,7 +483,7 @@ func _custom_controls() -> void:
 	if game.settings != screen or screen.editing:
 		_fail("In edit mode the Esc keycap must read and act as Done")
 	_click(Settings.CANCEL.get_center())
-	table = game.controls.bindings
+	table = game.controls.seats[0].layout
 	if game.settings or table.bits(Bindings.Side.DESK, Bindings.MOUSE | MOUSE_BUTTON_LEFT) != Controls.ATTACK:
 		_fail("Cancel must discard unsaved bindings")
 	if table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
@@ -500,7 +511,7 @@ func _custom_controls() -> void:
 	if screen.listening or screen.binding(1, 4) != JOY_BUTTON_B or screen.binding(5, 3) != Bindings.NONE:
 		_fail("Pad B must bind like any other button and move off Dash")
 	_pad(4, JOY_BUTTON_START)
-	table = game.controls.bindings
+	table = game.controls.seats[1].layout
 	if game.settings or table.bits(Bindings.Side.PAD, JOY_BUTTON_B) != Controls.RIGHT:
 		_fail("Start in edit mode must save and close")
 
@@ -517,9 +528,10 @@ func _custom_controls() -> void:
 	_key(KEY_R)
 	_key(KEY_ENTER)
 	_fresh_game(path)
-	table = game.controls.bindings
-	if not table.matches(Bindings.new()) or game.rules.ammo != 4:
+	if not game.controls.seats[0].layout.matches(Bindings.new()) or game.rules.ammo != 4:
 		_fail("Resetting controls must restore default bindings and keep the house rules")
+	if game.controls.seats[1].layout.bits(Bindings.Side.PAD, JOY_BUTTON_B) != Controls.RIGHT:
+		_fail("Resetting P1's controls must leave P2's layout alone")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test controls")
 
@@ -561,7 +573,7 @@ func _pause_controls() -> void:
 	if game.settings or not game.paused or game.series != bout:
 		_fail("Saving controls must return to the same paused series")
 		return
-	if game.controls.bindings.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or not FileAccess.file_exists(_controls_file(path)):
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or not FileAccess.file_exists(_controls_file(path)):
 		_fail("Controls saved from pause must apply and persist")
 	if FileAccess.file_exists(path):
 		_fail("A save from pause must not write the house rules")
@@ -628,27 +640,183 @@ func _controls_storage() -> void:
 	garbage.store_string("[[[ not a config")
 	garbage.close()
 	_fresh_game(path)
-	if game.rules.ammo != 3 or not game.controls.bindings.matches(Bindings.new()):
+	if game.rules.ammo != 3 or not game.controls.seats[0].layout.matches(Bindings.new()):
 		_fail("A broken controls file must not cost the house rules or leave odd bindings")
 	if game.notice != "BAD CONTROLS FILE / USING DEFAULTS":
 		_fail("A broken controls file needs its own notice, got '%s'" % game.notice)
 
 	# One bad row only resets itself.
-	var layout := Bindings.new()
-	layout.bind(Bindings.Side.DESK, 2, 0, KEY_UP)
-	layout.save_to(keys)
+	var layouts := game.controls.layouts()
+	layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	Controls.save_layouts(keys, layouts)
 	var tampered := ConfigFile.new()
 	tampered.load(keys)
-	tampered.set_value("layout", "dash_keys", "oops")
+	tampered.set_value("p1", "dash_keys", "oops")
 	tampered.save(keys)
 	_fresh_game(path)
-	var table := game.controls.bindings
+	var table := game.controls.seats[0].layout
 	if table.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
 		_fail("A bad row must fall back alone and keep the rest of the file")
 	if game.notice != "SOME CONTROLS RESET TO DEFAULT" or game.rules.ammo != 3:
 		_fail("A repaired controls file must say so and keep the house rules")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _seat_controls() -> void:
+	# In the lobby the editor opens on the opener's seat, joining them first if needed.
+	_fresh_game()
+	_pad(4, JOY_BUTTON_A)
+	_pad(5, JOY_BUTTON_A)
+	_key(KEY_O)
+	var screen := game.settings
+	if not screen or game.controls.seat_of(Controls.WASD) != 2 or screen.seat != 2:
+		_fail("Opening Settings unseated must join like F and edit that new seat")
+		return
+	_key(KEY_ESCAPE)
+	if game.settings or game.controls.seat_of(Controls.WASD) != 2:
+		_fail("Cancelling must keep the player who joined by opening Settings")
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
+	screen = game.settings
+	if not screen or screen.seat != 1 or game.controls.seat_of(5) != 1:
+		_fail("A seated pad must open on its own layout")
+		return
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+	_pad(5, JOY_BUTTON_DPAD_RIGHT)
+	_key(KEY_LEFT)
+	_key(KEY_LEFT)
+	if screen.seat != 0:
+		_fail("Left and Right must step through the players in the lobby")
+	_click(Settings.seat_rect().position + Vector2(20, 16))
+	if screen.seat != 3:
+		_fail("The picker's left half must step back, wrapping to P4")
+	_click(Settings.seat_rect().end - Vector2(20, 16))
+	if screen.seat != 0:
+		_fail("The picker's right half must step forward")
+	screen.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_RIGHT)
+	_key(KEY_R)
+	_key(KEY_R)
+	_key(KEY_ESCAPE)
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+		_fail("Cancel must discard edits to every player, not just the one shown")
+
+	# A full lobby has nowhere to join, so the editor opens on the selected card.
+	_pad(6, JOY_BUTTON_A)
+	_pad(7, JOY_BUTTON_LEFT_SHOULDER)
+	screen = game.settings
+	if not screen or game.controls.seat_of(7) != -1 or screen.seat != game.controls.cursor:
+		_fail("With every seat taken, Settings must open on the selected card without joining")
+	_key(KEY_ESCAPE)
+
+
+func _shuffle_controls() -> void:
+	# A team shuffle carries each layout with its player and saves the file at once.
+	var path := "user://test-shuffle-%d.cfg" % OS.get_process_id()
+	var keys := _controls_file(path)
+	_fresh_game(path)
+	_key(KEY_F)
+	for pad: int in [4, 5, 6]:
+		_pad(pad, JOY_BUTTON_A)
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls
+	_pad(5, JOY_BUTTON_Y) # Edit
+	_pad(5, JOY_BUTTON_DPAD_DOWN)
+	_pad(5, JOY_BUTTON_DPAD_DOWN) # Jump
+	for i: int in 3:
+		_pad(5, JOY_BUTTON_DPAD_RIGHT) # First pad slot
+	_pad(5, JOY_BUTTON_A)
+	_pad(5, JOY_BUTTON_Y) # Y jumps for P3
+	_pad(5, JOY_BUTTON_START) # Save
+	var mine := game.controls.layout_of(5)
+	if game.settings or game.controls.seat_of(5) != 2 or not mine or mine.bits(Bindings.Side.PAD, JOY_BUTTON_Y) != Controls.JUMP:
+		_fail("Pad 5 must save its own jump on Y as P3")
+		return
+	_key(KEY_T)
+	var seat := game.controls.seat_of(5)
+	if seat == 2 or game.controls.layout_of(5) != mine:
+		_fail("The shuffle must move pad 5 and its layout together")
+	var saved := Controls.load_layouts(keys)
+	if saved.size() != 4 or not saved[seat].matches(mine) or saved[2].bits(Bindings.Side.PAD, JOY_BUTTON_Y):
+		_fail("The shuffle must save each layout under its new seat straight away")
+
+	# A controls file the game refused stays untouched until a Settings save.
+	var garbage := FileAccess.open(keys, FileAccess.WRITE)
+	garbage.store_string("[[[ not a config")
+	garbage.close()
+	var before := FileAccess.get_file_as_bytes(keys)
+	_fresh_game(path)
+	_key(KEY_F)
+	for pad: int in [4, 5, 6]:
+		_pad(pad, JOY_BUTTON_A)
+	game.controls.seats[1].layout.bind(Bindings.Side.PAD, 2, 0, JOY_BUTTON_Y)
+	_key(KEY_T)
+	if FileAccess.get_file_as_bytes(keys) != before:
+		_fail("A shuffle must not overwrite a controls file that failed to load")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _late_join_controls() -> void:
+	# Mid-series the editor belongs to its opener's seat. A late joiner takes a CPU in
+	# pause and then edits their own layout; a pad back under a new id does the same.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+	if game.settings or game.notice != "TAKE A SEAT TO REBIND":
+		_fail("An unseated pad in pause must be told to take a seat, not open the editor")
+	_pad(9, JOY_BUTTON_DPAD_RIGHT) # Select the CPU
+	_pad(9, JOY_BUTTON_A)
+	if game.controls.seat_of(9) != 1:
+		_fail("A new pad must be able to take the CPU fighter in pause")
+		return
+	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+	var screen := game.settings
+	if not screen or not screen.locked or screen.seat != 1:
+		_fail("The late joiner's editor must open locked on their own seat")
+		return
+	_pad(9, JOY_BUTTON_DPAD_LEFT)
+	if screen.seat != 1 or screen.message.is_empty():
+		_fail("The picker must stay on the opener's seat mid-series")
+	_pad(9, JOY_BUTTON_Y)
+	_pad(9, JOY_BUTTON_DPAD_DOWN)
+	_pad(9, JOY_BUTTON_DPAD_DOWN)
+	for i: int in 3:
+		_pad(9, JOY_BUTTON_DPAD_RIGHT)
+	_pad(9, JOY_BUTTON_A)
+	_pad(9, JOY_BUTTON_RIGHT_SHOULDER)
+	_pad(9, JOY_BUTTON_START)
+	if game.settings or game.controls.seats[1].layout.bits(Bindings.Side.PAD, JOY_BUTTON_RIGHT_SHOULDER) != Controls.JUMP:
+		_fail("The late joiner's new jump must save into their seat")
+	if not game.controls.seats[0].layout.matches(Bindings.new()):
+		_fail("A late joiner's edit must leave P1's layout alone")
+	var mine := game.controls.seats[1].layout
+	game._pad_changed(9, false)
+	if not game.paused or game.controls.seats[1].source != Controls.CPU:
+		_fail("A lost pad must hand its fighter to the CPU")
+	_pad(13, JOY_BUTTON_A)
+	if game.controls.seat_of(13) != 1 or game.controls.layout_of(13) != mine:
+		_fail("A pad back under a new id must take its old seat and layout")
+	_pad(13, JOY_BUTTON_LEFT_SHOULDER)
+	if not game.settings or game.settings.seat != 1:
+		_fail("The returning player must be able to edit their own layout")
+	_key(KEY_ESCAPE)
+	if game.controls.guide_seat() != 1:
+		_fail("The pause guide must show the player who just used the editor")
+	_key(KEY_D)
+	if game.controls.guide_seat() != 0:
+		_fail("A key from the keyboard player must bring back their guide")
+	_key(KEY_ENTER) # Resume
+	_ticks(30)
+	_pad(13, JOY_BUTTON_START)
+	if not game.paused or game.controls.guide_seat() != 1:
+		_fail("The pause guide must show the player who paused")
 
 
 func _dash_releases() -> void:
@@ -719,6 +887,7 @@ func _close_fan() -> void:
 
 func _inverted_match() -> void:
 	_fresh_game()
+	_key(KEY_F) # P1 first: opening Settings seats pad 3 as P2
 	_pad(3, JOY_BUTTON_LEFT_SHOULDER)
 	_key(KEY_TAB)
 	for row: int in 4:
@@ -731,7 +900,6 @@ func _inverted_match() -> void:
 		_pad(3, JOY_BUTTON_DPAD_DOWN)
 	_key(KEY_RIGHT)
 	_key(KEY_ENTER)
-	_key(KEY_F)
 	for id: int in [3, 8, 9]:
 		_pad(id, JOY_BUTTON_A)
 	game.next_seed = 108

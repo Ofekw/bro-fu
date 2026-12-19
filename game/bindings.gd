@@ -1,6 +1,7 @@
 extends RefCounted
 
-# Gameplay bindings for the keyboard and mouse pilot and for every gamepad.
+# One player's gameplay bindings: a keyboard and mouse half and a gamepad half.
+# Each seat keeps its own, used by whichever device pilots it.
 # Menu commands keep fixed keys, so a rebind can never strand anyone in the lobby.
 
 enum Side { DESK, PAD }
@@ -44,12 +45,13 @@ const PAD_NAMES := {
 	JOY_BUTTON_PADDLE3: "PADDLE 3", JOY_BUTTON_PADDLE4: "PADDLE 4", JOY_BUTTON_TOUCHPAD: "TOUCHPAD",
 }
 
-# Saved as user://controls.cfg, apart from the house rules.
-const VERSION := 1
+# Saved as user://controls.cfg, apart from the house rules, one section per seat.
+const VERSION := 2
+const SECTIONS := ["p1", "p2", "p3", "p4"]
 
 # table[side][row] holds SLOTS[side] codes, NONE for an empty slot.
 var table: Array = []
-# Entries the last read_from had to drop or replace.
+# Entries the last read had to drop or replace.
 var repairs := 0
 var _lookup: Array[Dictionary] = [{}, {}]
 
@@ -113,27 +115,20 @@ func clear(side: int, row: int, slot: int) -> void:
 	_index()
 
 
-func save_to(path: String) -> Error:
-	var file := ConfigFile.new()
-	file.set_value("controls", "version", VERSION)
+func write(file: ConfigFile, section: String) -> void:
 	for side: int in SLOTS.size():
 		for row: int in IDS.size():
-			file.set_value("layout", _entry(side, row), table[side][row])
-	return file.save(path)
+			file.set_value(section, _entry(side, row), table[side][row])
 
 
-func read_from(path: String) -> Error:
+func read(file: ConfigFile, section: String) -> void:
 	# Keep whatever is sound. A bad entry falls back on its own and counts as a repair:
 	# a broken row takes its defaults, a stray, reserved or repeated input is dropped,
-	# and a short row is padded. Only an unreadable file or version is refused.
-	var file := ConfigFile.new()
-	var result := file.load(path)
-	if result != OK:
-		return result
-	var version: Variant = file.get_value("controls", "version", VERSION)
-	if not version is int or version != VERSION:
-		return ERR_FILE_UNRECOGNIZED
+	# and a short row is padded. A missing section is a player who never rebound.
 	repairs = 0
+	if not file.has_section(section):
+		reset()
+		return
 	var loaded := []
 	for side: int in SLOTS.size():
 		var seen := {}
@@ -143,7 +138,7 @@ func read_from(path: String) -> Error:
 			var slots := []
 			slots.resize(SLOTS[side])
 			slots.fill(NONE)
-			var saved: Variant = file.get_value("layout", _entry(side, row)) if file.has_section_key("layout", _entry(side, row)) else null
+			var saved: Variant = file.get_value(section, _entry(side, row)) if file.has_section_key(section, _entry(side, row)) else null
 			if not saved is Array:
 				repairs += 1
 				broken.append(row)
@@ -169,7 +164,6 @@ func read_from(path: String) -> Error:
 		loaded.append(rows)
 	table = loaded
 	_index()
-	return OK
 
 
 static func _entry(side: int, row: int) -> String:

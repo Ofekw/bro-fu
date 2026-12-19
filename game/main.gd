@@ -30,6 +30,9 @@ var hud: Hud
 var _sound: Sound
 var _start_guard := 0.0
 var _preset_rejected := false
+# Like the preset: only a Settings save may replace a controls file that failed to load.
+var _controls_rejected := false
+var _layouts_moved := false
 
 
 func _ready() -> void:
@@ -40,15 +43,16 @@ func _ready() -> void:
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
 	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
-		var layout := Bindings.new()
-		var error := layout.read_from(controls_path)
-		if error != OK:
-			push_warning("Could not read controls: " + error_string(error))
+		var loaded := Controls.load_layouts(controls_path)
+		if loaded.is_empty():
+			_controls_rejected = true
+			push_warning("Could not read controls: " + controls_path)
 			_note("BAD CONTROLS FILE / USING DEFAULTS")
 		else:
-			controls.rebind(layout)
-			if layout.repairs:
+			controls.rebind(loaded)
+			if loaded.any(func(layout: Bindings) -> bool: return layout.repairs > 0):
 				_note("SOME CONTROLS RESET TO DEFAULT")
+	controls.layouts_moved.connect(func() -> void: _layouts_moved = true)
 	Input.joy_connection_changed.connect(_pad_changed)
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
@@ -72,8 +76,11 @@ func _input(event: InputEvent) -> void:
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		controls.pointer = event.position
 		cue = _menu_click(event.position)
+		controls.note_press(Controls.WASD)
 	else:
 		cue = controls.feed(event, series == null, paused)
+	if _layouts_moved:
+		_save_moved_layouts()
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
 	if cue == Controls.Cue.BACK and controls.leave_guard > 0.0:
@@ -87,8 +94,7 @@ func _input(event: InputEvent) -> void:
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
 		Controls.Cue.SETTINGS:
-			settings = Settings.new(rules, controls.bindings, paused)
-			notice_time = 0.0
+			_open_settings(_device_of(event))
 		Controls.Cue.MODE:
 			_select_mode((int(mode) + 1) % Series.Mode.size() as Series.Mode)
 		Controls.Cue.START:
@@ -165,6 +171,41 @@ func _select_mode(selected: Series.Mode) -> void:
 			_note("MODE CHANGED / NOT SAVED")
 
 
+func _open_settings(device: int) -> void:
+	# The editor opens on the opener's own seat. In the lobby, opening it is a sign of
+	# wanting to play, so an unseated device joins first, as Join would seat it.
+	notice_time = 0.0
+	var seat := controls.seat_of(device)
+	if seat < 0 and paused:
+		_note("TAKE A SEAT TO REBIND")
+		return
+	if seat < 0 and controls.claim(device, true) == Controls.Cue.JOIN:
+		seat = controls.seat_of(device)
+		if _sound:
+			_sound.sound(&"in")
+	if seat < 0:
+		seat = controls.cursor
+	settings = Settings.new(rules, controls.layouts(), seat, paused)
+
+
+func _save_moved_layouts() -> void:
+	# A shuffle moved layouts with their players. Keep the file in step, unless it is
+	# a rejected file that only a Settings save may replace.
+	_layouts_moved = false
+	if controls_path.is_empty() or _controls_rejected:
+		return
+	var error := Controls.save_layouts(controls_path, controls.layouts())
+	if error != OK:
+		push_warning("Could not save moved controls: " + error_string(error))
+		_note("TEAMS CHANGED / CONTROLS NOT SAVED")
+
+
+static func _device_of(event: InputEvent) -> int:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		return event.device
+	return Controls.WASD
+
+
 func _settings_input(event: InputEvent) -> void:
 	# Track physical releases and trigger latches behind the modal, never joins.
 	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
@@ -187,12 +228,13 @@ func _settings_input(event: InputEvent) -> void:
 				_preset_rejected = false
 			rules = settings.draft
 		if not controls_path.is_empty():
-			var error := settings.bindings.save_to(controls_path)
+			var error := Controls.save_layouts(controls_path, settings.layouts)
 			if error != OK:
 				push_warning("Could not save controls: " + error_string(error))
 				_note("SAVE FAILED / RETRY OR CANCEL")
 				return
-		controls.rebind(settings.bindings)
+			_controls_rejected = false
+		controls.rebind(settings.layouts)
 		_note("SETTINGS SAVED")
 	if action != Settings.Action.EDIT:
 		settings = null

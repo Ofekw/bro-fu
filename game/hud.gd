@@ -193,6 +193,13 @@ func _house_rules() -> void:
 func _binding_table() -> void:
 	var desk := (Settings.cell_rect(0, 0).position.x + Settings.cell_rect(0, 2).end.x) * 0.5
 	var pad := (Settings.cell_rect(0, 3).position.x + Settings.cell_rect(0, 4).end.x) * 0.5
+	var picker := Settings.seat_rect()
+	var over := picker.has_point(controls.pointer) and not settings.locked
+	box(picker.position.x, picker.position.y, picker.size.x, picker.size.y, STEEL if over else INK)
+	var arrows := RIM if settings.locked else PAPER
+	text("<", picker.position.x + 14, picker.position.y + 9, 2, arrows)
+	text(">", picker.end.x - 22, picker.position.y + 9, 2, arrows)
+	text("P%d CONTROLS" % (settings.seat + 1), picker.get_center().x, picker.position.y + 9, 2, PAINT[settings.seat], MID)
 	text("KEYS + MOUSE", desk, 190, 2, MUTED, MID)
 	text("GAMEPAD", pad, 190, 2, MUTED, MID)
 	for row: int in settings.count():
@@ -484,14 +491,19 @@ func _controls() -> void:
 	var pad_move := "D-PAD"
 	if _shown(pad, 0) != "LEFT" or _shown(pad, 1) != "RIGHT":
 		pad_move = _shown(pad, 0) + "/" + _shown(pad, 1)
+	# Each player keeps their own layout; the guide shows whoever pressed something last.
+	var reader := controls.guide_seat()
 	var keys := [
-		["INPUT", "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
+		["P%d KEYS" % (reader + 1), "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
 		["KB+MOUSE", _shown(desk, 0) + " / " + _shown(desk, 1), _shown(desk, 2), _shown(desk, 3), "MOUSE", _shown(desk, 4), _shown(desk, 5)],
 		["GAMEPAD", "LS / " + pad_move, _shown(pad, 2), _shown(pad, 3), "RIGHT STICK", _shown(pad, 4), _shown(pad, 5)],
 	]
 	for row: int in keys.size():
 		for col: int in columns.size():
-			text(keys[row][col], columns[col], 482 + row * 23, 2, MUTED if row == 0 else GOLD if col == 6 else PAPER, MID)
+			var ink: Color = MUTED if row == 0 else GOLD if col == 6 else PAPER
+			if row == 0 and col == 0:
+				ink = PAINT[reader]
+			text(keys[row][col], columns[col], 482 + row * 23, 2, ink, MID)
 	box(149, 550, 982, 2, STEEL)
 	var ammo := "1 SHOT" if options.ammo == 1 else "%d SHOTS" % options.ammo
 	text(ammo + " EACH.  RELOAD AT BLUE CRATES OR DASH JUST BEFORE IMPACT.", 640, 562, 2, MINT, MID)
@@ -503,7 +515,7 @@ func _shown(side: int, row: int) -> String:
 	# The live bindings for one action, short enough for the guide's columns.
 	var names: Array[String] = []
 	for slot: int in Bindings.SLOTS[side]:
-		var input := controls.bindings.code(side, row, slot)
+		var input := controls.seats[controls.guide_seat()].layout.code(side, row, slot)
 		if input != Bindings.NONE:
 			names.append(Bindings.describe(side, input).trim_prefix("DPAD "))
 	if names.is_empty():
