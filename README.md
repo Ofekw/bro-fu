@@ -1,10 +1,12 @@
 # Bro-Fu: Night Shift
 
-One vacancy, four superheroes, no paid time off. A single-screen local PvP platform game for Windows x64, built with Godot 4.8 and typed GDScript. The pixel art, synth sounds, heroes and rooftop arenas are original and generated in the game. Expect exaggerated pixel blood and flying robot parts.
+One vacancy, four superheroes, no paid time off. A single-screen local PvP platform game for Windows x64 and the web, built with Godot 4.8 and typed GDScript. The pixel art, synth sounds, heroes and rooftop arenas are original and generated in the game. Expect exaggerated pixel blood and flying robot parts.
 
 **Five shots each. One clean hit knocks you out.** Aim independently of movement. Run off either edge or fall through the city and come back on the opposite side. Shots wrap too. Two blue caches supply ammo. One roaming special offers superhero suits, a shield or a temporary rule for the whole city.
 
 ## Clock in
+
+[Play in your browser](https://ofekw.github.io/bro-fu/) with WebAssembly and WebGL 2 enabled. Click the game to focus it and enable audio.
 
 Extract the Windows ZIP and run `Bro-Fu.exe`. **Enter / pad Start** from an empty lobby puts you straight into a duel with a CPU. For a team match, press **T / D-pad Up** to fill the other seats with CPUs, then **Enter / Start**.
 
@@ -136,6 +138,23 @@ $driver = (Resolve-Path '.\tests\drive.gd').Path
 ```
 
 ## Build and check
+
+### GitHub Pages
+
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. Check the site's visibility before publishing: Pages can be public even when the repository is private. Every push to `main` runs **Publish web game**. To republish, run that workflow manually on `main`.
+
+The `Web` preset runs without threads because Pages doesn't supply cross-origin isolation headers. To preview locally with the matching Godot export templates installed:
+
+```powershell
+New-Item -ItemType Directory -Force .\dist\web | Out-Null
+& $godot --headless --path . --import
+& $godot --headless --path . --export-release Web .\dist\web\index.html
+py -m http.server 8000 --bind 127.0.0.1 --directory .\dist\web
+```
+
+Open http://127.0.0.1:8000/ rather than opening `index.html` directly.
+
+### Windows
 
 Use the matching Godot 4.8 Windows x86_64 release template. The preset embeds game resources in the executable and excludes the test directory. Keep the [Godot license notice](https://godotengine.org/license/) with redistributed builds.
 
