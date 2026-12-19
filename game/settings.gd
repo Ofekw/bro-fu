@@ -81,14 +81,21 @@ var column := 0
 var message := ""
 # Opened from pause: only the opener's controls, since house rules stay fixed mid-series.
 var locked := false
+# The device that opened the editor. When locked it owns it: nobody else may steer
+# it or fill its slots.
+var opener_device := Controls.EMPTY
+var owner_device := Controls.EMPTY
 
 
-func _init(current: Rules, current_layouts: Array[Bindings], opener: int, controls_only := false) -> void:
+func _init(current: Rules, current_layouts: Array[Bindings], opener: int, controls_only := false,
+		device := Controls.EMPTY) -> void:
 	draft = current.duplicate()
 	for layout: Bindings in current_layouts:
 		layouts.append(layout.copy() as Bindings)
 	seat = opener
 	locked = controls_only
+	opener_device = device
+	owner_device = device if locked else Controls.EMPTY
 	if locked:
 		page = Page.CONTROLS
 
@@ -185,6 +192,8 @@ func value(row: int) -> String:
 
 
 func feed(event: InputEvent) -> Action:
+	if owner_device != Controls.EMPTY and device_of(event) != owner_device:
+		return Action.NONE
 	if listening:
 		return _listen(event)
 	var key := KEY_NONE
@@ -251,6 +260,12 @@ func feed(event: InputEvent) -> Action:
 			editing = true
 		_: return Action.NONE
 	return Action.EDIT
+
+
+static func device_of(event: InputEvent) -> int:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		return event.device
+	return Controls.WASD
 
 
 func _navigate(key: Key) -> bool:
@@ -340,13 +355,18 @@ func _listen(event: InputEvent) -> Action:
 	var side := side_of(column)
 	var press := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
 		and event.is_pressed() and not event.is_echo()
+	if event is InputEventMouseButton and press and event.button_index == MOUSE_BUTTON_LEFT:
+		var hit := _cell_at(event.position)
+		if hit.x >= 0 and hit != Vector2i(index, column):
+			message = ""
+			return _listen_at(event.position) # Clicking another slot moves the capture there.
 	var cancel := false
 	if event is InputEventKey and press:
 		cancel = Bindings.key_of(event) == KEY_ESCAPE
 	elif event is InputEventJoypadButton and press:
 		cancel = event.button_index == JOY_BUTTON_BACK
 	elif event is InputEventMouseButton and press:
-		# A left click binds only on the slot itself. Anywhere else it backs out.
+		# A left click binds only on the slot itself. Off the slots it backs out.
 		cancel = side == Bindings.Side.PAD or (event.button_index == MOUSE_BUTTON_LEFT
 			and not cell_rect(index, column).has_point(event.position))
 	if cancel:
@@ -392,10 +412,10 @@ func _controls_hint() -> String:
 		if side_of(column) == Bindings.Side.PAD:
 			return "Press a pad button or trigger for %s. Back or Esc cancels." % Bindings.NAMES[index]
 		if clicked:
-			return "Press a key or click this slot for %s. Click away or Esc cancels." % Bindings.NAMES[index]
+			return "Press a key or click this slot for %s. Click off the slots or Esc cancels." % Bindings.NAMES[index]
 		return "Press a key or mouse button for %s. Esc cancels." % Bindings.NAMES[index]
 	if editing:
-		return "A/Enter bind   X/Del/Backspace clear   B/Esc/Space done   Start save"
+		return "A/Enter bind   X/R/Del/Bksp clear   B/Y/Esc/Space done   Start save"
 	if reset_armed:
 		return "Press reset again for P%d default controls. Others keep theirs." % (seat + 1)
 	if locked:

@@ -48,6 +48,13 @@ func _run() -> void:
 	_break_ownership()
 	_open_breaks()
 	_bind_warnings()
+	_keycap_clicks_hold_nothing()
+	_focus_keeps_break_owner()
+	_failed_save_applies_nothing()
+	_keyboard_join_carries_movement()
+	_locked_editor_owner()
+	_capture_click_moves()
+	_unbound_and_double_notices()
 	_inverted_match()
 	_aim_and_fire()
 	_off_axis()
@@ -455,6 +462,7 @@ func _custom_controls() -> void:
 	# Mouse: click a slot to listen, click away to back out, click it again to bind,
 	# any other button binds anywhere, right-click clears, then cancel it all.
 	_fresh_game(path)
+	_key(KEY_F) # Seated, so the cancel below keeps P1
 	_key(KEY_O)
 	_click(Settings.tab_rect(Settings.Page.CONTROLS).get_center())
 	screen = game.settings
@@ -660,7 +668,7 @@ func _controls_storage() -> void:
 	var table := game.controls.seats[0].layout
 	if table.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
 		_fail("A bad row must fall back alone and keep the rest of the file")
-	if game.notice != "SOME CONTROLS RESET TO DEFAULT" or game.rules.ammo != 3:
+	if game.notice != "SOME CONTROLS REPAIRED" or game.rules.ammo != 3:
 		_fail("A repaired controls file must say so and keep the house rules")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -677,8 +685,14 @@ func _seat_controls() -> void:
 		_fail("Opening Settings unseated must join like F and edit that new seat")
 		return
 	_key(KEY_ESCAPE)
+	if game.settings or game.controls.seat_of(Controls.WASD) != -1 or game.controls.lineup() != [0, 1]:
+		_fail("Cancelling must hand back the seat that opening Settings took")
+	if game.controls.cursor != 2:
+		_fail("Cancelling must put the selection back where it was")
+	_key(KEY_O)
+	_key(KEY_ENTER)
 	if game.settings or game.controls.seat_of(Controls.WASD) != 2:
-		_fail("Cancelling must keep the player who joined by opening Settings")
+		_fail("Saving must keep the player who joined by opening Settings")
 	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
 	screen = game.settings
 	if not screen or screen.seat != 1 or game.controls.seat_of(5) != 1:
@@ -711,6 +725,24 @@ func _seat_controls() -> void:
 	if not screen or game.controls.seat_of(7) != -1 or screen.seat != game.controls.cursor:
 		_fail("With every seat taken, Settings must open on the selected card without joining")
 	_key(KEY_ESCAPE)
+
+	# Opening Settings never takes a CPU; that stays a deliberate Join.
+	_fresh_game()
+	_pad(4, JOY_BUTTON_A)
+	for i: int in 3:
+		_key(KEY_C)
+	_pad(4, JOY_BUTTON_DPAD_RIGHT) # A CPU card
+	var cpu_card := game.controls.cursor
+	_key(KEY_O)
+	if not game.settings or game.controls.seat_of(Controls.WASD) != -1:
+		_fail("Opening Settings must not take over a CPU")
+		return
+	if game.settings.seat != cpu_card or game.notice != "NO OPEN SEAT  /  F OR PAD A TAKES A CPU":
+		_fail("With only CPU seats open, say how to take one, got '%s'" % game.notice)
+	_key(KEY_ESCAPE)
+	for seat: int in [1, 2, 3]:
+		if game.controls.seats[seat].source != Controls.CPU:
+			_fail("Cancelling must leave the CPUs in place")
 
 
 func _shuffle_controls() -> void:
@@ -809,7 +841,7 @@ func _late_join_controls() -> void:
 	_pad(13, JOY_BUTTON_LEFT_SHOULDER)
 	if not game.settings or game.settings.seat != 1:
 		_fail("The returning player must be able to edit their own layout")
-	_key(KEY_ESCAPE)
+	_pad(13, JOY_BUTTON_B) # Their editor, so they close it
 	if game.controls.guide_seat() != 1:
 		_fail("The pause guide must show the player who just used the editor")
 	_key(KEY_D)
@@ -966,6 +998,177 @@ func _bind_warnings() -> void:
 	_pad(4, JOY_BUTTON_BACK)
 	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
+
+
+func _layouts_with(side: int, row: int, input: int) -> Array[Bindings]:
+	var layouts := game.controls.layouts()
+	for layout: Bindings in layouts:
+		layout.bind(side, row, 0, input)
+	return layouts
+
+
+func _keycap_clicks_hold_nothing() -> void:
+	# A click on an on-screen key never sends a release, so it must not hold a binding.
+	_fresh_game()
+	game.next_seed = 108
+	game.controls.rebind(_layouts_with(Bindings.Side.DESK, 0, KEY_G)) # G is Move Left
+	_click(Hud.KEYPAD[KEY_G].get_center()) # Unseated: nothing to leave
+	_key(KEY_F)
+	if game.controls.seats[0].source != Controls.WASD or game.controls.seats[0].held:
+		_fail("A clicked G keycap must not carry G as held movement into a seat")
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_click(Hud.KEYPAD[KEY_G].get_center()) # Hidden during the guard
+	if game.controls.seats[0].source != Controls.WASD:
+		_fail("A hidden Yield keycap must not take a click")
+	_ticks(30)
+	_key(KEY_ENTER)
+	_ticks(2)
+	if game.paused or game.controls.seats[0].held:
+		_fail("Resuming after a keycap click must leave nothing held, held=%d" % game.controls.seats[0].held)
+
+
+func _focus_keeps_break_owner() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_pad(4, JOY_BUTTON_START)
+	game._notification(Main.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if not game.paused or game.pause_owner != 4:
+		_fail("Losing focus during a break must keep its owner, got %d" % game.pause_owner)
+	_ticks(30)
+	_key(KEY_ENTER)
+	if not game.paused:
+		_fail("After a focus loss, only the owner may still resume")
+
+
+func _failed_save_applies_nothing() -> void:
+	var path := "user://test-failsave-%d.cfg" % OS.get_process_id()
+	# Controls can't be written: nothing is saved or applied, and Cancel undoes it all.
+	_fresh_game(path)
+	game.controls_path = "user://no-such-folder-%d/controls.cfg" % OS.get_process_id()
+	_key(KEY_O)
+	game.settings.draft.ammo = 7
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_ENTER)
+	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or game.rules.ammo == 7 or FileAccess.file_exists(path):
+		_fail("A failed controls save must not save or apply the house rules")
+	_key(KEY_ESCAPE)
+	if game.settings or game.rules.ammo == 7 or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+		_fail("Cancelling a failed save must leave rules and controls as they were")
+
+	# House rules can't be written: the controls file goes back to what was live.
+	_fresh_game("user://no-such-folder-%d/rules.cfg" % OS.get_process_id())
+	game.controls_path = _controls_file(path)
+	_key(KEY_O)
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_ENTER)
+	var on_disk := Controls.load_layouts(game.controls_path)
+	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or on_disk.is_empty() or not on_disk[0].matches(Bindings.new()):
+		_fail("A failed rules save must put the old controls back on disk")
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+		_fail("A failed rules save must not apply the new controls")
+	_key(KEY_ESCAPE)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_controls_file(path)))
+
+
+func _keyboard_join_carries_movement() -> void:
+	_fresh_game()
+	_press(KEY_D, true)
+	_key(KEY_F)
+	var seat := game.controls.seat_of(Controls.WASD)
+	if seat < 0 or game.controls.seats[seat].held != Controls.RIGHT:
+		_fail("Movement held on the keyboard while joining must carry into the seat")
+	_press(KEY_D, false)
+	if game.controls.seats[seat].held:
+		_fail("Letting go of carried keyboard movement must stop it")
+
+
+func _locked_editor_owner() -> void:
+	# Mid-series an editor belongs to whoever opened it; other devices can't steer it.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_pad(4, JOY_BUTTON_START)
+	_ticks(30)
+	_key(KEY_O)
+	var screen := game.settings
+	if not screen or screen.owner_device != Controls.WASD:
+		_fail("The keyboard must own the editor it opened in pause")
+		return
+	_pad(4, JOY_BUTTON_Y)
+	_pad(4, JOY_BUTTON_A)
+	_pad(4, JOY_BUTTON_RIGHT_SHOULDER)
+	_pad(4, JOY_BUTTON_START)
+	if game.settings != screen or screen.editing or screen.listening:
+		_fail("Another player's pad must not steer, fill or save someone's editor")
+	_key(KEY_SPACE)
+	_key(KEY_ENTER)
+	_pad(4, JOY_BUTTON_Y)
+	if not screen.listening or screen.bindings.code(Bindings.Side.DESK, 0, 0) != KEY_A:
+		_fail("Another player's press must not land in an open capture")
+	_key(KEY_J)
+	if screen.bindings.code(Bindings.Side.DESK, 0, 0) != KEY_J:
+		_fail("The opener must still bind as usual")
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	if game.settings:
+		_fail("The opener must be able to close the editor")
+	_pad(4, JOY_BUTTON_LEFT_SHOULDER)
+	if not game.settings or game.settings.owner_device != 4:
+		_fail("A pad opens an editor it owns")
+		return
+	game._pad_changed(4, false)
+	if game.settings:
+		_fail("An editor whose owner's pad is lost must close, or nobody could")
+
+
+func _capture_click_moves() -> void:
+	_fresh_game()
+	_key(KEY_O)
+	_key(KEY_Q) # Controls
+	var screen := game.settings
+	_click(Settings.cell_rect(2, 0).get_center())
+	_click(Settings.cell_rect(4, 1).get_center())
+	if not screen.listening or screen.index != 4 or screen.column != 1:
+		_fail("Clicking another slot during a capture must move the capture there")
+	_click(Vector2(20, 20))
+	if screen.listening:
+		_fail("Clicking off the slots must still cancel a capture")
+	_key(KEY_ESCAPE)
+
+
+func _unbound_and_double_notices() -> void:
+	_fresh_game()
+	_key(KEY_F)
+	_key(KEY_O)
+	game.settings.layouts[0].clear(Bindings.Side.DESK, 2, 0)
+	_key(KEY_ENTER)
+	if game.notice != "SETTINGS SAVED / P1 HAS NO KEY FOR JUMP":
+		_fail("Saving a layout with an action left unbound must say so, got '%s'" % game.notice)
+	_key(KEY_O)
+	_key(KEY_ENTER)
+	if game.notice != "SETTINGS SAVED":
+		_fail("A layout left alone must not be warned about again, got '%s'" % game.notice)
+
+	var path := "user://test-double-%d.cfg" % OS.get_process_id()
+	for file: String in [path, _controls_file(path)]:
+		var garbage := FileAccess.open(file, FileAccess.WRITE)
+		garbage.store_string("[[[ not a config")
+		garbage.close()
+	_fresh_game(path)
+	if game.notice != "BAD SETTINGS AND CONTROLS FILES / USING DEFAULTS":
+		_fail("Two bad files need one notice naming both, got '%s'" % game.notice)
+	for file: String in [path, _controls_file(path)]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 
 func _dash_releases() -> void:

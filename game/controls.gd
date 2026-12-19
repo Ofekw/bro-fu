@@ -158,9 +158,15 @@ func rebind(next: Array[Bindings]) -> void:
 			seat.pressed = 0
 
 
-func claim(device: int, lobby: bool) -> Cue:
-	# Take a seat the way Join does, for a device that showed it means to play.
-	return _route(device, ATTACK, lobby)
+func claim_open(device: int) -> int:
+	# Seat a lobby device that showed it means to play by opening Settings. Only an
+	# empty seat will do: a CPU is taken on purpose, with Join. The seat, or -1.
+	for offset: int in seats.size():
+		var i := (cursor + offset) % seats.size()
+		if seats[i].source == EMPTY:
+			cursor = i
+			return seat_of(device) if _route(device, ATTACK, true) == Cue.JOIN else -1
+	return -1
 
 
 static func save_layouts(path: String, layouts: Array[Bindings]) -> Error:
@@ -291,7 +297,8 @@ func complete_duel(device: int) -> void:
 		_cpu(true)
 
 
-func key_down(key: Key, lobby: bool, paused := false) -> Cue:
+func key_down(key: Key, lobby: bool, paused := false, hold := true) -> Cue:
+	# hold is false for on-screen keycaps: a click sends no release to let go with.
 	var menu := lobby or paused
 	match key:
 		KEY_ENTER, KEY_KP_ENTER: return Cue.START
@@ -303,7 +310,8 @@ func key_down(key: Key, lobby: bool, paused := false) -> Cue:
 		KEY_T when lobby: return teams(WASD)
 		KEY_C when menu: return _cpu(lobby)
 		KEY_F when menu: return _route(WASD, ATTACK, lobby)
-	_hold(WASD, key, true, menu)
+	if hold:
+		_hold(WASD, key, true, menu)
 	if menu and MENU_KEYS.has(key):
 		return _route(WASD, MENU_KEYS[key], lobby)
 	return Cue.NONE
@@ -327,7 +335,8 @@ func note_press(device: int) -> void:
 
 func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 	var cue := _feed(event, lobby, paused)
-	# Only fresh presses count, so stick drift or a wandering mouse never flip the guide.
+	# Only fresh presses count, so stick drift or mouse motion never flip the guide.
+	# Buttons and wheel notches are presses, and do.
 	var press := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
 		and event.is_pressed() and not event.is_echo()
 	if press:
@@ -480,10 +489,11 @@ func _route(device: int, bit: int, lobby: bool) -> Cue:
 				if seat.returning_source == device:
 					seat.returning_source = EMPTY
 			seats[cursor].assign(device)
+			# Movement already held carries in, from the keyboard as from a pad.
 			_keep_movement(device)
+			seats[cursor].held = _held_bits(device)
 			if device >= 0:
 				seats[cursor].pad_number = _next_pad_number()
-				seats[cursor].held = _held_bits(device)
 				seats[cursor].motion(_sticks.get(device, Vector2.ZERO), true)
 			seat_identified.emit(cursor)
 			if lobby:

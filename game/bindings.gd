@@ -110,6 +110,18 @@ func matches(other: RefCounted) -> bool:
 	return table == other.table
 
 
+func missing() -> String:
+	# The first action this layout leaves without any way to do it, or "". The left
+	# stick moves and drops on a pad, so only the pad's other actions need a button.
+	for side: int in SLOTS.size():
+		for row: int in ACTIONS.size():
+			if side == Side.PAD and ACTIONS[row] in [1, 2, 32]:
+				continue
+			if table[side][row].all(func(input: int) -> bool: return input == NONE):
+				return "NO %s FOR %s" % ["KEY" if side == Side.DESK else "PAD BUTTON", NAMES[row]]
+	return ""
+
+
 func code(side: int, row: int, slot: int) -> int:
 	return table[side][row][slot]
 
@@ -166,15 +178,21 @@ func read(file: ConfigFile, section: String) -> void:
 				repairs += 1
 				broken.append(row)
 			else:
+				var dropped := false
 				for i: int in saved.size():
 					var input: Variant = saved[i]
 					if input is int and input == NONE:
 						continue
 					if i >= SLOTS[side] or not input is int or seen.has(input) or not accepts(side, input):
 						repairs += 1
+						dropped = true
 						continue
 					slots[i] = input
 					seen[input] = true
+				# Repairs that leave nothing behind count as a broken row. A row the
+				# player cleared on purpose has nothing to drop and stays empty.
+				if dropped and slots.all(func(input: int) -> bool: return input == NONE):
+					broken.append(row)
 			rows.append(slots)
 		# Broken rows take their defaults last, minus any input the file already uses.
 		for row: int in broken:
