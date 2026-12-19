@@ -103,13 +103,14 @@ var _sticks: Dictionary[int, Vector2] = {}
 var _right_sticks: Dictionary[int, Vector2] = {}
 var bindings := Bindings.new()
 var _triggers: Dictionary[Vector2i, bool] = {}
-var _dpad_directions: Dictionary[int, int] = {}
+# Bound inputs down per device: keys and mouse buttons for WASD, buttons and triggers for pads.
+var _down: Dictionary[int, Dictionary] = {}
 
 
 func rebind(next: Bindings) -> void:
 	# A button held under the old table would never see its release.
 	if not bindings.matches(next):
-		_dpad_directions.clear()
+		_down.clear()
 		for seat: Seat in seats:
 			if seat.source != CPU:
 				seat.held = 0
@@ -230,12 +231,8 @@ func key_down(key: Key, lobby: bool, paused := false) -> Cue:
 		KEY_T when lobby: return teams(WASD)
 		KEY_C when menu: return _cpu(lobby)
 		KEY_F when menu: return _route(WASD, ATTACK, lobby)
-	var bits := bindings.bits(Bindings.Side.DESK, key)
-	if not menu:
-		return _hold(WASD, bits, true)
-	# Menus only keep bound movement held so it carries into the match.
-	_hold(WASD, bits & (LEFT | RIGHT), true)
-	if MENU_KEYS.has(key):
+	_hold(WASD, key, true, menu)
+	if menu and MENU_KEYS.has(key):
 		return _route(WASD, MENU_KEYS[key], lobby)
 	return Cue.NONE
 
@@ -246,17 +243,17 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 		var key: Key = Bindings.key_of(event)
 		if event.pressed:
 			return key_down(key, lobby, paused)
-		return _hold(WASD, bindings.bits(Bindings.Side.DESK, key), false)
+		return _hold(WASD, key, false)
 	elif event is InputEventMouseMotion:
 		pointer = event.position
 	elif event is InputEventMouseButton:
 		pointer = event.position
 		if menu and event.pressed:
 			return Cue.NONE
-		var bits := bindings.bits(Bindings.Side.DESK, Bindings.MOUSE | event.button_index)
-		if event.pressed and bits & ATTACK and not click.is_finite():
+		var input: int = Bindings.MOUSE | event.button_index
+		if event.pressed and bindings.bits(Bindings.Side.DESK, input) & ATTACK and not click.is_finite():
 			click = event.position
-		return _hold(WASD, bits, event.pressed)
+		return _hold(WASD, input, event.pressed)
 	elif event is InputEventJoypadButton:
 		var device := event.device
 		if event.pressed:
@@ -268,13 +265,10 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_LEFT_SHOULDER when menu: return Cue.SETTINGS
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
 				JOY_BUTTON_A when menu: return _route(device, ATTACK, lobby)
-		var bits := bindings.bits(Bindings.Side.PAD, event.button_index)
-		if menu and event.pressed:
-			_hold(device, bits & (LEFT | RIGHT), true)
-			if MENU_PAD.has(event.button_index):
-				return _route(device, MENU_PAD[event.button_index], lobby)
-			return Cue.NONE
-		return _hold(device, bits, event.pressed)
+		_hold(device, event.button_index, event.pressed, menu)
+		if menu and event.pressed and MENU_PAD.has(event.button_index):
+			return _route(device, MENU_PAD[event.button_index], lobby)
+		return Cue.NONE
 	elif event is InputEventJoypadMotion:
 		var device := event.device
 		match event.axis:
@@ -293,28 +287,46 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				# Latch even in menus. Crossing the pull threshold again without
 				# releasing the trigger is still the same squeeze.
 				var latch := Vector2i(device, event.axis)
-				var bits := bindings.bits(Bindings.Side.PAD, Bindings.TRIGGER | event.axis)
+				var input: int = Bindings.TRIGGER | event.axis
 				if event.axis_value < TRIGGER_RELEASE:
 					if _triggers.erase(latch):
-						_hold(device, bits, false)
+						_hold(device, input, false)
 				elif event.axis_value >= Bindings.PULL and not _triggers.has(latch):
 					_triggers[latch] = true
-					if not menu:
-						_hold(device, bits, true)
+					_hold(device, input, true, menu)
 	return Cue.NONE
 
 
-func _hold(device: int, bits: int, down: bool) -> Cue:
-	# Gameplay presses and releases through the current bindings.
-	var horizontal := bits & (LEFT | RIGHT)
-	if device >= 0 and horizontal:
-		var held: int = _dpad_directions.get(device, 0)
-		_dpad_directions[device] = held | horizontal if down else held & ~horizontal
-	if bits:
-		for seat: Seat in seats:
-			if seat.source == device:
-				seat.button(bits, down)
+func _hold(device: int, input: int, down: bool, menu := false) -> Cue:
+	# Gameplay presses and releases through the current bindings. Each bound input
+	# counts on its own, so a second input on a held action still presses, and
+	# letting go of one keeps the action while another holds it.
+	var bits := bindings.bits(_side(device), input)
+	var inputs: Dictionary = _down.get_or_add(device, {})
+	if down:
+		# Menus only keep bound movement held so it carries into the match.
+		if not bits or inputs.has(input) or (menu and not (bits & (LEFT | RIGHT))):
+			return Cue.NONE
+		inputs[input] = true
+	elif not inputs.erase(input):
+		return Cue.NONE
+	for seat: Seat in seats:
+		if seat.source == device:
+			seat.held = _held_bits(device)
+			if down:
+				seat.pressed |= bits
 	return Cue.NONE
+
+
+func _held_bits(device: int) -> int:
+	var bits := 0
+	for input: int in _down.get(device, {}):
+		bits |= bindings.bits(_side(device), input)
+	return bits
+
+
+static func _side(device: int) -> int:
+	return Bindings.Side.DESK if device == WASD else Bindings.Side.PAD
 
 
 func _route(device: int, bit: int, lobby: bool) -> Cue:
@@ -349,7 +361,7 @@ func _route(device: int, bit: int, lobby: bool) -> Cue:
 			seats[cursor].assign(device)
 			if device >= 0:
 				seats[cursor].pad_number = _next_pad_number()
-				seats[cursor].held = _dpad_directions.get(device, 0)
+				seats[cursor].held = _held_bits(device) & (LEFT | RIGHT)
 				seats[cursor].motion(_sticks.get(device, Vector2.ZERO), true)
 			seat_identified.emit(cursor)
 			if lobby:
@@ -388,7 +400,7 @@ func disconnect_pad(device: int) -> bool:
 	_right_sticks.erase(device)
 	_triggers.erase(Vector2i(device, JOY_AXIS_TRIGGER_LEFT))
 	_triggers.erase(Vector2i(device, JOY_AXIS_TRIGGER_RIGHT))
-	_dpad_directions.erase(device)
+	_down.erase(device)
 	for i: int in seats.size():
 		if seats[i].source == device:
 			cursor = i
@@ -402,7 +414,7 @@ func release_devices() -> void:
 	# A squeezed trigger stays latched until physical release or disconnection.
 	_sticks.clear()
 	_right_sticks.clear()
-	_dpad_directions.clear()
+	_down.clear()
 	pointer = Vector2.INF
 	click = Vector2.INF
 	for seat: Seat in seats:
@@ -411,6 +423,12 @@ func release_devices() -> void:
 
 
 func clear_actions() -> void:
+	# Only movement carries into the next map, so drop every other input held now.
+	for device: int in _down:
+		var inputs: Dictionary = _down[device]
+		for input: int in inputs.keys():
+			if not (bindings.bits(_side(device), input) & (LEFT | RIGHT)):
+				inputs.erase(input)
 	for seat: Seat in seats:
 		if seat.source == CPU:
 			seat.release()

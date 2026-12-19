@@ -16,6 +16,10 @@ func _initialize() -> void:
 	_check_custom_bindings()
 	_check_fixed_menus()
 	_check_rebind_release()
+	_check_shared_pad_actions()
+	_check_shared_keys()
+	_check_stale_holds()
+	_check_menu_carry()
 	quit(failures)
 
 
@@ -298,6 +302,134 @@ func _check_rebind_release() -> void:
 	inputs.rebind(same)
 	if inputs.seats[0].held != Controls.RIGHT:
 		_fail("Saving unchanged bindings must keep held movement")
+
+
+func _check_shared_pad_actions() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_button(4, JOY_BUTTON_A, true), true)
+	inputs.feed(_button(4, JOY_BUTTON_A, false), true)
+	var seat := inputs.seats[0]
+	inputs.feed(_button(4, JOY_BUTTON_X, true), false)
+	inputs.end_tick()
+	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
+	if not seat.pressed & Controls.ATTACK:
+		_fail("Squeezing RT while X holds Shoot must still fire")
+	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
+	if not seat.held & Controls.ATTACK:
+		_fail("Letting go of RT must keep Shoot held while X is down")
+	inputs.feed(_button(4, JOY_BUTTON_X, false), false)
+	if seat.held:
+		_fail("Shoot must release once X and RT are both up")
+	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
+	inputs.end_tick()
+	inputs.feed(_button(4, JOY_BUTTON_X, true), false)
+	if not seat.pressed & Controls.ATTACK:
+		_fail("Tapping X while RT holds Shoot must still fire")
+	inputs.feed(_button(4, JOY_BUTTON_X, false), false)
+	if not seat.held & Controls.ATTACK:
+		_fail("Letting go of X must keep Shoot held while RT is squeezed")
+	inputs.feed(_trigger(4, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
+	if seat.held:
+		_fail("Shoot must release once RT and X are both up")
+
+
+func _check_shared_keys() -> void:
+	var inputs := Controls.new()
+	inputs.bindings.bind(Bindings.Side.DESK, 0, 1, KEY_LEFT)
+	inputs.bindings.bind(Bindings.Side.DESK, 2, 1, KEY_UP)
+	inputs.feed(_key(KEY_F), true)
+	var seat := inputs.seats[0]
+	inputs.feed(_key(KEY_A), false)
+	inputs.feed(_key(KEY_LEFT), false)
+	inputs.feed(_key(KEY_A, false), false)
+	if seat.move_axis() != -1:
+		_fail("Letting go of A must keep moving left while Left is held")
+	inputs.feed(_key(KEY_LEFT, false), false)
+	if seat.move_axis() != 0:
+		_fail("Movement must stop once A and Left are both up")
+	inputs.feed(_key(KEY_W), false)
+	inputs.end_tick()
+	inputs.feed(_key(KEY_UP), false)
+	if seat.pressed != Controls.JUMP:
+		_fail("A second jump key must press Jump even while the first holds it")
+	inputs.feed(_key(KEY_W, false), false)
+	if seat.held != Controls.JUMP:
+		_fail("Letting go of W must not cut a jump that Up still holds")
+	inputs.feed(_key(KEY_UP, false), false)
+	inputs.end_tick()
+	inputs.feed(_key(KEY_W), false)
+	inputs.end_tick()
+	inputs.feed(_key(KEY_W), false)
+	if seat.pressed:
+		_fail("A key pressed twice without a release must press only once")
+	inputs.clear_actions()
+	inputs.feed(_key(KEY_D), false)
+	if seat.held != Controls.RIGHT:
+		_fail("A jump held through a rematch must not come back as held")
+
+
+func _check_stale_holds() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_button(6, JOY_BUTTON_A, true), true)
+	inputs.feed(_button(6, JOY_BUTTON_A, false), true)
+	var seat := inputs.seats[0]
+	inputs.feed(_button(6, JOY_BUTTON_DPAD_LEFT, true), false)
+	inputs.feed(_trigger(6, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
+	inputs.disconnect_pad(6)
+	inputs.feed(_button(6, JOY_BUTTON_X, true), false, true)
+	if seat.source != 6 or seat.held:
+		_fail("A pad that drops with inputs held must rejoin with nothing held")
+	inputs.feed(_button(6, JOY_BUTTON_DPAD_LEFT, false), false)
+	inputs.feed(_button(6, JOY_BUTTON_B, true), false)
+	if seat.held != Controls.DODGE:
+		_fail("Inputs held before a disconnect must not come back after a rejoin")
+	inputs.feed(_button(6, JOY_BUTTON_B, false), false)
+	inputs.end_tick()
+	inputs.feed(_trigger(6, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
+	inputs.feed(_button(6, JOY_BUTTON_X, true), false)
+	inputs.release_devices()
+	if seat.held:
+		_fail("Focus loss must drop every held input")
+	inputs.end_tick()
+	inputs.feed(_trigger(6, JOY_AXIS_TRIGGER_RIGHT, 0.95), false)
+	if seat.pressed or seat.held:
+		_fail("A trigger still latched after focus loss must not fire again")
+	inputs.feed(_button(6, JOY_BUTTON_A, true), false)
+	if seat.held != Controls.JUMP:
+		_fail("Inputs dropped by focus loss must not come back as held")
+	inputs.feed(_button(6, JOY_BUTTON_X, false), false)
+	inputs.feed(_trigger(6, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
+	inputs.end_tick()
+	inputs.feed(_trigger(6, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
+	if seat.pressed != Controls.ATTACK:
+		_fail("A fresh squeeze after focus loss must fire")
+
+
+func _check_menu_carry() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_key(KEY_W), true)
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_key(KEY_D), false)
+	if inputs.seats[0].held != Controls.RIGHT:
+		_fail("A jump key pressed in the lobby must not hold Jump in the match")
+	inputs.feed(_trigger(5, JOY_AXIS_TRIGGER_RIGHT, 0.9), true)
+	inputs.feed(_button(5, JOY_BUTTON_DPAD_LEFT, true), true)
+	inputs.feed(_button(5, JOY_BUTTON_A, true), true)
+	var seat := inputs.seats[1]
+	if seat.source != 5 or seat.held != Controls.LEFT:
+		_fail("A direction held in the lobby must carry into the match")
+	inputs.end_tick()
+	inputs.feed(_button(5, JOY_BUTTON_DPAD_RIGHT, true), false)
+	if seat.held != Controls.LEFT | Controls.RIGHT or seat.pressed != Controls.RIGHT:
+		_fail("A trigger squeezed in the lobby must not hold Shoot in the match")
+
+
+func _trigger(device: int, axis: JoyAxis, value: float) -> InputEventJoypadMotion:
+	var event := InputEventJoypadMotion.new()
+	event.device = device
+	event.axis = axis
+	event.axis_value = value
+	return event
 
 
 func _mouse(button: MouseButton, down: bool, at: Vector2) -> InputEventMouseButton:
