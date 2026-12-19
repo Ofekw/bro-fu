@@ -4,9 +4,12 @@ extends RefCounted
 # Each seat keeps its own, used by whichever device pilots it.
 # Menu commands keep fixed keys, so a rebind can never strand anyone in the lobby.
 
+const Ink = preload("res://game/ink.gd")
+
 enum Side { DESK, PAD }
 
 # The Controls action bits in table order: LEFT, RIGHT, JUMP, DROP, ATTACK, DODGE.
+# They must match the constants in game/controls.gd; tests/bindings.gd checks them.
 const ACTIONS := [1, 2, 4, 32, 8, 16]
 const NAMES := ["MOVE LEFT", "MOVE RIGHT", "JUMP", "DROP", "SHOOT", "DASH"]
 const IDS := ["left", "right", "jump", "drop", "shoot", "dash"]
@@ -29,10 +32,30 @@ const RESERVED := [
 	[JOY_BUTTON_START, JOY_BUTTON_BACK, JOY_BUTTON_GUIDE],
 ]
 const MOUSE_NAMES := {
-	MOUSE_BUTTON_LEFT: "MOUSE L", MOUSE_BUTTON_RIGHT: "MOUSE R", MOUSE_BUTTON_MIDDLE: "MOUSE MID",
+	MOUSE_BUTTON_LEFT: "L CLICK", MOUSE_BUTTON_RIGHT: "R CLICK", MOUSE_BUTTON_MIDDLE: "M CLICK",
 	MOUSE_BUTTON_WHEEL_UP: "WHEEL UP", MOUSE_BUTTON_WHEEL_DOWN: "WHEEL DOWN",
 	MOUSE_BUTTON_WHEEL_LEFT: "WHEEL L", MOUSE_BUTTON_WHEEL_RIGHT: "WHEEL R",
 	MOUSE_BUTTON_XBUTTON1: "MOUSE 4", MOUSE_BUTTON_XBUTTON2: "MOUSE 5",
+}
+# Names that are long, or whose mark the pixel font can't draw.
+const SHORT_KEYS := {
+	KEY_QUOTEDBL: "QUOTE", KEY_DOLLAR: "DOLLAR", KEY_PERCENT: "PCT", KEY_AMPERSAND: "AMP",
+	KEY_ASTERISK: "STAR", KEY_SEMICOLON: "SEMI", KEY_AT: "AT", KEY_BACKSLASH: "BSLASH",
+	KEY_ASCIICIRCUM: "CARET", KEY_UNDERSCORE: "UNDER", KEY_QUOTELEFT: "GRAVE",
+	KEY_BRACELEFT: "L BRACE", KEY_BRACERIGHT: "R BRACE", KEY_ASCIITILDE: "TILDE", KEY_SPACE: "SPACE",
+	KEY_BACKTAB: "BACKTAB", KEY_BACKSPACE: "BKSP", KEY_PAGEUP: "PG UP", KEY_PAGEDOWN: "PG DN",
+	KEY_META: "WIN", KEY_CAPSLOCK: "CAPS", KEY_NUMLOCK: "NUM LK", KEY_SCROLLLOCK: "SCR LK",
+	KEY_FORWARD: "FWD", KEY_REFRESH: "REFRESH", KEY_VOLUMEDOWN: "VOL-", KEY_VOLUMEMUTE: "MUTE",
+	KEY_VOLUMEUP: "VOL+", KEY_MEDIAPLAY: "PLAY", KEY_MEDIASTOP: "STOP", KEY_MEDIAPREVIOUS: "PREV",
+	KEY_MEDIANEXT: "NEXT", KEY_MEDIARECORD: "REC", KEY_HOMEPAGE: "WEB", KEY_FAVORITES: "FAVS",
+	KEY_STANDBY: "SLEEP", KEY_OPENURL: "URL", KEY_LAUNCHMAIL: "MAIL", KEY_LAUNCHMEDIA: "MEDIA",
+	KEY_LAUNCH0: "APP 0", KEY_LAUNCH1: "APP 1", KEY_LAUNCH2: "APP 2", KEY_LAUNCH3: "APP 3",
+	KEY_LAUNCH4: "APP 4", KEY_LAUNCH5: "APP 5", KEY_LAUNCH6: "APP 6", KEY_LAUNCH7: "APP 7",
+	KEY_LAUNCH8: "APP 8", KEY_LAUNCH9: "APP 9", KEY_LAUNCHA: "APP A", KEY_LAUNCHB: "APP B",
+	KEY_LAUNCHC: "APP C", KEY_LAUNCHD: "APP D", KEY_LAUNCHE: "APP E", KEY_LAUNCHF: "APP F",
+	KEY_KEYBOARD: "OSK", KEY_JIS_EISU: "EISU", KEY_JIS_KANA: "KANA", KEY_KP_MULTIPLY: "KP STAR",
+	KEY_KP_DIVIDE: "KP /", KEY_KP_SUBTRACT: "KP -", KEY_KP_ADD: "KP +", KEY_KP_PERIOD: "KP .",
+	KEY_KP_ENTER: "KP ENTER",
 }
 const PAD_NAMES := {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
@@ -215,7 +238,40 @@ static func describe(side: int, input: int) -> String:
 		return PAD_NAMES.get(input, "BUTTON %d" % input)
 	if input & MOUSE:
 		return MOUSE_NAMES.get(input & ~MOUSE, "MOUSE %d" % (input & ~MOUSE))
-	return OS.get_keycode_string(input).to_upper()
+	return key_name(input)
+
+
+static func key_name(code: int) -> String:
+	# Bindings keep the key's position, so they work on any layout, but the name
+	# is the one printed on this keyboard: an AZERTY A key reads A, not Q.
+	var label := 0
+	if DisplayServer.get_name() != "headless": # Headless has no layout and complains when asked.
+		label = DisplayServer.keyboard_get_label_from_physical(code as Key)
+	var name := _key_word(label) if label else ""
+	if name.is_empty() or not drawable(name):
+		name = _key_word(code)
+	return name if drawable(name) else "KEY"
+
+
+static func _key_word(code: int) -> String:
+	if SHORT_KEYS.has(code):
+		return SHORT_KEYS[code]
+	if code > 32 and code < 127 and drawable(char(code).to_upper()):
+		return char(code).to_upper()
+	return OS.get_keycode_string(code).to_upper()
+
+
+static func drawable(name: String) -> bool:
+	# The pixel font has capitals, digits and a few marks; anything else draws blank.
+	for letter: String in name:
+		if letter != " " and Ink.GLYPHS.find(letter) < 0:
+			return false
+	return true
+
+
+static func fit(name: String, width: int) -> String:
+	# Cut a long name with a visible mark instead of silently.
+	return name if name.length() <= width else name.left(width - 1) + "."
 
 
 func _index() -> void:

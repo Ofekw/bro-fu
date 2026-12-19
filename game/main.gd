@@ -137,9 +137,9 @@ func _input(event: InputEvent) -> void:
 			AudioServer.set_bus_mute(0, muted)
 			_note("SOUND OFF" if muted else "SOUND ON")
 		Controls.Cue.NEED_DEVICE:
-			_note("TAKE WITH UNUSED F / PAD A OR X")
+			_note("TAKE WITH UNUSED %s / PAD A OR X" % Bindings.key_name(KEY_F))
 		Controls.Cue.OCCUPIED:
-			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH G / PAD B")
+			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH %s / PAD B" % Bindings.key_name(KEY_G))
 		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
 			notice_time = 0.0
 

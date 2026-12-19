@@ -3,6 +3,7 @@ extends SceneTree
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Rules = preload("res://game/rules.gd")
+const Hud = preload("res://game/hud.gd")
 
 const DESK := Bindings.Side.DESK
 const PAD := Bindings.Side.PAD
@@ -19,7 +20,77 @@ func _initialize() -> void:
 	_check_capture()
 	_check_round_trip()
 	_check_repairs()
+	_check_labels()
+	_check_guide()
 	quit(failures)
+
+
+func _check_labels() -> void:
+	# Every input the editor accepts must get a name that the pixel font can draw
+	# and that fits a binding cell without being cut.
+	var codes := {DESK: [], PAD: []}
+	for code: int in range(1, 0x7F) + range(KEY_SPECIAL, KEY_SPECIAL + 0x200):
+		codes[DESK].append(code)
+	for button: int in range(MOUSE_BUTTON_LEFT, MOUSE_BUTTON_XBUTTON2 + 1):
+		codes[DESK].append(Bindings.MOUSE | button)
+	codes[PAD].append_array(range(0, JOY_BUTTON_SDL_MAX) + [LT, RT])
+	var checked := 0
+	for side: int in codes:
+		for code: int in codes[side]:
+			# Unassigned key codes make the engine log a Unicode warning while it
+			# names them. Real presses never carry those, so mute it for the scan.
+			Engine.print_error_messages = false
+			var accepted := Bindings.accepts(side, code)
+			Engine.print_error_messages = true
+			if not accepted:
+				continue
+			checked += 1
+			var name := Bindings.describe(side, code)
+			if name.is_empty() or not Bindings.drawable(name) or name.length() > Hud.CELL_LETTERS:
+				_fail("Input %d reads '%s', which won't draw or fit its cell" % [code, name])
+	if checked < 150:
+		_fail("Expected to check every accepted input, only found %d" % checked)
+	var expected := {
+		KEY_BRACKETRIGHT: "]", KEY_SEMICOLON: "SEMI", KEY_QUOTELEFT: "GRAVE", KEY_KEYBOARD: "OSK",
+		KEY_MEDIAPREVIOUS: "PREV", KEY_KP_SUBTRACT: "KP -", KEY_A: "A", KEY_1: "1", KEY_SPACE: "SPACE",
+	}
+	for code: int in expected:
+		if Bindings.key_name(code) != expected[code]:
+			_fail("Key %d should read '%s', got '%s'" % [code, expected[code], Bindings.key_name(code)])
+	if Bindings.fit("ON-SCREEN", 5) != "ON-S." or Bindings.fit("JUMP", 5) != "JUMP":
+		_fail("A cut name must end with a mark, and a short one must stay whole")
+
+
+func _check_guide() -> void:
+	# Untouched controls must read exactly as the guide did before rebinding existed.
+	var rows := Hud.guide_rows(Bindings.new())
+	if rows != [
+		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "SPACE"],
+		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / X", "B"],
+	]:
+		_fail("Default guide rows changed: %s" % [rows])
+	# The longest names still fit their columns.
+	var crowded := Bindings.new()
+	crowded.bind(DESK, 0, 0, KEY_MEDIARECORD)
+	crowded.bind(DESK, 1, 0, KEY_KP_ENTER)
+	crowded.bind(DESK, 2, 0, KEY_SCROLLLOCK)
+	crowded.bind(DESK, 2, 1, KEY_BACKTAB)
+	crowded.bind(PAD, 0, 0, JOY_BUTTON_LEFT_SHOULDER)
+	crowded.bind(PAD, 1, 0, JOY_BUTTON_RIGHT_SHOULDER)
+	crowded.bind(PAD, 2, 0, JOY_BUTTON_TOUCHPAD)
+	rows = Hud.guide_rows(crowded)
+	for row: Array in rows:
+		for col: int in row.size():
+			var width: int = Hud.MOVE_WIDTH if col == 1 else Hud.GUIDE_WIDTH + 1
+			if String(row[col]).length() > width or not Bindings.drawable(row[col]):
+				_fail("Guide cell '%s' is too wide for its column" % row[col])
+	if rows[1][1] != "LS / LB / RB":
+		_fail("A custom pad move should read 'LS / LB / RB', got '%s'" % rows[1][1])
+	# MOVE shows one binding a side, so a second left key can't blur the pair.
+	var extra := Bindings.new()
+	extra.bind(DESK, 0, 1, KEY_SCROLLLOCK)
+	if Hud.guide_rows(extra)[0][1] != "A / D":
+		_fail("Keyboard move should read 'A / D', got '%s'" % Hud.guide_rows(extra)[0][1])
 
 
 func _check_defaults() -> void:
@@ -97,7 +168,7 @@ func _check_reserved() -> void:
 	for nonsense: int in [Bindings.NONE, 99, Bindings.TRIGGER | JOY_AXIS_LEFT_X]:
 		if Bindings.accepts(PAD, nonsense):
 			_fail("Pad code %d must be rejected" % nonsense)
-	if Bindings.describe(PAD, RT) != "RT" or Bindings.describe(DESK, Bindings.MOUSE | MOUSE_BUTTON_LEFT) != "MOUSE L":
+	if Bindings.describe(PAD, RT) != "RT" or Bindings.describe(DESK, Bindings.MOUSE | MOUSE_BUTTON_LEFT) != "L CLICK":
 		_fail("Triggers and mouse buttons need readable names")
 	if Bindings.describe(DESK, KEY_SPACE) != "SPACE" or Bindings.describe(PAD, Bindings.NONE) != "--":
 		_fail("Keys and empty slots need readable names")

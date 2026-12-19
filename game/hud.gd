@@ -29,6 +29,11 @@ const KEYPAD := {
 const SELECT := Rect2(420, 430, 274, 34)
 # Pause has no team key, so the controls editor takes its place.
 const PAUSE_CONTROLS := Rect2(882, 619, 274, 46)
+# Letters per cell in the controls guide, and in its wider MOVE column.
+const GUIDE_WIDTH := 10
+const MOVE_WIDTH := 12
+# Letters per binding cell on the controls page.
+const CELL_LETTERS := 11
 const REMATCH := Rect2(356, 523, 568, 52)
 const LOBBY := Rect2(458, 585, 364, 38)
 const GOALS := [
@@ -146,7 +151,7 @@ func _house_rules() -> void:
 	text("ON BREAK" if settings.locked else "HOUSE RULES", 150, 73, 5, PAPER)
 	text("ACTIVE SHIFT", 660, 72, 2, MUTED, MID)
 	text(Series.MODE_NAMES[draft.mode], 660, 95, 2, GOLD, MID)
-	text("RULES LOCKED MID-SHIFT" if settings.locked else "Q/LB  <    >  TAB/RB", 1128, 84, 2, MUTED, RIGHT)
+	text("RULES LOCKED MID-SHIFT" if settings.locked else "%s/LB  <    >  TAB/RB" % _k(KEY_Q), 1128, 84, 2, MUTED, RIGHT)
 	for i: int in Settings.TABS.size():
 		var tab := Settings.tab_rect(i)
 		if settings.locked and i != settings.page:
@@ -183,9 +188,9 @@ func _house_rules() -> void:
 	if controls_page:
 		guide = "ARROWS  PICK SLOT" if settings.editing else "SPACE / Y  EDIT"
 	text(guide, 150, 625, 2, PAPER)
-	var reset := "R/X  AGAIN" if settings.reset_armed else "R/X  RESET"
+	var reset := ("%s/X  AGAIN" if settings.reset_armed else "%s/X  RESET") % _k(KEY_R)
 	if controls_page and settings.editing:
-		reset = "R/X  CLEAR"
+		reset = "%s/X  CLEAR" % _k(KEY_R)
 	_keycap(Settings.RESET, reset, GOLD if settings.reset_armed else STEEL)
 	var editing := controls_page and settings.editing
 	_keycap(Settings.CANCEL, "ESC/B  DONE" if editing else "ESC/B  CANCEL")
@@ -220,7 +225,7 @@ func _binding_table() -> void:
 			elif rect.has_point(controls.pointer):
 				face = STEEL
 			draw_rect(rect, face)
-			var label := Bindings.describe(Settings.side_of(cell), input).left(11)
+			var label := Bindings.fit(Bindings.describe(Settings.side_of(cell), input), CELL_LETTERS)
 			if active and settings.listening:
 				label = "PRESS..."
 			var ink := INK if active else MUTED if input == Bindings.NONE else MINT
@@ -375,29 +380,29 @@ func _desk() -> void:
 		text(opening + "   /   " + goal if notice.is_empty() else notice, 640, 226, 2, PAPER if notice.is_empty() else GOLD, MID)
 	_rack(n)
 	var guard := paused and controls.leave_guard > 0
-	_keycap(KEYPAD[KEY_F], "F / PAD A,X  TAKE/FIND" if paused else "F / PAD A,X  JOIN/FIND")
-	_keycap(SELECT, "< SEAT  A/D  D-PAD >")
+	_keycap(KEYPAD[KEY_F], ("%s / PAD A,X  TAKE/FIND" if paused else "%s / PAD A,X  JOIN/FIND") % _k(KEY_F))
+	_keycap(SELECT, "< SEAT  %s/%s  D-PAD >" % [_k(KEY_A), _k(KEY_D)])
 	if paused:
 		text("TEAMS LOCKED" if n == 4 else "SEATS LOCKED", 820, 440, 2, MUTED, MID)
 		if not guard:
-			_keycap(KEYPAD[KEY_G], "G / B   YIELD")
+			_keycap(KEYPAD[KEY_G], "%s / B   YIELD" % _k(KEY_G))
 			_keycap(KEYPAD[KEY_ESCAPE], "ESC/BACK  LOBBY")
 		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   RESUME", GOLD, 3)
-		_keycap(PAUSE_CONTROLS, "O / LB  CONTROLS", MINT)
+		_keycap(PAUSE_CONTROLS, "%s / LB  CONTROLS" % _k(KEY_O), MINT)
 	else:
 		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
 		if n >= 2 and controls.humans().is_empty():
 			action = "WATCH CPUS"
 		var cpu := controls.seats[controls.cursor].source == Controls.CPU
-		_keycap(KEYPAD[KEY_C], "C / RB  - CPU" if cpu else "C / RB  + CPU")
-		_keycap(KEYPAD[KEY_G], "G / B   LEAVE")
-		_keycap(KEYPAD[KEY_O], "O / LB  SETTINGS", MINT)
+		_keycap(KEYPAD[KEY_C], ("%s / RB  - CPU" if cpu else "%s / RB  + CPU") % _k(KEY_C))
+		_keycap(KEYPAD[KEY_G], "%s / B   LEAVE" % _k(KEY_G))
+		_keycap(KEYPAD[KEY_O], "%s / LB  SETTINGS" % _k(KEY_O), MINT)
 		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   " + action, GOLD, 3)
 		_pair_key(n)
 	_controls()
 	text("F11  FULLSCREEN", 532, 694, 2, PAPER if KEYPAD[KEY_F11].has_point(controls.pointer) else MUTED, MID)
 	var sound := "OFF" if AudioServer.is_bus_mute(0) else "ON"
-	text("M  SOUND " + sound, 760, 694, 2, PAPER if KEYPAD[KEY_M].has_point(controls.pointer) else MUTED, MID)
+	text(_k(KEY_M) + "  SOUND " + sound, 760, 694, 2, PAPER if KEYPAD[KEY_M].has_point(controls.pointer) else MUTED, MID)
 
 
 func _pair_key(n: int) -> void:
@@ -411,7 +416,7 @@ func _pair_key(n: int) -> void:
 			text("2V2  /  AM VS PM", 1019, 635, 2, MUTED, MID)
 			return
 		prompt = "MIX TEAMS"
-	_keycap(KEYPAD[KEY_T], "T / PAD UP  " + prompt, STOCK if pilots.size() >= 2 else STEEL)
+	_keycap(KEYPAD[KEY_T], "%s / PAD UP  " % _k(KEY_T) + prompt, STOCK if pilots.size() >= 2 else STEEL)
 
 
 func _rack(n: int) -> void:
@@ -495,18 +500,10 @@ func _pass(rect: Rect2, id: int, teams: bool) -> void:
 func _controls() -> void:
 	box(124, 473, 1032, 136, SOCKET)
 	var columns := [210, 383, 535, 660, 811, 968, 1090]
-	var desk := Bindings.Side.DESK
-	var pad := Bindings.Side.PAD
-	var pad_move := "D-PAD"
-	if _shown(pad, 0) != "LEFT" or _shown(pad, 1) != "RIGHT":
-		pad_move = _shown(pad, 0) + "/" + _shown(pad, 1)
 	# Each player keeps their own layout; the guide shows whoever pressed something last.
 	var reader := controls.guide_seat()
-	var keys := [
-		["P%d KEYS" % (reader + 1), "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
-		["KB+MOUSE", _shown(desk, 0) + " / " + _shown(desk, 1), _shown(desk, 2), _shown(desk, 3), "MOUSE", _shown(desk, 4), _shown(desk, 5)],
-		["GAMEPAD", "LS / " + pad_move, _shown(pad, 2), _shown(pad, 3), "RIGHT STICK", _shown(pad, 4), _shown(pad, 5)],
-	]
+	var keys := [["P%d KEYS" % (reader + 1), "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"]]
+	keys.append_array(guide_rows(controls.seats[reader].layout))
 	for row: int in keys.size():
 		for col: int in columns.size():
 			var ink: Color = MUTED if row == 0 else GOLD if col == 6 else PAPER
@@ -520,18 +517,56 @@ func _controls() -> void:
 	text(rail + "   /   ALL FOUR EDGES WRAP", 640, 586, 2, MUTED, MID)
 
 
-func _shown(side: int, row: int) -> String:
-	# The live bindings for one action, short enough for the guide's columns.
+static func _k(code: Key) -> String:
+	# Menu keys are fixed by position; show the letter printed on this keyboard.
+	return Bindings.key_name(code)
+
+
+static func guide_rows(layout: Bindings) -> Array:
+	# The keyboard and gamepad rows of the controls guide. Columns sit about ten
+	# letters apart, so every cell stays within GUIDE_WIDTH, MOVE within MOVE_WIDTH.
+	# MOVE pairs left with right, so each side shows only its first binding.
+	var desk := Bindings.Side.DESK
+	var pad := Bindings.Side.PAD
+	var pad_move := "D-PAD"
+	var pad_left := _shown(layout, pad, 0, false)
+	var pad_right := _shown(layout, pad, 1, false)
+	if pad_left != "LEFT" or pad_right != "RIGHT":
+		pad_move = _pair(pad_left, pad_right, MOVE_WIDTH - 5)
+	var desk_move := _pair(_shown(layout, desk, 0, false), _shown(layout, desk, 1, false), MOVE_WIDTH)
+	return [
+		["KB+MOUSE", desk_move, _shown(layout, desk, 2),
+			_shown(layout, desk, 3), "MOUSE", _shown(layout, desk, 4), _shown(layout, desk, 5)],
+		["GAMEPAD", "LS / " + pad_move, _shown(layout, pad, 2), _shown(layout, pad, 3), "RIGHT STICK",
+			_shown(layout, pad, 4), _shown(layout, pad, 5)],
+	]
+
+
+static func _shown(layout: Bindings, side: int, row: int, both := true) -> String:
+	# One action's bindings, triggers first as the guide always listed them.
 	var names: Array[String] = []
 	for slot: int in Bindings.SLOTS[side]:
-		var input := controls.seats[controls.guide_seat()].layout.code(side, row, slot)
-		if input != Bindings.NONE:
-			names.append(Bindings.describe(side, input).trim_prefix("DPAD "))
+		var input := layout.code(side, row, slot)
+		if input == Bindings.NONE:
+			continue
+		var name := Bindings.describe(side, input).trim_prefix("DPAD ")
+		if side == Bindings.Side.PAD and input & Bindings.TRIGGER:
+			names.push_front(name)
+		else:
+			names.append(name)
 	if names.is_empty():
 		return "--"
-	if names.size() > 1 and names[0].length() + names[1].length() <= 5:
+	if both and names.size() > 1 and (names[0] + " / " + names[1]).length() <= GUIDE_WIDTH:
 		return names[0] + " / " + names[1]
-	return names[0].left(10)
+	return Bindings.fit(names[0], GUIDE_WIDTH)
+
+
+static func _pair(first: String, second: String, width: int) -> String:
+	for joined: String in [first + " / " + second, first + "/" + second]:
+		if joined.length() <= width:
+			return joined
+	var half := (width - 1) / 2
+	return Bindings.fit(first, half) + "/" + Bindings.fit(second, width - 1 - half)
 
 
 func _scoreboard() -> void:

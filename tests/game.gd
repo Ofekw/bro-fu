@@ -47,6 +47,7 @@ func _run() -> void:
 	_late_join_controls()
 	_break_ownership()
 	_open_breaks()
+	_bind_warnings()
 	_inverted_match()
 	_aim_and_fire()
 	_off_axis()
@@ -933,6 +934,38 @@ func _open_breaks() -> void:
 	_pad(11, JOY_BUTTON_START)
 	if game.paused:
 		_fail("The device that paused an all-CPU match must be able to resume")
+
+
+func _bind_warnings() -> void:
+	# Binding a fixed menu input warns about its menu job; unknown pad buttons say why.
+	_fresh_game()
+	_key(KEY_O)
+	_key(KEY_Q) # Controls
+	var screen := game.settings
+	_key(KEY_SPACE)
+	_key(KEY_DOWN)
+	_key(KEY_DOWN) # Jump
+	_key(KEY_ENTER)
+	_key(KEY_G)
+	if screen.binding(2, 0) != KEY_G or screen.message != "G MOVED FROM DASH TO JUMP / ALSO LEAVES OR YIELDS IN MENUS":
+		_fail("Binding G must still work and warn that G leaves in menus, got '%s'" % screen.message)
+	_key(KEY_ENTER)
+	_key(KEY_J)
+	if screen.message != "J NOW JUMP":
+		_fail("A key with no menu job must not warn, got '%s'" % screen.message)
+	for i: int in 3:
+		_key(KEY_RIGHT) # First pad slot
+	_key(KEY_ENTER)
+	_pad(4, JOY_BUTTON_Y)
+	if screen.message != "Y NOW JUMP / ALSO CHANGES MODE IN MENUS":
+		_fail("Binding pad Y must warn that it changes the mode, got '%s'" % screen.message)
+	_key(KEY_ENTER)
+	_pad(4, 40 as JoyButton)
+	if not screen.listening or screen.message != "BUTTON 40 IS NOT SUPPORTED":
+		_fail("An unknown pad button must be refused as not supported, got '%s'" % screen.message)
+	_pad(4, JOY_BUTTON_BACK)
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
 
 
 func _dash_releases() -> void:

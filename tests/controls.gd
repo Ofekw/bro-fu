@@ -25,7 +25,87 @@ func _initialize() -> void:
 	_check_join_layout_carry()
 	_check_reconnect_layout()
 	_check_guide_follows_presses()
+	_check_carry_from_mouse_and_trigger()
+	_check_trigger_through_disconnect()
+	_check_trigger_through_focus_loss()
+	_check_menu_roles()
 	quit(failures)
+
+
+func _check_carry_from_mouse_and_trigger() -> void:
+	# Movement bound to a mouse button or a trigger and held in a menu carries into play.
+	var inputs := Controls.new()
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_button(3, JOY_BUTTON_A, true), true)
+	inputs.feed(_button(3, JOY_BUTTON_A, false), true)
+	var next := _copies(inputs)
+	next[0].bind(Bindings.Side.DESK, 0, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
+	next[0].bind(Bindings.Side.DESK, 2, 1, Bindings.MOUSE | MOUSE_BUTTON_MIDDLE)
+	next[1].bind(Bindings.Side.PAD, 1, 1, Bindings.TRIGGER | JOY_AXIS_TRIGGER_LEFT)
+	inputs.rebind(next)
+	inputs.feed(_mouse(MOUSE_BUTTON_RIGHT, true, Vector2(200, 200)), true)
+	inputs.feed(_mouse(MOUSE_BUTTON_MIDDLE, true, Vector2(200, 200)), true)
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_LEFT, 0.9), true)
+	if inputs.seats[0].held != Controls.LEFT:
+		_fail("A mouse button bound to movement must carry from a menu, and only movement")
+	if inputs.seats[1].held != Controls.RIGHT:
+		_fail("A trigger bound to movement must carry from a menu")
+	inputs.feed(_mouse(MOUSE_BUTTON_RIGHT, false, Vector2(200, 200)), false)
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_LEFT, 0.1), false)
+	if inputs.seats[0].held or inputs.seats[1].held:
+		_fail("Letting go after the menu must stop the carried movement")
+
+
+func _check_trigger_through_disconnect() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_button(3, JOY_BUTTON_A, true), true)
+	var next := _copies(inputs)
+	next[0].bind(Bindings.Side.PAD, 5, 1, Bindings.TRIGGER | JOY_AXIS_TRIGGER_LEFT)
+	inputs.rebind(next)
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_LEFT, 0.9), false)
+	inputs.disconnect_pad(3)
+	inputs.feed(_button(3, JOY_BUTTON_A, true), false, true) # Back in the same seat
+	var seat := inputs.seats[0]
+	if seat.source != 3 or seat.held:
+		_fail("A trigger held through a disconnect must not come back held")
+	inputs.end_tick()
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_LEFT, 0.9), false)
+	if not seat.pressed & Controls.DODGE:
+		_fail("After a reconnect the trigger must fire on its next squeeze")
+
+
+func _check_trigger_through_focus_loss() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_button(3, JOY_BUTTON_A, true), true)
+	var seat := inputs.seats[0]
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
+	inputs.release_devices()
+	inputs.end_tick()
+	if seat.held:
+		_fail("Losing focus must let go of a held trigger")
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_RIGHT, 0.95), false)
+	if seat.pressed:
+		_fail("A trigger still squeezed from before the focus loss must not fire again")
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_RIGHT, 0.1), false)
+	inputs.feed(_trigger(3, JOY_AXIS_TRIGGER_RIGHT, 0.9), false)
+	if not seat.pressed & Controls.ATTACK:
+		_fail("Released and squeezed again, the trigger must fire")
+
+
+func _check_menu_roles() -> void:
+	# Each fixed menu input reports its job, so the editor can warn about it.
+	var keys: Array = Controls.MENU_KEYS.keys() + [KEY_F, KEY_O, KEY_C, KEY_T, KEY_TAB]
+	var buttons: Array = Controls.MENU_PAD.keys() + [
+		JOY_BUTTON_A, JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER,
+	]
+	for key: Key in keys:
+		if Controls.menu_role(Bindings.Side.DESK, key).is_empty():
+			_fail("Menu key %s needs a role" % OS.get_keycode_string(key))
+	for button: JoyButton in buttons:
+		if Controls.menu_role(Bindings.Side.PAD, button).is_empty():
+			_fail("Menu button %d needs a role" % button)
+	if not Controls.menu_role(Bindings.Side.DESK, KEY_J).is_empty():
+		_fail("A key with no menu job must not warn")
 
 
 func _check_guide_follows_presses() -> void:

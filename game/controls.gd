@@ -25,6 +25,19 @@ const MENU_KEYS := {KEY_A: LEFT, KEY_D: RIGHT, KEY_G: DODGE}
 const MENU_PAD := {
 	JOY_BUTTON_DPAD_LEFT: LEFT, JOY_BUTTON_DPAD_RIGHT: RIGHT, JOY_BUTTON_X: ATTACK, JOY_BUTTON_B: DODGE,
 }
+# What each fixed menu input also does, so a rebind onto one can warn about it.
+const MENU_ROLES := [
+	{
+		KEY_A: "SELECTS A CARD", KEY_D: "SELECTS A CARD", KEY_F: "JOINS", KEY_G: "LEAVES OR YIELDS",
+		KEY_O: "OPENS SETTINGS", KEY_C: "ADDS A CPU", KEY_T: "SHUFFLES TEAMS", KEY_TAB: "CHANGES MODE",
+	},
+	{
+		JOY_BUTTON_DPAD_LEFT: "SELECTS A CARD", JOY_BUTTON_DPAD_RIGHT: "SELECTS A CARD",
+		JOY_BUTTON_A: "JOINS", JOY_BUTTON_X: "JOINS", JOY_BUTTON_B: "LEAVES OR YIELDS",
+		JOY_BUTTON_LEFT_SHOULDER: "OPENS SETTINGS", JOY_BUTTON_RIGHT_SHOULDER: "ADDS A CPU",
+		JOY_BUTTON_DPAD_UP: "SHUFFLES TEAMS", JOY_BUTTON_Y: "CHANGES MODE",
+	},
+]
 const TRIGGER_RELEASE := 0.28
 
 class Seat:
@@ -296,6 +309,10 @@ func key_down(key: Key, lobby: bool, paused := false) -> Cue:
 	return Cue.NONE
 
 
+static func menu_role(side: int, input: int) -> String:
+	return MENU_ROLES[side].get(input, "")
+
+
 func guide_seat() -> int:
 	# The controls guide shows whoever pressed something last, wherever they sit now,
 	# and the selected card until a seated player has pressed anything.
@@ -329,9 +346,11 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 		pointer = event.position
 	elif event is InputEventMouseButton:
 		pointer = event.position
-		if menu and event.pressed:
-			return Cue.NONE
 		var input: int = Bindings.MOUSE | event.button_index
+		if menu and event.pressed:
+			# A button bound to movement carries into the match, as keys do. Left clicks
+			# in menus press cards and buttons and never arrive here.
+			return _hold(WASD, input, true, true)
 		var layout := layout_of(WASD)
 		if event.pressed and layout and layout.bits(Bindings.Side.DESK, input) & ATTACK and not click.is_finite():
 			click = event.position

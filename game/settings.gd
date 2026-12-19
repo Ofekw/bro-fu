@@ -3,6 +3,7 @@ extends RefCounted
 const Rules = preload("res://game/rules.gd")
 const Powers = preload("res://game/powers.gd")
 const Bindings = preload("res://game/bindings.gd")
+const Controls = preload("res://game/controls.gd")
 
 enum Action { NONE, EDIT, APPLY, CANCEL }
 enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS, CONTROLS }
@@ -229,6 +230,8 @@ func feed(event: InputEvent) -> Action:
 			reset_armed = false
 	if editing:
 		return _edit(key)
+	if _navigate(key):
+		return Action.EDIT
 	match key:
 		KEY_ENTER, KEY_KP_ENTER: return Action.APPLY
 		KEY_ESCAPE: return Action.CANCEL
@@ -240,10 +243,6 @@ func feed(event: InputEvent) -> Action:
 				draft = Rules.new()
 				draft.mode = selected
 			reset_armed = not reset_armed
-		KEY_TAB, KEY_E, KEY_Q:
-			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
-		KEY_DOWN, KEY_S, KEY_UP, KEY_W:
-			index = posmod(index + (1 if key in [KEY_DOWN, KEY_S] else -1), count())
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D when page == Page.CONTROLS:
 			_pick_seat(1 if key in [KEY_RIGHT, KEY_D] else -1)
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
@@ -252,6 +251,18 @@ func feed(event: InputEvent) -> Action:
 			editing = true
 		_: return Action.NONE
 	return Action.EDIT
+
+
+func _navigate(key: Key) -> bool:
+	# Tabs and rows move the same way in view and edit mode.
+	match key:
+		KEY_TAB, KEY_E, KEY_Q:
+			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
+		KEY_DOWN, KEY_S, KEY_UP, KEY_W:
+			index = posmod(index + (1 if key in [KEY_DOWN, KEY_S] else -1), count())
+		_:
+			return false
+	return true
 
 
 func _pick_seat(step: int) -> void:
@@ -272,6 +283,8 @@ func _turn_to(next: Page) -> void:
 
 
 func _edit(key: Key) -> Action:
+	if _navigate(key):
+		return Action.EDIT
 	match key:
 		KEY_ENTER, KEY_KP_ENTER:
 			listening = true
@@ -280,10 +293,6 @@ func _edit(key: Key) -> Action:
 		KEY_R, KEY_BACKSPACE, KEY_DELETE:
 			bindings.clear(side_of(column), index, slot_of(column))
 			message = "%s SLOT CLEARED" % Bindings.NAMES[index]
-		KEY_TAB, KEY_E, KEY_Q:
-			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
-		KEY_DOWN, KEY_S, KEY_UP, KEY_W:
-			index = posmod(index + (1 if key in [KEY_DOWN, KEY_S] else -1), count())
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
 			column = posmod(column + (1 if key in [KEY_RIGHT, KEY_D] else -1), COLUMNS)
 		_: return Action.NONE
@@ -351,7 +360,8 @@ func _listen(event: InputEvent) -> Action:
 		message = "USE A KEY OR MOUSE BUTTON" if side == Bindings.Side.DESK else "USE A PAD BUTTON OR TRIGGER"
 		return Action.EDIT
 	if not Bindings.accepts(side, input):
-		message = "%s IS RESERVED" % Bindings.describe(side, input)
+		var refusal := "RESERVED" if input in Bindings.RESERVED[side] else "NOT SUPPORTED"
+		message = "%s IS %s" % [Bindings.describe(side, input), refusal]
 		return Action.EDIT
 	var name := Bindings.describe(side, input)
 	var moved := bindings.bind(side, index, slot_of(column), input)
@@ -360,6 +370,10 @@ func _listen(event: InputEvent) -> Action:
 		message = "%s NOW %s" % [name, Bindings.NAMES[index]]
 	else:
 		message = "%s MOVED FROM %s TO %s" % [name, Bindings.NAMES[moved], Bindings.NAMES[index]]
+	# Menu commands stay on their fixed inputs, so say when this one has a second job.
+	var role := Controls.menu_role(side, input)
+	if not role.is_empty():
+		message += " / ALSO %s IN MENUS" % role
 	return Action.EDIT
 
 
@@ -381,7 +395,7 @@ func _controls_hint() -> String:
 			return "Press a key or click this slot for %s. Click away or Esc cancels." % Bindings.NAMES[index]
 		return "Press a key or mouse button for %s. Esc cancels." % Bindings.NAMES[index]
 	if editing:
-		return "A/Enter bind   X/Del clear   B/Esc done   Start save"
+		return "A/Enter bind   X/Del/Backspace clear   B/Esc/Space done   Start save"
 	if reset_armed:
 		return "Press reset again for P%d default controls. Others keep theirs." % (seat + 1)
 	if locked:
