@@ -69,6 +69,7 @@ var reset_armed := false
 # On the controls page: edit mode moves a cell cursor, listening waits for the new input.
 var editing := false
 var listening := false
+var clicked := false
 var column := 0
 var message := ""
 # Opened from pause: only the controls page, since house rules stay fixed mid-series.
@@ -176,6 +177,10 @@ func feed(event: InputEvent) -> Action:
 	if event is InputEventKey and event.pressed and not event.echo:
 		key = Bindings.key_of(event)
 	elif event is InputEventJoypadButton and event.pressed:
+		if editing and event.button_index == JOY_BUTTON_START:
+			# A means bind here, so Start keeps its usual meaning of save.
+			editing = false
+			return Action.APPLY
 		key = PAD_KEYS.get(event.button_index, KEY_NONE)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		return _clear_at(event.position)
@@ -277,6 +282,7 @@ func _listen_at(point: Vector2) -> Action:
 	column = hit.y
 	editing = true
 	listening = true
+	clicked = true
 	return Action.EDIT
 
 
@@ -296,7 +302,8 @@ func _clear_at(point: Vector2) -> Action:
 
 
 func _listen(event: InputEvent) -> Action:
-	# The next fresh press of the cell's kind becomes the binding.
+	# The next fresh press of the cell's kind becomes the binding. Esc and pad
+	# Back cancel without touching the slot, so every other button stays bindable.
 	var side := side_of(column)
 	var press := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
 		and event.is_pressed() and not event.is_echo()
@@ -304,11 +311,13 @@ func _listen(event: InputEvent) -> Action:
 	if event is InputEventKey and press:
 		cancel = Bindings.key_of(event) == KEY_ESCAPE
 	elif event is InputEventJoypadButton and press:
-		cancel = event.button_index in [JOY_BUTTON_START, JOY_BUTTON_BACK]
+		cancel = event.button_index == JOY_BUTTON_BACK
 	elif event is InputEventMouseButton and press:
-		cancel = side == Bindings.Side.PAD
+		# A left click binds only on the slot itself. Anywhere else it backs out.
+		cancel = side == Bindings.Side.PAD or (event.button_index == MOUSE_BUTTON_LEFT
+			and not cell_rect(index, column).has_point(event.position))
 	if cancel:
-		listening = false
+		_stop_listening()
 		message = ""
 		return Action.EDIT
 	var input := Bindings.code_of(event, side)
@@ -322,7 +331,7 @@ func _listen(event: InputEvent) -> Action:
 		return Action.EDIT
 	var name := Bindings.describe(side, input)
 	var moved := draft.bindings.bind(side, index, slot_of(column), input)
-	listening = false
+	_stop_listening()
 	if moved == Bindings.NONE:
 		message = "%s NOW %s" % [name, Bindings.NAMES[index]]
 	else:
@@ -330,15 +339,25 @@ func _listen(event: InputEvent) -> Action:
 	return Action.EDIT
 
 
+func _stop_listening() -> void:
+	# A capture begun with a click hands back to view mode, where one click saves.
+	listening = false
+	if clicked:
+		editing = false
+	clicked = false
+
+
 func _controls_hint() -> String:
 	if not message.is_empty():
 		return message
 	if listening:
-		if side_of(column) == Bindings.Side.DESK:
-			return "Press a key or mouse button for %s. Esc cancels." % Bindings.NAMES[index]
-		return "Press a pad button or trigger for %s. Back or Esc cancels." % Bindings.NAMES[index]
+		if side_of(column) == Bindings.Side.PAD:
+			return "Press a pad button or trigger for %s. Back or Esc cancels." % Bindings.NAMES[index]
+		if clicked:
+			return "Press a key or click this slot for %s. Click away or Esc cancels." % Bindings.NAMES[index]
+		return "Press a key or mouse button for %s. Esc cancels." % Bindings.NAMES[index]
 	if editing:
-		return "Enter/A bind   R/X/Del clear   Esc/B done"
+		return "A/Enter bind   X/Del clear   B/Esc done   Start save"
 	if reset_armed:
 		return "Press reset again for default controls. Other pages keep theirs."
 	return "Space/Y or click a slot to edit. Right-click clears a slot."

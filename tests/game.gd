@@ -423,7 +423,8 @@ func _custom_controls() -> void:
 	_press(KEY_UP, false)
 	_pad_press(4, JOY_BUTTON_RIGHT_SHOULDER, false)
 
-	# Mouse: click a slot to listen, click to bind, right-click to clear, then cancel it all.
+	# Mouse: click a slot to listen, click away to back out, click it again to bind,
+	# any other button binds anywhere, right-click clears, then cancel it all.
 	_fresh_game(path)
 	_key(KEY_O)
 	_click(Settings.tab_rect(Settings.Page.CONTROLS).get_center())
@@ -432,9 +433,23 @@ func _custom_controls() -> void:
 	if not screen or not screen.listening or not screen.editing:
 		_fail("Clicking a slot must open it for a new input")
 		return
-	_click(Vector2(1000, 634)) # Over Save, but listening takes the click itself
-	if game.settings != screen or screen.binding(5, 2) != Bindings.MOUSE | MOUSE_BUTTON_LEFT or screen.binding(4, 0) != Bindings.NONE:
-		_fail("A click while listening must bind that mouse button and move it off Shoot")
+	_click(Settings.SAVE.get_center()) # Away from the slot
+	if game.settings != screen or screen.listening or screen.editing or screen.binding(5, 2) != KEY_G:
+		_fail("A left click away from the slot must cancel and return to view mode")
+	if screen.binding(4, 0) != Bindings.MOUSE | MOUSE_BUTTON_LEFT:
+		_fail("Backing out must not move the left button off Shoot")
+	_click(Settings.cell_rect(5, 2).get_center())
+	_click(Settings.cell_rect(5, 2).get_center())
+	if screen.listening or screen.editing or screen.binding(5, 2) != Bindings.MOUSE | MOUSE_BUTTON_LEFT or screen.binding(4, 0) != Bindings.NONE:
+		_fail("Clicking the slot again must bind the left button, move it off Shoot and leave edit mode")
+	_click(Settings.cell_rect(1, 1).get_center()) # Move Right, second keyboard slot
+	_click(Vector2(640, 500), MOUSE_BUTTON_RIGHT)
+	if screen.listening or screen.binding(1, 1) != Bindings.MOUSE | MOUSE_BUTTON_RIGHT:
+		_fail("Any other mouse button must bind wherever it is clicked")
+	_click(Settings.cell_rect(1, 3).get_center()) # Move Right, first pad slot
+	_click(Settings.cell_rect(1, 3).get_center())
+	if screen.listening or screen.binding(1, 3) != JOY_BUTTON_DPAD_RIGHT:
+		_fail("A click must cancel a pad capture, even on its own slot")
 	_click(Settings.cell_rect(5, 0).get_center(), MOUSE_BUTTON_RIGHT)
 	if screen.listening or screen.binding(5, 0) != Bindings.NONE:
 		_fail("Right-clicking a slot must clear it")
@@ -447,6 +462,32 @@ func _custom_controls() -> void:
 		_fail("Cancel must discard unsaved bindings")
 	if table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
 		_fail("Cancel must keep the cleared slot's old key")
+
+	# Pad: Back cancels, B binds like any button, Start is reserved while listening
+	# and saves straight from edit mode.
+	_pad(4, JOY_BUTTON_LEFT_SHOULDER)
+	_pad(4, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+	screen = game.settings
+	_pad(4, JOY_BUTTON_Y) # Edit mode
+	_pad(4, JOY_BUTTON_DPAD_DOWN) # Move Right
+	for i: int in 4:
+		_pad(4, JOY_BUTTON_DPAD_RIGHT) # Second pad slot
+	_pad(4, JOY_BUTTON_A)
+	_pad(4, JOY_BUTTON_BACK)
+	if not screen or screen.listening or not screen.editing or screen.binding(1, 4) != Bindings.NONE:
+		_fail("Pad Back must cancel a capture and stay in edit mode")
+		return
+	_pad(4, JOY_BUTTON_A)
+	_pad(4, JOY_BUTTON_START)
+	if not screen.listening or game.settings != screen:
+		_fail("Start while listening must be refused, not saved or bound")
+	_pad(4, JOY_BUTTON_B)
+	if screen.listening or screen.binding(1, 4) != JOY_BUTTON_B or screen.binding(5, 3) != Bindings.NONE:
+		_fail("Pad B must bind like any other button and move off Dash")
+	_pad(4, JOY_BUTTON_START)
+	table = game.controls.bindings
+	if game.settings or table.bits(Bindings.Side.PAD, JOY_BUTTON_B) != Controls.RIGHT:
+		_fail("Start in edit mode must save and close")
 
 	# Reset on another page keeps controls; reset on Controls restores only them.
 	_key(KEY_O)
