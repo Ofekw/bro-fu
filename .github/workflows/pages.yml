@@ -35,8 +35,9 @@ jobs:
           SHA256
           unzip -q editor.zip
           mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
-          unzip -qj templates.tpz templates/web_nothreads_release.zip \
-            -d "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$templates"
+          unzip -qj templates.tpz templates/web_nothreads_release.zip -d "$templates"
 
       - name: Export WebAssembly release
         run: |
