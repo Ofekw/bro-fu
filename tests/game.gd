@@ -20,6 +20,7 @@ func _fresh_game(path := "") -> void:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
 	game.settings_path = path
+	game.controls_path = _controls_file(path)
 	root.add_child(game)
 	game.set_physics_process(false)
 
@@ -40,6 +41,7 @@ func _run() -> void:
 	_mode_recall()
 	_custom_controls()
 	_pause_controls()
+	_controls_storage()
 	_inverted_match()
 	_aim_and_fire()
 	_off_axis()
@@ -55,6 +57,7 @@ func _run() -> void:
 	_key(KEY_ENTER)
 	if game.series == null or game.series.mode != Series.Mode.SLAYER:
 		_fail("The mixed lobby must launch the selected mode")
+		_remove_controls_files()
 		quit(1)
 		return
 	var first := game.series
@@ -103,7 +106,19 @@ func _run() -> void:
 	_cpu_dry_contest()
 	_pause_guard()
 	_fresh_cpus()
+	_remove_controls_files()
 	quit(failures)
+
+
+func _controls_file(path: String) -> String:
+	# Each test preset gets its own controls file beside it, never the player's.
+	return "" if path.is_empty() else path.get_basename() + "-controls.cfg"
+
+
+func _remove_controls_files() -> void:
+	for name: String in DirAccess.get_files_at("user://"):
+		if name.begins_with("test-") and name.ends_with("-controls.cfg"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + name))
 
 
 func _quick_start() -> void:
@@ -387,7 +402,7 @@ func _custom_controls() -> void:
 	if game.settings != screen or screen.editing:
 		_fail("Esc in edit mode must leave edit mode, not the editor")
 	_key(KEY_ENTER)
-	if game.settings or not FileAccess.file_exists(path):
+	if game.settings or not FileAccess.file_exists(_controls_file(path)):
 		_fail("Enter after editing must save the new controls")
 		return
 	_fresh_game(path)
@@ -496,7 +511,7 @@ func _custom_controls() -> void:
 	_key(KEY_R)
 	_key(KEY_LEFT)
 	_key(KEY_Q)
-	if game.settings.draft.bindings.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
+	if game.settings.bindings.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
 		_fail("Resetting the house rules must keep custom controls")
 	_key(KEY_R)
 	_key(KEY_R)
@@ -546,8 +561,10 @@ func _pause_controls() -> void:
 	if game.settings or not game.paused or game.series != bout:
 		_fail("Saving controls must return to the same paused series")
 		return
-	if game.rules.bindings.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or not FileAccess.file_exists(path):
+	if game.controls.bindings.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or not FileAccess.file_exists(_controls_file(path)):
 		_fail("Controls saved from pause must apply and persist")
+	if FileAccess.file_exists(path):
+		_fail("A save from pause must not write the house rules")
 	_click(Hud.PAUSE_CONTROLS.get_center())
 	if not game.settings or not game.settings.locked:
 		_fail("Clicking the pause Controls key must open the editor")
@@ -565,8 +582,73 @@ func _pause_controls() -> void:
 	if hero.velocity.y * hero.down >= 0:
 		_fail("A jump key saved mid-series must work on resume")
 	_press(KEY_UP, false)
-	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(_controls_file(path))) != OK:
 		_fail("Could not remove test pause controls")
+
+
+func _controls_storage() -> void:
+	var path := "user://test-storage-%d.cfg" % OS.get_process_id()
+	var keys := _controls_file(path)
+	# A rejected house rules file survives a controls save from pause byte for byte.
+	var broken := ConfigFile.new()
+	broken.set_value("rules", "ammo", 99)
+	broken.save(path)
+	var before := FileAccess.get_file_as_bytes(path)
+	_fresh_game(path)
+	game.next_seed = 108
+	_key(KEY_F)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_key(KEY_O)
+	_key(KEY_SPACE)
+	_key(KEY_DOWN)
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_key(KEY_UP)
+	_key(KEY_ESCAPE)
+	_key(KEY_ENTER)
+	if FileAccess.get_file_as_bytes(path) != before or not FileAccess.file_exists(keys):
+		_fail("A pause save must write only the controls file, even beside a rejected preset")
+
+	# Mode changes write only the house rules.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_fresh_game(path)
+	_key(KEY_TAB)
+	if not FileAccess.file_exists(path) or FileAccess.file_exists(keys):
+		_fail("A mode change must not create a controls file")
+
+	# An unreadable controls file falls back to defaults and leaves the house rules alone.
+	var rules := ConfigFile.new()
+	rules.set_value("rules", "ammo", 3)
+	rules.save(path)
+	var garbage := FileAccess.open(keys, FileAccess.WRITE)
+	garbage.store_string("[[[ not a config")
+	garbage.close()
+	_fresh_game(path)
+	if game.rules.ammo != 3 or not game.controls.bindings.matches(Bindings.new()):
+		_fail("A broken controls file must not cost the house rules or leave odd bindings")
+	if game.notice != "BAD CONTROLS FILE / USING DEFAULTS":
+		_fail("A broken controls file needs its own notice, got '%s'" % game.notice)
+
+	# One bad row only resets itself.
+	var layout := Bindings.new()
+	layout.bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	layout.save_to(keys)
+	var tampered := ConfigFile.new()
+	tampered.load(keys)
+	tampered.set_value("layout", "dash_keys", "oops")
+	tampered.save(keys)
+	_fresh_game(path)
+	var table := game.controls.bindings
+	if table.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
+		_fail("A bad row must fall back alone and keep the rest of the file")
+	if game.notice != "SOME CONTROLS RESET TO DEFAULT" or game.rules.ammo != 3:
+		_fail("A repaired controls file must say so and keep the house rules")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 func _dash_releases() -> void:

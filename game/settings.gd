@@ -63,6 +63,8 @@ const PAD_KEYS := {
 }
 
 var draft: Rules
+# Saved to its own file, so a controls edit never rewrites the house rules.
+var bindings: Bindings
 var page := Page.MATCH
 var index := 0
 var reset_armed := false
@@ -76,9 +78,9 @@ var message := ""
 var locked := false
 
 
-func _init(current: Rules, controls_only := false) -> void:
+func _init(current: Rules, layout: Bindings, controls_only := false) -> void:
 	draft = current.duplicate()
-	draft.bindings = current.bindings.copy() as Bindings
+	bindings = layout.copy() as Bindings
 	locked = controls_only
 	if locked:
 		page = Page.CONTROLS
@@ -125,7 +127,7 @@ func label(row: int) -> String:
 
 
 func binding(row: int, cell: int) -> int:
-	return draft.bindings.code(side_of(cell), row, slot_of(cell))
+	return bindings.code(side_of(cell), row, slot_of(cell))
 
 
 func hint() -> String:
@@ -218,13 +220,11 @@ func feed(event: InputEvent) -> Action:
 		KEY_ESCAPE: return Action.CANCEL
 		KEY_R:
 			if reset_armed and page == Page.CONTROLS:
-				draft.bindings.reset()
+				bindings.reset()
 			elif reset_armed:
 				var selected := draft.mode
-				var controls := draft.bindings
 				draft = Rules.new()
 				draft.mode = selected
-				draft.bindings = controls
 			reset_armed = not reset_armed
 		KEY_TAB, KEY_E, KEY_Q:
 			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
@@ -254,7 +254,7 @@ func _edit(key: Key) -> Action:
 		KEY_ESCAPE, KEY_SPACE:
 			editing = false
 		KEY_R, KEY_BACKSPACE, KEY_DELETE:
-			draft.bindings.clear(side_of(column), index, slot_of(column))
+			bindings.clear(side_of(column), index, slot_of(column))
 			message = "%s SLOT CLEARED" % Bindings.NAMES[index]
 		KEY_TAB, KEY_E, KEY_Q:
 			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
@@ -296,7 +296,7 @@ func _clear_at(point: Vector2) -> Action:
 	column = hit.y
 	editing = true
 	reset_armed = false
-	draft.bindings.clear(side_of(column), index, slot_of(column))
+	bindings.clear(side_of(column), index, slot_of(column))
 	message = "%s SLOT CLEARED" % Bindings.NAMES[index]
 	return Action.EDIT
 
@@ -330,7 +330,7 @@ func _listen(event: InputEvent) -> Action:
 		message = "%s IS RESERVED" % Bindings.describe(side, input)
 		return Action.EDIT
 	var name := Bindings.describe(side, input)
-	var moved := draft.bindings.bind(side, index, slot_of(column), input)
+	var moved := bindings.bind(side, index, slot_of(column), input)
 	_stop_listening()
 	if moved == Bindings.NONE:
 		message = "%s NOW %s" % [name, Bindings.NAMES[index]]

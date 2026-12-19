@@ -18,7 +18,7 @@ func _initialize() -> void:
 	_check_reserved()
 	_check_capture()
 	_check_round_trip()
-	_check_rejected_files()
+	_check_repairs()
 	quit(failures)
 
 
@@ -88,9 +88,12 @@ func _check_reserved() -> void:
 	for button: int in [JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_STICK, LT, RT]:
 		if not Bindings.accepts(PAD, button):
 			_fail("Pad %s should be bindable" % Bindings.describe(PAD, button))
-	for nonsense: int in [Bindings.NONE, 0, Bindings.MOUSE, Bindings.MOUSE | 99]:
+	for nonsense: int in [Bindings.NONE, 0, 1, 9, 31, 97, 127, 0x263A, KEY_SPECIAL | 999, Bindings.MOUSE, Bindings.MOUSE | 99]:
 		if Bindings.accepts(DESK, nonsense):
 			_fail("Keyboard code %d must be rejected" % nonsense)
+	for key: int in [KEY_SPACE, KEY_ASCIITILDE, KEY_BRACKETRIGHT, KEY_F1, KEY_KP_1, KEY_SECTION]:
+		if not Bindings.accepts(DESK, key):
+			_fail("%s is a real key and should be bindable" % Bindings.describe(DESK, key))
 	for nonsense: int in [Bindings.NONE, 99, Bindings.TRIGGER | JOY_AXIS_LEFT_X]:
 		if Bindings.accepts(PAD, nonsense):
 			_fail("Pad code %d must be rejected" % nonsense)
@@ -138,54 +141,90 @@ func _check_capture() -> void:
 
 func _check_round_trip() -> void:
 	var path := "user://test-bindings-%d.cfg" % OS.get_process_id()
-	var rules := Rules.new()
-	rules.ammo = 3
-	rules.bindings.bind(DESK, 2, 0, KEY_UP)
-	rules.bindings.bind(DESK, 4, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
-	rules.bindings.bind(PAD, 5, 0, LT)
-	rules.bindings.clear(PAD, 4, 1)
-	if rules.save_to(path) != OK:
+	var table := Bindings.new()
+	table.bind(DESK, 2, 0, KEY_UP)
+	table.bind(DESK, 4, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
+	table.bind(PAD, 5, 0, LT)
+	table.clear(PAD, 4, 1)
+	if table.save_to(path) != OK:
 		_fail("Could not save test bindings")
 		return
-	var loaded := Rules.new()
-	if loaded.read_from(path) != OK:
-		_fail("Saved bindings must load")
-	elif not loaded.bindings.matches(rules.bindings) or loaded.ammo != 3:
-		_fail("Bindings and rules must survive a save and load together")
-	elif loaded.bindings.bits(PAD, RT) or loaded.bindings.bits(PAD, JOY_BUTTON_B):
+	var loaded := Bindings.new()
+	if loaded.read_from(path) != OK or loaded.repairs:
+		_fail("Saved bindings must load without repairs")
+	elif not loaded.matches(table):
+		_fail("Bindings must survive a save and load")
+	elif loaded.bits(PAD, RT) or loaded.bits(PAD, JOY_BUTTON_B):
 		_fail("Cleared and replaced pad inputs must stay unbound after loading")
-	var older := ConfigFile.new()
-	older.set_value("rules", "ammo", 2)
-	older.save(path)
-	var upgraded := Rules.new()
-	if upgraded.read_from(path) != OK or not upgraded.bindings.matches(Bindings.new()) or upgraded.ammo != 2:
-		_fail("A preset from before custom controls must load with default bindings")
+	var rules := Rules.new()
+	rules.save_to(path)
+	var preset := ConfigFile.new()
+	preset.load(path)
+	if preset.has_section("controls") or preset.has_section("layout"):
+		_fail("House rules must be saved without any controls")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
-func _check_rejected_files() -> void:
-	var path := "user://test-bad-bindings-%d.cfg" % OS.get_process_id()
+func _check_repairs() -> void:
+	# Each damaged entry falls back on its own: [entry, saved value, row, side, expected slots, repairs].
+	var none := Bindings.NONE
 	var cases := {
-		"duplicate key": ["jump_keys", [KEY_D, Bindings.NONE, Bindings.NONE]],
-		"reserved key": ["jump_keys", [KEY_ENTER, Bindings.NONE, Bindings.NONE]],
-		"reserved button": ["dash_pad", [JOY_BUTTON_START, Bindings.NONE]],
-		"wrong slot count": ["jump_pad", [JOY_BUTTON_A]],
-		"not a list": ["left_keys", KEY_A],
-		"not a code": ["left_keys", ["A", Bindings.NONE, Bindings.NONE]],
+		"a key used twice keeps its first use": ["jump_keys", [KEY_D, none, none], 2, DESK, [none, none, none], 1],
+		"a reserved key is dropped": ["jump_keys", [KEY_ENTER, KEY_UP, none], 2, DESK, [none, KEY_UP, none], 1],
+		"junk key codes are dropped": ["jump_keys", [1, 0x263A, KEY_SPECIAL | 999], 2, DESK, [none, none, none], 3],
+		"a short row is padded": ["jump_pad", [JOY_BUTTON_A], 2, PAD, [JOY_BUTTON_A, none], 0],
+		"a long row loses its extras": ["shoot_pad", [JOY_BUTTON_X, RT, JOY_BUTTON_Y], 4, PAD, [JOY_BUTTON_X, RT], 1],
+		"empty extras are harmless": ["shoot_pad", [JOY_BUTTON_X, RT, none], 4, PAD, [JOY_BUTTON_X, RT], 0],
+		"a broken row takes its defaults": ["left_keys", KEY_A, 0, DESK, [KEY_A, none, none], 1],
+		"a missing row takes its defaults": ["left_keys", null, 0, DESK, [KEY_A, none, none], 1],
+		"a stray value is dropped": ["left_keys", ["A", none, none], 0, DESK, [none, none, none], 1],
 	}
+	var path := "user://test-repair-bindings-%d.cfg" % OS.get_process_id()
 	for reason: String in cases:
-		var file := ConfigFile.new()
-		file.set_value("rules", "ammo", 4)
-		file.set_value("controls", cases[reason][0], cases[reason][1])
-		file.save(path)
-		var rules := Rules.new()
-		rules.bindings.bind(DESK, 0, 0, KEY_J)
-		var before := rules.bindings.copy() as Bindings
-		if rules.read_from(path) != ERR_INVALID_DATA:
-			_fail("A preset with a %s must be rejected" % reason)
-		elif rules.ammo != 5 or not rules.bindings.matches(before):
-			_fail("A rejected %s must leave every setting untouched" % reason)
+		var entry: Array = cases[reason]
+		var loaded := _tampered(path, {entry[0]: entry[1]})
+		if loaded == null:
+			_fail("A file where %s must still load" % reason)
+			continue
+		var side: int = entry[3]
+		var slots := []
+		for slot: int in Bindings.SLOTS[side]:
+			slots.append(loaded.code(side, entry[2], slot))
+		if slots != entry[4] or loaded.repairs != entry[5]:
+			_fail("Expected %s: got %s with %d repairs" % [reason, slots, loaded.repairs])
+		if loaded.code(DESK, 1, 0) != KEY_D or loaded.code(PAD, 5, 0) != JOY_BUTTON_B:
+			_fail("Repairing one entry must keep the rest of the file when %s" % reason)
+	var crowded := _tampered(path, {"jump_keys": [KEY_SPACE, none, none], "dash_keys": "oops"})
+	if not crowded or [crowded.code(DESK, 5, 0), crowded.code(DESK, 5, 1), crowded.code(DESK, 5, 2)] != [KEY_SHIFT, KEY_G, none]:
+		_fail("A broken row's defaults must skip inputs the file already uses")
+	var garbage := FileAccess.open(path, FileAccess.WRITE)
+	garbage.store_string("[[[ not a config")
+	garbage.close()
+	var kept := Bindings.new()
+	kept.bind(DESK, 0, 0, KEY_J)
+	var before := kept.copy() as Bindings
+	if kept.read_from(path) == OK or not kept.matches(before):
+		_fail("An unreadable controls file must be refused and change nothing")
+	var newer := ConfigFile.new()
+	newer.set_value("controls", "version", Bindings.VERSION + 1)
+	newer.save(path)
+	if kept.read_from(path) != ERR_FILE_UNRECOGNIZED or not kept.matches(before):
+		_fail("A controls file from a newer version must be refused and change nothing")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _tampered(path: String, changes: Dictionary) -> Bindings:
+	Bindings.new().save_to(path)
+	var file := ConfigFile.new()
+	file.load(path)
+	for entry: String in changes:
+		if changes[entry] == null:
+			file.erase_section_key("layout", entry)
+		else:
+			file.set_value("layout", entry, changes[entry])
+	file.save(path)
+	var loaded := Bindings.new()
+	return loaded if loaded.read_from(path) == OK else null
 
 
 func _fail(reason: String) -> void:

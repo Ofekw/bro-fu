@@ -44,8 +44,13 @@ const PAD_NAMES := {
 	JOY_BUTTON_PADDLE3: "PADDLE 3", JOY_BUTTON_PADDLE4: "PADDLE 4", JOY_BUTTON_TOUCHPAD: "TOUCHPAD",
 }
 
+# Saved as user://controls.cfg, apart from the house rules.
+const VERSION := 1
+
 # table[side][row] holds SLOTS[side] codes, NONE for an empty slot.
 var table: Array = []
+# Entries the last read_from had to drop or replace.
+var repairs := 0
 var _lookup: Array[Dictionary] = [{}, {}]
 
 
@@ -108,36 +113,67 @@ func clear(side: int, row: int, slot: int) -> void:
 	_index()
 
 
-func write(file: ConfigFile) -> void:
-	for row: int in IDS.size():
-		file.set_value("controls", IDS[row] + "_keys", table[Side.DESK][row])
-		file.set_value("controls", IDS[row] + "_pad", table[Side.PAD][row])
+func save_to(path: String) -> Error:
+	var file := ConfigFile.new()
+	file.set_value("controls", "version", VERSION)
+	for side: int in SLOTS.size():
+		for row: int in IDS.size():
+			file.set_value("layout", _entry(side, row), table[side][row])
+	return file.save(path)
 
 
-func read(file: ConfigFile) -> Error:
-	# Older presets have no controls section and keep the defaults.
+func read_from(path: String) -> Error:
+	# Keep whatever is sound. A bad entry falls back on its own and counts as a repair:
+	# a broken row takes its defaults, a stray, reserved or repeated input is dropped,
+	# and a short row is padded. Only an unreadable file or version is refused.
+	var file := ConfigFile.new()
+	var result := file.load(path)
+	if result != OK:
+		return result
+	var version: Variant = file.get_value("controls", "version", VERSION)
+	if not version is int or version != VERSION:
+		return ERR_FILE_UNRECOGNIZED
+	repairs = 0
 	var loaded := []
 	for side: int in SLOTS.size():
 		var seen := {}
 		var rows := []
+		var broken: Array[int] = []
 		for row: int in IDS.size():
-			var name: String = IDS[row] + ("_keys" if side == Side.DESK else "_pad")
-			var slots: Variant = file.get_value("controls", name, table[side][row])
-			if not slots is Array or slots.size() != SLOTS[side]:
-				return ERR_INVALID_DATA
-			for input: Variant in slots:
-				if not input is int:
-					return ERR_INVALID_DATA
-				if input == NONE:
-					continue
-				if seen.has(input) or not accepts(side, input):
-					return ERR_INVALID_DATA
-				seen[input] = true
-			rows.append(slots.duplicate())
+			var slots := []
+			slots.resize(SLOTS[side])
+			slots.fill(NONE)
+			var saved: Variant = file.get_value("layout", _entry(side, row)) if file.has_section_key("layout", _entry(side, row)) else null
+			if not saved is Array:
+				repairs += 1
+				broken.append(row)
+			else:
+				for i: int in saved.size():
+					var input: Variant = saved[i]
+					if input is int and input == NONE:
+						continue
+					if i >= SLOTS[side] or not input is int or seen.has(input) or not accepts(side, input):
+						repairs += 1
+						continue
+					slots[i] = input
+					seen[input] = true
+			rows.append(slots)
+		# Broken rows take their defaults last, minus any input the file already uses.
+		for row: int in broken:
+			var slot := 0
+			for input: int in DEFAULTS[side][row]:
+				if not seen.has(input):
+					rows[row][slot] = input
+					seen[input] = true
+					slot += 1
 		loaded.append(rows)
 	table = loaded
 	_index()
 	return OK
+
+
+static func _entry(side: int, row: int) -> String:
+	return IDS[row] + ("_keys" if side == Side.DESK else "_pad")
 
 
 static func accepts(side: int, input: int) -> bool:
@@ -150,7 +186,11 @@ static func accepts(side: int, input: int) -> bool:
 	if input & MOUSE:
 		var button := input & ~MOUSE
 		return button >= MOUSE_BUTTON_LEFT and button <= MOUSE_BUTTON_XBUTTON2
-	return input > 0 and input < MOUSE and not OS.get_keycode_string(input).is_empty()
+	# Real keys survive a trip through their name. Control codes, stray characters,
+	# lowercase twins and unassigned special codes do not.
+	if input <= 0 or input >= KEY_SPECIAL << 1 or (input >= KEY_SPECIAL and input & 0xFFFF >= 0x200):
+		return false
+	return OS.find_keycode_from_string(OS.get_keycode_string(input)) == input
 
 
 static func key_of(event: InputEventKey) -> int:

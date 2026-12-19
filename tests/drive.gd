@@ -126,6 +126,7 @@ func _run() -> void:
 		await process_frame
 	game = preload("res://game/main.tscn").instantiate()
 	game.settings_path = ""
+	game.controls_path = ""
 	game.rules = options
 	root.add_child(game)
 	# Drive the production tick at exactly 60 Hz, independent of the display clock.

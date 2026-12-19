@@ -33,7 +33,7 @@ In pause, **O / pad LB** opens the Controls page to rebind mid-series; house rul
 
 Open **Settings** with **O / pad LB** in the lobby. Switch tabs with **Tab / RB** or **Q / LB**. Use arrows, WASD or D-pad to select a row and change its value, or click the tabs and value arrows. The ticket shows the current mode's timer and returns. Press **R / X twice** to reset the draft without changing modes. **Esc / B** discards edits; **Enter / A** saves them locally.
 
-The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel.
+The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel. Controls are kept apart in `controls.cfg` beside it, and saving from pause writes only that file. A damaged controls entry falls back to its default on its own and the game says so; an unreadable controls file loads the defaults without touching the house rules.
 
 **Match** sets starting shots (1-9, also your cap), starting suit and shield, Wide or Compact roofs, Glide or Classic dash, wall grip, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. Wide adds an extra rooftop route and 25% more space on each axis.
 

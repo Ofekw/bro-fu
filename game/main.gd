@@ -1,5 +1,6 @@
 extends Node2D
 
+const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Field = preload("res://game/field.gd")
@@ -12,6 +13,7 @@ const Sound = preload("res://game/sound.gd")
 
 var controls := Controls.new()
 var settings_path := "user://house-rules.cfg"
+var controls_path := "user://controls.cfg"
 var rules := Rules.new()
 var settings: Settings
 var series: Series
@@ -37,7 +39,16 @@ func _ready() -> void:
 			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
-	controls.rebind(rules.bindings)
+	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
+		var layout := Bindings.new()
+		var error := layout.read_from(controls_path)
+		if error != OK:
+			push_warning("Could not read controls: " + error_string(error))
+			_note("BAD CONTROLS FILE / USING DEFAULTS")
+		else:
+			controls.rebind(layout)
+			if layout.repairs:
+				_note("SOME CONTROLS RESET TO DEFAULT")
 	Input.joy_connection_changed.connect(_pad_changed)
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
@@ -76,7 +87,7 @@ func _input(event: InputEvent) -> void:
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
 		Controls.Cue.SETTINGS:
-			settings = Settings.new(rules, paused)
+			settings = Settings.new(rules, controls.bindings, paused)
 			notice_time = 0.0
 		Controls.Cue.MODE:
 			_select_mode((int(mode) + 1) % Series.Mode.size() as Series.Mode)
@@ -165,18 +176,23 @@ func _settings_input(event: InputEvent) -> void:
 		_sound.sound(&"tick")
 	notice_time = 0.0
 	if action == Settings.Action.APPLY:
-		if not settings_path.is_empty():
-			var error := settings.draft.save_to(settings_path)
+		# Mid-series only the controls file is written; the house rules stay untouched.
+		if not settings.locked:
+			if not settings_path.is_empty():
+				var error := settings.draft.save_to(settings_path)
+				if error != OK:
+					push_warning("Could not save house rules: " + error_string(error))
+					_note("SAVE FAILED / RETRY OR CANCEL")
+					return
+				_preset_rejected = false
+			rules = settings.draft
+		if not controls_path.is_empty():
+			var error := settings.bindings.save_to(controls_path)
 			if error != OK:
-				push_warning("Could not save house rules: " + error_string(error))
+				push_warning("Could not save controls: " + error_string(error))
 				_note("SAVE FAILED / RETRY OR CANCEL")
 				return
-			_preset_rejected = false
-		if settings.locked:
-			rules.bindings = settings.draft.bindings
-		else:
-			rules = settings.draft
-		controls.rebind(rules.bindings)
+		controls.rebind(settings.bindings)
 		_note("SETTINGS SAVED")
 	if action != Settings.Action.EDIT:
 		settings = null

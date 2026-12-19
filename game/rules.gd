@@ -1,7 +1,6 @@
 extends Resource
 
 const Powers = preload("res://game/powers.gd")
-const Bindings = preload("res://game/bindings.gd")
 
 enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW }
 enum First { MIX, SUIT, WORLD }
@@ -65,9 +64,6 @@ const OPTIONS := {
 @export var still := false
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
-# Saved with the house rules so a mode change never drops them. Not exported:
-# copies made with duplicate() must take a copy() of these explicitly.
-var bindings := Bindings.new()
 
 
 func starting_power(seed_key: int) -> int:
@@ -90,7 +86,6 @@ func save_to(path: String) -> Error:
 	file.set_value("lobby", "mode", mode)
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		file.set_value("rules", key, get(key))
-	bindings.write(file)
 	return file.save(path)
 
 
@@ -113,10 +108,6 @@ func read_from(path: String) -> Error:
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		if not accepts(key, file.get_value("rules", key, get(key))):
 			return ERR_INVALID_DATA
-	var controls := bindings.copy() as Bindings
-	if controls.read(file) != OK:
-		return ERR_INVALID_DATA
-	bindings = controls
 	mode = selected
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		set(key, file.get_value("rules", key, get(key)))
