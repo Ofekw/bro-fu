@@ -5,6 +5,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
+const Bindings = preload("res://game/bindings.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
@@ -26,6 +27,8 @@ const KEYPAD := {
 	KEY_F11: Rect2(420, 686, 224, 28), KEY_M: Rect2(655, 686, 210, 28),
 }
 const SELECT := Rect2(420, 430, 274, 34)
+# Pause has no team key, so the controls editor takes its place.
+const PAUSE_CONTROLS := Rect2(882, 619, 274, 46)
 const REMATCH := Rect2(356, 523, 568, 52)
 const LOBBY := Rect2(458, 585, 364, 38)
 const GOALS := [
@@ -138,36 +141,82 @@ func _house_rules() -> void:
 	box(0, 0, 1280, 720, Color("0608178a"))
 	_machine(40)
 	box(124, 60, 1032, 60, SOCKET)
-	text("HOUSE RULES", 150, 73, 5, PAPER)
+	text("ON BREAK" if settings.locked else "HOUSE RULES", 150, 73, 5, PAPER)
 	text("ACTIVE SHIFT", 660, 72, 2, MUTED, MID)
 	text(Series.MODE_NAMES[draft.mode], 660, 95, 2, GOLD, MID)
-	text("Q/LB  <    >  TAB/RB", 1128, 84, 2, MUTED, RIGHT)
+	text("RULES LOCKED MID-SHIFT" if settings.locked else "Q/LB  <    >  TAB/RB", 1128, 84, 2, MUTED, RIGHT)
 	for i: int in Settings.TABS.size():
-		_keycap(Settings.tab_rect(i), Settings.TABS[i], MINT if i == settings.page else STEEL)
-	box(124, 172, 1032, 370, SOCKET)
-	for i: int in settings.count():
-		var row := Settings.row_rect(i)
-		var y := row.position.y
-		var selected := i == settings.index
-		var over := row.has_point(controls.pointer)
-		var ink := INK if selected else PAPER
-		if selected or over:
-			draw_rect(row, GOLD if selected else STEEL)
+		var tab := Settings.tab_rect(i)
+		if settings.locked and i != settings.page:
+			box(tab.position.x, tab.position.y, tab.size.x, tab.size.y - 4, SOCKET)
+			text(Settings.TABS[i], tab.get_center().x, tab.position.y + 11, 2, STEEL, MID)
 		else:
-			box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
-		var arrow := ink if selected or over else RIM
-		text("<", 514, y + 11, 2, arrow)
-		text(">", 721, y + 11, 2, arrow)
-		text(settings.label(i), 174, y + 11, 2, ink)
-		var value := settings.value(i)
-		text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
-	_ticket_preview(draft)
+			_keycap(tab, Settings.TABS[i], MINT if i == settings.page else STEEL)
+	box(124, 172, 1032, 370, SOCKET)
+	var controls_page := settings.page == Settings.Page.CONTROLS
+	if controls_page:
+		_binding_table()
+	else:
+		for i: int in settings.count():
+			var row := Settings.row_rect(i)
+			var y := row.position.y
+			var selected := i == settings.index
+			var over := row.has_point(controls.pointer)
+			var ink := INK if selected else PAPER
+			if selected or over:
+				draw_rect(row, GOLD if selected else STEEL)
+			else:
+				box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
+			var arrow := ink if selected or over else RIM
+			text("<", 514, y + 11, 2, arrow)
+			text(">", 721, y + 11, 2, arrow)
+			text(settings.label(i), 174, y + 11, 2, ink)
+			var value := settings.value(i)
+			text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
+		_ticket_preview(draft)
 	var hint := settings.hint().to_upper() if notice.is_empty() else notice
-	text(hint, 640, 568, 2, GOLD if settings.reset_armed else MINT if notice.is_empty() else ROSE, MID)
-	text("ARROWS / D-PAD  EDIT", 150, 625, 2, PAPER)
-	_keycap(Settings.RESET, "R/X  AGAIN" if settings.reset_armed else "R/X  RESET", GOLD if settings.reset_armed else STEEL)
-	_keycap(Settings.CANCEL, "ESC/B  CANCEL")
-	_keycap(Settings.SAVE, "ENTER / A   SAVE", GOLD)
+	var alert := settings.reset_armed or settings.listening
+	text(hint, 640, 568, 2, GOLD if alert else MINT if notice.is_empty() else ROSE, MID)
+	var guide := "ARROWS / D-PAD  EDIT"
+	if controls_page:
+		guide = "ARROWS  PICK SLOT" if settings.editing else "SPACE / Y  EDIT"
+	text(guide, 150, 625, 2, PAPER)
+	var reset := "R/X  AGAIN" if settings.reset_armed else "R/X  RESET"
+	if controls_page and settings.editing:
+		reset = "R/X  CLEAR"
+	_keycap(Settings.RESET, reset, GOLD if settings.reset_armed else STEEL)
+	var editing := controls_page and settings.editing
+	_keycap(Settings.CANCEL, "ESC/B  DONE" if editing else "ESC/B  CANCEL")
+	_keycap(Settings.SAVE, "ENTER / A   BIND" if editing else "ENTER / A   SAVE", GOLD)
+
+
+func _binding_table() -> void:
+	var desk := (Settings.cell_rect(0, 0).position.x + Settings.cell_rect(0, 2).end.x) * 0.5
+	var pad := (Settings.cell_rect(0, 3).position.x + Settings.cell_rect(0, 4).end.x) * 0.5
+	text("KEYS + MOUSE", desk, 190, 2, MUTED, MID)
+	text("GAMEPAD", pad, 190, 2, MUTED, MID)
+	for row: int in settings.count():
+		var y := Settings.cell_rect(row, 0).position.y
+		var selected := row == settings.index
+		text(settings.label(row), 174, y + 11, 2, GOLD if selected else PAPER)
+		for cell: int in Settings.COLUMNS:
+			var rect := Settings.cell_rect(row, cell)
+			var input := settings.binding(row, cell)
+			var active := settings.editing and selected and cell == settings.column
+			var face := INK
+			if active and settings.listening:
+				face = ROSE if int(time * 4) % 2 else GOLD
+			elif active:
+				face = GOLD
+			elif rect.has_point(controls.pointer):
+				face = STEEL
+			draw_rect(rect, face)
+			var label := Bindings.describe(Settings.side_of(cell), input).left(11)
+			if active and settings.listening:
+				label = "PRESS..."
+			var ink := INK if active else MUTED if input == Bindings.NONE else MINT
+			text(label, rect.get_center().x, y + 11, 2, ink, MID)
+	text("LEFT STICK MOVES. RIGHT STICK OR MOUSE AIMS. MENU KEYS STAY FIXED.", 640, 500, 2, MUTED, MID)
 
 
 func _ticket_preview(draft: Rules) -> void:
@@ -318,6 +367,7 @@ func _desk() -> void:
 			_keycap(KEYPAD[KEY_G], "G / B   YIELD")
 			_keycap(KEYPAD[KEY_ESCAPE], "ESC/BACK  LOBBY")
 		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   RESUME", GOLD, 3)
+		_keycap(PAUSE_CONTROLS, "O / LB  CONTROLS", MINT)
 	else:
 		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
 		if n >= 2 and controls.humans().is_empty():
@@ -429,10 +479,15 @@ func _pass(rect: Rect2, id: int, teams: bool) -> void:
 func _controls() -> void:
 	box(124, 473, 1032, 136, SOCKET)
 	var columns := [210, 383, 535, 660, 811, 968, 1090]
+	var desk := Bindings.Side.DESK
+	var pad := Bindings.Side.PAD
+	var pad_move := "D-PAD"
+	if _shown(pad, 0) != "LEFT" or _shown(pad, 1) != "RIGHT":
+		pad_move = _shown(pad, 0) + "/" + _shown(pad, 1)
 	var keys := [
 		["INPUT", "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
-		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "SPACE"],
-		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / X", "B"],
+		["KB+MOUSE", _shown(desk, 0) + " / " + _shown(desk, 1), _shown(desk, 2), _shown(desk, 3), "MOUSE", _shown(desk, 4), _shown(desk, 5)],
+		["GAMEPAD", "LS / " + pad_move, _shown(pad, 2), _shown(pad, 3), "RIGHT STICK", _shown(pad, 4), _shown(pad, 5)],
 	]
 	for row: int in keys.size():
 		for col: int in columns.size():
@@ -442,6 +497,20 @@ func _controls() -> void:
 	text(ammo + " EACH.  RELOAD AT BLUE CRATES OR DASH JUST BEFORE IMPACT.", 640, 562, 2, MINT, MID)
 	var rail := "CLIMB STRIPES: HOLD IN AIR OR TAP IN AT BASE" if options.climb else "JUMP OFF STRIPED WALLS"
 	text(rail + "   /   ALL FOUR EDGES WRAP", 640, 586, 2, MUTED, MID)
+
+
+func _shown(side: int, row: int) -> String:
+	# The live bindings for one action, short enough for the guide's columns.
+	var names: Array[String] = []
+	for slot: int in Bindings.SLOTS[side]:
+		var input := controls.bindings.code(side, row, slot)
+		if input != Bindings.NONE:
+			names.append(Bindings.describe(side, input).trim_prefix("DPAD "))
+	if names.is_empty():
+		return "--"
+	if names.size() > 1 and names[0].length() + names[1].length() <= 5:
+		return names[0] + " / " + names[1]
+	return names[0].left(10)
 
 
 func _scoreboard() -> void:

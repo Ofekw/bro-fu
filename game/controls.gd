@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Bindings = preload("res://game/bindings.gd")
+
 enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS }
 
 signal seat_identified(id: int)
@@ -15,13 +17,13 @@ const CPU := -3
 const EMPTY := -4
 const SOLO_ORDER := [0, 1, 2, 3]
 const TEAM_ORDER := [0, 2, 1, 3]
-const KEYS := {
-	KEY_A: LEFT, KEY_D: RIGHT, KEY_W: JUMP, KEY_S: DROP, KEY_SPACE: DODGE, KEY_G: DODGE, KEY_SHIFT: DODGE,
+# Lobby and pause commands stay on these inputs whatever the gameplay bindings say:
+# select a card, Join or Find (ATTACK) and Leave or Yield (DODGE).
+const MENU_KEYS := {KEY_A: LEFT, KEY_D: RIGHT, KEY_G: DODGE}
+const MENU_PAD := {
+	JOY_BUTTON_DPAD_LEFT: LEFT, JOY_BUTTON_DPAD_RIGHT: RIGHT, JOY_BUTTON_X: ATTACK, JOY_BUTTON_B: DODGE,
 }
-const PAD := {
-	JOY_BUTTON_DPAD_LEFT: LEFT, JOY_BUTTON_DPAD_RIGHT: RIGHT, JOY_BUTTON_DPAD_DOWN: DROP,
-	JOY_BUTTON_A: JUMP, JOY_BUTTON_X: ATTACK, JOY_BUTTON_B: DODGE,
-}
+const TRIGGER_RELEASE := 0.28
 
 class Seat:
 	signal pilot_changed
@@ -99,8 +101,20 @@ var pointer := Vector2.INF
 var click := Vector2.INF
 var _sticks: Dictionary[int, Vector2] = {}
 var _right_sticks: Dictionary[int, Vector2] = {}
-var _triggers: Dictionary[int, bool] = {}
+var bindings := Bindings.new()
+var _triggers: Dictionary[Vector2i, bool] = {}
 var _dpad_directions: Dictionary[int, int] = {}
+
+
+func rebind(next: Bindings) -> void:
+	# A button held under the old table would never see its release.
+	if not bindings.matches(next):
+		_dpad_directions.clear()
+		for seat: Seat in seats:
+			if seat.source != CPU:
+				seat.held = 0
+				seat.pressed = 0
+	bindings = next
 
 
 func lineup() -> Array[int]:
@@ -168,7 +182,7 @@ func teams(device: int) -> Cue:
 	var reshuffle := lineup().size() == 4
 	var new_pad := device >= 0 and not seats.any(func(seat: Seat) -> bool: return seat.source == device)
 	if new_pad or (not reshuffle and humans().is_empty()):
-		var joined := _route(device, ATTACK, true, true, true)
+		var joined := _route(device, ATTACK, true)
 		if joined != Cue.JOIN:
 			return joined
 		reshuffle = false
@@ -199,7 +213,7 @@ func teams(device: int) -> Cue:
 func complete_duel(device: int) -> void:
 	_find_open()
 	if humans().is_empty():
-		_route(device, ATTACK, true, true, true)
+		_route(device, ATTACK, true)
 	if lineup().size() == 1:
 		_cpu(true)
 
@@ -212,42 +226,55 @@ func key_down(key: Key, lobby: bool, paused := false) -> Cue:
 		KEY_F11: return Cue.FULLSCREEN
 		KEY_M: return Cue.SOUND
 		KEY_TAB when lobby: return Cue.MODE
-		KEY_O when lobby: return Cue.SETTINGS
+		KEY_O when menu: return Cue.SETTINGS
 		KEY_T when lobby: return teams(WASD)
 		KEY_C when menu: return _cpu(lobby)
-		KEY_F when menu: return _route(WASD, ATTACK, true, true, lobby)
-	if KEYS.has(key) and (not menu or key not in [KEY_SPACE, KEY_SHIFT]):
-		return _route(WASD, KEYS[key], true, menu, lobby)
+		KEY_F when menu: return _route(WASD, ATTACK, lobby)
+	var bits := bindings.bits(Bindings.Side.DESK, key)
+	if not menu:
+		return _hold(WASD, bits, true)
+	# Menus only keep bound movement held so it carries into the match.
+	_hold(WASD, bits & (LEFT | RIGHT), true)
+	if MENU_KEYS.has(key):
+		return _route(WASD, MENU_KEYS[key], lobby)
 	return Cue.NONE
 
 
 func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 	var menu := lobby or paused
 	if event is InputEventKey and not event.echo:
-		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
+		var key: Key = Bindings.key_of(event)
 		if event.pressed:
 			return key_down(key, lobby, paused)
-		if KEYS.has(key):
-			return _route(WASD, KEYS[key], false, menu, lobby)
+		return _hold(WASD, bindings.bits(Bindings.Side.DESK, key), false)
 	elif event is InputEventMouseMotion:
 		pointer = event.position
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	elif event is InputEventMouseButton:
 		pointer = event.position
-		if event.pressed and not menu and not click.is_finite():
+		if menu and event.pressed:
+			return Cue.NONE
+		var bits := bindings.bits(Bindings.Side.DESK, Bindings.MOUSE | event.button_index)
+		if event.pressed and bits & ATTACK and not click.is_finite():
 			click = event.position
-		if not menu or not event.pressed:
-			return _route(WASD, ATTACK, event.pressed, menu, lobby)
+		return _hold(WASD, bits, event.pressed)
 	elif event is InputEventJoypadButton:
+		var device := event.device
 		if event.pressed:
 			match event.button_index:
 				JOY_BUTTON_START: return Cue.START
 				JOY_BUTTON_BACK: return Cue.BACK
 				JOY_BUTTON_Y when lobby: return Cue.MODE
-				JOY_BUTTON_DPAD_UP when lobby: return teams(event.device)
-				JOY_BUTTON_LEFT_SHOULDER when lobby: return Cue.SETTINGS
+				JOY_BUTTON_DPAD_UP when lobby: return teams(device)
+				JOY_BUTTON_LEFT_SHOULDER when menu: return Cue.SETTINGS
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
-				JOY_BUTTON_A when menu: return _route(event.device, ATTACK, true, true, lobby)
-		return _route(event.device, PAD.get(event.button_index, 0), event.pressed, menu, lobby)
+				JOY_BUTTON_A when menu: return _route(device, ATTACK, lobby)
+		var bits := bindings.bits(Bindings.Side.PAD, event.button_index)
+		if menu and event.pressed:
+			_hold(device, bits & (LEFT | RIGHT), true)
+			if MENU_PAD.has(event.button_index):
+				return _route(device, MENU_PAD[event.button_index], lobby)
+			return Cue.NONE
+		return _hold(device, bits, event.pressed)
 	elif event is InputEventJoypadMotion:
 		var device := event.device
 		match event.axis:
@@ -262,37 +289,44 @@ func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				var aim: Vector2 = _right_sticks.get(device, Vector2.ZERO)
 				aim[event.axis - JOY_AXIS_RIGHT_X] = event.axis_value
 				_right_sticks[device] = aim
-			JOY_AXIS_TRIGGER_RIGHT:
-				# Latch even in menus. Crossing the firing threshold again without
+			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
+				# Latch even in menus. Crossing the pull threshold again without
 				# releasing the trigger is still the same squeeze.
-				if event.axis_value < 0.28:
-					_triggers.erase(device)
-				elif event.axis_value >= 0.60 and not _triggers.has(device):
-					_triggers[device] = true
+				var latch := Vector2i(device, event.axis)
+				var bits := bindings.bits(Bindings.Side.PAD, Bindings.TRIGGER | event.axis)
+				if event.axis_value < TRIGGER_RELEASE:
+					if _triggers.erase(latch):
+						_hold(device, bits, false)
+				elif event.axis_value >= Bindings.PULL and not _triggers.has(latch):
+					_triggers[latch] = true
 					if not menu:
-						for seat: Seat in seats:
-							if seat.source == device:
-								seat.pressed |= ATTACK
+						_hold(device, bits, true)
 	return Cue.NONE
 
 
-func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
-	var horizontal := bit == LEFT or bit == RIGHT
+func _hold(device: int, bits: int, down: bool) -> Cue:
+	# Gameplay presses and releases through the current bindings.
+	var horizontal := bits & (LEFT | RIGHT)
 	if device >= 0 and horizontal:
 		var held: int = _dpad_directions.get(device, 0)
-		_dpad_directions[device] = held | bit if down else held & ~bit
-	if menu and down and horizontal:
+		_dpad_directions[device] = held | horizontal if down else held & ~horizontal
+	if bits:
 		for seat: Seat in seats:
 			if seat.source == device:
-				seat.button(bit, true)
+				seat.button(bits, down)
+	return Cue.NONE
+
+
+func _route(device: int, bit: int, lobby: bool) -> Cue:
+	# A fixed menu command: select a card, Join or Find, or Leave.
+	if bit == LEFT or bit == RIGHT:
 		return select_next(1 if bit == RIGHT else -1, lobby)
 	for i: int in seats.size():
 		var seat := seats[i]
 		if seat.source == device:
-			if menu and down and bit == ATTACK:
+			if bit == ATTACK:
 				seat_identified.emit(i)
-				return Cue.NONE
-			if menu and down and bit == DODGE:
+			elif bit == DODGE:
 				if not lobby and leave_guard > 0.0:
 					return Cue.NONE
 				cursor = i
@@ -300,10 +334,8 @@ func _route(device: int, bit: int, down: bool, menu: bool, lobby: bool) -> Cue:
 				if not lobby:
 					seat.returning_source = device
 				return Cue.LEAVE
-			if not menu or not down:
-				seat.button(bit, down)
 			return Cue.NONE
-	if menu and down and bit == ATTACK:
+	if bit == ATTACK:
 		for i: int in seats.size():
 			if not lobby and seats[i].source == CPU and seats[i].returning_source == device:
 				cursor = i
@@ -354,7 +386,8 @@ func _cpu(lobby: bool) -> Cue:
 func disconnect_pad(device: int) -> bool:
 	_sticks.erase(device)
 	_right_sticks.erase(device)
-	_triggers.erase(device)
+	_triggers.erase(Vector2i(device, JOY_AXIS_TRIGGER_LEFT))
+	_triggers.erase(Vector2i(device, JOY_AXIS_TRIGGER_RIGHT))
 	_dpad_directions.erase(device)
 	for i: int in seats.size():
 		if seats[i].source == device:

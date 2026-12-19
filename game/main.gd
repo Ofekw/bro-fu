@@ -37,6 +37,7 @@ func _ready() -> void:
 			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
+	controls.rebind(rules.bindings)
 	Input.joy_connection_changed.connect(_pad_changed)
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
@@ -75,7 +76,7 @@ func _input(event: InputEvent) -> void:
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
 		Controls.Cue.SETTINGS:
-			settings = Settings.new(rules)
+			settings = Settings.new(rules, paused)
 			notice_time = 0.0
 		Controls.Cue.MODE:
 			_select_mode((int(mode) + 1) % Series.Mode.size() as Series.Mode)
@@ -125,6 +126,8 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 			return controls.select_card(i, not paused)
 	if Hud.SELECT.has_point(point):
 		return controls.select_next(-1 if point.x < Hud.SELECT.get_center().x else 1, not paused)
+	if paused and Hud.PAUSE_CONTROLS.has_point(point):
+		return Controls.Cue.SETTINGS
 	if not paused:
 		for i: int in Hud.MODE_TABS.size():
 			if Hud.MODE_TABS[i].has_point(point):
@@ -169,7 +172,11 @@ func _settings_input(event: InputEvent) -> void:
 				_note("SAVE FAILED / RETRY OR CANCEL")
 				return
 			_preset_rejected = false
-		rules = settings.draft
+		if settings.locked:
+			rules.bindings = settings.draft.bindings
+		else:
+			rules = settings.draft
+		controls.rebind(rules.bindings)
 		_note("SETTINGS SAVED")
 	if action != Settings.Action.EDIT:
 		settings = null

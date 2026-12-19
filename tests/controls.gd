@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Controls = preload("res://game/controls.gd")
+const Bindings = preload("res://game/bindings.gd")
 
 var failures := 0
 
@@ -12,6 +13,9 @@ func _initialize() -> void:
 	_check_twin_sticks()
 	_check_swaps()
 	_check_reassigned_pad()
+	_check_custom_bindings()
+	_check_fixed_menus()
+	_check_rebind_release()
 	quit(failures)
 
 
@@ -187,10 +191,127 @@ func _check_reassigned_pad() -> void:
 		_fail("Only human-held movement may carry into a rematch")
 
 
-func _key(code: Key) -> InputEventKey:
+func _check_custom_bindings() -> void:
+	var inputs := Controls.new()
+	var table := inputs.bindings
+	table.bind(Bindings.Side.DESK, 2, 0, KEY_SPACE) # Space jumps, leaving Shift and G on dash
+	table.bind(Bindings.Side.DESK, 4, 0, KEY_J) # J replaces the left mouse button
+	table.bind(Bindings.Side.DESK, 0, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
+	table.bind(Bindings.Side.PAD, 2, 0, JOY_BUTTON_RIGHT_SHOULDER)
+	table.bind(Bindings.Side.PAD, 5, 1, Bindings.TRIGGER | JOY_AXIS_TRIGGER_LEFT)
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_button(6, JOY_BUTTON_X, true), true)
+	inputs.feed(_button(6, JOY_BUTTON_X, false), true)
+	if inputs.lineup() != [0, 1]:
+		_fail("Menu joins must not depend on gameplay bindings")
+		return
+	inputs.feed(_key(KEY_SPACE), false)
+	inputs.feed(_key(KEY_W), false)
+	inputs.feed(_button(6, JOY_BUTTON_RIGHT_SHOULDER, true), false)
+	inputs.feed(_button(6, JOY_BUTTON_A, true), false)
+	_expect_masks(inputs, [Controls.JUMP, Controls.JUMP])
+	inputs.end_tick()
+	inputs.pointer = Vector2(300, 200)
+	inputs.feed(_mouse(MOUSE_BUTTON_LEFT, true, Vector2(640, 360)), false)
+	if inputs.seats[0].pressed or inputs.click.is_finite():
+		_fail("An unbound mouse button must neither shoot nor fix the shot angle")
+	inputs.feed(_mouse(MOUSE_BUTTON_LEFT, false, Vector2(640, 360)), false)
+	inputs.feed(_key(KEY_J), false)
+	if inputs.seats[0].pressed != Controls.ATTACK or inputs.click.is_finite():
+		_fail("A shooting key must fire and keep aiming at the pointer")
+	inputs.feed(_mouse(MOUSE_BUTTON_RIGHT, true, Vector2(10, 10)), false)
+	if inputs.seats[0].move_axis() != -1:
+		_fail("A mouse button can be bound to movement")
+	inputs.feed(_mouse(MOUSE_BUTTON_RIGHT, false, Vector2(10, 10)), false)
+	var trigger := InputEventJoypadMotion.new()
+	trigger.device = 6
+	trigger.axis = JOY_AXIS_TRIGGER_LEFT
+	trigger.axis_value = 0.9
+	inputs.feed(trigger, false)
+	if not inputs.seats[1].pressed & Controls.DODGE or not inputs.seats[1].held & Controls.DODGE:
+		_fail("A bound left trigger must press and hold its action")
+	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
+	inputs.end_tick()
+	inputs.feed(trigger, false)
+	if inputs.seats[1].pressed != Controls.ATTACK:
+		_fail("Rebinding the left trigger must leave the default right trigger shooting")
+	trigger.axis = JOY_AXIS_TRIGGER_LEFT
+	trigger.axis_value = 0.1
+	inputs.feed(trigger, false)
+	if inputs.seats[1].held & Controls.DODGE:
+		_fail("Letting go of a bound trigger must release its action")
+
+
+func _check_fixed_menus() -> void:
+	var inputs := Controls.new()
+	var table := inputs.bindings
+	table.bind(Bindings.Side.DESK, 2, 0, KEY_A) # A jumps
+	table.bind(Bindings.Side.DESK, 0, 0, KEY_J) # J moves left
+	table.bind(Bindings.Side.DESK, 2, 1, KEY_F) # F jumps too
+	table.clear(Bindings.Side.DESK, 5, 2) # G no longer dashes
+	table.bind(Bindings.Side.PAD, 2, 0, JOY_BUTTON_B) # B jumps
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_button(3, JOY_BUTTON_A, true), true)
+	if inputs.lineup() != [0, 1] or inputs.seats[0].held:
+		_fail("F and pad A must still join, and a menu press must not hold a gameplay action")
+		return
+	var cursor := inputs.cursor
+	inputs.feed(_key(KEY_A), true)
+	if inputs.cursor == cursor:
+		_fail("A must still move the lobby selector after it is bound to Jump")
+	inputs.feed(_key(KEY_A, false), true)
+	inputs.feed(_key(KEY_J), true)
+	if inputs.seats[0].held != Controls.LEFT:
+		_fail("A bound movement key held in the lobby must carry into the match")
+	inputs.feed(_key(KEY_J, false), true)
+	inputs.feed(_button(3, JOY_BUTTON_B, true), true)
+	if inputs.seats[1].source != Controls.EMPTY:
+		_fail("Pad B must still leave the lobby after it is bound to Jump")
+	inputs.feed(_key(KEY_G), true)
+	if inputs.seats[0].source != Controls.EMPTY:
+		_fail("G must still leave the lobby after it stops dashing")
+	if inputs.feed(_key(KEY_O), false, true) != Controls.Cue.SETTINGS:
+		_fail("O must open the controls editor from pause")
+	if inputs.feed(_button(3, JOY_BUTTON_LEFT_SHOULDER, true), false, true) != Controls.Cue.SETTINGS:
+		_fail("Pad LB must open the controls editor from pause")
+	table.bind(Bindings.Side.DESK, 3, 0, KEY_O)
+	if inputs.feed(_key(KEY_O), false) == Controls.Cue.SETTINGS:
+		_fail("O bound to a move must not open settings mid-match")
+
+
+func _check_rebind_release() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_key(KEY_D), false)
+	inputs.feed(_button(8, JOY_BUTTON_DPAD_LEFT, true), true)
+	var next := inputs.bindings.copy() as Bindings
+	next.bind(Bindings.Side.DESK, 1, 0, KEY_L)
+	inputs.rebind(next)
+	inputs.feed(_key(KEY_D, false), false)
+	inputs.feed(_button(8, JOY_BUTTON_A, true), true)
+	if inputs.seats[0].held or inputs.seats[1].held:
+		_fail("Saving new bindings must drop holds whose release would never arrive")
+	inputs.feed(_key(KEY_L), false)
+	if inputs.seats[0].held != Controls.RIGHT:
+		_fail("The new binding must work right after saving")
+	var same := inputs.bindings.copy() as Bindings
+	inputs.rebind(same)
+	if inputs.seats[0].held != Controls.RIGHT:
+		_fail("Saving unchanged bindings must keep held movement")
+
+
+func _mouse(button: MouseButton, down: bool, at: Vector2) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = down
+	event.position = at
+	return event
+
+
+func _key(code: Key, down := true) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
-	event.pressed = true
+	event.pressed = down
 	return event
 
 

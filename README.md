@@ -25,9 +25,9 @@ Move the gold selector with **A/D** or **D-pad Left/Right**. **C / pad RB** adds
 | Keyboard + mouse | A / D | W | S | Mouse | Left click | Space (also G or Shift) |
 | Gamepad | Left stick / D-pad | A | Down | Right stick | RT / R2 or X | B |
 
-Pad buttons use Xbox positions: south jumps, east dashes and west is an alternate shot. Push the left stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. D-pad Left or Right overrides the stick until released.
+These are the defaults. Rebind them in **Settings → Controls** (see House rules). Pad buttons use Xbox positions: south jumps, east dashes and west is an alternate shot. Push the left stick mostly down to drop through a roof; ease it back toward center before dropping again. A diagonal run stays on the roof. D-pad Left or Right overrides the stick until released.
 
-In pause, wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; a returning player gets their old seat first if still CPU-controlled. If the controller reconnects as a new device, select the seat manually. Switching pilots clears queued inputs but keeps the same fighter, team and score.
+In pause, **O / pad LB** opens the Controls page to rebind mid-series; house rules stay locked until the lobby, and the guide on the pause and lobby screens shows your current bindings. Wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to hand your fighter to the CPU or **Esc / Back** to return to the lobby. The first 0.38 seconds ignore those presses, so a dodge can't accidentally give away a seat. An unused device can select a CPU and join it. A dropped pad pauses the match with CPU cover; a returning player gets their old seat first if still CPU-controlled. If the controller reconnects as a new device, select the seat manually. Switching pilots clears queued inputs but keeps the same fighter, team and score.
 
 ## House rules
 
@@ -42,6 +42,8 @@ The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game c
 **Low Gravity** gives extra hang time. **High Gravity** pulls harder; use both jumps. **Flip World** pulls you onto roof undersides and you jump down, but the mouse and right stick still point where you aim. **Rush Hour** speeds up running by 30%. **Slow Mail** halves shot travel speed, not firing recovery. Only one world can run at a time; the special doesn't recharge until the rule expires.
 
 **Roofs** lets you disable individual parts of the city's night service. The map seed picks which enabled routes are running. Ride the center lift and upper express cars or take the fixed stairs. Glass cracks, drops away and comes back. Tap **Jump** on a yellow pad without steering to reach the high flank on Wide, keeping your air jump. Press **Drop** in a purple door to cross to its twin; move clear before reusing. Only fighters transfer, not shots in free flight. **Still City** freezes the skyline, trains and weather without stopping playable platforms.
+
+**Controls** rebinds Move Left, Move Right, Jump, Drop, Shoot and Dash. Each action has three keyboard and mouse slots and two gamepad slots; pad bindings apply to every pad. Press **Space / pad Y** to enter edit mode, pick a slot with the arrows or D-pad, then press **Enter / A** and the new key, mouse button, pad button or trigger. Or click a slot and press or click the new input right away. An input drives one action at a time, so binding it again moves it. **R / X**, Backspace or right-click clears a slot. **Esc / B** cancels a capture, then leaves edit mode; save as usual. **R / X twice** outside edit mode restores the default controls without touching other pages. The sticks always move and aim. Menu commands stay put so a rebind can't lock you out: A/D and D-pad select, F and pad A/X join, G and pad B leave, and Esc, Enter, F11, M, Start, Back and Guide can't be bound.
 
 Watch the outside walks: gold warning lights give you a second to jump, dash or drop before the teeth rise. A single extension can't break your shield and knock you out. Spikes never score a KO for an opponent. The center floor is always safe to drop through for a wrap.
 
@@ -162,7 +164,7 @@ Use the matching Godot 4.8 Windows x86_64 release template. The preset embeds ga
 New-Item -ItemType Directory -Force .\dist | Out-Null
 & $godot --headless --path . --import
 & $godot --headless --path . --export-release 'Windows Desktop' .\dist\Bro-Fu.exe
-foreach ($suite in 'controls','movement','arenas','powers','counterplay','series','game') {
+foreach ($suite in 'bindings','controls','movement','arenas','powers','counterplay','series','game') {
     & $godot --headless --path . --script ".\tests\$suite.gd"
     if ($LASTEXITCODE) { throw "$suite failed" }
 }
