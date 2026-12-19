@@ -21,6 +21,8 @@ var mode: Series.Mode:
 	get: return rules.mode
 var next_seed := randi_range(0, 999999)
 var paused := false
+# The device that called the break, or EMPTY when any player may resume or leave.
+var pause_owner := Controls.EMPTY
 var muted := false
 var notice := ""
 var notice_time := 0.0
@@ -90,6 +92,15 @@ func _input(event: InputEvent) -> void:
 			return
 		if not paused and series.phase == Series.Phase.RESULT and series.clock < Series.RESULT_GUARD:
 			return
+	var device := _device_of(event)
+	if _would_pause(cue) and not _may_pause(device):
+		return # A controller with no fighter can't stop the match; it waits for a break to join.
+	if paused and cue in [Controls.Cue.START, Controls.Cue.BACK] and not _runs_break(device):
+		var who := _break_owner_name()
+		_note("ONLY %s CAN RESUME" % who if cue == Controls.Cue.START else "ONLY %s CAN END THE SHIFT" % who)
+		return
+	if paused and cue == Controls.Cue.LEAVE and device == pause_owner:
+		pause_owner = Controls.EMPTY # The owner yielded, so anyone may run the break now.
 	if _sound and cue != Controls.Cue.NONE:
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
@@ -108,7 +119,7 @@ func _input(event: InputEvent) -> void:
 			elif series.phase == Series.Phase.RESULT:
 				series.advance_result()
 			else:
-				_set_pause(true)
+				_set_pause(true, device)
 		Controls.Cue.BACK:
 			_start_guard = 0.0
 			if series and (paused or series.phase == Series.Phase.DONE):
@@ -117,7 +128,7 @@ func _input(event: InputEvent) -> void:
 					field.show_match(null)
 				_set_pause(false)
 			elif series:
-				_set_pause(true)
+				_set_pause(true, device)
 		Controls.Cue.FULLSCREEN:
 			var window := get_window()
 			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -253,7 +264,37 @@ func _start() -> void:
 	notice_time = 0.0
 
 
-func _set_pause(on: bool) -> void:
+func _would_pause(cue: Controls.Cue) -> bool:
+	if not series or paused:
+		return false
+	if cue == Controls.Cue.BACK:
+		return series.phase != Series.Phase.DONE
+	return cue == Controls.Cue.START and series.phase not in [Series.Phase.RESULT, Series.Phase.DONE]
+
+
+func _may_pause(device: int) -> bool:
+	# Players with a fighter, or one waiting for them after a drop, can call a break.
+	# With no human seated at all, anyone can, or the match could never be stopped.
+	if controls.humans().is_empty() or controls.seat_of(device) >= 0:
+		return true
+	return controls.seats.any(func(seat: Controls.Seat) -> bool: return seat.returning_source == device)
+
+
+func _runs_break(device: int) -> bool:
+	return pause_owner == Controls.EMPTY or device == pause_owner
+
+
+func _break_owner_name() -> String:
+	var seat := controls.seat_of(pause_owner)
+	if seat >= 0:
+		return "P%d" % (seat + 1)
+	return "THE KEYBOARD" if pause_owner == Controls.WASD else "THAT PAD"
+
+
+func _set_pause(on: bool, owner_device := Controls.EMPTY) -> void:
+	# The player who calls a break runs it: only they resume or end the shift.
+	# A break nobody called, from a lost pad, is open to every player.
+	pause_owner = owner_device if on else Controls.EMPTY
 	paused = on
 	controls.leave_guard = 0.38 if on else 0.0
 	controls.end_tick()
@@ -276,8 +317,12 @@ func _pilot_changed(seat: Controls.Seat) -> void:
 
 
 func _pad_changed(device: int, connected: bool) -> void:
-	if not connected and controls.disconnect_pad(device):
-		if series and series.phase != Series.Phase.DONE:
+	if connected:
+		return
+	if device == pause_owner:
+		pause_owner = Controls.EMPTY # The owner is gone, so the break opens to everyone.
+	if controls.disconnect_pad(device):
+		if series and series.phase != Series.Phase.DONE and not paused:
 			_set_pause(true)
 		_note("PAD LOST  /  CPU COVERING P%d" % (controls.cursor + 1))
 
@@ -320,4 +365,5 @@ func tick(dt: float) -> void:
 			Input.set_default_cursor_shape(cursor)
 		hud.settings = settings
 		hud.options = rules
+		hud.break_owner = pause_owner
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

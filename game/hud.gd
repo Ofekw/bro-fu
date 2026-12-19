@@ -50,6 +50,8 @@ const LETTERS := [
 var controls: Controls
 var settings: Settings
 var options: Rules
+# The device that called the current break, or Controls.EMPTY when it is open.
+var break_owner := Controls.EMPTY
 var series: Series
 var paused := false
 var mode: Series.Mode
@@ -346,6 +348,13 @@ func _desk() -> void:
 	_machine(162)
 	if paused:
 		text("ON BREAK", 640, 97, 7, PAPER, MID)
+		var caller := controls.seat_of(break_owner)
+		if break_owner == Controls.EMPTY:
+			text("OPEN BREAK  /  ANY PLAYER RESUMES", 640, 158, 2, MUTED, MID)
+		elif caller >= 0:
+			text("P%d'S BREAK  /  P%d RESUMES OR ENDS THE SHIFT" % [caller + 1, caller + 1], 640, 158, 2, PAINT[caller], MID)
+		else:
+			text("ONLY THE DEVICE THAT PAUSED RESUMES OR ENDS THE SHIFT", 640, 158, 2, MUTED, MID)
 		if notice.is_empty():
 			text("PICK A CPU. JOIN WITH AN UNUSED DEVICE.", 640, 193, 2, MINT, MID)
 		else:

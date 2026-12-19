@@ -45,6 +45,8 @@ func _run() -> void:
 	_seat_controls()
 	_shuffle_controls()
 	_late_join_controls()
+	_break_ownership()
+	_open_breaks()
 	_inverted_match()
 	_aim_and_fire()
 	_off_axis()
@@ -819,6 +821,120 @@ func _late_join_controls() -> void:
 		_fail("The pause guide must show the player who paused")
 
 
+func _break_ownership() -> void:
+	# The player who calls a break runs it; the others can still look after themselves.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var notice := game.notice
+	_pad(9, JOY_BUTTON_START)
+	_pad(9, JOY_BUTTON_BACK)
+	if game.paused or game.notice != notice:
+		_fail("A controller without a fighter must be ignored, silently, mid-match")
+	_pad(4, JOY_BUTTON_START)
+	if not game.paused or game.pause_owner != 4:
+		_fail("A seated pad must call its own break")
+		return
+	_ticks(30)
+	_key(KEY_ENTER)
+	if not game.paused or game.notice != "ONLY P2 CAN RESUME":
+		_fail("Only the player who paused may resume, got '%s'" % game.notice)
+	_key(KEY_ESCAPE)
+	if not game.paused or not game.series or game.notice != "ONLY P2 CAN END THE SHIFT":
+		_fail("Only the player who paused may end the shift")
+	_click(Hud.KEYPAD[KEY_ENTER].get_center())
+	_click(Hud.KEYPAD[KEY_ESCAPE].get_center())
+	if not game.paused or not game.series:
+		_fail("Clicks are the keyboard player's, so they can't run P2's break either")
+	_key(KEY_O)
+	if not game.settings or game.settings.seat != 0:
+		_fail("Any seated player may open their own controls in another's break")
+	_key(KEY_ESCAPE)
+	_pad(9, JOY_BUTTON_DPAD_RIGHT)
+	_pad(9, JOY_BUTTON_DPAD_RIGHT) # The CPU in P3
+	_pad(9, JOY_BUTTON_A)
+	if game.controls.seat_of(9) != 2:
+		_fail("Anyone may take a CPU fighter during someone else's break")
+	_key(KEY_G)
+	if game.controls.seats[0].source != Controls.CPU or game.pause_owner != 4:
+		_fail("Others may yield their own fighter without taking over the break")
+	_pad(4, JOY_BUTTON_START)
+	if game.paused:
+		_fail("The player who paused must be able to resume")
+
+	# When the owner yields, the break opens to everyone.
+	_ticks(30)
+	_pad(4, JOY_BUTTON_START)
+	_ticks(30)
+	_pad(4, JOY_BUTTON_B)
+	if game.pause_owner != Controls.EMPTY:
+		_fail("The owner yielding must open the break")
+	_pad(9, JOY_BUTTON_START)
+	if game.paused:
+		_fail("Anyone seated may resume an open break")
+
+	# When the owner's pad is lost, the break opens without a second pause.
+	_ticks(30)
+	_pad(9, JOY_BUTTON_START)
+	game._pad_changed(9, false)
+	if not game.paused or game.pause_owner != Controls.EMPTY:
+		_fail("Losing the owner's pad must open the break")
+	_key(KEY_F) # The keyboard retakes its old fighter
+	_ticks(12) # Past the Start guard
+	_key(KEY_ENTER)
+	if game.paused:
+		_fail("Any player may resume once the owner's pad is gone")
+
+
+func _open_breaks() -> void:
+	# A break from a lost pad is open, and a pad back under its old id may pause.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	game._pad_changed(4, false)
+	if not game.paused or game.pause_owner != Controls.EMPTY:
+		_fail("A break from a lost pad must be open")
+	_key(KEY_ENTER)
+	_ticks(30)
+	_pad(4, JOY_BUTTON_START)
+	if not game.paused or game.pause_owner != 4:
+		_fail("A pad whose fighter waits for it may call a break")
+	_pad(4, JOY_BUTTON_A)
+	_ticks(12)
+	_pad(4, JOY_BUTTON_START)
+	if game.paused or game.controls.seat_of(4) != 1:
+		_fail("The returning pad must retake its fighter and resume its own break")
+
+	# With every human yielded, anyone may stop the match, and that device runs the break.
+	_ticks(30)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_G)
+	_pad(4, JOY_BUTTON_B)
+	_key(KEY_ENTER)
+	if game.paused or not game.controls.humans().is_empty():
+		_fail("Expected an all-CPU match after both players yield")
+		return
+	_ticks(30)
+	_pad(11, JOY_BUTTON_START)
+	if not game.paused or game.pause_owner != 11:
+		_fail("With no humans seated, any device must be able to pause")
+	_ticks(12)
+	_key(KEY_ENTER)
+	if not game.paused or game.notice != "ONLY THAT PAD CAN RESUME":
+		_fail("The device that paused an all-CPU match runs that break, got '%s'" % game.notice)
+	_pad(11, JOY_BUTTON_START)
+	if game.paused:
+		_fail("The device that paused an all-CPU match must be able to resume")
+
+
 func _dash_releases() -> void:
 	var previous := 0.0
 	for release: int in range(11, 24):
@@ -1163,7 +1279,7 @@ func _mixed_seats() -> void:
 		_fail("One keyboard and three CPUs must remain a full match")
 	_key(KEY_ESCAPE)
 	_pad(9, JOY_BUTTON_X)
-	_pad(9, JOY_BUTTON_START)
+	_key(KEY_ENTER) # The keyboard called this break, so it resumes
 	if game.paused or game.controls.seats[1].source != 9 or player != game.series.fighters[1]:
 		_fail("New pad must take over the same fighter from CPU on resume")
 	if player.hp != hp or match_now.scores != score or player.side != 1:
@@ -1256,14 +1372,14 @@ func _analog_drop() -> void:
 		_axis(id, JOY_AXIS_LEFT_Y, 0.0)
 		_axis(id, JOY_AXIS_LEFT_X, 0.0)
 	_ticks(1)
-	_key(KEY_ESCAPE)
+	_pad(0, JOY_BUTTON_BACK) # The keyboard has no fighter here, so P1 calls the break
 	_axis(0, JOY_AXIS_LEFT_Y, 0.92)
 	_ticks(24)
 	_pad(1, JOY_BUTTON_B)
 	_axis(8, JOY_AXIS_LEFT_X, -0.58)
 	_axis(8, JOY_AXIS_LEFT_Y, 0.88)
 	_pad(8, JOY_BUTTON_X)
-	_key(KEY_ENTER)
+	_pad(0, JOY_BUTTON_START)
 	_axis(2, JOY_AXIS_LEFT_Y, 0.66)
 	_axis(3, JOY_AXIS_LEFT_Y, 0.71)
 	_pad(3, JOY_BUTTON_DPAD_DOWN)
@@ -1420,18 +1536,18 @@ func _cpu_handoff() -> void:
 		if jumps.is_empty() or not player.air_jump:
 			_fail("Expected an actual CPU takeoff")
 			return
-		_key(KEY_ESCAPE)
+		_pad(5, JOY_BUTTON_BACK) # Pad 5 has the only human fighter, so it calls the break
 		if handoff:
 			_key(KEY_F)
 			if seat.source != Controls.WASD:
 				_fail("Expected WASD to take P1 from the CPU")
-			_key(KEY_ENTER)
+			_pad(5, JOY_BUTTON_START)
 			_ticks(1)
 			_key(KEY_ESCAPE)
 		_ticks(24)
 		if handoff:
-			_key(KEY_G)
-		_key(KEY_ENTER)
+			_key(KEY_G) # The keyboard yields its own break, which opens it to pad 5
+		_pad(5, JOY_BUTTON_START)
 		_ticks(3)
 		if seat.source != Controls.CPU or not player.air_jump:
 			_fail("A pause or pilot change must not repeat a CPU jump, handoff=%s" % handoff)
@@ -1714,7 +1830,10 @@ func _pause_guard() -> void:
 			_pad(9, JOY_BUTTON_A)
 			if cause == "disconnect":
 				_pad(0, JOY_BUTTON_X)
-			_key(KEY_ENTER)
+			if cause == "start":
+				_pad(0, JOY_BUTTON_START) # Pad 0's break; a lost pad's break is open
+			else:
+				_key(KEY_ENTER)
 			if game.paused or slots[1].source != 9 or slots[3].source != 0:
 				_fail("Deliberate handoff and reclaim must preserve P2 and P4")
 			_ticks(12)
