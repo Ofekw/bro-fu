@@ -18,20 +18,21 @@ const SAVE := Rect2(835, 610, 293, 43)
 const VALUE_X := 490
 const NEXT_X := 551
 const ROWS := {
-	Page.MATCH: [&"ammo", &"start_form", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds"],
+	Page.MATCH: [&"ammo", &"start_form", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds", &"dynamic_camera"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration"],
 	Page.ROOFS: [&"lifts", &"glass", &"pods", &"doors", &"spikes", &"still"],
 }
 const LABELS := {
-	&"ammo": ["STARTING SHOTS", "This is your ammo cap, not your health. A clean hit knocks you out."],
+	&"ammo": ["STARTING AMMO", "One lit cell per volley. These are shots, not health."],
 	&"start_form": ["STARTING SUIT", "All players get the same suit. Random draws a new one each map."],
 	&"start_shield": ["START WITH SHIELD", "Everyone can survive one clean hit. Shields never stack."],
-	&"wide": ["ARENA SIZE", "Wide adds airspace and rooftop routes. Compact keeps fights close."],
+	&"wide": ["ARENA SIZE", "Wide doubles both axes. Compact always fits the screen."],
+	&"dynamic_camera": ["DYNAMIC CAMERA", "Wide: follow the fight or turn off to keep the whole map in view."],
 	&"flow": ["DASH FEEL", "Glide carries a little speed. Reverse to brake. Same guard time."],
-	&"climb": ["WALL GRIP", "Hold into stripes midair or press in at the foot. Climb, hang, slide."],
+	&"climb": ["WALL GRIP", "Hold toward stripes to climb. At the foot, press in again."],
 	&"respawn": ["RESPAWN TIME", "Off: Slayer eliminates, goals use 2s. Last Man never respawns."],
 	&"seconds": ["TIMED MAP LENGTH", "For timed Slayer and all three objective modes."],
-	&"cache_amount": ["SHOTS PER CACHE", "Two ammo crates. Each adds up to this many shots, never above cap."],
+	&"cache_amount": ["AMMO PER CACHE", "Each blue crate refills up to your starting limit."],
 	&"cache_delay": ["CACHE REFILL", "Each crate recharges separately. Full players leave it for others."],
 	&"special_delay": ["SPECIAL REFILL", "Just one roaming prize. The clock stops during a world effect."],
 	&"shield": ["PRIZE SHIELD", "One shield per map, on the first suit or on its own."],
@@ -156,6 +157,8 @@ func hint() -> String:
 		return "Press reset again for defaults. Any other command keeps your edits."
 	if page == Page.MATCH:
 		var key: StringName = ROWS[page][index]
+		if key == &"climb" and not draft.climb:
+			return "You can still jump off striped walls."
 		if key in [&"respawn", &"seconds"] and draft.mode == Rules.Mode.LAST:
 			return "No returns or timer in Last Man. Set these for Slayer or objectives."
 		if key == &"respawn" and draft.mode >= Rules.Mode.DESK:

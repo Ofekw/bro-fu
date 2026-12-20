@@ -8,6 +8,7 @@ const WRAP_REACH := 18.0
 const OIL := [Color("ff183d"), Color("ed003d"), Color("ff4a57"), Color("bd073b"), Color("800d36")]
 const GLINT := Color("ff9a92")
 const RIM := Vector2(-5, 9)
+const PART_LIFE := 1.82
 
 enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP }
 
@@ -20,9 +21,12 @@ class Bit:
 	var life: float
 	var turn: float
 	var bounced := false
+	var finisher := false
 
 	func angle() -> float:
-		return snappedf(life * turn, PI / 12 if kind == Kind.HELMET else PI / 8)
+		if kind == Kind.HELMET:
+			return snappedf((life - PART_LIFE) * turn, PI / 12)
+		return snappedf(life * turn, PI / 8)
 
 class Splash:
 	var panel: Arena.Platform
@@ -49,7 +53,7 @@ func reset(key: int) -> void:
 
 
 func burst(at: Vector2, id: int, direction: Vector2, down: float = 1.0) -> void:
-	# Only the fountain and loose parts flip. The hit is already in world space.
+	# Only the fountain and lift flip. The hit is already in world space.
 	for i: int in 82:
 		var speed := _rng.randf_range(215, 760)
 		var v := direction.rotated(_rng.randf_range(-0.61, 0.61)) * speed
@@ -57,12 +61,18 @@ func burst(at: Vector2, id: int, direction: Vector2, down: float = 1.0) -> void:
 	for i: int in 96:
 		var fan := Vector2(_rng.randf_range(-438, 438), _rng.randf_range(-660, 96) * down)
 		_drop(at, fan + direction * 104, 5)
-	for part: Kind in [Kind.ARM, Kind.BOOT, Kind.BOOT, Kind.ARM, Kind.CHIP, Kind.CHIP, Kind.HELMET]:
+	for part: Kind in [Kind.ARM, Kind.BOOT, Kind.BOOT, Kind.ARM, Kind.CHIP, Kind.CHIP]:
 		var impulse := Vector2(_rng.randf_range(-338, 338), _rng.randf_range(-557, -244))
-		if part == Kind.HELMET:
-			impulse = Vector2(_rng.randf_range(-140, 140), -700)
 		impulse.y *= down
-		_emit(part, at, impulse + direction * 152, Ink.PAINT[id], 5, 1.82)
+		# The sleeves follow the shell; the boots and chips tear off at contact.
+		if part == Kind.ARM:
+			impulse = impulse * 0.55 + direction * 557
+		else:
+			impulse += direction * 152
+		_emit(part, at, impulse, Ink.PAINT[id], 5, PART_LIFE)
+	# Start at head height so a downward blow can drive the shell into the floor.
+	var kick := Vector2(_rng.randf_range(-140, 140), -380 * absf(direction.x) * down)
+	_emit(Kind.HELMET, at - Vector2(0, 14 * down), kick + direction * 740, Ink.PAINT[id], 5, PART_LIFE)
 	sparks(at, Ink.PAPER, 12, 360)
 
 
@@ -93,7 +103,7 @@ func _emit(kind: Kind, point: Vector2, velocity: Vector2, color: Color, size: in
 	bits.append(bit)
 
 
-func advance(dt: float, arena: Arena) -> void:
+func advance(dt: float, arena: Arena, round_over: bool) -> void:
 	if dt == 0:
 		return
 	var down := arena.down
@@ -118,6 +128,11 @@ func advance(dt: float, arena: Arena) -> void:
 		faces[i] = Vector2(panel.surface(down) * down - shift, shift)
 	for i: int in range(bits.size() - 1, -1, -1):
 		var b := bits[i]
+		if b.kind == Kind.HELMET:
+			# The winner is decided after all hits. Don't relight an older shell at round end.
+			if b.life == PART_LIFE:
+				b.finisher = round_over
+			b.velocity.x = move_toward(b.velocity.x, 0, 840 * dt)
 		b.life -= dt
 		b.velocity.y += (280.0 if b.kind == Kind.SPARK else 1260.0) * fall * down
 		_move(b, arena, down, dt, faces)
@@ -169,6 +184,9 @@ func _move(bit: Bit, arena: Arena, down: float, dt: float, faces: PackedVector2A
 		bit.pos.y = wrapf(hit.surface(down) - (radius + 1) * down, Arena.TOP, arena.bottom)
 		var speed := faces[hit_index].y * down / dt
 		bit.velocity.x *= 0.58
+		# Deflect a straight floor slam out of the rising spray.
+		if bit.kind == Kind.HELMET and absf(bit.velocity.x) < 100 and absf(bit.velocity.y - speed) > 650:
+			bit.velocity.x = -signf(bit.turn) * 310
 		bit.velocity.y = speed - (bit.velocity.y - speed) * 0.39
 
 
@@ -185,7 +203,8 @@ func _stain(bit: Bit, panel: Arena.Platform, down: float) -> void:
 	splashes.append(mark)
 
 
-func paint(canvas: Ink) -> void:
+func paint(canvas: Ink) -> Array[Bit]:
+	var helmets: Array[Bit] = []
 	for mark: Splash in splashes:
 		if mark.panel.solid:
 			var x := roundf(mark.panel.pos.x + mark.x)
@@ -199,12 +218,16 @@ func paint(canvas: Ink) -> void:
 					canvas.box(x - 1, end - 1 + 2 * mark.down, 3, 3, mark.tint)
 					canvas.box(x - 1, end - 1 - mark.down, 2, 2, GLINT)
 	for b: Bit in bits:
+		if b.kind == Kind.HELMET:
+			helmets.append(b)
+			continue
 		var p := b.pos.round()
 		_paint_bit(canvas, b, p)
 		if p.y < Arena.TOP + WRAP_REACH:
 			_paint_bit(canvas, b, p + Vector2(0, _height))
 		elif p.y > Arena.TOP + _height - WRAP_REACH:
 			_paint_bit(canvas, b, p - Vector2(0, _height))
+	return helmets
 
 
 func _paint_bit(canvas: Ink, b: Bit, p: Vector2) -> void:
@@ -220,37 +243,58 @@ func _paint_bit(canvas: Ink, b: Bit, p: Vector2) -> void:
 			canvas.box(p.x - 2, p.y - 2, 3, 2, GLINT)
 	else:
 		canvas.draw_set_transform(p, b.angle())
-		if b.kind == Kind.HELMET:
-			_helmet(canvas, b)
-		else:
-			canvas.box(-6, -5, 13, 10, Ink.INK)
-			canvas.box(-5, -3, 10, 6, b.tint.darkened(0.12))
-			match b.kind:
-				Kind.ARM:
-					canvas.box(-10, -2, 6, 4, Ink.PAPER)
-					canvas.box(3, -5, 5, 10, b.tint)
-				Kind.BOOT:
-					canvas.box(1, -3, 6, 11, b.tint)
-					canvas.box(-4, 4, 12, 4, Ink.INK)
+		canvas.box(-6, -5, 13, 10, Ink.INK)
+		canvas.box(-5, -3, 10, 6, b.tint.darkened(0.12))
+		match b.kind:
+			Kind.ARM:
+				canvas.box(-10, -2, 6, 4, Ink.PAPER)
+				canvas.box(3, -5, 5, 10, b.tint)
+			Kind.BOOT:
+				canvas.box(1, -3, 6, 11, b.tint)
+				canvas.box(-4, 4, 12, 4, Ink.INK)
 		canvas.draw_set_transform(Vector2.ZERO)
 
 
-func _helmet(canvas: Ink, b: Bit) -> void:
+func paint_helmet(canvas: Ink, b: Bit, at: Vector2) -> void:
+	var carry := clampf(1.0 - (PART_LIFE - b.life) * 5, 0, 1)
+	var spent := 0.0 if b.finisher else smoothstep(0.30, 0.70, 1.0 - carry)
+	var enamel := b.tint.lerp(Ink.INK, 0.62 * spent)
+	canvas.draw_set_transform(at, b.angle(), Vector2.ONE * (1 + 0.68 * carry))
 	# The near visor slides across the shell as the open collar turns away.
 	var shift := roundf(sin(b.life * b.turn * 0.5) * 2)
-	var shade := b.tint.darkened(0.48)
+	var shade := enamel.darkened(0.48)
 	canvas.box(-11, -8, 22, 16, Ink.INK)
 	canvas.box(-8, -11, 16, 22, Ink.INK)
 	canvas.box(-13, -5, 26, 11, Ink.INK)
 	canvas.box(-11, -4, 20, 9, shade)
-	canvas.box(-9, -6, 18, 12, b.tint)
-	canvas.box(-6, -9, 12, 6, b.tint)
-	canvas.box(-4 - shift, -8, 7, 2, Ink.PAPER)
+	canvas.box(-9, -6, 18, 12, enamel)
+	canvas.box(-6, -9, 12, 6, enamel)
+	canvas.box(-4 - shift, -8, 7, 2, Ink.PAPER.lerp(enamel, spent))
 	canvas.box(-8, 2, 15, 6, shade)
-	canvas.box(-4, 4, 11, 3, b.tint)
+	canvas.box(-4, 4, 11, 3, enamel)
+	# Keep the cap, hood points, handle or swept crest as the empty shell tumbles.
+	match b.tint:
+		Ink.PAINT[0]:
+			canvas.box(-3, -7, 20, 6, Ink.INK)
+			canvas.box(-3, -6, 18, 3, enamel)
+			canvas.box(-13, -3, 6, 9, Ink.INK)
+			canvas.box(-11, -2, 3, 6, enamel)
+		Ink.PAINT[1]:
+			for x: int in [-11, 5]:
+				canvas.box(x, -14, 6, 9, Ink.INK)
+				canvas.box(x + 2, -12, 3, 8, enamel)
+		Ink.PAINT[2]:
+			canvas.box(-7, -15, 14, 6, Ink.INK)
+			canvas.box(-5, -13, 10, 3, enamel)
+			canvas.box(-3, -11, 6, 2, Ink.INK)
+			canvas.box(-12, -8, 24, 3, enamel)
+		Ink.PAINT[3]:
+			for i: int in 3:
+				canvas.box(-16 + i * 3, -13 + i * 3, 12, 6, Ink.INK)
+				canvas.box(-14 + i * 3, -11 + i * 3, 11, 3, enamel)
 	canvas.box(RIM.x - 2, RIM.y - 2, 5, 5, OIL[0])
 	canvas.box(RIM.x - 1, RIM.y - 1, 2, 2, GLINT)
 	canvas.box(-4 + shift, -4, 17, 8, Ink.INK)
-	canvas.box(-2 + shift, -2, 13, 4, shade)
-	canvas.box(2 * shift, -2, 8, 3, Ink.PAPER)
-	canvas.box(-2 + 2 * shift, 0, 5, 2, b.tint.lightened(0.45))
+	canvas.box(-2 + shift, -2, 13, 4, shade.lerp(Ink.INK, spent))
+	canvas.box(2 * shift, -2, 5, 2, b.tint.lightened(0.45).lerp(Ink.INK, spent))
+	canvas.draw_set_transform(Vector2.ZERO)

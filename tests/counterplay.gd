@@ -2,6 +2,7 @@ extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
+const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Series = preload("res://game/series.gd")
 
@@ -9,6 +10,38 @@ const STEP := 1.0 / 60
 
 
 func _initialize() -> void:
+	if not _pursue_below_door():
+		push_error("An armed CPU should step off a door to pursue a rival below, not wait or warp")
+		quit(1)
+		return
+	if not _hold_fire():
+		push_error("The CPU should wait for a clear lane without treating glass as cover")
+		quit(1)
+		return
+	if not _refill_below_cache(Series.Mode.LAST) or not _refill_below_cache(Series.Mode.PAY):
+		push_error("A dry CPU below a high cache must climb to it and resume firing")
+		quit(1)
+		return
+	if not _close_reply(90, 14, true) or not _close_reply(90, 14, false) or not _close_reply(165, 10, false):
+		push_error("The close reply must hold its aim, fire on time and hit unless the target jumps")
+		quit(1)
+		return
+	if not _close_reply(100, 14, false, 45) or not _close_reply(100, 14, true, 45):
+		push_error("A falling CPU must commit from its landing roof and still be baitable")
+		quit(1)
+		return
+	if not _wrapped_reply(false) or not _wrapped_reply(true):
+		push_error("A committed shot must account for landing across the Flip seam without tracking a jump")
+		quit(1)
+		return
+	if not _close_reply(76, 14, false, 0, true):
+		push_error("A backstep from a launch pad must not send the CPU off its firing line")
+		quit(1)
+		return
+	if not _close_reply(76, 14, false, 8, true) or not _close_reply(76, 14, true, 8, true):
+		push_error("A dash ending on a pad must not launch the committed reply")
+		quit(1)
+		return
 	# The caster falls through the shaft before the orb leaves its circle.
 	if _duel(7, 310).x != 1:
 		push_error("An orbital release followed the old floor line instead of the falling caster")
@@ -51,6 +84,156 @@ func _initialize() -> void:
 		quit()
 
 
+func _hold_fire() -> bool:
+	var controls := Controls.new()
+	controls.seats[0].assign(Controls.CPU)
+	controls.seats[1].assign(1)
+	var game := Series.new(controls, 91, Series.Mode.LAST)
+	var lane := game.arena.floor_panel.pos
+	var pilot := Fighter.new(0, 0, lane - Vector2(125, 0), game.arena)
+	game.fighters = [pilot, Fighter.new(1, 1, lane + Vector2(125, 0), game.arena)]
+	var obstacle := Arena.Platform.new(lane.x, lane.y - 26, 32, Arena.Kind.ROOF)
+	game.arena.platforms.append(obstacle)
+	var cpu := Cpu.new(91, 0)
+	var seat := controls.seats[0]
+	cpu.drive(4.0, game, pilot, seat)
+	if seat.pressed & Controls.ATTACK:
+		return false
+	obstacle.kind = Arena.Kind.GLASS
+	cpu.drive(0.25, game, pilot, seat)
+	return bool(seat.pressed & Controls.ATTACK)
+
+
+func _pursue_below_door() -> bool:
+	var controls := Controls.new()
+	controls.seats[0].assign(0)
+	controls.seats[1].assign(Controls.CPU)
+	var game := Series.new(controls, 796046, Series.Mode.LAST)
+	game.phase = Series.Phase.PLAY
+	game.arena.pickups.clear()
+	game.arena.set_world(Arena.Rules.World.HEAVY)
+	var cpu := Cpu.new(game.initial_seed, 1)
+	var runner := Fighter.new(1, 1, game.arena.doors[1] - Vector2(24, 0), game.arena)
+	game.fighters = [Fighter.new(0, 0, Vector2(1891, 1150), game.arena), runner]
+	for tick: int in 300:
+		cpu.drive(STEP, game, runner, controls.seats[1])
+		game.step(STEP)
+		controls.end_tick()
+		if runner.transfers:
+			return false
+		if runner.volley:
+			return runner.pos.y > game.arena.doors[1].y
+	return false
+
+
+func _refill_below_cache(mode: Series.Mode) -> bool:
+	var controls := Controls.new()
+	controls.seats[0].assign(0)
+	controls.seats[1].assign(Controls.CPU)
+	var game := Series.new(controls, 820874, mode)
+	game.phase = Series.Phase.PLAY
+	game.arena.pickups.clear()
+	if mode == Series.Mode.PAY:
+		game.job.carrier = game.fighters[0]
+		game.job.cash = game.job.carrier.center()
+	var cpu := Cpu.new(game.initial_seed, 1)
+	# Directly under the cache, but farther down than a double jump can reach.
+	var runner := Fighter.new(1, 1, Vector2(953, 1152), game.arena)
+	game.fighters[1] = runner
+	runner.ammo = 0
+	var refilled := false
+	for tick: int in 300:
+		cpu.drive(STEP, game, runner, controls.seats[1])
+		game.step(STEP)
+		controls.end_tick()
+		if runner.id in game.arena.caches[0].visitors:
+			refilled = true
+		if runner.volley:
+			return refilled
+	return false
+
+
+func _close_reply(gap: int, windup: int, jump: bool, setup_ticks := 0, pad := false) -> bool:
+	var controls := Controls.new()
+	controls.seats[0].assign(Controls.CPU)
+	controls.seats[1].assign(1)
+	var rules := Arena.Rules.new()
+	rules.wide = pad
+	if setup_ticks and not pad:
+		rules.lifts = false
+	if pad:
+		rules.spikes = false
+		rules.doors = false
+	var game := Series.new(controls, 91, Series.Mode.LAST, rules)
+	var cpu := Cpu.new(91, 0)
+	var start := game.arena.pods[0] if pad else Vector2(630, Arena.FLOOR_Y)
+	if pad and setup_ticks:
+		start.x -= 45
+	var approach := Fighter.DASH_SPEED * STEP * setup_ticks if pad else 0.0
+	var source := Fighter.new(0, 0, start - Vector2(approach, 0), game.arena)
+	var target := Fighter.new(1, 1, start + Vector2(gap, 0), game.arena)
+	game.fighters = [source, target]
+	game.phase = Series.Phase.PLAY
+	for tick: int in setup_ticks:
+		controls.seats[0].button(Controls.DODGE if pad else Controls.JUMP, true)
+		game.step(STEP)
+		controls.end_tick()
+	if pad and setup_ticks and (source.dash <= 0 or game.arena.station_at(source.pos, game.arena.pods) >= 0):
+		return false
+	if not pad and setup_ticks and (source.ground or source.velocity.y <= 0):
+		return false
+	# Let the opening grace expire before a close follow-up becomes ready.
+	source.begin_cast()
+	source.cooldown = 0.0
+	return _commit_reply(game, cpu, windup, jump)
+
+
+func _wrapped_reply(jump: bool) -> bool:
+	var controls := Controls.new()
+	controls.seats[0].assign(Controls.CPU)
+	controls.seats[1].assign(1)
+	var rules := Arena.Rules.new()
+	rules.wide = false
+	rules.lifts = false
+	var game := Series.new(controls, 91, Series.Mode.LAST, rules)
+	game.phase = Series.Phase.PLAY
+	game.arena.set_world(Arena.Rules.World.FLIP)
+	var high := game.arena.circuit[0].pos
+	var source := Fighter.new(0, 0, high, game.arena)
+	game.fighters = [source, Fighter.new(1, 1, Vector2(high.x + 85, Arena.FLOOR_Y), game.arena)]
+	for tick: int in 20:
+		controls.seats[0].button(Controls.DROP, tick == 0)
+		game.step(STEP)
+		controls.end_tick()
+	if source.ground or source.velocity.y >= 0 or source.pos.y >= high.y:
+		return false
+	return _commit_reply(game, Cpu.new(91, 0), 14, jump)
+
+
+func _commit_reply(game: Series, cpu: Cpu, windup: int, jump: bool) -> bool:
+	var controls := game.controls
+	var source := game.fighters[0]
+	var target := game.fighters[1]
+	var start := source.pos
+	cpu.drive(4.0, game, source, controls.seats[0])
+	var shown := Vector2.ZERO
+	for tick: int in windup + 1:
+		controls.seats[1].button(Controls.JUMP, jump and tick >= 10)
+		game.step(STEP)
+		controls.end_tick()
+		if tick == 0:
+			shown = source.aim
+		if source.aim != shown:
+			return false
+		if source.cooldown > 0:
+			for frame: int in 20:
+				game.step(STEP)
+				controls.end_tick()
+			return tick == windup and shown.x > 0.9 and source.pos.x < start.x and (target.hp > 0) == jump
+		cpu.drive(STEP, game, source, controls.seats[0])
+	return false
+
+
 func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
 	var controls := Controls.new()
 	for id: int in 2:
@@ -58,7 +241,10 @@ func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
 	var rules := Arena.Rules.new()
 	rules.wide = false
 	var game := Series.new(controls, 91, Series.Mode.SLAYER, rules)
-	var lane := 1090 if retreat else 768
+	var lane := 1180 if retreat else 768
+	# Let Buzz weave below the firing line over an open shaft.
+	if power in [5, 53]:
+		lane = 485
 	var source := Fighter.new(0, 0, Vector2(lane - gap, Arena.FLOOR_Y), game.arena)
 	var target := Fighter.new(1, 1, Vector2(lane, Arena.FLOOR_Y), game.arena)
 	game.fighters = [source, target]

@@ -4,6 +4,7 @@ const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Framing = preload("res://game/framing.gd")
 const Objective = preload("res://game/objective.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
@@ -50,6 +51,7 @@ var edge := 0.0
 var _next_surge := SHRINK
 var _district_repeated := false
 var _spiked := 0
+var _framing: Framing
 
 
 func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) -> void:
@@ -95,6 +97,7 @@ func _open_map() -> void:
 				break
 	_district_repeated = arena != null and candidate.route == arena.route
 	arena = candidate
+	_framing = Framing.new() if rules.wide and rules.dynamic_camera else null
 	arena.shattered.connect(_glass)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
@@ -165,6 +168,7 @@ func step(dt: float) -> void:
 		event.emit(&"world", -1, -1, Vector2.ZERO, arena.world)
 	if timed:
 		_returns(dt)
+	var pointer_pilot: Fighter
 	for body: Fighter in fighters:
 		if body.hp <= 0:
 			continue
@@ -175,9 +179,17 @@ func step(dt: float) -> void:
 		var before := body.center()
 		var motion := body.advance(dt, seat, arena)
 		if track_aim:
-			_aim(body, before)
+			if seat.source == Controls.WASD and not controls.click.is_finite():
+				pointer_pilot = body
+			else:
+				_aim(body, before)
 		if motion != Fighter.Move.NONE:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
+	if _framing:
+		_framing.advance(dt, arena, fighters)
+	# Clicks use the image at input time. A resting cursor tracks the new image.
+	if pointer_pilot:
+		_aim(pointer_pilot, pointer_pilot.center())
 	_collect()
 	for body: Fighter in fighters:
 		if body.hp > 0 and body.wants_attack() and not carrying(body):
@@ -238,7 +250,7 @@ func _return_spot(out: Fighter) -> Fighter:
 	var best := -1.0
 	# Use the permanent center roofs only if the job and living players
 	# (including this tick's earlier returns) have crowded out every start.
-	for group: Array in [arena.spawns, [arena.floor_panel.pos, arena.circuit[0].pos]]:
+	for group: Array in [arena.spawns, arena.reserve_spawns]:
 		for spawn: Vector2 in group:
 			var pilot := Fighter.new(out.id, out.side, spawn, arena)
 			if job and job.covers(pilot):
@@ -335,14 +347,16 @@ func _resolve_pulses(dt: float) -> void:
 			owner.recharge = maxf(0.0, owner.recharge - 0.24)
 			owner.cooldown = maxf(0.0, owner.cooldown - 0.13)
 			event.emit(&"catch", owner.id, -1, owner.center(), pulse.power)
-		if not pulse.live():
-			continue
-		for target: Fighter in pulse.contact_order(fighters):
-			if pulse.dead:
-				break
-			var hit := pulse.contact(target)
-			if hit != Fighter.Hit.NONE:
-				_impact(hit, target, owner, pulse.power)
+		if pulse.live():
+			for target: Fighter in pulse.contact_order(fighters):
+				if pulse.dead:
+					break
+				var hit := pulse.contact(target)
+				if hit != Fighter.Hit.NONE:
+					_impact(hit, target, owner, pulse.power)
+		if pulse.blocked and not pulse.dead:
+			pulse.dead = true
+			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)
 	for i: int in range(pulses.size() - 1, -1, -1):
 		if pulses[i].dead:
 			pulses.remove_at(i)

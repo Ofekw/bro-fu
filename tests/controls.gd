@@ -94,9 +94,10 @@ func _check_trigger_through_focus_loss() -> void:
 
 func _check_menu_roles() -> void:
 	# Each fixed menu input reports its job, so the editor can warn about it.
-	var keys: Array = Controls.MENU_KEYS.keys() + [KEY_F, KEY_O, KEY_C, KEY_T, KEY_TAB]
+	var keys: Array = Controls.MENU_KEYS.keys() + [KEY_F, KEY_O, KEY_H, KEY_C, KEY_T, KEY_TAB, KEY_SPACE, KEY_LEFT, KEY_RIGHT]
 	var buttons: Array = Controls.MENU_PAD.keys() + [
-		JOY_BUTTON_A, JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER,
+		JOY_BUTTON_A, JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN,
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER,
 	]
 	for key: Key in keys:
 		if Controls.menu_role(Bindings.Side.DESK, key).is_empty():

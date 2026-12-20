@@ -1,0 +1,318 @@
+extends "game.gd"
+
+const FIRST_RACK := Rect2i(80, 51, 134, 23)
+
+
+func _run() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("Run the HUD checks with a display and --audio-driver Dummy.")
+		quit(1)
+		return
+	root.unfocusable = true
+	await process_frame
+	for capacity: int in range(1, 10):
+		_fresh_game()
+		game.rules.ammo = capacity
+		game.rules.start_shield = true
+		game.rules.wide = capacity % 2 == 1
+		game.next_seed = 108
+		_key(KEY_F)
+		for device: int in 3:
+			_pad(device, JOY_BUTTON_A)
+		_play()
+		_ticks(69)
+		_click(_screen(game.series.fighters[0].center()) + Vector2.UP * 50)
+		_ticks(1)
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		for x: int in [12, 222, 854, 1064]:
+			var count := _rack(image, x)
+			if count != Vector2i(capacity, capacity - int(x == 12)):
+				_fail("A volley must punch one visible cell on P1 only. Capacity %d, pass at %d: %s" % [capacity, x, count])
+		if capacity == 9:
+			await _spend_refill(image.get_region(FIRST_RACK).get_data())
+	await _counter_sight()
+	await _inverted_tags()
+	for wide: bool in [false, true]:
+		await _dropped_check(wide)
+	await _flip_forecast()
+	await _forecast_cover()
+	await _post_trade()
+	await _seam_contact()
+	game.free()
+	await create_timer(0.2).timeout
+	quit(failures)
+
+
+func _first_pass() -> Image:
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image().get_region(FIRST_RACK)
+
+
+func _spend_refill(spent: PackedByteArray) -> void:
+	var pilot := game.series.fighters[0]
+	_ticks(50)
+	pilot.ground = null
+	pilot.pos = game.series.arena.caches[0].pos
+	_ticks(1)
+	var fresh := await _first_pass()
+	# Ninth cell: four gold corners around a dark plus, not just an ordinary full rack.
+	var stamp := Vector2i(125, 11)
+	for dx: int in [-3, 0, 3]:
+		for dy: int in [-3, 0, 3]:
+			var ink := fresh.get_pixelv(stamp + Vector2i(dx, dy))
+			if not dx or not dy:
+				if ink.v > 0.2:
+					_fail("The last refill should have a plus punched through it")
+			elif ink.r < 0.9 or ink.g < 0.7 or ink.b > 0.6:
+				_fail("The last refill should light gold around the plus")
+	_click(_screen(pilot.center()) + Vector2.UP * 50)
+	_ticks(1)
+	if (await _first_pass()).get_data() != spent:
+		_fail("Spending the fresh cell should restore the old rack, not stamp a refill on the next shot")
+	_ticks(50)
+	_click(_screen(pilot.center()) + Vector2.UP * 50)
+	_ticks(50)
+	pilot.ground = null
+	pilot.pos = game.series.arena.caches[1].pos
+	_click(_screen(pilot.center()) + Vector2.UP * 50)
+	_ticks(1)
+	if (await _first_pass()).get_data() != spent or pilot.ammo != 8:
+		_fail("Collecting two and shooting on the very same tick should spend the stamp too")
+
+
+func _counter_sight() -> void:
+	_close_fan()
+	var guard := game.series.fighters[1]
+	var sight := _screen(guard.center() + guard.aim * 68).round()
+	await RenderingServer.frame_post_draw
+	var center := root.get_texture().get_image().get_pixelv(Vector2i(sight))
+	if not game.series.shot_ready(guard) or center.get_luminance() < 0.85:
+		_fail("A perfect dash refill must leave the white ready center visible for the counter")
+
+
+func _inverted_tags() -> void:
+	_fresh_game()
+	game.rules.wide = true
+	game.rules.start_shield = true
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	var arena := game.series.arena
+	arena.set_world(Main.Rules.World.FLIP)
+	var mint := game.series.fighters[0]
+	var pink := game.series.fighters[1]
+	for pilot in [mint, pink]:
+		pilot.align_gravity()
+		pilot.ground = arena.floor_panel
+		pilot.pos = Vector2(arena.width / 2, pilot.ground.surface(arena.down))
+		pilot.aim = Vector2.RIGHT
+	pink.pos.x += 1
+	# A vertical sight blocks the overhead slot on landing, then clears.
+	mint.aim = Vector2.UP
+	await RenderingServer.frame_post_draw
+	mint.aim = Vector2.RIGHT
+	for crossed: bool in [false, true]:
+		if crossed:
+			mint.shielded = false
+			mint.pos.x = pink.pos.x + 1
+		game.field.queue_redraw()
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		var center := Vector2i(_screen(pink.center()).round())
+		for side: int in [-1, 1]:
+			var id := 0 if (side < 0) != crossed else 1
+			var pixels := 0
+			for x: int in range(1, 64):
+				for y: int in range(24, 60):
+					if image.get_pixel(center.x + side * x, center.y - y) == game.field.PAINT[id]:
+						pixels += 1
+			if pixels < 150:
+				_fail("P%d's number must stay over its visible visor on the inverted roof (crossed: %s)" % [id + 1, crossed])
+
+
+func _dropped_check(wide: bool) -> void:
+	_fresh_game()
+	game.rules.mode = Series.Mode.PAY
+	game.rules.wide = wide
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	var bout := game.series
+	var pilot := bout.fighters[0]
+	pilot.ground = null
+	pilot.pos = bout.job.stop.pos
+	_ticks(1)
+	pilot.ground = null
+	pilot.pos = bout.arena.caches[0].pos
+	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], pilot.center(), Vector2.RIGHT))
+	_ticks(1)
+	if pilot.hp or bout.job.carrier or bout.job.cash.distance_to(pilot.center()) > 1:
+		_fail("The carrier must drop the check at the cache")
+		return
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	for dx: int in [-10, 10]:
+		var point := _screen(bout.job.cash + Vector2(dx, 8))
+		var seal := image.get_pixelv(Vector2i(point))
+		if seal.r < 0.7 or seal.g < 0.9 or seal.b > 0.55:
+			_fail("A cache hid the green envelope at %s (Wide: %s)" % [point, wide])
+
+
+func _flip_forecast() -> void:
+	_fresh_game()
+	game.rules.wide = false
+	game.next_seed = 0
+	for id: int in 2:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	var stage := game.series.arena
+	var source := game.series.fighters[0]
+	var post := stage.rails[0]
+	# Flip expires before shots advance on its final tick. One tick later is too late.
+	for power: int in [4, 8]:
+		source.power = power
+		var crossing := 7 if power == 4 else 5
+		for height: int in [64, -64]:
+			var far_side := Rect2i(int(post.x) + 12, int(post.y) + height - 16, 240, 32)
+			for expiry: int in [crossing, crossing + 1]:
+				stage.set_world(Main.Rules.World.FLIP)
+				stage.world_left = expiry / 60.0
+				var shot := Series.Cast.Pulse.new(source, post + Vector2(-56, height), Vector2.RIGHT)
+				stage.advance(1.0 / 60)
+				shot.advance(1.0 / 60, stage)
+				var shown := await _forecast_visible(shot, far_side)
+				for tick: int in 10:
+					if shot.blocked or shot.pos.x > post.x + Series.Arena.RAIL_REACH:
+						break
+					stage.advance(1.0 / 60)
+					shot.advance(1.0 / 60, stage)
+				if shown == shot.blocked:
+					_fail("Forecast disagreed with post crossing: power %d, height %d, expiry %d" % [power, height, expiry])
+
+
+func _forecast_cover() -> void:
+	_fresh_game()
+	game.rules.wide = false
+	game.next_seed = 108
+	for id: int in 2:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	var bout := game.series
+	var stage := bout.arena
+	stage.rails.clear()
+	# Across the seam, only the edge of the five-pixel core clips the roof.
+	var far_side := Rect2i(26, 270, 294, 180)
+	for kind: Series.Arena.Kind in [Series.Arena.Kind.ROOF, Series.Arena.Kind.GLASS]:
+		stage.platforms.assign([Series.Arena.Platform.new(10, 364, 20, kind)])
+		for power: int in [4, 8]:
+			var source := bout.fighters[0]
+			source.power = power
+			var shot := Series.Cast.Pulse.new(source, Vector2(1240, 360), Vector2.RIGHT)
+			shot.advance(1.0 / 60, stage)
+			var visible := await _forecast_visible(shot, far_side)
+			if visible != (kind == Series.Arena.Kind.GLASS):
+				_fail("Only glass should pass a wrapped forecast: power %d, kind %d" % [power, kind])
+
+
+func _forecast_visible(shot: Series.Cast.Pulse, far_side: Rect2i) -> bool:
+	game.field.queue_redraw()
+	await RenderingServer.frame_post_draw
+	var empty := root.get_texture().get_image().get_region(far_side).get_data()
+	game.series.pulses.append(shot)
+	game.field.queue_redraw()
+	await RenderingServer.frame_post_draw
+	var visible := root.get_texture().get_image().get_region(far_side).get_data() != empty
+	game.series.pulses.pop_back()
+	return visible
+
+
+func _post_trade() -> void:
+	for trade: bool in [false, true]:
+		_fresh_game()
+		game.rules.wide = false
+		game.rules.mode = Series.Mode.SLAYER
+		game.next_seed = 0
+		for id: int in 2:
+			_pad(id, JOY_BUTTON_A)
+		_play()
+		_ticks(69)
+		var bout := game.series
+		var post := bout.arena.rails[1]
+		# P1 dies either way. Only the nearer rival takes P1's shot before the post.
+		bout.fighters[0].pos = post - Vector2(25, 0)
+		bout.fighters[1].pos = post - Vector2(15 if trade else 60, 0)
+		for id: int in 2:
+			bout.fighters[id].ground = null
+			_axis(id, JOY_AXIS_RIGHT_X, -1 if trade and id == 1 else 1)
+			_pad(id, JOY_BUTTON_X)
+		_ticks(1)
+		await RenderingServer.frame_post_draw
+		_ticks(4)
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		var cuff := Vector2i(post) - Vector2i(38, 8)
+		var visible := image.get_pixelv(cuff) == game.field.PAINT[0]
+		if bout.fighters[0].hp or bool(bout.fighters[1].hp) == trade or visible != trade:
+			_fail("Show P1's cuff for a resolved trade, not cover alone (trade: %s)" % trade)
+
+
+func _seam_contact() -> void:
+	_fresh_game()
+	game.rules.wide = false
+	game.rules.start_shield = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	var bout := game.series
+	var target := bout.fighters[1]
+	target.ground = null
+	target.pos = Vector2(2, 346)
+	var mark := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	mark.fill(Color.MAGENTA)
+	game.field._impacts[game.field.PAINT[0]] = ImageTexture.create_from_image(mark)
+	# A native physics redraw can run before process_frame. Manual ticks miss that ordering.
+	await physics_frame
+	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[0], target.center(), Vector2.RIGHT))
+	game.set_physics_process(true)
+	for presentation: int in 2:
+		await RenderingServer.frame_post_draw
+		game.set_physics_process(false)
+		var image := root.get_texture().get_image()
+		for x: int in [26, 1252]:
+			var found := false
+			for y: int in range(298, 362):
+				if image.get_pixel(x, y) == Color.MAGENTA:
+					found = true
+					break
+			if found != (presentation == 0):
+				_fail("A wrapped KO must show once at x=%d, even if physics stops (frame %d)" % [x, presentation])
+
+
+# Read separate silhouettes on the bottom of a pass, not the fighter's ammo field.
+func _rack(image: Image, x: int) -> Vector2i:
+	var count := Vector2i.ZERO
+	var socket := false
+	var lit := false
+	for col: int in range(x + 68, x + 202):
+		var peak := 0.0
+		var bright := 0
+		for row: int in range(51, 74):
+			var light := image.get_pixel(col, row).v
+			peak = maxf(peak, light)
+			bright += int(light > 0.75)
+		if peak > 0.42 and not socket:
+			count.x += 1
+		if bright >= 6 and not lit:
+			count.y += 1
+		socket = peak > 0.42
+		lit = bright >= 6
+	return count

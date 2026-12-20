@@ -161,8 +161,10 @@ func _play_cast(power: int, expected: Fighter.Hit) -> Array:
 	rules.ammo = 1
 	rules.wide = false
 	var arena := Arena.new(108, 4, rules)
-	var source := Fighter.new(0, 0, Vector2(504, Arena.FLOOR_Y), arena)
-	var point := arena.spawns[2] if expected == Fighter.Hit.NONE else Vector2(768, Arena.FLOOR_Y)
+	# Give the low part of Buzz's weave the open shaft between two roof lips.
+	var x := 220 if Powers.family(power) == Powers.Family.BUZZ else 504
+	var source := Fighter.new(0, 0, Vector2(x, Arena.FLOOR_Y), arena)
+	var point := arena.spawns[2] if expected == Fighter.Hit.NONE else Vector2(x + 264, Arena.FLOOR_Y)
 	var target := Fighter.new(1, 1, point, arena)
 	target.shielded = expected == Fighter.Hit.HURT
 	source.power = power
@@ -182,7 +184,7 @@ func _play_cast(power: int, expected: Fighter.Hit) -> Array:
 			Cast.fire(source, pulses)
 		var occupied: Array[Vector3i] = []
 		for pulse: Cast.Pulse in pulses:
-			if pulse.dead:
+			if pulse.dead or pulse.blocked:
 				continue
 			pulse.advance(1.0 / 60, arena)
 			if pulse.live():

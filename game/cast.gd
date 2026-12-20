@@ -7,12 +7,18 @@ const Family = Powers.Family
 
 const SPEEDS := [838.0, 760.0, 558.0, 590.0, 770.0, 490.0, 690.0, 711.0, 540.0]
 const DURATION := [0.94, 1.50, 0.88, 0.89, 0.90, 1.58, 1.80, 1.21, 1.14]
+const MUZZLE := 14.0
+const BUZZ_RATE := 17.0
+const BUZZ_SWING := 22.0
 
 class Pulse:
+	const BLINK_TIME := 0.11
 	const TARGET_RADIUS := 13.0
 	const CONTACT_TIE := 0.001
 	const ORBIT_RADIUS := 62.0
 	const ORBIT_TIME := 0.40
+	# Only the projectile core collides with terrain, not its expanding halo.
+	const CORE := 5.0
 
 	var caster: Fighter
 	var power: int
@@ -32,6 +38,9 @@ class Pulse:
 	var charge_claims: Array[int] = []
 	var dead := false
 	var burst := false
+	var blocked := false
+	var hidden := false
+	var _launch := false
 	var _offset: Vector2
 	var _direction: Vector2
 	var _tempo: float
@@ -47,7 +56,7 @@ class Pulse:
 		_direction = heading
 		age = -wait
 		origin = actor.stage.wrap_point(at)
-		_offset = actor.stage.delta(actor.center(), origin)
+		_offset = at - actor.center()
 		# The first live sweep starts on the ring, not at its empty center.
 		pos = actor.stage.wrap_point(origin + heading * ORBIT_RADIUS) if family == Family.ORBIT else origin
 		last = pos
@@ -59,10 +68,19 @@ class Pulse:
 			radius = 13
 
 	func live() -> bool:
-		return not dead and age >= 0 and (family != Family.LAG or burst)
+		return not dead and not hidden and age >= 0 and (family != Family.LAG or burst)
+
+	func made_contact() -> bool:
+		return _hit_mask != 0
 
 	func tethered() -> bool:
 		return family == Family.SPIN or (family == Family.ORBIT and age < ORBIT_TIME)
+
+	func blink_point(step: float) -> Vector2:
+		return origin + _direction * 84 * step
+
+	func lag_point(at_age: float) -> Vector2:
+		return origin.lerp(zone, minf(at_age / 0.46, 1.0))
 
 	func advance(dt: float, arena: Arena) -> void:
 		# Scale the whole flight, including telegraphs and blinks, not the cooldown.
@@ -77,6 +95,19 @@ class Pulse:
 			dead = true
 			return
 		last = pos
+		if _launch and family != Family.ORBIT:
+			# Staggered lanes and pincers must not materialize behind a wall.
+			var start := arena.wrap_point(origin - _offset)
+			var muzzle := arena.shot_cover(start, _offset, CORE)
+			if muzzle.fraction <= 1:
+				pos = arena.wrap_point(start + _offset * muzzle.fraction)
+				# A close rival can precede the wall, but remote lanes never sweep
+				# through the space between the shooter and their intended start.
+				hidden = _offset.length() > MUZZLE + 0.01
+				last = pos if hidden else start
+				_launch = false
+				_hit_wall(arena, muzzle)
+				return
 		match family:
 			Family.SPIN:
 				if not returning and age >= 0.41:
@@ -85,9 +116,6 @@ class Pulse:
 				if returning:
 					velocity = arena.delta(pos, caster.center()).normalized() * 960.0
 				pos += velocity * dt
-				if returning and arena.delta(pos, caster.center()).length() <= 20:
-					caught = caster.hp > 0
-					dead = true
 			Family.HYPE:
 				radius = (21 if heavy else 14) + 32 * age
 				pos += velocity * dt
@@ -100,28 +128,21 @@ class Pulse:
 					radius = minf(96 if heavy else 82, radius + 520 * dt)
 			Family.SKIP:
 				# The gaps between blinks are safe, unlike a continuous beam.
-				pos = arena.wrap_point(origin + _direction * 84 * floorf(age / 0.11))
-				last = pos
+				pos = arena.wrap_point(blink_point(floorf(age / BLINK_TIME)))
 				radius = 20 if heavy else 16
 			Family.BUZZ:
 				# A predictable weave about the chosen line, not a homing shot.
-				var wave := _direction.orthogonal() * sin(age * 17.0) * 22.0
+				var wave := _direction.orthogonal() * sin(age * BUZZ_RATE) * BUZZ_SWING
 				pos = origin + _direction * SPEEDS[family] * age + wave
 				velocity = arena.delta(last, arena.wrap_point(pos)) / dt
 			Family.CASH:
-				velocity.y += 545 * dt
+				velocity.y += 545 * dt * arena.down
 				pos += velocity * dt
-				pos.x = wrapf(pos.x, 0, arena.width)
-				for panel: Arena.Platform in arena.platforms:
-					if panel.solid and pos.x >= panel.left() and pos.x <= panel.right():
-						if last.y <= panel.last_y - 6 and pos.y >= panel.pos.y - 6:
-							pos.y = panel.pos.y - 6
-							velocity.y = -maxf(176, absf(velocity.y))
 			Family.ORBIT:
 				if previous_age < ORBIT_TIME:
 					var turn := minf(age / ORBIT_TIME, 1.0)
 					pos = caster.center() + _offset + _direction.rotated(turn * TAU) * ORBIT_RADIUS
-					if previous_age < 0:
+					if previous_age < 0 or hidden:
 						# The wake-up placement isn't a sweep from the old launch point.
 						last = arena.wrap_point(pos)
 					elif _transfers != caster.transfers:
@@ -134,13 +155,46 @@ class Pulse:
 					pos += velocity * minf(dt, age - ORBIT_TIME)
 			Family.LAG:
 				zone = origin + _direction * 270.0
-				pos = origin.lerp(zone, minf(age / 0.46, 1.0))
+				pos = lag_point(age)
 				burst = age >= 0.76
 				if burst:
 					radius = 84.0 if heavy else 71.0
 			_:
 				pos += velocity * dt
+		var orbiting := family == Family.ORBIT and previous_age < ORBIT_TIME
+		if orbiting:
+			# Pincer can reach past half a map. Test the actual tether before wrapping.
+			var ray := pos - caster.center()
+			hidden = arena.shot_cover(caster.center(), ray).fraction <= 1
 		pos = arena.wrap_point(pos)
+		if hidden:
+			blocked = age >= ORBIT_TIME
+			return
+		var travel := arena.delta(last, pos)
+		var wall := arena.shot_cover(last, travel, 0.0 if orbiting else CORE, not _launch)
+		_launch = false
+		if wall.fraction <= 1:
+			if orbiting and age < ORBIT_TIME:
+				hidden = true
+				return
+			pos = arena.wrap_point(last + travel * wall.fraction)
+			_hit_wall(arena, wall)
+		if family == Family.SKIP:
+			# Check cover across the gap, but never hit a fighter in it.
+			last = pos
+			hidden = blocked
+		if returning and not blocked:
+			var home := arena.delta(pos, caster.center())
+			if home.length() <= 20 and arena.shot_cover(pos, home).fraction > 1:
+				caught = caster.hp > 0
+				dead = true
+
+	func _hit_wall(arena: Arena, wall: Arena.ShotHit) -> void:
+		if family == Family.CASH and not hidden and wall.normal_y == -arena.down:
+			pos.y += wall.carry_y + wall.normal_y * 0.01
+			velocity.y = -arena.down * maxf(176, absf(velocity.y))
+		else:
+			blocked = true
 
 	func contact_order(actors: Array[Fighter]) -> Array[Fighter]:
 		if actors.size() < 3:
@@ -186,6 +240,8 @@ class Pulse:
 		var point := Geometry2D.get_closest_point_to_segment(offset, Vector2.ZERO, sweep) if sweep else Vector2.ZERO
 		if point.distance_to(offset) > radius + TARGET_RADIUS:
 			return Fighter.Hit.NONE
+		if caster.stage.shot_cover(last + point, offset - point).fraction <= 1:
+			return Fighter.Hit.NONE
 		var direction := sweep.normalized() if sweep else velocity.normalized()
 		var hit := target.strike(power, direction, false, charge_claims)
 		if hit == Fighter.Hit.NONE:
@@ -202,11 +258,12 @@ class Pulse:
 
 static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
 	var heading := actor.aim
-	var origin := actor.center() + heading * 14
+	var origin := actor.center() + heading * MUZZLE
 	actor.begin_cast()
 	var first := pulses.size()
 	var primary := Pulse.new(actor, origin, heading)
 	primary.primary_volley = actor.volley
+	primary._launch = true
 	pulses.append(primary)
 	if actor.power == 0:
 		return
@@ -217,7 +274,7 @@ static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
 		Powers.Pattern.ECHO:
 			pulses.append(Pulse.new(actor, origin, heading, 0.37))
 		Powers.Pattern.BACK:
-			pulses.append(Pulse.new(actor, actor.center() - heading * 14, -heading))
+			pulses.append(Pulse.new(actor, actor.center() - heading * MUZZLE, -heading))
 		Powers.Pattern.STACK:
 			for i: int in 2:
 				var lane := origin + heading.orthogonal() * (52 if i == 0 else -52)
@@ -227,5 +284,6 @@ static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
 			pulses.append(Pulse.new(actor, origin + heading * 310, -heading, 0.16))
 	# All delayed pulses and disc returns belong to this one paid attack.
 	for i: int in range(first + 1, pulses.size()):
+		pulses[i]._launch = true
 		pulses[i].shield_hits = primary.shield_hits
 		pulses[i].charge_claims = primary.charge_claims

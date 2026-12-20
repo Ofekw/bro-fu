@@ -7,6 +7,8 @@ const GOLD := Color("ffd15a")
 const LIME := Color("d1ff68")
 const MINT := Color("4dfbd6")
 const ROSE := Color("ff5c80")
+const CRATE := Color("82efff")
+const VIOLET := Color("d8a1ff")
 const PAINT := [MINT, ROSE, Color("69b8ff"), Color("ffbc46")]
 const FAMILY_INK := [PAPER, Color("ffda55"), Color("f87df9"), Color("ff9559"), Color("51edec"),
 	Color("cdff65"), Color("80fbc2"), Color("92a2ff"), Color("ff709b")]
@@ -109,3 +111,55 @@ func shield_badge(at: Vector2, color: Color) -> void:
 	box(at.x - 4, at.y + 1, 8, 2, INK)
 	box(at.x - 2, at.y + 3, 4, 2, INK)
 	box(at.x - 1, at.y - 5, 5, 6, color)
+
+
+# Leave a wider punch between groups of three, even when the rack is empty.
+static func cell_span(count: int) -> int:
+	return 10 + (count - 1) * 14 + floori((count - 1) / 3.0) * 4
+
+
+func cells(left: Vector2, capacity: int, loaded: int, tint: Color, refill := false) -> void:
+	for i: int in capacity:
+		var x := left.x + cell_span(i + 1) - 10
+		var y := left.y
+		if i >= loaded:
+			box(x + 2, y - 8, 6, 3, Color("637299"))
+			box(x, y - 5, 10, 14, Color("637299"))
+			box(x + 2, y - 3, 6, 10, INK)
+			continue
+		var fresh := refill and i == loaded - 1
+		var color := GOLD if fresh else tint
+		box(x + 2, y - 9, 6, 3, PAPER)
+		box(x, y - 5, 10, 14, color)
+		box(x + 2, y - 4, 2, 9, PAPER)
+		box(x, y + 6, 10, 3, color.darkened(0.34))
+		if fresh:
+			box(x + 1, y, 8, 2, INK)
+			box(x + 4, y - 3, 2, 8, INK)
+
+
+func envelope(at: Vector2, s := 1) -> Rect2:
+	var bounds := Rect2((at - Vector2(11, 8) * s).round(), Vector2(22, 16) * s)
+	draw_rect(bounds, INK)
+	box(at.x - 9 * s, at.y - 6 * s, 18 * s, 12 * s, LIME)
+	box(at.x - 8 * s, at.y - 5 * s, 16 * s, 5 * s, PAPER)
+	for i: int in 5:
+		box(at.x + (-9 + i * 2) * s, at.y + (-4 + i) * s, 3 * s, 2 * s, INK)
+		box(at.x + (6 - i * 2) * s, at.y + (-4 + i) * s, 3 * s, 2 * s, INK)
+	box(at.x - 2 * s, at.y, 4 * s, 3 * s, Color("629a43"))
+	return bounds
+
+
+func stop_mark(at: Vector2, gate: bool, color: Color) -> void:
+	for side: int in [-1, 1]:
+		box(at.x + side * 10 - 2, at.y - 7, 4, 16, color)
+		if not gate:
+			box(at.x + side * 10 - 3, at.y - 8, 6, 5, color)
+	if gate:
+		box(at.x - 12, at.y - 9, 24, 3, color)
+		for i: int in 3:
+			box(at.x - 7 + i * 5, at.y - 6, 4, 4, color)
+	else:
+		box(at.x - 10, at.y + 6, 20, 3, color)
+		box(at.x - 3, at.y - 8, 6, 5, color)
+		box(at.x - 4, at.y - 1, 8, 5, color)

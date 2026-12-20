@@ -15,7 +15,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
-func _fresh_game(path := "") -> void:
+func _boot(path := "") -> void:
 	if game:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
@@ -25,14 +25,35 @@ func _fresh_game(path := "") -> void:
 	game.set_physics_process(false)
 
 
+func _fresh_game(path := "") -> void:
+	_boot(path)
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+
+
+func _play(device := Controls.WASD) -> void:
+	for step: int in 2:
+		if device == Controls.WASD:
+			_key(KEY_ENTER)
+		else:
+			_pad(device, JOY_BUTTON_START)
+
+
 func _ticks(count: int) -> void:
 	for i: int in count:
 		game.tick(1.0 / 60)
 
 
 func _run() -> void:
+	_setup_pages()
+	_unseated_steering()
+	_modifier_steering()
 	_quick_start()
+	_title_settings()
 	_team_setup()
+	_spare_join()
+	_sparse_cpu_hint()
+	_lobby_guide()
 	_mouse_setup()
 	_default_loadout()
 	_dash_releases()
@@ -57,6 +78,8 @@ func _run() -> void:
 	_unbound_and_double_notices()
 	_inverted_match()
 	_aim_and_fire()
+	_moving_view()
+	_fixed_view()
 	_off_axis()
 	_mouse_crossing()
 	_fresh_game()
@@ -67,7 +90,7 @@ func _run() -> void:
 	_countdown_focus()
 	_key(KEY_TAB)
 	game.next_seed = 424242
-	_key(KEY_ENTER)
+	_play()
 	if game.series == null or game.series.mode != Series.Mode.SLAYER:
 		_fail("The mixed lobby must launch the selected mode")
 		_remove_controls_files()
@@ -114,6 +137,7 @@ func _run() -> void:
 	_cpu_transfer()
 	_cpu_launch()
 	_cpu_objectives()
+	_cpu_floor_gate()
 	_cpu_loose_pay()
 	_cpu_heavy_step()
 	_cpu_dry_contest()
@@ -134,15 +158,184 @@ func _remove_controls_files() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + name))
 
 
-func _quick_start() -> void:
+func _setup_pages() -> void:
+	_boot()
+	_key(KEY_F)
+	_pad(3, JOY_BUTTON_DPAD_UP)
+	_click(Vector2(1012, 544)) # Team key on Fighters, empty space on the title
+	_key(KEY_TAB)
+	if game.series or not game.controls.lineup().is_empty() or game.mode != Series.Mode.LAST:
+		_fail("Title inputs must not operate the roster or change mode")
+		return
+	_pad(3, JOY_BUTTON_START)
+	_pad(3, JOY_BUTTON_DPAD_LEFT)
+	_key(KEY_C)
+	_pad(3, JOY_BUTTON_DPAD_UP)
+	if game.mode != Series.Mode.PAY or not game.controls.lineup().is_empty():
+		_fail("Mode selection should wrap without seating a controller")
+		return
+	_pad(3, JOY_BUTTON_A)
+	_key(KEY_F)
+	_pad(3, JOY_BUTTON_DPAD_UP)
+	_pad(3, JOY_BUTTON_START)
+	_pad(3, JOY_BUTTON_DPAD_RIGHT)
+	_pad(3, JOY_BUTTON_A)
+	_key(KEY_G)
+	_pad(4, JOY_BUTTON_DPAD_UP)
+	_key(KEY_H)
+	_pad(3, JOY_BUTTON_START)
+	_key(KEY_ESCAPE)
+	_key(KEY_O)
+	_key(KEY_ESCAPE)
+	if game.series or game.controls.humans() != [0, 2] or game.rules.worlds != Main.Rules.ALL_WORLDS - 2:
+		_fail("Modifiers must edit only the chosen pickup and survive guide and settings")
+		return
+	_pad(3, JOY_BUTTON_B)
+	_pad(3, JOY_BUTTON_BACK)
+	_key(KEY_ESCAPE)
+	for step: int in 4:
+		_key(KEY_ENTER)
+	if not game.series or game.series.mode != Series.Mode.PAY or game.series.rules.worlds != Main.Rules.ALL_WORLDS - 2 or game.controls.seats[2].source != 3:
+		_fail("Backing through setup must keep mode, teams and selected pickups")
+	_fresh_game()
+	_pad(8, JOY_BUTTON_START)
+	_click(Vector2(220, 190)) # Back from Modifiers
+	if game.page != Controls.Page.FIGHTERS or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
+		_fail("Back must show the quick duel dealt to the requesting pad")
+	_key(KEY_ENTER)
+	game._pad_changed(8, false)
+	_key(KEY_ESCAPE)
+	if game.series or game.controls.lineup() != [0, 1] or not game.controls.humans().is_empty():
+		_fail("A pad lost during setup should leave its CPU cover visible on return")
+
+
+func _unseated_steering() -> void:
 	for pad: bool in [false, true]:
+		var device := 7 if pad else Controls.WASD
+		var confirm := _pad.bind(device, JOY_BUTTON_START) if pad else _key.bind(KEY_ENTER)
+		var let_go := _pad_press.bind(device, JOY_BUTTON_DPAD_RIGHT, false) if pad else _press.bind(KEY_D, false)
+		for release: String in ["held", "before seating", "countdown"]:
+			_boot()
+			game.next_seed = 108
+			confirm.call()
+			if pad:
+				_pad_press(device, JOY_BUTTON_DPAD_RIGHT, true)
+			else:
+				_press(KEY_D, true)
+			_ticks(3)
+			confirm.call()
+			if game.page != Controls.Page.FIGHTERS or game.mode != Series.Mode.SLAYER or game.controls.cursor != 0 or not game.controls.lineup().is_empty():
+				_fail("Browsing Mode must not join, move a seat or advance twice")
+				return
+			if release == "before seating":
+				let_go.call()
+			_play(device)
+			_ticks(65)
+			if release == "countdown":
+				let_go.call()
+			_ticks(4)
+			var pilot := game.series.fighters[0]
+			var seat := game.controls.seats[0]
+			var dx := pilot.pos.x - game.series.arena.spawns[0].x
+			var held := release == "held"
+			if seat.move_axis() != int(held) or (dx <= 0 if held else dx != 0):
+				_fail("Mode to GO: %s %s moved %.3f" % ["D-pad" if pad else "D", release, dx])
+			if seat.source != device or game.controls.seats[1].source != Controls.CPU or pilot.dash or pilot.volley or not pilot.ground:
+				_fail("Auto-seating must keep the requesting device and only its steering")
+			if held:
+				let_go.call()
+				if seat.move_axis():
+					_fail("Releasing after GO must end the opening steer")
+
+
+func _modifier_steering() -> void:
+	for direction: int in [1, -1]:
 		_fresh_game()
-		if pad:
-			_pad(9, JOY_BUTTON_START)
-		else:
+		game.next_seed = 108
+		_key(KEY_F)
+		_pad(7, JOY_BUTTON_A)
+		_key(KEY_ENTER)
+		var cursor := game.controls.cursor
+		var key := KEY_D if direction > 0 else KEY_A
+		var button := JOY_BUTTON_DPAD_RIGHT if direction > 0 else JOY_BUTTON_DPAD_LEFT
+		_press(key, true)
+		if game.modifier != (1 if direction > 0 else 4) or game.controls.cursor != cursor:
+			_fail("A/D must browse one pickup without selecting a seat")
+		_axis(7, JOY_AXIS_LEFT_X, -direction * 0.58)
+		_pad_press(7, button, true)
+		_ticks(3)
+		if game.modifier != (2 if direction > 0 else 3) or game.controls.cursor != cursor:
+			_fail("D-pad must browse one pickup without selecting a seat")
+		_key(KEY_SPACE)
+		if direction > 0:
 			_key(KEY_ENTER)
+		else:
+			_pad(7, JOY_BUTTON_START)
+		_ticks(69)
+		if game.series.rules.worlds != (27 if direction > 0 else 23) or game.series.pulses:
+			_fail("Space must toggle only the browsed pickup, not buffer an attack")
+		for id: int in 2:
+			var pilot := game.series.fighters[id]
+			var dx := pilot.pos.x - game.series.arena.spawns[id].x
+			if dx * direction <= 0 or game.controls.seats[id].move_axis() != direction or pilot.dash > 0:
+				_fail("P%d held %d on Modifiers but moved %.3f at GO" % [id + 1, direction, dx])
+		_ticks(3)
+		_press(key, false)
+		_pad_press(7, button, false)
+		if game.controls.seats[0].move_axis() != 0 or not is_equal_approx(game.controls.seats[1].move_axis(), -direction * 0.5):
+			_fail("Release should stop the keyboard and restore the pad's opposing stick")
+	_fresh_game()
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_press(KEY_D, true)
+	_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
+	_key(KEY_ESCAPE)
+	_press(KEY_D, false)
+	_key(KEY_H)
+	_pad_press(7, JOY_BUTTON_DPAD_LEFT, false)
+	_key(KEY_ESCAPE)
+	_key(KEY_ENTER)
+	_pad_press(9, JOY_BUTTON_DPAD_RIGHT, true)
+	_pad(9, JOY_BUTTON_START)
+	_ticks(69)
+	if game.series.players != [0, 1] or game.controls.seats[1].source != 7 or game.series.fighters[0].velocity.x or game.series.fighters[1].velocity.x:
+		_fail("Back and guide releases must clear steering; a spare pad cannot take a seat or steer it")
+
+
+func _quick_start() -> void:
+	for input: String in ["keyboard", "pad", "mouse"]:
+		_boot()
+		match input:
+			"keyboard": _key(KEY_SPACE)
+			"pad": _pad(9, JOY_BUTTON_X)
+			"mouse": _click(Vector2(640, 578))
+		var device := 9 if input == "pad" else Controls.WASD
+		if not game.series or game.series.players != [0, 1] or game.controls.seats[0].source != device or game.controls.seats[1].source != Controls.CPU:
+			_fail("Title shortcut must deal a duel on the requesting %s" % input)
+			continue
+		_ticks(69)
+		var pilot := game.series.fighters[0]
+		if not pilot.ground or pilot.ammo != 5 or game.series.pulses or pilot.velocity.x:
+			_fail("The %s shortcut must not dash or fire on the first tick" % input)
+	_fresh_game()
+	_pad(8, JOY_BUTTON_A)
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	_key(KEY_SPACE)
+	_pad(9, JOY_BUTTON_X)
+	_click(Vector2(640, 578))
+	if game.series or game.page != Controls.Page.TITLE or game.controls.lineup() != [0] or game.controls.seats[0].source != 8:
+		_fail("Backing up with even one seat must disable every solo shortcut")
+	for pad: bool in [false, true]:
+		_boot()
+		for step: int in 4:
+			if pad:
+				_pad(9, JOY_BUTTON_START)
+			else:
+				_key(KEY_ENTER)
 		if not game.series or game.series.players != [0, 1] or game.controls.seats[1].source != Controls.CPU:
-			_fail("Start on an empty machine should immediately deal a duel against the CPU")
+			_fail("Four confirms from the title should deal a duel against the CPU")
 			continue
 		_ticks(69)
 		var human := game.series.fighters[0]
@@ -150,20 +343,47 @@ func _quick_start() -> void:
 			_fail("A quick start must use the requesting device without replaying the join as a move")
 	_fresh_game()
 	_pad(8, JOY_BUTTON_X)
-	_key(KEY_ENTER)
+	_play()
 	if not game.series or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
 		_fail("A pre-joined human should keep their own device when starting alone")
 	_fresh_game()
 	_key(KEY_F)
-	_pad(7, JOY_BUTTON_START)
+	_play(7)
 	if not game.series or game.controls.humans() != [0] or game.controls.seats[0].source != Controls.WASD:
 		_fail("Start alone on a spare pad must not join or replace a seated human")
 	_fresh_game()
 	_key(KEY_C)
 	_key(KEY_C)
-	_key(KEY_ENTER)
+	_play()
 	if not game.series or game.series.players != [0, 1] or not game.controls.humans().is_empty():
 		_fail("Starting a deliberate CPU duel must leave both seats under CPU control")
+
+
+func _title_settings() -> void:
+	_boot()
+	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+	if not game.settings or game.controls.seat_of(9) != 0:
+		_fail("Title Settings must lend the opening pad a seat")
+		return
+	_pad(9, JOY_BUTTON_B)
+	if game.settings or game.controls.cursor != 0 or not game.controls.lineup().is_empty():
+		_fail("Cancel must return the temporary seat and restore the title selector")
+	_key(KEY_SPACE)
+	if not game.series or game.series.players != [0, 1] or game.controls.seats[0].source != Controls.WASD or game.controls.seats[1].source != Controls.CPU:
+		_fail("After cancelling pad Settings the keyboard must still be able to start Solo")
+	_boot()
+	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+	Input.joy_connection_changed.emit(9, false)
+	_key(KEY_ESCAPE)
+	_click(Hud.SOLO.get_center())
+	if not game.series or game.controls.seat_of(Controls.WASD) != 0 or game.controls.seats[1].source != Controls.CPU:
+		_fail("Cancelling after a temporary pad disconnect must not leave a CPU blocking Solo")
+	_boot()
+	_key(KEY_O)
+	_key(KEY_ENTER)
+	_pad(9, JOY_BUTTON_X)
+	if game.settings or game.series or game.page != Controls.Page.TITLE or game.controls.seat_of(Controls.WASD) != 0:
+		_fail("Saving from the title must keep the opener seated and disable Solo")
 
 
 func _team_setup() -> void:
@@ -174,7 +394,7 @@ func _team_setup() -> void:
 	_fresh_game()
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_DPAD_UP)
-	_pad(7, JOY_BUTTON_START)
+	_play(7)
 	_ticks(69)
 	if not game.series or game.controls.humans() != [0, 2] or game.controls.seats[0].source != Controls.WASD or game.controls.seats[2].source != 7:
 		_fail("F then a friend's D-pad Up and Start should pair the two humans against CPUs")
@@ -198,7 +418,7 @@ func _team_setup() -> void:
 	_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
 	_key(KEY_T)
 	_pad_press(7, JOY_BUTTON_DPAD_LEFT, false)
-	_key(KEY_ENTER)
+	_play()
 	if game.series.fighters[0].side != game.series.fighters[2].side or seats[2].source != 7 or seats[2].move_axis():
 		_fail("A paired pad must own its new teammate with no stuck direction")
 	_key(KEY_ESCAPE)
@@ -223,6 +443,43 @@ func _team_setup() -> void:
 		_fail("Four pads must be able to cycle through all teammate pairings")
 
 
+func _spare_join() -> void:
+	_fresh_game()
+	_key(KEY_F)
+	_pad(1, JOY_BUTTON_A)
+	_pad(1, JOY_BUTTON_DPAD_UP)
+	_pad(7, JOY_BUTTON_DPAD_LEFT)
+	_pad(7, JOY_BUTTON_A)
+	if game.controls.humans() != [0, 2] or game.notice_time <= 0 or not "SELECT A CPU" in game.notice:
+		_fail("A spare pad on a teammate must be directed to a CPU, not asked to leave")
+	_pad(7, JOY_BUTTON_DPAD_RIGHT)
+	if game.notice_time > 0:
+		_fail("Moving onto a CPU must clear the occupied warning")
+	_pad(7, JOY_BUTTON_A)
+	if game.controls.seats[1].source != 7 or game.controls.seats[2].source != 1:
+		_fail("A must take the focused CPU without moving the teammate")
+	_fresh_game()
+	_key(KEY_F)
+	_pad(1, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	_key(KEY_ESCAPE)
+	_pad(7, JOY_BUTTON_A)
+	if not game.paused or game.notice_time <= 0 or "CPU" in game.notice:
+		_fail("A paused human duel has no CPU to select and no open seats")
+
+
+func _sparse_cpu_hint() -> void:
+	_fresh_game()
+	_key(KEY_F)
+	_key(KEY_C)
+	_key(KEY_A)
+	_key(KEY_A)
+	_key(KEY_C)
+	if game.notice_time <= 0 or "OPEN SEAT" not in game.notice:
+		_fail("Adding a CPU on a human should point to an open seat, got: " + game.notice)
+
+
 func _house_rules() -> void:
 	var path := "user://test-house-%d.cfg" % OS.get_process_id()
 	_fresh_game(path)
@@ -245,7 +502,7 @@ func _house_rules() -> void:
 	_pad(2, JOY_BUTTON_B)
 	_key(KEY_F)
 	_pad(2, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	for fighter: Main.Fighter in game.series.fighters:
 		if fighter.ammo != 1 or not fighter.shielded or Series.Powers.family(fighter.power) != 1:
 			_fail("A restart and cancelled reset must retain one shot, shield and Spin Doc")
@@ -275,9 +532,50 @@ func _house_rules() -> void:
 		_fail("Could not remove test house rules")
 
 
-func _mouse_setup() -> void:
+func _lobby_guide() -> void:
 	_fresh_game()
-	_click(Vector2(900, 196)) # Punch Run
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_DPAD_DOWN)
+	_pad(7, JOY_BUTTON_A)
+	_pad(7, JOY_BUTTON_START)
+	if game.series or game.controls.humans() != [0]:
+		_fail("Trying controls in the guide must not join a seat or start play")
+		return
+	_pad(7, JOY_BUTTON_B)
+	_key(KEY_H)
+	_key(KEY_G)
+	_key(KEY_ESCAPE)
+	_click(Vector2(1010, 638))
+	_click(Vector2(250, 348))
+	_click(Vector2(640, 630))
+	_pad(7, JOY_BUTTON_DPAD_UP)
+	_play(7)
+	if not game.series or game.controls.humans() != [0, 2] or game.controls.seats[2].source != 7:
+		_fail("Closing the guide with pad, keyboard or mouse should preserve quick pairing")
+		return
+	_ticks(69)
+	_pad(7, JOY_BUTTON_BACK)
+	_ticks(24)
+	_pad(7, JOY_BUTTON_Y)
+	if not game.guide or game.settings or game.controls.guide_seat() != 2:
+		_fail("The pause guide must show the requesting pad's layout, not open its editor")
+		return
+	_key(KEY_W)
+	if game.controls.guide_seat() != 0:
+		_fail("The guide must follow a seated player's press without resuming")
+	_pad(7, JOY_BUTTON_B)
+	if game.guide or not game.paused or game.controls.humans() != [0, 2]:
+		_fail("Back from the pause guide must not yield a seat or resume the match")
+	_pad(7, JOY_BUTTON_START)
+	if game.paused:
+		_fail("Resume should work immediately after closing the pause guide")
+
+
+func _mouse_setup() -> void:
+	_boot()
+	_click(Vector2(640, 470)) # Play
+	_click(Vector2(848, 324)) # Punch Run
+	_click(Vector2(640, 602)) # Fighters
 	_click(Vector2(247, 348)) # First empty slot
 	_click(Vector2(833, 444)) # CPU
 	_click(Vector2(215, 642)) # Settings
@@ -295,6 +593,7 @@ func _mouse_setup() -> void:
 	_click(Vector2(215, 642))
 	_click(Vector2(722, 198))
 	_click(Vector2(708, 633))
+	_click(Vector2(640, 642))
 	_click(Vector2(640, 642))
 	_ticks(69)
 	if not game.series or game.series.mode != Series.Mode.RUN or game.series.fighters[0].ammo != 4 or game.series.pulses:
@@ -323,12 +622,12 @@ func _default_loadout() -> void:
 	_key(KEY_F)
 	_pad(3, JOY_BUTTON_A)
 	_key(KEY_SPACE)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var actor := game.series.fighters[0]
 	if actor.ammo != 5 or actor.hp != 1:
 		_fail("Five shots must not mean five lives")
-	if game.series.arena.floor_panel.pos != Vector2(800, 802):
+	if game.series.arena.floor_panel.pos != Vector2(1280, 1258):
 		_fail("Wide should have a larger world, not just a smaller sprite")
 	_press(KEY_SPACE, true)
 	_pad(3, JOY_BUTTON_B)
@@ -353,11 +652,24 @@ func _mode_recall() -> void:
 		_fail("Could not create a previous-edition preset")
 		return
 	_fresh_game(path)
+	if not game.rules.dynamic_camera:
+		_fail("Older presets must retain the moving camera")
 	_key(KEY_TAB)
 	_pad(5, JOY_BUTTON_Y)
+	_key(KEY_ENTER)
+	_click(Vector2(1050, 300)) # Slow Mail
+	_pad(5, JOY_BUTTON_DPAD_RIGHT) # Wrap to Low Gravity
+	_key(KEY_SPACE)
 	_fresh_game(path)
 	if game.mode != Series.Mode.DESK or game.rules.ammo != 3:
 		_fail("Changing mode must survive restart without losing older rules")
+	if game.rules.worlds != 0b01110:
+		_fail("Only the two toggled pickups should be missing after a restart")
+	_boot(path)
+	_pad(9, JOY_BUTTON_X)
+	if not game.series or game.series.mode != Series.Mode.DESK or game.series.rules.worlds != 0b01110 or game.series.fighters[0].ammo != 3:
+		_fail("Title shortcut must use the saved mode, pickup pool and loadout")
+	_fresh_game(path)
 	_key(KEY_O)
 	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
 	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Roofs
@@ -367,7 +679,7 @@ func _mode_recall() -> void:
 	_fresh_game(path)
 	_key(KEY_F)
 	_key(KEY_C)
-	_key(KEY_ENTER)
+	_play()
 	if game.series.mode != Series.Mode.DESK or not game.series.timed or not game.rules.still:
 		_fail("The next launch must use the chosen job and still skyline, not revert to elimination")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
@@ -437,7 +749,7 @@ func _custom_controls() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A) # Menu Join stays on A
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	if not game.series or game.series.fighters.size() != 2:
 		_fail("Fixed menu keys must still join and start after rebinding")
@@ -553,7 +865,7 @@ func _pause_controls() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	var hero := bout.fighters[0]
@@ -588,7 +900,7 @@ func _pause_controls() -> void:
 		_fail("Controls saved from pause must apply and persist")
 	if FileAccess.file_exists(path):
 		_fail("A save from pause must not write the house rules")
-	_click(Hud.PAUSE_CONTROLS.get_center())
+	_click(Hud.PAUSE_KEYS[KEY_O].get_center())
 	if not game.settings or not game.settings.locked:
 		_fail("Clicking the pause Controls key must open the editor")
 	_key(KEY_ESCAPE)
@@ -621,7 +933,7 @@ func _controls_storage() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_key(KEY_C)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	_key(KEY_ESCAPE)
 	_key(KEY_O)
@@ -799,7 +1111,7 @@ func _late_join_controls() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_key(KEY_C)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	_key(KEY_ESCAPE)
 	_ticks(30)
@@ -861,7 +1173,7 @@ func _break_ownership() -> void:
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A)
 	_key(KEY_C)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var notice := game.notice
 	_pad(9, JOY_BUTTON_START)
@@ -879,8 +1191,8 @@ func _break_ownership() -> void:
 	_key(KEY_ESCAPE)
 	if not game.paused or not game.series or game.notice != "ONLY P2 CAN END THE SHIFT":
 		_fail("Only the player who paused may end the shift")
-	_click(Hud.KEYPAD[KEY_ENTER].get_center())
-	_click(Hud.KEYPAD[KEY_ESCAPE].get_center())
+	_click(Hud.PAUSE_KEYS[KEY_ENTER].get_center())
+	_click(Hud.PAUSE_KEYS[KEY_ESCAPE].get_center())
 	if not game.paused or not game.series:
 		_fail("Clicks are the keyboard player's, so they can't run P2's break either")
 	_key(KEY_O)
@@ -929,7 +1241,7 @@ func _open_breaks() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	game._pad_changed(4, false)
 	if not game.paused or game.pause_owner != Controls.EMPTY:
@@ -1017,10 +1329,10 @@ func _keycap_clicks_hold_nothing() -> void:
 	if game.controls.seats[0].source != Controls.WASD or game.controls.seats[0].held:
 		_fail("A clicked G keycap must not carry G as held movement into a seat")
 	_key(KEY_C)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	_key(KEY_ESCAPE)
-	_click(Hud.KEYPAD[KEY_G].get_center()) # Hidden during the guard
+	_click(Hud.PAUSE_KEYS[KEY_G].get_center()) # Hidden during the guard
 	if game.controls.seats[0].source != Controls.WASD:
 		_fail("A hidden Yield keycap must not take a click")
 	_ticks(30)
@@ -1035,7 +1347,7 @@ func _focus_keeps_break_owner() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	_pad(4, JOY_BUTTON_START)
 	game._notification(Main.NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -1095,7 +1407,7 @@ func _locked_editor_owner() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	_pad(4, JOY_BUTTON_START)
 	_ticks(30)
@@ -1178,7 +1490,7 @@ func _dash_releases() -> void:
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(7, JOY_BUTTON_A)
-		_key(KEY_ENTER)
+		_play()
 		_ticks(68)
 		var arena := game.series.arena
 		var lane := arena.floor_panel.pos
@@ -1210,7 +1522,7 @@ func _close_fan() -> void:
 	game.rules.shield = false
 	_pad(0, JOY_BUTTON_A)
 	_pad(1, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var blocks := []
 	game.series.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _v: int) -> void:
@@ -1255,7 +1567,7 @@ func _inverted_match() -> void:
 	for id: int in [3, 8, 9]:
 		_pad(id, JOY_BUTTON_A)
 	game.next_seed = 108
-	_key(KEY_ENTER)
+	_play()
 	var bout := game.series
 	var arena := bout.arena
 	bout.fighters[3] = Main.Fighter.new(3, 1, arena.pickups[0].pos, arena)
@@ -1279,12 +1591,86 @@ func _inverted_match() -> void:
 	_axis(3, JOY_AXIS_RIGHT_Y, 0.8)
 	_axis(3, JOY_AXIS_TRIGGER_RIGHT, 0.86)
 	_ticks(1)
-	if pilot.velocity.y <= 0 or not pilot.aim.is_equal_approx(Vector2(45, -65).normalized()) or not bout.fighters[1].aim.is_equal_approx(Vector2(1, 2).normalized()) or bout.pulses.size() != 2:
+	if pilot.velocity.y <= 0 or not pilot.aim.is_equal_approx(Vector2(45, -65).normalized()) or not bout.fighters[1].aim.is_equal_approx(Vector2(1, 2).normalized()) or pilot.volley != 1 or bout.fighters[1].volley != 1:
 		_fail("Flip reverses Jump, not mouse or stick aim")
 
 
 func _screen(point: Vector2) -> Vector2:
-	return Vector2(point.x * 0.8, 88 + (point.y - 88) * 0.8) if game.rules.wide else point
+	return game.series.arena.view * point
+
+
+func _moving_view() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
+	_play()
+	var bout := game.series
+	# The headless game normally skips its drawing nodes.
+	var field := Main.Field.new()
+	game.add_child(field)
+	field.show_match(bout)
+	_ticks(68 + 47)
+	field.tick(1.0 / 60)
+	var displayed := field.global_transform
+	var skyline := field.city.global_transform
+	if displayed.x.x <= 0.6 or not skyline.get_scale().is_equal_approx(Vector2.ONE) or skyline.origin.length() > 0.001:
+		_fail("Only the field should follow the moving camera: %s / %s" % [displayed, skyline])
+	var pilot := bout.fighters[0]
+	var ray := Vector2(102, -57)
+	var cursor := displayed * pilot.center() + ray
+	_press(KEY_D, true)
+	_click(cursor)
+	_axis(7, JOY_AXIS_RIGHT_Y, -1)
+	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
+	_ticks(1)
+	if displayed == bout.arena.view or bout.pulses.size() != 2:
+		_fail("Expected simultaneous mouse and pad fire while the camera moves")
+		return
+	if not bout.pulses[0].velocity.normalized().is_equal_approx(ray.normalized()) or not bout.pulses[1].velocity.normalized().is_equal_approx(Vector2.UP):
+		_fail("A click uses the displayed pose; a stick remains a direction")
+	_ticks(6)
+	field.tick(1.0 / 60)
+	if not pilot.aim.is_equal_approx(field.to_global(pilot.center()).direction_to(cursor)):
+		_fail("The reticle should follow a stationary cursor through the zoom")
+	_key(KEY_ESCAPE)
+	_ticks(18)
+	if not game.paused or not field.global_transform.is_equal_approx(bout.arena.view):
+		_fail("Opening pause should freeze the displayed projection")
+	_press(KEY_D, false)
+
+
+func _fixed_view() -> void:
+	var path := "user://test-camera-%d.cfg" % OS.get_process_id()
+	_fresh_game(path)
+	_key(KEY_O)
+	_key(KEY_UP)
+	_pad(7, JOY_BUTTON_DPAD_LEFT)
+	_key(KEY_ENTER)
+	_fresh_game(path)
+	if not game.rules.wide or game.rules.still or game.rules.dynamic_camera:
+		_fail("Saving a fixed camera must not change arena size or Still City")
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+		_fail("Could not remove test camera preset")
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
+	_play()
+	var bout := game.series
+	var overview := bout.arena.view
+	if overview * Vector2(2560, 1304) != Vector2(1280, 696):
+		_fail("Wide must open at full arena scale")
+	_ticks(150)
+	var ray := Vector2(102, -57)
+	_click(overview * bout.fighters[0].center() + ray)
+	_axis(7, JOY_AXIS_RIGHT_Y, -1)
+	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
+	_ticks(1)
+	if bout.arena.view != overview or bout.pulses.size() != 2 or not bout.pulses[0].velocity.normalized().is_equal_approx(ray.normalized()) or not bout.pulses[1].velocity.normalized().is_equal_approx(Vector2.UP):
+		_fail("Fixed Wide must preserve screen clicks and directional stick shots")
+	_ticks(2200)
+	if bout.map != 2 or bout.arena.view != overview:
+		_fail("The overview must stay fixed on the next map")
 
 
 func _aim_and_fire() -> void:
@@ -1295,10 +1681,14 @@ func _aim_and_fire() -> void:
 	var devices := [7, 2, 11]
 	for device: int in devices:
 		_pad(device, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	var directions := [Vector2(4, -3), Vector2(-2, 3), Vector2(-5, -2), Vector2(0, 1)]
+	# Leave room for downward shots to travel a full tick before hitting a roof.
+	for body: Main.Fighter in bout.fighters:
+		body.ground = null
+		body.pos.y -= 40
 	var mouse := InputEventMouseButton.new()
 	mouse.position = _screen(bout.fighters[0].center()) + directions[0] * 41
 	mouse.button_index = MOUSE_BUTTON_LEFT
@@ -1342,15 +1732,20 @@ func _off_axis() -> void:
 			for device: int in [7, 2, 11]:
 				_pad(device, JOY_BUTTON_X)
 			_key(KEY_TAB)
-			_key(KEY_ENTER)
+			_play()
 			_ticks(68)
-			# Close the extra width of this diagonal without changing shot range.
+			# Fire down an exposed diagonal, not through the target's roof.
+			var stage := game.series.arena
+			var crew := game.series.fighters
+			for id: int in 2:
+				var side := -1 if id == 0 else 1
+				crew[id] = Main.Fighter.new(id, id, Vector2(stage.width * 0.5 + side * 330, stage.floor_y - 108), stage)
+				crew[id + 2] = Main.Fighter.new(id + 2, id, stage.floor_panel.pos + Vector2(side * 220, 0), stage)
 			_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
 			_press(KEY_D, true)
 			_ticks(9)
 			_pad_press(7, JOY_BUTTON_DPAD_LEFT, false)
 			_press(KEY_D, false)
-			var crew := game.series.fighters
 			var source := crew[1 if pad else 0]
 			var target := crew[2 if pad else 3]
 			var at := target.center() + Vector2.DOWN * (94 if miss else 0)
@@ -1376,22 +1771,26 @@ func _mouse_crossing() -> void:
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(11, JOY_BUTTON_A)
-		_key(KEY_ENTER)
+		_play()
 		_ticks(68)
-		_key(KEY_S)
-		if not falling:
+		var stage := game.series.arena
+		var start := stage.floor_panel.pos if falling else Vector2(160, stage.floor_y)
+		var body := Main.Fighter.new(0, 0, start, stage)
+		game.series.fighters[0] = body
+		if falling:
+			_key(KEY_S)
+		else:
 			_press(KEY_A, true)
-		var body := game.series.fighters[0]
 		for tick: int in 120:
 			_ticks(1)
-			if (falling and body.center().y >= 833) or (not falling and body.pos.x <= 5.4):
+			if (falling and body.center().y + (body.velocity.y + 35) / 60 >= stage.bottom) or (not falling and body.pos.x <= 5.4):
 				break
-		var aim := Vector2.UP if falling else Vector2.RIGHT
+		var aim := Vector2(1, -0.5).normalized() if falling else Vector2.RIGHT
 		if crossing == "dash":
 			_key(KEY_G)
 		_click(_screen(body.center()) + aim * 120)
 		_ticks(1)
-		if (falling and body.center().y > 104) or (not falling and body.pos.x < 1584):
+		if (falling and body.center().y > 104) or (not falling and body.pos.x < stage.width - 16):
 			_fail("Expected a real wrap on the click tick, crossing=%s" % crossing)
 		if crossing == "dash":
 			_ticks(11)
@@ -1410,7 +1809,7 @@ func _opening_input() -> void:
 	for action: int in [Controls.JUMP, Controls.DODGE, Controls.ATTACK]:
 		for lead: int in [1, 3, 6, 18]:
 			_press(KEY_D, true)
-			_key(KEY_ENTER)
+			_play()
 			var actions := []
 			game.series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
 				if kind in [&"jump", &"dash", &"cast"]:
@@ -1438,12 +1837,16 @@ func _opening_input() -> void:
 func _opening_chord() -> void:
 	for first: int in [Controls.ATTACK, Controls.DODGE]:
 		game.next_seed = 108
-		_key(KEY_ENTER)
+		_play()
 		var heading := _screen(game.series.fighters[0].center()).direction_to(Vector2(628, 242))
 		var events := []
+		var shots: Array[Vector2] = []
+		var pulses := game.series.pulses
 		game.series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
 			if kind in [&"dash", &"cast"]:
 				events.append(kind)
+			if kind == &"cast":
+				shots.append(pulses.back().velocity.normalized())
 		)
 		for frame: int in range(1, 92):
 			if frame == 65:
@@ -1453,7 +1856,7 @@ func _opening_chord() -> void:
 			game.tick(1.0 / 60)
 		if events != [&"dash", &"cast"]:
 			_fail("Adjacent GO inputs must dash then counter once, got %s" % [events])
-		if game.series.pulses.size() != 1 or not game.series.pulses[0].velocity.normalized().is_equal_approx(heading):
+		if shots.size() != 1 or not shots[0].is_equal_approx(heading):
 			_fail("A queued opening counter must keep the clicked angle through the dash")
 		_key(KEY_ESCAPE)
 		_ticks(24)
@@ -1462,7 +1865,7 @@ func _opening_chord() -> void:
 
 func _countdown_focus() -> void:
 	game.next_seed = 108
-	_key(KEY_ENTER)
+	_play()
 	_ticks(64)
 	_press(KEY_D, true)
 	_key(KEY_G)
@@ -1490,7 +1893,7 @@ func _mixed_seats() -> void:
 	_pad(4, JOY_BUTTON_RIGHT_SHOULDER)
 	game.next_seed = 391
 	game.rules.first = Series.Rules.First.SUIT
-	_pad(4, JOY_BUTTON_START)
+	_play(4)
 	var match_now := game.series
 	var player := match_now.fighters[1]
 	var observed := {}
@@ -1540,7 +1943,7 @@ func _opening_drop() -> void:
 	_pad(3, JOY_BUTTON_A)
 	_pad(5, JOY_BUTTON_A)
 	_pad(7, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_press(KEY_S, true)
 	_ticks(64)
 	_pad(3, JOY_BUTTON_DPAD_DOWN)
@@ -1591,7 +1994,7 @@ func _analog_drop() -> void:
 	game.next_seed = 108
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_X)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var crew := game.series.fighters
 	for id: int in 4:
@@ -1645,9 +2048,11 @@ func _analog_drop() -> void:
 	_axis(0, JOY_AXIS_LEFT_Y, 0.0)
 	_axis(0, JOY_AXIS_LEFT_Y, 0.60)
 	_ticks(1)
-	_key(KEY_ESCAPE)
+	_pad(0, JOY_BUTTON_BACK)
+	if not game.paused:
+		_fail("P1 must be paused for the stick twitch")
 	_axis(0, JOY_AXIS_LEFT_X, 0.02)
-	_key(KEY_ENTER)
+	_pad(0, JOY_BUTTON_START)
 	_axis(0, JOY_AXIS_LEFT_Y, 0.90)
 	_ticks(1)
 	if crew[0].ground:
@@ -1659,7 +2064,7 @@ func _analog_drop() -> void:
 	_fresh_game()
 	_key(KEY_F)
 	_pad(5, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	_key(KEY_S)
 	_pad(5, JOY_BUTTON_DPAD_DOWN)
@@ -1674,7 +2079,7 @@ func _claim_direction() -> void:
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(7, JOY_BUTTON_A)
-		_key(KEY_ENTER)
+		_play()
 		_ticks(68)
 		_key(KEY_ESCAPE)
 		_ticks(24)
@@ -1711,7 +2116,7 @@ func _queued_handoff() -> void:
 		game.next_seed = 108
 		_key(KEY_F)
 		_pad(0, JOY_BUTTON_X)
-		_key(KEY_ENTER)
+		_play()
 		_ticks(68)
 		var actions := [[], []]
 		game.series.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
@@ -1743,8 +2148,8 @@ func _queued_handoff() -> void:
 			_pad(0, JOY_BUTTON_A)
 		_key(KEY_ENTER)
 		_ticks(30)
-		# The dash leaves this short roof, so the queued jump spends the air jump.
-		var kept := [&"flip", &"cast"]
+		# Both pilots queued Jump on the roof, before the dash carried them off it.
+		var kept := [&"jump", &"cast"]
 		var first := [] if change in ["swap", "reclaim"] else kept
 		var second := [] if change == "disconnect" else kept
 		if actions != [first, second] or game.controls.seats[0].source != (8 if change == "swap" else Controls.WASD) or game.controls.seats[1].source != 0:
@@ -1757,7 +2162,7 @@ func _cpu_handoff() -> void:
 		game.next_seed = 108
 		_key(KEY_C)
 		_pad(5, JOY_BUTTON_A)
-		_key(KEY_ENTER)
+		_play()
 		var jumps := []
 		game.series.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
 			if actor == 0 and kind == &"jump":
@@ -1798,7 +2203,7 @@ func _cpu_return() -> void:
 	_key(KEY_C)
 	_pad(7, JOY_BUTTON_A)
 	_key(KEY_TAB)
-	_key(KEY_ENTER)
+	_play()
 	var bout := game.series
 	var bot := bout.fighters[0]
 	for tick: int in 240:
@@ -1829,7 +2234,7 @@ func _cpu_rail_exit() -> void:
 	game.next_seed = 108
 	_key(KEY_C)
 	_pad(7, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	var bot := bout.fighters[0]
@@ -1848,13 +2253,13 @@ func _cpu_refill_seam() -> void:
 	game.next_seed = 108
 	_key(KEY_C)
 	_pad(7, JOY_BUTTON_A)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	bout.arena.caches[1].cooldown = 5
 	bout.arena.pickups[0].take()
 	var bot := bout.fighters[0]
-	bot.pos = Vector2(1584, bout.arena.floor_panel.pos.y)
+	bot.pos = Vector2(bout.arena.width - 16, bout.arena.floor_y)
 	bout.fighters[1].pos = bout.arena.floor_panel.pos
 	for body in bout.fighters:
 		body.ground = null
@@ -1876,7 +2281,7 @@ func _cpu_transfer() -> void:
 	game.rules.pods = false
 	_key(KEY_C)
 	_key(KEY_F)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	var stage := bout.arena
@@ -1899,7 +2304,7 @@ func _cpu_launch() -> void:
 	game.rules.spikes = false
 	_key(KEY_C)
 	_key(KEY_F)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	var stage := bout.arena
@@ -1925,7 +2330,7 @@ func _cpu_objectives() -> void:
 			_key(KEY_C)
 		for i: int in mode:
 			_pad(3, JOY_BUTTON_Y)
-		_key(KEY_ENTER)
+		_play()
 		var series := game.series
 		var results: Array[int] = []
 		series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
@@ -1944,10 +2349,32 @@ func _cpu_objectives() -> void:
 			_fail("Rematch must keep the objective but reset the route and score")
 
 
-func _cpu_loose_pay() -> void:
-	for spot: String in ["above", "door", "inverted", "high"]:
+func _cpu_floor_gate() -> void:
+	for world: Main.Rules.World in [Main.Rules.World.NORMAL, Main.Rules.World.HEAVY]:
 		_fresh_game()
-		game.next_seed = 104848 if spot == "above" else 104837 if spot == "high" else 108
+		game.next_seed = 108
+		game.rules.mode = Series.Mode.RUN
+		_key(KEY_C)
+		_key(KEY_F)
+		_play()
+		var bout := game.series
+		var stage := bout.arena
+		stage.set_world(world)
+		_ticks(68)
+		for gate: int in 3:
+			bout.fighters[0] = Main.Fighter.new(0, 0, bout.job.stop.pos, stage)
+			_ticks(1)
+		bout.fighters[0] = Main.Fighter.new(0, 0, stage.circuit[0].pos, stage)
+		bout.fighters[1] = Main.Fighter.new(1, 1, stage.circuit[2].pos, stage)
+		_ticks(180)
+		if bout.scores[0] < 4:
+			_fail("The CPU must drop to the floor gate instead of jumping for an unreachable wrap")
+
+
+func _cpu_loose_pay() -> void:
+	for spot: String in ["above", "door", "inverted", "high", "under block", "over block", "climb block", "across gap"]:
+		_fresh_game()
+		game.next_seed = {"above": 104848, "high": 104837, "across gap": 20}.get(spot, 108)
 		_key(KEY_C)
 		_key(KEY_F)
 		if spot == "high":
@@ -1955,12 +2382,26 @@ func _cpu_loose_pay() -> void:
 			_pad(5, JOY_BUTTON_A)
 		for tab: int in Series.Mode.PAY:
 			_key(KEY_TAB)
-		_key(KEY_ENTER)
+		_play()
 		_ticks(68)
 		var bout := game.series
 		var stage := bout.arena
 		var foot := stage.caches[0].pos
 		match spot:
+			"across gap":
+				# The check is on a block just 16 px above the adjacent roof.
+				foot = Vector2(615, 880)
+				bout.job.cash = stage.blocks[0].pos - Vector2(0, Main.Fighter.HALF_HEIGHT)
+			"climb block":
+				var wall := stage.blocks[0]
+				foot = Vector2(wall.pos.x, 1116)
+				bout.job.cash = wall.pos - Vector2(0, 24)
+			"under block", "over block":
+				var wall := stage.blocks[0]
+				if spot == "over block":
+					stage.set_world(Main.Rules.World.FLIP)
+				foot = wall.pos
+				bout.job.cash = Vector2(foot.x, wall.surface(-stage.down) + 24 * stage.down)
 			"high":
 				stage.set_world(Main.Rules.World.HEAVY)
 				foot = stage.spawns[2]
@@ -1972,7 +2413,7 @@ func _cpu_loose_pay() -> void:
 				stage.set_world(Main.Rules.World.FLIP)
 				bout.job.cash = stage.face(foot) + Vector2(0, 60)
 			"above":
-				bout.job.cash = Vector2(387, 510)
+				bout.job.cash = foot - Vector2(0, 60)
 		var pilot := Main.Fighter.new(0, 0, foot, stage)
 		bout.fighters[0] = pilot
 		for frame: int in 180:
@@ -1990,7 +2431,7 @@ func _cpu_heavy_step() -> void:
 	_key(KEY_F)
 	for i: int in 3:
 		_key(KEY_TAB)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	var stage := bout.arena
@@ -2011,7 +2452,7 @@ func _cpu_dry_contest() -> void:
 	_key(KEY_F)
 	_key(KEY_TAB)
 	_key(KEY_TAB)
-	_key(KEY_ENTER)
+	_play()
 	_ticks(68)
 	var bout := game.series
 	for id: int in 2:
@@ -2031,7 +2472,7 @@ func _pause_guard() -> void:
 		_key(KEY_C)
 		_pad(0, JOY_BUTTON_A)
 		_key(KEY_TAB)
-		_key(KEY_ENTER)
+		_play()
 		_press(KEY_D, true)
 		for frame: int in 2600:
 			game.tick(1.0 / 60)
@@ -2082,7 +2523,7 @@ func _fresh_cpus() -> void:
 		for id: int in 4:
 			_key(KEY_C)
 		_key(KEY_TAB)
-		_key(KEY_ENTER)
+		_play()
 		var bout := game.series
 		for frame: int in 18000:
 			game.tick(1.0 / 60)

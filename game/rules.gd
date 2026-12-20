@@ -25,6 +25,7 @@ const OPTIONS := {
 	&"respawn": [0, 1, 2, 3, 4, 5, 8],
 	&"seconds": [15, 20, 30, 45, 60],
 	&"wide": TOGGLE,
+	&"dynamic_camera": TOGGLE,
 	&"flow": TOGGLE,
 	&"climb": TOGGLE,
 	&"cache_amount": [1, 2, 3, 4, 5],
@@ -48,6 +49,7 @@ const OPTIONS := {
 @export var respawn := 0
 @export var seconds := 30
 @export var wide := true
+@export var dynamic_camera := true
 @export var flow := true
 @export var climb := true
 @export var cache_amount := 2

@@ -2,7 +2,8 @@ extends RefCounted
 
 const Bindings = preload("res://game/bindings.gd")
 
-enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS }
+enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS, GUIDE, PREVIOUS, NEXT, TOGGLE, SOLO }
+enum Page { TITLE, MODE, FIGHTERS, MODIFIERS }
 
 signal seat_identified(id: int)
 # A team shuffle carried a layout to another seat, so the saved file is out of date.
@@ -30,12 +31,14 @@ const MENU_ROLES := [
 	{
 		KEY_A: "SELECTS A CARD", KEY_D: "SELECTS A CARD", KEY_F: "JOINS", KEY_G: "LEAVES OR YIELDS",
 		KEY_O: "OPENS SETTINGS", KEY_C: "ADDS A CPU", KEY_T: "SHUFFLES TEAMS", KEY_TAB: "CHANGES MODE",
+		KEY_H: "OPENS THE GUIDE", KEY_SPACE: "STARTS SOLO OR TOGGLES",
+		KEY_LEFT: "SELECTS A CARD", KEY_RIGHT: "SELECTS A CARD",
 	},
 	{
 		JOY_BUTTON_DPAD_LEFT: "SELECTS A CARD", JOY_BUTTON_DPAD_RIGHT: "SELECTS A CARD",
 		JOY_BUTTON_A: "JOINS", JOY_BUTTON_X: "JOINS", JOY_BUTTON_B: "LEAVES OR YIELDS",
 		JOY_BUTTON_LEFT_SHOULDER: "OPENS SETTINGS", JOY_BUTTON_RIGHT_SHOULDER: "ADDS A CPU",
-		JOY_BUTTON_DPAD_UP: "SHUFFLES TEAMS", JOY_BUTTON_Y: "CHANGES MODE",
+		JOY_BUTTON_DPAD_UP: "SHUFFLES TEAMS", JOY_BUTTON_DPAD_DOWN: "OPENS THE GUIDE", JOY_BUTTON_Y: "CHANGES MODE",
 	},
 ]
 const TRIGGER_RELEASE := 0.28
@@ -307,6 +310,7 @@ func key_down(key: Key, lobby: bool, paused := false, hold := true) -> Cue:
 		KEY_M: return Cue.SOUND
 		KEY_TAB when lobby: return Cue.MODE
 		KEY_O when menu: return Cue.SETTINGS
+		KEY_H when menu: return Cue.GUIDE
 		KEY_T when lobby: return teams(WASD)
 		KEY_C when menu: return _cpu(lobby)
 		KEY_F when menu: return _route(WASD, ATTACK, lobby)
@@ -331,6 +335,41 @@ func guide_seat() -> int:
 func note_press(device: int) -> void:
 	if seat_of(device) >= 0:
 		_last_device = device
+
+
+func setup_input(event: InputEvent, page: Page) -> Cue:
+	# Only Fighters accepts seat commands. Releases, axes and mouse holds stay live throughout setup.
+	if page == Page.FIGHTERS or not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed():
+		return feed(event, true)
+	if event.is_echo():
+		return Cue.NONE
+	var device := event.device if event is InputEventJoypadButton else WASD
+	note_press(device)
+	var key := KEY_NONE
+	if event is InputEventKey:
+		key = Bindings.key_of(event)
+	elif event is InputEventJoypadButton:
+		match event.button_index:
+			JOY_BUTTON_START: key = KEY_ENTER
+			JOY_BUTTON_A: key = KEY_SPACE if page == Page.MODIFIERS else KEY_ENTER
+			JOY_BUTTON_X when page == Page.TITLE: key = KEY_SPACE
+			JOY_BUTTON_B, JOY_BUTTON_BACK: key = KEY_ESCAPE
+			JOY_BUTTON_LEFT_SHOULDER: key = KEY_O
+			JOY_BUTTON_DPAD_DOWN: key = KEY_H
+			JOY_BUTTON_DPAD_LEFT: key = KEY_LEFT
+			JOY_BUTTON_DPAD_RIGHT: key = KEY_RIGHT
+			JOY_BUTTON_Y: key = KEY_TAB
+	match key:
+		KEY_ENTER, KEY_KP_ENTER, KEY_O, KEY_H, KEY_M, KEY_F11: return key_down(key, true)
+		KEY_ESCAPE when page != Page.TITLE: return Cue.BACK
+		KEY_TAB when page == Page.MODE: return Cue.NEXT
+		KEY_SPACE when page == Page.TITLE: return Cue.SOLO
+		KEY_SPACE when page == Page.MODIFIERS: return Cue.TOGGLE
+	# Carry the physical input using the player's layout, not the menu command it maps to.
+	_hold(device, Bindings.code_of(event, _side(device)), true, true)
+	if page != Page.TITLE and key in [KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D]:
+		return Cue.PREVIOUS if key in [KEY_LEFT, KEY_A] else Cue.NEXT
+	return Cue.NONE
 
 
 func feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
@@ -371,7 +410,9 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_START: return Cue.START
 				JOY_BUTTON_BACK: return Cue.BACK
 				JOY_BUTTON_Y when lobby: return Cue.MODE
+				JOY_BUTTON_Y when paused: return Cue.GUIDE
 				JOY_BUTTON_DPAD_UP when lobby: return teams(device)
+				JOY_BUTTON_DPAD_DOWN when lobby: return Cue.GUIDE
 				JOY_BUTTON_LEFT_SHOULDER when menu: return Cue.SETTINGS
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
 				JOY_BUTTON_A when menu: return _route(device, ATTACK, lobby)

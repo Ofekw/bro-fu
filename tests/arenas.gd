@@ -27,6 +27,15 @@ func _initialize() -> void:
 	if not _express():
 		quit(1)
 		return
+	if not _launch_chutes():
+		quit(1)
+		return
+	if not _upper_stairs(4) or not _upper_stairs(3):
+		quit(1)
+		return
+	if not _upper_canyon():
+		quit(1)
+		return
 	var layouts := {}
 	var profiles := {}
 	var saved: Array[int] = []
@@ -74,6 +83,148 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit()
+
+
+func _upper_stairs(count: int) -> bool:
+	for key: int in 48:
+		var arena := Arena.new(key, count)
+		if arena.route != Arena.Route.STAIRS:
+			continue
+		var first := 2 if count == 4 else 0
+		for id: int in [first, first + 1]:
+			var start := arena.spawns[id]
+			var body := Fighter.new(id, id % 2, start, arena)
+			var seat := Controls.Seat.new(id)
+			var outward := Controls.LEFT if id == first else Controls.RIGHT
+			var inward := Controls.RIGHT if id == first else Controls.LEFT
+			seat.button(outward, true)
+			seat.button(Controls.JUMP, true)
+			for tick: int in 42:
+				body.advance(1.0 / 60, seat, arena)
+				seat.pressed = 0
+				if tick == 23 and (body.pos.y > start.y - 150 or not body.air_jump):
+					push_error("Seed %d: P%d must have a full opening jump above the stairs" % [key, id + 1])
+					return false
+				if body.ground:
+					break
+			if body.ground not in [arena.circuit[2], arena.circuit[4]]:
+				push_error("Seed %d: P%d missed the outer step" % [key, id + 1])
+				return false
+			var step := body.ground
+			seat.button(outward, false)
+			seat.button(Controls.JUMP, false)
+			seat.button(inward, true)
+			for tick: int in 72:
+				if body.ground == step and absf(body.pos.x - step.pos.x) >= step.width * 0.5 - 16:
+					seat.button(Controls.JUMP, true)
+				body.advance(1.0 / 60, seat, arena)
+				seat.pressed = 0
+				if body.ground and body.ground != step:
+					break
+			if not body.ground or body.pos.y >= step.pos.y or body.ground.kind != Arena.Kind.ROOF:
+				push_error("Seed %d: P%d missed the high return from the outer step" % [key, id + 1])
+				return false
+	return true
+
+
+func _upper_canyon() -> bool:
+	# The center roof rolls below the starts on the first map and above them on the second.
+	for key: int in [57758, 27]:
+		for id: int in [2, 3]:
+			var arena := Arena.new(key, 4)
+			var start := arena.spawns[id]
+			var center := arena.circuit[0]
+			var body := Fighter.new(id, id % 2, start, arena)
+			var seat := Controls.Seat.new(id)
+			for returning: bool in [false, true]:
+				var goal := start if returning else center.pos
+				var jump := 0 if returning else 22
+				seat.button(Controls.LEFT, goal.x < body.pos.x)
+				seat.button(Controls.RIGHT, goal.x > body.pos.x)
+				for tick: int in 96:
+					seat.button(Controls.JUMP, tick >= jump and tick < jump + 26)
+					arena.advance(1.0 / 60)
+					body.advance(1.0 / 60, seat, arena)
+					seat.pressed = 0
+					if body.gripping:
+						push_error("Seed %d: P%d caught the Canyon wall heading to %s" % [key, id + 1, goal])
+						return false
+					if absf(body.pos.x - goal.x) < 12:
+						break
+				if absf(body.pos.x - goal.x) >= 12 or (not returning and body.ground != center):
+					push_error("Seed %d: P%d missed the Canyon crossing to %s" % [key, id + 1, goal])
+					return false
+	return true
+
+
+func _launch_chutes() -> bool:
+	var districts := {}
+	var worlds := [Arena.Rules.World.NORMAL, Arena.Rules.World.HEAVY, Arena.Rules.World.FLOAT, Arena.Rules.World.RUSH]
+	for key: int in 48:
+		var count := 2 + key % 3
+		var arena := Arena.new(key, count)
+		if arena.pods.is_empty():
+			continue
+		districts[arena.route] = true
+		var crown := arena.floor_y
+		for p: Arena.Platform in arena.platforms:
+			if p.kind == Arena.Kind.ROOF:
+				crown = minf(crown, p.pos.y)
+		for pad: Vector2 in arena.pods:
+			for offset: int in [0, 28, -28]:
+				var start := Vector2(pad.x + offset, crown)
+				for world: Arena.Rules.World in worlds:
+					var stage := Arena.new(key, count)
+					stage.set_world(world)
+					var problem := _chute(stage, start)
+					if problem:
+						push_error("Seed %d, world %d, x%.1f: %s" % [key, world, start.x, problem])
+						return false
+	if districts.size() != Arena.Route.size():
+		push_error("Need launch chutes in every district")
+		return false
+	return true
+
+
+func _chute(arena: Arena, start: Vector2) -> String:
+	var runner := _plunge(arena, start)
+	if not runner or not runner.ground or runner.ground.kind != Arena.Kind.GLASS:
+		return "the first drop must land on breakaway glass"
+	var glass := runner.ground
+	var seat := Controls.Seat.new()
+	var outward := Controls.LEFT if start.x < arena.width / 2 else Controls.RIGHT
+	# Stay at rest until the first tick without support.
+	for tick: int in ceili(Arena.GLASS_WARNING * 60) + 24:
+		arena.advance(1.0 / 60)
+		seat.button(outward, not glass.solid)
+		runner.advance(1.0 / 60, seat, arena)
+		seat.pressed = 0
+		if runner.gripping:
+			break
+	seat.button(Controls.JUMP, true)
+	if not runner.gripping or runner.advance(1.0 / 60, seat, arena) != Fighter.Move.KICK:
+		return "cannot catch the post and kick out of the collapsing chute"
+	var chaser := _plunge(arena, start)
+	seat = Controls.Seat.new()
+	seat.button(Controls.JUMP, true)
+	if not chaser or chaser.advance(1.0 / 60, seat, arena) != Fighter.Move.LAUNCH:
+		return "after a break the chase must drop straight to the pad"
+	return ""
+
+
+func _plunge(arena: Arena, start: Vector2) -> Fighter:
+	var body := Fighter.new(0, 0, start, arena)
+	if not body.ground:
+		return null
+	var seat := Controls.Seat.new()
+	seat.button(Controls.DROP, true)
+	for tick: int in 90:
+		arena.advance(1.0 / 60)
+		body.advance(1.0 / 60, seat, arena)
+		seat.pressed = 0
+		if body.ground:
+			break
+	return body
 
 
 func _express() -> bool:
@@ -182,6 +333,10 @@ func _lift_drop() -> bool:
 
 
 func _check(arena: Arena) -> String:
+	if arena.rules.wide and (arena.width < 2400 or arena.height < 1140):
+		return "Wide needs more playable space on both axes"
+	if not arena.rules.wide and Vector2(arena.width, arena.height) != Vector2(1280, 608):
+		return "Compact must keep its original dimensions"
 	var roofs: Array[Arena.Platform] = []
 	var edges: Array[Arena.Platform] = []
 	for p: Arena.Platform in arena.platforms:
@@ -221,6 +376,21 @@ func _check(arena: Arena) -> String:
 	for p: Arena.Platform in roofs:
 		if p not in reachable:
 			return "isolated rooftop " + str(p.home)
+	if arena.rules.wide:
+		for side: int in [-1, 1]:
+			var flank := false
+			var lower := false
+			for roof: Arena.Platform in reachable:
+				var distance := (roof.pos.x - arena.width * 0.5) * side
+				if distance > 800 and roof.pos.y < Arena.TOP + 240:
+					flank = true
+				if distance > 800 and roof.pos.y > arena.floor_y - 260:
+					lower = true
+			if not flank or not lower:
+				return "the new outer blocks need permanent routes at both heights"
+		for stop: Arena.Platform in arena.circuit:
+			if stop not in reachable:
+				return "a gate depends on optional terrain"
 	for p: Arena.Platform in edges:
 		var connected := false
 		for other: Arena.Platform in reachable:
@@ -299,6 +469,10 @@ func _climb(key: int, broken: bool) -> int:
 func _can_jump(start: Arena.Platform, target: Arena.Platform, arena: Arena) -> bool:
 	var margin := 32 if start.pos.y == arena.rails[0].y else 14
 	var x := clampf(target.pos.x, start.left() + margin, start.right() - margin)
+	if target.is_block():
+		# Rise beside a solid wall and steer in only after clearing the lip.
+		var side := -1 if start.pos.x <= target.pos.x else 1
+		x = clampf(target.pos.x + side * (target.width * 0.5 + 24), start.left() + margin, start.right() - margin)
 	for double: bool in [false, true]:
 		var body := Fighter.new(0, 0, Vector2(x, start.pos.y), arena)
 		var seat := Controls.Seat.new(0)
@@ -307,8 +481,12 @@ func _can_jump(start: Arena.Platform, target: Arena.Platform, arena: Arena) -> b
 			if double and tick == 23:
 				seat.button(Controls.JUMP, false)
 				seat.button(Controls.JUMP, true)
-			seat.button(Controls.LEFT, target.pos.x < body.pos.x - 8)
-			seat.button(Controls.RIGHT, target.pos.x > body.pos.x + 8)
+			# Release into the landing rather than climbing back up its post.
+			var at_rail := body.wall != 0 and body.overlaps_x(target)
+			if target.is_block() and body.pos.y > target.pos.y:
+				at_rail = absf(body.pos.x - target.pos.x) < target.width * 0.5 + 40
+			seat.button(Controls.LEFT, not at_rail and target.pos.x < body.pos.x - 8)
+			seat.button(Controls.RIGHT, not at_rail and target.pos.x > body.pos.x + 8)
 			body.advance(1.0 / 60, seat, arena)
 			seat.pressed = 0
 			if body.ground == target:

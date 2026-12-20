@@ -17,7 +17,7 @@ const FOOT := [
 	"..bmm###########bmm..",
 	"..bmm##bbbbbbb##bmm..",
 	".vmmmmmmmmmmmmmmmmms.",
-	"..sssss.......sssss..",
+	".sssssssssssssssssss.",
 ]
 const JAW := [
 	"..sssssssssssssssss..",
@@ -44,12 +44,23 @@ const DIAL := [
 	".vooom#..",
 	"..smm#...",
 ]
+const UNLIT := [
+	"..bbtbb..",
+	".bvsssss#",
+	"vvsb####m",
+	"vs#b####m",
+	"t###r###v",
+	"v#######m",
+	"m######s.",
+	".msssss..",
+	"..smms...",
+]
 const CARD := [
-	".hhhhhhh..",
-	".h#hhhhho.",
-	".hhhrrrroo",
-	"h#hhhhhhh.",
-	"hhhbbbhhh.",
+	"ppppppp...",
+	"p#pppppo..",
+	"ppprrrrro.",
+	"p#ppppppo.",
+	"pppbbbppo.",
 ]
 
 static var _sheet: ImageTexture
@@ -95,11 +106,11 @@ static func _stack(tile: PackedStringArray, frame: int) -> void:
 		_stamp(tile, 11, 1 + frame - READY, CARD)
 	_stamp(tile, 10, 6, ["m##########m", "hhttttttttvm"])
 	_stamp(tile, 19, 7 + pull, ["..hh.", "ttrrr", "vtrrr", ".#mm."])
-	_stamp(tile, 1, 2, DIAL)
+	_stamp(tile, 1, 2, DIAL if ready else UNLIT)
 	var hand := Vector2.from_angle(lerpf(PI / 2, -PI / 6 + TAU, minf(frame / float(READY), 1.0)))
 	for r: int in [1, 2, 3]:
 		var p := Vector2i(5, 6) + Vector2i((hand * r).round())
-		tile[p.y * SIZE + p.x] = "#"
+		tile[p.y * SIZE + p.x] = "#" if ready else "t"
 
 
 static func _bake() -> void:

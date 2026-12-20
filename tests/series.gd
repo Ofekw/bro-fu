@@ -21,6 +21,11 @@ func _initialize() -> void:
 	if game.round_winner != 0 or game.scores[0] != 1 or game.fighters[1].hp != 0:
 		_fail("The default attack must be able to end a duel and score a survival point")
 	_check_sides()
+	_shared_frame()
+	_frame_hops()
+	_frame_near_seam()
+	_frame_drop()
+	_frame_returns()
 	_rotating_starts()
 	_prize_race()
 	_crate_lane()
@@ -32,6 +37,10 @@ func _initialize() -> void:
 	_shield_break()
 	_returning_volley()
 	_moving_disc()
+	_cover()
+	_post_exposure()
+	_cover_order()
+	_moving_cover()
 	_seam_contacts()
 	_orb_seam()
 	_orb_activation()
@@ -61,6 +70,203 @@ func _initialize() -> void:
 	_synchronized_surges()
 	_empty_hands()
 	quit(failures)
+
+
+func _shared_frame() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(Controls.CPU if id == 3 else id)
+	var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+	var stage := game.arena
+	var roof := stage.circuit[0].pos
+	for id: int in 4:
+		game.fighters[id] = Fighter.new(id, id % 2, roof + Vector2(id * 40 - 60, 0), stage)
+	_ticks(game, 68)
+	var overview := stage.view
+	_ticks(game, 12)
+	if stage.view.x.x > overview.x.x + 0.1:
+		_fail("A close opening should ease in, not cut away from the map")
+	_ticks(game, 168)
+	var close := stage.view
+	if close.x.x < 0.94 or (close * roof).distance_to(Vector2(640, 392)) > 110:
+		_fail("A sustained four-way fight should fill the frame: %s" % close)
+		return
+	inputs.seats[1].button(Controls.JUMP, true)
+	_ticks(game, 60)
+	if close != stage.view:
+		_fail("A short excursion within the group should not pump the view")
+	for id: int in [0, 3]:
+		inputs.seats[id].button(Controls.LEFT if id == 0 else Controls.RIGHT, true)
+		inputs.seats[id].button(Controls.DODGE, true)
+	var previous := stage.view
+	for tick: int in 250:
+		for id: int in [0, 3]:
+			# Take off from the supply roofs to clear the striped posts.
+			inputs.seats[id].button(Controls.JUMP, tick >= 52 and tick < 90)
+		_ticks(game, 1)
+		for body: Fighter in game.fighters:
+			var screen := stage.view * body.center()
+			if screen.x < 0 or screen.x > 1280 or screen.y < 88 or screen.y > 696:
+				_fail("The shared view lost P%d at %s" % [body.id + 1, screen])
+				return
+		if absf(previous.x.x - stage.view.x.x) > 0.022:
+			_fail("The view snapped on split tick %d" % tick)
+			return
+		previous = stage.view
+		if game.fighters[0].pos.x < 50 and game.fighters[3].pos.x > stage.width - 50:
+			if stage.view != overview:
+				_fail("Opposite physical edges must reveal the entire arena")
+			return
+	_fail("The split did not reach both physical edges")
+
+
+func _frame_hops() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var game := Series.new(inputs, 108, Series.Mode.RUN)
+	_ticks(game, 68 + 150)
+	var settled := game.arena.view
+	var pilot := game.fighters[0]
+	var roof := pilot.ground
+	for frame: int in 50:
+		inputs.seats[0].button(Controls.JUMP, frame < 9)
+		_ticks(game, 1)
+		if game.arena.view != settled:
+			_fail("A hop inside the group must not pull back as if falling through a solid roof")
+			return
+	if pilot.ground != roof:
+		_fail("The short hop should finish on the starting roof")
+	game.fighters[0] = Fighter.new(0, 0, game.arena.lift.pos, game.arena)
+	for frame: int in 180:
+		_ticks(game, 1)
+		if game.arena.view.x.x < settled.x.x - 0.01:
+			_fail("The center lift alone should not make the camera zoom in and out")
+			return
+	# The pilot's feet are supported even four pixels beyond the bridge lip.
+	game = Series.new(inputs, 108, Series.Mode.RUN)
+	for id: int in 4:
+		game.fighters[id] = Fighter.new(id, id % 2, Vector2(1518 - 40 * id, 982), game.arena)
+	_ticks(game, 68 + 180)
+	settled = game.arena.view
+	roof = game.fighters[0].ground
+	for tick: int in 30:
+		inputs.seats[0].button(Controls.JUMP, tick == 0)
+		_ticks(game, 1)
+		if game.arena.view.x.x != settled.x.x:
+			_fail("A hop returning to the bridge lip should not trigger a pullback")
+			return
+	if not roof or game.fighters[0].ground != roof:
+		_fail("The pilot should return to the same supported overhang")
+
+
+func _frame_near_seam() -> void:
+	for dash: bool in [true, false]:
+		var inputs := Controls.new()
+		for id: int in 2:
+			inputs.seats[id].assign(id)
+		var game := Series.new(inputs, 108, Series.Mode.RUN)
+		var stage := game.arena
+		var overview := stage.view
+		var start := stage.floor_panel.pos
+		if dash:
+			start = Vector2(164, stage.spawns[0].y)
+		else:
+			stage.set_world(Arena.Rules.World.HEAVY)
+		for id: int in 2:
+			game.fighters[id] = Fighter.new(id, id, start + Vector2(40 * id, 0), stage)
+		_ticks(game, 68 + 180)
+		if not dash and stage.view.x.x < 0.58:
+			_fail("A close fight on the center floor should zoom in before anyone drops")
+		inputs.seats[0].button(Controls.LEFT, dash)
+		inputs.seats[0].button(Controls.DODGE if dash else Controls.DROP, true)
+		var screen := Vector2(640, 392)
+		for tick: int in 12:
+			var before := stage.view.affine_inverse() * screen
+			_ticks(game, 1)
+			if (stage.view * before).distance_to(screen) > 18:
+				_fail("A fast crossing from rest should not snap the camera: %s" % start)
+				break
+		if stage.view != overview or game.fighters[0].pos.distance_to(start) < 900:
+			_fail("The camera should be fully open as the pilots split across the seam")
+
+
+func _frame_drop() -> void:
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var options := Arena.Rules.new()
+	options.lifts = false
+	var game := Series.new(inputs, 97, Series.Mode.RUN, options)
+	var stage := game.arena
+	var overview := stage.view
+	stage.set_world(Arena.Rules.World.HEAVY)
+	# Follow one another off the lower step over the right-hand shaft.
+	for id: int in 2:
+		game.fighters[id] = Fighter.new(id, id, Vector2(1744 - id * 32, 1150), stage)
+	_ticks(game, 68 + 150)
+	var screen := Vector2(640, 392)
+	for tick: int in 42:
+		inputs.seats[0].button(Controls.DROP, tick == 0)
+		inputs.seats[1].button(Controls.DROP, tick == 5)
+		var before := stage.view.affine_inverse() * screen
+		_ticks(game, 1)
+		if (stage.view * before).distance_to(screen) > 18:
+			_fail("A fast drop through the bottom should not yank the view on arrival")
+			return
+		if game.fighters[0].center().y < 150 and game.fighters[1].center().y > stage.bottom - 110:
+			if stage.view != overview:
+				_fail("Opposite vertical edges need the full arena, too")
+			_ticks(game, 150)
+			if stage.view.x.x < 0.75:
+				_fail("Follow both pilots back in after they regroup")
+			return
+	_fail("The staggered drop did not straddle the vertical seam")
+
+
+func _frame_returns() -> void:
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var options := Arena.Rules.new()
+	options.respawn = 1
+	options.doors = false
+	var game := Series.new(inputs, 103, Series.Mode.SLAYER, options)
+	var stage := game.arena
+	var left := stage.circuit[2].pos
+	for id: int in 2:
+		game.fighters[id] = Fighter.new(id, id, left + Vector2(id * 48, 0), stage)
+	_ticks(game, 68 + 180)
+	for id: int in 2:
+		game.pulses.append(Cast.Pulse.new(game.fighters[1 - id], game.fighters[id].center(), Vector2.UP))
+	_ticks(game, 1)
+	if game.fighters[0].hp or game.fighters[1].hp:
+		_fail("Expected both pilots out before the shared return")
+	var screen := Vector2(640, 392)
+	for tick: int in 60:
+		var before := stage.view.affine_inverse() * screen
+		_ticks(game, 1)
+		if (stage.view * before).distance_to(screen) > 18:
+			_fail("Open up for both returning seats before they reappear")
+			return
+	for body: Fighter in game.fighters:
+		if not body.entry or not Rect2(32, 120, 1216, 544).has_point(stage.view * body.center()):
+			_fail("Both returning pilots need room on screen")
+	# A loose check can close one start while the other pilot occupies the other.
+	game = Series.new(inputs, 38, Series.Mode.PAY, options)
+	stage = game.arena
+	var survivor := game.fighters[1]
+	game.job.cash = game.fighters[0].center()
+	var out := Fighter.new(0, 0, survivor.pos + Vector2(32, 0), stage)
+	game.fighters[0] = out
+	_ticks(game, 68 + 150)
+	game.pulses.append(Cast.Pulse.new(survivor, out.center(), Vector2.UP))
+	_ticks(game, 60)
+	var last_center := stage.view.affine_inverse() * screen
+	_ticks(game, 1)
+	var reserve := game.fighters[0]
+	if not reserve.entry or reserve.pos in stage.spawns or (stage.view * last_center).distance_to(screen) > 18:
+		_fail("A return on a reserve roof must not yank the camera off the survivor")
 
 
 func _transfer() -> void:
@@ -150,7 +356,11 @@ func _timed_return() -> void:
 	game.pulses.append(Cast.Pulse.new(game.fighters[0], first.center(), Vector2.RIGHT))
 	_ticks(game, 1)
 	inputs.seats[1].button(Controls.ATTACK, true)
-	_ticks(game, 119)
+	_ticks(game, 89)
+	var waiting := game.arena.view.x.x
+	_ticks(game, 30)
+	if game.arena.view.x.x > waiting + 0.01:
+		_fail("Do not zoom in on the survivor just before the other pilot comes back")
 	if game.phase != Series.Phase.PLAY or game.fighters[1].hp or game.scores[0] != 1:
 		_fail("A timed Slayer KO scores but must not end the map or return a player early")
 		return
@@ -244,7 +454,8 @@ func _end_tether() -> void:
 		original.power = power
 		_ticks(game, 68)
 		arena.set_world(Arena.Rules.World.SLOW)
-		inputs.seats[0].aim = Vector2.RIGHT if power == 200 else Vector2.UP
+		# Send the disc down the open lane, away from the bridge overhead.
+		inputs.seats[0].aim = Vector2.RIGHT if power == 200 else (Vector2.LEFT if power == 145 else Vector2.UP)
 		inputs.seats[0].button(Controls.ATTACK, true)
 		game.pulses.append(Cast.Pulse.new(game.fighters[1], original.center(), Vector2.LEFT))
 		_ticks(game, 60)
@@ -537,7 +748,7 @@ func _worlds() -> void:
 		inputs.seats[0].button(Controls.JUMP, true)
 		inputs.seats[0].button(Controls.RIGHT, true)
 		if rule == Arena.Rules.World.SLOW:
-			inputs.seats[0].aim = Vector2.UP
+			inputs.seats[0].aim = Vector2.RIGHT
 			inputs.seats[0].button(Controls.ATTACK, true)
 		_ticks(game, 16)
 		distances.append(body.center() - start)
@@ -649,6 +860,7 @@ func _empty_hands() -> void:
 	_ticks(game, 60)
 	if casts != [0, 1] or actor.ammo != 1 or not actor.shielded:
 		_fail("Held fire or dry presses must not spend a prize refill")
+	seat.aim = Vector2.RIGHT
 	seat.button(Controls.ATTACK, false)
 	seat.button(Controls.ATTACK, true)
 	_ticks(game, 1)
@@ -777,6 +989,149 @@ func _moving_disc() -> void:
 	_ticks(game, 25)
 	if rival.hp or rival.impact.x > -0.99 or game.scores[0] != 1:
 		_fail("The returning disc must follow its moving owner back through the seam")
+
+
+func _cover() -> void:
+	for kind: Arena.Kind in [Arena.Kind.ROOF, Arena.Kind.LIFT, Arena.Kind.GLASS]:
+		for flipped: bool in [false, true]:
+			var game := _duel(Series.Mode.SLAYER)
+			var stage := game.arena
+			stage.platforms.clear()
+			stage.rails.clear()
+			var panel := Arena.Platform.new(640, 400, 160, kind)
+			stage.platforms.append(panel)
+			if flipped:
+				stage.set_world(Arena.Rules.World.FLIP)
+			var source := Fighter.new(0, 0, panel.pos, stage)
+			var target := Fighter.new(1, 1, panel.pos + Vector2(0, 70 * stage.down), stage)
+			game.fighters = [source, target]
+			game.phase = Series.Phase.PLAY
+			game.controls.seats[0].aim = Vector2.DOWN * stage.down
+			game.controls.seats[0].button(Controls.ATTACK, true)
+			_ticks(game, 6)
+			if bool(target.hp) != (kind != Arena.Kind.GLASS) or game.pulses:
+				_fail("Only glass should pass a shot fired into either face: kind %d, flip %s" % [kind, flipped])
+	var duel := _duel(Series.Mode.SLAYER, 73)
+	var wall := duel.arena.blocks[0]
+	var y := wall.surface(-1) - 30
+	duel.fighters[0] = Fighter.new(0, 0, Vector2(wall.left() - 20, y), duel.arena)
+	duel.fighters[1] = Fighter.new(1, 1, Vector2(wall.right() + 20, y), duel.arena)
+	duel.phase = Series.Phase.PLAY
+	duel.controls.seats[0].aim = Vector2.RIGHT
+	duel.controls.seats[0].button(Controls.ATTACK, true)
+	_ticks(duel, 1)
+	if duel.fighters[0].volley != 1 or duel.pulses or not duel.fighters[1].hp:
+		_fail("The full side of a steel box must block shots, not just its top")
+
+
+func _post_exposure() -> void:
+	for flank: int in [1, -1]:
+		for exposed: bool in [true, false]:
+			var inputs := Controls.new()
+			for id: int in 2:
+				inputs.seats[id].assign(id)
+			var game := Series.new(inputs, 42, Series.Mode.PAY)
+			var stage := game.arena
+			var post := stage.rails[2 if flank > 0 else 3]
+			var start := Vector2(post.x + 6 * flank, 274)
+			var carrier := Fighter.new(0, 0, start, stage)
+			game.fighters[0] = carrier
+			# Shoot level from the high roof or from the far side of the same ledge.
+			var side := flank if exposed else -flank
+			var distance := 466 if exposed else 80
+			game.fighters[1] = Fighter.new(1, 1, post + Vector2(distance * side, 0), stage)
+			game.job.cash = carrier.center()
+			_ticks(game, 69)
+			inputs.seats[0].button(Controls.DROP, true)
+			_ticks(game, 40)
+			if game.job.carrier != carrier or not carrier.ground or carrier.ground.kind != Arena.Kind.GLASS:
+				_fail("Expected the carrier to drop onto intact chute glass")
+				return
+			_ticks(game, 70)
+			if not carrier.ground or carrier.pos.y != post.y:
+				_fail("A neutral drop near the post must settle on the ledge, not its cap")
+				return
+			inputs.seats[1].aim = Vector2(-side, 0)
+			inputs.seats[1].button(Controls.ATTACK, true)
+			_ticks(game, 36)
+			if bool(carrier.hp) == exposed or game.pulses or game.fighters[1].volley != 1:
+				_fail("A chute carrier must be vulnerable only from the exposed face: flank %d, exposed %s, feet %s" % [flank, exposed, carrier.pos])
+				return
+
+
+func _cover_order() -> void:
+	var duel := _duel(Series.Mode.SLAYER)
+	var roof := duel.arena.floor_panel.pos
+	duel.phase = Series.Phase.PLAY
+	duel.arena.rails.assign([roof])
+	duel.fighters[0] = Fighter.new(0, 0, roof - Vector2(25, 0), duel.arena)
+	duel.fighters[1] = Fighter.new(1, 1, roof - Vector2(15, 0), duel.arena)
+	duel.controls.seats[0].button(Controls.ATTACK, true)
+	_ticks(duel, 1)
+	if duel.fighters[1].hp:
+		_fail("A point-blank rival on this side of the post must be hit before the muzzle clips it")
+	duel = _duel(Series.Mode.SLAYER)
+	duel.phase = Series.Phase.PLAY
+	duel.arena.platforms.assign([duel.arena.floor_panel])
+	duel.fighters[0] = Fighter.new(0, 0, roof, duel.arena)
+	duel.fighters[0].power = 47 # Pincer Orb Boss extends beyond half the compact height.
+	duel.controls.seats[0].aim = Vector2.DOWN
+	duel.controls.seats[0].button(Controls.ATTACK, true)
+	for tick: int in 40:
+		_ticks(duel, 1)
+		for pulse: Cast.Pulse in duel.pulses:
+			if pulse.primary_volley < 0 and pulse.live():
+				_fail("The long Pincer tether must not check the opposite route around the seam")
+				return
+	for front: bool in [false, true]:
+		var game := _duel(Series.Mode.SLAYER)
+		var stage := game.arena
+		stage.platforms.clear()
+		stage.rails.assign([Vector2(4, 400)])
+		game.phase = Series.Phase.PLAY
+		var source := game.fighters[0]
+		game.fighters[1] = Fighter.new(1, 1, Vector2(1256 if front else 18, 376), stage)
+		var shot := Cast.Pulse.new(source, Vector2(1220, 360), Vector2.RIGHT)
+		shot.velocity.x = 5400
+		game.pulses.append(shot)
+		_ticks(game, 1)
+		if not game.pulses.is_empty() or bool(game.fighters[1].hp) == front:
+			_fail("A fast wrap shot must hit only on the near side of the post, front=%s" % front)
+	for power: int in [2, 4, 8, 41]: # Wave, blink, delayed blast and Pincer.
+		var game := _duel(Series.Mode.SLAYER)
+		var lane := game.arena.floor_panel.pos
+		game.arena.rails.assign([lane])
+		game.phase = Series.Phase.PLAY
+		game.fighters[0] = Fighter.new(0, 0, lane - Vector2(48, 0), game.arena)
+		game.fighters[1] = Fighter.new(1, 1, lane + Vector2(18, 0), game.arena)
+		game.fighters[0].power = power
+		game.controls.seats[0].button(Controls.ATTACK, true)
+		_ticks(game, 60)
+		if not game.fighters[1].hp or game.pulses:
+			_fail("A post should stop the entire attack, power %d" % power)
+
+
+func _moving_cover() -> void:
+	var stage := Arena.new(108, 2, _compact())
+	var source := Fighter.new(0, 0, Vector2(360, 340), stage)
+	stage.platforms.clear()
+	stage.rails.clear()
+	var lift := Arena.Platform.new(640, 400, 100, Arena.Kind.LIFT)
+	stage.platforms.append(lift)
+	lift.ride(Vector2(646, 400))
+	var diagonal := Cast.Pulse.new(source, Vector2(578, 399), Vector2(1, -1).normalized())
+	diagonal.velocity = Vector2(900, -300)
+	diagonal.advance(1.0 / 60, stage)
+	if not diagonal.blocked:
+		_fail("An express corner must intercept during the tick even if the end poses miss")
+	source.power = 6
+	lift.ride(Vector2(646, 396))
+	var coin := Cast.Pulse.new(source, Vector2(640, 394), Vector2.DOWN)
+	coin.advance(1.0 / 60, stage)
+	lift.ride(Vector2(646, 392))
+	coin.advance(1.0 / 60, stage)
+	if coin.blocked or coin.velocity.y >= 0 or coin.pos.y >= 391:
+		_fail("Cashback must rebound clear of a rising lift, not stick or tunnel")
 
 
 func _seam_contacts() -> void:
@@ -1090,6 +1445,7 @@ func _guard_after_break() -> void:
 	guard.ammo = 0
 	game.fighters[0] = Fighter.new(0, 0, Vector2(520, Arena.FLOOR_Y), game.arena)
 	game.fighters[0].power = 213 # Echo Buzz CEO.
+	inputs.seats[0].aim = Vector2(1, -0.09).normalized() # Clear the floor on the low weave.
 	game.fighters[1] = guard
 	game.fighters[3] = Fighter.new(3, 1, Vector2(764, Arena.FLOOR_Y), game.arena)
 	_ticks(game, 68)
@@ -1273,6 +1629,10 @@ func _duel(mode: Series.Mode, key := 57) -> Series:
 
 
 func _play_map(game: Series, attacking: int) -> void:
+	# Keep the scoring duel on one roof, clear of the moving lift.
+	for id: int in 2:
+		var start := game.arena.floor_panel.pos + Vector2(-90 if id == 0 else 90, 0)
+		game.fighters[id] = Fighter.new(id, id, start, game.arena)
 	for tick: int in 2700:
 		game.controls.seats[attacking].button(Controls.ATTACK, game.phase == Series.Phase.PLAY)
 		game.step(1.0 / 60)

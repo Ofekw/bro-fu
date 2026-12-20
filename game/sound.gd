@@ -49,7 +49,7 @@ func _ready() -> void:
 	_tone(&"bell", 0.33, 903, 1616, 0.02)
 	_tone(&"quick", 0.25, 659, 1318, 0.01)
 	_tone(&"hit", 0.16, 196, 42, 0.50)
-	_tone(&"stamp", 0.39, 142, 26, 0.42)
+	_stamp_clip()
 	_tone(&"alarm", 0.46, 294, 294, 0.01)
 	_tone(&"kick", 0.20, 117, 33, 0.03)
 	_tone(&"hat", 0.07, 189, 152, 0.95)
@@ -81,11 +81,34 @@ func _tone(key: StringName, duration: float, high: float, low: float, grit: floa
 		var env := minf(1, t * 525.0) * (1.0 - s) * (1.0 - s)
 		var noise := _rng.randf_range(-1, 1)
 		var sample := lerpf(wave, noise, grit) * env
-		if key == &"stamp" and t > 0.095:
-			# The punch clock's second, spring-loaded clack.
-			sample += (sin(t * 1367) * 0.6 + noise * 0.4) * exp((0.095 - t) * 34)
 		pcm.encode_s16(i * 2, roundi(clampf(sample, -1, 1) * 27900))
 	_store(key, pcm)
+
+
+func _stamp_clip() -> void:
+	# The clock punches down, stops against the card, then springs back six frames later.
+	var pcm := PackedByteArray()
+	var n := roundi(0.28 * RATE)
+	pcm.resize(n * 2)
+	var phase := 0.0
+	for i: int in n:
+		var t := i / float(RATE)
+		var noise := _rng.randf_range(-1, 1)
+		phase += TAU * (73 + 210 * exp(-80 * t)) / RATE
+		var punch := (0.66 * sin(phase) + 0.18 * sin(phase * 2)) * exp(-16 * t)
+		# Give the striking plate the front of the thump, not a second, louder layer.
+		if t < 0.032:
+			var plate := sin(TAU * t * (1800 - 6000 * t))
+			var strike := 0.36 * sin(phase) + 0.47 * plate + 0.12 * noise * exp(-100 * t)
+			punch = lerpf(strike, punch, smoothstep(0.008, 0.032, t))
+		var sample := punch * smoothstep(0, 0.001, t) * (1 - smoothstep(0.045, 0.08, t))
+		if t >= 0.10:
+			var release := t - 0.10
+			var ring := sin(TAU * 440 * release) * 0.42 + sin(TAU * 1175 * release) * 0.23
+			var clack := ring * exp(-31 * release) + noise * 0.27 * exp(-155 * release)
+			sample += clack * smoothstep(0, 0.001, release) * (1 - smoothstep(0.15, 0.18, release))
+		pcm.encode_s16(i * 2, roundi(clampf(sample, -1, 1) * 27900))
+	_store(&"stamp", pcm)
 
 
 func _store(key: StringName, pcm: PackedByteArray) -> void:

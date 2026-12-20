@@ -260,10 +260,10 @@ static func describe(side: int, input: int) -> String:
 
 
 static func key_name(code: int) -> String:
-	# Bindings keep the key's position, so they work on any layout, but the name
-	# is the one printed on this keyboard: an AZERTY A key reads A, not Q.
+	# Prefer the printed key (A on AZERTY, not Q). Web and headless do not
+	# support the layout query, so use the stored physical key there.
 	var label := 0
-	if DisplayServer.get_name() != "headless": # Headless has no layout and complains when asked.
+	if not OS.has_feature("web") and DisplayServer.get_name() != "headless":
 		label = DisplayServer.keyboard_get_label_from_physical(code as Key)
 	var name := _key_word(label) if label else ""
 	if name.is_empty() or not drawable(name):

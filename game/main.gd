@@ -10,12 +10,16 @@ const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Sound = preload("res://game/sound.gd")
+const Page = Controls.Page
 
 var controls := Controls.new()
+var page := Page.TITLE
+var modifier := 0
 var settings_path := "user://house-rules.cfg"
 var controls_path := "user://controls.cfg"
 var rules := Rules.new()
 var settings: Settings
+var guide := false
 var series: Series
 var mode: Series.Mode:
 	get: return rules.mode
@@ -75,6 +79,9 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if guide:
+		_guide_input(event)
+		return
 	if settings:
 		_settings_input(event)
 		return
@@ -84,10 +91,14 @@ func _input(event: InputEvent) -> void:
 		controls.pointer = event.position
 		cue = _menu_click(event.position)
 		controls.note_press(Controls.WASD)
+	elif not series:
+		cue = controls.setup_input(event, page)
 	else:
-		cue = controls.feed(event, series == null, paused)
+		cue = controls.feed(event, false, paused)
 	if _layouts_moved:
 		_save_moved_layouts()
+	if cue == Controls.Cue.SOLO and not controls.lineup().is_empty():
+		return
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
 	if cue == Controls.Cue.BACK and controls.leave_guard > 0.0:
@@ -109,17 +120,31 @@ func _input(event: InputEvent) -> void:
 	if _sound and cue not in [Controls.Cue.NONE, Controls.Cue.SETTINGS]: # Settings picks its own sound.
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
+		Controls.Cue.GUIDE:
+			guide = true
 		Controls.Cue.SETTINGS:
 			_open_settings(device)
-		Controls.Cue.MODE:
-			_select_mode((int(mode) + 1) % Series.Mode.size() as Series.Mode)
-		Controls.Cue.START:
+		Controls.Cue.MODE, Controls.Cue.NEXT, Controls.Cue.PREVIOUS:
+			var step := -1 if cue == Controls.Cue.PREVIOUS else 1
+			if page == Page.MODIFIERS:
+				modifier = posmod(modifier + step, Rules.WORLD_NAMES.size() - 1)
+			else:
+				rules.mode = posmod(mode + step, Series.Mode.size()) as Series.Mode
+				_save_setup()
+		Controls.Cue.TOGGLE:
+			rules.worlds ^= 1 << modifier
+			_save_setup()
+		Controls.Cue.START, Controls.Cue.SOLO:
+			if not series and (page == Page.FIGHTERS or cue == Controls.Cue.SOLO) and controls.lineup().size() < 2:
+				controls.complete_duel(device)
+			if not series and page != Page.MODIFIERS and cue != Controls.Cue.SOLO:
+				page = (page + 1) as Page
+				notice_time = 0.0
+				return
 			_start_guard = 0.18
 			if paused:
 				_set_pause(false)
 			elif not series or series.phase == Series.Phase.DONE:
-				if controls.lineup().size() < 2:
-					controls.complete_duel(device)
 				_start()
 			elif series.phase == Series.Phase.RESULT:
 				series.advance_result()
@@ -129,11 +154,15 @@ func _input(event: InputEvent) -> void:
 			_start_guard = 0.0
 			if series and (paused or series.phase == Series.Phase.DONE):
 				series = null
+				page = Page.FIGHTERS
 				if field:
 					field.show_match(null)
 				_set_pause(false)
 			elif series:
 				_set_pause(true, device)
+			elif page != Page.TITLE:
+				page = (page - 1) as Page
+				notice_time = 0.0
 		Controls.Cue.FULLSCREEN:
 			var window := get_window()
 			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -144,9 +173,34 @@ func _input(event: InputEvent) -> void:
 		Controls.Cue.NEED_DEVICE:
 			_note("TAKE WITH UNUSED %s / PAD A OR X" % Bindings.key_name(KEY_F))
 		Controls.Cue.OCCUPIED:
-			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH %s / PAD B" % Bindings.key_name(KEY_G))
+			var occupied := controls.lineup().size()
+			if not paused and occupied < 4:
+				_note("OCCUPIED  /  SELECT AN OPEN SEAT")
+			elif controls.humans().size() < occupied:
+				_note("P%d TAKEN  /  SELECT A CPU" % (controls.cursor + 1))
+			else:
+				_note("ALL SEATS TAKEN")
 		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
 			notice_time = 0.0
+
+
+func _guide_input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
+		controls.feed(event, true)
+		return
+	if event.is_echo():
+		return
+	controls.note_press(Settings.device_of(event))
+	if event is InputEventKey:
+		guide = Bindings.key_of(event) not in [KEY_H, KEY_ESCAPE]
+	elif event is InputEventJoypadButton:
+		var shortcut := JOY_BUTTON_Y if paused else JOY_BUTTON_DPAD_DOWN
+		guide = event.button_index not in [shortcut, JOY_BUTTON_B, JOY_BUTTON_BACK]
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		controls.pointer = event.position
+		guide = not Hud.GUIDE_BACK.has_point(event.position)
+	if not guide and _sound:
+		_sound.sound(&"tick")
 
 
 func _menu_click(point: Vector2) -> Controls.Cue:
@@ -154,31 +208,49 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 		if Hud.REMATCH.has_point(point):
 			return Controls.Cue.START
 		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE
+	if not paused:
+		for key: Key in Hud.COMMON:
+			if Hud.COMMON[key].has_point(point):
+				return controls.key_down(key, true, false, false)
+		if page == Page.TITLE:
+			if Hud.SOLO.has_point(point):
+				return Controls.Cue.SOLO
+			return Controls.Cue.START if Hud.PLAY.has_point(point) else Controls.Cue.NONE
+		if Hud.BACK.has_point(point):
+			return Controls.Cue.BACK
+		if page != Page.FIGHTERS:
+			if Hud.ADVANCE.has_point(point):
+				return Controls.Cue.START
+			if Hud.BROWSE.has_point(point):
+				return Controls.Cue.PREVIOUS if point.x < Hud.BROWSE.get_center().x else Controls.Cue.NEXT
+			if page == Page.MODIFIERS and Hud.TOGGLE.has_point(point):
+				return Controls.Cue.TOGGLE
+			var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Series.Mode.size()
+			for i: int in count:
+				if Hud.choice_rect(i).has_point(point):
+					if page == Page.MODIFIERS:
+						modifier = i
+						return Controls.Cue.TOGGLE
+					rules.mode = i as Series.Mode
+					_save_setup()
+					return Controls.Cue.NONE
+			return Controls.Cue.NONE
 	for i: int in 4:
 		if Hud.card_rect(i).has_point(point):
 			return controls.select_card(i, not paused)
 	if Hud.SELECT.has_point(point):
 		return controls.select_next(-1 if point.x < Hud.SELECT.get_center().x else 1, not paused)
-	if paused and Hud.PAUSE_CONTROLS.has_point(point):
-		return Controls.Cue.SETTINGS
-	if not paused:
-		for i: int in Hud.MODE_TABS.size():
-			if Hud.MODE_TABS[i].has_point(point):
-				_select_mode(i as Series.Mode)
-				return Controls.Cue.NONE
-	for key: Key in Hud.KEYPAD:
-		if (paused and key in [KEY_TAB, KEY_O, KEY_T, KEY_C]) or (not paused and key == KEY_ESCAPE):
-			continue
+	var keys := Hud.PAUSE_KEYS if paused else Hud.KEYPAD
+	for key: Key in keys:
 		if paused and controls.leave_guard > 0.0 and key in [KEY_G, KEY_ESCAPE]:
 			continue # Hidden while the guard runs, as the HUD draws it.
-		if Hud.KEYPAD[key].has_point(point):
+		if keys[key].has_point(point):
 			# A click has no release, so it must never hold the key as a binding.
 			return controls.key_down(key, not paused, paused, false)
 	return Controls.Cue.NONE
 
 
-func _select_mode(selected: Series.Mode) -> void:
-	rules.mode = selected
+func _save_setup() -> void:
 	notice_time = 0.0
 	if _preset_rejected:
 		_note("BAD FILE / SAVE SETTINGS TO REPLACE")
@@ -186,8 +258,8 @@ func _select_mode(selected: Series.Mode) -> void:
 	if not settings_path.is_empty():
 		var error := rules.save_to(settings_path)
 		if error != OK:
-			push_warning("Could not remember mode: " + error_string(error))
-			_note("MODE CHANGED / NOT SAVED")
+			push_warning("Could not remember setup: " + error_string(error))
+			_note("SETUP CHANGED / NOT SAVED")
 
 
 func _open_settings(device: int) -> void:
@@ -218,10 +290,12 @@ func _open_settings(device: int) -> void:
 
 
 func _close_settings(saved: bool) -> void:
-	# A seat taken by opening the editor is given back unless the player saved.
-	if not saved and _settings_join >= 0 and controls.seats[_settings_join].source == settings.opener_device:
-		controls.seats[_settings_join].assign(Controls.EMPTY)
-		controls.cursor = _settings_cursor
+	# Cancel also returns a temporary seat if the CPU took over for a lost pad.
+	if not saved and _settings_join >= 0:
+		var borrowed := controls.seats[_settings_join]
+		if settings.opener_device in [borrowed.source, borrowed.returning_source]:
+			borrowed.assign(Controls.EMPTY)
+			controls.cursor = _settings_cursor
 	_settings_join = -1
 	settings = null
 
@@ -409,6 +483,9 @@ func tick(dt: float) -> void:
 		if Input.get_current_cursor_shape() != cursor:
 			Input.set_default_cursor_shape(cursor)
 		hud.settings = settings
+		hud.page = page
+		hud.modifier = modifier
+		hud.guide = guide
 		hud.options = rules
 		hud.break_owner = pause_owner
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

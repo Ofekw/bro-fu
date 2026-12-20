@@ -6,15 +6,15 @@ const STEEL := Color("13162e")
 const SHADE := Color("0e1023")
 const GLASS := Color("233251")
 const DAWN := Color("f07186")
-const SIGNAL := Color("42b8cb")
+const SIGNAL := Color("3a9ebc")
 const RIMS := [Color("e8639b"), Color("f88359"), Color("32d7c7")]
 const TRACK_Y := 512
 const HEADLIGHT := Vector2(470, -10)
 const STATION_X := 1122
 const FRONT_SPEED := 0.48
-const MOON := Vector2(442, 190)
+const VIEW_CENTER := Vector2(Arena.WIDTH, Arena.HEIGHT) / 2 + Vector2(0, Arena.TOP)
+const MOON := Vector2(438, 178)
 const CAFE := Vector2i(146, 134)
-const OFFICE := Vector2i(942, 158)
 const FLUES := [Vector2i(310, 195), Vector2i(384, 169), Vector2i(467, 228)]
 const HUB := Vector2(479, 200)
 const FAR_HUB := Vector2(800, 221)
@@ -35,6 +35,7 @@ var key := 0
 var route := Arena.Route.STAIRS
 var _rng := RandomNumberGenerator.new()
 var _look := Vector2.ZERO
+var _start_center := Vector2.ZERO
 var _time := 0.0
 var _phase := 0.0
 var _wind := 0.0
@@ -60,8 +61,8 @@ func _init() -> void:
 	_clouds = _plane(_smog)
 	_far = _plane(_skyline.bind(0))
 	_middle = _plane(_skyline.bind(1))
-	_blocks = _plane(_skyline.bind(2))
 	_train = _plane(_commute)
+	_blocks = _plane(_skyline.bind(2))
 	_fog = _plane(_mist)
 	_weather = _plane(_precipitation)
 	_street = _plane(_district)
@@ -84,6 +85,7 @@ func reset(map_seed: int, district: Arena.Route) -> void:
 	_phase = _rng.randf_range(0, TAU)
 	_time = 0.0
 	_look = Vector2.ZERO
+	_start_center = transform * VIEW_CENTER
 	_weather.hide()
 	_train.visible = route != Arena.Route.CANYON
 	_project()
@@ -97,7 +99,11 @@ func tick(dt: float, focus: Vector2 = Vector2.ZERO, still: bool = false) -> void
 	if still:
 		return
 	_time += dt
-	_look = _look.lerp(focus.clamp(-Vector2.ONE, Vector2.ONE), 1.0 - exp(-2.8 * dt))
+	# Field cancels the zoom on this node. Its local transform still tells
+	# us how far the camera has travelled, even with the crew centered.
+	var pan := (transform * VIEW_CENTER - _start_center) / (Vector2(Arena.WIDTH, Arena.HEIGHT) * 0.5)
+	var target := (pan + focus * 0.65).clamp(-Vector2.ONE, Vector2.ONE)
+	_look = _look.lerp(target, 1.0 - exp(-2.8 * dt))
 	_project()
 	_orbit.queue_redraw()
 	_shift.queue_redraw()
@@ -115,47 +121,50 @@ func _project() -> void:
 	_drift = _travel(_time)
 	_wind = 0.75 * cos(front) + 0.25 * cos(2.5 * front)
 	_storm = smoothstep(-0.9, 0.9, sin(front * 1.45) - 0.18 * cos(front * 3.8))
-	var view := -_look + Vector2(0.28 * sin(_time * 0.39), 0.21 * sin(_time * 0.57))
+	var view := -_look
+	# On a centered pullback there's no pan. Let the near roofs rise past
+	# the railway, without scaling their pixels or rebuilding the layers.
+	var pull := smoothstep(1.0, Arena.WIDE_FACTOR, transform.x.x)
 	_sky.position = (view * Vector2(5, 2)).round()
 	_orbit.position = _sky.position
-	_clouds.position = (view * Vector2(8, 3) + Vector2(_drift * 0.46, 0)).round()
-	_clouds.modulate.a = 0.44 + 0.56 * _storm
-	_far.position = (view * Vector2(12, 4)).round()
-	_middle.position = (view * Vector2(19, 7)).round()
-	_blocks.position = (view * Vector2(27, 10)).round()
+	_clouds.position = (view * Vector2(8, 3) + Vector2(_drift * 0.22, 0)).round()
+	_clouds.modulate.a = 0.64 + 0.36 * _storm
+	_far.position = (view * Vector2(12, 4) + Vector2(0, -8 + 8 * pull)).round()
+	_middle.position = (view * Vector2(19, 7) + Vector2(0, 10 - 12 * pull)).round()
+	_blocks.position = (view * Vector2(27, 10) + Vector2(0, 32 - 48 * pull)).round()
 	if _train.visible:
-		var speed := 184 if route == Arena.Route.SWITCHBACK else 132
+		var speed := 132 if route == Arena.Route.SWITCHBACK else 96
 		var car_x := fposmod(_time * speed + 360, 2048) - 640
-		_train.position = _blocks.position + Vector2(roundf(car_x), TRACK_Y)
-	_fog.position = (view * Vector2(30, 11) + Vector2(_drift, 0)).round()
-	_fog.modulate.a = 0.18 + 0.82 * _storm
+		_train.position = _middle.position + Vector2(roundf(car_x), TRACK_Y)
+	_fog.position = (view * Vector2(30, 11) + Vector2(_drift * 0.52, 0)).round()
+	_fog.modulate.a = 0.58 + 0.42 * _storm
 	_weather.position = (view * Vector2(34, 13)).round()
 	_street.position = (view * Vector2(38, 14)).round()
 	_shift.position = _street.position
-	_sill.position = (view * Vector2(54, 19)).round()
+	_sill.position = (view * Vector2(54, 19) + Vector2(0, 54 - 80 * pull)).round()
 
 
 func _draw() -> void:
 	_rng.seed = key + 8397
 	match route:
 		Arena.Route.STAIRS:
-			var horizon := Color("a43a6d").lerp(Color("4c4798"), (key % 5) * 0.16)
-			_dusk(horizon, Color("734cda75"), Color("f94f8946"))
+			var horizon := Color("ac426d").lerp(Color("634496"), (key % 5) * 0.12)
+			_dusk(horizon, Color("6642dc91"), Color("ed477136"))
 		Arena.Route.CANYON:
-			_dusk(Color("bb4a54"), Color("9c334355"), Color("f3703654"))
+			_dusk(Color("b43a4e"), Color("991d433c"), Color("f3703654"))
 		Arena.Route.SWITCHBACK:
-			_dusk(Color("218786"), Color("3ca79963"), Color("3183dc5f"))
+			_dusk(Color("18787a"), Color("3ca79963"), Color("245dd28f"))
 
 
 func _dusk(horizon: Color, west: Color, east: Color) -> void:
 	for y: int in range(0, 720, 8):
-		var sky := Color("0c1030").lerp(horizon, snappedf(smoothstep(0, 302, y), 0.06))
-		box(0, y, 1280, 8, sky.lerp(STEEL, smoothstep(240, 495, y)))
-	halo(Vector2(360, 290), 424, west)
-	halo(Vector2(890, 323), 505, east)
-	for i: int in 47:
+		var sky := Color("090f32").lerp(horizon, snappedf(smoothstep(72, 332, y), 0.045))
+		box(0, y, 1280, 8, sky.lerp(STEEL, smoothstep(274, 502, y)))
+	halo(Vector2(300, 255), 430, west)
+	halo(Vector2(946, 255), 426, east)
+	for i: int in 32:
 		var star := Vector2(_n(0, 320), _n(22, 70)) * 4
-		var tint := Color(0.8, 0.8, 1, _rng.randf_range(0.12, 0.5))
+		var tint := Color(0.8, 0.8, 1, _rng.randf_range(0.1, 0.34))
 		if i % 14 == 0:
 			cross_at(star, 5, tint)
 		else:
@@ -166,10 +175,17 @@ func _landmark(ink: Ink) -> void:
 	match route:
 		Arena.Route.STAIRS: _moon_clock(ink)
 		Arena.Route.CANYON:
-			ink.halo(Vector2(872, 193), 320, Color("ff7a427a"))
-			_disc(ink, Vector2(950, 170), 60, Color("ed6658"))
-			_disc(ink, Vector2(946, 173), 56, Color("b63855"))
+			ink.halo(Vector2(840, 176), 316, Color("ff63326b"))
 		Arena.Route.SWITCHBACK:
+			# Light slips through the storm in the same direction as the yard jib.
+			_rng.seed = key + 619
+			for i: int in 8:
+				var x := _n(390, 1120)
+				var w := _n(12, 128)
+				ink.draw_colored_polygon(PackedVector2Array([
+					Vector2(x, 74), Vector2(x + w, 74),
+					Vector2(x + w - 248, 395), Vector2(x - 276, 395),
+				]), Color("65c7db12"))
 			_turbine(ink, FAR_HUB, 6)
 			_turbine(ink, HUB, 12)
 
@@ -179,78 +195,76 @@ func _sky_motion(ink: Ink) -> void:
 		Arena.Route.STAIRS: _clockwork(ink)
 		Arena.Route.CANYON: _sunset(ink)
 		Arena.Route.SWITCHBACK:
-			var spin := 0.68 * _time + 0.004 * _drift
+			var spin := 0.34 * _time + 0.002 * _drift
 			_rotor(ink, FAR_HUB, spin * 1.4 + 1.1, 0.54)
 			_rotor(ink, HUB, spin, 1.0)
 
 
 func _smog(ink: Ink) -> void:
 	_rng.seed = key + 312
-	var light: Color = [Color("ffa5ca3d"), Color("ffb45948"), Color("98e8d834")][route]
-	var shade: Color = [Color("27183e6b"), Color("67163354"), Color("10234250")][route]
-	for i: int in 19:
-		var x := _n(-66, 348) * 4
-		var y := _n(22, 76) * 4
-		var w := _n(16, 53) * 4
-		for j: int in _n(3, 6):
-			var dx := _n(-8, 6) * 4
-			ink.box(x + dx, y + j * 4, w, 4, shade)
-		ink.box(x + 12, y, w - 28, 4, light)
-		ink.box(x + w, y + 8, _n(3, 12) * 4, 4, light)
-		ink.box(x - 64, y + 16, _n(3, 9) * 4, 4, light)
+	var light: Color = [Color("df70ad48"), Color("ff86495c"), Color("98e8d834")][route]
+	var shade: Color = [Color("24144288"), Color("59102f66"), Color("10234273")][route]
+	# Scalloped cloud banks, with only the underside catching the city light.
+	for i: int in 10:
+		var x := _n(-48, 338) * 4
+		var y := _n(25, 74) * 4
+		var h := _n(3, 8)
+		for j: int in h:
+			var inset := (h - j) * (h - j) * 3
+			ink.box(x + inset, y + j * 4, 44 + 2 * (h * h * 3 - inset) + _n(0, 7) * 4, 4, shade)
+		ink.box(x - 28, y + h * 4, 68 + h * 12, 3, light)
+		ink.box(x - 56, y + h * 4 + 6, 32, 2, light)
 
 
 func _mist(ink: Ink) -> void:
 	_rng.seed = key + 571
-	var tint: Color = [Color("9673e01e"), Color("da624929"), Color("72ced846")][route]
+	var tint: Color = [Color("7748d42d"), Color("da493129"), Color("54bdda32")][route]
 	for i: int in 7:
 		var center := Vector2(i * 248 - 108 + _n(-64, 64), _n(261, 489))
 		ink.halo(center, 240, tint)
-	for i: int in 16:
-		var x := _n(-116, 362) * 4
-		var y := _n(58, 127) * 4
-		var w := _n(26, 84) * 4
-		for j: int in 4:
-			ink.box(x + _n(-16, 16) * 4, y + j * 6, w - j * 24, 6, Color(tint, tint.a * 0.4))
+	var bounce: Color = [Color("af38836e"), Color("fd4e2564"), Color("1598b568")][route]
+	ink.halo(Vector2(420, 605), 254, bounce)
+	ink.halo(Vector2(926, 632), 306, bounce)
 
 
 func _precipitation(ink: Ink) -> void:
 	var hot := route == Arena.Route.CANYON
 	var density := 0.22 + 0.78 * _storm
-	for i: int in 152:
-		var threshold := (i * 53 % 152) / 152.0
+	for i: int in 88:
+		var threshold := (i * 53 % 88) / 88.0
 		if threshold >= density + 0.12:
 			continue
 		var tier := i % 4
-		var speed := -38 - 13 * tier if hot else 206 + 56 * tier
+		var speed := -32 - 11 * tier if hot else 142 + 43 * tier
 		var y := fposmod(i * 131 + _phase * 73 + _time * speed, 800) - 40
 		var x := fposmod(i * 307 + i * i + _drift * (0.7 + 0.23 * tier), 1408) - 64
+		if route == Arena.Route.SWITCHBACK:
+			x = fposmod(x + 64 - _time * speed * 0.75, 1408) - 64
 		var edge := smoothstep(160, 565, absf(x - 640))
 		var sky := 1.0 - smoothstep(145, 250, y)
 		var exposure := maxf(edge, sky)
 		var amount := smoothstep(threshold - 0.12, threshold + 0.12, density * lerpf(0.55, 1.0, exposure))
-		amount *= lerpf(0.38, 1.0, exposure) * (1.0 - smoothstep(350, 674, y))
+		amount *= exposure * (1.0 - smoothstep(280, 550, y))
 		if amount == 0.0:
 			continue
 		if hot:
 			x += 10 * sin(_time * 1.6 + i)
 			ink.box(x, y, 3, 3, Color(1, 0.6, 0.32, amount * 0.7))
 			ink.box(x - _wind * 2, y + 3, 2, 4, Color(1, 0.3, 0.19, amount * 0.36))
+		elif route == Arena.Route.SWITCHBACK:
+			ink.draw_line(Vector2(x, y), Vector2(x + 9, y - 12), Color(0.65, 0.88, 1, amount * 0.21), 2)
 		else:
-			var length := 4 + tier
-			ink.box(x, y, 2, length, Color(0.71, 0.88, 1, amount * 0.29))
-			ink.box(x - _wind * 2, y - length, 2, length, Color(0.63, 0.81, 1, amount * 0.18))
+			ink.box(x, y, 2, 4 + tier, Color(0.71, 0.78, 1, amount * 0.24))
 
 
 func _commute(ink: Ink) -> void:
 	var night := route == Arena.Route.STAIRS
 	var body := Color("231932") if night else Color("0e2131")
-	var pane := Color("9a536e") if night else Color("397984")
+	var pane := Color("6e4163") if night else Color("285267")
 	for car: int in 4:
 		var x := car * 112
 		ink.box(x, -31, 108, 28, body)
 		ink.box(x + 6, -35, 90, 4, STEEL)
-		ink.box(x + 2, -30, 104, 2, pane)
 		ink.box(x + 2, -9, 104, 3, pane.darkened(0.48))
 		ink.box(x + 11, -4, 95, 4, SHADE)
 		for j: int in 6:
@@ -262,7 +276,7 @@ func _commute(ink: Ink) -> void:
 		ink.box(444, -31 + i * 4, 6 + i * 4, 4, body)
 	ink.box(447, -25, 8, 10, pane)
 	ink.halo(HEADLIGHT, 56, Color("ff956351"))
-	ink.box(462, -12, 9, 4, Color("d89779"))
+	ink.box(462, -12, 9, 4, Color("a5716f"))
 
 
 func _district(ink: Ink) -> void:
@@ -285,10 +299,9 @@ func _uptown(ink: Ink) -> void:
 	_antenna(ink, 1048, 106)
 	_office(ink, 932, 196, 154, STEEL, GLASS, 3)
 	_office(ink, 1076, 262, 90, SHADE, STEEL, 3)
-	_box_sign(ink, OFFICE.x, OFFICE.y)
+	_overnight_office(ink, 942, 144)
 	_office(ink, -76, 232, 170, SHADE, STEEL, 3)
 	_office(ink, 1166, 140, 190, STEEL, GLASS, 3)
-	_neon_sign(ink, 1180, 191)
 	_wire(ink, Vector2(-64, 40), Vector2(184, 158), 36, 3)
 	_wire(ink, Vector2(1090, 184), Vector2(1344, 50), 74, 3)
 	_wire(ink, Vector2(1090, 184), Vector2(1344, 50), 62, 2)
@@ -301,51 +314,72 @@ func _disc(ink: Ink, center: Vector2, radius: int, color: Color) -> void:
 
 
 func _moon_clock(ink: Ink) -> void:
-	# The clock's belt is one endless, punched timecard.
-	ink.halo(MOON, 284, Color("ea67cd8f"))
-	_tape(ink, -1)
-	_disc(ink, MOON + Vector2(8, 8), 88, Color("43254f"))
-	_disc(ink, MOON, 88, Color("e17bab"))
-	_disc(ink, MOON, 84, Color("562b62"))
-	_disc(ink, MOON, 76, Color("a75697"))
-	_disc(ink, MOON + Vector2(-3, -4), 72, Color("ce79ae"))
-	for i: int in range(1, 5):
-		ink.box(MOON.x - 67 + i * 5, MOON.y - 31 - i * 6, 22, 6, Color("e18bb8"))
-	var dial := Color("502651")
+	ink.halo(MOON, 286, Color("c555df91"))
+	for side: int in [-1, 1]:
+		var bell := MOON + Vector2(63 * side, -52)
+		_disc(ink, bell, 28, Color("532052"))
+		_disc(ink, bell, 24, Color("ba497e"))
+		ink.draw_line(bell + Vector2(-21, -19 * side), bell + Vector2(21, 19 * side), Color("e77892"), 6)
+	_disc(ink, MOON + Vector2(6, 8), 80, Color("482453"))
+	_disc(ink, MOON, 80, Color("d96a99"))
+	_disc(ink, MOON, 76, Color("802d71"))
+	_disc(ink, MOON, 72, Color("b85589"))
+	_disc(ink, MOON + Vector2(4, -4), 68, Color("c86695"))
 	for i: int in 12:
 		var axis := Vector2.from_angle(i * TAU / 12.0)
 		var at := MOON + (axis * 60).snapped(Vector2(4, 4))
-		if i == 9:
-			ink.text("12", at.x, at.y - 7, 2, dial, MID)
-		else:
-			ink.box(at.x - 4, at.y - 4, 8, 8, dial)
-		var lug := MOON + (axis * 82).snapped(Vector2(4, 4))
-		ink.box(lug.x - 4, lug.y - 4, 8, 8, Color("ee90b3"))
-	_tape(ink, 1)
-
-
-func _tape(ink: Ink, side: int) -> void:
-	for x: int in range(-152, 153, 4):
-		var arc := 58 * sqrt(1.0 - pow(x / 152.0, 2))
-		var y := MOON.y + snappedf(side * arc - x * 0.2, 2)
-		ink.box(MOON.x + x - 2, y - 7, 4, 19, Color("5a305e"))
-		ink.box(MOON.x + x - 2, y - 8, 4, 14, Color("9e4b82") if side < 0 else Color("e883a1"))
+		var r := 4 if i % 3 == 0 else 2
+		ink.box(at.x - r, at.y - r, r * 2, r * 2, Color("622755"))
+	ink.box(MOON.x - 14, MOON.y + 31, 28, 6, Color("63224e"))
+	for side: int in [-1, 1]:
+		ink.box(MOON.x + 16 * side - 4, MOON.y + 37, 8, 6, Color("63224e"))
 
 
 func _clockwork(ink: Ink) -> void:
-	for hand: int in 2:
-		var axis := Vector2.from_angle(_time * 0.68 - 0.52 if hand == 0 else _time * 0.057 - 2.2)
-		for j: int in range(-3, 18 if hand == 0 else 12):
-			var p := MOON + axis * (j * 3)
-			ink.box(p.x - 4, p.y - 4, 8, 8, Color("3e2352"))
-	ink.box(MOON.x - 8, MOON.y - 8, 16, 16, Color("6a3061"))
-	ink.box(MOON.x - 5, MOON.y - 6, 9, 9, Color("fca98e"))
-	for i: int in 19:
-		var angle := fposmod(i * PI / 19.0 + _time * 0.28, PI)
-		var x := 152 * cos(angle)
-		var y := 58 * sin(angle) - x * 0.2
-		var w := 10 * sin(angle)
-		ink.box(MOON.x + x - w * 0.5, MOON.y + y - 4, w, 6, Color("733568"))
+	# The minute hand is also a crank. Leave the rejected card in view
+	# between strikes, including the resting pose in Still City.
+	var beat := fposmod(_time + 1.9, 3.2)
+	var press := smoothstep(0.56, 0.82, beat) - smoothstep(1.01, 1.52, beat)
+	var feed := smoothstep(0.0, 0.48, beat) - smoothstep(2.87, 3.2, beat)
+	var die := Vector2(312, 149 + roundf(54 * press))
+	var dark := Color("49204d")
+	for side: int in [-1, 1]:
+		var eye := MOON + Vector2(side * 24, 2)
+		ink.box(eye.x - 11, eye.y, 11, 17 - roundf(press * 12), dark)
+		ink.box(eye.x - 14, eye.y, 18, 4, dark)
+	var hand := MOON + Vector2(-45, -32 + 20 * press)
+	ink.draw_line(MOON + Vector2(37, -27), MOON, dark, 10)
+	ink.draw_line(MOON, hand, dark, 10)
+	ink.box(MOON.x - 8, MOON.y - 8, 16, 16, dark)
+	ink.box(MOON.x - 4, MOON.y - 4, 8, 8, Color("eb907d"))
+	ink.draw_line(hand, die - Vector2(0, 30), Color("692955"), 9)
+	ink.draw_line(hand, die - Vector2(0, 30), Color("d06789"), 3)
+	ink.box(hand.x - 6, hand.y - 6, 12, 12, dark)
+	var card := Vector2(die.x - 44, 229 - 48 * feed).round()
+	ink.box(card.x, card.y, 90, 233 - card.y, Color("5f244f"))
+	ink.box(card.x, card.y, 86, 229 - card.y, Color("d47d94"))
+	for i: int in range(4, int(229 - card.y), 9):
+		ink.box(card.x + 5, card.y + i, 5, 5, Color("763359"))
+		ink.box(card.x + 76, card.y + i, 5, 5, Color("763359"))
+	if beat >= 0.79:
+		for i: int in 7:
+			var y := card.y + 6 + 5 * i
+			if y >= 229:
+				break
+			ink.box(card.x + 24 + 5 * i, y, 10, 7, Color("922042"))
+			ink.box(card.x + 54 - 5 * i, y, 10, 7, Color("922042"))
+	for i: int in 4:
+		ink.box(card.x - 10 + 2 * i, 229 + i * 6, 106 - 4 * i, 7, Color("56214d"))
+		ink.box(card.x - 10 + 2 * i, 230 + i * 6, 104 - 4 * i, 3, Color("a34b7d"))
+	ink.box(die.x - 9, die.y - 35, 18, 28, Color("a63f6e"))
+	ink.box(die.x - 5, die.y - 35, 6, 28, Color("d77590"))
+	ink.box(die.x - 17, die.y - 40, 34, 17, Color("ac4271"))
+	ink.box(die.x - 12, die.y - 44, 24, 6, Color("e2798e"))
+	ink.box(die.x - 25, die.y - 13, 50, 14, Color("883361"))
+	ink.box(die.x - 25, die.y - 13, 50, 4, Color("d26788"))
+	ink.box(die.x - 32, die.y, 64, 12, dark)
+	ink.box(die.x - 32, die.y, 64, 4, Color("aa426f"))
+	ink.box(die.x - 29, die.y + 12, 58, 6, Color("bf4068"))
 
 
 func _overtime(ink: Ink) -> void:
@@ -354,12 +388,6 @@ func _overtime(ink: Ink) -> void:
 		for j: int in 5:
 			var dx := 3 * sin(_time * 3 + i - j) + _wind * j
 			ink.box(mug.x + 8 + i * 12 + dx, mug.y - 8 - j * 4, 4, 4, SIGNAL)
-	var lit := fposmod(_time * 3, 11)
-	for i: int in 9:
-		var tint := Color("eb857d") if i < lit else Color("84335d")
-		ink.box(OFFICE.x + 10 + i * 12, OFFICE.y + 40, 8, 4, tint)
-		var floor_y := OFFICE.y + 72 + i * 16
-		ink.box(OFFICE.x + 55, floor_y, 32, 4, tint.darkened(0.54))
 	ink.halo(Vector2(1048, 54), 44, Color(1, 0.2, 0.4, 0.25 + sin(_time * 2) * 0.18))
 
 
@@ -368,49 +396,68 @@ func _pressure(t: float) -> float:
 
 
 func _sunset(ink: Ink) -> void:
-	# The same press cuts the sun and the pay. Each flue vents in turn.
-	var stroke := _pressure(_time)
-	var gap := Vector2(6 + 23 * stroke, 5 + 7 * stroke).round()
-	var upper := Vector2(824, 211) - gap
-	var lower := Vector2(824, 211) + gap
+	# The foundry mints a day's wages and shears them before they cool.
+	var stroke := smoothstep(0.28, 0.72, _pressure(_time + 0.9))
+	var gap := Vector2(1 + 7 * stroke, 2 + 12 * stroke).round()
+	var upper := Vector2(848, 202) - gap
+	var lower := Vector2(848, 202) + gap
 	ink.halo(upper, 202, Color(1, 0.41, 0.12, 0.25 + 0.2 * stroke))
 	for x: int in range(-94, 96, 4):
 		var h := roundi(sqrt(96 * 96 - x * x) / 4) * 4
 		var cut := clampi(roundi(-x / 12.0) * 4, -h, h)
 		var heat := snappedf((x + 94) / 188.0, 0.12)
+		var inset := roundi(sqrt(maxi(0, 82 * 82 - x * x)) / 4) * 4
 		if h + cut > 0:
-			var top := Color("ffc56d").lerp(Color("f78a52"), heat)
+			var top := Color("e36a4e").lerp(Color("ae304a"), heat)
 			ink.box(upper.x + x, upper.y - h, 4, h + cut, top)
-			ink.box(upper.x + x, upper.y + cut, 4, 6, Color("a83347"))
+			ink.box(upper.x + x, upper.y - h, 4, 4, Color("f28556"))
+			if inset > 0 and inset > -cut:
+				ink.box(upper.x + x, upper.y - inset, 4, 5, Color("a73941"))
+			ink.box(upper.x + x, upper.y + cut - 4, 4, 4, Color("ff9957"))
 		if h - cut > 0:
-			var bottom := Color("972448").lerp(Color("e75050"), heat)
+			var bottom := Color("741d41").lerp(Color("bd354b"), heat)
 			ink.box(lower.x + x, lower.y + cut, 4, h - cut, bottom)
 			ink.box(lower.x + x, lower.y + h, 4, 5, Color("872443"))
-			ink.box(lower.x + x, lower.y + cut, 4, 6, Color("ffae60"))
-			if (x + 94) % 12 == 0 and h - cut > 20:
-				ink.box(lower.x + x, lower.y + cut + 6, 4, 4 + 8 * stroke, Color("f78358"))
+			if inset > 0 and inset > cut:
+				ink.box(lower.x + x, lower.y + inset, 4, 5, Color("df5b4a"))
+			ink.box(lower.x + x, lower.y + cut, 4, 4, Color("ff9658"))
+			if (x + 94) % 12 == 0 and h - cut > 20 and abs(x) > 36:
+				ink.box(lower.x + x, lower.y + cut + 4, 4, 4 + 8 * stroke, Color("f78358"))
+	# Opposite halves of the same embossed dollar, torn through the waist.
+	for side: int in [-1, 1]:
+		var center := upper if side == -1 else lower
+		ink.draw_set_transform(center, 0, Vector2.ONE * side)
+		for pass_id: int in 2:
+			var lift := -4 * pass_id * side
+			var metal := Color("791d3b") if pass_id == 0 else Color("ff9959")
+			ink.box(-7, 39 + lift, 14, 23, metal)
+			ink.box(-33, 30 + lift, 58, 14, metal)
+			ink.box(19, 23 + lift, 16, 14, metal)
+			ink.box(24, 7 + lift, 16, 22, metal)
+			ink.box(13, 1 + lift, 21, 13, metal)
+			ink.box(-8, 5 + lift, 27, 10, metal)
+	ink.draw_set_transform(Vector2.ZERO)
 
 
 func _cut(ink: Ink) -> void:
 	# The two banks of offices step down into the open shaft.
 	for side: int in [1, -1]:
-		for i: int in range(-4, 17):
-			var x := i * 16 if side > 0 else 1264 - i * 16
-			var y := 92 + i * 10 + (26 if side < 0 else 0)
-			ink.box(x, y, 16, 768 - y, Color("161329"))
-			ink.box(x, y, 16, 4, Color("82404b"))
-			ink.box(x + 4, y + 6, 3, 454, Color("362039"))
-			for j: int in range(y + 18, 556, 14):
-				if _rng.randf() < 0.46:
-					ink.box(x + 9, j, 5, 4, Color("693343"))
+		var inset := -64
+		while inset < 230:
+			var w := _n(7, 16) * 4
+			var x := inset if side > 0 else 1280 - inset - w
+			var y := 122 + inset / 2 + (18 if side < 0 else 0)
+			ink.box(x, y, w, 768 - y, Color("181329"))
+			ink.box(x, y, w, 4, Color("743049"))
+			ink.box(x + w - 9, y + 4, 9, 324, Color("331931"))
+			for j: int in _n(2, 7):
+				ink.box(x + 6, y + 12 + j * 8, w - 22, 3, Color("66223e"))
+			inset += w
 	_office(ink, -72, 242, 155, SHADE, STEEL, 3)
 	_office(ink, 1152, 224, 200, SHADE, STEEL, 3)
 	ink.halo(Vector2(124, 183), 138, Color("ff57323f"))
-	ink.box(62, 137, 124, 92, SHADE)
-	ink.box(67, 142, 114, 82, Color("502139"))
-	ink.text("HALF", 122, 151, 4, Color("e98760"), MID)
-	for y: int in range(143, 184, 4):
-		ink.box(67, y, 114, 1, Color("30122a44"))
+	ink.box(40, 134, 128, 106, SHADE)
+	ink.box(46, 140, 116, 94, Color("421b36"))
 	_wire(ink, Vector2(202, 217), Vector2(467, 259), 38, 4)
 	_wire(ink, Vector2(1020, 279), Vector2(1212, 162), 48, 4)
 	_wire(ink, Vector2(1020, 279), Vector2(1212, 162), 68, 3)
@@ -429,9 +476,16 @@ func _cut(ink: Ink) -> void:
 
 
 func _foundry(ink: Ink) -> void:
-	var cut := roundf(14 * _pressure(_time))
-	ink.box(67 + cut, 183, 114, 41, Color("33152f"))
-	ink.text("PAY", 124 + cut, 188, 4, Color("e98760"), MID)
+	var snip := 1.0 - smoothstep(0.08, 0.36, absf(_pressure(_time + 0.9) - 0.48))
+	for side: int in [-1, 1]:
+		var grip := Vector2(70, 187 + side * (24 - 9 * snip))
+		var tip := Vector2(150, 187 - side * (28 - 27 * snip))
+		var hinge := Vector2(100, 187)
+		ink.draw_line(grip, hinge, Color("c25049"), 8)
+		ink.draw_line(hinge, tip, Color("de805a"), 9)
+		_disc(ink, grip, 16, Color("c25049"))
+		_disc(ink, grip, 8, Color("421b36"))
+	ink.box(96, 183, 8, 8, Color("662240"))
 	for i: int in FLUES.size():
 		var port: Vector2i = FLUES[i]
 		var pressure := _pressure(_time - 0.35 * i)
@@ -448,9 +502,9 @@ func _foundry(ink: Ink) -> void:
 			if height < flame:
 				var tip := height / flame
 				var radius := (1.0 - tip) * (17 if i == 1 else 11)
-				var tint := Color("ffc86c").lerp(Color("e03d38"), tip)
+				var tint := Color("ed8b4c").lerp(Color("c72e38"), tip)
 				ink.box(x - radius, y, 2 * radius, 6, tint)
-		ink.box(port.x - 15, port.y - 2, 30, 5, Color("f79658"))
+		ink.box(port.x - 15, port.y - 2, 30, 5, Color("da6348"))
 
 
 func _switchyard(ink: Ink) -> void:
@@ -471,7 +525,10 @@ func _switchyard(ink: Ink) -> void:
 	ink.halo(Vector2(STATION_X, 175), 160, Color("35dac62e"))
 	ink.box(1043, 180, 157, 70, SHADE)
 	ink.box(1049, 185, 145, 58, Color("173542"))
-	ink.text("HOME", 1061, 191, 2, Color("66afb0"))
+	for i: int in 4:
+		ink.box(STATION_X - 3 - i * 3, 189 + i * 2, 6 + i * 6, 2, Color("66afb0"))
+	ink.box(STATION_X - 8, 197, 16, 10, Color("66afb0"))
+	ink.box(STATION_X - 3, 200, 6, 7, Color("173542"))
 	_office(ink, 1190, 298, 160, SHADE, STEEL, 3)
 
 
@@ -531,33 +588,67 @@ func _crane(ink: Ink) -> void:
 
 
 func _freight(ink: Ink) -> void:
-	# The PTO goes out by freight. The train home goes straight through.
-	var nose := _train.position.x - _blocks.position.x + HEADLIGHT.x
-	var due := nose >= 640 and nose < STATION_X
-	ink.text("DUE NOW" if due else "DELAYED", STATION_X, 214, 3, Color("cf9057"), MID)
-	ink.box(1052, 224, 137, 2, Color("11304066"))
+	# A tiny departure board tracks the express under the home stop.
+	var nose := _train.position.x - _middle.position.x + HEADLIGHT.x
+	var car := roundf(remap(nose, -170, 1878, 1060, 1172))
+	ink.box(1058, 228, 126, 2, Color("2b6470"))
+	ink.box(car - 4, 215, 22, 11, Color("ae7150"))
+	ink.box(car + 12, 218, 8, 6, Color("173542"))
+	ink.box(car - 14, 215, 8, 11, Color("ae7150"))
 	var travel := sin(_time * 0.71)
-	var trolley := JIB_BASE.lerp(JIB_TIP, 0.73 + 0.13 * travel)
-	var lift := 70 - 22 * cos(_time * 1.42)
-	var crate := (trolley + Vector2(_wind * 6 - travel * 3, lift)).round()
+	var trolley := JIB_BASE.lerp(JIB_TIP, 0.84 - 0.07 * travel)
+	var lift := 104 - 15 * cos(_time * 1.42)
+	var island := (trolley + Vector2(_wind * 6 - travel * 3, lift)).round()
 	for side: int in [-1, 1]:
 		var x := trolley.x + 30 * side
 		var y := remap(x, JIB_BASE.x, JIB_TIP.x, JIB_BASE.y, JIB_TIP.y)
-		var lug := crate + Vector2(36 * side, 0)
+		var lug := island + Vector2(48 * side, 10 + 6 * side)
 		ink.box(x - 7, y - 6, 14, 12, SHADE)
 		ink.box(x - 3, y - 3, 6, 6, Color("b76747"))
 		ink.draw_line(Vector2(x, y + 4), lug, SHADE, 3)
-		ink.box(lug.x - 6, lug.y - 6, 12, 6, SHADE)
-	ink.box(crate.x - 58, crate.y, 120, 54, SHADE)
-	ink.box(crate.x - 54, crate.y + 4, 106, 42, Color("225168"))
-	ink.box(crate.x - 54, crate.y + 4, 106, 4, Color("437480"))
+		ink.box(lug.x - 4, lug.y - 4, 8, 8, SHADE)
+	ink.draw_set_transform(island)
+	_vacation(ink)
+	ink.draw_set_transform(Vector2.ZERO)
+
+
+func _vacation(ink: Ink) -> void:
+	# A beach small enough to ship, with its own private rainstorm.
+	for i: int in range(-6, 7):
+		var x := 8 * i - 4
+		var sand := -18 + 4 * absi(i + 1) + maxi(0, i - 2) * 2
+		var rock := 48 - 4 * absi(i - 1) + posmod(i, 3) * 4
+		ink.box(x, sand, 8, rock - sand, Color("102035"))
+		ink.box(x, sand, 8, 10, Color("ab694c") if i < 2 else Color("744448"))
+		if i < 0:
+			ink.box(x, sand, 8, 5, Color("c87f57"))
+			ink.box(x, sand + 10, 8, rock - sand - 14, Color("1c3b49"))
+	ink.box(-28, 8, 8, 24, Color("286374"))
+	ink.box(-28, 32, 4, 6, Color("347585"))
+	# Palm trunk and wind-bent crown.
 	for i: int in 10:
-		ink.box(crate.x - 48 + i * 10, crate.y + 10, 5, 32, Color("14283d"))
-	ink.box(crate.x - 24, crate.y + 14, 46, 22, Color("16293c"))
-	ink.text("PTO", crate.x - 1, crate.y + 18, 2, Color("c1774d"), MID)
-	for x: int in [-54, 35]:
-		for i: int in 3:
-			ink.box(crate.x + x + i * 7, crate.y, 4, 8, Color("ba784a"))
+		ink.box(-18 - roundi(i * i * 0.25), -15 - i * 5, 10, 6, Color("381d33"))
+	for side: int in [-1, 1]:
+		for i: int in 7:
+			var x := -36 + 5 * i * side + 4 * _wind
+			ink.box(x, -62 + (i - 2) * (i - 2), 8, 8, Color("102d3b"))
+			ink.box(x, -71 + (i - 3) * (i - 3) - i * side, 8, 8, Color("39a284"))
+	ink.box(-42, -64, 12, 10, Color("704044"))
+	# Striped parasol.
+	ink.draw_line(Vector2(18, -3), Vector2(35, -56), SHADE, 5)
+	for i: int in range(-5, 6):
+		var y := -48 + floori(i * i * 0.6) + i
+		ink.box(30 + i * 5, y, 5, -29 - y + i, Color("bd5e50") if abs(i) % 4 < 2 else Color("d49163"))
+	var cloud := Vector2(30 + 6 * _wind, -88)
+	_disc(ink, cloud + Vector2(-19, 3), 12, Color("172641"))
+	_disc(ink, cloud, 20, Color("172641"))
+	_disc(ink, cloud + Vector2(18, 2), 12, Color("172641"))
+	ink.box(cloud.x - 9, cloud.y - 20, 18, 4, Color("43758c"))
+	ink.box(cloud.x + 9, cloud.y - 16, 6, 6, Color("345976"))
+	ink.box(cloud.x - 26, cloud.y + 6, 52, 10, Color("172641"))
+	for i: int in 5:
+		var drop := fposmod(_time * 42 + i * 7, 18)
+		ink.box(cloud.x - 19 + 10 * i - drop * 0.3, cloud.y + 17 + drop, 3, 6, Color("6297ad"))
 
 
 func _n(a: int, b: int) -> int:
@@ -566,42 +657,50 @@ func _n(a: int, b: int) -> int:
 
 func _skyline(ink: Ink, depth: int) -> void:
 	_rng.seed = key + 1941 + 79 * depth
-	var haze: Color = [Color("58345f"), Color("6c334b"), Color("195061")][route]
-	var base: Color = [haze, STEEL.lerp(haze, 0.35), STEEL][depth]
-	var widths: Vector2i = [Vector2i(38, 84), Vector2i(62, 108), Vector2i(84, 148)][depth]
+	var haze: Color = [Color("603562"), Color("74304b"), Color("185062")][route]
+	var base: Color = [haze, STEEL.lerp(haze, 0.47), STEEL][depth]
+	var widths: Vector2i = [Vector2i(16, 52), Vector2i(38, 94), Vector2i(74, 158)][depth]
+	var avenue: int = [575, 704, 640][route]
 	var x := -64
 	while x < 1344:
 		var w := _n(widths.x, widths.y)
-		var clearance := smoothstep(0, 360, 640 - absf(x + w * 0.5 - 640))
-		var y := _n(154, 239) + roundi(clearance * 120) + depth * 94
-		if route == Arena.Route.CANYON:
-			y += roundi(clearance * 42)
-		var face := base.lerp(GLASS, _rng.randf_range(0.02, 0.36))
-		ink.box(x - 5, y + 24, w + 8, 744 - y, face)
+		# Each district opens a different sightline into the low city.
+		var clearance := smoothstep(0, 530, 620 - absf(x + w * 0.5 - avenue))
+		var y := _n(134, 220) + roundi(clearance * 172) + depth * 82
+		if depth == 2 and absf(x + w * 0.5 - avenue) < 144:
+			y += 64
+		var face := base.lerp(GLASS, _rng.randf_range(0.03, 0.25))
+		ink.box(x - 6, y + 48, w + 12, 720 - y, face)
 		if depth == 0:
 			ink.box(x, y, w, 768 - y, face)
+			ink.box(x, y, 4, 96, face.lerp(RIMS[route], 0.12))
 		else:
 			_office(ink, x, y, w, face, face.lightened(0.035), depth)
 		match route:
 			Arena.Route.STAIRS:
-				ink.box(x + 6, y - 14, w - 16, 14, face)
-				ink.box(x + 10, y - 24, w - 28, 10, face)
-				var aerial := _n(36, 94)
-				if absf(x + 12 - MOON.x) < 110:
-					aerial = mini(aerial, y - 277)
-				if aerial > 24:
-					ink.box(x + 12, y - aerial, 2, aerial, face)
-					ink.box(x + 10, y - aerial, 5, 3, Color("d85c82"))
+				if w > 26 and _rng.randf() < 0.58:
+					var rise := _n(7, 22)
+					ink.box(x + 5, y - rise, w - 10, rise, face)
+					ink.box(x + 10, y - rise * 2, w - 20, rise, face)
+					if _rng.randf() < 0.48:
+						ink.box(x + w / 2, y - rise * 3, 2, rise, face)
 			Arena.Route.CANYON:
-				for i: int in range(0, w - 18, 20):
-					ink.box(x + i, y - 8, 18, 8, face)
-					ink.box(x + i, y - 12, 8, 4, face)
+				for i: int in range(0, w - 15, 16):
+					for j: int in 4:
+						ink.box(x + i + j * 4, y - 4 - j * 3, 4, 4 + j * 3, face)
+				if w > 46 and _rng.randf() < 0.58:
+					var stack := _n(30, 72)
+					ink.box(x + 6, y - stack, 12, stack, face)
+					ink.box(x + 6, y - stack, 12, 4, face.lerp(RIMS[route], 0.27))
 			Arena.Route.SWITCHBACK:
-				var stack := _n(20, 58)
-				ink.box(x + 8, y - stack, 14, stack, face)
-				ink.box(x + 6, y - stack, 18, 4, Color("8a6058"))
-		x += w + _n(0, 16)
-	if depth == 2 and route != Arena.Route.CANYON:
+				if w > 32 and _rng.randf() < 0.65:
+					for i: int in 4:
+						ink.box(x + 3 * i, y - 4 - 4 * i, w - 6 * i, 4, face)
+					if _rng.randf() < 0.32:
+						ink.box(x + 12, y - 42, 4, 32, face)
+						ink.box(x + 10, y - 42, 22, 4, face)
+		x += w + _n(0, 10)
+	if depth == 1 and route != Arena.Route.CANYON:
 		_horizon_rail(ink, TRACK_Y)
 
 
@@ -610,22 +709,19 @@ func _office(ink: Ink, x: int, y: int, w: int, facade: Color, edge: Color, depth
 	var lit := x + w - 4 if x < 640 else x
 	ink.box(x, y, w, 768 - y, facade)
 	ink.box(x, y, w * 0.2, 768 - y, edge)
-	ink.box(x - 3, y - 4, w + 6, 6, facade.darkened(0.3))
-	ink.box(x + 4, y - 7, w - 8, 3, edge.lerp(rim, 0.32))
-	ink.box(lit, y, 4, 64, rim.darkened(0.56))
-	ink.box(lit, y + 64, 4, 76, rim.darkened(0.68))
+	ink.box(lit, y, 3, 64, facade.lerp(rim, 0.26))
+	ink.box(lit, y + 64, 3, 76, facade.lerp(rim, 0.12))
 	var stride := 10 + 2 * depth
-	var windows := [Color("345979"), Color("a65f80"), Color("887293"), Color("5962a0"), Color("ff9771")]
-	var line: Color = windows[_n(0, 3)]
+	var line := rim if _rng.randf() < 0.56 else Color("6093bd")
+	var column := _n(4, stride)
 	for j: int in range(y + 10, mini(y + 395, 652), stride):
-		if _rng.randf() < 0.27:
-			ink.box(x + 3, j, w - 8, 3, edge.darkened(0.32))
-		else:
-			var c: Color = line if _rng.randf() < 0.84 else windows[_n(0, 4)]
-			var start := x + _n(5, w - 2 * stride)
-			var end := mini(start + stride * _n(1, 4), x + w - stride)
-			for k: int in range(start, end, stride):
-				ink.box(k, j, stride - 4, 4, facade.lerp(c, _rng.randf_range(0.21, 0.54)))
+		if _rng.randf() < 0.57:
+			continue
+		var start := x + column + _n(0, maxi(0, w / stride - 2)) * stride
+		var end := mini(start + stride * _n(1, 4), x + w - stride)
+		for k: int in range(start, end, stride):
+			var tint := facade.lerp(line, _rng.randf_range(0.08, 0.28))
+			ink.box(k, j, stride - 6, 4, tint)
 	if depth == 3:
 		for k: int in range(x + 2, x + w, 27):
 			ink.box(k, y + 4, 2, 560, Color("0b0f253e"))
@@ -657,9 +753,9 @@ func _clocktower(ink: Ink, x: int, y: int, w: int) -> void:
 	for i: int in 3:
 		ink.box(x + 14, y + i * 7, 55, 3, Color("28627a"))
 	ink.halo(Vector2(x + 26, y + 94), 120, Color("26dcf145"))
-	ink.box(x - 13, y + 34, 84, 125, SHADE)
-	ink.box(x - 9, y + 38, 76, 117, Color("245074"))
-	ink.box(x - 7, y + 40, 72, 113, Color("10213d"))
+	ink.box(x - 13, y + 34, 84, 94, SHADE)
+	ink.box(x - 9, y + 38, 76, 86, Color("245074"))
+	ink.box(x - 7, y + 40, 72, 82, Color("10213d"))
 	# The night-shift mascot: an extremely overworked cup of coffee.
 	var a := x + 3
 	var b := y + 74
@@ -672,35 +768,29 @@ func _clocktower(ink: Ink, x: int, y: int, w: int) -> void:
 	ink.box(a + 24, b + 12, 9, 3, SIGNAL)
 	ink.box(a + 17, b + 20, 9, 3, SIGNAL)
 	ink.box(a - 2, b + 36, 48, 3, SIGNAL)
-	ink.text("24H", x + 29, b + 49, 3, SIGNAL, MID)
-	for line: int in range(b - 30, b + 74, 4):
+	for line: int in range(b - 30, b + 46, 4):
 		ink.box(x - 7, line, 72, 1, Color("0c102441"))
 
 
-func _box_sign(ink: Ink, x: int, y: int) -> void:
-	ink.box(x - 8, y - 8, 138, 71, SHADE)
-	ink.box(x - 3, y - 3, 128, 60, Color("44203d"))
-	ink.halo(Vector2(x + 64, y + 34), 128, Color("fa27504d"))
-	ink.text("NO PTO", x + 9, y + 7, 3, Color("cf587a"))
-
-
-func _neon_sign(ink: Ink, x: int, y: int) -> void:
-	ink.halo(Vector2(x + 21, y + 62), 116, Color("be2d6399"))
-	ink.box(x - 6, y - 5, 54, 158, SHADE)
-	ink.box(x, y, 42, 148, Color("532549"))
-	ink.box(x + 4, y + 4, 34, 140, Color("311534"))
-	for i: int in 4:
-		ink.text("LATE"[i], x + 21, y + 9 + i * 34, 4, Color("ee5780"), MID)
+func _overnight_office(ink: Ink, x: int, y: int) -> void:
+	ink.halo(Vector2(x + 52, y + 38), 138, Color("fa275044"))
+	ink.box(x - 8, y - 8, 130, 72, SHADE)
+	for i: int in 2:
+		var desk := x + i * 59
+		ink.box(desk, y, 54, 52, Color("9b4266") if i == 0 else Color("68345d"))
+		ink.box(desk, y + 40, 54, 12, Color("502047"))
+		ink.box(desk + 33, y + 18, 17, 16, STEEL)
+		ink.box(desk + 40, y + 34, 5, 8, STEEL)
+		ink.box(desk + 4, y + 31, 14, 21, STEEL)
+		ink.box(desk + 13, y + 34, 18, 8, STEEL)
+		ink.box(desk + 15, y + 21 + 6 * i, 14, 14, STEEL)
 
 
 func _horizon_rail(ink: Ink, y: int) -> void:
 	ink.box(-64, y, 1408, 15, STEEL)
-	ink.box(-64, y + 3, 1408, 2, Color("343050"))
-	for i: int in range(-68, 1344, 34):
-		ink.box(i, y + 7, 9, 2, Color("ad5d69"))
-		if i % 170 == 0:
-			ink.box(i, y + 15, 22, 164, STEEL)
-			ink.box(i - 8, y + 13, 38, 9, STEEL)
+	for i: int in range(0, 1344, 170):
+		ink.box(i, y + 15, 22, 164, STEEL)
+		ink.box(i - 8, y + 13, 38, 9, STEEL)
 
 
 func _wire(ink: Ink, start: Vector2, end: Vector2, sag: int, size: int) -> void:
@@ -718,20 +808,14 @@ func _foreground(ink: Ink) -> void:
 	_rng.seed = key + 3029
 	var x := -96
 	while x < 1376:
-		var y := _n(560, 646)
-		var w := _n(74, 177)
+		var y := _n(584, 678)
+		var w := _n(92, 212)
 		ink.box(x, y, w, 768 - y, SHADE)
-		var rim: Color = RIMS[route]
-		ink.box(x, y, w, 4, rim.darkened(0.63))
-		for j: int in range(x + 6, x + w - 6, 18):
-			ink.box(j, y + 6, 12, 34, STEEL)
-			ink.box(j + 2, y + 11, 8, 5, rim.darkened(0.78))
-			ink.box(j, y - 18, 2, 18, SHADE)
-		ink.box(x + 4, y - 17, w - 11, 2, SHADE)
-		ink.box(x + 8, y - 8, w - 16, 2, SHADE)
+		for j: int in range(x + 10, x + w - 6, 24):
+			ink.box(j, y + 12, 10, 62, STEEL)
 		if _rng.randf() < 0.48:
 			ink.box(x + 18, y - 30, 42, 30, SHADE)
 			for i: int in 5:
 				ink.box(x + 23, y - 25 + 4 * i, 30, 2, STEEL)
 		x += w
-	ink.box(-96, -48, 1472, 816, Color("06082221"))
+	ink.box(-96, -80, 1472, 848, Color("06082230"))

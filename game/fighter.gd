@@ -9,6 +9,7 @@ enum Hit { NONE, ABSORB, HURT, KO }
 
 const FULL_HP := 1
 const HALF_HEIGHT := 16.0
+const HALF_WIDTH := 6.0
 const SPEED := 324.0
 const GRAVITY := 2100.0
 const JUMP_SPEED := 830.0
@@ -71,6 +72,7 @@ var _kick_axis := 0.0
 var _last_axis := 0.0
 var _ledge_grace := 0.0
 var _queued_jump := 0.0
+var _queued_roof_jump := false
 
 
 func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
@@ -86,7 +88,7 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
 	for p: Arena.Platform in arena.platforms:
-		if p.solid and pos.y == p.pos.y and _overlaps(p):
+		if p.solid and pos.y == p.pos.y and overlaps_x(p):
 			ground = p
 			pos.y = p.surface(down)
 			break
@@ -102,6 +104,7 @@ func align_gravity() -> void:
 	# Flip about the hitbox, not the feet. No teleport through a passing pulse.
 	pos.y += HALF_HEIGHT * (stage.down - down)
 	down = stage.down
+	pos.x = _clear_posts(pos.x)
 	ground = null
 	gripping = false
 	wall = 0
@@ -122,6 +125,7 @@ func estimated_travel(seconds: float, speed_limit: float) -> Vector2:
 func clear_buffered_input() -> void:
 	_attack_buffer = 0.0
 	_queued_jump = 0.0
+	_queued_roof_jump = false
 
 
 func tracks_aim(seat: Controls.Seat) -> bool:
@@ -191,6 +195,8 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 
 
 func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
+	# Flip can expire before this tick's input. Count only grace that survives this tick.
+	var roof_before_flip := down != stage.down and (ground != null or _ledge_grace > dt)
 	align_gravity()
 	var motion := Move.NONE
 	var axis := seat.move_axis()
@@ -220,6 +226,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		door_locked = false
 	if seat.pressed & Controls.JUMP:
 		_queued_jump = 0.12
+		_queued_roof_jump = false
 	if ground != null:
 		_wall_grace = 0.0
 		pos.x += ground.shift_x
@@ -229,13 +236,13 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_ledge_grace = 0.095
 		if not ground.solid:
 			ground = null
-		elif seat.pressed & Controls.DROP:
+		elif seat.pressed & Controls.DROP and not ground.is_block():
 			var door := arena.station_at(pos, arena.doors)
 			if door >= 0 and not door_locked and dash <= 0 and not (seat.pressed & Controls.DODGE):
 				var destination := arena.doors[1 - door]
 				pos = arena.face(destination)
 				for p: Arena.Platform in arena.platforms:
-					if p.kind == Arena.Kind.ROOF and p.pos.y == destination.y and _overlaps(p):
+					if p.kind == Arena.Kind.ROOF and p.pos.y == destination.y and overlaps_x(p):
 						ground = p
 						break
 				transfers += 1
@@ -245,6 +252,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			pos.y += 5.0 * down
 			velocity.y = 190.0 * down
 			_ledge_grace = 0.0
+			_queued_roof_jump = false
 	wall = rail_normal(arena) if not ground else 0.0
 	if wall:
 		_wall_grace = 0.085
@@ -293,8 +301,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			ground = null
 			air_jump = true
 			_jumping = true
-		elif wall * facing < 0:
-			facing = wall
+		elif not ground:
+			# After Drop the feet can no longer grip, but the head still hits the post.
+			var dash_wall := wall if wall else _post_normal(arena, 0.0, true)
+			if dash_wall * facing < 0:
+				facing = dash_wall
 		var speed := DASH_SPEED if arena.rules.flow else 756.0
 		velocity = Vector2(facing * 0.84, -0.52 * down) * speed if wall_chord else Vector2(facing * speed, 0)
 		dash = DASH_WINDOW
@@ -307,6 +318,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if dash > 0.0:
 		if seat.pressed & Controls.JUMP and _queued_jump > 0.0:
 			_queued_jump = maxf(_queued_jump, dash + dt)
+			# Judge footing at the press, before the dash carries us past the edge.
+			_queued_roof_jump = _ledge_grace > 0.0 or (roof_before_flip and not (seat.pressed & Controls.DROP))
 		if shooting:
 			_attack_buffer = maxf(_attack_buffer, minf(dash + dt + 0.11, 0.30))
 		_move(dt, arena)
@@ -321,12 +334,12 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_kick_axis = signf(axis)
 			_wall_grace = 0.0
 			air_jump = true
-		elif _ledge_grace > 0.0:
+		elif _ledge_grace > 0.0 or _queued_roof_jump:
 			if ground and arena.station_at(pos, arena.pods) >= 0:
 				motion = Move.LAUNCH
 				facing = signf(arena.width * 0.5 - pos.x)
-				# Wide has one extra roof tier. Keep the arc's height in every gravity.
-				var launch := 1540.0 if arena.rules.wide else 1330.0
+				# Clear the near crown without overshooting through the sky seam.
+				var launch := 2090.0 if arena.rules.wide else 1330.0
 				velocity = Vector2(402 * facing, -launch * sqrt(arena.gravity) * down)
 				_kick_lock = 0.32
 				_kick_axis = 0
@@ -361,14 +374,29 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	return motion
 
 
-func _overlaps(p: Arena.Platform) -> bool:
-	return pos.x >= p.left() - 6 and pos.x <= p.right() + 6
+func overlaps_x(p: Arena.Platform, offset := 0.0) -> bool:
+	var x := pos.x + offset
+	if p.is_block():
+		return x > p.left() - HALF_WIDTH and x < p.right() + HALF_WIDTH
+	return x >= p.left() - HALF_WIDTH and x <= p.right() + HALF_WIDTH
+
+
+func overlaps_y(block: Arena.Platform) -> bool:
+	# Use the same feet coordinate as the landing sweep: center() can round a lip away.
+	return (pos.y - block.surface(down)) * down > 0 and (pos.y - block.surface(-down)) * down < 2 * HALF_HEIGHT
 
 
 func rail_normal(arena: Arena, extra := 0.0) -> float:
+	for block: Arena.Platform in arena.blocks:
+		if overlaps_y(block) and absf(pos.x - block.pos.x) <= block.width * 0.5 + HALF_WIDTH + extra:
+			return signf(pos.x - block.pos.x)
+	return _post_normal(arena, extra, false)
+
+
+func _post_normal(arena: Arena, extra: float, full_body: bool) -> float:
 	for post: Vector2 in arena.rails:
 		var height := (arena.face(post).y - pos.y) * down
-		if height < 0 or height >= Arena.RAIL_HEIGHT:
+		if height >= Arena.RAIL_HEIGHT or (height <= -2 * HALF_HEIGHT if full_body else height < 0):
 			continue
 		var gap := pos.x - post.x
 		if absf(gap) <= Arena.RAIL_REACH + extra:
@@ -376,29 +404,56 @@ func rail_normal(arena: Arena, extra := 0.0) -> float:
 	return 0.0
 
 
+func _clear_posts(next_x: float) -> float:
+	for post: Vector2 in stage.rails:
+		var height := (stage.face(post).y - pos.y) * down
+		if height <= -2 * HALF_HEIGHT or height >= Arena.RAIL_HEIGHT:
+			continue
+		# Keep the approach side on a dash. A vertical entry exactly on the
+		# centerline slides toward the outside, mirrored across the arena.
+		var side := signf(pos.x - post.x)
+		if not side:
+			side = -1 if post.x < stage.width * 0.5 else 1
+		var face := post.x + side * Arena.RAIL_REACH
+		if (next_x - face) * side < 0:
+			next_x = face
+			if velocity.x * side < 0:
+				velocity.x = 0
+				coast = 0.0
+	return next_x
+
+
 func _move(dt: float, arena: Arena) -> bool:
 	var next_x := pos.x + (velocity.x + _shove + _cast_step.x) * dt
-	for post: Vector2 in arena.rails:
-		var height := (arena.face(post).y - pos.y) * down
-		if height < 0 or height >= Arena.RAIL_HEIGHT:
+	for block: Arena.Platform in arena.blocks:
+		if not overlaps_y(block):
 			continue
-		var side := signf(pos.x - post.x)
-		var face := post.x + side * Arena.RAIL_REACH
+		var side := signf(pos.x - block.pos.x)
+		var face := block.pos.x + side * (block.width * 0.5 + HALF_WIDTH)
 		if (next_x - face) * side < 0.0 and (next_x - pos.x) * side < 0.0:
 			next_x = face
 			velocity.x = 0
 			coast = 0.0
-	pos.x = wrapf(next_x, 0, arena.width)
+	pos.x = wrapf(_clear_posts(next_x), 0, arena.width)
 	var vertical := velocity.y + _cast_step.y
 	if ground != null:
-		if _overlaps(ground) and vertical * down >= 0:
+		if overlaps_x(ground) and vertical * down >= 0:
 			velocity.y = 0
 			return false
 		ground = null
 	var next_y := pos.y + vertical * dt
+	if vertical * down < 0:
+		for block: Arena.Platform in arena.blocks:
+			if not overlaps_x(block):
+				continue
+			var limit := block.surface(-down) + 2 * HALF_HEIGHT * down
+			if (pos.y - limit) * down >= 0 and (next_y - limit) * down <= 0:
+				next_y = limit
+				velocity.y = 0
+				_cast_step.y = 0
 	# Sweep feet against both ends of the lift's motion, not just its new height.
 	for p: Arena.Platform in arena.platforms:
-		if not p.solid or not _overlaps(p):
+		if not p.solid or not overlaps_x(p):
 			continue
 		var surface := p.surface(down)
 		var previous := surface + (p.last_y - p.pos.y)
@@ -409,6 +464,8 @@ func _move(dt: float, arena: Arena) -> bool:
 			ground = p
 			next_y = surface
 	pos.y = wrapf(next_y - HALF_HEIGHT * down, Arena.TOP, arena.bottom) + HALF_HEIGHT * down
+	# Entering through the cap or one-way base must not leave the pilot inside cover.
+	pos.x = _clear_posts(pos.x)
 	if ground == null:
 		return false
 	var landed := velocity.y * down > 285.0

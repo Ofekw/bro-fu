@@ -132,14 +132,17 @@ func _run() -> void:
 	# Drive the production tick at exactly 60 Hz, independent of the display clock.
 	game.set_physics_process(false)
 	game.next_seed = key
+	_tap(KEY_ENTER)
+	for i: int in MODES.find(rules):
+		_tap(KEY_TAB)
+	_tap(KEY_ENTER)
 	for id: int in styles.size():
 		if styles[id] == "cpu":
 			_tap(KEY_C)
 		else:
 			_send(id, 3, true)
 			_send(id, 3, false)
-	for i: int in MODES.find(rules):
-		_tap(KEY_TAB)
+	_tap(KEY_ENTER)
 	_tap(KEY_ENTER)
 	if not game.series or game.series.players.size() != styles.size() or game.series.mode != MODES.find(rules):
 		push_error("Viewport events did not produce the requested lobby")

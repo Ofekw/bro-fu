@@ -14,6 +14,9 @@ func _initialize() -> void:
 	_glide()
 	_grip()
 	_inverted_grip()
+	_post_crossings()
+	_solid_faces()
+	_inverted_corner()
 	_pneumatic_jump()
 	_rooftop_express()
 	_wrap()
@@ -28,6 +31,10 @@ func _initialize() -> void:
 	var carry := _exit_travel(true)
 	if coast >= carry:
 		_fail("Three frames out of dash: neutral %.1f px must travel less than forward %.1f px" % [coast, carry])
+	_dash_off_roof()
+	_dash_across_gravity_change()
+	_jump_on_flip_expiry()
+	_drop_dash()
 	quit(failures)
 
 
@@ -114,6 +121,115 @@ func _inverted_grip() -> void:
 		if _step(1) != Fighter.Move.KICK or body.velocity.y < 600 or body.velocity.x * side < 400:
 			_fail("Inverted wall kick must launch down and away")
 	arena.world = Arena.Rules.World.NORMAL
+
+
+func _post_crossings() -> void:
+	var rules := Arena.Rules.new()
+	rules.glass = false
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		var stage := Arena.new(42, 2, rules)
+		stage.set_world(world)
+		for post: Vector2 in stage.rails:
+			var foot := stage.face(post)
+			var still := Fighter.new(0, 0, foot + Vector2(0, 70 * stage.down), stage)
+			stage.set_world(Arena.Rules.World.FLIP if stage.down > 0 else Arena.Rules.World.NORMAL)
+			still.align_gravity()
+			if absf(still.pos.x - post.x) < Arena.RAIL_REACH:
+				_fail("A world flip must clear a newly inverted post before shots resolve")
+				return
+			stage.set_world(world)
+			for offset: int in [-5, 0, 5]:
+				var input := Controls.Seat.new()
+				var start := foot + Vector2(offset, -stage.down * (Arena.RAIL_HEIGHT + 4))
+				var pilot := Fighter.new(0, 0, start, stage)
+				for tick: int in 36:
+					pilot.advance(1.0 / 60, input, stage)
+				if not pilot.ground or pilot.pos.y != foot.y or absf(pilot.pos.x - foot.x) < Arena.RAIL_REACH:
+					_fail("The post cap must shed a falling pilot onto a usable side: %s" % pilot.pos)
+					return
+				if offset and signf(pilot.pos.x - foot.x) != signf(offset):
+					_fail("A cap contact must stay on the nearer face")
+					return
+				start = foot + Vector2(offset, 40 * stage.down)
+				pilot = Fighter.new(0, 0, start, stage)
+				input.button(Controls.JUMP, true)
+				for tick: int in 6:
+					pilot.advance(1.0 / 60, input, stage)
+					input.pressed = 0
+					if (pilot.center().y - foot.y) * stage.down < 0 and absf(pilot.pos.x - foot.x) < Arena.RAIL_REACH:
+						_fail("A pilot jumping through a one-way roof entered its post")
+						return
+				if (pilot.pos.y - foot.y) * stage.down >= 0:
+					_fail("The post base must not block the one-way ascent")
+					return
+
+
+func _solid_faces() -> void:
+	for wide: bool in [true, false]:
+		for key: int in 12:
+			var rules := Arena.Rules.new()
+			rules.wide = wide
+			var stage := Arena.new(key, 2, rules)
+			var tested := 0
+			for block: Arena.Platform in stage.platforms:
+				var bottom := block.surface(-1)
+				if bottom - block.pos.y < 90:
+					continue
+				tested += 1
+				for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+					stage.set_world(world)
+					var roof := block.surface(stage.down)
+					var pilot := Fighter.new(0, 0, block.pos, stage)
+					var input := Controls.Seat.new()
+					input.button(Controls.DROP, true)
+					pilot.advance(1.0 / 60, input, stage)
+					if pilot.ground != block or pilot.pos.y != roof:
+						_fail("Drop must not put a pilot inside a solid block")
+						return
+					var ceiling := block.surface(-stage.down)
+					pilot = Fighter.new(0, 0, Vector2(block.pos.x, ceiling + 36 * stage.down), stage)
+					pilot.velocity.y = -Fighter.JUMP_SPEED * stage.down
+					pilot.advance(1.0 / 60, Controls.Seat.new(), stage)
+					if (pilot.pos.y - ceiling) * stage.down < 2 * Fighter.HALF_HEIGHT or pilot.velocity.y:
+						_fail("A jump from below must stop at the steel underside")
+						return
+					for side: int in [-1, 1]:
+						var x := block.left() if side < 0 else block.right()
+						var start := Vector2(x + side * 22, roof + stage.down * 76)
+						pilot = Fighter.new(0, 0, start, stage)
+						input = Controls.Seat.new()
+						input.button(Controls.LEFT if side > 0 else Controls.RIGHT, true)
+						input.button(Controls.DODGE, true)
+						for tick: int in 17:
+							pilot.advance(1.0 / 60, input, stage)
+							input.pressed = 0
+							if (pilot.pos.x - x) * side < 5:
+								_fail("Dash tunneled through a wall on seed %d" % key)
+								return
+						input.button(Controls.JUMP, true)
+						if not pilot.gripping or pilot.advance(1.0 / 60, input, stage) != Fighter.Move.KICK or pilot.velocity.x * side < 400:
+							_fail("Expected a grip and kick on seed %d, block %s, side %d, gravity %s" % [key, block.pos, side, stage.down])
+							return
+			if tested < 2:
+				_fail("Both flanks need a climbable wall")
+				return
+
+
+func _inverted_corner() -> void:
+	var rules := Arena.Rules.new()
+	rules.wide = false
+	var stage := Arena.new(73, 3, rules)
+	stage.set_world(Arena.Rules.World.FLIP)
+	var wall := stage.blocks[1]
+	# A fall around the seam put the feet one float step past the lower lip.
+	var start := Vector2(wall.right() + 9.7, wall.surface(-1) - 0.00003)
+	var pilot := Fighter.new(0, 0, start, stage)
+	pilot.velocity = Vector2(-324, -189)
+	var input := Controls.Seat.new()
+	input.button(Controls.LEFT, true)
+	pilot.advance(1.0 / 60, input, stage)
+	if pilot.overlaps_x(wall) and pilot.pos.y < wall.surface(-1):
+		_fail("An inverted runner entered the wall at its lower corner")
 
 
 func _pneumatic_jump() -> void:
@@ -312,6 +428,92 @@ func _dash_jump() -> void:
 		_fail("Expected a landing after the spent air jump")
 
 
+func _dash_off_roof() -> void:
+	for wide: bool in [false, true]:
+		var rules := Arena.Rules.new()
+		rules.wide = wide
+		arena = Arena.new(108, 2, rules)
+		for sky: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+			arena.set_world(sky)
+			for lead: int in [0, 4, 10]:
+				body = Fighter.new(0, 0, arena.spawns[0], arena)
+				body.pos.x = body.ground.right() - 10
+				seat = Controls.Seat.new()
+				seat.button(Controls.RIGHT, true)
+				seat.button(Controls.DODGE, true)
+				_step(lead)
+				seat.button(Controls.JUMP, true)
+				_step(11 - lead)
+				var late := lead == 10
+				if body.ground or _step(1) != (Fighter.Move.FLIP if late else Fighter.Move.JUMP):
+					_fail("Wrong jump off short roof at dash +%d, wide=%s world=%s" % [lead, wide, sky])
+				seat.button(Controls.JUMP, false)
+				_step(1)
+				seat.button(Controls.JUMP, true)
+				if _step(1) != (Fighter.Move.NONE if late else Fighter.Move.FLIP):
+					_fail("Only a jump queued on the roof or in ledge grace should leave an air jump")
+
+
+func _dash_across_gravity_change() -> void:
+	for expiring: bool in [false, true]:
+		arena = Arena.new(108, 2)
+		if expiring:
+			arena.set_world(Arena.Rules.World.FLIP)
+			arena.world_left = 8.0 / 60
+		body = Fighter.new(0, 0, arena.spawns[0], arena)
+		seat = Controls.Seat.new()
+		seat.button(Controls.RIGHT, true)
+		seat.button(Controls.DODGE, true)
+		var lead := 0 if expiring else 6
+		_step(lead)
+		if (body.ground != null) != expiring:
+			_fail("Expected a roof press before expiry and a ledge-grace press before pickup")
+		seat.button(Controls.JUMP, true)
+		_step(8 - lead)
+		if not expiring:
+			arena.set_world(Arena.Rules.World.FLIP)
+			body.align_gravity()
+		_step(3)
+		var direction := -1 if expiring else 1
+		if _step(1) != Fighter.Move.JUMP or body.velocity.y * direction <= 0:
+			_fail("Queued roof jump must launch against the new gravity, expiring=%s" % expiring)
+		seat.button(Controls.JUMP, false)
+		_step(1)
+		seat.button(Controls.JUMP, true)
+		if _step(1) != Fighter.Move.FLIP or body.velocity.y * direction <= 0:
+			_fail("Changing gravity mid-dash must leave the next air jump, expiring=%s" % expiring)
+
+
+func _jump_on_flip_expiry() -> void:
+	# The dash leaves this roof on tick two. Tick seven is the last grace press.
+	for press: int in [2, 7, 8]:
+		arena = Arena.new(108, 2)
+		arena.set_world(Arena.Rules.World.FLIP)
+		arena.world_left = press / 60.0
+		body = Fighter.new(0, 0, arena.spawns[0], arena)
+		body.pos.x = body.ground.right() - 10
+		seat = Controls.Seat.new()
+		seat.button(Controls.RIGHT, true)
+		seat.button(Controls.DODGE, true)
+		_step(press - 1)
+		if (body.ground != null) != (press == 2) or body.down != -1:
+			_fail("Unexpected footing before Flip expiry on tick %d" % press)
+		seat.button(Controls.JUMP, true)
+		_step(1)
+		if body.down != 1 or body.dash <= 0:
+			_fail("Flip must expire during the dash on the Jump press")
+		_step(11 - press)
+		var airborne := press == 8
+		if _step(1) != (Fighter.Move.FLIP if airborne else Fighter.Move.JUMP) or body.velocity.y >= 0:
+			_fail("Wrong takeoff for Jump on Flip expiry at tick %d" % press)
+		for retry: int in 2:
+			seat.button(Controls.JUMP, false)
+			_step(1)
+			seat.button(Controls.JUMP, true)
+			if _step(1) != (Fighter.Move.FLIP if not airborne and retry == 0 else Fighter.Move.NONE):
+				_fail("Wrong remaining air jump after expiry on tick %d, retry %d" % [press, retry])
+
+
 func _fresh_direction() -> void:
 	body = Fighter.new(0, 0, _face(1) - Vector2(0, 26), arena)
 	seat = Controls.Seat.new()
@@ -391,6 +593,28 @@ func _exit_travel(forward: bool) -> float:
 	var before := body.pos.x
 	_step(3)
 	return body.pos.x - before
+
+
+func _drop_dash() -> void:
+	var rules := Arena.Rules.new()
+	rules.climb = false
+	arena = Arena.new(70, 4, rules)
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		arena.set_world(world)
+		for away: int in [-1, 1]:
+			for delay: int in [0, 1, 6]:
+				body = Fighter.new(0, 0, _face(away), arena)
+				seat = Controls.Seat.new()
+				seat.button(Controls.DROP, true)
+				_step(delay)
+				seat.button(Controls.LEFT if away > 0 else Controls.RIGHT, true)
+				seat.button(Controls.DODGE, true)
+				var start := body.pos
+				var action := _step(1)
+				var direction := -away if delay == 6 else away
+				if action != Fighter.Move.DASH or (body.pos.x - start.x) * direction < 10 or body.wall:
+					_fail("Dash must escape the post until clear, then follow steering: drop +%d from %s" % [delay, start])
+					return
 
 
 func _step(ticks: int) -> Fighter.Move:
