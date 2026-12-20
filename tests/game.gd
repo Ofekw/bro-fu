@@ -3,6 +3,9 @@ extends SceneTree
 const Main = preload("res://game/main.gd")
 const Series = preload("res://game/series.gd")
 const Controls = preload("res://game/controls.gd")
+const Settings = preload("res://game/settings.gd")
+const Bindings = preload("res://game/bindings.gd")
+const Hud = preload("res://game/hud.gd")
 
 var game: Main
 var failures := 0
@@ -17,6 +20,7 @@ func _fresh_game(path := "") -> void:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
 	game.settings_path = path
+	game.controls_path = _controls_file(path)
 	root.add_child(game)
 	game.set_physics_process(false)
 
@@ -35,6 +39,22 @@ func _run() -> void:
 	_close_fan()
 	_house_rules()
 	_mode_recall()
+	_custom_controls()
+	_pause_controls()
+	_controls_storage()
+	_seat_controls()
+	_shuffle_controls()
+	_late_join_controls()
+	_break_ownership()
+	_open_breaks()
+	_bind_warnings()
+	_keycap_clicks_hold_nothing()
+	_focus_keeps_break_owner()
+	_failed_save_applies_nothing()
+	_keyboard_join_carries_movement()
+	_locked_editor_owner()
+	_capture_click_moves()
+	_unbound_and_double_notices()
 	_inverted_match()
 	_aim_and_fire()
 	_off_axis()
@@ -50,6 +70,7 @@ func _run() -> void:
 	_key(KEY_ENTER)
 	if game.series == null or game.series.mode != Series.Mode.SLAYER:
 		_fail("The mixed lobby must launch the selected mode")
+		_remove_controls_files()
 		quit(1)
 		return
 	var first := game.series
@@ -98,7 +119,19 @@ func _run() -> void:
 	_cpu_dry_contest()
 	_pause_guard()
 	_fresh_cpus()
+	_remove_controls_files()
 	quit(failures)
+
+
+func _controls_file(path: String) -> String:
+	# Each test preset gets its own controls file beside it, never the player's.
+	return "" if path.is_empty() else path.get_basename() + "-controls.cfg"
+
+
+func _remove_controls_files() -> void:
+	for name: String in DirAccess.get_files_at("user://"):
+		if name.begins_with("test-") and name.ends_with("-controls.cfg"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + name))
 
 
 func _quick_start() -> void:
@@ -252,7 +285,7 @@ func _mouse_setup() -> void:
 		_fail("Mouse controls must select a mode, join, add a CPU and open the editor")
 		return
 	_click(Vector2(513, 198))
-	_click(Vector2(852, 147)) # World
+	_click(Vector2(729, 147)) # World
 	_click(Vector2(724, 198)) # Pool off
 	_click(Vector2(510, 634)) # Arm reset, do not reset
 	_click(Vector2(1000, 634))
@@ -326,7 +359,8 @@ func _mode_recall() -> void:
 	if game.mode != Series.Mode.DESK or game.rules.ammo != 3:
 		_fail("Changing mode must survive restart without losing older rules")
 	_key(KEY_O)
-	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Roofs
 	_key(KEY_UP)
 	_key(KEY_LEFT)
 	_pad(5, JOY_BUTTON_START)
@@ -338,6 +372,803 @@ func _mode_recall() -> void:
 		_fail("The next launch must use the chosen job and still skyline, not revert to elimination")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test mode")
+
+
+func _custom_controls() -> void:
+	var path := "user://test-controls-%d.cfg" % OS.get_process_id()
+	_fresh_game(path)
+	_key(KEY_O)
+	_key(KEY_Q) # Controls, the last tab
+	var screen := game.settings
+	if not screen or screen.page != Settings.Page.CONTROLS:
+		_fail("Q from the first page must reach the Controls tab")
+		return
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	if game.settings:
+		_fail("Outside edit mode, Enter must still save and close the editor")
+		return
+	_key(KEY_O)
+	_key(KEY_Q)
+	screen = game.settings
+	_key(KEY_SPACE) # Edit mode
+	_key(KEY_DOWN)
+	_key(KEY_DOWN) # Jump
+	_key(KEY_ENTER) # Listen on the first keyboard slot
+	_key(KEY_ENTER) # Reserved: keep listening
+	if not screen.listening or screen.binding(2, 0) != KEY_W:
+		_fail("A reserved key must not bind or end listening")
+	_key(KEY_UP)
+	if screen.listening or screen.binding(2, 0) != KEY_UP or screen.binding(3, 0) != KEY_S:
+		_fail("The next key press must replace only the selected slot")
+	_key(KEY_ESCAPE) # Out of edit mode to reach the player picker
+	_key(KEY_RIGHT) # P2, who will play on pad 4
+	_key(KEY_SPACE)
+	if screen.seat != 1 or screen.binding(2, 0) != KEY_W:
+		_fail("Right outside edit mode must show P2's own layout")
+	for i: int in 3:
+		_key(KEY_RIGHT) # First pad slot
+	_pad(4, JOY_BUTTON_A) # Listen
+	_pad(4, JOY_BUTTON_RIGHT_SHOULDER)
+	if screen.binding(2, 3) != JOY_BUTTON_RIGHT_SHOULDER:
+		_fail("Pad A must listen and the next pad press must bind")
+	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
+	if game.settings != screen or screen.listening or screen.binding(2, 3) != JOY_BUTTON_RIGHT_SHOULDER:
+		_fail("Esc while listening must cancel only the capture")
+	_key(KEY_ESCAPE)
+	if game.settings != screen or screen.editing:
+		_fail("Esc in edit mode must leave edit mode, not the editor")
+	_key(KEY_ENTER)
+	if game.settings or not FileAccess.file_exists(_controls_file(path)):
+		_fail("Enter after editing must save the new controls")
+		return
+	_fresh_game(path)
+	_key(KEY_TAB) # A mode change rewrites the preset
+	_fresh_game(path)
+	var table := game.controls.seats[0].layout
+	if table.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or table.bits(Bindings.Side.DESK, KEY_W):
+		_fail("A saved keyboard binding must survive a restart and a mode change")
+	table = game.controls.seats[1].layout
+	if table.bits(Bindings.Side.PAD, JOY_BUTTON_RIGHT_SHOULDER) != Controls.JUMP or table.bits(Bindings.Side.PAD, JOY_BUTTON_A):
+		_fail("A saved pad binding must survive a restart and a mode change")
+	if not table.bits(Bindings.Side.DESK, KEY_W) or not game.controls.seats[0].layout.bits(Bindings.Side.PAD, JOY_BUTTON_A):
+		_fail("Each player's edits must stay in their own layout")
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A) # Menu Join stays on A
+	_key(KEY_ENTER)
+	_ticks(68)
+	if not game.series or game.series.fighters.size() != 2:
+		_fail("Fixed menu keys must still join and start after rebinding")
+		return
+	var hero := game.series.fighters[0]
+	var mate := game.series.fighters[1]
+	_press(KEY_W, true)
+	_pad_press(4, JOY_BUTTON_A, true)
+	_ticks(1)
+	if game.controls.seats[0].held or game.controls.seats[1].held:
+		_fail("Replaced inputs must stop jumping in play")
+	_press(KEY_W, false)
+	_pad_press(4, JOY_BUTTON_A, false)
+	_press(KEY_UP, true)
+	_pad_press(4, JOY_BUTTON_RIGHT_SHOULDER, true)
+	_ticks(1)
+	if hero.velocity.y * hero.down >= 0 or mate.velocity.y * mate.down >= 0:
+		_fail("New jump bindings must lift both fighters")
+	_press(KEY_UP, false)
+	_pad_press(4, JOY_BUTTON_RIGHT_SHOULDER, false)
+
+	# Mouse: click a slot to listen, click away to back out, click it again to bind,
+	# any other button binds anywhere, right-click clears, then cancel it all.
+	_fresh_game(path)
+	_key(KEY_F) # Seated, so the cancel below keeps P1
+	_key(KEY_O)
+	_click(Settings.tab_rect(Settings.Page.CONTROLS).get_center())
+	screen = game.settings
+	_click(Settings.cell_rect(5, 2).get_center()) # Dash, third keyboard slot
+	if not screen or not screen.listening or not screen.editing:
+		_fail("Clicking a slot must open it for a new input")
+		return
+	_click(Settings.SAVE.get_center()) # Away from the slot
+	if game.settings != screen or screen.listening or screen.editing or screen.binding(5, 2) != KEY_G:
+		_fail("A left click away from the slot must cancel and return to view mode")
+	if screen.binding(4, 0) != Bindings.MOUSE | MOUSE_BUTTON_LEFT:
+		_fail("Backing out must not move the left button off Shoot")
+	_click(Settings.cell_rect(5, 2).get_center())
+	_click(Settings.cell_rect(5, 2).get_center())
+	if screen.listening or screen.editing or screen.binding(5, 2) != Bindings.MOUSE | MOUSE_BUTTON_LEFT or screen.binding(4, 0) != Bindings.NONE:
+		_fail("Clicking the slot again must bind the left button, move it off Shoot and leave edit mode")
+	_click(Settings.cell_rect(1, 1).get_center()) # Move Right, second keyboard slot
+	_click(Vector2(640, 500), MOUSE_BUTTON_RIGHT)
+	if screen.listening or screen.binding(1, 1) != Bindings.MOUSE | MOUSE_BUTTON_RIGHT:
+		_fail("Any other mouse button must bind wherever it is clicked")
+	_click(Settings.cell_rect(1, 3).get_center()) # Move Right, first pad slot
+	_click(Settings.cell_rect(1, 3).get_center())
+	if screen.listening or screen.binding(1, 3) != JOY_BUTTON_DPAD_RIGHT:
+		_fail("A click must cancel a pad capture, even on its own slot")
+	_click(Settings.cell_rect(5, 0).get_center(), MOUSE_BUTTON_RIGHT)
+	if screen.listening or screen.binding(5, 0) != Bindings.NONE:
+		_fail("Right-clicking a slot must clear it")
+	_click(Settings.CANCEL.get_center()) # Done
+	if game.settings != screen or screen.editing:
+		_fail("In edit mode the Esc keycap must read and act as Done")
+	_click(Settings.CANCEL.get_center())
+	table = game.controls.seats[0].layout
+	if game.settings or table.bits(Bindings.Side.DESK, Bindings.MOUSE | MOUSE_BUTTON_LEFT) != Controls.ATTACK:
+		_fail("Cancel must discard unsaved bindings")
+	if table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
+		_fail("Cancel must keep the cleared slot's old key")
+
+	# Pad: Back cancels, B binds like any button, Start is reserved while listening
+	# and saves straight from edit mode.
+	_pad(4, JOY_BUTTON_LEFT_SHOULDER)
+	_pad(4, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+	screen = game.settings
+	_pad(4, JOY_BUTTON_Y) # Edit mode
+	_pad(4, JOY_BUTTON_DPAD_DOWN) # Move Right
+	for i: int in 4:
+		_pad(4, JOY_BUTTON_DPAD_RIGHT) # Second pad slot
+	_pad(4, JOY_BUTTON_A)
+	_pad(4, JOY_BUTTON_BACK)
+	if not screen or screen.listening or not screen.editing or screen.binding(1, 4) != Bindings.NONE:
+		_fail("Pad Back must cancel a capture and stay in edit mode")
+		return
+	_pad(4, JOY_BUTTON_A)
+	_pad(4, JOY_BUTTON_START)
+	if not screen.listening or game.settings != screen:
+		_fail("Start while listening must be refused, not saved or bound")
+	_pad(4, JOY_BUTTON_B)
+	if screen.listening or screen.binding(1, 4) != JOY_BUTTON_B or screen.binding(5, 3) != Bindings.NONE:
+		_fail("Pad B must bind like any other button and move off Dash")
+	_pad(4, JOY_BUTTON_START)
+	table = game.controls.seats[1].layout
+	if game.settings or table.bits(Bindings.Side.PAD, JOY_BUTTON_B) != Controls.RIGHT:
+		_fail("Start in edit mode must save and close")
+
+	# Reset on another page keeps controls; reset on Controls restores only them.
+	_key(KEY_O)
+	_key(KEY_LEFT) # Four shots
+	_key(KEY_R)
+	_key(KEY_R)
+	_key(KEY_LEFT)
+	_key(KEY_Q)
+	if game.settings.bindings.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP:
+		_fail("Resetting the house rules must keep custom controls")
+	_key(KEY_R)
+	_key(KEY_R)
+	_key(KEY_ENTER)
+	_fresh_game(path)
+	if not game.controls.seats[0].layout.matches(Bindings.new()) or game.rules.ammo != 4:
+		_fail("Resetting controls must restore default bindings and keep the house rules")
+	if game.controls.seats[1].layout.bits(Bindings.Side.PAD, JOY_BUTTON_B) != Controls.RIGHT:
+		_fail("Resetting P1's controls must leave P2's layout alone")
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+		_fail("Could not remove test controls")
+
+
+func _pause_controls() -> void:
+	var path := "user://test-pause-controls-%d.cfg" % OS.get_process_id()
+	_fresh_game(path)
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var bout := game.series
+	var hero := bout.fighters[0]
+	_press(KEY_D, true) # Still held when the break starts
+	_ticks(2)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_O)
+	var screen := game.settings
+	if not screen or not screen.locked or screen.page != Settings.Page.CONTROLS:
+		_fail("O in pause must open the controls editor on its own")
+		return
+	_key(KEY_TAB)
+	_key(KEY_Q)
+	_click(Settings.tab_rect(Settings.Page.MATCH).get_center())
+	if screen.page != Settings.Page.CONTROLS:
+		_fail("House rule tabs must stay locked mid-series")
+	_key(KEY_SPACE)
+	_key(KEY_DOWN)
+	_key(KEY_DOWN) # Jump
+	_key(KEY_ENTER)
+	_key(KEY_UP)
+	_key(KEY_ESCAPE) # Done
+	_key(KEY_ENTER) # Save
+	if game.controls.seats[0].held:
+		_fail("Saving new controls must drop holds from the old table")
+	_press(KEY_D, false)
+	if game.settings or not game.paused or game.series != bout:
+		_fail("Saving controls must return to the same paused series")
+		return
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or not FileAccess.file_exists(_controls_file(path)):
+		_fail("Controls saved from pause must apply and persist")
+	if FileAccess.file_exists(path):
+		_fail("A save from pause must not write the house rules")
+	_click(Hud.PAUSE_CONTROLS.get_center())
+	if not game.settings or not game.settings.locked:
+		_fail("Clicking the pause Controls key must open the editor")
+	_key(KEY_ESCAPE)
+	_pad(4, JOY_BUTTON_LEFT_SHOULDER)
+	if not game.settings:
+		_fail("Pad LB in pause must open the controls editor")
+	_pad(4, JOY_BUTTON_B)
+	if game.settings or not game.paused:
+		_fail("Cancel must return to the pause screen")
+	_key(KEY_ENTER) # Resume
+	_ticks(2)
+	_press(KEY_UP, true)
+	_ticks(1)
+	if hero.velocity.y * hero.down >= 0:
+		_fail("A jump key saved mid-series must work on resume")
+	_press(KEY_UP, false)
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(_controls_file(path))) != OK:
+		_fail("Could not remove test pause controls")
+
+
+func _controls_storage() -> void:
+	var path := "user://test-storage-%d.cfg" % OS.get_process_id()
+	var keys := _controls_file(path)
+	# A rejected house rules file survives a controls save from pause byte for byte.
+	var broken := ConfigFile.new()
+	broken.set_value("rules", "ammo", 99)
+	broken.save(path)
+	var before := FileAccess.get_file_as_bytes(path)
+	_fresh_game(path)
+	game.next_seed = 108
+	_key(KEY_F)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_key(KEY_O)
+	_key(KEY_SPACE)
+	_key(KEY_DOWN)
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_key(KEY_UP)
+	_key(KEY_ESCAPE)
+	_key(KEY_ENTER)
+	if FileAccess.get_file_as_bytes(path) != before or not FileAccess.file_exists(keys):
+		_fail("A pause save must write only the controls file, even beside a rejected preset")
+
+	# Mode changes write only the house rules.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_fresh_game(path)
+	_key(KEY_TAB)
+	if not FileAccess.file_exists(path) or FileAccess.file_exists(keys):
+		_fail("A mode change must not create a controls file")
+
+	# An unreadable controls file falls back to defaults and leaves the house rules alone.
+	var rules := ConfigFile.new()
+	rules.set_value("rules", "ammo", 3)
+	rules.save(path)
+	var garbage := FileAccess.open(keys, FileAccess.WRITE)
+	garbage.store_string("[[[ not a config")
+	garbage.close()
+	_fresh_game(path)
+	if game.rules.ammo != 3 or not game.controls.seats[0].layout.matches(Bindings.new()):
+		_fail("A broken controls file must not cost the house rules or leave odd bindings")
+	if game.notice != "BAD CONTROLS FILE / USING DEFAULTS":
+		_fail("A broken controls file needs its own notice, got '%s'" % game.notice)
+
+	# One bad row only resets itself.
+	var layouts := game.controls.layouts()
+	layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	Controls.save_layouts(keys, layouts)
+	var tampered := ConfigFile.new()
+	tampered.load(keys)
+	tampered.set_value("p1", "dash_keys", "oops")
+	tampered.save(keys)
+	_fresh_game(path)
+	var table := game.controls.seats[0].layout
+	if table.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or table.bits(Bindings.Side.DESK, KEY_SPACE) != Controls.DODGE:
+		_fail("A bad row must fall back alone and keep the rest of the file")
+	if game.notice != "SOME CONTROLS REPAIRED" or game.rules.ammo != 3:
+		_fail("A repaired controls file must say so and keep the house rules")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _seat_controls() -> void:
+	# In the lobby the editor opens on the opener's seat, joining them first if needed.
+	_fresh_game()
+	_pad(4, JOY_BUTTON_A)
+	_pad(5, JOY_BUTTON_A)
+	_key(KEY_O)
+	var screen := game.settings
+	if not screen or game.controls.seat_of(Controls.WASD) != 2 or screen.seat != 2:
+		_fail("Opening Settings unseated must join like F and edit that new seat")
+		return
+	_key(KEY_ESCAPE)
+	if game.settings or game.controls.seat_of(Controls.WASD) != -1 or game.controls.lineup() != [0, 1]:
+		_fail("Cancelling must hand back the seat that opening Settings took")
+	if game.controls.cursor != 2:
+		_fail("Cancelling must put the selection back where it was")
+	_key(KEY_O)
+	_key(KEY_ENTER)
+	if game.settings or game.controls.seat_of(Controls.WASD) != 2:
+		_fail("Saving must keep the player who joined by opening Settings")
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
+	screen = game.settings
+	if not screen or screen.seat != 1 or game.controls.seat_of(5) != 1:
+		_fail("A seated pad must open on its own layout")
+		return
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+	_pad(5, JOY_BUTTON_DPAD_RIGHT)
+	_key(KEY_LEFT)
+	_key(KEY_LEFT)
+	if screen.seat != 0:
+		_fail("Left and Right must step through the players in the lobby")
+	_click(Settings.seat_rect().position + Vector2(20, 16))
+	if screen.seat != 3:
+		_fail("The picker's left half must step back, wrapping to P4")
+	_click(Settings.seat_rect().end - Vector2(20, 16))
+	if screen.seat != 0:
+		_fail("The picker's right half must step forward")
+	screen.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_RIGHT)
+	_key(KEY_R)
+	_key(KEY_R)
+	_key(KEY_ESCAPE)
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+		_fail("Cancel must discard edits to every player, not just the one shown")
+
+	# A full lobby has nowhere to join, so the editor opens on the selected card.
+	_pad(6, JOY_BUTTON_A)
+	_pad(7, JOY_BUTTON_LEFT_SHOULDER)
+	screen = game.settings
+	if not screen or game.controls.seat_of(7) != -1 or screen.seat != game.controls.cursor:
+		_fail("With every seat taken, Settings must open on the selected card without joining")
+	_key(KEY_ESCAPE)
+
+	# Opening Settings never takes a CPU; that stays a deliberate Join.
+	_fresh_game()
+	_pad(4, JOY_BUTTON_A)
+	for i: int in 3:
+		_key(KEY_C)
+	_pad(4, JOY_BUTTON_DPAD_RIGHT) # A CPU card
+	var cpu_card := game.controls.cursor
+	_key(KEY_O)
+	if not game.settings or game.controls.seat_of(Controls.WASD) != -1:
+		_fail("Opening Settings must not take over a CPU")
+		return
+	if game.settings.seat != cpu_card or game.notice != "NO OPEN SEAT  /  F OR PAD A TAKES A CPU":
+		_fail("With only CPU seats open, say how to take one, got '%s'" % game.notice)
+	_key(KEY_ESCAPE)
+	for seat: int in [1, 2, 3]:
+		if game.controls.seats[seat].source != Controls.CPU:
+			_fail("Cancelling must leave the CPUs in place")
+
+
+func _shuffle_controls() -> void:
+	# A team shuffle carries each layout with its player and saves the file at once.
+	var path := "user://test-shuffle-%d.cfg" % OS.get_process_id()
+	var keys := _controls_file(path)
+	_fresh_game(path)
+	_key(KEY_F)
+	for pad: int in [4, 5, 6]:
+		_pad(pad, JOY_BUTTON_A)
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls
+	_pad(5, JOY_BUTTON_Y) # Edit
+	_pad(5, JOY_BUTTON_DPAD_DOWN)
+	_pad(5, JOY_BUTTON_DPAD_DOWN) # Jump
+	for i: int in 3:
+		_pad(5, JOY_BUTTON_DPAD_RIGHT) # First pad slot
+	_pad(5, JOY_BUTTON_A)
+	_pad(5, JOY_BUTTON_Y) # Y jumps for P3
+	_pad(5, JOY_BUTTON_START) # Save
+	var mine := game.controls.layout_of(5)
+	if game.settings or game.controls.seat_of(5) != 2 or not mine or mine.bits(Bindings.Side.PAD, JOY_BUTTON_Y) != Controls.JUMP:
+		_fail("Pad 5 must save its own jump on Y as P3")
+		return
+	_key(KEY_T)
+	var seat := game.controls.seat_of(5)
+	if seat == 2 or game.controls.layout_of(5) != mine:
+		_fail("The shuffle must move pad 5 and its layout together")
+	var saved := Controls.load_layouts(keys)
+	if saved.size() != 4 or not saved[seat].matches(mine) or saved[2].bits(Bindings.Side.PAD, JOY_BUTTON_Y):
+		_fail("The shuffle must save each layout under its new seat straight away")
+
+	# A controls file the game refused stays untouched until a Settings save.
+	var garbage := FileAccess.open(keys, FileAccess.WRITE)
+	garbage.store_string("[[[ not a config")
+	garbage.close()
+	var before := FileAccess.get_file_as_bytes(keys)
+	_fresh_game(path)
+	_key(KEY_F)
+	for pad: int in [4, 5, 6]:
+		_pad(pad, JOY_BUTTON_A)
+	game.controls.seats[1].layout.bind(Bindings.Side.PAD, 2, 0, JOY_BUTTON_Y)
+	_key(KEY_T)
+	if FileAccess.get_file_as_bytes(keys) != before:
+		_fail("A shuffle must not overwrite a controls file that failed to load")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _late_join_controls() -> void:
+	# Mid-series the editor belongs to its opener's seat. A late joiner takes a CPU in
+	# pause and then edits their own layout; a pad back under a new id does the same.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+	if game.settings or game.notice != "TAKE A SEAT TO REBIND":
+		_fail("An unseated pad in pause must be told to take a seat, not open the editor")
+	_pad(9, JOY_BUTTON_DPAD_RIGHT) # Select the CPU
+	_pad(9, JOY_BUTTON_A)
+	if game.controls.seat_of(9) != 1:
+		_fail("A new pad must be able to take the CPU fighter in pause")
+		return
+	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+	var screen := game.settings
+	if not screen or not screen.locked or screen.seat != 1:
+		_fail("The late joiner's editor must open locked on their own seat")
+		return
+	_pad(9, JOY_BUTTON_DPAD_LEFT)
+	if screen.seat != 1 or screen.message.is_empty():
+		_fail("The picker must stay on the opener's seat mid-series")
+	_pad(9, JOY_BUTTON_Y)
+	_pad(9, JOY_BUTTON_DPAD_DOWN)
+	_pad(9, JOY_BUTTON_DPAD_DOWN)
+	for i: int in 3:
+		_pad(9, JOY_BUTTON_DPAD_RIGHT)
+	_pad(9, JOY_BUTTON_A)
+	_pad(9, JOY_BUTTON_RIGHT_SHOULDER)
+	_pad(9, JOY_BUTTON_START)
+	if game.settings or game.controls.seats[1].layout.bits(Bindings.Side.PAD, JOY_BUTTON_RIGHT_SHOULDER) != Controls.JUMP:
+		_fail("The late joiner's new jump must save into their seat")
+	if not game.controls.seats[0].layout.matches(Bindings.new()):
+		_fail("A late joiner's edit must leave P1's layout alone")
+	var mine := game.controls.seats[1].layout
+	game._pad_changed(9, false)
+	if not game.paused or game.controls.seats[1].source != Controls.CPU:
+		_fail("A lost pad must hand its fighter to the CPU")
+	_pad(13, JOY_BUTTON_A)
+	if game.controls.seat_of(13) != 1 or game.controls.layout_of(13) != mine:
+		_fail("A pad back under a new id must take its old seat and layout")
+	_pad(13, JOY_BUTTON_LEFT_SHOULDER)
+	if not game.settings or game.settings.seat != 1:
+		_fail("The returning player must be able to edit their own layout")
+	_pad(13, JOY_BUTTON_B) # Their editor, so they close it
+	if game.controls.guide_seat() != 1:
+		_fail("The pause guide must show the player who just used the editor")
+	_key(KEY_D)
+	if game.controls.guide_seat() != 0:
+		_fail("A key from the keyboard player must bring back their guide")
+	_key(KEY_ENTER) # Resume
+	_ticks(30)
+	_pad(13, JOY_BUTTON_START)
+	if not game.paused or game.controls.guide_seat() != 1:
+		_fail("The pause guide must show the player who paused")
+
+
+func _break_ownership() -> void:
+	# The player who calls a break runs it; the others can still look after themselves.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	var notice := game.notice
+	_pad(9, JOY_BUTTON_START)
+	_pad(9, JOY_BUTTON_BACK)
+	if game.paused or game.notice != notice:
+		_fail("A controller without a fighter must be ignored, silently, mid-match")
+	_pad(4, JOY_BUTTON_START)
+	if not game.paused or game.pause_owner != 4:
+		_fail("A seated pad must call its own break")
+		return
+	_ticks(30)
+	_key(KEY_ENTER)
+	if not game.paused or game.notice != "ONLY P2 CAN RESUME":
+		_fail("Only the player who paused may resume, got '%s'" % game.notice)
+	_key(KEY_ESCAPE)
+	if not game.paused or not game.series or game.notice != "ONLY P2 CAN END THE SHIFT":
+		_fail("Only the player who paused may end the shift")
+	_click(Hud.KEYPAD[KEY_ENTER].get_center())
+	_click(Hud.KEYPAD[KEY_ESCAPE].get_center())
+	if not game.paused or not game.series:
+		_fail("Clicks are the keyboard player's, so they can't run P2's break either")
+	_key(KEY_O)
+	if not game.settings or game.settings.seat != 0:
+		_fail("Any seated player may open their own controls in another's break")
+	_key(KEY_ESCAPE)
+	_pad(9, JOY_BUTTON_DPAD_RIGHT)
+	_pad(9, JOY_BUTTON_DPAD_RIGHT) # The CPU in P3
+	_pad(9, JOY_BUTTON_A)
+	if game.controls.seat_of(9) != 2:
+		_fail("Anyone may take a CPU fighter during someone else's break")
+	_key(KEY_G)
+	if game.controls.seats[0].source != Controls.CPU or game.pause_owner != 4:
+		_fail("Others may yield their own fighter without taking over the break")
+	_pad(4, JOY_BUTTON_START)
+	if game.paused:
+		_fail("The player who paused must be able to resume")
+
+	# When the owner yields, the break opens to everyone.
+	_ticks(30)
+	_pad(4, JOY_BUTTON_START)
+	_ticks(30)
+	_pad(4, JOY_BUTTON_B)
+	if game.pause_owner != Controls.EMPTY:
+		_fail("The owner yielding must open the break")
+	_pad(9, JOY_BUTTON_START)
+	if game.paused:
+		_fail("Anyone seated may resume an open break")
+
+	# When the owner's pad is lost, the break opens without a second pause.
+	_ticks(30)
+	_pad(9, JOY_BUTTON_START)
+	game._pad_changed(9, false)
+	if not game.paused or game.pause_owner != Controls.EMPTY:
+		_fail("Losing the owner's pad must open the break")
+	_key(KEY_F) # The keyboard retakes its old fighter
+	_ticks(12) # Past the Start guard
+	_key(KEY_ENTER)
+	if game.paused:
+		_fail("Any player may resume once the owner's pad is gone")
+
+
+func _open_breaks() -> void:
+	# A break from a lost pad is open, and a pad back under its old id may pause.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	game._pad_changed(4, false)
+	if not game.paused or game.pause_owner != Controls.EMPTY:
+		_fail("A break from a lost pad must be open")
+	_key(KEY_ENTER)
+	_ticks(30)
+	_pad(4, JOY_BUTTON_START)
+	if not game.paused or game.pause_owner != 4:
+		_fail("A pad whose fighter waits for it may call a break")
+	_pad(4, JOY_BUTTON_A)
+	_ticks(12)
+	_pad(4, JOY_BUTTON_START)
+	if game.paused or game.controls.seat_of(4) != 1:
+		_fail("The returning pad must retake its fighter and resume its own break")
+
+	# With every human yielded, anyone may stop the match, and that device runs the break.
+	_ticks(30)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_G)
+	_pad(4, JOY_BUTTON_B)
+	_key(KEY_ENTER)
+	if game.paused or not game.controls.humans().is_empty():
+		_fail("Expected an all-CPU match after both players yield")
+		return
+	_ticks(30)
+	_pad(11, JOY_BUTTON_START)
+	if not game.paused or game.pause_owner != 11:
+		_fail("With no humans seated, any device must be able to pause")
+	_ticks(12)
+	_key(KEY_ENTER)
+	if not game.paused or game.notice != "ONLY THAT PAD CAN RESUME":
+		_fail("The device that paused an all-CPU match runs that break, got '%s'" % game.notice)
+	_pad(11, JOY_BUTTON_START)
+	if game.paused:
+		_fail("The device that paused an all-CPU match must be able to resume")
+
+
+func _bind_warnings() -> void:
+	# Binding a fixed menu input warns about its menu job; unknown pad buttons say why.
+	_fresh_game()
+	_key(KEY_O)
+	_key(KEY_Q) # Controls
+	var screen := game.settings
+	_key(KEY_SPACE)
+	_key(KEY_DOWN)
+	_key(KEY_DOWN) # Jump
+	_key(KEY_ENTER)
+	_key(KEY_G)
+	if screen.binding(2, 0) != KEY_G or screen.message != "G MOVED FROM DASH TO JUMP / ALSO LEAVES OR YIELDS IN MENUS":
+		_fail("Binding G must still work and warn that G leaves in menus, got '%s'" % screen.message)
+	_key(KEY_ENTER)
+	_key(KEY_J)
+	if screen.message != "J NOW JUMP":
+		_fail("A key with no menu job must not warn, got '%s'" % screen.message)
+	for i: int in 3:
+		_key(KEY_RIGHT) # First pad slot
+	_key(KEY_ENTER)
+	_pad(4, JOY_BUTTON_Y)
+	if screen.message != "Y NOW JUMP / ALSO CHANGES MODE IN MENUS":
+		_fail("Binding pad Y must warn that it changes the mode, got '%s'" % screen.message)
+	_key(KEY_ENTER)
+	_pad(4, 40 as JoyButton)
+	if not screen.listening or screen.message != "BUTTON 40 IS NOT SUPPORTED":
+		_fail("An unknown pad button must be refused as not supported, got '%s'" % screen.message)
+	_pad(4, JOY_BUTTON_BACK)
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+
+
+func _layouts_with(side: int, row: int, input: int) -> Array[Bindings]:
+	var layouts := game.controls.layouts()
+	for layout: Bindings in layouts:
+		layout.bind(side, row, 0, input)
+	return layouts
+
+
+func _keycap_clicks_hold_nothing() -> void:
+	# A click on an on-screen key never sends a release, so it must not hold a binding.
+	_fresh_game()
+	game.next_seed = 108
+	game.controls.rebind(_layouts_with(Bindings.Side.DESK, 0, KEY_G)) # G is Move Left
+	_click(Hud.KEYPAD[KEY_G].get_center()) # Unseated: nothing to leave
+	_key(KEY_F)
+	if game.controls.seats[0].source != Controls.WASD or game.controls.seats[0].held:
+		_fail("A clicked G keycap must not carry G as held movement into a seat")
+	_key(KEY_C)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_click(Hud.KEYPAD[KEY_G].get_center()) # Hidden during the guard
+	if game.controls.seats[0].source != Controls.WASD:
+		_fail("A hidden Yield keycap must not take a click")
+	_ticks(30)
+	_key(KEY_ENTER)
+	_ticks(2)
+	if game.paused or game.controls.seats[0].held:
+		_fail("Resuming after a keycap click must leave nothing held, held=%d" % game.controls.seats[0].held)
+
+
+func _focus_keeps_break_owner() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_pad(4, JOY_BUTTON_START)
+	game._notification(Main.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if not game.paused or game.pause_owner != 4:
+		_fail("Losing focus during a break must keep its owner, got %d" % game.pause_owner)
+	_ticks(30)
+	_key(KEY_ENTER)
+	if not game.paused:
+		_fail("After a focus loss, only the owner may still resume")
+
+
+func _failed_save_applies_nothing() -> void:
+	var path := "user://test-failsave-%d.cfg" % OS.get_process_id()
+	# Controls can't be written: nothing is saved or applied, and Cancel undoes it all.
+	_fresh_game(path)
+	game.controls_path = "user://no-such-folder-%d/controls.cfg" % OS.get_process_id()
+	_key(KEY_O)
+	game.settings.draft.ammo = 7
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_ENTER)
+	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or game.rules.ammo == 7 or FileAccess.file_exists(path):
+		_fail("A failed controls save must not save or apply the house rules")
+	_key(KEY_ESCAPE)
+	if game.settings or game.rules.ammo == 7 or game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+		_fail("Cancelling a failed save must leave rules and controls as they were")
+
+	# House rules can't be written: the controls file goes back to what was live.
+	_fresh_game("user://no-such-folder-%d/rules.cfg" % OS.get_process_id())
+	game.controls_path = _controls_file(path)
+	_key(KEY_O)
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_ENTER)
+	var on_disk := Controls.load_layouts(game.controls_path)
+	if game.notice != "SAVE FAILED / RETRY OR CANCEL" or on_disk.is_empty() or not on_disk[0].matches(Bindings.new()):
+		_fail("A failed rules save must put the old controls back on disk")
+	if game.controls.seats[0].layout.bits(Bindings.Side.DESK, KEY_UP):
+		_fail("A failed rules save must not apply the new controls")
+	_key(KEY_ESCAPE)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_controls_file(path)))
+
+
+func _keyboard_join_carries_movement() -> void:
+	_fresh_game()
+	_press(KEY_D, true)
+	_key(KEY_F)
+	var seat := game.controls.seat_of(Controls.WASD)
+	if seat < 0 or game.controls.seats[seat].held != Controls.RIGHT:
+		_fail("Movement held on the keyboard while joining must carry into the seat")
+	_press(KEY_D, false)
+	if game.controls.seats[seat].held:
+		_fail("Letting go of carried keyboard movement must stop it")
+
+
+func _locked_editor_owner() -> void:
+	# Mid-series an editor belongs to whoever opened it; other devices can't steer it.
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(68)
+	_pad(4, JOY_BUTTON_START)
+	_ticks(30)
+	_key(KEY_O)
+	var screen := game.settings
+	if not screen or screen.owner_device != Controls.WASD:
+		_fail("The keyboard must own the editor it opened in pause")
+		return
+	_pad(4, JOY_BUTTON_Y)
+	_pad(4, JOY_BUTTON_A)
+	_pad(4, JOY_BUTTON_RIGHT_SHOULDER)
+	_pad(4, JOY_BUTTON_START)
+	if game.settings != screen or screen.editing or screen.listening:
+		_fail("Another player's pad must not steer, fill or save someone's editor")
+	_key(KEY_SPACE)
+	_key(KEY_ENTER)
+	_pad(4, JOY_BUTTON_Y)
+	if not screen.listening or screen.bindings.code(Bindings.Side.DESK, 0, 0) != KEY_A:
+		_fail("Another player's press must not land in an open capture")
+	_key(KEY_J)
+	if screen.bindings.code(Bindings.Side.DESK, 0, 0) != KEY_J:
+		_fail("The opener must still bind as usual")
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	if game.settings:
+		_fail("The opener must be able to close the editor")
+	_pad(4, JOY_BUTTON_LEFT_SHOULDER)
+	if not game.settings or game.settings.owner_device != 4:
+		_fail("A pad opens an editor it owns")
+		return
+	game._pad_changed(4, false)
+	if game.settings:
+		_fail("An editor whose owner's pad is lost must close, or nobody could")
+
+
+func _capture_click_moves() -> void:
+	_fresh_game()
+	_key(KEY_O)
+	_key(KEY_Q) # Controls
+	var screen := game.settings
+	_click(Settings.cell_rect(2, 0).get_center())
+	_click(Settings.cell_rect(4, 1).get_center())
+	if not screen.listening or screen.index != 4 or screen.column != 1:
+		_fail("Clicking another slot during a capture must move the capture there")
+	_click(Vector2(20, 20))
+	if screen.listening:
+		_fail("Clicking off the slots must still cancel a capture")
+	_key(KEY_ESCAPE)
+
+
+func _unbound_and_double_notices() -> void:
+	_fresh_game()
+	_key(KEY_F)
+	_key(KEY_O)
+	game.settings.layouts[0].clear(Bindings.Side.DESK, 2, 0)
+	_key(KEY_ENTER)
+	if game.notice != "SETTINGS SAVED / P1 HAS NO KEY FOR JUMP":
+		_fail("Saving a layout with an action left unbound must say so, got '%s'" % game.notice)
+	_key(KEY_O)
+	_key(KEY_ENTER)
+	if game.notice != "SETTINGS SAVED":
+		_fail("A layout left alone must not be warned about again, got '%s'" % game.notice)
+
+	var path := "user://test-double-%d.cfg" % OS.get_process_id()
+	for file: String in [path, _controls_file(path)]:
+		var garbage := FileAccess.open(file, FileAccess.WRITE)
+		garbage.store_string("[[[ not a config")
+		garbage.close()
+	_fresh_game(path)
+	if game.notice != "BAD SETTINGS AND CONTROLS FILES / USING DEFAULTS":
+		_fail("Two bad files need one notice naming both, got '%s'" % game.notice)
+	for file: String in [path, _controls_file(path)]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 
 func _dash_releases() -> void:
@@ -408,6 +1239,7 @@ func _close_fan() -> void:
 
 func _inverted_match() -> void:
 	_fresh_game()
+	_key(KEY_F) # P1 first: opening Settings seats pad 3 as P2
 	_pad(3, JOY_BUTTON_LEFT_SHOULDER)
 	_key(KEY_TAB)
 	for row: int in 4:
@@ -420,7 +1252,6 @@ func _inverted_match() -> void:
 		_pad(3, JOY_BUTTON_DPAD_DOWN)
 	_key(KEY_RIGHT)
 	_key(KEY_ENTER)
-	_key(KEY_F)
 	for id: int in [3, 8, 9]:
 		_pad(id, JOY_BUTTON_A)
 	game.next_seed = 108
@@ -684,7 +1515,7 @@ func _mixed_seats() -> void:
 		_fail("One keyboard and three CPUs must remain a full match")
 	_key(KEY_ESCAPE)
 	_pad(9, JOY_BUTTON_X)
-	_pad(9, JOY_BUTTON_START)
+	_key(KEY_ENTER) # The keyboard called this break, so it resumes
 	if game.paused or game.controls.seats[1].source != 9 or player != game.series.fighters[1]:
 		_fail("New pad must take over the same fighter from CPU on resume")
 	if player.hp != hp or match_now.scores != score or player.side != 1:
@@ -777,14 +1608,14 @@ func _analog_drop() -> void:
 		_axis(id, JOY_AXIS_LEFT_Y, 0.0)
 		_axis(id, JOY_AXIS_LEFT_X, 0.0)
 	_ticks(1)
-	_key(KEY_ESCAPE)
+	_pad(0, JOY_BUTTON_BACK) # The keyboard has no fighter here, so P1 calls the break
 	_axis(0, JOY_AXIS_LEFT_Y, 0.92)
 	_ticks(24)
 	_pad(1, JOY_BUTTON_B)
 	_axis(8, JOY_AXIS_LEFT_X, -0.58)
 	_axis(8, JOY_AXIS_LEFT_Y, 0.88)
 	_pad(8, JOY_BUTTON_X)
-	_key(KEY_ENTER)
+	_pad(0, JOY_BUTTON_START)
 	_axis(2, JOY_AXIS_LEFT_Y, 0.66)
 	_axis(3, JOY_AXIS_LEFT_Y, 0.71)
 	_pad(3, JOY_BUTTON_DPAD_DOWN)
@@ -941,18 +1772,18 @@ func _cpu_handoff() -> void:
 		if jumps.is_empty() or not player.air_jump:
 			_fail("Expected an actual CPU takeoff")
 			return
-		_key(KEY_ESCAPE)
+		_pad(5, JOY_BUTTON_BACK) # Pad 5 has the only human fighter, so it calls the break
 		if handoff:
 			_key(KEY_F)
 			if seat.source != Controls.WASD:
 				_fail("Expected WASD to take P1 from the CPU")
-			_key(KEY_ENTER)
+			_pad(5, JOY_BUTTON_START)
 			_ticks(1)
 			_key(KEY_ESCAPE)
 		_ticks(24)
 		if handoff:
-			_key(KEY_G)
-		_key(KEY_ENTER)
+			_key(KEY_G) # The keyboard yields its own break, which opens it to pad 5
+		_pad(5, JOY_BUTTON_START)
 		_ticks(3)
 		if seat.source != Controls.CPU or not player.air_jump:
 			_fail("A pause or pilot change must not repeat a CPU jump, handoff=%s" % handoff)
@@ -1235,7 +2066,10 @@ func _pause_guard() -> void:
 			_pad(9, JOY_BUTTON_A)
 			if cause == "disconnect":
 				_pad(0, JOY_BUTTON_X)
-			_key(KEY_ENTER)
+			if cause == "start":
+				_pad(0, JOY_BUTTON_START) # Pad 0's break; a lost pad's break is open
+			else:
+				_key(KEY_ENTER)
 			if game.paused or slots[1].source != 9 or slots[3].source != 0:
 				_fail("Deliberate handoff and reclaim must preserve P2 and P4")
 			_ticks(12)
@@ -1271,10 +2105,10 @@ func _axis(device: int, axis: JoyAxis, value: float) -> void:
 	root.push_input(motion, true)
 
 
-func _click(at: Vector2) -> void:
+func _click(at: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	for down: bool in [true, false]:
 		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
+		click.button_index = button
 		click.position = at
 		click.pressed = down
 		root.push_input(click, true)

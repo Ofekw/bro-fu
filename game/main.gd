@@ -1,5 +1,6 @@
 extends Node2D
 
+const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Field = preload("res://game/field.gd")
@@ -12,6 +13,7 @@ const Sound = preload("res://game/sound.gd")
 
 var controls := Controls.new()
 var settings_path := "user://house-rules.cfg"
+var controls_path := "user://controls.cfg"
 var rules := Rules.new()
 var settings: Settings
 var series: Series
@@ -19,6 +21,8 @@ var mode: Series.Mode:
 	get: return rules.mode
 var next_seed := randi_range(0, 999999)
 var paused := false
+# The device that called the break, or EMPTY when any player may resume or leave.
+var pause_owner := Controls.EMPTY
 var muted := false
 var notice := ""
 var notice_time := 0.0
@@ -28,6 +32,12 @@ var hud: Hud
 var _sound: Sound
 var _start_guard := 0.0
 var _preset_rejected := false
+# Like the preset: only a Settings save may replace a controls file that failed to load.
+var _controls_rejected := false
+var _layouts_moved := false
+# The seat an unseated device took by opening Settings, given back on cancel.
+var _settings_join := -1
+var _settings_cursor := 0
 
 
 func _ready() -> void:
@@ -37,6 +47,19 @@ func _ready() -> void:
 			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
+	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
+		var loaded := Controls.load_layouts(controls_path)
+		if loaded.is_empty():
+			_controls_rejected = true
+			push_warning("Could not read controls: " + controls_path)
+			_note("BAD SETTINGS AND CONTROLS FILES / USING DEFAULTS" if _preset_rejected
+				else "BAD CONTROLS FILE / USING DEFAULTS")
+		else:
+			controls.rebind(loaded)
+			if loaded.any(func(layout: Bindings) -> bool: return layout.repairs > 0):
+				_note("BAD SETTINGS FILE / SOME CONTROLS REPAIRED" if _preset_rejected
+					else "SOME CONTROLS REPAIRED")
+	controls.layouts_moved.connect(func() -> void: _layouts_moved = true)
 	Input.joy_connection_changed.connect(_pad_changed)
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
@@ -60,8 +83,11 @@ func _input(event: InputEvent) -> void:
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		controls.pointer = event.position
 		cue = _menu_click(event.position)
+		controls.note_press(Controls.WASD)
 	else:
 		cue = controls.feed(event, series == null, paused)
+	if _layouts_moved:
+		_save_moved_layouts()
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
 	if cue == Controls.Cue.BACK and controls.leave_guard > 0.0:
@@ -71,12 +97,20 @@ func _input(event: InputEvent) -> void:
 			return
 		if not paused and series.phase == Series.Phase.RESULT and series.clock < Series.RESULT_GUARD:
 			return
-	if _sound and cue != Controls.Cue.NONE:
+	var device := Settings.device_of(event)
+	if _would_pause(cue) and not _may_pause(device):
+		return # A controller with no fighter can't stop the match; it waits for a break to join.
+	if paused and cue in [Controls.Cue.START, Controls.Cue.BACK] and not _runs_break(device):
+		var who := _break_owner_name()
+		_note("ONLY %s CAN RESUME" % who if cue == Controls.Cue.START else "ONLY %s CAN END THE SHIFT" % who)
+		return
+	if paused and cue == Controls.Cue.LEAVE and device == pause_owner:
+		pause_owner = Controls.EMPTY # The owner yielded, so anyone may run the break now.
+	if _sound and cue not in [Controls.Cue.NONE, Controls.Cue.SETTINGS]: # Settings picks its own sound.
 		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
 	match cue:
 		Controls.Cue.SETTINGS:
-			settings = Settings.new(rules)
-			notice_time = 0.0
+			_open_settings(device)
 		Controls.Cue.MODE:
 			_select_mode((int(mode) + 1) % Series.Mode.size() as Series.Mode)
 		Controls.Cue.START:
@@ -85,12 +119,12 @@ func _input(event: InputEvent) -> void:
 				_set_pause(false)
 			elif not series or series.phase == Series.Phase.DONE:
 				if controls.lineup().size() < 2:
-					controls.complete_duel(event.device if event is InputEventJoypadButton else Controls.WASD)
+					controls.complete_duel(device)
 				_start()
 			elif series.phase == Series.Phase.RESULT:
 				series.advance_result()
 			else:
-				_set_pause(true)
+				_set_pause(true, device)
 		Controls.Cue.BACK:
 			_start_guard = 0.0
 			if series and (paused or series.phase == Series.Phase.DONE):
@@ -99,7 +133,7 @@ func _input(event: InputEvent) -> void:
 					field.show_match(null)
 				_set_pause(false)
 			elif series:
-				_set_pause(true)
+				_set_pause(true, device)
 		Controls.Cue.FULLSCREEN:
 			var window := get_window()
 			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -108,9 +142,9 @@ func _input(event: InputEvent) -> void:
 			AudioServer.set_bus_mute(0, muted)
 			_note("SOUND OFF" if muted else "SOUND ON")
 		Controls.Cue.NEED_DEVICE:
-			_note("TAKE WITH UNUSED F / PAD A OR X")
+			_note("TAKE WITH UNUSED %s / PAD A OR X" % Bindings.key_name(KEY_F))
 		Controls.Cue.OCCUPIED:
-			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH G / PAD B")
+			_note("OCCUPIED  /  SELECT A CPU" if paused else "OCCUPIED  /  LEAVE WITH %s / PAD B" % Bindings.key_name(KEY_G))
 		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
 			notice_time = 0.0
 
@@ -125,6 +159,8 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 			return controls.select_card(i, not paused)
 	if Hud.SELECT.has_point(point):
 		return controls.select_next(-1 if point.x < Hud.SELECT.get_center().x else 1, not paused)
+	if paused and Hud.PAUSE_CONTROLS.has_point(point):
+		return Controls.Cue.SETTINGS
 	if not paused:
 		for i: int in Hud.MODE_TABS.size():
 			if Hud.MODE_TABS[i].has_point(point):
@@ -133,8 +169,11 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 	for key: Key in Hud.KEYPAD:
 		if (paused and key in [KEY_TAB, KEY_O, KEY_T, KEY_C]) or (not paused and key == KEY_ESCAPE):
 			continue
+		if paused and controls.leave_guard > 0.0 and key in [KEY_G, KEY_ESCAPE]:
+			continue # Hidden while the guard runs, as the HUD draws it.
 		if Hud.KEYPAD[key].has_point(point):
-			return controls.key_down(key, not paused, paused)
+			# A click has no release, so it must never hold the key as a binding.
+			return controls.key_down(key, not paused, paused, false)
 	return Controls.Cue.NONE
 
 
@@ -151,6 +190,54 @@ func _select_mode(selected: Series.Mode) -> void:
 			_note("MODE CHANGED / NOT SAVED")
 
 
+func _open_settings(device: int) -> void:
+	# The editor opens on the opener's own seat. In the lobby, opening it is a sign of
+	# wanting to play, so an unseated device takes an empty seat for as long as the
+	# editor is open. Saving keeps the seat; cancelling hands it back.
+	notice_time = 0.0
+	var seat := controls.seat_of(device)
+	if seat < 0 and paused:
+		if _sound:
+			_sound.sound(&"tick")
+		_note("TAKE A SEAT TO REBIND")
+		return
+	var cursor := controls.cursor
+	var joined := -1
+	if seat < 0:
+		joined = controls.claim_open(device)
+		seat = joined
+	if _sound:
+		_sound.sound(&"in" if joined >= 0 else &"tick")
+	if seat < 0:
+		seat = controls.cursor
+		if controls.seats.any(func(other: Controls.Seat) -> bool: return other.source == Controls.CPU):
+			_note("NO OPEN SEAT  /  %s OR PAD A TAKES A CPU" % Bindings.key_name(KEY_F))
+	settings = Settings.new(rules, controls.layouts(), seat, paused, device)
+	_settings_join = joined
+	_settings_cursor = cursor
+
+
+func _close_settings(saved: bool) -> void:
+	# A seat taken by opening the editor is given back unless the player saved.
+	if not saved and _settings_join >= 0 and controls.seats[_settings_join].source == settings.opener_device:
+		controls.seats[_settings_join].assign(Controls.EMPTY)
+		controls.cursor = _settings_cursor
+	_settings_join = -1
+	settings = null
+
+
+func _save_moved_layouts() -> void:
+	# A shuffle moved layouts with their players. Keep the file in step, unless it is
+	# a rejected file that only a Settings save may replace.
+	_layouts_moved = false
+	if controls_path.is_empty() or _controls_rejected:
+		return
+	var error := Controls.save_layouts(controls_path, controls.layouts())
+	if error != OK:
+		push_warning("Could not save moved controls: " + error_string(error))
+		_note("TEAMS CHANGED / CONTROLS NOT SAVED")
+
+
 func _settings_input(event: InputEvent) -> void:
 	# Track physical releases and trigger latches behind the modal, never joins.
 	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
@@ -162,17 +249,48 @@ func _settings_input(event: InputEvent) -> void:
 		_sound.sound(&"tick")
 	notice_time = 0.0
 	if action == Settings.Action.APPLY:
-		if not settings_path.is_empty():
-			var error := settings.draft.save_to(settings_path)
-			if error != OK:
-				push_warning("Could not save house rules: " + error_string(error))
-				_note("SAVE FAILED / RETRY OR CANCEL")
-				return
-			_preset_rejected = false
-		rules = settings.draft
-		_note("SETTINGS SAVED")
+		var gap := _unbound_note(settings.layouts)
+		if not _apply_settings():
+			_note("SAVE FAILED / RETRY OR CANCEL")
+			return
+		_note("SETTINGS SAVED" + gap)
 	if action != Settings.Action.EDIT:
-		settings = null
+		_close_settings(action == Settings.Action.APPLY)
+
+
+func _unbound_note(next: Array[Bindings]) -> String:
+	# Saving still works, but say when a changed layout lost every input for an action.
+	for i: int in next.size():
+		if not controls.seats[i].layout.matches(next[i]) and not next[i].missing().is_empty():
+			return " / P%d HAS %s" % [i + 1, next[i].missing()]
+	return ""
+
+
+func _apply_settings() -> bool:
+	# Both files are written before anything changes in play, so a failed save leaves
+	# the game as it was and Cancel really cancels. Mid-series the house rules stay
+	# untouched and only the controls file is written.
+	var save_rules := not settings.locked and not settings_path.is_empty()
+	if not controls_path.is_empty():
+		var error := Controls.save_layouts(controls_path, settings.layouts)
+		if error != OK:
+			push_warning("Could not save controls: " + error_string(error))
+			return false
+	if save_rules:
+		var error := settings.draft.save_to(settings_path)
+		if error != OK:
+			push_warning("Could not save house rules: " + error_string(error))
+			# Put the old controls back on disk too, unless that file was unreadable.
+			if not controls_path.is_empty() and not _controls_rejected:
+				Controls.save_layouts(controls_path, controls.layouts())
+			return false
+		_preset_rejected = false
+	if not controls_path.is_empty():
+		_controls_rejected = false
+	if not settings.locked:
+		rules = settings.draft
+	controls.rebind(settings.layouts)
+	return true
 
 
 func _start() -> void:
@@ -188,7 +306,37 @@ func _start() -> void:
 	notice_time = 0.0
 
 
-func _set_pause(on: bool) -> void:
+func _would_pause(cue: Controls.Cue) -> bool:
+	if not series or paused:
+		return false
+	if cue == Controls.Cue.BACK:
+		return series.phase != Series.Phase.DONE
+	return cue == Controls.Cue.START and series.phase not in [Series.Phase.RESULT, Series.Phase.DONE]
+
+
+func _may_pause(device: int) -> bool:
+	# Players with a fighter, or one waiting for them after a drop, can call a break.
+	# With no human seated at all, anyone can, or the match could never be stopped.
+	if controls.humans().is_empty() or controls.seat_of(device) >= 0:
+		return true
+	return controls.seats.any(func(seat: Controls.Seat) -> bool: return seat.returning_source == device)
+
+
+func _runs_break(device: int) -> bool:
+	return pause_owner == Controls.EMPTY or device == pause_owner
+
+
+func _break_owner_name() -> String:
+	var seat := controls.seat_of(pause_owner)
+	if seat >= 0:
+		return "P%d" % (seat + 1)
+	return "THE KEYBOARD" if pause_owner == Controls.WASD else "THAT PAD"
+
+
+func _set_pause(on: bool, owner_device := Controls.EMPTY) -> void:
+	# The player who calls a break runs it: only they resume or end the shift.
+	# A break nobody called, from a lost pad, is open to every player.
+	pause_owner = owner_device if on else Controls.EMPTY
 	paused = on
 	controls.leave_guard = 0.38 if on else 0.0
 	controls.end_tick()
@@ -211,8 +359,14 @@ func _pilot_changed(seat: Controls.Seat) -> void:
 
 
 func _pad_changed(device: int, connected: bool) -> void:
-	if not connected and controls.disconnect_pad(device):
-		if series and series.phase != Series.Phase.DONE:
+	if connected:
+		return
+	if device == pause_owner:
+		pause_owner = Controls.EMPTY # The owner is gone, so the break opens to everyone.
+	if settings and settings.owner_device == device:
+		_close_settings(false) # Only that pad could close its editor, so close it unsaved.
+	if controls.disconnect_pad(device):
+		if series and series.phase != Series.Phase.DONE and not paused:
 			_set_pause(true)
 		_note("PAD LOST  /  CPU COVERING P%d" % (controls.cursor + 1))
 
@@ -220,7 +374,8 @@ func _pad_changed(device: int, connected: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and controls:
 		controls.release_devices()
-		if series and series.phase != Series.Phase.DONE:
+		# Already paused, the break keeps its owner; a lost focus must not open it.
+		if series and series.phase != Series.Phase.DONE and not paused:
 			_set_pause(true)
 
 
@@ -255,4 +410,5 @@ func tick(dt: float) -> void:
 			Input.set_default_cursor_shape(cursor)
 		hud.settings = settings
 		hud.options = rules
+		hud.break_owner = pause_owner
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")

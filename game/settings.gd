@@ -2,10 +2,16 @@ extends RefCounted
 
 const Rules = preload("res://game/rules.gd")
 const Powers = preload("res://game/powers.gd")
+const Bindings = preload("res://game/bindings.gd")
+const Controls = preload("res://game/controls.gd")
 
 enum Action { NONE, EDIT, APPLY, CANCEL }
-enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS }
-const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "ROOFS"]
+enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS, CONTROLS }
+const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "ROOFS", "CONTROLS"]
+# Binding cells: three keyboard and mouse slots, then two gamepad slots.
+const CELL_X := [366, 518, 670, 830, 982]
+const CELL_W := 148
+const COLUMNS := 5
 const RESET := Rect2(422, 610, 178, 43)
 const CANCEL := Rect2(614, 610, 207, 43)
 const SAVE := Rect2(835, 610, 293, 43)
@@ -54,25 +60,69 @@ const PAD_KEYS := {
 	JOY_BUTTON_DPAD_UP: KEY_UP, JOY_BUTTON_DPAD_DOWN: KEY_DOWN,
 	JOY_BUTTON_LEFT_SHOULDER: KEY_Q, JOY_BUTTON_RIGHT_SHOULDER: KEY_TAB,
 	JOY_BUTTON_A: KEY_ENTER, JOY_BUTTON_START: KEY_ENTER, JOY_BUTTON_X: KEY_R,
-	JOY_BUTTON_B: KEY_ESCAPE, JOY_BUTTON_BACK: KEY_ESCAPE,
+	JOY_BUTTON_B: KEY_ESCAPE, JOY_BUTTON_BACK: KEY_ESCAPE, JOY_BUTTON_Y: KEY_SPACE,
 }
 
 var draft: Rules
+# Every seat's layout, saved to its own file so a controls edit never rewrites
+# the house rules. The controls page shows and edits one seat at a time.
+var layouts: Array[Bindings] = []
+var seat := 0
+var bindings: Bindings:
+	get: return layouts[seat]
 var page := Page.MATCH
 var index := 0
 var reset_armed := false
+# On the controls page: edit mode moves a cell cursor, listening waits for the new input.
+var editing := false
+var listening := false
+var clicked := false
+var column := 0
+var message := ""
+# Opened from pause: only the opener's controls, since house rules stay fixed mid-series.
+var locked := false
+# The device that opened the editor. When locked it owns it: nobody else may steer
+# it or fill its slots.
+var opener_device := Controls.EMPTY
+var owner_device := Controls.EMPTY
 
 
-func _init(current: Rules) -> void:
+func _init(current: Rules, current_layouts: Array[Bindings], opener: int, controls_only := false,
+		device := Controls.EMPTY) -> void:
 	draft = current.duplicate()
+	for layout: Bindings in current_layouts:
+		layouts.append(layout.copy() as Bindings)
+	seat = opener
+	locked = controls_only
+	opener_device = device
+	owner_device = device if locked else Controls.EMPTY
+	if locked:
+		page = Page.CONTROLS
+
+
+static func seat_rect() -> Rect2:
+	# The player picker above the action labels; each half steps one way.
+	return Rect2(150, 178, 204, 32)
 
 
 static func tab_rect(i: int) -> Rect2:
-	return Rect2(150 + i * 196, 128, 192, 36)
+	return Rect2(150 + i * 166, 128, 162, 36)
 
 
 static func row_rect(i: int) -> Rect2:
 	return Rect2(150, 180 + i * 40, 604, 36)
+
+
+static func cell_rect(row: int, cell: int) -> Rect2:
+	return Rect2(CELL_X[cell], 216 + row * 44, CELL_W, 36)
+
+
+static func side_of(cell: int) -> int:
+	return Bindings.Side.DESK if cell < Bindings.SLOTS[0] else Bindings.Side.PAD
+
+
+static func slot_of(cell: int) -> int:
+	return cell if cell < Bindings.SLOTS[0] else cell - Bindings.SLOTS[0]
 
 
 func count() -> int:
@@ -80,6 +130,8 @@ func count() -> int:
 		return Powers.HEROES.size()
 	if page == Page.WORLDS:
 		return Rules.WORLD_NAMES.size()
+	if page == Page.CONTROLS:
+		return Bindings.NAMES.size()
 	return ROWS[page].size()
 
 
@@ -88,10 +140,18 @@ func label(row: int) -> String:
 		return Powers.HEROES[row] if row else "SUIT POOL"
 	if page == Page.WORLDS:
 		return Rules.WORLD_NAMES[row] if row else "WORLD POOL"
+	if page == Page.CONTROLS:
+		return Bindings.NAMES[row]
 	return LABELS[ROWS[page][row]][0]
 
 
+func binding(row: int, cell: int) -> int:
+	return bindings.code(side_of(cell), row, slot_of(cell))
+
+
 func hint() -> String:
+	if page == Page.CONTROLS:
+		return _controls_hint()
 	if reset_armed:
 		return "Press reset again for defaults. Any other command keeps your edits."
 	if page == Page.MATCH:
@@ -132,11 +192,21 @@ func value(row: int) -> String:
 
 
 func feed(event: InputEvent) -> Action:
+	if owner_device != Controls.EMPTY and device_of(event) != owner_device:
+		return Action.NONE
+	if listening:
+		return _listen(event)
 	var key := KEY_NONE
 	if event is InputEventKey and event.pressed and not event.echo:
-		key = event.physical_keycode if event.physical_keycode else event.keycode
+		key = Bindings.key_of(event)
 	elif event is InputEventJoypadButton and event.pressed:
+		if editing and event.button_index == JOY_BUTTON_START:
+			# A means bind here, so Start keeps its usual meaning of save.
+			editing = false
+			return Action.APPLY
 		key = PAD_KEYS.get(event.button_index, KEY_NONE)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		return _clear_at(event.position)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var point: Vector2 = event.position
 		if RESET.has_point(point):
@@ -147,37 +217,210 @@ func feed(event: InputEvent) -> Action:
 			key = KEY_ENTER
 		else:
 			reset_armed = false
+			message = ""
 			for i: int in TABS.size():
 				if tab_rect(i).has_point(point):
-					page = i as Page
-					index = 0
+					_turn_to(i as Page)
 					return Action.EDIT
+			if page == Page.CONTROLS and seat_rect().has_point(point):
+				_pick_seat(-1 if point.x < seat_rect().get_center().x else 1)
+				return Action.EDIT
+			if page == Page.CONTROLS:
+				return _listen_at(point)
 			for i: int in count():
 				if row_rect(i).has_point(point):
 					index = i
 					if point.x >= VALUE_X:
 						_adjust(-1 if point.x < NEXT_X else 1)
 					return Action.EDIT
-	if key != KEY_NONE and key != KEY_R:
-		reset_armed = false
+	if key != KEY_NONE:
+		message = ""
+		if key != KEY_R:
+			reset_armed = false
+	if editing:
+		return _edit(key)
+	if _navigate(key):
+		return Action.EDIT
 	match key:
 		KEY_ENTER, KEY_KP_ENTER: return Action.APPLY
 		KEY_ESCAPE: return Action.CANCEL
 		KEY_R:
-			if reset_armed:
+			if reset_armed and page == Page.CONTROLS:
+				bindings.reset()
+			elif reset_armed:
 				var selected := draft.mode
 				draft = Rules.new()
 				draft.mode = selected
 			reset_armed = not reset_armed
-		KEY_TAB, KEY_E, KEY_Q:
-			page = posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page
-			index = 0
-		KEY_DOWN, KEY_S, KEY_UP, KEY_W:
-			index = posmod(index + (1 if key in [KEY_DOWN, KEY_S] else -1), count())
+		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D when page == Page.CONTROLS:
+			_pick_seat(1 if key in [KEY_RIGHT, KEY_D] else -1)
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
 			_adjust(1 if key in [KEY_RIGHT, KEY_D] else -1)
+		KEY_SPACE when page == Page.CONTROLS:
+			editing = true
 		_: return Action.NONE
 	return Action.EDIT
+
+
+static func device_of(event: InputEvent) -> int:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		return event.device
+	return Controls.WASD
+
+
+func _navigate(key: Key) -> bool:
+	# Tabs and rows move the same way in view and edit mode.
+	match key:
+		KEY_TAB, KEY_E, KEY_Q:
+			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
+		KEY_DOWN, KEY_S, KEY_UP, KEY_W:
+			index = posmod(index + (1 if key in [KEY_DOWN, KEY_S] else -1), count())
+		_:
+			return false
+	return true
+
+
+func _pick_seat(step: int) -> void:
+	# Mid-series the editor belongs to the player who opened it.
+	if locked:
+		message = "ONLY YOUR OWN CONTROLS MID-SHIFT"
+		return
+	seat = posmod(seat + step, layouts.size())
+
+
+func _turn_to(next: Page) -> void:
+	if locked:
+		return
+	page = next
+	index = 0
+	column = 0
+	editing = false
+
+
+func _edit(key: Key) -> Action:
+	if _navigate(key):
+		return Action.EDIT
+	match key:
+		KEY_ENTER, KEY_KP_ENTER:
+			listening = true
+		KEY_ESCAPE, KEY_SPACE:
+			editing = false
+		KEY_R, KEY_BACKSPACE, KEY_DELETE:
+			bindings.clear(side_of(column), index, slot_of(column))
+			message = "%s SLOT CLEARED" % Bindings.NAMES[index]
+		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
+			column = posmod(column + (1 if key in [KEY_RIGHT, KEY_D] else -1), COLUMNS)
+		_: return Action.NONE
+	return Action.EDIT
+
+
+func _cell_at(point: Vector2) -> Vector2i:
+	for row: int in count():
+		for cell: int in COLUMNS:
+			if cell_rect(row, cell).has_point(point):
+				return Vector2i(row, cell)
+	return Vector2i(-1, -1)
+
+
+func _listen_at(point: Vector2) -> Action:
+	var hit := _cell_at(point)
+	if hit.x < 0:
+		return Action.NONE
+	index = hit.x
+	column = hit.y
+	editing = true
+	listening = true
+	clicked = true
+	return Action.EDIT
+
+
+func _clear_at(point: Vector2) -> Action:
+	if page != Page.CONTROLS:
+		return Action.NONE
+	var hit := _cell_at(point)
+	if hit.x < 0:
+		return Action.NONE
+	index = hit.x
+	column = hit.y
+	editing = true
+	reset_armed = false
+	bindings.clear(side_of(column), index, slot_of(column))
+	message = "%s SLOT CLEARED" % Bindings.NAMES[index]
+	return Action.EDIT
+
+
+func _listen(event: InputEvent) -> Action:
+	# The next fresh press of the cell's kind becomes the binding. Esc and pad
+	# Back cancel without touching the slot, so every other button stays bindable.
+	var side := side_of(column)
+	var press := (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
+		and event.is_pressed() and not event.is_echo()
+	if event is InputEventMouseButton and press and event.button_index == MOUSE_BUTTON_LEFT:
+		var hit := _cell_at(event.position)
+		if hit.x >= 0 and hit != Vector2i(index, column):
+			message = ""
+			return _listen_at(event.position) # Clicking another slot moves the capture there.
+	var cancel := false
+	if event is InputEventKey and press:
+		cancel = Bindings.key_of(event) == KEY_ESCAPE
+	elif event is InputEventJoypadButton and press:
+		cancel = event.button_index == JOY_BUTTON_BACK
+	elif event is InputEventMouseButton and press:
+		# A left click binds only on the slot itself. Off the slots it backs out.
+		cancel = side == Bindings.Side.PAD or (event.button_index == MOUSE_BUTTON_LEFT
+			and not cell_rect(index, column).has_point(event.position))
+	if cancel:
+		_stop_listening()
+		message = ""
+		return Action.EDIT
+	var input := Bindings.code_of(event, side)
+	if input == Bindings.NONE:
+		if not press:
+			return Action.NONE
+		message = "USE A KEY OR MOUSE BUTTON" if side == Bindings.Side.DESK else "USE A PAD BUTTON OR TRIGGER"
+		return Action.EDIT
+	if not Bindings.accepts(side, input):
+		var refusal := "RESERVED" if input in Bindings.RESERVED[side] else "NOT SUPPORTED"
+		message = "%s IS %s" % [Bindings.describe(side, input), refusal]
+		return Action.EDIT
+	var name := Bindings.describe(side, input)
+	var moved := bindings.bind(side, index, slot_of(column), input)
+	_stop_listening()
+	if moved == Bindings.NONE:
+		message = "%s NOW %s" % [name, Bindings.NAMES[index]]
+	else:
+		message = "%s MOVED FROM %s TO %s" % [name, Bindings.NAMES[moved], Bindings.NAMES[index]]
+	# Menu commands stay on their fixed inputs, so say when this one has a second job.
+	var role := Controls.menu_role(side, input)
+	if not role.is_empty():
+		message += " / ALSO %s IN MENUS" % role
+	return Action.EDIT
+
+
+func _stop_listening() -> void:
+	# A capture begun with a click hands back to view mode, where one click saves.
+	listening = false
+	if clicked:
+		editing = false
+	clicked = false
+
+
+func _controls_hint() -> String:
+	if not message.is_empty():
+		return message
+	if listening:
+		if side_of(column) == Bindings.Side.PAD:
+			return "Press a pad button or trigger for %s. Back or Esc cancels." % Bindings.NAMES[index]
+		if clicked:
+			return "Press a key or click this slot for %s. Click off the slots or Esc cancels." % Bindings.NAMES[index]
+		return "Press a key or mouse button for %s. Esc cancels." % Bindings.NAMES[index]
+	if editing:
+		return "A/Enter bind   X/R/Del/Bksp clear   B/Y/Esc/Space done   Start save"
+	if reset_armed:
+		return "Press reset again for P%d default controls. Others keep theirs." % (seat + 1)
+	if locked:
+		return "Space/Y or click a slot to edit. Right-click clears a slot."
+	return "Left/Right picks a player. Space/Y or click a slot to edit."
 
 
 func _adjust(direction: int) -> void:

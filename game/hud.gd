@@ -5,6 +5,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
+const Bindings = preload("res://game/bindings.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
@@ -26,6 +27,13 @@ const KEYPAD := {
 	KEY_F11: Rect2(420, 686, 224, 28), KEY_M: Rect2(655, 686, 210, 28),
 }
 const SELECT := Rect2(420, 430, 274, 34)
+# Pause has no team key, so the controls editor takes its place.
+const PAUSE_CONTROLS := Rect2(882, 619, 274, 46)
+# Letters per cell in the controls guide, and in its wider MOVE column.
+const GUIDE_WIDTH := 10
+const MOVE_WIDTH := 12
+# Letters per binding cell on the controls page.
+const CELL_LETTERS := 11
 const REMATCH := Rect2(356, 523, 568, 52)
 const LOBBY := Rect2(458, 585, 364, 38)
 const GOALS := [
@@ -47,6 +55,8 @@ const LETTERS := [
 var controls: Controls
 var settings: Settings
 var options: Rules
+# The device that called the current break, or Controls.EMPTY when it is open.
+var break_owner := Controls.EMPTY
 var series: Series
 var paused := false
 var mode: Series.Mode
@@ -138,36 +148,89 @@ func _house_rules() -> void:
 	box(0, 0, 1280, 720, Color("0608178a"))
 	_machine(40)
 	box(124, 60, 1032, 60, SOCKET)
-	text("HOUSE RULES", 150, 73, 5, PAPER)
+	text("ON BREAK" if settings.locked else "HOUSE RULES", 150, 73, 5, PAPER)
 	text("ACTIVE SHIFT", 660, 72, 2, MUTED, MID)
 	text(Series.MODE_NAMES[draft.mode], 660, 95, 2, GOLD, MID)
-	text("Q/LB  <    >  TAB/RB", 1128, 84, 2, MUTED, RIGHT)
+	text("RULES LOCKED MID-SHIFT" if settings.locked else "%s/LB  <    >  TAB/RB" % _k(KEY_Q), 1128, 84, 2, MUTED, RIGHT)
 	for i: int in Settings.TABS.size():
-		_keycap(Settings.tab_rect(i), Settings.TABS[i], MINT if i == settings.page else STEEL)
-	box(124, 172, 1032, 370, SOCKET)
-	for i: int in settings.count():
-		var row := Settings.row_rect(i)
-		var y := row.position.y
-		var selected := i == settings.index
-		var over := row.has_point(controls.pointer)
-		var ink := INK if selected else PAPER
-		if selected or over:
-			draw_rect(row, GOLD if selected else STEEL)
+		var tab := Settings.tab_rect(i)
+		if settings.locked and i != settings.page:
+			box(tab.position.x, tab.position.y, tab.size.x, tab.size.y - 4, SOCKET)
+			text(Settings.TABS[i], tab.get_center().x, tab.position.y + 11, 2, STEEL, MID)
 		else:
-			box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
-		var arrow := ink if selected or over else RIM
-		text("<", 514, y + 11, 2, arrow)
-		text(">", 721, y + 11, 2, arrow)
-		text(settings.label(i), 174, y + 11, 2, ink)
-		var value := settings.value(i)
-		text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
-	_ticket_preview(draft)
+			_keycap(tab, Settings.TABS[i], MINT if i == settings.page else STEEL)
+	box(124, 172, 1032, 370, SOCKET)
+	var controls_page := settings.page == Settings.Page.CONTROLS
+	if controls_page:
+		_binding_table()
+	else:
+		for i: int in settings.count():
+			var row := Settings.row_rect(i)
+			var y := row.position.y
+			var selected := i == settings.index
+			var over := row.has_point(controls.pointer)
+			var ink := INK if selected else PAPER
+			if selected or over:
+				draw_rect(row, GOLD if selected else STEEL)
+			else:
+				box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
+			var arrow := ink if selected or over else RIM
+			text("<", 514, y + 11, 2, arrow)
+			text(">", 721, y + 11, 2, arrow)
+			text(settings.label(i), 174, y + 11, 2, ink)
+			var value := settings.value(i)
+			text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
+		_ticket_preview(draft)
 	var hint := settings.hint().to_upper() if notice.is_empty() else notice
-	text(hint, 640, 568, 2, GOLD if settings.reset_armed else MINT if notice.is_empty() else ROSE, MID)
-	text("ARROWS / D-PAD  EDIT", 150, 625, 2, PAPER)
-	_keycap(Settings.RESET, "R/X  AGAIN" if settings.reset_armed else "R/X  RESET", GOLD if settings.reset_armed else STEEL)
-	_keycap(Settings.CANCEL, "ESC/B  CANCEL")
-	_keycap(Settings.SAVE, "ENTER / A   SAVE", GOLD)
+	var alert := settings.reset_armed or settings.listening
+	text(hint, 640, 568, 2, GOLD if alert else MINT if notice.is_empty() else ROSE, MID)
+	var guide := "ARROWS / D-PAD  EDIT"
+	if controls_page:
+		guide = "ARROWS  PICK SLOT" if settings.editing else "SPACE / Y  EDIT"
+	text(guide, 150, 625, 2, PAPER)
+	var reset := ("%s/X  AGAIN" if settings.reset_armed else "%s/X  RESET") % _k(KEY_R)
+	if controls_page and settings.editing:
+		reset = "%s/X  CLEAR" % _k(KEY_R)
+	_keycap(Settings.RESET, reset, GOLD if settings.reset_armed else STEEL)
+	var editing := controls_page and settings.editing
+	_keycap(Settings.CANCEL, "ESC/B  DONE" if editing else "ESC/B  CANCEL")
+	_keycap(Settings.SAVE, "ENTER / A   BIND" if editing else "ENTER / A   SAVE", GOLD)
+
+
+func _binding_table() -> void:
+	var desk := (Settings.cell_rect(0, 0).position.x + Settings.cell_rect(0, 2).end.x) * 0.5
+	var pad := (Settings.cell_rect(0, 3).position.x + Settings.cell_rect(0, 4).end.x) * 0.5
+	var picker := Settings.seat_rect()
+	var over := picker.has_point(controls.pointer) and not settings.locked
+	box(picker.position.x, picker.position.y, picker.size.x, picker.size.y, STEEL if over else INK)
+	var arrows := RIM if settings.locked else PAPER
+	text("<", picker.position.x + 14, picker.position.y + 9, 2, arrows)
+	text(">", picker.end.x - 22, picker.position.y + 9, 2, arrows)
+	text("P%d CONTROLS" % (settings.seat + 1), picker.get_center().x, picker.position.y + 9, 2, PAINT[settings.seat], MID)
+	text("KEYS + MOUSE", desk, 190, 2, MUTED, MID)
+	text("GAMEPAD", pad, 190, 2, MUTED, MID)
+	for row: int in settings.count():
+		var y := Settings.cell_rect(row, 0).position.y
+		var selected := row == settings.index
+		text(settings.label(row), 174, y + 11, 2, GOLD if selected else PAPER)
+		for cell: int in Settings.COLUMNS:
+			var rect := Settings.cell_rect(row, cell)
+			var input := settings.binding(row, cell)
+			var active := settings.editing and selected and cell == settings.column
+			var face := INK
+			if active and settings.listening:
+				face = ROSE if int(time * 4) % 2 else GOLD
+			elif active:
+				face = GOLD
+			elif rect.has_point(controls.pointer):
+				face = STEEL
+			draw_rect(rect, face)
+			var label := Bindings.fit(Bindings.describe(Settings.side_of(cell), input), CELL_LETTERS)
+			if active and settings.listening:
+				label = "PRESS..."
+			var ink := INK if active else MUTED if input == Bindings.NONE else MINT
+			text(label, rect.get_center().x, y + 11, 2, ink, MID)
+	text("LEFT STICK MOVES. RIGHT STICK OR MOUSE AIMS. MENU KEYS STAY FIXED.", 640, 500, 2, MUTED, MID)
 
 
 func _ticket_preview(draft: Rules) -> void:
@@ -290,6 +353,13 @@ func _desk() -> void:
 	_machine(162)
 	if paused:
 		text("ON BREAK", 640, 97, 7, PAPER, MID)
+		var caller := controls.seat_of(break_owner)
+		if break_owner == Controls.EMPTY:
+			text("OPEN BREAK  /  ANY PLAYER RESUMES", 640, 158, 2, MUTED, MID)
+		elif caller >= 0:
+			text("P%d'S BREAK  /  P%d RESUMES OR ENDS THE SHIFT" % [caller + 1, caller + 1], 640, 158, 2, PAINT[caller], MID)
+		else:
+			text("ONLY THE DEVICE THAT PAUSED RESUMES OR ENDS THE SHIFT", 640, 158, 2, MUTED, MID)
 		if notice.is_empty():
 			text("PICK A CPU. JOIN WITH AN UNUSED DEVICE.", 640, 193, 2, MINT, MID)
 		else:
@@ -310,28 +380,29 @@ func _desk() -> void:
 		text(opening + "   /   " + goal if notice.is_empty() else notice, 640, 226, 2, PAPER if notice.is_empty() else GOLD, MID)
 	_rack(n)
 	var guard := paused and controls.leave_guard > 0
-	_keycap(KEYPAD[KEY_F], "F / PAD A,X  TAKE/FIND" if paused else "F / PAD A,X  JOIN/FIND")
-	_keycap(SELECT, "< SEAT  A/D  D-PAD >")
+	_keycap(KEYPAD[KEY_F], ("%s / PAD A,X  TAKE/FIND" if paused else "%s / PAD A,X  JOIN/FIND") % _k(KEY_F))
+	_keycap(SELECT, "< SEAT  %s/%s  D-PAD >" % [_k(KEY_A), _k(KEY_D)])
 	if paused:
 		text("TEAMS LOCKED" if n == 4 else "SEATS LOCKED", 820, 440, 2, MUTED, MID)
 		if not guard:
-			_keycap(KEYPAD[KEY_G], "G / B   YIELD")
+			_keycap(KEYPAD[KEY_G], "%s / B   YIELD" % _k(KEY_G))
 			_keycap(KEYPAD[KEY_ESCAPE], "ESC/BACK  LOBBY")
 		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   RESUME", GOLD, 3)
+		_keycap(PAUSE_CONTROLS, "%s / LB  CONTROLS" % _k(KEY_O), MINT)
 	else:
 		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
 		if n >= 2 and controls.humans().is_empty():
 			action = "WATCH CPUS"
 		var cpu := controls.seats[controls.cursor].source == Controls.CPU
-		_keycap(KEYPAD[KEY_C], "C / RB  - CPU" if cpu else "C / RB  + CPU")
-		_keycap(KEYPAD[KEY_G], "G / B   LEAVE")
-		_keycap(KEYPAD[KEY_O], "O / LB  SETTINGS", MINT)
+		_keycap(KEYPAD[KEY_C], ("%s / RB  - CPU" if cpu else "%s / RB  + CPU") % _k(KEY_C))
+		_keycap(KEYPAD[KEY_G], "%s / B   LEAVE" % _k(KEY_G))
+		_keycap(KEYPAD[KEY_O], "%s / LB  SETTINGS" % _k(KEY_O), MINT)
 		_keycap(KEYPAD[KEY_ENTER], "ENTER / START   " + action, GOLD, 3)
 		_pair_key(n)
 	_controls()
 	text("F11  FULLSCREEN", 532, 694, 2, PAPER if KEYPAD[KEY_F11].has_point(controls.pointer) else MUTED, MID)
 	var sound := "OFF" if AudioServer.is_bus_mute(0) else "ON"
-	text("M  SOUND " + sound, 760, 694, 2, PAPER if KEYPAD[KEY_M].has_point(controls.pointer) else MUTED, MID)
+	text(_k(KEY_M) + "  SOUND " + sound, 760, 694, 2, PAPER if KEYPAD[KEY_M].has_point(controls.pointer) else MUTED, MID)
 
 
 func _pair_key(n: int) -> void:
@@ -345,7 +416,7 @@ func _pair_key(n: int) -> void:
 			text("2V2  /  AM VS PM", 1019, 635, 2, MUTED, MID)
 			return
 		prompt = "MIX TEAMS"
-	_keycap(KEYPAD[KEY_T], "T / PAD UP  " + prompt, STOCK if pilots.size() >= 2 else STEEL)
+	_keycap(KEYPAD[KEY_T], "%s / PAD UP  " % _k(KEY_T) + prompt, STOCK if pilots.size() >= 2 else STEEL)
 
 
 func _rack(n: int) -> void:
@@ -429,19 +500,73 @@ func _pass(rect: Rect2, id: int, teams: bool) -> void:
 func _controls() -> void:
 	box(124, 473, 1032, 136, SOCKET)
 	var columns := [210, 383, 535, 660, 811, 968, 1090]
-	var keys := [
-		["INPUT", "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"],
-		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "SPACE"],
-		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / X", "B"],
-	]
+	# Each player keeps their own layout; the guide shows whoever pressed something last.
+	var reader := controls.guide_seat()
+	var keys := [["P%d KEYS" % (reader + 1), "MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"]]
+	keys.append_array(guide_rows(controls.seats[reader].layout))
 	for row: int in keys.size():
 		for col: int in columns.size():
-			text(keys[row][col], columns[col], 482 + row * 23, 2, MUTED if row == 0 else GOLD if col == 6 else PAPER, MID)
+			var ink: Color = MUTED if row == 0 else GOLD if col == 6 else PAPER
+			if row == 0 and col == 0:
+				ink = PAINT[reader]
+			text(keys[row][col], columns[col], 482 + row * 23, 2, ink, MID)
 	box(149, 550, 982, 2, STEEL)
 	var ammo := "1 SHOT" if options.ammo == 1 else "%d SHOTS" % options.ammo
 	text(ammo + " EACH.  RELOAD AT BLUE CRATES OR DASH JUST BEFORE IMPACT.", 640, 562, 2, MINT, MID)
 	var rail := "CLIMB STRIPES: HOLD IN AIR OR TAP IN AT BASE" if options.climb else "JUMP OFF STRIPED WALLS"
 	text(rail + "   /   ALL FOUR EDGES WRAP", 640, 586, 2, MUTED, MID)
+
+
+static func _k(code: Key) -> String:
+	# Menu keys are fixed by position; show the letter printed on this keyboard.
+	return Bindings.key_name(code)
+
+
+static func guide_rows(layout: Bindings) -> Array:
+	# The keyboard and gamepad rows of the controls guide. Columns sit about ten
+	# letters apart, so every cell stays within GUIDE_WIDTH, MOVE within MOVE_WIDTH.
+	# MOVE pairs left with right, so each side shows only its first binding.
+	var desk := Bindings.Side.DESK
+	var pad := Bindings.Side.PAD
+	var pad_move := "D-PAD"
+	var pad_left := _shown(layout, pad, 0, false)
+	var pad_right := _shown(layout, pad, 1, false)
+	if pad_left != "LEFT" or pad_right != "RIGHT":
+		pad_move = _pair(pad_left, pad_right, MOVE_WIDTH - 5)
+	var desk_move := _pair(_shown(layout, desk, 0, false), _shown(layout, desk, 1, false), MOVE_WIDTH)
+	return [
+		["KB+MOUSE", desk_move, _shown(layout, desk, 2),
+			_shown(layout, desk, 3), "MOUSE", _shown(layout, desk, 4), _shown(layout, desk, 5)],
+		["GAMEPAD", "LS / " + pad_move, _shown(layout, pad, 2), _shown(layout, pad, 3), "RIGHT STICK",
+			_shown(layout, pad, 4), _shown(layout, pad, 5)],
+	]
+
+
+static func _shown(layout: Bindings, side: int, row: int, both := true) -> String:
+	# One action's bindings, triggers first as the guide always listed them.
+	var names: Array[String] = []
+	for slot: int in Bindings.SLOTS[side]:
+		var input := layout.code(side, row, slot)
+		if input == Bindings.NONE:
+			continue
+		var name := Bindings.describe(side, input).trim_prefix("DPAD ")
+		if side == Bindings.Side.PAD and input & Bindings.TRIGGER:
+			names.push_front(name)
+		else:
+			names.append(name)
+	if names.is_empty():
+		return "--"
+	if both and names.size() > 1 and (names[0] + " / " + names[1]).length() <= GUIDE_WIDTH:
+		return names[0] + " / " + names[1]
+	return Bindings.fit(names[0], GUIDE_WIDTH)
+
+
+static func _pair(first: String, second: String, width: int) -> String:
+	for joined: String in [first + " / " + second, first + "/" + second]:
+		if joined.length() <= width:
+			return joined
+	var half := (width - 1) / 2
+	return Bindings.fit(first, half) + "/" + Bindings.fit(second, width - 1 - half)
 
 
 func _scoreboard() -> void:
