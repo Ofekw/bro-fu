@@ -85,7 +85,7 @@ func _ready() -> void:
 			field = stage.overlay
 		else:
 			field = Field.new()
-		add_child(field)
+			add_child(field)
 		_show_match()
 		hud = Hud.new()
 		add_child(hud)

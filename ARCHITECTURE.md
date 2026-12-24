@@ -27,7 +27,7 @@ Bro-Fu is one simulation with a view on top of it. The simulation is plain data 
 - **Ground.** `arena.ground` is `game/ground.gd`, a plain data class. `CELL` is a cell's size in pixels. `columns`, `rows` and `cells: PackedByteArray` hold the grid row by row, where 0 is air, 1 dirt, 2 harder rock and 3 bedrock that never breaks. `changes: Array[Rect2i]` lists the cell areas edited since the view last cleared it, cut at the seams. A new map or a turn brings a new object, so rebuild when the reference differs. Fighters climb rock in 8 px steps; flat drawing adds `Vector2(0, settle)` to `pos` to smooth that out. Every hole also emits `event(&"dig", actor, -1, centre, radius)`.
 - **Day and night.** `arena.night: bool` comes from the map seed and the MIX / DAY / NIGHT house rule. The light never changes during a round.
 - **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll* tips it over in the plane of the fight. All scenery hangs from one pivot so both can move it.
-- **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation, `settle` included. The stage puts it at `Stage.place(body.pos)`.
+- **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation, `settle` included. The stage puts it at `Stage.place(body.pos)` and draws it 1.35 times as tall as its hitbox, so it reads from across a room. That stays fair because a shot already lands anywhere within 22 px of the body's middle.
 
 The turns are agreed but not in yet, and maps have no rock yet.
 
@@ -42,6 +42,8 @@ The Compatibility renderer passes colours straight through, so shaders work in s
 ## Switching to 3D
 
 The 3D view is off by default until it beats the 2D one. Turn it on with `?view=3d` on the web build, `-- --view=3d` on the desktop, or by setting `stage_3d` on `Main` before it enters the tree. `stage_night` (`?night=1`, `--night=1`) forces night with 1 and day with 0.
+
+In 3D the game draws at the window's own resolution with 4x MSAA. In 2D it draws a 1280 x 720 picture and scales that up. Mouse positions and the interface count in 1280 x 720 either way.
 
 ## Who owns what
 
@@ -66,4 +68,5 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `backdrop.gd`: the canyon behind the fight. Each map arranges the same shapes afresh, in rows that repeat for ever.
 - `rocks.gd`: shapes of banded rock.
 - `shape.gd`: builds flat-shaded meshes a face at a time.
-- `overlay.gd`: what is still drawn flat on top of the stage. It shrinks as parts move into 3D.
+- `actors.gd`: the fighters who have models, with their copies across the seams.
+- `overlay.gd`: what is still drawn flat, from platforms to the fighters without a model. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that just behind the models, because a canvas on top of the 3D scene would cover them.

@@ -5,12 +5,14 @@ extends Node3D
 ## hitbox is 1 tall, and y is up. The fight happens at z = 0, the camera sits at +z and
 ## scenery recedes towards -z.
 
+const Actors = preload("res://game/view/actors.gd")
 const Backdrop = preload("res://game/view/backdrop.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
+const Shape = preload("res://game/view/shape.gd")
 
 const UNIT := 32.0
 const SCREEN := Vector2(1280, 720)
@@ -29,12 +31,16 @@ var series: Series
 var camera := Camera3D.new()
 var sky := Heavens.new()
 var backdrop := Backdrop.new()
-# Main adds this one, so it draws over the stage and under the interface.
+var actors := Actors.new()
+# What is still flat. It is painted on a picture of its own that hangs just behind the
+# fighters, with the bars that hide the top and bottom seams hung in front of them.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
 # then frames the 1280 x 720 screen, so place(pixel) at z = 0 lands on that pixel, and looks
 # straight ahead, so the interface can move it with an ordinary transform.
 var foyer := Node3D.new()
+var _canvas := SubViewport.new()
+var _hung := {}
 var _lean := Vector2.ZERO
 var _time := 0.0
 
@@ -46,9 +52,43 @@ static func place(point: Vector2, z := 0.0) -> Vector3:
 
 func _ready() -> void:
 	add_child(camera)
+	# Models are drawn at the screen's own resolution, with smoothed edges.
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	get_viewport().msaa_3d = Viewport.MSAA_4X
 	camera.add_child(sky)
 	add_child(backdrop)
+	add_child(actors)
 	add_child(foyer)
+	_canvas.size = SCREEN
+	_canvas.transparent_bg = true
+	_canvas.disable_3d = true
+	_canvas.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	overlay.modelled = Actors.MODELLED
+	_canvas.add_child(overlay)
+	add_child(_canvas)
+	_hang(-2.0, 1, [[0, 720]])
+	_hang(5.0, 2, [[0, 88], [696, 720]])
+
+
+# Hangs rows of the flat picture at a depth.
+func _hang(z: float, order: int, rows: Array) -> void:
+	var shape := Shape.new()
+	var wide := SCREEN.x / SCREEN.y * 0.51
+	for row: Array in rows:
+		var top: float = 0.51 if row[0] == 0 else 0.5 - row[0] / SCREEN.y
+		var low: float = -0.51 if row[1] == 720 else 0.5 - row[1] / SCREEN.y
+		shape.tri(Vector3(-wide, low, 0), Vector3(-wide, top, 0), Vector3(wide, top, 0), Color.WHITE)
+		shape.tri(Vector3(-wide, low, 0), Vector3(wide, top, 0), Vector3(wide, low, 0), Color.WHITE)
+	var pane := MeshInstance3D.new()
+	pane.mesh = shape.mesh()
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://game/view/flat.gdshader")
+	ink.set_shader_parameter(&"art", _canvas.get_texture())
+	ink.render_priority = order
+	pane.material_override = ink
+	camera.add_child(pane)
+	_hung[pane] = z
 
 
 func show_match(game: Series) -> void:
@@ -58,6 +98,7 @@ func show_match(game: Series) -> void:
 	if series:
 		series.event.connect(_event)
 	overlay.show_match(series)
+	actors.show_match(series)
 	foyer.visible = series == null
 	_dress()
 	_aim()
@@ -65,6 +106,7 @@ func show_match(game: Series) -> void:
 
 func tick(dt: float, quiet := false) -> void:
 	overlay.tick(dt, quiet)
+	actors.tick(dt)
 	backdrop.tick(dt, quiet)
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
@@ -83,6 +125,7 @@ func _dress() -> void:
 		night = night_choice == 1
 	Look.apply(Look.NIGHT if night else Look.DAY)
 	sky.paint()
+	actors.dress(night)
 	var middle := Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 	backdrop.position = place(middle)
 	backdrop.arrange(series.arena.map_seed if series else 108)
@@ -112,3 +155,7 @@ func _aim() -> void:
 	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y) if series else Vector2.ZERO
 	camera.set_frustum(2.0 * NEAR * slope, -eye * NEAR, NEAR, FAR)
 	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach) + Vector3(eye.x, eye.y, 0) * reach
+	for pane: MeshInstance3D in _hung:
+		var away: float = reach - _hung[pane]
+		pane.position = Vector3(-eye.x, -eye.y, -1.0) * away
+		pane.scale = Vector3.ONE * 2.0 * slope * away
