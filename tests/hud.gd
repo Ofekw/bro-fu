@@ -34,7 +34,7 @@ func _run() -> void:
 	await _counter_sight()
 	await _inverted_tags()
 	for wide: bool in [false, true]:
-		await _dropped_check(wide)
+		await _dropped_gold(wide)
 	await _flip_forecast()
 	await _forecast_cover()
 	await _post_trade()
@@ -133,7 +133,7 @@ func _inverted_tags() -> void:
 				_fail("P%d's number must stay over its visible visor on the inverted roof (crossed: %s)" % [id + 1, crossed])
 
 
-func _dropped_check(wide: bool) -> void:
+func _dropped_gold(wide: bool) -> void:
 	_fresh_game()
 	game.rules.mode = Series.Mode.PAY
 	game.rules.wide = wide
@@ -152,15 +152,15 @@ func _dropped_check(wide: bool) -> void:
 	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], pilot.center(), Vector2.RIGHT))
 	_ticks(1)
 	if pilot.hp or bout.job.carrier or bout.job.cash.distance_to(pilot.center()) > 1:
-		_fail("The carrier must drop the check at the cache")
+		_fail("The carrier must drop the gold at the cache")
 		return
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
 	for dx: int in [-10, 10]:
 		var point := _screen(bout.job.cash + Vector2(dx, 8))
 		var seal := image.get_pixelv(Vector2i(point))
-		if seal.r < 0.7 or seal.g < 0.9 or seal.b > 0.55:
-			_fail("A cache hid the green envelope at %s (Wide: %s)" % [point, wide])
+		if seal.r < 0.7 or seal.b > 0.6:
+			_fail("A cache hid the gold at %s (Wide: %s)" % [point, wide])
 
 
 func _flip_forecast() -> void:

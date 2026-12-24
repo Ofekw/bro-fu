@@ -113,7 +113,7 @@ func _input(event: InputEvent) -> void:
 		return # A controller with no fighter can't stop the match; it waits for a break to join.
 	if paused and cue in [Controls.Cue.START, Controls.Cue.BACK] and not _runs_break(device):
 		var who := _break_owner_name()
-		_note("ONLY %s CAN RESUME" % who if cue == Controls.Cue.START else "ONLY %s CAN END THE SHIFT" % who)
+		_note("ONLY %s CAN RESUME" % who if cue == Controls.Cue.START else "ONLY %s CAN END THE MATCH" % who)
 		return
 	if paused and cue == Controls.Cue.LEAVE and device == pause_owner:
 		pause_owner = Controls.EMPTY # The owner yielded, so anyone may run the break now.

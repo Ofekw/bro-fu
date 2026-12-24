@@ -4,7 +4,6 @@ const Powers = preload("res://game/powers.gd")
 const WorkerBody = preload("res://game/fighter.gd")
 const Family = Powers.Family
 const World = preload("res://game/rules.gd").World
-const TEAM := ["AM", "PM"]
 
 enum Pose { IDLE, STRIDE, PASS, LEAP, RUSH, CAST, AIR_CAST, CLING, SLIDE, WIN }
 

@@ -12,7 +12,7 @@ const STEEL := Color("303959")
 const SOCKET := Color("14192f")
 const RIM := Color("536282")
 const STOCK := Color("fff1ca")
-const DISTRICTS := ["UPTOWN", "THE CUT", "SWITCHYARD"]
+const ROUTES := ["THE STEPS", "THE CUT", "SWITCHBACK"]
 const Page = Controls.Page
 const PLAY := Rect2(430, 410, 420, 132)
 const SOLO := Rect2(450, 554, 380, 54)
@@ -51,7 +51,7 @@ const GOALS := [
 	"MOST TOTAL KOS WINS",
 	"HOLD POSTS UNCONTESTED +2/S",
 	"CROSS GATE +1. DASHED IS NEXT",
-	"CHECK +2/S. CARRIER CANNOT FIRE",
+	"GOLD +2/S. CARRIER CANNOT FIRE",
 ]
 const LETTERS := [
 	["1111110", "1111111", "1100011", "1100011", "1111110", "1100011", "1100011", "1111111", "1111110"],
@@ -280,10 +280,10 @@ func _house_rules() -> void:
 	box(0, 0, 1280, 720, Color("0608178a"))
 	_machine(40)
 	box(124, 60, 1032, 60, SOCKET)
-	text("ON BREAK" if settings.locked else "HOUSE RULES", 150, 73, 5, PAPER)
-	text("ACTIVE SHIFT", 660, 72, 2, MUTED, MID)
+	text("PAUSED" if settings.locked else "HOUSE RULES", 150, 73, 5, PAPER)
+	text("CURRENT MODE", 660, 72, 2, MUTED, MID)
 	text(Series.MODE_NAMES[draft.mode], 660, 95, 2, GOLD, MID)
-	text("RULES LOCKED MID-SHIFT" if settings.locked else "%s/LB  <    >  TAB/RB" % _k(KEY_Q), 1128, 84, 2, MUTED, RIGHT)
+	text("RULES LOCKED MID-MATCH" if settings.locked else "%s/LB  <    >  TAB/RB" % _k(KEY_Q), 1128, 84, 2, MUTED, RIGHT)
 	for i: int in Settings.TABS.size():
 		var tab := Settings.tab_rect(i)
 		if settings.locked and i != settings.page:
@@ -435,7 +435,7 @@ func _ticket_preview(draft: Rules) -> void:
 
 
 func _logo() -> void:
-	draw_set_transform(Vector2(0, 68))
+	draw_set_transform(Vector2(0, 88))
 	halo(Vector2(680, 95), 315, Color("f2346326"))
 	for i: int in 3:
 		box(316 - i * 27, 79 + 11 * i, 60 + 19 * i, 5, Color("40bfb9"))
@@ -462,41 +462,7 @@ func _logo() -> void:
 						else:
 							box(a, b + layer * 8, 13, 11, color)
 			start += (glyph[0].length() + 1) * 12
-	plate(513, 140, 254, 39, INK, 10)
-	plate(517, 143, 246, 33, GOLD, 8)
-	text("NIGHT SHIFT", 640, 149, 3, INK, MID)
 	draw_set_transform(Vector2.ZERO)
-
-
-func _clock(n: int) -> void:
-	var origin := Vector2(181, 118)
-	draw_set_transform(origin)
-	box(-54, 6, 108, 44, INK)
-	box(-50, 10, 100, 40, STEEL)
-	for ring_size: int in [55, 49, 43]:
-		var tint := INK if ring_size == 55 else GOLD if ring_size == 49 else STOCK
-		for row: int in range(-ring_size + 2, ring_size, 4):
-			var span := roundf(sqrt(ring_size * ring_size - row * row) / 4) * 4
-			box(-span, row - 2, span * 2, 4, tint)
-	for i: int in 12:
-		var p := (Vector2.from_angle(TAU * i / 12) * 36).round()
-		box(p.x - 2, p.y - 2, 5, 5, INK)
-	var t := 0.0 if options.still else floorf(time)
-	draw_line(Vector2.ZERO, Vector2(-12, -18), INK, 7)
-	draw_line(Vector2.ZERO, Vector2(25, 11), INK, 5)
-	draw_line(Vector2.ZERO, Vector2.from_angle(t * TAU / 60 - PI / 2) * 31, ROSE, 3)
-	box(-4, -4, 9, 9, INK)
-	draw_set_transform(Vector2.ZERO)
-	# Each occupied slot advances the clock's rack by one tooth.
-	var lever := 276 + n * 30
-	box(1180, 246, 19, 191, INK)
-	box(1180, 252, 12, 178, STEEL)
-	for i: int in 5:
-		box(1180, 273 + i * 30, 10, 6, RIM)
-	plate(1186, lever - 29, 42, 58, INK, 8)
-	plate(1190, lever - 24, 33, 48, Color("912454"))
-	plate(1190, lever - 24, 33, 39, ROSE)
-	box(1196, lever - 17, 21, 5, Color("ffb588"))
 
 
 func _setup() -> void:
@@ -505,7 +471,6 @@ func _setup() -> void:
 		_title()
 	else:
 		_machine(162)
-		_clock(controls.lineup().size())
 		var heading: String = ["", "CHOOSE MODE", "FIGHTERS", "MODIFIERS"][page]
 		text(heading, 640, 64, 7, PAPER, MID)
 		for step: int in range(1, 4):
@@ -676,8 +641,8 @@ func _desk() -> void:
 
 func _pause_header() -> void:
 	var arena := series.arena
-	text("ON BREAK", 640, 97, 7, PAPER, MID)
-	text(DISTRICTS[arena.route], 130, 99, 3, PAPER)
+	text("PAUSED", 640, 97, 7, PAPER, MID)
+	text(ROUTES[arena.route], 130, 99, 3, PAPER)
 	text("SEED %06d" % arena.map_seed, 130, 129, 2, MUTED)
 	var prize := arena.special()
 	var icon := Vector2(902, 113)
@@ -701,12 +666,12 @@ func _pause_header() -> void:
 			text("SHIELD", 938, 106, 2, GOLD)
 	var caller := controls.seat_of(break_owner)
 	if break_owner == Controls.EMPTY:
-		text("OPEN BREAK  /  ANY PLAYER RESUMES", 640, 180, 2, MUTED, MID)
+		text("ANY PLAYER CAN RESUME", 640, 180, 2, MUTED, MID)
 	elif caller >= 0:
-		text("P%d'S BREAK  /  P%d RESUMES OR ENDS THE SHIFT" % [caller + 1, caller + 1], 640, 180, 2, PAINT[caller], MID)
+		text("P%d PAUSED  /  ONLY P%d RESUMES OR ENDS THE MATCH" % [caller + 1, caller + 1], 640, 180, 2, PAINT[caller], MID)
 	else:
-		text("ONLY THE DEVICE THAT PAUSED RESUMES OR ENDS THE SHIFT", 640, 180, 2, MUTED, MID)
-	var hint := "SELECT A PASS TO READ ITS SUIT"
+		text("ONLY THE DEVICE THAT PAUSED RESUMES OR ENDS THE MATCH", 640, 180, 2, MUTED, MID)
+	var hint := "SELECT A FIGHTER TO READ ITS SUIT"
 	if controls.humans().size() < series.players.size():
 		hint = "SELECT A CPU TO JOIN WITH A NEW DEVICE"
 	text(hint, 640, 202, 2, MUTED, MID)
@@ -879,7 +844,7 @@ func _rack(n: int) -> void:
 			text(TEAM[side], x, 252, 3, INK, MID)
 			for offset: int in [-128, 128]:
 				box(x + offset - 4, 260, 8, 18, INK)
-				box(x - 128 if offset < 0 else x + 30, 260, 98, 4, INK)
+				box(x - 128 if offset < 0 else x + 44, 260, 84, 4, INK)
 		plate(607, 246, 66, 32, INK, 9)
 		text("VS", 640, 252, 3, GOLD, MID)
 		box(636, 276, 8, 146, INK)
@@ -1269,7 +1234,7 @@ func _side(id: int) -> String:
 func _callouts() -> void:
 	match series.phase:
 		Series.Phase.READY:
-			var cue: String = Series.MODE_NAMES[mode] if series.map == 1 else "CLOCK IN"
+			var cue: String = Series.MODE_NAMES[mode] if series.map == 1 else "SQUARE UP"
 			if mode != Series.Mode.LAST and series.map == series.map_limit:
 				cue = "FINAL MAP"
 			elif mode == Series.Mode.LAST and series.scores.max() == Series.TO_WIN - 1:
@@ -1291,7 +1256,7 @@ func _callouts() -> void:
 			elif not series.timed and series.elapsed > Series.WARNING:
 				if series.elapsed >= Series.BLACKOUT:
 					plate(462, 696, 356, 24, ROSE)
-					text("BLACKOUT: GRID IGNORES DASH", 640, 701, 2, INK, MID)
+					text("SUDDEN DEATH: GRID BEATS DASH", 640, 701, 2, INK, MID)
 				else:
 					plate(530, 696, 220, 24, ROSE)
 					text("LAST STAND", 550, 701, 2, INK)
@@ -1306,7 +1271,7 @@ func _callouts() -> void:
 				_slab("MAP %d KOS" % series.map, _tally(series.map_kos), GOLD)
 			else:
 				var side := series.round_winner
-				var tagline := "CLOCKED OUT" if side < 0 else _side(side) + " SURVIVES"
+				var tagline := "WIPEOUT" if side < 0 else _side(side) + " SURVIVES"
 				var tally := "NO POINT" if side < 0 else _tally(series.scores)
 				_slab(tagline, tally, GOLD if side < 0 else PAINT[side])
 		Series.Phase.DONE:
@@ -1335,7 +1300,7 @@ func _shift_over() -> void:
 	var color: Color = GOLD if tied else PAINT[win]
 	var title := "DRAW" if tied else _side(win) + " WINS"
 	var units := "%s  /  %d MAPS" % [Series.MODE_NAMES[mode], series.map]
-	var pay := "OVERTIME DENIED" if tied else "PAID IN BRAGGING RIGHTS"
+	var pay := "SETTLE IT WITH A REMATCH" if tied else "BRAGGING RIGHTS SECURED"
 	if tied:
 		PunchClock.paint(self, Vector2(640, 204), GOLD, 1.0, 0.0 if options.still else time, 6)
 		text("=", 640, 185, 5, PAPER, MID)

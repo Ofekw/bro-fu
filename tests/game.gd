@@ -1197,7 +1197,7 @@ func _break_ownership() -> void:
 	if not game.paused or game.notice != "ONLY P2 CAN RESUME":
 		_fail("Only the player who paused may resume, got '%s'" % game.notice)
 	_key(KEY_ESCAPE)
-	if not game.paused or not game.series or game.notice != "ONLY P2 CAN END THE SHIFT":
+	if not game.paused or not game.series or game.notice != "ONLY P2 CAN END THE MATCH":
 		_fail("Only the player who paused may end the shift")
 	_click(Hud.PAUSE_KEYS[KEY_ENTER].get_center())
 	_click(Hud.PAUSE_KEYS[KEY_ESCAPE].get_center())

@@ -252,7 +252,7 @@ func _next_pad_number() -> int:
 
 func _swap(first: int, second: int) -> void:
 	# The entire controller (held directions, pad number and reconnect claim)
-	# moves with its card. The seat's color and AM/PM assignment stay put.
+	# moves with its card. The seat's color and team stay put.
 	var pilot := seats[first]
 	seats[first] = seats[second]
 	seats[second] = pilot

@@ -683,7 +683,8 @@ func _sign(signs: Array[Rect2], at: Vector2, rise: float, upcoming := false) -> 
 	var desk := job.mode == Series.Mode.DESK and not upcoming
 	var pay := job.mode == Series.Mode.PAY
 	var stop := arena.view * at
-	var size := Vector2(62 if desk else 40, 26)
+	var pair := series.players.size() == 4
+	var size := Vector2((84 if pair else 62) if desk else 40, 26)
 	var inset := size * 0.5 + Vector2(16, 16)
 	var low := Vector2(0, Arena.TOP)
 	var high := Vector2(Arena.WIDTH, Arena.BOTTOM)
@@ -726,11 +727,11 @@ func _sign(signs: Array[Rect2], at: Vector2, rise: float, upcoming := false) -> 
 			if job.owner == Objective.CONTESTED:
 				text("X", point.x - 12, point.y - 10, 3, INK, MID)
 			elif job.owner >= 0:
-				var holder: String = TEAM[job.owner] if series.players.size() == 4 else "P%d" % (job.owner + 1)
-				text(holder, point.x - 12, point.y - 7, 2, INK, MID)
+				var holder: String = TEAM[job.owner] if pair else "P%d" % (job.owner + 1)
+				text(holder, point.x - (14 if pair else 12), point.y - 7, 2, INK, MID)
 			else:
 				stop_mark(point - Vector2(12, 0), false, INK)
-			text(str(ceili(job.remaining)), point.x + 17, point.y - 10, 3, INK, MID)
+			text(str(ceili(job.remaining)), bounds.end.x - 14, point.y - 10, 3, INK, MID)
 		else:
 			stop_mark(point, true, INK)
 	if outside:

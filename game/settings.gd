@@ -7,7 +7,7 @@ const Controls = preload("res://game/controls.gd")
 
 enum Action { NONE, EDIT, APPLY, CANCEL }
 enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS, CONTROLS }
-const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "ROOFS", "CONTROLS"]
+const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "TERRAIN", "CONTROLS"]
 # Binding cells: three keyboard and mouse slots, then two gamepad slots.
 const CELL_X := [366, 518, 670, 830, 982]
 const CELL_W := 148
@@ -34,16 +34,16 @@ const LABELS := {
 	&"seconds": ["TIMED MAP LENGTH", "For timed Slayer and all three objective modes."],
 	&"cache_amount": ["AMMO PER CACHE", "Each blue crate refills up to your starting limit."],
 	&"cache_delay": ["CACHE REFILL", "Each crate recharges separately. Full players leave it for others."],
-	&"special_delay": ["SPECIAL REFILL", "Just one roaming prize. The clock stops during a world effect."],
+	&"special_delay": ["SPECIAL REFILL", "One prize roams the map. It stops charging during a world effect."],
 	&"shield": ["PRIZE SHIELD", "One shield per map, on the first suit or on its own."],
 	&"first": ["FIRST SPECIAL", "Mix leads with a suit or a world. Only enabled items appear."],
 	&"duration": ["WORLD DURATION", "One rule changes for everyone. The HUD counts down its duration."],
-	&"lifts": ["LIFTS AND EXPRESS", "Ride the center lift or hitch a ride across the skyline."],
+	&"lifts": ["MOVING LEDGES", "Ride the center lift or hitch a ride from side to side."],
 	&"glass": ["CRACKING GLASS", "These temporary shortcuts crack underfoot, then grow back."],
 	&"pods": ["LAUNCH PADS", "Jump on the yellow plate for a high launch. Keep your air jump."],
-	&"doors": ["EXPRESS DOORS", "Press Down on a purple door to cross. Walk clear before reusing."],
+	&"doors": ["WARP DOORS", "Press Down on a purple door to cross. Walk clear before reusing."],
 	&"spikes": ["TIMED SPIKES", "Gold warns of rising spikes. Jump or dash past while they are up."],
-	&"still": ["STILL CITY", "Freeze the skyline, trains and weather. Playable lifts keep moving."],
+	&"still": ["STILL SCENERY", "Freeze everything behind the fight. Ledges you can ride keep moving."],
 	&"light": ["TIME OF DAY", "Mix keeps most maps in daylight. Or pin every map to day or night."],
 }
 const SUIT_HINTS := [
@@ -53,7 +53,7 @@ const SUIT_HINTS := [
 	"A looping comet erupts in a wide burst.",
 	"Blink forward in steps. Gaps between blinks are safe.",
 	"Send a zigzag pulse along your line of aim.",
-	"Skip a shot off rooftops to reach a rival from below.",
+	"Skip a shot off the ground to reach a rival from below.",
 	"Circle your fighter once, then fly out along your aim.",
 	"Mark the spot. The pulse goes off after a short delay.",
 ]
@@ -165,7 +165,7 @@ func hint() -> String:
 		if key == &"respawn" and draft.mode >= Rules.Mode.DESK:
 			return "Auto gives 2s returns here and turns returns off in Slayer."
 		if key == &"seconds" and not draft.return_delay(draft.mode):
-			return "Slayer uses this clock only with Respawn Time on."
+			return "Slayer uses this timer only with Respawn Time on."
 	if page == Page.FORMS:
 		return SUIT_HINTS[index]
 	if page == Page.WORLDS:
@@ -288,7 +288,7 @@ func _navigate(key: Key) -> bool:
 func _pick_seat(step: int) -> void:
 	# Mid-series the editor belongs to the player who opened it.
 	if locked:
-		message = "ONLY YOUR OWN CONTROLS MID-SHIFT"
+		message = "ONLY YOUR OWN CONTROLS MID-MATCH"
 		return
 	seat = posmod(seat + step, layouts.size())
 

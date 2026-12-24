@@ -15,8 +15,10 @@ const FAMILY_INK := [PAPER, Color("ffda55"), Color("f87df9"), Color("ff9559"), C
 const LEFT := HORIZONTAL_ALIGNMENT_LEFT
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
+# Side 0 is P1 and P3 in cool colors; side 1 is P2 and P4 in warm ones.
+const TEAM := ["MOON", "SUN"]
 
-# A tiny bespoke punch-card alphabet. Five columns per glyph, seven rows.
+# A tiny bespoke alphabet. Five columns per glyph, seven rows.
 const GLYPHS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?-+:/<>.[]'|#=,()"
 const ROWS := [
 	"0e11111f111111", "1e11111e11111e", "0f10101010100f", "1e11111111111e",
@@ -138,16 +140,22 @@ func cells(left: Vector2, capacity: int, loaded: int, tint: Color, refill := fal
 			box(x + 4, y - 3, 2, 8, INK)
 
 
+# The nugget everyone chases in Gold Rush.
 func envelope(at: Vector2, s := 1) -> Rect2:
-	var bounds := Rect2((at - Vector2(11, 8) * s).round(), Vector2(22, 16) * s)
-	draw_rect(bounds, INK)
-	box(at.x - 9 * s, at.y - 6 * s, 18 * s, 12 * s, LIME)
-	box(at.x - 8 * s, at.y - 5 * s, 16 * s, 5 * s, PAPER)
-	for i: int in 5:
-		box(at.x + (-9 + i * 2) * s, at.y + (-4 + i) * s, 3 * s, 2 * s, INK)
-		box(at.x + (6 - i * 2) * s, at.y + (-4 + i) * s, 3 * s, 2 * s, INK)
-	box(at.x - 2 * s, at.y, 4 * s, 3 * s, Color("629a43"))
-	return bounds
+	const RIM := [Vector2(-10, 1), Vector2(-7, -6), Vector2(-1, -8), Vector2(6, -7),
+		Vector2(11, -1), Vector2(9, 6), Vector2(3, 8), Vector2(-6, 7)]
+	var edge := PackedVector2Array()
+	for point: Vector2 in RIM:
+		edge.append(at + point * s)
+	draw_colored_polygon(edge, INK)
+	var heart := at + Vector2(1, -1) * s
+	for i: int in RIM.size():
+		var a: Vector2 = RIM[i] * 0.8
+		var b: Vector2 = RIM[(i + 1) % RIM.size()] * 0.8
+		var light := 0.5 - 0.5 * (a + b).normalized().dot(Vector2(0.5, 0.86))
+		draw_colored_polygon(PackedVector2Array([heart, at + a * s, at + b * s]),
+			Color("e88a1c").lerp(Color("fff3a6"), light))
+	return Rect2((at - Vector2(11, 8) * s).round(), Vector2(22, 16) * s)
 
 
 func stop_mark(at: Vector2, gate: bool, color: Color) -> void:
