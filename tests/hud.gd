@@ -39,6 +39,7 @@ func _run() -> void:
 	await _forecast_cover()
 	await _post_trade()
 	await _seam_contact()
+	_title_buttons()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -295,6 +296,26 @@ func _seam_contact() -> void:
 					break
 			if found != (presentation == 0):
 				_fail("A wrapped KO must show once at x=%d, even if physics stops (frame %d)" % [x, presentation])
+
+
+# The 3D title draws its own buttons, so each needs a click of its own.
+func _title_buttons() -> void:
+	for key: Key in [KEY_ENTER, KEY_SPACE, KEY_O, KEY_H]:
+		game.free()
+		game = preload("res://game/main.tscn").instantiate()
+		game.settings_path = ""
+		game.controls_path = _controls_file("")
+		game.stage_3d = true
+		root.add_child(game)
+		game.set_physics_process(false)
+		_click(Main.Ui.TITLE[key].get_center())
+		var reached := {
+			KEY_ENTER: game.page == Controls.Page.MODE, KEY_SPACE: game.series != null,
+			KEY_O: game.settings != null, KEY_H: game.guide,
+		}
+		for other: Key in reached:
+			if reached[other] != (other == key):
+				_fail("Clicking the title's %s button went to the wrong place" % OS.get_keycode_string(key))
 
 
 # Read separate silhouettes on the bottom of a pass, not the fighter's ammo field.

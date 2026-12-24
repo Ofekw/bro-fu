@@ -24,6 +24,8 @@ const SKY_LOW := Color("8cf1ee")
 const CLOUD := Color("fcf8d0")
 const CLOUD_SHADE := Color("95cbf8")
 const LILAC := Color("ab86ee")
+# Far away, lit rock fades to this and shaded rock to LILAC.
+const HAZE := Color("f7a3b4")
 const POOL := Color("53c4f2")
 # The sun runs from the first of these at its lower left to the last at its upper right.
 const SUN := [Color("fc3a96"), Color("fb5a7e"), Color("fc9a50"), Color("fddd42")]
@@ -52,6 +54,11 @@ const CREW := [
 	[Color("ff6a6e"), Color("ee1650"), Color("760598")],
 	[Color("2bb4ff"), Color("0a5cff"), Color("0214d6")],
 	[Color("fdf73a"), Color("fcc806"), Color("d05805")],
+]
+# The two sides of a 2v2, MOON then SUN, each between the colours of its own pair.
+const TEAM := [
+	[Color("8ef7ff"), Color("16c3ee"), Color("0a5fc4")],
+	[Color("ffc24a"), Color("ff7a1a"), Color("b0208a")],
 ]
 # One per power family, in the order of Powers.Family.
 const POWER := [

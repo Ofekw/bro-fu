@@ -11,6 +11,7 @@ const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Sound = preload("res://game/sound.gd")
 const Stage = preload("res://game/view/stage.gd")
+const Ui = preload("res://game/ui/ui.gd")
 const Page = Controls.Page
 
 # Draws the match in 3D. Set it before the node enters the tree, or ask for it with
@@ -83,11 +84,14 @@ func _ready() -> void:
 			stage.night_choice = stage_night
 			add_child(stage)
 			field = stage.overlay
+			var ui := Ui.new()
+			ui.stage = stage
+			hud = ui
 		else:
 			field = Field.new()
 			add_child(field)
+			hud = Hud.new()
 		_show_match()
-		hud = Hud.new()
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
@@ -238,6 +242,13 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 		if Hud.REMATCH.has_point(point):
 			return Controls.Cue.START
 		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE
+	if stage_3d and not paused and page == Page.TITLE:
+		var button := Ui.key_at(point)
+		match button:
+			KEY_NONE: return Controls.Cue.NONE
+			KEY_ENTER: return Controls.Cue.START
+			KEY_SPACE: return Controls.Cue.SOLO
+		return controls.key_down(button, true, false, false)
 	if not paused:
 		for key: Key in Hud.COMMON:
 			if Hud.COMMON[key].has_point(point):
