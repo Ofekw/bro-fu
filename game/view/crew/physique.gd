@@ -133,6 +133,8 @@ var trigger := 1.0
 var fold := 1.75
 # How far the waiting forearm is cocked up from the line of fire, for a fist held high.
 var guard := 0.0
+# Where shots leave, from the firing hand.
+var barrel := Vector3(0, 0.06, 0)
 # Ground covered by one full stride of both legs.
 var gait := 2.8
 # The air that keeps loose cloth alive: how fast it blows back, and up.
@@ -557,4 +559,9 @@ func carry() -> void:
 
 # Runs after the bones are solved, for hats, faces and bags that move on their own.
 func fuss(_dt: float) -> void:
+	pass
+
+
+# Runs once, on the bones it died in, before the body comes apart: a face to pull, a bag to spill.
+func wreck() -> void:
 	pass

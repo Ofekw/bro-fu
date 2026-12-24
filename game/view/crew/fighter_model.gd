@@ -112,9 +112,14 @@ func echo(offsets: PackedVector3Array) -> void:
 			_echoes[i].transform = _inner.transform.translated(offsets[i])
 
 
-# Where shots leave the body, in this node's space.
+# A point on a bone, in this node's space.
+func spot(bone: int, at := Vector3.ZERO) -> Vector3:
+	return _inner.transform * (figure.bones[bone] * at)
+
+
+# Where shots leave the body.
 func muzzle() -> Vector3:
-	return _inner.transform * (figure.bones[Physique.HAND] * Vector3(0, 0.06, 0))
+	return spot(Physique.HAND, figure.barrel)
 
 
 func paint(parameter: StringName, value: Variant) -> void:
