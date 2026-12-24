@@ -14,6 +14,15 @@ enum {
 }
 const BONES := 42
 
+# The pieces a body comes apart into. Loose cloth and bags follow, one piece each.
+enum { PELVIS, RIBS, SKULL, GUN_ARM, GUN_FORE, FREE_ARM, FREE_FORE, LEG, CALF, FAR_LEG, FAR_CALF, LOOSE }
+const PIECES := [
+	PELVIS, PELVIS, RIBS, SKULL,
+	GUN_ARM, GUN_ARM, GUN_FORE, GUN_FORE, FREE_ARM, FREE_ARM, FREE_FORE, FREE_FORE,
+	LEG, LEG, CALF, CALF, FAR_LEG, FAR_LEG, FAR_CALF, FAR_CALF,
+	SKULL, SKULL,
+]
+
 # Angles are radians. A positive lean, bend or nod tips forward; a positive yaw, twist or gaze
 # turns toward the camera; a positive foot pitch points the toe down.
 enum {
@@ -21,7 +30,7 @@ enum {
 	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
 	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
 	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
-	STRETCH, SPIN, TWIRL, DIALS,
+	STRETCH, SPIN, TWIRL, HOLD, DIALS,
 }
 
 
@@ -37,8 +46,12 @@ class Trail:
 	var weight := 14.0
 	var drag := 9.0
 	var flutter := 0.0
+	# A slow wave that rolls down the length of it.
+	var sweep := 0.0
 	# Broad side to the camera at 0, edge on at PI / 2.
 	var face := 0.0
+	# Whether it comes away on its own in a KO, or stays with the bone it hangs from.
+	var loose := true
 	var spots: PackedVector3Array
 	var _was: PackedVector3Array
 
@@ -58,6 +71,7 @@ class Trail:
 
 	func step(anchor: Vector3, out: Vector3, shift: Vector3, breeze: Vector3, clock: float, dt: float) -> void:
 		var last := spots.size() - 1
+		var wind := 1.0 + 0.16 * shift.length() / dt
 		spots[0] = anchor
 		for i: int in range(1, last + 1):
 			# The body moved by "shift", so the world slid back past it.
@@ -67,6 +81,8 @@ class Trail:
 			if flutter:
 				var beat := clock * 17.0 - i * 1.25
 				gust += Vector3(0.12 * sin(beat * 0.61), sin(beat), 0.5 * cos(beat * 0.8)) * flutter
+			if sweep:
+				gust.y += sweep * wind * sin(clock * 6.5 - i * 1.05)
 			var push := (gust - (now - from) / dt) * drag
 			push.y -= weight
 			_was[i] = now
@@ -128,6 +144,10 @@ var thud := 0.0
 # 1 when the gripped wall is ahead, -1 when it is behind.
 var grip := 1.0
 var climb := 0.0
+# Where the free hand ended up, from its shoulder.
+var reached := Vector3.ZERO
+var _grip_bone := -1
+var _grip_at := Vector3.ZERO
 # Set for a moment after a new body arrives, so its cloth starts at rest.
 var fresh := 0.0
 
@@ -209,6 +229,14 @@ func swing_gun(angle: float, bent: float, out := 0.0, inward := 0.0) -> void:
 	gun(held[0], held[1])
 
 
+# Puts the free hand on a point of another bone, or of the ground if the bone is -1.
+func grab(bone: int, at: Vector3, pole := Vector3(-1, 0.1, 0)) -> void:
+	_grip_bone = bone
+	_grip_at = at
+	dials[HOLD] = 1.0
+	off(Vector3.ZERO, pole)
+
+
 # Elbow by the ribs, forearm down the line of fire. A reach of 1 locks the arm out.
 func level(reach: float, out := 0.1) -> void:
 	# A tumbling body turns under the arm, so the arm turns back to stay on target.
@@ -216,6 +244,16 @@ func level(reach: float, out := 0.1) -> void:
 	var angle := line.angle() - lerpf(fold, 0.10, clampf(reach, 0, 1))
 	var upper := Vector3(cos(angle), sin(angle), out * trigger).normalized()
 	gun(upper * arm + Vector3(line.x, line.y, 0) * fore, upper)
+
+
+# Chest, head and firing arm follow the aim whatever the legs are doing. "open" turns the chest
+# to the camera and "gaze" the face.
+func sight(lean: float, ready := 0.36, open := 0.50, gaze := 0.32, follow := 0.34) -> void:
+	var angle := aim.angle()
+	dials[BEND] = lean - angle * follow - jolt * 0.16
+	dials[TWIST] = open - trigger * jolt * 0.50 - dials[YAW]
+	head(-angle * 0.62 + 0.04, gaze, 0.0)
+	level(ready + jolt * (1.0 - ready))
 
 
 # A loop of (phase, x, y, pitch) keys, starting at phase 0.
@@ -271,10 +309,15 @@ func solve(planted: bool) -> void:
 	bones[HEAD] = Transform3D(_frame(d[NOD], d[GAZE], d[COCK]), at + high * neck)
 	bones[HAT] = bones[HEAD]
 	bones[FACE] = bones[HEAD]
+	carry()
 	var from := at + high * (shoulder * Vector3(1, 1, trigger))
 	_limb(ARM, from, from + Vector3(d[GUN_X], d[GUN_Y], d[GUN_Z]), Vector3(d[GUN_PX], d[GUN_PY], d[GUN_PZ]), arm, fore)
 	from = at + high * (shoulder * Vector3(1, 1, -trigger))
-	_limb(OFF_ARM, from, from + Vector3(d[OFF_X], d[OFF_Y], d[OFF_Z]), Vector3(d[OFF_PX], d[OFF_PY], d[OFF_PZ]), arm, fore)
+	reached = Vector3(d[OFF_X], d[OFF_Y], d[OFF_Z])
+	if d[HOLD] > 0.0:
+		var held := _grip_at if _grip_bone < 0 else bones[_grip_bone] * _grip_at
+		reached = reached.lerp(held - from, d[HOLD])
+	_limb(OFF_ARM, from, from + reached, Vector3(d[OFF_PX], d[OFF_PY], d[OFF_PZ]), arm, fore)
 	var heading := Basis(Vector3.UP, -d[TOES])
 	for leg: int in 2:
 		var side := 1.0 - 2.0 * leg
@@ -348,15 +391,16 @@ static func rows(kit: Facet, bone: int, list: Array, sides := 6, turn := PI / 6)
 
 
 # A strip of cloth along a trail: one width per joint, folded down its middle. A last width of 0
-# is a point.
-static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front: Array, back: Array) -> void:
+# is a point, and a fork cuts a notch that deep into the last link.
+static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front: Array, back: Array, fork := 0.0) -> void:
 	var rims := []
 	for i: int in widths.size():
 		var bone := trail.first + mini(i, widths.size() - 2)
 		var y := trail.link if i == widths.size() - 1 else 0.0
 		var wide: float = widths[i]
 		var crease := depth * wide * (1.0 if i % 2 else -1.0)
-		rims.append([bone, Vector3(wide, y, -crease), Vector3(wide * 0.1, y, crease), Vector3(-wide, y, -crease)])
+		var notch := fork * trail.link if i == widths.size() - 1 else 0.0
+		rims.append([bone, Vector3(wide, y, -crease), Vector3(wide * 0.1, y - notch, crease), Vector3(-wide, y, -crease)])
 	for i: int in rims.size() - 1:
 		var a: Array = rims[i]
 		var b: Array = rims[i + 1]
@@ -373,6 +417,15 @@ static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front:
 			kit.tri(q, r, s, a[0], b[0], b[0])
 
 
+# A standing sheet between two edges, one swatch outside and one inside: collars, visors.
+static func _sheet(kit: Facet, low: Array, high: Array, outside: Array, inside: Array) -> void:
+	for i: int in low.size() - 1:
+		kit.paint(outside)
+		kit.quad(low[i], high[i], high[i + 1], low[i + 1])
+		kit.paint(inside)
+		kit.quad(low[i], low[i + 1], high[i + 1], high[i])
+
+
 # A closed hand, thumb side forward.
 static func _fist(kit: Facet, bone: int, size: float) -> void:
 	kit.on(bone, Vector3.ZERO, Vector3.ZERO, Vector3.ONE * size)
@@ -381,6 +434,7 @@ static func _fist(kit: Facet, bone: int, size: float) -> void:
 		Vector3(0.036, 0.034, 0.030), Vector3(0.036, 0.034, -0.030), Vector3(-0.036, 0.024, 0.030), Vector3(-0.036, 0.024, -0.030),
 		Vector3(0.026, 0.070, 0.026), Vector3(0.026, 0.070, -0.026), Vector3(-0.024, 0.064, 0.026), Vector3(-0.024, 0.064, -0.026),
 	])
+	kit.hull([Vector3(0.026, 0.004, 0.012), Vector3(0.026, 0.004, -0.014), Vector3(0.046, 0.016, 0.014), Vector3(0.046, 0.016, -0.012), Vector3(0.050, 0.052, 0.006), Vector3(0.036, 0.056, -0.010)])
 
 
 func build_mesh() -> ArrayMesh:
@@ -444,6 +498,48 @@ func hang() -> void:
 
 
 func win() -> void:
+	pass
+
+
+# Which piece each bone goes with.
+func pieces() -> PackedInt32Array:
+	var owners := PackedInt32Array(PIECES)
+	owners.resize(BONES)
+	var next := LOOSE
+	var free := TRAIL
+	for trail: Trail in trails:
+		for i: int in trail.spots.size() - 1:
+			owners[trail.first + i] = next if trail.loose else owners[trail.root]
+		next += 1 if trail.loose else 0
+		free = maxi(free, trail.first + trail.spots.size() - 1)
+	for bone: int in range(free, BONES):
+		owners[bone] = next
+		next += 1
+	return owners
+
+
+# Raw ends for both sides of every joint. They stay hidden until the body comes apart. Each is
+# given as the radius there.
+func stumps(kit: Facet, neck_wide: float, waist_wide: float, shoulder_wide: float, elbow_wide: float, hip_wide: float, knee_wide: float) -> void:
+	kit.wound(CHEST, neck * Vector3(0.7, 0.98, 0), Vector3(0.2, 1, 0), neck_wide)
+	kit.wound(HEAD, Vector3(-0.005, 0.010, 0), Vector3.DOWN, neck_wide)
+	kit.wound(WAIST, Vector3.ZERO, Vector3.UP, waist_wide)
+	kit.wound(CHEST, Vector3.ZERO, Vector3.DOWN, waist_wide)
+	for side: float in [1.0, -1.0]:
+		var limb := ARM if side == trigger else OFF_ARM
+		var leg := THIGH if side > 0 else FAR_THIGH
+		kit.wound(CHEST, shoulder * Vector3(1, 1, side * 0.85), Vector3(0, 0.15, side), shoulder_wide)
+		kit.wound(limb, Vector3(0, -shoulder_wide * 0.9, 0), Vector3.DOWN, shoulder_wide)
+		kit.wound(limb + 1, Vector3.ZERO, Vector3.UP, elbow_wide)
+		kit.wound(limb + 2, Vector3(0, 0.040, 0), Vector3.DOWN, elbow_wide)
+		kit.wound(HIPS, Vector3(0, -hip_wide * 0.9, hip * side), Vector3(0, -1, 0.7 * side), hip_wide)
+		kit.wound(leg, Vector3(0, -hip_wide * 0.4, 0), Vector3.DOWN, hip_wide)
+		kit.wound(leg + 1, Vector3.ZERO, Vector3.UP, knee_wide)
+		kit.wound(leg + 2, Vector3(0, 0.055, 0), Vector3.DOWN, knee_wide)
+
+
+# Runs once the spine and head are in place but before the arms, for bags a hand may hold.
+func carry() -> void:
 	pass
 
 

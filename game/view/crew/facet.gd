@@ -4,6 +4,10 @@ extends RefCounted
 # bone and is given in that bone's space. A facet may span two bones: that keeps knees closed.
 # The shader finds each facet's normal, so facets stay flat however the bones move.
 
+const FLESH := [Color("ff6a5a"), Color("ee1238"), Color("a00648")]
+const RIND := [Color("e81040"), Color("b0063c"), Color("5c0450")]
+const MARROW := [Color("ffffff"), Color("fff0d2"), Color("ffb0a0")]
+
 class Ring:
 	var bone: int
 	var at: PackedVector3Array
@@ -18,6 +22,11 @@ var place := Transform3D.IDENTITY
 var ink: Array = [Color.WHITE, Color.CYAN, Color.BLUE]
 var glow := 0.0
 var grain := 0.05
+# How far a part darkens on the far side of the body: 1 for a leg, 0 for one that must stay bright.
+var gloom := 1.0
+# Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
+var pieces := PackedInt32Array()
+var _raw := false
 var _at := PackedVector3Array()
 var _rides := PackedVector2Array()
 var _lit := PackedColorArray()
@@ -57,7 +66,11 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 		ride_a = bone
 		ride_b = bone
 		ride_c = bone
-	var spans := 0.0 if ride_a == ride_b and ride_b == ride_c else 1.0
+	# 0 always shows, 1 only on a whole body and 2 only on one in pieces.
+	var spans := 2.0 if _raw else 0.0
+	if not _raw and (_piece(ride_a) != _piece(ride_b) or _piece(ride_b) != _piece(ride_c)):
+		spans = 1.0
+	var chance := _dice.randi_range(0, 255)
 	var tone := 1.0 + _dice.randf_range(-grain, grain)
 	var lit: Color = ink[0]
 	var shade: Color = ink[-1]
@@ -68,8 +81,30 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 	_rides.append_array([Vector2(ride_a, spans), Vector2(ride_c, spans), Vector2(ride_b, spans)])
 	for corner in 3:
 		_lit.append(lit)
-		_middle.append_array([middle.r8, middle.g8, middle.b8, 255])
-		_shade.append_array([shade.r8, shade.g8, shade.b8, 255])
+		_middle.append_array([middle.r8, middle.g8, middle.b8, int(gloom * 255.0)])
+		_shade.append_array([shade.r8, shade.g8, shade.b8, chance])
+
+
+func _piece(rider: int) -> int:
+	return pieces[rider] if rider < pieces.size() else rider
+
+
+# The raw end of a limb, facing "out", with the bone sticking up in the middle.
+func wound(rider: int, at: Vector3, out: Vector3, wide: float) -> void:
+	var axis := out.normalized()
+	var side := axis.cross(Vector3.BACK if absf(axis.z) < 0.8 else Vector3.RIGHT).normalized()
+	bone = rider
+	place = Transform3D(Basis(side, axis, side.cross(axis)), at)
+	_raw = true
+	paint(RIND, 0.2)
+	skin([ring(-0.25 * wide, wide, wide, wide, 5, 0.0, Vector2.ZERO, 0.0, 0.1),
+		ring(0.22 * wide, wide * 0.84, wide * 0.84, wide * 0.84, 5, 0.3, Vector2.ZERO, 0.0, 0.2)], false, true, [RIND])
+	paint(FLESH, 0.45)
+	skin([ring(0.20 * wide, wide * 0.62, wide * 0.62, wide * 0.62, 5, 0.6, Vector2.ZERO, 0.0, 0.2),
+		ring(0.34 * wide, wide * 0.36, wide * 0.36, wide * 0.36, 5, 0.9)], false, true)
+	paint(MARROW, 0.5)
+	skin([ring(0.30 * wide, wide * 0.24, wide * 0.24, wide * 0.24, 4), ring(0.95 * wide, wide * 0.30, wide * 0.30, wide * 0.30, 4, 0.4)], false, true)
+	_raw = false
 
 
 # Same as tri, but in the current placement.

@@ -33,6 +33,8 @@ var hanging := false
 # The simulation's aim and speed: y down, in units a second. Menus may set them by hand.
 var aim := Vector2.RIGHT
 var pace := Vector2.ZERO
+# The side the gripped wall is on: 1 right, -1 left.
+var wall := -1.0
 var player := 0
 var figure: Physique
 
@@ -51,7 +53,7 @@ var _side := 1.0
 var _turn := 1.0
 var _down := 1.0
 var _tip := 0.0
-var _wall := 1.0
+var _lift := 0.0
 var _center := Vector2.ZERO
 var _was_ground := true
 var _was_jump := true
@@ -125,7 +127,8 @@ func fire() -> void:
 
 
 func pose(body: Fighter, dt: float) -> void:
-	var center := body.center()
+	# Rock is climbed in small steps; "settle" is what smooths them out.
+	var center := body.center() + Vector2(0, body.settle)
 	if body != _body:
 		_body = body
 		_center = center
@@ -148,8 +151,9 @@ func pose(body: Fighter, dt: float) -> void:
 	_down = body.down
 	aim = body.aim
 	pace = body.velocity / UNIT
-	_wall = body.wall if body.wall else _wall
+	wall = -body.wall if body.wall else wall
 	figure.climb = body.grip_time
+	_lift = -body.settle / UNIT
 	var act := _read(body, dt)
 	perform(act, dt, shift)
 	# The gore takes over from here.
@@ -241,6 +245,10 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	for i: int in Physique.DIALS:
 		_shown[i] = figure.dials[i]
 	figure.solve(act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN])
+	# Remember where the hand really is, not what it held, so the next act eases away from there.
+	_shown[Physique.HOLD] = 0.0
+	for i: int in 3:
+		_shown[Physique.OFF_X + i] = figure.reached[i]
 	var stage := _stand()
 	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
 	figure.fuss(dt)
@@ -253,6 +261,7 @@ func _play(act: Act) -> void:
 	figure.dials[Physique.TWIRL] = 0.0
 	figure.dials[Physique.TOES] = 0.0
 	figure.dials[Physique.SPLAY] = 0.0
+	figure.dials[Physique.HOLD] = 0.0
 	match act:
 		Act.IDLE: figure.idle()
 		Act.RUN: figure.run()
@@ -287,7 +296,7 @@ func _face(dt: float) -> void:
 	var going := Vector2(pace.x, -pace.y).rotated(-_tip)
 	figure.speed = going.x * hand
 	figure.rise = going.y
-	figure.grip = -_wall * hand
+	figure.grip = wall * hand
 
 
 # Where the body stands around the middle of its hitbox: the one point a gravity flip leaves alone.
@@ -302,7 +311,7 @@ func _stand() -> Transform3D:
 	turn = turn * Basis.from_scale(Vector3(wide, tall, wide))
 	# Squash toward the feet, not the waist, or a landing would hover.
 	var stage := Transform3D(turn, turn * Vector3(0, -MIDDLE / tall, 0))
-	_inner.transform = stage.translated(Vector3(0, MIDDLE * _down, 0))
+	_inner.transform = stage.translated(Vector3(0, MIDDLE * _down + _lift, 0))
 	return stage
 
 

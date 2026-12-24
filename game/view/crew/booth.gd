@@ -4,10 +4,12 @@ extends SceneTree
 #   godot --audio-driver Dummy --windowed --resolution 64x64 --position -3000,-3000 --path .
 #     --script game/view/crew/booth.gd -- --shot=grid --acts=idle,run --out=C:\somewhere\grid.png
 # --shot   grid: one row per act, one column per fighter. strip: one row per act and fighter, one
-#          column per moment. lineup: everyone side by side in one frame.
+#          column per moment. lineup: everyone side by side in one frame. sizes: play size, one row
+#          per backdrop (--skies) and one block of acts per scale (--ppus), enlarged by --zoom.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --flat for solid silhouettes, --side -1
+# --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const STEP := 1.0 / 60.0
@@ -23,6 +25,8 @@ var _view: SubViewport
 var _camera: Camera3D
 var _sky: Environment
 var _floor: MeshInstance3D
+var _wall: MeshInstance3D
+var _left_wall := 0.0
 
 
 func _initialize() -> void:
@@ -55,6 +59,12 @@ func _initialize() -> void:
 	paint.albedo_color = Color(_text("ground", "ffb45c"))
 	_floor.material_override = paint
 	_view.add_child(_floor)
+	_wall = MeshInstance3D.new()
+	var block := BoxMesh.new()
+	block.size = Vector3(3, 80, 3)
+	_wall.mesh = block
+	_wall.material_override = paint
+	_view.add_child(_wall)
 	_shoot()
 
 
@@ -73,6 +83,7 @@ func _shoot() -> void:
 		"grid": sheet = await _grid()
 		"strip": sheet = await _strip()
 		"lineup": sheet = await _lineup()
+		"sizes": sheet = await _sizes()
 	var path := _text("out", "user://booth.png")
 	sheet.save_png(path)
 	print("%s %dx%d" % [path, sheet.get_width(), sheet.get_height()])
@@ -98,6 +109,9 @@ func _enter(who: int, power := 0) -> Node3D:
 	_view.add_child(model)
 	if "flat" in _args:
 		model.paint(&"cutout", Vector4(0.02, 0.17, 0.85, 1.0))
+	for pair: String in _text("tune", "").split(";", false):
+		var value := pair.get_slice(":", 1).split_floats(",")
+		model.paint(StringName(pair.get_slice(":", 0)), Vector3(value[0], value[1], value[2]) if value.size() == 3 else value[0])
 	return model
 
 
@@ -111,6 +125,14 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 		pace = Vector2(given[0], given[1])
 	model.pace = pace
 	_floor.visible = act in ["idle", "run", "slide", "land", "win"]
+	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
+	_wall.visible = act in ["cling", "kick"]
+	if act != "kick" or model.figure.since > 1.0 or model._act != Model.Act.KICK:
+		_left_wall = 0.0
+	if act == "land" and model._act != Model.Act.LAND:
+		model.figure.thud = 1.0
+	_left_wall += pace.x * STEP * ticks if act == "kick" else 0.0
+	_wall.position.x = model.wall * (0.1875 + 1.5) - _left_wall
 	for i: int in ticks:
 		if "fire" in _args and i == ticks - int(_text("fire", "1")):
 			model.fire()
@@ -166,6 +188,35 @@ func _lineup() -> Image:
 		_play(model, acts[i % acts.size()], int(_text("ticks", "24")))
 	_floor.visible = true
 	return await _snap()
+
+
+# Real play size, where a fighter is 45 to 80 pixels tall, against everything they have to stand
+# out from.
+func _sizes() -> Image:
+	var acts := _text("acts", "idle,run,leap").split(",")
+	var who := _numbers("who", "0,1,2,3")
+	var skies := _text("skies", "2fe0dc,ff7a4a,ff4f9a,2413b8,1a0a5c").split(",")
+	var scales := _numbers("ppus", "38,52,66")
+	var cell := _size("cell", "120x110")
+	var across := acts.size() * scales.size()
+	var sheet := Image.create(cell.x * across, cell.y * skies.size() * who.size(), false, Image.FORMAT_RGBA8)
+	for actor: int in who.size():
+		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		for block: int in scales.size():
+			_aim_at(cell, scales[block], Vector3(0, 0.62, 0))
+			for line: int in acts.size():
+				_play(model, "idle", 30)
+				_play(model, acts[line], int(_text("ticks", "24")))
+				_floor.visible = false
+				for row: int in skies.size():
+					_sky.background_color = Color(skies[row])
+					var at := Vector2i(cell.x * (block * acts.size() + line), cell.y * (actor * skies.size() + row))
+					sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
+		model.free()
+	var zoom := int(_text("zoom", "1"))
+	if zoom > 1:
+		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
+	return sheet
 
 
 func _size(key: String, otherwise: String) -> Vector2i:
