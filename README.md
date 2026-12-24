@@ -188,6 +188,8 @@ python tools\blind.py pack C:\shots\before C:\shots\after --goal="Fighters stand
 python tools\blind.py reveal PACK
 ```
 
+`pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them.
+
 Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
 
 ## Build and check

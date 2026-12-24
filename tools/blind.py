@@ -1,18 +1,23 @@
-"""Turns two capture sets into a blind test for a judge.
+"""Turns two sets of pictures into a blind test for a judge.
 
     python tools\\blind.py pack BEFORE AFTER --goal="Fighters stand out from the rock" --bar="You can find all four in a second"
     python tools\\blind.py reveal PACK
 
-`pack` copies both sets into folders called A and B in a random order. The answer key goes somewhere
+BEFORE and AFTER are two capture sets, or two folders of plain PNGs such as a fighter on its own or a menu.
+Plain pictures are paired by file name, and the judge sees those names, so call them what they show.
+
+`pack` copies both into folders called A and B in a random order. The answer key goes somewhere
 else and is never printed. Pack again for every new judge, so each one gets a fresh order. Run
 `reveal` only once the judge has answered.
 """
 import argparse
+import filecmp
 import json
 import os
 import re
 import secrets
 import shutil
+import struct
 import sys
 import time
 from pathlib import Path
@@ -38,20 +43,11 @@ try to work out which version is newer.
 
 This is what the person it's made for asked for. Hold both versions to it as well.
 
-- Four players fit without it feeling crowded.
-- Anyone can start playing at once, and there is a lot to master.
-- Movement is fast, responsive and fun: wall jumps, and a dash that soaks up a shot.
-- The view is zoomed out and the gore is over the top, like Soldat. There are hundreds of weapon variations.
-- It looks like low-poly neon 3D with strong depth. The fighters are striking and easy to tell apart.
-- Icons do the work of words wherever they can.
-- The chaos comes from the fighting. The screen itself isn't cluttered.
+{wishes}
 
 ## Pictures
 
-{same}
-
-The same file name shows the same kind of moment in both folders. In a `-sheet` file, the number in each corner
-counts ticks (60 a second) from that moment, and 0 is the moment itself.
+{guide}
 
 {pictures}
 
@@ -66,12 +62,27 @@ Open every picture in both folders before you decide.
 - **Biggest gap:** the one change that would most improve the better one.
 """
 
+MATCH_WISHES = """- Four players fit without it feeling crowded.
+- Anyone can start playing at once, and there is a lot to master.
+- Movement is fast, responsive and fun: wall jumps, and a dash that soaks up a shot.
+- The view is zoomed out and the gore is over the top, like Soldat. There are hundreds of weapon variations.
+- It looks like low-poly neon 3D with strong depth. The fighters are striking and easy to tell apart.
+- Icons do the work of words wherever they can.
+- The chaos comes from the fighting. The screen itself isn't cluttered."""
 
-def read(folder):
-    path = folder / "set.json"
-    if not path.exists():
-        sys.exit(f"error: {folder} is not a capture set. Make one with tools\\capture.py.")
-    return json.loads(path.read_text(encoding="utf-8"))
+PLAIN_WISHES = """- It looks like low-poly neon 3D, and like no other game.
+- The fighters are striking, easy to tell apart and not squashed.
+- The view is zoomed out, so things still have to read when they're small.
+- Icons do the work of words wherever they can.
+- Nothing looks cluttered.
+- A first-timer knows what to do at once.
+
+Skip any that these pictures can't show."""
+
+MATCH_GUIDE = """{same}
+
+The same file name shows the same kind of moment in both folders. In a `-sheet` file, the number in each corner
+counts ticks (60 a second) from that moment, and 0 is the moment itself."""
 
 
 def moments(entry):
@@ -93,9 +104,9 @@ def caption(label, spec, first, second):
     return f"{label}, " + ("the last" if which == "last" else "the first" if which == "1" else f"number {which}:") + f" {what}"
 
 
-def pack(arguments):
-    folders = [arguments.first.resolve(), arguments.second.resolve()]
-    sets = [read(folder) for folder in folders]
+def pair_sets(folders):
+    """Pairs two capture sets by match and moment."""
+    sets = [json.loads((folder / "set.json").read_text(encoding="utf-8")) for folder in folders]
     uneven = [name for name in MATCHING if sets[0]["chosen"][name] != sets[1]["chosen"][name]]
     if uneven:
         sys.exit(f"error: these sets differ in {', '.join(uneven)}. Capture the second one with --like=<the first>.")
@@ -107,6 +118,59 @@ def pack(arguments):
     if dropped:
         print(f"Left out {dropped} moment(s) that only one set has.")
     same = all(first[key]["story"] == second[key]["story"] for key in shared)
+    files, lines = {}, []
+    for number, key in enumerate(shared, 1):  # Counts from 1 alongside the items.
+        for kind, suffix in (("still", ""), ("contact", "-sheet")):
+            files[f"{number:02}{suffix}.png"] = (folders[0] / first[key][kind], folders[1] / second[key][kind])
+        # *key passes the pair as two arguments.
+        lines.append(f"- `{number:02}.png` and `{number:02}-sheet.png`: {caption(*key, first[key], second[key])}")
+    guide = MATCH_GUIDE.format(same="Both versions play the same match, blow for blow." if same else
+                               "Both versions start from the same match, but the fight goes differently in each.")
+    sources = [{"source": entry["source"], "set": entry["chosen"]["set"]} for entry in sets]
+    return files, sources, {"wishes": MATCH_WISHES, "guide": guide, "pictures": "\n".join(lines)}
+
+
+def pair_pictures(folders):
+    """Pairs two folders of plain pictures by file name."""
+    first, second = ({path.name.lower(): path for path in sorted(folder.glob("*.png"))} for folder in folders)
+    shared = [name for name in first if name in second]
+    if not shared:
+        sys.exit("error: no PNG has the same name in both folders. Save each view under the same name in both.")
+    alone = [path.name for name, path in (first | second).items() if name not in shared]  # | merges two dictionaries.
+    if alone:
+        print(f"Left out {', '.join(alone)}: only one folder has it.")
+    files = {}
+    for name in shared:
+        pair = (first[name], second[name])
+        sizes = [size(path) for path in pair]
+        if filecmp.cmp(*pair, shallow=False):
+            print(f"Left out {pair[0].name}: it's the same picture in both folders.")
+            continue
+        if sizes[0] != sizes[1]:
+            print(f"Careful: {pair[0].name} is {sizes[0]} in the first folder and {sizes[1]} in the second. "
+                  "The judge may pick on size alone.")
+        files[pair[0].name] = pair
+    return files, [{}, {}], {"wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
+                             "pictures": "\n".join(f"- `{name}`" for name in files)}
+
+
+def size(path):
+    """A PNG keeps its width and height in bytes 16 to 23, as two big-endian unsigned integers."""
+    with path.open("rb") as file:
+        return "{}x{}".format(*struct.unpack(">II", file.read(24)[16:]))
+
+
+def pack(arguments):
+    folders = [arguments.first.resolve(), arguments.second.resolve()]
+    for folder in folders:
+        if not folder.is_dir():
+            sys.exit(f"error: there is no folder {folder}.")
+    captured = [(folder / "set.json").exists() for folder in folders]
+    if captured[0] != captured[1]:
+        sys.exit("error: only one of these is a capture set. Give two capture sets, or two folders of plain pictures.")
+    files, sources, words = pair_sets(folders) if captured[0] else pair_pictures(folders)
+    if all(filecmp.cmp(*pair, shallow=False) for pair in files.values()):  # Also true when files is empty.
+        sys.exit("error: both folders hold the same pictures, so there is nothing to judge.")
 
     token = secrets.token_hex(4)
     out = (arguments.out or STORE / "packs" / token).resolve()
@@ -116,26 +180,20 @@ def pack(arguments):
     stamp = time.time()
     for name, index in zip("AB", order):  # zip pairs two sequences up, like Enumerable.Zip.
         (out / name).mkdir(parents=True)
-        for number, key in enumerate(shared, 1):  # Counts from 1 alongside the items.
-            shown = (first, second)[index][key]
-            for kind, suffix in (("still", ""), ("contact", "-sheet")):
-                copy = out / name / f"{number:02}{suffix}.png"
-                shutil.copyfile(folders[index] / shown[kind], copy)
-                os.utime(copy, (stamp, stamp))
+        for file, pair in files.items():
+            shutil.copyfile(pair[index], out / name / file)
+            os.utime(out / name / file, (stamp, stamp))
     bar = arguments.bar
     if arguments.bar_image:
         shutil.copyfile(arguments.bar_image, out / f"bar{arguments.bar_image.suffix.lower()}")
-        bar += f" `bar{arguments.bar_image.suffix.lower()}` shows it."
-    pictures = "\n".join(f"- `{number:02}.png` and `{number:02}-sheet.png`: {caption(*key, first[key], second[key])}"
-                         for number, key in enumerate(shared, 1))  # *key passes the pair as two arguments.
-    (out / "brief.md").write_text(BRIEF.format(
-        goal=arguments.goal, bar=bar, pictures=pictures,
-        same="Both versions play the same match, blow for blow." if same else
-        "Both versions start from the same match, but the fight goes differently in each."), encoding="utf-8")
+        bar += ("" if bar.endswith((".", "!", "?")) else ".") + f" `bar{arguments.bar_image.suffix.lower()}` shows it."
+    if arguments.note:
+        words["guide"] += f"\n\n{arguments.note}"
+    (out / "brief.md").write_text(BRIEF.format(goal=arguments.goal, bar=bar, **words), encoding="utf-8")
     KEYS.mkdir(parents=True, exist_ok=True)
     (KEYS / f"{token}.json").write_text(json.dumps({"pack": str(out), **{
-        name: {"folder": str(folders[index]), "source": sets[index]["source"], "set": sets[index]["chosen"]["set"]}
-        for name, index in zip("AB", order)}}, indent=1), encoding="utf-8")
+        name: {"folder": str(folders[index]), **sources[index]} for name, index in zip("AB", order)}}, indent=1),
+        encoding="utf-8")
     print(f"Pack ready. Start a brand-new sub-agent on gpt-6.3-astra with exactly this prompt:\n\n"
           f"Read {out}\\brief.md and do what it says.\n\n"
           f"When it has answered: python tools\\blind.py reveal {out}")
@@ -147,8 +205,9 @@ def reveal(arguments):
         key = json.loads(path.read_text(encoding="utf-8"))
         if key["pack"].lower() == wanted.lower():
             for name in "AB":
-                extra = f" with {key[name]['set']}" if key[name]["set"] else ""
-                print(f"{name}: {key[name]['folder']} ({key[name]['source']}{extra})")
+                side = key[name]
+                extra = f" with {side['set']}" if side.get("set") else ""
+                print(f"{name}: {side['folder']}" + (f" ({side['source']}{extra})" if "source" in side else ""))
             return
     sys.exit(f"error: no answer key for {wanted}.")
 
@@ -156,12 +215,13 @@ def reveal(arguments):
 def main():
     parser = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
     commands = parser.add_subparsers(required=True, metavar="pack|reveal")
-    make = commands.add_parser("pack", help="make a blind pack from two capture sets")
+    make = commands.add_parser("pack", help="make a blind pack from two capture sets or two folders of PNGs")
     make.add_argument("first", type=Path)
     make.add_argument("second", type=Path)
     make.add_argument("--goal", required=True, help="what the change is for, in one sentence, without naming the change")
     make.add_argument("--bar", required=True, help="how good it has to be, as concretely as you can")
     make.add_argument("--bar-image", type=Path, help="a picture of the bar, such as the concept frame")
+    make.add_argument("--note", help="what the judge needs to read the pictures, such as what each row of a sheet shows")
     make.add_argument("--out", type=Path, help="where to put the pack; keep hints out of the name")
     make.set_defaults(run=pack)  # Functions are values, so the chosen command carries its own handler.
     show = commands.add_parser("reveal", help="say which was which")
