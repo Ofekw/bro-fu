@@ -163,9 +163,13 @@ func step(dt: float) -> void:
 		return
 	elapsed += dt
 	var previous := arena.world
+	var prize := arena.special()
+	var charging := prize and prize.cooldown > 0
 	arena.advance(dt)
 	if previous != arena.world:
 		event.emit(&"world", -1, -1, Vector2.ZERO, arena.world)
+	if charging and prize.cooldown <= 0:
+		event.emit(&"gong", -1, -1, prize.pos, prize.world)
 	if timed:
 		_returns(dt)
 	var pointer_pilot: Fighter

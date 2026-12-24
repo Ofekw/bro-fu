@@ -816,12 +816,19 @@ func _prize_race() -> void:
 		var pad := game.arena.pickups[0]
 		var point := pad.pos
 		var form := pad.power
+		var rung: Array[Vector2] = []
+		game.event.connect(func(kind: StringName, _a: int, _b: int, at: Vector2, _v: int) -> void:
+			if kind == &"gong":
+				rung.append(at)
+		)
 		for id: int in 2:
 			game.fighters[id] = Fighter.new(id, id, point + Vector2(-12 if id == 0 else 12, 0), game.arena)
 		_ticks(game, 68 + 60)
-		if game.fighters.any(func(b: Fighter) -> bool: return b.shielded):
+		if rung or game.fighters.any(func(b: Fighter) -> bool: return b.shielded):
 			_fail("The central prize must allow both roofs time to approach")
 		_ticks(game, 25)
+		if rung != [point]:
+			_fail("The gong must ring once, where the prize is, when it's ready: %s" % [rung])
 		var claimed := game.fighters.filter(func(b: Fighter) -> bool: return b.shielded)
 		if claimed.size() != 1 or claimed[0].power != form or claimed[0].ammo != 1 or pad.pos == point or pad.cooldown <= 0:
 			_fail("Simultaneous arrival must grant a single shield, form and charge and move the prize")
