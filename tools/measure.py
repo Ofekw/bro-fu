@@ -15,6 +15,7 @@ import json
 import random
 import re
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 from statistics import median
@@ -24,6 +25,7 @@ import capture
 MODES = ["last", "slayer", "desk", "run", "pay"]
 QUICK = 15  # Ticks. A quarter of a second, about as fast as people react to something they expect.
 RESAMPLES = 200
+HOLD = 6  # Seconds of matches before giving another session's capture a turn.
 
 
 def share(part, whole):
@@ -150,6 +152,15 @@ def numbers(text):
     return found
 
 
+def play(project, mode, seats, seed, flags):
+    events = capture.drive(project, [f"--mode={mode}", f"--seats={seats}", f"--seed={seed}", "--seconds=600",
+                                     "--stats", *flags], detail=False)
+    summary = events[-1]
+    # ** copies one dictionary's entries into another.
+    return {"mode": mode, "seats": seats, "seed": seed, **{name: summary[name] for name in ("score", "winner", "complete")},
+            **next(event for event in events if event["event"] == "stats")}
+
+
 def run(chosen):
     fields = {"mode": chosen.mode.split(","), "seats": chosen.seats or [",".join(["cpu"] * int(count))
                                                                         for count in chosen.players.split(",")]}
@@ -157,23 +168,20 @@ def run(chosen):
     with capture.turn():
         project = capture.revision(chosen.rev) if chosen.rev else chosen.project.resolve()
     entries = [(mode, seats, seed) for mode in fields["mode"] for seats in fields["seats"] for seed in chosen.seed]
-    matches, unfinished = [], 0
-    for index, (mode, seats, seed) in enumerate(entries, 1):
-        if sys.stderr.isatty():  # Only on a screen; in a log these would pile up.
-            print(f"\r{index}/{len(entries)}", end="\r", file=sys.stderr, flush=True)
-        with capture.turn():  # One match at a time, so another session's capture can slip in between.
-            events = capture.drive(project, [f"--mode={mode}", f"--seats={seats}", f"--seed={seed}",
-                                             "--seconds=600", "--stats", *flags], detail=False)
-        summary = events[-1]
-        unfinished += not summary["complete"]
-        # ** copies one dictionary's entries into another.
-        matches.append({"mode": mode, "seats": seats, "seed": seed, "score": summary["score"],
-                        "winner": summary["winner"], **next(event for event in events if event["event"] == "stats")})
+    matches = []
+    while len(matches) < len(entries):
+        with capture.turn():
+            started = time.monotonic()
+            while len(matches) < len(entries) and time.monotonic() - started < HOLD:
+                if sys.stderr.isatty():  # Only on a screen; in a log these would pile up.
+                    print(f"\r{len(matches) + 1}/{len(entries)}", end="\r", file=sys.stderr, flush=True)
+                matches.append(play(project, *entries[len(matches)], flags))  # * passes a tuple as separate arguments.
+        time.sleep(capture.POLL * 1.2)  # Long enough for a capture that is waiting its turn to get in.
     chosen.out.parent.mkdir(parents=True, exist_ok=True)
     chosen.out.write_text(json.dumps({
         "source": chosen.rev or capture.version(project), "rules": chosen.rules, "set": chosen.set,
         "matches": matches}), encoding="utf-8")
-    if unfinished:
+    if unfinished := sum(not match["complete"] for match in matches):  # := assigns inside an expression.
         print(f"{unfinished} match(es) ran past ten minutes and were cut short.")
     table({chosen.out.stem: matches})
 

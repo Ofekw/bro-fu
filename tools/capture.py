@@ -35,6 +35,7 @@ CELL = (480, 270)
 MOMENTS = "go:1+30,busy,ko:1+4,go:2+30,ko:last+4"
 CLIPS = ["ko:1-150..ko:1+90", "busy-150..busy+90", "1..240"]
 LONGEST_CLIP = 30 * 60
+POLL = 0.5  # Seconds between tries for a turn.
 # Either a tick (240), a time (4.5s) or an event (ko, ko:2, ko:last, jump:1@2), then an optional shift in ticks.
 MOMENT = re.compile(r"(?:(?P<tick>\d+)|(?P<seconds>\d+(?:\.\d+)?)s"
                     r"|(?P<name>[a-z]+)(?::(?P<nth>\d+|last))?(?:@(?P<seat>[1-4]))?)(?P<shift>[+-]\d+)?")
@@ -140,7 +141,7 @@ def turn():
                 if not waiting:
                     print("Another capture is running. Waiting for it to finish...", flush=True)
                     waiting = True
-                time.sleep(0.5)
+                time.sleep(POLL)
         yield  # The body of the `with` block runs here; closing the file then lets the next one in.
 
 
