@@ -6,6 +6,7 @@ extends "res://game/view/crew/physique.gd"
 const MINT := [Color("d2ffb4"), Color("3fe08c"), Color("0b34ac")]
 const LEAF := [Color("86ff4c"), Color("16bc64"), Color("0a309e")]
 const LIME := [Color("ecff52"), Color("9cec2c"), Color("087e78")]
+const SILK := [Color("f2ff56"), Color("b2f22c"), Color("12bc58")]
 const TEAL := [Color("44f29a"), Color("069a90"), Color("0c1e9c")]
 const DEEP := [Color("18b8a4"), Color("0b62ac"), Color("0c1a8c")]
 const SKIN := [Color("a8ffc4"), Color("24cf94"), Color("0c3cb0")]
@@ -15,12 +16,13 @@ const SUN := [Color("fff466"), Color("ffc81e"), Color("ee6a1c")]
 const VISOR := [Color("ffe04a"), Color("ff9c1e"), Color("ff5230")]
 const NAVY := [Color("2f7dff"), Color("1a3ccc"), Color("0c1684")]
 const SPRINT := [
-	Vector4(0.00, 0.35, 0.01, -0.28), Vector4(0.15, -0.03, 0.00, 0.00), Vector4(0.30, -0.44, 0.04, 0.95),
-	Vector4(0.42, -0.62, 0.22, 1.55), Vector4(0.58, -0.36, 0.43, 1.55), Vector4(0.74, 0.18, 0.40, 0.55),
-	Vector4(0.88, 0.46, 0.19, -0.15),
+	Vector4(0.00, 0.38, 0.01, -0.28), Vector4(0.15, -0.03, 0.00, 0.00), Vector4(0.30, -0.50, 0.04, 0.95),
+	Vector4(0.42, -0.70, 0.23, 1.55), Vector4(0.58, -0.40, 0.46, 1.60), Vector4(0.74, 0.22, 0.40, 0.55),
+	Vector4(0.88, 0.52, 0.19, -0.15),
 ]
 const BIG := 1.08
-const SLUNG := Vector3(-0.255, 0.125, 0.100)
+const SLUNG := Vector3(-0.185, 0.040, 0.115)
+const ELBOW_UP := Vector3(-0.7, 1.0, 0.15)
 const SCARF := TRAIL
 const TAIL := TRAIL + 6
 const BAG := TRAIL + 10
@@ -36,26 +38,32 @@ func _init() -> void:
 	super()
 	glow_ink = Color("9dffcf")
 	hip = 0.058
-	thigh = 0.315
-	shin = 0.325
+	thigh = 0.355
+	shin = 0.375
 	ankle = 0.060
 	toe = 0.130
 	heel = 0.066
 	loin = 0.065
-	gait = 3.0
-	arm = 0.195
-	fore = 0.185
+	gait = 3.2
+	fold = 1.35
+	guard = 1.25
+	arm = 0.208
+	fore = 0.194
 	trigger = -1.0
 	neck = Vector3(0.056, 0.166, 0)
 	shoulder = Vector3(-0.004, 0.122, 0.128)
-	var long := Trail.new(SCARF, 6, CHEST, Vector3(-0.058, 0.168, 0.020), Vector3(-1, 0.25, 0), 0.145)
+	var long := Trail.new(SCARF, 6, HEAD, Vector3(-0.052, 0.022, 0.010), Vector3(-1, 0.10, 0), 0.150)
 	long.flutter = 1.1
-	long.sweep = 2.6
+	long.sweep = 3.6
+	long.arc = 2.2
+	long.buoy = 0.7
 	long.drag = 8.0
 	long.weight = 9.0
 	var short := Trail.new(TAIL, 4, CHEST, Vector3(-0.056, 0.160, -0.030), Vector3(-1, -0.2, 0), 0.115)
 	short.flutter = 1.6
 	short.sweep = 1.8
+	short.arc = 1.0
+	short.buoy = 0.7
 	short.drag = 7.0
 	short.weight = 13.0
 	trails = [long, short]
@@ -89,7 +97,7 @@ func build_mesh() -> ArrayMesh:
 	kit.skin([kit.ring(-0.030, 0.056, 0.064, 0.068, 7), kit.ring(-0.002, 0.080, 0.084, 0.084, 7), kit.ring(0.026, 0.056, 0.060, 0.062, 7)])
 	kit.grain = 0.09
 	var under := [Color("a8f03a"), Color("2cc45a"), Color("0a62a0")]
-	ribbon(kit, trails[0], [0.020, 0.036, 0.060, 0.086, 0.104, 0.110, 0.098], 0.30, LIME, under, 0.62)
+	ribbon(kit, trails[0], [0.020, 0.030, 0.052, 0.084, 0.108, 0.116, 0.100], 0.42, SILK, under, 0.62)
 	ribbon(kit, trails[1], [0.018, 0.034, 0.050, 0.050, 0.0], 0.32, LIME, under)
 	stumps(kit, 0.042, 0.062, 0.050, 0.038, 0.062, 0.050)
 	return kit.build()
@@ -97,9 +105,9 @@ func build_mesh() -> ArrayMesh:
 
 func _leg(kit: Facet, bone: int, side: float) -> void:
 	kit.paint(TEAL)
-	var limb := rows(kit, bone, [Vector4(0.0, 0.080, 0.086, 0.068), Vector4(0.11, 0.082, 0.080, 0.067), Vector4(0.245, 0.057, 0.050, 0.049)])
-	limb += rows(kit, bone + 1, [Vector4(0.0, 0.058, 0.043, 0.048)])
-	limb += rows(kit, bone + 2, [Vector4(0.055, 0.047, 0.062, 0.046), Vector4(0.125, 0.043, 0.071, 0.049), Vector4(0.235, 0.030, 0.041, 0.035), Vector4(0.312, 0.028, 0.032, 0.030)])
+	var limb := rows(kit, bone, [Vector4(0.0, 0.080, 0.086, 0.068), Vector4(0.13, 0.082, 0.080, 0.067), Vector4(0.285, 0.057, 0.050, 0.049)])
+	limb += rows(kit, bone + 1, [Vector4(0.0, 0.045, 0.043, 0.048)])
+	limb += rows(kit, bone + 2, [Vector4(0.055, 0.047, 0.062, 0.046), Vector4(0.145, 0.043, 0.072, 0.050), Vector4(0.275, 0.030, 0.041, 0.035), Vector4(0.362, 0.028, 0.032, 0.030)])
 	kit.skin(limb)
 	kit.paint(LEAF)
 	var cut := rows(kit, bone, [Vector4(-0.055, 0.074, 0.076, 0.060), Vector4(0.015, 0.093, 0.094, 0.076)])
@@ -107,7 +115,7 @@ func _leg(kit: Facet, bone: int, side: float) -> void:
 	cut.append(kit.ring(0.116, 0.100, 0.116, 0.086, 6, PI / 6))
 	kit.skin(cut)
 	kit.paint(SUN)
-	kit.skin(rows(kit, bone + 2, [Vector4(0.232, 0.040, 0.048, 0.043), Vector4(0.300, 0.049, 0.053, 0.049)]))
+	kit.skin(rows(kit, bone + 2, [Vector4(0.278, 0.040, 0.048, 0.043), Vector4(0.348, 0.049, 0.053, 0.049)]))
 	# A high-top with a thick white sole.
 	kit.on(bone + 3, Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, side))
 	kit.paint(LEAF)
@@ -245,12 +253,12 @@ func _bag(kit: Facet) -> void:
 func idle() -> void:
 	# In the starting blocks, already late, nodding to whatever is in the headset.
 	var bounce := 0.5 - 0.5 * cos(clock * 9.4)
-	hips(-0.09 + bounce * 0.014, 0.556 + bounce * 0.036, 0.56 - bounce * 0.05, 0.10)
-	near_foot(-0.52, 0.0, 0.055, 0.98 - bounce * 0.20)
-	far_foot(0.09, 0.0, -0.055, 0.0)
+	hips(-0.10 + bounce * 0.014, 0.545 + bounce * 0.036, 0.62 - bounce * 0.05, 0.10)
+	near_foot(-0.69, 0.0, 0.055, 0.98 - bounce * 0.20)
+	far_foot(0.08, 0.0, -0.055, 0.0)
 	sight(0.12 + bounce * 0.06, 0.42 + bounce * 0.05, 0.72, 0.45)
 	dials[NOD] += 0.20 * bounce - 0.06
-	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
+	grab(BAG, Vector3(0, 0.012, 0), ELBOW_UP)
 
 
 func run() -> void:
@@ -267,7 +275,9 @@ func run() -> void:
 		pace(SPRINT, stride, 0.052, -0.052, -1.0)
 		dials[TOES] = PI
 		sight(0.34, 0.36, 0.72, 0.42)
-	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
+	_slung.x += 0.035 * beat
+	_slung.y += 0.030 * cos(2.0 * TAU * stride)
+	grab(BAG, Vector3(0, 0.012, 0), ELBOW_UP)
 
 
 func leap() -> void:
@@ -279,7 +289,7 @@ func leap() -> void:
 	if way < 0:
 		dials[TOES] = PI
 		dials[YAW] = 1.5
-	near_foot(lerpf(-0.34, -0.50, up) * way * reach, lerpf(0.16, 0.12, up), 0.055, 1.35)
+	near_foot(lerpf(-0.42, -0.64, up) * way * reach, lerpf(0.14, 0.13, up), 0.055, 1.35)
 	far_foot(lerpf(0.36, 0.50, up) * way * reach, lerpf(0.20, 0.36, up), -0.055, lerpf(0.2, -0.25, up))
 	sight(0.06, 0.40, 0.70, 0.42)
 	swing_off(-2.15 - 0.25 * up, 0.35, 0.25)
@@ -353,24 +363,24 @@ func dash() -> void:
 
 
 func slide() -> void:
-	# Stealing home. Whatever else gets dirty, the parcel won't.
-	_slung = Vector3(-0.22 * (1.0 if speed >= 0 else -1.0), 0.58, 0.12)
+	# Stealing home, one arm up for balance and the satchel bumping along behind.
 	var way := 1.0 if speed >= 0 else -1.0
 	var shake := sin(clock * 44.0) * 0.008
+	_slung = Vector3(-0.30 * way, 0.02 + shake * 2.0, 0.10)
 	hips(-0.12 * way, 0.25 + shake, -0.55 * way)
 	if way < 0:
 		dials[TOES] = PI
 	near_foot(0.50 * way, 0.03 + shake, 0.06, -0.35)
 	far_foot(0.12 * way, 0.0, -0.08, 0.1)
 	sight(0.30 * way, 0.40, 0.75, 0.45)
-	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, 0.0, 0.3))
+	swing_off(-2.5 * way + shake * 6.0, 0.35, 0.25)
 
 
 func drop() -> void:
 	# Heels first, straight as a post.
-	hips(0.0, 0.66, -0.06)
-	near_foot(0.03, 0.0, 0.05, -0.30)
-	far_foot(0.10, 0.06, -0.05, -0.30)
+	hips(0.0, 0.62, -0.16)
+	near_foot(0.12, -0.14, 0.05, -0.35)
+	far_foot(0.26, 0.02, -0.05, -0.45)
 	sight(-0.02, 0.40, 0.55, 0.42)
 	grab(HEAD, Vector3(-0.02, 0.215, 0.030), Vector3(0.2, 0.3, 1.0))
 
@@ -419,14 +429,17 @@ func hang() -> void:
 
 
 func win() -> void:
-	var pump := absf(sin(clock * 6.5))
-	hips(0.0, 0.62 + 0.05 * pump, -0.05, 0.75)
-	near_foot(-0.14, 0.05 * pump, 0.10, 0.6 * pump)
-	far_foot(0.14, 0.05 * pump, -0.10, 0.6 * pump)
-	torso(-0.10, 0.1)
-	head(-0.25, 0.7)
-	swing_gun(2.7 + 0.25 * pump, 0.25, 0.25)
-	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
+	# Signed for. Clicks both heels out to one side.
+	var hop := maxf(0.0, sin(clock * 8.0))
+	var tap := smoothstep(0.35, 0.9, hop)
+	hips(0.05 * hop, lerpf(0.66, 0.98, hop), 0.06 - 0.26 * hop, 1.05)
+	dials[TOES] = 1.0 - 0.6 * hop
+	near_foot(lerpf(-0.21, -0.46, hop) + 0.05 * tap, lerpf(0.0, 0.56, hop), 0.06, 1.2 * hop)
+	far_foot(lerpf(0.21, -0.42, hop) + 0.02 * tap, lerpf(0.0, 0.44, hop), -0.02, 1.2 * hop)
+	torso(-0.05 - 0.10 * hop, 0.0)
+	head(-0.15, 0.85)
+	swing_gun(2.65 + 0.20 * hop, 0.25, 0.35)
+	swing_off(-2.65 - 0.20 * hop, -0.25, 0.35)
 
 
 # The satchel hangs from its strap and lags a beat behind the hips.

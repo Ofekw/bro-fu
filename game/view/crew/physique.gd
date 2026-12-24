@@ -48,6 +48,10 @@ class Trail:
 	var flutter := 0.0
 	# A slow wave that rolls down the length of it.
 	var sweep := 0.0
+	# An updraught that grows toward the end, so it dips and then sweeps up clear of the body.
+	var arc := 0.0
+	# How little of a rising body's pull it feels, from 0 to 1. Keeps cloth off the legs in jumps.
+	var buoy := 0.0
 	# Broad side to the camera at 0, edge on at PI / 2.
 	var face := 0.0
 	# Whether it comes away on its own in a KO, or stays with the bone it hangs from.
@@ -72,6 +76,8 @@ class Trail:
 	func step(anchor: Vector3, out: Vector3, shift: Vector3, breeze: Vector3, clock: float, dt: float) -> void:
 		var last := spots.size() - 1
 		var wind := 1.0 + 0.16 * shift.length() / dt
+		if shift.y > 0:
+			shift.y *= 1.0 - buoy
 		spots[0] = anchor
 		for i: int in range(1, last + 1):
 			# The body moved by "shift", so the world slid back past it.
@@ -83,6 +89,8 @@ class Trail:
 				gust += Vector3(0.12 * sin(beat * 0.61), sin(beat), 0.5 * cos(beat * 0.8)) * flutter
 			if sweep:
 				gust.y += sweep * wind * sin(clock * 6.5 - i * 1.05)
+			if arc:
+				gust.y += arc * wind * (1.7 * i / last - 0.5)
 			var push := (gust - (now - from) / dt) * drag
 			push.y -= weight
 			_was[i] = now
@@ -123,6 +131,8 @@ var fore := 0.18
 var trigger := 1.0
 # How far the resting elbow folds back from the line of fire.
 var fold := 1.75
+# How far the waiting forearm is cocked up from the line of fire, for a fist held high.
+var guard := 0.0
 # Ground covered by one full stride of both legs.
 var gait := 2.8
 # The air that keeps loose cloth alive: how fast it blows back, and up.
@@ -241,9 +251,11 @@ func grab(bone: int, at: Vector3, pole := Vector3(-1, 0.1, 0)) -> void:
 func level(reach: float, out := 0.1) -> void:
 	# A tumbling body turns under the arm, so the arm turns back to stay on target.
 	var line := aim.rotated(dials[SPIN])
-	var angle := line.angle() - lerpf(fold, 0.10, clampf(reach, 0, 1))
+	var rest := 1.0 - clampf(reach, 0, 1)
+	var angle := line.angle() - lerpf(0.10, fold, rest)
 	var upper := Vector3(cos(angle), sin(angle), out * trigger).normalized()
-	gun(upper * arm + Vector3(line.x, line.y, 0) * fore, upper)
+	var lower := line.rotated(guard * rest * maxf(0.0, aim.x))
+	gun(upper * arm + Vector3(lower.x, lower.y, 0) * fore, upper)
 
 
 # Chest, head and firing arm follow the aim whatever the legs are doing. "open" turns the chest
@@ -398,7 +410,7 @@ static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front:
 		var bone := trail.first + mini(i, widths.size() - 2)
 		var y := trail.link if i == widths.size() - 1 else 0.0
 		var wide: float = widths[i]
-		var crease := depth * wide * (1.0 if i % 2 else -1.0)
+		var crease := depth * wide * (1.0 if i % 2 else 0.45)
 		var notch := fork * trail.link if i == widths.size() - 1 else 0.0
 		rims.append([bone, Vector3(wide, y, -crease), Vector3(wide * 0.1, y - notch, crease), Vector3(-wide, y, -crease)])
 	for i: int in rims.size() - 1:

@@ -6,6 +6,7 @@ extends SceneTree
 # --shot   grid: one row per act, one column per fighter. strip: one row per act and fighter, one
 #          column per moment. lineup: everyone side by side in one frame. sizes: play size, one row
 #          per backdrop (--skies) and one block of acts per scale (--ppus), enlarged by --zoom.
+#          aims: one row per act and fighter, one column per angle in --aims.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --flat for solid silhouettes, --side -1
@@ -84,6 +85,7 @@ func _shoot() -> void:
 		"strip": sheet = await _strip()
 		"lineup": sheet = await _lineup()
 		"sizes": sheet = await _sizes()
+		"aims": sheet = await _aims()
 	var path := _text("out", "user://booth.png")
 	sheet.save_png(path)
 	print("%s %dx%d" % [path, sheet.get_width(), sheet.get_height()])
@@ -188,6 +190,26 @@ func _lineup() -> Image:
 		_play(model, acts[i % acts.size()], int(_text("ticks", "24")))
 	_floor.visible = true
 	return await _snap()
+
+
+func _aims() -> Image:
+	var acts := _text("acts", "idle,run").split(",")
+	var who := _numbers("who", "0")
+	var angles := _numbers("aims", "85,45,0,-45,-85")
+	var cell := _size("cell", "300x260")
+	var sheet := Image.create(cell.x * angles.size(), cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.62, 0))
+	for actor: int in who.size():
+		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		for line: int in acts.size():
+			for column: int in angles.size():
+				_args["aim"] = str(angles[column])
+				_play(model, "idle", 30)
+				_play(model, acts[line], int(_text("ticks", "24")))
+				var at := Vector2i(cell.x * column, cell.y * (actor * acts.size() + line))
+				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
+		model.free()
+	return sheet
 
 
 # Real play size, where a fighter is 45 to 80 pixels tall, against everything they have to stand
