@@ -10,8 +10,15 @@ const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Sound = preload("res://game/sound.gd")
+const Stage = preload("res://game/view/stage.gd")
 const Page = Controls.Page
 
+# Draws the match in 3D. Set it before the node enters the tree, or ask for it with
+# ?view=3d on the web and "-- --view=3d" on the desktop.
+var stage_3d := false
+# -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
+var stage_night := -1
+var stage: Stage
 var controls := Controls.new()
 var page := Page.TITLE
 var modifier := 0
@@ -68,14 +75,38 @@ func _ready() -> void:
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
 	if DisplayServer.get_name() != "headless":
-		field = Field.new()
+		if stage_3d or _asked_for("view=3d"):
+			stage_3d = true
+			if stage_night < 0:
+				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
+			stage = Stage.new()
+			stage.night_choice = stage_night
+			add_child(stage)
+			field = stage.overlay
+		else:
+			field = Field.new()
 		add_child(field)
-		field.show_match(null)
+		_show_match()
 		hud = Hud.new()
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
 		add_child(_sound)
+
+
+# Whether the page address or the command line carries this option.
+static func _asked_for(option: String) -> bool:
+	if OS.has_feature("web"):
+		return option in str(JavaScriptBridge.eval("location.search", true)).trim_prefix("?").split("&")
+	return "--" + option in OS.get_cmdline_user_args()
+
+
+# Without a series, the view shows the backdrop for the title and lobby.
+func _show_match() -> void:
+	if stage:
+		stage.show_match(series)
+	elif field:
+		field.show_match(series)
 
 
 func _input(event: InputEvent) -> void:
@@ -155,8 +186,7 @@ func _input(event: InputEvent) -> void:
 			if series and (paused or series.phase == Series.Phase.DONE):
 				series = null
 				page = Page.FIGHTERS
-				if field:
-					field.show_match(null)
+				_show_match()
 				_set_pause(false)
 			elif series:
 				_set_pause(true, device)
@@ -371,7 +401,7 @@ func _start() -> void:
 	controls.clear_actions()
 	series = Series.new(controls, next_seed, mode, rules)
 	if field:
-		field.show_match(series)
+		_show_match()
 		series.event.connect(_sound.event)
 	_brains.clear()
 	for i: int in 4:
@@ -477,7 +507,11 @@ func tick(dt: float) -> void:
 	controls.end_tick()
 	if field:
 		if not paused:
-			field.tick(dt, settings.draft.still if settings else rules.still)
+			var still := settings.draft.still if settings else rules.still
+			if stage:
+				stage.tick(dt, still)
+			else:
+				field.tick(dt, still)
 			_sound.tick(dt, series)
 		var cursor := Input.CURSOR_CROSS if series and not paused and series.phase != Series.Phase.DONE else Input.CURSOR_ARROW
 		if Input.get_current_cursor_shape() != cursor:

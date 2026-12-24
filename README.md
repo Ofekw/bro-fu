@@ -10,6 +10,8 @@ Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP aren
 
 **Solo:** Click **Solo vs CPU** or press **Space / pad X** on the empty title screen to play immediately with your saved mode and rules. The shortcut stays hidden while anyone has a seat.
 
+**The new look:** a low-poly 3D version is being built in the open. [Play it early](https://ofekw.github.io/bro-fu/?view=3d), or start the Windows build with `-- --view=3d`. Add `night=1` or `night=0` the same way to force night or day. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
+
 **Setup:** Click **Play** or press **Enter / pad Start**. Follow the gold button through **Choose Mode → Fighters → Modifiers → match**. **Esc / pad Back** steps back without losing your choices.
 
 **Choose Mode:** Use **A/D** or **D-pad Left/Right** to see each game's goal. **Tab / pad Y** cycles modes here and on Fighters.

@@ -1,0 +1,61 @@
+# Architecture
+
+Bro-Fu is one simulation with a view on top of it. The simulation is plain data stepped 60 times a second. The view reads that data and draws it. Headless runs, such as every test suite except `tests/hud.gd`, create no view at all.
+
+## The rule
+
+**The view reads the simulation and never changes it.** Anything that affects who wins lives in the simulation. Anything that only affects how it looks lives in the view, and no simulation file may depend on it.
+
+## A tick
+
+`game/main.gd` runs everything in `tick(dt)`: it samples controls, lets the CPU players decide, steps `Series`, then tells the view and the interface to catch up. Views animate from `tick(dt)` and seeded random numbers, never from the wall clock, so a capture of the same match always comes out the same.
+
+`Series` emits `event(kind, actor, target, at, value)` for everything that happens, such as a jump, hit, KO or new map. Views and sound react to events; they don't watch for changes themselves.
+
+## Space
+
+- The simulation counts pixels with **y pointing down**. A fighter's `pos` is at its feet and its hitbox is 32 px tall.
+- 3D space is `Vector3(x, -y, z) / 32`, so that hitbox is **1 unit tall** and y points up. `Stage.place()` does the conversion.
+- The fight happens at **z = 0**. The camera is at +z looking towards -z, and scenery recedes towards -z.
+- `arena.view` maps simulation pixels to a 1280 x 720 screen by one scale and one shift. The 3D camera puts the z = 0 plane in exactly the same place, so mouse aim and every marker in the interface use `arena.view` in both views.
+- The world wraps in x and y. Draw anything near a seam on both sides of it.
+
+## Data the view reads
+
+- **Ground.** `arena.ground` is `game/ground.gd`, a plain data class. `CELL` is a cell's size in pixels. `columns`, `rows` and `cells: PackedByteArray` hold the grid row by row, where 0 is air, 1 dirt, 2 harder rock and 3 bedrock that never breaks. `changes: Array[Rect2i]` lists the cell areas edited since the view last cleared it, cut at the seams. A new map or a turn brings a new object, so rebuild when the reference differs. Every hole also emits `event(&"dig", actor, -1, centre, radius)`.
+- **Day and night.** `arena.night: bool` comes from the map seed and the MIX / DAY / NIGHT house rule. The light never changes during a round.
+- **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll* tips it over in the plane of the fight. All scenery hangs from one pivot so both can move it.
+- **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation. The stage decides where it stands.
+
+The turns and the fighter models are agreed but not in yet, and maps have no rock yet. Until each lands, the stage uses a stand-in.
+
+## Colour
+
+`game/view/look.gd` is the only source of colour, light, sky and haze, for 3D and for the interface. Take colours from it by name and add new ones there. Shadow is cobalt or violet, never black or grey, and the brightest thing on screen is always energy.
+
+The Compatibility renderer passes colours straight through, so shaders work in sRGB and a palette colour comes out exactly as written.
+
+## Switching to 3D
+
+The 3D view is off by default until it beats the 2D one. Turn it on with `?view=3d` on the web build, `-- --view=3d` on the desktop, or by setting `stage_3d` on `Main` before it enters the tree. `stage_night` (`?night=1`, `--night=1`) forces night with 1 and day with 0.
+
+## Who owns what
+
+Several people and agents work on this at once. Edit only your own part and ask for the rest.
+
+| Part | Files |
+|---|---|
+| 3D stage and world | `game/view/` except `crew/`, `game/main.gd`, `game/framing.gd`, `game/city.gd`, `project.godot`, `export_presets.cfg`, this file |
+| Fighters | `game/view/crew/`, `game/crew.gd` |
+| Ground, maps and the turning powers | `game/ground.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `punch_clock.gd`, `rules.gd`, `powers.gd` and their test suites |
+| Title, menus and HUD | `game/hud.gd`, `game/settings.gd` and the on-screen words in `game/main.gd` |
+| Playtest lab | `tests/drive.gd`, `tools/` |
+
+`game/field.gd` is the 2D view. It goes away once 3D takes over; until then, change it only to show something new in play.
+
+## The 3D view's files
+
+- `stage.gd`: the root. Owns the camera and passes each tick on.
+- `look.gd`: palette and light.
+- `shape.gd`: builds flat-shaded meshes a face at a time.
+- `overlay.gd`: what is still drawn flat on top of the stage. It shrinks as parts move into 3D.
