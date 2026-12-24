@@ -87,8 +87,9 @@ static func card_rect(slot: int) -> Rect2:
 	return Rect2(128 + slot * 256 + (8 if slot >= 2 else 0), 278, 248, 137)
 
 
-static func choice_rect(i: int) -> Rect2:
-	return Rect2(124 + 208 * i, 248, 200, 166)
+static func choice_rect(i: int, count := 5) -> Rect2:
+	var pitch := floorf(1040.0 / count)
+	return Rect2(644 - pitch * count * 0.5 + pitch * i, 248, pitch - 8, 166)
 
 
 func identify(id: int) -> void:
@@ -531,7 +532,7 @@ func _choices() -> void:
 		text("PICK A GAME", 640, 188, 3, MINT, MID)
 	var count := Rules.WORLD_NAMES.size() - 1 if worlds else Series.Mode.size()
 	for i: int in count:
-		var rect := choice_rect(i)
+		var rect := choice_rect(i, count)
 		var x := rect.get_center().x
 		var active := i == selected
 		var color := GOLD if active else PAPER if rect.has_point(controls.pointer) else RIM
@@ -543,7 +544,13 @@ func _choices() -> void:
 			draw_set_transform(icon, 0, Vector2.ONE * 3)
 			world_glyph(Vector2.ZERO, (i + 1) as World)
 			draw_set_transform(Vector2.ZERO)
-			text(Rules.WORLD_NAMES[i + 1], x, 340, 2, PAPER, MID)
+			var title: String = Rules.WORLD_NAMES[i + 1]
+			if title.length() * 12 < rect.size.x - 16:
+				text(title, x, 340, 2, PAPER, MID)
+			else:
+				var words := title.rsplit(" ", true, 1)
+				for line: int in words.size():
+					text(words[line], x, 331 + line * 17, 2, PAPER, MID)
 			plate(x - 42, 368, 84, 30, MINT if enabled else STEEL)
 			text("ON" if enabled else "OFF", x, 376, 2, INK if enabled else PAPER, MID)
 		else:
