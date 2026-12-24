@@ -155,7 +155,7 @@ For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266,69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
 ```
 
-Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
+Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. `--set=stage_3d:true` changes a variable on `Main` before the game starts. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
 
 ```powershell
 & $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.png"
@@ -168,6 +168,27 @@ $exe = (Resolve-Path '.\dist\Bro-Fu.exe').Path
 $driver = (Resolve-Path '.\tests\drive.gd').Path
 & $godot --headless --main-pack $exe --script $driver -- --seed=119 --mode=pay --seats=cpu,cpu --detail
 ```
+
+### Pictures, clips and blind tests
+
+The Python 3 scripts in `tools\` run on Windows with Godot, Git and Edge, and install nothing. One command plays a match and saves stills, contact sheets of consecutive frames and a WebM clip for a browser. It draws on a hidden desktop, so it never takes the keyboard. Save outside the repository, or Godot will import the pictures.
+
+```powershell
+python tools\capture.py C:\shots\before --rev=origin/main
+python tools\capture.py C:\shots\after --like=C:\shots\before
+python tools\capture.py C:\shots\tour --seed=108,204 --light=day,night --camera=follow,still --view=3d --at=go:1+30,busy,ko:1+4,4.5s
+```
+
+`--at` takes ticks (`240`), times (`4.5s`) and events from the driver: `ko` is the first KO, `ko:3` the third, `ko:last-30` half a second before the last, `jump:1@2` P2's first jump, and `busy` the moment with the most shots in the air. `--rev` captures another commit without touching your checkout. `--like` repeats another set's match, moments and layout with a new look, view or rules. `--help` lists the rest.
+
+To compare two sets without bias, shuffle them into folders named A and B. The answer key is stored elsewhere until `reveal`:
+
+```powershell
+python tools\blind.py pack C:\shots\before C:\shots\after --goal="Fighters stand out from the rock" --bar="You can find all four within a second"
+python tools\blind.py reveal PACK
+```
+
+Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
 
 ## Build and check
 

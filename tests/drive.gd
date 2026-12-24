@@ -7,6 +7,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Cast = preload("res://game/cast.gd")
 const Series = preload("res://game/series.gd")
 const Powers = preload("res://game/powers.gd")
+const Hud = preload("res://game/hud.gd")
 const STEP := 1.0 / 60.0
 const SCHEMES := ["cpu", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
@@ -34,6 +35,116 @@ var headings: Dictionary[Vector2i, Vector2] = {}
 var cursor := Vector2(640, 404)
 var wall_dash := [-1, -1, -1, -1]
 var captured := false
+var presets := {}
+var film: Film
+var crowd := 0
+var busy := {}
+
+
+# The pictures a --plan file asks for. tools\capture.py writes the plan; ticks are absolute frames.
+class Film:
+	const MARKS := "0123456789+-"
+	const ROWS := ["0e11131519110e", "040c040404040e", "1e01010e10101f", "1e01010601011e",
+		"021212121f0202", "1f10101e01011e", "0e10101e11110e", "1f010204040404",
+		"0e11110e11110e", "0e11110f01010e", "0004041f040400", "0000001f000000"]
+	const GUTTER := 4
+
+	var stills := {}
+	var sheets: Array[Dictionary] = []
+	var clip := {}
+	var last := 0
+	var _wanted := {}
+	var _drawn := {}
+
+	static func read(path: String) -> Film:
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if data is not Dictionary:
+			return null
+		var film := Film.new()
+		for tick: String in data.stills:
+			film.stills[tick.to_int()] = data.stills[tick]
+			film._wanted[tick.to_int()] = true
+		for sheet: Dictionary in data.sheets:
+			sheet.ticks = sheet.ticks.map(func(tick: float) -> int: return int(tick))
+			var cell := Vector2i(sheet.cell[0], sheet.cell[1])
+			var rows := ceili(sheet.ticks.size() / float(sheet.columns))
+			var size := Vector2i(int(sheet.columns), rows) * (cell + Vector2i.ONE * GUTTER) + Vector2i.ONE * GUTTER
+			sheet.page = Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+			sheet.page.fill(Color("20242c"))
+			film.sheets.append(sheet)
+			for tick: int in sheet.ticks:
+				film._wanted[tick] = true
+		if data.clip:
+			film.clip = data.clip
+			for tick: int in range(int(data.clip.first), int(data.clip.last) + 1):
+				film._wanted[tick] = true
+		# Draw a little before each picture too, so labels, trails and shaders have settled.
+		for tick: int in film._wanted:
+			film.last = maxi(film.last, tick)
+			for before: int in range(maxi(1, tick - int(data.warm)), tick + 1):
+				film._drawn[before] = true
+		return film
+
+	func draws(tick: int) -> bool:
+		return _drawn.has(tick)
+
+	func wants(tick: int) -> bool:
+		return _wanted.has(tick)
+
+	func take(tick: int, shot: Image, bout: Series) -> Error:
+		if stills.has(tick):
+			var error := shot.save_png(stills[tick])
+			if error != OK:
+				return error
+		if clip and tick >= clip.first and tick <= clip.last:
+			var error := shot.save_jpg("%s/%d.jpg" % [clip.folder, tick - int(clip.first)], 0.95)
+			if error != OK:
+				return error
+		for sheet: Dictionary in sheets:
+			var place: int = sheet.ticks.find(tick)
+			if place < 0:
+				continue
+			var crop := Vector2i(sheet.crop[0], sheet.crop[1])
+			var middle := Vector2(sheet.at[0], sheet.at[1])
+			for body: Fighter in bout.fighters:
+				if body.id == int(sheet.follow) - 1:
+					middle = bout.arena.view * body.center()
+			var corner := (Vector2i(middle) - crop / 2).clamp(Vector2i.ZERO, shot.get_size() - crop)
+			var cell := shot.get_region(Rect2i(corner, crop))
+			var size := Vector2i(sheet.cell[0], sheet.cell[1])
+			if size != crop:
+				cell.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS if size < crop else Image.INTERPOLATE_NEAREST)
+			_label(cell, "%+d" % (tick - int(sheet.zero)) if tick != int(sheet.zero) else "0")
+			var columns := int(sheet.columns)
+			@warning_ignore("integer_division")
+			var spot := Vector2i(place % columns, place / columns) * (size + Vector2i.ONE * GUTTER)
+			sheet.page.blit_rect(cell, Rect2i(Vector2i.ZERO, size), spot + Vector2i.ONE * GUTTER)
+		return OK
+
+	func finish() -> Error:
+		for sheet: Dictionary in sheets:
+			var error: Error = sheet.page.save_png(sheet.file)
+			if error != OK:
+				return error
+		return OK
+
+	func _label(cell: Image, line: String) -> void:
+		var top := cell.get_height() - 20
+		cell.fill_rect(Rect2i(0, top, line.length() * 12 + 6, 20), Color("20242c"))
+		for i: int in line.length():
+			var rows: String = ROWS[MARKS.find(line[i])]
+			for y: int in 7:
+				var mask := rows.substr(y * 2, 2).hex_to_int()
+				for x: int in 5:
+					if mask & (16 >> x):
+						cell.fill_rect(Rect2i(4 + i * 12 + x * 2, top + 3 + y * 2, 2, 2), Color.WHITE)
+
+
+# Only events from this script reach the game, so a real pad, key or mouse can't join a capture.
+class Gate extends Node:
+	func _input(event: InputEvent) -> void:
+		if not event.has_meta(&"drive"):
+			get_viewport().set_input_as_handled()
 
 
 func _initialize() -> void:
@@ -52,6 +163,15 @@ func _parse() -> bool:
 			"--detail": detail = true
 			"--mixed": mixed = true
 			"--capture": capture = arg.trim_prefix("--capture=")
+			"--plan":
+				film = Film.read(arg.trim_prefix("--plan="))
+				if not film:
+					return false
+			"--set":
+				for entry: String in value.split(","):
+					if entry.count(":") != 1:
+						return false
+					presets[entry.get_slice(":", 0)] = str_to_var(entry.get_slice(":", 1))
 			"--moves": steps = value
 			"--aim": aims = value
 			"--rules":
@@ -81,7 +201,9 @@ func _parse() -> bool:
 	for style: String in styles:
 		if style not in SCHEMES:
 			return false
-	if not capture.is_empty() and (DisplayServer.get_name() == "headless" or not capture.ends_with(".png")):
+	if (film or not capture.is_empty()) and DisplayServer.get_name() == "headless":
+		return false
+	if not capture.is_empty() and not capture.ends_with(".png"):
 		return false
 	if capture_frame < 0 or (capture_frame > 0 and capture.is_empty()):
 		return false
@@ -120,7 +242,7 @@ func _run() -> void:
 		push_error("Use --seed=0..999999 --mode=last|slayer|desk|run|pay --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
 		quit(2)
 		return
-	if not capture.is_empty():
+	if film or not capture.is_empty():
 		AudioServer.set_bus_mute(0, true)
 		root.unfocusable = true
 		await process_frame
@@ -128,7 +250,15 @@ func _run() -> void:
 	game.settings_path = ""
 	game.controls_path = ""
 	game.rules = options
+	for setting: String in presets:
+		if setting not in game:
+			push_error("Main has no variable named " + setting)
+			game.free()
+			quit(2)
+			return
+		game.set(setting, presets[setting])
 	root.add_child(game)
+	root.add_child(Gate.new())
 	# Drive the production tick at exactly 60 Hz, independent of the display clock.
 	game.set_physics_process(false)
 	game.next_seed = key
@@ -171,6 +301,13 @@ func _run() -> void:
 			held[id] = next
 		game.tick(STEP)
 		peak = maxi(peak, match_now.pulses.size())
+		_note_crowd(match_now)
+		if film:
+			if not await _expose(match_now):
+				quit(1)
+				return
+			if frame == film.last:
+				break
 		if not capture.is_empty() and not captured:
 			if frame == capture_frame or (capture_frame == 0 and totals.has("ko")):
 				await RenderingServer.frame_post_draw
@@ -185,8 +322,14 @@ func _run() -> void:
 			break
 	var summary := {"event":"summary", "complete":match_now.phase == Series.Phase.DONE,
 		"frame":frame, "seconds":snappedf(frame * STEP, 0.01), "maps":match_now.map,
-		"score":_scores(), "winner":_side(match_now.winner), "peak_pulses":peak, "counts":totals}
+		"score":_scores(), "winner":_side(match_now.winner), "peak_pulses":peak, "busy":busy, "counts":totals}
 	print(JSON.stringify(summary))
+	if film:
+		var error := film.finish() if frame == film.last else ERR_DOES_NOT_EXIST
+		if error != OK:
+			push_error("Capture plan not finished: " + error_string(error))
+			quit(1)
+			return
 	game.queue_free()
 	if not capture.is_empty():
 		await create_timer(0.15).timeout
@@ -195,6 +338,36 @@ func _run() -> void:
 			quit(1)
 			return
 	quit()
+
+
+# Rendering is off away from the wanted ticks. Those still yield now and then to clear freed nodes.
+func _expose(bout: Series) -> bool:
+	RenderingServer.render_loop_enabled = film.draws(frame)
+	if not RenderingServer.render_loop_enabled:
+		if frame % 60 == 0:
+			await process_frame
+		return true
+	await RenderingServer.frame_post_draw
+	if film.wants(frame):
+		var error := film.take(frame, root.get_texture().get_image(), bout)
+		if error != OK:
+			push_error("Could not save frame %d: %s" % [frame, error_string(error)])
+			return false
+	return true
+
+
+# The busiest tick has the most shots flying past the most living fighters.
+func _note_crowd(bout: Series) -> void:
+	var middle := Vector2.ZERO
+	var count := bout.pulses.size()
+	for pulse: Cast.Pulse in bout.pulses:
+		middle += pulse.pos / maxi(1, count)
+	for body: Fighter in bout.fighters:
+		count += int(body.hp > 0)
+	if bout.pulses and count > crowd:
+		crowd = count
+		var spot := bout.arena.view * middle
+		busy = {"frame":frame, "map":bout.map, "screen":[roundi(spot.x), roundi(spot.y)]}
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
@@ -234,7 +407,9 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
 			report.form = "GRID" if grid else Powers.title(data)
 		if detail:
+			var spot := match_now.arena.view * at
 			report.xy = [roundi(at.x), roundi(at.y)]
+			report.screen = [roundi(spot.x), roundi(spot.y)]
 	if match_now.job and kind in [&"go", &"move"]:
 		var stop := match_now.job.target
 		report.goal = [roundi(stop.x), roundi(stop.y)]
@@ -261,7 +436,7 @@ func _scores() -> Dictionary:
 func _side(id: int) -> String:
 	if id < 0:
 		return "-"
-	return ("AM" if id == 0 else "PM") if styles.size() == 4 else "P%d" % (id + 1)
+	return Hud.TEAM[id] if styles.size() == 4 else "P%d" % (id + 1)
 
 
 func _decide(body: Fighter, style: String, bout: Series) -> int:
@@ -330,7 +505,7 @@ func _tap(code: Key) -> void:
 		var event := InputEventKey.new()
 		event.physical_keycode = code
 		event.pressed = down
-		root.push_input(event, true)
+		_push(event)
 
 
 func _send(id: int, bit: int, down: bool) -> void:
@@ -339,12 +514,12 @@ func _send(id: int, bit: int, down: bool) -> void:
 		mouse.position = cursor
 		mouse.button_index = MOUSE_BUTTON_LEFT
 		mouse.pressed = down
-		root.push_input(mouse, true)
+		_push(mouse)
 	elif mixed and id == 0:
 		var key_event := InputEventKey.new()
 		key_event.physical_keycode = KEYS[bit]
 		key_event.pressed = down
-		root.push_input(key_event, true)
+		_push(key_event)
 	elif bit == 3 and game.series:
 		_axis(id, JOY_AXIS_TRIGGER_RIGHT, 1.0 if down else 0.0)
 	else:
@@ -352,7 +527,7 @@ func _send(id: int, bit: int, down: bool) -> void:
 		button.device = id
 		button.button_index = BUTTONS[bit]
 		button.pressed = down
-		root.push_input(button, true)
+		_push(button)
 
 
 func _aim(id: int, aim: Vector2) -> void:
@@ -360,7 +535,7 @@ func _aim(id: int, aim: Vector2) -> void:
 		cursor = aim
 		var motion := InputEventMouseMotion.new()
 		motion.position = cursor
-		root.push_input(motion, true)
+		_push(motion)
 	else:
 		_axis(id, JOY_AXIS_RIGHT_X, aim.x)
 		_axis(id, JOY_AXIS_RIGHT_Y, aim.y)
@@ -371,4 +546,9 @@ func _axis(id: int, axis: JoyAxis, value: float) -> void:
 	event.device = id
 	event.axis = axis
 	event.axis_value = value
+	_push(event)
+
+
+func _push(event: InputEvent) -> void:
+	event.set_meta(&"drive", true)
 	root.push_input(event, true)

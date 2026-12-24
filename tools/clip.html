@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Clip encoder</title>
+<script type="module">
+// tools\capture.py serves this page to a windowless Edge, which has a video encoder built in. It
+// fetches the numbered frames, encodes them as VP9 and posts back a WebM file any browser can play.
+//
+// WebM is a tree of [id][size][body] elements. Every size here takes 8 bytes, so an element's
+// length never depends on its contents and the seek index can point at clusters written after it.
+const query = new URLSearchParams(location.search);
+const count = Number(query.get("count"));
+const fps = Number(query.get("fps"));
+
+// WebM's numbers for the colour names the encoder reports. Without them, players guess and tint the picture.
+const MATRIX = { bt709: 1, bt470bg: 5, smpte170m: 6 };
+const TRANSFER = { bt709: 1, smpte170m: 6, "iec61966-2-1": 13 };
+const PRIMARIES = { bt709: 1, bt470bg: 5, smpte170m: 6 };
+const UNKNOWN = 2;
+
+const bytes = hex => Uint8Array.from(hex.match(/../g), pair => parseInt(pair, 16));
+const text = value => new TextEncoder().encode(value);
+const total = parts => parts.reduce((sum, part) => sum + part.byteLength, 0);
+
+function whole(value, first = 0) {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setBigUint64(0, BigInt(value));
+  view.setUint8(0, view.getUint8(0) | first);
+  return new Uint8Array(view.buffer);
+}
+
+function real(value) {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  return new Uint8Array(view.buffer);
+}
+
+function element(id, ...body) {
+  const parts = body.flat();
+  return [bytes(id), whole(total(parts), 1), ...parts];
+}
+
+function webm(packets, width, height, colors) {
+  const clusters = [];
+  for (const packet of packets) {
+    if (packet.key) clusters.push({ time: packet.time, blocks: [] });
+    const cluster = clusters.at(-1);
+    const head = new DataView(new ArrayBuffer(4));
+    head.setUint8(0, 0x81); // Track 1
+    head.setInt16(1, packet.time - cluster.time);
+    head.setUint8(3, packet.key ? 0x80 : 0);
+    cluster.blocks.push(element("a3", new Uint8Array(head.buffer), packet.data));
+  }
+  const bodies = clusters.map(({ time, blocks }) => element("1f43b675", element("e7", whole(time)), ...blocks));
+  const info = element("1549a966",
+    element("2ad7b1", whole(1e6)), // Times are in milliseconds.
+    element("4489", real(count * 1000 / fps)),
+    element("4d80", text("bro-fu")), element("5741", text("bro-fu")));
+  const tracks = element("1654ae6b", element("ae",
+    element("d7", whole(1)), element("73c5", whole(1)), element("83", whole(1)), element("86", text("V_VP9")),
+    element("e0", element("b0", whole(width)), element("ba", whole(height)), colors)));
+  const cues = starts => element("1c53bb6b", ...clusters.map(({ time }, i) => element("bb",
+    element("b3", whole(time)), element("b7", element("f7", whole(1)), element("f1", whole(starts[i]))))));
+  const starts = [];
+  let offset = total([...info, ...tracks, ...cues(clusters.map(() => 0))]);
+  for (const body of bodies) {
+    starts.push(offset);
+    offset += total(body);
+  }
+  return new Blob([
+    ...element("1a45dfa3",
+      element("4286", whole(1)), element("42f7", whole(1)), element("42f2", whole(4)), element("42f3", whole(8)),
+      element("4282", text("webm")), element("4287", whole(4)), element("4285", whole(2))),
+    ...element("18538067", info, tracks, cues(starts), ...bodies),
+  ], { type: "video/webm" });
+}
+
+async function picture(index) {
+  const reply = await fetch(`frames/${index}`);
+  if (!reply.ok) throw new Error(`Frame ${index} is missing`);
+  return createImageBitmap(await reply.blob());
+}
+
+async function encode() {
+  const first = await picture(0);
+  const { width, height } = first;
+  const packets = [];
+  let failure, space;
+  const encoder = new VideoEncoder({
+    error: error => { failure = error; },
+    output: (chunk, details) => {
+      space ??= details?.decoderConfig?.colorSpace;
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      packets.push({ data, time: Math.round(chunk.timestamp / 1000), key: chunk.type === "key" });
+    },
+  });
+  encoder.configure({ codec: "vp09.00.40.08", width, height, bitrate: 14e6, framerate: fps, latencyMode: "quality" });
+  for (let i = 0; i < count && !failure; i++) {
+    const image = i ? await picture(i) : first;
+    const frame = new VideoFrame(image, { timestamp: Math.round(i * 1e6 / fps) });
+    encoder.encode(frame, { keyFrame: i % 30 === 0 }); // Twice a second, so scrubbing is quick.
+    frame.close();
+    image.close();
+    while (encoder.encodeQueueSize > 6 && !failure) await new Promise(done => setTimeout(done, 2));
+  }
+  if (!failure) await encoder.flush();
+  if (failure) throw failure;
+  const colors = element("55b0",
+    element("55b1", whole(MATRIX[space?.matrix] ?? UNKNOWN)),
+    element("55b9", whole(space?.fullRange ? 2 : 1)),
+    element("55ba", whole(TRANSFER[space?.transfer] ?? UNKNOWN)),
+    element("55bb", whole(PRIMARIES[space?.primaries] ?? UNKNOWN)));
+  return webm(packets, width, height, colors);
+}
+
+try {
+  await fetch("clip", { method: "POST", body: await encode() });
+} catch (error) {
+  await fetch("failed", { method: "POST", body: String(error) });
+}
+</script>

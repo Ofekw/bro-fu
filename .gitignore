@@ -4,3 +4,4 @@
 *.pck
 *.zip
 *.log
+__pycache__/
