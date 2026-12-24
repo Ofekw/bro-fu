@@ -37,6 +37,7 @@ var wall_dash := [-1, -1, -1, -1]
 var captured := false
 var presets := {}
 var film: Film
+var ledger: Ledger
 var crowd := 0
 var busy := {}
 
@@ -140,6 +141,134 @@ class Film:
 						cell.fill_rect(Rect2i(4 + i * 12 + x * 2, top + 3 + y * 2, 2, 2), Color.WHITE)
 
 
+# What --stats adds up over a match. tools\measure.py turns it into answers.
+class Ledger:
+	# Few people react within a quarter of a second. A plain shot flies about REACH pixels in that time.
+	const REACH := 210.0
+	const LULL := 120
+
+	var kos: Array[Dictionary] = []
+	var rounds: Array[Dictionary] = []
+	var casts := {}
+	var prizes := {}
+	var time := {"play":0, "alive":0, "out":0, "dry":0, "lull":0}
+	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
+		"moving":0, "most":0, "size":0.0, "smallest":999.0}
+	var _shots := {}
+	var _dash := {}
+	var _go := 0
+	var _action := 0
+
+	static func form(power: int) -> String:
+		if power == 0:
+			return Powers.HEROES[0]
+		return "/".join([Powers.HEROES[Powers.family(power)], Powers.PATTERNS[Powers.pattern(power)],
+			Powers.EFFECTS[Powers.effect(power)]])
+
+	func tick(frame: int, bout: Series) -> void:
+		if bout.phase != Series.Phase.PLAY:
+			return
+		time.play += 1
+		time.lull += int(frame - _action > LULL)
+		var size := Fighter.HALF_HEIGHT * 2 * bout.arena.view.get_scale().y
+		space.size += size
+		space.smallest = minf(space.smallest, size)
+		var moving := bout.pulses.size()
+		for body: Fighter in bout.fighters:
+			if body.hp <= 0:
+				time.out += 1
+				continue
+			moving += 1
+			time.alive += 1
+			time.dry += int(body.ammo == 0)
+			_dash[body.id] = body.recharge <= 0
+			var gaps: Array[float] = []
+			for rival: Fighter in bout.fighters:
+				if rival.hp > 0 and rival.side != body.side:
+					gaps.append(bout.arena.delta(body.center(), rival.center()).length())
+			var near := gaps.filter(func(gap: float) -> bool: return gap < REACH).size()
+			if gaps:
+				space.faced += 1
+				space.gap += gaps.min()
+			space.near += int(near > 0)
+			space.ganged += int(near > 1)
+			var shots := 0
+			for shot: Cast.Pulse in bout.pulses:
+				if shot.caster.side != body.side and bout.arena.delta(body.center(), shot.pos).length() < REACH:
+					shots += 1
+			space.shots += shots
+			space.swarmed += int(shots > 1)
+		space.moving += moving
+		space.most = maxi(space.most, moving)
+
+	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
+		if kind in [&"go", &"cast", &"hit", &"absorb", &"ko"]:
+			_action = frame
+		match kind:
+			&"go":
+				_go = frame
+				_shots.clear()
+				rounds.append({"map":bout.map, "winner":-1, "prize":-1})
+			&"cast":
+				casts[form(data)] = casts.get(form(data), 0) + 1
+				var spots := {}
+				for body: Fighter in bout.fighters:
+					if body.hp > 0:
+						spots[body.id] = body.center()
+				for shot: Cast.Pulse in bout.pulses:
+					if not _shots.has(shot):
+						_shots[shot] = {"frame":frame, "spots":spots}
+			&"pickup", &"world":
+				if actor >= 0:
+					var prize: String = form(data) if kind == &"pickup" else Main.Rules.WORLD_NAMES[data]
+					prizes[prize] = prizes.get(prize, 0) + 1
+					if rounds.back().prize < 0:
+						rounds.back().prize = _side(bout, actor)
+			&"ko":
+				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target}
+				if actor < 0:
+					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
+				else:
+					report.how = "shot"
+					report.form = form(data)
+					report.dash = _dash.get(target, false)
+					report.merge(_trace(frame, bout, actor, target, at))
+				kos.append(report)
+			&"result":
+				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
+
+	# Follows the shot that landed back to when it was fired.
+	func _trace(frame: int, bout: Series, actor: int, target: int, at: Vector2) -> Dictionary:
+		var found: Cast.Pulse
+		var closest := INF
+		for shot: Cast.Pulse in bout.pulses:
+			var gap := bout.arena.delta(shot.pos, at).length()
+			if shot.caster.id == actor and shot._hit_mask & (1 << target) and gap < closest:
+				found = shot
+				closest = gap
+		if not _shots.has(found):
+			return {}
+		var fired: Dictionary = _shots[found]
+		var report := {"warning":frame - int(fired.frame)}
+		if not fired.spots.has(target):
+			return report
+		var gaps := {}
+		for id: int in fired.spots:
+			if _side(bout, id) != _side(bout, target):
+				gaps[id] = bout.arena.delta(fired.spots[target], fired.spots[id]).length()
+		report.range = gaps.get(actor, 0.0)
+		report.rivals = gaps.size()
+		report.nearest = report.range <= gaps.values().min()
+		return report
+
+	func _side(bout: Series, id: int) -> int:
+		return bout.fighters[bout.players.find(id)].side
+
+	func report(bout: Series) -> Dictionary:
+		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
+			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "time":time, "space":space}
+
+
 # Only events from this script reach the game, so a real pad, key or mouse can't join a capture.
 class Gate extends Node:
 	func _input(event: InputEvent) -> void:
@@ -162,6 +291,7 @@ func _parse() -> bool:
 			"--mode": rules = value
 			"--detail": detail = true
 			"--mixed": mixed = true
+			"--stats": ledger = Ledger.new()
 			"--capture": capture = arg.trim_prefix("--capture=")
 			"--plan":
 				film = Film.read(arg.trim_prefix("--plan="))
@@ -302,6 +432,8 @@ func _run() -> void:
 		game.tick(STEP)
 		peak = maxi(peak, match_now.pulses.size())
 		_note_crowd(match_now)
+		if ledger:
+			ledger.tick(frame, match_now)
 		if film:
 			if not await _expose(match_now):
 				quit(1)
@@ -320,6 +452,8 @@ func _run() -> void:
 				print(JSON.stringify({"event":"capture", "frame":frame, "map":match_now.map}))
 		if match_now.phase == Series.Phase.DONE:
 			break
+	if ledger:
+		print(JSON.stringify(ledger.report(match_now)))
 	var summary := {"event":"summary", "complete":match_now.phase == Series.Phase.DONE,
 		"frame":frame, "seconds":snappedf(frame * STEP, 0.01), "maps":match_now.map,
 		"score":_scores(), "winner":_side(match_now.winner), "peak_pulses":peak, "busy":busy, "counts":totals}
@@ -373,6 +507,8 @@ func _note_crowd(bout: Series) -> void:
 func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 	var match_now := game.series
 	totals[kind] = totals.get(kind, 0) + 1
+	if ledger:
+		ledger.note(frame, match_now, kind, actor, target, at, data)
 	if kind == &"go":
 		map_start = frame
 	if not detail and kind not in [&"go", &"ko", &"warning", &"point", &"move", &"carry", &"drop", &"result", &"done"]:

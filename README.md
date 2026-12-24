@@ -155,7 +155,7 @@ For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266,69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
 ```
 
-Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. `--set=stage_3d:true` changes a variable on `Main` before the game starts. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
+Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. `--stats` adds a line of totals for `tools\measure.py`. `--set=stage_3d:true` changes a variable on `Main` before the game starts. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
 
 ```powershell
 & $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.png"
@@ -191,6 +191,16 @@ python tools\blind.py reveal PACK
 `pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them.
 
 Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
+
+### Measure how it plays
+
+```powershell
+python tools\measure.py run C:\shots\before.json --rev=origin/main
+python tools\measure.py run C:\shots\after.json
+python tools\measure.py show C:\shots\before.json C:\shots\after.json
+```
+
+`run` plays 30 matches of four CPU players without drawing them, which takes about a minute. `show` puts batches side by side: the pace, what causes KOs, how crowded it gets and how close matches are. Brackets show where a repeat with other seeds would land nine times out of ten, and a star marks a clear difference from the first column. `--by=mode` or `--by=players` splits a batch, and `--powers` lists which suits, patterns and effects get used and get KOs. CPU players aren't people, so trust the differences more than the figures.
 
 ## Build and check
 

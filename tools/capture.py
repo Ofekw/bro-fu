@@ -144,10 +144,10 @@ def turn():
         yield  # The body of the `with` block runs here; closing the file then lets the next one in.
 
 
-def drive(project, flags, drawn=False):
+def drive(project, flags, drawn=False, detail=True):
     """Runs tests\\drive.gd and returns its JSON lines."""
     engine = ["--audio-driver", "Dummy", "--fixed-fps", "60", "--disable-vsync"] if drawn else ["--headless"]
-    code, text = quiet.godot([*engine, "--path", project, "--script", DRIVER, "--", "--detail", *flags])
+    code, text = quiet.godot([*engine, "--path", project, "--script", DRIVER, "--", *["--detail"] * detail, *flags])
     events = [json.loads(line) for line in text.splitlines() if line.startswith("{")]
     if code or not events or events[-1]["event"] != "summary":
         reason = "ran for five minutes" if code is None else f"failed with code {code}"
