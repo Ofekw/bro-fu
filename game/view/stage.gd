@@ -32,7 +32,8 @@ var backdrop := Backdrop.new()
 # Main adds this one, so it draws over the stage and under the interface.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
-# then frames the 1280 x 720 screen, so place(pixel) at z = 0 lands on that pixel.
+# then frames the 1280 x 720 screen, so place(pixel) at z = 0 lands on that pixel, and looks
+# straight ahead, so the interface can move it with an ordinary transform.
 var foyer := Node3D.new()
 var _lean := Vector2.ZERO
 var _time := 0.0
@@ -108,6 +109,6 @@ func _aim() -> void:
 	var view := series.arena.view if series else Transform2D.IDENTITY
 	var slope := tan(deg_to_rad(FOV) * 0.5)
 	var reach := SCREEN.y / (2.0 * UNIT * view.x.x * slope)
-	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y)
+	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y) if series else Vector2.ZERO
 	camera.set_frustum(2.0 * NEAR * slope, -eye * NEAR, NEAR, FAR)
 	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach) + Vector3(eye.x, eye.y, 0) * reach

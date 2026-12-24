@@ -24,10 +24,10 @@ Bro-Fu is one simulation with a view on top of it. The simulation is plain data 
 
 ## Data the view reads
 
-- **Ground.** `arena.ground` is `game/ground.gd`, a plain data class. `CELL` is a cell's size in pixels. `columns`, `rows` and `cells: PackedByteArray` hold the grid row by row, where 0 is air, 1 dirt, 2 harder rock and 3 bedrock that never breaks. `changes: Array[Rect2i]` lists the cell areas edited since the view last cleared it, cut at the seams. A new map or a turn brings a new object, so rebuild when the reference differs. Fighters climb rock in 8 px steps; draw them at `pos + Vector2(0, settle)` to smooth that out. Every hole also emits `event(&"dig", actor, -1, centre, radius)`.
+- **Ground.** `arena.ground` is `game/ground.gd`, a plain data class. `CELL` is a cell's size in pixels. `columns`, `rows` and `cells: PackedByteArray` hold the grid row by row, where 0 is air, 1 dirt, 2 harder rock and 3 bedrock that never breaks. `changes: Array[Rect2i]` lists the cell areas edited since the view last cleared it, cut at the seams. A new map or a turn brings a new object, so rebuild when the reference differs. Fighters climb rock in 8 px steps; flat drawing adds `Vector2(0, settle)` to `pos` to smooth that out. Every hole also emits `event(&"dig", actor, -1, centre, radius)`.
 - **Day and night.** `arena.night: bool` comes from the map seed and the MIX / DAY / NIGHT house rule. The light never changes during a round.
 - **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll* tips it over in the plane of the fight. All scenery hangs from one pivot so both can move it.
-- **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation. The stage decides where it stands.
+- **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation, `settle` included. The stage puts it at `Stage.place(body.pos)`.
 
 The turns are agreed but not in yet, and maps have no rock yet.
 
@@ -53,6 +53,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 | Fighters | `game/view/crew/`, `game/crew.gd` |
 | Ground, maps, the 2D camera and the turning powers | `game/ground.gd`, `rock.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `punch_clock.gd`, `rules.gd`, `powers.gd` and their test suites |
 | Title, menus and HUD | `game/hud.gd`, `game/settings.gd`, `game/ui/`, `game/ink.gd` and the on-screen words in `game/main.gd` |
+| Music and sound effects | `game/sound.gd`, the `_sound` lines in `game/main.gd` and `[audio]` in `project.godot` |
 | Playtest lab | `tests/drive.gd`, `tools/` |
 
 `game/field.gd` is the 2D view. It goes away once 3D takes over; until then, change it only to show something new in play.

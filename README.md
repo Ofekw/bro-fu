@@ -192,6 +192,19 @@ python tools\blind.py reveal PACK
 
 Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
 
+### Try it in a browser
+
+`tools\web.mjs` plays the web build in Edge, out of sight but on the real graphics chip. It prints the page's log, takes pictures and measures how evenly frames arrive. Give it an exported folder or an address. It needs Node 22 and installs nothing; the options are listed at the top of the file.
+
+```powershell
+node tools\web.mjs .\dist\web --query="view=3d&night=1" --play --shot=C:\shots\night.png
+node tools\web.mjs https://ofekw.github.io/bro-fu/ --query="view=3d" --size=1920x1080 --play --pace
+```
+
+`--pace` reports two times per frame: `gap` is what a player feels, and `work` is what the game's one thread spent. Other programs lengthen both, so alternate the versions you are comparing.
+
+To start Edge any other way, always pass `--disable-features=msImplicitSignin,msEdgeImplicitSignin`. Without it, a new profile signs in to the Windows user's Microsoft account and syncs their extensions into it, even with `--guest` or `--inprivate`.
+
 ### Measure how it plays
 
 ```powershell

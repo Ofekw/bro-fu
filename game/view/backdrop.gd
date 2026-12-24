@@ -52,10 +52,10 @@ func _ready() -> void:
 
 # Builds every shape once.
 func _library() -> void:
-	_add(&"stepped", _stack(3, [Vector3(56, 47, 50), Vector3(39, 32, 44), Vector3(21, 17.5, 38)], 13, 7.0), 8)
-	_add(&"butte", _stack(8, [Vector3(33, 27, 44), Vector3(22, 18.5, 40)], 11, 6.5), 10)
-	_add(&"table", _stack(21, [Vector3(66, 58, 30), Vector3(46, 41, 18)], 14, 6.0), 8)
-	_add(&"tower", _stack(34, [Vector3(20, 16, 40), Vector3(13, 10.5, 34), Vector3(7.5, 6, 18)], 9, 6.0), 10)
+	_add(&"stepped", _stack(3, [Vector3(56, 47, 50), Vector3(39, 32, 44), Vector3(21, 17.5, 38)], 13, 7.0), 16)
+	_add(&"butte", _stack(8, [Vector3(33, 27, 44), Vector3(22, 18.5, 40)], 11, 6.5), 16)
+	_add(&"table", _stack(21, [Vector3(66, 58, 30), Vector3(46, 41, 18)], 14, 6.0), 16)
+	_add(&"tower", _stack(34, [Vector3(20, 16, 40), Vector3(13, 10.5, 34), Vector3(7.5, 6, 18)], 9, 6.0), 16)
 	_add(&"spire", _stack(55, [Vector3(12.5, 9.6, 14), Vector3(8.2, 6.2, 10), Vector3(4.6, 3.6, 7)], 9, 2.6), 14)
 	_add(&"stump", _stack(89, [Vector3(17, 14.5, 9), Vector3(11, 9.6, 5)], 11, 2.6), 12)
 	_add(&"shelf", _stack(144, [Vector3(30, 28, 4.5)], 13, 2.4), 16)
