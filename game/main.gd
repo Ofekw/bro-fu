@@ -257,7 +257,7 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 				return Controls.Cue.TOGGLE
 			var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Series.Mode.size()
 			for i: int in count:
-				if Hud.choice_rect(i).has_point(point):
+				if Hud.choice_rect(i, count).has_point(point):
 					if page == Page.MODIFIERS:
 						modifier = i
 						return Controls.Cue.TOGGLE
