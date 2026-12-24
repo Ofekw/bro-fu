@@ -1,0 +1,33 @@
+shader_type spatial;
+render_mode unshaded;
+// Clouds, in three flat tones from the light and from how high up the cloud a corner is.
+// COLOR.r is that height, from 0 at the flat bottom to 1 at the top. The repeat works as
+// in rock.gdshader.
+
+#include "res://game/view/light.gdshaderinc"
+
+uniform vec4 cloud;
+uniform vec4 cloud_mid;
+uniform vec4 cloud_shade;
+uniform vec4 cloud_seam; // a neon line through the cloud at night; a is its strength
+
+varying vec3 tone;
+varying float height;
+
+void vertex() {
+	if (INSTANCE_CUSTOM.x > 0.0) {
+		float at = MODEL_MATRIX[3].x;
+		float skip = round((CAMERA_POSITION_WORLD.x - at) / INSTANCE_CUSTOM.x) * INSTANCE_CUSTOM.x;
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(skip, 0.0, 0.0);
+	}
+	float lit = clamp(look_facing(normalize(mat3(MODEL_MATRIX) * NORMAL)) * 0.8 + COLOR.r * 0.42 - 0.16, 0.0, 1.0);
+	tone = mix(mix(cloud_shade.rgb, cloud_mid.rgb, clamp(lit * 2.0, 0.0, 1.0)), cloud.rgb, clamp(lit * 2.0 - 1.0, 0.0, 1.0));
+	float gone = smoothstep(260.0, 1100.0, -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z) * look_air_far.a;
+	tone = mix(tone, look_air_far.rgb, gone * 0.7);
+	height = COLOR.g;
+}
+
+void fragment() {
+	float seam = smoothstep(0.05, 0.0, abs(height - 0.5)) * cloud_seam.a;
+	ALBEDO = mix(tone, cloud_seam.rgb, seam);
+}

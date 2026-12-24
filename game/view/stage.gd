@@ -5,47 +5,37 @@ extends Node3D
 ## hitbox is 1 tall, and y is up. The fight happens at z = 0, the camera sits at +z and
 ## scenery recedes towards -z.
 
+const Backdrop = preload("res://game/view/backdrop.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
-const Shape = preload("res://game/view/shape.gd")
 
 const UNIT := 32.0
 const SCREEN := Vector2(1280, 720)
 const FOV := 40.0
 const NEAR := 0.5
 const FAR := 1200.0
-const SKY_CODE := "
-shader_type spatial;
-render_mode unshaded;
-uniform vec3 stops[4] : source_color;
-void fragment() {
-	float t = clamp(SCREEN_UV.y * 1.25, 0.0, 1.0) * 3.0;
-	ALBEDO = mix(mix(stops[0], stops[1], clamp(t, 0.0, 1.0)),
-		mix(stops[2], stops[3], clamp(t - 2.0, 0.0, 1.0)), clamp(t - 1.0, 0.0, 1.0));
-}
-"
-const PAINT_CODE := "
-shader_type spatial;
-render_mode unshaded;
-void fragment() {
-	ALBEDO = COLOR.rgb;
-}
-"
+# How far the eye strays from the middle of the view, as a share of its distance: always a
+# little above, and to either side with the action.
+const RAISE := 0.044
+const SWAY := Vector2(0.095, 0.022)
 
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
 var night := false
 var series: Series
 var camera := Camera3D.new()
+var sky := Heavens.new()
+var backdrop := Backdrop.new()
 # Main adds this one, so it draws over the stage and under the interface.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
 # then frames the 1280 x 720 screen, so place(pixel) at z = 0 lands on that pixel.
 var foyer := Node3D.new()
-var _sky := ShaderMaterial.new()
-var _sun := MeshInstance3D.new()
-var _paint := ShaderMaterial.new()
+var _lean := Vector2.ZERO
+var _time := 0.0
 
 
 # Where a simulation point is in 3D.
@@ -54,24 +44,9 @@ static func place(point: Vector2, z := 0.0) -> Vector3:
 
 
 func _ready() -> void:
-	_sky.shader = Shader.new()
-	_sky.shader.code = SKY_CODE
-	_paint.shader = Shader.new()
-	_paint.shader.code = PAINT_CODE
-	camera.near = NEAR
-	camera.far = FAR
 	add_child(camera)
-	var dome := MeshInstance3D.new()
-	var pane := QuadMesh.new()
-	pane.size = Vector2(4, 4) * FAR
-	dome.mesh = pane
-	dome.material_override = _sky
-	dome.position.z = 1.0 - FAR
-	camera.add_child(dome)
-	_sun.material_override = _paint
-	_sun.position = Vector3(62, 118, -900)
-	_sun.scale = Vector3.ONE * 190
-	camera.add_child(_sun)
+	camera.add_child(sky)
+	add_child(backdrop)
 	add_child(foyer)
 
 
@@ -89,6 +64,9 @@ func show_match(game: Series) -> void:
 
 func tick(dt: float, quiet := false) -> void:
 	overlay.tick(dt, quiet)
+	backdrop.tick(dt, quiet)
+	_time += dt
+	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
 	_aim()
 
 
@@ -97,25 +75,39 @@ func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: i
 		_dress()
 
 
+# Paints and arranges everything for the map.
 func _dress() -> void:
 	night = series.arena.night if series else false
 	if night_choice >= 0:
 		night = night_choice == 1
-	_sky.set_shader_parameter(&"stops", PackedColorArray(Look.NIGHT_SKY) if night
-		else PackedColorArray([Look.SKY, Look.SKY, Look.SKY.lerp(Look.SKY_LOW, 0.5), Look.SKY_LOW]))
-	var shape := Shape.new()
-	var faces := Shape.sphere(1, 0.16, 5)
-	for i: int in range(0, faces.size(), 3):
-		var middle := (faces[i] + faces[i + 1] + faces[i + 2]) / 3.0
-		var warmth := 0.5 + (middle.x + middle.y * 0.62) * 0.46
-		shape.tri(faces[i], faces[i + 1], faces[i + 2], Look.along(Look.NIGHT_SUN if night else Look.SUN, warmth))
-	_sun.mesh = shape.mesh()
+	Look.apply(Look.NIGHT if night else Look.DAY)
+	sky.paint()
+	var middle := Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
+	backdrop.position = place(middle)
+	backdrop.arrange(series.arena.map_seed if series else 108)
+
+
+# Where the action pulls the eye, from -1 to 1 each way, with a slow drift of its own.
+func _leaning() -> Vector2:
+	var pull := Vector2.ZERO
+	if series:
+		var count := 0
+		for body: Fighter in series.fighters:
+			if body.hp > 0:
+				count += 1
+				pull += (series.arena.view * body.center() - SCREEN * 0.5) / (SCREEN * 0.5)
+		pull = (pull / maxi(1, count)).clamp(-Vector2.ONE, Vector2.ONE)
+	var drift := Vector2(sin(_time * 0.21) + sin(_time * 0.34 + 1.3), sin(_time * 0.17 + 2.0)) * 0.5
+	return Vector2(pull.x, -pull.y) * 0.7 + drift * 0.35
 
 
 # Put the fight exactly where arena.view says, so aiming and the interface still line up.
+# The eye stands off to one side of the view and the lens shifts back by as much, which
+# leaves the fight where it is while everything nearer or farther slides past it.
 func _aim() -> void:
 	var view := series.arena.view if series else Transform2D.IDENTITY
-	var zoom := view.x.x
-	var reach := SCREEN.y / (2.0 * UNIT * zoom * tan(deg_to_rad(FOV) * 0.5))
-	camera.fov = FOV
-	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach)
+	var slope := tan(deg_to_rad(FOV) * 0.5)
+	var reach := SCREEN.y / (2.0 * UNIT * view.x.x * slope)
+	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y)
+	camera.set_frustum(2.0 * NEAR * slope, -eye * NEAR, NEAR, FAR)
+	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach) + Vector3(eye.x, eye.y, 0) * reach

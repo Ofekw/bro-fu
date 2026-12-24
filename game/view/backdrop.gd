@@ -1,0 +1,326 @@
+extends Node3D
+## The canyon behind the fight, in layers from the near valley to the horizon. A handful of
+## shapes are built once and drawn many times over; each map only arranges them afresh.
+## Rows repeat for ever, so the camera can travel as far as it likes.
+##
+## x = 0 is the middle of the arena and y = 0 its waist, which is about eye level.
+
+const Look = preload("res://game/view/look.gd")
+const Rocks = preload("res://game/view/rocks.gd")
+const Shape = preload("res://game/view/shape.gd")
+
+const FLOOR := -60.0
+const TRACK := -190.0
+const DECK := -15.0
+# One arch of the viaduct: how far it reaches, how thick its piers are and where they
+# begin to curve.
+const SPAN := 20.0
+const PIER := 2.1
+const SPRING := DECK - 13.0
+
+# How wide each layer runs before it repeats. Always wider than the screen at that depth.
+const NEAR_WIDTH := 400.0
+const MID_WIDTH := 560.0
+const FAR_WIDTH := 960.0
+const SKY_WIDTH := 1600.0
+
+const CLOUDS := [&"cloud_a", &"cloud_b", &"cloud_c", &"cloud_d"]
+# Rocks that look right from any side.
+const SPUN := [&"stepped", &"butte", &"table", &"tower", &"spire", &"stump", &"shelf"]
+# The pierced mesa in the middle of the view: its outline and its hole, from left to right.
+const GATE := [
+	Vector2(-31, 0), Vector2(-28.5, 12), Vector2(-26, 24), Vector2(-20.5, 25.5), Vector2(-18.5, 37),
+	Vector2(-9.5, 38.5), Vector2(-8, 43), Vector2(5, 43.5), Vector2(8.5, 38.5), Vector2(15, 37),
+	Vector2(17.5, 30), Vector2(22.5, 28), Vector2(25, 14), Vector2(30, 0),
+]
+const GATE_HOLE := [
+	Vector2(-7.5, 0), Vector2(-8, 9), Vector2(-7.8, 18), Vector2(-6, 24.5), Vector2(-2.5, 29),
+	Vector2(1.8, 30), Vector2(6, 27.5), Vector2(8.6, 22), Vector2(9.6, 13), Vector2(10.4, 0),
+]
+
+var _rows := {}
+var _spots := {}
+var _random := RandomNumberGenerator.new()
+var _train: MultiMesh
+var _train_at := 0.0
+
+
+func _ready() -> void:
+	_library()
+	arrange(108)
+
+
+# Builds every shape once.
+func _library() -> void:
+	_add(&"stepped", _stack(3, [Vector3(56, 47, 50), Vector3(39, 32, 44), Vector3(21, 17.5, 38)], 13, 7.0), 8)
+	_add(&"butte", _stack(8, [Vector3(33, 27, 44), Vector3(22, 18.5, 40)], 11, 6.5), 10)
+	_add(&"table", _stack(21, [Vector3(66, 58, 30), Vector3(46, 41, 18)], 14, 6.0), 8)
+	_add(&"tower", _stack(34, [Vector3(20, 16, 40), Vector3(13, 10.5, 34), Vector3(7.5, 6, 18)], 9, 6.0), 10)
+	_add(&"spire", _stack(55, [Vector3(12.5, 9.6, 14), Vector3(8.2, 6.2, 10), Vector3(4.6, 3.6, 7)], 9, 2.6), 14)
+	_add(&"stump", _stack(89, [Vector3(17, 14.5, 9), Vector3(11, 9.6, 5)], 11, 2.6), 12)
+	_add(&"shelf", _stack(144, [Vector3(30, 28, 4.5)], 13, 2.4), 16)
+	_add(&"plinth", _stack(13, [Vector3(47, 41, 24), Vector3(38, 34, 17)], 15, 5.0), 2)
+	var gate := Shape.new()
+	Rocks.gate(gate, 13, GATE, GATE_HOLE, 13.0, 4.6)
+	_add(&"gate", gate.mesh(), 2)
+	_add(&"ground", _ground(), 1)
+	_add(&"patch", _patch(5), 60)
+	_add(&"span", _span(), 12)
+	_add(&"tubes", _tubes(), 12, Look.neon())
+	_add(&"train", _carriage(), 5)
+	for i: int in 4:
+		_add(CLOUDS[i], _cloud(17 * i + 4, [7, 5, 6, 4][i]), 8, Look.cloud())
+	_train = _rows[&"train"]
+
+
+# Lays the canyon out for a map, in the colours of the hour.
+func arrange(key: int) -> void:
+	_random.seed = key
+	for name: StringName in _rows:
+		_spots[name] = []
+	_put(&"ground", 0, FLOOR, 0, 0.0, Vector3.ONE, Look.hour.floor)
+	_horizon()
+	_mesas()
+	_landmarks()
+	_valley()
+	_clouds()
+	for name: StringName in _rows:
+		if name != &"train":
+			_fill(_rows[name], _spots[name])
+	_train_at = _some(0.0, MID_WIDTH)
+	_move_train()
+
+
+func tick(dt: float, quiet := false) -> void:
+	if quiet:
+		return
+	_train_at += dt * 11.0
+	_move_train()
+
+
+# Pale tables and towers, low and close together.
+func _horizon() -> void:
+	for i: int in 9:
+		var kind: StringName = [&"table", &"butte", &"stepped", &"table", &"tower"][_random.randi() % 5]
+		_put(kind, (i - 4.5 + _some(-0.3, 0.3)) * SKY_WIDTH / 9.0, FLOOR, _some(-720, -560), SKY_WIDTH,
+			Vector3(1.5, _some(0.72, 1.12), 1.2))
+
+
+# One group stands tall on the left, the rest keep low around the sun.
+func _mesas() -> void:
+	_put(&"stepped", _some(-185, -160), FLOOR, -300, FAR_WIDTH, Vector3(1, _some(0.96, 1.08), 1))
+	_put(&"tower", _some(-112, -98), FLOOR, -285, FAR_WIDTH, Vector3(1.15, _some(0.98, 1.1), 1.15))
+	_put(&"table", _some(-250, -225), FLOOR, -250, FAR_WIDTH)
+	_put(&"tower", _some(-58, -44), FLOOR, -380, FAR_WIDTH, Vector3(1.0, 0.86, 1.0))
+	_put(&"butte", _some(78, 98), FLOOR, -330, FAR_WIDTH, Vector3(1.1, _some(0.92, 1.02), 1.1))
+	_put(&"tower", _some(128, 142), FLOOR, -350, FAR_WIDTH, Vector3(1.1, _some(0.94, 1.04), 1.1))
+	_put(&"butte", _some(195, 222), FLOOR, -290, FAR_WIDTH, Vector3(1.25, _some(0.9, 1.0), 1.1))
+	_put(&"stepped", _some(305, 340), FLOOR, -340, FAR_WIDTH, Vector3(1, _some(0.8, 0.95), 1))
+	_put(&"table", _some(20, 50), FLOOR, -430, FAR_WIDTH, Vector3(1.2, 1.0, 1))
+
+
+# The gate, and the viaduct that runs from it to a mesa well past the edge.
+func _landmarks() -> void:
+	var middle := _some(-8, 2)
+	_put(&"plinth", middle, FLOOR, -172, MID_WIDTH, Vector3(1.12, 1, 0.7))
+	_put(&"gate", middle, FLOOR + 39, -166, MID_WIDTH, Vector3(1.2, 1.24, 1.0))
+	for i: int in 9:
+		_put(&"span", 44 + SPAN * i, 0, TRACK, MID_WIDTH, Vector3.ONE, Look.hour.viaduct)
+		if Look.hour.neon > 0.0:
+			_put(&"tubes", 44 + SPAN * i, 0, TRACK, MID_WIDTH)
+	_put(&"butte", 44 + SPAN * 9 + 14, FLOOR, TRACK - 4, MID_WIDTH, Vector3(0.9, 0.8, 0.9))
+
+
+# Streaks of light and shade, pools, shelves and spires.
+func _valley() -> void:
+	for i: int in 34:
+		_put(&"patch", _some(-0.5, 0.5) * MID_WIDTH, FLOOR + 0.25 + i * 0.012, _some(-460, -105), MID_WIDTH,
+			Vector3(_some(26, 82), 1, _some(5, 15)), Look.hour.streaks[_random.randi() % Look.hour.streaks.size()])
+	for i: int in 6:
+		var at := Vector2((i - 3 + _some(0.1, 0.9)) * MID_WIDTH / 6.0, _some(-260, -118))
+		var wide := _some(20, 40)
+		_put(&"patch", at.x, FLOOR + 0.72, at.y, MID_WIDTH, Vector3(wide * 1.12, 1, wide * 0.31), Look.hour.shore)
+		_put(&"patch", at.x, FLOOR + 0.8, at.y, MID_WIDTH, Vector3(wide, 1, wide * 0.25), Color(Look.hour.pool, 0.35))
+	for i: int in 9:
+		_put(&"shelf", (i - 4.5 + _some(-0.4, 0.4)) * MID_WIDTH / 9.0, FLOOR, _some(-300, -120), MID_WIDTH,
+			Vector3(_some(0.6, 1.5), _some(0.6, 1.5), _some(0.4, 0.8)))
+		_put(&"spire", (i - 4.5 + _some(-0.4, 0.4)) * MID_WIDTH / 9.0, FLOOR, _some(-280, -130), MID_WIDTH,
+			Vector3.ONE * _some(0.7, 1.15))
+	for i: int in 6:
+		_put(&"stump", (i - 3 + _some(-0.4, 0.4)) * MID_WIDTH / 6.0, FLOOR, _some(-300, -140), MID_WIDTH,
+			Vector3.ONE * _some(0.8, 1.6))
+	_put(&"spire", _some(26, 40), FLOOR, -104, NEAR_WIDTH, Vector3.ONE * 1.25)
+	_put(&"spire", _some(-88, -70), FLOOR, -98, NEAR_WIDTH, Vector3.ONE * 1.35)
+
+
+# A bank over the tall mesas, one across the edge of the sun and strays between them.
+func _clouds() -> void:
+	_put(&"cloud_a", _some(-235, -200), 122, -520, SKY_WIDTH, Vector3(105, 82, 60))
+	_put(&"cloud_b", _some(-118, -98), 98, -500, SKY_WIDTH, Vector3(62, 44, 40))
+	_put(&"cloud_c", _some(8, 30), 66, -540, SKY_WIDTH, Vector3(52, 28, 34))
+	_put(&"cloud_d", _some(-150, -120), 60, -640, SKY_WIDTH, Vector3(44, 22, 30))
+	_put(&"cloud_a", _some(260, 285), 146, -500, SKY_WIDTH, Vector3(74, 46, 40))
+	_put(&"cloud_d", _some(205, 225), 112, -560, SKY_WIDTH, Vector3(52, 30, 30))
+	_put(&"cloud_b", _some(180, 215), 34, -680, SKY_WIDTH, Vector3(84, 30, 40))
+	for i: int in 7:
+		_put(CLOUDS[i % 4], _some(360, 1240), _some(40, 165), _some(-700, -500), SKY_WIDTH,
+			Vector3(_some(50, 100), _some(24, 60), 40))
+
+
+func _move_train() -> void:
+	for i: int in _train.instance_count:
+		var x := 44.0 + fposmod(_train_at - i * 7.4, MID_WIDTH)
+		# Past the last arch it is inside the mesa.
+		var size := 1.0 if x < 44.0 + SPAN * 9.6 else 0.001
+		_train.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3(x, DECK + 0.4, TRACK)))
+		_train.set_instance_custom_data(i, Color(MID_WIDTH, 0, 0, 0))
+		_train.set_instance_color(i, Look.hour.train[0 if i == 0 else 1 + i % 2])
+
+
+func _some(low: float, high: float) -> float:
+	return _random.randf_range(low, high)
+
+
+func _put(name: StringName, x: float, y: float, z: float, width: float, size := Vector3.ONE, tint := Color.WHITE) -> void:
+	var turn := 0.0
+	if name in SPUN:
+		turn = _random.randf() * TAU
+	elif name in CLOUDS:
+		turn = _some(-0.4, 0.4) + (PI if _random.randf() < 0.5 else 0.0)
+	_spots[name].append([Transform3D(Basis(Vector3.UP, turn).scaled(size), Vector3(x, y, z)), Color(width, 0, 0, 0), tint])
+
+
+func _fill(many: MultiMesh, spots: Array) -> void:
+	assert(spots.size() <= many.instance_count)
+	many.visible_instance_count = spots.size()
+	for i: int in spots.size():
+		many.set_instance_transform(i, spots[i][0])
+		many.set_instance_custom_data(i, spots[i][1])
+		many.set_instance_color(i, spots[i][2])
+
+
+# One mesh drawn up to that many times.
+func _add(name: StringName, mesh: Mesh, most: int, material: Material = Look.far_rock()) -> void:
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_custom_data = true
+	# Without instance colours this renderer turns the corners' own colours black.
+	many.use_colors = true
+	many.mesh = mesh
+	many.instance_count = most
+	var row := MultiMeshInstance3D.new()
+	row.multimesh = many
+	row.material_override = material
+	# The shader moves copies along the row, so the engine can't know what is in view.
+	row.custom_aabb = AABB(Vector3.ONE * -4000.0, Vector3.ONE * 8000.0)
+	row.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(row)
+	_rows[name] = many
+
+
+static func _stack(key: int, tiers: Array, sides: int, grain: float) -> ArrayMesh:
+	var shape := Shape.new()
+	Rocks.stack(shape, key, tiers, sides, grain)
+	return shape.mesh()
+
+
+# A flat blot on the valley floor, about 2 units across, in the instance's colour.
+static func _patch(key: int) -> ArrayMesh:
+	var random := RandomNumberGenerator.new()
+	random.seed = key
+	var shape := Shape.new()
+	var rim := PackedVector3Array()
+	for i: int in 13:
+		var angle := TAU * (i + random.randf_range(-0.3, 0.3)) / 13
+		rim.append(Vector3(cos(angle), 0, sin(angle)) * random.randf_range(0.72, 1.12))
+	for i: int in 13:
+		shape.tri(Vector3.ZERO, rim[i], rim[(i + 1) % 13], Color.WHITE, Shape.EXACT)
+	return shape.mesh()
+
+
+# The valley floor, in strips so the haze can build up with distance.
+static func _ground() -> ArrayMesh:
+	var shape := Shape.new()
+	var depths := [-60.0, -100.0, -140.0, -190.0, -250.0, -330.0, -430.0, -560.0, -740.0, -1000.0, -1180.0]
+	for i: int in depths.size() - 1:
+		shape.quad(Vector3(-2600, 0, depths[i]), Vector3(-2600, 0, depths[i + 1]),
+			Vector3(2600, 0, depths[i + 1]), Vector3(2600, 0, depths[i]), Color.WHITE, Shape.EXACT)
+	return shape.mesh()
+
+
+# Points round the opening of a span, from pier to pier.
+static func _curve(grow := 0.0) -> Array[Vector3]:
+	var curve: Array[Vector3] = []
+	for i: int in 9:
+		var angle := PI - PI * i / 8.0
+		curve.append(Vector3(cos(angle) * (SPAN * 0.5 - PIER + grow), SPRING + sin(angle) * (9.6 + grow), 0))
+	return curve
+
+
+# One arch of the viaduct with half a pier on either side.
+static func _span() -> ArrayMesh:
+	var shape := Shape.new()
+	var stone := Color("b688f2")
+	var inside := Color("f3a4b4")
+	var half := SPAN * 0.5
+	var deep := Vector3(0, 0, 2.4)
+	var curve := _curve()
+	for i: int in 8:
+		var a := curve[i]
+		var b := curve[i + 1]
+		shape.quad(a + deep, Vector3(a.x, DECK, deep.z), Vector3(b.x, DECK, deep.z), b + deep, stone, Shape.EXACT)
+		shape.quad(a - deep, a + deep, b + deep, b - deep, inside, Shape.EXACT)
+	shape.box(Vector3(-half, FLOOR, -deep.z), Vector3(PIER - half, DECK, deep.z), stone, Shape.EXACT)
+	shape.box(Vector3(half - PIER, FLOOR, -deep.z), Vector3(half, DECK, deep.z), stone, Shape.EXACT)
+	shape.box(Vector3(-half, DECK, -2.9), Vector3(half, DECK + 0.7, 2.9), Color("fbc7a6"), Shape.EXACT)
+	return shape.mesh()
+
+
+# The neon that outlines a span at night: along the deck, round the arch and down the piers.
+static func _tubes() -> ArrayMesh:
+	var shape := Shape.new()
+	var half := SPAN * 0.5
+	var path: Array[Vector3] = [Vector3(PIER - half, FLOOR + 8, 0)]
+	path.append_array(_curve(0.2))
+	path.append(Vector3(half - PIER, FLOOR + 8, 0))
+	for i: int in path.size():
+		path[i].z = 3.0
+	shape.ribbon(path, 0.9, Color("ff8a4c"))
+	shape.ribbon([Vector3(-half, DECK + 0.3, 3.2), Vector3(half, DECK + 0.3, 3.2)], 0.9, Color("ff5ce0"))
+	return shape.mesh()
+
+
+# White where the instance's own colour should show.
+static func _carriage() -> ArrayMesh:
+	var shape := Shape.new()
+	shape.box(Vector3(-3.4, 0.7, -1.2), Vector3(3.4, 3.4, 1.2), Color.WHITE, Shape.EXACT)
+	shape.box(Vector3(-3.5, 3.4, -1.3), Vector3(3.5, 3.8, 1.3), Color("fff0d8"), Shape.EXACT)
+	for i: int in 5:
+		var x := -2.6 + i * 1.3
+		shape.quad(Vector3(x - 0.38, 1.9, 1.25), Vector3(x - 0.38, 2.9, 1.25), Vector3(x + 0.38, 2.9, 1.25),
+			Vector3(x + 0.38, 1.9, 1.25), Color(1.6, 1.5, 1.1, 0.1), Shape.EXACT)
+	return shape.mesh()
+
+
+# Heaped lumps on a flat bottom, 2 units wide and about 1 tall. Red holds the height of a
+# corner and green runs through one half along the line where a neon seam goes at night.
+static func _cloud(key: int, lumps: int) -> ArrayMesh:
+	var random := RandomNumberGenerator.new()
+	random.seed = key
+	var shape := Shape.new()
+	for i: int in lumps:
+		var along := 2.0 * i / (lumps - 1) - 1.0
+		var size := lerpf(0.52, 0.2, pow(absf(along - random.randf_range(-0.12, 0.12)), 1.2)) * random.randf_range(0.85, 1.15)
+		var faces := Shape.sphere(1, 0.24, key + i * 7)
+		for f: int in range(0, faces.size(), 3):
+			var corners: Array[Vector3] = []
+			for c: int in 3:
+				var at := faces[f + c] * Vector3(size * 1.12, size, size * 0.9) + Vector3(along * 0.78, size * 0.62, 0)
+				at.y = maxf(at.y, 0.02 * sin(at.x * 23.0))
+				corners.append(at)
+			if (corners[2] - corners[0]).cross(corners[1] - corners[0]).length_squared() > 1e-8:
+				shape.tri(corners[0], corners[1], corners[2], Color.WHITE)
+	for i: int in shape.points.size():
+		var at := shape.points[i]
+		shape.colors[i] = Color(clampf(at.y / 0.9, 0, 1), clampf(0.5 + (at.y - 0.3 - at.x * 0.12) * 1.6, 0, 1), 0)
+	return shape.mesh()
