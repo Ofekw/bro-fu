@@ -682,6 +682,14 @@ func _mode_recall() -> void:
 	_play()
 	if game.series.mode != Series.Mode.DESK or not game.series.timed or not game.rules.still:
 		_fail("The next launch must use the chosen job and still skyline, not revert to elimination")
+	# A pool that was full for its version stays full as effects are added. A trimmed one keeps its gaps.
+	for case: Array in [[31, null, Settings.Rules.ALL_WORLDS], [7, 7, Settings.Rules.ALL_WORLDS], [7, 15, 7], [23, null, 23]]:
+		var pool := ConfigFile.new()
+		pool.set_value("rules", "worlds", case[0])
+		pool.set_value("rules", "known_worlds", case[1])
+		var loaded := Settings.Rules.new()
+		if pool.save(path) != OK or loaded.read_from(path) != OK or loaded.worlds != case[2]:
+			_fail("World pool %s of %s must load as %d, got %d" % [case[0], case[1], case[2], loaded.worlds])
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test mode")
 

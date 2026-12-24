@@ -1,0 +1,175 @@
+## The rock everyone fights on, in and through: square cells on a grid that wraps both ways.
+## Shots dig holes in it. The 3D view reads cells, redraws the areas listed in changes,
+## then clears that list. A new map always brings a new Ground.
+extends RefCounted
+
+const CELL := 8
+
+## Cell values. Anything above AIR is solid.
+const AIR := 0
+const DIRT := 1
+const ROCK := 2
+const BEDROCK := 3
+
+## The share of a blast's radius each material gives up.
+const YIELD: Array[float] = [0.0, 1.0, 0.55, 0.0]
+
+## Resting against a face isn't overlapping it, whatever 32-bit rounding says.
+const SKIN := 0.01
+
+var origin: Vector2
+var columns: int
+var rows: int
+var cells := PackedByteArray()
+var changes: Array[Rect2i] = []
+
+
+func _init(corner_at: Vector2, across: int, deep: int) -> void:
+	origin = corner_at
+	columns = across
+	rows = deep
+	cells.resize(across * deep)
+
+
+func value(column: int, row: int) -> int:
+	return cells[posmod(row, rows) * columns + posmod(column, columns)]
+
+
+func at(point: Vector2) -> int:
+	return value(floori((point.x - origin.x) / CELL), floori((point.y - origin.y) / CELL))
+
+
+## The top left corner of a cell, in pixels.
+func corner(column: int, row: int) -> Vector2:
+	return origin + Vector2(column, row) * CELL
+
+
+func fill(area: Rect2i, material: int) -> void:
+	for row: int in range(area.position.y, area.end.y):
+		for column: int in range(area.position.x, area.end.x):
+			cells[posmod(row, rows) * columns + posmod(column, columns)] = material
+	_mark(area)
+
+
+## Blast a round hole and return how many cells went. Harder rock gives up a smaller hole.
+func dig(centre: Vector2, radius: float) -> int:
+	var middle := (centre - origin) / CELL
+	var reach := radius / CELL
+	var low := Vector2i((middle - Vector2(reach, reach)).floor())
+	var high := Vector2i((middle + Vector2(reach, reach)).floor())
+	var gone := 0
+	for row: int in range(low.y, high.y + 1):
+		for column: int in range(low.x, high.x + 1):
+			var index := posmod(row, rows) * columns + posmod(column, columns)
+			var give := reach * YIELD[cells[index]]
+			if give <= 0 or middle.distance_squared_to(Vector2(column + 0.5, row + 0.5)) > give * give:
+				continue
+			cells[index] = AIR
+			gone += 1
+	if gone:
+		_mark(Rect2i(low, high - low + Vector2i.ONE))
+	return gone
+
+
+## Whether any rock overlaps the box.
+func hits(box: Rect2) -> bool:
+	var low := (box.position - origin + Vector2(SKIN, SKIN)) / CELL
+	var high := (box.end - origin - Vector2(SKIN, SKIN)) / CELL
+	return _solid(floori(low.x), floori(high.x), floori(low.y), floori(high.y))
+
+
+## How much of a sideways move the box can make before it meets rock.
+func reach_x(box: Rect2, travel: float) -> float:
+	var low := floori((box.position.y - origin.y + SKIN) / CELL)
+	var high := floori((box.end.y - origin.y - SKIN) / CELL)
+	if travel > 0:
+		var lead := box.end.x - origin.x
+		var column := ceili((lead - SKIN) / CELL)
+		while column * CELL < lead + travel:
+			if _solid(column, column, low, high):
+				return maxf(0, column * CELL - lead)
+			column += 1
+	elif travel < 0:
+		var lead := box.position.x - origin.x
+		var column := floori((lead + SKIN) / CELL)
+		while column * CELL > lead + travel:
+			if _solid(column - 1, column - 1, low, high):
+				return minf(0, column * CELL - lead)
+			column -= 1
+	return travel
+
+
+## The same for a move up or down.
+func reach_y(box: Rect2, travel: float) -> float:
+	var low := floori((box.position.x - origin.x + SKIN) / CELL)
+	var high := floori((box.end.x - origin.x - SKIN) / CELL)
+	if travel > 0:
+		var lead := box.end.y - origin.y
+		var row := ceili((lead - SKIN) / CELL)
+		while row * CELL < lead + travel:
+			if _solid(low, high, row, row):
+				return maxf(0, row * CELL - lead)
+			row += 1
+	elif travel < 0:
+		var lead := box.position.y - origin.y
+		var row := floori((lead + SKIN) / CELL)
+		while row * CELL > lead + travel:
+			if _solid(low, high, row - 1, row - 1):
+				return minf(0, row * CELL - lead)
+			row -= 1
+	return travel
+
+
+## Move a box in a straight line until it meets rock. Returns the share of the trip made as x,
+## INF for a clear run, and the face it met as y and z. Both are 0 if it started inside rock.
+func sweep(start: Vector2, travel: Vector2, half: Vector2) -> Vector3:
+	if hits(Rect2(start - half, half * 2)):
+		return Vector3.ZERO
+	var from := start - origin
+	var way := travel.sign()
+	var lead := from + half * way
+	# The next cell faces the leading edges will cross.
+	var face_x := ceili((lead.x - SKIN) / CELL) if way.x > 0 else floori((lead.x + SKIN) / CELL)
+	var face_y := ceili((lead.y - SKIN) / CELL) if way.y > 0 else floori((lead.y + SKIN) / CELL)
+	# A trailing or idle edge only touches. A leading edge counts the cell it is about to enter,
+	# so a perfect diagonal can't slip between two crossings.
+	var low := half - Vector2(SKIN if way.x >= 0 else -SKIN, SKIN if way.y >= 0 else -SKIN)
+	var high := half - Vector2(SKIN if way.x <= 0 else -SKIN, SKIN if way.y <= 0 else -SKIN)
+	while true:
+		var time_x := (face_x * CELL - lead.x) / travel.x if way.x else INF
+		var time_y := (face_y * CELL - lead.y) / travel.y if way.y else INF
+		if minf(time_x, time_y) > 1:
+			break
+		if time_x <= time_y:
+			var column := face_x if way.x > 0 else face_x - 1
+			var y := from.y + travel.y * time_x
+			if _solid(column, column, floori((y - low.y) / CELL), floori((y + high.y) / CELL)):
+				return Vector3(maxf(0, time_x), -way.x, 0)
+			face_x += int(way.x)
+		else:
+			var row := face_y if way.y > 0 else face_y - 1
+			var x := from.x + travel.x * time_y
+			if _solid(floori((x - low.x) / CELL), floori((x + high.x) / CELL), row, row):
+				return Vector3(maxf(0, time_y), 0, -way.y)
+			face_y += int(way.y)
+	return Vector3(INF, 0, 0)
+
+
+func _solid(left: int, right: int, top: int, base: int) -> bool:
+	for row: int in range(top, base + 1):
+		var line := posmod(row, rows) * columns
+		for column: int in range(left, right + 1):
+			if cells[line + posmod(column, columns)]:
+				return true
+	return false
+
+
+## List an edited area, cut at the seams so every part stays inside the grid.
+func _mark(area: Rect2i) -> void:
+	var size := Vector2i(mini(area.size.x, columns), mini(area.size.y, rows))
+	var start := Vector2i(posmod(area.position.x, columns), posmod(area.position.y, rows))
+	var grid := Rect2i(0, 0, columns, rows)
+	for shift: Vector2i in [Vector2i.ZERO, Vector2i(columns, 0), Vector2i(0, rows), Vector2i(columns, rows)]:
+		var part := Rect2i(start - shift, size).intersection(grid)
+		if part.has_area():
+			changes.append(part)

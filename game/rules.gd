@@ -4,10 +4,11 @@ const Powers = preload("res://game/powers.gd")
 
 enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW }
 enum First { MIX, SUIT, WORLD }
+enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
-const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "RUSH HOUR", "SLOW MAIL"]
+const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE"]
 const WORLD_HINTS := [
-	"STANDARD ROOFTOP RULES.",
+	"NO WORLD EFFECT.",
 	"LONGER HANG TIME. LEAD YOUR LANDINGS.",
 	"FALL FAST. DOUBLE JUMP FOR HIGH ROOFS.",
 	"FALL UP. JUMP DOWN. AIM AS USUAL.",
@@ -17,6 +18,8 @@ const WORLD_HINTS := [
 const RANDOM_FORM := Powers.FAMILIES + 1
 const ALL_FORMS := (1 << Powers.FAMILIES) - 1
 const ALL_WORLDS := (1 << World.SLOW) - 1
+# Files saved before the pool was marked could only hold these five.
+const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
 const OPTIONS := {
 	&"ammo": [1, 2, 3, 4, 5, 6, 7, 8, 9],
@@ -40,6 +43,7 @@ const OPTIONS := {
 	&"doors": TOGGLE,
 	&"spikes": TOGGLE,
 	&"still": TOGGLE,
+	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
 }
 
 @export var mode := Mode.LAST
@@ -64,6 +68,7 @@ const OPTIONS := {
 @export var doors := true
 @export var spikes := true
 @export var still := false
+@export var light := Light.MIX
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
 
@@ -88,6 +93,7 @@ func save_to(path: String) -> Error:
 	file.set_value("lobby", "mode", mode)
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		file.set_value("rules", key, get(key))
+	file.set_value("rules", "known_worlds", ALL_WORLDS)
 	return file.save(path)
 
 
@@ -113,4 +119,8 @@ func read_from(path: String) -> Error:
 	mode = selected
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		set(key, file.get_value("rules", key, get(key)))
+	# A full pool stays full when a later version adds effects. A trimmed one stays trimmed.
+	var known: Variant = file.get_value("rules", "known_worlds", FIRST_WORLDS)
+	if known is int and worlds == known:
+		worlds = ALL_WORLDS
 	return OK

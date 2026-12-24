@@ -20,7 +20,7 @@ const NEXT_X := 551
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds", &"dynamic_camera"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration"],
-	Page.ROOFS: [&"lifts", &"glass", &"pods", &"doors", &"spikes", &"still"],
+	Page.ROOFS: [&"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"still"],
 }
 const LABELS := {
 	&"ammo": ["STARTING AMMO", "One lit cell per volley. These are shots, not health."],
@@ -44,6 +44,7 @@ const LABELS := {
 	&"doors": ["EXPRESS DOORS", "Press Down on a purple door to cross. Walk clear before reusing."],
 	&"spikes": ["TIMED SPIKES", "Gold warns of rising spikes. Jump or dash past while they are up."],
 	&"still": ["STILL CITY", "Freeze the skyline, trains and weather. Playable lifts keep moving."],
+	&"light": ["TIME OF DAY", "Mix keeps most maps in daylight. Or pin every map to day or night."],
 }
 const SUIT_HINTS := [
 	"Pick which suits can appear at the special. Starting suits are separate.",
@@ -187,6 +188,7 @@ func value(row: int) -> String:
 		&"wide": return "WIDE" if v else "COMPACT"
 		&"flow": return "GLIDE" if v else "CLASSIC"
 		&"first": return ["MIX", "SUIT", "WORLD"][v]
+		&"light": return ["MIX", "DAY", "NIGHT"][v]
 		&"respawn" when not v and draft.mode >= Rules.Mode.DESK: return "2 SEC AUTO"
 		&"ammo", &"cache_amount": return str(v)
 	if v is bool:

@@ -10,7 +10,7 @@ const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 
 const Mode = Rules.Mode
-const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT DESK", "PUNCH RUN", "PAYDAY"]
+const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT ROCK", "GATE RUN", "GOLD RUSH"]
 enum Phase { READY, PLAY, RESULT, DONE }
 const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp"]
 const WARNING := 19.0

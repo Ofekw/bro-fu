@@ -24,6 +24,9 @@ func _initialize() -> void:
 				push_error("Only permanent roofs should remain after opting out")
 				quit(1)
 				return
+	if not _light():
+		quit(1)
+		return
 	if not _express():
 		quit(1)
 		return
@@ -83,6 +86,26 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit()
+
+
+func _light() -> bool:
+	var pinned := Arena.Rules.new()
+	var dark := 0
+	for key: int in 400:
+		pinned.light = Arena.Rules.Light.DAY if key % 2 else Arena.Rules.Light.NIGHT
+		var mixed := Arena.new(key, 4)
+		var forced := Arena.new(key, 4, pinned)
+		dark += int(mixed.night)
+		if forced.night == bool(key % 2) or mixed.night != Arena.new(key, 4).night:
+			push_error("Seed %d must repeat its light, and a pinned light must win" % key)
+			return false
+		if forced.spawns != mixed.spawns or forced.special().power != mixed.special().power:
+			push_error("Pinning the light must not reroll map %d" % key)
+			return false
+	if dark < 80 or dark > 160:
+		push_error("Most maps should be sunlit, with some at night. Got %d of 400 dark" % dark)
+		return false
+	return true
 
 
 func _upper_stairs(count: int) -> bool:

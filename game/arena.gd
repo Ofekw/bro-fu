@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Ground = preload("res://game/ground.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 
@@ -196,6 +197,8 @@ var spikes: Array[Vector2] = []
 var spikes_in := SPIKE_PERIOD - SPIKE_OUT
 var map_seed: int
 var rules: Rules
+var ground: Ground
+var night := false
 var world := Rules.World.NORMAL
 var world_left := 0.0
 var down: float:
@@ -213,6 +216,9 @@ var _express_phase: float
 func _init(key: int, count: int, options := Rules.new()) -> void:
 	map_seed = key
 	rules = options
+	# Rolled apart from the terrain, so pinning the light never moves a ledge.
+	_rng.seed = key ^ 0x5C1E7
+	night = rules.light == Rules.Light.NIGHT or (rules.light == Rules.Light.MIX and _rng.randf() < 0.3)
 	_rng.seed = key
 	floor_panel = Platform.new(640, FLOOR_Y, 300, Kind.ROOF)
 	platforms.append(floor_panel)
@@ -343,6 +349,7 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	if rules.wide:
 		far = _outer_blocks(low_roof.pos.y, supply[0].pos.y, top_roof.pos.y, high.pos.y)
 	circuit = [high, near[first], far[first], floor_panel, far[1 - first], near[1 - first]]
+	ground = Ground.new(Vector2(0, TOP), roundi(width / Ground.CELL), roundi(height / Ground.CELL))
 	advance(0.0)
 
 
