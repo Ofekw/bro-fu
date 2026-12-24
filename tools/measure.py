@@ -51,11 +51,11 @@ def rounds(matches):
 
 
 def first_kos(matches):
-    times = {}
+    first = {}
     for index, match in enumerate(matches):
         for ko in match["kos"]:
-            times.setdefault((index, ko["map"]), ko["t"])  # Only stores the first one, since KOs are in order.
-    return list(times.values())
+            first.setdefault((index, ko["map"]), ko)  # Only stores the first one, since KOs are in order.
+    return first
 
 
 def waits(matches):
@@ -138,9 +138,27 @@ def prize_wins(matches):
     return share(sum(entry["prize"] == entry["winner"] for entry in taken), len(taken))
 
 
+def first_blood_wins(matches):
+    """How often the side that gets a round's first KO goes on to win it."""
+    first, won = first_kos(matches), []
+    for index, match in enumerate(matches):
+        for entry in rounds([match]):
+            ko = first.get((index, entry["map"]))
+            if ko and ko["by"] >= 0 and entry["winner"] >= 0:
+                won.append(match["sides"][ko["by"]] == entry["winner"])
+    return share(sum(won), len(won))
+
+
+def shielded_hits(matches):
+    counted = [match for match in matches if "counts" in match]
+    broken = sum(match["counts"].get("hit", 0) for match in counted)
+    return share(broken, broken + len(kos(counted, "shot")))
+
+
 MEASURES = {
     "PACE": [
-        ("Seconds to the first KO", "{:.1f}", lambda m: middle(first_kos(m))),
+        ("Seconds to the first KO", "{:.1f}", lambda m: middle(
+            [ko["t"] for ko in first_kos(m).values()])),
         ("KOs a minute", "{:.1f}", lambda m: per_minute(len(kos(m)), m)),
         ("Round length in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in rounds(m)])),
         ("Rounds the closing grid has to finish", "{:.0f}%", lambda m: share(
@@ -167,6 +185,7 @@ MEASURES = {
             lambda ko: not ko["nearest"], lambda ko: ko.get("rivals", 0) > 1)),
         ("Victim had a dash ready", "{:.0f}%", shot_kos(lambda ko: ko["dash"])),
         ("Shots on target that a dash beat", "{:.0f}%", dashed_through),
+        ("Clean hits that only broke a shield", "{:.0f}%", shielded_hits),
         ("By a plain shot", "{:.0f}%", lambda m: share(sum(ko.get("form") == "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By a suit", "{:.0f}%", lambda m: share(sum(ko.get("form", "TEMP") != "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
@@ -187,6 +206,9 @@ MEASURES = {
         ("Matches won by a single point", "{:.0f}%", lambda m: share(sum(margin(match) == 1 for match in m), len(m))),
         ("Winner came from behind", "{:.0f}%", lambda m: share(sum(came_back(match) for match in m), len(m))),
         ("Round won by whoever took the first prize", "{:.0f}%", prize_wins),
+        ("Round won by the side with the first KO", "{:.0f}%", first_blood_wins),
+        ("Rounds nobody wins", "{:.1f}%", lambda m: share(
+            sum(entry["winner"] < 0 for entry in rounds(m)), len(rounds(m)))),
         ("Round won by the quicker player", "{:.0f}%", quicker_wins),
     ],
 }
