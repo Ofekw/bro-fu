@@ -8,6 +8,7 @@ const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Objective = preload("res://game/objective.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
+const Rock = preload("res://game/rock.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const STRIP := [Color("ff6893"), Color("ff915a"), Color("4ae6cb")]
@@ -79,6 +80,7 @@ class Strike:
 
 
 var city := City.new()
+var rock := Rock.new()
 var debris := Debris.new()
 var series: Series
 var arena: Arena
@@ -94,6 +96,7 @@ var _tag_slots: Array[int] = [0, 0, 0, 0]
 func _ready() -> void:
 	city.show_behind_parent = true
 	add_child(city)
+	add_child(rock)
 	for tint: Color in PAINT:
 		_impacts[tint] = _stitch(IMPACT, tint, INK)
 	_impacts[MUTED] = _stitch(IMPACT, MUTED, INK)
@@ -110,6 +113,7 @@ func show_match(game: Series) -> void:
 	var key := game.arena.map_seed if game else 7
 	city.reset(key, game.arena.route if game else Arena.Route.STAIRS)
 	debris.reset(key)
+	rock.tick(arena)
 	if series:
 		series.event.connect(_event)
 
@@ -126,6 +130,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_project()
 			city.reset(value, series.arena.route)
 			debris.reset(value)
+			rock.tick(arena)
 			_strikes.clear()
 			_pod_kick.fill(0.0)
 			_door_flash = 0.0
@@ -172,6 +177,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			debris.sparks(at, PAPER, 16, 275)
 		&"cover":
 			debris.sparks(at, PAPER, 5, 148)
+		&"dig":
+			debris.rubble(at, value, rock.color_at(at), arena.down)
 		&"pickup":
 			debris.sparks(at, FAMILY_INK[Powers.family(value)], 14, 230)
 		&"ammo":
@@ -219,6 +226,7 @@ func tick(dt: float, quiet := false) -> void:
 		if living:
 			focus = (focus / living / Vector2(640, 360) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
 	city.tick(dt, focus, still)
+	rock.tick(arena)
 	if series:
 		debris.advance(dt, series.arena, series.phase == Series.Phase.RESULT)
 	queue_redraw()
@@ -306,13 +314,13 @@ func _draw() -> void:
 	# At a shared seam, the player on this side must read over the continuation.
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			var center := body.center()
+			var center := body.center() + Vector2(0, body.settle)
 			for at: Vector2 in _images(center, 72):
 				if at != center:
 					_fighter(body, at.round(), true)
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			_fighter(body, body.center().round())
+			_fighter(body, (body.center() + Vector2(0, body.settle)).round())
 	draw_set_transform_matrix(city.transform)
 	for body: Fighter in series.fighters:
 		if body.hp > 0 and series.controls.seats[body.id].source != Controls.CPU and series.shot_ready(body):

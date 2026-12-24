@@ -30,6 +30,7 @@ var _step := 0
 var _until := 0.0
 var _guard: StringName
 var _impact: StringName
+var _hole := 0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_tone(&"quick", 0.25, 659, 1318, 0.01)
 	_tone(&"hit", 0.16, 196, 42, 0.50)
 	_stamp_clip()
+	_dig_clip()
 	_tone(&"alarm", 0.46, 294, 294, 0.01)
 	_tone(&"kick", 0.20, 117, 33, 0.03)
 	_tone(&"hat", 0.07, 189, 152, 0.95)
@@ -109,6 +111,27 @@ func _stamp_clip() -> void:
 			sample += clack * smoothstep(0, 0.001, release) * (1 - smoothstep(0.15, 0.18, release))
 		pcm.encode_s16(i * 2, roundi(clampf(sample, -1, 1) * 27900))
 	_store(&"stamp", pcm)
+
+
+func _dig_clip() -> void:
+	# A thud inside the rock, then loose stones rattling to a stop.
+	var n := roundi(0.4 * RATE)
+	var pcm := PackedByteArray()
+	pcm.resize(n * 2)
+	var phase := 0.0
+	var hiss := 0.0
+	var stone := 0.0
+	for i: int in n:
+		var t := i / float(RATE)
+		phase += TAU * (44 + 130 * exp(-34 * t)) / RATE
+		hiss = lerpf(hiss, _rng.randf_range(-1, 1), 0.42)
+		if _rng.randf() < 0.0045 * (1 - t / 0.4):
+			stone = _rng.randf_range(0.4, 1.0)
+		stone *= 0.987
+		var crack := hiss * exp(-42 * t)
+		var sample := 0.78 * sin(phase) * exp(-13 * t) + 0.8 * crack + 0.75 * hiss * stone * (1 - t / 0.4)
+		pcm.encode_s16(i * 2, roundi(clampf(sample * smoothstep(0, 0.001, t), -1, 1) * 27900))
+	_store(&"dig", pcm)
 
 
 func _store(key: StringName, pcm: PackedByteArray) -> void:
@@ -198,6 +221,7 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 			if _guard != &"perfect":
 				_guard = kind
 		&"catch": sound(&"tick", -18, 1.46)
+		&"dig": _hole = maxi(_hole, value)
 		&"glass": sound(&"glass", -16)
 		&"hit", &"ko":
 			if _impact != &"ko":
@@ -225,8 +249,11 @@ func tick(dt: float, series: Series) -> void:
 		sound(&"stamp", -8)
 	elif _impact == &"hit":
 		sound(&"hit", -10, _rng.randf_range(0.91, 1.08))
+	if _hole:
+		sound(&"dig", -13, clampf(28.0 / _hole, 0.55, 1.1))
 	_guard = &""
 	_impact = &""
+	_hole = 0
 	if series and series.phase in [Series.Phase.RESULT, Series.Phase.DONE]:
 		return
 	_until -= dt

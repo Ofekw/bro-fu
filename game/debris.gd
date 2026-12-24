@@ -2,6 +2,7 @@ extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
 const Ink = preload("res://game/ink.gd")
+const Look = preload("res://game/view/look.gd")
 const MAX_BITS := 800
 const MAX_SPLASHES := 390
 const WRAP_REACH := 18.0
@@ -10,7 +11,7 @@ const GLINT := Color("ff9a92")
 const RIM := Vector2(-5, 9)
 const PART_LIFE := 1.82
 
-enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP }
+enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP, RUBBLE }
 
 class Bit:
 	var pos: Vector2
@@ -85,6 +86,17 @@ func sparks(at: Vector2, c: Color, count: int, speed := 169.0) -> void:
 	for i: int in count:
 		var velocity := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU)) * _rng.randf_range(speed * 0.25, speed)
 		_emit(Kind.SPARK, at, velocity, c, _rng.randi_range(2, 4), _rng.randf_range(0.11, 0.32))
+
+
+# Blow the rock out of a hole. It bounces about and crumbles, and never stains.
+func rubble(at: Vector2, radius: float, tint: Color, down: float) -> void:
+	for i: int in roundi(radius * 0.5):
+		var out := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU))
+		var velocity := out * _rng.randf_range(80, 430) - Vector2(0, 150 * down)
+		var color := tint.lerp([Look.CREAM, Look.PLUM, Look.ORANGE][i % 3], _rng.randf_range(0.0, 0.6))
+		_emit(Kind.RUBBLE, at + out * radius * _rng.randf_range(0.1, 0.7), velocity, color,
+			_rng.randi_range(4, 9), _rng.randf_range(0.45, 1.05))
+	sparks(at, Look.CREAM, 8, 230)
 
 
 func _emit(kind: Kind, point: Vector2, velocity: Vector2, color: Color, size: int, life: float) -> void:
@@ -187,7 +199,7 @@ func _move(bit: Bit, arena: Arena, down: float, dt: float, faces: PackedVector2A
 		_stain(bit, hit, down)
 		bit.life = 0.0
 	else:
-		bit.bounced = true
+		bit.bounced = bit.kind != Kind.RUBBLE
 		bit.pos.y = wrapf(hit.surface(down) - (radius + 1) * down, Arena.TOP, arena.bottom)
 		var speed := faces[hit_index].y * down / dt
 		bit.velocity.x *= 0.58
@@ -208,7 +220,7 @@ func _hit_rock(bit: Bit, arena: Arena, at: Vector2, normal: Vector2, radius: flo
 	elif normal.x:
 		bit.velocity.x *= -0.39
 	else:
-		bit.bounced = on_floor
+		bit.bounced = on_floor and bit.kind != Kind.RUBBLE
 		bit.velocity = Vector2(bit.velocity.x * 0.58, bit.velocity.y * -0.39)
 
 
@@ -263,6 +275,14 @@ func _paint_bit(canvas: Ink, b: Bit, p: Vector2) -> void:
 			canvas.box(pixel.x, pixel.y, width, width, b.tint)
 		if b.size > 5:
 			canvas.box(p.x - 2, p.y - 2, 3, 2, GLINT)
+	elif b.kind == Kind.RUBBLE:
+		var side := b.size * minf(1.0, b.life * 5)
+		var chunk := PackedVector2Array([Vector2(-side, side * 0.6), Vector2(side * 0.1, -side), Vector2(side, side * 0.7)])
+		canvas.draw_set_transform(p, b.angle(), Vector2.ONE * 1.45)
+		canvas.draw_colored_polygon(chunk, Look.INK)
+		canvas.draw_set_transform(p, b.angle())
+		canvas.draw_colored_polygon(chunk, b.tint)
+		canvas.draw_set_transform(Vector2.ZERO)
 	else:
 		canvas.draw_set_transform(p, b.angle())
 		canvas.box(-6, -5, 13, 10, Ink.INK)
