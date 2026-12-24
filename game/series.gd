@@ -357,6 +357,11 @@ func _resolve_pulses(dt: float) -> void:
 		if pulse.blocked and not pulse.dead:
 			pulse.dead = true
 			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)
+		if pulse.crater.is_finite():
+			var radius := pulse.crater_radius()
+			if arena.ground.dig(pulse.crater, radius):
+				event.emit(&"dig", owner.id, -1, arena.wrap_point(pulse.crater), roundi(radius))
+			pulse.crater = Vector2.INF
 	for i: int in range(pulses.size() - 1, -1, -1):
 		if pulses[i].dead:
 			pulses.remove_at(i)

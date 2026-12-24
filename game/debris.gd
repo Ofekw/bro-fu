@@ -29,6 +29,7 @@ class Bit:
 		return snappedf(life * turn, PI / 8)
 
 class Splash:
+	# A stain on rock has a panel of its own, which goes when a shot takes the rock from under it.
 	var panel: Arena.Platform
 	var down: float
 	var x: float
@@ -109,6 +110,8 @@ func advance(dt: float, arena: Arena, round_over: bool) -> void:
 	var down := arena.down
 	var fall := dt * arena.gravity
 	for mark: Splash in splashes:
+		if mark.panel.kind == Arena.Kind.ROCK:
+			mark.panel.solid = arena.ground.at(mark.panel.pos + Vector2(0, mark.down)) != Arena.Ground.AIR
 		if mark.depth:
 			var target := mark.depth if mark.down == down else 0
 			mark.drip = move_toward(mark.drip, target, fall * (25 + mark.width * 2))
@@ -173,6 +176,10 @@ func _move(bit: Bit, arena: Arena, down: float, dt: float, faces: PackedVector2A
 			first = t
 			hit_index = i
 			bit.pos.x = x
+	var rock := arena.ground.sweep(start, step, Vector2.ONE * radius)
+	if rock.x < first:
+		_hit_rock(bit, arena, start + step * rock.x, Vector2(rock.y, rock.z), radius, down)
+		return
 	if hit_index < 0:
 		return
 	var hit := arena.platforms[hit_index]
@@ -188,6 +195,21 @@ func _move(bit: Bit, arena: Arena, down: float, dt: float, faces: PackedVector2A
 		if bit.kind == Kind.HELMET and absf(bit.velocity.x) < 100 and absf(bit.velocity.y - speed) > 650:
 			bit.velocity.x = -signf(bit.turn) * 310
 		bit.velocity.y = speed - (bit.velocity.y - speed) * 0.39
+
+
+func _hit_rock(bit: Bit, arena: Arena, at: Vector2, normal: Vector2, radius: float, down: float) -> void:
+	bit.pos = arena.wrap_point(at + normal)
+	var on_floor := normal.y == -down
+	if bit.kind == Kind.DROP or bit.bounced or not normal:
+		if on_floor:
+			var surface := arena.wrap_point(at + Vector2(0, radius * down))
+			_stain(bit, Arena.Platform.new(surface.x, surface.y, 0, Arena.Kind.ROCK), down)
+		bit.life = 0.0
+	elif normal.x:
+		bit.velocity.x *= -0.39
+	else:
+		bit.bounced = on_floor
+		bit.velocity = Vector2(bit.velocity.x * 0.58, bit.velocity.y * -0.39)
 
 
 func _stain(bit: Bit, panel: Arena.Platform, down: float) -> void:

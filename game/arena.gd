@@ -4,7 +4,8 @@ const Ground = preload("res://game/ground.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 
-enum Kind { ROOF, LIFT, GLASS }
+# ROCK is never in platforms. It is what a fighter standing on the ground stands on.
+enum Kind { ROOF, LIFT, GLASS, ROCK }
 enum Route { STAIRS, CANYON, SWITCHBACK }
 
 const WIDTH := 1280.0
@@ -63,7 +64,7 @@ class Platform:
 		pos = home
 		last_y = y
 		width = length
-		depth = 14.0 if type == Kind.GLASS else UNDERSIDE
+		depth = 14.0 if type == Kind.GLASS else 0.0 if type == Kind.ROCK else UNDERSIDE
 		kind = type
 
 	func left() -> float:
@@ -524,6 +525,11 @@ func _panel_cover(start: Vector2, travel: Vector2, radius: float, moving: bool, 
 		var center := panel.pos + Vector2(0, panel.depth * 0.5) - shift * 0.5
 		var half := Vector2(panel.width, panel.depth) * 0.5 + Vector2.ONE * radius
 		best.sweep(delta(middle, center), half, travel - shift, shift.y)
+	var rock := ground.sweep(start, travel, Vector2.ONE * radius)
+	if rock.x < best.fraction:
+		best.fraction = rock.x
+		best.normal_y = rock.z
+		best.carry_y = 0.0
 	return best
 
 

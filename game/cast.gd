@@ -8,6 +8,12 @@ const Family = Powers.Family
 const SPEEDS := [838.0, 760.0, 558.0, 590.0, 770.0, 490.0, 690.0, 711.0, 540.0]
 const DURATION := [0.94, 1.50, 0.88, 0.89, 0.90, 1.58, 1.80, 1.21, 1.14]
 const MUZZLE := 14.0
+# The radius of the hole each shot leaves in soft rock. Any of them lets a fighter through.
+const CRATERS := [28.0, 26.0, 30.0, 58.0, 26.0, 26.0, 26.0, 26.0, 28.0]
+const LAG_CRATER := 52.0
+const HEAVY_CRATER := 1.25
+# How far past the face a shot goes off.
+const BITE := 15.0
 const BUZZ_RATE := 17.0
 const BUZZ_SWING := 22.0
 
@@ -40,6 +46,8 @@ class Pulse:
 	var burst := false
 	var blocked := false
 	var hidden := false
+	# Where this shot has just gone off against rock or in the air. The series digs it, then clears it.
+	var crater := Vector2.INF
 	var _launch := false
 	var _offset: Vector2
 	var _direction: Vector2
@@ -73,6 +81,9 @@ class Pulse:
 	func made_contact() -> bool:
 		return _hit_mask != 0
 
+	func crater_radius() -> float:
+		return (LAG_CRATER if family == Family.LAG and burst else CRATERS[family]) * (HEAVY_CRATER if heavy else 1.0)
+
 	func tethered() -> bool:
 		return family == Family.SPIN or (family == Family.ORBIT and age < ORBIT_TIME)
 
@@ -86,6 +97,7 @@ class Pulse:
 		# Scale the whole flight, including telegraphs and blinks, not the cooldown.
 		dt *= _tempo * (0.5 if arena.world == Arena.Rules.World.SLOW else 1.0)
 		var previous_age := age
+		var was_burst := burst
 		age += dt
 		if age < 0:
 			if family == Family.ORBIT:
@@ -179,6 +191,8 @@ class Pulse:
 				return
 			pos = arena.wrap_point(last + travel * wall.fraction)
 			_hit_wall(arena, wall)
+		elif burst and not was_burst:
+			crater = pos
 		if family == Family.SKIP:
 			# Check cover across the gap, but never hit a fighter in it.
 			last = pos
@@ -195,6 +209,8 @@ class Pulse:
 			velocity.y = -arena.down * maxf(176, absf(velocity.y))
 		else:
 			blocked = true
+			if not hidden:
+				crater = pos + velocity.normalized() * BITE
 
 	func contact_order(actors: Array[Fighter]) -> Array[Fighter]:
 		if actors.size() < 3:
