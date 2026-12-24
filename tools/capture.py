@@ -270,6 +270,22 @@ def fingerprint(events, last):
     return hashlib.sha256(json.dumps(story).encode()).hexdigest()[:16]
 
 
+@contextlib.contextmanager
+def scratch_folder():
+    """A temporary folder that is really gone afterwards, or says so."""
+    folder = tempfile.mkdtemp(prefix="bro-fu-")
+    try:
+        yield folder
+    finally:
+        for _ in range(50):  # A virus scanner can hold a file open for a moment.
+            shutil.rmtree(folder, ignore_errors=True)
+            if not os.path.exists(folder):
+                break
+            time.sleep(0.1)
+        else:  # On a loop, `else` runs only if nothing hit `break`.
+            print(f"warning: couldn't delete {folder}. Please delete it yourself.", file=sys.stderr)
+
+
 class Frames(BaseHTTPRequestHandler):
     """Hands clip.html its frames and takes the finished clip back. One instance per request."""
 
@@ -305,9 +321,11 @@ def encode(folder, count, out):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Frames)  # Port 0 asks Windows for any free one.
     server.folder, server.answer, server.answered = folder, None, threading.Event()
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile, tempfile.TemporaryFile() as log:
+    with scratch_folder() as profile, tempfile.TemporaryFile() as log:
+        # Edge signs a new profile in to the Windows user's Microsoft account unless those features are off.
         command = [edge, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                   "--disable-extensions", "--disable-sync", f"--user-data-dir={profile}",
+                   "--disable-extensions", "--disable-sync",
+                   "--disable-features=msImplicitSignin,msEdgeImplicitSignin", f"--user-data-dir={profile}",
                    f"http://127.0.0.1:{server.server_port}/?count={count}&fps=60"]
         with quiet.Hidden(command, log):
             server.answered.wait(60 + count / 5)
@@ -353,7 +371,7 @@ def capture(take, chosen, project, out, number):
     trim(moments, clip, events[-1]["frame"])
     last = reach(moments, clip)
 
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
+    with scratch_folder() as scratch:
         plan = {"warm": 60, "stills": {}, "sheets": [], "clip": clip and {**clip, "folder": scratch}}
         files = []
         for i, moment in enumerate(moments, number):  # Counts up from `number` alongside the items.

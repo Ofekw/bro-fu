@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from ctypes import wintypes
 from pathlib import Path
 
@@ -46,11 +47,20 @@ class JobLimits(ctypes.Structure):
     ]
 
 
+class JobCounts(ctypes.Structure):
+    # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION; only `active`, the processes still running, is used.
+    _fields_ = [("times", ctypes.c_int64 * 4), ("page_faults", wintypes.DWORD), ("started", wintypes.DWORD),
+                ("active", wintypes.DWORD), ("terminated", wintypes.DWORD)]
+
+
 # Without a declared return type ctypes assumes a 32-bit int, which would cut a 64-bit handle in half.
 user32.CreateDesktopW.restype = wintypes.HANDLE
 kernel32.CreateJobObjectW.restype = wintypes.HANDLE
 kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+kernel32.QueryInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                              ctypes.c_void_p]
 kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
 kernel32.CreateProcessW.argtypes = [
     wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL, wintypes.DWORD,
     ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(StartupInfo), ctypes.POINTER(ProcessInfo)]
@@ -98,9 +108,16 @@ class Hidden:
         return self
 
     def __exit__(self, *error):  # Runs on every way out of the block, like Dispose().
-        kernel32.CloseHandle(self._job)
         kernel32.CloseHandle(self._info.thread)
         kernel32.CloseHandle(self._info.process)
+        kernel32.TerminateJobObject(self._job, 1)
+        counts = JobCounts()
+        for _ in range(100):  # Windows ends them in its own time, and their files stay locked until it has.
+            kernel32.QueryInformationJobObject(self._job, 1, ctypes.byref(counts), ctypes.sizeof(counts), None)
+            if not counts.active:
+                break
+            time.sleep(0.05)
+        kernel32.CloseHandle(self._job)
         user32.CloseDesktop(wintypes.HANDLE(self._desktop))
 
 
