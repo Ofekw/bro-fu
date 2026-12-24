@@ -1,0 +1,273 @@
+extends RefCounted
+
+# Low-poly parts for one skinned mesh, drawn in a single call. Every point rides exactly one
+# bone and is given in that bone's space. A facet may span two bones: that keeps knees closed.
+# The shader finds each facet's normal, so facets stay flat however the bones move.
+
+class Ring:
+	var bone: int
+	var at: PackedVector3Array
+
+	func _init(rider: int, points: PackedVector3Array) -> void:
+		bone = rider
+		at = points
+
+
+var bone := 0
+var place := Transform3D.IDENTITY
+var ink: Array = [Color.WHITE, Color.CYAN, Color.BLUE]
+var glow := 0.0
+var grain := 0.05
+var _at := PackedVector3Array()
+var _rides := PackedVector2Array()
+var _lit := PackedColorArray()
+var _middle := PackedByteArray()
+var _shade := PackedByteArray()
+var _dice := RandomNumberGenerator.new()
+
+
+func _init(serial := 1) -> void:
+	_dice.seed = serial
+
+
+func on(rider: int, at := Vector3.ZERO, turn := Vector3.ZERO, size := Vector3.ONE) -> void:
+	bone = rider
+	place = Transform3D(Basis.from_euler(turn).scaled_local(size), at)
+
+
+# A swatch runs from lit to shaded: two colours, or three to steer the middle.
+func paint(swatch: Array, light := 0.0) -> void:
+	ink = swatch
+	glow = light
+
+
+# Opposite hues average to grey, so push the middle back out to a clean colour.
+static func between(lit: Color, shade: Color) -> Color:
+	var mix := shade.lerp(lit, 0.5)
+	return Color.from_hsv(mix.h, minf(1.0, maxf(mix.s * 1.25, (lit.s + shade.s) * 0.5)), minf(1.0, mix.v * 1.08))
+
+
+func triangles() -> int:
+	return _at.size() / 3
+
+
+# Corners run counter-clockwise seen from outside. Godot's front faces are clockwise.
+func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c := -1) -> void:
+	if ride_a < 0:
+		ride_a = bone
+		ride_b = bone
+		ride_c = bone
+	var spans := 0.0 if ride_a == ride_b and ride_b == ride_c else 1.0
+	var tone := 1.0 + _dice.randf_range(-grain, grain)
+	var lit: Color = ink[0]
+	var shade: Color = ink[-1]
+	var middle: Color = ink[1] if ink.size() > 2 else between(lit, shade)
+	lit = Color(minf(1, lit.r * tone), minf(1, lit.g * tone), minf(1, lit.b * tone), glow)
+	middle = Color(minf(1, middle.r * tone), minf(1, middle.g * tone), minf(1, middle.b * tone))
+	_at.append_array([a, c, b])
+	_rides.append_array([Vector2(ride_a, spans), Vector2(ride_c, spans), Vector2(ride_b, spans)])
+	for corner in 3:
+		_lit.append(lit)
+		_middle.append_array([middle.r8, middle.g8, middle.b8, 255])
+		_shade.append_array([shade.r8, shade.g8, shade.b8, 255])
+
+
+# Same as tri, but in the current placement.
+func facet(a: Vector3, b: Vector3, c: Vector3) -> void:
+	if place.basis.determinant() < 0:
+		tri(place * a, place * c, place * b)
+	else:
+		tri(place * a, place * b, place * c)
+
+
+func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	facet(a, b, c)
+	facet(a, c, d)
+
+
+# A cross-section around +Y. Front is +X. "square" pulls the corners out toward a box.
+func ring(y: float, front: float, back: float, side: float, sides := 6, turn := 0.0,
+		shift := Vector2.ZERO, square := 0.0, rough := 0.0) -> Ring:
+	var points := PackedVector3Array()
+	for i in sides:
+		var angle := TAU * i / sides + turn
+		var spot := Vector2(cos(angle), sin(angle))
+		if square:
+			spot /= pow(maxf(absf(spot.x), absf(spot.y)), square)
+		var wide := 1.0 + _dice.randf_range(-rough, rough)
+		spot = Vector2(spot.x * (front if spot.x > 0 else back), spot.y * side) * wide + shift
+		points.append(place * Vector3(spot.x, y, spot.y))
+	return Ring.new(bone, points)
+
+
+func outline(y: float, spots: PackedVector2Array) -> Ring:
+	var points := PackedVector3Array()
+	for spot: Vector2 in spots:
+		points.append(place * Vector3(spot.x, y, spot.y))
+	return Ring.new(bone, points)
+
+
+# Joins rings from low to high. Each band takes its own swatch if given a list.
+func skin(rings: Array, low := true, high := true, swatches := []) -> void:
+	var mirrored := place.basis.determinant() < 0
+	for level: int in rings.size() - 1:
+		var a: Ring = rings[level]
+		var b: Ring = rings[level + 1]
+		if swatches:
+			ink = swatches[mini(level, swatches.size() - 1)]
+		var n := a.at.size()
+		for i in n:
+			var j := (i + 1) % n
+			var p := [a.at[i], b.at[i], b.at[j], a.at[j]]
+			# Cut across the short diagonal so the facets follow the form.
+			var swap: bool = a.bone == b.bone and p[0].distance_squared_to(p[2]) > p[1].distance_squared_to(p[3])
+			if mirrored:
+				if swap:
+					tri(p[0], p[3], p[1], a.bone, a.bone, b.bone)
+					tri(p[1], p[3], p[2], b.bone, a.bone, b.bone)
+				else:
+					tri(p[0], p[2], p[1], a.bone, b.bone, b.bone)
+					tri(p[0], p[3], p[2], a.bone, a.bone, b.bone)
+			elif swap:
+				tri(p[0], p[1], p[3], a.bone, b.bone, a.bone)
+				tri(p[1], p[2], p[3], b.bone, b.bone, a.bone)
+			else:
+				tri(p[0], p[1], p[2], a.bone, b.bone, b.bone)
+				tri(p[0], p[2], p[3], a.bone, b.bone, a.bone)
+	if low:
+		_lid(rings[0], mirrored)
+	if high:
+		_lid(rings[-1], not mirrored)
+
+
+func _lid(end: Ring, up: bool) -> void:
+	for i in range(1, end.at.size() - 1):
+		if up:
+			tri(end.at[0], end.at[i + 1], end.at[i], end.bone, end.bone, end.bone)
+		else:
+			tri(end.at[0], end.at[i], end.at[i + 1], end.bone, end.bone, end.bone)
+
+
+func spike(base: Ring, tip: Vector3) -> void:
+	var peak := place * tip
+	var mirrored := place.basis.determinant() < 0
+	for i: int in base.at.size():
+		var j := (i + 1) % base.at.size()
+		if mirrored:
+			tri(base.at[i], base.at[j], peak, base.bone, base.bone, bone)
+		else:
+			tri(base.at[i], peak, base.at[j], base.bone, bone, base.bone)
+
+
+# A box with its far end scaled: monitors, bags, soles.
+func box(size: Vector3, taper := Vector2.ONE, shift := Vector2.ZERO) -> void:
+	var h := size * 0.5
+	var low := PackedVector2Array([Vector2(h.x, -h.z), Vector2(h.x, h.z), Vector2(-h.x, h.z), Vector2(-h.x, -h.z)])
+	var high := PackedVector2Array()
+	for spot: Vector2 in low:
+		high.append(spot * taper + shift)
+	skin([outline(-h.y, low), outline(h.y, high)])
+
+
+# A flat shape in XY with thickness along Z. A bevel pulls the two faces in.
+func plate(shape: PackedVector2Array, thick: float, bevel := 1.0, lean := 0.0) -> void:
+	var middle := Vector2.ZERO
+	for spot: Vector2 in shape:
+		middle += spot / shape.size()
+	if _area(shape) < 0:
+		shape = shape.duplicate()
+		shape.reverse()
+	var n := shape.size()
+	var cuts := Geometry2D.triangulate_polygon(shape)
+	var front: Array[Vector3] = []
+	var back: Array[Vector3] = []
+	for spot: Vector2 in shape:
+		var face := middle.lerp(spot, bevel)
+		front.append(Vector3(face.x + lean, face.y, thick * 0.5))
+		back.append(Vector3(face.x - lean, face.y, -thick * 0.5))
+	for i in range(0, cuts.size(), 3):
+		var a := cuts[i]
+		var b := cuts[i + 1]
+		var c := cuts[i + 2]
+		if (shape[b] - shape[a]).cross(shape[c] - shape[a]) < 0:
+			var keep := b
+			b = c
+			c = keep
+		facet(front[a], front[b], front[c])
+		facet(back[a], back[c], back[b])
+	for i in n:
+		var j := (i + 1) % n
+		if bevel == 1.0:
+			quad(front[i], back[i], back[j], front[j])
+			continue
+		var edge_a := Vector3(shape[i].x, shape[i].y, 0)
+		var edge_b := Vector3(shape[j].x, shape[j].y, 0)
+		quad(front[i], edge_a, edge_b, front[j])
+		quad(edge_a, back[i], back[j], edge_b)
+
+
+func _area(shape: PackedVector2Array) -> float:
+	var total := 0.0
+	for i: int in shape.size():
+		total += shape[i].cross(shape[(i + 1) % shape.size()])
+	return total
+
+
+# The smallest faceted shell around some points: shoulders, fists, shoes, rubble.
+func hull(points: Array, rough := 0.002) -> void:
+	var spots: Array[Vector3] = []
+	var middle := Vector3.ZERO
+	for point: Vector3 in points:
+		# A hair of noise splits flat quads into two honest facets.
+		var spot := point + Vector3(_dice.randf_range(-rough, rough), _dice.randf_range(-rough, rough), _dice.randf_range(-rough, rough))
+		spots.append(spot)
+		middle += spot / points.size()
+	var n := spots.size()
+	for i in n:
+		for j in range(i + 1, n):
+			for k in range(j + 1, n):
+				var normal := (spots[j] - spots[i]).cross(spots[k] - spots[i])
+				if normal.length_squared() < 1e-14:
+					continue
+				var outward := normal.dot(spots[i] - middle) > 0
+				var alone := true
+				for other in n:
+					if other == i or other == j or other == k:
+						continue
+					if (normal.dot(spots[other] - spots[i]) > 0) == outward:
+						alone = false
+						break
+				if alone:
+					if outward:
+						facet(spots[i], spots[j], spots[k])
+					else:
+						facet(spots[i], spots[k], spots[j])
+
+
+# A lumpy ball: an octahedron cut once, with every corner pushed in or out.
+func boulder(size: Vector3, rough := 0.1) -> void:
+	var points: Array[Vector3] = []
+	for axis: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+		points.append(axis * size * (1.0 + _dice.randf_range(-rough, rough)))
+	for spot: Vector3 in [Vector3(1, 1, 0), Vector3(-1, 1, 0), Vector3(1, -1, 0), Vector3(-1, -1, 0),
+			Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1),
+			Vector3(0, 1, 1), Vector3(0, -1, 1), Vector3(0, 1, -1), Vector3(0, -1, -1)]:
+		points.append(spot.normalized() * size * (1.0 + _dice.randf_range(-rough, rough)))
+	hull(points, 0.0)
+
+
+func build() -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _at
+	arrays[Mesh.ARRAY_COLOR] = _lit
+	arrays[Mesh.ARRAY_TEX_UV] = _rides
+	arrays[Mesh.ARRAY_CUSTOM0] = _middle
+	arrays[Mesh.ARRAY_CUSTOM1] = _shade
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+		Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	# Bones move the points after this, so give culling the whole reach of a sprawl.
+	mesh.custom_aabb = AABB(Vector3(-2.5, -2.0, -1.5), Vector3(5.0, 5.0, 3.0))
+	return mesh

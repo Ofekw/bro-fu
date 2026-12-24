@@ -1,0 +1,346 @@
+extends Node3D
+
+# A fighter in 3D: origin at the feet, +Y up, facing +X, one unit to the 32 px hitbox. The stage
+# places this node; everything else, mirroring, tumbling and gravity included, happens inside it.
+
+const Fighter := preload("res://game/fighter.gd")
+const Physique := preload("res://game/view/crew/physique.gd")
+const SHADER := preload("res://game/view/crew/facet.gdshader")
+const BODIES := [
+	preload("res://game/view/crew/courier.gd"),
+	preload("res://game/view/crew/trickster.gd"),
+	preload("res://game/view/crew/heavy.gd"),
+	preload("res://game/view/crew/acrobat.gd"),
+]
+
+enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO }
+
+const UNIT := 32.0
+const MIDDLE := 0.5
+const TURN_TIME := 0.11
+# How long the old pose lingers when an act begins.
+const EASE := {
+	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
+	Act.KICK: 0.05, Act.DASH: 0.045, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
+	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.22, Act.WIN: 0.20, Act.KO: 0.01,
+}
+
+static var _meshes := {}
+
+# Set these from outside: the round's winner celebrates, and everyone floats while the world turns.
+var winner := false
+var hanging := false
+# The simulation's aim and speed: y down, in units a second. Menus may set them by hand.
+var aim := Vector2.RIGHT
+var pace := Vector2.ZERO
+var player := 0
+var figure: Physique
+
+var _body: Fighter
+var _act := Act.IDLE
+var _inner: Node3D
+var _parts: Array[MeshInstance3D] = []
+var _echoes: Array[Node3D] = []
+var _material: ShaderMaterial
+var _rows := PackedVector4Array()
+var _shown := PackedFloat32Array()
+var _carry := PackedFloat32Array()
+var _carry_time := 0.1
+var _carry_left := 0.0
+var _side := 1.0
+var _turn := 1.0
+var _down := 1.0
+var _tip := 0.0
+var _wall := 1.0
+var _center := Vector2.ZERO
+var _was_ground := true
+var _was_jump := true
+var _was_cooldown := 0.0
+var _was_protection := 0.0
+var _was_fall := 0.0
+var _air := Act.LEAP
+var _air_time := 0.0
+var _land_time := 1.0
+var _hurt_time := 1.0
+var _shot_time := 1.0
+
+
+static func build(who: int, power: int) -> Node3D:
+	var model = new()
+	model._assemble(who, power)
+	return model
+
+
+func _assemble(who: int, _power: int) -> void:
+	player = who % BODIES.size()
+	figure = BODIES[player].new()
+	if player not in _meshes:
+		_meshes[player] = figure.build_mesh()
+	_material = ShaderMaterial.new()
+	_material.shader = SHADER
+	_inner = Node3D.new()
+	add_child(_inner)
+	_parts.append(_part(_meshes[player]))
+	_inner.add_child(_parts[0])
+	_rows.resize(Physique.BONES * 3)
+	_shown.resize(Physique.DIALS)
+	_carry.resize(Physique.DIALS)
+	_reset(1.0)
+
+
+func _part(mesh: Mesh) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = _material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return part
+
+
+# The world wraps, so a fighter by a seam is drawn again at these offsets. Copies share every bone.
+func echo(offsets: PackedVector3Array) -> void:
+	while _echoes.size() < offsets.size():
+		var copy := Node3D.new()
+		for part: MeshInstance3D in _parts:
+			copy.add_child(_part(part.mesh))
+		add_child(copy)
+		_echoes.append(copy)
+	for i: int in _echoes.size():
+		_echoes[i].visible = _inner.visible and i < offsets.size()
+		if _echoes[i].visible:
+			_echoes[i].transform = _inner.transform.translated(offsets[i])
+
+
+# Where shots leave the body, in this node's space.
+func muzzle() -> Vector3:
+	return _inner.transform * (figure.bones[Physique.HAND] * Vector3(0, 0.06, 0))
+
+
+func paint(parameter: StringName, value: Variant) -> void:
+	_material.set_shader_parameter(parameter, value)
+
+
+# Kicks the firing arm. pose() does this itself when a shot leaves.
+func fire() -> void:
+	_shot_time = 0.0
+
+
+func pose(body: Fighter, dt: float) -> void:
+	var center := body.center()
+	if body != _body:
+		_body = body
+		_center = center
+		_was_ground = body.ground != null
+		_was_jump = body.air_jump
+		_was_cooldown = body.cooldown
+		_was_protection = body.protection
+		_land_time = 1.0
+		_hurt_time = 1.0
+		_shot_time = 1.0
+		_down = body.down
+		_tip = 0.0 if body.down > 0 else PI
+		aim = body.aim
+		_reset(1.0 if body.aim.x >= 0 else -1.0)
+	var shift := (center - _center) / UNIT
+	if shift.length() > 2.0:
+		# A seam or a door, not a step.
+		shift = body.velocity * dt / UNIT
+	_center = center
+	_down = body.down
+	aim = body.aim
+	pace = body.velocity / UNIT
+	_wall = body.wall if body.wall else _wall
+	figure.climb = body.grip_time
+	var act := _read(body, dt)
+	perform(act, dt, shift)
+	# The gore takes over from here.
+	_inner.visible = body.hp > 0
+	_was_ground = body.ground != null
+	_was_jump = body.air_jump
+	_was_cooldown = body.cooldown
+	_was_protection = body.protection
+	_was_fall = body.velocity.y * body.down
+
+
+func _read(body: Fighter, dt: float) -> Act:
+	var fall := body.velocity.y * body.down
+	var grounded := body.ground != null
+	if body.cooldown > _was_cooldown + 0.05:
+		_shot_time = 0.0
+	_hurt_time = 0.0 if body.protection > _was_protection + 0.05 else _hurt_time + dt
+	_air_time += dt
+	_land_time += dt
+	if grounded and not _was_ground:
+		figure.thud = clampf((_was_fall - 200.0) / 720.0, 0, 1)
+		_land_time = 0.0
+	if not grounded:
+		var leapt := fall < -300 and fall < _was_fall - 260
+		if _was_ground:
+			_air = Act.LAUNCH if fall < -1050 else Act.LEAP if fall < -100 else Act.DROP if fall > 150 else Act.FALL
+			_air_time = 0.0
+		elif _was_jump and not body.air_jump:
+			_air = Act.FLIP
+			_air_time = 0.0
+		elif leapt and _hurt_time > 0.05:
+			_air = Act.KICK
+			_air_time = 0.0
+	if body.hp <= 0:
+		return Act.KO
+	if hanging:
+		return Act.HANG
+	if _hurt_time < 0.2:
+		return Act.HURT
+	if body.dash > 0:
+		return Act.DASH
+	if body.gripping:
+		return Act.CLING
+	if not grounded:
+		var over := {Act.FLIP: 0.36, Act.KICK: 0.24, Act.DROP: 0.24}
+		if _air in over and _air_time < over[_air]:
+			return _air
+		if _air == Act.LAUNCH and fall < -260:
+			return _air
+		return Act.LEAP if fall < 90 else Act.FALL
+	if winner:
+		return Act.WIN
+	if body.coast > 0 and absf(body.velocity.x) > 180:
+		return Act.SLIDE
+	if absf(body.velocity.x) > 45:
+		return Act.RUN
+	return Act.LAND if _land_time < 0.10 + 0.14 * figure.thud else Act.IDLE
+
+
+# Plays an act without a simulation behind it. Menus use this directly.
+func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
+	dt = clampf(dt, 0.0001, 0.05)
+	_face(dt)
+	figure.clock += dt
+	figure.fresh = maxf(0.0, figure.fresh - dt)
+	var fresh := act != _act
+	if fresh:
+		_act = act
+		figure.since = 0.0
+	else:
+		figure.since += dt
+	figure.stride += absf(figure.speed) * dt / figure.gait
+	figure.jolt = exp(-_shot_time * 13.0) if _shot_time < 0.6 else 0.0
+	_shot_time += dt
+	_play(act)
+	if fresh:
+		_carry_time = EASE[act]
+		_carry_left = _carry_time
+		for i: int in Physique.DIALS:
+			_carry[i] = _shown[i] - figure.dials[i]
+		for i: int in [Physique.SPIN, Physique.TWIRL, Physique.TOES]:
+			_carry[i] = wrapf(_carry[i], -PI, PI)
+	_carry_left = maxf(0.0, _carry_left - dt)
+	if _carry_left > 0:
+		var left := _carry_left / _carry_time
+		left *= left * (3.0 - 2.0 * left)
+		for i: int in Physique.DIALS:
+			figure.dials[i] += _carry[i] * left
+	for i: int in Physique.DIALS:
+		_shown[i] = figure.dials[i]
+	figure.solve(act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN])
+	var stage := _stand()
+	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
+	figure.fuss(dt)
+	_upload()
+
+
+func _play(act: Act) -> void:
+	figure.dials[Physique.STRETCH] = 0.0
+	figure.dials[Physique.SPIN] = 0.0
+	figure.dials[Physique.TWIRL] = 0.0
+	figure.dials[Physique.TOES] = 0.0
+	figure.dials[Physique.SPLAY] = 0.0
+	match act:
+		Act.IDLE: figure.idle()
+		Act.RUN: figure.run()
+		Act.LEAP: figure.leap()
+		Act.FALL: figure.fall()
+		Act.FLIP: figure.flip()
+		Act.CLING: figure.cling()
+		Act.KICK: figure.kick()
+		Act.DASH: figure.dash()
+		Act.SLIDE: figure.slide()
+		Act.DROP: figure.drop()
+		Act.LAUNCH: figure.launch()
+		Act.LAND: figure.land()
+		Act.HURT: figure.hurt()
+		Act.HANG: figure.hang()
+		Act.WIN: figure.win()
+		Act.KO: figure.hurt()
+
+
+# Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
+# and speed to the figure in its own mirrored space.
+func _face(dt: float) -> void:
+	var upright := Vector2(aim.x, -aim.y).rotated(-_tip)
+	if upright.x * _side < -0.12:
+		_side = -_side
+		_turn = 1.0 - _turn
+	_turn = minf(1.0, _turn + dt / TURN_TIME)
+	var goal := 0.0 if _down > 0 else PI
+	_tip = move_toward(_tip, goal, dt * PI / 0.2)
+	var hand := _side if _turn >= 0.5 else -_side
+	figure.aim = Vector2(upright.x * hand, upright.y).normalized()
+	var going := Vector2(pace.x, -pace.y).rotated(-_tip)
+	figure.speed = going.x * hand
+	figure.rise = going.y
+	figure.grip = -_wall * hand
+
+
+# Where the body stands around the middle of its hitbox: the one point a gravity flip leaves alone.
+func _stand() -> Transform3D:
+	var d := figure.dials
+	var hand := _side if _turn >= 0.5 else -_side
+	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn) + d[Physique.TWIRL]
+	var tall := 1.0 + d[Physique.STRETCH]
+	var wide := 1.0 / sqrt(maxf(0.3, tall))
+	var turn := Basis(Vector3.BACK, _tip) * Basis.from_scale(Vector3(hand, 1, 1))
+	turn = turn * Basis(Vector3.BACK, -d[Physique.SPIN]) * Basis(Vector3.UP, -yaw)
+	turn = turn * Basis.from_scale(Vector3(wide, tall, wide))
+	# Squash toward the feet, not the waist, or a landing would hover.
+	var stage := Transform3D(turn, turn * Vector3(0, -MIDDLE / tall, 0))
+	_inner.transform = stage.translated(Vector3(0, MIDDLE * _down, 0))
+	return stage
+
+
+func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
+	var breeze := Vector3(-_side * figure.breeze.x, figure.breeze.y, 0)
+	for trail: Physique.Trail in figure.trails:
+		var bone := stage * figure.bones[trail.root]
+		var anchor := bone * trail.at
+		var out := (bone.basis * trail.rest).normalized()
+		if figure.fresh > 0.0:
+			trail.settle(anchor, out)
+		trail.step(anchor, out, shift, breeze, figure.clock, dt)
+	figure.drape(stage)
+
+
+func _upload() -> void:
+	var at := 0
+	for bone: Transform3D in figure.bones:
+		var x := bone.basis.x
+		var y := bone.basis.y
+		var z := bone.basis.z
+		var o := bone.origin
+		_rows[at] = Vector4(x.x, y.x, z.x, o.x)
+		_rows[at + 1] = Vector4(x.y, y.y, z.y, o.y)
+		_rows[at + 2] = Vector4(x.z, y.z, z.z, o.z)
+		at += 3
+	_material.set_shader_parameter(&"bones", _rows)
+
+
+func _reset(side: float) -> void:
+	_side = side
+	_turn = 1.0
+	_act = Act.IDLE
+	figure.fresh = 0.05
+	figure.since = 0.0
+	figure.aim = Vector2.RIGHT
+	_play(Act.IDLE)
+	for i: int in Physique.DIALS:
+		_shown[i] = figure.dials[i]
+		_carry[i] = 0.0
+	_carry_left = 0.0

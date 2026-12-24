@@ -1,0 +1,173 @@
+extends SceneTree
+
+# Photographs the fighters without the game around them. From the project folder:
+#   godot --audio-driver Dummy --windowed --resolution 64x64 --position -3000,-3000 --path .
+#     --script game/view/crew/booth.gd -- --shot=grid --acts=idle,run --out=C:\somewhere\grid.png
+# --shot   grid: one row per act, one column per fighter. strip: one row per act and fighter, one
+#          column per moment. lineup: everyone side by side in one frame.
+# --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
+# --ticks before the first picture, --every ticks and --count for strips
+# --cell WxH, --ppu pixels to a unit, --sky, --ground, --flat for solid silhouettes, --side -1
+
+const Model := preload("res://game/view/crew/fighter_model.gd")
+const STEP := 1.0 / 60.0
+const PACES := {
+	"idle": Vector2.ZERO, "run": Vector2(10.1, 0), "leap": Vector2(8, -16), "fall": Vector2(6, 14),
+	"flip": Vector2(8, -14), "cling": Vector2(0, 1.7), "kick": Vector2(13, -20), "dash": Vector2(28, 0),
+	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
+	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
+}
+
+var _args := {}
+var _view: SubViewport
+var _camera: Camera3D
+var _sky: Environment
+var _floor: MeshInstance3D
+
+
+func _initialize() -> void:
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+	for pair: String in OS.get_cmdline_user_args():
+		var at := pair.find("=")
+		if at > 0:
+			_args[pair.substr(2, at - 2)] = pair.substr(at + 1)
+	_view = SubViewport.new()
+	_view.own_world_3d = true
+	_view.msaa_3d = Viewport.MSAA_4X
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	root.add_child(_view)
+	var world := WorldEnvironment.new()
+	_sky = Environment.new()
+	_sky.background_mode = Environment.BG_COLOR
+	_sky.background_color = Color(_text("sky", "2fe0dc"))
+	world.environment = _sky
+	_view.add_child(world)
+	_camera = Camera3D.new()
+	_camera.fov = 40.0
+	_view.add_child(_camera)
+	_floor = MeshInstance3D.new()
+	var slab := BoxMesh.new()
+	slab.size = Vector3(80, 4, 3)
+	_floor.mesh = slab
+	_floor.position = Vector3(0, -2, 0)
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = Color(_text("ground", "ffb45c"))
+	_floor.material_override = paint
+	_view.add_child(_floor)
+	_shoot()
+
+
+func _text(key: String, otherwise: String) -> String:
+	return _args.get(key, otherwise)
+
+
+func _numbers(key: String, otherwise: String) -> PackedFloat64Array:
+	return _text(key, otherwise).split_floats(",")
+
+
+func _shoot() -> void:
+	await process_frame
+	var sheet: Image
+	match _text("shot", "grid"):
+		"grid": sheet = await _grid()
+		"strip": sheet = await _strip()
+		"lineup": sheet = await _lineup()
+	var path := _text("out", "user://booth.png")
+	sheet.save_png(path)
+	print("%s %dx%d" % [path, sheet.get_width(), sheet.get_height()])
+	quit()
+
+
+func _aim_at(size: Vector2i, ppu: float, middle: Vector3) -> void:
+	_view.size = size
+	var away := size.y / ppu * 0.5 / tan(deg_to_rad(_camera.fov * 0.5))
+	_camera.position = middle + Vector3(0, 0, away)
+
+
+func _snap() -> Image:
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	var shot := _view.get_texture().get_image()
+	shot.convert(Image.FORMAT_RGBA8)
+	return shot
+
+
+func _enter(who: int, power := 0) -> Node3D:
+	var model: Node3D = Model.build(who, power)
+	_view.add_child(model)
+	if "flat" in _args:
+		model.paint(&"cutout", Vector4(0.02, 0.17, 0.85, 1.0))
+	return model
+
+
+# Runs a model through an act: a moment at rest first, so the way in shows as well.
+func _play(model: Node3D, act: String, ticks: int) -> void:
+	var angle := deg_to_rad(float(_text("aim", "0")))
+	model.aim = Vector2(cos(angle) * float(_text("side", "1")), -sin(angle))
+	var pace: Vector2 = PACES[act]
+	if "pace" in _args:
+		var given := _numbers("pace", "0,0")
+		pace = Vector2(given[0], given[1])
+	model.pace = pace
+	_floor.visible = act in ["idle", "run", "slide", "land", "win"]
+	for i: int in ticks:
+		if "fire" in _args and i == ticks - int(_text("fire", "1")):
+			model.fire()
+		model.perform(Model.Act[act.to_upper()], STEP, pace * STEP)
+
+
+func _grid() -> Image:
+	var acts := _text("acts", "idle,run,leap").split(",")
+	var who := _numbers("who", "0,1,2,3")
+	var cell := _size("cell", "360x360")
+	var sheet := Image.create(cell.x * who.size(), cell.y * acts.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "210")), Vector3(0, 0.62, 0))
+	for column: int in who.size():
+		var model := _enter(int(who[column]), int(_text("power", "0")))
+		for line: int in acts.size():
+			_play(model, "idle", 30)
+			_play(model, acts[line], int(_text("ticks", "24")))
+			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * line))
+		model.free()
+	return sheet
+
+
+func _strip() -> Image:
+	var acts := _text("acts", "run").split(",")
+	var who := _numbers("who", "0")
+	var count := int(_text("count", "8"))
+	var cell := _size("cell", "240x240")
+	var sheet := Image.create(cell.x * count, cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "140")), Vector3(0, 0.60, 0))
+	for actor: int in who.size():
+		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		for line: int in acts.size():
+			_play(model, _text("from", "idle"), 40)
+			_play(model, acts[line], int(_text("ticks", "1")))
+			for moment: int in count:
+				var at := Vector2i(cell.x * moment, cell.y * (actor * acts.size() + line))
+				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
+				_play(model, acts[line], int(_text("every", "2")))
+		model.free()
+	return sheet
+
+
+func _lineup() -> Image:
+	var acts := _text("acts", "run,leap,idle,dash").split(",")
+	var who := _numbers("who", "0,1,2,3")
+	var size := _size("cell", "1600x560")
+	var gap := float(_text("gap", "1.75"))
+	_aim_at(size, float(_text("ppu", "220")), Vector3(0, 0.72, 0))
+	for i: int in who.size():
+		var model := _enter(int(who[i]), int(_text("power", "0")))
+		model.position.x = (i - (who.size() - 1) * 0.5) * gap
+		_play(model, "idle", 30)
+		_play(model, acts[i % acts.size()], int(_text("ticks", "24")))
+	_floor.visible = true
+	return await _snap()
+
+
+func _size(key: String, otherwise: String) -> Vector2i:
+	var given := _text(key, otherwise).split("x")
+	return Vector2i(int(given[0]), int(given[1]))

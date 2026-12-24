@@ -1,0 +1,452 @@
+extends RefCounted
+
+# One fighter's body: its measurements, its mesh and the way it moves. fighter_model.gd reads the
+# simulation and picks an act. The act writes dials, and solve() turns dials into bones.
+# Model space has the feet at the origin, +X the way it aims, +Y up and +Z toward the camera.
+
+const Facet := preload("res://game/view/crew/facet.gd")
+
+enum {
+	HIPS, WAIST, CHEST, HEAD,
+	ARM, ELBOW, FORE, HAND, OFF_ARM, OFF_ELBOW, OFF_FORE, OFF_HAND,
+	THIGH, KNEE, SHIN, FOOT, FAR_THIGH, FAR_KNEE, FAR_SHIN, FAR_FOOT,
+	HAT, FACE, TRAIL,
+}
+const BONES := 42
+
+# Angles are radians. A positive lean, bend or nod tips forward; a positive yaw, twist or gaze
+# turns toward the camera; a positive foot pitch points the toe down.
+enum {
+	HIP_X, HIP_Y, LEAN, YAW, ROLL, BEND, TWIST, SIDE, NOD, GAZE, COCK,
+	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
+	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
+	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
+	STRETCH, SPIN, TWIRL, DIALS,
+}
+
+
+# A chain of points dragged behind a bone: scarves, coat tails, crests, cords. It lives in the
+# figure's own upright space, so a mirrored or tumbling body still trails the right way.
+class Trail:
+	var first: int
+	var root: int
+	var at: Vector3
+	var rest: Vector3
+	var link: float
+	var stiff := 0.0
+	var weight := 14.0
+	var drag := 9.0
+	var flutter := 0.0
+	# Broad side to the camera at 0, edge on at PI / 2.
+	var face := 0.0
+	var spots: PackedVector3Array
+	var _was: PackedVector3Array
+
+	func _init(bone: int, links: int, rider: int, point: Vector3, direction: Vector3, length: float) -> void:
+		first = bone
+		root = rider
+		at = point
+		rest = direction.normalized()
+		link = length
+		spots.resize(links + 1)
+		_was.resize(links + 1)
+
+	func settle(anchor: Vector3, out: Vector3) -> void:
+		for i: int in spots.size():
+			spots[i] = anchor + out * link * i
+			_was[i] = spots[i]
+
+	func step(anchor: Vector3, out: Vector3, shift: Vector3, breeze: Vector3, clock: float, dt: float) -> void:
+		var last := spots.size() - 1
+		spots[0] = anchor
+		for i: int in range(1, last + 1):
+			# The body moved by "shift", so the world slid back past it.
+			var from := _was[i] - shift
+			var now := spots[i] - shift
+			var gust := breeze
+			if flutter:
+				var beat := clock * 17.0 - i * 1.25
+				gust += Vector3(0.12 * sin(beat * 0.61), sin(beat), 0.5 * cos(beat * 0.8)) * flutter
+			var push := (gust - (now - from) / dt) * drag
+			push.y -= weight
+			_was[i] = now
+			spots[i] = now + (now - from) + push * dt * dt
+		for turn: int in 3:
+			for i: int in last:
+				var line := spots[i + 1] - spots[i]
+				var far := maxf(line.length(), 0.0001)
+				var fix := line * ((far - link) / far)
+				if i == 0:
+					spots[1] -= fix
+				else:
+					spots[i] += fix * 0.5
+					spots[i + 1] -= fix * 0.5
+		if stiff:
+			var hold := 1.0 - exp(-stiff * dt)
+			var way := out
+			for i: int in last:
+				var line := (spots[i + 1] - spots[i]).normalized()
+				line = line.slerp(way, hold) if line.dot(way) > -0.95 else way
+				spots[i + 1] = spots[i] + line * link
+				way = line
+
+# Measurements, in units of the 32 px hitbox. Each fighter sets their own.
+var hip := 0.055
+var thigh := 0.31
+var shin := 0.31
+var ankle := 0.055
+var toe := 0.13
+var heel := 0.06
+var loin := 0.07
+var trunk := 0.10
+var neck := Vector3(0, 0.17, 0)
+var shoulder := Vector3(0, 0.135, 0.115)
+var arm := 0.19
+var fore := 0.18
+# The arm that fires: 1 is the near one, -1 the far one.
+var trigger := 1.0
+# How far the resting elbow folds back from the line of fire.
+var fold := 1.75
+# Ground covered by one full stride of both legs.
+var gait := 2.8
+# The air that keeps loose cloth alive: how fast it blows back, and up.
+var breeze := Vector2(2.6, 1.2)
+var trails: Array[Trail] = []
+# Inks for the hands, the shimmer and the pieces, brightest first.
+var glow_ink := Color.WHITE
+
+# What the act reads.
+var clock := 0.0
+var since := 0.0
+var stride := 0.0
+var speed := 0.0
+var rise := 0.0
+var aim := Vector2.RIGHT
+var jolt := 0.0
+var armed := 1.0
+var thud := 0.0
+# 1 when the gripped wall is ahead, -1 when it is behind.
+var grip := 1.0
+var climb := 0.0
+# Set for a moment after a new body arrives, so its cloth starts at rest.
+var fresh := 0.0
+
+var dials := PackedFloat32Array()
+var bones: Array[Transform3D] = []
+
+
+func _init() -> void:
+	dials.resize(DIALS)
+	bones.resize(BONES)
+	bones.fill(Transform3D.IDENTITY)
+
+
+# --- Dials ---------------------------------------------------------------------------------------
+
+
+func hips(x: float, y: float, lean: float, yaw := 0.0, roll := 0.0) -> void:
+	dials[HIP_X] = x
+	dials[HIP_Y] = y
+	dials[LEAN] = lean
+	dials[YAW] = yaw
+	dials[ROLL] = roll
+
+
+func torso(bend: float, twist := 0.0, side := 0.0) -> void:
+	dials[BEND] = bend
+	dials[TWIST] = twist
+	dials[SIDE] = side
+
+
+# The head holds its own angle, so it can stay on the target while the body rolls under it.
+func head(nod: float, gaze := 0.0, cock := 0.0) -> void:
+	dials[NOD] = nod
+	dials[GAZE] = gaze
+	dials[COCK] = cock
+
+
+func near_foot(x: float, y: float, z: float, pitch := 0.0) -> void:
+	dials[NEAR_X] = x
+	dials[NEAR_Y] = y
+	dials[NEAR_Z] = z
+	dials[NEAR_PITCH] = pitch
+
+
+func far_foot(x: float, y: float, z: float, pitch := 0.0) -> void:
+	dials[FAR_X] = x
+	dials[FAR_Y] = y
+	dials[FAR_Z] = z
+	dials[FAR_PITCH] = pitch
+
+
+# Hands are given from the shoulder. The pole is the side the elbow points to.
+func gun(to: Vector3, pole: Vector3) -> void:
+	for i: int in 3:
+		dials[GUN_X + i] = to[i]
+		dials[GUN_PX + i] = pole[i]
+
+
+func off(to: Vector3, pole: Vector3) -> void:
+	for i: int in 3:
+		dials[OFF_X + i] = to[i]
+		dials[OFF_PX + i] = pole[i]
+
+
+# An arm by its joints: the upper arm's angle ahead of straight down, then the bend.
+func swing(angle: float, bent: float, out := 0.0, inward := 0.0) -> Array[Vector3]:
+	var upper := Vector3(sin(angle), -cos(angle), out).normalized()
+	var lower := Vector3(sin(angle + bent), -cos(angle + bent), out - inward).normalized()
+	return [upper * arm + lower * fore, upper + Vector3(-0.08, 0, 0)]
+
+
+func swing_off(angle: float, bent: float, out := 0.0, inward := 0.0) -> void:
+	var held := swing(angle, bent, -out * trigger, -inward * trigger)
+	off(held[0], held[1])
+
+
+func swing_gun(angle: float, bent: float, out := 0.0, inward := 0.0) -> void:
+	var held := swing(angle, bent, out * trigger, inward * trigger)
+	gun(held[0], held[1])
+
+
+# Elbow by the ribs, forearm down the line of fire. A reach of 1 locks the arm out.
+func level(reach: float, out := 0.1) -> void:
+	# A tumbling body turns under the arm, so the arm turns back to stay on target.
+	var line := aim.rotated(dials[SPIN])
+	var angle := line.angle() - lerpf(fold, 0.10, clampf(reach, 0, 1))
+	var upper := Vector3(cos(angle), sin(angle), out * trigger).normalized()
+	gun(upper * arm + Vector3(line.x, line.y, 0) * fore, upper)
+
+
+# A loop of (phase, x, y, pitch) keys, starting at phase 0.
+static func loop(keys: Array, p: float) -> Vector3:
+	p = fposmod(p, 1.0)
+	var n := keys.size()
+	var i := n - 1
+	while keys[i].x > p:
+		i -= 1
+	var a: Vector4 = keys[(i + n - 1) % n]
+	var b: Vector4 = keys[i]
+	var c: Vector4 = keys[(i + 1) % n]
+	var e: Vector4 = keys[(i + 2) % n]
+	var ta := a.x - (1.0 if i == 0 else 0.0)
+	var tc := c.x + (1.0 if i + 1 >= n else 0.0)
+	var te := e.x + (1.0 if i + 2 >= n else 0.0)
+	var span := tc - b.x
+	var s := (p - b.x) / span
+	var m := (c - a) / (tc - ta) * span
+	var k := (e - b) / (te - b.x) * span
+	var s2 := s * s
+	var s3 := s2 * s
+	var spot := b * (2 * s3 - 3 * s2 + 1) + m * (s3 - 2 * s2 + s) + c * (3 * s2 - 2 * s3) + k * (s3 - s2)
+	return Vector3(spot.y, spot.z, spot.w)
+
+
+# Both feet around one loop, half a turn apart.
+func pace(keys: Array, p: float, near_z: float, far_z: float, reach := 1.0) -> void:
+	var a := loop(keys, p)
+	var b := loop(keys, p + 0.5)
+	near_foot(a.x * reach, a.y, near_z, a.z)
+	far_foot(b.x * reach, b.y, far_z, b.z)
+
+
+# --- Bones ---------------------------------------------------------------------------------------
+
+
+static func _frame(lean: float, yaw: float, roll: float) -> Basis:
+	return Basis(Vector3.BACK, -lean) * Basis(Vector3.UP, -yaw) * Basis(Vector3.RIGHT, roll)
+
+
+func solve(planted: bool) -> void:
+	var d := dials
+	var low := _frame(d[LEAN], d[YAW], d[ROLL])
+	var mid := _frame(d[LEAN] + d[BEND] * 0.5, d[YAW] + d[TWIST] * 0.5, d[ROLL] + d[SIDE] * 0.5)
+	var high := _frame(d[LEAN] + d[BEND], d[YAW] + d[TWIST], d[ROLL] + d[SIDE])
+	var at := Vector3(d[HIP_X], d[HIP_Y], 0)
+	bones[HIPS] = Transform3D(low, at)
+	at += low.y * loin
+	bones[WAIST] = Transform3D(mid, at)
+	at += mid.y * trunk
+	bones[CHEST] = Transform3D(high, at)
+	bones[HEAD] = Transform3D(_frame(d[NOD], d[GAZE], d[COCK]), at + high * neck)
+	bones[HAT] = bones[HEAD]
+	bones[FACE] = bones[HEAD]
+	var from := at + high * (shoulder * Vector3(1, 1, trigger))
+	_limb(ARM, from, from + Vector3(d[GUN_X], d[GUN_Y], d[GUN_Z]), Vector3(d[GUN_PX], d[GUN_PY], d[GUN_PZ]), arm, fore)
+	from = at + high * (shoulder * Vector3(1, 1, -trigger))
+	_limb(OFF_ARM, from, from + Vector3(d[OFF_X], d[OFF_Y], d[OFF_Z]), Vector3(d[OFF_PX], d[OFF_PY], d[OFF_PZ]), arm, fore)
+	var heading := Basis(Vector3.UP, -d[TOES])
+	for leg: int in 2:
+		var side := 1.0 - 2.0 * leg
+		var dial := NEAR_X + leg * 4
+		var pitch := d[dial + 3]
+		var sole := heading * Basis(Vector3.BACK, -pitch)
+		var to := Vector3(d[dial], d[dial + 1] + ankle, d[dial + 2])
+		if planted:
+			# Whatever the pitch, neither toe nor heel sinks into the floor.
+			var lowest := to.y - cos(pitch) * ankle - maxf(sin(pitch) * toe, -sin(pitch) * heel)
+			to.y -= minf(0.0, lowest)
+		var bone := THIGH + leg * 4
+		_limb(bone, bones[HIPS] * Vector3(0, 0, hip * side), to, heading * Vector3(1, 0.12, d[SPLAY] * side), thigh, shin)
+		bones[bone + 3].basis = sole
+
+
+# Two-bone reach. A limb's own +Y runs along it and its +X is the outside of the bend.
+func _limb(bone: int, from: Vector3, to: Vector3, pole: Vector3, upper: float, lower: float) -> void:
+	var line := to - from
+	var far := line.length()
+	line = line / far if far > 0.0001 else Vector3.DOWN
+	far = clampf(far, absf(upper - lower) + 0.02, (upper + lower) * 0.9995)
+	var side := pole - line * pole.dot(line)
+	if side.length_squared() < 0.000001:
+		side = Vector3.BACK.cross(line)
+	side = side.normalized()
+	var along := (upper * upper - lower * lower + far * far) / (2.0 * far)
+	var out := sqrt(maxf(0.0, upper * upper - along * along))
+	var joint := from + line * along + side * out
+	var a := (line * along + side * out) / upper
+	var b := (line * (far - along) - side * out) / lower
+	var a_side := (side * along - line * out) / upper
+	var b_side := (side * (far - along) + line * out) / lower
+	var mid := (a + b).normalized()
+	var mid_side := (a_side + b_side).normalized()
+	# A mitred joint is wider than the limb, or the bend would pinch.
+	var wide := minf(1.35, 1.0 / maxf(0.5, mid.dot(a)))
+	bones[bone] = Transform3D(Basis(a_side, a, a_side.cross(a)), from)
+	bones[bone + 1] = Transform3D(Basis(mid_side * wide, mid, mid_side.cross(mid)), joint)
+	bones[bone + 2] = Transform3D(Basis(b_side, b, b_side.cross(b)), joint)
+	bones[bone + 3] = Transform3D(Basis(b_side, b, b_side.cross(b)), from + line * far)
+
+
+# Hangs each trail's links between its points. "stage" is the body's place in the upright figure.
+func drape(stage: Transform3D) -> void:
+	var back := stage.affine_inverse()
+	for trail: Trail in trails:
+		for i: int in trail.spots.size() - 1:
+			var a := back * trail.spots[i]
+			var b := back * trail.spots[i + 1]
+			var line := (b - a).normalized()
+			var wide := Vector3.BACK.cross(line)
+			wide = wide.normalized() if wide.length_squared() > 0.0001 else Vector3.UP
+			var turn := trail.face
+			if trail.flutter:
+				turn += 0.55 * sin(clock * 9.0 - i * 1.1) * minf(1.0, i * 0.4)
+			wide = wide.rotated(line, turn)
+			bones[trail.first + i] = Transform3D(Basis(wide, line, wide.cross(line)), a)
+
+
+# --- Overridden by each fighter --------------------------------------------------------------------
+
+
+# Cross-sections up one bone, each given as (along, front, back, side).
+static func rows(kit: Facet, bone: int, list: Array, sides := 6, turn := PI / 6) -> Array:
+	kit.on(bone)
+	var rings := []
+	for row: Vector4 in list:
+		rings.append(kit.ring(row.x, row.y, row.z, row.w, sides, turn))
+	return rings
+
+
+# A strip of cloth along a trail: one width per joint, folded down its middle. A last width of 0
+# is a point.
+static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front: Array, back: Array) -> void:
+	var rims := []
+	for i: int in widths.size():
+		var bone := trail.first + mini(i, widths.size() - 2)
+		var y := trail.link if i == widths.size() - 1 else 0.0
+		var wide: float = widths[i]
+		var crease := depth * wide * (1.0 if i % 2 else -1.0)
+		rims.append([bone, Vector3(wide, y, -crease), Vector3(wide * 0.1, y, crease), Vector3(-wide, y, -crease)])
+	for i: int in rims.size() - 1:
+		var a: Array = rims[i]
+		var b: Array = rims[i + 1]
+		for j: int in 2:
+			var p: Vector3 = a[1 + j]
+			var q: Vector3 = a[2 + j]
+			var r: Vector3 = b[1 + j]
+			var s: Vector3 = b[2 + j]
+			kit.paint(front)
+			kit.tri(p, q, r, a[0], a[0], b[0])
+			kit.tri(q, s, r, a[0], b[0], b[0])
+			kit.paint(back)
+			kit.tri(p, r, q, a[0], b[0], a[0])
+			kit.tri(q, r, s, a[0], b[0], b[0])
+
+
+# A closed hand, thumb side forward.
+static func _fist(kit: Facet, bone: int, size: float) -> void:
+	kit.on(bone, Vector3.ZERO, Vector3.ZERO, Vector3.ONE * size)
+	kit.hull([
+		Vector3(0.022, -0.012, 0.024), Vector3(0.022, -0.012, -0.024), Vector3(-0.022, -0.012, 0.024), Vector3(-0.022, -0.012, -0.024),
+		Vector3(0.036, 0.034, 0.030), Vector3(0.036, 0.034, -0.030), Vector3(-0.036, 0.024, 0.030), Vector3(-0.036, 0.024, -0.030),
+		Vector3(0.026, 0.070, 0.026), Vector3(0.026, 0.070, -0.026), Vector3(-0.024, 0.064, 0.026), Vector3(-0.024, 0.064, -0.026),
+	])
+
+
+func build_mesh() -> ArrayMesh:
+	return Facet.new().build()
+
+
+func idle() -> void:
+	pass
+
+
+func run() -> void:
+	pass
+
+
+func leap() -> void:
+	pass
+
+
+func fall() -> void:
+	pass
+
+
+func flip() -> void:
+	pass
+
+
+func cling() -> void:
+	pass
+
+
+func kick() -> void:
+	pass
+
+
+func dash() -> void:
+	pass
+
+
+func slide() -> void:
+	pass
+
+
+func drop() -> void:
+	pass
+
+
+func launch() -> void:
+	pass
+
+
+func land() -> void:
+	pass
+
+
+func hurt() -> void:
+	pass
+
+
+func hang() -> void:
+	pass
+
+
+func win() -> void:
+	pass
+
+
+# Runs after the bones are solved, for hats, faces and bags that move on their own.
+func fuss(_dt: float) -> void:
+	pass
