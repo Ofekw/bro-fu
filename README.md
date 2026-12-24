@@ -145,7 +145,7 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=pay --seats=cpu,cpu
 ```
 
-Use two to four comma-separated seats. `cpu` uses the shipping CPU, including objective play. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
+Use two to four comma-separated seats. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain rail kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
 
 Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. The `forms` and `worlds` bit masks follow menu order; zero disables the pool.
 
@@ -213,7 +213,7 @@ python tools\measure.py run C:\shots\after.json
 python tools\measure.py show C:\shots\before.json C:\shots\after.json
 ```
 
-`run` plays 30 matches of four CPU players without drawing them, which takes about a minute. `show` puts batches side by side: the pace, what causes KOs, how crowded it gets and how close matches are. Brackets show where a repeat with other seeds would land nine times out of ten, and a star marks a clear difference from the first column. `--by=mode` or `--by=players` splits a batch, and `--powers` lists which suits, patterns and effects get used and get KOs. CPU players aren't people, so trust the differences more than the figures.
+`run` plays 30 matches of four CPU players without drawing them, which takes about a minute. `show` puts batches side by side: the pace, how long people sit out, what causes KOs, how crowded it gets and how close matches are. Brackets show where a repeat with other seeds would land nine times out of ten, and a star marks a clear difference from the first column. `--by=mode` or `--by=players` splits a batch, `--powers` lists which suits, patterns and effects get used and get KOs, and `--events` counts everything the game announces, so a new mechanic shows up by itself. To see how often quicker reactions win, pit `cpu` against `late`: `--seats=cpu,late --seats=late,cpu`. CPU players aren't people, so trust the differences more than the figures.
 
 ## Build and check
 

@@ -5,11 +5,13 @@ const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Cast = preload("res://game/cast.gd")
+const Cpu = preload("res://game/cpu.gd")
 const Series = preload("res://game/series.gd")
 const Powers = preload("res://game/powers.gd")
 const Hud = preload("res://game/hud.gd")
 const STEP := 1.0 / 60.0
-const SCHEMES := ["cpu", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const SCHEMES := ["cpu", "late", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const ROBOTS := ["cpu", "late"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN]
 const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_SPACE, KEY_S]
@@ -151,11 +153,14 @@ class Ledger:
 	var rounds: Array[Dictionary] = []
 	var casts := {}
 	var prizes := {}
+	var waits: Array[Dictionary] = []
 	var time := {"play":0, "alive":0, "out":0, "dry":0, "lull":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
 	var _dash := {}
+	var _entered := {}
+	var _away := {}
 	var _go := 0
 	var _action := 0
 
@@ -177,7 +182,11 @@ class Ledger:
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				time.out += 1
+				_away[body.id] = _away.get(body.id, 0) + 1
 				continue
+			if _away.has(body.id):
+				_entered[body.id] = frame
+				_end_wait(body.id)
 			moving += 1
 			time.alive += 1
 			time.dry += int(body.ammo == 0)
@@ -208,6 +217,7 @@ class Ledger:
 			&"go":
 				_go = frame
 				_shots.clear()
+				_entered.clear()
 				rounds.append({"map":bout.map, "winner":-1, "prize":-1})
 			&"cast":
 				casts[form(data)] = casts.get(form(data), 0) + 1
@@ -225,7 +235,8 @@ class Ledger:
 					if rounds.back().prize < 0:
 						rounds.back().prize = _side(bout, actor)
 			&"ko":
-				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target}
+				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
+					"life":(frame - _entered.get(target, _go)) / 60.0}
 				if actor < 0:
 					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
 				else:
@@ -235,7 +246,13 @@ class Ledger:
 					report.merge(_trace(frame, bout, actor, target, at))
 				kos.append(report)
 			&"result":
+				for id: int in _away.keys():
+					_end_wait(id)
 				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
+
+	func _end_wait(id: int) -> void:
+		waits.append({"on":id, "seconds":_away[id] / 60.0})
+		_away.erase(id)
 
 	# Follows the shot that landed back to when it was fired.
 	func _trace(frame: int, bout: Series, actor: int, target: int, at: Vector2) -> Dictionary:
@@ -266,7 +283,31 @@ class Ledger:
 
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
-			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "time":time, "space":space}
+			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes,
+			"waits":waits, "time":time, "space":space}
+
+
+# A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
+class Late extends Cpu:
+	const LAG := 12
+
+	var _hands := Controls.Seat.new(Controls.CPU)
+	var _queue: Array[Dictionary] = []
+
+	func drive(dt: float, bout: Series, body: Fighter, seat: Controls.Seat) -> void:
+		if _pilot != body:
+			seat.release()
+			_hands.release()
+			_queue.clear()
+		_hands.pressed = 0
+		super(dt, bout, body, _hands)
+		_queue.append({"held":_hands.held, "aim":_hands.aim})
+		if _queue.size() <= LAG:
+			return
+		var past: Dictionary = _queue.pop_front()
+		for i: int in CODES.length():
+			seat.button(1 << i, bool(past.held & (1 << i)))
+		seat.aim = past.aim
 
 
 # Only events from this script reach the game, so a real pad, key or mouse can't join a capture.
@@ -397,7 +438,7 @@ func _run() -> void:
 		_tap(KEY_TAB)
 	_tap(KEY_ENTER)
 	for id: int in styles.size():
-		if styles[id] == "cpu":
+		if styles[id] in ROBOTS:
 			_tap(KEY_C)
 		else:
 			_send(id, 3, true)
@@ -409,13 +450,16 @@ func _run() -> void:
 		quit(1)
 		return
 	var match_now := game.series
+	for id: int in styles.size():
+		if styles[id] == "late":
+			game._brains[id] = Late.new(key, id)
 	match_now.event.connect(_event)
 	print(JSON.stringify({"event":"start", "seed":key, "mode":rules, "seats":styles, "mixed":mixed}))
 	for i: int in duration * 60:
 		frame = i + 1
 		for body: Fighter in match_now.fighters:
 			var id := body.id
-			if styles[id] == "cpu":
+			if styles[id] in ROBOTS:
 				continue
 			var next := 0
 			if styles[id] == "tape":

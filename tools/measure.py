@@ -58,6 +58,47 @@ def first_kos(matches):
     return list(times.values())
 
 
+def waits(matches):
+    # Files saved before this was recorded don't have it, so get() supplies an empty list.
+    return [wait["seconds"] for match in matches for wait in match.get("waits", [])]
+
+
+def longest_wait(match):
+    """The time the unluckiest player of a match spent knocked out, over all its rounds."""
+    each = Counter()  # A Counter is a dictionary whose missing keys are 0.
+    for wait in match["waits"]:
+        each[wait["on"]] += wait["seconds"]
+    return max(each.values(), default=0)
+
+
+def rate(kind):
+    """Builds a measure: how often one kind of event happens in a minute of play."""
+    def measure(matches):  # A function made inside another one remembers its arguments, like a C# closure.
+        counted = [match for match in matches if "counts" in match]
+        return per_minute(sum(match["counts"].get(kind, 0) for match in counted), counted)
+    return measure
+
+
+def per_minute(count, matches):
+    return count / total(matches, "time", "play") * 3600 if matches else None
+
+
+def dashed_through(matches):
+    counted = [match for match in matches if "counts" in match]
+    absorbed, broken = (sum(match["counts"].get(kind, 0) for match in counted) for kind in ("absorb", "hit"))
+    return share(absorbed, absorbed + broken + len(kos(counted, "shot")))
+
+
+def quicker_wins(matches):
+    """How often a side of `cpu` players beats a side of `late` ones, who see the same but react 0.2 s later."""
+    won = []
+    for match in matches:
+        slow = {side for side, style in zip(match["sides"], match["seats"].split(",")) if style == "late"}
+        if slow and slow != set(match["sides"]):
+            won += [entry["winner"] not in slow for entry in rounds([match]) if entry["winner"] >= 0]
+    return share(sum(won), len(won))  # True counts as 1.
+
+
 def untimed(matches):
     return [match for match in matches if match["mode"] in ("last", "slayer")]
 
@@ -78,9 +119,9 @@ def came_back(match):
 
 def shot_kos(test, among=lambda ko: "warning" in ko):
     """Builds a measure: the share of KOs by a shot that pass a test."""
-    def measure(matches):  # A function made inside another one remembers its arguments, like a C# closure.
+    def measure(matches):
         chosen = [ko for ko in kos(matches, "shot") if among(ko)]
-        return share(sum(test(ko) for ko in chosen), len(chosen))  # True counts as 1.
+        return share(sum(test(ko) for ko in chosen), len(chosen))
     return measure
 
 
@@ -100,14 +141,22 @@ def prize_wins(matches):
 MEASURES = {
     "PACE": [
         ("Seconds to the first KO", "{:.1f}", lambda m: middle(first_kos(m))),
-        ("KOs a minute", "{:.1f}", lambda m: len(kos(m)) / total(m, "time", "play") * 3600),
+        ("KOs a minute", "{:.1f}", lambda m: per_minute(len(kos(m)), m)),
         ("Round length in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in rounds(m)])),
         ("Rounds the closing grid has to finish", "{:.0f}%", lambda m: share(
             sum(entry["seconds"] >= 22 for entry in rounds(untimed(m))), len(rounds(untimed(m))))),
         ("Time with nothing fired for 2 seconds", "{:.0f}%", per("time", "lull", "play", 100)),
+        ("Player time out of ammo", "{:.0f}%", per("time", "dry", "alive", 100)),
+    ],
+    "SITTING OUT": [
         ("Player time spent knocked out", "{:.0f}%", lambda m: share(
             total(m, "time", "out"), total(m, "time", "out") + total(m, "time", "alive"))),
-        ("Player time out of ammo", "{:.0f}%", per("time", "dry", "alive", 100)),
+        ("Seconds before playing again", "{:.1f}", lambda m: middle(waits(m))),
+        ("Waits of 5 seconds or more", "{:.0f}%", lambda m: share(sum(wait >= 5 for wait in waits(m)), len(waits(m)))),
+        ("Unluckiest player's wait in a match, in seconds", "{:.0f}", lambda m: middle(
+            [longest_wait(match) for match in m if "waits" in match])),
+        ("Lives that end within 3 seconds", "{:.0f}%", lambda m: share(
+            sum(ko["life"] < 3 for ko in kos(m) if "life" in ko), sum("life" in ko for ko in kos(m)))),
     ],
     "KNOCKOUTS": [
         ("Victim had under 0.25 s to react", "{:.0f}%", shot_kos(lambda ko: ko["warning"] < QUICK)),
@@ -117,6 +166,7 @@ MEASURES = {
         ("Killer wasn't the nearest rival", "{:.0f}%", shot_kos(
             lambda ko: not ko["nearest"], lambda ko: ko.get("rivals", 0) > 1)),
         ("Victim had a dash ready", "{:.0f}%", shot_kos(lambda ko: ko["dash"])),
+        ("Shots on target that a dash beat", "{:.0f}%", dashed_through),
         ("By a plain shot", "{:.0f}%", lambda m: share(sum(ko.get("form") == "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By a suit", "{:.0f}%", lambda m: share(sum(ko.get("form", "TEMP") != "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
@@ -137,6 +187,7 @@ MEASURES = {
         ("Matches won by a single point", "{:.0f}%", lambda m: share(sum(margin(match) == 1 for match in m), len(m))),
         ("Winner came from behind", "{:.0f}%", lambda m: share(sum(came_back(match) for match in m), len(m))),
         ("Round won by whoever took the first prize", "{:.0f}%", prize_wins),
+        ("Round won by the quicker player", "{:.0f}%", quicker_wins),
     ],
 }
 
@@ -157,7 +208,7 @@ def play(project, mode, seats, seed, flags):
                                      "--stats", *flags], detail=False)
     summary = events[-1]
     # ** copies one dictionary's entries into another.
-    return {"mode": mode, "seats": seats, "seed": seed, **{name: summary[name] for name in ("score", "winner", "complete")},
+    return {"mode": mode, "seats": seats, "seed": seed, **{name: summary[name] for name in ("score", "winner", "complete", "counts")},
             **next(event for event in events if event["event"] == "stats")}
 
 
@@ -201,13 +252,13 @@ def figures(matches, measure, pattern):
     return f"{pattern.format(value)} ({plain.format(low)}-{plain.format(high)})", (low, high)
 
 
-def table(columns):
+def table(columns, sections=MEASURES):
     """Prints one column of figures for each named list of matches."""
     names = list(columns)
     lines = [["", *names]]
     lines.append(["Matches", *(str(len(matches)) for matches in columns.values())])
     lines.append(["Rounds / KOs", *(f"{len(rounds(matches))} / {len(kos(matches))}" for matches in columns.values())])
-    for heading, measures in MEASURES.items():
+    for heading, measures in sections.items():
         lines += [[], [heading]]
         for label, pattern, measure in measures:
             line, first = [label], None
@@ -222,6 +273,15 @@ def table(columns):
     layout(lines)
 
 
+def happenings(columns):
+    """Counts everything the game announces, so a mechanic added later shows up here by itself."""
+    kinds = Counter()
+    for matches in columns.values():
+        for match in matches:
+            kinds.update(match.get("counts", {}))
+    table(columns, {"EVENTS A MINUTE": [(kind, "{:.1f}", rate(kind)) for kind, _ in kinds.most_common()]})
+
+
 def layout(lines):
     widths = [max(len(line[index]) for line in lines if len(line) > index) for index in range(max(map(len, lines)))]
     for line in lines:
@@ -232,7 +292,7 @@ def layout(lines):
 
 def powers(matches):
     """Says how much each hero, pattern, effect and world effect gets used, and how often it kills."""
-    casts, prizes, killers = Counter(), Counter(), Counter()  # A Counter is a dictionary whose missing keys are 0.
+    casts, prizes, killers = Counter(), Counter(), Counter()
     for match in matches:
         casts.update(match["casts"])
         prizes.update(match["prizes"])
@@ -271,6 +331,8 @@ def show(chosen):
         for name, matches in columns.items():
             print(f"\n=== {name}, {len(matches)} matches")
             powers(matches)
+    elif chosen.events:
+        happenings(columns)
     else:
         table(columns)
 
@@ -293,6 +355,7 @@ def main():
     look.add_argument("files", type=Path, nargs="+")
     look.add_argument("--by", choices=["mode", "players"], default="", help="split each file into columns")
     look.add_argument("--powers", action="store_true", help="show which suits, patterns and effects get used and kill")
+    look.add_argument("--events", action="store_true", help="count everything the game announces, per minute")
     look.set_defaults(command=show)
     chosen = parser.parse_args()
     if chosen.command is run:
