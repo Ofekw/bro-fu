@@ -9,11 +9,12 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
 
-DESKTOP = "bro-fu-capture"
+DESKTOP = f"bro-fu-capture-{os.getpid()}"  # An f-string is C#'s $"".
 
 # ctypes is Python's P/Invoke. Each class below mirrors a Win32 struct, field by field.
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -79,8 +80,15 @@ def _checked(result):
 class Hidden:
     """One program on the hidden desktop. Use it in a `with` block, Python's version of `using`."""
 
+    # Set on the class itself, so they work like C# statics. Windows closes the desktop when this script ends:
+    # closing it after each program would trip up another one starting at that moment.
+    _desktop = None
+    _opening = threading.Lock()
+
     def __init__(self, command, log):
-        self._desktop = _checked(user32.CreateDesktopW(DESKTOP, None, None, 0, 0x10000000, None))
+        with Hidden._opening:
+            Hidden._desktop = Hidden._desktop or _checked(
+                user32.CreateDesktopW(DESKTOP, None, None, 0, 0x10000000, None))
         # Closing the job ends every process in it, even if this script is killed first.
         self._job = _checked(kernel32.CreateJobObjectW(None, None))
         limits = JobLimits(flags=0x2000)  # KILL_ON_JOB_CLOSE
@@ -118,7 +126,6 @@ class Hidden:
                 break
             time.sleep(0.05)
         kernel32.CloseHandle(self._job)
-        user32.CloseDesktop(wintypes.HANDLE(self._desktop))
 
 
 def find_godot():

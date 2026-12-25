@@ -190,7 +190,7 @@ class Ledger:
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				time.out += 1
-				time.head += int(body.head != null)
+				time.head += int(body.get(&"head") != null) # Older versions don't have them.
 				_away[body.id] = _away.get(body.id, 0) + 1
 				continue
 			if _away.has(body.id):
@@ -684,6 +684,11 @@ func _side(id: int) -> String:
 	return Hud.TEAM[id] if styles.size() == 4 else "P%d" % (id + 1)
 
 
+# The copy of a spot that's in the picture. Older versions never moved the picture, so they have just the one.
+func _in_view(arena: Arena, point: Vector2) -> Vector2:
+	return arena.call(&"nearest", point) if arena.has_method(&"nearest") else point
+
+
 func _decide(body: Fighter, style: String, bout: Series) -> int:
 	var left := body.pos.x < bout.arena.width * 0.5
 	var outward := Controls.LEFT if left else Controls.RIGHT
@@ -709,9 +714,9 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 		return 0
 	var mouse := mixed and body.id == 0
 	# A mouse aims at whichever copy of its rival is in the picture.
-	var delta := bout.arena.nearest(foe.pos) - bout.arena.nearest(body.pos) if mouse else bout.arena.delta(body.pos, foe.pos)
+	var delta := _in_view(bout.arena, foe.pos) - _in_view(bout.arena, body.pos) if mouse else bout.arena.delta(body.pos, foe.pos)
 	var aim := delta + foe.velocity.limit_length(325) * minf(delta.length() / 900, 0.24)
-	_aim(body.id, bout.arena.view * (bout.arena.nearest(body.center()) + aim) if mouse else aim.normalized())
+	_aim(body.id, bout.arena.view * (_in_view(bout.arena, body.center()) + aim) if mouse else aim.normalized())
 	var offer := bout.arena.special()
 	var seeking := offer != null and (body.ammo == 0 or (not body.shielded and style in ["sample", "rush"]))
 	var travel := offer.pos - body.pos if seeking else delta
