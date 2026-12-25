@@ -136,6 +136,7 @@ func tick(dt: float, quiet := false) -> void:
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
 	_aim()
 	actors.line_up(camera.position)
+	overlay.lead(actors.muzzle.bind(camera.position))
 
 
 func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:

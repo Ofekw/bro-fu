@@ -73,6 +73,13 @@ func line_up(eye: Vector3) -> void:
 		_models[id].scale = Vector3.ONE * SIZE * share
 
 
+# Where a fighter's shots leave the barrel, in pixels on the map, as seen by this eye.
+func muzzle(id: int, eye: Vector3) -> Vector2:
+	var at := _models[id].transform * _models[id].muzzle()
+	at = eye.lerp(at, eye.z / (eye.z - at.z))
+	return Vector2(at.x, -at.y) * FighterModel.UNIT
+
+
 # The colour that floods a body for a moment, and how much of it.
 func _wash(body: Fighter) -> Color:
 	if body.protection > 0:
