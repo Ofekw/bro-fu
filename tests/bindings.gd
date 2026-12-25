@@ -4,6 +4,7 @@ const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Rules = preload("res://game/rules.gd")
 const Hud = preload("res://game/hud.gd")
+const Settings = preload("res://game/settings.gd")
 
 const DESK := Bindings.Side.DESK
 const PAD := Bindings.Side.PAD
@@ -46,7 +47,7 @@ func _check_labels() -> void:
 				continue
 			checked += 1
 			var name := Bindings.describe(side, code)
-			if name.is_empty() or not Bindings.drawable(name) or name.length() > Hud.CELL_LETTERS:
+			if name.is_empty() or not Bindings.drawable(name) or name.length() > Settings.CELL_LETTERS:
 				_fail("Input %d reads '%s', which won't draw or fit its cell" % [code, name])
 	if checked < 150:
 		_fail("Expected to check every accepted input, only found %d" % checked)

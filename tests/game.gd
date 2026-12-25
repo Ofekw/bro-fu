@@ -590,6 +590,11 @@ func _lobby_guide() -> void:
 		_fail("Resume should work immediately after closing the pause guide")
 
 
+# The arrow on one side of a rule's value.
+func _arrow(row: int, side: int) -> Vector2:
+	return Vector2(Settings.ARROWS[int(side > 0)], game.settings.row_rect(row).get_center().y)
+
+
 func _mouse_setup() -> void:
 	_boot()
 	_click(Vector2(640, 470)) # Play
@@ -601,17 +606,17 @@ func _mouse_setup() -> void:
 	if not game.settings or game.mode != Series.Mode.RUN or game.controls.lineup() != [0, 1]:
 		_fail("Mouse controls must select a mode, join, add a CPU and open the editor")
 		return
-	_click(Vector2(513, 198))
+	_click(_arrow(0, -1))
 	_click(Settings.tab_rect(Settings.Page.WORLDS).get_center())
-	_click(Vector2(724, 198)) # Pool off
-	_click(Vector2(510, 634)) # Arm reset, do not reset
-	_click(Vector2(1000, 634))
+	_click(_arrow(0, 1)) # Pool off
+	_click(Settings.RESET.get_center()) # Arm reset, do not reset
+	_click(Settings.SAVE.get_center())
 	if game.settings or game.rules.ammo != 4 or game.rules.worlds or game.series:
 		_fail("Clicks on tabs, arrows and Save must edit the draft without starting play")
 		return
 	_click(Vector2(215, 642))
-	_click(Vector2(722, 198))
-	_click(Vector2(708, 633))
+	_click(_arrow(0, 1))
+	_click(Settings.CANCEL.get_center())
 	_click(Vector2(640, 642))
 	_click(Vector2(640, 642))
 	_ticks(69)
@@ -1632,7 +1637,8 @@ func _inverted_match() -> void:
 	_fresh_game()
 	_key(KEY_F) # P1 first: opening Settings seats pad 3 as P2
 	_pad(3, JOY_BUTTON_LEFT_SHOULDER)
-	_key(KEY_TAB)
+	for page: int in 2:
+		_key(KEY_TAB)
 	for row: int in 4:
 		_key(KEY_DOWN)
 	_key(KEY_LEFT) # World first

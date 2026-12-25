@@ -243,12 +243,9 @@ func _input(event: InputEvent) -> void:
 				page = (page - 1) as Page
 				notice_time = 0.0
 		Controls.Cue.FULLSCREEN:
-			var window := get_window()
-			window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			_fullscreen()
 		Controls.Cue.SOUND:
-			muted = not muted
-			AudioServer.set_bus_mute(0, muted)
-			_note("SOUND OFF" if muted else "SOUND ON")
+			_mute()
 		Controls.Cue.NEED_DEVICE:
 			_note("TAKE WITH UNUSED %s / PAD A OR X" % Bindings.key_name(KEY_F))
 		Controls.Cue.OCCUPIED:
@@ -261,6 +258,17 @@ func _input(event: InputEvent) -> void:
 				_note("ALL SEATS TAKEN")
 		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
 			notice_time = 0.0
+
+
+func _fullscreen() -> void:
+	var window := get_window()
+	window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+
+func _mute() -> void:
+	muted = not muted
+	AudioServer.set_bus_mute(0, muted)
+	_note("SOUND OFF" if muted else "SOUND ON")
 
 
 func _guide_input(event: InputEvent) -> void:
@@ -485,6 +493,16 @@ func _settings_input(event: InputEvent) -> void:
 	# Track physical releases and trigger latches behind the modal, never joins.
 	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
 		controls.feed(event, true)
+	if not settings.listening:
+		match _corner(event):
+			KEY_M:
+				_press(Controls.Cue.SOUND)
+				_mute()
+				return
+			KEY_F11:
+				_press(Controls.Cue.FULLSCREEN)
+				_fullscreen()
+				return
 	var before := settings.draft.rumble
 	var action := settings.feed(event)
 	if _rumble and settings.draft.rumble != before:
@@ -502,6 +520,15 @@ func _settings_input(event: InputEvent) -> void:
 		_note("SETTINGS SAVED" + gap)
 	if action != Settings.Action.EDIT:
 		_close_settings(action == Settings.Action.APPLY)
+
+
+# Sound and full screen work on every page. This is the one an event asks for, as its key.
+func _corner(event: InputEvent) -> Key:
+	if event is InputEventKey and event.pressed and not event.echo:
+		return Bindings.key_of(event) as Key
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		return Ui.Menu.find({ KEY_M: Ui.Menu.SOUND, KEY_F11: Ui.Menu.FULL }, event.position)
+	return KEY_NONE
 
 
 func _unbound_note(next: Array[Bindings]) -> String:

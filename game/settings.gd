@@ -4,72 +4,96 @@ const Rules = preload("res://game/rules.gd")
 const Powers = preload("res://game/powers.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
+const Icon = preload("res://game/ui/icons.gd")
+const Menu = preload("res://game/ui/menu.gd")
 
 enum Action { NONE, EDIT, APPLY, CANCEL }
-enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS, SOUND, CONTROLS }
-const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "TERRAIN", "SOUND", "CONTROLS"]
+enum Page { MATCH, MOVES, SUPPLY, FORMS, WORLDS, ROOFS, SOUND, CONTROLS }
+const TABS := ["MATCH", "MOVES", "PICKUPS", "SUITS", "TWISTS", "TERRAIN", "SOUND", "CONTROLS"]
 # The pages that stay open while a match is paused. The others would change its rules.
 const LIVE := [Page.SOUND, Page.CONTROLS]
 # Binding cells: three keyboard and mouse slots, then two gamepad slots.
-const CELL_X := [366, 518, 670, 830, 982]
-const CELL_W := 148
+const CELL_X := [363, 514, 666, 824, 976]
+const CELL_W := 144
 const COLUMNS := 5
-const RESET := Rect2(422, 610, 178, 43)
-const CANCEL := Rect2(614, 610, 207, 43)
-const SAVE := Rect2(835, 610, 293, 43)
-const VALUE_X := 490
-const NEXT_X := 551
+# Letters per cell.
+const CELL_LETTERS := 11
+const RESET := Menu.OTHER
+const CANCEL := Menu.BACK
+const SAVE := Menu.MAIN
+# Where a rule's value starts, and its middle: a click before that takes the choice before, and one
+# after it the next. The arrows for that stand at both ends.
+const VALUE_X := 538
+const NEXT_X := 661
+const ARROWS := [557, 765]
+# A count is a row of cells, this far apart, and a click on one picks that number.
+const STEP := 18.0
+# The room for a page's rules, from the top of the first one to the end of the last.
+const TOP := 96.0
+const TALL := 370.0
 const ROWS := {
-	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"flow", &"climb", &"fists", &"boots", &"hop_home", &"respawn", &"seconds"],
+	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
+	Page.MOVES: [&"flow", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
+# Each rule's name, what it does and its sign.
 const LABELS := {
-	&"ammo": ["STARTING AMMO", "One lit cell per volley. These are shots, not health."],
-	&"start_form": ["STARTING SUIT", "All players get the same suit. Random draws a new one each map."],
-	&"warm_up": ["WARM UP", "Opening rounds fire one big shot per press. Sprays join halfway."],
-	&"start_shield": ["START WITH SHIELD", "Everyone can survive one clean hit. Shields never stack."],
-	&"wide": ["ARENA SIZE", "Wide has room for four. Compact is smaller and closer in."],
-	&"dynamic_camera": ["DYNAMIC CAMERA", "Follows the fight past the edges. Off: the picture never moves."],
-	&"flow": ["DASH FEEL", "Glide carries a little speed. Reverse to brake. Same guard time."],
-	&"climb": ["WALL GRIP", "Hold toward any wall to climb. At the foot, press in again."],
-	&"fists": ["FISTS", "Out of shots? Tap fire to throw your gun, hold it to punch."],
-	&"boots": ["BOOTS", "Press down in the air to land on someone's head."],
-	&"hop_home": ["HOP HOME", "Knocked out? Hop your head to your teammate to get back in."],
-	&"respawn": ["RESPAWN TIME", "Off: Slayer eliminates, goals use 2s. Last Man never respawns."],
-	&"seconds": ["TIMED MAP LENGTH", "For timed Slayer and all three objective modes."],
-	&"cache_amount": ["AMMO PER CACHE", "Each blue crate refills up to your starting limit."],
-	&"cache_delay": ["CACHE REFILL", "Each crate recharges separately. Full players leave it for others."],
-	&"special_delay": ["SPECIAL REFILL", "One prize roams the map. It stops charging during a world effect."],
-	&"shield": ["PRIZE SHIELD", "One shield per map, on the first suit or on its own."],
-	&"first": ["FIRST SPECIAL", "Mix leads with a suit or a world. Only enabled items appear."],
-	&"duration": ["WORLD DURATION", "One rule changes for everyone. The HUD counts down its duration."],
-	&"heads_up": ["HEADS UP", "World prizes give a second's warning before they hit and wear off."],
-	&"pinata": ["PIÑATA", "The prize hangs up high. Three hits burst it, then someone has to catch it."],
-	&"lifts": ["MOVING LEDGES", "Ride the lift between the low ground and the high ledges."],
-	&"glass": ["CRACKING GLASS", "These temporary shortcuts crack underfoot, then grow back."],
-	&"pods": ["LAUNCH PADS", "Jump on the yellow plate for a high launch. Keep your air jump."],
-	&"doors": ["WARP DOORS", "Press Down on a purple door to cross. Walk clear before reusing."],
-	&"spikes": ["TIMED SPIKES", "Gold warns of rising spikes. Jump or dash past while they are up."],
-	&"rockfall": ["FALLING ROCK", "Rock that's shot loose shakes, then drops on whoever is below."],
-	&"still": ["STILL SCENERY", "Freeze everything behind the fight. Ledges you can ride keep moving."],
-	&"light": ["TIME OF DAY", "Mix keeps most maps in daylight. Or pin every map to day or night."],
-	&"music_volume": ["MUSIC", "How loud the songs play."],
-	&"effects_volume": ["EFFECTS", "How loud shots, hits and menus sound."],
-	&"rumble": ["RUMBLE", "How hard controllers shake. Yours shakes as you change it."],
+	&"ammo": ["STARTING AMMO", "SHOTS YOU START WITH, AND THE MOST YOU CAN CARRY", Icon.BOLT],
+	&"start_form": ["STARTING SUIT", "EVERYONE GETS THE SAME ONE. RANDOM PICKS A NEW ONE FOR EACH MAP", Icon.MASK],
+	&"warm_up": ["WARM UP", "THE FIRST ROUNDS ARE EASY: ONE BIG SHOT PER PRESS", Icon.FLAME],
+	&"start_shield": ["STARTING SHIELD", "EVERYONE SURVIVES THE FIRST HIT", Icon.SHIELD],
+	&"respawn": ["RESPAWN TIME", "HOW LONG YOU'RE OUT. OFF: UNTIL THE NEXT MAP", Icon.AGAIN],
+	&"seconds": ["MAP TIME", "HOW LONG A TIMED MAP LASTS", Icon.CLOCK],
+	&"flow": ["DASH FEEL", "GLIDE SLIDES ON A LITTLE AFTER A DASH. CLASSIC STOPS DEAD", Icon.DASH],
+	&"climb": ["WALL GRIP", "HOLD TOWARD A WALL TO CLIMB IT", Icon.GRIP],
+	&"fists": ["FISTS", "OUT OF SHOTS? TAP FIRE TO THROW YOUR GUN, HOLD IT TO PUNCH", Icon.FIST],
+	&"boots": ["BOOTS", "PRESS DOWN IN THE AIR TO LAND ON SOMEONE'S HEAD", Icon.BOOT],
+	&"hop_home": ["HOP HOME", "KNOCKED OUT? HOP YOUR HEAD TO YOUR TEAMMATE TO GET BACK IN", Icon.HOP],
+	&"bro_fu": ["THE BRO-FU", "TWO AGAINST TWO: BOTH ARMS UP, AND A BEAM JOINS YOU AND YOUR TEAMMATE", Icon.ARM],
+	&"cache_amount": ["SHOTS PER CRATE", "HOW MANY SHOTS ONE BLUE CRATE GIVES", Icon.CRATE],
+	&"cache_delay": ["CRATE REFILL", "HOW LONG AN EMPTY CRATE TAKES TO FILL UP", Icon.AGAIN],
+	&"special_delay": ["PRIZE REFILL", "HOW LONG THE GONG TAKES TO BRING THE NEXT PRIZE", Icon.GONG],
+	&"shield": ["PRIZE SHIELD", "ONE SHIELD PER MAP, ON THE FIRST SUIT OR ON ITS OWN", Icon.SHIELD],
+	&"first": ["FIRST PRIZE", "WHAT THE GONG OFFERS FIRST", Icon.TROPHY],
+	&"duration": ["TWIST TIME", "HOW LONG A TWIST LASTS", Icon.CLOCK],
+	&"heads_up": ["HEADS UP", "A SECOND'S WARNING BEFORE A TWIST STARTS OR ENDS", Icon.ALERT],
+	&"pinata": ["PIÑATA", "THE PRIZE HANGS UP HIGH. THREE HITS BURST IT, THEN CATCH IT", Icon.PINATA],
+	&"wide": ["MAP SIZE", "WIDE HAS ROOM FOR FOUR. COMPACT IS SMALLER AND CLOSER IN", Icon.EXPAND],
+	&"lifts": ["LIFTS", "LEDGES THAT CARRY YOU UP AND DOWN", Icon.LIFT],
+	&"glass": ["GLASS BRIDGES", "THEY CRACK UNDERFOOT AND GROW BACK", Icon.GLASS],
+	&"pods": ["LAUNCH PADS", "JUMP ON THE YELLOW PLATE TO FLY ACROSS THE MAP", Icon.PADS],
+	&"doors": ["DOORS", "PRESS DOWN ON A PURPLE DOOR TO COME OUT OF THE OTHER", Icon.DOOR],
+	&"spikes": ["SPIKES", "GOLD LIGHTS WARN YOU A SECOND BEFORE THEY RISE", Icon.SPIKES],
+	&"rockfall": ["FALLING ROCK", "ROCK THAT'S SHOT LOOSE DROPS ON WHOEVER IS BELOW", Icon.FALL],
+	&"light": ["TIME OF DAY", "MIX IS MOSTLY DAYLIGHT", Icon.SUN],
+	&"dynamic_camera": ["DYNAMIC CAMERA", "FOLLOWS THE FIGHT. OFF: THE PICTURE NEVER MOVES", Icon.CAMERA],
+	&"still": ["STILL SCENERY", "NOTHING MOVES BEHIND THE FIGHT. LIFTS STILL DO", Icon.PAUSE],
+	&"music_volume": ["MUSIC", Icon.NOTE + " " + Icon.NOTE, Icon.NOTE],
+	&"effects_volume": ["EFFECTS", "PEW! PEW!", Icon.SOUND],
+	&"rumble": ["RUMBLE", "CONTROLLERS SHAKE. YOURS SHOWS YOU HOW HARD", Icon.PAD],
 }
 const SUIT_HINTS := [
-	"Pick which suits can appear at the special. Starting suits are separate.",
-	"Return a disc to cut your cooldown. The return can hit too.",
-	"An expanding pulse covers more space as it travels.",
-	"A looping comet erupts in a wide burst.",
-	"Blink forward in steps. Gaps between blinks are safe.",
-	"Send a zigzag pulse along your line of aim.",
-	"Skip a shot off the ground to reach a rival from below.",
-	"Circle your fighter once, then fly out along your aim.",
-	"Mark the spot. The pulse goes off after a short delay.",
+	"WHICH SUITS THE GONG CAN GIVE. THE STARTING SUIT IS SET UNDER MATCH",
+	"A SAW THAT COMES BACK. CATCH IT TO SHOOT AGAIN SOONER",
+	"A WAVE THAT GROWS AS IT FLIES",
+	"A LOOPING COMET THAT BURSTS WIDE",
+	"JUMPS AHEAD IN STEPS. THE GAPS ARE SAFE",
+	"ZIGZAGS ALONG YOUR AIM",
+	"BOUNCES OFF THE GROUND",
+	"CIRCLES YOU ONCE, THEN FLIES WHERE YOU AIM",
+	"A BOMB THAT GOES OFF A MOMENT LATER",
 ]
+# What each twist does. One without a line here falls back on the rules' own words.
+const TWIST_HINTS := {
+	Rules.World.NORMAL: "WHICH TWISTS THE GONG CAN GIVE. ONE CHANGES THE RULES FOR EVERYONE",
+	Rules.World.FLOAT: "JUMP HIGH, FALL SLOWLY", Rules.World.HEAVY: "EVERYONE FALLS FAST",
+	Rules.World.FLIP: "EVERYONE FALLS UP", Rules.World.RUSH: "EVERYONE RUNS FASTER",
+	Rules.World.SLOW: "SHOTS FLY AT HALF SPEED", Rules.World.SWING: "THE WHOLE CANYON TURNS",
+}
+# One per action, in the order of the bindings.
+const ACTION_ICONS := [Icon.BACK, Icon.NEXT, Icon.UP, Icon.DOWN, Icon.BOLT, Icon.DASH, Icon.ARM]
 const PAD_KEYS := {
 	JOY_BUTTON_DPAD_LEFT: KEY_LEFT, JOY_BUTTON_DPAD_RIGHT: KEY_RIGHT,
 	JOY_BUTTON_DPAD_UP: KEY_UP, JOY_BUTTON_DPAD_DOWN: KEY_DOWN,
@@ -117,19 +141,35 @@ func _init(current: Rules, current_layouts: Array[Bindings], opener: int, contro
 
 static func seat_rect() -> Rect2:
 	# The player picker above the action labels; each half steps one way.
-	return Rect2(150, 178, 204, 32)
+	return Rect2(168, 101, 130, 44)
 
 
 static func tab_rect(i: int) -> Rect2:
-	return Rect2(150 + i * 142, 128, 138, 36)
-
-
-static func row_rect(i: int) -> Rect2:
-	return Rect2(150, 180 + i * 33, 604, 30)
+	return Rect2(138 + i * 79, 36, 88, 48)
 
 
 static func cell_rect(row: int, cell: int) -> Rect2:
-	return Rect2(CELL_X[cell], 216 + row * 44, CELL_W, 36)
+	return Rect2(CELL_X[cell], 151 + row * 44, CELL_W, 40)
+
+
+# The rows of a short page stand further apart.
+func row_rect(i: int) -> Rect2:
+	var pitch := clampf(TALL / count(), 36.0, 52.0)
+	return Rect2(157, TOP + i * pitch, 630, pitch - 4.0)
+
+
+# How many cells a row's value is drawn with, or 0 if it's words.
+func cells(row: int) -> int:
+	if page in [Page.FORMS, Page.WORLDS, Page.CONTROLS]:
+		return 0
+	var key: StringName = ROWS[page][row]
+	return Rules.OPTIONS[key].back() if page == Page.SOUND or key in [&"ammo", &"cache_amount"] else 0
+
+
+# The number of the cell at a point in a row, or 0.
+func cell_at(row: int, x: float) -> int:
+	var number := floori((x - NEXT_X) / STEP + cells(row) * 0.5) + 1
+	return number if number >= 1 and number <= cells(row) else 0
 
 
 static func side_of(cell: int) -> int:
@@ -146,20 +186,33 @@ func count() -> int:
 	if page == Page.WORLDS:
 		return Rules.WORLD_NAMES.size()
 	if page == Page.CONTROLS:
-		return Bindings.NAMES.size()
+		# The Bro-Fu's button is the last one, and there's nothing for it to do while the rule is off.
+		return Bindings.NAMES.size() - int(not draft.bro_fu)
 	return ROWS[page].size()
 
 
 func label(row: int) -> String:
 	if page == Page.FORMS:
-		return Powers.HEROES[row] if row else "SUIT POOL"
+		return Powers.HEROES[row] if row else "ALL SUITS"
 	if page == Page.WORLDS:
-		return Rules.WORLD_NAMES[row] if row else "WORLD POOL"
+		return Rules.WORLD_NAMES[row] if row else "ALL TWISTS"
 	if page == Page.CONTROLS:
 		# These two do more under some house rules.
-		var extra := " / DIVE" if row == 3 and draft.boots else " / PUNCH" if row == 4 and draft.fists else ""
-		return Bindings.NAMES[row] + extra
+		var extra := " " + Icon.BOOT if row == 3 and draft.boots else " " + Icon.FIST if row == 4 and draft.fists else ""
+		return Bindings.NAMES[row].trim_prefix("MOVE ") + extra
 	return LABELS[ROWS[page][row]][0]
+
+
+# The sign in front of a row.
+func icon(row: int) -> String:
+	if page == Page.FORMS:
+		return Icon.POWERS[row] if row else Icon.GONG
+	if page == Page.WORLDS:
+		return Icon.world(row) if row else Icon.GONG
+	if page == Page.CONTROLS:
+		return ACTION_ICONS[row]
+	var key: StringName = ROWS[page][row]
+	return Icon.MOON if key == &"light" and draft.light == Rules.Light.NIGHT else LABELS[key][2]
 
 
 func binding(row: int, cell: int) -> int:
@@ -170,26 +223,32 @@ func hint() -> String:
 	if page == Page.CONTROLS:
 		return _controls_hint()
 	if reset_armed:
-		return "Press reset again for defaults. Any other command keeps your edits."
-	if page == Page.MATCH:
+		return "PRESS AGAIN TO RESET THE SOUND" if locked else "PRESS AGAIN TO RESET EVERY RULE"
+	if page in [Page.MATCH, Page.MOVES]:
 		var key: StringName = ROWS[page][index]
 		if key == &"warm_up" and not draft.start_form:
-			return "No effect with TEMP. It always fires a single shot."
+			return "NO DIFFERENCE WITH TEMP: IT ONLY EVER FIRES ONE SHOT"
 		if key == &"climb" and not draft.climb:
-			return "You can still jump off striped walls."
+			return "OFF: YOU CAN STILL JUMP OFF STRIPED WALLS"
 		if key == &"hop_home" and draft.return_delay(draft.mode):
-			return "Only in 2v2 without respawns. Here everyone comes back on their own."
-		if key in [&"respawn", &"seconds"] and draft.mode == Rules.Mode.LAST:
-			return "No returns or timer in Last Man. Set these for Slayer or objectives."
-		if key == &"respawn" and draft.mode >= Rules.Mode.DESK:
-			return "Auto gives 2s returns here and turns returns off in Slayer."
+			return "NOT NEEDED IN THIS GAME: EVERYONE COMES BACK ON THEIR OWN"
+		if key == &"respawn" and draft.mode == Rules.Mode.LAST:
+			return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
+		if key == &"seconds" and draft.mode == Rules.Mode.LAST:
+			return "FOR THE OTHER GAMES. LAST MAN STANDING HAS NO CLOCK"
+		if key == &"respawn" and draft.mode >= Rules.Mode.DESK and not draft.respawn:
+			return "2 SECONDS HERE, BUT IN SLAYER YOU STAY OUT"
 		if key == &"seconds" and not draft.return_delay(draft.mode):
-			return "Slayer uses this timer only with Respawn Time on."
+			return "SLAYER ONLY HAS A CLOCK WHEN RESPAWNS ARE ON"
 	if page == Page.FORMS:
 		return SUIT_HINTS[index]
 	if page == Page.WORLDS:
-		return Rules.WORLD_HINTS[index] if index else "Choose which world effects can appear in the single special slot."
+		return twist_hint(index)
 	return LABELS[ROWS[page][index]][1]
+
+
+static func twist_hint(i: int) -> String:
+	return TWIST_HINTS.get(i, Rules.WORLD_HINTS[i].trim_suffix("."))
 
 
 func value(row: int) -> String:
@@ -206,7 +265,7 @@ func value(row: int) -> String:
 		&"start_form": return "RANDOM" if v == Rules.RANDOM_FORM else Powers.HEROES[v]
 		&"wide": return "WIDE" if v else "COMPACT"
 		&"flow": return "GLIDE" if v else "CLASSIC"
-		&"first": return ["MIX", "SUIT", "WORLD"][v]
+		&"first": return ["MIX", "SUIT", "TWIST"][v]
 		&"light": return ["MIX", "DAY", "NIGHT"][v]
 		&"respawn" when not v and draft.mode >= Rules.Mode.DESK: return "2 SEC AUTO"
 		&"ammo", &"cache_amount", &"music_volume", &"effects_volume", &"rumble" when v: return str(v)
@@ -254,7 +313,9 @@ func feed(event: InputEvent) -> Action:
 			for i: int in count():
 				if row_rect(i).has_point(point):
 					index = i
-					if point.x >= VALUE_X:
+					if cell_at(i, point.x):
+						draft.set(ROWS[page][i], cell_at(i, point.x))
+					elif point.x >= VALUE_X:
 						_adjust(-1 if point.x < NEXT_X else 1)
 					return Action.EDIT
 	if key != KEY_NONE:
@@ -442,17 +503,15 @@ func _controls_hint() -> String:
 		return message
 	if listening:
 		if side_of(column) == Bindings.Side.PAD:
-			return "Press a pad button or trigger for %s. Back or Esc cancels." % Bindings.NAMES[index]
+			return "PRESS A GAMEPAD BUTTON FOR %s. BACK OR ESC CANCELS" % Bindings.NAMES[index]
 		if clicked:
-			return "Press a key or click this slot for %s. Click off the slots or Esc cancels." % Bindings.NAMES[index]
-		return "Press a key or mouse button for %s. Esc cancels." % Bindings.NAMES[index]
+			return "PRESS A KEY FOR %s, OR CLICK THE SAME CELL. ESC CANCELS" % Bindings.NAMES[index]
+		return "PRESS A KEY OR MOUSE BUTTON FOR %s. ESC CANCELS" % Bindings.NAMES[index]
 	if editing:
-		return "A/Enter bind   X/R/Del/Bksp clear   B/Y/Esc/Space done   Start save"
+		return "PICK A CELL TO CHANGE OR CLEAR"
 	if reset_armed:
-		return "Press reset again for P%d default controls. Others keep theirs." % (seat + 1)
-	if locked:
-		return "Space/Y or click a slot to edit. Right-click clears a slot."
-	return "Left/Right picks a player. Space/Y or click a slot to edit."
+		return "PRESS AGAIN TO RESET THE CONTROLS OF PLAYER %d" % (seat + 1)
+	return "TO CHANGE A BUTTON, CLICK ITS CELL OR PRESS SPACE" + (" OR Y" if Menu.pads else "")
 
 
 func _adjust(direction: int) -> void:

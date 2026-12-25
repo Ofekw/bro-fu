@@ -12,18 +12,13 @@ const Plinth = preload("res://game/ui/plinth.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
+const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
 
 const GOALS := [
 	"BE THE LAST ONE ALIVE", "GET THE MOST KNOCKOUTS", "STAND ON THE GLOWING ROCK",
 	"RUN THROUGH THE LIT GATE", "GRAB THE GOLD AND KEEP IT",
 ]
-# What each modifier does. One without a line here falls back on the rules' own words.
-const EFFECTS := {
-	Rules.World.FLOAT: "JUMP HIGH, FALL SLOWLY", Rules.World.HEAVY: "EVERYONE FALLS FAST",
-	Rules.World.FLIP: "EVERYONE FALLS UP", Rules.World.RUSH: "EVERYONE RUNS FASTER",
-	Rules.World.SLOW: "SHOTS FLY AT HALF SPEED", Rules.World.SWING: "THE WHOLE CANYON TURNS",
-}
 # How far the arrows stand from the last block's edge.
 const ARROW := 56.0
 # The fighter says what the choice means. How big the words are, how long a line may get, and how
@@ -94,34 +89,13 @@ static func draw(on: Hud, row: Row) -> void:
 
 # What a choice means, on one line or two.
 static func meaning(page: Controls.Page, chosen: int) -> PackedStringArray:
-	var line: String
-	if page == Controls.Page.MODIFIERS:
-		line = EFFECTS.get(chosen + 1, Rules.WORLD_HINTS[chosen + 1].trim_suffix("."))
-	else:
-		line = GOALS[chosen]
-	if Type.width(line, WORDS) <= LINE:
-		return [line]
-	# It breaks where the longer half is shortest.
-	var halves := PackedStringArray()
-	var least := INF
-	var at := line.find(" ")
-	while at >= 0:
-		var parts: PackedStringArray = [line.left(at), line.substr(at + 1)]
-		var longest := maxf(Type.width(parts[0], WORDS), Type.width(parts[1], WORDS))
-		if longest < least:
-			least = longest
-			halves = parts
-		at = line.find(" ", at + 1)
-	return halves
+	return Menu.wrap(Settings.twist_hint(chosen + 1) if page == Controls.Page.MODIFIERS else GOALS[chosen], WORDS, LINE)
 
 
 # The bubble those words are in. It opens towards the middle of the screen.
 static func bubble(page: Controls.Page, chosen: int) -> Rect2:
 	var lines := meaning(page, chosen)
-	var wide := 0.0
-	for line: String in lines:
-		wide = maxf(wide, Type.width(line, WORDS))
-	var size := Vector2(wide + 46.0, lines.size() * (WORDS + 8.0) + 18.0)
+	var size := Vector2(Menu.widest(lines, WORDS) + 46.0, lines.size() * (WORDS + 8.0) + 18.0)
 	var layout := _layout(page)
 	var count := _count(page)
 	var x := Row.middle(chosen, count, layout)
@@ -143,27 +117,14 @@ static func _say(on: Hud, chosen: int, lift: float) -> void:
 	var tip := PackedVector2Array([Vector2(near, box.end.y - 24), Vector2(near - side * 26.0, box.end.y + 6), Vector2(near + side * 26.0, box.end.y - 6)])
 	if side > 0.0:
 		tip.reverse()
-	var ring := Pen.chip(box, 12.0)
-	for shape: PackedVector2Array in [tip, ring]:
-		Pen.fill(on, shape, [Color(Look.CLOUD, seen)], 3.0)
-	for shape: PackedVector2Array in [tip, ring]:
-		Pen.fill(on, shape, [Color(Look.INK, seen)])
-	var lines := meaning(on.page, chosen)
-	for i: int in lines.size():
-		Type.draw(on, lines[i], Vector2(box.get_center().x, box.position.y + 13.0 + i * (WORDS + 8.0)), WORDS, Color(Look.PAPER, seen), Type.MID)
+	Menu.speech(on, meaning(on.page, chosen), box, tip, WORDS, seen)
 
 
 # Whether a modifier can turn up, on the corner of its sign.
 static func _tick(on: Hud, block: Plinth, lit: bool) -> void:
 	var seen := smoothstep(0.7, 1.0, block.risen)
-	if seen <= 0.0:
-		return
-	var half := lerpf(16.0, 18.0, block.lift)
-	var at := block.corner()
-	var ring := Pen.chip(Rect2(at - Vector2.ONE * half, Vector2.ONE * half * 2.0), half * 0.56)
-	Pen.fill(on, ring, [Color(Look.INK, seen)], 3.0)
-	Pen.fill(on, ring, [Color(Look.GOOD if lit else Look.PLUM, seen)])
-	Type.draw(on, Icon.CHECK if lit else Icon.CROSS, at - Vector2(0, half * 0.62), half * 1.24, Color(Look.INK if lit else Look.LILAC, seen), Type.MID)
+	if seen > 0.0:
+		Menu.tick(on, lit, block.corner(), lerpf(16.0, 18.0, block.lift), seen)
 
 
 # The name under a block. The chosen one's is lit, and one that is switched off is dim.

@@ -5,6 +5,7 @@ extends Node3D
 const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
+const Demo = preload("res://game/ui/demo.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
@@ -12,11 +13,12 @@ const Physique = preload("res://game/view/crew/physique.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
+const Settings = preload("res://game/settings.gd")
 const Shape = preload("res://game/view/shape.gd")
 const Title = preload("res://game/ui/title.gd")
 const Act = Cast.Act
 
-enum View { NONE, TITLE, MODES, FIGHTERS, WORLDS, RESULTS }
+enum View { NONE, TITLE, MODES, FIGHTERS, WORLDS, RESULTS, SETTINGS }
 
 # How tall the fighter on the chosen block is, in pixels.
 const STAR := 150.0
@@ -30,6 +32,8 @@ var view := View.NONE
 var chosen := 0
 # One bit for each modifier that is on.
 var worlds := 0
+# The settings, while they are open.
+var settings: Settings
 
 var canyon := Canyon.new()
 var title := Title.new()
@@ -38,6 +42,7 @@ var modifiers := Row.new()
 var cast := Cast.new()
 var lineup := Lineup.new()
 var podium := Podium.new()
+var demo := Demo.new()
 var _bolts := Bolts.new()
 var _gold := Node3D.new()
 # What is left to make. Behind the title it is one thing a tick, so the game opens without a wait,
@@ -72,6 +77,11 @@ func _ready() -> void:
 	_chores.append(cast.hire.bind(0))
 	canyon.add_child(_bolts)
 	_chores.append(_bolts.build.bind(canyon))
+	demo.canyon = canyon
+	demo.cast = cast
+	demo.bolts = _bolts
+	canyon.add_child(demo)
+	_chores.append_array(demo.chores())
 	canyon.add_child(_gold)
 	_chores.append(func() -> void: canyon.add(_ingot(), Vector3.ZERO, canyon.rock, _gold))
 	var later: Array[Callable] = [cast.hire.bind(1), cast.hire.bind(2), cast.hire.bind(3)]
@@ -99,6 +109,7 @@ func clear() -> void:
 	for part: Node3D in [title, modes, modifiers, lineup, podium]:
 		part.set(&"up", false)
 		part.call(&"tick", 0.0, true)
+	demo.rest(0.0, true)
 	cast.clear()
 
 
@@ -109,7 +120,7 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 		cast.take(0, title.runner.position, Title.RUNNER)
 	title.up = view == View.TITLE
 	# How much of what is left this page can do without.
-	var spare := _chores.size() if title.up else _late if blocks else _last if view == View.FIGHTERS else 0
+	var spare := _chores.size() if title.up else _late if blocks or view == View.SETTINGS else _last if view == View.FIGHTERS else 0
 	while _chores:
 		prepare()
 		if _chores.size() <= spare:
@@ -137,7 +148,7 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 		if view == View.MODES:
 			_act_mode(spot, dt)
 		else:
-			_act_world(spot, dt)
+			_act_world(chosen + 1, spot, STAR, CEILING, 1.0, dt)
 			if chosen + 1 == Rules.World.SWING:
 				chase.x += sin(_since * 1.7) * 3.0
 	else:
@@ -146,7 +157,19 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 			chase = Vector2((lineup.place() - 1.5) * 0.35, 0)
 		elif podium.up:
 			chase = podium.lean()
+	_bolts.left = Demo.PANEL if view == View.SETTINGS else -Bolts.REACH
+	if view == View.SETTINGS:
+		demo.tick(dt, still, settings)
+		_place = demo.place
+		_since = demo.since
+		if demo.twist:
+			_act_world(demo.twist, Demo.HOME, Demo.SMALL, Demo.CEILING, -1.0, dt)
+		if demo.twist == Rules.World.SWING:
+			chase.x += sin(_since * 1.7) * 3.0
+	else:
+		demo.rest(dt, still)
 	cast.tick(dt, still)
+	demo.follow()
 	if blocks and _gold.visible:
 		# It lies across both hands.
 		var star := cast.hire(0).model
@@ -188,13 +211,13 @@ func _act_mode(spot: Vector3, dt: float) -> void:
 			cast.ask(0, _place, spot, STAR, Act.WIN)
 
 
-# What the fighter does on each modifier's block.
-func _act_world(spot: Vector3, dt: float) -> void:
-	match chosen + 1:
+# What each modifier does to a fighter this many pixels tall. "ceiling" is where one who falls up lands.
+func _act_world(kind: int, spot: Vector3, tall: float, ceiling: float, side: float, dt: float) -> void:
+	match kind:
 		Rules.World.FLOAT:
-			_hop(spot, 2.5, 1.9, 2.1)
+			_hop(spot, tall, side, 2.5, 1.9, 2.1)
 		Rules.World.HEAVY:
-			_hop(spot, 1.2, 0.34, 1.0)
+			_hop(spot, tall, side, 1.2, 0.34, 1.0)
 			var landed := 0.3 + 0.34
 			var beat := fposmod(_since, 1.2)
 			if beat >= landed and beat - dt < landed:
@@ -203,21 +226,21 @@ func _act_world(spot: Vector3, dt: float) -> void:
 			# It stands, falls up on to its head, stands there and comes back.
 			var beat := fposmod(_since, 3.0)
 			var way := smoothstep(0.7, 1.05, beat) - smoothstep(2.2, 2.55, beat)
-			var half := STAR / Cast.PIXELS * 0.5
-			var middle := lerpf(spot.y + half, CEILING - half, way)
+			var half := tall / Cast.PIXELS * 0.5
+			var middle := lerpf(spot.y + half, ceiling - half, way)
 			var down := -1.0 if way > 0.4 else 1.0
-			var star := cast.ask(0, _place, Vector3(spot.x, middle - half * down, spot.z), STAR, Act.IDLE if way in [0.0, 1.0] else Act.FALL)
+			var star := cast.ask(0, _place, Vector3(spot.x, middle - half * down, spot.z), tall, Act.IDLE if way in [0.0, 1.0] else Act.FALL, side)
 			star.down = down
 		Rules.World.RUSH:
-			cast.ask(0, _place, spot, STAR, Act.RUN).tempo = 1.45
+			cast.ask(0, _place, spot, tall, Act.RUN, side).tempo = 1.45
 		Rules.World.SLOW:
-			cast.ask(0, _place, spot, STAR, Act.RUN).tempo = 0.3
+			cast.ask(0, _place, spot, tall, Act.RUN, side).tempo = 0.3
 		_:
-			cast.ask(0, _place, spot, STAR)
+			cast.ask(0, _place, spot, tall, Act.IDLE, side)
 
 
 # Hops on the spot every so often, "aloft" seconds at a time and that many units high.
-func _hop(spot: Vector3, every: float, aloft: float, high: float) -> void:
+func _hop(spot: Vector3, tall: float, side: float, every: float, aloft: float, high: float) -> void:
 	var share := (fposmod(_since, every) - 0.3) / aloft
 	var act := Act.IDLE
 	if share > 0.0 and share < 1.0:
@@ -225,7 +248,7 @@ func _hop(spot: Vector3, every: float, aloft: float, high: float) -> void:
 		act = Act.LEAP if share < 0.5 else Act.FALL
 	elif share >= 1.0 and share * aloft < aloft + 0.16:
 		act = Act.LAND
-	cast.ask(0, _place, spot, STAR, act)
+	cast.ask(0, _place, spot, tall, act, side)
 
 
 # A bar of gold.

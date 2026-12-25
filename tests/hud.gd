@@ -1289,14 +1289,14 @@ func _painted(image: Image, box: Rect2i, color: Color, slack := 0) -> int:
 	return count
 
 
-# New rules keep coming, and every page of them has to fit in its panel, which ends at y 542.
+# New rules keep coming, and every page of them has to fit in its panel.
 func _house_pages() -> void:
 	_fresh_game()
 	_key(KEY_O)
 	for page: int in Settings.Page.CONTROLS:
 		game.settings.page = page as Settings.Page
-		var last := Settings.row_rect(game.settings.count() - 1)
-		if last.end.y > 542:
+		var last := game.settings.row_rect(game.settings.count() - 1)
+		if last.end.y > Settings.TOP + Settings.TALL:
 			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
 
 

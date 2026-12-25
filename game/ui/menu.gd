@@ -146,6 +146,59 @@ static func plate(on: CanvasItem, label: String, box: Rect2, size: float, lit :=
 	Type.draw(on, label, Vector2(box.get_center().x, box.get_center().y - size * 0.5), size, Look.INK if lit else Look.PAPER, Type.MID)
 
 
+# Whether something is switched on: a chip with a check mark or a cross.
+static func tick(on: CanvasItem, lit: bool, at: Vector2, half: float, seen := 1.0) -> void:
+	mark(on, Icon.CHECK if lit else Icon.CROSS, Look.GOOD if lit else Look.PLUM, Look.INK if lit else Look.LILAC, at, half, seen)
+
+
+# A sign on a chip of its own. "at" is its middle and "half" is half its size.
+static func mark(on: CanvasItem, icon: String, body: Color, ink: Color, at: Vector2, half: float, seen := 1.0) -> void:
+	var ring := Pen.chip(Rect2(at - Vector2.ONE * half, Vector2.ONE * half * 2.0), half * 0.56)
+	Pen.fill(on, ring, [Color(Look.INK, seen)], 3.0)
+	Pen.fill(on, ring, [Color(body, seen)])
+	Type.draw(on, icon, at - Vector2(0, half * 0.62), half * 1.24, Color(ink, seen), Type.MID)
+
+
+# What a fighter says, in a bubble. "tip" is the corner of it that points at the fighter.
+static func speech(on: CanvasItem, lines: PackedStringArray, box: Rect2, tip: PackedVector2Array, size: float, seen := 1.0) -> void:
+	var ring := Pen.chip(box, 12.0)
+	for shape: PackedVector2Array in [tip, ring]:
+		Pen.fill(on, shape, [Color(Look.CLOUD, seen)], 3.0)
+	for shape: PackedVector2Array in [tip, ring]:
+		Pen.fill(on, shape, [Color(Look.INK, seen)])
+	for i: int in lines.size():
+		Type.draw(on, lines[i], Vector2(box.get_center().x, box.position.y + 13.0 + i * (size + 8.0)), size, Color(Look.PAPER, seen), Type.MID)
+
+
+# Breaks a line into as few as fit, all about as long as each other.
+static func wrap(line: String, size: float, wide: float) -> PackedStringArray:
+	var lines := _break(line, size, wide)
+	var tighter := _break(line, size, widest(lines, size) - 0.1)
+	while tighter.size() == lines.size() and widest(tighter, size) < widest(lines, size):
+		lines = tighter
+		tighter = _break(line, size, widest(lines, size) - 0.1)
+	return lines
+
+
+# How long the longest of these lines is.
+static func widest(lines: PackedStringArray, size: float) -> float:
+	var wide := 0.0
+	for line: String in lines:
+		wide = maxf(wide, Type.width(line, size))
+	return wide
+
+
+static func _break(line: String, size: float, wide: float) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for word: String in line.split(" "):
+		var longer := lines[-1] + " " + word if lines else word
+		if lines and Type.width(longer, size) <= wide:
+			lines[-1] = longer
+		else:
+			lines.append(word)
+	return lines
+
+
 # An icon that is a button on its own. "at" is its middle.
 static func badge(on: CanvasItem, icon: String, at: Vector2, size: float, over := false) -> void:
 	if over:

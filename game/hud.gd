@@ -8,6 +8,7 @@ const Settings = preload("res://game/settings.gd")
 const Bindings = preload("res://game/bindings.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const OptionsPage = preload("res://game/ui/pages/options.gd")
 const Type = preload("res://game/ui/type.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
@@ -29,8 +30,6 @@ const COMMON := {
 # Letters per cell in the controls guide, and in its wider MOVE column.
 const GUIDE_WIDTH := 10
 const MOVE_WIDTH := 12
-# Letters per binding cell on the controls page.
-const CELL_LETTERS := 11
 const KEYPAD := {
 	KEY_TAB: BROWSE,
 	KEY_F: Rect2(124, 492, 288, 104), KEY_C: Rect2(424, 434, 432, 44),
@@ -155,7 +154,7 @@ func _draw() -> void:
 		_guide()
 		return
 	if settings:
-		_house_rules()
+		OptionsPage.draw(self, settings, controls.pointer, notice, time, _staged())
 		return
 	if series:
 		if series.phase != Series.Phase.DONE:
@@ -168,6 +167,11 @@ func _draw() -> void:
 		_setup()
 	if series and not paused and notice:
 		_notice()
+
+
+# Whether a fighter stands beside the settings and acts them out.
+func _staged() -> bool:
+	return false
 
 
 func _notice() -> void:
@@ -201,13 +205,6 @@ func _face(rect: Rect2, face: Color) -> void:
 	var depth := 8 if rect.size.y > 80 else 4
 	box(rect.position.x, rect.position.y, rect.size.x, rect.size.y - depth, top)
 	box(rect.position.x, rect.position.y, rect.size.x, 2, PAPER if hover else top.lightened(0.24))
-
-
-func _keycap(rect: Rect2, label: String, face := STEEL, size := 2) -> void:
-	_face(rect, face)
-	var ink := INK if face.get_luminance() > 0.35 else PAPER
-	var center := rect.get_center()
-	text(label, center.x, center.y - 3.5 * size - 1, size, ink, MID)
 
 
 func _dpad(at: Vector2, direction: String) -> void:
@@ -283,163 +280,10 @@ func _action(rect: Rect2, label: String, pad: String, key: String, face := STEEL
 	_binding(center + Vector2(0, 25 if rect.size.y > 120 else 16), pad, key)
 
 
-func _house_rules() -> void:
-	var draft := settings.draft
-	box(0, 0, 1280, 720, Color("0608178a"))
-	_machine(40)
-	box(124, 60, 1032, 60, SOCKET)
-	text("PAUSED" if settings.locked else "HOUSE RULES", 150, 73, 5, PAPER)
-	text("RULES LOCKED" if settings.locked else "CURRENT MODE", 660, 72, 2, MUTED, MID)
-	text(Series.MODE_NAMES[draft.mode], 660, 95, 2, GOLD, MID)
-	text("%s/LB  <    >  TAB/RB" % _k(KEY_Q), 1128, 84, 2, MUTED, RIGHT)
-	for i: int in Settings.TABS.size():
-		var tab := Settings.tab_rect(i)
-		if settings.locked and i not in Settings.LIVE:
-			box(tab.position.x, tab.position.y, tab.size.x, tab.size.y - 4, SOCKET)
-			text(Settings.TABS[i], tab.get_center().x, tab.position.y + 11, 2, STEEL, MID)
-		else:
-			_keycap(tab, Settings.TABS[i], MINT if i == settings.page else STEEL)
-	box(124, 172, 1032, 370, SOCKET)
-	var controls_page := settings.page == Settings.Page.CONTROLS
-	if controls_page:
-		_binding_table()
-	else:
-		for i: int in settings.count():
-			var row := Settings.row_rect(i)
-			var y := row.position.y
-			var line := row.get_center().y - 7
-			var selected := i == settings.index
-			var over := row.has_point(controls.pointer)
-			var ink := INK if selected else PAPER
-			if selected or over:
-				draw_rect(row, GOLD if selected else STEEL)
-			else:
-				box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
-			var arrow := ink if selected or over else RIM
-			text("<", 514, line, 2, arrow)
-			text(">", 721, line, 2, arrow)
-			text(settings.label(i), 174, line, 2, ink)
-			if i == 0 and settings.page in [Settings.Page.MATCH, Settings.Page.SUPPLY]:
-				var loadout := settings.page == Settings.Page.MATCH
-				var amount := draft.ammo if loadout else draft.cache_amount
-				_cell_preview(Vector2(624, row.get_center().y), amount, MINT if loadout else CRATE)
-			else:
-				var value := settings.value(i)
-				text(value, 624, line, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
-		_ticket_preview(draft)
-	var hint := settings.hint().to_upper() if notice.is_empty() else notice
-	var alert := settings.reset_armed or settings.listening
-	text(hint, 640, 568, 2, GOLD if alert else MINT if notice.is_empty() else ROSE, MID)
-	var instructions := "ARROWS / D-PAD  EDIT"
-	if controls_page:
-		instructions = "ARROWS  PICK SLOT" if settings.editing else "SPACE / Y  EDIT"
-	text(instructions, 150, 625, 2, PAPER)
-	var editing := controls_page and settings.editing
-	var reset := "CLEAR" if editing else "AGAIN" if settings.reset_armed else "RESET"
-	_action(Settings.RESET, reset, "X", _k(KEY_R), GOLD if settings.reset_armed else STEEL)
-	_action(Settings.CANCEL, "DONE" if editing else "CANCEL", "B", "ESC")
-	_action(Settings.SAVE, "BIND" if editing else "SAVE", "A", "ENTER", GOLD)
-
-
-func _binding_table() -> void:
-	var desk := (Settings.cell_rect(0, 0).position.x + Settings.cell_rect(0, 2).end.x) * 0.5
-	var pad := (Settings.cell_rect(0, 3).position.x + Settings.cell_rect(0, 4).end.x) * 0.5
-	var picker := Settings.seat_rect()
-	var over := picker.has_point(controls.pointer) and not settings.locked
-	box(picker.position.x, picker.position.y, picker.size.x, picker.size.y, STEEL if over else INK)
-	var arrows := RIM if settings.locked else PAPER
-	text("<", picker.position.x + 14, picker.position.y + 9, 2, arrows)
-	text(">", picker.end.x - 22, picker.position.y + 9, 2, arrows)
-	text("P%d CONTROLS" % (settings.seat + 1), picker.get_center().x, picker.position.y + 9, 2, PAINT[settings.seat], MID)
-	text("KEYS + MOUSE", desk, 190, 2, MUTED, MID)
-	text("GAMEPAD", pad, 190, 2, MUTED, MID)
-	for row: int in settings.count():
-		var y := Settings.cell_rect(row, 0).position.y
-		var selected := row == settings.index
-		text(settings.label(row), 174, y + 11, 2, GOLD if selected else PAPER)
-		for cell: int in Settings.COLUMNS:
-			var rect := Settings.cell_rect(row, cell)
-			var input := settings.binding(row, cell)
-			var active := settings.editing and selected and cell == settings.column
-			var face := INK
-			if active and settings.listening:
-				face = ROSE if int(time * 4) % 2 else GOLD
-			elif active:
-				face = GOLD
-			elif rect.has_point(controls.pointer):
-				face = STEEL
-			draw_rect(rect, face)
-			var label := Bindings.fit(Bindings.describe(Settings.side_of(cell), input), CELL_LETTERS)
-			if active and settings.listening:
-				label = "PRESS..."
-			var ink := INK if active else MUTED if input == Bindings.NONE else MINT
-			text(label, rect.get_center().x, y + 11, 2, ink, MID)
-	text("LEFT STICK MOVES. RIGHT STICK OR MOUSE AIMS. MENU KEYS STAY FIXED.", 640, 500, 2, MUTED, MID)
-
-
 func _cell_preview(center: Vector2, count: int, color: Color) -> void:
 	var w := cell_span(count)
 	plate(center.x - w * 0.5 - 10, center.y - 14, w + 20, 28, INK, 4)
 	cells(center - Vector2(w * 0.5, 0), count, count, color)
-
-
-func _ticket_preview(draft: Rules) -> void:
-	box(782, 178, 354, 18, INK)
-	plate(792, 183, 334, 343, STOCK, 14)
-	box(792, 183, 334, 5, Color("c59a75"))
-	for i: int in 20:
-		box(803 + i * 16, 400, 9, 2, Color("bc9175"))
-		box(804 + i * 16, 520, 8, 6, SOCKET)
-	box(808, 201, 302, 152, INK)
-	var t := 0.0 if draft.still else time
-	var stock := draft.shield or draft.forms != 0 or draft.worlds != 0
-	if settings.page == Settings.Page.SUPPLY:
-		var center := Vector2(959, 277)
-		var charge := 1.0 if draft.still else minf(1, fmod(t, 3.0) * 0.55)
-		PunchClock.paint(self, center, GOLD if stock else MUTED, charge if stock else 0.0, t, 6)
-		if stock:
-			kite(center, 15, GOLD)
-			kite(center, 9, PAPER)
-		text("SPECIAL" if stock else "NO SPECIAL", 959, 367, 3, INK, MID)
-		var amount := mini(draft.cache_amount, draft.ammo)
-		for side: int in [-1, 1]:
-			_cell_preview(Vector2(959 + side * 60, 424), amount, CRATE)
-		text("CACHE REFILL  %dS" % draft.cache_delay, 959, 450, 2, INK, MID)
-	else:
-		var preview := settings.page == Settings.Page.FORMS and settings.index > 0
-		var suit := settings.index if preview else draft.start_form
-		if suit == Rules.RANDOM_FORM:
-			suit = 1 + int(t * 0.4) % Powers.FAMILIES
-		var inverted := settings.page == Settings.Page.WORLDS and settings.index == Rules.World.FLIP
-		var direction := -1 if inverted else 1
-		var pose := Pose.IDLE if draft.still or int(t * 2) % 5 else Pose.CAST
-		if settings.page == Settings.Page.MATCH:
-			var row: StringName = Settings.ROWS[Settings.Page.MATCH][settings.index]
-			if row == &"flow" and draft.flow:
-				pose = Pose.SLIDE
-			elif row == &"climb" and draft.climb:
-				pose = Pose.CLING
-				box(995, 219, 8, 122, RIM)
-				for i: int in 6:
-					box(995, 225 + i * 19, 8, 5, MUTED)
-		halo(Vector2(959, 288), 124, Color(MINT, 0.20))
-		worker(Vector2(959, 214 if inverted else 340), 0, suit, direction, pose, 6 * direction)
-		if settings.page == Settings.Page.WORLDS and settings.index:
-			_world_icon(Vector2(1072, 238), settings.index, 36.0)
-			text(Rules.WORLD_NAMES[settings.index], 959, 367, 3, INK, MID)
-		else:
-			if suit:
-				emblem(suit, Vector2(1072, 238), FAMILY_INK[suit], 2)
-			text(Powers.HEROES[suit], 959, 367, 3, INK, MID)
-		_cell_preview(Vector2(959, 424), draft.ammo, MINT)
-		if draft.start_shield:
-			plate(1041, 410, 28, 28, INK, 4)
-			shield_badge(Vector2(1055, 424), GOLD)
-		text("START SHIELDED" if draft.start_shield else "ONE HIT KO", 959, 450, 2, INK, MID)
-	box(808, 478, 302, 30, INK)
-	var back := draft.return_delay(draft.mode)
-	var limits := "%dS MAPS / %dS RETURN" % [draft.seconds, back] if back else "NO RESPAWNS"
-	text(limits, 959, 486, 2, MINT, MID)
 
 
 func _logo() -> void:

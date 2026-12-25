@@ -12,6 +12,8 @@ const REACH := 26.0
 # The size of a letter unit: a bar is a hyphen.
 const UNIT := 0.03
 
+# A shot is gone once it's this far to the left: behind the panel, where there is one.
+var left := -REACH
 var _next := 0
 
 
@@ -38,19 +40,19 @@ func build(canyon: Canyon) -> void:
 
 
 # Sends the next one off. "side" is 1 to the right and -1 to the left.
-func fire(at: Vector3, side: float) -> void:
+func fire(at: Vector3, side: float, size := 1.0) -> void:
 	var bolt: Node3D = get_child(_next)
 	_next = (_next + 1) % MANY
-	bolt.position = at + Vector3(side * 0.9, 0, 0)
+	bolt.position = at + Vector3(side * 0.9 * size, 0, 0)
 	# Bars lean the way they fly.
-	bolt.scale.x = side
+	bolt.scale = Vector3(side, 1, 1) * size
 	bolt.visible = true
 
 
 func tick(dt: float) -> void:
 	for bolt: Node3D in get_children():
-		bolt.position.x += bolt.scale.x * SPEED * dt
-		if absf(bolt.position.x) > REACH:
+		bolt.position.x += signf(bolt.scale.x) * SPEED * dt
+		if bolt.position.x > REACH or bolt.position.x < left:
 			bolt.visible = false
 
 
