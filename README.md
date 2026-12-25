@@ -2,7 +2,7 @@
 
 Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP arena shooter for Windows x64 and the web, built with Godot 4.8 and typed GDScript. The art, synth sounds, heroes and arenas are original and generated in the game. Expect exaggerated blood and flying robot parts.
 
-**Five shots each. One clean hit knocks you out.** Every map hands everyone the same random superhero gun. Aim independently of movement. Run off either edge or drop out of the bottom and come back on the opposite side. Shots wrap too, and they punch holes in the rock. Two blue caches supply ammo. One roaming gong swaps your gun, changes the rules for the whole arena or turns the canyon round for a few seconds.
+**Five shots each. One clean hit knocks you out.** Every map hands everyone the same random superhero gun. Aim independently of movement. Run off either edge or drop out of the bottom and come back on the opposite side. Shots wrap too, and they punch holes in the rock. Two blue caches supply ammo. Knocked out in a team match? Hop back to your teammate as a head, and you're in the fight again. One roaming gong swaps your gun, changes the rules for the whole arena or turns the canyon round for a few seconds.
 
 ## Jump in
 
@@ -53,11 +53,11 @@ The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game c
 
 **Match** sets starting ammo (1-9 cells, also your cap), starting suit, Warm Up, starting shield, Glide or Classic dash, wall grip, three extra moves, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. By default that's a new random suit each map and no shield, and everyone's gun goes off once in the countdown to show what it does. **Warm Up**, on by default, opens every match with guns that fire one big shot per press: until a side is halfway to winning in Last Man Standing, and for the first half of the maps in every other mode. After that, anything can turn up.
 
-**Extra moves**, all off by default:
+**Extra moves:**
 
-- **Fists:** With no shots left, tap **Shoot** to throw your empty gun, or hold it for a punch.
-- **Boots:** Press **Drop** in the air to land boots first on someone's head.
-- **Hop Home:** Get knocked out while your teammate is still up and your head pops off, once a round. Hop it back to them within six seconds and you're in the fight again. **Left** and **Right** hop. Hold **Jump** until the ring around your teammate is full, then let go to fly straight to them. It takes two teams and no respawns.
+- **Fists**, off by default: With no shots left, tap **Shoot** to throw your empty gun, or hold it for a punch.
+- **Boots**, off by default: Press **Drop** in the air to land boots first on someone's head.
+- **Hop Home**, on by default: In team matches without respawns, a knockout isn't the end. [Make It Count](#make-it-count) explains how to get back in.
 
 **Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Heads Up**, on by default, warns everyone one second before a world prize hits, and again before it wears off. **Piñata**, off by default, hangs the prize up high. Three hits with a shot or a dash burst it, and each of them gives you a shot. Then the prize is flying, and whoever catches it keeps it. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off, and leave Prize Shield off, for a caches-only match.
 
@@ -97,6 +97,8 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Need ammo?** Look for lit cells and a blue plus. The tray rises and its bar fills as the cache recharges. Each gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again, even if someone else takes a refill in between. A KO ends your visit. There's no passive reload. Watch for returning shots even when everyone is empty.
 
+**Knocked out? Hop home.** If your teammate is still up, your head pops off, once a round. The heart behind them shows where to go. Get there within six seconds and you're back in the fight with one shot. **Left** and **Right** hop. Hold **Jump** until the ring around your teammate is full, then let go to fly straight to them. If they jump and catch you in midair, you each get an extra shot. Rivals can boot your head away, once each, but on that long leap you knock them over instead.
+
 **Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. The two curved plates shrink as your guard runs out. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. Below capacity, earn one shot per incoming volley, even if you catch all three pulses of a Fan. A regular white-ring block still stops the pulse, even for someone behind you. Glide coasts briefly after the guard ends. Hold forward to run or reverse to brake immediately.
 
 ## Winning a match
@@ -115,7 +117,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Knockouts:** A skull replaces your portrait, not your number. **BY P2** means P2 landed the hit, even if they were already out. A warning triangle means the grid or spikes got you.
 
-**Returns:** A gold loop, seconds and shrinking bar appear only if you can return before the map ends. Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing never has returns. You come back with starting gear, away from other players and the active goal. A white arc protects the first 0.7 seconds, ending as soon as you shoot. Shots pass through you unless you dash to block them. You can't score an objective or contest the hot rock under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
+**Returns:** A gold loop, seconds and shrinking bar appear only if you can return before the map ends. Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing has no timed returns. You come back with starting gear, away from other players and the active goal. A white arc protects the first 0.7 seconds, ending as soon as you shoot. Shots pass through you unless you dash to block them. You can't score an objective or contest the hot rock under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
 
 The final card shows the match totals. The portraits belong to the winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 
@@ -159,7 +161,7 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 
 Use two to four comma-separated seats. `pay` needs three, or `--set=gold_for_two:true`. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain wall kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
 
-Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. `--rules=first:2,worlds:32` starts with Swing World. The `forms` and `worlds` bit masks follow menu order; zero disables the pool. `--rules=fists:true,boots:true` turns on two of the extra moves. The third, `hop_home:true`, needs four seats. `--rules=pinata:true` hangs the prize up where nobody can stand on it. Three hits with a shot or a dash burst it, each hit gives you a shot, and whoever catches the prize keeps it.
+Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. `--rules=first:2,worlds:32` starts with Swing World. The `forms` and `worlds` bit masks follow menu order; zero disables the pool. `--rules=fists:true,boots:true,hop_home:false` turns the extra moves the other way round. `hop_home` needs four seats. `--rules=pinata:true` hangs the prize up where nobody can stand on it. Three hits with a shot or a dash burst it, each hit gives you a shot, and whoever catches the prize keeps it.
 
 For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S` mean left, right, jump, fire, dash and drop; an empty button field releases everything. `--aim=frame:seat:x:y` sets an absolute 1280 by 720 mouse position for mixed P1, or right-stick components from -1 to 1 for a pad. Positive Y points down. Example: shoot diagonally across the arena with P1 and straight up with P2 on the first playable tick.
 
