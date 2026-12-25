@@ -15,6 +15,7 @@ const WHITE := [Color("ffffff"), Color("d6f0ff"), Color("7aa0ff")]
 const SUN := [Color("fff466"), Color("ffc81e"), Color("ee6a1c")]
 const VISOR := [Color("ffe04a"), Color("ff9c1e"), Color("ff5230")]
 const NAVY := [Color("2f7dff"), Color("1a3ccc"), Color("0c1684")]
+const UNDER := [Color("a8f03a"), Color("2cc45a"), Color("0a62a0")]
 const SPRINT := [
 	Vector4(0.00, 0.38, 0.01, -0.28), Vector4(0.15, -0.03, 0.00, 0.00), Vector4(0.30, -0.50, 0.04, 0.95),
 	Vector4(0.42, -0.70, 0.23, 1.55), Vector4(0.58, -0.40, 0.46, 1.60), Vector4(0.74, 0.22, 0.40, 0.55),
@@ -36,6 +37,8 @@ var _swinging := 0.0
 
 func _init() -> void:
 	super()
+	flag = Color("4dfa9c")
+	flag_far = Color("0fa58c")
 	glow_ink = Color("9dffcf")
 	hip = 0.058
 	thigh = 0.355
@@ -74,6 +77,7 @@ func _init() -> void:
 
 func build_mesh() -> ArrayMesh:
 	var kit := mould(11)
+	kit.loud = [LIME, SILK, UNDER, WHITE, SUN, GLOVE]
 	for leg: int in 2:
 		_leg(kit, THIGH + leg * 4, 1.0 - 2.0 * leg)
 	kit.paint(LEAF)
@@ -95,9 +99,9 @@ func build_mesh() -> ArrayMesh:
 	kit.on(CHEST, Vector3(-0.004, 0.164, 0), Vector3(0, 0, -0.14))
 	kit.skin([kit.ring(-0.030, 0.056, 0.064, 0.068, 7), kit.ring(-0.002, 0.080, 0.084, 0.084, 7), kit.ring(0.026, 0.056, 0.060, 0.062, 7)])
 	kit.grain = 0.09
-	var under := [Color("a8f03a"), Color("2cc45a"), Color("0a62a0")]
-	ribbon(kit, trails[0], [0.020, 0.030, 0.052, 0.084, 0.108, 0.116, 0.100], 0.42, SILK, under, 0.62)
-	ribbon(kit, trails[1], [0.018, 0.034, 0.050, 0.050, 0.0], 0.32, LIME, under)
+
+	ribbon(kit, trails[0], [0.020, 0.030, 0.052, 0.084, 0.108, 0.116, 0.100], 0.42, SILK, UNDER, 0.62)
+	ribbon(kit, trails[1], [0.018, 0.034, 0.050, 0.050, 0.0], 0.32, LIME, UNDER)
 	stumps(kit, 0.042, 0.062, 0.050, 0.038, 0.062, 0.050)
 	return kit.build()
 

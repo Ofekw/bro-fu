@@ -24,6 +24,8 @@ var glow := 0.0
 var grain := 0.05
 # How far a part darkens on the far side of the body: 1 for a leg, 0 for one that must stay bright.
 var gloom := 1.0
+# The swatches that hold their own colour at play size, where the rest of the body turns into one.
+var loud := []
 # Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
@@ -72,6 +74,8 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 	var spans := 2.0 if _raw else 0.0
 	if not _raw and (_piece(ride_a) != _piece(ride_b) or _piece(ride_b) != _piece(ride_c)):
 		spans = 1.0
+	if _raw or ink in loud:
+		spans += 8.0
 	var chance := _dice.randi_range(0, 255)
 	var tone := 1.0 + _dice.randf_range(-grain, grain)
 	var lit: Color = ink[0]
@@ -322,13 +326,13 @@ func _edge() -> PackedVector3Array:
 		var ride := int(_rides[i].x)
 		if ride < rest.size():
 			way = rest[ride].basis.inverse() * way
-		ways[i] = Vector3.UP
-		ways[count + i] = way.normalized() if way.length_squared() > 0.000001 else Vector3.UP
+		ways[i] = way.normalized() if way.length_squared() > 0.000001 else Vector3.UP
+		ways[count + i] = ways[i]
 	return ways
 
 
 func _corner(i: int) -> Vector4:
-	return Vector4(_at[i].x, _at[i].y, _at[i].z, _rides[i].x + (100.0 if _rides[i].y > 1.5 else 0.0))
+	return Vector4(_at[i].x, _at[i].y, _at[i].z, _rides[i].x + (100.0 if int(_rides[i].y) % 4 == 2 else 0.0))
 
 
 func build() -> ArrayMesh:

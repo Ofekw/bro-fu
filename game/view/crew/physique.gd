@@ -30,7 +30,7 @@ enum {
 	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
 	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
 	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
-	STRETCH, SPIN, TWIRL, HOLD, DIALS,
+	STRETCH, SPIN, TWIRL, FLARE, HOLD, DIALS,
 }
 
 
@@ -73,7 +73,7 @@ class Trail:
 			spots[i] = anchor + out * link * i
 			_was[i] = spots[i]
 
-	func step(anchor: Vector3, out: Vector3, shift: Vector3, breeze: Vector3, clock: float, dt: float) -> void:
+	func step(anchor: Vector3, out: Vector3, shift: Vector3, breeze: Vector3, clock: float, dt: float, taut := 0.0) -> void:
 		var last := spots.size() - 1
 		var wind := 1.0 + 0.16 * shift.length() / dt
 		if shift.y > 0:
@@ -105,8 +105,8 @@ class Trail:
 				else:
 					spots[i] += fix * 0.5
 					spots[i + 1] -= fix * 0.5
-		if stiff:
-			var hold := 1.0 - exp(-stiff * dt)
+		if stiff + taut:
+			var hold := 1.0 - exp(-(stiff + taut) * dt)
 			var way := out
 			for i: int in last:
 				var line := (spots[i + 1] - spots[i]).normalized()
@@ -142,6 +142,13 @@ var breeze := Vector2(2.6, 1.2)
 var trails: Array[Trail] = []
 # Inks for the hands, the shimmer and the pieces, brightest first.
 var glow_ink := Color.WHITE
+# The one colour that says whose fighter this is, which takes over at play size, and a deeper one
+# for the far leg.
+var flag := Color.WHITE
+var flag_far := Color("8a8ab8")
+# What the brightest facets catch, how much of it, and how bright they have to be.
+var glint := Vector4(1.0, 0.99, 0.88, 0.35)
+var spark := 0.84
 
 # What the act reads.
 var clock := 0.0
@@ -405,28 +412,33 @@ static func rows(kit: Facet, bone: int, list: Array, sides := 6, turn := PI / 6)
 
 
 # A strip of cloth along a trail: one width per joint, folded down its middle. A last width of 0
-# is a point, and a fork cuts a notch that deep into the last link.
-static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front: Array, back: Array, fork := 0.0) -> void:
+# is a point, a fork cuts a notch that deep into the last link, a slash cuts it on the slant, and a
+# hem runs down the leading edge.
+static func ribbon(kit: Facet, trail: Trail, widths: Array, depth: float, front: Array, back: Array, fork := 0.0, slash := 0.0, hem := []) -> void:
 	var rims := []
 	for i: int in widths.size():
 		var bone := trail.first + mini(i, widths.size() - 2)
 		var y := trail.link if i == widths.size() - 1 else 0.0
 		var wide: float = widths[i]
 		var crease := depth * wide * (1.0 if i % 2 else 0.45)
-		var notch := fork * trail.link if i == widths.size() - 1 else 0.0
-		rims.append([bone, Vector3(wide, y, -crease), Vector3(wide * 0.1, y - notch, crease), Vector3(-wide, y, -crease)])
+		var end := trail.link if i == widths.size() - 1 else 0.0
+		var rim := [Vector3(wide, y - slash * end, -crease), Vector3(wide * 0.1, y - (fork + slash * 0.5) * end, crease), Vector3(-wide, y, -crease)]
+		if hem:
+			rim.insert(1, rim[0].lerp(rim[1], 0.24))
+		rims.append([bone] + rim)
 	for i: int in rims.size() - 1:
 		var a: Array = rims[i]
 		var b: Array = rims[i + 1]
-		for j: int in 2:
+		for j: int in a.size() - 2:
+			var trimmed := j == 0 and not hem.is_empty()
 			var p: Vector3 = a[1 + j]
 			var q: Vector3 = a[2 + j]
 			var r: Vector3 = b[1 + j]
 			var s: Vector3 = b[2 + j]
-			kit.paint(front)
+			kit.paint(hem if trimmed else front)
 			kit.tri(p, q, r, a[0], a[0], b[0])
 			kit.tri(q, s, r, a[0], b[0], b[0])
-			kit.paint(back)
+			kit.paint(hem if trimmed else back)
 			kit.tri(p, r, q, a[0], b[0], a[0])
 			kit.tri(q, r, s, a[0], b[0], b[0])
 

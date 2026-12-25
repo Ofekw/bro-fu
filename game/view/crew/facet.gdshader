@@ -10,6 +10,9 @@ uniform float rim = 0.35;
 uniform float recede = 0.55;
 uniform float dusk = -0.12;
 uniform float noon = 0.72;
+// The colour the brightest facets catch and how much of it, and the light it starts at.
+uniform vec4 glint = vec4(1.0, 0.99, 0.88, 0.35);
+uniform float spark = 0.84;
 // Flash, frost and return shimmer: a colour and how much of it.
 uniform vec4 wash = vec4(1.0, 1.0, 1.0, 0.0);
 // Past zero the body is in pieces: facets between them let go and the raw ends show.
@@ -22,6 +25,20 @@ uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
 uniform vec3 edge_ink = vec3(0.02, 0.02, 0.30);
 uniform float edge = 1.5;
 uniform float behind = 0.55;
+// Small fighters are drawn bolder, the way small type is: a little fatter, and in the player's own
+// colour but for the parts marked loud. The far leg takes a deeper one, so crossed legs stay two
+// legs. It starts below `large` pixels to a unit and is complete at `small`.
+uniform vec3 flag = vec3(1.0);
+uniform vec3 flag_far = vec3(0.5);
+uniform float bold = 1.0;
+uniform float swell = 1.2;
+uniform float fine = 1.0;
+// Small, the line also runs between a limb and anything this far behind it.
+uniform float part = 0.07;
+uniform float small = 50.0;
+uniform float large = 110.0;
+// How tall the picture is in those pixels. Only a view smaller than the screen needs another.
+uniform float screen = 720.0;
 // 1 paints the whole figure one flat colour, to judge its outline.
 uniform vec4 cutout = vec4(0.0, 0.0, 0.0, 0.0);
 varying vec3 shade;
@@ -29,10 +46,15 @@ varying vec3 middle;
 varying float depth;
 varying float chance;
 varying float gloom;
+varying float other;
 varying flat float edging;
+varying flat float loud;
+varying flat float tiny;
 
 void vertex() {
 	int row = int(UV.x + 0.5) * 3;
+	// The far leg's bones.
+	other = step(15.5, UV.x) * step(UV.x, 19.5);
 	vec4 p = vec4(VERTEX, 1.0);
 	VERTEX = vec3(dot(bones[row], p), dot(bones[row + 1], p), dot(bones[row + 2], p));
 	middle = CUSTOM0.rgb;
@@ -41,21 +63,29 @@ void vertex() {
 	depth = VERTEX.z;
 	chance = CUSTOM1.a;
 	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away.
-	// Add 4 for the edge.
-	edging = step(3.5, UV.y);
-	float kind = UV.y - 4.0 * edging;
+	// Add 4 for the edge, and 8 for a part that keeps its own colour however small it is.
+	loud = step(7.5, UV.y);
+	edging = step(3.5, UV.y - 8.0 * loud);
+	float kind = UV.y - 8.0 * loud - 4.0 * edging;
 	bool folded = apart > 0.0 ? abs(kind - 1.0) < 0.1 : kind > 1.5;
 	if (folded) {
 		VERTEX = vec3(0.0);
 	}
-	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
-	if (edging > 0.5 && !folded) {
+	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
+	float tall = length(MODELVIEW_MATRIX[1].xyz);
+	vec4 feet = PROJECTION_MATRIX * vec4(0.0, 0.0, MODELVIEW_MATRIX[3].z, 1.0);
+	tiny = 1.0 - smoothstep(small, large, tall * abs(PROJECTION_MATRIX[1][1]) / feet.w * screen * 0.5);
+	if (!folded) {
 		vec3 way = vec3(dot(bones[row].xyz, NORMAL), dot(bones[row + 1].xyz, NORMAL), dot(bones[row + 2].xyz, NORMAL));
-		way = (MODELVIEW_MATRIX * vec4(way, 0.0)).xyz;
+		way = normalize((MODELVIEW_MATRIX * vec4(way, 0.0)).xyz);
 		vec2 aside = (PROJECTION_MATRIX * vec4(way.xy, 0.0, 0.0)).xy * VIEWPORT_SIZE;
-		aside *= edge * VIEWPORT_SIZE.y / 360.0 / max(length(aside), 0.0001);
-		POSITION.xy += aside / VIEWPORT_SIZE * POSITION.w;
-		float deep = MODELVIEW_MATRIX[3].z - behind * length(MODELVIEW_MATRIX[1].xyz);
+		aside /= max(length(aside), 0.0001);
+		float push = tiny * swell * length(way.xy) + edging * edge * mix(1.0, fine, tiny);
+		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
+	}
+	if (edging > 0.5 && !folded) {
+		float deep = mix(MODELVIEW_MATRIX[3].z - behind * tall, seen.z - part * tall, tiny);
 		vec4 back = PROJECTION_MATRIX * vec4(0.0, 0.0, deep, 1.0);
 		POSITION.z = back.z / back.w * POSITION.w;
 	}
@@ -70,7 +100,9 @@ void fragment() {
 	float day = smoothstep(dusk, noon, light);
 	day *= mix(1.0, mix(recede, 1.0, smoothstep(-0.16, -0.02, depth)), gloom);
 	vec3 tone = mix(mix(shade, middle, clamp(day * 2.0, 0.0, 1.0)), COLOR.rgb, clamp(day * 2.0 - 1.0, 0.0, 1.0));
-	tone = mix(tone, vec3(1.0, 0.99, 0.88), smoothstep(0.84, 1.0, light) * 0.35 * day);
+	vec3 own = mix(mix(flag, flag_far, other), COLOR.rgb, loud);
+	tone = mix(tone, own * (0.78 + 0.30 * day), bold * tiny);
+	tone = mix(tone, glint.rgb, smoothstep(spark, 1.0, light) * glint.a * day * mix(1.0, 0.5, tiny));
 	tone += rim_ink * rim * pow(1.0 - facing, 3.0);
 	tone = mix(tone, COLOR.rgb, COLOR.a);
 	tone = mix(tone, gore_ink * (0.55 + 0.6 * day), step(chance + 0.002, gore));

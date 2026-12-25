@@ -80,6 +80,10 @@ func _assemble(who: int, _power: int) -> void:
 		_meshes[player] = figure.build_mesh()
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
+	paint(&"flag", Vector3(figure.flag.r, figure.flag.g, figure.flag.b))
+	paint(&"flag_far", Vector3(figure.flag_far.r, figure.flag_far.g, figure.flag_far.b))
+	paint(&"glint", figure.glint)
+	paint(&"spark", figure.spark)
 	_inner = Node3D.new()
 	add_child(_inner)
 	_parts.append(_part(_meshes[player]))
@@ -264,6 +268,7 @@ func _play(act: Act) -> void:
 	figure.dials[Physique.STRETCH] = 0.0
 	figure.dials[Physique.SPIN] = 0.0
 	figure.dials[Physique.TWIRL] = 0.0
+	figure.dials[Physique.FLARE] = 0.0
 	figure.dials[Physique.TOES] = 0.0
 	figure.dials[Physique.SPLAY] = 0.0
 	figure.dials[Physique.HOLD] = 0.0
@@ -322,13 +327,17 @@ func _stand() -> Transform3D:
 
 func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 	var breeze := Vector3(-_side * figure.breeze.x, figure.breeze.y, 0)
+	var flare := figure.dials[Physique.FLARE]
 	for trail: Physique.Trail in figure.trails:
 		var bone := stage * figure.bones[trail.root]
 		var anchor := bone * trail.at
 		var out := (bone.basis * trail.rest).normalized()
+		if flare > 0.0:
+			# A spin throws loose cloth out from the axis, whichever way it was hanging.
+			out = out.lerp(bone.basis * Vector3(trail.at.x, 0.012, trail.at.z).normalized(), flare).normalized()
 		if figure.fresh > 0.0:
 			trail.settle(anchor, out)
-		trail.step(anchor, out, shift, breeze, figure.clock, dt)
+		trail.step(anchor, out, shift, breeze, figure.clock, dt, flare * 34.0)
 	figure.drape(stage)
 
 
