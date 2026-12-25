@@ -2,7 +2,8 @@
 //
 // Two open strings ring through every chord, so each change feels like the light moving and not like a
 // new place. The tune asks the same question twice, climbs, and then the lift answers it an octave up.
-import { chords, grid, line, pick } from "../score.mjs";
+import { again, chords, grid, line, pick } from "../score.mjs";
+import { closing } from "../closing.mjs";
 import { amp, bass, drummer, guitar, kit, lead, pad } from "../band.mjs";
 import { both, chorus, each, glue, pan, room, send } from "../desk.mjs";
 import { filter, level } from "../../dsp.mjs";
@@ -91,6 +92,15 @@ const drums = [
   ...grid({ kick: "o.......o....... o...............", ride: "o...-...o...-... o...-...-...-..." }, { at: HOME }).filter(hit => hit.at > HOME),
 ];
 
+const close = closing({
+  drums: [
+    ...again(grid({ shaker: "x-o-x-o-x-o-x-o-", clap: "....x.......x..." }), 4, 4),
+    ...grid({ tom3: "o.......o....... o...o...o...o... x..x..x.x..x..x. x.x...x.x.x....." }),
+    ...grid({ tom2: "...x.x.....x.x..", tom1: "..............xX" }, { at: 12 }),
+  ],
+  pulse: again(line("E5! E4, E4, E5! E4, E4, E5! E4, E5! E4, E4, E5! E4, E4, E5! E4,", { step: 0.25, loud: 0.65, fills: 4 }), 4, 4),
+});
+
 export default {
   title: "First Light",
   tempo: 105,
@@ -101,7 +111,7 @@ export default {
   hall: { seconds: 3.3, dark: 4400 },
   echo: { beats: 0.75, back: 0.42, dark: 2900 },
   master: { loud: -15, low: -0.8, air: 0.6 },
-  loop: { from: SING, to: HOME, loud: -18, layers: { calm: ["chime", "shimmer", "pad"], band: ["drums", "bass", "chug", "lead"] } },
+  loops: [{ beats: [[SING, HOME]], loud: -18, layers: { calm: ["chime", "shimmer", "pad"], band: ["drums", "bass", "chug", "lead"] } }, close],
   parts: {
     drums: {
       notes: drums, level: -20.5, hall: -21,

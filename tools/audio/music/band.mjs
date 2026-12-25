@@ -247,11 +247,11 @@ export function pad(random, notes, seconds, { open = 900, swell = 700, attack = 
   return out;
 }
 
-/** Short electronic notes for a pattern. `open` can be a function of the time in the song. */
+/** Short electronic notes for a pattern. A note can have an `open` of its own, so a filter can move along it. */
 export function pluck(random, notes, seconds, { wave = [0, 1, 0.4], open = 700, snap = 2600, close = 0.09, ring = 0.55, tau = 0.16, width = 0.32, squiggle = 0 } = {}) {
-  const out = blank(seconds), at = typeof open === "function" ? open : () => open;
+  const out = blank(seconds);
   for (const note of notes) {
-    const hz = hertz(note.pitch), long = Math.min(note.long + 0.1, tau * 6), base = at(note.at);
+    const hz = hertz(note.pitch), long = Math.min(note.long + 0.1, tau * 6), base = note.open ?? open;
     const a = triangle(random()), b = saw(random()), c = square(random()), ladder = new Ladder(), wrong = 2 ** (random.between(-3, 3) / 1200);
     const turn = turning(random() * TAU);
     const sound = make(long, t => {

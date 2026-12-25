@@ -6,6 +6,7 @@ extends SceneTree
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Music = preload("res://game/audio/music.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -35,6 +36,8 @@ func _run() -> void:
 	_clips()
 	_crowds()
 	_menus()
+	_songs()
+	_soundtrack()
 	for mode: Series.Mode in Series.Mode.values():
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
@@ -103,6 +106,67 @@ func _menus() -> void:
 		sound.greet(side)
 	sound.tick(STEP, null)
 	sound.free()
+
+
+# Every layer is cut to its song's tempo, or they'd slip out of step as they loop.
+func _songs() -> void:
+	for song: StringName in Music.TEMPOS:
+		for layer: String in Music.LAYERS:
+			var clip: AudioStream = load("res://game/audio/%s_%s.ogg" % [song, layer])
+			var beats := Music.PHRASE * (1 if layer == "close" else Music.PHRASES)
+			if absf(clip.get_length() - Music.RUN_IN - beats * 60.0 / Music.TEMPOS[song]) > 0.001:
+				_fail("%s_%s is %f s long" % [song, layer, clip.get_length()])
+
+
+# Every kind of map has its song, which gets to a new phrase just as the fight starts. A dip after a kill ends
+# on a beat, and no song plays over another.
+func _soundtrack() -> void:
+	var sound := _sound()
+	var music: Node = sound.get(&"_music")
+	for opening: Array in [
+		[Series.Mode.LAST, Rules.Light.DAY, 1, 0, Music.BY_DAY],
+		[Series.Mode.LAST, Rules.Light.NIGHT, 2, Series.TO_WIN - 2, Music.BY_NIGHT],
+		[Series.Mode.LAST, Rules.Light.NIGHT, 5, Series.TO_WIN - 1, Music.DECIDER],
+		[Series.Mode.SLAYER, Rules.Light.DAY, 5, Series.TO_WIN - 1, Music.BY_DAY],
+		[Series.Mode.SLAYER, Rules.Light.DAY, Series.MAPS, 0, Music.DECIDER],
+	]:
+		var rules := Rules.new()
+		rules.light = opening[1]
+		var inputs := Controls.new()
+		for i: int in 4:
+			inputs.seats[i].assign(Controls.CPU)
+		var game := Series.new(inputs, 108, opening[0], rules)
+		game.map = opening[2]
+		game.scores[1] = opening[3]
+		while game.phase == Series.Phase.READY:
+			game.step(STEP)
+			sound.tick(STEP, game)
+			_one_song(music)
+		if music.get(&"_song") != opening[4]:
+			_fail("%s plays where %s should" % [music.get(&"_song"), opening[4]])
+		if absf(wrapf(music.get(&"_beat"), -Music.PHRASE / 2.0, Music.PHRASE / 2.0)) > 0.05:
+			_fail("%s is on beat %f when the fight starts" % [opening[4], music.get(&"_beat")])
+		music.call(&"dip")
+		while music.get(&"_dip") > 0.0:
+			sound.tick(STEP, game)
+		var beat: float = music.get(&"_beat")
+		if absf(beat - roundf(beat)) > 0.05:
+			_fail("%s comes back from a dip on beat %f" % [opening[4], beat])
+	for i: int in 30:
+		sound.tick(STEP, null)
+		_one_song(music)
+	if music.get(&"_song") != Music.BY_DAY:
+		_fail("The menus play " + music.get(&"_song"))
+	sound.free()
+
+
+func _one_song(music: Node) -> void:
+	var songs := {}
+	for voice: AudioStreamPlayer in music.get_children():
+		if voice.playing and voice.volume_linear > 0.0:
+			songs[voice.stream.resource_path.get_file().rsplit("_", true, 1)[0]] = true
+	if songs.size() > 1:
+		_fail("%s play at once" % " and ".join(songs.keys()))
 
 
 # Four CPUs play until somebody wins, by every rule there is. Returns everything that happened.

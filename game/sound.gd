@@ -171,7 +171,7 @@ const COUNT_IN := 0.5
 # The winner's animal lets go as the point lands on the board: see LAND in game/ui/board.gd.
 const WIN_WAIT := Series.RESULT_GUARD + 0.26
 # The fanfare lands on the third beat of a bar of the music.
-const LANDING := 2 * 60.0 / 105
+const LANDING := 2 * 60.0 / Music.TEMPOS[Music.BY_DAY]
 # The shots a pattern holds back are quieter than its first, and so is a gun that's only being shown off.
 const AGAIN_DB := -3.0
 const DEMO_DB := -5.0
@@ -719,7 +719,7 @@ func _count() -> void:
 		Series.Phase.READY:
 			var start := _series.queue_opens_at() - COUNT_IN
 			if _clock < start and _series.clock >= start:
-				play(&"count_last" if _decider() else &"count")
+				play(&"count_last" if Music.deciding(_series) else &"count")
 		Series.Phase.PLAY when _series.timed:
 			var left := _seconds_left(_series.elapsed)
 			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
@@ -734,13 +734,6 @@ func _count() -> void:
 # As the board shows it.
 func _seconds_left(elapsed: float) -> int:
 	return ceili(_series.rules.seconds - elapsed - 0.00001)
-
-
-# Whether this map could settle the match.
-func _decider() -> bool:
-	if _series.timed:
-		return _series.map == _series.map_limit
-	return _series.scores.max() == Series.TO_WIN - 1
 
 
 # The world's own sound runs backwards as its time runs out. A new map just drops the world, without a sound.

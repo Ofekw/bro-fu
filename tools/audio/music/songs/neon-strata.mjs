@@ -2,7 +2,8 @@
 //
 // The kick drives and everything breathes round it. The arpeggio comes in groups of three over a
 // beat of four, so it's always arriving somewhere new, and its filter opens like a bend in the road.
-import { chords, grid, line, pick } from "../score.mjs";
+import { again, chords, grid, line, pick } from "../score.mjs";
+import { closing } from "../closing.mjs";
 import { amp, drummer, guitar, kit, lead, pad, pluck, sweep } from "../band.mjs";
 import { both, chorus, each, glue, pan, room, send } from "../desk.mjs";
 import { filter } from "../../dsp.mjs";
@@ -19,11 +20,17 @@ const SONG = [...ROAD, ...ROAD, "Dmaj9", "E6", ...RISE, "F#m9", "F#m9"];
 const [DARK, DRIVE, HUSH, LIFT, END] = [0, 8, 16, 18, 26].map(bar => bar * 4);
 const over = (from, count, play) => SONG.slice(from / 4, from / 4 + count).flatMap((name, i) => play(name, from + i * 4, i));
 
+/** How far the arpeggio's filter is open, by the bar. */
+const opening = [[0, 330], [8, 1500], [8.01, 620], [16, 1000], [16.01, 420], [18, 1500], [26, 2300], [28, 700]];
+const bend = beat => {
+  const bar = beat / 4, i = Math.max(1, opening.findIndex(([at]) => at > bar)), [[a, low], [b, high]] = [opening[i - 1], opening[i]];
+  return bar >= 28 ? 700 : low * (high / low) ** ((bar - a) / (b - a));
+};
 const CLIMB = [0, 2, 4, 1, 3, 5, 0, 2, 4, 1, 3, 5, 0, 2, 4, 5], ACCENTS = new Set([0, 3, 6, 9, 12]);
 const arp = [...over(DARK, 26, (name, at) => {
   const notes = SHAPES[name][0].split(" ");
   return CLIMB.flatMap((n, i) => line(notes[n], { at: at + i / 4, step: 0.25, loud: ACCENTS.has(i) ? 0.86 : 0.58 }));
-}), ...line("F#3 C#4 G#4 A3 E4 C#5", { at: END, step: 0.25 })];
+}), ...line("F#3 C#4 G#4 A3 E4 C#5", { at: END, step: 0.25 })].map(note => ({ ...note, open: bend(note.at) }));
 
 // An octave up and only here and there, like signs going past.
 const glints = [...over(DRIVE, 8, (name, at, i) => i % 2 ? line(`-*2.5 ${SHAPES[name][0].split(" ")[5]}*.5 ${SHAPES[name][0].split(" ")[4]}*.5 -*.5`, { at, up: 12, loud: 0.6 }) : []),
@@ -69,17 +76,19 @@ const drums = [
   ...[DRIVE, LIFT, LIFT + 16, END].flatMap(at => grid({ crash: "X" }, { at })), ...grid({ kick: "X" }, { at: END }),
 ];
 
-/** How far the arpeggio's filter is open, by the bar. */
-const opening = [[0, 330], [8, 1500], [8.01, 620], [16, 1000], [16.01, 420], [18, 1500], [26, 2300], [28, 700]];
-const bend = beat => {
-  const bar = beat / 4, i = Math.max(1, opening.findIndex(([at]) => at > bar)), [[a, low], [b, high]] = [opening[i - 1], opening[i]];
-  return bar >= 28 ? 700 : low * (high / low) ** ((bar - a) / (b - a));
-};
-const TEMPO = 122;
+const TUNED = { kick: 51, snare: 205, thud: { drop: 128, tau: 0.07, click: 0.5 }, crack: { tau: 0.055, wires: 0.9 } };
+const close = closing({
+  drums: [
+    ...again(grid({ shaker: "-o-x-o-x-o-x-o-x", rim: "...x..x....x..x." }), 4, 4),
+    ...grid({ tom3: "x.xx............", tom2: "....x.xx........", tom1: "........x.xx....", clap: "............xxxX" }, { at: 12 }),
+  ],
+  pulse: again(line("E4, E5! E4, E5! E4, E5! E4, E5!", { step: 0.5, loud: 0.65, fills: 4 }), 4, 4),
+  tuned: TUNED,
+});
 
 export default {
   title: "Neon Strata",
-  tempo: TEMPO,
+  tempo: 122,
   beats: END + 8,
   tail: 3,
   sections: [["Dark road", DARK], ["Drive", DRIVE], ["Hush", HUSH], ["Lift", LIFT], ["End", END]],
@@ -87,12 +96,12 @@ export default {
   hall: { seconds: 3.6, dark: 3900 },
   echo: { beats: 0.75, back: 0.5, dark: 3000 },
   master: { loud: -15, low: -1.5, air: 0.8 },
+  loops: [{ beats: [[DRIVE, HUSH], [LIFT, END]], loud: -18, layers: { calm: ["arp", "pad", "glints"], band: ["drums", "bass", "stab", "lead"] } }, close],
   parts: {
     drums: {
       notes: drums, level: -20.5, hall: -22, eq: [[51, -3.5, 1.3]],
       play: (random, notes, seconds) => {
-        const play = kit(random, { kick: 51, snare: 205, thud: { drop: 128, tau: 0.07, click: 0.5 }, crack: { tau: 0.055, wires: 0.9 } });
-        const dry = drummer(random, play, notes, seconds, { loose: 0.0015, trim: { kick: -2.5, snare: -4.5, clap: -1, hat: -2, open: -1, shaker: -5, ride: -1, crash: 1 } });
+        const dry = drummer(random, kit(random, TUNED), notes, seconds, { loose: 0.0015, trim: { kick: -2.5, snare: -4.5, clap: -1, hat: -2, open: -1, shaker: -5, ride: -1, crash: 1 } });
         send(glue(room(random, dry, { seconds: 0.4 }), { threshold: -30, ratio: 4, attack: 0.005, release: 0.12 }), [[dry, -10]]);
         return dry;
       },
@@ -103,7 +112,7 @@ export default {
     },
     arp: {
       notes: arp, level: -24.5, hall: -12, echo: -9, eq: [[850, -4.5, 0.8]], pump: { depth: 0.35 },
-      play: (random, notes, seconds) => chorus(both(pluck(random, notes, seconds, { open: t => bend(t * TEMPO / 60), snap: 2200, ring: 0.6 })), { wet: 0.6 }),
+      play: (random, notes, seconds) => chorus(both(pluck(random, notes, seconds, { snap: 2200, ring: 0.6 })), { wet: 0.6 }),
     },
     glints: {
       notes: glints, level: -31, hall: -3, echo: -3,

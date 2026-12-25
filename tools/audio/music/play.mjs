@@ -36,7 +36,7 @@ function played(song, name, seconds, kept, score = song.parts[name].notes) {
 }
 
 const shaped = (part, sound) => (part.eq ?? []).reduce((out, [hz, db, narrow]) => out.map(side => tilt(side, "peak", hz, db, narrow)), sound);
-const kicks = song => (song.parts.drums?.notes ?? []).filter(hit => hit.drum === "kick" && hit.loud > 0.5).map(hit => hit.at);
+const kicks = song => (song.parts.drums?.notes ?? []).filter(hit => hit.drum === "kick" && hit.loud > 0.5);
 
 /**
  * Sends each part to the mix, the hall and the echo. `sound(name)` gives a part and its fader in dB,
@@ -71,36 +71,57 @@ export function perform(song, { only, kept, finish = song.master } = {}) {
   const beat = 60 / song.tempo, seconds = whole(song);
   const out = mixed(song, Object.keys(song.parts).filter(name => !only || only.includes(name)), seconds, {
     sound: name => { const sound = shaped(song.parts[name], played(song, name, seconds, kept)); return [sound, song.parts[name].level - overall(sound)]; },
-    beat: t => t / beat, ducks: kicks(song).map(at => at * beat),
+    beat: t => t / beat, ducks: kicks(song).map(hit => hit.at * beat),
   });
   return finish === false ? out : master(out, finish);
 }
 
 const RUN_IN = 0.125, SETTLE = 10, RING = 5;
 
+/** The notes inside some stretches of a song, [from, to] in beats, with the stretches joined up. */
+function inside(notes, beats) {
+  let before = 0;
+  return beats.flatMap(([from, to]) => {
+    const some = notes.filter(note => note.at >= from && note.at < to).map(note => ({ ...note, at: note.at - from + before }));
+    before += to - from;
+    return some;
+  });
+}
+
+/** Where in the song a beat of those stretches comes from. */
+function origin(at, beats) {
+  for (const [from, to] of beats) {
+    if (at < to - from) return from + at;
+    at -= to - from;
+  }
+  return beats[0][0];
+}
+
 /**
- * The bars of a song that go round and round in the game, as layers that always run together:
- * `song.loop` is {from, to, loud, layers: {name: [parts]}}. Every time round is the same performance,
- * so the last notes ring on into the first bar just as they do in the song.
+ * Bars that go round and round in the game, as layers that always run together. One of `song.loops` is
+ * {beats, loud, layers: {name: [parts]}}, where `beats` lists the stretches of the song it's made of. It can
+ * bring `parts` of its own, which aren't in the song. Every time round is the same performance, so the last
+ * notes ring on into the first bar just as they do in the song.
  *
  * Each layer starts with RUN_IN seconds of its own ending, and the loop goes back to just after that.
  * A browser gets each file with two silent samples in front, which would click if the loop held them.
  */
-export function loop(song, { kept } = {}) {
-  const { from, to, loud, layers } = song.loop, beat = 60 / song.tempo;
-  const length = Math.round((to - from) * beat * RATE), round = length / RATE, runIn = samples(RUN_IN);
+export function loop(song, { beats, loud, layers, parts }, { kept } = {}) {
+  if (parts) song = { ...song, parts };
+  const beat = 60 / song.tempo, count = beats.reduce((sum, [from, to]) => sum + to - from, 0);
+  const length = Math.round(count * beat * RATE), round = length / RATE, runIn = samples(RUN_IN);
   const seconds = SETTLE + round + 0.5, turns = [-1, 0, 1].map(turn => SETTLE + turn * round);
   const heard = name => {
     const part = song.parts[name];
     const fader = part.level - overall(shaped(part, played(song, name, whole(song), kept)));
-    const notes = part.notes.filter(note => note.at >= from && note.at < to).map(note => ({ ...note, at: note.at - from + 1 }));
+    const notes = inside(part.notes, beats).map(note => ({ ...note, at: note.at + 1 }));
     const once = shaped(part, played(song, name, beat + round + RING, kept, notes)), sound = pair(seconds);
     for (const at of turns) once.forEach((side, i) => add(sound[i], side, at - beat));
     return [sound, fader];
   };
-  const ducks = turns.flatMap(at => kicks(song).filter(kick => kick >= from && kick < to).map(kick => at + (kick - from) * beat));
+  const ducks = turns.flatMap(at => inside(kicks(song), beats).map(kick => at + kick.at * beat));
   const mixes = Object.values(layers).map(names => mixed(song, names, seconds, {
-    sound: heard, ducks, beat: t => from + (((t - SETTLE) % round + round) % round) / beat,
+    sound: heard, ducks, beat: t => origin((((t - SETTLE) % round + round) % round) / beat, beats),
   }));
   const start = samples(SETTLE), blend = samples(0.05);
   const finished = masters(mixes, { ...song.master, loud }).map(layer => layer.map(side => {

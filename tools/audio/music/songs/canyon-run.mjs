@@ -2,7 +2,8 @@
 //
 // Everything gallops: long, short, long, short, three to the beat. A low guitar has the tune first and
 // a whistle takes it over the top, where the chords climb C, D, E as if the canyon had opened out.
-import { chords, grid, line, pick } from "../score.mjs";
+import { again, chords, grid, line, pick } from "../score.mjs";
+import { closing } from "../closing.mjs";
 import { amp, bass, drummer, guitar, kit, lead, pad, wind } from "../band.mjs";
 import { both, chorus, each, glue, pan, room, send, sing, tremble } from "../desk.mjs";
 import { filter, level } from "../../dsp.mjs";
@@ -74,6 +75,16 @@ const drums = [
 ];
 const TEMPO = 108;
 
+const TUNED = { kick: 50, snare: 178, toms: [74, 98, 128] };
+const close = closing({
+  drums: [
+    ...again(grid({ snare: "x-ox-ox-ox-o", clap: "...x.....x..", tom2: "x..x..x..x.." }, hoof), 3, 4),
+    ...grid({ snare: "x-ox-ox-ox-o", tom3: "x.xx.x......", tom2: "......x.xx..", tom1: "..........xX" }, { at: 12, ...hoof }),
+  ],
+  pulse: again(line("E4! - E3 E4! - E3 E4! - E3 E4! - E3", { step: T, loud: 0.65, fills: 4 }), 4, 4),
+  tuned: TUNED, trim: { snare: -9 },
+});
+
 export default {
   title: "Canyon Run",
   tempo: TEMPO,
@@ -84,11 +95,12 @@ export default {
   hall: { seconds: 3.4, dark: 4000, before: 0.04 },
   echo: { beats: 2 / 3, back: 0.36, dark: 2600 },
   master: { loud: -15, low: -0.5, air: 0.8 },
+  loops: [{ beats: [[GALLOP, HOME]], loud: -18, layers: { calm: ["twang", "choir"], band: ["drums", "bass", "strum", "whistle"] } }, close],
   parts: {
     drums: {
       notes: drums, level: -20.5, hall: -16,
       play: (random, notes, seconds) => {
-        const dry = drummer(random, kit(random, { kick: 50, snare: 178, toms: [74, 98, 128] }), notes, seconds, { trim: { kick: -2, tom1: -2.5, tom2: -2.5, tom3: -5, rim: 1, shaker: -3, clap: -3, ride: 1, bell: -3, crash: 1 } });
+        const dry = drummer(random, kit(random, TUNED), notes, seconds, { trim: { kick: -2, tom1: -2.5, tom2: -2.5, tom3: -5, rim: 1, shaker: -3, clap: -3, ride: 1, bell: -3, crash: 1 } });
         send(glue(room(random, dry, { seconds: 0.7 }), { threshold: -30, ratio: 4, attack: 0.005, release: 0.12 }), [[dry, -5]]);
         return dry;
       },
