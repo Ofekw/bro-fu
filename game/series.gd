@@ -215,6 +215,10 @@ func step(dt: float) -> void:
 				_aim(body, before)
 		if motion != Fighter.Move.NONE:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
+	# Only a landing this tick leaves a pane its full time.
+	for pane: Arena.Platform in arena.platforms:
+		if pane.timer == Arena.GLASS_WARNING:
+			event.emit(&"crack", -1, -1, pane.pos, int(pane.width))
 	if _framing:
 		_framing.advance(dt, arena, fighters)
 	# Clicks use the image at input time. A resting cursor tracks the new image.
@@ -268,6 +272,7 @@ func _demonstrate(dt: float) -> void:
 		event.emit(&"demo", -1, -1, Vector2.ZERO, gun)
 	for i: int in range(pulses.size() - 1, -1, -1):
 		pulses[i].advance(dt, arena)
+		_cue(pulses[i])
 		if pulses[i].dead or pulses[i].blocked:
 			pulses.remove_at(i)
 
@@ -428,6 +433,7 @@ func _resolve_pulses(dt: float) -> void:
 	for pulse: Cast.Pulse in pulses:
 		cause = pulse
 		pulse.advance(dt, arena)
+		_cue(pulse)
 		var owner := pulse.caster
 		if pulse.caught and pulse.primary_volley == owner.volley:
 			owner.recharge = maxf(0.0, owner.recharge - 0.24)
@@ -456,6 +462,13 @@ func _resolve_pulses(dt: float) -> void:
 	for i: int in range(pulses.size() - 1, -1, -1):
 		if pulses[i].dead:
 			pulses.remove_at(i)
+
+
+# Passes on what a shot has just done on its way.
+func _cue(pulse: Cast.Pulse) -> void:
+	if pulse.cue:
+		event.emit(pulse.cue, pulse.caster.id, -1, pulse.pos, pulse.power)
+		pulse.cue = &""
 
 
 # Pressing fire with nothing left: throw the gun, wind up a punch or just click.
@@ -587,6 +600,8 @@ func _spikes(dt: float) -> void:
 		if arena.spikes_in <= Arena.SPIKE_WARNING and arena.spikes_in + dt > Arena.SPIKE_WARNING:
 			event.emit(&"teeth", -1, -1, Vector2.ZERO, 0)
 		return
+	if arena.spikes_in + dt > 0:
+		event.emit(&"spikes", -1, -1, Vector2.ZERO, 0)
 	for body: Fighter in fighters:
 		if not body.hp or body.dash > 0 or (_spiked & (1 << body.id)):
 			continue

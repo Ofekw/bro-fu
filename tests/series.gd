@@ -7,6 +7,9 @@ const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Stage = preload("res://tests/stage.gd")
 
+# What a shot can do on its way that needs a sound of its own.
+const CUES := [&"volley", &"comeback", &"burst", &"bounce"]
+
 var failures := 0
 
 
@@ -46,8 +49,10 @@ func _initialize() -> void:
 	_orb_activation()
 	_transfer()
 	_retracting_teeth()
+	_cracking_glass()
 	_dash_contacts()
 	_shot_calls()
+	_shot_cues()
 	_front_guard()
 	_entry_guard()
 	_returning_guard()
@@ -192,9 +197,12 @@ func _retracting_teeth() -> void:
 		game.fighters[1].shielded = true
 		_ticks(game, 68)
 		var warning := []
+		var risen := []
 		game.event.connect(func(kind: StringName, _id: int, _other: int, _at: Vector2, _v: int) -> void:
 			if kind == &"teeth":
 				warning.append(true)
+			elif kind == &"spikes":
+				risen.append(true)
 		)
 		for tick: int in 300:
 			_ticks(game, 1)
@@ -204,7 +212,7 @@ func _retracting_teeth() -> void:
 			_fail("Retracting spikes must signal before becoming dangerous")
 			return
 		_ticks(game, 55)
-		if not game.fighters[0].hp:
+		if not game.fighters[0].hp or risen:
 			_fail("The spike warning must leave nearly a second for a response")
 		if escape:
 			inputs.seats[0].button(Controls.DODGE, true)
@@ -213,6 +221,23 @@ func _retracting_teeth() -> void:
 			_fail("Dash must clear a rising trap, and a hazard cannot score a rival KO")
 		if game.fighters[1].hp != 1 or game.fighters[1].shielded:
 			_fail("A single extension can break a shield or KO, not both")
+		if risen.size() != 1:
+			_fail("Spikes must be heard once as they rise, not %d times" % risen.size())
+
+
+func _cracking_glass() -> void:
+	# P1 drops 40 px onto a pane.
+	var game := _scrap([], Vector2(-60, -40))
+	var pane := game.arena.platforms[0]
+	pane.kind = Arena.Kind.GLASS
+	var heard := []
+	game.event.connect(func(kind: StringName, _a: int, _b: int, at: Vector2, width: int) -> void:
+		if kind in [&"crack", &"glass"]:
+			heard.append([kind, roundi(game.elapsed * 60), at, width])
+	)
+	_ticks(game, 100)
+	if heard != [[&"crack", 12, pane.pos, 300], [&"glass", 53, pane.pos, 300]]:
+		_fail("Glass must crack as someone lands and drop 41 ticks later: %s" % [heard])
 
 
 func _timed_return() -> void:
@@ -787,7 +812,13 @@ func _opening_demo() -> void:
 			body.entry = 0
 		inputs.seats[1].aim = Vector2.UP
 		var heard: Array[StringName] = []
-		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void: heard.append(kind))
+		var cues: Array[StringName] = []
+		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind in CUES:
+				cues.append(kind)
+			else:
+				heard.append(kind)
+		)
 		var most := 0
 		var ticks := 0
 		while game.phase == Series.Phase.READY and ticks < 100:
@@ -799,6 +830,8 @@ func _opening_demo() -> void:
 		var body := game.fighters[0]
 		if heard != ([&"demo", &"go"] if suit else [&"go"]) or most < (2 if suit else 0) or game.pulses:
 			_fail("Suit %d's countdown sent %s with %d shots, and left %d" % [suit, heard, most, game.pulses.size()])
+		if suit not in [0, Powers.Family.CASH] and &"volley" not in cues:
+			_fail("Suit %d's second shot must be heard in the countdown too" % suit)
 		if body.ammo != rules.ammo or body.cooldown > 0 or body.volley or game.fighters.any(func(b: Fighter) -> bool: return b.hp <= 0):
 			_fail("Suit %d's demonstration must not cost a shot or hurt anyone" % suit)
 		if body.aim != Vector2.RIGHT or game.fighters[1].aim != Vector2.UP:
@@ -1409,6 +1442,41 @@ func _shot_calls() -> void:
 			_ticks(game, 1)
 		if said != scenario[3] or game.cause:
 			_fail("A shot was called %s, %s" % [said, scenario])
+
+
+func _shot_cues() -> void:
+	const Powers := Series.Powers
+	# A suit, how it fires, and what is heard how many seconds after the press.
+	for scenario: Array in [
+		[Powers.Family.SPIN, Powers.Pattern.HEAVY, [[&"comeback", 0.41]]],
+		[Powers.Family.COMET, Powers.Pattern.HEAVY, [[&"burst", 0.65]]],
+		[Powers.Family.LAG, Powers.Pattern.HEAVY, [[&"burst", 0.76]]],
+		[Powers.Family.CASH, Powers.Pattern.HEAVY, [[&"bounce", 0.02]]],
+		[Powers.Family.SKIP, Powers.Pattern.FAN, []],
+		[Powers.Family.SKIP, Powers.Pattern.ECHO, [[&"volley", 0.37]]],
+		[Powers.Family.SKIP, Powers.Pattern.STACK, [[&"volley", 0.21], [&"volley", 0.51]]],
+		[Powers.Family.SKIP, Powers.Pattern.PINCER, [[&"volley", 0.16]]],
+	]:
+		var said: Array[String] = []
+		var game := _scrap(said, Vector2(-140, 0))
+		var form: int = scenario[0] + Powers.FAMILIES * scenario[1]
+		var heard := []
+		game.event.connect(func(kind: StringName, actor: int, _b: int, at: Vector2, power: int) -> void:
+			if kind in CUES:
+				heard.append([kind, game.elapsed])
+				if actor != 0 or at != game.cause.pos or power != form:
+					_fail("Wrong %s: P%d at %s with %d, %s" % [kind, actor + 1, at, power, scenario])
+		)
+		game.fighters[0].power = form
+		# Into the roof for the one that bounces, clear of everything for the rest.
+		game.controls.seats[0].aim = Vector2(1, 0.5).normalized() if scenario[0] == Powers.Family.CASH else Vector2.UP
+		game.controls.seats[0].button(Controls.ATTACK, true)
+		_ticks(game, 60)
+		var right: bool = heard.size() == scenario[2].size()
+		for i: int in mini(heard.size(), scenario[2].size()):
+			right = right and heard[i][0] == scenario[2][i][0] and absf(heard[i][1] - scenario[2][i][1]) < 0.02
+		if not right:
+			_fail("A shot was heard as %s, %s" % [heard, scenario])
 
 
 func _fists() -> void:

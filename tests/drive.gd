@@ -162,6 +162,8 @@ class Ledger:
 	var _shots := {}
 	# When each fighter last drew a fist back or tipped into a dive.
 	var _tells := {}
+	# The world change everyone was last warned about.
+	var _warned := 0
 	var _dash := {}
 	var _entered := {}
 	var _away := {}
@@ -244,12 +246,14 @@ class Ledger:
 				_tells[actor] = frame
 			&"pickup", &"world", &"omen":
 				# With a warning first, the world changes a second after its prize was taken.
-				if actor >= 0 and not (kind == &"world" and bout.rules.get(&"heads_up")):
+				if actor >= 0 and not (kind == &"world" and data == _warned):
 					var prize: String = form(data) if kind == &"pickup" else Main.Rules.WORLD_NAMES[data]
 					prizes[prize] = prizes.get(prize, 0) + 1
 					if rounds.back().prize < 0:
 						rounds.back().prize = _side(bout, actor)
 						rounds.back().lead = _lead(bout, rounds.back().prize)
+				if kind == &"omen":
+					_warned = data
 			&"ko":
 				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
 					"life":(frame - _entered.get(target, _go)) / 60.0}
@@ -635,7 +639,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.world = Main.Rules.WORLD_NAMES[data]
 		if kind == &"point":
 			report.score = _scores()
-		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss"]:
+		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",
+				&"volley", &"comeback", &"burst", &"bounce"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
 			var how: Variant = match_now.get(&"how")
 			if how:

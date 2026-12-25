@@ -57,6 +57,8 @@ class Pulse:
 	var empty_gun := false
 	# Where this shot has just gone off against rock or in the air. The series digs it, then clears it.
 	var crater := Vector2.INF
+	# What it has just done in the air that's worth a sound. The series sends it, then clears it.
+	var cue := &""
 	# Where it went past the last rival it slipped by.
 	var brush: Vector2
 	var _launch := false
@@ -138,10 +140,13 @@ class Pulse:
 				_launch = false
 				_hit_wall(arena, muzzle)
 				return
+		if previous_age < 0:
+			cue = &"volley"
 		match family:
 			Family.SPIN:
 				if not returning and age >= 0.41:
 					returning = true
+					cue = &"comeback"
 					_hit_mask = 0
 					_passed = 0
 				if returning:
@@ -214,6 +219,7 @@ class Pulse:
 			_hit_wall(arena, wall)
 		elif burst and not was_burst:
 			crater = pos
+			cue = &"burst"
 		if family == Family.SKIP:
 			# Check cover across the gap, but never hit a fighter in it.
 			last = pos
@@ -232,6 +238,7 @@ class Pulse:
 		if family == Family.CASH and not hidden and wall.normal_y == -arena.down:
 			pos.y += wall.carry_y + wall.normal_y * 0.01
 			velocity.y = -arena.down * maxf(176, absf(velocity.y))
+			cue = &"bounce"
 		else:
 			blocked = true
 			if not hidden and not empty_gun:
