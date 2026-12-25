@@ -63,6 +63,7 @@ var _props := 0.0
 
 
 func _init() -> void:
+	mitt = COBALT
 	super()
 	glow_ink = Color("ffe45a")
 	by_day = [Color("ffdc1a"), Color("f8b410"), Color("ee7416"), Color("fff28c")]
@@ -522,6 +523,7 @@ func boots() -> void:
 	var shake := sin(clock * 38.0) * 0.012
 	dials[TWIRL] = 0.35
 	hips(0, 0.62, 0)
+	dials[TOES] = 1.2
 	near_foot(shake, -0.09, 0.030, 0.2)
 	far_foot(0.04 - shake, -0.09, -0.030, 0.2)
 	torso(0, 0.2)

@@ -13,8 +13,12 @@ enum {
 	HAT, FACE, TRAIL,
 }
 const BONES := 42
-# The last bone carries the speed lines of a punch or a dive.
+# The last two bones carry the fist everyone punches with and the speed lines of a punch or a dive.
+# Then how wide that fist is, and how far its knuckles are from the wrist.
+const MITT := BONES - 2
 const STREAK := BONES - 1
+const MITT_WIDE := 0.38
+const KNUCKLES := 0.28
 # How far a punch reaches from the middle of the hitbox, 30 px, and how far that middle is below the
 # point a body turns about, at the size the stage draws a fighter.
 const PUNCH := 30.0 / 32.0 / 1.35
@@ -172,12 +176,10 @@ var fold := 1.75
 var guard := 0.0
 # Where shots leave, from the firing hand.
 var barrel := Vector3(0, 0.06, 0)
-# The hand that punches and how far the chest winds up with it. How many times its size the fist is
-# when it lands, and how far it sticks out past the wrist before that, are measured from the mesh.
+# The hand that punches, how far the chest winds up with it and what colour its glove is.
 var puncher := HAND
 var coil := 0.8
-var clench := 2.0
-var fist := 0.09
+var mitt: Array = [Color.WHITE, Color.WHITE, Color.WHITE]
 # Ground covered by one full stride of both legs.
 var gait := 2.8
 # The air that keeps loose cloth alive: how fast it blows back, and up.
@@ -379,14 +381,12 @@ func cock(by: float, strain: float, walled: bool) -> void:
 # middle of its hitbox, so the fist gets exactly as far at every angle. Set the spine first. Returns
 # where that puts the hips, to hang the legs from.
 func thrust() -> Vector2:
-	# Drawn out like rubber as it leaves.
-	dials[STRETCH] = 0.3 * exp(-since * 30.0)
 	var side := trigger if puncher == HAND else -trigger
 	var from := _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, side))
 	dials[SPIN] = PI * 0.5 - aim.angle()
 	var low := inside(Vector3(0, -SUNK, 0))
 	dials[HIP_X] = low.x - from.x
-	dials[HIP_Y] = (0.5 + PUNCH + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - fist * clench
+	dials[HIP_Y] = (0.5 + PUNCH + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - KNUCKLES
 	var to := Vector3.UP * (arm + fore)
 	var pole := Vector3(-1, 0, 0.3 * side)
 	if puncher == HAND:
@@ -625,15 +625,38 @@ func build_mesh() -> ArrayMesh:
 	return mould(1).build()
 
 
-# Speed lines for whatever is about to hit somebody: blades that start either side of it and run back
-# along +Y, the way it came.
-func streaks() -> ArrayMesh:
+# What a fighter has only now and then: the fist they all punch with, so nobody's is bigger, and speed
+# lines that start either side of whatever hits and run back along +Y, the way it came.
+func extras() -> ArrayMesh:
 	var kit := mould(3)
+	var gap := [Color("08083c"), Color("08083c"), Color("08083c")]
 	kit.grain = 0.0
+	# The heel of the hand, the dark that shows between the fingers and around the tip of the thumb,
+	# the thumb.
+	kit.paint(mitt)
+	kit.on(MITT, Vector3(0, -0.015, 0))
+	kit.box(Vector3(0.30, 0.17, 0.25), Vector2(1.15, 1.05))
+	kit.paint(gap, 1.0)
+	kit.on(MITT, Vector3(0, 0.13, -0.005))
+	kit.box(Vector3(0.32, 0.24, 0.22))
+	kit.on(MITT, Vector3(-0.015, 0.052, 0.140), Vector3(0, 0, 0.35))
+	kit.box(Vector3(0.27, 0.14, 0.06))
+	kit.paint(mitt)
+	kit.on(MITT, Vector3(-0.065, 0.034, 0.165), Vector3(0, 0, 0.35))
+	kit.box(Vector3(0.26, 0.08, 0.08), Vector2(0.9, 0.8))
+	# Four curled fingers, each drawn from the side with the camera to the left of it.
+	var curl := PackedVector2Array([Vector2(-0.130, 0.06), Vector2(-0.155, 0.17), Vector2(-0.120, 0.25),
+		Vector2(-0.040, 0.28), Vector2(0.080, 0.27), Vector2(0.140, 0.20), Vector2(0.140, 0.04)])
+	for i: int in 4:
+		var taller: float = [-0.024, 0.008, 0.0, -0.040][i]
+		kit.on(MITT, Vector3(-0.159 + 0.106 * i, taller, 0), Vector3(0, PI * 0.5, 0))
+		kit.plate(curl, 0.062, 0.86)
 	kit.paint([Color.WHITE, Color.WHITE, Color.WHITE], 1.0)
-	for blade: Vector3 in [Vector3(0.22, 1.00, 0.050), Vector3(-0.23, 0.75, 0.042), Vector3(0.33, 0.50, 0.030)]:
-		kit.on(STREAK, Vector3(blade.x, 0, 0))
-		kit.spike(kit.ring(0.0, blade.z, blade.z, blade.z * 0.6, 4), Vector3(0, blade.y, 0))
+	kit.bare = true
+	for blade: Vector3 in [Vector3(0.24, 1.00, 0.040), Vector3(-0.25, 0.75, 0.034), Vector3(0.34, 0.50, 0.026)]:
+		for tip: float in [blade.y, -0.14]:
+			kit.on(STREAK, Vector3(blade.x, 0, 0), Vector3(0.0 if tip > 0.0 else PI, 0, 0))
+			kit.spike(kit.ring(0.0, blade.z, blade.z, blade.z * 0.6, 4), Vector3(0, absf(tip), 0))
 	return kit.build()
 
 

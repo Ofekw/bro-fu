@@ -36,6 +36,7 @@ var _swinging := 0.0
 
 
 func _init() -> void:
+	mitt = GLOVE
 	super()
 	by_day = [Color("53ffa8"), Color("2fc47c"), Color("10b297"), Color("9effcc")]
 	by_night = by_day
@@ -408,6 +409,7 @@ func boots() -> void:
 	var shake := sin(clock * 38.0) * 0.012
 	_slung = Vector3(-0.22, 0.52, 0.13)
 	hips(-0.04, 0.62, 0.05)
+	dials[TOES] = 1.2
 	near_foot(0.02 + shake, -0.09, 0.05, 0.0)
 	far_foot(0.09 - shake, -0.09, -0.05, 0.0)
 	torso(0.40, 0.45)

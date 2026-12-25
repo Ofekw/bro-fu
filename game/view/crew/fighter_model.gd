@@ -21,8 +21,7 @@ const MIDDLE := 0.5
 const TURN_TIME := 0.11
 # How long the arm takes to throw an empty gun.
 const THROW := 0.18
-# How big a fist is when it punches, the same for everyone, and how much bigger boots get in a dive.
-const FIST := 0.40
+# How much bigger boots get in a dive.
 const BOOT := 1.45
 # How long a punch hangs in the air once it's over, and the acts that let it.
 const FOLLOW := 0.20
@@ -71,7 +70,7 @@ static var fallen: Array[Remains] = []
 # on, and it wears off.
 static var soaked := {}
 static var _meshes := {}
-static var _streaks: ArrayMesh
+static var _extras := {}
 
 # Set this from outside: the round's winner celebrates.
 var winner := false
@@ -118,9 +117,12 @@ var _land_time := 1.0
 var _hurt_time := 1.0
 var _shot_time := 1.0
 var _throw_time := 1.0
-# How far the arm is drawn back for a punch, and how much of their full size the fist and the boots
-# are.
+# How far the arm is drawn back for a punch, how big the bare hand is next to the fist that grows
+# around it, and how much of their full size that fist and the boots are.
 var _raised := 0.0
+var _bare := 0.5
+# How far a boot sticks out to the side in a dive.
+var _sole := 0.2
 var _balled := 0.0
 var _soled := 0.0
 # How much longer the last punch hangs in the air, and which way it went, y up.
@@ -181,9 +183,9 @@ func _assemble(who: int, _power: int) -> void:
 	add_child(_inner)
 	_parts.append(_part(_meshes[player]))
 	_inner.add_child(_parts[0])
-	if not _streaks:
-		_streaks = BODIES[player].new().streaks()
-	_parts.append(_part(_streaks))
+	if not _extras.has(player):
+		_extras[player] = BODIES[player].new().extras()
+	_parts.append(_part(_extras[player]))
 	_parts[1].visible = false
 	_inner.add_child(_parts[1])
 	_rows.resize(Physique.BONES * 3)
@@ -196,9 +198,10 @@ func _embody() -> void:
 	figure = BODIES[player].new()
 	if player not in _meshes:
 		_meshes[player] = figure.build_mesh()
-	var hand: AABB = _meshes[player].get_meta(&"boxes")[figure.puncher]
-	figure.fist = hand.end.y
-	figure.clench = FIST * 2.0 / (hand.size.x + hand.size.y)
+	var boxes: Array = _meshes[player].get_meta(&"boxes")
+	var hand: AABB = boxes[figure.puncher]
+	_sole = boxes[Physique.FOOT].size.x * 0.5 * BOOT
+	_bare = minf(1.0, maxf(hand.size.x, hand.size.y) * 1.05 / Physique.MITT_WIDE)
 
 
 func _part(mesh: Mesh) -> MeshInstance3D:
@@ -339,8 +342,8 @@ func pose(body: Fighter, dt: float) -> void:
 # Hands the body over and starts a new one, ready for its return.
 func _fall(body: Fighter) -> void:
 	figure.wreck()
-	if _balled > 0.0 or _soled > 0.0:
-		for bone: int in [figure.puncher, Physique.FOOT, Physique.FAR_FOOT]:
+	if _soled > 0.0:
+		for bone: int in [Physique.FOOT, Physique.FAR_FOOT]:
 			figure.bones[bone].basis = figure.bones[bone].basis.orthonormalized()
 	_from = spot(Physique.HEAD, figure.skull(_meshes[player].get_meta(&"boxes")).get_center()) - Vector3(0, BALL * body.down, 0)
 	var left := Remains.new()
@@ -474,17 +477,15 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	var stage := _balance() if _head else _stand()
 	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
 	figure.fuss(dt)
-	if _balled > 0.0:
-		figure.bones[figure.puncher].basis *= Basis.from_scale(Vector3.ONE * lerpf(1.0, figure.clench, _balled))
 	if _soled > 0.0:
 		for foot: int in [Physique.FOOT, Physique.FAR_FOOT]:
 			figure.bones[foot].basis *= Basis.from_scale(Vector3.ONE * lerpf(1.0, BOOT, _soled))
 	# What glows is what hits you.
-	var heat := Vector2(-3.0, _soled * _soled) if _soled > _balled else Vector2(figure.puncher, _balled * _balled)
+	var heat := Vector2(-3.0, _soled * _soled) if _soled > _balled else Vector2(Physique.MITT, _balled * _balled)
 	if heat != _hot and _material:
 		_hot = heat
 		paint(&"heat", heat)
-	_streak(stage)
+	_wield(stage)
 	if _head:
 		_strip()
 	if _parts:
@@ -598,27 +599,38 @@ func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 	figure.drape(stage)
 
 
-# Speed lines either side of a fist or a pair of boots, back along the way they came.
-func _streak(stage: Transform3D) -> void:
+# The fist everyone punches with, its fingers always to the camera, and speed lines either side of it
+# or of a pair of boots, back along the way they came.
+func _wield(stage: Transform3D) -> void:
 	if _parts.size() < 2:
 		return
-	var punch := _follow / FOLLOW
+	# Gone before the arm swings back, or they would point the wrong way.
+	var punch := maxf(0.0, _follow / FOLLOW * 2.0 - 1.0)
 	var dive := _soled if _act != Act.TUCK else 0.0
-	var wide := maxf(punch, dive)
-	_parts[1].visible = wide > 0.0
-	if wide <= 0.0:
+	var wide := maxf(0.001, maxf(punch, dive))
+	_parts[1].visible = _balled > 0.0 or wide > 0.001
+	if not _parts[1].visible:
 		return
-	var from := figure.bones[figure.puncher] * Vector3(0, figure.fist * 0.5, 0)
-	var way := _struck
-	if dive > punch:
-		from = (figure.bones[Physique.FOOT].origin + figure.bones[Physique.FAR_FOOT].origin) * 0.5
-		way = Vector2(0, -_down)
+	# Both bones are right-handed on purpose: a mirrored one would show its insides.
 	var back := stage.basis.inverse()
+	var hand := figure.bones[figure.puncher]
+	var up := hand.basis.y.normalized()
+	var across := up.cross(back.z).normalized()
+	var size := lerpf(_bare, 1.0, _balled) if _balled > 0.0 else 0.001
+	figure.bones[Physique.MITT] = Transform3D(Basis(across, up, across.cross(up)) * size, hand.origin)
+	var from := hand.origin + up * Physique.KNUCKLES * 0.4
+	var way := _struck
+	var spread := 1.0
+	if dive > punch:
+		var near := figure.bones[Physique.FOOT].origin
+		var far := figure.bones[Physique.FAR_FOOT].origin
+		from = (near + far) * 0.5
+		way = Vector2(0, -_down)
+		spread = maxf(1.0, (absf((stage.basis * (near - far)).x) * 0.5 + _sole) / 0.24)
 	var along := (back * Vector3(-way.x, -way.y, 0)).normalized()
 	var side := (back * Vector3(-way.y, way.x, 0)).normalized()
 	var long := clampf(figure.since / 0.07, 0.1, 1.0) if _act in [Act.LUNGE, Act.BOOTS] else 1.0
-	# Right-handed on purpose: a mirrored bone would show its insides.
-	figure.bones[Physique.STREAK] = Transform3D(Basis(side * wide, along * long, side.cross(along) * wide), from)
+	figure.bones[Physique.STREAK] = Transform3D(Basis(side * wide * spread, along * long, side.cross(along) * wide), from)
 
 
 # --- A loose head --------------------------------------------------------------------------------

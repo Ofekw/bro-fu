@@ -37,6 +37,7 @@ var _whipping := 0.0
 
 
 func _init() -> void:
+	mitt = GLOVE
 	super()
 	by_day = [Color("fa1c50"), Color("c0043c"), Color("9c0444"), Color("ffccd6")]
 	by_night = [Color("ff2c62"), Color("cc0a44"), Color("a00846"), Color("ffccd6")]
@@ -430,6 +431,7 @@ func boots() -> void:
 	# Straight as a stake with his arms out. Ta-da.
 	var shake := sin(clock * 38.0) * 0.012
 	hips(0, 0.64, 0, 0.5)
+	dials[TOES] = 1.2
 	near_foot(-0.02 + shake, -0.09, 0.035, 0.1)
 	far_foot(0.04 - shake, -0.09, -0.035, 0.1)
 	torso(0, 0.5)

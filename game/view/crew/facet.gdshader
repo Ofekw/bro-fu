@@ -97,6 +97,8 @@ void vertex() {
 	} else if (heat.x > -1.5) {
 		hot *= step(abs(UV.x - heat.x), 0.5);
 	}
+	// Whatever shines by itself keeps its own colour.
+	hot *= 1.0 - COLOR.a;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
 	bool folded = cut ? abs(kind - 1.0) < 0.1 : kind > 1.5;
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

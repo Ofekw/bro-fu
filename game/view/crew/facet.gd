@@ -33,6 +33,8 @@ var loud := []
 var deep := []
 # A swatch for every side of the rings that follow, for parts that are pale on top and dark below.
 var around := []
+# Parts with no line around them.
+var bare := false
 # Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
@@ -45,6 +47,7 @@ var _rides := PackedVector2Array()
 var _lit := PackedColorArray()
 var _middle := PackedByteArray()
 var _shade := PackedByteArray()
+var _lineless := PackedByteArray()
 var _dice := RandomNumberGenerator.new()
 
 
@@ -95,6 +98,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 	var middle: Color = ink[1] if ink.size() > 2 else between(lit, shade)
 	lit = Color(minf(1, lit.r * tone), minf(1, lit.g * tone), minf(1, lit.b * tone), glow)
 	middle = Color(minf(1, middle.r * tone), minf(1, middle.g * tone), minf(1, middle.b * tone))
+	_lineless.append(int(bare))
 	_at.append_array([a, c, b])
 	_rides.append_array([Vector2(ride_a, spans), Vector2(ride_c, spans), Vector2(ride_b, spans)])
 	for corner in 3:
@@ -373,6 +377,12 @@ func build() -> ArrayMesh:
 		for layer: int in range(1, LAYERS):
 			list.append_array(once)
 	for i: int in range(count, count * LAYERS, 3):
+		if _lineless[i % count / 3]:
+			# Nothing is left to draw once its corners are all in one place.
+			for j: int in [1, 2]:
+				_at[i + j] = _at[i]
+				_rides[i + j] = _rides[i]
+				ways[i + j] = ways[i]
 		var spot := _at[i + 1]
 		var ride := _rides[i + 1]
 		var way := ways[i + 1]

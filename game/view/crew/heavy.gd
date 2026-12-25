@@ -93,6 +93,7 @@ func _init() -> void:
 	# One arm is a cannon, so he hits with the other.
 	puncher = OFF_HAND
 	coil = 0.55
+	mitt = AZURE
 	var cord := Trail.new(CORD, 5, HEAD, Vector3(-0.120, 0.150, 0), Vector3(-1.0, 0.10, 0), 0.090)
 	cord.stiff = 7.0
 	cord.flutter = 0.3
@@ -743,10 +744,10 @@ func dash() -> void:
 func lunge() -> void:
 	# A wrecking ball with a monitor on it, which stays the right way up and looks at you.
 	var flutter := sin(clock * 40.0) * 0.02
-	hips(0, 0, 0.10, 0.5)
+	hips(0, 0, 0.04, 0.5)
 	dials[TOES] = 0.3
 	dials[SPLAY] = 0.3
-	torso(-0.10, 0.70, -0.45)
+	torso(-0.10, 0.55)
 	head(-clampf(PI * 0.5 - aim.angle(), 0.3, 1.5), 1.0)
 	var at := thrust()
 	near_foot(at.x - 0.30 + flutter, at.y - 0.60, 0.14, 1.5)
@@ -780,8 +781,7 @@ func tuck() -> void:
 func boots() -> void:
 	# Two enormous soles, and a grin above them.
 	var shake := sin(clock * 38.0) * 0.012
-	dials[STRETCH] = 0.05
-	hips(-0.02, 0.59, -0.06, 0.8)
+	hips(-0.02, 0.57, -0.06, 0.8)
 	dials[TOES] = 0.7
 	dials[SPLAY] = 0.3
 	near_foot(-0.14 + shake, -0.09, 0.14, -0.1)
