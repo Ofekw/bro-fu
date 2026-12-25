@@ -253,7 +253,9 @@ def pack(arguments):
 
 def reveal(arguments):
     wanted = str(arguments.pack.resolve())
-    for path in KEYS.glob("*.json"):
+    # The newest key first: a pack that was made again in the same place leaves its old one behind.
+    # The key= function picks what to sort by, like OrderByDescending.
+    for path in sorted(KEYS.glob("*.json"), key=lambda file: file.stat().st_mtime, reverse=True):
         key = json.loads(path.read_text(encoding="utf-8"))
         if key["pack"].lower() == wanted.lower():
             for name in "AB":
