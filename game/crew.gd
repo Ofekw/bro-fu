@@ -786,6 +786,16 @@ func world_glyph(at: Vector2, effect: World) -> void:
 			box(at.x - 7 + i * 2, at.y - 8 + i * 2, 14 - i * 4, 2, PAPER)
 			box(at.x - 7 + i * 2, at.y + 6 - i * 2, 14 - i * 4, 2, VIOLET)
 		return
+	if effect == World.get("SWING", -1):
+		# A block, and an arrow that goes round the front of it.
+		box(at.x - 4, at.y - 8, 8, 16, VIOLET)
+		var bend := PackedVector2Array()
+		for i: int in 9:
+			bend.append(at + Vector2(7, 4) * Vector2.from_angle(lerpf(PI * 1.12, 0.0, i / 8.0)))
+		draw_polyline(bend, PAPER, 2)
+		for i: int in 3:
+			box(at.x + 4 + i, at.y - 1 - i * 2, 6 - i * 2, 2, PAPER)
+		return
 	for i: int in 2:
 		var down := effect == World.HEAVY or (effect == World.FLIP and i)
 		var tip := (7 if not i or effect == World.FLIP else -1) * (1 if down else -1)

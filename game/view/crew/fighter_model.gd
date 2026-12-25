@@ -22,7 +22,7 @@ const TURN_TIME := 0.11
 const EASE := {
 	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
 	Act.KICK: 0.05, Act.DASH: 0.045, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
-	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.22, Act.WIN: 0.20, Act.KO: 0.01,
+	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01,
 }
 
 
@@ -56,9 +56,12 @@ static var fallen: Array[Remains] = []
 static var soaked := {}
 static var _meshes := {}
 
-# Set these from outside: the round's winner celebrates, and everyone floats while the world turns.
+# Set this from outside: the round's winner celebrates.
 var winner := false
+# Everyone floats while the world turns round them, in a wind from -1 to 1 that goes the way its
+# near side does. See whirl().
 var hanging := false
+var gust := 0.0
 # The simulation's aim and speed: y down, in units a second. Menus may set them by hand.
 var aim := Vector2.RIGHT
 var pace := Vector2.ZERO
@@ -191,6 +194,12 @@ func dress(night: bool) -> void:
 	paint(&"halo", line.y)
 	paint(&"rim", 0.75 if night else 0.35)
 	paint(&"rim_ink", Vector3(1.0, 0.42, 0.95) if night else Vector3(0.75, 0.95, 1.0))
+
+
+# Once a tick, before pose(): the arena's turn while the world is turning, or null.
+func whirl(turn: Object) -> void:
+	hanging = turn != null
+	gust = turn.way * sin(PI * turn.progress) if turn else 0.0
 
 
 # Kicks the firing arm. pose() does this itself when a shot leaves.
@@ -427,13 +436,14 @@ func _face(dt: float) -> void:
 	figure.speed = going.x * hand
 	figure.rise = going.y
 	figure.grip = wall * hand
+	figure.gust = gust * hand
 
 
 # Where the body stands around the middle of its hitbox: the one point a gravity flip leaves alone.
 func _stand() -> Transform3D:
 	var d := figure.dials
 	var hand := _side if _turn >= 0.5 else -_side
-	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn) + d[Physique.TWIRL]
+	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn) + d[Physique.TWIRL] - figure.gust * 0.6
 	var tall := 1.0 + d[Physique.STRETCH]
 	var wide := 1.0 / sqrt(maxf(0.3, tall))
 	var turn := Basis(Vector3.BACK, _tip) * Basis.from_scale(Vector3(hand, 1, 1))
@@ -446,7 +456,7 @@ func _stand() -> Transform3D:
 
 
 func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
-	var breeze := Vector3(-_side * figure.breeze.x, figure.breeze.y, 0)
+	var breeze := Vector3(lerpf(-_side * figure.breeze.x, signf(gust) * 15.0, absf(gust)), figure.breeze.y, 0)
 	var flare := figure.dials[Physique.FLARE]
 	for trail: Physique.Trail in figure.trails:
 		var bone := stage * figure.bones[trail.root]

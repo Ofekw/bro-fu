@@ -14,6 +14,7 @@ extends SceneTree
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
+# --gust from -1 to 1: the wind while the world turns, for the act "hang"
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Arena := preload("res://game/arena.gd")
@@ -142,6 +143,7 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 		var given := _numbers("pace", "0,0")
 		pace = Vector2(given[0], given[1])
 	model.pace = pace
+	model.gust = float(_text("gust", "0"))
 	_floor.visible = act in ["idle", "run", "slide", "land", "win"]
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]

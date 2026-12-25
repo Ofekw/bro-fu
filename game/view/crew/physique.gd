@@ -202,6 +202,8 @@ var thud := 0.0
 # 1 when the gripped wall is ahead, -1 when it is behind.
 var grip := 1.0
 var climb := 0.0
+# The wind while the world turns: 1 blows hard from behind, -1 from ahead.
+var gust := 0.0
 # Where the free hand ended up, from its shoulder.
 var reached := Vector3.ZERO
 var _grip_bone := -1

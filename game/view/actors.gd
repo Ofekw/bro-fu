@@ -55,6 +55,7 @@ func tick(flat: Overlay, dt: float) -> void:
 		# The model lowers itself by "settle", but at its own size.
 		var feet := body.pos.y - body.settle * (SIZE - 1.0)
 		model.position = Vector3(body.pos.x, -feet, 0) / FighterModel.UNIT
+		model.whirl(series.arena.turn)
 		model.pose(body, dt)
 		var copies := PackedVector3Array()
 		for at: Vector2 in flat._images(body.center(), REACH).slice(1):

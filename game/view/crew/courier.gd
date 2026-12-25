@@ -461,6 +461,6 @@ func fuss(dt: float) -> void:
 	_hook = _hook.lerp(_slung, 1.0 - exp(-18.0 * dt))
 	_slung = SLUNG
 	var pull := clampf(-speed * 0.028, -0.42, 0.42) + 0.12 * sin(stride * TAU * 2.0) * minf(1.0, absf(speed))
-	pull += clampf(rise * 0.045, -0.75, 0.30)
+	pull += clampf(rise * 0.045, -0.75, 0.30) + 0.6 * gust
 	_swinging += ((pull - _swing) * 160.0 - _swinging * 13.0) * dt
 	_swing = clampf(_swing + _swinging * dt, -0.9, 0.9)

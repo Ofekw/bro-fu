@@ -479,7 +479,7 @@ func win() -> void:
 
 # The horns lag a beat behind the head and quiver when it stops. And he blinks.
 func fuss(dt: float) -> void:
-	var pull := clampf(speed * 0.016, -0.20, 0.20) + clampf(rise * 0.008, -0.16, 0.16)
+	var pull := clampf(speed * 0.016, -0.20, 0.20) + clampf(rise * 0.008, -0.16, 0.16) - 0.4 * gust
 	_whipping += ((pull - _whip) * 420.0 - _whipping * 16.0) * dt
 	_whip = clampf(_whip + _whipping * dt, -0.45, 0.45)
 	bones[HAT] = bones[HEAD] * Transform3D(Basis(Vector3.BACK, _whip), Vector3.ZERO)
