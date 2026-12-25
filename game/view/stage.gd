@@ -14,6 +14,7 @@ const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
+const World = preload("res://game/view/world.gd")
 
 const UNIT := 32.0
 const SCREEN := Vector2(1280, 720)
@@ -24,22 +25,26 @@ const FAR := 1200.0
 # little above, and to either side with the action.
 const RAISE := 0.044
 const SWAY := Vector2(0.095, 0.022)
-# How far behind the fighters the flat picture hangs.
-const BEHIND := 2.0
+# How far in front of the fight the flat picture hangs, which keeps it clear of the rock. Fighters
+# stand in front of both.
+const BEFORE := 0.45
 
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
 var night := false
 # Whether knockouts are in 3D. Decide before this enters the tree.
 var blood_3d := false
+# Whether the rock and everything fixed to it are models. Set it before the stage enters the tree.
+var solid := false
 var series: Series
 var camera := Camera3D.new()
 var sky := Heavens.new()
 var backdrop := Backdrop.new()
 var calm := Calm.new(1)
+var world := World.new()
 var actors := Actors.new()
 var gore: Gore
-# What is still flat. It is painted on a picture of its own that hangs just behind the fighters.
+# What is still flat. It is painted on a picture of its own that hangs between the rock and the fighters.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
 # then frames the 1280 x 720 screen, so place(pixel) at z = 0 lands on that pixel, and looks
@@ -47,7 +52,6 @@ var overlay := Overlay.new()
 var foyer := Node3D.new()
 var _canvas := SubViewport.new()
 var _pane := _build(preload("res://game/view/flat.gdshader"), 2)
-var _frame := _build(preload("res://game/view/frame.gdshader"), 3)
 var _lean := Vector2.ZERO
 var _time := 0.0
 
@@ -65,6 +69,8 @@ func _ready() -> void:
 	camera.add_child(sky)
 	add_child(backdrop)
 	add_child(calm)
+	add_child(world)
+	world.visible = solid
 	add_child(actors)
 	if blood_3d:
 		gore = Gore.new()
@@ -76,6 +82,8 @@ func _ready() -> void:
 	_canvas.disable_3d = true
 	_canvas.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	_canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	overlay.solid = solid
+	overlay.soil = world.color_at
 	_canvas.add_child(overlay)
 	add_child(_canvas)
 	var sheet := QuadMesh.new()
@@ -83,8 +91,36 @@ func _ready() -> void:
 	sheet.size = Vector2(SCREEN.x / SCREEN.y, 1.0) * 1.02
 	_pane.mesh = sheet
 	_pane.material_override.set_shader_parameter(&"art", _canvas.get_texture())
-	_frame.mesh = _border()
-	_frame.custom_aabb = AABB(Vector3.ONE * -FAR, Vector3.ONE * FAR * 2.0)
+	_warm_up()
+
+
+# A shader is built when something first uses it, and a browser can need half a second for each.
+# Drawing a speck of everything while the game loads keeps those stops out of the fights.
+func _warm_up() -> void:
+	var specks := Node3D.new()
+	specks.position.z = -2.0
+	camera.add_child(specks)
+	var dot := QuadMesh.new()
+	dot.size = Vector2.ONE * 0.0001
+	var row := MultiMesh.new()
+	row.transform_format = MultiMesh.TRANSFORM_3D
+	row.use_colors = true
+	row.use_custom_data = true
+	row.mesh = dot
+	row.instance_count = 1
+	var done := {}
+	for thing: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		var ink := thing.material_override as ShaderMaterial
+		var many := thing is MultiMeshInstance3D
+		if not ink or done.has([ink.shader, many]) or not solid and world.is_ancestor_of(thing):
+			continue
+		done[[ink.shader, many]] = true
+		var speck: GeometryInstance3D = MultiMeshInstance3D.new() if many else MeshInstance3D.new()
+		speck.set(&"multimesh" if many else &"mesh", row if many else dot)
+		speck.material_override = ink
+		speck.extra_cull_margin = 1000.0
+		specks.add_child(speck)
+	RenderingServer.frame_post_draw.connect(specks.queue_free, CONNECT_ONE_SHOT)
 
 
 # Something see-through that rides on the camera, drawn in the given order.
@@ -96,28 +132,6 @@ func _build(shader: Shader, order: int) -> MeshInstance3D:
 	made.material_override = ink
 	camera.add_child(made)
 	return made
-
-
-# The four sides of the screen round the map: top and bottom in red, the others black. The shader
-# puts the corners where they belong.
-func _border() -> ArrayMesh:
-	var points := PackedVector3Array()
-	var lines := PackedVector2Array()
-	var colors := PackedColorArray()
-	for side: Array in [[0, 0, 3, 1, Color.RED], [0, 2, 3, 3, Color.RED], [0, 1, 1, 2, Color.BLACK], [2, 1, 3, 2, Color.BLACK]]:
-		for corner: Vector2 in [Vector2(side[0], side[1]), Vector2(side[2], side[1]), Vector2(side[2], side[3]),
-				Vector2(side[0], side[1]), Vector2(side[2], side[3]), Vector2(side[0], side[3])]:
-			points.append(Vector3(corner.x, -corner.y, 0))
-			lines.append(corner)
-			colors.append(side[4])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_TEX_UV] = lines
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 
 func show_match(game: Series) -> void:
@@ -138,7 +152,6 @@ func show_match(game: Series) -> void:
 
 func tick(dt: float, quiet := false) -> void:
 	overlay.tick(dt, quiet)
-	calm.tick(overlay)
 	actors.tick(overlay, dt)
 	if gore:
 		gore.tick(dt, quiet)
@@ -146,20 +159,26 @@ func tick(dt: float, quiet := false) -> void:
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
 	_aim()
-	_line_up()
+	_line_up(dt)
 	overlay.lead(actors.muzzle.bind(camera.position))
 
 
-# Once the camera has moved: gives everyone in the fight a lane of their own.
-func _line_up() -> void:
+# Once the camera has moved: turns the rock, and gives everyone in the fight a lane of their own.
+func _line_up(dt := 0.0) -> void:
+	if solid:
+		world.tick(overlay, dt, _seen(), camera.position)
+	calm.tick(overlay, world.hush)
 	actors.line_up(camera.position)
 	if gore:
 		gore.line_up(camera.position)
 
 
-func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
-	if kind == &"map":
-		_dress()
+func _event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
+	match kind:
+		&"map":
+			_dress()
+		&"dig" when solid:
+			world.dig(at, value)
 
 
 # Paints and arranges everything for the map.
@@ -168,13 +187,13 @@ func _dress() -> void:
 	if night_choice >= 0:
 		night = night_choice == 1
 	Look.apply(Look.NIGHT if night else Look.DAY)
+	world.show_map(series.arena if series and solid else null)
 	sky.paint()
 	overlay.dress(night)
+	world.dress(night)
 	actors.dress(night)
 	if gore:
 		gore.dress(night)
-	for part: StringName in [&"strip", &"veil", &"line"]:
-		_frame.material_override.set_shader_parameter(part, Look.hour[part])
 	var middle := Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 	backdrop.position = place(middle)
 	backdrop.arrange(series.arena.map_seed if series else 108)
@@ -188,10 +207,15 @@ func _leaning() -> Vector2:
 		for body: Fighter in series.fighters:
 			if body.hp > 0:
 				count += 1
-				pull += (series.arena.view * body.center() - SCREEN * 0.5) / (SCREEN * 0.5)
+				pull += (series.arena.on_screen(body.center()) - SCREEN * 0.5) / (SCREEN * 0.5)
 		pull = (pull / maxi(1, count)).clamp(-Vector2.ONE, Vector2.ONE)
 	var drift := Vector2(sin(_time * 0.21) + sin(_time * 0.34 + 1.3), sin(_time * 0.17 + 2.0)) * 0.5
 	return Vector2(pull.x, -pull.y) * 0.7 + drift * 0.35
+
+
+# The part of the map on screen, in pixels.
+func _seen() -> Rect2:
+	return series.arena.view.affine_inverse() * Rect2(Vector2.ZERO, SCREEN) if series else Rect2()
 
 
 # Put the fight exactly where arena.view says, so aiming and the interface still line up.
@@ -204,13 +228,6 @@ func _aim() -> void:
 	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y) if series else Vector2.ZERO
 	camera.set_frustum(2.0 * NEAR * slope, -eye * NEAR, NEAR, FAR)
 	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach) + Vector3(eye.x, eye.y, 0) * reach
-	var away := reach + BEHIND
+	var away := reach - BEFORE
 	_pane.position = Vector3(-eye.x, -eye.y, -1.0) * away
 	_pane.scale = Vector3.ONE * 2.0 * slope * away
-	var map := Rect2(Vector2.ZERO, SCREEN)
-	if series:
-		var arena := series.arena
-		map = view * Rect2(0, arena.TOP, arena.width, arena.height)
-		# The scores lie over the map. The few pixels it leaves above and below show the scenery.
-		map = Rect2(map.position.x, 0, map.size.x, SCREEN.y)
-	_frame.material_override.set_shader_parameter(&"map", Vector4(map.position.x / SCREEN.x, map.position.y / SCREEN.y, map.end.x / SCREEN.x, map.end.y / SCREEN.y))

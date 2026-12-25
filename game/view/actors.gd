@@ -14,6 +14,8 @@ const SIZE := 1.35
 const REACH := 112.0
 # How far apart fighters stand from front to back, so two on one spot don't cut through each other.
 const APART := 1.0
+# How far in front of the fight the first one stands, so nothing flat cuts into a model's outline.
+const AHEAD := 1.3
 
 var series: Series
 var _models: Dictionary[int, FighterModel] = {}
@@ -39,7 +41,8 @@ func dress(night: bool) -> void:
 		_models[id].dress(night)
 
 
-# The flat picture knows where a fighter near an edge shows again.
+# The flat picture knows where a fighter shows: first nearest the middle of the screen, then again
+# past any edge they're close to.
 func tick(flat: Overlay, dt: float) -> void:
 	if not series:
 		return
@@ -54,27 +57,29 @@ func tick(flat: Overlay, dt: float) -> void:
 		model.winner = body.side == victor
 		# The model lowers itself by "settle", but at its own size.
 		var feet := body.pos.y - body.settle * (SIZE - 1.0)
-		model.position = Vector3(body.pos.x, -feet, 0) / FighterModel.UNIT
+		var places := flat._images(body.center(), REACH)
+		model.position = Vector3(places[0].x, -feet, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)
 		model.pose(body, dt)
 		var copies := PackedVector3Array()
-		for at: Vector2 in flat._images(body.center(), REACH).slice(1):
-			var away := (at - body.center()) / (FighterModel.UNIT * SIZE)
+		for at: Vector2 in places.slice(1):
+			var away := (at - places[0]) / (FighterModel.UNIT * SIZE)
 			copies.append(Vector3(away.x, -away.y, 0))
 		model.echo(copies)
 		model.paint(&"wash", _wash(body))
 
 
-# Moves each fighter nearer the eye than the last and shrinks them to match, which leaves
-# everyone where they were on screen. Call it once the camera has moved.
+# Moves everyone nearer the eye, each more than the last, and shrinks them to match, which leaves
+# them where they were on screen. Call it once the camera has moved.
 func line_up(eye: Vector3) -> void:
 	for id: int in _models:
-		var share := 1.0 - id * APART / eye.z
+		var share := 1.0 - (AHEAD + id * APART) / eye.z
 		_models[id].position = eye.lerp(_models[id].position, share)
 		_models[id].scale = Vector3.ONE * SIZE * share
 
 
-# Where a fighter's shots leave the barrel, in pixels on the map, as seen by this eye.
+# Where a fighter's shots leave the barrel, in pixels, as seen by this eye. That's on the copy of
+# the map the model stands on, which can be any number of laps along.
 func muzzle(id: int, eye: Vector3) -> Vector2:
 	var at := _models[id].transform * _models[id].muzzle()
 	at = eye.lerp(at, eye.z / (eye.z - at.z))

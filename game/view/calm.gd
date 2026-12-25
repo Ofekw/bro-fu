@@ -16,6 +16,7 @@ const MOST := 256
 
 var _ink := ShaderMaterial.new()
 var _count := 0
+var _share := 1.0
 
 
 func _init(order: int) -> void:
@@ -33,8 +34,10 @@ func _init(order: int) -> void:
 	custom_aabb = AABB(Vector3.ONE * -500, Vector3.ONE * 1000)
 
 
-func tick(flat: Overlay) -> void:
+# "share" fades every patch, for while something else lies that deep.
+func tick(flat: Overlay, share := 1.0) -> void:
 	_count = 0
+	_share = share
 	if flat.series:
 		for body: Fighter in flat.series.fighters:
 			if body.hp > 0:
@@ -52,5 +55,5 @@ func _lay(flat: Overlay, point: Vector2, reach: float, tint: Color) -> void:
 		if _count < MOST:
 			var place := Transform3D(Basis.from_scale(Vector3.ONE * reach / 32.0), Vector3(at.x, -at.y, 0) / 32.0)
 			multimesh.set_instance_transform(_count, place)
-			multimesh.set_instance_color(_count, tint)
+			multimesh.set_instance_color(_count, Color(tint, tint.a * _share))
 			_count += 1

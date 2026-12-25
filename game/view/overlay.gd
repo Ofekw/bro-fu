@@ -16,6 +16,10 @@ class Dry extends "res://game/debris.gd":
 		sparks(at, Ink.PAPER, 12, 360)
 
 
+# Whether the rock and everything fixed to it stand in the scene as models, which turn there too.
+var solid := false
+# Gives the colour of that rock at a point, for the rubble that flies out of a hole.
+var soil: Callable
 var _dark := false
 # How far from its real place each new shot starts out, and each fighter's latest one.
 var _leads: Dictionary[Cast.Pulse, Vector2] = {}
@@ -25,11 +29,36 @@ var _flashes: PackedVector2Array = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Ve
 func _ready() -> void:
 	super()
 	city.visible = false
+	rock.visible = not solid
 
 
-# The stage frames the fight itself, in front of the models.
+# The map fills the screen, and the scores lie over it.
 func _trim() -> void:
 	pass
+
+
+func _face() -> void:
+	if not solid:
+		super()
+		return
+	# Stains belong to the rock too, so leave them out until it has turned.
+	_card = Transform2D(0, Vector2(-100000, 0)) if arena and arena.turn else Transform2D.IDENTITY
+
+
+func _ledges(side: Variant) -> void:
+	if not solid:
+		super(side)
+
+
+func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
+	if not solid:
+		super(side, signs)
+
+
+# Stops are fixed to the rock, but loose gold isn't.
+func _objective(signs: Array[Rect2]) -> void:
+	if not solid or not arena.turn or series.job.mode == Series.Mode.PAY:
+		super(signs)
 
 
 # The HUD draws these four in front of the fighters: sights, numbers with shots left, signs,
@@ -59,7 +88,7 @@ func dress(night: bool) -> void:
 	_dark = night
 
 
-# Call it once the models are posed. "muzzle" gives where a fighter's barrel is on the map.
+# Call it once the models are posed. "muzzle" gives where a fighter's barrel is, on any lap of the map.
 func lead(muzzle: Callable) -> void:
 	var leads: Dictionary[Cast.Pulse, Vector2] = {}
 	if series:
@@ -69,7 +98,7 @@ func lead(muzzle: Callable) -> void:
 			if shot in _leads:
 				leads[shot] = _leads[shot]
 				continue
-			var barrel: Vector2 = muzzle.call(shot.caster.id)
+			var barrel: Vector2 = arena.wrap_point(muzzle.call(shot.caster.id))
 			var away := arena.delta(shot.origin, barrel)
 			# Shots out of the back, or from far off, don't leave by the barrel.
 			if shot.velocity.dot(arena.delta(shot.caster.center(), barrel)) <= 0 or away.length() > 56:
@@ -88,6 +117,9 @@ func _led(shot: Cast.Pulse, at: Vector2) -> Vector2:
 
 # A knockout bursts in the colour of whoever was hit, so it says who is out.
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+	if solid and kind == &"dig":
+		debris.rubble(at, value, soil.call(at), arena.down)
+		return
 	super(kind, actor, target, at, value)
 	if kind == &"ko":
 		_strikes.back().color = PAINT[target]

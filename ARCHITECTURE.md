@@ -26,22 +26,24 @@ Bro-Fu is one simulation with a view on top of it. The simulation is plain data 
 
 - **Ground.** `arena.ground` is `game/ground.gd`, a plain data class. `CELL` is a cell's size in pixels. `columns`, `rows` and `cells: PackedByteArray` hold the grid row by row, where 0 is air, 1 dirt, 2 harder rock and 3 bedrock that never breaks. `changes: Array[Rect2i]` lists the cell areas edited since the view last cleared it, cut at the seams. A new map or a turn brings a new object, so rebuild when the reference differs. Fighters climb rock in 8 px steps; flat drawing adds `Vector2(0, settle)` to `pos` to smooth that out. Every hole also emits `event(&"dig", actor, -1, centre, radius)`.
 - **Day and night.** `arena.night: bool` comes from the map seed and the MIX / DAY / NIGHT house rule. The light never changes during a round.
-- **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll* tips it over in the plane of the fight. All scenery hangs from one pivot so both can move it.
+- **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll*, which isn't in yet, tips it over in the plane of the fight. A map has two sides. `arena.far` is the one not in play and goes by the same names as the arena itself: `ground`, `platforms`, `doors` and so on. The arena swaps the two on the first tick of a turn, then `arena.turn` is set for as long as it lasts, with the side it comes `from`, the side it goes `to`, its `progress` and which `way`. Fighters hang where they are meanwhile.
 - **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation, `settle` included. The stage puts it at `Stage.place(body.pos)` and draws it 1.35 times as tall as its hitbox, so it reads from across a room. Each player then moves a unit nearer the eye than the one before and shrinks to match, which changes nothing on screen but stops two who overlap from cutting through each other. That stays fair because a shot already lands anywhere within 22 px of the body's middle.
-
-The turns are agreed but not in yet, and maps have no rock yet.
 
 ## Colour
 
 `game/view/look.gd` is the only source of colour, light, sky and haze, for 3D and for the interface. Take colours from it by name and add new ones there. Shadow is cobalt or violet, never black or grey, and the brightest thing on screen is always energy.
 
-An hour of the day is one dictionary in `look.gd`, and `Look.apply()` repaints every material for it. Materials share one light, `light.gdshaderinc`, through global shader parameters. Meshes hold no hour of their own, so changing it rebuilds nothing. Get materials from `Look.rock()`, `Look.far_rock()`, `Look.paint()`, `Look.cloud()` and `Look.neon()`.
+An hour of the day is one dictionary in `look.gd`, and `Look.apply()` repaints every material for it. Materials share one light, `light.gdshaderinc`, through global shader parameters. Meshes hold no hour of their own, so changing it rebuilds nothing. The rock of the fight is the exception: its colours are in its mesh, so `World.show_map()` has to follow `Look.apply()`. Get materials from `Look.rock()`, `Look.far_rock()`, `Look.paint()`, `Look.cloud()` and `Look.neon()`.
 
 The Compatibility renderer passes colours straight through, so shaders work in sRGB and a palette colour comes out exactly as written.
 
 ## The flat view
 
 Matches are drawn in 3D. The old flat view is still there with `?view=2d` on the web build, `-- --view=2d` on the desktop, or by turning `stage_3d` off on `Main` before it enters the tree. It goes away once nothing in 3D borrows its drawing. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule.
+
+Two switches on `Main` change parts of the 3D view, also before it enters the tree. With `rock_3d` off (`?rock=flat`, `--rock=flat`) the rock and everything fixed to it, such as ledges, doors and crates, are drawn flat. `blood_3d` (`?blood=3d`, `--blood=3d`) takes the fallen apart in 3D. It's off until it has been judged and timed.
+
+A browser builds a shader the first time something uses it, which can take half a second. `Stage` draws a speck of everything in the scene while the game loads, so have every material in the tree by the end of its `_ready()`.
 
 In 3D the game draws at the window's own resolution with 4x MSAA. In 2D it draws a 1280 x 720 picture and scales that up. Mouse positions and the interface count in 1280 x 720 either way.
 
@@ -68,6 +70,10 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `backdrop.gd`: the canyon behind the fight. Each map arranges the same shapes afresh, in rows that repeat for ever.
 - `rocks.gd`: shapes of banded rock.
 - `shape.gd`: builds flat-shaded meshes a face at a time.
+- `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them.
+- `terrain.gd`: the rock and ledges of one side, a block of the map at a time. A block is rebuilt when a hole touches it.
+- `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
+- `props.gd` and `props/`: doors, launch pads, spikes, ammo, the gong, the lift and glass bridges.
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out.
 - `actors.gd`: the fighters, with their copies across the seams.
-- `overlay.gd`: what is still drawn flat, such as platforms, shots and doors. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that just behind the models, because a canvas on top of the 3D scene would cover them.
+- `overlay.gd`: what is still drawn flat, such as shots, blood and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.

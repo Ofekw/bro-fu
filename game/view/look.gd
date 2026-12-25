@@ -84,7 +84,6 @@ static func along(stops: Array, t: float) -> Color:
 # it gets over lit faces, over shaded ones and at the horizon, and mist is what lies in the
 # valley. Hush is laid over the scenery close behind each player and their shots, and flare
 # behind knockouts. By day green and yellow need shade behind them, and red and blue light.
-# Strip is what the scores sit on, and veil and line mark where the map's far end shows again.
 #
 # Everything behind the fight keeps to one narrow, calm range: violet by day, deep violet by
 # night, with colour of its own only high up. No fighter wears it, so people, shots and the
@@ -104,9 +103,6 @@ const DAY := {
 	"mist": Color("8c6af2", 0.88),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"flare": Color("fff4f0", 0.62),
-	"strip": Color("090b1d"),
-	"veil": Color(INK, 0.62),
-	"line": Color(NEON_CYAN, 0.55),
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
@@ -118,21 +114,40 @@ const DAY := {
 	"viaduct": Color.WHITE,
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
 	"neon": 0.0,
-	# The bands of the rock at the fight, from low to high, each with its thickness.
-	"rock": [
-		[TEAL, 0.9], [MAGENTA, 1.0], [ORANGE, 0.75], [BUTTER, 0.3], [Color("d81a5c"), 0.9],
-		[Color("fc5a28"), 0.8], [TEAL, 1.0], [MAGENTA, 1.1], [ORANGE, 0.7], [Color("b01878"), 0.8],
-		[TEAL, 0.85], [BUTTER, 0.35], [ORANGE, 0.95], [MAGENTA, 1.0], [Color("fc5a28"), 0.7],
-		[Color("d81a5c"), 0.85], [TEAL, 0.9], [ORANGE, 0.9], [BUTTER, 0.3], [MAGENTA, 0.95], [ORANGE, 0.7],
+	# The rock people fight on: the pairs of colours its layers are picked from, upper then lower,
+	# the layer that's hard to dig, and the thin seams between some of them. A layer from an even
+	# place in the list always lies next to ones from odd places, so stripes stay easy to tell apart.
+	"strata": [
+		[Color("fc751c"), Color("f4581c")], [Color("f82259"), Color("d81a5c")], [Color("fd9a4a"), Color("fc7a2c")],
+		[Color("c71763"), Color("a81568")], [Color("fc5a28"), Color("ee3c3c")], [Color("03a6b4"), Color("0288aa")],
 	],
-	# And of the rock far behind it.
+	"tough": [VIOLET, Color("4a22bc")],
+	"seams": [CREAM],
+	"tough_seam": Color("b79bff"),
+	# What covers those layers where rock meets air. Alpha is how much of them a colour hides, and past
+	# 1 it glows, until at 2 it is all light. Crust is the edge you land on and top the ground behind
+	# it, two tones in front and one at the back. Flank is an edge that catches the sun.
+	"crust": BUTTER,
+	"top": [Color("ffedb8"), Color("fbdc98"), Color("f8b9ae")],
+	"flank": Color(CREAM, 0.35),
+	"recede": Color(LILAC, 0.4),
+	"under": Color(PLUM, 0.55),
+	# A blast leaves a scorched edge, a brighter one where you can stand, and rings down the hole.
+	"scar": [Color("a81568"), Color("fcb939")],
+	"rings": [Color("d65b17", 1.3), Color("fcb939", 1.3), Color("fad595", 1.3), Color("db2477", 1.3), Color("6a24d0", 1.3)],
+	# Bedrock never breaks. Pale blue marks where it starts.
+	"bed": [Color("011587"), Color("051993"), Color("0625b9"), Color("274ee3")],
+	"bed_edge": Color("8ed0fa"),
+	"cave": [Color("1a1fae"), Color("2a18a0"), Color("4a1498"), Color("0c2cc8"), Color("5c0f8e")],
+	"lip": Color("770a78"),
+	"shade": Color(PLUM, 0.45),
+	# The bands of the rock far behind the fight, from low to high, each with its thickness.
 	"far_rock": [
 		[Color("fb86a8"), 1.1], [Color("fcc0a0"), 0.9], [Color("fbdcb8"), 0.6], [Color("f98cb4"), 1.0],
 		[Color("fcb2a4"), 0.8], [Color("ee8cce"), 1.0], [Color("fbd6b4"), 0.6], [Color("fca2a6"), 1.0],
 		[Color("f78aba"), 0.9], [Color("fccaa8"), 0.8], [Color("e890d2"), 0.9], [Color("fcb8a6"), 0.9],
 		[Color("fbdcb8"), 0.6], [Color("fa8cb0"), 1.1],
 	],
-	"seams": [],
 	"far_seams": [],
 }
 const NIGHT := {
@@ -148,11 +163,8 @@ const NIGHT := {
 	"cool": Color("3414b4", 0.72),
 	"far": Color("7a20c4", 0.85),
 	"mist": Color("3a14b4", 0.78),
-	"hush": [Color("0e0448", 0.66), Color("0e0448", 0.66), Color("0e0448", 0.66), Color("0e0448", 0.66)],
-	"flare": Color("0e0448", 0.66),
-	"strip": Color("090b1d"),
-	"veil": Color(INK, 0.62),
-	"line": Color(NEON_CYAN, 0.55),
+	"hush": [Color("2c0a8c", 0.7), Color("1c0668", 0.68), Color("2c0a8c", 0.7), Color("2c0a8c", 0.7)],
+	"flare": Color("1c0668", 0.68),
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
@@ -164,20 +176,32 @@ const NIGHT := {
 	"viaduct": Color(0.36, 0.16, 0.70),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
 	"neon": 1.0,
-	"rock": [
-		[Color("7a0a8c"), 0.9], [Color("5a0480"), 1.0], [Color("93107c"), 0.75], [Color("4a0a92"), 1.2],
-		[Color("a01470"), 0.8], [Color("5a0480"), 1.0], [Color("7a0a8c"), 1.1], [Color("3c0c94"), 1.5],
-		[Color("93107c"), 0.85], [Color("5a0480"), 1.3], [Color("a01470"), 1.0], [Color("4a0a92"), 1.55],
-		[Color("7a0a8c"), 0.9], [Color("5a0480"), 1.2],
+	"strata": [
+		[Color("7a0a8c"), Color("66088a")], [Color("93107c"), Color("7a0a7e")], [Color("4a0a92"), Color("3c0c94")],
+		[Color("a01470"), Color("860f78")], [Color("5a0480"), Color("4c0684")], [Color("8a0e72"), Color("70087a")],
 	],
+	"tough": [Color("2418b4"), Color("1c129c")],
+	"seams": [Color(NEON_PINK, 0.85), Color(NEON_CYAN, 0.85), Color(NEON_AMBER, 0.85)],
+	"tough_seam": NEON_VIOLET,
+	"crust": Color("ffc88a", 1.8),
+	"top": [Color("b03e5c", 1.05), Color("9a2e6a", 1.05), Color("5c0e7c")],
+	"flank": Color("ff4ab8", 0.3),
+	"recede": Color("3a12c8", 0.45),
+	"under": Color(INK, 0.5),
+	"scar": [Color("ff3cb4", 1.8), Color("ffb13c", 1.8)],
+	"rings": [Color("6a0a8c"), Color("49e2ff", 1.9), Color("3c0c94"), Color("ffb13c", 1.9), Color("7a0a8c")],
+	"bed": [Color("0a0a6e"), Color("0c0c82"), Color("12129a"), Color("1a22b8")],
+	"bed_edge": Color("49e2ff", 1.8),
+	"cave": [Color("1a0a6a"), Color("240a70"), Color("14086a"), Color("30107c"), Color("0e0a74")],
+	"lip": Color("a024b0"),
+	"shade": Color("d02090", 0.35),
 	"far_rock": [
 		[Color("9a1cae"), 1.1], [Color("7a16a8"), 0.9], [Color("b4249c"), 0.8], [Color("6414a6"), 1.0],
 		[Color("a01ea6"), 1.0], [Color("7a16a8"), 1.1], [Color("b4249c"), 0.7], [Color("8418aa"), 1.0],
 		[Color("6414a6"), 0.9], [Color("9a1cae"), 1.0],
 	],
 	# Neon tubes between the bands: which band each sits on top of, its colour and its size.
-	# Alpha is how bright it burns. Only rock you can stand on burns white-hot.
-	"seams": [[0, NEON_PINK, 1.0], [3, NEON_CYAN, 1.4], [5, NEON_AMBER, 1.0], [8, NEON_PINK, 1.0], [10, NEON_CYAN, 1.3], [12, NEON_AMBER, 0.9]],
+	# Alpha is how bright it burns. Only the rock you can stand on burns white-hot.
 	"far_seams": [[2, Color(NEON_VIOLET, 0.4), 0.7], [6, Color(NEON_VIOLET, 0.4), 0.7]],
 }
 
@@ -193,12 +217,7 @@ static var hour := DAY
 static var _materials := {}
 
 
-# The banded rock people fight on.
-static func rock() -> ShaderMaterial:
-	return _material(&"rock", "res://game/view/rock.gdshader")
-
-
-# Paler rock for whatever stands behind the fight. It also takes plain corner colours.
+# The rock behind the fight. It also takes plain corner colours.
 static func far_rock() -> ShaderMaterial:
 	return _material(&"far_rock", "res://game/view/rock.gdshader")
 
@@ -236,31 +255,58 @@ static func apply(next: Dictionary) -> void:
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
-	rock().set_shader_parameter(&"bands", _bands(hour.rock, hour.seams))
-	far_rock().set_shader_parameter(&"bands", _bands(hour.far_rock, hour.far_seams))
+	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11)
+	bands.generate_mipmaps()
+	far_rock().set_shader_parameter(&"bands", ImageTexture.create_from_image(bands))
 
 
-# Bands run along x and tones along y. Alpha marks what glows by itself.
-static func _bands(layers: Array, seams: Array) -> ImageTexture:
+# The layers of one map's own rock, from the top of the map down, one texel to the pixel. Starts
+# says where each of them begins and tough is the one that's hard to dig.
+static func strata(starts: PackedInt32Array, tough: int, height: int, key: int) -> Image:
 	var random := RandomNumberGenerator.new()
-	random.seed = 11
+	random.seed = key ^ 0x57A7A
+	var layers := []
+	var seams := []
+	var pick := random.randi_range(0, hour.strata.size() - 1)
+	for i: int in starts.size():
+		var thick := float((starts[i + 1] if i + 1 < starts.size() else height) - starts[i])
+		var pair: Array = hour.tough if i == tough else hour.strata[pick]
+		# The tough layer is marked along both edges, and a share of the others along the top.
+		var marked := i == tough or i == tough + 1
+		var seam: Color = hour.tough_seam if marked else hour.seams[pick % hour.seams.size()]
+		if i > 0 and (random.randf() < (0.65 if hour.neon else 0.4) or marked):
+			if hour.neon:
+				seams.append([layers.size() - 1, seam, 0.7])
+			else:
+				layers.append([seam, 3.0 if marked else 5.0])
+				thick -= layers[-1][1]
+		layers.append([pair[0], thick * 0.6])
+		layers.append([pair[1], thick * 0.4])
+		pick = (pick + random.randi_range(0, hour.strata.size() / 2 - 1) * 2 + 1) % hour.strata.size()
+	return _cake(layers, seams, height, 32.0, key)
+
+
+# Paint layers, each a colour and a thickness, along x and their tones along y. A unit is how many
+# texels a neon tube of size 1 is measured in. Alpha marks what glows by itself.
+static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: int) -> Image:
+	var random := RandomNumberGenerator.new()
+	random.seed = key
 	var total := 0.0
 	for layer: Array in layers:
 		total += layer[1]
-	var image := Image.create_empty(TEXELS, TONES, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(texels, TONES, false, Image.FORMAT_RGBA8)
 	var tops := PackedInt32Array()
 	var height := 0.0
 	for layer: Array in layers:
-		var from := roundi(height / total * TEXELS)
+		var from := roundi(height / total * texels)
 		height += layer[1]
-		tops.append(roundi(height / total * TEXELS))
+		tops.append(roundi(height / total * texels))
 		for row: int in TONES:
 			var color: Color = layer[0]
 			var tone := random.randf_range(-1.0, 1.0)
 			color = color.lerp(Color(1.0, 0.93, 0.72), tone * 0.16) if tone > 0 else color.lerp(Color(0.62, 0.05, 0.62), -tone * 0.15)
 			color.a = 0.0
 			image.fill_rect(Rect2i(from, row, tops[-1] - from, 1), color)
-	var unit := TEXELS / LAYERS
 	for seam: Array in seams:
 		var middle: int = tops[seam[0]]
 		var color: Color = seam[1]
@@ -269,12 +315,11 @@ static func _bands(layers: Array, seams: Array) -> ImageTexture:
 			var off: float = absf(x) / unit / seam[2]
 			var core := smoothstep(0.075, 0.03, off)
 			var glow := pow(clampf(1.0 - off / 0.5, 0.0, 1.0), 2.2) * 0.9
-			var at := posmod(middle + x, TEXELS)
+			var at := posmod(middle + x, texels)
 			for row: int in TONES:
 				var under := image.get_pixel(at, row)
 				var burn := maxf(glow, core) * color.a
 				var tube := under.lerp(color, burn).lerp(HOT, core * 0.72 if color.a == 1.0 else 0.0)
 				tube.a = burn
 				image.set_pixel(at, row, tube)
-	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	return image

@@ -44,6 +44,7 @@ func _run() -> void:
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
+	_turning_rock()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -532,6 +533,50 @@ func _warning() -> void:
 	_ticks(70)
 	if bout.arena.world or board._fading() or board._ring > 0.0:
 		_fail("The ring should leave with its world")
+
+
+# In 3D, a Swing shows both sides of the map while it turns and only the one in play before and after,
+# there and back. The far side is ready before anything turns.
+func _turning_rock() -> void:
+	_fresh_3d()
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	var bout := game.series
+	var arena := bout.arena
+	var world := game.stage.world
+	arena.other_side()
+	_ticks(60)
+	for piece: Variant in world._far._pieces:
+		if piece.stale:
+			_fail("The far side's rock should be ready long before it turns up")
+			break
+	# There and back, then the same again for a player who wants the scenery still.
+	for way: int in 4:
+		var back := way % 2 == 1
+		var still := way > 1
+		var trip := ("back" if back else "there") + (" with the scenery still" if still else "")
+		game.rules.still = still
+		if back:
+			arena.world_left = 0.001
+		else:
+			bout._change_world(Main.Rules.World.SWING, bout.fighters[0])
+		_ticks(1)
+		if not arena.turn or not world._near.holds(arena.ground) or not world._far.holds(arena.far.ground):
+			_fail("On the first tick of the way %s, the rock should know which side is which" % trip)
+			return
+		_ticks(20)
+		if not world._near.visible or not world._far.visible:
+			_fail("Both sides should show halfway %s" % trip)
+		if world._near.transform.is_equal_approx(Transform3D.IDENTITY) != still or (world.hush > 0.0) != still:
+			_fail("Only scenery that may move should be turning halfway %s" % trip)
+		if still and world._near.ends.y != world._far.ends.x and world._near.ends.x != world._far.ends.y:
+			_fail("One side should start where the other stops halfway %s" % trip)
+		_ticks(25)
+		if arena.turn or world._far.visible or not world._near.visible or world._near.transform != Transform3D.IDENTITY or world.hush < 1.0:
+			_fail("After the way %s, only the side in play should show, back in its place" % trip)
 
 
 # How many pixels in this part of the screen are exactly this color.

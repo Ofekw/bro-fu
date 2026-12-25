@@ -83,7 +83,8 @@ func arrange(key: int) -> void:
 	_random.seed = key
 	for name: StringName in _rows:
 		_spots[name] = []
-	_put(&"ground", 0, FLOOR, 0, 0.0, Vector3.ONE, Look.hour.floor)
+	# The floor is the same all the way across, so this only keeps it under the camera.
+	_put(&"ground", 0, FLOOR, 0, 100.0, Vector3.ONE, Look.hour.floor)
 	_horizon()
 	_mesas()
 	_landmarks()

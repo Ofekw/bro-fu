@@ -18,6 +18,8 @@ const Page = Controls.Page
 # Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
 # ask with ?view=2d on the web and "-- --view=2d" on the desktop.
 var stage_3d := true
+# Draws the rock and everything fixed to it in 3D too. ?rock=flat or --rock=flat goes back to flat.
+var rock_3d := true
 # -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
 var stage_night := -1
 # Two players hardly fire in Gold Rush, so until the gold can be thrown it takes a third.
@@ -91,6 +93,7 @@ func _ready() -> void:
 			stage = Stage.new()
 			stage.night_choice = stage_night
 			stage.blood_3d = blood_3d or _asked_for("blood=3d")
+			stage.solid = rock_3d and not _asked_for("rock=flat")
 			add_child(stage)
 			field = stage.overlay
 			var ui := Ui.new()

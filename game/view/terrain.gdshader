@@ -1,0 +1,109 @@
+shader_type spatial;
+render_mode unshaded;
+// The rock people fight on. Its big faces are flat sheets as wide as the screen, cut to shape
+// here by a small copy of the ground's cells, so a hole needs no new mesh. Only the edges and the
+// walls are real geometry.
+//
+// UV.y is the height in the rock's layers, in pixels from the top of the map, and a corner's
+// colour covers those layers by as much as its alpha. UV.x says what the face is. From 0 up it's
+// an edge or a wall, the whole part one of the tone rows and the fraction half of how much it
+// glows. Below 0 it's the front sheet, with -1 for the first tone row. At -20 it's the sheet at
+// the back of the caves, and from -31 down it's the end of the rock, tone rows again, which shows
+// while the map turns.
+
+#include "res://game/view/light.gdshaderinc"
+
+const float ROWS = 8.0;
+const float PIXELS = 32.0;
+// How far below its edge the front catches the shade of it, in pixels.
+const float SHADE = 16.0;
+
+uniform sampler2D cells : filter_linear, repeat_enable; // r is rock, g its kind, b the back of a cave
+uniform sampler2D strata : filter_linear, repeat_enable; // alpha marks what glows by itself
+uniform vec2 origin;
+uniform vec2 extent;
+uniform float down; // which way things fall: 1, or -1 when the world is upside down
+uniform float crisp; // 1 keeps the layers' edges sharp however near the camera is
+uniform vec4 shade;
+uniform vec4 vein; // where bedrock starts; it glows as far as its alpha passes 1
+uniform vec3 hub; // where the whole side stands, which is nowhere until it turns
+uniform vec4 ends = vec4(-1000000.0, 1000000.0, -1000000.0, 1000000.0); // where the walls stop to either side, then the front, in map pixels
+
+varying vec3 spot; // in map pixels, and how far behind the fight
+varying flat vec3 kind; // tone row, glow, and 0 for edges, 1 for the front, 2 for the back and 3 for the end
+varying flat vec4 ray; // how far light travels across the map to get this deep, and a step off the wall
+varying flat vec3 gain;
+varying flat vec3 lift;
+
+void vertex() {
+	// A side that's turning loses its depth towards its edge, but the light on it stays the same.
+	mat3 turn = mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
+	// However often the map repeats, count on from where its first copy starts.
+	spot = vec3((VERTEX.x + dot(MODEL_MATRIX[3].xyz - hub, turn[0])) * PIXELS, -VERTEX.y * PIXELS, -VERTEX.z);
+	kind = vec3(floor(UV.x + 0.001), fract(UV.x + 0.001) * 2.0, 0.0);
+	if (UV.x < -30.0) {
+		kind = vec3(-31.0 - UV.x, 0.0, 3.0);
+	} else if (UV.x < -10.0) {
+		kind = vec3(0.0, 0.0, 2.0);
+	} else if (UV.x < 0.0) {
+		kind = vec3(-1.0 - UV.x, 0.0, 1.0);
+	}
+	// Whatever people stand on is lit, so the light comes from below when they fall upwards.
+	vec3 sun = transpose(turn) * look_key;
+	ray.xy = vec2(sun.x, -sun.y * down) / max(sun.z, 0.2) * PIXELS;
+	ray.zw = kind.z > 0.5 ? vec2(0.0) : normalize(vec2(NORMAL.x, -NORMAL.y) + 0.0001) * 4.0;
+	vec3 own;
+	vec3 added;
+	look_light(normalize(turn * vec3(NORMAL.x, NORMAL.y * down, NORMAL.z)), -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z, own, added);
+	gain = own;
+	lift = added;
+}
+
+void fragment() {
+	vec2 at = (spot.xy - origin) / extent;
+	vec3 cell = textureLod(cells, at, 0.0).rgb;
+	float level = UV.y;
+	float soft = max(fwidth(level), 0.001);
+	// What the rock is made of here: 1 is dirt, 2 is hard and 3 is bedrock.
+	float grade = 3.0 * cell.g / max(cell.r, 0.001);
+	float border = abs(grade - 2.5) / max(fwidth(grade), 0.0001) * fwidth(spot.y);
+	bool front = kind.z > 0.5 && kind.z < 1.5;
+	bool end = kind.z > 2.5;
+	vec2 stops = front ? ends.zw : ends.xy;
+	if (spot.x < stops.x || spot.x > stops.y) {
+		discard;
+	}
+	if (end) {
+		// Walls lean out as they go back, so the end widens with them.
+		vec2 lean = vec2(0.0, 2.5 * spot.z / extent.y);
+		if (max(textureLod(cells, at + lean, 0.0).r, textureLod(cells, at - lean, 0.0).r) < 0.5) {
+			discard;
+		}
+	} else if (front ? cell.r < 0.95 : kind.z > 1.5 && cell.r + cell.b < 0.5) {
+		discard;
+	}
+	float line = floor(level + 0.5);
+	level = mix(level, line + clamp((level - line) / soft, -0.5, 0.5), crisp);
+	vec4 band = textureLod(strata, vec2(level / extent.y, (kind.x + 0.5) / ROWS), 0.0);
+	vec3 base = mix(band.rgb, COLOR.rgb, COLOR.a);
+	float glow = mix(band.a, kind.y, COLOR.a);
+	float cover = 0.0;
+	float dark = 0.0;
+	if (front || end) {
+		float bed = smoothstep(2.4, 2.6, grade);
+		float edge = smoothstep(2.0, 1.0, border);
+		base = mix(mix(base, COLOR.rgb, bed), vein.rgb, edge);
+		glow = mix(glow * (1.0 - bed), clamp(vein.a - 1.0, 0.0, 1.0), edge);
+		cover = 1.0 - textureLod(cells, at - vec2(0.0, SHADE * down / extent.y), 0.0).r;
+	} else {
+		// Rock between here and the light throws its shadow on whatever lies behind the front.
+		for (int i = 0; i < 5; i++) {
+			vec2 past = spot.xy + ray.zw + ray.xy * spot.z * (float(i) + 0.5) / 5.0;
+			dark = max(dark, textureLod(cells, (past - origin) / extent, 0.0).r);
+		}
+		dark = smoothstep(0.35, 0.65, dark) * smoothstep(0.5, 0.9, spot.z) * 0.8;
+	}
+	vec3 lit = mix(base * gain + lift, base * look_deep.a + look_deep.rgb, dark);
+	lit = mix(lit, shade.rgb, cover * shade.a);
+	ALBEDO = mix(lit, base, glow);
+}

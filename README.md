@@ -10,7 +10,7 @@ Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP aren
 
 **Solo:** Click **Solo vs CPU** or press **Space / pad X** on the empty title screen to play immediately with your saved mode and rules. The shortcut stays hidden while anyone has a seat.
 
-**The new look:** fights now happen in low-poly 3D, in front of a canyon by day or by night. Your shots float over your head, and a red crossed-out bar means you're empty. The rock, ledges and crates are still drawn flat and come next. For the old look, [add `?view=2d` to the address](https://ofekw.github.io/bro-fu/?view=2d) or start the Windows build with `-- --view=2d`. It goes away once everything is in 3D. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
+**The new look:** fights now happen in low-poly 3D, in front of a canyon by day or by night. Your shots float over your head, and a red crossed-out bar means you're empty. You can stand on any bright rock top, and blue rock never breaks. If the 3D rock runs badly on your computer, [add `?rock=flat` to the address](https://ofekw.github.io/bro-fu/?rock=flat) or start the Windows build with `-- --rock=flat`. For the old look, [add `?view=2d` to the address](https://ofekw.github.io/bro-fu/?view=2d) or start the Windows build with `-- --view=2d`. It goes away once everything is in 3D. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
 
 **Setup:** Click **Play** or press **Enter / pad Start**. Follow the gold button through **Choose Mode → Fighters → Modifiers → match**. **Esc / pad Back** steps back without losing your choices.
 
@@ -256,7 +256,7 @@ Use the matching Godot 4.8 Windows x86_64 release template. The preset embeds ga
 New-Item -ItemType Directory -Force .\dist | Out-Null
 & $godot --headless --path . --import
 & $godot --headless --path . --export-release 'Windows Desktop' .\dist\Bro-Fu.exe
-foreach ($suite in 'ground','terrain','routes','turn','bindings','controls','movement','arenas','powers','counterplay','series','crew','game') {
+foreach ($suite in 'ground','terrain','outline','routes','turn','bindings','controls','movement','arenas','powers','counterplay','series','crew','game') {
     & $godot --headless --path . --script ".\tests\$suite.gd"
     if ($LASTEXITCODE) { throw "$suite failed" }
 }

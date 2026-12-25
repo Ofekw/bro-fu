@@ -1,0 +1,161 @@
+extends Node3D
+## The rock people fight on and everything fixed to it, from both sides. Only the side in play
+## shows until a turn brings the other one round. They are neighbouring faces of one big block,
+## which spins a quarter of the way about its middle.
+
+const Arena = preload("res://game/arena.gd")
+const Overlay = preload("res://game/view/overlay.gd")
+const Props = preload("res://game/view/props.gd")
+const Terrain = preload("res://game/view/terrain.gd")
+
+const UNIT := 32.0
+# How far past its stop the block swings, and the share of the turn it takes to settle back.
+const PAST := 0.022
+const SETTLE := 0.14
+
+## How much of the hush behind the fighters to show. It lies over anything deep in the scene, and
+## the far ends of the block are while that turns.
+var hush := 1.0
+var _arena: Arena
+var _turn: Arena.Turn
+var _near := Terrain.new()
+var _far := Terrain.new()
+var _props := Props.new()
+
+
+func _init() -> void:
+	for thing: Node3D in [_near, _far, _props]:
+		add_child(thing)
+
+
+## Show a map, or nothing at all.
+func show_map(arena: Arena) -> void:
+	_arena = arena
+	_rest()
+	_far.show_side(null)
+	if arena:
+		_near.show_side(arena, arena.ground, arena.platforms)
+	else:
+		_near.show_side(null)
+	_near.visible = arena != null
+
+
+func dress(night: bool) -> void:
+	_props.dress(night)
+
+
+## A blast dug a round hole in the side in play. Call it before the tick that shows it.
+func dig(at: Vector2, radius: float) -> void:
+	_follow()
+	_near.dig(at, radius)
+
+
+## The colour of the rock's layers at this height.
+func color_at(point: Vector2) -> Color:
+	return _near.color_at(point)
+
+
+## Once a tick, after the camera has moved. "seen" is the part of the map on screen, in pixels.
+func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
+	_props.begin(flat, dt)
+	if _arena:
+		_follow()
+		if _arena.turn:
+			# Only one lap of the map turns, the one in the middle of the view.
+			seen.position.x = seen.get_center().x - _arena.width * 0.5
+			seen.size.x = _arena.width
+			_swing(flat.still, seen, eye)
+		elif _turn or not _near.visible:
+			_rest()
+		_near.tick(seen)
+		# The far side only ever turns up the right way round, so an upside-down spell leaves it be.
+		if _arena.far and _far.holds(_arena.far.ground) and _arena.down > 0.0:
+			_far.tick(seen, Terrain.BUSY if _turn else 1)
+		if _near.visible:
+			_props.furnish(_arena, _near.transform, _near.ends)
+		if _far.visible:
+			_props.furnish(_arena.far, _far.transform, _far.ends)
+	_props.finish()
+
+
+# The arena swaps its sides as a turn starts, and its far side turns up while people fight.
+func _follow() -> void:
+	if not _near.holds(_arena.ground):
+		var side := _near
+		_near = _far
+		_far = side
+		if not _near.holds(_arena.ground):
+			_near.show_side(_arena, _arena.ground, _arena.platforms)
+	var next := _arena.far
+	if next and _arena.down > 0.0 and not _far.holds(next.ground):
+		_far.show_side(_arena, next.ground, next.platforms, _near)
+
+
+func _rest() -> void:
+	_turn = null
+	hush = 1.0
+	_near.rest()
+	_far.rest()
+	_near.visible = true
+	_far.visible = false
+
+
+func _swing(still: bool, seen: Rect2, eye: Vector3) -> void:
+	if _turn != _arena.turn:
+		_turn = _arena.turn
+		var holes: Variant = _turn.get(&"holes")
+		if holes:
+			for at: Vector2 in holes:
+				_near.dig(at, Arena.WAY_OUT)
+	if still:
+		_wipe(seen.position.x, seen.end.x)
+	else:
+		_pose(seen.position.x, seen.end.x, eye)
+
+
+# The block is as deep as the map is wide. It slides back as it spins, so its nearest corner stays
+# where the fight is.
+func _pose(left: float, right: float, eye: Vector3) -> void:
+	var half := (right - left) * 0.5 / UNIT
+	var axis := (left + right) * 0.5 / UNIT
+	var share := _ease(_turn.progress)
+	# The old side goes off as the new one comes on.
+	var sides: Array[Terrain] = [_far, _near]
+	for i: int in 2:
+		var angle := _turn.way * PI * 0.5 * (share - i)
+		var slide := half * (absf(cos(angle)) + absf(sin(angle)) - 1.0)
+		# How far in front of this face the eye is: 1 at rest, 0 when it only sees the edge.
+		var open := (cos(angle) * (eye.z + half + slide) + sin(angle) * (eye.x - axis) - half) / eye.z
+		sides[i].visible = open > 0.0
+		# Near its edge a face is flat, or its walls would stick out past the corner.
+		var thick := maxf(0.02, smoothstep(0.0, 0.7, open))
+		sides[i].transform = Transform3D(Basis(Vector3.UP, angle), Vector3(axis, 0, -half - slide)) \
+				* Transform3D(Basis.from_scale(Vector3(1, 1, thick)), Vector3(-axis, 0, half))
+	for i: int in 2:
+		var other := sides[1 - i]
+		sides[i].cut(left, right, _turn.way * (2 * i - 1), -Terrain.FRONT * other.basis.z.length() if other.visible else 0.0)
+	hush = 1.0 - smoothstep(0.0, 0.12, _turn.progress) * smoothstep(1.0, 0.88, _turn.progress)
+
+
+# If the player wants the scenery still, the new side is wiped over the old one instead.
+func _wipe(left: float, right: float) -> void:
+	var share := smoothstep(0.0, 1.0, _turn.progress)
+	var line := lerpf(left, right, share if _turn.way > 0 else 1.0 - share)
+	var coming := Vector2(left, line)
+	var going := Vector2(line, right)
+	if _turn.way < 0:
+		coming = Vector2(line, right)
+		going = Vector2(left, line)
+	for side: Terrain in [_near, _far]:
+		side.transform = Transform3D.IDENTITY
+		side.visible = true
+	_near.cut(coming.x, coming.y)
+	_far.cut(going.x, going.y)
+	hush = 1.0
+
+
+static func _ease(progress: float) -> float:
+	var first := 1.0 - SETTLE
+	if progress < first:
+		return (1.0 + PAST) * smoothstep(0.0, first, progress)
+	return 1.0 + PAST * smoothstep(1.0, first, progress)
