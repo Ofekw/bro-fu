@@ -244,6 +244,8 @@ def run(chosen):
     matches = []
     while len(matches) < len(entries):
         with capture.turn():
+            if chosen.rev:  # Another session's capture may have cleaned it up. The folder is named after the commit.
+                project = capture.revision(project.name)
             started = time.monotonic()
             while len(matches) < len(entries) and time.monotonic() - started < HOLD:
                 if sys.stderr.isatty():  # Only on a screen; in a log these would pile up.

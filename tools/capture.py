@@ -113,10 +113,10 @@ def revision(name):
         with tarfile.open(fileobj=io.BytesIO(git("archive", commit))) as archive:
             archive.extractall(folder, filter="data")
         import_assets(folder)
-        (folder / ".ready").touch()
-        kept = sorted(folder.parent.iterdir(), key=lambda path: path.stat().st_mtime)
-        for old in kept[:-4]:  # Everything except the last four.
-            shutil.rmtree(old, ignore_errors=True)
+    (folder / ".ready").touch()
+    used = {path: path.stat().st_mtime for path in folder.parent.glob("*/.ready")}
+    for old in sorted(used, key=used.get)[:-4]:  # Everything except the last four used.
+        shutil.rmtree(old.parent, ignore_errors=True)
     return folder
 
 
