@@ -19,15 +19,17 @@ const BLOOD := preload("res://game/view/crew/blood.gdshader")
 const SCRAP := preload("res://game/view/crew/scrap.gdshader")
 const STAIN := preload("res://game/view/crew/stain.gdshader")
 
+# A rope is a string of beads. Only the first few come down and leave marks.
 const ROPES := 240
 const BEADS := 6
+const FALLS := 4
 const DROPS := 1400
 const STAINS := 640
 const WRECKS := 6
 const LIFE := 1.5
 # How much slower a rope's tail is than its front, and roughly how long it stays in one piece.
-const LAG := 0.72
-const SNAP := 0.2
+const LAG := 0.62
+const SNAP := 0.34
 # When a bead lands that isn't going to.
 const NEVER := 9.0
 # What an instance that isn't in use looks like.
@@ -40,7 +42,13 @@ const LITTER := 0.3
 const FALLEN := 0.3
 const ASIDE := 0.25
 const NEAR := 4.2
-const COLUMNS := 9
+# A splash on a surface: how many columns its coat has, and how light each facet of its run is, from
+# root to tip, on its dark and its light side.
+const COLUMNS := 7
+const RUN := [[0.4, 0.5], [0.0, 0.5], [0.0, 0.5], [0.0, 1.0], [0.0, 0.5]]
+# In pixels: how far blood runs at most, and what stands for rock that goes on for longer than that.
+const LONGEST := 46.0
+const PLENTY := 1000.0
 # In pixels: how near an open wound somebody gets splashed, and how far apart bloody feet leave
 # prints. And how much of a body can be splashed, and how many prints there are in one puddle.
 const SPLASH := 120.0
@@ -116,9 +124,12 @@ class Stain:
 	var wide: float
 	var fat: float
 	var since: float
+	# How far down its run had got by then, how far it's on its way to, and how far it can get. And how
+	# much rock there is from here. See _room().
 	var before: float
 	var run: float
-	var dice: float
+	var most: float
+	var room: float
 
 
 var surfaces: Surfaces
@@ -179,17 +190,17 @@ func _init() -> void:
 	# Rounder than a rope, because some come straight at the camera.
 	_drops = Pool.new(_swarm(_liquid(1, 8), DROPS, BLOOD, _air_inks))
 	_mess = _swarm(_strip(), STAINS, STAIN, _mess_inks)
-	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true), _dice)
-	_ends.resize(ROPES * 8)
+	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true, true), _dice)
+	_ends.resize(ROPES * FALLS)
 	_slots.resize(STAINS)
 
 
 # Two draws of the same instances: the second shows whatever the wrapped world repeats at the sides.
-func _swarm(mesh: Mesh, count: int, shader: Shader, inks: Array[ShaderMaterial], marked := false) -> MultiMesh:
+func _swarm(mesh: Mesh, count: int, shader: Shader, inks: Array[ShaderMaterial], colours := false, custom := false) -> MultiMesh:
 	var swarm := MultiMesh.new()
 	swarm.transform_format = MultiMesh.TRANSFORM_3D
-	swarm.use_colors = marked
-	swarm.use_custom_data = marked
+	swarm.use_colors = colours
+	swarm.use_custom_data = custom
 	swarm.mesh = mesh
 	swarm.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
 	swarm.instance_count = count
@@ -235,7 +246,8 @@ static func _liquid(beads: int, sides: int) -> ArrayMesh:
 	return _mesh(points, marks, white, order)
 
 
-# See stain.gdshader: columns along the edge, and three heights.
+# See stain.gdshader: a coat with columns along the edge and three heights, and a run with a spine
+# and two sides that end in a rounded tip.
 static func _strip() -> ArrayMesh:
 	var points := PackedVector3Array()
 	var marks := PackedVector2Array()
@@ -243,16 +255,22 @@ static func _strip() -> ArrayMesh:
 	for layer: int in [1, 0]:
 		for column: int in COLUMNS - 1:
 			for row: int in 2:
-				var corners := []
-				for spot: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
-					corners.append(Vector2i(column + spot.x, row + spot.y))
-				var order := [0, 1, 2, 0, 2, 3] if (column + row) % 2 else [0, 1, 3, 1, 2, 3]
-				for i: int in 6:
-					var corner: Vector2i = corners[order[i]]
-					points.append(Vector3(corner.x * 2.0 / (COLUMNS - 1) - 1.0, corner.y, 0))
-					marks.append(Vector2(layer, corner.x))
-					cells.append(Color((column * 4 + row * 2 + i / 3) / 64.0, 1.0 - row, 0))
+				_facets(points, marks, cells, layer, Vector3(column * 2.0 / (COLUMNS - 1) - 1.0, row, 0), 2.0 / (COLUMNS - 1),
+					(column + row) % 2 == 0, 0.42 if row else 0.62)
+		for row: int in RUN.size():
+			for side: int in 2:
+				_facets(points, marks, cells, layer, Vector3(side - 1, row, 1), 1.0, side == 0, RUN[row][side])
 	return _mesh(points, marks, cells)
+
+
+# Two triangles, "across" wide and one row high.
+static func _facets(points: PackedVector3Array, marks: PackedVector2Array, cells: PackedColorArray, layer: int, from: Vector3, across: float, flip: bool, light: float) -> void:
+	var corners := [from, from + Vector3(across, 0, 0), from + Vector3(across, 1, 0), from + Vector3(0, 1, 0)]
+	var order := [0, 1, 3, 1, 2, 3] if flip else [0, 1, 2, 0, 2, 3]
+	for i: int in 6:
+		points.append(corners[order[i]])
+		marks.append(Vector2(layer, 0))
+		cells.append(Color((points.size() / 3 % 60) / 64.0, light, 0))
 
 
 static func _mesh(points: PackedVector3Array, marks: PackedVector2Array, inks: PackedColorArray, order := PackedInt32Array()) -> ArrayMesh:
@@ -519,7 +537,7 @@ func _gush() -> void:
 		if gush.step > 1:
 			# The fountain.
 			for i: int in int(10 * gush.share):
-				_rope(at, Vector2(_dice.randf_range(-330, 330) + shot.x * 100.0, up * _dice.randf_range(300, 700)), _wide(4.0, 11.0), _dice.randf_range(0.05, 0.12))
+				_rope(at, Vector2(_dice.randf_range(-330, 330) + shot.x * 100.0, up * _dice.randf_range(280, 600)), _wide(4.0, 11.0), _dice.randf_range(0.05, 0.12))
 		elif gush.under.is_finite():
 			# Out from under the boot, both ways along the floor.
 			for i: int in int(14 * gush.share):
@@ -546,12 +564,12 @@ func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, dr
 	var dice := _dice.randf()
 	_ropes.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, _dice.randf_range(-12, 12)),
 		Vector3(_now, life, wide), Vector3(dice, drag, delay), Vector3(at.x, at.y, 0)))
-	for i: int in 8:
-		_ends[slot * 8 + i] = NEVER
+	for bead: int in FALLS:
+		_ends[slot * FALLS + bead] = NEVER
 	_mark(slot)
 	if drag:
 		return
-	for bead: int in BEADS:
+	for bead: int in FALLS:
 		var back := (bead + 0.5) / BEADS
 		var flight := Surfaces.Flight.new()
 		flight.slot = slot
@@ -559,14 +577,13 @@ func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, dr
 		flight.from = at
 		flight.go = (go * (1.0 - LAG * back)).rotated(LAG * 0.14 * sin(back * 5.0 + dice * 40.0))
 		flight.born = _now + back * delay
-		flight.wide = wide * (1.0 if bead == 0 else 0.63)
+		flight.wide = wide * (1.0 if bead == 0 else 0.72)
 		_seek(flight)
 
 
 func _mark(slot: int) -> void:
-	var i := slot * 8
+	var i := slot * FALLS
 	_ropes.swarm.set_instance_color(slot, Color(_ends[i], _ends[i + 1], _ends[i + 2], _ends[i + 3]))
-	_ropes.swarm.set_instance_custom_data(slot, Color(_ends[i + 4], _ends[i + 5], _ends[i + 6], _ends[i + 7]))
 
 
 # Mostly small, now and then a fat one.
@@ -690,11 +707,11 @@ func _finish(flight: Surfaces.Flight) -> void:
 		pool.swarm.set_instance_transform(slot, Transform3D(Vector3(flight.go.x, flight.go.y, 0), Vector3(flight.born, -flight.landing.after, flight.wide),
 			Vector3(0.5, 0, 0), Vector3(flight.from.x, flight.from.y, 0)))
 		return
-	_ends[slot * 8 + flight.bead] = gone - pool.born[slot]
+	_ends[slot * FALLS + flight.bead] = gone - pool.born[slot]
 	_mark(slot)
 	var last := 0.0
-	for bead: int in BEADS:
-		last = maxf(last, _ends[slot * 8 + bead])
+	for bead: int in FALLS:
+		last = maxf(last, _ends[slot * FALLS + bead])
 	pool.ends[slot] = pool.born[slot] + minf(LIFE, last)
 
 
@@ -784,8 +801,8 @@ func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, ru
 	if stain:
 		stain.before = _ran(stain)
 		stain.wide = minf(stain.wide + wide * 0.4, 20.0)
-		stain.fat = minf(stain.fat + 0.35, 5.5)
-		stain.run = minf(stain.run + run * 0.45, 42.0)
+		stain.fat = minf(stain.fat + 0.4, 6.0)
+		stain.run = minf(stain.run + run * 0.45, stain.most)
 	else:
 		stain = Stain.new()
 		stain.slot = _next_stain
@@ -800,13 +817,44 @@ func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, ru
 		stain.ledge = ledge
 		stain.at = spot
 		stain.facing = facing
-		stain.wide = wide
+		stain.wide = maxf(wide, 5.0)
 		stain.fat = 2.6 + minf(wide, 12.0) * 0.12
-		stain.run = run * _dice.randf_range(0.5, 1.2)
-		stain.dice = _dice.randf()
+		stain.room = _room(at, facing, ledge)
+		stain.most = minf(_channel(key, facing), stain.room)
+		stain.run = minf(run, stain.most)
 		_stains[key] = stain
 	stain.since = _clock
 	_write(stain)
+
+
+# How far blood runs down from a patch, if there's rock for it. It finds its way in few places, never
+# two side by side and hardly ever from a ceiling.
+func _channel(key: Vector3i, facing: Vector2) -> float:
+	var step := key.y if facing.x else key.x
+	var bunch := floori(step / 3.0)
+	var luck := float(absi(hash(Vector3i(bunch, key.x if facing.x else key.y, key.z))) % 9973) / 9973.0
+	if step - bunch * 3 != int(luck * 2.0):
+		return 0.0
+	var chance := fposmod(luck * 57.0, 1.0)
+	var far := fposmod(luck * 313.0, 1.0)
+	if facing.y * surfaces.down > 0.0:
+		return lerpf(3.0, 8.0, far) if chance < 0.25 else 0.0
+	return lerpf(9.0, LONGEST, pow(far, 1.6)) if chance < 0.75 else 0.0
+
+
+# How far the rock goes on from a spot on its surface: down a wall, or in from anything else.
+func _room(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge) -> float:
+	if ledge:
+		# Only the top of a glass plank is solid.
+		return 6.0 if ledge.panel.kind == Arena.Kind.GLASS else ledge.panel.depth
+	var way := Vector2(0, surfaces.down) if facing.x else -facing
+	var room := 0.0
+	while room < LONGEST:
+		var spot := at + way * (room + Surfaces.CELL * 0.5)
+		if not (surfaces.backed(spot, facing) if facing.x else surfaces.buried(spot)):
+			return room
+		room += Surfaces.CELL
+	return PLENTY
 
 
 # Feet that have been in fresh blood leave prints until they run out of it.
@@ -841,7 +889,12 @@ func _write(stain: Stain) -> void:
 	# Glass and lifts are cut straight down, and rock slopes back from its edge.
 	var sheer := stain.ledge != null and stain.ledge.panel.kind in [Arena.Kind.GLASS, Arena.Kind.LIFT]
 	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
-		Vector3(stain.since, stain.before, stain.run), Vector3(stain.dice, stain.fat, stain.side), Vector3(at.x, at.y, float(sheer))))
+		Vector3(stain.since, stain.before, stain.run), Vector3(_place(stain), stain.fat, stain.side + 2.0 * floorf(stain.room)), Vector3(at.x, at.y, float(sheer))))
+
+
+# How far along its surface it is. Each surface starts somewhere else, or they would all look the same.
+static func _place(stain: Stain) -> float:
+	return stain.at.y + roundf(stain.at.x) * 37.0 if stain.facing.x else stain.at.x + roundf(stain.at.y) * 37.0
 
 
 func _wipe(stain: Stain) -> void:
@@ -867,11 +920,23 @@ func _follow() -> void:
 			_shed(stain, stain.ledge.panel.pos + stain.at)
 
 
-# The ground was shot away here. Whatever stuck to it falls.
+# The ground was shot away here. Whatever stuck to it falls, and nothing runs down where it was.
 func _undermine(at: Vector2, radius: float) -> void:
 	for stain: Stain in _stains.values():
-		if not stain.ledge and surfaces.arena.delta(at, stain.at).length() < radius + 12.0 and not surfaces.backed(stain.at, stain.facing):
+		if stain.ledge:
+			continue
+		var far := surfaces.arena.delta(at, stain.at).length()
+		if far < radius + 12.0 and not surfaces.backed(stain.at, stain.facing):
 			_shed(stain, stain.at)
+		elif far < radius + LONGEST + 12.0:
+			var room := _room(stain.at, stain.facing, null)
+			if room == stain.room:
+				continue
+			stain.before = minf(_ran(stain), room)
+			stain.room = room
+			stain.most = minf(stain.most, room)
+			stain.run = minf(stain.run, room)
+			_write(stain)
 
 
 func _shed(stain: Stain, at: Vector2) -> void:

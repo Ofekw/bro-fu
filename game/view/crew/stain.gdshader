@@ -1,16 +1,17 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, skip_vertex_transform;
 
-// Blood on ledges, walls and ceilings, in one draw call. Each splash is a jagged strip folded over
-// the edge of the rock, with a few drips that run down its front. It moves with the rock when the
-// map turns. Packed like the drops, into the instance transform:
+// Blood on ledges, walls and ceilings, in one draw call. Each splash is a strip folded over the edge
+// of the rock, and a few of them send a run down its front. It moves with the rock when the map
+// turns. Packed like the drops, into the instance transform:
 // Origin: where it is, and 1 if what it's on is cut straight down instead of sloping back.
 // X: which way the surface faces, and how wide the splash is.
-// Y: when it last grew, how far its drips had run by then and how far they will.
-// Z: a dice roll, how fat it is, and which side of the map it's on, 0 or 1.
+// Y: when it last grew, how far its run had got by then and how far it will.
+// Z: how far along the surface it is, how fat it is, and which side of the map it's on, 0 or 1, plus
+// twice how far the rock goes on from here: down a wall, or in from anything else.
 uniform float clock;
 uniform float down = 1.0;
-// When gravity last turned over: every drip starts again from there.
+// When gravity last turned over: every run starts again from there.
 uniform float turned = -10.0;
 uniform vec2 middle;
 uniform vec2 map;
@@ -23,6 +24,7 @@ uniform float edge = 1.2;
 uniform vec3 lit = vec3(1.0, 0.40, 0.42);
 uniform vec3 body = vec3(0.90, 0.02, 0.18);
 uniform vec3 shade = vec3(0.62, 0.0, 0.22);
+uniform vec3 dried = vec3(0.50, 0.0, 0.20);
 uniform vec3 edge_ink = vec3(0.24, 0.0, 0.20);
 varying flat vec3 tone;
 
@@ -38,7 +40,13 @@ float hash(float n) {
 	return fract(sin(n * 12.9898) * 43758.5453);
 }
 
-// How far in front of the edge a spot this far down the face of the rock is.
+// How thick the coat is, from 0 to 1. It only depends on the place, so that neighbours run into each
+// other.
+float swell(float place) {
+	return 0.5 + 0.28 * sin(place * 0.37 + 1.3) + 0.22 * sin(place * 0.91 + 4.1);
+}
+
+// How far in front of the edge a spot on the face of the rock is, by how far it is from any edge.
 float face(float inset, bool sheer) {
 	return sheer ? 0.7 : max(FRONT, -SLOPE * max(inset, 0.0));
 }
@@ -47,54 +55,70 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	vec2 facing = MODEL_MATRIX[0].xy;
 	float wide = MODEL_MATRIX[0].z;
-	float since = clock - max(MODEL_MATRIX[1].x, turned);
+	float grew = clock - MODEL_MATRIX[1].x;
+	float since = min(grew, clock - turned);
 	float before = MODEL_MATRIX[1].x > turned ? MODEL_MATRIX[1].y : 0.0;
 	float run = mix(before, MODEL_MATRIX[1].z, 1.0 - exp(-since * 1.5));
-	float dice = MODEL_MATRIX[2].x;
+	float place = MODEL_MATRIX[2].x;
 	float fat = MODEL_MATRIX[2].y;
+	float thick = floor(MODEL_MATRIX[2].z * 0.5);
+	bool near = MODEL_MATRIX[2].z - thick * 2.0 < 0.5;
 	float line = UV.x;
-	// VERTEX.x runs from -1 to 1 along the edge. VERTEX.y is 0 on the lip, 1 on the waterline and 2 at
-	// the bottom of the drips.
-	float column = UV.y;
-	float roll = hash(column * 7.3 + dice * 91.7);
-	float body_wide = 1.0 - VERTEX.x * VERTEX.x;
-	float lip = (0.5 + 0.9 * roll) * fat * sqrt(body_wide) * 0.55;
-	float belly = (0.55 + 0.75 * roll) * fat * sqrt(body_wide);
-	float drip = run * pow(hash(column * 3.1 + dice * 37.3), 5.0) * smoothstep(0.0, 0.5, body_wide);
-	float upright = abs(facing.y);
+	float skin = line * edge;
+	bool sheer = at.z > 0.5;
+	bool upright = abs(facing.y) > 0.5;
+	bool hang = facing.y * down > 0.5;
 	vec2 fall = vec2(0.0, down);
-	vec2 tangent = vec2(-facing.y, facing.x);
+	vec2 along = vec2(-facing.y, facing.x);
 	vec2 off;
 	float depth;
-	bool sheer = at.z > 0.5;
-	float skin = line * edge;
-	if (upright > 0.5) {
-		float hang = facing.y * down > 0.0 ? 1.0 : 0.0;
-		// The splash straddles the edge. The part that runs always goes down.
-		float up = mix(lip, belly * 0.6, hang) + skin;
-		float low = mix(belly, lip, hang) + drip + skin;
-		float along = VERTEX.x * (wide * 0.5 + skin * 1.6);
-		float y = VERTEX.y < 0.5 ? -up : VERTEX.y < 1.5 ? 0.0 : low;
-		off = vec2(along, 0.0) + fall * y;
-		// On a floor it lies back from the edge and runs down the face. From a ceiling it hangs.
-		float above = hang > 0.5 ? face(up, sheer) : -LEAN * lip;
-		depth = VERTEX.y < 0.5 ? above : VERTEX.y < 1.5 || hang > 0.5 ? 0.0 : face(low, sheer);
+	bool gone = wide <= 0.0;
+	if (VERTEX.z < 0.5) {
+		// The coat. VERTEX.x runs from -1 to 1 along the edge. VERTEX.y is 0 on the surface itself, 1 on
+		// the edge and 2 down the face of the rock.
+		float far = VERTEX.x * wide * 0.5;
+		float high = fat * sqrt(max(0.0, 1.0 - VERTEX.x * VERTEX.x));
+		float deep = swell(place + far * (along.x + along.y));
+		float lip = (0.45 + 0.4 * deep) * high * (hang ? 0.35 : 0.6);
+		float belly = (0.35 + deep) * high * (upright ? 1.0 : 0.8);
+		float y = VERTEX.y < 0.5 ? lip + skin : VERTEX.y < 1.5 ? 0.0 : -(belly + skin);
+		off = along * (far + VERTEX.x * skin * 1.5) + facing * y;
+		depth = VERTEX.y < 0.5 ? -LEAN * lip : VERTEX.y < 1.5 ? 0.0 : face(upright ? min(-y, thick + y) : -y, sheer);
 	} else {
-		float along = VERTEX.x * (wide * 0.5 + skin * 1.6) + max(0.0, VERTEX.x) * run * 0.8;
-		float taper = mix(1.0, 0.45, max(0.0, VERTEX.x));
-		float y = VERTEX.y < 0.5 ? lip * taper + skin : VERTEX.y < 1.5 ? 0.0 : -(belly * taper + skin);
-		off = fall * along + facing * y;
-		depth = VERTEX.y < 0.5 ? -LEAN * lip * taper : VERTEX.y < 1.5 ? 0.0 : face(-y, sheer);
+		// The run. VERTEX.x is -1, 0 or 1 across it, and VERTEX.y counts from its root to its tip.
+		if (hang) {
+			// It was on a floor before gravity turned over, or it would be short already.
+			run = min(run, 8.0);
+		}
+		float half_wide = (0.9 + 0.2 * fat) * smoothstep(0.0, 6.0, run);
+		float row = VERTEX.y;
+		float neck = max(run - 1.7 * half_wide, run * 0.4);
+		vec2 shape = row < 0.5 ? vec2(1.9, 0.0) : row < 1.5 ? vec2(0.95, min(run * 0.25, 5.0)) : row < 2.5 ? vec2(0.8, neck) : row < 3.5 ? vec2(1.2, run) : row < 4.5 ? vec2(0.7, run + half_wide * 0.8) : vec2(0.0, run + half_wide * 1.1);
+		float across = VERTEX.x * (shape.x * half_wide + (row < 4.5 ? skin : 0.0));
+		float low = shape.y + (row > 3.5 ? skin : 0.0);
+		if (upright) {
+			off = vec2((hash(place) - 0.5) * wide * 0.4 + across, 0.0) + fall * low;
+			depth = hang ? 0.0 : face(min(low, thick - low), sheer);
+		} else {
+			// Down the face, beside the edge of the wall.
+			float inset = half_wide * 1.2 + 0.6 + across;
+			off = -facing * inset + fall * low;
+			depth = face(min(inset, thick - low), sheer);
+		}
+		gone = gone || run < 0.6;
 	}
 	at.xy = middle + mod(at.xy - middle + map * 0.5, map) - map * 0.5;
 	at.x += twin * (at.x < middle.x ? map.x : -map.x);
 	vec4 spot = vec4(vec3(at.x + off.x, -(at.y + off.y), depth + SKIN * (1.0 - line)) / 32.0, 1.0);
-	bool near = MODEL_MATRIX[2].z < 0.5;
 	vec2 ends = near ? shown.xy : shown.zw;
 	VERTEX = (VIEW_MATRIX * (near ? first : second) * spot).xyz;
-	POSITION = wide > 0.0 && at.x > ends.x && at.x < ends.y ? PROJECTION_MATRIX * vec4(VERTEX, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
-	float cell = hash(COLOR.r * 57.0 + dice * 13.0);
-	vec3 wet = COLOR.g > 0.5 ? mix(body, lit, step(0.62, cell)) : mix(body, shade, step(0.5, cell));
+	POSITION = !gone && at.x > ends.x && at.x < ends.y ? PROJECTION_MATRIX * vec4(VERTEX, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+	// Red is the facet, green how light it is: 0 in shade, 1 shiny, and in between it's left to luck.
+	float luck = hash(COLOR.r * 57.0 + place * 13.0) - 0.5;
+	float light = COLOR.g + luck * (0.5 - abs(COLOR.g - 0.5));
+	vec3 wet = light > 0.8 ? lit : light > 0.3 ? body : shade;
+	// It dries.
+	wet = mix(wet, dried, 0.75 * smoothstep(3.0, 11.0, grew));
 	tone = mix(wet, edge_ink, line);
 }
 

@@ -1,20 +1,21 @@
 shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled, skip_vertex_transform;
 
-// All the blood in the air. A rope starts whole, stretches and pinches into beads as it flies, and
-// a loose drop is a rope of one bead. Each is written once, when it's born, into its instance
-// transform, in the simulation's pixels (y down, z toward the camera). It flies here, so nothing has
-// to move it each frame.
+// All the blood in the air. A rope stretches as it flies and sheds its tail in beads until it's one
+// heavy drop, and a loose drop is a rope of one bead. Each is written once, when it's born, into its
+// instance transform, in the simulation's pixels (y down, z toward the camera). It flies here, so
+// nothing has to move it each frame.
 // Origin: where it starts. X: the speed of its front. Y: when it was born, how long it lasts (less
 // than 0 if it ends by landing, so that it doesn't shrink first) and how wide it is.
 // Z: a dice roll, plus 1 to fly in front of the fighters instead of behind them; how much the air
 // slows it; and how long after its front its tail sets off.
-// Colour, then custom data: when each bead of a rope lands, in seconds from the rope's birth.
+// Colour: when each of a rope's first four beads lands, in seconds from its birth. The rest of the
+// tail is too fine to come down.
 uniform float beads = 1.0;
 // How much slower the tail is than the front. gore.gd works out the same path for the landings.
 uniform float lag = 0.0;
 // Roughly how long a rope holds together.
-uniform float snap = 0.2;
+uniform float snap = 0.34;
 uniform float clock;
 uniform float pull;
 // The middle of the picture and the size of the map. The world wraps, so draw whichever copy is
@@ -50,19 +51,21 @@ vec3 fly(float s, float age, vec3 start, vec3 go, vec3 traits, out vec3 way) {
 	return start + off * (traits.y > 0.0 ? (1.0 - slowed) / traits.y : own) + vec3(0.0, 0.5 * pull * own * own, 0.0);
 }
 
-// How long the neck behind a bead holds.
-float holds(float k, float dice) {
-	return k < -0.5 || k > beads - 1.5 ? 0.0 : snap * mix(0.5, 1.6, roll(dice, k + 17.0));
+// How long the neck behind a bead holds: longest at the front, or at the wound if the air stops it.
+float holds(float k, vec3 traits) {
+	float back = k / max(beads - 2.0, 1.0);
+	float share = traits.y > 0.0 ? mix(0.3, 0.7, back) : mix(1.0, 0.35, back);
+	return k < -0.5 || k > beads - 1.5 ? 0.0 : snap * share * mix(0.85, 1.15, roll(fract(traits.x), k + 17.0));
 }
 
-// Half as wide at the tail as at the front, or less.
-float girth(float s) {
-	return mix(0.5, 0.17, s);
+// A heavy front and a thin tail, or a splash with thin tips.
+float girth(float s, vec3 traits) {
+	return traits.y > 0.0 ? mix(0.18, 0.62, s) : mix(0.5, 0.12, s);
 }
 
-float neck(float k, float dice, float age) {
-	float whole = holds(k, dice);
-	return whole > 0.0 ? 0.8 * girth((k + 1.0) / beads) * (1.0 - smoothstep(whole * 0.25, whole, age)) : 0.0;
+float neck(float k, vec3 traits, float age) {
+	float whole = holds(k, traits);
+	return whole > 0.0 ? 0.95 * girth((k + 1.0) / beads, traits) * (1.0 - smoothstep(whole * 0.6, whole, age)) : 0.0;
 }
 
 void vertex() {
@@ -77,14 +80,17 @@ void vertex() {
 	float k = UV.y;
 	// Five rings to a bead, from its nose to its tail.
 	float u = VERTEX.y;
-	vec4 which = vec4(equal(vec4(0.0, 1.0, 2.0, 3.0), vec4(mod(k, 4.0))));
-	float end = beads < 1.5 ? life : dot(k < 3.5 ? COLOR : INSTANCE_CUSTOM, which);
+	float end = beads < 1.5 ? life : dot(COLOR, vec4(equal(vec4(0.0, 1.0, 2.0, 3.0), vec4(min(k, 3.0)))));
 	vec3 way;
 	vec3 unused;
 	vec3 c = fly((k + 0.5) / beads, age, start, go, traits, way);
 	float grown = clamp((age - (k + 0.5) / beads * traits.z) / 0.03, 0.0, 1.0);
 	if (MODEL_MATRIX[1].y > 0.0) {
 		grown *= min(1.0, (1.0 - age / life) * 3.0);
+	}
+	float held_for = max(holds(k - 1.0, traits), holds(k, traits));
+	if (k > 3.5 && traits.y == 0.0) {
+		grown *= 1.0 - smoothstep(0.0, 0.14, age - held_for);
 	}
 	if (age < 0.0 || age >= min(life, end) || wide <= 0.0 || grown <= 0.0) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
@@ -94,23 +100,35 @@ void vertex() {
 		float speed = length(way);
 		vec3 ahead = way / max(speed, 1.0);
 		float s = (k + 0.5) / beads;
-		float thick = wide * (beads < 1.5 ? 0.5 : girth(s) * (k < 0.5 ? 1.25 : mix(0.75, 1.3, roll(dice, k))));
-		float front = wide * neck(k - 1.0, dice, age);
-		float back = wide * neck(k, dice, age);
+		// All of a rope is smooth at first. The nearer its beads are to parting, the more they differ.
+		float bulge = k < 0.5 ? (traits.y > 0.0 ? 1.0 : 1.25) : mix(1.0, mix(0.6, 1.2, roll(dice, k)), smoothstep(0.0, held_for, age));
+		float thick = wide * (beads < 1.5 ? 0.5 : girth(s, traits) * bulge);
+		float front = wide * neck(k - 1.0, traits, age);
+		float back = wide * neck(k, traits, age);
 		// While its necks hold, a bead lies along the rope. Then it draws itself together.
-		bool nose = k < 0.5 && u < 0.3;
-		float loose = beads < 1.5 || nose ? 1.0 : smoothstep(0.0, 0.10, age - max(holds(k - 1.0, dice), holds(k, dice)));
-		vec3 held = a * (2.0 * (u - 0.5) * (u - 1.0)) + c * (4.0 * u * (1.0 - u)) + b * (2.0 * u * (u - 0.5));
-		vec3 slope = a * (3.0 - 4.0 * u) + c * (8.0 * u - 4.0) + b * (1.0 - 4.0 * u);
+		float loose = beads < 1.5 ? 1.0 : smoothstep(0.0, 0.10, age - held_for);
+		// Past the top of its arc it falls back along the rope, so what was its tail goes first.
+		float turned = beads > 1.5 && dot(a - b, way) < 0.0 ? -1.0 : 1.0;
+		float v = turned < 0.0 ? 1.0 - u : u;
 		// Loose, it's a round head and a thin tail that grows with speed.
 		float tail = thick * (1.2 + min(speed / 260.0, 3.2));
 		// How far along, how wide, and how much the surface faces forward.
-		vec3 lump = u < 0.1 ? vec3(0.95 * thick, 0.0, 1.0) : u < 0.3 ? vec3(0.62 * thick, 0.74 * thick, 0.9) : u < 0.6 ? vec3(-0.1 * thick, thick, 0.0) : u < 0.9 ? vec3(-0.5 * tail, 0.40 * thick, -0.3) : vec3(-tail, 0.0, -0.3);
+		vec3 lump = v < 0.1 ? vec3(0.95 * thick, 0.0, 1.0) : v < 0.3 ? vec3(0.62 * thick, 0.74 * thick, 0.9) : v < 0.6 ? vec3(-0.1 * thick, thick, 0.0) : v < 0.9 ? vec3(-0.5 * tail, 0.40 * thick, -0.3) : vec3(-tail, 0.0, -0.3);
+		vec3 held = a * (2.0 * (u - 0.5) * (u - 1.0)) + c * (4.0 * u * (1.0 - u)) + b * (2.0 * u * (u - 0.5));
+		vec3 slope = a * (3.0 - 4.0 * u) + c * (8.0 * u - 4.0) + b * (1.0 - 4.0 * u);
 		float tube = u < 0.1 ? front : u < 0.3 ? mix(front, thick, 0.65) : u < 0.6 ? thick : u < 0.9 ? mix(back, thick, 0.65) : back;
+		float lean = u < 0.5 ? 0.001 : -0.001;
+		if (k < 0.5 && u < 0.3) {
+			// The rope's round front.
+			slope = a - b;
+			held = c + normalize(slope + vec3(0.0001, 0.0, 0.0)) * thick * (u < 0.1 ? 0.95 : 0.62);
+			tube = u < 0.1 ? 0.0 : 0.74 * thick;
+			lean = u < 0.1 ? 1.0 : 0.9;
+		}
 		vec3 at = mix(held, c + ahead * lump.x, loose);
-		vec3 along = normalize(mix(normalize(slope + ahead * 0.01), ahead, loose) + vec3(0.0001, 0.0, 0.0));
+		vec3 along = normalize(mix(normalize(slope + ahead * 0.01), ahead * turned, loose) + vec3(0.0001, 0.0, 0.0));
 		float wider = mix(tube, lump.y, loose) * grown;
-		float lean = lump.z * loose;
+		lean = mix(lean, lump.z * turned, loose);
 		// The dark line mustn't swallow a small drop.
 		float skin = line * min(edge, wide * 0.24);
 		// The whole bead goes to the same side of the seam.
@@ -119,9 +137,9 @@ void vertex() {
 		vec3 up = vec3(along.x, -along.y, along.z);
 		vec3 side = normalize(cross(up, vec3(0.0, 0.02, 1.0)) + vec3(0.0001));
 		vec3 out_from = side * VERTEX.x + cross(side, up) * VERTEX.z;
-		vec3 off = out_from * wider + (wider > 0.05 ? normalize(out_from + up * lean) : up * sign(lean + 0.0001) * 1.4) * skin;
+		vec3 off = out_from * wider + (wider > 0.05 ? normalize(out_from + up * lean) : up * sign(lean) * 1.4) * skin;
 		round = normalize(out_from + up * lean);
-		hue = fract(dice * 31.7 + k * 0.37);
+		hue = fract(dice * 31.7);
 		vec3 world = (vec3(at.x + shift.x, -(at.y + shift.y), at.z) + off) / 32.0;
 		world = mix(CAMERA_POSITION_WORLD, world, traits.x >= 1.0 ? before : behind);
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
