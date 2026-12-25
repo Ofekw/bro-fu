@@ -14,9 +14,15 @@ const Surfaces := preload("res://game/view/crew/surfaces.gd")
 # something.
 enum Style { BURST, HEADLESS, HALVED, STOMP, PUNCH }
 
-const RESTITUTION := 0.36
+const RESTITUTION := 0.28
 # Slower than this on landing, a piece stays down.
 const QUIET := 105.0
+# Pieces fly up at their own pace and drop like stones, because a second after a knockout everybody
+# has to be able to follow the fight again. By then they've sunk into the background too: this many
+# seconds after it all came apart they start to shrink, darken and soak in blood, and then they're done.
+const PLUNGE := 1.7
+const FADE_FROM := 0.45
+const FADE_TO := 1.0
 # Faster than this, a running body doesn't stay on its feet. And nothing falls any faster than that.
 const STUMBLE := 900.0
 const FASTEST := 950.0
@@ -140,6 +146,8 @@ var _driver: Model
 var _footing := false
 var _fuse := 0.0
 var _broke := 0.0
+# How far it has sunk into the background, from 0 to 1.
+var _faded := 0.0
 var _down := 1.0
 var _down_for := 0.0
 # The middle of the picture and how close it was when this was last drawn.
@@ -176,8 +184,8 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	# A pale rim finds the pieces in all that red. It has to stay behind them all, but not so far that
 	# it's inside the rock they lie on.
 	paint(&"fine", 0.7)
-	paint(&"halo", 1.6)
 	paint(&"behind", 0.5)
+	_fade(0.0)
 	if player == 1:
 		# Rose is the colour of blood, so his go paler.
 		for ink: StringName in [&"flag", &"flag_low", &"flag_far"]:
@@ -207,6 +215,13 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 
 func paint(parameter: StringName, value: Variant) -> void:
 	_material.set_shader_parameter(parameter, value)
+
+
+func _fade(share: float) -> void:
+	_faded = share
+	paint(&"cold", share)
+	paint(&"halo", 1.6 * (1.0 - share))
+	paint(&"gore", lerpf(0.26, 0.5, share))
 
 
 func _copy(mesh: ArrayMesh) -> MeshInstance3D:
@@ -659,13 +674,16 @@ func tick(dt: float) -> bool:
 		_figure.clock += dt
 	var moving := _puppet != null
 	var stirring := moving or _down_for > STAY
+	var fade := 0.0 if _puppet else smoothstep(FADE_FROM, FADE_TO, clock - _broke)
+	if fade != _faded:
+		_fade(fade)
 	if _down != _surfaces.down:
 		_down = _surfaces.down
 		for piece: Piece in pieces:
 			if piece.lying:
 				_drop(piece)
 	for piece: Piece in pieces:
-		piece.size = lerpf(piece.small, piece.full, 1.0 - pow(1.0 - minf(1.0, (clock - piece.born) / 0.16), 2.0))
+		piece.size = lerpf(piece.small, piece.full * lerpf(1.0, 0.8, fade), 1.0 - pow(1.0 - minf(1.0, (clock - piece.born) / 0.16), 2.0))
 		stirring = stirring or clock - piece.born < 0.2
 		if piece == _puppet or piece.gone:
 			continue
@@ -696,8 +714,6 @@ func tick(dt: float) -> bool:
 	_down_for = 0.0 if moving and clock - _broke < 3.0 else _down_for + dt
 	if clock < 0.2:
 		paint(&"wash", Vector4(1.0, 0.9, 0.86, clampf(1.0 - clock / 0.07, 0.0, 1.0)))
-	if _down_for < 1.0:
-		paint(&"cold", smoothstep(0.0, 0.9, _down_for))
 	if stirring:
 		_pose()
 	else:
@@ -707,7 +723,8 @@ func tick(dt: float) -> bool:
 
 func _fly(piece: Piece, dt: float) -> void:
 	var down := _surfaces.down
-	piece.go.y = down * minf((piece.go.y + _surfaces.pull * dt) * down, FASTEST)
+	var pull := _surfaces.pull * (PLUNGE if piece.go.y * down > 0.0 else 1.0)
+	piece.go.y = down * minf((piece.go.y + pull * dt) * down, FASTEST)
 	if piece.float_down > 0.0:
 		var hold := exp(-piece.float_down * dt)
 		piece.go.x = piece.go.x * hold + sin(clock * 7.0 + piece.part) * 420.0 * dt
@@ -770,7 +787,8 @@ func _lie(piece: Piece, dt: float) -> void:
 		if rolling:
 			piece.turn = (Basis(Vector3.BACK, -piece.go.x * down / piece.girth() * dt) * piece.turn).orthonormalized()
 		else:
-			piece.flat = _topple(piece, dt) and absf(piece.go.x) < 1.0
+			# Until it's done shrinking, it has to be kept down on what it lies on.
+			piece.flat = _topple(piece, dt) and absf(piece.go.x) < 1.0 and _faded >= 1.0
 	var core := minf(8.0, piece.core * piece.size)
 	if piece.ledge:
 		var goal := Vector2(piece.at.x + piece.go.x * dt + piece.ledge.slide, (piece.ledge.face - piece.reach(Vector3.UP)) * down)
