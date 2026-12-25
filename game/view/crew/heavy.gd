@@ -6,9 +6,12 @@ extends "res://game/view/crew/physique.gd"
 const AZURE := [Color("00b8ff"), Color("045cff"), Color("0418f4")]
 const BLUE := [Color("009cff"), Color("0238ff"), Color("0610dc")]
 const ROYAL := [Color("0070ff"), Color("0224fa"), Color("060cc4")]
+const UNDER := [Color("0448f0"), Color("0418e0"), Color("060cb8")]
 const SKY := [Color("00d4ff"), Color("0084ff"), Color("0430ff")]
 const STEEL := [Color("00ccff"), Color("0a74ff"), Color("0438f8")]
 const FLANK := [Color("2cb0ff"), Color("0a78ff"), Color("0460ff")]
+# The top of the cannon.
+const ROOF := [Color("6ceaff"), Color("20b4ff"), Color("0468ff")]
 # Side walls of the muscle, seen only edge on. They glow, or the rim light would turn them lilac.
 const EDGE := [Color("0a5cf8"), Color("0448f0"), Color("0428d8")]
 const NAVY := [Color("0a58e0"), Color("0412a8"), Color("040470")]
@@ -86,7 +89,7 @@ func _init() -> void:
 	trigger = -1.0
 	gait = 3.3
 	barrel = Vector3(0, 0.365, 0)
-	var cord := Trail.new(CORD, 5, HEAD, Vector3(-0.100, 0.200, 0), Vector3(-0.6, 0.8, 0), 0.125)
+	var cord := Trail.new(CORD, 5, HEAD, Vector3(-0.120, 0.150, 0), Vector3(-1.0, 0.10, 0), 0.090)
 	cord.stiff = 7.0
 	cord.flutter = 0.3
 	cord.sweep = 0.8
@@ -147,11 +150,16 @@ func _carve(kit: Facet, bone: int, points: Array) -> void:
 
 
 # Muscle is built where it sits in the stance, then rides its bone: a rim, the corners inside it,
-# the flat faces between them, and a plain back that closes behind.
+# the flat faces between them, and a plain back that closes behind. A swatch among the faces paints
+# the ones after it.
 func _shell(kit: Facet, bone: int, points: Array, rim: int, faces: Array, back := 0.0, shrink := 0.0, seam := EDGE) -> void:
 	kit.bone = bone
 	kit.place = _still[bone].affine_inverse()
+	var own := kit.ink
 	for face: Array in faces:
+		if face[0] is Color:
+			kit.paint(face)
+			continue
 		for i: int in range(1, face.size() - 1):
 			kit.facet(points[face[0]], points[face[i]], points[face[i + 1]])
 	var middle := Vector3.ZERO
@@ -162,7 +170,6 @@ func _shell(kit: Facet, bone: int, points: Array, rim: int, faces: Array, back :
 	for i: int in rim:
 		var spot: Vector3 = points[i]
 		rear.append(Vector3(spot.x, spot.y, back).lerp(middle, shrink))
-	var own := kit.ink
 	if own != NAVY:
 		kit.paint(seam, 0.55 if seam == EDGE else 0.9)
 	for i: int in rim:
@@ -276,18 +283,19 @@ func _trunk(kit: Facet) -> void:
 		Vector3(-0.060, 0.090, 0.230), Vector3(-0.060, 0.090, -0.230), Vector3(0.020, 0.180, 0.180), Vector3(0.020, 0.180, -0.180),
 		Vector3(0.060, 0.020, 0.130), Vector3(0.060, 0.020, -0.130),
 	], 0.004)
-	kit.paint(BLUE)
+	kit.paint(JOINT)
 	_carve(kit, WAIST, [Vector3(-0.090, 0.727, 0.100), Vector3(-0.003, 0.735, 0.150), Vector3(0.074, 0.727, 0.080), Vector3(-0.084, 0.656, 0.110), Vector3(-0.005, 0.655, 0.155), Vector3(0.063, 0.656, 0.085), Vector3(-0.063, 0.596, 0.085), Vector3(-0.003, 0.596, 0.115), Vector3(0.035, 0.599, 0.090), Vector3(-0.093, 0.719, 0.000), Vector3(0.076, 0.719, 0.000), Vector3(-0.065, 0.596, 0.000), Vector3(0.042, 0.598, 0.000)])
+	kit.paint(BLUE)
 	_shell(kit, CHEST, [
 		Vector3(-0.163, 1.043, 0.016), Vector3(-0.130, 0.983, 0.048), Vector3(-0.073, 0.929, 0.090), Vector3(-0.027, 0.876, 0.130), Vector3(-0.057, 0.985, 0.084),
 		Vector3(-0.072, 1.090, 0.053), Vector3(-0.126, 1.100, 0.021), Vector3(-0.158, 1.090, 0.029), Vector3(-0.197, 1.077, 0.031), Vector3(-0.134, 1.073, 0.021),
 	], 9, [[0, 9, 7, 8], [7, 9, 6], [6, 9, 4, 5], [4, 9, 0, 1, 2, 3]], -0.17, 0.15)
 	_shell(kit, CHEST, [
-		Vector3(-0.180, 0.790, 0.180), Vector3(-0.213, 0.768, 0.159), Vector3(-0.268, 0.792, 0.117), Vector3(-0.287, 0.792, 0.103), Vector3(-0.243, 0.690, 0.142),
-		Vector3(-0.187, 0.669, 0.185), Vector3(-0.130, 0.655, 0.221), Vector3(-0.073, 0.683, 0.229), Vector3(-0.039, 0.682, 0.230), Vector3(0.020, 0.699, 0.228),
+		Vector3(-0.180, 0.790, 0.180), Vector3(-0.213, 0.768, 0.159), Vector3(-0.268, 0.792, 0.117), Vector3(-0.287, 0.792, 0.103), Vector3(-0.243, 0.690, 0.100),
+		Vector3(-0.187, 0.669, 0.135), Vector3(-0.130, 0.655, 0.160), Vector3(-0.073, 0.683, 0.170), Vector3(-0.039, 0.682, 0.172), Vector3(0.020, 0.699, 0.175),
 		Vector3(0.031, 0.738, 0.220), Vector3(-0.004, 0.814, 0.214), Vector3(-0.035, 0.841, 0.210), Vector3(-0.070, 0.856, 0.206), Vector3(-0.101, 0.879, 0.195),
 		Vector3(-0.145, 0.894, 0.181), Vector3(-0.142, 0.791, 0.202), Vector3(-0.156, 0.752, 0.201), Vector3(-0.089, 0.747, 0.215),
-	], 16, [[17, 16, 15, 0], [5, 6, 17, 0, 1], [5, 1, 2, 3, 4], [16, 13, 14, 15], [18, 10, 11, 12, 13, 16], [17, 18, 16], [7, 18, 17, 6], [18, 7, 8, 9, 10]], 0.02, 0.20)
+	], 16, [AZURE, [17, 16, 15, 0], [16, 13, 14, 15], [18, 10, 11, 12, 13, 16], [17, 18, 16], UNDER, [5, 6, 17, 0, 1], [5, 1, 2, 3, 4], [7, 18, 17, 6], [18, 7, 8, 9, 10]], 0.02, 0.20)
 	kit.paint(ROYAL)
 	_shell(kit, CHEST, [
 		Vector3(-0.004, 0.815, 0.201), Vector3(0.013, 0.725, 0.209), Vector3(0.031, 0.730, 0.212), Vector3(0.039, 0.740, 0.213), Vector3(0.052, 0.828, 0.210),
@@ -372,17 +380,21 @@ func _far_arm(kit: Facet) -> void:
 	kit.gloom = 0.5
 	kit.paint(AZURE)
 	_shell(kit, ARM, [
-		Vector3(0.166, 0.938, -0.100), Vector3(0.168, 0.860, -0.086), Vector3(0.167, 0.779, -0.077), Vector3(0.159, 0.738, -0.118), Vector3(0.227, 0.710, -0.176),
-		Vector3(0.264, 0.727, -0.186), Vector3(0.309, 0.775, -0.168), Vector3(0.325, 0.809, -0.153), Vector3(0.361, 0.922, -0.190), Vector3(0.327, 0.995, -0.194),
-		Vector3(0.247, 1.030, -0.108), Vector3(0.207, 1.021, -0.116), Vector3(0.264, 0.964, -0.079), Vector3(0.255, 0.874, -0.053), Vector3(0.229, 0.837, -0.052),
-		Vector3(0.217, 0.780, -0.093), Vector3(0.190, 0.895, -0.079),
+		Vector3(0.166, 0.938, -0.100), Vector3(0.168, 0.860, -0.086), Vector3(0.167, 0.769, -0.077), Vector3(0.159, 0.722, -0.118), Vector3(0.248, 0.690, -0.176),
+		Vector3(0.298, 0.708, -0.186), Vector3(0.359, 0.764, -0.168), Vector3(0.381, 0.802, -0.153), Vector3(0.429, 0.930, -0.190), Vector3(0.383, 1.012, -0.194),
+		Vector3(0.275, 1.050, -0.108), Vector3(0.221, 1.040, -0.116), Vector3(0.298, 0.976, -0.060), Vector3(0.286, 0.874, -0.020), Vector3(0.251, 0.832, -0.020),
+		Vector3(0.235, 0.768, -0.080), Vector3(0.198, 0.895, -0.072),
 	], 12, [[16, 13, 12, 10, 11, 0], [12, 8, 9, 10], [13, 14, 7, 8, 12], [6, 7, 14, 15], [5, 6, 15, 4], [2, 3, 4, 15, 14], [1, 2, 14, 13, 16, 0]], -0.30, 0.25)
 	kit.gloom = 0.2
 	kit.paint(STEEL)
+	# The first side faces the ground and the third the camera.
+	kit.around = [UNDER, UNDER, STEEL, ROOF, ROOF, ROOF, STEEL, UNDER]
 	_slab(kit, FORE, [Vector3(-0.020, 0.148, 0.094), Vector3(0.012, 0.174, 0.114), Vector3(0.180, 0.174, 0.114), Vector3(0.212, 0.138, 0.086)], 0.030)
+	_slab(kit, SLEEVE, [Vector3(0.235, 0.118, 0.072), Vector3(0.250, 0.144, 0.090), Vector3(0.312, 0.144, 0.090)], 0.010, true, false)
+	kit.around = []
+	kit.paint(ROOF)
 	kit.on(FORE, Vector3(-0.212, 0.075, 0.0))
 	kit.box(Vector3(0.036, 0.130, 0.090))
-	_slab(kit, SLEEVE, [Vector3(0.235, 0.118, 0.072), Vector3(0.250, 0.144, 0.090), Vector3(0.312, 0.144, 0.090)], 0.010, true, false)
 	kit.paint(SHELL, 0.5)
 	_slab(kit, SLEEVE, [Vector3(0.310, 0.144, 0.090), Vector3(0.338, 0.120, 0.076)], 0.010, false)
 	# A cage of rails round the glowing barrel, pale above and deep below, with a square frame for a mouth.
@@ -405,10 +417,24 @@ func _far_arm(kit: Facet) -> void:
 	for a: float in [-0.084, 0.102]:
 		kit.on(SLEEVE, Vector3(a, 0.560, 0.109))
 		kit.quad(Vector3(0.010, -0.010, 0), Vector3(0.010, 0.010, 0), Vector3(-0.006, 0.010, 0), Vector3(-0.006, -0.010, 0))
-	kit.paint(LIGHT, 1.0)
-	kit.on(SLEEVE, Vector3(0, 0.450, 0))
-	kit.box(Vector3(0.142, 0.244, 0.134))
+	kit.on(SLEEVE)
+	_glow(kit, 0.338, 0.560)
 	kit.gloom = 0.0
+
+
+# What's inside the barrel: a white-hot bar with its edges cut off, and the cuts shine cyan.
+static func _glow(kit: Facet, low: float, high: float) -> void:
+	var rims := []
+	for spot: Vector2 in [Vector2(0.071, 0.067), Vector2(0.034, 0.090), Vector2(-0.034, 0.090), Vector2(-0.071, 0.067), Vector2(-0.071, -0.067), Vector2(0.071, -0.067)]:
+		rims.append([Vector3(spot.x, low, spot.y), Vector3(spot.x, high, spot.y)])
+	for i: int in 6:
+		var a: Array = rims[i]
+		var b: Array = rims[(i + 1) % 6]
+		if i == 1:
+			kit.paint(LIGHT, 1.0)
+		else:
+			kit.paint(TRIM, 0.9)
+		kit.quad(b[0], a[0], a[1], b[1])
 
 
 # Corners of the monitor at one depth: low near, low far, high far, high near.
@@ -571,7 +597,7 @@ func idle() -> void:
 	_stance()
 	hips(-0.048 + 0.020 * sway, 0.565 + 0.010 * heave, 0.02, 0.85)
 	_track(0.04 + 0.02 * heave, 1.0, 0.20 + 0.03 * sway)
-	swing_off(-0.74 + 0.04 * heave, 0.86 + 0.06 * sway, 0.24, 0.05)
+	swing_off(-1.02 + 0.04 * heave, 0.72 + 0.06 * sway, 0.26, 0.05)
 
 
 func run() -> void:
@@ -605,7 +631,7 @@ func leap() -> void:
 	dials[SPLAY] = 0.35
 	near_foot((lerpf(-0.60, -0.50, tuck) + 0.09 * churn) * way, lerpf(0.05, 0.20, tuck) + 0.05 * churn, 0.16, 1.1 - 0.3 * churn)
 	far_foot((lerpf(0.22, 0.30, tuck) - 0.09 * churn) * way, lerpf(0.17, 0.35, tuck) - 0.07 * churn, -0.14, 0.05 + 0.3 * churn)
-	_track(0.08, 0.95 + 0.08 * churn, 0.26 + 0.06 * churn)
+	_track(0.08, 0.95 + 0.08 * churn, 0.26 + 0.06 * churn, 1.05)
 	swing_off(lerpf(-1.30, -1.66, tuck) - 0.16 * churn, -1.25 - 0.08 * tuck, 0.18)
 	_stream(Vector2(-22.0, -13.0) if way > 0 else Vector2(18.0, 12.0), 0.5)
 	_tuck = 0.04
@@ -628,7 +654,8 @@ func fall() -> void:
 
 
 func flip() -> void:
-	# A cartwheel, with every limb flung as wide as it goes. The cannon stays on the target throughout.
+	# A cartwheel, with every limb flung as wide as it goes. The cannon swings round with his shoulder,
+	# and snaps to the target only to fire.
 	var t := clampf(since / 0.34, 0, 1)
 	var wide := sin(PI * minf(1.0, t * 1.1))
 	hips(0.0, lerpf(0.59, 0.55, wide), 0.04, lerpf(0.80, 1.10, wide))
@@ -636,9 +663,14 @@ func flip() -> void:
 	dials[SPLAY] = 0.5
 	near_foot(lerpf(-0.46, -0.58, wide), lerpf(0.13, 0.22, wide), 0.16, 0.5)
 	far_foot(lerpf(0.44, 0.58, wide), lerpf(0.19, 0.24, wide), -0.13, -0.3)
+	dials[SPIN] = TAU * lerpf(t, smoothstep(0.0, 1.0, t), 0.5) * (1.0 if speed > -1.0 else -1.0)
 	_track(0.02, lerpf(0.95, 1.15, wide), 0.12)
 	swing_off(lerpf(-1.90, -2.55, wide), -0.20, 0.25)
-	dials[SPIN] = TAU * lerpf(t, smoothstep(0.0, 1.0, t), 0.5) * (1.0 if speed > -1.0 else -1.0)
+	if jolt > 0.0:
+		_sure = 1.0
+	else:
+		_steady = false
+		swing_gun(lerpf(1.50, 1.95, wide), 0.10, 0.15)
 	_mood = Mood.GRIT
 
 
@@ -651,7 +683,7 @@ func cling() -> void:
 	_tuck = 0.30
 	if grip > 0:
 		hips(-0.16, 0.53 + 0.012 * slip, -0.10, 0.5)
-		_stream(Vector2(-6.5, 4.0))
+		_stream(Vector2(-6.5, -2.0))
 		dials[SPLAY] = 0.3
 		near_foot(flat, 0.13 + scrape, 0.16, -PI / 2)
 		far_foot(-0.24 - 0.03 * slip, -0.02, -0.12, 0.9)
@@ -659,7 +691,7 @@ func cling() -> void:
 		grab(-1, Vector3(0.10, 1.21 + 0.02 * slip, 0.20), Vector3(-1, 0.1, 0.4))
 	else:
 		hips(0.13, 0.55 + 0.012 * slip, 0.10, 0.9)
-		_stream(Vector2(2.0, 8.0))
+		_stream(Vector2(-7.0, -2.0))
 		dials[SPLAY] = 0.3
 		near_foot(flat, -0.07 + scrape, 0.16, PI / 2)
 		far_foot(0.46 + 0.04 * slip, 0.04, -0.12, 0.5)
@@ -683,7 +715,7 @@ func kick() -> void:
 
 
 func dash() -> void:
-	# A battering ram: monitor down, the big fist driven out in front and both legs left behind.
+	# A battering ram: monitor down, cannon out in front, the big fist and both legs left behind.
 	var way := 1.0 if speed >= 0 else -1.0
 	var push := sin(clock * 34.0)
 	if way > 0:
@@ -691,8 +723,8 @@ func dash() -> void:
 		dials[TOES] = 0.25
 		near_foot(-0.82, 0.33 + 0.03 * push, 0.14, 1.6)
 		far_foot(-0.66, 0.02 - 0.03 * push, -0.13, 1.2)
-		_track(0.04, 0.95, 0.30)
-		swing_off(0.10 + 0.04 * push, 1.05, 0.20)
+		_track(0.04, 0.95, 0.40)
+		swing_off(-1.95 + 0.05 * push, -0.10, 0.24)
 	else:
 		hips(0.18, 0.52, -0.62, 1.15)
 		dials[TOES] = PI - 0.25
@@ -764,7 +796,7 @@ func land() -> void:
 	if press > 0.5:
 		grab(-1, Vector3(-0.50, 0.17, 0.26), Vector3(-1, 0.4, 0.2))
 	else:
-		swing_off(-1.18, 0.98, 0.22, 0.05)
+		swing_off(-1.02, 0.72, 0.26, 0.05)
 
 
 func hurt() -> void:
@@ -847,7 +879,7 @@ func _lay(dt: float) -> void:
 		var under := line.orthogonal()
 		var off_line := Vector2(from.x, from.y - 0.5).dot(under)
 		var steep := sin(aim.angle())
-		var want := -0.10 + (0.24 if steep > 0 else 0.10) * steep
+		var want := -0.25 + (0.39 if steep > 0 else -0.05) * steep
 		var sag := clampf(want - off_line, -0.94 * REACH, 0.94 * REACH)
 		var out := 0.05
 		var ahead := sqrt(maxf(0.0, REACH * REACH - sag * sag - out * out)) - 0.13 * jolt - _tucked * (1.0 - 0.6 * jolt)

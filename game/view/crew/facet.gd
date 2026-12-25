@@ -30,6 +30,8 @@ var gloom := 1.0
 # into its shade.
 var loud := []
 var deep := []
+# A swatch for every side of the rings that follow, for parts that are pale on top and dark below.
+var around := []
 # Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
@@ -164,6 +166,8 @@ func skin(rings: Array, low := true, high := true, swatches := []) -> void:
 			ink = swatches[mini(level, swatches.size() - 1)]
 		var n := a.at.size()
 		for i in n:
+			if around:
+				ink = around[i % around.size()]
 			var j := (i + 1) % n
 			var p := [a.at[i], b.at[i], b.at[j], a.at[j]]
 			# Cut across the short diagonal so the facets follow the form.
