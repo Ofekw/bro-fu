@@ -18,9 +18,9 @@ const SAVE := Rect2(835, 610, 293, 43)
 const VALUE_X := 490
 const NEXT_X := 551
 const ROWS := {
-	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds", &"dynamic_camera"],
+	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"flow", &"climb", &"fists", &"boots", &"hop_home", &"respawn", &"seconds"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up"],
-	Page.ROOFS: [&"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"still"],
+	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"dynamic_camera", &"still"],
 }
 const LABELS := {
 	&"ammo": ["STARTING AMMO", "One lit cell per volley. These are shots, not health."],
@@ -28,9 +28,12 @@ const LABELS := {
 	&"warm_up": ["WARM UP", "Opening rounds fire one big shot per press. Sprays join halfway."],
 	&"start_shield": ["START WITH SHIELD", "Everyone can survive one clean hit. Shields never stack."],
 	&"wide": ["ARENA SIZE", "Wide has room for four. Compact is smaller and closer in."],
-	&"dynamic_camera": ["DYNAMIC CAMERA", "Every map fits the screen for now. A new follow camera is coming."],
+	&"dynamic_camera": ["DYNAMIC CAMERA", "Follows the fight past the edges. Off: the picture never moves."],
 	&"flow": ["DASH FEEL", "Glide carries a little speed. Reverse to brake. Same guard time."],
 	&"climb": ["WALL GRIP", "Hold toward any wall to climb. At the foot, press in again."],
+	&"fists": ["FISTS", "Out of shots? Tap fire to throw your gun, hold it to punch."],
+	&"boots": ["BOOTS", "Press down in the air to land on someone's head."],
+	&"hop_home": ["HOP HOME", "Knocked out? Hop your head to your teammate to get back in."],
 	&"respawn": ["RESPAWN TIME", "Off: Slayer eliminates, goals use 2s. Last Man never respawns."],
 	&"seconds": ["TIMED MAP LENGTH", "For timed Slayer and all three objective modes."],
 	&"cache_amount": ["AMMO PER CACHE", "Each blue crate refills up to your starting limit."],
@@ -114,7 +117,7 @@ static func tab_rect(i: int) -> Rect2:
 
 
 static func row_rect(i: int) -> Rect2:
-	return Rect2(150, 180 + i * 36, 604, 32)
+	return Rect2(150, 180 + i * 33, 604, 30)
 
 
 static func cell_rect(row: int, cell: int) -> Rect2:
@@ -145,7 +148,9 @@ func label(row: int) -> String:
 	if page == Page.WORLDS:
 		return Rules.WORLD_NAMES[row] if row else "WORLD POOL"
 	if page == Page.CONTROLS:
-		return Bindings.NAMES[row]
+		# These two do more under some house rules.
+		var extra := " / DIVE" if row == 3 and draft.boots else " / PUNCH" if row == 4 and draft.fists else ""
+		return Bindings.NAMES[row] + extra
 	return LABELS[ROWS[page][row]][0]
 
 
@@ -164,6 +169,8 @@ func hint() -> String:
 			return "No effect with TEMP. It always fires a single shot."
 		if key == &"climb" and not draft.climb:
 			return "You can still jump off striped walls."
+		if key == &"hop_home" and draft.return_delay(draft.mode):
+			return "Only in 2v2 without respawns. Here everyone comes back on their own."
 		if key in [&"respawn", &"seconds"] and draft.mode == Rules.Mode.LAST:
 			return "No returns or timer in Last Man. Set these for Slayer or objectives."
 		if key == &"respawn" and draft.mode >= Rules.Mode.DESK:

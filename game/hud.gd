@@ -982,6 +982,10 @@ func _guide() -> void:
 		elif i == 4:
 			kite(Vector2(x + 51, 202), 8, GOLD)
 		text(moves[i], x, 241, 3, GOLD, MID)
+		if i == 2 and options.boots:
+			text("IN AIR: DIVE", x, 270, 2, PAPER, MID)
+		elif i == 4 and options.fists:
+			text("EMPTY: PUNCH", x, 270, 2, PAPER, MID)
 		text(rows[Bindings.Side.PAD][i + 1], x, 298, 2, MINT, MID)
 		text(rows[Bindings.Side.DESK][i + 1], x, 353, 2, PAPER, MID)
 	box(142, 331, 995, 2, STEEL)

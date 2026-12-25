@@ -1736,7 +1736,10 @@ func _fixed_view() -> void:
 	var path := "user://test-camera-%d.cfg" % OS.get_process_id()
 	_fresh_game(path)
 	_key(KEY_O)
+	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Terrain
 	_key(KEY_UP)
+	_key(KEY_UP) # Past Still Scenery, to the camera
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
 	_key(KEY_ENTER)
 	_fresh_game(path)
