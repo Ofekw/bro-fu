@@ -14,7 +14,7 @@ enum Route { STAIRS, CANYON, SWITCHBACK }
 const SCREEN := Vector2(1280, 720)
 ## Arena sizes in ground cells.
 const COMPACT := Vector2i(96, 54)
-const WIDE := Vector2i(144, 80)
+const WIDE := Vector2i(142, 80)
 # The 2D backdrop and signs are still laid out on this.
 const WIDTH := 1280.0
 const TOP := 88.0

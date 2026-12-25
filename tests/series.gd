@@ -682,8 +682,9 @@ func _cache_visits() -> void:
 	if first.hp or second.ammo != 1:
 		_fail("A KO must not clear a stationary partner's lock")
 	# Return directly to the crate so leaving cannot hide a stale visit.
-	game.arena.spawns[0] = left
 	game.fighters[2] = Fighter.new(2, 0, game.arena.spawns[2], game.arena)
+	game.arena.spawns.fill(left)
+	game.arena.reserve_spawns.fill(left)
 	_ticks(game, 1)
 	var back := game.fighters[0]
 	back.ammo = 0

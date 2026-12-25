@@ -88,7 +88,10 @@ var spikes: Array[Vector2] = []
 var _spots: Array[Spot] = []
 var _taken: Array[Vector2] = []
 var _size: Vector2
+## How this map's distances compare with a full sheet's.
 var _scale := 1.0
+## A map for two: doors come last, and pads may throw low.
+var _small := false
 var _rng := RandomNumberGenerator.new()
 var _key: int
 var _kind: Canyon.Shape
@@ -114,6 +117,7 @@ func _init(key: int, kind: Canyon.Shape, origin: Vector2, size: Vector2i, player
 	_row = row
 	_size = Vector2(size) * CELL
 	_scale = minf(1, size.x / FULL)
+	_small = _scale < 0.8
 
 
 ## A whole map in one go.
@@ -675,7 +679,7 @@ func furnish(kinds: Array[Piece], count: int) -> void:
 
 
 func _turn_for(kind: Piece) -> int:
-	return 0 if kind == Piece.GLASS else 2 if kind == Piece.DOORS and _scale < 1 else 1
+	return 0 if kind == Piece.GLASS else 2 if kind == Piece.DOORS and _small else 1
 
 
 func _set_sill(point: Vector2, wide: int) -> void:
@@ -774,9 +778,9 @@ func _place_bridge() -> bool:
 func _place_pad() -> bool:
 	var best := 60.0
 	for spot: Spot in _spots:
-		if spot.indoors or not _clear_of(spot.pos, 60 if _scale == 1 else 48):
+		if spot.indoors or not _clear_of(spot.pos, 52 if _small else 60):
 			continue
-		for throw: Vector2 in THROWS if _scale == 1 else LOW_THROWS + THROWS:
+		for throw: Vector2 in LOW_THROWS + THROWS if _small else THROWS:
 			for way: float in [-1.0, 1.0]:
 				var land := _flight(spot.pos, Vector2(throw.x * way, -throw.y))
 				if not land.is_finite():
