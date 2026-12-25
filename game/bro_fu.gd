@@ -9,7 +9,7 @@ const Paths = Arena.Paths
 
 ## How long both arms have to stay up. For the last part of it they stand still, and so does the line.
 const HUM_TIME := 0.5
-const POSE_TIME := 0.2
+const POSE_TIME := 0.3
 ## How long the beam lasts, and how much of that it takes to burn in from both ends.
 const BEAM_TIME := 1.0 / 3
 const BURN_TIME := 0.2
@@ -22,6 +22,8 @@ const HOLE_STEP := 17.0
 const BURIED := 0.4
 ## How long an arm has to have been up for it to be sad that nobody answered.
 const HANGING := 0.6
+## How long before the same one calls out again. Their arm still goes up at once.
+const CALL_REST := 1.0
 ## How long a pair waits before it can do it again, in the modes where people come back.
 const REST := 20.0
 
@@ -51,6 +53,8 @@ var _raised: Array[bool] = [false, false]
 # How much longer each of them has to lie still.
 var _buried: Array[float] = [BURIED, BURIED]
 var _answered := false
+# How much longer each of them stays quiet when their arm goes up.
+var _hush: Array[float] = [0.0, 0.0]
 # How far it had burnt a tick ago, and everyone it has hit since it fired, one bit each.
 var _burnt := 0.0
 var _struck := 0
@@ -139,6 +143,7 @@ func advance(dt: float, fighters: Array[Fighter], held: Array[bool], edge: float
 	for i: int in 2:
 		var body := fighters[ids[i]]
 		_buried[i] = BURIED if body.hp > 0 else maxf(0.0, _buried[i] - dt)
+		_hush[i] = maxf(0.0, _hush[i] - dt)
 		up[i] = held[i] and not spent and (body.free_arm() if body.hp > 0 else _can_dig_out(i, edge))
 	for i: int in 2:
 		if _raised[i] and not (up[i] and fighters[ids[i]].arm > 0.0):
@@ -150,7 +155,11 @@ func advance(dt: float, fighters: Array[Fighter], held: Array[bool], edge: float
 			body.calm()
 			_answered = _raised[1 - i]
 			caller = ids[1 - i] if _answered else ids[i]
-			event.emit(&"answer" if _answered else &"offer", ids[i], ids[1 - i], _places[i], 0)
+			if _answered:
+				event.emit(&"answer", ids[i], ids[1 - i], _places[i], 0)
+			elif _hush[i] <= 0.0:
+				_hush[i] = CALL_REST
+				event.emit(&"offer", ids[i], ids[1 - i], _places[i], 0)
 		if _raised[i]:
 			body.arm += dt
 	if _raised[0] and _raised[1]:

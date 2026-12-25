@@ -2273,6 +2273,7 @@ func _bro_fu() -> void:
 		&"nothing": ["offer 0", "answer 2", "beam 0", "ko 2"],
 		&"nobody answers": ["offer 0", "snub 0"],
 		&"never mind": ["offer 0"],
+		&"P1 keeps tapping": ["offer 0"],
 		&"P1 lets go": ["offer 0", "answer 2", "waver 0", "answer 0", "beam 2", "ko 2"],
 		&"P1 dashes off": ["offer 0", "answer 2", "waver 0"],
 		&"P1 is hit by a gun": ["offer 0", "answer 2", "waver 0", "answer 0", "beam 2", "ko 2"],
@@ -2294,13 +2295,14 @@ func _bro_fu() -> void:
 			rival.shielded = story == &"P2 has a shield"
 			if story == &"P2 is the last one":
 				game.fighters[3].hp = 0
-			var holds := 45 if story == &"nobody answers" else 20 if story == &"never mind" else 40 if story == &"P1 dashes off" else 999
+			var holds := 45 if story == &"nobody answers" else 20 if story in [&"never mind", &"P1 keeps tapping"] else 40 if story == &"P1 dashes off" else 999
 			var answered := 0
 			for tick: int in range(1, 131):
-				seats[0].button(Controls.BRO, tick < holds and not (story == &"P1 lets go" and tick in range(20, 25)))
+				var lets_go := (story == &"P1 lets go" and tick in range(20, 25)) or (story == &"P1 keeps tapping" and tick % 6 < 3)
+				seats[0].button(Controls.BRO, tick < holds and not lets_go)
 				seats[2].button(Controls.BRO, tick >= 10 and holds > 20 and holds != 45)
 				# Nobody shoots with an arm up, however hard they try.
-				seats[0].button(Controls.ATTACK, tick in range(11, 14))
+				seats[0].button(Controls.ATTACK, tick in range(11, 14) and story != &"P1 keeps tapping")
 				seats[0].button(Controls.DODGE, story == &"P1 dashes off" and tick in range(36, 40))
 				seats[1].button(Controls.DODGE, story == &"P2 dashes" and tick in range(44, 48))
 				seats[1].button(Controls.JUMP, story == &"P2 jumps" and tick in range(36, 60))
