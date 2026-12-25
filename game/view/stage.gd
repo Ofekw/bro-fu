@@ -67,7 +67,6 @@ func _ready() -> void:
 	_canvas.disable_3d = true
 	_canvas.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	_canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	overlay.modelled = Actors.MODELLED
 	_canvas.add_child(overlay)
 	add_child(_canvas)
 	_hang(-2.0, 2, [[0, 720]])

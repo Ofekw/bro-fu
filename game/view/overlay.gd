@@ -4,8 +4,6 @@ extends "res://game/field.gd"
 
 const Palette = preload("res://game/view/look.gd")
 
-# Seats that stand on the stage as models. Only what surrounds them is drawn here.
-var modelled: Array[int] = []
 var _dark := false
 
 
@@ -38,11 +36,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		_strikes.back().color = PAINT[target]
 
 
-func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoom := 2,
-		flash := false, aim := Vector2.RIGHT, actor: WorkerBody = null, clock := 0.0,
-		continuation := false, ready := false) -> void:
-	if id not in modelled:
-		super(at, id, family, direction, pose, zoom, flash, aim, actor, clock, continuation, ready)
+# The fighters are models. Only what surrounds them is drawn here.
+func worker(_at: Vector2, _id: int, _family: int, _direction: float, _pose: Pose, _zoom := 2,
+		_flash := false, _aim := Vector2.RIGHT, _actor: WorkerBody = null, _clock := 0.0,
+		_continuation := false, _ready := false) -> void:
+	pass
 
 
 # Where someone has just been knocked out.

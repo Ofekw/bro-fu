@@ -1,13 +1,11 @@
 extends Node3D
-## The fighters on the stage, as models. A seat whose model isn't finished yet is still
-## drawn flat, by overlay.gd.
+## The fighters on the stage, as models.
 
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Series = preload("res://game/series.gd")
 
-const MODELLED: Array[int] = [0, 1, 3]
 # Taller than the 32 px hitbox. A shot lands within 22 px of the body's middle, so a figure
 # this size still only gets hit where it is.
 const SIZE := 1.35
@@ -29,19 +27,15 @@ func show_match(game: Series) -> void:
 	if not series:
 		return
 	for body: Fighter in series.fighters:
-		if body.id in MODELLED:
-			_models[body.id] = FighterModel.build(body.id, body.power)
-			_models[body.id].scale = Vector3.ONE * SIZE
-			add_child(_models[body.id])
+		_models[body.id] = FighterModel.build(body.id, body.power)
+		_models[body.id].scale = Vector3.ONE * SIZE
+		add_child(_models[body.id])
 	tick(1.0 / Engine.physics_ticks_per_second)
 
 
-# Night puts a neon edge on them, and day a bolder outline.
 func dress(night: bool) -> void:
 	for id: int in _models:
-		_models[id].paint(&"edge", Look.hour.edge)
-		_models[id].paint(&"rim_ink", Vector3(1.0, 0.42, 0.95) if night else Vector3(0.75, 0.95, 1.0))
-		_models[id].paint(&"rim", 0.75 if night else 0.35)
+		_models[id].dress(night)
 
 
 func tick(dt: float) -> void:
@@ -54,8 +48,6 @@ func tick(dt: float) -> void:
 	elif series.phase == Series.Phase.DONE:
 		victor = series.winner
 	for body: Fighter in series.fighters:
-		if body.id not in _models:
-			continue
 		var model := _models[body.id]
 		model.winner = body.side == victor
 		# The model lowers itself by "settle", but at its own size.
