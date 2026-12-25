@@ -178,7 +178,7 @@ const WIN_WAIT := Series.RESULT_GUARD + 0.26
 const LANDING := 2 * 60.0 / Music.TEMPOS[Music.BY_DAY]
 # The shots a pattern holds back are quieter than its first, and so is a gun that's only being shown off.
 const AGAIN_DB := -3.0
-const DEMO_DB := -5.0
+const DEMO_DB := -2.0
 # Moving a gun up or down by a fourth or a whole tone keeps it in key with the music.
 const FOURTH := 1.335
 const FIFTH := 1.498
