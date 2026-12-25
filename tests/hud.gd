@@ -63,6 +63,7 @@ func _run() -> void:
 	await _who_did_it()
 	await _quiet()
 	_room_to_warn()
+	await _arm_up()
 	await _hanging_prize()
 	await _empty_hands()
 	for alone: bool in [false, true]:
@@ -625,6 +626,75 @@ func _room_to_warn() -> void:
 	marks.tick(1.0)
 	if marks._marks[0].whole >= 1.0:
 		_fail("A marker in the way of a punch should fade")
+
+
+# In 3D, an arm that's up for The Bro-Fu shows the teammate which of their own buttons answers it, over their
+# marker, or over where their arm can come up if they're out. A computer player doesn't get one.
+func _arm_up() -> void:
+	_open_air()
+	var bout := game.series
+	var arena := Stage.room(bout.arena)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var fighters := bout.fighters
+	bout.rules.hop_home = false
+	bout.rules.bro_fu = true
+	bout._pair_up()
+	var pair := bout.bro(0)
+	var asks := marks._answers[2]
+	for id: int in 4:
+		fighters[id].pos = Vector2([520, 580, 760, 1220][id], Stage.FLOOR)
+	var clear := func(when: String) -> void:
+		for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
+			var box := mark.box()
+			if fighters[mark.id].hp > 0 and box.intersects(asks.box()):
+				_fail("P3's button should be clear of P%d's marker %s" % [mark.id + 1, when])
+			if box.intersects(arena.view * Rect2(fighters[0].pos - Vector2(18, 76), Vector2(36, 76))):
+				_fail("P%d's marker should be clear of P1's raised arm %s" % [mark.id + 1, when])
+	_pad_press(0, JOY_BUTTON_LEFT_SHOULDER, true)
+	_ticks(6)
+	clear.call("while P1's arm is up")
+	if marks._answers.map(func(each: Main.Ui.MatchHud.Marks.Answer) -> bool: return each.open > 0.0) != [false, false, true, false]:
+		_fail("Only P3 should see what answers P1")
+	if asks.button != "LB" or asks.at.y > marks._marks[2].at.y or absf(asks.at.x - marks._marks[2].at.x) > 1.0:
+		_fail("LB should hang over P3's marker, not %s at %s" % [asks.button, asks.at - marks._marks[2].at])
+	# By now the button is down and has filled up.
+	_ticks(34)
+	var tint := _painted(await _picture(), Rect2i(asks.box()), Main.Ui.Look.CREW[0][0])
+	if tint < 600:
+		_fail("P3's button and the fist beside it should be in P1's color (%d pixels)" % tint)
+	_pad_press(2, JOY_BUTTON_LEFT_SHOULDER, true)
+	_ticks(6)
+	if asks.open > 0.0 or pair.hum <= 0.0:
+		_fail("P3's button should go once their arm is up too")
+	# A marker right on the line lets it through, and makes way for the beam.
+	fighters[1].pos = pair.from + Vector2(120, 66)
+	for burns: bool in [false, true]:
+		pair.beam = 0.1 if burns else 0.0
+		marks.tick(1.0)
+		var whole := marks._marks[1].whole
+		if whole >= 0.5 or (whole <= 0.0) != burns:
+			_fail("P2's marker should %s (%.2f)" % ["go for the beam" if burns else "fade over the line", whole])
+	pair.beam = 0.0
+	for id: int in [0, 2]:
+		_pad_press(id, JOY_BUTTON_LEFT_SHOULDER, false)
+	fighters[1].pos = Vector2(580, Stage.FLOOR)
+	bout.pulses.append(Series.Cast.Pulse.new(fighters[1], fighters[2].center(), Vector2.RIGHT))
+	_ticks(40)
+	_pad_press(0, JOY_BUTTON_LEFT_SHOULDER, true)
+	for wait: int in [6, 200]:
+		_ticks(wait)
+		var over := asks.at - arena.on_screen(pair.place(2))
+		if fighters[2].hp or asks.open < 1.0 or absf(over.x) > 90.0 or over.y > -30.0 or over.y < -130.0:
+			_fail("P3's button should show where they fell (%s away, health %d)" % [over, fighters[2].hp])
+		clear.call("%d ticks after P3 is out" % (40 + wait))
+	game.controls.seats[2].assign(Main.Controls.CPU)
+	marks.tick(1.0)
+	if asks.open > 0.0:
+		_fail("The computer doesn't need a button")
+	game.controls.seats[2].assign(Main.Controls.WASD)
+	marks.tick(1.0)
+	if asks.button != "E":
+		_fail("On the keyboard it's E, not %s" % asks.button)
 
 
 # In 3D with Piñata on, the prize goes to whoever catches it from wherever that was. The next one has a ring for

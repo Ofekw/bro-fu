@@ -225,7 +225,7 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 		Holds.SKULL:
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
 			Type.draw(on, Icon.SKULL, Vector2(0, -SKULL * 0.5), SKULL, tint, Type.MID, 2.2, Color(Look.INK, light.a))
-	if opened > 0.02:
+	if opened > 0.2:
 		on.draw_set_transform(gun(), 0.0, Vector2.ONE * zoom * grow * opened * (1.0 + bump))
 		on.draw_mesh(_plate(), null, Transform2D.IDENTITY, light)
 		Type.draw(on, _icon, Vector2(0, -ICON * 0.5), ICON, tint, Type.MID)

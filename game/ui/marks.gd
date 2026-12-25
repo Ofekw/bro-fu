@@ -4,8 +4,10 @@ extends Node2D
 ##
 ## It draws again every tick, so shapes that don't change are cut once and kept.
 
+const Answer = preload("res://game/ui/answer.gd")
 const Arena = preload("res://game/arena.gd")
 const Badge = preload("res://game/ui/badge.gd")
+const BroFu = preload("res://game/bro_fu.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -26,15 +28,21 @@ const SCORE := Rect2(330, 0, 620, 57)
 # hopping about on its own.
 const HEAD := 46.0
 const BALL := 26.0
-# The same while someone winds up or dives, because their fist or their arms go up, and half the room they
-# need from side to side.
+# The same while someone winds up or dives, because their fist or their arms go up, or with an arm up for The
+# Bro-Fu, and half the room they need from side to side.
 const RAISED := 70.0
+const SALUTE := 82.0
 const BROAD := 24.0
 # Half the room for the line of a punch or a dive, and what the edge of the ring where a dive ends adds to it.
 const ARROW := 15.0
 const RIM := Vector2(5, 5)
 # From there to the near edge of a marker, on screen.
 const LIFT := 6.0
+# The gap between a marker and the button that hangs beyond it, how far an arm comes up out of the ground from
+# the middle of whoever would stand there, and how far to each side the line between two arms counts.
+const BEYOND := 5.0
+const DUG_OUT := 26.0
+const LINE := 6.0
 # A marker's size with the camera all the way back, and its stone's while a fight or a return begins.
 const FAR := 0.8
 const BIG := 1.6
@@ -120,8 +128,9 @@ class Mark extends Marker:
 	# Time since they went down, and where their marker moved to for it.
 	var gone := INF
 	var aside := Vector2.ZERO
-	# How far their marker is out of the way of a pose, and how much room the others leave for it.
+	# How far their marker is out of the way of a pose, how tall that is and how much room the others leave for it.
 	var brace := 0.0
+	var peak := RAISED
 	var room := 0.0
 	var pose := Spread.Row.new()
 	var landing := Spread.Row.new()
@@ -167,6 +176,7 @@ var time := 0.0
 # Where the board shows a world effect.
 var ring := Vector2(SCREEN.x * 0.5, 24)
 var _marks: Array[Mark] = []
+var _answers: Array[Answer] = []
 var _spread := Spread.new()
 var _puffs: Array[Puff] = []
 var _hits: Array[Hit] = []
@@ -196,6 +206,7 @@ func _init() -> void:
 	var dart := PackedVector2Array([Vector2(8, 0), Vector2(-5, 6.6), Vector2(-2, 0), Vector2(-5, -6.6)])
 	for id: int in 4:
 		_marks.append(Mark.new(id))
+		_answers.append(Answer.new(id))
 		_darts.append(_cut(dart, Look.CREW[id][0], 2.0))
 	_dart_core = _cut(Transform2D(0, Vector2(0.5, 0.42), 0, Vector2(0.8, 0)) * dart, Look.PAPER)
 	var arrow := PackedVector2Array([Vector2(-STONE * 0.5, STONE - 1.0), Vector2(STONE * 0.5, STONE - 1.0), Vector2(0, STONE + POINT)])
@@ -428,15 +439,22 @@ func _space(body: Fighter) -> Rect2:
 	return Rect2(pin(body.head.pos if body.head else body.center()) - half, half * 2.0)
 
 
-# Someone about to punch or dive, or doing it. That pose is all the warning the others get.
+# Someone about to punch or dive, or doing it, or with an arm up for The Bro-Fu. That pose is all the warning
+# the others get.
 static func _bracing(body: Fighter) -> bool:
-	return body.windup > 0.0 or body.lunge > 0.0 or body.diving
+	return body.windup > 0.0 or body.lunge > 0.0 or body.diving or body.arm > 0.0
+
+
+# How tall that makes them.
+static func _peak(body: Fighter) -> float:
+	return SALUTE if body.arm > 0.0 else RAISED
 
 
 # The room they take on screen, from their feet to a raised fist, and the ring where their dive ends.
 func _pose(body: Fighter) -> Rect2:
-	var half := arena.view.basis_xform(Vector2(BROAD, RAISED * 0.5)).abs()
-	return Rect2(pin(body.pos - Vector2(0, RAISED * 0.5 * body.down)) - half, half * 2.0)
+	var tall := _peak(body)
+	var half := arena.view.basis_xform(Vector2(BROAD, tall * 0.5)).abs()
+	return Rect2(pin(body.pos - Vector2(0, tall * 0.5 * body.down)) - half, half * 2.0)
 
 
 func _landing(body: Fighter) -> Rect2:
@@ -450,6 +468,8 @@ func _hides_warning(body: Fighter, area: Rect2) -> bool:
 		return false
 	if area.intersects(_pose(body)):
 		return true
+	if body.arm > 0.0:
+		return false
 	var from := pin(body.center())
 	var to := from
 	if body.diving:
@@ -461,9 +481,19 @@ func _hides_warning(body: Fighter, area: Rect2) -> bool:
 		var way := _punch(body)
 		to += arena.view.basis_xform(way)
 		from += arena.view.basis_xform(way.normalized() * Traces.PUNCH.x)
-	var close := area.grow(ARROW)
-	var corners := PackedVector2Array([close.position, Vector2(close.end.x, close.position.y), close.end, Vector2(close.position.x, close.end.y)])
-	return not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([from, to]), corners).is_empty()
+	return _runs_through(from, to, area.grow(ARROW))
+
+
+static func _runs_through(from: Vector2, to: Vector2, area: Rect2) -> bool:
+	return not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([from, to]), Pen.chip(area, 0.0)).is_empty()
+
+
+# Whether the line between two arms does, on either side of the edge of the map.
+func _joins_through(pair: BroFu, area: Rect2) -> bool:
+	var from := pin(pair.from)
+	var to := from + arena.view.basis_xform(pair.to - pair.from)
+	var lap := arena.view.basis_xform(Vector2(arena.width, 0))
+	return [-1, 0, 1].any(func(laps: int) -> bool: return _runs_through(from + lap * laps, to + lap * laps, area))
 
 
 # From the middle of whoever punches to where the punch ends. That stays where it is while the fist runs along it.
@@ -490,9 +520,11 @@ func _blow(body: Fighter) -> Rect2:
 # are about to be struck. What only hangs over a warning lets it through.
 func _room_for(body: Fighter, area: Rect2, blows: Array[Rect2]) -> float:
 	if _striking(body) or blows.any(func(blow: Rect2) -> bool:
-			return blow.intersects(area) or (_in_play(body) and blow.intersects(_space(body)))):
+			return blow.intersects(area) or (_in_play(body) and blow.intersects(_space(body)))) \
+			or series.bros.any(func(pair: BroFu) -> bool: return pair.beam > 0.0 and _joins_through(pair, area.grow(BroFu.WIDE))):
 		return 0.0
-	if series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, area)):
+	if series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, area)) \
+			or series.bros.any(func(pair: BroFu) -> bool: return pair.hum > 0.0 and _joins_through(pair, area.grow(LINE))):
 		return FAINT
 	return 1.0
 
@@ -546,13 +578,22 @@ func tick(dt: float) -> void:
 		if body.hp > 0:
 			_follow(body, mark, dt)
 		elif _in_play(body):
-			_follow_head(body.head, mark)
+			_follow_head(body, mark, dt)
 		elif not waits:
 			mark.gone += dt
+		_answers[body.id].tick(dt, _asked_by(body), series.controls.seats[body.id], still)
 	_place(dt)
 	if arena.special():
 		_hung = _over_prize()
 	queue_redraw()
+
+
+# Whose arm is up and waits for this player's, or -1. The computer doesn't need to be told.
+func _asked_by(body: Fighter) -> int:
+	var pair := series.bro(body.id)
+	if not pair or pair.caller == body.id or pair.hum > 0.0 or pair.beam > 0.0 or not _human(body) or series.carrying(body):
+		return -1
+	return pair.caller
 
 
 # Before the controls open. It's the time to find yourself and see which gun this map gives everyone.
@@ -568,17 +609,19 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	# It goes up faster than it comes back. A dive itself is too fast for the others to make way.
 	var bracing := _bracing(body)
 	var posing := bracing and not (body.diving and body.hang <= 0.0)
+	if bracing:
+		mark.peak = _peak(body)
 	mark.brace = move_toward(mark.brace, float(bracing), 1.0 if still else dt / (0.06 if bracing else 0.2))
 	mark.room = move_toward(mark.room, float(posing), 1.0 if still else dt / (0.06 if posing else 0.2))
-	mark.tall = lerpf(HEAD, RAISED, mark.brace)
+	mark.tall = lerpf(HEAD, mark.peak, mark.brace)
 	mark.capacity = body.capacity
 	mark.take(body.ammo)
 	var bare := not body.ammo and series.rules.fists
 	if bare and mark.holds == Marker.Holds.SHOTS and not still:
 		mark.bump = 0.6
-	# A raised fist and the arrow in front of it say the rest.
+	# A raised fist and what's in front of it say the rest.
 	mark.holds = Marker.Holds.GOLD if series.carrying(body) \
-		else Marker.Holds.NOTHING if body.windup > 0.0 or body.lunge > 0.0 \
+		else Marker.Holds.NOTHING if bracing and not body.diving \
 		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
 	mark.gun_left = not body.unarmed
 	mark.armed = mark.armed + dt if series.shot_ready(body) else 0.0
@@ -598,10 +641,13 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 
 
 # A head keeps its owner's marker. First it says who did that, then there's nothing beside it.
-func _follow_head(head: Fighter.Head, mark: Mark) -> void:
+func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
+	var head := body.head
 	mark.down = int(head.down)
 	mark.feet = head.pos + Vector2(0, Fighter.Head.HALF.y * head.down)
-	mark.tall = BALL
+	# An arm can come out of it.
+	mark.brace = move_toward(mark.brace, float(body.arm > 0.0), 1.0 if still else dt / 0.1)
+	mark.tall = lerpf(BALL, HEAD, mark.brace)
 	mark.hops = true
 	mark.holds = Marker.Holds.SKULL if mark.tells() else Marker.Holds.NOTHING
 
@@ -636,9 +682,14 @@ func _place(dt: float) -> void:
 	_room = LIFT + Marker.TALL * lerpf(FAR, 1.0, _near()) + 3.0
 	var rows: Array[Spread.Row] = []
 	for body: Fighter in series.fighters:
-		if not _in_play(body):
-			continue
 		var mark := _marks[body.id]
+		var asks := _answers[body.id]
+		asks.alone = not _in_play(body)
+		if asks.alone:
+			if asks.open > 0.0:
+				_dig_out(body, asks, dt)
+				rows.append(_reserve(mark.pose, asks.box(), asks.open))
+			continue
 		_size(mark, dt)
 		var below := mark.low
 		var hang := _hang(mark)
@@ -654,7 +705,19 @@ func _place(dt: float) -> void:
 			rows.append(_reserve(mark.pose, _pose(body), mark.room))
 		if body.hp > 0 and body.diving:
 			rows.append(_reserve(mark.landing, _landing(body), mark.brace))
+	# A button beyond a marker needs room as well, so for now they're one.
+	var more: Array[Vector2] = []
+	for mark: Mark in _marks:
+		var asks := _answers[mark.id]
+		more.append(Vector2.ZERO)
+		if asks.open > 0.0 and not asks.alone and _next_to(mark, asks.half(), BEYOND).x == mark.at.x:
+			more[mark.id] = Vector2(maxf(0.0, asks.half().x - mark.half.x), asks.half().y + BEYOND * 0.5) * asks.open
+		mark.half += more[mark.id]
+		mark.at.y += more[mark.id].y * mark.out
 	_spread.settle(rows, -arena.down, SCREEN)
+	for mark: Mark in _marks:
+		mark.half -= more[mark.id]
+		mark.at.y -= more[mark.id].y * mark.out
 	var blows: Array[Rect2] = []
 	for body: Fighter in series.fighters:
 		if _striking(body):
@@ -684,6 +747,34 @@ func _place(dt: float) -> void:
 			hides = _crowded(mark.box(), mark.id)
 		var least := HIDDEN if body.hp > 0 else GHOST
 		mark.seen = move_toward(mark.seen, least if hides else 1.0, dt / 0.12)
+		var asks := _answers[body.id]
+		if asks.open > 0.0:
+			if not asks.alone:
+				asks.at = _next_to(mark, asks.half(), BEYOND)
+			asks.whole = move_toward(asks.whole, _room_for(body, asks.box(), blows), dt / BLINK)
+
+
+# Hangs the button for the arm of someone who's out over the place where that comes up, or beyond their skull for
+# as long as that's in the way.
+func _dig_out(body: Fighter, asks: Answer, dt: float) -> void:
+	var mark := _marks[body.id]
+	var half := asks.half()
+	var from := pin(series.bro(body.id).place(body.id))
+	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
+	var way := rise.normalized()
+	var goal := rise * DUG_OUT + way * lerpf(LIFT + half.y, half.x + 8.0, absf(way.x))
+	if mark.gone < DOWN and mark.box().intersects(Rect2(from + goal - half, half * 2.0)):
+		goal = _next_to(mark, half, BEYOND) - from
+	asks.hang = goal if still or asks.age <= dt else asks.hang.lerp(goal, 1.0 - exp(-dt * 22.0))
+	asks.at = _off_score(from + asks.hang, half, 8.0)
+
+
+# Where something this big goes: beyond a marker, or beside it where the screen ends there.
+func _next_to(mark: Mark, half: Vector2, gap := 0.0) -> Vector2:
+	var at := mark.at + Vector2(0, mark.out * (mark.half.y + gap + half.y))
+	if not Rect2(half, SCREEN - half * 2.0).has_point(at):
+		at = mark.at + Vector2((mark.half.x + gap + half.x) * (1.0 if mark.at.x < SCREEN.x * 0.5 else -1.0), 0)
+	return at
 
 
 # A place no marker hangs in, or part of it while the room for it opens or closes.
@@ -741,6 +832,9 @@ func _draw() -> void:
 		if _in_play(body):
 			_marks[body.id].draw(self, _shown(_marks[body.id]))
 			_fly(body, _marks[body.id])
+	for asks: Answer in _answers:
+		if asks.open > 0.0:
+			asks.draw(self, minf(asks.whole, _hush(asks.box())), still)
 
 
 func _float(puff: Puff) -> void:
@@ -799,12 +893,7 @@ func _omen() -> void:
 	var leap := clampf((since - JUMP - STAY) / LEAP, 0.0, 1.0)
 	if not series.coming or series.phase != Series.Phase.PLAY or leap >= 1.0:
 		return
-	var mark := _marks[_bringer]
-	var reach := STONE * CARRIED + 6.0
-	var at := mark.at + Vector2(0, mark.out * (mark.half.y + reach))
-	if not Rect2(Vector2.ZERO, SCREEN).grow(-reach).has_point(at):
-		# The screen ends there, so it goes beside their marker.
-		at = mark.at + Vector2((mark.half.x + reach) * (1.0 if mark.at.x < SCREEN.x * 0.5 else -1.0), 0)
+	var at := _next_to(_marks[_bringer], Vector2.ONE * (STONE * CARRIED + 6.0))
 	var zoom := CARRIED
 	if not still:
 		var jump := smoothstep(0.0, JUMP, since)
@@ -958,15 +1047,15 @@ func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0
 # the gap above it on screen. Near the edge of the screen the sign waits there.
 func _perch(at: Vector2, top: float, clear: float) -> Vector2:
 	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
-	return _off_score(pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT), STONE, 14.0)
+	return _off_score(pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT), Vector2.ONE * STONE, 14.0)
 
 
-# Keeps something round this far from the edges of the screen, and below the score.
-func _off_score(at: Vector2, size: float, edge: float) -> Vector2:
-	var margin := Vector2.ONE * (size + edge)
+# Keeps something this big this far from the edges of the screen, and below the score.
+func _off_score(at: Vector2, half: Vector2, edge: float) -> Vector2:
+	var margin := half + Vector2.ONE * edge
 	at = at.clamp(margin, SCREEN - margin)
-	if SCORE.grow(size).has_point(at):
-		at.y = SCORE.end.y + size + 2.0
+	if SCORE.grow_individual(half.x, half.y, half.x, half.y).has_point(at):
+		at.y = SCORE.end.y + half.y + 2.0
 	return at
 
 
@@ -1005,7 +1094,7 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 # Where the target goes next: small and see-through, so it never looks like the real one.
 func _preview(at: Vector2, words: String) -> void:
 	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
-	var held := _off_score(pin(at) + rise * 8.0 + rise.normalized() * 24.0, STONE * 0.7, 12.8)
+	var held := _off_score(pin(at) + rise * 8.0 + rise.normalized() * 24.0, Vector2.ONE * STONE * 0.7, 12.8)
 	var small := Transform2D(0, Vector2(0.7, 0.7), 0, held)
 	draw_mesh(_stone_edge, null, small, Color(1, 1, 1, 0.5))
 	draw_mesh(_stone_rim, null, small, Color(Look.GOOD, 0.7))
