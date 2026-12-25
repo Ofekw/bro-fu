@@ -1653,7 +1653,7 @@ func _inverted_match() -> void:
 	prize.pos = Stage.MIDDLE
 	arena.pickups.append(prize)
 	_stand([Vector2(540, 648), Vector2(740, 648), Vector2(60, 648), prize.pos])
-	_ticks(68 + 85)
+	_ticks(68 + 85 + 60) # The world only turns over a second after someone takes it.
 	if arena.down > 0 or arena.special() or bout.fighters[3].shielded:
 		_fail("World-first and the selected Flip-only pool must reach the real match")
 		return

@@ -706,6 +706,7 @@ func _worlds() -> void:
 		options.start_form = 0
 		options.shield = true
 		options.first = Arena.Rules.First.WORLD
+		options.heads_up = false
 		options.worlds = (1 << (rule - 1)) if rule else 0
 		options.forms = 1 << 2
 		options.duration = 4
