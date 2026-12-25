@@ -55,20 +55,29 @@ func tick(flat: Overlay, dt: float) -> void:
 	for body: Fighter in series.fighters:
 		var model := _models[body.id]
 		model.winner = body.side == victor
-		# It stands on its feet, or once it's only a loose head, at the middle of that. The model
-		# lowers itself by "settle", but at its own size.
-		var middle := body.head.pos if body.head else body.center()
-		var stand := middle.y if body.head else body.pos.y - body.settle * (SIZE - 1.0)
+		var pair := series.bro(body.id)
+		# It stands on its feet. The model lowers itself by "settle", but at its own size.
+		var middle := body.center()
+		var stand := body.pos.y - body.settle * (SIZE - 1.0)
+		if body.head:
+			# It's only a loose head, with its middle here.
+			middle = body.head.pos
+			stand = middle.y
+		elif body.hp <= 0 and body.arm > 0.0:
+			# All there is of it is an arm for a Bro-Fu, which comes out of the floor.
+			middle = pair.place(body.id)
+			stand = middle.y + Fighter.HALF_HEIGHT * body.down
 		var places := flat._images(middle, REACH)
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)
+		model.bond(pair, body.id)
 		model.pose(body, dt)
 		var copies := PackedVector3Array()
 		for at: Vector2 in places.slice(1):
 			var away := (at - places[0]) / (FighterModel.UNIT * SIZE)
 			copies.append(Vector3(away.x, -away.y, 0))
 		model.echo(copies)
-		model.paint(&"wash", Color(1, 1, 1, 0) if body.head else _wash(body))
+		model.paint(&"wash", _wash(body) if body.hp > 0 else Color(1, 1, 1, 0))
 
 
 # Moves everyone nearer the eye, each more than the last, and shrinks them to match, which leaves
