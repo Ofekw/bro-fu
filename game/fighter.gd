@@ -163,7 +163,7 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	shielded = arena.rules.start_shield
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
-	_find_footing()
+	find_footing()
 
 
 func center() -> Vector2:
@@ -178,8 +178,8 @@ func _on_rock() -> bool:
 	return stage.ground.reach_y(box(), TOUCH * down) != TOUCH * down
 
 
-# Stand on the roof or rock exactly at the feet, if there is any.
-func _find_footing() -> void:
+## Stand on the roof or rock exactly at the feet, if there is any.
+func find_footing() -> void:
 	ground = null
 	for p: Arena.Platform in stage.platforms:
 		if p.solid and pos.y == p.surface(down) and overlaps_x(p):
@@ -196,6 +196,25 @@ func align_gravity() -> void:
 	# Flip about the hitbox, not the feet. No teleport through a passing pulse.
 	pos.y += HALF_HEIGHT * (stage.down - down)
 	down = stage.down
+	_drop_hold()
+
+
+## The rock is turning, so whatever they were holding on to or about to do is gone. They keep
+## their speed.
+func uproot() -> void:
+	_drop_hold()
+	door_locked = false
+	thrown = false
+	settle = 0.0
+	clear_buffered_input()
+
+
+## Put the middle of the body here, or at the other side of the map if that's past the edge.
+func center_on(point: Vector2) -> void:
+	pos = stage.wrap_point(point) + Vector2(0, HALF_HEIGHT * down)
+
+
+func _drop_hold() -> void:
 	calm()
 	ground = null
 	gripping = false
@@ -549,7 +568,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			var door := arena.station_at(pos, arena.doors)
 			if door >= 0 and not door_locked and dash <= 0 and not (seat.pressed & Controls.DODGE):
 				pos = arena.entry(arena.doors[1 - door])
-				_find_footing()
+				find_footing()
 				transfers += 1
 				door_locked = true
 				return Move.WARP

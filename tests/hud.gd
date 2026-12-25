@@ -210,6 +210,7 @@ func _wall_trade() -> void:
 	for trade: bool in [false, true]:
 		_fresh_game()
 		game.rules.wide = false
+		game.rules.dynamic_camera = false
 		game.rules.mode = Series.Mode.SLAYER
 		game.next_seed = 0
 		for id: int in 2:
@@ -241,6 +242,7 @@ func _wall_trade() -> void:
 func _seam_contact() -> void:
 	_fresh_game()
 	game.rules.wide = false
+	game.rules.dynamic_camera = false
 	game.rules.start_shield = false
 	game.next_seed = 108
 	for id: int in 4:
@@ -435,6 +437,7 @@ func _prize_and_skull() -> void:
 func _announcer(seats: int) -> void:
 	_fresh_3d()
 	game.rules.mode = Series.Mode.LAST
+	game.rules.dynamic_camera = false
 	game.next_seed = 108
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)

@@ -1,5 +1,6 @@
-## Reads a finished canyon and decides where everything on it goes: starts, prizes, crates,
-## a few slabs in the emptiest air, and one or two big set pieces.
+## Grows a canyon and decides where everything on it goes: starts, prizes, crates, a few slabs in
+## the emptiest air, and one or two big set pieces. It can take its time, a bite each tick, so the
+## far side of a map can grow while people are fighting on this one.
 extends RefCounted
 
 const Canyon = preload("res://game/canyon.gd")
@@ -9,8 +10,9 @@ const Paths = preload("res://game/paths.gd")
 enum Piece { LIFT, GLASS, PADS, DOORS, SPIKES }
 
 const CELL := Ground.CELL
-## Room to stand and swing, in cells.
+## Room to stand and swing, in cells, and the shortest level run worth using.
 const HEADROOM := 7
+const LEDGE := 7
 const SLAB_DEPTH := 22.0
 ## The size these distances suit. A smaller map brings them in.
 const FULL := 144.0
@@ -18,6 +20,8 @@ const FULL := 144.0
 const RACE := 300.0
 const APART := 220.0
 const LIFT_WIDTH := 96.0
+## How much to do in one bite, counted in steps of a route search.
+const BITE := 400
 ## Up and sideways speeds a launch pad can throw at, gentlest first.
 const THROWS: Array[Vector2] = [Vector2(250, 1040), Vector2(402, 1040), Vector2(250, 1240), Vector2(402, 1240), Vector2(250, 1430), Vector2(402, 1430)]
 # The low ceiling of a small map needs a flatter throw.
@@ -52,13 +56,15 @@ class Slab:
 		width = length
 
 
+signal _go_on
+
 var ground: Ground
+var canyon: Canyon
 var paths: Paths
-var shape := Canyon.Shape.MESA
-var strata: PackedInt32Array
-## Which of those bands is the tough one.
-var hard := 0
+## What it costs to get from each step to the middle. From some ledges that means dropping off.
+var reach: PackedInt32Array
 var fits := false
+var done := false
 var slabs: Array[Slab] = []
 var starts: Array[Vector2] = []
 var reserves: Array[Vector2] = []
@@ -84,65 +90,138 @@ var _taken: Array[Vector2] = []
 var _size: Vector2
 var _scale := 1.0
 var _rng := RandomNumberGenerator.new()
+var _key: int
+var _kind: Canyon.Shape
+var _origin: Vector2
+var _cells: Vector2i
+var _players: int
+# The other side of the same rock, and the row its middle is on.
+var _twin: Canyon
+var _row: int
+var _begun := false
+var _hurry := false
+var _effort := 0
 
 
-func _init(rock: Ground, key: int, players: int) -> void:
-	ground = rock
-	_size = Vector2(rock.columns, rock.rows) * CELL
-	_scale = minf(1, rock.columns / FULL)
+## For the far side of a canyon, say which one it's the far side of and which row the middle is on.
+func _init(key: int, kind: Canyon.Shape, origin: Vector2, size: Vector2i, players: int, twin: Canyon = null, row := -1) -> void:
+	_key = key
+	_kind = kind
+	_origin = origin
+	_cells = size
+	_players = players
+	_twin = twin
+	_row = row
+	_size = Vector2(size) * CELL
+	_scale = minf(1, size.x / FULL)
+
+
+## A whole map in one go.
+static func chart(key: int, kind: Canyon.Shape, origin: Vector2, size: Vector2i, players: int) -> RefCounted:
+	var survey: RefCounted = new(key, kind, origin, size, players)
+	survey.finish()
+	return survey
+
+
+## Carry on for one bite. There's nothing to use until it's done.
+func work() -> void:
+	if _begun:
+		_go_on.emit()
+	else:
+		_begun = true
+		_search()
+
+
+## Do whatever's left in one go.
+func finish() -> void:
+	_hurry = true
+	if not done:
+		work()
+
+
+# The first canyon on this seed that everything fits on. A few seeds need another try.
+func _search() -> void:
+	for attempt: int in 60:
+		# A shape that keeps failing gives way to the next one, and its middle can be further from level.
+		var retry := attempt / 6
+		await _plan(_key + attempt * 1000003, (_kind + retry) % Canyon.SHAPES as Canyon.Shape, 2 + retry * 2 if retry < 2 else _cells.y)
+		if fits:
+			break
+	done = true
+
+
+# Everything slow passes through here. Once there's been a bite of it, wait for the next call to
+# work(). Where it stops never changes what it finds.
+func _rest(effort: int) -> void:
+	_effort += effort
+	if _effort < BITE or _hurry:
+		return
+	_effort = 0
+	await _go_on
+
+
+func _plan(key: int, kind: Canyon.Shape, slack: int) -> void:
+	_start_over()
 	_rng.seed = key ^ 0x517E5
-	flats = level(ground)
+	ground = Ground.new(_origin, _cells.x, _cells.y)
+	canyon = Canyon.new(key, kind, ground, _twin)
+	await _rest(BITE)
+	await _level()
 	for flat: Flat in flats:
-		flat.indoors = flat.room < mini(26, roundi(rock.rows * 0.32))
-	var heart := _heart()
+		flat.indoors = flat.room < mini(26, roundi(ground.rows * 0.32))
+	var heart := _heart(slack)
 	if not heart:
 		return
-	_turn(heart.left + heart.wide / 2 - ground.columns / 2)
-	paths = Paths.new(ground)
-	_hang_slabs()
+	_slide(heart.left + heart.wide / 2 - ground.columns / 2)
+	paths = Paths.new(ground, [], [], 1.0, 1.0, true)
+	for column: int in range(0, ground.columns, 16):
+		paths.update(Rect2i(column, 0, mini(16, ground.columns - column), ground.rows))
+		await _rest(330)
+	await _hang_slabs()
 	var middle := paths.node_at(heart.pos - Vector2(0, 16))
-	var way := paths.field(middle)
-	if not _connected(way, paths.field(middle, false, true)):
+	var way: PackedInt32Array = await _field(middle)
+	var out: PackedInt32Array = await _field(middle, true)
+	reach = way.duplicate()
+	if not _connected(way, out):
 		return
-	_gather(way, middle)
+	await _gather(way, middle)
 	prizes = [heart.pos]
 	_taken = [heart.pos]
-	if not _place_starts(players):
+	if not await _place_starts(_players):
 		return
-	_place_crates()
+	await _place_crates()
 	_place_prizes()
+	await _rest(BITE)
 	_plan_tour(heart)
+	await _rest(BITE)
 	_place_reserves()
 	_place_shelter()
 	fits = crates.size() == 2 and prizes.size() == 3 and tour.size() == 6 and shelter.size() == 5
 
 
-## The first canyon on this seed that everything fits on. A few seeds need another try.
-static func chart(key: int, kind: Canyon.Shape, origin: Vector2, size: Vector2i, players: int) -> RefCounted:
-	var survey: RefCounted
-	for attempt: int in 60:
-		var seed_now := key + attempt * 1000003
-		var rock := Ground.new(origin, size.x, size.y)
-		# A shape that keeps failing gives way to the next one.
-		var canyon := Canyon.new(seed_now, (kind + attempt / 6) % Canyon.SHAPES as Canyon.Shape, rock)
-		survey = new(rock, seed_now, players)
-		survey.shape = canyon.shape
-		survey.strata = canyon.strata
-		survey.hard = canyon.hard
-		if survey.fits:
-			break
-	return survey
+func _start_over() -> void:
+	flats = []
+	slabs = []
+	starts = []
+	reserves = []
+	prizes = []
+	crates = []
+	shelter = []
+	tour = []
+	_spots = []
+	_taken = []
 
 
-## Every run of level rock at least this wide with headroom above it.
-static func level(rock: Ground, least := 7) -> Array[Flat]:
-	var cells := rock.cells
-	var across := rock.columns
-	var deep := rock.rows
+# Find every level run of rock with headroom above it.
+func _level() -> void:
+	var cells := ground.cells
+	var across := ground.columns
+	var deep := ground.rows
 	# How much air there is from each cell up, starting with what's below the seam.
 	var air := PackedInt32Array()
 	air.resize(across * deep)
 	for column: int in across:
+		await _rest(deep / 16)
 		var above := 0
 		var under := column + (deep - 1) * across
 		while under >= 0 and not cells[under] and above < 40:
@@ -151,8 +230,8 @@ static func level(rock: Ground, least := 7) -> Array[Flat]:
 		for index: int in range(column, across * deep, across):
 			above = 0 if cells[index] else mini(40, above + 1)
 			air[index] = above
-	var found: Array[Flat] = []
 	for row: int in deep:
+		await _rest(across / 16)
 		var line := row * across
 		var over := posmod(row - 1, deep) * across
 		var from := -1
@@ -174,16 +253,15 @@ static func level(rock: Ground, least := 7) -> Array[Flat]:
 				room = mini(room, air[over + column])
 			elif start >= 0:
 				var wide := from + i - start
-				if wide >= least:
+				if wide >= LEDGE:
 					var flat := Flat.new()
 					flat.left = start % across
 					flat.wide = wide
 					flat.row = row
 					flat.room = room
-					flat.pos = rock.origin + Vector2(wrapf(flat.left + wide * 0.5, 0, across), row) * CELL
-					found.append(flat)
+					flat.pos = ground.origin + Vector2(wrapf(flat.left + wide * 0.5, 0, across), row) * CELL
+					flats.append(flat)
 				start = -1
-	return found
 
 
 func gap(from: Vector2, to: Vector2) -> Vector2:
@@ -191,16 +269,20 @@ func gap(from: Vector2, to: Vector2) -> Vector2:
 
 
 # The best place for the first prize: open to the sky, roomy and around the middle height.
-# Failing that, anywhere with a high roof.
-func _heart() -> Flat:
+# Failing that, anywhere with a high roof. The two sides of a canyon meet there, so the far side's
+# has to be level with the near side's, give or take this many rows.
+func _heart(slack: int) -> Flat:
 	var best: Flat
 	var most := -INF
+	var wanted := 0.5 if _row < 0 else float(_row) / ground.rows
 	for roofed: bool in [false, true]:
 		for flat: Flat in flats:
 			var height := float(flat.row) / ground.rows
 			if flat.indoors != roofed or flat.room < 11 or flat.wide < 8 or height < 0.2 or height > 0.86:
 				continue
-			var score := minf(flat.wide, 16) * 0.05 - absf(height - 0.5) * 2.0 + _rng.randf_range(0, 0.35)
+			if _row >= 0 and absi(flat.row - _row) > slack:
+				continue
+			var score := minf(flat.wide, 16) * 0.05 - absf(height - wanted) * 2.0 + _rng.randf_range(0, 0.35)
 			if score > most:
 				most = score
 				best = flat
@@ -210,23 +292,23 @@ func _heart() -> Flat:
 
 
 # Slide the whole map sideways. It wraps, so nothing changes but where the seam falls.
-func _turn(by: int) -> void:
+func _slide(by: int) -> void:
 	by = posmod(by, ground.columns)
 	if not by:
 		return
-	ground.cells = _turned(ground.cells, by)
-	ground.back = _turned(ground.back, by)
+	ground.cells = _slid(ground.cells, by)
+	ground.back = _slid(ground.back, by)
 	for flat: Flat in flats:
 		flat.left = posmod(flat.left - by, ground.columns)
 		flat.pos.x = ground.origin.x + wrapf(flat.pos.x - ground.origin.x - by * CELL, 0, _size.x)
 
 
-func _turned(grid: PackedByteArray, by: int) -> PackedByteArray:
-	var turned := PackedByteArray()
+func _slid(grid: PackedByteArray, by: int) -> PackedByteArray:
+	var moved := PackedByteArray()
 	for line: int in range(0, grid.size(), ground.columns):
-		turned.append_array(grid.slice(line + by, line + ground.columns))
-		turned.append_array(grid.slice(line, line + by))
-	return turned
+		moved.append_array(grid.slice(line + by, line + ground.columns))
+		moved.append_array(grid.slice(line, line + by))
+	return moved
 
 
 # Thin slabs, one at a time, in the emptiest air a double jump can reach.
@@ -240,30 +322,29 @@ func _hang_slabs() -> void:
 	for node: int in space.size():
 		if paths.tough[node]:
 			edge.append(node)
-	_spread(space, edge)
+	await _spread(space, edge)
 	for i: int in most:
 		var chosen := -1
 		var best := 0.0
-		for node: int in space.size():
-			var up := paths.height[node]
-			if space[node] < 7 or up > 14 or up < 6:
-				continue
-			var row := node / paths.columns
-			if row < 5 or row > paths.rows - 4:
-				continue
-			var here := paths.point(node)
-			# Never across the seam, where a platform would need two halves.
-			if absf(here.x - _size.x * 0.5) > _size.x * 0.5 - 8.0 * _steps(space[node]) - CELL:
-				continue
-			var score := minf(space[node], 11) + _rng.randf_range(0, 1.5)
-			for slab: Slab in slabs:
-				var away := gap(slab.pos, here)
-				if absf(away.y) < 64 and absf(away.x) < _size.x * 0.4:
-					# Two in a row look like a dashed line. Make them a stair instead.
-					score -= 4 - absf(away.y) * 0.05
-			if score > best:
-				best = score
-				chosen = node
+		for row: int in range(5, paths.rows - 3):
+			await _rest(18)
+			for node: int in range(row * paths.columns, (row + 1) * paths.columns):
+				var up := paths.height[node]
+				if space[node] < 7 or up > 14 or up < 6:
+					continue
+				var here := paths.point(node)
+				# Never across the seam, where a platform would need two halves.
+				if absf(here.x - _size.x * 0.5) > _size.x * 0.5 - 8.0 * _steps(space[node]) - CELL:
+					continue
+				var score := minf(space[node], 11) + _rng.randf_range(0, 1.5)
+				for slab: Slab in slabs:
+					var away := gap(slab.pos, here)
+					if absf(away.y) < 64 and absf(away.x) < _size.x * 0.4:
+						# Two in a row look like a dashed line. Make them a stair instead.
+						score -= 4 - absf(away.y) * 0.05
+				if score > best:
+					best = score
+					chosen = node
 		if chosen < 0:
 			break
 		var steps := _steps(space[chosen])
@@ -273,7 +354,7 @@ func _hang_slabs() -> void:
 		edge.clear()
 		for step: int in range(-steps / 2, steps / 2 + 1):
 			edge.append(paths.node_at(slab.pos + Vector2(step * 16, -16)))
-		_spread(space, edge)
+		await _spread(space, edge)
 
 
 # How many steps wide a slab with this much space round it is.
@@ -298,6 +379,16 @@ func _spread(space: PackedInt32Array, edge: PackedInt32Array) -> void:
 					space[beside] = steps
 					further.append(beside)
 		edge = further
+		await _rest(further.size() / 2)
+
+
+# Like the one in Paths, but it can wait.
+func _field(goal: int, outward := false) -> PackedInt32Array:
+	var search := Paths.Search.new(paths, goal, false, outward)
+	while not search.advance(BITE):
+		await _rest(BITE)
+	await _rest(BITE / 2)
+	return search.cost
 
 
 # Whether nearly everywhere there is to stand can be reached from the middle, and nowhere that can
@@ -321,7 +412,11 @@ func _connected(way: PackedInt32Array, out: PackedInt32Array) -> bool:
 # a jump through the seam that only a person would think of.
 func _gather(way: PackedInt32Array, middle: int) -> void:
 	var known := PackedInt32Array([middle])
-	flats = flats.filter(func(flat: Flat) -> bool: return _finds(paths.node_at(flat.pos - Vector2(0, 16)), known))
+	var found: Array[Flat] = []
+	for flat: Flat in flats:
+		if await _finds(paths.node_at(flat.pos - Vector2(0, 16)), known):
+			found.append(flat)
+	flats = found
 	for flat: Flat in flats:
 		var across: Array[int] = [flat.wide / 2]
 		if flat.wide >= 24:
@@ -341,6 +436,7 @@ func _finds(node: int, known: PackedInt32Array) -> bool:
 	var over := false
 	while not over:
 		over = search.advance(48)
+		await _rest(60)
 		for other: int in known:
 			if search.cost[other] < Paths.NONE:
 				known.append(node)
@@ -367,11 +463,13 @@ func _clear_of(point: Vector2, distance: float) -> bool:
 
 # Starts level with each other in the race to the prize, far apart and out of sight.
 func _place_starts(players: int) -> bool:
-	var pool := _spots.filter(func(spot: Spot) -> bool: return spot.cost >= 130 * _scale and spot.cost <= 900)
+	var nearest := 130 * _scale
+	var pool := _spots.filter(func(spot: Spot) -> bool: return spot.cost >= nearest and spot.cost <= 900)
 	pool.sort_custom(func(a: Spot, b: Spot) -> bool: return a.cost < b.cost)
 	var chosen: Array[Spot] = []
 	var best := -INF
 	for first: int in pool.size():
+		await _rest(70)
 		var near: Spot = pool[first]
 		var picked: Array[Spot] = [near]
 		var apart := INF
@@ -443,6 +541,7 @@ func _place_crates() -> void:
 	var two: Spot
 	var best := -INF
 	for i: int in _spots.size():
+		await _rest(i)
 		var a := _spots[i]
 		if a.cost < 150 * _scale or not _clear_of(a.pos, 56):
 			continue
@@ -578,7 +677,9 @@ func _turn_for(kind: Piece) -> int:
 
 func _set_sill(point: Vector2, wide: int) -> void:
 	var cell := Vector2i(((point - ground.origin) / CELL).round())
-	ground.temper(Rect2i(cell.x - wide / 2, cell.y, wide, 2))
+	var sill := Rect2i(cell.x - wide / 2, cell.y, wide, 2)
+	ground.temper(sill)
+	paths.update(sill)
 
 
 # The solid cells with every slab stamped in, a cell of margin round each.

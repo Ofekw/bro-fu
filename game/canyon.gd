@@ -24,12 +24,18 @@ var _rng := RandomNumberGenerator.new()
 var _fit := Vector2.ONE
 
 
-func _init(key: int, kind: Shape, board: Ground) -> void:
+## Given a twin, this is the same rock cut the other way, so the same bands run through it.
+func _init(key: int, kind: Shape, board: Ground, twin: RefCounted = null) -> void:
 	ground = board
 	shape = kind
 	_fit = Vector2(board.columns, board.rows) / SHEET
 	_rng.seed = key ^ 0x3E5A
-	_lay_strata()
+	if twin:
+		strata = twin.strata
+		hard = twin.hard
+		_cut = twin._cut
+	else:
+		_lay_strata()
 	match shape:
 		Shape.MESA: _mesa()
 		Shape.CANYON: _canyon()
@@ -381,6 +387,7 @@ func _lay_strata() -> void:
 
 
 # Shapes meet at odd angles. Drop the single cells that leaves sticking out, and fill the pinholes.
+# Either one has something unlike it beside it, so only the ends of each run along a row matter.
 func _trim() -> void:
 	var cells := ground.cells
 	var columns := ground.columns
@@ -390,15 +397,18 @@ func _trim() -> void:
 			var line := row * columns
 			var over := maxi(row - 1, 0) * columns
 			var under := mini(row + 1, ground.rows - 1) * columns
-			for column: int in columns:
-				var left := before[line + (column - 1 if column else columns - 1)]
-				var right := before[line + (column + 1 if column < columns - 1 else 0)]
-				var beside := left + right + before[over + column] + before[under + column]
-				if before[line + column]:
-					if beside < 2:
-						cells[line + column] = Ground.AIR
-				elif beside > 2:
-					cells[line + column] = Ground.DIRT
+			var run := before.slice(line, line + columns)
+			var start := 0
+			while start >= 0:
+				for side: int in 2:
+					var column := posmod(start - side, columns)
+					var beside := run[posmod(column - 1, columns)] + run[(column + 1) % columns] + before[over + column] + before[under + column]
+					if run[column]:
+						if beside < 2:
+							cells[line + column] = Ground.AIR
+					elif beside > 2:
+						cells[line + column] = Ground.DIRT
+				start = run.find(Ground.AIR if run[start] else Ground.DIRT, start)
 	ground.cells = cells
 
 

@@ -31,17 +31,25 @@ func _check_maps() -> void:
 	for key: int in MAPS:
 		var arena := Arena.new(key, 2 + key % 3, _allow(GADGETS, key % 2 == 0))
 		var problem := _problem(arena)
-		if problem:
-			_fail("Seed %d (wide=%s): %s" % [key, arena.rules.wide, problem])
-			return
 		layouts[hash(arena.ground.cells)] = true
 		shapes[arena.shape] = true
 		dark += int(arena.night)
-	if layouts.size() < MAPS or shapes.size() < Canyon.SHAPES:
+		if not problem and key % 4 < 2:
+			# The far side of the rock keeps the same promises.
+			arena.set_world(Arena.Rules.World.SWING)
+			arena.turn = null
+			problem = _trouble(arena, [])
+			layouts[hash(arena.ground.cells)] = true
+			if problem:
+				problem = "on the far side, " + problem
+		if problem:
+			_fail("Seed %d (wide=%s): %s" % [key, arena.rules.wide, problem])
+			return
+	if layouts.size() < MAPS * 1.5 or shapes.size() < Canyon.SHAPES:
 		_fail("%d maps gave only %d layouts and %d shapes" % [MAPS, layouts.size(), shapes.size()])
 	if dark < 14 or dark > 46:
 		_fail("Most maps should be sunlit, with some at night. Got %d dark of %d" % [dark, MAPS])
-	print("Arenas: %d distinct maps, %d shapes, %d at night" % [layouts.size(), shapes.size(), dark])
+	print("Arenas: %d distinct sides of %d maps, %d shapes, %d at night" % [layouts.size(), MAPS, shapes.size(), dark])
 
 
 func _problem(arena: Arena) -> String:
@@ -50,13 +58,8 @@ func _problem(arena: Arena) -> String:
 	var room := Rect2(0, Arena.strip, Arena.SCREEN.x, Arena.SCREEN.y - Arena.strip)
 	if not room.grow(0.01).encloses(Rect2(near, far - near)):
 		return "the whole arena must show, clear of the HUD's strip"
-	var roofs: Array = arena.platforms.filter(func(panel: Arena.Platform) -> bool: return panel.kind == Arena.Kind.ROOF)
-	if roofs.size() > 3 or _gadgets(arena).size() > (2 if arena.rules.wide else 1):
-		return "too much clutter"
-	var share := 1.0 - float(arena.ground.cells.count(0)) / arena.ground.cells.size()
-	if share < 0.12 or share > 0.45:
-		return "%.0f%% rock leaves too little to dig or too little air" % (share * 100)
-
+	if _gadgets(arena).size() > (2 if arena.rules.wide else 1):
+		return "too many moving parts"
 	var prize := arena.pickups[0]
 	var stops: Array[Vector2] = []
 	for i: int in 3:
@@ -65,8 +68,21 @@ func _problem(arena: Arena) -> String:
 				return "the prize must move somewhere new each time"
 		stops.append(prize.pos)
 		prize.take()
-	if absf(arena.heart.x - arena.width * 0.5) > 8 or stops[0] != arena.heart:
-		return "the last safe place must be in the middle, where the first prize is"
+	if stops[0] != arena.heart:
+		return "the first prize must be in the last safe place"
+	return _trouble(arena, stops)
+
+
+# What's wrong with the side of the map in play. The places are more that have to be within reach.
+func _trouble(arena: Arena, stops: Array[Vector2]) -> String:
+	var roofs: Array = arena.platforms.filter(func(panel: Arena.Platform) -> bool: return panel.kind == Arena.Kind.ROOF)
+	if roofs.size() > 3:
+		return "too many ledges"
+	var share := 1.0 - float(arena.ground.cells.count(0)) / arena.ground.cells.size()
+	if share < 0.12 or share > 0.45:
+		return "%.0f%% rock leaves too little to dig or too little air" % (share * 100)
+	if absf(arena.heart.x - arena.width * 0.5) > 8:
+		return "the last safe place must be in the middle"
 	var crates: Array[Vector2] = [arena.caches[0].pos, arena.caches[1].pos]
 	if absf(arena.delta(crates[0], crates[1]).x) < arena.width * 0.25:
 		return "ammo sites must stay distinct"

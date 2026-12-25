@@ -13,6 +13,8 @@ const BEDROCK := 3
 
 ## The share of a blast's radius each material gives up.
 const YIELD: Array[float] = [0.0, 1.0, 0.55, 0.0]
+## The same when rock has to make way for somebody.
+const MAKE_WAY: Array[float] = [0.0, 1.0, 1.0, 0.0]
 
 ## Resting against a face isn't overlapping it, whatever 32-bit rounding says.
 const SKIN := 0.01
@@ -73,7 +75,7 @@ func temper(area: Rect2i) -> void:
 
 
 ## Blast a round hole and return how many cells went. Harder rock gives up a smaller hole.
-func dig(centre: Vector2, radius: float) -> int:
+func dig(centre: Vector2, radius: float, shares: Array[float] = YIELD) -> int:
 	var middle := (centre - origin) / CELL
 	var reach := radius / CELL
 	var low := Vector2i((middle - Vector2(reach, reach)).floor())
@@ -82,7 +84,7 @@ func dig(centre: Vector2, radius: float) -> int:
 	for row: int in range(low.y, high.y + 1):
 		for column: int in range(low.x, high.x + 1):
 			var index := posmod(row, rows) * columns + posmod(column, columns)
-			var give := reach * YIELD[cells[index]]
+			var give := reach * shares[cells[index]]
 			if give <= 0 or middle.distance_squared_to(Vector2(column + 0.5, row + 0.5)) > give * give:
 				continue
 			cells[index] = AIR

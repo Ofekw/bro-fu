@@ -112,7 +112,7 @@ class Film:
 			var middle := Vector2(sheet.at[0], sheet.at[1])
 			for body: Fighter in bout.fighters:
 				if body.id == int(sheet.follow) - 1:
-					middle = bout.arena.view * body.center()
+					middle = bout.arena.on_screen(body.center())
 			var corner := (Vector2i(middle) - crop / 2).clamp(Vector2i.ZERO, shot.get_size() - crop)
 			var cell := shot.get_region(Rect2i(corner, crop))
 			var size := Vector2i(sheet.cell[0], sheet.cell[1])
@@ -586,19 +586,19 @@ func _note_crowd(bout: Series) -> void:
 		count += int(body.hp > 0)
 	if bout.pulses and count > crowd:
 		crowd = count
-		var spot := bout.arena.view * middle
+		var spot := bout.arena.on_screen(middle)
 		busy = {"frame":frame, "map":bout.map, "screen":[roundi(spot.x), roundi(spot.y)]}
 
 
 # Where each living fighter and each shot is on the screen, and how many pixels tall it is there.
 func _locate(bout: Series) -> void:
-	var view := bout.arena.view
+	var zoom := bout.arena.view.get_scale().y
 	var report := {"event":"where", "frame":frame, "map":bout.map, "fighters":[], "shots":[]}
 	for body: Fighter in bout.fighters:
 		if body.hp > 0:
-			report.fighters.append(_spot(body.id, view * body.center(), Fighter.HALF_HEIGHT * 2 * view.get_scale().y))
+			report.fighters.append(_spot(body.id, bout.arena.on_screen(body.center()), Fighter.HALF_HEIGHT * 2 * zoom))
 	for pulse: Cast.Pulse in bout.pulses:
-		report.shots.append(_spot(pulse.caster.id, view * pulse.pos, pulse.radius * 2 * view.get_scale().y))
+		report.shots.append(_spot(pulse.caster.id, bout.arena.on_screen(pulse.pos), pulse.radius * 2 * zoom))
 	print(JSON.stringify(report))
 
 
@@ -652,7 +652,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			if how not in [&"throw", &"punch", &"stomp"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
-			var spot := match_now.arena.view * at
+			var spot := match_now.arena.on_screen(at)
 			report.xy = [roundi(at.x), roundi(at.y)]
 			report.screen = [roundi(spot.x), roundi(spot.y)]
 	if match_now.job and kind in [&"go", &"move"]:
@@ -708,9 +708,10 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 	if not foe:
 		return 0
 	var mouse := mixed and body.id == 0
-	var delta := foe.pos - body.pos if mouse else bout.arena.delta(body.pos, foe.pos)
+	# A mouse aims at whichever copy of its rival is in the picture.
+	var delta := bout.arena.nearest(foe.pos) - bout.arena.nearest(body.pos) if mouse else bout.arena.delta(body.pos, foe.pos)
 	var aim := delta + foe.velocity.limit_length(325) * minf(delta.length() / 900, 0.24)
-	_aim(body.id, bout.arena.view * (body.center() + aim) if mouse else aim.normalized())
+	_aim(body.id, bout.arena.view * (bout.arena.nearest(body.center()) + aim) if mouse else aim.normalized())
 	var offer := bout.arena.special()
 	var seeking := offer != null and (body.ammo == 0 or (not body.shielded and style in ["sample", "rush"]))
 	var travel := offer.pos - body.pos if seeking else delta

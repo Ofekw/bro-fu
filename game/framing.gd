@@ -1,125 +1,103 @@
 extends RefCounted
+## The camera that follows the fight round the map's left and right edges. It never zooms and never
+## moves up or down, because the map's full height always shows.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 
-const WINDOW := Vector2(Arena.WIDTH, Arena.HEIGHT)
-const CENTER := WINDOW * 0.5 + Vector2(0, Arena.TOP)
-const OVERVIEW := 1.0 / Arena.WIDE_FACTOR
-const FLOOR_ZOOM := 0.60
-const REST := Vector2(96, 86)
-const MARGIN := Vector2(60, 48)
+# In screen pixels: how far the fight can drift before the camera follows, how near the sides of the
+# picture people get before it hurries, and how near before it goes flat out.
+const REST := 160.0
+const MARGIN := 180.0
+const EDGE := 50.0
+# In seconds: how far ahead it looks, how long it takes to believe that someone has turned round, and
+# how long it takes to get going and to stop.
+const LEAD := 0.30
+const NOTICE := 0.25
+const EASE := 0.24
+# How much of the way it goes in a second, strolling and hurrying, and its top speed in screen pixels
+# a second.
+const STROLL := 0.8
+const HURRY := 4.0
+const TOP_SPEED := 660.0
+# Someone a pixel too close to the side is as bad as this many pixels of sliding.
+const SQUEEZE := 3.0
 
-var _focus := Vector2.INF
-var _speed := Vector2.ZERO
-var _zoom := OVERVIEW
-var _hold := 0.0
-var _living := 0
-
-
-func _lead(body: Fighter, arena: Arena) -> Vector2:
-	var lead := body.estimated_travel(0.30, 1050)
-	if lead.y * body.down < 0:
-		var rise := body.velocity.y * body.velocity.y / (2.0 * Fighter.GRAVITY * arena.gravity)
-		lead.y = -body.down * minf(absf(lead.y), rise)
-	elif lead.y:
-		# Ignore a fall that ends on a roof or the vertical lift. Glass
-		# and express cars can move out from under the landing.
-		for roof: Arena.Platform in arena.platforms:
-			if roof.kind != Arena.Kind.ROOF and roof != arena.lift:
-				continue
-			if not body.overlaps_x(roof) or not body.overlaps_x(roof, lead.x):
-				continue
-			var gap := roof.surface(body.down) - body.pos.y
-			if gap * body.down >= 0 and absf(gap) < absf(lead.y):
-				lead.y = gap
-	return lead
+# These count on as it goes round and round, so nothing behind the fight ever jumps.
+var _focus: float
+var _goal: float
+var _speed := 0.0
+var _zoom: float
+# How far in front of each fighter it's looking.
+var _ahead: Array[float] = []
 
 
-func _edge_limit(ahead: Rect2, low: Vector2, high: Vector2, down: float) -> float:
-	var start := ahead.position - low
-	var end := high - ahead.end
-	# From rest a dash covers its first 165 px in just eleven ticks.
-	var side := clampf((minf(start.x, end.x) - 20) / 320, 0, 1)
-	var limit := lerpf(OVERVIEW, 1.0, side * side)
-	var rise := start.y if down > 0 else end.y
-	var fall := end.y if down > 0 else start.y
-	limit = minf(limit, lerpf(OVERVIEW, 1.0, clampf((rise - 64) / 256, 0, 1)))
-	# Even a heavy-gravity Drop from the floor gives nine ticks to pull
-	# back. A free fall from higher up needs the full 392 px of runway.
-	var floor_limit := lerpf(OVERVIEW, FLOOR_ZOOM, clampf(fall / 60, 0, 1))
-	var runway := lerpf(OVERVIEW, 1.0, clampf((fall - 136) / 256, 0, 1))
-	return minf(limit, maxf(floor_limit, runway))
+func _init(arena: Arena, fighters: Array[Fighter]) -> void:
+	_zoom = (Arena.SCREEN.y - Arena.strip) / arena.height
+	_ahead.resize(fighters.size())
+	_ahead.fill(0.0)
+	# Open as close to the middle of the map as shows everyone.
+	_goal = arena.width * 0.5
+	var layout := _layout(arena.width, fighters)
+	_goal += signf(layout.x) * _overshoot(layout, REST)
+	_focus = _goal
+	_show(arena)
 
 
 func advance(dt: float, arena: Arena, fighters: Array[Fighter]) -> void:
-	var low := Vector2(0, Arena.TOP)
-	var high := Vector2(arena.width, arena.bottom)
-	var near := high
-	var far := low
-	var ahead := Rect2()
-	var count := 0
-	var returning := false
-	for body: Fighter in fighters:
-		if not body.hp:
-			returning = returning or (body.return_in > 0 and body.return_in <= 0.85)
-			continue
-		var p := body.center()
-		# Physical edges matter here, even when the shortest shot wraps.
-		near = near.min(p)
-		far = far.max(p)
-		if not count:
-			ahead = Rect2(p, Vector2.ZERO)
-		count += 1
-		var lead := _lead(body, arena)
-		ahead = ahead.expand(p).expand(p + lead)
-		for i: int in arena.doors.size():
-			var door := arena.face(arena.doors[i])
-			if body.pos.distance_to(door) < 240 or (body.pos + lead).distance_to(door) < 218:
-				ahead = ahead.expand(arena.doors[1 - i])
-	if not count and not returning:
-		_speed = Vector2.ZERO
-		_focus = arena.view.affine_inverse() * CENTER
-		return
-	if returning:
-		if not count:
-			near = _focus
-			far = _focus
-			ahead = Rect2(_focus, Vector2.ZERO)
-		for spawn: Vector2 in arena.spawns + arena.reserve_spawns:
-			ahead = ahead.expand(arena.face(spawn) - Vector2(0, Fighter.HALF_HEIGHT * arena.down))
-	if count < _living:
-		_hold = 0.45
-	_living = count
+	for i: int in fighters.size():
+		var body := fighters[i]
+		var speed := body.velocity.x if body.hp > 0 else body.head.velocity.x if body.head else 0.0
+		var lead := clampf(speed, -Fighter.SPEED, Fighter.SPEED) * LEAD
+		_ahead[i] = lerpf(_ahead[i], lead, 1.0 - exp(-dt / NOTICE))
+	var layout := _layout(arena.width, fighters)
+	var hurry := minf(1.0, _overshoot(layout, INF) * _zoom / (MARGIN - EDGE))
+	var left := _overshoot(layout, REST)
+	_goal += signf(layout.x) * minf(left * lerpf(STROLL, HURRY, hurry), TOP_SPEED / _zoom) * dt
 
-	var span := ahead.size.max(Vector2.ONE)
-	var target := clampf(minf(960 / span.x, 410 / span.y), OVERVIEW, _edge_limit(ahead, low, high, arena.down))
-	_hold = maxf(0.0, _hold - dt)
-	if target < _zoom or target == OVERVIEW:
-		_hold = 0.32
-		var rate := _zoom * 1.3
-		if target > OVERVIEW:
-			rate = minf(rate, 0.12 + (_zoom - target) * 9)
-		_zoom = move_toward(_zoom, target, rate * dt)
-	elif not returning and not _hold and (target > _zoom + 0.035 or target == 1.0 or target == FLOOR_ZOOM):
-		_zoom = move_toward(_zoom, target, minf(0.32, 0.04 + (target - _zoom) * 2.4) * dt)
+	# A spring that never overshoots takes the corners off.
+	var stiff := 2.0 / EASE
+	var x := stiff * dt
+	var fade := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+	var off := _focus - _goal
+	var push := (_speed + stiff * off) * dt
+	_speed = (_speed - stiff * push) * fade
+	_focus = _goal + (off + push) * fade
+	_show(arena)
 
-	# Never trade a pilot for smoothness. Only constrain the eased camera
-	# when a real body, rather than a predicted landing, needs the room.
-	var fit := (WINDOW - MARGIN * 2) / (far - near).max(Vector2.ONE)
-	_zoom = minf(_zoom, maxf(OVERVIEW, minf(fit.x, fit.y)))
-	var half := WINDOW * (0.5 / _zoom)
-	var middle := (near + far) * 0.5
-	if not _focus.is_finite():
-		_focus = middle
-	var safe := (half - (far - near) * 0.5 - MARGIN).max(Vector2.ZERO)
-	var slack := REST.min(safe)
-	var goal := _focus.clamp(middle - slack, middle + slack)
-	# Start panning for a door or return before the tighter crop needs it.
-	var room := (WINDOW * (0.5 / target) - ahead.size * 0.5 - MARGIN * 1.7).max(Vector2.ZERO)
-	goal = goal.clamp(ahead.get_center() - room, ahead.get_center() + room)
-	var speed := ((goal - _focus) * 5.0).limit_length(780)
-	_speed = _speed.lerp(speed, 1.0 - exp(-18.0 * dt))
-	_focus = (_focus + _speed * dt).clamp(middle - safe, middle + safe)
-	var center := _focus.clamp(low + half, high - half)
-	arena.view = Transform2D(0, Vector2.ONE * _zoom, 0, (CENTER - center * _zoom).round())
+
+# The ring can be laid out flat by cutting it wherever nobody is. This picks the cut that takes the
+# least sliding to show everyone and leaves the most empty map at the sides. Gives how far away the
+# middle of that is, and how far off the middle still shows everyone comfortably.
+func _layout(width: float, fighters: Array[Fighter]) -> Vector2:
+	var spots: Array[float] = []
+	for i: int in fighters.size():
+		var body := fighters[i]
+		# A loose head is still in the fight.
+		if body.hp > 0 or body.head:
+			spots.append(fposmod((body.pos if body.hp > 0 else body.head.pos).x + _ahead[i], width))
+	spots.sort()
+	var reach := minf(Arena.SCREEN.x / _zoom, width) * 0.5
+	var best := INF
+	var chosen := Vector2.ZERO
+	for i: int in spots.size():
+		var gap := spots[i] - spots[i - 1] if i else spots[0] - spots[-1] + width
+		var spread := (width - gap) * 0.5
+		var layout := Vector2(wrapf(spots[i] + spread - _goal, -width * 0.5, width * 0.5), reach - spread - MARGIN / _zoom)
+		var squeezed := maxf(0.0, spread + EDGE / _zoom - reach)
+		var cost := _overshoot(layout, INF) + squeezed * SQUEEZE - gap
+		if cost < best:
+			best = cost
+			chosen = layout
+	return chosen
+
+
+# How much too far away a layout is, if being off its middle by this many screen pixels is fine.
+func _overshoot(layout: Vector2, rest: float) -> float:
+	return maxf(0.0, absf(layout.x) - clampf(layout.y, 0.0, rest / _zoom))
+
+
+func _show(arena: Arena) -> void:
+	var window := Arena.SCREEN - Vector2(0, Arena.strip)
+	var middle := Vector2(_focus, Arena.TOP + arena.height * 0.5)
+	arena.view = Transform2D(0, Vector2.ONE * _zoom, 0, Vector2(0, Arena.strip) + window * 0.5 - middle * _zoom)

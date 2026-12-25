@@ -19,6 +19,8 @@ const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
 const BLACKOUT := 33.0
 const HEADS_UP := 1.0
+# How long before a wait is over a press already counts.
+const EARLY := 0.10
 # How far into the countdown everyone's gun goes off once, to show what it does, and how long they hold the pose.
 const DEMO_AT := 0.10
 const DEMO_POSE := 0.30
@@ -54,7 +56,8 @@ var map_kos: Array[int] = [0, 0, 0, 0]
 var job: Objective
 # What everyone starts this map with.
 var gun := 0
-# With Heads Up on: the world prize someone has taken, and the seconds until it hits.
+# The world prize someone has taken, and the seconds until it hits. Without Heads Up most hit at
+# once, but the rock never turns without a warning.
 var coming := Rules.World.NORMAL
 var coming_in := 0.0
 var map := 1
@@ -158,7 +161,7 @@ func _ready_duration() -> float:
 
 
 func queue_opens_at() -> float:
-	return _ready_duration() - 0.10
+	return _ready_duration() - EARLY
 
 
 func shot_ready(body: Fighter) -> bool:
@@ -175,17 +178,13 @@ func step(dt: float) -> void:
 	if phase == Phase.RESULT:
 		if clock >= INTERMISSION:
 			advance_result()
+		elif _framing:
+			_framing.advance(dt, arena, fighters)
 		return
 	if phase == Phase.READY:
-		_scout()
-		for body: Fighter in fighters:
-			if body.tracks_aim(controls.seats[body.id]):
-				_aim(body, body.center())
+		_wait(dt, clock >= queue_opens_at())
 		if gun:
 			_demonstrate(dt)
-		if clock >= queue_opens_at():
-			for seat: Controls.Seat in controls.seats:
-				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
 		if clock >= _ready_duration():
 			phase = Phase.PLAY
 			clock = 0.0
@@ -193,6 +192,9 @@ func step(dt: float) -> void:
 			event.emit(&"go", -1, -1, Vector2.ZERO, arena.map_seed)
 		return
 	if phase != Phase.PLAY:
+		return
+	if arena.turn:
+		_turn(dt)
 		return
 	elapsed += dt
 	if coming_in > 0:
@@ -203,11 +205,18 @@ func step(dt: float) -> void:
 	var left := arena.world_left
 	var prize := arena.special()
 	var charging := prize and prize.cooldown > 0
-	arena.advance(dt)
+	if not arena.turn:
+		arena.advance(dt)
 	if previous != arena.world:
+		if arena.turn:
+			_uproot()
 		event.emit(&"world", -1, -1, Vector2.ZERO, arena.world)
-	elif rules.heads_up and left > HEADS_UP and arena.world_left <= HEADS_UP:
+	elif (rules.heads_up or Rules.turns(arena.world)) and left > HEADS_UP and arena.world_left <= HEADS_UP:
 		event.emit(&"omen", -1, -1, Vector2.ZERO, Rules.World.NORMAL)
+	if arena.turn:
+		# The match clock stops for a turn, from the tick it starts on.
+		elapsed -= dt
+		return
 	if charging and prize.cooldown <= 0:
 		event.emit(&"gong", -1, -1, prize.pos, prize.world)
 	if timed:
@@ -302,16 +311,79 @@ func _demo_aim(body: Fighter) -> Vector2:
 	return Vector2(body.facing * sqrt(1 - climb * climb), -climb * body.down)
 
 
-# CPUs work out their first move while everybody waits for the start.
-func _scout() -> void:
-	var cpus := fighters.filter(func(body: Fighter) -> bool: return controls.seats[body.id].source == Controls.CPU)
-	if not cpus:
+# Nobody can move for now. They can still aim, and a press right at the end counts once it's over.
+func _wait(dt: float, ending: bool) -> void:
+	if _framing:
+		_framing.advance(dt, arena, fighters)
+	for body: Fighter in fighters:
+		if body.hp <= 0:
+			continue
+		var seat := controls.seats[body.id]
+		if body.tracks_aim(seat):
+			_aim(body, body.center())
+		if ending:
+			seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
+		if seat.source == Controls.CPU:
+			_scout(body)
+	arena.work()
+
+
+# CPUs work out their next move while everybody waits.
+func _scout(body: Fighter) -> void:
+	var rival := nearest_rival(body)
+	if not job and not rival:
 		return
 	var paths := arena.paths()
-	for body: Fighter in cpus:
-		var goal := job.target - Vector2(0, Fighter.HALF_HEIGHT * arena.down) if job else nearest_rival(body).center()
-		paths.ask(paths.node_at(body.center()), paths.node_at(goal), true)
-	paths.work()
+	var goal := job.target - Vector2(0, Fighter.HALF_HEIGHT * arena.down) if job else rival.center()
+	paths.ask(paths.node_at(body.center()), paths.node_at(goal), true)
+
+
+# The rock has begun to turn. Nobody's holding on to it now, and there has to be room for everyone
+# on its other side.
+func _uproot() -> void:
+	var turn := arena.turn
+	for body: Fighter in fighters:
+		body.uproot()
+		var middle := body.center()
+		var room := body.box()
+		if body.head:
+			middle = body.head.center()
+			body.head.center_on(middle)
+			# Room for all of them, because this is where they might come back.
+			room = body.head.box().grow_side(SIDE_TOP, (Fighter.HALF_HEIGHT - Head.HALF.y) * 2)
+		var edits := arena.ground.edits
+		turn.hung.append(middle)
+		turn.aside.append(arena.let_out(room) if body.hp > 0 or body.head else Vector2.ZERO)
+		turn.bored.append(arena.ground.edits != edits)
+	if job:
+		job.turn()
+
+
+# Everyone hangs where they are while the rock goes round. Anyone it would land on is moved clear
+# of it on the way.
+func _turn(dt: float) -> void:
+	var turn := arena.turn
+	turn.progress = minf(1.0, turn.progress + dt / Arena.TURN_TIME)
+	var over := turn.progress > 0.9999
+	for i: int in fighters.size():
+		if not turn.aside[i]:
+			continue
+		var spot := turn.hung[i] + turn.aside[i] * smoothstep(0.35, 0.85, turn.progress)
+		if fighters[i].head:
+			fighters[i].head.center_on(spot)
+		else:
+			fighters[i].center_on(spot)
+	_wait(dt, (1.0 - turn.progress) * Arena.TURN_TIME <= EARLY)
+	if not over:
+		return
+	arena.turn = null
+	event.emit(&"turned", -1, -1, turn.pivot, arena.world)
+	for i: int in fighters.size():
+		var body := fighters[i]
+		if body.hp > 0:
+			body.find_footing()
+		if turn.bored[i]:
+			event.emit(&"dig", body.id, -1, arena.wrap_point(turn.hung[i] + turn.aside[i]), roundi(Arena.WAY_OUT))
 
 
 func _returns(dt: float) -> void:
@@ -370,7 +442,7 @@ func _aim(body: Fighter, before: Vector2) -> void:
 	var seat := controls.seats[body.id]
 	if seat.source == Controls.WASD and controls.pointer.is_finite():
 		# On a wrap tick the click was aimed from the image still on screen.
-		var ray := controls.click - arena.view * before if controls.click.is_finite() else controls.pointer - arena.view * body.center()
+		var ray := controls.click - arena.on_screen(before) if controls.click.is_finite() else controls.pointer - arena.on_screen(body.center())
 		if ray.length_squared() > 1.0:
 			seat.aim = ray.normalized()
 	if seat.aim:
@@ -411,7 +483,11 @@ func _collect() -> void:
 		winner.shielded = true
 	if pad.world == Rules.World.NORMAL:
 		event.emit(&"pickup", winner.id, -1, winner.center(), winner.power)
-	elif rules.heads_up:
+	elif rules.heads_up or Rules.turns(pad.world):
+		if Rules.turns(pad.world):
+			# Everyone gets to see the other side before it comes round.
+			arena.other_side()
+			arena.way = int(winner.facing)
 		coming = pad.world
 		coming_in = HEADS_UP
 		_bringer = winner
@@ -517,6 +593,8 @@ func _change_world(world: Rules.World, taker: Fighter) -> void:
 	arena.set_world(world)
 	for body: Fighter in fighters:
 		body.align_gravity()
+	if arena.turn:
+		_uproot()
 	event.emit(&"world", taker.id, -1, taker.center(), world)
 
 

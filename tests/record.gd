@@ -122,7 +122,7 @@ func _mute(bus: String) -> void:
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
-	var spot := game.series.arena.view * at
+	var spot := game.series.arena.on_screen(at)
 	print(JSON.stringify({"kind":kind, "frame":Engine.get_process_frames(), "actor":actor, "target":target,
 		"at":[roundi(spot.x), roundi(spot.y)], "value":value, "map":game.series.map}))
 

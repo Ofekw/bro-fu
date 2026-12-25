@@ -50,6 +50,7 @@ func _ticks(count: int) -> void:
 # Move the match into the shared room, shown a little smaller so clicks have to go through the view.
 func _room() -> Arena:
 	var arena: Arena = Stage.room(game.series.arena)
+	game.series._framing = null
 	arena.view = Transform2D(0, Vector2.ONE * 0.9, 0, Arena.SCREEN * 0.05)
 	return arena
 
@@ -264,6 +265,7 @@ func _unseated_steering() -> void:
 
 
 func _modifier_steering() -> void:
+	var last := Main.Rules.WORLD_NAMES.size() - 2
 	for direction: int in [1, -1]:
 		_fresh_game()
 		game.next_seed = 108
@@ -274,12 +276,12 @@ func _modifier_steering() -> void:
 		var key := KEY_D if direction > 0 else KEY_A
 		var button := JOY_BUTTON_DPAD_RIGHT if direction > 0 else JOY_BUTTON_DPAD_LEFT
 		_press(key, true)
-		if game.modifier != (1 if direction > 0 else 4) or game.controls.cursor != cursor:
+		if game.modifier != (1 if direction > 0 else last) or game.controls.cursor != cursor:
 			_fail("A/D must browse one pickup without selecting a seat")
 		_axis(7, JOY_AXIS_LEFT_X, -direction * 0.58)
 		_pad_press(7, button, true)
 		_ticks(3)
-		if game.modifier != (2 if direction > 0 else 3) or game.controls.cursor != cursor:
+		if game.modifier != (2 if direction > 0 else last - 1) or game.controls.cursor != cursor:
 			_fail("D-pad must browse one pickup without selecting a seat")
 		_key(KEY_SPACE)
 		if direction > 0:
@@ -287,7 +289,7 @@ func _modifier_steering() -> void:
 		else:
 			_pad(7, JOY_BUTTON_START)
 		_ticks(69)
-		if game.series.rules.worlds != (27 if direction > 0 else 23) or game.series.pulses:
+		if game.series.rules.worlds != Main.Rules.ALL_WORLDS - (1 << (2 if direction > 0 else last - 1)) or game.series.pulses:
 			_fail("Space must toggle only the browsed pickup, not buffer an attack")
 		for id: int in 2:
 			var pilot := game.series.fighters[id]
@@ -675,17 +677,19 @@ func _mode_recall() -> void:
 	_key(KEY_TAB)
 	_pad(5, JOY_BUTTON_Y)
 	_key(KEY_ENTER)
-	_click(Vector2(1050, 300)) # Slow Mail
+	var last := Main.Rules.WORLD_NAMES.size() - 2
+	_click(Hud.choice_rect(last, last + 1).get_center())
 	_pad(5, JOY_BUTTON_DPAD_RIGHT) # Wrap to Low Gravity
 	_key(KEY_SPACE)
 	_fresh_game(path)
 	if game.mode != Series.Mode.DESK or game.rules.ammo != 3:
 		_fail("Changing mode must survive restart without losing older rules")
-	if game.rules.worlds != 0b01110:
+	var trimmed := Main.Rules.ALL_WORLDS - 1 - (1 << last)
+	if game.rules.worlds != trimmed:
 		_fail("Only the two toggled pickups should be missing after a restart")
 	_boot(path)
 	_pad(9, JOY_BUTTON_X)
-	if not game.series or game.series.mode != Series.Mode.DESK or game.series.rules.worlds != 0b01110 or game.series.fighters[0].ammo != 3:
+	if not game.series or game.series.mode != Series.Mode.DESK or game.series.rules.worlds != trimmed or game.series.fighters[0].ammo != 3:
 		_fail("Title shortcut must use the saved mode, pickup pool and loadout")
 	_fresh_game(path)
 	_key(KEY_O)
@@ -1674,7 +1678,7 @@ func _inverted_match() -> void:
 
 
 func _screen(point: Vector2) -> Vector2:
-	return game.series.arena.view * point
+	return game.series.arena.on_screen(point)
 
 
 func _drawn_view() -> void:

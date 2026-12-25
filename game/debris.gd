@@ -32,6 +32,8 @@ class Bit:
 class Splash:
 	# A stain on rock has a panel of its own, which goes when a shot takes the rock from under it.
 	var panel: Arena.Platform
+	# The side of the rock it's on. It only shows while that side is in play.
+	var ground: Arena.Ground
 	var down: float
 	var x: float
 	var width: int
@@ -43,6 +45,7 @@ var bits: Array[Bit] = []
 var splashes: Array[Splash] = []
 var _rng := RandomNumberGenerator.new()
 var _previous_y: Dictionary[Arena.Platform, float] = {}
+var _ground: Arena.Ground
 var _edits := -1
 
 
@@ -121,9 +124,12 @@ func advance(dt: float, arena: Arena, round_over: bool) -> void:
 		return
 	var down := arena.down
 	var fall := dt * arena.gravity
-	var dug := _edits != arena.ground.edits
+	var dug := _ground != arena.ground or _edits != arena.ground.edits
+	_ground = arena.ground
 	_edits = arena.ground.edits
 	for mark: Splash in splashes:
+		if mark.ground != _ground:
+			continue
 		if dug and mark.panel.kind == Arena.Kind.ROCK:
 			mark.panel.solid = arena.ground.at(mark.panel.pos + Vector2(0, mark.down)) != Arena.Ground.AIR
 		if mark.depth:
@@ -231,6 +237,7 @@ func _stain(bit: Bit, panel: Arena.Platform, down: float) -> void:
 		splashes.pop_front()
 	var mark := Splash.new()
 	mark.panel = panel
+	mark.ground = _ground
 	mark.down = down
 	mark.x = roundf(bit.pos.x) - panel.pos.x
 	mark.width = _rng.randi_range(3, 16)
@@ -240,14 +247,17 @@ func _stain(bit: Bit, panel: Arena.Platform, down: float) -> void:
 
 
 # Draw everything but the helmets, which go over the fixtures. Shown is the stretch of the endless
-# map on screen: whatever is near enough to one side turns up past the other too.
-func paint(canvas: Ink, arena: Arena, shown: Rect2) -> Array[Bit]:
+# map on screen: whatever is near enough to one side turns up past the other too. While the rock
+# turns, side is the one that shows, and card is how a map looks from the front.
+func paint(canvas: Ink, arena: Arena, shown: Rect2, side: Arena.Slice = null, card := Transform2D.IDENTITY) -> Array[Bit]:
 	var helmets: Array[Bit] = []
+	var lap := arena.lap()
 	var early := shown.end.x - arena.width + WRAP_REACH
 	var late := shown.position.x + arena.width - WRAP_REACH
+	var ground: Arena.Ground = side.ground if side else arena.ground
 	for mark: Splash in splashes:
-		if mark.panel.solid:
-			var x := roundf(mark.panel.pos.x + mark.x)
+		if mark.panel.solid and mark.ground == ground:
+			var x := lap + roundf((card * Vector2(mark.panel.pos.x + mark.x, 0)).x)
 			_paint_stain(canvas, mark, x)
 			if x < early:
 				_paint_stain(canvas, mark, x + arena.width)
@@ -257,7 +267,7 @@ func paint(canvas: Ink, arena: Arena, shown: Rect2) -> Array[Bit]:
 		if b.kind == Kind.HELMET:
 			helmets.append(b)
 			continue
-		var p := b.pos.round()
+		var p := b.pos.round() + Vector2(lap, 0)
 		_paint_bit(canvas, b, p)
 		var across := arena.width if p.x < early else -arena.width if p.x > late else 0.0
 		var over := arena.height if p.y < Arena.TOP + WRAP_REACH else -arena.height if p.y > arena.bottom - WRAP_REACH else 0.0

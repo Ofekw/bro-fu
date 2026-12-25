@@ -83,6 +83,8 @@ var _paint := ShaderMaterial.new()
 var _texels := PackedByteArray()
 var _cells: ImageTexture
 var _strata: Image
+# How a map looks from the front: all of it, unless it's turning.
+var _card := Transform2D.IDENTITY
 
 
 func _ready() -> void:
@@ -92,11 +94,18 @@ func _ready() -> void:
 	material = _paint
 
 
-# Follow the current map and any holes since the last call.
-func tick(arena: Arena) -> void:
+# Follow the current map and any holes since the last call. While the rock turns, side is the one
+# that shows, and card is how it looks from the front.
+func tick(arena: Arena, side: Arena.Slice = null, card := Transform2D.IDENTITY) -> void:
 	if not visible:
 		return
-	var latest := arena.ground if arena else null
+	if card != _card:
+		_card = card
+		queue_redraw()
+	if arena:
+		# Stay on the copy of the map that's in view.
+		position.x = arena.lap()
+	var latest: Ground = side.ground if side else arena.ground if arena else null
 	if latest != ground:
 		ground = latest
 		queue_redraw()
@@ -171,6 +180,15 @@ func color_at(point: Vector2) -> Color:
 
 
 func _draw() -> void:
-	if ground:
-		var extent := Vector2(ground.columns, ground.rows) * Ground.CELL
-		draw_rect(Rect2(ground.origin - extent, extent * 3), Color.WHITE)
+	if not ground:
+		return
+	var extent := Vector2(ground.columns, ground.rows) * Ground.CELL
+	var tall := Rect2(ground.origin - Vector2(0, extent.y), Vector2(extent.x, extent.y * 3))
+	if _card == Transform2D.IDENTITY:
+		# All in one piece, so nothing can show between the copies.
+		draw_rect(tall.grow_individual(extent.x, 0, extent.x, 0), Color.WHITE)
+		return
+	# Each copy turns about its own middle, like doors in a row.
+	for copy: int in [-1, 0, 1]:
+		draw_set_transform_matrix(Transform2D(0, Vector2(extent.x * copy, 0)) * _card)
+		draw_rect(tall, Color.WHITE)

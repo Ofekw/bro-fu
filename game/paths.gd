@@ -65,7 +65,8 @@ static var _grids := {}
 
 
 ## Platforms are anything with pos, width and depth. They hold a fighter up but never block one.
-func _init(ground: Ground, platforms: Array = [], doorways: Array[Vector2] = [], way_down := 1.0, pull := 1.0) -> void:
+## With later set, the rock stays unread until somebody calls update() on every part of it.
+func _init(ground: Ground, platforms: Array = [], doorways: Array[Vector2] = [], way_down := 1.0, pull := 1.0, later := false) -> void:
 	_ground = ground
 	down = int(way_down)
 	gravity = pull
@@ -78,13 +79,20 @@ func _init(ground: Ground, platforms: Array = [], doorways: Array[Vector2] = [],
 	_footing.resize(columns * rows)
 	for panel: Variant in platforms:
 		_lay(panel)
-	_rescan(0, columns - 1, 0, rows - 1)
-	if doorways.size() == 2:
-		var one := node_at(doorways[0] - Vector2(0, STEP * down))
-		var two := node_at(doorways[1] - Vector2(0, STEP * down))
-		doors = {one: 0, two: 1}
-		_link(one, two, WARP)
-		_link(two, one, WARP)
+	if not later:
+		_rescan(0, columns - 1, 0, rows - 1)
+	open_doors(doorways)
+
+
+## A pair of doors that lead to each other, if there is one.
+func open_doors(doorways: Array[Vector2]) -> void:
+	if doorways.size() != 2:
+		return
+	var one := node_at(doorways[0] - Vector2(0, STEP * down))
+	var two := node_at(doorways[1] - Vector2(0, STEP * down))
+	doors = {one: 0, two: 1}
+	_link(one, two, WARP)
+	_link(two, one, WARP)
 
 
 ## Something new to stand on.
@@ -164,6 +172,38 @@ func node_at(middle: Vector2) -> int:
 		if not tough[node]:
 			return node
 	return posmod(row, rows) * columns + posmod(column, columns)
+
+
+## The steps from here to the nearest one that's open and has a known cost, through as little rock
+## as possible. If this step is in bedrock, it starts from the nearest one that isn't.
+func way_out(from: int, known: PackedInt32Array) -> PackedInt32Array:
+	var line := PackedInt32Array()
+	var came := {from: from}
+	var open: Array[int] = [from]
+	while not open.is_empty():
+		var node: int = open.pop_front()
+		if not tough[node] and known[node] < NONE:
+			line.append(node)
+			while came[node] != node:
+				node = came[node]
+				line.append(node)
+			line.reverse()
+			return line
+		var stuck := tough[node] >= NONE
+		var column := node % columns
+		var start := node - column
+		for next: int in [start + posmod(column - 1, columns), start + posmod(column + 1, columns),
+				posmod(node - columns, tough.size()), posmod(node + columns, tough.size())]:
+			if came.has(next) or (tough[next] >= NONE and not stuck):
+				continue
+			came[next] = next if stuck else node
+			# Open steps are free, so they go first.
+			if tough[next]:
+				open.push_back(next)
+			else:
+				open.push_front(next)
+	line.append(from)
+	return line
 
 
 ## The cost of reaching the goal from every step, NONE where there's no way. Turned round, it's

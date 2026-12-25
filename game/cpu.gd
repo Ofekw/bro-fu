@@ -26,6 +26,7 @@ const BRAWL_RANGE := 260.0
 var _rng := RandomNumberGenerator.new()
 var _map := 0
 var _pilot: Fighter
+var _ground: Arena.Ground
 var _reaction := 0.0
 var _jump_time := 0.0
 var _line_up := 0.0
@@ -79,8 +80,16 @@ func reset_intent(map: int) -> void:
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _map != game.map:
 		reset_intent(game.map)
-	if _pilot != body:
+	if game.arena.turn:
+		# Everyone's hanging in mid-air.
+		seat.release()
+		return
+	if _pilot != body or _ground != game.arena.ground:
 		_pilot = body
+		_ground = game.arena.ground
+		_ride = -1
+		_mark = -1
+		_last_leg = Vector2.INF
 		_jump_time = 0.0
 		_countering = false
 		_backstep = 0.0

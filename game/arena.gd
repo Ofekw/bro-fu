@@ -30,6 +30,13 @@ const PRIZE_PREVIEW := 1.5
 const SPIKE_WARNING := 1.05
 const SPIKE_OUT := 0.8
 const SPIKE_PERIOD := 4.6
+## How long the rock takes to turn a quarter of the way round.
+const TURN_TIME := 0.7
+## How big a hole it takes to let a fighter out of the rock.
+const WAY_OUT := 26.0
+# Everything fixed to a slice of the rock. The arena's own are always those of the side in play.
+const FIXTURES: Array[StringName] = [&"ground", &"heart", &"platforms", &"circuit", &"spawns", &"reserve_spawns", &"caches",
+	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"_paths", &"_crate_shelter"]
 
 ## How much of the top of the screen the HUD keeps to itself. In 3D it lies over the map instead.
 static var strip := 0.0
@@ -54,10 +61,27 @@ func delta(start: Vector2, end: Vector2) -> Vector2:
 	return d
 
 
-## Where a point shows on the screen, using the copy nearest the middle of the view.
-func on_screen(point: Vector2) -> Vector2:
+## The copy of a point nearest the middle of the view. The map goes round, and so does the view:
+## once it has crossed an edge, it carries on into the next copy.
+func nearest(point: Vector2) -> Vector2:
 	var middle := (view.affine_inverse() * (SCREEN * 0.5)).x
-	return view * Vector2(middle + wrapf(point.x - middle, -width * 0.5, width * 0.5), point.y)
+	return Vector2(point.x + width * ceilf((middle - point.x) / width - 0.5), point.y)
+
+
+## Where that copy shows on the screen.
+func on_screen(point: Vector2) -> Vector2:
+	return view * nearest(point)
+
+
+## The part of the screen that shows the map once over.
+func frame() -> Rect2:
+	var size := Vector2(minf(width * view.x.x, SCREEN.x), height * view.y.y)
+	return Rect2(Vector2((SCREEN.x - size.x) * 0.5, (view * Vector2(0, TOP)).y), size)
+
+
+## Where the copy of the map in the middle of the view starts: 0 until the view crosses an edge.
+func lap() -> float:
+	return floorf((view.affine_inverse() * (SCREEN * 0.5)).x / width) * width
 
 
 class Platform:
@@ -206,8 +230,77 @@ class Pickup:
 		cooldown = _delay
 		return true
 
+	## Whether it holds this effect, or deals it next.
+	func brings(effect: Rules.World) -> bool:
+		return world == effect or (not _effects.is_empty() and _effects[_effect] == effect)
+
+
+## One slice through the rock and everything fixed to it. The names are the arena's own.
+class Slice:
+	var ground: Ground
+	var shape: Canyon.Shape
+	var heart: Vector2
+	var platforms: Array[Platform] = []
+	var circuit: Array[Platform] = []
+	var spawns: Array[Vector2] = []
+	var reserve_spawns: Array[Vector2] = []
+	var caches: Array[Cache] = []
+	var lift: Platform
+	var lift_reach := 0.0
+	var pods: Array[Vector2] = []
+	var throws: Array[Vector2] = []
+	var landings: Array[Vector3] = []
+	var doors: Array[Vector2] = []
+	var spikes: Array[Vector2] = []
+	## What it costs to get to the middle from each step of its paths.
+	var reach: PackedInt32Array
+	var _paths: Paths
+	var _crate_shelter: Array[Vector2] = []
+
+	func _init(survey: Survey) -> void:
+		ground = survey.ground
+		ground.changes.clear()
+		shape = survey.canyon.shape
+		heart = survey.shelter[0]
+		for slab: Survey.Slab in survey.slabs:
+			platforms.append(Platform.new(slab.pos.x, slab.pos.y, slab.width, Kind.ROOF))
+		for flat: Survey.Flat in survey.tour:
+			circuit.append(_stop(flat))
+		spawns = survey.starts
+		reserve_spawns = survey.reserves
+		caches = [Cache.new(survey.crates[0]), Cache.new(survey.crates[1])]
+		reach = survey.reach
+		_paths = survey.paths
+		_crate_shelter = survey.shelter.slice(3)
+
+	func _stop(flat: Survey.Flat) -> Platform:
+		for slab: Platform in platforms:
+			if flat.row < 0 and slab.pos == flat.pos:
+				return slab
+		return Platform.new(flat.pos.x, flat.pos.y, flat.wide * Ground.CELL, Kind.ROCK)
+
+
+## A quarter turn on its way. Everyone hangs where they are while the rock goes round them.
+class Turn:
+	var kind := Rules.World.SWING
+	var from: Slice
+	var to: Slice
+	## The two sides share the column through here.
+	var pivot: Vector2
+	## 1 when the face nearest the camera goes off to the right, -1 for the left.
+	var way: int
+	## From 0 to 1 at a steady rate.
+	var progress := 0.0
+	## The middle of each fighter as it started, how far each has to move to be clear of the rock,
+	## and whether it took a hole to make room for them.
+	var hung: Array[Vector2] = []
+	var aside: Array[Vector2] = []
+	var bored: Array[bool] = []
+
 
 signal shattered(panel: Platform)
+## The far side has finished growing.
+signal unfolded(side: Slice)
 
 var platforms: Array[Platform] = []
 var pickups: Array[Pickup] = []
@@ -229,12 +322,20 @@ var spikes_in := SPIKE_PERIOD - SPIKE_OUT
 var map_seed: int
 var rules: Rules
 var ground: Ground
+## What kind of canyon the map is, whichever side is in play.
 var shape: Canyon.Shape
 ## The last safe place once the lights start going out.
 var heart: Vector2
 ## The ground row each colour band starts on, and which band is the tough one.
 var strata: PackedInt32Array
 var hard := 0
+## The side of the rock that isn't in play. It grows while people fight, and it's always there a
+## second before anything turns.
+var far: Slice
+## The turn everyone's waiting for, if there is one. The new side is in play from the start of it.
+var turn: Turn
+## Which side the near face of the rock goes off to next time: 1 for the right, -1 for the left.
+var way := 1
 var night := false
 var world := Rules.World.NORMAL
 var world_left := 0.0
@@ -244,6 +345,12 @@ var gravity: float:
 	get: return 0.60 if world == Rules.World.FLOAT else 1.38 if world == Rules.World.HEAVY else 1.0
 var route: Route
 var _rng := RandomNumberGenerator.new()
+var _canyon: Canyon
+var _survey: Survey
+var _players: int
+# The side in play. While it is, only what isn't in FIXTURES stays up to date here.
+var _near: Slice
+var _closed := false
 var _paths: Paths
 var _crate_shelter: Array[Vector2] = []
 var _lift_phase: float
@@ -266,20 +373,15 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	view = Transform2D(0, Vector2.ONE * zoom, 0, spare * 0.5 + Vector2(0, strip - TOP * zoom))
 
 	var survey: Survey = Survey.chart(key, shape_for(key), Vector2(0, TOP), size, count)
-	ground = survey.ground
-	shape = survey.shape
-	strata = survey.strata
-	hard = survey.hard
+	_players = count
+	_canyon = survey.canyon
+	shape = _canyon.shape
+	strata = _canyon.strata
+	hard = _canyon.hard
 	route = shape % Route.size() as Route
-	for slab: Survey.Slab in survey.slabs:
-		platforms.append(Platform.new(slab.pos.x, slab.pos.y, slab.width, Kind.ROOF))
-	for flat: Survey.Flat in survey.tour:
-		circuit.append(_slab_under(flat.pos) if flat.row < 0 else Platform.new(flat.pos.x, flat.pos.y, flat.wide * Ground.CELL, Kind.ROCK))
-	spawns = survey.starts
-	reserve_spawns = survey.reserves
-	caches = [Cache.new(survey.crates[0]), Cache.new(survey.crates[1])]
-	heart = survey.shelter[0]
-	_crate_shelter = survey.shelter.slice(3)
+	_near = Slice.new(survey)
+	for field: StringName in FIXTURES:
+		set(field, _near.get(field))
 	if rules.shield or rules.forms or rules.worlds:
 		pickups.append(Pickup.new(survey.prizes, survey.shelter.slice(0, 3), key, rules))
 	_furnish(survey)
@@ -315,40 +417,124 @@ func _furnish(survey: Survey) -> void:
 	landings = survey.landings
 	doors = survey.doors
 	spikes = survey.spikes
+	_signpost()
+
+
+# Show the paths where the doors and launch pads lead. Neither works upside down.
+func _signpost() -> void:
+	if down < 0:
+		return
+	_paths.open_doors(doors)
+	for i: int in landings.size():
+		# The weaker gravity is, the longer the same arc takes.
+		_paths.add_pad(pods[i], Vector2(landings[i].x, landings[i].y), landings[i].z / sqrt(gravity))
+
+
+# Grow the far side, a bite at a time or all that's left of it. It's another slice through the same
+# rock, so it has the same layers, and its middle is about level with this one.
+func _explore(all := false) -> void:
+	if not _survey:
+		var dice := RandomNumberGenerator.new()
+		dice.seed = map_seed ^ 0x2D0F
+		var other := (shape + dice.randi_range(1, Canyon.SHAPES - 1)) % Canyon.SHAPES as Canyon.Shape
+		var row := roundi((heart.y - ground.origin.y) / Ground.CELL)
+		_survey = Survey.new(dice.randi(), other, ground.origin, Vector2i(ground.columns, ground.rows), _players, _canyon, row)
+	if all:
+		_survey.finish()
+	else:
+		_survey.work()
+	if _survey.done:
+		far = Slice.new(_survey)
+		_survey = null
+		if _closed:
+			_tuck_in(far, 1.0)
+		unfolded.emit(far)
+
+
+## The far side of the rock, finished on the spot if it's still growing.
+func other_side() -> Slice:
+	if not far:
+		_explore(true)
+	return far
 
 
 ## Blast a hole in the rock and return how many cells went.
-func dig(centre: Vector2, radius: float) -> int:
-	var gone := ground.dig(centre, radius)
+func dig(centre: Vector2, radius: float, shares: Array[float] = Ground.YIELD) -> int:
+	var gone := ground.dig(centre, radius, shares)
 	if gone and _paths:
 		var from := ground.cell_at(centre - Vector2.ONE * radius)
 		_paths.update(Rect2i(from, ground.cell_at(centre + Vector2.ONE * radius) - from + Vector2i.ONE))
 	return gone
 
 
-## The ways around the map under the gravity it has now. Built when somebody first asks.
+## The ways around the map under the gravity it has now.
 func paths() -> Paths:
 	if not _paths or _paths.down != int(down) or _paths.gravity != gravity:
 		var fixed := platforms.filter(func(panel: Platform) -> bool: return panel.kind == Kind.ROOF)
-		var doorways: Array[Vector2] = []
-		if down > 0:
-			doorways = doors
-		_paths = Paths.new(ground, fixed, doorways, down, gravity)
-		if down > 0:
-			for i: int in landings.size():
-				# The weaker gravity is, the longer the same arc takes.
-				_paths.add_pad(pods[i], Vector2(landings[i].x, landings[i].y), landings[i].z / sqrt(gravity))
+		_paths = Paths.new(ground, fixed, [], down, gravity)
+		_signpost()
 	return _paths
 
 
+## Make room for somebody the rock has turned onto, dig them a way out if they need one, and return
+## how far to move them.
+func let_out(box: Rect2) -> Vector2:
+	var ways := paths()
+	var middle := box.get_center()
+	var aside := _clearing(box)
+	var fits := aside.is_finite()
+	var line := ways.way_out(ways.node_at(middle + aside if fits else middle), _near.reach)
+	if not fits:
+		aside = delta(middle, ways.point(line[0]))
+	for node: int in line:
+		if ways.tough[node]:
+			dig(ways.point(node), WAY_OUT, Ground.MAKE_WAY)
+	return aside
+
+
+## Whether there's a way to a place from the middle of the map that needs no digging.
+func in_reach(point: Vector2) -> bool:
+	var ways := paths()
+	var goal := ways.node_at(point)
+	if ways.tough[goal]:
+		return false
+	var middle := ways.node_at(heart - Vector2(0, Paths.STEP))
+	var search := Paths.Search.new(ways, goal, false)
+	while not search.knows(middle):
+		search.advance(64)
+	return search.cost[middle] < Paths.NONE
+
+
+# The smallest nudge that gets a box clear of the rock, or INF if a nudge won't do it.
+func _clearing(box: Rect2) -> Vector2:
+	if not ground.hits(box):
+		return Vector2.ZERO
+	var best := Vector2.INF
+	for down_by: int in range(-24, 25, 4):
+		for along: int in range(-24, 25, 4):
+			var nudge := Vector2(along, down_by)
+			if nudge.length() < best.length() and not ground.hits(Rect2(box.position + nudge, box.size)):
+				best = nudge
+	return best
+
+
 func pull_in() -> void:
-	spikes.clear()
+	_closed = true
 	for prize: Pickup in pickups:
 		prize.pull_in()
-	for i: int in caches.size():
-		caches[i].pos = _crate_shelter[i] - Vector2(0, 0.0 if down > 0 else UNDERSIDE + CRATE)
-		caches[i].air = 0
-		caches[i].visitors.clear()
+	_tuck_in(self, down)
+	if far:
+		_tuck_in(far, 1.0)
+
+
+# Clear one side's spikes and bring its crates in, now that the edges are on their way.
+func _tuck_in(side: Variant, facing: float) -> void:
+	side.spikes.clear()
+	for i: int in side.caches.size():
+		var crate: Cache = side.caches[i]
+		crate.pos = side._crate_shelter[i] - Vector2(0, 0.0 if facing > 0 else UNDERSIDE + CRATE)
+		crate.air = 0
+		crate.visitors.clear()
 
 
 func close_in(edge: float) -> void:
@@ -448,6 +634,8 @@ func set_world(effect: Rules.World) -> void:
 	var before := down
 	if world == Rules.World.FLIP or effect == Rules.World.FLIP:
 		spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
+	if (world == Rules.World.SWING) != (effect == Rules.World.SWING):
+		_swing()
 	world = effect
 	world_left = rules.duration if effect else 0.0
 	if down != before:
@@ -457,9 +645,36 @@ func set_world(effect: Rules.World) -> void:
 			crate.air = 0
 
 
-func advance(dt: float) -> void:
+# Start turning the rock, with its other side in play from here on. Next time it turns back.
+func _swing() -> void:
+	var next := other_side()
+	for field: StringName in FIXTURES:
+		_near.set(field, get(field))
+		set(field, next.get(field))
+	far = _near
+	_near = next
+	for crate: Cache in far.caches:
+		crate.visitors.clear()
+	# Nobody could have seen them coming.
+	spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
+	turn = Turn.new()
+	turn.from = far
+	turn.to = _near
+	turn.pivot = Vector2(width * 0.5, heart.y)
+	turn.way = way
+	way = -way
+
+
+## Once a tick, even while nothing moves: the searches, and the far side if it'll be needed soon.
+func work() -> void:
 	if _paths:
 		_paths.work()
+	if not far and not pickups.is_empty() and pickups[0].brings(Rules.World.SWING):
+		_explore()
+
+
+func advance(dt: float) -> void:
+	work()
 	if spikes:
 		spikes_in -= dt
 		if spikes_in <= -SPIKE_OUT:
@@ -479,6 +694,9 @@ func advance(dt: float) -> void:
 	for crate: Cache in caches:
 		crate.cooldown = maxf(0.0, crate.cooldown - dt)
 		_settle(crate, dt)
+	if far:
+		for crate: Cache in far.caches:
+			crate.cooldown = maxf(0.0, crate.cooldown - dt)
 	if world != Rules.World.NORMAL:
 		world_left = maxf(0.0, world_left - dt)
 		if world_left <= 0.00001:

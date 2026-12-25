@@ -152,13 +152,17 @@ func _check_waiting() -> void:
 		_fail("CPUs should find a new hole within a second")
 
 
-# Every stop on the tour of a few maps, there one after another on foot.
+# Every stop on the tour of a few maps, there one after another on foot. Some on their far side.
 func _check_walks() -> void:
 	var walked := 0
 	var lost: Array[String] = []
 	for key: int in 12:
 		var game := _match(key, key % 2 == 0)
 		var arena := game.arena
+		if key % 3 == 2:
+			arena.set_world(Arena.Rules.World.SWING)
+			arena.turn = null
+			arena.world_left = INF
 		var body := Fighter.new(0, 0, arena.spawns[0], arena)
 		body.ammo = 0
 		game.fighters.assign([body])

@@ -2,11 +2,11 @@ extends Resource
 
 const Powers = preload("res://game/powers.gd")
 
-enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW }
+enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING }
 enum First { MIX, SUIT, WORLD }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
-const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE"]
+const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD"]
 const WORLD_HINTS := [
 	"NO WORLD EFFECT.",
 	"LONGER HANG TIME. LEAD YOUR LANDINGS.",
@@ -14,10 +14,11 @@ const WORLD_HINTS := [
 	"FALL UP. JUMP DOWN. AIM AS USUAL.",
 	"EVERYONE RUNS 30 PERCENT FASTER.",
 	"ALL SHOTS MOVE AT HALF SPEED.",
+	"THE CANYON TURNS TO ITS OTHER SIDE.",
 ]
 const RANDOM_FORM := Powers.FAMILIES + 1
 const ALL_FORMS := (1 << Powers.FAMILIES) - 1
-const ALL_WORLDS := (1 << World.SLOW) - 1
+const ALL_WORLDS := (1 << World.SWING) - 1
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
@@ -94,6 +95,11 @@ func starting_power(seed_key: int, early := false) -> int:
 	if early and warm_up:
 		roll += Powers.FAMILIES * (Powers.Pattern.HEAVY - Powers.pattern(roll + 1))
 	return roll + 1
+
+
+## Whether an effect turns the whole map. The fight waits while it does, and there's always a warning.
+static func turns(effect: int) -> bool:
+	return effect >= World.SWING
 
 
 func return_delay(scoring: Mode) -> int:

@@ -14,6 +14,8 @@ const MIDDLE := Vector2(640, FLOOR)
 
 ## 1280x608 of open air with nothing in it.
 static func clear(arena: Arena) -> Arena:
+	arena.set_world(Arena.Rules.World.NORMAL)
+	arena.turn = null
 	arena.width = COLUMNS * Ground.CELL
 	arena.height = ROWS * Ground.CELL
 	arena.bottom = Arena.TOP + arena.height
@@ -22,9 +24,12 @@ static func clear(arena: Arena) -> Arena:
 	arena.strata = PackedInt32Array([0])
 	arena._paths = null
 	arena.lift = null
-	for list: Array in [arena.platforms, arena.circuit, arena.pickups, arena.caches, arena.pods, arena.throws, arena.landings, arena.doors, arena.spikes]:
-		list.clear()
-	arena.set_world(Arena.Rules.World.NORMAL)
+	arena.pickups.clear()
+	for field: StringName in [&"platforms", &"circuit", &"caches", &"pods", &"throws", &"landings", &"doors", &"spikes"]:
+		arena.set(field, arena.get(field).slice(0, 0))
+	# The map it was stands in for the far side, so no prize in here ever starts one growing.
+	arena.far = arena._near
+	arena._survey = null
 	return arena
 
 

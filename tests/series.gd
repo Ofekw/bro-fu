@@ -26,6 +26,7 @@ func _initialize() -> void:
 		_fail("The default attack must be able to end a duel and score a survival point")
 	_check_sides()
 	_shared_frame()
+	_follow_camera()
 	_reserve_return()
 	_rotating_starts()
 	_shared_gun()
@@ -84,43 +85,106 @@ func _initialize() -> void:
 	quit(failures)
 
 
+# With the camera off, the whole arena shows and never moves.
 func _shared_frame() -> void:
 	for wide: bool in [false, true]:
-		for dynamic: bool in [false, true]:
-			var inputs := Controls.new()
-			for id: int in 2:
-				inputs.seats[id].assign(id)
-			var rules := Arena.Rules.new()
-			rules.wide = wide
-			rules.dynamic_camera = dynamic
-			rules.respawn = 1
-			var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
-			var stage := game.arena
-			var view := stage.view
-			var shown := view * Rect2(0, Arena.TOP, stage.width, stage.height)
-			var room := Rect2(0, Arena.strip, 1280, 720 - Arena.strip)
-			if not room.grow(0.01).encloses(shown) or absf(shown.get_center().x - 640) > 0.01:
-				_fail("The whole arena should sit centered below the status strip: wide=%s, %s" % [wide, shown])
-			if view.x.x != view.y.y or view.x.y or view.y.x:
-				_fail("The view must not stretch or turn the arena: wide=%s, %s" % [wide, view])
-			_ticks(game, 68)
-			inputs.seats[0].button(Controls.DODGE, true)
-			inputs.seats[1].button(Controls.JUMP, true)
-			var dashed := false
-			var fell := false
-			var returned := false
-			for tick: int in 130:
-				if tick == 60:
-					game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.UP))
-				_ticks(game, 1)
-				dashed = dashed or game.fighters[0].dash > 0
-				fell = fell or game.fighters[1].velocity.y > 0
-				returned = returned or game.fighters[1].entry > 0
-				if stage.view != view:
-					_fail("The view moved on tick %d: wide=%s, dynamic=%s" % [tick, wide, dynamic])
-					break
-			if not dashed or not fell or not returned:
-				_fail("Expected a dash, a fall and a return under the still view: %s" % [[dashed, fell, returned]])
+		var inputs := Controls.new()
+		for id: int in 2:
+			inputs.seats[id].assign(id)
+		var rules := Arena.Rules.new()
+		rules.wide = wide
+		rules.dynamic_camera = false
+		rules.respawn = 1
+		var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+		var stage := game.arena
+		var view := stage.view
+		var shown := view * Rect2(0, Arena.TOP, stage.width, stage.height)
+		var room := Rect2(0, Arena.strip, 1280, 720 - Arena.strip)
+		if not room.grow(0.01).encloses(shown) or absf(shown.get_center().x - 640) > 0.01:
+			_fail("The whole arena should sit centered below the status strip: wide=%s, %s" % [wide, shown])
+		if view.x.x != view.y.y or view.x.y or view.y.x:
+			_fail("The view must not stretch or turn the arena: wide=%s, %s" % [wide, view])
+		_ticks(game, 68)
+		inputs.seats[0].button(Controls.DODGE, true)
+		inputs.seats[1].button(Controls.JUMP, true)
+		var dashed := false
+		var fell := false
+		var returned := false
+		for tick: int in 130:
+			if tick == 60:
+				game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.UP))
+			_ticks(game, 1)
+			dashed = dashed or game.fighters[0].dash > 0
+			fell = fell or game.fighters[1].velocity.y > 0
+			returned = returned or game.fighters[1].entry > 0
+			if stage.view != view:
+				_fail("The view moved on tick %d: wide=%s" % [tick, wide])
+				break
+		if not dashed or not fell or not returned:
+			_fail("Expected a dash, a fall and a return under the still view: %s" % [[dashed, fell, returned]])
+
+
+# With it on, the picture keeps its size and height and slides along with the fight. It carries on past
+# the edges instead of jumping back, and a mouse aims at what it shows.
+func _follow_camera() -> void:
+	var game := _duel(Series.Mode.LAST)
+	var stage := _room(game)
+	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
+	for id: int in 2:
+		game.fighters[id] = Fighter.new(id, id, Vector2(100 if id else 1180, Stage.FLOOR), stage)
+	var rival := game.fighters[1]
+	game._framing = Series.Framing.new(stage, game.fighters)
+	var opening := stage.view
+	var zoom := (720 - Arena.strip) / stage.height
+	var apart := stage.on_screen(rival.center()) - stage.on_screen(game.fighters[0].center())
+	if not opening.get_scale().is_equal_approx(Vector2(zoom, zoom)) or not apart.is_equal_approx(Vector2(200 * zoom, 0)):
+		_fail("Two rivals either side of the edge should open side by side: %s, %s" % [opening, apart])
+	_ticks(game, 68)
+	if not stage.view.is_equal_approx(opening):
+		_fail("The camera should wait for somebody to move: %s, %s" % [opening, stage.view])
+
+	var inputs := game.controls
+	inputs.seats[0].assign(Controls.WASD)
+	inputs.pointer = stage.on_screen(rival.center())
+	inputs.click = inputs.pointer
+	inputs.seats[0].button(Controls.ATTACK, true)
+	_ticks(game, 1)
+	if game.pulses.size() != 1 or not game.pulses[0].velocity.normalized().is_equal_approx(Vector2.RIGHT):
+		_fail("Clicking a rival across the edge should shoot the short way")
+	game.pulses.clear()
+
+	# Both run a lap and three quarters to the right.
+	for id: int in 2:
+		inputs.seats[id].button(Controls.RIGHT, true)
+	var limit := Series.Framing.TOP_SPEED / 60 * 1.01
+	for tick: int in 420:
+		var slid := _slide(game)
+		if slid.y or slid.x < -0.001 or slid.x > limit or stage.view.get_scale() != opening.get_scale():
+			_fail("The picture jerked, turned back or changed size on tick %d: %s, %s" % [tick, slid, stage.view])
+			break
+		for body: Fighter in game.fighters:
+			if absf(stage.on_screen(body.center()).x - 640) > 640 - Series.Framing.EDGE:
+				_fail("The camera lost P%d on tick %d" % [body.id + 1, tick])
+				return
+	if opening.origin.x - stage.view.origin.x < stage.width * zoom:
+		_fail("A lap of the map should take the camera all the way round: %s" % stage.view)
+	# Everyone turning up opposite is the furthest it ever has to go. It still has to glide there.
+	var opposite := (stage.view.affine_inverse() * (Arena.SCREEN * 0.5)).x + stage.width * 0.5
+	for id: int in 2:
+		game.fighters[id].center_on(Vector2(opposite - 100 + 200 * id, game.fighters[id].center().y))
+	for tick: int in 90:
+		if absf(_slide(game).x) > limit:
+			_fail("The picture jumped to two people who turned up on the far side")
+			break
+	if absf(stage.on_screen(rival.center()).x - 640) > 640 - Series.Framing.EDGE:
+		_fail("The camera should be back with the fight after a second and a half")
+
+
+# How far the picture slides in a tick, in screen pixels.
+func _slide(game: Series) -> Vector2:
+	var before := game.arena.view.origin
+	_ticks(game, 1)
+	return before - game.arena.view.origin
 
 
 func _reserve_return() -> void:
@@ -628,6 +692,9 @@ func _cache_visits() -> void:
 func _worlds() -> void:
 	var distances := []
 	for rule: int in Arena.Rules.WORLD_NAMES.size():
+		# Turns have a suite of their own.
+		if Arena.Rules.turns(rule):
+			continue
 		var inputs := Controls.new()
 		for id: int in 2:
 			inputs.seats[id].assign(id)

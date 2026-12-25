@@ -97,6 +97,11 @@ var _mask := Node2D.new()
 var _screen := Transform2D.IDENTITY
 # The stretch of the endless map on screen.
 var _shown := Rect2()
+# The part of the screen with the map on it, once over.
+var _frame := Rect2()
+# While the rock turns, the side of it that shows and how it looks from the front.
+var _side: Arena.Slice
+var _card := Transform2D.IDENTITY
 
 
 func _ready() -> void:
@@ -121,7 +126,7 @@ func show_match(game: Series) -> void:
 	var key := game.arena.map_seed if game else 7
 	city.reset(key, game.arena.route if game else Arena.Route.STAIRS)
 	debris.reset(key)
-	rock.tick(arena)
+	_face()
 	if series:
 		series.event.connect(_event)
 
@@ -132,7 +137,10 @@ func _project() -> void:
 	_shown = _screen * Rect2(0, Arena.strip, Arena.SCREEN.x, Arena.SCREEN.y - Arena.strip)
 	city.transform = _screen
 	_mask.transform = _screen
-	_mask.queue_redraw()
+	var frame := arena.frame() if arena else Rect2()
+	if frame != _frame:
+		_frame = frame
+		_mask.queue_redraw()
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
@@ -142,7 +150,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_project()
 			city.reset(value, series.arena.route)
 			debris.reset(value)
-			rock.tick(arena)
+			_face()
 			_strikes.clear()
 			_pod_kick.fill(0.0)
 			_door_flash = 0.0
@@ -205,7 +213,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"unlink":
 			debris.sparks(at, PAINT[actor], 9, 117)
 		&"world":
-			if value:
+			# Everything hangs still while the rock turns, sparks too.
+			if value and not Rules.turns(value):
 				debris.sparks(at, VIOLET, 24, 280)
 		&"glass":
 			for i: int in 8:
@@ -234,15 +243,27 @@ func tick(dt: float, quiet := false) -> void:
 		var living := 0
 		for body: Fighter in series.fighters:
 			if body.hp:
-				focus += arena.view * body.center()
+				focus += arena.on_screen(body.center())
 				living += 1
 		if living:
 			focus = (focus / living / Vector2(640, 360) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
 	city.tick(dt, focus, still)
-	rock.tick(arena)
+	_face()
 	if series:
-		debris.advance(dt, series.arena, series.phase == Series.Phase.RESULT)
+		debris.advance(0.0 if arena.turn else dt, series.arena, series.phase == Series.Phase.RESULT)
 	queue_redraw()
+
+
+# Flat rock turns like a card: its old side narrows to a line, then the new one opens.
+func _face() -> void:
+	var turn := arena.turn if arena else null
+	_side = null
+	_card = Transform2D.IDENTITY
+	if turn:
+		var breadth := maxf(0.001, absf(cos(PI * smoothstep(0.0, 1.0, turn.progress))))
+		_side = turn.from if turn.progress < 0.5 else turn.to
+		_card = Transform2D(0, Vector2(breadth, 1), 0, Vector2(turn.pivot.x * (1.0 - breadth), 0))
+	rock.tick(arena, _side, _card)
 
 
 func _clear_contacts() -> void:
@@ -255,39 +276,22 @@ func _clear_contacts() -> void:
 func _draw() -> void:
 	if not series:
 		return
-	if arena.lift:
-		for at: Vector2 in _across(arena.lift.pos, 18):
-			_track(at.x)
-	for panel: Arena.Platform in arena.platforms:
-		for at: Vector2 in _across(panel.pos, panel.width * 0.5 + 24):
-			_platform(panel, at.x - panel.width * 0.5)
+	# The arena, or the side of it that shows while it turns. They go by the same names.
+	var side: Variant = _side if _side else arena
+	_ledges(side)
 	_grid()
+	_axis()
 	for strike: Strike in _strikes:
 		if not strike.launch:
 			for at: Vector2 in _images(strike.origin, 108):
 				_strike(strike, at.round())
-	var helmets := debris.paint(self, arena, _shown)
+	var helmets := debris.paint(self, arena, _shown, _side, _card)
 	for strike: Strike in _strikes:
 		if strike.launch:
 			for at: Vector2 in _images(strike.origin, 36):
 				_last_cast(strike, at.round())
 	var signs: Array[Rect2] = []
-	var prize := arena.special()
-	if prize:
-		for at: Vector2 in _across(prize.pos, 90):
-			signs.append(_kiosk(prize, at))
-	for i: int in arena.pods.size():
-		for at: Vector2 in _across(arena.mount(arena.pods[i]), 64):
-			_launch_pod(i, at.round())
-	for i: int in arena.doors.size():
-		for at: Vector2 in _across(arena.mount(arena.doors[i]), 64):
-			_transfer_door(i, at.round())
-	for trap: Vector2 in arena.spikes:
-		for at: Vector2 in _across(arena.mount(trap), 66):
-			_teeth(at.round())
-	for crate: Arena.Cache in arena.caches:
-		for at: Vector2 in _across(arena.face(crate.pos), 62):
-			signs.append(_ammo_crate(crate, at))
+	_fixtures(side, signs)
 	# Fixtures can hide the hit. Keep objectives like the dropped check above it.
 	for strike: Strike in _strikes:
 		if strike.kind == &"ko" and strike.first_draw:
@@ -333,16 +337,15 @@ func _draw() -> void:
 		for at: Vector2 in _images(shot.pos, 28):
 			_pulse(shot, at.round())
 	# Across the top and bottom, the player on this side must read over the continuation. Past the
-	# sides, the trim already dims it.
+	# sides it looks the same, and the trim dims whatever shows twice.
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
 			var center := body.center() + Vector2(0, body.settle)
-			for at: Vector2 in _images(center, 72):
-				if at != center:
-					_fighter(body, at.round(), at.y != center.y)
+			for at: Vector2 in _images(center, 72).slice(1):
+				_fighter(body, at.round(), at.y != center.y)
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			_fighter(body, (body.center() + Vector2(0, body.settle)).round())
+			_fighter(body, arena.nearest(body.center() + Vector2(0, body.settle)).round())
 	draw_set_transform_matrix(_screen)
 	for body: Fighter in series.fighters:
 		if body.hp > 0 and series.controls.seats[body.id].source != Controls.CPU and series.shot_ready(body):
@@ -350,13 +353,51 @@ func _draw() -> void:
 	_tags(labels)
 
 
-# Where something shows from side to side. The map goes round, so past either side is its far end.
+# What to stand on besides the rock.
+func _ledges(side: Variant) -> void:
+	if arena.lift and not _side:
+		for at: Vector2 in _across(arena.lift.pos, 18):
+			_track(at.x)
+	for panel: Arena.Platform in side.platforms:
+		for at: Vector2 in _fixed(panel.pos, panel.width * 0.5 + 24):
+			_platform(panel, at.x - panel.width * 0.5)
+
+
+# Whatever is fixed to the rock. Signs collects the space it takes on screen.
+func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
+	var prize := arena.special()
+	if prize and side.ground == arena.ground:
+		for at: Vector2 in _fixed(prize.pos, 90):
+			signs.append(_kiosk(prize, at))
+	for i: int in side.pods.size():
+		for at: Vector2 in _fixed(arena.mount(side.pods[i]), 64):
+			_launch_pod(i, at.round(), side.throws[i])
+	for i: int in side.doors.size():
+		for at: Vector2 in _fixed(arena.mount(side.doors[i]), 64):
+			_transfer_door(side.doors[i], at.round(), side.doors[1 - i])
+	for trap: Vector2 in side.spikes:
+		for at: Vector2 in _fixed(arena.mount(trap), 66):
+			_teeth(at.round())
+	for crate: Arena.Cache in side.caches:
+		for at: Vector2 in _fixed(arena.face(crate.pos), 62):
+			signs.append(_ammo_crate(crate, at))
+
+
+# Where something fixed to the rock shows. While it turns, each copy of the map narrows about its
+# own middle.
+func _fixed(point: Vector2, reach: float) -> Array[Vector2]:
+	return _across(_card * point, reach)
+
+
+# Where something shows from side to side: first where it's nearest the middle of the screen, then
+# wherever it turns up again, because the map goes round.
 func _across(point: Vector2, reach: float) -> Array[Vector2]:
-	var copies: Array[Vector2] = [point]
-	if point.x - reach + arena.width < _shown.end.x:
-		copies.append(point + Vector2(arena.width, 0))
-	if point.x + reach - arena.width > _shown.position.x:
-		copies.append(point - Vector2(arena.width, 0))
+	var first := arena.nearest(point)
+	var copies: Array[Vector2] = [first]
+	if first.x - reach + arena.width < _shown.end.x:
+		copies.append(first + Vector2(arena.width, 0))
+	if first.x + reach - arena.width > _shown.position.x:
+		copies.append(first - Vector2(arena.width, 0))
 	return copies
 
 
@@ -376,7 +417,7 @@ func _trim() -> void:
 	if not arena:
 		return
 	_mask.draw_rect(Rect2(0, 0, Arena.SCREEN.x, Arena.strip), Color("090b1d"))
-	var side := (arena.view * Vector2.ZERO).x
+	var side := _frame.position.x
 	if side <= 0:
 		return
 	for x: float in [0.0, Arena.SCREEN.x - side]:
@@ -397,6 +438,11 @@ func _track(x: float) -> void:
 func _platform(p: Arena.Platform, x: float) -> void:
 	var y := roundf(p.pos.y)
 	var w := p.width
+	if _side and p.kind != Arena.Kind.ROOF:
+		# It turns too quickly to show more than a bar.
+		if p.solid:
+			box(x + w * 0.5 * (1.0 - _card.x.x), y, w * _card.x.x, 12, MINT if p.kind == Arena.Kind.LIFT else Color("9ceaff"))
+		return
 	if not p.solid:
 		for i: int in range(0, int(w), 14):
 			box(x + i, y, 6, 2, Color("acdaff54"))
@@ -468,7 +514,7 @@ func _slab(x: float, y: float, w: float, depth: float) -> void:
 	var crust := Look.NEON_PINK if night else Look.CREAM
 	var upper := Look.NIGHT_ROCK if night else Look.MAGENTA
 	var lower := Look.NIGHT_ROCK.darkened(0.35) if night else Look.PLUM
-	draw_set_transform(Vector2(x + w * 0.5, y if up else y + depth), 0, Vector2(1, arena.down))
+	draw_set_transform(Vector2(x + w * 0.5, y if up else y + depth), 0, Vector2(_card.x.x, arena.down))
 	var half := w * 0.5
 	draw_colored_polygon(PackedVector2Array([Vector2(-half - 3, -3), Vector2(half + 3, -3),
 		Vector2(half + 3, depth * 0.45), Vector2(half - 15, depth + 3), Vector2(15 - half, depth + 3), Vector2(-half - 3, depth * 0.45)]), Look.INK)
@@ -483,10 +529,10 @@ func _slab(x: float, y: float, w: float, depth: float) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _launch_pod(index: int, at: Vector2) -> void:
+func _launch_pod(index: int, at: Vector2, throw: Vector2) -> void:
 	var force := _pod_kick[index] / 0.22
 	var height := roundf(10 * force)
-	draw_set_transform(at, 0, Vector2(signf(arena.throws[index].x), arena.down))
+	draw_set_transform(at, 0, Vector2(signf(throw.x), arena.down))
 	box(-30, -6, 60, 21, INK)
 	box(-28, -height, 56, 6 + height, Color("8e4924"))
 	box(-28, -height, 56, 5, PAPER if force else GOLD)
@@ -498,7 +544,7 @@ func _launch_pod(index: int, at: Vector2) -> void:
 		box(-25 + i * 9, 6, 5, 6, Color("754522"))
 	var lift := 2.0 if still else floorf(fmod(time * 11, 6))
 	# Two arrowheads leaning the way it throws, a little more than it really does.
-	var way := Vector2(absf(arena.throws[index].x) * 1.7, -arena.throws[index].y).normalized()
+	var way := Vector2(absf(throw.x) * 1.7, -throw.y).normalized()
 	for i: int in 2:
 		var tip := Vector2(0, -8) + way * (13 + lift + i * 12 + height * 2)
 		var wing := way.orthogonal() * 13
@@ -507,9 +553,8 @@ func _launch_pod(index: int, at: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _transfer_door(index: int, at: Vector2) -> void:
-	var point := arena.doors[index]
-	var direction := signf(arena.delta(point, arena.doors[1 - index]).x)
+func _transfer_door(point: Vector2, at: Vector2, other: Vector2) -> void:
+	var direction := signf(arena.delta(point, other).x)
 	var lit := _door_flash / 0.24
 	draw_set_transform(at, 0, Vector2(direction, arena.down))
 	plate(-24, -60, 48, 63, INK, 10)
@@ -568,12 +613,34 @@ func _grid() -> void:
 	var limit := minf(arena.width * 0.5, series.edge)
 	var opacity := 0.12 + sin(series.elapsed * 10.3) * 0.035
 	# It closes in from where the map meets itself, so it carries on past both sides.
-	for seam: float in [0.0, arena.width]:
-		box(seam - limit, Arena.TOP, limit * 2, arena.height, Color(1, 0.12, 0.24, opacity))
+	for seam: Vector2 in _across(Vector2.ZERO, limit):
+		box(seam.x - limit, Arena.TOP, limit * 2, arena.height, Color(1, 0.12, 0.24, opacity))
 	for side: float in [limit, arena.width - limit]:
 		for at: Vector2 in _across(Vector2(side, 0), 2):
 			for y: int in range(90, int(arena.bottom), 24):
 				box(at.x - 2, y, 4, 16, ROSE)
+
+
+# For the second before the rock turns: the line it turns round, and which way its near face goes.
+func _axis() -> void:
+	var left := series.coming_in if Rules.turns(series.coming) else arena.world_left if Rules.turns(arena.world) else 0.0
+	if arena.turn or series.phase != Series.Phase.PLAY or left <= 0 or left > Series.HEADS_UP:
+		return
+	var glow := 0.9 if still else 0.75 + 0.25 * sin(left * TAU * 3)
+	var tint := Color(Look.NEON_CYAN, glow)
+	# The outline is what shows against a day sky.
+	var outline := Color(INK, glow)
+	for middle: Vector2 in _across(Vector2(arena.width * 0.5, 0), 100):
+		for y: int in range(int(Arena.TOP) + 4, int(arena.bottom), 22):
+			box(middle.x - 4, y - 2, 8, 17, outline)
+			box(middle.x - 2, y, 4, 13, tint)
+		for y: float in [Arena.TOP + 44, arena.bottom - 44]:
+			for i: int in 3:
+				var tip := middle.x + arena.way * (34 + i * 20 + (0.0 if still else 14 * (Series.HEADS_UP - left)))
+				var wing := tip - 9 * arena.way
+				var arrow := PackedVector2Array([Vector2(wing, y - 11), Vector2(tip, y), Vector2(wing, y + 11)])
+				draw_polyline(arrow, outline, 11)
+				draw_polyline(arrow, tint, 5)
 
 
 func _objective(signs: Array[Rect2]) -> void:
@@ -585,14 +652,18 @@ func _objective(signs: Array[Rect2]) -> void:
 				signs.append(arena.view * envelope(point, 2))
 			_sign(signs, job.cash, 0)
 		return
+	# Stops belong to the rock, and the job has moved to the new side's already.
+	if _side and _side.ground != arena.ground:
+		return
 	var relay := job.mode == Series.Mode.RUN
-	for point: Vector2 in _images(job.target, 105):
+	var places := _fixed(job.target, 105) if _side else _images(job.target, 105)
+	for point: Vector2 in places:
 		if relay:
 			_gate(point)
 		else:
 			_desk_zone(point)
-	_sign(signs, job.target, (Objective.GATE_HEIGHT if relay else 69.0) * job.up)
-	if relay or job.remaining <= 1.5:
+	_sign(signs, _card * job.target, (Objective.GATE_HEIGHT if relay else 69.0) * job.up)
+	if not _side and (relay or job.remaining <= 1.5):
 		var up := job.stands(job.upcoming)
 		for point: Vector2 in _images(job.preview, 58):
 			for i: int in 3:
@@ -605,7 +676,7 @@ func _sign(signs: Array[Rect2], at: Vector2, rise: float, upcoming := false) -> 
 	var job := series.job
 	var desk := job.mode == Series.Mode.DESK and not upcoming
 	var pay := job.mode == Series.Mode.PAY
-	var stop := arena.view * at
+	var stop := arena.on_screen(at)
 	var pair := series.players.size() == 4
 	var size := Vector2((84 if pair else 62) if desk else 40, 26)
 	var inset := size * 0.5 + Vector2(16, 16)
@@ -785,7 +856,7 @@ func _kiosk(pad: Arena.Pickup, at: Vector2) -> Rect2:
 	else:
 		shield_badge(Vector2.ZERO, GOLD)
 	# The ticket is printed where the gong stands, so a copy past the edge takes it along.
-	var along := arena.view.basis_xform(at - pad.pos).round()
+	var along := arena.view.basis_xform(at - arena.nearest(pad.pos)).round()
 	draw_set_transform_matrix(_screen * Transform2D(0, along))
 	var bounds := _ticket(pad, color, charge)
 	draw_set_transform(Vector2.ZERO)
@@ -794,7 +865,7 @@ func _kiosk(pad: Arena.Pickup, at: Vector2) -> Rect2:
 
 # What the gong holds, printed on the stub below it.
 func _ticket(pad: Arena.Pickup, color: Color, charge: float) -> Rect2:
-	var base := (arena.view * pad.pos).round()
+	var base := arena.on_screen(pad.pos).round()
 	var half := 42 if pad.power and pad.shield else 30
 	var height := 26 if pad.power or pad.world else 8
 	var bounds := Rect2(base - Vector2(half, 0), Vector2(half * 2, height))
@@ -1218,7 +1289,7 @@ func _roof_pair(tag: Tag, tags: Array[Tag], used: Array[Rect2]) -> void:
 	for other: Tag in tags:
 		if other == tag or not other.actor.ground or other.actor.pos.y != tag.actor.pos.y:
 			continue
-		var left := tag if tag.actor.pos.x <= other.actor.pos.x else other
+		var left := tag if arena.nearest(tag.actor.pos).x <= arena.nearest(other.actor.pos).x else other
 		var right := other if left == tag else tag
 		var gap := right.anchor.x - left.anchor.x
 		if gap >= left.size.x or other.label:
@@ -1257,7 +1328,7 @@ func _tethers(signs: Array[Rect2]) -> Array[Tag]:
 	var used: Array[Rect2] = []
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
-			var anchor := (arena.view * body.center().round()).round()
+			var anchor := (arena.view * arena.nearest(body.center()).round()).round()
 			var tag := Tag.new(body, anchor)
 			if series.carrying(body):
 				tag.size.x += 22
@@ -1266,11 +1337,9 @@ func _tethers(signs: Array[Rect2]) -> Array[Tag]:
 	# Keep primary footprints in tag order for _tag_spot. Reserve space for
 	# wrapped fragments too, but never give them a second identity.
 	for tag: Tag in tags:
-		var center := tag.actor.center()
-		for point: Vector2 in _images(center, 42):
-			if point != center:
-				var anchor := (arena.view * point.round()).round()
-				used.append(Rect2(anchor - Vector2(23, 21), Vector2(46, 42)))
+		for point: Vector2 in _images(tag.actor.center(), 42).slice(1):
+			var anchor := (arena.view * point.round()).round()
+			used.append(Rect2(anchor - Vector2(23, 21), Vector2(46, 42)))
 	for body: Fighter in series.fighters:
 		var sight := _sight(body)
 		if body.hp and sight.is_finite():

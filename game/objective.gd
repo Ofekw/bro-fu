@@ -14,13 +14,13 @@ class Desk:
 	var offset: float
 	var half_width: float
 
-	func _init(roof: Arena.Platform, arena: Arena) -> void:
+	func _init(roof: Arena.Platform, spawns: Array[Vector2], arena: Arena) -> void:
 		var right := minf(94, roof.width * 0.5 - 6)
 		var left := -right
 		if roof.kind != Arena.Kind.LIFT:
 			# A start can be at the very center. Keep the larger free stretch
 			# instead of shrinking both sides to zero.
-			for start: Vector2 in arena.spawns:
+			for start: Vector2 in spawns:
 				if start.y != roof.pos.y:
 					continue
 				var x := arena.delta(roof.pos, start).x
@@ -57,37 +57,65 @@ var half_width: float:
 		return CLAIM_RADIUS if mode == Mode.PAY else GATE_WIDTH * 0.5
 var _desks: Dictionary[Arena.Platform, Desk] = {}
 var _stops: Array[Arena.Platform]
+# The same tour on the far side of the rock.
+var _beyond: Array[Arena.Platform]
 var _index := 0
 var _arena: Arena
+var _ground: Arena.Ground
 var _down := 1.0
 
 
 func _init(arena: Arena, scoring: Mode) -> void:
 	_arena = arena
+	_ground = arena.ground
 	mode = scoring
-	_stops = arena.circuit.duplicate()
-	cash = stop.pos - Vector2(0, 24)
-	if mode == Mode.DESK:
-		if arena.lift:
-			_stops[3] = arena.lift
-		for roof: Arena.Platform in _stops:
-			_desks[roof] = Desk.new(roof, arena)
-	if mode == Mode.PAY:
-		return
-	for i: int in _stops.size():
-		if _stops[i].kind == Arena.Kind.ROCK:
-			_index = i
-			_temper()
-	_index = 0
+	_stops = _learn(arena)
 	arena.ground.changes.clear()
+	cash = stop.pos - Vector2(0, 24)
+	if arena.far:
+		_unfold(arena.far)
+	arena.unfolded.connect(_unfold)
+
+
+func _unfold(side: Arena.Slice) -> void:
+	_beyond = _learn(side)
+
+
+# Get to know the stops on one side of the rock. The arena can stand in for the side in play.
+func _learn(side: Variant) -> Array[Arena.Platform]:
+	var stops: Array[Arena.Platform] = side.circuit.duplicate()
+	if mode == Mode.DESK:
+		if side.lift:
+			stops[3] = side.lift
+		for roof: Arena.Platform in stops:
+			_desks[roof] = Desk.new(roof, side.spawns, _arena)
+	if mode == Mode.PAY:
+		return stops
+	for roof: Arena.Platform in stops:
+		if roof.kind == Arena.Kind.ROCK:
+			_temper(side, roof)
+	return stops
 
 
 # Nobody can dig the job out from under the others.
-func _temper() -> void:
+func _temper(side: Variant, roof: Arena.Platform) -> void:
 	var cell := Arena.Ground.CELL
-	var from := _arena.ground.cell_at(target + Vector2(-half_width, cell * 0.5))
-	var to := ceili((half_width * 2 + fposmod(target.x - half_width, cell)) / cell)
-	_arena.ground.temper(Rect2i(from, Vector2i(to, 2)))
+	var reach := _desks[roof].half_width if mode == Mode.DESK else GATE_WIDTH * 0.5
+	var left := roof.pos.x - reach + (_desks[roof].offset if mode == Mode.DESK else 0.0)
+	var from: Vector2i = side.ground.cell_at(Vector2(left, roof.pos.y + cell * 0.5))
+	var area := Rect2i(from, Vector2i(ceili((reach * 2 + fposmod(left, cell)) / cell), 2))
+	side.ground.temper(area)
+	if side._paths:
+		side._paths.update(area)
+
+
+## The rock has turned. The job carries on where it was in the tour, round the other side.
+func turn() -> void:
+	var left := _stops
+	_stops = _beyond
+	_beyond = left
+	if mode == Mode.PAY and not carrier and not _arena.in_reach(cash):
+		cash = stop.pos - Vector2(0, 24)
 
 
 ## Which way is up from a stop: 1, or -1 for hanging. Rock doesn't change sides with gravity.
@@ -200,8 +228,9 @@ func _race(fighters: Array[Fighter]) -> Array[Fighter]:
 	var previous := inside
 	inside = _occupants(fighters)
 	var earners: Array[Fighter] = []
-	if _down != _arena.down:
+	if _down != _arena.down or _ground != _arena.ground:
 		_down = _arena.down
+		_ground = _arena.ground
 		return earners
 	var fresh := inside & ~previous
 	var stamped := 0
