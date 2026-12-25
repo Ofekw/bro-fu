@@ -5,6 +5,8 @@ extends RefCounted
 
 const Arena := preload("res://game/arena.gd")
 const PULL := 1260.0
+# Blood comes down faster than what it came out of, so that the air clears.
+const POUR := 1900.0
 # How deep inside a platform something may be and still count as landing on top of it.
 const SLACK := 9.0
 const CELL := 8.0
@@ -39,8 +41,10 @@ class Flight:
 	# Which instance draws it, and which bead of a rope it is, or -1 on its own.
 	var slot: int
 	var bead := -1
-	# How far ahead it has been followed, in seconds since it was born.
+	# How far ahead it has been followed, in seconds since it was born, and how far ahead of now to
+	# look each time. They differ, or all the blood of one wound would be looked at in the same tick.
 	var seen := 0.0
+	var ahead := 0.09
 	# Whether it has been in the open yet. Blood can start inside rock.
 	var clear := false
 	# The first platform on its way, and where it really lands, once either is known.
@@ -52,8 +56,9 @@ var arena: Arena
 # The platforms of the side of the map that's in play.
 var ledges: Array[Ledge] = []
 var down := 1.0
-# Gravity in pixels a second squared, along y.
+# Gravity in pixels a second squared, along y, for whatever is loose and for blood.
 var pull := PULL
+var pour := POUR
 # What the last move() met: the side a wall faces, whether it landed, and on which platform.
 var wall := 0.0
 var landed := false
@@ -78,6 +83,7 @@ func update() -> void:
 	var turned := fresh or down != arena.down
 	down = arena.down
 	pull = PULL * arena.gravity * down
+	pour = POUR * arena.gravity * down
 	for one: Ledge in ledges:
 		var face := one.panel.surface(down) * down
 		one.shift = 0.0 if turned else face - one.face
@@ -188,6 +194,9 @@ func move(from: Vector2, step: Vector2, reach: float, half: float) -> Vector2:
 # Follows a drop up to a moment in its flight, in seconds since it was born, to see where it lands.
 # A little further each time costs no more than all at once, and never piles up in one tick.
 func follow(flight: Flight, until: float) -> void:
+	if until <= flight.seen:
+		# It hasn't left yet.
+		return
 	if flight.seen == 0.0:
 		flight.shelf = _shelf(flight.from, flight.go)
 	var stop := minf(until, flight.shelf.after) if flight.shelf else until
@@ -201,7 +210,7 @@ func follow(flight: Flight, until: float) -> void:
 # The first platform a drop comes down on, or null.
 func _shelf(from: Vector2, go: Vector2) -> Landing:
 	var found: Landing = null
-	var hard := absf(pull)
+	var hard := absf(pour)
 	var sink := go.y * down
 	var high := from.y * down
 	var soonest := INF
@@ -236,10 +245,10 @@ func _march(flight: Flight, stop: float) -> void:
 	var base := flight.from - ground.origin
 	var go := flight.go
 	var when := flight.seen
-	var was := base + go * when + Vector2(0, 0.5 * pull * when * when)
+	var was := base + go * when + Vector2(0, 0.5 * pour * when * when)
 	while when < stop:
-		when = minf(stop, when + 7.0 / maxf(90.0, absf(go.x) + absf(go.y + pull * when)))
-		var now := base + go * when + Vector2(0, 0.5 * pull * when * when)
+		when = minf(stop, when + 7.0 / maxf(90.0, absf(go.x) + absf(go.y + pour * when)))
+		var now := base + go * when + Vector2(0, 0.5 * pour * when * when)
 		var column := floori(now.x / CELL)
 		var row := floori(now.y / CELL)
 		if cells[posmod(row, rows) * columns + posmod(column, columns)] == 0:

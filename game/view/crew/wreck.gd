@@ -22,6 +22,8 @@ const STUMBLE := 900.0
 const FASTEST := 950.0
 const STAY := 5.0
 const SINK := 0.9
+# How long after the last piece came to rest its cloth has settled too.
+const SETTLE := 1.5
 # In pixels: how far back a flying piece may drift, because the rock is right behind the fight.
 const BEHIND := 12.0
 
@@ -79,6 +81,8 @@ class Piece:
 	# wraps, so a shaft without a floor has no end.
 	var fell := 0.0
 	var gone := false
+	# The copy of it that was nearest the middle of the picture when it was last drawn.
+	var drawn := Vector2.INF
 
 	# How far it sticks out along a direction, in pixels.
 	func reach(way: Vector3) -> float:
@@ -138,6 +142,8 @@ var _fuse := 0.0
 var _broke := 0.0
 var _down := 1.0
 var _down_for := 0.0
+# The middle of the picture and how close it was when this was last drawn.
+var _seen := Vector3.INF
 
 
 func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNumberGenerator, how: Style) -> void:
@@ -652,6 +658,7 @@ func tick(dt: float) -> bool:
 	if not _driver:
 		_figure.clock += dt
 	var moving := _puppet != null
+	var stirring := moving or _down_for > STAY
 	if _down != _surfaces.down:
 		_down = _surfaces.down
 		for piece: Piece in pieces:
@@ -659,6 +666,7 @@ func tick(dt: float) -> bool:
 				_drop(piece)
 	for piece: Piece in pieces:
 		piece.size = lerpf(piece.small, piece.full, 1.0 - pow(1.0 - minf(1.0, (clock - piece.born) / 0.16), 2.0))
+		stirring = stirring or clock - piece.born < 0.2
 		if piece == _puppet or piece.gone:
 			continue
 		if piece.crushed:
@@ -669,13 +677,16 @@ func tick(dt: float) -> bool:
 			_lie(piece, dt)
 		else:
 			_fly(piece, dt)
-		if piece.trail:
+		var under := piece.ledge
+		var settled := piece.flat and _down_for > SETTLE and not (under and (under.shift or under.slide))
+		if piece.trail and not settled:
 			_flap(piece, Vector3(piece.at.x - from.x, from.y - piece.at.y, piece.depth - deep), dt)
 		var touched := _surfaces.landed or _surfaces.bumped or _surfaces.wall != 0.0
 		piece.fell = 0.0 if piece.lying or touched else piece.fell + maxf(0.0, (piece.at.y - from.y) * _down)
 		if piece.fell > _surfaces.arena.height:
 			_lose(piece)
 		moving = moving or not piece.flat
+		stirring = stirring or not settled
 		piece.at = _surfaces.arena.wrap_point(piece.at)
 	if _puppet:
 		if style == Style.PUNCH:
@@ -683,9 +694,14 @@ func tick(dt: float) -> bool:
 		else:
 			_walk(dt)
 	_down_for = 0.0 if moving and clock - _broke < 3.0 else _down_for + dt
-	paint(&"wash", Vector4(1.0, 0.9, 0.86, clampf(1.0 - clock / 0.07, 0.0, 1.0)))
-	paint(&"cold", smoothstep(0.0, 0.9, _down_for))
-	_pose()
+	if clock < 0.2:
+		paint(&"wash", Vector4(1.0, 0.9, 0.86, clampf(1.0 - clock / 0.07, 0.0, 1.0)))
+	if _down_for < 1.0:
+		paint(&"cold", smoothstep(0.0, 0.9, _down_for))
+	if stirring:
+		_pose()
+	else:
+		_glance()
 	return _down_for < STAY + SINK
 
 
@@ -888,6 +904,7 @@ func _pose() -> void:
 	var sunk := smoothstep(STAY, STAY + SINK, _down_for)
 	for piece: Piece in pieces:
 		var here := middle + arena.delta(middle, piece.at)
+		piece.drawn = here
 		var now := Vector3(here.x - root.x, root.y - here.y - piece.lag, piece.depth) / _ppu
 		var turn := piece.turn.scaled(piece.press * maxf(0.001, piece.size * (1.0 - sunk)))
 		if piece.trail:
@@ -907,6 +924,20 @@ func _pose() -> void:
 	_repeat(middle)
 
 
+# When all of it lies still, nothing changes until the picture has slid so far that some other copy of a
+# piece is nearer.
+func _glance() -> void:
+	var arena := _surfaces.arena
+	var middle := _surfaces.middle()
+	if Vector3(middle.x, middle.y, arena.view.x.x * 640.0).distance_squared_to(_seen) < 100.0:
+		return
+	for piece: Piece in pieces:
+		if not piece.drawn.is_equal_approx(middle + arena.delta(middle, piece.at)):
+			_pose()
+			return
+	_repeat(middle)
+
+
 func _ride(bone: int, to: Transform3D) -> void:
 	var x := to.basis.x
 	var y := to.basis.y
@@ -921,6 +952,7 @@ func _ride(bone: int, to: Transform3D) -> void:
 # The world wraps, so the wreck is drawn again wherever one of its pieces shows twice.
 func _repeat(middle: Vector2) -> void:
 	var arena := _surfaces.arena
+	_seen = Vector3(middle.x, middle.y, arena.view.x.x * 640.0)
 	var across := maxf(0.0, 640.0 / arena.view.x.x - arena.width * 0.5) + 50.0
 	var offsets := {}
 	for piece: Piece in pieces:

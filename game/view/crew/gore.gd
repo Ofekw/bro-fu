@@ -51,6 +51,18 @@ const PRINTS := 9
 const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.35}
 
 
+# A wound that has just opened. Writing a whole body's blood takes longer than one tick has, so it comes
+# out over three, all of it as if it had left in the first.
+class Gush:
+	var at: Vector2
+	var shot: Vector2
+	var share: float
+	var born: float
+	var step := 0
+	# Where the boot came down, on a body that was stomped.
+	var under := Vector2.INF
+
+
 # Instances that fly by themselves once they're written, handed out again when they've finished.
 class Pool:
 	var swarm: MultiMesh
@@ -117,6 +129,8 @@ var forced := -1
 var rock := Callable()
 
 var _clock := 0.0
+# When the blood that's being written left the body.
+var _now := 0.0
 var _dice := RandomNumberGenerator.new()
 var _ropes: Pool
 var _drops: Pool
@@ -125,10 +139,17 @@ var _air_inks: Array[ShaderMaterial] = []
 var _mess_inks: Array[ShaderMaterial] = []
 var _scraps: Scraps
 var _scrap_inks: Array[ShaderMaterial] = []
+# The second draw of everything. See _swarm().
+var _twins: Array[MultiMeshInstance3D] = []
 var _next_stain := 0
+var _gushes: Array[Gush] = []
 # When each bead of each rope lands.
 var _ends := PackedFloat32Array()
+# The drops that are still looking for a place to land. The others wait in "_due" for the sixtieth of a
+# second they come down in, and "_swept" is the last of those that's done.
 var _falling: Array[Surfaces.Flight] = []
+var _due := {}
+var _swept := 0
 # The grounds of both sides of the map, the stains on each, and which side is in play. "_stains" is
 # that side's.
 var _grounds: Array[Arena.Ground] = []
@@ -137,7 +158,7 @@ var _side := 0
 var _stains := {}
 var _slots: Array[Stain] = []
 var _down := 1.0
-var _pull := 0.0
+var _pour := 0.0
 # Everything hangs in the air while the map turns.
 var _hung := false
 var _eye := Vector3(0, 0, 30)
@@ -184,6 +205,8 @@ func _swarm(mesh: Mesh, count: int, shader: Shader, inks: Array[ShaderMaterial],
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.custom_aabb = swarm.custom_aabb
 		add_child(node)
+		if twin:
+			_twins.append(node)
 	return swarm
 
 
@@ -276,7 +299,7 @@ func reset(arena: Arena) -> void:
 	_change_sides()
 	_dice.seed = arena.map_seed + 77
 	_down = arena.down
-	_pull = surfaces.pull
+	_pour = surfaces.pour
 	_light()
 
 
@@ -289,6 +312,9 @@ func _clear() -> void:
 	Model.fallen.clear()
 	Model.soaked.clear()
 	_clock = 0.0
+	_now = 0.0
+	_swept = 0
+	_gushes.clear()
 	_empty_air()
 	_scraps.clear()
 	_hung = false
@@ -304,6 +330,7 @@ func _clear() -> void:
 
 func _empty_air() -> void:
 	_falling.clear()
+	_due.clear()
 	_ropes.clear()
 	_drops.clear()
 
@@ -324,13 +351,15 @@ func tick(dt: float, quiet := false) -> void:
 		_light()
 		return
 	_clock += dt
+	_now = _clock
 	_ropes.tidy(_clock)
 	_drops.tidy(_clock)
 	if _hung:
 		_hung = false
 		_uproot()
-	elif surfaces.pull != _pull:
+	elif surfaces.pour != _pour:
 		_turn_over()
+	_gush()
 	_take(quiet)
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
@@ -366,9 +395,13 @@ func _light() -> void:
 		ink.set_shader_parameter(&"map", Vector2(arena.width, arena.height))
 		ink.set_shader_parameter(&"edge", 1.35 / arena.view.x.x)
 	for ink: ShaderMaterial in _air_inks:
-		ink.set_shader_parameter(&"pull", surfaces.pull)
+		ink.set_shader_parameter(&"pull", surfaces.pour)
 	for ink: ShaderMaterial in _mess_inks:
 		ink.set_shader_parameter(&"down", surfaces.down)
+	# Only a picture that's nearly as wide as the map shows anything twice.
+	var wide := Arena.SCREEN.x / arena.view.x.x + 120.0 > arena.width
+	for node: MultiMeshInstance3D in _twins:
+		node.visible = wide
 
 
 # After the camera, the rock and the fighters have moved. What isn't stuck to the rock keeps its own
@@ -417,11 +450,7 @@ func _burst(left: Model.Remains, quiet: bool) -> void:
 		wrecks.remove_at(0)
 	_spray(wreck, wreck.gash(), left.impact.normalized(), SHARES[wreck.style], quiet)
 	if wreck.style == Wreck.Style.STOMP:
-		# Out from under the boot, both ways along the floor.
-		for i: int in 8 if quiet else 18:
-			var side := 1.0 if i % 2 else -1.0
-			var go := Vector2(side * _dice.randf_range(300, 900), -left.down * _dice.randf_range(20, 190))
-			_rope(wreck.root + Vector2(side * 10.0, -5.0 * left.down), go, _wide(5.0, 14.0), _dice.randf_range(0.04, 0.10))
+		_gushes[-1].under = wreck.root - Vector2(0, 5.0 * left.down)
 
 
 # How a body goes: by what hit it, and by luck.
@@ -465,32 +494,58 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool)
 	for i: int in points:
 		var way := Vector2.from_angle(first + TAU * (i + _dice.randf_range(-0.42, 0.42)) / points)
 		var far := lerpf(0.22, 1.0, pow(_dice.randf(), 1.5)) * (0.75 + 0.5 * maxf(0.0, way.dot(shot)))
-		_rope(at + way * 4.0, way * 1500.0 * far, _dice.randf_range(8, 13) + (1.0 - far) * 6.0, 0.03, _dice.randf_range(0.26, 0.46), 8.0)
-	# The jet the shot drives out of the far side.
-	for i: int in int(13 * share):
-		var go := shot.rotated(_dice.randf_range(-0.42, 0.42)) * _dice.randf_range(380, 900)
-		_rope(at + shot * 5.0, go + Vector2(0, up * 70.0), _wide(4.5, 15.0), _dice.randf_range(0.04, 0.10))
-	# The fountain.
-	for i: int in int(15 * share):
-		_rope(at, Vector2(_dice.randf_range(-330, 330) + shot.x * 100.0, up * _dice.randf_range(320, 780)), _wide(4.0, 13.0), _dice.randf_range(0.05, 0.12))
-	# A mist of small ones.
-	for i: int in int(130 * share):
-		var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(100, 1000) + shot * 300.0
-		_drop(at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(1.8, 5.5), _dice.randf_range(0.25, 0.65), _dice.randf_range(2.5, 7.0))
-	# What comes at the camera.
+		_rope(at + way * 4.0, way * 1500.0 * far, _dice.randf_range(8, 13) + (1.0 - far) * 6.0, 0.03, _dice.randf_range(0.18, 0.32), 8.0)
+	# What comes at the camera. Not much, because it's in front of the living.
 	if not quiet:
-		for i: int in int(9 * share):
+		for i: int in int(4 * share):
 			var way := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 330)
-			_drop(at, 8.0, Vector3(way.x, way.y + up * 90.0, _dice.randf_range(240, 640)), _wide(5.0, 11.0), _dice.randf_range(0.35, 0.7), 0.0, true)
+			_drop(at, 8.0, Vector3(way.x, way.y + up * 90.0, _dice.randf_range(240, 640)), _wide(5.0, 11.0), _dice.randf_range(0.25, 0.45), 0.0, true)
+	var gush := Gush.new()
+	gush.at = at
+	gush.shot = shot
+	gush.share = share
+	gush.born = _clock
+	_gushes.append(gush)
+
+
+# The rest of what comes out of each new wound.
+func _gush() -> void:
+	var up := -surfaces.down
+	for gush: Gush in _gushes:
+		var at := gush.at
+		var shot := gush.shot
+		_now = gush.born
+		gush.step += 1
+		if gush.step > 1:
+			# The fountain.
+			for i: int in int(10 * gush.share):
+				_rope(at, Vector2(_dice.randf_range(-330, 330) + shot.x * 100.0, up * _dice.randf_range(300, 700)), _wide(4.0, 11.0), _dice.randf_range(0.05, 0.12))
+		elif gush.under.is_finite():
+			# Out from under the boot, both ways along the floor.
+			for i: int in int(14 * gush.share):
+				var side := 1.0 if i % 2 else -1.0
+				var go := Vector2(side * _dice.randf_range(300, 900), up * _dice.randf_range(20, 230))
+				_rope(gush.under + Vector2(side * 10.0, 0), go, _wide(4.5, 12.0), _dice.randf_range(0.04, 0.10))
+		else:
+			# The jet the shot drives out of the far side.
+			for i: int in int(12 * gush.share):
+				var go := shot.rotated(_dice.randf_range(-0.42, 0.42)) * _dice.randf_range(380, 900)
+				_rope(at + shot * 5.0, go + Vector2(0, up * 70.0), _wide(4.0, 12.0), _dice.randf_range(0.04, 0.10))
+		# And half of a mist of small ones.
+		for i: int in int(45 * gush.share):
+			var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(100, 1000) + shot * 300.0
+			_drop(at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(1.8, 5.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
+	_now = _clock
+	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 2)
 
 
 # A string of blood. See blood.gdshader, which flies it. With no drag its beads come down and leave
 # marks. Otherwise it's gone after "life" seconds.
 func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0) -> void:
-	var slot := _ropes.take(_clock, life)
+	var slot := _ropes.take(_now, life)
 	var dice := _dice.randf()
 	_ropes.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, _dice.randf_range(-12, 12)),
-		Vector3(_clock, life, wide), Vector3(dice, drag, delay), Vector3(at.x, at.y, 0)))
+		Vector3(_now, life, wide), Vector3(dice, drag, delay), Vector3(at.x, at.y, 0)))
 	for i: int in 8:
 		_ends[slot * 8 + i] = NEVER
 	_mark(slot)
@@ -503,9 +558,9 @@ func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, dr
 		flight.bead = bead
 		flight.from = at
 		flight.go = (go * (1.0 - LAG * back)).rotated(LAG * 0.14 * sin(back * 5.0 + dice * 40.0))
-		flight.born = _clock + back * delay
+		flight.born = _now + back * delay
 		flight.wide = wide * (1.0 if bead == 0 else 0.63)
-		_falling.append(flight)
+		_seek(flight)
 
 
 func _mark(slot: int) -> void:
@@ -563,8 +618,8 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 
 # Writes one drop, which then flies by itself. See blood.gdshader.
 func _drop(at: Vector2, depth: float, go: Vector3, wide: float, life: float, drag := 0.0, front := false) -> int:
-	var slot := _drops.take(_clock, life)
-	_drops.swarm.set_instance_transform(slot, Transform3D(go, Vector3(_clock, life, wide), Vector3(_dice.randf() * 0.99 + float(front), drag, 0), Vector3(at.x, at.y, depth)))
+	var slot := _drops.take(_now, life)
+	_drops.swarm.set_instance_transform(slot, Transform3D(go, Vector3(_now, life, wide), Vector3(_dice.randf() * 0.99 + float(front), drag, 0), Vector3(at.x, at.y, depth)))
 	return slot
 
 
@@ -574,35 +629,52 @@ func _fall(at: Vector2, go: Vector3, wide: float) -> void:
 	flight.slot = _drop(at, 0.0, Vector3(go.x, go.y, 0), wide, LIFE)
 	flight.from = at
 	flight.go = Vector2(go.x, go.y)
-	flight.born = _clock
+	flight.born = _now
 	flight.wide = wide
+	_seek(flight)
+
+
+func _seek(flight: Surfaces.Flight) -> void:
+	flight.ahead = 0.06 + 0.015 * ((flight.slot * 7 + flight.bead + 1) % 5)
 	_falling.append(flight)
 
 
 func _land() -> void:
-	var flying := _falling
-	_falling = []
-	for flight: Surfaces.Flight in flying:
+	for i: int in range(_falling.size() - 1, -1, -1):
+		var flight := _falling[i]
 		var age := _clock - flight.born
+		if flight.seen >= age + 0.03:
+			continue
+		surfaces.follow(flight, age + flight.ahead)
 		var landing := flight.landing
-		if not landing:
-			if flight.seen < age + 0.03:
-				surfaces.follow(flight, age + 0.09)
-				landing = flight.landing
-				if landing:
-					_finish(flight)
-			if landing or flight.seen < LIFE:
-				_falling.append(flight)
+		if landing:
+			_finish(flight)
+			if landing.facing:
+				var when := maxi(_swept + 1, ceili((flight.born + landing.after) * 60.0))
+				if when not in _due:
+					_due[when] = []
+				_due[when].append(flight)
+		elif flight.seen < LIFE:
 			continue
-		if age < landing.after:
-			_falling.append(flight)
-		elif landing.facing == Vector2.ZERO:
-			continue
-		elif landing.ledge and not landing.ledge.panel.solid or not landing.ledge and not surfaces.backed(landing.at, landing.facing):
-			# What it was about to hit is gone, so it falls on.
-			_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pull * landing.after, 0), flight.wide)
-		else:
-			_splat(landing.at, landing.facing, landing.ledge, flight.wide * 1.15, flight.wide * 1.5)
+		# The last one takes its place.
+		var last: Surfaces.Flight = _falling.pop_back()
+		if i < _falling.size():
+			_falling[i] = last
+	while _swept < floori(_clock * 60.0 + 0.01):
+		_swept += 1
+		for flight: Surfaces.Flight in _due.get(_swept, []):
+			_touch(flight)
+		_due.erase(_swept)
+
+
+# It's down.
+func _touch(flight: Surfaces.Flight) -> void:
+	var landing := flight.landing
+	if landing.ledge and not landing.ledge.panel.solid or not landing.ledge and not surfaces.backed(landing.at, landing.facing):
+		# What it was about to hit is gone, so it falls on.
+		_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pour * landing.after, 0), flight.wide)
+	else:
+		_splat(landing.at, landing.facing, landing.ledge, flight.wide * 1.15, flight.wide * 2.7)
 
 
 # Tells the graphics card when a drop will be gone.
@@ -628,15 +700,18 @@ func _finish(flight: Surfaces.Flight) -> void:
 
 # Gravity turned over or changed: every drop that was going to land carries on from where it is.
 func _turn_over() -> void:
-	var before := _pull
-	_pull = surfaces.pull
+	var before := _pour
+	_pour = surfaces.pour
 	if _down != surfaces.down:
 		for ink: ShaderMaterial in _mess_inks:
 			ink.set_shader_parameter(&"turned", _clock)
 	_down = surfaces.down
-	var flying := _falling
-	_falling = []
-	if _pull == before:
+	var flying := _falling.duplicate()
+	for bunch: Array in _due.values():
+		flying.append_array(bunch)
+	_falling.clear()
+	_due.clear()
+	if _pour == before:
 		# Only what was going to land has to change its mind. The mist can stay.
 		for flight: Surfaces.Flight in flying:
 			_pluck(flight)

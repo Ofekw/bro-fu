@@ -167,6 +167,14 @@ func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: Pac
 
 
 func _settled(who: int, wreck: Wreck, arena: Arena, headless: bool, where: String, problems: PackedStringArray) -> void:
+	# A wreck at rest isn't drawn again every tick, so make sure that it's drawn where it lies.
+	var drawn := wreck._rows.duplicate()
+	wreck._pose()
+	for i: int in drawn.size():
+		if drawn[i].distance_to(wreck._rows[i]) > 0.1:
+			problems.append("%s, %s on %s: bone %d is drawn where it used to be" % [
+				NAMES[who], Wreck.Style.keys()[wreck.style], where, i / 3])
+			break
 	for piece: Wreck.Piece in wreck.pieces:
 		var trouble := ""
 		if not piece.at.is_finite():
@@ -212,7 +220,7 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 	for wreck: Wreck in gore.wrecks:
 		_settled(who, wreck, arena, false, "the far side of map %d" % (108 + who), problems)
 	var far: Dictionary = gore._stains
-	var lost := gore._falling.size()
+	var lost := gore._falling.size() + gore._due.size()
 	arena.set_world(Rules.World.NORMAL)
 	arena.turn = null
 	gore.tick(STEP)
