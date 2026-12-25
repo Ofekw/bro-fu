@@ -54,12 +54,13 @@ function wind(random, i) {
   return scale(out, i ? -1 : 1);
 }
 
-/** The catch lets go. */
+/** The catch lets go. Steel slaps steel first, up where a wind-up has nothing, so there's no mistaking one for the other. */
 function leap(random, i) {
   const out = blank(0.62), air = new Filter();
   add(out, clunk(random, 1100, { tau: 0.005, bright: 0.9 }), 0, 0.7);
-  add(out, coil(0.6, t => (250 + 14 * i) * 2 ** (1.9 * rise(t, 0.07)), { swing: 0.3, speed: 15, calm: 0.16, tau: 0.15 }), 0.002);
-  return add(out, make(0.34, t => air.step(random.noise(), 420 * 6 ** clamp(t / 0.2, 0, 1), 1.3).band * rise(t, 0.05) * fall(t, 0.1) * rise(0.34 - t, 0.08)), 0, 1);
+  add(out, ring(0.08, [[2960, 0.012, 1], [3420, 0.009, 0.8, 1], [4650, 0.006, 0.6, 2]]), 0, 1.3);
+  add(out, coil(0.6, t => (250 + 14 * i) * 2 ** (1.9 * rise(t, 0.07)), { swing: 0.3, speed: 15, calm: 0.2, tau: 0.22 }), 0.002);
+  return add(out, make(0.34, t => air.step(random.noise(), 420 * 6 ** clamp(t / 0.2, 0, 1), 1.3).band * rise(t, 0.05) * fall(t, 0.1) * rise(0.34 - t, 0.08)), 0, 0.7);
 }
 
 /** A boot, a hollow leather ball, and a long way to go. */
