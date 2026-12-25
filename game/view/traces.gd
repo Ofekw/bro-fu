@@ -1,9 +1,10 @@
 ## What's over in a moment: the way the gun of the opening demonstration shoots, the way the shot that knocked
 ## someone out came, the way a punch or a dive is about to go, and a mark of its own for a shot that was dodged
-## or wasted. None of it covers a shot that still counts, or anyone in the fight.
+## or wasted. Only the way of a punch may cover someone in the fight, so they can see that it's meant for them.
 extends "res://game/view/air.gd"
 
 const Cast = preload("res://game/cast.gd")
+const Icon = preload("res://game/ui/icons.gd")
 const Powers = preload("res://game/powers.gd")
 const Prize = preload("res://game/view/prize.gd")
 const Rescue = preload("res://game/view/rescue.gd")
@@ -18,11 +19,13 @@ const LINE := 4.0
 const RIM := 2.5
 # A disc comes home the way it went, so each way keeps this far to one side.
 const LANE := 5.0
-# The arrow in front of a fist: where it starts and ends, counted from the middle of whoever is about to punch,
-# how wide its line is, and how far in front of its end that line stops. It ends where a punch still hits.
+# The way of a punch: where it starts and ends, counted from the middle of whoever is about to do it, how wide its
+# line is, how tall the fist at its end is, and how near it hangs, which is in front of everyone. It ends where a
+# punch still hits.
 const PUNCH := Vector2(34, 116)
-const THICK := 14.0
-const HEAD := 24.0
+const THICK := 12.0
+const FIST := 30.0
+const FRONT := 5.5
 # How far over the floor the lowest arrowhead of a dive is, how far apart they are, and how near they come to
 # the feet they lead away from.
 const LOW := 34.0
@@ -41,6 +44,8 @@ var _pointer_backs := _part(Models.pointer(3.0), 64)
 var _darts := _part(Models.dart(), 768)
 var _tips := _part(Models.tip(), 16)
 var _tip_backs := _part(Models.tip(3.0), 16)
+var _fists := _part(Models.emblem(Icon.FIST, FIST), 16)
+var _fist_backs := _part(Models.emblem(Icon.FIST, FIST, 3.0), 16)
 var _prize := Prize.new()
 var _rescue := Rescue.new()
 
@@ -365,7 +370,7 @@ func _color(id: int) -> Color:
 	return Look.CREW[id][0] if id >= 0 else Look.PAPER
 
 
-# Where a punch or a dive is about to go, in the colour of whoever is about to do it, and white once it can hit.
+# Where a punch or a dive is about to go, in the colour of whoever is about to do it.
 func _warn() -> void:
 	for body: Fighter in _series.fighters:
 		if body.diving:
@@ -376,8 +381,8 @@ func _warn() -> void:
 			_warn_ahead(body)
 
 
-# An arrow as far as the punch will get, or up to the first rock. Its line fills up from the fist on. Once the
-# punch is on its way, the end of the arrow stays where it was.
+# A fist at the end of a line, as far as the punch will get, or up to the first rock. The line fills up on the way
+# there. Once the punch is on its way, its end stays where it was.
 func _warn_ahead(body: Fighter) -> void:
 	var off := body.lunge > 0.0
 	var way := body.swing if off else body.punch_way()
@@ -386,18 +391,19 @@ func _warn_ahead(body: Fighter) -> void:
 	reach *= minf(1.0, _arena.ground.sweep(from, way * reach, Vector2.ZERO).x)
 	if reach < PUNCH.x + THICK:
 		return
-	var tint := Color(Look.HOT if off or body.windup >= 1.0 else _color(body.id), 0)
-	var form := Basis(Vector3.BACK, -way.angle())
+	var tint := Color(_color(body.id), 0)
+	var form := Basis(Vector3.BACK, atan2(-way.x, -way.y)) * Basis.from_scale(Vector3.ONE * _shrink(FRONT))
 	# A bar sticks out half its width past both its ends.
-	var line := Vector2(PUNCH.x, reach - HEAD) + Vector2(THICK, -THICK) * 0.5
+	var line := Vector2(PUNCH.x + THICK * 0.5, reach - FIST)
 	var full := lerpf(line.x, line.y, 1.0 if off else body.windup)
 	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way * reach).grow(20)):
 		var start := from + shift
 		if line.y > line.x:
-			_bar(start + way * line.x, start + way * line.y, THICK + 2.0 * RIM, DEPTH + 0.1, Color(Look.INK, 0))
-			_bar(start + way * line.x, start + way * full, THICK, DEPTH + 0.15, tint)
-		_tip_backs.put(Transform3D(form, _spot(start + way * reach, DEPTH + 0.1)), Color(Look.INK, 0))
-		_tips.put(Transform3D(form, _spot(start + way * reach, DEPTH + 0.15)), tint)
+			_bar(start + way * line.x, start + way * line.y, THICK + 2.0 * RIM, FRONT, Color(Look.INK, 0))
+			_bar(start + way * line.x, start + way * full, THICK, FRONT + 0.05, tint)
+		var end := start + way * (reach - FIST * 0.5)
+		_fist_backs.put(Transform3D(form, _spot(end, FRONT + 0.1)), Color(Look.INK, 0))
+		_fists.put(Transform3D(form, _spot(end, FRONT + 0.15)), tint)
 
 
 # Down to a ring on the floor. A second one closes in on it until the boots are where someone's head would be, and

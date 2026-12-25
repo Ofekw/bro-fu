@@ -99,7 +99,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Need ammo?** Look for lit cells and a blue plus. The tray rises and its bar fills as the cache recharges. Each gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again, even if someone else takes a refill in between. A KO ends your visit. There's no passive reload. Watch for returning shots even when everyone is empty.
 
-**Out of shots?** You still have your hands. Tap **Shoot** to throw your empty gun: it knocks a rival back a step, but never out. Or hold **Shoot** until your arm is all the way back, then let go to lunge the way you're aiming. A punch knocks out anyone who doesn't dash through it, and takes up to two of their shots. Once the gun is gone you only have your fists, until you find new shots.
+**Out of shots?** You still have your hands. Tap **Shoot** to throw your empty gun: it knocks a rival back a step, but never out. Or hold **Shoot** until your arm is all the way back, then let go to lunge the way you're aiming. A line with a fist at its end shows everyone where the punch will go and how far. It knocks out anyone who doesn't dash through it, and takes up to two of their shots. Once the gun is gone you only have your fists, until you find new shots.
 
 **Land on a head.** Press **Drop** in the air. You curl up for a moment, then come down boots first. Land on a rival's head and they're out, and you spring off with a shot back. Miss, and you're down on one knee for a moment. A dash beats it.
 

@@ -45,10 +45,16 @@ func _spot(point: Vector2, z: float) -> Vector3:
 	return Vector3(point.x / UNIT, -point.y / UNIT, 0).lerp(_eye, z / _eye.z)
 
 
+# What's nearer has to be this much smaller to look the same size.
+func _shrink(z: float) -> float:
+	return 1.0 - z / _eye.z
+
+
 # A straight bar that reaches half its width past both points, so bars that meet leave no gap.
 func _bar(from: Vector2, to: Vector2, wide: float, z: float, tint: Color) -> void:
 	var way := to - from
-	var form := Basis(Vector3.BACK, -way.angle()) * Basis.from_scale(Vector3(way.length() + wide, wide, 1))
+	var size := Vector3(way.length() + wide, wide, 1) * _shrink(z)
+	var form := Basis(Vector3.BACK, -way.angle()) * Basis.from_scale(size)
 	_bars.put(Transform3D(form, _spot((from + to) * 0.5, z)), tint)
 
 
