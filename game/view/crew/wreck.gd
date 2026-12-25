@@ -108,8 +108,9 @@ var clock := 0.0
 var pieces: Array[Piece] = []
 var spouts: Array[Spout] = []
 # For the gore to read each tick. Landings: [where, which way the surface faces, platform or null,
-# how hard]. Bodies that came apart after all: [where, which way they were going, how bloodily]. And
-# what can be heard: [where, how hard, whether it was a head].
+# how hard]. Bodies that came apart after all: [where, which way they were going, how bloodily, which
+# way the surface faces that they hit, or zero]. And what can be heard: [where, how hard, whether it
+# was a head].
 var thuds: Array[Array] = []
 var bursts: Array[Array] = []
 var slaps: Array[Array] = []
@@ -425,11 +426,13 @@ func _scatter(parts: Array[Piece], wild: float) -> void:
 	for piece: Piece in parts:
 		var out := piece.turn * (piece.home - _middle())
 		var way := Vector2(out.x, -out.y).normalized()
-		var push := _shove * _dice.randf_range(210, 480) + way * _dice.randf_range(140, 280)
+		var push := way * _dice.randf_range(90, 210)
+		if style != Style.STOMP:
+			push += _shove * _dice.randf_range(330, 620)
 		if style == Style.BEAM and _dice.randf() < 0.5:
 			# It came from both sides.
 			push -= _shove * 2.0 * push.dot(_shove)
-		push.y += up * _dice.randf_range(230, 430)
+		push.y += up * _dice.randf_range(200, 400)
 		var twist := _dice.randf_range(7, 15)
 		piece.full = 1.22
 		if piece.trail:
@@ -534,19 +537,20 @@ func _walk(dt: float) -> void:
 		piece.go.y = down * minf((piece.go.y + _surfaces.pull * 1.6 * dt) * down, FASTEST)
 		step.y = piece.go.y * dt
 	var to := _surfaces.move(piece.at, step, Model.MIDDLE * _ppu, piece.core)
-	var tripped := false
+	# What it has run into or fallen on, as the way that faces.
+	var against := Vector2.ZERO
 	if _surfaces.wall:
-		tripped = true
-		thuds.append([piece.at - Vector2(_surfaces.wall * piece.core, 0), Vector2(_surfaces.wall, 0), null, 420.0])
+		against = Vector2(_surfaces.wall, 0)
+		thuds.append([piece.at - against * piece.core, against, null, 420.0])
 		slaps.append([piece.at, 420.0, false])
-		_shove = Vector2(_surfaces.wall, 0)
+		_shove = against
 		piece.go.x = 0.0
 	if _surfaces.landed:
 		if _footing:
 			piece.lag = clampf(piece.lag + expected - to.y, -12.0, 12.0)
 		elif piece.go.y * down > STUMBLE:
-			tripped = true
-			thuds.append([to + Vector2(0, Model.MIDDLE * _ppu * down), Vector2(0, -down), _surfaces.ledge, piece.go.y * down])
+			against = Vector2(0, -down)
+			thuds.append([to + Vector2(0, Model.MIDDLE * _ppu * down), against, _surfaces.ledge, piece.go.y * down])
 			slaps.append([to, piece.go.y * down, false])
 		piece.ledge = _surfaces.ledge
 		piece.go.y = 0.0
@@ -566,11 +570,11 @@ func _walk(dt: float) -> void:
 		act = Model.Act.LEAP if piece.go.y * down < -60.0 else Model.Act.FALL
 	_drive(act, dt)
 	_fuse -= dt * (1.0 if _footing else 0.3)
-	if tripped or _fuse < 0.0 and (_footing or clock > 2.5):
-		if not tripped:
+	if against or _fuse < 0.0 and (_footing or clock > 2.5):
+		if not against:
 			_shove = Vector2(signf(piece.go.x), 0)
 		piece.go *= 0.7
-		_collapse(0.4, 0.45)
+		_collapse(0.4, 0.45, against)
 
 
 # Punched: the whole body flies end over end, flailing, until it hits something.
@@ -606,7 +610,7 @@ func _hurtle(dt: float) -> void:
 	elif _fuse > 0.0:
 		return
 	piece.go *= 0.12
-	_collapse(1.0, 1.15)
+	_collapse(1.0, 1.15, out)
 
 
 func _drive(act: Model.Act, dt: float) -> void:
@@ -622,14 +626,14 @@ func _read() -> void:
 		_still[bone] = _driver.limb(bone)
 
 
-# It has noticed.
-func _collapse(wild: float, share: float) -> void:
+# It has noticed. "off" is the way a surface faces that it hit, or zero.
+func _collapse(wild: float, share: float, off := Vector2.ZERO) -> void:
 	var piece := _puppet
 	_figure.wreck()
 	_read()
 	if style == Style.PUNCH:
 		_unmask(piece)
-	bursts.append([piece.at, _shove, share])
+	bursts.append([piece.at, _shove, share, off])
 	_puppet = null
 	_driver.queue_free()
 	_driver = null
@@ -945,6 +949,11 @@ func drift(spout: Spout) -> Vector3:
 # Whether it's on the part that hasn't noticed yet.
 func pumping(spout: Spout) -> bool:
 	return _puppet != null and _of[spout.bone] == _puppet
+
+
+# A body that's flying off a fist, or null.
+func missile() -> Piece:
+	return _puppet if style == Style.PUNCH else null
 
 
 # Where the body came apart, or its chest if it didn't.

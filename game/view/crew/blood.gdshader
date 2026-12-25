@@ -33,6 +33,7 @@ uniform vec3 shade = vec3(0.66, 0.0, 0.22);
 uniform vec3 edge_ink = vec3(0.24, 0.0, 0.20);
 varying flat float line;
 varying flat float hue;
+varying flat float hewn;
 varying vec3 round;
 
 float roll(float dice, float k) {
@@ -58,14 +59,15 @@ float holds(float k, vec3 traits) {
 	return k < -0.5 || k > beads - 1.5 ? 0.0 : snap * share * mix(0.85, 1.15, roll(fract(traits.x), k + 17.0));
 }
 
-// A heavy front and a thin tail, or a splash with thin tips.
-float girth(float s, vec3 traits) {
-	return traits.y > 0.0 ? mix(0.18, 0.62, s) : mix(0.5, 0.12, s);
+// A heavy front and a thin tail, or a splash with thin tips. What's part of a jet (THICK in gore.gd)
+// is thick all the way.
+float girth(float s, vec3 traits, float wide) {
+	return traits.y > 0.0 ? mix(0.18, 0.62, s) : mix(0.5, mix(0.12, 0.36, smoothstep(12.0, 18.0, wide)), s);
 }
 
-float neck(float k, vec3 traits, float age) {
+float neck(float k, vec3 traits, float age, float wide) {
 	float whole = holds(k, traits);
-	return whole > 0.0 ? 0.95 * girth((k + 1.0) / beads, traits) * (1.0 - smoothstep(whole * 0.6, whole, age)) : 0.0;
+	return whole > 0.0 ? 0.95 * girth((k + 1.0) / beads, traits, wide) * (1.0 - smoothstep(whole * 0.6, whole, age)) : 0.0;
 }
 
 void vertex() {
@@ -102,9 +104,9 @@ void vertex() {
 		float s = (k + 0.5) / beads;
 		// All of a rope is smooth at first. The nearer its beads are to parting, the more they differ.
 		float bulge = k < 0.5 ? (traits.y > 0.0 ? 1.0 : 1.25) : mix(1.0, mix(0.6, 1.2, roll(dice, k)), smoothstep(0.0, held_for, age));
-		float thick = wide * (beads < 1.5 ? 0.5 : girth(s, traits) * bulge);
-		float front = wide * neck(k - 1.0, traits, age);
-		float back = wide * neck(k, traits, age);
+		float thick = wide * (beads < 1.5 ? 0.5 : girth(s, traits, wide) * bulge);
+		float front = wide * neck(k - 1.0, traits, age, wide);
+		float back = wide * neck(k, traits, age, wide);
 		// While its necks hold, a bead lies along the rope. Then it draws itself together.
 		float loose = beads < 1.5 ? 1.0 : smoothstep(0.0, 0.10, age - held_for);
 		// Past the top of its arc it falls back along the rope, so what was its tail goes first.
@@ -140,6 +142,7 @@ void vertex() {
 		vec3 off = out_from * wider + (wider > 0.05 ? normalize(out_from + up * lean) : up * sign(lean) * 1.4) * skin;
 		round = normalize(out_from + up * lean);
 		hue = fract(dice * 31.7);
+		hewn = step(9.0, wide);
 		vec3 world = (vec3(at.x + shift.x, -(at.y + shift.y), at.z) + off) / 32.0;
 		world = mix(CAMERA_POSITION_WORLD, world, traits.x >= 1.0 ? before : behind);
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
@@ -148,11 +151,15 @@ void vertex() {
 }
 
 void fragment() {
-	// Smooth where everything else is faceted, so that it looks wet.
-	float light = dot(normalize(round), normalize(vec3(0.50, 0.70, 0.51)));
+	vec3 sun = normalize(vec3(0.50, 0.70, 0.51));
+	float light = dot(normalize(round), sun);
 	float soft = fwidth(light) * 0.7 + 0.01;
-	vec3 tone = mix(shade, body * mix(0.84, 1.0, hue), smoothstep(-0.12 - soft, -0.12 + soft, light));
-	tone = mix(tone, lit, smoothstep(0.90 - soft, 0.90 + soft, light));
+	// Small ones are smooth, so that they look wet, and big ones are cut like everything else here.
+	vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	float flat_light = dot(face * sign(face.z), sun);
+	float dark = mix(smoothstep(-0.12 - soft, -0.12 + soft, light), step(0.05, flat_light), hewn);
+	float shine = mix(smoothstep(0.90 - soft, 0.90 + soft, light), step(0.78, flat_light), hewn);
+	vec3 tone = mix(mix(shade, body * mix(0.84, 1.0, hue), dark), lit, shine);
 	tone = mix(tone, edge_ink, line);
 	ALBEDO = OUTPUT_IS_SRGB ? tone : mix(tone / 12.92, pow((tone + 0.055) / 1.055, vec3(2.4)), step(0.04045, tone));
 }

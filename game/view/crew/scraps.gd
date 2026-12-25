@@ -209,15 +209,16 @@ static func _key(cut: Cutter, wide: float, narrow: float, low: float, high: floa
 # --- Spilling out ---------------------------------------------------------------------------------
 
 
-# "shot" is the way they were hit, and a share of 1 is a whole body's worth.
-func burst(player: int, at: Vector2, shot: Vector2, share: float, down: float) -> void:
+# "ways" is where the blood goes, and a share of 1 is a whole body's worth.
+func burst(player: int, at: Vector2, ways: Array, share: float, down: float) -> void:
 	for i: int in roundi(16.0 * share):
 		var kind: Kind = SORTS[player]
 		if kind == Kind.KEY and i % 6 == 5:
 			kind = Kind.SPRING
 		var one := _add(kind, at + Vector2(_dice.randf_range(-4, 4), _dice.randf_range(-4, 4)))
-		var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(80, 420) + shot * _dice.randf_range(60, 420)
-		one.go = Vector3(go.x, go.y - down * _dice.randf_range(180, 620), _dice.randf_range(-70, 70))
+		var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 240)
+		go += ways[i % ways.size()] * _dice.randf_range(200, 640)
+		one.go = Vector3(go.x, go.y - down * _dice.randf_range(140, 440), _dice.randf_range(-70, 70))
 		one.size = _dice.randf_range(0.9, 1.25)
 		one.axis = Vector3(_dice.randf_range(-1, 1), _dice.randf_range(-1, 1), _dice.randf_range(0.2, 1)).normalized()
 		one.rate = _dice.randf_range(9, 20) * (1.0 if _dice.randf() < 0.5 else -1.0)

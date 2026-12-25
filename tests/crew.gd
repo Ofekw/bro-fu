@@ -401,7 +401,7 @@ func _litter(who: int, problems: PackedStringArray) -> void:
 	dice.seed = 108 + who
 	var scraps := Scraps.new(swarm, dice)
 	var from := arena.spawns[who] - Vector2(0, 24)
-	scraps.burst(who, from, Vector2.RIGHT, 1.0, 1.0)
+	scraps.burst(who, from, [Vector2.RIGHT], 1.0, 1.0)
 	scraps.stare(from, 1.0)
 	var lost := ""
 	var landed := 0

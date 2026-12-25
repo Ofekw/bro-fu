@@ -56,6 +56,12 @@ const RUN := [[0.4, 0.5], [0.0, 0.5], [0.0, 0.5], [0.0, 1.0], [0.0, 0.5]]
 # In pixels: how far blood runs at most, and what stands for rock that goes on for longer than that.
 const LONGEST := 46.0
 const PLENTY := 1000.0
+# From this wide on, in pixels, blood is part of a jet: thick to the end of its tail (see
+# blood.gdshader), and it runs wherever it lands.
+const THICK := 15.0
+# A jet comes in waves, so that it pours before it breaks up. For each: when it leaves, how many ropes
+# side by side, how fast they are and how wide.
+const WAVES := [Vector4(0.0, 3, 1150, 26), Vector4(0.06, 2, 900, 21), Vector4(0.12, 2, 650, 17)]
 # In pixels: how near an open wound somebody gets splashed, and how far apart bloody feet leave
 # prints. And how much of a body can be splashed, and how many prints there are in one puddle.
 const SPLASH := 120.0
@@ -65,19 +71,34 @@ const PRINTS := 9
 # How many drops come down at most when a canyon has tipped over.
 const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
-const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.35, Wreck.Style.BEAM: 1.0}
+const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8}
+
+
+# A stream as thick as an arm: where it starts, which way it goes, how much it has of a whole body's
+# blood, how fast it is against an ordinary one, and how long after the wound opened it leaves.
+class Jet:
+	var at: Vector2
+	var way: Vector2
+	var share: float
+	var fast: float
+	var late: float
+
+	func _init(from: Vector2, along: Vector2, part: float, speed: float, wait := 0.0) -> void:
+		at = from
+		way = along
+		share = part
+		fast = speed
+		late = wait
 
 
 # A wound that has just opened. Writing a whole body's blood takes longer than one tick has, so it comes
-# out over three, all of it as if it had left in the first.
+# out over four, all of it as if it had left in the first.
 class Gush:
 	var at: Vector2
-	var shot: Vector2
 	var share: float
 	var born: float
 	var step := 0
-	# Where the boot came down, on a body that was stomped.
-	var under := Vector2.INF
+	var jets: Array[Jet] = []
 
 
 # Instances that fly by themselves once they're written, handed out again when they've finished.
@@ -85,6 +106,7 @@ class Pool:
 	var swarm: MultiMesh
 	var born := PackedFloat32Array()
 	var ends := PackedFloat32Array()
+	var _now := 0.0
 	var _from := 0
 	var _spill := 0
 
@@ -101,22 +123,24 @@ class Pool:
 	# Once a tick. Taking free ones from the front keeps the live ones together there, and those that
 	# have finished at the back cost nothing.
 	func tidy(now: float) -> void:
+		_now = now
 		_from = 0
 		var count := swarm.visible_instance_count
 		while count > 0 and ends[count - 1] <= now:
 			count -= 1
 		swarm.visible_instance_count = count
 
-	func take(now: float, life: float) -> int:
-		while _from < ends.size() and ends[_from] > now:
+	# For something that leaves at that moment, which may still be to come.
+	func take(leaves: float, life: float) -> int:
+		while _from < ends.size() and ends[_from] > minf(leaves, _now):
 			_from += 1
 		var slot := _from
 		if slot == ends.size():
 			# Full, so somebody has to go.
 			slot = _spill
 			_spill = (_spill + 1) % ends.size()
-		born[slot] = now
-		ends[slot] = now + life
+		born[slot] = leaves
+		ends[slot] = leaves + life
 		swarm.visible_instance_count = maxi(swarm.visible_instance_count, slot + 1)
 		return slot
 
@@ -325,11 +349,9 @@ func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int)
 			_undermine(at, value)
 		&"fall", &"crumble":
 			# A piece of rock has come loose and is no longer part of the ground.
-			var boulder: Variant = _series.get(&"boulder")
-			if boulder:
-				var box: Rect2 = boulder.box()
-				_change_sides()
-				_undermine(box.get_center(), box.size.length() * 0.5)
+			var box := _series.boulder.box()
+			_change_sides()
+			_undermine(box.get_center(), box.size.length() * 0.5)
 
 
 # A clean map.
@@ -408,7 +430,7 @@ func tick(dt: float, quiet := false) -> void:
 		var wreck := wrecks[i]
 		var alive := wreck.tick(dt)
 		for burst: Array in wreck.bursts:
-			_spray(wreck, burst[0], burst[1], burst[2], quiet)
+			_spray(wreck, burst[0], burst[1], burst[2], quiet, burst[3])
 		for slap: Array in wreck.slaps:
 			slapped.emit(slap[0], slap[1], slap[2])
 		_bleed(wreck, dt, quiet)
@@ -499,11 +521,9 @@ func _burst(left: Model.Remains, quiet: bool) -> void:
 		wrecks[0].queue_free()
 		wrecks.remove_at(0)
 	_spray(wreck, wreck.gash(), left.impact.normalized(), SHARES[wreck.style], quiet)
-	match wreck.style:
-		Wreck.Style.STOMP: _gushes[-1].under = wreck.root - Vector2(0, 5.0 * left.down)
-		Wreck.Style.BEAM:
-			# Out of the other side as well.
-			_spray(wreck, wreck.gash(), -left.impact.normalized(), SHARES[wreck.style], quiet)
+	if wreck.style == Wreck.Style.BEAM:
+		# Out of the other side as well.
+		_spray(wreck, wreck.gash(), -left.impact.normalized(), SHARES[wreck.style], quiet)
 
 
 # How a body goes: by what hit it, and by luck.
@@ -528,69 +548,129 @@ func _style(left: Model.Remains) -> Wreck.Style:
 	return Wreck.Style.HALVED if roll < luck + 0.2 else Wreck.Style.BURST
 
 
-# A wound opens. "shot" is the way it was hit, and a share of 1 is a whole body's worth.
-func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool) -> void:
+# A wound opens. "shot" is the way it was hit, and a share of 1 is a whole body's worth. "off" is the
+# way a surface faces that the body itself was thrown against, or zero.
+func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool, off := Vector2.ZERO) -> void:
 	var up := -surfaces.down
 	if quiet:
 		share *= 0.45
-	_scraps.burst(wreck.player, at, shot, share, surfaces.down)
+	if shot == Vector2.ZERO:
+		shot = Vector2(0, up)
+	if wreck.style == Wreck.Style.STOMP:
+		# Out from under the boots.
+		off = Vector2(0, up)
+		at = wreck.root + off * 8.0
+	var gush := Gush.new()
+	gush.at = at
+	gush.share = share
+	gush.born = _clock
+	if off:
+		_split(gush, at, off, shot, share * 0.75)
+	else:
+		# Out of the far side, the way the shot was going.
+		var behind := _behind(at, shot)
+		gush.jets.append(Jet.new(at + shot * 6.0, shot, share * (0.6 if behind else 1.0), 1.15 if wreck.style == Wreck.Style.PUNCH else 1.0))
+		if behind:
+			_split(gush, behind.at + behind.facing * 8.0, behind.facing, shot, share * 0.5, behind.after)
+	_gushes.append(gush)
+	_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
 	if wreck.face.is_finite():
 		_scraps.stare(wreck.face, surfaces.down)
 		wreck.face = Vector2.INF
 	if _series:
 		for body: Fighter in _series.fighters:
-			var near := 1.0 - surfaces.arena.delta(at, body.center()).length() / SPLASH
+			var there := surfaces.arena.delta(at, body.center())
+			# Whoever stands in the way of a jet gets most of it.
+			var reach := SPLASH * 0.6
+			for jet: Jet in gush.jets:
+				reach = maxf(reach, SPLASH * 1.5 * jet.way.dot(there.normalized()))
+			var near := 1.0 - there.length() / reach
 			if body.hp > 0 and near > 0.0:
 				Model.soaked[body.id] = minf(SOAKED, Model.soaked.get(body.id, 0.0) + SOAKED * near * share)
-	# A splash all round, which the air stops short: a few long tongues between many short ones.
-	var points := int(15 * share)
-	var first := _dice.randf() * TAU
-	for i: int in points:
-		var way := Vector2.from_angle(first + TAU * (i + _dice.randf_range(-0.42, 0.42)) / points)
-		var far := lerpf(0.22, 1.0, pow(_dice.randf(), 1.5)) * (0.75 + 0.5 * maxf(0.0, way.dot(shot)))
-		_rope(at + way * 4.0, way * 1500.0 * far, _dice.randf_range(8, 13) + (1.0 - far) * 6.0, 0.03, _dice.randf_range(0.18, 0.32), 8.0)
+	# Tongues round the root of each jet, which the air stops short, and a little that splashes back.
+	for i: int in roundi(6 * share):
+		var jet := gush.jets[i % gush.jets.size()]
+		var way := jet.way.rotated(_dice.randf_range(-0.25, 0.25))
+		_now = _clock + jet.late
+		_rope(jet.at, way * 1500.0 * jet.fast * _dice.randf_range(0.4, 1.0), _dice.randf_range(10, 15), 0.03, _dice.randf_range(0.16, 0.28), 8.0)
+	_now = _clock
+	for i: int in roundi(3 * share):
+		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7))
+		_rope(at + way * 4.0, way * 1500.0 * _dice.randf_range(0.18, 0.32), _dice.randf_range(9, 13), 0.03, _dice.randf_range(0.14, 0.22), 8.0)
 	# What comes at the camera. Not much, because it's in front of the living.
 	if not quiet:
 		for i: int in int(4 * share):
 			var way := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 330)
 			_drop(at, 8.0, Vector3(way.x, way.y + up * 90.0, _dice.randf_range(240, 640)), _wide(5.0, 11.0), _dice.randf_range(0.25, 0.45), 0.0, true)
-	var gush := Gush.new()
-	gush.at = at
-	gush.shot = shot
-	gush.share = share
-	gush.born = _clock
-	_gushes.append(gush)
+
+
+# What stops a jet right behind the body, or null.
+func _behind(at: Vector2, shot: Vector2) -> Surfaces.Landing:
+	var flight := Surfaces.Flight.new()
+	flight.from = at
+	flight.go = shot * 1200.0
+	surfaces.follow(flight, 0.04)
+	return flight.landing if flight.landing and flight.landing.facing else null
+
+
+# Blood that can't go on goes both ways along what stops it, a little off it, and most of it the way the
+# shot was going. It's slower up and down a wall than along a floor.
+static func _split(gush: Gush, at: Vector2, off: Vector2, shot: Vector2, share: float, late := 0.0) -> void:
+	for side: Vector2 in [off.orthogonal(), -off.orthogonal()]:
+		var lean := shot.dot(side)
+		gush.jets.append(Jet.new(at, (side + off * 0.12).normalized(), share * (1.0 + 0.5 * lean), (0.62 if off.x else 0.85) + 0.25 * lean, late))
 
 
 # The rest of what comes out of each new wound.
 func _gush() -> void:
 	var up := -surfaces.down
 	for gush: Gush in _gushes:
-		var at := gush.at
-		var shot := gush.shot
-		_now = gush.born
 		gush.step += 1
-		if gush.step > 1:
-			# The fountain.
-			for i: int in int(10 * gush.share):
-				_rope(at, Vector2(_dice.randf_range(-330, 330) + shot.x * 100.0, up * _dice.randf_range(280, 600)), _wide(4.0, 11.0), _dice.randf_range(0.05, 0.12))
-		elif gush.under.is_finite():
-			# Out from under the boot, both ways along the floor.
-			for i: int in int(14 * gush.share):
-				var side := 1.0 if i % 2 else -1.0
-				var go := Vector2(side * _dice.randf_range(300, 900), up * _dice.randf_range(20, 230))
-				_rope(gush.under + Vector2(side * 10.0, 0), go, _wide(4.5, 12.0), _dice.randf_range(0.04, 0.10))
-		else:
-			# The jet the shot drives out of the far side.
-			for i: int in int(12 * gush.share):
-				var go := shot.rotated(_dice.randf_range(-0.42, 0.42)) * _dice.randf_range(380, 900)
-				_rope(at + shot * 5.0, go + Vector2(0, up * 70.0), _wide(4.0, 12.0), _dice.randf_range(0.04, 0.10))
-		# And half of a mist of small ones.
-		for i: int in int(45 * gush.share):
-			var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(100, 1000) + shot * 300.0
-			_drop(at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(1.8, 5.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
+		for jet: Jet in gush.jets:
+			_now = gush.born + jet.late
+			if gush.step == 1:
+				_jet(jet)
+				continue
+			if gush.step == 2:
+				# Threads that get ahead of the jet.
+				for i: int in roundi(7 * jet.share):
+					var go := jet.way.rotated(_dice.randf_range(-0.35, 0.35)) * _dice.randf_range(700, 1500) * jet.fast
+					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10))
+			else:
+				# A plume, which leans the same way.
+				for i: int in roundi(9 * jet.share):
+					var go := jet.way * jet.fast * _dice.randf_range(100, 480)
+					_rope(gush.at, go + Vector2(_dice.randf_range(-80, 80), up * _dice.randf_range(200, 520)), _wide(5.0, 12.0), _dice.randf_range(0.05, 0.12))
+			# And half of a mist of small ones.
+			for i: int in int(45 * jet.share):
+				var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 260)
+				if i % 4:
+					go = jet.way.rotated(_dice.randf_range(-0.5, 0.5)) * _dice.randf_range(200, 1300) * jet.fast
+				_drop(jet.at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(1.8, 5.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
 	_now = _clock
-	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 2)
+	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 3)
+
+
+# The jet itself: thick ropes, ragged edges, and fat drops that get ahead of it.
+func _jet(jet: Jet) -> void:
+	var side := jet.way.orthogonal()
+	var lift := Vector2(0, -90.0 * surfaces.down)
+	var start := _now
+	var thick := minf(1.0, 0.6 + 0.4 * jet.share)
+	for wave: Vector4 in WAVES:
+		_now = start + wave.x
+		var count := maxi(1, roundi(wave.y * jet.share))
+		for i: int in count:
+			var aside := i - (count - 1) * 0.5
+			var go := jet.way.rotated(aside * 0.06 + _dice.randf_range(-0.03, 0.03)) * wave.z * jet.fast * _dice.randf_range(0.92, 1.06)
+			_rope(jet.at + side * aside * 5.0, go + lift, wave.w * thick * (1.0 - 0.16 * absf(aside)), 0.07)
+	_now = start
+	for i: int in roundi(4 * jet.share):
+		var aside := _dice.randf_range(0.10, 0.22) * (1.0 if i % 2 else -1.0)
+		_rope(jet.at, jet.way.rotated(aside) * _dice.randf_range(600, 950) * jet.fast + lift, _dice.randf_range(11, 15), _dice.randf_range(0.04, 0.08))
+	for i: int in roundi(7 * jet.share):
+		var go := jet.way.rotated(_dice.randf_range(-0.22, 0.22)) * _dice.randf_range(900, 1450) * jet.fast + lift
+		_fall(jet.at, Vector3(go.x, go.y, 0), _dice.randf_range(8, 14))
 
 
 # A string of blood. See blood.gdshader, which flies it. With no drag its beads come down and leave
@@ -613,7 +693,7 @@ func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, dr
 		flight.from = at
 		flight.go = (go * (1.0 - LAG * back)).rotated(LAG * 0.14 * sin(back * 5.0 + dice * 40.0))
 		flight.born = _now + back * delay
-		flight.wide = wide * (1.0 if bead == 0 else 0.72)
+		flight.wide = wide * (1.0 if bead == 0 else 0.87 if wide > THICK else 0.72)
 		_seek(flight)
 
 
@@ -628,6 +708,13 @@ func _wide(low: float, high: float) -> float:
 
 
 func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
+	var missile := wreck.missile()
+	if missile:
+		# Punched, so it leaves a ribbon behind it.
+		var rate := 14.0 if quiet else 30.0
+		for i: int in int(wreck.clock * rate) - int((wreck.clock - dt) * rate):
+			var go := Vector2(missile.go.x, missile.go.y) * _dice.randf_range(0.25, 0.55)
+			_rope(missile.at, go + Vector2(_dice.randf_range(-50, 50), _dice.randf_range(-50, 50)), _dice.randf_range(8, 14), _dice.randf_range(0.03, 0.06))
 	for thud: Array in wreck.thuds:
 		var at: Vector2 = thud[0]
 		var up: Vector2 = thud[1]
@@ -728,6 +815,14 @@ func _touch(flight: Surfaces.Flight) -> void:
 		_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pour * landing.after, 0), flight.wide)
 	else:
 		_splat(landing.at, landing.facing, landing.ledge, flight.wide * 1.15, flight.wide * 2.7)
+		if flight.wide >= THICK:
+			# More than can stay there: it spreads, and some of it bounces.
+			for side: float in [-11.0, 11.0]:
+				_splat(landing.at + landing.facing.orthogonal() * side, landing.facing, landing.ledge, flight.wide * 0.7, flight.wide * 2.0)
+			var along := Vector2(flight.go.x, flight.go.y + surfaces.pour * landing.after).slide(landing.facing)
+			for i: int in 3:
+				var go := along * _dice.randf_range(0.1, 0.6) + landing.facing.rotated(_dice.randf_range(-0.9, 0.9)) * _dice.randf_range(90, 300)
+				_drop(landing.at + landing.facing * 3.0, 0.0, Vector3(go.x, go.y, 0), _wide(3.5, 8.0), _dice.randf_range(0.2, 0.4))
 
 
 # Tells the graphics card when a drop will be gone.
@@ -903,17 +998,24 @@ static func _patch(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge) -> Vecto
 # Blood on a surface. Where there already is some, it spreads and runs further.
 func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, run: float) -> void:
 	var spot := at
+	wide = minf(wide, 24.0)
 	if ledge:
-		at.x = clampf(at.x, ledge.left + 2.0, ledge.right - 2.0)
+		var margin := minf(wide * 0.4, (ledge.right - ledge.left) * 0.5)
+		at.x = clampf(at.x, ledge.left + margin, ledge.right - margin)
 		spot = Vector2(at.x - ledge.panel.pos.x, 0.0 if facing.y < 0.0 else ledge.panel.depth)
 	elif not surfaces.backed(at, facing):
 		return
+	else:
+		# As much as there's room for before the next corner.
+		var side := facing.orthogonal() * 0.4
+		while wide > 10.0 and not (surfaces.backed(at + side * wide, facing) and surfaces.backed(at - side * wide, facing)):
+			wide *= 0.7
 	var key := _patch(at, facing, ledge)
 	var stain: Stain = _stains.get(key)
 	if stain:
 		stain.before = _ran(stain)
-		stain.wide = minf(stain.wide + wide * 0.4, 20.0)
-		stain.fat = minf(stain.fat + 0.4, 6.0)
+		stain.wide = maxf(stain.wide, minf(stain.wide + wide * 0.4, 20.0))
+		stain.fat = maxf(stain.fat, minf(stain.fat + 0.4, 8.0 if wide > THICK else 6.0))
 		stain.run = minf(stain.run + run * 0.45, stain.most)
 	else:
 		stain = Stain.new()
@@ -930,7 +1032,7 @@ func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, ru
 		stain.at = spot
 		stain.facing = facing
 		stain.wide = maxf(wide, 5.0)
-		stain.fat = 2.6 + minf(wide, 12.0) * 0.12
+		stain.fat = 2.6 + wide * 0.12
 		stain.room = _room(at, facing, ledge)
 		stain.most = minf(_channel(key, facing), stain.room)
 		stain.run = minf(run, stain.most)
