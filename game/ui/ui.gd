@@ -40,11 +40,12 @@ func _init() -> void:
 	Input.joy_connection_changed.connect(_count_pads.unbind(2))
 
 
-# Which button of a page in the canyon is at a point, as the key that presses it.
-static func key_at(point: Vector2, at: Controls.Page, inputs: Controls) -> Key:
+# Which button of a page in the canyon is at a point, as the key that presses it. "least" is how many
+# have to fight.
+static func key_at(point: Vector2, at: Controls.Page, inputs: Controls, least: int) -> Key:
 	match at:
 		Page.TITLE: return Menu.find(TITLE, point)
-		Page.FIGHTERS: return Menu.find(Fighters.buttons(inputs), point)
+		Page.FIGHTERS: return Menu.find(Fighters.buttons(inputs, least), point)
 	return Menu.find(Choose.buttons(at), point)
 
 
@@ -93,7 +94,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		_lobby.refresh(dt, settings.draft.still if settings else options.still, pull, stage.camera)
 
 
-# Tells the line-up who is in and who will be.
+# Tells the line-up who is in, and which computer players make up the number.
 func _seat() -> void:
 	var lineup := _lobby.lineup
 	lineup.order = controls.card_order()
@@ -102,7 +103,7 @@ func _seat() -> void:
 	for id: int in controls.lineup():
 		lineup.filled |= 1 << id
 	lineup.coming = 0
-	for id: int in Fighters.stand_ins(controls, mode, gold_for_two):
+	for id: int in Fighters.stand_ins(controls, Fighters.needed(mode, gold_for_two)):
 		lineup.coming |= 1 << id
 
 
@@ -132,7 +133,7 @@ func _setup() -> void:
 
 
 func _title() -> void:
-	var over := key_at(controls.pointer, page, controls)
+	var over := Menu.find(TITLE, controls.pointer)
 	Menu.plate(self, Icon.PLAY + " PLAY", Menu.MAIN, 46, true, over == KEY_ENTER, Menu.warmth(time, options.still))
 	Menu.caps(self, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.PROMPT)
 	# Once someone holds a seat, a game against one computer player is no longer on offer.

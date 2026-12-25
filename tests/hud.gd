@@ -921,8 +921,8 @@ func _line_up() -> void:
 		_key(KEY_ENTER)
 	var inputs: Controls = game.controls
 	var place := func(slot: int) -> void: _click(Vector2(Lineup.PLACES[slot], 300))
-	var press := func(key: Key) -> void: _click(Fighters.buttons(inputs)[key].get_center())
-	var leave := func(slot: int) -> void: _click(Fighters.chips(inputs, slot)[0].box.get_center())
+	var press := func(key: Key) -> void: _click(Fighters.buttons(inputs, 2)[key].get_center())
+	var leave := func(slot: int) -> void: _click(Fighters.chips(inputs, 2, slot)[0].box.get_center())
 	place.call(2)
 	_seated([-4, -4, -2, -4], "a click on the third stone")
 	_ticks(100)
@@ -935,21 +935,27 @@ func _line_up() -> void:
 			for x: int in range(int(middle) - 50, int(middle) + 50, 2):
 				var color := image.get_pixel(x, y)
 				violet += int(color.h > 0.66 and color.h < 0.79 and color.s > 0.5 and color.v > 0.4)
-		if (violet > 1500) != (slot != 2):
-			_fail("The shape on stone %d must be %s: %d of 3000 samples are violet" % [slot + 1, "gone" if slot == 2 else "there", violet])
-	press.call(KEY_D) # The fourth stone was next, so this is the first.
+		# On the fourth stone stands the computer player who makes it a fight.
+		if (violet > 1500) != (slot < 2):
+			_fail("The shape on stone %d must be %s: %d of 3000 samples are violet" % [slot + 1, "there" if slot < 2 else "gone", violet])
+	_key(KEY_C)
+	_seated([-4, -4, -2, -3], "C on the computer player who was there already")
+	place.call(3)
+	_key(KEY_C)
+	press.call(KEY_D) # From the fourth stone, this is the first.
 	press.call(KEY_C)
-	_seated([-3, -4, -2, -4], "one step on and + CPU")
+	_seated([-3, -4, -2, -3], "one step on and + CPU, which keeps the one on the fourth stone")
 	place.call(0)
 	press.call(KEY_C)
-	_seated([-4, -4, -2, -4], "- CPU")
-	press.call(KEY_C)
-	place.call(0)
+	_seated([-4, -4, -2, -3], "- CPU")
 	_pad(5, JOY_BUTTON_A)
-	_seated([5, -4, -2, -4], "a gamepad's button on the chosen computer player")
+	place.call(3)
+	_pad(6, JOY_BUTTON_A)
+	_seated([5, -4, -2, 6], "a gamepad's button on the open first stone, and another's on the computer player")
 	leave.call(0)
+	leave.call(3)
 	leave.call(2)
-	_seated([-4, -4, -4, -4], "LEAVE for both")
+	_seated([-4, -4, -4, -4], "LEAVE for all three")
 	press.call(KEY_ENTER)
 	_seated([-4, -4, -2, -3], "NEXT with nobody in")
 	if game.page != Controls.Page.MODIFIERS:
@@ -960,7 +966,13 @@ func _line_up() -> void:
 	leave.call(1) # With four in, the third seat stands second.
 	place.call(0)
 	press.call(KEY_F)
-	_seated([-2, -3, -4, -3], "LEAVE and TAKE")
+	_seated([-2, -3, -4, -3], "LEAVE, and JOIN on a computer player")
+	press.call(KEY_T)
+	for pad: int in [5, 6, 7]:
+		_pad(pad, JOY_BUTTON_A)
+	_seated([-2, 5, 6, 7], "three gamepads in a row at a full table")
+	for slot: int in [3, 2]:
+		leave.call(slot)
 	var before: Series.Mode = game.rules.mode
 	press.call(KEY_TAB)
 	if game.rules.mode == before:
@@ -976,7 +988,8 @@ func _seated(expected: Array, after: String) -> void:
 		_fail("After %s the seats must hold %s, not %s" % [after, expected, found])
 
 
-# The page marks the seats that NEXT will fill with computer players, so NEXT has to fill just those.
+# The page shows which computer players make up the number, so NEXT has to add just those. They don't move
+# while someone looks around.
 func _stand_ins() -> void:
 	_fresh_3d()
 	var inputs: Controls = game.controls
@@ -986,22 +999,25 @@ func _stand_ins() -> void:
 			var sources: Array[int] = []
 			for i: int in 4:
 				sources.append([Controls.EMPTY, Controls.CPU, Controls.WASD, 30 + i][table >> i * 2 & 3])
-			if sources.count(Controls.WASD) > 1 or sources.max() == Controls.CPU or sources.max() == Controls.EMPTY:
+			if sources.count(Controls.WASD) > 1 or (sources.max() <= Controls.CPU and sources.count(Controls.CPU) < 2):
 				continue
+			var shown: Array[int] = []
 			for cursor: int in 4:
 				for i: int in 4:
 					inputs.seats[i].assign(sources[i])
 				inputs.cursor = cursor
-				var promised := Fighters.stand_ins(inputs, mode, game.gold_for_two)
+				var promised := Fighters.stand_ins(inputs, Fighters.needed(mode, game.gold_for_two))
 				promised.sort()
+				if cursor == 0:
+					shown = promised
 				game.page = Controls.Page.FIGHTERS
 				_key(KEY_ENTER)
 				var filled: Array[int] = []
 				for i: int in 4:
 					if sources[i] == Controls.EMPTY and inputs.seats[i].source == Controls.CPU:
 						filled.append(i)
-				if filled != promised:
-					_fail("Mode %d, seats %s, seat %d chosen: the page promised %s and NEXT filled %s" % [mode, sources, cursor, promised, filled])
+				if filled != promised or promised != shown:
+					_fail("Mode %d, seats %s, seat %d chosen: the page promised %s, or %s with the first chosen, and NEXT filled %s" % [mode, sources, cursor, promised, shown, filled])
 					return
 
 

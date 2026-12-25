@@ -1,13 +1,14 @@
 extends Node3D
-## Whoever is going to fight, in the canyon: a low stone for each of four, the violet shape of who
-## could join on an open one, a carved "VS" between those who will fight, and a moon and a sun
-## behind the two sides of a 2v2.
+## Everyone who is going to fight, in the canyon: a low stone for each of four, the violet shape of
+## who could join on an open one, and a carved "VS" between those who will fight. In a 2v2 the moon
+## and the sun rise behind the two teams, with their names.
 
 const Canyon = preload("res://game/ui/canyon.gd")
 const Carve = preload("res://game/ui/carve.gd")
 const Cast = preload("res://game/ui/cast.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const Ink = preload("res://game/ink.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
@@ -27,11 +28,22 @@ const SIGNS := [[330.0, 2.06], [640.0, 2.06], [950.0, 2.06], [640.0, 3.3]]
 const TEAMS := [Vector2(330, 150), Vector2(950, 150)]
 const EMBLEM := 300.0
 const BEHIND := 4.0
+# The team's name on each: the pixels its middle is at, how many pixels tall, and how many units it
+# stands out, which has to be more than the rock behind it bulges.
+const NAMES := [Vector2(290, 62), Vector2(990, 62)]
+const NAME := 42.0
+const PROUD := 1.3
+# What the words are carved from, from the top down in shares of their height. The names are bright
+# enough for the orange sun behind one of them.
+const STRATA := [[0.26, Look.CREAM], [0.26, Look.BUTTER], [0.28, Look.ORANGE], [0.5, Look.MAGENTA]]
+const CHALK := [[0.62, Look.CLOUD], [0.5, Look.CREAM]]
 # How long the first waits for whatever stood here before, and each after it for its neighbour.
 const WAIT := 0.2
 const APART := 0.05
-# How long someone who joins celebrates, and how long a shape takes to appear.
+# How long someone who joins celebrates, how long a computer player waits so that they land first,
+# and how long a shape takes to appear.
 const CHEER := 1.1
+const LATER := 0.35
 const POP := 0.16
 const EVERYONE := 15
 
@@ -61,8 +73,8 @@ class Riser extends RefCounted:
 
 
 # The interface sets these before every refresh: canyon and cast once, then whether the page is up,
-# the seat at each place, a bit for each seat taken, one for each that going on will fill, and the
-# chosen seat.
+# the seat at each place, a bit for each seat taken, one for each that a computer player will take
+# when the page goes on, and the chosen seat.
 var canyon: Canyon
 var cast: Cast
 var up := false
@@ -77,6 +89,7 @@ var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _stood: Array[int] = [-1, -1, -1, -1]
 var _posed: Array[int] = [-1, -1, -1, -1]
 var _glad: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _held: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _landed := 0
 var _known := 0
 var _signs: Array[Riser] = []
@@ -90,7 +103,7 @@ func chores() -> Array[Callable]:
 	var list: Array[Callable] = []
 	for i: int in 4:
 		list.append_array([_stone.bind(i), _blank.bind(i), _versus.bind(i)])
-	list.append_array([_emblem.bind(0), _emblem.bind(1)])
+	list.append_array([_emblem.bind(0), _emblem.bind(1), _name.bind(0), _name.bind(1)])
 	return list
 
 
@@ -137,17 +150,21 @@ func tick(dt: float, still: bool) -> void:
 	_shapes(dt, still)
 
 
-# Everyone who is in stands on their stone. Who has just joined celebrates once they land.
+# Everyone who is going to fight stands on their stone. Who has just joined celebrates once they land.
 func _stand(dt: float, still: bool) -> void:
 	for slot: int in 4:
 		var id: int = order[slot]
 		var bit := 1 << id
-		if not filled & bit:
+		if not (filled | coming) & bit:
 			_landed &= ~bit
 			_glad[id] = 0.0
+			_held[id] = 0.0
 			continue
-		if not _known & bit:
+		if filled & bit and not _known & bit:
 			_glad[id] = CHEER
+		_held[id] += dt
+		if not filled & bit and _held[id] < LATER and not still:
+			continue
 		var stone := stones[slot]
 		var glad := _glad[id] > 0.0 and _landed & bit != 0 and not still
 		cast.ask(id, 1000 + slot, stone.top(), TALL, Act.WIN if glad else Act.IDLE, _side(slot, still))
@@ -167,7 +184,7 @@ func _side(slot: int, still: bool) -> float:
 	var left := false
 	var right := false
 	for other: int in 4:
-		if other != slot and filled & (1 << int(order[other])):
+		if other != slot and (filled | coming) & (1 << int(order[other])):
 			left = left or other < slot
 			right = right or other > slot
 	if filled == EVERYONE or left == right:
@@ -197,7 +214,7 @@ func _shapes(dt: float, still: bool) -> void:
 	for slot: int in 4:
 		var id: int = order[slot]
 		var bit := 1 << id
-		var open := not filled & bit
+		var open := not (filled | coming) & bit
 		var stone := stones[slot]
 		var blank := _blanks[id]
 		if _stood[id] != slot:
@@ -243,24 +260,37 @@ func _blank(i: int) -> void:
 func _versus(i: int) -> void:
 	var tall: float = SIGNS[i][1]
 	var middle: float = SIGNS[i][0]
-	var unit := tall / 100.0
-	var pens := Letters.layout("VS", 4.0)
 	var riser := Riser.new()
-	for k: int in 2:
-		var glyph := Letters.glyph("VS"[k])
-		var cut := Carve.new(360 + i * 2 + k)
-		cut.layers = [[0.26 * tall, Look.CREAM], [0.26 * tall, Look.BUTTER], [0.28 * tall, Look.ORANGE], [0.5 * tall, Look.MAGENTA]]
-		cut.top = tall
-		cut.sway = 0.08
-		cut.letter(glyph, Vector3.ZERO, tall, tall * 0.42, 3.6, 8.0)
-		var at := Vector3((pens[k] - pens[-1] * 0.5) * unit, 0, 0)
-		canyon.add(cut.mesh(), at, canyon.rock, riser.node)
-		canyon.add(Canyon.edge(glyph.pieces[0], unit, 5.0, Look.INK), at - Vector3(0, 0, 0.1), canyon.rock, riser.node)
+	_word("VS", tall, Vector3.ZERO, STRATA, 360 + i * 2, riser.node)
 	riser.stands = Vector3((middle - Canyon.ORIGIN.x) / Stage.UNIT, -0.1, 0.9)
 	riser.deep = tall + 0.6
 	riser.node.visible = false
 	add_child(riser.node)
 	_signs.append(riser)
+
+
+# A word carved from the rock. "at" is the middle of its foot, and "key" makes it one of a kind.
+func _word(word: String, tall: float, at: Vector3, layers: Array, key: int, to: Node3D) -> void:
+	var unit := tall / 100.0
+	var pens := Letters.layout(word, 4.0)
+	for k: int in word.length():
+		var glyph := Letters.glyph(word[k])
+		var cut := Carve.new(key + k)
+		cut.layers = layers.map(func(layer: Array) -> Array: return [layer[0] * tall, layer[1]])
+		cut.top = tall
+		cut.sway = 0.08
+		cut.letter(glyph, Vector3.ZERO, tall, tall * 0.42, 3.6, 8.0)
+		var corner := at + Vector3((pens[k] - pens[-1] * 0.5) * unit, 0, 0)
+		canyon.add(cut.mesh(), corner, canyon.rock, to)
+		canyon.add(Canyon.edge(glyph.pieces[0], unit, 5.0, Look.INK), corner - Vector3(0, 0, 0.1), canyon.rock, to)
+
+
+# The name stands out from the moon or the sun, and moves along with it.
+func _name(team: int) -> void:
+	var size := Stage.UNIT * Canyon.AWAY / (Canyon.AWAY + BEHIND - PROUD)
+	var spot := Canyon.behind(NAMES[team], Canyon.AWAY + BEHIND - PROUD) - _emblems[team].stands
+	var tall := NAME / size
+	_word(Ink.TEAM[team], tall, spot - Vector3(0, tall * 0.5, 0), CHALK, 390 + team * 5, _emblems[team].node)
 
 
 func _emblem(team: int) -> void:

@@ -137,6 +137,12 @@ func _input(event: InputEvent) -> void:
 		return
 	var cue: Controls.Cue
 	var menu := not series or paused or series.phase == Series.Phase.DONE
+	var seating := stage != null and not series and page == Page.FIGHTERS and event.is_pressed()
+	var stand_ins: Array[int] = []
+	if seating:
+		stand_ins = Ui.Fighters.stand_ins(controls, _needed())
+	var chosen := controls.cursor
+	var people := controls.humans().size()
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		controls.pointer = event.position
 		cue = _menu_click(event.position)
@@ -147,6 +153,10 @@ func _input(event: InputEvent) -> void:
 		cue = controls.feed(event, false, paused)
 	if _layouts_moved:
 		_save_moved_layouts()
+	if seating and cue == Controls.Cue.JOIN:
+		if controls.humans().size() == people and chosen not in stand_ins:
+			_fill(stand_ins) # The new computer player comes on top of those already standing there.
+		_choose_next()
 	if cue == Controls.Cue.SOLO and not controls.lineup().is_empty():
 		return
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
@@ -188,11 +198,9 @@ func _input(event: InputEvent) -> void:
 			_save_setup()
 		Controls.Cue.START, Controls.Cue.SOLO:
 			if not series and (page == Page.FIGHTERS or cue == Controls.Cue.SOLO):
-				if controls.lineup().size() < 2:
+				if controls.humans().is_empty() and controls.lineup().size() < 2:
 					controls.complete_duel(device)
-				for seat: Controls.Seat in controls.seats:
-					if seat.source == Controls.EMPTY and _needs_third(mode):
-						seat.assign(Controls.CPU)
+				_fill(Ui.Fighters.stand_ins(controls, _needed()))
 			if not series and page != Page.MODIFIERS and cue != Controls.Cue.SOLO:
 				page = (page + 1) as Page
 				notice_time = 0.0
@@ -304,7 +312,7 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 
 # A click on a page that stands in the canyon.
 func _canyon_click(point: Vector2) -> Controls.Cue:
-	var button := Ui.key_at(point, page, controls)
+	var button := Ui.key_at(point, page, controls, _needed())
 	match button:
 		KEY_NONE: return _canyon_choice(point)
 		KEY_ENTER: return Controls.Cue.START
@@ -318,7 +326,7 @@ func _canyon_click(point: Vector2) -> Controls.Cue:
 # A click on one of a page's choices, or on the button of a player who leaves.
 func _canyon_choice(point: Vector2) -> Controls.Cue:
 	if page == Page.FIGHTERS:
-		var leaver := Ui.Fighters.leaver(point, controls)
+		var leaver := Ui.Fighters.leaver(point, controls, _needed())
 		if leaver >= 0:
 			controls.cursor = leaver
 			controls.seats[leaver].assign(Controls.EMPTY)
@@ -346,6 +354,28 @@ func _choose(i: int) -> Controls.Cue:
 
 func _needs_third(kind: Series.Mode) -> bool:
 	return kind == Series.Mode.PAY and controls.lineup().size() == 2 and not gold_for_two
+
+
+# How many have to fight in this mode.
+func _needed() -> int:
+	return Ui.Fighters.needed(mode, gold_for_two)
+
+
+# Puts a computer player in each of these seats that is still open.
+func _fill(ids: Array[int]) -> void:
+	for id: int in ids:
+		if controls.seats[id].source == Controls.EMPTY:
+			controls.seats[id].assign(Controls.CPU)
+
+
+# Moves on to the seat for whoever joins next: an open one, or a computer player's when all are taken.
+func _choose_next() -> void:
+	for wanted: int in [Controls.EMPTY, Controls.CPU]:
+		for offset: int in 4:
+			var id := (controls.cursor + offset) % 4
+			if controls.seats[id].source == wanted:
+				controls.cursor = id
+				return
 
 
 func _save_setup() -> void:
