@@ -267,13 +267,15 @@ function rollRound(random) {
   return swing(stone, t => Math.sin(TAU * 0.72 * t - 1.3));
 }
 
-/** It drops into its socket, and the dust comes down. */
+/** It drops into its socket, rocks twice and sits, and what it shook loose comes down. */
 function rollHome(random) {
   const out = pair(0.9);
   place(out, drive(ring(0.7, [[54, 0.12, 1.2], [88, 0.1, 1], [141, 0.09, 0.8], [226, 0.07, 0.65], [367, 0.05, 0.5], [598, 0.03, 0.4]]), 2.2, 0.2), 0, 1.15);
-  place(out, crack(random, { low: 300, high: 3200, tau: 0.01 }), 0, 1.1);
-  place(out, snaps(random, { count: 16, spread: 0.3, low: 500, high: 2400, dry: 0.003 }), 0.02, 0.8);
-  return outdoors(out, random, { gain: 0.18, near: 0.09, slaps: 5, bright: 1700, wash: 0.5, seconds: 0.9 });
+  place(out, crack(random, { low: 700, high: 6500, tau: 0.012 }), 0, 3.4);
+  place(out, clunk(random, 640, { tau: 0.02, bright: 0.9 }), 0.095, 1.3, -0.3);
+  place(out, clunk(random, 960, { tau: 0.014, bright: 0.9 }), 0.16, 0.9, 0.3);
+  place(out, snaps(random, { count: 34, spread: 0.5, low: 1100, high: 6500, dry: 0.005 }), 0.02, 2.6);
+  return outdoors(out, random, { gain: 0.24, near: 0.09, slaps: 5, bright: 3000, wash: 0.5, seconds: 0.9 });
 }
 
 /**
