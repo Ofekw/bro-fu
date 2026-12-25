@@ -94,11 +94,12 @@ func _ready() -> void:
 			stage.night_choice = stage_night
 			stage.blood_3d = blood_3d or _asked_for("blood=3d")
 			stage.solid = rock_3d and not _asked_for("rock=flat")
-			add_child(stage)
-			field = stage.overlay
+			# The menus stand in the stage, so they join it before it gets everything ready to draw.
 			var ui := Ui.new()
 			ui.stage = stage
 			hud = ui
+			add_child(stage)
+			field = stage.overlay
 		else:
 			field = Field.new()
 			add_child(field)

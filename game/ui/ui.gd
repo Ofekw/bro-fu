@@ -1,12 +1,12 @@
 extends "res://game/hud.gd"
 ## The interface over the 3D view. The title and the match are new. The other pages still draw the old way.
 
+const Lobby = preload("res://game/ui/lobby.gd")
 const Look = preload("res://game/view/look.gd")
 const MatchHud = preload("res://game/ui/match_hud.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Stage = preload("res://game/view/stage.gd")
-const Title = preload("res://game/ui/title.gd")
 
 # The title's buttons, by the key that presses each.
 const TITLE := {
@@ -17,8 +17,13 @@ const TITLE := {
 # Where the key caps under the title's buttons start.
 const CAPS := 660.0
 
-var stage: Stage
-var _title_scene: Title
+# Set this before the stage enters the tree. The stage then draws the menus' materials once
+# behind the scenes, and no page has to stop for them later.
+var stage: Stage:
+	set(value):
+		stage = value
+		stage.foyer.add_child(_lobby)
+var _lobby := Lobby.new()
 var _match := MatchHud.new()
 var _on_pad := false
 
@@ -51,19 +56,14 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	if guide or settings:
 		_match.visible = false
 	var showing := page == Page.TITLE and not game
-	if showing and not _title_scene:
-		_title_scene = Title.new()
-		stage.foyer.add_child(_title_scene)
-	if _title_scene:
-		_title_scene.visible = showing
-	# The title brings its own canyon.
+	_lobby.visible = showing
+	# The lobby brings its own canyon.
 	stage.backdrop.visible = not showing
 	if showing:
 		var pull := Vector2.ZERO
 		if controls.pointer.is_finite():
 			pull = (controls.pointer / (Stage.SCREEN * 0.5) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
-		_title_scene.tick(dt, settings.draft.still if settings else options.still, pull)
-		_title_scene.frame(stage.camera)
+		_lobby.refresh(dt, settings.draft.still if settings else options.still, pull, stage.camera)
 
 
 # The match has its own layers for these.
