@@ -55,7 +55,7 @@ The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game c
 
 **Wide** (default) is 1,152 x 640 world pixels, with room for four. **Compact** is 768 x 432 and draws fighters half as big again. Both keep the whole map on screen. **Dynamic Camera** does nothing for now: the camera that follows the fight is being rebuilt for the new maps.
 
-**Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off, and leave Prize Shield off, for a caches-only match.
+**Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Heads Up**, off by default, warns everyone one second before a world prize hits, and again before it wears off. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off, and leave Prize Shield off, for a caches-only match.
 
 The row of fighters under a violet gong means the prize changes the world for everyone. The violet dial beside the world symbol counts down the remaining seconds. **Low Gravity** (up arrows) gives extra hang time. **High Gravity** (down arrows) pulls harder; use both jumps. **Flip World** (upside-down fighter on the gong, opposing arrows on the HUD) pulls you up onto ceilings and the undersides of ledges, and you jump down, but the mouse and right stick still point where you aim. **Tailwind** (right arrows) speeds up running by 30%. **Heat Haze** (hourglass) halves shot travel speed, not firing recovery. Only one world can run at a time; the special doesn't recharge until the rule expires.
 

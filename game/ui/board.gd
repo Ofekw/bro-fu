@@ -69,6 +69,10 @@ var _wide := 0.0
 # How plainly it shows a world effect, and the last one there was.
 var _ring := 0.0
 var _effect := Rules.World.NORMAL
+# 1 as an effect hits, then back to 0, for the jolt that gives its ring.
+var _struck := 0.0
+# Set once the running effect has said it's about to wear off.
+var _ending := false
 # 1 while the sides keep their scores folded away.
 var _fold := 0.0
 var _blackout := false
@@ -85,6 +89,7 @@ func show_match(game: Series) -> void:
 	_idle = 1.0
 	_wide = 0.0
 	_ring = 0.0
+	_struck = 0.0
 	_fold = 0.0
 	if series:
 		_shown.assign(series.scores)
@@ -94,6 +99,7 @@ func show_match(game: Series) -> void:
 func open_map() -> void:
 	_before.assign(series.scores)
 	_blackout = false
+	_ending = false
 	_hold = 0.0
 	_wide = maxf(_wide, _room(false))
 	var ready := series.queue_opens_at()
@@ -114,8 +120,19 @@ func hear(kind: StringName, value: int) -> void:
 			say("GO!", 0.42, Look.GLOW)
 		&"warning":
 			say("LAST STAND", 1.0)
-		&"world":
+		&"omen":
+			_ending = not value
 			if value:
+				say(Rules.WORLD_NAMES[value], Series.HEADS_UP + 0.5)
+			else:
+				# One that moves the world says so before it moves back: FLIP WORLD ends with FLIP BACK.
+				var words: String = Rules.WORLD_NAMES[series.arena.world]
+				if words.ends_with(" WORLD"):
+					say(words.trim_suffix("WORLD") + "BACK", Series.HEADS_UP + 0.5)
+		&"world":
+			_ending = false
+			if value:
+				_struck = 1.0
 				say(Rules.WORLD_NAMES[value], NAMED)
 		&"result":
 			if series.mode == Series.Mode.LAST and series.round_winner < 0:
@@ -132,6 +149,12 @@ func say(words: String, hold: float, tone := Color.TRANSPARENT) -> void:
 		_said = 0.0
 
 
+# Where the ring for a world effect is on screen.
+func ring_at() -> Vector2:
+	var plate := -_span() * 0.5 + (_side_width() + SEAM if series.sides.size() == 2 else 0.0)
+	return position + Vector2(plate + RING + 11.0, 0) * scale
+
+
 # The board's own space on screen, for telling whether it hides anything.
 func area() -> Rect2:
 	var size := Vector2(_span(), TALL + (0.0 if series.mode == Series.Mode.LAST else 12.0)) * SMALL
@@ -140,6 +163,7 @@ func area() -> Rect2:
 
 func tick(dt: float) -> void:
 	time += dt
+	_struck = 0.0 if still else maxf(0.0, _struck - dt / POP)
 	var result := series.phase == Series.Phase.RESULT and series.clock >= Series.RESULT_GUARD
 	var goal := 1.0 if result else 0.0
 	focus = goal if still else move_toward(focus, goal, dt / 0.2)
@@ -173,9 +197,10 @@ func _talk(dt: float) -> void:
 	_hold -= dt
 	# Nothing talks over the last seconds of a map.
 	var speaking := _hold > 0.0 and not (series.timed and _hurry())
-	if series.arena.world:
-		_effect = series.arena.world
-	_ring = move_toward(_ring, 1.0 if series.arena.world else 0.0, dt / SWAP)
+	var world := _world_shown()
+	if world:
+		_effect = world
+	_ring = move_toward(_ring, 1.0 if world else 0.0, dt / SWAP)
 	# The plate opens before the words come, and they leave before it closes.
 	var goal := _room(speaking)
 	if speaking or _said == 0.0:
@@ -188,7 +213,7 @@ func _talk(dt: float) -> void:
 
 # How wide the middle plate should be. In front of three sides it's away while it has nothing to say.
 func _room(speaking: bool) -> float:
-	var ring := RING_ROOM if series.arena.world else 0.0
+	var ring := RING_ROOM if _world_shown() else 0.0
 	if speaking:
 		return _length + PAD * 2.0 + ring
 	if series.timed:
@@ -201,12 +226,12 @@ func _room(speaking: bool) -> float:
 # Everything the picture shows. Cutting its shapes is slow, so it's only drawn again when one of these changes.
 func _facts() -> Array:
 	var beat := 0.0
-	if focus > 0.0 or _pop.max() > 0.0:
+	if focus > 0.0 or _pop.max() > 0.0 or _struck > 0.0:
 		beat = time
-	elif _hurry() or (series.mode == Series.Mode.LAST and _shown.max() == Series.TO_WIN - 1):
+	elif _hurry() or _fading() or (series.mode == Series.Mode.LAST and _shown.max() == Series.TO_WIN - 1):
 		beat = snappedf(time, 1.0 / 30.0)
 	var facts := [beat, series.phase, series.round_winner, series.map, _clock(), _shown.duplicate(),
-		series.arena.world, snappedf(series.arena.world_left / series.rules.duration, 0.01),
+		_world_shown(), _coming(), snappedf(_share(), 0.01),
 		_words, snappedf(_wide, 0.1), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01), snappedf(_fold, 0.01)]
 	for body: Fighter in series.fighters:
 		facts.append(-1.0 if body.hp > 0 else snappedf(_back(body), 0.03))
@@ -348,12 +373,34 @@ func _core(sheet: Pen.Sheet, x: float) -> void:
 		sheet.type(Icon.CROWN, Vector2(x, -9.5), 19.0, Color(Look.BUTTER, _idle * (1.0 - _ring)), Type.MID)
 
 
-# A world effect's icon, in a ring that runs out with it.
+# A world effect's icon in its ring. It lights up as the effect hits, and blinks before it wears off.
 func _world(sheet: Pen.Sheet, at: Vector2) -> void:
 	var tint := Look.PAPER if _hurry() else Look.NEON_PINK
-	sheet.arc(at, RING, 3.0, 1.0, Color(tint, 0.25 * _ring))
-	sheet.arc(at, RING, 3.0, clampf(series.arena.world_left / series.rules.duration, 0.0, 1.0), Color(tint, _ring))
-	sheet.type(Icon.world(_effect), at - Vector2(0, 7.5), 15.0, Color(Look.PAPER, _ring), Type.MID)
+	var seen := _ring
+	if _fading() and not still:
+		seen *= 0.65 + 0.35 * cos(series.arena.world_left * TAU * 4.0)
+	var reach := RING * (1.0 + 0.5 * _struck * _struck)
+	sheet.arc(at, reach, 3.0, 1.0, Color(tint, 0.25 * seen))
+	sheet.arc(at, reach, 3.0, _share(), Color(tint, seen))
+	sheet.type(Icon.world(_effect), at - Vector2(0, 7.5), 15.0, Color(tint if _coming() else Look.PAPER, seen), Type.MID)
+
+
+# How full that ring is. It fills until the effect hits, then runs out with it.
+func _share() -> float:
+	return clampf(1.0 - series.coming_in / Series.HEADS_UP if _coming() else series.arena.world_left / series.rules.duration, 0.0, 1.0)
+
+
+func _world_shown() -> Rules.World:
+	return series.coming if _coming() else series.arena.world
+
+
+# Whether a world prize is on its way. One that the end of the map cuts short never hits.
+func _coming() -> bool:
+	return series.coming != Rules.World.NORMAL and series.phase == Series.Phase.PLAY
+
+
+func _fading() -> bool:
+	return _ending and series.phase == Series.Phase.PLAY
 
 
 # One bar per map in the match, lit up to this one.

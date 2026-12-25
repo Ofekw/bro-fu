@@ -45,6 +45,9 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 	board.covering = series.fighters.any(func(body: Fighter) -> bool:
 		return body.hp > 0 and area.has_point(marks.pin(body.center())))
 	board.tick(dt)
+	marks.ring = board.ring_at()
+	# Nothing covers the markers during a fight. Between maps the board comes down in front of them.
+	move_child(marks, int(board.focus == 0.0))
 
 
 func _hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:

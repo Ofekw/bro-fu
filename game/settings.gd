@@ -19,7 +19,7 @@ const VALUE_X := 490
 const NEXT_X := 551
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds", &"dynamic_camera"],
-	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration"],
+	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up"],
 	Page.ROOFS: [&"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"still"],
 }
 const LABELS := {
@@ -39,6 +39,7 @@ const LABELS := {
 	&"shield": ["PRIZE SHIELD", "One shield per map, on the first suit or on its own."],
 	&"first": ["FIRST SPECIAL", "Mix leads with a suit or a world. Only enabled items appear."],
 	&"duration": ["WORLD DURATION", "One rule changes for everyone. The HUD counts down its duration."],
+	&"heads_up": ["HEADS UP", "World prizes give a second's warning before they hit and wear off."],
 	&"lifts": ["MOVING LEDGES", "Ride the lift between the low ground and the high ledges."],
 	&"glass": ["CRACKING GLASS", "These temporary shortcuts crack underfoot, then grow back."],
 	&"pods": ["LAUNCH PADS", "Jump on the yellow plate for a high launch. Keep your air jump."],

@@ -42,6 +42,11 @@ const RECOIL := 10.0
 # How long a power takes from the gong to its new holder.
 const FLIGHT := 0.24
 const FLIER := 18.0
+# A world prize that's about to hit. How long its sign takes to reach whoever took it, how long from
+# there to its ring on the board, and how big it is over their head.
+const JUMP := 0.2
+const LEAP := 0.3
+const CARRIED := 1.4
 # Signs, and how long the gong rings.
 const STONE := 16.0
 const POINT := 10.0
@@ -93,11 +98,16 @@ var series: Series
 var arena: Arena
 var still := false
 var time := 0.0
+# Where the board shows a world effect.
+var ring := Vector2(SCREEN.x * 0.5, 34)
 var _marks: Array[Mark] = []
 var _spread := Spread.new()
 var _puffs: Array[Puff] = []
 # Rings opening around a gong that has just rung.
 var _rung := 0.0
+# Who took the world prize that's about to hit, and where its sign was hanging.
+var _bringer := 0
+var _brought_from := Vector2.ZERO
 # How far beyond a head a sign hangs, so a marker fits under it.
 var _room := 0.0
 var _darts: Array[ArrayMesh] = []
@@ -172,6 +182,11 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 				_marks[actor].held_from = _perch(prize.pos, HEAD, _room)
 			if prize.shield:
 				_puff(Icon.SHIELD, Look.PAPER, 20.0, at, 0.7, actor)
+		&"omen":
+			# Nobody brings the end of an effect. The board warns of that one.
+			if actor >= 0:
+				_bringer = actor
+				_brought_from = _perch(arena.special().pos, HEAD, _room)
 		&"ko":
 			_fall(_marks[target], at)
 		&"point":
@@ -430,6 +445,7 @@ func _draw() -> void:
 		var mark := _marks[body.id]
 		if body.hp <= 0 and mark.gone < DOWN:
 			mark.draw(self, 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN))
+	_omen()
 	# Last, so nothing ever hides the marker of someone still fighting.
 	for body: Fighter in series.fighters:
 		if body.hp > 0:
@@ -465,6 +481,26 @@ func _fly(body: Fighter, mark: Mark) -> void:
 	var family := Powers.family(body.power)
 	Type.draw(self, Icon.POWERS[family], Vector2(0, -FLIER * 0.5), FLIER, _tint(family), Type.MID, 2.2, Look.INK)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+# The sign of a world prize that's about to hit. It jumps from the gong to whoever took it, so everyone
+# sees who and what, then flies into its ring on the board and lands as the world changes.
+func _omen() -> void:
+	if not series.coming or series.phase != Series.Phase.PLAY:
+		return
+	var mark := _marks[_bringer]
+	var reach := STONE * CARRIED + 6.0
+	var at := mark.at + Vector2(0, mark.out * (mark.half.y + reach))
+	if not Rect2(Vector2.ZERO, SCREEN).grow(-reach).has_point(at):
+		# The screen ends there, so it goes beside their marker.
+		at = mark.at + Vector2((mark.half.x + reach) * (1.0 if mark.at.x < SCREEN.x * 0.5 else -1.0), 0)
+	var zoom := CARRIED
+	if not still:
+		var jump := smoothstep(0.0, JUMP, Series.HEADS_UP - series.coming_in)
+		var leap := pow(clampf(1.0 - series.coming_in / LEAP, 0.0, 1.0), 2.0)
+		at = _brought_from.lerp(at, jump).lerp(ring, leap)
+		zoom = lerpf(lerpf(1.0, CARRIED, jump), 1.1, leap)
+	_stone_at(at, Vector2.ZERO, Icon.world(series.coming), Look.NEON_PINK, 1.0, -1.0, zoom, true)
 
 
 # Which way the next shot goes. White at its heart means the gun is ready.
@@ -507,7 +543,8 @@ func _arrival(body: Fighter) -> void:
 
 func _signs() -> void:
 	var prize := arena.special()
-	if prize:
+	# Until a world prize hits, the sign to watch is the one with whoever took it.
+	if prize and not series.coming:
 		_prize(prize)
 	var job := series.job
 	if not job:
@@ -579,8 +616,8 @@ func _perch(at: Vector2, top: float, clear: float) -> Vector2:
 	return (pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT)).clamp(margin, SCREEN - margin)
 
 
-# A stone with an icon on it and a pointer, dark unless "lit". "share" fills its rim clockwise. It grows from
-# the tip of its pointer, and only bobs at full size.
+# A stone with an icon on it, dark unless "lit", and a pointer if it has a way to point. "share" fills its
+# rim clockwise. It grows from the tip of its pointer, and only bobs at full size.
 func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.0, share := -1.0, zoom := 1.0, lit := false) -> void:
 	at += way * (STONE + POINT) * (1.0 - zoom)
 	if not still and zoom >= 1.0:
@@ -589,9 +626,11 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 	var plain := Color(1, 1, 1, seen)
 	var strong := Color(tint, seen)
 	draw_set_transform(at, 0.0, Vector2(zoom, zoom))
-	draw_mesh(_arrow_edge, null, arrow, plain)
+	if way:
+		draw_mesh(_arrow_edge, null, arrow, plain)
 	draw_mesh(_stone_edge, null, Transform2D.IDENTITY, plain)
-	draw_mesh(_arrow, null, arrow, strong)
+	if way:
+		draw_mesh(_arrow, null, arrow, strong)
 	draw_mesh(_stone_lit if lit else _stone, null, Transform2D.IDENTITY, strong if lit else plain)
 	var rim := Look.PAPER if lit else tint
 	draw_mesh(_stone_rim, null, Transform2D.IDENTITY, Color(rim, 0.35 * seen if share >= 0.0 else seen))

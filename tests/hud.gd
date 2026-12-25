@@ -43,6 +43,7 @@ func _run() -> void:
 	await _prize_and_skull()
 	for seats: int in [3, 4]:
 		_announcer(seats)
+	await _warning()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -395,9 +396,10 @@ func _prize_and_skull() -> void:
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
 	# Nobody can shoot yet, so a marker shows the gun this map gives everyone instead of counting shots.
-	for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
-		if not mark.power or mark.holds != mark.Holds.NOTHING:
-			_fail("Until the controls open, P%d's marker should show the map's gun and no shots" % (mark.id + 1))
+	for body: Main.Fighter in game.series.fighters:
+		var mark := marks._marks[body.id]
+		if not mark.power or mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.NOTHING:
+			_fail("Until the controls open, P%d's marker should show the map's gun and no shots" % (body.id + 1))
 	var prize := game.series.arena.special()
 	var sign_box := Rect2i(marks._perch(prize.pos, marks.HEAD, marks._room) - Vector2(16, 16), Vector2(32, 32))
 	for ready: bool in [false, true]:
@@ -459,11 +461,57 @@ func _announcer(seats: int) -> void:
 	if board._said < 1.0 or board._words != "LOW GRAVITY":
 		_fail("A change of world should be named on the plate")
 	# In a mode with a clock, the last five seconds belong to the clock.
-	game.series.mode = Series.Mode.SLAYER
+	game.series.mode = Series.Mode.DESK
 	game.series.elapsed = game.rules.seconds - 4.0
 	board.tick(0.2)
 	if board._said > 0.0 or board._idle < 1.0:
 		_fail("The last seconds of a map must stay readable, whatever happens in them")
+
+
+# In 3D, a world prize gives its name on the score, fills a ring there and hangs its sign over whoever took it,
+# all before anything changes. The end of one gets a warning too.
+func _warning() -> void:
+	_fresh_3d()
+	game.rules.heads_up = true
+	game.rules.spikes = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110) # GO! has left the plate.
+	var bout := game.series
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var taker := bout.fighters[0]
+	var prize := bout.arena.special()
+	prize.world = Main.Rules.World.FLIP
+	prize.power = 0
+	prize.shield = false
+	prize.cooldown = 0.0
+	taker.ground = null
+	taker.pos = bout.arena.face(prize.pos) + Arena.Pickup.CONTACT_OFFSET
+	_ticks(18)
+	var early := board._share()
+	if bout.arena.world or not bout.coming or board._ring < 1.0 or board._said < 1.0 or board._words != "FLIP WORLD":
+		_fail("A world prize on its way should show its name and its ring before anything changes")
+	var mark := marks._marks[0]
+	var spot := mark.at + Vector2(0, mark.out * (mark.half.y + marks.STONE * marks.CARRIED + 6.0))
+	var rim := _painted(await _picture(), Rect2i(spot - Vector2(24, 24), Vector2(48, 48)), Main.Ui.Look.PAPER)
+	if rim < 150:
+		_fail("The sign of a world prize on its way should hang over whoever took it (%d pixels of its rim)" % rim)
+	_ticks(25)
+	if board._share() <= early:
+		_fail("The ring should fill until the world changes")
+	_ticks(35)
+	if bout.arena.world != Main.Rules.World.FLIP or board._share() < 0.9 or board._said < 1.0:
+		_fail("Once the world has changed, its ring should be full and its name still up")
+	bout.arena.world_left = Series.HEADS_UP + 0.05
+	_ticks(20)
+	if not board._fading() or board._said < 1.0 or board._words != "FLIP BACK":
+		_fail("A world about to turn back should say so")
+	_ticks(70)
+	if bout.arena.world or board._fading() or board._ring > 0.0:
+		_fail("The ring should leave with its world")
 
 
 # How many pixels in this part of the screen are exactly this color.
