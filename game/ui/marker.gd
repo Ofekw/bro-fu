@@ -2,8 +2,8 @@ extends "res://game/ui/spread.gd".Row
 ## A fighter's name tag, over their head for the whole match.
 ##
 ## The stone says who: their color, their outline and their number. Beside it is their kit: the
-## gun when it isn't the one everyone has, then a sliver for each shot, a red cross for none, the
-## gold, or a skull once they're out. The kit may fade. The stone never does.
+## gun when it isn't the one everyone has, then a sliver for each shot, a red cross or a fist for
+## none, the gold, or a skull once they're out. The kit may fade. The stone never does.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -11,7 +11,7 @@ const Look = preload("res://game/view/look.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Type = preload("res://game/ui/type.gd")
 
-enum Holds { NOTHING, SHOTS, GOLD, SKULL }
+enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL }
 
 # All in screen pixels at full size. Half the stone's height, then the dark edge around it and
 # the light rim inside that.
@@ -23,15 +23,24 @@ const TALL := (STONE + EDGE) * 2.0
 const FACE := 0.78
 # Air between the stone and its kit, and the dark edge around everything in the kit.
 const GAP := 3.4
-const LINE := 1.9
+const LINE := 2.2
 # Half the height of a shot, the way from one to the next, and the most a full gun spreads out.
 const SHOT := 5.6
-const STEP := 7.6
-const MOST := 64.0
-# The icon of a gun, and the dark plate it lies on.
+const STEP := 8.6
+const MOST := 72.0
+# How much lighter the shots are than their fighter, so they still count in front of one.
+const LIT := 0.4
+# How far the row jumps back as a shot leaves it.
+const KICK := 2.5
+# The icon of a gun, the dark plate it lies on, and the air between that and the shots.
 const ICON := 13.0
 const PLATE := 16.0
+const SPLIT := 3.0
 const EMPTY := Vector2(17, 9)
+# A fist, the empty gun beside it for as long as they have one to throw, and the air between them.
+const FIST := 15.0
+const SPARE := 14.0
+const BESIDE := 4.0
 const GOLD := 13.0
 const SKULL := 26.0
 # A bar of gold, one unit high: all of it, then its front, its top and its end.
@@ -62,6 +71,8 @@ var grow := 1.0
 var holds := Holds.SHOTS
 var ammo := 0
 var capacity := 1
+# Whether someone down to their fists still has the empty gun.
+var gun_left := false
 # The icon of their gun, when it's worth showing. The last one stays while its place closes.
 var power := "":
 	set(value):
@@ -119,7 +130,7 @@ func tick(dt: float, still := false) -> void:
 func measure(dt := INF) -> void:
 	opened = lerpf(opened, float(power != ""), 1.0 if _still else 1.0 - exp(-dt * 25.0))
 	var left := (STONE * 1.2 + EDGE) * grow
-	_kit = STONE * Badge.ROOM[id] * grow + GAP + (PLATE * grow + 1.0) * opened
+	_kit = STONE * Badge.ROOM[id] * grow + GAP + (PLATE * grow + SPLIT) * opened
 	var wide := _width()
 	var right := _kit + wide + EDGE if wide > 0.0 or power != "" else left
 	half = Vector2(left + right, maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL else 0.0)) * 0.5 * zoom
@@ -133,6 +144,8 @@ func _width() -> float:
 	match holds:
 		Holds.SHOTS:
 			return _slot(id, capacity, ammo - 1) + SHOT * Badge.ROOM[id] * 0.5 if ammo else EMPTY.x
+		Holds.FISTS:
+			return Type.width(Icon.FIST, FIST) + (BESIDE + Type.width(Icon.GUN, SPARE) if gun_left else 0.0)
 		Holds.GOLD:
 			return GOLD * 1.7
 		Holds.SKULL:
@@ -171,6 +184,13 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 	match holds:
 		Holds.SHOTS:
 			_shots(on, middle, light)
+		Holds.FISTS:
+			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
+			var side := _width() * 0.5
+			var ink := Color(Look.INK, light.a)
+			Type.draw(on, Icon.FIST, Vector2(-side, -FIST * 0.5), FIST, tint, Type.LEFT, LINE, ink)
+			if gun_left:
+				Type.draw(on, Icon.GUN, Vector2(side, -SPARE * 0.5), SPARE, Color(Look.WARNING, light.a), Type.RIGHT, LINE, ink)
 		Holds.GOLD:
 			middle.y = 1.2 * sin(_time * 5.0)
 			on.draw_mesh(_bar(), null, Transform2D(0, middle), light)
@@ -195,23 +215,15 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 
 func _shots(on: CanvasItem, middle: Vector2, light: Color) -> void:
 	if ammo:
-		on.draw_mesh(_row(id, capacity, ammo), null, Transform2D(0, Vector2(_kit, 0)), light)
+		on.draw_mesh(_row(id, capacity, ammo), null, Transform2D(0, Vector2(_kit - KICK * spent / SPENT, 0)), light)
 	else:
 		var size := 1.0 + 0.35 * spent / SPENT + 0.06 * sin(_time * 11.0)
 		on.draw_mesh(_nothing(), null, Transform2D(0, Vector2(size, size), 0, middle), light)
-	if spent > 0.0:
-		var share := spent / SPENT
-		_pop(on, ammo, 12.0 * (1.0 - share), 1.0 + 0.6 * (1.0 - share), light.a * share)
 	if loaded > 0.0:
 		var share := loaded / LOADED
 		for shot: int in range(kept, ammo):
-			_pop(on, shot, 0.0, 1.0 + 0.7 * share * share, light.a * share)
-
-
-# One shot flashing as it's loaded, or as it leaves.
-func _pop(on: CanvasItem, shot: int, rise: float, size: float, strength: float) -> void:
-	var spot := Vector2(_kit + _slot(id, capacity, shot), -rise)
-	on.draw_mesh(_sliver(id), null, Transform2D(0, Vector2(size, size), 0, spot), Color(Look.HOT, strength))
+			var spot := Transform2D(0, Vector2.ONE * (1.0 + 0.7 * share * share), 0, Vector2(_kit + _slot(id, capacity, shot), 0))
+			on.draw_mesh(_sliver(id), null, spot, Color(Look.HOT, light.a * share))
 
 
 # From the start of the shots to the middle of one of them.
@@ -254,9 +266,10 @@ static func _row(player: int, most: int, shots: int) -> ArrayMesh:
 	var key := Vector3i(player, most, shots)
 	if not _rows.has(key):
 		var sheet := Pen.Sheet.new()
+		var tint := (Look.CREW[player][0] as Color).lerp(Look.PAPER, LIT)
 		for edge: float in [LINE, 0.0]:
 			for shot: int in shots:
-				sheet.fill(Badge.shard(player, Vector2(_slot(player, most, shot), 0), SHOT), [Look.INK if edge else Look.CREW[player][0]], edge)
+				sheet.fill(Badge.shard(player, Vector2(_slot(player, most, shot), 0), SHOT), [Look.INK if edge else tint], edge)
 		_rows[key] = sheet.bake()
 	return _rows[key]
 

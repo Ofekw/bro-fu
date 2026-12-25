@@ -3,8 +3,8 @@ extends Node2D
 ##
 ## The plate in the middle speaks for the game. It opens to say what's happening and closes on
 ## the clock again, so no words ever lie over the middle of the fight. Three sides leave no middle,
-## so there it stands in front of them. The board fades while someone fights behind it, and between
-## maps it comes down, takes the new point and goes back.
+## so there it stands in front of them. The board draws in while it has nothing to say and fades while
+## someone fights behind it. Between maps it comes down, takes the new point and goes back.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -15,10 +15,13 @@ const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Type = preload("res://game/ui/type.gd")
 
-const HOME := Vector2(640, 24)
+# The middle of its top edge, and where it goes between maps.
+const TOP := Vector2(640, 5)
 const CENTER := Vector2(640, 268)
-# How big it is at the top and in the middle, and the widest it may get there.
-const SMALL := 1.0
+# How big it is at the top while it speaks and while it doesn't, then in the middle, and the widest it
+# may get there.
+const SPEAKING := 1.0
+const REST := 0.74
 const ZOOM := 2.3
 const BROAD := 1160.0
 const TALL := 38.0
@@ -56,6 +59,7 @@ var _shown: Array[int] = [0, 0, 0, 0]
 var _before: Array[int] = [0, 0, 0, 0]
 var _pop: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _clear := 1.0
+var _size := SPEAKING
 var _drawn := []
 # What the middle plate is saying, how wide that is and how much longer it stays.
 var _words := ""
@@ -83,6 +87,7 @@ func show_match(game: Series) -> void:
 	series = game
 	focus = 0.0
 	_clear = 1.0
+	_size = SPEAKING
 	_pop.fill(0.0)
 	_drawn = []
 	_hold = 0.0
@@ -158,8 +163,8 @@ func ring_at() -> Vector2:
 
 # The board's own space on screen, for telling whether it hides anything.
 func area() -> Rect2:
-	var size := Vector2(_span(), TALL + (0.0 if series.mode == Series.Mode.LAST else 12.0)) * SMALL
-	return Rect2(HOME - Vector2(size.x, TALL * SMALL) * 0.5, size)
+	var size := Vector2(_span(), TALL + (0.0 if series.mode == Series.Mode.LAST else 12.0)) * _size
+	return Rect2(TOP - Vector2(size.x * 0.5, 0), size)
 
 
 func tick(dt: float) -> void:
@@ -182,9 +187,12 @@ func tick(dt: float) -> void:
 	# What it says stays readable over a fighter. The rest of the time the fighter matters more.
 	_clear = move_toward(_clear, 1.0 if not covering or focus > 0.0 else 0.6 if _said > 0.0 else 0.3, dt / 0.15)
 	modulate.a = _clear
+	# In the fight, it only takes this much room while it has something to say.
+	var quiet := series.phase == Series.Phase.PLAY and _hold <= 0.0 and _said == 0.0 and not _hurry()
+	_size = lerpf(_size, REST if quiet else SPEAKING, 1.0 if still else 1.0 - exp(-dt * 10.0))
 	var ease_in := smoothstep(0.0, 1.0, focus)
-	position = HOME.lerp(CENTER, ease_in)
-	scale = Vector2.ONE * lerpf(SMALL, minf(ZOOM, BROAD / _span()), ease_in)
+	position = (TOP + Vector2(0, TALL * 0.5 * _size)).lerp(CENTER, ease_in)
+	scale = Vector2.ONE * lerpf(_size, minf(ZOOM, BROAD / _span()), ease_in)
 	var facts := _facts()
 	if facts != _drawn:
 		_drawn = facts
@@ -236,7 +244,7 @@ func _facts() -> Array:
 		_world_shown(), _coming(), snappedf(_share(), 0.01),
 		_words, snappedf(_wide, 0.1), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01), snappedf(_fold, 0.01)]
 	for body: Fighter in series.fighters:
-		facts.append(-1.0 if body.hp > 0 else snappedf(_back(body), 0.03))
+		facts.append(-1.0 if body.hp > 0 else 2.0 + snappedf(body.head.left, 0.05) if _hopping(body) else snappedf(_back(body), 0.03))
 	return facts
 
 
@@ -296,6 +304,11 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 		if body.hp > 0:
 			var bounce := 0.12 * absf(sin(series.clock * 9.0)) * focus if won and not still else 0.0
 			Badge.put(sheet, id, at, STONE * (1.0 + bounce))
+		elif _hopping(body):
+			# Down to their head but not out yet. The ring around them is the time it has left.
+			sheet.arc(at, STONE + 2.5, 2.6, 1.0, Color(Look.WARNING, 0.3))
+			sheet.arc(at, STONE + 2.5, 2.6, body.head.left / Fighter.Head.LIFE, Look.WARNING)
+			Badge.put(sheet, id, at, STONE * 0.76)
 		else:
 			Badge.put_out(sheet, id, at, STONE, _back(body))
 	pen += way * 5.0
@@ -303,6 +316,11 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 		_slots(sheet, side, pen, way, tones)
 	else:
 		_points(sheet, side, pen + way * 23.0 * (1.0 - _fold), tones)
+
+
+# Whether someone is down to a head that a teammate can still catch.
+func _hopping(body: Fighter) -> bool:
+	return body.head != null and series.teammate(body) != null
 
 
 # How far a player who is out has come towards their return.

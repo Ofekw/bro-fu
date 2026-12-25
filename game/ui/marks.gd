@@ -21,8 +21,10 @@ const Type = preload("res://game/ui/type.gd")
 const SCREEN := Vector2(1280, 720)
 # Where the score sits during a fight. Signs hang below it, and nobody's skull lands on it.
 const SCORE := Rect2(330, 0, 620, 57)
-# From the feet to just over the tallest fighter's head, in world pixels.
+# From the feet to just over the tallest fighter's head, in world pixels, and what that is for a head
+# hopping about on its own.
 const HEAD := 46.0
+const BALL := 26.0
 # From there to the near edge of a marker, on screen.
 const LIFT := 6.0
 # A marker's size with the camera all the way back, and its stone's while a fight or a return begins.
@@ -34,7 +36,8 @@ const DOWN := 1.1
 const ASIDE := 110.0
 const CLEAR := 6.0
 # How solid a kit stays over a shot or another fighter, and a skull over someone still fighting.
-const HIDDEN := 0.55
+const HIDDEN := 0.75
+const GHOST := 0.55
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
@@ -44,11 +47,14 @@ const RECOIL := 10.0
 # How long a power takes from the gong to its new holder.
 const FLIGHT := 0.24
 const FLIER := 18.0
-# A world prize that's about to hit. How long its sign takes to reach whoever took it, how long from
-# there to its ring on the board, and how big it is over their head.
-const JUMP := 0.2
-const LEAP := 0.3
+# A world prize that's about to hit. How long its sign takes to reach whoever took it, how long it stays
+# there, how long it takes on to its ring on the board, and how big it is over their head.
+const JUMP := 0.16
+const STAY := 0.08
+const LEAP := 0.26
 const CARRIED := 1.4
+# How far the ring around someone who can catch a hopping head is from their middle, in world pixels.
+const CATCH := 34.0
 # Signs, and how long the gong rings.
 const STONE := 16.0
 const POINT := 10.0
@@ -57,9 +63,10 @@ const RING := 0.7
 
 # A marker, and what it takes to hang it over its fighter.
 class Mark extends Marker:
-	# Where they stand in the arena, and which way is down for them.
+	# Where they stand in the arena, which way is down for them and how far up their marker starts.
 	var feet := Vector2.ZERO
 	var down := 1
+	var tall := HEAD
 	var head := Vector2.ZERO
 	# From the head to where the marker hangs when nobody else is near. Only this part is eased.
 	var home := Vector2.ZERO
@@ -191,6 +198,15 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 				_brought_from = _perch(arena.special().pos, HEAD, _room)
 		&"ko":
 			_fall(_marks[target], at)
+			# With nobody left to catch it, their teammate's head is out too.
+			for body: Fighter in series.fighters:
+				if body.head and not _in_play(body):
+					_fall(_marks[body.id], body.head.pos)
+		&"pop":
+			# Their head comes off and hops on, so they need their marker back.
+			_enter(_body(actor), 1.1)
+		&"fizzle":
+			_fall(_marks[actor], at)
 		&"point":
 			if series.mode == Series.Mode.RUN:
 				_puff("+1", Look.CREW[actor][0], 20.0, at, 0.7)
@@ -257,9 +273,9 @@ func _taken(id: int, others_out := true) -> Array[Rect2]:
 		if other.id == id:
 			continue
 		var theirs := _marks[other.id]
-		if other.hp > 0:
+		if _in_play(other):
 			spaces.append(_space(other))
-		if theirs.placed and (other.hp > 0 or (others_out and theirs.gone < DOWN)):
+		if theirs.placed and (_in_play(other) or (others_out and theirs.gone < DOWN)):
 			spaces.append(theirs.box())
 	return spaces
 
@@ -291,21 +307,26 @@ func _human(body: Fighter) -> bool:
 	return series.controls.seats[body.id].source != Controls.CPU
 
 
+# Up and fighting, or down to a head that somebody can still catch.
+func _in_play(body: Fighter) -> bool:
+	return body.hp > 0 or (body.head != null and series.teammate(body) != null)
+
+
 # Where a point in the arena is on screen.
 func pin(point: Vector2) -> Vector2:
 	return arena.on_screen(point)
 
 
-# How much of the screen a fighter covers.
+# How much of the screen a fighter covers, or their head if that's all there is.
 func _space(body: Fighter) -> Rect2:
-	var half := arena.view.basis_xform(Vector2(13, 20)).abs()
-	return Rect2(pin(body.center()) - half, half * 2.0)
+	var half := arena.view.basis_xform(Vector2(13, 13 if body.head else 20)).abs()
+	return Rect2(pin(body.head.pos if body.head else body.center()) - half, half * 2.0)
 
 
-# Whether anyone still fighting, or their marker, is in this part of the screen.
+# Whether anyone still in the fight, or their marker, is in this part of the screen.
 func anyone_in(area: Rect2) -> bool:
 	return series.fighters.any(func(body: Fighter) -> bool:
-		return body.hp > 0 and (area.intersects(_space(body)) or area.intersects(_marks[body.id].box())))
+		return _in_play(body) and (area.intersects(_space(body)) or area.intersects(_marks[body.id].box())))
 
 
 func tick(dt: float) -> void:
@@ -319,6 +340,8 @@ func tick(dt: float) -> void:
 		mark.tick(dt, still)
 		if body.hp > 0:
 			_follow(body, mark, dt)
+		elif _in_play(body):
+			_follow_head(body.head, mark, dt)
 		else:
 			mark.gone += dt
 	_place(dt)
@@ -336,15 +359,19 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.feet = body.pos + Vector2(0, body.settle)
 	mark.down = body.down
 	mark.capacity = body.capacity
-	mark.take(0 if waiting else body.ammo)
-	mark.holds = Marker.Holds.NOTHING if waiting else Marker.Holds.GOLD if series.carrying(body) else Marker.Holds.SHOTS
+	mark.take(body.ammo)
+	var bare := not body.ammo and series.rules.fists
+	if bare and mark.holds == Marker.Holds.SHOTS and not still:
+		mark.bump = 0.6
+	mark.holds = Marker.Holds.GOLD if series.carrying(body) else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
+	mark.gun_left = not body.unarmed
 	mark.armed = mark.armed + dt if series.shot_ready(body) else 0.0
 	mark.named = maxf(0.0, mark.named - dt)
 	var landed := mark.held < FLIGHT
 	mark.held += dt
 	if mark.held >= FLIGHT or still:
 		# In the fight, only a gun the others don't have is news.
-		mark.power = Icon.POWERS[Powers.family(body.power)] if waiting or body.power != series.gun else ""
+		mark.power = Icon.POWERS[Powers.family(body.power)] if waiting or (body.power != series.gun and not bare) else ""
 		if landed:
 			mark.bump = 0.5
 	# Only people need to know when they can dash again.
@@ -352,6 +379,15 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	if ready and not mark.rim:
 		mark.flash = Marker.FLASH
 	mark.rim = ready
+
+
+# A head keeps its owner's marker, big at first so they find themselves again, and nothing beside it.
+func _follow_head(head: Fighter.Head, mark: Mark, dt: float) -> void:
+	mark.down = int(head.down)
+	mark.feet = head.pos + Vector2(0, Fighter.Head.HALF.y * head.down)
+	mark.tall = BALL
+	mark.holds = Marker.Holds.NOTHING
+	mark.named = maxf(0.0, mark.named - dt)
 
 
 # How close the camera is, from 0 to 1. Markers get a little smaller as it pulls back, though never
@@ -370,7 +406,7 @@ func _size(mark: Mark, dt := INF) -> void:
 # the screen ends over the head.
 func _hang(mark: Mark) -> Vector2:
 	var way := arena.view.basis_xform(Vector2(0, -mark.down)).normalized()
-	mark.head = pin(mark.feet - Vector2(0, HEAD * mark.down))
+	mark.head = pin(mark.feet - Vector2(0, mark.tall * mark.down))
 	var goal := way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x))
 	var tip := mark.head.y + goal.y + signf(way.y) * mark.half.y
 	var edge := Spread.EDGE + (10.0 if mark.low else 0.0)
@@ -378,13 +414,13 @@ func _hang(mark: Mark) -> Vector2:
 	return pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head if mark.low else goal
 
 
-# Hangs each living fighter's marker beyond their head, then keeps those off each other. The
+# Hangs the marker of everyone still in the fight beyond their head, then keeps those off each other. The
 # markers of whoever is out fit in around them, so they never push a living one away.
 func _place(dt: float) -> void:
 	_room = LIFT + Marker.TALL * lerpf(FAR, 1.0, _near()) + 3.0
 	var rows: Array[Spread.Row] = []
 	for body: Fighter in series.fighters:
-		if body.hp <= 0:
+		if not _in_play(body):
 			continue
 		var mark := _marks[body.id]
 		_size(mark, dt)
@@ -402,7 +438,7 @@ func _place(dt: float) -> void:
 			# everyone fires before the controls open hurt nobody.
 			var kit := mark.kit()
 			hides = not _waiting() and series.pulses.any(func(shot: Series.Cast.Pulse) -> bool: return shot.live() and kit.grow(10.0).has_point(pin(shot.pos))) \
-				or series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and kit.intersects(_space(other)))
+				or series.fighters.any(func(other: Fighter) -> bool: return other != body and _in_play(other) and kit.intersects(_space(other)))
 			mark.dart = _aim(body, mark, dt)
 			var crowded := series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and _space(other).has_point(mark.dart))
 			mark.dart_seen = move_toward(mark.dart_seen, 0.6 if crowded else 1.0, dt / 0.12)
@@ -414,7 +450,8 @@ func _place(dt: float) -> void:
 			# Shots don't dim a skull. The one that made it is often still passing.
 			var box := mark.box()
 			hides = _taken(mark.id, false).any(func(space: Rect2) -> bool: return box.intersects(space))
-		mark.seen = move_toward(mark.seen, HIDDEN if hides else 1.0, dt / 0.12)
+		var least := HIDDEN if body.hp > 0 else GHOST
+		mark.seen = move_toward(mark.seen, least if hides else 1.0, dt / 0.12)
 
 
 # Where the dart is. It slides out as the gun recovers, and around the marker when they aim over it.
@@ -445,19 +482,24 @@ func _draw() -> void:
 		return
 	_signs()
 	for body: Fighter in series.fighters:
-		if body.hp > 0 and _human(body):
+		if not _in_play(body):
+			continue
+		if body.head:
+			_catch(body)
+		if _human(body):
 			_arrival(body)
-			_dart(body, _marks[body.id])
+			if body.hp > 0:
+				_dart(body, _marks[body.id])
 	for puff: Puff in _puffs:
 		_float(puff)
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
-		if body.hp <= 0 and mark.gone < DOWN:
+		if not _in_play(body) and mark.gone < DOWN:
 			mark.draw(self, 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN))
 	_omen()
-	# Last, so nothing ever hides the marker of someone still fighting.
+	# Last, so nothing ever hides the marker of someone still in the fight.
 	for body: Fighter in series.fighters:
-		if body.hp > 0:
+		if _in_play(body):
 			_marks[body.id].draw(self)
 			_fly(body, _marks[body.id])
 
@@ -492,10 +534,28 @@ func _fly(body: Fighter, mark: Mark) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
+# Who can catch a hopping head. The ring around them fills as its owner winds up a leap, and once it's
+# full, letting go sends the head flying to them.
+func _catch(body: Fighter) -> void:
+	var mate := series.teammate(body)
+	var tint: Color = Look.CREW[body.id][0]
+	if body.head.windup >= 1.0 and not still:
+		tint = tint.lerp(Look.HOT, 0.5 + 0.5 * sin(time * 20.0))
+	var at := pin(mate.center() + Vector2(0, mate.settle))
+	var reach := arena.view.basis_xform(Vector2(CATCH, 0)).length()
+	var sheet := Pen.Sheet.new(self)
+	sheet.arc(at, reach + 1.5, 7.0, 1.0, Color(Look.INK, 0.55))
+	sheet.arc(at, reach, 4.0, 1.0, Color(tint, 0.3))
+	sheet.arc(at, reach, 4.0, body.head.windup, tint)
+	sheet.draw(self)
+
+
 # The sign of a world prize that's about to hit. It jumps from the gong to whoever took it, so everyone
-# sees who and what, then flies into its ring on the board and lands as the world changes.
+# sees who and what, then flies into its ring on the board. That ring fills until the world changes.
 func _omen() -> void:
-	if not series.coming or series.phase != Series.Phase.PLAY:
+	var since := Series.HEADS_UP - series.coming_in
+	var leap := clampf((since - JUMP - STAY) / LEAP, 0.0, 1.0)
+	if not series.coming or series.phase != Series.Phase.PLAY or leap >= 1.0:
 		return
 	var mark := _marks[_bringer]
 	var reach := STONE * CARRIED + 6.0
@@ -505,10 +565,9 @@ func _omen() -> void:
 		at = mark.at + Vector2((mark.half.x + reach) * (1.0 if mark.at.x < SCREEN.x * 0.5 else -1.0), 0)
 	var zoom := CARRIED
 	if not still:
-		var jump := smoothstep(0.0, JUMP, Series.HEADS_UP - series.coming_in)
-		var leap := pow(clampf(1.0 - series.coming_in / LEAP, 0.0, 1.0), 2.0)
-		at = _brought_from.lerp(at, jump).lerp(ring, leap)
-		zoom = lerpf(lerpf(1.0, CARRIED, jump), 1.1, leap)
+		var jump := smoothstep(0.0, JUMP, since)
+		at = _brought_from.lerp(at, jump).lerp(ring, leap * leap)
+		zoom = lerpf(lerpf(1.0, CARRIED, jump), 1.1, leap * leap)
 	_stone_at(at, Vector2.ZERO, Icon.world(series.coming), Look.NEON_PINK, 1.0, -1.0, zoom, true)
 
 
@@ -518,27 +577,37 @@ func _dart(body: Fighter, mark: Mark) -> void:
 		return
 	var ready := series.shot_ready(body)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
-	var seen := mark.dart_seen * (1.0 if ready else 0.6 if body.ammo else 0.4)
+	# A punch or a thrown gun goes where it points too.
+	var seen := mark.dart_seen * (1.0 if ready else 0.6 if body.ammo or series.rules.fists else 0.4)
 	var spot := Transform2D(arena.view.basis_xform(body.aim).angle(), Vector2(zoom, zoom), 0, mark.dart)
 	draw_mesh(_darts[body.id], null, spot, Color(1, 1, 1, seen))
 	if ready:
 		draw_mesh(_dart_core, null, spot, Color(1, 1, 1, seen))
 
 
-# Your own shape closes in on your fighter and lands as the controls open.
+# Your own shape closes in on your fighter and lands as the controls open, or on your head if that's all
+# that is left of you.
 func _arrival(body: Fighter) -> void:
 	var share := -1.0
-	if series.phase == Series.Phase.READY:
+	var from := 190.0
+	var to := 34.0
+	var middle := body.center() + Vector2(0, body.settle)
+	if body.head:
+		share = (Fighter.Head.LIFE - body.head.left) / Fighter.Head.LOOSE
+		from = 120.0
+		to = 22.0
+		middle = body.head.pos
+	elif series.phase == Series.Phase.READY:
 		share = series.clock / series.queue_opens_at()
 	elif body.entry > 0.0:
 		share = 1.0 - body.entry / Fighter.ENTRY_TIME
 	elif series.phase == Series.Phase.PLAY and series.elapsed < 0.25:
 		share = 1.0 + series.elapsed
-	if share < 0.0 or still:
+	if share < 0.0 or share > 1.25 or still:
 		return
-	var at := pin(body.center() + Vector2(0, body.settle))
+	var at := pin(middle)
 	var closing := minf(share, 1.0)
-	var size := lerpf(190.0, 34.0, 1.0 - pow(1.0 - closing, 2.2))
+	var size := lerpf(from, to, 1.0 - pow(1.0 - closing, 2.2))
 	var seen := smoothstep(0.0, 0.25, share) * (1.0 - smoothstep(1.0, 1.25, share))
 	if share > 1.0:
 		size += 60.0 * (share - 1.0)
@@ -613,7 +682,7 @@ func _sign(at: Vector2, top: float, clear: float, words: String, tint: Color, sh
 	var space := Rect2(held, Vector2.ZERO).grow(STONE)
 	var hidden := 0.0
 	for body: Fighter in series.fighters:
-		if body.hp > 0:
+		if _in_play(body):
 			hidden += space.intersection(_marks[body.id].box()).get_area()
 	_stone_at(held, way.normalized(), words, tint, 1.0 - 0.65 * clampf(hidden / 260.0, 0.0, 1.0), share, zoom, lit)
 
