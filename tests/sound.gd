@@ -9,6 +9,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Music = preload("res://game/audio/music.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
+const Rumble = preload("res://game/rumble.gd")
 const Series = preload("res://game/series.gd")
 const Sound = preload("res://game/sound.gd")
 const STEP := 1.0 / 60
@@ -41,6 +42,7 @@ func _run() -> void:
 	_songs()
 	_soundtrack()
 	_slow()
+	_rumbles()
 	for mode: Series.Mode in Series.Mode.values():
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
@@ -280,6 +282,52 @@ func _one_song(music: Node) -> void:
 			songs[voice.stream.resource_path.get_file().rsplit("_", true, 1)[0]] = true
 	if songs.size() > 1:
 		_fail("%s play at once" % " and ".join(songs.keys()))
+
+
+# A pad shakes only for its own player, hardest when they go down, and never for long.
+func _rumbles() -> void:
+	var inputs := Controls.new()
+	var seated := [3, Controls.CPU, Controls.WASD, 0]
+	for i: int in 4:
+		inputs.seats[i].assign(seated[i])
+	var rumble := Rumble.new(inputs)
+	var felt := {}
+	rumble.shake = func(pad: int, heavy: float, light: float, seconds: float) -> void:
+		felt.get_or_add(pad, []).append(Vector3(heavy, light, seconds))
+	# Plays what happens on one tick and then half a second more. Each entry is an event, who did it and to whom.
+	var play := func(happened: Array) -> Dictionary:
+		felt.clear()
+		for one: Array in happened:
+			rumble.event(one[0], one[1], one[2], Vector2.ZERO, 0)
+		for i: int in 30:
+			rumble.tick(STEP)
+		return felt
+	play.call([[&"ko", 3, 0]])
+	if felt.keys().size() != 2 or felt[3].size() != 2 or felt[3][0].x <= felt[0][0].x:
+		_fail("A knockout must shake the loser hardest and the winner less, not %s" % felt)
+	for one: Array in [[&"ko", 1, 2], [&"cast", 1, -1], [&"pickup", 2, -1], [&"world", -1, -1]]:
+		if play.call([one]):
+			_fail("%s has nothing to do with either pad, but shook %s" % [one, felt])
+	if play.call([[&"ko", -1, 0]]).keys() != [3] or play.call([[&"cast", 3, -1]]).keys() != [0]:
+		_fail("A pad shook for somebody else: %s" % felt)
+	for kind: StringName in Rumble.FELT.keys() + [&"turned"]:
+		play.call([[kind, 0, 3]])
+		for pad: int in felt:
+			var lasts := 0.0
+			for step: Vector3 in felt[pad]:
+				lasts += step.z
+			if lasts > 0.45:
+				_fail("%s shakes a pad for %.2f s" % [kind, lasts])
+	# A shot fired right after a hit must not cut the hit short, and one tick makes one jolt.
+	rumble.event(&"ko", 0, 1, Vector2.ZERO, 0)
+	rumble.tick(STEP)
+	if play.call([[&"cast", 0, -1]]):
+		_fail("A shot cut a knockout short: %s" % felt)
+	if play.call([[&"cast", 0, -1], [&"ko", 0, 1]])[3].size() != 1:
+		_fail("Two things on one tick shook a pad twice: %s" % felt)
+	rumble.level = 0.0
+	if play.call([[&"ko", 3, 0]]):
+		_fail("Rumble is off, but %s" % felt)
 
 
 # Four CPUs play until somebody wins, by every rule there is. Returns everything that happened.

@@ -23,7 +23,7 @@ const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"flow", &"climb", &"fists", &"boots", &"hop_home", &"respawn", &"seconds"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"dynamic_camera", &"still"],
-	Page.SOUND: [&"music_volume", &"effects_volume"],
+	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
 const LABELS := {
 	&"ammo": ["STARTING AMMO", "One lit cell per volley. These are shots, not health."],
@@ -56,6 +56,7 @@ const LABELS := {
 	&"light": ["TIME OF DAY", "Mix keeps most maps in daylight. Or pin every map to day or night."],
 	&"music_volume": ["MUSIC", "How loud the songs play."],
 	&"effects_volume": ["EFFECTS", "How loud shots, hits and menus sound."],
+	&"rumble": ["RUMBLE", "How hard controllers shake. Yours shakes as you change it."],
 }
 const SUIT_HINTS := [
 	"Pick which suits can appear at the special. Starting suits are separate.",
@@ -207,7 +208,7 @@ func value(row: int) -> String:
 		&"first": return ["MIX", "SUIT", "WORLD"][v]
 		&"light": return ["MIX", "DAY", "NIGHT"][v]
 		&"respawn" when not v and draft.mode >= Rules.Mode.DESK: return "2 SEC AUTO"
-		&"ammo", &"cache_amount", &"music_volume", &"effects_volume" when v: return str(v)
+		&"ammo", &"cache_amount", &"music_volume", &"effects_volume", &"rumble" when v: return str(v)
 	if v is bool:
 		return "ON" if v else "OFF"
 	return "%d SEC" % v if v else "OFF"

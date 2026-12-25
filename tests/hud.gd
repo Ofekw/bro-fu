@@ -47,6 +47,7 @@ func _run() -> void:
 	await _seam_contact()
 	_house_pages()
 	_volumes()
+	_shakes()
 	_title_buttons()
 	await _block_pages()
 	await _line_up()
@@ -884,7 +885,7 @@ func _house_pages() -> void:
 			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
 
 
-# How loud things are can change while a match is paused. The rules of play can't.
+# How loud things are and how hard pads shake can change while a match is paused. The rules of play can't.
 func _volumes() -> void:
 	var path := "user://test-volumes-%d.cfg" % OS.get_process_id()
 	_fresh_game(path)
@@ -905,14 +906,18 @@ func _volumes() -> void:
 	_key(KEY_S)
 	for i: int in 12: # Two more than it takes
 		_key(KEY_A)
-	if screen.value(0) != "7" or screen.value(1) != "OFF":
-		_fail("Three steps down from the top is 7 and twelve is off, not %s and %s" % [screen.value(0), screen.value(1)])
+	_key(KEY_S)
+	for i: int in 3:
+		_key(KEY_A)
+	if screen.value(0) != "7" or screen.value(1) != "OFF" or screen.value(2) != "4":
+		_fail("Three steps down from the top is 7, twelve is off and three down from 7 is 4, not %s, %s and %s" % [screen.value(0), screen.value(1), screen.value(2)])
 	_key(KEY_ENTER)
 	var kept := Rules.new()
-	if kept.read_from(path) != OK or kept.music_volume != 7 or kept.effects_volume != 0:
-		_fail("Volumes saved from pause must be there next time")
+	if kept.read_from(path) != OK or kept.music_volume != 7 or kept.effects_volume != 0 or kept.rumble != 4:
+		_fail("Volumes and rumble saved from pause must be there next time")
 	kept.music_volume = 10
 	kept.effects_volume = 10
+	kept.rumble = 7
 	for key: StringName in Rules.OPTIONS:
 		if kept.get(key) != Rules.new().get(key):
 			_fail("Saving the volume from pause changed %s" % key)
@@ -920,6 +925,23 @@ func _volumes() -> void:
 		_fail("Saving the volume must take effect and return to the same break")
 	for file: String in [path, _controls_file(path)]:
 		DirAccess.remove_absolute(file)
+
+
+# Whoever changes how hard pads shake feels it in their own, and nobody else does.
+func _shakes() -> void:
+	_fresh_game()
+	for button: JoyButton in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_DOWN]:
+		_pad(5, button)
+	_ticks(40)
+	var felt := {}
+	game._rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void:
+		felt.get_or_add(pad, []).append(heavy)
+	_pad(5, JOY_BUTTON_DPAD_LEFT)
+	_ticks(40)
+	_key(KEY_A)
+	_ticks(40)
+	if game.settings.value(2) != "5" or felt.keys() != [5] or felt[5].size() != 2:
+		_fail("RUMBLE went to %s and shook %s" % [game.settings.value(2), felt])
 
 
 # The 3D title draws its own buttons, so each needs a click of its own.

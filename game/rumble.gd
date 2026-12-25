@@ -1,0 +1,119 @@
+extends RefCounted
+# Shakes the pads, each one only for its own player. Like the sound, it listens to the match and never changes it.
+
+const Controls = preload("res://game/controls.gd")
+
+# How hard the heavy and the light motor turn, from 0 to 1, and for how many seconds. There are few of these and
+# they're far apart, because hands can't tell small differences. Going down is a thump, then the splatter.
+const DOWN := [[1.0, 0.6, 0.18], [0.4, 0.6, 0.2]]
+const KICK := [[0.7, 0.4, 0.18]]
+const KNOCK := [[0.5, 0.4, 0.14]]
+const TAP := [[0.2, 0.4, 0.1]]
+const NOTHING := []
+# What whoever did it feels, then whoever it happened to.
+const FELT := {
+	&"ko": [KICK, DOWN],
+	&"hit": [TAP, KICK],
+	&"rescue": [KICK, KICK],
+	&"clash": [KNOCK, KNOCK],
+	&"butt": [KNOCK, KNOCK],
+	&"clonk": [TAP, KNOCK],
+	&"punt": [TAP, KNOCK],
+	&"cast": [TAP, NOTHING],
+	&"volley": [TAP, NOTHING],
+	&"catch": [TAP, NOTHING],
+	&"absorb": [TAP, NOTHING],
+	&"perfect": [KNOCK, NOTHING],
+	&"thud": [TAP, NOTHING],
+	&"return": [TAP, NOTHING],
+	&"pickup": [TAP, NOTHING],
+	&"omen": [TAP, NOTHING],
+	&"world": [TAP, NOTHING],
+	&"whack": [TAP, NOTHING],
+}
+# A step that has another behind it runs on this much longer, so a slow computer leaves no gap between them.
+const OVERLAP := 0.05
+
+# The RUMBLE setting, from 0 to 1.
+var level := 1.0
+# Takes a pad, both strengths and the seconds. Tests listen here.
+var shake: Callable = _shake
+var _controls: Controls
+# The strongest jolt each pad is due this tick.
+var _due := {}
+# Per pad, the steps left of its jolt, the running one first, and how long that one still runs.
+var _running := {}
+
+
+func _init(controls: Controls) -> void:
+	_controls = controls
+
+
+func event(kind: StringName, actor: int, target: int, _at: Vector2, _value: int) -> void:
+	if kind == &"turned":
+		# The whole canyon locks into place under everyone.
+		for id: int in _controls.seats.size():
+			_feel(id, KNOCK)
+	elif FELT.has(kind):
+		_feel(actor, FELT[kind][0])
+		_feel(target, FELT[kind][1])
+
+
+# Someone joined or asked which seat is theirs.
+func greet(id: int) -> void:
+	_feel(id, KNOCK)
+
+
+# Lets whoever changes the setting feel what it does.
+func sample(pad: int) -> void:
+	_jolt(pad, DOWN)
+
+
+func tick(dt: float) -> void:
+	for pad: int in _running.keys():
+		_running[pad][1] -= dt
+		if _running[pad][1] > 0.0:
+			continue
+		var steps: Array = _running[pad][0].slice(1)
+		if steps:
+			_play(pad, steps)
+		else:
+			_running.erase(pad)
+	for pad: int in _due:
+		# A tap never cuts a kick short.
+		if not _running.has(pad) or _strength(_due[pad]) >= _strength(_running[pad][0]):
+			_play(pad, _due[pad])
+	_due.clear()
+
+
+func _feel(id: int, jolt: Array) -> void:
+	if id >= 0:
+		_jolt(_controls.seats[id].source, jolt)
+
+
+func _jolt(pad: int, jolt: Array) -> void:
+	# The keyboard and the CPUs have numbers below 0.
+	if pad >= 0 and _strength(jolt) > _strength(_due.get(pad, NOTHING)):
+		_due[pad] = jolt
+
+
+func _strength(steps: Array) -> float:
+	return steps[0][0] if steps else 0.0
+
+
+func _play(pad: int, steps: Array) -> void:
+	_running[pad] = [steps, steps[0][2]]
+	if level <= 0.0:
+		return
+	# A motor shakes with the square of its speed, so half the setting takes more than half the speed.
+	var speed := sqrt(level)
+	shake.call(pad, steps[0][0] * speed, steps[0][1] * speed, steps[0][2] + (OVERLAP if steps.size() > 1 else 0.0))
+
+
+# Godot's own call does nothing on the web, so there the browser is asked. One that can't shake a pad does nothing.
+static func _shake(pad: int, heavy: float, light: float, seconds: float) -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval('navigator.getGamepads()[%d]?.vibrationActuator?.playEffect?.("dual-rumble", {strongMagnitude: %.2f, weakMagnitude: %.2f, duration: %d})?.catch(() => {})'
+			% [pad, heavy, light, roundi(seconds * 1000)], true)
+	else:
+		Input.start_joy_vibration(pad, light, heavy, seconds)

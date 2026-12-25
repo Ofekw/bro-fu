@@ -71,7 +71,7 @@ The row of fighters under a violet gong means the prize changes the world for ev
 
 The page also turns each kind of moving part and hazard on or off: lifts, glass bridges, launch pads, doors and spikes. The map seed picks up to two of the kinds left on for a Wide map and one for Compact, wherever they fit. Turning one off never moves the rock. Glass sheds shards from both ends. The full white edge holds until the gold strip runs out, then the pane drops away and later returns. The down arrow on a purple door means **Drop**, even upside down. It sends you to the other door; move clear before reusing. Only fighters transfer, not shots in free flight. **Still Scenery** freezes the background without stopping the lift.
 
-**Sound** sets how loud **Music** and **Effects** are, each from off to 10. You hear the change as you make it.
+**Sound** sets how loud **Music** and **Effects** are, each from off to 10. You hear the change as you make it. **Rumble** sets how hard controllers shake, and yours shakes as you change it. A controller shakes only for its own player: hardest when you go down, less when you knock someone out, and lightly for each shot. In a browser, rumble needs Chrome, Edge or Safari. Firefox has none.
 
 **Launch pads:** Tap **Jump** on the yellow chevrons and keep your hands off the stick. The pad throws you the way they lean, onto level ground across the map, in any gravity. Steer whenever you like to take over, and you still have your air jump.
 

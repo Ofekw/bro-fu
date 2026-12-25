@@ -8,6 +8,7 @@ const Field = preload("res://game/field.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Hud = preload("res://game/hud.gd")
 const Rules = preload("res://game/rules.gd")
+const Rumble = preload("res://game/rumble.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Sound = preload("res://game/sound.gd")
@@ -49,6 +50,7 @@ var _brains: Array[Cpu] = []
 var field: Field
 var hud: Hud
 var _sound: Sound
+var _rumble: Rumble
 var _start_guard := 0.0
 var _preset_rejected := false
 # Like the preset: only a Settings save may replace a controls file that failed to load.
@@ -113,6 +115,8 @@ func _ready() -> void:
 			stage.gore.slapped.connect(_sound.slap)
 		add_child(_sound)
 		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id % 2 if controls.lineup().size() == 4 else id))
+		_rumble = Rumble.new(controls)
+		controls.seat_identified.connect(_rumble.greet)
 
 
 # Whether the page address or the command line carries this option.
@@ -466,7 +470,10 @@ func _settings_input(event: InputEvent) -> void:
 	# Track physical releases and trigger latches behind the modal, never joins.
 	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
 		controls.feed(event, true)
+	var before := settings.draft.rumble
 	var action := settings.feed(event)
+	if _rumble and settings.draft.rumble != before:
+		_rumble.sample(Settings.device_of(event))
 	if action == Settings.Action.NONE:
 		return
 	_press([Controls.Cue.NONE, Controls.Cue.SELECT, Controls.Cue.START, Controls.Cue.BACK][action])
@@ -493,9 +500,9 @@ func _unbound_note(next: Array[Bindings]) -> String:
 func _apply_settings() -> bool:
 	# Both files are written before anything changes in play, so a failed save leaves
 	# the game as it was and Cancel really cancels. Mid-series the draft can differ from the
-	# house rules only in how loud things are, and its file is left alone if nothing does.
-	var louder := settings.draft.music_volume != rules.music_volume or settings.draft.effects_volume != rules.effects_volume
-	var save_rules := not settings_path.is_empty() and (not settings.locked or louder)
+	# house rules only on the sound page, and its file is left alone if nothing does.
+	var changed := Settings.ROWS[Settings.Page.SOUND].any(func(row: StringName) -> bool: return settings.draft.get(row) != rules.get(row))
+	var save_rules := not settings_path.is_empty() and (not settings.locked or changed)
 	if not controls_path.is_empty():
 		var error := Controls.save_layouts(controls_path, settings.layouts)
 		if error != OK:
@@ -512,7 +519,7 @@ func _apply_settings() -> bool:
 		_preset_rejected = false
 	if not controls_path.is_empty():
 		_controls_rejected = false
-	if not settings.locked or louder:
+	if not settings.locked or changed:
 		rules = settings.draft
 	controls.rebind(settings.layouts)
 	return true
@@ -524,6 +531,7 @@ func _start() -> void:
 	if field:
 		_show_match()
 		series.event.connect(_sound.event)
+		series.event.connect(_rumble.event)
 	_brains.clear()
 	for i: int in 4:
 		_brains.append(Cpu.new(next_seed, i))
@@ -642,6 +650,8 @@ func tick(dt: float) -> void:
 		var heard := settings.draft if settings else rules
 		_sound.set_volumes(heard.music_volume / 10.0, heard.effects_volume / 10.0)
 		_sound.tick(dt, series, paused)
+		_rumble.level = heard.rumble / 10.0
+		_rumble.tick(dt)
 		var cursor := Input.CURSOR_CROSS if series and not paused and series.phase != Series.Phase.DONE else Input.CURSOR_ARROW
 		if Input.get_current_cursor_shape() != cursor:
 			Input.set_default_cursor_shape(cursor)

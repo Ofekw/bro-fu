@@ -55,6 +55,7 @@ const OPTIONS := {
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
 	&"music_volume": LEVELS,
 	&"effects_volume": LEVELS,
+	&"rumble": LEVELS,
 }
 
 @export var mode := Mode.LAST
@@ -88,6 +89,7 @@ const OPTIONS := {
 @export var light := Light.MIX
 @export var music_volume := 10
 @export var effects_volume := 10
+@export var rumble := 7
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
 
