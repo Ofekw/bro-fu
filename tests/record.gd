@@ -141,6 +141,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		"at":[roundi(spot.x), roundi(spot.y)], "value":value, "map":game.series.map}
 	if kind == &"go":
 		facts.merge({"night":game.series.arena.night, "scores":game.series.scores})
+	elif kind == &"ko":
+		facts.how = game.series.how
 	print(JSON.stringify(facts))
 
 
