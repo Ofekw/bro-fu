@@ -1,0 +1,308 @@
+extends "res://game/ui/spread.gd".Row
+## A fighter's name tag, over their head for the whole match.
+##
+## The stone says who: their color, their outline and their number. Beside it is their kit: the
+## gun when it isn't the one everyone has, then a sliver for each shot, a red cross for none, the
+## gold, or a skull once they're out. The kit may fade. The stone never does.
+
+const Badge = preload("res://game/ui/badge.gd")
+const Icon = preload("res://game/ui/icons.gd")
+const Look = preload("res://game/view/look.gd")
+const Pen = preload("res://game/ui/pen.gd")
+const Type = preload("res://game/ui/type.gd")
+
+enum Holds { NOTHING, SHOTS, GOLD, SKULL }
+
+# All in screen pixels at full size. Half the stone's height, then the dark edge around it and
+# the light rim inside that.
+const STONE := 7.5
+const EDGE := 3.2
+const RIM := 1.5
+const TALL := (STONE + EDGE) * 2.0
+# How much of the stone is flat.
+const FACE := 0.78
+# Air between the stone and its kit, and the dark edge around everything in the kit.
+const GAP := 3.4
+const LINE := 1.9
+# Half the height of a shot, the way from one to the next, and the most a full gun spreads out.
+const SHOT := 5.6
+const STEP := 7.6
+const MOST := 64.0
+# The icon of a gun, and the dark plate it lies on.
+const ICON := 13.0
+const PLATE := 16.0
+const EMPTY := Vector2(17, 9)
+const GOLD := 13.0
+const SKULL := 26.0
+# A bar of gold, one unit high: all of it, then its front, its top and its end.
+const BAR := [Vector2(-0.85, 0.5), Vector2(-0.68, -0.12), Vector2(-0.38, -0.5), Vector2(0.5, -0.5), Vector2(0.85, 0.08), Vector2(0.45, 0.5)]
+const FACES := [
+	[Vector2(-0.85, 0.5), Vector2(-0.68, -0.12), Vector2(0.28, -0.12), Vector2(0.45, 0.5)],
+	[Vector2(-0.68, -0.12), Vector2(-0.38, -0.5), Vector2(0.5, -0.5), Vector2(0.28, -0.12)],
+	[Vector2(0.28, -0.12), Vector2(0.5, -0.5), Vector2(0.85, 0.08), Vector2(0.45, 0.5)],
+]
+const SPENT := 0.16
+const LOADED := 0.30
+const FLASH := 0.22
+
+# Cut once and kept, because every tag is drawn again each tick.
+static var _stones: Dictionary[Vector2i, ArrayMesh] = {}
+static var _rows: Dictionary[Vector3i, ArrayMesh] = {}
+static var _slivers: Dictionary[int, ArrayMesh] = {}
+static var _rings: Dictionary[int, ArrayMesh] = {}
+static var _dark: ArrayMesh
+static var _none: ArrayMesh
+static var _gold: ArrayMesh
+static var _glint: ArrayMesh
+
+var id := 0
+var zoom := 1.0
+# How much bigger the stone and the icon of the gun are, for when they need to find themselves.
+var grow := 1.0
+var holds := Holds.SHOTS
+var ammo := 0
+var capacity := 1
+# The icon of their gun, when it's worth showing. The last one stays while its place closes.
+var power := "":
+	set(value):
+		power = value
+		if value:
+			_icon = value
+# The light rim goes out while their dash comes back.
+var rim := true
+# How solid the kit is.
+var seen := 1.0
+var spent := 0.0
+var loaded := 0.0
+# Shots before the last refill, so the new ones can pop.
+var kept := 0
+var flash := 0.0
+# How much too big the newest thing in the kit still is.
+var bump := 0.0
+# How far the shots have moved over for the gun's icon.
+var opened := 0.0
+# How far the stone is from its place in the tag, and that place, from the middle of the tag.
+var _shift := 0.0
+var _start := INF
+# From the middle of the stone to the start of the shots.
+var _kit := 0.0
+var _still := false
+var _time := 0.0
+var _icon := ""
+
+
+func _init(player := 0) -> void:
+	id = player
+
+
+func take(shots: int) -> void:
+	if not _still and shots < ammo:
+		spent = SPENT
+	elif not _still and shots > ammo:
+		kept = ammo
+		loaded = LOADED
+	ammo = shots
+
+
+func tick(dt: float, still := false) -> void:
+	_still = still
+	_time = 0.0 if still else _time + dt
+	spent = 0.0 if still else maxf(0.0, spent - dt)
+	loaded = 0.0 if still else maxf(0.0, loaded - dt)
+	flash = 0.0 if still else maxf(0.0, flash - dt)
+	bump = 0.0 if still else bump * exp(-dt * 14.0)
+	_shift *= exp(-dt * 25.0)
+
+
+# Works out how much room it takes. The stone and the shots that are left stay where they were
+# when the kit changes, then slide until the whole tag is back over the middle.
+func measure(dt := INF) -> void:
+	opened = lerpf(opened, float(power != ""), 1.0 if _still else 1.0 - exp(-dt * 25.0))
+	var left := (STONE * 1.2 + EDGE) * grow
+	_kit = STONE * Badge.ROOM[id] * grow + GAP + (PLATE * grow + 1.0) * opened
+	var wide := _width()
+	var right := _kit + wide + EDGE if wide > 0.0 or power != "" else left
+	half = Vector2(left + right, maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL else 0.0)) * 0.5 * zoom
+	var start := (left - right) * 0.5
+	_shift = 0.0 if _still or is_inf(_start) else _shift + _start - start
+	_start = start
+
+
+# How much room the kit takes after the icon of the gun.
+func _width() -> float:
+	match holds:
+		Holds.SHOTS:
+			return _slot(id, capacity, ammo - 1) + SHOT * Badge.ROOM[id] * 0.5 if ammo else EMPTY.x
+		Holds.GOLD:
+			return GOLD * 1.7
+		Holds.SKULL:
+			return Type.width(Icon.SKULL, SKULL)
+	return 0.0
+
+
+# Where it is on screen, and the part that may fade.
+func box() -> Rect2:
+	return Rect2(at - half, half * 2.0)
+
+
+func kit() -> Rect2:
+	var from := (_start + STONE * grow) * zoom
+	return Rect2(at.x + from, at.y - half.y, half.x - from, half.y * 2.0)
+
+
+# Where the stone is on screen, and where the icon of their gun lies.
+func stone() -> Vector2:
+	return at + Vector2((_start + _shift) * zoom, 0)
+
+
+func gun() -> Vector2:
+	return stone() + Vector2((STONE * Badge.ROOM[id] + PLATE * 0.5) * grow + GAP, 0) * zoom
+
+
+# "strength" fades all of it, stone included.
+func draw(on: CanvasItem, strength := 1.0) -> void:
+	var light := Color(1, 1, 1, strength * seen)
+	var tint := Color(Look.CREW[id][0], light.a)
+	# Nothing about someone who's out has to stay in front.
+	if holds == Holds.SKULL:
+		strength = light.a
+	on.draw_set_transform(stone(), 0.0, Vector2(zoom, zoom))
+	var middle := Vector2(_kit + _width() * 0.5, 0)
+	match holds:
+		Holds.SHOTS:
+			_shots(on, middle, light)
+		Holds.GOLD:
+			middle.y = 1.2 * sin(_time * 5.0)
+			on.draw_mesh(_bar(), null, Transform2D(0, middle), light)
+			var glint := pow(maxf(0.0, sin(_time * 3.4)), 6.0)
+			on.draw_mesh(_star(), null, Transform2D(0, Vector2(glint, glint), 0, middle + Vector2(5.0, -5.5)), light)
+		Holds.SKULL:
+			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
+			Type.draw(on, Icon.SKULL, Vector2(0, -SKULL * 0.5), SKULL, tint, Type.MID, 2.2, Color(Look.INK, light.a))
+	if opened > 0.02:
+		on.draw_set_transform(gun(), 0.0, Vector2.ONE * zoom * grow * opened * (1.0 + bump))
+		on.draw_mesh(_plate(), null, Transform2D.IDENTITY, light)
+		Type.draw(on, _icon, Vector2(0, -ICON * 0.5), ICON, tint, Type.MID)
+	on.draw_set_transform(stone(), 0.0, Vector2.ONE * zoom * grow)
+	on.draw_mesh(_stone(id, rim), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
+	if flash > 0.0:
+		var share := flash / FLASH
+		on.draw_mesh(_ring(id), null, Transform2D(0, Vector2.ONE * (1.6 - 0.6 * share), 0, Vector2.ZERO), Color(Look.HOT, share * strength))
+	var tall := STONE * 1.2
+	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
+	on.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _shots(on: CanvasItem, middle: Vector2, light: Color) -> void:
+	if ammo:
+		on.draw_mesh(_row(id, capacity, ammo), null, Transform2D(0, Vector2(_kit, 0)), light)
+	else:
+		var size := 1.0 + 0.35 * spent / SPENT + 0.06 * sin(_time * 11.0)
+		on.draw_mesh(_nothing(), null, Transform2D(0, Vector2(size, size), 0, middle), light)
+	if spent > 0.0:
+		var share := spent / SPENT
+		_pop(on, ammo, 12.0 * (1.0 - share), 1.0 + 0.6 * (1.0 - share), light.a * share)
+	if loaded > 0.0:
+		var share := loaded / LOADED
+		for shot: int in range(kept, ammo):
+			_pop(on, shot, 0.0, 1.0 + 0.7 * share * share, light.a * share)
+
+
+# One shot flashing as it's loaded, or as it leaves.
+func _pop(on: CanvasItem, shot: int, rise: float, size: float, strength: float) -> void:
+	var spot := Vector2(_kit + _slot(id, capacity, shot), -rise)
+	on.draw_mesh(_sliver(id), null, Transform2D(0, Vector2(size, size), 0, spot), Color(Look.HOT, strength))
+
+
+# From the start of the shots to the middle of one of them.
+static func _slot(player: int, most: int, shot: int) -> float:
+	return SHOT * Badge.ROOM[player] * 0.5 + minf(STEP, MOST / most) * shot
+
+
+static func _stone(player: int, lit: bool) -> ArrayMesh:
+	var key := Vector2i(player, int(lit))
+	if not _stones.has(key):
+		var ring := Badge.ring(player, Vector2.ZERO, STONE)
+		var sheet := Pen.Sheet.new()
+		sheet.fill(ring, [Look.INK], EDGE)
+		if lit:
+			sheet.fill(ring, [Look.PAPER], RIM)
+		sheet.gem(ring, Look.CREW[player][0], Look.CREW[player][1])
+		sheet.fill(Transform2D(0, Vector2(FACE, FACE), 0, Vector2.ZERO) * ring, [Look.CREW[player][0]])
+		_stones[key] = sheet.bake()
+	return _stones[key]
+
+
+static func _ring(player: int) -> ArrayMesh:
+	if not _rings.has(player):
+		var sheet := Pen.Sheet.new()
+		sheet.frame(Badge.ring(player, Vector2.ZERO, STONE + EDGE), Color.WHITE, 2.4)
+		_rings[player] = sheet.bake()
+	return _rings[player]
+
+
+static func _sliver(player: int) -> ArrayMesh:
+	if not _slivers.has(player):
+		var sheet := Pen.Sheet.new()
+		sheet.fill(Badge.shard(player, Vector2.ZERO, SHOT), [Color.WHITE])
+		_slivers[player] = sheet.bake()
+	return _slivers[player]
+
+
+# The shots left in a gun that holds "most", starting from the left.
+static func _row(player: int, most: int, shots: int) -> ArrayMesh:
+	var key := Vector3i(player, most, shots)
+	if not _rows.has(key):
+		var sheet := Pen.Sheet.new()
+		for edge: float in [LINE, 0.0]:
+			for shot: int in shots:
+				sheet.fill(Badge.shard(player, Vector2(_slot(player, most, shot), 0), SHOT), [Look.INK if edge else Look.CREW[player][0]], edge)
+		_rows[key] = sheet.bake()
+	return _rows[key]
+
+
+static func _plate() -> ArrayMesh:
+	if not _dark:
+		var sheet := Pen.Sheet.new()
+		sheet.fill(Pen.chip(Rect2(-PLATE * 0.5, -PLATE * 0.5, PLATE, PLATE), 3.0), [Look.INK])
+		_dark = sheet.bake()
+	return _dark
+
+
+static func _nothing() -> ArrayMesh:
+	if not _none:
+		var sheet := Pen.Sheet.new()
+		sheet.fill(Pen.bar(Vector2.ZERO, EMPTY), [Look.INK], LINE)
+		sheet.fill(Pen.bar(Vector2.ZERO, EMPTY), [Look.WARNING])
+		for lean: float in [PI * 0.25, -PI * 0.25]:
+			sheet.fill(Transform2D(lean, Vector2.ZERO) * Pen.chip(Rect2(-3.9, -1.0, 7.8, 2.0), 0.2), [Look.PAPER])
+		_none = sheet.bake()
+	return _none
+
+
+static func _bar() -> ArrayMesh:
+	if not _gold:
+		var sheet := Pen.Sheet.new()
+		put_gold(sheet, GOLD, 2.4)
+		_gold = sheet.bake()
+	return _gold
+
+
+static func _star() -> ArrayMesh:
+	if not _glint:
+		var ring := PackedVector2Array()
+		for i: int in 8:
+			ring.append(Vector2.UP.rotated(i * PI * 0.25) * (1.6 if i % 2 else 7.0))
+		var sheet := Pen.Sheet.new()
+		sheet.fill(ring, [Look.HOT])
+		_glint = sheet.bake()
+	return _glint
+
+
+# A bar of gold this high around the middle of a sheet.
+static func put_gold(sheet: Pen.Sheet, tall: float, edge := 0.0) -> void:
+	var size := Transform2D(0, Vector2(tall, tall), 0, Vector2.ZERO)
+	if edge:
+		sheet.fill(size * PackedVector2Array(BAR), [Look.INK], edge)
+	for i: int in 3:
+		sheet.fill(size * PackedVector2Array(FACES[i]), [Look.GOLD[[1, 0, 2][i]]])

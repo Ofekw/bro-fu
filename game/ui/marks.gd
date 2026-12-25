@@ -1,6 +1,6 @@
 extends Node2D
-## What the HUD pins to the fight: shots left over each fighter, where they aim, who's who
-## at the start, who just went down, and signs for whatever is worth running to.
+## What the HUD pins to the fight: everyone's marker, where their next shot goes, and signs
+## for whatever is worth running to.
 ##
 ## It draws again every tick, so shapes that don't change are cut once and kept.
 
@@ -10,6 +10,7 @@ const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
+const Marker = preload("res://game/ui/marker.gd")
 const Objective = preload("res://game/objective.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Powers = preload("res://game/powers.gd")
@@ -18,79 +19,75 @@ const Spread = preload("res://game/ui/spread.gd")
 const Type = preload("res://game/ui/type.gd")
 
 const SCREEN := Vector2(1280, 720)
+# Where the score sits during a fight. Signs hang below it, and nobody's skull lands on it.
+const SCORE := Rect2(330, 0, 620, 57)
 # From the feet to just over the tallest fighter's head, in world pixels.
 const HEAD := 46.0
-# From there to the near edge of the row, on screen.
+# From there to the near edge of a marker, on screen.
 const LIFT := 6.0
-const ROW_TALL := 15.0
-# Half the height of one shot, the room each gets, and the most a full gun may take up.
-const SHARD := 5.6
-const SHARD_STEP := 7.6
-const ROW_MOST := 64.0
-# The dark edge around each shot, which keeps it readable over bright rock.
-const RIM := 2.0
-const EMPTY := Vector2(26, 12.5)
-const DASH := Vector2(30, 2.6)
-const BADGE := 12.0
-# How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. A shot
-# knocks it back.
+# A marker's size with the camera all the way back, and its stone's while a fight or a return begins.
+const FAR := 0.8
+const BIG := 1.6
+# How long a marker stays where its fighter went down, how far it may move from there so it hides
+# nobody who is still fighting, and the gap it leaves beside them.
+const DOWN := 1.1
+const ASIDE := 110.0
+const CLEAR := 6.0
+# How solid a kit stays over a shot or another fighter, and a skull over someone still fighting.
+const HIDDEN := 0.55
+# How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
+# around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
 const REACH := 30.0
+const AROUND := 9.0
 const RECOIL := 10.0
-const SPENT := 0.16
-const LOADED := 0.30
-# The power a fighter holds, worn over their shots, and how long it takes to get there.
-const CROWN := 16.5
+# How long a power takes from the gong to its new holder.
 const FLIGHT := 0.24
-# Signs. A sign hangs over a row of shots, so whoever stands under it can still count theirs.
+const FLIER := 18.0
+# A world prize that's about to hit. How long its sign takes to reach whoever took it, how long from
+# there to its ring on the board, and how big it is over their head.
+const JUMP := 0.2
+const LEAP := 0.3
+const CARRIED := 1.4
+# Signs, and how long the gong rings.
 const STONE := 16.0
 const POINT := 10.0
-const OVER_ROW := LIFT + ROW_TALL + 3.0
-# How long the gong rings.
 const RING := 0.7
 
 
-class Mark extends Spread.Row:
+# A marker, and what it takes to hang it over its fighter.
+class Mark extends Marker:
+	# Where they stand in the arena, and which way is down for them.
+	var feet := Vector2.ZERO
+	var down := 1
 	var head := Vector2.ZERO
-	# From the head to where the row hangs when nobody else is near. Only this part is eased.
+	# From the head to where the marker hangs when nobody else is near. Only this part is eased.
 	var home := Vector2.ZERO
 	# Hanging beyond the feet, because the screen ends over the head.
 	var low := false
-	var ammo := 0
-	# How far the row still has to slide to its middle after a shot.
-	var shift := 0.0
-	var spent := 0.0
-	var loaded := 0.0
-	# Shots before the last refill, so the new ones can pop.
-	var kept := 0
+	# Which way is out, away from the fighter: -1 is up the screen.
+	var out := -1
+	var placed := false
+	# How long their gun takes to recover, and the time since it did.
 	var reload := 1.0
-	# Time since the gun was ready again.
 	var armed := 0.0
+	# Where the dart is, and how far it's out of its usual place to clear the marker.
 	var dart := Vector2.ZERO
+	var past := 0.0
 	var dart_seen := 1.0
-	var dash := 0.0
 	# Time since they took their power, and where on screen they took it from.
 	var held := INF
 	var held_from := Vector2.ZERO
-	# Counts down while the number badge is up.
+	# Counts down while their stone is big.
 	var named := 0.0
-	var faded := 1.0
-	var placed := false
-
-	# Which way on screen leads away from the fighter: -1 for up, 1 for down.
-	func out() -> float:
-		return 1.0 if home.y > 1.0 else -1.0
-
-	# A spot this far beyond the row.
-	func beyond(gap: float) -> Vector2:
-		return at + Vector2(0, out() * (half.y + gap))
+	# Time since they went down, and where their marker moved to for it.
+	var gone := INF
+	var aside := Vector2.ZERO
 
 
 # Something short that floats up from where it happened, or stays with a fighter.
 class Puff extends RefCounted:
 	var who := -1
-	# The player whose number goes with it.
-	var badge := -1
 	var words := ""
 	var tint := Color.WHITE
 	var size := 0.0
@@ -103,41 +100,35 @@ var series: Series
 var arena: Arena
 var still := false
 var time := 0.0
+# Where the board shows a world effect.
+var ring := Vector2(SCREEN.x * 0.5, 24)
 var _marks: Array[Mark] = []
 var _spread := Spread.new()
 var _puffs: Array[Puff] = []
 # Rings opening around a gong that has just rung.
 var _rung := 0.0
-# Per player.
-var _shards: Array[ArrayMesh] = []
+# Who took the world prize that's about to hit, and where its sign was hanging.
+var _bringer := 0
+var _brought_from := Vector2.ZERO
+# How far beyond a head a sign hangs, so a marker fits under it.
+var _room := 0.0
 var _darts: Array[ArrayMesh] = []
-# By player, capacity and shots left.
-var _rows: Dictionary[Vector3i, ArrayMesh] = {}
 var _dart_core: ArrayMesh
-var _empty: ArrayMesh
-var _empty_edge: ArrayMesh
-var _dash: ArrayMesh
-var _dash_edge: ArrayMesh
 var _arrow: ArrayMesh
 var _arrow_edge: ArrayMesh
 var _stone: ArrayMesh
 var _stone_edge: ArrayMesh
 var _stone_rim: ArrayMesh
 var _stone_lit: ArrayMesh
-var _nugget: ArrayMesh
+var _bar: ArrayMesh
 
 
 func _init() -> void:
 	var dart := PackedVector2Array([Vector2(8, 0), Vector2(-5, 6.6), Vector2(-2, 0), Vector2(-5, -6.6)])
 	for id: int in 4:
-		_marks.append(Mark.new())
-		_shards.append(_cut(Badge.shard(id, Vector2.ZERO, SHARD), Color.WHITE))
-		_darts.append(_cut(dart, Look.CREW[id][0], RIM))
+		_marks.append(Mark.new(id))
+		_darts.append(_cut(dart, Look.CREW[id][0], 2.0))
 	_dart_core = _cut(Transform2D(0, Vector2(0.5, 0.42), 0, Vector2(0.8, 0)) * dart, Look.PAPER)
-	_empty = _cut(Pen.bar(Vector2.ZERO, EMPTY), Color.WHITE)
-	_empty_edge = _cut(Pen.bar(Vector2.ZERO, EMPTY), Color(Look.INK, 0.0), RIM)
-	_dash = _cut(Pen.bar(Vector2(DASH.x * 0.5, 0), DASH), Color.WHITE)
-	_dash_edge = _cut(Pen.bar(Vector2(DASH.x * 0.5, 0), DASH), Color(Look.INK, 0.0), 1.4)
 	var arrow := PackedVector2Array([Vector2(-STONE * 0.5, STONE - 1.0), Vector2(STONE * 0.5, STONE - 1.0), Vector2(0, STONE + POINT)])
 	_arrow = _cut(arrow, Color.WHITE)
 	_arrow_edge = _cut(arrow, Color(Look.INK, 0.0), 2.4)
@@ -151,9 +142,8 @@ func _init() -> void:
 	lit.gem(stone, Color.WHITE, Color(0.72, 0.72, 0.86))
 	_stone_lit = lit.bake()
 	var gold := Pen.Sheet.new()
-	gold.gem(Transform2D(0, Vector2(1.18, 1.18), 0, Vector2.ZERO) * PackedVector2Array([Vector2(-10, 1), Vector2(-7, -6),
-		Vector2(-1, -8), Vector2(6, -7), Vector2(11, -1), Vector2(9, 6), Vector2(3, 8), Vector2(-6, 7)]), Look.GOLD[0], Look.GOLD[2])
-	_nugget = gold.bake()
+	Marker.put_gold(gold, 13.5)
+	_bar = gold.bake()
 
 
 # A shape with a dark edge around it. A clear shape is all edge.
@@ -176,19 +166,14 @@ func open_map() -> void:
 	arena = series.arena
 	_puffs.clear()
 	_rung = 0.0
-	for id: int in 4:
-		_marks[id] = Mark.new()
 	for body: Fighter in series.fighters:
-		_marks[body.id].ammo = body.ammo
-		_marks[body.id].named = series.queue_opens_at() + 0.9
+		_enter(body, series.queue_opens_at() + 0.3)
 
 
 func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"return":
-			_marks[actor] = Mark.new()
-			_marks[actor].ammo = _body(actor).ammo
-			_marks[actor].named = 1.5
+			_enter(_body(actor), 1.0)
 		&"cast":
 			_marks[actor].reload = maxf(_body(actor).cooldown, 0.05)
 		&"pickup":
@@ -196,12 +181,16 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			var prize := arena.special()
 			if prize.power:
 				_marks[actor].held = 0.0
-				_marks[actor].held_from = _perch(prize.pos, HEAD, OVER_ROW)
+				_marks[actor].held_from = _perch(prize.pos, HEAD, _room)
 			if prize.shield:
 				_puff(Icon.SHIELD, Look.PAPER, 20.0, at, 0.7, actor)
+		&"omen":
+			# Nobody brings the end of an effect. The board warns of that one.
+			if actor >= 0:
+				_bringer = actor
+				_brought_from = _perch(arena.special().pos, HEAD, _room)
 		&"ko":
-			# Who is out matters most. The score already shows who did it.
-			_puff(Icon.SKULL, Look.CREW[target][0], 32.0, at, 1.1).badge = target
+			_fall(_marks[target], at)
 		&"point":
 			if series.mode == Series.Mode.RUN:
 				_puff("+1", Look.CREW[actor][0], 20.0, at, 0.7)
@@ -209,7 +198,81 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			_rung = 1.0
 
 
-func _puff(words: String, tint: Color, size: float, at: Vector2, life: float, who := -1) -> Puff:
+# A new marker for someone who joins the fight, its stone big for this long.
+func _enter(body: Fighter, big: float) -> void:
+	var mark := Mark.new(body.id)
+	mark.named = big
+	_marks[body.id] = mark
+
+
+# Whoever goes down leaves their marker behind for a moment, with a skull in place of their shots.
+# It hangs over them, or in the nearest spot where it hides nobody.
+func _fall(mark: Mark, middle: Vector2) -> void:
+	mark.feet = middle + Vector2(0, 16 * mark.down)
+	mark.holds = Marker.Holds.SKULL
+	mark.gone = 0.0
+	mark.power = ""
+	mark.opened = 0.0
+	mark.rim = true
+	mark.named = 0.0
+	mark.bump = 0.6
+	mark.seen = 1.0
+	_size(mark)
+	var hang := _hang(mark)
+	mark.out = 1 if hang.y > 1.0 else -1
+	_put_down(mark, hang)
+	var taken := _taken(mark.id)
+	taken.append(SCORE)
+	var box := mark.box()
+	# It can slip past anything in its way to the left, to the right or away from the ground.
+	var across := [0.0]
+	var up := [0.0]
+	for space: Rect2 in taken:
+		across.append_array([space.position.x - CLEAR - box.end.x, space.end.x + CLEAR - box.position.x])
+		up.append(minf(0.0, space.position.y - CLEAR - box.end.y) if mark.out < 0 else maxf(0.0, space.end.y + CLEAR - box.position.y))
+	var steps: Array[Vector2] = []
+	for x: float in across:
+		for y: float in up:
+			if maxf(absf(x), absf(y)) <= ASIDE:
+				steps.append(Vector2(x, y))
+	steps.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length_squared() < b.length_squared())
+	var least := INF
+	for step: Vector2 in steps:
+		_put_down(mark, hang + step)
+		var hidden := 0.0
+		for space: Rect2 in taken:
+			hidden += mark.box().intersection(space).get_area()
+		if hidden < least:
+			least = hidden
+			mark.aside = step
+		if not hidden:
+			break
+
+
+# The parts of the screen a knocked-out player's marker should leave alone: everyone still
+# fighting, their markers, and the markers of the others who are out.
+func _taken(id: int, others_out := true) -> Array[Rect2]:
+	var spaces: Array[Rect2] = []
+	for other: Fighter in series.fighters:
+		if other.id == id:
+			continue
+		var theirs := _marks[other.id]
+		if other.hp > 0:
+			spaces.append(_space(other))
+		if theirs.placed and (other.hp > 0 or (others_out and theirs.gone < DOWN)):
+			spaces.append(theirs.box())
+	return spaces
+
+
+# Hangs a marker this far from its head, kept on screen, without moving anyone else's.
+func _put_down(mark: Mark, hang: Vector2) -> void:
+	var edge := mark.half + Vector2.ONE * Spread.EDGE
+	mark.home = hang
+	mark.placed = true
+	mark.at = (mark.head + hang).clamp(edge, SCREEN - edge)
+
+
+func _puff(words: String, tint: Color, size: float, at: Vector2, life: float, who := -1) -> void:
 	var puff := Puff.new()
 	puff.who = who
 	puff.words = words
@@ -218,22 +281,31 @@ func _puff(words: String, tint: Color, size: float, at: Vector2, life: float, wh
 	puff.at = at
 	puff.life = life
 	_puffs.append(puff)
-	return puff
 
 
 func _body(id: int) -> Fighter:
 	return series.fighters[series.players.find(id)]
 
 
+func _human(body: Fighter) -> bool:
+	return series.controls.seats[body.id].source != Controls.CPU
+
+
 # Where a point in the arena is on screen.
 func pin(point: Vector2) -> Vector2:
-	return arena.view * point
+	return arena.on_screen(point)
 
 
 # How much of the screen a fighter covers.
 func _space(body: Fighter) -> Rect2:
 	var half := arena.view.basis_xform(Vector2(13, 20)).abs()
 	return Rect2(pin(body.center()) - half, half * 2.0)
+
+
+# Whether anyone still fighting, or their marker, is in this part of the screen.
+func anyone_in(area: Rect2) -> bool:
+	return series.fighters.any(func(body: Fighter) -> bool:
+		return body.hp > 0 and (area.intersects(_space(body)) or area.intersects(_marks[body.id].box())))
 
 
 func tick(dt: float) -> void:
@@ -243,108 +315,123 @@ func tick(dt: float) -> void:
 		puff.age += dt
 	_puffs = _puffs.filter(func(puff: Puff) -> bool: return puff.age < puff.life)
 	for body: Fighter in series.fighters:
-		if body.hp <= 0:
-			continue
 		var mark := _marks[body.id]
-		mark.named = maxf(0.0, mark.named - dt)
-		mark.spent = maxf(0.0, mark.spent - dt)
-		mark.loaded = maxf(0.0, mark.loaded - dt)
-		mark.held += dt
-		if body.ammo < mark.ammo:
-			mark.spent = SPENT
-			# The shots that are left stay where they were, then close up.
-			mark.shift -= _step(body) * 0.5 * (mark.ammo - body.ammo)
-		elif body.ammo > mark.ammo:
-			mark.kept = mark.ammo
-			mark.loaded = LOADED
-		mark.shift = 0.0 if still else mark.shift * exp(-dt * 25.0)
-		mark.ammo = body.ammo
-		mark.armed = mark.armed + dt if series.shot_ready(body) else 0.0
-		mark.dash = 0.14 if body.recharge > 0.0 else maxf(0.0, mark.dash - dt)
+		mark.tick(dt, still)
+		if body.hp > 0:
+			_follow(body, mark, dt)
+		else:
+			mark.gone += dt
 	_place(dt)
 	queue_redraw()
 
 
-# Hangs each row beyond its fighter's head, then keeps them all off each other.
+# Before the controls open. It's the time to find yourself and see which gun this map gives everyone.
+func _waiting() -> bool:
+	return series.phase == Series.Phase.READY and series.clock < series.queue_opens_at()
+
+
+# Everything the marker of a living fighter shows.
+func _follow(body: Fighter, mark: Mark, dt: float) -> void:
+	var waiting := _waiting()
+	mark.feet = body.pos + Vector2(0, body.settle)
+	mark.down = body.down
+	mark.capacity = body.capacity
+	mark.take(0 if waiting else body.ammo)
+	mark.holds = Marker.Holds.NOTHING if waiting else Marker.Holds.GOLD if series.carrying(body) else Marker.Holds.SHOTS
+	mark.armed = mark.armed + dt if series.shot_ready(body) else 0.0
+	mark.named = maxf(0.0, mark.named - dt)
+	var landed := mark.held < FLIGHT
+	mark.held += dt
+	if mark.held >= FLIGHT or still:
+		# In the fight, only a gun the others don't have is news.
+		mark.power = Icon.POWERS[Powers.family(body.power)] if waiting or body.power != series.gun else ""
+		if landed:
+			mark.bump = 0.5
+	# Only people need to know when they can dash again.
+	var ready := body.recharge <= 0.0 or not _human(body)
+	if ready and not mark.rim:
+		mark.flash = Marker.FLASH
+	mark.rim = ready
+
+
+# How close the camera is, from 0 to 1. Markers get a little smaller as it pulls back, though never
+# as fast as the fighters.
+func _near() -> float:
+	return clampf(inverse_lerp(0.5, 1.0, arena.view.get_scale().x), 0.0, 1.0)
+
+
+func _size(mark: Mark, dt := INF) -> void:
+	mark.zoom = lerpf(FAR, 1.0, _near())
+	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, 0.16, mark.named))
+	mark.measure(dt)
+
+
+# How far from the head a marker hangs when nobody is near: beyond it, or beyond the feet where
+# the screen ends over the head.
+func _hang(mark: Mark) -> Vector2:
+	var way := arena.view.basis_xform(Vector2(0, -mark.down)).normalized()
+	mark.head = pin(mark.feet - Vector2(0, HEAD * mark.down))
+	var goal := way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x))
+	var tip := mark.head.y + goal.y + signf(way.y) * mark.half.y
+	var edge := Spread.EDGE + (10.0 if mark.low else 0.0)
+	mark.low = tip < edge or tip > SCREEN.y - edge
+	return pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head if mark.low else goal
+
+
+# Hangs each living fighter's marker beyond their head, then keeps those off each other. The
+# markers of whoever is out fit in around them, so they never push a living one away.
 func _place(dt: float) -> void:
+	_room = LIFT + Marker.TALL * lerpf(FAR, 1.0, _near()) + 3.0
 	var rows: Array[Spread.Row] = []
 	for body: Fighter in series.fighters:
 		if body.hp <= 0:
 			continue
 		var mark := _marks[body.id]
-		var way := arena.view.basis_xform(Vector2(0, -body.down)).normalized()
-		var feet := body.pos + Vector2(0, body.settle)
-		mark.head = pin(feet - Vector2(0, HEAD * body.down))
-		mark.half = _half(body)
-		var near := mark.half.y + (POINT if series.carrying(body) else 0.0)
-		var far := mark.half.y + _worn(body, mark) + 2.6 * BADGE * _named(mark)
-		var goal := way * lerpf(LIFT + near, mark.half.x + 8.0, absf(way.x))
-		var tip := mark.head.y + goal.y + signf(way.y) * far
-		var edge := Spread.EDGE + (10.0 if mark.low else 0.0)
-		mark.low = tip < edge or tip > SCREEN.y - edge
-		if mark.low:
-			goal = pin(feet) - way * (LIFT + near) - mark.head
-		mark.home = mark.home.lerp(goal, 1.0 if still or not mark.placed else 1.0 - exp(-dt * 22.0))
+		_size(mark, dt)
+		mark.home = mark.home.lerp(_hang(mark), 1.0 if still or not mark.placed else 1.0 - exp(-dt * 22.0))
 		mark.placed = true
 		mark.at = mark.head + mark.home
-		mark.above = far if mark.out() < 0.0 else near
-		mark.below = near if mark.out() < 0.0 else far
+		mark.out = 1 if mark.home.y > 1.0 else -1
 		rows.append(mark)
 	_spread.settle(rows, -arena.down, SCREEN)
 	for body: Fighter in series.fighters:
-		if body.hp <= 0:
-			continue
 		var mark := _marks[body.id]
-		var space := Rect2(mark.at - mark.half, mark.half * 2.0)
-		# Never hide a round in flight or another fighter.
-		var seen := 1.0
-		if series.pulses.any(func(shot: Series.Cast.Pulse) -> bool: return shot.live() and space.grow(10.0).has_point(pin(shot.pos))):
-			seen = 0.35
-		elif series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and space.intersects(_space(other))):
-			seen = 0.45
-		mark.faded = move_toward(mark.faded, seen, dt / 0.12)
-		mark.dart = _aim(body, mark)
-		var crowded := series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and _space(other).has_point(mark.dart))
-		mark.dart_seen = move_toward(mark.dart_seen, 0.6 if crowded else 1.0, dt / 0.12)
+		var hides := false
+		if body.hp > 0:
+			# Only the kit gets out of the way of a shot in flight or another fighter. The shots
+			# everyone fires before the controls open hurt nobody.
+			var kit := mark.kit()
+			hides = not _waiting() and series.pulses.any(func(shot: Series.Cast.Pulse) -> bool: return shot.live() and kit.grow(10.0).has_point(pin(shot.pos))) \
+				or series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and kit.intersects(_space(other)))
+			mark.dart = _aim(body, mark, dt)
+			var crowded := series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and _space(other).has_point(mark.dart))
+			mark.dart_seen = move_toward(mark.dart_seen, 0.6 if crowded else 1.0, dt / 0.12)
+		elif mark.gone < DOWN:
+			_size(mark, dt)
+			var hang := _hang(mark)
+			mark.out = 1 if hang.y > 1.0 else -1
+			_put_down(mark, hang + mark.aside)
+			# Shots don't dim a skull. The one that made it is often still passing.
+			var box := mark.box()
+			hides = _taken(mark.id, false).any(func(space: Rect2) -> bool: return box.intersects(space))
+		mark.seen = move_toward(mark.seen, HIDDEN if hides else 1.0, dt / 0.12)
 
 
-# Where the dart is. It slides out as the gun recovers, and past the row when they aim over it.
-func _aim(body: Fighter, mark: Mark) -> Vector2:
+# Where the dart is. It slides out as the gun recovers, and around the marker when they aim over it.
+func _aim(body: Fighter, mark: Mark, dt: float) -> Vector2:
 	var middle := pin(body.center() + Vector2(0, body.settle))
 	var way := arena.view.basis_xform(body.aim)
 	var away := way.length() * ARM + REACH
 	way = way.normalized()
-	var row := mark.at - middle
-	var past := row.length() + (mark.above if mark.out() < 0.0 else mark.below) + 11.0
-	away = lerpf(away, maxf(away, past), smoothstep(0.55, 0.9, way.dot(row.normalized())))
-	away -= RECOIL * clampf(body.cooldown / mark.reload, 0.0, 1.0)
+	var past := 0.0
+	var box := mark.box().grow(AROUND)
+	if box.has_point(middle + way * away):
+		# Out to where this way leaves the marker.
+		var corner := Vector2(box.end.x if way.x > 0.0 else box.position.x, box.end.y if way.y > 0.0 else box.position.y) - middle
+		past = minf(corner.x / way.x if way.x else INF, corner.y / way.y if way.y else INF) - away
+	mark.past = past if still else lerpf(mark.past, past, 1.0 - exp(-dt * 22.0))
+	away += mark.past - RECOIL * clampf(body.cooldown / mark.reload, 0.0, 1.0)
 	return (middle + way * away).clamp(Vector2(12, 12), SCREEN - Vector2(12, 12))
-
-
-func _half(body: Fighter) -> Vector2:
-	if series.carrying(body):
-		return Vector2(STONE, STONE)
-	if not body.ammo:
-		return EMPTY * 0.5 + Vector2(RIM, RIM)
-	return Vector2(_step(body) * (body.ammo - 1) * 0.5 + SHARD * 0.66 + RIM, ROW_TALL * 0.5)
-
-
-# The room a power takes over the row. It opens while the power is on its way.
-func _worn(body: Fighter, mark: Mark) -> float:
-	return 0.0 if not _crowned(body) else (CROWN + 5.0) * smoothstep(0.0, FLIGHT, mark.held)
-
-
-func _crowned(body: Fighter) -> bool:
-	return body.power and not series.carrying(body)
-
-
-func _named(mark: Mark) -> float:
-	return smoothstep(0.0, 0.16, mark.named)
-
-
-# How far apart a fighter's shots stand.
-func _step(body: Fighter) -> float:
-	return minf(SHARD_STEP, ROW_MOST / body.capacity)
 
 
 # A power's color, lifted where it's too deep to read over dark rock.
@@ -357,130 +444,77 @@ func _draw() -> void:
 	if not series or not arena:
 		return
 	_signs()
-	var alive := series.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0)
-	var people := alive.filter(func(body: Fighter) -> bool: return series.controls.seats[body.id].source != Controls.CPU)
-	for body: Fighter in people:
-		_arrival(body)
-		_charge(body, _marks[body.id])
-		_dart(body, _marks[body.id])
+	for body: Fighter in series.fighters:
+		if body.hp > 0 and _human(body):
+			_arrival(body)
+			_dart(body, _marks[body.id])
 	for puff: Puff in _puffs:
-		var share := puff.age / puff.life
-		var seen := 1.0 - smoothstep(0.6, 1.0, share)
-		var rise := 0.0 if still else 1.0 - pow(1.0 - share, 3.0)
-		var zoom := 1.0 if still else 1.0 + 0.6 * exp(-puff.age * 22.0)
-		var at := pin(puff.at) - Vector2(0, 40.0 + 30.0 * rise)
-		if puff.badge >= 0:
-			# A skull jumps out of the burst to where its owner's shots were.
-			var left := 0.0 if still else pow(maxf(0.0, 1.0 - puff.age / 0.35), 3.0)
-			at = pin(puff.at - Vector2(0, HEAD * arena.down * (1.0 - left)))
-		elif puff.who >= 0 and _marks[puff.who].placed:
-			var mark := _marks[puff.who]
-			var far := (mark.above if mark.out() < 0.0 else mark.below) - mark.half.y
-			at = mark.beyond(far + puff.size * 0.5 + 5.0 + 4.0 * rise)
-		var half := Type.width(puff.words, puff.size) * 0.5 + 6.0
-		at.x = clampf(at.x, half, SCREEN.x - half * (1.6 if puff.badge >= 0 else 1.0))
-		at.y = clampf(at.y, puff.size, SCREEN.y - puff.size)
-		draw_set_transform_matrix(Transform2D(Vector2(zoom, 0), Vector2(-Pen.LEAN * zoom, zoom), at))
-		Type.draw(self, puff.words, Vector2(0, -puff.size * 0.5), puff.size, Color(puff.tint, seen), Type.MID,
-			maxf(2.2, puff.size * 0.12), Color(Look.INK, seen))
-		if puff.badge >= 0:
-			draw_set_transform(at, 0.0, Vector2(zoom, zoom))
-			Badge.draw(self, puff.badge, Vector2(puff.size * 0.54, puff.size * 0.42), puff.size * 0.38, seen)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-	# Last, so a skull never hides the shots of someone still fighting there.
-	for body: Fighter in alive:
-		_row(body, _marks[body.id])
+		_float(puff)
+	for body: Fighter in series.fighters:
+		var mark := _marks[body.id]
+		if body.hp <= 0 and mark.gone < DOWN:
+			mark.draw(self, 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN))
+	_omen()
+	# Last, so nothing ever hides the marker of someone still fighting.
+	for body: Fighter in series.fighters:
+		if body.hp > 0:
+			_marks[body.id].draw(self)
+			_fly(body, _marks[body.id])
 
 
-# A row with this many shots left.
-func _beads(body: Fighter) -> ArrayMesh:
-	var key := Vector3i(body.id, body.capacity, body.ammo)
-	if not _rows.has(key):
-		var sheet := Pen.Sheet.new()
-		for edge: float in [RIM, 0.0]:
-			for i: int in body.ammo:
-				sheet.fill(Badge.shard(body.id, _slot(body, i), SHARD), [Look.INK if edge else Look.CREW[body.id][0]], edge)
-		_rows[key] = sheet.bake()
-	return _rows[key]
-
-
-# Where one shot stands in the row.
-func _slot(body: Fighter, shot: int) -> Vector2:
-	return Vector2(_step(body) * (shot - (body.ammo - 1) * 0.5), 0)
-
-
-func _row(body: Fighter, mark: Mark) -> void:
-	var seen := mark.faded
-	if series.carrying(body):
-		# Whoever holds the gold can't shoot, so its sign takes the place of their shots.
-		_stone_at(mark.at, (pin(body.center()) - mark.at).normalized(), Icon.GOLD, Look.GOLD[1], seen)
-	elif body.ammo:
-		draw_mesh(_beads(body), null, Transform2D(0, mark.at + Vector2(mark.shift, 0)), Color(1, 1, 1, seen))
-	else:
-		var beat := 0.5 if still else 0.5 + 0.5 * sin(time * 11.0)
-		var zoom := 1.0 if still else 1.0 + 0.3 * mark.spent / SPENT
-		draw_set_transform(mark.at, 0.0, Vector2(zoom, zoom))
-		draw_mesh(_empty_edge, null, Transform2D.IDENTITY, Color(1, 1, 1, seen))
-		draw_mesh(_empty, null, Transform2D.IDENTITY, Color(Look.WARNING.lerp(Look.HOT, 0.22 * beat), seen))
-		Type.draw(self, Icon.CROSS, Vector2(0, -4.4), 8.8, Color(Look.PAPER, seen), Type.MID)
-		draw_set_transform_matrix(Transform2D.IDENTITY)
-	if not still and not series.carrying(body):
-		if mark.spent > 0.0:
-			var share := mark.spent / SPENT
-			_pop(body, body.ammo, mark, 1.0 + 0.9 * (1.0 - share), share)
-		if mark.loaded > 0.0:
-			var share := mark.loaded / LOADED
-			for i: int in range(mark.kept, body.ammo):
-				_pop(body, i, mark, 1.0 + 0.7 * share * share, share)
-	if _crowned(body):
-		_crown(body, mark)
-	if mark.named > 0.0:
-		var size := BADGE * _named(mark)
-		if size > 1.0:
-			Badge.draw(self, body.id, mark.beyond(_worn(body, mark) + 1.25 * BADGE), size)
-
-
-# One shot flashing as it's fired or loaded.
-func _pop(body: Fighter, shot: int, mark: Mark, zoom: float, seen: float) -> void:
-	var at := mark.at + _slot(body, shot) + Vector2(mark.shift, 0)
-	draw_mesh(_shards[body.id], null, Transform2D(0, Vector2(zoom, zoom), 0, at), Color(Look.HOT, seen * mark.faded))
-
-
-# The power they hold. It flies over from the gong and lands with a pop.
-func _crown(body: Fighter, mark: Mark) -> void:
-	var at := mark.beyond(3.0 + CROWN * 0.5)
-	var zoom := 1.0
-	var seen := mark.faded
-	if not still and mark.held < FLIGHT:
-		var share := mark.held / FLIGHT
-		at = mark.held_from.lerp(at, share * share * (3.0 - 2.0 * share))
-		zoom += 0.5 * sin(PI * share)
-		seen = 1.0
-	elif not still:
-		zoom += 0.7 * exp((FLIGHT - mark.held) * 14.0)
-	draw_set_transform(at, 0.0, Vector2(zoom, zoom))
-	var family := Powers.family(body.power)
-	Type.draw(self, Icon.POWERS[family], Vector2(0, -CROWN * 0.5), CROWN, Color(_tint(family), seen), Type.MID, 2.2, Color(Look.INK, seen))
+func _float(puff: Puff) -> void:
+	var share := puff.age / puff.life
+	var seen := 1.0 - smoothstep(0.6, 1.0, share)
+	var rise := 0.0 if still else 1.0 - pow(1.0 - share, 3.0)
+	var zoom := 1.0 if still else 1.0 + 0.6 * exp(-puff.age * 22.0)
+	var at := pin(puff.at) - Vector2(0, 40.0 + 30.0 * rise)
+	if puff.who >= 0 and _marks[puff.who].placed:
+		var mark := _marks[puff.who]
+		at = mark.at + Vector2(0, mark.out * (mark.half.y + puff.size * 0.5 + 5.0 + 4.0 * rise))
+	var half := Type.width(puff.words, puff.size) * 0.5 + 6.0
+	at.x = clampf(at.x, half, SCREEN.x - half)
+	at.y = clampf(at.y, puff.size, SCREEN.y - puff.size)
+	draw_set_transform_matrix(Transform2D(Vector2(zoom, 0), Vector2(-Pen.LEAN * zoom, zoom), at))
+	Type.draw(self, puff.words, Vector2(0, -puff.size * 0.5), puff.size, Color(puff.tint, seen), Type.MID,
+		maxf(2.2, puff.size * 0.12), Color(Look.INK, seen))
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-# A thin bar between the head and the row fills up while the dash comes back.
-func _charge(body: Fighter, mark: Mark) -> void:
-	if mark.dash <= 0.0:
+# A power on its way from the gong to its place beside the stone of whoever took it.
+func _fly(body: Fighter, mark: Mark) -> void:
+	if still or mark.held >= FLIGHT or not body.power:
 		return
-	var near := mark.below if mark.out() < 0.0 else mark.above
-	var at := mark.head + mark.home - Vector2(0, mark.out() * (near + 4.0))
-	at.x = clampf(at.x, DASH.x * 0.5 + 4.0, SCREEN.x - DASH.x * 0.5 - 4.0)
-	var line := Transform2D(0, at - Vector2(DASH.x * 0.5, 0))
-	var share := 1.0 - body.recharge / Fighter.DASH_COOLDOWN
-	draw_mesh(_dash_edge, null, line, Color(1, 1, 1, 0.7 * mark.faded))
-	draw_mesh(_dash, null, line.scaled_local(Vector2(share, 1)), Color(Look.HOT if body.recharge <= 0.0 else Look.CREW[body.id][0], mark.faded))
+	var share := mark.held / FLIGHT
+	var zoom := 1.0 + 0.5 * sin(PI * share)
+	draw_set_transform(mark.held_from.lerp(mark.gun(), share * share * (3.0 - 2.0 * share)), 0.0, Vector2(zoom, zoom))
+	var family := Powers.family(body.power)
+	Type.draw(self, Icon.POWERS[family], Vector2(0, -FLIER * 0.5), FLIER, _tint(family), Type.MID, 2.2, Look.INK)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+# The sign of a world prize that's about to hit. It jumps from the gong to whoever took it, so everyone
+# sees who and what, then flies into its ring on the board and lands as the world changes.
+func _omen() -> void:
+	if not series.coming or series.phase != Series.Phase.PLAY:
+		return
+	var mark := _marks[_bringer]
+	var reach := STONE * CARRIED + 6.0
+	var at := mark.at + Vector2(0, mark.out * (mark.half.y + reach))
+	if not Rect2(Vector2.ZERO, SCREEN).grow(-reach).has_point(at):
+		# The screen ends there, so it goes beside their marker.
+		at = mark.at + Vector2((mark.half.x + reach) * (1.0 if mark.at.x < SCREEN.x * 0.5 else -1.0), 0)
+	var zoom := CARRIED
+	if not still:
+		var jump := smoothstep(0.0, JUMP, Series.HEADS_UP - series.coming_in)
+		var leap := pow(clampf(1.0 - series.coming_in / LEAP, 0.0, 1.0), 2.0)
+		at = _brought_from.lerp(at, jump).lerp(ring, leap)
+		zoom = lerpf(lerpf(1.0, CARRIED, jump), 1.1, leap)
+	_stone_at(at, Vector2.ZERO, Icon.world(series.coming), Look.NEON_PINK, 1.0, -1.0, zoom, true)
 
 
 # Which way the next shot goes. White at its heart means the gun is ready.
 func _dart(body: Fighter, mark: Mark) -> void:
-	var open := series.phase == Series.Phase.PLAY or (series.phase == Series.Phase.READY and series.clock >= series.queue_opens_at())
-	if not open or series.carrying(body):
+	if series.phase > Series.Phase.PLAY or _waiting() or series.carrying(body):
 		return
 	var ready := series.shot_ready(body)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
@@ -518,7 +552,8 @@ func _arrival(body: Fighter) -> void:
 
 func _signs() -> void:
 	var prize := arena.special()
-	if prize:
+	# Until a world prize hits, the sign to watch is the one with whoever took it.
+	if prize and not series.coming:
 		_prize(prize)
 	var job := series.job
 	if not job:
@@ -540,7 +575,7 @@ func _signs() -> void:
 				tint = Look.TEAM[job.owner][0] if series.players.size() == 4 else Look.CREW[job.owner][0]
 			elif job.owner == Objective.CONTESTED:
 				tint = Look.WARNING
-			_sign(job.target, HEAD, OVER_ROW, Icon.CROSS if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
+			_sign(job.target, HEAD, _room, Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
 			if job.remaining <= 1.5:
 				_preview(job.preview, Icon.ROCK)
 
@@ -552,7 +587,7 @@ func _prize(prize: Arena.Pickup) -> void:
 	var tint: Color = Look.NEON_PINK if prize.world else _tint(family) if prize.power else Look.PAPER
 	var words: String = Icon.world(prize.world) if prize.world else Icon.POWERS[family] if prize.power else Icon.SHIELD
 	if prize.cooldown > 0.0:
-		_sign(prize.pos, HEAD, OVER_ROW, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
+		_sign(prize.pos, HEAD, _room, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
 		return
 	var zoom := 1.0
 	if _rung > 0.0 and not still:
@@ -564,7 +599,7 @@ func _prize(prize: Arena.Pickup) -> void:
 			if wave > 0.0:
 				sheet.frame(Badge.ring(1, at, 26.0 + 110.0 * wave), Color(tint, pow(1.0 - wave, 1.5)), 6.0 * (1.0 - wave) + 1.0)
 		sheet.draw(self)
-	_sign(prize.pos, HEAD, OVER_ROW, words, tint, -1.0, zoom, true)
+	_sign(prize.pos, HEAD, _room, words, tint, -1.0, zoom, true)
 
 
 # A sign floats over its place, or waits at the edge of the screen and points the way.
@@ -574,18 +609,32 @@ func _sign(at: Vector2, top: float, clear: float, words: String, tint: Color, sh
 	var held := _perch(at, top, clear)
 	var inside := Rect2(Vector2.ZERO, SCREEN).has_point(stop)
 	var way := arena.view.basis_xform(Vector2(0, arena.down)) if inside else stop - held
-	_stone_at(held, way.normalized(), words, tint, 1.0, share, zoom, lit)
+	# It gets out of the way of any marker in front of it.
+	var space := Rect2(held, Vector2.ZERO).grow(STONE)
+	var hidden := 0.0
+	for body: Fighter in series.fighters:
+		if body.hp > 0:
+			hidden += space.intersection(_marks[body.id].box()).get_area()
+	_stone_at(held, way.normalized(), words, tint, 1.0 - 0.65 * clampf(hidden / 260.0, 0.0, 1.0), share, zoom, lit)
 
 
 # Where on screen a sign hangs.
 func _perch(at: Vector2, top: float, clear: float) -> Vector2:
 	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
-	var margin := Vector2(STONE, STONE) + Vector2(14, 14)
-	return (pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT)).clamp(margin, SCREEN - margin)
+	return _off_score(pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT), STONE, 14.0)
 
 
-# A stone with an icon on it and a pointer, dark unless "lit". "share" fills its rim clockwise. It grows from
-# the tip of its pointer, and only bobs at full size.
+# Keeps something round this far from the edges of the screen, and below the score.
+func _off_score(at: Vector2, size: float, edge: float) -> Vector2:
+	var margin := Vector2.ONE * (size + edge)
+	at = at.clamp(margin, SCREEN - margin)
+	if SCORE.grow(size).has_point(at):
+		at.y = SCORE.end.y + size + 2.0
+	return at
+
+
+# A stone with an icon on it, dark unless "lit", and a pointer if it has a way to point. "share" fills its
+# rim clockwise. It grows from the tip of its pointer, and only bobs at full size.
 func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.0, share := -1.0, zoom := 1.0, lit := false) -> void:
 	at += way * (STONE + POINT) * (1.0 - zoom)
 	if not still and zoom >= 1.0:
@@ -594,9 +643,11 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 	var plain := Color(1, 1, 1, seen)
 	var strong := Color(tint, seen)
 	draw_set_transform(at, 0.0, Vector2(zoom, zoom))
-	draw_mesh(_arrow_edge, null, arrow, plain)
+	if way:
+		draw_mesh(_arrow_edge, null, arrow, plain)
 	draw_mesh(_stone_edge, null, Transform2D.IDENTITY, plain)
-	draw_mesh(_arrow, null, arrow, strong)
+	if way:
+		draw_mesh(_arrow, null, arrow, strong)
 	draw_mesh(_stone_lit if lit else _stone, null, Transform2D.IDENTITY, strong if lit else plain)
 	var rim := Look.PAPER if lit else tint
 	draw_mesh(_stone_rim, null, Transform2D.IDENTITY, Color(rim, 0.35 * seen if share >= 0.0 else seen))
@@ -605,7 +656,7 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 		sheet.arc(Vector2.ZERO, STONE * 1.02, 3.4, share, strong)
 		sheet.draw(self)
 	if words == Icon.GOLD:
-		draw_mesh(_nugget, null, Transform2D.IDENTITY, plain)
+		draw_mesh(_bar, null, Transform2D.IDENTITY, plain)
 	else:
 		Type.draw(self, words, Vector2(0, -STONE * 0.49), STONE * 0.98, Color(Look.INK, seen) if lit else strong, Type.MID)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -614,8 +665,7 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 # Where the target goes next: small and see-through, so it never looks like the real one.
 func _preview(at: Vector2, words: String) -> void:
 	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
-	var margin := Vector2(24, 24)
-	var held := (pin(at) + rise * 8.0 + rise.normalized() * 24.0).clamp(margin, SCREEN - margin)
+	var held := _off_score(pin(at) + rise * 8.0 + rise.normalized() * 24.0, STONE * 0.7, 12.8)
 	var small := Transform2D(0, Vector2(0.7, 0.7), 0, held)
 	draw_mesh(_stone_edge, null, small, Color(1, 1, 1, 0.5))
 	draw_mesh(_stone_rim, null, small, Color(Look.GOOD, 0.7))

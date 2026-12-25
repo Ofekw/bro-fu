@@ -23,9 +23,8 @@ const FAR := 1200.0
 # little above, and to either side with the action.
 const RAISE := 0.044
 const SWAY := Vector2(0.095, 0.022)
-# How far behind the fighters the flat picture hangs, and how much of the screen's top the scores keep.
+# How far behind the fighters the flat picture hangs.
 const BEHIND := 2.0
-const STRIP := 88.0
 
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
@@ -191,6 +190,6 @@ func _aim() -> void:
 	if series:
 		var arena := series.arena
 		map = view * Rect2(0, arena.TOP, arena.width, arena.height)
-		# The scores keep the top of the screen to themselves.
-		map = map.intersection(Rect2(0, STRIP, SCREEN.x, SCREEN.y - STRIP))
+		# The scores lie over the map. The few pixels it leaves above and below show the scenery.
+		map = Rect2(map.position.x, 0, map.size.x, SCREEN.y)
 	_frame.material_override.set_shader_parameter(&"map", Vector4(map.position.x / SCREEN.x, map.position.y / SCREEN.y, map.end.x / SCREEN.x, map.end.y / SCREEN.y))

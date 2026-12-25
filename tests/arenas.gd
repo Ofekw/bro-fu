@@ -47,7 +47,8 @@ func _check_maps() -> void:
 func _problem(arena: Arena) -> String:
 	var near := arena.view * Vector2(0, Arena.TOP)
 	var far := arena.view * Vector2(arena.width, arena.bottom)
-	if near.x < 0 or near.y < Arena.STRIP or far.x > Arena.SCREEN.x or far.y > Arena.SCREEN.y:
+	var room := Rect2(0, Arena.strip, Arena.SCREEN.x, Arena.SCREEN.y - Arena.strip)
+	if not room.grow(0.01).encloses(Rect2(near, far - near)):
 		return "the whole arena must show, clear of the HUD's strip"
 	var roofs: Array = arena.platforms.filter(func(panel: Arena.Platform) -> bool: return panel.kind == Arena.Kind.ROOF)
 	if roofs.size() > 3 or _gadgets(arena).size() > (2 if arena.rules.wide else 1):

@@ -39,8 +39,11 @@ func _run() -> void:
 	await _wall_trade()
 	await _seam_contact()
 	_title_buttons()
-	_shot_rows()
+	await _markers()
 	await _prize_and_skull()
+	for seats: int in [3, 4]:
+		_announcer(seats)
+	await _warning()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -281,8 +284,8 @@ func _fresh_3d() -> void:
 	game.set_physics_process(false)
 
 
-# In 3D, shots left hang over each fighter. A carrier has the gold's sign there instead.
-func _shot_rows() -> void:
+# In 3D, each fighter's marker and what's around it, their shots or the gold, hang over their head.
+func _markers() -> void:
 	_fresh_3d()
 	game.rules.mode = Series.Mode.PAY
 	game.rules.dynamic_camera = false
@@ -296,9 +299,7 @@ func _shot_rows() -> void:
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
 	var screen := Rect2(0, 0, 1280, 720)
-	var row := func(id: int) -> Rect2:
-		var mark := marks._marks[id]
-		return Rect2(mark.at - mark.half, mark.half * 2.0)
+	var row := func(id: int) -> Rect2: return marks._marks[id].box()
 	for loaded: bool in [false, true]:
 		bout.job.carrier = bout.fighters[0] if loaded else null
 		for flipped: bool in [false, true]:
@@ -312,9 +313,9 @@ func _shot_rows() -> void:
 				var where := "at %s, upside down: %s, P1 carrying: %s" % [spot, flipped, loaded]
 				for id: int in 2:
 					if not screen.encloses(row.call(id)):
-						_fail("P%d's shots must stay on screen (%s)" % [id + 1, where])
+						_fail("P%d's marker must stay on screen (%s)" % [id + 1, where])
 				if row.call(0).intersects(row.call(1)):
-					_fail("P1's and P2's shots must not cover each other (%s)" % where)
+					_fail("P1's and P2's markers must not cover each other (%s)" % where)
 	bout.arena.world = Main.Rules.World.NORMAL
 	bout.job.carrier = null
 	marks.still = false
@@ -324,17 +325,62 @@ func _shot_rows() -> void:
 			bout.fighters[id].pos = Vector2(520 + 2 * (120 - step if id else step), 400 - 6 * id)
 		marks.tick(1.0 / 60.0)
 		if row.call(0).intersects(row.call(1)):
-			_fail("P1's and P2's shots must stay apart while they run through each other (step %d)" % step)
+			_fail("P1's and P2's markers must stay apart while they run through each other (step %d)" % step)
 			break
 	marks.still = true
 	bout.fighters[0].pos = Vector2(300, 400)
 	marks.tick(1.0)
-	var clear := marks._marks[0].faded
-	var through := bout.arena.view.affine_inverse() * marks._marks[0].at
+	var mark := marks._marks[0]
+	var clear := mark.seen
+	var stone := _stone_shows(await _picture(), mark)
+	var through := bout.arena.view.affine_inverse() * mark.kit().get_center()
 	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], through, Vector2.RIGHT))
 	marks.tick(1.0)
-	if clear < 1.0 or marks._marks[0].faded > 0.5:
+	if clear < 1.0 or mark.seen >= clear:
 		_fail("Shots left must fade while a round flies through them")
+	bout.pulses.clear()
+	# Whatever happens around it, the stone keeps saying who they are.
+	for step: String in ["under a round", "over another fighter", "with an empty gun", "with the gold", "with another gun"]:
+		match step:
+			"under a round":
+				bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], through, Vector2.RIGHT))
+			"over another fighter":
+				bout.pulses.clear()
+				bout.fighters[1].pos = bout.fighters[0].pos - Vector2(0, 40)
+			"with an empty gun":
+				bout.fighters[1].pos = Vector2(900, 400)
+				bout.fighters[0].ammo = 0
+			"with the gold":
+				bout.job.carrier = bout.fighters[0]
+			"with another gun":
+				bout.job.carrier = null
+				bout.fighters[0].power = bout.gun % 8 + 1
+		marks.tick(1.0)
+		var shows := _stone_shows(await _picture(), mark)
+		if shows.x < stone.x * 0.6 or shows.y < stone.y * 0.6:
+			_fail("P1's stone must keep P1's color and number %s (%d and %d pixels of them, %d and %d before)" % [step, shows.x, shows.y, stone.x, stone.y])
+	if not mark.power:
+		_fail("A gun nobody else has should show beside its holder's stone")
+	bout.fighters[0].power = bout.gun
+	marks.tick(1.0)
+	if mark.power:
+		_fail("The gun everyone starts with is no news once the fight is on")
+
+
+# How much of the middle of a marker's stone is plainly its player's color, and how much is their dark number.
+func _stone_shows(image: Image, mark: Main.Ui.MatchHud.Marks.Mark) -> Vector2i:
+	var reach := Vector2.ONE * mark.STONE * mark.zoom * 0.8
+	var box := Rect2i(mark.stone() - reach, reach * 2.0)
+	var number := 0
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			number += int(image.get_pixel(x, y).v < 0.6)
+	return Vector2i(_painted(image, box, Main.Ui.Look.CREW[mark.id][0]), number)
+
+
+func _picture() -> Image:
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
 
 
 # In 3D, the gong's sign says what is coming while it charges, dark, and lights up when it's ready.
@@ -349,23 +395,140 @@ func _prize_and_skull() -> void:
 	_ticks(20)
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
+	# Nobody can shoot yet, so a marker shows the gun this map gives everyone instead of counting shots.
+	for body: Main.Fighter in game.series.fighters:
+		var mark := marks._marks[body.id]
+		if not mark.power or mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.NOTHING:
+			_fail("Until the controls open, P%d's marker should show the map's gun and no shots" % (body.id + 1))
 	var prize := game.series.arena.special()
-	var sign_box := Rect2i(marks._perch(prize.pos, marks.HEAD, marks.OVER_ROW) - Vector2(16, 16), Vector2(32, 32))
+	var sign_box := Rect2i(marks._perch(prize.pos, marks.HEAD, marks._room) - Vector2(16, 16), Vector2(32, 32))
 	for ready: bool in [false, true]:
 		prize.cooldown = 0.0 if ready else prize.charge_time * 0.5
 		marks.tick(0.0)
-		await RenderingServer.frame_post_draw
-		var dark := _painted(root.get_texture().get_image(), sign_box, Main.Ui.Look.NAVY)
+		var dark := _painted(await _picture(), sign_box, Main.Ui.Look.NAVY)
 		if (dark < 100) != ready:
 			_fail("The gong's sign should be dark while it charges and lit when it's ready (ready: %s, %d dark pixels)" % [ready, dark])
-	var spot := Vector2(250, 330)
-	marks.hear(&"ko", 0, 1, spot, 0)
+	# P2 goes down right behind P1, who is still fighting.
+	var fighters := game.series.fighters
+	fighters[0].pos = Vector2(250, 330)
+	marks.tick(1.0)
+	var stood := marks._marks[0].at
+	fighters[1].hp = 0
+	marks.hear(&"ko", 0, 1, fighters[0].center() + Vector2(6, 0), 0)
 	marks.tick(0.0)
-	await RenderingServer.frame_post_draw
-	var image := root.get_texture().get_image()
-	var skull := Rect2i(marks.pin(spot - Vector2(0, marks.HEAD)) - Vector2(20, 20), Vector2(40, 40))
-	if _painted(image, skull, Main.Ui.Look.CREW[1][0]) < 100 or _painted(image, skull, Main.Ui.Look.CREW[0][0]):
+	var image := await _picture()
+	var skull := Rect2i(marks._marks[1].box())
+	if _painted(image, skull, Main.Ui.Look.CREW[1][0]) < 60:
 		_fail("When P1 knocks out P2, the skull should be in P2's color")
+	if marks._marks[0].at != stood:
+		_fail("The marker of whoever is out must not push a living fighter's marker away")
+	if marks._marks[1].box().intersects(marks._marks[0].box()) or marks._marks[1].box().intersects(marks._space(fighters[0])):
+		_fail("The skull should land where it covers nobody who is still fighting")
+	game.series.pulses.append(Series.Cast.Pulse.new(fighters[0], game.series.arena.view.affine_inverse() * marks._marks[1].at, Vector2.RIGHT))
+	marks.tick(0.2)
+	if marks._marks[1].seen < 1.0:
+		_fail("A shot passing the skull mustn't dim it")
+
+
+# In 3D, the score's middle plate does the talking. The score lies over the arena, so it keeps to a small
+# space there, signs hang below it and it fades for anyone behind it.
+func _announcer(seats: int) -> void:
+	_fresh_3d()
+	game.rules.mode = Series.Mode.LAST
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in seats:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var heard: Array[String] = []
+	for step: int in 110:
+		_ticks(1)
+		if not marks.SCORE.encloses(board.area()):
+			_fail("With %d players, the score must stay in the space signs leave it (tick %d): %s" % [seats, step, board.area()])
+			break
+		if board._said == 0.0:
+			continue
+		if board._words not in heard:
+			heard.append(board._words)
+		if board._wide < board._length:
+			_fail("\"%s\" must fit on its plate while it shows (tick %d)" % [board._words, step])
+			break
+	if heard.size() != 2 or not heard[0].ends_with("LAST MAN STANDING") or heard[1] != "GO!":
+		_fail("With %d players, the plate should name the mode and then say GO!, not %s" % [seats, heard])
+	var under := game.series.arena.view.affine_inverse()
+	for y: float in [20.0, 60.0, 144.0]:
+		if marks.SCORE.grow(marks.STONE).has_point(marks._perch(under * Vector2(640, y), marks.HEAD, marks._room)):
+			_fail("A sign for something %d px down should hang below the score" % y)
+	var climber := game.series.fighters[0]
+	for behind: bool in [false, true, false]:
+		for step: int in 15:
+			for body: Main.Fighter in game.series.fighters:
+				body.pos = under * Vector2(200 + 150 * body.id, 400)
+				body.velocity = Vector2.ZERO
+			climber.pos.y = (under * Vector2(0, 60 if behind else 400)).y
+			climber.pos.x = (under * Vector2(640, 0)).x
+			_ticks(1)
+		if (board.modulate.a < 0.7) != behind:
+			_fail("The score should fade for someone behind it, and only then: %.2f" % board.modulate.a)
+	board.hear(&"world", Main.Rules.World.FLOAT)
+	_ticks(10)
+	if board._said < 1.0 or board._words != "LOW GRAVITY":
+		_fail("A change of world should be named on the plate")
+	# In a mode with a clock, the last five seconds belong to the clock.
+	game.series.mode = Series.Mode.DESK
+	game.series.elapsed = game.rules.seconds - 4.0
+	board.tick(0.2)
+	if board._said > 0.0 or board._idle < 1.0:
+		_fail("The last seconds of a map must stay readable, whatever happens in them")
+
+
+# In 3D, a world prize gives its name on the score, fills a ring there and hangs its sign over whoever took it,
+# all before anything changes. The end of one gets a warning too.
+func _warning() -> void:
+	_fresh_3d()
+	game.rules.heads_up = true
+	game.rules.spikes = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110) # GO! has left the plate.
+	var bout := game.series
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var taker := bout.fighters[0]
+	var prize := bout.arena.special()
+	prize.world = Main.Rules.World.FLIP
+	prize.power = 0
+	prize.shield = false
+	prize.cooldown = 0.0
+	taker.ground = null
+	taker.pos = bout.arena.face(prize.pos) + Arena.Pickup.CONTACT_OFFSET
+	_ticks(18)
+	var early := board._share()
+	if bout.arena.world or not bout.coming or board._ring < 1.0 or board._said < 1.0 or board._words != "FLIP WORLD":
+		_fail("A world prize on its way should show its name and its ring before anything changes")
+	var mark := marks._marks[0]
+	var spot := mark.at + Vector2(0, mark.out * (mark.half.y + marks.STONE * marks.CARRIED + 6.0))
+	var rim := _painted(await _picture(), Rect2i(spot - Vector2(24, 24), Vector2(48, 48)), Main.Ui.Look.PAPER)
+	if rim < 150:
+		_fail("The sign of a world prize on its way should hang over whoever took it (%d pixels of its rim)" % rim)
+	_ticks(25)
+	if board._share() <= early:
+		_fail("The ring should fill until the world changes")
+	_ticks(35)
+	if bout.arena.world != Main.Rules.World.FLIP or board._share() < 0.9 or board._said < 1.0:
+		_fail("Once the world has changed, its ring should be full and its name still up")
+	bout.arena.world_left = Series.HEADS_UP + 0.05
+	_ticks(20)
+	if not board._fading() or board._said < 1.0 or board._words != "FLIP BACK":
+		_fail("A world about to turn back should say so")
+	_ticks(70)
+	if bout.arena.world or board._fading() or board._ring > 0.0:
+		_fail("The ring should leave with its world")
 
 
 # How many pixels in this part of the screen are exactly this color.

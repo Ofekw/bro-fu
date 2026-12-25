@@ -51,11 +51,11 @@ Open **Settings** with **O / pad LB** from the title or any setup screen. If you
 
 The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel. Controls are kept apart in `controls.cfg` beside it, and saving from pause writes only that file. A damaged controls entry is dropped on its own, an action left with nothing bound takes its defaults, and the game says so; an unreadable controls file loads the defaults without touching the house rules.
 
-**Match** sets starting ammo (1-9 cells, also your cap), starting suit and shield, arena size, Glide or Classic dash, wall grip, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. By default that's a new random suit each map and no shield, and everyone's gun goes off once in the countdown to show what it does. Matches warm up with guns that fire one big shot per press: until a side is halfway to winning in Last Man Standing, and for the first half of the maps in every other mode. After that, anything can turn up.
+**Match** sets starting ammo (1-9 cells, also your cap), starting suit, Warm Up, starting shield, arena size, Glide or Classic dash, wall grip, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. By default that's a new random suit each map and no shield, and everyone's gun goes off once in the countdown to show what it does. **Warm Up**, on by default, opens every match with guns that fire one big shot per press: until a side is halfway to winning in Last Man Standing, and for the first half of the maps in every other mode. After that, anything can turn up.
 
 **Wide** (default) is 1,152 x 640 world pixels, with room for four. **Compact** is 768 x 432 and draws fighters half as big again. Both keep the whole map on screen. **Dynamic Camera** does nothing for now: the camera that follows the fight is being rebuilt for the new maps.
 
-**Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off, and leave Prize Shield off, for a caches-only match.
+**Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Heads Up**, off by default, warns everyone one second before a world prize hits, and again before it wears off. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off, and leave Prize Shield off, for a caches-only match.
 
 The row of fighters under a violet gong means the prize changes the world for everyone. The violet dial beside the world symbol counts down the remaining seconds. **Low Gravity** (up arrows) gives extra hang time. **High Gravity** (down arrows) pulls harder; use both jumps. **Flip World** (upside-down fighter on the gong, opposing arrows on the HUD) pulls you up onto ceilings and the undersides of ledges, and you jump down, but the mouse and right stick still point where you aim. **Tailwind** (right arrows) speeds up running by 30%. **Heat Haze** (hourglass) halves shot travel speed, not firing recovery. Only one world can run at a time; the special doesn't recharge until the rule expires.
 
@@ -97,7 +97,7 @@ The row of fighters under a violet gong means the prize changes the world for ev
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
 - **Hot Rock:** Stand between the lit posts without a rival to earn two points a second. The sign shows the scoring side and seconds left; an X means contested. The hot spot moves every five seconds, and the ground under it can't be blasted away. Get to the dashed preview early and you start earning when it lights up. A team earns once, not twice, and a contested rock pays nothing.
 - **Gate Run:** Cross the lit gate for one point. Follow the dashed gate sign to the next one. You can cross in midair. Anyone waiting inside when a gate opens must leave and re-enter. Simultaneous crossings score once for each side that made it.
-- **Gold Rush:** Grab the gold and evade your rivals for two points a second. The carrier can jump, dash and use routes but can't shoot. A KO drops the gold right there, even in midair. The closest fighter takes it; an exact tie leaves it loose.
+- **Gold Rush:** Grab the gold and evade your rivals for two points a second. The carrier can jump, dash and use routes but can't shoot. A KO drops the gold right there, even in midair. The closest fighter takes it; an exact tie leaves it loose. This mode needs three fighters: with two seated you can't pick it, and if it was picked earlier, CPUs fill in.
 - Each round grows a new canyon from a six-digit seed, in one of six shapes: **The Mesa**, **The Cut**, **The Arch**, **Pillars**, **Sky Isles** or **The Cavern**. The same shape never comes up twice in a row, and about three maps in ten are at night. Pause for its name and seed.
 - In elimination play only, a warning at 19 seconds precedes the closing grid at 22. **Sudden death** starts at 33 seconds. Only grid surges bypass your dash. A shield still takes the hit, and you can still dash through normal shots.
 
@@ -144,10 +144,10 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=2 --mode=last --seats=surge,surge,surge --seconds=38
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=desk --seats=cpu,cpu,cpu,cpu --rules=seconds:15 --detail
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=129 --mode=run --seats=cpu,cpu,cpu
-& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=pay --seats=cpu,cpu
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=pay --seats=cpu,cpu,cpu
 ```
 
-Use two to four comma-separated seats. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain wall kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
+Use two to four comma-separated seats. `pay` needs three, or `--set=gold_for_two:true`. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain wall kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
 
 Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. The `forms` and `worlds` bit masks follow menu order; zero disables the pool. `--rules=fists:true,boots:true` tries two moves that aren't in the menu yet. Out of shots, tap fire to throw your gun or hold it for a punch. In the air, press down to land boots first on someone's head. `--rules=hop_home:true` is for two against two: once a round each, a knocked-out player's head can hop back to their teammate. Left and right hop, and holding jump winds up a leap.
 
@@ -168,7 +168,7 @@ To exercise an extracted Windows build, keep the matching revision's test script
 ```powershell
 $exe = (Resolve-Path '.\dist\Bro-Fu.exe').Path
 $driver = (Resolve-Path '.\tests\drive.gd').Path
-& $godot --headless --main-pack $exe --script $driver -- --seed=119 --mode=pay --seats=cpu,cpu --detail
+& $godot --headless --main-pack $exe --script $driver -- --seed=119 --mode=pay --seats=cpu,cpu,cpu --detail
 ```
 
 ### Pictures, clips and blind tests

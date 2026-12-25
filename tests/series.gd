@@ -98,7 +98,7 @@ func _shared_frame() -> void:
 			var stage := game.arena
 			var view := stage.view
 			var shown := view * Rect2(0, Arena.TOP, stage.width, stage.height)
-			var room := Rect2(0, Arena.STRIP, 1280, 720 - Arena.STRIP)
+			var room := Rect2(0, Arena.strip, 1280, 720 - Arena.strip)
 			if not room.grow(0.01).encloses(shown) or absf(shown.get_center().x - 640) > 0.01:
 				_fail("The whole arena should sit centered below the status strip: wide=%s, %s" % [wide, shown])
 			if view.x.x != view.y.y or view.x.y or view.y.x:

@@ -75,6 +75,7 @@ func _run() -> void:
 	_close_fan()
 	_house_rules()
 	_mode_recall()
+	_gold_takes_three()
 	_custom_controls()
 	_pause_controls()
 	_controls_storage()
@@ -505,6 +506,7 @@ func _house_rules() -> void:
 	_key(KEY_DOWN)
 	_key(KEY_RIGHT) # Wraps from Random to the plain shot
 	_key(KEY_RIGHT)
+	_key(KEY_DOWN) # Past Warm Up, to the shield
 	_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
 	_pad(7, JOY_BUTTON_A)
@@ -725,6 +727,35 @@ func _mode_recall() -> void:
 		_fail("A rule left alone must stay out of the file, or it would never get a new default")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test mode")
+
+
+func _gold_takes_three() -> void:
+	_fresh_game()
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
+	for step: int in Series.Mode.PAY:
+		_key(KEY_TAB)
+	if game.mode != Series.Mode.LAST:
+		_fail("With two seated, the mode button must step over Gold Rush")
+	_key(KEY_ESCAPE)
+	_pad(7, JOY_BUTTON_DPAD_LEFT)
+	_click(Hud.choice_rect(Series.Mode.PAY).get_center())
+	if game.mode != Series.Mode.RUN or game.notice_time <= 0.0:
+		_fail("With two seated, neither browsing back nor a click may pick Gold Rush")
+	for solo: bool in [false, true]:
+		_boot()
+		_key(KEY_ENTER)
+		_key(KEY_A)
+		if solo:
+			_key(KEY_ESCAPE)
+			_key(KEY_SPACE)
+		else:
+			_key(KEY_ENTER)
+			_key(KEY_F)
+			_pad(7, JOY_BUTTON_A)
+			_play()
+		if not game.series or game.series.mode != Series.Mode.PAY or game.series.players.size() != 3 or game.controls.humans() != ([0] if solo else [0, 1]):
+			_fail("Gold Rush picked before anyone sat down must start with CPUs making up three")
 
 
 func _custom_controls() -> void:
@@ -2423,6 +2454,7 @@ func _cpu_floor_gate() -> void:
 func _cpu_loose_pay() -> void:
 	for spot: String in ["above", "door", "inverted", "high", "under block", "over block", "climb block", "across gap"]:
 		_fresh_game()
+		game.gold_for_two = true
 		game.next_seed = 108
 		_key(KEY_C)
 		_key(KEY_F)

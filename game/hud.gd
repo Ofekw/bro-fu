@@ -7,6 +7,8 @@ const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Bindings = preload("res://game/bindings.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
+const Icon = preload("res://game/ui/icons.gd")
+const Type = preload("res://game/ui/type.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
 const SOCKET := Color("14192f")
@@ -68,6 +70,7 @@ var modifier := 0
 var settings: Settings
 var guide := false
 var options: Rules
+var gold_for_two := false
 # The device that called the current break, or Controls.EMPTY when it is open.
 var break_owner := Controls.EMPTY
 var series: Series
@@ -304,6 +307,7 @@ func _house_rules() -> void:
 		for i: int in settings.count():
 			var row := Settings.row_rect(i)
 			var y := row.position.y
+			var line := row.get_center().y - 7
 			var selected := i == settings.index
 			var over := row.has_point(controls.pointer)
 			var ink := INK if selected else PAPER
@@ -312,16 +316,16 @@ func _house_rules() -> void:
 			else:
 				box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
 			var arrow := ink if selected or over else RIM
-			text("<", 514, y + 11, 2, arrow)
-			text(">", 721, y + 11, 2, arrow)
-			text(settings.label(i), 174, y + 11, 2, ink)
+			text("<", 514, line, 2, arrow)
+			text(">", 721, line, 2, arrow)
+			text(settings.label(i), 174, line, 2, ink)
 			if i == 0 and settings.page in [Settings.Page.MATCH, Settings.Page.SUPPLY]:
 				var loadout := settings.page == Settings.Page.MATCH
 				var amount := draft.ammo if loadout else draft.cache_amount
-				_cell_preview(Vector2(624, y + 18), amount, MINT if loadout else CRATE)
+				_cell_preview(Vector2(624, row.get_center().y), amount, MINT if loadout else CRATE)
 			else:
 				var value := settings.value(i)
-				text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
+				text(value, 624, line, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
 		_ticket_preview(draft)
 	var hint := settings.hint().to_upper() if notice.is_empty() else notice
 	var alert := settings.reset_armed or settings.listening
@@ -410,9 +414,10 @@ func _ticket_preview(draft: Rules) -> void:
 		var direction := -1 if inverted else 1
 		var pose := Pose.IDLE if draft.still or int(t * 2) % 5 else Pose.CAST
 		if settings.page == Settings.Page.MATCH:
-			if settings.index == 4 and draft.flow:
+			var row: StringName = Settings.ROWS[Settings.Page.MATCH][settings.index]
+			if row == &"flow" and draft.flow:
 				pose = Pose.SLIDE
-			elif settings.index == 5 and draft.climb:
+			elif row == &"climb" and draft.climb:
 				pose = Pose.CLING
 				box(995, 219, 8, 122, RIM)
 				for i: int in 6:
@@ -420,9 +425,7 @@ func _ticket_preview(draft: Rules) -> void:
 		halo(Vector2(959, 288), 124, Color(MINT, 0.20))
 		worker(Vector2(959, 214 if inverted else 340), 0, suit, direction, pose, 6 * direction)
 		if settings.page == Settings.Page.WORLDS and settings.index:
-			draw_set_transform(Vector2(1072, 238), 0, Vector2(2, 2))
-			world_glyph(Vector2.ZERO, settings.index as World)
-			draw_set_transform(Vector2.ZERO)
+			_world_icon(Vector2(1072, 238), settings.index, 36.0)
 			text(Rules.WORLD_NAMES[settings.index], 959, 367, 3, INK, MID)
 		else:
 			if suit:
@@ -539,15 +542,15 @@ func _choices() -> void:
 		var rect := choice_rect(i, count)
 		var x := rect.get_center().x
 		var active := i == selected
-		var color := GOLD if active else PAPER if rect.has_point(controls.pointer) else RIM
+		var trio := not worlds and i == Series.Mode.PAY and not gold_for_two
+		var shut := trio and not active and controls.lineup().size() == 2
+		var color := GOLD if active else PAPER if rect.has_point(controls.pointer) and not shut else RIM
 		plate(rect.position.x, rect.position.y, rect.size.x, rect.size.y, color, 12)
 		plate(rect.position.x + 4, rect.position.y + 4, rect.size.x - 8, rect.size.y - 8, SOCKET, 10)
 		var icon := Vector2(x, 300)
 		if worlds:
 			var enabled := bool(options.worlds & (1 << i))
-			draw_set_transform(icon, 0, Vector2.ONE * 3)
-			world_glyph(Vector2.ZERO, (i + 1) as World)
-			draw_set_transform(Vector2.ZERO)
+			_world_icon(icon, i + 1, 48.0)
 			var title: String = Rules.WORLD_NAMES[i + 1]
 			if title.length() * 12 < rect.size.x - 16:
 				text(title, x, 340, 2, PAPER, MID)
@@ -558,10 +561,12 @@ func _choices() -> void:
 			plate(x - 42, 368, 84, 30, MINT if enabled else STEEL)
 			text("ON" if enabled else "OFF", x, 376, 2, INK if enabled else PAPER, MID)
 		else:
-			_mode_icon(i, icon)
+			_mode_icon(i, icon + Vector2(0, 7) if trio else icon)
+			if trio:
+				text("3+ PLAYERS", x, 257, 2, GOLD if shut else MUTED, MID)
 			var lines: PackedStringArray = Series.MODE_NAMES[i].rsplit(" ", true, 1)
 			for line: int in lines.size():
-				text(lines[line], x, 347 + line * 27 + (14 if lines.size() == 1 else 0), 3, GOLD if active else PAPER, MID)
+				text(lines[line], x, 347 + line * 27 + (14 if lines.size() == 1 else 0), 3, GOLD if active else RIM if shut else PAPER, MID)
 		if active:
 			for j: int in 5:
 				box(x - 14 + j * 3, 414 + j * 3, 28 - j * 6, 3, GOLD)
@@ -579,6 +584,11 @@ func _choices() -> void:
 	if worlds and controls.lineup().size() == 2 and controls.humans().size() == 1:
 		next = "PLAY VS CPU"
 	_action(ADVANCE, next, "START", "ENTER", GOLD)
+
+
+# A world effect looks the same here as it does during a match.
+func _world_icon(at: Vector2, effect: int, tall := 18.0) -> void:
+	Type.draw(self, Icon.world(effect), at - Vector2(0, tall * 0.5), tall, PAPER, Type.MID)
 
 
 func _mode_icon(i: int, at: Vector2) -> void:
@@ -622,6 +632,8 @@ func _desk() -> void:
 		_toggles()
 	else:
 		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
+		if mode == Series.Mode.PAY and n < 3 and not gold_for_two:
+			action = "VS 2 CPUS" if n < 2 else "FREE FOR ALL +1 CPU"
 		if n >= 2 and not pilots:
 			action = "WATCH CPUS"
 		var source := controls.seats[controls.cursor].source
@@ -658,13 +670,13 @@ func _pause_header() -> void:
 	var prize := arena.special()
 	var icon := Vector2(902, 113)
 	if arena.world:
-		world_glyph(icon, arena.world)
+		_world_icon(icon, arena.world)
 		text("%s  %dS" % [Rules.WORLD_NAMES[arena.world], ceili(arena.world_left)], 929, 106, 2, VIOLET)
 	elif prize:
 		PunchClock.paint(self, icon, VIOLET if prize.world else GOLD, 1.0 - prize.cooldown / prize.charge_time, 0.0)
 		var family := Powers.family(prize.power)
 		if prize.world:
-			world_glyph(icon, prize.world)
+			_world_icon(icon, prize.world, 14.0)
 			text(Rules.WORLD_NAMES[prize.world], 938, 106, 2, VIOLET)
 		elif family:
 			emblem(family, icon, FAMILY_INK[family])
@@ -1119,7 +1131,7 @@ func _counter(x: int) -> void:
 		var size := 2 if limit.length() > 4 else 3
 		text(limit, x + 52, y - size * 3.5, size, INK, MID)
 	if world:
-		world_glyph(Vector2(x - 30, 63), world)
+		_world_icon(Vector2(x - 30, 63), world)
 		_timer_dial(Vector2(x - 3, 63), VIOLET, 9)
 		text(str(ceili(series.arena.world_left)), x + 24, 56, 2, VIOLET, MID)
 		var reach := roundf(57 * series.arena.world_left / options.duration)

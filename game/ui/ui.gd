@@ -1,14 +1,12 @@
 extends "res://game/hud.gd"
 ## The interface over the 3D view. The title and the match are new. The other pages still draw the old way.
 
-const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const MatchHud = preload("res://game/ui/match_hud.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Title = preload("res://game/ui/title.gd")
-const Type = preload("res://game/ui/type.gd")
 
 # The title's buttons, by the key that presses each.
 const TITLE := {
