@@ -15,7 +15,7 @@ uniform float beads = 1.0;
 // How much slower the tail is than the front. gore.gd works out the same path for the landings.
 uniform float lag = 0.0;
 // Roughly how long a rope holds together.
-uniform float snap = 0.34;
+uniform float snap = 0.2;
 uniform float clock;
 uniform float pull;
 // The middle of the picture and the size of the map. The world wraps, so draw whichever copy is
@@ -31,13 +31,23 @@ uniform vec3 lit = vec3(1.0, 0.42, 0.40);
 uniform vec3 body = vec3(0.96, 0.03, 0.18);
 uniform vec3 shade = vec3(0.66, 0.0, 0.22);
 uniform vec3 edge_ink = vec3(0.24, 0.0, 0.20);
+// Who mustn't get lost in it: where they are, and how far round them the blood behind them is dark.
+uniform vec3 seen[8];
+uniform int watched = 0;
+uniform vec3 dusk = vec3(0.36, 0.0, 0.17);
 varying flat float line;
 varying flat float hue;
 varying flat float hewn;
+varying flat float dim;
 varying vec3 round;
 
 float roll(float dice, float k) {
 	return fract(dice * 7.13 + k * 0.618);
+}
+
+// How far back along the rope a bead is. No two gaps are the same.
+float spot(float k, float dice) {
+	return beads < 1.5 ? 0.5 : (k + 0.5 + 0.5 * (roll(dice, k + 5.0) - 0.5)) / beads;
 }
 
 // Where the point that far back along the rope is, from 0 at the front to 1 at the tail, and how
@@ -56,7 +66,7 @@ vec3 fly(float s, float age, vec3 start, vec3 go, vec3 traits, out vec3 way) {
 float holds(float k, vec3 traits) {
 	float back = k / max(beads - 2.0, 1.0);
 	float share = traits.y > 0.0 ? mix(0.3, 0.7, back) : mix(1.0, 0.35, back);
-	return k < -0.5 || k > beads - 1.5 ? 0.0 : snap * share * mix(0.85, 1.15, roll(fract(traits.x), k + 17.0));
+	return k < -0.5 || k > beads - 1.5 ? 0.0 : snap * share * mix(0.6, 1.3, roll(fract(traits.x), k + 17.0));
 }
 
 // A heavy front and a thin tail, or a splash with thin tips. What's part of a jet (THICK in gore.gd)
@@ -85,8 +95,9 @@ void vertex() {
 	float end = beads < 1.5 ? life : dot(COLOR, vec4(equal(vec4(0.0, 1.0, 2.0, 3.0), vec4(min(k, 3.0)))));
 	vec3 way;
 	vec3 unused;
-	vec3 c = fly((k + 0.5) / beads, age, start, go, traits, way);
-	float grown = clamp((age - (k + 0.5) / beads * traits.z) / 0.03, 0.0, 1.0);
+	float s = spot(k, dice);
+	vec3 c = fly(s, age, start, go, traits, way);
+	float grown = clamp((age - s * traits.z) / 0.03, 0.0, 1.0);
 	if (MODEL_MATRIX[1].y > 0.0) {
 		grown *= min(1.0, (1.0 - age / life) * 3.0);
 	}
@@ -101,9 +112,8 @@ void vertex() {
 		vec3 b = fly((k + 1.0) / beads, age, start, go, traits, unused);
 		float speed = length(way);
 		vec3 ahead = way / max(speed, 1.0);
-		float s = (k + 0.5) / beads;
 		// All of a rope is smooth at first. The nearer its beads are to parting, the more they differ.
-		float bulge = k < 0.5 ? (traits.y > 0.0 ? 1.0 : 1.25) : mix(1.0, mix(0.6, 1.2, roll(dice, k)), smoothstep(0.0, held_for, age));
+		float bulge = k < 0.5 ? (traits.y > 0.0 ? 1.0 : 1.25) : mix(1.0, mix(0.38, 1.3, roll(dice, k)), smoothstep(0.0, held_for, age));
 		float thick = wide * (beads < 1.5 ? 0.5 : girth(s, traits, wide) * bulge);
 		float front = wide * neck(k - 1.0, traits, age, wide);
 		float back = wide * neck(k, traits, age, wide);
@@ -112,8 +122,8 @@ void vertex() {
 		// Past the top of its arc it falls back along the rope, so what was its tail goes first.
 		float turned = beads > 1.5 && dot(a - b, way) < 0.0 ? -1.0 : 1.0;
 		float v = turned < 0.0 ? 1.0 - u : u;
-		// Loose, it's a round head and a thin tail that grows with speed.
-		float tail = thick * (1.2 + min(speed / 260.0, 3.2));
+		// Loose, it's a round head and a thin tail that grows with speed, though not much on a fat one.
+		float tail = thick * (1.2 + min(speed / 260.0, mix(3.2, 0.6, smoothstep(5.0, 12.0, thick))));
 		// How far along, how wide, and how much the surface faces forward.
 		vec3 lump = v < 0.1 ? vec3(0.95 * thick, 0.0, 1.0) : v < 0.3 ? vec3(0.62 * thick, 0.74 * thick, 0.9) : v < 0.6 ? vec3(-0.1 * thick, thick, 0.0) : v < 0.9 ? vec3(-0.5 * tail, 0.40 * thick, -0.3) : vec3(-tail, 0.0, -0.3);
 		vec3 held = a * (2.0 * (u - 0.5) * (u - 1.0)) + c * (4.0 * u * (1.0 - u)) + b * (2.0 * u * (u - 0.5));
@@ -143,6 +153,13 @@ void vertex() {
 		round = normalize(out_from + up * lean);
 		hue = fract(dice * 31.7);
 		hewn = step(9.0, wide);
+		dim = 0.0;
+		if (traits.x < 1.0) {
+			for (int i = 0; i < watched; i++) {
+				vec2 gap = mod(c.xy - seen[i].xy + map * 0.5, map) - map * 0.5;
+				dim = max(dim, 1.0 - smoothstep(seen[i].z, seen[i].z * 1.7, length(gap)));
+			}
+		}
 		vec3 world = (vec3(at.x + shift.x, -(at.y + shift.y), at.z) + off) / 32.0;
 		world = mix(CAMERA_POSITION_WORLD, world, traits.x >= 1.0 ? before : behind);
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
@@ -160,6 +177,6 @@ void fragment() {
 	float dark = mix(smoothstep(-0.12 - soft, -0.12 + soft, light), step(0.05, flat_light), hewn);
 	float shine = mix(smoothstep(0.90 - soft, 0.90 + soft, light), step(0.78, flat_light), hewn);
 	vec3 tone = mix(mix(shade, body * mix(0.84, 1.0, hue), dark), lit, shine);
-	tone = mix(tone, edge_ink, line);
+	tone = mix(mix(tone, dusk, 0.85 * dim), edge_ink, line);
 	ALBEDO = OUTPUT_IS_SRGB ? tone : mix(tone / 12.92, pow((tone + 0.055) / 1.055, vec3(2.4)), step(0.04045, tone));
 }

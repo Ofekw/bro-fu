@@ -240,7 +240,7 @@ func _fade(share: float) -> void:
 	_faded = share
 	paint(&"cold", share)
 	paint(&"halo", 1.6 * (1.0 - share))
-	paint(&"gore", lerpf(0.26, 0.5, share))
+	paint(&"gore", lerpf(0.10, 0.5, share))
 
 
 func _copy(mesh: ArrayMesh) -> MeshInstance3D:
@@ -434,7 +434,7 @@ func _scatter(parts: Array[Piece], wild: float) -> void:
 			push -= _shove * 2.0 * push.dot(_shove)
 		push.y += up * _dice.randf_range(200, 400)
 		var twist := _dice.randf_range(7, 15)
-		piece.full = 1.22
+		piece.full = 1.3
 		if piece.trail:
 			# Up over everything else, and then it takes its time coming down.
 			piece.full = 1.0
@@ -442,7 +442,7 @@ func _scatter(parts: Array[Piece], wild: float) -> void:
 			push = _shove * _dice.randf_range(160, 320) + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(520, 700))
 			twist = 0.0
 		elif piece.part == Physique.SKULL:
-			piece.full = 1.6
+			piece.full = 2.0
 			push = _shove * _dice.randf_range(420, 600) + Vector2(_dice.randf_range(-90, 90), up * _dice.randf_range(430, 560))
 			if absf(_shove.x) < 0.3:
 				push.x += _dice.randf_range(180, 300) * (1.0 if _dice.randf() < 0.5 else -1.0)
@@ -954,6 +954,14 @@ func pumping(spout: Spout) -> bool:
 # A body that's flying off a fist, or null.
 func missile() -> Piece:
 	return _puppet if style == Style.PUNCH else null
+
+
+# Where its head is while that flies, or Vector2.INF.
+func skull() -> Vector2:
+	for piece: Piece in pieces:
+		if piece.part == Physique.SKULL and not piece.gone and not piece.lying:
+			return piece.at
+	return Vector2.INF
 
 
 # Where the body came apart, or its chest if it didn't.

@@ -36,7 +36,7 @@ const SIDES := 3
 const LIFE := 1.5
 # How much slower a rope's tail is than its front, and roughly how long it stays in one piece.
 const LAG := 0.62
-const SNAP := 0.34
+const SNAP := 0.2
 # When a bead lands that isn't going to.
 const NEVER := 9.0
 # What an instance that isn't in use looks like.
@@ -62,6 +62,11 @@ const THICK := 15.0
 # A jet comes in waves, so that it pours before it breaks up. For each: when it leaves, how many ropes
 # side by side, how fast they are and how wide.
 const WAVES := [Vector4(0.0, 3, 1150, 26), Vector4(0.06, 2, 900, 21), Vector4(0.12, 2, 650, 17)]
+# In pixels: how far round a living fighter, and round a flying head, the blood behind them is dark. And
+# how many of them that can be.
+const SPARED := 28.0
+const SPARED_HEAD := 18.0
+const SEEN := 8
 # In pixels: how near an open wound somebody gets splashed, and how far apart bloody feet leave
 # prints. And how much of a body can be splashed, and how many prints there are in one puddle.
 const SPLASH := 120.0
@@ -461,8 +466,13 @@ func _light() -> void:
 		ink.set_shader_parameter(&"middle", middle)
 		ink.set_shader_parameter(&"map", Vector2(arena.width, arena.height))
 		ink.set_shader_parameter(&"edge", 1.35 / arena.view.x.x)
+	var seen := _seen()
+	var watched := mini(seen.size(), SEEN)
+	seen.resize(SEEN)
 	for ink: ShaderMaterial in _air_inks:
 		ink.set_shader_parameter(&"pull", surfaces.pour)
+		ink.set_shader_parameter(&"seen", seen)
+		ink.set_shader_parameter(&"watched", watched)
 	for ink: ShaderMaterial in _mess_inks:
 		ink.set_shader_parameter(&"down", surfaces.down)
 	# Only a picture that's nearly as wide as the map shows anything twice. A canyon tipping over isn't
@@ -470,6 +480,22 @@ func _light() -> void:
 	var wide := arena.turn != null or Arena.SCREEN.x / arena.view.x.x + 120.0 > arena.width
 	for node: MultiMeshInstance3D in _twins:
 		node.visible = wide
+
+
+# Who blood mustn't swallow: whoever is still in play, and heads that have just come off.
+func _seen() -> PackedVector3Array:
+	var seen := PackedVector3Array()
+	if _series:
+		for body: Fighter in _series.fighters:
+			if body.hp > 0:
+				seen.append(Vector3(body.center().x, body.center().y, SPARED))
+			elif body.head:
+				seen.append(Vector3(body.head.pos.x, body.head.pos.y, SPARED_HEAD))
+	for wreck: Wreck in wrecks:
+		var skull := wreck.skull()
+		if skull.is_finite():
+			seen.append(Vector3(skull.x, skull.y, SPARED_HEAD))
+	return seen
 
 
 # After the camera, the rock and the fighters have moved. What isn't stuck to the rock keeps its own
@@ -662,7 +688,7 @@ func _jet(jet: Jet) -> void:
 		var count := maxi(1, roundi(wave.y * jet.share))
 		for i: int in count:
 			var aside := i - (count - 1) * 0.5
-			var go := jet.way.rotated(aside * 0.06 + _dice.randf_range(-0.03, 0.03)) * wave.z * jet.fast * _dice.randf_range(0.92, 1.06)
+			var go := jet.way.rotated(aside * 0.10 + _dice.randf_range(-0.05, 0.05)) * wave.z * jet.fast * _dice.randf_range(0.86, 1.08)
 			_rope(jet.at + side * aside * 5.0, go + lift, wave.w * thick * (1.0 - 0.16 * absf(aside)), 0.07)
 	_now = start
 	for i: int in roundi(4 * jet.share):
@@ -686,15 +712,20 @@ func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, dr
 	if drag:
 		return
 	for bead: int in FALLS:
-		var back := (bead + 0.5) / BEADS
+		# Where along the rope it is and how fat, as in blood.gdshader.
+		var back := (bead + 0.5 + 0.5 * (_roll(dice, bead + 5.0) - 0.5)) / BEADS
 		var flight := Surfaces.Flight.new()
 		flight.slot = slot
 		flight.bead = bead
 		flight.from = at
 		flight.go = (go * (1.0 - LAG * back)).rotated(LAG * 0.14 * sin(back * 5.0 + dice * 40.0))
 		flight.born = _now + back * delay
-		flight.wide = wide * (1.0 if bead == 0 else 0.87 if wide > THICK else 0.72)
+		flight.wide = wide * (1.0 if bead == 0 else (0.87 if wide > THICK else 0.72) * lerpf(0.38, 1.3, _roll(dice, bead)))
 		_seek(flight)
+
+
+static func _roll(dice: float, k: float) -> float:
+	return fposmod(dice * 7.13 + k * 0.618, 1.0)
 
 
 func _mark(slot: int) -> void:
