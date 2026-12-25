@@ -32,6 +32,8 @@ func _init() -> void:
 	# The pause page covers the score.
 	_match.show_behind_parent = true
 	add_child(_match)
+	_count_pads()
+	Input.joy_connection_changed.connect(_count_pads.unbind(2))
 
 
 # Which button of a page in the canyon is at a point, as the key that presses it.
@@ -44,11 +46,13 @@ static func choice_at(point: Vector2, at: Controls.Page) -> int:
 	return -1 if at == Page.TITLE else Choose.pick(point, at)
 
 
+func _count_pads() -> void:
+	Menu.pads = not Input.get_connected_joypads().is_empty()
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
-		Menu.on_pad = true
-	elif (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
-		Menu.on_pad = false
+		Menu.pads = true
 
 
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
@@ -91,18 +95,18 @@ func _notice() -> void:
 func _setup() -> void:
 	match page:
 		Page.TITLE: _title()
-		Page.MODE, Page.MODIFIERS: Choose.draw(self, _lobby.row().risen)
+		Page.MODE, Page.MODIFIERS: Choose.draw(self, _lobby.row())
 		_: super()
 
 
 func _title() -> void:
 	var over := key_at(controls.pointer, page)
 	Menu.plate(self, Icon.PLAY + " PLAY", Menu.MAIN, 46, true, over == KEY_ENTER, Menu.warmth(time, options.still))
-	Menu.cap(self, Menu.prompt("START", KEY_ENTER), Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
+	Menu.caps(self, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
 	# Once someone holds a seat, a game against one computer player is no longer on offer.
 	if controls.lineup().is_empty():
 		Menu.plate(self, Icon.SOLO + " SOLO", Menu.OTHER, 28, false, over == KEY_SPACE)
-		Menu.cap(self, Menu.prompt("X", KEY_SPACE), Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
+		Menu.caps(self, KEY_SPACE, "X", Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
 	Menu.common(self, over)
 	if notice:
 		Menu.note(self, notice)

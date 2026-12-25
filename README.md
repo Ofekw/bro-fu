@@ -12,7 +12,7 @@ Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP aren
 
 **The new look:** fights now happen in low-poly 3D, in front of a canyon by day or by night. Your shots float over your head, and a red crossed-out bar means you're empty. You can stand on any bright rock top, and blue rock never breaks. If the 3D rock runs badly on your computer, [add `?rock=flat` to the address](https://ofekw.github.io/bro-fu/?rock=flat) or start the Windows build with `-- --rock=flat`. For the old look, [add `?view=2d` to the address](https://ofekw.github.io/bro-fu/?view=2d) or start the Windows build with `-- --view=2d`. It goes away once everything is in 3D. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
 
-**Setup:** Click **Play** or press **Enter / pad Start**. Follow the gold button through **Choose Mode → Fighters → Modifiers → match**. **Esc / pad Back** steps back without losing your choices.
+**Setup:** Click **Play** or press **Enter / pad Start**. Follow the glowing button through **Pick a Game → Fighters → Twists → match**. **Esc / pad Back** steps back without losing your choices.
 
 **Choose Mode:** Use **A/D** or **D-pad Left/Right** to see each game's goal. **Tab / pad Y** cycles modes here and on Fighters.
 
@@ -26,9 +26,9 @@ Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP aren
 
 Move the gold selector with **A/D** or **D-pad Left/Right**. **C / pad RB** adds a CPU to an open seat or removes the selected CPU. To watch a CPU duel, press **C** twice in an empty lobby. **G / pad B** leaves your own slot. You can also click the cards, mode names and buttons. Clicking an empty card joins with keyboard and mouse if it's not already in use.
 
-**Modifiers:** Browse with **A/D** or **D-pad Left/Right**. Press **Space / pad A** or click a card to toggle that world pickup. On means the gong can offer it, not that it starts active. Mode and pickup choices save automatically.
+**Twists:** Browse with **A/D** or **D-pad Left/Right**. Press **Space / pad A** or click a block to switch that world pickup on or off. A green tick means the gong can offer it, not that it starts active. Mode and pickup choices save automatically.
 
-**Enter / Start** begins the match from Modifiers, skips a settled map result, or rematches with the same seats on fresh maps. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** mutes everything, and [Sound](#house-rules) sets how loud the music and the effects are.
+**Enter / Start** begins the match from Twists, skips a settled map result, or rematches with the same seats on fresh maps. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** mutes everything, and [Sound](#house-rules) sets how loud the music and the effects are.
 
 Open the **Controls** guide with **H / D-pad Down** from any setup screen or **H / pad Y** while paused. It shows the last seated player to press a button, or the selected card if nobody has. **Esc / pad B** closes the guide without giving up your seat or resuming play.
 

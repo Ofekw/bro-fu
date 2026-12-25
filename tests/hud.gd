@@ -897,9 +897,15 @@ func _block_pages() -> void:
 			_fail("The sign must be %s: %d white pixels" % ["lit" if click[1] else "dark", white])
 	for i: int in worlds:
 		_click(Row.box(i, worlds, Row.WORLDS).get_center())
-		_ticks(1)
-		if _painted(await _picture(), Rect2i(340, 28, 600, 40), Choose.Look.PAPER) < 800:
-			_fail("The top of the page must say what modifier %d does" % (i + 1))
+		_ticks(40)
+		var lit := game.rules.worlds & 1 << i != 0
+		var image := await _picture()
+		if _painted(image, Rect2i(Choose.bubble(Controls.Page.MODIFIERS, i)), Choose.Look.PAPER) < 600:
+			_fail("The fighter must say what modifier %d does" % (i + 1))
+		var corner := Vector2i(game.hud._lobby.modifiers.blocks[i].corner())
+		var green := _painted(image, Rect2i(corner - Vector2i(18, 18), Vector2i(36, 36)), Choose.Look.GOOD)
+		if (green > 300) != lit:
+			_fail("Modifier %d is %s, but its tick has %d green pixels" % [i + 1, "on" if lit else "off", green])
 	_click(table[KEY_ENTER].get_center())
 	if not game.series:
 		_fail("FIGHT! must start the match")

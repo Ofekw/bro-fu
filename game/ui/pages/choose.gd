@@ -8,6 +8,7 @@ const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Plinth = preload("res://game/ui/plinth.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -26,6 +27,12 @@ const EFFECTS := {
 # How far the arrows stand from the last block's edge, and the row they are on.
 const ARROW := 56.0
 const ARROWS := 396.0
+# The fighter says what the choice means. How big the words are, how long a line may get, and how
+# far from the fighter's middle and above the block the bubble starts.
+const WORDS := 21.0
+const LINE := 230.0
+const ASIDE := 92.0
+const ABOVE := 128.0
 
 
 static func _layout(page: Controls.Page) -> Dictionary:
@@ -60,44 +67,118 @@ static func pick(point: Vector2, page: Controls.Page) -> int:
 	return -1
 
 
-# "risen" says how far a block has come out of the ledge. Its name appears with it.
-static func draw(on: Hud, risen: Callable) -> void:
+static func draw(on: Hud, row: Row) -> void:
 	var worlds := on.page == Controls.Page.MODIFIERS
 	var chosen: int = on.modifier if worlds else int(on.mode)
 	var table := buttons(on.page)
 	var over := Menu.find(table, on.controls.pointer)
-	_headline(on, worlds, chosen)
-	for i: int in _count(on.page):
-		_name(on, i, i == chosen, risen.call(i))
+	_title(on, "TWISTS THAT CAN APPEAR" if worlds else "PICK A GAME", Icon.GONG if worlds else "")
+	for i: int in row.blocks.size():
+		_name(on, i, i == chosen, row.blocks[i].risen)
+		if worlds:
+			_tick(on, row.blocks[i], on.options.worlds & (1 << i) != 0)
+	_say(on, chosen, row.blocks[chosen].lift)
 	_arrow(on, Icon.BACK, "<", table[KEY_A], KEY_A, over)
 	_arrow(on, Icon.NEXT, ">", table[KEY_D], KEY_D, over)
 	Menu.plate(on, "FIGHT!" if worlds else "NEXT " + Icon.PLAY, Menu.MAIN, 42, true, over == KEY_ENTER, Menu.warmth(on.time, on.options.still))
-	Menu.cap(on, Menu.prompt("START" if worlds else "A", KEY_ENTER), Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
+	Menu.caps(on, KEY_ENTER, "START" if worlds else "A", Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
 	if worlds:
 		var lit := on.options.worlds & (1 << chosen) != 0
 		Menu.plate(on, "TURN OFF" if lit else "TURN ON", Menu.OTHER, 21, false, over == KEY_SPACE)
-		Menu.cap(on, Menu.prompt("A", KEY_SPACE), Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
+		Menu.caps(on, KEY_SPACE, "A", Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
 	Menu.common(on, over)
 	Menu.badge(on, Icon.BACK, Vector2(Menu.BACK.get_center().x, 38), 26, over == KEY_ESCAPE)
-	Menu.cap(on, Menu.prompt("B", KEY_ESCAPE), Vector2(Menu.BACK.get_center().x, 62))
+	Menu.caps(on, KEY_ESCAPE, "B", Vector2(Menu.BACK.get_center().x, 62))
 	if on.notice:
 		Menu.note(on, on.notice, 529)
 
 
-# What the chosen one means. Modifiers come out of the gong, so its sign goes in front of them.
-static func _headline(on: Hud, worlds: bool, chosen: int) -> void:
-	var line: String = EFFECTS.get(chosen + 1, Rules.WORLD_HINTS[chosen + 1].trim_suffix(".")) if worlds else GOALS[chosen]
-	var wide := Type.width(line, 30)
-	var x := 640.0 + (26.0 if worlds else 0.0)
+# What the page is for. Modifiers come out of the gong, so its sign goes in front of them.
+static func _title(on: Hud, line: String, icon: String) -> void:
+	var x := 640.0 + (26.0 if icon else 0.0)
 	Type.draw(on, line, Vector2(x, 32), 30, Look.PAPER, Type.MID, 4.0, Look.INK)
-	if worlds:
-		Type.draw(on, Icon.GONG, Vector2(x - wide * 0.5 - 38, 27), 40, Look.GOLD[1], Type.MID, 4.0, Look.INK)
+	if icon:
+		Type.draw(on, icon, Vector2(x - Type.width(line, 30) * 0.5 - 38, 27), 40, Look.GOLD[1], Type.MID, 4.0, Look.INK)
+
+
+# What a choice means, on one line or two.
+static func meaning(page: Controls.Page, chosen: int) -> PackedStringArray:
+	var line: String
+	if page == Controls.Page.MODIFIERS:
+		line = EFFECTS.get(chosen + 1, Rules.WORLD_HINTS[chosen + 1].trim_suffix("."))
+	else:
+		line = GOALS[chosen]
+	if Type.width(line, WORDS) <= LINE:
+		return [line]
+	# It breaks where the longer half is shortest.
+	var halves := PackedStringArray()
+	var least := INF
+	var at := line.find(" ")
+	while at >= 0:
+		var parts: PackedStringArray = [line.left(at), line.substr(at + 1)]
+		var longest := maxf(Type.width(parts[0], WORDS), Type.width(parts[1], WORDS))
+		if longest < least:
+			least = longest
+			halves = parts
+		at = line.find(" ", at + 1)
+	return halves
+
+
+# The bubble those words are in. It opens towards the middle of the screen.
+static func bubble(page: Controls.Page, chosen: int) -> Rect2:
+	var lines := meaning(page, chosen)
+	var wide := 0.0
+	for line: String in lines:
+		wide = maxf(wide, Type.width(line, WORDS))
+	var size := Vector2(wide + 46.0, lines.size() * (WORDS + 8.0) + 18.0)
+	var layout := _layout(page)
+	var count := _count(page)
+	var x := Row.middle(chosen, count, layout)
+	var left := x - ASIDE - size.x if chosen * 2 >= count else x + ASIDE
+	return Rect2(Vector2(left, Row.FOOT - layout.block.y - ABOVE - size.y * 0.5), size)
+
+
+# The bubble comes with the block, from 0 to 1.
+static func _say(on: Hud, chosen: int, lift: float) -> void:
+	var seen := smoothstep(0.6, 1.0, lift)
+	if seen <= 0.0:
+		return
+	var box := bubble(on.page, chosen)
+	var layout := _layout(on.page)
+	var x := Row.middle(chosen, _count(on.page), layout)
+	var side := signf(box.get_center().x - x)
+	# Its tip points at the fighter.
+	var near := box.position.x + 8.0 if side > 0.0 else box.end.x - 8.0
+	var tip := PackedVector2Array([Vector2(near, box.end.y - 24), Vector2(near - side * 26.0, box.end.y + 6), Vector2(near + side * 26.0, box.end.y - 6)])
+	if side > 0.0:
+		tip.reverse()
+	var ring := Pen.chip(box, 12.0)
+	for shape: PackedVector2Array in [tip, ring]:
+		Pen.fill(on, shape, [Color(Look.CLOUD, seen)], 3.0)
+	for shape: PackedVector2Array in [tip, ring]:
+		Pen.fill(on, shape, [Color(Look.INK, seen)])
+	var lines := meaning(on.page, chosen)
+	for i: int in lines.size():
+		Type.draw(on, lines[i], Vector2(box.get_center().x, box.position.y + 13.0 + i * (WORDS + 8.0)), WORDS, Color(Look.PAPER, seen), Type.MID)
+
+
+# Whether a modifier can turn up, on the corner of its sign.
+static func _tick(on: Hud, block: Plinth, lit: bool) -> void:
+	var seen := smoothstep(0.7, 1.0, block.risen)
+	if seen <= 0.0:
+		return
+	var half := lerpf(16.0, 18.0, block.lift)
+	var at := block.corner()
+	var ring := Pen.chip(Rect2(at - Vector2.ONE * half, Vector2.ONE * half * 2.0), half * 0.56)
+	Pen.fill(on, ring, [Color(Look.INK, seen)], 3.0)
+	Pen.fill(on, ring, [Color(Look.GOOD if lit else Look.PLUM, seen)])
+	Type.draw(on, Icon.CHECK if lit else Icon.CROSS, at - Vector2(0, half * 0.62), half * 1.24, Color(Look.INK if lit else Look.LILAC, seen), Type.MID)
 
 
 static func _arrow(on: Hud, icon: String, letter: String, box: Rect2, key: Key, over: Key) -> void:
 	var x := box.get_center().x
 	Menu.badge(on, letter, Vector2(x, ARROWS), 34, over == key)
-	Menu.cap(on, Menu.prompt(icon, key), Vector2(x, ARROWS + 25))
+	Menu.caps(on, key, icon, Vector2(x, ARROWS + 25))
 
 
 # The name under a block. The chosen one's is lit, and one that is switched off is dim.

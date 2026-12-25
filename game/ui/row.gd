@@ -6,10 +6,10 @@ const Canyon = preload("res://game/ui/canyon.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
 const Stage = preload("res://game/view/stage.gd")
 
-# A block's size in pixels, how deep it stands in the ledge until it is chosen, how far apart the
-# middles are, and which pieces of rock it is cut from.
-const MODES := {block = Vector2(150, 182), sunk = 32.0, apart = 224.0, key = 300}
-const WORLDS := {block = Vector2(120, 156), sunk = 26.0, apart = 152.0, key = 320}
+# A block's size in pixels, how deep it stands in the ledge until it is chosen, how much deeper
+# while it is off, how far apart the middles are, and which pieces of rock it is cut from.
+const MODES := {block = Vector2(150, 182), sunk = 32.0, drop = 0.0, apart = 224.0, key = 300}
+const WORLDS := {block = Vector2(120, 156), sunk = 26.0, drop = 18.0, apart = 152.0, key = 320}
 # The row of pixels where blocks meet the ledge, and where the names under them end.
 const FOOT := 480.0
 const NAMES := 526.0
@@ -58,12 +58,8 @@ func carve() -> void:
 	add_child(block)
 	block.position.x = (middle(i, _icons.size(), _layout) - Canyon.ORIGIN.x) / Stage.UNIT
 	block.build(_canyon, _icons[i], _layout.block / Stage.UNIT, _layout.sunk / Stage.UNIT, _layout.key + i)
+	block.drop = _layout.drop / Stage.UNIT
 	blocks.append(block)
-
-
-# How far a block has come out of the ledge, from 0 to 1.
-func risen(i: int) -> float:
-	return blocks[i].risen if i < blocks.size() else 0.0
 
 
 func tick(dt: float, still: bool) -> void:

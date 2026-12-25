@@ -11,6 +11,7 @@ const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Shape = preload("res://game/view/shape.gd")
+const Stage = preload("res://game/view/stage.gd")
 
 # The layers from the top down, as shares of the height.
 const BANDS := [[0.16, Look.MAGENTA], [0.13, Look.ORANGE], [0.2, Look.BUTTER], [0.1, Look.TEAL],
@@ -26,18 +27,22 @@ const FOOT := -0.1
 # How long it takes to rise, and how much bigger the chosen one is.
 const RISE := 0.3
 const GROWN := 1.08
+# Where the middle of the sign is, as a share of the height.
+const SIGN := 0.6
 
 var on := false
 var chosen := false
 var up := false
+# How far it sinks while it is off.
+var drop := 0.0
 # How far out of the ledge it is, from 0 to 1.
 var risen := 0.0
+# How far the chosen one has come up. It overshoots a little and settles.
+var lift := 0.0
 var _canyon: Canyon
 var _wide := 1.0
 var _tall := 1.0
 var _sunk := 0.0
-# How far the chosen one has come up. It overshoots a little and settles.
-var _lift := 0.0
 var _pace := 0.0
 var _warm := 0.0
 var _sign := ShaderMaterial.new()
@@ -68,12 +73,12 @@ func build(canyon: Canyon, icon: String, size: Vector2, sunk: float, key: int) -
 	_sign.shader = canyon.rock.shader
 	_sign.set_shader_parameter(&"hot", Look.HOT.lerp(Look.GLOW, 0.08))
 	_sign.set_shader_parameter(&"glow", Look.PLUM.lerp(Look.GLOW, 0.5))
-	canyon.add(_slab(icon), Vector3(0, _tall * 0.6, 0), _sign, self)
+	canyon.add(_slab(icon), Vector3(0, _tall * SIGN, 0), _sign, self)
 	_shine.shader = canyon.shine
 	add_child(_lit)
 	canyon.add(_edge(outline), corner + Vector3(0, 0, 0.02), canyon.rock, _lit)
 	canyon.add(Canyon.halo(outline, _tall / 100.0, 16, Look.GLOW), corner + Vector3(0, 0, -0.3), _shine, _lit)
-	canyon.add(Canyon.flare(_tall, Color(Look.GLOW, 0.5), 1.8), Vector3(0, _tall * 0.6, -2), _shine, _lit)
+	canyon.add(Canyon.flare(_tall, Color(Look.GLOW, 0.5), 1.8), Vector3(0, _tall * SIGN, -2), _shine, _lit)
 
 
 # Where a fighter stands on it.
@@ -81,26 +86,35 @@ func top() -> Vector3:
 	return Vector3(position.x, position.y + _tall * scale.y, -0.6)
 
 
+# The upper right corner of its sign on the screen.
+func corner() -> Vector2:
+	var reach := _wide * PLATE * 0.9
+	var spot := Vector2(position.x, position.y) + Vector2(reach, _tall * SIGN + reach) * scale.x
+	return Canyon.ORIGIN + Vector2(spot.x, -spot.y) * Stage.UNIT
+
+
 func tick(dt: float, still: bool) -> void:
 	var goal := 1.0 if chosen else 0.0
 	var before := risen
+	var warm := 1.0 if on else 0.0
 	if still:
 		risen = 1.0 if up else 0.0
-		_lift = goal
+		lift = goal
 		_pace = 0.0
-		_warm = 1.0 if on else 0.0
+		_warm = warm
 	else:
+		var switched := drop > 0.0 and _warm != warm and (_warm == 0.0 or _warm == 1.0)
 		risen = move_toward(risen, 1.0 if up else 0.0, dt / RISE)
-		_pace += ((goal - _lift) * 260.0 - _pace * 22.0) * dt
-		_lift += _pace * dt
-		_warm = move_toward(_warm, 1.0 if on else 0.0, dt * 6.0)
-		if risen != before and (before == 0.0 or before == 1.0):
+		_pace += ((goal - lift) * 260.0 - _pace * 22.0) * dt
+		lift += _pace * dt
+		_warm = move_toward(_warm, warm, dt * 6.0)
+		if (risen != before and (before == 0.0 or before == 1.0)) or (switched and risen == 1.0):
 			_canyon.crumble(Vector3(position.x, 0, 0.3), _wide * 0.5, 4)
 	visible = risen > 0.0
-	scale = Vector3.ONE * lerpf(1.0, GROWN, _lift)
-	position.y = FOOT - _sunk * (1.0 - _lift) - (_tall + 0.6) * ease(1.0 - risen, 2.0)
-	_lit.visible = _lift > 0.4
-	_shine.set_shader_parameter(&"power", clampf(_lift, 0.0, 1.0))
+	scale = Vector3.ONE * lerpf(1.0, GROWN, lift)
+	position.y = FOOT - _sunk * (1.0 - lift) - drop * (1.0 - _warm) - (_tall + 0.6) * ease(1.0 - risen, 2.0)
+	_lit.visible = lift > 0.4
+	_shine.set_shader_parameter(&"power", clampf(lift, 0.0, 1.0))
 	_sign.set_shader_parameter(&"power", _warm)
 
 

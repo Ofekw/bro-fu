@@ -20,9 +20,12 @@ const HELP := Rect2(374, 574, 76, 112)
 const SOUND := Rect2(1174, 12, 48, 80)
 const FULL := Rect2(1222, 12, 52, 80)
 const CAPS := 660.0
+# What the caps call keys with long names, and how far apart two of them stand.
+const SHORT := {"ESCAPE": "ESC"}
+const APART := 5.0
 
-# Prompts follow whatever was pressed last. The interface keeps this up to date.
-static var on_pad := false
+# Whether a gamepad is around. The interface keeps this up to date.
+static var pads := false
 
 
 # Which of a page's buttons is at a point, as the key that presses it.
@@ -33,9 +36,20 @@ static func find(buttons: Dictionary, point: Vector2) -> Key:
 	return KEY_NONE
 
 
-# What presses a button: the gamepad's own name for it while someone holds a gamepad, if it has one.
-static func prompt(button: String, key: Key) -> String:
-	return button if on_pad and button else Bindings.key_name(key)
+# What presses something: its key and, once a gamepad is around, the gamepad's button for it.
+# "at" is the middle of their top edge.
+static func caps(on: CanvasItem, key: Key, button: String, at: Vector2) -> void:
+	var known := Bindings.key_name(key)
+	var labels: Array[String] = [SHORT.get(known, known)]
+	if pads and button:
+		labels.append(button)
+	var x := at.x + APART * 0.5
+	for label: String in labels:
+		x -= (_cap_width(label) + APART) * 0.5
+	for label: String in labels:
+		var wide := _cap_width(label)
+		cap(on, label, Vector2(x + wide * 0.5, at.y))
+		x += wide + APART
 
 
 # How strongly the lit button glows.
@@ -54,7 +68,7 @@ static func common(on: CanvasItem, over: Key) -> void:
 static func _small(on: CanvasItem, icon: String, box: Rect2, middle: float, size: float, button: String, key: Key, over: Key) -> void:
 	var x := box.get_center().x
 	badge(on, icon, Vector2(x, middle), size, over == key)
-	cap(on, prompt(button, key), Vector2(x, CAPS if middle > 360 else middle + 31))
+	caps(on, key, button, Vector2(x, CAPS if middle > 360 else middle + 31))
 
 
 # News from the game, on a slab of its own in the row above the buttons. The game writes what
@@ -91,10 +105,12 @@ static func badge(on: CanvasItem, icon: String, at: Vector2, size: float, over :
 
 # The key or gamepad button that presses something. "at" is the middle of its top edge.
 static func cap(on: CanvasItem, key: String, at: Vector2) -> void:
-	if not key:
-		return
-	var wide := maxf(Type.width(key, 11) + 14, 22)
+	var wide := _cap_width(key)
 	var ring := Pen.chip(Rect2(at.x - wide * 0.5, at.y, wide, 21), 6.5 if key in ROUND else 4.0)
 	Pen.fill(on, ring, [Color(Look.INK, 0.8)])
 	Pen.frame(on, ring, Color(Look.CLOUD_SHADE, 0.75), 1.5)
 	Type.draw(on, key, Vector2(at.x, at.y + 5), 11, Look.CLOUD_SHADE, Type.MID)
+
+
+static func _cap_width(key: String) -> float:
+	return maxf(Type.width(key, 11) + 14, 22)
