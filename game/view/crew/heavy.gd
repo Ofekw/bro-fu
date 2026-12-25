@@ -771,11 +771,9 @@ func hurl(_t: float) -> void:
 
 func tuck() -> void:
 	# An anvil, and delighted about it.
-	hips(-0.05, 0.44, 0.15, 0.7)
-	dials[TOES] = 0.6
-	dials[SPLAY] = 0.5
-	near_foot(-0.10, 0.10, 0.16, 0.3)
-	far_foot(0.22, 0.14, -0.14, 0.1)
+	hips(-0.05, 0.48, 0.15, 0.7)
+	stomp(-0.02)
+	duck()
 	_track(0.05, 1.0, 0.2)
 	swing_off(-2.2, -1.2, 0.2)
 	_tuck = 0.30
@@ -787,10 +785,7 @@ func boots() -> void:
 	# Two enormous soles, and a grin above them.
 	var shake := sin(clock * 38.0) * 0.012
 	hips(-0.02, 0.57, -0.06, 0.8)
-	dials[TOES] = 0.7
-	dials[SPLAY] = 0.3
-	near_foot(-0.14 + shake, -0.09, 0.14, -0.1)
-	far_foot(0.20 - shake, -0.09, -0.12, -0.1)
+	stomp(-0.09, shake)
 	torso(0.10, 0.2)
 	head(0.35, 1.0, -0.28)
 	swing_gun(2.3, 0.2, 0.2)
@@ -802,11 +797,9 @@ func boots() -> void:
 func perch() -> void:
 	# A squat and a flex, on you.
 	dials[STRETCH] = -0.15
+	crumple(0.4)
 	hips(-0.03, 0.38, 0.10, 0.8)
-	dials[TOES] = 0.7
-	dials[SPLAY] = 0.55
-	near_foot(-0.24, 0, 0.16, 0)
-	far_foot(0.26, 0, -0.14, 0)
+	stomp(0.0)
 	torso(0.10, 0.2)
 	head(0.1, 1.0, -0.28)
 	swing_off(-1.75, -1.35, 0.1)
@@ -821,6 +814,8 @@ func kneel() -> void:
 	dials[SPLAY] = 0.55
 	near_foot(-0.36, 0, 0.16, 1.3)
 	far_foot(0.36, 0, -0.15, 0)
+	flat_first()
+	crumple(0.5)
 	torso(0.20, 0.1)
 	head(0.15, 0.9, -0.28)
 	grab(-1, Vector3(0.02, 0.17, 0.30), Vector3(-1, 0.4, 0.2))

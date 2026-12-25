@@ -418,12 +418,12 @@ func lunge() -> void:
 
 func tuck() -> void:
 	# Folds up like a card trick: one whirl with his arms crossed.
-	var t := clampf(since / 0.2, 0, 1)
+	var t := clampf(since / 0.16, 0, 1)
 	dials[TWIRL] = TAU * smoothstep(0.0, 1.0, t)
 	dials[FLARE] = 0.8 * sin(PI * t)
-	hips(-0.06, 0.44, 0.20, 0.30)
-	near_foot(0.02, 0.12, 0.045, 0.9)
-	far_foot(0.08, 0.16, -0.045, 0.8)
+	hips(-0.06, 0.48, 0.20, 0.30)
+	stomp(-0.02)
+	duck()
 	sight(0.30, 0.30, 0.6, 0.45)
 	grab(CHEST, Vector3(0.150, 0.085, -0.070), Vector3(0.3, -0.7, 0.9))
 
@@ -431,11 +431,8 @@ func tuck() -> void:
 func boots() -> void:
 	# Heels first with his arms out. Ta-da.
 	var shake := sin(clock * 38.0) * 0.012
-	hips(0, 0.64, 0, 0.5)
-	dials[TOES] = 0.7
-	dials[SPLAY] = 0.3
-	near_foot(-0.16 + shake, -0.11, 0.05, -0.2)
-	far_foot(0.18 - shake, -0.04, -0.05, -0.2)
+	hips(0, 0.65, 0, 0.5)
+	stomp(-0.09, shake)
 	torso(0, 0.5)
 	head(0.30, 0.6)
 	swing_gun(2.2, 0.15, 0.6)
@@ -443,11 +440,11 @@ func boots() -> void:
 
 
 func perch() -> void:
-	# One foot on your head, and a bow.
-	dials[STRETCH] = -0.10
-	hips(-0.06, 0.46, 0.55, 0.4)
-	near_foot(0.02, 0, 0.03, 0)
-	far_foot(0.20, 0.22, -0.05, 1.2)
+	# Both feet on your head, and a bow.
+	dials[STRETCH] = -0.15
+	crumple(0.4)
+	hips(-0.06, 0.42, 0.55, 0.4)
+	stomp(0.0)
 	torso(0.55, 0.3)
 	head(0.4, 0.6)
 	swing_gun(0.5, 2.0, 0.1, 0.3)
@@ -459,6 +456,8 @@ func kneel() -> void:
 	hips(-0.04, 0.37, 0.08, 0.35)
 	near_foot(-0.44, 0, 0.07, 1.35)
 	far_foot(0.24, 0, -0.06, 0)
+	flat_first()
+	crumple(0.5)
 	torso(0.10, 0.4)
 	head(0.25, 0.5)
 	swing_off(1.5, 0.35, 0.1)

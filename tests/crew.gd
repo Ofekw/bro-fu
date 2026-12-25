@@ -53,6 +53,7 @@ func _initialize() -> void:
 	for who: int in NAMES.size():
 		sits.append(_sit(who, problems))
 		_punch(who, problems)
+		_dive(who, problems)
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
@@ -145,6 +146,33 @@ func _punch(who: int, problems: PackedStringArray) -> void:
 			if not fist.distance_to(goal) < 0.05:
 				problems.append("%s punches at %d degrees%s and the fist is at %.2v, not %.2v" % [
 					NAMES[who], angle, " upside down" if down < 0 else "", fist, goal])
+	model.free()
+
+
+# Dives on the floor and on the ceiling, facing either way. The boots have to cover what the rules say
+# a dive hits, as wide and as low on everybody.
+func _dive(who: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(who, 0)
+	var boxes: Array = model._parts[1].mesh.get_meta(&"boxes")
+	for down: float in [1.0, -1.0]:
+		model._down = down
+		for way: float in [1.0, -1.0]:
+			model.aim = Vector2(way, 0)
+			for tick: int in 15:
+				model.perform(Act.IDLE, STEP)
+			for tick: int in 17:
+				model.perform(Act.TUCK, STEP)
+			for tick: int in 4:
+				model.perform(Act.BOOTS, STEP)
+			var room := Rect2(_flat(model.spot(Physique.BOOT)), Vector2.ZERO)
+			for side: int in 2:
+				for corner: int in 8:
+					room = room.expand(_flat(model.spot(Physique.BOOT + side, boxes[Physique.BOOT + side].get_endpoint(corner))))
+			var ends := Vector2(-room.position.x, room.end.x) * Model.UNIT
+			var sole := (-room.position.y if down > 0 else room.end.y) * Model.UNIT
+			if absf(ends.x - Fighter.BOOTS.x) > 2.0 or absf(ends.y - Fighter.BOOTS.x) > 2.0 or absf(sole - 4.0) > 1.0:
+				problems.append("%s dives facing %s%s and the boots go %.1v px to the sides and %.1f px below the feet" % [
+					NAMES[who], "right" if way > 0 else "left", " upside down" if down < 0 else "", ends, sole])
 	model.free()
 
 

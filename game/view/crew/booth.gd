@@ -4,9 +4,10 @@ extends SceneTree
 #   godot --audio-driver Dummy --windowed --resolution 64x64 --position -3000,-3000 --path .
 #     --script game/view/crew/booth.gd -- --shot=grid --acts=idle,run --out=C:\somewhere\grid.png
 # --shot   grid: one row per act, one column per fighter. strip: one row per act and fighter, one
-#          column per moment. lineup: everyone side by side in one frame. sizes: play size, one row
-#          per backdrop (--skies, the last --dark of them at night) and one block of acts per scale
-#          (--ppus).
+#          column per moment. chain: one row per fighter going through all the acts, each for as many
+#          ticks as it says behind a colon (tuck:17,boots:6). lineup: everyone side by side in one
+#          frame. sizes: play size, one row per backdrop (--skies, the last --dark of them at night)
+#          and one block of acts per scale (--ppus).
 #          aims: one row per act and fighter, one column per angle in --aims.
 #          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
 #          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
@@ -117,6 +118,7 @@ func _shoot() -> void:
 	match _text("shot", "grid"):
 		"grid": sheet = await _grid()
 		"strip": sheet = await _strip()
+		"chain": sheet = await _chain()
 		"lineup": sheet = await _lineup()
 		"sizes": sheet = await _sizes()
 		"aims": sheet = await _aims()
@@ -253,6 +255,27 @@ func _strip() -> Image:
 				var at := Vector2i(cell.x * moment, cell.y * (actor * acts.size() + line))
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
 				_play(model, acts[line], int(_text("every", "2")))
+		model.free()
+	return sheet
+
+
+func _chain() -> Image:
+	var ticks := PackedStringArray()
+	for link: String in _text("acts", "tuck:17,boots:6,perch:5,launch:8").split(","):
+		for tick: int in int(link.get_slice(":", 1)):
+			ticks.append(link.get_slice(":", 0))
+	var who := _numbers("who", "0,1,2,3")
+	var every := int(_text("every", "3"))
+	var cell := _size("cell", "150x190")
+	var sheet := Image.create(cell.x * ceili(float(ticks.size()) / every), cell.y * who.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "74")), Vector3(0, 0.62, 0))
+	for actor: int in who.size():
+		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		_play(model, _text("from", "idle"), 40)
+		for tick: int in ticks.size():
+			_play(model, ticks[tick], 1)
+			if tick % every == 0:
+				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * (tick / every), cell.y * actor))
 		model.free()
 	return sheet
 

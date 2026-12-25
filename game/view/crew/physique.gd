@@ -13,15 +13,20 @@ enum {
 	HAT, FACE, TRAIL,
 }
 const BONES := 50
-# After the body's own come the fist everyone punches with and the speed lines of a punch or a dive.
-# Then what the power brings: a gun and a device for the back, with the parts of them that move.
+# After the body's own come the fist everyone punches with and the boots everyone dives in, the near
+# one first. Then what the power brings: a gun and a device for the back, with the parts of them that
+# move.
 const MITT := 40
-const STREAK := 41
+const BOOT := 42
 const GUN := 44
 const PACK := 46
 # How wide that fist is, and how far its knuckles are from the wrist.
 const MITT_WIDE := 0.38
 const KNUCKLES := 0.28
+# How far a boot goes back and forward from the ankle, and how high up the leg goes into it.
+const HEEL := 0.18
+const CAP := 0.36
+const SHAFT := 0.50
 # How far a punch reaches from the middle of the hitbox, 30 px, and how far that middle is below the
 # point a body turns about, at the size the stage draws a fighter.
 const PUNCH := 30.0 / 32.0 / 1.35
@@ -297,6 +302,36 @@ func far_foot(x: float, y: float, z: float, pitch := 0.0) -> void:
 	dials[FAR_Y] = y
 	dials[FAR_Z] = z
 	dials[FAR_PITCH] = pitch
+
+
+# Both soles level and side by side, right where a dive hits.
+func stomp(y: float, shake := 0.0) -> void:
+	dials[TOES] = 0.2
+	near_foot(-0.23 + shake, y, 0.14)
+	far_foot(0.04 - shake, y, -0.14)
+
+
+# Ducks down into the boots for the last moment before a dive.
+func duck() -> void:
+	var t := smoothstep(0.18, 0.28, since)
+	dials[STRETCH] -= 0.14 * t
+	dials[HIP_Y] -= 0.06 * t
+	dials[NEAR_Y] += 0.06 * t
+	dials[FAR_Y] += 0.06 * t
+
+
+# Squashed flat the moment it lands, and up again like a spring.
+func crumple(much: float) -> void:
+	dials[STRETCH] -= much * exp(-9.0 * since) * cos(16.0 * since)
+
+
+# Comes down flat on both boots, and only then goes to where the feet have just been put.
+func flat_first() -> void:
+	var goal := dials.slice(NEAR_X, SPLAY)
+	var t := smoothstep(0.06, 0.14, since)
+	stomp(0.0)
+	for i: int in goal.size():
+		dials[NEAR_X + i] = lerpf(dials[NEAR_X + i], goal[i], t)
 
 
 # Hands are given from the shoulder. The pole is the side the elbow points to.
@@ -731,8 +766,8 @@ func build_mesh() -> ArrayMesh:
 	return mould(1).build()
 
 
-# What a fighter has only now and then: the fist they all punch with, so nobody's is bigger, and speed
-# lines that start either side of whatever hits and run back along +Y, the way it came.
+# What a fighter has only now and then: the fist they all punch with and the boots they all dive in, so
+# nobody's are bigger.
 func extras() -> ArrayMesh:
 	var kit := mould(3)
 	var gap := [Color("08083c"), Color("08083c"), Color("08083c")]
@@ -757,13 +792,41 @@ func extras() -> ArrayMesh:
 		var taller: float = [-0.024, 0.008, 0.0, -0.040][i]
 		kit.on(MITT, Vector3(-0.159 + 0.106 * i, taller, 0), Vector3(0, PI * 0.5, 0))
 		kit.plate(curl, 0.062, 0.86)
-	kit.paint([Color.WHITE, Color.WHITE, Color.WHITE], 1.0)
-	kit.bare = true
-	for blade: Vector3 in [Vector3(0.24, 1.00, 0.040), Vector3(-0.25, 0.75, 0.034), Vector3(0.34, 0.50, 0.026)]:
-		for tip: float in [blade.y, -0.14]:
-			kit.on(STREAK, Vector3(blade.x, 0, 0), Vector3(0.0 if tip > 0.0 else PI, 0, 0))
-			kit.spike(kit.ring(0.0, blade.z, blade.z, blade.z * 0.6, 4), Vector3(0, absf(tip), 0))
+	for side: int in 2:
+		_boot(kit, BOOT + side, gap)
 	return kit.build()
+
+
+# One of the boots, with its origin under the ankle: studs, a thick sole, a fat toe and a short shaft.
+func _boot(kit: Facet, bone: int, gap: Array) -> void:
+	var size := Vector3.ONE * 1.2
+	kit.paint(gap, 1.0)
+	for x: float in [-0.10, 0.02, 0.13, 0.24]:
+		kit.on(bone, Vector3(x, 0.0225, 0) * size, Vector3.ZERO, size)
+		kit.box(Vector3(0.07, 0.045, 0.15))
+	kit.on(bone, Vector3.ZERO, Vector3.ZERO, size)
+	# The dark between the sole and the rest.
+	kit.skin([_slice(kit, 0.11, 0.305, 0.155, 0.110, 0.045, 0.09), _slice(kit, 0.13, 0.305, 0.155, 0.110, 0.045, 0.09)])
+	kit.paint(mitt)
+	kit.skin([_slice(kit, 0.045, 0.30, 0.15, 0.105, 0.045, 0.09), _slice(kit, 0.115, 0.30, 0.15, 0.105, 0.045, 0.09)])
+	kit.skin([
+		_slice(kit, 0.125, 0.285, 0.135, 0.100, 0.040, 0.09),
+		_slice(kit, 0.185, 0.290, 0.135, 0.102, 0.042, 0.09),
+		_slice(kit, 0.235, 0.235, 0.130, 0.088, 0.036, 0.07),
+		_slice(kit, 0.275, 0.110, 0.125, 0.075, 0.045, 0.04),
+		_slice(kit, 0.330, 0.065, 0.120, 0.074, 0.045, 0.03),
+		_slice(kit, 0.400, 0.070, 0.125, 0.080, 0.048, 0.03),
+	])
+	kit.skin([_slice(kit, 0.385, 0.090, 0.145, 0.100, 0.055, 0.035), _slice(kit, 0.455, 0.090, 0.145, 0.100, 0.055, 0.035)])
+
+
+# A cut through a boot at one height: how far it goes forward, back and to the sides, how wide the toe
+# is there and how far back its corners are cut.
+func _slice(kit: Facet, y: float, front: float, back: float, side: float, nose: float, cut: float) -> Facet.Ring:
+	return kit.outline(y, PackedVector2Array([
+		Vector2(front, -nose), Vector2(front, nose), Vector2(front - cut, side), Vector2(0.05 - back, side),
+		Vector2(-back, side * 0.6), Vector2(-back, side * -0.6), Vector2(0.05 - back, -side), Vector2(front - cut, -side),
+	]))
 
 
 func idle() -> void:
@@ -875,7 +938,7 @@ func pieces() -> PackedInt32Array:
 		owners[bone] = next
 		next += 1
 	owners[MITT] = owners[puncher]
-	for bone: int in range(STREAK, BONES):
+	for bone: int in range(MITT + 1, BONES):
 		owners[bone] = PELVIS if bone < GUN else HELD if bone < PACK else WORN
 	return owners
 

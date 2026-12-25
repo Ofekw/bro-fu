@@ -24,7 +24,7 @@ uniform float gore = 0.0;
 uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
 // How far a body that stays down has darkened, so nobody takes it for a live one.
 uniform float cold = 0.0;
-// Something glowing hot: the bone it's on, -2 for all of them or -3 for both feet, and how hot.
+// Something glowing hot: the bone it's on, -2 for all of them or -3 for both boots, and how hot.
 uniform vec2 heat = vec2(-1.0, 0.0);
 // How much nearer the eye a white-hot fist or boot is drawn, in units, so that nobody stands in front of what can
 // hit them. It stays where it is in the picture.
@@ -72,8 +72,8 @@ varying flat float hot;
 
 void vertex() {
 	int row = int(UV.x + 0.5) * 3;
-	// The far leg's bones.
-	other = step(15.5, UV.x) * step(UV.x, 19.5);
+	// The far leg's bones, and the far boot.
+	other = step(15.5, UV.x) * step(UV.x, 19.5) + step(abs(UV.x - 43.0), 0.5);
 	vec4 p = vec4(VERTEX, 1.0);
 	VERTEX = vec3(dot(bones[row], p), dot(bones[row + 1], p), dot(bones[row + 2], p));
 	middle = CUSTOM0.rgb;
@@ -96,7 +96,7 @@ void vertex() {
 	kind -= 4.0 * edging;
 	hot = heat.y;
 	if (heat.x < -2.5) {
-		hot *= step(abs(abs(UV.x - 17.0) - 2.0), 0.5);
+		hot *= step(abs(UV.x - 42.5), 0.6);
 	} else if (heat.x > -1.5) {
 		hot *= step(abs(UV.x - heat.x), 0.5);
 	}

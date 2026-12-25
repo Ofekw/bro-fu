@@ -28,8 +28,6 @@ const CANNON := Vector3(0, 0.365, 0)
 const THROW := 0.18
 # How deep the device hangs while a fist is drawn back.
 const BEHIND := -0.35
-# How much bigger boots get in a dive.
-const BOOT := 1.45
 # How much bigger a fist gets while it can hit, which makes it as wide as what it hits, and how long it takes to
 # shrink back.
 const SWUNG := 1.8
@@ -50,7 +48,7 @@ const EASE := {
 	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
 	Act.KICK: 0.05, Act.DASH: 0.045, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
-	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.03, Act.KNEEL: 0.05,
+	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0,
 }
 
 
@@ -145,24 +143,24 @@ var _land_time := 1.0
 var _hurt_time := 1.0
 var _shot_time := 1.0
 var _throw_time := 1.0
-# How far the arm is drawn back for a punch, how big the bare hand is next to the fist that grows
-# around it, and how much of their full size that fist and the boots are.
+# How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist and
+# the boot that grow around them, and how far those have grown.
 var _raised := 0.0
 var _bare := 0.5
-# How far a boot sticks out to the side in a dive.
-var _sole := 0.2
+var _barefoot := 0.5
 var _balled := 0.0
 var _soled := 0.0
 # How much of its extra size a fist that hits has.
 var _swung := 0.0
+# Both legs as they were before the boots swallowed them.
+var _legs: Array[Transform3D] = []
 # How far an arm is up for a Bro-Fu, how far down again to point at the other one, and how big the
 # fist is by now.
 var _hailed := 0.0
 var _hummed := 0.0
 var _fist := 0.0
-# How much longer the last punch hangs in the air, and which way it went, y up.
+# How much longer the last punch hangs in the air.
 var _follow := 0.0
-var _struck := Vector2.RIGHT
 # The glow as it was last painted.
 var _hot := Vector2(-1, 0)
 var _soaked := 0.0
@@ -249,7 +247,7 @@ func _embody() -> void:
 		_meshes[player] = figure.build_mesh()
 	var boxes: Array = _meshes[player].get_meta(&"boxes")
 	var hand: AABB = boxes[figure.puncher]
-	_sole = boxes[Physique.FOOT].size.x * 0.5 * BOOT
+	_barefoot = minf(1.0, boxes[Physique.FOOT].size.x * 1.05 / (Physique.HEEL + Physique.CAP))
 	_bare = minf(1.0, maxf(hand.size.x, hand.size.y) * 1.05 / Physique.MITT_WIDE)
 
 
@@ -432,11 +430,11 @@ func pose(body: Fighter, dt: float) -> void:
 
 # Hands the body over and starts a new one, ready for its return.
 func _fall(body: Fighter) -> void:
+	if _soled > 0.0:
+		for i: int in _legs.size():
+			figure.bones[Physique.THIGH + i] = _legs[i]
 	figure.snap()
 	figure.wreck()
-	if _soled > 0.0:
-		for bone: int in [Physique.FOOT, Physique.FAR_FOOT]:
-			figure.bones[bone].basis = figure.bones[bone].basis.orthonormalized()
 	_from = spot(Physique.HEAD, figure.skull(_meshes[player].get_meta(&"boxes")).get_center()) - Vector3(0, BALL * body.down, 0)
 	var left := Remains.new()
 	left.id = body.id
@@ -551,10 +549,11 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_fist = 1.25 if beam > 0.0 else 1.0
 	_swung = 1.0 if punching and beam <= 0.0 else maxf(0.0, _swung - dt / SHRINK)
 	_fist = maxf(_fist, _balled * lerpf(1.0, SWUNG, _swung))
-	_soled = 1.0 if act == Act.BOOTS else minf(1.0, _soled + dt * 5.0) if act == Act.TUCK else maxf(0.0, _soled - dt * 8.0)
+	if act == Act.BOOTS:
+		_soled = 1.0
+	elif act != Act.PERCH:
+		_soled = clampf(_soled + dt * 8.0 * (1.0 if act == Act.TUCK else -1.0), 0.0, 1.0)
 	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
-	if punching:
-		_struck = Vector2(aim.x, -aim.y)
 	_play(act)
 	if fresh:
 		_carry_time = EASE[act] if punching else maxf(EASE[act], _follow)
@@ -580,9 +579,6 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	var stage := _balance() if _head else _stand()
 	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
 	figure.fuss(dt)
-	if _soled > 0.0:
-		for foot: int in [Physique.FOOT, Physique.FAR_FOOT]:
-			figure.bones[foot].basis *= Basis.from_scale(Vector3.ONE * lerpf(1.0, BOOT, _soled))
 	# What burns white is what hits you, for as long as it can.
 	var fist := 1.0 if punching and not harmless else WARM * _balled * _balled
 	var boots := 1.0 if act == Act.BOOTS and not harmless else WARM * _soled * _soled
@@ -762,40 +758,52 @@ func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 	figure.drape(stage)
 
 
-# The fist everyone punches with, its fingers always to the camera, and speed lines either side of it
-# or of a pair of boots, back along the way they came.
+# The fist everyone punches with and the boots everyone dives in.
 func _wield(stage: Transform3D) -> void:
 	if _parts.size() < 2:
 		return
-	# Gone before the arm swings back, or they would point the wrong way.
-	var punch := maxf(0.0, _follow / FOLLOW * 2.0 - 1.0)
-	var dive := _soled if _act != Act.TUCK else 0.0
-	var wide := maxf(0.001, maxf(punch, dive))
-	_parts[1].visible = _fist > 0.0 or wide > 0.001
+	_parts[1].visible = _fist > 0.0 or _soled > 0.0
 	if not _parts[1].visible:
 		return
 	_clench(stage)
-	var back := stage.basis.inverse()
-	var hand := figure.bones[figure.puncher]
-	var from := hand.origin + hand.basis.y.normalized() * Physique.KNUCKLES * 0.4
-	var way := _struck
-	var spread := 1.0
-	if dive > punch:
-		var near := figure.bones[Physique.FOOT].origin
-		var far := figure.bones[Physique.FAR_FOOT].origin
-		from = (near + far) * 0.5
-		way = Vector2(0, -_down)
-		spread = maxf(1.0, (absf((stage.basis * (near - far)).x) * 0.5 + _sole) / 0.24)
-	# Behind the body, or one of them would cross somebody's face.
-	from += back * Vector3(0, 0, -0.5)
-	var along := (back * Vector3(-way.x, -way.y, 0)).normalized()
-	var side := (back * Vector3(-way.y, way.x, 0)).normalized()
-	var long := clampf(figure.since / 0.07, 0.1, 1.0) if _act in [Act.LUNGE, Act.BOOTS] else 1.0
-	figure.bones[Physique.STREAK] = Transform3D(Basis(side * wide * spread, along * long, side.cross(along) * wide), from)
+	_shoe()
 
 
-# The fist, around the hand. A bigger one grows backwards, so its knuckles stay where it hits. This bone and the
-# one of the lines are right-handed on purpose: a mirrored one would show its insides.
+# The boots close around the feet. One is taller than a folded leg, so the shin shrinks away inside it
+# and the thigh goes straight in at the top.
+func _shoe() -> void:
+	var bones := figure.bones
+	_legs = bones.slice(Physique.THIGH, Physique.THIGH + 8)
+	# They swell a little past their full size on the way.
+	var size := lerpf(_barefoot, 1.0, smoothstep(0.0, 1.0, _soled)) * (1.0 + 0.35 * sin(PI * _soled))
+	var gone := smoothstep(0.0, 0.6, _soled)
+	var shrunk := Basis.from_scale(Vector3.ONE * maxf(0.001, 1.0 - gone))
+	for side: int in 2:
+		var boot := Physique.BOOT + side
+		if _soled <= 0.0:
+			bones[boot] = NOWHERE
+			continue
+		var hip := Physique.THIGH + side * 4
+		var foot := bones[hip + 3]
+		var turn := foot.basis.orthonormalized()
+		var under := foot.origin - turn.y * figure.ankle
+		if _act in [Act.PERCH, Act.KNEEL]:
+			# Neither end of it sinks into the floor.
+			under.y = maxf(under.y, maxf(-turn.x.y * Physique.CAP, turn.x.y * Physique.HEEL) * size)
+		bones[boot] = Transform3D(turn * Basis.from_scale(Vector3.ONE * size), under)
+		var knee := bones[hip + 1].origin.lerp(under + turn.y * Physique.SHAFT * size, gone)
+		var line := knee - bones[hip].origin
+		var along := line.normalized() if line.length() > 0.02 else bones[hip].basis.y
+		var out := bones[hip].basis.x
+		out = (out - along * out.dot(along)).normalized()
+		bones[hip].basis = Basis(out, along, out.cross(along)) * Basis.from_scale(Vector3(1, maxf(0.02, line.length()) / figure.thigh, 1))
+		for i: int in [1, 2]:
+			bones[hip + i] = Transform3D(bones[hip + i].basis * shrunk, knee)
+		bones[hip + 3] = Transform3D(turn * shrunk, under + turn.y * figure.ankle)
+
+
+# The fist, around the hand. A bigger one grows backwards, so its knuckles stay where it hits. Its bone is
+# right-handed on purpose: a mirrored one would show its insides.
 func _clench(stage: Transform3D) -> void:
 	var hand := figure.bones[figure.puncher]
 	var up := hand.basis.y.normalized()

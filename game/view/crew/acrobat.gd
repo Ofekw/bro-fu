@@ -504,16 +504,15 @@ func lunge() -> void:
 
 
 func tuck() -> void:
-	# One whole backflip, hands round his shins.
-	dials[SPIN] = -TAU * smoothstep(0.0, 0.2, since)
-	dials[TWIRL] = 0.35
-	hips(-0.05, 0.46, 0.30)
-	near_foot(0.10, 0.16, 0.045, 0.6)
-	far_foot(0.06, 0.20, -0.045, 0.7)
+	# One whole backflip, holding on to his boots.
+	dials[SPIN] = -TAU * smoothstep(0.0, 0.16, since)
+	hips(-0.05, 0.48, 0.30)
+	stomp(-0.02)
+	duck()
 	torso(0.7, 0.2)
 	head(0.6, 0.35)
 	swing_gun(0.9, 0.8, 0.1)
-	grab(KNEE, Vector3(0.05, 0.03, 0), Vector3(-0.6, -0.2, 1.0))
+	grab(-1, Vector3(-0.10, 0.48, 0.20), Vector3(-0.6, -0.2, 1.0))
 	_crest_to = 0.42
 	_fins_to = -1.0
 
@@ -521,12 +520,8 @@ func tuck() -> void:
 func boots() -> void:
 	# A dart: heels first, palms together, crest and fins wide open.
 	var shake := sin(clock * 38.0) * 0.012
-	dials[TWIRL] = 0.35
-	hips(0, 0.62, 0)
-	dials[TOES] = 0.7
-	dials[SPLAY] = 0.3
-	near_foot(-0.15 + shake, -0.11, 0.05, -0.2)
-	far_foot(0.19 - shake, -0.04, -0.05, -0.2)
+	hips(0, 0.62, 0, 0.35)
+	stomp(-0.09, shake)
 	torso(0, 0.2)
 	head(0.30, 0.35)
 	gun(Vector3(0.02, 0.43, 0.06), Vector3(0, 0, -1))
@@ -536,11 +531,11 @@ func boots() -> void:
 
 
 func perch() -> void:
-	# The crane.
-	dials[TWIRL] = 0.5
-	hips(-0.02, 0.50, 0.10)
-	near_foot(0.02, 0, 0.03, 0)
-	far_foot(0.22, 0.42, -0.05, 1.3)
+	# Arms up, like he meant it.
+	dials[STRETCH] = -0.15
+	crumple(0.4)
+	hips(-0.02, 0.42, 0.10, 0.5)
+	stomp(0.0)
 	torso(0, 0.3)
 	head(0.1, 0.4)
 	swing_gun(1.9, 0.8, 0.4)
@@ -555,6 +550,8 @@ func kneel() -> void:
 	hips(-0.15, 0.32, 1.0)
 	near_foot(-0.62, 0, 0.10, 1.3)
 	far_foot(0.02, 0, -0.12, 0)
+	flat_first()
+	crumple(0.5)
 	torso(0.2, 0.3)
 	head(0.5, 0.42)
 	grab(-1, Vector3(0.34, 0.11, 0.24), Vector3(-0.8, 0.8, 0.5))

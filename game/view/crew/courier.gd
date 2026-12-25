@@ -398,9 +398,9 @@ func lunge() -> void:
 func tuck() -> void:
 	# A cannonball, hugging the post.
 	_slung = Vector3(0.14, 0.16, 0.14)
-	hips(-0.10, 0.42, 0.35)
-	near_foot(0.06, 0.16, 0.06, 0.5)
-	far_foot(0.14, 0.20, -0.06, 0.4)
+	hips(-0.10, 0.48, 0.35)
+	stomp(-0.02)
+	duck()
 	torso(0.55, 0.30)
 	head(0.25, 0.35)
 	swing_gun(0.9, 0.9, 0.05)
@@ -411,11 +411,8 @@ func boots() -> void:
 	# Express delivery, one hand on his cap and the satchel a good deal later.
 	var shake := sin(clock * 38.0) * 0.012
 	_slung = Vector3(-0.22, 0.52, 0.13)
-	hips(-0.04, 0.62, 0.05)
-	dials[TOES] = 0.7
-	dials[SPLAY] = 0.3
-	near_foot(-0.13 + shake, -0.11, 0.06, -0.2)
-	far_foot(0.21 - shake, -0.04, -0.05, -0.2)
+	hips(-0.04, 0.63, 0.05)
+	stomp(-0.09, shake)
 	torso(0.40, 0.45)
 	head(0.50, 0.45)
 	swing_gun(2.5, 0.25, 0.35)
@@ -425,10 +422,10 @@ func boots() -> void:
 func perch() -> void:
 	# Hanging ten on somebody's head.
 	dials[STRETCH] = -0.15
+	crumple(0.4)
 	_slung = Vector3(-0.16, 0.10, 0.12)
-	hips(-0.08, 0.36, 0.45, 0.5)
-	near_foot(-0.20, 0, 0.06, 0.2)
-	far_foot(0.22, 0, -0.06, 0)
+	hips(-0.08, 0.38, 0.45, 0.5)
+	stomp(0.0)
 	torso(0.10, 0.4)
 	head(-0.1, 0.5)
 	swing_gun(1.5, 0.1, 0.5)
@@ -441,6 +438,8 @@ func kneel() -> void:
 	hips(-0.06, 0.38, 0.42, 0.2)
 	near_foot(-0.42, 0, 0.07, 1.35)
 	far_foot(0.20, 0, -0.07, 0)
+	flat_first()
+	crumple(0.5)
 	torso(0.35, 0.3)
 	head(0.55, 0.3)
 	swing_gun(0.2, 0.3, 0.1)
