@@ -430,7 +430,8 @@ func _prize_and_skull() -> void:
 		_fail("A shot passing the skull mustn't dim it")
 
 
-# In 3D, the score's middle plate does the talking, and nothing it says reaches down into the arena.
+# In 3D, the score's middle plate does the talking. The score lies over the arena, so it keeps to a small
+# space there, signs hang below it and it fades for anyone behind it.
 func _announcer(seats: int) -> void:
 	_fresh_3d()
 	game.rules.mode = Series.Mode.LAST
@@ -441,11 +442,12 @@ func _announcer(seats: int) -> void:
 		_pad(id, JOY_BUTTON_A)
 	_play()
 	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	var heard: Array[String] = []
 	for step: int in 110:
 		_ticks(1)
-		if board.area().end.y > Arena.STRIP:
-			_fail("With %d players, the score must stay above the arena (tick %d)" % [seats, step])
+		if not marks.SCORE.encloses(board.area()):
+			_fail("With %d players, the score must stay in the space signs leave it (tick %d): %s" % [seats, step, board.area()])
 			break
 		if board._said == 0.0:
 			continue
@@ -456,6 +458,21 @@ func _announcer(seats: int) -> void:
 			break
 	if heard.size() != 2 or not heard[0].ends_with("LAST MAN STANDING") or heard[1] != "GO!":
 		_fail("With %d players, the plate should name the mode and then say GO!, not %s" % [seats, heard])
+	var under := game.series.arena.view.affine_inverse()
+	for y: float in [20.0, 60.0, 144.0]:
+		if marks.SCORE.grow(marks.STONE).has_point(marks._perch(under * Vector2(640, y), marks.HEAD, marks._room)):
+			_fail("A sign for something %d px down should hang below the score" % y)
+	var climber := game.series.fighters[0]
+	for behind: bool in [false, true, false]:
+		for step: int in 15:
+			for body: Main.Fighter in game.series.fighters:
+				body.pos = under * Vector2(200 + 150 * body.id, 400)
+				body.velocity = Vector2.ZERO
+			climber.pos.y = (under * Vector2(0, 60 if behind else 400)).y
+			climber.pos.x = (under * Vector2(640, 0)).x
+			_ticks(1)
+		if (board.modulate.a < 0.7) != behind:
+			_fail("The score should fade for someone behind it, and only then: %.2f" % board.modulate.a)
 	board.hear(&"world", Main.Rules.World.FLOAT)
 	_ticks(10)
 	if board._said < 1.0 or board._words != "LOW GRAVITY":

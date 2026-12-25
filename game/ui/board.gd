@@ -2,8 +2,9 @@ extends Node2D
 ## The score at the top of the screen: who's ahead, who's out and how long is left.
 ##
 ## The plate in the middle speaks for the game. It opens to say what's happening and closes on
-## the clock again, so no words ever lie over the fight. Three sides leave no middle, so there it
-## stands in front of them. Between maps the board comes down, takes the new point and goes back.
+## the clock again, so no words ever lie over the middle of the fight. Three sides leave no middle,
+## so there it stands in front of them. The board fades while someone fights behind it, and between
+## maps it comes down, takes the new point and goes back.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -14,10 +15,10 @@ const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Type = preload("res://game/ui/type.gd")
 
-const HOME := Vector2(640, 34)
+const HOME := Vector2(640, 24)
 const CENTER := Vector2(640, 268)
 # How big it is at the top and in the middle, and the widest it may get there.
-const SMALL := 1.22
+const SMALL := 1.0
 const ZOOM := 2.3
 const BROAD := 1160.0
 const TALL := 38.0
@@ -178,7 +179,8 @@ func tick(dt: float) -> void:
 			if series.mode == Series.Mode.LAST and _shown[side] == Series.TO_WIN - 1:
 				say(DECIDER, Series.INTERMISSION)
 	_talk(dt)
-	_clear = move_toward(_clear, 0.3 if covering and focus == 0.0 else 1.0, dt / 0.15)
+	# What it says stays readable over a fighter. The rest of the time the fighter matters more.
+	_clear = move_toward(_clear, 1.0 if not covering or focus > 0.0 else 0.6 if _said > 0.0 else 0.3, dt / 0.15)
 	modulate.a = _clear
 	var ease_in := smoothstep(0.0, 1.0, focus)
 	position = HOME.lerp(CENTER, ease_in)

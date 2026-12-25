@@ -3,7 +3,6 @@ extends Node2D
 
 const Arena = preload("res://game/arena.gd")
 const Board = preload("res://game/ui/board.gd")
-const Fighter = preload("res://game/fighter.gd")
 const Marks = preload("res://game/ui/marks.gd")
 const Series = preload("res://game/series.gd")
 
@@ -41,9 +40,8 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 	if paused:
 		return
 	marks.tick(dt)
-	var area := board.area().grow(12.0)
-	board.covering = series.fighters.any(func(body: Fighter) -> bool:
-		return body.hp > 0 and area.has_point(marks.pin(body.center())))
+	# Once it has faded for someone, they have to get well clear before it comes back.
+	board.covering = marks.anyone_in(board.area().grow(14.0 if board.covering else 5.0))
 	board.tick(dt)
 	marks.ring = board.ring_at()
 	# Nothing covers the markers during a fight. Between maps the board comes down in front of them.

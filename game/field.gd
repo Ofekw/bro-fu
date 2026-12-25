@@ -129,7 +129,7 @@ func show_match(game: Series) -> void:
 func _project() -> void:
 	transform = arena.view if arena else Transform2D.IDENTITY
 	_screen = transform.affine_inverse()
-	_shown = _screen * Rect2(0, Arena.STRIP, Arena.SCREEN.x, Arena.SCREEN.y - Arena.STRIP)
+	_shown = _screen * Rect2(0, Arena.strip, Arena.SCREEN.x, Arena.SCREEN.y - Arena.strip)
 	city.transform = _screen
 	_mask.transform = _screen
 	_mask.queue_redraw()
@@ -375,14 +375,14 @@ func _images(point: Vector2, reach: float) -> Array[Vector2]:
 func _trim() -> void:
 	if not arena:
 		return
-	_mask.draw_rect(Rect2(0, 0, Arena.SCREEN.x, Arena.STRIP), Color("090b1d"))
+	_mask.draw_rect(Rect2(0, 0, Arena.SCREEN.x, Arena.strip), Color("090b1d"))
 	var side := (arena.view * Vector2.ZERO).x
 	if side <= 0:
 		return
 	for x: float in [0.0, Arena.SCREEN.x - side]:
-		_mask.draw_rect(Rect2(x, Arena.STRIP, side, Arena.SCREEN.y - Arena.STRIP), Color(Look.INK, 0.62))
+		_mask.draw_rect(Rect2(x, Arena.strip, side, Arena.SCREEN.y - Arena.strip), Color(Look.INK, 0.62))
 	for x: float in [side - 2, Arena.SCREEN.x - side]:
-		for y: float in range(int(Arena.STRIP) + 4, int(Arena.SCREEN.y), 16):
+		for y: float in range(int(Arena.strip) + 4, int(Arena.SCREEN.y), 16):
 			_mask.draw_rect(Rect2(x, y, 2, 8), Color(Look.NEON_CYAN, 0.55))
 
 
@@ -609,7 +609,7 @@ func _sign(signs: Array[Rect2], at: Vector2, rise: float, upcoming := false) -> 
 	var pair := series.players.size() == 4
 	var size := Vector2((84 if pair else 62) if desk else 40, 26)
 	var inset := size * 0.5 + Vector2(16, 16)
-	var low := Vector2(0, Arena.STRIP)
+	var low := Vector2(0, Arena.strip)
 	var high := Arena.SCREEN
 	var point := (stop - Vector2(0, rise * arena.view.y.y)).round().clamp(low + inset, high - inset)
 	var outside := stop - stop.clamp(low, high)

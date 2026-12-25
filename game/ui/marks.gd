@@ -19,6 +19,8 @@ const Spread = preload("res://game/ui/spread.gd")
 const Type = preload("res://game/ui/type.gd")
 
 const SCREEN := Vector2(1280, 720)
+# Where the score sits during a fight. Signs hang below it, and nobody's skull lands on it.
+const SCORE := Rect2(330, 0, 620, 57)
 # From the feet to just over the tallest fighter's head, in world pixels.
 const HEAD := 46.0
 # From there to the near edge of a marker, on screen.
@@ -99,7 +101,7 @@ var arena: Arena
 var still := false
 var time := 0.0
 # Where the board shows a world effect.
-var ring := Vector2(SCREEN.x * 0.5, 34)
+var ring := Vector2(SCREEN.x * 0.5, 24)
 var _marks: Array[Mark] = []
 var _spread := Spread.new()
 var _puffs: Array[Puff] = []
@@ -220,6 +222,7 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.out = 1 if hang.y > 1.0 else -1
 	_put_down(mark, hang)
 	var taken := _taken(mark.id)
+	taken.append(SCORE)
 	var box := mark.box()
 	# It can slip past anything in its way to the left, to the right or away from the ground.
 	var across := [0.0]
@@ -297,6 +300,12 @@ func pin(point: Vector2) -> Vector2:
 func _space(body: Fighter) -> Rect2:
 	var half := arena.view.basis_xform(Vector2(13, 20)).abs()
 	return Rect2(pin(body.center()) - half, half * 2.0)
+
+
+# Whether anyone still fighting, or their marker, is in this part of the screen.
+func anyone_in(area: Rect2) -> bool:
+	return series.fighters.any(func(body: Fighter) -> bool:
+		return body.hp > 0 and (area.intersects(_space(body)) or area.intersects(_marks[body.id].box())))
 
 
 func tick(dt: float) -> void:
@@ -612,8 +621,16 @@ func _sign(at: Vector2, top: float, clear: float, words: String, tint: Color, sh
 # Where on screen a sign hangs.
 func _perch(at: Vector2, top: float, clear: float) -> Vector2:
 	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
-	var margin := Vector2(STONE, STONE) + Vector2(14, 14)
-	return (pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT)).clamp(margin, SCREEN - margin)
+	return _off_score(pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT), STONE, 14.0)
+
+
+# Keeps something round this far from the edges of the screen, and below the score.
+func _off_score(at: Vector2, size: float, edge: float) -> Vector2:
+	var margin := Vector2.ONE * (size + edge)
+	at = at.clamp(margin, SCREEN - margin)
+	if SCORE.grow(size).has_point(at):
+		at.y = SCORE.end.y + size + 2.0
+	return at
 
 
 # A stone with an icon on it, dark unless "lit", and a pointer if it has a way to point. "share" fills its
@@ -648,8 +665,7 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 # Where the target goes next: small and see-through, so it never looks like the real one.
 func _preview(at: Vector2, words: String) -> void:
 	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
-	var margin := Vector2(24, 24)
-	var held := (pin(at) + rise * 8.0 + rise.normalized() * 24.0).clamp(margin, SCREEN - margin)
+	var held := _off_score(pin(at) + rise * 8.0 + rise.normalized() * 24.0, STONE * 0.7, 12.8)
 	var small := Transform2D(0, Vector2(0.7, 0.7), 0, held)
 	draw_mesh(_stone_edge, null, small, Color(1, 1, 1, 0.5))
 	draw_mesh(_stone_rim, null, small, Color(Look.GOOD, 0.7))

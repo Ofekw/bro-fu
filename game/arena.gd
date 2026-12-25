@@ -12,8 +12,6 @@ enum Kind { ROOF, LIFT, GLASS, ROCK }
 enum Route { STAIRS, CANYON, SWITCHBACK }
 
 const SCREEN := Vector2(1280, 720)
-## How much of the top of the screen the HUD keeps to itself.
-const STRIP := 88.0
 ## Arena sizes in ground cells.
 const COMPACT := Vector2i(96, 54)
 const WIDE := Vector2i(144, 80)
@@ -33,6 +31,8 @@ const SPIKE_WARNING := 1.05
 const SPIKE_OUT := 0.8
 const SPIKE_PERIOD := 4.6
 
+## How much of the top of the screen the HUD keeps to itself. In 3D it lies over the map instead.
+static var strip := 0.0
 
 var width := WIDTH
 var height := HEIGHT
@@ -261,8 +261,9 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	width = size.x * Ground.CELL
 	height = size.y * Ground.CELL
 	bottom = TOP + height
-	var zoom := minf(SCREEN.x / width, (SCREEN.y - STRIP) / height)
-	view = Transform2D(0, Vector2.ONE * zoom, 0, Vector2((SCREEN.x - width * zoom) * 0.5, STRIP - TOP * zoom))
+	var zoom := minf(SCREEN.x / width, (SCREEN.y - strip) / height)
+	var spare := Vector2(SCREEN.x, SCREEN.y - strip) - Vector2(width, height) * zoom
+	view = Transform2D(0, Vector2.ONE * zoom, 0, spare * 0.5 + Vector2(0, strip - TOP * zoom))
 
 	var survey: Survey = Survey.chart(key, shape_for(key), Vector2(0, TOP), size, count)
 	ground = survey.ground

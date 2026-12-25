@@ -1,5 +1,6 @@
 extends Node2D
 
+const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
@@ -77,9 +78,11 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_pad_changed)
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
+	if _asked_for("view=2d"):
+		stage_3d = false
+	# The flat HUD needs a strip of its own.
+	Arena.strip = 0.0 if stage_3d else 88.0
 	if DisplayServer.get_name() != "headless":
-		if _asked_for("view=2d"):
-			stage_3d = false
 		if stage_3d:
 			if stage_night < 0:
 				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
