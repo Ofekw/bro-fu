@@ -91,11 +91,16 @@ func muzzle(id: int, eye: Vector3) -> Vector2:
 # The colour that floods a body for a moment, and how much of it.
 func _wash(body: Fighter) -> Color:
 	if body.protection > 0:
-		return Color(Look.HOT, 0.9 * body.protection / Fighter.SHIELD_FLASH)
+		return Color(_bright(body), 0.9 * body.protection / Fighter.SHIELD_FLASH)
 	if body.perfect_flash > 0:
-		return Color(Look.POWER[1], minf(0.8, body.perfect_flash * 5.0))
+		return Color(_bright(body), minf(0.8, body.perfect_flash * 5.0))
 	if body.entry > 0:
-		return Color(Look.PAPER, 0.35 + 0.25 * sin(_clock * 34.0))
+		return Color(Look.CREW[body.id][0], 0.35 + 0.25 * sin(_clock * 34.0))
 	if body.frost > 0:
 		return Color(Look.POWER[4], 0.5 * minf(1.0, body.frost * 5.0))
 	return Color(1, 1, 1, 0)
+
+
+# Their own colour lit up, so it's still clear who it was.
+func _bright(body: Fighter) -> Color:
+	return Look.CREW[body.id][0].lerp(Look.HOT, 0.35)

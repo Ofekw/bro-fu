@@ -105,7 +105,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Knocked out? Hop home.** If your teammate is still up, your head pops off, once a round. The heart behind them shows where to go. Get there within six seconds and you're back in the fight with one shot. **Left** and **Right** hop. Hold **Jump** until the ring around your teammate is full, then let go to fly straight to them. If they jump and catch you in midair, you each get an extra shot. Rivals can boot your head away, once each, but on that long leap you knock them over instead.
 
-**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. The two curved plates shrink as your guard runs out. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. Below capacity, earn one shot per incoming volley, even if you catch all three pulses of a Fan. A regular white-ring block still stops the pulse, even for someone behind you. Glide coasts briefly after the guard ends. Hold forward to run or reverse to brake immediately.
+**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. The two curved plates shrink as your guard runs out. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. Below capacity, earn one shot per incoming volley, even if you catch all three pulses of a Fan. A regular block, a ring in your own color, still stops the pulse, even for someone behind you. Glide coasts briefly after the guard ends. Hold forward to run or reverse to brake immediately.
 
 ## Winning a match
 
@@ -123,7 +123,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Knockouts:** A skull replaces your portrait, not your number. **BY P2** means P2 landed the hit, even if they were already out. A warning triangle means the grid or spikes got you.
 
-**Returns:** A gold loop, seconds and shrinking bar appear only if you can return before the map ends. Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing has no timed returns. You come back with starting gear, away from other players and the active goal. A white arc protects the first 0.7 seconds, ending as soon as you shoot. Shots pass through you unless you dash to block them. You can't score an objective or contest the hot rock under that arc. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
+**Returns:** A gold loop, seconds and shrinking bar appear only if you can return before the map ends. Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing has no timed returns. You come back with starting gear, away from other players and the active goal. A ring in your color protects the first 0.7 seconds. It runs out like a clock, and ends as soon as you shoot. Shots pass through you unless you dash to block them. You can't score an objective or contest the hot rock inside that ring. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
 
 The final card shows the match totals. The portraits belong to the winner, including both partners in 2v2 even if they went out on the last map. A draw has no winning portrait.
 

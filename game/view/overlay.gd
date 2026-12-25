@@ -2,7 +2,6 @@ extends "res://game/field.gd"
 ## What the 3D view still draws flat, just behind the fighters. The old 2D view without its
 ## backdrop, shrinking as each part moves into 3D.
 
-const Palette = preload("res://game/view/look.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Type = preload("res://game/ui/type.gd")
 # Every shot flies from the same spot beside the body, but each model holds its barrel somewhere
@@ -10,10 +9,16 @@ const Type = preload("res://game/ui/type.gd")
 const SETTLE := 0.08
 
 
-# For when gore.gd does the bleeding: sparks and rubble still fly, but no blood.
-class Dry extends "res://game/debris.gd":
-	func burst(at: Vector2, _id: int, _direction: Vector2, _down: float = 1.0) -> void:
-		sparks(at, Ink.PAPER, 12, 360)
+# blows.gd has the sparks.
+class Quiet extends "res://game/debris.gd":
+	func sparks(_at: Vector2, _color: Color, _count: int, _speed := 0.0) -> void:
+		pass
+
+
+# For when gore.gd does the bleeding too, so only rubble still flies.
+class Dry extends Quiet:
+	func burst(_at: Vector2, _id: int, _direction: Vector2, _down: float = 1.0) -> void:
+		pass
 
 
 # Whether the rock and everything fixed to it stand in the scene as models, which turn there too.
@@ -23,6 +28,10 @@ var soil: Callable
 var _dark := false
 # How far from its real place each new shot starts out.
 var _leads: Dictionary[Cast.Pulse, Vector2] = {}
+
+
+func _init() -> void:
+	debris = Quiet.new()
 
 
 func _ready() -> void:
@@ -118,30 +127,33 @@ func led(shot: Cast.Pulse, at: Vector2) -> Vector2:
 	return at + _leads.get(shot, Vector2.ZERO) * (1.0 if shot.family == Family.SKIP else left * left)
 
 
-# A knockout bursts in the colour of whoever was hit, so it says who is out.
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	if solid and kind == &"dig":
 		debris.rubble(at, value, soil, arena.down)
 		return
 	super(kind, actor, target, at, value)
-	if kind == &"ko":
-		_strikes.back().color = PAINT[target]
+	# Blows are models, see blows.gd, and so is the flash of a barrel.
+	_strikes.clear()
 
 
-# The fighters are models. Only what surrounds them is drawn here.
-func worker(_at: Vector2, _id: int, _family: int, _direction: float, _pose: Pose, _zoom := 2,
-		_flash := false, _aim := Vector2.RIGHT, _actor: WorkerBody = null, _clock := 0.0,
-		_continuation := false, _ready := false) -> void:
-	pass
-
-
-# Where someone has just been knocked out.
-func knockouts() -> PackedVector2Array:
-	var places := PackedVector2Array()
-	for strike: Strike in _strikes:
-		if strike.kind == &"ko":
-			places.append(strike.origin)
-	return places
+# The fighters are models, and so is whatever guards them. That leaves the shadow at their feet and a few marks.
+func _fighter(body: Fighter, at: Vector2, _continuation := false) -> void:
+	halo(at, 46, Color(PAINT[body.id], 0.30))
+	if body.ground:
+		box(at.x - 15, at.y + 16 * body.down - 2, 30, 4, Color(INK, 0.76))
+	if body.frost > 0 or body.haste > 0:
+		var color := Color("93d9ff") if body.frost > 0 else GOLD
+		box(at.x - 10, at.y + 11, 21, 2, color)
+		for i: int in 3:
+			box(at.x - body.facing * (8 + i * 4) - 3, at.y + 3 - 6 * i, 6, 2, color)
+	if body.dash > 0 or body.cooldown > Powers.interval(body.power) - 0.105:
+		return
+	if body.gripping:
+		var palm := at + Vector2(-body.wall if body.wall else body.facing, -body.down) * Vector2(13, 14)
+		box(palm.x - 2, palm.y - 2, 4, 4, GOLD if body.grip_time <= Fighter.HANG_TIME else PAPER)
+	elif body.ground and body.coast > 0 and body.velocity.x:
+		var heel := at + Vector2(-body.facing * 8, 14 * body.down)
+		draw_line(heel, heel - Vector2(40 * body.coast / Fighter.COAST_TIME * body.facing, 0), PAINT[body.id], 3)
 
 
 # Coloured light only shows in the dark. Over bright rock it's a smudge.
@@ -150,29 +162,7 @@ func halo(point: Vector2, radius: float, color: Color) -> void:
 		super(point, radius, color)
 
 
-# A knockout is a star that bursts open behind the blood.
-func _strike(strike: Strike, at: Vector2) -> void:
-	if strike.kind == &"cast":
-		return
-	if strike.kind == &"ko":
-		var t := strike.age / Strike.DURATION
-		var star := PackedVector2Array()
-		for i: int in 23:
-			var tip := (0.86 + 0.14 * sin(i * 4.1)) if i % 2 else 0.56
-			star.append(at + Vector2.from_angle(strike.angle + TAU * (i % 22) / 22.0) * lerpf(58, 108, sqrt(t)) * tip)
-		if t < 0.45:
-			draw_colored_polygon(star.slice(0, 22), Palette.HOT)
-		var left := minf(1.0, 2.0 - 2.0 * t)
-		draw_polyline(star, INK, 16 * left)
-		draw_polyline(star, strike.color, 9 * left)
-	super(strike, at)
-
-
-# Shots are models, and so are the marks where they'll land and the flash of a barrel.
-func _last_cast(_flash: Strike, _at: Vector2) -> void:
-	pass
-
-
+# Shots are models, and so are the marks where they'll land.
 func _pulse(_shot: Cast.Pulse, _at: Vector2) -> void:
 	pass
 

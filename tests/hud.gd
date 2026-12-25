@@ -62,6 +62,7 @@ func _run() -> void:
 	for alone: bool in [false, true]:
 		await _loose_head(alone)
 	await _shots_in_flight()
+	await _blows()
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
@@ -921,26 +922,12 @@ func _turning_rock() -> void:
 # In 3D, every shot is white-hot and shows over everyone. The marks where one will land aren't, and they keep
 # off fighters and the shots counted over their heads.
 func _shots_in_flight() -> void:
-	_fresh_3d()
-	game.rules.dynamic_camera = false
-	game.rules.spikes = false
-	game.next_seed = 108
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110) # Long enough for the map's gun to leave the markers.
+	_open_air()
 	var bout := game.series
 	var arena := bout.arena
-	Stage.clear(arena)
-	for body: Main.Fighter in bout.fighters:
-		body.pos = Vector2(250 + 260 * body.id, 400)
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	marks.still = true
-	marks.tick(1.0)
 	var target := bout.fighters[0].center()
-	var box := func(at: Vector2, half: Vector2) -> Rect2i: return Rect2i(arena.view * Rect2(at - half, half * 2))
-	var body_box: Rect2i = box.call(target, Vector2(16, 16))
-	var kit := Rect2i(marks._marks[0].kit())
+	var body_box := _around(target, Vector2(16, 16))
+	var kit := Rect2i(game.hud._match.marks._marks[0].kit())
 	var empty := await _with_shot(null)
 	# A plain shot right in front of P1, one of Late Fee's on its way to them and one of Skip Ad's about to jump to them.
 	var round_ := Series.Cast.Pulse.new(bout.fighters[1], target + Vector2(60, 0), Vector2.LEFT, 0.0, 0)
@@ -957,11 +944,11 @@ func _shots_in_flight() -> void:
 		var image := await _with_shot(shot)
 		var on_body := _changed(empty, image, body_box)
 		var on_kit := _changed(empty, image, kit)
-		var mark: Rect2i = box.call(target - Vector2(one[4], 0), Vector2(8, 16))
+		var mark := _around(target - Vector2(one[4], 0), Vector2(8, 16))
 		var beside := _changed(empty, image, mark)
 		if on_body or on_kit or beside < 25:
 			_fail("%s's mark should show round a fighter, but not on them or their shots (%d, then %d and %d pixels)" % [one[0], beside, on_body, on_kit])
-		white = _painted(image, box.call(shot.pos, Vector2(24, 24)), Color.WHITE)
+		white = _painted(image, _around(shot.pos, Vector2(24, 24)), Color.WHITE)
 		var white_mark := _painted(image, mark, Color.WHITE) - _painted(empty, mark, Color.WHITE)
 		if white < 25 or white_mark > 0:
 			_fail("%s's shot should burn white, but not its mark (%d and %d pixels)" % [one[0], white, white_mark])
@@ -969,8 +956,84 @@ func _shots_in_flight() -> void:
 	edge.advance(28.0 / 838.0, arena)
 	var image := await _with_shot(edge)
 	for x: float in [2.0, arena.width + 2.0]:
-		if _painted(image, box.call(Vector2(x, 250), Vector2(24, 24)), Color.WHITE) < 10:
+		if _painted(image, _around(Vector2(x, 250), Vector2(24, 24)), Color.WHITE) < 10:
 			_fail("A shot crossing the edge should show at x=%d too" % x)
+
+
+# In 3D, a blow shows in the colours of those it's about, never in white like a shot, and so does a shield.
+func _blows() -> void:
+	_open_air()
+	var bout := game.series
+	var blows := game.stage.blows
+	game.stage.actors.visible = false
+	game.stage.gore.visible = false
+	var pass_time := func(ticks: int) -> void:
+		for i: int in ticks:
+			blows.tick(1.0 / 60, game.stage.camera.position)
+	var body := bout.fighters[1]
+	body.impact = Vector2.RIGHT
+	for middle: Vector2 in [Vector2(380, 560), Vector2(3, 560)]:
+		body.pos += middle - body.center()
+		var empty := await _with_shot(null)
+		var places := [_around(middle, Vector2(90, 80))]
+		if middle.x < 90:
+			places.append(_around(middle + Vector2(bout.arena.width, 0), Vector2(90, 80)))
+		for blow: Array in [[&"ko", 0, 1], [&"hit", 0, 1], [&"absorb", 1, 0]]:
+			bout.event.emit(blow[0], blow[1], blow[2], middle, 1)
+			pass_time.call(3)
+			var image := await _picture()
+			for place: Rect2i in places:
+				var shown := _changed(empty, image, place)
+				var white := _painted(image, place, Color.WHITE) - _painted(empty, place, Color.WHITE)
+				if shown < 400 or white > 0:
+					_fail("A %s at %s should show, but not in white (%d and %d pixels)" % [blow[0], middle, shown, white])
+			pass_time.call(40)
+			game.stage.overlay.time += 1.0
+	# What catches a shot stays round whoever dashed into it.
+	var middle := Vector2(380, 560)
+	body.pos += middle - body.center()
+	var before := await _with_shot(null)
+	bout.event.emit(&"absorb", 1, 0, middle, 1)
+	body.pos.x += 220
+	pass_time.call(3)
+	var after := await _picture()
+	var near := _changed(before, after, _around(body.center(), Vector2(90, 80)))
+	var left := _changed(before, after, _around(middle, Vector2(90, 80)))
+	if near < 400 or left * 2 > near:
+		_fail("The ring of a block should go along with the fighter (%d pixels there, %d left behind)" % [near, left])
+	pass_time.call(40)
+	var bare := await _with_shot(null)
+	for shielded: bool in [true, false]:
+		body.shielded = shielded
+		pass_time.call(12)
+		var image := await _picture()
+		var shown := _changed(bare, image, _around(body.center(), Vector2(44, 44)))
+		var covered := _changed(bare, image, _around(body.center(), Vector2(14, 14)))
+		if (shown > 200) != shielded or covered:
+			_fail("A shield should show round a fighter only while they have it (%s: %d pixels, %d on them)" % [shielded, shown, covered])
+
+
+# Four fighters in a row in an empty arena in 3D, with their markers at rest.
+func _open_air() -> void:
+	_fresh_3d()
+	game.rules.dynamic_camera = false
+	game.rules.spikes = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110) # Long enough for the map's gun to leave the markers.
+	Stage.clear(game.series.arena)
+	for body: Main.Fighter in game.series.fighters:
+		body.pos = Vector2(250 + 260 * body.id, 400)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = true
+	marks.tick(1.0)
+
+
+# The part of the screen this far around a place in the arena.
+func _around(at: Vector2, half: Vector2) -> Rect2i:
+	return Rect2i(game.series.arena.view * Rect2(at - half, half * 2))
 
 
 # The picture with this shot alone in the air.
@@ -985,6 +1048,7 @@ func _with_shot(shot: Series.Cast.Pulse) -> Image:
 # How many pixels in this part of the screen look different in the other picture.
 func _changed(one: Image, other: Image, box: Rect2i) -> int:
 	var count := 0
+	box = box.intersection(Rect2i(Vector2i.ZERO, one.get_size()))
 	for y: int in range(box.position.y, box.end.y):
 		for x: int in range(box.position.x, box.end.x):
 			var a := one.get_pixel(x, y)

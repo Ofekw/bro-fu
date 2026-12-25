@@ -26,7 +26,7 @@ Bro-Fu is one simulation with a view on top of it. The simulation is plain data 
 
 - **Ground.** `arena.ground` is `game/ground.gd`, a plain data class. `CELL` is a cell's size in pixels. `columns`, `rows` and `cells: PackedByteArray` hold the grid row by row, where 0 is air, 1 dirt, 2 harder rock and 3 bedrock that never breaks. `changes: Array[Rect2i]` lists the cell areas edited since the view last cleared it, cut at the seams. A new map or a turn brings a new object, so rebuild when the reference differs. Fighters climb rock in 8 px steps; flat drawing adds `Vector2(0, settle)` to `pos` to smooth that out. Every hole also emits `event(&"dig", actor, -1, centre, radius)`.
 - **Day and night.** `arena.night: bool` comes from the map seed and the MIX / DAY / NIGHT house rule. The light never changes during a round.
-- **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll*, which isn't in yet, tips it over in the plane of the fight. A map has two sides. `arena.far` is the one not in play and goes by the same names as the arena itself: `ground`, `platforms`, `doors` and so on. The arena swaps the two on the first tick of a turn, then `arena.turn` is set for as long as it lasts, with the side it comes `from`, the side it goes `to`, its `progress` and which `way`. Fighters hang where they are meanwhile.
+- **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll* tips it over in the plane of the fight. A map has two sides. `arena.far` is the one not in play and goes by the same names as the arena itself: `ground`, `platforms`, `doors` and so on. The arena swaps the two on the first tick of a turn, then `arena.turn` is set for as long as it lasts, with the side it comes `from`, the side it goes `to`, its `progress` and which `way`. Fighters hang where they are meanwhile.
 - **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation, `settle` included. The stage puts it at `Stage.place(body.pos)` and draws it 1.35 times as tall as its hitbox, so it reads from across a room. Each player then moves a unit nearer the eye than the one before and shrinks to match, which changes nothing on screen but stops two who overlap from cutting through each other. That stays fair because a shot already lands anywhere within 22 px of the body's middle.
 
 ## Colour
@@ -57,7 +57,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 | Fighters | `game/view/crew/`, `game/crew.gd` |
 | Ground, maps, the 2D camera and the turning powers | `game/ground.gd`, `rock.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `punch_clock.gd`, `rules.gd`, `powers.gd` and their test suites |
 | Title, menus and HUD | `game/hud.gd`, `game/settings.gd`, `game/ui/`, `game/ink.gd` and the on-screen words in `game/main.gd` |
-| Music and sound effects | `game/sound.gd`, the `_sound` lines in `game/main.gd` and `[audio]` in `project.godot` |
+| Music, sound effects and rumble | `game/sound.gd`, `game/audio/`, `game/rumble.gd`, `tools/audio/`, the `_sound` and `_rumble` lines in `game/main.gd`, and `[audio]` in `project.godot` |
 | Playtest lab | `tests/drive.gd`, `tools/` |
 
 `game/field.gd` is the 2D view. It goes away once 3D takes over; until then, change it only to show something new in play.
@@ -78,4 +78,5 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out.
 - `actors.gd`: the fighters, with their copies across the seams.
 - `shots.gd` and `shot_models.gd`: every shot with its trail and glow, and the marks that show where one will land. Only what's going to hurt someone is white-hot, so nothing else may be.
-- `overlay.gd`: what is still drawn flat, such as impacts and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
+- `blows.gd` and `blow_models.gd`: the star of a knockout, the plates of a shield, a dash and a block, and sparks and dust. All of it is coloured, never white-hot.
+- `overlay.gd`: what is still drawn flat, such as rubble and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.

@@ -1,7 +1,7 @@
 extends MultiMeshInstance3D
 ## Lays a soft patch over the scenery behind everyone and everything that can hit them, in
-## whatever colour sets them off best. The patches lie on the play plane but sort behind it,
-## so nothing in the fight is ever washed out.
+## whatever colour sets them off best. When someone is knocked out theirs grows as it fades. The
+## patches lie on the play plane but sort behind it, so nothing in the fight is ever washed out.
 
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -12,11 +12,15 @@ const Overlay = preload("res://game/view/overlay.gd")
 const FIGHTER := 104.0
 const SHOT := 76.0
 const KNOCKOUT := 190.0
+# How long it stays after a knockout.
+const LINGER := 0.36
 const MOST := 256
 
 var _ink := ShaderMaterial.new()
 var _count := 0
 var _share := 1.0
+# When each fighter was last standing.
+var _alive: Dictionary[int, float] = {}
 
 
 func _init(order: int) -> void:
@@ -41,12 +45,14 @@ func tick(flat: Overlay, share := 1.0) -> void:
 	if flat.series:
 		for body: Fighter in flat.series.fighters:
 			if body.hp > 0:
-				_lay(flat, body.center(), FIGHTER, Look.hour.hush[body.id])
+				_alive[body.id] = flat.time
+			var left: float = 1.0 - (flat.time - _alive.get(body.id, -INF)) / LINGER
+			if left > 0:
+				var tint: Color = Look.hour.hush[body.id]
+				_lay(flat, body.center(), lerpf(KNOCKOUT, FIGHTER, left), Color(tint, tint.a * left))
 		for shot: Cast.Pulse in flat.series.pulses:
 			if not shot.hidden:
 				_lay(flat, shot.pos, SHOT, Look.hour.hush[shot.caster.id])
-		for at: Vector2 in flat.knockouts():
-			_lay(flat, at, KNOCKOUT, Look.hour.flare)
 	multimesh.visible_instance_count = _count
 
 
