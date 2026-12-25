@@ -118,7 +118,7 @@ func _led(shot: Cast.Pulse, at: Vector2) -> Vector2:
 # A knockout bursts in the colour of whoever was hit, so it says who is out.
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	if solid and kind == &"dig":
-		debris.rubble(at, value, soil.call(at), arena.down)
+		debris.rubble(at, value, soil, arena.down)
 		return
 	super(kind, actor, target, at, value)
 	if kind == &"ko":

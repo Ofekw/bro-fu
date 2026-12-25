@@ -10,6 +10,8 @@ const OIL := [Color("ff183d"), Color("ed003d"), Color("ff4a57"), Color("bd073b")
 const GLINT := Color("ff9a92")
 const RIM := Vector2(-5, 9)
 const PART_LIFE := 1.82
+# Which way the light is, across the screen. It's where the 3D rock's own light comes from.
+const LIGHT := Vector2(0.66, -0.75)
 
 enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP, RUBBLE }
 
@@ -18,6 +20,8 @@ class Bit:
 	var velocity: Vector2
 	var kind: Kind
 	var tint: Color
+	# A stone in full light, half light and shade.
+	var tones: Array[PackedColorArray]
 	var size: int
 	var life: float
 	var turn: float
@@ -27,7 +31,7 @@ class Bit:
 	func angle() -> float:
 		if kind == Kind.HELMET:
 			return snappedf((life - PART_LIFE) * turn, PI / 12)
-		return snappedf(life * turn, PI / 8)
+		return life * turn if kind == Kind.RUBBLE else snappedf(life * turn, PI / 8)
 
 class Splash:
 	# A stain on rock has a panel of its own, which goes when a shot takes the rock from under it.
@@ -40,6 +44,10 @@ class Splash:
 	var depth: int
 	var drip := 0.0
 	var tint: Color
+
+# A few shapes of stone, each as the three sides of it that show. A side starts at the corner
+# nearest the eye, and its third point is the way it faces.
+static var _stones := _cut_stones()
 
 var bits: Array[Bit] = []
 var splashes: Array[Splash] = []
@@ -99,18 +107,48 @@ func sparks(at: Vector2, c: Color, count: int, speed := 169.0) -> void:
 		_emit(Kind.SPARK, at, velocity, c, _rng.randi_range(2, 4), _rng.randf_range(0.11, 0.32))
 
 
-# Blow the rock out of a hole. It bounces about and crumbles, and never stains.
-func rubble(at: Vector2, radius: float, tint: Color, down: float) -> void:
+# Blow the rock out of a hole. It bounces about and crumbles, and never stains. Soil gives the
+# colour of the rock at a point.
+func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
 	for i: int in roundi(radius * 0.5):
 		var out := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU))
 		var velocity := out * _rng.randf_range(80, 430) - Vector2(0, 150 * down)
-		var color := tint.lerp([Look.CREAM, Look.PLUM, Look.ORANGE][i % 3], _rng.randf_range(0.0, 0.6))
-		_emit(Kind.RUBBLE, at + out * radius * _rng.randf_range(0.1, 0.7), velocity, color,
-			_rng.randi_range(4, 9), _rng.randf_range(0.45, 1.05))
-	sparks(at, Look.CREAM, 8, 230)
+		var from := at + out * radius * _rng.randf_range(0.1, 0.7)
+		# Only shots are bright. The seams between layers are too, so take the darker of two spots.
+		var stone: Color = soil.call(from)
+		var below: Color = soil.call(from + Vector2(0, 12))
+		if below.get_luminance() < stone.get_luminance():
+			stone = below
+		var bit := _emit(Kind.RUBBLE, from, velocity, stone, _rng.randi_range(3, 5 if i % 4 else 8), _rng.randf_range(0.45, 1.05))
+		bit.turn *= 0.6
+		bit.tones = _light(stone)
 
 
-func _emit(kind: Kind, point: Vector2, velocity: Vector2, color: Color, size: int, life: float) -> void:
+# What the 3D rock's light makes of a colour, as in light.gdshaderinc.
+static func _light(stone: Color) -> Array[PackedColorArray]:
+	var gain: Vector3 = Look.hour.mid_gain
+	var lift: Vector3 = Look.hour.mid_lift
+	var deep: Color = Look.hour.deep
+	var half := stone * Color(gain.x, gain.y, gain.z) + Color(lift.x, lift.y, lift.z)
+	return [PackedColorArray([stone]), PackedColorArray([Color(half, 1)]), PackedColorArray([Color(stone * deep.a + deep, 1)])]
+
+
+static func _cut_stones() -> Array[Array]:
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var stones: Array[Array] = []
+	for shape: int in 5:
+		var near := Vector2.from_angle(random.randf_range(0, TAU)) * 0.2
+		var rim := PackedVector2Array()
+		for i: int in 6:
+			var corner := Vector2.from_angle(TAU * (i + random.randf_range(-0.24, 0.24)) / 6)
+			rim.append(corner * random.randf_range(0.75, 1.15) * Vector2(1, 0.8))
+		stones.append([0, 2, 4].map(func(i: int) -> PackedVector2Array:
+			return PackedVector2Array([near, rim[i], rim[i + 1], rim[(i + 2) % 6]])))
+	return stones
+
+
+func _emit(kind: Kind, point: Vector2, velocity: Vector2, color: Color, size: int, life: float) -> Bit:
 	if bits.size() >= MAX_BITS:
 		bits.pop_front()
 	var bit := Bit.new()
@@ -125,6 +163,7 @@ func _emit(kind: Kind, point: Vector2, velocity: Vector2, color: Color, size: in
 	else:
 		bit.turn = _rng.randf_range(-17, 17)
 	bits.append(bit)
+	return bit
 
 
 func advance(dt: float, arena: Arena, round_over: bool) -> void:
@@ -313,13 +352,12 @@ func _paint_bit(canvas: Ink, b: Bit, p: Vector2) -> void:
 		if b.size > 5:
 			canvas.box(p.x - 2, p.y - 2, 3, 2, GLINT)
 	elif b.kind == Kind.RUBBLE:
-		var side := b.size * minf(1.0, b.life * 5)
 		# Drawn as primitives because they share one batch. Every polygon makes buffers of its own.
-		var chunk := PackedVector2Array([Vector2(-side, side * 0.6), Vector2(side * 0.1, -side), Vector2(side, side * 0.7)])
-		canvas.draw_set_transform(p, b.angle(), Vector2.ONE * 1.45)
-		canvas.draw_primitive(chunk, PackedColorArray([Look.INK]), PackedVector2Array())
-		canvas.draw_set_transform(p, b.angle())
-		canvas.draw_primitive(chunk, PackedColorArray([b.tint]), PackedVector2Array())
+		var angle := b.angle()
+		canvas.draw_set_transform(p, angle, Vector2.ONE * b.size * minf(1.0, b.life * 5))
+		for side: PackedVector2Array in _stones[b.size % _stones.size()]:
+			var facing := side[2].rotated(angle).dot(LIGHT)
+			canvas.draw_primitive(side, b.tones[0 if facing > -0.2 else 1 if facing > -0.65 else 2], PackedVector2Array())
 		canvas.draw_set_transform(Vector2.ZERO)
 	else:
 		canvas.draw_set_transform(p, b.angle())

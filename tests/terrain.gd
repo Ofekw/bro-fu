@@ -351,6 +351,12 @@ func _check_debris() -> void:
 	var left := debris.splashes.filter(func(mark: Debris.Splash) -> bool: return mark.panel.solid).size()
 	if left >= stains:
 		_fail("A stain must go when the rock under it does")
+	debris.reset(3)
+	debris.rubble(Vector2.ZERO, 28, func(at: Vector2) -> Color:
+		return Color.WHITE if absf(at.y) < 3 else Color.RED if at.y < 0 else Color.BLUE, 1)
+	var colors := debris.bits.map(func(bit: Debris.Bit) -> Color: return bit.tint)
+	if colors.has(Color.WHITE) or not colors.has(Color.RED) or not colors.has(Color.BLUE):
+		_fail("Rubble should come in the colours of the layers it broke off, and never glow like the seam between them")
 
 
 func _fail(message: String) -> void:

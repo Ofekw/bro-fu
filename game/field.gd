@@ -202,7 +202,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"cover":
 			debris.sparks(at, PAPER, 5, 148)
 		&"dig":
-			debris.rubble(at, value, rock.color_at(at), arena.down)
+			debris.rubble(at, value, rock.color_at, arena.down)
 		&"pickup":
 			debris.sparks(at, FAMILY_INK[Powers.family(value)], 14, 230)
 		&"ammo":
