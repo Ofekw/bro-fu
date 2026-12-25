@@ -7,6 +7,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Framing = preload("res://game/framing.gd")
 const Head = preload("res://game/head.gd")
 const Objective = preload("res://game/objective.gd")
+const Pinata = preload("res://game/pinata.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 
@@ -56,6 +57,8 @@ var map_kos: Array[int] = [0, 0, 0, 0]
 var job: Objective
 # What everyone starts this map with.
 var gun := 0
+# With Piñata on: the prize, hanging up or flying loose. Null while there's none to win.
+var pinata: Pinata
 # The world prize someone has taken, and the seconds until it hits. Without Heads Up most hit at
 # once, but the rock never turns without a warning.
 var coming := Rules.World.NORMAL
@@ -150,6 +153,8 @@ func _open_map() -> void:
 	_spiked = 0
 	coming = Rules.World.NORMAL
 	coming_in = 0.0
+	pinata = null
+	_hang()
 
 
 func _glass(panel: Arena.Platform) -> void:
@@ -217,8 +222,9 @@ func step(dt: float) -> void:
 		# The match clock stops for a turn, from the tick it starts on.
 		elapsed -= dt
 		return
+	_hang(dt)
 	if charging and prize.cooldown <= 0:
-		event.emit(&"gong", -1, -1, prize.pos, prize.world)
+		event.emit(&"gong", -1, -1, pinata.pos if pinata else prize.pos, prize.world)
 	if timed:
 		_returns(dt)
 	var pointer_pilot: Fighter
@@ -249,6 +255,8 @@ func step(dt: float) -> void:
 	# Clicks use the image at input time. A resting cursor tracks the new image.
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
+	if pinata:
+		_bash()
 	_collect()
 	for body: Fighter in fighters:
 		if body.hp > 0 and body.wants_attack() and not carrying(body):
@@ -472,9 +480,10 @@ func _collect() -> void:
 	var pad := arena.special()
 	if not pad or pad.cooldown > 0:
 		return
-	var winner := _claimant(pad.pos)
+	var winner := _catcher() if rules.pinata else _claimant(pad.pos)
 	if not winner:
 		return
+	pinata = null
 	if pad.power:
 		winner.volley += 1
 		winner.power = pad.power
@@ -496,6 +505,57 @@ func _collect() -> void:
 		_change_world(pad.world, winner)
 	if not pad.take():
 		arena.pickups.clear()
+
+
+# Keeps the prize up, swinging, or flying once it has burst. One that nobody catches goes back up a hit from bursting.
+func _hang(dt := 0.0) -> void:
+	var pad := arena.special() if rules.pinata and coming_in <= 0 else null
+	if not pad:
+		pinata = null
+		return
+	if not pinata or pinata.prize != pad:
+		pinata = Pinata.new(pad, arena)
+	elif pinata.loose:
+		if pinata.lost() or (edge > 0 and (pinata.pos.x <= edge or pinata.pos.x >= arena.width - edge)):
+			pinata = Pinata.new(pad, arena, 1)
+	elif pinata.moved():
+		pinata = Pinata.new(pad, arena, pinata.bands)
+	pinata.advance(dt)
+
+
+# Anyone who dashes, lunges or dives through the piñata hits it, once each time.
+func _bash() -> void:
+	for body: Fighter in fighters:
+		var bit := 1 << body.id
+		if body.hp <= 0 or not (body.dash > 0 or body.lunge > 0 or body.diving) or _gap(pinata.pos, body) > Pinata.RADIUS:
+			pinata.bumped &= ~bit
+		elif pinata.hanging() and not pinata.bumped & bit:
+			pinata.bumped |= bit
+			_whack(body, body.velocity.normalized())
+
+
+# Every hit on the piñata puts a shot in the gun of whoever landed it.
+func _whack(body: Fighter, way: Vector2) -> void:
+	pinata.whack(way)
+	if body.hp > 0 and body.ammo < body.capacity:
+		body.ammo += 1
+		body.refill_flash = 0.24
+	event.emit(&"whack", body.id, -1, pinata.pos, pinata.bands)
+
+
+# Whoever is closest to the loose prize. A seeded order keeps a tie fair.
+func _catcher() -> Fighter:
+	var nearest: Fighter
+	if not pinata or not pinata.catchable():
+		return nearest
+	var best := INF
+	for i: int in fighters.size():
+		var body := fighters[(i + arena.map_seed) % fighters.size()]
+		var gap := arena.delta(pinata.pos, body.center()).length()
+		if body.hp > 0 and gap < best and _gap(pinata.pos, body) <= Pinata.CATCH:
+			nearest = body
+			best = gap
+	return nearest
 
 
 # Knocked out with a teammate left to save them: their head comes off and hops on, once a round each.
@@ -537,9 +597,14 @@ func _heads(dt: float) -> void:
 
 
 func _meets(head: Head, body: Fighter, extra := 0.0) -> bool:
-	var gap := arena.delta(head.pos, body.center())
+	return _gap(head.pos, body) <= Head.RADIUS + extra
+
+
+# How far a point is from someone's body.
+func _gap(point: Vector2, body: Fighter) -> float:
+	var gap := arena.delta(point, body.center())
 	var half := Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
-	return Vector2.ZERO.clamp(gap - half, gap + half).length() <= Head.RADIUS + extra
+	return Vector2.ZERO.clamp(gap - half, gap + half).length()
 
 
 # Back in the fight with one shot. Caught in mid-air out of a leap, they each get one more.
@@ -635,6 +700,8 @@ func _resolve_pulses(dt: float) -> void:
 					_impact(hit, target, owner, pulse.power, &"throw" if pulse.empty_gun else &"shot")
 				elif pulse.slips(target):
 					event.emit(&"dodge", target.id, owner.id, pulse.brush, pulse.power)
+			if pinata and pinata.hanging() and pulse.whacks_prize(pinata.pos, Pinata.RADIUS):
+				_whack(owner, pulse.push(pinata.pos))
 		if pulse.blocked and not pulse.dead:
 			pulse.dead = true
 			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)

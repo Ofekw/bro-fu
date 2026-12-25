@@ -47,6 +47,8 @@ class Pulse:
 	var primary_volley := -1
 	var shield_hits: Array[int] = []
 	var charge_claims: Array[int] = []
+	# Not empty once any shot from the same press has hit the hanging prize.
+	var whacks: Array[int] = []
 	var dead := false
 	var burst := false
 	var blocked := false
@@ -61,6 +63,8 @@ class Pulse:
 	var cue := &""
 	# Where it went past the last rival it slipped by.
 	var brush: Vector2
+	# Whether it has run into the hanging prize.
+	var _knocked := false
 	var _launch := false
 	var _offset: Vector2
 	var _direction: Vector2
@@ -99,7 +103,11 @@ class Pulse:
 
 	# Whether it has just run out in the open air without touching anyone.
 	func missed() -> bool:
-		return age >= DURATION[family] and not (burst or hidden or returning or made_contact())
+		return age >= DURATION[family] and not (burst or hidden or returning or _knocked or made_contact())
+
+	# Whether the first thing it hits uses it up. The rest go straight through.
+	func stops() -> bool:
+		return family in [Family.TEMP, Family.BUZZ, Family.CASH]
 
 	func crater_radius() -> float:
 		return (LAG_CRATER if family == Family.LAG and burst else CRATERS[family]) * (HEAVY_CRATER if heavy else 1.0)
@@ -283,13 +291,9 @@ class Pulse:
 			return Fighter.Hit.NONE
 		if target.id in shield_hits and target.dash <= 0:
 			return Fighter.Hit.NONE
-		var offset := caster.stage.delta(last, target.center())
+		if not _reaches(target.center(), TARGET_RADIUS):
+			return Fighter.Hit.NONE
 		var sweep := caster.stage.delta(last, pos)
-		var point := Geometry2D.get_closest_point_to_segment(offset, Vector2.ZERO, sweep) if sweep else Vector2.ZERO
-		if point.distance_to(offset) > radius + TARGET_RADIUS:
-			return Fighter.Hit.NONE
-		if caster.stage.shot_cover(last + point, offset - point).fraction <= 1:
-			return Fighter.Hit.NONE
 		var direction := sweep.normalized() if sweep else velocity.normalized()
 		var hit := target.clonk(direction, charge_claims) if empty_gun else target.strike(power, direction, false, charge_claims)
 		if hit == Fighter.Hit.NONE:
@@ -297,11 +301,34 @@ class Pulse:
 		_hit_mask |= 1 << target.id
 		if hit == Fighter.Hit.HURT:
 			shield_hits.append(target.id)
-		if hit == Fighter.Hit.ABSORB or family in [Family.TEMP, Family.BUZZ, Family.CASH]:
+		if hit == Fighter.Hit.ABSORB or stops():
 			dead = true
 		if caster.hp and hit != Fighter.Hit.ABSORB and power != 0 and Powers.effect(power) == Powers.Effect.HASTE:
 			caster.haste = 0.98
 		return hit
+
+	# Whether its latest move comes this close to a point, with no rock in between.
+	func _reaches(middle: Vector2, size: float) -> bool:
+		var offset := caster.stage.delta(last, middle)
+		var sweep := caster.stage.delta(last, pos)
+		var point := Geometry2D.get_closest_point_to_segment(offset, Vector2.ZERO, sweep) if sweep else Vector2.ZERO
+		if point.distance_to(offset) > radius + size:
+			return false
+		return caster.stage.shot_cover(last + point, offset - point).fraction > 1
+
+	# Whether it has just hit the prize hanging here. One press is one hit, however many shots it sends.
+	func whacks_prize(middle: Vector2, size: float) -> bool:
+		if _knocked or not live() or not _reaches(middle, size):
+			return false
+		_knocked = true
+		dead = stops()
+		whacks.append(caster.id)
+		return whacks.size() == 1
+
+	# Which way it pushes something there. A blast pushes outwards.
+	func push(middle: Vector2) -> Vector2:
+		var sweep := caster.stage.delta(last, pos)
+		return (caster.stage.delta(pos, middle) if burst else sweep if sweep else velocity).normalized()
 
 	# Whether it has just gone close by a rival and done nothing: past them, over them in a blink, or
 	# straight through someone who only just got back in. True once per rival each way.
@@ -371,3 +398,4 @@ static func launch(actor: Fighter, heading: Vector2, pulses: Array[Pulse], demo 
 		pulses[i].demo = demo
 		pulses[i].shield_hits = primary.shield_hits
 		pulses[i].charge_claims = primary.charge_claims
+		pulses[i].whacks = primary.whacks

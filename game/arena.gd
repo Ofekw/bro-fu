@@ -34,6 +34,8 @@ const SPIKE_PERIOD := 4.6
 const TURN_TIME := 0.7
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
+# How much clear air a prize needs above the floor before it can hang there.
+const HANG_ROOM := 120.0
 # Everything fixed to a slice of the rock. The arena's own are always those of the side in play.
 const FIXTURES: Array[StringName] = [&"ground", &"heart", &"platforms", &"circuit", &"spawns", &"reserve_spawns", &"caches",
 	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"_paths", &"_crate_shelter"]
@@ -148,6 +150,8 @@ class Pickup:
 	var cooldown := OPENING_CHARGE
 	var charge_time := OPENING_CHARGE
 	var shield := false
+	## Goes up each time it's put somewhere, even back where it was.
+	var moves := 0
 	var _stops: Array[Vector2]
 	var _shelter: Array[Vector2]
 	var _deck: Array[int] = []
@@ -205,26 +209,27 @@ class Pickup:
 				power = _deck[_suit]
 				_suit = (_suit + 1) % _deck.size()
 
+	func _put(stop: int) -> void:
+		_next = stop
+		pos = _stops[stop]
+		air = 0
+		moves += 1
+
 	func pull_in() -> void:
 		_stops = _shelter
-		pos = _stops[_next]
-		air = 0
+		_put(mini(_next, _stops.size() - 1))
 
 	## A prize the closing edges reach moves to the middle. The stops run outwards from there.
 	func close_in(middle: float, safe: float) -> void:
 		while _stops.size() > 1 and absf(_stops[-1].x - middle) > safe:
 			_stops.pop_back()
 		if _next >= _stops.size():
-			_next = 0
-			pos = _stops[0]
-			air = 0
+			_put(0)
 
 	func take() -> bool:
 		if _effects.is_empty() and _deck.is_empty() and not _stock:
 			return false
-		_next = (_next + 1) % _stops.size()
-		pos = _stops[_next]
-		air = 0
+		_put((_next + 1) % _stops.size())
 		_deal(world == Rules.World.NORMAL)
 		charge_time = _delay
 		cooldown = _delay
@@ -383,7 +388,7 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	for field: StringName in FIXTURES:
 		set(field, _near.get(field))
 	if rules.shield or rules.forms or rules.worlds:
-		pickups.append(Pickup.new(survey.prizes, survey.shelter.slice(0, 3), key, rules))
+		pickups.append(Pickup.new(_hangable(survey.prizes), _hangable(survey.shelter.slice(0, 3)), key, rules))
 	_furnish(survey)
 	advance(0.0)
 
@@ -394,6 +399,17 @@ static func shape_for(key: int) -> Canyon.Shape:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = key ^ 0x9A11
 	return dice.randi_range(0, Canyon.SHAPES - 1) as Canyon.Shape
+
+
+# With Piñata on, a prize needs room to swing above its spot. The first spot always stays.
+func _hangable(stops: Array[Vector2]) -> Array[Vector2]:
+	if not rules.pinata:
+		return stops
+	var roomy: Array[Vector2] = [stops[0]]
+	for stop: Vector2 in stops.slice(1):
+		if ground.reach_y(Rect2(stop - Vector2(18, 2), Vector2(36, 1)), -HANG_ROOM) == -HANG_ROOM:
+			roomy.append(stop)
+	return roomy
 
 
 # One or two big moving parts, from the kinds the house rules allow.

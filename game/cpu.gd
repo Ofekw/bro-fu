@@ -22,6 +22,11 @@ const PATIENCE := 1.2
 const PUNCH_RANGE := 150.0
 const THROW_RANGE := 230.0
 const BRAWL_RANGE := 260.0
+# Go for the hanging piñata in passing inside this range, or take a shot at it inside the next.
+const SWAT_RANGE := 140.0
+const PLINK_RANGE := 300.0
+# How far to go after one that has burst.
+const STEAL_RANGE := 330.0
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -61,6 +66,8 @@ var _haven_left := 0.0
 var _fist := false
 var _fist_age := 1.0
 var _swing_at := 0.0
+# Whether to jump up and dash through the piñata as soon as it's in reach.
+var _smash := false
 
 
 func _init(key: int, id: int) -> void:
@@ -130,6 +137,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		seat.button(Controls.ATTACK, release and _clear_shot(body, seat, game.nearest_rival(body)))
 	if release:
 		_backstep = 0.0
+	if _smash:
+		_swat(game, body, seat)
 	if _reaction > 0:
 		if _shove_left > 0:
 			_barge(body, seat)
@@ -142,6 +151,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_aim_at(game, body, seat, rival)
 		if game.rules.fists:
 			_square_up(game, body, seat, rival)
+	if game.pinata and game.pinata.hanging() and not game.carrying(body) and not _backstep and not _countering:
+		_eye_up(game, body, seat, rival)
 	if game.rules.boots and _overhead(game, body):
 		_jump_time = 0.0
 		seat.button(Controls.JUMP, false)
@@ -184,7 +195,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	elif crate:
 		travel = _trek(stage, body, stage.face(crate.pos))
 	elif prize:
-		travel = _trek(stage, body, stage.face(pad.pos), body.ammo > RESERVE)
+		travel = _go_for(game, body, pad)
 	elif bold:
 		travel = _trek(stage, body, rival.pos)
 	elif absf(delta.x) < _reach and _sees(stage, body, rival):
@@ -258,6 +269,7 @@ func _think() -> void:
 	_leap = false
 	_sink = false
 	_led = false
+	_smash = false
 
 
 # Once a flight is over, decide where to go next without waiting.
@@ -572,6 +584,59 @@ func _overhead(game: Series, body: Fighter) -> bool:
 	return false
 
 
+# Every hit on the piñata pays for itself: shoot at it when there's nobody better to aim for, and dash
+# through it in passing.
+func _eye_up(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
+	var stage := game.arena
+	var gap := stage.delta(body.center(), game.pinata.pos)
+	var far := gap.length()
+	_smash = far < SWAT_RANGE and body.ammo < body.capacity
+	if not body.ammo or body.cooldown > 0 or body.busy or seat.held & Controls.ATTACK:
+		return
+	if rival and stage.delta(body.pos, rival.pos).length() < PLINK_RANGE and _sees(stage, body, rival):
+		return
+	# The last hit sends it flying, so leave that until we can get there first.
+	if far > (SWAT_RANGE if game.pinata.bands == 1 else PLINK_RANGE):
+		return
+	var family := Cast.Powers.family(body.power)
+	if (family == Cast.Family.LAG and far < 200) or stage.shot_cover(body.center(), gap, Cast.Pulse.CORE).fraction <= 1:
+		return
+	var flight: float = far / (Cast.SPEEDS[family] * Cast.Powers.tempo(body.power))
+	seat.aim = stage.delta(body.center(), game.pinata.soon(flight)).normalized()
+	seat.button(Controls.ATTACK, true)
+
+
+# Jump up to the piñata, then dash through it.
+func _swat(game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	if not game.pinata or not game.pinata.hanging() or body.recharge > 0 or body.busy or _ride >= 0:
+		return
+	var gap := game.arena.delta(body.center(), game.pinata.pos)
+	var up := -gap.y * body.down
+	if absf(up) < Series.Pinata.RADIUS + 8 and absf(gap.x) < 110 and gap.x * body.facing > -6:
+		seat.button(Controls.DODGE, true)
+	elif body.ground and absf(gap.x) < 100 and up > 0 and up < 180:
+		_jump_time = 0.2
+		seat.button(Controls.JUMP, true)
+
+
+# The way to the prize: onto its spot, or after it once it's flying.
+func _go_for(game: Series, body: Fighter, pad: Arena.Pickup) -> Vector2:
+	if game.pinata and game.pinata.loose:
+		return _reach_for(game.arena, body, game.pinata.soon(0.2))
+	_smash = game.pinata != null
+	return _trek(game.arena, body, game.arena.face(pad.pos), body.ammo > RESERVE)
+
+
+# The way to something in the air. Close in on foot, then jump or fall straight at it.
+func _reach_for(stage: Arena, body: Fighter, point: Vector2) -> Vector2:
+	var travel := stage.delta(body.center(), point)
+	if travel.length() > 110 or not _straight(stage, body, point):
+		return _trek(stage, body, point + Vector2(0, Fighter.HALF_HEIGHT * stage.down), body.ammo > RESERVE)
+	if absf(travel.x) < 48 and absf(travel.y) > 32:
+		travel.y = signf(travel.y) * maxf(70, absf(travel.y))
+	return travel
+
+
 func _backstep_travel(body: Fighter, jumping: bool) -> Vector2:
 	var step_x := signf(_backstep) * Fighter.SPEED * _line_up
 	if body.ground and not jumping:
@@ -595,14 +660,10 @@ func _backstep_travel(body: Fighter, jumping: bool) -> Vector2:
 func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
 	var holder := game.job.carrier
 	var stage := game.arena
-	var half := Vector2(0, Fighter.HALF_HEIGHT * stage.down)
 	var travel := stage.delta(body.center(), game.job.cash)
 	if not holder:
-		# A drop can hover over a gap. Close in on foot, then jump or fall straight at it.
-		if travel.length() > 110 or not _straight(stage, body, game.job.cash):
-			travel = _trek(stage, body, game.job.cash + half, body.ammo > RESERVE)
-		elif absf(travel.x) < 48 and absf(travel.y) > 32:
-			travel.y = signf(travel.y) * maxf(70, absf(travel.y))
+		# A drop can hover over a gap.
+		travel = _reach_for(stage, body, game.job.cash)
 	elif holder == body:
 		# Keep running even if the other team is on its way back.
 		travel = _trek(stage, body, _pick_haven(game, body))
@@ -664,7 +725,8 @@ func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		support = lead < minf(312, gap) or (is_equal_approx(lead, gap) and ally.id < body.id)
 	# One partner runs, the other covers a firing lane or lines up the next stop.
 	var offered := arena.special()
-	if support and offered and _seek_prize(game, body, offered):
+	var tempted := support and offered and _seek_prize(game, body, offered)
+	if tempted:
 		goal = arena.face(offered.pos)
 	elif support and (relay or job.remaining < 1.4):
 		goal = job.preview
@@ -683,7 +745,10 @@ func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		var crate := _supply(game, body)
 		if crate and (_refill_for or _length(arena, body, arena.face(crate.pos)) < minf(gap + 40, 265)):
 			goal = arena.face(crate.pos)
-	if goal.is_finite():
+			tempted = false
+	if tempted:
+		travel = _go_for(game, body, offered)
+	elif goal.is_finite():
 		travel = _trek(arena, body, goal, body.ammo > RESERVE)
 	_steer(game, body, seat, travel, true, false)
 
@@ -759,15 +824,19 @@ func _seek_prize(game: Series, body: Fighter, pad: Arena.Pickup) -> bool:
 	# Read the new beacon on one decision beat, then commit on the next.
 	var spotted := _spotted == pad.pos
 	_spotted = pad.pos if pad.cooldown <= Arena.PRIZE_PREVIEW else Vector2.ZERO
-	if not pad.shield and (not spotted or (body.power and _loaded and not pad.world)):
+	var flying := game.pinata != null and game.pinata.loose
+	var spot := game.pinata.pos if flying else pad.pos
+	var gap := game.arena.delta(body.pos, spot).length()
+	# One that's flying past is anyone's.
+	var chance := flying and gap < STEAL_RANGE
+	if not pad.shield and not chance and (not spotted or (body.power and _loaded and not pad.world)):
 		return false
 	# Hold a firing lane instead of piling onto a teammate who's already closer.
 	if game.players.size() == 4:
-		var gap := game.arena.delta(body.pos, pad.pos).length()
 		for ally: Fighter in game.fighters:
 			if ally == body or ally.side != body.side or not ally.hp:
 				continue
-			if game.arena.delta(ally.pos, pad.pos).length() < minf(258, gap):
+			if game.arena.delta(ally.pos, spot).length() < minf(258, gap):
 				return false
 	elif game.players.size() == 3 and pad.shield and _reach > 200:
 		return pad.cooldown < 0.3

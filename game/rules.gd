@@ -40,6 +40,7 @@ const OPTIONS := {
 	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
 	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
 	&"heads_up": TOGGLE,
+	&"pinata": TOGGLE,
 	&"first": [First.MIX, First.SUIT, First.WORLD],
 	&"shield": TOGGLE,
 	&"duration": [4, 6, 8, 10, 12, 15],
@@ -70,6 +71,7 @@ const OPTIONS := {
 @export var cache_delay := 4
 @export var special_delay := 4
 @export var heads_up := false
+@export var pinata := false
 @export var first := First.MIX
 @export var shield := false
 @export var duration := 8
