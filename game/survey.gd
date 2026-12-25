@@ -75,6 +75,8 @@ var lift := Vector3.ZERO
 var bridge: Slab
 var pads: Array[Vector2] = []
 var throws: Array[Vector2] = []
+## Where each pad's throw comes down, and after how many seconds.
+var landings: Array[Vector3] = []
 var doors: Array[Vector2] = []
 var spikes: Array[Vector2] = []
 var _spots: Array[Spot] = []
@@ -675,7 +677,7 @@ func _place_pad() -> bool:
 				var land := _flight(spot.pos, Vector2(throw.x * way, -throw.y))
 				if not land.is_finite():
 					continue
-				var far := gap(spot.pos, land)
+				var far := gap(spot.pos, Vector2(land.x, land.y))
 				var score := -far.y + absf(far.x) * 0.6 + _rng.randf_range(0, 80)
 				if far.length() < 170 or score < best:
 					continue
@@ -688,12 +690,15 @@ func _place_pad() -> bool:
 					best = score
 					pads = [spot.pos]
 					throws = [Vector2(throw.x * way, throw.y)]
+					# Like a fighter, it wraps up and down by the middle of the body.
+					landings = [Vector3(wrapf(land.x, 0, _size.x), wrapf(land.y - 16, ground.origin.y, ground.origin.y + _size.y) + 16, land.z)]
 	_taken.append_array(pads)
 	return not pads.is_empty()
 
 
-# Where a fighter thrown from here comes down, or INF if it hits its head, leaves the sky or meets glass.
-func _flight(feet: Vector2, speed: Vector2) -> Vector2:
+# Where a fighter thrown from here comes down and after how many seconds, or INF if it hits its head,
+# leaves the sky or meets glass.
+func _flight(feet: Vector2, speed: Vector2) -> Vector3:
 	var middle := feet - Vector2(0, 17)
 	var half := Vector2(7, 16)
 	var ledges := slabs.duplicate()
@@ -708,14 +713,15 @@ func _flight(feet: Vector2, speed: Vector2) -> Vector2:
 				var drop := slab.pos.y - middle.y - 16
 				if drop >= 0 and drop <= travel.y and absf(gap(middle, slab.pos).x) < slab.width * 0.5:
 					# Glass won't hold, so it's no place to aim for.
-					return Vector2.INF if slab == bridge else Vector2(middle.x, slab.pos.y)
+					return Vector3.INF if slab == bridge else Vector3(middle.x, slab.pos.y, i / 30.0)
 		if hit.x <= 1:
-			return middle + travel * hit.x + Vector2(0, 16) if hit.z < 0 else Vector2.INF
+			middle += travel * hit.x
+			return Vector3(middle.x, middle.y + 16, i / 30.0) if hit.z < 0 else Vector3.INF
 		middle += travel
 		if middle.y < ground.origin.y + 20:
-			return Vector2.INF
+			return Vector3.INF
 		speed.y = minf(speed.y + 70, 920)
-	return Vector2.INF
+	return Vector3.INF
 
 
 # Two doors as many steps apart as the map allows, one of them out of sight if possible.

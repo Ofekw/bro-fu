@@ -31,13 +31,16 @@ var _loaded := true
 var _spotted := Vector2.ZERO
 var _refill_for: Arena.Platform
 # The stretch of the way being covered now, and what it takes: a jump, a drop through a thin
-# roof, a door, or a hole through the rock.
+# roof, a door, a launch pad, or a hole through the rock.
 var _leg := Vector2.INF
 var _last_leg := Vector2.INF
 var _leap := false
 var _sink := false
 var _door := -1
+var _pad := -1
 var _rock := Vector2.INF
+# The launch pad that's throwing us somewhere we want to go.
+var _ride := -1
 # Whether we're on our way somewhere, the step where we last got closer, and how long ago.
 var _led := false
 var _mark := -1
@@ -81,6 +84,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_line_up = _rng.randf_range(0.2, 0.48)
 	_loaded = body.ammo > 0
 	_reaction -= dt
+	_alight(body)
 	_jump_time -= dt
 	_line_up -= dt
 	_haven_left -= dt
@@ -151,9 +155,17 @@ func _think() -> void:
 	_leg = Vector2.INF
 	_rock = Vector2.INF
 	_door = -1
+	_pad = -1
 	_leap = false
 	_sink = false
 	_led = false
+
+
+# Once a flight is over, decide where to go next without waiting.
+func _alight(body: Fighter) -> void:
+	if _ride >= 0 and not body.thrown:
+		_ride = -1
+		_reaction = 0.0
 
 
 # Notice when we've stopped getting anywhere, and break out of it.
@@ -198,6 +210,16 @@ func _length(stage: Arena, body: Fighter, feet: Vector2) -> float:
 # spare. Works out what the next stretch takes, and returns it.
 func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	_led = true
+	if _ride >= 0:
+		var landing := Vector2(stage.landings[_ride].x, stage.landings[_ride].y - Fighter.HALF_HEIGHT)
+		var ahead := stage.delta(body.center(), landing)
+		if body.velocity.y < 0 or ahead.y > -Fighter.HALF_HEIGHT:
+			_mark = -1
+			_stalled = 0.0
+			_leg = landing
+			return ahead
+		# Someone's dug out the ground this was heading for.
+		_ride = -1
 	var paths := stage.paths()
 	var goal := feet - Vector2(0, Fighter.HALF_HEIGHT * stage.down)
 	var here := paths.node_at(body.center())
@@ -222,15 +244,16 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 		if paths.tough[onto]:
 			_rock = paths.point(onto)
 			break
-		if paths.gates.get(node, -1) == onto:
-			_door = 0 if paths.gates.keys()[0] == node else 1
+		if paths.apart(node, onto) > 1:
+			_door = paths.doors.get(node, -1)
+			_pad = paths.pads.get(node, -1)
 			break
 		nodes.append(onto)
 		node = onto
 	_leg = goal
 	if nodes.is_empty():
-		if _door >= 0:
-			_leg = stage.mount(stage.doors[_door]) - Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+		if _door >= 0 or _pad >= 0:
+			_leg = stage.mount(stage.doors[_door] if _door >= 0 else stage.pods[_pad]) - Vector2(0, Fighter.HALF_HEIGHT * stage.down)
 		elif _rock.is_finite():
 			_leg = _rock
 		return stage.delta(body.center(), _leg)
@@ -307,6 +330,14 @@ func _takes_jump(paths: Paths, body: Fighter, here: int, nodes: PackedInt32Array
 
 # Between decisions, keep steering for the same spot and ease off in time to stop on it.
 func _hold_course(body: Fighter, seat: Controls.Seat) -> void:
+	if _pad >= 0 and _jump_time <= 0 and body.ground and body.dash <= 0 and body.stage.delta(body.stage.pods[_pad], body.pos).length() < 20:
+		_ride = _pad
+		seat.button(Controls.JUMP, true)
+	if _ride >= 0:
+		# Steering would cut the flight short.
+		seat.button(Controls.LEFT, false)
+		seat.button(Controls.RIGHT, false)
+		return
 	var speed := body.velocity.x
 	var away := body.stage.delta(body.center(), _leg).x - speed * absf(speed) / (12600.0 if body.ground else 7300.0)
 	seat.button(Controls.LEFT, away < -4)
@@ -529,10 +560,13 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 			seat.aim = gap.normalized()
 			seat.button(Controls.ATTACK, true)
 	var dodge := _danger(game, body) and _rng.randf() < 0.42
-	if absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or _rng.randf() < 0.08):
+	# A dash would carry us straight past a launch pad.
+	if _ride < 0 and _pad < 0 and absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or _rng.randf() < 0.08):
 		dodge = true
 	if dodge and body.recharge <= 0:
 		seat.button(Controls.DODGE, true)
+	elif _ride >= 0:
+		return
 	elif door >= 0 and door == _door:
 		seat.button(Controls.DROP, true)
 	elif body.ground and door < 0 and (_sink if _leg.is_finite() else travel.y > 60 and (blocked or absf(travel.x) < 150)):

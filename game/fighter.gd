@@ -67,6 +67,8 @@ var perfect_flash := 0.0
 var refill_flash := 0.0
 var haste := 0.0
 var frost := 0.0
+## Off a launch pad and not steering yet.
+var thrown := false
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
 var _perch := Arena.Platform.new(0, 0, 2 * HALF_WIDTH, Arena.Kind.ROCK)
@@ -80,8 +82,6 @@ var _kick_lock := 0.0
 var _kick_axis := 0.0
 var _last_axis := 0.0
 var _ledge_grace := 0.0
-# Off a launch pad and not steering yet.
-var _thrown := false
 var _queued_jump := 0.0
 var _queued_roof_jump := false
 
@@ -298,8 +298,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if axis * velocity.x < 0.0 or _kick_lock > 0.0:
 		coast = 0.0
 	if axis or ground or dash > 0.0 or _kick_lock > 0.0:
-		_thrown = false
-	if dash <= 0.0 and _kick_lock <= 0.0 and not _thrown:
+		thrown = false
+	if dash <= 0.0 and _kick_lock <= 0.0 and not thrown:
 		if axis != 0.0:
 			facing = signf(axis)
 			if velocity.x * axis < 0:
@@ -367,7 +367,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				var throw := arena.throws[pad] * sqrt(arena.gravity)
 				velocity = Vector2(throw.x, -throw.y * down)
 				facing = signf(throw.x)
-				_thrown = true
+				thrown = true
 				coast = 0
 			else:
 				motion = Move.JUMP

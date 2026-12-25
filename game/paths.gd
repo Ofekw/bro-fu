@@ -12,6 +12,10 @@ const SIDE := 10
 const FALL := 7
 const RISE := 13
 const WARP := 40
+## What a second in the air costs: as much as a second of running. Lining up the jump and getting
+## going again after landing take a while too.
+const FLIGHT := 202
+const BOARDING := 0.3
 ## Starting the climb again on a wall, once a jump has given out.
 const SCRAMBLE := 70
 ## How far one double jump goes at normal gravity, in tenths of a step. Height eats into width.
@@ -30,7 +34,8 @@ const ALLOWANCE := 160
 const _STALE := 30
 const _FORGET := 15
 const _KEEP := 16
-const _BUCKETS := 256
+# More than any single step can cost.
+const _BUCKETS := 512
 
 var columns: int
 var rows: int
@@ -40,13 +45,18 @@ var tough := PackedInt32Array()
 var height := PackedInt32Array()
 ## What there is to jump from at each step: footing, a wall, both or neither.
 var holds := PackedByteArray()
-## The step in front of each door, and the one it leads to.
-var gates := {}
+## The step in front of each door and each launch pad, and which one it is.
+var doors := {}
+var pads := {}
 var down := 1
 var gravity := 1.0
 var _ground: Ground
 # The steps where a platform holds a fighter up.
 var _footing := PackedByteArray()
+# Where doors and pads lead from a step, and which ones lead to it: the other step and the cost,
+# one pair after another.
+var _exits := {}
+var _entries := {}
 var _searches: Array[Search] = []
 var _left := ALLOWANCE
 var _clock := 0
@@ -55,7 +65,7 @@ static var _grids := {}
 
 
 ## Platforms are anything with pos, width and depth. They hold a fighter up but never block one.
-func _init(ground: Ground, platforms: Array = [], doors: Array[Vector2] = [], way_down := 1.0, pull := 1.0) -> void:
+func _init(ground: Ground, platforms: Array = [], doorways: Array[Vector2] = [], way_down := 1.0, pull := 1.0) -> void:
 	_ground = ground
 	down = int(way_down)
 	gravity = pull
@@ -69,10 +79,12 @@ func _init(ground: Ground, platforms: Array = [], doors: Array[Vector2] = [], wa
 	for panel: Variant in platforms:
 		_lay(panel)
 	_rescan(0, columns - 1, 0, rows - 1)
-	if doors.size() == 2:
-		var one := node_at(doors[0] - Vector2(0, STEP * down))
-		var two := node_at(doors[1] - Vector2(0, STEP * down))
-		gates = {one: two, two: one}
+	if doorways.size() == 2:
+		var one := node_at(doorways[0] - Vector2(0, STEP * down))
+		var two := node_at(doorways[1] - Vector2(0, STEP * down))
+		doors = {one: 0, two: 1}
+		_link(one, two, WARP)
+		_link(two, one, WARP)
 
 
 ## Something new to stand on.
@@ -80,6 +92,24 @@ func add(platform: Variant) -> void:
 	var row := _lay(platform)
 	var from := floori((platform.pos.x - platform.width * 0.5 - _ground.origin.x) / STEP) - 1
 	_rescan(from, from + ceili(platform.width / STEP) + 2, row, row)
+
+
+## A launch pad, where its throw comes down, and after how many seconds.
+func add_pad(pad: Vector2, landing: Vector2, seconds: float) -> void:
+	var from := node_at(pad - Vector2(0, STEP * down))
+	var to := node_at(landing - Vector2(0, STEP * down))
+	pads[from] = pads.size()
+	if not tough[from] and not tough[to]:
+		_link(from, to, mini(roundi((seconds + BOARDING) * FLIGHT), _BUCKETS - 1))
+
+
+func _link(from: int, to: int, price: int) -> void:
+	var out: PackedInt32Array = _exits.get(from, PackedInt32Array())
+	out.append_array(PackedInt32Array([to, price]))
+	_exits[from] = out
+	var back: PackedInt32Array = _entries.get(to, PackedInt32Array())
+	back.append_array(PackedInt32Array([from, price]))
+	_entries[to] = back
 
 
 ## The rock changed inside this area, in cells.
@@ -282,7 +312,7 @@ class Search:
 	var _tough: PackedInt32Array
 	var _holds: PackedByteArray
 	var _around: PackedInt32Array
-	var _gates: Dictionary
+	var _links: Dictionary
 	var _highest: int
 	var _farthest: int
 	var _hardest: int
@@ -293,7 +323,7 @@ class Search:
 		_tough = paths.tough
 		_holds = paths.holds
 		_around = paths._grid(paths.columns, paths.rows, paths.down if outward else -paths.down)
-		_gates = paths.gates
+		_links = paths._exits if outward else paths._entries
 		_highest = roundi(HIGHEST / paths.gravity)
 		_farthest = roundi(FARTHEST / paths.gravity)
 		_hardest = NONE - 1 if digs else 0
@@ -355,10 +385,13 @@ class Search:
 					climb = 0
 					cross = 0
 				_offer(next, node, total, climb, cross)
-			if _gates.has(node):
-				var next: int = _gates[node]
-				if enter + WARP < cost[next] and tough[next] <= hardest:
-					_offer(next, node, enter + WARP, 0, 0)
+			if _links.has(node):
+				var links: PackedInt32Array = _links[node]
+				for i: int in range(0, links.size(), 2):
+					var next := links[i]
+					var total := enter + links[i + 1]
+					if total < cost[next] and tough[next] <= hardest:
+						_offer(next, node, total, 0, 0)
 		_due = NONE
 		return true
 

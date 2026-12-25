@@ -20,6 +20,7 @@ class Walker extends Cpu:
 	func walk(game: Series, body: Fighter, seat: Controls.Seat, feet: Vector2) -> void:
 		_reaction -= STEP
 		_jump_time -= STEP
+		_alight(body)
 		_watch(STEP)
 		seat.button(Controls.JUMP, _jump_time > 0)
 		seat.button(Controls.DODGE, false)
@@ -38,8 +39,10 @@ func _initialize() -> void:
 	_check_gaps()
 	_check_walls()
 	_check_ceiling()
+	_check_pads()
 	_check_waiting()
 	_check_walks()
+	_check_launching()
 	_check_breaking_out()
 	_check_digging()
 	quit(int(_failed))
@@ -100,6 +103,26 @@ func _check_ceiling() -> void:
 		_fail("With gravity flipped, the ceiling is the floor")
 	if paths.holds[_stand(paths, 10, 18)] & Paths.FOOT:
 		_fail("With gravity flipped, the floor holds nobody")
+
+
+func _check_pads() -> void:
+	# A shelf far too high to jump to, and a pad that throws people onto it.
+	var board := Ground.new(Vector2.ZERO, 160, 120)
+	_block(board, Rect2i(0, 58, 80, 2))
+	_block(board, Rect2i(30, 20, 8, 2))
+	var paths := Paths.new(board)
+	var floor_step := _stand(paths, 10, 58)
+	var shelf := _stand(paths, 34, 20)
+	if paths.field(shelf)[floor_step] < Paths.NONE:
+		_fail("Nobody can jump that high")
+	paths.add_pad(Vector2(20.5, 58) * Paths.STEP, Vector2(32.5, 20) * Paths.STEP, 1.1)
+	var cost := 10 * Paths.SIDE + roundi((1.1 + Paths.BOARDING) * Paths.FLIGHT) + 2 * Paths.SIDE
+	if paths.field(shelf)[floor_step] != cost or paths.field(floor_step, false, true)[shelf] != cost:
+		_fail("The way up should be a run to the pad, the flight and a few steps along the shelf")
+	paths = Paths.new(board)
+	paths.add_pad(Vector2(34.5, 20) * Paths.STEP, Vector2(60.5, 58) * Paths.STEP, 0.1)
+	if paths.field(_stand(paths, 60, 58))[shelf] != roundi((0.1 + Paths.BOARDING) * Paths.FLIGHT) or paths.field(shelf)[_stand(paths, 60, 58)] < Paths.NONE:
+		_fail("A pad only throws people one way")
 
 
 # Answers take a few ticks, so CPUs make do with the last one after the rock changes.
@@ -163,6 +186,34 @@ func _check_walks() -> void:
 	print("Walks: %d of %d arrived" % [walked - lost.size(), walked])
 	if lost.size() > 1:
 		_fail("CPUs lost their way: %s" % ", ".join(lost))
+
+
+# A roof no jump reaches, and a launch pad on the way to it.
+func _check_launching() -> void:
+	for key: int in 6:
+		var game := _match(key, true)
+		var arena := Stage.room(game.arena)
+		var roof := Vector2(316, Stage.FLOOR - 336)
+		arena.platforms.append(Arena.Platform.new(roof.x, roof.y, 160, Arena.Kind.ROOF))
+		arena.pods.append(Vector2(160, Stage.FLOOR))
+		arena.throws.append(Vector2(200, 1250))
+		arena.landings.append(Vector3(roof.x, roof.y, 0.78))
+		var body := Fighter.new(0, 0, Vector2(30 if key % 2 else 225, Stage.FLOOR), arena)
+		game.fighters.assign([body])
+		var walker := Walker.new(key, 0)
+		var seat := Controls.Seat.new()
+		var arrived := false
+		for tick: int in 180:
+			walker.walk(game, body, seat, roof)
+			arena.advance(STEP)
+			body.advance(STEP, seat, arena)
+			seat.pressed = 0
+			arrived = body.ground != null and body.pos.distance_to(roof) < 40
+			if arrived:
+				break
+		if not arrived:
+			_fail("Seed %d: a CPU didn't take the pad up to the roof, it's at %s" % [key, body.pos.round()])
+			return
 
 
 # A CPU held still, as if by something the search can't see, has to try something else.

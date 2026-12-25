@@ -222,7 +222,7 @@ func _check_pads() -> void:
 		if arena.pods.is_empty():
 			continue
 		throws += 1
-		var landing := Vector2.INF
+		var landing := Vector2(arena.landings[0].x, arena.landings[0].y)
 		for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLOAT, Arena.Rules.World.HEAVY]:
 			arena.set_world(world)
 			var body := Fighter.new(0, 0, arena.pods[0], arena)
@@ -238,7 +238,7 @@ func _check_pads() -> void:
 					break
 			if not body.ground or arena.delta(arena.pods[0], body.pos).length() < 150:
 				_fail("Seed %d, world %d: the pad went nowhere, %s to %s" % [key, world, arena.pods[0], body.pos])
-			if landing.is_finite() and arena.delta(landing, body.pos).length() > 48:
+			if arena.delta(landing, body.pos).length() > 48:
 				_fail("Seed %d, world %d: the pad aims for %s but lands on %s" % [key, world, landing, body.pos])
 			landing = body.pos
 	print("Pads: %d thrown from" % throws)

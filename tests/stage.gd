@@ -22,7 +22,7 @@ static func clear(arena: Arena) -> Arena:
 	arena.strata = PackedInt32Array([0])
 	arena._paths = null
 	arena.lift = null
-	for list: Array in [arena.platforms, arena.circuit, arena.pickups, arena.caches, arena.pods, arena.throws, arena.doors, arena.spikes]:
+	for list: Array in [arena.platforms, arena.circuit, arena.pickups, arena.caches, arena.pods, arena.throws, arena.landings, arena.doors, arena.spikes]:
 		list.clear()
 	arena.set_world(Arena.Rules.World.NORMAL)
 	return arena

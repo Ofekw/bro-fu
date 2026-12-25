@@ -220,8 +220,9 @@ var lift: Platform
 ## How far the lift goes either way from its middle.
 var lift_reach := 0.0
 var pods: Array[Vector2] = []
-## How each pad throws: sideways, then up.
+## How each pad throws, sideways then up, and where that comes down after how many seconds.
 var throws: Array[Vector2] = []
+var landings: Array[Vector3] = []
 var doors: Array[Vector2] = []
 var spikes: Array[Vector2] = []
 var spikes_in := SPIKE_PERIOD - SPIKE_OUT
@@ -310,6 +311,7 @@ func _furnish(survey: Survey) -> void:
 		platforms.append(Platform.new(survey.bridge.pos.x, survey.bridge.pos.y, survey.bridge.width, Kind.GLASS))
 	pods = survey.pads
 	throws = survey.throws
+	landings = survey.landings
 	doors = survey.doors
 	spikes = survey.spikes
 
@@ -327,10 +329,14 @@ func dig(centre: Vector2, radius: float) -> int:
 func paths() -> Paths:
 	if not _paths or _paths.down != int(down) or _paths.gravity != gravity:
 		var fixed := platforms.filter(func(panel: Platform) -> bool: return panel.kind == Kind.ROOF)
-		var gates: Array[Vector2] = []
+		var doorways: Array[Vector2] = []
 		if down > 0:
-			gates = doors
-		_paths = Paths.new(ground, fixed, gates, down, gravity)
+			doorways = doors
+		_paths = Paths.new(ground, fixed, doorways, down, gravity)
+		if down > 0:
+			for i: int in landings.size():
+				# The weaker gravity is, the longer the same arc takes.
+				_paths.add_pad(pods[i], Vector2(landings[i].x, landings[i].y), landings[i].z / sqrt(gravity))
 	return _paths
 
 
