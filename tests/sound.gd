@@ -34,6 +34,7 @@ func _run() -> void:
 	OS.add_logger(errors)
 	_clips()
 	_crowds()
+	_menus()
 	for mode: Series.Mode in Series.Mode.values():
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
@@ -92,7 +93,19 @@ func _crowds() -> void:
 	sound.free()
 
 
-# Four CPUs play until somebody wins. Returns everything that happened.
+# Every press in a menu and every side that sits down has something to play. A missing clip is a script error.
+func _menus() -> void:
+	var sound := _sound()
+	for press: Controls.Cue in Controls.Cue.values():
+		sound.menu(press)
+		sound.tick(STEP, null)
+	for side: int in Sound.ANIMALS.size():
+		sound.greet(side)
+	sound.tick(STEP, null)
+	sound.free()
+
+
+# Four CPUs play until somebody wins, by every rule there is. Returns everything that happened.
 func _match(mode: Series.Mode, heard: bool) -> Array:
 	var inputs := Controls.new()
 	var brains: Array[Cpu] = []
@@ -103,6 +116,9 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	rules.seconds = 15
 	rules.heads_up = true
 	rules.shield = true
+	rules.fists = true
+	rules.boots = true
+	rules.hop_home = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))

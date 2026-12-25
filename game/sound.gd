@@ -66,6 +66,16 @@ const MIX := {
 	&"dive": [&"whistle", -9.0, 0.02],
 	&"stomp": [&"fist", -5.0, 0.04],
 	&"thud": [&"fist", -10.0, 0.04],
+	# A head that has been knocked off is a jack-in-the-box on its way home. It hops all the time, so only
+	# just, and coming home is the best news there is.
+	&"pop": [&"head", -5.0, 0.03],
+	&"hop": [&"head", -17.0, 0.06],
+	&"coil": [&"head", -6.0, 0.0],
+	&"leap": [&"head", -9.0, 0.03],
+	&"punt": [&"head", -6.0, 0.03],
+	&"butt": [&"head", -4.0, 0.03],
+	&"rescue": [&"head", -3.0, 0.0],
+	&"fizzle": [&"head", -7.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -17.0, 0.04],
 	&"flip": [&"move", -17.0, 0.04],
@@ -103,7 +113,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 2, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"call": 3, &"round": 6, &"menu": 3,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"call": 3, &"round": 6, &"menu": 3,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -133,6 +143,9 @@ const CALL_WAIT := 0.28
 const CALL_DB := 4.0
 # How long after the blow whatever did it gets the last word.
 const LAST_WORD := 0.14
+# A head comes off just after the blow, and then the last word waits for it.
+const POP_WAIT := 0.08
+const POP_WORD := 0.5
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
 const LOOT_GAP := 0.13
@@ -329,12 +342,24 @@ func greet(side: int) -> void:
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
-		&"jump", &"flip", &"kick", &"land", &"dash", &"launch", &"warp", &"return", &"crack", &"glass", &"carry", &"drop", &"move":
+		&"jump", &"flip", &"kick", &"land", &"dash", &"launch", &"warp", &"crack", &"glass", &"carry", &"drop", &"move":
 			_soon(kind, at)
 		&"punch", &"clash", &"throw", &"clonk", &"stomp", &"thud":
 			_soon(kind, at)
 		&"windup": _hold(kind, at, func() -> bool: return _fighter(actor).windup > 0)
 		&"dive": _hold(kind, at, func() -> bool: return _fighter(actor).diving)
+		&"pop":
+			var word := _newest("how")
+			if word:
+				word.wait = POP_WORD
+			_soon(kind, at, 0.0, 1.0, POP_WAIT)
+		&"hop", &"leap", &"punt", &"butt", &"fizzle": _soon(kind, at)
+		&"coil": _hold(kind, at, func() -> bool: return _fighter(actor).head and _fighter(actor).head.windup > 0)
+		&"rescue": _soon(&"rescue_air" if value else kind, at)
+		&"return":
+			# Someone whose head was carried home has had their welcome.
+			if not (_series and _fighter(actor).rescued):
+				_soon(kind, at)
 		&"loot":
 			for i: int in value:
 				_soon(&"loot", at, 0.0, SCALE[i], LOOT_WAIT + i * LOOT_GAP)
@@ -486,12 +511,17 @@ func _forget() -> void:
 	_held.clear()
 
 
-# Takes back the newest cue of a kind before it sounds, because something else says it better.
-func _drop(kind: String) -> void:
+# The newest cue of a kind that hasn't sounded yet, if there is one.
+func _newest(kind: String) -> Cue:
 	for i: int in range(_queue.size() - 1, -1, -1):
 		if _queue[i].name.begins_with(kind):
-			_queue.remove_at(i)
-			return
+			return _queue[i]
+	return null
+
+
+# Takes back the newest cue of a kind before it sounds, because something else says it better.
+func _drop(kind: String) -> void:
+	_queue.erase(_newest(kind))
 
 
 # A gun going off: its suit's voice, in its pattern's rhythm, under a tag for what it does to people. The
@@ -559,9 +589,12 @@ func _strain(dt: float) -> void:
 		var tight := minf(float(_creaks.get(body, 0)) / STRAIN_STEPS, 1.0)
 		_creaks[body] = _creaks.get(body, 0) + 1
 		_hold(&"strain", body.center(), func() -> bool: return body.windup > 0, STRAIN_DB * tight, 1.0 + STRAIN_PITCH * tight)
-	# Whatever has been let go dies away in a few ticks. Stopping it dead would click.
+
+
+# Whatever has been let go dies away in a few ticks. Stopping it dead would click.
+func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
-		if fighting and _held[voice].call():
+		if _series.phase == Series.Phase.PLAY and _held[voice].call():
 			continue
 		voice.volume_db -= FADE_DB
 		if voice.volume_db < SILENT_DB:
@@ -635,6 +668,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_wind_back()
 			_swell()
 			_strain(dt)
+			_let_go()
 		_land(dt)
 		if _kills:
 			_kill()
