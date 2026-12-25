@@ -43,7 +43,7 @@ class Bench extends Node:
 				continue
 			var at := Vector2(cue.at[0], cue.at[1]) if cue.has("at") else Vector2(640, 360)
 			if cue.has("cue"):
-				sound.play(StringName(cue.cue), at, 0.0, cue.get("pitch", 1.0))
+				sound.play(StringName(cue.cue), at, cue.get("lift", 0.0), cue.get("pitch", 1.0))
 			else:
 				sound.event(StringName(cue.kind), int(cue.get("actor", 0)), int(cue.get("target", 1)), at, int(cue.get("value", 0)))
 			print(JSON.stringify(cue.merged({"frame":Engine.get_process_frames()})))

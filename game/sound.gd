@@ -18,7 +18,7 @@ const MIX := {
 	&"ko_blow": [&"kill", -5.0, 0.03],
 	&"ko_burst": [&"kill", -2.0, 0.05],
 	&"ko_chunk": [&"chunk", -9.0, 0.12],
-	# How they died, named after Powers.Family, or spikes or walls.
+	# How they died, named after Powers.Family, or after Series.how when it wasn't a shot.
 	&"how": [&"how", -9.0, 0.0],
 	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
 	&"suit": [&"prize", -3.0, 0.0],
@@ -52,6 +52,20 @@ const MIX := {
 	&"dodge": [&"guard", -12.0, 0.08],
 	&"knock": [&"rock", -9.0, 0.08],
 	&"dig": [&"rock", -7.0, 0.06],
+	# An empty gun leaves people with their fists. An arm that's drawn back is the only warning there is, and
+	# a gun that's thrown lands on a head or in the dirt.
+	&"windup": [&"arm", -6.0, 0.02],
+	&"strain": [&"arm", -7.5, 0.01],
+	&"punch": [&"fist", -9.0, 0.03],
+	&"clash": [&"fist", -5.0, 0.03],
+	&"throw": [&"fist", -11.0, 0.04],
+	&"clonk": [&"fist", -5.0, 0.04],
+	&"clatter": [&"rock", -12.0, 0.05],
+	&"loot": [&"ammo", -11.0, 0.0],
+	# And their boots. The whistle warns whoever is underneath.
+	&"dive": [&"whistle", -9.0, 0.02],
+	&"stomp": [&"fist", -5.0, 0.04],
+	&"thud": [&"fist", -10.0, 0.04],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -17.0, 0.04],
 	&"flip": [&"move", -17.0, 0.04],
@@ -89,7 +103,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 2, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"call": 3, &"round": 6, &"menu": 3,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"call": 3, &"round": 6, &"menu": 3,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -119,6 +133,18 @@ const CALL_WAIT := 0.28
 const CALL_DB := 4.0
 # How long after the blow whatever did it gets the last word.
 const LAST_WORD := 0.14
+# The winner of a fist fight goes through the loser's pockets once the bell has rung.
+const LOOT_WAIT := 0.5
+const LOOT_GAP := 0.13
+# An arm that's held back creaks this often, each time a little louder and higher until it can't go back
+# any further.
+const STRAIN_GAP := 10.0 / 60
+const STRAIN_STEPS := 6
+const STRAIN_DB := 5.0
+const STRAIN_PITCH := 0.2
+# What a sound that's cut short loses each tick, until there's nothing left of it.
+const FADE_DB := 10.0
+const SILENT_DB := -50.0
 # Two rivals down within this long were one good move, and the clap comes this long after it.
 const TOGETHER := 0.5
 const CLAP_WAIT := 0.34
@@ -169,6 +195,12 @@ var _kills: Array[Vector2] = []
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 var _queue: Array[Cue] = []
+# The sounds that last only as long as somebody keeps doing something, and how to tell whether they still are.
+var _held: Dictionary[AudioStreamPlayer2D, Callable] = {}
+# How long until the next creak, whose turn it is, and how often each arm has creaked.
+var _creak := 0.0
+var _turn := 0
+var _creaks: Dictionary[Fighter, int] = {}
 # When each side last knocked someone out.
 var _struck: Dictionary[int, float] = {}
 var _pressed := &""
@@ -255,10 +287,10 @@ func _deal(cue: StringName) -> AudioStream:
 	return _clip(StringName("%s_%d" % [cue, take]))
 
 
-## Plays a cue at a point on the 1280 x 720 screen.
-func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> void:
+## Plays a cue at a point on the 1280 x 720 screen, and says which voice has it.
+func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStreamPlayer2D:
 	if not cue or AudioServer.is_bus_mute(0):
-		return
+		return null
 	var plan := _plan(cue)
 	var group: Array = _groups[plan[0]]
 	var voice: AudioStreamPlayer2D = group.pop_front()
@@ -274,6 +306,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> void:
 	voice.volume_db = plan[1] + lift + PLACED_DB
 	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[2], 1.0 + plan[2])
 	voice.play()
+	return voice
 
 
 # A cue's line in MIX.
@@ -298,6 +331,13 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 	match kind:
 		&"jump", &"flip", &"kick", &"land", &"dash", &"launch", &"warp", &"return", &"crack", &"glass", &"carry", &"drop", &"move":
 			_soon(kind, at)
+		&"punch", &"clash", &"throw", &"clonk", &"stomp", &"thud":
+			_soon(kind, at)
+		&"windup": _hold(kind, at, func() -> bool: return _fighter(actor).windup > 0)
+		&"dive": _hold(kind, at, func() -> bool: return _fighter(actor).diving)
+		&"loot":
+			for i: int in value:
+				_soon(&"loot", at, 0.0, SCALE[i], LOOT_WAIT + i * LOOT_GAP)
 		&"point": _soon(_named("point", Rules.Mode, _series.mode), at, 0.0, _note(_series.side_of(actor), value))
 		# These happen all over the arena, so they play in the middle.
 		&"teeth", &"spikes", &"warning": play(kind)
@@ -346,7 +386,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_drop("guard")
 			_soon(&"perfect", at)
 		&"dodge": _soon(&"dodge", at)
-		&"cover": _soon(&"knock", at)
+		&"cover":
+			var gun := _series and _series.cause and _series.cause.empty_gun
+			_soon(&"clatter" if gun else &"knock", at)
 		&"dig":
 			# The same shot has just knocked on the rock it's about to go through.
 			_drop("knock")
@@ -355,7 +397,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"hit": _soon(&"break", at)
 		&"ko":
 			_kills.append(at)
-			_soon(_killer(at), at, 0.0, 1.0, LAST_WORD)
+			_soon(_killer(), at, 0.0, 1.0, LAST_WORD)
 			_clap(actor, target)
 
 		&"map": _forget()
@@ -439,6 +481,9 @@ func _forget() -> void:
 	_queue.clear()
 	_flying.clear()
 	_struck.clear()
+	for voice: AudioStreamPlayer2D in _held:
+		voice.stop()
+	_held.clear()
 
 
 # Takes back the newest cue of a kind before it sounds, because something else says it better.
@@ -483,13 +528,45 @@ func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, 
 
 
 # The last word on whoever just died.
-func _killer(at: Vector2) -> StringName:
+func _killer() -> StringName:
 	if not _series:
 		return &""
 	if _series.cause:
 		return _named("how", Powers.Family, _series.cause.family)
-	var edge := _series.edge
-	return &"how_walls" if at.x <= edge or at.x >= _series.arena.width - edge else &"how_spikes"
+	return StringName("how_%s" % _series.how)
+
+
+# Plays something that lasts only as long as `still` says it does.
+func _hold(cue: StringName, at: Vector2, still: Callable, lift := 0.0, pitch := 1.0) -> void:
+	var voice := play(cue, _spot(at), lift, pitch)
+	if voice:
+		_held[voice] = still
+
+
+# An arm goes on creaking for as long as it's held back, and several of them take turns. It starts as the
+# one sound of the arm going back dies away.
+func _strain(dt: float) -> void:
+	var fighting := _series.phase == Series.Phase.PLAY
+	var arms := _series.fighters.filter(func(body: Fighter) -> bool: return fighting and body.windup >= 1)
+	for body: Fighter in _creaks.keys():
+		if body not in arms:
+			_creaks.erase(body)
+	_creak = _creak - dt if arms else 2 * TICK
+	if _creak < 0.001 and arms:
+		_creak = STRAIN_GAP
+		_turn += 1
+		var body: Fighter = arms[_turn % arms.size()]
+		var tight := minf(float(_creaks.get(body, 0)) / STRAIN_STEPS, 1.0)
+		_creaks[body] = _creaks.get(body, 0) + 1
+		_hold(&"strain", body.center(), func() -> bool: return body.windup > 0, STRAIN_DB * tight, 1.0 + STRAIN_PITCH * tight)
+	# Whatever has been let go dies away in a few ticks. Stopping it dead would click.
+	for voice: AudioStreamPlayer2D in _held.keys():
+		if fighting and _held[voice].call():
+			continue
+		voice.volume_db -= FADE_DB
+		if voice.volume_db < SILENT_DB:
+			voice.stop()
+			_held.erase(voice)
 
 
 # A side that knocks out two rivals at once has earned a high five.
@@ -557,6 +634,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_count()
 			_wind_back()
 			_swell()
+			_strain(dt)
 		_land(dt)
 		if _kills:
 			_kill()
