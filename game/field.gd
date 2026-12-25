@@ -81,6 +81,8 @@ class Strike:
 
 var city := City.new()
 var rock := Rock.new()
+# The new side while the canyon tips over. Its ends come round with the old one's middle.
+var _ends := Rock.new()
 var debris := Debris.new()
 var series: Series
 var arena: Arena
@@ -108,6 +110,8 @@ var _card := Transform2D.IDENTITY
 func _ready() -> void:
 	city.show_behind_parent = true
 	add_child(city)
+	_ends.visible = false
+	add_child(_ends)
 	add_child(rock)
 	_mask.draw.connect(_trim)
 	add_child(_mask)
@@ -257,16 +261,36 @@ func tick(dt: float, quiet := false) -> void:
 	queue_redraw()
 
 
-# Flat rock turns like a card: its old side narrows to a line, then the new one opens.
+# Flat rock turns like a card: its old side narrows to a line, then the new one opens. To tip over it
+# goes round in one piece, and the ends of the new side come round with it.
 func _face() -> void:
 	var turn := arena.turn if arena else null
 	_side = null
 	_card = Transform2D.IDENTITY
-	if turn:
-		var breadth := maxf(0.001, absf(cos(PI * smoothstep(0.0, 1.0, turn.progress))))
-		_side = turn.from if turn.progress < 0.5 else turn.to
-		_card = Transform2D(0, Vector2(breadth, 1), 0, Vector2(turn.pivot.x * (1.0 - breadth), 0))
+	_ends.visible = turn != null and turn.kind == Rules.World.ROLL
+	rock.ends_only = false
+	if not turn:
+		rock.tick(arena)
+		return
+	var done := smoothstep(0.0, 1.0, turn.progress)
+	_side = turn.from if turn.progress < 0.5 else turn.to
+	if _ends.visible:
+		var old := _about(turn.pivot, turn.way * done * PI * 0.5)
+		var new := _about(turn.pivot, turn.way * (done - 1.0) * PI * 0.5)
+		_card = old if _side == turn.from else new
+		# Both have the middle, each tidied up its own way. It changes hands where it goes too fast to see.
+		rock.ends_only = _side == turn.to
+		_ends.ends_only = _side == turn.from
+		rock.tick(arena, turn.from, old)
+		_ends.tick(arena, turn.to, new)
+		return
+	var breadth := maxf(0.001, absf(cos(PI * done)))
+	_card = Transform2D(0, Vector2(breadth, 1), 0, Vector2(turn.pivot.x * (1.0 - breadth), 0))
 	rock.tick(arena, _side, _card)
+
+
+func _about(point: Vector2, angle: float) -> Transform2D:
+	return Transform2D(angle, point - point.rotated(angle))
 
 
 func _clear_contacts() -> void:
@@ -366,7 +390,7 @@ func _ledges(side: Variant) -> void:
 			_track(at.x)
 	for panel: Arena.Platform in side.platforms:
 		for at: Vector2 in _fixed(panel.pos, panel.width * 0.5 + 24):
-			_platform(panel, at.x - panel.width * 0.5)
+			_platform(panel, at)
 
 
 # Whatever is fixed to the rock. Signs collects the space it takes on screen.
@@ -390,8 +414,10 @@ func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
 
 
 # Where something fixed to the rock shows. While it turns, each copy of the map narrows about its
-# own middle.
+# own middle, and there's only one to tip over.
 func _fixed(point: Vector2, reach: float) -> Array[Vector2]:
+	if _card.get_rotation():
+		return [_card * point + Vector2(arena.lap(), 0)]
 	return _across(_card * point, reach)
 
 
@@ -441,13 +467,16 @@ func _track(x: float) -> void:
 		box(x + 14, y, 4, 7, Color(Look.SKY, 0.5))
 
 
-func _platform(p: Arena.Platform, x: float) -> void:
-	var y := roundf(p.pos.y)
+func _platform(p: Arena.Platform, at: Vector2) -> void:
 	var w := p.width
+	var x := at.x - w * 0.5
+	var y := roundf(at.y)
 	if _side and p.kind != Arena.Kind.ROOF:
 		# It turns too quickly to show more than a bar.
 		if p.solid:
-			box(x + w * 0.5 * (1.0 - _card.x.x), y, w * _card.x.x, 12, MINT if p.kind == Arena.Kind.LIFT else Color("9ceaff"))
+			draw_set_transform(at, _card.get_rotation(), _card.get_scale())
+			box(-w * 0.5, 0, w, 12, MINT if p.kind == Arena.Kind.LIFT else Color("9ceaff"))
+			draw_set_transform(Vector2.ZERO)
 		return
 	if not p.solid:
 		for i: int in range(0, int(w), 14):
@@ -510,17 +539,17 @@ func _platform(p: Arena.Platform, x: float) -> void:
 			box(tip - 3, y + 9, 6, 7, PAPER)
 			box(tip - 4, y + 20, 8, 3, MINT)
 		return
-	_slab(x, y, w, p.depth)
+	_slab(Vector2(at.x, y if arena.down > 0 else y + p.depth), w, p.depth)
 
 
-# A thin shelf of the same rock, too tough to dig. The pale crust is the side to stand on.
-func _slab(x: float, y: float, w: float, depth: float) -> void:
-	var up := arena.down > 0
+# A thin shelf of the same rock, too tough to dig. The pale crust is the side to stand on, and at is
+# the middle of it.
+func _slab(at: Vector2, w: float, depth: float) -> void:
 	var night := arena.night
 	var crust := Look.NEON_PINK if night else Look.CREAM
 	var upper := Look.NIGHT_ROCK if night else Look.MAGENTA
 	var lower := Look.NIGHT_ROCK.darkened(0.35) if night else Look.PLUM
-	draw_set_transform(Vector2(x + w * 0.5, y if up else y + depth), 0, Vector2(_card.x.x, arena.down))
+	draw_set_transform(at, _card.get_rotation(), Vector2(_card.get_scale().x, arena.down))
 	var half := w * 0.5
 	draw_colored_polygon(PackedVector2Array([Vector2(-half - 3, -3), Vector2(half + 3, -3),
 		Vector2(half + 3, depth * 0.45), Vector2(half - 15, depth + 3), Vector2(15 - half, depth + 3), Vector2(-half - 3, depth * 0.45)]), Look.INK)
@@ -629,8 +658,12 @@ func _grid() -> void:
 
 # For the second before the rock turns: the line it turns round, and which way its near face goes.
 func _axis() -> void:
-	var left := series.coming_in if Rules.turns(series.coming) else arena.world_left if Rules.turns(arena.world) else 0.0
+	var due := Rules.turns(series.coming)
+	var left := series.coming_in if due else arena.world_left if Rules.turns(arena.world) else 0.0
 	if arena.turn or series.phase != Series.Phase.PLAY or left <= 0 or left > Series.HEADS_UP:
+		return
+	if (series.coming if due else arena.world) == Rules.World.ROLL:
+		_tip_arrows(1.0 - left / Series.HEADS_UP)
 		return
 	var glow := 0.9 if still else 0.75 + 0.25 * sin(left * TAU * 3)
 	var tint := Color(Look.NEON_CYAN, glow)
@@ -647,6 +680,42 @@ func _axis() -> void:
 				var arrow := PackedVector2Array([Vector2(wing, y - 11), Vector2(tip, y), Vector2(wing, y + 11)])
 				draw_polyline(arrow, outline, 11)
 				draw_polyline(arrow, tint, 5)
+
+
+# Two arrows round the middle of the map, going the way the canyon is about to tip over. They fill
+# up from the tail, and once they're full, it goes.
+func _tip_arrows(spent: float) -> void:
+	var middle := arena.nearest(Vector2(arena.width * 0.5, Arena.TOP + arena.height * 0.5))
+	var tint := Look.NEON_CYAN if still else Look.NEON_CYAN.lerp(Look.HOT, 0.35 - 0.35 * cos(spent * TAU * 3))
+	for facing: float in [-PI * 0.5, PI * 0.5]:
+		var whole := _bent_arrow(middle, facing, 1.0)
+		draw_colored_polygon(whole, Color(INK, 0.85))
+		whole.append(whole[0])
+		draw_polyline(whole, INK, 11)
+		draw_polyline(whole, Look.NEON_CYAN, 4)
+		if spent > 0.02:
+			draw_colored_polygon(_bent_arrow(middle, facing, spent), tint)
+
+
+# The outline of an arrow bent round this point, as far as this share of the way from tail to tip.
+func _bent_arrow(middle: Vector2, facing: float, share: float) -> PackedVector2Array:
+	const NECK := 0.72
+	var radius := arena.height * 0.36
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i: int in 18:
+		# Thirteen points along the shaft, then five along the head.
+		var at := minf(share, NECK * i / 12.0 if i < 13 else lerpf(NECK, 1.0, (i - 13) / 4.0))
+		var half := lerpf(0.018, 0.06, at / NECK) if i < 13 else 0.16 * (1.0 - at) / (1.0 - NECK)
+		var ray := Vector2.from_angle(facing + arena.way * (at - 0.5) * 1.6)
+		outer.append(middle + ray * radius * (1.0 + half))
+		if half > 0.001:
+			inner.append(middle + ray * radius * (1.0 - half))
+		if at >= share:
+			break
+	inner.reverse()
+	outer.append_array(inner)
+	return outer
 
 
 func _objective(signs: Array[Rect2]) -> void:

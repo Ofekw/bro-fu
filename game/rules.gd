@@ -2,11 +2,11 @@ extends Resource
 
 const Powers = preload("res://game/powers.gd")
 
-enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING }
+enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING, ROLL }
 enum First { MIX, SUIT, WORLD }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
-const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD"]
+const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD", "ROLL WORLD"]
 const WORLD_HINTS := [
 	"NO WORLD EFFECT.",
 	"LONGER HANG TIME. LEAD YOUR LANDINGS.",
@@ -15,10 +15,11 @@ const WORLD_HINTS := [
 	"EVERYONE RUNS 30 PERCENT FASTER.",
 	"ALL SHOTS MOVE AT HALF SPEED.",
 	"THE CANYON TURNS TO ITS OTHER SIDE.",
+	"THE CANYON TIPS ONTO ITS SIDE.",
 ]
 const RANDOM_FORM := Powers.FAMILIES + 1
 const ALL_FORMS := (1 << Powers.FAMILIES) - 1
-const ALL_WORLDS := (1 << World.SWING) - 1
+const ALL_WORLDS := (1 << World.ROLL) - 1
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
 const TOGGLE := [false, true]

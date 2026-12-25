@@ -258,7 +258,7 @@ func step(dt: float) -> void:
 		if pane.timer == Arena.GLASS_WARNING:
 			event.emit(&"crack", -1, -1, pane.pos, int(pane.width))
 	if _framing:
-		_framing.advance(dt, arena, fighters)
+		_framing.advance(dt, arena, fighters, _tips_in())
 	# Clicks use the image at input time. A resting cursor tracks the new image.
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
@@ -368,7 +368,7 @@ func _demo_aim(body: Fighter, climb: float) -> Vector2:
 # Nobody can move for now. They can still aim, and a press right at the end counts once it's over.
 func _wait(dt: float, ending: bool) -> void:
 	if _framing:
-		_framing.advance(dt, arena, fighters)
+		_framing.advance(dt, arena, fighters, _tips_in())
 	for body: Fighter in fighters:
 		if body.hp <= 0:
 			continue
@@ -380,6 +380,15 @@ func _wait(dt: float, ending: bool) -> void:
 		if seat.source == Controls.CPU:
 			_scout(body)
 	arena.work()
+
+
+# How long until the rock tips over, either way. INF if it isn't about to.
+func _tips_in() -> float:
+	if arena.turn:
+		return 0.0 if arena.turn.kind == Rules.World.ROLL else INF
+	if coming == Rules.World.ROLL:
+		return coming_in
+	return arena.world_left if arena.world == Rules.World.ROLL and arena.world_left <= HEADS_UP else INF
 
 
 # CPUs work out their next move while everybody waits.
@@ -536,9 +545,9 @@ func _collect() -> void:
 		event.emit(&"pickup", winner.id, -1, winner.center(), winner.power)
 	elif rules.heads_up or Rules.turns(pad.world):
 		if Rules.turns(pad.world):
-			# Everyone gets to see the other side before it comes round.
-			arena.other_side()
-			arena.way = int(winner.facing)
+			# Everyone gets to see the other side before it comes round. A swing goes the taker's way.
+			var side := arena.other_side(pad.world)
+			arena.way = side.ground.tipped if side.ground.tipped else int(winner.facing)
 		coming = pad.world
 		coming_in = HEADS_UP
 		_bringer = winner

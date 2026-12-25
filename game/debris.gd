@@ -296,7 +296,8 @@ func _stain(bit: Bit, panel: Arena.Platform, down: float) -> void:
 
 # Draw everything but the helmets, which go over the fixtures. Shown is the stretch of the endless
 # map on screen: whatever is near enough to one side turns up past the other too. While the rock
-# turns, side is the one that shows, and card is how a map looks from the front.
+# turns, side is the one that shows, and card is how a map looks from the front. Stains have to wait
+# until it has tipped over.
 func paint(canvas: Ink, arena: Arena, shown: Rect2, side: Arena.Slice = null, card := Transform2D.IDENTITY) -> Array[Bit]:
 	var helmets: Array[Bit] = []
 	var lap := arena.lap()
@@ -304,7 +305,7 @@ func paint(canvas: Ink, arena: Arena, shown: Rect2, side: Arena.Slice = null, ca
 	var late := shown.position.x + arena.width - WRAP_REACH
 	var ground: Arena.Ground = side.ground if side else arena.ground
 	for mark: Splash in splashes:
-		if mark.panel.solid and mark.ground == ground:
+		if mark.panel.solid and mark.ground == ground and not card.get_rotation():
 			var x := lap + roundf((card * Vector2(mark.panel.pos.x + mark.x, 0)).x)
 			_paint_stain(canvas, mark, x)
 			if x < early:

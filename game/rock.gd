@@ -1,7 +1,8 @@
 extends Node2D
 ## The ground, drawn flat: layered canyon rock with a pale crust wherever there is air above it,
 ## and dark rock at the back of caves. One texel per cell, blended and cut at half, so edges sit
-## on the cells that stop you.
+## on the cells that stop you. Layers, facets and hatching stay with the rock when it's tipped onto
+## its side. Crust and light don't: they follow the screen.
 
 const Arena = preload("res://game/arena.gd")
 const Ground = preload("res://game/ground.gd")
@@ -19,6 +20,8 @@ uniform vec4 bed : source_color;
 uniform vec4 rim : source_color;
 uniform vec4 ink : source_color;
 uniform vec4 gloom : source_color;
+uniform float tipped;
+uniform vec2 right = vec2(1.0, 0.0);
 varying vec2 world;
 
 void vertex() {
@@ -26,7 +29,8 @@ void vertex() {
 }
 
 float rock(vec2 offset) {
-	return texture(cells, (world + offset - origin) / extent).r;
+	vec2 aside = offset.x * right + offset.y * vec2(-right.y, right.x);
+	return texture(cells, (world + aside - origin) / extent).r;
 }
 
 float inside(float amount) {
@@ -42,14 +46,18 @@ void fragment() {
 	vec3 cell = texture(cells, at).rgb;
 	float material = 3.0 * cell.g / max(cell.r, 0.001);
 
+	// Where this was before the canyon tipped over.
+	vec2 off = (at - 0.5) * extent;
+	vec2 level = tipped == 0.0 ? at : 0.5 + vec2(off.y, -off.x) * tipped / extent;
+
 	// Bands sag and kink across the map, and meet themselves at every seam.
-	float sag = zigzag(at.x * 3.0) * 4.0 + zigzag(at.x * 8.0 + 0.3) * 2.0 - 3.0;
-	vec3 color = texture(bands, vec2(0.5, at.y + sag / extent.y)).rgb;
+	float sag = zigzag(level.x * 3.0) * 4.0 + zigzag(level.x * 8.0 + 0.3) * 2.0 - 3.0;
+	vec3 color = texture(bands, vec2(0.5, level.y + sag / extent.y)).rgb;
 
 	// Flat facets, tiled a whole number of times.
 	vec2 tiles = floor(extent / 38.0);
-	vec2 tile = floor(at * tiles);
-	vec2 corner = fract(at * tiles);
+	vec2 tile = floor(level * tiles);
+	vec2 corner = fract(level * tiles);
 	corner.x = mod(tile.x + tile.y, 2.0) > 0.5 ? 1.0 - corner.x : corner.x;
 	float half_tile = step(1.0, corner.x + corner.y);
 	float facet = fract(sin(dot(tile + half_tile * 0.37, vec2(12.9898, 78.233))) * 43758.5453);
@@ -57,7 +65,7 @@ void fragment() {
 	float tough = smoothstep(1.4, 1.6, material);
 	float base = smoothstep(2.4, 2.6, material);
 	color = mix(color, hard.rgb, tough);
-	float hatch = step(0.72, fract((world.x + world.y) / 16.0));
+	float hatch = step(0.72, fract(dot(level, extent) / 16.0));
 	color = mix(color, mix(bed.rgb, rim.rgb, hatch * 0.34), base);
 	color *= 0.86 + facet * 0.2;
 	vec3 wall = mix(gloom.rgb, color, 0.13);
@@ -78,6 +86,8 @@ void fragment() {
 }
 "
 
+## Only draw the two ends of a side, either side of the square it shares with the one it tips over to.
+var ends_only := false
 var ground: Ground
 var _paint := ShaderMaterial.new()
 var _texels := PackedByteArray()
@@ -101,6 +111,7 @@ func tick(arena: Arena, side: Arena.Slice = null, card := Transform2D.IDENTITY) 
 		return
 	if card != _card:
 		_card = card
+		_paint.set_shader_parameter(&"right", Vector2.from_angle(-card.get_rotation()))
 		queue_redraw()
 	if arena:
 		# Stay on the copy of the map that's in view.
@@ -131,6 +142,7 @@ func _dress(arena: Arena) -> void:
 	_paint.set_shader_parameter(&"bands", ImageTexture.create_from_image(_strata))
 	_paint.set_shader_parameter(&"origin", ground.origin)
 	_paint.set_shader_parameter(&"extent", extent)
+	_paint.set_shader_parameter(&"tipped", float(ground.tipped))
 	_paint.set_shader_parameter(&"crust", Look.NEON_PINK if arena.night else Look.CREAM)
 	_paint.set_shader_parameter(&"shade", Look.INK if arena.night else Look.PLUM)
 	_paint.set_shader_parameter(&"hard", Look.COBALT if arena.night else Look.VIOLET)
@@ -176,7 +188,7 @@ func _layers(arena: Arena) -> Image:
 func color_at(point: Vector2) -> Color:
 	if not _strata:
 		return Look.ORANGE
-	return _strata.get_pixel(0, posmod(int(point.y - ground.origin.y), _strata.get_height()))
+	return _strata.get_pixel(0, posmod(int(ground.level(point).y - ground.origin.y), _strata.get_height()))
 
 
 func _draw() -> void:
@@ -187,6 +199,14 @@ func _draw() -> void:
 	if _card == Transform2D.IDENTITY:
 		# All in one piece, so nothing can show between the copies.
 		draw_rect(tall.grow_individual(extent.x, 0, extent.x, 0), Color.WHITE)
+		return
+	if _card.get_rotation():
+		# One loose piece while it tips over, with sky past its corners.
+		draw_set_transform_matrix(_card)
+		var end := Vector2(ground.wing * Ground.CELL, extent.y) if ends_only else extent
+		draw_rect(Rect2(ground.origin, end), Color.WHITE)
+		if ends_only:
+			draw_rect(Rect2(ground.origin + Vector2(extent.x - end.x, 0), end), Color.WHITE)
 		return
 	# Each copy turns about its own middle, like doors in a row.
 	for copy: int in [-1, 0, 1]:

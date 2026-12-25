@@ -235,9 +235,10 @@ class Pickup:
 		cooldown = _delay
 		return true
 
-	## Whether it holds this effect, or deals it next.
-	func brings(effect: Rules.World) -> bool:
-		return world == effect or (not _effects.is_empty() and _effects[_effect] == effect)
+	## The effect it holds, then the one it deals next. NORMAL stands for none.
+	func line() -> Array[Rules.World]:
+		var next := Rules.World.NORMAL if _effects.is_empty() else _effects[_effect] as Rules.World
+		return [world, next]
 
 
 ## One slice through the rock and everything fixed to it. The names are the arena's own.
@@ -290,9 +291,11 @@ class Turn:
 	var kind := Rules.World.SWING
 	var from: Slice
 	var to: Slice
-	## The two sides share the column through here.
+	## What it goes round. A swing's two sides share the column through here, and a roll's share the
+	## whole square round it.
 	var pivot: Vector2
-	## 1 when the face nearest the camera goes off to the right, -1 for the left.
+	## 1 when the face nearest the camera goes off to the right, or the rock tips over that way. -1
+	## for the left.
 	var way: int
 	## From 0 to 1 at a steady rate.
 	var progress := 0.0
@@ -304,7 +307,7 @@ class Turn:
 
 
 signal shattered(panel: Platform)
-## The far side has finished growing.
+## Another side has finished growing.
 signal unfolded(side: Slice)
 
 var platforms: Array[Platform] = []
@@ -334,12 +337,12 @@ var heart: Vector2
 ## The ground row each colour band starts on, and which band is the tough one.
 var strata: PackedInt32Array
 var hard := 0
-## The side of the rock that isn't in play. It grows while people fight, and it's always there a
+## The side of the rock that comes round next. It grows while people fight, and it's always there a
 ## second before anything turns.
 var far: Slice
 ## The turn everyone's waiting for, if there is one. The new side is in play from the start of it.
 var turn: Turn
-## Which side the near face of the rock goes off to next time: 1 for the right, -1 for the left.
+## Which way the rock turns next time: 1 for the right, -1 for the left.
 var way := 1
 var night := false
 var world := Rules.World.NORMAL
@@ -351,8 +354,16 @@ var gravity: float:
 var route: Route
 var _rng := RandomNumberGenerator.new()
 var _canyon: Canyon
-var _survey: Survey
 var _players: int
+# Every side that has grown, by the effect that turns to it. The map opens on NORMAL.
+var _sides: Dictionary[Rules.World, Slice] = {}
+# The ones still growing.
+var _surveys: Dictionary[Rules.World, Survey] = {}
+# The turning effect someone has set off, until it hits.
+var _due := Rules.World.NORMAL
+# Tipped over it's still the same rock, so a hole in one side goes through the other as well. These
+# are the holes either of the two has yet to get, oldest first.
+var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [] }
 # The side in play. While it is, only what isn't in FIXTURES stays up to date here.
 var _near: Slice
 var _closed := false
@@ -385,6 +396,7 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	hard = _canyon.hard
 	route = shape % Route.size() as Route
 	_near = Slice.new(survey)
+	_sides[Rules.World.NORMAL] = _near
 	for field: StringName in FIXTURES:
 		set(field, _near.get(field))
 	if rules.shield or rules.forms or rules.worlds:
@@ -446,41 +458,96 @@ func _signpost() -> void:
 		_paths.add_pad(pods[i], Vector2(landings[i].x, landings[i].y), landings[i].z / sqrt(gravity))
 
 
-# Grow the far side, a bite at a time or all that's left of it. It's another slice through the same
-# rock, so it has the same layers, and its middle is about level with this one.
-func _explore(all := false) -> void:
-	if not _survey:
-		var dice := RandomNumberGenerator.new()
-		dice.seed = map_seed ^ 0x2D0F
-		var other := (shape + dice.randi_range(1, Canyon.SHAPES - 1)) % Canyon.SHAPES as Canyon.Shape
-		var row := roundi((heart.y - ground.origin.y) / Ground.CELL)
-		_survey = Survey.new(dice.randi(), other, ground.origin, Vector2i(ground.columns, ground.rows), _players, _canyon, row)
+# Grow the side an effect turns to, a bite at a time or all that's left of it.
+func _explore(effect: Rules.World, all := false) -> void:
+	if not _surveys.has(effect):
+		_surveys[effect] = _plan(effect)
+	var survey := _surveys[effect]
 	if all:
-		_survey.finish()
+		survey.finish()
 	else:
-		_survey.work()
-	if _survey.done:
-		far = Slice.new(_survey)
-		_survey = null
-		if _closed:
-			_tuck_in(far, 1.0)
-		unfolded.emit(far)
+		survey.work()
+	if not survey.done:
+		return
+	_surveys.erase(effect)
+	var side := Slice.new(survey)
+	_sides[effect] = side
+	if _closed:
+		_tuck_in(side, 1.0)
+	unfolded.emit(side)
 
 
-## The far side of the rock, finished on the spot if it's still growing.
-func other_side() -> Slice:
-	if not far:
-		_explore(true)
+# A swing turns to another slice through the same rock, so that has the same layers, and its middle
+# is about level with the first one's. A roll tips the first one over, just as it is now.
+func _plan(effect: Rules.World) -> Survey:
+	var first := _sides[Rules.World.NORMAL]
+	var home: Variant = self if first == _near else first
+	var rock: Ground = home.ground
+	var size := Vector2i(rock.columns, rock.rows)
+	var dice := RandomNumberGenerator.new()
+	if effect == Rules.World.ROLL:
+		dice.seed = map_seed ^ 0x3B0F
+		var survey := Survey.new(dice.randi(), shape, rock.origin, size, _players, _canyon)
+		survey.tip(rock, 1 if dice.randf() < 0.5 else -1)
+		# It starts out with every hole there's been so far.
+		_owed[effect].clear()
+		return survey
+	dice.seed = map_seed ^ 0x2D0F
+	var other := (shape + dice.randi_range(1, Canyon.SHAPES - 1)) % Canyon.SHAPES as Canyon.Shape
+	var row := roundi((home.heart.y - rock.origin.y) / Ground.CELL)
+	return Survey.new(dice.randi(), other, rock.origin, size, _players, _canyon, row)
+
+
+## The side of the rock an effect turns to, finished on the spot if it's still growing. It's the one
+## that comes round next from here on. NORMAL turns to the side the map opened on.
+func other_side(effect := Rules.World.SWING) -> Slice:
+	if not _sides.has(effect):
+		_explore(effect, true)
+	while _carry(effect):
+		pass
+	_due = effect
+	far = _sides[effect]
 	return far
+
+
+## Every side that has grown, apart from the one in play.
+func others() -> Array[Slice]:
+	var sides: Array[Slice] = []
+	for side: Slice in _sides.values():
+		if side != _near:
+			sides.append(side)
+	return sides
 
 
 ## Blast a hole in the rock and return how many cells went.
 func dig(centre: Vector2, radius: float, shares: Array[float] = Ground.YIELD) -> int:
-	var gone := ground.dig(centre, radius, shares)
-	if gone and _paths:
-		var from := ground.cell_at(centre - Vector2.ONE * radius)
-		_paths.update(Rect2i(from, ground.cell_at(centre + Vector2.ONE * radius) - from + Vector2i.ONE))
+	var gone := _blast(self, centre, radius, shares)
+	if gone and ground.tipped:
+		_owed[Rules.World.NORMAL].append(ground.holes[-1])
+	elif gone and _near == _sides[Rules.World.NORMAL]:
+		_owed[Rules.World.ROLL].append(ground.holes[-1])
 	return gone
+
+
+func _blast(side: Variant, centre: Vector2, radius: float, shares: Array[float]) -> int:
+	var rock: Ground = side.ground
+	var gone := rock.dig(centre, radius, shares)
+	if gone and side._paths:
+		var from := rock.cell_at(centre - Vector2.ONE * radius)
+		side._paths.update(Rect2i(from, rock.cell_at(centre + Vector2.ONE * radius) - from + Vector2i.ONE))
+	return gone
+
+
+# Put the oldest hole a side has yet to get through it. Returns whether there was one.
+func _carry(effect: Rules.World) -> bool:
+	if not _sides.has(effect) or not _owed.has(effect) or _owed[effect].is_empty():
+		return false
+	var hole: Ground.Hole = _owed[effect].pop_front()
+	var side := _sides[effect]
+	var quarter := side.ground.tipped if side.ground.tipped else -_sides[Rules.World.ROLL].ground.tipped
+	for there: Ground.Hole in side.ground.tipped_over(hole, quarter):
+		_blast(side, there.at, there.radius, there.shares)
+	return true
 
 
 ## The ways around the map under the gravity it has now.
@@ -541,8 +608,8 @@ func pull_in() -> void:
 	for prize: Pickup in pickups:
 		prize.pull_in()
 	_tuck_in(self, down)
-	if far:
-		_tuck_in(far, 1.0)
+	for side: Slice in others():
+		_tuck_in(side, 1.0)
 
 
 # Clear one side's spikes and bring its crates in, now that the edges are on their way.
@@ -652,8 +719,12 @@ func set_world(effect: Rules.World) -> void:
 	var before := down
 	if world == Rules.World.FLIP or effect == Rules.World.FLIP:
 		spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
-	if (world == Rules.World.SWING) != (effect == Rules.World.SWING):
-		_swing()
+	if Rules.turns(effect):
+		if world != effect:
+			_turn_to(effect, effect)
+	elif Rules.turns(world):
+		_turn_to(Rules.World.NORMAL, world)
+	_due = Rules.World.NORMAL
 	world = effect
 	world_left = rules.duration if effect else 0.0
 	if down != before:
@@ -663,9 +734,9 @@ func set_world(effect: Rules.World) -> void:
 			crate.air = 0
 
 
-# Start turning the rock, with its other side in play from here on. Next time it turns back.
-func _swing() -> void:
-	var next := other_side()
+# Start turning the rock, with another side of it in play from here on. Next time it turns back.
+func _turn_to(side: Rules.World, kind: Rules.World) -> void:
+	var next := other_side(side)
 	for field: StringName in FIXTURES:
 		_near.set(field, get(field))
 		set(field, next.get(field))
@@ -676,19 +747,46 @@ func _swing() -> void:
 	# Nobody could have seen them coming.
 	spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
 	turn = Turn.new()
+	turn.kind = kind
 	turn.from = far
 	turn.to = _near
 	turn.pivot = Vector2(width * 0.5, heart.y)
+	if kind == Rules.World.ROLL:
+		turn.pivot.y = TOP + height * 0.5
+		# It can only tip over the way that side grew, and back.
+		way = ground.tipped if ground.tipped else -far.ground.tipped
 	turn.way = way
 	way = -way
 
 
-## Once a tick, even while nothing moves: the searches, and the far side if it'll be needed soon.
+## Once a tick, even while nothing moves: the searches, and any side that'll be needed soon.
 func work() -> void:
 	if _paths:
 		_paths.work()
-	if not far and not pickups.is_empty() and pickups[0].brings(Rules.World.SWING):
-		_explore()
+	for side: Rules.World in _owed:
+		# Two a tick keep up with any amount of shooting.
+		if _carry(side):
+			_carry(side)
+	var soon := _upcoming()
+	for effect: Rules.World in soon:
+		if not _sides.has(effect):
+			_explore(effect)
+			break
+	# In a turned world, what comes round next is the way back.
+	if not Rules.turns(world) and not turn and not soon.is_empty() and _sides.has(soon[0]):
+		far = _sides[soon[0]]
+
+
+# The effects on their way that turn the rock, soonest first.
+func _upcoming() -> Array[Rules.World]:
+	var line: Array[Rules.World] = [_due]
+	if not pickups.is_empty():
+		line.append_array(pickups[0].line())
+	var soon: Array[Rules.World] = []
+	for effect: Rules.World in line:
+		if Rules.turns(effect) and effect not in soon:
+			soon.append(effect)
+	return soon
 
 
 func advance(dt: float) -> void:
@@ -712,8 +810,8 @@ func advance(dt: float) -> void:
 	for crate: Cache in caches:
 		crate.cooldown = maxf(0.0, crate.cooldown - dt)
 		_settle(crate, dt)
-	if far:
-		for crate: Cache in far.caches:
+	for side: Slice in others():
+		for crate: Cache in side.caches:
 			crate.cooldown = maxf(0.0, crate.cooldown - dt)
 	if world != Rules.World.NORMAL:
 		world_left = maxf(0.0, world_left - dt)

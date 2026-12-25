@@ -57,8 +57,8 @@ var half_width: float:
 		return CLAIM_RADIUS if mode == Mode.PAY else GATE_WIDTH * 0.5
 var _desks: Dictionary[Arena.Platform, Desk] = {}
 var _stops: Array[Arena.Platform]
-# The same tour on the far side of the rock.
-var _beyond: Array[Arena.Platform]
+# The same tour on each of the rock's other sides.
+var _tours: Dictionary[Arena.Slice, Array] = {}
 var _index := 0
 var _arena: Arena
 var _ground: Arena.Ground
@@ -72,13 +72,13 @@ func _init(arena: Arena, scoring: Mode) -> void:
 	_stops = _learn(arena)
 	arena.ground.changes.clear()
 	cash = stop.pos - Vector2(0, 24)
-	if arena.far:
-		_unfold(arena.far)
+	for side: Arena.Slice in arena.others():
+		_unfold(side)
 	arena.unfolded.connect(_unfold)
 
 
 func _unfold(side: Arena.Slice) -> void:
-	_beyond = _learn(side)
+	_tours[side] = _learn(side)
 
 
 # Get to know the stops on one side of the rock. The arena can stand in for the side in play.
@@ -111,9 +111,8 @@ func _temper(side: Variant, roof: Arena.Platform) -> void:
 
 ## The rock has turned. The job carries on where it was in the tour, round the other side.
 func turn() -> void:
-	var left := _stops
-	_stops = _beyond
-	_beyond = left
+	_tours[_arena.turn.from] = _stops
+	_stops = _tours[_arena.turn.to]
 	if mode == Mode.PAY and not carrier and not _arena.in_reach(cash):
 		cash = stop.pos - Vector2(0, 24)
 

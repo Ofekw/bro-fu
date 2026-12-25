@@ -34,18 +34,19 @@ func _check_maps() -> void:
 		layouts[hash(arena.ground.cells)] = true
 		shapes[arena.shape] = true
 		dark += int(arena.night)
-		if not problem and key % 4 < 2:
-			# The far side of the rock keeps the same promises.
-			arena.set_world(Arena.Rules.World.SWING)
+		if not problem:
+			# The far side of the rock keeps the same promises, and so does the canyon on its side.
+			var turned := Arena.Rules.World.SWING if key % 4 < 2 else Arena.Rules.World.ROLL
+			arena.set_world(turned)
 			arena.turn = null
 			problem = _trouble(arena, [])
 			layouts[hash(arena.ground.cells)] = true
 			if problem:
-				problem = "on the far side, " + problem
+				problem = "in %s, %s" % [Arena.Rules.WORLD_NAMES[turned], problem]
 		if problem:
 			_fail("Seed %d (wide=%s): %s" % [key, arena.rules.wide, problem])
 			return
-	if layouts.size() < MAPS * 1.5 or shapes.size() < Canyon.SHAPES:
+	if layouts.size() < MAPS * 2 or shapes.size() < Canyon.SHAPES:
 		_fail("%d maps gave only %d layouts and %d shapes" % [MAPS, layouts.size(), shapes.size()])
 	if dark < 14 or dark > 46:
 		_fail("Most maps should be sunlit, with some at night. Got %d dark of %d" % [dark, MAPS])
@@ -78,17 +79,21 @@ func _problem(arena: Arena) -> String:
 
 
 # What's wrong with the side of the map in play. The places are more that have to be within reach.
+# A canyon on its side takes what it gets: its walls weren't made to be floors, and nobody starts a
+# round there.
 func _trouble(arena: Arena, stops: Array[Vector2]) -> String:
+	var tipped := arena.ground.tipped != 0
 	var roofs: Array = arena.platforms.filter(func(panel: Arena.Platform) -> bool: return panel.kind == Arena.Kind.ROOF)
-	if roofs.size() > 3:
+	if roofs.size() > (8 if tipped else 3):
 		return "too many ledges"
 	var share := 1.0 - float(arena.ground.cells.count(0)) / arena.ground.cells.size()
-	if share < 0.12 or share > 0.45:
+	if share < (0.09 if tipped else 0.12) or share > 0.45:
 		return "%.0f%% rock leaves too little to dig or too little air" % (share * 100)
-	if absf(arena.heart.x - arena.width * 0.5) > 8:
+	if absf(arena.heart.x - arena.width * 0.5) > (200 if tipped else 8):
 		return "the last safe place must be in the middle"
 	var crates: Array[Vector2] = [arena.caches[0].pos, arena.caches[1].pos]
-	if absf(arena.delta(crates[0], crates[1]).x) < arena.width * 0.25:
+	var apart := arena.delta(crates[0], crates[1])
+	if apart.length() < arena.width * 0.15 or not tipped and absf(apart.x) < arena.width * 0.25:
 		return "ammo sites must stay distinct"
 
 	# Work it all out again without doors or anything else that comes and goes.
@@ -116,12 +121,12 @@ func _trouble(arena: Arena, stops: Array[Vector2]) -> String:
 		first = minf(first, race)
 		last = maxf(last, race)
 		for other: Vector2 in arena.spawns.slice(0, i):
-			if arena.delta(start, other).length() < arena.width * 0.19:
+			if arena.delta(start, other).length() < arena.width * (0.12 if tipped else 0.19):
 				return "starts are too close"
 		for gadget: Vector2 in arena.spikes + arena.doors + arena.pods:
 			if arena.delta(start, gadget).length() < 50:
 				return "a gadget crowds the start at %s" % start
-	if last - first > 0.55:
+	if last - first > 0.55 and not tipped:
 		return "one start is %.2f s closer to the prize" % (last - first)
 	if arena.spawns.size() == 4:
 		var partner := arena.delta(arena.spawns[0], arena.spawns[2]).length()

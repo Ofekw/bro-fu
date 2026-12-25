@@ -175,7 +175,8 @@ func node_at(middle: Vector2) -> int:
 
 
 ## The steps from here to the nearest one that's open and has a known cost, through as little rock
-## as possible. If this step is in bedrock, it starts from the nearest one that isn't.
+## as possible. If this step is in bedrock, it starts from the nearest one that isn't. In a pit it
+## starts from somewhere there's a foothold, since the open air above would be no help.
 func way_out(from: int, known: PackedInt32Array) -> PackedInt32Array:
 	var line := PackedInt32Array()
 	var came := {from: from}
@@ -195,6 +196,8 @@ func way_out(from: int, known: PackedInt32Array) -> PackedInt32Array:
 		for next: int in [start + posmod(column - 1, columns), start + posmod(column + 1, columns),
 				posmod(node - columns, tough.size()), posmod(node + columns, tough.size())]:
 			if came.has(next) or (tough[next] >= NONE and not stuck):
+				continue
+			if not tough[node] and (not holds[node] if tough[next] else known[next] < NONE):
 				continue
 			came[next] = next if stuck else node
 			# Open steps are free, so they go first.
@@ -311,8 +314,8 @@ func _grade(column: int, top: int, bottom: int) -> void:
 			holds[node] = (0 if height[node] else FOOT) | (WALL if tough[line + left] or tough[line + right] else 0)
 
 
-# Left, right, the step a fighter falls from and the one it rises from, for every step in turn.
-static func _grid(across: int, deep: int, fell: int) -> PackedInt32Array:
+## Left, right, the step a fighter falls from and the one it rises from, for every step in turn.
+static func grid(across: int, deep: int, fell: int) -> PackedInt32Array:
 	var key := Vector3i(across, deep, fell)
 	if key not in _grids:
 		var around := PackedInt32Array()
@@ -362,7 +365,7 @@ class Search:
 		dig = digs
 		_tough = paths.tough
 		_holds = paths.holds
-		_around = paths._grid(paths.columns, paths.rows, paths.down if outward else -paths.down)
+		_around = paths.grid(paths.columns, paths.rows, paths.down if outward else -paths.down)
 		_links = paths._exits if outward else paths._entries
 		_highest = roundi(HIGHEST / paths.gravity)
 		_farthest = roundi(FARTHEST / paths.gravity)

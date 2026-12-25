@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_check_ceiling()
 	_check_pads()
 	_check_waiting()
+	_check_pits()
 	_check_walks()
 	_check_launching()
 	_check_breaking_out()
@@ -152,15 +153,42 @@ func _check_waiting() -> void:
 		_fail("CPUs should find a new hole within a second")
 
 
-# Every stop on the tour of a few maps, there one after another on foot. Some on their far side.
+# The floor of a wide cavern, too far down to jump out of the hole in its roof.
+func _check_pits() -> void:
+	var board := Ground.new(Vector2.ZERO, 160, 120)
+	_block(board, Rect2i(0, 58, 80, 2))
+	_block(board, Rect2i(0, 26, 80, 2), Ground.DIRT)
+	_block(board, Rect2i(0, 28, 2, 30), Ground.DIRT)
+	board.dig(Vector2(40, 27) * Paths.STEP, 40)
+	var paths := Paths.new(board)
+	var known := paths.field(_stand(paths, 20, 26))
+	for column: int in [6, 40, 70]:
+		var here := _stand(paths, column, 58)
+		if known[here] < Paths.NONE:
+			_fail("Nobody can jump out of a hole that high")
+		var line := paths.way_out(here, known)
+		if known[line[-1]] >= Paths.NONE:
+			_fail("There's a way out through the dirt from column %d" % column)
+			continue
+		var dug := 0
+		for i: int in range(1, line.size()):
+			dug += int(paths.tough[line[i]] > 0)
+			if paths.tough[line[i]] and not paths.tough[line[i - 1]] and not paths.holds[line[i - 1]]:
+				_fail("From column %d, the way out starts to dig from the middle of the air" % column)
+		if not dug:
+			_fail("From column %d, the way out goes up through a hole no jump reaches" % column)
+
+
+# Every stop on the tour of a few maps, there one after another on foot. Some on their far side,
+# some on their side.
 func _check_walks() -> void:
 	var walked := 0
 	var lost: Array[String] = []
 	for key: int in 12:
 		var game := _match(key, key % 2 == 0)
 		var arena := game.arena
-		if key % 3 == 2:
-			arena.set_world(Arena.Rules.World.SWING)
+		if key % 3:
+			arena.set_world(Arena.Rules.World.SWING if key % 3 == 2 else Arena.Rules.World.ROLL)
 			arena.turn = null
 			arena.world_left = INF
 		var body := Fighter.new(0, 0, arena.spawns[0], arena)

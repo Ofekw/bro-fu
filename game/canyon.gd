@@ -36,6 +36,10 @@ func _init(key: int, kind: Shape, board: Ground, twin: RefCounted = null) -> voi
 		_cut = twin._cut
 	else:
 		_lay_strata()
+	_build()
+
+
+func _build() -> void:
 	match shape:
 		Shape.MESA: _mesa()
 		Shape.CANYON: _canyon()

@@ -30,6 +30,8 @@ var _speed := 0.0
 var _zoom: float
 # How far in front of each fighter it's looking.
 var _ahead: Array[float] = []
+# The middle of the map it's heading for, while the rock is about to tip over.
+var _pivot := INF
 
 
 func _init(arena: Arena, fighters: Array[Fighter]) -> void:
@@ -44,12 +46,19 @@ func _init(arena: Arena, fighters: Array[Fighter]) -> void:
 	_show(arena)
 
 
-func advance(dt: float, arena: Arena, fighters: Array[Fighter]) -> void:
+## The rock tips over about the middle of the map, so the camera has to be there by then. "Tips_in" is
+## how long that leaves it.
+func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) -> void:
 	for i: int in fighters.size():
 		var body := fighters[i]
 		var speed := body.velocity.x if body.hp > 0 else body.head.velocity.x if body.head else 0.0
 		var lead := clampf(speed, -Fighter.SPEED, Fighter.SPEED) * LEAD
 		_ahead[i] = lerpf(_ahead[i], lead, 1.0 - exp(-dt / NOTICE))
+	if tips_in < INF:
+		_centre(dt, arena.width, tips_in)
+		_show(arena)
+		return
+	_pivot = INF
 	var layout := _layout(arena.width, fighters)
 	var hurry := minf(1.0, _overshoot(layout, INF) * _zoom / (MARGIN - EDGE))
 	var left := _overshoot(layout, REST)
@@ -64,6 +73,20 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter]) -> void:
 	_speed = (_speed - stiff * push) * fade
 	_focus = _goal + (off + push) * fade
 	_show(arena)
+
+
+# Glide to the nearest middle of the map and come to rest on it just in time.
+func _centre(dt: float, width: float, left: float) -> void:
+	if _pivot == INF:
+		_pivot = (roundf(_focus / width - 0.5) + 0.5) * width
+	if left <= dt:
+		_focus = _pivot
+		_speed = 0.0
+	else:
+		var push := (6.0 * (_pivot - _focus) / left - 4.0 * _speed) / left
+		_focus += (_speed + push * dt * 0.5) * dt
+		_speed += push * dt
+	_goal = _focus
 
 
 # The ring can be laid out flat by cutting it wherever nobody is. This picks the cut that takes the

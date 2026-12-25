@@ -16,6 +16,17 @@ const YIELD: Array[float] = [0.0, 1.0, 0.55, 0.0]
 ## The same when rock has to make way for somebody.
 const MAKE_WAY: Array[float] = [0.0, 1.0, 1.0, 0.0]
 
+## A round blast: how far it reached, and the share of that each material gave up.
+class Hole:
+	var at: Vector2
+	var radius: float
+	var shares: Array[float]
+
+	func _init(centre: Vector2, reach: float, gives: Array[float]) -> void:
+		at = centre
+		radius = reach
+		shares = gives
+
 ## Resting against a face isn't overlapping it, whatever 32-bit rounding says.
 const SKIN := 0.01
 
@@ -25,9 +36,18 @@ var rows: int
 var cells := PackedByteArray()
 ## 1 where a cave still has rock behind it. A blast goes clean through and shows the sky.
 var back := PackedByteArray()
+## 1 where a blast took rock away.
+var scars := PackedByteArray()
 var changes: Array[Rect2i] = []
+## Every hole ever dug in it, in order. The cells only know which of them went.
+var holes: Array[Hole] = []
 ## Goes up with every edit, so anyone resting on the rock knows when to look again.
 var edits := 0
+## Which way the canyon has been tipped onto its side: 1 for right, -1 for left, 0 while it's level.
+var tipped := 0
+## How far in from either side the square in the middle starts. It's as wide as the map is tall.
+var wing: int:
+	get: return (columns - rows) / 2
 
 
 func _init(corner_at: Vector2, across: int, deep: int) -> void:
@@ -36,6 +56,7 @@ func _init(corner_at: Vector2, across: int, deep: int) -> void:
 	rows = deep
 	cells.resize(across * deep)
 	back.resize(across * deep)
+	scars.resize(across * deep)
 
 
 func value(column: int, row: int) -> int:
@@ -50,6 +71,22 @@ func at(point: Vector2) -> int:
 ## The cell a point is in, counting on past the edges.
 func cell_at(point: Vector2) -> Vector2i:
 	return Vector2i(((point - origin) / CELL).floor())
+
+
+## How far down the layers a cell is, in rows. They stand on end in a canyon that's been tipped.
+func layer(column: int, row: int) -> int:
+	if not tipped:
+		return row
+	return posmod(rows - 1 - column + wing if tipped > 0 else column - wing, rows)
+
+
+## Where a point was while the canyon was level, counting on past the edges instead of wrapping.
+func level(point: Vector2) -> Vector2:
+	if not tipped:
+		return point
+	var middle := origin + Vector2(columns, rows) * CELL * 0.5
+	var off := point - middle
+	return middle + Vector2(off.y, -off.x) * tipped
 
 
 ## The top left corner of a cell, in pixels.
@@ -89,10 +126,25 @@ func dig(centre: Vector2, radius: float, shares: Array[float] = YIELD) -> int:
 				continue
 			cells[index] = AIR
 			back[index] = 0
+			scars[index] = 1
 			gone += 1
 	if gone:
 		_mark(Rect2i(low, high - low + Vector2i.ONE))
+		holes.append(Hole.new(centre, radius, shares))
 	return gone
+
+
+## Where a hole comes out once the rock has tipped over, 1 for right or -1 for left. That's nowhere
+## unless it's in the square in the middle, and twice when it goes across the top or bottom edge.
+func tipped_over(hole: Hole, quarter: int) -> Array[Hole]:
+	var tall := rows * CELL
+	var middle := origin + Vector2(columns, rows) * CELL * 0.5
+	var found: Array[Hole] = []
+	for lap: int in [-1, 0, 1]:
+		var off := hole.at - middle + Vector2(0, lap * tall)
+		if maxf(absf(off.x), absf(off.y)) < tall * 0.5 + hole.radius:
+			found.append(Hole.new(middle + Vector2(-off.y, off.x) * quarter, hole.radius, hole.shares))
+	return found
 
 
 ## Whether any rock overlaps the box.

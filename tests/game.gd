@@ -2426,7 +2426,8 @@ func _cpu_objectives() -> void:
 			if kind == &"result":
 				results.append(game.series.job.points[0] + game.series.job.points[1])
 		)
-		_ticks(3230)
+		# The clock stops while the rock turns, there and back once a map.
+		_ticks(3400)
 		if series.mode != mode or series.phase != Series.Phase.DONE or results.size() != 3:
 			_fail("Each objective mode must settle after three timed maps")
 			continue

@@ -796,6 +796,13 @@ func world_glyph(at: Vector2, effect: World) -> void:
 		for i: int in 3:
 			box(at.x + 4 + i, at.y - 1 - i * 2, 6 - i * 2, 2, PAPER)
 		return
+	if effect == World.get("ROLL", -1):
+		# A block on its side, and an arrow over the top of it.
+		box(at.x - 8, at.y + 1, 16, 8, VIOLET)
+		draw_arc(at + Vector2(-1, 0), 7, -PI, -0.25, 9, PAPER, 2)
+		for i: int in 3:
+			box(at.x + 2 + i, at.y - 3 + i * 2, 8 - i * 2, 2, PAPER)
+		return
 	for i: int in 2:
 		var down := effect == World.HEAVY or (effect == World.FLIP and i)
 		var tip := (7 if not i or effect == World.FLIP else -1) * (1 if down else -1)
