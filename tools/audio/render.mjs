@@ -42,8 +42,7 @@ for (const file of readdirSync(join(HERE, "sfx")).sort()) {
 
 /**
  * `loud` moves a clip off the common level. `dull` halves its sample rate, and so its size, for a
- * sound with nothing much above 10 kHz. `waiting` clips are for something the game can't do yet, so
- * they're rendered but only packed when asked for by name.
+ * sound with nothing much above 10 kHz.
  */
 function finish({ name, make, loud = LOUD, dull = false }) {
   // Seeded by name, so adding a sound never changes the others.
@@ -55,7 +54,7 @@ function finish({ name, make, loud = LOUD, dull = false }) {
 }
 
 for (const clip of clips) {
-  if (wanted.length ? !wanted.some(start => clip.name.startsWith(start)) : packing && clip.waiting) continue;
+  if (wanted.length && !wanted.some(start => clip.name.startsWith(start))) continue;
   const channels = finish(clip), rate = clip.dull ? RATE / 2 : RATE;
   writeFileSync(join(out, `${clip.name}.wav`), wav(channels, rate));
   if (packing) continue;

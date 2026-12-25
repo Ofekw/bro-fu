@@ -289,8 +289,6 @@ const rewind = (name, make, [first, last]) => () => {
 
 const clip = (name, make, extra) => ({ name: `${name}_1`, make, ...extra });
 const dull = true;
-// Not in the game yet.
-const waiting = true;
 
 export default [
   clip("omen_float", floatComing, { dull }), clip("world_float", float, { dull }), clip("end_float", rewind("world_float_1", float, [1.5, 2.8]), { dull }),
@@ -299,5 +297,5 @@ export default [
   clip("omen_rush", rushComing, { dull }), clip("world_rush", rush), clip("end_rush", rewind("world_rush_1", rush, [1.3, 1.9]), { dull }),
   clip("omen_slow", slowComing), clip("world_slow", slow), clip("end_slow", rewind("world_slow_1", slow, [2, 0.9]), { dull }),
   clip("omen_swing", swingComing, { dull }), clip("world_swing", swingRound, { dull }), clip("turned_swing", swingShut, { dull }),
-  clip("omen_roll", rollComing, { dull, waiting }), clip("world_roll", rollRound, { dull, waiting }), clip("turned_roll", rollHome, { dull, waiting }),
+  clip("omen_roll", rollComing, { dull }), clip("world_roll", rollRound, { dull }), clip("turned_roll", rollHome, { dull }),
 ];
