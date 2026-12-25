@@ -70,6 +70,7 @@ var _still: Array[Transform3D] = []
 
 func _init() -> void:
 	super()
+	boxy = 0.8
 	glow_ink = Color("7fd8ff")
 	by_day = [Color("2290ff"), Color("0a3ee0"), Color("0a2cc4"), Color("b8ecff")]
 	by_night = [Color("50b6ff"), Color("226eff"), Color("144ce8"), Color("b8ecff")]
@@ -956,6 +957,10 @@ func pieces() -> PackedInt32Array:
 		owners[bone] = SKULL
 	owners[SLEEVE] = GUN_FORE
 	return owners
+
+
+func alone(coiled: float, leaping: bool, dizzy: bool) -> void:
+	_mood = Mood.GRIT if coiled > 0.0 or leaping else Mood.GASP if dizzy else Mood.SMILE
 
 
 # Out cold.

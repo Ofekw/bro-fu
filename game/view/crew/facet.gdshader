@@ -24,6 +24,8 @@ uniform float gore = 0.0;
 uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
 // How far a body that stays down has darkened, so nobody takes it for a live one.
 uniform float cold = 0.0;
+// Something glowing hot: the bone it's on, or -2 for all of them, and how hot.
+uniform vec2 heat = vec2(-1.0, 0.0);
 // The dark line around the silhouette: its colour, its width in pixels on a 720-high screen, and
 // how far behind the feet it stands, which has to be behind the whole body. 0 wide is none.
 uniform vec3 edge_ink = vec3(0.02, 0.02, 0.30);
@@ -63,6 +65,7 @@ varying flat float outer;
 varying flat float loud;
 varying flat float dim;
 varying flat float tiny;
+varying flat float hot;
 
 void vertex() {
 	int row = int(UV.x + 0.5) * 3;
@@ -88,6 +91,7 @@ void vertex() {
 	kind -= 8.0 * loud;
 	edging = step(3.5, kind);
 	kind -= 4.0 * edging;
+	hot = heat.x < -1.5 ? heat.y : step(abs(UV.x - heat.x), 0.5) * heat.y;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
 	bool folded = cut ? abs(kind - 1.0) < 0.1 : kind > 1.5;
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -131,6 +135,7 @@ void fragment() {
 	tone = mix(tone, COLOR.rgb, COLOR.a);
 	tone = mix(tone, gore_ink * (0.55 + 0.6 * day), step(chance + 0.002, gore));
 	tone *= mix(vec3(1.0), vec3(0.50, 0.40, 0.58), cold);
+	tone = mix(tone, vec3(1.0, 1.0, 0.92), hot);
 	tone = mix(tone, wash.rgb, wash.a);
 	tone = mix(tone, mix(edge_ink, halo_ink, outer), edging);
 	tone = mix(tone, cutout.rgb, cutout.a);

@@ -4,6 +4,7 @@ extends Node3D
 # places this node; everything else, mirroring, tumbling and gravity included, happens inside it.
 
 const Fighter := preload("res://game/fighter.gd")
+const Head := preload("res://game/head.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
 const SHADER := preload("res://game/view/crew/facet.gdshader")
 const BODIES := [
@@ -18,6 +19,10 @@ enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, 
 const UNIT := 32.0
 const MIDDLE := 0.5
 const TURN_TIME := 0.11
+# A loose head is hit as a ball this big, in this model's own units at the size the stage draws it.
+const BALL := Head.RADIUS / UNIT / 1.35
+# How many links of a scarf come away with a head.
+const SCRAP := 3
 # How long the old pose lingers when an act begins.
 const EASE := {
 	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
@@ -40,6 +45,8 @@ class Remains:
 	var impact: Vector2
 	var down := 1.0
 	var grounded := false
+	# Its head is still in play, so it isn't one of the pieces.
+	var headless := false
 	# What did it, in the rules' words: a shot, a punch, a stomp, spikes or the closing walls.
 	var how := &"shot"
 	# What it was doing, for a body that carries on without its head.
@@ -99,6 +106,17 @@ var _hurt_time := 1.0
 var _shot_time := 1.0
 var _soaked := 0.0
 var _frantic := false
+# The head a knocked-out fighter plays on as, and the bones that are part of it. "_skull" is how much
+# of it counts as the ball, on the head bone, and "_from" is where it was cut off, from the ball.
+var _head: Head
+var _kept: Array[bool] = []
+var _skull := AABB()
+var _from := Vector3.ZERO
+var _big := 1.0
+var _grown := 1.0
+var _whole := Transform3D.IDENTITY
+var _night := false
+var _blazing := false
 
 
 static func build(who: int, power: int) -> Node3D:
@@ -185,6 +203,7 @@ func paint(parameter: StringName, value: Variant) -> void:
 
 # The colours and lines each fighter needs to stand out at this hour.
 func dress(night: bool) -> void:
+	_night = night
 	var inks: Array[Color] = figure.by_night if night else figure.by_day
 	var slots: Array[StringName] = [&"flag", &"flag_low", &"flag_far", &"halo_ink"]
 	for i: int in slots.size():
@@ -213,10 +232,14 @@ func pose(body: Fighter, dt: float) -> void:
 	if body.hp <= 0:
 		if _inner.visible and body == _body:
 			_fall(body)
-		_inner.visible = false
+		_inner.visible = body.head != null
+		if body.head:
+			_carry_on(body.head, dt)
 		return
 	_inner.visible = true
 	if body != _body:
+		if _head:
+			_regrow()
 		_body = body
 		soaked.erase(body.id)
 		_center = center
@@ -259,6 +282,7 @@ func pose(body: Fighter, dt: float) -> void:
 # Hands the body over and starts a new one, ready for its return.
 func _fall(body: Fighter) -> void:
 	figure.wreck()
+	_from = spot(Physique.HEAD, figure.skull(_meshes[player].get_meta(&"boxes")).get_center()) - Vector3(0, BALL * body.down, 0)
 	var left := Remains.new()
 	left.id = body.id
 	left.player = player
@@ -266,11 +290,13 @@ func _fall(body: Fighter) -> void:
 	left.mesh = _meshes[player]
 	left.material = _material.duplicate()
 	left.stance = _inner.transform
-	left.place = position
+	# The stage may already have moved this node to the head.
+	left.place = Vector3(body.pos.x, body.settle * (scale.y - 1.0) - body.pos.y, 0) / UNIT
 	left.velocity = body.velocity
 	left.impact = body.impact
 	left.down = body.down
 	left.grounded = body.ground != null
+	left.headless = body.head != null
 	var how: Variant = body.get(&"ko_how")
 	if how:
 		left.how = how
@@ -368,9 +394,11 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	_shown[Physique.HOLD] = 0.0
 	for i: int in 3:
 		_shown[Physique.OFF_X + i] = figure.reached[i]
-	var stage := _stand()
+	var stage := _balance() if _head else _stand()
 	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
 	figure.fuss(dt)
+	if _head:
+		_strip()
 	if _parts:
 		_upload()
 
@@ -416,6 +444,8 @@ func _play(act: Act) -> void:
 		Act.HANG: figure.hang()
 		Act.WIN: figure.win()
 		Act.KO: figure.hurt()
+	if _head:
+		figure.alone(_head.windup, _head.leaping, _head.tumbling or not _head.loose())
 	if _frantic:
 		figure.flail()
 
@@ -469,6 +499,136 @@ func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 			trail.settle(anchor, out)
 		trail.step(anchor, out, shift, breeze, figure.clock, dt, flare * 34.0)
 	figure.drape(stage)
+
+
+# --- A loose head --------------------------------------------------------------------------------
+
+
+# Plays a knocked-out fighter on as their head. The stage puts this node at its middle.
+func _carry_on(head: Head, dt: float) -> void:
+	if head != _head:
+		_lose(head)
+	var shift := (head.pos - _center) / UNIT
+	if shift.length() > 2.0:
+		shift = head.velocity * dt / UNIT
+	_center = head.pos
+	_down = head.down
+	aim = Vector2(head.facing, 0)
+	pace = head.velocity / UNIT
+	_land_time += dt
+	if head.grounded and not _was_ground:
+		figure.thud = clampf(_was_fall / 900.0, 0.2, 1.0)
+		_land_time = 0.0
+	_was_ground = head.grounded
+	_was_fall = head.velocity.y * head.down
+	perform(Act.IDLE, dt, shift / _grown)
+	# It glows as a leap winds up and all through it, and flashes once it can be touched.
+	var since := Head.LIFE - Head.LOOSE - head.left
+	var hot := 0.4 * head.windup * head.windup
+	if head.leaping:
+		hot = 0.35 + 0.15 * sin(figure.clock * 45.0)
+	elif since > 0.0:
+		hot = maxf(hot, exp(-since * 10.0))
+	paint(&"heat", Vector2(-2.0, hot))
+	paint(&"cold", 0.8 if head.left < 1.5 and fposmod(head.left, 0.25) < 0.1 else 0.0)
+	if head.leaping != _blazing:
+		_blazing = head.leaping
+		dress(_night)
+		if _blazing:
+			paint(&"halo", 3.5)
+			paint(&"halo_ink", Vector3(1.0, 0.96, 0.6))
+
+
+# The head has just come off: sorts out which bones are part of it.
+func _lose(head: Head) -> void:
+	_head = head
+	_skull = figure.skull(_meshes[player].get_meta(&"boxes"))
+	_big = 0.0
+	_grown = 1.0
+	var owners := figure.pieces()
+	var over := figure.parents()
+	_kept.resize(Physique.BONES)
+	for bone: int in Physique.BONES:
+		var part := owners[bone]
+		_kept[bone] = part == Physique.SKULL or (part >= Physique.LOOSE and part < over.size() and over[part] == Physique.SKULL)
+	_center = head.pos
+	_down = head.down
+	_tip = 0.0 if head.down > 0 else PI
+	_was_ground = false
+	_was_fall = 0.0
+	_land_time = 1.0
+	_shot_time = 1.0
+	aim = Vector2(head.facing, 0)
+	_reset(head.facing * head.down)
+	paint(&"severed", 1 << Physique.SKULL)
+	paint(&"part", 0.14)
+
+
+# Picked up, or a new round: a whole body again.
+func _regrow() -> void:
+	_head = null
+	_blazing = false
+	figure = BODIES[player].new()
+	paint(&"severed", 0)
+	paint(&"part", 0.07)
+	paint(&"heat", Vector2(-1.0, 0.0))
+	paint(&"cold", 0.0)
+	dress(_night)
+
+
+# Sits the head on the bottom of its ball, turned as far as it has rolled. A leap winding up and a
+# landing squash it, and flight draws it out.
+func _balance() -> Transform3D:
+	var hand := _side if _turn >= 0.5 else -_side
+	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn)
+	var turn := Basis(Vector3.BACK, _tip - _head.spin * _down) * Basis.from_scale(Vector3(hand, 1, 1)) * Basis(Vector3.UP, -yaw)
+	var seat := figure.bones[Physique.HEAD]
+	var inward := (turn * seat.basis).inverse()
+	if not _big:
+		# Everyone's looks as big as the ball that can be hit, seen from where the camera is.
+		_big = 2.0 * BALL / (_reach(inward * Vector3.RIGHT) + _reach(inward * Vector3.UP))
+	var age := Head.LIFE - _head.left
+	var pop := exp((Head.LOOSE - age) * 12.0) if _head.loose() else 0.0
+	_grown = lerpf(1.0, _big, smoothstep(0.0, 0.35, age)) * (1.0 + 0.22 * pop)
+	var stage := Transform3D(turn, turn * -(seat * _skull.get_center()))
+	var tall := 1.0 - 0.5 * _head.windup
+	if _head.grounded:
+		tall *= 1.0 - 0.45 * figure.thud * exp(-_land_time * 11.0) * cos(_land_time * 26.0)
+	var wide := 1.0 / sqrt(tall)
+	var way := Vector2(_head.velocity.x, -_head.velocity.y)
+	var long := 1.0
+	if not (_head.grounded or _head.tumbling):
+		long += 0.35 * minf(1.0, way.length() / 1000.0)
+	var slim := 1.0 / sqrt(long)
+	var along := Basis(Vector3.BACK, way.angle())
+	var press := along * Basis.from_scale(Vector3(long, slim, slim)) * along.inverse() * Basis.from_scale(Vector3(wide, tall, wide))
+	var low := _reach(inward * Vector3.UP) * tall
+	var shiver := 0.016 * sin(figure.clock * 75.0) if _head.windup >= 1.0 else 0.0
+	var place := Vector3(shiver, (low * _grown - BALL) * _down, 0.16).lerp(_from, exp(-age * 9.0))
+	_inner.transform = Transform3D(Basis.from_scale(Vector3(hand, 1, 1)), Vector3.ZERO)
+	_whole = _inner.transform.affine_inverse() * Transform3D(press.scaled(Vector3.ONE * _grown), place) * stage
+	# Without the size, so that cloth keeps its length.
+	return stage
+
+
+# How far it reaches from its middle, along a direction of its own: like an egg, or like a box.
+func _reach(way: Vector3) -> float:
+	var to := way * _skull.size * 0.5
+	return lerpf(to.length(), absf(to.x) + absf(to.y) + absf(to.z), figure.boxy)
+
+
+# Folds away every bone that isn't part of the head, and what's too long of its scarf.
+func _strip() -> void:
+	# Never to nothing: a bone without a size has no normals either.
+	var speck := Basis.from_scale(Vector3.ONE * 0.001)
+	var nowhere := Transform3D(speck, Vector3(0, 0, 0.16))
+	for bone: int in Physique.BONES:
+		figure.bones[bone] = _whole * figure.bones[bone] if _kept[bone] else nowhere
+	for trail: Physique.Trail in figure.trails:
+		if trail.loose and _kept[trail.first]:
+			var torn := figure.bones[trail.first + SCRAP - 1] * Transform3D(speck, Vector3(0, trail.link, 0))
+			for bone: int in range(trail.first + SCRAP, trail.first + trail.spots.size() - 1):
+				figure.bones[bone] = torn
 
 
 func _upload() -> void:

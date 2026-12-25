@@ -11,6 +11,7 @@ extends SceneTree
 #          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
 #          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
 #          --style names the way each of them goes (burst, headless, halved, stomp, punch).
+#          head: a loose head, one row per fighter and one column per moment (see HEADS).
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
@@ -20,6 +21,7 @@ extends SceneTree
 const Arena := preload("res://game/arena.gd")
 const Fighter := preload("res://game/fighter.gd")
 const Gore := preload("res://game/view/crew/gore.gd")
+const Head := preload("res://game/head.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const STEP := 1.0 / 60.0
 const PACES := {
@@ -28,6 +30,18 @@ const PACES := {
 	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
 }
+# What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
+# after a kick, and the last second before it's gone.
+const HEADS: Array[Dictionary] = [
+	{"left": 5.9, "velocity": Vector2(120, -300), "tumbling": true, "spin": 0.5},
+	{"left": 4.0, "grounded": true},
+	{"left": 4.0, "grounded": true, "windup": 0.5},
+	{"left": 4.0, "grounded": true, "windup": 1.0},
+	{"left": 4.0, "velocity": Vector2(300, -850), "leaping": true},
+	{"left": 4.0, "velocity": Vector2(330, 700), "leaping": true},
+	{"left": 4.0, "velocity": Vector2(600, -200), "tumbling": true, "spin": 2.2},
+	{"left": 1.05, "grounded": true, "facing": -1.0},
+]
 
 var _args := {}
 var _view: SubViewport
@@ -95,6 +109,7 @@ func _shoot() -> void:
 		"sizes": sheet = await _sizes()
 		"aims": sheet = await _aims()
 		"ko": sheet = await _ko()
+		"head": sheet = await _heads()
 	var path := _text("out", "user://booth.png")
 	sheet.save_png(path)
 	print("%s %dx%d" % [path, sheet.get_width(), sheet.get_height()])
@@ -321,6 +336,42 @@ func _ko() -> Image:
 	var enlarged := int(_text("zoom", "1"))
 	if enlarged > 1:
 		sheet.resize(sheet.get_width() * enlarged, sheet.get_height() * enlarged, Image.INTERPOLATE_NEAREST)
+	return sheet
+
+
+func _heads() -> Image:
+	var who := _numbers("who", "0,1,2,3")
+	var cell := _size("cell", "240x240")
+	var sheet := Image.create(cell.x * HEADS.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.12, 0))
+	_wall.visible = false
+	# The floor, under a ball instead of a pair of feet.
+	_floor.position.y = -2.0 - Head.RADIUS / 32.0
+	var arena := Arena.new(108, 4)
+	for actor: int in who.size():
+		for column: int in HEADS.size():
+			var body := Fighter.new(int(who[actor]), 0, arena.spawns[0], arena)
+			body.entry = 0.0
+			var model := _enter(int(who[actor]), int(_text("power", "0")))
+			model.scale = Vector3.ONE * Gore.Actors.SIZE
+			for tick: int in 20:
+				model.pose(body, STEP)
+			body.hp = 0
+			body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
+			body.head.tumbling = false
+			for key: String in HEADS[column]:
+				body.head.set(key, HEADS[column][key])
+			if body.head.grounded:
+				body.head.velocity = Vector2.ZERO
+			for tick: int in 24:
+				body.head.pos += body.head.velocity * STEP
+				model.pose(body, STEP)
+			_floor.visible = body.head.grounded
+			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
+			model.free()
+	var zoom := int(_text("zoom", "1"))
+	if zoom > 1:
+		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
 	return sheet
 
 

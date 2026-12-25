@@ -78,6 +78,13 @@ func _init() -> void:
 # --- Shape ---------------------------------------------------------------------------------------
 
 
+# The cap counts, its bill doesn't.
+func skull(boxes: Array) -> AABB:
+	var face := super(boxes)
+	var cap: AABB = boxes[HAT]
+	return face.merge(AABB(Vector3(face.position.x, cap.position.y, face.position.z), Vector3(face.size.x, cap.size.y, face.size.z)))
+
+
 func build_mesh() -> ArrayMesh:
 	var kit := mould(11)
 	kit.loud = [LIME, SILK, UNDER, GLOVE]

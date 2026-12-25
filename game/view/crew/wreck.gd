@@ -115,6 +115,8 @@ var _stance: Transform3D
 var _surfaces: Surfaces
 var _dice: RandomNumberGenerator
 var _figure: Physique
+# Its head is still in play, so the wreck has to do without.
+var _headless := false
 # How far above its place the body was drawn when it fell, and -1 if it was mirrored.
 var _lift := 0.0
 var _hand := 1.0
@@ -152,6 +154,7 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	_hand = signf(_stance.basis.determinant())
 	_lift = left.lift
 	_figure = left.figure
+	_headless = left.headless
 	_owners = left.figure.pieces()
 	_parents = left.figure.parents()
 	_boxes = left.mesh.get_meta(&"boxes")
@@ -179,6 +182,8 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	whole.at = root - Vector2(0, whole.home.y * _ppu)
 	whole.go = Vector3(left.velocity.x, left.velocity.y, 0) * 0.35
 	pieces.append(whole)
+	if _headless:
+		whole = _spare_head(whole)
 	match style:
 		Style.BURST:
 			_unmask(whole)
@@ -285,6 +290,22 @@ func _break(piece: Piece, joints: int) -> Array[Piece]:
 		pieces.append(one)
 		made.append(one)
 	return made
+
+
+# Takes the head and all that hangs from it out of the wreck, and returns the rest of the body.
+func _spare_head(whole: Piece) -> Piece:
+	var rest := whole
+	for piece: Piece in _break(whole, 1 << Physique.SKULL | _cloth([Physique.SKULL])):
+		if piece.part == Physique.PELVIS:
+			rest = piece
+			continue
+		pieces.erase(piece)
+		for bone: int in piece.bones:
+			_ride(bone, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -900, 0)))
+		for i: int in range(spouts.size() - 1, -1, -1):
+			if _of[spouts[i].bone] == piece:
+				spouts.remove_at(i)
+	return rest
 
 
 # Cloth that comes away on its own keeps flapping. False if this is anything else.
@@ -560,7 +581,7 @@ func _collapse(wild: float, share: float) -> void:
 
 # The trickster's eyes stay behind for a moment, with nobody behind them. See scraps.gd.
 func _unmask(piece: Piece) -> void:
-	if player != 1:
+	if player != 1 or _headless:
 		return
 	var eyes := _spot(piece, _still[Physique.FACE] * Vector3(0.082, 0.0735, 0))
 	face = Vector2(eyes.x, eyes.y)

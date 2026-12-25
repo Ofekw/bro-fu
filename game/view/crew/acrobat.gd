@@ -659,6 +659,11 @@ func fuss(dt: float) -> void:
 	bones[OFF_HAND].basis *= Basis(Vector3.BACK, 0.10 * sin(clock * 13.0)) * Basis.from_scale(Vector3(stir, 1, 1))
 
 
+func alone(coiled: float, leaping: bool, _dizzy: bool) -> void:
+	if coiled > 0.0 or leaping:
+		_crest_to = 0.42 if leaping else -0.35 * coiled
+
+
 # Goggles knocked askew.
 func wreck() -> void:
 	bones[FACE] *= Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(0.008, 0.030, 0.0))

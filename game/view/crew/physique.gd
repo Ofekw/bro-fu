@@ -188,6 +188,8 @@ var glint := Vector4(1.0, 0.99, 0.88, 0.35)
 var spark := 0.84
 # Blood on it, which has to show.
 var blood := Color(0.88, 0.03, 0.22)
+# How square a loose head is, from an egg at 0 to a box at 1.
+var boxy := 0.2
 
 # What the act reads.
 var clock := 0.0
@@ -608,6 +610,17 @@ func hang() -> void:
 
 func win() -> void:
 	pass
+
+
+# Runs after idle() for a head on its own: how far a leap is wound up, whether it's in one, and
+# whether it's rolling or still coming off.
+func alone(_coiled: float, _leaping: bool, _dizzy: bool) -> void:
+	pass
+
+
+# How much of the head counts as a ball once it's loose, on the head bone. Horns and crests stick out.
+func skull(boxes: Array) -> AABB:
+	return boxes[HEAD].merge(boxes[FACE])
 
 
 # Which piece each bone goes with.

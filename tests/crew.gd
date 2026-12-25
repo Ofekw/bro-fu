@@ -3,11 +3,14 @@ extends SceneTree
 # All four fighters share one hitbox, so all four bodies have to sit on it equally well. Whatever a
 # body is doing, a shot at its hips or chest has to hit. Everything is measured at the size the
 # stage draws it. And however a body goes, every piece of it has to come to rest on something, and
-# whatever spills out has to get out of the way again.
+# whatever spills out has to get out of the way again. A head that plays on has to look as big as the
+# ball that can be hit.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
+const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Head = preload("res://game/head.gd")
 const Actors = preload("res://game/view/actors.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
@@ -39,8 +42,10 @@ func _initialize() -> void:
 	for who: int in NAMES.size():
 		sits.append(_sit(who, problems))
 		for style: Wreck.Style in Wreck.Style.values():
-			_rest(who, style, 108 + style, problems)
+			_rest(who, style, 108 + style, false, problems)
+			_rest(who, style, 108 + style, true, problems)
 		_litter(who, problems)
+		_loose(who, problems)
 	var low: Vector2 = sits[0]
 	var high: Vector2 = sits[0]
 	for sit: Vector2 in sits:
@@ -95,8 +100,9 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 	return sits
 
 
-# Knocks somebody out on a real map and looks at the pieces eight seconds later.
-func _rest(who: int, style: Wreck.Style, map: int, problems: PackedStringArray) -> void:
+# Knocks somebody out on a real map and looks at the pieces eight seconds later. A body whose head is
+# still in play has to leave it out.
+func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: PackedStringArray) -> void:
 	var arena := Arena.new(map, 4)
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
 	body.entry = 0.0
@@ -105,6 +111,8 @@ func _rest(who: int, style: Wreck.Style, map: int, problems: PackedStringArray) 
 	model.pose(body, STEP)
 	body.hp = 0
 	body.impact = Vector2.RIGHT
+	if headless:
+		body.head = Head.new(body.center(), body.impact, 1.0, arena)
 	model.pose(body, STEP)
 	var surfaces := Surfaces.new(arena)
 	var dice := RandomNumberGenerator.new()
@@ -117,6 +125,8 @@ func _rest(who: int, style: Wreck.Style, map: int, problems: PackedStringArray) 
 		var trouble := ""
 		if not piece.at.is_finite():
 			trouble = "is nowhere"
+		elif headless and piece.part == Physique.SKULL:
+			trouble = "is a second head"
 		elif piece.gone:
 			continue
 		elif not piece.flat:
@@ -129,7 +139,8 @@ func _rest(who: int, style: Wreck.Style, map: int, problems: PackedStringArray) 
 				if not link < piece.trail.link * 3.0:
 					trouble = "comes unravelled"
 		if trouble:
-			problems.append("%s, %s on map %d: the piece from part %d %s at %v" % [NAMES[who], Wreck.Style.keys()[style], map, piece.part, trouble, piece.at])
+			problems.append("%s, %s%s on map %d: the piece from part %d %s at %v" % [
+				NAMES[who], Wreck.Style.keys()[style], " with a loose head" if headless else "", map, piece.part, trouble, piece.at])
 	wreck.free()
 	model.free()
 
@@ -168,6 +179,49 @@ func _litter(who: int, problems: PackedStringArray) -> void:
 		lost = "never land"
 	if lost:
 		problems.append("%s: the scraps %s" % [NAMES[who], lost])
+
+
+# Knocks somebody's head off and lets it settle. It has to sit on the floor in the middle of its ball,
+# get lower as a leap winds up, and make way for a whole body again.
+func _loose(who: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108, 4)
+	var body := Fighter.new(who, 0, arena.spawns[who], arena)
+	body.entry = 0.0
+	var model: Node3D = Model.build(who, 0)
+	model.scale = Vector3.ONE * Actors.SIZE
+	model.pose(body, STEP)
+	var skull: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
+	body.hp = 0
+	body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
+	var seat := Controls.Seat.new()
+	var heights := {}
+	for tick: int in 300:
+		seat.held = Controls.JUMP if tick >= 240 else 0
+		body.head.advance(STEP, seat, Vector2.INF)
+		model.pose(body, STEP)
+		var ready: bool = body.head.grounded and not body.head.tumbling and absf(body.head.spin) < 0.01
+		if tick < 60 or not ready or fmod(body.head.windup, 1.0) > 0.0:
+			continue
+		var box: AABB = model.limb(Physique.HEAD) * skull
+		var low := box.position.y * Actors.SIZE * Model.UNIT
+		var aside := box.get_center().x * Actors.SIZE * Model.UNIT
+		if absf(low + Head.RADIUS) > 3.5 or absf(aside) > 2.5:
+			problems.append("%s: the loose head sits %.1f px above the floor and %.1f px to the side" % [NAMES[who], low + Head.RADIUS, aside])
+			break
+		heights[body.head.windup] = box.size.y
+	if not (0.0 in heights and 1.0 in heights):
+		problems.append("%s: the loose head never settles" % NAMES[who])
+	elif heights[1.0] > heights[0.0] * 0.75:
+		problems.append("%s: the loose head doesn't squash for a leap" % NAMES[who])
+	body.head = null
+	model.pose(body, STEP)
+	if model._inner.visible:
+		problems.append("%s: the loose head stays after its time" % NAMES[who])
+	model.pose(Fighter.new(who, 0, arena.spawns[who], arena), STEP)
+	if not model._inner.visible or (_flat(model.spot(Physique.HIPS)) - MIDDLE).length() > REACH:
+		problems.append("%s doesn't come back whole" % NAMES[who])
+	Model.fallen.clear()
+	model.free()
 
 
 func _flat(spot: Vector3) -> Vector2:

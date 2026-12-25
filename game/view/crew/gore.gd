@@ -385,9 +385,11 @@ func _style(left: Model.Remains) -> Wreck.Style:
 		Powers.Family.SPIN: return Wreck.Style.HALVED if roll < 0.7 else Wreck.Style.BURST
 		Powers.Family.BUZZ: return Wreck.Style.HEADLESS if roll < 0.75 else Wreck.Style.BURST
 		Powers.Family.COMET, Powers.Family.LAG: return Wreck.Style.BURST
-	if roll < 0.3:
+	# With the head off and hopping about already, the body usually runs on without it.
+	var luck := 0.6 if left.headless else 0.3
+	if roll < luck:
 		return Wreck.Style.HEADLESS
-	return Wreck.Style.HALVED if roll < 0.5 else Wreck.Style.BURST
+	return Wreck.Style.HALVED if roll < luck + 0.2 else Wreck.Style.BURST
 
 
 # A wound opens. "shot" is the way it was hit, and a share of 1 is a whole body's worth.
