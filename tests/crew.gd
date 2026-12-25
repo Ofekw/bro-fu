@@ -38,6 +38,8 @@ const ACTS := {
 const NAMES := ["P1", "P2", "P3", "P4"]
 
 
+# What anybody can do with a fist drawn back.
+const WOUND := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH]
 func _initialize() -> void:
 	var problems := PackedStringArray()
 	var sits := []
@@ -68,13 +70,17 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 	var total := Vector2.ZERO
 	var moments := 0
 	var line := ""
-	for act: Act in ACTS:
+	for step: int in ACTS.size() + WOUND.size():
+		var wound := step >= ACTS.size()
+		var act: Act = WOUND[step - ACTS.size()] if wound else ACTS.keys()[step]
+		var title: String = Act.keys()[act] + (" with a fist drawn back" if wound else "")
 		var worst := 0.0
 		var where := ""
 		for angle: int in range(0, 360, 30):
 			for way: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
 				model.pace = ACTS[act][0] * Vector2(way, 1)
+		model.windup = float(wound)
 				model.wall = way
 				model.figure.thud = 1.0
 				for tick: int in 12:
@@ -84,7 +90,7 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 					var hips := _flat(model.spot(Physique.HIPS)) - MIDDLE
 					var chest := _flat(model.spot(Physique.CHEST, Vector3(0, 0.09, 0))) - MIDDLE
 					if not (hips.is_finite() and chest.is_finite()):
-						problems.append("%s breaks up in %s" % [NAMES[who], Act.keys()[act]])
+						problems.append("%s breaks up in %s" % [NAMES[who], title])
 						model.free()
 						return Vector2.ZERO
 					var far := maxf(hips.length(), chest.length())
@@ -94,9 +100,9 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 							hips, chest, angle, "right" if way > 0 else "left", tick]
 					total += Vector2(absf(hips.x + chest.x), hips.y + chest.y) * 0.5
 					moments += 1
-		line += "%s %.2f  " % [Act.keys()[act].to_lower(), worst]
+		line += "%s %.2f  " % [title.to_lower(), worst]
 		if worst > REACH:
-			problems.append("%s leaves the hitbox in %s: %s" % [NAMES[who], Act.keys()[act], where])
+			problems.append("%s leaves the hitbox in %s: %s" % [NAMES[who], title, where])
 	model.free()
 	var sits := total / moments
 	print("%s sits %.2f to the side and %.2f above the middle. Farthest, of %.2f allowed: %s" % [NAMES[who], sits.x, sits.y, REACH, line])

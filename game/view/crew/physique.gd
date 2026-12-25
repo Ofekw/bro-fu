@@ -178,7 +178,7 @@ var guard := 0.0
 var barrel := Vector3(0, 0.06, 0)
 # The hand that punches, how far the chest winds up with it and what colour its glove is.
 var puncher := HAND
-var coil := 0.8
+var coil := 1.25
 var mitt: Array = [Color.WHITE, Color.WHITE, Color.WHITE]
 # Ground covered by one full stride of both legs.
 var gait := 2.8
@@ -358,13 +358,13 @@ func _ease(dial: int, to: Vector3, pole: Vector3, by: float) -> void:
 		dials[dial + 3 + i] = lerpf(dials[dial + 3 + i], pole[i], by)
 
 
-# Draws the fist back, high behind the head and nearer the camera than anything else he's wearing,
-# while the other hand points out who it's for. Goes over whatever the body is doing. With a wall
-# behind, it goes up over the head.
+# Draws the fist back as far behind him as it goes, nearer the camera than anything he's wearing,
+# while the other shoulder and hand point out who it's for. Goes over whatever the body is doing.
+# With a wall behind, it goes up over the head.
 func cock(by: float, strain: float, walled: bool) -> void:
 	var side := trigger if puncher == HAND else -trigger
 	var shake := 0.05 * strain * sin(clock * 55.0)
-	var held := swing(-3.5 + shake, 0.3, 0.35) if walled else swing(-2.45 + shake, -0.15, 0.35)
+	var held := swing(-3.5 + shake, 0.3, 0.35) if walled else swing(-1.95 + shake, -0.10, 0.35)
 	if not walled:
 		held = [inside(held[0]), inside(held[1])]
 	_ease(GUN_X if puncher == HAND else OFF_X, held[0], held[1], by)
@@ -375,6 +375,7 @@ func cock(by: float, strain: float, walled: bool) -> void:
 	dials[TWIST] += coil * side * by
 	dials[BEND] -= 0.5 * by
 	dials[HIP_X] -= 0.05 * by
+	dials[HIP_Y] -= 0.05 * by
 
 
 # Throws the whole body out behind its fist: posed punching straight up, then tipped over about the

@@ -428,12 +428,13 @@ func tuck() -> void:
 
 
 func boots() -> void:
-	# Straight as a stake with his arms out. Ta-da.
+	# Heels first with his arms out. Ta-da.
 	var shake := sin(clock * 38.0) * 0.012
 	hips(0, 0.64, 0, 0.5)
-	dials[TOES] = 1.2
-	near_foot(-0.02 + shake, -0.09, 0.035, 0.1)
-	far_foot(0.04 - shake, -0.09, -0.035, 0.1)
+	dials[TOES] = 0.7
+	dials[SPLAY] = 0.3
+	near_foot(-0.16 + shake, -0.11, 0.05, -0.2)
+	far_foot(0.18 - shake, -0.04, -0.05, -0.2)
 	torso(0, 0.5)
 	head(0.30, 0.6)
 	swing_gun(2.2, 0.15, 0.6)

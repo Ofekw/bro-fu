@@ -446,8 +446,10 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	_shot_time += dt
 	_throw_time += dt
 	var punching := act == Act.LUNGE
-	_raised = 0.0 if punching else maxf(1.0 - pow(1.0 - windup, 3.0), _raised - dt * 10.0)
-	_balled = 1.0 if punching else maxf(windup, _balled - dt / FOLLOW)
+	# Nearly all the way back within a few ticks. It's the only warning anybody gets.
+	var back := 1.0 - pow(1.0 - windup, 5.0)
+	_raised = 0.0 if punching else maxf(back, _raised - dt * 10.0)
+	_balled = 1.0 if punching else maxf(back, _balled - dt / FOLLOW)
 	_soled = 1.0 if act == Act.BOOTS else minf(1.0, _soled + dt * 5.0) if act == Act.TUCK else maxf(0.0, _soled - dt * 8.0)
 	_follow = FOLLOW if punching else maxf(0.0, _follow - dt) if act in CALM else 0.0
 	if punching:
@@ -627,6 +629,8 @@ func _wield(stage: Transform3D) -> void:
 		from = (near + far) * 0.5
 		way = Vector2(0, -_down)
 		spread = maxf(1.0, (absf((stage.basis * (near - far)).x) * 0.5 + _sole) / 0.24)
+	# Behind the body, or one of them would cross somebody's face.
+	from += back * Vector3(0, 0, -0.5)
 	var along := (back * Vector3(-way.x, -way.y, 0)).normalized()
 	var side := (back * Vector3(-way.y, way.x, 0)).normalized()
 	var long := clampf(figure.since / 0.07, 0.1, 1.0) if _act in [Act.LUNGE, Act.BOOTS] else 1.0

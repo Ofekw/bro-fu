@@ -519,13 +519,14 @@ func tuck() -> void:
 
 
 func boots() -> void:
-	# A dart: soles together, palms together, crest and fins wide open.
+	# A dart: heels first, palms together, crest and fins wide open.
 	var shake := sin(clock * 38.0) * 0.012
 	dials[TWIRL] = 0.35
 	hips(0, 0.62, 0)
-	dials[TOES] = 1.2
-	near_foot(shake, -0.09, 0.030, 0.2)
-	far_foot(0.04 - shake, -0.09, -0.030, 0.2)
+	dials[TOES] = 0.7
+	dials[SPLAY] = 0.3
+	near_foot(-0.15 + shake, -0.11, 0.05, -0.2)
+	far_foot(0.19 - shake, -0.04, -0.05, -0.2)
 	torso(0, 0.2)
 	head(0.30, 0.35)
 	gun(Vector3(0.02, 0.43, 0.06), Vector3(0, 0, -1))

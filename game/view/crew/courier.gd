@@ -409,9 +409,10 @@ func boots() -> void:
 	var shake := sin(clock * 38.0) * 0.012
 	_slung = Vector3(-0.22, 0.52, 0.13)
 	hips(-0.04, 0.62, 0.05)
-	dials[TOES] = 1.2
-	near_foot(0.02 + shake, -0.09, 0.05, 0.0)
-	far_foot(0.09 - shake, -0.09, -0.05, 0.0)
+	dials[TOES] = 0.7
+	dials[SPLAY] = 0.3
+	near_foot(-0.13 + shake, -0.11, 0.06, -0.2)
+	far_foot(0.21 - shake, -0.04, -0.05, -0.2)
 	torso(0.40, 0.45)
 	head(0.50, 0.45)
 	swing_gun(2.5, 0.25, 0.35)
