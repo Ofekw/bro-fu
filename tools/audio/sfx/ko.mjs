@@ -3,8 +3,8 @@
 //
 // The blow and the burst are separate clips. The game plays one of each, so 4 and 6 of them make 24
 // kills, and it can send the burst to one side while the bass stays in the middle.
-import { add, blank, drive, filter, place, ring, rise, shape, tilt } from "../dsp.mjs";
-import { crack, gurgle, mush, slap, snaps, splat, spray, squelch, thump } from "../parts.mjs";
+import { add, blank, bubble, drive, filter, place, ring, rise, shape, tilt } from "../dsp.mjs";
+import { clunk, crack, gurgle, mush, slap, snaps, splat, spray, squelch, thump } from "../parts.mjs";
 
 const BLOW = { floor: 53, drop: 153, sag: 24, hold: 0.035, tau: 0.058, push: 2.1, knock: 0.037 };
 const BLOWS = [
@@ -78,7 +78,7 @@ function burst(random, take) {
   return out.map(side => drive(tilt(filter(side, "high", 130), "highshelf", 3000, take.shine ?? 5), 2.15, 0.2));
 }
 
-/** A piece of someone hits the ground. */
+/** A piece of someone hits the ground hard. */
 function chunk(random, i) {
   const out = blank(0.34);
   add(out, thump(0.2, { floor: 74 + i * 9, drop: 120, sag: 30, hold: 0.008, tau: 0.032, push: 1.8, lean: 0.4 }), 0, 0.5);
@@ -88,8 +88,33 @@ function chunk(random, i) {
   return [out];
 }
 
+/** One that only drops: a wet little smack, and what was still in it. */
+function scrap(random, i) {
+  const out = blank(0.16);
+  add(out, slap(random, { low: 520 + 70 * i, high: 5600, tau: 0.005 }), 0, 0.55);
+  add(out, splat(random, { seconds: 0.1, bright: 2500 + 260 * i, dull: 820, close: 0.018, gap: 0.009, tau: 0.026 }), 0.001, 1);
+  for (const at of [0.03, 0.066]) add(out, bubble(random.between(1.7, 3.6), 0.25), at + random.between(-0.008, 0.008), 0.75);
+  return [drive(out, 2.2, 0.15)];
+}
+
+/** A head knocks like a coconut, and then its jaw claps shut. */
+function head(random, i) {
+  const out = blank(0.24), hz = 420 * [1, 1.13, 0.9][i];
+  const bone = (hz, long) => ring(0.16, [[1, 0.026, 1], [1.71, 0.019, 0.85, 1], [2.66, 0.012, 0.6, 2], [4.2, 0.006, 0.4, 3]]
+    .map(([step, tau, ...rest]) => [hz * step, tau * long, ...rest]));
+  add(out, thump(0.14, { floor: 88, drop: 130, sag: 24, hold: 0.006, tau: 0.026, push: 1.8, lean: 0.4 }), 0, 0.35);
+  add(out, slap(random, { low: 380, high: 4600, tau: 0.007 }), 0, 0.35);
+  add(out, splat(random, { seconds: 0.13, bright: 2300, dull: 560, close: 0.028, gap: 0.012, tau: 0.034 }), 0.006, 0.25);
+  add(out, bone(hz, 1), 0, 1.2);
+  add(out, bone(hz * 1.9, 0.6), 0.06, 1);
+  add(out, clunk(random, 2600 + 300 * i, { tau: 0.006, bright: 0.7 }), 0.06, 0.6);
+  return [out];
+}
+
 export default [
   ...BLOWS.map((take, i) => ({ name: `ko_blow_${i + 1}`, make: random => blow(random, take), dull: true })),
   ...BURSTS.map((take, i) => ({ name: `ko_burst_${i + 1}`, make: random => burst(random, take) })),
   ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_chunk_${i + 1}`, make: random => chunk(random, i), dull: true })),
+  ...[0, 1, 2, 3, 4].map(i => ({ name: `ko_scrap_${i + 1}`, make: random => scrap(random, i), dull: true })),
+  ...[0, 1, 2].map(i => ({ name: `ko_head_${i + 1}`, make: random => head(random, i), dull: true })),
 ];

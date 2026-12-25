@@ -5,6 +5,7 @@ extends SceneTree
 
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
+const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Music = preload("res://game/audio/music.gd")
 const Podium = preload("res://game/ui/podium.gd")
@@ -38,6 +39,7 @@ func _run() -> void:
 	OS.add_logger(errors)
 	_clips()
 	_crowds()
+	_landings()
 	_warnings()
 	_rocks()
 	_dives()
@@ -140,6 +142,45 @@ func _crowds() -> void:
 		sound.free()
 	if levels.size() != 2 or not is_equal_approx(levels[0] - levels[1], Sound.MAKE_ROOM[&"fist"]):
 		_fail("A stomp doesn't make room for a punch, it plays at %s" % [levels])
+
+
+# A piece of someone that lands hard splats, one that only drops smacks and a head knocks. Right after the blow only a
+# head is heard, and pieces that land together are one sound.
+func _landings() -> void:
+	const AT := Vector2(640, 400)
+	for landing: Array in [
+		[0, 900.0, true, []], [4, 900.0, false, []], [4, 300.0, true, ["ko_head"]],
+		[20, 900.0, false, ["ko_chunk"]], [20, 300.0, false, ["ko_scrap"]],
+	]:
+		var sound := _sound()
+		sound.event(&"ko", 0, 1, AT, 0)
+		for i: int in landing[0]:
+			sound.tick(STEP, null)
+		for head: bool in [landing[2], false]:
+			sound.slap(AT, landing[1], head)
+		var heard := _heard(sound, &"chunk")
+		if heard != landing[3]:
+			_fail("What lands %d ticks after a knockout sounds like %s, not %s" % [landing[0], heard, landing[3]])
+		sound.free()
+	# The 2D view only marks what has bounced.
+	var sound := _sound()
+	sound.debris = Debris.new()
+	sound.debris.burst(AT, 1, Vector2.RIGHT)
+	sound.event(&"ko", 0, 1, AT, 0)
+	for i: int in 20:
+		sound.tick(STEP, null)
+	for bit: Debris.Bit in sound.debris.bits:
+		bit.bounced = true
+	sound.tick(STEP, null)
+	if _heard(sound, &"chunk") != ["ko_head"]:
+		_fail("A head and four limbs that land together in 2D sound like %s" % [_heard(sound, &"chunk")])
+	sound.free()
+
+
+# The cues playing in a group.
+func _heard(sound: Sound, group: StringName) -> Array:
+	return sound.get(&"_groups")[group].filter(func(voice: AudioStreamPlayer2D) -> bool: return voice.playing).map(
+		func(voice: AudioStreamPlayer2D) -> String: return voice.stream.resource_path.get_file().rsplit("_", true, 1)[0])
 
 
 # While the spikes or another world are on their way, what's playing, what starts and the music all step back

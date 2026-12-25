@@ -18,7 +18,10 @@ const CENTRE := Vector2(640, 360)
 const MIX := {
 	&"ko_blow": [&"kill", -5.0, 0.03],
 	&"ko_burst": [&"kill", -2.0, 0.05],
+	# Pieces of them coming down: a fast one, a slow one and a head.
 	&"ko_chunk": [&"chunk", -9.0, 0.12],
+	&"ko_scrap": [&"chunk", -9.0, 0.12],
+	&"ko_head": [&"chunk", -5.0, 0.06],
 	# How they died, named after Powers.Family, or after Series.how when it wasn't a shot.
 	&"how": [&"how", -9.0, 0.0],
 	&"how_rock": [&"how", -7.0, 0.0],
@@ -172,6 +175,11 @@ const CALL_DB := 4.0
 # What people do all the time steps back this far when someone dies, so a busy fight can't hide it.
 const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move"]
 const STEP_BACK_DB := -6.0
+# How long after the blow the first piece may be heard landing, how long after one the next may, and how fast it has to
+# be, in pixels a second, to splat. A head is always heard.
+const PIECE_WAIT := 0.11
+const PIECE_GAP := 0.08
+const PIECE_SPLAT := 480.0
 # It steps back a little, and so does the music, while something is about to happen to the whole arena: until the
 # spikes are out, or the world has changed.
 const HUSH := 1.3
@@ -745,6 +753,7 @@ func _kill() -> void:
 		play(&"ko_burst", _spot(at), room - 2.0 * crowd)
 	_music.dip()
 	_kills.clear()
+	_landed = PIECE_WAIT
 	if debris:
 		for bit: Debris.Bit in debris.bits:
 			if bit.kind in PARTS and not bit.bounced and bit not in _flying:
@@ -756,19 +765,20 @@ func _land(dt: float) -> void:
 	_landed -= dt
 	for i: int in range(_flying.size() - 1, -1, -1):
 		var bit := _flying[i]
-		if bit.bounced and _landed <= 0:
-			_landed = 0.05
-			var weight := clampf(absf(bit.velocity.y) / 330.0, 0.25, 1.0)
-			play(&"ko_chunk", _spot(bit.pos), linear_to_db(weight), 0.86 if bit.kind == Debris.Kind.HELMET else 1.0)
+		if bit.bounced:
+			slap(bit.pos, absf(bit.velocity.y) / 0.39, bit.kind == Debris.Kind.HELMET) # What the bounce left of it.
 		if bit.bounced or bit.life <= 0:
 			_flying.remove_at(i)
 
 
-# The same for a body that came apart in 3D.
+# How hard is how fast it came down, in pixels a second. The 3D view calls this itself.
 func slap(at: Vector2, hard: float, head: bool) -> void:
-	if _landed <= 0:
-		_landed = 0.05
-		play(&"ko_chunk", _spot(at), linear_to_db(clampf(hard / 850.0, 0.25, 1.0)), 0.86 if head else 1.0)
+	if _kills or _landed > 0 and not head:
+		return
+	_landed = PIECE_GAP
+	var soft := hard < PIECE_SPLAT and not head
+	var weight := hard / (PIECE_SPLAT if soft else 850.0)
+	play(&"ko_head" if head else &"ko_scrap" if soft else &"ko_chunk", _spot(at), linear_to_db(clampf(weight, 0.5, 1.0)))
 
 
 func tick(dt: float, series: Series, paused := false) -> void:
