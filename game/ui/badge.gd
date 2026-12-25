@@ -1,0 +1,68 @@
+extends RefCounted
+## Each player's mark: their number on a cut stone. Every stone has its own outline, so
+## nobody has to tell players apart by color alone. Their shots are slivers of that stone.
+
+const Icon = preload("res://game/ui/icons.gd")
+const Look = preload("res://game/view/look.gd")
+const Pen = preload("res://game/ui/pen.gd")
+const Type = preload("res://game/ui/type.gd")
+
+# One outline per player, clockwise on screen and about one unit from the middle.
+const CUTS := [
+	[Vector2(-0.74, -0.94), Vector2(1.12, -0.94), Vector2(0.74, 0.94), Vector2(-1.12, 0.94)],
+	[Vector2(-0.42, -1.02), Vector2(0.42, -1.02), Vector2(1.02, -0.42), Vector2(1.02, 0.42),
+		Vector2(0.42, 1.02), Vector2(-0.42, 1.02), Vector2(-1.02, 0.42), Vector2(-1.02, -0.42)],
+	[Vector2(-0.60, -0.98), Vector2(0.60, -0.98), Vector2(1.26, 0), Vector2(0.60, 0.98), Vector2(-0.60, 0.98), Vector2(-1.26, 0)],
+	[Vector2(-1.02, -0.94), Vector2(1.02, -0.94), Vector2(1.02, 0.20), Vector2(0, 1.16), Vector2(-1.02, 0.20)],
+]
+# The same four outlines, slim enough to stand nine in a row.
+const SHARDS := [
+	[Vector2(-0.22, -1.0), Vector2(0.66, -1.0), Vector2(0.22, 1.0), Vector2(-0.66, 1.0)],
+	[Vector2(-0.20, -1.0), Vector2(0.20, -1.0), Vector2(0.46, -0.6), Vector2(0.46, 0.6),
+		Vector2(0.20, 1.0), Vector2(-0.20, 1.0), Vector2(-0.46, 0.6), Vector2(-0.46, -0.6)],
+	[Vector2(0, -1.1), Vector2(0.48, -0.5), Vector2(0.48, 0.5), Vector2(0, 1.1), Vector2(-0.48, 0.5), Vector2(-0.48, -0.5)],
+	[Vector2(-0.48, -0.95), Vector2(0.48, -0.95), Vector2(0.48, 0.3), Vector2(0, 1.15), Vector2(-0.48, 0.3)],
+]
+
+
+static func ring(id: int, at: Vector2, size: float) -> PackedVector2Array:
+	return Transform2D(0, Vector2(size, size), 0, at) * PackedVector2Array(CUTS[id])
+
+
+static func shard(id: int, at: Vector2, size: float) -> PackedVector2Array:
+	return Transform2D(0, Vector2(size, size), 0, at) * PackedVector2Array(SHARDS[id])
+
+
+static func draw(on: CanvasItem, id: int, at: Vector2, size: float) -> void:
+	var sheet := Pen.Sheet.new(on)
+	put(sheet, id, at, size)
+	sheet.draw(on)
+
+
+# "size" is half the height.
+static func put(sheet: Pen.Sheet, id: int, at: Vector2, size: float) -> void:
+	var tones: Array = Look.CREW[id]
+	var stone := ring(id, at, size)
+	sheet.fill(stone, [Look.INK], size * 0.18)
+	sheet.gem(stone, tones[0], tones[1])
+	# The fourth stone is widest near its top.
+	var middle := at.y - (size * 0.10 if id == 3 else 0.0)
+	var tall := size * 1.12
+	sheet.type(str(id + 1), Vector2(at.x, middle - tall * 0.5), tall, Look.INK, Type.MID)
+
+
+# The mark of a player who is out. "back" fills it up again from 0 to 1 as they return.
+static func put_out(sheet: Pen.Sheet, id: int, at: Vector2, size: float, back := 0.0) -> void:
+	var tones: Array = Look.CREW[id]
+	var stone := ring(id, at, size)
+	sheet.fill(stone, [Look.INK], size * 0.18)
+	if back > 0.0:
+		var level := at.y + size * lerpf(1.2, -1.1, back)
+		var pool := PackedVector2Array([Vector2(at.x - size * 2, level), Vector2(at.x + size * 2, level),
+			Vector2(at.x + size * 2, at.y + size * 2), Vector2(at.x - size * 2, at.y + size * 2)])
+		for part: PackedVector2Array in Geometry2D.intersect_polygons(stone, pool):
+			if Geometry2D.is_polygon_clockwise(part):
+				part.reverse()
+			sheet.fill(part, [tones[2]])
+	sheet.frame(stone, tones[1], size * 0.13)
+	sheet.type(Icon.CROSS, at - Vector2(0, size * 0.46), size * 0.92, tones[0], Type.MID)

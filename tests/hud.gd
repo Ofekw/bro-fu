@@ -40,6 +40,7 @@ func _run() -> void:
 	await _post_trade()
 	await _seam_contact()
 	_title_buttons()
+	_shot_rows()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -298,16 +299,75 @@ func _seam_contact() -> void:
 				_fail("A wrapped KO must show once at x=%d, even if physics stops (frame %d)" % [x, presentation])
 
 
+func _fresh_3d() -> void:
+	game.free()
+	game = preload("res://game/main.tscn").instantiate()
+	game.settings_path = ""
+	game.controls_path = _controls_file("")
+	game.stage_3d = true
+	root.add_child(game)
+	game.set_physics_process(false)
+
+
+# In 3D, shots left hang over each fighter. A carrier has the gold's sign there instead.
+func _shot_rows() -> void:
+	_fresh_3d()
+	game.rules.mode = Series.Mode.PAY
+	game.rules.dynamic_camera = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(69)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = true
+	var screen := Rect2(0, 0, 1280, 720)
+	var row := func(id: int) -> Rect2:
+		var mark := marks._marks[id]
+		return Rect2(mark.at - mark.half, mark.half * 2.0)
+	for loaded: bool in [false, true]:
+		bout.job.carrier = bout.fighters[0] if loaded else null
+		for flipped: bool in [false, true]:
+			bout.arena.world = Main.Rules.World.FLIP if flipped else Main.Rules.World.NORMAL
+			for spot: Vector2 in [Vector2(640, 90), Vector2(640, 718), Vector2(1, 400), Vector2(1279, 400)]:
+				# P2 stands almost on top of P1, wherever P1 is.
+				for id: int in 2:
+					bout.fighters[id].down = bout.arena.down
+					bout.fighters[id].pos = spot + Vector2(id, 0)
+				marks.tick(1.0)
+				var where := "at %s, upside down: %s, P1 carrying: %s" % [spot, flipped, loaded]
+				for id: int in 2:
+					if not screen.encloses(row.call(id)):
+						_fail("P%d's shots must stay on screen (%s)" % [id + 1, where])
+				if row.call(0).intersects(row.call(1)):
+					_fail("P1's and P2's shots must not cover each other (%s)" % where)
+	bout.arena.world = Main.Rules.World.NORMAL
+	bout.job.carrier = null
+	marks.still = false
+	for step: int in 121:
+		for id: int in 2:
+			bout.fighters[id].down = 1
+			bout.fighters[id].pos = Vector2(520 + 2 * (120 - step if id else step), 400 - 6 * id)
+		marks.tick(1.0 / 60.0)
+		if row.call(0).intersects(row.call(1)):
+			_fail("P1's and P2's shots must stay apart while they run through each other (step %d)" % step)
+			break
+	marks.still = true
+	bout.fighters[0].pos = Vector2(300, 400)
+	marks.tick(1.0)
+	var clear := marks._marks[0].faded
+	var through := bout.arena.view.affine_inverse() * marks._marks[0].at
+	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], through, Vector2.RIGHT))
+	marks.tick(1.0)
+	if clear < 1.0 or marks._marks[0].faded > 0.5:
+		_fail("Shots left must fade while a round flies through them")
+
+
 # The 3D title draws its own buttons, so each needs a click of its own.
 func _title_buttons() -> void:
 	for key: Key in [KEY_ENTER, KEY_SPACE, KEY_O, KEY_H]:
-		game.free()
-		game = preload("res://game/main.tscn").instantiate()
-		game.settings_path = ""
-		game.controls_path = _controls_file("")
-		game.stage_3d = true
-		root.add_child(game)
-		game.set_physics_process(false)
+		_fresh_3d()
 		_click(Main.Ui.TITLE[key].get_center())
 		var reached := {
 			KEY_ENTER: game.page == Controls.Page.MODE, KEY_SPACE: game.series != null,

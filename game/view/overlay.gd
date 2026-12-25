@@ -11,6 +11,19 @@ func _ready() -> void:
 	city.visible = false
 
 
+# The HUD draws these three in front of the fighters: sights, numbers with shots left, and signs.
+func _reticle(_body: Fighter) -> void:
+	pass
+
+
+func _tethers(_signs: Array[Rect2]) -> Array[Tag]:
+	return []
+
+
+func _sign(_signs: Array[Rect2], _at: Vector2, _rise: float, _upcoming := false) -> void:
+	pass
+
+
 func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoom := 2,
 		flash := false, aim := Vector2.RIGHT, actor: WorkerBody = null, clock := 0.0,
 		continuation := false, ready := false) -> void:

@@ -163,10 +163,14 @@ func _draw() -> void:
 		_desk()
 	elif not series:
 		_setup()
-	if series and not paused and not notice.is_empty():
-		var w := notice.length() * 12 + 34
-		plate(640 - w * 0.5, 92, w, 36, GOLD)
-		text(notice, 640, 103, 2, INK, MID)
+	if series and not paused and notice:
+		_notice()
+
+
+func _notice() -> void:
+	var w := notice.length() * 12 + 34
+	plate(640 - w * 0.5, 92, w, 36, GOLD)
+	text(notice, 640, 103, 2, INK, MID)
 
 
 func _machine(top: int) -> void:

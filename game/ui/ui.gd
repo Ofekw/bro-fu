@@ -1,9 +1,11 @@
 extends "res://game/hud.gd"
-## The interface over the 3D view. The title is new. Every other page still draws the old way.
+## The interface over the 3D view. The title and the match are new. The other pages still draw the old way.
 
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
+const MatchHud = preload("res://game/ui/match_hud.gd")
 const Menu = preload("res://game/ui/menu.gd")
+const Pen = preload("res://game/ui/pen.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Title = preload("res://game/ui/title.gd")
 const Type = preload("res://game/ui/type.gd")
@@ -19,7 +21,14 @@ const CAPS := 660.0
 
 var stage: Stage
 var _title_scene: Title
+var _match := MatchHud.new()
 var _on_pad := false
+
+
+func _init() -> void:
+	# The pause page covers the score.
+	_match.show_behind_parent = true
+	add_child(_match)
 
 
 # Which of the title's buttons is at a point, as the key that presses it.
@@ -40,6 +49,9 @@ func _input(event: InputEvent) -> void:
 
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
 	super(dt, inputs, game, rules, frozen, message)
+	_match.refresh(dt, game, frozen, options.still)
+	if guide or settings:
+		_match.visible = false
 	var showing := page == Page.TITLE and not game
 	if showing and not _title_scene:
 		_title_scene = Title.new()
@@ -54,6 +66,24 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 			pull = (controls.pointer / (Stage.SCREEN * 0.5) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
 		_title_scene.tick(dt, settings.draft.still if settings else options.still, pull)
 		_title_scene.frame(stage.camera)
+
+
+# The match has its own layers for these.
+func _scoreboard() -> void:
+	pass
+
+
+func _callouts() -> void:
+	if series.phase == Series.Phase.DONE:
+		_shift_over()
+
+
+func _notice() -> void:
+	var box := Vector2(Type.width(notice, 15) + 40, 30)
+	var at := Vector2(640, 684)
+	Pen.fill(self, Pen.bar(at, box), [Look.INK], 2.0)
+	Pen.fill(self, Pen.bar(at, box), [Look.BUTTER])
+	Type.draw(self, notice, at - Vector2(0, 7.5), 15, Look.INK, Type.MID)
 
 
 func _setup() -> void:

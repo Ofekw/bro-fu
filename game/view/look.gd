@@ -60,6 +60,8 @@ const TEAM := [
 	[Color("8ef7ff"), Color("16c3ee"), Color("0a5fc4")],
 	[Color("ffc24a"), Color("ff7a1a"), Color("b0208a")],
 ]
+# Light, main and shade of the lump everyone chases in Gold Rush.
+const GOLD := [Color("fff6b0"), Color("ffc21c"), Color("e8720c")]
 # One per power family, in the order of Powers.Family.
 const POWER := [
 	Color("ff5cf0"), Color("ffd21f"), Color("c93bff"), Color("ff5a1f"), Color("12d7ff"),
