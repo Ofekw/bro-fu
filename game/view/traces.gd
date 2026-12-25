@@ -385,25 +385,23 @@ func _warn() -> void:
 			# A dive after the last knockout can't hit anyone.
 			if _series.phase == Series.Phase.PLAY:
 				_warn_below(body)
-		elif body.windup > 0.0 or body.lunge > 0.0:
+		elif body.windup > 0.0:
 			_warn_ahead(body)
 
 
 # A fist at the end of a line, as far as the punch will get, or up to the first rock. The line fills up on the way
-# there. Once the punch is on its way, its end stays where it was.
+# there. Then the fist itself takes over.
 func _warn_ahead(body: Fighter) -> void:
-	var off := body.lunge > 0.0
-	var way := body.swing if off else body.punch_way()
+	var way := body.punch_way()
 	var from := body.center()
-	var reach := PUNCH.y - ((Fighter.LUNGE_TIME - body.lunge) * Fighter.LUNGE_SPEED if off else 0.0)
-	reach *= minf(1.0, _arena.ground.sweep(from, way * reach, Vector2.ZERO).x)
+	var reach := PUNCH.y * minf(1.0, _arena.ground.sweep(from, way * PUNCH.y, Vector2.ZERO).x)
 	if reach < PUNCH.x + THICK:
 		return
 	var tint := Color(_color(body.id), 0)
 	var form := Basis(Vector3.BACK, atan2(-way.x, -way.y)) * Basis.from_scale(Vector3.ONE * _shrink(FRONT))
 	# A bar sticks out half its width past both its ends.
 	var line := Vector2(PUNCH.x + THICK * 0.5, reach - FIST)
-	var full := lerpf(line.x, line.y, 1.0 if off else body.windup)
+	var full := lerpf(line.x, line.y, body.windup)
 	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way * reach).grow(20)):
 		var start := from + shift
 		if line.y > line.x:

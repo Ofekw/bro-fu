@@ -28,6 +28,8 @@ var soil: Callable
 var _dark := false
 # How far from its real place each new shot starts out.
 var _leads: Dictionary[Cast.Pulse, Vector2] = {}
+# Whose punch or dive only began once the round was decided, by fighter id.
+var _idle: Dictionary[int, bool] = {}
 
 
 func _init() -> void:
@@ -38,6 +40,13 @@ func _ready() -> void:
 	super()
 	city.visible = false
 	rock.visible = not solid
+
+
+func tick(dt: float, quiet := false) -> void:
+	super(dt, quiet)
+	for body: Fighter in series.fighters if series else []:
+		if body.lunge <= 0 and not body.diving:
+			_idle[body.id] = series.phase != Series.Phase.PLAY
 
 
 # The map fills the screen, and the scores lie over it.
@@ -134,6 +143,22 @@ func _boulder(piece: Arena.Boulder) -> void:
 
 func _soil() -> Callable:
 	return soil if solid else super()
+
+
+# Once a round is decided nobody can be hurt. The blow that did it still burns to its end.
+func harmless(body: Fighter) -> bool:
+	return _idle.get(body.id, false)
+
+
+# The middle of the fist or the boots that can hit someone right now, or INF. The models burn white for just as
+# long, and light up whatever is around them.
+func strike(body: Fighter) -> Vector2:
+	if body.hp > 0 and not harmless(body):
+		if body.lunge > 0:
+			return body.center() + body.swing * (Fighter.FIST_REACH - 10)
+		if body.diving and body.hang <= 0:
+			return body.pos - Vector2(0, 5 * body.down)
+	return Vector2.INF
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:

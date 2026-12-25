@@ -1085,7 +1085,7 @@ func _blows() -> void:
 		for i: int in ticks:
 			blows.tick(1.0 / 60, game.stage.camera.position)
 	var body := bout.fighters[1]
-	body.impact = Vector2.RIGHT
+	body.impact = Vector2.UP
 	for middle: Vector2 in [Vector2(380, 560), Vector2(3, 560)]:
 		body.pos += middle - body.center()
 		var empty := await _with_shot(null)
@@ -1099,14 +1099,24 @@ func _blows() -> void:
 			for place: Rect2i in places:
 				var shown := _changed(empty, image, place)
 				var white := _painted(image, place, Color.WHITE) - _painted(empty, place, Color.WHITE)
-				if shown < 400 or white > 0:
+				if shown < 400 / places.size() or white > 0:
 					_fail("A %s at %s should show, but not in white (%d and %d pixels)" % [blow[0], middle, shown, white])
 			pass_time.call(40)
 			game.stage.overlay.time += 1.0
-	# What catches a shot stays round whoever dashed into it.
+	# Nobody is knocked through the floor.
 	var middle := Vector2(380, 560)
 	body.pos += middle - body.center()
+	body.impact = Vector2.DOWN
 	var before := await _with_shot(null)
+	bout.event.emit(&"ko", 0, 1, middle, 1)
+	pass_time.call(3)
+	var stomped := await _picture()
+	var above := _changed(before, stomped, _around(middle - Vector2(0, 40), Vector2(90, 36)))
+	var below := _changed(before, stomped, _around(middle + Vector2(0, 50), Vector2(90, 36)))
+	if above < 400 or below:
+		_fail("Rays should stand up from someone who was hit from above (%d pixels, %d below them)" % [above, below])
+	pass_time.call(40)
+	# What catches a shot stays round whoever dashed into it.
 	bout.event.emit(&"absorb", 1, 0, middle, 1)
 	body.pos.x += 220
 	pass_time.call(3)
@@ -1127,24 +1137,37 @@ func _blows() -> void:
 			_fail("A shield should show round a fighter only while they have it (%s: %d pixels, %d on them)" % [shielded, shown, covered])
 
 
-# In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone.
+# In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone, and then nobody is in
+# front of them.
 func _fists_and_boots() -> void:
 	_open_air()
-	game.stage.actors.visible = false
 	game.stage.traces.visible = false
 	var bout := game.series
-	var body := bout.fighters[1]
+	var body := bout.fighters[0]
+	# Nearer the eye than anyone.
+	var rival := bout.fighters[-1]
 	body.swing = Vector2.LEFT
 	for boots: bool in [false, true]:
-		var place := _around(body.pos, Vector2(20, 9)) if boots else _around(body.center() - Vector2(38, 0), Vector2(9, 20))
-		for one: Array in [["on its way", false, Series.Phase.PLAY], ["now", true, Series.Phase.PLAY], ["after the round", true, Series.Phase.RESULT]]:
-			bout.phase = one[2]
+		var limb := body.pos - Vector2(0, 5) if boots else body.center() - Vector2(20, 0)
+		var place := _around(limb, Vector2(16, 5) if boots else Vector2(10, 12))
+		rival.pos += limb - rival.center()
+		for one: Array in [["on its way", false, false], ["now", true, false], ["after the round", true, true]]:
+			var strikes: bool = one[1]
+			bout.phase = Series.Phase.RESULT if one[2] else Series.Phase.PLAY
+			body.diving = false
+			body.lunge = 0.0
+			game.stage.tick(1.0 / 60, true)
 			body.diving = boots
-			body.hang = 0.0 if one[1] else Main.Fighter.CURL_TIME
-			body.windup = 0.0 if boots or one[1] else 0.9
-			body.lunge = Main.Fighter.LUNGE_TIME * 0.5 if one[1] and not boots else 0.0
-			var white := _painted(await _with_shot(null), place, Color.WHITE)
-			if (white > 25) != (one[0] == "now"):
+			body.hang = 0.0 if strikes or not boots else Main.Fighter.CURL_TIME
+			body.windup = 0.0 if boots or strikes else 0.9
+			body.lunge = Main.Fighter.LUNGE_TIME * 0.5 if strikes and not boots else 0.0
+			for i: int in 20:
+				game.stage.tick(1.0 / 60, true)
+				# A blow that ends the round still burns to its end.
+				bout.phase = Series.Phase.RESULT
+			# White where the light falls, with a breath of their own color in the shade.
+			var white := _painted(await _with_shot(null), place, Color(1.0, 1.0, 0.92), 40)
+			if (white > 25) != (strikes and not one[2]):
 				_fail("A %s %s shouldn't burn white, or should (%d pixels)" % ["dive" if boots else "punch", one[0], white])
 
 
@@ -1158,6 +1181,7 @@ func _lit_rock() -> void:
 		Stage.rock(arena, Vector2(side.x, 520), Vector2(side.y, 680), Main.Arena.Ground.DIRT)
 	for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.blows, game.stage.shots]:
 		node.visible = false
+	game.hud.visible = false
 	var build := func() -> void:
 		game.stage.tick(0.0, true)
 		game.stage.world._near.tick(Rect2(0, 88, 1280, 608), 200)
@@ -1177,6 +1201,17 @@ func _lit_rock() -> void:
 		var after := _changed(dark, await _with_shot(null), everything)
 		if after:
 			_fail("Rock should go dark again once a shot at x=%d is gone (%d pixels)" % [x, after])
+	var puncher := bout.fighters[0]
+	var home := puncher.pos
+	puncher.pos = Vector2(620, 510)
+	puncher.swing = Vector2.RIGHT
+	var before := await _with_shot(null)
+	for live: bool in [true, false]:
+		puncher.lunge = Main.Fighter.LUNGE_TIME if live else 0.0
+		var glow := _changed(before, await _with_shot(null), edge.call(640.0))
+		if (glow > 100) != live:
+			_fail("A fist should light the rock beside it, but only while it can hit (%s: %d pixels)" % [live, glow])
+	puncher.pos = home
 	bout.event.emit(&"ko", 0, 1, Vector2(640, 440), 1)
 	for reached: bool in [false, true]:
 		game.stage.tick(0.2 if reached else 0.1, true)

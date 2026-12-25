@@ -1,9 +1,11 @@
 extends RefCounted
-## Whatever burns lights up the canyon around it, in the colour of whoever it's about: a shot in flight, the
-## flash as one leaves, a hole that was just blasted, a blow that was caught, and someone going down, whose light
-## runs out through the neon of the rock in a wave. lamps.gdshaderinc does the lighting.
+## Whatever burns lights up the canyon around it, in the colour of whoever it's about: a shot in flight, a fist or
+## a pair of boots that can hit, the flash as a shot leaves, a hole that was just blasted, a blow that was caught,
+## and someone going down, whose light runs out through the neon of the rock in a wave. lamps.gdshaderinc does the
+## lighting.
 
 const Cast = preload("res://game/cast.gd")
+const Fighter = preload("res://game/fighter.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
@@ -13,6 +15,7 @@ const UNIT := 32.0
 const MOST := 24
 # How far each of them reaches, in pixels, and how long those last that don't fly.
 const SHOT := 130.0
+const LIMB := 110.0
 const FLASH := 200.0
 const FLASH_TIME := 0.12
 const CATCH := 170.0
@@ -77,6 +80,10 @@ func tick(flat: Overlay, dt: float, paints: Array[ShaderMaterial]) -> void:
 			# It grows, so the rock beside a fighter isn't lit before their shot has left.
 			lamp.bright = smoothstep(0.0, 0.1, shot.age)
 			lit.append(lamp)
+	for body: Fighter in _series.fighters if _series else []:
+		var limb := flat.strike(body)
+		if limb.is_finite():
+			lit.append(Lamp.new(limb, LIMB, Look.CREW[body.id][0]))
 	if lit.size() > MOST:
 		lit.sort_custom(func(one: Lamp, other: Lamp) -> bool: return one.strength() > other.strength())
 		lit.resize(MOST)

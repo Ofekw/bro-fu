@@ -30,6 +30,12 @@ const THROW := 0.18
 const BEHIND := -0.35
 # How much bigger boots get in a dive.
 const BOOT := 1.45
+# How much bigger a fist gets while it can hit, which makes it as wide as what it hits, and how long it takes to
+# shrink back.
+const SWUNG := 1.8
+const SHRINK := 0.08
+# How hot a fist or a pair of boots gets on its way. Only what can hit someone burns white.
+const WARM := 0.45
 # How long a punch hangs in the air once it's over, and the acts that let it.
 const FOLLOW := 0.20
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
@@ -85,6 +91,8 @@ static var _extras := {}
 
 # Set this from outside: the round's winner celebrates.
 var winner := false
+# And a fist or a pair of boots that can't hurt anyone, because the round was decided before, never burns white.
+var harmless := false
 # Everyone floats while the world turns round them, in a wind, y up and at most 1, that goes the way
 # the rock beside them does. The body follows a little: it faces away as the near side of a Swing goes
 # past, and tips over with a Roll. See whirl().
@@ -145,6 +153,8 @@ var _bare := 0.5
 var _sole := 0.2
 var _balled := 0.0
 var _soled := 0.0
+# How much of its extra size a fist that hits has.
+var _swung := 0.0
 # How far an arm is up for a Bro-Fu, how far down again to point at the other one, and how big the
 # fist is by now.
 var _hailed := 0.0
@@ -375,6 +385,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_raised = 0.0
 		_balled = 0.0
 		_soled = 0.0
+		_swung = 0.0
 		_hailed = 0.0
 		_follow = 0.0
 		_worn = 1.0
@@ -538,7 +549,8 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		# Straight out of pointing at the other one.
 		_hailed = maxf(0.0, _hailed - dt / 0.02)
 		_fist = 1.25 if beam > 0.0 else 1.0
-	_fist = maxf(_fist, _balled)
+	_swung = 1.0 if punching and beam <= 0.0 else maxf(0.0, _swung - dt / SHRINK)
+	_fist = maxf(_fist, _balled * lerpf(1.0, SWUNG, _swung))
 	_soled = 1.0 if act == Act.BOOTS else minf(1.0, _soled + dt * 5.0) if act == Act.TUCK else maxf(0.0, _soled - dt * 8.0)
 	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
 	if punching:
@@ -571,8 +583,10 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	if _soled > 0.0:
 		for foot: int in [Physique.FOOT, Physique.FAR_FOOT]:
 			figure.bones[foot].basis *= Basis.from_scale(Vector3.ONE * lerpf(1.0, BOOT, _soled))
-	# What glows is what hits you.
-	var heat := Vector2(-3.0, _soled * _soled) if _soled > _balled else Vector2(Physique.MITT, maxf(_balled * _balled, _hailed * hum))
+	# What burns white is what hits you, for as long as it can.
+	var fist := 1.0 if punching and not harmless else WARM * _balled * _balled
+	var boots := 1.0 if act == Act.BOOTS and not harmless else WARM * _soled * _soled
+	var heat := Vector2(-3.0, boots) if _soled > _balled else Vector2(Physique.MITT, maxf(fist, _hailed * hum))
 	if not _head:
 		_glow(heat)
 	_wield(stage)
@@ -780,14 +794,15 @@ func _wield(stage: Transform3D) -> void:
 	figure.bones[Physique.STREAK] = Transform3D(Basis(side * wide * spread, along * long, side.cross(along) * wide), from)
 
 
-# The fist, around the hand. This bone and the one of the lines are right-handed on purpose: a
-# mirrored one would show its insides.
+# The fist, around the hand. A bigger one grows backwards, so its knuckles stay where it hits. This bone and the
+# one of the lines are right-handed on purpose: a mirrored one would show its insides.
 func _clench(stage: Transform3D) -> void:
 	var hand := figure.bones[figure.puncher]
 	var up := hand.basis.y.normalized()
 	var across := up.cross(stage.basis.inverse().z).normalized()
 	var size := lerpf(_bare, 1.0, minf(1.0, _fist)) * maxf(1.0, _fist) if _fist > 0.0 else 0.001
-	figure.bones[Physique.MITT] = Transform3D(Basis(across, up, across.cross(up)) * size, hand.origin)
+	var from := hand.origin - up * Physique.KNUCKLES * maxf(0.0, size - 1.0)
+	figure.bones[Physique.MITT] = Transform3D(Basis(across, up, across.cross(up)) * size, from)
 
 
 # Puts on what a hero's power brings. 0 is the plain gun everybody starts with.
@@ -898,6 +913,7 @@ func _lose(head: Head) -> void:
 	_raised = 0.0
 	_balled = 0.0
 	_soled = 0.0
+	_swung = 0.0
 	_hailed = 0.0
 	_follow = 0.0
 	_hot = Vector2(-1, 0)

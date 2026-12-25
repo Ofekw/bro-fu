@@ -16,6 +16,8 @@ const REACH := 112.0
 const APART := 1.0
 # How far in front of the fight the first one stands, so nothing flat cuts into a model's outline.
 const AHEAD := 1.3
+# How much further a fist or a pair of boots comes forward while it can hit: past everyone else and the shots.
+const FORE := 6.0
 
 var series: Series
 var _models: Dictionary[int, FighterModel] = {}
@@ -32,6 +34,7 @@ func show_match(flat: Overlay) -> void:
 	for body: Fighter in series.fighters:
 		_models[body.id] = FighterModel.build(body.id, body.power)
 		_models[body.id].scale = Vector3.ONE * SIZE
+		_models[body.id].paint(&"fore", FORE)
 		add_child(_models[body.id])
 	tick(flat, 1.0 / Engine.physics_ticks_per_second)
 
@@ -55,6 +58,7 @@ func tick(flat: Overlay, dt: float) -> void:
 	for body: Fighter in series.fighters:
 		var model := _models[body.id]
 		model.winner = body.side == victor
+		model.harmless = flat.harmless(body)
 		var pair := series.bro(body.id)
 		# It stands on its feet. The model lowers itself by "settle", but at its own size.
 		var middle := body.center()

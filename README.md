@@ -149,7 +149,7 @@ With suits enabled, each map cycles through three forms from **240** combination
 | Three bars | Stack | Three staggered lanes, slower recovery |
 | Inward arrows around a white dot | Pincer | A second pulse closes in from ahead |
 
-**Keep away from anything white-hot.** That's a shot, a bomb about to go off, or the front of a punch or a dive while it can hit you. If it's only colored, it can't hurt you. Every shot is in its owner's color.
+**Keep away from anything white-hot.** That's a shot, a bomb about to go off, or a fist or a pair of boots while they can hit you. If it's only colored, it can't hurt you. Every shot is in its owner's color.
 
 **Spin Doc** throws a disc that returns to you; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. Brackets mark its next stop. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off the ground. **Orb Boss** circles with you, then flies in the direction you aimed. **Late Fee** throws a clock that passes through everyone and goes off when its hand is back at the top. A dashed ring marks how far the burst will reach, and its line fills in as the hand turns. Fixed cover hides Skip Ad's brackets and Late Fee's rings, but a moving lift can still block a marked shot.
 

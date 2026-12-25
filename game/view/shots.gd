@@ -1,7 +1,7 @@
 extends Node3D
-## Every shot in the air: the round, its trail, the light round it, and a mark where it will land. Fists and
-## boots burn here too, for as long as they can hit.
-## All of that is in front of everyone, so nothing ever covers it. The rest lies behind everyone: the light,
+## Every shot in the air: the round, its trail, the light round it, and a mark where it will land. There's the same
+## light round a fist or a pair of boots that can hit.
+## Shots are in front of everyone, so nothing ever covers them. The rest lies behind everyone: the light,
 ## the marks, and the part of a volley that hasn't left yet.
 
 const Cast = preload("res://game/cast.gd")
@@ -34,10 +34,8 @@ const GLOW := 34.0
 # How long the star at the barrel lasts, and how far behind the shots it lies.
 const FLASH := 0.1
 const FLARE := -20.0
-# How round the front of a punch or a dive is and how thick, and how far below the boots a dive's lies.
-const BLOW := 20.0
-const BLOW_THICK := 0.72
-const HEEL := 5.0
+# How far the light of a fist or a pair of boots reaches.
+const BLOW := 46.0
 # When Late Fee goes off, and how large it is by then.
 const LATE := 0.76
 const LATE_REACH := 71.0
@@ -230,26 +228,13 @@ func _flare(flat: Overlay) -> void:
 			_glows.put(_at(Basis.IDENTITY, GLOW * flash.size * (1.0 - 0.5 * share), at), flash.tint)
 
 
-# The front of every punch and dive, as wide as it hits and as far out.
+# The light round every fist and pair of boots that can hit. They burn themselves (facet.gdshader).
 func _strike(flat: Overlay) -> void:
-	# Once a round is decided they can't hurt anyone.
-	if flat.series.phase != Series.Phase.PLAY:
-		return
 	for body: Fighter in flat.series.fighters:
-		if body.hp <= 0:
-			continue
-		var way := body.swing
-		var tip := body.center() + way * (Fighter.FIST_REACH + Fighter.FIST_WIDTH)
-		if body.diving and body.hang <= 0:
-			way = Vector2(0, body.down)
-			tip = body.pos + way * HEEL
-		elif body.lunge <= 0:
-			continue
-		var tint := Color(Look.CREW[body.id][0], 1.0)
-		var core := Models.WAVE[3] * BLOW_THICK
-		for at: Vector2 in flat._images(tip - way * (BLOW + core), 60):
-			_waves.put(_at(_facing(way), 1.0, at, WAVE - body.id * LANE), tint, Color(BLOW, BLOW_THICK, 0, 0))
-			_glows.put(_at(Basis.IDENTITY, GLOW * 1.2, at + way * BLOW * 0.6), tint)
+		var limb := flat.strike(body)
+		if limb.is_finite():
+			for at: Vector2 in flat._images(limb, 60):
+				_glows.put(_at(Basis.IDENTITY, BLOW, at), Color(Look.CREW[body.id][0], 1.0))
 
 
 # One of a volley that hasn't left yet.

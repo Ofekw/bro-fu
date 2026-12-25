@@ -26,6 +26,9 @@ uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
 uniform float cold = 0.0;
 // Something glowing hot: the bone it's on, -2 for all of them or -3 for both feet, and how hot.
 uniform vec2 heat = vec2(-1.0, 0.0);
+// How much nearer the eye a white-hot fist or boot is drawn, in units, so that nobody stands in front of what can
+// hit them. It stays where it is in the picture.
+uniform float fore = 0.0;
 // The dark line around the silhouette: its colour, its width in pixels on a 720-high screen, and
 // how far behind the feet it stands, which has to be behind the whole body. 0 wide is none.
 uniform vec3 edge_ink = vec3(0.02, 0.02, 0.30);
@@ -97,6 +100,8 @@ void vertex() {
 	} else if (heat.x > -1.5) {
 		hot *= step(abs(UV.x - heat.x), 0.5);
 	}
+	// All of it comes forward, the dark parts too.
+	float nearer = abs(heat.x + 2.0) > 0.5 ? fore * step(0.9, hot) : 0.0;
 	// Whatever shines by itself keeps its own colour.
 	hot *= 1.0 - COLOR.a;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
@@ -119,8 +124,12 @@ void vertex() {
 		float push = tiny * (swell * length(way.xy) + outer * halo) + edging * edge * mix(1.0, line, tiny);
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
 	}
-	if (edging > 0.5 && !folded) {
-		float deep = mix(MODELVIEW_MATRIX[3].z - behind * tall, seen.z - part * tall, tiny * (1.0 - outer));
+	float deep = seen.z;
+	if (edging > 0.5) {
+		deep = mix(MODELVIEW_MATRIX[3].z - behind * tall, seen.z - part * tall, tiny * (1.0 - outer));
+	}
+	deep += nearer;
+	if (deep != seen.z && !folded) {
 		vec4 back = PROJECTION_MATRIX * vec4(0.0, 0.0, deep, 1.0);
 		POSITION.z = back.z / back.w * POSITION.w;
 	}

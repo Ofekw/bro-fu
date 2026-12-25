@@ -1,5 +1,5 @@
 extends Node3D
-## What a blow leaves in the air: the star of a knockout, the plates of a shield, a dash and a block, the streaks
+## What a blow leaves in the air: the rays of a knockout, the plates of a shield, a dash and a block, the streaks
 ## of a punch and a dive, and the sparks and dust of all the rest. Everything has the colours of whoever it's
 ## about and lies behind the fight, just in front of the rock. None of it is white, because white-hot means that
 ## it's going to hurt someone.
@@ -203,21 +203,17 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 				_spray(at + Vector2((i / 7.0 - 0.5) * value, 0), Color("a2d0ff"), 2, 133)
 
 
-# Whoever it was bursts into a star that flies apart, furthest the way they were hit. A punch goes right through
-# them, and boots flatten them.
+# Four short rays out of whoever it was, two on either side of the way they were hit, which leaves the middle to
+# their blood. What comes down on their head can't knock them through the floor. Their blood runs along that to
+# both sides, so the rays stand up from it.
 func _burst(victim: Fighter, at: Vector2) -> void:
-	for i: int in RAYS:
-		# On this side the arrow arrives that shows where a shot came from.
-		if i == RAYS / 2 and _series.cause:
-			continue
-		var off := TAU * (i + _dice.randf_range(-0.08, 0.08)) / RAYS
-		var long := 1.05 + 0.25 * cos(off)
-		match _series.how:
-			&"punch":
-				long = 1.1 + 0.55 * cos(off)
-			&"stomp":
-				long = 0.72 + 0.7 * absf(sin(off))
-		_ray(at, victim.impact.angle() + off, long * (0.64 if i % 2 else 1.0), 1.0, 380.0, _crew(victim.id, 0.3), 0.36)
+	var inks := _crew(victim.id, 0.3)
+	var down := _arena.down
+	var flattened := victim.impact.normalized().y * down > 0.9
+	for side: float in [-1.0, 1.0]:
+		for off: float in [0.38, 0.8]:
+			var way := Vector2(side * cos(off), -down * sin(off)) if flattened else victim.impact.rotated(side * off)
+			_ray(at + way * 12, way.angle(), 0.95 - 0.3 * off, 1.0, 380.0, inks, 0.17)
 
 
 # Two fists meet, and each side of the star has the colour of who it flies back to.
