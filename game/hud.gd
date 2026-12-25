@@ -304,6 +304,7 @@ func _house_rules() -> void:
 		for i: int in settings.count():
 			var row := Settings.row_rect(i)
 			var y := row.position.y
+			var line := row.get_center().y - 7
 			var selected := i == settings.index
 			var over := row.has_point(controls.pointer)
 			var ink := INK if selected else PAPER
@@ -312,16 +313,16 @@ func _house_rules() -> void:
 			else:
 				box(Settings.VALUE_X, y, row.end.x - Settings.VALUE_X, row.size.y, INK)
 			var arrow := ink if selected or over else RIM
-			text("<", 514, y + 11, 2, arrow)
-			text(">", 721, y + 11, 2, arrow)
-			text(settings.label(i), 174, y + 11, 2, ink)
+			text("<", 514, line, 2, arrow)
+			text(">", 721, line, 2, arrow)
+			text(settings.label(i), 174, line, 2, ink)
 			if i == 0 and settings.page in [Settings.Page.MATCH, Settings.Page.SUPPLY]:
 				var loadout := settings.page == Settings.Page.MATCH
 				var amount := draft.ammo if loadout else draft.cache_amount
-				_cell_preview(Vector2(624, y + 18), amount, MINT if loadout else CRATE)
+				_cell_preview(Vector2(624, row.get_center().y), amount, MINT if loadout else CRATE)
 			else:
 				var value := settings.value(i)
-				text(value, 624, y + 11, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
+				text(value, 624, line, 2, INK if selected else MUTED if value == "OFF" else MINT, MID)
 		_ticket_preview(draft)
 	var hint := settings.hint().to_upper() if notice.is_empty() else notice
 	var alert := settings.reset_armed or settings.listening
@@ -410,9 +411,10 @@ func _ticket_preview(draft: Rules) -> void:
 		var direction := -1 if inverted else 1
 		var pose := Pose.IDLE if draft.still or int(t * 2) % 5 else Pose.CAST
 		if settings.page == Settings.Page.MATCH:
-			if settings.index == 4 and draft.flow:
+			var row: StringName = Settings.ROWS[Settings.Page.MATCH][settings.index]
+			if row == &"flow" and draft.flow:
 				pose = Pose.SLIDE
-			elif settings.index == 5 and draft.climb:
+			elif row == &"climb" and draft.climb:
 				pose = Pose.CLING
 				box(995, 219, 8, 122, RIM)
 				for i: int in 6:

@@ -18,13 +18,14 @@ const SAVE := Rect2(835, 610, 293, 43)
 const VALUE_X := 490
 const NEXT_X := 551
 const ROWS := {
-	Page.MATCH: [&"ammo", &"start_form", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds", &"dynamic_camera"],
+	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"wide", &"flow", &"climb", &"respawn", &"seconds", &"dynamic_camera"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration"],
 	Page.ROOFS: [&"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"still"],
 }
 const LABELS := {
 	&"ammo": ["STARTING AMMO", "One lit cell per volley. These are shots, not health."],
 	&"start_form": ["STARTING SUIT", "All players get the same suit. Random draws a new one each map."],
+	&"warm_up": ["WARM UP", "Opening rounds fire one big shot per press. Sprays join halfway."],
 	&"start_shield": ["START WITH SHIELD", "Everyone can survive one clean hit. Shields never stack."],
 	&"wide": ["ARENA SIZE", "Wide has room for four. Compact is smaller and closer in."],
 	&"dynamic_camera": ["DYNAMIC CAMERA", "Every map fits the screen for now. A new follow camera is coming."],
@@ -112,7 +113,7 @@ static func tab_rect(i: int) -> Rect2:
 
 
 static func row_rect(i: int) -> Rect2:
-	return Rect2(150, 180 + i * 40, 604, 36)
+	return Rect2(150, 180 + i * 36, 604, 32)
 
 
 static func cell_rect(row: int, cell: int) -> Rect2:
@@ -158,6 +159,8 @@ func hint() -> String:
 		return "Press reset again for defaults. Any other command keeps your edits."
 	if page == Page.MATCH:
 		var key: StringName = ROWS[page][index]
+		if key == &"warm_up" and not draft.start_form:
+			return "No effect with TEMP. It always fires a single shot."
 		if key == &"climb" and not draft.climb:
 			return "You can still jump off striped walls."
 		if key in [&"respawn", &"seconds"] and draft.mode == Rules.Mode.LAST:

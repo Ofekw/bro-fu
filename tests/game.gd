@@ -505,6 +505,7 @@ func _house_rules() -> void:
 	_key(KEY_DOWN)
 	_key(KEY_RIGHT) # Wraps from Random to the plain shot
 	_key(KEY_RIGHT)
+	_key(KEY_DOWN) # Past Warm Up, to the shield
 	_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
 	_pad(7, JOY_BUTTON_A)
