@@ -38,6 +38,8 @@ const SPEEDS := {Rules.World.SLOW: 0.667, Rules.World.RUSH: 1.335}
 # A map with a clock is nearly over when this much is left on it.
 const LAST_SECONDS := 9.0
 
+# How loud the player wants it, from 0 to 1.
+var volume := 1.0
 # Two sets of voices, one per layer: a new start takes the spare set while the other one fades out.
 var _sets: Array[Array] = [[], []]
 var _live := 0
@@ -107,7 +109,7 @@ func dip() -> void:
 
 func tick(dt: float, series: Series, paused: bool) -> void:
 	_dip = maxf(0.0, _dip - dt)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(&"Music"), LEVEL + DIP_DB * smoothstep(0.0, DIP_BACK, _dip))
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(&"Music"), volume * db_to_linear(LEVEL + DIP_DB * smoothstep(0.0, DIP_BACK, _dip)))
 	if _cold:
 		_clip(_cold.pop_front())
 		if _clips.size() < LAYERS.size():

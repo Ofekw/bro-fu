@@ -558,6 +558,8 @@ func tick(dt: float) -> void:
 				stage.tick(dt, still)
 			else:
 				field.tick(dt, still)
+		var heard := settings.draft if settings else rules
+		_sound.set_volumes(heard.music_volume / 10.0, heard.effects_volume / 10.0)
 		_sound.tick(dt, series, paused)
 		var cursor := Input.CURSOR_CROSS if series and not paused and series.phase != Series.Phase.DONE else Input.CURSOR_ARROW
 		if Input.get_current_cursor_shape() != cursor:

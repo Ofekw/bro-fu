@@ -22,6 +22,7 @@ const ALL_WORLDS := (1 << World.SWING) - 1
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
+const LEVELS := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 const OPTIONS := {
 	&"ammo": [1, 2, 3, 4, 5, 6, 7, 8, 9],
 	&"start_form": [0, 1, 2, 3, 4, 5, 6, 7, 8, RANDOM_FORM],
@@ -51,6 +52,8 @@ const OPTIONS := {
 	&"spikes": TOGGLE,
 	&"still": TOGGLE,
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
+	&"music_volume": LEVELS,
+	&"effects_volume": LEVELS,
 }
 
 @export var mode := Mode.LAST
@@ -82,6 +85,8 @@ const OPTIONS := {
 @export var spikes := true
 @export var still := false
 @export var light := Light.MIX
+@export var music_volume := 10
+@export var effects_volume := 10
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
 

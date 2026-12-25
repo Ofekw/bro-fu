@@ -36,6 +36,7 @@ func _run() -> void:
 	_clips()
 	_crowds()
 	_menus()
+	_volumes()
 	_songs()
 	_soundtrack()
 	for mode: Series.Mode in Series.Mode.values():
@@ -105,6 +106,18 @@ func _menus() -> void:
 	for side: int in Sound.ANIMALS.size():
 		sound.greet(side)
 	sound.tick(STEP, null)
+	sound.free()
+
+
+# Each volume turns down its own side only, all the way to silence.
+func _volumes() -> void:
+	var sound := _sound()
+	for wanted: Vector2 in [Vector2(0, 1), Vector2(1, 0), Vector2(1, 1)]:
+		sound.set_volumes(wanted.x, wanted.y)
+		sound.tick(STEP, null)
+		var heard := Vector2(AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"Music")), AudioServer.get_bus_volume_linear(AudioServer.get_bus_index(&"Effects")))
+		if heard.sign() != wanted:
+			_fail("Volumes of %s came out as %s" % [wanted, heard])
 	sound.free()
 
 

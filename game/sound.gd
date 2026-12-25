@@ -345,6 +345,13 @@ func greet(side: int) -> void:
 		_hellos.append(hello)
 
 
+## How loud the music and the effects are, each from 0 to 1. They're squared because half the signal hardly
+## sounds quieter, and a quarter of it sounds about half as loud.
+func set_volumes(music: float, effects: float) -> void:
+	_music.volume = music * music
+	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(&"Effects"), effects * effects)
+
+
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"jump", &"flip", &"kick", &"land", &"dash", &"launch", &"warp", &"crack", &"glass", &"carry", &"drop", &"move":
