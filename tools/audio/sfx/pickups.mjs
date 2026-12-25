@@ -14,8 +14,9 @@ import {
 
 /** Spin Doc: a hubcap rolls round on its rim, faster and faster, until a hand slaps it flat. */
 function spin(random) {
-  const end = 0.78, out = pair(1.13);
-  blend(out, hubcap(random, end, t => 5.2 * (1 - Math.min(t, end - 0.008) / end) ** -0.55, { gain: t => 1 - 0.45 * t / end }));
+  // Its first knocks come at 0, 0.12 and 0.2 s, so nobody takes it for the blows of Heavy World.
+  const end = 0.5, out = pair(0.85);
+  blend(out, hubcap(random, end, t => 6.4 * 2 ** (t / 0.173), { gain: t => 1 - 0.45 * t / end }));
   const palm = pair(0.2);
   place(palm, clunk(random, 676, { bright: 0.7 }), 0, 1);
   place(palm, slap(random, { low: 500, high: 6500, tau: 0.007 }), 0, 1.2);
