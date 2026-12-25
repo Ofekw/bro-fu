@@ -18,8 +18,9 @@ const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
 const BLACKOUT := 33.0
 const HEADS_UP := 1.0
-# How far into the countdown everyone's gun goes off once, to show what it does.
+# How far into the countdown everyone's gun goes off once, to show what it does, and how long they hold the pose.
 const DEMO_AT := 0.10
+const DEMO_POSE := 0.30
 const MAPS := 7
 const JOB_MAPS := 3
 const TO_WIN := 4
@@ -247,17 +248,31 @@ func step(dt: float) -> void:
 	_check_survivors()
 
 
-# These shots cost nothing and touch nobody. They go up, clear of the others, except the one that bounces.
+# These shots cost nothing and touch nobody.
 func _demonstrate(dt: float) -> void:
-	if clock >= DEMO_AT and clock - dt < DEMO_AT:
-		var slope := 0.5 if Powers.family(gun) == Powers.Family.CASH else -1.4
-		for body: Fighter in fighters:
-			Cast.launch(body, Vector2(body.facing, slope * body.down).normalized(), pulses, true)
+	var before := clock - dt
+	for body: Fighter in fighters:
+		body.cooldown = maxf(0.0, body.cooldown - dt)
+		if clock >= DEMO_AT and before < DEMO_AT + DEMO_POSE:
+			body.aim = _demo_aim(body) if clock < DEMO_AT + DEMO_POSE else Vector2(body.facing, 0)
+		if clock >= DEMO_AT and before < DEMO_AT:
+			body.cooldown = Powers.interval(gun)
+			Cast.launch(body, body.aim, pulses, true)
+	if clock >= DEMO_AT and before < DEMO_AT:
 		event.emit(&"demo", -1, -1, Vector2.ZERO, gun)
 	for i: int in range(pulses.size() - 1, -1, -1):
 		pulses[i].advance(dt, arena)
 		if pulses[i].dead or pulses[i].blocked:
 			pulses.remove_at(i)
+
+
+# Up, but not so steeply that the shot leaves the map. Cashback's skims the ground, to bounce.
+func _demo_aim(body: Fighter) -> Vector2:
+	if Powers.family(gun) == Powers.Family.CASH:
+		return Vector2(body.facing, 0.5 * body.down).normalized()
+	var headroom := body.center().y if body.down > 0 else arena.height - body.center().y
+	var climb := clampf((headroom - 60) / 560, 0.1, 0.8)
+	return Vector2(body.facing * sqrt(1 - climb * climb), -climb * body.down)
 
 
 # CPUs work out their first move while everybody waits for the start.

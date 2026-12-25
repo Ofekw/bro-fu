@@ -778,8 +778,10 @@ func _opening_demo() -> void:
 		game.fighters[1] = Fighter.new(1, 1, Vector2(480, 440), stage)
 		for body: Fighter in game.fighters:
 			body.facing = 1
+			body.aim = Vector2.RIGHT
 			body.power = game.gun
 			body.entry = 0
+		inputs.seats[1].aim = Vector2.UP
 		var heard: Array[StringName] = []
 		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void: heard.append(kind))
 		var most := 0
@@ -795,6 +797,8 @@ func _opening_demo() -> void:
 			_fail("Suit %d's countdown sent %s with %d shots, and left %d" % [suit, heard, most, game.pulses.size()])
 		if body.ammo != rules.ammo or body.cooldown > 0 or body.volley or game.fighters.any(func(b: Fighter) -> bool: return b.hp <= 0):
 			_fail("Suit %d's demonstration must not cost a shot or hurt anyone" % suit)
+		if body.aim != Vector2.RIGHT or game.fighters[1].aim != Vector2.UP:
+			_fail("Everyone must aim where they did before suit %d's demonstration" % suit)
 
 
 func _prize_race() -> void:
