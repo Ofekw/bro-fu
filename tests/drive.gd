@@ -435,7 +435,7 @@ func _parse() -> bool:
 			return false
 	if (film or not capture.is_empty()) and DisplayServer.get_name() == "headless":
 		return false
-	if not capture.is_empty() and not capture.ends_with(".png"):
+	if not capture.is_empty() and capture.get_extension() not in ["jpg", "png"]:
 		return false
 	if capture_frame < 0 or (capture_frame > 0 and capture.is_empty()):
 		return false
@@ -551,7 +551,8 @@ func _run() -> void:
 		if not capture.is_empty() and not captured:
 			if frame == capture_frame or (capture_frame == 0 and totals.has("ko")):
 				await RenderingServer.frame_post_draw
-				var error := root.get_texture().get_image().save_png(capture)
+				var shot := root.get_texture().get_image()
+				var error := shot.save_jpg(capture, 0.85) if capture.ends_with(".jpg") else shot.save_png(capture)
 				if error != OK:
 					push_error("Capture failed: " + error_string(error))
 					quit(1)

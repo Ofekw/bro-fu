@@ -25,6 +25,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import jpeg
 import quiet
 
 HERE = Path(__file__).resolve().parent
@@ -379,9 +380,9 @@ def capture(take, chosen, project, out, number):
             # Two moments can share a tick, so later ones copy the still instead of asking for it twice.
             still = str(out / f"{name}.png")
             first = plan["stills"].setdefault(str(moment["tick"]), still)
-            plan["sheets"].append({**moment["sheet"], "file": str(out / f"{name}-sheet.png")})
+            plan["sheets"].append({**moment["sheet"], "file": str(Path(scratch) / f"{name}-sheet.png")})
             files.append((still, first))
-            moment["still"], moment["contact"] = f"{name}.png", f"{name}-sheet.png"
+            moment["still"], moment["contact"] = f"{name}.png", f"{name}-sheet.jpg"
         path = Path(scratch) / "plan.json"
         path.write_text(json.dumps(plan), encoding="utf-8")
         ticks = ",".join(sorted({str(moment["tick"]) for moment in moments}, key=int))
@@ -398,6 +399,8 @@ def capture(take, chosen, project, out, number):
         for still, first in files:
             if still != first:
                 shutil.copyfile(first, still)
+        for moment in moments:
+            jpeg.save([((Path(scratch) / moment["contact"]).with_suffix(".png"), out / moment["contact"])])
         film = None
         if clip:
             film = "-".join(filter(None, ["clip", str(take["seed"]), take["light"], take.get("camera")])) + ".webm"

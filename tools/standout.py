@@ -1,7 +1,7 @@
 """Scores how far each fighter and shot stands out in the pictures capture.py saved.
 
     python tools\\standout.py C:\\shots\\before C:\\shots\\after
-    python tools\\standout.py C:\\shots\\after --sheet=C:\\shots\\cuts.png
+    python tools\\standout.py C:\\shots\\after --sheet=C:\\shots\\cuts.jpg
 
 A score counts the other places in the picture that catch the eye at least as much: 0 means nothing
 else does, and lower is better. "Catching the eye" is how different a spot's average colour is from the
@@ -13,8 +13,11 @@ import json
 import math
 import statistics
 import sys
+import tempfile
 import tkinter
 from pathlib import Path
+
+import jpeg
 
 HUD_TOP, HUD_BOTTOM = 90, 26  # Screen pixels that never belong to the fight.
 CUT, ACROSS = 96, 12  # The size of a cut-out on the sheet, and how many fit in a row.
@@ -141,7 +144,9 @@ def sheet(found, out):
         row, column = divmod(i, ACROSS)  # Quotient and remainder together, like Math.DivRem.
         page.copy_replace(picture, from_coords=(x, y, x + CUT, y + CUT), to=(column * (CUT + 4), row * (CUT + 4)))
     out.parent.mkdir(parents=True, exist_ok=True)
-    page.write(out, format="png")
+    with tempfile.TemporaryDirectory() as scratch:
+        page.write(Path(scratch) / "sheet.png", format="png")
+        jpeg.save([(Path(scratch) / "sheet.png", out)])
 
 
 def main():
@@ -173,8 +178,9 @@ def main():
     for entry in sorted(studies[-1], key=lambda entry: -entry["score"])[:6]:
         print(f"  {entry['who']:<8} {entry['score']:>4}  {entry['path'].name} at {entry['at'][0]:.0f}, {entry['at'][1]:.0f}")
     if chosen.sheet:
-        sheet(studies[-1], chosen.sheet.resolve())
-        print(f"\nSaved {chosen.sheet}, easiest first, {ACROSS} to a row.")
+        out = chosen.sheet.resolve().with_suffix(".jpg")
+        sheet(studies[-1], out)
+        print(f"\nSaved {out}, easiest first, {ACROSS} to a row.")
 
 
 if __name__ == "__main__":

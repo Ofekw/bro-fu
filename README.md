@@ -175,10 +175,10 @@ For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266,69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
 ```
 
-Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. A `dodge` is a shot that just misses a rival, and a `miss` is one that fades without touching anything. An `omen` warns that a prize is about to change the world, or that a change is about to end. After the `world` of Swing or Roll World, `turned` marks the moment the rock stops and play goes on. On its way, a shot can send `volley` (the late shot of an Echo, Stack or Pincer leaves), `comeback` (a disc turns round), `burst` (a comet or a Late Fee goes off) and `bounce`. `teeth` comes a second before the `spikes` do, and `crack` is a landing on a pane that drops with `glass`. `empty` is a press of fire with no shots left. `fists` adds `windup` (an arm goes back), `punch`, `clash` (two punches meet), `throw` and `clonk` (the gun hits someone). `boots` adds `dive`, `stomp` and `thud` (a dive that only finds the floor). `loot` counts the shots that either one takes. `hop_home` adds `pop` (a head comes off), `hop`, `coil` and `leap` (it winds up and goes), `punt` (a rival boots it), `butt` (it bowls a rival over), `rescue` (a teammate picks it up) and `fizzle` (its time ran out). `pinata` adds `whack` (someone hits the prize; its value is how many hits are left). `how` says what did the damage: a shot, a thrown gun, a punch, a stomp, the spikes or the walls. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. `--stats` adds a line of totals for `tools\measure.py`. `--set=stage_3d:false` changes a variable on `Main` before the game starts, here to draw the old flat look. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
+Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. A `dodge` is a shot that just misses a rival, and a `miss` is one that fades without touching anything. An `omen` warns that a prize is about to change the world, or that a change is about to end. After the `world` of Swing or Roll World, `turned` marks the moment the rock stops and play goes on. On its way, a shot can send `volley` (the late shot of an Echo, Stack or Pincer leaves), `comeback` (a disc turns round), `burst` (a comet or a Late Fee goes off) and `bounce`. `teeth` comes a second before the `spikes` do, and `crack` is a landing on a pane that drops with `glass`. `empty` is a press of fire with no shots left. `fists` adds `windup` (an arm goes back), `punch`, `clash` (two punches meet), `throw` and `clonk` (the gun hits someone). `boots` adds `dive`, `stomp` and `thud` (a dive that only finds the floor). `loot` counts the shots that either one takes. `hop_home` adds `pop` (a head comes off), `hop`, `coil` and `leap` (it winds up and goes), `punt` (a rival boots it), `butt` (it bowls a rival over), `rescue` (a teammate picks it up) and `fizzle` (its time ran out). `pinata` adds `whack` (someone hits the prize; its value is how many hits are left). `how` says what did the damage: a shot, a thrown gun, a punch, a stomp, the spikes or the walls. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. `--stats` adds a line of totals for `tools\measure.py`. `--set=stage_3d:false` changes a variable on `Main` before the game starts, here to draw the old flat look. Re-run the same inputs with graphics and an absolute path to a JPEG or PNG for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
 
 ```powershell
-& $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.png"
+& $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.jpg"
 ```
 
 To exercise an extracted Windows build, keep the matching revision's test scripts outside the package and load the embedded game as the main pack:
@@ -210,14 +210,20 @@ python tools\blind.py pack C:\shots\before C:\shots\after --goal="Fighters stand
 python tools\blind.py reveal PACK
 ```
 
-`pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them.
+`pack` also takes two folders of plain pictures, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them.
 
-The app keeps every picture an agent opens in memory, about 5 MB each, so a pack of captures has 12: the busiest moments and the knockouts, from every light and camera. Pick the moments that test your change with `--at=busy,ko:1+4`, or ask for up to 32 with `--pictures=32`.
+A pack of captures has 12 pictures: the busiest moments and the knockouts, from every light and camera. Pick the moments that test your change with `--at=busy,ko:1+4`, or ask for up to 32 with `--pictures=32`.
+
+The app keeps every picture an agent opens in memory, and all sessions share it. So open JPEGs of under 1 MB, with several moments on one sheet. Contact sheets and packs already come that way; `jpeg.py` turns other PNGs into JPEGs beside them:
+
+```powershell
+python tools\jpeg.py C:\shots\menu.png C:\shots\tour\*.png
+```
 
 To check readability before asking a judge, score how far each fighter and shot stands out in a set's stills:
 
 ```powershell
-python tools\standout.py C:\shots\before C:\shots\after --sheet=C:\shots\cuts.png
+python tools\standout.py C:\shots\before C:\shots\after --sheet=C:\shots\cuts.jpg
 ```
 
 A score counts the other places in the picture that catch the eye at least as much, so lower is better. It picked the same winner as the blind judges in all five comparisons it was checked against. It also names the pictures where someone is hardest to find, and `--sheet` saves cut-outs of every fighter, easiest first.
@@ -229,7 +235,7 @@ Run any other graphical script out of sight with `python tools\quiet.py --audio-
 `tools\web.mjs` plays the web build in Edge, out of sight but on the real graphics chip. It prints the page's log, takes pictures and measures how evenly frames arrive. Give it an exported folder or an address. It needs Node 22 and installs nothing; the options are listed at the top of the file.
 
 ```powershell
-node tools\web.mjs .\dist\web --query="night=1" --play --shot=C:\shots\night.png
+node tools\web.mjs .\dist\web --query="night=1" --play --shot=C:\shots\night.jpg
 node tools\web.mjs https://ofekw.github.io/bro-fu/ --size=1920x1080 --play --pace
 ```
 

@@ -1,6 +1,6 @@
 // Plays the web build in a real browser on the real GPU, out of sight: screenshots, the page's
 // own log, and how evenly frames arrive.
-//   node tools\web.mjs dist\web --query="night=1" --play --pace --shot=C:\shots\web.png
+//   node tools\web.mjs dist\web --query="night=1" --play --pace --shot=C:\shots\web.jpg
 //   node tools\web.mjs https://ofekw.github.io/bro-fu/ --play --pace=1200
 //
 //   --query=...      added to the address after "?"
@@ -10,7 +10,7 @@
 //   --pace[=600]     times that many frames, in milliseconds. "gap" is between frames (16.7 is 60 a
 //                    second, "late" counts gaps over 20) and suffers when the machine is busy.
 //                    "work" is the game's own time on its one thread.
-//   --shot=file.png  a picture at the end
+//   --shot=file.jpg  a picture at the end, as a JPEG or a PNG
 //   --steps=file.mjs runs its "export default async page => {}" (see "page" below)
 //   --eval="js"      prints what an expression in the page gives
 //   --headed         a real window, parked off the screen
@@ -31,7 +31,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "applic
 
 const [where, ...rest] = process.argv.slice(2);
 if (!where || where.startsWith("--")) {
-	console.error("usage: node tools\\web.mjs <folder or address> [--query=...] [--play] [--pace] [--shot=file.png]");
+	console.error("usage: node tools\\web.mjs <folder or address> [--query=...] [--play] [--pace] [--shot=file.jpg]");
 	process.exit(2);
 }
 const opt = Object.fromEntries(rest.map(arg => {
@@ -162,7 +162,8 @@ const page = {
 		}
 	},
 	async shot(path) {
-		const { data } = await send("Page.captureScreenshot", { format: "png" });
+		const format = /\.jpe?g$/i.test(path) ? { format: "jpeg", quality: 85 } : { format: "png" };
+		const { data } = await send("Page.captureScreenshot", format);
 		await writeFile(path, Buffer.from(data, "base64"));
 		console.log(`saved ${path}`);
 	},

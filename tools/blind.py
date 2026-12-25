@@ -3,10 +3,10 @@
     python tools\\blind.py pack BEFORE AFTER --goal="Fighters stand out from the rock" --bar="You can find all four in a second"
     python tools\\blind.py reveal PACK
 
-BEFORE and AFTER are two capture sets, or two folders of plain PNGs such as a fighter on its own or a menu.
+BEFORE and AFTER are two capture sets, or two folders of plain pictures such as a fighter on its own or a menu.
 Plain pictures are paired by file name, and the judge sees those names, so call them what they show.
 
-`pack` copies both into folders called A and B in a random order. The answer key goes somewhere
+`pack` saves both as JPEGs in folders called A and B, in a random order. The answer key goes somewhere
 else and is never printed. Pack again for every new judge, so each one gets a fresh order. Run
 `reveal` only once the judge has answered.
 
@@ -21,17 +21,17 @@ import json
 import os
 import re
 import secrets
-import shutil
-import struct
 import sys
 import time
 from pathlib import Path
+
+import jpeg
 
 STORE = Path(os.environ["LOCALAPPDATA"]) / "bro-fu"
 KEYS = STORE / "blind"
 # Judges stopped being able to open pictures after about 40, so stay well under it.
 LIMIT = 32
-# Each one also costs the app about 5 MB that it doesn't give back, so a pack is much smaller unless you ask.
+# Each one also costs the app memory that it doesn't give back, so a pack is much smaller unless you ask.
 USUAL = 12
 # Settings that have to be equal, or a judge would be comparing the pictures and not the game.
 MATCHING = ("mode", "seats", "drive", "cells", "every", "lead", "crop", "zoom", "follow")
@@ -163,9 +163,9 @@ def pair_sets(folders, at, most):
     for number, key in enumerate([key for key in shared if key in stills or key in sheets], 1):  # Counts from 1.
         names = {}
         if key in stills:
-            names["still"] = f"{number:02}.png"
+            names["still"] = f"{number:02}.jpg"
         if key in sheets:
-            names["contact"] = f"{number:02}-sheet.png"
+            names["contact"] = f"{number:02}-sheet.jpg"
         for kind, name in names.items():
             files[name] = (folders[0] / first[key][kind], folders[1] / second[key][kind])
         # *key passes the pair as two arguments.
@@ -177,37 +177,36 @@ def pair_sets(folders, at, most):
     return files, sources, {"wishes": MATCH_WISHES, "guide": guide, "pictures": "\n".join(lines)}
 
 
+def pictures(folder):
+    """The pictures in a folder by name. If one is there both as a JPEG and as a PNG, the PNG comes last and wins."""
+    return {path.stem.lower(): path for path in sorted(folder.iterdir()) if path.suffix.lower() in (".jpg", ".png")}
+
+
 def pair_pictures(folders, most):
     """Pairs two folders of plain pictures by file name."""
-    first, second = ({path.name.lower(): path for path in sorted(folder.glob("*.png"))} for folder in folders)
+    first, second = (pictures(folder) for folder in folders)
     shared = [name for name in first if name in second]
     if not shared:
-        sys.exit("error: no PNG has the same name in both folders. Save each view under the same name in both.")
+        sys.exit("error: no picture has the same name in both folders. Save each view under the same name in both.")
     alone = [path.name for name, path in (first | second).items() if name not in shared]  # | merges two dictionaries.
     if alone:
         print(f"Left out {', '.join(alone)}: only one folder has it.")
     files = {}
     for name in shared:
         pair = (first[name], second[name])
-        sizes = [size(path) for path in pair]
+        sizes = [jpeg.size(path) for path in pair]
         if filecmp.cmp(*pair, shallow=False):
             print(f"Left out {pair[0].name}: it's the same picture in both folders.")
             continue
         if sizes[0] != sizes[1]:
             print(f"Careful: {pair[0].name} is {sizes[0]} in the first folder and {sizes[1]} in the second. "
                   "The judge may pick on size alone.")
-        files[pair[0].name] = pair
+        files[f"{pair[0].stem}.jpg"] = pair
     if len(files) * 2 > most:
         print(f"Careful: this pack has {len(files) * 2} pictures, and the app keeps each one in memory. Leave out the "
               "ones that don't test the change, or put several views in one picture.")
     return files, [{}, {}], {"wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
                              "pictures": "\n".join(f"- `{name}`" for name in files)}
-
-
-def size(path):
-    """A PNG keeps its width and height in bytes 16 to 23, as two big-endian unsigned integers."""
-    with path.open("rb") as file:
-        return "{}x{}".format(*struct.unpack(">II", file.read(24)[16:]))
 
 
 def pack(arguments):
@@ -229,15 +228,17 @@ def pack(arguments):
         sys.exit(f"error: {out} is not empty.")
     order = [0, 1] if secrets.randbelow(2) else [1, 0]  # The system's random source, so no seed gives it away.
     stamp = time.time()
-    for name, index in zip("AB", order):  # zip pairs two sequences up, like Enumerable.Zip.
+    for name in "AB":
         (out / name).mkdir(parents=True)
-        for file, pair in files.items():
-            shutil.copyfile(pair[index], out / name / file)
+    for file, pair in files.items():
+        # zip pairs two sequences up, like Enumerable.Zip. Both versions are saved equally sharp.
+        jpeg.save([(pair[index], out / name / file) for name, index in zip("AB", order)])
+        for name in "AB":
             os.utime(out / name / file, (stamp, stamp))
     bar = arguments.bar
     if arguments.bar_image:
-        shutil.copyfile(arguments.bar_image, out / f"bar{arguments.bar_image.suffix.lower()}")
-        bar += ("" if bar.endswith((".", "!", "?")) else ".") + f" `bar{arguments.bar_image.suffix.lower()}` shows it."
+        jpeg.save([(arguments.bar_image, out / "bar.jpg")])
+        bar += ("" if bar.endswith((".", "!", "?")) else ".") + " `bar.jpg` shows it."
     if arguments.note:
         words["guide"] += f"\n\n{arguments.note}"
     (out / "brief.md").write_text(BRIEF.format(goal=arguments.goal, bar=bar, **words), encoding="utf-8")
@@ -266,7 +267,7 @@ def reveal(arguments):
 def main():
     parser = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
     commands = parser.add_subparsers(required=True, metavar="pack|reveal")
-    make = commands.add_parser("pack", help="make a blind pack from two capture sets or two folders of PNGs")
+    make = commands.add_parser("pack", help="make a blind pack from two capture sets or two folders of pictures")
     make.add_argument("first", type=Path)
     make.add_argument("second", type=Path)
     make.add_argument("--goal", required=True, help="what the change is for, in one sentence, without naming the change")
