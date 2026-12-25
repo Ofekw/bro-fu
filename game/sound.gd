@@ -23,9 +23,10 @@ const MIX := {
 	&"how_rock": [&"how", -7.0, 0.0],
 	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
 	&"suit": [&"prize", -3.0, 0.0],
+	&"suit_cash": [&"prize", 0.0, 0.0],
 	&"shield": [&"prize", -3.0, 0.0],
 	&"swell": [&"prize", -8.0, 0.0],
-	&"gong": [&"prize", -5.0, 0.0],
+	&"gong": [&"prize", -2.0, 0.0],
 	# In a piñata it has to be knocked out of there first.
 	&"whack": [&"prize", -6.0, 0.02],
 	&"whack_burst": [&"prize", -4.0, 0.0],
@@ -188,7 +189,8 @@ const CLAP_WAIT := 0.34
 const COUNT_IN := 0.5
 # The winner's animal lets go as the point lands on the board: see LAND in game/ui/board.gd.
 const WIN_WAIT := Series.RESULT_GUARD + 0.26
-# The fanfare lands on the third beat of a bar of the music.
+# The fanfare lands on the third beat of a bar of the music, and that's when the word on the results page
+# drops into place: see STANDS and DROPS in game/ui/podium.gd.
 const LANDING := 2 * 60.0 / Music.TEMPOS[Music.BY_DAY]
 # The shots a pattern holds back are quieter than its first, and so is a gun that's only being shown off.
 const AGAIN_DB := -3.0

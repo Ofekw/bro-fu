@@ -1,13 +1,13 @@
-// The prizes that change the whole arena. Each is something big from around here: a harp, an iron weight,
-// a bell, running feet, a rattlesnake, a barn door and a millstone. Each comes in parts that belong
-// together, so players learn one sound and not three: a warning that runs for exactly the second before
-// it happens, the change itself, and the way it ends.
+// The prizes that change the whole arena. Each is something from around here: a harp, an iron weight, a toy
+// cow, running feet, a rattlesnake, a barn door and a millstone. Each comes in parts that belong together,
+// so players learn one sound and not three: a warning that runs for exactly the second before it happens,
+// the change itself, and the way it ends.
 import {
   RATE, TAU, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, seeded, shape, sum, swing, tape,
   turning,
 } from "../dsp.mjs";
 import { clunk, crack, lump, outdoors, slap, snaps, thump } from "../parts.mjs";
-import { shake } from "../voices.mjs";
+import { along, shake, throat } from "../voices.mjs";
 
 const WARNING = 1; // Series.HEADS_UP
 const TURN = 0.7; // Arena.TURN_TIME
@@ -41,11 +41,11 @@ function floatComing(random) {
 
 /** It runs up and away, each note slower to leave than the last. */
 function float(random) {
-  const count = 15, out = pair(1.9);
-  for (let i = 0, at = 0, gap = 0.03; i < count; i++, at += gap, gap *= 1.07) {
-    place(out, pluck(random, i), at, 0.55 + 0.45 * i / count, mix(-0.7, 0.7, i / (count - 1)));
+  const count = 11, long = 1.3, out = pair(long);
+  for (let i = 0, at = 0, gap = 0.018; i < count; i++, at += gap, gap *= 1.26) {
+    place(out, pluck(random, i), at, 0.6 + 0.4 * i / count, mix(-0.7, 0.7, i / (count - 1)));
   }
-  return outdoors(out.map(side => shape(side, t => rise(1.9 - t, 0.7))), random, { gain: 0.4, near: 0.12, slaps: 5, bright: 3600, wash: 0.7, seconds: 1.4 });
+  return outdoors(out.map(side => shape(side, t => rise(long - t, 0.4))), random, { gain: 0.2, near: 0.12, slaps: 5, bright: 3600, wash: 0.3, seconds: 0.45 });
 }
 
 // --- High gravity: an iron weight on a rope ---
@@ -83,7 +83,7 @@ function heavy(random) {
   }
   place(out, crack(random, { low: 500, high: 6500, tau: 0.006 }), 0, 1.6);
   place(out, thump(0.4, { floor: 46, drop: 130, sag: 14, hold: 0.02, tau: 0.075, push: 2.2 }), 0, 1.3);
-  const boards = groan(random, last, t => mix(210, 74, (t / last) ** 0.7) * (1 + 0.16 * Math.sin(TAU * 7 * t)), t => rise(t, 0.03) * rise(last - t, 0.08),
+  const boards = groan(random, last, t => mix(120, 34, (t / last) ** 0.7) * (1 + 0.16 * Math.sin(TAU * 7 * t)), t => rise(t, 0.03) * rise(last - t, 0.08),
     [[330, 0.012, 1], [610, 0.01, 1], [1080, 0.007, 0.9], [1730, 0.005, 0.7], [2900, 0.003, 0.5]]);
   place(out, boards, 0.13, 0.75, 0.1);
   for (let i = 0; i < 12; i++) {
@@ -93,37 +93,22 @@ function heavy(random) {
   return outdoors(out, random, { gain: 0.16, near: 0.08, slaps: 4, bright: 1900, wash: 0.4, seconds: 0.9 });
 }
 
-// --- Flip world: a bell ---
+// --- Flip world: the toy that moos when it's turned over ---
 
-const CHIME = [329.63, 493.88, 739.99, 1108.73];
-const struck = (long, hz) => ring(long, [[hz, 0.42, 1], [hz * 2.76, 0.2, 0.7], [hz * 5.4, 0.09, 0.45], [hz * 1.004, 0.36, 0.7, 1], [hz * 8.9, 0.03, 0.25, 2]]);
+const MOO = 1;
 
-/** The bell's four notes played backwards. They swell up and stop dead, one after another. */
-function flipComing() {
-  const out = pair(WARNING + 0.02);
-  for (const [i, end] of [0.37, 0.62, 0.83, 1].entries()) {
-    const back = shape(struck(end, CHIME[i]), t => rise(t, 0.002) * rise(end - t, 0.05)).reverse();
-    place(out, back, 0, 0.5 + 0.12 * i, i % 2 ? 0.7 : -0.7);
-  }
-  return out;
-}
-
-/** The bell backwards, then forwards, with the whole room going over in between. */
+/** Lips shut, wide open, and nearly shut again. It rolls from one side to the other on the way. */
 function flip(random) {
-  const turn = 0.18, long = 0.85, out = pair(turn + long);
-  for (const [i, hz] of CHIME.entries()) {
-    const chime = struck(long, hz), back = chime.slice(0, Math.round(turn * RATE)).reverse();
-    place(out, shape(back, t => rise(t, 0.02)), 0, 0.55, i % 2 ? 0.7 : -0.7);
-    place(out, chime, turn, 0.46, i % 2 ? -0.7 : 0.7);
-  }
-  const spin = turning(), air = new Filter();
-  const over = make(0.22, t => {
-    const s = t / 0.22, f = 150 * 2 ** (2.3 * Math.sin(Math.PI * s));
-    return (Math.sin(spin(f)) * 0.9 + air.step(random.noise(), f * 4, 1.6).band * 1.1) * Math.sin(Math.PI * s) ** 1.4;
+  const open = t => rise(t - 0.15, 0.16) * (1 - 0.87 * rise(t - 0.81, 0.19));
+  const mouth = [[t => mix(326, 455, open(t)), 3.4, 1.2], [t => mix(687, 1060, open(t)), 4.4, 1.1], [1860, 5.5, 0.25], [3700, 4, 0.16]];
+  const cow = throat(random, MOO, along([[0, 179], [0.31, 204], [0.92, 199], [MOO, 129]]), mouth, {
+    gain: t => rise(t, 0.03) * rise(MOO - t, 0.25) * mix(0.55, 1, open(t)), rough: t => 0.12 * rise(t - 0.5, 0.3), width: 0.046, jitter: 0.0034, breath: 0.1,
   });
-  blend(out, swing(over, t => mix(-0.9, 0.9, t / 0.22)), turn - 0.11, 1.1);
-  return outdoors(out, random, { gain: 0.16, near: 0.09, slaps: 4, bright: 3400, wash: 0.4, seconds: 0.9 });
+  return swing(drive(cow, 3.6, 0.15), t => 0.6 * Math.cos(Math.PI * t / MOO));
 }
+
+/** The moo backwards, louder and louder, until it stops dead. */
+const flipComing = random => flip(random).map(side => shape(side.reverse(), t => mix(0.3, 1, t / WARNING)));
 
 // --- Tailwind: running feet ---
 

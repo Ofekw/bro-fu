@@ -76,13 +76,20 @@ function skip(random) {
   return out;
 }
 
-/** Buzz CEO: a bee goes past, much too close to your ear. */
+/** Buzz CEO: a bee makes two quick darts at your ear, then goes past it, much too close. */
 function buzz(random) {
-  const long = 0.78, near = t => (t - long * 0.42) / 0.16;
-  const bee = wings(random, long, t => 226 * (1 - 0.05 * Math.tanh(near(t))), {
-    gain: t => (0.22 + 0.9 / (1 + near(t) ** 2)) * rise(t, 0.04) * rise(long - t, 0.12),
+  const out = pair(0.9), long = 0.695, near = t => (t - long * 0.4) / 0.18;
+  for (const [at, last, low, high, pan] of [[0, 0.075, 250, 440, -0.5], [0.1, 0.085, 280, 540, 0.35]]) {
+    const dart = wings(random, last, t => low * (high / low) ** (t / last), {
+      edge: 1.6, air: 1.6, gain: t => rise(t, 0.006) * rise(last - t, 0.01) * mix(0.75, 1, t / last),
+    });
+    place(out, filter(dart, "high", 900, 0.7), at, 1.35, pan);
+    place(out, dart, at, 0.36, pan);
+  }
+  const bee = wings(random, long, t => 226 * (1 - 0.06 * Math.tanh(near(t))), {
+    edge: 1.3, air: 0.9, gain: t => (0.3 + 0.8 / (1 + near(t) ** 2)) * rise(t, 0.02) * rise(long - t, 0.12),
   });
-  return swing(bee, t => 0.9 * Math.tanh(0.9 * near(t)));
+  return blend(out, swing(bee, t => 0.9 * Math.tanh(0.9 * near(t))), 0.185, 1.5);
 }
 
 /** Cashback: the key goes down, the bell goes up, the drawer shoots out, and there's a frog in it. */
@@ -101,17 +108,17 @@ function cash(random) {
   return outdoors(out, random, { gain: 0.08, near: 0.05, slaps: 3, bright: 3000, seconds: 0.4 });
 }
 
-/** Orb Boss: a saucer swoops in, circling faster and faster. */
+/** Orb Boss: a flying saucer from an old film sinks out of the sky, wobbling as it circles. */
 function orbit(random) {
-  const long = 0.98, out = pair(long + 0.1);
-  const sweep = t => 392 * 2 ** (1.05 * Math.sin(Math.PI * Math.min(1, t / (long * 0.86))) ** 1.3);
-  const swell = t => rise(t, 0.045) * rise(long - t, 0.17);
-  const circle = t => Math.sin(TAU * (1.9 * t + 1.7 * t * t));
-  blend(out, swing(shape(saucer(long, sweep), swell), t => circle(t) * 0.85), 0, 0.8);
-  blend(out, swing(shape(saucer(long, t => sweep(t) * 0.667, { late: Math.PI, shiver: 7.1 }), swell), t => -circle(t) * 0.85), 0, 0.5);
-  const engine = drive(make(long, t => Math.sin(TAU * 82.4 * t) * (0.6 + 0.4 * Math.sin(TAU * 7.6 * t)) * swell(t)), 2.4, 0.3);
-  place(out, engine, 0, 0.5);
-  return outdoors(out, random, { gain: 0.24, near: 0.11, slaps: 4, bright: 3000, wash: 0.5, seconds: 0.9 });
+  const long = 0.95, wobble = { shiver: 11.5, depth: 0.22 }, out = pair(long + 0.1);
+  const sink = t => 740 * (465 / 740) ** ((t / long) ** 1.7) * 2 ** (0.145 * Math.sin(TAU * t / long));
+  const swell = t => rise(t, 0.004) * rise(long - t, 0.04) * (0.8 + 0.2 * t / long);
+  const circle = t => 0.85 * Math.sin(TAU * (3 * t - 1.2 * t * t));
+  blend(out, swing(shape(saucer(long, sink, wobble), swell), circle), 0, 0.8);
+  blend(out, swing(shape(saucer(long, t => sink(t) * 0.735, { ...wobble, late: Math.PI }), swell), t => -circle(t)), 0, 0.13);
+  const engine = make(long, t => Math.sin(TAU * 109 * t) * (0.6 + 0.4 * Math.sin(TAU * wobble.shiver * t)) * swell(t));
+  place(out, drive(engine, 2.4, 0.3), 0, 0.21);
+  return outdoors(out, random, { gain: 0.14, near: 0.11, slaps: 4, bright: 3000, wash: 0.3, seconds: 0.77 });
 }
 
 /** Late Fee: tick, tock, a little door, and the cuckoo. */
