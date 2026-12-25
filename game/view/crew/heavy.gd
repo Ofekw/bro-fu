@@ -90,6 +90,10 @@ func _init() -> void:
 	trigger = -1.0
 	gait = 3.3
 	barrel = Vector3(0, 0.365, 0)
+	# One arm is a cannon, so he hits with the other.
+	puncher = OFF_HAND
+	clench = 1.4
+	coil = 0.35
 	var cord := Trail.new(CORD, 5, HEAD, Vector3(-0.120, 0.150, 0), Vector3(-1.0, 0.10, 0), 0.090)
 	cord.stiff = 7.0
 	cord.flutter = 0.3
@@ -735,6 +739,29 @@ func dash() -> void:
 		swing_off(-1.45 + 0.04 * push, 0.05, 0.14)
 	_stream(Vector2(-20.0 * way, 12.0))
 	_mood = Mood.GRIT
+
+
+func lunge() -> void:
+	# A wrecking ball with a monitor on it, which stays the right way up and looks at you.
+	var flutter := sin(clock * 40.0) * 0.02
+	hips(0, 0, 0.05, 0.5)
+	dials[TOES] = 0.3
+	dials[SPLAY] = 0.3
+	torso(-0.04, 0.55)
+	head(-clampf(PI * 0.5 - aim.angle(), 0.3, 1.5), 1.0)
+	var at := thrust()
+	near_foot(at.x - 0.26 + flutter, at.y - 0.50, 0.14, 1.5)
+	far_foot(at.x + 0.22 - flutter, at.y - 0.22, -0.13, 1.2)
+	# The cannon trails behind, and lets go of the line of fire at once.
+	swing_gun(-0.35, 0.2, 0.3)
+	_sure = 0.0
+	_stream(Vector2(-20.0, 12.0))
+	_mood = Mood.GRIT
+
+
+# The front of the cannon goes, and the kick of that is the whole throw.
+func hurl(_t: float) -> void:
+	pass
 
 
 func slide() -> void:

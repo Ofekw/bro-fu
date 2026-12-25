@@ -135,7 +135,9 @@ void fragment() {
 	tone = mix(tone, COLOR.rgb, COLOR.a);
 	tone = mix(tone, gore_ink * (0.55 + 0.6 * day), step(chance + 0.002, gore));
 	tone *= mix(vec3(1.0), vec3(0.50, 0.40, 0.58), cold);
-	tone = mix(tone, vec3(1.0, 1.0, 0.92), hot);
+	// Still in facets: white where the light falls, the player's own colour in the shade.
+	vec3 glow = mix(mix(COLOR.rgb, flag, 0.5), vec3(1.0, 1.0, 0.92), mix(0.35, 0.95, smoothstep(dusk, noon, light)));
+	tone = mix(tone, glow, hot);
 	tone = mix(tone, wash.rgb, wash.a);
 	tone = mix(tone, mix(edge_ink, halo_ink, outer), edging);
 	tone = mix(tone, cutout.rgb, cutout.a);

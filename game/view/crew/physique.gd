@@ -13,6 +13,10 @@ enum {
 	HAT, FACE, TRAIL,
 }
 const BONES := 42
+# How far a punch reaches from the middle of the hitbox, 30 px, and how far that middle is below the
+# point a body turns about, at the size the stage draws a fighter.
+const PUNCH := 30.0 / 32.0 / 1.35
+const SUNK := 0.5 - 0.5 / 1.35
 
 # The pieces a body comes apart into. Loose cloth and bags follow, one piece each.
 enum { PELVIS, RIBS, SKULL, GUN_ARM, GUN_FORE, FREE_ARM, FREE_FORE, LEG, CALF, FAR_LEG, FAR_CALF, LOOSE }
@@ -166,6 +170,12 @@ var fold := 1.75
 var guard := 0.0
 # Where shots leave, from the firing hand.
 var barrel := Vector3(0, 0.06, 0)
+# The hand that punches, how many times its size the fist is when it lands, how far it sticks out
+# past the wrist before that, and how far the chest winds up with it.
+var puncher := HAND
+var clench := 2.0
+var fist := 0.09
+var coil := 0.8
 # Ground covered by one full stride of both legs.
 var gait := 2.8
 # The air that keeps loose cloth alive: how fast it blows back, and up.
@@ -338,6 +348,57 @@ func sight(lean: float, ready := 0.36, open := 0.50, gaze := 0.32, follow := 0.3
 	level(ready + jolt * (1.0 - ready))
 
 
+func _ease(dial: int, to: Vector3, pole: Vector3, by: float) -> void:
+	for i: int in 3:
+		dials[dial + i] = lerpf(dials[dial + i], to[i], by)
+		dials[dial + 3 + i] = lerpf(dials[dial + 3 + i], pole[i], by)
+
+
+# Draws the fist back, high behind the head where nobody can miss it, while the other hand points out
+# who it's for. Goes over whatever the body is doing. With a wall behind, it goes up over the head.
+func cock(by: float, strain: float, walled: bool) -> void:
+	var side := trigger if puncher == HAND else -trigger
+	var shake := 0.05 * strain * sin(clock * 55.0)
+	var held := swing(-3.5 + shake, 0.3, 0.25 * side) if walled else swing(-2.2 + shake, -0.5, 0.25 * side)
+	if not walled:
+		held = [inside(held[0]), inside(held[1])]
+	_ease(GUN_X if puncher == HAND else OFF_X, held[0], held[1], by)
+	if puncher == HAND:
+		var ahead := Vector3(aim.x, aim.y, -0.15 * side).normalized()
+		_ease(OFF_X, inside(ahead) * (arm + fore) * 0.94, inside(Vector3(aim.y, -aim.x, 0)), by)
+	dials[HOLD] *= 1.0 - by
+	dials[TWIST] += coil * side * by
+	dials[BEND] -= 0.25 * by
+
+
+# Throws the whole body out behind its fist: posed punching straight up, then tipped over about the
+# middle of its hitbox, so the fist gets exactly as far at every angle. Set the spine and STRETCH
+# first. Returns where that puts the hips, to hang the legs from.
+func thrust() -> Vector2:
+	var side := trigger if puncher == HAND else -trigger
+	var from := _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, side))
+	dials[SPIN] = PI * 0.5 - aim.angle()
+	var low := inside(Vector3(0, -SUNK, 0))
+	dials[HIP_X] = low.x - from.x
+	dials[HIP_Y] = (0.5 + PUNCH + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - fist * clench
+	var to := Vector3.UP * (arm + fore)
+	var pole := Vector3(-1, 0, 0.3 * side)
+	if puncher == HAND:
+		gun(to, pole)
+	else:
+		dials[HOLD] = 0.0
+		off(to, pole)
+	return Vector2(dials[HIP_X], dials[HIP_Y])
+
+
+# An overhand throw of the empty gun, t from 0 to 1.
+func hurl(t: float) -> void:
+	var held := swing(lerpf(-2.4, aim.angle() - 1.5 * PI, t), lerpf(-0.6, 0.0, t), 0.15 * trigger)
+	gun(inside(held[0]), inside(held[1]))
+	dials[TWIST] -= trigger * lerpf(-0.6, 0.5, t)
+	dials[BEND] += lerpf(-0.2, 0.2, t)
+
+
 # A loop of (phase, x, y, pitch) keys, starting at phase 0.
 static func loop(keys: Array, p: float) -> Vector3:
 	p = fposmod(p, 1.0)
@@ -377,11 +438,17 @@ static func _frame(lean: float, yaw: float, roll: float) -> Basis:
 	return Basis(Vector3.BACK, -lean) * Basis(Vector3.UP, -yaw) * Basis(Vector3.RIGHT, roll)
 
 
+# The spine's own angle, from the hips at 0 to the chest at 1.
+func _bend(share: float) -> Basis:
+	var d := dials
+	return _frame(d[LEAN] + d[BEND] * share, d[YAW] + d[TWIST] * share, d[ROLL] + d[SIDE] * share)
+
+
 func solve(planted: bool) -> void:
 	var d := dials
-	var low := _frame(d[LEAN], d[YAW], d[ROLL])
-	var mid := _frame(d[LEAN] + d[BEND] * 0.5, d[YAW] + d[TWIST] * 0.5, d[ROLL] + d[SIDE] * 0.5)
-	var high := _frame(d[LEAN] + d[BEND], d[YAW] + d[TWIST], d[ROLL] + d[SIDE])
+	var low := _bend(0.0)
+	var mid := _bend(0.5)
+	var high := _bend(1.0)
 	var at := Vector3(d[HIP_X], d[HIP_Y], 0)
 	bones[HIPS] = Transform3D(low, at)
 	at += low.y * loin
@@ -609,6 +676,11 @@ func hang() -> void:
 
 
 func win() -> void:
+	pass
+
+
+# The moment a punch is out: the whole body behind one fist.
+func lunge() -> void:
 	pass
 
 

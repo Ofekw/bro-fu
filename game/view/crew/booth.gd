@@ -6,7 +6,7 @@ extends SceneTree
 # --shot   grid: one row per act, one column per fighter. strip: one row per act and fighter, one
 #          column per moment. lineup: everyone side by side in one frame. sizes: play size, one row
 #          per backdrop (--skies, the last --dark of them at night) and one block of acts per scale
-#          (--ppus), enlarged by --zoom.
+#          (--ppus).
 #          aims: one row per act and fighter, one column per angle in --aims.
 #          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
 #          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
@@ -15,7 +15,10 @@ extends SceneTree
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
+# --zoom enlarges the finished sheet that many times, pixel by pixel
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
+# --windup from 0 to 1: how far a punch is drawn back, over any act. --throw=N throws the empty gun N
+#          ticks before the picture, the way --fire=N fires a shot.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Arena := preload("res://game/arena.gd")
@@ -29,6 +32,7 @@ const PACES := {
 	"flip": Vector2(8, -14), "cling": Vector2(0, 1.7), "kick": Vector2(13, -20), "dash": Vector2(28, 0),
 	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
+	"lunge": Vector2(19.4, 0),
 }
 # What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
 # after a kick, and the last second before it's gone.
@@ -110,6 +114,9 @@ func _shoot() -> void:
 		"aims": sheet = await _aims()
 		"ko": sheet = await _ko()
 		"head": sheet = await _heads()
+	var zoom := int(_text("zoom", "1"))
+	if zoom > 1:
+		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
 	var path := _text("out", "user://booth.png")
 	sheet.save_png(path)
 	print("%s %dx%d" % [path, sheet.get_width(), sheet.get_height()])
@@ -154,11 +161,14 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	var angle := deg_to_rad(float(_text("aim", "0")))
 	model.aim = Vector2(cos(angle) * float(_text("side", "1")), -sin(angle))
 	var pace: Vector2 = PACES[act]
+	if act == "lunge":
+		pace = model.aim * pace.x
 	if "pace" in _args:
 		var given := _numbers("pace", "0,0")
 		pace = Vector2(given[0], given[1])
 	model.pace = pace
 	model.gust = float(_text("gust", "0"))
+	model.windup = float(_text("windup", "0"))
 	_floor.visible = act in ["idle", "run", "slide", "land", "win"]
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
@@ -171,6 +181,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	for i: int in ticks:
 		if "fire" in _args and i == ticks - int(_text("fire", "1")):
 			model.fire()
+		if "throw" in _args and i == ticks - int(_text("throw", "1")):
+			model.throw()
 		model.perform(Model.Act[act.to_upper()], STEP, pace * STEP)
 
 
@@ -270,9 +282,6 @@ func _sizes() -> Image:
 					var at := Vector2i(cell.x * (block * acts.size() + line), cell.y * (actor * skies.size() + row))
 					sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
 		model.free()
-	var zoom := int(_text("zoom", "1"))
-	if zoom > 1:
-		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
 	return sheet
 
 
@@ -333,9 +342,6 @@ func _ko() -> Image:
 		model.free()
 		gore.free()
 		scenery.free()
-	var enlarged := int(_text("zoom", "1"))
-	if enlarged > 1:
-		sheet.resize(sheet.get_width() * enlarged, sheet.get_height() * enlarged, Image.INTERPOLATE_NEAREST)
 	return sheet
 
 
@@ -369,9 +375,6 @@ func _heads() -> Image:
 			_floor.visible = body.head.grounded
 			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
 			model.free()
-	var zoom := int(_text("zoom", "1"))
-	if zoom > 1:
-		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
 	return sheet
 
 

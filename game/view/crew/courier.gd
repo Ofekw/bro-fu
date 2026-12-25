@@ -378,6 +378,19 @@ func dash() -> void:
 	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
 
 
+func lunge() -> void:
+	# Special delivery, with the other hand still on the satchel.
+	var flutter := sin(clock * 40.0) * 0.02
+	hips(0, 0, 0.14)
+	torso(-0.16, 0.50, 0.30)
+	head(-1.05, 0.40)
+	var at := thrust()
+	near_foot(at.x - 0.10 + flutter, at.y - 0.76, 0.05, 1.5)
+	far_foot(at.x + 0.16 - flutter, at.y - 0.34, -0.05, 1.25)
+	_slung = Vector3(-0.14, 0.02, 0.15)
+	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
+
+
 func slide() -> void:
 	# Stealing home, one arm up for balance and the satchel bumping along behind.
 	var way := 1.0 if speed >= 0 else -1.0

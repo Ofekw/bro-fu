@@ -403,6 +403,17 @@ func dash() -> void:
 	swing_off(-1.75 * way, 0.20, 0.25)
 
 
+func lunge() -> void:
+	# A duelist's lunge that forgot the sword, the free hand thrown back for show.
+	hips(0, 0, 0.10, 0.15)
+	torso(-0.12, 0.55, 0.30)
+	head(-1.00, 0.60)
+	var at := thrust()
+	near_foot(at.x - 0.16, at.y - 0.76, 0.05, 1.45)
+	far_foot(at.x + 0.30, at.y - 0.40, -0.05, 0.6)
+	swing_off(-0.55, -0.10, 0.30)
+
+
 func slide() -> void:
 	# On both knees like a guitar hero, one arm flung out behind.
 	var way := 1.0 if speed >= 0 else -1.0

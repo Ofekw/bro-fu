@@ -87,6 +87,7 @@ func _init() -> void:
 	fold = 1.35
 	guard = -0.75
 	barrel = Vector3(0, 0.09, 0)
+	clench = 1.7
 	for i: int in BLADES.size():
 		var back: float = BLADES[i][1]
 		var spike := Trail.new(CREST + i * 2, 2, HEAD, BLADES[i][0], Vector3(-sin(back), cos(back), 0), BLADES[i][2])
@@ -481,6 +482,23 @@ func dash() -> void:
 	_crest_to = 0.42
 	_fins_to = -1.0
 	# Or the wind lays his crest flat along his back.
+	for i: int in BLADES.size():
+		trails[i].stiff = 70.0
+
+
+func lunge() -> void:
+	# Not so much a punch as a slap.
+	var flutter := sin(clock * 40.0) * 0.02
+	hips(0, 0, 0.0)
+	torso(-0.05, 0.45, 0.30)
+	head(-1.05, 0.40)
+	var at := thrust()
+	near_foot(at.x - 0.12 + flutter, at.y - 0.74, 0.04, 1.55)
+	far_foot(at.x + 0.05 - flutter, at.y - 0.38, -0.04, 1.2)
+	off(Vector3(-0.20 - flutter, -0.36, 0.10), Vector3(-1, 0.3, 0.2))
+	_raise_to = 0.03
+	_crest_to = 0.42
+	_fins_to = -1.0
 	for i: int in BLADES.size():
 		trails[i].stiff = 70.0
 

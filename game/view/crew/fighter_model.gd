@@ -14,11 +14,13 @@ const BODIES := [
 	preload("res://game/view/crew/acrobat.gd"),
 ]
 
-enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO }
+enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE }
 
 const UNIT := 32.0
 const MIDDLE := 0.5
 const TURN_TIME := 0.11
+# How long the arm takes to throw an empty gun.
+const THROW := 0.18
 # A loose head is hit as a ball this big, in this model's own units at the size the stage draws it.
 const BALL := Head.RADIUS / UNIT / 1.35
 # How many links of a scarf come away with a head.
@@ -27,7 +29,7 @@ const SCRAP := 3
 const EASE := {
 	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
 	Act.KICK: 0.05, Act.DASH: 0.045, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
-	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01,
+	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 }
 
 
@@ -69,6 +71,9 @@ var winner := false
 # near side does. See whirl().
 var hanging := false
 var gust := 0.0
+# How far a punch is wound up, and whether the hand has nothing left to shoot with.
+var windup := 0.0
+var unarmed := false
 # The simulation's aim and speed: y down, in units a second. Menus may set them by hand.
 var aim := Vector2.RIGHT
 var pace := Vector2.ZERO
@@ -104,6 +109,12 @@ var _air_time := 0.0
 var _land_time := 1.0
 var _hurt_time := 1.0
 var _shot_time := 1.0
+var _throw_time := 1.0
+# How far the arm is drawn back for a punch, how big the fist is, and how big it was when its glow
+# was last painted.
+var _raised := 0.0
+var _balled := 0.0
+var _hot := 0.0
 var _soaked := 0.0
 var _frantic := false
 # The head a knocked-out fighter plays on as, and the bones that are part of it. "_skull" is how much
@@ -144,9 +155,7 @@ static func revive(left: Remains) -> Node3D:
 
 func _assemble(who: int, _power: int) -> void:
 	player = who % BODIES.size()
-	figure = BODIES[player].new()
-	if player not in _meshes:
-		_meshes[player] = figure.build_mesh()
+	_embody()
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
 	paint(&"glint", figure.glint)
@@ -163,6 +172,13 @@ func _assemble(who: int, _power: int) -> void:
 	_shown.resize(Physique.DIALS)
 	_carry.resize(Physique.DIALS)
 	_reset(1.0)
+
+
+func _embody() -> void:
+	figure = BODIES[player].new()
+	if player not in _meshes:
+		_meshes[player] = figure.build_mesh()
+	figure.fist = _meshes[player].get_meta(&"boxes")[figure.puncher].end.y
 
 
 func _part(mesh: Mesh) -> MeshInstance3D:
@@ -226,6 +242,13 @@ func fire() -> void:
 	_shot_time = 0.0
 
 
+# Throws the empty gun. Somebody with a gun for an arm fires the end of it off.
+func throw() -> void:
+	_throw_time = 0.0
+	if figure.puncher == Physique.OFF_HAND:
+		fire()
+
+
 func pose(body: Fighter, dt: float) -> void:
 	# Rock is climbed in small steps; "settle" is what smooths them out.
 	var center := body.center() + Vector2(0, body.settle)
@@ -250,6 +273,10 @@ func pose(body: Fighter, dt: float) -> void:
 		_land_time = 1.0
 		_hurt_time = 1.0
 		_shot_time = 1.0
+		_throw_time = 1.0
+		_raised = 0.0
+		_balled = 0.0
+		unarmed = body.unarmed
 		_down = body.down
 		_tip = 0.0 if body.down > 0 else PI
 		aim = body.aim
@@ -269,8 +296,15 @@ func pose(body: Fighter, dt: float) -> void:
 	pace = body.velocity / UNIT
 	wall = -body.wall if body.wall else wall
 	figure.climb = body.grip_time
+	windup = body.windup
+	if body.unarmed and not unarmed:
+		throw()
+	unarmed = body.unarmed
+	figure.armed = 0.0 if unarmed else 1.0
 	_lift = -body.settle / UNIT
 	var act := _read(body, dt)
+	if act == Act.LUNGE:
+		aim = body.swing
 	perform(act, dt, shift)
 	_was_ground = body.ground != null
 	_was_jump = body.air_jump
@@ -282,6 +316,9 @@ func pose(body: Fighter, dt: float) -> void:
 # Hands the body over and starts a new one, ready for its return.
 func _fall(body: Fighter) -> void:
 	figure.wreck()
+	if _balled > 0.0:
+		var hand := figure.bones[figure.puncher]
+		figure.bones[figure.puncher] = Transform3D(hand.basis.orthonormalized(), hand.origin)
 	_from = spot(Physique.HEAD, figure.skull(_meshes[player].get_meta(&"boxes")).get_center()) - Vector3(0, BALL * body.down, 0)
 	var left := Remains.new()
 	left.id = body.id
@@ -289,6 +326,7 @@ func _fall(body: Fighter) -> void:
 	left.figure = figure
 	left.mesh = _meshes[player]
 	left.material = _material.duplicate()
+	left.material.set_shader_parameter(&"heat", Vector2(-1, 0))
 	left.stance = _inner.transform
 	# The stage may already have moved this node to the head.
 	left.place = Vector3(body.pos.x, body.settle * (scale.y - 1.0) - body.pos.y, 0) / UNIT
@@ -297,9 +335,8 @@ func _fall(body: Fighter) -> void:
 	left.down = body.down
 	left.grounded = body.ground != null
 	left.headless = body.head != null
-	var how: Variant = body.get(&"ko_how")
-	if how:
-		left.how = how
+	if body.ko_how:
+		left.how = body.ko_how
 	left.act = _act
 	left.dials = _shown.duplicate()
 	left.hand = _side if _turn >= 0.5 else -_side
@@ -308,7 +345,7 @@ func _fall(body: Fighter) -> void:
 	fallen.append(left)
 	if fallen.size() > 8:
 		fallen.remove_at(0)
-	figure = BODIES[player].new()
+	_embody()
 	_body = null
 
 
@@ -336,7 +373,9 @@ func _read(body: Fighter, dt: float) -> Act:
 			_air_time = 0.0
 	if hanging:
 		return Act.HANG
-	if _hurt_time < 0.2:
+	if body.lunge > 0.0:
+		return Act.LUNGE
+	if _hurt_time < 0.2 or body.reel > 0.0:
 		return Act.HURT
 	if body.dash > 0:
 		return Act.DASH
@@ -361,7 +400,7 @@ func _read(body: Fighter, dt: float) -> Act:
 # Plays an act without a simulation behind it. Menus use this directly.
 func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	dt = clampf(dt, 0.0001, 0.05)
-	_face(dt)
+	_face(act, dt)
 	figure.clock += dt
 	figure.fresh = maxf(0.0, figure.fresh - dt)
 	var fresh := act != _act
@@ -373,6 +412,10 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	figure.stride += absf(figure.speed) * dt / figure.gait
 	figure.jolt = exp(-_shot_time * 13.0) if _shot_time < 0.6 else 0.0
 	_shot_time += dt
+	_throw_time += dt
+	var punching := act == Act.LUNGE
+	_raised = 0.0 if punching else maxf(1.0 - pow(1.0 - windup, 3.0), _raised - dt * 10.0)
+	_balled = 1.0 if punching else maxf(windup, _balled - dt * 8.0)
 	_play(act)
 	if fresh:
 		_carry_time = EASE[act]
@@ -397,6 +440,11 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	var stage := _balance() if _head else _stand()
 	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
 	figure.fuss(dt)
+	if _balled > 0.0:
+		figure.bones[figure.puncher].basis *= Basis.from_scale(Vector3.ONE * lerpf(1.0, figure.clench, _balled))
+	if _balled != _hot and _material:
+		_hot = _balled
+		paint(&"heat", Vector2(figure.puncher, _hot * _hot))
 	if _head:
 		_strip()
 	if _parts:
@@ -444,6 +492,11 @@ func _play(act: Act) -> void:
 		Act.HANG: figure.hang()
 		Act.WIN: figure.win()
 		Act.KO: figure.hurt()
+		Act.LUNGE: figure.lunge()
+	if _raised > 0.0:
+		figure.cock(_raised, windup, act == Act.CLING)
+	if _throw_time < THROW:
+		figure.hurl(smoothstep(0.0, THROW, _throw_time))
 	if _head:
 		figure.alone(_head.windup, _head.leaping, _head.tumbling or not _head.loose())
 	if _frantic:
@@ -452,12 +505,12 @@ func _play(act: Act) -> void:
 
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
 # and speed to the figure in its own mirrored space.
-func _face(dt: float) -> void:
+func _face(act: Act, dt: float) -> void:
 	var upright := Vector2(aim.x, -aim.y).rotated(-_tip)
 	if upright.x * _side < -0.12:
 		_side = -_side
 		_turn = 1.0 - _turn
-	_turn = minf(1.0, _turn + dt / TURN_TIME)
+	_turn = 1.0 if act == Act.LUNGE else minf(1.0, _turn + dt / TURN_TIME)
 	var goal := 0.0 if _down > 0 else PI
 	_tip = move_toward(_tip, goal, dt * PI / 0.2)
 	var hand := _side if _turn >= 0.5 else -_side
@@ -558,6 +611,11 @@ func _lose(head: Head) -> void:
 	_was_fall = 0.0
 	_land_time = 1.0
 	_shot_time = 1.0
+	_throw_time = 1.0
+	windup = 0.0
+	_raised = 0.0
+	_balled = 0.0
+	_hot = 0.0
 	aim = Vector2(head.facing, 0)
 	_reset(head.facing * head.down)
 	paint(&"severed", 1 << Physique.SKULL)
@@ -568,7 +626,8 @@ func _lose(head: Head) -> void:
 func _regrow() -> void:
 	_head = null
 	_blazing = false
-	figure = BODIES[player].new()
+	_embody()
+	_hot = 0.0
 	paint(&"severed", 0)
 	paint(&"part", 0.07)
 	paint(&"heat", Vector2(-1.0, 0.0))

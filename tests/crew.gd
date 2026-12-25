@@ -4,7 +4,7 @@ extends SceneTree
 # body is doing, a shot at its hips or chest has to hit. Everything is measured at the size the
 # stage draws it. And however a body goes, every piece of it has to come to rest on something, and
 # whatever spills out has to get out of the way again. A head that plays on has to look as big as the
-# ball that can be hit.
+# ball that can be hit, and a punch has to look as long as it is.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -31,7 +31,7 @@ const ACTS := {
 	Act.FALL: [Vector2(6, 14), 40], Act.FLIP: [Vector2(8, -14), 22], Act.CLING: [Vector2(0, 1.7), 60],
 	Act.KICK: [Vector2(13, -20), 15], Act.DASH: [Vector2(28, 0), 11], Act.SLIDE: [Vector2(16, 0), 11],
 	Act.DROP: [Vector2(0, 14), 15], Act.LAUNCH: [Vector2(5, -34), 24], Act.LAND: [Vector2.ZERO, 14],
-	Act.HURT: [Vector2(-6, -4), 12], Act.HANG: [Vector2.ZERO, 60],
+	Act.HURT: [Vector2(-6, -4), 12], Act.HANG: [Vector2.ZERO, 60], Act.LUNGE: [Vector2(19.4, 0), 7],
 }
 const NAMES := ["P1", "P2", "P3", "P4"]
 
@@ -41,6 +41,7 @@ func _initialize() -> void:
 	var sits := []
 	for who: int in NAMES.size():
 		sits.append(_sit(who, problems))
+		_punch(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
@@ -98,6 +99,27 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 	var sits := total / moments
 	print("%s sits %.2f to the side and %.2f above the middle. Farthest, of %.2f allowed: %s" % [NAMES[who], sits.x, sits.y, REACH, line])
 	return sits
+
+
+# Punches in every direction, on the floor and on the ceiling. The fist has to end up right where the
+# rules say it hits, whoever throws it.
+func _punch(who: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(who, 0)
+	for down: float in [1.0, -1.0]:
+		model._down = down
+		for angle: int in range(0, 360, 30):
+			var way := Vector2.from_angle(deg_to_rad(angle))
+			model.aim = way
+			for tick: int in 15:
+				model.perform(Act.IDLE, STEP)
+			for tick: int in 7:
+				model.perform(Act.LUNGE, STEP)
+			var fist := _flat(model.spot(model.figure.puncher, Vector3(0, model.figure.fist, 0))) - MIDDLE * down
+			var goal := Vector2(way.x, -way.y) * Fighter.FIST_REACH / Model.UNIT
+			if not fist.distance_to(goal) < 0.05:
+				problems.append("%s punches at %d degrees%s and the fist is at %.2v, not %.2v" % [
+					NAMES[who], angle, " upside down" if down < 0 else "", fist, goal])
+	model.free()
 
 
 # Knocks somebody out on a real map and looks at the pieces eight seconds later. A body whose head is
