@@ -8,7 +8,7 @@ const Icon = preload("res://game/ui/icons.gd")
 # How tall the heart behind a teammate is, and how much bigger it gets when it opens.
 const HEART := 58.0
 const BURST := 1.9
-# How long that lasts, how much of it is one white flash, and how long its rays fly.
+# How long that lasts, how much of it is one flash, and how long its rays fly.
 const LIFE := 0.55
 const FLASH := 0.06
 const RAYS := 0.32
@@ -149,7 +149,9 @@ func _draw_saves(dt: float) -> void:
 		var open := 1.0 if _flat.still else 1.0 - exp(-16.0 * t) * cos(20.0 * t)
 		open *= minf(1.0, (1.0 - save.age / LIFE) / 0.3)
 		var flash := save.age < FLASH
-		_draw_heart(save.at, maxf(0.01, BURST * open), Color(Look.HOT, 0) if flash else tint, not flash)
+		# Their colour, lighter. Solid white would mean that it can hurt someone.
+		var fill := Color(tint.lerp(Look.HOT, 0.35), 0) if flash else tint
+		_draw_heart(save.at, maxf(0.01, BURST * open), fill, not flash)
 		if save.age < RAYS and not _flat.still:
 			_draw_rays(save.at, save.age / RAYS, tint)
 		save.age += dt
