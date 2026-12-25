@@ -43,6 +43,12 @@ func _initialize() -> void:
 		push_error("A dash ending on a pad must not launch the committed reply")
 		quit(1)
 		return
+	var punches := _bare_kos(&"punch", Vector2(-120, 0))
+	var stomps := _bare_kos(&"stomp", Vector2(0, -150))
+	if punches < 15 or stomps < 8:
+		push_error("CPUs with empty guns should fight on: %d/20 punched and %d/20 stomped an idle rival" % [punches, stomps])
+		quit(1)
+		return
 	# The caster falls through the shaft before the orb leaves its circle.
 	if _duel(7, 310).x != 1:
 		push_error("An orbital release followed the old floor line instead of the falling caster")
@@ -73,8 +79,8 @@ func _initialize() -> void:
 	for gap: int in range(10, 251, 20):
 		if _duel(8, gap, -1, true).x < Fighter.FULL_HP:
 			traps += 1
-	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13" %
-		[blink_hits, distinct, displacements, traps])
+	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20" %
+		[blink_hits, distinct, displacements, traps, punches, stomps])
 	if remaining < 0:
 		push_error("One stacked volley killed a shielded player")
 		quit(1)
@@ -239,6 +245,36 @@ func _commit_reply(game: Series, cpu: Cpu, windup: int, jump: bool) -> bool:
 			return tick == windup and shown.x > 0.9 and source.pos.x < start.x and (target.hp > 0) == jump
 		cpu.drive(STEP, game, source, controls.seats[0])
 	return false
+
+
+# How many of 20 CPUs with empty guns knock out an idle rival this way within three seconds. Gap is
+# from the rival's feet to the CPU's.
+func _bare_kos(how: StringName, gap: Vector2) -> int:
+	var kos := 0
+	for key: int in range(1, 21):
+		var controls := Controls.new()
+		controls.seats[0].assign(Controls.CPU)
+		controls.seats[1].assign(1)
+		var rules := Arena.Rules.new()
+		rules.fists = how == &"punch"
+		rules.boots = how == &"stomp"
+		var game := Series.new(controls, key, Series.Mode.LAST, rules)
+		game.phase = Series.Phase.PLAY
+		Stage.room(game.arena)
+		var pilot := Fighter.new(0, 0, Stage.MIDDLE + gap, game.arena)
+		var rival := Fighter.new(1, 1, Stage.MIDDLE, game.arena)
+		game.fighters = [pilot, rival]
+		pilot.ammo = 0
+		rival.ammo = 0
+		var cpu := Cpu.new(key, 0)
+		for tick: int in 180:
+			cpu.drive(STEP, game, pilot, controls.seats[0])
+			game.step(STEP)
+			controls.end_tick()
+			if not rival.hp:
+				break
+		kos += int(rival.ko_how == how)
+	return kos
 
 
 func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:

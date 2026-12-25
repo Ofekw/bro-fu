@@ -4,8 +4,10 @@ const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Powers = preload("res://game/powers.gd")
 
-enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP }
-enum Hit { NONE, ABSORB, HURT, KO }
+enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP, DIVE, THUD }
+enum Hit { NONE, ABSORB, HURT, KO, CLONK }
+# What an empty hand has just started.
+enum Fist { NONE, WINDUP, THROW, PUNCH }
 
 const FULL_HP := 1
 const HALF_HEIGHT := 16.0
@@ -24,6 +26,28 @@ const GRIP_TIME := 1.6
 const ENTRY_TIME := 0.7
 const SHIELD_FLASH := 0.18
 const IMPULSE_DECAY := 1550.0
+# With no shots left, fire throws the gun if it's let go within TAP_TIME, or else punches once the arm is back.
+const WINDUP_TIME := 0.28
+const TAP_TIME := 0.15
+const THROW_REST := 0.1
+const LUNGE_TIME := 0.12
+const LUNGE_SPEED := 620.0
+const LUNGE_EXIT := 180.0
+const FIST_REST := 0.3
+const FIST_REACH := 30.0
+const FIST_WIDTH := 15.0
+const FIST_HOLE := 22.0
+# Down in the air: curl up, then drop boots first. BOOTS is how close the feet come to the middle of whoever they hit.
+const CURL_TIME := 0.13
+const CURL_BRAKE := 3300.0
+const DIVE_SPEED := 1050.0
+const DIVE_TIME := 0.8
+const DIVE_ROOM := 32.0
+const BOOTS := Vector2(15, 20)
+const PERCH_TIME := 0.08
+const SPRING := 0.9
+const KNEE_TIME := 0.25
+const REEL_TIME := 0.25
 # Rock this low is stepped over at a run, and half as much in the air.
 const STEP := 16.0
 const LIP := 8.0
@@ -69,6 +93,30 @@ var haste := 0.0
 var frost := 0.0
 ## Off a launch pad and not steering yet.
 var thrown := false
+## Pressed fire with nothing in the gun this tick.
+var dry := false
+## Threw the gun away, so the hand is empty until there are shots again.
+var unarmed := false
+## How far back the arm is for a punch, 0 to 1. It stays back for as long as fire is held.
+var windup := 0.0
+## Seconds left of a punch, and which way it goes.
+var lunge := 0.0
+var swing := Vector2.RIGHT
+## Coming down boots first. While hang runs too, they're still curled up in the air.
+var diving := false
+## Seconds left hanging in the air: before the drop, or on top of someone's head after it.
+var hang := 0.0
+## Where a dive will end: the first head or floor below. It counts on past the bottom of the map.
+var landing: Vector2
+## Seconds left down on one knee after a dive that missed.
+var knee := 0.0
+## Seconds left stumbling from a thrown gun or a clash of fists.
+var reel := 0.0
+## What knocked them out: a shot, a punch, a stomp, spikes or the walls.
+var ko_how := &""
+## Can't shoot, throw a punch or dive just now.
+var busy: bool:
+	get: return _committed or knee > 0.0 or reel > 0.0
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
 var _perch := Arena.Platform.new(0, 0, 2 * HALF_WIDTH, Arena.Kind.ROCK)
@@ -84,6 +132,19 @@ var _last_axis := 0.0
 var _ledge_grace := 0.0
 var _queued_jump := 0.0
 var _queued_roof_jump := false
+var _queued_dash := 0.0
+var _fist_buffer := 0.0
+var _fist_age := 0.0
+var _fist_rest := 0.0
+# How long fire was down before it was let go.
+var _let_go := INF
+# Moving the way a punch or a dive goes, whatever the stick says.
+var _committed: bool:
+	get: return lunge > 0.0 or diving or hang > 0.0
+# Everyone this punch or dive has already hit, one bit each.
+var _struck := 0
+var _smashed := false
+var _dive_left := 0.0
 
 
 func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
@@ -130,6 +191,7 @@ func align_gravity() -> void:
 	# Flip about the hitbox, not the feet. No teleport through a passing pulse.
 	pos.y += HALF_HEIGHT * (stage.down - down)
 	down = stage.down
+	calm()
 	ground = null
 	gripping = false
 	wall = 0
@@ -151,15 +213,29 @@ func clear_buffered_input() -> void:
 	_attack_buffer = 0.0
 	_queued_jump = 0.0
 	_queued_roof_jump = false
+	_queued_dash = 0.0
+	_fist_buffer = 0.0
+	windup = 0.0
+
+
+# Drop whatever a fist or a pair of boots was doing.
+func calm() -> void:
+	_fist_buffer = 0.0
+	windup = 0.0
+	lunge = 0.0
+	diving = false
+	hang = 0.0
 
 
 func tracks_aim(seat: Controls.Seat) -> bool:
+	if lunge > 0.0:
+		return false
 	# Keep the angle, not a screen coordinate, through a queued shot or dash.
 	return bool(seat.pressed & Controls.ATTACK) or (_attack_buffer <= 0 and not (seat.queued & Controls.ATTACK))
 
 
 func wants_attack() -> bool:
-	if ammo > 0 and cooldown <= 0.0 and dash <= 0.0 and _attack_buffer > 0.0:
+	if ammo > 0 and cooldown <= 0.0 and dash <= 0.0 and not busy and _attack_buffer > 0.0:
 		_attack_buffer = 0.0
 		return true
 	return false
@@ -182,20 +258,12 @@ func begin_cast() -> void:
 func strike(form: int, direction: Vector2, blackout := false, charge_claims: Array[int] = []) -> Hit:
 	if hp <= 0:
 		return Hit.NONE
-	if not blackout and dash > 0.0:
-		precise = dash >= DASH_WINDOW - 0.055
-		absorbed = 0.22 if precise else 0.16
-		if precise:
-			recharge = minf(recharge, 0.37)
-			perfect_flash = absorbed
-			if ammo < capacity and id not in charge_claims:
-				charge_claims.append(id)
-				refill_flash = absorbed
-				ammo += 1
+	if not blackout and _swallows(charge_claims):
 		return Hit.ABSORB
 	if entry > 0.0 or protection > 0.0:
 		return Hit.NONE
 	impact = direction
+	calm()
 	if not shielded:
 		hp = 0
 		return Hit.KO
@@ -219,18 +287,220 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 	return Hit.HURT
 
 
+# A dash takes any hit. Early in it, that's perfect and gives a shot back, once per attack.
+func _swallows(charge_claims: Array[int]) -> bool:
+	if dash <= 0.0:
+		return false
+	precise = dash >= DASH_WINDOW - 0.055
+	absorbed = 0.22 if precise else 0.16
+	if precise:
+		recharge = minf(recharge, 0.37)
+		perfect_flash = absorbed
+		if ammo < capacity and id not in charge_claims:
+			charge_claims.append(id)
+			refill_flash = absorbed
+			ammo += 1
+	return true
+
+
+# An empty gun to the head. It hurts nobody, shield or not, but it knocks them back a step.
+func clonk(direction: Vector2, charge_claims: Array[int]) -> Hit:
+	if hp <= 0:
+		return Hit.NONE
+	if _swallows(charge_claims):
+		return Hit.ABSORB
+	if entry > 0.0 or protection > 0.0:
+		return Hit.NONE
+	impact = direction
+	stagger(direction)
+	return Hit.CLONK
+
+
+func stagger(way: Vector2) -> void:
+	calm()
+	reel = REEL_TIME
+	coast = 0.0
+	_shove = way.x * 330.0
+	_cast_step = Vector2.ZERO
+	velocity.y = -146.0 * down
+	gripping = false
+	_jumping = false
+	ground = null
+
+
+# What the fire button does once the gun is empty. Runs after the shots, so the press that fired the last one is spent.
+func brawl(dt: float, seat: Controls.Seat) -> Fist:
+	_fist_rest = maxf(0.0, _fist_rest - dt)
+	if ammo > 0:
+		windup = 0.0
+		return Fist.NONE
+	if windup <= 0.0:
+		if _fist_buffer <= 0.0 or _fist_rest > 0.0 or busy:
+			return Fist.NONE
+		_fist_buffer = 0.0
+		_fist_age = 0.0
+		_let_go = INF
+		windup = 0.01
+		return Fist.WINDUP
+	_fist_age += dt
+	windup = minf(1.0, _fist_age / WINDUP_TIME)
+	if not (seat.held & Controls.ATTACK):
+		_let_go = minf(_let_go, _fist_age)
+	if _let_go == INF or dash > 0.0:
+		return Fist.NONE
+	if not unarmed and _let_go <= TAP_TIME:
+		windup = 0.0
+		unarmed = true
+		entry = 0.0
+		_fist_rest = THROW_REST
+		return Fist.THROW
+	if windup < 1.0:
+		return Fist.NONE
+	_lunge()
+	return Fist.PUNCH
+
+
+func _lunge() -> void:
+	windup = 0.0
+	lunge = LUNGE_TIME
+	_fist_rest = LUNGE_TIME + FIST_REST
+	_struck = 0
+	_smashed = false
+	entry = 0.0
+	swing = aim
+	if ground and absf(swing.y) < 0.35:
+		swing = Vector2(signf(swing.x), 0)
+	elif swing.y * down < 0:
+		ground = null
+	if swing.x:
+		facing = signf(swing.x)
+	coast = 0.0
+	_shove = 0.0
+	_cast_step = Vector2.ZERO
+	gripping = false
+	_jumping = false
+	thrown = false
+
+
+# Whether this punch or dive has got to someone it hasn't hit yet, whose middle is here.
+func reaches(rival: int, at: Vector2) -> bool:
+	if _struck & (1 << rival):
+		return false
+	if lunge > 0.0:
+		var gap := stage.delta(center(), at)
+		var spine := Vector2(0, HALF_HEIGHT - HALF_WIDTH)
+		var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, swing * FIST_REACH, gap - spine, gap + spine)
+		return near[0].distance_to(near[1]) <= FIST_WIDTH and stage.shot_cover(center(), near[1]).fraction > 1
+	if diving and hang <= 0.0:
+		var gap := stage.delta(at, pos)
+		return absf(gap.x) <= BOOTS.x and absf(gap.y) <= BOOTS.y
+	return false
+
+
+func landed_on(rival: int) -> void:
+	_struck |= 1 << rival
+
+
+# Where a punch has just gone into rock, once per punch.
+func smash() -> Vector2:
+	if lunge <= 0.0 or _smashed:
+		return Vector2.INF
+	var travel := swing * FIST_REACH
+	var reach := stage.ground.sweep(center(), travel, Vector2.ZERO).x
+	if reach > 1:
+		return Vector2.INF
+	_smashed = true
+	return stage.wrap_point(center() + travel * reach)
+
+
+# Stand for a moment on the head of whoever's middle is here, before springing off it.
+func perch(at: Vector2) -> void:
+	var head := stage.delta(pos, at).y - HALF_HEIGHT * down
+	calm()
+	hang = PERCH_TIME
+	velocity = Vector2.ZERO
+	# A ledge beside them can be higher than their head.
+	head = stage.ground.reach_y(box(), head)
+	pos.y = wrapf(center().y + head, Arena.TOP, stage.bottom) + HALF_HEIGHT * down
+
+
+# The first head or floor under a dive, given the middle of everyone it could land on.
+func find_landing(rivals: Array[Vector2]) -> Vector2:
+	var fall := _room_below(stage.height)
+	for at: Vector2 in rivals:
+		var head := stage.delta(pos, at) - Vector2(0, HALF_HEIGHT * down)
+		if absf(head.x) <= BOOTS.x:
+			fall = minf(fall, fposmod(head.y * down, stage.height))
+	return pos + Vector2(0, fall * down)
+
+
+# How far they'd fall before landing on something, up to a limit.
+func _room_below(limit: float) -> float:
+	var room := absf(stage.ground.reach_y(box(), limit * down))
+	for p: Arena.Platform in stage.platforms:
+		if p.solid and overlaps_x(p):
+			room = minf(room, fposmod((p.surface(down) - pos.y) * down, stage.height))
+	return room
+
+
+func _start_dive() -> void:
+	calm()
+	diving = true
+	hang = CURL_TIME
+	_dive_left = DIVE_TIME
+	_struck = 0
+	entry = 0.0
+	thrown = false
+	gripping = false
+	_jumping = false
+	coast = 0.0
+	_shove = 0.0
+	_cast_step = Vector2.ZERO
+	_queued_jump = 0.0
+
+
+# One tick of a dive, or of standing on a head after it.
+func _dive(dt: float, arena: Arena) -> Move:
+	var falling := hang <= 0.0
+	hang = maxf(0.0, hang - dt)
+	if not diving:
+		if hang <= 0.0:
+			velocity = Vector2(0, -JUMP_SPEED * SPRING * down)
+			air_jump = true
+			_queued_jump = 0.0
+		return Move.NONE
+	velocity = Vector2(0, DIVE_SPEED * down) if falling else Vector2(move_toward(velocity.x, 0.0, CURL_BRAKE * dt), 0)
+	_move(dt, arena)
+	if ground:
+		calm()
+		if falling:
+			knee = KNEE_TIME
+			return Move.THUD
+	elif falling:
+		_dive_left -= dt
+		if _dive_left <= 0.0:
+			calm()
+	return Move.NONE
+
+
 func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	# Flip can expire before this tick's input. Count only grace that survives this tick.
 	var roof_before_flip := down != stage.down and (ground != null or _ledge_grace > dt)
 	align_gravity()
 	var motion := Move.NONE
-	var axis := seat.move_axis()
+	knee = maxf(0.0, knee - dt) if ground else 0.0
+	reel = maxf(0.0, reel - dt)
+	var axis := seat.move_axis() if knee <= 0.0 else 0.0
 	var fresh_steer := signf(axis) != _last_axis or bool(seat.pressed & (Controls.LEFT | Controls.RIGHT))
 	_last_axis = signf(axis)
 	entry = maxf(0.0, entry - dt)
 	cooldown = maxf(0.0, cooldown - dt)
 	var shooting := ammo > 0 and bool(seat.pressed & Controls.ATTACK)
 	_attack_buffer = 0.12 if shooting else maxf(0.0, _attack_buffer - dt)
+	dry = not ammo and bool(seat.pressed & Controls.ATTACK)
+	_fist_buffer = 0.12 if dry else maxf(0.0, _fist_buffer - dt)
+	if ammo:
+		unarmed = false
 	protection = maxf(0.0, protection - dt)
 	absorbed = maxf(0.0, absorbed - dt)
 	perfect_flash = maxf(0.0, perfect_flash - dt)
@@ -248,6 +518,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	_wall_grace = maxf(0.0, _wall_grace - dt)
 	_ledge_grace = maxf(0.0, _ledge_grace - dt)
 	_queued_jump = maxf(0.0, _queued_jump - dt)
+	_queued_dash = maxf(0.0, _queued_dash - dt)
+	if lunge > 0.0:
+		lunge = maxf(0.0, lunge - dt)
+		if lunge <= 0.0:
+			velocity = swing * LUNGE_EXIT
 	if door_locked and arena.station_at(pos, arena.doors) < 0:
 		door_locked = false
 	if seat.pressed & Controls.JUMP:
@@ -265,7 +540,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_ledge_grace = 0.095
 		if not ground.solid or carried != ride or (ground == _perch and not _on_rock()):
 			ground = null
-		elif seat.pressed & Controls.DROP:
+		elif seat.pressed & Controls.DROP and knee <= 0.0:
 			var door := arena.station_at(pos, arena.doors)
 			if door >= 0 and not door_locked and dash <= 0 and not (seat.pressed & Controls.DODGE):
 				pos = arena.entry(arena.doors[1 - door])
@@ -279,6 +554,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.y = 190.0 * down
 				_ledge_grace = 0.0
 				_queued_roof_jump = false
+	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy and _room_below(DIVE_ROOM) >= DIVE_ROOM:
+		_start_dive()
+		motion = Move.DIVE
 	wall = rail_normal(arena) if not ground else 0.0
 	if wall:
 		_wall_grace = 0.085
@@ -299,7 +577,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		coast = 0.0
 	if axis or ground or dash > 0.0 or _kick_lock > 0.0:
 		thrown = false
-	if dash <= 0.0 and _kick_lock <= 0.0 and not thrown:
+	if dash <= 0.0 and _kick_lock <= 0.0 and not thrown and not _committed:
 		if axis != 0.0:
 			facing = signf(axis)
 			if velocity.x * axis < 0:
@@ -319,7 +597,16 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			if glide > absf(running):
 				running = signf(velocity.x) * glide
 		velocity.x = running
-	if seat.pressed & Controls.DODGE and recharge <= 0.0:
+	if knee > 0.0 and seat.pressed & Controls.DODGE:
+		_queued_dash = 0.12
+	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0:
+		if _committed and axis:
+			facing = signf(axis)
+		# A fist that's drawn back stays back.
+		lunge = 0.0
+		diving = false
+		hang = 0.0
+		_queued_dash = 0.0
 		var wall_chord := _queued_jump > 0.0 and kick != 0.0
 		if wall_chord:
 			facing = kick
@@ -350,7 +637,17 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_move(dt, arena)
 		return motion
 
-	if _queued_jump > 0.0:
+	if lunge > 0.0:
+		# Set again every tick, so a fist that breaks through rock carries on.
+		velocity = swing * LUNGE_SPEED
+		return Move.LAND if _move(dt, arena) else motion
+	if diving and _queued_jump > 0.0 and (kick or air_jump):
+		calm()
+	if diving or hang > 0.0:
+		var outcome := _dive(dt, arena)
+		return outcome if outcome != Move.NONE else motion
+
+	if _queued_jump > 0.0 and knee <= 0.0:
 		if ground == null and kick:
 			motion = Move.KICK
 			facing = kick

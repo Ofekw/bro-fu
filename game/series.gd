@@ -12,7 +12,7 @@ const Rules = preload("res://game/rules.gd")
 const Mode = Rules.Mode
 const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT ROCK", "GATE RUN", "GOLD RUSH"]
 enum Phase { READY, PLAY, RESULT, DONE }
-const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp"]
+const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp", &"dive", &"thud"]
 const WARNING := 19.0
 const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
@@ -37,8 +37,10 @@ var players: Array[int]
 var sides: Array[int] = []
 var fighters: Array[Fighter] = []
 var pulses: Array[Cast.Pulse] = []
-# The shot behind the event being sent. Spikes and the closing grid have none.
+# The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
+# What did it, while a hit, a knockout or a block is being sent: shot, throw, punch, stomp, spikes or walls.
+var how := &""
 var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
@@ -147,7 +149,7 @@ func queue_opens_at() -> float:
 
 func shot_ready(body: Fighter) -> bool:
 	var open := phase == Phase.PLAY or (phase == Phase.READY and clock >= queue_opens_at())
-	return open and body.ammo > 0 and body.cooldown <= 0.0 and not carrying(body)
+	return open and body.ammo > 0 and body.cooldown <= 0.0 and not body.busy and not carrying(body)
 
 
 func carrying(body: Fighter) -> bool:
@@ -223,6 +225,10 @@ func step(dt: float) -> void:
 		if body.hp > 0 and body.wants_attack() and not carrying(body):
 			Cast.fire(body, pulses)
 			event.emit(&"cast", body.id, -1, body.center(), body.power)
+	_empty_hands(dt)
+	# Before the shots, so one that's already on its way still counts.
+	if rules.fists or rules.boots:
+		_blows()
 	_resolve_pulses(dt)
 	_spikes(dt)
 	if timed:
@@ -433,7 +439,7 @@ func _resolve_pulses(dt: float) -> void:
 					break
 				var hit := pulse.contact(target)
 				if hit != Fighter.Hit.NONE:
-					_impact(hit, target, owner, pulse.power)
+					_impact(hit, target, owner, pulse.power, &"throw" if pulse.empty_gun else &"shot")
 				elif pulse.slips(target):
 					event.emit(&"dodge", target.id, owner.id, pulse.brush, pulse.power)
 		if pulse.blocked and not pulse.dead:
@@ -452,9 +458,108 @@ func _resolve_pulses(dt: float) -> void:
 			pulses.remove_at(i)
 
 
-func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -> void:
+# Pressing fire with nothing left: throw the gun, wind up a punch or just click.
+func _empty_hands(dt: float) -> void:
+	for body: Fighter in fighters:
+		if body.hp <= 0:
+			continue
+		if carrying(body):
+			body.windup = 0.0
+			continue
+		var move := body.brawl(dt, controls.seats[body.id]) if rules.fists else Fighter.Fist.NONE
+		match move:
+			Fighter.Fist.WINDUP:
+				event.emit(&"windup", body.id, -1, body.center(), 0)
+			Fighter.Fist.THROW:
+				Cast.toss(body, pulses)
+				event.emit(&"throw", body.id, -1, body.center(), 0)
+			Fighter.Fist.PUNCH:
+				event.emit(&"punch", body.id, -1, body.center(), 0)
+			_:
+				if body.dry and body.windup <= 0.0:
+					event.emit(&"empty", body.id, -1, body.center(), 0)
+
+
+class Blow:
+	var body: Fighter
+	var rival: Fighter
+	var boots: bool
+
+	func _init(from: Fighter, to: Fighter) -> void:
+		body = from
+		rival = to
+		boots = from.diving
+
+
+# Everyone's punches and dives land at once, so two people can knock each other out.
+func _blows() -> void:
+	var blows: Array[Blow] = []
+	for body: Fighter in fighters:
+		if body.hp <= 0 or (body.lunge <= 0.0 and not body.diving):
+			continue
+		for rival: Fighter in fighters:
+			if rival.hp > 0 and rival.side != body.side and body.reaches(rival.id, rival.center()):
+				blows.append(Blow.new(body, rival))
+	var clashed: Array[Fighter] = []
+	for blow: Blow in blows:
+		if blow.body in clashed or blow.rival in clashed or not _fists_meet(blow):
+			continue
+		clashed.append(blow.body)
+		clashed.append(blow.rival)
+		var apart := arena.delta(blow.body.center(), blow.rival.center())
+		var point := arena.wrap_point(blow.body.center() + apart * 0.5)
+		blow.body.stagger(-blow.body.swing)
+		blow.rival.stagger(-blow.rival.swing)
+		event.emit(&"clash", blow.body.id, blow.rival.id, point, 0)
+	for blow: Blow in blows:
+		if blow.body not in clashed:
+			_land(blow)
+	for body: Fighter in fighters:
+		if body.hp <= 0:
+			continue
+		var point := body.smash()
+		if point.is_finite() and arena.dig(point, Fighter.FIST_HOLE):
+			event.emit(&"dig", body.id, -1, point, roundi(Fighter.FIST_HOLE))
+		if body.diving:
+			var heads: Array[Vector2] = []
+			for rival: Fighter in fighters:
+				if rival.hp > 0 and rival.side != body.side:
+					heads.append(rival.center())
+			body.landing = body.find_landing(heads)
+
+
+# Two punches coming at each other bounce off.
+func _fists_meet(blow: Blow) -> bool:
+	return blow.body.lunge > 0.0 and blow.rival.lunge > 0.0 and blow.body.swing.dot(blow.rival.swing) < -0.5
+
+
+func _land(blow: Blow) -> void:
+	var body := blow.body
+	var rival := blow.rival
+	var middle := rival.center()
+	var loot := 1 if blow.boots else clampi(rival.ammo, 1, 2)
+	var hit := rival.strike(0, Vector2(0, body.down) if blow.boots else body.swing)
+	if hit == Fighter.Hit.NONE:
+		return
+	body.landed_on(rival.id)
+	if blow.boots and hit != Fighter.Hit.ABSORB:
+		event.emit(&"stomp", body.id, rival.id, arena.wrap_point(middle - Vector2(0, Fighter.HALF_HEIGHT * rival.down)), 0)
+		if body.hp > 0:
+			body.perch(middle)
+	_impact(hit, rival, body, 0, &"stomp" if blow.boots else &"punch")
+	loot = mini(loot, body.capacity - body.ammo)
+	if hit == Fighter.Hit.KO and body.hp > 0 and loot > 0:
+		body.ammo += loot
+		body.refill_flash = 0.24
+		event.emit(&"loot", body.id, rival.id, body.center(), loot)
+
+
+func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, way: StringName) -> void:
 	var source := attacker.id if attacker else -1
+	how = way
 	match hit:
+		Fighter.Hit.CLONK:
+			event.emit(&"clonk", source, target.id, target.center(), power)
 		Fighter.Hit.ABSORB:
 			event.emit(&"absorb", target.id, source, target.center(), power)
 			if target.precise:
@@ -462,6 +567,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 		Fighter.Hit.HURT:
 			event.emit(&"hit", source, target.id, target.center(), power)
 		Fighter.Hit.KO:
+			target.ko_how = way
 			if timed:
 				target.return_in = rules.return_delay(mode)
 			if attacker and mode == Mode.SLAYER:
@@ -470,6 +576,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int) -
 				if players.size() == 4:
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
+	how = &""
 
 
 func _spikes(dt: float) -> void:
@@ -490,7 +597,7 @@ func _spikes(dt: float) -> void:
 			var hit := body.strike(0, Vector2.UP * body.down)
 			if hit != Fighter.Hit.NONE:
 				_spiked |= 1 << body.id
-				_impact(hit, body, null, 0)
+				_impact(hit, body, null, 0, &"spikes")
 			break
 
 
@@ -508,7 +615,7 @@ func _standoff(dt: float) -> void:
 		for body: Fighter in fighters:
 			if body.hp > 0 and (body.pos.x <= edge or body.pos.x >= arena.width - edge):
 				var hit := body.strike(0, Vector2.UP, elapsed >= BLACKOUT)
-				_impact(hit, body, null, 0)
+				_impact(hit, body, null, 0, &"walls")
 
 
 func _check_survivors() -> void:

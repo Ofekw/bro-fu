@@ -45,6 +45,15 @@ def kos(matches, how=None):
     return [ko for match in matches for ko in match["kos"] if how in (None, ko["how"])]
 
 
+def by_rivals(matches):
+    return [ko for ko in kos(matches) if ko["by"] >= 0]
+
+
+def warning(how=None):
+    """Builds a measure: how long a typical victim could see it coming, in seconds."""
+    return lambda matches: middle([ko["warning"] / 60 for ko in kos(matches, how) if "warning" in ko])
+
+
 def rounds(matches):
     # Skips a round cut short by the time limit, which has no length.
     return [entry for match in matches for entry in match["rounds"] if "seconds" in entry]
@@ -86,7 +95,7 @@ def per_minute(count, matches):
 def dashed_through(matches):
     counted = [match for match in matches if "counts" in match]
     absorbed, broken = (sum(match["counts"].get(kind, 0) for match in counted) for kind in ("absorb", "hit"))
-    return share(absorbed, absorbed + broken + len(kos(counted, "shot")))
+    return share(absorbed, absorbed + broken + len(by_rivals(counted)))
 
 
 def quicker_wins(matches):
@@ -117,10 +126,10 @@ def came_back(match):
     return any(score[winner] < max(score) for score in scores)
 
 
-def shot_kos(test, among=lambda ko: "warning" in ko):
-    """Builds a measure: the share of KOs by a shot that pass a test."""
+def rival_kos(test, among=lambda ko: "warning" in ko):
+    """Builds a measure: the share of KOs by a shot, fist or boot that pass a test."""
     def measure(matches):
-        chosen = [ko for ko in kos(matches, "shot") if among(ko)]
+        chosen = [ko for ko in kos(matches) if among(ko)]
         return share(sum(test(ko) for ko in chosen), len(chosen))
     return measure
 
@@ -154,7 +163,7 @@ def first_blood_wins(matches):
 def shielded_hits(matches):
     counted = [match for match in matches if "counts" in match]
     broken = sum(match["counts"].get("hit", 0) for match in counted)
-    return share(broken, broken + len(kos(counted, "shot")))
+    return share(broken, broken + len(by_rivals(counted)))
 
 
 MEASURES = {
@@ -179,17 +188,20 @@ MEASURES = {
             sum(ko["life"] < 3 for ko in kos(m) if "life" in ko), sum("life" in ko for ko in kos(m)))),
     ],
     "KNOCKOUTS": [
-        ("Victim had under 0.25 s to react", "{:.0f}%", shot_kos(lambda ko: ko["warning"] < QUICK)),
-        ("Warning in seconds", "{:.2f}", lambda m: middle(
-            [ko["warning"] / 60 for ko in kos(m, "shot") if "warning" in ko])),
+        ("Victim had under 0.25 s to react", "{:.0f}%", rival_kos(lambda ko: ko["warning"] < QUICK)),
+        ("Warning in seconds", "{:.2f}", warning()),
+        ("... from the arm going back to a punch", "{:.2f}", warning("punch")),
+        ("... from the start of a dive to a stomp", "{:.2f}", warning("stomp")),
         ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
-        ("Killer wasn't the nearest rival", "{:.0f}%", shot_kos(
+        ("Killer wasn't the nearest rival", "{:.0f}%", rival_kos(
             lambda ko: not ko["nearest"], lambda ko: ko.get("rivals", 0) > 1)),
-        ("Victim had a dash ready", "{:.0f}%", shot_kos(lambda ko: ko["dash"])),
-        ("Shots on target that a dash beat", "{:.0f}%", dashed_through),
+        ("Victim had a dash ready", "{:.0f}%", rival_kos(lambda ko: ko["dash"])),
+        ("Attacks on target that a dash beat", "{:.0f}%", dashed_through),
         ("Clean hits that only broke a shield", "{:.0f}%", shielded_hits),
         ("By a plain shot", "{:.0f}%", lambda m: share(sum(ko.get("form") == "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By a suit", "{:.0f}%", lambda m: share(sum(ko.get("form", "TEMP") != "TEMP" for ko in kos(m)), len(kos(m)))),
+        ("By a punch", "{:.0f}%", lambda m: share(len(kos(m, "punch")), len(kos(m)))),
+        ("By a stomp", "{:.0f}%", lambda m: share(len(kos(m, "stomp")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
         ("By spikes", "{:.0f}%", lambda m: share(len(kos(m, "spikes")), len(kos(m)))),
     ],

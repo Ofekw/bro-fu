@@ -14,6 +14,9 @@ const LAG_CRATER := 52.0
 const HEAVY_CRATER := 1.25
 # How far past the face a shot goes off.
 const BITE := 15.0
+# An empty gun, thrown.
+const TOSS_SPEED := 620.0
+const TOSS_DROP := 420.0
 const BUZZ_RATE := 17.0
 const BUZZ_SWING := 22.0
 
@@ -50,6 +53,8 @@ class Pulse:
 	var hidden := false
 	# It only shows how a gun fires, so rock isn't in its way. Bouncing is what Cashback has to show.
 	var demo := false
+	# Someone's empty gun. It drops as it flies, knocks people back a step and leaves no hole.
+	var empty_gun := false
 	# Where this shot has just gone off against rock or in the air. The series digs it, then clears it.
 	var crater := Vector2.INF
 	# Where it went past the last rival it slipped by.
@@ -64,10 +69,10 @@ class Pulse:
 	var _leap: Vector2
 	var _transfers: int
 
-	func _init(actor: Fighter, at: Vector2, heading: Vector2, wait := 0.0) -> void:
+	func _init(actor: Fighter, at: Vector2, heading: Vector2, wait := 0.0, form := -1) -> void:
 		caster = actor
 		_transfers = actor.transfers
-		power = actor.power
+		power = actor.power if form < 0 else form
 		family = Powers.family(power)
 		_tempo = Powers.tempo(power)
 		_direction = heading
@@ -186,6 +191,8 @@ class Pulse:
 				if burst:
 					radius = 84.0 if heavy else 71.0
 			_:
+				if empty_gun:
+					velocity.y += TOSS_DROP * dt * arena.down
 				pos += velocity * dt
 		var orbiting := family == Family.ORBIT and previous_age < ORBIT_TIME
 		if orbiting:
@@ -227,7 +234,7 @@ class Pulse:
 			velocity.y = -arena.down * maxf(176, absf(velocity.y))
 		else:
 			blocked = true
-			if not hidden:
+			if not hidden and not empty_gun:
 				crater = pos + velocity.normalized() * BITE
 
 	func contact_order(actors: Array[Fighter]) -> Array[Fighter]:
@@ -277,7 +284,7 @@ class Pulse:
 		if caster.stage.shot_cover(last + point, offset - point).fraction <= 1:
 			return Fighter.Hit.NONE
 		var direction := sweep.normalized() if sweep else velocity.normalized()
-		var hit := target.strike(power, direction, false, charge_claims)
+		var hit := target.clonk(direction, charge_claims) if empty_gun else target.strike(power, direction, false, charge_claims)
 		if hit == Fighter.Hit.NONE:
 			return hit
 		_hit_mask |= 1 << target.id
@@ -314,6 +321,15 @@ class Pulse:
 static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
 	actor.begin_cast()
 	launch(actor, actor.aim, pulses)
+
+
+# The gun itself, once it's empty.
+static func toss(actor: Fighter, pulses: Array[Pulse]) -> void:
+	var gun := Pulse.new(actor, actor.center() + actor.aim * MUZZLE, actor.aim, 0.0, 0)
+	gun.velocity = actor.aim * TOSS_SPEED
+	gun.empty_gun = true
+	gun._launch = true
+	pulses.append(gun)
 
 
 # Everything one press sends out, without spending anything.

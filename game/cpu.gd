@@ -17,6 +17,10 @@ const LOOK: Array[int] = [16, 12, 9, 6, 4, 3, 2, 1]
 const RESERVE := 2
 # How long to go without getting any closer before trying something else.
 const PATIENCE := 1.2
+# With an empty gun: go for a punch inside this range, or throw the gun inside the next.
+const PUNCH_RANGE := 150.0
+const THROW_RANGE := 230.0
+const BRAWL_RANGE := 260.0
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -51,6 +55,10 @@ var _shove_left := 0.0
 # Where to run with the gold, and how long before thinking again.
 var _haven := Vector2.INF
 var _haven_left := 0.0
+# Whether an arm is back for a punch, how long since it went back or came forward, and how close to get first.
+var _fist := false
+var _fist_age := 1.0
+var _swing_at := 0.0
 
 
 func _init(key: int, id: int) -> void:
@@ -80,6 +88,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_led = false
 		_shove_left = 0.0
 		_haven_left = 0.0
+		_fist = false
 	if body.ammo and not _loaded:
 		_line_up = _rng.randf_range(0.2, 0.48)
 	_loaded = body.ammo > 0
@@ -88,13 +97,24 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_jump_time -= dt
 	_line_up -= dt
 	_haven_left -= dt
+	_fist_age += dt
 	_watch(dt)
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
 	seat.button(Controls.DROP, false)
+	if body.diving:
+		# A jump or a dash would call it off.
+		_fist = false
+		seat.button(Controls.ATTACK, false)
+		return
 	# A committed shot has its own beat, independent of the next decision.
 	var release := _backstep != 0.0 and _line_up <= 0.0
-	seat.button(Controls.ATTACK, release and _clear_shot(body, seat, game.nearest_rival(body)))
+	if _fist:
+		_fist = _holds_fist(game, body, seat)
+		_fist_age = _fist_age if _fist else 0.0
+		seat.button(Controls.ATTACK, _fist)
+	else:
+		seat.button(Controls.ATTACK, release and _clear_shot(body, seat, game.nearest_rival(body)))
 	if release:
 		_backstep = 0.0
 	if _reaction > 0:
@@ -107,6 +127,13 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var rival := game.nearest_rival(body)
 	if rival and not game.carrying(body) and not _backstep and not release:
 		_aim_at(game, body, seat, rival)
+		if game.rules.fists:
+			_square_up(game, body, seat, rival)
+	if game.rules.boots and _overhead(game, body):
+		_jump_time = 0.0
+		seat.button(Controls.JUMP, false)
+		seat.button(Controls.DROP, true)
+		return
 	if game.mode == Series.Mode.PAY:
 		_chase_pay(game, body, seat, rival)
 		return
@@ -120,7 +147,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var pad := stage.special()
 	var prize := pad != null and _seek_prize(game, body, pad)
 	var dry := not body.ammo
-	var detour := dry or (body.ammo == 1 and body.capacity >= 4 and not prize)
+	var bold := _brawls(game, body, rival)
+	var detour := not bold and (dry or (body.ammo == 1 and body.capacity >= 4 and not prize))
 	var crate := _supply(game, body) if detour else null
 	if crate and prize and pad.power:
 		if _length(stage, body, stage.face(pad.pos)) <= _length(stage, body, stage.face(crate.pos)) + 120:
@@ -141,6 +169,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel = _trek(stage, body, stage.face(crate.pos))
 	elif prize:
 		travel = _trek(stage, body, stage.face(pad.pos), body.ammo > RESERVE)
+	elif bold:
+		travel = _trek(stage, body, rival.pos)
 	elif absf(delta.x) < _reach and _sees(stage, body, rival):
 		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
 	else:
@@ -415,6 +445,64 @@ func _aim_at(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 		seat.button(Controls.ATTACK, _clear_shot(body, seat, rival))
 
 
+# Whether to go in with bare hands instead of running for a crate. The cautious half only do that to
+# someone who can't shoot back.
+func _brawls(game: Series, body: Fighter, rival: Fighter) -> bool:
+	if not game.rules.fists or body.ammo:
+		return false
+	if rival.ammo and _reach < 189 and not game.carrying(rival):
+		return false
+	return game.arena.delta(body.pos, rival.pos).length() < BRAWL_RANGE and _sees(game.arena, body, rival)
+
+
+# With nothing in the gun, throw it from a distance or get an arm back for a punch close up.
+func _square_up(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
+	if body.ammo or body.busy or _fist or _fist_age < 0.45:
+		return
+	var apart := game.arena.delta(body.pos, rival.pos).length()
+	if apart > THROW_RANGE or not _sees(game.arena, body, rival):
+		return
+	var close := body.unarmed or apart < PUNCH_RANGE
+	if not close and _rng.randf() > 0.3:
+		return
+	_fist = close
+	_fist_age = 0.0
+	_swing_at = _rng.randf_range(60, 100)
+	seat.button(Controls.ATTACK, true)
+
+
+# Keep the arm back until the punch will land.
+func _holds_fist(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	var rival := game.nearest_rival(body)
+	if body.ammo or not rival or game.carrying(body):
+		return false
+	# Something stopped it from ever going back.
+	if _fist_age > 0.45 and body.windup <= 0:
+		return false
+	var gap := game.arena.delta(body.center(), rival.center())
+	if gap:
+		seat.aim = gap.normalized()
+	return _fist_age < Fighter.WINDUP_TIME or gap.length() > _swing_at or rival.dash > 0 or not _sees(game.arena, body, rival)
+
+
+# Whether a dive from here would come down on someone's head, and we feel like it.
+func _overhead(game: Series, body: Fighter) -> bool:
+	if body.ground or body.busy or body.dash > 0:
+		return false
+	for rival: Fighter in game.fighters:
+		if rival.side == body.side or not rival.hp or rival.entry > 0:
+			continue
+		var gap := game.arena.delta(body.pos, rival.center())
+		var drop := gap.y * body.down
+		if drop < 40 or drop > BRAWL_RANGE:
+			continue
+		# Both of us keep moving until it lands, but the curl soon stops us.
+		var fall := Fighter.CURL_TIME + drop / Fighter.DIVE_SPEED
+		if absf(gap.x + rival.velocity.x * fall - body.velocity.x * 0.05) < 18 and _sees(game.arena, body, rival):
+			return _rng.randf() < 0.6
+	return false
+
+
 func _backstep_travel(body: Fighter, jumping: bool) -> Vector2:
 	var step_x := signf(_backstep) * Fighter.SPEED * _line_up
 	if body.ground and not jumping:
@@ -450,7 +538,8 @@ func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter
 		# Keep running even if the other team is on its way back.
 		travel = _trek(stage, body, _pick_haven(game, body))
 	else:
-		var crate := _supply(game, body) if not body.ammo else null
+		var bold := holder.side != body.side and _brawls(game, body, holder)
+		var crate := _supply(game, body) if not body.ammo and not bold else null
 		if crate:
 			travel = _trek(stage, body, stage.face(crate.pos))
 		elif holder.side == body.side:
@@ -626,5 +715,16 @@ func _danger(game: Series, body: Fighter, opening := false) -> bool:
 		if opening and absf(gap.cross(p.velocity.normalized())) >= 85 + p.radius:
 			continue
 		if game.arena.shot_cover(p.pos, gap).fraction > 1:
+			return true
+	if opening:
+		return false
+	for rival: Fighter in game.fighters:
+		if rival.side == body.side or not rival.hp:
+			continue
+		var gap := game.arena.delta(rival.center(), body.center())
+		if (rival.lunge > 0 or rival.windup >= 1) and gap.length() < 110:
+			return true
+		var drop := gap.y * body.down
+		if rival.diving and absf(gap.x) < 24 and drop > 0 and drop < BRAWL_RANGE:
 			return true
 	return false

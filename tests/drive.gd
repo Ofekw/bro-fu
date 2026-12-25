@@ -149,6 +149,7 @@ class Ledger:
 	# Few people react within a quarter of a second. A plain shot flies about REACH pixels in that time.
 	const REACH := 210.0
 	const LULL := 120
+	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -159,6 +160,8 @@ class Ledger:
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
+	# When each fighter last drew a fist back or tipped into a dive.
+	var _tells := {}
 	var _dash := {}
 	var _entered := {}
 	var _away := {}
@@ -218,12 +221,13 @@ class Ledger:
 		scene.most = maxi(scene.most, moving)
 
 	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
-		if kind in [&"go", &"cast", &"hit", &"absorb", &"ko"]:
+		if kind in ACTIONS:
 			_action = frame
 		match kind:
 			&"go":
 				_go = frame
 				_shots.clear()
+				_tells.clear()
 				_entered.clear()
 				rounds.append({"map":bout.map, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
 					"space":{"play":0, "alive":0, "swarmed":0, "moving":0, "most":0}})
@@ -236,6 +240,8 @@ class Ledger:
 				for shot: Cast.Pulse in bout.pulses:
 					if not _shots.has(shot):
 						_shots[shot] = {"frame":frame, "spots":spots}
+			&"windup", &"dive":
+				_tells[actor] = frame
 			&"pickup", &"world", &"omen":
 				# With a warning first, the world changes a second after its prize was taken.
 				if actor >= 0 and not (kind == &"world" and bout.rules.get(&"heads_up")):
@@ -247,8 +253,13 @@ class Ledger:
 			&"ko":
 				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
 					"life":(frame - _entered.get(target, _go)) / 60.0}
+				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
 				if actor < 0:
 					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
+				elif how in [&"punch", &"stomp"]:
+					report.how = str(how)
+					report.dash = _dash.get(target, false)
+					report.warning = frame - int(_tells.get(actor, frame))
 				else:
 					report.how = "shot"
 					report.form = form(data)
@@ -626,7 +637,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.score = _scores()
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
-			report.form = "GRID" if grid else Powers.title(data)
+			var how: Variant = match_now.get(&"how")
+			if how:
+				report.how = how
+			if how not in [&"throw", &"punch", &"stomp"]:
+				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := match_now.arena.view * at
 			report.xy = [roundi(at.x), roundi(at.y)]

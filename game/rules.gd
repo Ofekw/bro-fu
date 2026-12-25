@@ -32,6 +32,8 @@ const OPTIONS := {
 	&"dynamic_camera": TOGGLE,
 	&"flow": TOGGLE,
 	&"climb": TOGGLE,
+	&"fists": TOGGLE,
+	&"boots": TOGGLE,
 	&"cache_amount": [1, 2, 3, 4, 5],
 	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
 	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
@@ -59,6 +61,8 @@ const OPTIONS := {
 @export var dynamic_camera := true
 @export var flow := true
 @export var climb := true
+@export var fists := false
+@export var boots := false
 @export var cache_amount := 2
 @export var cache_delay := 4
 @export var special_delay := 4

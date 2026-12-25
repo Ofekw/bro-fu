@@ -70,6 +70,10 @@ func _initialize() -> void:
 	_team_trades()
 	_synchronized_surges()
 	_empty_hands()
+	_fists()
+	_boots()
+	_dry_fire()
+	_gold_hands()
 	quit(failures)
 
 
@@ -1407,6 +1411,152 @@ func _shot_calls() -> void:
 			_fail("A shot was called %s, %s" % [said, scenario])
 
 
+func _fists() -> void:
+	# The ticks P1 presses and lets go of fire on with an empty gun, what P2 is up to, everything
+	# that should be said about it and the shots P1 ends up with.
+	for scenario: Array in [
+		[[1, 2], &"", ["windup", "throw", "clonk by throw"], 0],
+		[[1, 9], &"", ["windup", "throw", "clonk by throw"], 0],
+		[[1, 2, 12, 13], &"", ["windup", "throw", "clonk by throw", "windup", "punch", "ko by punch", "loot"], 2],
+		[[1, 11], &"", ["windup", "punch", "ko by punch", "loot"], 2],
+		[[1, 41], &"", ["windup", "punch", "ko by punch", "loot"], 2],
+		[[1, 13], &"empty", ["windup", "punch", "ko by punch", "loot"], 1],
+		[[1, 13], &"shield", ["windup", "punch", "hit by punch"], 0],
+		[[1, 13], &"dash", ["windup", "punch", "absorb by punch", "perfect by punch"], 0],
+		[[1, 13], &"bedrock", ["windup", "punch"], 0],
+		[[1, 13], &"dirt", ["windup", "punch", "dig", "ko by punch", "loot"], 2],
+		[[1, 13], &"fists", ["windup", "windup", "punch", "punch", "clash"], 0],
+		[[1, 13], &"gun", ["windup", "cast", "punch", "ko by punch", "loot", "ko by shot"], 2],
+	]:
+		var extra: StringName = scenario[1]
+		var said: Array[String] = []
+		var game := _scrap(said, Vector2(-40 if extra == &"gun" else -60, 0))
+		var seats := game.controls.seats
+		var fist := game.fighters[0]
+		var rival := game.fighters[1]
+		fist.ammo = 0
+		rival.shielded = extra == &"shield"
+		match extra:
+			&"empty", &"fists":
+				rival.ammo = 0
+			&"bedrock", &"dirt":
+				Stage.rock(game.arena, Vector2(608, 584), Vector2(616, 648), Stage.Ground.DIRT if extra == &"dirt" else Stage.Ground.BEDROCK)
+		var down := false
+		var drawn := 0
+		for tick: int in range(1, 61):
+			down = down != (tick in scenario[0])
+			seats[0].button(Controls.ATTACK, down)
+			seats[1].button(Controls.ATTACK, down if extra == &"fists" else extra == &"gun" and tick == 18)
+			seats[1].button(Controls.DODGE, extra == &"dash" and tick == 19)
+			var heard := said.size()
+			_ticks(game, 1)
+			for what: String in said.slice(heard):
+				if what == "windup":
+					drawn = tick
+				elif what == "punch" and (tick - drawn) / 60.0 < Fighter.WINDUP_TIME:
+					_fail("A punch came %d ticks after the arm went back, %s" % [tick - drawn, scenario])
+				elif what == "clonk by throw" and not rival.busy:
+					_fail("A gun on the head must leave them stumbling")
+		if said != scenario[2] or fist.ammo != scenario[3]:
+			_fail("Fire on ticks %s went %s and left %d shots, %s" % [scenario[0], said, fist.ammo, scenario])
+		if said.back() == "clonk by throw":
+			if rival.hp != Fighter.FULL_HP or rival.pos.x < 660 or not fist.unarmed:
+				_fail("A thrown gun must cost P2 a step and P1 the gun")
+			fist.ammo = 1
+			_ticks(game, 1)
+			if fist.unarmed:
+				_fail("New shots must put a gun back in the hand")
+
+
+func _boots() -> void:
+	# P1's feet from P2's as P1 presses down, what else is going on, everything that should be said
+	# about it and the shots P1 ends up with.
+	for scenario: Array in [
+		[Vector2(0, -200), &"", ["dive", "stomp", "ko by stomp", "loot"], 3],
+		[Vector2(14, -200), &"", ["dive", "stomp", "ko by stomp", "loot"], 3],
+		[Vector2(40, -200), &"", ["dive", "thud"], 2],
+		[Vector2(-10, -200), &"dash", ["dive", "absorb by stomp", "perfect by stomp", "thud"], 2],
+		[Vector2(0, -200), &"shield", ["dive", "stomp", "hit by stomp"], 2],
+		[Vector2(0, -200), &"fall", [], 2],
+		[Vector2(0, -200), &"off", [], 2],
+		[Vector2(40, -30), &"", [], 2],
+		[Vector2(60, 0), &"", [], 2],
+		# From under the roof, all the way round the map.
+		[Vector2(60, 30), &"", ["dive", "thud"], 2],
+	]:
+		for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+			var extra: StringName = scenario[1]
+			var said: Array[String] = []
+			var game := _scrap(said, scenario[0], world)
+			var stage := game.arena
+			var diver := game.fighters[0]
+			var rival := game.fighters[1]
+			var crown := rival.pos - Vector2(0, 2 * Fighter.HALF_HEIGHT * rival.down)
+			diver.ammo = 2
+			rival.shielded = extra == &"shield"
+			game.rules.boots = extra != &"off"
+			var bounce := 0.0
+			for tick: int in range(1, 61):
+				game.controls.seats[0].button(Controls.DROP, tick == 1 and extra != &"fall")
+				game.controls.seats[1].button(Controls.DODGE, extra == &"dash" and tick == 18)
+				var heard := said.size()
+				_ticks(game, 1)
+				for what: String in said.slice(heard):
+					if what in ["stomp", "thud"] and stage.delta(diver.landing, diver.pos).length() > 1:
+						_fail("The landing spot was %s, not %s, %s" % [diver.landing, diver.pos, scenario])
+					if what == "thud" and (diver.knee <= 0 or not diver.busy):
+						_fail("A dive that misses must end on one knee")
+				if "stomp" in said:
+					bounce = maxf(bounce, stage.delta(diver.pos, crown).y * diver.down)
+			if said != scenario[2] or diver.ammo != scenario[3]:
+				_fail("A dive went %s and left %d shots in world %d, %s" % [said, diver.ammo, world, scenario])
+			if "stomp" in said and bounce < 100:
+				_fail("Landing on a head only bounced P1 %d px, %s" % [bounce, scenario])
+
+
+func _dry_fire() -> void:
+	# A press with an empty gun clicks once, however long it's held, unless an arm goes back.
+	for scenario: Array in [
+		[false, 0, ["empty"]],
+		[false, 1, ["cast"]],
+		[true, 0, ["windup"]],
+		[true, 1, ["cast"]],
+	]:
+		var said: Array[String] = []
+		var game := _scrap(said, Vector2(-60, 0))
+		game.rules.fists = scenario[0]
+		game.fighters[0].ammo = scenario[1]
+		game.controls.seats[0].aim = Vector2.UP
+		game.controls.seats[0].button(Controls.ATTACK, true)
+		_ticks(game, 30)
+		if said != scenario[2]:
+			_fail("Holding fire went %s, %s" % [said, scenario])
+
+
+# Whoever has the gold can't fight, so their empty gun stays quiet.
+func _gold_hands() -> void:
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.fists = true
+	var game := Series.new(inputs, 24, Series.Mode.PAY, rules)
+	_job_room(game)
+	_ticks(game, 68)
+	var carrier := Fighter.new(0, 0, game.job.stop.pos, game.arena)
+	carrier.ammo = 0
+	game.fighters[0] = carrier
+	_ticks(game, 1)
+	var said: Array[String] = []
+	_listen(game, said)
+	inputs.seats[0].button(Controls.ATTACK, true)
+	_ticks(game, 1)
+	inputs.seats[0].button(Controls.ATTACK, false)
+	_ticks(game, 30)
+	if game.job.carrier != carrier or said:
+		_fail("Fire with hands full of gold went %s" % [said])
+
+
 func _front_guard() -> void:
 	for front: int in [1, 3]:
 		for direction: int in [-1, 1]:
@@ -1685,6 +1835,38 @@ func _duel(mode: Series.Mode, key := 57) -> Series:
 	for id: int in 2:
 		controls.seats[id].assign(id)
 	return Series.new(controls, key, mode, _compact())
+
+
+# P1 and P2 on the plain roof with plain guns, fists and boots, in a match that goes on after a
+# knockout. Gap is from P2's feet to P1's. Said gets everything they do to each other.
+func _scrap(said: Array[String], gap: Vector2, world: Arena.Rules.World = Arena.Rules.World.NORMAL) -> Series:
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.start_form = 0
+	rules.worlds = 0
+	rules.respawn = 8
+	rules.fists = true
+	rules.boots = true
+	var game := Series.new(inputs, 57, Series.Mode.SLAYER, rules)
+	var stage := _room(game)
+	_ticks(game, 68)
+	stage.set_world(world)
+	var foot := Vector2(Stage.MIDDLE.x, stage.platforms[0].surface(stage.down))
+	var half := Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+	game.fighters[1] = Fighter.new(1, 1, foot, stage)
+	game.fighters[0] = Fighter.new(0, 0, stage.wrap_point(foot + gap * Vector2(1, stage.down) - half) + half, stage)
+	_listen(game, said)
+	return game
+
+
+# Everything about fists, boots and hits, and what did it.
+func _listen(game: Series, said: Array[String]) -> void:
+	game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind in [&"windup", &"punch", &"throw", &"clonk", &"clash", &"dive", &"stomp", &"thud", &"loot", &"empty", &"cast", &"hit", &"ko", &"absorb", &"perfect", &"dig"]:
+			said.append("%s by %s" % [kind, game.how] if game.how else String(kind))
+	)
 
 
 func _play_map(game: Series, attacking: int) -> void:
