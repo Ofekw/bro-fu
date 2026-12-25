@@ -5,6 +5,7 @@ render_mode unshaded;
 // COLOR.g crosses one half, as bright as COLOR.b. The repeat works as in rock.gdshader.
 
 #include "res://game/view/light.gdshaderinc"
+#include "res://game/view/row.gdshaderinc"
 
 uniform vec4 cloud;
 uniform vec4 cloud_mid;
@@ -16,9 +17,7 @@ varying vec2 seam;
 
 void vertex() {
 	if (INSTANCE_CUSTOM.x > 0.0) {
-		float at = MODEL_MATRIX[3].x;
-		float skip = round((CAMERA_POSITION_WORLD.x - at) / INSTANCE_CUSTOM.x) * INSTANCE_CUSTOM.x;
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(skip, 0.0, 0.0);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x);
 	}
 	float lit = clamp(look_facing(normalize(mat3(MODEL_MATRIX) * NORMAL)) * 0.8 + COLOR.r * 0.42 - 0.16, 0.0, 1.0);
 	tone = mix(mix(cloud_shade.rgb, cloud_mid.rgb, clamp(lit * 2.0, 0.0, 1.0)), cloud.rgb, clamp(lit * 2.0 - 1.0, 0.0, 1.0));

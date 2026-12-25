@@ -10,6 +10,7 @@ render_mode unshaded;
 // how much it is stretched upwards, which say how deep in the mist a corner is.
 
 #include "res://game/view/light.gdshaderinc"
+#include "res://game/view/row.gdshaderinc"
 
 const float ROWS = 8.0;
 const float LAYERS = 19.0;
@@ -23,9 +24,7 @@ varying flat float row;
 void vertex() {
 	float high = INSTANCE_CUSTOM.y + VERTEX.y * INSTANCE_CUSTOM.z;
 	if (INSTANCE_CUSTOM.x > 0.0) {
-		float at = MODEL_MATRIX[3].x;
-		float skip = round((CAMERA_POSITION_WORLD.x - at) / INSTANCE_CUSTOM.x) * INSTANCE_CUSTOM.x;
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(skip, 0.0, 0.0);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x);
 	}
 	row = UV.x;
 	vec3 own;

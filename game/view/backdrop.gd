@@ -258,10 +258,11 @@ static func _patch(key: int) -> ArrayMesh:
 	return shape.mesh()
 
 
-# The valley floor, in strips so the haze can build up with distance.
+# The valley floor, in strips so the haze can build up with distance. It starts close by, because on
+# its side it shows from much nearer than when it lies far below.
 static func _ground() -> ArrayMesh:
 	var shape := Shape.new()
-	var depths := [-60.0, -100.0, -140.0, -190.0, -250.0, -330.0, -430.0, -560.0, -740.0, -1000.0, -1180.0]
+	var depths := [-20.0, -60.0, -100.0, -140.0, -190.0, -250.0, -330.0, -430.0, -560.0, -740.0, -1000.0, -1180.0]
 	for i: int in depths.size() - 1:
 		shape.quad(Vector3(-2600, 0, depths[i]), Vector3(-2600, 0, depths[i + 1]),
 			Vector3(2600, 0, depths[i + 1]), Vector3(2600, 0, depths[i]), Color.WHITE, Shape.EXACT)

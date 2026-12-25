@@ -29,6 +29,9 @@ const SWAY := Vector2(0.095, 0.022)
 # How far in front of the fight the flat picture hangs, which keeps it clear of the rock. Fighters
 # stand in front of both.
 const BEFORE := 0.45
+# While the canyon lies on its side, going left or right takes the eye down to the valley floor or up
+# into the sky. This is how fast it drifts back, as a share of the way in a second.
+const DRIFT := 1.2
 
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
@@ -41,6 +44,8 @@ var series: Series
 var camera := Camera3D.new()
 var sky := Heavens.new()
 var backdrop := Backdrop.new()
+# Holds the backdrop, and tips it over with the rock.
+var land := Node3D.new()
 var calm := Calm.new(1)
 var world := World.new()
 # The marks that shots leave in the air.
@@ -70,7 +75,8 @@ func _ready() -> void:
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	camera.add_child(sky)
-	add_child(backdrop)
+	add_child(land)
+	land.add_child(backdrop)
 	add_child(calm)
 	add_child(world)
 	world.visible = solid
@@ -173,11 +179,30 @@ func tick(dt: float, quiet := false) -> void:
 func _line_up(dt := 0.0) -> void:
 	if solid:
 		world.tick(overlay, dt, _seen(), camera.position)
+	_lay_land(dt)
 	traces.tick(dt, camera.position)
 	calm.tick(overlay, world.hush)
 	actors.line_up(camera.position)
 	if gore:
 		gore.line_up(camera.position)
+
+
+# Everything far behind the fight goes over with the rock, about the middle of the view.
+func _lay_land(dt: float) -> void:
+	# Level and at rest, as it nearly always is.
+	if not world.tilt and land.basis == Basis.IDENTITY and absf(land.position.y) < 0.01:
+		return
+	var middle := place(Vector2(_seen().get_center().x, _middle().y))
+	var over := land.transform.affine_inverse() * middle
+	over.y = lerpf(middle.y, over.y, exp(-dt * DRIFT))
+	land.basis = Basis(Vector3.BACK, world.tilt)
+	land.position = middle - land.basis * over
+	sky.tip(world.tilt)
+
+
+# The middle of the map, or of the screen when there is none.
+func _middle() -> Vector2:
+	return Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 
 
 func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
@@ -198,8 +223,9 @@ func _dress() -> void:
 	actors.dress(night)
 	if gore:
 		gore.dress(night)
-	var middle := Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
-	backdrop.position = place(middle)
+	land.transform = Transform3D.IDENTITY
+	sky.tip(0.0)
+	backdrop.position = place(_middle())
 	backdrop.arrange(series.arena.map_seed if series else 108)
 
 

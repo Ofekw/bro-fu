@@ -4,11 +4,11 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 // and alpha is how bright it burns. Added to what is behind, so keep it for the night.
 // Repeats like rock.gdshader.
 
+#include "res://game/view/row.gdshaderinc"
+
 void vertex() {
 	if (INSTANCE_CUSTOM.x > 0.0) {
-		float at = MODEL_MATRIX[3].x;
-		float skip = round((CAMERA_POSITION_WORLD.x - at) / INSTANCE_CUSTOM.x) * INSTANCE_CUSTOM.x;
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(skip, 0.0, 0.0);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x);
 	}
 }
 

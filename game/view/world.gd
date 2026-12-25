@@ -24,6 +24,9 @@ const FOLD := 0.3
 ## How much of the hush behind the fighters to show. It lies over anything deep in the scene, and
 ## the far ends of the block are while that turns.
 var hush := 1.0
+## How far over the canyon lies, for whatever goes with it: 0 while it's level and a quarter turn
+## either way on its side. It stays 0 for players who want the scenery still.
+var tilt := 0.0
 var _arena: Arena
 var _turn: Arena.Turn
 var _near := Terrain.new()
@@ -94,6 +97,7 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 			_props.furnish(_arena, _near.transform, _near.ends, _square() if tips else Vector2.ZERO, _grown(true) if tips else 1.0)
 		if _far.visible:
 			_props.furnish(_arena.far, _far.transform, _far.ends, _square() if tips else Vector2.ZERO, _grown(false) if tips else 1.0)
+	tilt = _tilt_now() if _arena and not flat.still else 0.0
 	_props.finish()
 
 
@@ -122,6 +126,13 @@ func _rest() -> void:
 # Whether the canyon is tipping over right now.
 func _tips() -> bool:
 	return _turn != null and _turn.kind == Rules.World.ROLL
+
+
+func _tilt_now() -> float:
+	var over := float(_arena.ground.tipped)
+	if _tips():
+		over = lerpf(_turn.from.ground.tipped, _turn.to.ground.tipped, _ease(_turn.progress))
+	return -PI * 0.5 * over
 
 
 # The block comes up behind the fight just before a Swing, goes round with it and sinks again.
