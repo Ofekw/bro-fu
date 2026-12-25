@@ -59,6 +59,8 @@ func _init() -> void:
 	trigger = -1.0
 	neck = Vector3(0.056, 0.166, 0)
 	shoulder = Vector3(-0.004, 0.122, 0.128)
+	# The scarf passes behind it.
+	saddle = Vector3(-0.34, 0.12, 0.06)
 	var long := Trail.new(SCARF, 6, HEAD, Vector3(-0.052, 0.022, 0.010), Vector3(-1, 0.10, 0), 0.150)
 	long.flutter = 1.1
 	long.sweep = 3.6

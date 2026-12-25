@@ -5,8 +5,10 @@ extends Node3D
 
 const Fighter := preload("res://game/fighter.gd")
 const Head := preload("res://game/head.gd")
+const Powers := preload("res://game/powers.gd")
 const Rules := preload("res://game/rules.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
+const Suits := preload("res://game/view/crew/suits.gd")
 const SHADER := preload("res://game/view/crew/facet.gdshader")
 const BODIES := [
 	preload("res://game/view/crew/courier.gd"),
@@ -20,6 +22,8 @@ enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, 
 const UNIT := 32.0
 const MIDDLE := 0.5
 const TURN_TIME := 0.11
+# Where shots leave an arm that is a cannon.
+const CANNON := Vector3(0, 0.365, 0)
 # How long the arm takes to throw an empty gun.
 const THROW := 0.18
 # How much bigger boots get in a dive.
@@ -47,6 +51,8 @@ class Remains:
 	var player := 0
 	var figure: Physique
 	var mesh: ArrayMesh
+	# Its gun and its device, or null.
+	var kit: ArrayMesh
 	var material: ShaderMaterial
 	var stance: Transform3D
 	var place: Vector3
@@ -136,6 +142,12 @@ var _struck := Vector2.RIGHT
 var _hot := Vector2(-1, 0)
 var _soaked := 0.0
 var _frantic := false
+# The hero whose power it wears, how long it has, how much of the gun is in the hand and how surely
+# that follows the aim.
+var _hero := -1
+var _worn := 1.0
+var _drawn := 1.0
+var _on_line := 1.0
 # The head a knocked-out fighter plays on as, and the bones that are part of it. "_skull" is how much
 # of it counts as the ball, on the head bone, and "_from" is where it was cut off, from the ball.
 var _head: Head
@@ -172,7 +184,7 @@ static func revive(left: Remains) -> Node3D:
 	return model
 
 
-func _assemble(who: int, _power: int) -> void:
+func _assemble(who: int, power: int) -> void:
 	player = who % BODIES.size()
 	_embody()
 	_material = ShaderMaterial.new()
@@ -192,6 +204,13 @@ func _assemble(who: int, _power: int) -> void:
 	_parts.append(_part(_extras[player]))
 	_parts[1].visible = false
 	_inner.add_child(_parts[1])
+	_parts.append(_part(null))
+	_inner.add_child(_parts[2])
+	# Building one can take a browser more than a frame, so it can't wait for the first pickup.
+	for hero: int in Suits.MUZZLES.size():
+		Suits.mesh(hero)
+	wear(Powers.family(power))
+	_worn = 1.0
 	_rows.resize(Physique.BONES * 3)
 	_shown.resize(Physique.DIALS)
 	_carry.resize(Physique.DIALS)
@@ -200,6 +219,7 @@ func _assemble(who: int, _power: int) -> void:
 
 func _embody() -> void:
 	figure = BODIES[player].new()
+	figure.suit = maxi(0, _hero)
 	if player not in _meshes:
 		_meshes[player] = figure.build_mesh()
 	var boxes: Array = _meshes[player].get_meta(&"boxes")
@@ -228,7 +248,8 @@ func echo(offsets: PackedVector3Array) -> void:
 		_echoes[i].visible = _inner.visible and i < offsets.size()
 		if _echoes[i].visible:
 			_echoes[i].transform = _inner.transform.translated(offsets[i])
-			_echoes[i].get_child(1).visible = _parts[1].visible
+			for part: int in [1, 2]:
+				_echoes[i].get_child(part).visible = _parts[part].visible
 
 
 # A point on a bone, in this node's space.
@@ -238,7 +259,7 @@ func spot(bone: int, at := Vector3.ZERO) -> Vector3:
 
 # Where shots leave the body.
 func muzzle() -> Vector3:
-	return spot(Physique.HAND, figure.barrel)
+	return spot(Physique.GUN, Suits.MUZZLES[figure.suit]) if figure.kitted() else spot(Physique.HAND, CANNON)
 
 
 func paint(parameter: StringName, value: Variant) -> void:
@@ -320,11 +341,14 @@ func pose(body: Fighter, dt: float) -> void:
 		_balled = 0.0
 		_soled = 0.0
 		_follow = 0.0
+		_worn = 1.0
+		_drawn = 1.0
 		unarmed = body.unarmed
 		_down = body.down
 		_tip = 0.0 if body.down > 0 else PI
 		aim = body.aim
 		_reset(1.0 if body.aim.x >= 0 else -1.0)
+	wear(Powers.family(body.power))
 	var shift := (center - _center) / UNIT
 	if shift.length() > 2.0:
 		# A seam or a door, not a step.
@@ -369,6 +393,7 @@ func _fall(body: Fighter) -> void:
 	left.player = player
 	left.figure = figure
 	left.mesh = _meshes[player]
+	left.kit = _parts[2].mesh if figure.kitted() else null
 	left.material = _material.duplicate()
 	left.material.set_shader_parameter(&"heat", Vector2(-1, 0))
 	left.stance = _inner.transform
@@ -506,6 +531,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_hot = heat
 		paint(&"heat", heat)
 	_wield(stage)
+	_gear(stage, dt)
 	if _head:
 		_strip()
 	if _parts:
@@ -654,6 +680,48 @@ func _wield(stage: Transform3D) -> void:
 	var side := (back * Vector3(-way.y, way.x, 0)).normalized()
 	var long := clampf(figure.since / 0.07, 0.1, 1.0) if _act in [Act.LUNGE, Act.BOOTS] else 1.0
 	figure.bones[Physique.STREAK] = Transform3D(Basis(side * wide * spread, along * long, side.cross(along) * wide), from)
+
+
+# Puts on what a hero's power brings. 0 is the plain gun everybody starts with.
+func wear(hero: int) -> void:
+	if hero == _hero:
+		return
+	_hero = hero
+	_worn = 0.0
+	figure.suit = hero
+	_parts[2].mesh = Suits.mesh(hero)
+	_parts[2].visible = figure.kitted()
+	for copy: Node3D in _echoes:
+		copy.get_child(2).mesh = _parts[2].mesh
+
+
+# The device hangs behind the chest and keeps nearly upright, so it can be read whatever the body is
+# up to. The gun points right down the line of fire while the arm is on target.
+func _gear(stage: Transform3D, dt: float) -> void:
+	if not figure.kitted():
+		return
+	var bones := figure.bones
+	_worn += dt
+	_drawn = minf(figure.armed, _drawn + dt / 0.1)
+	var pop := 1.0 - 0.7 * exp(-12.0 * _worn) * cos(20.0 * _worn)
+	var chest := bones[Physique.CHEST]
+	var lean := atan2(chest.basis.y.x, chest.basis.y.y)
+	bones[Physique.PACK] = Transform3D(
+		Basis(Vector3.BACK, 0.25 * figure.jolt - 0.3 * lean) * Basis.from_scale(Vector3.ONE * pop * Suits.HEFT),
+		chest.origin + Basis(Vector3.BACK, -lean) * (figure.saddle - Vector3(0.03 * figure.jolt, 0, 0)))
+	var hand := bones[figure.holder]
+	_on_line = move_toward(_on_line, 1.0 if figure.sighted else 0.0, dt / 0.08)
+	var goal := figure.inside(Vector3(figure.aim.x, figure.aim.y, 0))
+	var line := hand.basis.y.normalized().slerp(goal, smoothstep(0.0, 1.0, _on_line)).normalized()
+	# Its side stays to the camera.
+	var near := stage.basis.inverse().z
+	near -= line * near.dot(line)
+	near = near.normalized() if near.length() > 0.05 else hand.basis.x.normalized()
+	var share := maxf(0.001, pop * _drawn * (1.0 - _balled if figure.puncher == figure.holder else 1.0))
+	bones[Physique.GUN] = Transform3D(
+		Basis(line, near.cross(line), near) * Basis(Vector3.BACK, 0.35 * figure.jolt) * Basis.from_scale(Vector3.ONE * share),
+		hand * figure.grasp - line * 0.05 * figure.jolt)
+	Suits.stir(figure.suit, bones, figure.clock, _shot_time)
 
 
 # --- A loose head --------------------------------------------------------------------------------

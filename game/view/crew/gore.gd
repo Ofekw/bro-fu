@@ -323,7 +323,13 @@ func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int)
 		&"dig":
 			_change_sides()
 			_undermine(at, value)
-			_scraps.undermine(at, value, surfaces)
+		&"fall", &"crumble":
+			# A piece of rock has come loose and is no longer part of the ground.
+			var boulder: Variant = _series.get(&"boulder")
+			if boulder:
+				var box: Rect2 = boulder.box()
+				_change_sides()
+				_undermine(box.get_center(), box.size.length() * 0.5)
 
 
 # A clean map.
@@ -502,7 +508,7 @@ func _style(left: Model.Remains) -> Wreck.Style:
 	if forced >= 0:
 		return forced as Wreck.Style
 	match left.how:
-		&"stomp": return Wreck.Style.STOMP
+		&"stomp", &"rock": return Wreck.Style.STOMP
 		&"punch": return Wreck.Style.PUNCH
 		&"spikes", &"walls": return Wreck.Style.BURST
 	var roll := _dice.randf()
@@ -1045,6 +1051,7 @@ func _undermine(at: Vector2, radius: float) -> void:
 			stain.most = minf(stain.most, room)
 			stain.run = minf(stain.run, room)
 			_write(stain)
+	_scraps.undermine(at, radius, surfaces)
 
 
 func _shed(stain: Stain, at: Vector2) -> void:

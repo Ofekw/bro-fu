@@ -89,7 +89,11 @@ func _init() -> void:
 	fore = 0.22
 	trigger = -1.0
 	gait = 3.3
-	barrel = Vector3(0, 0.365, 0)
+	# A hero's gun takes the place of the front half of the cannon.
+	holder = FORE
+	grasp = Vector3(0, 0.25, 0)
+	# Up behind the monitor.
+	saddle = Vector3(-0.36, 0.60, -0.10)
 	# One arm is a cannon, so he hits with the other.
 	puncher = OFF_HAND
 	coil = 0.55
@@ -985,7 +989,9 @@ func _lay(dt: float) -> void:
 	bones[ELBOW] = Transform3D(Basis(mid_side * minf(1.35, 1.0 / maxf(0.5, mid.dot(upper))), mid, mid_side.cross(mid)), joint)
 	bones[FORE] = Transform3D(Basis(flank, lower, flank.cross(lower)), joint)
 	bones[HAND] = Transform3D(bones[FORE].basis, joint + lower * fore)
-	bones[SLEEVE] = bones[FORE] * Transform3D(Basis.IDENTITY, Vector3(0, -0.07 * jolt, 0))
+	# An empty cannon has thrown its front half away.
+	var full := 1.0 if armed and not suit else 0.001
+	bones[SLEEVE] = bones[FORE] * Transform3D(Basis.from_scale(Vector3.ONE * full), Vector3(0, -0.07 * jolt, 0))
 
 
 # Rolls the free arm so the same side always faces the camera, however high he lifts it.

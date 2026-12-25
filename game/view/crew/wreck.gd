@@ -126,6 +126,8 @@ var _back: Transform3D
 var _still: Array[Transform3D] = []
 var _rows := PackedVector4Array()
 var _material: ShaderMaterial
+# The gun and the device, or null. They come off with the rest.
+var _kit: ArrayMesh
 var _bodies: Array[MeshInstance3D] = []
 var _stance: Transform3D
 var _surfaces: Surfaces
@@ -177,7 +179,16 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	_headless = left.headless
 	_owners = left.figure.pieces()
 	_parents = left.figure.parents()
-	_boxes = left.mesh.get_meta(&"boxes")
+	var boxes: Array[AABB] = left.mesh.get_meta(&"boxes")
+	_boxes = boxes.duplicate()
+	_kit = left.kit
+	if _kit:
+		boxes = _kit.get_meta(&"boxes")
+		_boxes.append_array(boxes.slice(_boxes.size()))
+		if not left.figure.armed:
+			# Thrown away already.
+			for bone: int in range(Physique.GUN, mini(Physique.PACK, _boxes.size())):
+				_boxes[bone] = AABB()
 	_wounds = left.mesh.get_meta(&"wounds")
 	_shove = left.impact.normalized()
 	for bone: Transform3D in left.figure.bones:
@@ -210,7 +221,7 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 			_scatter(_break(whole, _joints()), 1.0)
 		Style.HEADLESS: _behead(whole, left)
 		Style.HALVED: _halve(whole, left)
-		Style.STOMP: _flatten(whole)
+		Style.STOMP: _flatten(whole, left)
 		Style.PUNCH: _launch(whole, left)
 	_bodies.append(_copy(left.mesh))
 	place_at(1.0, Vector3.ZERO)
@@ -229,15 +240,22 @@ func _fade(share: float) -> void:
 
 
 func _copy(mesh: ArrayMesh) -> MeshInstance3D:
-	var body := MeshInstance3D.new()
-	body.mesh = mesh
-	body.material_override = _material
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# The pieces end up far from where the body stood.
-	body.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+	var body := _part(mesh)
 	body.transform = _stance
 	add_child(body)
+	if _kit:
+		body.add_child(_part(_kit))
 	return body
+
+
+func _part(mesh: ArrayMesh) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = _material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The pieces end up far from where the body stood.
+	part.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+	return part
 
 
 # The middle of a standing body. The feet are at the origin whichever way is down.
@@ -259,6 +277,9 @@ func _joints() -> int:
 			cuts |= 1 << int(pair[1])
 	if _dice.randf() < 0.6:
 		cuts |= 1 << Physique.RIBS
+	# Half of them never let go of their gun.
+	if _dice.randf() < 0.5:
+		cuts |= 1 << Physique.HELD
 	return cuts | _cloth([Physique.PELVIS, Physique.RIBS, Physique.SKULL])
 
 
@@ -641,8 +662,8 @@ func _lose(piece: Piece) -> void:
 	piece.born = clock
 
 
-# The head pops up off a body that's suddenly very flat.
-func _flatten(whole: Piece) -> void:
+# The head pops up off a body that's suddenly very flat. From under a rock it can only get out sideways.
+func _flatten(whole: Piece, left: Model.Remains) -> void:
 	for piece: Piece in _break(whole, 1 << Physique.SKULL | _cloth([Physique.PELVIS, Physique.RIBS, Physique.SKULL])):
 		if piece.part == Physique.PELVIS:
 			piece.crushed = true
@@ -658,6 +679,8 @@ func _flatten(whole: Piece) -> void:
 		_scatter([piece], 0.8)
 		if piece.part == Physique.SKULL:
 			piece.go = Vector3(_dice.randf_range(-70, 70), -_surfaces.down * _dice.randf_range(620, 720), 40)
+			if left.how == &"rock":
+				piece.go = Vector3(signf(piece.go.x) * 480.0, -_surfaces.down * 180.0, 40)
 
 
 # How flat it is by now, with a quiver. Its underside stays on the floor.

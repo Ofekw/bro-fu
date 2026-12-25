@@ -31,6 +31,8 @@ var gloom := 1.0
 # into its shade.
 var loud := []
 var deep := []
+# Every swatch holds its own, for what has to be known by its colours.
+var brash := false
 # A swatch for every side of the rings that follow, for parts that are pale on top and dark below.
 var around := []
 # Parts with no line around them.
@@ -87,7 +89,7 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 	var spans := 2.0 + 64.0 * _joint if _raw else 0.0
 	if not _raw and (_piece(ride_a) != _piece(ride_b) or _piece(ride_b) != _piece(ride_c)):
 		spans = 1.0 + 64.0 * maxi(_piece(ride_a), maxi(_piece(ride_b), _piece(ride_c)))
-	if _raw or ink in loud:
+	if _raw or brash or ink in loud:
 		spans += 8.0
 	elif ink in deep:
 		spans += 32.0

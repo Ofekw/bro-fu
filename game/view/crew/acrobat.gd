@@ -87,7 +87,7 @@ func _init() -> void:
 	gait = 3.6
 	fold = 1.35
 	guard = -0.75
-	barrel = Vector3(0, 0.09, 0)
+	saddle = Vector3(-0.44, -0.20, 0.0)
 	for i: int in BLADES.size():
 		var back: float = BLADES[i][1]
 		var spike := Trail.new(CREST + i * 2, 2, HEAD, BLADES[i][0], Vector3(-sin(back), cos(back), 0), BLADES[i][2])
@@ -701,7 +701,8 @@ func carry() -> void:
 	for i: int in 2:
 		var at := bones[CHEST] * Vector3(-0.062, 0.030 - 0.105 * i, 0)
 		var out := lerpf(2.05, 1.45 + 0.35 * i, _fins) if _fins > 0.0 else lerpf(2.05, 3.05, -_fins)
-		bones[FIN + i] = Transform3D(bones[CHEST].basis * Basis(Vector3.BACK, out - 0.20), at)
+		# They make room for a hero's device.
+		bones[FIN + i] = Transform3D(bones[CHEST].basis * Basis(Vector3.BACK, out - 0.20) * Basis.from_scale(Vector3.ONE * (0.001 if suit else 1.0)), at)
 	if _props > 0.0:
 		for side: float in [trigger, -trigger]:
 			var hand := Vector3(0.05, 0.12, -0.17 * side)

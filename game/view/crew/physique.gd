@@ -12,11 +12,14 @@ enum {
 	THIGH, KNEE, SHIN, FOOT, FAR_THIGH, FAR_KNEE, FAR_SHIN, FAR_FOOT,
 	HAT, FACE, TRAIL,
 }
-const BONES := 42
-# The last two bones carry the fist everyone punches with and the speed lines of a punch or a dive.
-# Then how wide that fist is, and how far its knuckles are from the wrist.
-const MITT := BONES - 2
-const STREAK := BONES - 1
+const BONES := 50
+# After the body's own come the fist everyone punches with and the speed lines of a punch or a dive.
+# Then what the power brings: a gun and a device for the back, with the parts of them that move.
+const MITT := 40
+const STREAK := 41
+const GUN := 44
+const PACK := 46
+# How wide that fist is, and how far its knuckles are from the wrist.
 const MITT_WIDE := 0.38
 const KNUCKLES := 0.28
 # How far a punch reaches from the middle of the hitbox, 30 px, and how far that middle is below the
@@ -25,7 +28,7 @@ const PUNCH := 30.0 / 32.0 / 1.35
 const SUNK := 0.5 - 0.5 / 1.35
 
 # The pieces a body comes apart into. Loose cloth and bags follow, one piece each.
-enum { PELVIS, RIBS, SKULL, GUN_ARM, GUN_FORE, FREE_ARM, FREE_FORE, LEG, CALF, FAR_LEG, FAR_CALF, LOOSE }
+enum { PELVIS, RIBS, SKULL, GUN_ARM, GUN_FORE, FREE_ARM, FREE_FORE, LEG, CALF, FAR_LEG, FAR_CALF, LOOSE, HELD = 29, WORN = 30 }
 const PIECES := [
 	PELVIS, PELVIS, RIBS, SKULL,
 	GUN_ARM, GUN_ARM, GUN_FORE, GUN_FORE, FREE_ARM, FREE_ARM, FREE_FORE, FREE_FORE,
@@ -174,8 +177,10 @@ var trigger := 1.0
 var fold := 1.75
 # How far the waiting forearm is cocked up from the line of fire, for a fist held high.
 var guard := 0.0
-# Where shots leave, from the firing hand.
-var barrel := Vector3(0, 0.06, 0)
+# What the gun goes on, and where on that. Then where the device goes, from the chest.
+var holder := HAND
+var grasp := Vector3(0, 0.05, 0)
+var saddle := Vector3(-0.28, 0.05, 0)
 # The hand that punches, how far the chest winds up with it and what colour its glove is.
 var puncher := HAND
 var coil := 1.25
@@ -215,6 +220,10 @@ var aim := Vector2.RIGHT
 var jolt := 0.0
 var armed := 1.0
 var thud := 0.0
+# The hero whose power it has, or 0. See suits.gd.
+var suit := 0
+# Whether the firing arm is on target. Otherwise the gun lies the way the hand does.
+var sighted := false
 # 1 when the gripped wall is ahead, -1 when it is behind.
 var grip := 1.0
 var climb := 0.0
@@ -280,6 +289,7 @@ func gun(to: Vector3, pole: Vector3) -> void:
 	for i: int in 3:
 		dials[GUN_X + i] = to[i]
 		dials[GUN_PX + i] = pole[i]
+	sighted = false
 
 
 func off(to: Vector3, pole: Vector3) -> void:
@@ -340,6 +350,7 @@ func level(reach: float, out := 0.1) -> void:
 	var lower := aim.rotated(guard * rest * maxf(0.0, aim.x))
 	var high := inside(Vector3(upper.x, upper.y, out * trigger).normalized())
 	gun(high * arm + inside(Vector3(lower.x, lower.y, 0)) * fore, high)
+	sighted = true
 
 
 # Chest, head and firing arm follow the aim whatever the legs are doing. "open" turns the chest
@@ -766,9 +777,12 @@ func pieces() -> PackedInt32Array:
 			owners[trail.first + i] = next if trail.loose else owners[trail.root]
 		next += 1 if trail.loose else 0
 		free = maxi(free, trail.first + trail.spots.size() - 1)
-	for bone: int in range(free, BONES):
+	for bone: int in range(free, MITT):
 		owners[bone] = next
 		next += 1
+	owners[MITT] = owners[puncher]
+	for bone: int in range(STREAK, BONES):
+		owners[bone] = PELVIS if bone < GUN else HELD if bone < PACK else WORN
 	return owners
 
 
@@ -780,7 +794,14 @@ func parents() -> PackedInt32Array:
 		if trail.loose:
 			over.append(owners[trail.root])
 	over.resize(32)
+	over[HELD] = GUN_FORE
+	over[WORN] = RIBS
 	return over
+
+
+# Whether it has anything from suits.gd. An arm that is a cannon has no use for the plain gun.
+func kitted() -> bool:
+	return suit > 0 or holder == HAND
 
 
 # Raw ends for both sides of every joint. They stay hidden until the body comes apart. Each is

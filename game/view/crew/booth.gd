@@ -10,8 +10,10 @@ extends SceneTree
 #          aims: one row per act and fighter, one column per angle in --aims.
 #          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
 #          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
-#          --style names the way each of them goes (burst, headless, halved, stomp, punch).
+#          --style names the way each of them goes (burst, headless, halved, stomp, punch). --power takes
+#          one hero for each of them as well.
 #          head: a loose head, one row per fighter and one column per moment (see HEADS).
+#          suits: one row per act and fighter, one column per hero in --heroes, 0 for none.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
@@ -115,6 +117,7 @@ func _shoot() -> void:
 		"aims": sheet = await _aims()
 		"ko": sheet = await _ko()
 		"head": sheet = await _heads()
+		"suits": sheet = await _suits()
 	var zoom := int(_text("zoom", "1"))
 	if zoom > 1:
 		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
@@ -201,6 +204,24 @@ func _grid() -> Image:
 			_play(model, acts[line], int(_text("ticks", "24")))
 			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * line))
 		model.free()
+	return sheet
+
+
+func _suits() -> Image:
+	var acts := _text("acts", "idle").split(",")
+	var who := _numbers("who", "0,1,2,3")
+	var heroes := _numbers("heroes", "0,1,2,3,4,5,6,7,8")
+	var cell := _size("cell", "240x260")
+	var sheet := Image.create(cell.x * heroes.size(), cell.y * acts.size() * who.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.66, 0))
+	for column: int in heroes.size():
+		for actor: int in who.size():
+			var model := _enter(int(who[actor]), int(heroes[column]))
+			for line: int in acts.size():
+				_play(model, "idle", 30)
+				_play(model, acts[line], int(_text("ticks", "24")))
+				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * (actor * acts.size() + line)))
+			model.free()
 	return sheet
 
 
@@ -294,6 +315,7 @@ func _ko() -> Image:
 	var ppu := float(_text("ppu", "43"))
 	var night := "night" in _args
 	var styles := _text("style", "").to_upper().split(",", false)
+	var heroes := _numbers("power", "0")
 	var sheet := Image.create(cell.x * times.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
 	_floor.visible = false
 	_wall.visible = false
@@ -311,6 +333,7 @@ func _ko() -> Image:
 		var body := Fighter.new(int(who[actor]), 0, stand, arena)
 		body.entry = 0.0
 		body.protection = 0.0
+		body.power = int(heroes[actor % heroes.size()])
 		var zoom := ppu / 32.0
 		var middle := body.center() + Vector2(float(_text("shift", "40")), -30)
 		arena.view = Transform2D(0, Vector2(zoom, zoom), 0, Vector2(640, 392) - middle * zoom)
@@ -318,7 +341,7 @@ func _ko() -> Image:
 		# The stage hangs its platforms two units behind the fight, sized to match.
 		scenery.scale = Vector3.ONE * (1.0 + 2.0 / _camera.position.z)
 		scenery.position = _camera.position * (1.0 - scenery.scale.x)
-		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		var model := _enter(int(who[actor]), body.power)
 		model.paint(&"screen", float(cell.y))
 		var gore := Gore.new()
 		_view.add_child(gore)

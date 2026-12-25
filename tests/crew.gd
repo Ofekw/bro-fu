@@ -5,19 +5,21 @@ extends SceneTree
 # stage draws it. And however a body goes, every piece of it has to come to rest on something, and
 # whatever spills out has to get out of the way again, even if the map turns over meanwhile. A head
 # that plays on has to look as big as the ball that can be hit, and a punch has to look as long as
-# it is.
+# it is. A hero's gun has to point where it shoots.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
+const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Actors = preload("res://game/view/actors.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
 const Scraps = preload("res://game/view/crew/scraps.gd")
+const Suits = preload("res://game/view/crew/suits.gd")
 const Surfaces = preload("res://game/view/crew/surfaces.gd")
 const Wreck = preload("res://game/view/crew/wreck.gd")
 const Act = Model.Act
@@ -49,6 +51,7 @@ func _initialize() -> void:
 	for who: int in NAMES.size():
 		sits.append(_sit(who, problems))
 		_punch(who, problems)
+		_suit_up(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
@@ -135,11 +138,60 @@ func _punch(who: int, problems: PackedStringArray) -> void:
 	model.free()
 
 
-# Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
-func _knock_out(who: int, arena: Arena, headless := false) -> Node3D:
+# Puts on every hero's gear the way a pickup does. It has to be the same size on everybody, the gun has
+# to point down the line of fire wherever that goes, and it's gone once it has been thrown.
+func _suit_up(who: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108, 4)
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
 	body.entry = 0.0
 	var model: Node3D = Model.build(who, 0)
+	var farthest := 0.0
+	var most := 0
+	for hero: int in range(Powers.FAMILIES, -1, -1):
+		var title := "%s as %s" % [NAMES[who], Powers.HEROES[hero]]
+		body.power = hero
+		body.unarmed = false
+		model.pose(body, STEP)
+		if not model.figure.kitted():
+			continue
+		var gear: ArrayMesh = model._parts[2].mesh
+		if gear != Suits.mesh(hero) or not model._parts[2].visible:
+			problems.append("%s wears something else" % title)
+		# Every triangle is stored three times: the body, the dark line and the bright one.
+		most = maxi(most, gear.surface_get_array_len(0) / 9)
+		for angle: int in range(0, 360, 30):
+			model.aim = Vector2.from_angle(deg_to_rad(angle))
+			for tick: int in 60:
+				model.perform(Act.IDLE, STEP)
+			var gun: Transform3D = model.limb(Physique.GUN)
+			var pack: Transform3D = model.limb(Physique.PACK)
+			var line := Vector2(gun.basis.x.x, -gun.basis.x.y)
+			var from := _flat(model.muzzle()) - MIDDLE
+			farthest = maxf(farthest, from.length())
+			if absf(absf(gun.basis.determinant()) - 1.0) > 0.02 or absf(absf(pack.basis.determinant()) / pow(Suits.HEFT, 3.0) - 1.0) > 0.02:
+				problems.append("%s: the gear is the wrong size at %d degrees" % [title, angle])
+			if line.dot(model.aim) < 0.99:
+				problems.append("%s aims at %d degrees and the gun points along %.2v" % [title, angle, line])
+		body.unarmed = true
+		for tick: int in 30:
+			model.pose(body, STEP)
+		if model.limb(Physique.GUN).basis.x.length() > 0.01:
+			problems.append("%s still has a gun after throwing it" % title)
+	print("%s shoots from up to %.2f away from the middle, with up to %d triangles of gear" % [NAMES[who], farthest, most])
+	# The stage ignores a gun more than 56 pixels from where the rules start the shot, 14 from the middle.
+	if farthest > 2.1:
+		problems.append("%s: shots leave %.2f units away from the middle" % [NAMES[who], farthest])
+	if most > 450:
+		problems.append("%d triangles of gear is too many" % most)
+	model.free()
+
+
+# Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
+func _knock_out(who: int, arena: Arena, headless := false, power := 0) -> Node3D:
+	var body := Fighter.new(who, 0, arena.spawns[who], arena)
+	body.entry = 0.0
+	body.power = power
+	var model: Node3D = Model.build(who, power)
 	model.position = Vector3(body.pos.x, -body.pos.y, 0) / Model.UNIT
 	model.pose(body, STEP)
 	body.hp = 0
@@ -154,7 +206,8 @@ func _knock_out(who: int, arena: Arena, headless := false) -> Node3D:
 # still in play has to leave it out.
 func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: PackedStringArray) -> void:
 	var arena := Arena.new(map, 4)
-	var model := _knock_out(who, arena, headless)
+	# Everybody's gear takes its turn.
+	var model := _knock_out(who, arena, headless, (style * 2 + int(headless)) % (Powers.FAMILIES + 1))
 	var surfaces := Surfaces.new(arena)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = map * 10 + who

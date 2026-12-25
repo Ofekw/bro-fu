@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
 // Three rows per bone. Every point rides one bone; UV.x says which.
-uniform vec4 bones[126];
+uniform vec4 bones[150];
 uniform vec3 sun = vec3(0.58, 0.66, 0.38);
 uniform vec3 rim_ink = vec3(0.75, 0.95, 1.0);
 uniform float rim = 0.35;
@@ -114,7 +114,9 @@ void vertex() {
 		way = normalize((MODELVIEW_MATRIX * vec4(way, 0.0)).xyz);
 		vec2 aside = (PROJECTION_MATRIX * vec4(way.xy, 0.0, 0.0)).xy * VIEWPORT_SIZE;
 		aside /= max(length(aside), 0.0001);
-		float push = tiny * (swell * length(way.xy) + outer * halo) + edging * edge * mix(1.0, fine, tiny);
+		// What someone carries gets a bolder line, the way a sign does.
+		float line = fine * (row > 130 ? 1.6 : 1.0);
+		float push = tiny * (swell * length(way.xy) + outer * halo) + edging * edge * mix(1.0, line, tiny);
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
 	}
 	if (edging > 0.5 && !folded) {
