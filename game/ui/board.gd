@@ -432,8 +432,9 @@ func _maps(sheet: Pen.Sheet, at: Vector2) -> void:
 		sheet.fill(spot, [tint])
 
 
+# The fight shows through a little while the board is at the top.
 func _plate(sheet: Pen.Sheet, at: Vector2, wide: float, tint: Color) -> void:
-	sheet.fill(Pen.bar(at, Vector2(wide, TALL)), [Color(tint, 0.86)])
+	sheet.fill(Pen.bar(at, Vector2(wide, TALL)), [Color(tint, lerpf(0.86, 1.0, focus))])
 
 
 # A steady pulse for things that are about to end.

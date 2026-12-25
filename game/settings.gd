@@ -46,7 +46,7 @@ const LABELS := {
 	&"first": ["FIRST SPECIAL", "Mix leads with a suit or a world. Only enabled items appear."],
 	&"duration": ["WORLD DURATION", "One rule changes for everyone. The HUD counts down its duration."],
 	&"heads_up": ["HEADS UP", "World prizes give a second's warning before they hit and wear off."],
-	&"pinata": ["PIñATA", "The prize hangs up high. Three hits burst it, then someone has to catch it."],
+	&"pinata": ["PIÑATA", "The prize hangs up high. Three hits burst it, then someone has to catch it."],
 	&"lifts": ["MOVING LEDGES", "Ride the lift between the low ground and the high ledges."],
 	&"glass": ["CRACKING GLASS", "These temporary shortcuts crack underfoot, then grow back."],
 	&"pods": ["LAUNCH PADS", "Jump on the yellow plate for a high launch. Keep your air jump."],
