@@ -416,9 +416,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var body := _fighter(actor)
 			if body and not body.ammo:
 				_soon(&"shot_last", at)
-		&"demo":
-			for body: Fighter in _series.fighters:
-				_shoot(value, body.center())
+		&"demo": _shoot(value, at)
 		&"volley": _shot(_named("shot", Powers.Family, Powers.family(value)), value, at, AGAIN_DB)
 		# Only some suits' shots do these, and each of those has a clip of its own.
 		&"comeback", &"burst", &"bounce", &"catch": _shot(_named(kind, Powers.Family, Powers.family(value)), value, at)

@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_rotating_starts()
 	_shared_gun()
 	_opening_demo()
+	_demo_in_the_open()
 	_prize_race()
 	_crate_lane()
 	_cache_visits()
@@ -865,7 +866,7 @@ func _shared_gun() -> void:
 				_ticks(game, 101)
 
 
-# Everyone's gun goes off once in the countdown. It has to cost nothing, touch nothing and be gone by the start.
+# One gun goes off in the countdown. It has to cost nothing, touch nothing and be gone by the start.
 func _opening_demo() -> void:
 	const Powers := Series.Powers
 	for suit: int in Powers.FAMILIES + 1:
@@ -899,10 +900,10 @@ func _opening_demo() -> void:
 			game.step(1.0 / 60)
 			ticks += 1
 			most = maxi(most, game.pulses.size())
-			if ticks == 20 and suit not in [0, Powers.Family.CASH] and not game.pulses.any(func(p: Cast.Pulse) -> bool: return p.caster.id == 0):
+			if ticks == 20 and suit not in [0, Powers.Family.CASH] and not game.pulses:
 				_fail("Rock must not swallow suit %d's demonstration" % suit)
 		var body := game.fighters[0]
-		if heard != ([&"demo", &"go"] if suit else [&"go"]) or most < (2 if suit else 0) or game.pulses:
+		if heard != ([&"demo", &"go"] if suit else [&"go"]) or most != (2 if suit else 0) or game.pulses:
 			_fail("Suit %d's countdown sent %s with %d shots, and left %d" % [suit, heard, most, game.pulses.size()])
 		if suit not in [0, Powers.Family.CASH] and &"volley" not in cues:
 			_fail("Suit %d's second shot must be heard in the countdown too" % suit)
@@ -910,6 +911,33 @@ func _opening_demo() -> void:
 			_fail("Suit %d's demonstration must not cost a shot or hurt anyone" % suit)
 		if body.aim != Vector2.RIGHT or game.fighters[1].aim != Vector2.UP:
 			_fail("Everyone must aim where they did before suit %d's demonstration" % suit)
+
+
+# Whoever has the clearest shot fires, so the gun isn't shown behind a rock.
+func _demo_in_the_open() -> void:
+	for boxed: int in 2:
+		var rules := _compact()
+		rules.start_form = Series.Powers.Family.SPIN
+		var inputs := Controls.new()
+		for id: int in 2:
+			inputs.seats[id].assign(id)
+		var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
+		var stage := Stage.room(game.arena)
+		Stage.rock(stage, Vector2(560, 296), Vector2(704, Stage.FLOOR))
+		for id: int in 2:
+			var body := Fighter.new(id, id, Vector2(540 if id == boxed else 740, Stage.FLOOR), stage)
+			body.facing = 1
+			body.power = game.gun
+			game.fighters[id] = body
+		var shown: Array[int] = []
+		game.event.connect(func(kind: StringName, who: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind == &"demo":
+				shown.append(who)
+		)
+		for i: int in 12:
+			game.step(1.0 / 60)
+		if shown != [1 - boxed]:
+			_fail("Fighter %d has the open shot, but the countdown showed %s" % [1 - boxed, shown])
 
 
 func _prize_race() -> void:

@@ -1061,8 +1061,7 @@ func _wake(p: Cast.Pulse, at: Vector2, forecast: Vector2) -> void:
 		kite(at, 4, Color(color, 0.72))
 		return
 	if p.family == Family.LAG and not p.burst:
-		# A demonstration only shows where the main shot will go off, or nobody could see a thing.
-		if forecast.is_finite() and (not p.demo or p.primary_volley >= 0):
+		if forecast.is_finite():
 			var zone := at + forecast
 			_late_fee_clock(zone, 84 if p.heavy else 71, color, p.age)
 			cross_at(zone, 8, color)

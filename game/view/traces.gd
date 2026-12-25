@@ -1,4 +1,4 @@
-## What's over in a moment: the way each gun of the opening demonstration shoots, the way the shot that knocked
+## What's over in a moment: the way the gun of the opening demonstration shoots, the way the shot that knocked
 ## someone out came, where a dive is about to land, and a mark of its own for a shot that was dodged or wasted.
 ## None of it covers a shot that still counts, or anyone in the fight.
 extends "res://game/view/air.gd"
@@ -246,13 +246,12 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_smash(_series.fighters[_series.players.find(actor)], at, value)
 
 
-# A demonstrated gun only shows the way of its main shot, without whatever comes along with it.
 func _follow() -> void:
 	var trails: Dictionary[Cast.Pulse, Trail] = {}
 	if _series.phase == Series.Phase.READY:
 		trails = _trails
 	for shot: Cast.Pulse in _series.pulses:
-		if shot.age >= 0.0 and (not shot.demo or shot.primary_volley >= 0):
+		if shot.age >= 0.0:
 			trails[shot] = _lead(shot)
 	_trails = trails
 
@@ -311,7 +310,7 @@ func _shred(at: Vector2, count: int, push: Vector2, speed: float, weight: float,
 		_bits.append(paper)
 
 
-# The way each demonstrated gun shoots.
+# The way the demonstrated gun shoots.
 func _draw_trails(dt: float) -> void:
 	if _series.phase != Series.Phase.READY:
 		return

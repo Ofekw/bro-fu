@@ -22,9 +22,12 @@ const BLACKOUT := 33.0
 const HEADS_UP := 1.0
 # How long before a wait is over a press already counts.
 const EARLY := 0.10
-# How far into the countdown everyone's gun goes off once, to show what it does, and how long they hold the pose.
+# How far into the countdown one gun goes off, to show what everyone's does, and how long they all hold the pose.
 const DEMO_AT := 0.10
 const DEMO_POSE := 0.30
+# How steeply it may shoot, and how much of the top of the map the score hides, as a share of the map's width.
+const DEMO_CLIMBS := [0.35, 0.6, 0.1, 0.8]
+const DEMO_SCORE := 57.0 / 1280
 # With Hop Home on: how much further a teammate can reach for a head, and how fast its owner springs up.
 const RESCUE_REACH := 8.0
 const RESCUE_LIFT := 420.0
@@ -77,6 +80,9 @@ var edge := 0.0
 var _next_surge := SHRINK
 var _spiked := 0
 var _bringer: Fighter
+var _demonstrator: Fighter
+var _climb := 0.0
+var _least_lost := INF
 var _framing: Framing
 
 
@@ -292,18 +298,19 @@ func step(dt: float) -> void:
 	_check_survivors()
 
 
-# These shots cost nothing and touch nobody.
+# Everyone raises their gun, and one of them fires it. The shots cost nothing and touch nobody.
 func _demonstrate(dt: float) -> void:
 	var before := clock - dt
+	var fires := clock >= DEMO_AT and before < DEMO_AT
+	_choose_demo(roundi(before / dt))
 	for body: Fighter in fighters:
 		body.cooldown = maxf(0.0, body.cooldown - dt)
 		if clock >= DEMO_AT and before < DEMO_AT + DEMO_POSE:
-			body.aim = _demo_aim(body) if clock < DEMO_AT + DEMO_POSE else Vector2(body.facing, 0)
-		if clock >= DEMO_AT and before < DEMO_AT:
-			body.cooldown = Powers.interval(gun)
-			Cast.launch(body, body.aim, pulses, true)
-	if clock >= DEMO_AT and before < DEMO_AT:
-		event.emit(&"demo", -1, -1, Vector2.ZERO, gun)
+			body.aim = _demo_aim(body, _climb) if clock < DEMO_AT + DEMO_POSE else Vector2(body.facing, 0)
+	if fires:
+		_demonstrator.cooldown = Powers.interval(gun)
+		Cast.launch(_demonstrator, _demonstrator.aim, pulses, true)
+		event.emit(&"demo", _demonstrator.id, -1, _demonstrator.center(), gun)
 	for i: int in range(pulses.size() - 1, -1, -1):
 		pulses[i].advance(dt, arena)
 		_cue(pulses[i])
@@ -311,12 +318,50 @@ func _demonstrate(dt: float) -> void:
 			pulses.remove_at(i)
 
 
-# Up, but not so steeply that the shot leaves the map. Cashback's skims the ground, to bounce.
-func _demo_aim(body: Fighter) -> Vector2:
+# Who fires, and how steeply: whichever way the shots are easiest to follow, by whoever is nearest the middle.
+# It weighs up one fighter a tick, so that a round doesn't open with a stutter.
+func _choose_demo(tick: int) -> void:
+	if tick == 0:
+		_least_lost = INF
+	if tick >= fighters.size():
+		return
+	var body := fighters[tick]
+	for climb: float in DEMO_CLIMBS:
+		var lost := _lost(body, _demo_aim(body, climb)) + absf(body.pos.x / arena.width - 0.5)
+		if lost < _least_lost:
+			_least_lost = lost
+			_demonstrator = body
+			_climb = climb
+
+
+# How long a shot fired this way would be out of sight, in twentieths of a second: behind rock, under the score or
+# anywhere at all once it has left by one edge of the map and come back by another.
+func _lost(body: Fighter, aim: Vector2) -> int:
+	var trial: Array[Cast.Pulse] = []
+	Cast.launch(body, aim, trial, true)
+	var top := Arena.TOP + arena.width * DEMO_SCORE
+	var lost := 0
+	for shot: Cast.Pulse in trial:
+		var left := false
+		for i: int in 16:
+			var before := shot.pos.x
+			if not shot.blocked:
+				shot.advance(0.05, arena)
+			if shot.dead:
+				break
+			var box := Rect2(shot.pos, Vector2.ZERO).grow(Cast.Pulse.CORE)
+			left = left or box.position.y < top or box.end.y > arena.bottom or absf(shot.pos.x - before) > arena.width / 2
+			if shot.age >= 0 and (left or shot.blocked or arena.ground.hits(box)):
+				lost += 1
+	return lost
+
+
+# Cashback's skims the ground, to bounce, and a gun that also fires backwards stays level.
+func _demo_aim(body: Fighter, climb: float) -> Vector2:
 	if Powers.family(gun) == Powers.Family.CASH:
 		return Vector2(body.facing, 0.5 * body.down).normalized()
-	var headroom := body.center().y if body.down > 0 else arena.height - body.center().y
-	var climb := clampf((headroom - 60) / 560, 0.1, 0.8)
+	if Powers.pattern(gun) == Powers.Pattern.BACK:
+		return Vector2(body.facing, 0)
 	return Vector2(body.facing * sqrt(1 - climb * climb), -climb * body.down)
 
 
