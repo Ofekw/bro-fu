@@ -304,18 +304,29 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 
 # A click on a page that stands in the canyon.
 func _canyon_click(point: Vector2) -> Controls.Cue:
-	var choice := Ui.choice_at(point, page)
-	if choice >= 0:
-		return _choose(choice)
-	var button := Ui.key_at(point, page)
+	var button := Ui.key_at(point, page, controls)
 	match button:
-		KEY_NONE: return Controls.Cue.NONE
+		KEY_NONE: return _canyon_choice(point)
 		KEY_ENTER: return Controls.Cue.START
 		KEY_ESCAPE: return Controls.Cue.BACK
 		KEY_SPACE: return Controls.Cue.SOLO if page == Page.TITLE else Controls.Cue.TOGGLE
-		KEY_A: return Controls.Cue.PREVIOUS
-		KEY_D: return Controls.Cue.NEXT
+		KEY_A when page != Page.FIGHTERS: return Controls.Cue.PREVIOUS
+		KEY_D when page != Page.FIGHTERS: return Controls.Cue.NEXT
 	return controls.key_down(button, true, false, false)
+
+
+# A click on one of a page's choices, or on the button of a player who leaves.
+func _canyon_choice(point: Vector2) -> Controls.Cue:
+	if page == Page.FIGHTERS:
+		var leaver := Ui.Fighters.leaver(point, controls)
+		if leaver >= 0:
+			controls.cursor = leaver
+			controls.seats[leaver].assign(Controls.EMPTY)
+			return Controls.Cue.LEAVE
+	var choice := Ui.choice_at(point, page)
+	if choice < 0:
+		return Controls.Cue.NONE
+	return controls.select_card(choice, true) if page == Page.FIGHTERS else _choose(choice)
 
 
 # Picks a mode, or picks a modifier and switches it.

@@ -3,6 +3,7 @@ extends "res://game/hud.gd"
 ## others still draw the old way.
 
 const Choose = preload("res://game/ui/pages/choose.gd")
+const Fighters = preload("res://game/ui/pages/fighters.gd")
 const Lobby = preload("res://game/ui/lobby.gd")
 const Look = preload("res://game/view/look.gd")
 const MatchHud = preload("res://game/ui/match_hud.gd")
@@ -11,7 +12,10 @@ const Pen = preload("res://game/ui/pen.gd")
 const Stage = preload("res://game/view/stage.gd")
 
 # The pages that stand in the canyon, and what the lobby shows for each.
-const VIEWS := {Page.TITLE: Lobby.View.TITLE, Page.MODE: Lobby.View.MODES, Page.MODIFIERS: Lobby.View.WORLDS}
+const VIEWS := {
+	Page.TITLE: Lobby.View.TITLE, Page.MODE: Lobby.View.MODES, Page.FIGHTERS: Lobby.View.FIGHTERS,
+	Page.MODIFIERS: Lobby.View.WORLDS,
+}
 # The title's buttons, by the key that presses each.
 const TITLE := {
 	KEY_ENTER: Menu.MAIN, KEY_SPACE: Menu.OTHER, KEY_O: Menu.GEAR, KEY_H: Menu.HELP, KEY_M: Menu.SOUND,
@@ -37,13 +41,19 @@ func _init() -> void:
 
 
 # Which button of a page in the canyon is at a point, as the key that presses it.
-static func key_at(point: Vector2, at: Controls.Page) -> Key:
-	return Menu.find(TITLE if at == Page.TITLE else Choose.buttons(at), point)
+static func key_at(point: Vector2, at: Controls.Page, inputs: Controls) -> Key:
+	match at:
+		Page.TITLE: return Menu.find(TITLE, point)
+		Page.FIGHTERS: return Menu.find(Fighters.buttons(inputs), point)
+	return Menu.find(Choose.buttons(at), point)
 
 
 # Which of a page's choices is at a point, or -1.
 static func choice_at(point: Vector2, at: Controls.Page) -> int:
-	return -1 if at == Page.TITLE else Choose.pick(point, at)
+	match at:
+		Page.TITLE: return -1
+		Page.FIGHTERS: return Fighters.pick(point)
+	return Choose.pick(point, at)
 
 
 func _count_pads() -> void:
@@ -53,6 +63,13 @@ func _count_pads() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		Menu.pads = true
+
+
+# Someone asked which fighter is theirs, so it jumps for joy.
+func identify(id: int) -> void:
+	super(id)
+	if not series:
+		_lobby.lineup.cheer(id)
 
 
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
@@ -71,7 +88,22 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		_lobby.view = VIEWS[page]
 		_lobby.chosen = modifier if page == Page.MODIFIERS else int(mode)
 		_lobby.worlds = options.worlds
+		if page == Page.FIGHTERS:
+			_seat()
 		_lobby.refresh(dt, settings.draft.still if settings else options.still, pull, stage.camera)
+
+
+# Tells the line-up who is in and who will be.
+func _seat() -> void:
+	var lineup := _lobby.lineup
+	lineup.order = controls.card_order()
+	lineup.cursor = controls.cursor
+	lineup.filled = 0
+	for id: int in controls.lineup():
+		lineup.filled |= 1 << id
+	lineup.coming = 0
+	for id: int in Fighters.stand_ins(controls, mode, gold_for_two):
+		lineup.coming |= 1 << id
 
 
 # The match has its own layers for these.
@@ -95,18 +127,18 @@ func _notice() -> void:
 func _setup() -> void:
 	match page:
 		Page.TITLE: _title()
-		Page.MODE, Page.MODIFIERS: Choose.draw(self, _lobby.row())
-		_: super()
+		Page.FIGHTERS: Fighters.draw(self, _lobby.lineup)
+		_: Choose.draw(self, _lobby.row())
 
 
 func _title() -> void:
-	var over := key_at(controls.pointer, page)
+	var over := key_at(controls.pointer, page, controls)
 	Menu.plate(self, Icon.PLAY + " PLAY", Menu.MAIN, 46, true, over == KEY_ENTER, Menu.warmth(time, options.still))
-	Menu.caps(self, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
+	Menu.caps(self, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.PROMPT)
 	# Once someone holds a seat, a game against one computer player is no longer on offer.
 	if controls.lineup().is_empty():
 		Menu.plate(self, Icon.SOLO + " SOLO", Menu.OTHER, 28, false, over == KEY_SPACE)
-		Menu.caps(self, KEY_SPACE, "X", Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
+		Menu.caps(self, KEY_SPACE, "X", Vector2(Menu.OTHER.get_center().x, Menu.CAPS), Menu.PROMPT)
 	Menu.common(self, over)
 	if notice:
 		Menu.note(self, notice)

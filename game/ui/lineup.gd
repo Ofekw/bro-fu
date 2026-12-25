@@ -1,0 +1,299 @@
+extends Node3D
+## Whoever is going to fight, in the canyon: a low stone for each of four, the violet shape of who
+## could join on an open one, a carved "VS" between those who will fight, and a moon and a sun
+## behind the two sides of a 2v2.
+
+const Canyon = preload("res://game/ui/canyon.gd")
+const Carve = preload("res://game/ui/carve.gd")
+const Cast = preload("res://game/ui/cast.gd")
+const FighterModel = preload("res://game/view/crew/fighter_model.gd")
+const Icon = preload("res://game/ui/icons.gd")
+const Letters = preload("res://game/ui/letters.gd")
+const Look = preload("res://game/view/look.gd")
+const Plinth = preload("res://game/ui/plinth.gd")
+const Stage = preload("res://game/view/stage.gd")
+const Act = Cast.Act
+
+# In pixels: the middles of the four places and how tall a fighter is.
+const PLACES: Array[float] = [195.0, 465.0, 815.0, 1085.0]
+const TALL := 230.0
+# In units: a stone, how deep its foot is, and how much deeper it stands until it is chosen.
+const STONE := Vector2(6.2, 2.6)
+const DEEP := 1.55
+const SUNK := 0.68
+# Each "VS": its middle in pixels and its height in units. The last stands between two teams.
+const SIGNS := [[330.0, 2.06], [640.0, 2.06], [950.0, 2.06], [640.0, 3.3]]
+# The moon and the sun: the pixels they are at, how many pixels tall, and how many units back.
+const TEAMS := [Vector2(330, 150), Vector2(950, 150)]
+const EMBLEM := 300.0
+const BEHIND := 4.0
+# How long the first waits for whatever stood here before, and each after it for its neighbour.
+const WAIT := 0.2
+const APART := 0.05
+# How long someone who joins celebrates, and how long a shape takes to appear.
+const CHEER := 1.1
+const POP := 0.16
+const EVERYONE := 15
+
+
+# Something that rises out of the ledge and sinks back into it.
+class Riser extends RefCounted:
+	var node := Node3D.new()
+	var stands: Vector3
+	var deep := 1.0
+	var takes := 0.3
+	var up := false
+	var share := 0.0
+	var _held := 0.0
+
+	# Whether it has just set off.
+	func tick(dt: float, still: bool) -> bool:
+		var before := share
+		if up and share == 0.0 and not still:
+			_held += dt
+			if _held < WAIT:
+				return false
+		_held = 0.0
+		share = (1.0 if up else 0.0) if still else move_toward(share, 1.0 if up else 0.0, dt / takes)
+		node.visible = share > 0.0
+		node.position = stands - Vector3(0, deep * ease(1.0 - share, 2.0), 0)
+		return share != before and (before == 0.0 or before == 1.0)
+
+
+# The interface sets these before every refresh: canyon and cast once, then whether the page is up,
+# the seat at each place, a bit for each seat taken, one for each that going on will fill, and the
+# chosen seat.
+var canyon: Canyon
+var cast: Cast
+var up := false
+var order: Array = [0, 1, 2, 3]
+var filled := 0
+var coming := 0
+var cursor := 0
+var stones: Array[Plinth] = []
+var _blanks: Array[FighterModel] = []
+var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0]
+# The place each shape was last in, and the one it was last posed in for when nothing moves.
+var _stood: Array[int] = [-1, -1, -1, -1]
+var _posed: Array[int] = [-1, -1, -1, -1]
+var _glad: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _landed := 0
+var _known := 0
+var _signs: Array[Riser] = []
+var _emblems: Array[Riser] = []
+var _clock := 0.0
+var _was_up := false
+
+
+# What has to be made, in steps small enough for one tick each.
+func chores() -> Array[Callable]:
+	var list: Array[Callable] = []
+	for i: int in 4:
+		list.append_array([_stone.bind(i), _blank.bind(i), _versus.bind(i)])
+	list.append_array([_emblem.bind(0), _emblem.bind(1)])
+	return list
+
+
+# Where the chosen seat stands, from left to right.
+func place() -> int:
+	return maxi(0, order.find(cursor))
+
+
+# Someone asked which one is theirs.
+func cheer(id: int) -> void:
+	_glad[id] = CHEER
+	var slot := order.find(id)
+	if slot >= 0 and slot < stones.size():
+		stones[slot].knock(16.0)
+
+
+func tick(dt: float, still: bool) -> void:
+	if _emblems.size() < 2:
+		return
+	if up != _was_up:
+		_was_up = up
+		_clock = 0.0
+		_known = filled
+		_landed = 0
+	_clock += dt
+	for slot: int in 4:
+		if still or _clock >= (WAIT if up else 0.0) + slot * APART:
+			stones[slot].up = up
+		stones[slot].chosen = up and order[slot] == cursor
+		stones[slot].tick(dt, still)
+	var gaps := _gaps() if up else 0
+	for i: int in 4:
+		_signs[i].up = (gaps & (1 << i)) != 0
+		if _signs[i].tick(dt, still) and not still:
+			canyon.crumble(Vector3(_signs[i].stands.x, 0, 1.0), 1.0, 3)
+	for team: int in 2:
+		_emblems[team].up = up and filled == EVERYONE
+		_emblems[team].tick(dt, still)
+		if not still:
+			_emblems[team].node.position.y += sin(_clock * 1.2 + team * 2.0) * 0.12
+	if up:
+		_stand(dt, still)
+	_known = filled
+	_shapes(dt, still)
+
+
+# Everyone who is in stands on their stone. Who has just joined celebrates once they land.
+func _stand(dt: float, still: bool) -> void:
+	for slot: int in 4:
+		var id: int = order[slot]
+		var bit := 1 << id
+		if not filled & bit:
+			_landed &= ~bit
+			_glad[id] = 0.0
+			continue
+		if not _known & bit:
+			_glad[id] = CHEER
+		var stone := stones[slot]
+		var glad := _glad[id] > 0.0 and _landed & bit != 0 and not still
+		cast.ask(id, 1000 + slot, stone.top(), TALL, Act.WIN if glad else Act.IDLE, _side(slot, still))
+		if not still and not cast.there(id):
+			_landed &= ~bit
+		elif not _landed & bit:
+			_landed |= bit
+			if not still:
+				stone.knock(-9.0)
+				canyon.crumble(Vector3(stone.position.x, stone.top().y, 0.2), 2.0, 5)
+		else:
+			_glad[id] = maxf(0.0, _glad[id] - dt)
+
+
+# Fighters look at whoever they are up against. One with somebody on each side looks at both in turn.
+func _side(slot: int, still: bool) -> float:
+	var left := false
+	var right := false
+	for other: int in 4:
+		if other != slot and filled & (1 << int(order[other])):
+			left = left or other < slot
+			right = right or other > slot
+	if filled == EVERYONE or left == right:
+		if filled != EVERYONE and left:
+			return 1.0 if still or fposmod(_clock, 4.0) < 2.0 else -1.0
+		return 1.0 if slot < 2 else -1.0
+	return 1.0 if right else -1.0
+
+
+# Which signs stand, as a bit each: one between everyone who will fight and the next.
+func _gaps() -> int:
+	if filled == EVERYONE:
+		return 8
+	var gaps := 0
+	var before := -1
+	for slot: int in 4:
+		if not (filled | coming) & (1 << int(order[slot])):
+			continue
+		if before >= 0:
+			gaps |= 1 << (before if slot == before + 1 else 1)
+		before = slot
+	return gaps
+
+
+# The shape on an open stone stays until whoever joined has landed there.
+func _shapes(dt: float, still: bool) -> void:
+	for slot: int in 4:
+		var id: int = order[slot]
+		var bit := 1 << id
+		var open := not filled & bit
+		var stone := stones[slot]
+		var blank := _blanks[id]
+		if _stood[id] != slot:
+			_stood[id] = slot
+			_seen[id] = 0.0
+		var wanted := up and stone.risen >= 1.0 and (open or (not _landed & bit and filled != EVERYONE))
+		if still or not (wanted or open):
+			_seen[id] = 1.0 if wanted else 0.0
+		else:
+			_seen[id] = move_toward(_seen[id], 1.0 if wanted else 0.0, dt / POP)
+		blank.visible = _seen[id] > 0.0
+		if not blank.visible:
+			continue
+		blank.position = stone.top()
+		blank.scale = Vector3.ONE * TALL / Cast.PIXELS * ease(_seen[id], 0.5)
+		blank.aim = Vector2(1.0 if slot < 2 else -1.0, 0)
+		if not still:
+			_posed[id] = -1
+			blank.perform(Act.IDLE, dt * 0.6, Vector2.ZERO)
+		elif _posed[id] != slot:
+			_posed[id] = slot
+			for i: int in 14:
+				blank.perform(Act.IDLE, 0.05, Vector2.ZERO)
+
+
+func _stone(i: int) -> void:
+	var stone := Plinth.new()
+	add_child(stone)
+	stone.position.x = (PLACES[i] - Canyon.ORIGIN.x) / Stage.UNIT
+	stone.build(canyon, "", STONE, SUNK, 340 + i)
+	stone.foot = -DEEP
+	stones.append(stone)
+
+
+func _blank(i: int) -> void:
+	var blank: FighterModel = FighterModel.build(i, 0)
+	blank.visible = false
+	add_child(blank)
+	blank.paint(&"cutout", Vector4(Look.VIOLET.r, Look.VIOLET.g, Look.VIOLET.b, 0.82))
+	_blanks.append(blank)
+
+
+func _versus(i: int) -> void:
+	var tall: float = SIGNS[i][1]
+	var middle: float = SIGNS[i][0]
+	var unit := tall / 100.0
+	var pens := Letters.layout("VS", 4.0)
+	var riser := Riser.new()
+	for k: int in 2:
+		var glyph := Letters.glyph("VS"[k])
+		var cut := Carve.new(360 + i * 2 + k)
+		cut.layers = [[0.26 * tall, Look.CREAM], [0.26 * tall, Look.BUTTER], [0.28 * tall, Look.ORANGE], [0.5 * tall, Look.MAGENTA]]
+		cut.top = tall
+		cut.sway = 0.08
+		cut.letter(glyph, Vector3.ZERO, tall, tall * 0.42, 3.6, 8.0)
+		var at := Vector3((pens[k] - pens[-1] * 0.5) * unit, 0, 0)
+		canyon.add(cut.mesh(), at, canyon.rock, riser.node)
+		canyon.add(Canyon.edge(glyph.pieces[0], unit, 5.0, Look.INK), at - Vector3(0, 0, 0.1), canyon.rock, riser.node)
+	riser.stands = Vector3((middle - Canyon.ORIGIN.x) / Stage.UNIT, -0.1, 0.9)
+	riser.deep = tall + 0.6
+	riser.node.visible = false
+	add_child(riser.node)
+	_signs.append(riser)
+
+
+func _emblem(team: int) -> void:
+	var away := Canyon.AWAY + BEHIND
+	var tall := EMBLEM / Stage.UNIT * away / Canyon.AWAY
+	var unit := tall / 100.0
+	var glyph := Letters.glyph(Icon.MOON) if team == 0 else _star()
+	var tones: Array = Look.TEAM[team]
+	var bright: Color = tones[0]
+	var deep: Color = tones[1]
+	var cut := Carve.new(380 + team)
+	cut.bleached = false
+	cut.layers = [[0.3 * tall, bright], [0.25 * tall, bright.lerp(deep, 0.5)], [0.5 * tall, deep]]
+	cut.top = tall * 0.5
+	var corner := Vector3(-glyph.width * 0.5 * unit, -tall * 0.5, 0)
+	cut.letter(glyph, corner, tall, 1.4, 3.0, 8.0)
+	var riser := Riser.new()
+	canyon.add(cut.mesh(), Vector3.ZERO, canyon.rock, riser.node)
+	canyon.add(Canyon.edge(glyph.pieces[0], unit, 3.0, Look.INK), corner - Vector3(0, 0, 0.1), canyon.rock, riser.node)
+	riser.stands = Canyon.behind(TEAMS[team], away)
+	riser.deep = riser.stands.y + tall * 0.5 + 0.5
+	riser.takes = 0.5
+	riser.node.visible = false
+	add_child(riser.node)
+	_emblems.append(riser)
+
+
+# The icon's rays are too fine to carve, so the sun is one chunky star.
+static func _star() -> Letters.Glyph:
+	var ring := PackedVector2Array()
+	for i: int in 20:
+		ring.append(Vector2(50, 50) + Vector2.UP.rotated(TAU * i / 20.0) * (34.0 if i % 2 else 50.0))
+	var made := Letters.Glyph.new()
+	made.pieces.append(Letters.piece(ring))
+	made.width = 100.0
+	return made

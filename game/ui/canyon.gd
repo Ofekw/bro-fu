@@ -213,6 +213,20 @@ static func halo(piece: Letters.Piece, unit: float, reach: float, color: Color) 
 	return _sheet(points, colors)
 
 
+# A line "wide" letter units wide round a flat outline. Turned over, it still faces the camera.
+static func edge(piece: Letters.Piece, unit: float, wide: float, color: Color) -> ArrayMesh:
+	var made := Shape.new()
+	var ring := piece.rings[0]
+	var out := piece.miters[0]
+	for i: int in ring.size():
+		var j := (i + 1) % ring.size()
+		var corners: Array[Vector3] = []
+		for spot: Vector2 in [ring[i], ring[i] + out[i] * wide, ring[j] + out[j] * wide, ring[j]]:
+			corners.append(Vector3(spot.x * unit, (100.0 - spot.y) * unit, 0))
+		made.quad(corners[0], corners[1], corners[2], corners[3], color)
+	return made.mesh()
+
+
 # A round glow facing the camera.
 static func flare(r: float, color: Color, falls: float) -> ArrayMesh:
 	var points := PackedVector3Array()

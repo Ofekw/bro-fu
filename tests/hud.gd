@@ -1,6 +1,8 @@
 extends "game.gd"
 
 const Choose = preload("res://game/ui/pages/choose.gd")
+const Fighters = preload("res://game/ui/pages/fighters.gd")
+const Lineup = preload("res://game/ui/lineup.gd")
 const Models = preload("res://game/view/props/models.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
@@ -47,6 +49,8 @@ func _run() -> void:
 	_volumes()
 	_title_buttons()
 	await _block_pages()
+	await _line_up()
+	_stand_ins()
 	await _markers()
 	await _prize_and_skull()
 	await _hanging_prize()
@@ -907,6 +911,98 @@ func _block_pages() -> void:
 	_click(table[KEY_ENTER].get_center())
 	if not game.series:
 		_fail("FIGHT! must start the match")
+
+
+# On the fighters page an open stone is there to take, and the seat someone chose has its own buttons.
+# Everything works with the mouse alone.
+func _line_up() -> void:
+	_fresh_3d()
+	for i: int in 2:
+		_key(KEY_ENTER)
+	var inputs: Controls = game.controls
+	var place := func(slot: int) -> void: _click(Vector2(Lineup.PLACES[slot], 300))
+	var press := func(key: Key) -> void: _click(Fighters.buttons(inputs)[key].get_center())
+	var leave := func(slot: int) -> void: _click(Fighters.chips(inputs, slot)[0].box.get_center())
+	place.call(2)
+	_seated([-4, -4, -2, -4], "a click on the third stone")
+	_ticks(100)
+	var image := await _picture()
+	for slot: int in 4:
+		# The robot is blue, so its shape and the robot itself are measured by how violet they are.
+		var middle := Lineup.PLACES[slot]
+		var violet := 0
+		for y: int in range(200, 320, 2):
+			for x: int in range(int(middle) - 50, int(middle) + 50, 2):
+				var color := image.get_pixel(x, y)
+				violet += int(color.h > 0.66 and color.h < 0.79 and color.s > 0.5 and color.v > 0.4)
+		if (violet > 1500) != (slot != 2):
+			_fail("The shape on stone %d must be %s: %d of 3000 samples are violet" % [slot + 1, "gone" if slot == 2 else "there", violet])
+	press.call(KEY_D) # The fourth stone was next, so this is the first.
+	press.call(KEY_C)
+	_seated([-3, -4, -2, -4], "one step on and + CPU")
+	place.call(0)
+	press.call(KEY_C)
+	_seated([-4, -4, -2, -4], "- CPU")
+	press.call(KEY_C)
+	place.call(0)
+	_pad(5, JOY_BUTTON_A)
+	_seated([5, -4, -2, -4], "a gamepad's button on the chosen computer player")
+	leave.call(0)
+	leave.call(2)
+	_seated([-4, -4, -4, -4], "LEAVE for both")
+	press.call(KEY_ENTER)
+	_seated([-4, -4, -2, -3], "NEXT with nobody in")
+	if game.page != Controls.Page.MODIFIERS:
+		_fail("NEXT must lead from the fighters to the modifiers")
+	_key(KEY_ESCAPE)
+	press.call(KEY_T)
+	_seated([-3, -3, -2, -3], "2 VS 2")
+	leave.call(1) # With four in, the third seat stands second.
+	place.call(0)
+	press.call(KEY_F)
+	_seated([-2, -3, -4, -3], "LEAVE and TAKE")
+	var before: Series.Mode = game.rules.mode
+	press.call(KEY_TAB)
+	if game.rules.mode == before:
+		_fail("The plate with the game on it must change the game")
+	press.call(KEY_ESCAPE)
+	if game.page != Controls.Page.MODE:
+		_fail("The fighters page's arrow must lead back to the modes")
+
+
+func _seated(expected: Array, after: String) -> void:
+	var found: Array = game.controls.seats.map(func(seat: Controls.Seat) -> int: return seat.source)
+	if found != expected:
+		_fail("After %s the seats must hold %s, not %s" % [after, expected, found])
+
+
+# The page marks the seats that NEXT will fill with computer players, so NEXT has to fill just those.
+func _stand_ins() -> void:
+	_fresh_3d()
+	var inputs: Controls = game.controls
+	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.PAY]:
+		game.rules.mode = mode
+		for table: int in 256:
+			var sources: Array[int] = []
+			for i: int in 4:
+				sources.append([Controls.EMPTY, Controls.CPU, Controls.WASD, 30 + i][table >> i * 2 & 3])
+			if sources.count(Controls.WASD) > 1 or sources.max() == Controls.CPU or sources.max() == Controls.EMPTY:
+				continue
+			for cursor: int in 4:
+				for i: int in 4:
+					inputs.seats[i].assign(sources[i])
+				inputs.cursor = cursor
+				var promised := Fighters.stand_ins(inputs, mode, game.gold_for_two)
+				promised.sort()
+				game.page = Controls.Page.FIGHTERS
+				_key(KEY_ENTER)
+				var filled: Array[int] = []
+				for i: int in 4:
+					if sources[i] == Controls.EMPTY and inputs.seats[i].source == Controls.CPU:
+						filled.append(i)
+				if filled != promised:
+					_fail("Mode %d, seats %s, seat %d chosen: the page promised %s and NEXT filled %s" % [mode, sources, cursor, promised, filled])
+					return
 
 
 # Read separate silhouettes on the bottom of a pass, not the fighter's ammo field.

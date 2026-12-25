@@ -1,7 +1,7 @@
 extends Node3D
 ## A block of banded rock with a sign on its front, one for each thing a page offers. It rises out
 ## of the ledge, its sign lights up while the thing is on, and the chosen one comes all the way up
-## for a fighter to stand on.
+## for a fighter to stand on. Without a sign it is a stone to stand on.
 ##
 ## Its origin is the middle of its foot, and a unit covers 32 pixels.
 
@@ -17,8 +17,9 @@ const Stage = preload("res://game/view/stage.gd")
 const BANDS := [[0.16, Look.MAGENTA], [0.13, Look.ORANGE], [0.2, Look.BUTTER], [0.1, Look.TEAL],
 	[0.18, Look.MAGENTA], [0.14, Look.ORANGE], [0.2, Look.BUTTER]]
 # Shares of the width: what the top corners lose, how far the sign reaches from its middle and how
-# tall its icon is.
+# tall its icon is. A wide stone loses no more than this many hundredths of its height.
 const CORNER := 0.18
+const CHIPPED := 30.0
 const PLATE := 0.4
 const ICON := 0.52
 # How far the sign stands out. Loose facets of the rock reach almost as far.
@@ -33,8 +34,9 @@ const SIGN := 0.6
 var on := false
 var chosen := false
 var up := false
-# How far it sinks while it is off.
+# How far it sinks while it is off, and how deep its foot is.
 var drop := 0.0
+var foot := FOOT
 # How far out of the ledge it is, from 0 to 1.
 var risen := 0.0
 # How far the chosen one has come up. It overshoots a little and settles.
@@ -58,7 +60,7 @@ func build(canyon: Canyon, icon: String, size: Vector2, sunk: float, key: int) -
 	_sunk = sunk
 	visible = false
 	var w := _wide / _tall * 100.0
-	var cut := w * CORNER
+	var cut := minf(w * CORNER, CHIPPED)
 	var outline := Letters.piece(PackedVector2Array([Vector2(0, cut), Vector2(cut, 0), Vector2(w - cut, 0),
 		Vector2(w, cut), Vector2(w, 100), Vector2(0, 100)]))
 	var block := Letters.Glyph.new()
@@ -70,15 +72,22 @@ func build(canyon: Canyon, icon: String, size: Vector2, sunk: float, key: int) -
 	var corner := Vector3(-_wide * 0.5, 0, 0)
 	rock.letter(block, corner, _tall, 3.0, 3.4, 5.0)
 	canyon.add(rock.mesh(), Vector3.ZERO, canyon.rock, self)
+	_shine.shader = canyon.shine
+	add_child(_lit)
+	canyon.add(Canyon.edge(outline, _tall / 100.0, 2.2, Look.HOT), corner + Vector3(0, 0, 0.02), canyon.rock, _lit)
+	canyon.add(Canyon.halo(outline, _tall / 100.0, 16, Look.GLOW), corner + Vector3(0, 0, -0.3), _shine, _lit)
+	if not icon:
+		return
 	_sign.shader = canyon.rock.shader
 	_sign.set_shader_parameter(&"hot", Look.HOT.lerp(Look.GLOW, 0.08))
 	_sign.set_shader_parameter(&"glow", Look.PLUM.lerp(Look.GLOW, 0.5))
 	canyon.add(_slab(icon), Vector3(0, _tall * SIGN, 0), _sign, self)
-	_shine.shader = canyon.shine
-	add_child(_lit)
-	canyon.add(_edge(outline), corner + Vector3(0, 0, 0.02), canyon.rock, _lit)
-	canyon.add(Canyon.halo(outline, _tall / 100.0, 16, Look.GLOW), corner + Vector3(0, 0, -0.3), _shine, _lit)
 	canyon.add(Canyon.flare(_tall, Color(Look.GLOW, 0.5), 1.8), Vector3(0, _tall * SIGN, -2), _shine, _lit)
+
+
+# Pushes it down, or up with a number above 0. It springs back.
+func knock(pace: float) -> void:
+	_pace = pace
 
 
 # Where a fighter stands on it.
@@ -112,7 +121,7 @@ func tick(dt: float, still: bool) -> void:
 			_canyon.crumble(Vector3(position.x, 0, 0.3), _wide * 0.5, 4)
 	visible = risen > 0.0
 	scale = Vector3.ONE * lerpf(1.0, GROWN, lift)
-	position.y = FOOT - _sunk * (1.0 - lift) - drop * (1.0 - _warm) - (_tall + 0.6) * ease(1.0 - risen, 2.0)
+	position.y = foot - _sunk * (1.0 - lift) - drop * (1.0 - _warm) - (_tall + 0.6) * ease(1.0 - risen, 2.0)
 	_lit.visible = lift > 0.4
 	_shine.set_shader_parameter(&"power", clampf(lift, 0.0, 1.0))
 	_sign.set_shader_parameter(&"power", _warm)
@@ -145,21 +154,6 @@ func _slab(icon: String) -> ArrayMesh:
 			var turned := (b - a).cross(c - a) < 0.0
 			made.tri(_at((a - middle) * unit, PROUD + 0.06), _at(((c if turned else b) - middle) * unit, PROUD + 0.06),
 				_at(((b if turned else c) - middle) * unit, PROUD + 0.06), Look.VIOLET.lerp(Look.LILAC, 0.5), Vector2(1, 0))
-	return made.mesh()
-
-
-# A white line round the chosen one.
-func _edge(outline: Letters.Piece) -> ArrayMesh:
-	var made := Shape.new()
-	var ring := outline.rings[0]
-	var out := outline.miters[0]
-	var unit := _tall / 100.0
-	for i: int in ring.size():
-		var j := (i + 1) % ring.size()
-		var corners: Array[Vector3] = []
-		for spot: Vector2 in [ring[i], ring[i] + out[i] * 2.2, ring[j] + out[j] * 2.2, ring[j]]:
-			corners.append(Vector3(spot.x * unit, (100.0 - spot.y) * unit, 0))
-		made.quad(corners[0], corners[1], corners[2], corners[3], Look.HOT)
 	return made.mesh()
 
 

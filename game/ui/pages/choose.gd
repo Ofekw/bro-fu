@@ -24,9 +24,8 @@ const EFFECTS := {
 	Rules.World.FLIP: "EVERYONE FALLS UP", Rules.World.RUSH: "EVERYONE RUNS FASTER",
 	Rules.World.SLOW: "SHOTS FLY AT HALF SPEED", Rules.World.SWING: "THE WHOLE CANYON TURNS",
 }
-# How far the arrows stand from the last block's edge, and the row they are on.
+# How far the arrows stand from the last block's edge.
 const ARROW := 56.0
-const ARROWS := 396.0
 # The fighter says what the choice means. How big the words are, how long a line may get, and how
 # far from the fighter's middle and above the block the bubble starts.
 const WORDS := 21.0
@@ -51,8 +50,8 @@ static func buttons(page: Controls.Page) -> Dictionary:
 	var found := {
 		KEY_ENTER: Menu.MAIN, KEY_ESCAPE: Menu.BACK, KEY_O: Menu.GEAR, KEY_H: Menu.HELP,
 		KEY_M: Menu.SOUND, KEY_F11: Menu.FULL,
-		KEY_A: Rect2(Row.middle(0, count, layout) - reach - 28, ARROWS - 26, 56, 76),
-		KEY_D: Rect2(Row.middle(count - 1, count, layout) + reach - 28, ARROWS - 26, 56, 76),
+		KEY_A: Rect2(Row.middle(0, count, layout) - reach - 28, Menu.ARROWS - 26, 56, 76),
+		KEY_D: Rect2(Row.middle(count - 1, count, layout) + reach - 28, Menu.ARROWS - 26, 56, 76),
 	}
 	if page == Controls.Page.MODIFIERS:
 		found[KEY_SPACE] = Menu.OTHER
@@ -72,33 +71,25 @@ static func draw(on: Hud, row: Row) -> void:
 	var chosen: int = on.modifier if worlds else int(on.mode)
 	var table := buttons(on.page)
 	var over := Menu.find(table, on.controls.pointer)
-	_title(on, "TWISTS THAT CAN APPEAR" if worlds else "PICK A GAME", Icon.GONG if worlds else "")
+	# Modifiers come out of the gong, so its sign goes in front of them.
+	Menu.title(on, "TWISTS THAT CAN APPEAR" if worlds else "PICK A GAME", Icon.GONG if worlds else "")
 	for i: int in row.blocks.size():
 		_name(on, i, i == chosen, row.blocks[i].risen)
 		if worlds:
 			_tick(on, row.blocks[i], on.options.worlds & (1 << i) != 0)
 	_say(on, chosen, row.blocks[chosen].lift)
-	_arrow(on, Icon.BACK, "<", table[KEY_A], KEY_A, over)
-	_arrow(on, Icon.NEXT, ">", table[KEY_D], KEY_D, over)
+	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
+	Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	Menu.plate(on, "FIGHT!" if worlds else "NEXT " + Icon.PLAY, Menu.MAIN, 42, true, over == KEY_ENTER, Menu.warmth(on.time, on.options.still))
-	Menu.caps(on, KEY_ENTER, "START" if worlds else "A", Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
+	Menu.caps(on, KEY_ENTER, "START" if worlds else "A", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.PROMPT)
 	if worlds:
 		var lit := on.options.worlds & (1 << chosen) != 0
 		Menu.plate(on, "TURN OFF" if lit else "TURN ON", Menu.OTHER, 21, false, over == KEY_SPACE)
-		Menu.caps(on, KEY_SPACE, "A", Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
+		Menu.caps(on, KEY_SPACE, "A", Vector2(Menu.OTHER.get_center().x, Menu.CAPS), Menu.PROMPT)
 	Menu.common(on, over)
-	Menu.badge(on, Icon.BACK, Vector2(Menu.BACK.get_center().x, 38), 26, over == KEY_ESCAPE)
-	Menu.caps(on, KEY_ESCAPE, "B", Vector2(Menu.BACK.get_center().x, 62))
+	Menu.back(on, over)
 	if on.notice:
 		Menu.note(on, on.notice, 529)
-
-
-# What the page is for. Modifiers come out of the gong, so its sign goes in front of them.
-static func _title(on: Hud, line: String, icon: String) -> void:
-	var x := 640.0 + (26.0 if icon else 0.0)
-	Type.draw(on, line, Vector2(x, 32), 30, Look.PAPER, Type.MID, 4.0, Look.INK)
-	if icon:
-		Type.draw(on, icon, Vector2(x - Type.width(line, 30) * 0.5 - 38, 27), 40, Look.GOLD[1], Type.MID, 4.0, Look.INK)
 
 
 # What a choice means, on one line or two.
@@ -173,12 +164,6 @@ static func _tick(on: Hud, block: Plinth, lit: bool) -> void:
 	Pen.fill(on, ring, [Color(Look.INK, seen)], 3.0)
 	Pen.fill(on, ring, [Color(Look.GOOD if lit else Look.PLUM, seen)])
 	Type.draw(on, Icon.CHECK if lit else Icon.CROSS, at - Vector2(0, half * 0.62), half * 1.24, Color(Look.INK if lit else Look.LILAC, seen), Type.MID)
-
-
-static func _arrow(on: Hud, icon: String, letter: String, box: Rect2, key: Key, over: Key) -> void:
-	var x := box.get_center().x
-	Menu.badge(on, letter, Vector2(x, ARROWS), 34, over == key)
-	Menu.caps(on, key, icon, Vector2(x, ARROWS + 25))
 
 
 # The name under a block. The chosen one's is lit, and one that is switched off is dim.
