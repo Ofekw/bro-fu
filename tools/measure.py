@@ -258,6 +258,8 @@ MEASURES = {
         ("Seconds from the gong to someone having the prize", "{:.1f}", lambda m: middle(
             [seconds for match in m for seconds in match.get("fetches", [])])),
         ("Hits on a piñata a minute", "{:.1f}", rate("whack")),
+        ("Seconds from the burst to someone catching the prize", "{:.1f}", lambda m: middle(
+            [seconds for match in m for seconds in match.get("scrambles", [])])),
         ("Burst prizes caught by the side that burst them", "{:.0f}%", lambda m: share(
             spills(m, "kept"), spills(m, "kept", "stolen"))),
         ("... that nobody catches", "{:.0f}%", lambda m: share(

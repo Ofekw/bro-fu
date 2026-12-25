@@ -1,10 +1,11 @@
-## The prize, hung up where walking into it isn't enough. Each hit sets it swinging and snaps off one of
-## its bands. The last one bursts it, and what was inside flies off the way that hit was going.
+## The prize, hung up in the middle of a target. Each hit sets it swinging and breaks its outermost ring. The last
+## one pops what's inside straight up, and from the top it floats down on a parachute, for whoever gets to it first.
 extends "res://game/ball.gd"
 
 const BANDS := 3
-## How big it is while it hangs.
+## How big its body is while it hangs, and how much further each ring around that reaches.
 const RADIUS := 17.0
+const RING := 5.0
 ## How far above the floor its middle hangs. A level shot from the ground goes underneath.
 const HANG := 72.0
 const ROPE := 60.0
@@ -12,9 +13,10 @@ const ROPE := 60.0
 const CATCH := 20.0
 const SLIP := 0.2
 const LIFE := 6.0
-const SPILL_SPEED := Vector2(420, 380)
-const SPILL_TILT := 210.0
-const SPILL_WEIGHT := 1000.0
+# How fast it pops up, and off to the side the last hit was going. Then how fast it floats down.
+const POP := Vector2(110, 500)
+const FLOAT := 150.0
+const WEIGHT := 1000.0
 # How hard it's pulled back to the middle, how quickly the swinging dies down and how fast a hit starts it.
 const PULL := 900.0
 const DRAG := 1.7
@@ -27,7 +29,7 @@ var hook: Vector2
 var length: float
 ## How far it has swung, in radians. 0 is straight down, and to the right is positive.
 var angle := 0.0
-## How many more hits it takes.
+## How many more hits it takes. Each has a ring.
 var bands: int
 ## 0 to 1 as it fills up. Nothing can hit it before it's full.
 var size := 0.0
@@ -41,7 +43,7 @@ var _spot: int
 
 
 func _init(inside: Arena.Pickup, arena: Arena, hits := BANDS) -> void:
-	super(inside.pos - Vector2(0, RADIUS + 1), Vector2(8, 12), SPILL_WEIGHT, arena)
+	super(inside.pos - Vector2(0, RADIUS + 1), Vector2(8, 12), WEIGHT, arena)
 	prize = inside
 	bands = hits
 	_spot = inside.moves
@@ -62,8 +64,18 @@ func moved() -> bool:
 	return prize.moves != _spot
 
 
+## How far from its middle a hit still counts: as far as its outermost ring.
+func reach() -> float:
+	return RADIUS + RING * bands
+
+
+## Whether it's on its way down, hanging from its parachute.
+func floating() -> bool:
+	return loose and not grounded and velocity.y * down >= 0.0
+
+
 func catchable() -> bool:
-	return loose and _age >= SLIP
+	return loose and _age >= SLIP and (grounded or floating())
 
 
 ## Whether nobody has caught it for so long that it should be hung up again.
@@ -74,8 +86,11 @@ func lost() -> bool:
 ## Where it'll be in a moment, if nothing gets in its way.
 func soon(time: float) -> Vector2:
 	if loose:
-		var drop := 0.0 if grounded else 0.5 * SPILL_WEIGHT * time * time
-		return stage.wrap_point(pos + velocity * time + Vector2(0, drop * down))
+		var pull := WEIGHT * stage.gravity
+		var rise := maxf(0.0, -velocity.y * down)
+		var up := minf(time, rise / pull)
+		var drop := 0.0 if grounded else FLOAT * (time - up) - (rise - 0.5 * pull * up) * up
+		return stage.wrap_point(pos + Vector2(velocity.x * time, drop * down))
 	var there := angle + _turn * time
 	return stage.wrap_point(hook + Vector2(sin(there), cos(there)) * length)
 
@@ -91,6 +106,8 @@ func advance(dt: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, ROLL * dt)
 		tumbling = tumbling and velocity.x != 0.0
 	_roll(dt)
+	if floating():
+		velocity.y = minf(FLOAT, velocity.y * down) * down
 
 
 ## Something going this way has run into it.
@@ -102,7 +119,7 @@ func whack(way: Vector2) -> void:
 		_turn = KICK * (push if absf(push) > 0.5 else 0.5 if push >= 0.0 else -0.5)
 		return
 	loose = true
-	_fling(Vector2(way.x * SPILL_SPEED.x, SPILL_SPEED.y - way.y * SPILL_TILT))
+	_fling(Vector2(way.x * POP.x, POP.y))
 
 
 func _sway(dt: float) -> void:

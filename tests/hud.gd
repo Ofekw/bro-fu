@@ -626,8 +626,8 @@ func _room_to_warn() -> void:
 		_fail("A marker in the way of a punch should fade")
 
 
-# In 3D with Piñata on, the prize goes to whoever catches it from wherever that was. The rim of the next one
-# has a piece for each hit that's left.
+# In 3D with Piñata on, the prize goes to whoever catches it from wherever that was. The next one has a ring for
+# each hit that's left.
 func _hanging_prize() -> void:
 	_fresh_3d()
 	game.rules.pinata = true
@@ -678,9 +678,9 @@ func _hanging_prize() -> void:
 		var image := await _picture()
 		var middle := bout.arena.on_screen(hung.hook + Vector2(0, hung.length))
 		for piece: int in 3:
-			var seen := _painted(image, Rect2i(middle - Vector2(30, 30), Vector2(60, 60)), Models.BANDS[piece], 8)
+			var seen := _painted(image, Rect2i(middle - Vector2(40, 40), Vector2(80, 80)), Models.BANDS[piece], 8)
 			if (seen > 100) != (piece < left):
-				_fail("With %d hits to go, the rim of the piñata has %d pixels of piece %d" % [left, seen, piece + 1])
+				_fail("With %d hits to go, the piñata has %d pixels of ring %d" % [left, seen, piece + 1])
 
 
 # In 3D, a marker shows the shots that are left and nothing in place of the others. With Fists on, an empty

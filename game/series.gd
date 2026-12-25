@@ -653,7 +653,7 @@ func _hang(dt := 0.0) -> void:
 func _bash() -> void:
 	for body: Fighter in fighters:
 		var bit := 1 << body.id
-		if body.hp <= 0 or not (body.dash > 0 or body.lunge > 0 or body.diving) or _gap(pinata.pos, body) > Pinata.RADIUS:
+		if body.hp <= 0 or not (body.dash > 0 or body.lunge > 0 or body.diving) or _gap(pinata.pos, body) > pinata.reach():
 			pinata.bumped &= ~bit
 		elif pinata.hanging() and not pinata.bumped & bit:
 			pinata.bumped |= bit
@@ -863,7 +863,7 @@ func _resolve_pulses(dt: float) -> void:
 					_impact(hit, target, owner, pulse.power, &"throw" if pulse.empty_gun else &"shot")
 				elif pulse.slips(target):
 					event.emit(&"dodge", target.id, owner.id, pulse.brush, pulse.power)
-			if pinata and pinata.hanging() and pulse.whacks_prize(pinata.pos, Pinata.RADIUS):
+			if pinata and pinata.hanging() and pulse.whacks_prize(pinata.pos, pinata.reach()):
 				_whack(owner, pulse.push(pinata.pos))
 		if pulse.blocked and not pulse.dead:
 			pulse.dead = true

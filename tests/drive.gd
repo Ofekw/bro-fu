@@ -162,6 +162,8 @@ class Ledger:
 	# How long each prize took to win, and who ended up with the ones that burst out of a piñata.
 	var fetches: Array[float] = []
 	var spills := {"burst":0, "kept":0, "stolen":0}
+	# How long each one that burst was in the air before someone had it.
+	var scrambles: Array[float] = []
 	var waits: Array[Dictionary] = []
 	# Every arm that went up or down for The Bro-Fu, and every beam that came of it.
 	var arms: Array[Dictionary] = []
@@ -180,6 +182,7 @@ class Ledger:
 	var _action := 0
 	var _rang := -1
 	var _burster := -1
+	var _burst := 0
 
 	static func form(power: int) -> String:
 		if power == 0:
@@ -269,6 +272,7 @@ class Ledger:
 			&"whack":
 				if data == 0:
 					_burster = _side(bout, actor)
+					_burst = frame
 					spills.burst += 1
 			&"pickup", &"world", &"omen":
 				# With a warning first, the world changes a second after its prize was taken.
@@ -279,10 +283,12 @@ class Ledger:
 					if rounds.back().prize < 0:
 						rounds.back().prize = side
 						rounds.back().lead = _lead(bout, side)
+						rounds.back().first = "suit" if kind == &"pickup" else "world"
 					if _rang >= 0:
 						fetches.append((frame - _rang) / 60.0)
 					if _burster >= 0:
 						spills["kept" if side == _burster else "stolen"] += 1
+						scrambles.append((frame - _burst) / 60.0)
 					_rang = -1
 					_burster = -1
 				if kind == &"omen":
@@ -364,7 +370,7 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"waits":waits, "arms":arms, "time":time, "space":space}
+			"scrambles":scrambles, "waits":waits, "arms":arms, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.

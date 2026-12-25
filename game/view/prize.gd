@@ -1,7 +1,7 @@
-## The prize up on its rope: a piñata with the sign of what's inside on its heart, held up by a bird that
-## brings it in from deep in the canyon. When it's full it lights up and the bird unfolds its crest. Every hit
-## costs a piece of the rim and the feather of the same colour. Once it has burst, only its heart is left, for
-## whoever catches it.
+## The prize up on its rope: a target with the sign of what's inside in its heart, held up by a bird that brings it in
+## from deep in the canyon. When it's full it lights up and the bird unfolds its crest. Every hit costs the outermost
+## ring and the feather of the same colour. The last one sends the heart up, and it comes down on a parachute in all
+## of those colours, for whoever catches it.
 extends "res://game/view/air.gd"
 
 const Icon = preload("res://game/ui/icons.gd")
@@ -26,7 +26,9 @@ const CREST := [0.0, 0.66, -0.66]
 # A bird takes only half of its light from the sky, so that it shows at night.
 const PLUMAGE := Color(1, 1, 1, 0.5)
 
-var _rims := _part(Models.rim(), 24)
+var _rings := _part(Models.disc(1.0), 32)
+var _gores: Array[Part] = [_part(Models.gore(0), 4), _part(Models.gore(1), 4), _part(Models.gore(2), 4)]
+var _canopies := _part(Models.canopy(), 4)
 var _feathers := _part(Models.feather(), 32)
 var _signs := _part(Models.emblem("0", SIGN), 4)
 var _hearts := _part(Models.disc(HEART), 4)
@@ -41,6 +43,9 @@ var _flock: Array[Bird] = []
 var _way := WAYS[1]
 var _letter := ""
 var _clock := 0.0
+# How long a loose one has been there for the taking, and how far its parachute has come down after it landed.
+var _open := 0.0
+var _slack := 0.0
 
 
 # A bird on its way to a hook, or off again.
@@ -86,7 +91,10 @@ func tick(dt: float, eye: Vector3) -> void:
 			if not _fly(_flock[i], _flock[i].cargo == up and not up.loose, dt):
 				_flock.remove_at(i)
 		if up and up.loose:
-			_draw_loose(up)
+			_draw_loose(up, dt)
+		else:
+			_open = 0.0
+			_slack = 0.0
 	for part: Part in _parts:
 		part.finish()
 
@@ -178,7 +186,7 @@ func _glance(from: Vector2) -> Vector2:
 	return best.normalized() if best.is_finite() else Vector2.ZERO
 
 
-# The colour of a piece of the rim and of its feather.
+# The colour of a ring and of its feather.
 func _shine(k: int, lit: bool) -> Color:
 	return Color(Models.BANDS[k] if lit else Models.BANDS[k].lerp(Look.INK, DIM), 0)
 
@@ -193,12 +201,15 @@ func _draw_cargo(root: Vector3, feet: Vector3, bird: Bird) -> void:
 	var form := swing * size
 	if cargo.length > 0.0:
 		var rope := swing * Basis.from_scale(Vector3(2.5, cargo.length + (feet.y - root.y) * UNIT, 1))
-		_bars.put(Transform3D(rope, (feet + middle) * 0.5 - Vector3(0, 0, 0.05)), Look.PAPER)
+		_bars.put(Transform3D(rope, (feet + middle) * 0.5 - Vector3(0, 0, 0.4)), Look.PAPER)
 	_draw_heart(form, middle, cargo.prize, lit)
 	for k: int in cargo.bands:
-		var third := form * Basis(Vector3.BACK, TAU * k / 3)
-		_rims.put(Transform3D(third, middle), _shine(k, lit))
-		_rims.put(Transform3D(third * 1.07, middle - Vector3(0, 0, 4) / UNIT), Look.INK)
+		var edge := Pinata.RADIUS + Pinata.RING * (k + 1)
+		var back := middle - Vector3(0, 0, 3.0 * k + 3.0) / UNIT
+		_rings.put(Transform3D(form * Basis.from_scale(Vector3(edge, edge, 1)), back), _shine(k, lit))
+		edge += 1.5
+		back.z -= 1.5 / UNIT
+		_rings.put(Transform3D(form * Basis.from_scale(Vector3(edge, edge, 1)), back), Color(Look.INK, 0))
 
 
 # Dark with a bright sign until it's ready, then the other way round.
@@ -210,17 +221,39 @@ func _draw_heart(form: Basis, middle: Vector3, prize: Arena.Pickup, lit: bool) -
 	_signs.put(Transform3D(form, middle + Vector3(0, 0, 6) / UNIT), Color(Look.INK if lit else tint, 0))
 
 
-# What was inside, in front of turning rays: it's there for anyone.
-func _draw_loose(prize: Pinata) -> void:
+# What was inside. At the top it's there for anyone: it grows in front of turning rays, and its parachute opens.
+func _draw_loose(prize: Pinata, dt: float) -> void:
+	_open = _open + dt if prize.catchable() else 0.0
+	_slack = move_toward(_slack, float(prize.grounded), dt / 0.2)
 	var tint := _tint(prize.prize)
-	var lean := Basis(Vector3.BACK, clampf(-prize.velocity.x * 0.0008, -0.4, 0.4)) * LOOSE
-	for shift: Vector2 in _shifts(Rect2(prize.pos, Vector2.ZERO).grow(50)):
+	var open := 1.0 - exp(-12.0 * _open) * cos(16.0 * _open)
+	var sway := 0.0 if _flat.still or prize.grounded else 0.16 * sin(_clock * 3.2)
+	var form := Basis(Vector3.BACK, sway) * lerpf(1.0, LOOSE, open)
+	for shift: Vector2 in _shifts(Rect2(prize.pos, Vector2.ZERO).grow(75)):
 		var middle := _spot(prize.pos + shift, DEPTH)
-		_draw_heart(lean, middle, prize.prize, true)
+		_draw_heart(form, middle, prize.prize, true)
+		if not _open:
+			continue
+		if _slack < 1.0:
+			_draw_chute(prize.pos + shift, sway + (0.0 if prize.down > 0.0 else PI), Vector2(open * (1.0 + 0.4 * _slack), open * (1.0 - _slack)))
 		for i: int in 8:
 			var way := Basis(Vector3.BACK, TAU * i / 8 + (0.0 if _flat.still else _clock * 1.2))
 			var ray := way * Basis.from_scale(Vector3(0.9, 0.55, 0.9))
 			_shards.put(Transform3D(ray, middle + way.y * 20.0 / UNIT - Vector3(0, 0, 0.1)), Color(tint.lerp(Look.HOT, 0.4), 0))
+
+
+# A parachute over something here, leaning this far to the left.
+func _draw_chute(at: Vector2, lean: float, size: Vector2) -> void:
+	var turn := Basis(Vector3.BACK, lean)
+	var over := Vector2(turn.y.x, -turn.y.y)
+	var side := Vector2(turn.x.x, -turn.x.y)
+	var hem := at + over * 32.0
+	var form := turn * Basis.from_scale(Vector3(size.x, maxf(size.y, 0.05), 1))
+	for reach: float in [-1.0, 1.0]:
+		_bar(at + over * 15.0 + side * 12.0 * reach, hem + side * 25.0 * size.x * reach, 2.0, DEPTH - 0.12, Color(Look.PAPER, 0))
+	_canopies.put(Transform3D(form, _spot(hem, DEPTH - 0.1)), Color(Look.INK, 0))
+	for k: int in _gores.size():
+		_gores[k].put(Transform3D(form, _spot(hem, DEPTH - 0.05)), Color(Models.BANDS[k], 0))
 
 
 # The colour of the sign, as it is everywhere else.

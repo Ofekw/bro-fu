@@ -311,25 +311,25 @@ func _spray(at: Vector2, count: int, speed: float, size: float, color: Color, li
 		_bits.append(Bit.new(_splinters, at, way * speed * _dice.randf_range(0.7, 1.3), Vector3.ONE * size, color, life))
 
 
-# A hit on the piñata costs it a piece of its rim, and its bird a feather of the same colour. Both go to shreds
+# A hit on the piñata costs it its outermost ring, and its bird a feather of the same colour. Both go to shreds
 # at once, so whatever is still whole is a hit to go. It also sends a shot home to whoever hit it. The last
 # hit bursts the rest, in a shower of every colour.
 func _smash(hitter: Fighter, at: Vector2, left: int) -> void:
 	var from := _arena.delta(hitter.center(), at)
 	var way := from.normalized()
 	_bits.append(Bit.new(_cells, from, -from / 0.22, Vector3.ONE, Look.PAPER, 0.22, hitter))
-	var rim := at + Vector2.UP.rotated(-_series.pinata.angle - TAU * left / 3) * 22.0
-	_shred(rim, 12, way * 140.0, 180.0, 420.0, [Models.BANDS[left]])
+	_shred(at, 16, way * 140.0, 180.0, 420.0, [Models.BANDS[left]], Series.Pinata.RADIUS + Series.Pinata.RING * (left + 1))
 	_shred(_series.pinata.hook - Vector2(0, Prize.CROWN + 10), 5, Vector2(0, -60), 90.0, 160.0, [Models.BANDS[left]])
 	if not left:
 		_shred(at, 24, way * 120.0, 260.0, 420.0, Models.BANDS)
 
 
-# Scraps of paper that fly off this way and that, then tumble down.
-func _shred(at: Vector2, count: int, push: Vector2, speed: float, weight: float, colors: Array) -> void:
+# Scraps of paper that fly off this way and that, then tumble down. They start this far from here.
+func _shred(at: Vector2, count: int, push: Vector2, speed: float, weight: float, colors: Array, reach := 0.0) -> void:
 	for i: int in count:
-		var way := push + Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(0.25, 1.0) * speed
-		var paper := Bit.new(_bars, at, way, Vector3(7, 5, 1), colors[i % colors.size()], _dice.randf_range(0.5, 1.0))
+		var side := Vector2.from_angle(_dice.randf() * TAU)
+		var way := push + side * _dice.randf_range(0.25, 1.0) * speed
+		var paper := Bit.new(_bars, at + side * reach, way, Vector3(7, 5, 1), colors[i % colors.size()], _dice.randf_range(0.5, 1.0))
 		paper.spin = _dice.randf_range(-14.0, 14.0)
 		paper.weight = weight
 		_bits.append(paper)

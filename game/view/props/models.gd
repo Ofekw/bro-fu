@@ -277,14 +277,26 @@ static func disc(radius: float) -> ArrayMesh:
 	return _cut(outline)
 
 
-# A third of the rim of a piñata.
-static func rim() -> ArrayMesh:
+# One of the strips a parachute is made of, from left to right. The origin is in the middle of the hem.
+static func gore(k: int) -> ArrayMesh:
+	return _cut(_gores(k, k))
+
+
+# The dark board behind all of them.
+static func canopy() -> ArrayMesh:
+	return _cut(Solid.inset(_gores(0, BANDS.size() - 1), -3.0))
+
+
+# Round the strips from this one to that one: along the top, then back along the hem, which is hollow in every strip.
+static func _gores(first: int, last: int) -> Array:
 	var outline := []
-	for i: int in 5:
-		outline.append(Vector2.from_angle(PI / 2 + deg_to_rad(50.0 - 25.0 * i)) * 26.0)
-	for i: int in 5:
-		outline.append(Vector2.from_angle(PI / 2 - deg_to_rad(50.0 - 25.0 * i)) * 18.5)
-	return _cut(outline)
+	for i: int in range(4 * first, 4 * last + 5):
+		var x := -27.0 + 4.5 * i
+		outline.append(Vector2(x, 24.0 * sqrt(1.0 - pow(x / 28.0, 2.0))))
+	for k: int in range(last, first - 1, -1):
+		outline.append_array([Vector2(18.0 * k - 9.0, 0), Vector2(18.0 * k - 18.0, 5)])
+	outline.append(Vector2(18.0 * first - 27.0, 0))
+	return outline
 
 
 static func feather() -> ArrayMesh:

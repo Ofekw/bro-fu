@@ -878,7 +878,7 @@ func _swat(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	var gap := game.arena.delta(body.center(), game.pinata.pos)
 	var up := -gap.y * body.down
-	if absf(up) < Series.Pinata.RADIUS + 8 and absf(gap.x) < 110 and gap.x * body.facing > -6:
+	if absf(up) < game.pinata.reach() + 8 and absf(gap.x) < 110 and gap.x * body.facing > -6:
 		seat.button(Controls.DODGE, true)
 	elif body.ground and absf(gap.x) < 100 and up > 0 and up < 180:
 		_jump_time = 0.2

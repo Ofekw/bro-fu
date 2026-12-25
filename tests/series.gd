@@ -1138,8 +1138,8 @@ func _pinata_catch() -> void:
 			var form := pad.power
 			_burst(game)
 			var spill := game.pinata
-			if said.back() != "whack 0 0" or not spill.loose or spill.velocity.x < 100 or spill.velocity.y > -100:
-				_fail("The last hit must send the prize up and away, got %s going %s" % [said, spill.velocity])
+			if said.back() != "whack 0 0" or not spill.loose or spill.velocity.x < 50 or spill.velocity.y > -400:
+				_fail("The last hit must send the prize up and a little away, got %s going %s" % [said, spill.velocity])
 				return
 			spill.pos = Vector2(640 + scenario[0], 560)
 			spill.velocity = Vector2.ZERO
@@ -1159,9 +1159,28 @@ func _pinata_catch() -> void:
 				_fail("The next piñata must go up empty as soon as this one is caught")
 		if wins != scenario[1]:
 			_fail("The closest must catch the prize, and a tie must be fair: %s, %s" % [wins, scenario])
-	# One that nobody catches.
+	# On its way up it's for nobody. From the top on it floats down, long enough for everyone to get there.
 	var said: Array[String] = []
 	var game := _party(said)
+	_burst(game)
+	var prize := game.pinata
+	prize.velocity.x = 0.0
+	var rose := 0
+	var fell := 0
+	var top := prize.pos.y
+	while not prize.grounded and rose + fell < 200:
+		if prize.catchable() == (prize.velocity.y < 0.0) or prize.velocity.y > 151.0:
+			_fail("The prize went at %s and could be caught: %s" % [prize.velocity, prize.catchable()])
+			break
+		rose += int(prize.velocity.y < 0.0)
+		fell += int(prize.velocity.y >= 0.0)
+		top = minf(top, prize.pos.y)
+		_ticks(game, 1)
+	if absi(rose - 30) > 2 or absf(top - 451.0) > 8.0 or fell < 66 or fell > 90:
+		_fail("The prize rose to %.0f in %d ticks and floated down in %d" % [top, rose, fell])
+	# One that nobody catches.
+	said = []
+	game = _party(said)
 	_burst(game)
 	game.pinata.velocity = Vector2.ZERO
 	_ticks(game, 60 * 6 - 2)
@@ -1200,6 +1219,7 @@ func _pinata_walls() -> void:
 	game.elapsed = Series.SHRINK + 5
 	game.pinata.bands = 1
 	game.pinata.whack(Vector2.LEFT)
+	game.pinata.velocity.x = -420.0
 	_ticks(game, 30)
 	var flying := game.pinata.loose
 	_ticks(game, 30)
