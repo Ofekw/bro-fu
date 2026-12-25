@@ -17,8 +17,10 @@
 //   --uncapped       frames as fast as they come, not at the screen's rate. Gaps much longer than
 //                    the work then mean the graphics chip is what holds the game back.
 //   --flags="..."    more switches for the browser
+//   --limit=300      seconds before a run that got stuck gives up
+// Edge closes with this script, even if the script is killed.
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
@@ -53,10 +55,16 @@ if (!/^https?:/.test(where)) {
 	address = `http://127.0.0.1:${server.address().port}/`;
 }
 
+// Profiles of runs that were killed. One still in use can't be renamed, so it's left alone.
+for (const name of await readdir(tmpdir())) {
+	if (!/^bf-edge-\w+$/.test(name)) continue;
+	const old = join(tmpdir(), name);
+	await rename(old, `${old}-old`).then(() => rm(`${old}-old`, { recursive: true, force: true })).catch(() => {});
+}
 const profile = await mkdtemp(join(tmpdir(), "bf-edge-"));
 const edge = spawn(EDGE, [
 	...(opt.headed ? ["--window-position=-3000,50"] : ["--headless=new"]),
-	`--user-data-dir=${profile}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
+	`--user-data-dir=${profile}`, "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
 	// Left to itself, Edge signs a new profile in to the Windows user's Microsoft account and syncs
 	// their extensions into it. Turning off the first two features is what stops that.
 	"--disable-features=msImplicitSignin,msEdgeImplicitSignin,CalculateNativeWinOcclusion,Translate",
@@ -66,7 +74,8 @@ const edge = spawn(EDGE, [
 	"--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
 	...(opt.uncapped ? ["--disable-gpu-vsync", "--disable-frame-rate-limit"] : []),
 	...(opt.flags ? opt.flags.split(" ") : []), "about:blank",
-], { stdio: ["ignore", "ignore", "pipe"] });
+], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+const [, , , toEdge, fromEdge] = edge.stdio;
 
 // Runs in the page before the game does, and times its work in each animation frame.
 const METER = `(() => {
@@ -81,19 +90,20 @@ const METER = `(() => {
 
 const waiting = new Map();
 const log = [];
-let socket;
 let session;
 let calls = 0;
+let closed = false;
 
 function send(method, params = {}) {
 	return new Promise((done, fail) => {
+		if (closed) return fail(new Error("Edge has closed"));
 		waiting.set(++calls, { done, fail });
-		socket.send(JSON.stringify({ id: calls, method, params, sessionId: session }));
+		toEdge.write(JSON.stringify({ id: calls, method, params, sessionId: session }) + "\0");
 	});
 }
 
-function hear({ data }) {
-	const { id, method, params, result, error } = JSON.parse(data);
+function hear(message) {
+	const { id, method, params, result, error } = JSON.parse(message);
 	if (id) {
 		const { done, fail } = waiting.get(id);
 		waiting.delete(id);
@@ -106,6 +116,21 @@ function hear({ data }) {
 		log.push(`${params.entry.level}: ${params.entry.text}`);
 	}
 }
+
+// Each message ends in a zero byte, and a long one arrives in pieces.
+let pieces = [];
+fromEdge.on("data", chunk => {
+	for (let end; (end = chunk.indexOf(0)) >= 0; chunk = chunk.subarray(end + 1)) {
+		hear(Buffer.concat([...pieces, chunk.subarray(0, end)]).toString());
+		pieces = [];
+	}
+	pieces.push(chunk);
+});
+toEdge.on("error", () => {});
+fromEdge.on("close", () => {
+	closed = true;
+	for (const { fail } of waiting.values()) fail(new Error("Edge has closed"));
+});
 
 // Fails if the owner's account or extensions got in after all. Reads counts, never contents.
 async function stayClean() {
@@ -172,20 +197,8 @@ const page = {
 	},
 };
 
-let failed = false;
-try {
-	const endpoint = await new Promise((found, fail) => {
-		let text = "";
-		edge.stderr.on("data", chunk => {
-			text += chunk;
-			const match = text.match(/ws:\/\/\S+/);
-			if (match) found(match[0]);
-		});
-		setTimeout(() => fail(new Error(`Edge didn't start\n${text}`)), 20000);
-	});
-	socket = new WebSocket(endpoint);
-	socket.onmessage = hear;
-	await new Promise(ready => socket.onopen = ready);
+async function run() {
+	await send("Browser.getVersion");
 	await sleep(1500);
 	await stayClean();
 	const { targetId } = await send("Target.createTarget", { url: "about:blank" });
@@ -204,13 +217,25 @@ try {
 	if (opt.eval) console.log(await page.eval(opt.eval));
 	if (opt.shot) await page.shot(opt.shot);
 	await stayClean();
+}
+
+// Goes by the clock, so a run that the laptop slept through ends soon after it wakes.
+const limit = +(opt.limit ?? 300);
+const started = Date.now();
+const stuck = new Promise((_, fail) => setInterval(() => {
+	if (Date.now() - started > limit * 1000) fail(new Error(`gave up after ${limit} seconds`));
+}, 1000));
+
+let failed = false;
+try {
+	await Promise.race([run(), stuck]);
 } catch (error) {
 	failed = true;
 	console.error(error.message);
 } finally {
 	if (log.length) console.log(`page log:\n  ${log.slice(0, 60).join("\n  ")}`);
 	session = undefined;
-	if (socket) await Promise.race([send("Browser.close").catch(() => {}), sleep(3000)]);
+	await Promise.race([send("Browser.close").catch(() => {}), sleep(3000)]);
 	await sleep(500);
 	edge.kill();
 	server?.close();
