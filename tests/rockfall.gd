@@ -17,6 +17,7 @@ const STEP := 1.0 / 60
 const FLOOR := Stage.FLOOR
 const NORMAL := Rules.World.NORMAL
 const FLIP := Rules.World.FLIP
+const SWING := Rules.World.SWING
 const ROLL := Rules.World.ROLL
 
 var failures := 0
@@ -26,6 +27,7 @@ var starts := PackedFloat32Array()
 
 func _initialize() -> void:
 	_check_what_falls()
+	_check_rule()
 	_check_drop()
 	_check_ledges()
 	_check_moving_ledge()
@@ -188,6 +190,28 @@ func _shoot(arena: Arena, digger := 0) -> Boulder:
 	arena.dig(Vector2(700, 420), 30, Ground.YIELD, digger)
 	arena.advance(STEP)
 	return arena.boulders[0]
+
+
+# A house rule keeps rock up wherever it's shot loose, on every side of the map.
+func _check_rule() -> void:
+	for effect: Rules.World in [NORMAL, SWING, ROLL]:
+		for falls: bool in [true, false]:
+			var rules := Rules.new()
+			rules.rockfall = falls
+			var dice := RandomNumberGenerator.new()
+			var heard: Array[StringName] = []
+			var gone := 0
+			for key: int in 3:
+				dice.seed = key
+				var arena := Arena.new(key, 4, rules)
+				if effect:
+					arena.set_world(effect)
+				arena.rockfall.connect(func(kind: StringName, _piece: Boulder) -> void: heard.append(kind))
+				for shot: int in 50:
+					gone += arena.dig(Vector2(dice.randf() * arena.width, dice.randf_range(Arena.TOP, arena.bottom)), dice.randf_range(26, 40))
+					arena.advance(STEP)
+			if heard.is_empty() == falls or gone < 500:
+				_fail("With falling rock %s, %d cells dug on side %d brought about %s" % ["on" if falls else "off", gone, effect, heard])
 
 
 # It has to come down until there's nothing left, never more than half a cell into the floor.

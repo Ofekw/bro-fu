@@ -266,9 +266,11 @@ class Slice:
 	var _paths: Paths
 	var _crate_shelter: Array[Vector2] = []
 
-	func _init(survey: Survey) -> void:
+	func _init(survey: Survey, falls: bool) -> void:
 		ground = survey.ground
-		ground.settle()
+		# Nothing comes loose from rock that never settled.
+		if falls:
+			ground.settle()
 		shape = survey.canyon.shape
 		heart = survey.shelter[0]
 		for slab: Survey.Slab in survey.slabs:
@@ -406,7 +408,7 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	strata = _canyon.strata
 	hard = _canyon.hard
 	route = shape % Route.size() as Route
-	_near = Slice.new(survey)
+	_near = Slice.new(survey, rules.rockfall)
 	_sides[Rules.World.NORMAL] = _near
 	for field: StringName in FIXTURES:
 		set(field, _near.get(field))
@@ -481,7 +483,7 @@ func _explore(effect: Rules.World, all := false) -> void:
 	if not survey.done:
 		return
 	_surveys.erase(effect)
-	var side := Slice.new(survey)
+	var side := Slice.new(survey, rules.rockfall)
 	_sides[effect] = side
 	if _closed:
 		_tuck_in(side, 1.0)

@@ -22,7 +22,7 @@ const NEXT_X := 551
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"flow", &"climb", &"fists", &"boots", &"hop_home", &"respawn", &"seconds"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
-	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"dynamic_camera", &"still"],
+	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
 const LABELS := {
@@ -52,6 +52,7 @@ const LABELS := {
 	&"pods": ["LAUNCH PADS", "Jump on the yellow plate for a high launch. Keep your air jump."],
 	&"doors": ["WARP DOORS", "Press Down on a purple door to cross. Walk clear before reusing."],
 	&"spikes": ["TIMED SPIKES", "Gold warns of rising spikes. Jump or dash past while they are up."],
+	&"rockfall": ["FALLING ROCK", "Rock that's shot loose shakes, then drops on whoever is below."],
 	&"still": ["STILL SCENERY", "Freeze everything behind the fight. Ledges you can ride keep moving."],
 	&"light": ["TIME OF DAY", "Mix keeps most maps in daylight. Or pin every map to day or night."],
 	&"music_volume": ["MUSIC", "How loud the songs play."],
