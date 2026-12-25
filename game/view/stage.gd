@@ -13,7 +13,6 @@ const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
-const Shape = preload("res://game/view/shape.gd")
 
 const UNIT := 32.0
 const SCREEN := Vector2(1280, 720)
@@ -24,6 +23,9 @@ const FAR := 1200.0
 # little above, and to either side with the action.
 const RAISE := 0.044
 const SWAY := Vector2(0.095, 0.022)
+# How far behind the fighters the flat picture hangs, and how much of the screen's top the scores keep.
+const BEHIND := 2.0
+const STRIP := 88.0
 
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
@@ -34,15 +36,15 @@ var sky := Heavens.new()
 var backdrop := Backdrop.new()
 var calm := Calm.new(1)
 var actors := Actors.new()
-# What is still flat. It is painted on a picture of its own that hangs just behind the
-# fighters, with the bars that hide the top and bottom seams hung in front of them.
+# What is still flat. It is painted on a picture of its own that hangs just behind the fighters.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
 # then frames the 1280 x 720 screen, so place(pixel) at z = 0 lands on that pixel, and looks
 # straight ahead, so the interface can move it with an ordinary transform.
 var foyer := Node3D.new()
 var _canvas := SubViewport.new()
-var _hung := {}
+var _pane := _build(preload("res://game/view/flat.gdshader"), 2)
+var _frame := _build(preload("res://game/view/frame.gdshader"), 3)
 var _lean := Vector2.ZERO
 var _time := 0.0
 
@@ -69,28 +71,46 @@ func _ready() -> void:
 	_canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_canvas.add_child(overlay)
 	add_child(_canvas)
-	_hang(-2.0, 2, [[0, 720]])
-	_hang(5.0, 3, [[0, 88], [696, 720]])
+	var sheet := QuadMesh.new()
+	# A little larger than the view, so no edge ever shows.
+	sheet.size = Vector2(SCREEN.x / SCREEN.y, 1.0) * 1.02
+	_pane.mesh = sheet
+	_pane.material_override.set_shader_parameter(&"art", _canvas.get_texture())
+	_frame.mesh = _border()
+	_frame.custom_aabb = AABB(Vector3.ONE * -FAR, Vector3.ONE * FAR * 2.0)
 
 
-# Hangs rows of the flat picture at a depth.
-func _hang(z: float, order: int, rows: Array) -> void:
-	var shape := Shape.new()
-	var wide := SCREEN.x / SCREEN.y * 0.51
-	for row: Array in rows:
-		var top: float = 0.51 if row[0] == 0 else 0.5 - row[0] / SCREEN.y
-		var low: float = -0.51 if row[1] == 720 else 0.5 - row[1] / SCREEN.y
-		shape.tri(Vector3(-wide, low, 0), Vector3(-wide, top, 0), Vector3(wide, top, 0), Color.WHITE)
-		shape.tri(Vector3(-wide, low, 0), Vector3(wide, top, 0), Vector3(wide, low, 0), Color.WHITE)
-	var pane := MeshInstance3D.new()
-	pane.mesh = shape.mesh()
+# Something see-through that rides on the camera, drawn in the given order.
+func _build(shader: Shader, order: int) -> MeshInstance3D:
+	var made := MeshInstance3D.new()
 	var ink := ShaderMaterial.new()
-	ink.shader = preload("res://game/view/flat.gdshader")
-	ink.set_shader_parameter(&"art", _canvas.get_texture())
+	ink.shader = shader
 	ink.render_priority = order
-	pane.material_override = ink
-	camera.add_child(pane)
-	_hung[pane] = z
+	made.material_override = ink
+	camera.add_child(made)
+	return made
+
+
+# The four sides of the screen round the map: top and bottom in red, the others black. The shader
+# puts the corners where they belong.
+func _border() -> ArrayMesh:
+	var points := PackedVector3Array()
+	var lines := PackedVector2Array()
+	var colors := PackedColorArray()
+	for side: Array in [[0, 0, 3, 1, Color.RED], [0, 2, 3, 3, Color.RED], [0, 1, 1, 2, Color.BLACK], [2, 1, 3, 2, Color.BLACK]]:
+		for corner: Vector2 in [Vector2(side[0], side[1]), Vector2(side[2], side[1]), Vector2(side[2], side[3]),
+				Vector2(side[0], side[1]), Vector2(side[2], side[3]), Vector2(side[0], side[3])]:
+			points.append(Vector3(corner.x, -corner.y, 0))
+			lines.append(corner)
+			colors.append(side[4])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = lines
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 func show_match(game: Series) -> void:
@@ -100,7 +120,7 @@ func show_match(game: Series) -> void:
 	if series:
 		series.event.connect(_event)
 	overlay.show_match(series)
-	actors.show_match(series)
+	actors.show_match(overlay)
 	foyer.visible = series == null
 	_dress()
 	_aim()
@@ -110,7 +130,7 @@ func show_match(game: Series) -> void:
 func tick(dt: float, quiet := false) -> void:
 	overlay.tick(dt, quiet)
 	calm.tick(overlay)
-	actors.tick(dt)
+	actors.tick(overlay, dt)
 	backdrop.tick(dt, quiet)
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
@@ -132,6 +152,8 @@ func _dress() -> void:
 	sky.paint()
 	overlay.dress(night)
 	actors.dress(night)
+	for part: StringName in [&"strip", &"veil", &"line"]:
+		_frame.material_override.set_shader_parameter(part, Look.hour[part])
 	var middle := Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 	backdrop.position = place(middle)
 	backdrop.arrange(series.arena.map_seed if series else 108)
@@ -161,7 +183,13 @@ func _aim() -> void:
 	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y) if series else Vector2.ZERO
 	camera.set_frustum(2.0 * NEAR * slope, -eye * NEAR, NEAR, FAR)
 	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach) + Vector3(eye.x, eye.y, 0) * reach
-	for pane: MeshInstance3D in _hung:
-		var away: float = reach - _hung[pane]
-		pane.position = Vector3(-eye.x, -eye.y, -1.0) * away
-		pane.scale = Vector3.ONE * 2.0 * slope * away
+	var away := reach + BEHIND
+	_pane.position = Vector3(-eye.x, -eye.y, -1.0) * away
+	_pane.scale = Vector3.ONE * 2.0 * slope * away
+	var map := Rect2(Vector2.ZERO, SCREEN)
+	if series:
+		var arena := series.arena
+		map = view * Rect2(0, arena.TOP, arena.width, arena.height)
+		# The scores keep the top of the screen to themselves.
+		map = map.intersection(Rect2(0, STRIP, SCREEN.x, SCREEN.y - STRIP))
+	_frame.material_override.set_shader_parameter(&"map", Vector4(map.position.x / SCREEN.x, map.position.y / SCREEN.y, map.end.x / SCREEN.x, map.end.y / SCREEN.y))

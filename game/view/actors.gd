@@ -4,6 +4,7 @@ extends Node3D
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
+const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
 
 # Taller than the 32 px hitbox. A shot lands within 22 px of the body's middle, so a figure
@@ -19,8 +20,8 @@ var _models: Dictionary[int, FighterModel] = {}
 var _clock := 0.0
 
 
-func show_match(game: Series) -> void:
-	series = game
+func show_match(flat: Overlay) -> void:
+	series = flat.series
 	for id: int in _models:
 		_models[id].queue_free()
 	_models.clear()
@@ -30,7 +31,7 @@ func show_match(game: Series) -> void:
 		_models[body.id] = FighterModel.build(body.id, body.power)
 		_models[body.id].scale = Vector3.ONE * SIZE
 		add_child(_models[body.id])
-	tick(1.0 / Engine.physics_ticks_per_second)
+	tick(flat, 1.0 / Engine.physics_ticks_per_second)
 
 
 func dress(night: bool) -> void:
@@ -38,7 +39,8 @@ func dress(night: bool) -> void:
 		_models[id].dress(night)
 
 
-func tick(dt: float) -> void:
+# The flat picture knows where a fighter near an edge shows again.
+func tick(flat: Overlay, dt: float) -> void:
 	if not series:
 		return
 	_clock += dt
@@ -54,7 +56,11 @@ func tick(dt: float) -> void:
 		var feet := body.pos.y - body.settle * (SIZE - 1.0)
 		model.position = Vector3(body.pos.x, -feet, 0) / FighterModel.UNIT
 		model.pose(body, dt)
-		model.echo(_copies(body.center()))
+		var copies := PackedVector3Array()
+		for at: Vector2 in flat._images(body.center(), REACH).slice(1):
+			var away := (at - body.center()) / (FighterModel.UNIT * SIZE)
+			copies.append(Vector3(away.x, -away.y, 0))
+		model.echo(copies)
 		model.paint(&"wash", _wash(body))
 
 
@@ -65,31 +71,6 @@ func line_up(eye: Vector3) -> void:
 		var share := 1.0 - id * APART / eye.z
 		_models[id].position = eye.lerp(_models[id].position, share)
 		_models[id].scale = Vector3.ONE * SIZE * share
-
-
-# Where the same body shows again, in the model's own units, for each seam it is close to.
-func _copies(point: Vector2) -> PackedVector3Array:
-	var arena := series.arena
-	var across := 0.0
-	var along := 0.0
-	if point.x < REACH:
-		across = arena.width
-	elif point.x > arena.width - REACH:
-		across = -arena.width
-	if point.y < arena.TOP + REACH:
-		along = -arena.height
-	elif point.y > arena.bottom - REACH:
-		along = arena.height
-	var copies := PackedVector3Array()
-	if across:
-		copies.append(Vector3(across, 0, 0))
-	if along:
-		copies.append(Vector3(0, along, 0))
-	if across and along:
-		copies.append(Vector3(across, along, 0))
-	for i: int in copies.size():
-		copies[i] /= FighterModel.UNIT * SIZE
-	return copies
 
 
 # The colour that floods a body for a moment, and how much of it.

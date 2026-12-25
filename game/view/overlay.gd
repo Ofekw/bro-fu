@@ -12,6 +12,11 @@ func _ready() -> void:
 	city.visible = false
 
 
+# The stage frames the fight itself, in front of the models.
+func _trim() -> void:
+	pass
+
+
 # The HUD draws these four in front of the fighters: sights, numbers with shots left, signs,
 # and what the gong holds.
 func _reticle(_body: Fighter) -> void:

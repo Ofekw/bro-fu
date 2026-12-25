@@ -84,6 +84,7 @@ static func along(stops: Array, t: float) -> Color:
 # it gets over lit faces, over shaded ones and at the horizon, and mist is what lies in the
 # valley. Hush is laid over the scenery close behind each player and their shots, and flare
 # behind knockouts. By day green and yellow need shade behind them, and red and blue light.
+# Strip is what the scores sit on, and veil and line mark where the map's far end shows again.
 #
 # Everything behind the fight keeps to one narrow, calm range: violet by day, deep violet by
 # night, with colour of its own only high up. No fighter wears it, so people, shots and the
@@ -103,6 +104,9 @@ const DAY := {
 	"mist": Color("8c6af2", 0.88),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"flare": Color("fff4f0", 0.62),
+	"strip": Color("090b1d"),
+	"veil": Color(INK, 0.62),
+	"line": Color(NEON_CYAN, 0.55),
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
@@ -146,6 +150,9 @@ const NIGHT := {
 	"mist": Color("3a14b4", 0.78),
 	"hush": [Color("0e0448", 0.66), Color("0e0448", 0.66), Color("0e0448", 0.66), Color("0e0448", 0.66)],
 	"flare": Color("0e0448", 0.66),
+	"strip": Color("090b1d"),
+	"veil": Color(INK, 0.62),
+	"line": Color(NEON_CYAN, 0.55),
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
