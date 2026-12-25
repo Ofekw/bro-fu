@@ -532,31 +532,28 @@ func boots() -> void:
 
 func perch() -> void:
 	# Arms up, like he meant it.
-	dials[STRETCH] = -0.15
-	crumple(0.4)
-	hips(-0.02, 0.42, 0.10, 0.5)
-	stomp(0.0)
-	torso(0, 0.3)
-	head(0.1, 0.4)
-	swing_gun(1.9, 0.8, 0.4)
-	swing_off(-1.9, -0.8, 0.4)
+	var up := bounce()
+	hips(-0.02, lerpf(0.40, 0.56, up), lerpf(0.45, -0.05, up), 0.5)
+	torso(lerpf(0.35, -0.15, up), 0.3)
+	head(lerpf(0.4, -0.3, up), 0.4)
+	swing_gun(lerpf(1.2, 2.6, up), lerpf(0.6, 0.1, up), 0.4)
+	swing_off(lerpf(-1.2, -2.6, up), lerpf(-0.6, -0.1, up), 0.4)
 	_fins_to = 1.0
 	_crest_to = -0.3
 
 
 func kneel() -> void:
-	# Low, on three points, his nose nearly on the floor.
-	dials[TWIRL] = 0.25
-	hips(-0.15, 0.32, 1.0)
-	near_foot(-0.62, 0, 0.10, 1.3)
-	far_foot(0.02, 0, -0.12, 0)
-	flat_first()
-	crumple(0.5)
-	torso(0.2, 0.3)
-	head(0.5, 0.42)
-	grab(-1, Vector3(0.34, 0.11, 0.24), Vector3(-0.8, 0.8, 0.5))
-	swing_gun(-1.6, -0.2, 0.2)
-	_crest_to = -0.55
+	# Caught himself on one knee and one hand. His other arm still thinks it went well.
+	var alas := smoothstep(0.08, 0.20, since)
+	hips(-0.10, 0.34, 0.20, 0.3)
+	near_foot(-0.48, 0, 0.10, 1.3)
+	far_foot(0.32, 0, -0.10, 0)
+	slump()
+	torso(lerpf(0.25, 0.60, alas), 0.3)
+	head(lerpf(0.10, 1.05, alas), 0.42)
+	grab(-1, Vector3(0.20, 0.09, 0.24), Vector3(-0.8, 0.8, 0.5))
+	swing_gun(lerpf(-2.4, -0.4, alas), -0.2, 0.2)
+	_crest_to = lerpf(0.2, -0.7, alas)
 
 
 func slide() -> void:

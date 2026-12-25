@@ -795,31 +795,29 @@ func boots() -> void:
 
 
 func perch() -> void:
-	# A squat and a flex, on you.
-	dials[STRETCH] = -0.15
-	crumple(0.4)
-	hips(-0.03, 0.38, 0.10, 0.8)
-	stomp(0.0)
-	torso(0.10, 0.2)
-	head(0.1, 1.0, -0.28)
-	swing_off(-1.75, -1.35, 0.1)
-	swing_gun(1.75, 1.35, 0.1)
+	# A squat on you, and out of it with a flex.
+	var up := bounce()
+	hips(-0.03, lerpf(0.37, 0.53, up), lerpf(0.35, -0.10, up), 0.8)
+	torso(lerpf(0.30, -0.12, up), 0.2)
+	head(lerpf(0.35, -0.15, up), 1.0, -0.28)
+	swing_off(lerpf(-1.0, -1.85, up), lerpf(-0.4, -1.45, up), 0.1)
+	swing_gun(lerpf(1.0, 1.85, up), lerpf(0.4, 1.45, up), 0.1)
 	_mood = Mood.GLEE
 
 
 func kneel() -> void:
-	# A superhero landing, on nobody.
-	hips(0.04, 0.34, 0.16, 0.8)
-	dials[TOES] = 0.75
-	dials[SPLAY] = 0.55
-	near_foot(-0.36, 0, 0.16, 1.3)
-	far_foot(0.36, 0, -0.15, 0)
-	flat_first()
-	crumple(0.5)
-	torso(0.20, 0.1)
-	head(0.15, 0.9, -0.28)
-	grab(-1, Vector3(0.02, 0.17, 0.30), Vector3(-1, 0.4, 0.2))
-	swing_gun(-1.9, -0.2, 0.2)
+	# A superhero landing, on nobody. His head goes down as he finds out.
+	var alas := smoothstep(0.08, 0.20, since)
+	hips(-0.04, 0.33, 0.20, 0.7)
+	dials[TOES] = 0.6
+	dials[SPLAY] = 0.45
+	near_foot(-0.44, 0, 0.17, 1.3)
+	far_foot(0.36, 0, -0.16, 0)
+	slump()
+	torso(lerpf(0.20, 0.45, alas), 0.1)
+	head(lerpf(-0.10, 0.85, alas), 0.9, -0.28)
+	grab(-1, Vector3(0.08, 0.17, 0.32), Vector3(-1, 0.4, 0.2))
+	swing_gun(lerpf(-2.2, -0.6, alas), -0.2, 0.2)
 	_mood = Mood.GRIT
 
 

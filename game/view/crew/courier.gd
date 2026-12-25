@@ -420,30 +420,28 @@ func boots() -> void:
 
 
 func perch() -> void:
-	# Hanging ten on somebody's head.
-	dials[STRETCH] = -0.15
-	crumple(0.4)
-	_slung = Vector3(-0.16, 0.10, 0.12)
-	hips(-0.08, 0.38, 0.45, 0.5)
-	stomp(0.0)
-	torso(0.10, 0.4)
-	head(-0.1, 0.5)
-	swing_gun(1.5, 0.1, 0.5)
-	swing_off(-1.6, -0.2, 0.5)
+	# Hanging ten on somebody's head, and off it like a spring, bag and all.
+	var up := bounce()
+	_slung = Vector3(-0.16, 0.10, 0.12).lerp(Vector3(-0.10, 0.50, 0.13), up)
+	hips(-0.08, lerpf(0.38, 0.56, up), lerpf(0.50, -0.05, up), 0.5)
+	torso(lerpf(0.35, -0.15, up), 0.4)
+	head(lerpf(0.35, -0.45, up), 0.5)
+	swing_gun(lerpf(1.2, 2.7, up), 0.1, 0.5)
+	swing_off(lerpf(-1.4, -2.7, up), -0.1, 0.5)
 
 
 func kneel() -> void:
-	# Nobody home. One knee down and the cap over his eyes.
-	_slung = Vector3(-0.16, 0.0, 0.12)
-	hips(-0.06, 0.38, 0.42, 0.2)
-	near_foot(-0.42, 0, 0.07, 1.35)
-	far_foot(0.20, 0, -0.07, 0)
-	flat_first()
-	crumple(0.5)
-	torso(0.35, 0.3)
-	head(0.55, 0.3)
-	swing_gun(0.2, 0.3, 0.1)
-	grab(HEAD, Vector3(0.10, 0.17, 0.03), Vector3(-0.3, -1, 0.6))
+	# Nobody home. Down on one knee with his face in his hand, and his gun arm hanging.
+	var alas := smoothstep(0.03, 0.20, since)
+	_slung = Vector3(-0.20, 0.06, 0.12)
+	hips(-0.12, 0.35, 0.05, 0.25)
+	near_foot(-0.50, 0, 0.09, 1.35)
+	far_foot(0.30, 0, -0.09, 0)
+	slump()
+	torso(lerpf(0.25, 0.55, alas), 0.35)
+	head(lerpf(0.55, 1.0, alas), 0.35)
+	swing_gun(0.35, 0.1, 0.15)
+	grab(HEAD, Vector3(0.10, 0.13, 0.05), Vector3(0.2, -1, 0.6))
 
 
 func slide() -> void:

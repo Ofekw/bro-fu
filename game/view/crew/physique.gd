@@ -320,18 +320,23 @@ func duck() -> void:
 	dials[FAR_Y] += 0.06 * t
 
 
-# Squashed flat the moment it lands, and up again like a spring.
-func crumple(much: float) -> void:
-	dials[STRETCH] -= much * exp(-9.0 * since) * cos(16.0 * since)
+# Deep in the knees the moment it lands on somebody, and right up again three ticks later. Returns how
+# far up that is, from 0 to 1.
+func bounce() -> float:
+	var up := smoothstep(-0.01, 0.05, since)
+	stomp(0.0)
+	dials[STRETCH] = lerpf(-0.14, 0.03, up)
+	return up
 
 
-# Comes down flat on both boots, and only then goes to where the feet have just been put.
-func flat_first() -> void:
+# Lands flat on both boots, deep in the knees, and only then sinks to where the feet have just been put.
+func slump() -> void:
 	var goal := dials.slice(NEAR_X, SPLAY)
-	var t := smoothstep(0.06, 0.14, since)
+	var down := smoothstep(0.02, 0.09, since)
 	stomp(0.0)
 	for i: int in goal.size():
-		dials[NEAR_X + i] = lerpf(dials[NEAR_X + i], goal[i], t)
+		dials[NEAR_X + i] = lerpf(dials[NEAR_X + i], goal[i], down)
+	dials[STRETCH] -= 0.14 * exp(-28.0 * since)
 
 
 # Hands are given from the shoulder. The pole is the side the elbow points to.

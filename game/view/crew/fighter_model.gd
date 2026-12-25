@@ -552,7 +552,8 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	if act == Act.BOOTS:
 		_soled = 1.0
 	elif act != Act.PERCH:
-		_soled = clampf(_soled + dt * 8.0 * (1.0 if act == Act.TUCK else -1.0), 0.0, 1.0)
+		# Kneeling is what tells everybody that a dive has missed, so there they go sooner.
+		_soled = clampf(_soled + dt * (8.0 if act == Act.TUCK else -16.0 if act == Act.KNEEL else -8.0), 0.0, 1.0)
 	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
 	_play(act)
 	if fresh:

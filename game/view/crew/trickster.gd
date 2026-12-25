@@ -440,28 +440,26 @@ func boots() -> void:
 
 
 func perch() -> void:
-	# Both feet on your head, and a bow.
-	dials[STRETCH] = -0.15
-	crumple(0.4)
-	hips(-0.06, 0.42, 0.55, 0.4)
-	stomp(0.0)
-	torso(0.55, 0.3)
-	head(0.4, 0.6)
-	swing_gun(0.5, 2.0, 0.1, 0.3)
-	swing_off(-1.9, 0.3, 0.5)
+	# Both feet on your head, a quick bow, and up with his arms wide.
+	var up := bounce()
+	hips(-0.06, lerpf(0.40, 0.56, up), lerpf(0.55, -0.08, up), 0.4)
+	torso(lerpf(0.55, -0.20, up), 0.3)
+	head(lerpf(0.4, -0.35, up), 0.6)
+	swing_gun(lerpf(0.9, 2.3, up), lerpf(1.6, 0.1, up), 0.5)
+	swing_off(lerpf(-1.6, -2.3, up), lerpf(0.3, -0.1, up), 0.5)
 
 
 func kneel() -> void:
-	# Down on one knee, and nobody there to propose to.
-	hips(-0.04, 0.37, 0.08, 0.35)
-	near_foot(-0.44, 0, 0.07, 1.35)
-	far_foot(0.24, 0, -0.06, 0)
-	flat_first()
-	crumple(0.5)
-	torso(0.10, 0.4)
-	head(0.25, 0.5)
-	swing_off(1.5, 0.35, 0.1)
-	swing_gun(0.4, 2.0, 0.05, 0.3)
+	# Down on one knee with his hand out, and nobody there to propose to. It sinks in.
+	var alas := smoothstep(0.08, 0.20, since)
+	hips(-0.08, 0.35, 0.05, 0.35)
+	near_foot(-0.48, 0, 0.08, 1.35)
+	far_foot(0.30, 0, -0.08, 0)
+	slump()
+	torso(lerpf(0.05, 0.50, alas), 0.4)
+	head(lerpf(-0.10, 1.05, alas), 0.5)
+	swing_off(lerpf(1.75, 0.55, alas), 0.1, 0.1)
+	swing_gun(lerpf(0.3, 0.1, alas), lerpf(2.1, 0.3, alas), 0.05, 0.3)
 
 
 func slide() -> void:
