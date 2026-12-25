@@ -409,7 +409,7 @@ func _ledges(side: Variant) -> void:
 			_platform(panel, at)
 
 
-# A piece of rock that has come loose, row by row, with a dark rim.
+# A piece of rock that has come loose, row by row, with a dark rim and cracks in the colour of whoever did it.
 func _boulder(piece: Arena.Boulder) -> void:
 	var columns := piece.rock.columns
 	var box := piece.box()
@@ -427,6 +427,13 @@ func _boulder(piece: Arena.Boulder) -> void:
 			draw_rect(run.grow(3), INK)
 		for run: Rect2 in runs:
 			draw_rect(run, rock.color_at(run.get_center() - Vector2(0, piece.fallen)))
+		for layer: int in 2:
+			for line: Arena.Boulder.Cracks.Line in piece.cracks.lines:
+				for i: int in range(1, line.points.size()):
+					var wide := piece.gap(line, i - 1) * 2
+					if wide and piece.rock.cells[line.cells[i - 1]] and piece.rock.cells[line.cells[i]]:
+						draw_line(line.points[i - 1] + Vector2(0, piece.fallen), line.points[i] + Vector2(0, piece.fallen),
+							INK if layer == 0 else (PAINT[piece.digger] if piece.digger >= 0 else PAPER), wide + 4 - layer * 4)
 	draw_set_transform(Vector2.ZERO)
 
 

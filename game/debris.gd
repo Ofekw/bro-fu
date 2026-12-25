@@ -14,6 +14,8 @@ const RIM := Vector2(-5, 9)
 const PART_LIFE := 1.82
 # Which way the light is, across the screen. It's where the 3D rock's own light comes from.
 const LIGHT := Vector2(0.66, -0.75)
+# How long chips rain off a piece of rock when it comes loose, in seconds.
+const SHOWER := 0.13
 
 enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP, RUBBLE }
 
@@ -120,15 +122,16 @@ func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
 		_stone(from, velocity, size, _rng.randf_range(0.45, 1.05), _color(from, soil))
 
 
-# Pebbles drop off the bottom of a piece of rock that has come loose, more the wider it is. Call it
-# every tick it shakes.
+# Pebbles drop off the bottom of a piece of rock that has come loose, more the wider it is. First
+# there's a shower of chips off all of it, which shows where it's going to land. Call it every tick it
+# shakes.
 func trickle(piece: Boulder, soil: Callable, arena: Arena) -> void:
 	var edge := piece.soles if arena.down > 0 else piece.crowns
-	if _rng.randf() > edge.size() * 0.03:
-		return
-	var at := _within(piece, edge[_rng.randi_range(0, edge.size() - 1)]) + Vector2(0, CELL * arena.down)
-	_stone(arena.wrap_point(at), Vector2(_rng.randf_range(-24, 24), 0), _rng.randi_range(3, 4),
-			_rng.randf_range(0.4, 0.8), _color(at, soil))
+	var shower := piece.warning - piece.wait < SHOWER
+	for i: int in ceili(edge.size() * 0.08) if shower else int(_rng.randf() < edge.size() * 0.03):
+		var at := _within(piece, edge[_rng.randi_range(0, edge.size() - 1)]) + Vector2(0, CELL * arena.down)
+		var size := _rng.randi_range(4, 7) if shower else _rng.randi_range(3, 4)
+		_stone(arena.wrap_point(at), Vector2(_rng.randf_range(-24, 24), 0), size, _rng.randf_range(0.4, 0.8), _color(at, soil))
 
 
 # What a falling piece loses against the ground flies up and out from under it.

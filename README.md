@@ -90,7 +90,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Blast the rock.** Every shot leaves a hole where it hits, wide enough to dash through. One shot opens a wall or roof about as thick as you are tall. Clear a line to someone in a cave, cut your own way out or drop the floor from under them. The violet band is tougher and the navy bedrock never breaks. Bursts from Tax Comet and Late Fee leave the biggest craters. Blast what a cache or the gong stands on and it falls. The dark back wall of a cave is only scenery, so you can walk, jump and shoot in front of it.
 
-**Drop the rock.** Cut a piece clean off and it rattles and sheds pebbles for about half a second, then comes down on whoever is underneath. The point goes to the last player who shot it. When pebbles fall around you, run, dash through it or blast a hole in it. A ledge or the lift overhead stops it, and a shield takes one hit. Stand on a piece and you ride it down. A floating island stays up until you cut it apart, and then only the biggest part does.
+**Drop the rock.** Cut a piece clean off and it cracks in your colour, rains chips, shakes for about half a second and comes down on whoever is underneath. The point goes to the player whose colour is in the cracks. When it cracks above you, run, dash through it or blast a hole in it. A ledge or the lift overhead stops it, and a shield takes one hit. Stand on a piece and you ride it down. A floating island stays up until you cut it apart, and then only the biggest part does.
 
 **Climb the rock.** Hold toward any wall as you fall to climb, hang and slide. Jump to kick away or steer over the lip once your feet clear it. Drop takes you through the thin slabs, never through rock.
 

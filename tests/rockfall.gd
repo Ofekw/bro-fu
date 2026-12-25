@@ -20,6 +20,8 @@ const FLIP := Rules.World.FLIP
 const ROLL := Rules.World.ROLL
 
 var failures := 0
+var uncracked := PackedInt32Array()
+var starts := PackedFloat32Array()
 
 
 func _initialize() -> void:
@@ -81,6 +83,8 @@ func _check_what_falls() -> void:
 			if ground.loose.count(1) != cells:
 				_fail("Trial %d: %d cells are marked loose, not %d" % [trial, ground.loose.count(1), cells])
 			for piece: PackedInt32Array in pieces:
+				if piece.size() >= Boulder.LEAST:
+					_check_cracks(trial, ground, piece)
 				ground.take(piece)
 			var stayed: Dictionary[int, int] = {}
 			for mass: PackedInt32Array in _masses(ground):
@@ -95,8 +99,41 @@ func _check_what_falls() -> void:
 			if ground.cut_loose() or ground.loose.count(1):
 				_fail("Trial %d: what has fallen is still coming loose" % trial)
 	print("Came loose: %d pieces of the rock on bedrock, %d pieces of islands" % [held, hung])
+	uncracked.sort()
+	starts.sort()
+	print("Cracked: %d pieces, starting %s px from the rim; not cracked: %s" % [starts.size(), starts, uncracked])
 	if held < 20 or hung < 20:
 		_fail("Too few pieces came loose to prove anything")
+
+
+# Its cracks start at the hole that cut it loose, stay inside it, and are all the way through before it drops.
+func _check_cracks(trial: int, ground: Ground, cells: PackedInt32Array) -> void:
+	var piece := Boulder.new(ground, cells, 0)
+	var lines := piece.cracks.lines
+	if lines.is_empty():
+		uncracked.append(cells.size())
+		return
+	var hole := ground.holes[-1]
+	var start := lines[0].points[0]
+	var lap := Vector2(ground.columns, ground.rows) * Ground.CELL
+	var off := hole.at - start
+	off -= (off / lap).round() * lap
+	starts.append(off.length() - hole.radius)
+	if piece.rock.at(start):
+		_fail("Trial %d: the first crack starts inside a piece of %d cells" % [trial, cells.size()])
+	var again := Boulder.new(ground, cells, 0).cracks.lines
+	for i: int in lines.size():
+		if again[i].points != lines[i].points:
+			_fail("Trial %d: the same piece cracks in two ways" % trial)
+		if piece.gap(lines[i], 0) > 0 and i == 0 and piece.gap(lines[i], 1) > 0:
+			_fail("Trial %d: a piece is cracked before it starts to shake" % trial)
+	piece.wait = 0
+	for line: Arena.Boulder.Cracks.Line in lines:
+		for i: int in range(line.points.size()):
+			if not piece.rock.cells[line.cells[i]]:
+				_fail("Trial %d: a crack leaves the rock at %s" % [trial, line.points[i]])
+			if piece.gap(line, i) <= 0 and i < line.points.size() - 1:
+				_fail("Trial %d: a crack isn't through at %s" % [trial, line.points[i]])
 
 
 # All the rock that hangs together, mass by mass, found one cell at a time.

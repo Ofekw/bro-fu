@@ -4,6 +4,7 @@
 ## down on.
 extends RefCounted
 
+const Cracks = preload("res://game/cracks.gd")
 const Ground = preload("res://game/ground.gd")
 const CELL := Ground.CELL
 
@@ -39,6 +40,12 @@ var struck := 0
 ## The cells with none of its own right below them, and right above.
 var soles: PackedInt32Array
 var crowns: PackedInt32Array
+## How it breaks up, for whoever draws it. The first to ask does so before it has moved.
+var cracks: Cracks:
+	get:
+		if not cracks:
+			cracks = Cracks.new(rock, cells, _cut())
+		return cracks
 
 var falling: bool:
 	get: return wait <= 0
@@ -85,6 +92,13 @@ func shiver() -> float:
 		return 0.0
 	var age := warning - wait
 	return sin(age * TAU * SHAKES) * lerpf(SHAKE.x, SHAKE.y, age / warning)
+
+
+## Half of how wide a crack is at one of its points by now, in pixels. They run through the piece first,
+## and then open up until it lets go.
+func gap(line: Cracks.Line, point: int) -> float:
+	var age := warning - maxf(0.0, wait)
+	return line.open(point, age * Cracks.SPEED) * lerpf(0.6, 1.0, age / warning)
 
 
 ## Move it down or up, and grind off whatever has run into the ground, once about half of a cell is
@@ -139,6 +153,15 @@ func look() -> void:
 			crowns.append(index)
 	cells = left
 	_area = rock.around(cells)
+
+
+# The hole that cut it loose, which is the last one that touches it.
+func _cut() -> Vector2:
+	for i: int in range(rock.holes.size() - 1, -1, -1):
+		var hole := rock.holes[i]
+		if rock.hits(Rect2(hole.at, Vector2.ZERO).grow(hole.radius + CELL * 0.5)):
+			return hole.at
+	return box().get_center()
 
 
 func _lose(index: int) -> void:
