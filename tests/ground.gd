@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_check_hardness()
 	_check_changes()
 	_check_moves()
+	_check_lines()
 	print("Ground checks finished with %d failure(s)" % failures)
 	quit(failures)
 
@@ -128,6 +129,13 @@ func _check_moves() -> void:
 				or not _agrees(ground, start, Vector2(0, travel.y), half, ground.reach_y(box, travel.y) / travel.y):
 			_fail("Trial %d: a move from %s by %s disagrees with walking it" % [trial, start, travel])
 			return
+		# A quick look can miss the tip of a corner on a slant, and nothing at all on the level.
+		var speck := start.floor() + Vector2(0.4, 0.4)
+		for way: Vector2 in [travel, Vector2(travel.x, 0), Vector2(0, travel.y)]:
+			var clear := ground.sweep(speck, way, Vector2.ZERO).x > 1
+			if ground.open(speck, way) != clear and (clear or way != travel):
+				_fail("Trial %d: a quick look from %s by %s says the way is %s" % [trial, speck, way, "blocked" if clear else "open"])
+				return
 	if met < 500:
 		_fail("Only %d sweeps met rock, too few to prove anything" % met)
 	# A perfect diagonal meets the corner cell rather than slipping between two faces.
@@ -138,6 +146,29 @@ func _check_moves() -> void:
 	# Standing on rock is not being inside it.
 	if lone.hits(Rect2(38, 88 + 8, 12, 32)) or lone.reach_y(Rect2(38, 88 + 8, 12, 32), 20) != 0:
 		_fail("Feet resting on a face must be clear of it and go no further")
+
+
+# On flat ground a fighter's middle sits exactly between two rows, and lines of sight have no thickness.
+func _check_lines() -> void:
+	for turned: bool in [false, true]:
+		for way: int in [1, -1]:
+			for both: bool in [false, true]:
+				var ground := Ground.new(Vector2(0, 88), 30, 30)
+				var size := Vector2i(4, 2 if both else 1)
+				var corner := Vector2i(13, 14)
+				ground.fill(Rect2i(Vector2i(corner.y, corner.x), Vector2i(size.y, size.x)) if turned else Rect2i(corner, size), Ground.DIRT)
+				# Along the lower edge of the first row of rock.
+				var middle := Vector2(120, 120)
+				var travel := Vector2(100 * way, 0)
+				var start := middle - travel * 0.5
+				if turned:
+					start = Vector2(start.y, start.x)
+					travel = Vector2(travel.y, travel.x)
+				var met := ground.sweep(start + ground.origin, travel, Vector2.ZERO).x
+				if met != (0.34 if both else INF) and not is_equal_approx(met, 0.34 if both else INF):
+					_fail("A line along an edge with rock on %s, way %d, turned %s, met %f" % ["both sides" if both else "one side", way, turned, met])
+				if ground.hits(Rect2(middle + ground.origin, Vector2.ZERO)) != both:
+					_fail("A point on an edge is inside rock only when both sides are, both=%s turned=%s" % [both, turned])
 
 
 # A slightly bigger box must stop no later, and a slightly smaller one no earlier. That

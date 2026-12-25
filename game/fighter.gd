@@ -80,6 +80,8 @@ var _kick_lock := 0.0
 var _kick_axis := 0.0
 var _last_axis := 0.0
 var _ledge_grace := 0.0
+# Off a launch pad and not steering yet.
+var _thrown := false
 var _queued_jump := 0.0
 var _queued_roof_jump := false
 
@@ -114,9 +116,8 @@ func _on_rock() -> bool:
 func _find_footing() -> void:
 	ground = null
 	for p: Arena.Platform in stage.platforms:
-		if p.solid and pos.y == p.pos.y and overlaps_x(p):
+		if p.solid and pos.y == p.surface(down) and overlaps_x(p):
 			ground = p
-			pos.y = p.surface(down)
 			return
 	if _on_rock():
 		_perch.pos = pos
@@ -129,7 +130,6 @@ func align_gravity() -> void:
 	# Flip about the hitbox, not the feet. No teleport through a passing pulse.
 	pos.y += HALF_HEIGHT * (stage.down - down)
 	down = stage.down
-	pos.x = _clear_posts(pos.x)
 	ground = null
 	gripping = false
 	wall = 0
@@ -265,11 +265,10 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_ledge_grace = 0.095
 		if not ground.solid or carried != ride or (ground == _perch and not _on_rock()):
 			ground = null
-		elif seat.pressed & Controls.DROP and not ground.is_block():
+		elif seat.pressed & Controls.DROP:
 			var door := arena.station_at(pos, arena.doors)
 			if door >= 0 and not door_locked and dash <= 0 and not (seat.pressed & Controls.DODGE):
-				var destination := arena.doors[1 - door]
-				pos = destination
+				pos = arena.entry(arena.doors[1 - door])
 				_find_footing()
 				transfers += 1
 				door_locked = true
@@ -298,7 +297,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_kick_lock = 0.0
 	if axis * velocity.x < 0.0 or _kick_lock > 0.0:
 		coast = 0.0
-	if dash <= 0.0 and _kick_lock <= 0.0:
+	if axis or ground or dash > 0.0 or _kick_lock > 0.0:
+		_thrown = false
+	if dash <= 0.0 and _kick_lock <= 0.0 and not _thrown:
 		if axis != 0.0:
 			facing = signf(axis)
 			if velocity.x * axis < 0:
@@ -328,11 +329,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			ground = null
 			air_jump = true
 			_jumping = true
-		elif not ground:
-			# After Drop the feet can no longer grip, but the head still hits the post.
-			var dash_wall := wall if wall else _post_normal(arena, 0.0, true)
-			if dash_wall * facing < 0:
-				facing = dash_wall
+		elif not ground and wall * facing < 0:
+			facing = wall
 		var speed := DASH_SPEED if arena.rules.flow else 756.0
 		velocity = Vector2(facing * 0.84, -0.52 * down) * speed if wall_chord else Vector2(facing * speed, 0)
 		dash = DASH_WINDOW
@@ -362,14 +360,14 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_wall_grace = 0.0
 			air_jump = true
 		elif _ledge_grace > 0.0 or _queued_roof_jump:
-			if ground and arena.station_at(pos, arena.pods) >= 0:
+			var pad := arena.station_at(pos, arena.pods) if ground else -1
+			if pad >= 0:
 				motion = Move.LAUNCH
-				facing = signf(arena.width * 0.5 - pos.x)
-				# Clear the near crown without overshooting through the sky seam.
-				var launch := 2090.0 if arena.rules.wide else 1330.0
-				velocity = Vector2(402 * facing, -launch * sqrt(arena.gravity) * down)
-				_kick_lock = 0.32
-				_kick_axis = 0
+				# The same arc in any gravity, for as long as nobody steers.
+				var throw := arena.throws[pad] * sqrt(arena.gravity)
+				velocity = Vector2(throw.x, -throw.y * down)
+				facing = signf(throw.x)
+				_thrown = true
 				coast = 0
 			else:
 				motion = Move.JUMP
@@ -403,77 +401,23 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 
 func overlaps_x(p: Arena.Platform, offset := 0.0) -> bool:
 	var x := pos.x + offset
-	if p.is_block():
-		return x > p.left() - HALF_WIDTH and x < p.right() + HALF_WIDTH
 	return x >= p.left() - HALF_WIDTH and x <= p.right() + HALF_WIDTH
 
 
-func overlaps_y(block: Arena.Platform) -> bool:
-	# Use the same feet coordinate as the landing sweep: center() can round a lip away.
-	return (pos.y - block.surface(down)) * down > 0 and (pos.y - block.surface(-down)) * down < 2 * HALF_HEIGHT
-
-
+# Which way the wall beside the body faces, or 0.
 func rail_normal(arena: Arena, extra := 0.0) -> float:
-	for block: Arena.Platform in arena.blocks:
-		if overlaps_y(block) and absf(pos.x - block.pos.x) <= block.width * 0.5 + HALF_WIDTH + extra:
-			return signf(pos.x - block.pos.x)
-	var post := _post_normal(arena, extra, false)
-	return post if post else _rock_normal(arena.ground, extra)
-
-
-func _rock_normal(rock: Arena.Ground, extra: float) -> float:
 	var reach := Vector2(extra + TOUCH, CHEST.y - CHEST.x)
 	var top := minf(pos.y - CHEST.x * down, pos.y - CHEST.y * down)
-	var left := rock.hits(Rect2(Vector2(pos.x - HALF_WIDTH - reach.x, top), reach))
-	var right := rock.hits(Rect2(Vector2(pos.x + HALF_WIDTH, top), reach))
+	var left := arena.ground.hits(Rect2(Vector2(pos.x - HALF_WIDTH - reach.x, top), reach))
+	var right := arena.ground.hits(Rect2(Vector2(pos.x + HALF_WIDTH, top), reach))
 	if left and right:
 		# In a narrow shaft, use the wall being pushed against or the one ahead.
 		return -_last_axis if _last_axis else -facing
 	return 1.0 if left else -1.0 if right else 0.0
 
 
-func _post_normal(arena: Arena, extra: float, full_body: bool) -> float:
-	for post: Vector2 in arena.rails:
-		var height := (arena.face(post).y - pos.y) * down
-		if height >= Arena.RAIL_HEIGHT or (height <= -2 * HALF_HEIGHT if full_body else height < 0):
-			continue
-		var gap := pos.x - post.x
-		if absf(gap) <= Arena.RAIL_REACH + extra:
-			return signf(gap)
-	return 0.0
-
-
-func _clear_posts(next_x: float) -> float:
-	for post: Vector2 in stage.rails:
-		var height := (stage.face(post).y - pos.y) * down
-		if height <= -2 * HALF_HEIGHT or height >= Arena.RAIL_HEIGHT:
-			continue
-		# Keep the approach side on a dash. A vertical entry exactly on the
-		# centerline slides toward the outside, mirrored across the arena.
-		var side := signf(pos.x - post.x)
-		if not side:
-			side = -1 if post.x < stage.width * 0.5 else 1
-		var face := post.x + side * Arena.RAIL_REACH
-		if (next_x - face) * side < 0:
-			next_x = face
-			if velocity.x * side < 0:
-				velocity.x = 0
-				coast = 0.0
-	return next_x
-
-
 func _move(dt: float, arena: Arena) -> bool:
-	var next_x := pos.x + (velocity.x + _shove + _cast_step.x) * dt
-	for block: Arena.Platform in arena.blocks:
-		if not overlaps_y(block):
-			continue
-		var side := signf(pos.x - block.pos.x)
-		var face := block.pos.x + side * (block.width * 0.5 + HALF_WIDTH)
-		if (next_x - face) * side < 0.0 and (next_x - pos.x) * side < 0.0:
-			next_x = face
-			velocity.x = 0
-			coast = 0.0
-	pos.x = wrapf(pos.x + _walk(arena.ground, _clear_posts(next_x) - pos.x), 0, arena.width)
+	pos.x = wrapf(pos.x + _walk(arena.ground, (velocity.x + _shove + _cast_step.x) * dt), 0, arena.width)
 	var vertical := velocity.y + _cast_step.y
 	if ground != null:
 		if vertical * down >= 0 and ((ground != _perch and overlaps_x(ground)) or _follow(arena)):
@@ -482,14 +426,6 @@ func _move(dt: float, arena: Arena) -> bool:
 		ground = null
 	var next_y := pos.y + vertical * dt
 	if vertical * down < 0:
-		for block: Arena.Platform in arena.blocks:
-			if not overlaps_x(block):
-				continue
-			var limit := block.surface(-down) + 2 * HALF_HEIGHT * down
-			if (pos.y - limit) * down >= 0 and (next_y - limit) * down <= 0:
-				next_y = limit
-				velocity.y = 0
-				_cast_step.y = 0
 		var rise := next_y - pos.y
 		var headroom := arena.ground.reach_y(box(), rise)
 		if headroom != rise and not _round_corner(arena.ground, rise):
@@ -516,8 +452,6 @@ func _move(dt: float, arena: Arena) -> bool:
 			ground = _perch
 			next_y = pos.y + room
 	pos.y = wrapf(next_y - HALF_HEIGHT * down, Arena.TOP, arena.bottom) + HALF_HEIGHT * down
-	# Entering through the cap or one-way base must not leave the pilot inside cover.
-	pos.x = _clear_posts(pos.x)
 	if ground == null:
 		return false
 	_perch.pos = pos
@@ -590,8 +524,14 @@ func _follow(arena: Arena) -> bool:
 func _round_corner(rock: Arena.Ground, rise: float) -> bool:
 	for nudge: float in [2.0, 4.0, 6.0]:
 		for way: float in [facing, -facing]:
-			var shift := nudge * way
-			if shift * _last_axis >= 0 and rock.reach_x(box(), shift) == shift and rock.reach_y(box(Vector2(shift, 0)), rise) == rise:
-				pos.x = wrapf(pos.x + shift, 0, stage.width)
+			if way * _last_axis >= 0 and _slip(rock, nudge * way, rise):
 				return true
-	return false
+	# On a wall, lean out around a lip one cell deep.
+	return wall and _slip(rock, rock.CELL * wall, rise)
+
+
+func _slip(rock: Arena.Ground, shift: float, rise: float) -> bool:
+	if rock.reach_x(box(), shift) != shift or rock.reach_y(box(Vector2(shift, 0)), rise) != rise:
+		return false
+	pos.x = wrapf(pos.x + shift, 0, stage.width)
+	return true

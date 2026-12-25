@@ -21,7 +21,11 @@ var origin: Vector2
 var columns: int
 var rows: int
 var cells := PackedByteArray()
+## 1 where a cave still has rock behind it. A blast goes clean through and shows the sky.
+var back := PackedByteArray()
 var changes: Array[Rect2i] = []
+## Goes up with every edit, so anyone resting on the rock knows when to look again.
+var edits := 0
 
 
 func _init(corner_at: Vector2, across: int, deep: int) -> void:
@@ -29,6 +33,7 @@ func _init(corner_at: Vector2, across: int, deep: int) -> void:
 	columns = across
 	rows = deep
 	cells.resize(across * deep)
+	back.resize(across * deep)
 
 
 func value(column: int, row: int) -> int:
@@ -36,7 +41,13 @@ func value(column: int, row: int) -> int:
 
 
 func at(point: Vector2) -> int:
-	return value(floori((point.x - origin.x) / CELL), floori((point.y - origin.y) / CELL))
+	var cell := cell_at(point)
+	return value(cell.x, cell.y)
+
+
+## The cell a point is in, counting on past the edges.
+func cell_at(point: Vector2) -> Vector2i:
+	return Vector2i(((point - origin) / CELL).floor())
 
 
 ## The top left corner of a cell, in pixels.
@@ -48,6 +59,16 @@ func fill(area: Rect2i, material: int) -> void:
 	for row: int in range(area.position.y, area.end.y):
 		for column: int in range(area.position.x, area.end.x):
 			cells[posmod(row, rows) * columns + posmod(column, columns)] = material
+	_mark(area)
+
+
+## Turn whatever rock is in an area to bedrock, so no shot can take it away.
+func temper(area: Rect2i) -> void:
+	for row: int in range(area.position.y, area.end.y):
+		for column: int in range(area.position.x, area.end.x):
+			var index := posmod(row, rows) * columns + posmod(column, columns)
+			if cells[index]:
+				cells[index] = BEDROCK
 	_mark(area)
 
 
@@ -65,6 +86,7 @@ func dig(centre: Vector2, radius: float) -> int:
 			if give <= 0 or middle.distance_squared_to(Vector2(column + 0.5, row + 0.5)) > give * give:
 				continue
 			cells[index] = AIR
+			back[index] = 0
 			gone += 1
 	if gone:
 		_mark(Rect2i(low, high - low + Vector2i.ONE))
@@ -155,7 +177,25 @@ func sweep(start: Vector2, travel: Vector2, half: Vector2) -> Vector3:
 	return Vector3(INF, 0, 0)
 
 
+## Whether a speck has air all along a move, give or take the tip of a corner. Far quicker than a sweep.
+func open(start: Vector2, travel: Vector2) -> bool:
+	var at := (start - origin) / CELL
+	var step := travel / CELL
+	var looks := maxi(1, ceili(maxf(absf(step.x), absf(step.y))))
+	for i: int in looks:
+		at += step / looks
+		if cells[posmod(floori(at.y), rows) * columns + posmod(floori(at.x), columns)]:
+			return false
+	return true
+
+
 func _solid(left: int, right: int, top: int, base: int) -> bool:
+	# A line with no thickness can run right along the edge between two cells. It skims past rock on one
+	# side and meets rock on both.
+	if left > right:
+		return _solid(right, right, top, base) and _solid(left, left, top, base)
+	if top > base:
+		return _solid(left, right, base, base) and _solid(left, right, top, top)
 	for row: int in range(top, base + 1):
 		var line := posmod(row, rows) * columns
 		for column: int in range(left, right + 1):
@@ -166,6 +206,7 @@ func _solid(left: int, right: int, top: int, base: int) -> bool:
 
 ## List an edited area, cut at the seams so every part stays inside the grid.
 func _mark(area: Rect2i) -> void:
+	edits += 1
 	var size := Vector2i(mini(area.size.x, columns), mini(area.size.y, rows))
 	var start := Vector2i(posmod(area.position.x, columns), posmod(area.position.y, rows))
 	var grid := Rect2i(0, 0, columns, rows)

@@ -4,12 +4,19 @@ const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Paths = preload("res://game/paths.gd")
 const Series = preload("res://game/series.gd")
 const REPLY_TIME := 0.22
 const CLOSE_RANGE := 120.0
 const FOLLOW_UP_RANGE := 200.0
 const SIGHT_TIME := 0.16
 const DOUBLE_JUMP_RISE := 265.0
+# How many steps ahead to look for somewhere to head straight for, furthest first.
+const LOOK: Array[int] = [16, 12, 9, 6, 4, 3, 2, 1]
+# Shots kept back for the fight when there's rock to clear.
+const RESERVE := 2
+# How long to go without getting any closer before trying something else.
+const PATIENCE := 1.2
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -23,8 +30,24 @@ var _reach := 0.0
 var _loaded := true
 var _spotted := Vector2.ZERO
 var _refill_for: Arena.Platform
-var _foothold: Arena.Platform
-var _pay_refill := false
+# The stretch of the way being covered now, and what it takes: a jump, a drop through a thin
+# roof, a door, or a hole through the rock.
+var _leg := Vector2.INF
+var _last_leg := Vector2.INF
+var _leap := false
+var _sink := false
+var _door := -1
+var _rock := Vector2.INF
+# Whether we're on our way somewhere, the step where we last got closer, and how long ago.
+var _led := false
+var _mark := -1
+var _stalled := 0.0
+# Which way to shove our way out if that was too long ago, and for how long.
+var _shove := 0.0
+var _shove_left := 0.0
+# Where to run with the gold, and how long before thinking again.
+var _haven := Vector2.INF
+var _haven_left := 0.0
 
 
 func _init(key: int, id: int) -> void:
@@ -50,13 +73,18 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_countering = false
 		_backstep = 0.0
 		_refill_for = null
-		_foothold = null
+		_leg = Vector2.INF
+		_led = false
+		_shove_left = 0.0
+		_haven_left = 0.0
 	if body.ammo and not _loaded:
 		_line_up = _rng.randf_range(0.2, 0.48)
 	_loaded = body.ammo > 0
 	_reaction -= dt
 	_jump_time -= dt
 	_line_up -= dt
+	_haven_left -= dt
+	_watch(dt)
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
 	seat.button(Controls.DROP, false)
@@ -66,8 +94,12 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if release:
 		_backstep = 0.0
 	if _reaction > 0:
+		if _shove_left > 0:
+			_barge(body, seat)
+		elif _leg.is_finite():
+			_hold_course(body, seat)
 		return
-	_reaction = _rng.randf_range(0.085, 0.19)
+	_think()
 	var rival := game.nearest_rival(body)
 	if rival and not game.carrying(body) and not _backstep and not release:
 		_aim_at(game, body, seat, rival)
@@ -79,45 +111,206 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	if not rival:
 		return
-	var delta := _route(game.arena, body.pos, rival.pos)
-	var pad := game.arena.special()
+	var stage := game.arena
+	var delta := stage.delta(body.pos, rival.pos)
+	var pad := stage.special()
 	var prize := pad != null and _seek_prize(game, body, pad)
 	var dry := not body.ammo
 	var detour := dry or (body.ammo == 1 and body.capacity >= 4 and not prize)
-	var ammo := _supply(game, body) if detour else Vector2.INF
-	if ammo.is_finite() and prize and pad.power:
-		if game.arena.delta(body.pos, pad.pos).length() <= ammo.length() + 120:
-			ammo = Vector2.INF
-	var seeking := prize or ammo.is_finite()
-	var midpoint := game.arena.width * 0.5
+	var crate := _supply(game, body) if detour else null
+	if crate and prize and pad.power:
+		if _length(stage, body, stage.face(pad.pos)) <= _length(stage, body, stage.face(crate.pos)) + 120:
+			crate = null
+	var seeking := prize or crate != null
+	var midpoint := stage.width * 0.5
 	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85 - game.edge
 	var travel := delta
-	if not ammo.is_finite():
-		_foothold = null
 	if fleeing:
-		travel = Vector2(midpoint - body.pos.x, 0)
+		travel = _trek(stage, body, stage.heart, true)
 	elif _backstep:
 		travel = Vector2(_backstep, 0)
 		# Suppress incidental hops too: a launch would carry us off the shown line.
 		seeking = seeking or _on_pad(body, seat)
 	elif _countering:
 		travel = Vector2(0, -90 * body.down)
-	elif ammo.is_finite():
-		travel = _cache_route(game.arena, body, ammo)
+	elif crate:
+		travel = _trek(stage, body, stage.face(crate.pos))
 	elif prize:
-		travel = _route(game.arena, body.pos, pad.pos)
-	elif absf(delta.x) < _reach:
+		travel = _trek(stage, body, stage.face(pad.pos), body.ammo > RESERVE)
+	elif absf(delta.x) < _reach and _sees(stage, body, rival):
 		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
+	else:
+		travel = _trek(stage, body, rival.pos, body.ammo > RESERVE)
 	_steer(game, body, seat, travel, seeking, fleeing)
 
 
-func _route(stage: Arena, start: Vector2, goal: Vector2) -> Vector2:
-	var travel := stage.delta(start, goal)
-	# The shortest shot can go up through the seam. If the runner can't
-	# make that climb in a double jump, drop down the physical route.
-	if stage.rules.wide and (goal.y - start.y) * stage.down > 0 and travel.y * stage.down < -DOUBLE_JUMP_RISE / stage.gravity:
-		travel.y = goal.y - start.y
-	return travel
+# Start on a new decision.
+func _think() -> void:
+	_reaction = _rng.randf_range(0.085, 0.19)
+	_last_leg = _leg
+	_leg = Vector2.INF
+	_rock = Vector2.INF
+	_door = -1
+	_leap = false
+	_sink = false
+	_led = false
+
+
+# Notice when we've stopped getting anywhere, and break out of it.
+func _watch(dt: float) -> void:
+	_shove_left -= dt
+	if not _led:
+		_mark = -1
+		_stalled = 0.0
+		return
+	_stalled += dt
+	if _stalled < PATIENCE:
+		return
+	_mark = -1
+	_stalled = 0.0
+	_shove = 1.0 if _rng.randf() < 0.5 else -1.0
+	_shove_left = 0.45
+
+
+func _barge(body: Fighter, seat: Controls.Seat) -> void:
+	seat.button(Controls.LEFT, _shove < 0)
+	seat.button(Controls.RIGHT, _shove > 0)
+	if _jump_time < -0.05 and (body.ground or body.air_jump and body.velocity.y * body.down > -65):
+		_jump_time = 0.34
+		seat.button(Controls.JUMP, true)
+
+
+func _sees(stage: Arena, body: Fighter, rival: Fighter) -> bool:
+	return stage.shot_cover(body.center(), stage.delta(body.center(), rival.center())).fraction > 1
+
+
+# How far it is to somewhere on foot, or in a straight line until that's worked out.
+func _length(stage: Arena, body: Fighter, feet: Vector2) -> float:
+	var paths := stage.paths()
+	var here := paths.node_at(body.center())
+	var search := paths.ask(here, paths.node_at(feet - Vector2(0, Fighter.HALF_HEIGHT * stage.down)))
+	if not search:
+		return stage.delta(body.pos, feet).length()
+	return search.cost[here] * Paths.STEP / float(Paths.SIDE) if search.cost[here] < Paths.NONE else 4000.0
+
+
+# Head for a place to stand by the quickest way, through the rock too if there are shots to
+# spare. Works out what the next stretch takes, and returns it.
+func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
+	_led = true
+	var paths := stage.paths()
+	var goal := feet - Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+	var here := paths.node_at(body.center())
+	var there := paths.node_at(goal)
+	# Someone far away can move a few steps before it changes which way to go.
+	var search := paths.ask(here, there, dig, mini(paths.apart(here, there) / 4, 4))
+	if not search and _last_leg.is_finite():
+		# Carry on the same way until there's an answer.
+		_leg = _last_leg
+		return stage.delta(body.center(), _leg)
+	if not search or search.cost[here] >= Paths.NONE:
+		return stage.delta(body.pos, feet)
+	if _mark < 0 or search.cost[here] < 30 or (search.knows(_mark) and search.cost[here] + 12 <= search.cost[_mark]):
+		_mark = here
+		_stalled = 0.0
+	elif not search.knows(_mark):
+		search.wanted = _mark
+	var nodes := PackedInt32Array()
+	var node := here
+	while node != search.goal and nodes.size() < LOOK[0]:
+		var onto := search.way[node]
+		if paths.tough[onto]:
+			_rock = paths.point(onto)
+			break
+		if paths.gates.get(node, -1) == onto:
+			_door = 0 if paths.gates.keys()[0] == node else 1
+			break
+		nodes.append(onto)
+		node = onto
+	_leg = goal
+	if nodes.is_empty():
+		if _door >= 0:
+			_leg = stage.mount(stage.doors[_door]) - Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+		elif _rock.is_finite():
+			_leg = _rock
+		return stage.delta(body.center(), _leg)
+	var chosen := nodes[0]
+	for count: int in LOOK:
+		if count <= nodes.size() and _straight(stage, body, paths.point(nodes[count - 1])):
+			chosen = nodes[count - 1]
+			break
+	if chosen != search.goal or not _straight(stage, body, goal):
+		_leg = paths.point(chosen)
+	if paths.holds[chosen] & Paths.WALL and paths.rise(here, chosen) > 2:
+		# Lean on the wall, to climb it or come out on top of it.
+		var line := chosen - chosen % paths.columns
+		_leg.x += 9 if paths.tough[line + posmod(chosen + 1, paths.columns)] else -9
+	_leap = _takes_jump(paths, body, here, nodes)
+	if body.ground and body.ground.kind != Arena.Kind.ROCK:
+		for i: int in mini(2, nodes.size()):
+			_sink = _sink or paths.rise(here, nodes[i]) < 0
+	return stage.delta(body.center(), _leg)
+
+
+# Whether there's nothing in the way at head height. Feet can step over the rest.
+func _straight(stage: Arena, body: Fighter, point: Vector2) -> bool:
+	var middle := body.center()
+	return stage.ground.sweep(middle - Vector2(0, 7 * stage.down), stage.delta(middle, point), Vector2(6, 8)).x > 1
+
+
+# Whether it takes a jump now: up something too tall to step onto, over a gap too wide to run
+# off and land across, or a second one because the first is falling short.
+func _takes_jump(paths: Paths, body: Fighter, here: int, nodes: PackedInt32Array) -> bool:
+	var stage := body.stage
+	var level := 0
+	var leave := -1
+	var peak := -1
+	var land := -1
+	var top := 0
+	for i: int in nodes.size():
+		var up := paths.rise(here, nodes[i])
+		if paths.holds[nodes[i]] & Paths.FOOT:
+			if leave >= 0:
+				land = i
+				break
+			level = up
+			continue
+		if leave < 0:
+			leave = i
+		if up - level > top:
+			top = up - level
+			peak = i
+	if not body.ground:
+		var speed := body.velocity.y * body.down
+		for i: int in nodes.size():
+			var gap := stage.delta(body.center(), paths.point(nodes[i]))
+			var time := absf(gap.x) / Fighter.SPEED
+			var fall := (speed + 0.5 * Fighter.GRAVITY * stage.gravity * time) * time
+			if (i == peak or i == land) and fall > gap.y * body.down + 6:
+				return true
+			if i == land:
+				return false
+			# Coming down early on the same floor is just as good.
+			var up := paths.height[nodes[i]]
+			if land > 0 and fall >= gap.y * body.down + up * Paths.STEP and paths.rise(nodes[land], nodes[i]) - up >= -1:
+				return false
+		return false
+	if leave < 0 or leave > 3:
+		return false
+	if top > 1:
+		return true
+	var edge := nodes[leave - 1] if leave else here
+	var far := nodes[land if land >= 0 else nodes.size() - 1]
+	var across := absi(wrapi(far % paths.columns - edge % paths.columns, -paths.columns / 2, paths.columns / 2))
+	return across > 1 + 2.5 * sqrt(maxf(0, level - paths.rise(here, far)))
+
+
+# Between decisions, keep steering for the same spot and ease off in time to stop on it.
+func _hold_course(body: Fighter, seat: Controls.Seat) -> void:
+	var speed := body.velocity.x
+	var away := body.stage.delta(body.center(), _leg).x - speed * absf(speed) / (12600.0 if body.ground else 7300.0)
+	seat.button(Controls.LEFT, away < -4)
+	seat.button(Controls.RIGHT, away > 4)
 
 
 func _on_pad(body: Fighter, seat: Controls.Seat) -> bool:
@@ -197,14 +390,16 @@ func _backstep_travel(body: Fighter, jumping: bool) -> Vector2:
 		return Vector2(step_x, 0)
 	var speed := -Fighter.JUMP_SPEED if jumping else body.velocity.y * body.down
 	var fall := (speed + 0.5 * Fighter.GRAVITY * body.stage.gravity * _line_up) * _line_up
-	# Count only a fixed roof under the whole retreat, not a passing lift or ledge.
+	# Count only a fixed floor under the whole retreat, not a passing lift or ledge.
 	if speed > 0:
-		for roof: Arena.Platform in body.stage.platforms:
+		var stage := body.stage
+		fall = minf(fall, maxf(absf(stage.ground.reach_y(body.box(), fall * body.down)), absf(stage.ground.reach_y(body.box(Vector2(step_x, 0)), fall * body.down))))
+		for roof: Arena.Platform in stage.platforms:
 			if roof.kind != Arena.Kind.ROOF or not body.overlaps_x(roof) or not body.overlaps_x(roof, step_x):
 				continue
 			var gap := (roof.surface(body.down) - body.pos.y) * body.down
 			if gap < 0:
-				gap += body.stage.height
+				gap += stage.height
 			fall = minf(fall, gap)
 	return Vector2(step_x, fall * body.down)
 
@@ -212,210 +407,160 @@ func _backstep_travel(body: Fighter, jumping: bool) -> Vector2:
 func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
 	var holder := game.job.carrier
 	var stage := game.arena
-	var travel := _route(stage, body.center(), game.job.cash)
-	var supply := _supply(game, body) if holder and holder != body and not body.ammo else Vector2.INF
-	# A cash climb and a cache climb must not inherit each other's landing.
-	var refilling := supply.is_finite()
-	if (holder and not refilling) or refilling != _pay_refill:
-		_foothold = null
-	_pay_refill = refilling
+	var half := Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+	var travel := stage.delta(body.center(), game.job.cash)
 	if not holder:
-		if stage.world == Arena.Rules.World.HEAVY:
-			travel = _climb_step(stage, body, travel)
-		# A drop can hover between the normal roof-steering dead zone and
-		# the 36 px claim circle. Allow room for 14 px of horizontal error.
-		if absf(travel.x) < 48 and absf(travel.y) > 32:
+		# A drop can hover over a gap. Close in on foot, then jump or fall straight at it.
+		if travel.length() > 110 or not _straight(stage, body, game.job.cash):
+			travel = _trek(stage, body, game.job.cash + half, body.ammo > RESERVE)
+		elif absf(travel.x) < 48 and absf(travel.y) > 32:
 			travel.y = signf(travel.y) * maxf(70, absf(travel.y))
 	elif holder == body:
 		# Keep running even if the other team is on its way back.
-		var away := stage.delta(rival.pos, body.pos) if rival else Vector2.ZERO
-		var direction := signf(away.x) if absf(away.x) > 24 else body.facing
-		travel = Vector2(direction * 370, -118 * body.down if absf(away.y) < 112 else 0.0)
-	elif not body.ammo:
-		if _pay_refill:
-			travel = _cache_route(stage, body, supply)
-	elif holder.side == body.side:
-		if rival:
-			travel += stage.delta(holder.pos, rival.pos).limit_length(150)
+		travel = _trek(stage, body, _pick_haven(game, body))
 	else:
-		travel += holder.estimated_travel(0.25, 340)
+		var crate := _supply(game, body) if not body.ammo else null
+		if crate:
+			travel = _trek(stage, body, stage.face(crate.pos))
+		elif holder.side == body.side:
+			if rival and stage.delta(holder.pos, rival.pos).length() < 330:
+				holder = rival
+			if stage.delta(body.pos, holder.pos).length() > 110:
+				travel = _trek(stage, body, holder.pos)
+		elif absf(travel.x) > 150 or not _sees(stage, body, holder):
+			travel = _trek(stage, body, holder.pos, body.ammo > RESERVE)
+		else:
+			travel += holder.estimated_travel(0.25, 340)
 	_steer(game, body, seat, travel, true, false)
+
+
+# Somewhere to run with the gold, a long way from everyone who wants it.
+func _pick_haven(game: Series, body: Fighter) -> Vector2:
+	var stage := game.arena
+	if _haven_left > 0 and stage.delta(body.pos, _haven).length() > 60:
+		return _haven
+	_haven_left = 1.6
+	var best := -INF
+	for stop: Arena.Platform in stage.circuit:
+		var point := stage.mount(stop.pos)
+		var trip := stage.delta(body.pos, point)
+		if trip.length() < 90:
+			continue
+		var score := -trip.length() * 0.3
+		for rival: Fighter in game.fighters:
+			if rival.side == body.side or not rival.hp:
+				continue
+			var chase := stage.delta(body.pos, rival.pos)
+			score += minf(420, stage.delta(point, rival.pos).length()) - maxf(0, trip.normalized().dot(chase.normalized())) * 260
+		if score > best:
+			best = score
+			_haven = point
+	return _haven
 
 
 func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var job := game.job
 	var relay := game.mode == Series.Mode.RUN
 	var arena := game.arena
-	var roof := job.stop
-	var travel := _route(arena, body.pos, job.target)
+	var stop := job.stop
+	var travel := arena.delta(body.pos, job.target)
 	var gap := travel.length()
+	var holding := not relay and job.covers(body)
+	var goal := job.target
 	var support := false
 	for ally: Fighter in game.fighters:
 		if ally == body or ally.side != body.side or not ally.hp:
 			continue
-		var lead := _route(arena, ally.pos, job.target).length()
+		var lead := arena.delta(ally.pos, job.target).length()
 		support = lead < minf(312, gap) or (is_equal_approx(lead, gap) and ally.id < body.id)
 	# One partner runs, the other covers a firing lane or lines up the next stop.
 	var offered := arena.special()
 	if support and offered and _seek_prize(game, body, offered):
-		travel = _route(arena, body.pos, arena.face(offered.pos))
+		goal = arena.face(offered.pos)
 	elif support and (relay or job.remaining < 1.4):
-		var next := job.preview
-		if relay:
-			next.x += 86 * signf(job.target.x - next.x)
-		travel = _route(arena, body.pos, next)
+		goal = job.preview
 	elif relay and job.inside & (1 << body.id):
-		travel.x = 85.0 * body.facing
-	elif not relay and body.ground == roof:
-		travel.x = 0 if absf(travel.x) < job.half_width - 12 else travel.x
-		travel.y = 0
-	elif roof.shift_x:
-		travel.x += roof.shift_x * clampf(gap / 7.0, 0, 25)
-	if body.ammo or _refill_for != roof:
+		# Step out of a gate that opened around us, to cross it on the way back.
+		travel = Vector2(85.0 * body.facing, 0)
+		goal = Vector2.INF
+	elif holding:
+		travel = Vector2(0 if absf(travel.x) < job.half_width - 12 else travel.x, 0)
+		goal = Vector2.INF
+	if body.ammo or _refill_for != stop:
 		_refill_for = null
-	if not body.ammo and job.owner == Series.Objective.CONTESTED and body.ground == roof:
-		_refill_for = roof
+	if not body.ammo and job.owner == Series.Objective.CONTESTED and holding:
+		_refill_for = stop
 	if not body.ammo and (_refill_for or support or gap > 140):
-		var supply := _supply(game, body)
-		if supply.is_finite() and (_refill_for or supply.length() < minf(gap + 40, 265)):
-			travel = supply
-	if arena.world == Arena.Rules.World.HEAVY:
-		travel = _climb_step(arena, body, travel)
+		var crate := _supply(game, body)
+		if crate and (_refill_for or _length(arena, body, arena.face(crate.pos)) < minf(gap + 40, 265)):
+			goal = arena.face(crate.pos)
+	if goal.is_finite():
+		travel = _trek(arena, body, goal, body.ammo > RESERVE)
 	_steer(game, body, seat, travel, true, false)
 
 
-func _cache_route(stage: Arena, body: Fighter, travel: Vector2) -> Vector2:
-	if stage.rules.wide and (_foothold or absf(travel.x) < 150):
-		return _climb_step(stage, body, travel, true)
-	return travel
-
-
-func _climb_step(stage: Arena, body: Fighter, travel: Vector2, refill := false) -> Vector2:
-	# Finish the intermediate landing before steering back under a high target.
-	if body.ground:
-		_foothold = null
-		var reach := DOUBLE_JUMP_RISE / stage.gravity if refill else 157.0
-		var direct_limit := reach if refill else 178.0
-		if -travel.y * body.down > direct_limit:
-			var best := INF
-			for roof: Arena.Platform in stage.platforms:
-				var rise := (body.pos.y - roof.surface(body.down)) * body.down
-				if roof.kind != Arena.Kind.ROOF or rise < 56 or rise > reach:
-					continue
-				var cost := stage.delta(body.pos, roof.pos).length() + stage.delta(roof.pos, body.pos + travel).length()
-				if cost < best:
-					best = cost
-					_foothold = roof
-	if _foothold:
-		if refill:
-			# Stay on the cache side of a broad bridge rather than crossing to the other crate.
-			var landing := stage.face(_foothold.pos)
-			landing.x = clampf(body.pos.x + travel.x, _foothold.left() + 40, _foothold.right() - 40)
-			return stage.delta(body.pos, landing)
-		return stage.delta(body.pos, _foothold.pos)
-	return travel
-
-
-func _around_blocks(body: Fighter, travel: Vector2) -> Vector2:
-	if travel.y > 0 and body.ground and body.ground.is_block():
-		# Walk off the end toward the goal rather than trying to drop through.
-		var wall := body.ground
-		var side := signf(body.pos.x + travel.x - wall.pos.x)
-		return Vector2((side if side else body.facing) * wall.width, 0)
-	elif travel.y > 0 and not body.ground:
-		for wall: Arena.Platform in body.stage.blocks:
-			var side := signf(body.pos.x - wall.pos.x)
-			if side * travel.x >= 0 or absf(body.pos.x - wall.pos.x) > wall.width * 0.5 + 64:
-				continue
-			# Keep clear of the grip until the head has passed the bottom edge.
-			if body.overlaps_y(wall):
-				return Vector2(0, travel.y)
-	elif travel.y < 0:
-		for wall: Arena.Platform in body.stage.blocks:
-			if not body.overlaps_x(wall, travel.x) or absf(body.pos.x - wall.pos.x) > wall.width * 0.5 + 64:
-				continue
-			var ceiling := (body.pos.y - wall.surface(-body.down)) * body.down
-			if ceiling >= 160:
-				continue
-			if ceiling + travel.y >= 0:
-				# Run underneath the prize before jumping into a low ceiling.
-				if body.ground and absf(travel.x) > 30:
-					return Vector2(travel.x, 0)
-				continue
-			# Clear the overhang before takeoff, then rise alongside the wall.
-			if ceiling >= 0 and body.overlaps_x(wall):
-				var side := signf(body.pos.x - wall.pos.x)
-				return Vector2((side if side else body.facing) * wall.width, 0)
-			if (body.pos.y - wall.surface(body.down)) * body.down > 0:
-				# Even a shallow step needs a jump while we hold off steering into the wall.
-				return Vector2(0, minf(travel.y, -70.0) if body.ground else travel.y)
-	return travel
-
-
 func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, seeking: bool, fleeing: bool) -> void:
+	if _shove_left > 0:
+		_barge(body, seat)
+		return
 	var stage := game.arena
-	var door := stage.station_at(body.pos, stage.doors) if body.ground else -1
-	if not fleeing and not body.door_locked and travel.length() > 255:
-		var destination := stage.wrap_point(body.pos + travel)
-		for i: int in stage.doors.size():
-			var approach := _route(stage, body.pos, stage.face(stage.doors[i]))
-			var exit := _route(stage, stage.face(stage.doors[1 - i]), destination)
-			if approach.length() + exit.length() + 145 < travel.length():
-				travel = approach
-				if door == i:
-					seat.button(Controls.DROP, true)
-				break
+	var door := stage.station_at(body.pos, stage.doors) if body.ground and not body.door_locked else -1
 	travel.y *= body.down
-	travel = _around_blocks(body, travel)
-	if door >= 0 and absf(travel.x) < 55 and travel.y > (60.0 if seeking else DOUBLE_JUMP_RISE / stage.gravity):
-		# Step off before dropping for supplies or a rival too far below to jump back up.
+	if door >= 0 and door != _door and (_sink or (absf(travel.x) < 55 and travel.y > (60.0 if seeking else DOUBLE_JUMP_RISE / stage.gravity))):
+		# Step off the door before dropping, or it'll take us somewhere else.
 		travel.x = 58 * body.facing
-	if not fleeing and body.ground and travel.y < -175:
-		for point: Vector2 in stage.pods:
-			var approach := stage.face(point) - body.pos
-			if approach.y == 0 and absf(approach.x) < 184:
-				if absf(approach.x) > 28:
-					travel = approach
-					seeking = true
-				break
-	seat.button(Controls.LEFT, travel.x < -14)
-	seat.button(Controls.RIGHT, travel.x > 14)
+		_leg = Vector2.INF
+	if _leg.is_finite():
+		_hold_course(body, seat)
+	else:
+		seat.button(Controls.LEFT, travel.x < -14)
+		seat.button(Controls.RIGHT, travel.x > 14)
 	var blocked := body.ground != null and body.rail_normal(stage) * travel.x < 0
 	if body.ground and stage.spikes_in <= 0.44:
 		for point: Vector2 in stage.spikes:
-			var offset := stage.delta(body.pos, stage.face(point))
-			if offset.y == 0 and absf(offset.x) < 106 and (absf(offset.x) < 42 or travel.x * offset.x > 0):
+			var offset := stage.delta(body.pos, stage.mount(point))
+			if absf(offset.y) < 12 and absf(offset.x) < 106 and (absf(offset.x) < 42 or travel.x * offset.x > 0):
 				_jump_time = 0.34
 				seat.button(Controls.JUMP, true)
 				return
+	if _rock.is_finite() and body.ammo and body.cooldown <= 0:
+		var gap := stage.delta(body.center(), _rock)
+		if gap.length() < 110:
+			seat.aim = gap.normalized()
+			seat.button(Controls.ATTACK, true)
 	var dodge := _danger(game, body) and _rng.randf() < 0.42
-	if absf(travel.x) > 285 and (fleeing or _rng.randf() < 0.08):
+	if absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or _rng.randf() < 0.08):
 		dodge = true
 	if dodge and body.recharge <= 0:
 		seat.button(Controls.DODGE, true)
-	elif travel.y > 60 and body.ground and door < 0 and (blocked or absf(travel.x) < 150):
+	elif door >= 0 and door == _door:
+		seat.button(Controls.DROP, true)
+	elif body.ground and door < 0 and (_sink if _leg.is_finite() else travel.y > 60 and (blocked or absf(travel.x) < 150)):
 		seat.button(Controls.DROP, true)
 	elif _jump_time < -0.05 and (body.ground or body.wall != 0 or (body.air_jump and body.velocity.y * body.down > -65)):
-		if blocked or travel.y < -45 or body.wall or (not seeking and _rng.randf() < 0.16):
-			_jump_time = 0.34 if blocked or travel.y < -82 else _rng.randf_range(0.08, 0.28)
+		var hop := _leap if _leg.is_finite() else travel.y < -45 or body.wall != 0 or (not seeking and _rng.randf() < 0.16)
+		if blocked or hop:
+			_jump_time = 0.34 if _leg.is_finite() or blocked or travel.y < -82 else _rng.randf_range(0.08, 0.28)
 			seat.button(Controls.JUMP, true)
 
 
-func _supply(game: Series, body: Fighter) -> Vector2:
+# The crate that's quickest to get to, once it's full again and allowing for partners who need it.
+func _supply(game: Series, body: Fighter) -> Arena.Cache:
+	var stage := game.arena
 	var best := INF
-	var travel := Vector2.INF
-	for crate: Arena.Cache in game.arena.caches:
+	var chosen: Arena.Cache
+	for crate: Arena.Cache in stage.caches:
 		if body.id in crate.visitors or (body.ammo and crate.cooldown > 0.6):
 			continue
-		var offset := _route(game.arena, body.pos, game.arena.face(crate.pos))
-		var cost := offset.length() + maxf(0.0, crate.cooldown - 0.5) * 270
+		var length := _length(stage, body, stage.face(crate.pos))
+		var cost := length + maxf(0.0, crate.cooldown - 0.5) * 270
 		for ally: Fighter in game.fighters:
-			if ally != body and ally.side == body.side and ally.hp and not ally.ammo and game.arena.delta(ally.pos, crate.pos).length() < minf(250, offset.length()):
+			if ally != body and ally.side == body.side and ally.hp and not ally.ammo and stage.delta(ally.pos, crate.pos).length() < minf(250, length):
 				cost += 340
 		if cost < best:
 			best = cost
-			travel = offset
-	return travel
+			chosen = crate
+	return chosen
 
 
 func _seek_prize(game: Series, body: Fighter, pad: Arena.Pickup) -> bool:

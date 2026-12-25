@@ -1,6 +1,7 @@
 extends Node2D
-## The ground, drawn flat: layered canyon rock with a pale crust wherever there is air above it.
-## One texel per cell, blended and cut at half, so edges sit on the cells that stop you.
+## The ground, drawn flat: layered canyon rock with a pale crust wherever there is air above it,
+## and dark rock at the back of caves. One texel per cell, blended and cut at half, so edges sit
+## on the cells that stop you.
 
 const Arena = preload("res://game/arena.gd")
 const Ground = preload("res://game/ground.gd")
@@ -17,6 +18,7 @@ uniform vec4 hard : source_color;
 uniform vec4 bed : source_color;
 uniform vec4 rim : source_color;
 uniform vec4 ink : source_color;
+uniform vec4 gloom : source_color;
 varying vec2 world;
 
 void vertex() {
@@ -37,11 +39,11 @@ float zigzag(float t) {
 
 void fragment() {
 	vec2 at = (world - origin) / extent;
-	vec2 cell = texture(cells, at).rg;
+	vec3 cell = texture(cells, at).rgb;
 	float material = 3.0 * cell.g / max(cell.r, 0.001);
 
 	// Bands sag and kink across the map, and meet themselves at every seam.
-	float sag = zigzag(at.x * 3.0) * 13.0 + zigzag(at.x * 8.0 + 0.3) * 7.0;
+	float sag = zigzag(at.x * 3.0) * 4.0 + zigzag(at.x * 8.0 + 0.3) * 2.0 - 3.0;
 	vec3 color = texture(bands, vec2(0.5, at.y + sag / extent.y)).rgb;
 
 	// Flat facets, tiled a whole number of times.
@@ -54,10 +56,11 @@ void fragment() {
 
 	float tough = smoothstep(1.4, 1.6, material);
 	float base = smoothstep(2.4, 2.6, material);
-	color = mix(color, hard.rgb, tough * 0.62);
+	color = mix(color, hard.rgb, tough);
 	float hatch = step(0.72, fract((world.x + world.y) / 16.0));
 	color = mix(color, mix(bed.rgb, rim.rgb, hatch * 0.34), base);
 	color *= 0.86 + facet * 0.2;
+	vec3 wall = mix(gloom.rgb, color, 0.13);
 
 	// Deep rock sinks back. Faces towards the sun, up and to the right, come forward.
 	float depth = min(min(rock(vec2(26.0, 0.0)), rock(vec2(-26.0, 0.0))), min(rock(vec2(0.0, -26.0)), rock(vec2(0.0, 26.0))));
@@ -66,8 +69,12 @@ void fragment() {
 	color = mix(crust.rgb, color, 0.45 + 0.55 * inside(rock(vec2(5.0, 0.0))));
 	color = mix(mix(crust.rgb, rim.rgb, base), color, inside(rock(vec2(0.0, -8.0))));
 
+	// The back of a cave is in the shadow of its roof.
+	wall = mix(wall, ink.rgb, 0.55 * inside(rock(vec2(0.0, -11.0))));
 	float body = inside(cell.r);
-	COLOR = vec4(mix(ink.rgb, color, body), max(body, smoothstep(0.08, 0.22, cell.r)));
+	float back = inside(cell.r + cell.b);
+	float edge = smoothstep(0.08, 0.22, cell.r);
+	COLOR = vec4(mix(mix(ink.rgb, wall, back * (1.0 - edge)), color, body), max(max(body, edge), back));
 }
 "
 
@@ -100,17 +107,17 @@ func tick(arena: Arena) -> void:
 	for area: Rect2i in ground.changes:
 		_copy(area)
 	ground.changes.clear()
-	_cells.update(Image.create_from_data(ground.columns, ground.rows, false, Image.FORMAT_RG8, _texels))
+	_cells.update(Image.create_from_data(ground.columns, ground.rows, false, Image.FORMAT_RGB8, _texels))
 
 
 func _dress(arena: Arena) -> void:
 	var extent := Vector2(ground.columns, ground.rows) * Ground.CELL
-	_texels.resize(ground.columns * ground.rows * 2)
+	_texels.resize(ground.columns * ground.rows * 3)
 	_copy(Rect2i(0, 0, ground.columns, ground.rows))
 	ground.changes.clear()
 	_cells = ImageTexture.create_from_image(
-		Image.create_from_data(ground.columns, ground.rows, false, Image.FORMAT_RG8, _texels))
-	_strata = _layers(arena.map_seed, int(extent.y), arena.night)
+		Image.create_from_data(ground.columns, ground.rows, false, Image.FORMAT_RGB8, _texels))
+	_strata = _layers(arena)
 	_paint.set_shader_parameter(&"cells", _cells)
 	_paint.set_shader_parameter(&"bands", ImageTexture.create_from_image(_strata))
 	_paint.set_shader_parameter(&"origin", ground.origin)
@@ -121,6 +128,7 @@ func _dress(arena: Arena) -> void:
 	_paint.set_shader_parameter(&"bed", Look.NAVY)
 	_paint.set_shader_parameter(&"rim", Look.NEON_CYAN)
 	_paint.set_shader_parameter(&"ink", Look.INK)
+	_paint.set_shader_parameter(&"gloom", Look.INK.darkened(0.45) if arena.night else Look.NAVY.lerp(Look.PLUM, 0.35).darkened(0.3))
 
 
 func _copy(area: Rect2i) -> void:
@@ -128,29 +136,30 @@ func _copy(area: Rect2i) -> void:
 		for column: int in range(area.position.x, area.end.x):
 			var index := row * ground.columns + column
 			var material_here := ground.cells[index]
-			_texels[index * 2] = 255 if material_here else 0
-			_texels[index * 2 + 1] = material_here * 85
+			_texels[index * 3] = 255 if material_here else 0
+			_texels[index * 3 + 1] = material_here * 85
+			_texels[index * 3 + 2] = 0 if material_here or not ground.back[index] else 255
 
 
-# One row per pixel of height, so a layer keeps its colour all the way across the map.
-func _layers(key: int, height: int, night: bool) -> Image:
+# One row per pixel of height, so a layer keeps its colour all the way across the map. Violet is
+# kept for the band that's hard to dig.
+func _layers(arena: Arena) -> Image:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = key ^ 0x57A7A
+	rng.seed = arena.map_seed ^ 0x57A7A
 	var stops := [Look.ORANGE, Look.MAGENTA, Look.BUTTER, Look.MAGENTA.lerp(Look.PLUM, 0.4), Look.ORANGE, Look.TEAL]
-	var image := Image.create(1, height, false, Image.FORMAT_RGB8)
-	var y := 0
-	var band := rng.randi_range(0, stops.size() - 1)
-	while y < height:
-		var thick := rng.randi_range(11, 34)
-		var color: Color = stops[band]
-		var seam: Color = [Look.NEON_PINK, Look.NEON_CYAN, Look.NEON_AMBER][band % 3]
-		for row: int in range(y, mini(y + thick, height)):
+	var image := Image.create(1, ground.rows * Ground.CELL, false, Image.FORMAT_RGB8)
+	var tint := rng.randi_range(0, stops.size() - 1)
+	for band: int in arena.strata.size():
+		var top := arena.strata[band] * Ground.CELL
+		var end := arena.strata[band + 1] * Ground.CELL if band + 1 < arena.strata.size() else image.get_height()
+		var color: Color = Look.VIOLET if band == arena.hard else stops[tint]
+		var seam: Color = [Look.NEON_PINK, Look.NEON_CYAN, Look.NEON_AMBER][tint % 3]
+		for row: int in range(top, end):
 			var tone := color
-			if night:
-				tone = seam if row < y + 2 else color.lerp(Look.NIGHT_ROCK, 0.78)
+			if arena.night:
+				tone = seam if row < top + 2 else color.lerp(Look.NIGHT_ROCK, 0.78)
 			image.set_pixel(0, row, tone)
-		y += thick
-		band = (band + rng.randi_range(1, stops.size() - 2)) % stops.size()
+		tint = (tint + rng.randi_range(1, stops.size() - 2)) % stops.size()
 	return image
 
 

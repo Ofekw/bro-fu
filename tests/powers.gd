@@ -5,6 +5,10 @@ const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Powers = preload("res://game/powers.gd")
+const Stage = preload("res://tests/stage.gd")
+
+# Where a prize machine stands doesn't change what it offers.
+const STOPS: Array[Vector2] = [Vector2(100, 400), Vector2(600, 400), Vector2(900, 400)]
 
 
 func _initialize() -> void:
@@ -27,23 +31,20 @@ func _initialize() -> void:
 	var suits := Arena.Rules.new()
 	suits.first = Arena.Rules.First.SUIT
 	for key: int in Powers.COUNT:
-		var arena := Arena.new(key, 4, suits)
-		var pad := arena.pickups[0]
-		for id: int in [0, 2]:
-			if pad.pos.distance_to(arena.spawns[id]) != pad.pos.distance_to(arena.spawns[id + 1]):
-				push_error("Seed %d gives unequal opening access" % key)
-				quit(1)
-				return
-		reached[pad.power] = true
+		reached[_prize(key, suits).power] = true
 	if reached.size() != Powers.COUNT:
 		push_error("Only %d different opening powers in 240 maps" % reached.size())
 		quit(1)
 		return
+	var rules := Arena.Rules.new()
+	rules.ammo = 1
+	rules.wide = false
+	var arena := Arena.new(108, 4, rules)
 	var cases := {Fighter.Hit.NONE: "moving misses", Fighter.Hit.KO: "clean KOs", Fighter.Hit.HURT: "shield breaks"}
 	for expected: Fighter.Hit in cases:
 		var traces := {}
 		for power: int in reached:
-			var trace := _play_cast(power, expected)
+			var trace := _play_cast(arena, power, expected)
 			if trace.is_empty():
 				push_error("Unexpected contact outcome for power %d in %s" % [power, cases[expected]])
 				quit(1)
@@ -60,6 +61,10 @@ func _initialize() -> void:
 	quit()
 
 
+func _prize(key: int, rules: Arena.Rules) -> Arena.Pickup:
+	return Arena.Pickup.new(STOPS, STOPS, key, rules)
+
+
 func _custom_pools() -> bool:
 	var mix := Arena.Rules.new()
 	var pair := Arena.Rules.new()
@@ -69,19 +74,14 @@ func _custom_pools() -> bool:
 	var ready := [0, 0, 0, 0, 0, 0, 0, 0]
 	var worlds := [[0, 0], [0, 0, 0, 0]]
 	for key: int in Powers.COUNT:
-		var ref := Arena.new(key, 4, pair)
-		var offer := ref.special()
+		var offer := _prize(key, pair)
 		if Powers.family(offer.power) not in [1, 2]:
 			push_error("Disabled suit in the first offer")
 			return false
 		suits[Powers.family(offer.power) - 1] += 1
 		for tally: Array in worlds:
 			mix.worlds = (1 << tally.size()) - 1
-			var arena := Arena.new(key, 4, mix)
-			var item := arena.special()
-			if ref.spawns != arena.spawns or ref.lift.pos != arena.lift.pos or offer.pos != item.pos:
-				push_error("A pool change must not move starts, lifts or the opening prize")
-				return false
+			var item := _prize(key, mix)
 			if item.world:
 				tally[item.world - 1] += 1
 			elif tally.size() == 2:
@@ -90,12 +90,23 @@ func _custom_pools() -> bool:
 	if suits.min() < 100 or ready.min() < 12 or worlds[0].min() < 16 or worlds[1].min() < 6:
 		push_error("Filtering and mixing should not starve an enabled suit or world")
 		return false
+	for key: int in 8:
+		pair.wide = key % 2 == 0
+		mix.wide = pair.wide
+		if _layout(Arena.new(key, 4, pair)) != _layout(Arena.new(key, 4, mix)):
+			push_error("A pool change must not move the rock, starts, gadgets or the opening prize")
+			return false
 	return true
 
 
+func _layout(arena: Arena) -> Array:
+	return [arena.ground.cells, arena.spawns, arena.pickups[0].pos, arena.caches.map(func(crate: Arena.Cache) -> Vector2: return crate.pos),
+		arena.platforms.map(func(roof: Arena.Platform) -> Vector2: return roof.pos), arena.pods, arena.doors, arena.spikes]
+
+
 func _counter_distance(power: int) -> float:
-	var arena := Arena.new(108, 2)
-	var start := arena.floor_panel.pos - Vector2(128, 0)
+	var arena := Stage.room(Arena.new(108, 2))
+	var start := Stage.MIDDLE - Vector2(128, 0)
 	var body := Fighter.new(0, 0, start, arena)
 	body.shielded = true
 	body.power = power
@@ -110,8 +121,8 @@ func _counter_distance(power: int) -> float:
 
 
 func _orbit_drift(power: int) -> float:
-	var arena := Arena.new(108, 2)
-	var body := Fighter.new(0, 0, arena.floor_panel.pos, arena)
+	var arena := Stage.room(Arena.new(108, 2))
+	var body := Fighter.new(0, 0, Stage.MIDDLE, arena)
 	body.power = power
 	body.aim = Vector2(4, -3).normalized()
 	var pulses: Array[Cast.Pulse] = []
@@ -127,15 +138,15 @@ func _rosters() -> bool:
 	var suits := Arena.Rules.new()
 	suits.worlds = 0
 	for key: int in 2048:
-		var pad := Arena.new(key, 4, suits).pickups[0]
-		var replay := Arena.new(key, 4, suits).pickups[0]
+		var pad := _prize(key, suits)
+		var replay := _prize(key, suits)
 		var families: Array[int] = []
 		var patterns := {}
 		var effects := {}
 		for i: int in 3:
 			var power := pad.power
 			if power != replay.power or pad.pos != replay.pos:
-				push_error("Non-repeatable draw in arena %d" % key)
+				push_error("Non-repeatable draw for seed %d" % key)
 				return false
 			families.append(Powers.family(power))
 			patterns[Powers.pattern(power)] = true
@@ -144,27 +155,27 @@ func _rosters() -> bool:
 			replay.take()
 		families.sort()
 		if families[0] == families[1] or families[1] == families[2] or patterns.size() < 3 or effects.size() < 3:
-			push_error("Duplicate gameplay trait in arena %d" % key)
+			push_error("Duplicate gameplay trait for seed %d" % key)
 			return false
 		trios[families] = true
 		for i: int in 3:
 			for j: int in range(i + 1, 3):
 				pairs[Vector2i(families[i], families[j])] = true
-	print("2048 maps: %d family trios, %d pairs" % [trios.size(), pairs.size()])
+	print("2048 seeds: %d family trios, %d pairs" % [trios.size(), pairs.size()])
 	return trios.size() == 56 and pairs.size() == 28
 
 
-func _play_cast(power: int, expected: Fighter.Hit) -> Array:
+func _play_cast(arena: Arena, power: int, expected: Fighter.Hit) -> Array:
 	# Run beneath a rival on a high roof, or shoot one on the same floor.
 	# Compare occupied space over time, never the names, IDs, tints or modifiers.
-	var rules := Arena.Rules.new()
-	rules.ammo = 1
-	rules.wide = false
-	var arena := Arena.new(108, 4, rules)
+	Stage.room(arena)
+	var high := Vector2(640, 268)
+	if expected == Fighter.Hit.NONE:
+		arena.platforms.append(Arena.Platform.new(high.x, high.y, 160, Arena.Kind.ROOF))
 	# Give the low part of Buzz's weave the open shaft between two roof lips.
 	var x := 220 if Powers.family(power) == Powers.Family.BUZZ else 504
-	var source := Fighter.new(0, 0, Vector2(x, Arena.FLOOR_Y), arena)
-	var point := arena.spawns[2] if expected == Fighter.Hit.NONE else Vector2(x + 264, Arena.FLOOR_Y)
+	var source := Fighter.new(0, 0, Vector2(x, Stage.FLOOR), arena)
+	var point := high if expected == Fighter.Hit.NONE else Vector2(x + 264, Stage.FLOOR)
 	var target := Fighter.new(1, 1, point, arena)
 	target.shielded = expected == Fighter.Hit.HURT
 	source.power = power

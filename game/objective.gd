@@ -17,13 +17,13 @@ class Desk:
 	func _init(roof: Arena.Platform, arena: Arena) -> void:
 		var right := minf(94, roof.width * 0.5 - 6)
 		var left := -right
-		if roof.kind == Arena.Kind.ROOF:
-			# A three-way start can be at the very center. Keep the larger
-			# free stretch of roof instead of shrinking both sides to zero.
+		if roof.kind != Arena.Kind.LIFT:
+			# A start can be at the very center. Keep the larger free stretch
+			# instead of shrinking both sides to zero.
 			for start: Vector2 in arena.spawns:
 				if start.y != roof.pos.y:
 					continue
-				var x := start.x - roof.pos.x
+				var x := arena.delta(roof.pos, start).x
 				if x > 0 or (x == 0 and roof.pos.x > arena.width * 0.5):
 					right = minf(right, x - 20)
 				else:
@@ -48,6 +48,8 @@ var target: Vector2:
 	get: return cash if mode == Mode.PAY else _marker(stop)
 var preview: Vector2:
 	get: return _marker(upcoming)
+var up: float:
+	get: return stands(stop)
 var half_width: float:
 	get:
 		if mode == Mode.DESK:
@@ -65,19 +67,36 @@ func _init(arena: Arena, scoring: Mode) -> void:
 	mode = scoring
 	_stops = arena.circuit.duplicate()
 	cash = stop.pos - Vector2(0, 24)
-	if mode != Mode.DESK:
+	if mode == Mode.DESK:
+		if arena.lift:
+			_stops[3] = arena.lift
+		for roof: Arena.Platform in _stops:
+			_desks[roof] = Desk.new(roof, arena)
+	if mode == Mode.PAY:
 		return
-	if arena.lift:
-		_stops[3] = arena.lift
-	if arena.ferries:
-		for i: int in [2, 4]:
-			_stops[i] = arena.ferries[0 if _stops[i].pos.x < arena.width * 0.5 else 1]
-	for roof: Arena.Platform in _stops:
-		_desks[roof] = Desk.new(roof, arena)
+	for i: int in _stops.size():
+		if _stops[i].kind == Arena.Kind.ROCK:
+			_index = i
+			_temper()
+	_index = 0
+	arena.ground.changes.clear()
+
+
+# Nobody can dig the job out from under the others.
+func _temper() -> void:
+	var cell := Arena.Ground.CELL
+	var from := _arena.ground.cell_at(target + Vector2(-half_width, cell * 0.5))
+	var to := ceili((half_width * 2 + fposmod(target.x - half_width, cell)) / cell)
+	_arena.ground.temper(Rect2i(from, Vector2i(to, 2)))
+
+
+## Which way is up from a stop: 1, or -1 for hanging. Rock doesn't change sides with gravity.
+func stands(roof: Arena.Platform) -> float:
+	return 1.0 if roof.kind == Arena.Kind.ROCK else _arena.down
 
 
 func _marker(roof: Arena.Platform) -> Vector2:
-	var at := _arena.face(roof.pos)
+	var at := _arena.mount(roof.pos) if roof.kind != Arena.Kind.LIFT else _arena.face(roof.pos)
 	if mode == Mode.DESK:
 		at.x += _desks[roof].offset
 	return at
@@ -93,15 +112,26 @@ func advance(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 
 func covers(body: Fighter) -> bool:
 	if mode == Mode.RUN:
-		var offset := _arena.delta(target, body.center())
-		var y := -offset.y * _arena.down
-		return absf(offset.x) <= half_width and y >= 0 and y <= GATE_HEIGHT
+		return _inside(body, half_width)
 	if mode == Mode.PAY:
 		return not carrier and _arena.delta(body.center(), cash).length() <= CLAIM_RADIUS
-	if body.ground != stop:
+	if stop.kind == Arena.Kind.ROCK:
+		# Upside down, nobody can stand on it. Being in the way is enough.
+		if _arena.down < 0:
+			return _inside(body, half_width)
+		if not body.ground or absf(_arena.delta(target, body.pos).y) > 12:
+			return false
+	elif body.ground != stop:
 		return false
-	var gap := absf(body.pos.x - target.x)
+	var gap := absf(_arena.delta(target, body.pos).x)
 	return gap < half_width or is_equal_approx(gap, half_width)
+
+
+# In the space above the job, whichever way that is.
+func _inside(body: Fighter, reach: float) -> bool:
+	var offset := _arena.delta(target, body.center())
+	var y := -offset.y * up
+	return absf(offset.x) <= reach and y >= 0 and y <= GATE_HEIGHT
 
 
 func _earn(worker: Fighter, dt: float, earners: Array[Fighter]) -> void:

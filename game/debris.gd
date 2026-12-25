@@ -42,13 +42,13 @@ class Splash:
 var bits: Array[Bit] = []
 var splashes: Array[Splash] = []
 var _rng := RandomNumberGenerator.new()
-var _height := Arena.HEIGHT
 var _previous_y: Dictionary[Arena.Platform, float] = {}
+var _edits := -1
 
 
 func reset(key: int) -> void:
 	_rng.seed = key ^ 7749
-	_height = Arena.HEIGHT
+	_edits = -1
 	_previous_y.clear()
 	bits.clear()
 	splashes.clear()
@@ -121,8 +121,10 @@ func advance(dt: float, arena: Arena, round_over: bool) -> void:
 		return
 	var down := arena.down
 	var fall := dt * arena.gravity
+	var dug := _edits != arena.ground.edits
+	_edits = arena.ground.edits
 	for mark: Splash in splashes:
-		if mark.panel.kind == Arena.Kind.ROCK:
+		if dug and mark.panel.kind == Arena.Kind.ROCK:
 			mark.panel.solid = arena.ground.at(mark.panel.pos + Vector2(0, mark.down)) != Arena.Ground.AIR
 		if mark.depth:
 			var target := mark.depth if mark.down == down else 0
@@ -130,7 +132,6 @@ func advance(dt: float, arena: Arena, round_over: bool) -> void:
 	if bits.is_empty():
 		_previous_y.clear()
 		return
-	_height = arena.height
 	# Share each face's starting height and travel in gravity space across the burst.
 	var faces := PackedVector2Array()
 	faces.resize(arena.platforms.size())
@@ -188,10 +189,11 @@ func _move(bit: Bit, arena: Arena, down: float, dt: float, faces: PackedVector2A
 			first = t
 			hit_index = i
 			bit.pos.x = x
-	var rock := arena.ground.sweep(start, step, Vector2.ONE * radius)
-	if rock.x < first:
-		_hit_rock(bit, arena, start + step * rock.x, Vector2(rock.y, rock.z), radius, down)
-		return
+	if radius or not arena.ground.open(start, step):
+		var rock := arena.ground.sweep(start, step, Vector2.ONE * radius)
+		if rock.x < first:
+			_hit_rock(bit, arena, start + step * rock.x, Vector2(rock.y, rock.z), radius, down)
+			return
 	if hit_index < 0:
 		return
 	var hit := arena.platforms[hit_index]
@@ -237,31 +239,48 @@ func _stain(bit: Bit, panel: Arena.Platform, down: float) -> void:
 	splashes.append(mark)
 
 
-func paint(canvas: Ink) -> Array[Bit]:
+# Draw everything but the helmets, which go over the fixtures. Shown is the stretch of the endless
+# map on screen: whatever is near enough to one side turns up past the other too.
+func paint(canvas: Ink, arena: Arena, shown: Rect2) -> Array[Bit]:
 	var helmets: Array[Bit] = []
+	var early := shown.end.x - arena.width + WRAP_REACH
+	var late := shown.position.x + arena.width - WRAP_REACH
 	for mark: Splash in splashes:
 		if mark.panel.solid:
 			var x := roundf(mark.panel.pos.x + mark.x)
-			var y := roundf(mark.panel.surface(mark.down))
-			canvas.box(x - mark.width * 0.5, y - 2 if mark.down > 0 else y, mark.width, 3, mark.tint)
-			if mark.drip >= 1:
-				var end := y + roundf(mark.drip) * mark.down
-				canvas.box(x - 1, minf(y, end), 3, mark.drip, mark.tint.darkened(0.16))
-				canvas.box(x - 2, end - 2, 5, 5, mark.tint)
-				if mark.drip >= 6:
-					canvas.box(x - 1, end - 1 + 2 * mark.down, 3, 3, mark.tint)
-					canvas.box(x - 1, end - 1 - mark.down, 2, 2, GLINT)
+			_paint_stain(canvas, mark, x)
+			if x < early:
+				_paint_stain(canvas, mark, x + arena.width)
+			if x > late:
+				_paint_stain(canvas, mark, x - arena.width)
 	for b: Bit in bits:
 		if b.kind == Kind.HELMET:
 			helmets.append(b)
 			continue
 		var p := b.pos.round()
 		_paint_bit(canvas, b, p)
-		if p.y < Arena.TOP + WRAP_REACH:
-			_paint_bit(canvas, b, p + Vector2(0, _height))
-		elif p.y > Arena.TOP + _height - WRAP_REACH:
-			_paint_bit(canvas, b, p - Vector2(0, _height))
+		var across := arena.width if p.x < early else -arena.width if p.x > late else 0.0
+		var over := arena.height if p.y < Arena.TOP + WRAP_REACH else -arena.height if p.y > arena.bottom - WRAP_REACH else 0.0
+		if across:
+			_paint_bit(canvas, b, p + Vector2(across, 0))
+		if over:
+			_paint_bit(canvas, b, p + Vector2(0, over))
+			if across:
+				_paint_bit(canvas, b, p + Vector2(across, over))
 	return helmets
+
+
+func _paint_stain(canvas: Ink, mark: Splash, x: float) -> void:
+	var y := roundf(mark.panel.surface(mark.down))
+	canvas.box(x - mark.width * 0.5, y - 2 if mark.down > 0 else y, mark.width, 3, mark.tint)
+	if mark.drip < 1:
+		return
+	var end := y + roundf(mark.drip) * mark.down
+	canvas.box(x - 1, minf(y, end), 3, mark.drip, mark.tint.darkened(0.16))
+	canvas.box(x - 2, end - 2, 5, 5, mark.tint)
+	if mark.drip >= 6:
+		canvas.box(x - 1, end - 1 + 2 * mark.down, 3, 3, mark.tint)
+		canvas.box(x - 1, end - 1 - mark.down, 2, 2, GLINT)
 
 
 func _paint_bit(canvas: Ink, b: Bit, p: Vector2) -> void:
@@ -277,11 +296,12 @@ func _paint_bit(canvas: Ink, b: Bit, p: Vector2) -> void:
 			canvas.box(p.x - 2, p.y - 2, 3, 2, GLINT)
 	elif b.kind == Kind.RUBBLE:
 		var side := b.size * minf(1.0, b.life * 5)
+		# Drawn as primitives because they share one batch. Every polygon makes buffers of its own.
 		var chunk := PackedVector2Array([Vector2(-side, side * 0.6), Vector2(side * 0.1, -side), Vector2(side, side * 0.7)])
 		canvas.draw_set_transform(p, b.angle(), Vector2.ONE * 1.45)
-		canvas.draw_colored_polygon(chunk, Look.INK)
+		canvas.draw_primitive(chunk, PackedColorArray([Look.INK]), PackedVector2Array())
 		canvas.draw_set_transform(p, b.angle())
-		canvas.draw_colored_polygon(chunk, b.tint)
+		canvas.draw_primitive(chunk, PackedColorArray([b.tint]), PackedVector2Array())
 		canvas.draw_set_transform(Vector2.ZERO)
 	else:
 		canvas.draw_set_transform(p, b.angle())

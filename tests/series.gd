@@ -5,6 +5,7 @@ const Controls = preload("res://game/controls.gd")
 const Series = preload("res://game/series.gd")
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Stage = preload("res://tests/stage.gd")
 
 var failures := 0
 
@@ -22,10 +23,7 @@ func _initialize() -> void:
 		_fail("The default attack must be able to end a duel and score a survival point")
 	_check_sides()
 	_shared_frame()
-	_frame_hops()
-	_frame_near_seam()
-	_frame_drop()
-	_frame_returns()
+	_reserve_return()
 	_rotating_starts()
 	_shared_gun()
 	_prize_race()
@@ -39,7 +37,6 @@ func _initialize() -> void:
 	_returning_volley()
 	_moving_disc()
 	_cover()
-	_post_exposure()
 	_cover_order()
 	_moving_cover()
 	_seam_contacts()
@@ -66,7 +63,7 @@ func _initialize() -> void:
 	_punch_run()
 	_payday()
 	_unclaimed_jobs()
-	_district_streaks()
+	_shape_streaks()
 	_team_trades()
 	_synchronized_surges()
 	_empty_hands()
@@ -74,200 +71,67 @@ func _initialize() -> void:
 
 
 func _shared_frame() -> void:
-	var inputs := Controls.new()
-	for id: int in 4:
-		inputs.seats[id].assign(Controls.CPU if id == 3 else id)
-	var game := Series.new(inputs, 108, Series.Mode.SLAYER)
-	var stage := game.arena
-	var roof := stage.circuit[0].pos
-	for id: int in 4:
-		game.fighters[id] = Fighter.new(id, id % 2, roof + Vector2(id * 40 - 60, 0), stage)
-	_ticks(game, 68)
-	var overview := stage.view
-	_ticks(game, 12)
-	if stage.view.x.x > overview.x.x + 0.1:
-		_fail("A close opening should ease in, not cut away from the map")
-	_ticks(game, 168)
-	var close := stage.view
-	if close.x.x < 0.94 or (close * roof).distance_to(Vector2(640, 392)) > 110:
-		_fail("A sustained four-way fight should fill the frame: %s" % close)
-		return
-	inputs.seats[1].button(Controls.JUMP, true)
-	_ticks(game, 60)
-	if close != stage.view:
-		_fail("A short excursion within the group should not pump the view")
-	for id: int in [0, 3]:
-		inputs.seats[id].button(Controls.LEFT if id == 0 else Controls.RIGHT, true)
-		inputs.seats[id].button(Controls.DODGE, true)
-	var previous := stage.view
-	for tick: int in 250:
-		for id: int in [0, 3]:
-			# Take off from the supply roofs to clear the striped posts.
-			inputs.seats[id].button(Controls.JUMP, tick >= 52 and tick < 90)
-		_ticks(game, 1)
-		for body: Fighter in game.fighters:
-			var screen := stage.view * body.center()
-			if screen.x < 0 or screen.x > 1280 or screen.y < 88 or screen.y > 696:
-				_fail("The shared view lost P%d at %s" % [body.id + 1, screen])
-				return
-		if absf(previous.x.x - stage.view.x.x) > 0.022:
-			_fail("The view snapped on split tick %d" % tick)
-			return
-		previous = stage.view
-		if game.fighters[0].pos.x < 50 and game.fighters[3].pos.x > stage.width - 50:
-			if stage.view != overview:
-				_fail("Opposite physical edges must reveal the entire arena")
-			return
-	_fail("The split did not reach both physical edges")
+	for wide: bool in [false, true]:
+		for dynamic: bool in [false, true]:
+			var inputs := Controls.new()
+			for id: int in 2:
+				inputs.seats[id].assign(id)
+			var rules := Arena.Rules.new()
+			rules.wide = wide
+			rules.dynamic_camera = dynamic
+			rules.respawn = 1
+			var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+			var stage := game.arena
+			var view := stage.view
+			var shown := view * Rect2(0, Arena.TOP, stage.width, stage.height)
+			var room := Rect2(0, Arena.STRIP, 1280, 720 - Arena.STRIP)
+			if not room.grow(0.01).encloses(shown) or absf(shown.get_center().x - 640) > 0.01:
+				_fail("The whole arena should sit centered below the status strip: wide=%s, %s" % [wide, shown])
+			if view.x.x != view.y.y or view.x.y or view.y.x:
+				_fail("The view must not stretch or turn the arena: wide=%s, %s" % [wide, view])
+			_ticks(game, 68)
+			inputs.seats[0].button(Controls.DODGE, true)
+			inputs.seats[1].button(Controls.JUMP, true)
+			var dashed := false
+			var fell := false
+			var returned := false
+			for tick: int in 130:
+				if tick == 60:
+					game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.UP))
+				_ticks(game, 1)
+				dashed = dashed or game.fighters[0].dash > 0
+				fell = fell or game.fighters[1].velocity.y > 0
+				returned = returned or game.fighters[1].entry > 0
+				if stage.view != view:
+					_fail("The view moved on tick %d: wide=%s, dynamic=%s" % [tick, wide, dynamic])
+					break
+			if not dashed or not fell or not returned:
+				_fail("Expected a dash, a fall and a return under the still view: %s" % [[dashed, fell, returned]])
 
 
-func _frame_hops() -> void:
-	var inputs := Controls.new()
-	for id: int in 4:
-		inputs.seats[id].assign(id)
-	var game := Series.new(inputs, 108, Series.Mode.RUN)
-	_ticks(game, 68 + 150)
-	var settled := game.arena.view
-	var pilot := game.fighters[0]
-	var roof := pilot.ground
-	for frame: int in 50:
-		inputs.seats[0].button(Controls.JUMP, frame < 9)
-		_ticks(game, 1)
-		if game.arena.view != settled:
-			_fail("A hop inside the group must not pull back as if falling through a solid roof")
-			return
-	if pilot.ground != roof:
-		_fail("The short hop should finish on the starting roof")
-	game.fighters[0] = Fighter.new(0, 0, game.arena.lift.pos, game.arena)
-	for frame: int in 180:
-		_ticks(game, 1)
-		if game.arena.view.x.x < settled.x.x - 0.01:
-			_fail("The center lift alone should not make the camera zoom in and out")
-			return
-	# The pilot's feet are supported even four pixels beyond the bridge lip.
-	game = Series.new(inputs, 108, Series.Mode.RUN)
-	for id: int in 4:
-		game.fighters[id] = Fighter.new(id, id % 2, Vector2(1518 - 40 * id, 982), game.arena)
-	_ticks(game, 68 + 180)
-	settled = game.arena.view
-	roof = game.fighters[0].ground
-	for tick: int in 30:
-		inputs.seats[0].button(Controls.JUMP, tick == 0)
-		_ticks(game, 1)
-		if game.arena.view.x.x != settled.x.x:
-			_fail("A hop returning to the bridge lip should not trigger a pullback")
-			return
-	if not roof or game.fighters[0].ground != roof:
-		_fail("The pilot should return to the same supported overhang")
-
-
-func _frame_near_seam() -> void:
-	for dash: bool in [true, false]:
-		var inputs := Controls.new()
-		for id: int in 2:
-			inputs.seats[id].assign(id)
-		var game := Series.new(inputs, 108, Series.Mode.RUN)
-		var stage := game.arena
-		var overview := stage.view
-		var start := stage.floor_panel.pos
-		if dash:
-			start = Vector2(164, stage.spawns[0].y)
-		else:
-			stage.set_world(Arena.Rules.World.HEAVY)
-		for id: int in 2:
-			game.fighters[id] = Fighter.new(id, id, start + Vector2(40 * id, 0), stage)
-		_ticks(game, 68 + 180)
-		if not dash and stage.view.x.x < 0.58:
-			_fail("A close fight on the center floor should zoom in before anyone drops")
-		inputs.seats[0].button(Controls.LEFT, dash)
-		inputs.seats[0].button(Controls.DODGE if dash else Controls.DROP, true)
-		var screen := Vector2(640, 392)
-		for tick: int in 12:
-			var before := stage.view.affine_inverse() * screen
-			_ticks(game, 1)
-			if (stage.view * before).distance_to(screen) > 18:
-				_fail("A fast crossing from rest should not snap the camera: %s" % start)
-				break
-		if stage.view != overview or game.fighters[0].pos.distance_to(start) < 900:
-			_fail("The camera should be fully open as the pilots split across the seam")
-
-
-func _frame_drop() -> void:
+func _reserve_return() -> void:
 	var inputs := Controls.new()
 	for id: int in 2:
 		inputs.seats[id].assign(id)
-	var options := Arena.Rules.new()
-	options.lifts = false
-	var game := Series.new(inputs, 97, Series.Mode.RUN, options)
-	var stage := game.arena
-	var overview := stage.view
-	stage.set_world(Arena.Rules.World.HEAVY)
-	# Follow one another off the lower step over the right-hand shaft.
-	for id: int in 2:
-		game.fighters[id] = Fighter.new(id, id, Vector2(1744 - id * 32, 1150), stage)
-	_ticks(game, 68 + 150)
-	var screen := Vector2(640, 392)
-	for tick: int in 42:
-		inputs.seats[0].button(Controls.DROP, tick == 0)
-		inputs.seats[1].button(Controls.DROP, tick == 5)
-		var before := stage.view.affine_inverse() * screen
-		_ticks(game, 1)
-		if (stage.view * before).distance_to(screen) > 18:
-			_fail("A fast drop through the bottom should not yank the view on arrival")
-			return
-		if game.fighters[0].center().y < 150 and game.fighters[1].center().y > stage.bottom - 110:
-			if stage.view != overview:
-				_fail("Opposite vertical edges need the full arena, too")
-			_ticks(game, 150)
-			if stage.view.x.x < 0.75:
-				_fail("Follow both pilots back in after they regroup")
-			return
-	_fail("The staggered drop did not straddle the vertical seam")
-
-
-func _frame_returns() -> void:
-	var inputs := Controls.new()
-	for id: int in 2:
-		inputs.seats[id].assign(id)
-	var options := Arena.Rules.new()
-	options.respawn = 1
-	options.doors = false
-	var game := Series.new(inputs, 103, Series.Mode.SLAYER, options)
-	var stage := game.arena
-	var left := stage.circuit[2].pos
-	for id: int in 2:
-		game.fighters[id] = Fighter.new(id, id, left + Vector2(id * 48, 0), stage)
-	_ticks(game, 68 + 180)
-	for id: int in 2:
-		game.pulses.append(Cast.Pulse.new(game.fighters[1 - id], game.fighters[id].center(), Vector2.UP))
-	_ticks(game, 1)
-	if game.fighters[0].hp or game.fighters[1].hp:
-		_fail("Expected both pilots out before the shared return")
-	var screen := Vector2(640, 392)
-	for tick: int in 60:
-		var before := stage.view.affine_inverse() * screen
-		_ticks(game, 1)
-		if (stage.view * before).distance_to(screen) > 18:
-			_fail("Open up for both returning seats before they reappear")
-			return
-	for body: Fighter in game.fighters:
-		if not body.entry or not Rect2(32, 120, 1216, 544).has_point(stage.view * body.center()):
-			_fail("Both returning pilots need room on screen")
-	# A loose check can close one start while the other pilot occupies the other.
-	game = Series.new(inputs, 38, Series.Mode.PAY, options)
-	stage = game.arena
-	var survivor := game.fighters[1]
-	game.job.cash = game.fighters[0].center()
+	var rules := Arena.Rules.new()
+	rules.respawn = 1
+	var game := Series.new(inputs, 38, Series.Mode.PAY, rules)
+	var stage := Stage.room(game.arena)
+	# A loose check closes one start while the other pilot occupies the other.
+	stage.spawns.assign([Vector2(540, Stage.FLOOR), Vector2(740, Stage.FLOOR)])
+	game.job.cash = Vector2(740, Stage.FLOOR - 16)
+	var survivor := Fighter.new(1, 1, stage.spawns[0], stage)
 	var out := Fighter.new(0, 0, survivor.pos + Vector2(32, 0), stage)
-	game.fighters[0] = out
-	_ticks(game, 68 + 150)
+	game.fighters.assign([out, survivor])
+	_ticks(game, 68)
 	game.pulses.append(Cast.Pulse.new(survivor, out.center(), Vector2.UP))
 	_ticks(game, 60)
-	var last_center := stage.view.affine_inverse() * screen
+	if out.hp or game.fighters[0] != out:
+		_fail("A pilot must stay out for the full second")
 	_ticks(game, 1)
-	var reserve := game.fighters[0]
-	if not reserve.entry or reserve.pos in stage.spawns or (stage.view * last_center).distance_to(screen) > 18:
-		_fail("A return on a reserve roof must not yank the camera off the survivor")
+	var back := game.fighters[0]
+	if not back.hp or not back.entry or back.pos != stage.reserve_spawns[1]:
+		_fail("With both starts taken, come back on the reserve roof farthest from the survivor: %s" % back.pos)
 
 
 func _transfer() -> void:
@@ -275,19 +139,20 @@ func _transfer() -> void:
 		var controls := Controls.new()
 		controls.seats[0].assign(0)
 		controls.seats[1].assign(1)
-		var rules := Arena.Rules.new()
-		rules.pods = false
-		rules.spikes = false
-		var game := Series.new(controls, 108, Series.Mode.SLAYER, rules)
-		var stage := game.arena
-		var here := stage.doors[0]
-		var there := stage.doors[1]
+		var game := Series.new(controls, 108, Series.Mode.SLAYER)
+		var stage := _room(game)
+		var here := Vector2(560, Stage.FLOOR)
+		var there := Vector2(1000, 408)
+		stage.platforms.append(Arena.Platform.new(there.x, there.y, 240, Arena.Kind.ROOF))
+		stage.doors.assign([here, there])
 		var pilot := Fighter.new(0, 0, here, stage)
 		game.fighters[0] = pilot
 		pilot.power = 7
 		var point := here + stage.delta(here, there) * 0.5 if in_path else there
-		game.fighters[1] = Fighter.new(1, 1, stage.wrap_point(point + Vector2(76, 10)), stage)
+		game.fighters[1] = Fighter.new(1, 1, stage.wrap_point(point + Vector2(-76, -16)), stage)
 		_ticks(game, 68)
+		# Leftward, the orbit climbs clear of the roof.
+		pilot.aim = Vector2.LEFT
 		Cast.fire(pilot, game.pulses)
 		var seat := controls.seats[0]
 		seat.button(Controls.DROP, true)
@@ -311,11 +176,10 @@ func _retracting_teeth() -> void:
 		var inputs := Controls.new()
 		inputs.seats[0].assign(0)
 		inputs.seats[1].assign(1)
-		var rules := Arena.Rules.new()
-		rules.pods = false
-		rules.doors = false
-		var game := Series.new(inputs, 92, Series.Mode.SLAYER, rules)
-		var stage := game.arena
+		var game := Series.new(inputs, 92, Series.Mode.SLAYER)
+		var stage := _room(game)
+		# One bed on the thin roof, one on rock.
+		stage.spikes.assign([Vector2(560, Stage.FLOOR), Vector2(1140, Stage.FLOOR)])
 		for id: int in 2:
 			game.fighters[id] = Fighter.new(id, id, stage.spikes[id], stage)
 		game.fighters[1].shielded = true
@@ -352,24 +216,24 @@ func _timed_return() -> void:
 	rules.respawn = 2
 	rules.seconds = 15
 	var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+	var stage := _room(game)
 	_ticks(game, 68)
 	var first := game.fighters[1]
 	game.pulses.append(Cast.Pulse.new(game.fighters[0], first.center(), Vector2.RIGHT))
 	_ticks(game, 1)
 	inputs.seats[1].button(Controls.ATTACK, true)
-	_ticks(game, 89)
-	var waiting := game.arena.view.x.x
-	_ticks(game, 30)
-	if game.arena.view.x.x > waiting + 0.01:
-		_fail("Do not zoom in on the survivor just before the other pilot comes back")
+	_ticks(game, 119)
 	if game.phase != Series.Phase.PLAY or game.fighters[1].hp or game.scores[0] != 1:
 		_fail("A timed Slayer KO scores but must not end the map or return a player early")
 		return
 	_ticks(game, 1)
 	var back := game.fighters[1]
-	if back.hp != 1 or back.ammo != 5 or back.power != first.power or game.arena.delta(back.pos, game.fighters[0].pos).length() < 250:
-		_fail("Respawn at the configured time with fresh shots, the map's gun and room to move")
+	if back.hp != 1 or back.ammo != 5 or back.power != game.gun:
+		_fail("Respawn at the configured time with fresh shots and the map's gun")
 		return
+	# Around the edge, 600 px from the survivor. The other free starts are 200 and 480 px away.
+	if back.pos != stage.spawns[3]:
+		_fail("Come back at the start farthest from the survivor: %s" % back.pos)
 	game.pulses.append(Cast.Pulse.new(game.fighters[0], back.center(), Vector2.RIGHT))
 	_ticks(game, 2)
 	if back.hp != 1 or back.ammo != 5:
@@ -408,14 +272,17 @@ func _objective_returns() -> void:
 			var rules := Arena.Rules.new()
 			rules.respawn = 1
 			var game := Series.new(inputs, 1, mode, rules)
+			var stage := _job_room(game)
+			stage.spawns.resize(2)
 			_ticks(game, 68)
+			# Force one return site onto the live job, even when the opening sites are clear.
 			if mode == Series.Mode.RUN:
-				game.fighters[0] = Fighter.new(0, 0, game.job.stop.pos, game.arena)
+				game.fighters[0] = Fighter.new(0, 0, game.job.stop.pos, stage)
 				_ticks(game, 1)
+				stage.spawns[1] = game.job.stop.pos
 			else:
 				_ticks(game, 300)
-				# Force one return site onto the live desk even when opening sites are clear.
-				game.arena.spawns[0] = game.job.stop.pos
+				stage.spawns[0] = game.job.stop.pos
 			var left := game.fighters[0]
 			var right := game.fighters[1]
 			game.pulses.append(Cast.Pulse.new(right, left.center(), Vector2.UP))
@@ -428,10 +295,10 @@ func _objective_returns() -> void:
 			_ticks(game, 1)
 			var a := game.fighters[0]
 			var b := game.fighters[1]
-			if not a.entry or not b.hp or (trade and not b.entry) or game.arena.delta(a.pos, b.pos).length() < 150:
+			if not a.entry or not b.hp or (trade and not b.entry) or stage.delta(a.pos, b.pos).length() < 150:
 				_fail("Separate returns from live or returning opponents: %s, trade=%s, %s / %s" % [Series.MODE_NAMES[mode], trade, a.pos, b.pos])
 			if mode == Series.Mode.RUN:
-				if a.pos != game.arena.spawns[0] or game.job.inside or game.scores != [1, 0, 0, 0]:
+				if a.pos != stage.spawns[0] or game.job.inside or game.scores != [1, 0, 0, 0]:
 					_fail("Use the free start outside the gate without awarding a stamp")
 			else:
 				_ticks(game, 80)
@@ -447,15 +314,15 @@ func _end_tether() -> void:
 		var rules := Arena.Rules.new()
 		rules.respawn = 1
 		var game := Series.new(inputs, 2026, Series.Mode.SLAYER, rules)
-		var arena := game.arena
-		var start := arena.floor_panel.pos - Vector2(142, 0)
+		var arena := _room(game)
+		var start := Stage.MIDDLE - Vector2(142, 0)
 		var original := Fighter.new(0, 0, start, arena)
 		game.fighters[0] = original
 		game.fighters[1] = Fighter.new(1, 1, start + Vector2(284, 0), arena)
 		original.power = power
 		_ticks(game, 68)
 		arena.set_world(Arena.Rules.World.SLOW)
-		# Send the disc down the open lane, away from the bridge overhead.
+		# Send the disc out over the open shaft.
 		inputs.seats[0].aim = Vector2.RIGHT if power == 200 else (Vector2.LEFT if power == 145 else Vector2.UP)
 		inputs.seats[0].button(Controls.ATTACK, true)
 		game.pulses.append(Cast.Pulse.new(game.fighters[1], original.center(), Vector2.LEFT))
@@ -482,6 +349,7 @@ func _hot_desk() -> void:
 	for id: int in 4:
 		inputs.seats[id].assign(id)
 	var game := Series.new(inputs, 108, Series.Mode.DESK)
+	_job_room(game)
 	var roof := game.job.stop
 	_ticks(game, 68)
 	for id: int in [0, 2]:
@@ -525,7 +393,9 @@ func _desk_starts() -> void:
 	players.seats[0].assign(0)
 	players.seats[1].assign(1)
 	var game := Series.new(players, 1, Series.Mode.DESK)
+	_job_room(game)
 	_ticks(game, 68 + 299)
+	# The start 80 px to its right cuts this desk short on that side.
 	var next := game.job.upcoming
 	game.fighters[0] = Fighter.new(0, 0, next.pos, game.arena)
 	_ticks(game, 31)
@@ -542,6 +412,7 @@ func _punch_run() -> void:
 	for id: int in 4:
 		inputs.seats[id].assign(id)
 	var game := Series.new(inputs, 108, Series.Mode.RUN)
+	_job_room(game)
 	_ticks(game, 68)
 	var gate := game.job.stop
 	var preview := game.job.upcoming
@@ -575,6 +446,8 @@ func _payday() -> void:
 	for id: int in 4:
 		inputs.seats[id].assign(id)
 	var game := Series.new(inputs, 24, Series.Mode.PAY)
+	# One long floor, with room for a dash.
+	Stage.rock(_job_room(game), Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
 	_ticks(game, 68)
 	var carrier := Fighter.new(2, 0, game.job.stop.pos, game.arena)
 	game.fighters[2] = carrier
@@ -733,9 +606,11 @@ func _worlds() -> void:
 		options.duration = 4
 		options.special_delay = 2
 		var game := Series.new(inputs, 70, Series.Mode.LAST, options)
-		var pad := game.arena.pickups[0]
+		var pad := _prize(_room(game))
 		var body := Fighter.new(0, 0, pad.pos, game.arena)
 		game.fighters[0] = body
+		# Too far round the edge for the shot below.
+		game.fighters[1] = Fighter.new(1, 1, game.arena.reserve_spawns[0], game.arena)
 		var called: Array[int] = []
 		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, data: int) -> void:
 			if kind == &"world":
@@ -755,9 +630,9 @@ func _worlds() -> void:
 			inputs.seats[0].aim = Vector2.RIGHT
 			inputs.seats[0].button(Controls.ATTACK, true)
 		_ticks(game, 16)
-		distances.append(body.center() - start)
+		distances.append(game.arena.delta(start, body.center()))
 		if rule == Arena.Rules.World.SLOW and (game.pulses.is_empty() or absf(game.pulses[0].age - 0.13333) > 0.001):
-			_fail("Slow Mail should slow projectiles only")
+			_fail("Heat Haze should slow projectiles only")
 		if not rule:
 			continue
 		if rule == Arena.Rules.World.FLIP and body.velocity.y <= 0:
@@ -773,7 +648,7 @@ func _worlds() -> void:
 		if distances[1].y >= distances[0].y or distances[2].y <= distances[0].y or distances[3].y < 70:
 			_fail("Jump did not reflect low, high and inverted gravity: %s" % [distances])
 		if distances[4].x < distances[0].x * 1.19 or not distances[5].is_equal_approx(distances[0]):
-			_fail("Rush Hour must accelerate only running; Slow Mail must not slow pilots")
+			_fail("Tailwind must speed up only running; Heat Haze must not slow pilots")
 
 
 func _rotating_starts() -> void:
@@ -876,12 +751,15 @@ func _empty_hands() -> void:
 		if kind == &"cast":
 			casts.append(id)
 	)
+	var stage := _room(game)
+	var pad := _prize(stage)
+	stage.caches.assign([Arena.Cache.new(Vector2(140, Stage.FLOOR)), Arena.Cache.new(Vector2(1140, Stage.FLOOR))])
+	game.fighters[1] = Fighter.new(1, 1, stage.spawns[2], stage)
 	_ticks(game, 68)
 	for id: int in 2:
 		game.controls.seats[id].aim = Vector2.UP
 		game.controls.seats[id].button(Controls.ATTACK, true)
 	_ticks(game, 61)
-	var pad := game.arena.pickups[0]
 	var actor := game.fighters[0]
 	if pad.cooldown <= 0:
 		_fail("Spending both opening shots must not skip the shield race")
@@ -905,7 +783,7 @@ func _empty_hands() -> void:
 	if casts != [0, 1, 0] or actor.ammo != 0 or game.pulses.size() != 3:
 		_fail("A fresh press should pay once for the whole three-pulse Stack")
 	_ticks(game, 52)
-	if pad.cooldown <= 0 or game.pulses.is_empty() or game.arena.caches.any(func(c: Arena.Cache) -> bool: return c.cooldown > 0):
+	if pad.cooldown <= 0 or game.pulses.is_empty() or stage.caches.any(func(c: Arena.Cache) -> bool: return c.cooldown > 0):
 		_fail("An empty board can race for both crates while the disc returns, without skipping the prize timer")
 	if actor.ammo != 0 or game.fighters[1].ammo != 0:
 		_fail("A dry board must not grant passive ammo")
@@ -913,24 +791,40 @@ func _empty_hands() -> void:
 
 func _grid_prize() -> void:
 	var game := _duel(Series.Mode.SLAYER)
-	var pad := game.arena.pickups[0]
-	game.fighters[0] = Fighter.new(0, 0, pad.pos, game.arena)
+	var stage := game.arena
+	var middle := stage.width * 0.5
+	var pad := stage.pickups[0]
+	game.fighters[0] = Fighter.new(0, 0, pad.pos, stage)
 	_ticks(game, 68 + 90)
 	var form := pad.power
-	var start := pad.pos
+	_ticks(game, 60 * 21)
+	# The prize and crates have moved in. Wait on the crate nearer the middle.
+	var near := stage.caches[0].pos
+	if absf(stage.caches[1].pos.x - middle) < absf(near.x - middle):
+		near = stage.caches[1].pos
 	for id: int in 2:
-		game.fighters[id] = Fighter.new(id, id, game.arena.floor_panel.pos + Vector2(80 if id else -80, 0), game.arena)
-		game.fighters[id].ammo = 0
-	_ticks(game, 60 * 29)
-	if minf(pad.pos.x, Arena.WIDTH - pad.pos.x) <= game.edge or pad.power != form or pad.shield or pad.cooldown > 0:
-		_fail("The closing grid must not strand, replace or re-lock an unclaimed reload at %s" % start)
-		return
-	var runner := Fighter.new(0, 0, pad.pos, game.arena)
+		game.fighters[id] = Fighter.new(id, id, near, stage)
+	_ticks(game, 60 * 3)
+	var stop := pad.pos
+	if pad.power != form or pad.shield or pad.cooldown > 0:
+		_fail("The closing grid must not replace or re-lock an unclaimed reload")
+	var runner := Fighter.new(0, 0, stop, stage)
 	runner.ammo = 0
 	game.fighters[0] = runner
 	_ticks(game, 1)
-	if not runner.ammo or runner.shielded or runner.power != form or minf(pad.pos.x, Arena.WIDTH - pad.pos.x) <= game.edge:
-		_fail("After the grid closes, the one-shot race should keep moving between safe roofs")
+	if not runner.ammo or runner.shielded or runner.power != form or pad.pos == stop:
+		_fail("As the grid closes, the one-shot race should keep moving")
+	runner.pos = near
+	var moved := 0
+	for tick: int in 60 * 8:
+		stop = pad.pos
+		_ticks(game, 1)
+		moved += int(pad.pos != stop)
+		if game.elapsed < Series.BLACKOUT - 1 and absf(pad.pos.x - middle) >= middle - game.edge:
+			_fail("The closing grid must not strand the prize: %d px from the middle, %d still safe" % [absf(pad.pos.x - middle), middle - game.edge])
+			return
+	if moved != 1:
+		_fail("The grid should move an unclaimed prize to the middle once, not %d times" % moved)
 
 
 func _closest_claim() -> void:
@@ -993,8 +887,9 @@ func _shield_break() -> void:
 
 func _returning_volley() -> void:
 	var game := _duel(Series.Mode.LAST)
-	game.fighters[0] = Fighter.new(0, 0, Vector2(504, Arena.FLOOR_Y), game.arena)
-	game.fighters[1] = Fighter.new(1, 1, Vector2(604, Arena.FLOOR_Y), game.arena)
+	_room(game)
+	game.fighters[0] = Fighter.new(0, 0, Vector2(504, Stage.FLOOR), game.arena)
+	game.fighters[1] = Fighter.new(1, 1, Vector2(604, Stage.FLOOR), game.arena)
 	var target := game.fighters[1]
 	target.shielded = true
 	game.fighters[0].power = 225 # Staggered discs, each with an outward and a return pass.
@@ -1011,8 +906,9 @@ func _returning_volley() -> void:
 
 func _moving_disc() -> void:
 	var game := _duel(Series.Mode.SLAYER)
-	var runner := Fighter.new(0, 0, Vector2(120, Arena.FLOOR_Y), game.arena)
-	var rival := Fighter.new(1, 1, Vector2(1240, Arena.FLOOR_Y), game.arena)
+	_room(game)
+	var runner := Fighter.new(0, 0, Vector2(120, Stage.FLOOR), game.arena)
+	var rival := Fighter.new(1, 1, Vector2(1240, Stage.FLOOR), game.arena)
 	game.fighters = [runner, rival]
 	runner.power = 1 # Throw right, then run left through the seam past the rival.
 	_ticks(game, 68)
@@ -1033,9 +929,7 @@ func _cover() -> void:
 	for kind: Arena.Kind in [Arena.Kind.ROOF, Arena.Kind.LIFT, Arena.Kind.GLASS]:
 		for flipped: bool in [false, true]:
 			var game := _duel(Series.Mode.SLAYER)
-			var stage := game.arena
-			stage.platforms.clear()
-			stage.rails.clear()
+			var stage := Stage.clear(game.arena)
 			var panel := Arena.Platform.new(640, 400, 160, kind)
 			stage.platforms.append(panel)
 			if flipped:
@@ -1050,69 +944,32 @@ func _cover() -> void:
 			if bool(target.hp) != (kind != Arena.Kind.GLASS) or game.pulses:
 				_fail("Only glass should pass a shot fired into either face: kind %d, flip %s" % [kind, flipped])
 	var duel := _duel(Series.Mode.SLAYER, 73)
-	var wall := duel.arena.blocks[0]
-	var y := wall.surface(-1) - 30
-	duel.fighters[0] = Fighter.new(0, 0, Vector2(wall.left() - 20, y), duel.arena)
-	duel.fighters[1] = Fighter.new(1, 1, Vector2(wall.right() + 20, y), duel.arena)
+	Stage.rock(Stage.clear(duel.arena), Vector2(600, 400), Vector2(680, 480))
+	duel.fighters[0] = Fighter.new(0, 0, Vector2(580, 450), duel.arena)
+	duel.fighters[1] = Fighter.new(1, 1, Vector2(700, 450), duel.arena)
 	duel.phase = Series.Phase.PLAY
 	duel.controls.seats[0].aim = Vector2.RIGHT
 	duel.controls.seats[0].button(Controls.ATTACK, true)
 	_ticks(duel, 1)
 	if duel.fighters[0].volley != 1 or duel.pulses or not duel.fighters[1].hp:
-		_fail("The full side of a steel box must block shots, not just its top")
-
-
-func _post_exposure() -> void:
-	for flank: int in [1, -1]:
-		for exposed: bool in [true, false]:
-			var inputs := Controls.new()
-			for id: int in 2:
-				inputs.seats[id].assign(id)
-			var game := Series.new(inputs, 42, Series.Mode.PAY)
-			var stage := game.arena
-			var post := stage.rails[2 if flank > 0 else 3]
-			var start := Vector2(post.x + 6 * flank, 274)
-			var carrier := Fighter.new(0, 0, start, stage)
-			game.fighters[0] = carrier
-			# Shoot level from the high roof or from the far side of the same ledge.
-			var side := flank if exposed else -flank
-			var distance := 466 if exposed else 80
-			game.fighters[1] = Fighter.new(1, 1, post + Vector2(distance * side, 0), stage)
-			game.job.cash = carrier.center()
-			_ticks(game, 69)
-			inputs.seats[0].button(Controls.DROP, true)
-			_ticks(game, 40)
-			if game.job.carrier != carrier or not carrier.ground or carrier.ground.kind != Arena.Kind.GLASS:
-				_fail("Expected the carrier to drop onto intact chute glass")
-				return
-			_ticks(game, 70)
-			if not carrier.ground or carrier.pos.y != post.y:
-				_fail("A neutral drop near the post must settle on the ledge, not its cap")
-				return
-			inputs.seats[1].aim = Vector2(-side, 0)
-			inputs.seats[1].button(Controls.ATTACK, true)
-			_ticks(game, 36)
-			if bool(carrier.hp) == exposed or game.pulses or game.fighters[1].volley != 1:
-				_fail("A chute carrier must be vulnerable only from the exposed face: flank %d, exposed %s, feet %s" % [flank, exposed, carrier.pos])
-				return
+		_fail("The full side of a rock must block shots, not just its top")
 
 
 func _cover_order() -> void:
 	var duel := _duel(Series.Mode.SLAYER)
-	var roof := duel.arena.floor_panel.pos
+	_wall(_room(duel), Stage.MIDDLE)
 	duel.phase = Series.Phase.PLAY
-	duel.arena.rails.assign([roof])
-	duel.fighters[0] = Fighter.new(0, 0, roof - Vector2(25, 0), duel.arena)
-	duel.fighters[1] = Fighter.new(1, 1, roof - Vector2(15, 0), duel.arena)
+	duel.fighters[0] = Fighter.new(0, 0, Stage.MIDDLE - Vector2(25, 0), duel.arena)
+	duel.fighters[1] = Fighter.new(1, 1, Stage.MIDDLE - Vector2(15, 0), duel.arena)
 	duel.controls.seats[0].button(Controls.ATTACK, true)
 	_ticks(duel, 1)
 	if duel.fighters[1].hp:
-		_fail("A point-blank rival on this side of the post must be hit before the muzzle clips it")
+		_fail("A point-blank rival on this side of the wall must be hit before the muzzle clips it")
 	duel = _duel(Series.Mode.SLAYER)
+	_room(duel)
 	duel.phase = Series.Phase.PLAY
-	duel.arena.platforms.assign([duel.arena.floor_panel])
-	duel.fighters[0] = Fighter.new(0, 0, roof, duel.arena)
-	duel.fighters[0].power = 47 # Pincer Orb Boss extends beyond half the compact height.
+	duel.fighters[0] = Fighter.new(0, 0, Stage.MIDDLE, duel.arena)
+	duel.fighters[0].power = 47 # Pincer Orb Boss extends beyond half the room's height.
 	duel.controls.seats[0].aim = Vector2.DOWN
 	duel.controls.seats[0].button(Controls.ATTACK, true)
 	for tick: int in 40:
@@ -1123,37 +980,32 @@ func _cover_order() -> void:
 				return
 	for front: bool in [false, true]:
 		var game := _duel(Series.Mode.SLAYER)
-		var stage := game.arena
-		stage.platforms.clear()
-		stage.rails.assign([Vector2(4, 400)])
+		var stage := _wall(Stage.clear(game.arena), Vector2(0, 400))
 		game.phase = Series.Phase.PLAY
 		var source := game.fighters[0]
-		game.fighters[1] = Fighter.new(1, 1, Vector2(1256 if front else 18, 376), stage)
+		game.fighters[1] = Fighter.new(1, 1, Vector2(1256 if front else 22, 376), stage)
 		var shot := Cast.Pulse.new(source, Vector2(1220, 360), Vector2.RIGHT)
 		shot.velocity.x = 5400
 		game.pulses.append(shot)
 		_ticks(game, 1)
 		if not game.pulses.is_empty() or bool(game.fighters[1].hp) == front:
-			_fail("A fast wrap shot must hit only on the near side of the post, front=%s" % front)
+			_fail("A fast wrap shot must hit only on the near side of the wall, front=%s" % front)
 	for power: int in [2, 4, 8, 41]: # Wave, blink, delayed blast and Pincer.
 		var game := _duel(Series.Mode.SLAYER)
-		var lane := game.arena.floor_panel.pos
-		game.arena.rails.assign([lane])
+		_wall(_room(game), Stage.MIDDLE)
 		game.phase = Series.Phase.PLAY
-		game.fighters[0] = Fighter.new(0, 0, lane - Vector2(48, 0), game.arena)
-		game.fighters[1] = Fighter.new(1, 1, lane + Vector2(18, 0), game.arena)
+		game.fighters[0] = Fighter.new(0, 0, Stage.MIDDLE - Vector2(48, 0), game.arena)
+		game.fighters[1] = Fighter.new(1, 1, Stage.MIDDLE + Vector2(24, 0), game.arena)
 		game.fighters[0].power = power
 		game.controls.seats[0].button(Controls.ATTACK, true)
 		_ticks(game, 60)
 		if not game.fighters[1].hp or game.pulses:
-			_fail("A post should stop the entire attack, power %d" % power)
+			_fail("A thin wall should stop the entire attack, power %d" % power)
 
 
 func _moving_cover() -> void:
-	var stage := Arena.new(108, 2, _compact())
+	var stage := Stage.clear(Arena.new(108, 2, _compact()))
 	var source := Fighter.new(0, 0, Vector2(360, 340), stage)
-	stage.platforms.clear()
-	stage.rails.clear()
 	var lift := Arena.Platform.new(640, 400, 100, Arena.Kind.LIFT)
 	stage.platforms.append(lift)
 	lift.ride(Vector2(646, 400))
@@ -1178,6 +1030,7 @@ func _seam_contacts() -> void:
 		for id: int in 3:
 			controls.seats[id].assign(id)
 		var game := Series.new(controls, 108, Series.Mode.SLAYER, _compact())
+		_room(game)
 		var start := Vector2(640, 392)
 		var end := start
 		if direction.x:
@@ -1201,8 +1054,9 @@ func _orb_seam() -> void:
 	# Inside the empty center, on the ring, and beyond it on the release line.
 	for x: int in [10, 46, 112]:
 		var game := _duel(Series.Mode.SLAYER, 166)
-		game.fighters[0] = Fighter.new(0, 0, Vector2(1250, Arena.FLOOR_Y), game.arena)
-		var rival := Fighter.new(1, 1, Vector2(x, Arena.FLOOR_Y), game.arena)
+		_room(game)
+		game.fighters[0] = Fighter.new(0, 0, Vector2(1250, Stage.FLOOR), game.arena)
+		var rival := Fighter.new(1, 1, Vector2(x, Stage.FLOOR), game.arena)
 		game.fighters[1] = rival
 		game.fighters[0].power = 167 # Frost Echo Orb Boss.
 		_ticks(game, 68)
@@ -1219,8 +1073,9 @@ func _orb_seam() -> void:
 
 func _orb_activation() -> void:
 	var game := _duel(Series.Mode.SLAYER, 108)
-	var source := Fighter.new(0, 0, Vector2(1120, Arena.FLOOR_Y), game.arena)
-	var rival := Fighter.new(1, 1, Vector2(5, Arena.FLOOR_Y), game.arena)
+	_room(game)
+	var source := Fighter.new(0, 0, Vector2(1120, Stage.FLOOR), game.arena)
+	var rival := Fighter.new(1, 1, Vector2(5, Stage.FLOOR), game.arena)
 	game.fighters = [source, rival]
 	source.power = 23 # Echo Orb Boss.
 	var seat := game.controls.seats[0]
@@ -1236,35 +1091,37 @@ func _orb_activation() -> void:
 
 
 func _synchronized_surges() -> void:
-	for key: int in [1, 2, 3, 8]:
-		var controls := Controls.new()
-		for id: int in 3:
-			controls.seats[id].assign(id)
-			controls.seats[id].button(Controls.LEFT if id != 1 else Controls.RIGHT, true)
-		var game := Series.new(controls, key, Series.Mode.LAST)
-		# Brace against a post, not the open edge. Dodge only inside the grid:
-		# an empty dash takes longer to recover than the interval between beats.
-		var rail := game.arena.rails[0] + Vector2.RIGHT * Arena.RAIL_REACH
-		for id: int in 3:
-			var point := Vector2(game.arena.width - rail.x, rail.y) if id == 1 else rail
-			game.fighters[id] = Fighter.new(id, id, point, game.arena)
-		var beat := Series.SHRINK + Series.SURGE_PERIOD
-		for tick: int in 2400:
-			var tap := game.elapsed + 1.0 / 60 >= beat
-			if tap:
-				beat += Series.SURGE_PERIOD
-			for seat: Controls.Seat in controls.seats:
-				seat.button(Controls.DODGE, tap and game.edge + 1 >= rail.x)
-			_ticks(game, 1)
-			if game.elapsed < Series.BLACKOUT:
-				for player: Fighter in game.fighters:
-					if player.hp != Fighter.FULL_HP:
-						_fail("Surge fixture lost HP before blackout at %.3fs" % game.elapsed)
-						return
-			if game.phase == Series.Phase.RESULT:
-				break
-		if game.phase != Series.Phase.RESULT or game.round_winner != -1 or game.scores.max() != 0:
-			_fail("Perfect synchronized surge dodges must still end in a blackout draw, seed %d" % key)
+	var controls := Controls.new()
+	for id: int in 3:
+		controls.seats[id].assign(id)
+		controls.seats[id].button(Controls.LEFT if id != 1 else Controls.RIGHT, true)
+	var game := Series.new(controls, 1, Series.Mode.LAST)
+	var stage := _room(game)
+	# Brace against a wall, not the open edge. Dodge only inside the grid:
+	# an empty dash takes longer to recover than the interval between beats.
+	_wall(stage, Vector2(120, Stage.FLOOR))
+	_wall(stage, Vector2(1152, Stage.FLOOR))
+	var brace := 140.0
+	for id: int in 3:
+		var x := stage.width - brace if id == 1 else brace
+		game.fighters[id] = Fighter.new(id, id, Vector2(x, Stage.FLOOR), stage)
+	var beat := Series.SHRINK + Series.SURGE_PERIOD
+	for tick: int in 2400:
+		var tap := game.elapsed + 1.0 / 60 >= beat
+		if tap:
+			beat += Series.SURGE_PERIOD
+		for seat: Controls.Seat in controls.seats:
+			seat.button(Controls.DODGE, tap and game.edge + 1 >= brace)
+		_ticks(game, 1)
+		if game.elapsed < Series.BLACKOUT:
+			for player: Fighter in game.fighters:
+				if player.hp != Fighter.FULL_HP:
+					_fail("Surge fixture lost HP before blackout at %.3fs" % game.elapsed)
+					return
+		if game.phase == Series.Phase.RESULT:
+			break
+	if game.phase != Series.Phase.RESULT or game.round_winner != -1 or game.scores.max() != 0:
+		_fail("Perfect synchronized surge dodges must still end in a blackout draw")
 
 
 func _complete_series() -> void:
@@ -1290,38 +1147,40 @@ func _complete_series() -> void:
 		if tied.phase == Series.Phase.DONE:
 			break
 	if tied.map != 7 or tied.winner != -1 or tied.scores.max() != 0 or tied.phase != Series.Phase.DONE:
-		_fail("Seven symmetrical blackouts must be a draw without credited kills")
+		_fail("Seven blackouts without a hit must be a draw without credited kills")
 	if tied.map_kos.max() != 0:
 		_fail("No KO credit for surviving the grid")
 
 
-func _district_streaks() -> void:
-	# These original schedules had seven Uptowns and five consecutive Cuts.
-	var schedules := [
-		[17, 104746, 209475, 314204, 418933, 523662, 628391],
-		[1, 104730, 209459, 314188, 418917, 523646, 628375],
-	]
-	for schedule: Array in schedules:
-		var game := _duel(Series.Mode.SLAYER, schedule[0])
-		var routes: Array[Arena.Route] = []
-		var changed: Array[int] = []
-		for key: int in schedule:
-			var arena := game.arena
-			if routes.size() >= 2 and routes[-2] == arena.route and routes[-1] == arena.route:
-				_fail("Seed %d repeats a district three times at map %d" % [schedule[0], game.map])
-				break
-			routes.append(arena.route)
-			if arena.map_seed != key:
-				changed.append(game.map)
-				var replay := Arena.new(arena.map_seed, 2, game.rules)
-				if arena.route != replay.route or arena.spawns != replay.spawns:
-					_fail("A replacement must replay from its own seed")
-				if arena.pickups[0].power != Arena.new(key, 2, game.rules).pickups[0].power:
-					_fail("A replacement must keep the original opening power")
-			_play_map(game, 0)
-			_ticks(game, 90)
-		if changed != ([3, 6] if schedule[0] == 17 else [3]):
-			_fail("Only third consecutive districts should change, seed %d changed %s" % [schedule[0], changed])
+func _shape_streaks() -> void:
+	var replaced := 0
+	for key: int in [1, 17, 108]:
+		var orders: Array[Array] = []
+		for match_index: int in 2:
+			var game := _duel(Series.Mode.SLAYER, key)
+			var seeds: Array[int] = []
+			var last := -1
+			for i: int in 7:
+				var arena := game.arena
+				if arena.shape == last:
+					_fail("Seed %d repeats a shape at map %d" % [key, game.map])
+				last = arena.shape
+				seeds.append(arena.map_seed)
+				var planned := key + i * 104729
+				if match_index == 0 and arena.map_seed != planned:
+					replaced += 1
+					var replay := Arena.new(arena.map_seed, 2, game.rules)
+					if arena.shape != replay.shape or arena.spawns != replay.spawns or arena.ground.cells != replay.ground.cells:
+						_fail("A replacement must replay from its own seed")
+					if arena.pickups[0].power != Arena.new(planned, 2, game.rules).pickups[0].power:
+						_fail("A replacement must keep the original opening power")
+				_play_map(game, 0)
+				_ticks(game, 90)
+			orders.append(seeds)
+		if orders[0] != orders[1]:
+			_fail("The same first seed must always deal the same maps: %s" % [orders])
+	if not replaced:
+		_fail("Expected at least one of these matches to need a replacement map")
 
 
 func _team_trades() -> void:
@@ -1354,6 +1213,7 @@ func _team_trades() -> void:
 func _dash_contacts() -> void:
 	for offset: int in [-1, 0, 3, 4, 5, 10, 11, 15]:
 		var game := _duel(Series.Mode.LAST)
+		_room(game)
 		var cues := []
 		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
 			if kind in [&"absorb", &"perfect"]:
@@ -1400,9 +1260,10 @@ func _front_guard() -> void:
 				for i: int in 4:
 					inputs.seats[i].assign(i)
 				var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+				_room(game)
 				_ticks(game, 68)
 				var back := 4 - front
-				var lane := game.arena.floor_panel.pos
+				var lane := Stage.MIDDLE
 				var heading := Vector2(direction, 0)
 				game.fighters[front] = Fighter.new(front, 1, lane + heading * 31, game.arena)
 				game.fighters[back] = Fighter.new(back, 1, lane + heading * 34, game.arena)
@@ -1427,6 +1288,7 @@ func _entry_guard() -> void:
 		var rules := Arena.Rules.new()
 		rules.respawn = 1
 		var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+		_room(game)
 		_ticks(game, 68)
 		game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.UP))
 		_ticks(game, 61)
@@ -1454,6 +1316,7 @@ func _returning_guard() -> void:
 		var rules := Arena.Rules.new()
 		rules.respawn = 1
 		var game := Series.new(inputs, 108, Series.Mode.SLAYER, rules)
+		_room(game)
 		_ticks(game, 68)
 		game.arena.set_world(Arena.Rules.World.SLOW)
 		var start := game.arena.spawns[1]
@@ -1478,14 +1341,15 @@ func _guard_after_break() -> void:
 	for id: int in 4:
 		inputs.seats[id].assign(id)
 	var game := Series.new(inputs, 108, Series.Mode.SLAYER, _compact())
-	var guard := Fighter.new(1, 1, Vector2(650, Arena.FLOOR_Y), game.arena)
+	_room(game)
+	var guard := Fighter.new(1, 1, Vector2(650, Stage.FLOOR), game.arena)
 	guard.shielded = true
 	guard.ammo = 0
-	game.fighters[0] = Fighter.new(0, 0, Vector2(520, Arena.FLOOR_Y), game.arena)
+	game.fighters[0] = Fighter.new(0, 0, Vector2(520, Stage.FLOOR), game.arena)
 	game.fighters[0].power = 213 # Echo Buzz CEO.
 	inputs.seats[0].aim = Vector2(1, -0.09).normalized() # Clear the floor on the low weave.
 	game.fighters[1] = guard
-	game.fighters[3] = Fighter.new(3, 1, Vector2(764, Arena.FLOOR_Y), game.arena)
+	game.fighters[3] = Fighter.new(3, 1, Vector2(764, Stage.FLOOR), game.arena)
 	_ticks(game, 68)
 	inputs.seats[0].button(Controls.ATTACK, true)
 	_ticks(game, 31)
@@ -1502,6 +1366,7 @@ func _independent_catches() -> void:
 	for id: int in 4:
 		inputs.seats[id].assign(id)
 	var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+	_room(game)
 	_ticks(game, 68)
 	var defender := game.fighters[1]
 	defender.ammo = 0
@@ -1525,9 +1390,10 @@ func _guard_ties() -> void:
 				for id: int in 4:
 					inputs.seats[id].assign(id)
 				var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+				_room(game)
 				_ticks(game, 68)
 				var ally := 4 - guard
-				var lane := game.arena.floor_panel.pos
+				var lane := Stage.MIDDLE
 				var heading := Vector2(direction, 0)
 				var target := lane + heading * 34
 				# After one dash step the guard is level, one float step behind, or clearly behind.
@@ -1550,6 +1416,7 @@ func _stacked_guards() -> void:
 			for id: int in 4:
 				inputs.seats[id].assign(id)
 			var game := Series.new(inputs, 108, Series.Mode.SLAYER)
+			_room(game)
 			_ticks(game, 68)
 			var early := game.fighters[early_id]
 			inputs.seats[early.id].button(Controls.DODGE, true)
@@ -1643,12 +1510,6 @@ func _check_sides() -> void:
 				var blocked := pulse.contact(target) == Fighter.Hit.NONE
 				if blocked != (count == 4 and j - i == 2):
 					_fail("Three-way FFA has no allies; only P1+P3 and P2+P4 share immunity in 2v2")
-		if count == 4:
-			for i: int in [0, 2]:
-				var left := game.arena.spawns[i]
-				var right := game.arena.spawns[i + 1]
-				if left.x + right.x != game.arena.width or left.y != right.y:
-					_fail("Team starts must mirror one another")
 
 
 func _compact() -> Arena.Rules:
@@ -1670,9 +1531,10 @@ func _duel(mode: Series.Mode, key := 57) -> Series:
 
 
 func _play_map(game: Series, attacking: int) -> void:
-	# Keep the scoring duel on one roof, clear of the moving lift.
+	# Keep the scoring duel on one plain roof.
+	_room(game)
 	for id: int in 2:
-		var start := game.arena.floor_panel.pos + Vector2(-90 if id == 0 else 90, 0)
+		var start := Stage.MIDDLE + Vector2(-90 if id == 0 else 90, 0)
 		game.fighters[id] = Fighter.new(id, id, start, game.arena)
 	for tick: int in 2700:
 		game.controls.seats[attacking].button(Controls.ATTACK, game.phase == Series.Phase.PLAY)
@@ -1687,3 +1549,37 @@ func _play_map(game: Series, attacking: int) -> void:
 func _fail(message: String) -> void:
 	failures += 1
 	push_error(message)
+
+
+# Puts a running match in the shared room, with everyone at its starts.
+func _room(game: Series) -> Arena:
+	var stage := Stage.room(game.arena)
+	for i: int in game.fighters.size():
+		var body := game.fighters[i]
+		game.fighters[i] = Fighter.new(body.id, body.side, stage.spawns[i], stage)
+	return stage
+
+
+# A prize in the middle of the roof that always comes back there.
+func _prize(stage: Arena) -> Arena.Pickup:
+	var pad := Arena.Pickup.new([Stage.MIDDLE], [Stage.MIDDLE], stage.map_seed, stage.rules)
+	stage.pickups.append(pad)
+	return pad
+
+
+# The room with three job stops: the roof, then the walkway on either side of the edge.
+func _job_room(game: Series) -> Arena:
+	var stage := _room(game)
+	stage.circuit.assign([
+		stage.platforms[0],
+		Arena.Platform.new(1140, Stage.FLOOR, 160, Arena.Kind.ROCK),
+		Arena.Platform.new(140, Stage.FLOOR, 160, Arena.Kind.ROCK),
+	])
+	game.job = Series.Objective.new(stage, game.mode)
+	return stage
+
+
+# A wall one cell thick and 64 px tall, standing on this point.
+func _wall(stage: Arena, foot: Vector2) -> Arena:
+	Stage.rock(stage, foot - Vector2(0, 64), foot + Vector2(8, 0))
+	return stage

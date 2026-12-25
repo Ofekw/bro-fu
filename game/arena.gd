@@ -1,25 +1,31 @@
 extends RefCounted
 
+const Canyon = preload("res://game/canyon.gd")
 const Ground = preload("res://game/ground.gd")
+const Paths = preload("res://game/paths.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
+const Survey = preload("res://game/survey.gd")
 
 # ROCK is never in platforms. It is what a fighter standing on the ground stands on.
 enum Kind { ROOF, LIFT, GLASS, ROCK }
 enum Route { STAIRS, CANYON, SWITCHBACK }
 
+const SCREEN := Vector2(1280, 720)
+## How much of the top of the screen the HUD keeps to itself.
+const STRIP := 88.0
+## Arena sizes in ground cells.
+const COMPACT := Vector2i(96, 54)
+const WIDE := Vector2i(144, 80)
+# The 2D backdrop and signs are still laid out on this.
 const WIDTH := 1280.0
 const TOP := 88.0
 const BOTTOM := 696.0
 const HEIGHT := BOTTOM - TOP
-const FLOOR_Y := 650.0
 const WIDE_FACTOR := 2.0
-const INNER_SPACING := 1.25
-const PAD_INSET := 178
 const UNDERSIDE := 22.0
-const RAIL_HEIGHT := 86.0
-const RAIL_REACH := 13.0
-const RAIL_HALF_WIDTH := 8.0
+## Crates and prizes take up a square this big.
+const CRATE := 24.0
 const GLASS_WARNING := 0.68
 const OPENING_CHARGE := 1.35
 const PRIZE_PREVIEW := 1.5
@@ -31,7 +37,6 @@ const SPIKE_PERIOD := 4.6
 var width := WIDTH
 var height := HEIGHT
 var bottom := BOTTOM
-var floor_y := FLOOR_Y
 var view := Transform2D.IDENTITY
 
 
@@ -47,6 +52,13 @@ func delta(start: Vector2, end: Vector2) -> Vector2:
 	if absf(d.y) > height * 0.5:
 		d.y -= signf(d.y) * height
 	return d
+
+
+## Where a point shows on the screen, using the copy nearest the middle of the view.
+func on_screen(point: Vector2) -> Vector2:
+	var middle := (view.affine_inverse() * (SCREEN * 0.5)).x
+	return view * Vector2(middle + wrapf(point.x - middle, -width * 0.5, width * 0.5), point.y)
+
 
 class Platform:
 	var home: Vector2
@@ -76,9 +88,6 @@ class Platform:
 	func surface(down: float) -> float:
 		return pos.y if down > 0 else pos.y + depth
 
-	func is_block() -> bool:
-		return depth > UNDERSIDE
-
 	func ride(point: Vector2) -> void:
 		last_y = pos.y
 		shift_x = point.x - pos.x
@@ -89,8 +98,15 @@ class Platform:
 			timer = GLASS_WARNING
 
 
-class Cache:
+## Something that stands on the map, and falls when the rock under it goes.
+class Drop:
 	var pos: Vector2
+	var air := 0.0
+
+
+class Cache:
+	extends Drop
+
 	var cooldown := 0.0
 	var visitors: Array[int] = []
 
@@ -99,9 +115,10 @@ class Cache:
 
 
 class Pickup:
+	extends Drop
+
 	const CONTACT_OFFSET := Vector2(0, -8)
 
-	var pos: Vector2
 	var power := 0
 	var world := Rules.World.NORMAL
 	var cooldown := OPENING_CHARGE
@@ -167,12 +184,23 @@ class Pickup:
 	func pull_in() -> void:
 		_stops = _shelter
 		pos = _stops[_next]
+		air = 0
+
+	## A prize the closing edges reach moves to the middle. The stops run outwards from there.
+	func close_in(middle: float, safe: float) -> void:
+		while _stops.size() > 1 and absf(_stops[-1].x - middle) > safe:
+			_stops.pop_back()
+		if _next >= _stops.size():
+			_next = 0
+			pos = _stops[0]
+			air = 0
 
 	func take() -> bool:
 		if _effects.is_empty() and _deck.is_empty() and not _stock:
 			return false
 		_next = (_next + 1) % _stops.size()
 		pos = _stops[_next]
+		air = 0
 		_deal(world == Rules.World.NORMAL)
 		charge_time = _delay
 		cooldown = _delay
@@ -182,23 +210,30 @@ class Pickup:
 signal shattered(panel: Platform)
 
 var platforms: Array[Platform] = []
-var blocks: Array[Platform] = []
-var rails: Array[Vector2] = []
 var pickups: Array[Pickup] = []
 var caches: Array[Cache] = []
 var spawns: Array[Vector2] = []
 var reserve_spawns: Array[Vector2] = []
+## The six places an objective moves between. On rock, a stand-in as wide as the level ground.
 var circuit: Array[Platform] = []
-var floor_panel: Platform
 var lift: Platform
-var ferries: Array[Platform] = []
+## How far the lift goes either way from its middle.
+var lift_reach := 0.0
 var pods: Array[Vector2] = []
+## How each pad throws: sideways, then up.
+var throws: Array[Vector2] = []
 var doors: Array[Vector2] = []
 var spikes: Array[Vector2] = []
 var spikes_in := SPIKE_PERIOD - SPIKE_OUT
 var map_seed: int
 var rules: Rules
 var ground: Ground
+var shape: Canyon.Shape
+## The last safe place once the lights start going out.
+var heart: Vector2
+## The ground row each colour band starts on, and which band is the tough one.
+var strata: PackedInt32Array
+var hard := 0
 var night := false
 var world := Rules.World.NORMAL
 var world_left := 0.0
@@ -208,10 +243,10 @@ var gravity: float:
 	get: return 0.60 if world == Rules.World.FLOAT else 1.38 if world == Rules.World.HEAVY else 1.0
 var route: Route
 var _rng := RandomNumberGenerator.new()
+var _paths: Paths
+var _crate_shelter: Array[Vector2] = []
 var _lift_phase: float
-var _lift_height: float
 var _lift_speed: float
-var _express_phase: float
 
 
 func _init(key: int, count: int, options := Rules.new()) -> void:
@@ -221,231 +256,82 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	_rng.seed = key ^ 0x5C1E7
 	night = rules.light == Rules.Light.NIGHT or (rules.light == Rules.Light.MIX and _rng.randf() < 0.3)
 	_rng.seed = key
-	floor_panel = Platform.new(640, FLOOR_Y, 300, Kind.ROOF)
-	platforms.append(floor_panel)
-	# The two ends form a single walkable lane across the seam. The shafts
-	# beneath both teams are always open, even with all the glass intact.
-	if not rules.wide:
-		_pair(108, FLOOR_Y, 216)
-	var y0 := _even(534, 560)
-	var y1 := y0 - _even(118, 142)
-	var y2 := _even(maxi(276, y1 - 142), y1 - 116)
-	var w0 := _even(200, 248)
-	var w1 := _even(188, 210)
-	var w2 := _even(200, 244)
-	route = _rng.randi_range(0, 2) as Route
-	var outer := _even(226, 260)
-	var inner := _even(366, 392)
-	var x0 := inner if route == Route.SWITCHBACK else outer
-	var x2 := outer if route == Route.CANYON and count != 3 else inner
-	var x1 := _even(122, 162) if route == Route.SWITCHBACK else inner
-	if route == Route.STAIRS:
-		x1 = _even(x0 + 44, x2 - 44)
-	var lower_roofs := _pair(x0, y0, w0)
-	var supply := _pair(x1, y1, w1)
-	var upper_roofs := _pair(x2, y2, w2)
-	var post := x0 - (w0 >> 1) + 16
-	rails = [Vector2(post, y0), Vector2(WIDTH - post, y0)]
+	var size := WIDE if rules.wide else COMPACT
+	width = size.x * Ground.CELL
+	height = size.y * Ground.CELL
+	bottom = TOP + height
+	var zoom := minf(SCREEN.x / width, (SCREEN.y - STRIP) / height)
+	view = Transform2D(0, Vector2.ONE * zoom, 0, Vector2((SCREEN.x - width * zoom) * 0.5, STRIP - TOP * zoom))
 
-	# Roll the retired outer panes without placing them: changing the seed
-	# stream here would also reroll the starts, prize order and night service.
-	match route:
-		Route.STAIRS:
-			_glass(x0 + (w0 >> 1) + 36, 536, y0 - _even(0, 18))
-			_glass(16, x2 - (w2 >> 1) - 32, y2 + _even(0, 16), false)
-		Route.CANYON:
-			if count == 3:
-				_glass(16, x2 - (w2 >> 1) - 32, y2)
-			else:
-				_glass(x2 + (w2 >> 1) + 26, 510, y2)
-			_glass(26, x1 - (w1 >> 1) - 38, y1, false)
-		Route.SWITCHBACK:
-			_pair(408, y1, _even(134, 186), Kind.GLASS)
-			_glass(24, x0 - (w0 >> 1) - 40, y0 - _even(0, 18), false)
-	var middle := Platform.new(640, y1, _even(206, 238), Kind.ROOF)
-	var high_y := y1 - _even(120, 142)
-	if count == 3:
-		# A low center roof would catch a runner on the way to the prize.
-		high_y = mini(high_y, y2)
-	var high := Platform.new(640, high_y, _even(164, 188), Kind.ROOF)
-	platforms.append(middle)
-	platforms.append(high)
-	var lift_top := y1 + 64
-	var lift_bottom := 594
-	_lift_height = (lift_bottom - lift_top) * 0.5
-	_lift_phase = _rng.randf_range(0.0, TAU)
-	# Keep a rising step below Drop's 5 px clearance at 60 Hz.
-	_lift_speed = minf(_rng.randf_range(3.1, 4.8), 290.0 / _lift_height)
-	lift = Platform.new(640, lift_bottom - _lift_height, _even(116, 164), Kind.LIFT)
-	platforms.append(lift)
-	var bridge := floor_panel
-	var scale := INNER_SPACING if rules.wide else 1.0
-	if rules.wide:
-		# Keep the race to the clock inside the original jump and dash ranges.
-		# The former floor becomes a bridge between the two new climbs.
-		width = WIDTH * WIDE_FACTOR
-		height = HEIGHT * WIDE_FACTOR
-		bottom = TOP + height
-		floor_y = bottom - (BOTTOM - FLOOR_Y)
-		view = Transform2D(0, Vector2.ONE / WIDE_FACTOR, 0, Vector2(0, TOP - TOP / WIDE_FACTOR))
-		var offset := Vector2((width - WIDTH * scale) * 0.5, 332)
-		for panel: Platform in platforms:
-			panel.home = panel.home * Vector2(scale, 1) + offset
-			panel.pos = panel.home
-			panel.last_y = panel.home.y
-			panel.width *= scale
-		bridge.width = 468
-		for i: int in rails.size():
-			rails[i] = rails[i] * Vector2(scale, 1) + offset
-		# Reserve the former crown's height and width rolls for the same reason.
-		_even(116, 140)
-		_even(160, 220)
-	else:
-		match route:
-			Route.STAIRS:
-				_block_pair(60, y1 - 76, 56, 154)
-			Route.CANYON:
-				_block_pair(60, y2 + 64, 56, y0 - y2 - 114)
-			Route.SWITCHBACK:
-				_block_pair(128, 262, 144, y1 - 298)
-	caches = [Cache.new(supply[0].pos), Cache.new(supply[1].pos)]
-	reserve_spawns = [bridge.pos, high.pos]
-
-	var low_roof := lower_roofs[0]
-	var top_roof := upper_roofs[0]
-	if count == 3:
-		# Put all three starts on the same radius around the opening prize.
-		var reach := 160 if rules.wide else 120
-		var low := bridge.pos + Vector2(reach if _rng.randi() & 1 else -reach, 0)
-		var target := middle.pos + Pickup.CONTACT_OFFSET
-		var rise := target.y - top_roof.pos.y
-		var run := roundf(sqrt(low.distance_squared_to(target) - rise * rise))
-		_spawn_pair(Vector2(target.x - run, top_roof.pos.y))
-		spawns.append(low)
-	else:
-		_spawn_pair(low_roof.pos + Vector2((60 if x0 < 320 else -48) * scale, 0))
-		if count == 4:
-			_spawn_pair(top_roof.pos + Vector2((60 if x2 < 320 else -48) * scale, 0))
-	# Race between the inner ends of opposite permanent roofs. Only the
-	# shield starts in the middle; the grid draws the route back in.
-	var lower_first := _rng.randi() & 1
-	var upper := Vector2(top_roof.right() - 36 * scale, top_roof.pos.y)
-	var lower := Vector2(low_roof.right() - 36 * scale, low_roof.pos.y)
-	if _rng.randi() & 1:
-		upper.x = width - upper.x
-	else:
-		lower.x = width - lower.x
-	var stops: Array[Vector2] = [middle.pos, upper, lower]
-	var shelter: Array[Vector2] = [middle.pos, high.pos, bridge.pos]
-	if lower_first:
-		stops = [middle.pos, lower, upper]
-		shelter = [middle.pos, bridge.pos, high.pos]
+	var survey: Survey = Survey.chart(key, shape_for(key), Vector2(0, TOP), size, count)
+	ground = survey.ground
+	shape = survey.shape
+	strata = survey.strata
+	hard = survey.hard
+	route = shape % Route.size() as Route
+	for slab: Survey.Slab in survey.slabs:
+		platforms.append(Platform.new(slab.pos.x, slab.pos.y, slab.width, Kind.ROOF))
+	for flat: Survey.Flat in survey.tour:
+		circuit.append(_slab_under(flat.pos) if flat.row < 0 else Platform.new(flat.pos.x, flat.pos.y, flat.wide * Ground.CELL, Kind.ROCK))
+	spawns = survey.starts
+	reserve_spawns = survey.reserves
+	caches = [Cache.new(survey.crates[0]), Cache.new(survey.crates[1])]
+	heart = survey.shelter[0]
+	_crate_shelter = survey.shelter.slice(3)
 	if rules.shield or rules.forms or rules.worlds:
-		pickups.append(Pickup.new(stops, shelter, key, rules))
-	_services(scale, x1 < 230)
-	# Start on the neutral bridge, then visit both flanks in mirrored order.
-	var first := (key >> 2) & 1
-	var near := lower_roofs if key & 1 else upper_roofs
-	var far := upper_roofs if key & 1 else lower_roofs
-	if rules.wide:
-		far = _outer_blocks(low_roof.pos.y, supply[0].pos.y, top_roof.pos.y, high.pos.y)
-	circuit = [high, near[first], far[first], floor_panel, far[1 - first], near[1 - first]]
-	ground = Ground.new(Vector2(0, TOP), roundi(width / Ground.CELL), roundi(height / Ground.CELL))
+		pickups.append(Pickup.new(survey.prizes, survey.shelter.slice(0, 3), key, rules))
+	_furnish(survey)
 	advance(0.0)
 
 
-func _outer_blocks(low_y: float, mid_y: float, high_y: float, center_y: float) -> Array[Platform]:
-	# Service switches must never reroll a permanent landing.
-	_rng.seed = map_seed ^ 0xB10C
-	floor_panel = Platform.new(width * 0.5, floor_y, 500, Kind.ROOF)
-	platforms.append(floor_panel)
-	_pair(224, floor_y, 448)
-	_pair(_even(816, 868), floor_y - _even(100, 110), _even(288, 332))
-	var step_x := _even(450, 468)
-	var step_y := floor_y - _even(142, 152)
-	if route == Route.SWITCHBACK:
-		step_y = mini(step_y, high_y + 488)
-	_pair(step_x + (60 if route == Route.STAIRS else 0), step_y, 328)
-
-	# Straddle the launch lane. The crown overhangs it, but only glass
-	# catches a straight drop from its outer lip to the pad below.
-	var lip := _even(184, 186)
-	var tiers: Array[float] = [low_y, mid_y, high_y]
-	var ledge_tier := 0
-	if route == Route.CANYON:
-		ledge_tier = 2
-	elif route == Route.SWITCHBACK:
-		ledge_tier = 1
-	var length := _even(126, 140)
-	var ledge := _pair(lip - length * 0.5, tiers[ledge_tier], length)
-	rails.append(Vector2(ledge[0].right() - 10, tiers[ledge_tier]))
-	rails.append(Vector2(ledge[1].left() + 10, tiers[ledge_tier]))
-	var run := 458 if route == Route.SWITCHBACK else 346 if route == Route.CANYON else 320
-	var crossover := _even(530, 542) + (96 if route == Route.STAIRS else 0)
-	if route == Route.STAIRS and spawns.size() == 3:
-		# Only extend the inner edge for the more central three-way starts.
-		crossover += 32
-		run += 64
-	var transfer := _pair(crossover, high_y - 106, run)
-	if rules.glass:
-		# Start level with the post cap so Low Gravity can't carry a runner
-		# over it. The post sits near the lip for the faster High Gravity fall.
-		var glass_y := tiers[ledge_tier] - RAIL_HEIGHT
-		_pair(PAD_INSET * INNER_SPACING, glass_y, 100, Kind.GLASS)
-	# Service shafts divide the launch lane from the caches. Leave the entire
-	# pad trajectory clear and a cross-under above the lower stairs.
-	match route:
-		Route.STAIRS:
-			_block_pair(492, minf(low_y - 10, high_y + 244), 156, 142)
-			_pair(326, step_y - 106, 104)
-			_pair(360, high_y, 140)
-			_pair(1044, high_y - 220, 218)
-		Route.CANYON:
-			_block_pair(470, 870, 112, 162)
-			_pair(350, mid_y - 18, 130)
-			# Clear a full jump from either roof and keep the tops one double jump away.
-			_block_pair(1110, minf(high_y, center_y) - 264, 142, 72)
-		Route.SWITCHBACK:
-			_block_pair(454, minf(low_y - 6, high_y + 244), 76, 146)
-			_pair(352, high_y, 124)
-			_block_pair(1072, high_y - 250, 118, 180)
-			_pair(474, high_y - 218, 184)
-	_pair(_even(302, 314), maxf(high_y - 364, _even(256, 282)), _even(268, 294))
-	return transfer
+## The kind of canyon a map seed grows. A rare seed that can't fit everything on it moves on to
+## the next kind.
+static func shape_for(key: int) -> Canyon.Shape:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = key ^ 0x9A11
+	return dice.randi_range(0, Canyon.SHAPES - 1) as Canyon.Shape
 
 
-func _block_pair(x: int, y: float, length: int, depth: float) -> void:
-	for panel: Platform in _pair(x, y, length):
-		panel.depth = depth
-		blocks.append(panel)
+# One or two big moving parts, from the kinds the house rules allow.
+func _furnish(survey: Survey) -> void:
+	var kinds: Array[Survey.Piece] = []
+	for kind: Survey.Piece in Survey.Piece.values():
+		if [rules.lifts, rules.glass, rules.pods, rules.doors, rules.spikes][kind]:
+			kinds.append(kind)
+	survey.furnish(kinds, 2 if rules.wide else 1)
+	if survey.lift:
+		lift = Platform.new(survey.lift.x, survey.lift.y, Survey.LIFT_WIDTH, Kind.LIFT)
+		platforms.append(lift)
+		lift_reach = survey.lift.z
+		_lift_phase = _rng.randf_range(0.0, TAU)
+		# Keep a rising step below Drop's 5 px clearance at 60 Hz.
+		_lift_speed = minf(_rng.randf_range(3.1, 4.8), 290.0 / lift_reach)
+	if survey.bridge:
+		platforms.append(Platform.new(survey.bridge.pos.x, survey.bridge.pos.y, survey.bridge.width, Kind.GLASS))
+	pods = survey.pads
+	throws = survey.throws
+	doors = survey.doors
+	spikes = survey.spikes
 
 
-func _services(scale: float, inward: bool) -> void:
-	# Add optional routes only after laying out the permanent roofs and starts.
-	var schedule := _rng.randi_range(0, 3)
-	var single := int(rules.pods) + int(rules.doors) + int(rules.spikes) == 1
-	for i: int in 2:
-		var direction := 1 if i == 0 else -1
-		var edge := width * i
-		if rules.pods and (schedule != 0 or single):
-			pods.append(Vector2(edge + PAD_INSET * scale * direction, floor_y))
-		if rules.doors and (schedule != 1 or single):
-			doors.append(caches[i].pos + Vector2((74 if inward else -74) * scale * direction, 0))
-		if rules.spikes and (schedule != 2 or single):
-			spikes.append(Vector2(edge + 67 * scale * direction, floor_y))
-	if not rules.glass:
-		for i: int in range(platforms.size() - 1, -1, -1):
-			if platforms[i].kind == Kind.GLASS:
-				platforms.remove_at(i)
-	if not rules.lifts:
-		platforms.erase(lift)
-		lift = null
-	elif schedule != 2:
-		_express_phase = _rng.randf_range(0, TAU)
-		for i: int in [-1, 1]:
-			var p := Platform.new(width * 0.5 + i * 346 * width / WIDTH, TOP + 100, 132 * scale, Kind.LIFT)
-			platforms.append(p)
-			ferries.append(p)
+## Blast a hole in the rock and return how many cells went.
+func dig(centre: Vector2, radius: float) -> int:
+	var gone := ground.dig(centre, radius)
+	if gone and _paths:
+		var from := ground.cell_at(centre - Vector2.ONE * radius)
+		_paths.update(Rect2i(from, ground.cell_at(centre + Vector2.ONE * radius) - from + Vector2i.ONE))
+	return gone
+
+
+## The ways around the map under the gravity it has now. Built when somebody first asks.
+func paths() -> Paths:
+	if not _paths or _paths.down != int(down) or _paths.gravity != gravity:
+		var fixed := platforms.filter(func(panel: Platform) -> bool: return panel.kind == Kind.ROOF)
+		var gates: Array[Vector2] = []
+		if down > 0:
+			gates = doors
+		_paths = Paths.new(ground, fixed, gates, down, gravity)
+	return _paths
 
 
 func pull_in() -> void:
@@ -453,16 +339,41 @@ func pull_in() -> void:
 	for prize: Pickup in pickups:
 		prize.pull_in()
 	for i: int in caches.size():
-		caches[i].pos = floor_panel.pos + Vector2((2 * i - 1) * 120, 0)
+		caches[i].pos = _crate_shelter[i] - Vector2(0, 0.0 if down > 0 else UNDERSIDE + CRATE)
+		caches[i].air = 0
 		caches[i].visitors.clear()
+
+
+func close_in(edge: float) -> void:
+	for prize: Pickup in pickups:
+		prize.close_in(width * 0.5, width * 0.5 - edge - CRATE)
 
 
 func special() -> Pickup:
 	return pickups[0] if world == Rules.World.NORMAL and not pickups.is_empty() else null
 
 
+## The side of a thin roof that's up.
 func face(point: Vector2, direction: float = down) -> Vector2:
 	return point + Vector2(0, UNDERSIDE) if direction < 0 else point
+
+
+## Where something fixed to the map is. On a slab it swaps sides with gravity, on rock it can't.
+func mount(point: Vector2) -> Vector2:
+	return face(point) if down < 0 and _slab_under(point) else point
+
+
+## Where a fighter comes in at a spawn point. Upside down over rock, that's clear of the floor
+## and on the way to the ceiling.
+func entry(point: Vector2) -> Vector2:
+	return point - Vector2(0, 33) if down < 0 and not _slab_under(point) else face(point)
+
+
+func _slab_under(point: Vector2) -> Platform:
+	for panel: Platform in platforms:
+		if panel.kind != Kind.LIFT and absf(panel.pos.y - point.y) < 1 and absf(delta(panel.pos, point).x) <= panel.width * 0.5:
+			return panel
+	return null
 
 
 class ShotHit:
@@ -499,21 +410,6 @@ class ShotHit:
 
 # Use the image nearest the sweep midpoint, including across a corner seam.
 func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false, fixed_only := false) -> ShotHit:
-	var best := _panel_cover(start, travel, radius, moving, fixed_only)
-	_sweep_posts(best, start, travel, radius, down)
-	return best
-
-
-func forecast_clear(start: Vector2, travel: Vector2, radius: float, before_flip: Vector2) -> bool:
-	var hit := _panel_cover(start, travel, radius, false, true)
-	if before_flip:
-		_sweep_posts(hit, start, before_flip, radius, down)
-	if before_flip != travel:
-		_sweep_posts(hit, start + before_flip, travel - before_flip, radius, 1.0)
-	return hit.fraction > 1
-
-
-func _panel_cover(start: Vector2, travel: Vector2, radius: float, moving: bool, fixed_only: bool) -> ShotHit:
 	var best := ShotHit.new()
 	var middle := start + travel * 0.5
 	for panel: Platform in platforms:
@@ -533,41 +429,37 @@ func _panel_cover(start: Vector2, travel: Vector2, radius: float, moving: bool, 
 	return best
 
 
-func _sweep_posts(best: ShotHit, start: Vector2, travel: Vector2, radius: float, direction: float) -> void:
-	var middle := start + travel * 0.5
-	var post_half := Vector2(RAIL_HALF_WIDTH, RAIL_HEIGHT * 0.5) + Vector2.ONE * radius
-	for post: Vector2 in rails:
-		var center := face(post, direction) - Vector2(0, direction * RAIL_HEIGHT * 0.5)
-		best.sweep(delta(middle, center), post_half, travel)
-
-
 func station_at(feet: Vector2, stations: Array[Vector2]) -> int:
 	for i: int in stations.size():
-		var offset := feet - face(stations[i])
+		var offset := delta(mount(stations[i]), feet)
 		if absf(offset.x) <= 28 and absf(offset.y) < 1:
 			return i
 	return -1
 
 
 func set_world(effect: Rules.World) -> void:
+	var before := down
 	if world == Rules.World.FLIP or effect == Rules.World.FLIP:
 		spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
 	world = effect
 	world_left = rules.duration if effect else 0.0
+	if down != before:
+		# A crate's box stays put, then falls the new way.
+		for crate: Cache in caches:
+			crate.pos = wrap_point(crate.pos + Vector2(0, (UNDERSIDE + CRATE) * down))
+			crate.air = 0
 
 
 func advance(dt: float) -> void:
+	if _paths:
+		_paths.work()
 	if spikes:
 		spikes_in -= dt
 		if spikes_in <= -SPIKE_OUT:
 			spikes_in += SPIKE_PERIOD
 	if lift:
 		_lift_phase += dt * _lift_speed
-		lift.ride(lift.home + Vector2(0, sin(_lift_phase) * _lift_height))
-		_express_phase += dt * 1.19
-		for p: Platform in ferries:
-			var across := signf(p.home.x - width * 0.5) * width * 0.146
-			p.ride(p.home + Vector2(sin(_express_phase) * across, cos(_express_phase) * 16))
+		lift.ride(lift.home + Vector2(0, sin(_lift_phase) * lift_reach))
 	for p: Platform in platforms:
 		if p.timer <= 0.0:
 			continue
@@ -579,6 +471,7 @@ func advance(dt: float) -> void:
 				shattered.emit(p)
 	for crate: Cache in caches:
 		crate.cooldown = maxf(0.0, crate.cooldown - dt)
+		_settle(crate, dt)
 	if world != Rules.World.NORMAL:
 		world_left = maxf(0.0, world_left - dt)
 		if world_left <= 0.00001:
@@ -586,27 +479,31 @@ func advance(dt: float) -> void:
 		return
 	for pad: Pickup in pickups:
 		pad.cooldown = maxf(0.0, pad.cooldown - dt)
+		_settle(pad, dt)
 
 
-func _even(low: int, high: int) -> int:
-	return 2 * _rng.randi_range((low + 1) >> 1, high >> 1)
-
-
-func _pair(x: float, y: float, length: int, kind := Kind.ROOF) -> Array[Platform]:
-	var left := Platform.new(x, y, length, kind)
-	var right := Platform.new(width - x, y, length, kind)
-	platforms.append(left)
-	platforms.append(right)
-	return [left, right]
-
-
-func _glass(low: int, high: int, y: int, place := true) -> void:
-	var length := _even(92, mini(196, high - low))
-	var x := _even(low + (length >> 1), high - (length >> 1))
-	if place:
-		_pair(x, y, length, Kind.GLASS)
-
-
-func _spawn_pair(point: Vector2) -> void:
-	spawns.append(point)
-	spawns.append(Vector2(width - point.x, point.y))
+# Let a crate or a prize fall until something catches it.
+func _settle(item: Drop, dt: float) -> void:
+	if not dt:
+		return
+	item.air += dt
+	var feet := face(item.pos)
+	var fall := minf(item.air * 2100 * gravity, 700) * dt * down
+	var box := Rect2(feet - Vector2(CRATE * 0.5, CRATE if down > 0 else 0.0), Vector2(CRATE, CRATE))
+	var free := ground.reach_y(box, fall)
+	var caught := free != fall
+	var speed := 0.0
+	for panel: Platform in platforms:
+		var away := delta(feet, Vector2(panel.pos.x, panel.surface(down)))
+		if panel.solid and absf(away.x) < (panel.width + CRATE) * 0.5 and away.y * down > -8 and away.y * down <= absf(free):
+			free = away.y
+			caught = true
+			speed = (panel.pos.y - panel.last_y) * down / dt
+	if caught:
+		# Keep a sinking lift's speed, or whatever's riding it would hop all the way down.
+		item.air = maxf(0, speed / (2100 * gravity))
+	elif item.air > 0.9:
+		# Down a pit there's nothing to land on, so edge back towards the middle of the map.
+		box.position.y += free
+		item.pos.x += ground.reach_x(box, clampf(width * 0.5 - item.pos.x, -60 * dt, 60 * dt))
+	item.pos = wrap_point(item.pos + Vector2(0, free))

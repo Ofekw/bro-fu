@@ -12,7 +12,7 @@ const STEEL := Color("303959")
 const SOCKET := Color("14192f")
 const RIM := Color("536282")
 const STOCK := Color("fff1ca")
-const ROUTES := ["THE STEPS", "THE CUT", "SWITCHBACK"]
+const SHAPES := ["THE MESA", "THE CUT", "THE ARCH", "PILLARS", "SKY ISLES", "THE CAVERN"]
 const Page = Controls.Page
 const PLAY := Rect2(430, 410, 420, 132)
 const SOLO := Rect2(450, 554, 380, 54)
@@ -653,7 +653,7 @@ func _desk() -> void:
 func _pause_header() -> void:
 	var arena := series.arena
 	text("PAUSED", 640, 97, 7, PAPER, MID)
-	text(ROUTES[arena.route], 130, 99, 3, PAPER)
+	text(SHAPES[arena.shape], 130, 99, 3, PAPER)
 	text("SEED %06d" % arena.map_seed, 130, 129, 2, MUTED)
 	var prize := arena.special()
 	var icon := Vector2(902, 113)

@@ -4,6 +4,7 @@ extends SceneTree
 
 const Controls = preload("res://game/controls.gd")
 const Series = preload("res://game/series.gd")
+const Stage = preload("res://tests/stage.gd")
 const Arena = Series.Arena
 const Cast = Series.Cast
 const Debris = preload("res://game/debris.gd")
@@ -34,11 +35,7 @@ func _initialize() -> void:
 func _stage(down := 1.0) -> Arena:
 	var rules := Arena.Rules.new()
 	rules.wide = false
-	var arena := Arena.new(1, 2, rules)
-	for list: Array in [arena.platforms, arena.blocks, arena.rails, arena.pickups, arena.caches, arena.pods, arena.doors, arena.spikes, arena.ferries]:
-		list.clear()
-	arena.lift = null
-	arena.ground = Ground.new(Vector2(0, Arena.TOP), 160, 76)
+	var arena := Stage.clear(Arena.new(1, 2, rules))
 	if down < 0:
 		arena.set_world(Arena.Rules.World.FLIP)
 		arena.world_left = INF

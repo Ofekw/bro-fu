@@ -6,6 +6,8 @@ const Controls = preload("res://game/controls.gd")
 const Settings = preload("res://game/settings.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Hud = preload("res://game/hud.gd")
+const Stage = preload("res://tests/stage.gd")
+const Arena = Series.Arena
 
 var game: Main
 var failures := 0
@@ -44,6 +46,18 @@ func _ticks(count: int) -> void:
 		game.tick(1.0 / 60)
 
 
+# Move the match into the shared room, shown a little smaller so clicks have to go through the view.
+func _room() -> Arena:
+	var arena: Arena = Stage.room(game.series.arena)
+	arena.view = Transform2D(0, Vector2.ONE * 0.9, 0, Arena.SCREEN * 0.05)
+	return arena
+
+
+func _stand(feet: Array[Vector2]) -> void:
+	for id: int in feet.size():
+		game.series.fighters[id] = Main.Fighter.new(id, game.series.side_of(id), feet[id], game.series.arena)
+
+
 func _run() -> void:
 	_setup_pages()
 	_unseated_steering()
@@ -78,7 +92,7 @@ func _run() -> void:
 	_unbound_and_double_notices()
 	_inverted_match()
 	_aim_and_fire()
-	_moving_view()
+	await _drawn_view()
 	_fixed_view()
 	_off_axis()
 	_mouse_crossing()
@@ -132,10 +146,9 @@ func _run() -> void:
 	_queued_handoff()
 	_cpu_handoff()
 	_cpu_return()
-	_cpu_rail_exit()
+	_cpu_wall_exit()
 	_cpu_refill_seam()
 	_cpu_transfer()
-	_cpu_launch()
 	_cpu_objectives()
 	_cpu_floor_gate()
 	_cpu_loose_pay()
@@ -628,7 +641,8 @@ func _default_loadout() -> void:
 	var actor := game.series.fighters[0]
 	if actor.ammo != 5 or actor.hp != 1:
 		_fail("Five shots must not mean five lives")
-	if game.series.arena.floor_panel.pos != Vector2(1280, 1258):
+	var arena := game.series.arena
+	if Vector2(arena.width, arena.height) != Vector2(1152, 640) or actor.stage != arena:
 		_fail("Wide should have a larger world, not just a smaller sprite")
 	_press(KEY_SPACE, true)
 	_pad(3, JOY_BUTTON_B)
@@ -1518,11 +1532,9 @@ func _dash_releases() -> void:
 		_pad(7, JOY_BUTTON_A)
 		_play()
 		_ticks(68)
-		var arena := game.series.arena
-		var lane := arena.floor_panel.pos
-		for i: int in 2:
-			var point := lane + Vector2((i * 2 - 1) * 138, 0)
-			game.series.fighters[i] = Main.Fighter.new(i, i, point, arena)
+		_room()
+		var lane := Stage.MIDDLE
+		_stand([lane - Vector2(138, 0), lane + Vector2(138, 0)])
 		_press(KEY_D, true)
 		_axis(7, JOY_AXIS_LEFT_X, -1)
 		_key(KEY_SPACE)
@@ -1550,6 +1562,10 @@ func _close_fan() -> void:
 	_pad(1, JOY_BUTTON_A)
 	_play()
 	_ticks(68)
+	Stage.rock(_room(), Vector2(240, 648), Vector2(1040, 672))
+	_stand([Vector2(226, 648), Vector2(1054, 648)])
+	for body: Main.Fighter in game.series.fighters:
+		body.power = game.series.gun
 	var blocks := []
 	game.series.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _v: int) -> void:
 		if kind == &"perfect" and id == 1:
@@ -1595,8 +1611,12 @@ func _inverted_match() -> void:
 	game.next_seed = 108
 	_play()
 	var bout := game.series
-	var arena := bout.arena
-	bout.fighters[3] = Main.Fighter.new(3, 1, arena.pickups[0].pos, arena)
+	var prize := bout.arena.pickups[0]
+	var arena := _room()
+	arena.platforms.append(Arena.Platform.new(540, 408, 160, Arena.Kind.ROOF))
+	prize.pos = Stage.MIDDLE
+	arena.pickups.append(prize)
+	_stand([Vector2(540, 648), Vector2(740, 648), Vector2(60, 648), prize.pos])
 	_ticks(68 + 85)
 	if arena.down > 0 or arena.special() or bout.fighters[3].shielded:
 		_fail("World-first and the selected Flip-only pool must reach the real match")
@@ -1625,45 +1645,55 @@ func _screen(point: Vector2) -> Vector2:
 	return game.series.arena.view * point
 
 
-func _moving_view() -> void:
+func _drawn_view() -> void:
 	_fresh_game()
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
 	_play()
+	_ticks(68)
 	var bout := game.series
+	var view := _room().view
+	_stand([Vector2(540, 648), Vector2(740, 648)])
 	# The headless game normally skips its drawing nodes.
 	var field := Main.Field.new()
 	game.add_child(field)
 	field.show_match(bout)
-	_ticks(68 + 47)
+	await process_frame
 	field.tick(1.0 / 60)
-	var displayed := field.global_transform
-	var skyline := field.city.global_transform
-	if displayed.x.x <= 0.6 or not skyline.get_scale().is_equal_approx(Vector2.ONE) or skyline.origin.length() > 0.001:
-		_fail("Only the field should follow the moving camera: %s / %s" % [displayed, skyline])
+	var still := Transform2D.IDENTITY
+	if field.global_transform != view or not field._mask.global_transform.is_equal_approx(still) or not field.city.global_transform.is_equal_approx(still):
+		_fail("Only the map should take the match's view, not the trim or the backdrop: %s / %s" % [field.global_transform, field.city.global_transform])
 	var pilot := bout.fighters[0]
 	var ray := Vector2(102, -57)
-	var cursor := displayed * pilot.center() + ray
+	var cursor := field.global_transform * pilot.center() + ray
 	_press(KEY_D, true)
 	_click(cursor)
 	_axis(7, JOY_AXIS_RIGHT_Y, -1)
 	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 1)
 	_ticks(1)
-	if displayed == bout.arena.view or bout.pulses.size() != 2:
-		_fail("Expected simultaneous mouse and pad fire while the camera moves")
+	if bout.pulses.size() != 2:
+		_fail("Expected simultaneous mouse and pad fire")
 		return
 	if not bout.pulses[0].velocity.normalized().is_equal_approx(ray.normalized()) or not bout.pulses[1].velocity.normalized().is_equal_approx(Vector2.UP):
 		_fail("A click uses the displayed pose; a stick remains a direction")
 	_ticks(6)
 	field.tick(1.0 / 60)
-	if not pilot.aim.is_equal_approx(field.to_global(pilot.center()).direction_to(cursor)):
-		_fail("The reticle should follow a stationary cursor through the zoom")
+	if not pilot.aim.is_equal_approx((field.global_transform * pilot.center()).direction_to(cursor)):
+		_fail("The reticle should follow a stationary cursor as its pilot runs")
 	_key(KEY_ESCAPE)
 	_ticks(18)
-	if not game.paused or not field.global_transform.is_equal_approx(bout.arena.view):
-		_fail("Opening pause should freeze the displayed projection")
+	field.tick(1.0 / 60)
+	if not game.paused or bout.arena.view != view or field.global_transform != view:
+		_fail("The view must hold still through play and pause")
 	_press(KEY_D, false)
+	_key(KEY_ENTER)
+	_ticks(54) # Reload
+	var rival := bout.fighters[1]
+	_click(field.global_transform * rival.center())
+	_ticks(30)
+	if rival.hp > 0:
+		_fail("Clicking a rival where they show on screen must hit them")
 
 
 func _fixed_view() -> void:
@@ -1684,8 +1714,8 @@ func _fixed_view() -> void:
 	_play()
 	var bout := game.series
 	var overview := bout.arena.view
-	if overview * Vector2(2560, 1304) != Vector2(1280, 696):
-		_fail("Wide must open at full arena scale")
+	if not (overview * Rect2(0, 88, 1152, 640)).is_equal_approx(Rect2(71.2, 88, 1137.6, 632)):
+		_fail("Wide must open with the whole map in view")
 	_ticks(150)
 	var ray := Vector2(102, -57)
 	_click(overview * bout.fighters[0].center() + ray)
@@ -1694,9 +1724,12 @@ func _fixed_view() -> void:
 	_ticks(1)
 	if bout.arena.view != overview or bout.pulses.size() != 2 or not bout.pulses[0].velocity.normalized().is_equal_approx(ray.normalized()) or not bout.pulses[1].velocity.normalized().is_equal_approx(Vector2.UP):
 		_fail("Fixed Wide must preserve screen clicks and directional stick shots")
-	_ticks(2200)
+	for tick: int in 2200:
+		_ticks(1)
+		if bout.arena.view != overview:
+			break
 	if bout.map != 2 or bout.arena.view != overview:
-		_fail("The overview must stay fixed on the next map")
+		_fail("The overview must stay fixed all map and on the next one")
 
 
 func _aim_and_fire() -> void:
@@ -1760,13 +1793,13 @@ func _off_axis() -> void:
 			_key(KEY_TAB)
 			_play()
 			_ticks(68)
-			# Fire down an exposed diagonal, not through the target's roof.
-			var stage := game.series.arena
+			# Fire from a ledge, down an open diagonal to the floor on the far side.
+			var stage := _room()
+			Stage.rock(stage, Vector2(400, 648), Vector2(880, 672))
+			Stage.rock(stage, Vector2(240, 544), Vector2(352, 568))
+			Stage.rock(stage, Vector2(928, 544), Vector2(1040, 568))
+			_stand([Vector2(310, 544), Vector2(970, 544), Vector2(420, 648), Vector2(860, 648)])
 			var crew := game.series.fighters
-			for id: int in 2:
-				var side := -1 if id == 0 else 1
-				crew[id] = Main.Fighter.new(id, id, Vector2(stage.width * 0.5 + side * 330, stage.floor_y - 108), stage)
-				crew[id + 2] = Main.Fighter.new(id + 2, id, stage.floor_panel.pos + Vector2(side * 220, 0), stage)
 			_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
 			_press(KEY_D, true)
 			_ticks(9)
@@ -1783,7 +1816,7 @@ func _off_axis() -> void:
 			else:
 				_click(_screen(at))
 				var flick := InputEventMouseMotion.new()
-				flick.position = source.center() + Vector2.UP * 90
+				flick.position = _screen(source.center()) + Vector2.UP * 90
 				root.push_input(flick, true)
 			_ticks(60)
 			if source.ammo != 0 or (target.hp > 0) != miss or target.ko_by != (-1 if miss else source.id):
@@ -1799,10 +1832,9 @@ func _mouse_crossing() -> void:
 		_pad(11, JOY_BUTTON_A)
 		_play()
 		_ticks(68)
-		var stage := game.series.arena
-		var start := stage.floor_panel.pos if falling else Vector2(160, stage.floor_y)
-		var body := Main.Fighter.new(0, 0, start, stage)
-		game.series.fighters[0] = body
+		var stage := _room()
+		_stand([Stage.MIDDLE if falling else Vector2(160, Stage.FLOOR), Vector2(1060, Stage.FLOOR)])
+		var body := game.series.fighters[0]
 		if falling:
 			_key(KEY_S)
 		else:
@@ -1892,6 +1924,8 @@ func _opening_chord() -> void:
 func _countdown_focus() -> void:
 	game.next_seed = 108
 	_play()
+	_room()
+	_stand([Vector2(540, 648), Vector2(740, 648)])
 	_ticks(64)
 	_press(KEY_D, true)
 	_key(KEY_G)
@@ -1971,6 +2005,9 @@ func _opening_drop() -> void:
 	_pad(5, JOY_BUTTON_A)
 	_pad(7, JOY_BUTTON_A)
 	_play()
+	var line: Array[Vector2] = [Vector2(520, 648), Vector2(600, 648), Vector2(680, 648), Vector2(760, 648)]
+	_room()
+	_stand(line)
 	_press(KEY_S, true)
 	_ticks(64)
 	_pad(3, JOY_BUTTON_DPAD_DOWN)
@@ -1992,6 +2029,8 @@ func _opening_drop() -> void:
 	if game.series.map != 2:
 		_fail("Expected the grid to settle the first map")
 		return
+	_room()
+	_stand(line)
 	_ticks(44)
 	_axis(3, JOY_AXIS_LEFT_Y, 0.9)
 	_pad(5, JOY_BUTTON_DPAD_DOWN)
@@ -2010,7 +2049,7 @@ func _check_opening_drops() -> void:
 	var bout := game.series
 	for id: int in [1, 2]:
 		var player := bout.fighters[id]
-		if player.ground or player.pos.y <= bout.arena.spawns[id].y:
+		if player.ground or player.pos.y <= Stage.FLOOR:
 			_fail("Map %d: P%d must drop below the starting roof on the first playable tick" % [bout.map, id + 1])
 	if not bout.fighters[0].ground or not bout.fighters[3].ground:
 		_fail("Map %d: P1 and P4 must stay on the roof without a fresh Drop from the current pilot" % bout.map)
@@ -2023,6 +2062,9 @@ func _analog_drop() -> void:
 		_pad(id, JOY_BUTTON_X)
 	_play()
 	_ticks(68)
+	var arena := _room()
+	arena.platforms.append(Arena.Platform.new(640, 408, 300, Arena.Kind.ROOF))
+	_stand([Vector2(520, 408), Vector2(600, 408), Vector2(680, 408), Vector2(760, 408)])
 	var crew := game.series.fighters
 	for id: int in 4:
 		var x := -0.71 if id % 2 else 0.71
@@ -2059,8 +2101,8 @@ func _analog_drop() -> void:
 		_ticks(1)
 		if crew[2].ground:
 			break
-	if not crew[2].ground or crew[2].ground == game.series.arena.floor_panel:
-		_fail("Expected a second raised landing for the analog rearm check")
+	if crew[2].ground != arena.platforms[0]:
+		_fail("Expected a second roof to land on for the analog rearm check")
 		return
 	for y: float in [0.64, 0.68, 0.52, 0.8]:
 		_axis(2, JOY_AXIS_LEFT_Y, y)
@@ -2093,6 +2135,8 @@ func _analog_drop() -> void:
 	_pad(5, JOY_BUTTON_A)
 	_play()
 	_ticks(68)
+	_room()
+	_stand([Vector2(540, Stage.FLOOR), Vector2(740, Stage.FLOOR)])
 	_key(KEY_S)
 	_pad(5, JOY_BUTTON_DPAD_DOWN)
 	_ticks(1)
@@ -2108,6 +2152,8 @@ func _claim_direction() -> void:
 		_pad(7, JOY_BUTTON_A)
 		_play()
 		_ticks(68)
+		_room()
+		_stand([Vector2(540, 648), Vector2(740, 648)])
 		_key(KEY_ESCAPE)
 		_ticks(24)
 		_pad(7, JOY_BUTTON_B)
@@ -2253,7 +2299,7 @@ func _cpu_return() -> void:
 	_pad_press(7, JOY_BUTTON_DPAD_RIGHT, false)
 
 
-func _cpu_rail_exit() -> void:
+func _cpu_wall_exit() -> void:
 	_fresh_game()
 	game.rules.shield = false
 	game.rules.forms = 0
@@ -2264,15 +2310,18 @@ func _cpu_rail_exit() -> void:
 	_play()
 	_ticks(68)
 	var bout := game.series
+	var arena := _room()
+	Stage.rock(arena, Vector2(208, 560), Vector2(224, 648))
+	arena.caches.assign([Arena.Cache.new(Vector2(100, 648)), Arena.Cache.new(Vector2(1180, 648))])
+	_stand([Vector2(230, 648), Vector2(740, 648)])
 	var bot := bout.fighters[0]
-	bot.pos = bout.arena.rails[0] + Vector2.LEFT * bout.arena.RAIL_REACH
 	bot.ammo = 0
 	bout.fighters[1].ammo = 0
 	for tick: int in 270:
 		_ticks(1)
 		if bot.ammo:
 			return
-	_fail("An empty CPU outside the kick rail should escape to an ammo crate with no special")
+	_fail("An empty CPU between a wall and a shaft should get out to an ammo crate with no special")
 
 
 func _cpu_refill_seam() -> void:
@@ -2283,13 +2332,12 @@ func _cpu_refill_seam() -> void:
 	_play()
 	_ticks(68)
 	var bout := game.series
-	bout.arena.caches[1].cooldown = 5
-	bout.arena.pickups[0].take()
+	var arena := _room()
+	arena.caches.assign([Arena.Cache.new(Vector2(100, 648)), Arena.Cache.new(Vector2(1180, 648))])
+	arena.caches[1].cooldown = 5
+	_stand([Vector2(1264, 648), Stage.MIDDLE])
 	var bot := bout.fighters[0]
-	bot.pos = Vector2(bout.arena.width - 16, bout.arena.floor_y)
-	bout.fighters[1].pos = bout.arena.floor_panel.pos
 	for body in bout.fighters:
-		body.ground = null
 		body.ammo = 0
 	for tick: int in 90:
 		_ticks(1)
@@ -2304,48 +2352,20 @@ func _cpu_transfer() -> void:
 	game.rules.shield = false
 	game.rules.forms = 0
 	game.rules.worlds = 0
-	game.rules.spikes = false
-	game.rules.pods = false
 	_key(KEY_C)
 	_key(KEY_F)
 	_play()
 	_ticks(68)
-	var bout := game.series
-	var stage := bout.arena
+	var stage := _room()
+	stage.doors.assign([Vector2(560, 648), Vector2(1120, 648)])
+	stage.caches.assign([Arena.Cache.new(Stage.MIDDLE), Arena.Cache.new(Vector2(1200, 648))])
 	stage.caches[0].cooldown = 5
-	var pilot := Main.Fighter.new(0, 0, stage.doors[0], stage)
-	bout.fighters[0] = pilot
+	_stand([stage.doors[0], Vector2(60, 648)])
+	var pilot := game.series.fighters[0]
 	pilot.ammo = 0
 	_ticks(69)
 	if pilot.transfers != 1 or not pilot.ammo:
 		_fail("Dry CPU at a door should take the short route to a stocked opposite crate")
-
-
-func _cpu_launch() -> void:
-	_fresh_game()
-	game.next_seed = 12
-	game.rules.shield = false
-	game.rules.forms = 0
-	game.rules.worlds = 0
-	game.rules.doors = false
-	game.rules.spikes = false
-	_key(KEY_C)
-	_key(KEY_F)
-	_play()
-	_ticks(68)
-	var bout := game.series
-	var stage := bout.arena
-	var pilot := Main.Fighter.new(0, 0, stage.pods[0] - Vector2(74, 0), stage)
-	bout.fighters[0] = pilot
-	pilot.ammo = 0
-	var called := []
-	bout.event.connect(func(kind: StringName, id: int, _b: int, _p: Vector2, _data: int) -> void:
-		if kind == &"launch" and id == 0:
-			called.append(id)
-	)
-	_ticks(60)
-	if called != [0]:
-		_fail("A CPU on the outer apron should use a launch pad to get up to the ammo route")
 
 
 func _cpu_objectives() -> void:
@@ -2384,65 +2404,71 @@ func _cpu_floor_gate() -> void:
 		_key(KEY_C)
 		_key(KEY_F)
 		_play()
-		var bout := game.series
-		var stage := bout.arena
-		stage.set_world(world)
 		_ticks(68)
-		for gate: int in 3:
-			bout.fighters[0] = Main.Fighter.new(0, 0, bout.job.stop.pos, stage)
-			_ticks(1)
-		bout.fighters[0] = Main.Fighter.new(0, 0, stage.circuit[0].pos, stage)
-		bout.fighters[1] = Main.Fighter.new(1, 1, stage.circuit[2].pos, stage)
-		_ticks(180)
-		if bout.scores[0] < 4:
-			_fail("The CPU must drop to the floor gate instead of jumping for an unreachable wrap")
+		var bout := game.series
+		var stage := _room()
+		var ledge := Arena.Platform.new(640, 408, 300, Arena.Kind.ROOF)
+		stage.circuit.assign([stage.platforms[0], ledge])
+		stage.platforms.append(ledge)
+		stage.set_world(world)
+		bout.job = Series.Objective.new(stage, Series.Mode.RUN)
+		_stand([ledge.pos, Vector2(60, 648)])
+		# Going round by the edge takes longer than this.
+		_ticks(60)
+		if bout.scores[0] < 1:
+			_fail("The CPU must drop through its roof to the gate below instead of jumping for an unreachable wrap")
 
 
 func _cpu_loose_pay() -> void:
 	for spot: String in ["above", "door", "inverted", "high", "under block", "over block", "climb block", "across gap"]:
 		_fresh_game()
-		game.next_seed = {"above": 104848, "high": 104837, "across gap": 20}.get(spot, 108)
+		game.next_seed = 108
 		_key(KEY_C)
 		_key(KEY_F)
-		if spot == "high":
-			_pad(4, JOY_BUTTON_A)
-			_pad(5, JOY_BUTTON_A)
 		for tab: int in Series.Mode.PAY:
 			_key(KEY_TAB)
 		_play()
 		_ticks(68)
 		var bout := game.series
-		var stage := bout.arena
-		var foot := stage.caches[0].pos
+		var stage := _room()
+		var foot := Stage.MIDDLE
 		match spot:
 			"across gap":
-				# The check is on a block just 16 px above the adjacent roof.
-				foot = Vector2(615, 880)
-				bout.job.cash = stage.blocks[0].pos - Vector2(0, Main.Fighter.HALF_HEIGHT)
+				# The cash is on a step 16 px above the walkway across the shaft.
+				foot = Vector2(700, 648)
+				Stage.rock(stage, Vector2(1040, 632), Vector2(1104, 648))
+				bout.job.cash = Vector2(1072, 632 - Main.Fighter.HALF_HEIGHT)
 			"climb block":
-				var wall := stage.blocks[0]
-				foot = Vector2(wall.pos.x, 1116)
-				bout.job.cash = wall.pos - Vector2(0, 24)
-			"under block", "over block":
-				var wall := stage.blocks[0]
-				if spot == "over block":
-					stage.set_world(Main.Rules.World.FLIP)
-				foot = wall.pos
-				bout.job.cash = Vector2(foot.x, wall.surface(-stage.down) + 24 * stage.down)
+				Stage.rock(stage, Vector2(560, 480), Vector2(720, 552))
+				bout.job.cash = Vector2(640, 480 - 24)
+			"under block":
+				Stage.rock(stage, Vector2(560, 368), Vector2(720, 440))
+				foot = Vector2(640, 368)
+				bout.job.cash = Vector2(640, 440 + 24)
+			"over block":
+				Stage.rock(stage, Vector2(560, 368), Vector2(720, 440))
+				stage.platforms.append(Arena.Platform.new(640, 152, 300, Arena.Kind.ROOF))
+				stage.set_world(Main.Rules.World.FLIP)
+				foot = Vector2(640, 440)
+				bout.job.cash = Vector2(640, 368 - 24)
 			"high":
 				stage.set_world(Main.Rules.World.HEAVY)
-				foot = stage.spawns[2]
-				bout.job.cash = Vector2(168, 165)
+				stage.platforms.append(Arena.Platform.new(800, 504, 120, Arena.Kind.ROOF))
+				bout.job.cash = Vector2(640, 330)
 			"door":
+				stage.platforms.append(Arena.Platform.new(640, 408, 160, Arena.Kind.ROOF))
+				stage.doors.assign([Vector2(640, 408), Vector2(100, 648)])
 				foot = stage.doors[0]
 				bout.job.cash = foot + Vector2(0, 29)
 			"inverted":
+				stage.platforms.append(Arena.Platform.new(640, 408, 160, Arena.Kind.ROOF))
 				stage.set_world(Main.Rules.World.FLIP)
-				bout.job.cash = stage.face(foot) + Vector2(0, 60)
+				foot = stage.face(Vector2(640, 408))
+				bout.job.cash = foot + Vector2(0, 60)
 			"above":
 				bout.job.cash = foot - Vector2(0, 60)
-		var pilot := Main.Fighter.new(0, 0, foot, stage)
-		bout.fighters[0] = pilot
+		_stand([foot, Vector2(60, 648)])
+		var pilot := bout.fighters[0]
 		for frame: int in 180:
 			_ticks(1)
 			if bout.job.carrier:

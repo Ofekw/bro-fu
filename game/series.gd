@@ -51,7 +51,6 @@ var round_winner := -1
 var winner := -1
 var edge := 0.0
 var _next_surge := SHRINK
-var _district_repeated := false
 var _spiked := 0
 var _framing: Framing
 
@@ -92,19 +91,11 @@ func nearest_rival(actor: Fighter) -> Fighter:
 
 func _open_map() -> void:
 	var key := posmod(initial_seed + (map - 1) * 104729, 1000000)
-	var candidate := Arena.new(key, players.size(), rules)
-	if _district_repeated and candidate.route == arena.route:
-		# Step inward by a full deck to keep the opener. Across all six-digit
-		# seeds, the longest run of one district at this stride is 13.
-		var stride := Powers.COUNT if key < 500000 else -Powers.COUNT
-		for attempt: int in 16:
-			key += stride
-			candidate = Arena.new(key, players.size(), rules)
-			if candidate.route != arena.route:
-				break
-	_district_repeated = arena != null and candidate.route == arena.route
-	arena = candidate
-	_framing = Framing.new() if rules.wide and rules.dynamic_camera else null
+	# Never the same kind of canyon twice running. Step by a full deck to keep the opening suit.
+	var stride := Powers.COUNT if key < 500000 else -Powers.COUNT
+	while arena and Arena.shape_for(key) == arena.shape:
+		key += stride
+	arena = Arena.new(key, players.size(), rules)
 	arena.shattered.connect(_glass)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
@@ -158,6 +149,7 @@ func step(dt: float) -> void:
 			advance_result()
 		return
 	if phase == Phase.READY:
+		_scout()
 		for body: Fighter in fighters:
 			if body.tracks_aim(controls.seats[body.id]):
 				_aim(body, body.center())
@@ -234,6 +226,18 @@ func step(dt: float) -> void:
 	_check_survivors()
 
 
+# CPUs work out their first move while everybody waits for the start.
+func _scout() -> void:
+	var cpus := fighters.filter(func(body: Fighter) -> bool: return controls.seats[body.id].source == Controls.CPU)
+	if not cpus:
+		return
+	var paths := arena.paths()
+	for body: Fighter in cpus:
+		var goal := job.target - Vector2(0, Fighter.HALF_HEIGHT * arena.down) if job else nearest_rival(body).center()
+		paths.ask(paths.node_at(body.center()), paths.node_at(goal), true)
+	paths.work()
+
+
 func _returns(dt: float) -> void:
 	for i: int in fighters.size():
 		var out := fighters[i]
@@ -267,7 +271,7 @@ func _return_spot(out: Fighter) -> Fighter:
 	# (including this tick's earlier returns) have crowded out every start.
 	for group: Array in [arena.spawns, arena.reserve_spawns]:
 		for spawn: Vector2 in group:
-			var pilot := Fighter.new(out.id, out.side, spawn, arena)
+			var pilot := Fighter.new(out.id, out.side, arena.entry(spawn), arena)
 			if job and job.covers(pilot):
 				continue
 			var clearance := INF
@@ -374,7 +378,7 @@ func _resolve_pulses(dt: float) -> void:
 			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)
 		if pulse.crater.is_finite():
 			var radius := pulse.crater_radius()
-			if arena.ground.dig(pulse.crater, radius):
+			if arena.dig(pulse.crater, radius):
 				event.emit(&"dig", owner.id, -1, arena.wrap_point(pulse.crater), roundi(radius))
 			pulse.crater = Vector2.INF
 	for i: int in range(pulses.size() - 1, -1, -1):
@@ -414,7 +418,7 @@ func _spikes(dt: float) -> void:
 		if not body.hp or body.dash > 0 or (_spiked & (1 << body.id)):
 			continue
 		for point: Vector2 in arena.spikes:
-			var gap := arena.face(point) - body.pos
+			var gap := arena.delta(body.pos, arena.mount(point))
 			if absf(gap.x) > 32 or gap.y * body.down < -3 or gap.y * body.down > 18:
 				continue
 			var hit := body.strike(0, Vector2.UP * body.down)
@@ -432,6 +436,7 @@ func _standoff(dt: float) -> void:
 	if elapsed - dt < SHRINK:
 		arena.pull_in()
 	edge = (arena.width * 0.5 + 10) * clampf((elapsed - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
+	arena.close_in(edge)
 	if elapsed >= _next_surge:
 		_next_surge += SURGE_PERIOD
 		for body: Fighter in fighters:

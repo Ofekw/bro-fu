@@ -35,9 +35,8 @@ func _run() -> void:
 	await _inverted_tags()
 	for wide: bool in [false, true]:
 		await _dropped_gold(wide)
-	await _flip_forecast()
 	await _forecast_cover()
-	await _post_trade()
+	await _wall_trade()
 	await _seam_contact()
 	_title_buttons()
 	_shot_rows()
@@ -103,13 +102,13 @@ func _inverted_tags() -> void:
 		_pad(id, JOY_BUTTON_A)
 	_play()
 	_ticks(69)
-	var arena := game.series.arena
+	var arena := _room()
 	arena.set_world(Main.Rules.World.FLIP)
 	var mint := game.series.fighters[0]
 	var pink := game.series.fighters[1]
 	for pilot in [mint, pink]:
 		pilot.align_gravity()
-		pilot.ground = arena.floor_panel
+		pilot.ground = arena.platforms[0]
 		pilot.pos = Vector2(arena.width / 2, pilot.ground.surface(arena.down))
 		pilot.aim = Vector2.RIGHT
 	pink.pos.x += 1
@@ -167,39 +166,6 @@ func _dropped_gold(wide: bool) -> void:
 			_fail("A cache hid the gold at %s (Wide: %s)" % [point, wide])
 
 
-func _flip_forecast() -> void:
-	_fresh_game()
-	game.rules.wide = false
-	game.next_seed = 0
-	for id: int in 2:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(69)
-	var stage := game.series.arena
-	var source := game.series.fighters[0]
-	var post := stage.rails[0]
-	# Flip expires before shots advance on its final tick. One tick later is too late.
-	for power: int in [4, 8]:
-		source.power = power
-		var crossing := 7 if power == 4 else 5
-		for height: int in [64, -64]:
-			var far_side := Rect2i(int(post.x) + 12, int(post.y) + height - 16, 240, 32)
-			for expiry: int in [crossing, crossing + 1]:
-				stage.set_world(Main.Rules.World.FLIP)
-				stage.world_left = expiry / 60.0
-				var shot := Series.Cast.Pulse.new(source, post + Vector2(-56, height), Vector2.RIGHT)
-				stage.advance(1.0 / 60)
-				shot.advance(1.0 / 60, stage)
-				var shown := await _forecast_visible(shot, far_side)
-				for tick: int in 10:
-					if shot.blocked or shot.pos.x > post.x + Series.Arena.RAIL_REACH:
-						break
-					stage.advance(1.0 / 60)
-					shot.advance(1.0 / 60, stage)
-				if shown == shot.blocked:
-					_fail("Forecast disagreed with post crossing: power %d, height %d, expiry %d" % [power, height, expiry])
-
-
 func _forecast_cover() -> void:
 	_fresh_game()
 	game.rules.wide = false
@@ -209,12 +175,12 @@ func _forecast_cover() -> void:
 	_play()
 	_ticks(69)
 	var bout := game.series
-	var stage := bout.arena
-	stage.rails.clear()
+	var stage: Arena = Stage.clear(bout.arena)
+	game.field.tick(0)
 	# Across the seam, only the edge of the five-pixel core clips the roof.
 	var far_side := Rect2i(26, 270, 294, 180)
 	for kind: Series.Arena.Kind in [Series.Arena.Kind.ROOF, Series.Arena.Kind.GLASS]:
-		stage.platforms.assign([Series.Arena.Platform.new(10, 364, 20, kind)])
+		stage.platforms.assign([Series.Arena.Platform.new(48, 364, 96, kind)])
 		for power: int in [4, 8]:
 			var source := bout.fighters[0]
 			source.power = power
@@ -237,7 +203,7 @@ func _forecast_visible(shot: Series.Cast.Pulse, far_side: Rect2i) -> bool:
 	return visible
 
 
-func _post_trade() -> void:
+func _wall_trade() -> void:
 	for trade: bool in [false, true]:
 		_fresh_game()
 		game.rules.wide = false
@@ -248,10 +214,11 @@ func _post_trade() -> void:
 		_play()
 		_ticks(69)
 		var bout := game.series
-		var post := bout.arena.rails[1]
-		# P1 dies either way. Only the nearer rival takes P1's shot before the post.
-		bout.fighters[0].pos = post - Vector2(25, 0)
-		bout.fighters[1].pos = post - Vector2(15 if trade else 60, 0)
+		var wall := Vector2(640, 408)
+		Stage.rock(Stage.clear(bout.arena), wall - Vector2(0, 80), wall + Vector2(16, 0))
+		# P1 dies either way. Only the nearer rival takes P1's shot before the wall.
+		bout.fighters[0].pos = wall - Vector2(17, 0)
+		bout.fighters[1].pos = wall - Vector2(7 if trade else 52, 0)
 		for id: int in 2:
 			bout.fighters[id].ground = null
 			bout.fighters[id].power = 0
@@ -262,7 +229,7 @@ func _post_trade() -> void:
 		_ticks(4)
 		await RenderingServer.frame_post_draw
 		var image := root.get_texture().get_image()
-		var cuff := Vector2i(post) - Vector2i(38, 8)
+		var cuff := Vector2i(wall) - Vector2i(30, 8)
 		var visible := image.get_pixelv(cuff) == game.field.PAINT[0]
 		if bout.fighters[0].hp or bool(bout.fighters[1].hp) == trade or visible != trade:
 			_fail("Show P1's cuff for a resolved trade, not cover alone (trade: %s)" % trade)
@@ -278,6 +245,7 @@ func _seam_contact() -> void:
 	_play()
 	_ticks(69)
 	var bout := game.series
+	Stage.clear(bout.arena)
 	var target := bout.fighters[1]
 	target.ground = null
 	target.pos = Vector2(2, 346)
@@ -324,6 +292,7 @@ func _shot_rows() -> void:
 	_play()
 	_ticks(69)
 	var bout := game.series
+	Stage.clear(bout.arena)
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
 	var screen := Rect2(0, 0, 1280, 720)
