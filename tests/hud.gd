@@ -655,6 +655,7 @@ func _announcer(seats: int) -> void:
 			for body: Main.Fighter in game.series.fighters:
 				body.pos = under * Vector2(200 + 150 * body.id, 400)
 				body.velocity = Vector2.ZERO
+				body.ground = null # Or whatever they stood on last takes them back.
 			climber.pos.y = (under * Vector2(0, 60 if behind else 400)).y
 			climber.pos.x = (under * Vector2(640, 0)).x
 			_ticks(1)
