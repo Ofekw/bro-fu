@@ -552,7 +552,9 @@ func _walled(stage: Arena, below: float) -> bool:
 	return stage.ground.hits(Rect2(_mouth + Vector2(8 if _bend > 0 else -11, top), Vector2(3, 20)))
 
 
-# Between decisions, keep steering for the same spot and ease off in time to stop on it.
+# Between decisions, keep steering for the same spot and ease off in time to stop on it. A step
+# has two pixels to spare on either side. Stop further off than that where the way goes down,
+# and a heel stays caught on the ledge.
 func _hold_course(body: Fighter, seat: Controls.Seat) -> void:
 	if _pad >= 0 and _jump_time <= 0 and body.ground and body.dash <= 0 and body.stage.delta(body.stage.pods[_pad], body.pos).length() < 20:
 		_ride = _pad
@@ -569,8 +571,8 @@ func _hold_course(body: Fighter, seat: Controls.Seat) -> void:
 		return
 	var speed := body.velocity.x
 	var away := body.stage.delta(body.center(), _leg).x - speed * absf(speed) / (12600.0 if body.ground else 7300.0)
-	seat.button(Controls.LEFT, away < -4)
-	seat.button(Controls.RIGHT, away > 4)
+	seat.button(Controls.LEFT, away < -1.5)
+	seat.button(Controls.RIGHT, away > 1.5)
 
 
 func _on_pad(body: Fighter, seat: Controls.Seat) -> bool:
