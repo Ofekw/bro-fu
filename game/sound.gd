@@ -44,17 +44,17 @@ const MIX := {
 	&"shot_empty": [&"tag", -7.0, 0.04],
 	&"tag": [&"tag", -14.0, 0.03],
 	# What its shots do on their way.
-	&"comeback": [&"burst", -8.0, 0.0],
-	&"burst": [&"burst", -6.0, 0.03],
-	&"bounce": [&"burst", -12.0, 0.05],
-	&"catch": [&"burst", -8.0, 0.04],
+	&"comeback": [&"burst", -9.0, 0.0],
+	&"burst": [&"burst", -7.0, 0.03],
+	&"bounce": [&"burst", -13.0, 0.05],
+	&"catch": [&"burst", -9.0, 0.04],
 	# And what they meet.
 	&"guard": [&"guard", -3.0, 0.04],
 	&"perfect": [&"guard", -2.0, 0.0],
 	&"break": [&"guard", -3.0, 0.03],
-	&"dodge": [&"guard", -12.0, 0.08],
-	&"knock": [&"rock", -9.0, 0.08],
-	&"dig": [&"rock", -7.0, 0.06],
+	&"dodge": [&"guard", -13.0, 0.08],
+	&"knock": [&"rock", -10.0, 0.08],
+	&"dig": [&"rock", -9.0, 0.06],
 	# An empty gun leaves people with their fists. An arm that's drawn back is the only warning there is, and
 	# a gun that's thrown lands on a head or in the dirt.
 	&"windup": [&"arm", -6.0, 0.02],
@@ -63,7 +63,7 @@ const MIX := {
 	&"clash": [&"fist", -5.0, 0.03],
 	&"throw": [&"fist", -11.0, 0.04],
 	&"clonk": [&"fist", -5.0, 0.04],
-	&"clatter": [&"rock", -12.0, 0.05],
+	&"clatter": [&"rock", -13.0, 0.05],
 	&"loot": [&"ammo", -11.0, 0.0],
 	# And their boots. The whistle warns whoever is underneath.
 	&"dive": [&"whistle", -9.0, 0.02],
@@ -80,19 +80,19 @@ const MIX := {
 	&"rescue": [&"head", -3.0, 0.0],
 	&"fizzle": [&"head", -7.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
-	&"jump": [&"move", -17.0, 0.04],
-	&"flip": [&"move", -17.0, 0.04],
-	&"kick": [&"move", -17.0, 0.04],
-	&"land": [&"move", -20.0, 0.06],
-	&"dash": [&"move", -13.0, 0.04],
-	&"launch": [&"pad", -8.0, 0.02],
-	&"warp": [&"pad", -8.0, 0.03],
-	&"return": [&"pad", -8.0, 0.04],
+	&"jump": [&"move", -18.0, 0.04],
+	&"flip": [&"move", -18.0, 0.04],
+	&"kick": [&"move", -18.0, 0.04],
+	&"land": [&"move", -21.0, 0.06],
+	&"dash": [&"move", -14.0, 0.04],
+	&"launch": [&"pad", -9.0, 0.02],
+	&"warp": [&"pad", -9.0, 0.03],
+	&"return": [&"pad", -9.0, 0.04],
 	# What can hurt them.
-	&"crack": [&"hazard", -8.0, 0.03],
-	&"glass": [&"hazard", -8.0, 0.03],
-	&"teeth": [&"hazard", -7.0, 0.0],
-	&"spikes": [&"hazard", -7.0, 0.02],
+	&"crack": [&"hazard", -6.0, 0.03],
+	&"glass": [&"hazard", -6.0, 0.03],
+	&"teeth": [&"hazard", -5.0, 0.0],
+	&"spikes": [&"hazard", -5.0, 0.02],
 	&"warning": [&"hazard", -4.0, 0.0],
 	# A point, named after Rules.Mode, then the gold and wherever the job has moved to.
 	&"point": [&"job", -8.0, 0.0],
@@ -127,8 +127,9 @@ const PRESSES := {
 	Controls.Cue.NEED_DEVICE: &"menu_no", Controls.Cue.OCCUPIED: &"menu_no",
 }
 const PARTS := [Debris.Kind.ARM, Debris.Kind.BOOT, Debris.Kind.HELMET]
-# A placed voice is half as loud on each side as one in the middle of the mix.
-const PLACED_DB := 6.0
+# A placed voice is half as loud on each side as one in the middle of the mix. This makes up for most of that: the
+# rest keeps the busiest fights from clipping.
+const PLACED_DB := 5.2
 # The rewind takes this long, and stops as the world goes back.
 const REWIND := 0.5
 # The canyon turning back is the same turn a little lower.
@@ -146,6 +147,9 @@ const SHIELD_WAIT := 0.3
 const CONTESTED := 90.0
 const CALL_WAIT := 0.28
 const CALL_DB := 4.0
+# What people do all the time steps back this far when someone dies, so a busy fight can't hide it.
+const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move"]
+const STEP_BACK_DB := 6.0
 # How long after the blow whatever did it gets the last word.
 const LAST_WORD := 0.14
 # A head comes off just after the blow, and then the last word waits for it.
@@ -433,7 +437,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"dig":
 			# The same shot has just knocked on the rock it's about to go through.
 			_drop("knock")
-			_soon(&"dig", at, 2 * log(value / 28.0) / log(2), clampf(28.0 / value, 0.55, 1.1))
+			_soon(&"dig", at, log(value / 28.0) / log(2), clampf(28.0 / value, 0.55, 1.1))
 
 		&"hit": _soon(&"break", at)
 		&"ko":
@@ -636,8 +640,12 @@ func _reload(body: Fighter, at: Vector2, shots: int) -> void:
 		_soon(&"ammo_full", at, 0.0, 1.0, shots * SHELL_GAP)
 
 
-# Everyone who dies on the same tick shares one blow, and each bursts where they stood.
+# Everyone who dies on the same tick shares one blow, and each bursts where they stood. `play` sets a voice's
+# level afresh, so what steps back here stays back only until its voice is used again.
 func _kill() -> void:
+	for group: StringName in EVERYDAY:
+		for voice: AudioStreamPlayer2D in _groups[group]:
+			voice.volume_db -= STEP_BACK_DB
 	var crowd := log(_kills.size()) / log(2)
 	play(&"ko_blow", CENTRE, crowd)
 	for at: Vector2 in _kills:

@@ -85,16 +85,23 @@ func _clips() -> void:
 	sound.free()
 
 
-# Four identical impacts on a tick are one sound, or they'd pile up and clip.
+# Four identical impacts on a tick are one sound, or they'd pile up and clip. They make room if someone dies.
 func _crowds() -> void:
-	var sound := _sound()
-	for i: int in 4:
-		sound.event(&"absorb", i, 0, Vector2(300 + 200 * i, 400), 0)
-	sound.tick(STEP, null)
-	var busy: Array = sound.get(&"_groups")[&"guard"].filter(func(voice: AudioStreamPlayer2D) -> bool: return voice.playing)
-	if busy.size() != 1 or not is_equal_approx(busy[0].position.x, 600):
-		_fail("Four blocks at once must share one voice in the middle of them, not %d" % busy.size())
-	sound.free()
+	var levels: Array[float] = []
+	for dead: bool in [false, true]:
+		var sound := _sound()
+		for i: int in 4:
+			sound.event(&"absorb", i, 0, Vector2(300 + 200 * i, 400), 0)
+		if dead:
+			sound.event(&"ko", 0, 1, Vector2(640, 400), 0)
+		sound.tick(STEP, null)
+		var busy: Array = sound.get(&"_groups")[&"guard"].filter(func(voice: AudioStreamPlayer2D) -> bool: return voice.playing)
+		if busy.size() != 1 or not is_equal_approx(busy[0].position.x, 600):
+			_fail("Four blocks at once must share one voice in the middle of them, not %d" % busy.size())
+		levels.append(busy[0].volume_db)
+		sound.free()
+	if not is_equal_approx(levels[0] - levels[1], Sound.STEP_BACK_DB):
+		_fail("Blocks at %s dB don't step back for a kill, they're at %s" % levels)
 
 
 # Every press in a menu and every side that sits down has something to play. A missing clip is a script error.
