@@ -180,12 +180,9 @@ func _line_up(dt := 0.0) -> void:
 		gore.line_up(camera.position)
 
 
-func _event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
-	match kind:
-		&"map":
-			_dress()
-		&"dig" when solid:
-			world.dig(at, value)
+func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
+	if kind == &"map":
+		_dress()
 
 
 # Paints and arranges everything for the map.

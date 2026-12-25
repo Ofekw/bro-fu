@@ -27,9 +27,11 @@ static func clear(arena: Arena) -> Arena:
 	arena.pickups.clear()
 	for field: StringName in [&"platforms", &"circuit", &"caches", &"pods", &"throws", &"landings", &"doors", &"spikes"]:
 		arena.set(field, arena.get(field).slice(0, 0))
-	# The map it was stands in for the far side, so no prize in here ever starts one growing.
+	# The map it was stands in for every other side, so no prize in here ever starts one growing.
 	arena.far = arena._near
-	arena._survey = null
+	for effect: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.SWING, Arena.Rules.World.ROLL]:
+		arena._sides[effect] = arena._near
+	arena._surveys.clear()
 	return arena
 
 

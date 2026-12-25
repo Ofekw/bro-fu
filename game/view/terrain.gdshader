@@ -5,11 +5,12 @@ render_mode unshaded;
 // walls are real geometry.
 //
 // UV.y is the height in the rock's layers, in pixels from the top of the map, and a corner's
-// colour covers those layers by as much as its alpha. UV.x says what the face is. From 0 up it's
+// colour covers those layers by as much as its alpha. The sheets are the same for every map, so
+// theirs is always that of a level one. UV.x says what the face is. From 0 up it's
 // an edge or a wall, the whole part one of the tone rows and the fraction half of how much it
 // glows. Below 0 it's the front sheet, with -1 for the first tone row. At -20 it's the sheet at
 // the back of the caves, and from -31 down it's the end of the rock, tone rows again, which shows
-// while the map turns.
+// while the map turns. UV2 is the middle of a ledge, and 0 for everything that isn't one.
 
 #include "res://game/view/light.gdshaderinc"
 
@@ -30,18 +31,34 @@ uniform vec4 shade;
 uniform vec4 vein; // where bedrock starts; it glows as far as its alpha passes 1
 uniform vec3 hub; // where the whole side stands, which is nowhere until it turns
 uniform vec4 ends = vec4(-1000000.0, 1000000.0, -1000000.0, 1000000.0); // where the edges stop to either side, then the front and all behind it, in map pixels
+uniform vec4 bounds = vec4(-1000000.0, 1000000.0, 0.0, 0.0); // the first and last row that show, then the stretch in the middle that's left out
+uniform vec3 fold = vec3(0.0, 0.0, 1.0); // ledges between these two are this much of their size
+uniform vec2 upright; // how layers that stand on end change across the map, and what they start from: 0 if they lie flat
 
 varying vec3 spot; // in map pixels, and how far behind the fight
+varying float high; // in the layers, but for what changes across the map
+varying flat float across;
+varying flat vec2 above; // how far to look for the edge over a spot
 varying flat vec3 kind; // tone row, glow, and 0 for edges, 1 for the front, 2 for the back and 3 for the end
 varying flat vec4 ray; // how far light travels across the map to get this deep, and a step off the wall
 varying flat vec3 gain;
 varying flat vec3 lift;
 
+// How far the layers sag, which goes round with the map.
+float sag(float share) {
+	return abs(fract(share * 3.0) * 2.0 - 1.0) * 4.0 + abs(fract(share * 8.0 + 0.3) * 2.0 - 1.0) * 2.0;
+}
+
 void vertex() {
 	// A side that's turning loses its depth towards its edge, but the light on it stays the same.
 	mat3 turn = mat3(normalize(MODEL_MATRIX[0].xyz), normalize(MODEL_MATRIX[1].xyz), normalize(MODEL_MATRIX[2].xyz));
 	// However often the map repeats, count on from where its first copy starts.
-	spot = vec3((VERTEX.x + dot(MODEL_MATRIX[3].xyz - hub, turn[0])) * PIXELS, -VERTEX.y * PIXELS, -VERTEX.z);
+	float lap = dot(MODEL_MATRIX[3].xyz - hub, turn[0]);
+	float middle = (UV2.x + lap) * PIXELS;
+	if (UV2.y < 0.0 && middle > fold.x && middle < fold.y) {
+		VERTEX = mix(vec3(UV2, 0.0), VERTEX, fold.z);
+	}
+	spot = vec3((VERTEX.x + lap) * PIXELS, -VERTEX.y * PIXELS, -VERTEX.z);
 	kind = vec3(floor(UV.x + 0.001), fract(UV.x + 0.001) * 2.0, 0.0);
 	if (UV.x < -30.0) {
 		kind = vec3(-31.0 - UV.x, 0.0, 3.0);
@@ -50,6 +67,16 @@ void vertex() {
 	} else if (UV.x < 0.0) {
 		kind = vec3(-1.0 - UV.x, 0.0, 1.0);
 	}
+	high = UV.y;
+	across = 0.0;
+	if (upright.x != 0.0 && kind.z > 0.5 && kind.z < 2.5) {
+		// What's down from the middle of a canyon on its side was left or right of it.
+		vec2 at = spot.xy - origin;
+		high += upright.y - at.y + sag(0.5 + upright.x * (extent.y * 0.5 - at.y) / extent.x) - sag(at.x / extent.x);
+		across = upright.x;
+	}
+	vec3 up = transpose(turn) * vec3(0.0, down, 0.0);
+	above = vec2(up.x, -up.y) * SHADE;
 	// Whatever people stand on is lit, so the light comes from below when they fall upwards.
 	vec3 sun = transpose(turn) * look_key;
 	ray.xy = vec2(sun.x, -sun.y * down) / max(sun.z, 0.2) * PIXELS;
@@ -64,7 +91,7 @@ void vertex() {
 void fragment() {
 	vec2 at = (spot.xy - origin) / extent;
 	vec3 cell = textureLod(cells, at, 0.0).rgb;
-	float level = UV.y;
+	float level = high + across * mod(spot.x - origin.x, extent.x);
 	float soft = max(fwidth(level), 0.001);
 	// What the rock is made of here: 1 is dirt, 2 is hard and 3 is bedrock.
 	float grade = 3.0 * cell.g / max(cell.r, 0.001);
@@ -73,7 +100,7 @@ void fragment() {
 	bool end = kind.z > 2.5;
 	// At a corner of the block the edges of both sides stand out from their fronts and meet.
 	vec2 stops = mix(ends.xy, ends.zw, clamp(spot.z / FRONT, 0.0, 1.0));
-	if (spot.x < stops.x || spot.x > stops.y) {
+	if (spot.x < stops.x || spot.x > stops.y || spot.y < bounds.x || spot.y > bounds.y || (spot.x > bounds.z && spot.x < bounds.w)) {
 		discard;
 	}
 	if (end) {
@@ -97,7 +124,7 @@ void fragment() {
 		float edge = smoothstep(2.0, 1.0, border);
 		base = mix(mix(base, COLOR.rgb, bed), vein.rgb, edge);
 		glow = mix(glow * (1.0 - bed), clamp(vein.a - 1.0, 0.0, 1.0), edge);
-		cover = 1.0 - textureLod(cells, at - vec2(0.0, SHADE * down / extent.y), 0.0).r;
+		cover = 1.0 - textureLod(cells, at + above / extent, 0.0).r;
 	} else {
 		// Rock between here and the light throws its shadow on whatever lies behind the front.
 		for (int i = 0; i < 5; i++) {

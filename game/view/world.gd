@@ -1,7 +1,8 @@
 extends Node3D
 ## The rock people fight on and everything fixed to it, from both sides. Only the side in play
-## shows until a turn brings the other one round. They are neighbouring faces of one big block,
-## which spins a quarter of the way about its middle.
+## shows until a turn brings the other one round. In a Swing they are neighbouring faces of one big
+## block, which spins a quarter of the way about its middle. In a Roll they lie flat across each
+## other and tip over together.
 
 const Arena = preload("res://game/arena.gd")
 const Block = preload("res://game/view/block.gd")
@@ -17,6 +18,8 @@ const PAST := 0.022
 const SETTLE := 0.14
 # By this share of the turn it stands still, near enough, and can sink.
 const DONE := 0.78
+# How much of the way over it takes to fold a side's ledges and props away, or to bring them out.
+const FOLD := 0.3
 
 ## How much of the hush behind the fighters to show. It lies over anything deep in the scene, and
 ## the far ends of the block are while that turns.
@@ -53,13 +56,8 @@ func dress(night: bool) -> void:
 	_props.dress(night)
 
 
-## A blast dug a round hole in the side in play. Call it before the tick that shows it.
-func dig(at: Vector2, radius: float) -> void:
-	_follow()
-	_near.dig(at, radius)
 
-
-## The colour of the rock's layers at this height.
+## The colour of the rock's layers at this point.
 func color_at(point: Vector2) -> Color:
 	return _near.color_at(point)
 
@@ -91,10 +89,11 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 			if _far.tick(seen, Terrain.BUSY if _turn else 1):
 				_block.make_next()
 		_raise(flat, dt, left / UNIT)
+		var tips := _tips() and not flat.still
 		if _near.visible:
-			_props.furnish(_arena, _near.transform, _near.ends)
+			_props.furnish(_arena, _near.transform, _near.ends, _square() if tips else Vector2.ZERO, _grown(true) if tips else 1.0)
 		if _far.visible:
-			_props.furnish(_arena.far, _far.transform, _far.ends)
+			_props.furnish(_arena.far, _far.transform, _far.ends, _square() if tips else Vector2.ZERO, _grown(false) if tips else 1.0)
 	_props.finish()
 
 
@@ -120,30 +119,62 @@ func _rest() -> void:
 	_far.visible = false
 
 
-# The block comes up behind the fight just before the map turns, goes round with it and sinks again.
+# Whether the canyon is tipping over right now.
+func _tips() -> bool:
+	return _turn != null and _turn.kind == Rules.World.ROLL
+
+
+# The block comes up behind the fight just before a Swing, goes round with it and sinks again.
 func _raise(flat: Overlay, dt: float, left: float) -> void:
 	var series := flat.series
-	var due := series.coming_in if Rules.turns(series.coming) else _arena.world_left if Rules.turns(_arena.world) else 0.0
+	var swing := Rules.World.SWING
+	var due := series.coming_in if series.coming == swing else _arena.world_left if _arena.world == swing else 0.0
 	var soon := series.phase == Series.Phase.PLAY and due > 0.0 and due <= Block.RISE
 	if _turn:
 		_way = _turn.way
 	elif soon:
 		_way = _arena.way
-	_block.tick(dt, not flat.still and (_turn.progress < DONE if _turn else soon))
+	_block.tick(dt, not flat.still and not _tips() and (_turn.progress < DONE if _turn else soon))
 	if _block.up > 0.0:
 		_block.stand(0, _far, left, _way)
 		_block.stand(1, _near, left, _way)
 
 
 func _swing(still: bool, seen: Rect2, eye: Vector3) -> void:
-	if _turn != _arena.turn:
-		_turn = _arena.turn
-		for at: Vector2 in _turn.holes:
-			_near.dig(at, Arena.WAY_OUT)
+	_turn = _arena.turn
 	if still:
 		_wipe(seen.position.x, seen.end.x)
+	elif _tips():
+		_tip()
 	else:
 		_pose(seen.position.x, seen.end.x, eye)
+
+
+# The canyon goes round in one piece, like a wheel. Its middle is the same rock on both sides, only
+# tidied up, so it changes hands halfway over, where it goes too fast to see.
+func _tip() -> void:
+	var pivot := _arena.nearest(_turn.pivot)
+	var left := pivot.x - _arena.width * 0.5
+	var share := _ease(_turn.progress)
+	var axis := Transform3D(Basis.IDENTITY, Vector3(pivot.x, -pivot.y, 0) / UNIT)
+	for side: Terrain in [_far, _near]:
+		var fresh := side == _near
+		var angle := _turn.way * PI * 0.5 * (float(fresh) - share)
+		side.visible = true
+		side.transform = axis * Transform3D(Basis(Vector3.BACK, angle), Vector3.ZERO) * axis.affine_inverse()
+		side.cut_loose(left, left + _arena.width, _square(), fresh == (share < 0.5), _grown(fresh))
+	hush = 1.0
+
+
+# The middle of the canyon, from left to right, where both sides have ledges and props of their own.
+func _square() -> Vector2:
+	var middle := _arena.nearest(_turn.pivot).x
+	return Vector2(middle - _arena.height * 0.5, middle + _arena.height * 0.5)
+
+
+# How much of their size those are by now: the old side's fold away before the new one's come out.
+func _grown(fresh: bool) -> float:
+	return smoothstep(0.5, 0.5 + (FOLD if fresh else -FOLD), _ease(_turn.progress))
 
 
 # The block is as deep as the map is wide. It slides back as it spins, so its nearest corner stays

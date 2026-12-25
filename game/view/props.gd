@@ -61,11 +61,14 @@ var _panes := _part(Models.pane(), 64, _glazing())
 var _flat: Overlay
 var _arena: Arena
 # The side of the map being furnished, which is the arena or an Arena.Slice: they go by the same
-# names. Then whether it's the one in play, where it stands and which stretch of it shows.
+# names. Then whether it's the one in play, where it stands and which stretch of it shows. Props in
+# the square are folded, and this is how much of them is left.
 var _side: Variant
 var _home := true
 var _base := Transform3D.IDENTITY
 var _ends := Terrain.EVERYWHERE
+var _square := Vector2.ZERO
+var _grown := 1.0
 # What moves by itself follows this. It stands still if the player wants the scenery to.
 var _clock := 0.0
 var _rise := REST
@@ -73,7 +76,9 @@ var _rounds := 0
 var _rack_wide := 46.0
 var _glass := PANE
 var _frame := Look.PLUM
-# The prop being placed: where it stands, which way up is, and how that turns its shapes.
+# The prop being placed: what it's measured from, where it stands, which way up is, and how that
+# turns its shapes.
+var _here := Transform3D.IDENTITY
 var _foot := Vector3.ZERO
 var _up := 1.0
 var _turn := Basis.IDENTITY
@@ -101,11 +106,14 @@ func begin(flat: Overlay, dt: float) -> void:
 
 
 ## Put down everything fixed to one side of the map: the arena, or the side of it that isn't in play.
-func furnish(side: Variant, base: Transform3D, ends: Vector2) -> void:
+## What stands between the ends of the square is this much of its full size.
+func furnish(side: Variant, base: Transform3D, ends: Vector2, square := Vector2.ZERO, grown := 1.0) -> void:
 	_side = side
 	_home = side.ground == _arena.ground
 	_base = base
 	_ends = ends
+	_square = square
+	_grown = grown
 	_pads()
 	_doors()
 	_spikes()
@@ -383,13 +391,20 @@ func _copies(point: Vector2, reach: float) -> Array[Vector2]:
 		return _flat._across(point, reach)
 	var at := _arena.nearest(point)
 	var places: Array[Vector2] = []
-	if at.x >= _ends.x and at.x <= _ends.y:
+	if at.x >= _ends.x and at.x <= _ends.y and (_grown > 0.0 or not _folds(at)):
 		places.append(at)
 	return places
 
 
+func _folds(at: Vector2) -> bool:
+	return at.x > _square.x and at.x < _square.y
+
+
 func _stand(at: Vector2, hangs: bool) -> void:
 	_foot = Vector3(at.x, -at.y, 0) / UNIT
+	_here = _base
+	if _folds(at):
+		_here *= Transform3D(Basis.from_scale(Vector3.ONE * _grown), _foot * (1.0 - _grown))
 	_up = -1.0 if hangs else 1.0
 	_turn = Basis(Vector3.BACK, PI) if hangs else Basis.IDENTITY
 
@@ -400,7 +415,7 @@ func _spot(x: float, y: float, z: float) -> Vector3:
 
 
 func _add(part: Part, place: Transform3D, tint: Color) -> void:
-	part.put(_base * place, tint)
+	part.put(_here * place, tint)
 
 
 func _put(part: Part, spot: Vector3, form: Basis, tint: Color) -> void:

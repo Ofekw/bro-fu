@@ -43,6 +43,8 @@ const RINGS: Array[float] = [0.15, 0.29, BEND, 0.69, 1.0]
 const LEVEL := 0.55
 # The stretch of the map that shows, in pixels, unless it's turning.
 const EVERYWHERE := Vector2(-1000000, 1000000)
+# The same for its rows, then the stretch in the middle that's left out.
+const WHOLE := Vector4(-1000000, 1000000, 0, 0)
 
 static var _faces: Dictionary[Vector3, ArrayMesh] = {}
 
@@ -55,8 +57,6 @@ var _ground: Ground
 var _ledges: Array[Arena.Platform] = []
 var _size := Vector2.ONE
 var _down := 1.0
-# What was rock when the map opened. Where there is none any more, a blast took it.
-var _opening := PackedByteArray()
 # What the outlines are traced from: the rock, and the rock with the backs of the caves.
 var _rock := PackedByteArray()
 var _deep := PackedByteArray()
@@ -81,10 +81,9 @@ class Piece:
 	var first := 0
 	var last := -1
 	var stale := true
-	# What makes a block: the squares it covers and the blasts that shaped it.
+	# The squares a block covers.
 	var area := Rect2i()
 	var middle := Vector2.ZERO
-	var blasts: Array[Vector3] = []
 
 
 # Puts flat faces of one colour each together.
@@ -95,6 +94,8 @@ class Form:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var marks := PackedVector2Array()
+	# What each point shrinks towards when it folds away, for whatever does.
+	var hubs := PackedVector2Array()
 
 	# Corners run clockwise seen from outside, each with its height in the layers. "kind" is what
 	# terrain.gdshader takes in UV.x, before any glow.
@@ -132,6 +133,8 @@ class Form:
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_TEX_UV] = marks
+		if hubs:
+			arrays[Mesh.ARRAY_TEX_UV2] = hubs
 		arrays[Mesh.ARRAY_INDEX] = _order.slice(0, count)
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
@@ -156,7 +159,6 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 	_ledges = platforms.filter(func(panel: Arena.Platform) -> bool: return panel.kind == Arena.Kind.ROOF)
 	if ground != _ground:
 		_ground = ground
-		_opening = ground.cells.duplicate()
 		_rock.resize(ground.cells.size())
 		_deep.resize(ground.cells.size())
 		_texels.resize(ground.cells.size() * 3)
@@ -181,6 +183,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 	var values := {
 		&"cells": _shape, &"strata": strata, &"origin": ground.origin, &"extent": _size,
 		&"down": _down, &"crisp": 1.0 - Look.hour.neon, &"shade": Look.hour.shade, &"vein": Look.hour.bed_edge,
+		&"upright": Vector2(-ground.tipped, (_size.y + ground.tipped * _size.x) * 0.5),
 	}
 	for key: StringName in values:
 		paint.set_shader_parameter(key, values[key])
@@ -205,7 +208,22 @@ func cut(left: float, right: float, corner := 0, short := 0.0) -> void:
 		_cap.position.x = right / UNIT - short - 0.03
 	_cap.visible = corner != 0
 	paint.set_shader_parameter(&"ends", limits)
+	paint.set_shader_parameter(&"bounds", WHOLE)
+	paint.set_shader_parameter(&"fold", Vector3(0, 0, 1))
 	paint.set_shader_parameter(&"hub", global_position)
+
+
+## The same for while the canyon tips over, when no row past the top or bottom shows either. The
+## square in the middle belongs to both sides: they share its rock, so one of them is "hollow" there,
+## but its ledges are their own, and these are "grown" to this much of their size.
+func cut_loose(left: float, right: float, square: Vector2, hollow: bool, grown: float) -> void:
+	cut(left, right)
+	var limits := Vector4(_ground.origin.y, _ground.origin.y + _size.y, 0, 0)
+	if hollow:
+		limits.z = square.x
+		limits.w = square.y
+	paint.set_shader_parameter(&"bounds", limits)
+	paint.set_shader_parameter(&"fold", Vector3(square.x, square.y, grown))
 
 
 ## Back to where it always is, with all of it showing.
@@ -214,23 +232,9 @@ func rest() -> void:
 	cut(EVERYWHERE.x, EVERYWHERE.y)
 
 
-## A blast dug a round hole. Call it before the tick that shows it, so its edge comes out round.
-func dig(at: Vector2, radius: float) -> void:
-	for piece: Piece in _pieces:
-		if not piece.area.has_area():
-			continue
-		var box := Rect2(_ground.origin + Vector2(piece.area.position) * Ground.CELL, Vector2(piece.area.size + Vector2i.ONE) * Ground.CELL)
-		box = box.grow(radius + Outline.SNAP)
-		for shift: Vector2i in SHIFTS:
-			var here := at + Vector2(shift) * _size
-			if box.has_point(here):
-				for share: float in [Ground.YIELD[Ground.DIRT], Ground.YIELD[Ground.ROCK]]:
-					piece.blasts.append(Vector3(here.x, here.y, radius * share))
-
-
-## The colour of the layers at this height, for rubble to match.
+## The colour of the layers at this point, for rubble to match.
 func color_at(point: Vector2) -> Color:
-	return Color(_layers.get_pixel(posmod(int(_height(point, _size.x)), _layers.get_width()), 0), 1.0)
+	return Color(_layers.get_pixel(posmod(int(_layer(point)), _layers.get_width()), 0), 1.0)
 
 
 ## Keep up with the ground. "seen" is the part of the map on screen, in pixels. True if there was
@@ -270,6 +274,11 @@ func _place(at: Vector2, z: float) -> Vector3:
 static func _height(at: Vector2, width: float) -> float:
 	var x := at.x / width
 	return at.y - Arena.TOP - 3.0 + absf(fposmod(x * 3.0, 1.0) * 2.0 - 1.0) * 4.0 + absf(fposmod(x * 8.0 + 0.3, 1.0) * 2.0 - 1.0) * 2.0
+
+
+# The same for this side, whose layers stand on end once the canyon has tipped over.
+func _layer(at: Vector2) -> float:
+	return _height(_ground.level(at), _size.x)
 
 
 # Chance that's always the same at one place on the map, wherever it repeats, so neighbours agree.
@@ -312,7 +321,7 @@ func _copy(area: Rect2i) -> void:
 				_rock[i] = Outline.INSIDE
 				_deep[i] = Outline.INSIDE
 			else:
-				_rock[i] = Outline.DUG if _opening[i] else 0
+				_rock[i] = Outline.DUG if _ground.scars[i] else 0
 				_deep[i] = Outline.INSIDE | Outline.HOLLOW if _ground.back[i] else _rock[i]
 			_texels[i * 3] = 255 if cell else 0
 			_texels[i * 3 + 1] = cell * 85
@@ -410,6 +419,8 @@ func _make_next(middle: Vector2) -> bool:
 	else:
 		for panel: Arena.Platform in _ledges:
 			_make_ledge(form, panel)
+			while form.hubs.size() < form.points.size():
+				form.hubs.append(Vector2(panel.pos.x, -panel.pos.y) / UNIT)
 			next.from = minf(next.from, panel.pos.x - panel.width * 0.5 - LEAN)
 			next.to = maxf(next.to, panel.pos.x + panel.width * 0.5 + LEAN)
 	form.finish(next.mesh)
@@ -419,14 +430,29 @@ func _make_next(middle: Vector2) -> bool:
 func _make_block(form: Form, piece: Piece) -> void:
 	var corner := _ground.corner(piece.area.position.x, piece.area.position.y)
 	var wide := piece.area.size.x + 1
+	var blasts := _blasts(piece)
 	var cells := _window(_rock, piece.area)
 	if cells.has(Outline.INSIDE) and cells.count(Outline.INSIDE) < cells.size():
-		for edge: Outline.Edge in Outline.trace(cells, wide, corner, piece.blasts):
+		for edge: Outline.Edge in Outline.trace(cells, wide, corner, blasts):
 			_carve(form, edge, END)
 	cells = _window(_deep, piece.area)
 	if cells.has(Outline.INSIDE | Outline.HOLLOW):
-		for edge: Outline.Edge in Outline.trace(cells, wide, corner, piece.blasts):
+		for edge: Outline.Edge in Outline.trace(cells, wide, corner, blasts):
 			_trim_cave(form, edge)
+
+
+# The blasts that reach a block, each once for every kind of rock it dug, so their edges come out round.
+func _blasts(piece: Piece) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	var half := Vector2(piece.area.size + Vector2i.ONE) * Ground.CELL * 0.5 + Vector2.ONE * Outline.SNAP
+	for hole: Ground.Hole in _ground.holes:
+		var off := _arena.delta(piece.middle, hole.at)
+		if absf(off.x) > half.x + hole.radius or absf(off.y) > half.y + hole.radius:
+			continue
+		for material: int in [Ground.DIRT, Ground.ROCK]:
+			var at := piece.middle + off
+			found.append(Vector3(at.x, at.y, hole.radius * hole.shares[material]))
+	return found
 
 
 # The edge of the rock along one line and the wall behind it. Everything about a corner comes from
@@ -459,8 +485,8 @@ func _carve(form: Form, edge: Outline.Edge, end: float, ledge := false) -> void:
 		tuck.append(_place(inset, TUCK))
 		bend.append(_place(at + out * (lean * BEND + stray), end * BEND))
 		rear.append(_place(at + out * lean, end))
-		high.append(_height(at, _size.x))
-		low.append(_height(inset, _size.x))
+		high.append(_layer(at))
+		low.append(_layer(inset))
 		rolls.append(roll)
 	for i: int in edge.marks.size():
 		var j := i + 1
@@ -599,8 +625,8 @@ func _facet(form: Form, a: Vector2, b: Vector2, c: Vector2) -> void:
 	var roll := _roll((a + b + c) / 3.0)
 	var normal := Vector3(_stray(roll, 8) * 0.4, _stray(roll, 16) * 0.4, 1.0).normalized()
 	var corner := _place(c, FRONT)
-	var high := _height(c, _size.x)
-	form.quad(_place(a, FRONT), _place(b, FRONT), corner, corner, normal, Color.TRANSPARENT, roll & 7, _height(a, _size.x), _height(b, _size.x), high, high)
+	var high := _layer(c)
+	form.quad(_place(a, FRONT), _place(b, FRONT), corner, corner, normal, Color.TRANSPARENT, roll & 7, _layer(a), _layer(b), high, high)
 
 
 # The front of the rock and the backs of its caves, wide enough for any view of a map this size.
