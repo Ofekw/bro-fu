@@ -190,6 +190,9 @@ MEASURES = {
     "SITTING OUT": [
         ("Player time spent knocked out", "{:.0f}%", lambda m: share(
             total(m, "time", "out"), total(m, "time", "out") + total(m, "time", "alive"))),
+        ("Player time spent only watching", "{:.0f}%", lambda m: share(
+            total(m, "time", "out") - sum(match["time"].get("head", 0) for match in m if "time" in match),
+            total(m, "time", "out") + total(m, "time", "alive"))),
         ("Seconds before playing again", "{:.1f}", lambda m: middle(waits(m))),
         ("Waits of 5 seconds or more", "{:.0f}%", lambda m: share(sum(wait >= 5 for wait in waits(m)), len(waits(m)))),
         ("Unluckiest player's wait in a match, in seconds", "{:.0f}", lambda m: middle(

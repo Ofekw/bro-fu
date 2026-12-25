@@ -112,7 +112,9 @@ class Film:
 			var middle := Vector2(sheet.at[0], sheet.at[1])
 			for body: Fighter in bout.fighters:
 				if body.id == int(sheet.follow) - 1:
-					middle = bout.arena.on_screen(body.center())
+					# Knocked out, there may be a loose head to follow. Older versions have none.
+					var head: Object = body.get("head")
+					middle = bout.arena.on_screen(head.center() if head else body.center())
 			var corner := (Vector2i(middle) - crop / 2).clamp(Vector2i.ZERO, shot.get_size() - crop)
 			var cell := shot.get_region(Rect2i(corner, crop))
 			var size := Vector2i(sheet.cell[0], sheet.cell[1])
