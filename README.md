@@ -97,7 +97,7 @@ The row of fighters under a violet gong means the prize changes the world for ev
 - **Last Man Standing** gives the last surviving side one point. **First to four** wins. The countdown names anyone on match point. A wipe gives no point; draws or split three-way scores can extend the usual best of seven.
 - **Hot Rock:** Stand between the lit posts without a rival to earn two points a second. The sign shows the scoring side and seconds left; an X means contested. The hot spot moves every five seconds, and the ground under it can't be blasted away. Get to the dashed preview early and you start earning when it lights up. A team earns once, not twice, and a contested rock pays nothing.
 - **Gate Run:** Cross the lit gate for one point. Follow the dashed gate sign to the next one. You can cross in midair. Anyone waiting inside when a gate opens must leave and re-enter. Simultaneous crossings score once for each side that made it.
-- **Gold Rush:** Grab the gold and evade your rivals for two points a second. The carrier can jump, dash and use routes but can't shoot. A KO drops the gold right there, even in midair. The closest fighter takes it; an exact tie leaves it loose.
+- **Gold Rush:** Grab the gold and evade your rivals for two points a second. The carrier can jump, dash and use routes but can't shoot. A KO drops the gold right there, even in midair. The closest fighter takes it; an exact tie leaves it loose. This mode needs three fighters: with two seated you can't pick it, and if it was picked earlier, CPUs fill in.
 - Each round grows a new canyon from a six-digit seed, in one of six shapes: **The Mesa**, **The Cut**, **The Arch**, **Pillars**, **Sky Isles** or **The Cavern**. The same shape never comes up twice in a row, and about three maps in ten are at night. Pause for its name and seed.
 - In elimination play only, a warning at 19 seconds precedes the closing grid at 22. **Sudden death** starts at 33 seconds. Only grid surges bypass your dash. A shield still takes the hit, and you can still dash through normal shots.
 
@@ -144,10 +144,10 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=2 --mode=last --seats=surge,surge,surge --seconds=38
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=desk --seats=cpu,cpu,cpu,cpu --rules=seconds:15 --detail
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=129 --mode=run --seats=cpu,cpu,cpu
-& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=pay --seats=cpu,cpu
+& $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=pay --seats=cpu,cpu,cpu
 ```
 
-Use two to four comma-separated seats. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain wall kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
+Use two to four comma-separated seats. `pay` needs three, or `--set=gold_for_two:true`. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain wall kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
 
 Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. The `forms` and `worlds` bit masks follow menu order; zero disables the pool.
 
@@ -168,7 +168,7 @@ To exercise an extracted Windows build, keep the matching revision's test script
 ```powershell
 $exe = (Resolve-Path '.\dist\Bro-Fu.exe').Path
 $driver = (Resolve-Path '.\tests\drive.gd').Path
-& $godot --headless --main-pack $exe --script $driver -- --seed=119 --mode=pay --seats=cpu,cpu --detail
+& $godot --headless --main-pack $exe --script $driver -- --seed=119 --mode=pay --seats=cpu,cpu,cpu --detail
 ```
 
 ### Pictures, clips and blind tests

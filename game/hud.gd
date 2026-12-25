@@ -70,6 +70,7 @@ var modifier := 0
 var settings: Settings
 var guide := false
 var options: Rules
+var gold_for_two := false
 # The device that called the current break, or Controls.EMPTY when it is open.
 var break_owner := Controls.EMPTY
 var series: Series
@@ -541,7 +542,9 @@ func _choices() -> void:
 		var rect := choice_rect(i, count)
 		var x := rect.get_center().x
 		var active := i == selected
-		var color := GOLD if active else PAPER if rect.has_point(controls.pointer) else RIM
+		var trio := not worlds and i == Series.Mode.PAY and not gold_for_two
+		var shut := trio and not active and controls.lineup().size() == 2
+		var color := GOLD if active else PAPER if rect.has_point(controls.pointer) and not shut else RIM
 		plate(rect.position.x, rect.position.y, rect.size.x, rect.size.y, color, 12)
 		plate(rect.position.x + 4, rect.position.y + 4, rect.size.x - 8, rect.size.y - 8, SOCKET, 10)
 		var icon := Vector2(x, 300)
@@ -558,10 +561,12 @@ func _choices() -> void:
 			plate(x - 42, 368, 84, 30, MINT if enabled else STEEL)
 			text("ON" if enabled else "OFF", x, 376, 2, INK if enabled else PAPER, MID)
 		else:
-			_mode_icon(i, icon)
+			_mode_icon(i, icon + Vector2(0, 7) if trio else icon)
+			if trio:
+				text("3+ PLAYERS", x, 257, 2, GOLD if shut else MUTED, MID)
 			var lines: PackedStringArray = Series.MODE_NAMES[i].rsplit(" ", true, 1)
 			for line: int in lines.size():
-				text(lines[line], x, 347 + line * 27 + (14 if lines.size() == 1 else 0), 3, GOLD if active else PAPER, MID)
+				text(lines[line], x, 347 + line * 27 + (14 if lines.size() == 1 else 0), 3, GOLD if active else RIM if shut else PAPER, MID)
 		if active:
 			for j: int in 5:
 				box(x - 14 + j * 3, 414 + j * 3, 28 - j * 6, 3, GOLD)
@@ -627,6 +632,8 @@ func _desk() -> void:
 		_toggles()
 	else:
 		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
+		if mode == Series.Mode.PAY and n < 3 and not gold_for_two:
+			action = "VS 2 CPUS" if n < 2 else "FREE FOR ALL +1 CPU"
 		if n >= 2 and not pilots:
 			action = "WATCH CPUS"
 		var source := controls.seats[controls.cursor].source

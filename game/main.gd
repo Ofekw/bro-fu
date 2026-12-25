@@ -19,6 +19,8 @@ const Page = Controls.Page
 var stage_3d := true
 # -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
 var stage_night := -1
+# Two players hardly fire in Gold Rush, so until the gold can be thrown it takes a third.
+var gold_for_two := false
 var stage: Stage
 var controls := Controls.new()
 var page := Page.TITLE
@@ -167,13 +169,19 @@ func _input(event: InputEvent) -> void:
 				modifier = posmod(modifier + step, Rules.WORLD_NAMES.size() - 1)
 			else:
 				rules.mode = posmod(mode + step, Series.Mode.size()) as Series.Mode
+				if _needs_third(mode):
+					rules.mode = posmod(mode + step, Series.Mode.size()) as Series.Mode
 				_save_setup()
 		Controls.Cue.TOGGLE:
 			rules.worlds ^= 1 << modifier
 			_save_setup()
 		Controls.Cue.START, Controls.Cue.SOLO:
-			if not series and (page == Page.FIGHTERS or cue == Controls.Cue.SOLO) and controls.lineup().size() < 2:
-				controls.complete_duel(device)
+			if not series and (page == Page.FIGHTERS or cue == Controls.Cue.SOLO):
+				if controls.lineup().size() < 2:
+					controls.complete_duel(device)
+				for seat: Controls.Seat in controls.seats:
+					if seat.source == Controls.EMPTY and _needs_third(mode):
+						seat.assign(Controls.CPU)
 			if not series and page != Page.MODIFIERS and cue != Controls.Cue.SOLO:
 				page = (page + 1) as Page
 				notice_time = 0.0
@@ -274,8 +282,11 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 					if page == Page.MODIFIERS:
 						modifier = i
 						return Controls.Cue.TOGGLE
-					rules.mode = i as Series.Mode
-					_save_setup()
+					if _needs_third(i as Series.Mode):
+						_note("GOLD RUSH TAKES 3 PLAYERS")
+					else:
+						rules.mode = i as Series.Mode
+						_save_setup()
 					return Controls.Cue.NONE
 			return Controls.Cue.NONE
 	for i: int in 4:
@@ -291,6 +302,10 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 			# A click has no release, so it must never hold the key as a binding.
 			return controls.key_down(key, not paused, paused, false)
 	return Controls.Cue.NONE
+
+
+func _needs_third(kind: Series.Mode) -> bool:
+	return kind == Series.Mode.PAY and controls.lineup().size() == 2 and not gold_for_two
 
 
 func _save_setup() -> void:
@@ -534,5 +549,6 @@ func tick(dt: float) -> void:
 		hud.modifier = modifier
 		hud.guide = guide
 		hud.options = rules
+		hud.gold_for_two = gold_for_two
 		hud.break_owner = pause_owner
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")
