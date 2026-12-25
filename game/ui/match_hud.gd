@@ -37,7 +37,10 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 		_arena = series.arena
 		marks.open_map()
 		board.open_map()
+	# The score stays bright over a paused match.
+	board.z_index = int(paused)
 	if paused:
+		board.step_aside()
 		return
 	marks.tick(dt)
 	# Once it has faded for someone, they have to get well clear before it comes back.

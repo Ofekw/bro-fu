@@ -74,6 +74,11 @@ const LABELS := {
 	&"effects_volume": ["EFFECTS", "PEW! PEW!", Icon.SOUND],
 	&"rumble": ["RUMBLE", "CONTROLLERS SHAKE. YOURS SHOWS YOU HOW HARD", Icon.PAD],
 }
+# What to do in each game, in the order of Rules.Mode.
+const GOALS := [
+	"BE THE LAST ONE ALIVE", "GET THE MOST KNOCKOUTS", "STAND ON THE GLOWING ROCK",
+	"RUN THROUGH THE LIT GATE", "GRAB THE GOLD AND KEEP IT",
+]
 const SUIT_HINTS := [
 	"WHICH SUITS THE GONG CAN GIVE. THE STARTING SUIT IS SET UNDER MATCH",
 	"A SAW THAT COMES BACK. CATCH IT TO SHOOT AGAIN SOONER",
@@ -243,7 +248,7 @@ func hint() -> String:
 	if page in [Page.MATCH, Page.MOVES]:
 		var key: StringName = ROWS[page][index]
 		if key == &"warm_up" and not draft.start_form:
-			return "NO DIFFERENCE WITH TEMP: IT ONLY EVER FIRES ONE SHOT"
+			return "NO DIFFERENCE WITHOUT A SUIT: YOU ONLY EVER FIRE ONE SHOT"
 		if key == &"climb" and not draft.climb:
 			return "OFF: YOU CAN STILL JUMP OFF STRIPED WALLS"
 		if key == &"hop_home" and draft.return_delay(draft.mode):
@@ -278,7 +283,7 @@ func value(row: int) -> String:
 	var key: StringName = ROWS[page][row]
 	var v: Variant = draft.get(key)
 	match key:
-		&"start_form": return "RANDOM" if v == Rules.RANDOM_FORM else Powers.HEROES[v]
+		&"start_form": return "RANDOM" if v == Rules.RANDOM_FORM else Powers.HEROES[v] if v else "NO SUIT"
 		&"wide": return "WIDE" if v else "COMPACT"
 		&"flow": return "GLIDE" if v else "CLASSIC"
 		&"first": return ["MIX", "SUIT", "TWIST"][v]

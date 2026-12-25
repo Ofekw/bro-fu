@@ -165,6 +165,8 @@ func _input(event: InputEvent) -> void:
 			var cards := controls.card_order()
 			_walk(chosen, 1 if cards[posmod(cards.find(chosen) + 1, 4)] == controls.cursor else -1)
 	else:
+		if paused and _asks(event):
+			_offer(Settings.device_of(event))
 		cue = controls.feed(event, false, paused)
 	if _layouts_moved:
 		_save_moved_layouts()
@@ -191,8 +193,8 @@ func _input(event: InputEvent) -> void:
 		_note("ONLY %s CAN RESUME" % who if cue == Controls.Cue.START else "ONLY %s CAN END THE MATCH" % who)
 		_press(Controls.Cue.OCCUPIED)
 		return
-	if paused and cue == Controls.Cue.LEAVE and device == pause_owner:
-		pause_owner = Controls.EMPTY # The owner yielded, so anyone may run the break now.
+	if paused and cue == Controls.Cue.LEAVE and pause_owner != Controls.EMPTY and controls.seats[controls.cursor].returning_source == pause_owner:
+		pause_owner = Controls.EMPTY # The owner left, so anyone may run the break now.
 	_press(cue)
 	match cue:
 		Controls.Cue.GUIDE:
@@ -249,7 +251,8 @@ func _input(event: InputEvent) -> void:
 		Controls.Cue.SOUND:
 			_mute()
 		Controls.Cue.NEED_DEVICE:
-			_note("TAKE WITH UNUSED %s / PAD A OR X" % Bindings.key_name(KEY_F))
+			var ways := "PAD A" if controls.seat_of(Controls.WASD) >= 0 else "%s OR PAD A" % Bindings.key_name(KEY_F)
+			_note("A NEW PLAYER TAKES OVER WITH " + ways)
 		Controls.Cue.OCCUPIED:
 			var occupied := controls.lineup().size()
 			if not paused and occupied < 4:
@@ -293,50 +296,81 @@ func _guide_input(event: InputEvent) -> void:
 
 
 func _menu_click(point: Vector2) -> Controls.Cue:
-	if series and not paused:
+	if paused:
+		return _pause_click(point)
+	if series:
 		if stage:
 			var button := Ui.Results.key_at(point)
 			return Controls.Cue.NONE if button == KEY_NONE else controls.key_down(button, false, false, false)
 		if Hud.REMATCH.has_point(point):
 			return Controls.Cue.START
 		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE
-	if stage and not paused and Ui.VIEWS.has(page):
+	if stage and Ui.VIEWS.has(page):
 		return _canyon_click(point)
-	if not paused:
-		for key: Key in Hud.COMMON:
-			if Hud.COMMON[key].has_point(point):
-				return controls.key_down(key, true, false, false)
-		if page == Page.TITLE:
-			if Hud.SOLO.has_point(point):
-				return Controls.Cue.SOLO
-			return Controls.Cue.START if Hud.PLAY.has_point(point) else Controls.Cue.NONE
-		if Hud.BACK.has_point(point):
-			return Controls.Cue.BACK
-		if page != Page.FIGHTERS:
-			if Hud.ADVANCE.has_point(point):
-				return Controls.Cue.START
-			if Hud.BROWSE.has_point(point):
-				return Controls.Cue.PREVIOUS if point.x < Hud.BROWSE.get_center().x else Controls.Cue.NEXT
-			if page == Page.MODIFIERS and Hud.TOGGLE.has_point(point):
-				return Controls.Cue.TOGGLE
-			var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Series.Mode.size()
-			for i: int in count:
-				if Hud.choice_rect(i, count).has_point(point):
-					return _choose(i)
-			return Controls.Cue.NONE
+	for key: Key in Hud.COMMON:
+		if Hud.COMMON[key].has_point(point):
+			return controls.key_down(key, true, false, false)
+	if page == Page.TITLE:
+		if Hud.SOLO.has_point(point):
+			return Controls.Cue.SOLO
+		return Controls.Cue.START if Hud.PLAY.has_point(point) else Controls.Cue.NONE
+	if Hud.BACK.has_point(point):
+		return Controls.Cue.BACK
+	if page != Page.FIGHTERS:
+		if Hud.ADVANCE.has_point(point):
+			return Controls.Cue.START
+		if Hud.BROWSE.has_point(point):
+			return Controls.Cue.PREVIOUS if point.x < Hud.BROWSE.get_center().x else Controls.Cue.NEXT
+		if page == Page.MODIFIERS and Hud.TOGGLE.has_point(point):
+			return Controls.Cue.TOGGLE
+		var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Series.Mode.size()
+		for i: int in count:
+			if Hud.choice_rect(i, count).has_point(point):
+				return _choose(i)
+		return Controls.Cue.NONE
 	for i: int in 4:
 		if Hud.card_rect(i).has_point(point):
-			return controls.select_card(i, not paused)
+			return controls.select_card(i, true)
 	if Hud.SELECT.has_point(point):
-		return controls.select_next(-1 if point.x < Hud.SELECT.get_center().x else 1, not paused)
-	var keys := Hud.PAUSE_KEYS if paused else Hud.KEYPAD
-	for key: Key in keys:
-		if paused and controls.leave_guard > 0.0 and key in [KEY_G, KEY_ESCAPE]:
-			continue # Hidden while the guard runs, as the HUD draws it.
-		if keys[key].has_point(point):
+		return controls.select_next(-1 if point.x < Hud.SELECT.get_center().x else 1, true)
+	for key: Key in Hud.KEYPAD:
+		if Hud.KEYPAD[key].has_point(point):
 			# A click has no release, so it must never hold the key as a binding.
-			return controls.key_down(key, not paused, paused, false)
+			return controls.key_down(key, true, false, false)
 	return Controls.Cue.NONE
+
+
+# A click over a paused match.
+func _pause_click(point: Vector2) -> Controls.Cue:
+	var leaver := Hud.PausePage.leaver(point, controls)
+	if leaver >= 0:
+		var seat := controls.seats[leaver]
+		var device := seat.source
+		controls.cursor = leaver
+		seat.assign(Controls.CPU)
+		seat.returning_source = device
+		return Controls.Cue.LEAVE
+	var button := Ui.Menu.find(Hud.PausePage.buttons(controls), point)
+	if button == KEY_NONE:
+		var chosen := Hud.PausePage.pick(point, controls)
+		return Controls.Cue.NONE if chosen < 0 else controls.select_card(controls.card_order().find(chosen), false)
+	if button == KEY_F:
+		_offer(Controls.WASD)
+	return controls.key_down(button, false, true, false)
+
+
+# Someone new gets the computer player the sign is at, wherever the choice was.
+func _offer(device: int) -> void:
+	var next := Hud.PausePage.newcomer(controls)
+	if next >= 0 and controls.seat_of(device) < 0:
+		controls.cursor = next
+
+
+# Whether someone presses the button that asks for a fighter.
+static func _asks(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		return event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_X]
+	return event is InputEventKey and event.pressed and not event.echo and Bindings.key_of(event) == KEY_F
 
 
 # A click on a page that stands in the canyon.
@@ -619,7 +653,10 @@ func _set_pause(on: bool, owner_device := Controls.EMPTY) -> void:
 	controls.leave_guard = 0.38 if on else 0.0
 	controls.end_tick()
 	notice_time = 0.0
-	if on and controls.cursor not in series.players:
+	var own := controls.seat_of(owner_device) if on and owner_device != Controls.EMPTY else -1
+	if own >= 0:
+		controls.cursor = own
+	elif on and controls.cursor not in series.players:
 		controls.cursor = series.players[0]
 
 

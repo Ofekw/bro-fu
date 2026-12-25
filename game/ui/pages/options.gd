@@ -74,7 +74,7 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 		Menu.plate(on, reset, Settings.RESET, 21, false, over == KEY_R)
 		Menu.caps(on, KEY_R, "X", Vector2(Settings.RESET.get_center().x, Menu.CAPS), Menu.PROMPT)
 	Menu.corner(on, over)
-	Menu.back(on, over)
+	Menu.back(on, over, "B", true)
 
 
 static func _tabs(on: CanvasItem, settings: Settings, pointer: Vector2) -> void:

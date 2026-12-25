@@ -15,6 +15,7 @@ const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Seats = preload("res://game/ui/seats.gd")
 const Series = preload("res://game/series.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Type = preload("res://game/ui/type.gd")
@@ -41,22 +42,8 @@ const PRESS := 20.0
 const BETWEEN := 16.0
 # The arrows are on the row of the seats' small buttons, clear of everyone's feet.
 const SIDES := 528.0
-# That row, how tall the small buttons are, and how big a word and a picture on one.
+# That row.
 const LIP := 490.0
-const CHIP := 35.0
-const WORD := 17.0
-const PICTURE := 22.0
-
-
-# A seat's small button.
-class Chip extends RefCounted:
-	var id: int
-	var slot: int
-	var key: Key
-	var label: String
-	var size: float
-	var caps: Array[String]
-	var box: Rect2
 
 
 # How many have to fight in a mode.
@@ -117,37 +104,24 @@ static func order(controls: Controls, least: int) -> Array[int]:
 
 
 # Everyone's small button: people leave with theirs, and the chosen seat gets a computer player or loses it.
-static func chips(controls: Controls, least: int) -> Array[Chip]:
-	var made: Array[Chip] = []
+static func chips(controls: Controls, least: int) -> Array[Seats.Chip]:
+	var made: Array[Seats.Chip] = []
 	var row := order(controls, least)
 	var extra := stand_ins(controls, least)
 	var next := newcomer(controls)
 	for slot: int in 4:
 		var id := row[slot]
 		var source := controls.seats[id].source
+		var at := Vector2(Lineup.PLACES[slot], LIP)
 		if source not in [Controls.CPU, Controls.EMPTY]:
-			var own: Array[String] = [Bindings.key_name(KEY_G) if source == Controls.WASD else "B"]
-			made.append(_chip(id, slot, KEY_G, "LEAVE", WORD, own))
+			made.append(Seats.leave(id, slot, at, source))
 		elif id != next or id in extra:
 			continue
 		elif source == Controls.EMPTY:
-			made.append(_chip(id, slot, KEY_C, "+ " + Icon.CPU, PICTURE, Menu.presses(KEY_C, "RB")))
+			made.append(Seats.chip(id, slot, at, KEY_C, "+ " + Icon.CPU, Seats.PICTURE, Menu.presses(KEY_C, "RB")))
 		# Without this one there have to be enough left, or it would be back at once.
 		elif controls.humans().is_empty() or controls.lineup().size() > least:
-			made.append(_chip(id, slot, KEY_C, "- " + Icon.CPU, PICTURE, Menu.presses(KEY_C, "RB")))
-	return made
-
-
-static func _chip(id: int, slot: int, key: Key, label: String, size: float, caps: Array[String]) -> Chip:
-	var made := Chip.new()
-	made.id = id
-	made.slot = slot
-	made.key = key
-	made.label = label
-	made.size = size
-	made.caps = caps
-	var wide := Type.width(label, size) + Menu.span(caps, Menu.PROMPT) + 34.0
-	made.box = Rect2(Lineup.PLACES[slot] - wide * 0.5, LIP, wide, CHIP)
+			made.append(Seats.chip(id, slot, at, KEY_C, "- " + Icon.CPU, Seats.PICTURE, Menu.presses(KEY_C, "RB")))
 	return made
 
 
@@ -170,7 +144,7 @@ static func buttons(controls: Controls, least: int) -> Dictionary:
 		var box := JOIN.grow_individual(ROOM, 0, ROOM, 0) if takes_over(controls, least) else JOIN
 		box.position.x += Lineup.PLACES[order(controls, least).find(next)]
 		found[KEY_F] = box
-	for chip: Chip in chips(controls, least):
+	for chip: Seats.Chip in chips(controls, least):
 		if chip.key != KEY_G:
 			found[chip.key] = chip.box
 	return found
@@ -186,7 +160,7 @@ static func pick(point: Vector2) -> int:
 
 # Whose button to leave is at a point, or -1.
 static func leaver(point: Vector2, controls: Controls, least: int) -> int:
-	for chip: Chip in chips(controls, least):
+	for chip: Seats.Chip in chips(controls, least):
 		if chip.key == KEY_G and chip.box.has_point(point):
 			return chip.id
 	return -1
@@ -213,9 +187,9 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 			_invite(on, id, table[KEY_F], takes_over(controls, least), over == KEY_F, warm)
 		elif over == KEY_NONE and pick(controls.pointer) == slot and controls.seats[id].source == Controls.EMPTY:
 			Type.draw(on, "+", Vector2(Lineup.PLACES[slot], 296), 56, Look.PAPER, Type.MID)
-	for chip: Chip in chips(controls, least):
+	for chip: Seats.Chip in chips(controls, least):
 		if lineup.stones.size() > chip.slot and lineup.stones[chip.slot].risen >= 0.6:
-			_button(on, chip, chip.box.has_point(controls.pointer))
+			Seats.draw(on, chip, chip.box.has_point(controls.pointer))
 	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
 	Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	Menu.plate(on, "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, warm)
@@ -263,7 +237,7 @@ static func _invite(on: Hud, id: int, box: Rect2, robot: bool, near: bool, warm:
 	if near:
 		box = box.grow(4)
 	var ring := Pen.slab(box, 0.1)
-	if _waiting(on.controls):
+	if Seats.waiting(on.controls):
 		Pen.glow(on, ring, Color(Look.GLOW, 0.6 * warm), 26)
 	Pen.fill(on, ring, [Look.INK], 2.5)
 	Pen.fill(on, ring, [Look.CLOUD.lerp(Look.HOT, 0.75) if near else Look.CLOUD])
@@ -286,11 +260,6 @@ static func _invite(on: Hud, id: int, box: Rect2, robot: bool, near: bool, warm:
 		at.x += cap + BETWEEN
 
 
-# Whether someone could join right now.
-static func _waiting(controls: Controls) -> bool:
-	return controls.seat_of(Controls.WASD) < 0 or Input.get_connected_joypads().any(func(pad: int) -> bool: return controls.seat_of(pad) < 0)
-
-
 # The devices nobody plays with yet, and the button that joins with each. A browser doesn't report a gamepad
 # until someone presses a button on it, so that one is always here.
 static func _ways(controls: Controls) -> Dictionary[String, String]:
@@ -299,13 +268,3 @@ static func _ways(controls: Controls) -> Dictionary[String, String]:
 		ways[Icon.KEYS] = Bindings.key_name(KEY_F)
 	ways[Icon.PAD] = "A"
 	return ways
-
-
-static func _button(on: Hud, chip: Chip, near: bool) -> void:
-	var ring := Pen.slab(chip.box)
-	Pen.fill(on, ring, [Color(Look.INK, 0.92)])
-	if near:
-		Pen.frame(on, ring, Look.HOT, 2.0)
-	var middle := chip.box.get_center().y
-	Type.draw(on, chip.label, Vector2(chip.box.position.x + 12.0, middle - chip.size * 0.5), chip.size, Look.PAPER)
-	Menu.keys(on, chip.caps, Vector2(chip.box.end.x - 12.0 - Menu.span(chip.caps, Menu.PROMPT) * 0.5, middle), Menu.PROMPT)

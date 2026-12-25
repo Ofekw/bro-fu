@@ -5,6 +5,7 @@ const Fighters = preload("res://game/ui/pages/fighters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Models = preload("res://game/view/props/models.gd")
+const Pause = preload("res://game/ui/pages/pause.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Results = preload("res://game/ui/pages/results.gd")
 const Row = preload("res://game/ui/row.gd")
@@ -57,6 +58,7 @@ func _run() -> void:
 	_take_over()
 	_stand_ins()
 	_company()
+	await _break_page()
 	await _results()
 	await _markers()
 	await _prize_and_skull()
@@ -1457,7 +1459,7 @@ func _line_up() -> void:
 	var place := func(slot: int) -> void: _click(Vector2(Lineup.PLACES[slot], 300))
 	var press := func(key: Key) -> void: _click(Fighters.buttons(inputs, 2)[key].get_center())
 	var leave := func(slot: int) -> void:
-		for chip: Fighters.Chip in Fighters.chips(inputs, 2):
+		for chip: Fighters.Seats.Chip in Fighters.chips(inputs, 2):
 			if chip.slot == slot and chip.key == KEY_G:
 				_click(chip.box.get_center())
 				return
@@ -1570,6 +1572,51 @@ func _company() -> void:
 		_seated([-2, -3, -4, -3 if wait else -4], "F, %d ticks and C" % wait)
 		_pad(5, JOY_BUTTON_A)
 		_seated([-2, -3, 5, -3 if wait else -4], "a gamepad's button after that")
+
+# Over a paused match everyone has a way out of their own, and somebody new takes over from the computer
+# wherever the choice is. The score stays as bright as it was.
+func _break_page() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
+		_key(key)
+	_pad(5, JOY_BUTTON_A)
+	_key(KEY_T)
+	game.next_seed = 108
+	_play()
+	_ticks(110)
+	var inputs: Controls = game.controls
+	var score := Rect2i(game.hud._match.board.area())
+	var bright := _painted(await _picture(), score, Main.Ui.Look.CREW[0][0])
+	_pad(5, JOY_BUTTON_START)
+	var signs := func() -> Dictionary:
+		var found := {}
+		for chip: Pause.Seats.Chip in Pause.chips(inputs):
+			found[chip.id] = chip.key
+		return found
+	if Pause.buttons(inputs).has(KEY_ESCAPE) or KEY_G in signs.call().values():
+		_fail("Whoever still presses a button from the fight must not leave with it")
+	_ticks(30)
+	var own := inputs.seat_of(5)
+	var robots := inputs.lineup().filter(func(id: int) -> bool: return inputs.seats[id].source == Controls.CPU)
+	var next := Pause.newcomer(inputs)
+	if inputs.cursor != own or robots.size() != 2 or next not in robots or signs.call() != { 0: KEY_G, own: KEY_G, next: KEY_F }:
+		_fail("P%d paused, so they come first, and only one computer player has a button: chosen %d, %s" % [own + 1, inputs.cursor, signs.call()])
+	var seen := _painted(await _picture(), score, Main.Ui.Look.CREW[0][0])
+	if bright < 20 or absi(seen - bright) > bright * 0.1:
+		_fail("The score must stay as bright during a break as it was: %d of its pixels, then %d" % [bright, seen])
+	for chip: Pause.Seats.Chip in Pause.chips(inputs):
+		if chip.id == own:
+			_click(chip.box.get_center())
+	if inputs.seats[own].source != Controls.CPU or inputs.seats[0].source != Controls.WASD or game.pause_owner != Controls.EMPTY:
+		_fail("A click on the button of whoever paused must hand over their fighter and open the break")
+	_click(Vector2(Pause.places(inputs)[0], Pause.ROW))
+	next = Pause.newcomer(inputs)
+	_pad(6, JOY_BUTTON_A)
+	if inputs.seats[0].source != Controls.WASD or inputs.seats[next].source != 6:
+		_fail("Someone new must take over from the computer player with the button, seat %d" % next)
+	_click(Pause.buttons(inputs)[KEY_ENTER].get_center())
+	if game.paused:
+		_fail("A click on RESUME must end an open break")
 
 
 # The page shows which computer players make up the number, so NEXT has to add just those. They don't move

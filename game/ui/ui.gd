@@ -37,7 +37,7 @@ var _match := MatchHud.new()
 
 
 func _init() -> void:
-	# The pause page covers the score.
+	# The pause page covers the fight.
 	_match.show_behind_parent = true
 	add_child(_match)
 	_lobby.canyon.crumbled.connect(crumbled.emit)

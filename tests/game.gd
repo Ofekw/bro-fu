@@ -982,7 +982,7 @@ func _pause_controls() -> void:
 		_fail("Controls saved from pause must apply and persist")
 	if FileAccess.file_exists(path):
 		_fail("A save from pause must not write the house rules")
-	_click(Hud.PAUSE_KEYS[KEY_O].get_center())
+	_click(Hud.PausePage.buttons(game.controls)[KEY_O].get_center())
 	if not game.settings or not game.settings.locked:
 		_fail("Clicking the pause Controls key must open the editor")
 	_key(KEY_ESCAPE)
@@ -1273,8 +1273,8 @@ func _break_ownership() -> void:
 	_key(KEY_ESCAPE)
 	if not game.paused or not game.series or game.notice != "ONLY P2 CAN END THE MATCH":
 		_fail("Only the player who paused may end the shift")
-	_click(Hud.PAUSE_KEYS[KEY_ENTER].get_center())
-	_click(Hud.PAUSE_KEYS[KEY_ESCAPE].get_center())
+	_click(Hud.PausePage.buttons(game.controls)[KEY_ENTER].get_center())
+	_click(Hud.PausePage.buttons(game.controls)[KEY_ESCAPE].get_center())
 	if not game.paused or not game.series:
 		_fail("Clicks are the keyboard player's, so they can't run P2's break either")
 	_key(KEY_O)
@@ -1414,9 +1414,10 @@ func _keycap_clicks_hold_nothing() -> void:
 	_play()
 	_ticks(68)
 	_key(KEY_ESCAPE)
-	_click(Hud.PAUSE_KEYS[KEY_G].get_center()) # Hidden during the guard
+	var under := Vector2(Hud.PausePage.places(game.controls)[0], Hud.PausePage.LIP)
+	_click(Hud.PausePage.Seats.leave(0, 0, under, Controls.WASD).box.get_center()) # Hidden during the guard
 	if game.controls.seats[0].source != Controls.WASD:
-		_fail("A hidden Yield keycap must not take a click")
+		_fail("A hidden button to leave must not take a click")
 	_ticks(30)
 	_key(KEY_ENTER)
 	_ticks(2)

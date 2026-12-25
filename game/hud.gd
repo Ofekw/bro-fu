@@ -9,13 +9,13 @@ const Bindings = preload("res://game/bindings.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const OptionsPage = preload("res://game/ui/pages/options.gd")
+const PausePage = preload("res://game/ui/pages/pause.gd")
 const Type = preload("res://game/ui/type.gd")
 const PANEL := Color("101427f5")
 const STEEL := Color("303959")
 const SOCKET := Color("14192f")
 const RIM := Color("536282")
 const STOCK := Color("fff1ca")
-const SHAPES := ["THE MESA", "THE CUT", "THE ARCH", "PILLARS", "SKY ISLES", "THE CAVERN"]
 const Page = Controls.Page
 const PLAY := Rect2(430, 410, 420, 132)
 const SOLO := Rect2(450, 554, 380, 54)
@@ -36,12 +36,6 @@ const KEYPAD := {
 	KEY_G: Rect2(868, 434, 288, 44),
 	KEY_ENTER: Rect2(424, 492, 432, 168),
 	KEY_T: Rect2(868, 492, 288, 104),
-}
-const PAUSE_KEYS := {
-	KEY_F: KEYPAD[KEY_C], KEY_G: KEYPAD[KEY_G],
-	KEY_ESCAPE: Rect2(124, 564, 288, 96), KEY_ENTER: Rect2(424, 564, 432, 96),
-	KEY_O: Rect2(868, 564, 288, 44), KEY_H: Rect2(868, 616, 288, 44),
-	KEY_F11: COMMON[KEY_F11], KEY_M: COMMON[KEY_M],
 }
 const SELECT := Rect2(124, 434, 288, 44)
 const GUIDE_BACK := Rect2(438, 603, 404, 54)
@@ -77,6 +71,8 @@ var paused := false
 var mode: Series.Mode
 var notice := ""
 var time := 0.0
+# How long the match has been paused.
+var _held := 0.0
 var _card_flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _printed: Array[int] = [0, 0, 0, 0]
 var _stamp: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -122,6 +118,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		_refill.fill(0.0)
 	mode = rules
 	paused = frozen
+	_held = _held + dt if frozen else 0.0
 	notice = message
 	if series and not paused:
 		for body: Fighter in series.fighters:
@@ -162,7 +159,7 @@ func _draw() -> void:
 		if not paused:
 			_callouts()
 	if paused:
-		_desk()
+		PausePage.draw(self, controls, series, break_owner, _card_flash, notice, time, _held, options.still)
 	elif not series:
 		_setup()
 	if series and not paused and notice:
@@ -452,111 +449,53 @@ func _mode_icon(i: int, at: Vector2) -> void:
 
 func _desk() -> void:
 	var n := controls.lineup().size()
-	if paused:
-		box(0, 0, 1280, 720, Color("070819cb"))
-		_machine(162)
-		_pause_header()
-	else:
-		text(Series.MODE_NAMES[mode], 640, 187, 3, MINT, MID)
-		_action(KEYPAD[KEY_TAB], "MODE", "Y", "TAB", SOCKET)
+	text(Series.MODE_NAMES[mode], 640, 187, 3, MINT, MID)
+	_action(KEYPAD[KEY_TAB], "MODE", "Y", "TAB", SOCKET)
 	_terms()
 	_rack(n)
 	_action(SELECT, "< SEAT >", "LR", "%s/%s" % [_k(KEY_A), _k(KEY_D)], SOCKET)
 	var pilots := controls.humans().size()
-	if paused:
-		_action(PAUSE_KEYS[KEY_F], "TAKE / FIND" if pilots < n else "FIND", "A", _k(KEY_F), SOCKET)
-		if controls.leave_guard <= 0:
-			if pilots:
-				_action(PAUSE_KEYS[KEY_G], "YIELD TO CPU", "B", _k(KEY_G), SOCKET)
-			_action(PAUSE_KEYS[KEY_ESCAPE], "LOBBY", "BACK", "ESC")
-		_inspect_pass()
-		_action(PAUSE_KEYS[KEY_ENTER], "RESUME", "START", "ENTER", GOLD)
-		_action(PAUSE_KEYS[KEY_O], "REBIND", "LB", _k(KEY_O), MINT)
-		_action(PAUSE_KEYS[KEY_H], "GUIDE", "Y", _k(KEY_H))
-		_toggles()
+	var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
+	if mode == Series.Mode.PAY and n < 3 and not gold_for_two:
+		action = "VS 2 CPUS" if n < 2 else "FREE FOR ALL +1 CPU"
+	if n >= 2 and not pilots:
+		action = "WATCH CPUS"
+	var source := controls.seats[controls.cursor].source
+	if source in [Controls.CPU, Controls.EMPTY]:
+		_action(KEYPAD[KEY_C], "- CPU" if source == Controls.CPU else "+ CPU", "RB", _k(KEY_C), SOCKET)
+		_bot(Vector2(655, 454), CRATE)
+	elif n == 4 and pilots < n:
+		_dpad(Vector2(523, 454), "LR")
+		text("PICK", 554, 447, 2, GOLD)
+		_bot(Vector2(621, 454), GOLD)
+		text("CPU TO JOIN", 642, 447, 2, GOLD)
 	else:
-		var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
-		if mode == Series.Mode.PAY and n < 3 and not gold_for_two:
-			action = "VS 2 CPUS" if n < 2 else "FREE FOR ALL +1 CPU"
-		if n >= 2 and not pilots:
-			action = "WATCH CPUS"
-		var source := controls.seats[controls.cursor].source
-		if source in [Controls.CPU, Controls.EMPTY]:
-			_action(KEYPAD[KEY_C], "- CPU" if source == Controls.CPU else "+ CPU", "RB", _k(KEY_C), SOCKET)
-			_bot(Vector2(655, 454), CRATE)
-		elif n == 4 and pilots < n:
-			_dpad(Vector2(523, 454), "LR")
-			text("PICK", 554, 447, 2, GOLD)
-			_bot(Vector2(621, 454), GOLD)
-			text("CPU TO JOIN", 642, 447, 2, GOLD)
-		else:
-			text("P%d READY" % (controls.cursor + 1), 640, 449, 2, PAINT[controls.cursor], MID)
+		text("P%d READY" % (controls.cursor + 1), 640, 449, 2, PAINT[controls.cursor], MID)
+	if pilots:
+		_action(KEYPAD[KEY_G], "LEAVE", "B", _k(KEY_G), SOCKET)
+	var join := "JOIN / FIND" if pilots else "JOIN"
+	if source == Controls.CPU:
+		join = "TAKE P%d" % (controls.cursor + 1)
 		if pilots:
-			_action(KEYPAD[KEY_G], "LEAVE", "B", _k(KEY_G), SOCKET)
-		var join := "JOIN / FIND" if pilots else "JOIN"
-		if source == Controls.CPU:
-			join = "TAKE P%d" % (controls.cursor + 1)
-			if pilots:
-				join += " / FIND"
-		elif n == 4:
-			join = "FIND ME"
-		_action(KEYPAD[KEY_F], join, "A", _k(KEY_F), MINT)
-		_action(KEYPAD[KEY_ENTER], "MODIFIERS", "START", "ENTER", GOLD)
-		text(action, 640, 625, 2, INK, MID)
-		_pair_key(n)
-
-
-func _pause_header() -> void:
-	var arena := series.arena
-	text("PAUSED", 640, 97, 7, PAPER, MID)
-	text(SHAPES[arena.shape], 130, 99, 3, PAPER)
-	text("SEED %06d" % arena.map_seed, 130, 129, 2, MUTED)
-	var prize := arena.special()
-	var icon := Vector2(902, 113)
-	if arena.world:
-		_world_icon(icon, arena.world)
-		text("%s  %dS" % [Rules.WORLD_NAMES[arena.world], ceili(arena.world_left)], 929, 106, 2, VIOLET)
-	elif prize:
-		PunchClock.paint(self, icon, VIOLET if prize.world else GOLD, 1.0 - prize.cooldown / prize.charge_time, 0.0)
-		var family := Powers.family(prize.power)
-		if prize.world:
-			_world_icon(icon, prize.world, 14.0)
-			text(Rules.WORLD_NAMES[prize.world], 938, 106, 2, VIOLET)
-		elif family:
-			emblem(family, icon, FAMILY_INK[family])
-			text(Powers.HEROES[family], 938, 99, 2, GOLD)
-			text("%s / %s" % [Powers.PATTERNS[Powers.pattern(prize.power)], Powers.EFFECTS[Powers.effect(prize.power)]], 938, 125, 2, PAPER)
-			if prize.shield:
-				shield_badge(Vector2(1070, 106), GOLD)
-		else:
-			shield_badge(icon, GOLD)
-			text("SHIELD", 938, 106, 2, GOLD)
-	var caller := controls.seat_of(break_owner)
-	if break_owner == Controls.EMPTY:
-		text("ANY PLAYER CAN RESUME", 640, 180, 2, MUTED, MID)
-	elif caller >= 0:
-		text("P%d PAUSED  /  ONLY P%d RESUMES OR ENDS THE MATCH" % [caller + 1, caller + 1], 640, 180, 2, PAINT[caller], MID)
-	else:
-		text("ONLY THE DEVICE THAT PAUSED RESUMES OR ENDS THE MATCH", 640, 180, 2, MUTED, MID)
-	var hint := "SELECT A FIGHTER TO READ ITS SUIT"
-	if controls.humans().size() < series.players.size():
-		hint = "SELECT A CPU TO JOIN WITH A NEW DEVICE"
-	text(hint, 640, 202, 2, MUTED, MID)
+			join += " / FIND"
+	elif n == 4:
+		join = "FIND ME"
+	_action(KEYPAD[KEY_F], join, "A", _k(KEY_F), MINT)
+	_action(KEYPAD[KEY_ENTER], "MODIFIERS", "START", "ENTER", GOLD)
+	text(action, 640, 625, 2, INK, MID)
+	_pair_key(n)
 
 
 func _terms() -> void:
 	if not notice.is_empty():
 		text(notice, 640, 226, 2, GOLD, MID)
 		return
-	if paused:
-		text(Series.MODE_NAMES[mode], 140, 226, 2, GOLD)
-	elif options.start_shield:
+	if options.start_shield:
 		shield_badge(Vector2(159, 233), GOLD)
 		text("SHIELDED", 178, 226, 2, GOLD)
 	else:
 		text("ONE HIT KO", 148, 226, 2, GOLD)
-	if not paused:
-		_cell_preview(Vector2(350, 233), options.ammo, MINT)
+	_cell_preview(Vector2(350, 233), options.ammo, MINT)
 	var goal: String = GOALS[mode]
 	var icon := Vector2(614 - goal.length() * 6, 233)
 	if mode == Series.Mode.PAY:
@@ -759,18 +698,13 @@ func _pass(rect: Rect2, id: int) -> void:
 			box(x + 16 + i * 19, y + 125, 7, 5, INK)
 	halo(Vector2(x + 80, y + 74), 65, Color(c, 0.32))
 	var family := options.start_form if options.start_form != Rules.RANDOM_FORM else 0
-	if paused and joined:
-		family = Powers.family(series.fighters[series.players.find(id)].power)
 	var pose := Pose.CAST if light > 0.1 else Pose.IDLE
 	worker(Vector2(x + 80, y + 111), id, family, 1 if x < 640 else -1, pose, 5)
 	text("P%d" % (id + 1), x + 190, y + 27, 5, INK if human else c, MID)
 	if not joined:
-		if paused:
-			_lock(Vector2(x + 190, y + 91), MUTED)
-		else:
-			var tint := GOLD if active else MUTED
-			box(x + 176, y + 88, 28, 7, tint)
-			box(x + 187, y + 78, 7, 27, tint)
+		var tint := GOLD if active else MUTED
+		box(x + 176, y + 88, 28, 7, tint)
+		box(x + 187, y + 78, 7, 27, tint)
 		return
 	box(x + 146, y + 77, 88, 32, INK)
 	if cpu:
@@ -847,29 +781,6 @@ func _guide() -> void:
 	text("ALL EDGES WRAP", 980, 518, 2, MINT, MID)
 	text("FIGHTERS: %s / PAD A OR X   JOIN     ESC / BACK   PAUSE" % _k(KEY_F), 640, 561, 2, MUTED, MID)
 	_action(GUIDE_BACK, "BACK", "B", "ESC", GOLD)
-
-
-func _inspect_pass() -> void:
-	box(124, 486, 1032, 65, SOCKET)
-	var body := series.fighters[series.players.find(controls.cursor)]
-	var family := Powers.family(body.power)
-	var color: Color = PAINT[body.id]
-	text("P%d" % (body.id + 1), 165, 507, 3, color)
-	emblem(family, Vector2(250, 518), FAMILY_INK[family], 1.5)
-	text(Powers.HEROES[family], 276, 511, 2, PAPER)
-	if body.power:
-		pattern_mark(Vector2(459, 518), Powers.pattern(body.power), GOLD)
-		text(Powers.PATTERNS[Powers.pattern(body.power)], 486, 511, 2, PAPER)
-		effect_mark(Vector2(639, 518), Powers.effect(body.power))
-		text(Powers.EFFECTS[Powers.effect(body.power)], 667, 511, 2, PAPER)
-	if not body.hp:
-		text("KO", 1060, 511, 2, MUTED)
-		return
-	if body.shielded:
-		shield_badge(Vector2(803, 518), GOLD)
-	if series.carrying(body):
-		envelope(Vector2(860, 518))
-	_ammo(body, Vector2(948, 518))
 
 
 static func _k(code: Key) -> String:

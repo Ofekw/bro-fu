@@ -15,10 +15,6 @@ const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
 
-const GOALS := [
-	"BE THE LAST ONE ALIVE", "GET THE MOST KNOCKOUTS", "STAND ON THE GLOWING ROCK",
-	"RUN THROUGH THE LIT GATE", "GRAB THE GOLD AND KEEP IT",
-]
 # How far the arrows stand from the last block's edge.
 const ARROW := 56.0
 # The fighter says what the choice means. How big the words are, how long a line may get, and how
@@ -89,7 +85,7 @@ static func draw(on: Hud, row: Row) -> void:
 
 # What a choice means, on one line or two.
 static func meaning(page: Controls.Page, chosen: int) -> PackedStringArray:
-	return Menu.wrap(Settings.twist_hint(chosen + 1) if page == Controls.Page.MODIFIERS else GOALS[chosen], WORDS, LINE)
+	return Menu.wrap(Settings.twist_hint(chosen + 1) if page == Controls.Page.MODIFIERS else Settings.GOALS[chosen], WORDS, LINE)
 
 
 # The bubble those words are in. It opens towards the middle of the screen.

@@ -167,6 +167,13 @@ func area() -> Rect2:
 	return Rect2(TOP - Vector2(size.x * 0.5, 0), size)
 
 
+# Over a paused match it waits at the top, wherever it was. The next tick puts it back.
+func step_aside() -> void:
+	position = TOP + Vector2(0, TALL * 0.5 * REST)
+	scale = Vector2.ONE * REST
+	modulate.a = 1.0
+
+
 func tick(dt: float) -> void:
 	time += dt
 	_struck = 0.0 if still else maxf(0.0, _struck - dt / POP)

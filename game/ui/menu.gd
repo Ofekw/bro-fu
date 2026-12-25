@@ -76,10 +76,10 @@ static func warmth(time: float, still: bool) -> float:
 	return 1.0 if still else 0.9 + 0.25 * sin(time * 3.2)
 
 
-# The buttons every page has.
-static func common(on: CanvasItem, over: Key) -> void:
+# The buttons every page has. "help" is what a gamepad presses for the controls guide.
+static func common(on: CanvasItem, over: Key, help := Icon.DOWN) -> void:
 	_small(on, Icon.GEAR, GEAR, 605, 40, "LB", KEY_O, over)
-	_small(on, Icon.PAD, HELP, 605, 40, Icon.DOWN, KEY_H, over)
+	_small(on, Icon.PAD, HELP, 605, 40, help, KEY_H, over)
 	corner(on, over)
 
 
@@ -113,12 +113,17 @@ static func arrow(on: CanvasItem, letter: String, button: String, box: Rect2, ke
 	caps(on, key, button, at + Vector2(0, 37))
 
 
-# The way back to the page before.
-static func back(on: CanvasItem, over: Key, button := "B") -> void:
+# The way back to the page before. "stacked" puts a gamepad's button below the key, for a page that has
+# something right beside them.
+static func back(on: CanvasItem, over: Key, button := "B", stacked := false) -> void:
 	var x := BACK.get_center().x
 	var labels := presses(KEY_ESCAPE, button)
 	badge(on, Icon.BACK, Vector2(x, 38), 26, over == KEY_ESCAPE)
-	keys(on, labels, Vector2(maxf(x, span(labels) * 0.5 + 10.0), 74))
+	if not stacked:
+		keys(on, labels, Vector2(maxf(x, span(labels) * 0.5 + 10.0), 74))
+		return
+	for i: int in labels.size():
+		cap(on, labels[i], Vector2(x, 74 + i * 29))
 
 
 # News from the game, on a slab of its own in the row above the buttons. The game writes what
