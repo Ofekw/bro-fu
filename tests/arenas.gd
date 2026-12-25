@@ -70,6 +70,10 @@ func _problem(arena: Arena) -> String:
 		prize.take()
 	if stops[0] != arena.heart:
 		return "the first prize must be in the last safe place"
+	for start: Vector2 in arena.spawns:
+		# In 3D the scores lie over the top 57 of the screen's 720 lines.
+		if start.y > Arena.TOP and (start.y - 32 - Arena.TOP) / arena.height * 720 < 57:
+			return "the scores cover the start at %s" % start
 	return _trouble(arena, stops)
 
 

@@ -464,7 +464,10 @@ func _clear_of(point: Vector2, distance: float) -> bool:
 # Starts level with each other in the race to the prize, far apart and out of sight.
 func _place_starts(players: int) -> bool:
 	var nearest := 130 * _scale
-	var pool := _spots.filter(func(spot: Spot) -> bool: return spot.cost >= nearest and spot.cost <= 900)
+	# The scores lie over the top of the map, so nobody starts up there.
+	var top := _origin.y
+	var clear := top + _size.y * 0.08 + 32
+	var pool := _spots.filter(func(spot: Spot) -> bool: return spot.cost >= nearest and spot.cost <= 900 and (spot.pos.y > clear or spot.pos.y <= top))
 	pool.sort_custom(func(a: Spot, b: Spot) -> bool: return a.cost < b.cost)
 	var chosen: Array[Spot] = []
 	var best := -INF
