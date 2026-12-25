@@ -125,6 +125,7 @@ const DAY := {
 	"tough": [VIOLET, Color("4a22bc")],
 	"seams": [CREAM],
 	"tough_seam": Color("b79bff"),
+	"spill": [],
 	# What covers those layers where rock meets air. Alpha is how much of them a colour hides, and past
 	# 1 it glows, until at 2 it is all light. Crust is the edge you land on and top the ground behind
 	# it, two tones in front and one at the back. Flank is an edge that catches the sun.
@@ -182,8 +183,10 @@ const NIGHT := {
 		[Color("a01470"), Color("860f78")], [Color("5a0480"), Color("4c0684")], [Color("8a0e72"), Color("70087a")],
 	],
 	"tough": [Color("2418b4"), Color("1c129c")],
-	"seams": [Color(NEON_PINK, 0.85), Color(NEON_CYAN, 0.85), Color(NEON_AMBER, 0.85)],
+	"seams": [Color(NEON_PINK, 0.9), Color(NEON_CYAN, 0.9), Color(NEON_AMBER, 0.9)],
 	"tough_seam": NEON_VIOLET,
+	# What each of those does to the rock around it, then what the tough one does. Alpha is how strongly.
+	"spill": [Color("ff1aa8", 0.6), Color("0a5cff", 0.7), Color("ff4a1c", 0.6), Color("6a1cff", 0.6)],
 	"crust": Color("ffc88a", 1.8),
 	"top": [Color("b03e5c", 1.05), Color("9a2e6a", 1.05), Color("5c0e7c")],
 	"flank": Color("ff4ab8", 0.3),
@@ -195,7 +198,7 @@ const NIGHT := {
 	"bed_edge": Color("49e2ff", 1.8),
 	"cave": [Color("1a0a6a"), Color("240a70"), Color("14086a"), Color("30107c"), Color("0e0a74")],
 	"lip": Color("a024b0"),
-	"shade": Color("d02090", 0.35),
+	"shade": Color("ff5c34", 0.5),
 	"far_rock": [
 		[Color("9a1cae"), 1.1], [Color("7a16a8"), 0.9], [Color("b4249c"), 0.8], [Color("6414a6"), 1.0],
 		[Color("a01ea6"), 1.0], [Color("7a16a8"), 1.1], [Color("b4249c"), 0.7], [Color("8418aa"), 1.0],
@@ -212,6 +215,8 @@ const TONES := 8
 # How many units of height the bands of a rock texture cover before they repeat.
 const LAYERS := 19.0
 const TEXELS := 1024
+# How far a tube lights the rock above and below it, in pixels.
+const SPILL := Vector2(22.0, 46.0)
 
 # The hour the materials are painted for.
 static var hour := DAY
@@ -301,9 +306,9 @@ static func strata(starts: PackedInt32Array, tough: int, height: int, key: int) 
 		# The tough layer is marked along both edges, and a share of the others along the top.
 		var marked := i == tough or i == tough + 1
 		var seam: Color = hour.tough_seam if marked else hour.seams[pick % hour.seams.size()]
-		if i > 0 and (random.randf() < (0.65 if hour.neon else 0.4) or marked):
+		if i > 0 and (random.randf() < (0.8 if hour.neon else 0.4) or marked):
 			if hour.neon:
-				seams.append([layers.size() - 1, seam, 0.7])
+				seams.append([layers.size() - 1, seam, 1.2, hour.spill[-1 if marked else pick % hour.seams.size()]])
 			else:
 				layers.append([seam, 3.0 if marked else 5.0])
 				thick -= layers[-1][1]
@@ -313,8 +318,9 @@ static func strata(starts: PackedInt32Array, tough: int, height: int, key: int) 
 	return _cake(layers, seams, height, 32.0, key)
 
 
-# Paint layers, each a colour and a thickness, along x and their tones along y. A unit is how many
-# texels a neon tube of size 1 is measured in. Alpha marks what glows by itself.
+# Paint layers, each a colour and a thickness, along x and their tones along y. Seams are neon tubes:
+# which layer each lies on, its colour, its size in units of so many texels, and perhaps what its light
+# does to the rock around it. Alpha marks what glows by itself.
 static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: int) -> Image:
 	var random := RandomNumberGenerator.new()
 	random.seed = key
@@ -325,28 +331,42 @@ static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: in
 	var tops := PackedInt32Array()
 	var height := 0.0
 	for layer: Array in layers:
-		var from := roundi(height / total * texels)
 		height += layer[1]
 		tops.append(roundi(height / total * texels))
+	# What the seams add at every height, and how much of the paint still shows. Both are the same for every tone,
+	# so working them out once keeps a new map from stuttering.
+	var light := PackedColorArray()
+	var paint := PackedColorArray()
+	light.resize(texels)
+	paint.resize(texels)
+	light.fill(Color(0, 0, 0, 0))
+	paint.fill(Color.WHITE)
+	for seam: Array in seams:
+		var middle := tops[seam[0]]
+		var color: Color = seam[1]
+		var spill: Color = seam[3] if seam.size() > 3 else Color.TRANSPARENT
+		var size: float = unit * seam[2]
+		var reach := maxi(ceili(size * 0.5), int(SPILL.y) if spill.a else 0)
+		for x: int in range(-reach, reach + 1):
+			var off := absf(x) / size
+			var core := smoothstep(0.075, 0.03, off)
+			var burn := maxf(pow(clampf(1.0 - off / 0.5, 0.0, 1.0), 2.2) * 0.9, core) * color.a
+			var white := core * 0.72 if color.a == 1.0 else 0.0
+			var at := posmod(middle + x, texels)
+			var under := light[at]
+			# The tube next door keeps its own colour.
+			var free := pow(maxf(1.0 - absf(x) / (SPILL.y if x > 0 else SPILL.x), 0.0), 1.6) * spill.a * (1.0 - under.a)
+			light[at] = Color(under.lerp(spill, free).lerp(color, burn).lerp(HOT, white), maxf(maxf(burn, free * 0.5), under.a))
+			paint[at] *= (1.0 - free) * (1.0 - burn) * (1.0 - white)
+	for i: int in layers.size():
+		var from := tops[i - 1] if i else 0
 		for row: int in TONES:
-			var color: Color = layer[0]
+			var color: Color = layers[i][0]
 			var tone := random.randf_range(-1.0, 1.0)
 			color = color.lerp(Color(1.0, 0.93, 0.72), tone * 0.16) if tone > 0 else color.lerp(Color(0.62, 0.05, 0.62), -tone * 0.15)
 			color.a = 0.0
-			image.fill_rect(Rect2i(from, row, tops[-1] - from, 1), color)
-	for seam: Array in seams:
-		var middle: int = tops[seam[0]]
-		var color: Color = seam[1]
-		var reach := ceili(unit * 0.55)
-		for x: int in range(-reach, reach + 1):
-			var off: float = absf(x) / unit / seam[2]
-			var core := smoothstep(0.075, 0.03, off)
-			var glow := pow(clampf(1.0 - off / 0.5, 0.0, 1.0), 2.2) * 0.9
-			var at := posmod(middle + x, texels)
-			for row: int in TONES:
-				var under := image.get_pixel(at, row)
-				var burn := maxf(glow, core) * color.a
-				var tube := under.lerp(color, burn).lerp(HOT, core * 0.72 if color.a == 1.0 else 0.0)
-				tube.a = burn
-				image.set_pixel(at, row, tube)
+			image.fill_rect(Rect2i(from, row, tops[i] - from, 1), color)
+			for at: int in range(from, tops[i]):
+				if paint[at].a < 1.0:
+					image.set_pixel(at, row, color * paint[at] + light[at])
 	return image
