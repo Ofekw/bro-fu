@@ -174,6 +174,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			else:
 				debris.sparks(at, GOLD, 12, 372)
 				debris.sparks(at, PAPER, 6, 206)
+		&"pop":
+			debris.keep_head()
 		&"jump", &"flip", &"land", &"kick":
 			debris.sparks(at, PAINT[actor], 5, 125)
 		&"launch":

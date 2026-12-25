@@ -81,6 +81,14 @@ func burst(at: Vector2, id: int, direction: Vector2, down: float = 1.0) -> void:
 	sparks(at, Ink.PAPER, 12, 360)
 
 
+# Their head came off and is still in play, so the empty helmet they just lost goes.
+func keep_head() -> void:
+	for i: int in range(bits.size() - 1, -1, -1):
+		if bits[i].kind == Kind.HELMET:
+			bits.remove_at(i)
+			return
+
+
 func _drop(at: Vector2, velocity: Vector2, size: int) -> void:
 	_emit(Kind.DROP, at, velocity, OIL[_rng.randi_range(0, OIL.size() - 1)], _rng.randi_range(2, size), 1.25)
 
