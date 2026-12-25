@@ -37,6 +37,8 @@ const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
 const BALL := Head.RADIUS / UNIT / 1.35
 # How many links of a scarf come away with a head.
 const SCRAP := 3
+# Where bones go that aren't drawn. Never quite to nothing: one without a size has no normals either.
+const NOWHERE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0, 0.16))
 # How long the old pose lingers when an act begins.
 const EASE := {
 	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
@@ -93,6 +95,12 @@ var keel := 0.0
 # How far a punch is wound up, and whether the hand has nothing left to shoot with.
 var windup := 0.0
 var unarmed := false
+# A Bro-Fu: how long an arm has been up, how near the pair is to going off, how much longer their beam
+# burns and which way the other one is, y down. See bond().
+var arm := 0.0
+var hum := 0.0
+var beam := 0.0
+var mate := Vector2.RIGHT
 # The simulation's aim and speed: y down, in units a second. Menus may set them by hand.
 var aim := Vector2.RIGHT
 var pace := Vector2.ZERO
@@ -137,6 +145,11 @@ var _bare := 0.5
 var _sole := 0.2
 var _balled := 0.0
 var _soled := 0.0
+# How far an arm is up for a Bro-Fu, how far down again to point at the other one, and how big the
+# fist is by now.
+var _hailed := 0.0
+var _hummed := 0.0
+var _fist := 0.0
 # How much longer the last punch hangs in the air, and which way it went, y up.
 var _follow := 0.0
 var _struck := Vector2.RIGHT
@@ -264,6 +277,11 @@ func muzzle() -> Vector3:
 	return spot(Physique.GUN, Suits.MUZZLES[figure.suit]) if figure.kitted() else spot(Physique.HAND, CANNON)
 
 
+# The knuckles of the arm that's up for a Bro-Fu, where its line and its beam start.
+func fist() -> Vector3:
+	return spot(Physique.MITT, Vector3(0, Physique.KNUCKLES, 0))
+
+
 func paint(parameter: StringName, value: Variant) -> void:
 	_material.set_shader_parameter(parameter, value)
 
@@ -302,6 +320,17 @@ func whirl(turn: Object) -> void:
 		veer = pull * 0.6
 
 
+# Once a tick, before pose(): the pair a fighter could Bro-Fu with, or null.
+func bond(pair: Object, id: int) -> void:
+	hum = 0.0
+	beam = 0.0
+	if not pair:
+		return
+	beam = pair.beam
+	hum = 1.0 if beam > 0.0 else pair.hum
+	mate = (pair.to - pair.from).normalized() * (1.0 if id == pair.ids[0] else -1.0)
+
+
 # Kicks the firing arm. pose() does this itself when a shot leaves.
 func fire() -> void:
 	_shot_time = 0.0
@@ -317,12 +346,16 @@ func throw() -> void:
 func pose(body: Fighter, dt: float) -> void:
 	# Rock is climbed in small steps; "settle" is what smooths them out.
 	var center := body.center() + Vector2(0, body.settle)
+	var up: Variant = body.get(&"arm")
+	arm = up if up else 0.0
 	if body.hp <= 0:
 		if _inner.visible and body == _body:
 			_fall(body)
-		_inner.visible = body.head != null
 		if body.head:
 			_carry_on(body.head, dt)
+		elif arm > 0.0:
+			_raise_dead(body, dt)
+		_inner.visible = body.head != null or arm > 0.0
 		return
 	_inner.visible = true
 	if body != _body:
@@ -342,6 +375,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_raised = 0.0
 		_balled = 0.0
 		_soled = 0.0
+		_hailed = 0.0
 		_follow = 0.0
 		_worn = 1.0
 		_drawn = 1.0
@@ -367,13 +401,15 @@ func pose(body: Fighter, dt: float) -> void:
 	wall = -body.wall if body.wall else wall
 	figure.climb = body.grip_time
 	windup = body.windup
+	if hum > 0.0:
+		aim = mate
 	if body.unarmed and not unarmed:
 		throw()
 	unarmed = body.unarmed
 	figure.armed = 0.0 if unarmed else 1.0
 	_lift = -body.settle / UNIT
 	var act := _read(body, dt)
-	if act == Act.LUNGE:
+	if act == Act.LUNGE and beam <= 0.0:
 		aim = body.swing
 	perform(act, dt, shift)
 	_was_ground = body.ground != null
@@ -385,6 +421,7 @@ func pose(body: Fighter, dt: float) -> void:
 
 # Hands the body over and starts a new one, ready for its return.
 func _fall(body: Fighter) -> void:
+	figure.snap()
 	figure.wreck()
 	if _soled > 0.0:
 		for bone: int in [Physique.FOOT, Physique.FAR_FOOT]:
@@ -444,7 +481,7 @@ func _read(body: Fighter, dt: float) -> Act:
 			_air_time = 0.0
 	if hanging:
 		return Act.HANG
-	if body.lunge > 0.0:
+	if body.lunge > 0.0 or beam > 0.0:
 		return Act.LUNGE
 	if body.hang > 0.0:
 		return Act.TUCK if body.diving else Act.PERCH
@@ -495,8 +532,15 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	var back := 1.0 - pow(1.0 - windup, 5.0)
 	_raised = 0.0 if punching else maxf(back, _raised - dt * 10.0)
 	_balled = 1.0 if punching else maxf(back, _balled - dt / FOLLOW)
+	# The same fist goes up for a Bro-Fu, but it only glows once the other one is up as well.
+	_greet(dt)
+	if punching:
+		# Straight out of pointing at the other one.
+		_hailed = maxf(0.0, _hailed - dt / 0.02)
+		_fist = 1.25 if beam > 0.0 else 1.0
+	_fist = maxf(_fist, _balled)
 	_soled = 1.0 if act == Act.BOOTS else minf(1.0, _soled + dt * 5.0) if act == Act.TUCK else maxf(0.0, _soled - dt * 8.0)
-	_follow = FOLLOW if punching else maxf(0.0, _follow - dt) if act in CALM else 0.0
+	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
 	if punching:
 		_struck = Vector2(aim.x, -aim.y)
 	_play(act)
@@ -528,16 +572,66 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		for foot: int in [Physique.FOOT, Physique.FAR_FOOT]:
 			figure.bones[foot].basis *= Basis.from_scale(Vector3.ONE * lerpf(1.0, BOOT, _soled))
 	# What glows is what hits you.
-	var heat := Vector2(-3.0, _soled * _soled) if _soled > _balled else Vector2(Physique.MITT, _balled * _balled)
-	if heat != _hot and _material:
-		_hot = heat
-		paint(&"heat", heat)
+	var heat := Vector2(-3.0, _soled * _soled) if _soled > _balled else Vector2(Physique.MITT, maxf(_balled * _balled, _hailed * hum))
+	if not _head:
+		_glow(heat)
 	_wield(stage)
 	_gear(stage, dt)
 	if _head:
 		_strip()
+		if _hailed > 0.0:
+			_lone(Vector3(0, 0, 0.16), false)
 	if _parts:
 		_upload()
+
+
+# An arm out of the ground, for somebody who is out and still wants that Bro-Fu. The stage puts this
+# node where it comes up.
+func _raise_dead(body: Fighter, dt: float) -> void:
+	if not _inner.visible:
+		_hailed = 0.0
+		_hummed = 0.0
+	_down = body.down
+	_tip = 0.0 if body.down > 0 else PI
+	_side = 1.0
+	figure.clock += dt
+	_greet(dt)
+	_inner.transform = Transform3D.IDENTITY
+	for bone: int in Physique.BONES:
+		figure.bones[bone] = NOWHERE
+	# Its raw end would show in front of the rock.
+	_lone(Vector3(0, 0.08 * _down, 0), true)
+	_upload()
+
+
+# How far the arm is up by now.
+func _greet(dt: float) -> void:
+	_hailed = minf(1.0, _hailed + dt / 0.1) if arm > 0.0 else maxf(0.0, _hailed - dt / 0.12)
+	_hummed = move_toward(_hummed, hum, dt / 0.1)
+	_fist = _hailed * (1.0 + 0.25 * hum) * (1.25 if beam > 0.0 else 1.0)
+
+
+# The arm of somebody who's out, from a spot in the picture: away from the floor, waving, and then
+# at the other one. One that is stuck in the ground points with only its forearm, or it would lie down.
+func _lone(from: Vector3, stuck: bool) -> void:
+	var down := smoothstep(0.0, 0.3, _hummed)
+	var wave := 0.22 * sin(figure.clock * 11.0)
+	var angle := lerp_angle(_tip + PI * 0.5 + wave, Vector2(mate.x, -mate.y).angle(), down)
+	angle += 0.05 * _hummed * sin(figure.clock * 70.0)
+	var way := Vector3(cos(angle), sin(angle), 0)
+	var stem := Vector3(0, _down, 0).rotated(Vector3.BACK, wave * 0.5 * (1.0 - down)) if stuck else way
+	var back := _inner.transform.affine_inverse()
+	figure.lone(back * from, back.basis * stem, back.basis * way, _hailed * (1.0 + 0.5 * sin(PI * _hailed)))
+	_clench(_inner.transform)
+	_glow(Vector2(Physique.MITT, _hailed * hum))
+	_parts[1].visible = true
+
+
+# Which bone is hot, and how hot.
+func _glow(heat: Vector2) -> void:
+	if heat != _hot and _material:
+		_hot = heat
+		paint(&"heat", heat)
 
 
 # Moves a body with nobody in it. "shift" is how far it went, in units, y down. "wave" swings its
@@ -581,11 +675,17 @@ func _play(act: Act) -> void:
 		Act.HANG: figure.hang()
 		Act.WIN: figure.win()
 		Act.KO: figure.hurt()
-		Act.LUNGE: figure.lunge()
+		Act.LUNGE:
+			figure.lunge()
+			if beam > 0.0:
+				figure.dials[Physique.SPIN] += 0.04 * sin(figure.clock * 80.0)
 		Act.TUCK: figure.tuck()
 		Act.BOOTS: figure.boots()
 		Act.PERCH: figure.perch()
 		Act.KNEEL: figure.kneel()
+	figure.hailed = 0.0 if _head else _hailed
+	if figure.hailed > 0.0 and act != Act.LUNGE:
+		figure.hail(_hailed, _hummed, act == Act.CLING)
 	if _raised > 0.0:
 		figure.cock(_raised, windup, act == Act.CLING)
 	if _throw_time < THROW:
@@ -657,17 +757,13 @@ func _wield(stage: Transform3D) -> void:
 	var punch := maxf(0.0, _follow / FOLLOW * 2.0 - 1.0)
 	var dive := _soled if _act != Act.TUCK else 0.0
 	var wide := maxf(0.001, maxf(punch, dive))
-	_parts[1].visible = _balled > 0.0 or wide > 0.001
+	_parts[1].visible = _fist > 0.0 or wide > 0.001
 	if not _parts[1].visible:
 		return
-	# Both bones are right-handed on purpose: a mirrored one would show its insides.
+	_clench(stage)
 	var back := stage.basis.inverse()
 	var hand := figure.bones[figure.puncher]
-	var up := hand.basis.y.normalized()
-	var across := up.cross(back.z).normalized()
-	var size := lerpf(_bare, 1.0, _balled) if _balled > 0.0 else 0.001
-	figure.bones[Physique.MITT] = Transform3D(Basis(across, up, across.cross(up)) * size, hand.origin)
-	var from := hand.origin + up * Physique.KNUCKLES * 0.4
+	var from := hand.origin + hand.basis.y.normalized() * Physique.KNUCKLES * 0.4
 	var way := _struck
 	var spread := 1.0
 	if dive > punch:
@@ -682,6 +778,16 @@ func _wield(stage: Transform3D) -> void:
 	var side := (back * Vector3(-way.y, way.x, 0)).normalized()
 	var long := clampf(figure.since / 0.07, 0.1, 1.0) if _act in [Act.LUNGE, Act.BOOTS] else 1.0
 	figure.bones[Physique.STREAK] = Transform3D(Basis(side * wide * spread, along * long, side.cross(along) * wide), from)
+
+
+# The fist, around the hand. This bone and the one of the lines are right-handed on purpose: a
+# mirrored one would show its insides.
+func _clench(stage: Transform3D) -> void:
+	var hand := figure.bones[figure.puncher]
+	var up := hand.basis.y.normalized()
+	var across := up.cross(stage.basis.inverse().z).normalized()
+	var size := lerpf(_bare, 1.0, minf(1.0, _fist)) * maxf(1.0, _fist) if _fist > 0.0 else 0.001
+	figure.bones[Physique.MITT] = Transform3D(Basis(across, up, across.cross(up)) * size, hand.origin)
 
 
 # Puts on what a hero's power brings. 0 is the plain gun everybody starts with.
@@ -710,7 +816,7 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	var chest := bones[Physique.CHEST]
 	var lean := atan2(chest.basis.y.x, chest.basis.y.y)
 	var seat := figure.saddle - Vector3(0.03 * figure.jolt, 0, 0)
-	seat.z = lerpf(seat.z, BEHIND, clampf(_balled, 0.0, 1.0))
+	seat.z = lerpf(seat.z, BEHIND, minf(1.0, _fist))
 	bones[Physique.PACK] = Transform3D(
 		Basis(Vector3.BACK, 0.25 * figure.jolt - 0.3 * lean) * Basis.from_scale(Vector3.ONE * pop * Suits.HEFT),
 		chest.origin + Basis(Vector3.BACK, -lean) * seat)
@@ -722,7 +828,7 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	var near := stage.basis.inverse().z
 	near -= line * near.dot(line)
 	near = near.normalized() if near.length() > 0.05 else hand.basis.x.normalized()
-	var share := maxf(0.001, pop * _drawn * (1.0 - _balled if figure.puncher == figure.holder else 1.0))
+	var share := maxf(0.001, pop * _drawn * (maxf(0.0, 1.0 - _fist) if figure.puncher == figure.holder else 1.0))
 	bones[Physique.GUN] = Transform3D(
 		Basis(line, near.cross(line), near) * Basis(Vector3.BACK, 0.35 * figure.jolt) * Basis.from_scale(Vector3.ONE * share),
 		hand * figure.grasp - line * 0.05 * figure.jolt)
@@ -757,7 +863,8 @@ func _carry_on(head: Head, dt: float) -> void:
 		hot = 0.35 + 0.15 * sin(figure.clock * 45.0)
 	elif since > 0.0:
 		hot = maxf(hot, exp(-since * 10.0))
-	paint(&"heat", Vector2(-2.0, hot))
+	if _hailed <= 0.0:
+		_glow(Vector2(-2.0, hot))
 	paint(&"cold", 0.8 if head.left < 1.5 and fposmod(head.left, 0.25) < 0.1 else 0.0)
 	if head.leaping != _blazing:
 		_blazing = head.leaping
@@ -791,6 +898,7 @@ func _lose(head: Head) -> void:
 	_raised = 0.0
 	_balled = 0.0
 	_soled = 0.0
+	_hailed = 0.0
 	_follow = 0.0
 	_hot = Vector2(-1, 0)
 	aim = Vector2(head.facing, 0)
@@ -855,14 +963,11 @@ func _reach(way: Vector3) -> float:
 
 # Folds away every bone that isn't part of the head, and what's too long of its scarf.
 func _strip() -> void:
-	# Never to nothing: a bone without a size has no normals either.
-	var speck := Basis.from_scale(Vector3.ONE * 0.001)
-	var nowhere := Transform3D(speck, Vector3(0, 0, 0.16))
 	for bone: int in Physique.BONES:
-		figure.bones[bone] = _whole * figure.bones[bone] if _kept[bone] else nowhere
+		figure.bones[bone] = _whole * figure.bones[bone] if _kept[bone] else NOWHERE
 	for trail: Physique.Trail in figure.trails:
 		if trail.loose and _kept[trail.first]:
-			var torn := figure.bones[trail.first + SCRAP - 1] * Transform3D(speck, Vector3(0, trail.link, 0))
+			var torn := figure.bones[trail.first + SCRAP - 1] * Transform3D(NOWHERE.basis, Vector3(0, trail.link, 0))
 			for bone: int in range(trail.first + SCRAP, trail.first + trail.spots.size() - 1):
 				figure.bones[bone] = torn
 

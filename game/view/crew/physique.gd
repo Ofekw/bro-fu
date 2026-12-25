@@ -26,6 +26,14 @@ const KNUCKLES := 0.28
 # point a body turns about, at the size the stage draws a fighter.
 const PUNCH := 30.0 / 32.0 / 1.35
 const SUNK := 0.5 - 0.5 / 1.35
+# How far from the middle of the hitbox a hand gets when it goes up for a Bro-Fu, and when it points
+# at the other one. Hardly anybody's arm is that long, so it stretches, up to so many times its length.
+const HAIL := 1.02
+const POINT := 0.72
+const LONGEST := 1.85
+const SHORTEST := 0.75
+# And how long one is that sticks out of the ground, or out of a loose head.
+const LONE := 0.62
 
 # The pieces a body comes apart into. Loose cloth and bags follow, one piece each.
 enum { PELVIS, RIBS, SKULL, GUN_ARM, GUN_FORE, FREE_ARM, FREE_FORE, LEG, CALF, FAR_LEG, FAR_CALF, LOOSE, HELD = 29, WORN = 30 }
@@ -184,6 +192,9 @@ var saddle := Vector3(-0.28, 0.05, 0)
 # The hand that punches, how far the chest winds up with it and what colour its glove is.
 var puncher := HAND
 var coil := 1.25
+# How many times its own length that arm is, and how far it's up for a Bro-Fu. See hail().
+var long := 1.0
+var hailed := 0.0
 var mitt: Array = [Color.WHITE, Color.WHITE, Color.WHITE]
 # Ground covered by one full stride of both legs.
 var gait := 2.8
@@ -233,6 +244,10 @@ var gust := 0.0
 var reached := Vector3.ZERO
 var _grip_bone := -1
 var _grip_at := Vector3.ZERO
+# Which way a raised hand goes in the picture, how far, and how much it has come down to point.
+var _hail_way := Vector2.UP
+var _hail_far := HAIL
+var _lowered := 0.0
 # Set for a moment after a new body arrives, so its cloth starts at rest.
 var fresh := 0.0
 
@@ -409,6 +424,47 @@ func thrust() -> Vector2:
 	return Vector2(dials[HIP_X], dials[HIP_Y])
 
 
+# Holds the fist up above everybody's heads for a Bro-Fu, whatever the legs are doing, and pumps it
+# until the other one is up as well. As "hum" goes to 1 it comes down to point at them. This turns the
+# rest of the body to it, and solve() puts the arm there.
+func hail(by: float, hum: float, walled: bool) -> void:
+	hailed = by
+	_lowered = smoothstep(0.0, 0.3, hum)
+	var pump := sin(clock * 15.0) * (1.0 - _lowered)
+	var angle := lerp_angle(PI * 0.5 + 0.15 * (grip if walled else -1.0), aim.angle(), _lowered)
+	_hail_way = Vector2.from_angle(angle + 0.05 * hum * sin(clock * 70.0))
+	_hail_far = lerpf(HAIL + 0.03 * pump, POINT, _lowered)
+	dials[HOLD] *= 1.0 - by
+	var open := 1.1 if puncher == HAND else lerpf(0.8, -0.2, _lowered)
+	dials[TWIST] = lerpf(dials[TWIST], open - dials[YAW], by)
+	dials[BEND] -= (0.06 + 0.15 * _lowered) * by
+	dials[NOD] -= 0.22 * by * (1.0 - _lowered)
+	dials[HIP_Y] += (0.015 * pump - 0.045) * by
+
+
+# The arm that's up, straight from its shoulder. The hand gets as far for everybody, unless a shoulder
+# is too far down for it.
+func _salute(limb: int, from: Vector3, to: Vector3, pole: Vector3) -> void:
+	var turn := Basis(Vector3.UP, dials[TWIRL]) * Basis(Vector3.BACK, dials[SPIN])
+	var middle := Vector3(0, 0.5 / (1.0 + dials[STRETCH]), 0) + turn * Vector3(0, -SUNK, 0)
+	var at := turn.inverse() * (from - middle)
+	var way := Vector3(_hail_way.x, _hail_way.y, 0)
+	var beside := Vector3(at.x, at.y, 0)
+	beside -= way * beside.dot(way)
+	# Pointing up or down it clears the head or the knees by at least the length of an arm.
+	var far := maxf(_hail_far, (at.dot(way) + arm + fore) * _lowered)
+	# Nearer the camera than the head it goes past. An arm that leans out of the picture for that looks
+	# shorter, so it's raised by as much as its fist loses.
+	var goal := way * far + beside + Vector3(0, 0, maxf(at.z + 0.05, 0.16))
+	goal += way * KNUCKLES * (1.0 - (goal - at).normalized().dot(way))
+	to = to.lerp(middle + turn * goal, hailed)
+	pole = pole.lerp(turn * Vector3(way.y, -way.x, 0), hailed)
+	long = lerpf(1.0, clampf(from.distance_to(to) / (arm + fore) * 1.01, SHORTEST, LONGEST), hailed)
+	_limb(limb, from, to, pole, arm * long, fore * long)
+	for bone: int in [limb, limb + 2]:
+		bones[bone].basis.y *= long
+
+
 # An overhand throw of the empty gun, t from 0 to 1.
 func hurl(t: float) -> void:
 	var held := swing(lerpf(-2.4, aim.angle() - 1.5 * PI, t), lerpf(-0.6, 0.0, t), 0.15 * trigger)
@@ -478,13 +534,23 @@ func solve(planted: bool) -> void:
 	bones[FACE] = bones[HEAD]
 	carry()
 	var from := at + high * (shoulder * Vector3(1, 1, trigger))
-	_limb(ARM, from, from + Vector3(d[GUN_X], d[GUN_Y], d[GUN_Z]), Vector3(d[GUN_PX], d[GUN_PY], d[GUN_PZ]), arm, fore)
+	var held := from + Vector3(d[GUN_X], d[GUN_Y], d[GUN_Z])
+	var pole := Vector3(d[GUN_PX], d[GUN_PY], d[GUN_PZ])
+	long = 1.0
+	if hailed > 0.0 and puncher == HAND:
+		_salute(ARM, from, held, pole)
+	else:
+		_limb(ARM, from, held, pole, arm, fore)
 	from = at + high * (shoulder * Vector3(1, 1, -trigger))
 	reached = Vector3(d[OFF_X], d[OFF_Y], d[OFF_Z])
 	if d[HOLD] > 0.0:
-		var held := _grip_at if _grip_bone < 0 else bones[_grip_bone] * _grip_at
+		held = _grip_at if _grip_bone < 0 else bones[_grip_bone] * _grip_at
 		reached = reached.lerp(held - from, d[HOLD])
-	_limb(OFF_ARM, from, from + reached, Vector3(d[OFF_PX], d[OFF_PY], d[OFF_PZ]), arm, fore)
+	pole = Vector3(d[OFF_PX], d[OFF_PY], d[OFF_PZ])
+	if hailed > 0.0 and puncher == OFF_HAND:
+		_salute(OFF_ARM, from, from + reached, pole)
+	else:
+		_limb(OFF_ARM, from, from + reached, pole, arm, fore)
 	var heading := Basis(Vector3.UP, -d[TOES])
 	for leg: int in 2:
 		var side := 1.0 - 2.0 * leg
@@ -499,6 +565,34 @@ func solve(planted: bool) -> void:
 		var bone := THIGH + leg * 4
 		_limb(bone, bones[HIPS] * Vector3(0, 0, hip * side), to, heading * Vector3(1, 0.12, d[SPLAY] * side), thigh, shin)
 		bones[bone + 3].basis = sole
+
+
+# The first bone of the arm that punches.
+func _punching() -> int:
+	return ARM if puncher == HAND else OFF_ARM
+
+
+# That arm by itself, from one spot: the upper half along "stem" and the rest along "way", directions
+# in the picture. "big" is how much of its full size it is.
+func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
+	var limb := _punching()
+	long = LONE / (arm + fore)
+	var bent := stem + Vector3(way.y, -way.x, 0) * 0.01
+	_limb(limb, from, from + (stem * arm + way * fore) * long * 0.98 * big, bent, arm * long * big, fore * long * big)
+	for i: int in 4:
+		bones[limb + i].basis *= Basis.from_scale(Vector3(big, big * long if i % 2 == 0 else big, big))
+
+
+# Lets a stretched arm snap back to its own length, for a body that is about to come apart.
+func snap() -> void:
+	if long == 1.0:
+		return
+	var limb := _punching()
+	var from := bones[limb].origin
+	var to := (bones[limb + 3].origin - from) / long
+	long = 1.0
+	_limb(limb, from, from + to, bones[limb + 1].basis.x, arm, fore)
+	bones[MITT].origin = bones[limb + 3].origin
 
 
 # Two-bone reach. A limb's own +Y runs along it and its +X is the outside of the bend.

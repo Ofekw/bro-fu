@@ -5,7 +5,8 @@ extends SceneTree
 # stage draws it. And however a body goes, every piece of it has to come to rest on something, and
 # whatever spills out has to get out of the way again, even if the map turns over meanwhile. A head
 # that plays on has to look as big as the ball that can be hit, and a punch has to look as long as
-# it is. A hero's gun has to point where it shoots.
+# it is. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
+# far on everybody.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -48,9 +49,11 @@ const NAMES := ["P1", "P2", "P3", "P4"]
 func _initialize() -> void:
 	var problems := PackedStringArray()
 	var sits := []
+	var arms := PackedFloat32Array()
 	for who: int in NAMES.size():
 		sits.append(_sit(who, problems))
 		_punch(who, problems)
+		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
@@ -66,6 +69,11 @@ func _initialize() -> void:
 		high = high.max(sit)
 	if high.x - low.x > SPREAD or high.y - low.y > SPREAD:
 		problems.append("One body is easier to hit than another: they sit at %s from the middle" % [sits])
+	var sorted := Array(arms)
+	sorted.sort()
+	print("With an arm up they reach %.2v above the floor" % [Vector2(sorted[0], sorted[-1])])
+	if sorted[-1] - sorted[0] > SPREAD:
+		problems.append("One arm goes up farther than another: they reach %s above the floor" % [arms])
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
@@ -78,13 +86,15 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 	var total := Vector2.ZERO
 	var moments := 0
 	var line := ""
-	for step: int in ACTS.size() + WOUND.size():
+	for step: int in ACTS.size() + WOUND.size() * 2:
 		var wound := step >= ACTS.size()
-		var act: Act = WOUND[step - ACTS.size()] if wound else ACTS.keys()[step]
-		var title: String = Act.keys()[act] + (" with a fist drawn back" if wound else "")
+		var act: Act = WOUND[(step - ACTS.size()) % WOUND.size()] if wound else ACTS.keys()[step]
+		var hailing := step >= ACTS.size() + WOUND.size()
+		var title: String = Act.keys()[act] + (" with an arm up" if hailing else " with a fist drawn back" if wound else "")
 		var worst := 0.0
 		var where := ""
-		model.windup = float(wound)
+		model.windup = float(wound and not hailing)
+		model.arm = float(hailing)
 		for angle: int in range(0, 360, 30):
 			for way: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
@@ -136,6 +146,35 @@ func _punch(who: int, problems: PackedStringArray) -> void:
 				problems.append("%s punches at %d degrees%s and the fist is at %.2v, not %.2v" % [
 					NAMES[who], angle, " upside down" if down < 0 else "", fist, goal])
 	model.free()
+
+
+# Puts an arm up for a Bro-Fu, on the floor and on the ceiling: away from the floor while it waits,
+# and at the other one when it hums. Returns how far off the floor the knuckles get.
+func _hail(who: int, problems: PackedStringArray) -> float:
+	var model: Node3D = Model.build(who, 0)
+	var tall := 0.0
+	model.arm = 1.0
+	for down: float in [1.0, -1.0]:
+		model._down = down
+		for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.CLING, Act.FLIP]:
+			model.pace = ACTS[act][0]
+			for angle: int in range(0, 360, 45):
+				model.aim = Vector2.from_angle(deg_to_rad(angle))
+				for hum: float in [0.0, 1.0]:
+					model.hum = hum
+					for tick: int in 20:
+						model.perform(act, STEP)
+					var limb: int = Physique.ARM if model.figure.puncher == Physique.HAND else Physique.OFF_ARM
+					var fist := _flat(model.spot(Physique.MITT, Vector3(0, Physique.KNUCKLES, 0)))
+					var line := (fist - _flat(model.spot(limb))).normalized()
+					var goal := Vector2(model.aim.x, -model.aim.y) if hum else Vector2(0, down)
+					if line.dot(goal) < 0.93:
+						problems.append("%s holds an arm out along %.2v, not %.2v, in %s at %d degrees" % [
+							NAMES[who], line, goal, Act.keys()[act], angle])
+					if act == Act.IDLE and down > 0 and not hum:
+						tall = maxf(tall, fist.y)
+	model.free()
+	return tall
 
 
 # Puts on every hero's gear the way a pickup does. It has to be the same size on everybody, the gun has

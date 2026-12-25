@@ -11,6 +11,7 @@ const TEAL := [Color("44f29a"), Color("069a90"), Color("0c1e9c")]
 const DEEP := [Color("18b8a4"), Color("0b62ac"), Color("0c1a8c")]
 const SKIN := [Color("a8ffc4"), Color("24cf94"), Color("0c3cb0")]
 const GLOVE := [Color("f2fff4"), Color("6cecbc"), Color("1c50cc")]
+const MITTEN := [Color("dcffd0"), Color("4cec9c"), Color("0a8a90")]
 const WHITE := [Color("ffffff"), Color("d6f0ff"), Color("7aa0ff")]
 const SUN := [Color("fff466"), Color("ffc81e"), Color("ee6a1c")]
 const VISOR := [Color("ffe04a"), Color("ff9c1e"), Color("ff5230")]
@@ -36,7 +37,7 @@ var _swinging := 0.0
 
 
 func _init() -> void:
-	mitt = GLOVE
+	mitt = MITTEN
 	super()
 	by_day = [Color("53ffa8"), Color("2fc47c"), Color("10b297"), Color("9effcc")]
 	by_night = by_day

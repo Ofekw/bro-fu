@@ -13,6 +13,8 @@ extends SceneTree
 #          --style names the way each of them goes (burst, headless, halved, stomp, punch). --power takes
 #          one hero for each of them as well.
 #          head: a loose head, one row per fighter and one column per moment (see HEADS).
+#          arm: the arm of somebody who's out, one row per fighter: out of the ground, waiting, humming
+#          and with the beam on, then the same three out of a loose head. --aim says where the other is.
 #          suits: one row per act and fighter, one column per hero in --heroes, 0 for none. --saddle=x,y,z
 #          tries the device somewhere else on their backs.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
@@ -22,6 +24,8 @@ extends SceneTree
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
 # --windup from 0 to 1: how far a punch is drawn back, over any act. --throw=N throws the empty gun N
 #          ticks before the picture, the way --fire=N fires a shot.
+# --hail=1 puts an arm up for a Bro-Fu, over any act, and --hum from 0 to 1 is how near it is to going
+#          off, with the other one where --aim points. With the act "lunge" the beam is out.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Arena := preload("res://game/arena.gd")
@@ -118,6 +122,7 @@ func _shoot() -> void:
 		"aims": sheet = await _aims()
 		"ko": sheet = await _ko()
 		"head": sheet = await _heads()
+		"arm": sheet = await _arms()
 		"suits": sheet = await _suits()
 	var zoom := int(_text("zoom", "1"))
 	if zoom > 1:
@@ -175,6 +180,9 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.gust.x = float(_text("gust", "0"))
 	model.veer = model.gust.x * 0.6
 	model.windup = float(_text("windup", "0"))
+	model.hum = float(_text("hum", "0"))
+	model.beam = 1.0 if act == "lunge" and model.hum > 0.0 else 0.0
+	model.arm = float(_text("hail", "0"))
 	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"]
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
@@ -402,6 +410,46 @@ func _heads() -> Image:
 				body.head.pos += body.head.velocity * STEP
 				model.pose(body, STEP)
 			_floor.visible = body.head.grounded
+			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
+			model.free()
+	return sheet
+
+
+func _arms() -> Image:
+	var who := _numbers("who", "0,1,2,3")
+	var cell := _size("cell", "200x200")
+	var sheet := Image.create(cell.x * 6, cell.y * who.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "100")), Vector3(0, 0.62, 0))
+	_wall.visible = false
+	var angle := deg_to_rad(float(_text("aim", "25")))
+	var arena := Arena.new(108, 4)
+	for actor: int in who.size():
+		for column: int in 6:
+			var body := Fighter.new(int(who[actor]), 0, arena.spawns[0], arena)
+			body.entry = 0.0
+			var model := _enter(int(who[actor]), int(_text("power", "0")))
+			model.scale = Vector3.ONE * Gore.Actors.SIZE
+			model.pose(body, STEP)
+			body.hp = 0
+			if column >= 3:
+				body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
+				body.head.left = 4.0
+				body.head.velocity = Vector2.ZERO
+				body.head.grounded = true
+				body.head.tumbling = false
+			model.pose(body, STEP)
+			for tick: int in 24:
+				model.arm = 1.0
+				model.hum = float(column % 3 > 0)
+				model.beam = float(column % 3 > 1)
+				model.mate = Vector2(cos(angle), -sin(angle))
+				if body.head:
+					model._carry_on(body.head, STEP)
+				else:
+					model._raise_dead(body, STEP)
+				model._inner.visible = true
+			_floor.position.y = -2.0 - (Head.RADIUS / 32.0 if body.head else 0.0)
+			_floor.visible = true
 			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
 			model.free()
 	return sheet

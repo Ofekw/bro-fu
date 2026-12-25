@@ -63,7 +63,7 @@ var _props := 0.0
 
 
 func _init() -> void:
-	mitt = COBALT
+	mitt = GOLD
 	super()
 	glow_ink = Color("ffe45a")
 	by_day = [Color("ffdc1a"), Color("f8b410"), Color("ee7416"), Color("fff28c")]

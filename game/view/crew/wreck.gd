@@ -11,8 +11,8 @@ const Surfaces := preload("res://game/view/crew/surfaces.gd")
 
 # The ways to go. BURST: blown apart. HEADLESS: the body runs on without its head. HALVED: only the
 # legs do. STOMP: squashed flat, and the head pops off. PUNCH: the whole body flies until it hits
-# something.
-enum Style { BURST, HEADLESS, HALVED, STOMP, PUNCH }
+# something. BEAM: caught between two fighters doing a Bro-Fu, and not one joint holds.
+enum Style { BURST, HEADLESS, HALVED, STOMP, PUNCH, BEAM }
 
 const RESTITUTION := 0.28
 # Slower than this on landing, a piece stays down.
@@ -223,6 +223,9 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 		Style.HALVED: _halve(whole, left)
 		Style.STOMP: _flatten(whole, left)
 		Style.PUNCH: _launch(whole, left)
+		Style.BEAM:
+			_unmask(whole)
+			_scatter(_break(whole, ~1), 1.3)
 	_bodies.append(_copy(left.mesh))
 	place_at(1.0, Vector3.ZERO)
 	_pose()
@@ -423,6 +426,9 @@ func _scatter(parts: Array[Piece], wild: float) -> void:
 		var out := piece.turn * (piece.home - _middle())
 		var way := Vector2(out.x, -out.y).normalized()
 		var push := _shove * _dice.randf_range(210, 480) + way * _dice.randf_range(140, 280)
+		if style == Style.BEAM and _dice.randf() < 0.5:
+			# It came from both sides.
+			push -= _shove * 2.0 * push.dot(_shove)
 		push.y += up * _dice.randf_range(230, 430)
 		var twist := _dice.randf_range(7, 15)
 		piece.full = 1.22

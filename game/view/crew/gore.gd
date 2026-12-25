@@ -65,7 +65,7 @@ const PRINTS := 9
 # How many drops come down at most when a canyon has tipped over.
 const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
-const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.35}
+const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.35, Wreck.Style.BEAM: 1.0}
 
 
 # A wound that has just opened. Writing a whole body's blood takes longer than one tick has, so it comes
@@ -499,8 +499,11 @@ func _burst(left: Model.Remains, quiet: bool) -> void:
 		wrecks[0].queue_free()
 		wrecks.remove_at(0)
 	_spray(wreck, wreck.gash(), left.impact.normalized(), SHARES[wreck.style], quiet)
-	if wreck.style == Wreck.Style.STOMP:
-		_gushes[-1].under = wreck.root - Vector2(0, 5.0 * left.down)
+	match wreck.style:
+		Wreck.Style.STOMP: _gushes[-1].under = wreck.root - Vector2(0, 5.0 * left.down)
+		Wreck.Style.BEAM:
+			# Out of the other side as well.
+			_spray(wreck, wreck.gash(), -left.impact.normalized(), SHARES[wreck.style], quiet)
 
 
 # How a body goes: by what hit it, and by luck.
@@ -510,6 +513,7 @@ func _style(left: Model.Remains) -> Wreck.Style:
 	match left.how:
 		&"stomp", &"rock": return Wreck.Style.STOMP
 		&"punch": return Wreck.Style.PUNCH
+		&"beam": return Wreck.Style.BEAM
 		&"spikes", &"walls": return Wreck.Style.BURST
 	var roll := _dice.randf()
 	match Powers.family(_causes.get(left.id, 0)):
