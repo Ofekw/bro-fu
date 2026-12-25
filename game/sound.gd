@@ -3,6 +3,7 @@ extends Node
 # them across the screen and mixes them. It reads the game and never changes it, so its random
 # numbers are its own.
 
+const Arena = preload("res://game/arena.gd")
 const Debris = preload("res://game/debris.gd")
 const Music = preload("res://game/audio/music.gd")
 const Powers = preload("res://game/powers.gd")
@@ -38,7 +39,7 @@ var _groups: Dictionary[StringName, Array] = {}
 var _clips: Dictionary[StringName, AudioStream] = {}
 var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
-var _view := Transform2D.IDENTITY
+var _arena: Arena
 var _kills: Array[Vector2] = []
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
@@ -307,13 +308,18 @@ func _kill() -> void:
 	var crowd := log(_kills.size()) / log(2)
 	play(&"ko_blow", CENTRE, crowd)
 	for at: Vector2 in _kills:
-		play(&"ko_burst", _view * at, -2.0 * crowd)
+		play(&"ko_burst", _spot(at), -2.0 * crowd)
 	_music.dip()
 	_kills.clear()
 	if debris:
 		for bit: Debris.Bit in debris.bits:
 			if bit.kind in PARTS and not bit.bounced and bit not in _flying:
 				_flying.append(bit)
+
+
+# Where the picture shows a point of the map.
+func _spot(at: Vector2) -> Vector2:
+	return _arena.on_screen(at) if _arena else at
 
 
 # A torn-off piece slaps down where the view shows it land.
@@ -324,7 +330,7 @@ func _land(dt: float) -> void:
 		if bit.bounced and _landed <= 0:
 			_landed = 0.05
 			var weight := clampf(absf(bit.velocity.y) / 330.0, 0.25, 1.0)
-			play(&"ko_chunk", _view * bit.pos, linear_to_db(weight), 0.86 if bit.kind == Debris.Kind.HELMET else 1.0)
+			play(&"ko_chunk", _spot(bit.pos), linear_to_db(weight), 0.86 if bit.kind == Debris.Kind.HELMET else 1.0)
 		if bit.bounced or bit.life <= 0:
 			_flying.remove_at(i)
 
@@ -332,7 +338,7 @@ func _land(dt: float) -> void:
 func tick(dt: float, series: Series, paused := false) -> void:
 	_warm_up()
 	if not paused:
-		_view = series.arena.view if series else Transform2D.IDENTITY
+		_arena = series.arena if series else null
 		_cues(dt)
 	_music.tick(dt, series, paused)
 
