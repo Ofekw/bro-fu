@@ -17,6 +17,7 @@ import re
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from statistics import median
 
@@ -266,15 +267,18 @@ def run(chosen):
         project = capture.revision(chosen.rev) if chosen.rev else chosen.project.resolve()
     entries = [(mode, seats, seed) for mode in fields["mode"] for seats in fields["seats"] for seed in chosen.seed]
     matches = []
+    # Several at a time are dealt out in bigger helpings, so fewer of them wait for the slowest.
+    helping = chosen.jobs ** 2
     while len(matches) < len(entries):
-        with capture.turn():
+        with capture.turn(), ThreadPoolExecutor(chosen.jobs) as pool:  # Threads are enough: each only waits for a Godot.
             if chosen.rev:  # Another session's capture may have cleaned it up. The folder is named after the commit.
                 project = capture.revision(project.name)
             started = time.monotonic()
             while len(matches) < len(entries) and time.monotonic() - started < HOLD:
                 if sys.stderr.isatty():  # Only on a screen; in a log these would pile up.
                     print(f"\r{len(matches) + 1}/{len(entries)}", end="\r", file=sys.stderr, flush=True)
-                matches.append(play(project, *entries[len(matches)], flags))  # * passes a tuple as separate arguments.
+                # map() keeps the order, whichever match ends first. * passes a tuple as separate arguments.
+                matches.extend(pool.map(lambda entry: play(project, *entry, flags), entries[len(matches):len(matches) + helping]))
         time.sleep(capture.POLL * 1.2)  # Long enough for a capture that is waiting its turn to get in.
     chosen.out.parent.mkdir(parents=True, exist_ok=True)
     chosen.out.write_text(json.dumps({
@@ -428,6 +432,7 @@ def main():
     play.add_argument("--seats", action="append", help="exact players instead, as in tests\\drive.gd; repeatable")
     play.add_argument("--rules", default="", help="house rules, as in tests\\drive.gd")
     play.add_argument("--set", default="", help="variables to set on Main first")
+    play.add_argument("--jobs", type=int, default=1, help="matches to play at the same time, on a computer with nothing else to do")
     play.add_argument("--rev", help="play this commit or branch instead of the working tree")
     play.add_argument("--project", type=Path, default=capture.HERE.parent, help="another checkout of the game")
     play.set_defaults(command=run)
