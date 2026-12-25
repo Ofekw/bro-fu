@@ -67,6 +67,7 @@ func _run() -> void:
 		await _loose_head(alone)
 	await _shots_in_flight()
 	await _blows()
+	await _fists_and_boots()
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
@@ -1015,6 +1016,27 @@ func _blows() -> void:
 		var covered := _changed(bare, image, _around(body.center(), Vector2(14, 14)))
 		if (shown > 200) != shielded or covered:
 			_fail("A shield should show round a fighter only while they have it (%s: %d pixels, %d on them)" % [shielded, shown, covered])
+
+
+# In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone.
+func _fists_and_boots() -> void:
+	_open_air()
+	game.stage.actors.visible = false
+	game.stage.traces.visible = false
+	var bout := game.series
+	var body := bout.fighters[1]
+	body.swing = Vector2.LEFT
+	for boots: bool in [false, true]:
+		var place := _around(body.pos, Vector2(20, 9)) if boots else _around(body.center() - Vector2(38, 0), Vector2(9, 20))
+		for one: Array in [["on its way", false, Series.Phase.PLAY], ["now", true, Series.Phase.PLAY], ["after the round", true, Series.Phase.RESULT]]:
+			bout.phase = one[2]
+			body.diving = boots
+			body.hang = 0.0 if one[1] else Main.Fighter.CURL_TIME
+			body.windup = 0.0 if boots or one[1] else 0.9
+			body.lunge = Main.Fighter.LUNGE_TIME * 0.5 if one[1] and not boots else 0.0
+			var white := _painted(await _with_shot(null), place, Color.WHITE)
+			if (white > 25) != (one[0] == "now"):
+				_fail("A %s %s shouldn't burn white, or should (%d pixels)" % ["dive" if boots else "punch", one[0], white])
 
 
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.

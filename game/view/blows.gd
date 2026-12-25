@@ -1,7 +1,8 @@
 extends Node3D
-## What a blow leaves in the air: the star of a knockout, the plates of a shield, a dash and a block, and the
-## sparks and dust of all the rest. Everything has the colours of whoever it's about and lies behind the fight,
-## just in front of the rock. None of it is white, because white-hot means that it's going to hurt someone.
+## What a blow leaves in the air: the star of a knockout, the plates of a shield, a dash and a block, the streaks
+## of a punch and a dive, and the sparks and dust of all the rest. Everything has the colours of whoever it's
+## about and lies behind the fight, just in front of the rock. None of it is white, because white-hot means that
+## it's going to hurt someone.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -28,6 +29,8 @@ const CLOSE := 0.15
 const OPEN := 26.0
 # How fast a shield goes round.
 const SPIN := 0.9
+# How long the streaks above a dive get.
+const DROP := 96.0
 
 
 # Something that flies off. It points the way it goes, unless it tumbles, and shrinks away.
@@ -121,6 +124,7 @@ func tick(dt: float, eye: Vector3) -> void:
 	if _series:
 		for body: Fighter in _series.fighters:
 			_guard(body, dt)
+			_stream(body)
 		_fly(0.0 if _arena.turn else dt)
 	for part: Part in _parts:
 		part.finish()
@@ -149,6 +153,20 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_shatter(_body(target))
 		&"absorb":
 			_block(_body(actor))
+		&"punch":
+			# The air behind them, where they pushed off.
+			var back := -_body(actor).swing
+			for i: int in 5:
+				_ray(at + back * 8, back.angle() + (i - 2) * 0.42, 0.56 - 0.1 * absi(i - 2), 0.8, 240.0, _crew(actor, 0.3), 0.2)
+		&"stomp":
+			_skid(at, up, 0.62, _crew(actor, 0.3))
+		&"clash":
+			_clash(at, _body(actor), _body(target))
+		&"thud":
+			_dust(at, up, 9, 1.7)
+			_skid(at, up, 0.8, _crew(actor, 0.3))
+		&"throw":
+			_ray(at, _body(actor).aim.angle(), 0.42, 0.8, 380.0, _crew(actor, 0.3), 0.16)
 		&"jump", &"land", &"kick":
 			_dust(at, up)
 		&"flip":
@@ -185,15 +203,36 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 				_spray(at + Vector2((i / 7.0 - 0.5) * value, 0), Color("a2d0ff"), 2, 133)
 
 
-# Whoever it was bursts into a star that flies apart, furthest the way they were hit.
+# Whoever it was bursts into a star that flies apart, furthest the way they were hit. A punch goes right through
+# them, and boots flatten them.
 func _burst(victim: Fighter, at: Vector2) -> void:
 	for i: int in RAYS:
-		# On this side the arrow arrives that shows where it came from.
-		if i == RAYS / 2:
+		# On this side the arrow arrives that shows where a shot came from.
+		if i == RAYS / 2 and _series.cause:
 			continue
 		var off := TAU * (i + _dice.randf_range(-0.08, 0.08)) / RAYS
-		var long := (0.64 if i % 2 else 1.0) * (1.05 + 0.25 * cos(off))
-		_ray(at, victim.impact.angle() + off, long, 1.0, 380.0, _crew(victim.id, 0.3), 0.36)
+		var long := 1.05 + 0.25 * cos(off)
+		match _series.how:
+			&"punch":
+				long = 1.1 + 0.55 * cos(off)
+			&"stomp":
+				long = 0.72 + 0.7 * absf(sin(off))
+		_ray(at, victim.impact.angle() + off, long * (0.64 if i % 2 else 1.0), 1.0, 380.0, _crew(victim.id, 0.3), 0.36)
+
+
+# Two fists meet, and each side of the star has the colour of who it flies back to.
+func _clash(at: Vector2, one: Fighter, other: Fighter) -> void:
+	for i: int in RAYS:
+		var way := Vector2.from_angle(TAU * (i + 0.5) / RAYS)
+		var near := one if way.dot(one.swing) < 0 else other
+		_ray(at, way.angle(), (0.9 if i % 2 else 0.6) * (0.85 + 0.3 * absf(way.dot(one.swing))), 1.1, 330.0, _crew(near.id, 0.3), 0.28)
+
+
+# Rays that shoot away along a floor, or the top of a head, to both sides.
+func _skid(at: Vector2, up: float, long: float, inks: Array[Color]) -> void:
+	for i: int in 6:
+		var way := Vector2(-1 if i % 2 else 1, up * (0.1 + 0.3 * (i / 2)))
+		_ray(at + way * 6, way.angle(), long * (1.0 - 0.22 * (i / 2)), 0.8, 420.0, inks, 0.26)
 
 
 # A shield breaks into its plates, with a small star behind whoever it saved.
@@ -246,12 +285,14 @@ func _spray(at: Vector2, color: Color, count: int, speed: float) -> void:
 		chip.weight = 280.0 * _arena.down
 
 
-# It rolls away to both sides.
-func _dust(at: Vector2, up: float) -> void:
-	for i: int in 5:
-		var side := (i - 2) * 0.5
-		var puff := _throw(_puffs, at + Vector2(side * 10, 0), Vector2(side * 130, _dice.randf_range(6, 30) * up),
-				Vector2.ONE * 2.4, [Look.hour.top[0], Look.hour.top[2]], _dice.randf_range(0.22, 0.38))
+# It rolls away to both sides, this many times as hard as after a jump.
+func _dust(at: Vector2, up: float, count := 5, force := 1.0) -> void:
+	for i: int in count:
+		# Big and slow by the feet, small and fast further out, or it's a string of pearls.
+		var far := _dice.randf()
+		var side := (1.0 if i % 2 else -1.0) * lerpf(0.15, 1.0, far)
+		var puff := _throw(_puffs, at + Vector2(side * 12, 0), Vector2(side * 150, _dice.randf_range(4, 44) * up) * force,
+				Vector2(1.25, 0.8) * lerpf(4.2, 1.7, far) * sqrt(force), [Look.hour.top[0], Look.hour.top[2]], lerpf(0.36, 0.18, far))
 		puff.swell = 16.0
 		puff.drag = 4.0
 
@@ -309,6 +350,27 @@ func _rush(body: Fighter, spots: Array[Vector2], radius: float, inks: Array[Colo
 	for side: float in [-13.0, 13.0]:
 		for spot: Vector2 in spots:
 			_chips.put(Shots._at(streak, 1.0, spot - way * (9 + long * 0.5) + way.orthogonal() * side), inks[0], inks[1])
+
+
+# The way someone has come on a punch or a dive.
+func _stream(body: Fighter) -> void:
+	if body.hp <= 0:
+		return
+	var way := body.swing
+	var long := (Fighter.LUNGE_TIME - body.lunge) * Fighter.LUNGE_SPEED
+	if body.diving and body.hang <= 0:
+		way = Vector2(0, body.down)
+		long = minf((Fighter.DIVE_TIME - body._dive_left) * Fighter.DIVE_SPEED, DROP)
+	elif body.lunge <= 0:
+		return
+	if long < 8:
+		return
+	var inks := _crew(body.id, 1)
+	for side: int in [-1, 0, 1]:
+		var far := long * (0.7 if side else 1.0)
+		var streak := Shots._facing(way) * Basis.from_scale(Vector3(far / 12.0, 1.7, 1.7))
+		for spot: Vector2 in _flat._images(_middle(body), 130):
+			_chips.put(Shots._at(streak, 1.0, spot - way * (6 + far * 0.5) + way.orthogonal() * side * 11), inks[0], inks[1])
 
 
 func _link(spots: Array[Vector2], angle: float, radius: float, size: float, inks: Array[Color]) -> void:
