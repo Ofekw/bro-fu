@@ -99,11 +99,13 @@ func _check_defaults() -> void:
 		KEY_A: Controls.LEFT, KEY_D: Controls.RIGHT, KEY_W: Controls.JUMP, KEY_S: Controls.DROP,
 		KEY_SPACE: Controls.DODGE, KEY_SHIFT: Controls.DODGE, KEY_G: Controls.DODGE,
 		Bindings.MOUSE | MOUSE_BUTTON_LEFT: Controls.ATTACK,
+		Bindings.MOUSE | MOUSE_BUTTON_RIGHT: Controls.BRO, KEY_E: Controls.BRO,
 	}
 	var pad := {
 		JOY_BUTTON_DPAD_LEFT: Controls.LEFT, JOY_BUTTON_DPAD_RIGHT: Controls.RIGHT,
 		JOY_BUTTON_A: Controls.JUMP, JOY_BUTTON_DPAD_DOWN: Controls.DROP,
 		JOY_BUTTON_X: Controls.ATTACK, RT: Controls.ATTACK, JOY_BUTTON_B: Controls.DODGE,
+		JOY_BUTTON_LEFT_SHOULDER: Controls.BRO, LT: Controls.BRO,
 	}
 	for input: int in desk:
 		if table.bits(DESK, input) != desk[input]:
@@ -111,9 +113,9 @@ func _check_defaults() -> void:
 	for input: int in pad:
 		if table.bits(PAD, input) != pad[input]:
 			_fail("Default pad must match the original layout: %s" % Bindings.describe(PAD, input))
-	if table.bits(DESK, KEY_J) or table.bits(PAD, JOY_BUTTON_Y) or table.bits(PAD, LT):
+	if table.bits(DESK, KEY_J) or table.bits(PAD, JOY_BUTTON_Y) or table.bits(PAD, JOY_BUTTON_RIGHT_SHOULDER):
 		_fail("Unbound inputs must not drive any action")
-	if Bindings.ACTIONS != [Controls.LEFT, Controls.RIGHT, Controls.JUMP, Controls.DROP, Controls.ATTACK, Controls.DODGE]:
+	if Bindings.ACTIONS != [Controls.LEFT, Controls.RIGHT, Controls.JUMP, Controls.DROP, Controls.ATTACK, Controls.DODGE, Controls.BRO]:
 		_fail("Binding rows must use the Controls action bits")
 
 
@@ -260,6 +262,8 @@ func _check_repairs() -> void:
 		"a broken row takes its defaults": ["left_keys", KEY_A, 0, DESK, [KEY_A, none, none], 1],
 		"a missing row takes its defaults": ["left_keys", null, 0, DESK, [KEY_A, none, none], 1],
 		"a stray value is dropped": ["left_keys", ["A", KEY_J, none], 0, DESK, [none, KEY_J, none], 1],
+		"a file is from before The Bro-Fu": ["bro_keys", null, 6, DESK, [Bindings.MOUSE | MOUSE_BUTTON_RIGHT, KEY_E, none], 0],
+		"The Bro-Fu's row is broken": ["bro_pad", 3, 6, PAD, [JOY_BUTTON_LEFT_SHOULDER, LT], 1],
 	}
 	var path := "user://test-repair-bindings-%d.cfg" % OS.get_process_id()
 	for reason: String in cases:
@@ -285,6 +289,11 @@ func _check_repairs() -> void:
 	gaps.clear(PAD, 0, 0)
 	if not gaps.missing().is_empty():
 		_fail("The left stick still moves, so an empty pad move row is fine")
+	for slot: int in 2:
+		gaps.clear(DESK, 6, slot)
+		gaps.clear(PAD, 6, slot)
+	if not gaps.missing().is_empty():
+		_fail("Nobody has to have a button for The Bro-Fu")
 	gaps.clear(DESK, 0, 0)
 	if gaps.missing() != "NO KEY FOR MOVE LEFT":
 		_fail("An empty keyboard row must be reported, got '%s'" % gaps.missing())

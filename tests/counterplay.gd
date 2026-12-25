@@ -56,6 +56,12 @@ func _initialize() -> void:
 		push_error("A CPU's head should hop home, and a CPU should fetch a teammate's: %d/10 and %d/10" % [hopped, fetched])
 		quit(1)
 		return
+	var answered := _bro_fus(true, 1100)
+	var aimed := _bro_fus(false, 640)
+	if answered < 9 or aimed < 8:
+		push_error("A CPU should put its arm up for a person, and two CPUs should get whoever's between them: %d/10 and %d/10" % [answered, aimed])
+		quit(1)
+		return
 	var smashed := _smashes()
 	if smashed < 8:
 		push_error("A CPU left alone with a piñata should bring it down and catch the prize: %d/10" % smashed)
@@ -91,8 +97,8 @@ func _initialize() -> void:
 	for gap: int in range(10, 251, 20):
 		if _duel(8, gap, -1, true).x < Fighter.FULL_HP:
 			traps += 1
-	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20; heads home %d/10, fetched %d/10; piñatas %d/10" %
-		[blink_hits, distinct, displacements, traps, punches, stomps, hopped, fetched, smashed])
+	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20; heads home %d/10, fetched %d/10; Bro-Fu answered %d/10, aimed %d/10; piñatas %d/10" %
+		[blink_hits, distinct, displacements, traps, punches, stomps, hopped, fetched, answered, aimed, smashed])
 	if remaining < 0:
 		push_error("One stacked volley killed a shielded player")
 		quit(1)
@@ -318,6 +324,41 @@ func _heads_home(mover: int) -> int:
 				home += 1
 				break
 	return home
+
+
+# How often in 10 tries P1 and P3 fire a Bro-Fu within five seconds. P3 is a CPU. P1 is a person who holds the button down
+# with nobody between them, or another CPU that's keen to get P2, who just stands there. Nobody has a shot.
+func _bro_fus(person: bool, rival: float) -> int:
+	var fired := 0
+	for key: int in range(1, 11):
+		var controls := Controls.new()
+		for id: int in 4:
+			controls.seats[id].assign(Controls.CPU if id == 2 or (id == 0 and not person) else id)
+		var rules := Arena.Rules.new()
+		rules.bro_fu = true
+		rules.fists = false
+		rules.boots = false
+		var game := Series.new(controls, key, Series.Mode.LAST, rules)
+		game.phase = Series.Phase.PLAY
+		Stage.room(game.arena)
+		var stands: Array[float] = [540, rival, 740, 1220]
+		var brains: Array[Cpu] = []
+		for id: int in 4:
+			game.fighters[id] = Fighter.new(id, game.side_of(id), Vector2(stands[id], Stage.FLOOR), game.arena)
+			game.fighters[id].ammo = 0
+			brains.append(Cpu.new(key, id))
+			brains[id].reset_intent(game.map)
+		brains[0]._ask_in = 0.0
+		controls.seats[0].button(Controls.BRO, person)
+		for tick: int in 300:
+			for id: int in [2] if person else [0, 2]:
+				brains[id].drive(STEP, game, game.fighters[id], controls.seats[id])
+			game.step(STEP)
+			controls.end_tick()
+			if game.bros[0].beam > 0 and (person or not game.fighters[1].hp):
+				fired += 1
+				break
+	return fired
 
 
 # How many of 10 CPUs bring the piñata down and catch what's inside within 15 seconds, with their rival

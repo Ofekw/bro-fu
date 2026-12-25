@@ -38,6 +38,16 @@ const STEAL_RANGE := 330.0
 const LOOK_UP := 340.0
 const NOTICE_ROCK := 0.22
 const STAND_CLEAR := 72.0
+# How often to put an arm up when a teammate asks for The Bro-Fu, and how long to keep a person waiting for a rival to
+# get between us before doing it anyway.
+const LOYAL := 0.95
+const BRO_WAIT := 0.75
+# Count a rival as between us this far from the line. Closer together than this, there's no room for one.
+const BRO_ERROR := 16.0
+const BRO_ROOM := 120.0
+# How many dash through one that's coming for them. More of them jump or run, and the rest see it too late.
+const BRO_BRAVE := 0.3
+const BRO_ALERT := 0.5
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -86,6 +96,15 @@ var _smash := false
 var _keen := false
 # The loose rock we've noticed.
 var _wary: Array[Arena.Boulder] = []
+# How much longer to hold an arm up for The Bro-Fu, and how long before asking for it again.
+var _arm_left := 0.0
+var _ask_in := INF
+# How long a teammate has been asking, and how long to take before answering.
+var _asked := 0.0
+var _answer_at := 0.0
+# Whether we've seen two rivals about to fire theirs, and how we take it: 0 is brave, 1 is lost.
+var _spooked := false
+var _nerve := 0.0
 
 
 func _init(key: int, id: int) -> void:
@@ -100,6 +119,9 @@ func reset_intent(map: int) -> void:
 	_spotted = Vector2.ZERO
 	_line_up = _rng.randf_range(1.85, 3.25)
 	_reaction = _rng.randf_range(0.06, 0.28)
+	_arm_left = 0.0
+	_ask_in = INF
+	_asked = 0.0
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
@@ -127,6 +149,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_fist = false
 	if body.hp <= 0:
 		_hop_home(dt, game, body, seat)
+		seat.button(Controls.BRO, _reaches_up(dt, game, body))
 		return
 	if body.ammo and not _loaded:
 		_line_up = _rng.randf_range(0.2, 0.48)
@@ -141,6 +164,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
 	seat.button(Controls.DROP, false)
+	seat.button(Controls.BRO, _reaches_up(dt, game, body))
 	if body.diving:
 		# A jump or a dash would call it off.
 		_fist = false
@@ -158,6 +182,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_backstep = 0.0
 	if _smash:
 		_swat(game, body, seat)
+	if _clears_line(game, body, seat):
+		return
 	# A good moment for a dive is gone before the next decision.
 	if _keen and not _backstep and game.rules.boots and _overhead(game, body):
 		_jump_time = 0.0
@@ -173,7 +199,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_think()
 	_look_up(game.arena, body)
 	var rival := game.nearest_rival(body)
-	if rival and not game.carrying(body) and not _backstep and not release:
+	if rival and not game.carrying(body) and not _backstep and not release and not body.arm:
 		_aim_at(game, body, seat, rival)
 		if game.rules.fists:
 			_square_up(game, body, seat, rival)
@@ -205,6 +231,10 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var travel := delta
 	if fleeing:
 		travel = _trek(stage, body, stage.heart, true)
+	elif body.arm > 0 or _asked > 0:
+		travel = _lines_up(game, body)
+		_leg = stage.wrap_point(body.center() + travel)
+		seeking = true
 	elif _backstep:
 		travel = Vector2(_backstep, 0)
 		# Suppress incidental hops too: a launch would carry us off the shown line.
@@ -650,6 +680,123 @@ func _holds_fist(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	return _fist_age < Fighter.WINDUP_TIME or gap.length() > _swing_at or rival.dash > 0 or not _sees(game.arena, body, rival)
 
 
+# Whether to hold an arm up for The Bro-Fu: because a teammate asks, or to ask one when there's a rival between us.
+func _reaches_up(dt: float, game: Series, body: Fighter) -> bool:
+	var pair := game.bro(body.id)
+	if not pair or pair.spent or game.carrying(body):
+		_asked = 0.0
+		return false
+	if _ask_in == INF:
+		_ask_in = _rng.randf_range(1.2, 4.0)
+	_ask_in -= dt
+	if pair.hum > 0:
+		return true
+	# Finish the shot or the punch first.
+	if body.hp > 0 and (_backstep or _fist or not body.free_arm()):
+		return false
+	if _arm_left > 0:
+		_arm_left -= dt
+		return true
+	if game.fighters[pair.mate(body.id)].arm > 0:
+		if _asked == 0:
+			_answer_at = _rng.randf_range(0.15, 0.4) if _rng.randf() < LOYAL else INF
+		_asked += dt
+		# A person who asks always gets their beam in the end.
+		var picky := game.controls.seats[pair.mate(body.id)].source == Controls.CPU or _asked < _answer_at + BRO_WAIT
+		if _asked < _answer_at or (picky and _off_line(game, pair, 0.5) > BRO_ERROR):
+			return false
+		_arm_left = 2.0
+		return true
+	_asked = 0.0
+	if _ask_in > 0 or _off_line(game, pair, 0.0) > BRO_ERROR * 1.5 or _off_line(game, pair, 0.7) > BRO_ERROR:
+		return false
+	_arm_left = _rng.randf_range(1.2, 2.0)
+	_ask_in = _arm_left + _rng.randf_range(2.5, 6.0)
+	return true
+
+
+# Where to run to get a rival onto the line between us, while either of us has an arm up.
+func _lines_up(game: Series, body: Fighter) -> Vector2:
+	var best := INF
+	var side := 0.0
+	for shift: float in [0.0, -40.0, 40.0, -90.0, 90.0]:
+		# Only go for something that's clearly better.
+		var off := _off_line(game, game.bro(body.id), 0.35, body, shift) + (6.0 if shift else 0.0)
+		if off < best:
+			best = off
+			side = shift
+	return Vector2(side, 0)
+
+
+# How far the nearest rival between two teammates will be from their line in a moment, if everyone just keeps going.
+# With a mover, it's as if they'd gone this far to the side by then instead.
+func _off_line(game: Series, pair: Series.BroFu, wait: float, mover: Fighter = null, shift := 0.0) -> float:
+	var ends: Array[Vector2] = [pair.from, pair.to]
+	for i: int in 2:
+		var mate := game.fighters[pair.ids[i]]
+		if mate == mover:
+			ends[i].x += shift
+		elif mate.hp > 0 and not mate.posing:
+			ends[i].x += mate.velocity.x * wait
+	var half := (ends[1] - ends[0]) * 0.5
+	var long := half.length()
+	var best := INF
+	if long < BRO_ROOM * 0.5:
+		return best
+	for rival: Fighter in game.fighters:
+		if rival.id in pair.ids or not rival.hp or rival.entry > 0:
+			continue
+		var gap := game.arena.delta((ends[0] + ends[1]) * 0.5, rival.center()) + Vector2(rival.velocity.x * wait, 0)
+		if absf(gap.dot(half)) < long * long:
+			best = minf(best, absf(gap.cross(half)) / long)
+	return best
+
+
+# Two rivals with an arm up each are about to burn whatever is between them. Jump over a level line, run out from
+# under a steep one, or dash through the fire just as it comes. Returns whether that's all we should do now.
+func _clears_line(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	var pair: Series.BroFu
+	for other: Series.BroFu in game.bros:
+		if not body.id in other.ids and (other.beam > 0 or other.hum * Series.BroFu.HUM_TIME >= NOTICE):
+			pair = other
+	if not pair:
+		_spooked = false
+		return false
+	if not _spooked:
+		_spooked = true
+		_nerve = _rng.randf()
+	if _nerve > BRO_ALERT:
+		return false
+	var half := (pair.to - pair.from) * 0.5
+	var long := half.length()
+	var way := half.normalized()
+	var gap := game.arena.delta((pair.from + pair.to) * 0.5, body.center())
+	var along := absf(gap.dot(way))
+	var reach := Fighter.HALF_WIDTH * absf(way.y) + Fighter.HALF_HEIGHT * absf(way.x) + Series.BroFu.WIDE
+	if along > long + 12 or absf(gap.cross(way)) > reach + (14 if body.ground else 30):
+		return false
+	if _nerve < BRO_BRAVE and body.recharge <= 0:
+		if not pair.beam or along < long * (1.0 - pair.front) - 40:
+			return false
+		seat.button(Controls.DODGE, true)
+		return true
+	if absf(way.x) > 0.7:
+		# Any earlier, and we'd come down on it while it burns.
+		if (pair.beam or pair.hum > 0.55) and _jump_time < -0.05 and (body.ground or body.wall or body.air_jump):
+			_backstep = 0.0
+			_jump_time = 0.34
+			seat.button(Controls.JUMP, true)
+			return true
+		return false
+	var off := gap.x - gap.y * way.x / way.y
+	if body.ground and body.rail_normal(game.arena) * off < 0:
+		off = -off
+	_backstep = 0.0
+	seat.button(Controls.LEFT, off < 0)
+	seat.button(Controls.RIGHT, off >= 0)
+	return true
+
+
 # Whether a dive from here would come down on someone's head.
 func _overhead(game: Series, body: Fighter) -> bool:
 	if body.ground or body.busy or body.dash > 0:
@@ -908,7 +1055,7 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 			seat.button(Controls.ATTACK, true)
 	var dodge := _danger(game, body) and _rng.randf() < 0.42
 	# A dash would carry us straight past a launch pad.
-	if _ride < 0 and _pad < 0 and absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or _rng.randf() < 0.08):
+	if _ride < 0 and _pad < 0 and absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or (not body.arm and _rng.randf() < 0.08)):
 		dodge = true
 	if dodge and body.recharge <= 0:
 		seat.button(Controls.DODGE, true)

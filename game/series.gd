@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
+const BroFu = preload("res://game/bro_fu.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -54,7 +55,8 @@ var fighters: Array[Fighter] = []
 var pulses: Array[Cast.Pulse] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
-# What did it, while a hit, a knockout or a block is being sent: shot, throw, punch, stomp, spikes, rock or walls.
+# What did it, while a hit, a knockout or a block is being sent: shot, throw, punch, stomp, beam, spikes, rock or
+# walls. It's also set while the beam digs.
 var how := &""
 # The falling rock behind the event being sent.
 var boulder: Arena.Boulder
@@ -66,6 +68,8 @@ var job: Objective
 var gun := 0
 # With Piñata on: the prize, hanging up or flying loose. Null while there's none to win.
 var pinata: Pinata
+# With The Bro-Fu on and two against two: one for each side.
+var bros: Array[BroFu] = []
 # The world prize someone has taken, and the seconds until it hits. Without Heads Up most hit at
 # once, but the rock never turns without a warning.
 var coming := Rules.World.NORMAL
@@ -131,6 +135,14 @@ func teammate(actor: Fighter) -> Fighter:
 	return null
 
 
+# Someone's half of The Bro-Fu, or null when there's none in this match.
+func bro(id: int) -> BroFu:
+	for pair: BroFu in bros:
+		if id in pair.ids:
+			return pair
+	return null
+
+
 func _open_map() -> void:
 	var key := posmod(initial_seed + (map - 1) * 104729, 1000000)
 	# Never the same kind of canyon twice running. Step by a full deck to keep the opening suit.
@@ -155,6 +167,7 @@ func _open_map() -> void:
 		var body := Fighter.new(id, side_of(id), start, arena)
 		body.power = gun
 		fighters.append(body)
+	_pair_up()
 	_framing = Framing.new(arena, fighters) if rules.dynamic_camera else null
 	phase = Phase.READY
 	round_winner = -1
@@ -167,6 +180,19 @@ func _open_map() -> void:
 	coming_in = 0.0
 	pinata = null
 	_hang()
+
+
+func _pair_up() -> void:
+	bros.clear()
+	if not rules.bro_fu or players.size() != 4:
+		return
+	for side: int in sides:
+		var ids: Array[int] = []
+		ids.assign(players.filter(func(id: int) -> bool: return side_of(id) == side))
+		var pair := BroFu.new(ids, arena, BroFu.REST if timed else INF)
+		pair.event.connect(event.emit)
+		pair.follow(fighters)
+		bros.append(pair)
 
 
 func _glass(panel: Arena.Platform) -> void:
@@ -249,6 +275,7 @@ func step(dt: float) -> void:
 	var pointer_pilot := _run(dt)
 	if rules.hop_home:
 		_heads(dt)
+	_bros(dt)
 	# Only a landing this tick leaves a pane its full time.
 	for pane: Arena.Platform in arena.platforms:
 		if pane.timer == Arena.GLASS_WARNING:
@@ -328,6 +355,7 @@ func _wind_down(dt: float) -> void:
 	arena.bring_down(dt)
 	var pointer_pilot := _run(dt)
 	_heads(dt)
+	_bros(dt)
 	_fly(dt)
 	if job and job.carrier:
 		job.cash = arena.wrap_point(job.carrier.center())
@@ -460,6 +488,8 @@ func _uproot() -> void:
 			room = body.head.box().grow_side(SIDE_TOP, (Fighter.HALF_HEIGHT - Head.HALF.y) * 2)
 		turn.hung.append(middle)
 		turn.aside.append(arena.let_out(room) if body.hp > 0 or body.head else Vector2.ZERO)
+	for pair: BroFu in bros:
+		pair.lower(fighters)
 	if job:
 		job.turn()
 
@@ -672,7 +702,8 @@ func _heads(dt: float) -> void:
 	for i: int in fighters.size():
 		var out := fighters[i]
 		var head := out.head
-		if not head:
+		# It lies still for the beam, like everyone who has an arm up for it.
+		if not head or out.posing or out.firing:
 			continue
 		# Without one, the round has just been lost.
 		var mate := teammate(out)
@@ -713,6 +744,7 @@ func _rescue(i: int, mate: Fighter) -> void:
 	if arena.ground.hits(back.box()):
 		back = Fighter.new(out.id, out.side, mate.pos, arena)
 	back.rescued = true
+	back.arm = out.arm
 	back.ammo = mini(2 if caught else 1, back.capacity)
 	back.facing = head.facing
 	back.aim = Vector2(back.facing, 0)
@@ -742,6 +774,40 @@ func _scuffle(out: Fighter) -> void:
 			event.emit(&"butt", out.id, rival.id, head.pos, 0)
 		elif not rival.busy and head.punt(rival.id, _shunt(rival.velocity.x, -gap, rival.facing)):
 			event.emit(&"punt", rival.id, out.id, head.pos, 0)
+
+
+# Two arms up make a beam. It digs, and it takes every rival between the two of them.
+func _bros(dt: float) -> void:
+	for pair: BroFu in bros:
+		var held: Array[bool] = []
+		for id: int in pair.ids:
+			held.append(phase == Phase.PLAY and bool(_seat(id).held & Controls.BRO) and not carrying(fighters[id]))
+		pair.advance(dt, fighters, held, edge)
+	# After both of them, so two beams at once can take each other's owners.
+	for pair: BroFu in bros:
+		if pair.front > 0.0:
+			_burn(pair)
+
+
+func _burn(pair: BroFu) -> void:
+	how = &"beam"
+	var points := pair.holes()
+	for i: int in points.size():
+		if arena.dig(points[i], BroFu.HOLE, Arena.Ground.YIELD, pair.ids[i % 2]):
+			event.emit(&"dig", pair.ids[i % 2], -1, points[i], roundi(BroFu.HOLE))
+	how = &""
+	if phase != Phase.PLAY:
+		return
+	for rival: Fighter in fighters:
+		if rival.hp <= 0 or rival.id in pair.ids:
+			continue
+		var end := pair.reaches(rival.id, rival.center())
+		if end < 0:
+			continue
+		var hit := rival.strike(0, pair.way_from(end))
+		if hit != Fighter.Hit.NONE:
+			pair.strike(rival.id)
+			_impact(hit, rival, fighters[pair.ids[end]], 0, &"beam")
 
 
 # Which way one thing knocks another: the way it's going, or straight away from it if it's hardly moving.
@@ -1035,6 +1101,10 @@ func _end_map(side: int) -> void:
 		body.windup = 0.0
 		if controls.seats[body.id].source == Controls.CPU:
 			controls.seats[body.id].release()
+	# A beam that's burning burns out.
+	for pair: BroFu in bros:
+		if pair.beam <= 0.0:
+			pair.lower(fighters)
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
 
 

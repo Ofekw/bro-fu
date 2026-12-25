@@ -13,9 +13,10 @@ const STEP := 1.0 / 60.0
 const SCHEMES := ["cpu", "late", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
 const ROBOTS := ["cpu", "late"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
-const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN]
-const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_SPACE, KEY_S]
-const CODES := "LRJFDS"
+const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN,
+	JOY_BUTTON_LEFT_SHOULDER]
+const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_SPACE, KEY_S, KEY_E]
+const CODES := "LRJFDSB"
 
 var game: Main
 var styles := PackedStringArray()
@@ -152,7 +153,7 @@ class Ledger:
 	const REACH := 210.0
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
-		&"punt", &"butt", &"rescue", &"whack"]
+		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -162,6 +163,8 @@ class Ledger:
 	var fetches: Array[float] = []
 	var spills := {"burst":0, "kept":0, "stolen":0}
 	var waits: Array[Dictionary] = []
+	# Every arm that went up or down for The Bro-Fu, and every beam that came of it.
+	var arms: Array[Dictionary] = []
 	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
@@ -255,6 +258,12 @@ class Ledger:
 						_shots[shot] = {"frame":frame, "spots":spots}
 			&"windup", &"dive":
 				_tells[actor] = frame
+			&"offer", &"answer", &"waver", &"snub", &"beam":
+				if kind == &"answer":
+					_tells[actor] = frame
+					_tells[target] = frame
+				arms.append({"kind":kind, "by":actor, "map":bout.map, "t":(frame - _go) / 60.0, "off":_off_line(bout, actor),
+					"out":bout.fighters[bout.players.find(actor)].hp <= 0, "long":data})
 			&"gong":
 				_rang = frame
 			&"whack":
@@ -284,7 +293,7 @@ class Ledger:
 				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
 				if actor < 0:
 					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
-				elif how in [&"punch", &"stomp"]:
+				elif how in [&"punch", &"stomp", &"beam"]:
 					report.how = str(how)
 					report.dash = _dash.get(target, false)
 					report.warning = frame - int(_tells.get(actor, frame))
@@ -339,10 +348,23 @@ class Ledger:
 		standing.erase(side)
 		return own - standing.values().max()
 
+	# How far the rival nearest to a pair's line is from it, or -1 with nobody between the two of them.
+	func _off_line(bout: Series, actor: int) -> int:
+		var pair: Variant = bout.call(&"bro", actor) # Older versions of the game have no pairs.
+		var half: Vector2 = (pair.to - pair.from) * 0.5
+		var best := -1
+		for rival: Fighter in bout.fighters:
+			var gap := bout.arena.delta((pair.from + pair.to) * 0.5, rival.center())
+			var off := roundi(absf(gap.cross(half.normalized())))
+			if rival.id not in pair.ids and rival.hp > 0 and absf(gap.dot(half.normalized())) < half.length() and (best < 0 or off < best):
+				best = off
+		return best
+
+
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"waits":waits, "time":time, "space":space}
+			"waits":waits, "arms":arms, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.

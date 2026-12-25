@@ -15,6 +15,7 @@ const JUMP := 4
 const ATTACK := 8
 const DODGE := 16
 const DROP := 32
+const BRO := 64
 const WASD := -2
 const CPU := -3
 const EMPTY := -4

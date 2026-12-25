@@ -113,15 +113,20 @@ var landing: Vector2
 var knee := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
 var reel := 0.0
-## What knocked them out: a shot, a punch, a stomp, spikes or the walls.
+## What knocked them out: a shot, a punch, a stomp, the beam, spikes or the walls.
 var ko_how := &""
 ## Their head, while it's still in play after a knockout.
 var head: Head
 ## Brought back once already this round.
 var rescued := false
+## How long their arm has been up for The Bro-Fu, 0 while it's down. It can come up after a knockout too.
+var arm := 0.0
+## Standing or hanging still with their arm up: just before the beam fires, and while it burns.
+var posing := false
+var firing := false
 ## Can't shoot, throw a punch or dive just now.
 var busy: bool:
-	get: return _committed or knee > 0.0 or reel > 0.0
+	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
 var _perch := Arena.Platform.new(0, 0, 2 * HALF_WIDTH, Arena.Kind.ROCK)
@@ -251,6 +256,17 @@ func calm() -> void:
 	hang = 0.0
 
 
+# Whether there's an arm to put up for The Bro-Fu.
+func free_arm() -> bool:
+	return dash <= 0.0 and not _committed and knee <= 0.0 and reel <= 0.0
+
+
+func lower_arm() -> void:
+	arm = 0.0
+	posing = false
+	firing = false
+
+
 func tracks_aim(seat: Controls.Seat) -> bool:
 	if lunge > 0.0:
 		return false
@@ -288,6 +304,7 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 		return Hit.NONE
 	impact = direction
 	calm()
+	lower_arm()
 	if not shielded:
 		hp = 0
 		return Hit.KO
@@ -342,6 +359,7 @@ func clonk(direction: Vector2, charge_claims: Array[int]) -> Hit:
 
 func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 	calm()
+	lower_arm()
 	reel = time
 	coast = 0.0
 	_shove = way.x * force
@@ -553,6 +571,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if seat.pressed & Controls.JUMP:
 		_queued_jump = 0.12
 		_queued_roof_jump = false
+	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.
+	var posed := firing or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0))
 	if ground != null:
 		_wall_grace = 0.0
 		# A lift can carry a pilot along the rock, but never into it.
@@ -565,7 +585,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_ledge_grace = 0.095
 		if not ground.solid or carried != ride or (ground == _perch and not _on_rock()):
 			ground = null
-		elif seat.pressed & Controls.DROP and knee <= 0.0:
+		elif seat.pressed & Controls.DROP and knee <= 0.0 and not posed:
 			var door := arena.station_at(pos, arena.doors)
 			if door >= 0 and not door_locked and dash <= 0 and not (seat.pressed & Controls.DODGE):
 				pos = arena.entry(arena.doors[1 - door])
@@ -582,6 +602,14 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy and room_below(DIVE_ROOM) >= DIVE_ROOM:
 		_start_dive()
 		motion = Move.DIVE
+	if posed:
+		velocity = Vector2.ZERO
+		coast = 0.0
+		_shove = 0.0
+		_cast_step = Vector2.ZERO
+		if seat.pressed & Controls.DODGE:
+			_queued_dash = 0.12
+		return motion
 	wall = rail_normal(arena) if not ground else 0.0
 	if wall:
 		_wall_grace = 0.085

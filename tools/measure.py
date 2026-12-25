@@ -86,6 +86,15 @@ def spills(matches, *ends):
     return sum(match.get("spills", {}).get(end, 0) for match in matches for end in ends)
 
 
+def reached(matches, stage):
+    """Which pairs got how far with The Bro-Fu, in which rounds. "offer" and "beam" are events, and "ko" is a hit."""
+    found = set()  # Keeps one of each, so trying twice in a round counts once.
+    for index, match in enumerate(matches):
+        steps = match.get("arms", []) + [{**ko, "kind": "ko"} for ko in match["kos"] if ko["how"] == "beam"]
+        found |= {(index, step["map"], match["sides"][step["by"]]) for step in steps if step["kind"] == stage}
+    return found
+
+
 def tally(matches, kind):
     return sum(match.get("counts", {}).get(kind, 0) for match in matches)
 
@@ -210,6 +219,7 @@ MEASURES = {
         ("Warning in seconds", "{:.2f}", warning()),
         ("... from the arm going back to a punch", "{:.2f}", warning("punch")),
         ("... from the start of a dive to a stomp", "{:.2f}", warning("stomp")),
+        ("... from the second arm going up to a Bro-Fu", "{:.2f}", warning("beam")),
         ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
         ("Killer wasn't the nearest rival", "{:.0f}%", rival_kos(
             lambda ko: not ko["nearest"], lambda ko: ko.get("rivals", 0) > 1)),
@@ -220,8 +230,14 @@ MEASURES = {
         ("By a suit", "{:.0f}%", lambda m: share(sum(ko.get("form", "TEMP") != "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By a punch", "{:.0f}%", lambda m: share(len(kos(m, "punch")), len(kos(m)))),
         ("By a stomp", "{:.0f}%", lambda m: share(len(kos(m, "stomp")), len(kos(m)))),
+        ("By a Bro-Fu", "{:.0f}%", lambda m: share(len(kos(m, "beam")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
         ("By spikes", "{:.0f}%", lambda m: share(len(kos(m, "spikes")), len(kos(m)))),
+    ],
+    "THE BRO-FU": [  # Two pairs, so two chances a round.
+        ("Chances a pair puts an arm up for", "{:.0f}%", lambda m: share(len(reached(m, "offer")), 2 * len(rounds(m)))),
+        ("Chances that end in a beam", "{:.0f}%", lambda m: share(len(reached(m, "beam")), 2 * len(rounds(m)))),
+        ("Beams that knock someone out", "{:.0f}%", lambda m: share(len(reached(m, "ko")), len(reached(m, "beam")))),
     ],
     "CROWDING": [
         ("Pixels to the nearest rival", "{:.0f}", per("space", "gap", "faced")),

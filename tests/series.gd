@@ -87,6 +87,11 @@ func _initialize() -> void:
 	_hop_home()
 	_no_way_home()
 	_last_moves()
+	_bro_fu()
+	_bro_fu_again()
+	_beam_way()
+	_beam_reach()
+	_beam_digs()
 	quit(failures)
 
 
@@ -2240,6 +2245,157 @@ func _cooling_counter() -> void:
 			_fail("Only a loaded counter close to cooldown expiry may fire")
 
 
+# P1 puts an arm up on the first tick and P3 on the tenth. If both keep them up, whoever is between them is out.
+func _bro_fu() -> void:
+	# What else happens, and everything that should come of it.
+	var stories := {
+		&"nothing": ["offer 0", "answer 2", "beam 0", "ko 2"],
+		&"nobody answers": ["offer 0", "snub 0"],
+		&"never mind": ["offer 0"],
+		&"P1 lets go": ["offer 0", "answer 2", "waver 0", "answer 0", "beam 2", "ko 2"],
+		&"P1 dashes off": ["offer 0", "answer 2", "waver 0"],
+		&"P1 is hit by a gun": ["offer 0", "answer 2", "waver 0", "answer 0", "beam 2", "ko 2"],
+		&"P1 is a loose head": ["offer 0", "answer 2", "ko 1", "waver 0", "answer 0", "beam 2", "ko 0"],
+		&"P1 is out": ["offer 0", "answer 2", "ko 1", "waver 0", "answer 0", "beam 2", "ko 2"],
+		&"P2 dashes": ["offer 0", "answer 2", "beam 0", "absorb 1"],
+		&"P2 has a shield": ["offer 0", "answer 2", "beam 0", "hit 2"],
+		&"P2 jumps": ["offer 0", "answer 2", "beam 0"],
+		&"P2 is the last one": ["offer 0", "answer 2", "beam 0", "ko 2", "result 0"],
+	}
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for story: StringName in stories:
+			var said: Array[String] = []
+			var game := _bros(said, 690, world)
+			var seats := game.controls.seats
+			var caller := game.fighters[0]
+			var rival := game.fighters[1]
+			game.rules.hop_home = story != &"P1 is out"
+			rival.shielded = story == &"P2 has a shield"
+			if story == &"P2 is the last one":
+				game.fighters[3].hp = 0
+			var holds := 45 if story == &"nobody answers" else 20 if story == &"never mind" else 40 if story == &"P1 dashes off" else 999
+			var answered := 0
+			for tick: int in range(1, 131):
+				seats[0].button(Controls.BRO, tick < holds and not (story == &"P1 lets go" and tick in range(20, 25)))
+				seats[2].button(Controls.BRO, tick >= 10 and holds > 20 and holds != 45)
+				# Nobody shoots with an arm up, however hard they try.
+				seats[0].button(Controls.ATTACK, tick in range(11, 14))
+				seats[0].button(Controls.DODGE, story == &"P1 dashes off" and tick in range(36, 40))
+				seats[1].button(Controls.DODGE, story == &"P2 dashes" and tick in range(44, 48))
+				seats[1].button(Controls.JUMP, story == &"P2 jumps" and tick in range(36, 60))
+				if tick == 20 and story == &"P1 is hit by a gun":
+					caller.stagger(Vector2.LEFT, 100)
+				elif tick == 20 and story in [&"P1 is a loose head", &"P1 is out"]:
+					game.pulses.append(Cast.Pulse.new(rival, caller.center(), Vector2.RIGHT))
+				var heard := said.size()
+				_ticks(game, 1)
+				for line: String in said.slice(heard):
+					if line.begins_with("answer"):
+						answered = tick
+					elif line.begins_with("beam") and absi(tick - answered - 30) > 1:
+						_fail("The others get half a second to scatter, not %d ticks, when %s" % [tick - answered, story])
+			if said != stories[story]:
+				_fail("The Bro-Fu went %s in world %d when %s" % [said, world, story])
+			if caller.arm or caller.firing or (game.fighters[2].arm and story != &"P1 dashes off"):
+				_fail("Arms must come down again when %s" % story)
+			if story == &"P1 dashes off" and absf(caller.pos.x - 540) < 60:
+				_fail("A dash must get P1 out of it, even just before it fires")
+
+
+# Once a round, or every so often where people come back. With three players there are no pairs.
+func _bro_fu_again() -> void:
+	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.SLAYER]:
+		var said: Array[String] = []
+		var game := _bros(said, 1100, Arena.Rules.World.NORMAL, 4, mode)
+		var beams := 0
+		for id: int in [0, 2]:
+			game.controls.seats[id].button(Controls.BRO, true)
+		_ticks(game, 60 * 19)
+		if said.count("beam 0") != 1:
+			_fail("One beam is all a pair gets in 19 seconds, not %d" % said.count("beam 0"))
+		if mode == Series.Mode.LAST:
+			continue
+		_ticks(game, 60 * 3)
+		if said.count("beam 0") != 2:
+			_fail("Where people come back, a pair gets another beam after 20 seconds")
+	var said: Array[String] = []
+	var game := _bros(said, 690, Arena.Rules.World.NORMAL, 3)
+	for id: int in [0, 2]:
+		game.controls.seats[id].button(Controls.BRO, true)
+	_ticks(game, 60)
+	if game.bros or said:
+		_fail("With three players there's nobody to put an arm up for")
+
+
+# The line runs straight across the picture, so which way round the map it goes is up to the camera. Once it hums, it
+# stays on that side.
+func _beam_way() -> void:
+	var said: Array[String] = []
+	var game := _bros(said)
+	var pair := game.bros[0]
+	game.fighters[0].center_on(Vector2(200, 400))
+	game.fighters[2].center_on(Vector2(1000, 400))
+	for scenario: Array in [
+		# Where the camera looks, how much it hums, and how far across the line goes.
+		[640, 0.0, 800],
+		[0, 0.0, -480],
+		[640, 0.5, -480],
+	]:
+		game.arena.view = Transform2D(0, Arena.SCREEN * 0.5 - Vector2(scenario[0], 400))
+		pair.hum = scenario[1]
+		pair.follow(game.fighters)
+		if absf(pair.to.x - pair.from.x - scenario[2]) > 0.01:
+			_fail("The line goes %d px across, not %s" % [pair.to.x - pair.from.x, scenario])
+
+
+# A beam hits whoever it touches, from one end to the other and no farther.
+func _beam_reach() -> void:
+	var said: Array[String] = []
+	var pair := _bros(said).bros[0]
+	pair.front = 1.0
+	for scenario: Array in [
+		# From where to where, where someone's middle is, and whether it gets them.
+		[Vector2(300, 400), Vector2(700, 400), Vector2(500, 369), true],
+		[Vector2(300, 400), Vector2(700, 400), Vector2(500, 367), false],
+		[Vector2(300, 400), Vector2(700, 400), Vector2(290, 400), false],
+		[Vector2(500, 200), Vector2(500, 600), Vector2(521, 400), true],
+		[Vector2(500, 200), Vector2(500, 600), Vector2(523, 400), false],
+		[Vector2(1200, 400), Vector2(1360, 400), Vector2(20, 400), true],
+		[Vector2(1200, 400), Vector2(1360, 400), Vector2(640, 400), false],
+	]:
+		pair.from = scenario[0]
+		pair.to = scenario[1]
+		if (pair.reaches(1, scenario[2]) >= 0) != scenario[3]:
+			_fail("The beam has the wrong reach, %s" % [scenario])
+
+
+# It burns through rock from both ends, a few holes at a time, and leaves the floor they stand on alone.
+func _beam_digs() -> void:
+	var said: Array[String] = []
+	var game := _bros(said, 1100)
+	var ground := game.arena.ground
+	Stage.rock(game.arena, Vector2(488, 648), Vector2(792, 672), Stage.Ground.DIRT)
+	Stage.rock(game.arena, Vector2(600, 560), Vector2(704, 648), Stage.Ground.DIRT)
+	var dug: Array[int] = [0]
+	game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind == &"dig" and game.how == &"beam":
+			dug[0] += 1
+	)
+	for id: int in [0, 2]:
+		game.controls.seats[id].button(Controls.BRO, true)
+	var most := 0
+	for tick: int in 60:
+		dug[0] = 0
+		_ticks(game, 1)
+		most = maxi(most, dug[0])
+	if most < 1 or most > 4 or not ground.open(Vector2(560, 632), Vector2(180, 0)):
+		_fail("The beam must burn a way through a wall, at most four holes at a time, not %d" % most)
+	for x: int in range(496, 784, 8):
+		if not ground.hits(Rect2(x + 1, 649, 6, 6)):
+			_fail("The beam must leave the floor alone, and there's a hole at %d" % x)
+			break
+
+
 func _ticks(game: Series, frames: int) -> void:
 	for tick: int in frames:
 		game.step(1.0 / 60)
@@ -2337,6 +2493,19 @@ func _quartet(said: Array[String], mate: float, rival: float, world: Arena.Rules
 		game.fighters[id] = body
 	game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
 		if kind in [&"pop", &"coil", &"hop", &"leap", &"punt", &"butt", &"rescue", &"return", &"fizzle"]:
+			said.append("%s %d" % [kind, actor])
+	)
+	return game
+
+
+# The same four with The Bro-Fu on. P1 and P3 have P2 between them, and said gets everything that comes of it.
+func _bros(said: Array[String], rival := 690.0, world := Arena.Rules.World.NORMAL, count := 4, mode := Series.Mode.LAST) -> Series:
+	var heads: Array[String] = []
+	var game := _quartet(heads, 760, rival, world, count, mode)
+	game.rules.bro_fu = true
+	game._pair_up()
+	game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind in [&"offer", &"answer", &"waver", &"snub", &"beam", &"cast", &"hit", &"ko", &"absorb", &"result"]:
 			said.append("%s %d" % [kind, actor])
 	)
 	return game

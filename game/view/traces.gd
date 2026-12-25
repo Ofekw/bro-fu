@@ -3,6 +3,7 @@
 ## or wasted. Only the way of a punch may cover someone in the fight, so they can see that it's meant for them.
 extends "res://game/view/air.gd"
 
+const Beam = preload("res://game/view/beam.gd")
 const Cast = preload("res://game/cast.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Powers = preload("res://game/powers.gd")
@@ -48,6 +49,7 @@ var _fists := _part(Models.emblem(Icon.FIST, FIST), 16)
 var _fist_backs := _part(Models.emblem(Icon.FIST, FIST, 3.0), 16)
 var _prize := Prize.new()
 var _rescue := Rescue.new()
+var _beam := Beam.new()
 
 # The way each shot has come so far. Those of a demonstration stay until they've faded.
 var _trails: Dictionary[Cast.Pulse, Trail] = {}
@@ -201,6 +203,7 @@ class Bit:
 func _ready() -> void:
 	add_child(_prize)
 	add_child(_rescue)
+	add_child(_beam)
 
 
 func show_match(flat: Overlay) -> void:
@@ -209,6 +212,7 @@ func show_match(flat: Overlay) -> void:
 	super(flat)
 	_prize.show_match(flat)
 	_rescue.show_match(flat)
+	_beam.show_match(flat)
 	_clear()
 	if _series:
 		_series.event.connect(_event)
@@ -227,6 +231,7 @@ func tick(dt: float, eye: Vector3) -> void:
 		part.finish()
 	_prize.tick(dt, eye)
 	_rescue.tick(dt, eye)
+	_beam.tick(dt, eye)
 
 
 func _clear() -> void:
@@ -234,6 +239,7 @@ func _clear() -> void:
 	_blames.clear()
 	_bits.clear()
 	_rescue.clear()
+	_beam.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
