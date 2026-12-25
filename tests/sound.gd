@@ -7,6 +7,7 @@ const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Music = preload("res://game/audio/music.gd")
+const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
@@ -40,6 +41,8 @@ func _run() -> void:
 	_rocks()
 	_dives()
 	_menus()
+	_stones()
+	_results()
 	_volumes()
 	_songs()
 	_soundtrack()
@@ -195,6 +198,58 @@ func _menus() -> void:
 		sound.greet(side)
 	sound.tick(STEP, null)
 	sound.free()
+
+
+# The blocks of a page come up one after the other and each is heard, even while a match is paused. Any that move
+# together are one sound.
+func _stones() -> void:
+	var sound := _sound()
+	var voices: Array = sound.get(&"_groups")[&"stone"]
+	sound.tick(STEP, null, true)
+	for block: int in 3:
+		for half: float in [0.0, 60.0]:
+			sound.stone(Vector2(300 + 200 * block + half, 474), 2.2)
+		for i: int in 3:
+			sound.tick(STEP, null, true)
+	var heard := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return voice.playing).size()
+	if heard != 3:
+		_fail("Three pairs of blocks make %d sounds" % heard)
+	sound.free()
+
+
+# The results page is timed in game/ui/podium.gd. The stone grinds for as long as the columns rise, and the word lands
+# on the fanfare's big chord, or takes the air out of a draw.
+func _results() -> void:
+	const NEAR := 2.5 * STEP
+	var lands := Podium.STANDS + Podium.DROPS * 0.37 # It drops in, goes too far and comes back.
+	var inputs := Controls.new()
+	for i: int in 4:
+		inputs.seats[i].assign(Controls.CPU)
+	var game := Series.new(inputs, 108, Series.Mode.LAST, Rules.new())
+	for still: bool in [false, true]:
+		for winner: int in [0, -1]:
+			var sound := _sound()
+			var began := {}
+			var lasts := {}
+			game.rules.still = still
+			sound.tick(STEP, game)
+			sound.event(&"done", winner, -1, Vector2.ZERO, 0)
+			for i: int in 120:
+				sound.tick(STEP, game)
+				for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"round"]:
+					if voice.playing:
+						var clip := voice.stream.resource_path.get_file().get_basename().rsplit("_", true, 1)[0]
+						if not began.has(clip):
+							began[clip] = i * STEP
+							lasts[clip] = voice.stream.get_length()
+			var word: String = "win_none" if winner < 0 else "win_" + Sound.ANIMALS[winner]
+			if absf(began.get(word, INF) - lands) > NEAR:
+				_fail("%s comes at %s s, and the word lands at %f s" % [word, began.get(word), lands])
+			if began.has("columns") == still:
+				_fail("The columns %s" % ("make a sound, but they don't move" if still else "rise without a sound"))
+			elif not still and (absf(began.columns - Podium.WAIT) > NEAR or absf(lasts.columns - (Podium.STANDS - Podium.WAIT) - 0.15) > 0.1):
+				_fail("The columns sound from %f s for %f s, and rise from %f s to %f s" % [began.columns, lasts.columns, Podium.WAIT, Podium.STANDS])
+			sound.free()
 
 
 # Each volume turns down its own side only, all the way to silence.

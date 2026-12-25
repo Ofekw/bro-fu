@@ -1,6 +1,6 @@
 // The menus are cut into the canyon wall, so everything in them is stone: pebbles for moving about, slabs
 // for anything that commits you. They're all shorter than a word, because you hear them while reading.
-import { add, blank, clamp, fall, Filter, make, mix, ring, rise, shape } from "../dsp.mjs";
+import { add, blank, clamp, drive, fall, Filter, hertz, make, mix, pair, pink, place, ring, rise, shape } from "../dsp.mjs";
 import { slap, snaps, takes, thump } from "../parts.mjs";
 import { shake } from "../voices.mjs";
 
@@ -82,9 +82,46 @@ function mill(random, off) {
   return shape(out, t => rise(long + 0.06 - t, 0.03));
 }
 
+/** A block of the wall shifts and settles. A page is a dozen of these, so each is hardly anything. */
+function block(random, i) {
+  const out = blank(0.12), slide = 0.035, hz = [410, 355, 470, 320, 530][i];
+  add(out, drag(random, slide, t => Math.sin(Math.PI * t / slide), { low: 380, high: 1300 }), 0, 0.5);
+  add(out, stone(random, hz, { tau: 0.012, long: 0.09 }), slide * 0.7, 1);
+  return add(out, snaps(random, { count: 4, spread: 0.05, low: 1500, high: 3800, dry: 0.002 }), slide, 0.16);
+}
+
+// How the columns on the results page come up: see STEP and _height() in game/ui/podium.gd.
+const STEP = 0.17, SHOVE = 0.7 * STEP;
+
+/**
+ * Columns of rock grind up out of the ledge. The caps come first, then a band at a time, each a little higher:
+ * they climb the chord the fanfare is about to land on. Only the last one locks with a knock. The others would
+ * be a hair off the fanfare's beat. Stereo.
+ */
+function columns(random) {
+  const out = pair(5 * STEP + 0.12), chord = [64, 68, 71, 76];
+  for (let i = 0; i < 5; i++) {
+    const at = i * STEP, near = mix(0.55, 1, i / 4), grit = pink(random), deep = new Filter();
+    const shove = t => Math.sin(Math.PI * clamp(t / SHOVE, 0, 1)) ** 0.7;
+    for (const side of [-1, 1]) place(out, drag(random, SHOVE, t => shove(t) * mix(0.5, 0.8, i / 4), { low: 300, high: 1250 }), at, 0.9 * near, side * 0.6);
+    place(out, make(SHOVE, t => deep.step(grit(), 95 + 14 * i, 1.2).band * shove(t)), at, 2.2 * near, 0);
+    if (!i) continue;
+    const last = i === 4, side = i % 2 ? -1 : 1;
+    // A band that isn't the last sings while it slides and is already fading when it stops.
+    const sings = ring(SHOVE * 1.5, [[hertz(chord[i - 1]), 1, 0.5], [2 * hertz(chord[i - 1]), 1, 0.2]]);
+    place(out, shape(sings, t => Math.sin(Math.PI * clamp(t / (SHOVE * 1.5), 0, 1)) ** 2), at, 0.36 * near, side * 0.35);
+    if (!last) continue;
+    place(out, stone(random, hertz(chord[3]), { tau: 0.03, long: 0.2 }), at + SHOVE, 0.55, side * 0.35);
+    place(out, thump(0.12, { floor: 74, drop: 80, sag: 16, hold: 0.004, tau: 0.03, push: 2.4 }), at + SHOVE, 0.32, 0);
+    place(out, snaps(random, { count: 7, spread: 0.08, low: 1500, high: 4600, dry: 0.002 }), at + SHOVE + 0.004, 0.22, side * -0.5);
+  }
+  return out.map(side => drive(side, 1.6));
+}
+
 const dull = true;
 
 export default [
   ...takes("menu_tap", 3, tap, { dull }), ...takes("menu_press", 2, press, { dull }), ...takes("menu_back", 1, back, { dull }), ...takes("menu_flip", 1, flip, { dull }),
+  ...takes("stone", 5, block, { dull }), { name: "columns_1", make: columns, dull },
   ...takes("menu_no", 1, stuck, { dull }), ...takes("menu_join", 1, join, { dull }), ...takes("menu_pause", 1, random => mill(random, false), { dull }), ...takes("menu_play", 1, random => mill(random, true), { dull }),
 ];

@@ -7,6 +7,7 @@ const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Music = preload("res://game/audio/music.gd")
+const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -113,15 +114,17 @@ const MIX := {
 	&"go": [&"round", -3.0, 0.0],
 	&"five": [&"round", -6.0, 0.03],
 	&"done": [&"round", -5.0, 0.0],
-	# People hear these while they're reading.
+	&"columns": [&"round", -7.5, 0.0],
+	# People hear these while they're reading. A page is a dozen stones, one after the other.
 	&"menu": [&"menu", -11.0, 0.02],
 	&"menu_tap": [&"menu", -10.0, 0.04],
+	&"stone": [&"stone", -17.0, 0.06],
 }
 # Every group has voices of its own, so a busy fight can't cut a kill short.
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 2, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"call": 3, &"round": 6, &"menu": 3,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -234,6 +237,7 @@ var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
+var _settled := 0.0
 var _queue: Array[Cue] = []
 # The sounds that last only as long as somebody keeps doing something, and how to tell whether they still are.
 var _held: Dictionary[AudioStreamPlayer2D, Callable] = {}
@@ -371,6 +375,14 @@ func greet(side: int) -> void:
 		_hellos.append(hello)
 
 
+## Part of the wall behind the menus moves or locks, or somebody lands on it, at a point on the screen. The wider
+## it is, the lower.
+func stone(at: Vector2, wide: float) -> void:
+	if _settled <= 0.0:
+		_settled = 2 * TICK
+		play(&"stone", at, 0.0, clampf(pow(2.2 / wide, 0.3), 0.75, 1.3))
+
+
 ## How loud the music and the effects are, each from 0 to 1. They're squared because half the signal hardly
 ## sounds quieter, and a quarter of it sounds about half as loud.
 func set_volumes(music: float, effects: float) -> void:
@@ -491,11 +503,13 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_later(_animal("win", actor), WIN_WAIT + 0.13, SCALE[2])
 		&"done":
 			_forget()
+			if not (_series and _series.rules.still): # Then they're up at once.
+				_later(&"columns", Podium.WAIT)
 			if actor < 0:
 				# They all say they won, and then the air goes out of it.
 				for i: int in _series.sides.size():
 					_later(_animal("win", _series.sides[i]), i * 0.15)
-				_later(&"win_none", 0.5)
+				_later(&"win_none", LANDING)
 				return
 			play(&"done")
 			_music.go()
@@ -722,6 +736,7 @@ func slap(at: Vector2, hard: float, head: bool) -> void:
 
 func tick(dt: float, series: Series, paused := false) -> void:
 	_warm_up()
+	_settled -= dt
 	if paused != _paused:
 		_paused = paused
 		if series:
