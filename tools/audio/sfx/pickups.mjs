@@ -29,17 +29,22 @@ function hype(random) {
   return outdoors(out, random, { gain: 0.2, near: 0.085, slaps: 4, bright: 3600, wash: 0.25, seconds: 0.9 });
 }
 
-/** Tax Comet: a firework goes up, there is a moment of nothing, then it opens and crackles. */
+/** Tax Comet: a firework shoots up, opens within a quarter of a second, and its sparks snap one by one. */
 function comet(random) {
-  const up = 0.36, open = up + 0.06, out = pair(1.3), air = new Filter();
-  const climb = whistle(random, up, t => 1500 * 2.2 ** ((t / up) ** 0.6) * (1 + 0.02 * Math.sin(TAU * 17 * t)));
-  place(out, shape(climb, t => rise(t, 0.03) * mix(0.45, 1, t / up) * rise(up - t, 0.05)), 0, 0.6, -0.15);
+  const up = 0.2, open = up + 0.025, long = 0.6, sparks = 14, out = pair(1.3), air = new Filter();
+  const climb = whistle(random, up, t => 1500 * 2.6 ** ((t / up) ** 0.6) * (1 + 0.02 * Math.sin(TAU * 17 * t)));
+  place(out, shape(climb, t => rise(t, 0.008) * mix(0.75, 1, t / up) * rise(up - t, 0.03)), 0, 0.95, -0.15);
   const burst = make(0.6, t => air.step(random.noise(), 180 + 5200 * fall(t, 0.022) + 700 * fall(t, 0.11), 0.6).low
     * (fall(t, 0.03) + 0.45 * fall(t, 0.13)) * rise(t, 0.0008));
   place(out, drive(burst, 3, 0.1), open, 1.12);
   place(out, thump(0.3, { floor: 62, drop: 170, sag: 25, hold: 0.012, tau: 0.05, push: 2.2 }), open, 0.28);
-  blend(out, crackle(random, 0.75), open + 0.05);
-  return outdoors(out, random, { gain: 0.24, near: 0.12, slaps: 6, bright: 2600, wash: 0.5, seconds: 1 });
+  blend(out, crackle(random, long, { low: 3500, high: 12000 }), open + 0.05, 1.4);
+  for (let i = 0; i < sparks; i++) {
+    const at = open + 0.09 + (long - 0.1) * ((i + random.between(0.1, 0.9)) / sparks) ** 0.9;
+    const spark = crack(random, { low: random.between(2500, 4500), high: 13000, tau: random.between(0.002, 0.005), click: 0.2 });
+    place(out, spark, at, random.between(0.35, 0.8) * (1 - 0.35 * i / sparks), random.noise());
+  }
+  return outdoors(out, random, { gain: 0.12, near: 0.12, slaps: 6, bright: 2600, wash: 0.35, seconds: 1 });
 }
 
 /** Skip Ad: an advert's jingle sticks, somebody runs it forward, and the button goes in. */

@@ -36,6 +36,7 @@ const MIX := {
 	&"end": [&"world", -9.0, 0.0],
 	&"ammo": [&"ammo", -11.0, 0.0],
 	&"ammo_shell": [&"ammo", -6.5, 0.0],
+	&"ammo_full": [&"ammo", -7.0, 0.0],
 	# A gun, named after Powers.Family, and what's laid over it, named after Powers.Effect.
 	&"shot": [&"shot", -10.0, 0.012],
 	&"shot_temp": [&"shot", -8.5, 0.012],
