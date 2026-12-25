@@ -77,4 +77,5 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `props.gd` and `props/`: doors, launch pads, spikes, ammo, the gong, the lift and glass bridges.
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out.
 - `actors.gd`: the fighters, with their copies across the seams.
-- `overlay.gd`: what is still drawn flat, such as shots, blood and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
+- `shots.gd` and `shot_models.gd`: every shot with its trail and glow, and the marks that show where one will land. Only what's going to hurt someone is white-hot, so nothing else may be.
+- `overlay.gd`: what is still drawn flat, such as impacts, blood and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.

@@ -21,9 +21,8 @@ var solid := false
 # Gives the colour of that rock at a point, for the rubble that flies out of a hole.
 var soil: Callable
 var _dark := false
-# How far from its real place each new shot starts out, and each fighter's latest one.
+# How far from its real place each new shot starts out.
 var _leads: Dictionary[Cast.Pulse, Vector2] = {}
-var _flashes: PackedVector2Array = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 
 
 func _ready() -> void:
@@ -104,12 +103,16 @@ func lead(muzzle: Callable) -> void:
 			if shot.velocity.dot(arena.delta(shot.caster.center(), barrel)) <= 0 or away.length() > 56:
 				away = Vector2.ZERO
 			leads[shot] = away
-			_flashes[shot.caster.id] = away
 	_leads = leads
 
 
+# Where a shot that has only just been fired left from.
+func barrel(shot: Cast.Pulse) -> Vector2:
+	return shot.origin + _leads.get(shot, Vector2.ZERO)
+
+
 # Where to draw a shot that's really at this point.
-func _led(shot: Cast.Pulse, at: Vector2) -> Vector2:
+func led(shot: Cast.Pulse, at: Vector2) -> Vector2:
 	var left := maxf(0.0, 1.0 - shot.age / SETTLE)
 	# One that blinks stays at the barrel until it first jumps.
 	return at + _leads.get(shot, Vector2.ZERO) * (1.0 if shot.family == Family.SKIP else left * left)
@@ -150,7 +153,7 @@ func halo(point: Vector2, radius: float, color: Color) -> void:
 # A knockout is a star that bursts open behind the blood.
 func _strike(strike: Strike, at: Vector2) -> void:
 	if strike.kind == &"cast":
-		at += _flashes[maxi(0, PAINT.find(strike.color))]
+		return
 	if strike.kind == &"ko":
 		var t := strike.age / Strike.DURATION
 		var star := PackedVector2Array()
@@ -165,75 +168,23 @@ func _strike(strike: Strike, at: Vector2) -> void:
 	super(strike, at)
 
 
-# A white-hot round in its owner's colour. The dark edge shows it against anything.
-func _pulse(p: Cast.Pulse, at: Vector2) -> void:
-	var size := _round_size(p)
-	at = _led(p, at)
-	_disc(at, 15.5 * size, INK)
-	_disc(at, 12.5 * size, PAINT[p.caster.id])
-	_disc(at, 9 * size, Palette.HOT)
-	if p.power:
-		var twist := time * 14 if p.family in [Family.SPIN, Family.ORBIT, Family.COMET] else 0.0
-		emblem(p.family, at, INK, size, p.velocity.angle() if p.family == Family.SKIP else twist)
+# Shots are models, and so are the marks where they'll land and the flash of a barrel.
+func _last_cast(_flash: Strike, _at: Vector2) -> void:
+	pass
 
 
-func _wake(p: Cast.Pulse, at: Vector2, forecast: Vector2) -> void:
-	var color: Color = PAINT[p.caster.id]
-	if p.age < 0:
-		kite(at, 8, INK)
-		kite(at, 5, color)
-		return
-	var size := _round_size(p)
-	var led := _led(p, at)
-	forecast -= led - at
-	at = led
-	if p.family == Family.LAG and not p.burst:
-		if forecast.is_finite():
-			var zone := at + forecast
-			var reach := 84 if p.heavy else 71
-			_disc(zone, reach, Color(color, 0.22))
-			_dots(at, zone, color)
-			_late_fee_clock(zone, reach, color, p.age)
-			kite(zone, 12 * size, INK)
-			kite(zone, 8 * size, color)
-		_disc(at, 13 * size, INK)
-		_disc(at, 10.5 * size, color)
-		emblem(p.family, at, INK, size)
-		return
-	if p.family == Family.SKIP:
-		if forecast.is_finite():
-			for side: float in [0.0, PI]:
-				for line: Array in [[INK, 6.0], [color, 3.0]]:
-					draw_arc(at + forecast, 11 * size, side - 0.85, side + 0.85, 6, line[0], line[1] * size)
-	elif not p.burst:
-		# The orbit's launch direction isn't the direction of its current sweep.
-		var sweep := arena.delta(p.last, p.pos)
-		draw_set_transform(at, sweep.angle() if sweep else p.velocity.angle(), Vector2.ONE * size)
-		for tail: Array in [[INK, 15.0, 60.0], [color, 11.0, 47.0], [Palette.HOT, 6.0, 31.0]]:
-			draw_primitive([Vector2(0, -tail[1]), Vector2(-tail[2], 0), Vector2(0, tail[1])], [tail[0]], [])
-		draw_set_transform(Vector2.ZERO)
-	if p.burst or p.family == Family.HYPE:
-		_disc(at, p.radius, Color(color, 0.22))
-		ring(at, p.radius, INK, 8)
-		ring(at, p.radius, color, 4)
-		ring(at, p.radius * 0.79, FAMILY_INK[p.family])
+func _pulse(_shot: Cast.Pulse, _at: Vector2) -> void:
+	pass
 
 
-# A filled circle. In the browser draw_circle sends its own buffers every frame, while these
-# four-cornered pieces all share one.
-func _disc(at: Vector2, radius: float, color: Color) -> void:
-	var sides := 16 if radius < 30 else 32
-	var rim := PackedVector2Array()
-	for i: int in sides + 1:
-		rim.append(at + Vector2.from_angle(TAU * i / sides) * radius)
-	for i: int in range(1, sides - 1, 2):
-		draw_primitive([rim[0], rim[i], rim[i + 1], rim[i + 2]], [color], [])
+func _wake(_shot: Cast.Pulse, _at: Vector2, _ahead: Vector2) -> void:
+	pass
 
 
-func _dots(from: Vector2, to: Vector2, color: Color) -> void:
-	var unit := maxf(1.0, 0.75 / arena.view.x.x)
-	var count := floori(from.distance_to(to) / (15.0 * unit))
-	for i: int in range(1, count):
-		var at := from.lerp(to, float(i) / count)
-		box(at.x - 4 * unit, at.y - 4 * unit, 8 * unit, 8 * unit, INK)
-		box(at.x - 2 * unit, at.y - 2 * unit, 4 * unit, 4 * unit, color)
+func _forecast(_shot: Cast.Pulse) -> Vector2:
+	return Vector2.INF
+
+
+# How far from a shot the spot is that it's bound for, if it has one and nothing is in the way.
+func landing(shot: Cast.Pulse) -> Vector2:
+	return super._forecast(shot)

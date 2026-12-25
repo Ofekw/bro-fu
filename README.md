@@ -91,7 +91,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Climb the rock.** Hold toward any wall as you fall to climb, hang and slide. Jump to kick away or steer over the lip once your feet clear it. Drop takes you through the thin slabs, never through rock.
 
-**Click or squeeze once per volley.** Even a multi-pulse attack spends just one shot. Wait for the white center before the next press. Holding fire or pressing while empty won't spend the next charge. The split flash stays where the shot left. Follow the moving diamond or suit emblem, even across an edge. A gold shell splitting means a shield broke, not a KO.
+**Click or squeeze once per volley.** Even a multi-pulse attack spends just one shot. Wait for the white center before the next press. Holding fire or pressing while empty won't spend the next charge. The flash stays where the shot left. Follow the shot itself, even across an edge. A gold shell splitting means a shield broke, not a KO.
 
 **Watch the arrow in front of a CPU.** It shows aim, not a flying shot. A fighter can aim back over one shoulder while running away. In Last Man Standing and Slayer, a CPU can jump an opening shot and fire back. If it steps back at close range and holds the arrow steady, jump clear of that line or dash through the reply. Don't wait for the shot to leave.
 
@@ -146,7 +146,9 @@ With suits enabled, each map cycles through three forms from **240** combination
 | Three bars | Stack | Three staggered lanes, slower recovery |
 | Inward arrows around a white dot | Pincer | A second pulse closes in from ahead |
 
-**Spin Doc** throws a disc that returns to you; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. The white emblem is live; the empty brackets mark its next stop. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off the ground. **Orb Boss** circles with you, then flies in the direction you aimed. **Late Fee** marks each burst with a hollow dial. Get out before its white hand returns to twelve. Fixed cover hides Skip Ad's brackets and Late Fee's dial, but a moving lift can still block a marked shot.
+**Keep away from anything white-hot.** That's a shot, or a bomb about to go off. If it's only colored, it can't hurt you. Every shot is in its owner's color.
+
+**Spin Doc** throws a disc that returns to you; catching the current main disc trims dash and cast recovery but doesn't reload. **Hype Man** sends an expanding wave. **Tax Comet** arcs into a burst. **Skip Ad** blinks over safe gaps. Brackets mark its next stop. **Buzz CEO** weaves along your chosen line. **Cashback** bounces off the ground. **Orb Boss** circles with you, then flies in the direction you aimed. **Late Fee** throws a clock that passes through everyone and goes off when its hand is back at the top. A dashed ring marks how far the burst will reach, and its line fills in as the hand turns. Fixed cover hides Skip Ad's brackets and Late Fee's rings, but a moving lift can still block a marked shot.
 
 **The effect applies even on a miss.** The white arrow describes motion relative to your aim: Push (left) kicks you back, Pull (right) nudges you forward, and Lift (up) gives you a small hop. You get one short move per volley. Dashing or having your shield broken interrupts it. Frost (snowflake) slows the shot so it lingers; Haste (lightning) speeds it up. The base cooldown stays the same, but Spin Doc's disc can return later or sooner.
 

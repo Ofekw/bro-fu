@@ -14,6 +14,7 @@ const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
+const Shots = preload("res://game/view/shots.gd")
 const Traces = preload("res://game/view/traces.gd")
 const World = preload("res://game/view/world.gd")
 
@@ -52,6 +53,7 @@ var world := World.new()
 var traces := Traces.new()
 var actors := Actors.new()
 var gore: Gore
+var shots := Shots.new()
 # What is still flat. It is painted on a picture of its own that hangs between the rock and the fighters.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
@@ -87,6 +89,7 @@ func _ready() -> void:
 		gore.rock = world.side
 		add_child(gore)
 		overlay.debris = Overlay.Dry.new()
+	add_child(shots)
 	add_child(foyer)
 	_canvas.size = SCREEN
 	_canvas.transparent_bg = true
@@ -160,6 +163,7 @@ func show_match(game: Series) -> void:
 	_dress()
 	_aim()
 	_line_up()
+	shots.tick(overlay, camera.position)
 
 
 func tick(dt: float, quiet := false) -> void:
@@ -173,6 +177,7 @@ func tick(dt: float, quiet := false) -> void:
 	_aim()
 	_line_up(dt)
 	overlay.lead(actors.muzzle.bind(camera.position))
+	shots.tick(overlay, camera.position)
 
 
 # Once the camera has moved: turns the rock, and gives everyone in the fight a lane of their own.

@@ -83,7 +83,8 @@ static func along(stops: Array, t: float) -> Color:
 # of deep is how much of itself it keeps in full shade. Each haze is a colour and how thick
 # it gets over lit faces, over shaded ones and at the horizon, and mist is what lies in the
 # valley. Hush is laid over the scenery close behind each player and their shots, and flare
-# behind knockouts. By day green and yellow need shade behind them, and red and blue light.
+# behind knockouts. By day green and yellow need shade behind them, and red and blue light. Glow is
+# how strong the light round a shot is, and how much of what's behind it hides.
 #
 # Everything behind the fight keeps to one narrow, calm range: violet by day, deep violet by
 # night, with colour of its own only high up. No fighter wears it, so people, shots and the
@@ -103,6 +104,7 @@ const DAY := {
 	"mist": Color("8c6af2", 0.88),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"flare": Color("fff4f0", 0.62),
+	"glow": Vector2(1.0, 0.6),
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
@@ -165,6 +167,7 @@ const NIGHT := {
 	"mist": Color("3a14b4", 0.78),
 	"hush": [Color("2c0a8c", 0.7), Color("1c0668", 0.68), Color("2c0a8c", 0.7), Color("2c0a8c", 0.7)],
 	"flare": Color("1c0668", 0.68),
+	"glow": Vector2(0.65, 0.85),
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
@@ -236,6 +239,21 @@ static func paint() -> ShaderMaterial:
 	return _material(&"paint", "res://game/view/paint.gdshader")
 
 
+# Every shot, in its owner's colour. While it can hit someone its core is white-hot.
+static func shot() -> ShaderMaterial:
+	return _material(&"shot", "res://game/view/shot.gdshader")
+
+
+# The same, for marks on the rock. They keep out of the boxes in "keep".
+static func mark() -> ShaderMaterial:
+	return _material(&"mark", "res://game/view/shot.gdshader")
+
+
+# The light round a shot.
+static func glow() -> ShaderMaterial:
+	return _material(&"glow", "res://game/view/glow.gdshader")
+
+
 static func _material(name: StringName, shader: String) -> ShaderMaterial:
 	if name not in _materials:
 		var made := ShaderMaterial.new()
@@ -255,6 +273,12 @@ static func apply(next: Dictionary) -> void:
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
+	for ink: ShaderMaterial in [shot(), mark()]:
+		ink.set_shader_parameter(&"hot", HOT)
+		ink.set_shader_parameter(&"ink", INK)
+		ink.set_shader_parameter(&"neon", hour.neon)
+	glow().set_shader_parameter(&"halo", HALO)
+	glow().set_shader_parameter(&"glow", hour.glow)
 	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11)
 	bands.generate_mipmaps()
 	far_rock().set_shader_parameter(&"bands", ImageTexture.create_from_image(bands))

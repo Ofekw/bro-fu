@@ -57,6 +57,7 @@ func _run() -> void:
 	await _empty_hands()
 	for alone: bool in [false, true]:
 		await _loose_head(alone)
+	await _shots_in_flight()
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
@@ -783,6 +784,81 @@ func _turning_rock() -> void:
 		_ticks(30)
 		if world._block.up > 0.0:
 			_fail("The block should be gone soon after the way %s" % trip)
+
+
+# In 3D, every shot is white-hot and shows over everyone. The marks where one will land aren't, and they keep
+# off fighters and the shots counted over their heads.
+func _shots_in_flight() -> void:
+	_fresh_3d()
+	game.rules.dynamic_camera = false
+	game.rules.spikes = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110) # Long enough for the map's gun to leave the markers.
+	var bout := game.series
+	var arena := bout.arena
+	Stage.clear(arena)
+	for body: Main.Fighter in bout.fighters:
+		body.pos = Vector2(250 + 260 * body.id, 400)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = true
+	marks.tick(1.0)
+	var target := bout.fighters[0].center()
+	var box := func(at: Vector2, half: Vector2) -> Rect2i: return Rect2i(arena.view * Rect2(at - half, half * 2))
+	var body_box: Rect2i = box.call(target, Vector2(16, 16))
+	var kit := Rect2i(marks._marks[0].kit())
+	var empty := await _with_shot(null)
+	# A plain shot right in front of P1, one of Late Fee's on its way to them and one of Skip Ad's about to jump to them.
+	var round_ := Series.Cast.Pulse.new(bout.fighters[1], target + Vector2(60, 0), Vector2.LEFT, 0.0, 0)
+	round_.advance(60.0 / 838.0, arena)
+	var over := await _with_shot(round_)
+	var white := _painted(over, body_box, Color.WHITE) - _painted(empty, body_box, Color.WHITE)
+	if white < 25:
+		_fail("A shot should burn white in front of a fighter (%d pixels)" % white)
+	game.stage.actors.visible = false # Their clothes never hang quite still, so no two pictures would match.
+	empty = await _with_shot(null)
+	for one: Array in [["Late Fee", 16, 270.0, 0.2, 71.0], ["Skip Ad", 12, 168.0, 0.16, 36.0]]:
+		var shot := Series.Cast.Pulse.new(bout.fighters[1], target + Vector2(one[2], 0), Vector2.LEFT, 0.0, one[1])
+		shot.advance(one[3], arena)
+		var image := await _with_shot(shot)
+		var on_body := _changed(empty, image, body_box)
+		var on_kit := _changed(empty, image, kit)
+		var mark: Rect2i = box.call(target - Vector2(one[4], 0), Vector2(8, 16))
+		var beside := _changed(empty, image, mark)
+		if on_body or on_kit or beside < 25:
+			_fail("%s's mark should show round a fighter, but not on them or their shots (%d, then %d and %d pixels)" % [one[0], beside, on_body, on_kit])
+		white = _painted(image, box.call(shot.pos, Vector2(24, 24)), Color.WHITE)
+		var white_mark := _painted(image, mark, Color.WHITE) - _painted(empty, mark, Color.WHITE)
+		if white < 25 or white_mark > 0:
+			_fail("%s's shot should burn white, but not its mark (%d and %d pixels)" % [one[0], white, white_mark])
+	var edge := Series.Cast.Pulse.new(bout.fighters[1], Vector2(30, 250), Vector2.LEFT, 0.0, 0)
+	edge.advance(28.0 / 838.0, arena)
+	var image := await _with_shot(edge)
+	for x: float in [2.0, arena.width + 2.0]:
+		if _painted(image, box.call(Vector2(x, 250), Vector2(24, 24)), Color.WHITE) < 10:
+			_fail("A shot crossing the edge should show at x=%d too" % x)
+
+
+# The picture with this shot alone in the air.
+func _with_shot(shot: Series.Cast.Pulse) -> Image:
+	game.series.pulses.clear()
+	if shot:
+		game.series.pulses.append(shot)
+	game.stage.tick(0.0, true)
+	return await _picture()
+
+
+# How many pixels in this part of the screen look different in the other picture.
+func _changed(one: Image, other: Image, box: Rect2i) -> int:
+	var count := 0
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			var a := one.get_pixel(x, y)
+			var b := other.get_pixel(x, y)
+			count += int(Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() > 0.06)
+	return count
 
 
 # How many pixels in this part of the screen are this color. In the 3D scene, one can be off by a few steps.
