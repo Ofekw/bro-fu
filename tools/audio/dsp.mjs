@@ -60,6 +60,24 @@ export function place(into, from, at, gain = 1, pan = 0) {
   return into;
 }
 
+/** Silence in stereo, and one stereo sound added to another. */
+export const pair = seconds => [blank(seconds), blank(seconds)];
+export const blend = (into, from, at = 0, gain = 1) => into.map((side, i) => add(side, from[i], at, gain));
+
+/** Stereo down to mono. */
+export const fold = ([left, right]) => sum(left, right).map(x => x * 0.5);
+
+/** Moves a mono sound from side to side. `where` gives -1 (left) to 1 (right) at a time in seconds. */
+export function swing(sound, where) {
+  const out = [new Float64Array(sound.length), new Float64Array(sound.length)];
+  sound.forEach((x, i) => {
+    const angle = (clamp(where(i / RATE), -1, 1) + 1) * Math.PI / 4;
+    out[0][i] = x * Math.cos(angle) * Math.SQRT2;
+    out[1][i] = x * Math.sin(angle) * Math.SQRT2;
+  });
+  return out;
+}
+
 export const scale = (sound, gain) => sound.map(x => x * gain);
 export const shape = (sound, gain) => sound.map((x, i) => x * gain(i / RATE));
 export const sum = (...sounds) =>

@@ -28,6 +28,18 @@ export function slap(random, { low = 350, high = 7000, tau = 0.014 } = {}) {
   return filter(filter(hiss, "low", t => mix(1100, high, fall(t, tau * 1.5))), "high", low);
 }
 
+/** A click and a short wooden or metal knock, for anything mechanical. */
+export function clunk(random, hz, { tau = 0.014, bright = 0.5 } = {}) {
+  const out = ring(0.12, [[hz, tau, 1], [hz * 1.63, tau * 0.7, 0.7, 1], [hz * 2.41, tau * 0.5, 0.5, 2], [hz * 4.2, tau * 0.25, bright, 3]]);
+  return add(out, make(0.005, t => random.noise() * fall(t, 0.0008)), 0, 0.8 * bright + 0.3);
+}
+
+/** Struck metal with `count` notes between two pitches, none of them in tune with each other. */
+export const lump = (random, { low, high, count, tau, slope = 0.5, long = 0.2 }) => ring(long, Array.from({ length: count }, (_, k) => {
+  const hz = low * (high / low) ** ((k + random()) / count);
+  return [hz, tau * (low / hz) ** 0.35 * random.between(0.6, 1.2), (low / hz) ** slope * random.between(0.3, 1), random() * TAU];
+}));
+
 /** Bones, celery, dry sticks: a crowd of short snaps, most of them straight away. */
 export function snaps(random, { count = 9, spread = 0.07, low = 700, high = 3200, dry = 0.006 } = {}) {
   const out = blank(spread + 0.06);
@@ -158,3 +170,7 @@ export function outdoors(channels, random, { gain = 0.13, ...walls } = {}) {
     return add(out, back, 0, gain);
   });
 }
+
+/** Several takes of one mono sound, so one that's heard constantly is never quite the same twice. */
+export const takes = (name, count, build, options = {}) => Array.from({ length: count }, (_, i) => (
+  { name: `${name}_${i + 1}`, make: random => [build(random, i)], ...options }));

@@ -1,0 +1,168 @@
+// The arena, and people getting about in it. Players set most of these off themselves, several times a
+// second, so those are short and dry and stay under everything else. Only the things that can hurt
+// somebody are built to be noticed.
+import { TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, ring, rise, turning } from "../dsp.mjs";
+import { clunk, crack, lump, slap, snaps, takes, thump } from "../parts.mjs";
+import { shake } from "../voices.mjs";
+
+// --- Getting about ---
+
+/** A sole scuffs off sandstone, and the cloth follows it up. */
+function jump(random, i) {
+  const sole = new Filter(), cloth = new Filter(), grit = shake(random, 420), long = 0.045 + 0.004 * i;
+  return make(0.14, t => {
+    const x = random.noise();
+    return sole.step(x, mix(900, 2600, clamp(t / long, 0, 1)), 1.1).band * (0.5 + 0.7 * Math.abs(grit())) * rise(t, 0.003) * rise(long - t, 0.012) * 1.4
+      + cloth.step(x, 480, 1).band * Math.sin(Math.PI * clamp((t - 0.03) / 0.09, 0, 1)) ** 2 * 1.2;
+  });
+}
+
+/** Nothing to push off up there, so it's only the jacket, flapping twice as they go over. */
+function flip(random, i) {
+  const out = blank(0.17), flap = 0.075;
+  for (const [at, pitch, gain] of [[0, 1, 1], [0.07, 1.25, 0.8]]) {
+    const cloth = new Filter();
+    add(out, make(flap, t => {
+      const open = Math.sin(Math.PI * t / flap);
+      return cloth.step(random.noise(), pitch * (700 + 1200 * open), 1.4).band * open ** 2 * (0.6 + 0.4 * Math.sin(TAU * (65 + 4 * i) * t));
+    }), at, gain);
+  }
+  return out;
+}
+
+/** A sole slaps a wall and shoves off it, and a bit of the wall comes too. */
+function kick(random, i) {
+  const out = blank(0.16);
+  add(out, slap(random, { low: 450, high: 6000, tau: 0.008 }));
+  add(out, clunk(random, 210 + 14 * i, { tau: 0.012, bright: 0.3 }), 0, 0.5);
+  return add(out, snaps(random, { count: 7, spread: 0.08, low: 1800, high: 5200, dry: 0.002 }), 0.02, 0.3);
+}
+
+/** Two feet come down hard, one just behind the other. */
+function land(random, i) {
+  const out = blank(0.16);
+  for (const [at, gain] of [[0, 1], [0.018, 0.65]]) {
+    add(out, slap(random, { low: 260, high: 2600, tau: 0.012 }), at, gain);
+    add(out, ring(0.08, [[205 + 9 * i, 0.012, 1], [102 + 5 * i, 0.016, 0.7]]), at, 0.3 * gain);
+  }
+  return add(out, snaps(random, { count: 8, spread: 0.09, low: 1500, high: 4600, dry: 0.002 }), 0.008, 0.25);
+}
+
+/** A wet towel cracks, and somebody isn't there any more. */
+function dash(random, i) {
+  const out = blank(0.24), air = new Filter(), long = 0.23;
+  add(out, crack(random, { low: 1400, high: 8500, tau: 0.0022, click: 0.2 }));
+  add(out, slap(random, { low: 500, high: 4200, tau: 0.006 }), 0.012, 0.4);
+  return add(out, make(long, t => air.step(random.noise(), (650 + 1750 * fall(t, 0.05)) * (1 + 0.04 * i), 1.3).band
+    * rise(t, 0.012) * fall(t, 0.06) * rise(long - t, 0.04)), 0.004, 1.5);
+}
+
+/** The pad lets go like a ruler held over the edge of a desk, and the twang climbs as it throws you. */
+function launch(random, i) {
+  const long = 0.42, out = blank(0.45), taps = blank(long), hum = turning(), hz = t => (95 + 6 * i) * 3.4 ** (t / 0.36);
+  for (let at = 0, k = 0; at < long - 0.01; at += 1 / hz(at), k++) {
+    add(taps, make(0.0015, t => random.noise() * fall(t, 0.0004)), at, (k % 2 ? 0.55 : 1) * fall(at, 0.16));
+  }
+  const board = convolve(taps, ring(0.08, [[265, 0.02, 1], [610, 0.014, 0.9], [1240, 0.009, 0.8], [2350, 0.006, 0.6], [3900, 0.003, 0.4]]));
+  add(out, board, 0, 0.5);
+  add(out, drive(make(long, t => Math.sin(hum(hz(t))) * fall(t, 0.16) * rise(long - t, 0.08)), 2.2, 0.3), 0, 0.4);
+  add(out, thump(0.2, { floor: 82, drop: 150, sag: 20, hold: 0.006, tau: 0.03 }), 0, 0.6);
+  return add(out, clunk(random, 300), 0, 0.8);
+}
+
+/** Saloon doors. One squeak, and they're still flapping after whoever came through has gone. */
+function warp(random, i) {
+  const out = blank(0.6), hinge = turning(), squeak = 0.1;
+  add(out, make(squeak, t => Math.tanh(2.5 * Math.sin(hinge((1480 + 130 * i) * 2 ** (0.4 * Math.sin(Math.PI * t / squeak))))) * rise(t, 0.012) * rise(squeak - t, 0.03)), 0, 0.13);
+  for (const [at, gain] of [[0.03, 1], [0.115, 0.7], [0.23, 0.45], [0.37, 0.25]]) {
+    const air = new Filter();
+    add(out, make(0.07, t => air.step(random.noise(), 300, 1).band * Math.sin(Math.PI * t / 0.07) ** 2), at, 2 * gain);
+    add(out, clunk(random, 240 * random.between(0.95, 1.05), { tau: 0.012, bright: 0.35 }), at + 0.02, gain);
+  }
+  return out;
+}
+
+/** A magician's poof, and somebody's back. */
+function poof(random) {
+  const out = blank(0.45), smoke = new Filter();
+  add(out, make(0.42, t => smoke.step(random.noise(), 500 + 3300 * fall(t, 0.05), 0.7).low * rise(t, 0.004) * (fall(t, 0.028) + 0.35 * fall(t, 0.12)) * rise(0.42 - t, 0.06)), 0, 1.6);
+  add(out, thump(0.2, { floor: 90, drop: 60, sag: 20, hold: 0.01, tau: 0.03, push: 1.4 }), 0, 0.35);
+  for (let k = 0; k < 6; k++) add(out, ring(0.06, [[random.octaves(3000, 7000), 0.012, 1]]), 0.03 + 0.3 * random(), random.between(0.05, 0.14));
+  return out;
+}
+
+// --- What's waiting for them ---
+
+/** The pane they're standing on starts to split, faster and faster. It has 0.68 seconds left. */
+function split(random, i) {
+  const out = blank(0.64);
+  for (let at = 0, k = 0; at < 0.6; at += random.between(0.75, 1.25) / mix(12, 70, at / 0.6), k++) {
+    const hz = random.octaves(2000, 4400) * (1 + 0.05 * i);
+    const chip = ring(0.04, [[hz, 0.0055, 1, random() * TAU], [hz * 1.61, 0.0035, 0.7, random() * TAU], [hz * 0.43, 0.004, 0.4, random() * TAU]]);
+    add(out, chip, at, (k ? random.between(0.3, 0.8) : 1) * mix(0.6, 1, at / 0.6));
+    if (random() < 0.4) add(out, crack(random, { low: 2600, high: 11000, tau: 0.001, click: 0 }), at, 0.6);
+  }
+  return out;
+}
+
+/** It lets go all at once, and comes down in pieces, further and further apart. */
+function glass(random) {
+  const out = blank(0.7), count = 14;
+  add(out, crack(random, { low: 2200, high: 11000, tau: 0.003, click: 0.3 }));
+  add(out, lump(random, { low: 2100, high: 9000, count: 28, tau: 0.03, slope: 0.3, long: 0.3 }), 0, 0.16);
+  for (let k = 0; k < count; k++) {
+    const hz = random.octaves(2300, 7600), tau = random.between(0.012, 0.03);
+    const piece = ring(0.13, [[hz, tau, 1, random() * TAU], [hz * 1.52, tau * 0.7, 0.6, random() * TAU], [hz * 2.3, tau * 0.4, 0.5, random() * TAU]]);
+    add(out, piece, 0.03 + 0.56 * (k / (count - 1)) ** 1.5, random.between(0.2, 0.5) * (1 - 0.6 * k / count));
+  }
+  return out;
+}
+
+const WINCH = 1.05; // Arena.TEETH_WARNING
+
+/** Somebody under the floor is winding a winch, and the rope gets tighter. The last click is the spikes. */
+function teeth(random) {
+  const out = blank(WINCH), rope = turning(), fibre = turning();
+  for (let at = 0.01; at < WINCH - 0.03;) {
+    const s = at / WINCH;
+    add(out, clunk(random, mix(620, 1180, s) * random.between(0.97, 1.03), { tau: 0.007, bright: 0.8 }), at, mix(0.6, 1, s));
+    add(out, lump(random, { low: 1800, high: 7000, count: 9, tau: 0.007, long: 0.05 }), at, 0.12 * mix(0.6, 1, s));
+    at += 1 / mix(9, 34, s ** 1.3);
+  }
+  return add(out, drive(make(WINCH, t => {
+    const hz = 110 * 2 ** (t / WINCH);
+    return (Math.sin(rope(hz)) + 0.6 * Math.sin(fibre(hz * 2.01))) * 0.5 * (t / WINCH) ** 2 * rise(WINCH - t, 0.02);
+  }), 2, 0.3), 0, 0.5);
+}
+
+/** Five blades come up through their slots and hit the stop. */
+function spikes(random, i) {
+  const out = blank(0.45), slide = new Filter(), stop = 0.03;
+  add(out, make(stop, t => slide.step(random.noise(), 2200 * 3 ** (t / stop), 1.6).band * (t / stop) ** 0.7 * rise(stop - t, 0.002)), 0, 1.2);
+  add(out, crack(random, { low: 1800, high: 9500, tau: 0.003, click: 0.6 }), stop, 1);
+  add(out, thump(0.12, { floor: 120, drop: 120, sag: 20, hold: 0.004, tau: 0.02, push: 1.8 }), stop, 0.5);
+  for (const [k, part] of [1, 0.92, 1.12, 0.97, 1.05].entries()) {
+    const hz = 2350 * part * (1 + 0.03 * i);
+    add(out, ring(0.4, [[hz, 0.075, 1, k], [hz * 1.52, 0.05, 0.7, 2 * k], [hz * 2.27, 0.03, 0.5, 3 * k], [hz * 0.53, 0.04, 0.6, k]]), stop + 0.0012 * k, 0.26);
+  }
+  return out;
+}
+
+/** A siren cranked by hand, dying away as the arm gets tired. The walls are about to move. */
+function warning(random) {
+  const long = 1.7, horn = new Filter(), high = turning(), low = turning();
+  return make(long, t => {
+    const speed = (1 - fall(t, 0.28)) * (1 - 0.35 * rise(t - 1.05, 0.65)) * (1 + 0.012 * Math.sin(TAU * 3.1 * t));
+    // Two rows of holes chop the air into a fourth.
+    const one = Math.tanh(2.2 * Math.sin(high(440 * speed))), two = Math.tanh(2.2 * Math.sin(low(329.63 * speed))), air = 1 + 0.35 * random.noise();
+    return (horn.step((one + 0.8 * two) * air, 1150, 0.8).band + 0.3 * (one + two)) * speed ** 1.5 * rise(t, 0.03) * rise(long - t, 0.5);
+  });
+}
+
+const dull = true;
+
+export default [
+  ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
+  ...takes("dash", 3, dash, { dull }), ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, poof, { dull }),
+  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("warning", 1, warning, { dull }),
+];

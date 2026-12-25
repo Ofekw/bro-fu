@@ -98,6 +98,7 @@ func _ready() -> void:
 		_sound = Sound.new()
 		_sound.debris = field.debris
 		add_child(_sound)
+		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id % 2 if controls.lineup().size() == 4 else id))
 
 
 # Whether the page address or the command line carries this option.
@@ -151,11 +152,11 @@ func _input(event: InputEvent) -> void:
 	if paused and cue in [Controls.Cue.START, Controls.Cue.BACK] and not _runs_break(device):
 		var who := _break_owner_name()
 		_note("ONLY %s CAN RESUME" % who if cue == Controls.Cue.START else "ONLY %s CAN END THE MATCH" % who)
+		_press(Controls.Cue.OCCUPIED)
 		return
 	if paused and cue == Controls.Cue.LEAVE and device == pause_owner:
 		pause_owner = Controls.EMPTY # The owner yielded, so anyone may run the break now.
-	if _sound and cue not in [Controls.Cue.NONE, Controls.Cue.SETTINGS]: # Settings picks its own sound.
-		_sound.sound(&"in" if cue == Controls.Cue.JOIN else &"tick")
+	_press(cue)
 	match cue:
 		Controls.Cue.GUIDE:
 			guide = true
@@ -235,8 +236,8 @@ func _guide_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		controls.pointer = event.position
 		guide = not Hud.GUIDE_BACK.has_point(event.position)
-	if not guide and _sound:
-		_sound.sound(&"tick")
+	if not guide:
+		_press(Controls.Cue.BACK)
 
 
 func _menu_click(point: Vector2) -> Controls.Cue:
@@ -276,6 +277,7 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 						return Controls.Cue.TOGGLE
 					rules.mode = i as Series.Mode
 					_save_setup()
+					_press(Controls.Cue.MODE)
 					return Controls.Cue.NONE
 			return Controls.Cue.NONE
 	for i: int in 4:
@@ -312,8 +314,7 @@ func _open_settings(device: int) -> void:
 	notice_time = 0.0
 	var seat := controls.seat_of(device)
 	if seat < 0 and paused:
-		if _sound:
-			_sound.sound(&"tick")
+		_press(Controls.Cue.NEED_DEVICE)
 		_note("TAKE A SEAT TO REBIND")
 		return
 	var cursor := controls.cursor
@@ -321,8 +322,8 @@ func _open_settings(device: int) -> void:
 	if seat < 0:
 		joined = controls.claim_open(device)
 		seat = joined
-	if _sound:
-		_sound.sound(&"in" if joined >= 0 else &"tick")
+	if joined >= 0:
+		_press(Controls.Cue.JOIN)
 	if seat < 0:
 		seat = controls.cursor
 		if controls.seats.any(func(other: Controls.Seat) -> bool: return other.source == Controls.CPU):
@@ -362,12 +363,12 @@ func _settings_input(event: InputEvent) -> void:
 	var action := settings.feed(event)
 	if action == Settings.Action.NONE:
 		return
-	if _sound:
-		_sound.sound(&"tick")
+	_press([Controls.Cue.NONE, Controls.Cue.SELECT, Controls.Cue.START, Controls.Cue.BACK][action])
 	notice_time = 0.0
 	if action == Settings.Action.APPLY:
 		var gap := _unbound_note(settings.layouts)
 		if not _apply_settings():
+			_press(Controls.Cue.NEED_DEVICE)
 			_note("SAVE FAILED / RETRY OR CANCEL")
 			return
 		_note("SETTINGS SAVED" + gap)
@@ -499,6 +500,12 @@ func _notification(what: int) -> void:
 func _note(text: String) -> void:
 	notice = text
 	notice_time = 2.2
+
+
+# What a press in a menu sounds like. A later one in the same frame replaces it.
+func _press(cue: Controls.Cue) -> void:
+	if _sound:
+		_sound.menu(cue)
 
 
 func _physics_process(dt: float) -> void:

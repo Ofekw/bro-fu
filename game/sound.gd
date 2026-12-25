@@ -3,46 +3,185 @@ extends Node
 # them across the screen and mixes them. It reads the game and never changes it, so its random
 # numbers are its own.
 
-const Arena = preload("res://game/arena.gd")
+const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
+const Fighter = preload("res://game/fighter.gd")
 const Music = preload("res://game/audio/music.gd")
 const Powers = preload("res://game/powers.gd")
+const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
-const Family = Powers.Family
 const CENTRE := Vector2(640, 360)
-# Each cue's group, number of takes, level in decibels and how far its pitch may stray.
-const CUES := {
-	&"ko_blow": [&"kill", 4, -5.0, 0.03],
-	&"ko_burst": [&"kill", 6, -2.0, 0.05],
-	&"ko_chunk": [&"chunk", 5, -8.0, 0.12],
+# How each cue is mixed: its group, its level in decibels and how far its pitch may stray. A cue with no
+# line of its own uses the one for its first word. The files in game/audio say which cues there are and
+# how many takes each one has.
+const MIX := {
+	&"ko_blow": [&"kill", -5.0, 0.03],
+	&"ko_burst": [&"kill", -2.0, 0.05],
+	&"ko_chunk": [&"chunk", -9.0, 0.12],
+	# How they died, named after Powers.Family, or spikes or walls.
+	&"how": [&"how", -9.0, 0.0],
+	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
+	&"suit": [&"prize", -3.0, 0.0],
+	&"shield": [&"prize", -3.0, 0.0],
+	&"swell": [&"prize", -8.0, 0.0],
+	&"gong": [&"prize", -5.0, 0.0],
+	# The world about to change, changing, and winding back as it ends, all named after Rules.World. A
+	# canyon that turns has to lock into place too.
+	&"omen": [&"world", -6.0, 0.0],
+	&"world": [&"world", -4.0, 0.0],
+	&"turned": [&"world", -4.0, 0.0],
+	&"end": [&"world", -9.0, 0.0],
+	&"ammo": [&"ammo", -11.0, 0.0],
+	&"ammo_shell": [&"ammo", -6.5, 0.0],
+	# A gun, named after Powers.Family, and what's laid over it, named after Powers.Effect.
+	&"shot": [&"shot", -10.0, 0.012],
+	&"shot_temp": [&"shot", -8.5, 0.012],
+	&"shot_heavy": [&"tag", -11.0, 0.03],
+	&"shot_last": [&"tag", -11.0, 0.0],
+	&"shot_empty": [&"tag", -7.0, 0.04],
+	&"tag": [&"tag", -14.0, 0.03],
+	# What its shots do on their way.
+	&"comeback": [&"burst", -8.0, 0.0],
+	&"burst": [&"burst", -6.0, 0.03],
+	&"bounce": [&"burst", -12.0, 0.05],
+	&"catch": [&"burst", -8.0, 0.04],
+	# And what they meet.
+	&"guard": [&"guard", -3.0, 0.04],
+	&"perfect": [&"guard", -2.0, 0.0],
+	&"break": [&"guard", -3.0, 0.03],
+	&"dodge": [&"guard", -12.0, 0.08],
+	&"knock": [&"rock", -9.0, 0.08],
+	&"dig": [&"rock", -7.0, 0.06],
+	# Four people do these all the time, so they stay under everything that matters more.
+	&"jump": [&"move", -17.0, 0.04],
+	&"flip": [&"move", -17.0, 0.04],
+	&"kick": [&"move", -17.0, 0.04],
+	&"land": [&"move", -20.0, 0.06],
+	&"dash": [&"move", -13.0, 0.04],
+	&"launch": [&"pad", -8.0, 0.02],
+	&"warp": [&"pad", -8.0, 0.03],
+	&"return": [&"pad", -8.0, 0.04],
+	# What can hurt them.
+	&"crack": [&"hazard", -8.0, 0.03],
+	&"glass": [&"hazard", -8.0, 0.03],
+	&"teeth": [&"hazard", -7.0, 0.0],
+	&"spikes": [&"hazard", -7.0, 0.02],
+	&"warning": [&"hazard", -4.0, 0.0],
+	# A point, named after Rules.Mode, then the gold and wherever the job has moved to.
+	&"point": [&"job", -8.0, 0.0],
+	&"carry": [&"job", -6.0, 0.02],
+	&"drop": [&"job", -6.0, 0.02],
+	&"move": [&"job", -9.0, 0.02],
+	# A side's animal, named after ANIMALS: a short call for taking a seat or a prize, a long one for a win.
+	&"call": [&"call", -11.0, 0.03],
+	&"win": [&"round", -7.0, 0.0],
+	# How a map starts and ends.
+	&"count": [&"round", -9.0, 0.0],
+	&"clack": [&"round", -9.0, 0.02],
+	&"go": [&"round", -3.0, 0.0],
+	&"five": [&"round", -6.0, 0.03],
+	&"done": [&"round", -5.0, 0.0],
+	# People hear these while they're reading.
+	&"menu": [&"menu", -11.0, 0.02],
+	&"menu_tap": [&"menu", -10.0, 0.04],
 }
 # Every group has voices of its own, so a busy fight can't cut a kill short.
-const VOICES := {&"kill": 8, &"chunk": 4}
+const VOICES := {
+	&"kill": 8, &"chunk": 4, &"how": 2, &"prize": 4, &"world": 3, &"ammo": 4,
+	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
+	&"call": 3, &"round": 6, &"menu": 3,
+}
+# Who each side is. Teams are the first two, Moon and Sun.
+const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
+# What a press in a menu sounds like. The rest are a tap.
+const PRESSES := {
+	Controls.Cue.START: &"menu_press", Controls.Cue.SOLO: &"menu_press", Controls.Cue.GUIDE: &"menu_press", Controls.Cue.SETTINGS: &"menu_press",
+	Controls.Cue.BACK: &"menu_back", Controls.Cue.LEAVE: &"menu_back", Controls.Cue.TOGGLE: &"menu_flip", Controls.Cue.JOIN: &"menu_join",
+	Controls.Cue.NEED_DEVICE: &"menu_no", Controls.Cue.OCCUPIED: &"menu_no",
+}
 const PARTS := [Debris.Kind.ARM, Debris.Kind.BOOT, Debris.Kind.HELMET]
 # A placed voice is half as loud on each side as one in the middle of the mix.
 const PLACED_DB := 6.0
-const CAST_KEYS := [&"cast", &"spin", &"hype", &"comet", &"skip", &"buzz", &"cash", &"orbit", &"lag"]
-const RATE := 22050
+# The rewind takes this long, and stops as the world goes back.
+const REWIND := 0.5
+# The canyon turning back is the same turn a little lower.
+const TURN_BACK := 0.94
+# The gong swells for this long before a world prize. For a suit it's a fifth higher, and quicker.
+const SWELL := 1.2
+const SHELL_GAP := 0.075
+# Someone waiting on the spot takes the prize sooner than this, and then only the prize sounds.
+const GONG_WAIT := 0.06
+# A shield that comes with a suit lets the suit say its name first.
+const SHIELD_WAIT := 0.3
+# With a rival this close, whoever got the prize says so once the prize has said its name.
+const CONTESTED := 90.0
+const CALL_WAIT := 0.28
+const CALL_DB := 4.0
+# How long after the blow whatever did it gets the last word.
+const LAST_WORD := 0.14
+# Two rivals down within this long were one good move, and the clap comes this long after it.
+const TOGETHER := 0.5
+const CLAP_WAIT := 0.34
+# The blocks start this long before the queue opens, and close on "go".
+const COUNT_IN := 0.5
+# The winner's animal lets go as the point lands on the board: see LAND in game/ui/board.gd.
+const WIN_WAIT := Series.RESULT_GUARD + 0.26
+# The fanfare lands on the third beat of a bar of the music.
+const LANDING := 2 * 60.0 / 105
+# The shots a pattern holds back are quieter than its first, and so is a gun that's only being shown off.
+const AGAIN_DB := -3.0
+const DEMO_DB := -5.0
+# Moving a gun up or down by a fourth or a whole tone keeps it in key with the music.
+const FOURTH := 1.335
+const FIFTH := 1.498
+const TONE := 1.122
+# The notes the music always has room for. Each side's points climb them from a step of its own.
+const SCALE := [1.0, 1.122, 1.26, 1.498, 1.682]
+const FIRST_STEP := [0, 3, -3, 5]
+const TICK := 1.0 / 60
 
-var _voices: Array[AudioStreamPlayer] = []
-var _samples: Dictionary[StringName, AudioStreamWAV] = {}
-var _cursor := 0
-# The frame and pitch each older cue last played at.
-var _latest: Dictionary[StringName, Vector2] = {}
-var _guard: StringName
-var _impact: StringName
-var _hole := 0
+
+## A cue waiting for its moment, at a point on the screen.
+class Cue:
+	var name: StringName
+	var at: Vector2
+	var lift: float
+	var pitch: float
+	var wait: float
+
+	func _init(what: StringName, where: Vector2, louder: float, higher: float, seconds: float) -> void:
+		name = what
+		at = where
+		lift = louder
+		pitch = higher
+		wait = seconds
+
+
 var _rng := RandomNumberGenerator.new()
 # The torn-off pieces the view is throwing about.
 var debris: Debris
 var _groups: Dictionary[StringName, Array] = {}
 var _clips: Dictionary[StringName, AudioStream] = {}
+var _takes: Dictionary[StringName, int] = {}
 var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
-var _arena: Arena
 var _kills: Array[Vector2] = []
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
+var _queue: Array[Cue] = []
+# When each side last knocked someone out.
+var _struck: Dictionary[int, float] = {}
+var _pressed := &""
+var _hellos: Array[StringName] = []
+var _paused := false
+var _series: Series
+# How far into its phase and its map the match was a tick ago.
+var _clock := 0.0
+var _elapsed := 0.0
+# The last world there was, and how long it and the next prize had left a tick ago.
+var _world := Rules.World.NORMAL
+var _world_left := 0.0
+var _prize_left := 0.0
 var _music := Music.new()
 
 
@@ -56,35 +195,15 @@ func _ready() -> void:
 		_groups[group] = []
 		for i: int in VOICES[group]:
 			_groups[group].append(_placed_voice())
-	for cue: StringName in CUES:
-		for take: int in CUES[cue][1]:
-			_cold.append(StringName("%s_%d" % [cue, take + 1]))
-	for i: int in 18:
-		var voice := AudioStreamPlayer.new()
-		voice.bus = &"Effects"
-		add_child(voice)
-		_voices.append(voice)
-	_tone(&"tick", 0.06, 618, 935, 0.02)
-	_tone(&"in", 0.22, 333, 960, 0)
-	_tone(&"jump", 0.14, 159, 461, 0.05)
-	_tone(&"cast", 0.15, 647, 121, 0.12)
-	_tone(&"dash", 0.16, 308, 84, 0.42)
-	_tone(&"launch", 0.29, 115, 1185, 0.16)
-	_tone(&"warp", 0.25, 1390, 216, 0.03)
-	_tone(&"glass", 0.17, 1207, 516, 0.64)
-	_tone(&"bell", 0.33, 903, 1616, 0.02)
-	_tone(&"quick", 0.25, 659, 1318, 0.01)
-	_tone(&"hit", 0.16, 196, 42, 0.50)
-	_dig_clip()
-	_tone(&"alarm", 0.46, 294, 294, 0.01)
-	for family: int in range(1, Powers.FAMILIES + 1):
-		_cast_clip(family)
+	for file: String in ResourceLoader.list_directory("res://game/audio"):
+		if file.ends_with(".res"):
+			var take := file.get_basename()
+			var cue := StringName(take.left(take.rfind("_")))
+			_takes[cue] = _takes.get(cue, 0) + 1
+			_cold.append(StringName(take))
 
 
 func _exit_tree() -> void:
-	for voice: AudioStreamPlayer in _voices:
-		voice.stop()
-		voice.stream = null
 	for group: Array in _groups.values():
 		for voice: AudioStreamPlayer2D in group:
 			voice.stop()
@@ -120,7 +239,7 @@ func _clip(id: StringName) -> AudioStream:
 
 # Takes are dealt like cards, so none repeats until the rest have had a turn.
 func _deal(cue: StringName) -> AudioStream:
-	var takes: int = CUES[cue][1]
+	var takes: int = _takes[cue]
 	var pack: Array = _packs.get_or_add(cue, [])
 	if pack.size() <= 1 and takes > 1:
 		# Whatever is left goes on top, so a new pack can't open with the last one's final card.
@@ -138,9 +257,9 @@ func _deal(cue: StringName) -> AudioStream:
 
 ## Plays a cue at a point on the 1280 x 720 screen.
 func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> void:
-	if AudioServer.is_bus_mute(0):
+	if not cue or AudioServer.is_bus_mute(0):
 		return
-	var plan: Array = CUES[cue]
+	var plan := _plan(cue)
 	var group: Array = _groups[plan[0]]
 	var voice: AudioStreamPlayer2D = group.pop_front()
 	# Voices queue up in the order they were last used, and an idle one goes first.
@@ -152,155 +271,243 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> void:
 	group.append(voice)
 	voice.stream = _deal(cue)
 	voice.position = at
-	voice.volume_db = plan[2] + lift + PLACED_DB
-	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[3], 1.0 + plan[3])
+	voice.volume_db = plan[1] + lift + PLACED_DB
+	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[2], 1.0 + plan[2])
 	voice.play()
 
 
-func _tone(key: StringName, duration: float, high: float, low: float, grit: float) -> void:
-	var n := roundi(duration * RATE)
-	var pcm := PackedByteArray()
-	pcm.resize(n * 2)
-	var phase := 0.0
-	for i: int in n:
-		var t := i / float(RATE)
-		var s := i / float(n)
-		var frequency := lerpf(high, low, s)
-		if key == &"quick":
-			frequency = high if t < 0.045 else high * 1.5 if t < 0.09 else low
-		phase += TAU * frequency / RATE
-		var wave := sin(phase) * 0.7 + signf(sin(phase * 2)) * 0.16 + sin(phase * 3) * 0.14
-		var env := minf(1, t * 525.0) * (1.0 - s) * (1.0 - s)
-		var noise := _rng.randf_range(-1, 1)
-		var sample := lerpf(wave, noise, grit) * env
-		pcm.encode_s16(i * 2, roundi(clampf(sample, -1, 1) * 27900))
-	_store(key, pcm)
+# A cue's line in MIX.
+func _plan(cue: StringName) -> Array:
+	return MIX[cue] if MIX.has(cue) else MIX[StringName(cue.get_slice("_", 0))]
 
 
-func _dig_clip() -> void:
-	# A thud inside the rock, then loose stones rattling to a stop.
-	var n := roundi(0.4 * RATE)
-	var pcm := PackedByteArray()
-	pcm.resize(n * 2)
-	var phase := 0.0
-	var hiss := 0.0
-	var stone := 0.0
-	for i: int in n:
-		var t := i / float(RATE)
-		phase += TAU * (44 + 130 * exp(-34 * t)) / RATE
-		hiss = lerpf(hiss, _rng.randf_range(-1, 1), 0.42)
-		if _rng.randf() < 0.0045 * (1 - t / 0.4):
-			stone = _rng.randf_range(0.4, 1.0)
-		stone *= 0.987
-		var crack := hiss * exp(-42 * t)
-		var sample := 0.78 * sin(phase) * exp(-13 * t) + 0.8 * crack + 0.75 * hiss * stone * (1 - t / 0.4)
-		pcm.encode_s16(i * 2, roundi(clampf(sample * smoothstep(0, 0.001, t), -1, 1) * 27900))
-	_store(&"dig", pcm)
+## Someone pressed something in a menu. Several in one frame make one sound, and the last of them picks it.
+func menu(cue: Controls.Cue) -> void:
+	if cue:
+		_pressed = PRESSES.get(cue, &"menu_tap")
 
 
-func _store(key: StringName, pcm: PackedByteArray) -> void:
-	var clip := AudioStreamWAV.new()
-	clip.format = AudioStreamWAV.FORMAT_16_BITS
-	clip.mix_rate = RATE
-	clip.data = pcm
-	_samples[key] = clip
+## Someone sat down, and their side's animal says hello.
+func greet(side: int) -> void:
+	var hello := _animal("call", side)
+	if hello not in _hellos:
+		_hellos.append(hello)
 
 
-func _cast_clip(family: int) -> void:
-	# Bake the articulation into one short voice, even for a volley or double note.
-	var n := roundi(0.18 * RATE)
-	var pcm := PackedByteArray()
-	pcm.resize(n * 2)
-	for i: int in n:
-		var t := i / float(RATE)
-		var envelope := minf(1, t * 625) * (1.0 - smoothstep(0.15, 0.18, t))
-		var sample := _cast_wave(family, t) * envelope
-		pcm.encode_s16(i * 2, roundi(clampf(sample, -1, 1) * 27900))
-	_store(CAST_KEYS[family], pcm)
-
-
-func _cast_wave(family: int, t: float) -> float:
-	var cycle := TAU * t
-	match family:
-		Family.SPIN:
-			var rotor := sin(cycle * (26 - 45 * t))
-			var phase := cycle * (710 - 850 * t) + 2.6 * rotor
-			return (sin(phase) * 0.66 + sin(phase * 2.03) * 0.34) * (0.68 + 0.32 * rotor) * exp(-8 * t)
-		Family.HYPE:
-			var brass := cycle * (165 + 180 * t)
-			return tanh(1.35 * sin(brass) + 0.58 * sin(brass * 2.01)) * (1 - exp(-160 * t)) * exp(-10 * t)
-		Family.COMET:
-			var arc := cycle * (350 + t * (6400 - 22000 * t))
-			return (sin(arc) * 0.73 + sin(arc * 2.13) * 0.27) * exp(-9 * t)
-		Family.SKIP:
-			var blink := fmod(t, 0.06)
-			var step := TAU * blink * (932 if t < 0.06 else 622 if t < 0.12 else 311)
-			var gate := smoothstep(0, 0.002, blink) * (1 - smoothstep(0.019, 0.026, blink))
-			return (sin(step) * 0.76 + sin(step * 3) * 0.24) * gate * exp(-5 * t)
-		Family.BUZZ:
-			var wing := cycle * 253 + 1.8 * sin(cycle * 13)
-			return sin(wing + 1.45 * sin(wing * 2.01)) * exp(-13 * t)
-		Family.CASH:
-			var bounce := maxf(0, t - 0.064)
-			var coin := (sin(cycle * 1175) * 0.65 + sin(cycle * 1832) * 0.35) * exp(-35 * t)
-			return coin + sin(TAU * 784 * bounce) * smoothstep(0, 0.002, bounce) * exp(-33 * bounce) * 0.8
-		Family.ORBIT:
-			var pass_by := 11 * sin(cycle * 5)
-			return (sin(cycle * 353 + pass_by) * 0.58 + sin(cycle * 531 - pass_by) * 0.42) * exp(-8 * t)
-		Family.LAG:
-			var stamp := cycle * (370 if t < 0.06 else 233)
-			var denied := 1 - smoothstep(0.02, 0.026, t) + smoothstep(0.064, 0.068, t) * (1 - smoothstep(0.09, 0.16, t))
-			return (sin(stamp) * 0.58 + sin(stamp * 1.065) * 0.32) * denied
-	push_error("Missing cast sound for family %d" % family)
-	return 0.0
-
-
-func sound(key: StringName, db := -14.0, pitch := 1.0) -> void:
-	# Four players joining on one frame make one sound, not the same sound four times as loud.
-	var moment := Vector2(Engine.get_process_frames(), pitch)
-	if AudioServer.is_bus_mute(0) or _latest.get(key) == moment:
-		return
-	_latest[key] = moment
-	var voice := _voices[_cursor]
-	_cursor = (_cursor + 1) % _voices.size()
-	voice.stream = _samples[key]
-	voice.pitch_scale = pitch
-	voice.volume_db = db
-	voice.play()
-
-
-func event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
+func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
-		&"jump", &"flip", &"kick": sound(&"jump", -20, 1.35 if kind == &"kick" else 1.0)
-		&"pickup": sound(&"in", -8, 0.83 + Powers.family(value) * 0.07)
-		&"ammo": sound(&"quick", -13, 0.92)
-		&"return": sound(&"in", -13, 1.23)
-		&"world": sound(&"bell", -12, 0.72 if value else 0.48)
-		&"move": sound(&"in", -16, 0.8)
-		&"point": sound(&"tick", -12, 1.45 if value % 2 else 1.22)
-		&"carry": sound(&"quick", -10, 0.86)
-		&"drop": sound(&"warp", -11, 0.64)
-		&"cast": sound(CAST_KEYS[Powers.family(value)], -17, 0.74 if value == 0 else 1.0)
-		&"dash": sound(&"dash", -14)
-		&"launch": sound(&"launch", -12)
-		&"warp": sound(&"warp", -13)
-		&"absorb", &"perfect":
-			if _guard != &"perfect":
-				_guard = kind
-		&"catch": sound(&"tick", -15, 1.46)
-		&"dig": _hole = maxi(_hole, value)
-		&"glass": sound(&"glass", -13)
-		&"hit": _impact = kind
-		&"ko": _kills.append(at)
-		&"map": _flying.clear()
-		&"warning": sound(&"alarm", -10)
-		&"teeth": sound(&"tick", -10, 0.58)
+		&"jump", &"flip", &"kick", &"land", &"dash", &"launch", &"warp", &"return", &"crack", &"glass", &"carry", &"drop", &"move":
+			_soon(kind, at)
+		&"point": _soon(_named("point", Rules.Mode, _series.mode), at, 0.0, _note(_series.side_of(actor), value))
+		# These happen all over the arena, so they play in the middle.
+		&"teeth", &"spikes", &"warning": play(kind)
+		&"pickup":
+			_drop("gong")
+			# The number is what the winner holds now. The prize itself is still on show until this is over.
+			var prize := _series.arena.special()
+			if prize.power:
+				_soon(_named("suit", Powers.Family, Powers.family(prize.power)), at)
+			if prize.shield:
+				_soon(&"shield", at, 0.0, 1.0, SHIELD_WAIT if prize.power else 0.0)
+			var taker := _fighter(actor)
+			var rival := _series.nearest_rival(taker)
+			if rival and _series.arena.delta(taker.pos, rival.pos).length() < CONTESTED:
+				_soon(_animal("call", taker.side), at, CALL_DB, 1.0, CALL_WAIT)
+		&"gong": _soon(&"gong_world" if value else &"gong_suit", at, 0.0, 1.0, GONG_WAIT)
+		&"ammo": _reload(_fighter(actor), at, value)
+		&"omen":
+			_drop("gong")
+			# One that's ending winds itself back, unless the canyon has to turn again for it.
+			if value or _turns(_world):
+				play(_of_world("omen", value if value else _world))
+		&"world":
+			_drop("gong")
+			if value:
+				_world = value as Rules.World
+				play(_of_world("world", value))
+			elif _turns(_world):
+				play(_of_world("world", _world), CENTRE, 0.0, TURN_BACK)
+		&"turned": play(_named("turned", Rules.World, _world))
+		&"cast":
+			_shoot(value, at)
+			var body := _fighter(actor)
+			if body and not body.ammo:
+				_soon(&"shot_last", at)
+		&"demo":
+			for body: Fighter in _series.fighters:
+				_shoot(value, body.center())
+		&"volley": _shot(_named("shot", Powers.Family, Powers.family(value)), value, at, AGAIN_DB)
+		# Only some suits' shots do these, and each of those has a clip of its own.
+		&"comeback", &"burst", &"bounce", &"catch": _shot(_named(kind, Powers.Family, Powers.family(value)), value, at)
+		&"empty": _soon(&"shot_empty", at)
+
+		&"absorb": _soon(&"guard", at)
+		&"perfect":
+			_drop("guard")
+			_soon(&"perfect", at)
+		&"dodge": _soon(&"dodge", at)
+		&"cover": _soon(&"knock", at)
+		&"dig":
+			# The same shot has just knocked on the rock it's about to go through.
+			_drop("knock")
+			_soon(&"dig", at, 2 * log(value / 28.0) / log(2), clampf(28.0 / value, 0.55, 1.1))
+
+		&"hit": _soon(&"break", at)
+		&"ko":
+			_kills.append(at)
+			_soon(_killer(at), at, 0.0, 1.0, LAST_WORD)
+			_clap(actor, target)
+
+		&"map": _forget()
 		&"go":
-			sound(&"in", -11, 0.68)
+			play(&"go")
 			_music.go()
+		&"result":
+			if _series and _series.timed: # Time's up.
+				play(&"clack")
+				_later(&"clack", 0.16)
+			if actor < 0:
+				_later(&"win_none", WIN_WAIT)
+				return
+			_later(_animal("win", actor), WIN_WAIT)
+			if _queue.any(func(next: Cue) -> bool: return next.name == &"five"):
+				# They did that together, so they both have something to say.
+				_later(_animal("win", actor), WIN_WAIT + 0.13, SCALE[2])
 		&"done":
-			for pitch: float in [0.50, 0.75, 1.0]:
-				sound(&"bell", -13, pitch)
+			_forget()
+			if actor < 0:
+				# They all say they won, and then the air goes out of it.
+				for i: int in _series.sides.size():
+					_later(_animal("win", _series.sides[i]), i * 0.15)
+				_later(&"win_none", 0.5)
+				return
+			play(&"done")
+			_music.go()
+			for i: int in 3:
+				_later(_animal("win", actor), LANDING + [0.0, 0.18, 0.33][i], [1.0, SCALE[2], 0.84][i])
+
+
+# The clip for one of an enum's names, or nothing if it hasn't got one.
+func _named(kind: String, names: Dictionary, id: int) -> StringName:
+	var cue := StringName("%s_%s" % [kind, str(names.find_key(id)).to_lower()])
+	return cue if _takes.has(cue) else &""
+
+
+# A world that hasn't got a sound yet borrows the one that turns everything over.
+func _of_world(kind: String, world: int) -> StringName:
+	var cue := _named(kind, Rules.World, world)
+	return cue if cue else StringName(kind + "_flip")
+
+
+func _animal(kind: String, side: int) -> StringName:
+	return StringName("%s_%s" % [kind, ANIMALS[side]])
+
+
+# Whether a world turns the canyon round. Only those need a sound for locking into place.
+func _turns(world: int) -> bool:
+	return _named("turned", Rules.World, world) != &""
+
+
+# The pitch of a side's next point. It climbs four notes and starts again.
+func _note(side: int, points: int) -> float:
+	var step: int = FIRST_STEP[side] + points % 4
+	return SCALE[posmod(step, SCALE.size())] * pow(2, floorf(step / float(SCALE.size())))
+
+
+func _fighter(id: int) -> Fighter:
+	return _series.fighters[_series.players.find(id)] if _series else null
+
+
+# Where a point in the world is on screen.
+func _spot(at: Vector2) -> Vector2:
+	return _series.arena.on_screen(at) if _series else at
+
+
+# Queues a cue at a point in the world. It keeps the place on screen it has now.
+func _soon(cue: StringName, at: Vector2, lift := 0.0, pitch := 1.0, wait := 0.0) -> void:
+	if cue:
+		_queue.append(Cue.new(cue, _spot(at), lift, pitch, wait))
+
+
+# Queues a cue for the middle of the screen.
+func _later(cue: StringName, wait: float, pitch := 1.0) -> void:
+	_queue.append(Cue.new(cue, CENTRE, 0.0, pitch, wait))
+
+
+# Nothing the last map set going may sound in the next one.
+func _forget() -> void:
+	_queue.clear()
+	_flying.clear()
+	_struck.clear()
+
+
+# Takes back the newest cue of a kind before it sounds, because something else says it better.
+func _drop(kind: String) -> void:
+	for i: int in range(_queue.size() - 1, -1, -1):
+		if _queue[i].name.begins_with(kind):
+			_queue.remove_at(i)
+			return
+
+
+# A gun going off: its suit's voice, in its pattern's rhythm, under a tag for what it does to people. The
+# shots a pattern holds back sound as they leave.
+func _shoot(power: int, at: Vector2) -> void:
+	var voice := _named("shot", Powers.Family, Powers.family(power))
+	if not power:
+		_shot(voice, power, at)
+		return
+	match Powers.pattern(power):
+		Powers.Pattern.HEAVY:
+			_shot(voice, power, at, 2.0, 1 / TONE)
+			_shot(&"shot_heavy", power, at)
+		Powers.Pattern.FAN:
+			for i: int in 3:
+				_shot(voice, power, at, -2.0, pow(FOURTH, i - 1), i * TICK)
+		Powers.Pattern.BACK:
+			_shot(voice, power, at)
+			_shot(voice, power, at, -2.0, 1 / FOURTH, 2 * TICK)
+		_:
+			_shot(voice, power, at, 1.5)
+	_shot(_named("tag", Powers.Effect, Powers.effect(power)), power, at)
+
+
+# Whatever a shot does sounds slower and lower, or faster and higher, just as it flies.
+func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, wait := 0.0) -> void:
+	pitch *= pow(FOURTH, signf(Powers.tempo(power) - 1))
+	if _series:
+		if _series.arena.world == Rules.World.SLOW:
+			pitch *= 0.5
+		if _series.phase == Series.Phase.READY:
+			lift += DEMO_DB
+	_soon(cue, at, lift, pitch, wait)
+
+
+# The last word on whoever just died.
+func _killer(at: Vector2) -> StringName:
+	if not _series:
+		return &""
+	if _series.cause:
+		return _named("how", Powers.Family, _series.cause.family)
+	var edge := _series.edge
+	return &"how_walls" if at.x <= edge or at.x >= _series.arena.width - edge else &"how_spikes"
+
+
+# A side that knocks out two rivals at once has earned a high five.
+func _clap(actor: int, target: int) -> void:
+	if not _series or actor < 0 or _series.side_of(actor) == _series.side_of(target):
+		return
+	var side := _series.side_of(actor)
+	if _series.elapsed - _struck.get(side, -INF) <= TOGETHER:
+		_later(&"five", CLAP_WAIT)
+	_struck[side] = _series.elapsed
+
+
+# One shell for each shot that goes in, higher as the gun fills up, then the pump when it's full.
+func _reload(body: Fighter, at: Vector2, shots: int) -> void:
+	for i: int in shots:
+		_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (body.ammo - shots + i), i * SHELL_GAP)
+	if body.ammo >= body.capacity:
+		_soon(&"ammo_full", at, 0.0, 1.0, shots * SHELL_GAP)
 
 
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
@@ -315,11 +522,6 @@ func _kill() -> void:
 		for bit: Debris.Bit in debris.bits:
 			if bit.kind in PARTS and not bit.bounced and bit not in _flying:
 				_flying.append(bit)
-
-
-# Where the picture shows a point of the map.
-func _spot(at: Vector2) -> Vector2:
-	return _arena.on_screen(at) if _arena else at
 
 
 # A torn-off piece slaps down where the view shows it land.
@@ -337,27 +539,100 @@ func _land(dt: float) -> void:
 
 func tick(dt: float, series: Series, paused := false) -> void:
 	_warm_up()
+	if paused != _paused:
+		_paused = paused
+		if series:
+			_pressed = &"menu_pause" if paused else &"menu_play"
+	play(_pressed)
+	_pressed = &""
+	for hello: StringName in _hellos:
+		play(hello)
+	_hellos.clear()
 	if not paused:
-		_arena = series.arena if series else null
-		_cues(dt)
+		if series != _series:
+			_series = series
+			_forget()
+		_play_due(dt)
+		if series:
+			_count()
+			_wind_back()
+			_swell()
+		_land(dt)
+		if _kills:
+			_kill()
 	_music.tick(dt, series, paused)
 
 
-func _cues(dt: float) -> void:
-	_land(dt)
-	if _kills:
-		_kill()
-		_impact = &""
-	# Synchronized impacts share a cue instead of summing identical waveforms.
-	if _guard == &"perfect":
-		sound(&"quick", -9)
-	elif _guard == &"absorb":
-		sound(&"bell", -11, 1.14)
-		sound(&"bell", -13, 1.7)
-	if _impact:
-		sound(&"hit", -7, _rng.randf_range(0.91, 1.08))
-	if _hole:
-		sound(&"dig", -10, clampf(28.0 / _hole, 0.55, 1.1))
-	_guard = &""
-	_impact = &""
-	_hole = 0
+# Cues of one kind that fall on the same tick share a voice in the middle of them all, a little louder unless
+# it's only feet. Different guns make room for each other, so four people firing at once can't pile up and clip.
+func _play_due(dt: float) -> void:
+	var due: Dictionary[StringName, Array] = {}
+	for next: Cue in _queue.duplicate():
+		if next.wait > 0.001:
+			next.wait -= dt
+		else:
+			_queue.erase(next)
+			due.get_or_add(next.name, []).append(next)
+	var guns := due.keys().filter(func(cue: StringName) -> bool: return _plan(cue)[0] == &"shot").size()
+	for cue: StringName in due:
+		var crowd: Array = due[cue]
+		var middle := Vector2.ZERO
+		var loudest: Cue = crowd[0]
+		for one: Cue in crowd:
+			middle += one.at / crowd.size()
+			if one.lift > loudest.lift:
+				loudest = one
+		var more := log(crowd.size())
+		match _plan(cue)[0]:
+			&"shot": more -= 1.5 * log(guns)
+			&"move": more = 0.0
+		play(cue, middle, loudest.lift + more / log(2), loudest.pitch)
+
+
+# Wooden blocks count a map in, and the last seconds of a timed one out. Without a clock, the horn goes
+# again for sudden death.
+func _count() -> void:
+	match _series.phase:
+		Series.Phase.READY:
+			var start := _series.queue_opens_at() - COUNT_IN
+			if _clock < start and _series.clock >= start:
+				play(&"count_last" if _decider() else &"count")
+		Series.Phase.PLAY when _series.timed:
+			var left := _seconds_left(_series.elapsed)
+			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
+				play(&"clack")
+		Series.Phase.PLAY:
+			if _elapsed < Series.BLACKOUT and _series.elapsed >= Series.BLACKOUT:
+				play(&"warning", CENTRE, 0.0, SCALE[2])
+	_clock = _series.clock
+	_elapsed = _series.elapsed
+
+
+# As the board shows it.
+func _seconds_left(elapsed: float) -> int:
+	return ceili(_series.rules.seconds - elapsed - 0.00001)
+
+
+# Whether this map could settle the match.
+func _decider() -> bool:
+	if _series.timed:
+		return _series.map == _series.map_limit
+	return _series.scores.max() == Series.TO_WIN - 1
+
+
+# The world's own sound runs backwards as its time runs out. A new map just drops the world, without a sound.
+func _wind_back() -> void:
+	var arena := _series.arena
+	if arena.world and not _turns(arena.world) and arena.world_left <= REWIND and _world_left > REWIND:
+		play(_of_world("end", arena.world))
+	_world_left = arena.world_left
+
+
+# The gong swells up to the moment its prize is ready, so nobody has to watch it to be there in time.
+func _swell() -> void:
+	var prize := _series.arena.special()
+	if prize:
+		var pitch := 1.0 if prize.world else FIFTH
+		if prize.cooldown <= SWELL / pitch and _prize_left > SWELL / pitch:
+			play(&"swell", _spot(prize.pos), 0.0, pitch)
+	_prize_left = prize.cooldown if prize else 0.0

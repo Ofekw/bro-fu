@@ -1,16 +1,18 @@
 extends Node
 # Plays the soundtrack. The song loops in layers that start together and stay in step: the calm one
 # plays alone in menus and between fights, and the band joins in for the fight. Every fight starts a
-# phrase of the song, so "go" is always a downbeat.
+# phrase of the song, so "go" is always a downbeat, and so is the end of a match.
 
 const Series = preload("res://game/series.gd")
 const LAYERS := ["first_light_calm", "first_light_band"]
 # Four bars at 105 beats a minute. Four of these make the loop.
 const PHRASE := 16 * 60.0 / 105
 const PHRASES := 4
+# The phrase that opens on an E, under the fanfare for a match.
+const HOME := 1
 # A clip opens with this much of its own ending and loops to just after it: see tools/audio/music/play.mjs.
 const RUN_IN := 0.125
-const LEVEL := -8.0
+const LEVEL := -6.0
 # The calm layer alone is quieter than the band, so menus turn it up.
 const MENU_DB := 5.0
 const DIP_DB := -9.0
@@ -53,7 +55,7 @@ func _page_hidden(_args: Array) -> void:
 		voice.stream_paused = hidden
 
 
-## A fight has started.
+## A fight has started, or a match is over.
 func go() -> void:
 	_go = true
 
@@ -77,7 +79,8 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var band := 1.0 if not menu and series.phase == Series.Phase.PLAY else 0.0
 	if _go:
 		_go = false
-		_start((int(_at / PHRASE) + 1) % PHRASES if series and series.map > 1 else 0, calm, band)
+		var next := (int(_at / PHRASE) + 1) % PHRASES if series and series.map > 1 else 0
+		_start(HOME if menu else next, calm, band)
 	var live := _sets[_live]
 	_fade(live[0], calm, 2.0 * dt)
 	_fade(live[1], band, dt / (0.3 if band else 0.12))
