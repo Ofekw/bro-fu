@@ -45,6 +45,9 @@ var _refill_for: Arena.Platform
 # roof, a door, a launch pad, or a hole through the rock.
 var _leg := Vector2.INF
 var _last_leg := Vector2.INF
+# The step in mid-air where the way next turns onto a floor, and which side that's on.
+var _mouth := Vector2.INF
+var _bend := 0.0
 var _leap := false
 var _sink := false
 var _door := -1
@@ -102,6 +105,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_backstep = 0.0
 		_refill_for = null
 		_leg = Vector2.INF
+		_bend = 0.0
 		_led = false
 		_shove_left = 0.0
 		_haven_left = 0.0
@@ -263,6 +267,7 @@ func _think() -> void:
 	_reaction = _rng.randf_range(0.085, 0.19)
 	_last_leg = _leg
 	_leg = Vector2.INF
+	_bend = 0.0
 	_rock = Vector2.INF
 	_door = -1
 	_pad = -1
@@ -379,6 +384,7 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 		# Lean on the wall, to climb it or come out on top of it.
 		var line := chosen - chosen % paths.columns
 		_leg.x += 9 if paths.tough[line + posmod(chosen + 1, paths.columns)] else -9
+	_find_mouth(paths, here, nodes)
 	_leap = _takes_jump(paths, body, here, nodes)
 	if body.ground and body.ground.kind != Arena.Kind.ROCK:
 		for i: int in mini(2, nodes.size()):
@@ -390,6 +396,17 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 func _straight(stage: Arena, body: Fighter, point: Vector2) -> bool:
 	var middle := body.center()
 	return stage.ground.sweep(middle - Vector2(0, 7 * stage.down), stage.delta(middle, point), Vector2(6, 8)).x > 1
+
+
+# Find where the way next comes to a floor from the side, like a tunnel in the wall of a shaft.
+func _find_mouth(paths: Paths, here: int, nodes: PackedInt32Array) -> void:
+	var from := here
+	for node: int in nodes:
+		if paths.holds[node] & Paths.FOOT and not paths.holds[from] & Paths.FOOT:
+			_mouth = paths.point(from)
+			_bend = wrapi(node % paths.columns - from % paths.columns, -paths.columns / 2, paths.columns / 2)
+			return
+		from = node
 
 
 # Whether it takes a jump now: up something too tall to step onto, over a gap too wide to run
@@ -434,9 +451,45 @@ func _takes_jump(paths: Paths, body: Fighter, here: int, nodes: PackedInt32Array
 	if top > 1:
 		return true
 	var edge := nodes[leave - 1] if leave else here
+	if top == 1 and land >= 0:
+		# Steps are two cells, but a floor can be a third one down. That's more than a stride.
+		var feet := body.pos.y if leave == 0 else _floor(stage, paths.point(edge))
+		if (feet - _floor(stage, paths.point(nodes[land]))) * stage.down > Fighter.STEP:
+			return true
 	var far := nodes[land if land >= 0 else nodes.size() - 1]
 	var across := absi(wrapi(far % paths.columns - edge % paths.columns, -paths.columns / 2, paths.columns / 2))
 	return across > 1 + 2.5 * sqrt(maxf(0, level - paths.rise(here, far)))
+
+
+# Where the feet of someone on this step really are. Past its rock, there's a roof to jump onto.
+func _floor(stage: Arena, middle: Vector2) -> float:
+	var half := Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
+	var drop := stage.ground.reach_y(Rect2(middle - half, half * 2), Paths.STEP * stage.down)
+	return middle.y + half.y * stage.down + (drop if absf(drop) < Paths.STEP else 0.0)
+
+
+# Which way to press to get in at the mouth. It goes by too fast to wait for the next decision.
+func _lean(body: Fighter) -> float:
+	if not _bend or body.ground:
+		return 0.0
+	var stage := body.stage
+	var gap := stage.delta(_mouth, body.center())
+	var below := gap.y * stage.down
+	if absf(gap.x) > 12 or absf(below) > 48:
+		return 0.0
+	if below > 16 and not _walled(stage, below):
+		# Under an overhang, there's nothing to climb back up.
+		return 0.0
+	# On the way down, don't touch the wall until our chest is past it, or we'll hang there.
+	var room := maxf(0.0, 8 - Fighter.HALF_WIDTH - gap.x * _bend)
+	var soon := below + maxf(0.0, body.velocity.y * stage.down) * sqrt(room / 1825.0)
+	return 0.0 if soon < 0 and _walled(stage, soon) else _bend
+
+
+# Whether someone this far below the mouth would have rock beside their chest.
+func _walled(stage: Arena, below: float) -> bool:
+	var top := below - 12 if stage.down > 0 else -below - 8
+	return stage.ground.hits(Rect2(_mouth + Vector2(8 if _bend > 0 else -11, top), Vector2(3, 20)))
 
 
 # Between decisions, keep steering for the same spot and ease off in time to stop on it.
@@ -448,6 +501,11 @@ func _hold_course(body: Fighter, seat: Controls.Seat) -> void:
 		# Steering would cut the flight short.
 		seat.button(Controls.LEFT, false)
 		seat.button(Controls.RIGHT, false)
+		return
+	var lean := _lean(body)
+	if lean:
+		seat.button(Controls.LEFT, lean < 0)
+		seat.button(Controls.RIGHT, lean > 0)
 		return
 	var speed := body.velocity.x
 	var away := body.stage.delta(body.center(), _leg).x - speed * absf(speed) / (12600.0 if body.ground else 7300.0)
