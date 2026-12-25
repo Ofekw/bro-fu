@@ -546,6 +546,7 @@ func _start() -> void:
 	if field:
 		_show_match()
 		series.event.connect(_sound.event)
+		_rumble.series = series
 		series.event.connect(_rumble.event)
 	_brains.clear()
 	for i: int in 4:

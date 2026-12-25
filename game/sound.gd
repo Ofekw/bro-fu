@@ -419,7 +419,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"spikes", &"warning": play(kind)
 		&"loose":
 			# It stops as the rock lets go. A big one holds on for longer, so it's lower too.
-			var holds := clampf(0.36 + value / 700.0, 0.4, 0.8)
+			var holds := _series.boulder.warning
 			_soon(kind, at, holds, SHAKE / holds)
 		&"crash": _soon(kind, at, clampf(1.5 * log(value / 40.0) / log(2), -2.5, 3.0), clampf(pow(40.0 / value, 0.25), 0.6, 1.2))
 		&"pickup":

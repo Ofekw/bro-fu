@@ -13,6 +13,7 @@ const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
 const Series = preload("res://game/series.gd")
 const Sound = preload("res://game/sound.gd")
+const Stage = preload("res://tests/stage.gd")
 const STEP := 1.0 / 60
 const LONGEST := 150 * 60
 
@@ -163,16 +164,42 @@ func _levels(sound: Sound) -> Vector2:
 	return Vector2(sound.get(&"_groups")[&"guard"][-1].volume_db, AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")))
 
 
-# A loose rock shakes until it drops, whatever its size, so nobody walks under one that has gone quiet.
+# A loose rock shakes until it drops, however long that is, so nobody walks under one that has gone quiet. Whoever is
+# right under it feels it too, and nobody else.
 func _rocks() -> void:
-	for piece: Vector2 in [Vector2(12, 0.4), Vector2(98, 0.5), Vector2(400, 0.8)]:
+	var inputs := Controls.new()
+	for i: int in 2:
+		inputs.seats[i].assign(i)
+	var game := Series.new(inputs, 91, Series.Mode.SLAYER)
+	var arena := Stage.clear(game.arena)
+	Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
+	Stage.rock(arena, Vector2(480, 400), Vector2(800, 440), Stage.Ground.DIRT)
+	arena.ground.settle()
+	game.fighters = [Fighter.new(0, 0, Vector2(808, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(764, Stage.FLOOR), arena)]
+	game.phase = Series.Phase.PLAY
+	var rumble := Rumble.new(inputs)
+	var felt := {}
+	rumble.shake = func(pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt[pad] = true
+	rumble.series = game
+	game.event.connect(rumble.event)
+	arena.dig(Vector2(700, 420), 30, Stage.Ground.YIELD, 0)
+	game.step(STEP)
+	rumble.tick(STEP)
+	if arena.boulders.size() != 1 or felt.keys() != [1]:
+		_fail("%d pieces came loose over P2, and pads %s shook" % [arena.boulders.size(), felt.keys()])
+		return
+	for holds: float in [0.4, 0.55, 0.8]:
 		var sound := _sound()
-		sound.event(&"loose", 0, -1, Vector2(640, 400), int(piece.x))
-		sound.tick(STEP, null)
+		sound.tick(STEP, game)
+		game.boulder = arena.boulders[0]
+		game.boulder.warning = holds
+		sound.event(&"loose", 0, -1, Vector2(640, 400), 45)
+		game.boulder = null
+		sound.tick(STEP, game)
 		var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"hazard"][-1]
 		var heard := voice.stream.get_length() / voice.pitch_scale if voice.playing else 0.0
-		if absf(heard - piece.y) > STEP:
-			_fail("%d cells of rock shake for %f s and sound for %f s" % [piece.x, piece.y, heard])
+		if absf(heard - holds) > STEP:
+			_fail("A rock shakes for %f s and sounds for %f s" % [holds, heard])
 		sound.free()
 
 

@@ -2,6 +2,8 @@ extends RefCounted
 # Shakes the pads, each one only for its own player. Like the sound, it listens to the match and never changes it.
 
 const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Series = preload("res://game/series.gd")
 
 # How hard the heavy and the light motor turn, from 0 to 1, and for how many seconds. There are few of these and
 # they're far apart, because hands can't tell small differences. Going down is a thump, then the splatter.
@@ -9,6 +11,8 @@ const DOWN := [[1.0, 0.6, 0.18], [0.4, 0.6, 0.2]]
 const KICK := [[0.7, 0.4, 0.18]]
 const KNOCK := [[0.5, 0.4, 0.14]]
 const TAP := [[0.2, 0.4, 0.1]]
+# Two short shakes, which nothing else does: look up.
+const RATTLE := [[0.3, 0.6, 0.1], [0.0, 0.0, 0.07], [0.3, 0.6, 0.1]]
 const NOTHING := []
 # What whoever did it feels, then whoever it happened to.
 const FELT := {
@@ -31,6 +35,8 @@ const FELT := {
 	&"world": [TAP, NOTHING],
 	&"whack": [TAP, NOTHING],
 }
+# How far up a rock can hang and still be somebody's problem.
+const LOOK_UP := 480.0
 # A step that has another behind it runs on this much longer, so a slow computer leaves no gap between them.
 const OVERLAP := 0.05
 
@@ -38,6 +44,7 @@ const OVERLAP := 0.05
 var level := 1.0
 # Takes a pad, both strengths and the seconds. Tests listen here.
 var shake: Callable = _shake
+var series: Series
 var _controls: Controls
 # The strongest jolt each pad is due this tick.
 var _due := {}
@@ -50,11 +57,14 @@ func _init(controls: Controls) -> void:
 
 
 func event(kind: StringName, actor: int, target: int, _at: Vector2, _value: int) -> void:
-	if kind == &"turned":
+	match kind:
 		# The whole canyon locks into place under everyone.
-		for id: int in _controls.seats.size():
-			_feel(id, KNOCK)
-	elif FELT.has(kind):
+		&"turned": _everyone(KNOCK)
+		&"loose":
+			for body: Fighter in series.fighters:
+				if body.hp > 0 and _hangs_over(body):
+					_feel(body.id, RATTLE)
+	if FELT.has(kind):
 		_feel(actor, FELT[kind][0])
 		_feel(target, FELT[kind][1])
 
@@ -84,6 +94,18 @@ func tick(dt: float) -> void:
 		if not _running.has(pad) or _strength(_due[pad]) >= _strength(_running[pad][0]):
 			_play(pad, _due[pad])
 	_due.clear()
+
+
+func _everyone(jolt: Array) -> void:
+	for id: int in _controls.seats.size():
+		_feel(id, jolt)
+
+
+# Whether the rock that has just come loose will land on them if they stay there. A ledge in between would catch it.
+func _hangs_over(body: Fighter) -> bool:
+	var up := Vector2(0, -LOOK_UP * series.arena.down)
+	var cover := series.arena.shot_cover(body.center(), up, 4)
+	return cover.fraction <= 1 and series.boulder.rock.hits(Rect2(body.center() + up * cover.fraction, Vector2.ZERO).grow(8))
 
 
 func _feel(id: int, jolt: Array) -> void:
