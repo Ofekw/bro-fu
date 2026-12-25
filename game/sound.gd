@@ -695,6 +695,13 @@ func _land(dt: float) -> void:
 			_flying.remove_at(i)
 
 
+# The same for a body that came apart in 3D.
+func slap(at: Vector2, hard: float, head: bool) -> void:
+	if _landed <= 0:
+		_landed = 0.05
+		play(&"ko_chunk", _spot(at), linear_to_db(clampf(hard / 850.0, 0.25, 1.0)), 0.86 if head else 1.0)
+
+
 func tick(dt: float, series: Series, paused := false) -> void:
 	_warm_up()
 	if paused != _paused:

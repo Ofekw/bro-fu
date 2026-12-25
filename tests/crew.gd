@@ -204,6 +204,8 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 	var arena := Arena.new(108 + who, 4)
 	var gore := Gore.new()
 	gore.reset(arena)
+	var slaps := []
+	gore.slapped.connect(func(at: Vector2, hard: float, _head: bool) -> void: slaps.append([at, hard]))
 	var model := _knock_out(who, arena)
 	for tick: int in 40:
 		gore.tick(STEP)
@@ -220,6 +222,10 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 		gore.tick(STEP)
 	for wreck: Wreck in gore.wrecks:
 		_settled(who, wreck, arena, false, "the far side of map %d" % (108 + who), problems)
+	# Once each for whatever isn't cloth, and once more if the body ran into something first.
+	var solid := gore.wrecks[0].pieces.filter(func(piece: Wreck.Piece) -> bool: return not piece.trail and not piece.gone).size()
+	if slaps.size() < solid or slaps.size() > gore.wrecks[0].pieces.size() + 1 or slaps.any(func(slap: Array) -> bool: return not slap[1] > 0.0):
+		problems.append("%s: %d pieces come down, and %d can be heard: %s" % [NAMES[who], solid, slaps.size(), slaps])
 	var far: Dictionary = gore._stains
 	var lost := gore._falling.size() + gore._due.size()
 	arena.set_world(Rules.World.NORMAL)

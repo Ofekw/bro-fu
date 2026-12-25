@@ -4,6 +4,10 @@ extends Node3D
 # have posed and lines it up after them. Fighters leave their bodies in Model.fallen, and it takes
 # them apart. It only reads the match, in the simulation's pixels, and rolls dice of its own.
 
+## Part of somebody came down for the first time, or all of them hit something. "hard" is in pixels a
+## second.
+signal slapped(at: Vector2, hard: float, head: bool)
+
 const Actors := preload("res://game/view/actors.gd")
 const Arena := preload("res://game/arena.gd")
 const Fighter := preload("res://game/fighter.gd")
@@ -399,6 +403,8 @@ func tick(dt: float, quiet := false) -> void:
 		var alive := wreck.tick(dt)
 		for burst: Array in wreck.bursts:
 			_spray(wreck, burst[0], burst[1], burst[2], quiet)
+		for slap: Array in wreck.slaps:
+			slapped.emit(slap[0], slap[1], slap[2])
 		_bleed(wreck, dt, quiet)
 		if not alive:
 			wreck.queue_free()

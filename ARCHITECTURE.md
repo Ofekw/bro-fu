@@ -41,7 +41,7 @@ The Compatibility renderer passes colours straight through, so shaders work in s
 
 Matches are drawn in 3D. The old flat view is still there with `?view=2d` on the web build, `-- --view=2d` on the desktop, or by turning `stage_3d` off on `Main` before it enters the tree. It goes away once nothing in 3D borrows its drawing. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule.
 
-Two switches on `Main` change parts of the 3D view, also before it enters the tree. With `rock_3d` off (`?rock=flat`, `--rock=flat`) the rock and everything fixed to it, such as ledges, doors and crates, are drawn flat. `blood_3d` (`?blood=3d`, `--blood=3d`) takes the fallen apart in 3D. It's off until it has been judged and timed.
+Two switches on `Main` change parts of the 3D view, also before it enters the tree. With `rock_3d` off (`?rock=flat`, `--rock=flat`) the rock and everything fixed to it, such as ledges, doors and crates, are drawn flat. `blood_3d` takes the fallen apart in 3D, and off (`?blood=flat`, `--blood=flat`) goes back to the flat picture's blood.
 
 A browser builds a shader the first time something uses it, which can take half a second. `Stage` draws a speck of everything in the scene while the game loads, so have every material in the tree by the end of its `_ready()`.
 
@@ -78,4 +78,4 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out.
 - `actors.gd`: the fighters, with their copies across the seams.
 - `shots.gd` and `shot_models.gd`: every shot with its trail and glow, and the marks that show where one will land. Only what's going to hurt someone is white-hot, so nothing else may be.
-- `overlay.gd`: what is still drawn flat, such as impacts, blood and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
+- `overlay.gd`: what is still drawn flat, such as impacts and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.

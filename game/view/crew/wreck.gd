@@ -89,6 +89,8 @@ class Piece:
 	var gone := false
 	# The copy of it that was nearest the middle of the picture when it was last drawn.
 	var drawn := Vector2.INF
+	# Whether it has made the sound of coming down.
+	var heard := false
 
 	# How far it sticks out along a direction, in pixels.
 	func reach(way: Vector3) -> float:
@@ -106,9 +108,11 @@ var clock := 0.0
 var pieces: Array[Piece] = []
 var spouts: Array[Spout] = []
 # For the gore to read each tick. Landings: [where, which way the surface faces, platform or null,
-# how hard]. Bodies that came apart after all: [where, which way they were going, how bloodily].
+# how hard]. Bodies that came apart after all: [where, which way they were going, how bloodily]. And
+# what can be heard: [where, how hard, whether it was a head].
 var thuds: Array[Array] = []
 var bursts: Array[Array] = []
+var slaps: Array[Array] = []
 var severed := 0
 var root: Vector2
 # Where the trickster's eyes were when he went to pieces, until the gore has taken them.
@@ -507,6 +511,7 @@ func _walk(dt: float) -> void:
 	if _surfaces.wall:
 		tripped = true
 		thuds.append([piece.at - Vector2(_surfaces.wall * piece.core, 0), Vector2(_surfaces.wall, 0), null, 420.0])
+		slaps.append([piece.at, 420.0, false])
 		_shove = Vector2(_surfaces.wall, 0)
 		piece.go.x = 0.0
 	if _surfaces.landed:
@@ -515,6 +520,7 @@ func _walk(dt: float) -> void:
 		elif piece.go.y * down > STUMBLE:
 			tripped = true
 			thuds.append([to + Vector2(0, Model.MIDDLE * _ppu * down), Vector2(0, -down), _surfaces.ledge, piece.go.y * down])
+			slaps.append([to, piece.go.y * down, false])
 		piece.ledge = _surfaces.ledge
 		piece.go.y = 0.0
 		_footing = true
@@ -567,6 +573,7 @@ func _hurtle(dt: float) -> void:
 		out = Vector2(0, -_surfaces.down if _surfaces.landed else _surfaces.down)
 	if out:
 		thuds.append([piece.at - out * 12.0, out, _surfaces.ledge, 1000.0])
+		slaps.append([piece.at, 1000.0, false])
 		# Back off the surface, and on along it.
 		_shove = (_shove - out * _shove.dot(out) + out * 0.6).normalized()
 	elif _fuse > 0.0:
@@ -670,6 +677,7 @@ func tick(dt: float) -> bool:
 	clock += dt
 	thuds.clear()
 	bursts.clear()
+	slaps.clear()
 	if not _driver:
 		_figure.clock += dt
 	var moving := _puppet != null
@@ -752,6 +760,9 @@ func _fly(piece: Piece, dt: float) -> void:
 	# A squashed body lands on whatever it was squashed against.
 	var hard := 1000.0 if piece.crushed else speed
 	thuds.append([piece.at + Vector2(0, piece.reach(Vector3.UP) * down), Vector2(0, -down), _surfaces.ledge, hard])
+	if not piece.heard and not piece.trail:
+		piece.heard = true
+		slaps.append([piece.at, hard, piece.part == Physique.SKULL])
 	piece.go.x *= 0.66 if piece.ball < 0.5 else 0.8
 	# The ground catches the lower edge, so it rolls the way it's going.
 	piece.spin = piece.spin * 0.35 + Vector3(0, 0, -piece.go.x * down / piece.girth()) * 0.6

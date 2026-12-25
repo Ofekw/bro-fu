@@ -24,8 +24,8 @@ var rock_3d := true
 var stage_night := -1
 # Two players hardly fire in Gold Rush, so until the gold can be thrown it takes a third.
 var gold_for_two := false
-# Knockouts in 3D instead of the flat picture's blood. ?blood=3d and "-- --blood=3d" ask too.
-var blood_3d := false
+# Takes the fallen apart in 3D. ?blood=flat and --blood=flat go back to the flat picture's blood.
+var blood_3d := true
 var stage: Stage
 var controls := Controls.new()
 var page := Page.TITLE
@@ -92,7 +92,7 @@ func _ready() -> void:
 				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
 			stage = Stage.new()
 			stage.night_choice = stage_night
-			stage.blood_3d = blood_3d or _asked_for("blood=3d")
+			stage.blood_3d = blood_3d and not _asked_for("blood=flat")
 			stage.solid = rock_3d and not _asked_for("rock=flat")
 			# The menus stand in the stage, so they join it before it gets everything ready to draw.
 			var ui := Ui.new()
@@ -109,6 +109,8 @@ func _ready() -> void:
 		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
 		_sound.debris = field.debris
+		if stage and stage.gore:
+			stage.gore.slapped.connect(_sound.slap)
 		add_child(_sound)
 		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id % 2 if controls.lineup().size() == 4 else id))
 
