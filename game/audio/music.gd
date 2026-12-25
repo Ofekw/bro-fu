@@ -47,6 +47,8 @@ func _exit_tree() -> void:
 
 func _page_hidden(_args: Array) -> void:
 	var hidden: bool = JavaScriptBridge.get_interface("document").hidden
+	# A paused voice in a browser holds its last value, which would click. Muting hides that.
+	AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Music"), hidden)
 	for voice: AudioStreamPlayer in _sets[0] + _sets[1]:
 		voice.stream_paused = hidden
 
