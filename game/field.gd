@@ -91,6 +91,7 @@ var _impacts: Dictionary[Color, ImageTexture] = {}
 var _pod_kick: Array[float] = [0.0, 0.0]
 var _door_flash := 0.0
 var _tag_slots: Array[int] = [0, 0, 0, 0]
+var _dials: Dictionary[Vector3, ArrayMesh] = {}
 # Drawn over the whole map, in screen space, and only when the view changes.
 var _mask := Node2D.new()
 # Turns screen space into ours.
@@ -317,9 +318,12 @@ func _draw() -> void:
 	for shot: Cast.Pulse in series.pulses:
 		if shot.hidden:
 			continue
-		var reach := 354.0 if shot.family == Family.LAG else 105.0
 		var forecast := _forecast(shot)
-		for at: Vector2 in _images(shot.pos, reach):
+		var ahead := forecast if forecast.is_finite() else Vector2.ZERO
+		for at: Vector2 in _images(shot.pos, 105 + ahead.length()):
+			# Where it's heading can be most of a map away. Skip a copy that shows neither end.
+			if not _shown.grow(105).intersects(Rect2(at, ahead).abs()):
+				continue
 			_wake(shot, at.round(), forecast)
 			if shot.live():
 				var center := arena.view * at.round()
@@ -991,21 +995,42 @@ func _round_size(p: Cast.Pulse) -> float:
 
 
 func _late_fee_clock(zone: Vector2, radius: float, color: Color, age: float) -> void:
+	var unit := maxf(1.0, 0.75 / arena.view.x.x)
+	if not _shown.grow(radius + 5 * unit).has_point(zone):
+		return
 	# Keep the dial broken and hollow until the actual burst fills the zone.
 	var hours := age / 0.76 * 12
-	var unit := maxf(1.0, 0.75 / arena.view.x.x)
-	for i: int in 12:
-		var angle := (i - 3) * TAU / 12
-		var start := angle + 0.055
-		var end := angle + TAU / 12 - 0.055
-		var elapsed := i + 1 <= hours
-		draw_arc(zone, radius, start, end, 4, INK, 8 * unit)
-		draw_arc(zone, radius, start, end, 4, color, (5 if elapsed else 2) * unit)
+	var place := Transform2D(0, zone)
+	draw_mesh(_dial(radius, unit, -1), null, place, INK)
+	draw_mesh(_dial(radius, unit, clampi(int(hours), 0, 12)), null, place, color)
 	var hand := Vector2.UP.rotated(hours * TAU / 12)
 	var tip := zone + hand * radius
 	var stem := tip - hand * 14 * unit
 	draw_line(stem, tip, INK, 10 * unit)
 	draw_line(stem, tip, PAPER, 5 * unit)
+
+
+# Twelve arcs in one piece: thick for the hours gone and thin for the rest, or for -1 the dark ring
+# behind them. An arc drawn on its own is a draw call on its own, and a volley makes hundreds.
+func _dial(radius: float, unit: float, gone: int) -> ArrayMesh:
+	var key := Vector3(radius, unit, gone)
+	if key not in _dials:
+		var corners := PackedVector2Array()
+		for i: int in 36:
+			var hour := floori(i / 3.0)
+			var half := unit * (4.0 if gone < 0 else 2.5 if hour < gone else 1.0)
+			var from := (hour - 3) * TAU / 12 + 0.055 + (i % 3) * (TAU / 12 - 0.11) / 3
+			var one := Vector2.from_angle(from)
+			var two := Vector2.from_angle(from + (TAU / 12 - 0.11) / 3)
+			for corner: Vector2 in [one * (radius - half), one * (radius + half), two * (radius + half),
+					one * (radius - half), two * (radius + half), two * (radius - half)]:
+				corners.append(corner)
+		var parts := []
+		parts.resize(Mesh.ARRAY_MAX)
+		parts[Mesh.ARRAY_VERTEX] = corners
+		_dials[key] = ArrayMesh.new()
+		_dials[key].add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	return _dials[key]
 
 
 func _forecast(p: Cast.Pulse) -> Vector2:
