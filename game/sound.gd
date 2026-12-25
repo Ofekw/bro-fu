@@ -127,6 +127,9 @@ const PRESSES := {
 	Controls.Cue.NEED_DEVICE: &"menu_no", Controls.Cue.OCCUPIED: &"menu_no",
 }
 const PARTS := [Debris.Kind.ARM, Debris.Kind.BOOT, Debris.Kind.HELMET]
+# Different sounds of a group that fall on the same tick are each this much quieter for every doubling of them. Four
+# people firing at once would clip, and so would a punch and a stomp that both knock someone out.
+const MAKE_ROOM := {&"shot": 1.5, &"fist": 3.0}
 # A placed voice is half as loud on each side as one in the middle of the mix. This makes up for most of that: the
 # rest keeps the busiest fights from clipping.
 const PLACED_DB := 5.2
@@ -722,7 +725,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 
 
 # Cues of one kind that fall on the same tick share a voice in the middle of them all, a little louder unless
-# it's only feet. Different guns make room for each other, so four people firing at once can't pile up and clip.
+# it's only feet.
 func _play_due(dt: float) -> void:
 	var due: Dictionary[StringName, Array] = {}
 	for next: Cue in _queue.duplicate():
@@ -731,7 +734,7 @@ func _play_due(dt: float) -> void:
 		else:
 			_queue.erase(next)
 			due.get_or_add(next.name, []).append(next)
-	var guns := due.keys().filter(func(cue: StringName) -> bool: return _plan(cue)[0] == &"shot").size()
+	var groups := due.keys().map(func(cue: StringName) -> StringName: return _plan(cue)[0])
 	for cue: StringName in due:
 		var crowd: Array = due[cue]
 		var middle := Vector2.ZERO
@@ -740,10 +743,8 @@ func _play_due(dt: float) -> void:
 			middle += one.at / crowd.size()
 			if one.lift > loudest.lift:
 				loudest = one
-		var more := log(crowd.size())
-		match _plan(cue)[0]:
-			&"shot": more -= 1.5 * log(guns)
-			&"move": more = 0.0
+		var group: StringName = _plan(cue)[0]
+		var more: float = 0.0 if group == &"move" else log(crowd.size()) - MAKE_ROOM.get(group, 0.0) * log(groups.count(group))
 		play(cue, middle, loudest.lift + more / log(2), loudest.pitch)
 
 

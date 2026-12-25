@@ -113,6 +113,19 @@ func _crowds() -> void:
 		if pair[0].stream == pair[1].stream:
 			_fail("Two of %s on one tick play the same clip" % kind)
 		sound.free()
+	# A punch and a stomp that land together are as loud as either of them alone.
+	levels.clear()
+	for blows: Array in [[&"stomp"], [&"stomp", &"punch"]]:
+		var sound := _sound()
+		for i: int in blows.size():
+			sound.event(blows[i], i, -1, Vector2(300 + 600 * i, 400), 0)
+		sound.tick(STEP, null)
+		for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fist"]:
+			if voice.playing and is_equal_approx(voice.position.x, 300):
+				levels.append(voice.volume_db)
+		sound.free()
+	if levels.size() != 2 or not is_equal_approx(levels[0] - levels[1], Sound.MAKE_ROOM[&"fist"]):
+		_fail("A stomp doesn't make room for a punch, it plays at %s" % [levels])
 
 
 # While the spikes or another world are on their way, what's playing, what starts and the music all step back
