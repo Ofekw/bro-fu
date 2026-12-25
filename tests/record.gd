@@ -5,6 +5,7 @@ extends SceneTree
 # A match:      --seed=108 --seconds=20 --mode=last|slayer|desk|run|pay --seats=4 --rules=light:2,ammo:1 --title=2
 # Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
 # Add --view=2d for the flat look, or --mute=Music to leave the music out (--mute=Effects leaves only the music).
+# --draw=no freezes the picture, which is quicker when only the sound matters.
 # A cue has an event's kind (with actor, target and value), or the name of a clip in game\audio without its
 # number. Events that look at the match, such as a prize or a reload, need the clip.
 #
@@ -16,7 +17,7 @@ const Sound = preload("res://game/sound.gd")
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 
 var game: Main
-var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":"", "view":"", "mute":""}
+var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":"", "view":"", "mute":"", "draw":""}
 
 
 # Only events from this script reach the game, so nobody's keyboard or pad can join a recording.
@@ -66,6 +67,8 @@ func _run() -> void:
 		flags[name] = arg.substr(name.length() + 3)
 	root.unfocusable = true
 	print(JSON.stringify({"kind":"open", "frame":Engine.get_process_frames()}))
+	if flags.draw == "no":
+		_freeze()
 	if flags.cues:
 		if not FileAccess.file_exists(flags.cues):
 			push_error("There's no plan at " + flags.cues)
@@ -121,14 +124,24 @@ func _deal_alike(sound: Sound) -> void:
 		(sound.get(&"_rng") as RandomNumberGenerator).seed = 7
 
 
+# The movie needs a few real pictures first, or it has nothing to repeat.
+func _freeze() -> void:
+	for i: int in 5:
+		await process_frame
+	RenderingServer.render_loop_enabled = false
+
+
 func _mute(bus: String) -> void:
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(bus), true)
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	var spot := game.series.arena.on_screen(at)
-	print(JSON.stringify({"kind":kind, "frame":Engine.get_process_frames(), "actor":actor, "target":target,
-		"at":[roundi(spot.x), roundi(spot.y)], "value":value, "map":game.series.map}))
+	var facts := {"kind":kind, "frame":Engine.get_process_frames(), "actor":actor, "target":target,
+		"at":[roundi(spot.x), roundi(spot.y)], "value":value, "map":game.series.map}
+	if kind == &"go":
+		facts.merge({"night":game.series.arena.night, "scores":game.series.scores})
+	print(JSON.stringify(facts))
 
 
 func _tap(code: Key) -> void:
