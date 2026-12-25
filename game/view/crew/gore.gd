@@ -1,0 +1,701 @@
+extends Node3D
+
+# Blood, and what's left of the fallen. The stage adds this once, ticks it right after the fighters
+# have posed and lines it up after them. Fighters leave their bodies in Model.fallen, and it takes
+# them apart. It only reads the match, in the simulation's pixels, and rolls dice of its own.
+
+const Actors := preload("res://game/view/actors.gd")
+const Arena := preload("res://game/arena.gd")
+const Fighter := preload("res://game/fighter.gd")
+const Model := preload("res://game/view/crew/fighter_model.gd")
+const Physique := preload("res://game/view/crew/physique.gd")
+const Powers := preload("res://game/powers.gd")
+const Scraps := preload("res://game/view/crew/scraps.gd")
+const Series := preload("res://game/series.gd")
+const Surfaces := preload("res://game/view/crew/surfaces.gd")
+const Wreck := preload("res://game/view/crew/wreck.gd")
+const BLOOD := preload("res://game/view/crew/blood.gdshader")
+const SCRAP := preload("res://game/view/crew/scrap.gdshader")
+const STAIN := preload("res://game/view/crew/stain.gdshader")
+
+const ROPES := 240
+const BEADS := 6
+const DROPS := 1400
+const STAINS := 640
+const WRECKS := 6
+const LIFE := 1.5
+# How much slower a rope's tail is than its front, and roughly how long it stays in one piece.
+const LAG := 0.72
+const SNAP := 0.2
+# When a bead lands that isn't going to.
+const NEVER := 9.0
+# In units: how far behind the fight blood flies, stains lie and scraps flutter, and how far in
+# front of it the few drops are that come at the camera.
+const BACK := 1.4
+const DEEP := 1.9
+const LITTER := 1.0
+const NEAR := 4.2
+const COLUMNS := 9
+# In pixels: how near an open wound somebody gets splashed, and how far apart bloody feet leave
+# prints. And how much of a body can be splashed, and how many prints there are in one puddle.
+const SPLASH := 120.0
+const STRIDE := 21.0
+const SOAKED := 0.2
+const PRINTS := 9
+# How much blood each style starts with, against a body blown apart. The rest comes when it drops.
+const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.35}
+
+
+# Instances that fly by themselves once they're written, handed out again when they've finished.
+class Pool:
+	var swarm: MultiMesh
+	var born := PackedFloat32Array()
+	var ends := PackedFloat32Array()
+	var _from := 0
+	var _spill := 0
+
+	func _init(of: MultiMesh) -> void:
+		swarm = of
+		born.resize(of.instance_count)
+		ends.resize(of.instance_count)
+
+	func clear() -> void:
+		ends.fill(0.0)
+		swarm.visible_instance_count = 0
+		_from = 0
+
+	# Once a tick. Taking free ones from the front keeps the live ones together there, and those that
+	# have finished at the back cost nothing.
+	func tidy(now: float) -> void:
+		_from = 0
+		var count := swarm.visible_instance_count
+		while count > 0 and ends[count - 1] <= now:
+			count -= 1
+		swarm.visible_instance_count = count
+
+	func take(now: float, life: float) -> int:
+		while _from < ends.size() and ends[_from] > now:
+			_from += 1
+		var slot := _from
+		if slot == ends.size():
+			# Full, so somebody has to go.
+			slot = _spill
+			_spill = (_spill + 1) % ends.size()
+		born[slot] = now
+		ends[slot] = now + life
+		swarm.visible_instance_count = maxi(swarm.visible_instance_count, slot + 1)
+		return slot
+
+
+class Stain:
+	var slot: int
+	var key: Vector3i
+	var ledge: Surfaces.Ledge
+	# From the platform's middle, or in the world on rock.
+	var at: Vector2
+	var facing: Vector2
+	var wide: float
+	var fat: float
+	var since: float
+	var before: float
+	var run: float
+	var dice: float
+
+
+var surfaces: Surfaces
+var wrecks: Array[Wreck] = []
+# A Wreck.Style for everyone, for a test that wants to see one.
+var forced := -1
+
+var _clock := 0.0
+var _dice := RandomNumberGenerator.new()
+var _ropes: Pool
+var _drops: Pool
+var _mess: MultiMesh
+var _air_inks: Array[ShaderMaterial] = []
+var _mess_inks: Array[ShaderMaterial] = []
+var _scraps: Scraps
+var _scrap_inks: Array[ShaderMaterial] = []
+var _next_stain := 0
+# When each bead of each rope lands.
+var _ends := PackedFloat32Array()
+var _falling: Array[Surfaces.Flight] = []
+var _stains := {}
+var _slots: Array[Stain] = []
+var _down := 1.0
+var _pull := 0.0
+var _eye := Vector3(0, 0, 30)
+var _series: Series
+# The power of the shot that got each player.
+var _causes := {}
+# By fighter: where they last left a print, and how many more their feet are good for.
+var _prints := {}
+
+
+func _init() -> void:
+	top_level = true
+	_ropes = Pool.new(_swarm(_liquid(BEADS, 5), ROPES, BLOOD, _air_inks, true))
+	for ink: ShaderMaterial in _air_inks:
+		ink.set_shader_parameter(&"beads", float(BEADS))
+		ink.set_shader_parameter(&"lag", LAG)
+		ink.set_shader_parameter(&"snap", SNAP)
+	# Rounder than a rope, because some come straight at the camera.
+	_drops = Pool.new(_swarm(_liquid(1, 8), DROPS, BLOOD, _air_inks))
+	_mess = _swarm(_strip(), STAINS, STAIN, _mess_inks)
+	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true), _dice)
+	_ends.resize(ROPES * 8)
+	_slots.resize(STAINS)
+
+
+# Two draws of the same instances: the second shows whatever the wrapped world repeats at the sides.
+func _swarm(mesh: Mesh, count: int, shader: Shader, inks: Array[ShaderMaterial], marked := false) -> MultiMesh:
+	var swarm := MultiMesh.new()
+	swarm.transform_format = MultiMesh.TRANSFORM_3D
+	swarm.use_colors = marked
+	swarm.use_custom_data = marked
+	swarm.mesh = mesh
+	swarm.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+	swarm.instance_count = count
+	swarm.visible_instance_count = 0
+	for twin: int in 2:
+		var ink := ShaderMaterial.new()
+		ink.shader = shader
+		ink.set_shader_parameter(&"twin", float(twin))
+		inks.append(ink)
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = swarm
+		node.material_override = ink
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.custom_aabb = swarm.custom_aabb
+		add_child(node)
+	return swarm
+
+
+# See blood.gdshader: a tube for each bead, with five rings from its nose to its tail. The
+# second skin is inside out, for the dark line.
+static func _liquid(beads: int, sides: int) -> ArrayMesh:
+	var points := PackedVector3Array()
+	var marks := PackedVector2Array()
+	var white := PackedColorArray()
+	var order := PackedInt32Array()
+	for layer: int in 2:
+		for bead: int in beads:
+			var first := points.size()
+			for back: float in [0.0, 0.16, 0.45, 0.75, 1.0]:
+				for side: int in sides:
+					points.append(Vector3(cos(TAU * side / sides), back, sin(TAU * side / sides)))
+					marks.append(Vector2(layer, bead))
+					white.append(Color.WHITE)
+			for ring: int in 4:
+				for side: int in sides:
+					var a := first + ring * sides + side
+					var b := first + ring * sides + (side + 1) % sides
+					var c := a + sides
+					var d := b + sides
+					order.append_array([d, a, b, d, c, a] if layer else [d, b, a, d, a, c])
+	return _mesh(points, marks, white, order)
+
+
+# See stain.gdshader: columns along the edge, and three heights.
+static func _strip() -> ArrayMesh:
+	var points := PackedVector3Array()
+	var marks := PackedVector2Array()
+	var cells := PackedColorArray()
+	for layer: int in [1, 0]:
+		for column: int in COLUMNS - 1:
+			for row: int in 2:
+				var corners := []
+				for spot: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]:
+					corners.append(Vector2i(column + spot.x, row + spot.y))
+				var order := [0, 1, 2, 0, 2, 3] if (column + row) % 2 else [0, 1, 3, 1, 2, 3]
+				for i: int in 6:
+					var corner: Vector2i = corners[order[i]]
+					points.append(Vector3(corner.x * 2.0 / (COLUMNS - 1) - 1.0, corner.y, 0))
+					marks.append(Vector2(layer, corner.x))
+					cells.append(Color((column * 4 + row * 2 + i / 3) / 64.0, 1.0 - row, 0))
+	return _mesh(points, marks, cells)
+
+
+static func _mesh(points: PackedVector3Array, marks: PackedVector2Array, inks: PackedColorArray, order := PackedInt32Array()) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = marks
+	arrays[Mesh.ARRAY_COLOR] = inks
+	if order:
+		arrays[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+# Null behind the title and the menus, where nobody bleeds.
+func show_match(series: Series) -> void:
+	if _series and _series.event.is_connected(_event):
+		_series.event.disconnect(_event)
+	_series = series
+	visible = series != null
+	if series:
+		series.event.connect(_event)
+		reset(series.arena)
+	else:
+		_clear()
+		surfaces = null
+
+
+func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int) -> void:
+	match kind:
+		&"ko": _causes[target] = value
+		&"map": reset(_series.arena)
+		&"dig":
+			_undermine(at, value)
+			_scraps.undermine(at, value, surfaces)
+
+
+# A clean map.
+func reset(arena: Arena) -> void:
+	_clear()
+	surfaces = Surfaces.new(arena)
+	_dice.seed = arena.map_seed + 77
+	_down = arena.down
+	_pull = surfaces.pull
+	_light()
+
+
+func _clear() -> void:
+	for wreck: Wreck in wrecks:
+		wreck.queue_free()
+	wrecks.clear()
+	_causes.clear()
+	_prints.clear()
+	Model.fallen.clear()
+	Model.soaked.clear()
+	_clock = 0.0
+	_empty_air()
+	_scraps.clear()
+	_stains.clear()
+	_slots.fill(null)
+	_next_stain = 0
+	_mess.visible_instance_count = 0
+	for ink: ShaderMaterial in _mess_inks:
+		ink.set_shader_parameter(&"turned", -10.0)
+
+
+func _empty_air() -> void:
+	_falling.clear()
+	_ropes.clear()
+	_drops.clear()
+
+
+func dress(night: bool) -> void:
+	for ink: ShaderMaterial in _air_inks + _mess_inks:
+		ink.set_shader_parameter(&"edge_ink", Vector3(0.20, 0.0, 0.26) if night else Vector3(0.30, 0.0, 0.18))
+
+
+func tick(dt: float, quiet := false) -> void:
+	if not surfaces:
+		return
+	_clock += dt
+	_ropes.tidy(_clock)
+	_drops.tidy(_clock)
+	surfaces.update()
+	if surfaces.pull != _pull:
+		_turn_over()
+	for left: Model.Remains in Model.fallen:
+		_burst(left, quiet)
+	Model.fallen.clear()
+	for i: int in range(wrecks.size() - 1, -1, -1):
+		var wreck := wrecks[i]
+		var alive := wreck.tick(dt)
+		for burst: Array in wreck.bursts:
+			_spray(wreck, burst[0], burst[1], burst[2], quiet)
+		_bleed(wreck, dt, quiet)
+		if not alive:
+			wreck.queue_free()
+			wrecks.remove_at(i)
+	_scraps.tick(dt, surfaces)
+	if _series:
+		for body: Fighter in _series.fighters:
+			_tread(body)
+	_land()
+	_follow()
+	_light()
+
+
+func _light() -> void:
+	var arena := surfaces.arena
+	var middle := surfaces.middle()
+	for ink: ShaderMaterial in _air_inks + _mess_inks + _scrap_inks:
+		ink.set_shader_parameter(&"clock", _clock)
+		ink.set_shader_parameter(&"middle", middle)
+		ink.set_shader_parameter(&"map", Vector2(arena.width, arena.height))
+		ink.set_shader_parameter(&"edge", 1.35 / arena.view.x.x)
+	for ink: ShaderMaterial in _air_inks:
+		ink.set_shader_parameter(&"pull", surfaces.pull)
+	for ink: ShaderMaterial in _mess_inks:
+		ink.set_shader_parameter(&"down", surfaces.down)
+
+
+# After the camera and the fighters have moved: everything keeps its own distance from the eye.
+func line_up(eye: Vector3) -> void:
+	_eye = eye
+	for ink: ShaderMaterial in _air_inks:
+		ink.set_shader_parameter(&"behind", 1.0 + BACK / eye.z)
+		ink.set_shader_parameter(&"before", 1.0 - NEAR / eye.z)
+	for ink: ShaderMaterial in _mess_inks:
+		ink.set_shader_parameter(&"share", 1.0 + DEEP / eye.z)
+	for ink: ShaderMaterial in _scrap_inks:
+		ink.set_shader_parameter(&"share", 1.0 + LITTER / eye.z)
+	for wreck: Wreck in wrecks:
+		wreck.lane(eye, Actors.APART)
+
+
+# --- A knockout ---------------------------------------------------------------------------------
+
+
+func _burst(left: Model.Remains, quiet: bool) -> void:
+	var wreck := Wreck.new(left, Actors.SIZE, surfaces, _dice, _style(left))
+	add_child(wreck)
+	wreck.lane(_eye, Actors.APART)
+	wreck.paint(&"gore", 0.26)
+	wrecks.append(wreck)
+	if wrecks.size() > WRECKS:
+		wrecks[0].queue_free()
+		wrecks.remove_at(0)
+	_spray(wreck, wreck.gash(), left.impact.normalized(), SHARES[wreck.style], quiet)
+	if wreck.style == Wreck.Style.STOMP:
+		# Out from under the boot, both ways along the floor.
+		for i: int in 8 if quiet else 18:
+			var side := 1.0 if i % 2 else -1.0
+			var go := Vector2(side * _dice.randf_range(300, 900), -left.down * _dice.randf_range(20, 190))
+			_rope(wreck.root + Vector2(side * 10.0, -5.0 * left.down), go, _wide(5.0, 14.0), _dice.randf_range(0.04, 0.10))
+
+
+# How a body goes: by what hit it, and by luck.
+func _style(left: Model.Remains) -> Wreck.Style:
+	if forced >= 0:
+		return forced as Wreck.Style
+	match left.how:
+		&"stomp": return Wreck.Style.STOMP
+		&"punch": return Wreck.Style.PUNCH
+		&"spikes", &"walls": return Wreck.Style.BURST
+	var roll := _dice.randf()
+	match Powers.family(_causes.get(left.id, 0)):
+		# Discs cut people in half, saws take heads off, and rockets leave nothing standing.
+		Powers.Family.SPIN: return Wreck.Style.HALVED if roll < 0.7 else Wreck.Style.BURST
+		Powers.Family.BUZZ: return Wreck.Style.HEADLESS if roll < 0.75 else Wreck.Style.BURST
+		Powers.Family.COMET, Powers.Family.LAG: return Wreck.Style.BURST
+	if roll < 0.3:
+		return Wreck.Style.HEADLESS
+	return Wreck.Style.HALVED if roll < 0.5 else Wreck.Style.BURST
+
+
+# A wound opens. "shot" is the way it was hit, and a share of 1 is a whole body's worth.
+func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool) -> void:
+	var up := -surfaces.down
+	if quiet:
+		share *= 0.45
+	_scraps.burst(wreck.player, at, shot, share, surfaces.down)
+	if wreck.face.is_finite():
+		_scraps.stare(wreck.face, surfaces.down)
+		wreck.face = Vector2.INF
+	if _series:
+		for body: Fighter in _series.fighters:
+			var near := 1.0 - surfaces.arena.delta(at, body.center()).length() / SPLASH
+			if body.hp > 0 and near > 0.0:
+				Model.soaked[body.id] = minf(SOAKED, Model.soaked.get(body.id, 0.0) + SOAKED * near * share)
+	# A splash all round, which the air stops short: a few long tongues between many short ones.
+	var points := int(15 * share)
+	var first := _dice.randf() * TAU
+	for i: int in points:
+		var way := Vector2.from_angle(first + TAU * (i + _dice.randf_range(-0.42, 0.42)) / points)
+		var far := lerpf(0.22, 1.0, pow(_dice.randf(), 1.5)) * (0.75 + 0.5 * maxf(0.0, way.dot(shot)))
+		_rope(at + way * 4.0, way * 1500.0 * far, _dice.randf_range(8, 13) + (1.0 - far) * 6.0, 0.03, _dice.randf_range(0.26, 0.46), 8.0)
+	# The jet the shot drives out of the far side.
+	for i: int in int(13 * share):
+		var go := shot.rotated(_dice.randf_range(-0.42, 0.42)) * _dice.randf_range(380, 900)
+		_rope(at + shot * 5.0, go + Vector2(0, up * 70.0), _wide(4.5, 15.0), _dice.randf_range(0.04, 0.10))
+	# The fountain.
+	for i: int in int(15 * share):
+		_rope(at, Vector2(_dice.randf_range(-330, 330) + shot.x * 100.0, up * _dice.randf_range(320, 780)), _wide(4.0, 13.0), _dice.randf_range(0.05, 0.12))
+	# A mist of small ones.
+	for i: int in int(130 * share):
+		var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(100, 1000) + shot * 300.0
+		_drop(at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(1.8, 5.5), _dice.randf_range(0.25, 0.65), _dice.randf_range(2.5, 7.0))
+	# What comes at the camera.
+	if not quiet:
+		for i: int in int(9 * share):
+			var way := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 330)
+			_drop(at, 8.0, Vector3(way.x, way.y + up * 90.0, _dice.randf_range(240, 640)), _wide(5.0, 11.0), _dice.randf_range(0.35, 0.7), 0.0, true)
+
+
+# A string of blood. See blood.gdshader, which flies it. With no drag its beads come down and leave
+# marks. Otherwise it's gone after "life" seconds.
+func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0) -> void:
+	var slot := _ropes.take(_clock, life)
+	var dice := _dice.randf()
+	_ropes.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, _dice.randf_range(-30, 30)),
+		Vector3(_clock, life, wide), Vector3(dice, drag, delay), Vector3(at.x, at.y, 0)))
+	for i: int in 8:
+		_ends[slot * 8 + i] = NEVER
+	_mark(slot)
+	if drag:
+		return
+	for bead: int in BEADS:
+		var back := (bead + 0.5) / BEADS
+		var flight := Surfaces.Flight.new()
+		flight.slot = slot
+		flight.bead = bead
+		flight.from = at
+		flight.go = (go * (1.0 - LAG * back)).rotated(LAG * 0.14 * sin(back * 5.0 + dice * 40.0))
+		flight.born = _clock + back * delay
+		flight.wide = wide * (1.0 if bead == 0 else 0.63)
+		_falling.append(flight)
+
+
+func _mark(slot: int) -> void:
+	var i := slot * 8
+	_ropes.swarm.set_instance_color(slot, Color(_ends[i], _ends[i + 1], _ends[i + 2], _ends[i + 3]))
+	_ropes.swarm.set_instance_custom_data(slot, Color(_ends[i + 4], _ends[i + 5], _ends[i + 6], _ends[i + 7]))
+
+
+# Mostly small, now and then a fat one.
+func _wide(low: float, high: float) -> float:
+	return lerpf(low, high, pow(_dice.randf(), 2.2))
+
+
+func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
+	for thud: Array in wreck.thuds:
+		var at: Vector2 = thud[0]
+		var up: Vector2 = thud[1]
+		var hard: float = thud[3]
+		_splat(at, up, thud[2], clampf(hard / 60.0, 5.0, 13.0), clampf(hard / 22.0, 8.0, 40.0))
+		if hard >= 1000.0:
+			# All of somebody at once.
+			for i: int in 8:
+				_splat(at + up.orthogonal() * _dice.randf_range(-46, 46), up, thud[2], _dice.randf_range(6, 13), _dice.randf_range(8, 40))
+		for i: int in clampi(int(hard / 110.0), 1, 9):
+			var go := up.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(60, 90 + hard * 0.35)
+			_drop(at + up * 3.0, 0.0, Vector3(go.x, go.y, 0), _wide(3.5, 7.0), _dice.randf_range(0.18, 0.4))
+	for spout: Wreck.Spout in wreck.spouts:
+		var age := wreck.clock - spout.born
+		# The neck and the waist gush. An arm or a leg only drips.
+		var trunk := spout.joint <= Physique.SKULL
+		var flow := maxf(0.0, 1.0 - age / 0.75)
+		if trunk and wreck.pumping(spout):
+			# The heart hasn't noticed yet either.
+			flow = 2.4 * pow(maxf(0.0, sin(age * 19.0 + 0.6)), 2.0)
+		if flow <= 0.0:
+			continue
+		spout.due += (12.0 if trunk else 17.0) * flow * dt * (0.5 if quiet else 1.0)
+		while spout.due > 0.0:
+			spout.due -= 1.0
+			var at := wreck.mouth(spout)
+			var out := wreck.facing(spout)
+			var speed := _dice.randf_range(90, 330) * (1.5 if trunk else 1.0) * (0.4 + 0.6 * minf(flow, 1.3))
+			var go := Vector3(out.x, -out.y, 0) * speed + wreck.drift(spout) * 0.55
+			go += Vector3(_dice.randf_range(-40, 40), _dice.randf_range(-40, 40), 0)
+			if trunk:
+				_rope(Vector2(at.x, at.y), Vector2(go.x, go.y), _dice.randf_range(6, 10), _dice.randf_range(0.05, 0.09))
+			elif _dice.randf() < 0.4:
+				_fall(Vector2(at.x, at.y), go, _wide(4.0, 8.0))
+			else:
+				_drop(Vector2(at.x, at.y), 0.0, Vector3(go.x, go.y, 0), _wide(3.0, 7.0), _dice.randf_range(0.3, 0.6))
+
+
+# --- Drops --------------------------------------------------------------------------------------
+
+
+# Writes one drop, which then flies by itself. See blood.gdshader.
+func _drop(at: Vector2, depth: float, go: Vector3, wide: float, life: float, drag := 0.0, front := false) -> int:
+	var slot := _drops.take(_clock, life)
+	_drops.swarm.set_instance_transform(slot, Transform3D(go, Vector3(_clock, life, wide), Vector3(_dice.randf() * 0.99 + float(front), drag, 0), Vector3(at.x, at.y, depth)))
+	return slot
+
+
+# The same, for a drop that leaves a mark where it comes down.
+func _fall(at: Vector2, go: Vector3, wide: float) -> void:
+	var flight := Surfaces.Flight.new()
+	flight.slot = _drop(at, 0.0, Vector3(go.x, go.y, 0), wide, LIFE)
+	flight.from = at
+	flight.go = Vector2(go.x, go.y)
+	flight.born = _clock
+	flight.wide = wide
+	_falling.append(flight)
+
+
+func _land() -> void:
+	var flying := _falling
+	_falling = []
+	for flight: Surfaces.Flight in flying:
+		var age := _clock - flight.born
+		var landing := flight.landing
+		if not landing:
+			if flight.seen < age + 0.03:
+				surfaces.follow(flight, age + 0.09)
+				landing = flight.landing
+				if landing:
+					_finish(flight)
+			if landing or flight.seen < LIFE:
+				_falling.append(flight)
+			continue
+		if age < landing.after:
+			_falling.append(flight)
+		elif landing.facing == Vector2.ZERO:
+			continue
+		elif landing.ledge and not landing.ledge.panel.solid or not landing.ledge and not surfaces.backed(landing.at, landing.facing):
+			# What it was about to hit is gone, so it falls on.
+			_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pull * landing.after, 0), flight.wide)
+		else:
+			_splat(landing.at, landing.facing, landing.ledge, flight.wide * 1.15, flight.wide * 1.5)
+
+
+# Tells the graphics card when a drop will be gone.
+func _finish(flight: Surfaces.Flight) -> void:
+	var slot := flight.slot
+	var pool := _drops if flight.bead < 0 else _ropes
+	if pool.born[slot] > flight.born + 0.001:
+		# Something newer is using it by now.
+		return
+	var gone := flight.born + flight.landing.after
+	if flight.bead < 0:
+		pool.ends[slot] = gone
+		pool.swarm.set_instance_transform(slot, Transform3D(Vector3(flight.go.x, flight.go.y, 0), Vector3(flight.born, -flight.landing.after, flight.wide),
+			Vector3(0.5, 0, 0), Vector3(flight.from.x, flight.from.y, 0)))
+		return
+	_ends[slot * 8 + flight.bead] = gone - pool.born[slot]
+	_mark(slot)
+	var last := 0.0
+	for bead: int in BEADS:
+		last = maxf(last, _ends[slot * 8 + bead])
+	pool.ends[slot] = pool.born[slot] + minf(LIFE, last)
+
+
+# Gravity turned over or changed: every drop that was going to land carries on from where it is.
+func _turn_over() -> void:
+	var before := _pull
+	_pull = surfaces.pull
+	if _down != surfaces.down:
+		for ink: ShaderMaterial in _mess_inks:
+			ink.set_shader_parameter(&"turned", _clock)
+	_down = surfaces.down
+	var flying := _falling
+	_falling = []
+	_empty_air()
+	for flight: Surfaces.Flight in flying:
+		var age := maxf(0.0, _clock - flight.born)
+		_fall(flight.from + flight.go * age + Vector2(0, 0.5 * before * age * age), Vector3(flight.go.x, flight.go.y + before * age, 0), flight.wide)
+
+
+# --- Stains -------------------------------------------------------------------------------------
+
+
+# Which stretch of which surface a spot is on. Each has one stain.
+static func _patch(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge) -> Vector3i:
+	if ledge:
+		return Vector3i(1000 + ledge.index, floori((at.x - ledge.panel.pos.x) / 9.0), int(facing.y))
+	return Vector3i(floori(at.x / 9.0), floori(roundf(at.y) / 9.0), int(facing.x * 2.0 + facing.y))
+
+
+# Blood on a surface. Where there already is some, it spreads and runs further.
+func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, run: float) -> void:
+	var spot := at
+	if ledge:
+		at.x = clampf(at.x, ledge.left + 2.0, ledge.right - 2.0)
+		spot = Vector2(at.x - ledge.panel.pos.x, 0.0 if facing.y < 0.0 else ledge.panel.depth)
+	elif not surfaces.backed(at, facing):
+		return
+	var key := _patch(at, facing, ledge)
+	var stain: Stain = _stains.get(key)
+	if stain:
+		stain.before = _ran(stain)
+		stain.wide = minf(stain.wide + wide * 0.4, 20.0)
+		stain.fat = minf(stain.fat + 0.35, 5.5)
+		stain.run = minf(stain.run + run * 0.45, 42.0)
+	else:
+		stain = Stain.new()
+		stain.slot = _next_stain
+		_next_stain = (_next_stain + 1) % STAINS
+		if _slots[stain.slot]:
+			_stains.erase(_slots[stain.slot].key)
+		_slots[stain.slot] = stain
+		_mess.visible_instance_count = maxi(_mess.visible_instance_count, stain.slot + 1)
+		stain.key = key
+		stain.ledge = ledge
+		stain.at = spot
+		stain.facing = facing
+		stain.wide = wide
+		stain.fat = 2.6 + minf(wide, 12.0) * 0.12
+		stain.run = run * _dice.randf_range(0.5, 1.2)
+		stain.dice = _dice.randf()
+		_stains[key] = stain
+	stain.since = _clock
+	_write(stain)
+
+
+# Feet that have been in fresh blood leave prints until they run out of it.
+func _tread(body: Fighter) -> void:
+	if body.hp <= 0:
+		_prints.erase(body.id)
+	if body.hp <= 0 or not body.ground:
+		return
+	var last: Vector3 = _prints.get(body.id, Vector3(INF, INF, 0))
+	if surfaces.arena.delta(Vector2(last.x, last.y), body.pos).length() < STRIDE:
+		return
+	var ledge: Surfaces.Ledge = null
+	for one: Surfaces.Ledge in surfaces.ledges:
+		if one.panel == body.ground:
+			ledge = one
+	var up := Vector2(0, -surfaces.down)
+	var puddle: Stain = _stains.get(_patch(body.pos, up, ledge))
+	if not puddle and last.z > 0.0:
+		_splat(body.pos, up, ledge, 3.0 + 4.0 * last.z / PRINTS, 0.0)
+		last.z -= 1.0
+	elif puddle and puddle.wide > 8.0 and _clock - puddle.since < 12.0:
+		last.z = PRINTS
+	_prints[body.id] = Vector3(body.pos.x, body.pos.y, last.z)
+
+
+func _ran(stain: Stain) -> float:
+	return lerpf(stain.before, stain.run, 1.0 - exp(-(_clock - stain.since) * 1.5))
+
+
+func _write(stain: Stain) -> void:
+	var at := stain.at + stain.ledge.panel.pos if stain.ledge else stain.at
+	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
+		Vector3(stain.since, stain.before, stain.run), Vector3(stain.dice, stain.fat, 0), Vector3(at.x, at.y, 0)))
+
+
+func _wipe(stain: Stain) -> void:
+	_stains.erase(stain.key)
+	_slots[stain.slot] = null
+	_mess.set_instance_transform(stain.slot, Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO))
+
+
+# Stains ride their platforms, and fall when the glass under them breaks.
+func _follow() -> void:
+	var moved := {}
+	for ledge: Surfaces.Ledge in surfaces.ledges:
+		if ledge.shift or ledge.slide or not ledge.panel.solid:
+			moved[ledge] = true
+	if moved.is_empty():
+		return
+	for stain: Stain in _stains.values():
+		if stain.ledge not in moved:
+			continue
+		if stain.ledge.panel.solid:
+			_write(stain)
+		else:
+			_shed(stain, stain.ledge.panel.pos + stain.at)
+
+
+# The ground was shot away here. Whatever stuck to it falls.
+func _undermine(at: Vector2, radius: float) -> void:
+	for stain: Stain in _stains.values():
+		if not stain.ledge and surfaces.arena.delta(at, stain.at).length() < radius + 12.0 and not surfaces.backed(stain.at, stain.facing):
+			_shed(stain, stain.at)
+
+
+func _shed(stain: Stain, at: Vector2) -> void:
+	_wipe(stain)
+	_fall(at + Vector2(0, 4.0 * surfaces.down), Vector3(_dice.randf_range(-50, 50), 30.0 * surfaces.down, 0), clampf(stain.wide * 0.6, 4.0, 9.0))

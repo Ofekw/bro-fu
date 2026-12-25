@@ -15,11 +15,15 @@ uniform vec4 glint = vec4(1.0, 0.99, 0.88, 0.35);
 uniform float spark = 0.84;
 // Flash, frost and return shimmer: a colour and how much of it.
 uniform vec4 wash = vec4(1.0, 1.0, 1.0, 0.0);
-// Past zero the body is in pieces: facets between them let go and the raw ends show.
+// Where the body has come apart, one bit for every joint: facets across it let go and the raw ends
+// show. Past zero, "apart" cuts them all.
+uniform int severed = 0;
 uniform float apart = 0.0;
 // The share of facets that are covered in blood.
 uniform float gore = 0.0;
 uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
+// How far a body that stays down has darkened, so nobody takes it for a live one.
+uniform float cold = 0.0;
 // The dark line around the silhouette: its colour, its width in pixels on a 720-high screen, and
 // how far behind the feet it stands, which has to be behind the whole body. 0 wide is none.
 uniform vec3 edge_ink = vec3(0.02, 0.02, 0.30);
@@ -73,16 +77,19 @@ void vertex() {
 	chance = CUSTOM1.a;
 	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away.
 	// Add 4 for the dark line, 8 for a part that keeps its own colour however small it is, 16 for the
-	// neon line and 32 for a part that takes the shaded colour when small.
-	dim = step(31.5, UV.y);
-	float kind = UV.y - 32.0 * dim;
+	// neon line and 32 for a part that takes the shaded colour when small. The joint is above those.
+	int joint = int(UV.y + 0.5) / 64;
+	float kind = UV.y - 64.0 * float(joint);
+	dim = step(31.5, kind);
+	kind -= 32.0 * dim;
 	outer = step(15.5, kind);
 	kind -= 16.0 * outer;
 	loud = step(7.5, kind);
 	kind -= 8.0 * loud;
 	edging = step(3.5, kind);
 	kind -= 4.0 * edging;
-	bool folded = apart > 0.0 ? abs(kind - 1.0) < 0.1 : kind > 1.5;
+	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
+	bool folded = cut ? abs(kind - 1.0) < 0.1 : kind > 1.5;
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
 	float tall = length(MODELVIEW_MATRIX[1].xyz);
@@ -123,6 +130,7 @@ void fragment() {
 	tone += rim_ink * rim * pow(1.0 - facing, 3.0);
 	tone = mix(tone, COLOR.rgb, COLOR.a);
 	tone = mix(tone, gore_ink * (0.55 + 0.6 * day), step(chance + 0.002, gore));
+	tone *= mix(vec3(1.0), vec3(0.50, 0.40, 0.58), cold);
 	tone = mix(tone, wash.rgb, wash.a);
 	tone = mix(tone, mix(edge_ink, halo_ink, outer), edging);
 	tone = mix(tone, cutout.rgb, cutout.a);

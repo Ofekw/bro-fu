@@ -43,6 +43,7 @@ func _init() -> void:
 	glow_ink = Color("ff9ab8")
 	glint = Vector4(1.0, 0.67, 0.29, 0.85)
 	spark = 0.70
+	blood = Color("6e0030")
 	hip = 0.050
 	thigh = 0.362
 	shin = 0.378
@@ -97,7 +98,7 @@ func build_mesh() -> ArrayMesh:
 	stumps(kit, 0.040, 0.058, 0.050, 0.038, 0.060, 0.046)
 	# The pads hide the ends of the shoulders, so they get their own.
 	for side: float in [1.0, -1.0]:
-		kit.wound(CHEST, Vector3(-0.006, 0.106, 0.184 * side), Vector3(0.1, -0.35, side), 0.052)
+		kit.wound(CHEST, Vector3(-0.006, 0.106, 0.184 * side), Vector3(0.1, -0.35, side), 0.052, GUN_ARM if side == trigger else FREE_ARM)
 	return kit.build()
 
 
@@ -269,7 +270,7 @@ func _hood(kit: Facet) -> void:
 	# Eyes like two blades, wide at the temple and closing on the nose.
 	kit.paint(EYES, 1.0)
 	for side: float in [1.0, -1.0]:
-		kit.on(HEAD, Vector3.ZERO, Vector3.ZERO, SKULL_SIZE * Vector3(1, 1, side))
+		kit.on(FACE, Vector3.ZERO, Vector3.ZERO, SKULL_SIZE * Vector3(1, 1, side))
 		kit.quad(Vector3(0.088, 0.128, 0.070), Vector3(0.092, 0.080, 0.066), Vector3(0.112, 0.054, 0.010), Vector3(0.109, 0.080, 0.011))
 	# Horns grow out of the temples with a pale leading edge.
 	for side: float in [1.0, -1.0]:
@@ -476,9 +477,16 @@ func win() -> void:
 	swing_off(lerpf(-2.1, -1.9, low), 0.3, 0.5)
 
 
-# The horns lag a beat behind the head and quiver when it stops.
+# The horns lag a beat behind the head and quiver when it stops. And he blinks.
 func fuss(dt: float) -> void:
 	var pull := clampf(speed * 0.016, -0.20, 0.20) + clampf(rise * 0.008, -0.16, 0.16)
 	_whipping += ((pull - _whip) * 420.0 - _whipping * 16.0) * dt
 	_whip = clampf(_whip + _whipping * dt, -0.45, 0.45)
 	bones[HAT] = bones[HEAD] * Transform3D(Basis(Vector3.BACK, _whip), Vector3.ZERO)
+	var lids := 0.1 if fposmod(clock, 3.4) < 0.1 else 1.0
+	bones[FACE] = bones[HEAD] * Transform3D(Basis.from_scale(Vector3(1, lids, 1)), Vector3(0, 0.0735 * (1.0 - lids), 0))
+
+
+# He dies with his eyes open.
+func wreck() -> void:
+	bones[FACE] = bones[HEAD]

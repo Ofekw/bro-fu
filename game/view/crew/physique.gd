@@ -114,6 +114,37 @@ class Trail:
 				spots[i + 1] = spots[i] + line * link
 				way = line
 
+	# Lets go of the body and hangs limp. From here on its points are measured from the first one,
+	# whose place it returns, and lie the way "turned" turns them.
+	func cut(turned: Basis) -> Vector3:
+		var knot := spots[0]
+		for i: int in spots.size():
+			spots[i] = turned * (spots[i] - knot)
+			_was[i] = turned * (_was[i] - knot)
+		stiff = 0.0
+		arc = 0.0
+		buoy = 0.0
+		# Light enough to stream out above the knot as it falls.
+		weight = minf(weight, 10.0)
+		drag = maxf(drag, 8.0)
+		flutter = maxf(flutter, 0.9)
+		sweep = maxf(sweep, 2.0)
+		return knot
+
+	# Stops a point where something holds it up.
+	func pin(i: int, where: Vector3) -> void:
+		spots[i] = where
+		_was[i] = where
+
+	# Turns it about the end it hangs from, against a body that tumbles, so it still streams the way
+	# it did.
+	func swing(by: Basis) -> void:
+		var knot := spots[0]
+		for i: int in spots.size():
+			spots[i] = knot + by * (spots[i] - knot)
+			_was[i] = knot + by * (_was[i] - knot)
+
+
 # Measurements, in units of the 32 px hitbox. Each fighter sets their own.
 var hip := 0.055
 var thigh := 0.31
@@ -155,6 +186,8 @@ var soft := 0.07
 # What the brightest facets catch, how much of it, and how bright they have to be.
 var glint := Vector4(1.0, 0.99, 0.88, 0.35)
 var spark := 0.84
+# Blood on it, which has to show.
+var blood := Color(0.88, 0.03, 0.22)
 
 # What the act reads.
 var clock := 0.0
@@ -252,6 +285,14 @@ func swing_off(angle: float, bent: float, out := 0.0, inward := 0.0) -> void:
 func swing_gun(angle: float, bent: float, out := 0.0, inward := 0.0) -> void:
 	var held := swing(angle, bent, out * trigger, inward * trigger)
 	gun(held[0], held[1])
+
+
+# Both arms up and waving, over whatever the legs are doing.
+func flail() -> void:
+	var beat := clock * 15.0
+	dials[HOLD] = 0.0
+	swing_gun(2.55 + 0.55 * sin(beat), 0.45 + 0.35 * cos(beat), 0.45)
+	swing_off(2.55 + 0.55 * cos(beat * 0.9), 0.45 + 0.35 * sin(beat * 0.9), 0.45)
 
 
 # Puts the free hand on a point of another bone, or of the ground if the bone is -1.
@@ -402,17 +443,21 @@ func _limb(bone: int, from: Vector3, to: Vector3, pole: Vector3, upper: float, l
 func drape(stage: Transform3D) -> void:
 	var back := stage.affine_inverse()
 	for trail: Trail in trails:
-		for i: int in trail.spots.size() - 1:
-			var a := back * trail.spots[i]
-			var b := back * trail.spots[i + 1]
-			var line := (b - a).normalized()
-			var wide := Vector3.BACK.cross(line)
-			wide = wide.normalized() if wide.length_squared() > 0.0001 else Vector3.UP
-			var turn := trail.face
-			if trail.flutter:
-				turn += 0.55 * sin(clock * 9.0 - i * 1.1) * minf(1.0, i * 0.4)
-			wide = wide.rotated(line, turn)
-			bones[trail.first + i] = Transform3D(Basis(wide, line, wide.cross(line)), a)
+		hang_trail(trail, back)
+
+
+func hang_trail(trail: Trail, back := Transform3D.IDENTITY) -> void:
+	for i: int in trail.spots.size() - 1:
+		var a := back * trail.spots[i]
+		var b := back * trail.spots[i + 1]
+		var line := (b - a).normalized() if a != b else Vector3.UP
+		var wide := Vector3.BACK.cross(line)
+		wide = wide.normalized() if wide.length_squared() > 0.0001 else Vector3.UP
+		var turn := trail.face
+		if trail.flutter:
+			turn += 0.55 * minf(1.0, trail.flutter * 4.0) * sin(clock * 9.0 - i * 1.1) * minf(1.0, i * 0.4)
+		wide = wide.rotated(line, turn)
+		bones[trail.first + i] = Transform3D(Basis(wide, line, wide.cross(line)), a)
 
 
 # --- Overridden by each fighter --------------------------------------------------------------------
@@ -580,23 +625,34 @@ func pieces() -> PackedInt32Array:
 	return owners
 
 
+# Which piece each one hangs from. It always has a lower number.
+func parents() -> PackedInt32Array:
+	var owners := pieces()
+	var over := PackedInt32Array([PELVIS, PELVIS, RIBS, RIBS, GUN_ARM, RIBS, FREE_ARM, PELVIS, LEG, PELVIS, FAR_LEG])
+	for trail: Trail in trails:
+		if trail.loose:
+			over.append(owners[trail.root])
+	over.resize(32)
+	return over
+
+
 # Raw ends for both sides of every joint. They stay hidden until the body comes apart. Each is
 # given as the radius there.
 func stumps(kit: Facet, neck_wide: float, waist_wide: float, shoulder_wide: float, elbow_wide: float, hip_wide: float, knee_wide: float) -> void:
-	kit.wound(CHEST, neck * Vector3(0.7, 0.98, 0), Vector3(0.2, 1, 0), neck_wide)
+	kit.wound(CHEST, neck * Vector3(0.7, 0.98, 0), Vector3(0.2, 1, 0), neck_wide, SKULL)
 	kit.wound(HEAD, Vector3(-0.005, 0.010, 0), Vector3.DOWN, neck_wide)
-	kit.wound(WAIST, Vector3.ZERO, Vector3.UP, waist_wide)
+	kit.wound(WAIST, Vector3.ZERO, Vector3.UP, waist_wide, RIBS)
 	kit.wound(CHEST, Vector3.ZERO, Vector3.DOWN, waist_wide)
 	for side: float in [1.0, -1.0]:
 		var limb := ARM if side == trigger else OFF_ARM
 		var leg := THIGH if side > 0 else FAR_THIGH
-		kit.wound(CHEST, shoulder * Vector3(1, 1, side * 0.85), Vector3(0, 0.15, side), shoulder_wide)
+		kit.wound(CHEST, shoulder * Vector3(1, 1, side * 0.85), Vector3(0, 0.15, side), shoulder_wide, PIECES[limb])
 		kit.wound(limb, Vector3(0, -shoulder_wide * 0.9, 0), Vector3.DOWN, shoulder_wide)
-		kit.wound(limb + 1, Vector3.ZERO, Vector3.UP, elbow_wide)
+		kit.wound(limb + 1, Vector3.ZERO, Vector3.UP, elbow_wide, PIECES[limb + 2])
 		kit.wound(limb + 2, Vector3(0, 0.040, 0), Vector3.DOWN, elbow_wide)
-		kit.wound(HIPS, Vector3(0, -hip_wide * 0.9, hip * side), Vector3(0, -1, 0.7 * side), hip_wide)
+		kit.wound(HIPS, Vector3(0, -hip_wide * 0.9, hip * side), Vector3(0, -1, 0.7 * side), hip_wide, PIECES[leg])
 		kit.wound(leg, Vector3(0, -hip_wide * 0.4, 0), Vector3.DOWN, hip_wide)
-		kit.wound(leg + 1, Vector3.ZERO, Vector3.UP, knee_wide)
+		kit.wound(leg + 1, Vector3.ZERO, Vector3.UP, knee_wide, PIECES[leg + 2])
 		kit.wound(leg + 2, Vector3(0, 0.055, 0), Vector3.DOWN, knee_wide)
 
 

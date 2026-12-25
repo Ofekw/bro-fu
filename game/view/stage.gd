@@ -9,6 +9,7 @@ const Actors = preload("res://game/view/actors.gd")
 const Backdrop = preload("res://game/view/backdrop.gd")
 const Calm = preload("res://game/view/calm.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Gore = preload("res://game/view/crew/gore.gd")
 const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
@@ -29,12 +30,15 @@ const BEHIND := 2.0
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
 var night := false
+# Whether knockouts are in 3D. Decide before this enters the tree.
+var blood_3d := false
 var series: Series
 var camera := Camera3D.new()
 var sky := Heavens.new()
 var backdrop := Backdrop.new()
 var calm := Calm.new(1)
 var actors := Actors.new()
+var gore: Gore
 # What is still flat. It is painted on a picture of its own that hangs just behind the fighters.
 var overlay := Overlay.new()
 # Shown only while there is no match, for the title and menus to stand things in. The camera
@@ -62,6 +66,10 @@ func _ready() -> void:
 	add_child(backdrop)
 	add_child(calm)
 	add_child(actors)
+	if blood_3d:
+		gore = Gore.new()
+		add_child(gore)
+		overlay.debris = Overlay.Dry.new()
 	add_child(foyer)
 	_canvas.size = SCREEN
 	_canvas.transparent_bg = true
@@ -120,22 +128,33 @@ func show_match(game: Series) -> void:
 		series.event.connect(_event)
 	overlay.show_match(series)
 	actors.show_match(overlay)
+	if gore:
+		gore.show_match(series)
 	foyer.visible = series == null
 	_dress()
 	_aim()
-	actors.line_up(camera.position)
+	_line_up()
 
 
 func tick(dt: float, quiet := false) -> void:
 	overlay.tick(dt, quiet)
 	calm.tick(overlay)
 	actors.tick(overlay, dt)
+	if gore:
+		gore.tick(dt, quiet)
 	backdrop.tick(dt, quiet)
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
 	_aim()
-	actors.line_up(camera.position)
+	_line_up()
 	overlay.lead(actors.muzzle.bind(camera.position))
+
+
+# Once the camera has moved: gives everyone in the fight a lane of their own.
+func _line_up() -> void:
+	actors.line_up(camera.position)
+	if gore:
+		gore.line_up(camera.position)
 
 
 func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
@@ -152,6 +171,8 @@ func _dress() -> void:
 	sky.paint()
 	overlay.dress(night)
 	actors.dress(night)
+	if gore:
+		gore.dress(night)
 	for part: StringName in [&"strip", &"veil", &"line"]:
 		_frame.material_override.set_shader_parameter(part, Look.hour[part])
 	var middle := Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5

@@ -22,6 +22,8 @@ var stage_3d := true
 var stage_night := -1
 # Two players hardly fire in Gold Rush, so until the gold can be thrown it takes a third.
 var gold_for_two := false
+# Knockouts in 3D instead of the flat picture's blood. ?blood=3d and "-- --blood=3d" ask too.
+var blood_3d := false
 var stage: Stage
 var controls := Controls.new()
 var page := Page.TITLE
@@ -88,6 +90,7 @@ func _ready() -> void:
 				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
 			stage = Stage.new()
 			stage.night_choice = stage_night
+			stage.blood_3d = blood_3d or _asked_for("blood=3d")
 			add_child(stage)
 			field = stage.overlay
 			var ui := Ui.new()

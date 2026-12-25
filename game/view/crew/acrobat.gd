@@ -183,6 +183,7 @@ func _leg(kit: Facet, bone: int, side: float) -> void:
 		Vector3(0.152, -0.038, 0.008), Vector3(0.152, -0.038, -0.014), Vector3(0.148, -0.052, 0.010), Vector3(0.148, -0.052, -0.016),
 	])
 
+
 func _arm(kit: Facet, bone: int) -> void:
 	kit.gloom = 0.25
 	_wrap(kit, rows(kit, bone, [Vector4(-0.072, 0.034, 0.032, 0.036), Vector4(-0.036, 0.068, 0.064, 0.066), Vector4(0.024, 0.078, 0.070, 0.072), Vector4(0.078, 0.060, 0.054, 0.058), Vector4(0.112, 0.038, 0.036, 0.040)]), 0.007)
@@ -305,6 +306,7 @@ static func _wrap(kit: Facet, rings: Array, rough: float, inks := SKIN, under :=
 				kit.tri(a.at[i], b.at[i], a.at[j], a.bone, b.bone, a.bone)
 				kit.paint(under if hidden else inks[dice.randi() % inks.size()])
 				kit.tri(b.at[i], b.at[j], a.at[j], b.bone, b.bone, a.bone)
+
 
 # Bandages: bands wound at a slant, one a shade darker.
 static func _bandage(kit: Facet, bone: int, list: Array, turn: float) -> void:

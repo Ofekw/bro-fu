@@ -8,11 +8,17 @@ extends SceneTree
 #          per backdrop (--skies, the last --dark of them at night) and one block of acts per scale
 #          (--ppus), enlarged by --zoom.
 #          aims: one row per act and fighter, one column per angle in --aims.
+#          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
+#          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
+#          --style names the way each of them goes (burst, headless, halved, stomp, punch).
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
+const Arena := preload("res://game/arena.gd")
+const Fighter := preload("res://game/fighter.gd")
+const Gore := preload("res://game/view/crew/gore.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const STEP := 1.0 / 60.0
 const PACES := {
@@ -87,6 +93,7 @@ func _shoot() -> void:
 		"lineup": sheet = await _lineup()
 		"sizes": sheet = await _sizes()
 		"aims": sheet = await _aims()
+		"ko": sheet = await _ko()
 	var path := _text("out", "user://booth.png")
 	sheet.save_png(path)
 	print("%s %dx%d" % [path, sheet.get_width(), sheet.get_height()])
@@ -250,6 +257,96 @@ func _sizes() -> Image:
 	if zoom > 1:
 		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
 	return sheet
+
+
+func _ko() -> Image:
+	var who := _numbers("who", "0,1,2,3")
+	var times := _numbers("times", "0.05,0.12,0.25,0.45,0.8,1.4")
+	var cell := _size("cell", "300x300")
+	var ppu := float(_text("ppu", "43"))
+	var night := "night" in _args
+	var styles := _text("style", "").to_upper().split(",", false)
+	var sheet := Image.create(cell.x * times.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
+	_floor.visible = false
+	_wall.visible = false
+	for actor: int in who.size():
+		var arena := Arena.new(int(_text("seed", "108")) + actor, 4)
+		var stand := arena.spawns[0]
+		for spawn: Vector2 in arena.spawns:
+			if (spawn - Vector2(640, 420)).length() < (stand - Vector2(640, 420)).length():
+				stand = spawn
+		var scenery := Node3D.new()
+		_view.add_child(scenery)
+		for panel: Arena.Platform in arena.platforms:
+			_block(scenery, Rect2(panel.left(), panel.pos.y, panel.width, maxf(4.0, panel.depth)))
+		_rock(scenery, arena, Rect2(stand, Vector2.ZERO).grow_individual(cell.x, cell.y, cell.x, cell.y))
+		var body := Fighter.new(int(who[actor]), 0, stand, arena)
+		body.entry = 0.0
+		body.protection = 0.0
+		var zoom := ppu / 32.0
+		var middle := body.center() + Vector2(float(_text("shift", "40")), -30)
+		arena.view = Transform2D(0, Vector2(zoom, zoom), 0, Vector2(640, 392) - middle * zoom)
+		_aim_at(cell, ppu, Vector3(middle.x, -middle.y, 0) / 32.0)
+		# The stage hangs its platforms two units behind the fight, sized to match.
+		scenery.scale = Vector3.ONE * (1.0 + 2.0 / _camera.position.z)
+		scenery.position = _camera.position * (1.0 - scenery.scale.x)
+		var model := _enter(int(who[actor]), int(_text("power", "0")))
+		model.paint(&"screen", float(cell.y))
+		var gore := Gore.new()
+		_view.add_child(gore)
+		gore.reset(arena)
+		gore.dress(night)
+		if styles:
+			gore.forced = Gore.Wreck.Style.keys().find(styles[actor % styles.size()])
+		var angle := deg_to_rad(float(_text("shot-at", "0")))
+		body.velocity = Vector2(float(_text("speed", "0")), 0)
+		var ticks := -30
+		for column: int in times.size():
+			while ticks < roundi(times[column] * 60.0):
+				if ticks == 0:
+					body.hp = 0
+					body.impact = Vector2(cos(angle), -sin(angle))
+				model.scale = Vector3.ONE * Gore.Actors.SIZE
+				model.position = Vector3(body.pos.x, -body.pos.y, 0) / 32.0
+				model.pose(body, STEP)
+				gore.tick(STEP)
+				gore.line_up(_camera.position)
+				ticks += 1
+			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
+		model.free()
+		gore.free()
+		scenery.free()
+	var enlarged := int(_text("zoom", "1"))
+	if enlarged > 1:
+		sheet.resize(sheet.get_width() * enlarged, sheet.get_height() * enlarged, Image.INTERPOLATE_NEAREST)
+	return sheet
+
+
+# The ground around there, a box for each unbroken stretch of a row.
+func _rock(into: Node3D, arena: Arena, area: Rect2) -> void:
+	var ground := arena.ground
+	if not ground:
+		return
+	var low := Vector2i(((area.position - ground.origin) / ground.CELL).floor())
+	var high := Vector2i(((area.end - ground.origin) / ground.CELL).ceil())
+	for row: int in range(low.y, high.y):
+		var from := low.x
+		for column: int in range(low.x, high.x + 1):
+			if column < high.x and ground.value(column, row):
+				continue
+			if column > from:
+				_block(into, Rect2(ground.origin + Vector2(from, row) * ground.CELL, Vector2(column - from, 1) * ground.CELL))
+			from = column + 1
+
+
+func _block(into: Node3D, box: Rect2) -> void:
+	var block := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = Vector3(box.size.x, box.size.y, 60) / 32.0
+	block.mesh = shape
+	block.material_override = _floor.material_override
+	block.position = Vector3(box.get_center().x, -box.get_center().y, -30) / 32.0
+	into.add_child(block)
 
 
 func _size(key: String, otherwise: String) -> Vector2i:

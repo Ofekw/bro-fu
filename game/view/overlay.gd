@@ -9,6 +9,13 @@ const Type = preload("res://game/ui/type.gd")
 # else. A shot is drawn from the barrel and settles onto its real line in this many seconds.
 const SETTLE := 0.08
 
+
+# For when gore.gd does the bleeding: sparks and rubble still fly, but no blood.
+class Dry extends "res://game/debris.gd":
+	func burst(at: Vector2, _id: int, _direction: Vector2, _down: float = 1.0) -> void:
+		sparks(at, Ink.PAPER, 12, 360)
+
+
 var _dark := false
 # How far from its real place each new shot starts out, and each fighter's latest one.
 var _leads: Dictionary[Cast.Pulse, Vector2] = {}

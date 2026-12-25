@@ -10,6 +10,7 @@ const MARROW := [Color("ffffff"), Color("fff0d2"), Color("ffb0a0")]
 # The body, its dark line and its neon line.
 const LAYERS := 3
 
+
 class Ring:
 	var bone: int
 	var at: PackedVector3Array
@@ -37,6 +38,8 @@ var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
 var rest: Array[Transform3D] = []
 var _raw := false
+var _joint := 0
+var _wounds: Array[Array] = []
 var _at := PackedVector3Array()
 var _rides := PackedVector2Array()
 var _lit := PackedColorArray()
@@ -76,10 +79,11 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 		ride_a = bone
 		ride_b = bone
 		ride_c = bone
-	# 0 always shows, 1 only on a whole body and 2 only on one in pieces.
-	var spans := 2.0 if _raw else 0.0
+	# 0 always shows, 1 only while its joint holds and 2 only once that is cut. A joint goes by the
+	# number of the piece farther from the hips, which is always the higher one.
+	var spans := 2.0 + 64.0 * _joint if _raw else 0.0
 	if not _raw and (_piece(ride_a) != _piece(ride_b) or _piece(ride_b) != _piece(ride_c)):
-		spans = 1.0
+		spans = 1.0 + 64.0 * maxi(_piece(ride_a), maxi(_piece(ride_b), _piece(ride_c)))
 	if _raw or ink in loud:
 		spans += 8.0
 	elif ink in deep:
@@ -103,9 +107,12 @@ func _piece(rider: int) -> int:
 	return pieces[rider] if rider < pieces.size() else rider
 
 
-# The raw end of a limb, facing "out", with the bone sticking up in the middle.
-func wound(rider: int, at: Vector3, out: Vector3, wide: float) -> void:
+# The raw end of a limb, facing "out", with the bone sticking up in the middle. "joint" is the piece
+# that comes off there, when that isn't the one the end is on.
+func wound(rider: int, at: Vector3, out: Vector3, wide: float, joint := -1) -> void:
+	_joint = joint if joint >= 0 else _piece(rider)
 	var axis := out.normalized()
+	_wounds.append([rider, at, axis, wide, _joint])
 	var side := axis.cross(Vector3.BACK if absf(axis.z) < 0.8 else Vector3.RIGHT).normalized()
 	bone = rider
 	place = Transform3D(Basis(side, axis, side.cross(axis)), at)
@@ -346,7 +353,19 @@ func _corner(i: int) -> Vector4:
 	return Vector4(_at[i].x, _at[i].y, _at[i].z, _rides[i].x + (100.0 if int(_rides[i].y) % 4 == 2 else 0.0))
 
 
+# How much room each bone's part takes up, in that bone's space.
+func _boxes() -> Array[AABB]:
+	var boxes: Array[AABB] = []
+	for i: int in _at.size():
+		var ride := int(_rides[i].x)
+		while boxes.size() <= ride:
+			boxes.append(AABB())
+		boxes[ride] = boxes[ride].expand(_at[i]) if boxes[ride].size else AABB(_at[i], Vector3.ONE * 0.0001)
+	return boxes
+
+
 func build() -> ArrayMesh:
+	var boxes := _boxes()
 	var ways := _edge()
 	var count := _at.size()
 	for list: Variant in [_at, _rides, _lit, _middle, _shade]:
@@ -374,6 +393,8 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_CUSTOM0] = _middle
 	arrays[Mesh.ARRAY_CUSTOM1] = _shade
 	var mesh := ArrayMesh.new()
+	mesh.set_meta(&"boxes", boxes)
+	mesh.set_meta(&"wounds", _wounds)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 		Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)

@@ -2,12 +2,18 @@ extends SceneTree
 
 # All four fighters share one hitbox, so all four bodies have to sit on it equally well. Whatever a
 # body is doing, a shot at its hips or chest has to hit. Everything is measured at the size the
-# stage draws it.
+# stage draws it. And however a body goes, every piece of it has to come to rest on something, and
+# whatever spills out has to get out of the way again.
 
+const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
+const Fighter = preload("res://game/fighter.gd")
 const Actors = preload("res://game/view/actors.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
+const Scraps = preload("res://game/view/crew/scraps.gd")
+const Surfaces = preload("res://game/view/crew/surfaces.gd")
+const Wreck = preload("res://game/view/crew/wreck.gd")
 const Act = Model.Act
 
 const STEP := 1.0 / 60.0
@@ -32,6 +38,9 @@ func _initialize() -> void:
 	var sits := []
 	for who: int in NAMES.size():
 		sits.append(_sit(who, problems))
+		for style: Wreck.Style in Wreck.Style.values():
+			_rest(who, style, 108 + style, problems)
+		_litter(who, problems)
 	var low: Vector2 = sits[0]
 	var high: Vector2 = sits[0]
 	for sit: Vector2 in sits:
@@ -84,6 +93,81 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 	var sits := total / moments
 	print("%s sits %.2f to the side and %.2f above the middle. Farthest, of %.2f allowed: %s" % [NAMES[who], sits.x, sits.y, REACH, line])
 	return sits
+
+
+# Knocks somebody out on a real map and looks at the pieces eight seconds later.
+func _rest(who: int, style: Wreck.Style, map: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(map, 4)
+	var body := Fighter.new(who, 0, arena.spawns[who], arena)
+	body.entry = 0.0
+	var model: Node3D = Model.build(who, 0)
+	model.position = Vector3(body.pos.x, -body.pos.y, 0) / Model.UNIT
+	model.pose(body, STEP)
+	body.hp = 0
+	body.impact = Vector2.RIGHT
+	model.pose(body, STEP)
+	var surfaces := Surfaces.new(arena)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = map * 10 + who
+	var wreck := Wreck.new(Model.fallen.pop_back(), Actors.SIZE, surfaces, dice, style)
+	for tick: int in 480:
+		surfaces.update()
+		wreck.tick(STEP)
+	for piece: Wreck.Piece in wreck.pieces:
+		var trouble := ""
+		if not piece.at.is_finite():
+			trouble = "is nowhere"
+		elif piece.gone:
+			continue
+		elif not piece.flat:
+			trouble = "never comes to rest"
+		elif arena.ground and arena.ground.hits(Rect2(piece.at - Vector2.ONE * 0.4, Vector2.ONE * 0.8)):
+			trouble = "ends up inside the rock"
+		elif piece.trail:
+			for i: int in piece.trail.spots.size() - 1:
+				var link := piece.trail.spots[i].distance_to(piece.trail.spots[i + 1])
+				if not link < piece.trail.link * 3.0:
+					trouble = "comes unravelled"
+		if trouble:
+			problems.append("%s, %s on map %d: the piece from part %d %s at %v" % [NAMES[who], Wreck.Style.keys()[style], map, piece.part, trouble, piece.at])
+	wreck.free()
+	model.free()
+
+
+# Spills what somebody is full of on a real map and watches it until it has gone.
+func _litter(who: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108 + who, 4)
+	var surfaces := Surfaces.new(arena)
+	var swarm := MultiMesh.new()
+	swarm.transform_format = MultiMesh.TRANSFORM_3D
+	swarm.use_colors = true
+	swarm.use_custom_data = true
+	swarm.mesh = Scraps.mesh()
+	swarm.instance_count = Scraps.MOST
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 108 + who
+	var scraps := Scraps.new(swarm, dice)
+	var from := arena.spawns[who] - Vector2(0, 24)
+	scraps.burst(who, from, Vector2.RIGHT, 1.0, 1.0)
+	scraps.stare(from, 1.0)
+	var lost := ""
+	var landed := 0
+	for tick: int in 480:
+		surfaces.update()
+		scraps.tick(STEP, surfaces)
+		for one: Scraps.Scrap in scraps.all:
+			if not (one.at.is_finite() and one.turn.is_finite()):
+				lost = "are nowhere"
+			elif arena.ground and arena.ground.hits(Rect2(one.at - Vector2.ONE, Vector2.ONE * 2.0)):
+				lost = "end up inside the rock"
+			if one.lying and tick == 240:
+				landed += 1
+	if scraps.all:
+		lost = "never go away"
+	elif not landed:
+		lost = "never land"
+	if lost:
+		problems.append("%s: the scraps %s" % [NAMES[who], lost])
 
 
 func _flat(spot: Vector3) -> Vector2:

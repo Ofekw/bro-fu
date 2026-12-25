@@ -25,6 +25,35 @@ const EASE := {
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.22, Act.WIN: 0.20, Act.KO: 0.01,
 }
 
+
+# What is left of a fighter the moment it is knocked out, in the pose it was in. The gore takes it
+# from here.
+class Remains:
+	var id := 0
+	var player := 0
+	var figure: Physique
+	var mesh: ArrayMesh
+	var material: ShaderMaterial
+	var stance: Transform3D
+	var place: Vector3
+	var velocity: Vector2
+	var impact: Vector2
+	var down := 1.0
+	var grounded := false
+	# What did it, in the rules' words: a shot, a punch, a stomp, spikes or the closing walls.
+	var how := &"shot"
+	# What it was doing, for a body that carries on without its head.
+	var act := Act.IDLE
+	var dials: PackedFloat32Array
+	var hand := 1.0
+	var tip := 0.0
+	var lift := 0.0
+
+
+static var fallen: Array[Remains] = []
+# Somebody else's blood, by fighter id: the share of their facets that wears it. The gore sprays it
+# on, and it wears off.
+static var soaked := {}
 static var _meshes := {}
 
 # Set these from outside: the round's winner celebrates, and everyone floats while the world turns.
@@ -65,11 +94,30 @@ var _air_time := 0.0
 var _land_time := 1.0
 var _hurt_time := 1.0
 var _shot_time := 1.0
+var _soaked := 0.0
+var _frantic := false
 
 
 static func build(who: int, power: int) -> Node3D:
 	var model = new()
 	model._assemble(who, power)
+	return model
+
+
+# Somebody to move a body that fell: see stagger() and limb(). It has nothing of its own to draw.
+static func revive(left: Remains) -> Node3D:
+	var model = new()
+	model.player = left.player
+	model.figure = left.figure
+	model._inner = Node3D.new()
+	model.add_child(model._inner)
+	model._carry.resize(Physique.DIALS)
+	model._shown = left.dials
+	model._act = left.act
+	model._side = left.hand
+	model._down = left.down
+	model._tip = left.tip
+	model._frantic = true
 	return model
 
 
@@ -84,6 +132,7 @@ func _assemble(who: int, _power: int) -> void:
 	paint(&"spark", figure.spark)
 	paint(&"split", figure.split)
 	paint(&"soft", figure.soft)
+	paint(&"gore_ink", Vector3(figure.blood.r, figure.blood.g, figure.blood.b))
 	dress(false)
 	_inner = Node3D.new()
 	add_child(_inner)
@@ -152,8 +201,15 @@ func fire() -> void:
 func pose(body: Fighter, dt: float) -> void:
 	# Rock is climbed in small steps; "settle" is what smooths them out.
 	var center := body.center() + Vector2(0, body.settle)
+	if body.hp <= 0:
+		if _inner.visible and body == _body:
+			_fall(body)
+		_inner.visible = false
+		return
+	_inner.visible = true
 	if body != _body:
 		_body = body
+		soaked.erase(body.id)
 		_center = center
 		_was_ground = body.ground != null
 		_was_jump = body.air_jump
@@ -171,6 +227,11 @@ func pose(body: Fighter, dt: float) -> void:
 		# A seam or a door, not a step.
 		shift = body.velocity * dt / UNIT
 	_center = center
+	var wet := maxf(0.0, soaked.get(body.id, 0.0) - dt * 0.03)
+	if wet != _soaked:
+		_soaked = wet
+		soaked[body.id] = wet
+		paint(&"gore", wet)
 	_down = body.down
 	aim = body.aim
 	pace = body.velocity / UNIT
@@ -179,13 +240,41 @@ func pose(body: Fighter, dt: float) -> void:
 	_lift = -body.settle / UNIT
 	var act := _read(body, dt)
 	perform(act, dt, shift)
-	# The gore takes over from here.
-	_inner.visible = body.hp > 0
 	_was_ground = body.ground != null
 	_was_jump = body.air_jump
 	_was_cooldown = body.cooldown
 	_was_protection = body.protection
 	_was_fall = body.velocity.y * body.down
+
+
+# Hands the body over and starts a new one, ready for its return.
+func _fall(body: Fighter) -> void:
+	figure.wreck()
+	var left := Remains.new()
+	left.id = body.id
+	left.player = player
+	left.figure = figure
+	left.mesh = _meshes[player]
+	left.material = _material.duplicate()
+	left.stance = _inner.transform
+	left.place = position
+	left.velocity = body.velocity
+	left.impact = body.impact
+	left.down = body.down
+	left.grounded = body.ground != null
+	var how: Variant = body.get(&"ko_how")
+	if how:
+		left.how = how
+	left.act = _act
+	left.dials = _shown.duplicate()
+	left.hand = _side if _turn >= 0.5 else -_side
+	left.tip = _tip
+	left.lift = _lift
+	fallen.append(left)
+	if fallen.size() > 8:
+		fallen.remove_at(0)
+	figure = BODIES[player].new()
+	_body = null
 
 
 func _read(body: Fighter, dt: float) -> Act:
@@ -210,8 +299,6 @@ func _read(body: Fighter, dt: float) -> Act:
 		elif leapt and _hurt_time > 0.05:
 			_air = Act.KICK
 			_air_time = 0.0
-	if body.hp <= 0:
-		return Act.KO
 	if hanging:
 		return Act.HANG
 	if _hurt_time < 0.2:
@@ -275,7 +362,24 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	var stage := _stand()
 	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
 	figure.fuss(dt)
-	_upload()
+	if _parts:
+		_upload()
+
+
+# Moves a body with nobody in it. "shift" is how far it went, in units, y down. "wave" swings its
+# aim up and down, and stays short of a quarter turn so that it never turns round.
+func stagger(act: Act, dt: float, shift: Vector2, wave: float, down: float) -> void:
+	_down = down
+	_lift = 0.0
+	var way := Vector2(_side * cos(wave), sin(wave)).rotated(_tip)
+	aim = Vector2(way.x, -way.y)
+	pace = shift / dt
+	perform(act, dt, shift)
+
+
+# Where a bone is, in this node's space.
+func limb(bone: int) -> Transform3D:
+	return _inner.transform * figure.bones[bone]
 
 
 func _play(act: Act) -> void:
@@ -303,6 +407,8 @@ func _play(act: Act) -> void:
 		Act.HANG: figure.hang()
 		Act.WIN: figure.win()
 		Act.KO: figure.hurt()
+	if _frantic:
+		figure.flail()
 
 
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
