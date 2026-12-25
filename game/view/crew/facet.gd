@@ -7,6 +7,8 @@ extends RefCounted
 const FLESH := [Color("ff6a5a"), Color("ee1238"), Color("a00648")]
 const RIND := [Color("e81040"), Color("b0063c"), Color("5c0450")]
 const MARROW := [Color("ffffff"), Color("fff0d2"), Color("ffb0a0")]
+# The body, its dark line and its neon line.
+const LAYERS := 3
 
 class Ring:
 	var bone: int
@@ -24,8 +26,10 @@ var glow := 0.0
 var grain := 0.05
 # How far a part darkens on the far side of the body: 1 for a leg, 0 for one that must stay bright.
 var gloom := 1.0
-# The swatches that hold their own colour at play size, where the rest of the body turns into one.
+# At play size the body turns into one colour. These swatches hold their own instead, and these turn
+# into its shade.
 var loud := []
+var deep := []
 # Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
@@ -76,6 +80,8 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 		spans = 1.0
 	if _raw or ink in loud:
 		spans += 8.0
+	elif ink in deep:
+		spans += 32.0
 	var chance := _dice.randi_range(0, 255)
 	var tone := 1.0 + _dice.randf_range(-grain, grain)
 	var lit: Color = ink[0]
@@ -297,8 +303,8 @@ func boulder(size: Vector3, rough := 0.1) -> void:
 	hull(points, 0.0)
 
 
-# Everything again, inside out. The shader swells it by a pixel or two and stands it behind the
-# body, which leaves a dark line around the silhouette and none across it.
+# Everything twice more, inside out. The shader swells these by a pixel or two and stands them
+# behind the body, which leaves a dark line around the silhouette and a neon one around that.
 func _edge() -> PackedVector3Array:
 	var count := _at.size()
 	var outward := {}
@@ -317,7 +323,7 @@ func _edge() -> PackedVector3Array:
 			sum[1] += (spots[j] - middle).normalized() * angle
 			sum[2] += angle
 	var ways := PackedVector3Array()
-	ways.resize(count * 2)
+	ways.resize(count * LAYERS)
 	for i: int in count:
 		var sum: Array = outward[_corner(i)]
 		var normal: Vector3 = sum[0] / maxf(sum[2], 0.0001)
@@ -327,7 +333,8 @@ func _edge() -> PackedVector3Array:
 		if ride < rest.size():
 			way = rest[ride].basis.inverse() * way
 		ways[i] = way.normalized() if way.length_squared() > 0.000001 else Vector3.UP
-		ways[count + i] = ways[i]
+		for layer: int in range(1, LAYERS):
+			ways[count * layer + i] = ways[i]
 	return ways
 
 
@@ -338,12 +345,11 @@ func _corner(i: int) -> Vector4:
 func build() -> ArrayMesh:
 	var ways := _edge()
 	var count := _at.size()
-	_at.append_array(_at.duplicate())
-	_rides.append_array(_rides.duplicate())
-	_lit.append_array(_lit.duplicate())
-	_middle.append_array(_middle.duplicate())
-	_shade.append_array(_shade.duplicate())
-	for i: int in range(count, count * 2, 3):
+	for list: Variant in [_at, _rides, _lit, _middle, _shade]:
+		var once: Variant = list.duplicate()
+		for layer: int in range(1, LAYERS):
+			list.append_array(once)
+	for i: int in range(count, count * LAYERS, 3):
 		var spot := _at[i + 1]
 		var ride := _rides[i + 1]
 		var way := ways[i + 1]
@@ -354,7 +360,7 @@ func build() -> ArrayMesh:
 		_rides[i + 2] = ride
 		ways[i + 2] = way
 		for j: int in 3:
-			_rides[i + j].y += 4.0
+			_rides[i + j].y += 4.0 if i < count * 2 else 20.0
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _at

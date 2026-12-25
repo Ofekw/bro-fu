@@ -37,8 +37,11 @@ var _swinging := 0.0
 
 func _init() -> void:
 	super()
-	flag = Color("4dfa9c")
-	flag_far = Color("0fa58c")
+	by_day = [Color("53ffa8"), Color("2fc47c"), Color("10b297"), Color("9effcc")]
+	by_night = by_day
+	lines = [Vector2(1.0, 0.0), Vector2(1.0, 0.0)]
+	split = 0.5
+	soft = 0.5
 	glow_ink = Color("9dffcf")
 	hip = 0.058
 	thigh = 0.355
@@ -77,7 +80,7 @@ func _init() -> void:
 
 func build_mesh() -> ArrayMesh:
 	var kit := mould(11)
-	kit.loud = [LIME, SILK, UNDER, WHITE, SUN, GLOVE]
+	kit.loud = [LIME, SILK, UNDER, GLOVE]
 	for leg: int in 2:
 		_leg(kit, THIGH + leg * 4, 1.0 - 2.0 * leg)
 	kit.paint(LEAF)

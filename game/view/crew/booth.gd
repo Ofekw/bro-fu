@@ -5,11 +5,12 @@ extends SceneTree
 #     --script game/view/crew/booth.gd -- --shot=grid --acts=idle,run --out=C:\somewhere\grid.png
 # --shot   grid: one row per act, one column per fighter. strip: one row per act and fighter, one
 #          column per moment. lineup: everyone side by side in one frame. sizes: play size, one row
-#          per backdrop (--skies) and one block of acts per scale (--ppus), enlarged by --zoom.
+#          per backdrop (--skies, the last --dark of them at night) and one block of acts per scale
+#          (--ppus), enlarged by --zoom.
 #          aims: one row per act and fighter, one column per angle in --aims.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
-# --cell WxH, --ppu pixels to a unit, --sky, --ground, --flat for solid silhouettes, --side -1
+# --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Model := preload("res://game/view/crew/fighter_model.gd")
@@ -112,12 +113,17 @@ func _snap() -> Image:
 func _enter(who: int, power := 0) -> Node3D:
 	var model: Node3D = Model.build(who, power)
 	_view.add_child(model)
+	_dress(model, "night" in _args)
+	return model
+
+
+func _dress(model: Node3D, night: bool) -> void:
+	model.dress(night)
 	if "flat" in _args:
 		model.paint(&"cutout", Vector4(0.02, 0.17, 0.85, 1.0))
 	for pair: String in _text("tune", "").split(";", false):
 		var value := pair.get_slice(":", 1).split_floats(",")
 		model.paint(StringName(pair.get_slice(":", 0)), Vector3(value[0], value[1], value[2]) if value.size() == 3 else value[0])
-	return model
 
 
 # Runs a model through an act: a moment at rest first, so the way in shows as well.
@@ -220,7 +226,8 @@ func _aims() -> Image:
 func _sizes() -> Image:
 	var acts := _text("acts", "idle,run,leap").split(",")
 	var who := _numbers("who", "0,1,2,3")
-	var skies := _text("skies", "2fe0dc,ff7a4a,ff4f9a,2413b8,1a0a5c").split(",")
+	var skies := _text("skies", "45e0e7,ef869f,fbdb9d,a822a9,4b0daf").split(",")
+	var days := skies.size() - int(_text("dark", "2"))
 	var scales := _numbers("ppus", "38,52,66")
 	var cell := _size("cell", "120x110")
 	var across := acts.size() * scales.size()
@@ -235,6 +242,7 @@ func _sizes() -> Image:
 				_floor.visible = false
 				for row: int in skies.size():
 					_sky.background_color = Color(skies[row])
+					_dress(model, row >= days)
 					var at := Vector2i(cell.x * (block * acts.size() + line), cell.y * (actor * skies.size() + row))
 					sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
 		model.free()

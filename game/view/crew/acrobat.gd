@@ -14,6 +14,8 @@ const TEAL := [Color("1c90ec"), Color("1270d0"), Color("0a32a4")]
 const COBALT := [Color("1ea0ea"), Color("1060cc"), Color("0a2c98")]
 const NAVY := [Color("2f74ff"), Color("1c46c4"), Color("0c1a80")]
 const RIM := [Color("1c36b8"), Color("12248e"), Color("080f5c")]
+# The dark backs of the crest.
+const SPINE := [Color("1c38b8"), Color("12248e"), Color("080f5c")]
 const WRAP := [Color("fffaea"), Color("ffe6bc"), Color("e08a8a")]
 const LINEN := [Color("ffe9c6"), Color("ffcc94"), Color("d4788e")]
 const LENS := [Color("6cf6ff"), Color("6cf6ff"), Color("22c4ff")]
@@ -63,8 +65,11 @@ var _props := 0.0
 func _init() -> void:
 	super()
 	glow_ink = Color("ffe45a")
-	flag = Color("ffcc18")
-	flag_far = Color("d8420e")
+	by_day = [Color("ffdc1a"), Color("f8b410"), Color("ee7416"), Color("fff28c")]
+	by_night = by_day
+	lines = [Vector2(1.0, 0.0), Vector2(1.0, 0.0)]
+	split = 0.5
+	soft = 0.5
 	hip = 0.052
 	thigh = 0.355
 	shin = 0.375
@@ -104,7 +109,9 @@ func pieces() -> PackedInt32Array:
 
 func build_mesh() -> ArrayMesh:
 	var kit := mould(7)
-	kit.loud = [TEAL, COBALT, RIM, UNDER, WRAP, LINEN, LENS, GLINT]
+	# Small, he is gold from crest to toe, and only the goggles are blue.
+	kit.loud = [RIM, LENS, GLINT]
+	kit.deep = [SPINE]
 	for leg: int in 2:
 		_leg(kit, THIGH + leg * 4, 1.0 - 2.0 * leg)
 	kit.paint(NAVY)
@@ -131,9 +138,9 @@ func build_mesh() -> ArrayMesh:
 	_head(kit)
 	kit.gloom = 0.0
 	_blade(kit, 0, [0.084, 0.050, 0.022], GOLD, EMBER)
-	_blade(kit, 1, [0.060, 0.044, 0.020], TEAL, RIM)
-	_blade(kit, 2, [0.056, 0.040, 0.019], COBALT, RIM)
-	_blade(kit, 3, [0.048, 0.034, 0.016], TEAL, RIM)
+	_blade(kit, 1, [0.060, 0.044, 0.020], TEAL, SPINE)
+	_blade(kit, 2, [0.056, 0.040, 0.019], COBALT, SPINE)
+	_blade(kit, 3, [0.048, 0.034, 0.016], TEAL, SPINE)
 	kit.gloom = 1.0
 	kit.paint(COBALT)
 	for i: int in 2:
@@ -312,31 +319,12 @@ static func _bandage(kit: Facet, bone: int, list: Array, turn: float) -> void:
 # --- Motion --------------------------------------------------------------------------------------
 
 
-# A direction in the picture, as seen from inside a body that is tumbling and twirling.
-func inside(way: Vector3) -> Vector3:
-	return Basis(Vector3.UP, dials[TWIRL]) * Basis(Vector3.BACK, dials[SPIN]) * way
-
-
-func level(reach: float, out := 0.1) -> void:
-	var rest := 1.0 - clampf(reach, 0, 1)
-	var upper := aim.rotated(-lerpf(0.10, fold, rest))
-	var lower := aim.rotated(guard * rest * maxf(0.0, aim.x))
-	var high := inside(Vector3(upper.x, upper.y, out * trigger).normalized())
-	gun(high * arm + inside(Vector3(lower.x, lower.y, 0)) * fore, high)
-
-
 # Carries hips and feet up the picture, whichever way the body is turned.
 func lift(by: float) -> void:
 	var way := inside(Vector3(0, by, 0))
 	for dial: int in [HIP_X, NEAR_X, FAR_X]:
 		dials[dial] += way.x
 		dials[dial + 1] += way.y
-
-
-# The free arm, given in the picture whatever the body is doing.
-func fling(angle: float, bent: float, out := 0.0) -> void:
-	var held := swing(angle, bent, out)
-	off(inside(held[0]), inside(held[1]))
 
 
 func idle() -> void:

@@ -142,10 +142,16 @@ var breeze := Vector2(2.6, 1.2)
 var trails: Array[Trail] = []
 # Inks for the hands, the shimmer and the pieces, brightest first.
 var glow_ink := Color.WHITE
-# The one colour that says whose fighter this is, which takes over at play size, and a deeper one
-# for the far leg.
-var flag := Color.WHITE
-var flag_far := Color("8a8ab8")
+# The colours that say whose fighter this is, which take over at play size: the lit side, the shaded
+# side, the far leg, and the neon line they get at night.
+var by_day: Array[Color] = [Color("2f9bff"), Color("1440c8"), Color("0c2498"), Color("b8ecff")]
+var by_night: Array[Color] = [Color("3fa6ff"), Color("1c5cf0"), Color("1440c8"), Color("b8ecff")]
+# The lines round a small body, by day and by night: how thick the dark one is, where 1 is 1.5 pixels
+# on a 720-high screen, and how many pixels of neon go round that.
+var lines: Array[Vector2] = [Vector2(1.5, 0.0), Vector2(0.7, 1.8)]
+# How much light a small facet needs to count as lit, and how gradually it gets there.
+var split := 0.4
+var soft := 0.07
 # What the brightest facets catch, how much of it, and how bright they have to be.
 var glint := Vector4(1.0, 0.99, 0.88, 0.35)
 var spark := 0.84
@@ -256,15 +262,25 @@ func grab(bone: int, at: Vector3, pole := Vector3(-1, 0.1, 0)) -> void:
 	off(Vector3.ZERO, pole)
 
 
-# Elbow by the ribs, forearm down the line of fire. A reach of 1 locks the arm out.
+# A direction in the picture, as seen from inside a body that is tumbling and twirling.
+func inside(way: Vector3) -> Vector3:
+	return Basis(Vector3.UP, dials[TWIRL]) * Basis(Vector3.BACK, dials[SPIN]) * way
+
+
+# The free arm, given in the picture however the body is turned.
+func fling(angle: float, bent: float, out := 0.0) -> void:
+	var held := swing(angle, bent, out)
+	off(inside(held[0]), inside(held[1]))
+
+
+# Elbow by the ribs, forearm down the line of fire. A reach of 1 locks the arm out. A tumbling body
+# turns under the arm, so set SPIN and TWIRL first and the arm turns back to stay on target.
 func level(reach: float, out := 0.1) -> void:
-	# A tumbling body turns under the arm, so the arm turns back to stay on target.
-	var line := aim.rotated(dials[SPIN])
 	var rest := 1.0 - clampf(reach, 0, 1)
-	var angle := line.angle() - lerpf(0.10, fold, rest)
-	var upper := Vector3(cos(angle), sin(angle), out * trigger).normalized()
-	var lower := line.rotated(guard * rest * maxf(0.0, aim.x))
-	gun(upper * arm + Vector3(lower.x, lower.y, 0) * fore, upper)
+	var upper := aim.rotated(-lerpf(0.10, fold, rest))
+	var lower := aim.rotated(guard * rest * maxf(0.0, aim.x))
+	var high := inside(Vector3(upper.x, upper.y, out * trigger).normalized())
+	gun(high * arm + inside(Vector3(lower.x, lower.y, 0)) * fore, high)
 
 
 # Chest, head and firing arm follow the aim whatever the legs are doing. "open" turns the chest

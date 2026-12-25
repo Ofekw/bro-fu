@@ -80,10 +80,11 @@ func _assemble(who: int, _power: int) -> void:
 		_meshes[player] = figure.build_mesh()
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
-	paint(&"flag", Vector3(figure.flag.r, figure.flag.g, figure.flag.b))
-	paint(&"flag_far", Vector3(figure.flag_far.r, figure.flag_far.g, figure.flag_far.b))
 	paint(&"glint", figure.glint)
 	paint(&"spark", figure.spark)
+	paint(&"split", figure.split)
+	paint(&"soft", figure.soft)
+	dress(false)
 	_inner = Node3D.new()
 	add_child(_inner)
 	_parts.append(_part(_meshes[player]))
@@ -128,6 +129,19 @@ func muzzle() -> Vector3:
 
 func paint(parameter: StringName, value: Variant) -> void:
 	_material.set_shader_parameter(parameter, value)
+
+
+# The colours and lines each fighter needs to stand out at this hour.
+func dress(night: bool) -> void:
+	var inks: Array[Color] = figure.by_night if night else figure.by_day
+	var slots: Array[StringName] = [&"flag", &"flag_low", &"flag_far", &"halo_ink"]
+	for i: int in slots.size():
+		paint(slots[i], Vector3(inks[i].r, inks[i].g, inks[i].b))
+	var line: Vector2 = figure.lines[1 if night else 0]
+	paint(&"fine", line.x)
+	paint(&"halo", line.y)
+	paint(&"rim", 0.75 if night else 0.35)
+	paint(&"rim_ink", Vector3(1.0, 0.42, 0.95) if night else Vector3(0.75, 0.95, 1.0))
 
 
 # Kicks the firing arm. pose() does this itself when a shot leaves.

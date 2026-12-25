@@ -25,11 +25,18 @@ uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
 uniform vec3 edge_ink = vec3(0.02, 0.02, 0.30);
 uniform float edge = 1.5;
 uniform float behind = 0.55;
+// A neon line outside the dark one, only while small. 0 wide is none.
+uniform vec3 halo_ink = vec3(1.0);
+uniform float halo = 0.0;
 // Small fighters are drawn bolder, the way small type is: a little fatter, and in the player's own
 // colour but for the parts marked loud. The far leg takes a deeper one, so crossed legs stay two
 // legs. It starts below `large` pixels to a unit and is complete at `small`.
 uniform vec3 flag = vec3(1.0);
+uniform vec3 flag_low = vec3(0.7);
 uniform vec3 flag_far = vec3(0.5);
+// How much light a small facet needs before it counts as lit, and how gradually it gets there.
+uniform float split = 0.4;
+uniform float soft = 0.07;
 uniform float bold = 1.0;
 uniform float swell = 1.2;
 uniform float fine = 1.0;
@@ -48,7 +55,9 @@ varying float chance;
 varying float gloom;
 varying float other;
 varying flat float edging;
+varying flat float outer;
 varying flat float loud;
+varying flat float dim;
 varying flat float tiny;
 
 void vertex() {
@@ -63,29 +72,35 @@ void vertex() {
 	depth = VERTEX.z;
 	chance = CUSTOM1.a;
 	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away.
-	// Add 4 for the edge, and 8 for a part that keeps its own colour however small it is.
-	loud = step(7.5, UV.y);
-	edging = step(3.5, UV.y - 8.0 * loud);
-	float kind = UV.y - 8.0 * loud - 4.0 * edging;
+	// Add 4 for the dark line, 8 for a part that keeps its own colour however small it is, 16 for the
+	// neon line and 32 for a part that takes the shaded colour when small.
+	dim = step(31.5, UV.y);
+	float kind = UV.y - 32.0 * dim;
+	outer = step(15.5, kind);
+	kind -= 16.0 * outer;
+	loud = step(7.5, kind);
+	kind -= 8.0 * loud;
+	edging = step(3.5, kind);
+	kind -= 4.0 * edging;
 	bool folded = apart > 0.0 ? abs(kind - 1.0) < 0.1 : kind > 1.5;
-	if (folded) {
-		VERTEX = vec3(0.0);
-	}
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
 	float tall = length(MODELVIEW_MATRIX[1].xyz);
 	vec4 feet = PROJECTION_MATRIX * vec4(0.0, 0.0, MODELVIEW_MATRIX[3].z, 1.0);
 	tiny = 1.0 - smoothstep(small, large, tall * abs(PROJECTION_MATRIX[1][1]) / feet.w * screen * 0.5);
-	if (!folded) {
+	folded = folded || outer * (1.0 - step(0.01, halo * tiny)) > 0.5;
+	if (folded) {
+		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
+	} else {
 		vec3 way = vec3(dot(bones[row].xyz, NORMAL), dot(bones[row + 1].xyz, NORMAL), dot(bones[row + 2].xyz, NORMAL));
 		way = normalize((MODELVIEW_MATRIX * vec4(way, 0.0)).xyz);
 		vec2 aside = (PROJECTION_MATRIX * vec4(way.xy, 0.0, 0.0)).xy * VIEWPORT_SIZE;
 		aside /= max(length(aside), 0.0001);
-		float push = tiny * swell * length(way.xy) + edging * edge * mix(1.0, fine, tiny);
+		float push = tiny * (swell * length(way.xy) + outer * halo) + edging * edge * mix(1.0, fine, tiny);
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
 	}
 	if (edging > 0.5 && !folded) {
-		float deep = mix(MODELVIEW_MATRIX[3].z - behind * tall, seen.z - part * tall, tiny);
+		float deep = mix(MODELVIEW_MATRIX[3].z - behind * tall, seen.z - part * tall, tiny * (1.0 - outer));
 		vec4 back = PROJECTION_MATRIX * vec4(0.0, 0.0, deep, 1.0);
 		POSITION.z = back.z / back.w * POSITION.w;
 	}
@@ -100,14 +115,16 @@ void fragment() {
 	float day = smoothstep(dusk, noon, light);
 	day *= mix(1.0, mix(recede, 1.0, smoothstep(-0.16, -0.02, depth)), gloom);
 	vec3 tone = mix(mix(shade, middle, clamp(day * 2.0, 0.0, 1.0)), COLOR.rgb, clamp(day * 2.0 - 1.0, 0.0, 1.0));
-	vec3 own = mix(mix(flag, flag_far, other), COLOR.rgb, loud);
-	tone = mix(tone, own * (0.78 + 0.30 * day), bold * tiny);
+	float lit = smoothstep(split - soft, split + soft, day) * (1.0 - dim);
+	vec3 own = mix(mix(flag_low, flag, lit), flag_far * (0.8 + 0.2 * lit), other);
+	own = mix(own, COLOR.rgb * (0.78 + 0.30 * day), loud);
+	tone = mix(tone, own, bold * tiny);
 	tone = mix(tone, glint.rgb, smoothstep(spark, 1.0, light) * glint.a * day * mix(1.0, 0.5, tiny));
 	tone += rim_ink * rim * pow(1.0 - facing, 3.0);
 	tone = mix(tone, COLOR.rgb, COLOR.a);
 	tone = mix(tone, gore_ink * (0.55 + 0.6 * day), step(chance + 0.002, gore));
 	tone = mix(tone, wash.rgb, wash.a);
-	tone = mix(tone, edge_ink, edging);
+	tone = mix(tone, mix(edge_ink, halo_ink, outer), edging);
 	tone = mix(tone, cutout.rgb, cutout.a);
 	tone = clamp(tone, 0.0, 1.0);
 	// Mixed in screen colour, which is what the Compatibility renderer writes.

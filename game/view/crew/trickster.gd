@@ -38,8 +38,8 @@ var _whipping := 0.0
 
 func _init() -> void:
 	super()
-	flag = Color("ff2c62")
-	flag_far = Color("b80f9e")
+	by_day = [Color("fa1c50"), Color("c0043c"), Color("9c0444"), Color("ffccd6")]
+	by_night = [Color("ff2c62"), Color("cc0a44"), Color("a00846"), Color("ffccd6")]
 	glow_ink = Color("ff9ab8")
 	glint = Vector4(1.0, 0.67, 0.29, 0.85)
 	spark = 0.70
@@ -86,7 +86,8 @@ func _init() -> void:
 
 func build_mesh() -> ArrayMesh:
 	var kit := mould(23)
-	kit.loud = [LAPEL, TRIM, HORN, GOLD, EYES, FACE_INK, PLUM, LINING]
+	kit.loud = [LAPEL, TRIM, HORN, GOLD, EYES, FACE_INK]
+	kit.deep = [PLUM, LINING]
 	for leg: int in 2:
 		_leg(kit, THIGH + leg * 4, 1.0 - 2.0 * leg)
 	_coat(kit)
@@ -346,17 +347,18 @@ func fall() -> void:
 
 
 func flip() -> void:
-	# A helicopter: legs flung out for rotor blades, and the coat a disc above them.
+	# A pirouette on nothing: one whirl under a face that never leaves you, the coat a disc at the hips.
 	var t := clampf(since / 0.34, 0, 1)
-	var open := smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.72, 1.0, t))
-	hips(0.0, 0.584, 0.0)
-	near_foot(lerpf(-0.12, -0.66, open), lerpf(0.06, 0.36, open), 0.050, lerpf(1.3, 1.75, open))
-	far_foot(lerpf(0.20, 0.68, open), lerpf(0.20, 0.44, open), -0.050, lerpf(1.1, -0.30, open))
-	sight(0.0, 0.40, 0.5, 0.3)
-	swing_off(lerpf(-1.4, -1.80, open), 0.2, 0.3)
+	var open := smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.78, 1.0, t))
 	dials[TWIRL] = TAU * smoothstep(0.0, 1.0, t)
-	dials[FLARE] = open
-	dials[SPIN] = 0.20 * open
+	dials[SPLAY] = 0.9 * open
+	dials[FLARE] = 0.8 * open
+	hips(0.0, 0.600, 0.0, 0.35 * (1.0 - open))
+	near_foot(lerpf(-0.12, -0.02, open), lerpf(0.04, -0.11, open), 0.030, 1.45)
+	far_foot(lerpf(0.22, 0.12, open), lerpf(0.24, 0.31, open), -0.030, 1.30)
+	sight(0.0, 0.55, 0.6, 0.0, 0.0)
+	head(-aim.angle() * 0.62 + 0.04, wrapf(0.40 - dials[TWIRL], -PI, PI))
+	fling(lerpf(-1.75, -2.15, open), -0.35, 0.25)
 
 
 func cling() -> void:
