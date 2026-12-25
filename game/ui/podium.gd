@@ -167,7 +167,7 @@ func tick(dt: float, still: bool) -> void:
 		var goal := side.goal()
 		var high := _height(goal)
 		if not still and side.high < goal - 0.001 and high >= goal - 0.001:
-			canyon.crumble(Vector3(_across(side.x), 0, 0.3), _wide(side) * 0.5, 5)
+			canyon.crumble(Vector3(_across(side.x), 0, 0.3), _wide(side) * 0.5, 5, true)
 		side.high = high
 		var column := _columns[4 + side.team if side.team >= 0 else side.ids[0]]
 		column.visible = true

@@ -113,6 +113,8 @@ func _ready() -> void:
 		_sound.debris = field.debris
 		if stage and stage.gore:
 			stage.gore.slapped.connect(_sound.slap)
+		if hud is Ui:
+			(hud as Ui).crumbled.connect(_sound.stone)
 		add_child(_sound)
 		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id % 2 if controls.lineup().size() == 4 else id))
 		_rumble = Rumble.new(controls)

@@ -5,6 +5,9 @@ extends Node3D
 ## x = 0 is the middle of the screen, y = 0 the top of the ledge and z = 0 the line that letters
 ## and fighters stand on, where a unit covers 32 pixels of the 1280 x 720 screen.
 
+# Something this many units wide broke through the ledge or landed on it, at a point on the screen.
+signal crumbled(at: Vector2, wide: float)
+
 const Carve = preload("res://game/ui/carve.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
@@ -131,8 +134,11 @@ func toss(at: Vector3, pace: Vector3, largest: float, smallest: float) -> void:
 	stone.size = lerpf(largest, smallest, sqrt(random.randf()))
 
 
-# Chips jump out of the ledge along a line, where something breaks through it.
-func crumble(at: Vector3, spread: float, many: int) -> void:
+# Chips jump out of the ledge along a line, where something breaks through it. "mute" is for what goes on and on,
+# or has a sound of its own.
+func crumble(at: Vector3, spread: float, many: int, mute := false) -> void:
+	if not mute:
+		crumbled.emit(ORIGIN + Vector2(at.x, -at.y) * Stage.UNIT, spread)
 	for i: int in many:
 		toss(at + Vector3(random.randf_range(-spread, spread), 0.1, random.randf_range(-0.4, 0.6)),
 			Vector3(random.randf_range(-2.5, 2.5), random.randf_range(3.0, 8.0), random.randf_range(0.0, 2.5)), 0.4, 0.12)

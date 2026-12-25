@@ -12,6 +12,9 @@ const Pen = preload("res://game/ui/pen.gd")
 const Results = preload("res://game/ui/pages/results.gd")
 const Stage = preload("res://game/view/stage.gd")
 
+# Something this many units wide broke through the ledge behind the menus or landed on it, at a point on the screen.
+signal crumbled(at: Vector2, wide: float)
+
 # The pages that stand in the canyon, and what the lobby shows for each.
 const VIEWS := {
 	Page.TITLE: Lobby.View.TITLE, Page.MODE: Lobby.View.MODES, Page.FIGHTERS: Lobby.View.FIGHTERS,
@@ -37,6 +40,7 @@ func _init() -> void:
 	# The pause page covers the score.
 	_match.show_behind_parent = true
 	add_child(_match)
+	_lobby.canyon.crumbled.connect(crumbled.emit)
 	_count_pads()
 	Input.joy_connection_changed.connect(_count_pads.unbind(2))
 

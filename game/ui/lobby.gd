@@ -221,7 +221,7 @@ func _act_world(kind: int, spot: Vector3, tall: float, ceiling: float, side: flo
 			var landed := 0.3 + 0.34
 			var beat := fposmod(_since, 1.2)
 			if beat >= landed and beat - dt < landed:
-				canyon.crumble(Vector3(spot.x, 0, 0.4), 2.2, 6)
+				canyon.crumble(Vector3(spot.x, 0, 0.4), 2.2, 6, true)
 		Rules.World.FLIP:
 			# It stands, falls up on to its head, stands there and comes back.
 			var beat := fposmod(_since, 3.0)

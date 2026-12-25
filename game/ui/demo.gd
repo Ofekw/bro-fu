@@ -291,7 +291,7 @@ func _stomp(on: bool, dt: float) -> void:
 	elif beat >= 0.92 and beat < 1.15:
 		act = Act.LAND
 	if on and _passes(0.92, beat, dt):
-		canyon.crumble(Vector3(HOME.x, 0, 0.4), 2.0, 8)
+		canyon.crumble(Vector3(HOME.x, 0, 0.4), 2.0, 8, true)
 	_ask(HOME + Vector3(0, UP * up, 0), SMALL, act)
 
 
