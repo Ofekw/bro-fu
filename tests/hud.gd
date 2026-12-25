@@ -473,8 +473,8 @@ func _prize_and_skull() -> void:
 		_fail("A shot passing the skull mustn't dim it")
 
 
-# In 3D, someone who's out has no marker until their pieces have flown apart. Then a small stone on the skull, or on
-# the marker of the head that hops on, says who did it. Spikes and walls leave none, because nobody did that.
+# In 3D, someone who's out has no marker until their pieces have flown apart. Then a stone that points at their skull
+# says who did it, also over a head that hops on. Spikes and walls leave none, because nobody did that.
 func _who_did_it() -> void:
 	_open_air()
 	var bout := game.series
@@ -509,9 +509,9 @@ func _who_did_it() -> void:
 		var mark := marks._marks[target]
 		var told := _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
 		if told < 25:
-			_fail("P1's color should be on the %s of P%d (%d pixels)" % ["marker" if target == 1 else "skull", target + 1, told])
+			_fail("P1's color should be beside the skull of P%d (%d pixels)" % [target + 1, told])
 	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
-	if marks._marks[2]._tells():
+	if marks._marks[2].tells():
 		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
 
 
@@ -742,7 +742,8 @@ func _shots_in(image: Image, mark: Main.Ui.MatchHud.Marks.Mark) -> int:
 
 
 # In 3D, a head that a teammate can still catch keeps its owner's marker and their place on the score. A
-# ring round that teammate fills with the leap. The skull waits until the head is gone, or nobody is left for it.
+# ring round that teammate fills with the leap. The skull shows who did it and goes, then it's back once the head
+# is gone, or nobody is left for it.
 func _loose_head(alone: bool) -> void:
 	_fresh_3d()
 	game.rules.mode = Series.Mode.LAST
@@ -767,7 +768,7 @@ func _loose_head(alone: bool) -> void:
 		bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[0], body.center(), Vector2.RIGHT))
 		_ticks(1)
 	knock_out.call(out)
-	_ticks(40)
+	_ticks(80)
 	if out.hp or not out.head:
 		_fail("P2's head should come off when P1 knocks them out")
 		return
@@ -1403,7 +1404,6 @@ func _seated(expected: Array, after: String) -> void:
 		_fail("After %s the seats must hold %s, not %s" % [after, expected, found])
 
 
-# A computer player someone adds comes on top of those who stand there to make up the number, but not of one
 # At a full table the sign says to take over, and a newcomer gets the computer player it stands at. It never
 # stands at a person, who just gets greeted by a click.
 func _take_over() -> void:
@@ -1432,6 +1432,7 @@ func _take_over() -> void:
 		_fail("A new gamepad must take over from the computer player the sign is at, seat %d" % next)
 
 
+# A computer player someone adds comes on top of those who stand there to make up the number, but not of one
 # who hasn't come out yet.
 func _company() -> void:
 	for wait: int in [0, 100]:

@@ -124,7 +124,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **The three objective modes** last three timed maps (30 seconds each by default). Most points in total wins, tied leaders draw. Hits resolve before points, even at the bell. KOs interrupt the other side but never score. Hot Rock and Gold Rush bank a point per half second; unfinished fractions stay with the side until the map ends.
 
-**Knockouts:** A skull replaces your portrait, not your number. **BY P2** means P2 landed the hit, even if they were already out. A warning triangle means the grid or spikes got you.
+**Knockouts:** Once the pieces have flown apart, a skull in your color shows where you went down. The stone that points at it belongs to whoever did that. If nobody did, as with spikes, the skull hangs there alone.
 
 **Returns:** A gold loop, seconds and shrinking bar appear only if you can return before the map ends. Respawn Time sets the delay in all timed modes. Slayer's Off setting shows as **2 Sec Auto** in objective modes. Last Man Standing has no timed returns. You come back with starting gear, away from other players and the active goal. A ring in your color protects the first 0.7 seconds. It runs out like a clock, and ends as soon as you shoot. Shots pass through you unless you dash to block them. You can't score an objective or contest the hot rock inside that ring. On return, your discs and any orbs still linked to you dissolve. Shots already flying free can still score KOs, but won't give your next life a bonus.
 

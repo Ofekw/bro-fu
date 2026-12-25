@@ -48,16 +48,17 @@ const HIDDEN := 0.75
 const GHOST := 0.55
 # How solid all of a marker stays over any of the warnings above.
 const FAINT := 0.4
-# Around a blow, nothing pinned to the fight is more solid than this, so the screen belongs to the fist, the boots
-# or the shot, whoever they hit and the blood. It starts this long before a fist or boots can hit, and with boots
-# this far below the middle of whoever dives. After a knockout, or a shield that broke, it lasts this long
-# and reaches this far, in world pixels.
-const HUSHED := 0.15
+# Around a blow, nothing pinned to the fight shows, so the screen belongs to the fist, the boots or the shot,
+# whoever they hit and the blood. It starts this long before a fist or boots can hit, and with boots this far
+# below the middle of whoever dives. After a knockout, or a shield that broke, it lasts this long and reaches
+# this far, in world pixels.
 const EARLY := 0.07
 const DROP := 80.0
-const HUSH := 0.4
-const HUSH_SHIELD := 0.25
+const HUSH := 0.35
+const HUSH_SHIELD := 0.2
 const EARSHOT := 90.0
+# A marker comes and goes within this time. Any slower, and what's left of it looks like dirt.
+const BLINK := 0.06
 # Whoever is out goes without a marker until their pieces have flown apart.
 const APART := 10.0 / 60.0
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
@@ -124,9 +125,10 @@ class Mark extends Marker:
 	var room := 0.0
 	var pose := Spread.Row.new()
 	var landing := Spread.Row.new()
-	# How solid all of it is, and how long it still stays away.
+	# How solid all of it is, how long it still stays away, and how much of its size is to come once it's back.
 	var whole := 1.0
 	var late := 0.0
+	var fresh := 0.0
 
 	func _init(player: int) -> void:
 		super(player)
@@ -320,6 +322,7 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.feet = middle + Vector2(0, 16 * mark.down)
 	mark.tall = minf(mark.tall, HEAD)
 	mark.holds = Marker.Holds.SKULL
+	mark.hops = false
 	mark.gone = 0.0
 	mark.power = ""
 	mark.opened = 0.0
@@ -483,12 +486,12 @@ func _blow(body: Fighter) -> Rect2:
 	return Rect2(from, Vector2.ZERO).expand(from + arena.view.basis_xform(way)).grow(ARROW)
 
 
-# How solid something of theirs may be in this part of the screen. Next to nothing of it is left while they
-# strike or are about to be struck. What only hangs over a warning lets it through.
+# How solid something of theirs may be in this part of the screen. Nothing of it is left while they strike or
+# are about to be struck. What only hangs over a warning lets it through.
 func _room_for(body: Fighter, area: Rect2, blows: Array[Rect2]) -> float:
 	if _striking(body) or blows.any(func(blow: Rect2) -> bool:
 			return blow.intersects(area) or (_in_play(body) and blow.intersects(_space(body)))):
-		return HUSHED
+		return 0.0
 	if series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, area)):
 		return FAINT
 	return 1.0
@@ -501,8 +504,7 @@ func _hush(area: Rect2, but := -1) -> float:
 		if hit.who != but:
 			var from := pin(hit.at)
 			var gap := from.distance_to(from.clamp(area.position, area.end)) / arena.view.get_scale().x
-			var quiet := (1.0 - smoothstep(EARSHOT, EARSHOT * 1.4, gap)) * (1.0 - smoothstep(0.6, 1.0, hit.age / hit.lasts))
-			most = minf(most, lerpf(1.0, HUSHED, quiet))
+			most = minf(most, maxf(smoothstep(EARSHOT, EARSHOT * 1.1, gap), smoothstep(hit.lasts - BLINK, hit.lasts, hit.age)))
 	return most
 
 
@@ -538,6 +540,9 @@ func tick(dt: float) -> void:
 		mark.tick(dt, still)
 		var waits := mark.late > 0.0
 		mark.late = maxf(0.0, mark.late - dt)
+		mark.fresh *= exp(-dt * 22.0)
+		if waits and not mark.late and not still:
+			mark.fresh = 1.0
 		if body.hp > 0:
 			_follow(body, mark, dt)
 		elif _in_play(body):
@@ -592,12 +597,13 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.rim = ready
 
 
-# A head keeps its owner's marker, with nothing beside it.
+# A head keeps its owner's marker. First it says who did that, then there's nothing beside it.
 func _follow_head(head: Fighter.Head, mark: Mark) -> void:
 	mark.down = int(head.down)
 	mark.feet = head.pos + Vector2(0, Fighter.Head.HALF.y * head.down)
 	mark.tall = BALL
-	mark.holds = Marker.Holds.NOTHING
+	mark.hops = true
+	mark.holds = Marker.Holds.SKULL if mark.tells() else Marker.Holds.NOTHING
 
 
 # How close the camera is, from 0 to 1. Markers get a little smaller as it pulls back, though never
@@ -607,7 +613,7 @@ func _near() -> float:
 
 
 func _size(mark: Mark, dt := INF) -> void:
-	mark.zoom = lerpf(FAR, 1.0, _near())
+	mark.zoom = lerpf(FAR, 1.0, _near()) * (1.0 - 0.6 * mark.fresh)
 	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, 0.16, mark.named))
 	mark.measure(dt)
 
@@ -657,7 +663,7 @@ func _place(dt: float) -> void:
 		var mark := _marks[body.id]
 		var hides := false
 		var whole := 0.0 if mark.late else _room_for(body, mark.box(), blows)
-		mark.whole = move_toward(mark.whole, whole, dt / (0.05 if whole < mark.whole else 0.2))
+		mark.whole = move_toward(mark.whole, whole, dt / BLINK)
 		if body.hp > 0:
 			# Only the kit gets out of the way of a shot in flight or another fighter. The shots
 			# everyone fires before the controls open hurt nobody.
