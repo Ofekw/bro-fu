@@ -32,7 +32,8 @@ const PACES := {
 	"flip": Vector2(8, -14), "cling": Vector2(0, 1.7), "kick": Vector2(13, -20), "dash": Vector2(28, 0),
 	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
-	"lunge": Vector2(19.4, 0),
+	"lunge": Vector2(19.4, 0), "tuck": Vector2.ZERO, "boots": Vector2(0, 32.8), "perch": Vector2.ZERO,
+	"kneel": Vector2.ZERO,
 }
 # What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
 # after a kick, and the last second before it's gone.
@@ -169,7 +170,7 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.pace = pace
 	model.gust = float(_text("gust", "0"))
 	model.windup = float(_text("windup", "0"))
-	_floor.visible = act in ["idle", "run", "slide", "land", "win"]
+	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"]
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
 	if act != "kick" or model.figure.since > 1.0 or model._act != Model.Act.KICK:

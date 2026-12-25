@@ -32,6 +32,8 @@ const ACTS := {
 	Act.KICK: [Vector2(13, -20), 15], Act.DASH: [Vector2(28, 0), 11], Act.SLIDE: [Vector2(16, 0), 11],
 	Act.DROP: [Vector2(0, 14), 15], Act.LAUNCH: [Vector2(5, -34), 24], Act.LAND: [Vector2.ZERO, 14],
 	Act.HURT: [Vector2(-6, -4), 12], Act.HANG: [Vector2.ZERO, 60], Act.LUNGE: [Vector2(19.4, 0), 7],
+	Act.TUCK: [Vector2.ZERO, 12], Act.BOOTS: [Vector2(0, 32.8), 24], Act.PERCH: [Vector2.ZERO, 5],
+	Act.KNEEL: [Vector2.ZERO, 15],
 }
 const NAMES := ["P1", "P2", "P3", "P4"]
 

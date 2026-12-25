@@ -391,6 +391,56 @@ func lunge() -> void:
 	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
 
 
+func tuck() -> void:
+	# A cannonball, hugging the post.
+	_slung = Vector3(0.14, 0.16, 0.14)
+	hips(-0.10, 0.42, 0.35)
+	near_foot(0.06, 0.16, 0.06, 0.5)
+	far_foot(0.14, 0.20, -0.06, 0.4)
+	torso(0.55, 0.30)
+	head(0.25, 0.35)
+	swing_gun(0.9, 0.9, 0.05)
+	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
+
+
+func boots() -> void:
+	# Express delivery, one hand on his cap and the satchel a good deal later.
+	var shake := sin(clock * 38.0) * 0.012
+	_slung = Vector3(-0.22, 0.52, 0.13)
+	hips(-0.04, 0.62, 0.05)
+	near_foot(0.02 + shake, -0.09, 0.05, 0.0)
+	far_foot(0.09 - shake, -0.09, -0.05, 0.0)
+	torso(0.40, 0.45)
+	head(0.50, 0.45)
+	swing_gun(2.5, 0.25, 0.35)
+	grab(HEAD, Vector3(0.02, 0.24, 0.05), Vector3(-0.6, -0.6, 0.6))
+
+
+func perch() -> void:
+	# Hanging ten on somebody's head.
+	dials[STRETCH] = -0.15
+	_slung = Vector3(-0.16, 0.10, 0.12)
+	hips(-0.08, 0.36, 0.45, 0.5)
+	near_foot(-0.20, 0, 0.06, 0.2)
+	far_foot(0.22, 0, -0.06, 0)
+	torso(0.10, 0.4)
+	head(-0.1, 0.5)
+	swing_gun(1.5, 0.1, 0.5)
+	swing_off(-1.6, -0.2, 0.5)
+
+
+func kneel() -> void:
+	# Nobody home. One knee down and the cap over his eyes.
+	_slung = Vector3(-0.16, 0.0, 0.12)
+	hips(-0.06, 0.38, 0.42, 0.2)
+	near_foot(-0.42, 0, 0.07, 1.35)
+	far_foot(0.20, 0, -0.07, 0)
+	torso(0.35, 0.3)
+	head(0.55, 0.3)
+	swing_gun(0.2, 0.3, 0.1)
+	grab(HEAD, Vector3(0.10, 0.17, 0.03), Vector3(-0.3, -1, 0.6))
+
+
 func slide() -> void:
 	# Stealing home, one arm up for balance and the satchel bumping along behind.
 	var way := 1.0 if speed >= 0 else -1.0

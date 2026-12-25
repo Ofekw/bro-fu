@@ -92,8 +92,7 @@ func _init() -> void:
 	barrel = Vector3(0, 0.365, 0)
 	# One arm is a cannon, so he hits with the other.
 	puncher = OFF_HAND
-	clench = 1.4
-	coil = 0.35
+	coil = 0.55
 	var cord := Trail.new(CORD, 5, HEAD, Vector3(-0.120, 0.150, 0), Vector3(-1.0, 0.10, 0), 0.090)
 	cord.stiff = 7.0
 	cord.flutter = 0.3
@@ -744,14 +743,14 @@ func dash() -> void:
 func lunge() -> void:
 	# A wrecking ball with a monitor on it, which stays the right way up and looks at you.
 	var flutter := sin(clock * 40.0) * 0.02
-	hips(0, 0, 0.05, 0.5)
+	hips(0, 0, 0.10, 0.5)
 	dials[TOES] = 0.3
 	dials[SPLAY] = 0.3
-	torso(-0.04, 0.55)
+	torso(-0.10, 0.70, -0.45)
 	head(-clampf(PI * 0.5 - aim.angle(), 0.3, 1.5), 1.0)
 	var at := thrust()
-	near_foot(at.x - 0.26 + flutter, at.y - 0.50, 0.14, 1.5)
-	far_foot(at.x + 0.22 - flutter, at.y - 0.22, -0.13, 1.2)
+	near_foot(at.x - 0.30 + flutter, at.y - 0.60, 0.14, 1.5)
+	far_foot(at.x + 0.10 - flutter, at.y - 0.46, -0.13, 1.3)
 	# The cannon trails behind, and lets go of the line of fire at once.
 	swing_gun(-0.35, 0.2, 0.3)
 	_sure = 0.0
@@ -762,6 +761,66 @@ func lunge() -> void:
 # The front of the cannon goes, and the kick of that is the whole throw.
 func hurl(_t: float) -> void:
 	pass
+
+
+func tuck() -> void:
+	# An anvil, and delighted about it.
+	hips(-0.05, 0.44, 0.15, 0.7)
+	dials[TOES] = 0.6
+	dials[SPLAY] = 0.5
+	near_foot(-0.10, 0.10, 0.16, 0.3)
+	far_foot(0.22, 0.14, -0.14, 0.1)
+	_track(0.05, 1.0, 0.2)
+	swing_off(-2.2, -1.2, 0.2)
+	_tuck = 0.30
+	_stream(Vector2(0, -12.0))
+	_mood = Mood.GLEE
+
+
+func boots() -> void:
+	# Two enormous soles, and a grin above them.
+	var shake := sin(clock * 38.0) * 0.012
+	dials[STRETCH] = 0.05
+	hips(-0.02, 0.59, -0.06, 0.8)
+	dials[TOES] = 0.7
+	dials[SPLAY] = 0.3
+	near_foot(-0.14 + shake, -0.09, 0.14, -0.1)
+	far_foot(0.20 - shake, -0.09, -0.12, -0.1)
+	torso(0.10, 0.2)
+	head(0.35, 1.0, -0.28)
+	swing_gun(2.3, 0.2, 0.2)
+	swing_off(-2.5, -0.2, 0.25)
+	_stream(Vector2(0, 14.0))
+	_mood = Mood.GLEE
+
+
+func perch() -> void:
+	# A squat and a flex, on you.
+	dials[STRETCH] = -0.15
+	hips(-0.03, 0.38, 0.10, 0.8)
+	dials[TOES] = 0.7
+	dials[SPLAY] = 0.55
+	near_foot(-0.24, 0, 0.16, 0)
+	far_foot(0.26, 0, -0.14, 0)
+	torso(0.10, 0.2)
+	head(0.1, 1.0, -0.28)
+	swing_off(-1.75, -1.35, 0.1)
+	swing_gun(1.75, 1.35, 0.1)
+	_mood = Mood.GLEE
+
+
+func kneel() -> void:
+	# A superhero landing, on nobody.
+	hips(0.04, 0.34, 0.16, 0.8)
+	dials[TOES] = 0.75
+	dials[SPLAY] = 0.55
+	near_foot(-0.36, 0, 0.16, 1.3)
+	far_foot(0.36, 0, -0.15, 0)
+	torso(0.20, 0.1)
+	head(0.15, 0.9, -0.28)
+	grab(-1, Vector3(0.02, 0.17, 0.30), Vector3(-1, 0.4, 0.2))
+	swing_gun(-1.9, -0.2, 0.2)
+	_mood = Mood.GRIT
 
 
 func slide() -> void:

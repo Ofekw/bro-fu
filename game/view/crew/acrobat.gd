@@ -87,7 +87,6 @@ func _init() -> void:
 	fold = 1.35
 	guard = -0.75
 	barrel = Vector3(0, 0.09, 0)
-	clench = 1.7
 	for i: int in BLADES.size():
 		var back: float = BLADES[i][1]
 		var spike := Trail.new(CREST + i * 2, 2, HEAD, BLADES[i][0], Vector3(-sin(back), cos(back), 0), BLADES[i][2])
@@ -501,6 +500,63 @@ func lunge() -> void:
 	_fins_to = -1.0
 	for i: int in BLADES.size():
 		trails[i].stiff = 70.0
+
+
+func tuck() -> void:
+	# One whole backflip, hands round his shins.
+	dials[SPIN] = -TAU * smoothstep(0.0, 0.2, since)
+	dials[TWIRL] = 0.35
+	hips(-0.05, 0.46, 0.30)
+	near_foot(0.10, 0.16, 0.045, 0.6)
+	far_foot(0.06, 0.20, -0.045, 0.7)
+	torso(0.7, 0.2)
+	head(0.6, 0.35)
+	swing_gun(0.9, 0.8, 0.1)
+	grab(KNEE, Vector3(0.05, 0.03, 0), Vector3(-0.6, -0.2, 1.0))
+	_crest_to = 0.42
+	_fins_to = -1.0
+
+
+func boots() -> void:
+	# A dart: soles together, palms together, crest and fins wide open.
+	var shake := sin(clock * 38.0) * 0.012
+	dials[TWIRL] = 0.35
+	hips(0, 0.62, 0)
+	near_foot(shake, -0.09, 0.030, 0.2)
+	far_foot(0.04 - shake, -0.09, -0.030, 0.2)
+	torso(0, 0.2)
+	head(0.30, 0.35)
+	gun(Vector3(0.02, 0.43, 0.06), Vector3(0, 0, -1))
+	off(Vector3(0.02, 0.435, -0.02), Vector3(0, 0, 1))
+	_crest_to = -0.4
+	_fins_to = 1.0
+
+
+func perch() -> void:
+	# The crane.
+	dials[TWIRL] = 0.5
+	hips(-0.02, 0.50, 0.10)
+	near_foot(0.02, 0, 0.03, 0)
+	far_foot(0.22, 0.42, -0.05, 1.3)
+	torso(0, 0.3)
+	head(0.1, 0.4)
+	swing_gun(1.9, 0.8, 0.4)
+	swing_off(-1.9, -0.8, 0.4)
+	_fins_to = 1.0
+	_crest_to = -0.3
+
+
+func kneel() -> void:
+	# Low, on three points, his nose nearly on the floor.
+	dials[TWIRL] = 0.25
+	hips(-0.15, 0.32, 1.0)
+	near_foot(-0.62, 0, 0.10, 1.3)
+	far_foot(0.02, 0, -0.12, 0)
+	torso(0.2, 0.3)
+	head(0.5, 0.42)
+	grab(-1, Vector3(0.34, 0.11, 0.24), Vector3(-0.8, 0.8, 0.5))
+	swing_gun(-1.6, -0.2, 0.2)
+	_crest_to = -0.55
 
 
 func slide() -> void:

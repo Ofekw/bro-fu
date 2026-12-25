@@ -13,6 +13,8 @@ enum {
 	HAT, FACE, TRAIL,
 }
 const BONES := 42
+# The last bone carries the speed lines of a punch or a dive.
+const STREAK := BONES - 1
 # How far a punch reaches from the middle of the hitbox, 30 px, and how far that middle is below the
 # point a body turns about, at the size the stage draws a fighter.
 const PUNCH := 30.0 / 32.0 / 1.35
@@ -170,12 +172,12 @@ var fold := 1.75
 var guard := 0.0
 # Where shots leave, from the firing hand.
 var barrel := Vector3(0, 0.06, 0)
-# The hand that punches, how many times its size the fist is when it lands, how far it sticks out
-# past the wrist before that, and how far the chest winds up with it.
+# The hand that punches and how far the chest winds up with it. How many times its size the fist is
+# when it lands, and how far it sticks out past the wrist before that, are measured from the mesh.
 var puncher := HAND
+var coil := 0.8
 var clench := 2.0
 var fist := 0.09
-var coil := 0.8
 # Ground covered by one full stride of both legs.
 var gait := 2.8
 # The air that keeps loose cloth alive: how fast it blows back, and up.
@@ -354,12 +356,13 @@ func _ease(dial: int, to: Vector3, pole: Vector3, by: float) -> void:
 		dials[dial + 3 + i] = lerpf(dials[dial + 3 + i], pole[i], by)
 
 
-# Draws the fist back, high behind the head where nobody can miss it, while the other hand points out
-# who it's for. Goes over whatever the body is doing. With a wall behind, it goes up over the head.
+# Draws the fist back, high behind the head and nearer the camera than anything else he's wearing,
+# while the other hand points out who it's for. Goes over whatever the body is doing. With a wall
+# behind, it goes up over the head.
 func cock(by: float, strain: float, walled: bool) -> void:
 	var side := trigger if puncher == HAND else -trigger
 	var shake := 0.05 * strain * sin(clock * 55.0)
-	var held := swing(-3.5 + shake, 0.3, 0.25 * side) if walled else swing(-2.2 + shake, -0.5, 0.25 * side)
+	var held := swing(-3.5 + shake, 0.3, 0.35) if walled else swing(-2.45 + shake, -0.15, 0.35)
 	if not walled:
 		held = [inside(held[0]), inside(held[1])]
 	_ease(GUN_X if puncher == HAND else OFF_X, held[0], held[1], by)
@@ -368,13 +371,16 @@ func cock(by: float, strain: float, walled: bool) -> void:
 		_ease(OFF_X, inside(ahead) * (arm + fore) * 0.94, inside(Vector3(aim.y, -aim.x, 0)), by)
 	dials[HOLD] *= 1.0 - by
 	dials[TWIST] += coil * side * by
-	dials[BEND] -= 0.25 * by
+	dials[BEND] -= 0.5 * by
+	dials[HIP_X] -= 0.05 * by
 
 
 # Throws the whole body out behind its fist: posed punching straight up, then tipped over about the
-# middle of its hitbox, so the fist gets exactly as far at every angle. Set the spine and STRETCH
-# first. Returns where that puts the hips, to hang the legs from.
+# middle of its hitbox, so the fist gets exactly as far at every angle. Set the spine first. Returns
+# where that puts the hips, to hang the legs from.
 func thrust() -> Vector2:
+	# Drawn out like rubber as it leaves.
+	dials[STRETCH] = 0.3 * exp(-since * 30.0)
 	var side := trigger if puncher == HAND else -trigger
 	var from := _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, side))
 	dials[SPIN] = PI * 0.5 - aim.angle()
@@ -619,6 +625,18 @@ func build_mesh() -> ArrayMesh:
 	return mould(1).build()
 
 
+# Speed lines for whatever is about to hit somebody: blades that start either side of it and run back
+# along +Y, the way it came.
+func streaks() -> ArrayMesh:
+	var kit := mould(3)
+	kit.grain = 0.0
+	kit.paint([Color.WHITE, Color.WHITE, Color.WHITE], 1.0)
+	for blade: Vector3 in [Vector3(0.22, 1.00, 0.050), Vector3(-0.23, 0.75, 0.042), Vector3(0.33, 0.50, 0.030)]:
+		kit.on(STREAK, Vector3(blade.x, 0, 0))
+		kit.spike(kit.ring(0.0, blade.z, blade.z, blade.z * 0.6, 4), Vector3(0, blade.y, 0))
+	return kit.build()
+
+
 func idle() -> void:
 	pass
 
@@ -681,6 +699,24 @@ func win() -> void:
 
 # The moment a punch is out: the whole body behind one fist.
 func lunge() -> void:
+	pass
+
+
+# A dive in four parts: curled up in the air, boots first, standing on somebody's head, and down on
+# one knee after missing it.
+func tuck() -> void:
+	pass
+
+
+func boots() -> void:
+	pass
+
+
+func perch() -> void:
+	pass
+
+
+func kneel() -> void:
 	pass
 
 
