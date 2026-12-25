@@ -40,6 +40,10 @@ const LAST_SECONDS := 9.0
 
 # How loud the player wants it, from 0 to 1.
 var volume := 1.0
+# Says how many microseconds have gone by. A slow computer skips some of the game's ticks but none of the song, so
+# this is what keeps count of the beat. Without it ticks are all there is, as in tests, which run faster than any
+# song, and in recordings.
+var clock: Callable
 # Two sets of voices, one per layer: a new start takes the spare set while the other one fades out.
 var _sets: Array[Array] = [[], []]
 var _live := 0
@@ -56,6 +60,8 @@ var _series: Series
 var _map := 0
 var _go := false
 var _dip := 0.0
+# When the last tick was.
+var _then := 0
 var _hidden: JavaScriptObject
 
 
@@ -69,6 +75,8 @@ func _ready() -> void:
 	for song: StringName in TEMPOS:
 		for layer: String in LAYERS:
 			_cold.append("%s_%s" % [song, layer])
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("movie"):
+		clock = Time.get_ticks_usec
 	if OS.has_feature("web"):
 		# A page in the background stops the game, but not a loop that is already playing.
 		_hidden = JavaScriptBridge.create_callback(_page_hidden)
@@ -87,6 +95,7 @@ func _page_hidden(_args: Array) -> void:
 	AudioServer.set_bus_mute(AudioServer.get_bus_index(&"Music"), hidden)
 	for voice: AudioStreamPlayer in _sets[0] + _sets[1]:
 		voice.stream_paused = hidden
+	_then = clock.call()  # The song stands still while the page is hidden, so that time doesn't count.
 
 
 ## Whether this map could settle the match, as the board says it.
@@ -108,14 +117,15 @@ func dip() -> void:
 
 
 func tick(dt: float, series: Series, paused: bool) -> void:
-	_dip = maxf(0.0, _dip - dt)
+	var passed := _passed(dt)
+	_dip = maxf(0.0, _dip - passed)
 	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(&"Music"), volume * db_to_linear(LEVEL + DIP_DB * smoothstep(0.0, DIP_BACK, _dip)))
 	if _cold:
 		_clip(_cold.pop_front())
 		if _clips.size() < LAYERS.size():
 			return
 	if _song:
-		_beat = fposmod(_beat + dt * _speed * TEMPOS[_song] / 60.0, PHRASE * PHRASES)
+		_beat = fposmod(_beat + passed * _speed * TEMPOS[_song] / 60.0, PHRASE * PHRASES)
 	if series != _series:
 		_series = series
 		_map = 0
@@ -145,8 +155,10 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_play()
 	if not _waiting:
 		_fade(_sets[_live][0], calm, dt / 0.15)
-		_let_in(1, band, dt)
-		_let_in(2, band and _closing(), dt)
+		# A slow frame can last longer than JOIN, and then the beat comes before the next one.
+		var near := _until_beat(0.0) <= maxf(JOIN, passed)
+		_let_in(1, band, near, dt)
+		_let_in(2, band and _closing(), near, dt)
 
 
 # Each map's song starts on the end of a phrase, so that "go" falls on the next one.
@@ -165,6 +177,15 @@ func _closing() -> bool:
 		return _series.elapsed >= _series.rules.seconds - LAST_SECONDS
 	var standing := _series.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0).size()
 	return _series.elapsed >= Series.WARNING or (standing == 2 and _series.fighters.size() > 2)
+
+
+# How much of the song has gone by since the last tick, in seconds.
+func _passed(dt: float) -> float:
+	if not clock:
+		return dt
+	var before := _then
+	_then = clock.call()
+	return (_then - before) / 1e6
 
 
 # How long it is until the first beat that's at least this far away.
@@ -188,11 +209,11 @@ func _fade(voice: AudioStreamPlayer, to: float, step: float) -> void:
 
 
 # A layer can drop out at any time, but it joins in on a beat.
-func _let_in(layer: int, wanted: bool, dt: float) -> void:
+func _let_in(layer: int, wanted: bool, near: bool, dt: float) -> void:
 	var voice: AudioStreamPlayer = _sets[_live][layer]
 	if not wanted:
 		_fade(voice, 0.0, dt / 0.12)
-	elif voice.volume_linear > 0.0 or _until_beat(0.0) <= JOIN:
+	elif voice.volume_linear > 0.0 or near:
 		_fade(voice, 1.0, dt / JOIN)
 
 

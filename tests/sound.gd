@@ -39,6 +39,7 @@ func _run() -> void:
 	_volumes()
 	_songs()
 	_soundtrack()
+	_slow()
 	for mode: Series.Mode in Series.Mode.values():
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
@@ -177,6 +178,47 @@ func _soundtrack() -> void:
 		_one_song(music)
 	if music.get(&"_song") != Music.BY_DAY:
 		_fail("The menus play " + music.get(&"_song"))
+	sound.free()
+
+
+# A slow computer skips ticks while the song plays on. A dip still has to end on a beat people can hear, and the
+# band has to come back in on the next one.
+func _slow() -> void:
+	const FRAME := 50000
+	const NEAR := FRAME + 1000  # A frame away at most, and a little for rounding.
+	var sound := _sound()
+	var music: Node = sound.get(&"_music")
+	var now := [0]
+	music.set(&"clock", func() -> int: return now[0])
+	var inputs := Controls.new()
+	for i: int in 4:
+		inputs.seats[i].assign(Controls.CPU)
+	var game := Series.new(inputs, 108, Series.Mode.LAST, Rules.new())
+	var frame := func() -> void:  # Only has two ticks.
+		now[0] += FRAME
+		for i: int in 2:
+			sound.tick(STEP, game)
+	while game.phase == Series.Phase.READY:
+		game.step(STEP)
+		frame.call()
+	music.call(&"go")
+	frame.call()
+	var start: int = now[0]
+	var beat: float = 6e7 / Music.TEMPOS[music.get(&"_song")]
+	var band: AudioStreamPlayer = music.get(&"_sets")[music.get(&"_live")][1]
+	for i: int in 8:
+		game.arena.world = Rules.World.FLOAT
+		music.call(&"dip")
+		while music.get(&"_dip") > 0.0:
+			frame.call()
+		var ended: int = now[0]
+		game.arena.world = Rules.World.NORMAL
+		while band.volume_linear == 0.0:
+			frame.call()
+		var dipped := wrapf(ended - start, -beat / 2, beat / 2)
+		var joined := wrapf(now[0] - start, -beat / 2, beat / 2)
+		if absf(dipped) > NEAR or absf(joined) > NEAR or now[0] - ended > beat:
+			_fail("On a slow computer a dip ends %d ms after a beat, and %d ms later the band joins in %d ms after one" % [dipped / 1000, (now[0] - ended) / 1000, joined / 1000])
 	sound.free()
 
 
