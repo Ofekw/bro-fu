@@ -38,6 +38,7 @@ func _run() -> void:
 	_crowds()
 	_warnings()
 	_rocks()
+	_dives()
 	_menus()
 	_volumes()
 	_songs()
@@ -170,6 +171,18 @@ func _rocks() -> void:
 		if absf(heard - piece.y) > STEP:
 			_fail("%d cells of rock shake for %f s and sound for %f s" % [piece.x, piece.y, heard])
 		sound.free()
+
+
+# A dive's whistle climbs for as long as they curl up and then falls with them, so it lasts exactly as long as the
+# longest dive.
+func _dives() -> void:
+	var sound := _sound()
+	sound.event(&"dive", 0, -1, Vector2(640, 400), 0)
+	var whistle: AudioStreamPlayer2D = sound.get(&"_groups")[&"whistle"][-1]
+	var heard := whistle.stream.get_length()
+	if absf(heard - Fighter.CURL_TIME - Fighter.DIVE_TIME) > 2 * STEP:
+		_fail("The whistle lasts %f s and a dive %f s" % [heard, Fighter.CURL_TIME + Fighter.DIVE_TIME])
+	sound.free()
 
 
 # Every press in a menu and every side that sits down has something to play. A missing clip is a script error.

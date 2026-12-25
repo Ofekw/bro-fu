@@ -123,7 +123,7 @@ function bout(random) {
 
 // --- Boots ---
 
-const CURL = 0.2, DROP = 0.8; // Fighter.CURL_TIME and DIVE_TIME
+const CURL = 0.28, DROP = 0.8; // Fighter.CURL_TIME and DIVE_TIME
 
 /** A slide whistle: up while they hang there, thinking about it, and then all the way down. */
 function dive(random, i) {
