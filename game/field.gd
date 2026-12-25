@@ -206,7 +206,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"cover":
 			debris.sparks(at, PAPER, 5, 148)
 		&"dig":
-			debris.rubble(at, value, rock.color_at, arena.down)
+			debris.rubble(at, value, _soil(), arena.down)
+		&"grind":
+			debris.grind(series.boulder, _soil(), arena)
+		&"crumble":
+			debris.break_up(series.boulder, _soil(), arena)
 		&"pickup":
 			debris.sparks(at, FAMILY_INK[Powers.family(value)], 14, 230)
 		&"ammo":
@@ -257,8 +261,18 @@ func tick(dt: float, quiet := false) -> void:
 	city.tick(dt, focus, still)
 	_face()
 	if series:
-		debris.advance(0.0 if arena.turn else dt, series.arena, series.phase == Series.Phase.RESULT)
+		if arena.turn:
+			dt = 0.0
+		for piece: Arena.Boulder in arena.boulders:
+			if dt and piece.wait > 0:
+				debris.trickle(piece, _soil(), arena)
+		debris.advance(dt, series.arena, series.phase == Series.Phase.RESULT)
 	queue_redraw()
+
+
+# What gives the colour of the rock at a point.
+func _soil() -> Callable:
+	return rock.color_at
 
 
 # Flat rock turns like a card: its old side narrows to a line, then the new one opens. To tip over it
@@ -306,6 +320,8 @@ func _draw() -> void:
 	# The arena, or the side of it that shows while it turns. They go by the same names.
 	var side: Variant = _side if _side else arena
 	_ledges(side)
+	for piece: Arena.Boulder in arena.boulders:
+		_boulder(piece)
 	_grid()
 	_axis()
 	for strike: Strike in _strikes:
@@ -391,6 +407,27 @@ func _ledges(side: Variant) -> void:
 	for panel: Arena.Platform in side.platforms:
 		for at: Vector2 in _fixed(panel.pos, panel.width * 0.5 + 24):
 			_platform(panel, at)
+
+
+# A piece of rock that has come loose, row by row, with a dark rim.
+func _boulder(piece: Arena.Boulder) -> void:
+	var columns := piece.rock.columns
+	var box := piece.box()
+	var runs: Array[Rect2] = []
+	var last := -2
+	for cell: int in piece.cells:
+		if cell == last + 1 and cell % columns:
+			runs[-1].size.x += Arena.Ground.CELL
+		else:
+			runs.append(Rect2(piece.rock.corner(cell % columns, cell / columns), Vector2.ONE * Arena.Ground.CELL))
+		last = cell
+	for at: Vector2 in _images(arena.wrap_point(box.get_center()), maxf(box.size.x, box.size.y) * 0.5 + 8):
+		draw_set_transform(at - box.get_center() + Vector2(piece.shiver(), 0))
+		for run: Rect2 in runs:
+			draw_rect(run.grow(3), INK)
+		for run: Rect2 in runs:
+			draw_rect(run, rock.color_at(run.get_center() - Vector2(0, piece.fallen)))
+	draw_set_transform(Vector2.ZERO)
 
 
 # Whatever is fixed to the rock. Signs collects the space it takes on screen.

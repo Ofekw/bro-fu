@@ -1,8 +1,10 @@
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
+const Boulder = preload("res://game/boulder.gd")
 const Ink = preload("res://game/ink.gd")
 const Look = preload("res://game/view/look.gd")
+const CELL := Boulder.CELL
 const MAX_BITS := 800
 const MAX_SPLASHES := 390
 const WRAP_REACH := 18.0
@@ -114,15 +116,70 @@ func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
 		var out := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU))
 		var velocity := out * _rng.randf_range(80, 430) - Vector2(0, 150 * down)
 		var from := at + out * radius * _rng.randf_range(0.1, 0.7)
-		# Only shots are bright. The seams between layers are too, so take the darker of two spots.
-		var stone: Color = soil.call(from)
-		var below: Color = soil.call(from + Vector2(0, 12))
-		if below.get_luminance() < stone.get_luminance():
-			stone = below
 		var size := _rng.randi_range(3, 6) if i % 3 else _rng.randi_range(7, 11)
-		var bit := _emit(Kind.RUBBLE, from, velocity, stone, size, _rng.randf_range(0.45, 1.05))
-		bit.turn *= 3.0 / size if size > 5 else 0.6
-		bit.tones = _light(stone)
+		_stone(from, velocity, size, _rng.randf_range(0.45, 1.05), _color(from, soil))
+
+
+# Pebbles drop off the bottom of a piece of rock that has come loose, more the wider it is. Call it
+# every tick it shakes.
+func trickle(piece: Boulder, soil: Callable, arena: Arena) -> void:
+	var edge := piece.soles if arena.down > 0 else piece.crowns
+	if _rng.randf() > edge.size() * 0.03:
+		return
+	var at := _within(piece, edge[_rng.randi_range(0, edge.size() - 1)]) + Vector2(0, CELL * arena.down)
+	_stone(arena.wrap_point(at), Vector2(_rng.randf_range(-24, 24), 0), _rng.randi_range(3, 4),
+			_rng.randf_range(0.4, 0.8), _color(at, soil))
+
+
+# What a falling piece loses against the ground flies up and out from under it.
+func grind(piece: Boulder, soil: Callable, arena: Arena) -> void:
+	var share := clampf(90.0 / piece.whole, 0, 0.5)
+	for cell: int in piece.lost:
+		if _rng.randf() > share:
+			continue
+		var at := _within(piece, cell)
+		# It would never get away if it started off inside the ground.
+		for i: int in 3:
+			if arena.ground.at(at):
+				at.y -= CELL * arena.down
+		_fly(piece, at, Vector2(220, 130), Vector2(-430, -80), soil, arena)
+
+
+# A piece of rock crumbles where it is, and the bits just drop.
+func break_up(piece: Boulder, soil: Callable, arena: Arena) -> void:
+	var cells := piece.cells.size()
+	for i: int in mini(cells, clampi(cells / 3, 8, 70)):
+		_fly(piece, _within(piece, piece.cells[_rng.randi_range(0, cells - 1)]), Vector2(40, 50), Vector2(-30, 90), soil, arena)
+
+
+# Throw a stone out of a loose piece. Sideways that's away from its middle, give or take the second
+# number, and it drops at a speed between the two.
+func _fly(piece: Boulder, at: Vector2, aside: Vector2, drop: Vector2, soil: Callable, arena: Arena) -> void:
+	var box := piece.box()
+	var out := (at.x - box.get_center().x) / box.size.x * 2.0
+	var velocity := Vector2(out * aside.x + _rng.randf_range(-aside.y, aside.y), _rng.randf_range(drop.x, drop.y) * arena.down)
+	var size := _rng.randi_range(4, 7) if _rng.randi() % 3 else _rng.randi_range(9, 13)
+	_stone(arena.wrap_point(at), velocity, size, _rng.randf_range(0.5, 1.1), _color(at - Vector2(0, piece.fallen), soil))
+
+
+# Somewhere in one of the cells of a loose piece, where it has got to.
+func _within(piece: Boulder, cell: int) -> Vector2:
+	var corner := piece.rock.corner(cell % piece.rock.columns, cell / piece.rock.columns)
+	return corner + Vector2(_rng.randf_range(0, CELL), _rng.randf_range(0, CELL))
+
+
+func _stone(at: Vector2, velocity: Vector2, size: int, life: float, stone: Color) -> void:
+	var bit := _emit(Kind.RUBBLE, at, velocity, stone, size, life)
+	bit.turn *= 3.0 / size if size > 5 else 0.6
+	bit.tones = _light(stone)
+
+
+# The colour for a stone from here. Only shots are bright. The seams between layers are too, so it
+# takes the darker of two spots.
+func _color(from: Vector2, soil: Callable) -> Color:
+	var stone: Color = soil.call(from)
+	var below: Color = soil.call(from + Vector2(0, 12))
+	return below if below.get_luminance() < stone.get_luminance() else stone
 
 
 # What the 3D rock's light makes of a colour, as in light.gdshaderinc.

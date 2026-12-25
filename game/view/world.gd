@@ -6,6 +6,7 @@ extends Node3D
 
 const Arena = preload("res://game/arena.gd")
 const Block = preload("res://game/view/block.gd")
+const Boulders = preload("res://game/view/boulders.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Props = preload("res://game/view/props.gd")
@@ -35,11 +36,13 @@ var _far := Terrain.new()
 var _block := Block.new()
 # Which way the block turns next, or did last.
 var _way := 1
+# Whatever has come loose from the side in play.
+var _boulders := Boulders.new()
 var _props := Props.new()
 
 
 func _init() -> void:
-	for thing: Node3D in [_near, _far, _block, _props]:
+	for thing: Node3D in [_near, _far, _block, _boulders, _props]:
 		add_child(thing)
 
 
@@ -54,6 +57,7 @@ func show_map(arena: Arena) -> void:
 		_near.show_side(null)
 	_near.visible = arena != null
 	_block.show_map(arena)
+	_boulders.clear()
 
 
 func dress(night: bool) -> void:
@@ -68,7 +72,9 @@ func color_at(point: Vector2) -> Color:
 
 ## What everything here is painted with that takes light.
 func paints() -> Array[ShaderMaterial]:
-	return [_near.paint, _far.paint, Look.paint()]
+	var all := _boulders.paints()
+	all.append_array([_near.paint, _far.paint, Look.paint()])
+	return all
 
 
 ## The rock that belongs to this ground, or null if neither side has it. One of them may be hidden.
@@ -93,6 +99,7 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 		elif _turn or not _near.visible:
 			_rest()
 		_near.tick(seen)
+		_boulders.tick(_arena, _near, seen, flat.still)
 		# The far side only ever turns up the right way round, so an upside-down spell leaves it be.
 		if _arena.far and _far.holds(_arena.far.ground) and _arena.down > 0.0:
 			if _far.tick(seen, Terrain.BUSY if _turn else 1):

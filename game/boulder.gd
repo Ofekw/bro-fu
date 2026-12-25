@@ -1,0 +1,146 @@
+## A piece of rock that's been shot loose. It shakes for a moment and then comes down. Whatever of it
+## runs into something is ground off, until there's nothing left. While it shakes it's still part of
+## the ground. After that nothing stands on it, but shots hit it, and it knocks out whoever it comes
+## down on.
+extends RefCounted
+
+const Ground = preload("res://game/ground.gd")
+const CELL := Ground.CELL
+
+## A piece with fewer cells than this crumbles on the spot.
+const LEAST := 12
+const TOP_SPEED := 920.0
+# How far it shakes to either side, from when it comes loose to when it lets go, and how often a second.
+const SHAKE := Vector2(1.0, 3.5)
+const SHAKES := 15.0
+
+## The piece by itself, on a grid as big as the map's. Its origin moves as it falls.
+var rock: Ground
+## The cells it still has, by where they were in the map, and how many it had to begin with.
+var cells: PackedInt32Array
+var whole: int
+## Whoever shot it loose, or -1.
+var digger: int
+## How much longer it shakes, and how long that was to begin with.
+var wait: float
+var warning: float
+## How fast it's going down, how far it went this tick and how far since it came loose. All three are
+## below zero when it falls up.
+var speed := 0.0
+var step := 0.0
+var fallen := 0.0
+## The cells that were ground off it this tick, and how far it had come since the last time.
+var lost: PackedInt32Array
+var clear := INF
+## Ledges that hung inside it from the start. They don't hold it.
+var inside: Array[RefCounted] = []
+## A bit for everyone it can't hurt any more.
+var struck := 0
+## The cells with none of its own right below them, and right above.
+var soles: PackedInt32Array
+var crowns: PackedInt32Array
+
+var falling: bool:
+	get: return wait <= 0
+
+var _area: Rect2i
+var _level: float
+var _travelled := 0.0
+
+
+func _init(ground: Ground, piece: PackedInt32Array, by: int) -> void:
+	rock = Ground.new(ground.origin, ground.columns, ground.rows)
+	rock.tipped = ground.tipped
+	rock.holes = ground.holes.duplicate()
+	for index: int in piece:
+		rock.cells[index] = ground.cells[index]
+	cells = piece
+	whole = cells.size()
+	digger = by
+	# The bigger it is, the longer it takes to make up its mind.
+	warning = clampf(0.36 + whole / 700.0, 0.4, 0.8)
+	wait = warning
+	_level = rock.origin.y
+	look()
+
+
+## Blast a hole in it and return how many cells went.
+func dig(centre: Vector2, radius: float, shares: Array[float]) -> int:
+	var gone := rock.dig(centre, radius, shares)
+	if gone:
+		# Holes are kept like the cells are, by where they'd be if it had never moved.
+		rock.holes[-1].at.y -= fallen
+		look()
+	return gone
+
+
+## The box round it, wherever it is now. It can reach past the edges of the map.
+func box() -> Rect2:
+	return Rect2(rock.corner(_area.position.x, _area.position.y), _area.size * CELL)
+
+
+## How far to draw it to one side while it shakes, in pixels. It shakes harder and harder.
+func shiver() -> float:
+	if wait <= 0:
+		return 0.0
+	var age := warning - wait
+	return sin(age * TAU * SHAKES) * lerpf(SHAKE.x, SHAKE.y, age / warning)
+
+
+## Move it down or up, and grind off whatever has run into the ground, once about half of a cell is
+## in there. Returns how far the piece has come in all.
+func move(by: float, ground: Ground) -> float:
+	lost.clear()
+	step = by
+	fallen += by
+	rock.origin.y = _level + fallen
+	_travelled += absf(by)
+	var edge := soles if by > 0 else crowns
+	var behind := -ground.columns if by > 0 else ground.columns
+	var all := ground.cells.size()
+	var at := roundi((fallen - by) / CELL)
+	var to := roundi(fallen / CELL)
+	while at != to:
+		at += signi(to - at)
+		for i: int in edge.size():
+			while rock.cells[edge[i]] and ground.cells[posmod(edge[i] + at * ground.columns, all)]:
+				_lose(edge[i])
+				edge[i] = posmod(edge[i] + behind, all)
+	return _travelled
+
+
+## The same for a ledge, which has moved by this much itself.
+func rub(ledge: Rect2, by: float) -> void:
+	var face := ledge.position.y if step > 0 else ledge.end.y
+	var now := (face - rock.origin.y) / CELL - 0.5
+	var then := (face - by - rock.origin.y + step) / CELL - 0.5
+	var first := ceili((ledge.position.x - rock.origin.x) / CELL - 0.5)
+	var last := floori((ledge.end.x - rock.origin.x) / CELL - 0.5)
+	for row: int in range(floori(now) + 1, floori(then) + 1) if step > 0 else range(ceili(then), ceili(now)):
+		for column: int in range(first, last + 1):
+			var index := posmod(row, rock.rows) * rock.columns + posmod(column, rock.columns)
+			if rock.cells[index]:
+				_lose(index)
+
+
+## Take stock of what's left of it.
+func look() -> void:
+	var left := PackedInt32Array()
+	var all := rock.cells.size()
+	soles.clear()
+	crowns.clear()
+	for index: int in cells:
+		if not rock.cells[index]:
+			continue
+		left.append(index)
+		if not rock.cells[(index + rock.columns) % all]:
+			soles.append(index)
+		if not rock.cells[posmod(index - rock.columns, all)]:
+			crowns.append(index)
+	cells = left
+	_area = rock.around(cells)
+
+
+func _lose(index: int) -> void:
+	rock.cells[index] = Ground.AIR
+	lost.append(index)

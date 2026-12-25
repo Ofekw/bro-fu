@@ -127,10 +127,16 @@ func led(shot: Cast.Pulse, at: Vector2) -> Vector2:
 	return at + _leads.get(shot, Vector2.ZERO) * (1.0 if shot.family == Family.SKIP else left * left)
 
 
+func _boulder(piece: Arena.Boulder) -> void:
+	if not solid:
+		super(piece)
+
+
+func _soil() -> Callable:
+	return soil if solid else super()
+
+
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
-	if solid and kind == &"dig":
-		debris.rubble(at, value, soil, arena.down)
-		return
 	super(kind, actor, target, at, value)
 	# Blows are models, see blows.gd, and so is the flash of a barrel.
 	_strikes.clear()

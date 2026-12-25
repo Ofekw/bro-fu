@@ -34,6 +34,10 @@ const SWAT_RANGE := 140.0
 const PLINK_RANGE := 300.0
 # How far to go after one that has burst.
 const STEAL_RANGE := 330.0
+# How far up to look for loose rock, the odds of noticing it at each decision, and how far short of it to stop.
+const LOOK_UP := 340.0
+const NOTICE_ROCK := 0.22
+const STAND_CLEAR := 72.0
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -80,6 +84,8 @@ var _swing_at := 0.0
 var _smash := false
 # Whether to dive at the next good moment.
 var _keen := false
+# The loose rock we've noticed.
+var _wary: Array[Arena.Boulder] = []
 
 
 func _init(key: int, id: int) -> void:
@@ -165,6 +171,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_hold_course(body, seat)
 		return
 	_think()
+	_look_up(game.arena, body)
 	var rival := game.nearest_rival(body)
 	if rival and not game.carrying(body) and not _backstep and not release:
 		_aim_at(game, body, seat, rival)
@@ -217,7 +224,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	else:
 		travel = _trek(stage, body, rival.pos, body.ammo > RESERVE)
 	var idle := not (_backstep or _countering or seeking or fleeing or _shove_left > 0)
-	if game.rules.boots and idle and not body.ground and not _danger(game, body):
+	if game.rules.boots and idle and not body.ground and not _danger(game, body) and not _coming_down(stage, body.center()):
 		var side := _prey(game, body)
 		if side:
 			_leg = Vector2.INF
@@ -866,10 +873,15 @@ func _run_job(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 
 
 func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, seeking: bool, fleeing: bool) -> void:
+	var stage := game.arena
+	if _wary and _ride < 0 and _steps_aside(stage, body, seat, stage.delta(body.center(), _leg).x if _leg.is_finite() else travel.x):
+		_leg = Vector2.INF
+		_led = false
+		_shove_left = 0.0
+		return
 	if _shove_left > 0:
 		_barge(body, seat)
 		return
-	var stage := game.arena
 	var door := stage.station_at(body.pos, stage.doors) if body.ground and not body.door_locked else -1
 	travel.y *= body.down
 	if door >= 0 and door != _door and (_sink or (absf(travel.x) < 55 and travel.y > (60.0 if seeking else DOUBLE_JUMP_RISE / stage.gravity))):
@@ -914,6 +926,66 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 
 
 # The crate that's quickest to get to, once it's full again and allowing for partners who need it.
+# Notice loose rock sooner or later, or at once if it's our own doing.
+func _look_up(stage: Arena, body: Fighter) -> void:
+	if not stage.boulders:
+		_wary.clear()
+	for piece: Arena.Boulder in stage.boulders:
+		if piece not in _wary and (piece.digger == body.id or _rng.randf() < NOTICE_ROCK):
+			_wary.append(piece)
+
+
+# The piece we've noticed that's going to come down here, or null. Anything in between is shelter.
+func _coming_down(stage: Arena, point: Vector2) -> Arena.Boulder:
+	if not _wary:
+		return null
+	var up := Vector2(0, -LOOK_UP * stage.down)
+	var cover := stage.shot_cover(point, up, 4)
+	if cover.fraction > 1:
+		return null
+	var there := Rect2(point + up * cover.fraction, Vector2.ZERO).grow(8)
+	for piece: Arena.Boulder in _wary:
+		if piece in stage.boulders and piece.rock.hits(there):
+			return piece
+	return null
+
+
+# Get out from under falling rock by the shortest way that's open, or stop short of it. Returns
+# whether there is any.
+func _steps_aside(stage: Arena, body: Fighter, seat: Controls.Seat, travel: float) -> bool:
+	var here := body.center()
+	var piece := _coming_down(stage, here)
+	if not piece:
+		var ahead := Vector2(signf(travel) * STAND_CLEAR, 0)
+		if absf(travel) < 14 or not (_coming_down(stage, here + ahead) or _coming_down(stage, here + ahead * 0.5)):
+			return false
+		seat.button(Controls.LEFT, false)
+		seat.button(Controls.RIGHT, false)
+		return true
+	var off := stage.delta(piece.box().get_center(), here).x
+	var near := signf(off) if off else body.facing
+	var clear := piece.box().size.x * 0.5 + Fighter.HALF_WIDTH + 4
+	# Whatever is lower than the waist can be walked over.
+	var chest := Rect2(here - Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT if body.down > 0 else 0.0), Vector2(Fighter.HALF_WIDTH * 2, Fighter.HALF_HEIGHT))
+	var way := 0.0
+	for side: float in [near, -near]:
+		var trip := side * clear - off
+		if not way and stage.ground.reach_x(chest, trip) == trip:
+			way = side
+	var shut_in := not way
+	if shut_in:
+		way = near
+	seat.button(Controls.LEFT, way < 0)
+	seat.button(Controls.RIGHT, way > 0)
+	# A dash goes further, and rock that's falling can't hurt us during one.
+	if body.recharge <= 0 and (piece.falling if shut_in else clear - off * way > Fighter.SPEED * (piece.wait + 0.2)):
+		seat.button(Controls.DODGE, true)
+	elif _jump_time < -0.05 and (body.ground or body.air_jump) and body.rail_normal(stage) * way < 0:
+		_jump_time = 0.34
+		seat.button(Controls.JUMP, true)
+	return true
+
+
 func _supply(game: Series, body: Fighter) -> Arena.Cache:
 	var stage := game.arena
 	var best := INF

@@ -666,13 +666,15 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.score = _scores()
 		if kind == &"rescue":
 			report.caught = bool(data)
+		if kind in [&"loose", &"crash"]:
+			report.cells = data
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",
 				&"volley", &"comeback", &"burst", &"bounce"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
 			var how: Variant = match_now.get(&"how")
 			if how:
 				report.how = how
-			if how not in [&"throw", &"punch", &"stomp"]:
+			if how not in [&"throw", &"punch", &"stomp", &"rock"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := match_now.arena.on_screen(at)

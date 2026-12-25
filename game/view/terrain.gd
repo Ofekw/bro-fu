@@ -8,6 +8,7 @@ extends Node3D
 ## coordinates, so a whole map can hang under a pivot and turn.
 
 const Arena = preload("res://game/arena.gd")
+const Boulder = preload("res://game/boulder.gd")
 const Ground = preload("res://game/ground.gd")
 const Look = preload("res://game/view/look.gd")
 const Outline = preload("res://game/view/outline.gd")
@@ -23,6 +24,9 @@ const PAST := 3
 const PEEK := 64.0
 # How far meshes lean out past the ground they're made from, in pixels.
 const LEAN := 16.0
+# How far apart the corners of the facets are, in the front and in the backs of the caves.
+const FACETS := Vector2(68, 68)
+const CAVE_FACETS := Vector2(40, 110)
 const SHIFTS: Array[Vector2i] = [
 	Vector2i(0, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
 	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1),
@@ -244,6 +248,39 @@ func rest() -> void:
 	cut(EVERYWHERE.x, EVERYWHERE.y)
 
 
+## Model a piece of this rock that has come loose, holes and all, and return what to paint it with.
+## It's made and painted like the rest, with a copy of only its own cells to cut its front with, so
+## nobody sees it change hands. The mesh keeps to where the piece was in the map.
+func model(piece: Boulder, mesh: ArrayMesh) -> ShaderMaterial:
+	var rock := piece.rock
+	var area := rock.around(piece.cells).grow(1)
+	var cells := PackedByteArray()
+	var texels := PackedByteArray()
+	texels.resize(rock.cells.size() * 4)
+	for row: int in range(area.position.y, area.end.y):
+		for column: int in range(area.position.x, area.end.x):
+			var i := posmod(row, rock.rows) * rock.columns + posmod(column, rock.columns)
+			# It goes on glowing from the blasts it had before it came loose.
+			texels[i * 4 + 3] = _texels[i * 4 + 3]
+			if rock.cells[i]:
+				cells.append(Outline.INSIDE)
+				texels[i * 4] = 255
+				texels[i * 4 + 1] = rock.cells[i] * 85
+			else:
+				cells.append(Outline.DUG if rock.scars[i] or _ground.scars[i] else 0)
+	var box := Rect2(_ground.corner(area.position.x, area.position.y), area.size * Ground.CELL)
+	var form := Form.new()
+	for edge: Outline.Edge in Outline.trace(cells, area.size.x, box.position, _blasts(box.get_center(), box.size, rock.holes)):
+		_carve(form, edge, END)
+	_facets(form, _size, FACETS, false, box)
+	mesh.clear_surfaces()
+	form.finish(mesh)
+	var skin: ShaderMaterial = paint.duplicate()
+	skin.set_shader_parameter(&"cells", ImageTexture.create_from_image(
+			Image.create_from_data(rock.columns, rock.rows, false, Image.FORMAT_RGBA8, texels)))
+	return skin
+
+
 ## The colour of the layers at this point, for rubble to match.
 func color_at(point: Vector2) -> Color:
 	return Color(_layers.get_pixel(posmod(int(_layer(point)), _layers.get_width()), 0), 1.0)
@@ -325,17 +362,18 @@ func _lay_out() -> void:
 			_pieces.append(piece)
 
 
-# Take over the cells in this area.
+# Take over the cells in this area. Rock that has come loose is a model of its own.
 func _copy(area: Rect2i) -> void:
 	for row: int in range(area.position.y, area.end.y):
 		for i: int in range(row * _ground.columns + area.position.x, row * _ground.columns + area.end.x):
-			var cell := _ground.cells[i]
+			var loose := _ground.loose[i]
+			var cell := 0 if loose else _ground.cells[i]
 			if cell:
 				_rock[i] = Outline.INSIDE
 				_deep[i] = Outline.INSIDE
 			else:
 				_rock[i] = Outline.DUG if _ground.scars[i] else 0
-				_deep[i] = Outline.INSIDE | Outline.HOLLOW if _ground.back[i] else _rock[i]
+				_deep[i] = Outline.INSIDE | Outline.HOLLOW if _ground.back[i] and not loose else _rock[i]
 			_texels[i * 4] = 255 if cell else 0
 			_texels[i * 4 + 1] = cell * 85
 			_texels[i * 4 + 2] = 255 if _deep[i] & Outline.HOLLOW else 0
@@ -466,7 +504,7 @@ func _make_next(middle: Vector2) -> bool:
 func _make_block(form: Form, piece: Piece) -> void:
 	var corner := _ground.corner(piece.area.position.x, piece.area.position.y)
 	var wide := piece.area.size.x + 1
-	var blasts := _blasts(piece)
+	var blasts := _blasts(piece.middle, Vector2(piece.area.size + Vector2i.ONE) * Ground.CELL, _ground.holes)
 	var cells := _window(_rock, piece.area)
 	if cells.has(Outline.INSIDE) and cells.count(Outline.INSIDE) < cells.size():
 		for edge: Outline.Edge in Outline.trace(cells, wide, corner, blasts):
@@ -477,16 +515,16 @@ func _make_block(form: Form, piece: Piece) -> void:
 			_trim_cave(form, edge)
 
 
-# The blasts that reach a block, each once for every kind of rock it dug, so their edges come out round.
-func _blasts(piece: Piece) -> Array[Vector3]:
+# The blasts that reach a box, each once for every kind of rock it dug, so their edges come out round.
+func _blasts(middle: Vector2, size: Vector2, holes: Array[Ground.Hole]) -> Array[Vector3]:
 	var found: Array[Vector3] = []
-	var half := Vector2(piece.area.size + Vector2i.ONE) * Ground.CELL * 0.5 + Vector2.ONE * Outline.SNAP
-	for hole: Ground.Hole in _ground.holes:
-		var off := _arena.delta(piece.middle, hole.at)
+	var half := size * 0.5 + Vector2.ONE * Outline.SNAP
+	for hole: Ground.Hole in holes:
+		var off := _arena.delta(middle, hole.at)
 		if absf(off.x) > half.x + hole.radius or absf(off.y) > half.y + hole.radius:
 			continue
 		for material: int in [Ground.DIRT, Ground.ROCK]:
-			var at := piece.middle + off
+			var at := middle + off
 			found.append(Vector3(at.x, at.y, hole.radius * hole.shares[material]))
 	return found
 
@@ -676,8 +714,8 @@ static func _face(size: Vector2) -> ArrayMesh:
 	var key := Vector3(size.x, size.y, Look.hour.neon)
 	if key not in _faces:
 		var form := Form.new()
-		_facets(form, size, Vector2(68, 68), false)
-		_facets(form, size, Vector2(40, 110), true)
+		_facets(form, size, FACETS, false)
+		_facets(form, size, CAVE_FACETS, true)
 		_faces[key] = ArrayMesh.new()
 		form.finish(_faces[key])
 	return _faces[key]
@@ -712,20 +750,27 @@ static func _end(size: Vector2) -> ArrayMesh:
 
 
 # A sheet of facets across the map and past both sides of it, about this far from corner to corner.
-static func _facets(form: Form, size: Vector2, pitch: Vector2, cave: bool) -> void:
+# With a part of the map to cover, only the same facets there.
+static func _facets(form: Form, size: Vector2, pitch: Vector2, cave: bool, part := Rect2()) -> void:
 	var across := roundi(size.x / pitch.x)
 	var down := roundi(size.y / pitch.y)
 	pitch = size / Vector2(across, down)
 	# The edges stop this far past the top and bottom too.
 	var past := (PAST - 0.5) * Ground.CELL
-	var first := floori(across * -0.7)
-	var wide := ceili(across * 1.7) - first + 1
+	# The first and last of the lines the corners are on, give or take what they stray.
+	var first := Vector2i(floori(across * -0.7), -1)
+	var last := Vector2i(ceili(across * 1.7), down + 1)
+	if part:
+		part.position.y -= Arena.TOP
+		first = Vector2i((part.position / pitch - Vector2(0.25, 0.25)).floor()).max(first)
+		last = Vector2i((part.end / pitch + Vector2(0.25, 0.25)).ceil()).min(last)
+	var wide := last.x - first.x + 1
 	var points := PackedVector3Array()
 	# Light sees far deeper dents than there are.
 	var dents := PackedVector3Array()
 	var high := PackedFloat32Array()
-	for j: int in range(-1, down + 2):
-		for i: int in range(first, first + wide):
+	for j: int in range(first.y, last.y + 1):
+		for i: int in range(first.x, last.x + 1):
 			var roll := hash(Vector3i(posmod(i, across), j, int(cave)))
 			var at := (Vector2(i, j) + Vector2(_stray(roll, 0), _stray(roll, 8)) * 0.24) * pitch
 			at.y = clampf(at.y, -past, size.y + past) + Arena.TOP
@@ -733,13 +778,13 @@ static func _facets(form: Form, size: Vector2, pitch: Vector2, cave: bool) -> vo
 			points.append(flat + Vector3(0, 0, (CAVE if cave else FRONT) + _stray(roll, 16) * 0.05))
 			dents.append(flat + Vector3(0, 0, _stray(roll, 24) * (0.9 if cave else 0.55)))
 			high.append(_height(at, size.x) + _stray(roll, 4) * 3.0)
-	for j: int in down + 2:
-		for i: int in wide - 1:
-			var a := j * wide + i
+	for j: int in range(first.y, last.y):
+		for i: int in range(first.x, last.x):
+			var a := (j - first.y) * wide + i - first.x
 			var b := a + 1
 			var c := b + wide
 			var d := a + wide
-			var roll := hash(Vector3i(posmod(first + i, across), j, 2 + int(cave)))
+			var roll := hash(Vector3i(posmod(i, across), j + 1, 2 + int(cave)))
 			for three: Array in ([[a, b, c], [a, c, d]] if roll & 1 else [[a, b, d], [b, c, d]]):
 				roll >>= 8
 				var normal := (dents[three[2]] - dents[three[0]]).cross(dents[three[1]] - dents[three[0]]).normalized()

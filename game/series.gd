@@ -39,6 +39,8 @@ const JOB_MAPS := 3
 const TO_WIN := 4
 const INTERMISSION := 1.48
 const RESULT_GUARD := 0.38
+# Rock has to come at someone faster than this to hurt.
+const CRUSH_SPEED := 60.0
 
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
 
@@ -52,8 +54,10 @@ var fighters: Array[Fighter] = []
 var pulses: Array[Cast.Pulse] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
-# What did it, while a hit, a knockout or a block is being sent: shot, throw, punch, stomp, spikes or walls.
+# What did it, while a hit, a knockout or a block is being sent: shot, throw, punch, stomp, spikes, rock or walls.
 var how := &""
+# The falling rock behind the event being sent.
+var boulder: Arena.Boulder
 var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
@@ -135,6 +139,7 @@ func _open_map() -> void:
 		key += stride
 	arena = Arena.new(key, players.size(), rules)
 	arena.shattered.connect(_glass)
+	arena.rockfall.connect(_rockfall)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
 	gun = rules.starting_power(arena.map_seed, early())
@@ -166,6 +171,13 @@ func _open_map() -> void:
 
 func _glass(panel: Arena.Platform) -> void:
 	event.emit(&"glass", -1, -1, panel.pos, int(panel.width))
+
+
+func _rockfall(kind: StringName, piece: Arena.Boulder) -> void:
+	boulder = piece
+	var cells := piece.lost if kind == &"grind" else piece.cells
+	event.emit(kind, piece.digger, -1, arena.wrap_point(piece.box().get_center()), cells.size())
+	boulder = null
 
 
 func _ready_duration() -> float:
@@ -259,6 +271,7 @@ func step(dt: float) -> void:
 		_blows()
 	_resolve_pulses(dt)
 	_spikes(dt)
+	_crush()
 	if timed:
 		if job:
 			var before := job.stop
@@ -310,8 +323,9 @@ func _seat(id: int) -> Controls.Seat:
 
 
 # The round is decided, so nobody can be hurt any more. The map stands still, but whoever is left runs about,
-# heads roll and shots fly on.
+# heads roll, shots fly on and loose rock comes down.
 func _wind_down(dt: float) -> void:
+	arena.bring_down(dt)
 	var pointer_pilot := _run(dt)
 	_heads(dt)
 	_fly(dt)
@@ -792,7 +806,7 @@ func _resolve_pulses(dt: float) -> void:
 			event.emit(&"miss", owner.id, -1, pulse.pos, pulse.power)
 		if pulse.crater.is_finite():
 			var radius := pulse.crater_radius()
-			if arena.dig(pulse.crater, radius):
+			if arena.dig(pulse.crater, radius, Arena.Ground.YIELD, owner.id):
 				event.emit(&"dig", owner.id, -1, arena.wrap_point(pulse.crater), roundi(radius))
 			pulse.crater = Vector2.INF
 	cause = null
@@ -868,7 +882,7 @@ func _blows() -> void:
 		if body.hp <= 0:
 			continue
 		var point := body.smash()
-		if point.is_finite() and arena.dig(point, Fighter.FIST_HOLE):
+		if point.is_finite() and arena.dig(point, Fighter.FIST_HOLE, Arena.Ground.YIELD, body.id):
 			event.emit(&"dig", body.id, -1, point, roundi(Fighter.FIST_HOLE))
 		if body.diving:
 			body.landing = body.find_landing()
@@ -949,6 +963,35 @@ func _spikes(dt: float) -> void:
 				_spiked |= 1 << body.id
 				_impact(hit, body, null, 0, &"spikes")
 			break
+
+
+# Falling rock knocks out whoever has their head in the way. Whoever is on top just comes down too.
+func _crush() -> void:
+	for piece: Arena.Boulder in arena.boulders:
+		if piece.wait > 0:
+			continue
+		var way := signf(piece.speed)
+		for body: Fighter in fighters:
+			if body.hp <= 0 or piece.struck & (1 << body.id):
+				continue
+			var head := Rect2(body.center() - Vector2(3, 16 if body.down > 0 else 4), Vector2(6, 20))
+			if not piece.rock.hits(head):
+				continue
+			if (piece.speed - body.velocity.y) * way < CRUSH_SPEED:
+				# They dropped into it from the top, so it mustn't get them once they land.
+				if absf(piece.fallen) > Arena.Boulder.CELL:
+					piece.struck |= 1 << body.id
+				continue
+			var hit := body.strike(0, Vector2(0, way))
+			if hit == Fighter.Hit.NONE:
+				continue
+			piece.struck |= 1 << body.id
+			var digger: Fighter
+			for other: Fighter in fighters:
+				# Bringing it down on yourself, or on your own side, is nobody's point.
+				if other.id == piece.digger and other.side != body.side:
+					digger = other
+			_impact(hit, body, digger, 0, &"rock")
 
 
 func _standoff(dt: float) -> void:

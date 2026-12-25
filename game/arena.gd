@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Boulder = preload("res://game/boulder.gd")
 const Canyon = preload("res://game/canyon.gd")
 const Ground = preload("res://game/ground.gd")
 const Paths = preload("res://game/paths.gd")
@@ -25,6 +26,8 @@ const UNDERSIDE := 22.0
 ## Crates and prizes take up a square this big.
 const CRATE := 24.0
 const GLASS_WARNING := 0.68
+# How far falling rock has to come before what it runs into makes a crash again.
+const CRASH := 48.0
 const OPENING_CHARGE := 1.35
 const PRIZE_PREVIEW := 1.5
 const SPIKE_WARNING := 1.05
@@ -265,7 +268,7 @@ class Slice:
 
 	func _init(survey: Survey) -> void:
 		ground = survey.ground
-		ground.changes.clear()
+		ground.settle()
 		shape = survey.canyon.shape
 		heart = survey.shelter[0]
 		for slab: Survey.Slab in survey.slabs:
@@ -307,6 +310,10 @@ class Turn:
 
 
 signal shattered(panel: Platform)
+## What a piece of rock has just done: come [code]loose[/code], begun to [code]fall[/code], run into
+## something with a [code]crash[/code], had some of it [code]grind[/code] away there, or gone to
+## [code]crumble[/code]s where it was.
+signal rockfall(kind: StringName, piece: Boulder)
 ## Another side has finished growing.
 signal unfolded(side: Slice)
 
@@ -330,6 +337,8 @@ var spikes_in := SPIKE_PERIOD - SPIKE_OUT
 var map_seed: int
 var rules: Rules
 var ground: Ground
+## The rock that has come loose and isn't all gone yet.
+var boulders: Array[Boulder] = []
 ## What kind of canyon the map is, whichever side is in play.
 var shape: Canyon.Shape
 ## The last safe place once the lights start going out.
@@ -361,9 +370,11 @@ var _sides: Dictionary[Rules.World, Slice] = {}
 var _surveys: Dictionary[Rules.World, Survey] = {}
 # The turning effect someone has set off, until it hits.
 var _due := Rules.World.NORMAL
-# Tipped over it's still the same rock, so a hole in one side goes through the other as well. These
-# are the holes either of the two has yet to get, oldest first.
+# Tipped over it's still the same rock, so what goes from one side goes from the other as well. These
+# are the holes, and the cells of whole pieces, that either of the two has yet to lose, oldest first.
 var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [] }
+# Whoever dug the last hole, or -1.
+var _digger := -1
 # The side in play. While it is, only what isn't in FIXTURES stays up to date here.
 var _near: Slice
 var _closed := false
@@ -519,14 +530,25 @@ func others() -> Array[Slice]:
 	return sides
 
 
-## Blast a hole in the rock and return how many cells went.
-func dig(centre: Vector2, radius: float, shares: Array[float] = Ground.YIELD) -> int:
+## Blast a hole in the rock, falling or not, and return how many cells went. Whatever that cuts off
+## is the digger's doing.
+func dig(centre: Vector2, radius: float, shares: Array[float] = Ground.YIELD, digger := -1) -> int:
 	var gone := _blast(self, centre, radius, shares)
-	if gone and ground.tipped:
-		_owed[Rules.World.NORMAL].append(ground.holes[-1])
-	elif gone and _near == _sides[Rules.World.NORMAL]:
-		_owed[Rules.World.ROLL].append(ground.holes[-1])
+	if gone:
+		_digger = digger
+		_owe(ground.holes[-1])
+	for piece: Boulder in boulders:
+		# Until it falls, its cells are the ground's as well.
+		gone += piece.dig(centre, radius, shares) * int(piece.falling)
 	return gone
+
+
+# The other side of the same rock has to lose this too.
+func _owe(change: Variant) -> void:
+	if ground.tipped:
+		_owed[Rules.World.NORMAL].append(change)
+	elif _near == _sides[Rules.World.NORMAL]:
+		_owed[Rules.World.ROLL].append(change)
 
 
 func _blast(side: Variant, centre: Vector2, radius: float, shares: Array[float]) -> int:
@@ -538,14 +560,23 @@ func _blast(side: Variant, centre: Vector2, radius: float, shares: Array[float])
 	return gone
 
 
-# Put the oldest hole a side has yet to get through it. Returns whether there was one.
+func _take(side: Variant, piece: PackedInt32Array) -> void:
+	var rock: Ground = side.ground
+	if rock.take(piece) and side._paths:
+		side._paths.update(rock.around(piece))
+
+
+# Take the oldest thing a side has yet to lose out of it. Returns whether there was one.
 func _carry(effect: Rules.World) -> bool:
 	if not _sides.has(effect) or not _owed.has(effect) or _owed[effect].is_empty():
 		return false
-	var hole: Ground.Hole = _owed[effect].pop_front()
+	var change: Variant = _owed[effect].pop_front()
 	var side := _sides[effect]
 	var quarter := side.ground.tipped if side.ground.tipped else -_sides[Rules.World.ROLL].ground.tipped
-	for there: Ground.Hole in side.ground.tipped_over(hole, quarter):
+	if change is PackedInt32Array:
+		_take(side, side.ground.tip_cells(change, quarter))
+		return true
+	for there: Ground.Hole in side.ground.tipped_over(change, quarter):
 		_blast(side, there.at, there.radius, there.shares)
 	return true
 
@@ -685,6 +716,13 @@ class ShotHit:
 		normal_y = face_y if enter >= 0 else 0.0
 		carry_y = lift_y * (1.0 - fraction)
 
+	# The same for what a sweep through rock came to.
+	func meet(rock: Vector3, fall := 0.0) -> void:
+		if rock.x < fraction:
+			fraction = rock.x
+			normal_y = rock.z
+			carry_y = fall * (1.0 - fraction)
+
 
 # Use the image nearest the sweep midpoint, including across a corner seam.
 func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false, fixed_only := false) -> ShotHit:
@@ -699,11 +737,12 @@ func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false,
 		var center := panel.pos + Vector2(0, panel.depth * 0.5) - shift * 0.5
 		var half := Vector2(panel.width, panel.depth) * 0.5 + Vector2.ONE * radius
 		best.sweep(delta(middle, center), half, travel - shift, shift.y)
-	var rock := ground.sweep(start, travel, Vector2.ONE * radius)
-	if rock.x < best.fraction:
-		best.fraction = rock.x
-		best.normal_y = rock.z
-		best.carry_y = 0.0
+	best.meet(ground.sweep(start, travel, Vector2.ONE * radius))
+	if not fixed_only:
+		for piece: Boulder in boulders:
+			if piece.falling:
+				var shift := Vector2(0, piece.step if moving else 0.0)
+				best.meet(piece.rock.sweep(start + shift, travel - shift, Vector2.ONE * radius), shift.y)
 	return best
 
 
@@ -736,6 +775,10 @@ func set_world(effect: Rules.World) -> void:
 
 # Start turning the rock, with another side of it in play from here on. Next time it turns back.
 func _turn_to(side: Rules.World, kind: Rules.World) -> void:
+	for piece: Boulder in boulders:
+		_crumble(piece)
+	boulders.clear()
+	_digger = -1
 	var next := other_side(side)
 	for field: StringName in FIXTURES:
 		_near.set(field, get(field))
@@ -789,6 +832,77 @@ func _upcoming() -> Array[Rules.World]:
 	return soon
 
 
+## Let whatever has come loose shake, then come down until there's nothing left of it.
+func bring_down(dt: float) -> void:
+	for cells: PackedInt32Array in ground.cut_loose():
+		var piece := Boulder.new(ground, cells, _digger)
+		boulders.append(piece)
+		if cells.size() >= Boulder.LEAST:
+			rockfall.emit(&"loose", piece)
+	var left: Array[Boulder] = []
+	for piece: Boulder in boulders:
+		if piece.cells.size() < Boulder.LEAST:
+			_crumble(piece)
+			continue
+		if piece.wait > 0:
+			piece.wait -= dt
+			if piece.falling:
+				_let_go(piece)
+				rockfall.emit(&"fall", piece)
+		if not piece.falling or _drop(piece, dt):
+			left.append(piece)
+	boulders = left
+
+
+# From here on it isn't part of the ground any more.
+func _let_go(piece: Boulder) -> void:
+	_take(self, piece.cells)
+	_owe(piece.cells)
+	piece.inside.assign(platforms.filter(func(panel: Platform) -> bool:
+		return piece.rock.hits(Rect2(panel.left(), panel.pos.y, panel.width, panel.depth))))
+
+
+func _crumble(piece: Boulder) -> void:
+	if piece.cells.is_empty():
+		return
+	if not piece.falling:
+		_let_go(piece)
+	rockfall.emit(&"crumble", piece)
+
+
+# It falls just like a fighter does, so whoever was standing on it comes down with it. Returns
+# whether there's anything left of it.
+func _drop(piece: Boulder, dt: float) -> bool:
+	piece.speed = clampf(piece.speed + 2100 * gravity * down * dt, -Boulder.TOP_SPEED, Boulder.TOP_SPEED)
+	if piece.move(piece.speed * dt, ground) > height:
+		# There's nothing under it, and it can't go round and round for ever.
+		_crumble(piece)
+		return false
+	for panel: Platform in platforms:
+		if not panel.solid or panel in piece.inside:
+			continue
+		var slab := Rect2(panel.left(), panel.pos.y, panel.width, panel.depth)
+		if panel.kind != Kind.GLASS:
+			piece.rub(slab, panel.pos.y - panel.last_y)
+		elif piece.rock.hits(slab):
+			_shatter(panel)
+	piece.clear += absf(piece.step)
+	if piece.lost:
+		# Part of it may have clipped a ledge on the way, and then the rest comes down for good.
+		if piece.clear > CRASH:
+			rockfall.emit(&"crash", piece)
+		piece.clear = 0
+		rockfall.emit(&"grind", piece)
+		piece.look()
+	return not piece.cells.is_empty()
+
+
+func _shatter(pane: Platform) -> void:
+	pane.solid = false
+	pane.timer = 2.8
+	shattered.emit(pane)
+
+
 func advance(dt: float) -> void:
 	work()
 	if spikes:
@@ -803,10 +917,11 @@ func advance(dt: float) -> void:
 			continue
 		p.timer -= dt
 		if p.timer <= 0.0:
-			p.solid = not p.solid
-			if not p.solid:
-				p.timer = 2.8
-				shattered.emit(p)
+			if p.solid:
+				_shatter(p)
+			else:
+				p.solid = true
+	bring_down(dt)
 	for crate: Cache in caches:
 		crate.cooldown = maxf(0.0, crate.cooldown - dt)
 		_settle(crate, dt)

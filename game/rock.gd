@@ -156,10 +156,12 @@ func _copy(area: Rect2i) -> void:
 	for row: int in range(area.position.y, area.end.y):
 		for column: int in range(area.position.x, area.end.x):
 			var index := row * ground.columns + column
-			var material_here := ground.cells[index]
+			# Rock that has come loose is drawn by itself, because it moves.
+			var loose := ground.loose[index]
+			var material_here := 0 if loose else ground.cells[index]
 			_texels[index * 3] = 255 if material_here else 0
 			_texels[index * 3 + 1] = material_here * 85
-			_texels[index * 3 + 2] = 0 if material_here or not ground.back[index] else 255
+			_texels[index * 3 + 2] = 0 if material_here or loose or not ground.back[index] else 255
 
 
 # One row per pixel of height, so a layer keeps its colour all the way across the map. Violet is
