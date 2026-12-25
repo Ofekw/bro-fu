@@ -119,6 +119,7 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	rules.fists = true
 	rules.boots = true
 	rules.hop_home = true
+	rules.pinata = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))
@@ -129,7 +130,7 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	for tick: int in LONGEST:
 		if game.phase == Series.Phase.PLAY:
 			for body: Fighter in game.fighters:
-				if body.hp > 0:
+				if body.hp > 0 or body.head:
 					brains[body.id].drive(STEP, game, body, inputs.seats[body.id])
 		game.step(STEP)
 		inputs.end_tick()

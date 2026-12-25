@@ -25,6 +25,9 @@ const MIX := {
 	&"shield": [&"prize", -3.0, 0.0],
 	&"swell": [&"prize", -8.0, 0.0],
 	&"gong": [&"prize", -5.0, 0.0],
+	# In a piñata it has to be knocked out of there first.
+	&"whack": [&"prize", -6.0, 0.02],
+	&"whack_burst": [&"prize", -4.0, 0.0],
 	# The world about to change, changing, and winding back as it ends, all named after Rules.World. A
 	# canyon that turns has to lock into place too.
 	&"omen": [&"world", -6.0, 0.0],
@@ -133,6 +136,8 @@ const TURN_BACK := 0.94
 # The gong swells for this long before a world prize. For a suit it's a fifth higher, and quicker.
 const SWELL := 1.2
 const SHELL_GAP := 0.075
+# A shot out of the piñata goes in once the sweets have stopped rattling.
+const SWEET_WAIT := 0.16
 # Someone waiting on the spot takes the prize sooner than this, and then only the prize sounds.
 const GONG_WAIT := 0.06
 # A shield that comes with a suit lets the suit say its name first.
@@ -380,6 +385,12 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(_animal("call", taker.side), at, CALL_DB, 1.0, CALL_WAIT)
 		&"gong": _soon(&"gong_world" if value else &"gong_suit", at, 0.0, 1.0, GONG_WAIT)
 		&"ammo": _reload(_fighter(actor), at, value)
+		&"whack":
+			# Each hit is a step up from the last, and none are left when it bursts.
+			_soon(kind if value else &"whack_burst", at, 0.0, SCALE[1] if value == 1 else 1.0)
+			var hitter := _fighter(actor)
+			if hitter and hitter.refill_flash > 0: # It gives nothing to a full gun.
+				_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (hitter.ammo - 1), SWEET_WAIT)
 		&"omen":
 			_drop("gong")
 			# One that's ending winds itself back, unless the canyon has to turn again for it.

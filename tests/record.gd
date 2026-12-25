@@ -67,6 +67,10 @@ func _run() -> void:
 	root.unfocusable = true
 	print(JSON.stringify({"kind":"open", "frame":Engine.get_process_frames()}))
 	if flags.cues:
+		if not FileAccess.file_exists(flags.cues):
+			push_error("There's no plan at " + flags.cues)
+			quit(2)
+			return
 		var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(flags.cues))
 		var bench := Bench.new()
 		bench.cues = plan.cues
@@ -98,8 +102,8 @@ func _run() -> void:
 		_tap(KEY_C)
 	_tap(KEY_ENTER)
 	_tap(KEY_ENTER)
-	if not game.series:
-		push_error("The lobby didn't start a match")
+	if not game.series or game.series.mode != MODES.find(flags.mode):
+		push_error("The lobby didn't start that match")
 		quit(1)
 		return
 	game.series.event.connect(_event)
