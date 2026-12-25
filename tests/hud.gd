@@ -1439,11 +1439,11 @@ func _results() -> void:
 		_ticks(30)
 		if i == 3:
 			var image := await _picture()
-			for side: Podium.Party in sides:
-				var plate := Rect2i(int(side.x) - 90, int(Results.PLATES), 180, int(Results.PLATE))
-				var painted := _painted(image, plate, side.tones()[0])
-				if (painted > 1500) != side.won:
-					_fail("Only the winners' score is on their color: side %d has %d pixels of it" % [side.number, painted])
+			var slabs := Results.slabs(lobby.podium)
+			for k: int in sides.size():
+				var painted := _painted(image, Rect2i(slabs[k]), sides[k].tones()[0])
+				if (painted > 3000) != sides[k].won:
+					_fail("Only the winners' score is on their color: side %d has %d pixels of it" % [sides[k].number, painted])
 		_click((Menu.MAIN if i % 2 else Menu.OTHER).get_center())
 		_ticks(1)
 		if i % 2:
