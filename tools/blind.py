@@ -9,6 +9,9 @@ Plain pictures are paired by file name, and the judge sees those names, so call 
 `pack` copies both into folders called A and B in a random order. The answer key goes somewhere
 else and is never printed. Pack again for every new judge, so each one gets a fresh order. Run
 `reveal` only once the judge has answered.
+
+A judge can only open so many pictures, so a big capture set keeps every still and drops contact
+sheets, knockouts last.
 """
 import argparse
 import filecmp
@@ -24,6 +27,8 @@ from pathlib import Path
 
 STORE = Path(os.environ["LOCALAPPDATA"]) / "bro-fu"
 KEYS = STORE / "blind"
+# Judges stopped being able to open pictures after about 40, so stay well under it.
+LIMIT = 32
 # Settings that have to be equal, or a judge would be comparing the pictures and not the game.
 MATCHING = ("mode", "seats", "drive", "cells", "every", "lead", "crop", "zoom", "follow")
 
@@ -95,13 +100,16 @@ def caption(label, spec, first, second):
     """Says what a pair of pictures shows, but never more than is true of both."""
     if first["story"] == second["story"]:
         return f"{label}, {first['shows']}"
-    parts = re.match(r"([a-z]+)(?::(\d+|last))?", spec)
+    parts = re.match(r"([a-z]+)(?::(\d+|last))?(?:@(\d))?([+-]\d+)?", spec)
     if not parts:
         return f"{label}, {first['tick'] / 60:.1f} s in"
     what = {"go": "map to open", "ko": "knockout", "hit": "broken shield", "busy": "peak of shots in the air",
             "result": "map to end", "done": "end of the match"}.get(parts[1], f"\"{parts[1]}\"")
     which = parts[2] or "1"
-    return f"{label}, " + ("the last" if which == "last" else "the first" if which == "1" else f"number {which}:") + f" {what}"
+    which = "the last" if which == "last" else "the first" if which == "1" else f"number {which}:"
+    shift = int(parts[4] or 0)
+    return (f"{label}, {which} {what}" + (f" by P{parts[3]}" if parts[3] else "")
+            + (f", {abs(shift)} ticks {'later' if shift > 0 else 'earlier'}" if shift else ""))
 
 
 def pair_sets(folders):
@@ -117,13 +125,25 @@ def pair_sets(folders):
     dropped = len(first) + len(second) - 2 * len(shared)
     if dropped:
         print(f"Left out {dropped} moment(s) that only one set has.")
+    room = LIMIT // 2 - len(shared)
+    if room < 0:
+        sys.exit(f"error: {len(shared)} moments are too many for one judge, who can open about {LIMIT} pictures. "
+                 "Capture fewer with --at, or split the lights and cameras between judges.")
+    # False sorts before True, and sorting keeps ties in order, so this puts knockouts first.
+    sheets = sorted(shared, key=lambda key: not key[1].startswith("ko"))[:room]
+    if len(sheets) < len(shared):
+        print(f"Left out {len(shared) - len(sheets)} contact sheet(s) to stay within the {LIMIT} pictures a judge can open.")
     same = all(first[key]["story"] == second[key]["story"] for key in shared)
     files, lines = {}, []
     for number, key in enumerate(shared, 1):  # Counts from 1 alongside the items.
-        for kind, suffix in (("still", ""), ("contact", "-sheet")):
-            files[f"{number:02}{suffix}.png"] = (folders[0] / first[key][kind], folders[1] / second[key][kind])
+        names = {"still": f"{number:02}.png", "contact": f"{number:02}-sheet.png"}
+        if key not in sheets:
+            del names["contact"]
+        for kind, name in names.items():
+            files[name] = (folders[0] / first[key][kind], folders[1] / second[key][kind])
         # *key passes the pair as two arguments.
-        lines.append(f"- `{number:02}.png` and `{number:02}-sheet.png`: {caption(*key, first[key], second[key])}")
+        lines.append("- " + " and ".join(f"`{name}`" for name in names.values())
+                     + f": {caption(*key, first[key], second[key])}")
     guide = MATCH_GUIDE.format(same="Both versions play the same match, blow for blow." if same else
                                "Both versions start from the same match, but the fight goes differently in each.")
     sources = [{"source": entry["source"], "set": entry["chosen"]["set"]} for entry in sets]
@@ -150,6 +170,9 @@ def pair_pictures(folders):
             print(f"Careful: {pair[0].name} is {sizes[0]} in the first folder and {sizes[1]} in the second. "
                   "The judge may pick on size alone.")
         files[pair[0].name] = pair
+    if len(files) * 2 > LIMIT:
+        print(f"Careful: this pack has {len(files) * 2} pictures and a judge can open about {LIMIT}. "
+              "Split it, or put several views in one picture.")
     return files, [{}, {}], {"wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
                              "pictures": "\n".join(f"- `{name}`" for name in files)}
 

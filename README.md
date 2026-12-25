@@ -181,6 +181,8 @@ python tools\capture.py C:\shots\tour --seed=108,204 --light=day,night --camera=
 
 `--at` takes ticks (`240`), times (`4.5s`) and events from the driver: `ko` is the first KO, `ko:3` the third, `ko:last-30` half a second before the last, `jump:1@2` P2's first jump, and `busy` the moment with the most shots in the air. `--rev` captures another commit without touching your checkout. `--like` repeats another set's match, moments and layout with a new look, view or rules. `--help` lists the rest.
 
+Judges can't play the clip. To let them follow a fighter through a fast fight, take stills in a row: `--at=busy,busy+12,busy+24,busy+36,ko:1+4`.
+
 To compare two sets without bias, shuffle them into folders named A and B. The answer key is stored elsewhere until `reveal`:
 
 ```powershell
@@ -188,7 +190,7 @@ python tools\blind.py pack C:\shots\before C:\shots\after --goal="Fighters stand
 python tools\blind.py reveal PACK
 ```
 
-`pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them.
+`pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them. A judge can open about 32 pictures, so `pack` drops some contact sheets from a bigger set.
 
 Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
 
