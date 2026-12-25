@@ -41,6 +41,8 @@ func _run() -> void:
 	_title_buttons()
 	await _markers()
 	await _prize_and_skull()
+	for seats: int in [3, 4]:
+		_announcer(seats)
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -424,6 +426,44 @@ func _prize_and_skull() -> void:
 	marks.tick(0.2)
 	if marks._marks[1].seen < 1.0:
 		_fail("A shot passing the skull mustn't dim it")
+
+
+# In 3D, the score's middle plate does the talking, and nothing it says reaches down into the arena.
+func _announcer(seats: int) -> void:
+	_fresh_3d()
+	game.rules.mode = Series.Mode.LAST
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in seats:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var heard: Array[String] = []
+	for step: int in 110:
+		_ticks(1)
+		if board.area().end.y > Arena.STRIP:
+			_fail("With %d players, the score must stay above the arena (tick %d)" % [seats, step])
+			break
+		if board._said == 0.0:
+			continue
+		if board._words not in heard:
+			heard.append(board._words)
+		if board._wide < board._length:
+			_fail("\"%s\" must fit on its plate while it shows (tick %d)" % [board._words, step])
+			break
+	if heard.size() != 2 or not heard[0].ends_with("LAST MAN STANDING") or heard[1] != "GO!":
+		_fail("With %d players, the plate should name the mode and then say GO!, not %s" % [seats, heard])
+	board.hear(&"world", Main.Rules.World.FLOAT)
+	_ticks(10)
+	if board._said < 1.0 or board._words != "LOW GRAVITY":
+		_fail("A change of world should be named on the plate")
+	# In a mode with a clock, the last five seconds belong to the clock.
+	game.series.mode = Series.Mode.SLAYER
+	game.series.elapsed = game.rules.seconds - 4.0
+	board.tick(0.2)
+	if board._said > 0.0 or board._idle < 1.0:
+		_fail("The last seconds of a map must stay readable, whatever happens in them")
 
 
 # How many pixels in this part of the screen are exactly this color.
