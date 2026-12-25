@@ -2,7 +2,7 @@
 
 Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP arena shooter for Windows x64 and the web, built with Godot 4.8 and typed GDScript. The art, synth sounds, heroes and arenas are original and generated in the game. Expect exaggerated blood and flying robot parts.
 
-**Five shots each. One clean hit knocks you out.** Every map hands everyone the same random superhero gun. Aim independently of movement. Run off either edge or drop out of the bottom and come back on the opposite side. Shots wrap too, and they punch holes in the rock. Two blue caches supply ammo. Knocked out in a team match? Hop back to your teammate as a head, and you're in the fight again. One roaming gong swaps your gun, changes the rules for the whole arena, or turns the canyon round or tips it over for a few seconds.
+**Five shots each. One clean hit knocks you out.** Every map hands everyone the same random superhero gun. Aim independently of movement. Run off either edge or drop out of the bottom and come back on the opposite side. Shots wrap too, and they punch holes in the rock. Two blue caches supply ammo. Out of shots? Throw your gun, punch someone or land on their head. Knocked out in a team match? Hop back to your teammate as a head, and you're in the fight again. One roaming gong swaps your gun, changes the rules for the whole arena, or turns the canyon round or tips it over for a few seconds.
 
 ## Jump in
 
@@ -55,8 +55,8 @@ The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game c
 
 **Extra moves:**
 
-- **Fists**, off by default: With no shots left, tap **Shoot** to throw your empty gun, or hold it for a punch.
-- **Boots**, off by default: Press **Drop** in the air to land boots first on someone's head.
+- **Fists**, on by default: With no shots left, tap **Shoot** to throw your empty gun, or hold it for a punch.
+- **Boots**, on by default: Press **Drop** in the air to land boots first on someone's head.
 - **Hop Home**, on by default: In team matches without respawns, a knockout isn't the end. [Make It Count](#make-it-count) explains how to get back in.
 
 **Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Heads Up**, on by default, warns everyone one second before a world prize hits, and again before it wears off. **Piñata**, off by default, hangs the prize up high. Three hits with a shot or a dash burst it, and each of them gives you a shot. Then the prize is flying, and whoever catches it keeps it. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off, and leave Prize Shield off, for a caches-only match.
@@ -98,6 +98,10 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 **Chase the gong.** The first prize opens in the center after 1.35 seconds. The gong's face fills with light as the prize charges, and it rings when the prize is ready. A suit swaps your gun and refills your ammo. Nobody has a shield unless you switch on Prize Shield: the first suit then also has the map's only gold shield, or it can appear on its own if suits are disabled. Look for the gold shield next to its owner's number. Shields don't stack. The brief flash protects against simultaneous hits. A new shot can then knock you out, but the rest of the shield-breaking volley can't, even on its return.
 
 **Need ammo?** Look for lit cells and a blue plus. The tray rises and its bar fills as the cache recharges. Each gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again, even if someone else takes a refill in between. A KO ends your visit. There's no passive reload. Watch for returning shots even when everyone is empty.
+
+**Out of shots?** You still have your hands. Tap **Shoot** to throw your empty gun: it knocks a rival back a step, but never out. Or hold **Shoot** until your arm is all the way back, then let go to lunge the way you're aiming. A punch knocks out anyone who doesn't dash through it, and takes up to two of their shots. Once the gun is gone you only have your fists, until you find new shots.
+
+**Land on a head.** Press **Drop** in the air. You curl up for a moment, then come down boots first. Land on a rival's head and they're out, and you spring off with a shot back. Miss, and you're down on one knee for a moment. A dash beats it.
 
 **Knocked out? Hop home.** If your teammate is still up, your head pops off, once a round. The heart behind them shows where to go. Get there within six seconds and you're back in the fight with one shot. **Left** and **Right** hop. Hold **Jump** until the ring around your teammate is full, then let go to fly straight to them. If they jump and catch you in midair, you each get an extra shot. Rivals can boot your head away, once each, but on that long leap you knock them over instead.
 
@@ -163,7 +167,7 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 
 Use two to four comma-separated seats. `pay` needs three, or `--set=gold_for_two:true`. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain wall kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
 
-Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. `--rules=first:2,worlds:32` starts with Swing World, and `worlds:64` with Roll World. The `forms` and `worlds` bit masks follow menu order; zero disables the pool. `--rules=fists:true,boots:true,hop_home:false` turns the extra moves the other way round. `hop_home` needs four seats. `--rules=pinata:true` hangs the prize up where nobody can stand on it. Three hits with a shot or a dash burst it, each hit gives you a shot, and whoever catches the prize keeps it.
+Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. `--rules=first:2,worlds:32` starts with Swing World, and `worlds:64` with Roll World. The `forms` and `worlds` bit masks follow menu order; zero disables the pool. `--rules=fists:false,boots:false,hop_home:false` plays without the extra moves. `hop_home` needs four seats. `--rules=pinata:true` hangs the prize up where nobody can stand on it. Three hits with a shot or a dash burst it, each hit gives you a shot, and whoever catches the prize keeps it.
 
 For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S` mean left, right, jump, fire, dash and drop; an empty button field releases everything. `--aim=frame:seat:x:y` sets an absolute 1280 by 720 mouse position for mixed P1, or right-stick components from -1 to 1 for a pad. Positive Y points down. Example: shoot diagonally across the arena with P1 and straight up with P2 on the first playable tick.
 

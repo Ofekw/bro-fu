@@ -373,6 +373,7 @@ func _markers() -> void:
 				bout.job.carrier = bout.fighters[0]
 			"with another gun":
 				bout.job.carrier = null
+				bout.fighters[0].ammo = 1
 				bout.fighters[0].power = bout.gun % 8 + 1
 		marks.tick(1.0)
 		var shows := _stone_shows(await _picture(), mark)
