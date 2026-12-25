@@ -13,6 +13,7 @@ const Powers := preload("res://game/powers.gd")
 const Scraps := preload("res://game/view/crew/scraps.gd")
 const Series := preload("res://game/series.gd")
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
+const Terrain := preload("res://game/view/terrain.gd")
 const Wreck := preload("res://game/view/crew/wreck.gd")
 const BLOOD := preload("res://game/view/crew/blood.gdshader")
 const SCRAP := preload("res://game/view/crew/scrap.gdshader")
@@ -29,11 +30,15 @@ const LAG := 0.72
 const SNAP := 0.2
 # When a bead lands that isn't going to.
 const NEVER := 9.0
-# In units: how far behind the fight blood flies, stains lie and scraps flutter, and how far in
-# front of it the few drops are that come at the camera.
-const BACK := 1.4
-const DEEP := 1.9
-const LITTER := 1.0
+# What an instance that isn't in use looks like.
+const NOTHING := Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
+# In units: how far in front of the rock's edge blood flies, scraps flutter and the first fighter's
+# pieces lie, how much further each of the others' do, and where the few drops are that come at the
+# camera. The living stand in front of all but those.
+const AIR := 0.08
+const LITTER := 0.3
+const FALLEN := 0.3
+const ASIDE := 0.25
 const NEAR := 4.2
 const COLUMNS := 9
 # In pixels: how near an open wound somebody gets splashed, and how far apart bloody feet leave
@@ -89,6 +94,8 @@ class Pool:
 
 class Stain:
 	var slot: int
+	# Which side of the map it's on.
+	var side: int
 	var key: Vector3i
 	var ledge: Surfaces.Ledge
 	# From the platform's middle, or in the world on rock.
@@ -106,6 +113,8 @@ var surfaces: Surfaces
 var wrecks: Array[Wreck] = []
 # A Wreck.Style for everyone, for a test that wants to see one.
 var forced := -1
+# Finds the 3D rock that belongs to a ground, or null. See world.gd.
+var rock := Callable()
 
 var _clock := 0.0
 var _dice := RandomNumberGenerator.new()
@@ -120,10 +129,17 @@ var _next_stain := 0
 # When each bead of each rope lands.
 var _ends := PackedFloat32Array()
 var _falling: Array[Surfaces.Flight] = []
+# The grounds of both sides of the map, the stains on each, and which side is in play. "_stains" is
+# that side's.
+var _grounds: Array[Arena.Ground] = []
+var _marks: Array[Dictionary] = []
+var _side := 0
 var _stains := {}
 var _slots: Array[Stain] = []
 var _down := 1.0
 var _pull := 0.0
+# Everything hangs in the air while the map turns.
+var _hung := false
 var _eye := Vector3(0, 0, 30)
 var _series: Series
 # The power of the shot that got each player.
@@ -248,6 +264,7 @@ func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int)
 		&"ko": _causes[target] = value
 		&"map": reset(_series.arena)
 		&"dig":
+			_change_sides()
 			_undermine(at, value)
 			_scraps.undermine(at, value, surfaces)
 
@@ -256,6 +273,7 @@ func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int)
 func reset(arena: Arena) -> void:
 	_clear()
 	surfaces = Surfaces.new(arena)
+	_change_sides()
 	_dice.seed = arena.map_seed + 77
 	_down = arena.down
 	_pull = surfaces.pull
@@ -273,7 +291,10 @@ func _clear() -> void:
 	_clock = 0.0
 	_empty_air()
 	_scraps.clear()
-	_stains.clear()
+	_hung = false
+	_grounds.clear()
+	_marks.clear()
+	_stains = {}
 	_slots.fill(null)
 	_next_stain = 0
 	_mess.visible_instance_count = 0
@@ -295,15 +316,22 @@ func dress(night: bool) -> void:
 func tick(dt: float, quiet := false) -> void:
 	if not surfaces:
 		return
+	surfaces.update()
+	_change_sides()
+	if surfaces.arena.turn:
+		_hung = true
+		_take(quiet)
+		_light()
+		return
 	_clock += dt
 	_ropes.tidy(_clock)
 	_drops.tidy(_clock)
-	surfaces.update()
-	if surfaces.pull != _pull:
+	if _hung:
+		_hung = false
+		_uproot()
+	elif surfaces.pull != _pull:
 		_turn_over()
-	for left: Model.Remains in Model.fallen:
-		_burst(left, quiet)
-	Model.fallen.clear()
+	_take(quiet)
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
 		var alive := wreck.tick(dt)
@@ -322,6 +350,13 @@ func tick(dt: float, quiet := false) -> void:
 	_light()
 
 
+# Whoever has just fallen.
+func _take(quiet: bool) -> void:
+	for left: Model.Remains in Model.fallen:
+		_burst(left, quiet)
+	Model.fallen.clear()
+
+
 func _light() -> void:
 	var arena := surfaces.arena
 	var middle := surfaces.middle()
@@ -336,18 +371,36 @@ func _light() -> void:
 		ink.set_shader_parameter(&"down", surfaces.down)
 
 
-# After the camera and the fighters have moved: everything keeps its own distance from the eye.
+# After the camera, the rock and the fighters have moved. What isn't stuck to the rock keeps its own
+# distance from the eye.
 func line_up(eye: Vector3) -> void:
 	_eye = eye
+	if not surfaces:
+		return
 	for ink: ShaderMaterial in _air_inks:
-		ink.set_shader_parameter(&"behind", 1.0 + BACK / eye.z)
+		ink.set_shader_parameter(&"behind", 1.0 - AIR / eye.z)
 		ink.set_shader_parameter(&"before", 1.0 - NEAR / eye.z)
-	for ink: ShaderMaterial in _mess_inks:
-		ink.set_shader_parameter(&"share", 1.0 + DEEP / eye.z)
 	for ink: ShaderMaterial in _scrap_inks:
-		ink.set_shader_parameter(&"share", 1.0 + LITTER / eye.z)
+		ink.set_shader_parameter(&"share", 1.0 - LITTER / eye.z)
 	for wreck: Wreck in wrecks:
-		wreck.lane(eye, Actors.APART)
+		wreck.lane(eye, FALLEN, ASIDE)
+	var shown := Vector4(1, 0, 1, 0)
+	for i: int in mini(2, _grounds.size()):
+		var stand := Transform3D.IDENTITY
+		var ends := Vector2(1, 0)
+		var face: Terrain = rock.call(_grounds[i]) if rock.is_valid() else null
+		if face and face.visible:
+			stand = face.transform
+			ends = face.ends
+		elif not face and i == _side:
+			# The flat picture of the rock never turns.
+			ends = Terrain.EVERYWHERE
+		shown[i * 2] = ends.x
+		shown[i * 2 + 1] = ends.y
+		for ink: ShaderMaterial in _mess_inks:
+			ink.set_shader_parameter(&"second" if i else &"first", Projection(stand))
+	for ink: ShaderMaterial in _mess_inks:
+		ink.set_shader_parameter(&"shown", shown)
 
 
 # --- A knockout ---------------------------------------------------------------------------------
@@ -356,7 +409,7 @@ func line_up(eye: Vector3) -> void:
 func _burst(left: Model.Remains, quiet: bool) -> void:
 	var wreck := Wreck.new(left, Actors.SIZE, surfaces, _dice, _style(left))
 	add_child(wreck)
-	wreck.lane(_eye, Actors.APART)
+	wreck.lane(_eye, FALLEN, ASIDE)
 	wreck.paint(&"gore", 0.26)
 	wrecks.append(wreck)
 	if wrecks.size() > WRECKS:
@@ -436,7 +489,7 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool)
 func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0) -> void:
 	var slot := _ropes.take(_clock, life)
 	var dice := _dice.randf()
-	_ropes.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, _dice.randf_range(-30, 30)),
+	_ropes.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, _dice.randf_range(-12, 12)),
 		Vector3(_clock, life, wide), Vector3(dice, drag, delay), Vector3(at.x, at.y, 0)))
 	for i: int in 8:
 		_ends[slot * 8 + i] = NEVER
@@ -583,13 +636,57 @@ func _turn_over() -> void:
 	_down = surfaces.down
 	var flying := _falling
 	_falling = []
-	_empty_air()
+	if _pull == before:
+		# Only what was going to land has to change its mind. The mist can stay.
+		for flight: Surfaces.Flight in flying:
+			_pluck(flight)
+	else:
+		_empty_air()
 	for flight: Surfaces.Flight in flying:
 		var age := maxf(0.0, _clock - flight.born)
-		_fall(flight.from + flight.go * age + Vector2(0, 0.5 * before * age * age), Vector3(flight.go.x, flight.go.y + before * age, 0), flight.wide)
+		var at := flight.from + flight.go * age + Vector2(0, 0.5 * before * age * age)
+		if not surfaces.buried(at):
+			_fall(at, Vector3(flight.go.x, flight.go.y + before * age, 0), flight.wide)
+
+
+# Takes a drop out of the air, or the whole rope that it's part of.
+func _pluck(flight: Surfaces.Flight) -> void:
+	var pool := _drops if flight.bead < 0 else _ropes
+	if pool.born[flight.slot] > flight.born + 0.001:
+		# Something newer is using it by now.
+		return
+	pool.ends[flight.slot] = 0.0
+	pool.swarm.set_instance_transform(flight.slot, NOTHING)
+
+
+# The map has turned its other side round. What's in the air has to land somewhere else, and what
+# was lying about falls.
+func _uproot() -> void:
+	_turn_over()
+	for wreck: Wreck in wrecks:
+		wreck.uproot()
+	_scraps.uproot(surfaces)
 
 
 # --- Stains -------------------------------------------------------------------------------------
+
+
+# Each side of the map keeps its own.
+func _change_sides() -> void:
+	var ground := surfaces.arena.ground
+	var side := _grounds.find(ground)
+	if side < 0:
+		side = _grounds.size()
+		_grounds.append(ground)
+		_marks.append({})
+	elif side == _side:
+		return
+	_side = side
+	_stains = _marks[side]
+	for stain: Stain in _stains.values():
+		if stain.ledge:
+			# It may have moved since.
+			_write(stain)
 
 
 # Which stretch of which surface a spot is on. Each has one stain.
@@ -618,9 +715,11 @@ func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, ru
 		stain = Stain.new()
 		stain.slot = _next_stain
 		_next_stain = (_next_stain + 1) % STAINS
-		if _slots[stain.slot]:
-			_stains.erase(_slots[stain.slot].key)
+		var old := _slots[stain.slot]
+		if old:
+			_marks[old.side].erase(old.key)
 		_slots[stain.slot] = stain
+		stain.side = _side
 		_mess.visible_instance_count = maxi(_mess.visible_instance_count, stain.slot + 1)
 		stain.key = key
 		stain.ledge = ledge
@@ -664,14 +763,16 @@ func _ran(stain: Stain) -> float:
 
 func _write(stain: Stain) -> void:
 	var at := stain.at + stain.ledge.panel.pos if stain.ledge else stain.at
+	# Glass and lifts are cut straight down, and rock slopes back from its edge.
+	var sheer := stain.ledge != null and stain.ledge.panel.kind in [Arena.Kind.GLASS, Arena.Kind.LIFT]
 	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
-		Vector3(stain.since, stain.before, stain.run), Vector3(stain.dice, stain.fat, 0), Vector3(at.x, at.y, 0)))
+		Vector3(stain.since, stain.before, stain.run), Vector3(stain.dice, stain.fat, stain.side), Vector3(at.x, at.y, float(sheer))))
 
 
 func _wipe(stain: Stain) -> void:
-	_stains.erase(stain.key)
+	_marks[stain.side].erase(stain.key)
 	_slots[stain.slot] = null
-	_mess.set_instance_transform(stain.slot, Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO))
+	_mess.set_instance_transform(stain.slot, NOTHING)
 
 
 # Stains ride their platforms, and fall when the glass under them breaks.

@@ -49,6 +49,7 @@ class Flight:
 
 
 var arena: Arena
+# The platforms of the side of the map that's in play.
 var ledges: Array[Ledge] = []
 var down := 1.0
 # Gravity in pixels a second squared, along y.
@@ -58,19 +59,13 @@ var wall := 0.0
 var landed := false
 var bumped := false
 var ledge: Ledge
+# Every side of the map there has been: its platforms, and the ledges made of them.
+var _sides: Array[Array] = []
 
 
 func _init(world: Arena) -> void:
 	arena = world
-	for panel: Arena.Platform in arena.platforms:
-		var one := Ledge.new()
-		one.index = ledges.size()
-		one.panel = panel
-		ledges.append(one)
 	update()
-	for one: Ledge in ledges:
-		one.shift = 0.0
-		one.slide = 0.0
 
 
 # The middle of the picture. The world wraps, so everything is drawn where it's nearest to this.
@@ -79,16 +74,41 @@ func middle() -> Vector2:
 
 
 func update() -> void:
-	var turned := down != arena.down
+	var fresh := _change_sides()
+	var turned := fresh or down != arena.down
 	down = arena.down
 	pull = PULL * arena.gravity * down
 	for one: Ledge in ledges:
 		var face := one.panel.surface(down) * down
 		one.shift = 0.0 if turned else face - one.face
 		one.face = face
-		one.slide = one.panel.left() - one.left
+		one.slide = 0.0 if fresh else one.panel.left() - one.left
 		one.left = one.panel.left()
 		one.right = one.panel.right()
+
+
+# True if these aren't the platforms it had: a turn of the map swaps them for its other side's.
+func _change_sides() -> bool:
+	if _sides and is_same(_sides[-1][0], arena.platforms):
+		return false
+	for i: int in _sides.size():
+		if is_same(_sides[i][0], arena.platforms):
+			_sides.append(_sides.pop_at(i))
+			ledges = _sides[-1][1]
+			return true
+	ledges = []
+	for panel: Arena.Platform in arena.platforms:
+		var one := Ledge.new()
+		one.index = ledges.size()
+		one.panel = panel
+		ledges.append(one)
+	_sides.append([arena.platforms, ledges])
+	return true
+
+
+# Whether a spot is inside rock.
+func buried(at: Vector2) -> bool:
+	return arena.ground != null and arena.ground.at(at) != 0
 
 
 # How much of a core is out of the rock. A piece that grows or turns gets into the wall it leans on,

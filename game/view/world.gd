@@ -64,6 +64,14 @@ func color_at(point: Vector2) -> Color:
 	return _near.color_at(point)
 
 
+## The rock that belongs to this ground, or null if neither side has it. One of them may be hidden.
+func side(ground: Arena.Ground) -> Terrain:
+	for one: Terrain in [_near, _far]:
+		if one.holds(ground):
+			return one
+	return null
+
+
 ## Once a tick, after the camera has moved. "seen" is the part of the map on screen, in pixels.
 func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 	_props.begin(flat, dt)

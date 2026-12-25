@@ -78,6 +78,7 @@ func _ready() -> void:
 	add_child(actors)
 	if blood_3d:
 		gore = Gore.new()
+		gore.rock = world.side
 		add_child(gore)
 		overlay.debris = Overlay.Dry.new()
 	add_child(foyer)

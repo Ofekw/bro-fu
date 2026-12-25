@@ -388,6 +388,15 @@ func _let_go(one: Scrap) -> void:
 	one.go = Vector3(_dice.randf_range(-40, 40), 0, 0)
 
 
+# The map has turned to its other side. What's inside rock now goes, and the rest falls.
+func uproot(surfaces: Surfaces) -> void:
+	for one: Scrap in all:
+		if surfaces.buried(one.at):
+			one.life = minf(one.life, one.age + 0.3)
+		elif one.lying:
+			_let_go(one)
+
+
 # The rock was shot away here, so whatever lay on it falls.
 func undermine(at: Vector2, radius: float, surfaces: Surfaces) -> void:
 	for one: Scrap in all:

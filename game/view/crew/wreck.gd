@@ -22,6 +22,8 @@ const STUMBLE := 900.0
 const FASTEST := 950.0
 const STAY := 5.0
 const SINK := 0.9
+# In pixels: how far back a flying piece may drift, because the rock is right behind the fight.
+const BEHIND := 12.0
 
 
 # A raw end that bleeds: on which bone, where, and which way it points.
@@ -165,11 +167,11 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	_rows.resize(Physique.BONES * 3)
 	_material = left.material
 	paint(&"wash", Vector4(1.0, 0.9, 0.86, 1.0))
-	# A pale rim finds the pieces in all that red. They drift toward and away from the camera, and it
-	# has to stay behind them all.
+	# A pale rim finds the pieces in all that red. It has to stay behind them all, but not so far that
+	# it's inside the rock they lie on.
 	paint(&"fine", 0.7)
 	paint(&"halo", 1.6)
-	paint(&"behind", 1.3)
+	paint(&"behind", 0.5)
 	if player == 1:
 		# Rose is the colour of blood, so his go paler.
 		for ink: StringName in [&"flag", &"flag_low", &"flag_far"]:
@@ -589,6 +591,28 @@ func _unmask(piece: Piece) -> void:
 	_still[Physique.FACE] *= Transform3D(Basis.IDENTITY, Vector3(-0.06, 0, 0))
 
 
+# The map has turned to its other side. What's inside rock now is gone, and the rest falls.
+func uproot() -> void:
+	if _puppet and _surfaces.buried(_puppet.at):
+		_collapse(0.4, 0.0)
+	if _puppet:
+		_puppet.ledge = null
+	for piece: Piece in pieces:
+		if piece == _puppet or piece.gone:
+			continue
+		if _surfaces.buried(piece.at):
+			_lose(piece)
+		elif piece.lying:
+			_drop(piece)
+
+
+func _lose(piece: Piece) -> void:
+	piece.gone = true
+	piece.small = piece.size
+	piece.full = 0.0
+	piece.born = clock
+
+
 # The head pops up off a body that's suddenly very flat.
 func _flatten(whole: Piece) -> void:
 	for piece: Piece in _break(whole, 1 << Physique.SKULL | _cloth([Physique.PELVIS, Physique.RIBS, Physique.SKULL])):
@@ -650,10 +674,7 @@ func tick(dt: float) -> bool:
 		var touched := _surfaces.landed or _surfaces.bumped or _surfaces.wall != 0.0
 		piece.fell = 0.0 if piece.lying or touched else piece.fell + maxf(0.0, (piece.at.y - from.y) * _down)
 		if piece.fell > _surfaces.arena.height:
-			piece.gone = true
-			piece.small = piece.size
-			piece.full = 0.0
-			piece.born = clock
+			_lose(piece)
 		moving = moving or not piece.flat
 		piece.at = _surfaces.arena.wrap_point(piece.at)
 	if _puppet:
@@ -677,6 +698,9 @@ func _fly(piece: Piece, dt: float) -> void:
 		piece.go.y *= hold
 	piece.go.z += (-piece.depth * 26.0 - piece.go.z * 2.6) * dt
 	piece.depth += piece.go.z * dt
+	if piece.depth < -BEHIND:
+		piece.depth = -BEHIND
+		piece.go.z *= -0.5
 	if piece.spin:
 		piece.turn = (Basis(piece.spin.normalized(), piece.spin.length() * dt) * piece.turn).orthonormalized()
 	piece.at = _surfaces.move(piece.at, Vector2(piece.go.x, piece.go.y) * dt, piece.reach(Vector3.UP), minf(8.0, piece.core * piece.size))
@@ -916,11 +940,13 @@ func _repeat(middle: Vector2) -> void:
 		_bodies[spare].visible = false
 
 
-# Keeps the lane the fighter had, so nothing jumps when the wreck takes over.
+# How far from the eye it stands, against the fight's distance. It looks the same size either way.
 func place_at(share: float, eye: Vector3) -> void:
 	position = eye.lerp(_place, share)
 	scale = Vector3.ONE * _size * share
 
 
-func lane(eye: Vector3, apart: float) -> void:
-	place_at(1.0 - _id * apart / eye.z, eye)
+# In units: how far in front of the fight the first fighter's pieces lie, and how much further each
+# of the others' do.
+func lane(eye: Vector3, first: float, apart: float) -> void:
+	place_at(1.0 - (first + _id * apart) / eye.z, eye)

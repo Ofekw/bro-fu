@@ -3,15 +3,18 @@ extends SceneTree
 # All four fighters share one hitbox, so all four bodies have to sit on it equally well. Whatever a
 # body is doing, a shot at its hips or chest has to hit. Everything is measured at the size the
 # stage draws it. And however a body goes, every piece of it has to come to rest on something, and
-# whatever spills out has to get out of the way again. A head that plays on has to look as big as the
-# ball that can be hit, and a punch has to look as long as it is.
+# whatever spills out has to get out of the way again, even if the map turns over meanwhile. A head
+# that plays on has to look as big as the ball that can be hit, and a punch has to look as long as
+# it is.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
+const Rules = preload("res://game/rules.gd")
 const Actors = preload("res://game/view/actors.gd")
+const Gore = preload("res://game/view/crew/gore.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
 const Scraps = preload("res://game/view/crew/scraps.gd")
@@ -35,11 +38,11 @@ const ACTS := {
 	Act.TUCK: [Vector2.ZERO, 12], Act.BOOTS: [Vector2(0, 32.8), 24], Act.PERCH: [Vector2.ZERO, 5],
 	Act.KNEEL: [Vector2.ZERO, 15],
 }
+# What anybody can do with a fist drawn back.
+const WOUND := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH]
 const NAMES := ["P1", "P2", "P3", "P4"]
 
 
-# What anybody can do with a fist drawn back.
-const WOUND := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH]
 func _initialize() -> void:
 	var problems := PackedStringArray()
 	var sits := []
@@ -49,6 +52,7 @@ func _initialize() -> void:
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
+		_turn(who, problems)
 		_litter(who, problems)
 		_loose(who, problems)
 	var low: Vector2 = sits[0]
@@ -76,11 +80,11 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 		var title: String = Act.keys()[act] + (" with a fist drawn back" if wound else "")
 		var worst := 0.0
 		var where := ""
+		model.windup = float(wound)
 		for angle: int in range(0, 360, 30):
 			for way: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
 				model.pace = ACTS[act][0] * Vector2(way, 1)
-		model.windup = float(wound)
 				model.wall = way
 				model.figure.thud = 1.0
 				for tick: int in 12:
@@ -130,10 +134,8 @@ func _punch(who: int, problems: PackedStringArray) -> void:
 	model.free()
 
 
-# Knocks somebody out on a real map and looks at the pieces eight seconds later. A body whose head is
-# still in play has to leave it out.
-func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: PackedStringArray) -> void:
-	var arena := Arena.new(map, 4)
+# Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
+func _knock_out(who: int, arena: Arena, headless := false) -> Node3D:
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
 	body.entry = 0.0
 	var model: Node3D = Model.build(who, 0)
@@ -144,6 +146,14 @@ func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: Pac
 	if headless:
 		body.head = Head.new(body.center(), body.impact, 1.0, arena)
 	model.pose(body, STEP)
+	return model
+
+
+# Knocks somebody out on a real map and looks at the pieces eight seconds later. A body whose head is
+# still in play has to leave it out.
+func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: PackedStringArray) -> void:
+	var arena := Arena.new(map, 4)
+	var model := _knock_out(who, arena, headless)
 	var surfaces := Surfaces.new(arena)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = map * 10 + who
@@ -151,6 +161,12 @@ func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: Pac
 	for tick: int in 480:
 		surfaces.update()
 		wreck.tick(STEP)
+	_settled(who, wreck, arena, headless, "map %d" % map, problems)
+	wreck.free()
+	model.free()
+
+
+func _settled(who: int, wreck: Wreck, arena: Arena, headless: bool, where: String, problems: PackedStringArray) -> void:
 	for piece: Wreck.Piece in wreck.pieces:
 		var trouble := ""
 		if not piece.at.is_finite():
@@ -169,9 +185,43 @@ func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: Pac
 				if not link < piece.trail.link * 3.0:
 					trouble = "comes unravelled"
 		if trouble:
-			problems.append("%s, %s%s on map %d: the piece from part %d %s at %v" % [
-				NAMES[who], Wreck.Style.keys()[style], " with a loose head" if headless else "", map, piece.part, trouble, piece.at])
-	wreck.free()
+			problems.append("%s, %s%s on %s: the piece from part %d %s at %v" % [
+				NAMES[who], Wreck.Style.keys()[wreck.style], " with a loose head" if headless else "", where, piece.part, trouble, piece.at])
+
+
+# Turns the map while somebody is still coming apart. Everything has to hang in the air until it's
+# done and then come down on the other side, and each side has to keep its own stains.
+func _turn(who: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108 + who, 4)
+	var gore := Gore.new()
+	gore.reset(arena)
+	var model := _knock_out(who, arena)
+	for tick: int in 40:
+		gore.tick(STEP)
+	var near: Dictionary = gore._stains
+	var count := near.size()
+	var hung: Array = gore.wrecks[0].pieces.map(func(piece: Wreck.Piece) -> Vector2: return piece.at)
+	arena.set_world(Rules.World.SWING)
+	for tick: int in 40:
+		gore.tick(STEP)
+	if hung != gore.wrecks[0].pieces.map(func(piece: Wreck.Piece) -> Vector2: return piece.at):
+		problems.append("%s: the pieces move while the map turns" % NAMES[who])
+	arena.turn = null
+	for tick: int in 300:
+		gore.tick(STEP)
+	for wreck: Wreck in gore.wrecks:
+		_settled(who, wreck, arena, false, "the far side of map %d" % (108 + who), problems)
+	var far: Dictionary = gore._stains
+	var lost := gore._falling.size()
+	arena.set_world(Rules.World.NORMAL)
+	arena.turn = null
+	gore.tick(STEP)
+	print("%s: %d stains on the near side and %d on the far one" % [NAMES[who], count, far.size()])
+	if is_same(near, far) or not is_same(near, gore._stains) or near.size() < count or not count:
+		problems.append("%s: the sides of the map don't keep their own stains" % NAMES[who])
+	if lost:
+		problems.append("%s: %d drops never come down after a turn" % [NAMES[who], lost])
+	gore.free()
 	model.free()
 
 
