@@ -3,6 +3,8 @@ extends "res://game/field.gd"
 ## backdrop, shrinking as each part moves into 3D.
 
 const Palette = preload("res://game/view/look.gd")
+const Icon = preload("res://game/ui/icons.gd")
+const Type = preload("res://game/ui/type.gd")
 # Every shot flies from the same spot beside the body, but each model holds its barrel somewhere
 # else. A shot is drawn from the barrel and settles onto its real line in this many seconds.
 const SETTLE := 0.08
@@ -39,6 +41,11 @@ func _sign(_signs: Array[Rect2], _at: Vector2, _rise: float, _upcoming := false)
 
 func _ticket(pad: Arena.Pickup, _color: Color, _charge: float) -> Rect2:
 	return Rect2(arena.view * pad.pos, Vector2.ZERO)
+
+
+# The gong shows a world effect with the same symbol as its sign and the score.
+func world_glyph(at: Vector2, effect: World) -> void:
+	Type.draw(self, Icon.world(effect), at - Vector2(0, 7), 14.0, PAPER, Type.MID)
 
 
 func dress(night: bool) -> void:
