@@ -1,5 +1,9 @@
 extends "game.gd"
 
+const Choose = preload("res://game/ui/pages/choose.gd")
+const Row = preload("res://game/ui/row.gd")
+const Rules = preload("res://game/rules.gd")
+
 const FIRST_RACK := Rect2i(80, 51, 134, 23)
 
 
@@ -40,6 +44,7 @@ func _run() -> void:
 	await _seam_contact()
 	_house_pages()
 	_title_buttons()
+	await _block_pages()
 	await _markers()
 	await _prize_and_skull()
 	await _hanging_prize()
@@ -810,6 +815,49 @@ func _title_buttons() -> void:
 		for other: Key in reached:
 			if reached[other] != (other == key):
 				_fail("Clicking the title's %s button went to the wrong place" % OS.get_keycode_string(key))
+
+
+# On the pages in the canyon every block is a choice to click, and its sign is lit while it is on.
+func _block_pages() -> void:
+	_fresh_3d()
+	_key(KEY_ENTER)
+	var table := Choose.buttons(Controls.Page.MODE)
+	for i: int in [3, 0, 1]:
+		_click(Row.box(i, Series.Mode.size(), Row.MODES).get_center())
+		if game.rules.mode != i:
+			_fail("A click on the block of mode %d picked mode %d" % [i, game.rules.mode])
+	_click(table[KEY_D].get_center())
+	_pad(0, JOY_BUTTON_DPAD_RIGHT)
+	_click(table[KEY_A].get_center())
+	if game.rules.mode != 2:
+		_fail("Two steps on and one back from mode 1 must end at 2, not %d" % game.rules.mode)
+	_click(table[KEY_ESCAPE].get_center())
+	if game.page != Controls.Page.TITLE:
+		_fail("The mode page's arrow must lead back to the title")
+	_key(KEY_ENTER)
+	_click(table[KEY_ENTER].get_center())
+	if game.page != Controls.Page.FIGHTERS:
+		_fail("NEXT must lead from the modes to the fighters")
+	_key(KEY_ENTER)
+	table = Choose.buttons(Controls.Page.MODIFIERS)
+	var sign := Row.box(2, Rules.WORLD_NAMES.size() - 1, Row.WORLDS)
+	var plate := Rect2i(int(sign.get_center().x) - 40, 340, 80, 80)
+	for click: Array in [[sign, false], [table[KEY_SPACE], true]]:
+		_click(click[0].get_center())
+		_ticks(60)
+		if (game.rules.worlds & 1 << 2 != 0) != click[1]:
+			_fail("A click must switch the modifier %s" % ("on" if click[1] else "off"))
+		var image := await _picture()
+		var white := 0
+		for y: int in range(plate.position.y, plate.end.y):
+			for x: int in range(plate.position.x, plate.end.x):
+				var color := image.get_pixel(x, y)
+				white += int(color.v > 0.9 and color.s < 0.15)
+		if (white > 1500) != click[1]:
+			_fail("The sign must be %s: %d white pixels" % ["lit" if click[1] else "dark", white])
+	_click(table[KEY_ENTER].get_center())
+	if not game.series:
+		_fail("FIGHT! must start the match")
 
 
 # Read separate silhouettes on the bottom of a pass, not the fighter's ammo field.

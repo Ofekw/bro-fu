@@ -1,0 +1,169 @@
+extends Node3D
+## The fighters who act out the menus. Every tick a page says who stands where and what they do,
+## and they get there by leaping. Anyone the page no longer asks for leaps out of the picture.
+
+const FighterModel = preload("res://game/view/crew/fighter_model.gd")
+const Act = FighterModel.Act
+
+# How many pixels tall a fighter is at a scale of 1.
+const PIXELS := 30.4
+# Out of sight, past either side of the screen.
+const WINGS := 24.0
+# How long a landing shows.
+const LANDING := 0.15
+# How fast each pose thinks it is going, in the fighter's own units a second with y down.
+const PACES := {
+	Act.RUN: Vector2(10.1, 0), Act.LEAP: Vector2(8, -16), Act.FALL: Vector2(6, 14), Act.FLIP: Vector2(8, -14),
+	Act.DASH: Vector2(28, 0), Act.DROP: Vector2(0, 14),
+}
+
+
+class Actor extends RefCounted:
+	var model: FighterModel
+	# What it stands on. It leaps when this changes, and otherwise moves along with it.
+	var place := 0
+	var from := Vector3.ZERO
+	var to := Vector3.ZERO
+	var size := 1.0
+	var act := Act.IDLE
+	var side := 1.0
+	# -1 hangs it upside down from its feet.
+	var down := 1.0
+	# How fast time runs for it.
+	var tempo := 1.0
+	# How much of the leap is behind it, how long it takes and how high it goes.
+	var share := 1.0
+	var takes := 0.4
+	var high := 1.2
+	var landed := INF
+	var asked := false
+	var leaving := false
+	# What it was last posed as, for when nothing moves.
+	var pose := []
+	var was_down := 1.0
+
+	func leap(spot: Vector3) -> void:
+		from = model.position
+		to = spot
+		share = 0.0
+		var far := from.distance_to(spot)
+		takes = clampf(0.28 + far * 0.02, 0.32, 0.6)
+		high = clampf(far * 0.25, 1.2, 4.0)
+
+	func leave() -> void:
+		leaving = true
+		leap(Vector3(WINGS if model.position.x > 0.0 else -WINGS, 0, model.position.z))
+
+	func play(as_act: Act, dt: float, shift: Vector2, pace: Vector2) -> void:
+		if minf(down, was_down) < 0.0:
+			model.stagger(as_act, dt, shift, 0.0, down)
+		else:
+			model.pace = pace
+			model.perform(as_act, dt, shift)
+		was_down = down
+
+
+var _actors: Dictionary[int, Actor] = {}
+
+
+# Gets a fighter ready behind the scenes. Numbers past 3 are doubles of the same four.
+func hire(id: int) -> Actor:
+	if not _actors.has(id):
+		var actor := Actor.new()
+		actor.model = FighterModel.build(id % 4, 0)
+		actor.model.visible = false
+		add_child(actor.model)
+		_actors[id] = actor
+	return _actors[id]
+
+
+# Puts a fighter somewhere at once, so that its next leap starts there.
+func take(id: int, at: Vector3, size: float) -> void:
+	var actor := hire(id)
+	actor.model.position = at
+	actor.model.scale = Vector3.ONE * size
+	actor.model.visible = true
+	actor.leaving = true
+
+
+# Wants a fighter on a spot, "pixels" tall and facing one side. The page says so every tick for as
+# long as the fighter should stay, and may change its "down" and "tempo" too.
+func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, side := 1.0) -> Actor:
+	var actor := hire(id)
+	var hidden := not actor.model.visible
+	if hidden:
+		actor.model.visible = true
+		actor.model.position = Vector3(WINGS if spot.x > 0.0 else -WINGS, spot.y, spot.z)
+		actor.model.scale = Vector3.ONE * pixels / PIXELS
+	if hidden or actor.leaving or place != actor.place:
+		actor.leap(spot)
+	actor.place = place
+	actor.to = spot
+	actor.size = pixels / PIXELS
+	actor.act = act
+	actor.side = side
+	actor.down = 1.0
+	actor.tempo = 1.0
+	actor.asked = true
+	actor.leaving = false
+	return actor
+
+
+# Whether a fighter has arrived where it was asked to stand.
+func there(id: int) -> bool:
+	return _actors.has(id) and _actors[id].share >= 1.0
+
+
+func tick(dt: float, still: bool) -> void:
+	for actor: Actor in _actors.values():
+		if actor.model.visible:
+			if not actor.asked and not actor.leaving:
+				actor.leave()
+			actor.asked = false
+			_move(actor, maxf(dt, 0.0001), still)
+
+
+func _move(actor: Actor, dt: float, still: bool) -> void:
+	var model := actor.model
+	var before := model.position
+	actor.share = 1.0 if still else minf(1.0, actor.share + dt / actor.takes)
+	if actor.share >= 1.0 and actor.leaving:
+		model.visible = false
+		return
+	var act := actor.act
+	var side := actor.side
+	if actor.share < 1.0:
+		var t := actor.share
+		model.position = actor.from.lerp(actor.to, t) + Vector3.UP * actor.high * 4.0 * t * (1.0 - t)
+		act = Act.LEAP if t < 0.5 else Act.FALL
+		side = 1.0 if actor.to.x >= actor.from.x else -1.0
+		actor.down = 1.0
+		actor.landed = 0.0
+	else:
+		model.position = actor.to
+		if actor.landed < LANDING and not still:
+			act = Act.LAND
+			model.figure.thud = 0.6
+		actor.landed += dt
+	var size := actor.size if still else move_toward(model.scale.x, actor.size, dt * 12.0)
+	model.scale = Vector3.ONE * size
+	model.aim = Vector2(side, 0)
+	var pace: Vector2 = PACES.get(act, Vector2.ZERO) * Vector2(side, 1)
+	if still:
+		# Let it settle into the pose once, and leave it there.
+		var pose := [act, side, actor.down]
+		if pose != actor.pose:
+			actor.pose = pose
+			for i: int in 14:
+				actor.play(act, 0.05, pace * 0.05, pace)
+		return
+	actor.pose = []
+	dt *= actor.tempo
+	var moved := (model.position - before) / size
+	var shift := Vector2(moved.x, -moved.y)
+	if actor.share < 1.0:
+		pace = shift / dt
+	elif act == Act.RUN or act == Act.DASH:
+		# It runs on the spot, so its loose clothes have to be told how fast it goes.
+		shift += pace * dt
+	actor.play(act, dt, shift, pace)

@@ -74,6 +74,8 @@ func tick(dt: float, still: bool) -> void:
 		# With the name down there is nothing to pose until it stands again.
 		if up and not _posed:
 			_pose()
+		elif not up:
+			canyon.clear()
 		_posed = up
 		return
 	_posed = false

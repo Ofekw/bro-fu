@@ -263,13 +263,8 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 		if Hud.REMATCH.has_point(point):
 			return Controls.Cue.START
 		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE
-	if stage and not paused and page == Page.TITLE:
-		var button := Ui.key_at(point)
-		match button:
-			KEY_NONE: return Controls.Cue.NONE
-			KEY_ENTER: return Controls.Cue.START
-			KEY_SPACE: return Controls.Cue.SOLO
-		return controls.key_down(button, true, false, false)
+	if stage and not paused and Ui.VIEWS.has(page):
+		return _canyon_click(point)
 	if not paused:
 		for key: Key in Hud.COMMON:
 			if Hud.COMMON[key].has_point(point):
@@ -290,17 +285,7 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 			var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Series.Mode.size()
 			for i: int in count:
 				if Hud.choice_rect(i, count).has_point(point):
-					if page == Page.MODIFIERS:
-						modifier = i
-						return Controls.Cue.TOGGLE
-					if _needs_third(i as Series.Mode):
-						_press(Controls.Cue.NEED_DEVICE)
-						_note("GOLD RUSH TAKES 3 PLAYERS")
-					else:
-						rules.mode = i as Series.Mode
-						_save_setup()
-						_press(Controls.Cue.MODE)
-					return Controls.Cue.NONE
+					return _choose(i)
 			return Controls.Cue.NONE
 	for i: int in 4:
 		if Hud.card_rect(i).has_point(point):
@@ -314,6 +299,37 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 		if keys[key].has_point(point):
 			# A click has no release, so it must never hold the key as a binding.
 			return controls.key_down(key, not paused, paused, false)
+	return Controls.Cue.NONE
+
+
+# A click on a page that stands in the canyon.
+func _canyon_click(point: Vector2) -> Controls.Cue:
+	var choice := Ui.choice_at(point, page)
+	if choice >= 0:
+		return _choose(choice)
+	var button := Ui.key_at(point, page)
+	match button:
+		KEY_NONE: return Controls.Cue.NONE
+		KEY_ENTER: return Controls.Cue.START
+		KEY_ESCAPE: return Controls.Cue.BACK
+		KEY_SPACE: return Controls.Cue.SOLO if page == Page.TITLE else Controls.Cue.TOGGLE
+		KEY_A: return Controls.Cue.PREVIOUS
+		KEY_D: return Controls.Cue.NEXT
+	return controls.key_down(button, true, false, false)
+
+
+# Picks a mode, or picks a modifier and switches it.
+func _choose(i: int) -> Controls.Cue:
+	if page == Page.MODIFIERS:
+		modifier = i
+		return Controls.Cue.TOGGLE
+	if _needs_third(i as Series.Mode):
+		_press(Controls.Cue.NEED_DEVICE)
+		_note("GOLD RUSH TAKES 3 PLAYERS")
+	else:
+		rules.mode = i as Series.Mode
+		_save_setup()
+		_press(Controls.Cue.MODE)
 	return Controls.Cue.NONE
 
 

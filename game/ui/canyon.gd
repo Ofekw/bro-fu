@@ -138,6 +138,14 @@ func crumble(at: Vector3, spread: float, many: int) -> void:
 			Vector3(random.randf_range(-2.5, 2.5), random.randf_range(3.0, 8.0), random.randf_range(0.0, 2.5)), 0.4, 0.12)
 
 
+# Takes every chip out of the air.
+func clear() -> void:
+	for i: int in _chips.size():
+		if _chips[i].age < INF:
+			_chips[i].age = INF
+			_piles[i % SHAPES].set_instance_transform(floori(float(i) / SHAPES), Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+
+
 # Moves every chip in the air on.
 func fly(dt: float) -> void:
 	for i: int in _chips.size():

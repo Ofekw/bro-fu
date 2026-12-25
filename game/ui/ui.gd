@@ -1,6 +1,8 @@
 extends "res://game/hud.gd"
-## The interface over the 3D view. The title and the match are new. The other pages still draw the old way.
+## The interface over the 3D view. The pages that stand in the canyon and the match are new. The
+## others still draw the old way.
 
+const Choose = preload("res://game/ui/pages/choose.gd")
 const Lobby = preload("res://game/ui/lobby.gd")
 const Look = preload("res://game/view/look.gd")
 const MatchHud = preload("res://game/ui/match_hud.gd")
@@ -8,14 +10,13 @@ const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Stage = preload("res://game/view/stage.gd")
 
+# The pages that stand in the canyon, and what the lobby shows for each.
+const VIEWS := {Page.TITLE: Lobby.View.TITLE, Page.MODE: Lobby.View.MODES, Page.MODIFIERS: Lobby.View.WORLDS}
 # The title's buttons, by the key that presses each.
 const TITLE := {
-	KEY_ENTER: Rect2(475, 562, 330, 86), KEY_SPACE: Rect2(832, 576, 178, 58),
-	KEY_O: Rect2(292, 574, 70, 112), KEY_H: Rect2(374, 574, 76, 112),
-	KEY_M: Rect2(1174, 12, 48, 80), KEY_F11: Rect2(1222, 12, 52, 80),
+	KEY_ENTER: Menu.MAIN, KEY_SPACE: Menu.OTHER, KEY_O: Menu.GEAR, KEY_H: Menu.HELP, KEY_M: Menu.SOUND,
+	KEY_F11: Menu.FULL,
 }
-# Where the key caps under the title's buttons start.
-const CAPS := 660.0
 
 # Set this before the stage enters the tree. The stage then draws the menus' materials once
 # behind the scenes, and no page has to stop for them later.
@@ -25,7 +26,6 @@ var stage: Stage:
 		stage.foyer.add_child(_lobby)
 var _lobby := Lobby.new()
 var _match := MatchHud.new()
-var _on_pad := false
 
 
 func _init() -> void:
@@ -34,20 +34,21 @@ func _init() -> void:
 	add_child(_match)
 
 
-# Which of the title's buttons is at a point, as the key that presses it.
-static func key_at(point: Vector2) -> Key:
-	for key: Key in TITLE:
-		if TITLE[key].has_point(point):
-			return key
-	return KEY_NONE
+# Which button of a page in the canyon is at a point, as the key that presses it.
+static func key_at(point: Vector2, at: Controls.Page) -> Key:
+	return Menu.find(TITLE if at == Page.TITLE else Choose.buttons(at), point)
 
 
-# Prompts follow whatever was pressed last.
+# Which of a page's choices is at a point, or -1.
+static func choice_at(point: Vector2, at: Controls.Page) -> int:
+	return -1 if at == Page.TITLE else Choose.pick(point, at)
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
-		_on_pad = true
+		Menu.on_pad = true
 	elif (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
-		_on_pad = false
+		Menu.on_pad = false
 
 
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
@@ -55,7 +56,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	_match.refresh(dt, game, frozen, options.still)
 	if guide or settings:
 		_match.visible = false
-	var showing := page == Page.TITLE and not game
+	var showing := VIEWS.has(page) and not game
 	_lobby.visible = showing
 	# The lobby brings its own canyon.
 	stage.backdrop.visible = not showing
@@ -63,6 +64,9 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		var pull := Vector2.ZERO
 		if controls.pointer.is_finite():
 			pull = (controls.pointer / (Stage.SCREEN * 0.5) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
+		_lobby.view = VIEWS[page]
+		_lobby.chosen = modifier if page == Page.MODIFIERS else int(mode)
+		_lobby.worlds = options.worlds
 		_lobby.refresh(dt, settings.draft.still if settings else options.still, pull, stage.camera)
 
 
@@ -85,34 +89,20 @@ func _notice() -> void:
 
 
 func _setup() -> void:
-	if page != Page.TITLE:
-		super()
-		return
-	var over := key_at(controls.pointer)
-	var play: Rect2 = TITLE[KEY_ENTER]
-	Menu.plate(self, Icon.PLAY + " PLAY", play, 46, true, over == KEY_ENTER, 1.0 if options.still else 0.9 + 0.25 * sin(time * 3.2))
-	Menu.cap(self, _prompt("START", KEY_ENTER), Vector2(play.get_center().x, CAPS))
+	match page:
+		Page.TITLE: _title()
+		Page.MODE, Page.MODIFIERS: Choose.draw(self, _lobby.row().risen)
+		_: super()
+
+
+func _title() -> void:
+	var over := key_at(controls.pointer, page)
+	Menu.plate(self, Icon.PLAY + " PLAY", Menu.MAIN, 46, true, over == KEY_ENTER, Menu.warmth(time, options.still))
+	Menu.cap(self, Menu.prompt("START", KEY_ENTER), Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
 	# Once someone holds a seat, a game against one computer player is no longer on offer.
 	if controls.lineup().is_empty():
-		var solo: Rect2 = TITLE[KEY_SPACE]
-		Menu.plate(self, Icon.SOLO + " SOLO", solo, 28, false, over == KEY_SPACE)
-		Menu.cap(self, _prompt("X", KEY_SPACE), Vector2(solo.get_center().x, CAPS))
-	_icon_button(Icon.GEAR, KEY_O, "LB", over, 605, 40)
-	_icon_button(Icon.PAD, KEY_H, Icon.DOWN, over, 605, 40)
-	_icon_button(Icon.MUTE if AudioServer.is_bus_mute(0) else Icon.SOUND, KEY_M, "", over, 34, 22)
-	_icon_button(Icon.EXPAND, KEY_F11, "", over, 34, 22)
+		Menu.plate(self, Icon.SOLO + " SOLO", Menu.OTHER, 28, false, over == KEY_SPACE)
+		Menu.cap(self, Menu.prompt("X", KEY_SPACE), Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
+	Menu.common(self, over)
 	if notice:
-		var lines := notice.split(" / ", false, 1)
-		for i: int in lines.size():
-			Type.draw(self, lines[i], Vector2(640, 512 + 21 * i - 10 * (lines.size() - 1)), 15, Look.PAPER, Type.MID, 3.0, Look.INK)
-
-
-func _icon_button(icon: String, key: Key, button: String, over: Key, middle: float, size: float) -> void:
-	var x: float = TITLE[key].get_center().x
-	Menu.badge(self, icon, Vector2(x, middle), size, over == key)
-	Menu.cap(self, _prompt(button, key), Vector2(x, CAPS if middle > 360 else middle + 31))
-
-
-# What presses a button: the gamepad's own name for it while someone holds a gamepad, if it has one.
-func _prompt(button: String, key: Key) -> String:
-	return button if _on_pad and button else _k(key)
+		Menu.note(self, notice)
