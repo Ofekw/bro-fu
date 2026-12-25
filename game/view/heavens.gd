@@ -58,7 +58,7 @@ static func _ball() -> ArrayMesh:
 			var at := middle.lerp(faces[i + c], 0.45)
 			shape.points.append(faces[i + c])
 			shape.normals.append(middle.normalized())
-			shape.colors.append(Color(Look.along(Look.hour.sun, 0.5 + (at.x + at.y * 0.62) * 0.46), 0.0))
+			shape.colors.append(Color(Look.along(Look.hour.sun, 0.5 + (at.x + at.y * 0.7) * 0.41), 0.0))
 			shape.bands.append(Shape.PLAIN)
 	return shape.mesh()
 

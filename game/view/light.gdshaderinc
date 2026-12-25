@@ -12,6 +12,7 @@ global uniform vec4 look_deep; // a face turned right away; a keeps some of its 
 global uniform vec4 look_air_warm; // the haze over lit faces; a is how thick it gets
 global uniform vec4 look_air_cool; // the haze over shaded faces
 global uniform vec4 look_air_far; // what everything fades to at the horizon
+global uniform vec4 look_mist; // what lies over the valley floor; a is how thick it is
 
 // 0 for a face in full shade and 1 for one in full light.
 float look_facing(vec3 normal) {
@@ -31,7 +32,7 @@ void look_light(vec3 normal, float depth, out vec3 gain, out vec3 lift) {
 	float amount = thick * air.a;
 	gain *= 1.0 - amount;
 	lift = mix(lift, air.rgb, amount);
-	float gone = smoothstep(170.0, 720.0, depth) * look_air_far.a;
+	float gone = smoothstep(260.0, 900.0, depth) * look_air_far.a;
 	gain *= 1.0 - gone;
 	lift = mix(lift, look_air_far.rgb, gone);
 }

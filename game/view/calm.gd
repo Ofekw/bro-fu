@@ -1,0 +1,56 @@
+extends MultiMeshInstance3D
+## Lays a soft patch over the scenery behind everyone and everything that can hit them, in
+## whatever colour sets them off best. The patches lie on the play plane but sort behind it,
+## so nothing in the fight is ever washed out.
+
+const Cast = preload("res://game/cast.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Look = preload("res://game/view/look.gd")
+const Overlay = preload("res://game/view/overlay.gd")
+
+# How far it reaches round a fighter, a shot and a knockout, in pixels.
+const FIGHTER := 104.0
+const SHOT := 76.0
+const KNOCKOUT := 190.0
+const MOST := 256
+
+var _ink := ShaderMaterial.new()
+var _count := 0
+
+
+func _init(order: int) -> void:
+	_ink.shader = preload("res://game/view/calm.gdshader")
+	_ink.render_priority = order
+	material_override = _ink
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 2.0
+	multimesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.mesh = quad
+	multimesh.instance_count = MOST
+	multimesh.visible_instance_count = 0
+	custom_aabb = AABB(Vector3.ONE * -500, Vector3.ONE * 1000)
+
+
+func tick(flat: Overlay) -> void:
+	_count = 0
+	if flat.series:
+		for body: Fighter in flat.series.fighters:
+			if body.hp > 0:
+				_lay(flat, body.center(), FIGHTER, Look.hour.hush[body.id])
+		for shot: Cast.Pulse in flat.series.pulses:
+			if not shot.hidden:
+				_lay(flat, shot.pos, SHOT, Look.hour.hush[shot.caster.id])
+		for at: Vector2 in flat.knockouts():
+			_lay(flat, at, KNOCKOUT, Look.hour.flare)
+	multimesh.visible_instance_count = _count
+
+
+func _lay(flat: Overlay, point: Vector2, reach: float, tint: Color) -> void:
+	for at: Vector2 in flat._images(point, reach):
+		if _count < MOST:
+			var place := Transform3D(Basis.from_scale(Vector3.ONE * reach / 32.0), Vector3(at.x, -at.y, 0) / 32.0)
+			multimesh.set_instance_transform(_count, place)
+			multimesh.set_instance_color(_count, tint)
+			_count += 1

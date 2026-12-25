@@ -6,7 +6,8 @@ render_mode unshaded;
 // with the glow rule of paint.gdshader. Alpha in the bands marks what glows by itself.
 //
 // In a MultiMesh, custom data x is a width to repeat over: the copy nearest the camera
-// is drawn, so a row of rocks goes on for ever.
+// is drawn, so a row of rocks goes on for ever. y and z are the height it stands at and
+// how much it is stretched upwards, which say how deep in the mist a corner is.
 
 #include "res://game/view/light.gdshaderinc"
 
@@ -20,6 +21,7 @@ varying vec3 lift;
 varying flat float row;
 
 void vertex() {
+	float high = INSTANCE_CUSTOM.y + VERTEX.y * INSTANCE_CUSTOM.z;
 	if (INSTANCE_CUSTOM.x > 0.0) {
 		float at = MODEL_MATRIX[3].x;
 		float skip = round((CAMERA_POSITION_WORLD.x - at) / INSTANCE_CUSTOM.x) * INSTANCE_CUSTOM.x;
@@ -28,7 +30,13 @@ void vertex() {
 	row = UV.x;
 	vec3 own;
 	vec3 added;
-	look_light(normalize(mat3(MODEL_MATRIX) * NORMAL), -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z, own, added);
+	vec3 facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	look_light(facing, -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z, own, added);
+	if (row > -1.5) {
+		float mist = (1.0 - smoothstep(-30.0, 46.0, high)) * look_mist.a;
+		own *= 1.0 - mist;
+		added = mix(added, look_mist.rgb + vec3(0.12, 0.05, -0.03) * (look_facing(facing) - 0.4), mist);
+	}
 	gain = own;
 	lift = added;
 }

@@ -7,12 +7,14 @@ const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Series = preload("res://game/series.gd")
 
-const MODELLED: Array[int] = [0]
+const MODELLED: Array[int] = [0, 1, 3]
 # Taller than the 32 px hitbox. A shot lands within 22 px of the body's middle, so a figure
 # this size still only gets hit where it is.
 const SIZE := 1.35
 # A body this many pixels from a seam shows on the far side of the world too.
 const REACH := 112.0
+# How far apart fighters stand from front to back, so two on one spot don't cut through each other.
+const APART := 1.0
 
 var series: Series
 var _models: Dictionary[int, FighterModel] = {}
@@ -34,9 +36,10 @@ func show_match(game: Series) -> void:
 	tick(1.0 / Engine.physics_ticks_per_second)
 
 
-# Night puts a neon edge on them.
+# Night puts a neon edge on them, and day a bolder outline.
 func dress(night: bool) -> void:
 	for id: int in _models:
+		_models[id].paint(&"edge", Look.hour.edge)
 		_models[id].paint(&"rim_ink", Vector3(1.0, 0.42, 0.95) if night else Vector3(0.75, 0.95, 1.0))
 		_models[id].paint(&"rim", 0.75 if night else 0.35)
 
@@ -61,6 +64,15 @@ func tick(dt: float) -> void:
 		model.pose(body, dt)
 		model.echo(_copies(body.center()))
 		model.paint(&"wash", _wash(body))
+
+
+# Moves each fighter nearer the eye than the last and shrinks them to match, which leaves
+# everyone where they were on screen. Call it once the camera has moved.
+func line_up(eye: Vector3) -> void:
+	for id: int in _models:
+		var share := 1.0 - id * APART / eye.z
+		_models[id].position = eye.lerp(_models[id].position, share)
+		_models[id].scale = Vector3.ONE * SIZE * share
 
 
 # Where the same body shows again, in the model's own units, for each seam it is close to.

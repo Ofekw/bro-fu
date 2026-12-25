@@ -2,8 +2,11 @@ extends "res://game/field.gd"
 ## What the 3D view still draws flat, just behind the fighters. The old 2D view without its
 ## backdrop, shrinking as each part moves into 3D.
 
+const Palette = preload("res://game/view/look.gd")
+
 # Seats that stand on the stage as models. Only what surrounds them is drawn here.
 var modelled: Array[int] = []
+var _dark := false
 
 
 func _ready() -> void:
@@ -24,8 +27,109 @@ func _sign(_signs: Array[Rect2], _at: Vector2, _rise: float, _upcoming := false)
 	pass
 
 
+func dress(night: bool) -> void:
+	_dark = night
+
+
+# A knockout bursts in the colour of whoever was hit, so it says who is out.
+func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+	super(kind, actor, target, at, value)
+	if kind == &"ko":
+		_strikes.back().color = PAINT[target]
+
+
 func worker(at: Vector2, id: int, family: int, direction: float, pose: Pose, zoom := 2,
 		flash := false, aim := Vector2.RIGHT, actor: WorkerBody = null, clock := 0.0,
 		continuation := false, ready := false) -> void:
 	if id not in modelled:
 		super(at, id, family, direction, pose, zoom, flash, aim, actor, clock, continuation, ready)
+
+
+# Where someone has just been knocked out.
+func knockouts() -> PackedVector2Array:
+	var places := PackedVector2Array()
+	for strike: Strike in _strikes:
+		if strike.kind == &"ko":
+			places.append(strike.origin)
+	return places
+
+
+# Coloured light only shows in the dark. Over bright rock it's a smudge.
+func halo(point: Vector2, radius: float, color: Color) -> void:
+	if _dark:
+		super(point, radius, color)
+
+
+# A knockout is a star that bursts open behind the blood.
+func _strike(strike: Strike, at: Vector2) -> void:
+	if strike.kind == &"ko":
+		var t := strike.age / Strike.DURATION
+		var star := PackedVector2Array()
+		for i: int in 23:
+			var tip := (0.86 + 0.14 * sin(i * 4.1)) if i % 2 else 0.56
+			star.append(at + Vector2.from_angle(strike.angle + TAU * (i % 22) / 22.0) * lerpf(58, 108, sqrt(t)) * tip)
+		if t < 0.45:
+			draw_colored_polygon(star.slice(0, 22), Palette.HOT)
+		var left := minf(1.0, 2.0 - 2.0 * t)
+		draw_polyline(star, INK, 16 * left)
+		draw_polyline(star, strike.color, 9 * left)
+	super(strike, at)
+
+
+# A white-hot round in its owner's colour. The dark edge shows it against anything.
+func _pulse(p: Cast.Pulse, at: Vector2) -> void:
+	var size := _round_size(p)
+	draw_circle(at, 15.5 * size, INK)
+	draw_circle(at, 12.5 * size, PAINT[p.caster.id])
+	draw_circle(at, 9 * size, Palette.HOT)
+	if p.power:
+		var twist := time * 14 if p.family in [Family.SPIN, Family.ORBIT, Family.COMET] else 0.0
+		emblem(p.family, at, INK, size, p.velocity.angle() if p.family == Family.SKIP else twist)
+
+
+func _wake(p: Cast.Pulse, at: Vector2, forecast: Vector2) -> void:
+	var color: Color = PAINT[p.caster.id]
+	if p.age < 0:
+		kite(at, 8, INK)
+		kite(at, 5, color)
+		return
+	var size := _round_size(p)
+	if p.family == Family.LAG and not p.burst:
+		if forecast.is_finite():
+			var zone := at + forecast
+			var reach := 84 if p.heavy else 71
+			draw_circle(zone, reach, Color(color, 0.22))
+			_dots(at, zone, color)
+			_late_fee_clock(zone, reach, color, p.age)
+			kite(zone, 12 * size, INK)
+			kite(zone, 8 * size, color)
+		draw_circle(at, 13 * size, INK)
+		draw_circle(at, 10.5 * size, color)
+		emblem(p.family, at, INK, size)
+		return
+	if p.family == Family.SKIP:
+		if forecast.is_finite():
+			for side: float in [0.0, PI]:
+				for line: Array in [[INK, 6.0], [color, 3.0]]:
+					draw_arc(at + forecast, 11 * size, side - 0.85, side + 0.85, 6, line[0], line[1] * size)
+	elif not p.burst:
+		# The orbit's launch direction isn't the direction of its current sweep.
+		var sweep := arena.delta(p.last, p.pos)
+		draw_set_transform(at, sweep.angle() if sweep else p.velocity.angle(), Vector2.ONE * size)
+		for tail: Array in [[INK, 15.0, 60.0], [color, 11.0, 47.0], [Palette.HOT, 6.0, 31.0]]:
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -tail[1]), Vector2(-tail[2], 0), Vector2(0, tail[1])]), tail[0])
+		draw_set_transform(Vector2.ZERO)
+	if p.burst or p.family == Family.HYPE:
+		draw_circle(at, p.radius, Color(color, 0.22))
+		ring(at, p.radius, INK, 8)
+		ring(at, p.radius, color, 4)
+		ring(at, p.radius * 0.79, FAMILY_INK[p.family])
+
+
+func _dots(from: Vector2, to: Vector2, color: Color) -> void:
+	var unit := maxf(1.0, 0.75 / arena.view.x.x)
+	var count := floori(from.distance_to(to) / (15.0 * unit))
+	for i: int in range(1, count):
+		var at := from.lerp(to, float(i) / count)
+		box(at.x - 4 * unit, at.y - 4 * unit, 8 * unit, 8 * unit, INK)
+		box(at.x - 2 * unit, at.y - 2 * unit, 4 * unit, 4 * unit, color)

@@ -28,15 +28,17 @@ const LILAC := Color("ab86ee")
 const HAZE := Color("f7a3b4")
 const POOL := Color("53c4f2")
 # The sun runs from the first of these at its lower left to the last at its upper right.
-const SUN := [Color("fc3a96"), Color("fb5a7e"), Color("fc9a50"), Color("fddd42")]
+const SUN := [Color("ff64b6"), Color("ff5fb0"), Color("ff70a6"), Color("ff8698"), Color("ffc072"), Color("fff07a")]
 
 # Night. Rock turns deep violet and its seams light up as neon tubes.
 const NIGHT_SKY := [Color("120a8e"), Color("5a10b4"), Color("e02a9a"), Color("ff7a4c")]
-const NIGHT_SUN := [Color("e504a8"), Color("f91d76"), Color("fb4d5e"), Color("fc8752")]
+const NIGHT_SUN := [Color("d806b0"), Color("ee1488"), Color("f62e70"), Color("fa5468")]
 const NIGHT_ROCK := Color("5a0477")
 const NEON_PINK := Color("ff6cf2")
 const NEON_CYAN := Color("49e2ff")
 const NEON_AMBER := Color("ffb13c")
+# For lines behind the fight. The three above belong to rock you can stand on.
+const NEON_VIOLET := Color("a24cff")
 
 # Energy: a white-hot core inside a pink glow with a violet edge.
 const HOT := Color("ffffff")
@@ -79,27 +81,38 @@ static func along(stops: Array, t: float) -> Color:
 # colours, so a change of hour repaints everything at once. A colour in full light keeps
 # itself times plain. Turned away it becomes itself times a gain plus a lift, and the alpha
 # of deep is how much of itself it keeps in full shade. Each haze is a colour and how thick
-# it gets over lit faces, over shaded ones and at the horizon.
+# it gets over lit faces, over shaded ones and at the horizon, and mist is what lies in the
+# valley. Hush is laid over the scenery close behind each player and their shots, and flare
+# behind knockouts. By day green and yellow need shade behind them, and red and blue light.
+# Edge is how wide the fighters' outline is, in pixels on a 720-line screen.
+#
+# Everything behind the fight keeps to one narrow, calm range: violet by day, deep violet by
+# night, with colour of its own only high up. No fighter wears it, so people, shots and the
+# rock you stand on stay the strongest colours on screen.
 const DAY := {
-	"sky": [Color("16d8e4"), Color("1fdce4"), Color("4be6ea"), Color("a6f3ec")],
+	"sky": [Color("1fd6e6"), Color("3adfe9"), Color("7cebee"), Color("c6f8ef")],
 	"sun": SUN,
 	"sun_at": Vector3(92, 150, -900),
 	"key": Vector3(0.55, 0.62, 0.56),
 	"plain": Vector3(1, 1, 1),
-	"mid_gain": Vector3(0.88, 0.60, 0.92),
+	"mid_gain": Vector3(0.90, 0.70, 0.94),
 	"mid_lift": Vector3(0.02, 0.02, 0.10),
 	"deep": Color(0.10, 0.12, 0.62, 0.22),
-	"warm": Color("fbdcc6", 0.40),
-	"cool": Color("ab8cf6", 0.62),
-	"far": Color("a4eef6", 0.95),
+	"warm": Color("f49cc8", 0.46),
+	"cool": Color("8462f0", 0.80),
+	"far": Color("9ad6fb", 0.92),
+	"mist": Color("8c6af2", 0.88),
+	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
+	"flare": Color("fff4f0", 0.62),
+	"edge": 2.4,
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
 	"cloud_seam": Color(1, 1, 1, 0),
-	"floor": Color("fddc8a"),
-	"streaks": [Color("b48cf0"), Color("f9b7c0"), Color("c79df2"), Color("fde9a8"), Color("ee9cc8"), Color("a688f0")],
-	"pool": Color("53c4f2"),
-	"shore": Color("fdf0c8"),
+	"floor": Color("b092f4"),
+	"streaks": [Color("a084f4"), Color("dca8ea"), Color("a68af4"), Color("f0c8c8"), Color("cc9af0"), Color("987ef6")],
+	"pool": Color("8ed0fa"),
+	"shore": Color("f4e6f0"),
 	"viaduct": Color.WHITE,
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
 	"neon": 0.0,
@@ -112,10 +125,10 @@ const DAY := {
 	],
 	# And of the rock far behind it.
 	"far_rock": [
-		[Color("f9718a"), 1.1], [Color("fcb07c"), 0.9], [Color("fbd9a4"), 0.7], [Color("f7627f"), 1.0],
-		[Color("fca06a"), 0.8], [Color("ee5f9c"), 1.0], [Color("fcd8a0"), 0.6], [Color("fb8f70"), 1.0],
-		[Color("f56a94"), 0.9], [Color("fbc690"), 0.8], [Color("e95a9e"), 0.9], [Color("fca874"), 0.9],
-		[Color("fbdcaa"), 0.6], [Color("f8708a"), 1.1],
+		[Color("fb86a8"), 1.1], [Color("fcc0a0"), 0.9], [Color("fbdcb8"), 0.6], [Color("f98cb4"), 1.0],
+		[Color("fcb2a4"), 0.8], [Color("ee8cce"), 1.0], [Color("fbd6b4"), 0.6], [Color("fca2a6"), 1.0],
+		[Color("f78aba"), 0.9], [Color("fccaa8"), 0.8], [Color("e890d2"), 0.9], [Color("fcb8a6"), 0.9],
+		[Color("fbdcb8"), 0.6], [Color("fa8cb0"), 1.1],
 	],
 	"seams": [],
 	"far_seams": [],
@@ -125,22 +138,26 @@ const NIGHT := {
 	"sun": NIGHT_SUN,
 	"sun_at": Vector3(92, 46, -900),
 	"key": Vector3(0.50, 0.58, 0.64),
-	"plain": Vector3(0.96, 0.40, 0.66),
-	"mid_gain": Vector3(0.62, 0.42, 0.92),
-	"mid_lift": Vector3(0.05, 0.0, 0.16),
-	"deep": Color(0.03, 0.03, 0.44, 0.24),
-	"warm": Color("b426a8", 0.38),
-	"cool": Color("3f14b0", 0.52),
-	"far": Color("a81fb8", 0.85),
+	"plain": Vector3(0.62, 0.23, 0.93),
+	"mid_gain": Vector3(0.58, 0.40, 0.92),
+	"mid_lift": Vector3(0.03, 0.0, 0.12),
+	"deep": Color(0.03, 0.02, 0.36, 0.22),
+	"warm": Color("8c1cb4", 0.44),
+	"cool": Color("3414b4", 0.72),
+	"far": Color("7a20c4", 0.85),
+	"mist": Color("3a14b4", 0.78),
+	"hush": [Color("0e0448", 0.66), Color("0e0448", 0.66), Color("0e0448", 0.66), Color("0e0448", 0.66)],
+	"flare": Color("0e0448", 0.66),
+	"edge": 1.5,
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
-	"cloud_seam": Color("ff4cf0", 1.0),
-	"floor": Color("b22be2"),
-	"streaks": [Color("6a1cdc"), Color("d233d8"), Color("4a18c8"), Color("e8409c"), Color("7e1ce7"), Color("3a13b8")],
-	"pool": Color("2f3cf2"),
-	"shore": Color("4fd0ff"),
-	"viaduct": Color(0.46, 0.20, 0.82),
+	"cloud_seam": Color("d05cff", 0.7),
+	"floor": Color("3a16a6"),
+	"streaks": [Color("30129a"), Color("5a1eb8"), Color("2a1090"), Color("6a20b0"), Color("4018ac"), Color("240e86")],
+	"pool": Color("2b34d8"),
+	"shore": Color("3f7ce8"),
+	"viaduct": Color(0.36, 0.16, 0.70),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
 	"neon": 1.0,
 	"rock": [
@@ -155,8 +172,9 @@ const NIGHT := {
 		[Color("6414a6"), 0.9], [Color("9a1cae"), 1.0],
 	],
 	# Neon tubes between the bands: which band each sits on top of, its colour and its size.
+	# Alpha is how bright it burns. Only rock you can stand on burns white-hot.
 	"seams": [[0, NEON_PINK, 1.0], [3, NEON_CYAN, 1.4], [5, NEON_AMBER, 1.0], [8, NEON_PINK, 1.0], [10, NEON_CYAN, 1.3], [12, NEON_AMBER, 0.9]],
-	"far_seams": [[2, NEON_AMBER, 0.8], [6, NEON_PINK, 0.8]],
+	"far_seams": [[2, Color(NEON_VIOLET, 0.4), 0.7], [6, Color(NEON_VIOLET, 0.4), 0.7]],
 }
 
 # Rows in a rock texture. Each paints the same bands in slightly different tones, so
@@ -211,6 +229,7 @@ static func apply(next: Dictionary) -> void:
 		RenderingServer.global_shader_parameter_set("look_" + name, value.normalized() if name == "key" else value)
 	for name: String in ["warm", "cool", "far"]:
 		RenderingServer.global_shader_parameter_set("look_air_" + name, hour[name])
+	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
 	rock().set_shader_parameter(&"bands", _bands(hour.rock, hour.seams))
@@ -240,6 +259,7 @@ static func _bands(layers: Array, seams: Array) -> ImageTexture:
 	var unit := TEXELS / LAYERS
 	for seam: Array in seams:
 		var middle: int = tops[seam[0]]
+		var color: Color = seam[1]
 		var reach := ceili(unit * 0.55)
 		for x: int in range(-reach, reach + 1):
 			var off: float = absf(x) / unit / seam[2]
@@ -248,8 +268,9 @@ static func _bands(layers: Array, seams: Array) -> ImageTexture:
 			var at := posmod(middle + x, TEXELS)
 			for row: int in TONES:
 				var under := image.get_pixel(at, row)
-				var tube: Color = under.lerp(seam[1], maxf(glow, core)).lerp(HOT, core * 0.72)
-				tube.a = maxf(glow, core)
+				var burn := maxf(glow, core) * color.a
+				var tube := under.lerp(color, burn).lerp(HOT, core * 0.72 if color.a == 1.0 else 0.0)
+				tube.a = burn
 				image.set_pixel(at, row, tube)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)

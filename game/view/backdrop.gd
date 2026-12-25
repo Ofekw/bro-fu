@@ -10,13 +10,17 @@ const Rocks = preload("res://game/view/rocks.gd")
 const Shape = preload("res://game/view/shape.gd")
 
 const FLOOR := -60.0
-const TRACK := -190.0
-const DECK := -15.0
-# One arch of the viaduct: how far it reaches, how thick its piers are and where they
-# begin to curve.
+# One arch of the viaduct: how far it reaches, how thick its piers are and how far below
+# the deck they begin to curve.
 const SPAN := 20.0
 const PIER := 2.1
-const SPRING := DECK - 13.0
+const SPRING := -13.0
+# It starts behind the gate, then bends and drops towards us. A level deck would look like
+# one more ledge to stand on.
+const SPANS := 13
+const HEADING := deg_to_rad(70)
+const BEND := deg_to_rad(5) / SPAN
+const DROP := 0.06
 
 # How wide each layer runs before it repeats. Always wider than the screen at that depth.
 const NEAR_WIDTH := 400.0
@@ -43,6 +47,7 @@ var _spots := {}
 var _random := RandomNumberGenerator.new()
 var _train: MultiMesh
 var _train_at := 0.0
+var _portal := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -65,8 +70,8 @@ func _library() -> void:
 	_add(&"gate", gate.mesh(), 2)
 	_add(&"ground", _ground(), 1)
 	_add(&"patch", _patch(5), 60)
-	_add(&"span", _span(), 12)
-	_add(&"tubes", _tubes(), 12, Look.neon())
+	_add(&"span", _span(), SPANS)
+	_add(&"tubes", _tubes(), SPANS, Look.neon())
 	_add(&"train", _carriage(), 5)
 	for i: int in 4:
 		_add(CLOUDS[i], _cloud(17 * i + 4, [7, 5, 6, 4][i]), 8, Look.cloud())
@@ -124,11 +129,22 @@ func _landmarks() -> void:
 	var middle := _some(-8, 2)
 	_put(&"plinth", middle, FLOOR, -172, MID_WIDTH, Vector3(1.12, 1, 0.7))
 	_put(&"gate", middle, FLOOR + 39, -166, MID_WIDTH, Vector3(1.2, 1.24, 1.0))
-	for i: int in 9:
-		_put(&"span", 44 + SPAN * i, 0, TRACK, MID_WIDTH, Vector3.ONE, Look.hour.viaduct)
+	_portal = Vector3(middle + 30, -14, -290)
+	for i: int in SPANS:
+		var at := _line(SPAN * (i + 0.5))
+		_spots[&"span"].append([at, Color(MID_WIDTH, at.origin.y, 1, 0), Look.hour.viaduct])
 		if Look.hour.neon > 0.0:
-			_put(&"tubes", 44 + SPAN * i, 0, TRACK, MID_WIDTH)
-	_put(&"butte", 44 + SPAN * 9 + 14, FLOOR, TRACK - 4, MID_WIDTH, Vector3(0.9, 0.8, 0.9))
+			_spots[&"tubes"].append([at, Color(MID_WIDTH, 0, 0, 0), Color.WHITE])
+	var end := _line(SPAN * SPANS).origin
+	_put(&"butte", end.x + 16, FLOOR, end.z - 4, MID_WIDTH, Vector3(0.9, 0.8, 0.9))
+
+
+# A place that far along the viaduct, turned the way it runs there.
+func _line(along: float) -> Transform3D:
+	var heading := HEADING - BEND * along
+	var way := Vector3(cos(heading), -DROP, sin(heading))
+	return Transform3D(way, Vector3.UP, Vector3(-way.z, 0, way.x), _portal
+		+ Vector3((sin(HEADING) - way.z) / BEND, -DROP * along, (way.x - cos(HEADING)) / BEND))
 
 
 # Streaks of light and shade, pools, shelves and spires.
@@ -169,10 +185,13 @@ func _clouds() -> void:
 
 func _move_train() -> void:
 	for i: int in _train.instance_count:
-		var x := 44.0 + fposmod(_train_at - i * 7.4, MID_WIDTH)
+		var along := fposmod(_train_at - i * 7.4, MID_WIDTH)
+		var place := _line(along)
+		place.origin.y += 0.8
 		# Past the last arch it is inside the mesa.
-		var size := 1.0 if x < 44.0 + SPAN * 9.6 else 0.001
-		_train.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3(x, DECK + 0.4, TRACK)))
+		if along > SPAN * (SPANS + 0.6):
+			place.basis = Basis.from_scale(Vector3.ONE * 0.001)
+		_train.set_instance_transform(i, place)
 		_train.set_instance_custom_data(i, Color(MID_WIDTH, 0, 0, 0))
 		_train.set_instance_color(i, Look.hour.train[0 if i == 0 else 1 + i % 2])
 
@@ -187,7 +206,7 @@ func _put(name: StringName, x: float, y: float, z: float, width: float, size := 
 		turn = _random.randf() * TAU
 	elif name in CLOUDS:
 		turn = _some(-0.4, 0.4) + (PI if _random.randf() < 0.5 else 0.0)
-	_spots[name].append([Transform3D(Basis(Vector3.UP, turn).scaled(size), Vector3(x, y, z)), Color(width, 0, 0, 0), tint])
+	_spots[name].append([Transform3D(Basis(Vector3.UP, turn).scaled(size), Vector3(x, y, z)), Color(width, y, size.y, 0), tint])
 
 
 func _fill(many: MultiMesh, spots: Array) -> void:
@@ -257,36 +276,38 @@ static func _curve(grow := 0.0) -> Array[Vector3]:
 	return curve
 
 
-# One arch of the viaduct with half a pier on either side.
+# One arch of the viaduct with half a pier on either side, a touch too long so the bend
+# leaves no gaps. The deck is at y = 0 and the piers run on into the ground.
 static func _span() -> ArrayMesh:
 	var shape := Shape.new()
 	var stone := Color("b688f2")
-	var inside := Color("f3a4b4")
-	var half := SPAN * 0.5
+	var half := SPAN * 0.5 + 0.2
 	var deep := Vector3(0, 0, 2.4)
 	var curve := _curve()
 	for i: int in 8:
 		var a := curve[i]
 		var b := curve[i + 1]
-		shape.quad(a + deep, Vector3(a.x, DECK, deep.z), Vector3(b.x, DECK, deep.z), b + deep, stone, Shape.EXACT)
-		shape.quad(a - deep, a + deep, b + deep, b - deep, inside, Shape.EXACT)
-	shape.box(Vector3(-half, FLOOR, -deep.z), Vector3(PIER - half, DECK, deep.z), stone, Shape.EXACT)
-	shape.box(Vector3(half - PIER, FLOOR, -deep.z), Vector3(half, DECK, deep.z), stone, Shape.EXACT)
-	shape.box(Vector3(-half, DECK, -2.9), Vector3(half, DECK + 0.7, 2.9), Color("fbc7a6"), Shape.EXACT)
+		var up := Vector3(0, -a.y, 0)
+		var over := Vector3(0, -b.y, 0)
+		shape.quad(a + deep, a + up + deep, b + over + deep, b + deep, stone)
+		shape.quad(b - deep, b + over - deep, a + up - deep, a - deep, stone)
+		shape.quad(a - deep, a + deep, b + deep, b - deep, Color("f3a4b4"))
+	for side: float in [-half, half - PIER - 0.2]:
+		shape.box(Vector3(side, -60, -deep.z), Vector3(side + PIER + 0.2, 0, deep.z), stone)
+	shape.box(Vector3(-half, 0, -2.9), Vector3(half, 0.8, 2.9), stone)
+	shape.box(Vector3(-half - 0.8, -2.4, -3.3), Vector3(1.0 - half, 2.2, 3.3), stone)
 	return shape.mesh()
 
 
-# The neon that outlines a span at night: along the deck, round the arch and down the piers.
+# The faint neon that outlines an arch at night. Never the deck, or it's a ledge again.
 static func _tubes() -> ArrayMesh:
 	var shape := Shape.new()
-	var half := SPAN * 0.5
-	var path: Array[Vector3] = [Vector3(PIER - half, FLOOR + 8, 0)]
+	var path: Array[Vector3] = [Vector3(PIER - SPAN * 0.5, -30, 0)]
 	path.append_array(_curve(0.2))
-	path.append(Vector3(half - PIER, FLOOR + 8, 0))
+	path.append(Vector3(SPAN * 0.5 - PIER, -30, 0))
 	for i: int in path.size():
 		path[i].z = 3.0
-	shape.ribbon(path, 0.9, Color("ff8a4c"))
-	shape.ribbon([Vector3(-half, DECK + 0.3, 3.2), Vector3(half, DECK + 0.3, 3.2)], 0.9, Color("ff5ce0"))
+	shape.ribbon(path, 0.7, Color(Look.NEON_VIOLET, 0.4))
 	return shape.mesh()
 
 
@@ -303,7 +324,8 @@ static func _carriage() -> ArrayMesh:
 
 
 # Heaped lumps on a flat bottom, 2 units wide and about 1 tall. Red holds the height of a
-# corner and green runs through one half along the line where a neon seam goes at night.
+# corner. Green runs through one half along the crooked line of a neon seam at night, and
+# blue lets only a stretch of it burn.
 static func _cloud(key: int, lumps: int) -> ArrayMesh:
 	var random := RandomNumberGenerator.new()
 	random.seed = key
@@ -320,7 +342,9 @@ static func _cloud(key: int, lumps: int) -> ArrayMesh:
 				corners.append(at)
 			if (corners[2] - corners[0]).cross(corners[1] - corners[0]).length_squared() > 1e-8:
 				shape.tri(corners[0], corners[1], corners[2], Color.WHITE)
+	var lit := random.randf_range(-0.45, 0.45)
 	for i: int in shape.points.size():
 		var at := shape.points[i]
-		shape.colors[i] = Color(clampf(at.y / 0.9, 0, 1), clampf(0.5 + (at.y - 0.3 - at.x * 0.12) * 1.6, 0, 1), 0)
+		var line := 0.3 + at.x * 0.12 + sin(at.x * 11.0 + key) * 0.07
+		shape.colors[i] = Color(clampf(at.y / 0.9, 0, 1), clampf(0.5 + (at.y - line) * 1.6, 0, 1), clampf(1.5 - absf(at.x - lit) * 3.0, 0, 1))
 	return shape.mesh()

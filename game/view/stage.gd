@@ -7,6 +7,7 @@ extends Node3D
 
 const Actors = preload("res://game/view/actors.gd")
 const Backdrop = preload("res://game/view/backdrop.gd")
+const Calm = preload("res://game/view/calm.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
@@ -31,6 +32,7 @@ var series: Series
 var camera := Camera3D.new()
 var sky := Heavens.new()
 var backdrop := Backdrop.new()
+var calm := Calm.new(1)
 var actors := Actors.new()
 # What is still flat. It is painted on a picture of its own that hangs just behind the
 # fighters, with the bars that hide the top and bottom seams hung in front of them.
@@ -57,6 +59,7 @@ func _ready() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	camera.add_child(sky)
 	add_child(backdrop)
+	add_child(calm)
 	add_child(actors)
 	add_child(foyer)
 	_canvas.size = SCREEN
@@ -67,8 +70,8 @@ func _ready() -> void:
 	overlay.modelled = Actors.MODELLED
 	_canvas.add_child(overlay)
 	add_child(_canvas)
-	_hang(-2.0, 1, [[0, 720]])
-	_hang(5.0, 2, [[0, 88], [696, 720]])
+	_hang(-2.0, 2, [[0, 720]])
+	_hang(5.0, 3, [[0, 88], [696, 720]])
 
 
 # Hangs rows of the flat picture at a depth.
@@ -102,15 +105,18 @@ func show_match(game: Series) -> void:
 	foyer.visible = series == null
 	_dress()
 	_aim()
+	actors.line_up(camera.position)
 
 
 func tick(dt: float, quiet := false) -> void:
 	overlay.tick(dt, quiet)
+	calm.tick(overlay)
 	actors.tick(dt)
 	backdrop.tick(dt, quiet)
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
 	_aim()
+	actors.line_up(camera.position)
 
 
 func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
@@ -125,6 +131,7 @@ func _dress() -> void:
 		night = night_choice == 1
 	Look.apply(Look.NIGHT if night else Look.DAY)
 	sky.paint()
+	overlay.dress(night)
 	actors.dress(night)
 	var middle := Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 	backdrop.position = place(middle)

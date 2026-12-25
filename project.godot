@@ -75,3 +75,7 @@ look_air_far={
 "type": "color",
 "value": Color(0.643, 0.933, 0.965, 0.95)
 }
+look_mist={
+"type": "color",
+"value": Color(0.741, 0.651, 0.973, 0.8)
+}
