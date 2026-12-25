@@ -11,6 +11,7 @@ uniform vec4 cloud;
 uniform vec4 cloud_mid;
 uniform vec4 cloud_shade;
 uniform vec4 cloud_seam; // a neon line through the cloud at night; a is its strength
+uniform float thin; // how much of a cloud is lost in the air
 
 varying vec3 tone;
 varying vec2 seam;
@@ -22,7 +23,7 @@ void vertex() {
 	float lit = clamp(look_facing(normalize(mat3(MODEL_MATRIX) * NORMAL)) * 0.8 + COLOR.r * 0.42 - 0.16, 0.0, 1.0);
 	tone = mix(mix(cloud_shade.rgb, cloud_mid.rgb, clamp(lit * 2.0, 0.0, 1.0)), cloud.rgb, clamp(lit * 2.0 - 1.0, 0.0, 1.0));
 	float gone = smoothstep(260.0, 1100.0, -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z) * look_air_far.a;
-	tone = mix(tone, look_air_far.rgb, gone * 0.7);
+	tone = mix(tone, look_air_far.rgb, max(gone * 0.7, thin));
 	seam = vec2(COLOR.g, COLOR.b * cloud_seam.a);
 }
 

@@ -21,6 +21,11 @@ const SPANS := 13
 const HEADING := deg_to_rad(70)
 const BEND := deg_to_rad(5) / SPAN
 const DROP := 0.06
+# On its side the canyon shows the viaduct running straight across, so a column of arches stands in
+# the open: how high its deck is then and how far back. There it goes on for ever.
+const TALL := 28.0
+const BACK := -130.0
+const ENDLESS := int(MID_WIDTH / SPAN)
 
 # How wide each layer runs before it repeats. Always wider than the screen at that depth.
 const NEAR_WIDTH := 400.0
@@ -48,6 +53,8 @@ var _random := RandomNumberGenerator.new()
 var _train: MultiMesh
 var _train_at := 0.0
 var _portal := Vector3.ZERO
+# How far the viaduct has swung round to run across the view, from 0 to 1.
+var _across := 0.0
 
 
 func _ready() -> void:
@@ -70,8 +77,8 @@ func _library() -> void:
 	_add(&"gate", gate.mesh(), 2)
 	_add(&"ground", _ground(), 1)
 	_add(&"patch", _patch(5), 60)
-	_add(&"span", _span(), SPANS)
-	_add(&"tubes", _tubes(), SPANS, Look.neon())
+	_add(&"span", _span(), ENDLESS)
+	_add(&"tubes", _tubes(), ENDLESS, Look.neon())
 	_add(&"train", _carriage(), 5)
 	for i: int in 4:
 		_add(CLOUDS[i], _cloud(17 * i + 4, [7, 5, 6, 4][i]), 8, Look.cloud())
@@ -94,6 +101,23 @@ func arrange(key: int) -> void:
 		if name != &"train":
 			_fill(_rows[name], _spots[name])
 	_train_at = _some(0.0, MID_WIDTH)
+	_move_train()
+
+
+## Swings the viaduct round as the canyon goes over: 0 is its place in the level canyon and 1 is
+## across the view. "Middle" is how far along the rows the view looks.
+func swing(share: float, middle: float) -> void:
+	if share == _across:
+		return
+	# The train comes into view as the canyon lands. It can jump there while everything flies past.
+	if share > 0.5 and _across <= 0.5:
+		_train_at = middle - _portal.x - 40.0
+	_across = share
+	# On end the clouds stand right behind the fight, and nobody should get lost in them.
+	Look.cloud().set_shader_parameter(&"thin", share * 0.55)
+	_bridge()
+	for name: StringName in [&"span", &"tubes"]:
+		_fill(_rows[name], _spots[name])
 	_move_train()
 
 
@@ -131,21 +155,34 @@ func _landmarks() -> void:
 	_put(&"plinth", middle, FLOOR, -172, MID_WIDTH, Vector3(1.12, 1, 0.7))
 	_put(&"gate", middle, FLOOR + 39, -166, MID_WIDTH, Vector3(1.2, 1.24, 1.0))
 	_portal = Vector3(middle + 30, -14, -290)
-	for i: int in SPANS:
+	_across = 0.0
+	Look.cloud().set_shader_parameter(&"thin", 0.0)
+	_bridge()
+	var end := _line(SPAN * SPANS).origin
+	_put(&"butte", end.x + 16, FLOOR, end.z - 4, MID_WIDTH, Vector3(0.9, 0.8, 0.9))
+
+
+func _bridge() -> void:
+	for name: StringName in [&"span", &"tubes"]:
+		_spots[name] = []
+	for i: int in ENDLESS if _across else SPANS:
 		var at := _line(SPAN * (i + 0.5))
+		# The rest of it comes up out of the ground.
+		if i >= SPANS:
+			at.origin.y = lerpf(FLOOR, at.origin.y, _across)
 		_spots[&"span"].append([at, Color(MID_WIDTH, at.origin.y, 1, 0), Look.hour.viaduct])
 		if Look.hour.neon > 0.0:
 			_spots[&"tubes"].append([at, Color(MID_WIDTH, 0, 0, 0), Color.WHITE])
-	var end := _line(SPAN * SPANS).origin
-	_put(&"butte", end.x + 16, FLOOR, end.z - 4, MID_WIDTH, Vector3(0.9, 0.8, 0.9))
 
 
 # A place that far along the viaduct, turned the way it runs there.
 func _line(along: float) -> Transform3D:
 	var heading := HEADING - BEND * along
-	var way := Vector3(cos(heading), -DROP, sin(heading))
-	return Transform3D(way, Vector3.UP, Vector3(-way.z, 0, way.x), _portal
-		+ Vector3((sin(HEADING) - way.z) / BEND, -DROP * along, (way.x - cos(HEADING)) / BEND))
+	var at := _portal + Vector3((sin(HEADING) - sin(heading)) / BEND, -DROP * along, (cos(heading) - cos(HEADING)) / BEND)
+	at = at.lerp(Vector3(_portal.x + along, TALL, BACK), _across)
+	heading *= 1.0 - _across
+	return Transform3D(Vector3(cos(heading), DROP * (_across - 1.0), sin(heading)), Vector3.UP,
+		Vector3(-sin(heading), 0, cos(heading)), at)
 
 
 # Streaks of light and shade, pools, shelves and spires.
@@ -190,7 +227,7 @@ func _move_train() -> void:
 		var place := _line(along)
 		place.origin.y += 0.8
 		# Past the last arch it is inside the mesa.
-		if along > SPAN * (SPANS + 0.6):
+		if along > SPAN * (SPANS + 0.6) and _across < 0.5:
 			place.basis = Basis.from_scale(Vector3.ONE * 0.001)
 		_train.set_instance_transform(i, place)
 		_train.set_instance_custom_data(i, Color(MID_WIDTH, 0, 0, 0))

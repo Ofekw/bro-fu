@@ -10,10 +10,10 @@ const CODE := "
 shader_type spatial;
 render_mode unshaded;
 uniform vec3 stops[4] : source_color;
-uniform vec2 down = vec2(0.0, 1.0); // towards the horizon, across the screen
+uniform vec3 down = vec3(0.0, 1.0, 0.5); // towards the horizon, across the screen, and how low that is
 void fragment() {
 	vec2 off = (SCREEN_UV - 0.5) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
-	float t = clamp((0.5 + dot(off, down)) * 1.9, 0.0, 1.0) * 3.0;
+	float t = clamp((down.z + dot(off, down.xy)) * 1.9, 0.0, 1.0) * 3.0;
 	ALBEDO = mix(mix(stops[0], stops[1], clamp(t, 0.0, 1.0)),
 		mix(stops[2], stops[3], clamp(t - 2.0, 0.0, 1.0)), clamp(t - 1.0, 0.0, 1.0));
 }
@@ -53,7 +53,8 @@ func paint() -> void:
 ## Go over with the canyon, by an angle that is 0 while that is level.
 func tip(tilt: float) -> void:
 	rotation.z = tilt
-	_air.set_shader_parameter(&"down", Vector2(sin(tilt), cos(tilt)))
+	# The glow at the horizon would stand right behind the fight, so most of it sinks out of sight.
+	_air.set_shader_parameter(&"down", Vector3(sin(tilt), cos(tilt), 0.5 - 0.2 * absf(sin(tilt))))
 
 
 # The sun's colour runs smoothly across each facet, with a step at every crease.

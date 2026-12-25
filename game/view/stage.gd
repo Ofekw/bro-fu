@@ -202,6 +202,7 @@ func _lay_land(dt: float) -> void:
 	over.y = lerpf(middle.y, over.y, exp(-dt * DRIFT))
 	land.basis = Basis(Vector3.BACK, world.tilt)
 	land.position = middle - land.basis * over
+	backdrop.swing(minf(absf(world.tilt) / (PI * 0.5), 1.0), over.x - backdrop.position.x)
 	sky.tip(world.tilt)
 
 
