@@ -81,6 +81,11 @@ def longest_wait(match):
     return max(each.values(), default=0)
 
 
+def spills(matches, *ends):
+    """How many prizes burst out of a piñata and ended one of these ways. *ends collects them like params in C#."""
+    return sum(match.get("spills", {}).get(end, 0) for match in matches for end in ends)
+
+
 def tally(matches, kind):
     return sum(match.get("counts", {}).get(kind, 0) for match in matches)
 
@@ -231,6 +236,13 @@ MEASURES = {
         ("Winner came from behind", "{:.0f}%", lambda m: share(sum(came_back(match) for match in m), len(m))),
         ("Round won by whoever took the first prize", "{:.0f}%", prize_wins),
         ("... taken while the sides were even", "{:.0f}%", lambda m: prize_wins(m, even=True)),
+        ("Seconds from the gong to someone having the prize", "{:.1f}", lambda m: middle(
+            [seconds for match in m for seconds in match.get("fetches", [])])),
+        ("Hits on a piñata a minute", "{:.1f}", rate("whack")),
+        ("Burst prizes caught by the side that burst them", "{:.0f}%", lambda m: share(
+            spills(m, "kept"), spills(m, "kept", "stolen"))),
+        ("... that nobody catches", "{:.0f}%", lambda m: share(
+            spills(m, "burst") - spills(m, "kept", "stolen"), spills(m, "burst"))),
         ("Round won by the side with the first KO", "{:.0f}%", first_blood_wins),
         ("Rounds nobody wins", "{:.1f}%", lambda m: share(
             sum(entry["winner"] < 0 for entry in rounds(m)), len(rounds(m)))),

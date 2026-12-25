@@ -38,6 +38,9 @@ func _initialize() -> void:
 	_heads_up()
 	_grid_prize()
 	_closest_claim()
+	_pinata_hits()
+	_pinata_catch()
+	_pinata_walls()
 	_shield_supply()
 	_shield_break()
 	_returning_volley()
@@ -1032,6 +1035,147 @@ func _closest_claim() -> void:
 		_fail("An empty player on the prize must not lose it to a more distant rival")
 	if empty.strike(0, Vector2.LEFT) != Fighter.Hit.HURT or empty.shielded:
 		_fail("Refreshing ammo must not stack a second shield")
+
+
+func _pinata_hits() -> void:
+	# P1's feet from the spot under it, what they press, their gun (-1 if it's empty) and which way that
+	# should send it swinging (0 if nothing happens).
+	for scenario: Array in [
+		[Vector2.ZERO, Controls.JUMP, -1, 0],
+		[Vector2(-70, 0), Controls.ATTACK, 0, 1],
+		[Vector2(70, 0), Controls.ATTACK, 0, -1],
+		[Vector2.ZERO, Controls.ATTACK, 0, 1],
+		# Three discs that go through it and come back. One press is only ever one hit.
+		[Vector2(-70, 0), Controls.ATTACK, 9, 1],
+		[Vector2(-50, -56), Controls.DODGE | Controls.RIGHT, -1, 1],
+		[Vector2(50, -56), Controls.DODGE | Controls.LEFT, -1, -1],
+	]:
+		var said: Array[String] = []
+		var game := _party(said)
+		if game.pinata.pos != Vector2(640, 576) or game.pinata.hook != Vector2(640, 516):
+			_fail("A full piñata must hang still above its spot, not at %s" % game.pinata.pos)
+		var body := Fighter.new(0, 0, Stage.MIDDLE + scenario[0], game.arena)
+		body.ammo = int(scenario[2] >= 0)
+		body.power = maxi(0, scenario[2])
+		game.fighters[0] = body
+		var seat := game.controls.seats[0]
+		seat.aim = body.center().direction_to(game.pinata.pos)
+		for tick: int in range(1, 73):
+			# Only a jump is held.
+			seat.button(scenario[1], tick == 1 or (scenario[1] == Controls.JUMP and tick < 20))
+			_ticks(game, 1)
+			if tick == 12 and signf(game.pinata.angle) != scenario[3]:
+				_fail("The piñata swung to %.2f, %s" % [game.pinata.angle, scenario])
+		var hit: bool = scenario[3] != 0
+		if said != (["gong -1 0", "whack 0 2"] if hit else ["gong -1 0"]) or game.pinata.bands != (2 if hit else 3) or body.ammo != int(hit):
+			_fail("Hitting the piñata went %s and left %d bands and %d shots, %s" % [said, game.pinata.bands, body.ammo, scenario])
+	# Under a low roof there's only room for a short rope.
+	var said: Array[String] = []
+	var game := _party(said)
+	Stage.rock(game.arena, Vector2(600, 528), Vector2(680, 552))
+	game.pinata = null
+	var pilot := Fighter.new(0, 0, Stage.MIDDLE - Vector2(70, 0), game.arena)
+	game.fighters[0] = pilot
+	game.controls.seats[0].aim = pilot.center().direction_to(Vector2(640, 576))
+	for tick: int in 120:
+		game.controls.seats[0].button(Controls.ATTACK, tick == 1)
+		_ticks(game, 1)
+		if absf(game.pinata.length - 7) > 0.5 or game.arena.ground.hits(_wrapping(game.pinata)):
+			_fail("The piñata hung on %.1f px of rope at %s, in the rock above it" % [game.pinata.length, game.pinata.pos])
+			break
+	if said.back() != "whack 0 2":
+		_fail("A piñata on a short rope must still take hits, got %s" % [said])
+
+
+func _pinata_catch() -> void:
+	# How far it leans towards P2, and how many of eight catches each of them should win.
+	for scenario: Array in [[-4, [8, 0]], [0, [4, 4]], [4, [0, 8]]]:
+		var wins := [0, 0]
+		for key: int in range(57, 65):
+			var said: Array[String] = []
+			var game := _party(said, key)
+			var pad := game.arena.pickups[0]
+			var form := pad.power
+			_burst(game)
+			var spill := game.pinata
+			if said.back() != "whack 0 0" or not spill.loose or spill.velocity.x < 100 or spill.velocity.y > -100:
+				_fail("The last hit must send the prize up and away, got %s going %s" % [said, spill.velocity])
+				return
+			spill.pos = Vector2(640 + scenario[0], 560)
+			spill.velocity = Vector2.ZERO
+			for id: int in 2:
+				game.fighters[id] = Fighter.new(id, id, Vector2(628 + 24 * id, 576), game.arena)
+			_ticks(game, 11)
+			if said.back() != "whack 0 0":
+				_fail("Nobody may catch the prize the moment it bursts, got %s" % [said])
+			_ticks(game, 2)
+			var id := int(said.back() == "pickup 1 %d" % form)
+			var winner := game.fighters[id]
+			wins[id] += 1
+			if said.back() != "pickup %d %d" % [id, form] or not winner.shielded or winner.power != form or winner.ammo != 1:
+				_fail("Whoever catches the prize must get all of it, got %s" % [said])
+			_ticks(game, 1)
+			if game.pinata == spill or game.pinata.bands != 3 or game.pinata.hanging() or pad.cooldown <= 0:
+				_fail("The next piñata must go up empty as soon as this one is caught")
+		if wins != scenario[1]:
+			_fail("The closest must catch the prize, and a tie must be fair: %s, %s" % [wins, scenario])
+	# One that nobody catches.
+	var said: Array[String] = []
+	var game := _party(said)
+	_burst(game)
+	game.pinata.velocity = Vector2.ZERO
+	_ticks(game, 60 * 6 - 2)
+	var waited := game.pinata.loose
+	_ticks(game, 4)
+	if not waited or not game.pinata.hanging() or game.pinata.bands != 1 or game.pinata.pos != Vector2(640, 576) or said.back() != "whack 0 0":
+		_fail("A prize nobody catches must go back up after six seconds, one hit from bursting, got %s" % [said])
+	# One with a world change inside: there's no prize to win until that's over.
+	said = []
+	game = _party(said, 57, Arena.Rules.World.FLOAT)
+	_burst(game)
+	game.pinata.pos = game.fighters[0].center()
+	game.pinata.velocity = Vector2.ZERO
+	_ticks(game, 13)
+	for tick: int in 320:
+		if game.pinata:
+			_fail("A piñata was up during %s" % said.back())
+			break
+		_ticks(game, 1)
+		if said.back() == "world -1 0":
+			break
+	if said != ["gong -1 1", "whack 0 0", "omen 0 1", "world 0 1", "omen -1 0", "world -1 0"]:
+		_fail("Catching a world prize went %s" % [said])
+	if not game.pinata or game.pinata.bands != 3 or game.pinata.hanging():
+		_fail("The next piñata must go up as the world goes back to normal")
+
+
+func _pinata_walls() -> void:
+	var said: Array[String] = []
+	var game := _party(said)
+	game.pinata.bands = 2
+	game.elapsed = Series.SHRINK - 0.1
+	_ticks(game, 12)
+	if not game.pinata.hanging() or game.pinata.bands != 2 or game.pinata.pos != Vector2(640, 576):
+		_fail("The closing walls must leave a piñata in the middle as it was")
+	game.elapsed = Series.SHRINK + 5
+	game.pinata.bands = 1
+	game.pinata.whack(Vector2.LEFT)
+	_ticks(game, 30)
+	var flying := game.pinata.loose
+	_ticks(game, 30)
+	if not flying or not game.pinata.hanging() or game.pinata.bands != 1 or said != ["gong -1 0"]:
+		_fail("A prize that flies into the walls must go back up, one hit from bursting, got %s" % [said])
+	# Everywhere the map can hang one after the first must have room for it to swing.
+	for key: int in 6:
+		var rules := _compact()
+		rules.pinata = true
+		var stage := _duel(Series.Mode.LAST, key, rules).arena
+		var pad := stage.pickups[0]
+		for stop: Vector2 in pad._stops.slice(1) + pad._shelter.slice(1):
+			pad.pos = stop
+			var hung := Series.Pinata.new(pad, stage)
+			if not stage.delta(hung.pos, stop).is_equal_approx(Vector2(0, 72)) or hung.length < 30 or stage.ground.hits(_wrapping(hung)):
+				_fail("On seed %d the piñata hangs at %s on %d px of rope, over %s" % [key, hung.pos, hung.length, stop])
 
 
 func _shield_supply() -> void:
@@ -2046,11 +2190,11 @@ func _compact() -> Arena.Rules:
 	return rules
 
 
-func _duel(mode: Series.Mode, key := 57) -> Series:
+func _duel(mode: Series.Mode, key := 57, rules := _compact()) -> Series:
 	var controls := Controls.new()
 	for id: int in 2:
 		controls.seats[id].assign(id)
-	return Series.new(controls, key, mode, _compact())
+	return Series.new(controls, key, mode, rules)
 
 
 # P1 and P2 on the plain roof with plain guns, fists and boots, in a match that goes on after a
@@ -2154,6 +2298,44 @@ func _prize(stage: Arena) -> Arena.Pickup:
 	var pad := Arena.Pickup.new([Stage.MIDDLE], [Stage.MIDDLE], stage.map_seed, stage.rules)
 	stage.pickups.append(pad)
 	return pad
+
+
+# P1 and P2 at their starts in the plain room, as the piñata over the middle of its roof fills up. Said gets
+# everything that happens to it, who did it and the number that goes with it.
+func _party(said: Array[String], key := 57, world := Arena.Rules.World.NORMAL) -> Series:
+	var rules := _compact()
+	rules.pinata = true
+	if world:
+		rules.first = Arena.Rules.First.WORLD
+		rules.worlds = 1 << (world - 1)
+		rules.duration = 4
+		rules.heads_up = true
+	var game := _duel(Series.Mode.SLAYER, key, rules)
+	_prize(_room(game))
+	game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, data: int) -> void:
+		if kind in [&"gong", &"whack", &"pickup", &"omen", &"world"]:
+			said.append("%s %d %d" % [kind, actor, data])
+	)
+	_ticks(game, 68 + 81)
+	return game
+
+
+# P1 shoots the last band off the piñata from its left.
+func _burst(game: Series) -> void:
+	var body := Fighter.new(0, 0, Stage.MIDDLE - Vector2(70, 0), game.arena)
+	game.fighters[0] = body
+	game.pinata.bands = 1
+	game.controls.seats[0].aim = body.center().direction_to(game.pinata.pos)
+	for tick: int in 30:
+		game.controls.seats[0].button(Controls.ATTACK, tick == 0)
+		_ticks(game, 1)
+		if game.pinata.loose:
+			return
+
+
+func _wrapping(pinata: Series.Pinata) -> Rect2:
+	const HALF := Vector2.ONE * Series.Pinata.RADIUS
+	return Rect2(pinata.pos - HALF, HALF * 2)
 
 
 # The room with three job stops: the roof, then the walkway on either side of the edge.

@@ -150,12 +150,15 @@ class Ledger:
 	const REACH := 210.0
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
-		&"punt", &"butt", &"rescue"]
+		&"punt", &"butt", &"rescue", &"whack"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
 	var casts := {}
 	var prizes := {}
+	# How long each prize took to win, and who ended up with the ones that burst out of a piñata.
+	var fetches: Array[float] = []
+	var spills := {"burst":0, "kept":0, "stolen":0}
 	var waits: Array[Dictionary] = []
 	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
@@ -170,6 +173,8 @@ class Ledger:
 	var _away := {}
 	var _go := 0
 	var _action := 0
+	var _rang := -1
+	var _burster := -1
 
 	static func form(power: int) -> String:
 		if power == 0:
@@ -230,6 +235,8 @@ class Ledger:
 		match kind:
 			&"go":
 				_go = frame
+				_rang = -1
+				_burster = -1
 				_shots.clear()
 				_tells.clear()
 				_entered.clear()
@@ -246,14 +253,27 @@ class Ledger:
 						_shots[shot] = {"frame":frame, "spots":spots}
 			&"windup", &"dive":
 				_tells[actor] = frame
+			&"gong":
+				_rang = frame
+			&"whack":
+				if data == 0:
+					_burster = _side(bout, actor)
+					spills.burst += 1
 			&"pickup", &"world", &"omen":
 				# With a warning first, the world changes a second after its prize was taken.
 				if actor >= 0 and not (kind == &"world" and data == _warned):
 					var prize: String = form(data) if kind == &"pickup" else Main.Rules.WORLD_NAMES[data]
 					prizes[prize] = prizes.get(prize, 0) + 1
+					var side := _side(bout, actor)
 					if rounds.back().prize < 0:
-						rounds.back().prize = _side(bout, actor)
-						rounds.back().lead = _lead(bout, rounds.back().prize)
+						rounds.back().prize = side
+						rounds.back().lead = _lead(bout, side)
+					if _rang >= 0:
+						fetches.append((frame - _rang) / 60.0)
+					if _burster >= 0:
+						spills["kept" if side == _burster else "stolen"] += 1
+					_rang = -1
+					_burster = -1
 				if kind == &"omen":
 					_warned = data
 			&"ko":
@@ -319,7 +339,7 @@ class Ledger:
 
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
-			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes,
+			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
 			"waits":waits, "time":time, "space":space}
 
 
@@ -712,14 +732,20 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 	var foe := bout.nearest_rival(body)
 	if not foe:
 		return 0
+	var offer := bout.arena.special()
+	var seeking := offer != null and (body.ammo == 0 or (not body.shielded and style in ["sample", "rush"]))
+	# Older versions never hang the prize up.
+	var pinata: Variant = bout.get(&"pinata") if seeking else null
+	var lift: Vector2 = bout.arena.delta(body.center(), pinata.pos) if pinata else Vector2.ZERO
 	var mouse := mixed and body.id == 0
 	# A mouse aims at whichever copy of its rival is in the picture.
 	var delta := _in_view(bout.arena, foe.pos) - _in_view(bout.arena, body.pos) if mouse else bout.arena.delta(body.pos, foe.pos)
 	var aim := delta + foe.velocity.limit_length(325) * minf(delta.length() / 900, 0.24)
+	if pinata and pinata.hanging() and body.ammo and lift.length() < 300:
+		delta = lift
+		aim = lift
 	_aim(body.id, bout.arena.view * (_in_view(bout.arena, body.center()) + aim) if mouse else aim.normalized())
-	var offer := bout.arena.special()
-	var seeking := offer != null and (body.ammo == 0 or (not body.shielded and style in ["sample", "rush"]))
-	var travel := offer.pos - body.pos if seeking else delta
+	var travel := lift if pinata else offer.pos - body.pos if seeking else delta
 	if not body.ammo and (not offer or not offer.power or offer.cooldown > 1.0):
 		var best := INF
 		for crate: Arena.Cache in bout.arena.caches:
@@ -743,6 +769,8 @@ func _decide(body: Fighter, style: String, bout: Series) -> int:
 		mask |= Controls.DROP
 	if body.ammo and body.cooldown <= 0 and tick > 32 and (style != "sample" or body.power) and delta.length() < 465:
 		mask |= Controls.ATTACK
+	if pinata and pinata.hanging() and not body.ammo and body.recharge <= 0 and absf(lift.x) < 110 and absf(lift.y) < 24:
+		mask |= Controls.DODGE
 	if style == "guard" and body.recharge <= 0:
 		for pulse: Cast.Pulse in bout.pulses:
 			if pulse.caster.side != body.side and bout.arena.delta(body.center(), pulse.pos).length() < 94:

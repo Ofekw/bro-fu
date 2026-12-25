@@ -45,7 +45,7 @@ func _initialize() -> void:
 		return
 	var punches := _bare_kos(&"punch", Vector2(-120, 0))
 	var stomps := _bare_kos(&"stomp", Vector2(0, -150))
-	if punches < 15 or stomps < 8:
+	if punches < 15 or stomps < 15:
 		push_error("CPUs with empty guns should fight on: %d/20 punched and %d/20 stomped an idle rival" % [punches, stomps])
 		quit(1)
 		return
@@ -53,6 +53,11 @@ func _initialize() -> void:
 	var fetched := _heads_home(2)
 	if hopped < 9 or fetched < 9:
 		push_error("A CPU's head should hop home, and a CPU should fetch a teammate's: %d/10 and %d/10" % [hopped, fetched])
+		quit(1)
+		return
+	var smashed := _smashes()
+	if smashed < 8:
+		push_error("A CPU left alone with a piñata should bring it down and catch the prize: %d/10" % smashed)
 		quit(1)
 		return
 	# The caster falls through the shaft before the orb leaves its circle.
@@ -85,8 +90,8 @@ func _initialize() -> void:
 	for gap: int in range(10, 251, 20):
 		if _duel(8, gap, -1, true).x < Fighter.FULL_HP:
 			traps += 1
-	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20; heads home %d/10, fetched %d/10" %
-		[blink_hits, distinct, displacements, traps, punches, stomps, hopped, fetched])
+	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20; heads home %d/10, fetched %d/10; piñatas %d/10" %
+		[blink_hits, distinct, displacements, traps, punches, stomps, hopped, fetched, smashed])
 	if remaining < 0:
 		push_error("One stacked volley killed a shielded player")
 		quit(1)
@@ -312,6 +317,40 @@ func _heads_home(mover: int) -> int:
 				home += 1
 				break
 	return home
+
+
+# How many of 10 CPUs bring the piñata down and catch what's inside within 15 seconds, with their rival
+# walled in where nobody can get at them.
+func _smashes() -> int:
+	var caught: Array[int] = []
+	for key: int in range(1, 11):
+		var controls := Controls.new()
+		controls.seats[0].assign(Controls.CPU)
+		controls.seats[1].assign(1)
+		var rules := Arena.Rules.new()
+		rules.pinata = true
+		rules.worlds = 0
+		var game := Series.new(controls, key, Series.Mode.LAST, rules)
+		game.phase = Series.Phase.PLAY
+		var stage := Stage.room(game.arena)
+		stage.pickups.append(Arena.Pickup.new([Stage.MIDDLE], [Stage.MIDDLE], key, rules))
+		Stage.rock(stage, Vector2(1192, 584), Vector2(1248, 592))
+		Stage.rock(stage, Vector2(1192, 592), Vector2(1200, 648))
+		Stage.rock(stage, Vector2(1240, 592), Vector2(1248, 648))
+		game.fighters = [Fighter.new(0, 0, Vector2(540, Stage.FLOOR), stage), Fighter.new(1, 1, Vector2(1220, Stage.FLOOR), stage)]
+		game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind == &"pickup":
+				caught.append(actor)
+		)
+		var cpu := Cpu.new(key, 0)
+		var before := caught.size()
+		for tick: int in 900:
+			cpu.drive(STEP, game, game.fighters[0], controls.seats[0])
+			game.step(STEP)
+			controls.end_tick()
+			if caught.size() > before:
+				break
+	return caught.count(0)
 
 
 func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:
