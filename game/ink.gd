@@ -9,7 +9,8 @@ const MINT := Color("4dfbd6")
 const ROSE := Color("ff5c80")
 const CRATE := Color("82efff")
 const VIOLET := Color("d8a1ff")
-const PAINT := [MINT, ROSE, Color("69b8ff"), Color("ffbc46")]
+# Each player's color, taken from the body of their 3D fighter.
+const PAINT := [Color("4dfa9c"), Color("ff2c62"), Color("2fa2ff"), Color("ffcc18")]
 const FAMILY_INK := [PAPER, Color("ffda55"), Color("f87df9"), Color("ff9559"), Color("51edec"),
 	Color("cdff65"), Color("80fbc2"), Color("92a2ff"), Color("ff709b")]
 const LEFT := HORIZONTAL_ALIGNMENT_LEFT

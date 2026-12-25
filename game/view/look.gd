@@ -48,12 +48,12 @@ const PAPER := Color("fffbe8")
 const WARNING := Color("ff2e4d")
 const GOOD := Color("7bf23c")
 
-# Each player's colour in the light, at rest and in the shade.
+# Each player's colour: the one their body wears, then two steps into the shade.
 const CREW := [
-	[Color("b2fa38"), Color("35d873"), Color("017887")],
-	[Color("ff6a6e"), Color("ee1650"), Color("760598")],
-	[Color("2bb4ff"), Color("0a5cff"), Color("0214d6")],
-	[Color("fdf73a"), Color("fcc806"), Color("d05805")],
+	[Color("4dfa9c"), Color("1ccb7c"), Color("017887")],
+	[Color("ff2c62"), Color("cf0e58"), Color("760598")],
+	[Color("2fa2ff"), Color("1068f8"), Color("0214d6")],
+	[Color("ffcc18"), Color("f5960a"), Color("d05805")],
 ]
 # The two sides of a 2v2, MOON then SUN, each between the colours of its own pair.
 const TEAM := [
