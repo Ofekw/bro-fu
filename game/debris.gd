@@ -119,8 +119,9 @@ func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
 		var below: Color = soil.call(from + Vector2(0, 12))
 		if below.get_luminance() < stone.get_luminance():
 			stone = below
-		var bit := _emit(Kind.RUBBLE, from, velocity, stone, _rng.randi_range(3, 5 if i % 4 else 8), _rng.randf_range(0.45, 1.05))
-		bit.turn *= 0.6
+		var size := _rng.randi_range(3, 6) if i % 3 else _rng.randi_range(7, 11)
+		var bit := _emit(Kind.RUBBLE, from, velocity, stone, size, _rng.randf_range(0.45, 1.05))
+		bit.turn *= 3.0 / size if size > 5 else 0.6
 		bit.tones = _light(stone)
 
 
