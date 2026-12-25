@@ -53,6 +53,7 @@ func _initialize() -> void:
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
 		_turn(who, problems)
+		_tip(who, problems)
 		_litter(who, problems)
 		_loose(who, problems)
 	var low: Vector2 = sits[0]
@@ -231,6 +232,61 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 		problems.append("%s: %d drops never come down after a turn" % [NAMES[who], lost])
 	gore.free()
 	model.free()
+
+
+# Tips the canyon over under somebody who's bleeding, and back again. The rock in its middle is the same
+# on both sides, so blood on that has to go along, and end up where it was.
+func _tip(who: int, problems: PackedStringArray) -> void:
+	var rules := Rules.new()
+	rules.worlds = 1 << (Rules.World.ROLL - 1)
+	var arena := Arena.new(108 + who, 4, rules)
+	arena.spawns[who] = _middle_floor(arena)
+	var gore := Gore.new()
+	gore.reset(arena)
+	var model := _knock_out(who, arena)
+	for tick: int in 200:
+		gore.tick(STEP)
+	var there := _stuck(gore, arena, who, problems)
+	var counts := PackedInt32Array([there.size()])
+	for effect: Rules.World in [Rules.World.ROLL, Rules.World.NORMAL]:
+		arena.set_world(effect)
+		for tick: int in 20:
+			gore.tick(STEP)
+		arena.turn = null
+		gore.tick(STEP)
+		counts.append(_stuck(gore, arena, who, problems).size())
+	var back := _stuck(gore, arena, who, problems)
+	var kept := there.keys().filter(func(place: Array) -> bool: return place in back).size()
+	print("%s: %d stains in the middle of the canyon, %d once it's on its side, and %d back where they were" % [
+		NAMES[who], counts[0], counts[1], kept])
+	if counts[0] < 20 or counts[1] < counts[0] * 0.6 or kept < counts[0] * 0.6:
+		problems.append("%s: the blood in the middle of the canyon doesn't go along when it tips over" % NAMES[who])
+	gore.free()
+	model.free()
+
+
+# Where there's blood on the rock in the middle of the map. All of it has to be on a surface.
+func _stuck(gore: Gore, arena: Arena, who: int, problems: PackedStringArray) -> Dictionary:
+	var places := {}
+	for stain: Gore.Stain in gore._stains.values():
+		if stain.ledge:
+			continue
+		if not gore.surfaces.backed(stain.at, stain.facing) or gore._slots[stain.slot] != stain or stain.side != gore._side:
+			problems.append("%s: there's a stain at %v with nothing behind it" % [NAMES[who], stain.at])
+		if absf(stain.at.x - arena.width * 0.5) < arena.height * 0.5:
+			places[[stain.at.round(), stain.facing.round()]] = true
+	return places
+
+
+# Rock to stand on as near the middle of the map as there is, with room for a body to come apart.
+func _middle_floor(arena: Arena) -> Vector2:
+	for i: int in 70:
+		var x := arena.width * 0.5 + (i + 1) / 2 * (8.0 if i & 1 else -8.0)
+		for row: int in range(8, arena.ground.rows - 1):
+			var at := Vector2(x, Arena.TOP + row * Arena.Ground.CELL)
+			if arena.ground.at(at + Vector2(0, 2)) and not arena.ground.hits(Rect2(at - Vector2(28, 60), Vector2(56, 59))):
+				return at
+	return arena.heart
 
 
 # Spills what somebody is full of on a real map and watches it until it has gone.

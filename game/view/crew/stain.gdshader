@@ -4,11 +4,12 @@ render_mode unshaded, cull_disabled, fog_disabled, skip_vertex_transform;
 // Blood on ledges, walls and ceilings, in one draw call. Each splash is a strip folded over the edge
 // of the rock, and a few of them send a run down its front. It moves with the rock when the map
 // turns. Packed like the drops, into the instance transform:
-// Origin: where it is, and 1 if what it's on is cut straight down instead of sloping back.
+// Origin: where it is, and 1 if what it's on is cut straight down instead of sloping back, plus twice
+// how much longer it has been drying than its run has been running, in eighths of a second.
 // X: which way the surface faces, and how wide the splash is.
 // Y: when it last grew, how far its run had got by then and how far it will.
-// Z: how far along the surface it is, how fat it is, and which side of the map it's on, 0 or 1, plus
-// twice how far the rock goes on from here: down a wall, or in from anything else.
+// Z: how far along the surface it is, how fat it is, and which side of the map it's on, from 0 to 2,
+// plus three times how far the rock goes on from here: down a wall, or in from anything else.
 uniform float clock;
 uniform float down = 1.0;
 // When gravity last turned over: every run starts again from there.
@@ -16,10 +17,9 @@ uniform float turned = -10.0;
 uniform vec2 middle;
 uniform vec2 map;
 uniform float twin = 0.0;
-// Where the rock of each side of the map stands, and from where to where across the map it shows.
-uniform mat4 first = mat4(1.0);
-uniform mat4 second = mat4(1.0);
-uniform vec4 shown = vec4(-1000000.0, 1000000.0, 1.0, 0.0);
+// For each side of the map, where its rock stands, in three rows, and then from where to where across
+// the map it shows.
+uniform vec4 sides[12];
 uniform float edge = 1.2;
 uniform vec3 lit = vec3(1.0, 0.40, 0.42);
 uniform vec3 body = vec3(0.90, 0.02, 0.18);
@@ -61,11 +61,12 @@ void vertex() {
 	float run = mix(before, MODEL_MATRIX[1].z, 1.0 - exp(-since * 1.5));
 	float place = MODEL_MATRIX[2].x;
 	float fat = MODEL_MATRIX[2].y;
-	float thick = floor(MODEL_MATRIX[2].z * 0.5);
-	bool near = MODEL_MATRIX[2].z - thick * 2.0 < 0.5;
+	float thick = floor((MODEL_MATRIX[2].z + 0.5) / 3.0);
+	int side = int(MODEL_MATRIX[2].z - thick * 3.0 + 0.5) * 4;
 	float line = UV.x;
 	float skin = line * edge;
-	bool sheer = at.z > 0.5;
+	float aged = floor(at.z * 0.5);
+	bool sheer = at.z - aged * 2.0 > 0.5;
 	bool upright = abs(facing.y) > 0.5;
 	bool hang = facing.y * down > 0.5;
 	vec2 fall = vec2(0.0, down);
@@ -110,15 +111,15 @@ void vertex() {
 	at.xy = middle + mod(at.xy - middle + map * 0.5, map) - map * 0.5;
 	at.x += twin * (at.x < middle.x ? map.x : -map.x);
 	vec4 spot = vec4(vec3(at.x + off.x, -(at.y + off.y), depth + SKIN * (1.0 - line)) / 32.0, 1.0);
-	vec2 ends = near ? shown.xy : shown.zw;
-	VERTEX = (VIEW_MATRIX * (near ? first : second) * spot).xyz;
+	vec2 ends = sides[side + 3].xy;
+	VERTEX = (VIEW_MATRIX * vec4(dot(sides[side], spot), dot(sides[side + 1], spot), dot(sides[side + 2], spot), 1.0)).xyz;
 	POSITION = !gone && at.x > ends.x && at.x < ends.y ? PROJECTION_MATRIX * vec4(VERTEX, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 	// Red is the facet, green how light it is: 0 in shade, 1 shiny, and in between it's left to luck.
 	float luck = hash(COLOR.r * 57.0 + place * 13.0) - 0.5;
 	float light = COLOR.g + luck * (0.5 - abs(COLOR.g - 0.5));
 	vec3 wet = light > 0.8 ? lit : light > 0.3 ? body : shade;
 	// It dries.
-	wet = mix(wet, dried, 0.75 * smoothstep(3.0, 11.0, grew));
+	wet = mix(wet, dried, 0.75 * smoothstep(3.0, 11.0, grew + aged * 0.125));
 	tone = mix(wet, edge_ink, line);
 }
 

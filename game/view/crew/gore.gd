@@ -10,6 +10,7 @@ const Fighter := preload("res://game/fighter.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
 const Powers := preload("res://game/powers.gd")
+const Rules := preload("res://game/rules.gd")
 const Scraps := preload("res://game/view/crew/scraps.gd")
 const Series := preload("res://game/series.gd")
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
@@ -26,6 +27,8 @@ const FALLS := 4
 const DROPS := 1400
 const STAINS := 640
 const WRECKS := 6
+# How many sides a map can have: level, turned to its other face and tipped over.
+const SIDES := 3
 const LIFE := 1.5
 # How much slower a rope's tail is than its front, and roughly how long it stays in one piece.
 const LAG := 0.62
@@ -55,6 +58,8 @@ const SPLASH := 120.0
 const STRIDE := 21.0
 const SOAKED := 0.2
 const PRINTS := 9
+# How many drops come down at most when a canyon has tipped over.
+const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
 const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.35}
 
@@ -124,6 +129,8 @@ class Stain:
 	var wide: float
 	var fat: float
 	var since: float
+	# How many more seconds it has been drying.
+	var older := 0.0
 	# How far down its run had got by then, how far it's on its way to, and how far it can get. And how
 	# much rock there is from here. See _room().
 	var before: float
@@ -161,12 +168,17 @@ var _ends := PackedFloat32Array()
 var _falling: Array[Surfaces.Flight] = []
 var _due := {}
 var _swept := 0
-# The grounds of both sides of the map, the stains on each, and which side is in play. "_stains" is
+# The grounds of every side of the map, the stains on each, and which side is in play. "_stains" is
 # that side's.
 var _grounds: Array[Arena.Ground] = []
 var _marks: Array[Dictionary] = []
 var _side := 0
 var _stains := {}
+# The turn that's tipping the canyon over, until its blood has changed sides. Which sides have ledges
+# folded away while it does, and what drips once it's done: where, and how big.
+var _tipping: Arena.Turn
+var _folded: Array[bool] = []
+var _drips: Array[Vector3] = []
 var _slots: Array[Stain] = []
 var _down := 1.0
 var _pour := 0.0
@@ -338,6 +350,9 @@ func _clear() -> void:
 	_hung = false
 	_grounds.clear()
 	_marks.clear()
+	_folded.clear()
+	_drips.clear()
+	_tipping = null
 	_stains = {}
 	_slots.fill(null)
 	_next_stain = 0
@@ -416,8 +431,9 @@ func _light() -> void:
 		ink.set_shader_parameter(&"pull", surfaces.pour)
 	for ink: ShaderMaterial in _mess_inks:
 		ink.set_shader_parameter(&"down", surfaces.down)
-	# Only a picture that's nearly as wide as the map shows anything twice.
-	var wide := Arena.SCREEN.x / arena.view.x.x + 120.0 > arena.width
+	# Only a picture that's nearly as wide as the map shows anything twice. A canyon tipping over isn't
+	# always in the middle of it, though.
+	var wide := arena.turn != null or Arena.SCREEN.x / arena.view.x.x + 120.0 > arena.width
 	for node: MultiMeshInstance3D in _twins:
 		node.visible = wide
 
@@ -435,23 +451,28 @@ func line_up(eye: Vector3) -> void:
 		ink.set_shader_parameter(&"share", 1.0 - LITTER / eye.z)
 	for wreck: Wreck in wrecks:
 		wreck.lane(eye, FALLEN, ASIDE)
-	var shown := Vector4(1, 0, 1, 0)
-	for i: int in mini(2, _grounds.size()):
+	var sides := PackedVector4Array()
+	sides.resize(SIDES * 4)
+	for i: int in mini(SIDES, _grounds.size()):
 		var stand := Transform3D.IDENTITY
 		var ends := Vector2(1, 0)
 		var face: Terrain = rock.call(_grounds[i]) if rock.is_valid() else null
 		if face and face.visible:
 			stand = face.transform
 			ends = face.ends
+			# Not set until the side has been cut for the first time.
+			var fold: Variant = face.paint.get_shader_parameter(&"fold")
+			_fold(i, 1.0 if fold == null else fold.z)
 		elif not face and i == _side:
 			# The flat picture of the rock never turns.
 			ends = Terrain.EVERYWHERE
-		shown[i * 2] = ends.x
-		shown[i * 2 + 1] = ends.y
-		for ink: ShaderMaterial in _mess_inks:
-			ink.set_shader_parameter(&"second" if i else &"first", Projection(stand))
+		var turn := stand.basis
+		sides[i * 4] = Vector4(turn.x.x, turn.y.x, turn.z.x, stand.origin.x)
+		sides[i * 4 + 1] = Vector4(turn.x.y, turn.y.y, turn.z.y, stand.origin.y)
+		sides[i * 4 + 2] = Vector4(turn.x.z, turn.y.z, turn.z.z, stand.origin.z)
+		sides[i * 4 + 3] = Vector4(ends.x, ends.y, 0, 0)
 	for ink: ShaderMaterial in _mess_inks:
-		ink.set_shader_parameter(&"shown", shown)
+		ink.set_shader_parameter(&"sides", sides)
 
 
 # --- A knockout ---------------------------------------------------------------------------------
@@ -461,7 +482,6 @@ func _burst(left: Model.Remains, quiet: bool) -> void:
 	var wreck := Wreck.new(left, Actors.SIZE, surfaces, _dice, _style(left))
 	add_child(wreck)
 	wreck.lane(_eye, FALLEN, ASIDE)
-	wreck.paint(&"gore", 0.26)
 	wrecks.append(wreck)
 	if wrecks.size() > WRECKS:
 		wrecks[0].queue_free()
@@ -754,7 +774,12 @@ func _pluck(flight: Surfaces.Flight) -> void:
 # The map has turned its other side round. What's in the air has to land somewhere else, and what
 # was lying about falls.
 func _uproot() -> void:
+	if _tipping:
+		_carry_over()
 	_turn_over()
+	for drip: Vector3 in _drips:
+		_drip(Vector2(drip.x, drip.y), drip.z)
+	_drips.clear()
 	for wreck: Wreck in wrecks:
 		wreck.uproot()
 	_scraps.uproot(surfaces)
@@ -771,14 +796,85 @@ func _change_sides() -> void:
 		side = _grounds.size()
 		_grounds.append(ground)
 		_marks.append({})
+		_folded.append(false)
 	elif side == _side:
 		return
 	_side = side
 	_stains = _marks[side]
+	var turn := surfaces.arena.turn
+	_tipping = turn if turn and turn.kind == Rules.World.ROLL else null
 	for stain: Stain in _stains.values():
 		if stain.ledge:
 			# It may have moved since.
 			_write(stain)
+		elif not surfaces.backed(stain.at, stain.facing):
+			# Holes in the rock two sides share reach the one that's out of sight as well.
+			_wipe(stain)
+
+
+# In a canyon that's tipping over, the ledges in the middle fold away on the old side before the new
+# side's come out, and blood only shows on them while they're whole. "grown" is how much of their size
+# they have by now. As the last of the old ones goes, the rock between them becomes the new side's.
+func _fold(side: int, grown: float) -> void:
+	if _tipping and side != _side and grown <= 0.0:
+		_carry_over()
+	if _folded[side] == (grown < 1.0):
+		return
+	_folded[side] = grown < 1.0
+	for stain: Stain in _marks[side].values():
+		if stain.ledge:
+			_write(stain)
+
+
+# Whether a spot is in the middle of a canyon that's tipping over, in the square both sides share.
+func _shared(at: Vector2, turn: Arena.Turn) -> bool:
+	return absf(surfaces.arena.delta(turn.pivot, at).x) < surfaces.arena.height * 0.5
+
+
+# Blood on the rock both sides share goes along when the canyon tips over. What's still wet runs again
+# from there, and what's left without a surface comes down once everything does.
+func _carry_over() -> void:
+	var turn := _tipping
+	_tipping = null
+	for stain: Stain in _marks[_grounds.find(turn.from.ground)].values():
+		if stain.ledge or not _shared(stain.at, turn):
+			continue
+		_wipe(stain)
+		var off := surfaces.arena.delta(turn.pivot, stain.at)
+		stain.facing = Vector2(-stain.facing.y, stain.facing.x) * turn.way
+		stain.at = turn.pivot + Vector2(-off.y, off.x) * turn.way
+		stain.older = minf(stain.older + _clock - stain.since, 12.0)
+		var wet := smoothstep(9.0, 3.0, stain.older)
+		var held := _find_surface(stain)
+		if _drips.size() < DRIPS and stain.facing.y * surfaces.down > -0.5 and (not held or wet * stain.wide > _dice.randf_range(6.0, 24.0)):
+			_drips.append(Vector3(stain.at.x, stain.at.y, stain.wide * (0.45 if held else 0.6)))
+		if not held:
+			continue
+		stain.key = _patch(stain.at, stain.facing, null)
+		var other: Stain = _stains.get(stain.key)
+		if other and other.wide > stain.wide:
+			continue
+		if other:
+			_wipe(other)
+		stain.side = _side
+		stain.since = _clock
+		stain.before = 0.0
+		stain.room = _room(stain.at, stain.facing, null)
+		stain.most = minf(_channel(stain.key, stain.facing), stain.room)
+		stain.run = minf(stain.wide * 2.2, stain.most) * wet
+		_slots[stain.slot] = stain
+		_stains[stain.key] = stain
+		_write(stain)
+
+
+# The new side has been tidied up a little, so what a stain was on can be a cell or two away.
+func _find_surface(stain: Stain) -> bool:
+	for step: int in [0, 1, -1, 2, -2]:
+		var at := stain.at + stain.facing * step * Surfaces.CELL
+		if surfaces.backed(at, stain.facing):
+			stain.at = at
+			return true
+	return false
 
 
 # Which stretch of which surface a spot is on. Each has one stain.
@@ -824,6 +920,7 @@ func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, ru
 		stain.run = minf(run, stain.most)
 		_stains[key] = stain
 	stain.since = _clock
+	stain.older = 0.0
 	_write(stain)
 
 
@@ -875,7 +972,7 @@ func _tread(body: Fighter) -> void:
 	if not puddle and last.z > 0.0:
 		_splat(body.pos, up, ledge, 3.0 + 4.0 * last.z / PRINTS, 0.0)
 		last.z -= 1.0
-	elif puddle and puddle.wide > 8.0 and _clock - puddle.since < 12.0:
+	elif puddle and puddle.wide > 8.0 and _clock - puddle.since + puddle.older < 12.0:
 		last.z = PRINTS
 	_prints[body.id] = Vector3(body.pos.x, body.pos.y, last.z)
 
@@ -886,10 +983,15 @@ func _ran(stain: Stain) -> float:
 
 func _write(stain: Stain) -> void:
 	var at := stain.at + stain.ledge.panel.pos if stain.ledge else stain.at
+	var turn := surfaces.arena.turn
+	if turn and _folded[stain.side] and stain.ledge and _shared(stain.ledge.panel.pos, turn):
+		_mess.set_instance_transform(stain.slot, NOTHING)
+		return
 	# Glass and lifts are cut straight down, and rock slopes back from its edge.
 	var sheer := stain.ledge != null and stain.ledge.panel.kind in [Arena.Kind.GLASS, Arena.Kind.LIFT]
 	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
-		Vector3(stain.since, stain.before, stain.run), Vector3(_place(stain), stain.fat, stain.side + 2.0 * floorf(stain.room)), Vector3(at.x, at.y, float(sheer))))
+		Vector3(stain.since, stain.before, stain.run), Vector3(_place(stain), stain.fat, stain.side + SIDES * floorf(stain.room)),
+		Vector3(at.x, at.y, float(sheer) + 2.0 * floorf(stain.older * 8.0))))
 
 
 # How far along its surface it is. Each surface starts somewhere else, or they would all look the same.
@@ -941,4 +1043,8 @@ func _undermine(at: Vector2, radius: float) -> void:
 
 func _shed(stain: Stain, at: Vector2) -> void:
 	_wipe(stain)
-	_fall(at + Vector2(0, 4.0 * surfaces.down), Vector3(_dice.randf_range(-50, 50), 30.0 * surfaces.down, 0), clampf(stain.wide * 0.6, 4.0, 9.0))
+	_drip(at, stain.wide * 0.6)
+
+
+func _drip(at: Vector2, wide: float) -> void:
+	_fall(at + Vector2(0, 4.0 * surfaces.down), Vector3(_dice.randf_range(-50, 50), 30.0 * surfaces.down, 0), clampf(wide, 4.0, 9.0))
