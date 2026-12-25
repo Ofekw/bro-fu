@@ -15,16 +15,16 @@ const ROUND := ["A", "B", "X", "Y"]
 const MAIN := Rect2(475, 562, 330, 86)
 const OTHER := Rect2(832, 576, 178, 58)
 const BACK := Rect2(20, 10, 64, 80)
-const GEAR := Rect2(292, 574, 70, 112)
-const HELP := Rect2(374, 574, 76, 112)
+const GEAR := Rect2(284, 574, 70, 112)
+const HELP := Rect2(378, 574, 76, 112)
 const SOUND := Rect2(1174, 12, 48, 80)
 const FULL := Rect2(1222, 12, 52, 80)
 const CAPS := 670.0
 # The row of the arrows at the edges of the screen.
 const ARROWS := 396.0
-# How big the letters on the caps are: for the page's main buttons, and for the rest.
+# How big the letters on the caps are: for the buttons at the bottom, and for the rest.
 const PROMPT := 17.0
-const HINT := 13.0
+const HINT := 15.0
 # What the caps call keys with long names, and how far apart two of them stand.
 const SHORT := {"ESCAPE": "ESC"}
 const APART := 5.0
@@ -58,7 +58,7 @@ static func caps(on: CanvasItem, key: Key, button: String, at: Vector2, size := 
 static func keys(on: CanvasItem, labels: Array[String], at: Vector2, size := HINT) -> void:
 	var x := at.x - span(labels, size) * 0.5
 	for label: String in labels:
-		var wide := _cap_width(label, size)
+		var wide := cap_width(label, size)
 		cap(on, label, Vector2(x + wide * 0.5, at.y), size)
 		x += wide + APART
 
@@ -67,7 +67,7 @@ static func keys(on: CanvasItem, labels: Array[String], at: Vector2, size := HIN
 static func span(labels: Array[String], size := HINT) -> float:
 	var wide := -APART
 	for label: String in labels:
-		wide += _cap_width(label, size) + APART
+		wide += cap_width(label, size) + APART
 	return wide
 
 
@@ -87,7 +87,10 @@ static func common(on: CanvasItem, over: Key) -> void:
 static func _small(on: CanvasItem, icon: String, box: Rect2, middle: float, size: float, button: String, key: Key, over: Key) -> void:
 	var x := box.get_center().x
 	badge(on, icon, Vector2(x, middle), size, over == key)
-	caps(on, key, button, Vector2(x, CAPS if middle > 360 else middle + 42))
+	if middle > 360:
+		caps(on, key, button, Vector2(x, CAPS), PROMPT)
+	else:
+		caps(on, key, button, Vector2(x, middle + 42))
 
 
 # What a page is for, with an icon in front of it if it has one.
@@ -147,7 +150,7 @@ static func badge(on: CanvasItem, icon: String, at: Vector2, size: float, over :
 
 # The key or gamepad button that presses something. "at" is its middle.
 static func cap(on: CanvasItem, key: String, at: Vector2, size := HINT) -> void:
-	var box := Vector2(_cap_width(key, size), _cap_height(size))
+	var box := Vector2(cap_width(key, size), _cap_height(size))
 	var ring := Pen.chip(Rect2(at - box * 0.5, box), box.y * (0.31 if key in ROUND else 0.19))
 	Pen.fill(on, ring, [Color(Look.INK, 0.8)])
 	Pen.frame(on, ring, Color(Look.CLOUD_SHADE, 0.75), 1.5)
@@ -158,5 +161,5 @@ static func _cap_height(size: float) -> float:
 	return roundf(size * 1.5 + 4.5)
 
 
-static func _cap_width(key: String, size: float) -> float:
+static func cap_width(key: String, size: float) -> float:
 	return maxf(Type.width(key, size) + size + 3.0, _cap_height(size) + 1.0)

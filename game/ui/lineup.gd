@@ -23,7 +23,7 @@ const STONE := Vector2(6.2, 2.6)
 const DEEP := 1.55
 const SUNK := 0.68
 # Each "VS": its middle in pixels and its height in units. The last stands between two teams.
-const SIGNS := [[330.0, 2.06], [640.0, 2.06], [950.0, 2.06], [640.0, 3.3]]
+const SIGNS := [[330.0, 2.06], [640.0, 2.06], [950.0, 2.06], [640.0, 2.5]]
 # The moon and the sun: the pixels they are at, how many pixels tall, and how many units back.
 const TEAMS := [Vector2(330, 150), Vector2(950, 150)]
 const EMBLEM := 300.0
@@ -78,7 +78,7 @@ class Riser extends RefCounted:
 var canyon: Canyon
 var cast: Cast
 var up := false
-var order: Array = [0, 1, 2, 3]
+var order: Array[int] = [0, 1, 2, 3]
 var filled := 0
 var coming := 0
 var cursor := 0
@@ -110,6 +110,11 @@ func chores() -> Array[Callable]:
 # Where the chosen seat stands, from left to right.
 func place() -> int:
 	return maxi(0, order.find(cursor))
+
+
+# Whether someone has seen this one come out.
+func seen(id: int) -> bool:
+	return _held[id] >= LATER
 
 
 # Someone asked which one is theirs.
@@ -162,8 +167,8 @@ func _stand(dt: float, still: bool) -> void:
 			continue
 		if filled & bit and not _known & bit:
 			_glad[id] = CHEER
-		_held[id] += dt
-		if not filled & bit and _held[id] < LATER and not still:
+		_held[id] = LATER if still else _held[id] + dt
+		if not filled & bit and not seen(id):
 			continue
 		var stone := stones[slot]
 		var glad := _glad[id] > 0.0 and _landed & bit != 0 and not still
@@ -194,18 +199,15 @@ func _side(slot: int, still: bool) -> float:
 	return 1.0 if right else -1.0
 
 
-# Which signs stand, as a bit each: one between everyone who will fight and the next.
+# Which signs stand, as a bit each: one between any two neighbours who will fight, or the one for two teams.
 func _gaps() -> int:
 	if filled == EVERYONE:
 		return 8
 	var gaps := 0
-	var before := -1
-	for slot: int in 4:
-		if not (filled | coming) & (1 << int(order[slot])):
-			continue
-		if before >= 0:
-			gaps |= 1 << (before if slot == before + 1 else 1)
-		before = slot
+	for slot: int in 3:
+		var both := 1 << order[slot] | 1 << order[slot + 1]
+		if (filled | coming) & both == both:
+			gaps |= 1 << slot
 	return gaps
 
 

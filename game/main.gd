@@ -140,7 +140,7 @@ func _input(event: InputEvent) -> void:
 	var seating := stage != null and not series and page == Page.FIGHTERS and event.is_pressed()
 	var stand_ins: Array[int] = []
 	if seating:
-		stand_ins = Ui.Fighters.stand_ins(controls, _needed())
+		stand_ins = (hud as Ui).standing()
 	var chosen := controls.cursor
 	var people := controls.humans().size()
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -149,12 +149,16 @@ func _input(event: InputEvent) -> void:
 		controls.note_press(Controls.WASD)
 	elif not series:
 		cue = controls.setup_input(event, page)
+		if seating and cue == Controls.Cue.SELECT:
+			# The seats went by their numbers, but here people look along the line-up.
+			var cards := controls.card_order()
+			_walk(chosen, 1 if cards[posmod(cards.find(chosen) + 1, 4)] == controls.cursor else -1)
 	else:
 		cue = controls.feed(event, false, paused)
 	if _layouts_moved:
 		_save_moved_layouts()
-	if seating and cue == Controls.Cue.JOIN:
-		if controls.humans().size() == people and chosen not in stand_ins:
+	if seating and cue in [Controls.Cue.JOIN, Controls.Cue.LEAVE]:
+		if cue == Controls.Cue.JOIN and controls.humans().size() == people and chosen not in stand_ins:
 			_fill(stand_ins) # The new computer player comes on top of those already standing there.
 		_choose_next()
 	if cue == Controls.Cue.SOLO and not controls.lineup().is_empty():
@@ -198,8 +202,11 @@ func _input(event: InputEvent) -> void:
 			_save_setup()
 		Controls.Cue.START, Controls.Cue.SOLO:
 			if not series and (page == Page.FIGHTERS or cue == Controls.Cue.SOLO):
-				if controls.humans().is_empty() and controls.lineup().size() < 2:
-					controls.complete_duel(device)
+				if controls.lineup().size() < 2:
+					if not seating:
+						controls.complete_duel(device)
+					elif controls.humans().is_empty():
+						controls.claim_open(device)
 				_fill(Ui.Fighters.stand_ins(controls, _needed()))
 			if not series and page != Page.MODIFIERS and cue != Controls.Cue.SOLO:
 				page = (page + 1) as Page
@@ -318,8 +325,8 @@ func _canyon_click(point: Vector2) -> Controls.Cue:
 		KEY_ENTER: return Controls.Cue.START
 		KEY_ESCAPE: return Controls.Cue.BACK
 		KEY_SPACE: return Controls.Cue.SOLO if page == Page.TITLE else Controls.Cue.TOGGLE
-		KEY_A when page != Page.FIGHTERS: return Controls.Cue.PREVIOUS
-		KEY_D when page != Page.FIGHTERS: return Controls.Cue.NEXT
+		KEY_A: return _walk(controls.cursor, -1) if page == Page.FIGHTERS else Controls.Cue.PREVIOUS
+		KEY_D: return _walk(controls.cursor, 1) if page == Page.FIGHTERS else Controls.Cue.NEXT
 	return controls.key_down(button, true, false, false)
 
 
@@ -334,7 +341,17 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 	var choice := Ui.choice_at(point, page)
 	if choice < 0:
 		return Controls.Cue.NONE
-	return controls.select_card(choice, true) if page == Page.FIGHTERS else _choose(choice)
+	if page != Page.FIGHTERS:
+		return _choose(choice)
+	var id := Ui.Fighters.order(controls, _needed())[choice]
+	return controls.select_card(controls.card_order().find(id), true)
+
+
+# From one seat to the one beside it in the line-up.
+func _walk(from: int, step: int) -> Controls.Cue:
+	var row := Ui.Fighters.order(controls, _needed())
+	controls.cursor = row[posmod(row.find(from) + step, 4)]
+	return Controls.Cue.SELECT
 
 
 # Picks a mode, or picks a modifier and switches it.
@@ -368,14 +385,18 @@ func _fill(ids: Array[int]) -> void:
 			controls.seats[id].assign(Controls.CPU)
 
 
-# Moves on to the seat for whoever joins next: an open one, or a computer player's when all are taken.
+# Moves on to the seat for whoever joins next: the first open one, or a computer player's when all are taken.
 func _choose_next() -> void:
-	for wanted: int in [Controls.EMPTY, Controls.CPU]:
-		for offset: int in 4:
-			var id := (controls.cursor + offset) % 4
-			if controls.seats[id].source == wanted:
-				controls.cursor = id
-				return
+	var stand_ins := Ui.Fighters.stand_ins(controls, _needed())
+	for id: int in 4:
+		if controls.seats[id].source == Controls.EMPTY and id not in stand_ins:
+			controls.cursor = id
+			return
+	for offset: int in 4:
+		var id := (controls.cursor + offset) % 4
+		if controls.seats[id].source == Controls.CPU:
+			controls.cursor = id
+			return
 
 
 func _save_setup() -> void:

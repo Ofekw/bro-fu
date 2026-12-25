@@ -73,6 +73,17 @@ func identify(id: int) -> void:
 		_lobby.lineup.cheer(id)
 
 
+# The computer players that already stand there to make up the number.
+func standing() -> Array[int]:
+	var found: Array[int] = []
+	# Nobody has come out before the first tick.
+	if controls:
+		for id: int in Fighters.stand_ins(controls, Fighters.needed(mode, gold_for_two)):
+			if _lobby.lineup.seen(id):
+				found.append(id)
+	return found
+
+
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
 	super(dt, inputs, game, rules, frozen, message)
 	_match.refresh(dt, game, frozen, options.still)
@@ -97,13 +108,14 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 # Tells the line-up who is in, and which computer players make up the number.
 func _seat() -> void:
 	var lineup := _lobby.lineup
-	lineup.order = controls.card_order()
+	var least := Fighters.needed(mode, gold_for_two)
+	lineup.order = Fighters.order(controls, least)
 	lineup.cursor = controls.cursor
 	lineup.filled = 0
 	for id: int in controls.lineup():
 		lineup.filled |= 1 << id
 	lineup.coming = 0
-	for id: int in Fighters.stand_ins(controls, Fighters.needed(mode, gold_for_two)):
+	for id: int in Fighters.stand_ins(controls, least):
 		lineup.coming |= 1 << id
 
 
