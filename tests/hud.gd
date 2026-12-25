@@ -60,6 +60,7 @@ func _run() -> void:
 	await _markers()
 	await _prize_and_skull()
 	await _who_did_it()
+	await _quiet()
 	_room_to_warn()
 	await _hanging_prize()
 	await _empty_hands()
@@ -455,7 +456,8 @@ func _prize_and_skull() -> void:
 	var stood := marks._marks[0].at
 	fighters[1].hp = 0
 	marks.hear(&"ko", 0, 1, fighters[0].center() + Vector2(6, 0), 0)
-	marks.tick(0.0)
+	for i: int in 2: # Their pieces have to fly apart first, then it fades in.
+		marks.tick(0.2)
 	var image := await _picture()
 	var skull := Rect2i(marks._marks[1].box())
 	if _painted(image, skull, Main.Ui.Look.CREW[1][0]) < 60:
@@ -470,65 +472,99 @@ func _prize_and_skull() -> void:
 		_fail("A shot passing the skull mustn't dim it")
 
 
-# In 3D, the number of whoever knocks someone out hangs where the arrow of the shot ends and points at them,
-# as soon as nobody stands there. A punch gets one too. Spikes and walls don't, because nobody did that.
+# In 3D, someone who's out has no marker until their pieces have flown apart. Then a small stone on the skull, or on
+# the marker of the head that hops on, says who did it. Spikes and walls leave none, because nobody did that.
 func _who_did_it() -> void:
-	_fresh_3d()
-	game.rules.dynamic_camera = false
-	game.rules.hop_home = false
-	game.rules.spikes = false
-	game.next_seed = 108
-	_key(KEY_ENTER)
-	_key(KEY_ENTER)
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(110)
+	_open_air()
 	var bout := game.series
-	var arena := bout.arena
-	Stage.clear(arena)
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
-	marks.still = true
 	var fighters := bout.fighters
-	for body: Main.Fighter in fighters:
-		body.shielded = false
-	# P2 from the side with P1 right beside them, then P4 from right above.
+	# So only what's pinned to the fight can change from one picture to the next.
+	game.stage.actors.visible = false
+	game.stage.gore.visible = false
+	# P2's head hops on, because P4 can still catch it. P4 is just out.
 	for target: int in [1, 3]:
-		var before := marks._credits.size()
 		for body: Main.Fighter in fighters:
-			body.pos = Vector2(180 + 300 * body.id, 400)
+			body.shielded = false
+			body.pos = Vector2(250 + 260 * body.id, 400)
 			body.velocity = Vector2.ZERO
 			body.ground = null # Or whatever they stood on last takes them back.
-		if target == 1:
-			fighters[0].pos.x = fighters[1].pos.x - 55.0
-		var way := Vector2.RIGHT if target == 1 else Vector2.DOWN
-		bout.pulses.append(Series.Cast.Pulse.new(fighters[0], fighters[target].center() - way * 60.0, way, 0.0, 0))
-		_ticks(8)
-		if fighters[target].hp or marks._credits.size() != before + 1:
-			_fail("P1's shot should knock out P%d and leave P1's number there" % (target + 1))
+		var out := fighters[target]
+		bout.rules.hop_home = target == 1
+		bout.pulses.append(Series.Cast.Pulse.new(fighters[0], out.center() - Vector2(60, 0), Vector2.RIGHT, 0.0, 0))
+		var spot := out.center()
+		for i: int in 8:
+			_ticks(1)
+			if not out.hp:
+				break
+		_ticks(3)
+		if out.hp or (out.head != null) != (target == 1):
+			_fail("P1's shot should knock out P%d, and take off P2's head" % (target + 1))
 			return
-		var credit: Main.Ui.MatchHud.Marks.Credit = marks._credits[-1]
-		if (credit.wait > 0.0) != (target == 1):
-			_fail("P1's number should wait only while P1 stands in its place (P%d, %.2f s to go)" % [target + 1, credit.wait])
-		fighters[0].pos = Vector2(180, 400)
-		_ticks(1)
-		var tip := marks.pin(credit.at) - marks._credit_gap(credit.way)
-		var end := arena.on_screen(arena.wrap_point(game.stage.traces.arrow().tip))
-		if tip.distance_to(end) > 1.0:
-			_fail("P1's number should start where the arrow to P%d ends (%s, not %s)" % [target + 1, tip, end])
-		var box := marks._credit_box(credit.at, credit.way)
-		if box.intersects(marks._marks[target].box()) or not Rect2(Vector2.ZERO, marks.SCREEN).encloses(box):
-			_fail("P1's number should be in sight and clear of P%d's skull" % (target + 1))
-		var painted := _painted(await _picture(), Rect2i(box), Main.Ui.Look.CREW[0][0])
-		if painted < 60:
-			_fail("The number beside P%d should be in P1's color (%d pixels)" % [target + 1, painted])
-	marks.hear(&"ko", -1, 0, fighters[0].center(), 0)
-	if marks._credits.size() != 2:
-		_fail("Nobody's number should hang beside someone who ran into spikes")
-	marks.hear(&"ko", 3, 2, fighters[2].center(), 0)
-	if marks._credits.size() != 3 or marks._credits[-1].by != 3:
-		_fail("P4's number should hang beside someone P4 punched")
+		var early := await _pinned(_around(spot, Vector2(60, 70)))
+		if early:
+			_fail("Nothing should be pinned over P%d while their pieces fly apart (%d pixels)" % [target + 1, early])
+		_ticks(27)
+		var mark := marks._marks[target]
+		var told := _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
+		if told < 25:
+			_fail("P1's color should be on the %s of P%d (%d pixels)" % ["marker" if target == 1 else "skull", target + 1, told])
+	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
+	if marks._marks[2]._tells():
+		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
 
+
+# How many pixels of what's pinned to the fight there are in this part of the screen.
+func _pinned(box: Rect2i) -> int:
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var shown := await _picture()
+	marks.visible = false
+	var bare := await _picture()
+	marks.visible = true
+	return _changed(shown, bare, box)
+
+
+# In 3D, the screen belongs to a blow while it can hit and right after. The markers of whoever strikes and of
+# everyone in the way all but go, and come back. Those farther off stay.
+func _quiet() -> void:
+	_open_air()
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = false
+	var fighters := bout.fighters
+	var striker := fighters[1]
+	for boots: bool in [false, true]:
+		fighters[2].pos = striker.pos + (Vector2(0, 90) if boots else Vector2(70, 0))
+		striker.swing = Vector2.RIGHT
+		striker.lunge = 0.0 if boots else Main.Fighter.LUNGE_TIME
+		striker.diving = boots
+		striker.landing = striker.pos + Vector2(0, 200)
+		for i: int in 4:
+			marks.tick(1.0 / 60)
+		await _only_stones(marks, [0, 3], "While P2 %s" % ("dives" if boots else "punches"))
+		striker.lunge = 0.0
+		striker.diving = false
+		fighters[2].pos = Vector2(770, 400)
+		for i: int in 30:
+			marks.tick(1.0 / 60)
+		await _only_stones(marks, [0, 1, 2, 3], "After that")
+	fighters[2].hp = 0
+	marks.hear(&"ko", 1, 2, fighters[0].center() + Vector2(50, 0), 0)
+	marks.tick(1.0 / 60)
+	await _only_stones(marks, [1, 3], "Next to a knockout")
+	for i: int in 30:
+		marks.tick(1.0 / 60)
+	await _only_stones(marks, [0, 1, 2, 3], "Half a second later")
+
+
+# Fails unless these stones show, and next to nothing of the others does.
+func _only_stones(marks: Main.Ui.MatchHud.Marks, shown: Array[int], when: String) -> void:
+	var image := await _picture()
+	for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
+		var stays := mark.id in shown
+		var pixels := _stone_shows(image, mark).x
+		if pixels < 30 if stays else pixels > 5:
+			_fail("%s, P%d's stone should %s (%d pixels)" % [when, mark.id + 1, "stay" if stays else "all but go", pixels])
 
 # In 3D, no marker covers a raised fist, someone curled up for a dive or the ring where they'll land. That's
 # all the warning the others get.
@@ -1095,6 +1131,8 @@ func _open_air(light := 0) -> void:
 	game.rules.dynamic_camera = false
 	game.rules.spikes = false
 	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_A)
 	_play()

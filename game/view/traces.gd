@@ -113,20 +113,21 @@ class Trail:
 		end += step
 
 
-# Where a knockout came from: one arrow in the colour of whoever fired, all the way from the gun to who's out. It
-# stands still, because anything that moves could be a shot that still counts.
+# Where a knockout came from: one thin arrow in the colour of whoever fired, all the way from the gun to who's out.
+# It stands still, because anything that moves could be a shot that still counts, and it's gone before the pieces
+# have landed. From then on the skull says who fired.
 class Blame:
-	const LIFE := 1.2
-	# How long its line stays whole, and when it's gone.
-	const WHOLE := 0.4
-	const GONE := 0.9
+	const LIFE := 0.4
+	const WHOLE := 0.25
+	# How big it is beside the line and the tip a warning has.
+	const SIZE := 0.5
 	# A shot can stray this far without a bend in the line, so a weave or a hop doesn't show.
 	const SLACK := 26.0
 	# How far from the middle of whoever is out its tip stands, and how much farther right above them, where
 	# their skull hangs.
 	const OUT := 30.0
 	const OVER := 40.0
-	const HEAD := 20.0
+	const HEAD := 10.0
 	const LEAST := 60.0
 
 	var tint: Color
@@ -226,12 +227,6 @@ func tick(dt: float, eye: Vector3) -> void:
 		part.finish()
 	_prize.tick(dt, eye)
 	_rescue.tick(dt, eye)
-
-
-## The arrow of the newest knockout by a shot. The HUD hears of one after this has, and hangs the number of
-## whoever fired on its tip.
-func arrow() -> Blame:
-	return _blames[-1]
 
 
 func _clear() -> void:
@@ -351,13 +346,14 @@ func _draw_trails(dt: float) -> void:
 		trail.age += dt
 
 
-# The arrow is thick for a blink. Then its line gets thin, and its head goes last.
+# The arrow is thick for a blink, then it shrinks away.
 func _draw_blames(dt: float) -> void:
 	for i: int in range(_blames.size() - 1, -1, -1):
 		var blame := _blames[i]
 		var fresh := 0.0 if _flat.still else maxf(0.0, 1.0 - blame.age / 0.12)
-		var wide := (1.0 + 1.5 * fresh) * (1.0 - smoothstep(Blame.WHOLE, Blame.GONE, blame.age))
-		var size := (1.0 + 0.4 * fresh) * clampf((Blame.LIFE - blame.age) / 0.2, 0.02, 1.0)
+		var left := Blame.SIZE * (1.0 - smoothstep(Blame.WHOLE, Blame.LIFE, blame.age))
+		var wide := (1.0 + 1.5 * fresh) * left
+		var size := maxf(0.02, (1.0 + 0.4 * fresh) * left)
 		var form := Basis(Vector3.BACK, -blame.way.angle()) * size
 		for shift: Vector2 in _shifts(blame.box.grow(30)):
 			for k: int in blame.line.size() - 1 if wide > 0.05 else 0:

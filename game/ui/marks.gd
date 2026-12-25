@@ -48,11 +48,18 @@ const HIDDEN := 0.75
 const GHOST := 0.55
 # How solid all of a marker stays over any of the warnings above.
 const FAINT := 0.4
-# The stone of whoever knocked someone out: half its height, how far its point sticks out of it, and the
-# steps it takes around whoever is out to find room.
-const CREDIT := 13.0
-const BEAK := 12.0
-const TURN := PI / 9.0
+# Around a blow, nothing pinned to the fight is more solid than this, so the screen belongs to the fist, the boots
+# or the shot, whoever they hit and the blood. It starts this long before a fist or boots can hit, and with boots
+# this far below the middle of whoever dives. After a knockout, or a shield that broke, it lasts this long
+# and reaches this far, in world pixels.
+const HUSHED := 0.15
+const EARLY := 0.07
+const DROP := 80.0
+const HUSH := 0.4
+const HUSH_SHIELD := 0.25
+const EARSHOT := 90.0
+# Whoever is out goes without a marker until their pieces have flown apart.
+const APART := 10.0 / 60.0
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
@@ -117,8 +124,9 @@ class Mark extends Marker:
 	var room := 0.0
 	var pose := Spread.Row.new()
 	var landing := Spread.Row.new()
-	# How solid all of it is.
+	# How solid all of it is, and how long it still stays away.
 	var whole := 1.0
+	var late := 0.0
 
 	func _init(player: int) -> void:
 		super(player)
@@ -126,16 +134,17 @@ class Mark extends Marker:
 		landing.fixed = true
 
 
-# Who knocked someone out. Their stone hangs beside whoever is out and points at them from where it came.
-class Credit extends RefCounted:
-	var by := 0
-	# The middle of whoever is out, and the way to there.
+# A blow that has just landed: who took it, where, and how long the markers around it keep quiet for it.
+class Hit extends RefCounted:
+	var who := 0
 	var at := Vector2.ZERO
-	var way := Vector2.RIGHT
-	# How long it still waits for someone to get out of its place. It isn't there yet.
-	var wait := 0.0
+	var lasts := 0.0
 	var age := 0.0
-	var seen := 1.0
+
+	func _init(target: int, spot: Vector2, time: float) -> void:
+		who = target
+		at = spot
+		lasts = time
 
 
 # Something short that floats up from where it happened, or stays with a fighter.
@@ -151,8 +160,6 @@ class Puff extends RefCounted:
 
 var series: Series
 var arena: Arena
-# What draws the arrow of a knockout.
-var traces: Traces
 var still := false
 var time := 0.0
 # Where the board shows a world effect.
@@ -160,7 +167,7 @@ var ring := Vector2(SCREEN.x * 0.5, 24)
 var _marks: Array[Mark] = []
 var _spread := Spread.new()
 var _puffs: Array[Puff] = []
-var _credits: Array[Credit] = []
+var _hits: Array[Hit] = []
 # Rings opening where a gong has just rung or a piñata has burst, and the time since the prize's sign jumped.
 var _rung := 0.0
 var _rung_at := Vector2.ZERO
@@ -220,13 +227,13 @@ func show_match(game: Series) -> void:
 	series = game
 	arena = game.arena if game else null
 	_puffs.clear()
-	_credits.clear()
+	_hits.clear()
 
 
 func open_map() -> void:
 	arena = series.arena
 	_puffs.clear()
-	_credits.clear()
+	_hits.clear()
 	_rung = 0.0
 	_jolt = INF
 	for body: Fighter in series.fighters:
@@ -253,8 +260,8 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 				_bringer = actor
 				_brought_from = _source()
 		&"ko":
-			if actor >= 0:
-				_give_credit(actor, target, at)
+			_hits.append(Hit.new(target, at, HUSH))
+			_hold_back(_marks[target], actor)
 			_fall(_marks[target], at)
 			# With nobody left to catch it, their teammate's head is out too.
 			for body: Fighter in series.fighters:
@@ -262,7 +269,10 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 					_fall(_marks[body.id], body.head.pos)
 		&"pop":
 			# Their head comes off and hops on, so they need their marker back.
-			_enter(_body(actor), 1.1)
+			_enter(_body(actor), 0.0)
+			_hold_back(_marks[actor], target)
+		&"hit":
+			_hits.append(Hit.new(target, at, HUSH_SHIELD))
 		&"fizzle":
 			_fall(_marks[actor], at)
 		&"point":
@@ -293,6 +303,15 @@ func _enter(body: Fighter, big: float) -> void:
 	var mark := Mark.new(body.id)
 	mark.named = big
 	_marks[body.id] = mark
+
+
+# Keeps the marker of whoever is out away until their pieces have flown apart. Then it says who did that, if
+# anyone did, for as long as a skull stays.
+func _hold_back(mark: Mark, by: int) -> void:
+	mark.late = APART
+	mark.whole = 0.0
+	mark.by = by
+	mark.told = APART + DOWN
 
 
 # Whoever goes down leaves their marker behind for a moment, with a skull in place of their shots.
@@ -342,65 +361,10 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 			break
 
 
-# The stone of whoever did it goes on the side it came from. Someone still fighting may stand there, most
-# often whoever did it, so it waits for them to move on until the arrow of the shot starts to go.
-func _give_credit(by: int, target: int, at: Vector2) -> void:
-	var credit := Credit.new()
-	credit.by = by
-	credit.at = at
-	credit.way = _body(by).swing
-	if series.cause:
-		credit.way = traces.arrow().way
-	elif series.how == &"stomp":
-		credit.way = Vector2(0, _body(target).down)
-	var box := _credit_box(at, credit.way)
-	if not Rect2(Vector2.ZERO, SCREEN).encloses(box) or box.intersects(SCORE):
-		_turn_aside(credit, target)
-	elif _crowded(box, target):
-		credit.wait = Traces.Blame.WHOLE
-	_credits.append(credit)
-
-
 # Whether this part of the screen covers anyone still in the fight, their marker or what they're about to do.
 func _crowded(box: Rect2, but := -1) -> bool:
 	return _taken(but, false).any(func(space: Rect2) -> bool: return box.intersects(space)) \
 		or series.fighters.any(func(body: Fighter) -> bool: return _hides_warning(body, box))
-
-
-# Turns the stone of whoever did it to the nearest side where it hides nothing.
-func _turn_aside(credit: Credit, but := -1) -> void:
-	var taken := _taken(but)
-	taken.append(SCORE)
-	var way := credit.way
-	# Over them first, then under them, farther round each time.
-	var over := 1.0 if way.x >= 0.0 else -1.0
-	var least := INF
-	for turn: int in 18:
-		var tried := way.rotated(TURN * ceilf(turn * 0.5) * (over if turn % 2 else -over))
-		var box := _credit_box(credit.at, tried)
-		var hidden := box.get_area() - box.intersection(Rect2(Vector2.ZERO, SCREEN)).get_area()
-		for space: Rect2 in taken:
-			hidden += box.intersection(space).get_area()
-		if hidden < least:
-			least = hidden
-			credit.way = tried
-		if hidden < 1.0:
-			break
-
-
-# From the tip beside whoever is out to their middle, on screen. The arrow of a shot ends there too, so the
-# two are one sign.
-func _credit_gap(way: Vector2) -> Vector2:
-	var above := maxf(0.0, way.y)
-	return arena.view.basis_xform(way * (Traces.Blame.OUT + Traces.Blame.OVER * above * above))
-
-
-# The part of the screen the stone covers.
-func _credit_box(at: Vector2, way: Vector2) -> Rect2:
-	var zoom := lerpf(FAR, 1.0, _near())
-	var gap := _credit_gap(way)
-	var half := Vector2.ONE * CREDIT * 1.3 * zoom
-	return Rect2(pin(at) - gap - gap.normalized() * (CREDIT + BEAK) * zoom - half, half * 2.0)
 
 
 # The parts of the screen a knocked-out player's marker should leave alone: everyone still
@@ -415,9 +379,6 @@ func _taken(id: int, others_out := true) -> Array[Rect2]:
 			spaces.append(_space(other))
 		if theirs.placed and (_in_play(other) or (others_out and theirs.gone < DOWN)):
 			spaces.append(theirs.box())
-	if others_out:
-		for credit: Credit in _credits:
-			spaces.append(_credit_box(credit.at, credit.way))
 	return spaces
 
 
@@ -494,14 +455,59 @@ func _hides_warning(body: Fighter, area: Rect2) -> bool:
 		to = pin(body.landing)
 		from = to - arena.view.basis_xform(body.landing - body.pos)
 	else:
-		# Its end stays where it is while the fist runs along it.
-		var run := (Fighter.LUNGE_TIME - body.lunge) * Fighter.LUNGE_SPEED if body.lunge > 0.0 else 0.0
-		var way := arena.view.basis_xform(body.swing if body.lunge > 0.0 else body.punch_way())
-		to += way * (Traces.PUNCH.y - run)
-		from += way * Traces.PUNCH.x
+		var way := _punch(body)
+		to += arena.view.basis_xform(way)
+		from += arena.view.basis_xform(way.normalized() * Traces.PUNCH.x)
 	var close := area.grow(ARROW)
 	var corners := PackedVector2Array([close.position, Vector2(close.end.x, close.position.y), close.end, Vector2(close.position.x, close.end.y)])
 	return not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([from, to]), corners).is_empty()
+
+
+# From the middle of whoever punches to where the punch ends. That stays where it is while the fist runs along it.
+static func _punch(body: Fighter) -> Vector2:
+	if body.lunge > 0.0:
+		return body.swing * (Traces.PUNCH.y - (Fighter.LUNGE_TIME - body.lunge) * Fighter.LUNGE_SPEED)
+	return body.punch_way() * Traces.PUNCH.y
+
+
+# Whether their fist or their boots can hit someone, or are about to.
+func _striking(body: Fighter) -> bool:
+	return series.phase == Series.Phase.PLAY and body.hp > 0 and (body.lunge > 0.0 \
+		or body.windup > 1.0 - EARLY / Fighter.WINDUP_TIME or (body.diving and body.hang < EARLY))
+
+
+# The part of the screen where that can happen next.
+func _blow(body: Fighter) -> Rect2:
+	var from := pin(body.center())
+	var way := Vector2(0, DROP * body.down) if body.diving else _punch(body)
+	return Rect2(from, Vector2.ZERO).expand(from + arena.view.basis_xform(way)).grow(ARROW)
+
+
+# How solid something of theirs may be in this part of the screen. Next to nothing of it is left while they
+# strike or are about to be struck. What only hangs over a warning lets it through.
+func _room_for(body: Fighter, area: Rect2, blows: Array[Rect2]) -> float:
+	if _striking(body) or blows.any(func(blow: Rect2) -> bool:
+			return blow.intersects(area) or (_in_play(body) and blow.intersects(_space(body)))):
+		return HUSHED
+	if series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, area)):
+		return FAINT
+	return 1.0
+
+
+# How solid anything here may be right after a blow. The marker of whoever took it may stay.
+func _hush(area: Rect2, but := -1) -> float:
+	var most := 1.0
+	for hit: Hit in _hits:
+		if hit.who != but:
+			var from := pin(hit.at)
+			var gap := from.distance_to(from.clamp(area.position, area.end)) / arena.view.get_scale().x
+			var quiet := (1.0 - smoothstep(EARSHOT, EARSHOT * 1.4, gap)) * (1.0 - smoothstep(0.6, 1.0, hit.age / hit.lasts))
+			most = minf(most, lerpf(1.0, HUSHED, quiet))
+	return most
+
+
+func _shown(mark: Mark) -> float:
+	return minf(mark.whole, _hush(mark.box(), mark.id))
 
 
 # Whether a shot that's out is in this part of the screen. A bomb that waits counts, because everyone has to
@@ -524,17 +530,19 @@ func tick(dt: float) -> void:
 	for puff: Puff in _puffs:
 		puff.age += dt
 	_puffs = _puffs.filter(func(puff: Puff) -> bool: return puff.age < puff.life)
-	for credit: Credit in _credits:
-		credit.age += 0.0 if credit.wait else dt
-	_credits = _credits.filter(func(credit: Credit) -> bool: return credit.age < DOWN)
+	for hit: Hit in _hits:
+		hit.age += dt
+	_hits = _hits.filter(func(hit: Hit) -> bool: return hit.age < hit.lasts)
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		mark.tick(dt, still)
+		var waits := mark.late > 0.0
+		mark.late = maxf(0.0, mark.late - dt)
 		if body.hp > 0:
 			_follow(body, mark, dt)
 		elif _in_play(body):
-			_follow_head(body.head, mark, dt)
-		else:
+			_follow_head(body.head, mark)
+		elif not waits:
 			mark.gone += dt
 	_place(dt)
 	if arena.special():
@@ -584,13 +592,12 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.rim = ready
 
 
-# A head keeps its owner's marker, big at first so they find themselves again, and nothing beside it.
-func _follow_head(head: Fighter.Head, mark: Mark, dt: float) -> void:
+# A head keeps its owner's marker, with nothing beside it.
+func _follow_head(head: Fighter.Head, mark: Mark) -> void:
 	mark.down = int(head.down)
 	mark.feet = head.pos + Vector2(0, Fighter.Head.HALF.y * head.down)
 	mark.tall = BALL
 	mark.holds = Marker.Holds.NOTHING
-	mark.named = maxf(0.0, mark.named - dt)
 
 
 # How close the camera is, from 0 to 1. Markers get a little smaller as it pulls back, though never
@@ -642,12 +649,15 @@ func _place(dt: float) -> void:
 		if body.hp > 0 and body.diving:
 			rows.append(_reserve(mark.landing, _landing(body), mark.brace))
 	_spread.settle(rows, -arena.down, SCREEN)
+	var blows: Array[Rect2] = []
+	for body: Fighter in series.fighters:
+		if _striking(body):
+			blows.append(_blow(body))
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		var hides := false
-		# What still hangs over a warning lets it through.
-		var covers := series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, mark.box()))
-		mark.whole = move_toward(mark.whole, FAINT if covers else 1.0, dt / 0.13)
+		var whole := 0.0 if mark.late else _room_for(body, mark.box(), blows)
+		mark.whole = move_toward(mark.whole, whole, dt / (0.05 if whole < mark.whole else 0.2))
 		if body.hp > 0:
 			# Only the kit gets out of the way of a shot in flight or another fighter. The shots
 			# everyone fires before the controls open hurt nobody.
@@ -657,7 +667,8 @@ func _place(dt: float) -> void:
 			mark.dart = _aim(body, mark, dt)
 			var crowded := _shot_in(Rect2(mark.dart, Vector2.ZERO).grow(14.0)) \
 				or series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and _space(other).has_point(mark.dart))
-			mark.dart_seen = move_toward(mark.dart_seen, GHOST if crowded else 1.0, dt / 0.12)
+			var clear := minf(GHOST if crowded else 1.0, _room_for(body, Rect2(mark.dart, Vector2.ZERO).grow(8.0), blows))
+			mark.dart_seen = move_toward(mark.dart_seen, clear, dt / (0.05 if clear < mark.dart_seen else 0.12))
 		elif mark.gone < DOWN:
 			_size(mark, dt)
 			var hang := _hang(mark)
@@ -667,18 +678,6 @@ func _place(dt: float) -> void:
 			hides = _crowded(mark.box(), mark.id)
 		var least := HIDDEN if body.hp > 0 else GHOST
 		mark.seen = move_toward(mark.seen, least if hides else 1.0, dt / 0.12)
-	for credit: Credit in _credits.duplicate():
-		var crowded := _crowded(_credit_box(credit.at, credit.way))
-		if credit.wait:
-			credit.wait = maxf(0.0, credit.wait - dt) if crowded else 0.0
-			if crowded and not credit.wait:
-				_credits.erase(credit)
-				_turn_aside(credit)
-				_credits.append(credit)
-		elif crowded or _shot_in(_credit_box(credit.at, credit.way)):
-			credit.seen = move_toward(credit.seen, GHOST, dt / 0.12)
-		else:
-			credit.seen = move_toward(credit.seen, 1.0, dt / 0.12)
 
 
 # A place no marker hangs in, or part of it while the room for it opens or closes.
@@ -729,13 +728,12 @@ func _draw() -> void:
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		if not _in_play(body) and mark.gone < DOWN:
-			mark.draw(self, 1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN))
-	_draw_credits()
+			mark.draw(self, _shown(mark) * (1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
 	_omen()
 	# Last, so nothing ever hides the marker of someone still in the fight.
 	for body: Fighter in series.fighters:
 		if _in_play(body):
-			_marks[body.id].draw(self, _marks[body.id].whole)
+			_marks[body.id].draw(self, _shown(_marks[body.id]))
 			_fly(body, _marks[body.id])
 
 
@@ -751,6 +749,7 @@ func _float(puff: Puff) -> void:
 	var half := Type.width(puff.words, puff.size) * 0.5 + 6.0
 	at.x = clampf(at.x, half, SCREEN.x - half)
 	at.y = clampf(at.y, puff.size, SCREEN.y - puff.size)
+	seen *= _hush(Rect2(at, Vector2.ZERO).grow(puff.size * 0.5))
 	draw_set_transform_matrix(Transform2D(Vector2(zoom, 0), Vector2(-Pen.LEAN * zoom, zoom), at))
 	Type.draw(self, puff.words, Vector2(0, -puff.size * 0.5), puff.size, Color(puff.tint, seen), Type.MID,
 		maxf(2.2, puff.size * 0.12), Color(Look.INK, seen))
@@ -770,41 +769,20 @@ func _fly(body: Fighter, mark: Mark) -> void:
 
 
 # Who can catch a hopping head. The ring around them fills as its owner winds up a leap, and once it's
-# full, letting go sends the head flying to them.
+# full, letting go sends the head flying to them. It makes way for a blow like their marker, and waits until
+# the pieces have flown apart.
 func _catch(body: Fighter) -> void:
 	var mate := series.teammate(body)
+	var seen := smoothstep(0.35, 0.5, Fighter.Head.LIFE - body.head.left) * _shown(_marks[mate.id])
 	var tint: Color = Look.CREW[body.id][0]
 	if body.head.windup >= 1.0 and not still:
 		tint = tint.lerp(Look.HOT, 0.5 + 0.5 * sin(time * 20.0))
 	var at := pin(mate.center() + Vector2(0, mate.settle))
 	var reach := arena.view.basis_xform(Vector2(CATCH, 0)).length()
 	var sheet := Pen.Sheet.new(self)
-	sheet.arc(at, reach + 1.5, 7.0, 1.0, Color(Look.INK, 0.55))
-	sheet.arc(at, reach, 4.0, 1.0, Color(tint, 0.3))
-	sheet.arc(at, reach, 4.0, body.head.windup, tint)
-	sheet.draw(self)
-
-
-# The stone of whoever knocked someone out, with a point like an arrow's. It comes in from behind, so it points
-# before anyone has read it.
-func _draw_credits() -> void:
-	if not _credits:
-		return
-	var sheet := Pen.Sheet.new(self)
-	for credit: Credit in _credits:
-		if credit.wait:
-			continue
-		var seen := credit.seen * (1.0 - smoothstep(0.6, 1.0, credit.age / DOWN))
-		var zoom := lerpf(FAR, 1.0, _near()) * (1.0 if still else 1.0 + 0.5 * exp(-credit.age * 18.0))
-		var gap := _credit_gap(credit.way)
-		var tip := pin(credit.at) - gap
-		var middle := tip - gap.normalized() * (CREDIT + BEAK) * zoom
-		var side := gap.normalized().orthogonal() * CREDIT * 0.85 * zoom
-		var point := PackedVector2Array([middle + side, tip, middle - side])
-		var tint: Color = Look.CREW[credit.by][0]
-		sheet.fill(point, [Color(Look.INK, seen)], CREDIT * 0.18 * zoom)
-		sheet.fill(point, [Color(tint, seen)])
-		Badge.put(sheet, credit.by, middle, CREDIT * zoom, seen)
+	sheet.arc(at, reach + 1.5, 7.0, 1.0, Color(Look.INK, 0.55 * seen))
+	sheet.arc(at, reach, 4.0, 1.0, Color(tint, 0.3 * seen))
+	sheet.arc(at, reach, 4.0, body.head.windup, Color(tint, seen))
 	sheet.draw(self)
 
 
@@ -836,7 +814,7 @@ func _dart(body: Fighter, mark: Mark) -> void:
 	var ready := series.shot_ready(body)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
 	# A punch or a thrown gun goes where it points too.
-	var seen := mark.dart_seen * (1.0 if ready else 0.6 if body.ammo or series.rules.fists else 0.4)
+	var seen := minf(mark.dart_seen, _hush(Rect2(mark.dart, Vector2.ZERO))) * (1.0 if ready else 0.6 if body.ammo or series.rules.fists else 0.4)
 	var spot := Transform2D(arena.view.basis_xform(body.aim).angle(), Vector2(zoom, zoom), 0, mark.dart)
 	draw_mesh(_darts[body.id], null, spot, Color(1, 1, 1, seen))
 	if ready:
@@ -844,14 +822,14 @@ func _dart(body: Fighter, mark: Mark) -> void:
 
 
 # Your own shape closes in on your fighter and lands as the controls open, or on your head if that's all
-# that is left of you.
+# that is left of you. That one waits until your pieces have flown apart.
 func _arrival(body: Fighter) -> void:
 	var share := -1.0
 	var from := 190.0
 	var to := 34.0
 	var middle := body.center() + Vector2(0, body.settle)
 	if body.head:
-		share = (Fighter.Head.LIFE - body.head.left) / Fighter.Head.LOOSE
+		share = (Fighter.Head.LIFE - body.head.left) / Fighter.Head.LOOSE * 2.0 - 1.0
 		from = 120.0
 		to = 22.0
 		middle = body.head.pos
@@ -967,7 +945,7 @@ func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0
 	for body: Fighter in series.fighters:
 		if _in_play(body):
 			hidden += space.intersection(_marks[body.id].box()).get_area()
-	_stone_at(held, way, words, tint, 1.0 - fade * clampf(hidden / 260.0, 0.0, 1.0), share, zoom, lit, pieces)
+	_stone_at(held, way, words, tint, _hush(space) * (1.0 - fade * clampf(hidden / 260.0, 0.0, 1.0)), share, zoom, lit, pieces)
 
 
 # Where on screen the sign for something hangs. "top" is how tall that thing is in world pixels, and "clear"
