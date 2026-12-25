@@ -26,6 +26,8 @@ const TURN_TIME := 0.11
 const CANNON := Vector3(0, 0.365, 0)
 # How long the arm takes to throw an empty gun.
 const THROW := 0.18
+# How deep the device hangs while a fist is drawn back.
+const BEHIND := -0.35
 # How much bigger boots get in a dive.
 const BOOT := 1.45
 # How long a punch hangs in the air once it's over, and the acts that let it.
@@ -695,8 +697,9 @@ func wear(hero: int) -> void:
 		copy.get_child(2).mesh = _parts[2].mesh
 
 
-# The device hangs behind the chest and keeps nearly upright, so it can be read whatever the body is
-# up to. The gun points right down the line of fire while the arm is on target.
+# The device hangs on the chest and keeps nearly upright, so it can be read whatever the body is up
+# to, and it makes way for a fist that is drawn back past it. The gun points right down the line of
+# fire while the arm is on target.
 func _gear(stage: Transform3D, dt: float) -> void:
 	if not figure.kitted():
 		return
@@ -706,9 +709,11 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	var pop := 1.0 - 0.7 * exp(-12.0 * _worn) * cos(20.0 * _worn)
 	var chest := bones[Physique.CHEST]
 	var lean := atan2(chest.basis.y.x, chest.basis.y.y)
+	var seat := figure.saddle - Vector3(0.03 * figure.jolt, 0, 0)
+	seat.z = lerpf(seat.z, BEHIND, clampf(_balled, 0.0, 1.0))
 	bones[Physique.PACK] = Transform3D(
 		Basis(Vector3.BACK, 0.25 * figure.jolt - 0.3 * lean) * Basis.from_scale(Vector3.ONE * pop * Suits.HEFT),
-		chest.origin + Basis(Vector3.BACK, -lean) * (figure.saddle - Vector3(0.03 * figure.jolt, 0, 0)))
+		chest.origin + Basis(Vector3.BACK, -lean) * seat)
 	var hand := bones[figure.holder]
 	_on_line = move_toward(_on_line, 1.0 if figure.sighted else 0.0, dt / 0.08)
 	var goal := figure.inside(Vector3(figure.aim.x, figure.aim.y, 0))

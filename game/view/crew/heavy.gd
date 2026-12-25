@@ -92,8 +92,9 @@ func _init() -> void:
 	# A hero's gun takes the place of the front half of the cannon.
 	holder = FORE
 	grasp = Vector3(0, 0.25, 0)
-	# Low enough to stay clear of the badge over his head.
-	saddle = Vector3(-0.60, -0.16, -0.10)
+	# Slung over the near shoulder, because an arm that size would hide anything behind it, and low
+	# enough to stay clear of the badge over his head.
+	saddle = Vector3(-0.49, -0.06, 0.60)
 	# One arm is a cannon, so he hits with the other.
 	puncher = OFF_HAND
 	coil = 0.55

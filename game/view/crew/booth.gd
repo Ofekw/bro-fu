@@ -13,7 +13,8 @@ extends SceneTree
 #          --style names the way each of them goes (burst, headless, halved, stomp, punch). --power takes
 #          one hero for each of them as well.
 #          head: a loose head, one row per fighter and one column per moment (see HEADS).
-#          suits: one row per act and fighter, one column per hero in --heroes, 0 for none.
+#          suits: one row per act and fighter, one column per hero in --heroes, 0 for none. --saddle=x,y,z
+#          tries the device somewhere else on their backs.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
@@ -217,6 +218,9 @@ func _suits() -> Image:
 	for column: int in heroes.size():
 		for actor: int in who.size():
 			var model := _enter(int(who[actor]), int(heroes[column]))
+			if "saddle" in _args:
+				var seat := _numbers("saddle", "")
+				model.figure.saddle = Vector3(seat[0], seat[1], seat[2])
 			for line: int in acts.size():
 				_play(model, "idle", 30)
 				_play(model, acts[line], int(_text("ticks", "24")))
