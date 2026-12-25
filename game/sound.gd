@@ -57,23 +57,23 @@ const MIX := {
 	&"dig": [&"rock", -9.0, 0.06],
 	# An empty gun leaves people with their fists. An arm that's drawn back is the only warning there is, and
 	# a gun that's thrown lands on a head or in the dirt.
-	&"windup": [&"arm", -6.0, 0.02],
+	&"windup": [&"arm", -4.0, 0.02],
 	&"strain": [&"arm", -7.5, 0.01],
-	&"punch": [&"fist", -9.0, 0.03],
+	&"punch": [&"fist", -7.0, 0.03],
 	&"clash": [&"fist", -5.0, 0.03],
-	&"throw": [&"fist", -11.0, 0.04],
+	&"throw": [&"fist", -8.0, 0.04],
 	&"clonk": [&"fist", -5.0, 0.04],
 	&"clatter": [&"rock", -13.0, 0.05],
 	&"loot": [&"ammo", -11.0, 0.0],
 	# And their boots. The whistle warns whoever is underneath.
-	&"dive": [&"whistle", -9.0, 0.02],
+	&"dive": [&"whistle", -7.0, 0.02],
 	&"stomp": [&"fist", -5.0, 0.04],
 	&"thud": [&"fist", -10.0, 0.04],
 	# A head that has been knocked off is a jack-in-the-box on its way home. It hops all the time, so only
 	# just, and coming home is the best news there is.
 	&"pop": [&"head", -5.0, 0.03],
 	&"hop": [&"head", -17.0, 0.06],
-	&"coil": [&"head", -6.0, 0.0],
+	&"coil": [&"head", -4.5, 0.0],
 	&"leap": [&"head", -9.0, 0.03],
 	&"punt": [&"head", -6.0, 0.03],
 	&"butt": [&"head", -4.0, 0.03],
