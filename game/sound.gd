@@ -3,8 +3,8 @@ extends Node
 # them across the screen and mixes them. It reads the game and never changes it, so its random
 # numbers are its own.
 
-const Arena = preload("res://game/arena.gd")
 const Debris = preload("res://game/debris.gd")
+const Music = preload("res://game/audio/music.gd")
 const Powers = preload("res://game/powers.gd")
 const Series = preload("res://game/series.gd")
 const Family = Powers.Family
@@ -20,32 +20,14 @@ const VOICES := {&"kill": 8, &"chunk": 4}
 const PARTS := [Debris.Kind.ARM, Debris.Kind.BOOT, Debris.Kind.HELMET]
 # A placed voice is half as loud on each side as one in the middle of the mix.
 const PLACED_DB := 6.0
-const DIP_DB := -9.0
-const DIP_TIME := 0.42
 const CAST_KEYS := [&"cast", &"spin", &"hype", &"comet", &"skip", &"buzz", &"cash", &"orbit", &"lag"]
 const RATE := 22050
-const SIXTEENTH := 60.0 / (112 * 4)
-# Scale degrees start on the low A below D. Each bar has one bass root.
-const D_MINOR := [-5, -4, -2, 0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17]
-const ROOTS := [
-	3, 3, 2, 0, 1, 2, 3, 3,
-	5, 2, 6, 3, 1, 1, 2, 0,
-	3, 0, 1, 2, 6, 5, 2, 0,
-	1, 2, 5, 6, 1, 0, 3, 3,
-]
-# Sixteenth -> degrees above the root. Climb, fall across a gap, zigzag.
-const CALLS := {
-	Arena.Route.STAIRS: {1: 0, 4: 2, 7: 4, 11: 7},
-	Arena.Route.CANYON: {1: 7, 5: 4, 12: 0},
-	Arena.Route.SWITCHBACK: {1: 4, 3: 0, 6: 5, 10: 2, 13: 4},
-}
-const ANSWER := {2: 6, 6: 4, 9: 2, 13: 0}
 
 var _voices: Array[AudioStreamPlayer] = []
 var _samples: Dictionary[StringName, AudioStreamWAV] = {}
 var _cursor := 0
-var _step := 0
-var _until := 0.0
+# The frame and pitch each older cue last played at.
+var _latest: Dictionary[StringName, Vector2] = {}
 var _guard: StringName
 var _impact: StringName
 var _hole := 0
@@ -60,7 +42,7 @@ var _view := Transform2D.IDENTITY
 var _kills: Array[Vector2] = []
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
-var _dip := 0.0
+var _music := Music.new()
 
 
 func _ready() -> void:
@@ -68,6 +50,7 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	add_child(_music)
 	for group: StringName in VOICES:
 		_groups[group] = []
 		for i: int in VOICES[group]:
@@ -77,6 +60,7 @@ func _ready() -> void:
 			_cold.append(StringName("%s_%d" % [cue, take + 1]))
 	for i: int in 18:
 		var voice := AudioStreamPlayer.new()
+		voice.bus = &"Effects"
 		add_child(voice)
 		_voices.append(voice)
 	_tone(&"tick", 0.06, 618, 935, 0.02)
@@ -92,10 +76,6 @@ func _ready() -> void:
 	_tone(&"hit", 0.16, 196, 42, 0.50)
 	_dig_clip()
 	_tone(&"alarm", 0.46, 294, 294, 0.01)
-	_tone(&"kick", 0.20, 117, 33, 0.03)
-	_tone(&"hat", 0.07, 189, 152, 0.95)
-	_tone(&"bass", 0.36, 73, 73, 0)
-	_tone(&"arp", 0.33, 294, 294, 0)
 	for family: int in range(1, Powers.FAMILIES + 1):
 		_cast_clip(family)
 
@@ -274,13 +254,15 @@ func _cast_wave(family: int, t: float) -> float:
 	return 0.0
 
 
-func sound(key: StringName, db := -14.0, pitch := 1.0, bus := &"Effects") -> void:
-	if AudioServer.is_bus_mute(0):
+func sound(key: StringName, db := -14.0, pitch := 1.0) -> void:
+	# Four players joining on one frame make one sound, not the same sound four times as loud.
+	var moment := Vector2(Engine.get_process_frames(), pitch)
+	if AudioServer.is_bus_mute(0) or _latest.get(key) == moment:
 		return
+	_latest[key] = moment
 	var voice := _voices[_cursor]
 	_cursor = (_cursor + 1) % _voices.size()
 	voice.stream = _samples[key]
-	voice.bus = bus
 	voice.pitch_scale = pitch
 	voice.volume_db = db
 	voice.play()
@@ -288,35 +270,33 @@ func sound(key: StringName, db := -14.0, pitch := 1.0, bus := &"Effects") -> voi
 
 func event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
 	match kind:
-		&"jump", &"flip", &"kick": sound(&"jump", -22, 1.35 if kind == &"kick" else 1.0)
-		&"pickup": sound(&"in", -13, 0.83 + Powers.family(value) * 0.07)
-		&"ammo": sound(&"quick", -17, 0.92)
-		&"return": sound(&"in", -16, 1.23)
+		&"jump", &"flip", &"kick": sound(&"jump", -20, 1.35 if kind == &"kick" else 1.0)
+		&"pickup": sound(&"in", -8, 0.83 + Powers.family(value) * 0.07)
+		&"ammo": sound(&"quick", -13, 0.92)
+		&"return": sound(&"in", -13, 1.23)
 		&"world": sound(&"bell", -12, 0.72 if value else 0.48)
-		&"move": sound(&"in", -19, 0.8)
-		&"point": sound(&"tick", -15, 1.45 if value % 2 else 1.22)
-		&"carry": sound(&"quick", -12, 0.86)
-		&"drop": sound(&"warp", -14, 0.64)
-		&"cast": sound(CAST_KEYS[Powers.family(value)], -21, 0.74 if value == 0 else 1.0)
-		&"dash": sound(&"dash", -16)
-		&"launch": sound(&"launch", -15)
-		&"warp": sound(&"warp", -17)
+		&"move": sound(&"in", -16, 0.8)
+		&"point": sound(&"tick", -12, 1.45 if value % 2 else 1.22)
+		&"carry": sound(&"quick", -10, 0.86)
+		&"drop": sound(&"warp", -11, 0.64)
+		&"cast": sound(CAST_KEYS[Powers.family(value)], -17, 0.74 if value == 0 else 1.0)
+		&"dash": sound(&"dash", -14)
+		&"launch": sound(&"launch", -12)
+		&"warp": sound(&"warp", -13)
 		&"absorb", &"perfect":
 			if _guard != &"perfect":
 				_guard = kind
-		&"catch": sound(&"tick", -18, 1.46)
+		&"catch": sound(&"tick", -15, 1.46)
 		&"dig": _hole = maxi(_hole, value)
-		&"glass": sound(&"glass", -16)
+		&"glass": sound(&"glass", -13)
 		&"hit": _impact = kind
 		&"ko": _kills.append(at)
 		&"map": _flying.clear()
-		&"warning": sound(&"alarm", -12)
-		&"teeth": sound(&"tick", -17, 0.58)
-		&"go": sound(&"in", -11, 0.68)
-		&"result":
-			# Leave space for the KO, then start the next district on a downbeat.
-			_step = (ceili(_step / 16.0) % ROOTS.size()) * 16
-			_until = 0.0
+		&"warning": sound(&"alarm", -10)
+		&"teeth": sound(&"tick", -10, 0.58)
+		&"go":
+			sound(&"in", -11, 0.68)
+			_music.go()
 		&"done":
 			for pitch: float in [0.50, 0.75, 1.0]:
 				sound(&"bell", -13, pitch)
@@ -328,7 +308,7 @@ func _kill() -> void:
 	play(&"ko_blow", CENTRE, crowd)
 	for at: Vector2 in _kills:
 		play(&"ko_burst", _view * at, -2.0 * crowd)
-	_dip = DIP_TIME
+	_music.dip()
 	_kills.clear()
 	if debris:
 		for bit: Debris.Bit in debris.bits:
@@ -349,58 +329,29 @@ func _land(dt: float) -> void:
 			_flying.remove_at(i)
 
 
-func tick(dt: float, series: Series) -> void:
-	_view = series.arena.view if series else Transform2D.IDENTITY
+func tick(dt: float, series: Series, paused := false) -> void:
 	_warm_up()
+	if not paused:
+		_view = series.arena.view if series else Transform2D.IDENTITY
+		_cues(dt)
+	_music.tick(dt, series, paused)
+
+
+func _cues(dt: float) -> void:
 	_land(dt)
 	if _kills:
 		_kill()
 		_impact = &""
-	_dip = maxf(0.0, _dip - dt)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), DIP_DB * smoothstep(0.0, 0.5, _dip / DIP_TIME))
 	# Synchronized impacts share a cue instead of summing identical waveforms.
 	if _guard == &"perfect":
-		sound(&"quick", -10)
+		sound(&"quick", -9)
 	elif _guard == &"absorb":
-		sound(&"bell", -13, 1.14)
-		sound(&"bell", -15, 1.7)
+		sound(&"bell", -11, 1.14)
+		sound(&"bell", -13, 1.7)
 	if _impact:
-		sound(&"hit", -10, _rng.randf_range(0.91, 1.08))
+		sound(&"hit", -7, _rng.randf_range(0.91, 1.08))
 	if _hole:
-		sound(&"dig", -13, clampf(28.0 / _hole, 0.55, 1.1))
+		sound(&"dig", -10, clampf(28.0 / _hole, 0.55, 1.1))
 	_guard = &""
 	_impact = &""
 	_hole = 0
-	if series and series.phase in [Series.Phase.RESULT, Series.Phase.DONE]:
-		return
-	_until -= dt
-	if _until > 0:
-		return
-	_until += SIXTEENTH
-	var route := series.arena.route if series else Arena.Route.STAIRS
-	_music(route, -24 if series and series.phase == Series.Phase.PLAY else -27)
-	_step = (_step + 1) % (16 * ROOTS.size())
-
-
-func _music(route: Arena.Route, level: int) -> void:
-	var bar := _step >> 4
-	var beat := _step % 16
-	if bar % 8 == 7 and beat >= 8:
-		return
-	var root: int = ROOTS[bar]
-	var breakdown := bar >= 16 and bar < 20
-	var driving := (bar >= 8 and bar < 16) or (bar >= 24 and bar < 30)
-	if not breakdown:
-		if beat % 8 == 0 or (driving and beat % 8 == 4):
-			sound(&"kick", level + 4, 1.0, &"Music")
-		if beat % 4 == 2:
-			sound(&"hat", level - 7, 1.0, &"Music")
-	if beat == 0 or (breakdown and beat == 10) or (not breakdown and beat in [3, 6, 11, 14]):
-		var bass: int = D_MINOR[root + 4 if beat == 11 else root]
-		sound(&"bass", level, pow(2, bass / 12.0), &"Music")
-	if bar % 4 == 3:
-		return
-	var phrase: Dictionary = ANSWER if bar % 4 == 1 else CALLS[route]
-	if phrase.has(beat):
-		var note: int = D_MINOR[root + phrase[beat]]
-		sound(&"arp", level - 6, pow(2, note / 12.0), &"Music")

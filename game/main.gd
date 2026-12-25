@@ -524,7 +524,7 @@ func tick(dt: float) -> void:
 				stage.tick(dt, still)
 			else:
 				field.tick(dt, still)
-			_sound.tick(dt, series)
+		_sound.tick(dt, series, paused)
 		var cursor := Input.CURSOR_CROSS if series and not paused and series.phase != Series.Phase.DONE else Input.CURSOR_ARROW
 		if Input.get_current_cursor_shape() != cursor:
 			Input.set_default_cursor_shape(cursor)
