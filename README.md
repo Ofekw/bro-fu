@@ -190,7 +190,9 @@ python tools\blind.py pack C:\shots\before C:\shots\after --goal="Fighters stand
 python tools\blind.py reveal PACK
 ```
 
-`pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them. A judge can open about 32 pictures, so `pack` drops some contact sheets from a bigger set.
+`pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them.
+
+The app keeps every picture an agent opens in memory, about 5 MB each, so a pack of captures has 12: the busiest moments and the knockouts, from every light and camera. Pick the moments that test your change with `--at=busy,ko:1+4`, or ask for up to 32 with `--pictures=32`.
 
 To check readability before asking a judge, score how far each fighter and shot stands out in a set's stills:
 

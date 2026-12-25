@@ -10,10 +10,12 @@ Plain pictures are paired by file name, and the judge sees those names, so call 
 else and is never printed. Pack again for every new judge, so each one gets a fresh order. Run
 `reveal` only once the judge has answered.
 
-A judge can only open so many pictures, so a big capture set keeps every still and drops contact
-sheets, knockouts last.
+The app keeps every picture an agent opens in memory, so a pack of captures has 12: the busiest moments and
+the knockouts, from every light and camera. Pick the moments that test the change with --at, spelled the way
+they were captured, or ask for more with --pictures.
 """
 import argparse
+import collections
 import filecmp
 import json
 import os
@@ -29,6 +31,8 @@ STORE = Path(os.environ["LOCALAPPDATA"]) / "bro-fu"
 KEYS = STORE / "blind"
 # Judges stopped being able to open pictures after about 40, so stay well under it.
 LIMIT = 32
+# Each one also costs the app about 5 MB that it doesn't give back, so a pack is much smaller unless you ask.
+USUAL = 12
 # Settings that have to be equal, or a judge would be comparing the pictures and not the game.
 MATCHING = ("mode", "seats", "drive", "cells", "every", "lead", "crop", "zoom", "follow")
 
@@ -56,7 +60,7 @@ This is what the person it's made for asked for. Hold both versions to it as wel
 
 {pictures}
 
-Open every picture in both folders before you decide.
+Open every picture in both folders once before you decide.
 
 ## Answer in this form
 
@@ -112,7 +116,22 @@ def caption(label, spec, first, second):
             + (f", {abs(shift)} ticks {'later' if shift > 0 else 'earlier'}" if shift else ""))
 
 
-def pair_sets(folders):
+def spread(keys, favourites):
+    """Puts the favourite kinds of moment first, taking turns between the matches so none is left out."""
+    # "ko:1+4" is a favourite if "ko" is, but "busy+12" is only a near-copy of "busy", so it isn't.
+    kinds = [key[1].partition(":")[0] for key in keys]
+    ranked = [key for kind in favourites for key, its in zip(keys, kinds) if its == kind]
+    ranked += [key for key, its in zip(keys, kinds) if its not in favourites]
+    seen = collections.Counter()
+    turns = []
+    for key in ranked:
+        turns.append((seen[key[0]], key))
+        seen[key[0]] += 1
+    # Sorting keeps ties in order, so within a turn the matches stay as they were.
+    return [key for _, key in sorted(turns, key=lambda turn: turn[0])]
+
+
+def pair_sets(folders, at, most):
     """Pairs two capture sets by match and moment."""
     sets = [json.loads((folder / "set.json").read_text(encoding="utf-8")) for folder in folders]
     uneven = [name for name in MATCHING if sets[0]["chosen"][name] != sets[1]["chosen"][name]]
@@ -125,20 +144,28 @@ def pair_sets(folders):
     dropped = len(first) + len(second) - 2 * len(shared)
     if dropped:
         print(f"Left out {dropped} moment(s) that only one set has.")
-    room = LIMIT // 2 - len(shared)
-    if room < 0:
-        sys.exit(f"error: {len(shared)} moments are too many for one judge, who can open about {LIMIT} pictures. "
-                 "Capture fewer with --at, or split the lights and cameras between judges.")
-    # False sorts before True, and sorting keeps ties in order, so this puts knockouts first.
-    sheets = sorted(shared, key=lambda key: not key[1].startswith("ko"))[:room]
-    if len(sheets) < len(shared):
-        print(f"Left out {len(shared) - len(sheets)} contact sheet(s) to stay within the {LIMIT} pictures a judge can open.")
+    if at:
+        asked = at.split(",")
+        known = sorted({spec for _, spec in shared})
+        if unknown := [spec for spec in asked if spec not in known]:  # := assigns inside an expression.
+            sys.exit(f"error: these sets have no moment {', '.join(unknown)}. They have {', '.join(known)}.")
+        shared = [key for key in shared if key[1] in asked]
+    side = max(1, min(most, LIMIT) // 2)
+    stills = spread(shared, ("busy", "ko"))[:side - side // 3]
+    sheets = spread(shared, ("ko",))[:side - len(stills)]
+    print(f"The judge opens {2 * (len(stills) + len(sheets))} pictures: {len(stills)} still(s) and {len(sheets)} contact "
+          f"sheet(s) of each version, from {len(shared)} moment(s).")
+    if len(stills) < len(shared):
+        # A dictionary keeps its keys in order, so this drops repeats without shuffling them.
+        print(f"To choose them yourself, use --at with some of {','.join(dict.fromkeys(spec for _, spec in shared))}.")
     same = all(first[key]["story"] == second[key]["story"] for key in shared)
     files, lines = {}, []
-    for number, key in enumerate(shared, 1):  # Counts from 1 alongside the items.
-        names = {"still": f"{number:02}.png", "contact": f"{number:02}-sheet.png"}
-        if key not in sheets:
-            del names["contact"]
+    for number, key in enumerate([key for key in shared if key in stills or key in sheets], 1):  # Counts from 1.
+        names = {}
+        if key in stills:
+            names["still"] = f"{number:02}.png"
+        if key in sheets:
+            names["contact"] = f"{number:02}-sheet.png"
         for kind, name in names.items():
             files[name] = (folders[0] / first[key][kind], folders[1] / second[key][kind])
         # *key passes the pair as two arguments.
@@ -150,7 +177,7 @@ def pair_sets(folders):
     return files, sources, {"wishes": MATCH_WISHES, "guide": guide, "pictures": "\n".join(lines)}
 
 
-def pair_pictures(folders):
+def pair_pictures(folders, most):
     """Pairs two folders of plain pictures by file name."""
     first, second = ({path.name.lower(): path for path in sorted(folder.glob("*.png"))} for folder in folders)
     shared = [name for name in first if name in second]
@@ -170,9 +197,9 @@ def pair_pictures(folders):
             print(f"Careful: {pair[0].name} is {sizes[0]} in the first folder and {sizes[1]} in the second. "
                   "The judge may pick on size alone.")
         files[pair[0].name] = pair
-    if len(files) * 2 > LIMIT:
-        print(f"Careful: this pack has {len(files) * 2} pictures and a judge can open about {LIMIT}. "
-              "Split it, or put several views in one picture.")
+    if len(files) * 2 > most:
+        print(f"Careful: this pack has {len(files) * 2} pictures, and the app keeps each one in memory. Leave out the "
+              "ones that don't test the change, or put several views in one picture.")
     return files, [{}, {}], {"wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
                              "pictures": "\n".join(f"- `{name}`" for name in files)}
 
@@ -191,7 +218,8 @@ def pack(arguments):
     captured = [(folder / "set.json").exists() for folder in folders]
     if captured[0] != captured[1]:
         sys.exit("error: only one of these is a capture set. Give two capture sets, or two folders of plain pictures.")
-    files, sources, words = pair_sets(folders) if captured[0] else pair_pictures(folders)
+    files, sources, words = (pair_sets(folders, arguments.at, arguments.pictures) if captured[0]
+                             else pair_pictures(folders, arguments.pictures))
     if all(filecmp.cmp(*pair, shallow=False) for pair in files.values()):  # Also true when files is empty.
         sys.exit("error: both folders hold the same pictures, so there is nothing to judge.")
 
@@ -244,6 +272,9 @@ def main():
     make.add_argument("--goal", required=True, help="what the change is for, in one sentence, without naming the change")
     make.add_argument("--bar", required=True, help="how good it has to be, as concretely as you can")
     make.add_argument("--bar-image", type=Path, help="a picture of the bar, such as the concept frame")
+    make.add_argument("--at", metavar="MOMENTS", help="only these moments of two capture sets, such as busy,ko:1+4")
+    make.add_argument("--pictures", type=int, default=USUAL, metavar="N",
+                      help=f"how many pictures the judge opens in all, {USUAL} unless you say, {LIMIT} at most")
     make.add_argument("--note", help="what the judge needs to read the pictures, such as what each row of a sheet shows")
     make.add_argument("--out", type=Path, help="where to put the pack; keep hints out of the name")
     make.set_defaults(run=pack)  # Functions are values, so the chosen command carries its own handler.
