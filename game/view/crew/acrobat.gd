@@ -7,11 +7,13 @@ const GOLD := [Color("fffa6a"), Color("ffd022"), Color("f2501e")]
 const AMBER := [Color("fff64c"), Color("ffcf20"), Color("f0441e")]
 const HONEY := [Color("ffe244"), Color("ffb01e"), Color("e83c2a")]
 const EMBER := [Color("ffc62c"), Color("ffa01c"), Color("e83028")]
-const BELLY := [Color("ffc62c"), Color("ffa01c"), Color("f8661c")]
+const UNDER := [Color("ff9c1c"), Color("f8781a"), Color("dc4420")]
+const DEEP := [Color("ffae1c"), Color("f98414"), Color("d43c22")]
 const FACE_GOLD := [Color("fffa6a"), Color("ffd62a"), Color("ff8420")]
-const TEAL := [Color("22c8d8"), Color("1288c8"), Color("0a3aa8")]
+const TEAL := [Color("1c90ec"), Color("1270d0"), Color("0a32a4")]
 const COBALT := [Color("1ea0ea"), Color("1060cc"), Color("0a2c98")]
 const NAVY := [Color("2f74ff"), Color("1c46c4"), Color("0c1a80")]
+const RIM := [Color("1c36b8"), Color("12248e"), Color("080f5c")]
 const WRAP := [Color("fffaea"), Color("ffe6bc"), Color("e08a8a")]
 const LINEN := [Color("ffe9c6"), Color("ffcc94"), Color("d4788e")]
 const LENS := [Color("6cf6ff"), Color("6cf6ff"), Color("22c4ff")]
@@ -24,11 +26,14 @@ const SCISSOR := [
 	Vector4(0.32, -0.88, 0.26, 1.80), Vector4(0.46, -0.80, 0.44, 2.20), Vector4(0.58, -0.40, 0.36, 2.00),
 	Vector4(0.70, 0.12, 0.17, 0.50), Vector4(0.85, 0.46, 0.15, -0.30),
 ]
+const SKIN := [AMBER, AMBER, GOLD, GOLD, HONEY]
+const FAR_SKIN := [DEEP, DEEP, EMBER]
 const TILTS := [0.0, 0.26, -0.10, -0.30, 0.12, -0.05, 0.32, -0.22]
 
 const CREST := TRAIL
 const FIN := TRAIL + 8
 # Where each blade of the crest grows from the head, how far it lies back and how long a link is.
+const SPRING := 16.0
 const BLADES := [
 	[Vector3(0.032, 0.158, 0.004), 0.42, 0.172],
 	[Vector3(-0.018, 0.158, -0.008), 0.70, 0.196],
@@ -59,7 +64,7 @@ func _init() -> void:
 	super()
 	glow_ink = Color("ffe45a")
 	flag = Color("ffcc18")
-	flag_far = Color("f0641a")
+	flag_far = Color("d8420e")
 	hip = 0.052
 	thigh = 0.355
 	shin = 0.375
@@ -80,7 +85,7 @@ func _init() -> void:
 	for i: int in BLADES.size():
 		var back: float = BLADES[i][1]
 		var spike := Trail.new(CREST + i * 2, 2, HEAD, BLADES[i][0], Vector3(-sin(back), cos(back), 0), BLADES[i][2])
-		spike.stiff = 16.0
+		spike.stiff = SPRING
 		spike.weight = 3.0
 		spike.drag = 4.5
 		spike.loose = false
@@ -99,36 +104,36 @@ func pieces() -> PackedInt32Array:
 
 func build_mesh() -> ArrayMesh:
 	var kit := mould(7)
-	kit.loud = [TEAL, COBALT, WRAP, LINEN, LENS, GLINT]
+	kit.loud = [TEAL, COBALT, RIM, UNDER, WRAP, LINEN, LENS, GLINT]
 	for leg: int in 2:
 		_leg(kit, THIGH + leg * 4, 1.0 - 2.0 * leg)
 	kit.paint(NAVY)
 	kit.skin(rows(kit, HIPS, [Vector4(-0.090, 0.040, 0.050, 0.050), Vector4(-0.030, 0.092, 0.088, 0.100), Vector4(0.040, 0.092, 0.070, 0.100)]) + rows(kit, WAIST, [Vector4(0.024, 0.076, 0.060, 0.090)]))
 	kit.paint(WRAP)
 	kit.skin(rows(kit, WAIST, [Vector4(0.010, 0.086, 0.070, 0.098), Vector4(0.046, 0.074, 0.062, 0.086)]))
-	kit.paint(BELLY)
+	kit.paint(UNDER)
 	kit.skin(rows(kit, WAIST, [Vector4(0.030, 0.056, 0.048, 0.070)], 8, PI / 8) + rows(kit, CHEST, [Vector4(0.024, 0.066, 0.056, 0.086)], 8, PI / 8), false, false)
 	_wrap(kit, rows(kit, CHEST, [
 		Vector4(0.004, 0.058, 0.050, 0.080), Vector4(0.040, 0.092, 0.070, 0.116), Vector4(0.096, 0.104, 0.082, 0.130),
-		Vector4(0.150, 0.080, 0.076, 0.108), Vector4(0.184, 0.046, 0.050, 0.056)], 8, PI / 8), 0.006)
+		Vector4(0.150, 0.080, 0.076, 0.108), Vector4(0.184, 0.046, 0.050, 0.056)], 8, PI / 8), 0.006, SKIN, UNDER)
 	for side: float in [1.0, -1.0]:
 		# A sleeveless top: dark armholes round the shoulders, and a chest under it.
 		kit.paint(NAVY)
 		kit.on(CHEST, shoulder * Vector3(1, 1, side) + Vector3(0.018, -0.016, 0.0), Vector3(PI * 0.5 * side, 0, 0))
 		kit.skin([kit.ring(-0.050, 0.092, 0.092, 0.092, 8, PI / 8), kit.ring(0.010, 0.084, 0.084, 0.084, 8, PI / 8), kit.ring(0.014, 0.050, 0.050, 0.050, 8, PI / 8)], false, false)
-		kit.paint(GOLD)
+		kit.paint(UNDER)
 		kit.on(CHEST)
 		kit.hull([
-			Vector3(0.066, 0.156, 0.016 * side), Vector3(0.062, 0.152, 0.076 * side), Vector3(0.122, 0.128, 0.014 * side), Vector3(0.112, 0.124, 0.084 * side),
-			Vector3(0.126, 0.074, 0.016 * side), Vector3(0.114, 0.070, 0.090 * side), Vector3(0.084, 0.044, 0.026 * side), Vector3(0.078, 0.044, 0.076 * side)])
+			Vector3(0.062, 0.160, 0.014 * side), Vector3(0.056, 0.156, 0.080 * side), Vector3(0.108, 0.120, 0.010 * side), Vector3(0.094, 0.116, 0.088 * side),
+			Vector3(0.112, 0.082, 0.012 * side), Vector3(0.096, 0.078, 0.094 * side), Vector3(0.076, 0.034, 0.022 * side), Vector3(0.068, 0.036, 0.080 * side)])
 	for side: int in 2:
 		_arm(kit, ARM + side * 4)
 	_head(kit)
 	kit.gloom = 0.0
-	_blade(kit, 0, [0.054, 0.052, 0.034], GOLD, EMBER)
-	_blade(kit, 1, [0.050, 0.068, 0.048], TEAL, NAVY)
-	_blade(kit, 2, [0.044, 0.056, 0.040], GOLD, EMBER)
-	_blade(kit, 3, [0.038, 0.050, 0.036], TEAL, NAVY)
+	_blade(kit, 0, [0.084, 0.050, 0.022], GOLD, EMBER)
+	_blade(kit, 1, [0.060, 0.044, 0.020], TEAL, RIM)
+	_blade(kit, 2, [0.056, 0.040, 0.019], COBALT, RIM)
+	_blade(kit, 3, [0.048, 0.034, 0.016], TEAL, RIM)
 	kit.gloom = 1.0
 	kit.paint(COBALT)
 	for i: int in 2:
@@ -146,26 +151,30 @@ func _leg(kit: Facet, bone: int, side: float) -> void:
 	limb += rows(kit, bone + 2, [
 		Vector4(0.045, 0.050, 0.060, 0.047), Vector4(0.120, 0.044, 0.090, 0.056), Vector4(0.225, 0.034, 0.058, 0.041),
 		Vector4(0.310, 0.026, 0.034, 0.030)], 6, PI / 12)
-	_wrap(kit, limb, 0.008)
+	_wrap(kit, limb, 0.008, SKIN if side > 0.0 else FAR_SKIN)
 	_bandage(kit, bone + 2, [Vector4(0.250, 0.038, 0.054, 0.043), Vector4(0.286, 0.036, 0.047, 0.040), Vector4(0.318, 0.035, 0.042, 0.038), Vector4(0.352, 0.032, 0.036, 0.034)], PI / 12)
 	kit.on(bone + 3, Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, side))
 	kit.paint(TEAL)
 	kit.hull([
-		Vector3(-0.034, 0.042, 0.026), Vector3(-0.034, 0.042, -0.026), Vector3(0.030, 0.044, 0.026), Vector3(0.030, 0.044, -0.026),
-		Vector3(-0.040, -0.046, 0.026), Vector3(-0.040, -0.046, -0.026),
-		Vector3(0.078, 0.000, 0.032), Vector3(0.078, 0.000, -0.032), Vector3(0.082, -0.048, 0.036), Vector3(0.082, -0.048, -0.036),
+		Vector3(-0.030, 0.044, 0.024), Vector3(-0.030, 0.044, -0.024), Vector3(0.028, 0.048, 0.022), Vector3(0.028, 0.048, -0.022),
+		Vector3(-0.044, -0.006, 0.019), Vector3(-0.044, -0.006, -0.019), Vector3(-0.036, -0.044, 0.022), Vector3(-0.036, -0.044, -0.022),
+		Vector3(0.080, -0.006, 0.026), Vector3(0.080, -0.006, -0.026), Vector3(0.082, -0.046, 0.031), Vector3(0.082, -0.046, -0.031),
 	])
 	kit.paint(COBALT)
 	kit.hull([
-		Vector3(-0.058, 0.026, 0.030), Vector3(-0.058, 0.026, -0.030), Vector3(-0.072, -0.052, 0.032), Vector3(-0.072, -0.052, -0.032),
-		Vector3(0.000, -0.014, 0.037), Vector3(0.000, -0.014, -0.037), Vector3(0.036, -0.052, 0.041), Vector3(0.036, -0.052, -0.041),
+		Vector3(-0.050, -0.008, 0.012), Vector3(-0.050, -0.008, -0.012), Vector3(-0.054, -0.052, 0.015), Vector3(-0.054, -0.052, -0.015),
+		Vector3(0.000, -0.034, 0.028), Vector3(0.000, -0.034, -0.028), Vector3(0.050, -0.052, 0.033), Vector3(0.050, -0.052, -0.033),
+	])
+	kit.paint(GOLD if side > 0.0 else DEEP)
+	kit.hull([
+		Vector3(0.036, 0.046, 0.018), Vector3(0.036, 0.046, -0.018), Vector3(0.064, 0.018, 0.022), Vector3(0.064, 0.018, -0.022),
+		Vector3(0.034, -0.012, 0.031), Vector3(0.034, -0.012, -0.031), Vector3(0.066, -0.024, 0.034), Vector3(0.066, -0.024, -0.034),
 	])
 	kit.paint(NAVY)
 	kit.hull([
-		Vector3(0.070, -0.002, 0.036), Vector3(0.070, -0.002, -0.036), Vector3(0.066, -0.052, 0.042), Vector3(0.066, -0.052, -0.042),
-		Vector3(0.146, -0.032, 0.020), Vector3(0.146, -0.032, -0.026), Vector3(0.140, -0.052, 0.020), Vector3(0.140, -0.052, -0.026),
+		Vector3(0.074, -0.004, 0.028), Vector3(0.074, -0.004, -0.028), Vector3(0.070, -0.052, 0.035), Vector3(0.070, -0.052, -0.035),
+		Vector3(0.152, -0.038, 0.008), Vector3(0.152, -0.038, -0.014), Vector3(0.148, -0.052, 0.010), Vector3(0.148, -0.052, -0.016),
 	])
-
 
 func _arm(kit: Facet, bone: int) -> void:
 	kit.gloom = 0.25
@@ -190,10 +199,10 @@ func _arm(kit: Facet, bone: int) -> void:
 		Vector3(0.036, 0.040, 0.016), Vector3(0.036, 0.040, -0.016), Vector3(-0.036, 0.040, 0.016), Vector3(-0.036, 0.040, -0.016),
 		Vector3(0.0, 0.052, 0.016), Vector3(0.0, 0.052, -0.016),
 	])
-	for finger: Vector3 in [Vector3(0.026, 0.034, -0.55), Vector3(0.002, 0.044, 0.0), Vector3(-0.024, 0.034, 0.50), Vector3(0.026, 0.0, -1.25)]:
-		var long := 0.062 if finger.z > -1.0 else 0.040
+	for finger: Vector3 in [Vector3(0.026, 0.034, -0.50), Vector3(0.002, 0.044, 0.0), Vector3(-0.024, 0.034, 0.46), Vector3(0.026, 0.0, -1.20)]:
+		var long := 0.066 if finger.z > -1.0 else 0.044
 		kit.on(bone + 3, Vector3(finger.x, finger.y, 0), Vector3(0, 0, finger.z))
-		kit.skin([kit.ring(-0.004, 0.014, 0.014, 0.012, 4), kit.ring(long, 0.011, 0.011, 0.010, 4), kit.ring(long + 0.016, 0.019, 0.019, 0.013, 4), kit.ring(long + 0.034, 0.008, 0.008, 0.007, 4)], false)
+		kit.skin([kit.ring(-0.004, 0.015, 0.015, 0.013, 4), kit.ring(long * 0.6, 0.014, 0.014, 0.012, 4), kit.ring(long, 0.010, 0.010, 0.009, 4), kit.ring(long + 0.032, 0.002, 0.002, 0.002, 4)], false)
 	kit.gloom = 1.0
 
 
@@ -243,7 +252,7 @@ func _head(kit: Facet) -> void:
 	for side: float in [1.0, -1.0]:
 		var turn := 0.28 * side
 		kit.on(FACE, Vector3(0.078, 0.074, 0.046 * side), Vector3(0, -turn, -PI / 2))
-		kit.paint(NAVY)
+		kit.paint(RIM)
 		kit.skin([kit.ring(-0.030, 0.048, 0.048, 0.048, 10), kit.ring(0.022, 0.061, 0.061, 0.061, 10), kit.ring(0.030, 0.050, 0.050, 0.050, 10)], true, false)
 		kit.paint(LENS, 0.85)
 		kit.skin([kit.ring(0.026, 0.051, 0.051, 0.051, 10), kit.ring(0.036, 0.030, 0.030, 0.030, 10)], false)
@@ -267,7 +276,7 @@ static func _tilted(kit: Facet, bone: int, at: Vector3, turn: float, front: floa
 
 
 # Yellow skin with its corners knocked about and an ink picked for every facet, so it never lies flat.
-static func _wrap(kit: Facet, rings: Array, rough: float) -> void:
+static func _wrap(kit: Facet, rings: Array, rough: float, inks := SKIN, under := []) -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = rings.size()
 	for ring: Facet.Ring in rings:
@@ -278,16 +287,17 @@ static func _wrap(kit: Facet, rings: Array, rough: float) -> void:
 		var b: Facet.Ring = rings[level + 1]
 		for i: int in a.at.size():
 			var j := (i + 1) % a.at.size()
-			kit.paint([AMBER, AMBER, GOLD, GOLD, HONEY][dice.randi() % 5])
+			# He is always bent forward, so his front is his underside.
+			var hidden := not under.is_empty() and a.at[i].x + a.at[j].x > 0.02
+			kit.paint(under if hidden else inks[dice.randi() % inks.size()])
 			if a.bone != b.bone or a.at[i].distance_squared_to(b.at[j]) < b.at[i].distance_squared_to(a.at[j]):
 				kit.tri(a.at[i], b.at[i], b.at[j], a.bone, b.bone, b.bone)
-				kit.paint([AMBER, AMBER, GOLD, GOLD, HONEY][dice.randi() % 5])
+				kit.paint(under if hidden else inks[dice.randi() % inks.size()])
 				kit.tri(a.at[i], b.at[j], a.at[j], a.bone, b.bone, a.bone)
 			else:
 				kit.tri(a.at[i], b.at[i], a.at[j], a.bone, b.bone, a.bone)
-				kit.paint([AMBER, AMBER, GOLD, GOLD, HONEY][dice.randi() % 5])
+				kit.paint(under if hidden else inks[dice.randi() % inks.size()])
 				kit.tri(b.at[i], b.at[j], a.at[j], b.bone, b.bone, a.bone)
-
 
 # Bandages: bands wound at a slant, one a shade darker.
 static func _bandage(kit: Facet, bone: int, list: Array, turn: float) -> void:
@@ -336,10 +346,10 @@ func idle() -> void:
 	var hop := pow(bounce, 3.0) * (0.5 + 0.5 * sin(beat * 0.5))
 	var sway := sin(clock * 4.1)
 	dials[TWIRL] = 0.5
-	hips(-0.19, 0.60 + 0.030 * bounce + 0.040 * hop, 1.02 - 0.05 * bounce, 0.10)
-	near_foot(0.24, 0.045 * hop, 0.040, 0.02 + 0.30 * hop)
-	far_foot(-0.46 - 0.02 * bounce, 0.50 + 0.03 * sway, -0.05, 1.8)
-	_knee_to[1] = Vector3(0.40, -0.80, -0.50)
+	hips(-0.17, 0.645 + 0.012 * bounce + 0.018 * hop, 1.02 - 0.05 * bounce, 0.10)
+	near_foot(0.225, 0.030 * hop, 0.040, 0.02 + 0.25 * hop)
+	far_foot(-0.48 - 0.03 * bounce, 0.47 + 0.03 * sway, -0.11, 1.45)
+	_knee_to[1] = Vector3(-0.10, -0.94, -0.30)
 	sight(0.06 - 0.05 * bounce, 0.42 + 0.04 * bounce, 0.25, 0.36)
 	fling(-1.30 - 0.09 * sway - 0.05 * bounce, -0.24 + 0.10 * sway, 0.05)
 	_look()
@@ -466,20 +476,23 @@ func kick() -> void:
 
 
 func dash() -> void:
-	# The dive: a head-first arrow, turning about its own length.
+	# A dive for the far side: gun hand leading, the other arm swept back, one leg trailing and one knee drawn up.
 	var kick := sin(clock * 40.0) * 0.030
 	dials[SPIN] = atan2(speed, rise)
-	dials[TWIRL] = (0.0 if speed >= 0 else PI) + 0.35 + TAU * smoothstep(0.02, 0.16, since)
-	hips(-0.03, 0.40, 0.0)
-	near_foot(-0.07 + kick, -0.36, 0.035, 1.55)
-	far_foot(-0.03 - kick, -0.35, -0.035, 1.55)
-	sight(-0.05, 0.75, 0.0, 0.0, 0.0)
-	head(-1.50, 0.45, 0.0)
-	off(Vector3(0.18, 0.39, 0.02), Vector3(1, 0, 0.4))
+	dials[TWIRL] = (0.0 if speed >= 0 else PI) + lerpf(1.1, 0.40, smoothstep(0.0, 0.08, since))
+	hips(-0.05, 0.36, 0.0)
+	near_foot(-0.16 + kick, -0.38, 0.040, 1.55)
+	far_foot(0.02 - kick, -0.02, -0.040, 1.2)
+	sight(-0.05, 0.42, 0.0, 0.0, 0.0)
+	head(-1.05, 0.40, 0.0)
+	off(Vector3(-0.20 - kick, -0.36, 0.10), Vector3(-1, 0.3, 0.2))
 	lift(0.08)
-	_raise_to = 0.07
-	_crest_to = 0.45
+	_raise_to = 0.03
+	_crest_to = 0.42
 	_fins_to = -1.0
+	# Or the wind lays his crest flat along his back.
+	for i: int in BLADES.size():
+		trails[i].stiff = 70.0
 
 
 func slide() -> void:
@@ -643,6 +656,8 @@ func fuss(dt: float) -> void:
 	_crest_to = 0.0
 	_fins_to = 0.0
 	_raise_to = 0.0
+	for i: int in BLADES.size():
+		trails[i].stiff = SPRING
 	for leg: int in 2:
 		var odd := _knee_to[leg] != Vector3.ZERO
 		_bent[leg] = lerpf(_bent[leg], 1.0 if odd else 0.0, soon)
