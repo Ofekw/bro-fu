@@ -5,6 +5,7 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
+const Paths = Arena.Paths
 
 ## How long both arms have to stay up. For the last part of it they stand still, and so does the line.
 const HUM_TIME := 0.5
@@ -61,7 +62,8 @@ func _init(pair: Array[int], arena: Arena, again: float) -> void:
 	_again = again
 
 
-## The middle of one of them, or of where they'd stand if they're out: on the floor below, or by their loose head.
+## The middle of one of them, or of where they'd stand if they're out: by their loose head, or on the floor below where
+## they fell. Over an open shaft, that's the nearest floor there is.
 func place(id: int) -> Vector2:
 	return _places[ids.find(id)]
 
@@ -73,7 +75,7 @@ func mate(id: int) -> int:
 ## Go where the two of them are. The beam itself stays where it was fired.
 func follow(fighters: Array[Fighter]) -> void:
 	for i: int in 2:
-		_places[i] = _middle(fighters[ids[i]])
+		_places[i] = _middle(i, fighters[ids[i]])
 	if beam > 0.0:
 		return
 	var across := _arena.nearest(_places[1]).x - _arena.nearest(_places[0]).x
@@ -84,14 +86,46 @@ func follow(fighters: Array[Fighter]) -> void:
 	to = Vector2(from.x + across, _places[1].y)
 
 
-func _middle(body: Fighter) -> Vector2:
+func _middle(i: int, body: Fighter) -> Vector2:
 	if body.hp > 0:
 		return body.center()
 	if body.head:
 		return _arena.wrap_point(body.head.pos - Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * _arena.down))
 	body.align_gravity()
-	var fall := body.room_below(_arena.height) - Fighter.HALF_HEIGHT
-	return _arena.wrap_point(body.pos + Vector2(0, fall * body.down))
+	var way := Vector2.ZERO
+	var fall := body.room_below(_arena.height)
+	if fall >= _arena.height:
+		way = _to_ledge(i, body.center())
+		fall = body.room_below(2 * Paths.STEP, way)
+	return _arena.wrap_point(body.center() + way + Vector2(0, fall * body.down))
+
+
+# The way from here to just above the nearest floor. The one from a tick ago will do for as long as it's there.
+func _to_ledge(i: int, middle: Vector2) -> Vector2:
+	var ways := _arena.paths()
+	var best := ways.node_at(_places[i])
+	if not _is_floor(ways, best):
+		best = -1
+		var closest := INF
+		for node: int in ways.height.size():
+			if ways.height[node] or not _is_floor(ways, node):
+				continue
+			var away := _arena.delta(middle, ways.point(node)).length_squared()
+			if away < closest:
+				closest = away
+				best = node
+	if best < 0:
+		_buried[i] = BURIED
+		return Vector2.ZERO
+	return _arena.delta(middle, ways.point(best)) - Vector2(0, _arena.down)
+
+
+# Whether there's room to stand on a step, and something to stand on there and on both sides of it.
+func _is_floor(ways: Paths, node: int) -> bool:
+	var column := node % ways.columns
+	var row := node - column
+	return not (ways.tough[node] or ways.height[node]
+		or ways.height[row + posmod(column - 1, ways.columns)] or ways.height[row + posmod(column + 1, ways.columns)])
 
 
 ## One tick, given which of the two hold the button and how far in the walls have come.

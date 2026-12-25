@@ -474,15 +474,15 @@ func find_landing() -> Vector2:
 	var brake := minf(hang, absf(velocity.x) / CURL_BRAKE)
 	var drift := (velocity.x - 0.5 * signf(velocity.x) * CURL_BRAKE * brake) * brake
 	drift = stage.ground.reach_x(box(), drift)
-	return pos + Vector2(drift, room_below(stage.height, drift) * down)
+	return pos + Vector2(drift, room_below(stage.height, Vector2(drift, 0)) * down)
 
 
-# How far they'd fall from here, or from this far to the side, before landing on something, up to a limit.
-func room_below(limit: float, across := 0.0) -> float:
-	var room := absf(stage.ground.reach_y(box(Vector2(across, 0)), limit * down))
+# How far they'd fall from here, or from somewhere else, before landing on something, up to a limit.
+func room_below(limit: float, offset := Vector2.ZERO) -> float:
+	var room := absf(stage.ground.reach_y(box(offset), limit * down))
 	for p: Arena.Platform in stage.platforms:
-		if p.solid and overlaps_x(p, across):
-			room = minf(room, fposmod((p.surface(down) - pos.y) * down, stage.height))
+		if p.solid and overlaps_x(p, offset.x):
+			room = minf(room, fposmod((p.surface(down) - pos.y - offset.y) * down, stage.height))
 	return room
 
 

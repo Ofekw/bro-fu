@@ -8,6 +8,8 @@ const BroFu = preload("res://game/bro_fu.gd")
 const LINE := 4.0
 const RIM := 2.5
 const CLEAR := 26.0
+# How far the knuckles of someone who points are from their middle. The beam starts right there, so both fists show.
+const FIST := 30.0
 # How long a dash is, how far apart two of them start, and how fast they run.
 const DASH := 14.0
 const GAP := 34.0
@@ -22,9 +24,11 @@ const PIECES := 18
 const WAVES := 3.0
 const SWING := 5.0
 const PITCH := 95.0
-# The beam hangs in front of everyone, like a shot. The white in it is this much of its width.
+# The beam hangs in front of everyone, like a shot. The white in it is this much of its width, and the round flames at
+# its ends are this big.
 const FRONT := 5.8
 const HOT := 0.56
+const FLAME := 0.75
 # How long the light it leaves behind takes to go out.
 const GLOW := 0.2
 
@@ -112,22 +116,23 @@ func _draw_hum(pair: BroFu) -> void:
 
 # It burns in from both ends, with a round flame in front. Where the two meet, there's a flash.
 func _draw_beam(pair: BroFu) -> void:
-	var way := (pair.to - pair.from).normalized()
+	var gap := pair.to - pair.from
 	var middle := (pair.from + pair.to) * 0.5
 	var flutter := 0.0 if _flat.still else sin(_clock * PITCH) * 1.5
+	var wide := 2.0 * BroFu.WIDE + flutter
+	var start := gap.normalized() * minf(FIST + wide * FLAME, gap.length() * 0.5)
 	var met := BroFu.BEAM_TIME - BroFu.BURN_TIME - pair.beam
 	var burst := maxf(0.0, 1.0 - met / 0.1) if pair.front >= 1.0 else 0.0
 	for shift: Vector2 in _shifts(_box(pair.from, pair.to)):
 		for i: int in 2:
-			var from := (pair.from + way * CLEAR if i == 0 else pair.to - way * CLEAR) + shift
+			var from := (pair.from + start if i == 0 else pair.to - start) + shift
 			var tip := from.lerp(middle + shift, pair.front)
 			var tint := _tint(pair.ids[i])
-			var wide := 2.0 * BroFu.WIDE + flutter
 			_bar(from, tip, wide + 2.0 * RIM, FRONT, Color(Look.INK, 0))
 			_bar(from, tip, wide, FRONT + 0.05, tint)
 			_bar(from, tip, wide * HOT, FRONT + 0.1, Color(Look.HOT, 0))
 			for at: Vector2 in [from, tip]:
-				var size := wide * (0.75 + 0.9 * burst if at == tip else 0.62)
+				var size := wide * (FLAME + 0.9 * burst if at == tip else FLAME)
 				_round(at, size + RIM, FRONT, Look.INK)
 				_round(at, size, FRONT + 0.05, tint)
 				_round(at, size * 0.66, FRONT + 0.1, Look.HOT)

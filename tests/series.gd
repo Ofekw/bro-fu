@@ -89,6 +89,7 @@ func _initialize() -> void:
 	_last_moves()
 	_bro_fu()
 	_bro_fu_again()
+	_bro_fu_ledge()
 	_beam_way()
 	_beam_reach()
 	_beam_digs()
@@ -2345,6 +2346,28 @@ func _bro_fu_again() -> void:
 	_ticks(game, 60)
 	if game.bros or said:
 		_fail("With three players there's nobody to put an arm up for")
+
+
+# With nothing under someone who's out, their arm comes out of the nearest floor. If that's shot away, it's the next.
+func _bro_fu_ledge() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		var said: Array[String] = []
+		var game := _bros(said, 640, world)
+		var stage := game.arena
+		Stage.rock(stage, Vector2(848, 560), Vector2(912, 584), Stage.Ground.DIRT)
+		stage.paths().update(Rect2i(106, 59, 8, 3))
+		game.rules.hop_home = false
+		game.fighters[0].ground = null
+		game.fighters[0].center_on(Vector2(950, 400))
+		_knock_out(game, 0)
+		game.controls.seats[0].button(Controls.BRO, true)
+		_ticks(game, 40)
+		for spot: Vector2 in [Vector2(888, 560 if stage.down > 0 else 584), Vector2(1064, 648 if stage.down > 0 else 672)]:
+			var foot := game.bros[0].place(0) + Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+			if foot.distance_to(spot) > 0.1 or not game.fighters[0].arm:
+				_fail("In world %d the arm must come out of the floor at %s, not at %s" % [world, spot, foot])
+			stage.dig(Vector2(880, 572), 60)
+			_ticks(game, 2)
 
 
 # The line runs straight across the picture, so which way round the map it goes is up to the camera. Once it hums, it
