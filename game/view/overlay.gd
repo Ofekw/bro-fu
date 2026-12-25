@@ -12,7 +12,8 @@ func _ready() -> void:
 	city.visible = false
 
 
-# The HUD draws these three in front of the fighters: sights, numbers with shots left, and signs.
+# The HUD draws these four in front of the fighters: sights, numbers with shots left, signs,
+# and what the gong holds.
 func _reticle(_body: Fighter) -> void:
 	pass
 
@@ -23,6 +24,10 @@ func _tethers(_signs: Array[Rect2]) -> Array[Tag]:
 
 func _sign(_signs: Array[Rect2], _at: Vector2, _rise: float, _upcoming := false) -> void:
 	pass
+
+
+func _ticket(pad: Arena.Pickup, _color: Color, _charge: float) -> Rect2:
+	return Rect2(arena.view * pad.pos, Vector2.ZERO)
 
 
 func dress(night: bool) -> void:

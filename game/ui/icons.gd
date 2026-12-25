@@ -57,7 +57,7 @@ const LAG := "\ue077"
 const MODES := [CROWN, SKULL, ROCK, GATE, GOLD]
 # One per world effect, in the order of Rules.World.
 const WORLDS := ["", BALLOON, WEIGHT, FLIP, WIND, HAZE]
-# One per power family, in the order of Powers.Family. Each draws the way its shots fly.
+# One per power family, in the order of Powers.Family. Each moves like its shots: a bee weaves, a frog hops.
 const POWERS := ["", SPIN, HYPE, COMET, SKIP, BUZZ, CASH, ORBIT, LAG]
 
 # In the same units and format as the letters.
@@ -108,7 +108,7 @@ const CUTS := {
 	COMET: "72,38 96,46 106,66 98,90 76,101 53,94 42,72 50,49;0,-4 70,28 40,46;-2,42 34,54 32,78",
 	SKIP: "0,6 42,50 0,94;44,6 86,50 44,94;88,6 106,6 106,94 88,94",
 	BUZZ: "78,46 98,54 104,68 96,82 78,90;50,43 68,43 68,93 50,93;40,45 40,91 22,86 0,68 22,50;48,33 22,22 18,4 34,-6 50,4 58,33;66,33 66,8 82,-6 100,0 98,18 80,33",
-	CASH: "94,44 80,33 35,88 4,28 20,20 39,56 66,22 51,11 92,2;0,92 96,92 96,106 0,106",
+	CASH: "48,21 48,40 64,40 64,21 76,9 94,9 106,21 106,39 102,43 112,66 92,94 20,94 0,66 10,43 6,39 6,21 18,9 36,9|27,19 36,24 36,35 27,40 18,35 18,24|85,19 94,24 94,35 85,40 76,35 76,24",
 	ORBIT: "87,35 27,62 27,37 45,19 71,19;71,81 61,81 79,73;110,20 115,31 105,48 82,65 67,71 53,78 25,83 6,80 1,69 11,52 20,46 20,64 19,65 21,69 33,68 51,62 62,58 72,53 88,43 97,35 95,31 93,31 80,19 91,17",
 	LAG: "4,0 88,0 88,16 80,16 80,28 56,50 80,72 80,84 88,84 88,100 4,100 4,84 12,84 12,72 36,50 12,28 12,16 4,16",
 }

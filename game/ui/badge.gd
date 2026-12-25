@@ -33,22 +33,23 @@ static func shard(id: int, at: Vector2, size: float) -> PackedVector2Array:
 	return Transform2D(0, Vector2(size, size), 0, at) * PackedVector2Array(SHARDS[id])
 
 
-static func draw(on: CanvasItem, id: int, at: Vector2, size: float) -> void:
+static func draw(on: CanvasItem, id: int, at: Vector2, size: float, seen := 1.0) -> void:
 	var sheet := Pen.Sheet.new(on)
-	put(sheet, id, at, size)
+	put(sheet, id, at, size, seen)
 	sheet.draw(on)
 
 
 # "size" is half the height.
-static func put(sheet: Pen.Sheet, id: int, at: Vector2, size: float) -> void:
+static func put(sheet: Pen.Sheet, id: int, at: Vector2, size: float, seen := 1.0) -> void:
 	var tones: Array = Look.CREW[id]
 	var stone := ring(id, at, size)
-	sheet.fill(stone, [Look.INK], size * 0.18)
-	sheet.gem(stone, tones[0], tones[1])
+	var ink := Color(Look.INK, seen)
+	sheet.fill(stone, [ink], size * 0.18)
+	sheet.gem(stone, Color(tones[0], seen), Color(tones[1], seen))
 	# The fourth stone is widest near its top.
 	var middle := at.y - (size * 0.10 if id == 3 else 0.0)
 	var tall := size * 1.12
-	sheet.type(str(id + 1), Vector2(at.x, middle - tall * 0.5), tall, Look.INK, Type.MID)
+	sheet.type(str(id + 1), Vector2(at.x, middle - tall * 0.5), tall, ink, Type.MID)
 
 
 # The mark of a player who is out. "back" fills it up again from 0 to 1 as they return.

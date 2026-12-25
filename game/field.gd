@@ -871,6 +871,13 @@ func _kiosk(pad: Arena.Pickup) -> Rect2:
 	else:
 		shield_badge(Vector2.ZERO, GOLD)
 	draw_set_transform_matrix(city.transform)
+	var bounds := _ticket(pad, color, charge)
+	draw_set_transform(Vector2.ZERO)
+	return bounds.expand(arena.view * center - Vector2(0, 25))
+
+
+# What the gong holds, printed on the stub below it.
+func _ticket(pad: Arena.Pickup, color: Color, charge: float) -> Rect2:
 	var base := (arena.view * pad.pos).round()
 	var half := 42 if pad.power and pad.shield else 30
 	var height := 26 if pad.power or pad.world else 8
@@ -901,8 +908,7 @@ func _kiosk(pad: Arena.Pickup) -> Rect2:
 			shield_badge(base + Vector2(31, 11), GOLD)
 	box(base.x - half + 2, base.y + height - 5, half * 2 - 4, 3, color.darkened(0.68))
 	box(base.x - half + 2, base.y + height - 5, (half * 2 - 4) * charge, 3, PAPER)
-	draw_set_transform(Vector2.ZERO)
-	return bounds.expand(arena.view * center - Vector2(0, 25))
+	return bounds
 
 
 func _last_cast(strike: Strike, at: Vector2) -> void:

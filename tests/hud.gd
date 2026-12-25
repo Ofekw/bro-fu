@@ -41,6 +41,7 @@ func _run() -> void:
 	await _seam_contact()
 	_title_buttons()
 	_shot_rows()
+	await _prize_and_skull()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -362,6 +363,46 @@ func _shot_rows() -> void:
 	marks.tick(1.0)
 	if clear < 1.0 or marks._marks[0].faded > 0.5:
 		_fail("Shots left must fade while a round flies through them")
+
+
+# In 3D, the gong's sign says what is coming while it charges, dark, and lights up when it's ready.
+# A knockout's skull wears the color of whoever is out, not of whoever did it.
+func _prize_and_skull() -> void:
+	_fresh_3d()
+	game.rules.dynamic_camera = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(20)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = true
+	var prize := game.series.arena.special()
+	var sign_box := Rect2i(marks._perch(prize.pos, marks.HEAD, marks.OVER_ROW) - Vector2(16, 16), Vector2(32, 32))
+	for ready: bool in [false, true]:
+		prize.cooldown = 0.0 if ready else prize.charge_time * 0.5
+		marks.tick(0.0)
+		await RenderingServer.frame_post_draw
+		var dark := _painted(root.get_texture().get_image(), sign_box, Main.Ui.Look.NAVY)
+		if (dark < 100) != ready:
+			_fail("The gong's sign should be dark while it charges and lit when it's ready (ready: %s, %d dark pixels)" % [ready, dark])
+	var spot := Vector2(250, 330)
+	marks.hear(&"ko", 0, 1, spot, 0)
+	marks.tick(0.0)
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	var skull := Rect2i(marks.pin(spot - Vector2(0, marks.HEAD)) - Vector2(20, 20), Vector2(40, 40))
+	if _painted(image, skull, Main.Ui.Look.CREW[1][0]) < 100 or _painted(image, skull, Main.Ui.Look.CREW[0][0]):
+		_fail("When P1 knocks out P2, the skull should be in P2's color")
+
+
+# How many pixels in this part of the screen are exactly this color.
+func _painted(image: Image, box: Rect2i, color: Color) -> int:
+	var count := 0
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			count += int(image.get_pixel(x, y).to_rgba32() == color.to_rgba32())
+	return count
 
 
 # The 3D title draws its own buttons, so each needs a click of its own.
