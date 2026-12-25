@@ -481,7 +481,6 @@ func _collect() -> void:
 	var winner := _catcher() if rules.pinata else _claimant(pad.pos)
 	if not winner:
 		return
-	pinata = null
 	if pad.power:
 		winner.volley += 1
 		winner.power = pad.power
@@ -501,6 +500,7 @@ func _collect() -> void:
 		event.emit(&"omen", winner.id, -1, winner.center(), coming)
 	else:
 		_change_world(pad.world, winner)
+	pinata = null
 	if not pad.take():
 		arena.pickups.clear()
 

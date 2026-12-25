@@ -252,7 +252,7 @@ func _plus() -> void:
 
 # A gong in a small temple gate. When it's worth hitting, it sways in front of a crown of rays.
 func _gong() -> void:
-	var prize := _arena.special() if _home else null
+	var prize := _arena.special() if _home and not _arena.rules.pinata else null
 	if not prize:
 		return
 	var live := prize.cooldown <= 0.0

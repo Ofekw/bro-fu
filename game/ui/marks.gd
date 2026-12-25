@@ -200,14 +200,14 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			var prize := arena.special()
 			if prize.power:
 				_marks[actor].held = 0.0
-				_marks[actor].held_from = _hung
+				_marks[actor].held_from = _source()
 			if prize.shield:
 				_puff(Icon.SHIELD, Look.PAPER, 20.0, at, 0.7, actor)
 		&"omen":
 			# Nobody brings the end of an effect. The board warns of that one.
 			if actor >= 0:
 				_bringer = actor
-				_brought_from = _hung
+				_brought_from = _source()
 		&"ko":
 			_fall(_marks[target], at)
 			# With nobody left to catch it, their teammate's head is out too.
@@ -228,6 +228,11 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			_jolt = 0.0
 			if not value:
 				_ring_out(at)
+
+
+# Where on screen a prize comes from: out of its piñata, or from the sign over its gong.
+func _source() -> Vector2:
+	return pin(series.pinata.pos) if series.pinata else _hung
 
 
 # The prize is there to be had, from here.
@@ -676,7 +681,7 @@ func _signs() -> void:
 
 
 # What the prize is. The sign is up while it charges, small and dark, so everyone can see what is coming
-# and where. Its rim fills until the gong rings, then it jumps to full size and lights up. Over a piñata the
+# and where. Its rim fills until the gong rings, then it jumps to full size and lights up. For a piñata the
 # rim is in pieces, one for each hit it takes, and once it has burst the sign flies along with the prize.
 func _prize(prize: Arena.Pickup) -> void:
 	var family := Powers.family(prize.power)
@@ -684,6 +689,11 @@ func _prize(prize: Arena.Pickup) -> void:
 	var words: String = Icon.world(prize.world) if prize.world else Icon.POWERS[family] if prize.power else Icon.SHIELD
 	var hung := series.pinata
 	var at := hung.pos if hung else prize.pos
+	# A piñata carries its own sign, so it only needs one here when that's out of sight.
+	if hung and Rect2(Vector2.ZERO, SCREEN).has_point(pin(at)) and not SCORE.has_point(pin(at)):
+		if hung.hanging() and not still:
+			_waves(tint)
+		return
 	if prize.cooldown > 0.0:
 		_sign(at, _hung, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
 		return

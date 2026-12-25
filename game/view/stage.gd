@@ -14,6 +14,7 @@ const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
+const Traces = preload("res://game/view/traces.gd")
 const World = preload("res://game/view/world.gd")
 
 const UNIT := 32.0
@@ -42,6 +43,8 @@ var sky := Heavens.new()
 var backdrop := Backdrop.new()
 var calm := Calm.new(1)
 var world := World.new()
+# The marks that shots leave in the air.
+var traces := Traces.new()
 var actors := Actors.new()
 var gore: Gore
 # What is still flat. It is painted on a picture of its own that hangs between the rock and the fighters.
@@ -71,6 +74,7 @@ func _ready() -> void:
 	add_child(calm)
 	add_child(world)
 	world.visible = solid
+	add_child(traces)
 	add_child(actors)
 	if blood_3d:
 		gore = Gore.new()
@@ -141,6 +145,7 @@ func show_match(game: Series) -> void:
 	if series:
 		series.event.connect(_event)
 	overlay.show_match(series)
+	traces.show_match(overlay)
 	actors.show_match(overlay)
 	if gore:
 		gore.show_match(series)
@@ -167,6 +172,7 @@ func tick(dt: float, quiet := false) -> void:
 func _line_up(dt := 0.0) -> void:
 	if solid:
 		world.tick(overlay, dt, _seen(), camera.position)
+	traces.tick(dt, camera.position)
 	calm.tick(overlay, world.hush)
 	actors.line_up(camera.position)
 	if gore:

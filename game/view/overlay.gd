@@ -188,7 +188,8 @@ func _wake(p: Cast.Pulse, at: Vector2, forecast: Vector2) -> void:
 	forecast -= led - at
 	at = led
 	if p.family == Family.LAG and not p.burst:
-		if forecast.is_finite():
+		# A demonstration only shows where the main shot will go off, or nobody could see a thing.
+		if forecast.is_finite() and (not p.demo or p.primary_volley >= 0):
 			var zone := at + forecast
 			var reach := 84 if p.heavy else 71
 			_disc(zone, reach, Color(color, 0.22))

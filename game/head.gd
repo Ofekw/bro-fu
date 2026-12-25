@@ -118,11 +118,14 @@ func _heading(axis: float, mate: Vector2) -> float:
 	var gap := stage.delta(pos, mate) if mate.is_finite() else Vector2.INF
 	if not gap.is_finite() or axis * gap.x < 0.0:
 		return axis * LEAP_SPEED.x
+	return clampf(gap.x / maxf(flight(gap.y, -velocity.y * down), 0.05), -LEAP_SPEED.x, LEAP_SPEED.x)
+
+
+## How many seconds a leap that rises this fast takes to come down to this far below it, or to get to the top
+## if that's higher than it goes.
+func flight(drop: float, rise: float) -> float:
 	var pull := GRAVITY * stage.gravity
-	var rise := -velocity.y * down
-	# When it comes down to their height, or gets to the top if they're higher than that.
-	var time := (rise + sqrt(maxf(0.0, rise * rise + 2.0 * pull * gap.y * down))) / pull
-	return clampf(gap.x / maxf(time, 0.05), -LEAP_SPEED.x, LEAP_SPEED.x)
+	return (rise + sqrt(maxf(0.0, rise * rise + 2.0 * pull * drop * down))) / pull
 
 
 func _lift_off(speed: Vector2) -> void:

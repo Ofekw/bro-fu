@@ -1,7 +1,9 @@
 extends RefCounted
-## The shapes the arena's props are made of, each built where it belongs: x from the prop's middle,
-## y up from the ground and z from the face of the rock, in pixels. White ones are coloured when drawn.
+## The shapes the arena's props and the marks in the air are made of, each built where it belongs: x from
+## its middle, y up from the ground and z from the face of the rock, in pixels. White ones are coloured
+## when drawn.
 
+const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Solid = preload("res://game/view/props/solid.gd")
 
@@ -30,6 +32,22 @@ const GATE := [
 const SWIRL := [Vector2(1, 0), Vector2(0.72, 0.5), Vector2(0.42, 1.1), Vector2(0.16, 1.8)]
 const TONES := [[0.80, 0.67, 0.50], [0.67, 0.50, 0.36], [0.45, 0.33, 0.25], [0.2]]
 const ARMS := 9
+# A boot seen from the side, standing on its sole.
+const BOOT := [
+	Vector2(-9, 26), Vector2(4, 26), Vector2(4, 13), Vector2(13, 9), Vector2(17, 4), Vector2(17, 0), Vector2(-9, 0),
+]
+# The colours of a piñata, the one that holds out longest first.
+const BANDS := [Color("12d7ff"), Color("ffd21f"), Color("ff5cf0")]
+# The right wing of the bird that carries it, from the shoulder out.
+const WING := [Vector2(0, 4), Vector2(12, 9), Vector2(27, 3), Vector2(21, -2), Vector2(12, -3), Vector2(0, -4)]
+# One of the feathers on its head, from the root up.
+const FEATHER := [
+	Vector2(-1.5, 0), Vector2(-4.5, 12), Vector2(-4, 20), Vector2(0, 26), Vector2(4, 20), Vector2(4.5, 12), Vector2(1.5, 0),
+]
+# A dart that points right, for the way a shot went.
+const DART := [Vector2(-4, -4.5), Vector2(-2, 0), Vector2(-4, 4.5), Vector2(6, 0)]
+# The head of an arrow that points right, with its tip at the origin.
+const TIP := [Vector2(-21, 0), Vector2(-28, 17), Vector2(0, 0), Vector2(-28, -17)]
 # From the middle of a gong to its edge: a radius, and how far that ring stands out.
 const GONG := [Vector2(4.5, 6), Vector2(7.5, 3), Vector2(14, 3), Vector2(16, 5), Vector2(18.5, 2.5)]
 # Where the corners of a square made of two triangles lie on it.
@@ -205,6 +223,149 @@ static func hull() -> ArrayMesh:
 		solid.loft(nozzle, Look.NAVY, [[Look.COBALT], [Look.NAVY]], Color(Look.HOT, 0))
 	solid.shade(false)
 	return solid.model()
+
+
+# A splinter 24 px long that points right, for anything that flies or flashes by.
+static func splinter() -> ArrayMesh:
+	var solid := Solid.new()
+	var hip := [Vector3(4, 3, 0), Vector3(4, 0, 3), Vector3(4, -3, 0), Vector3(4, 0, -3)]
+	for i: int in hip.size():
+		var next: Vector3 = hip[(i + 1) % hip.size()]
+		solid.tri(Vector3(12, 0, 0), next, hip[i], Color.WHITE)
+		solid.tri(Vector3(-12, 0, 0), hip[i], next, Color.WHITE)
+	solid.shade()
+	return solid.model()
+
+
+# The sign that someone is coming down boots first. Grown a little, it's the dark board behind that sign.
+static func boot(grow := 0.0) -> ArrayMesh:
+	return _cut(Solid.inset(BOOT, -grow))
+
+
+# A sign of the game's own alphabet, this many pixels high and never much wider. Grown a little, it's
+# the dark board behind that sign.
+static func emblem(letter: String, tall: float, grow := 0.0) -> ArrayMesh:
+	var solid := Solid.new()
+	var drawn := Letters.glyph(letter)
+	var size := minf(tall / 100.0, tall * 1.15 / drawn.width)
+	for piece: Letters.Piece in drawn.pieces:
+		var outlines := []
+		for i: int in piece.rings.size():
+			var outline := []
+			for k: int in piece.rings[i].size():
+				var corner := piece.rings[i][k] + piece.miters[i][k] * grow / size
+				outline.append(Vector2(corner.x - drawn.width * 0.5, 50.0 - corner.y) * size)
+			outlines.append(outline)
+		_board(solid, outlines, piece.faces)
+	return solid.model()
+
+
+# Only the edge of such a sign, from this far inside its outline to this far outside.
+static func edge(letter: String, tall: float, inside: float, outside: float) -> ArrayMesh:
+	var solid := Solid.new()
+	var drawn := Letters.glyph(letter)
+	var size := minf(tall / 100.0, tall * 1.15 / drawn.width)
+	for piece: Letters.Piece in drawn.pieces:
+		for i: int in piece.rings.size():
+			var lines := [PackedVector3Array(), PackedVector3Array()]
+			for k: int in piece.rings[i].size():
+				for side: int in 2:
+					var corner := piece.rings[i][k] + piece.miters[i][k] * (outside if side else -inside) / size
+					lines[side].append(Vector3(corner.x - drawn.width * 0.5, 50.0 - corner.y, 0) * size)
+			for k: int in lines[0].size():
+				var next: int = (k + 1) % lines[0].size()
+				solid.quad(lines[1][k], lines[1][next], lines[0][next], lines[0][k], Color.WHITE)
+	return solid.model()
+
+
+# An eight-sided board, for the middle of a piñata or a dot in a line.
+static func disc(radius: float) -> ArrayMesh:
+	var outline := []
+	for i: int in 8:
+		outline.append(Vector2.from_angle(PI / 8 - TAU * i / 8) * radius)
+	return _cut(outline)
+
+
+# A third of the rim of a piñata.
+static func rim() -> ArrayMesh:
+	var outline := []
+	for i: int in 5:
+		outline.append(Vector2.from_angle(PI / 2 + deg_to_rad(50.0 - 25.0 * i)) * 26.0)
+	for i: int in 5:
+		outline.append(Vector2.from_angle(PI / 2 - deg_to_rad(50.0 - 25.0 * i)) * 18.5)
+	return _cut(outline)
+
+
+static func feather() -> ArrayMesh:
+	return _cut(FEATHER)
+
+
+static func dart() -> ArrayMesh:
+	return _cut(DART)
+
+
+# The head of the arrow to a knockout. Grown a little, it's the dark board behind it.
+static func tip(grow := 0.0) -> ArrayMesh:
+	return _cut(Solid.inset(TIP, -grow))
+
+
+# The same for an arrowhead that says "this way".
+static func pointer(grow := 0.0) -> ArrayMesh:
+	return _cut(Solid.inset(CHEVRON, -grow))
+
+
+# The bird that holds a piñata up, seen from the front. It stands on the end of the rope. Its eyes and
+# its feathers move, so they aren't part of it.
+static func bird() -> ArrayMesh:
+	var solid := Solid.new()
+	var shade := Color("d9c6ff")
+	var beak := Color("ff7a1a")
+	solid.loft([
+		Solid.oval(6, Vector2(4, 5), 9, 6), Solid.oval(6, Vector2(8.5, 9), 10, 1), Solid.oval(6, Vector2(6, 7), 11, -8),
+	], Look.PAPER, [[Look.PAPER, Look.PAPER, shade, shade, shade, Look.PAPER], [shade]], shade)
+	solid.loft([
+		Solid.oval(6, Vector2(6, 5.5), 26, 8), Solid.oval(6, Vector2(9.5, 8.5), 26, 3), Solid.oval(6, Vector2(7, 6.5), 26, -5),
+	], Look.PAPER, [[Look.PAPER, Look.PAPER, shade, shade, shade, Look.PAPER], [shade]], shade)
+	var tip := Vector3(0, 14, 17)
+	var root := [Vector3(-3.6, 24, 8), Vector3(3.6, 24, 8), Vector3(0, 19, 8)]
+	for i: int in 3:
+		solid.tri(tip, root[i], root[(i + 1) % 3], beak)
+	for x: float in [-3.0, 3.0]:
+		solid.box(Vector3(x - 0.9, -1, 0), Vector3(x + 0.9, 5, 1.8), beak)
+	solid.shade()
+	return solid.model()
+
+
+# Its right wing. Turned round, it's the left one.
+static func wing() -> ArrayMesh:
+	var solid := Solid.new()
+	solid.plate(WING, 1.6, -1.6, 0.8, Look.PAPER, [Look.PAPER, Look.PAPER, Look.INK, Look.INK, Color("d9c6ff"), Look.PAPER], [Look.INK])
+	solid.shade()
+	return solid.model()
+
+
+# One shape cut out of a board.
+static func _cut(outline: Array) -> ArrayMesh:
+	var solid := Solid.new()
+	_board(solid, [outline], Geometry2D.triangulate_polygon(PackedVector2Array(outline)))
+	return solid.model()
+
+
+# A sign cut out of a board. The faces are corners of its outlines, counted on from one to the next.
+static func _board(solid: Solid, outlines: Array, faces: PackedInt32Array) -> void:
+	var corners := PackedVector3Array()
+	for outline: Array in outlines:
+		corners.append_array(Solid.at(outline, 2))
+		solid.walls(Solid.at(outline, 2), Solid.at(outline, -2), [Color(0.62, 0.5, 0.82)])
+	for i: int in range(0, faces.size(), 3):
+		var a := corners[faces[i]]
+		var b := corners[faces[i + 1]]
+		var c := corners[faces[i + 2]]
+		# They may run either way round, but only one of those faces the viewer.
+		if (c - a).cross(b - a).z > 0.0:
+			solid.tri(a, b, c, Color.WHITE)
+		else:
+			solid.tri(a, c, b, Color.WHITE)
 
 
 # The outline of a slab that sinks a little into the ground, with its top corners cut off.

@@ -1,0 +1,385 @@
+## What's over in a moment: the way each gun of the opening demonstration shoots, the way the shot that knocked
+## someone out came, where a dive is about to land, and a mark of its own for a shot that was dodged or wasted.
+## None of it covers a shot that still counts, or anyone in the fight.
+extends "res://game/view/air.gd"
+
+const Cast = preload("res://game/cast.gd")
+const Powers = preload("res://game/powers.gd")
+const Prize = preload("res://game/view/prize.gd")
+const Rescue = preload("res://game/view/rescue.gd")
+const Rules = preload("res://game/rules.gd")
+
+# How long the trails of a demonstration take to clear out, just before everyone can shoot.
+const VANISH := 0.2
+# No more knockouts than this show at once where they came from.
+const SHOWN := 2
+# How wide the line of that arrow is, and the dark rim round it.
+const LINE := 4.0
+const RIM := 2.5
+# A disc comes home the way it went, so each way keeps this far to one side.
+const LANE := 5.0
+# How high a boot hovers over the place where a dive will end.
+const HOVER := 14.0
+
+var _splinters := _part(Models.splinter(), 128)
+var _cells := _part(Models.cell(), 8)
+var _boots := _part(Models.boot(), 8)
+var _boot_backs := _part(Models.boot(3.0), 8)
+var _darts := _part(Models.dart(), 768)
+var _tips := _part(Models.tip(), 8)
+var _tip_backs := _part(Models.tip(3.0), 8)
+var _prize := Prize.new()
+var _rescue := Rescue.new()
+
+# The way each shot has come so far. Those of a demonstration stay until they've faded.
+var _trails: Dictionary[Cast.Pulse, Trail] = {}
+var _blames: Array[Blame] = []
+var _bits: Array[Bit] = []
+var _dice := RandomNumberGenerator.new()
+
+
+# The way a shot went. It runs on past the edges of the map. A demonstration shows it as darts in the colour of
+# whoever fired. Each goes again soon after the shot has passed, so nobody's way gets lost under another.
+class Trail:
+	const GAP := 17.0
+	# How high a hop goes for its length.
+	const HUMP := 0.3
+	# How long a dart stays whole, and when it's gone.
+	const WHOLE := 0.25
+	const GONE := 0.5
+
+	var tint: Color
+	var age := 0.0
+	var start: Vector2
+	var points := PackedVector2Array()
+	var ways := PackedVector2Array()
+	# How old the trail was at each of them.
+	var born := PackedFloat32Array()
+	var box: Rect2
+	var end: Vector2
+	# How far the shot has to go until the next dart.
+	var _left := GAP
+
+	func _init(from: Vector2, color: Color) -> void:
+		tint = Color(color, 0)
+		box = Rect2(from, Vector2.ZERO)
+		start = from
+		end = from
+
+	func follow(step: Vector2, lane: float) -> void:
+		var long := step.length()
+		if long < 0.5:
+			return
+		var way := step / long
+		while _left <= long:
+			points.append(end + way * _left + way.orthogonal() * lane)
+			ways.append(way)
+			born.append(age)
+			_left += GAP
+		_left -= long
+		end += step
+		box = box.expand(end)
+
+	# A shot that skips goes over everyone between two landings, like a stone over water.
+	func hop(step: Vector2) -> void:
+		var rise := step.orthogonal() * HUMP
+		if rise.y > 0.0:
+			rise = -rise
+		var count := roundi(step.length() / GAP)
+		for i: int in range(1, count + 1):
+			var part := float(i) / count
+			points.append(end + step * part + rise * 4.0 * part * (1.0 - part))
+			ways.append((step + rise * 4.0 * (1.0 - 2.0 * part)).normalized())
+			born.append(age)
+		box = box.expand(end + step * 0.5 + rise).expand(end + step)
+		end += step
+
+
+# Where a knockout came from: one arrow in the colour of whoever fired, all the way from the gun to who's out. It
+# stands still, because anything that moves could be a shot that still counts.
+class Blame:
+	const LIFE := 1.2
+	# How long its line stays whole, and when it's gone.
+	const WHOLE := 0.4
+	const GONE := 0.9
+	# A shot can stray this far without a bend in the line, so a weave or a hop doesn't show.
+	const SLACK := 26.0
+	# How far from the middle of whoever is out its tip stands, and how much farther right above them, where
+	# their skull hangs.
+	const OUT := 30.0
+	const OVER := 40.0
+	const HEAD := 20.0
+	const LEAST := 60.0
+
+	var tint: Color
+	var line: PackedVector2Array
+	var way: Vector2
+	var tip: Vector2
+	var box: Rect2
+	var age := 0.0
+
+	func _init(trail: Trail, at: Vector2) -> void:
+		tint = trail.tint
+		var points := PackedVector2Array([trail.start])
+		points.append_array(trail.points)
+		points.append(at)
+		line = _bends(points, 0, points.size() - 1)
+		# The head needs a straight stretch.
+		while line.size() > 1 and line[-1].distance_to(at) < OUT + HEAD + 10.0:
+			line.remove_at(line.size() - 1)
+		way = (at - line[-1]).normalized()
+		if not way:
+			way = Vector2.RIGHT
+		var above := maxf(0.0, way.y)
+		var out := OUT + OVER * above * above
+		tip = at - way * out
+		if line.size() == 1 and line[0].distance_to(at) < out + LEAST:
+			line[0] = tip - way * LEAST
+		line.append(tip - way * HEAD)
+		box = Rect2(tip, Vector2.ZERO)
+		for point: Vector2 in line:
+			box = box.expand(point)
+
+	# The start of a stretch, and every bend up to its end.
+	func _bends(points: PackedVector2Array, first: int, last: int) -> PackedVector2Array:
+		var bend := -1
+		var most := SLACK
+		for i: int in range(first + 1, last):
+			var off := points[i].distance_to(Geometry2D.get_closest_point_to_segment(points[i], points[first], points[last]))
+			if off > most:
+				most = off
+				bend = i
+		if bend < 0:
+			return PackedVector2Array([points[first]])
+		return _bends(points, first, bend) + _bends(points, bend, last)
+
+
+# A scrap in the air that shrinks away. With a home, its place is measured from that fighter.
+class Bit:
+	var part: Part
+	var pos: Vector2
+	var velocity: Vector2
+	var size: Vector3
+	var tint: Color
+	var life: float
+	var home: Fighter
+	var age := 0.0
+	# How it's turned, and how fast it tumbles and falls. One that doesn't tumble points the way it flies.
+	var turn := 0.0
+	var spin := 0.0
+	var weight := 0.0
+
+	func _init(shape: Part, at: Vector2, way: Vector2, scale: Vector3, color: Color, time: float, owner: Fighter = null) -> void:
+		part = shape
+		pos = at
+		velocity = way
+		size = scale
+		tint = Color(color, 0)
+		life = time
+		home = owner
+
+
+func _ready() -> void:
+	add_child(_prize)
+	add_child(_rescue)
+
+
+func show_match(flat: Overlay) -> void:
+	if _series and _series.event.is_connected(_event):
+		_series.event.disconnect(_event)
+	super(flat)
+	_prize.show_match(flat)
+	_rescue.show_match(flat)
+	_clear()
+	if _series:
+		_series.event.connect(_event)
+
+
+## Once a tick, when the camera has found its place.
+func tick(dt: float, eye: Vector3) -> void:
+	_eye = eye
+	if _series:
+		_follow()
+		_draw_trails(dt)
+		_draw_blames(dt)
+		_warn()
+		_draw_bits(dt)
+	for part: Part in _parts:
+		part.finish()
+	_prize.tick(dt, eye)
+	_rescue.tick(dt, eye)
+
+
+func _clear() -> void:
+	_trails.clear()
+	_blames.clear()
+	_bits.clear()
+	_rescue.clear()
+	_dice.seed = _arena.map_seed if _arena else 1
+
+
+func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+	match kind:
+		&"map":
+			_arena = _series.arena
+			_clear()
+		&"world" when Rules.turns(value):
+			_clear()
+		&"ko" when _series.cause:
+			var trail := _lead(_series.cause)
+			_blames.append(Blame.new(trail, trail.end + _arena.delta(_arena.wrap_point(trail.end), at)))
+			if _blames.size() > SHOWN:
+				_blames.pop_front()
+		&"rescue":
+			_rescue.burst(target, at)
+		&"dodge" when _series.cause:
+			_graze(_series.cause, at)
+		&"miss":
+			_spray(at, 3, 90.0, 0.45, _color(actor), 0.18)
+		&"thud":
+			_spray(at, 7, 170.0, 0.7, Look.PAPER, 0.28)
+		&"stomp", &"clonk":
+			_spray(at, 6, 220.0, 0.8, Look.PAPER, 0.24)
+		&"clash":
+			_spray(at, 9, 320.0, 1.1, Look.PAPER, 0.26)
+		&"whack":
+			_smash(_series.fighters[_series.players.find(actor)], at, value)
+
+
+# A demonstrated gun only shows the way of its main shot, without whatever comes along with it.
+func _follow() -> void:
+	var trails: Dictionary[Cast.Pulse, Trail] = {}
+	if _series.phase == Series.Phase.READY:
+		trails = _trails
+	for shot: Cast.Pulse in _series.pulses:
+		if shot.age >= 0.0 and (not shot.demo or shot.primary_volley >= 0):
+			trails[shot] = _lead(shot)
+	_trails = trails
+
+
+# The trail of a shot, up to where it is now.
+func _lead(shot: Cast.Pulse) -> Trail:
+	var trail: Trail = _trails.get(shot)
+	# In a fight, one that still circles its owner has just come from them.
+	var circles := shot.family == Powers.Family.ORBIT and shot.tethered()
+	if not trail or circles and not shot.demo:
+		trail = Trail.new(shot.caster.center() if circles else shot.origin, _color(shot.caster.id))
+	var step := _arena.delta(_arena.wrap_point(trail.end), shot.pos)
+	if shot.family == Powers.Family.SKIP:
+		trail.hop(step)
+	else:
+		trail.follow(step, LANE if shot.family == Powers.Family.SPIN else 0.0)
+	return trail
+
+
+# A shot that slips past someone leaves two streaks there.
+func _graze(shot: Cast.Pulse, at: Vector2) -> void:
+	var step := _arena.delta(shot.last, shot.pos)
+	var way := (step if step else shot.velocity).normalized()
+	for side: float in [-1.0, 1.0]:
+		var start := at + (way.orthogonal() * 4.0 - way * 9.0) * side
+		_bits.append(Bit.new(_splinters, start, way * 220.0, Vector3(1.7, 0.6, 0.6), Look.PAPER, 0.2))
+
+
+func _spray(at: Vector2, count: int, speed: float, size: float, color: Color, life: float) -> void:
+	for i: int in count:
+		var way := Vector2.from_angle(TAU * (i + _dice.randf()) / count)
+		_bits.append(Bit.new(_splinters, at, way * speed * _dice.randf_range(0.7, 1.3), Vector3.ONE * size, color, life))
+
+
+# A hit on the piñata costs it a piece of its rim, and its bird a feather of the same colour. Both go to shreds
+# at once, so whatever is still whole is a hit to go. It also sends a shot home to whoever hit it. The last
+# hit bursts the rest, in a shower of every colour.
+func _smash(hitter: Fighter, at: Vector2, left: int) -> void:
+	var from := _arena.delta(hitter.center(), at)
+	var way := from.normalized()
+	_bits.append(Bit.new(_cells, from, -from / 0.22, Vector3.ONE, Look.PAPER, 0.22, hitter))
+	var rim := at + Vector2.UP.rotated(-_series.pinata.angle - TAU * left / 3) * 22.0
+	_shred(rim, 12, way * 140.0, 180.0, 420.0, [Models.BANDS[left]])
+	_shred(_series.pinata.hook - Vector2(0, Prize.CROWN + 10), 5, Vector2(0, -60), 90.0, 160.0, [Models.BANDS[left]])
+	if not left:
+		_shred(at, 24, way * 120.0, 260.0, 420.0, Models.BANDS)
+
+
+# Scraps of paper that fly off this way and that, then tumble down.
+func _shred(at: Vector2, count: int, push: Vector2, speed: float, weight: float, colors: Array) -> void:
+	for i: int in count:
+		var way := push + Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(0.25, 1.0) * speed
+		var paper := Bit.new(_bars, at, way, Vector3(7, 5, 1), colors[i % colors.size()], _dice.randf_range(0.5, 1.0))
+		paper.spin = _dice.randf_range(-14.0, 14.0)
+		paper.weight = weight
+		_bits.append(paper)
+
+
+# The way each demonstrated gun shoots.
+func _draw_trails(dt: float) -> void:
+	if _series.phase != Series.Phase.READY:
+		return
+	var left := clampf((_series.queue_opens_at() - _series.clock) / VANISH, 0.0, 1.0)
+	for trail: Trail in _trails.values():
+		for shift: Vector2 in _shifts(trail.box.grow(10)):
+			for i: int in trail.points.size():
+				var size := left * (1.0 - smoothstep(Trail.WHOLE, Trail.GONE, trail.age - trail.born[i]))
+				if size < 0.02:
+					continue
+				var form := Basis(Vector3.BACK, -trail.ways[i].angle()) * size
+				_darts.put(Transform3D(form * 1.55, _spot(trail.points[i] + shift, DEPTH - 0.05)), Color(Look.INK, 0))
+				_darts.put(Transform3D(form, _spot(trail.points[i] + shift, DEPTH)), trail.tint)
+		trail.age += dt
+
+
+# The arrow is thick for a blink. Then its line gets thin, and its head goes last.
+func _draw_blames(dt: float) -> void:
+	for i: int in range(_blames.size() - 1, -1, -1):
+		var blame := _blames[i]
+		var fresh := 0.0 if _flat.still else maxf(0.0, 1.0 - blame.age / 0.12)
+		var wide := (1.0 + 1.5 * fresh) * (1.0 - smoothstep(Blame.WHOLE, Blame.GONE, blame.age))
+		var size := (1.0 + 0.4 * fresh) * clampf((Blame.LIFE - blame.age) / 0.2, 0.02, 1.0)
+		var form := Basis(Vector3.BACK, -blame.way.angle()) * size
+		for shift: Vector2 in _shifts(blame.box.grow(30)):
+			for k: int in blame.line.size() - 1 if wide > 0.05 else 0:
+				var from := blame.line[k] + shift
+				var to := blame.line[k + 1] + shift
+				_bar(from, to, (LINE + 2.0 * RIM) * wide, DEPTH + 0.1, Color(Look.INK, 0))
+				_bar(from, to, LINE * wide, DEPTH + 0.15, blame.tint)
+			_tip_backs.put(Transform3D(form, _spot(blame.tip + shift, DEPTH + 0.1)), Color(Look.INK, 0))
+			_tips.put(Transform3D(form, _spot(blame.tip + shift, DEPTH + 0.15)), blame.tint)
+		blame.age += dt
+		if blame.age >= Blame.LIFE:
+			_blames.remove_at(i)
+
+
+func _color(id: int) -> Color:
+	return Look.CREW[id][0] if id >= 0 else Look.PAPER
+
+
+# A boot over the place where someone is about to come down, and a line to it from theirs.
+func _warn() -> void:
+	for body: Fighter in _series.fighters:
+		if not body.diving:
+			continue
+		var tint := Color(_color(body.id), 0)
+		var sole := body.landing - Vector2(0, HOVER * body.down)
+		var form := Basis(Vector3.BACK, PI) if body.down < 0.0 else Basis.IDENTITY
+		for shift: Vector2 in _shifts(Rect2(body.pos, Vector2.ZERO).expand(body.landing).grow(30)):
+			_bar(body.pos + shift, sole + shift, 7.0, DEPTH, Color(Look.INK, 0))
+			_bar(body.pos + shift, sole + shift, 3.0, DEPTH + 0.05, tint)
+			_boot_backs.put(Transform3D(form, _spot(sole + shift, DEPTH + 0.1)), Color(Look.INK, 0))
+			_boots.put(Transform3D(form, _spot(sole + shift, DEPTH + 0.15)), tint)
+
+
+func _draw_bits(dt: float) -> void:
+	for i: int in range(_bits.size() - 1, -1, -1):
+		var bit := _bits[i]
+		var at := bit.pos + (bit.home.center() if bit.home else Vector2.ZERO)
+		var size := bit.size * minf(1.0, 2.0 - 2.0 * bit.age / bit.life)
+		var turn := bit.turn if bit.spin else -bit.velocity.angle()
+		var form := Basis(Vector3.BACK, turn) * Basis.from_scale(size)
+		for shift: Vector2 in _shifts(Rect2(at, Vector2.ZERO).grow(30)):
+			bit.part.put(Transform3D(form, _spot(at + shift, DEPTH)), bit.tint)
+		bit.turn += bit.spin * dt
+		bit.velocity.y += bit.weight * dt
+		bit.pos += bit.velocity * dt
+		bit.age += dt
+		if bit.age >= bit.life:
+			_bits.remove_at(i)

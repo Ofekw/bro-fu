@@ -1,6 +1,7 @@
 extends "game.gd"
 
 const Choose = preload("res://game/ui/pages/choose.gd")
+const Models = preload("res://game/view/props/models.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
 
@@ -444,8 +445,8 @@ func _prize_and_skull() -> void:
 		_fail("A shot passing the skull mustn't dim it")
 
 
-# In 3D with Piñata on, the prize's sign goes wherever the piñata does. Its rim has a piece for each hit that's
-# left, and once it has burst, the prize goes to whoever catches it from there.
+# In 3D with Piñata on, the prize goes to whoever catches it from wherever that was. The rim of the next one
+# has a piece for each hit that's left.
 func _hanging_prize() -> void:
 	_fresh_3d()
 	game.rules.pinata = true
@@ -464,7 +465,6 @@ func _hanging_prize() -> void:
 	var taker := bout.fighters[0]
 	var prize := bout.arena.special()
 	var hung := bout.pinata
-	var over := func(at: Vector2) -> Vector2: return bout.arena.on_screen(at) - Vector2(0, Series.Pinata.RADIUS * bout.arena.view.get_scale().y + 31)
 	prize.power = 9
 	prize.world = Main.Rules.World.NORMAL
 	prize.cooldown = 0.0
@@ -476,33 +476,30 @@ func _hanging_prize() -> void:
 			break
 		hung.pos = taker.center()
 		hung.velocity = Vector2.ZERO
-		before = over.call(hung.pos)
+		before = bout.arena.on_screen(hung.pos)
 		_ticks(1)
 	if taker.power != 9 or marks._marks[0].held > 0.1 or marks._marks[0].held_from.distance_to(before) > 12.0:
-		_fail("The prize should go to P1 from its sign at %s, not from %s" % [before, marks._marks[0].held_from])
-	# The next one, first as it fills up on the right, then on the left with fewer and fewer hits to go.
+		_fail("The prize should go to P1 from where they caught it, at %s, not from %s" % [before, marks._marks[0].held_from])
 	_ticks(1)
 	hung = bout.pinata
-	prize.power = 9
+	prize.power = 11
 	prize.world = Main.Rules.World.NORMAL
 	var under := bout.arena.view.affine_inverse()
 	for body: Main.Fighter in bout.fighters:
 		body.pos = under * Vector2(150 + 980 * body.id, 640)
-	marks.tick(1.0)
-	var rim: Array[int] = []
-	for left: int in [0, 3, 2, 1]:
-		hung.pos = under * Vector2(440 if left else 840, 300)
+	hung.hook = under * Vector2(640, 220)
+	hung.angle = 0.0
+	prize.cooldown = 0.0
+	for left: int in [3, 2, 1]:
 		hung.bands = left
-		prize.cooldown = 0.0 if left else prize.charge_time * 0.5
-		marks.tick(0.0)
+		# Its bird has to bring it in first.
+		_ticks(40)
 		var image := await _picture()
-		var box := Rect2i(over.call(hung.pos) - Vector2(18, 18), Vector2(36, 36))
-		if left:
-			rim.append(_painted(image, box, Main.Ui.Look.PAPER))
-		elif _painted(image, box, Main.Ui.Look.NAVY) < 100:
-			_fail("A dark sign should hang over the piñata while it fills up")
-	if rim[0] < rim[1] + 25 or rim[1] < rim[2] + 25 or rim[2] < 25:
-		_fail("The rim over the piñata should lose a piece with each hit (%d, %d, then %d pixels)" % rim)
+		var middle := bout.arena.on_screen(hung.hook + Vector2(0, hung.length))
+		for piece: int in 3:
+			var seen := _painted(image, Rect2i(middle - Vector2(30, 30), Vector2(60, 60)), Models.BANDS[piece], 8)
+			if (seen > 100) != (piece < left):
+				_fail("With %d hits to go, the rim of the piñata has %d pixels of piece %d" % [left, seen, piece + 1])
 
 
 # In 3D, a marker shows the shots that are left and nothing in place of the others. With Fists on, an empty
@@ -783,13 +780,14 @@ func _turning_rock() -> void:
 			_fail("The block should be gone soon after the way %s" % trip)
 
 
-# How many pixels in this part of the screen are exactly this color.
-func _painted(image: Image, box: Rect2i, color: Color) -> int:
+# How many pixels in this part of the screen are this color. In the 3D scene, one can be off by a few steps.
+func _painted(image: Image, box: Rect2i, color: Color, slack := 0) -> int:
 	var count := 0
 	box = box.intersection(Rect2i(Vector2i.ZERO, image.get_size()))
 	for y: int in range(box.position.y, box.end.y):
 		for x: int in range(box.position.x, box.end.x):
-			count += int(image.get_pixel(x, y).to_rgba32() == color.to_rgba32())
+			var pixel := image.get_pixel(x, y)
+			count += int(maxi(maxi(absi(pixel.r8 - color.r8), absi(pixel.g8 - color.g8)), absi(pixel.b8 - color.b8)) <= slack)
 	return count
 
 
