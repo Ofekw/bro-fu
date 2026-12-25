@@ -168,7 +168,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 		var given := _numbers("pace", "0,0")
 		pace = Vector2(given[0], given[1])
 	model.pace = pace
-	model.gust = float(_text("gust", "0"))
+	model.gust.x = float(_text("gust", "0"))
+	model.veer = model.gust.x * 0.6
 	model.windup = float(_text("windup", "0"))
 	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"]
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.

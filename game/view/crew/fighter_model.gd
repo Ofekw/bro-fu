@@ -5,6 +5,7 @@ extends Node3D
 
 const Fighter := preload("res://game/fighter.gd")
 const Head := preload("res://game/head.gd")
+const Rules := preload("res://game/rules.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
 const SHADER := preload("res://game/view/crew/facet.gdshader")
 const BODIES := [
@@ -74,10 +75,13 @@ static var _extras := {}
 
 # Set this from outside: the round's winner celebrates.
 var winner := false
-# Everyone floats while the world turns round them, in a wind from -1 to 1 that goes the way its
-# near side does. See whirl().
+# Everyone floats while the world turns round them, in a wind, y up and at most 1, that goes the way
+# the rock beside them does. The body follows a little: it faces away as the near side of a Swing goes
+# past, and tips over with a Roll. See whirl().
 var hanging := false
-var gust := 0.0
+var gust := Vector2.ZERO
+var veer := 0.0
+var keel := 0.0
 # How far a punch is wound up, and whether the hand has nothing left to shoot with.
 var windup := 0.0
 var unarmed := false
@@ -255,10 +259,24 @@ func dress(night: bool) -> void:
 	paint(&"rim_ink", Vector3(1.0, 0.42, 0.95) if night else Vector3(0.75, 0.95, 1.0))
 
 
-# Once a tick, before pose(): the arena's turn while the world is turning, or null.
+# Once a tick, after placing it and before pose(): the arena's turn while the world is turning, or null.
 func whirl(turn: Object) -> void:
 	hanging = turn != null
-	gust = turn.way * sin(PI * turn.progress) if turn else 0.0
+	gust = Vector2.ZERO
+	veer = 0.0
+	keel = 0.0
+	if not turn:
+		return
+	var pull: float = turn.way * sin(PI * turn.progress)
+	if turn.kind == Rules.World.ROLL:
+		var wide: float = turn.from.ground.columns * 8.0
+		var off: Vector2 = Vector2(position.x, -position.y - MIDDLE * _down) * UNIT - turn.pivot
+		off.x = wrapf(off.x, -wide * 0.5, wide * 0.5)
+		gust = Vector2(-off.y, -off.x) / maxf(off.length(), 80.0) * pull
+		keel = -0.35 * pull
+	else:
+		gust.x = pull
+		veer = pull * 0.6
 
 
 # Kicks the firing arm. pose() does this itself when a shot leaves.
@@ -561,22 +579,23 @@ func _face(act: Act, dt: float) -> void:
 	var goal := 0.0 if _down > 0 else PI
 	_tip = move_toward(_tip, goal, dt * PI / 0.2)
 	var hand := _side if _turn >= 0.5 else -_side
+	upright = upright.rotated(-keel)
 	figure.aim = Vector2(upright.x * hand, upright.y).normalized()
 	var going := Vector2(pace.x, -pace.y).rotated(-_tip)
 	figure.speed = going.x * hand
 	figure.rise = going.y
 	figure.grip = wall * hand
-	figure.gust = gust * hand
+	figure.gust = gust.rotated(-_tip).x * hand
 
 
 # Where the body stands around the middle of its hitbox: the one point a gravity flip leaves alone.
 func _stand() -> Transform3D:
 	var d := figure.dials
 	var hand := _side if _turn >= 0.5 else -_side
-	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn) + d[Physique.TWIRL] - figure.gust * 0.6
+	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn) + d[Physique.TWIRL] - veer * cos(_tip) * hand
 	var tall := 1.0 + d[Physique.STRETCH]
 	var wide := 1.0 / sqrt(maxf(0.3, tall))
-	var turn := Basis(Vector3.BACK, _tip) * Basis.from_scale(Vector3(hand, 1, 1))
+	var turn := Basis(Vector3.BACK, _tip + keel) * Basis.from_scale(Vector3(hand, 1, 1))
 	turn = turn * Basis(Vector3.BACK, -d[Physique.SPIN]) * Basis(Vector3.UP, -yaw)
 	turn = turn * Basis.from_scale(Vector3(wide, tall, wide))
 	# Squash toward the feet, not the waist, or a landing would hover.
@@ -586,7 +605,7 @@ func _stand() -> Transform3D:
 
 
 func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
-	var breeze := Vector3(lerpf(-_side * figure.breeze.x, signf(gust) * 15.0, absf(gust)), figure.breeze.y, 0)
+	var breeze := Vector3(-_side * figure.breeze.x * (1.0 - absf(gust.x)) + gust.x * 15.0, figure.breeze.y * (1.0 - absf(gust.y)) + gust.y * 15.0, 0)
 	var flare := figure.dials[Physique.FLARE]
 	for trail: Physique.Trail in figure.trails:
 		var bone := stage * figure.bones[trail.root]
