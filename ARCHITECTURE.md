@@ -39,9 +39,9 @@ An hour of the day is one dictionary in `look.gd`, and `Look.apply()` repaints e
 
 The Compatibility renderer passes colours straight through, so shaders work in sRGB and a palette colour comes out exactly as written.
 
-## Switching to 3D
+## The flat view
 
-The 3D view is off by default until it beats the 2D one. Turn it on with `?view=3d` on the web build, `-- --view=3d` on the desktop, or by setting `stage_3d` on `Main` before it enters the tree. `stage_night` (`?night=1`, `--night=1`) forces night with 1 and day with 0.
+Matches are drawn in 3D. The old flat view is still there with `?view=2d` on the web build, `-- --view=2d` on the desktop, or by turning `stage_3d` off on `Main` before it enters the tree. It goes away once nothing in 3D borrows its drawing. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule.
 
 In 3D the game draws at the window's own resolution with 4x MSAA. In 2D it draws a 1280 x 720 picture and scales that up. Mouse positions and the interface count in 1280 x 720 either way.
 

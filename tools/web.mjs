@@ -1,6 +1,6 @@
 // Plays the web build in a real browser on the real GPU, out of sight: screenshots, the page's
 // own log, and how evenly frames arrive.
-//   node tools\web.mjs dist\web --query="view=3d&night=1" --play --pace --shot=C:\shots\web.png
+//   node tools\web.mjs dist\web --query="night=1" --play --pace --shot=C:\shots\web.png
 //   node tools\web.mjs https://ofekw.github.io/bro-fu/ --play --pace=1200
 //
 //   --query=...      added to the address after "?"

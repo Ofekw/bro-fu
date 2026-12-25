@@ -14,9 +14,9 @@ const Stage = preload("res://game/view/stage.gd")
 const Ui = preload("res://game/ui/ui.gd")
 const Page = Controls.Page
 
-# Draws the match in 3D. Set it before the node enters the tree, or ask for it with
-# ?view=3d on the web and "-- --view=3d" on the desktop.
-var stage_3d := false
+# Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
+# ask with ?view=2d on the web and "-- --view=2d" on the desktop.
+var stage_3d := true
 # -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
 var stage_night := -1
 var stage: Stage
@@ -76,8 +76,9 @@ func _ready() -> void:
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
 	if DisplayServer.get_name() != "headless":
-		if stage_3d or _asked_for("view=3d"):
-			stage_3d = true
+		if _asked_for("view=2d"):
+			stage_3d = false
+		if stage_3d:
 			if stage_night < 0:
 				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
 			stage = Stage.new()
@@ -243,7 +244,7 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 		if Hud.REMATCH.has_point(point):
 			return Controls.Cue.START
 		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE
-	if stage_3d and not paused and page == Page.TITLE:
+	if stage and not paused and page == Page.TITLE:
 		var button := Ui.key_at(point)
 		match button:
 			KEY_NONE: return Controls.Cue.NONE

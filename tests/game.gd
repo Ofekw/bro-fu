@@ -23,6 +23,7 @@ func _boot(path := "") -> void:
 	game = preload("res://game/main.tscn").instantiate()
 	game.settings_path = path
 	game.controls_path = _controls_file(path)
+	game.stage_3d = false # The pixel checks in hud.gd read the flat picture.
 	root.add_child(game)
 	game.set_physics_process(false)
 

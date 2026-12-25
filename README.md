@@ -10,7 +10,7 @@ Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP aren
 
 **Solo:** Click **Solo vs CPU** or press **Space / pad X** on the empty title screen to play immediately with your saved mode and rules. The shortcut stays hidden while anyone has a seat.
 
-**The new look:** a low-poly 3D version is being built in the open. The title screen and the match display are done, and all four fighters are in 3D. Your shots float over your head there, and a red crossed-out bar means you're empty. [Play it early](https://ofekw.github.io/bro-fu/?view=3d), or start the Windows build with `-- --view=3d`. Add `night=1` or `night=0` the same way to force night or day. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
+**The new look:** fights now happen in low-poly 3D, in front of a canyon by day or by night. Your shots float over your head, and a red crossed-out bar means you're empty. The rock, ledges and crates are still drawn flat and come next. For the old look, [add `?view=2d` to the address](https://ofekw.github.io/bro-fu/?view=2d) or start the Windows build with `-- --view=2d`. It goes away once everything is in 3D. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
 
 **Setup:** Click **Play** or press **Enter / pad Start**. Follow the gold button through **Choose Mode → Fighters → Modifiers → match**. **Esc / pad Back** steps back without losing your choices.
 
@@ -157,7 +157,7 @@ For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:
 & $godot --headless --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=tape,tape,idle,idle --mixed --aim=69:1:942:266,69:2:0:-1 --moves=69:1:F,69:2:F,70:1:,70:2: --seconds=3 --detail
 ```
 
-Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. A `dodge` is a shot that just misses a rival, and a `miss` is one that fades without touching anything. An `omen` warns that a prize is about to change the world, or that a change is about to end. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. `--stats` adds a line of totals for `tools\measure.py`. `--set=stage_3d:true` changes a variable on `Main` before the game starts. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
+Output is a stream of JSON lines after Godot's startup banner. `frame` is absolute; `in_map` starts at GO. `--detail` includes aim on casts, shot and shield state on casts, pickups and perfect dashes, and movement events. A `hit` breaks a shield, `ko` eliminates, and a `perfect` is also counted in `absorb`. A `dodge` is a shot that just misses a rival, and a `miss` is one that fades without touching anything. An `omen` warns that a prize is about to change the world, or that a change is about to end. `GRID` has no attacker. The objective modes are `desk`, `run` and `pay`: `point` includes running totals, `move` gives the new stop, and `carry` / `drop` track possession. `summary` reports scores, counters and whether the series finished within `--seconds` (default 300, max 900). A timed sample isn't a match win. `--stats` adds a line of totals for `tools\measure.py`. `--set=stage_3d:false` changes a variable on `Main` before the game starts, here to draw the old flat look. Re-run the same inputs with graphics and an absolute PNG path for a real viewport capture. Omit `--frame` to capture the first KO. Headless mode has no framebuffer.
 
 ```powershell
 & $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.png"
@@ -211,8 +211,8 @@ Run any other graphical script out of sight with `python tools\quiet.py --audio-
 `tools\web.mjs` plays the web build in Edge, out of sight but on the real graphics chip. It prints the page's log, takes pictures and measures how evenly frames arrive. Give it an exported folder or an address. It needs Node 22 and installs nothing; the options are listed at the top of the file.
 
 ```powershell
-node tools\web.mjs .\dist\web --query="view=3d&night=1" --play --shot=C:\shots\night.png
-node tools\web.mjs https://ofekw.github.io/bro-fu/ --query="view=3d" --size=1920x1080 --play --pace
+node tools\web.mjs .\dist\web --query="night=1" --play --shot=C:\shots\night.png
+node tools\web.mjs https://ofekw.github.io/bro-fu/ --size=1920x1080 --play --pace
 ```
 
 `--pace` reports two times per frame: `gap` is what a player feels, and `work` is what the game's one thread spent. Other programs lengthen both, so alternate the versions you are comparing.

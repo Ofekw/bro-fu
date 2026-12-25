@@ -4,7 +4,7 @@ extends SceneTree
 #   python tools\quiet.py --audio-driver Dummy --write-movie C:\out\take.avi --path . --script <full path to this file> -- FLAGS
 # A match:      --seed=108 --seconds=20 --mode=last|slayer|desk|run|pay --seats=4 --rules=light:2,ammo:1 --title=2
 # Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
-# Add --view=3d for the 3D look, or --mute=Music to leave the music out (--mute=Effects leaves only the music).
+# Add --view=2d for the flat look, or --mute=Music to leave the music out (--mute=Effects leaves only the music).
 # A cue has either an event's kind (with actor, target and value) or a menu sound's key.
 #
 # Unlike tests\drive.gd, this lets Main run its own clock and leaves the sound on.
