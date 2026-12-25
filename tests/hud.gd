@@ -42,6 +42,7 @@ func _run() -> void:
 	_title_buttons()
 	await _markers()
 	await _prize_and_skull()
+	await _hanging_prize()
 	await _empty_hands()
 	for alone: bool in [false, true]:
 		await _loose_head(alone)
@@ -437,6 +438,67 @@ func _prize_and_skull() -> void:
 		_fail("A shot passing the skull mustn't dim it")
 
 
+# In 3D with Piñata on, the prize's sign goes wherever the piñata does. Its rim has a piece for each hit that's
+# left, and once it has burst, the prize goes to whoever catches it from there.
+func _hanging_prize() -> void:
+	_fresh_3d()
+	game.rules.pinata = true
+	game.rules.still = true
+	game.rules.spikes = false
+	game.rules.dynamic_camera = false
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in 2:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var taker := bout.fighters[0]
+	var prize := bout.arena.special()
+	var hung := bout.pinata
+	var over := func(at: Vector2) -> Vector2: return bout.arena.on_screen(at) - Vector2(0, Series.Pinata.RADIUS * bout.arena.view.get_scale().y + 31)
+	prize.power = 9
+	prize.world = Main.Rules.World.NORMAL
+	prize.cooldown = 0.0
+	hung.bands = 1
+	bout._whack(taker, Vector2.RIGHT)
+	var before := Vector2.ZERO
+	for tick: int in 30:
+		if bout.pinata != hung:
+			break
+		hung.pos = taker.center()
+		hung.velocity = Vector2.ZERO
+		before = over.call(hung.pos)
+		_ticks(1)
+	if taker.power != 9 or marks._marks[0].held > 0.1 or marks._marks[0].held_from.distance_to(before) > 12.0:
+		_fail("The prize should go to P1 from its sign at %s, not from %s" % [before, marks._marks[0].held_from])
+	# The next one, first as it fills up on the right, then on the left with fewer and fewer hits to go.
+	_ticks(1)
+	hung = bout.pinata
+	prize.power = 9
+	prize.world = Main.Rules.World.NORMAL
+	var under := bout.arena.view.affine_inverse()
+	for body: Main.Fighter in bout.fighters:
+		body.pos = under * Vector2(150 + 980 * body.id, 640)
+	marks.tick(1.0)
+	var rim: Array[int] = []
+	for left: int in [0, 3, 2, 1]:
+		hung.pos = under * Vector2(440 if left else 840, 300)
+		hung.bands = left
+		prize.cooldown = 0.0 if left else prize.charge_time * 0.5
+		marks.tick(0.0)
+		var image := await _picture()
+		var box := Rect2i(over.call(hung.pos) - Vector2(18, 18), Vector2(36, 36))
+		if left:
+			rim.append(_painted(image, box, Main.Ui.Look.PAPER))
+		elif _painted(image, box, Main.Ui.Look.NAVY) < 100:
+			_fail("A dark sign should hang over the piñata while it fills up")
+	if rim[0] < rim[1] + 25 or rim[1] < rim[2] + 25 or rim[2] < 25:
+		_fail("The rim over the piñata should lose a piece with each hit (%d, %d, then %d pixels)" % rim)
+
+
 # In 3D, a marker shows the shots that are left and nothing in place of the others. With Fists on, an empty
 # gun makes way for a fist, and stays beside it until it's thrown.
 func _empty_hands() -> void:
@@ -445,6 +507,8 @@ func _empty_hands() -> void:
 	game.rules.spikes = false
 	game.rules.dynamic_camera = false
 	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_A)
 	_play()
@@ -501,6 +565,8 @@ func _loose_head(alone: bool) -> void:
 	game.rules.spikes = false
 	game.rules.dynamic_camera = false
 	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
 	for id: int in 4:
 		_pad(id, JOY_BUTTON_A)
 	_play()

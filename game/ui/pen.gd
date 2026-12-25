@@ -81,13 +81,14 @@ class Sheet extends RefCounted:
 			_tints.append_array([tint, tint, tint, Color(tint, 0), Color(tint, 0)])
 			_faces.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2, a + 2, a + 3, a + 4])
 
-	# Part of a ring, clockwise from the top. "share" is how much of the circle it covers.
-	func arc(at: Vector2, reach: float, wide: float, share: float, color: Color) -> void:
+	# Part of a ring, clockwise from the top. "share" is how much of the circle it covers, and "from" how far
+	# round it starts.
+	func arc(at: Vector2, reach: float, wide: float, share: float, color: Color, from := 0.0) -> void:
 		if share <= 0.0:
 			return
 		var steps := maxi(2, ceili(share * 24.0))
 		for i: int in steps + 1:
-			var spoke := Vector2.UP.rotated(TAU * share * i / steps)
+			var spoke := Vector2.UP.rotated(TAU * (from + share * i / steps))
 			var b := _points.size()
 			for k: int in 4:
 				_points.append(at + spoke * (reach + [_fade, -_fade, _fade - wide, -_fade - wide][k]))

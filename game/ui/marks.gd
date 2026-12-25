@@ -55,10 +55,13 @@ const LEAP := 0.26
 const CARRIED := 1.4
 # How far the ring around someone who can catch a hopping head is from their middle, in world pixels.
 const CATCH := 34.0
-# Signs, and how long the gong rings.
+# Signs, how long the gong rings, how far over the piñata its sign hangs and how big the sign is once the
+# prize is flying about.
 const STONE := 16.0
 const POINT := 10.0
 const RING := 0.7
+const OVER := 5.0
+const LOOSE := 1.25
 
 
 # A marker, and what it takes to hang it over its fighter.
@@ -112,8 +115,12 @@ var ring := Vector2(SCREEN.x * 0.5, 24)
 var _marks: Array[Mark] = []
 var _spread := Spread.new()
 var _puffs: Array[Puff] = []
-# Rings opening around a gong that has just rung.
+# Rings opening where a gong has just rung or a piñata has burst, and the time since the prize's sign jumped.
 var _rung := 0.0
+var _rung_at := Vector2.ZERO
+var _jolt := INF
+# Where the prize's sign hangs. By the time anyone hears who took the prize, it has moved on.
+var _hung := Vector2.ZERO
 # Who took the world prize that's about to hit, and where its sign was hanging.
 var _bringer := 0
 var _brought_from := Vector2.ZERO
@@ -173,6 +180,7 @@ func open_map() -> void:
 	arena = series.arena
 	_puffs.clear()
 	_rung = 0.0
+	_jolt = INF
 	for body: Fighter in series.fighters:
 		_enter(body, series.queue_opens_at() + 0.3)
 
@@ -188,14 +196,14 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			var prize := arena.special()
 			if prize.power:
 				_marks[actor].held = 0.0
-				_marks[actor].held_from = _perch(prize.pos, HEAD, _room)
+				_marks[actor].held_from = _hung
 			if prize.shield:
 				_puff(Icon.SHIELD, Look.PAPER, 20.0, at, 0.7, actor)
 		&"omen":
 			# Nobody brings the end of an effect. The board warns of that one.
 			if actor >= 0:
 				_bringer = actor
-				_brought_from = _perch(arena.special().pos, HEAD, _room)
+				_brought_from = _hung
 		&"ko":
 			_fall(_marks[target], at)
 			# With nobody left to catch it, their teammate's head is out too.
@@ -211,7 +219,18 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			if series.mode == Series.Mode.RUN:
 				_puff("+1", Look.CREW[actor][0], 20.0, at, 0.7)
 		&"gong":
-			_rung = 1.0
+			_ring_out(at if series.pinata else at - Vector2(0, 28))
+		&"whack":
+			_jolt = 0.0
+			if not value:
+				_ring_out(at)
+
+
+# The prize is there to be had, from here.
+func _ring_out(at: Vector2) -> void:
+	_rung = 1.0
+	_rung_at = at
+	_jolt = 0.0
 
 
 # A new marker for someone who joins the fight, its stone big for this long.
@@ -332,6 +351,7 @@ func anyone_in(area: Rect2) -> bool:
 func tick(dt: float) -> void:
 	time += dt
 	_rung = maxf(0.0, _rung - dt / RING)
+	_jolt += dt
 	for puff: Puff in _puffs:
 		puff.age += dt
 	_puffs = _puffs.filter(func(puff: Puff) -> bool: return puff.age < puff.life)
@@ -345,6 +365,8 @@ func tick(dt: float) -> void:
 		else:
 			mark.gone += dt
 	_place(dt)
+	if arena.special():
+		_hung = _over_prize()
 	queue_redraw()
 
 
@@ -630,9 +652,9 @@ func _signs() -> void:
 	match series.mode:
 		Series.Mode.PAY:
 			if not job.carrier:
-				_sign(job.cash, 14.0, 5.0, Icon.GOLD, Look.GOLD[1])
+				_sign(job.cash, _perch(job.cash, 14.0, 5.0), Icon.GOLD, Look.GOLD[1])
 		Series.Mode.RUN:
-			_sign(job.target, Objective.GATE_HEIGHT, 5.0, Icon.GATE, Look.GOOD)
+			_sign(job.target, _perch(job.target, Objective.GATE_HEIGHT, 5.0), Icon.GATE, Look.GOOD)
 			_preview(job.preview, Icon.GATE)
 			for body: Fighter in series.fighters:
 				# Standing in a gate as it opens doesn't count. Tell them to step out.
@@ -644,50 +666,70 @@ func _signs() -> void:
 				tint = Look.TEAM[job.owner][0] if series.players.size() == 4 else Look.CREW[job.owner][0]
 			elif job.owner == Objective.CONTESTED:
 				tint = Look.WARNING
-			_sign(job.target, HEAD, _room, Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
+			_sign(job.target, _perch(job.target, HEAD, _room), Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
 			if job.remaining <= 1.5:
 				_preview(job.preview, Icon.ROCK)
 
 
-# What the gong holds. The sign is up while it charges, small and dark, so everyone can see
-# what is coming and where. Its rim fills until the gong rings, then it jumps to full size and lights up.
+# What the prize is. The sign is up while it charges, small and dark, so everyone can see what is coming
+# and where. Its rim fills until the gong rings, then it jumps to full size and lights up. Over a piñata the
+# rim is in pieces, one for each hit it takes, and once it has burst the sign flies along with the prize.
 func _prize(prize: Arena.Pickup) -> void:
 	var family := Powers.family(prize.power)
 	var tint: Color = Look.NEON_PINK if prize.world else _tint(family) if prize.power else Look.PAPER
 	var words: String = Icon.world(prize.world) if prize.world else Icon.POWERS[family] if prize.power else Icon.SHIELD
+	var hung := series.pinata
+	var at := hung.pos if hung else prize.pos
 	if prize.cooldown > 0.0:
-		_sign(prize.pos, HEAD, _room, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
+		_sign(at, _hung, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
 		return
-	var zoom := 1.0
-	if _rung > 0.0 and not still:
-		zoom += 0.6 * exp((_rung - 1.0) * RING * 14.0)
-		var sheet := Pen.Sheet.new(self)
-		var at := pin(prize.pos + Vector2(0, -28))
-		for k: int in 2:
-			var wave := clampf((1.0 - _rung) * 1.4 - k * 0.25, 0.0, 1.0)
-			if wave > 0.0:
-				sheet.frame(Badge.ring(1, at, 26.0 + 110.0 * wave), Color(tint, pow(1.0 - wave, 1.5)), 6.0 * (1.0 - wave) + 1.0)
-		sheet.draw(self)
-	_sign(prize.pos, HEAD, _room, words, tint, -1.0, zoom, true)
+	var zoom := LOOSE if hung and hung.loose else 1.0
+	if not still:
+		zoom += 0.6 * exp(-_jolt * 14.0) + (0.1 * sin(time * 12.0) if zoom > 1.0 else 0.0)
+		_waves(tint)
+	if hung and not hung.loose:
+		_sign(at, _hung, words, tint, float(hung.bands) / Series.Pinata.BANDS, zoom, true, Series.Pinata.BANDS)
+	else:
+		_sign(at, _hung, words, tint, -1.0, zoom, true)
 
 
-# A sign floats over its place, or waits at the edge of the screen and points the way.
-# "top" is how tall the thing under it is in world pixels, and "clear" the gap above that on screen.
-func _sign(at: Vector2, top: float, clear: float, words: String, tint: Color, share := -1.0, zoom := 1.0, lit := false) -> void:
+# Rings opening from where the prize has just become there for the taking.
+func _waves(tint: Color) -> void:
+	if _rung <= 0.0:
+		return
+	var sheet := Pen.Sheet.new(self)
+	for k: int in 2:
+		var wave := clampf((1.0 - _rung) * 1.4 - k * 0.25, 0.0, 1.0)
+		if wave > 0.0:
+			sheet.frame(Badge.ring(1, pin(_rung_at), 26.0 + 110.0 * wave), Color(tint, pow(1.0 - wave, 1.5)), 6.0 * (1.0 - wave) + 1.0)
+	sheet.draw(self)
+
+
+# Where the prize's sign hangs: over the gong, or over the piñata wherever that swings or flies.
+func _over_prize() -> Vector2:
+	if series.pinata:
+		return _perch(series.pinata.pos, Series.Pinata.RADIUS, OVER)
+	return _perch(arena.special().pos, HEAD, _room)
+
+
+# A sign for something at this spot in the arena. It hangs where _perch puts it and points at that thing,
+# which may be off the screen or behind the score.
+func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0, zoom := 1.0, lit := false, pieces := 1) -> void:
 	var stop := pin(at)
-	var held := _perch(at, top, clear)
-	var inside := Rect2(Vector2.ZERO, SCREEN).has_point(stop)
-	var way := arena.view.basis_xform(Vector2(0, arena.down)) if inside else stop - held
+	var way := arena.view.basis_xform(Vector2(0, arena.down)).normalized()
+	if not Rect2(Vector2.ZERO, SCREEN).has_point(stop) or way.dot(stop - held) < -STONE:
+		way = held.direction_to(stop)
 	# It gets out of the way of any marker in front of it.
 	var space := Rect2(held, Vector2.ZERO).grow(STONE)
 	var hidden := 0.0
 	for body: Fighter in series.fighters:
 		if _in_play(body):
 			hidden += space.intersection(_marks[body.id].box()).get_area()
-	_stone_at(held, way.normalized(), words, tint, 1.0 - 0.65 * clampf(hidden / 260.0, 0.0, 1.0), share, zoom, lit)
+	_stone_at(held, way, words, tint, 1.0 - 0.65 * clampf(hidden / 260.0, 0.0, 1.0), share, zoom, lit, pieces)
 
 
-# Where on screen a sign hangs.
+# Where on screen the sign for something hangs. "top" is how tall that thing is in world pixels, and "clear"
+# the gap above it on screen. Near the edge of the screen the sign waits there.
 func _perch(at: Vector2, top: float, clear: float) -> Vector2:
 	var rise := arena.view.basis_xform(Vector2(0, -arena.down))
 	return _off_score(pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT), STONE, 14.0)
@@ -703,8 +745,8 @@ func _off_score(at: Vector2, size: float, edge: float) -> Vector2:
 
 
 # A stone with an icon on it, dark unless "lit", and a pointer if it has a way to point. "share" fills its
-# rim clockwise. It grows from the tip of its pointer, and only bobs at full size.
-func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.0, share := -1.0, zoom := 1.0, lit := false) -> void:
+# rim clockwise, in this many pieces. It grows from the tip of its pointer, and only bobs at full size.
+func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.0, share := -1.0, zoom := 1.0, lit := false, pieces := 1) -> void:
 	at += way * (STONE + POINT) * (1.0 - zoom)
 	if not still and zoom >= 1.0:
 		at -= way * (1.5 + 1.5 * sin(time * 5.0))
@@ -722,7 +764,10 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 	draw_mesh(_stone_rim, null, Transform2D.IDENTITY, Color(rim, 0.35 * seen if share >= 0.0 else seen))
 	if share >= 0.0:
 		var sheet := Pen.Sheet.new(self)
-		sheet.arc(Vector2.ZERO, STONE * 1.02, 3.4, share, strong)
+		var gap := 0.05 if pieces > 1 else 0.0
+		for k: int in pieces:
+			var from := float(k) / pieces
+			sheet.arc(Vector2.ZERO, STONE * 1.02, 3.4, clampf(share - from, 0.0, 1.0 / pieces) - gap, Color(rim, seen), from + gap * 0.5)
 		sheet.draw(self)
 	if words == Icon.GOLD:
 		draw_mesh(_bar, null, Transform2D.IDENTITY, plain)
