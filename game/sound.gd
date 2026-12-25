@@ -22,6 +22,7 @@ const MIX := {
 	# How they died, named after Powers.Family, or after Series.how when it wasn't a shot.
 	&"how": [&"how", -9.0, 0.0],
 	&"how_rock": [&"how", -7.0, 0.0],
+	&"how_beam": [&"how", -6.0, 0.0],
 	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
 	&"suit": [&"prize", -3.0, 0.0],
 	&"suit_cash": [&"prize", 0.0, 0.0],
@@ -83,6 +84,14 @@ const MIX := {
 	&"butt": [&"head", -4.0, 0.03],
 	&"rescue": [&"head", -3.0, 0.0],
 	&"fizzle": [&"head", -7.0, 0.0],
+	# The Bro-Fu. Two teammates say the name of the game between them, each side in a voice of its own named after
+	# ANIMALS. The first half climbs for as long as they hold it, because that's all the warning anyone gets.
+	&"offer": [&"bro", -6.0, 0.02],
+	&"answer": [&"bro", -3.0, 0.0],
+	&"waver": [&"bro", -8.0, 0.0],
+	&"snub": [&"bro", -6.0, 0.0],
+	&"beam": [&"bro", -2.0, 0.0],
+	&"beam_rock": [&"rock", -4.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -124,7 +133,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 2, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"bro": 5, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -171,8 +180,11 @@ const LAST_WORD := 0.14
 # A head comes off just after the blow, and then the last word waits for it.
 const POP_WAIT := 0.08
 const POP_WORD := 0.5
-# Someone under a rock has to be flat before they can breathe.
-const FLAT_WORD := 0.3
+# Someone under a rock has to be flat before they can breathe, and the Bro-Fu has more to say than anyone.
+const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45}
+# The beam has shaken the room by the time it gets someone, and the rock it cut comes down once it has passed.
+const BEAM_KO_DB := -2.0
+const RUBBLE_WAIT := 0.25
 # A loose rock shakes for this long at the pitch it was made at.
 const SHAKE := 0.5
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
@@ -261,6 +273,8 @@ var _prize_left := 0.0
 var _music := Music.new()
 # How much longer a warning needs room.
 var _hush := 0.0
+# Whether a beam is about to cut into its first rock.
+var _cutting := false
 
 
 func _ready() -> void:
@@ -347,6 +361,8 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 		group.append(voice)
 		voice = group.pop_front()
 	group.append(voice)
+	# Whatever it was holding before is over.
+	_held.erase(voice)
 	voice.stream = _deal(cue)
 	voice.position = at
 	voice.volume_db = plan[1] + lift + PLACED_DB
@@ -474,6 +490,11 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"cover":
 			var gun := _series and _series.cause and _series.cause.empty_gun
 			_soon(&"clatter" if gun else &"knock", at)
+		&"dig" when _series and _series.how == &"beam":
+			# It cuts up to four holes a tick, and all of them are one long crumble.
+			if _cutting:
+				_cutting = false
+				_later(&"beam_rock", RUBBLE_WAIT)
 		&"dig":
 			# The same shot has just knocked on the rock it's about to go through.
 			_drop("knock")
@@ -483,8 +504,22 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"ko":
 			_kills.append(at)
 			var word := _killer()
-			_soon(word, at, 0.0, 1.0, FLAT_WORD if word == &"how_rock" else LAST_WORD)
+			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
+
+		&"offer": _hold(_animal(kind, _series.side_of(actor)), at, func() -> bool: return _fighter(actor).arm > 0)
+		&"answer":
+			var pair := _series.bro(actor)
+			var voice := _warn(_animal(kind, _series.side_of(actor)), Series.BroFu.HUM_TIME)
+			if voice:
+				_held[voice] = func() -> bool: return pair.hum > 0
+		&"waver": _soon(kind, at)
+		&"snub": _soon(_animal(kind, _series.side_of(actor)), at)
+		&"beam":
+			_cutting = true
+			_step_back(STEP_BACK_DB)
+			_music.dip()
+			_later(kind, 0.0)
 
 		&"map": _forget()
 		&"go":
@@ -684,12 +719,12 @@ func _reload(body: Fighter, at: Vector2, shots: int) -> void:
 
 
 # Everyone has to hear what's coming, so everything else makes room for it.
-func _warn(cue: StringName) -> void:
+func _warn(cue: StringName, seconds := HUSH) -> AudioStreamPlayer2D:
 	if _hush <= 0.0:
 		_step_back(Music.HUSH_DB)
-	_hush = HUSH
-	_music.hush(HUSH)
-	play(cue)
+	_hush = maxf(_hush, seconds)
+	_music.hush(_hush)
+	return play(cue)
 
 
 # `play` sets a voice's level afresh, so what steps back here stays back only until its voice is used again.
@@ -703,9 +738,11 @@ func _step_back(by: float) -> void:
 func _kill() -> void:
 	_step_back(STEP_BACK_DB)
 	var crowd := log(_kills.size()) / log(2)
-	play(&"ko_blow", CENTRE, crowd)
+	var burning := _series and _series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
+	var room := BEAM_KO_DB if burning else 0.0
+	play(&"ko_blow", CENTRE, room + crowd)
 	for at: Vector2 in _kills:
-		play(&"ko_burst", _spot(at), -2.0 * crowd)
+		play(&"ko_burst", _spot(at), room - 2.0 * crowd)
 	_music.dip()
 	_kills.clear()
 	if debris:

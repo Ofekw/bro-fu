@@ -41,6 +41,7 @@ func _run() -> void:
 	_warnings()
 	_rocks()
 	_dives()
+	_bro_fu()
 	_menus()
 	_stones()
 	_results()
@@ -82,6 +83,11 @@ func _clips() -> void:
 		wanted.append("point_%s" % Series.Mode.find_key(mode))
 	for animal: String in Sound.ANIMALS:
 		wanted.append_array(["win_" + animal, "call_" + animal])
+	for side: int in 2:
+		for kind: String in ["offer", "answer", "snub"]:
+			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
+	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam"]:
+		wanted.append("how_" + how)
 	var cues: Array = sound.get(&"_takes").keys()
 	for name: String in wanted:
 		if StringName(name.to_lower()) not in cues:
@@ -213,6 +219,55 @@ func _dives() -> void:
 	if absf(heard - Fighter.CURL_TIME - Fighter.DIVE_TIME) > 2 * STEP:
 		_fail("The whistle lasts %f s and a dive %f s" % [heard, Fighter.CURL_TIME + Fighter.DIVE_TIME])
 	sound.free()
+
+
+# Two teammates say the Bro-Fu with a rival and some dirt between them. It breaks off when one of them lets go, and
+# all the holes a beam makes are one crumble.
+func _bro_fu() -> void:
+	for lets_go: bool in [true, false]:
+		var inputs := Controls.new()
+		for i: int in 4:
+			inputs.seats[i].assign(i)
+		var rules := Rules.new()
+		rules.bro_fu = true
+		var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
+		var arena := Stage.room(game.arena)
+		Stage.rock(arena, Vector2(600, Stage.FLOOR - 64), Vector2(640, Stage.FLOOR), Stage.Ground.DIRT)
+		for i: int in 4:
+			game.fighters[i] = Fighter.new(i, i % 2, Vector2([540, 690, 760, 1220][i], Stage.FLOOR), arena)
+		game.phase = Series.Phase.PLAY
+		var sound := _sound()
+		game.event.connect(sound.event)
+		var play := func(ticks: int) -> void:
+			for i: int in ticks:
+				game.step(STEP)
+				inputs.end_tick()
+				sound.tick(STEP, game)
+		play.call(1)
+		inputs.seats[0].button(Controls.BRO, true)
+		play.call(5)
+		inputs.seats[2].button(Controls.BRO, true)
+		play.call(12)
+		var groups: Dictionary = sound.get(&"_groups")
+		var answer: AudioStreamPlayer2D = groups[&"bro"][-1]
+		if not _plays(answer, "answer") or answer.volume_db < Sound.MIX[&"answer"][1]:
+			_fail("P3 has answered, and the last thing heard of it is %s" % answer.stream)
+		if lets_go:
+			inputs.seats[0].button(Controls.BRO, false)
+			play.call(8)
+			if answer.playing:
+				_fail("P1 has let go, but the two of them are still at it")
+		else:
+			play.call(60)
+			var rock: Array = groups[&"rock"]
+			var crumbles := rock.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, "beam_rock")).size()
+			if game.fighters[1].hp > 0 or crumbles != 1:
+				_fail("The beam leaves P2 with %d hp and makes %d sounds in the rock" % [game.fighters[1].hp, crumbles])
+		sound.free()
+
+
+func _plays(voice: AudioStreamPlayer2D, cue: String) -> bool:
+	return voice.playing and voice.stream.resource_path.get_file().begins_with(cue)
 
 
 # Every press in a menu and every side that sits down has something to play. A missing clip is a script error.
@@ -424,9 +479,21 @@ func _rumbles() -> void:
 		for pad: int in felt:
 			var lasts := 0.0
 			for step: Vector3 in felt[pad]:
-				lasts += step.z
+				lasts += step.z - Rumble.OVERLAP
 			if lasts > 0.45:
 				_fail("%s shakes a pad for %.2f s" % [kind, lasts])
+	# The Bro-Fu fills up in both their arms until one of them lets go. When it goes off, everyone feels it.
+	play.call([[&"answer", 0, 3]])
+	var rising: Array = felt[0].duplicate()
+	rising.sort()
+	if felt[0] != felt[3] or felt[0] != rising or felt[0].size() < 4:
+		_fail("The hum doesn't build up the same in both pads: %s" % felt)
+	rumble.event(&"answer", 0, 3, Vector2.ZERO, 0)
+	rumble.tick(STEP)
+	if play.call([[&"waver", 3, 0]]):
+		_fail("The hum has broken off, but goes on in %s" % felt)
+	if play.call([[&"beam", 1, 2]]).size() != 2:
+		_fail("A beam went off, and only %s felt it" % felt)
 	# A shot fired right after a hit must not cut the hit short, and one tick makes one jolt.
 	rumble.event(&"ko", 0, 1, Vector2.ZERO, 0)
 	rumble.tick(STEP)
@@ -454,6 +521,7 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	rules.boots = true
 	rules.hop_home = true
 	rules.pinata = true
+	rules.bro_fu = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))

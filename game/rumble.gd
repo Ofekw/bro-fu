@@ -13,6 +13,9 @@ const KNOCK := [[0.5, 0.4, 0.14]]
 const TAP := [[0.2, 0.4, 0.1]]
 # Two short shakes, which nothing else does: look up.
 const RATTLE := [[0.3, 0.6, 0.1], [0.0, 0.0, 0.07], [0.3, 0.6, 0.1]]
+# The Bro-Fu fills up in both arms until it goes off, and then it's the hardest kick there is.
+const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8, 0.11]]
+const BLAST := [[1.0, 1.0, 0.25]]
 const NOTHING := []
 # What whoever did it feels, then whoever it happened to.
 const FELT := {
@@ -34,6 +37,9 @@ const FELT := {
 	&"omen": [TAP, NOTHING],
 	&"world": [TAP, NOTHING],
 	&"whack": [TAP, NOTHING],
+	&"offer": [TAP, KNOCK],
+	&"answer": [HUM, HUM],
+	&"beam": [BLAST, BLAST],
 }
 # How far up a rock can hang and still be somebody's problem.
 const LOOK_UP := 480.0
@@ -58,8 +64,12 @@ func _init(controls: Controls) -> void:
 
 func event(kind: StringName, actor: int, target: int, _at: Vector2, _value: int) -> void:
 	match kind:
-		# The whole canyon locks into place under everyone.
+		# The whole canyon locks into place, or a beam goes through it.
 		&"turned": _everyone(KNOCK)
+		&"beam": _everyone(KICK)
+		&"waver":
+			_break_off(actor)
+			_break_off(target)
 		&"loose":
 			for body: Fighter in series.fighters:
 				if body.hp > 0 and _hangs_over(body):
@@ -99,6 +109,13 @@ func tick(dt: float) -> void:
 func _everyone(jolt: Array) -> void:
 	for id: int in _controls.seats.size():
 		_feel(id, jolt)
+
+
+# Leaves a hum at the step it's in, which soon runs out.
+func _break_off(id: int) -> void:
+	var now: Array = _running.get(_controls.seats[id].source, [NOTHING])
+	if now[0] and now[0][-1] == HUM[-1]:
+		now[0] = now[0].slice(0, 1)
 
 
 # Whether the rock that has just come loose will land on them if they stay there. A ledge in between would catch it.
