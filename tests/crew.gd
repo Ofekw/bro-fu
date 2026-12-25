@@ -1,17 +1,19 @@
 extends SceneTree
 
 # All four fighters share one hitbox, so all four bodies have to sit on it equally well. Whatever a
-# body is doing, its hips and chest must be where a shot can hit.
+# body is doing, a shot at its hips or chest has to hit. Everything is measured at the size the
+# stage draws it.
 
 const Cast = preload("res://game/cast.gd")
-const Fighter = preload("res://game/fighter.gd")
+const Actors = preload("res://game/view/actors.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
 const Act = Model.Act
 
 const STEP := 1.0 / 60.0
 const MIDDLE := Vector2(0, 0.5)
-const REACH := Cast.Pulse.TARGET_RADIUS / (2 * Fighter.HALF_HEIGHT)
+# A plain shot has a radius of 9 px and lands when it touches the target circle.
+const REACH := (Cast.Pulse.TARGET_RADIUS + 9.0) / Model.UNIT
 # How far the four may differ in how high or how far off centre they carry their body, on average.
 const SPREAD := 0.10
 # Speeds and lengths an act really has in a match, y down. Nobody can be shot in WIN or KO.
@@ -85,4 +87,4 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 
 
 func _flat(spot: Vector3) -> Vector2:
-	return Vector2(spot.x, spot.y)
+	return Vector2(spot.x, spot.y) * Actors.SIZE

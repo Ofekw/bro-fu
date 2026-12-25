@@ -240,7 +240,7 @@ Use the matching Godot 4.8 Windows x86_64 release template. The preset embeds ga
 New-Item -ItemType Directory -Force .\dist | Out-Null
 & $godot --headless --path . --import
 & $godot --headless --path . --export-release 'Windows Desktop' .\dist\Bro-Fu.exe
-foreach ($suite in 'ground','terrain','bindings','controls','movement','arenas','powers','counterplay','series','game') {
+foreach ($suite in 'ground','terrain','bindings','controls','movement','arenas','powers','counterplay','series','crew','game') {
     & $godot --headless --path . --script ".\tests\$suite.gd"
     if ($LASTEXITCODE) { throw "$suite failed" }
 }

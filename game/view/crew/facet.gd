@@ -26,6 +26,8 @@ var grain := 0.05
 var gloom := 1.0
 # Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
 var pieces := PackedInt32Array()
+# Where the bones are when the body stands at ease. It tells which way is out across a joint.
+var rest: Array[Transform3D] = []
 var _raw := false
 var _at := PackedVector3Array()
 var _rides := PackedVector2Array()
@@ -291,10 +293,68 @@ func boulder(size: Vector3, rough := 0.1) -> void:
 	hull(points, 0.0)
 
 
+# Everything again, inside out. The shader swells it by a pixel or two and stands it behind the
+# body, which leaves a dark line around the silhouette and none across it.
+func _edge() -> PackedVector3Array:
+	var count := _at.size()
+	var outward := {}
+	for i: int in range(0, count, 3):
+		var spots: Array[Vector3] = []
+		for j: int in 3:
+			var ride := int(_rides[i + j].x)
+			spots.append(rest[ride] * _at[i + j] if ride < rest.size() else _at[i + j])
+		var normal := (spots[2] - spots[0]).cross(spots[1] - spots[0]).normalized()
+		var middle := (spots[0] + spots[1] + spots[2]) / 3.0
+		for j: int in 3:
+			var key := _corner(i + j)
+			var angle := (spots[(j + 1) % 3] - spots[j]).angle_to(spots[(j + 2) % 3] - spots[j])
+			var sum: Array = outward.get_or_add(key, [Vector3.ZERO, Vector3.ZERO, 0.0])
+			sum[0] += normal * angle
+			sum[1] += (spots[j] - middle).normalized() * angle
+			sum[2] += angle
+	var ways := PackedVector3Array()
+	ways.resize(count * 2)
+	for i: int in count:
+		var sum: Array = outward[_corner(i)]
+		var normal: Vector3 = sum[0] / maxf(sum[2], 0.0001)
+		# The two sides of a sheet cancel out at its rim, so there it grows in its own plane.
+		var way: Vector3 = normal + sum[1] / maxf(sum[2], 0.0001) * (1.0 - normal.length())
+		var ride := int(_rides[i].x)
+		if ride < rest.size():
+			way = rest[ride].basis.inverse() * way
+		ways[i] = Vector3.UP
+		ways[count + i] = way.normalized() if way.length_squared() > 0.000001 else Vector3.UP
+	return ways
+
+
+func _corner(i: int) -> Vector4:
+	return Vector4(_at[i].x, _at[i].y, _at[i].z, _rides[i].x + (100.0 if _rides[i].y > 1.5 else 0.0))
+
+
 func build() -> ArrayMesh:
+	var ways := _edge()
+	var count := _at.size()
+	_at.append_array(_at.duplicate())
+	_rides.append_array(_rides.duplicate())
+	_lit.append_array(_lit.duplicate())
+	_middle.append_array(_middle.duplicate())
+	_shade.append_array(_shade.duplicate())
+	for i: int in range(count, count * 2, 3):
+		var spot := _at[i + 1]
+		var ride := _rides[i + 1]
+		var way := ways[i + 1]
+		_at[i + 1] = _at[i + 2]
+		_rides[i + 1] = _rides[i + 2]
+		ways[i + 1] = ways[i + 2]
+		_at[i + 2] = spot
+		_rides[i + 2] = ride
+		ways[i + 2] = way
+		for j: int in 3:
+			_rides[i + j].y += 4.0
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _at
+	arrays[Mesh.ARRAY_NORMAL] = ways
 	arrays[Mesh.ARRAY_COLOR] = _lit
 	arrays[Mesh.ARRAY_TEX_UV] = _rides
 	arrays[Mesh.ARRAY_CUSTOM0] = _middle

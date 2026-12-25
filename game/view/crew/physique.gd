@@ -451,8 +451,28 @@ static func _fist(kit: Facet, bone: int, size: float) -> void:
 	kit.hull([Vector3(0.026, 0.004, 0.012), Vector3(0.026, 0.004, -0.014), Vector3(0.046, 0.016, 0.014), Vector3(0.046, 0.016, -0.012), Vector3(0.050, 0.052, 0.006), Vector3(0.036, 0.056, -0.010)])
 
 
+# An empty kit that knows this body: how it stands at ease and what it comes apart into.
+func mould(serial: int) -> Facet:
+	var made := Facet.new(serial)
+	made.pieces = pieces()
+	for i: int in DIALS:
+		dials[i] = 0.0
+	hips(0, thigh + shin + ankle, 0)
+	near_foot(0, 0, hip)
+	far_foot(0, 0, -hip)
+	gun(Vector3(0, -arm - fore, 0), Vector3.LEFT)
+	off(Vector3(0, -arm - fore, 0), Vector3.LEFT)
+	solve(false)
+	for trail: Trail in trails:
+		var bone := bones[trail.root]
+		trail.settle(bone * trail.at, (bone.basis * trail.rest).normalized())
+	drape(Transform3D.IDENTITY)
+	made.rest = bones.duplicate()
+	return made
+
+
 func build_mesh() -> ArrayMesh:
-	return Facet.new().build()
+	return mould(1).build()
 
 
 func idle() -> void:

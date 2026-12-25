@@ -10,7 +10,7 @@ extends SceneTree
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --flat for solid silhouettes, --side -1
-# --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
+# --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings, --edge the dark line's width in pixels
 
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const STEP := 1.0 / 60.0
@@ -99,6 +99,9 @@ func _aim_at(size: Vector2i, ppu: float, middle: Vector3) -> void:
 
 
 func _snap() -> Image:
+	for node: Node in _view.get_children():
+		if node is Model:
+			node.paint(&"edge", float(_text("edge", "1.5")) * 720.0 / _view.size.y)
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var shot := _view.get_texture().get_image()

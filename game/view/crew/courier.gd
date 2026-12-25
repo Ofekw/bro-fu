@@ -73,8 +73,7 @@ func _init() -> void:
 
 
 func build_mesh() -> ArrayMesh:
-	var kit := Facet.new(11)
-	kit.pieces = pieces()
+	var kit := mould(11)
 	for leg: int in 2:
 		_leg(kit, THIGH + leg * 4, 1.0 - 2.0 * leg)
 	kit.paint(LEAF)
@@ -271,7 +270,7 @@ func run() -> void:
 		dials[TWIST] += 0.20 * beat
 	else:
 		# Legs run away while the chest stays on the target.
-		hips(0.02, y, -0.30, 1.75 - 0.18 * beat)
+		hips(0.02, y - 0.02, -0.30, 1.75 - 0.18 * beat)
 		pace(SPRINT, stride, 0.052, -0.052, -1.0)
 		dials[TOES] = PI
 		sight(0.34, 0.36, 0.72, 0.42)
@@ -306,15 +305,18 @@ func fall() -> void:
 
 
 func flip() -> void:
+	# Head over heels with the legs split wide, one hand clamped on the cap.
 	var t := clampf(since / 0.34, 0, 1)
-	var tuck := sin(PI * minf(1.0, t * 1.15))
-	hips(0.0, lerpf(0.58, 0.44, tuck), 0.35 + 0.35 * tuck)
-	near_foot(lerpf(-0.10, 0.08, tuck), lerpf(0.05, 0.24, tuck), 0.05, 0.8)
-	far_foot(lerpf(0.15, 0.15, tuck), lerpf(0.05, 0.30, tuck), -0.05, 0.6)
-	sight(0.15 + 0.7 * tuck, 0.36, 0.55, 0.3)
-	dials[NOD] = 0.9 * tuck
-	grab(SHIN, Vector3(0.05, 0.08, 0.03))
-	dials[SPIN] = TAU * smoothstep(0.0, 1.0, t) * (1.0 if speed > -1.0 else -1.0)
+	var way := 1.0 if speed > -1.0 else -1.0
+	var wide := sin(PI * minf(1.0, t * 1.1))
+	_slung = Vector3(-0.20, 0.10, 0.12)
+	hips(0.0, lerpf(0.58, 0.50, wide), 0.10 * way)
+	near_foot(lerpf(-0.42, -0.66, wide), lerpf(0.14, 0.32, wide), 0.055, 1.45)
+	far_foot(lerpf(0.36, 0.60, wide), lerpf(0.20, 0.44, wide), -0.055, -0.15)
+	sight(0.05, 0.40, 0.65, 0.42)
+	dials[NOD] = 0.15
+	grab(HEAD, Vector3(-0.030, 0.212, 0.030), Vector3(-1.0, 0.75, 0.2))
+	dials[SPIN] = TAU * smoothstep(0.0, 1.0, t) * way
 
 
 func cling() -> void:
