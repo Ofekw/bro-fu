@@ -6,6 +6,7 @@ extends Node3D
 
 const Arena = preload("res://game/arena.gd")
 const Block = preload("res://game/view/block.gd")
+const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Props = preload("res://game/view/props.gd")
 const Rules = preload("res://game/rules.gd")
@@ -63,6 +64,11 @@ func dress(night: bool) -> void:
 ## The colour of the rock's layers at this point.
 func color_at(point: Vector2) -> Color:
 	return _near.color_at(point)
+
+
+## What everything here is painted with that takes light.
+func paints() -> Array[ShaderMaterial]:
+	return [_near.paint, _far.paint, Look.paint()]
 
 
 ## The rock that belongs to this ground, or null if neither side has it. One of them may be hidden.

@@ -68,6 +68,7 @@ func _run() -> void:
 	await _shots_in_flight()
 	await _blows()
 	await _fists_and_boots()
+	await _lit_rock()
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
@@ -1039,9 +1040,58 @@ func _fists_and_boots() -> void:
 				_fail("A %s %s shouldn't burn white, or should (%d pixels)" % ["dive" if boots else "punch", one[0], white])
 
 
+# In 3D, a shot lights the edge of the rock beside it, a knockout that of all the rock around, and nothing stays lit.
+# By night the rock around a fresh hole glows.
+func _lit_rock() -> void:
+	_open_air(2)
+	var bout := game.series
+	var arena := bout.arena
+	for side: Vector2 in [Vector2(0, 240), Vector2(480, 800), Vector2(1040, 1280)]:
+		Stage.rock(arena, Vector2(side.x, 520), Vector2(side.y, 680), Main.Arena.Ground.DIRT)
+	for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.blows, game.stage.shots]:
+		node.visible = false
+	var build := func() -> void:
+		game.stage.tick(0.0, true)
+		game.stage.world._near.tick(Rect2(0, 88, 1280, 608), 200)
+	build.call()
+	var dark := await _with_shot(null)
+	var everything := Rect2i(Vector2i.ZERO, dark.get_size())
+	var edge := func(x: float) -> Rect2i: return _around(Vector2(x, 520), Vector2(30, 8))
+	for x: float in [640.0, 1275.0]:
+		var shot := Series.Cast.Pulse.new(bout.fighters[0], Vector2(x - 40, 480), Vector2.RIGHT, 0.0, 0)
+		shot.advance(0.05, arena)
+		var image := await _with_shot(shot)
+		var near := _changed(dark, image, edge.call(x))
+		var across := _changed(dark, image, edge.call(35.0))
+		var far := _changed(dark, image, edge.call(510.0 if x > 1000 else 1080.0))
+		if near < 100 or (across > 50) != (x > 1000) or far:
+			_fail("A shot at x=%d should light the rock beside it alone, across the edge too (%d, %d and %d pixels)" % [x, near, across, far])
+		var after := _changed(dark, await _with_shot(null), everything)
+		if after:
+			_fail("Rock should go dark again once a shot at x=%d is gone (%d pixels)" % [x, after])
+	bout.event.emit(&"ko", 0, 1, Vector2(640, 440), 1)
+	for reached: bool in [false, true]:
+		game.stage.tick(0.2 if reached else 0.1, true)
+		var struck := await _picture()
+		var lit := _changed(dark, struck, edge.call(1080.0 if reached else 640.0))
+		var later := 0 if reached else _changed(dark, struck, edge.call(1080.0))
+		if lit < 100 or later:
+			_fail("A knockout's light should run outwards through the rock (%d pixels where it is, %d ahead of it)" % [lit, later])
+	game.stage.tick(1.0, true)
+	var hole := Vector2(640, 600)
+	arena.ground.dig(hole, 26.0)
+	build.call()
+	var dug := await _with_shot(null)
+	var beside := _changed(dark, dug, _around(hole + Vector2(44, 0), Vector2(4, 12)))
+	var beyond := _changed(dark, dug, _around(hole + Vector2(110, 0), Vector2(20, 20)))
+	if beside < 60 or beyond:
+		_fail("The rock right around a hole should glow by night (%d pixels, %d further out)" % [beside, beyond])
+
+
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.
-func _open_air() -> void:
+func _open_air(light := 0) -> void:
 	_fresh_3d()
+	game.rules.light = light
 	game.rules.dynamic_camera = false
 	game.rules.spikes = false
 	game.next_seed = 108

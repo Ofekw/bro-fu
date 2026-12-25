@@ -12,6 +12,7 @@ const Calm = preload("res://game/view/calm.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
 const Heavens = preload("res://game/view/heavens.gd")
+const Lamps = preload("res://game/view/lamps.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
@@ -50,6 +51,8 @@ var backdrop := Backdrop.new()
 var land := Node3D.new()
 var calm := Calm.new(1)
 var world := World.new()
+# What burns lights up the rock.
+var lamps := Lamps.new()
 # The marks that shots leave in the air.
 var traces := Traces.new()
 var blows := Blows.new()
@@ -158,6 +161,7 @@ func show_match(game: Series) -> void:
 	if series:
 		series.event.connect(_event)
 	overlay.show_match(series)
+	lamps.show_match(series)
 	traces.show_match(overlay)
 	blows.show_match(overlay)
 	actors.show_match(overlay)
@@ -182,6 +186,7 @@ func tick(dt: float, quiet := false) -> void:
 	_line_up(dt)
 	overlay.lead(actors.muzzle.bind(camera.position))
 	shots.tick(overlay, camera.position)
+	lamps.tick(overlay, dt, world.paints())
 
 
 # Once the camera has moved: turns the rock, and gives everyone in the fight a lane of their own.

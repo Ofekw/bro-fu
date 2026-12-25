@@ -19,8 +19,7 @@ float look_facing(vec3 normal) {
 	return smoothstep(0.2, 0.78, dot(normal, look_key) * 0.5 + 0.5);
 }
 
-void look_light(vec3 normal, float depth, out vec3 gain, out vec3 lift) {
-	float facing = look_facing(normal);
+void look_shade(float facing, float depth, out vec3 gain, out vec3 lift) {
 	float low = clamp(facing * 2.0, 0.0, 1.0);
 	float high = clamp(facing * 2.0 - 1.0, 0.0, 1.0);
 	gain = mix(mix(vec3(look_deep.a), look_mid_gain, low), vec3(1.0), high);
@@ -35,4 +34,8 @@ void look_light(vec3 normal, float depth, out vec3 gain, out vec3 lift) {
 	float gone = smoothstep(260.0, 900.0, depth) * look_air_far.a;
 	gain *= 1.0 - gone;
 	lift = mix(lift, look_air_far.rgb, gone);
+}
+
+void look_light(vec3 normal, float depth, out vec3 gain, out vec3 lift) {
+	look_shade(look_facing(normal), depth, gain, lift);
 }

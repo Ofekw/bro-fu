@@ -104,6 +104,9 @@ const DAY := {
 	"mist": Color("8c6af2", 0.88),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"glow": Vector2(1.0, 0.6),
+	# What the light of a shot does to the rock beside it: how much it brings out of the rock's own colours,
+	# how much of its own it adds where that's dark, and how far the neon takes it on.
+	"lamps": Vector3(0.3, 0.7, 0.5),
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
@@ -126,6 +129,10 @@ const DAY := {
 	"seams": [CREAM],
 	"tough_seam": Color("b79bff"),
 	"spill": [],
+	# Facets lean towards the first or the second of these by up to its alpha, so neighbours never quite match.
+	"tones": [Color(1.0, 0.93, 0.72, 0.16), Color(0.62, 0.05, 0.62, 0.15)],
+	# How far round the facets of the front have to turn for none of the light, and for all of it.
+	"grain": Vector2(0.2, 0.78),
 	# What covers those layers where rock meets air. Alpha is how much of them a colour hides, and past
 	# 1 it glows, until at 2 it is all light. Crust is the edge you land on and top the ground behind
 	# it, two tones in front and one at the back. Flank is an edge that catches the sun.
@@ -134,9 +141,11 @@ const DAY := {
 	"flank": Color(CREAM, 0.35),
 	"recede": Color(LILAC, 0.4),
 	"under": Color(PLUM, 0.55),
-	# A blast leaves a scorched edge, a brighter one where you can stand, and rings down the hole.
+	# A blast leaves a scorched edge, a brighter one where you can stand, and rings down the hole. Ember glows
+	# on the front around it.
 	"scar": [Color("a81568"), Color("fcb939")],
 	"rings": [Color("d65b17", 1.3), Color("fcb939", 1.3), Color("fad595", 1.3), Color("db2477", 1.3), Color("6a24d0", 1.3)],
+	"ember": Color.TRANSPARENT,
 	# Bedrock never breaks. Pale blue marks where it starts.
 	"bed": [Color("011587"), Color("051993"), Color("0625b9"), Color("274ee3")],
 	"bed_edge": Color("8ed0fa"),
@@ -167,6 +176,7 @@ const NIGHT := {
 	"mist": Color("3a14b4", 0.78),
 	"hush": [Color("2c0a8c", 0.7), Color("1c0668", 0.68), Color("2c0a8c", 0.7), Color("2c0a8c", 0.7)],
 	"glow": Vector2(0.65, 0.85),
+	"lamps": Vector3(0.9, 0.6, 0.85),
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
@@ -179,26 +189,29 @@ const NIGHT := {
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
 	"neon": 1.0,
 	"strata": [
-		[Color("7a0a8c"), Color("66088a")], [Color("93107c"), Color("7a0a7e")], [Color("4a0a92"), Color("3c0c94")],
-		[Color("a01470"), Color("860f78")], [Color("5a0480"), Color("4c0684")], [Color("8a0e72"), Color("70087a")],
+		[Color("a8147c"), Color("900f78")], [Color("5410a4"), Color("440e9e")], [Color("bc1a66"), Color("a2166a")],
+		[Color("2e12ac"), Color("2410a4")], [Color("960e8a"), Color("7e0c86")], [Color("6e10a2"), Color("5a0e9c")],
 	],
 	"tough": [Color("2418b4"), Color("1c129c")],
 	"seams": [Color(NEON_PINK, 0.9), Color(NEON_CYAN, 0.9), Color(NEON_AMBER, 0.9)],
 	"tough_seam": NEON_VIOLET,
 	# What each of those does to the rock around it, then what the tough one does. Alpha is how strongly.
-	"spill": [Color("ff1aa8", 0.6), Color("0a5cff", 0.7), Color("ff4a1c", 0.6), Color("6a1cff", 0.6)],
-	"crust": Color("ffc88a", 1.8),
-	"top": [Color("b03e5c", 1.05), Color("9a2e6a", 1.05), Color("5c0e7c")],
+	"spill": [Color("ff1a9c", 0.85), Color("0a7cff", 0.85), Color("ff5a14", 0.85), Color("6a1cff", 0.8)],
+	"tones": [Color("ff4ac0", 0.55), Color("1408b8", 0.6)],
+	"grain": Vector2(0.44, 0.8),
+	"crust": Color("ff8a1c", 1.9),
+	"top": [Color("c84464", 1.05), Color("aa307c", 1.05), Color("64108a")],
 	"flank": Color("ff4ab8", 0.3),
 	"recede": Color("3a12c8", 0.45),
 	"under": Color(INK, 0.5),
-	"scar": [Color("ff3cb4", 1.8), Color("ffb13c", 1.8)],
-	"rings": [Color("6a0a8c"), Color("49e2ff", 1.9), Color("3c0c94"), Color("ffb13c", 1.9), Color("7a0a8c")],
+	"scar": [Color("ff1a9c", 1.9), Color("ff6a14", 1.9)],
+	"rings": [Color("ffa21e", 1.9), Color("16c8ff", 1.9), Color("1c3cff", 1.9), Color("ff7a18", 1.9), Color("ff24b0", 1.9)],
+	"ember": Color("ff3a5a", 0.8),
 	"bed": [Color("0a0a6e"), Color("0c0c82"), Color("12129a"), Color("1a22b8")],
 	"bed_edge": Color("49e2ff", 1.8),
 	"cave": [Color("1a0a6a"), Color("240a70"), Color("14086a"), Color("30107c"), Color("0e0a74")],
 	"lip": Color("a024b0"),
-	"shade": Color("ff5c34", 0.5),
+	"shade": Color("ff5c34", 0.6),
 	"far_rock": [
 		[Color("9a1cae"), 1.1], [Color("7a16a8"), 0.9], [Color("b4249c"), 0.8], [Color("6414a6"), 1.0],
 		[Color("a01ea6"), 1.0], [Color("7a16a8"), 1.1], [Color("b4249c"), 0.7], [Color("8418aa"), 1.0],
@@ -215,8 +228,9 @@ const TONES := 8
 # How many units of height the bands of a rock texture cover before they repeat.
 const LAYERS := 19.0
 const TEXELS := 1024
-# How far a tube lights the rock above and below it, in pixels.
-const SPILL := Vector2(22.0, 46.0)
+# A tube colours a strip of rock right below it. Past that its light fades out, this far above and below, in pixels.
+const STRIP := 9.0
+const SPILL := Vector2(10.0, 28.0)
 
 # The hour the materials are painted for.
 static var hour := DAY
@@ -287,7 +301,7 @@ static func apply(next: Dictionary) -> void:
 		ink.set_shader_parameter(&"neon", hour.neon)
 	glow().set_shader_parameter(&"halo", HALO)
 	glow().set_shader_parameter(&"glow", hour.glow)
-	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11)
+	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11, DAY.tones)
 	bands.generate_mipmaps()
 	far_rock().set_shader_parameter(&"bands", ImageTexture.create_from_image(bands))
 
@@ -300,28 +314,31 @@ static func strata(starts: PackedInt32Array, tough: int, height: int, key: int) 
 	var layers := []
 	var seams := []
 	var pick := random.randi_range(0, hour.strata.size() - 1)
+	var hue := pick
 	for i: int in starts.size():
 		var thick := float((starts[i + 1] if i + 1 < starts.size() else height) - starts[i])
 		var pair: Array = hour.tough if i == tough else hour.strata[pick]
 		# The tough layer is marked along both edges, and a share of the others along the top.
 		var marked := i == tough or i == tough + 1
-		var seam: Color = hour.tough_seam if marked else hour.seams[pick % hour.seams.size()]
+		var seam: Color = hour.tough_seam if marked else hour.seams[hue % hour.seams.size()]
 		if i > 0 and (random.randf() < (0.8 if hour.neon else 0.4) or marked):
 			if hour.neon:
-				seams.append([layers.size() - 1, seam, 1.2, hour.spill[-1 if marked else pick % hour.seams.size()]])
+				seams.append([layers.size() - 1, seam, 1.2, hour.spill[-1 if marked else hue % hour.seams.size()]])
+				# No tube has the colour of the one above it.
+				hue += 1 + (pick & 1)
 			else:
 				layers.append([seam, 3.0 if marked else 5.0])
 				thick -= layers[-1][1]
 		layers.append([pair[0], thick * 0.6])
 		layers.append([pair[1], thick * 0.4])
 		pick = (pick + random.randi_range(0, hour.strata.size() / 2 - 1) * 2 + 1) % hour.strata.size()
-	return _cake(layers, seams, height, 32.0, key)
+	return _cake(layers, seams, height, 32.0, key, hour.tones)
 
 
 # Paint layers, each a colour and a thickness, along x and their tones along y. Seams are neon tubes:
 # which layer each lies on, its colour, its size in units of so many texels, and perhaps what its light
 # does to the rock around it. Alpha marks what glows by itself.
-static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: int) -> Image:
+static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: int, tones: Array) -> Image:
 	var random := RandomNumberGenerator.new()
 	random.seed = key
 	var total := 0.0
@@ -333,14 +350,17 @@ static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: in
 	for layer: Array in layers:
 		height += layer[1]
 		tops.append(roundi(height / total * texels))
-	# What the seams add at every height, and how much of the paint still shows. Both are the same for every tone,
-	# so working them out once keeps a new map from stuttering.
+	# What the seams add at every height, how they colour the rock there, and how much of what's under a tube still
+	# shows. All three are the same for every tone, so working them out once keeps a new map from stuttering.
 	var light := PackedColorArray()
-	var paint := PackedColorArray()
+	var wash := PackedColorArray()
+	var bare := PackedFloat32Array()
 	light.resize(texels)
-	paint.resize(texels)
+	wash.resize(texels)
+	bare.resize(texels)
 	light.fill(Color(0, 0, 0, 0))
-	paint.fill(Color.WHITE)
+	wash.fill(Color(0, 0, 0, 0))
+	bare.fill(1.0)
 	for seam: Array in seams:
 		var middle := tops[seam[0]]
 		var color: Color = seam[1]
@@ -350,23 +370,35 @@ static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: in
 		for x: int in range(-reach, reach + 1):
 			var off := absf(x) / size
 			var core := smoothstep(0.075, 0.03, off)
-			var burn := maxf(pow(clampf(1.0 - off / 0.5, 0.0, 1.0), 2.2) * 0.9, core) * color.a
-			var white := core * 0.72 if color.a == 1.0 else 0.0
+			var burn := maxf(pow(clampf(1.0 - off / 0.5, 0.0, 1.0), 3.6 if spill.a else 2.2) * 0.9, core) * color.a
+			var tube := color.lerp(HOT, core * 0.6 if spill.a else 0.0) * burn
 			var at := posmod(middle + x, texels)
-			var under := light[at]
+			tube.a = maxf(burn, light[at].a)
+			light[at] = light[at] * Color(1.0 - burn, 1.0 - burn, 1.0 - burn, 0.0) + tube
+			bare[at] *= 1.0 - burn
 			# The tube next door keeps its own colour.
-			var free := pow(maxf(1.0 - absf(x) / (SPILL.y if x > 0 else SPILL.x), 0.0), 1.6) * spill.a * (1.0 - under.a)
-			light[at] = Color(under.lerp(spill, free).lerp(color, burn).lerp(HOT, white), maxf(maxf(burn, free * 0.5), under.a))
-			paint[at] *= (1.0 - free) * (1.0 - burn) * (1.0 - white)
+			var free := _spill(x) * spill.a * (1.0 - wash[at].a)
+			wash[at] += Color(spill.r * free, spill.g * free, spill.b * free, free)
 	for i: int in layers.size():
 		var from := tops[i - 1] if i else 0
 		for row: int in TONES:
 			var color: Color = layers[i][0]
 			var tone := random.randf_range(-1.0, 1.0)
-			color = color.lerp(Color(1.0, 0.93, 0.72), tone * 0.16) if tone > 0 else color.lerp(Color(0.62, 0.05, 0.62), -tone * 0.15)
+			var other: Color = tones[0 if tone > 0 else 1]
+			color = color.lerp(other, absf(tone) * other.a)
 			color.a = 0.0
 			image.fill_rect(Rect2i(from, row, tops[i] - from, 1), color)
 			for at: int in range(from, tops[i]):
-				if paint[at].a < 1.0:
-					image.set_pixel(at, row, color * paint[at] + light[at])
+				if light[at].a > 0.0 or wash[at].a > 0.0:
+					var rock := (color * (1.0 - wash[at].a) + wash[at] * (1.0 + tone * 0.25)) * bare[at]
+					# A little of the strip's light is its own, which is also what carries the light of shots.
+					rock.a = maxf(wash[at].a * 0.3 - light[at].a, 0.0)
+					image.set_pixel(at, row, rock + light[at])
 	return image
+
+
+# How strongly a tube colours the rock this far below it.
+static func _spill(x: int) -> float:
+	if x < 0:
+		return pow(maxf(1.0 + x / SPILL.x, 0.0), 2.0) * 0.5
+	return 1.0 if x <= STRIP else pow(maxf(1.0 - (x - STRIP) / (SPILL.y - STRIP), 0.0), 2.0) * 0.5

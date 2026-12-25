@@ -8,11 +8,13 @@ render_mode unshaded;
 // colour covers those layers by as much as its alpha. The sheets are the same for every map, so
 // theirs is always that of a level one. UV.x says what the face is. From 0 up it's
 // an edge or a wall, the whole part one of the tone rows and the fraction half of how much it
-// glows. Below 0 it's the front sheet, with -1 for the first tone row. At -20 it's the sheet at
+// glows. Row 8 is for edges that hide the layers completely: there UV.y is 1 along a hot line and 0
+// away from it. Below 0 it's the front sheet, with -1 for the first tone row. At -20 it's the sheet at
 // the back of the caves, and from -31 down it's the end of the rock, tone rows again, which shows
 // while the map turns. UV2 is the middle of a ledge, and 0 for everything that isn't one.
 
 #include "res://game/view/light.gdshaderinc"
+#include "res://game/view/lamps.gdshaderinc"
 
 const float ROWS = 8.0;
 const float PIXELS = 32.0;
@@ -21,13 +23,16 @@ const float FRONT = 0.36;
 // How far below its edge the front catches the shade of it, in pixels.
 const float SHADE = 16.0;
 
-uniform sampler2D cells : filter_linear, repeat_enable; // r is rock, g its kind, b the back of a cave
+uniform sampler2D cells : filter_linear, repeat_enable; // r is rock, g its kind, b the back of a cave, a how near a blast went
 uniform sampler2D strata : filter_linear, repeat_enable; // alpha marks what glows by itself
 uniform vec2 origin;
 uniform vec2 extent;
 uniform float down; // which way things fall: 1, or -1 when the world is upside down
 uniform float crisp; // 1 keeps the layers' edges sharp however near the camera is
 uniform vec4 shade;
+uniform vec4 ember; // what glows around a blast
+uniform vec2 grain = vec2(0.2, 0.78); // how far round a facet of the front turns for none of the light, and for all of it
+uniform float hot; // how strongly a line burns along edges that glow
 uniform vec4 vein; // where bedrock starts; it glows as far as its alpha passes 1
 uniform vec3 hub; // where the whole side stands, which is nowhere until it turns
 uniform vec4 ends = vec4(-1000000.0, 1000000.0, -1000000.0, 1000000.0); // where the edges stop to either side, then the front and all behind it, in map pixels
@@ -43,6 +48,7 @@ varying flat vec3 kind; // tone row, glow, and 0 for edges, 1 for the front, 2 f
 varying flat vec4 ray; // how far light travels across the map to get this deep, and a step off the wall
 varying flat vec3 gain;
 varying flat vec3 lift;
+varying vec4 lamp; // the light of whatever burns near by
 
 // How far the layers sag, which goes round with the map.
 float sag(float share) {
@@ -83,14 +89,22 @@ void vertex() {
 	ray.zw = kind.z > 0.5 ? vec2(0.0) : normalize(vec2(NORMAL.x, -NORMAL.y) + 0.0001) * 4.0;
 	vec3 own;
 	vec3 added;
-	look_light(normalize(turn * vec3(NORMAL.x, NORMAL.y * down, NORMAL.z)), -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z, own, added);
+	vec3 facet = normalize(turn * vec3(NORMAL.x, NORMAL.y * down, NORMAL.z));
+	bool face = kind.z > 0.5 && kind.z < 1.5;
+	float facing = face ? smoothstep(grain.x, grain.y, dot(facet, look_key) * 0.5 + 0.5) : look_facing(facet);
+	look_shade(facing, -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z, own, added);
 	gain = own;
 	lift = added;
+	lamp = vec4(0.0);
+	if (lamps > 0) {
+		// Neon runs on from one facet to the next, so the light in it doesn't care which way they look.
+		lamp = lamp_light((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, turn * (kind.z < 0.5 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0)));
+	}
 }
 
 void fragment() {
 	vec2 at = (spot.xy - origin) / extent;
-	vec3 cell = textureLod(cells, at, 0.0).rgb;
+	vec4 cell = textureLod(cells, at, 0.0);
 	float level = high + across * mod(spot.x - origin.x, extent.x);
 	float soft = max(fwidth(level), 0.001);
 	// What the rock is made of here: 1 is dirt, 2 is hard and 3 is bedrock.
@@ -117,14 +131,25 @@ void fragment() {
 	vec4 band = textureLod(strata, vec2(level / extent.y, (kind.x + 0.5) / ROWS), 0.0);
 	vec3 base = mix(band.rgb, COLOR.rgb, COLOR.a);
 	float glow = mix(band.a, kind.y, COLOR.a);
+	if (kind.x > 7.5) {
+		// Hotter than its colour is what that colour turns to when it gets too bright.
+		vec3 less = 1.0 - base;
+		base = mix(base, 1.0 - 0.5 * less * less * less, hot * smoothstep(0.62, 0.74, high));
+	}
 	float cover = 0.0;
 	float dark = 0.0;
+	float warm = 0.0;
 	if (front || end) {
 		float bed = smoothstep(2.4, 2.6, grade);
 		float edge = smoothstep(2.0, 1.0, border);
 		base = mix(mix(base, COLOR.rgb, bed), vein.rgb, edge);
 		glow = mix(glow * (1.0 - bed), clamp(vein.a - 1.0, 0.0, 1.0), edge);
 		cover = 1.0 - textureLod(cells, at + above / extent, 0.0).r;
+		// The rim itself covers the nearest part of its glow.
+		warm = smoothstep(0.0, 0.75, cell.a) * ember.a;
+		warm *= warm;
+		base = mix(base, ember.rgb, warm);
+		glow = max(glow, warm * 0.5);
 	} else {
 		// Rock between here and the light throws its shadow on whatever lies behind the front.
 		for (int i = 0; i < 5; i++) {
@@ -135,5 +160,7 @@ void fragment() {
 	}
 	vec3 lit = mix(base * gain + lift, base * look_deep.a + look_deep.rgb, dark);
 	lit = mix(lit, shade.rgb, cover * shade.a);
-	ALBEDO = mix(lit, base, glow);
+	lit = mix(lit, base, glow);
+	// The front only takes light in its neon and right below its rim, or whole facets would flash.
+	ALBEDO = mix(front ? lit : lamp_mix(lit, lamp), lamp_run(lit, lamp), max(smoothstep(0.0, 0.45, glow), max(cover * shade.a, warm)));
 }
