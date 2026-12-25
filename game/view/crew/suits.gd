@@ -40,7 +40,7 @@ const BELLY := [Color("e0ffb0"), Color("b8f890"), Color("4cc880")]
 const INDIGO := [Color("8082ff"), Color("5a5cf8"), Color("3420d0")]
 const CRIMSON := [Color("ff4680"), Color("f82c6c"), Color("b80a70")]
 const PINK := [Color("ff7cf4"), Color("ff5cf0"), Color("c01ac8")]
-const WHITE := [Color("ffffff"), Color("eef0ff"), Color("a8b4ff")]
+const WHITE := [Color("ffffff"), Color("f4f6ff"), Color("c4ceff")]
 const WING := [Color("f4fffa"), Color("d0fff0"), Color("80d0ff")]
 const NAVY := [Color("1a2cb0"), Color("0a1a8c"), Color("06085c")]
 
@@ -95,14 +95,16 @@ static func _arc(kit: Facet, bone: int, at: Vector3, radius: float, wide: float,
 	kit.plate(bow, thick)
 
 
-static func _saw(kit: Facet, bone: int, size: float, thick: float, swatch := GOLD) -> void:
+# A gold plate with steel teeth that lean the way it turns.
+static func _saw(kit: Facet, bone: int, size: float, thick: float, count := 8) -> void:
 	var teeth := PackedVector2Array()
-	for arm: int in 3:
-		for spot: Vector2 in [Vector2(0, 0.41), Vector2(25, 1.0), Vector2(62, 0.81), Vector2(95, 0.59)]:
-			teeth.append(Vector2.from_angle(deg_to_rad(spot.x + 120.0 * arm)) * spot.y * size)
-	kit.paint(swatch)
+	for tooth: int in count:
+		for spot: Vector2 in [Vector2(0, 0.66), Vector2(0.04, 1.0), Vector2(0.5, 0.78)]:
+			teeth.append(Vector2.from_angle(TAU * (tooth + spot.x) / count) * spot.y * size)
+	kit.paint(WHITE)
 	kit.on(bone)
-	kit.plate(teeth, thick, 0.8)
+	kit.plate(teeth, thick)
+	_lathe(kit, bone, Vector3.ZERO, SEEN, [Vector2(-0.9 * thick, 0.70 * size), Vector2(0.9 * thick, 0.70 * size)], [GOLD], 10)
 
 
 # The block that swallows the fist.
@@ -129,15 +131,14 @@ static func _blaster(kit: Facet) -> void:
 
 # A sawblade that never stops, and another one held between two prongs.
 static func _spin_doc(kit: Facet) -> void:
-	_saw(kit, PACK + 1, 0.29, 0.05, NAVY)
-	_saw(kit, PACK + 1, 0.25, 0.10)
-	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.07, 0.09), Vector2(0.07, 0.09), Vector2(0.07, 0.055), Vector2(0.085, 0.04)], [NAVY, NAVY, WHITE])
+	_saw(kit, PACK + 1, 0.27, 0.06)
+	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.07, 0.07), Vector2(0.08, 0.06)], [NAVY], 6)
 	_grip(kit)
 	kit.paint(WHITE)
 	for side: float in [1.0, -1.0]:
-		kit.on(GUN, Vector3(0.15, 0, 0.05 * side))
-		kit.box(Vector3(0.22, 0.04, 0.025))
-	_saw(kit, GUN + 1, 0.125, 0.05)
+		kit.on(GUN, Vector3(0.15, 0, 0.055 * side))
+		kit.box(Vector3(0.22, 0.045, 0.025))
+	_saw(kit, GUN + 1, 0.165, 0.045, 7)
 
 
 # A loudspeaker that throbs, with the sound coming out of the back of it. The gun is a horn too.
@@ -276,24 +277,26 @@ static func _orb_boss(kit: Facet) -> void:
 	kit.boulder(Vector3.ONE * 0.095, 0.02)
 
 
-# An hourglass that turns over with every shot, and an alarm clock whose hand goes round once, just as
-# the bomb's does.
+# An alarm clock, and another to throw. Their hands go round once with every shot, just as the bomb's
+# do, and the bells on the back ring when it goes off.
 static func _late_fee(kit: Facet) -> void:
+	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.075, 0.205), Vector2(0.075, 0.205), Vector2(0.075, 0.16), Vector2(0.082, 0.155)], [CRIMSON, CRIMSON, WHITE], 10)
 	kit.paint(CRIMSON)
 	for side: float in [1.0, -1.0]:
-		kit.on(PACK + 1, Vector3(0, 0.205 * side, 0))
-		kit.box(Vector3(0.35, 0.07, 0.18))
+		kit.on(PACK, Vector3(0.125 * side, -0.205, 0), Vector3(0, 0, 0.5 * side))
+		kit.box(Vector3(0.06, 0.09, 0.09))
+	kit.paint(NAVY)
+	kit.on(PACK, Vector3(0.036, 0, 0.09))
+	kit.box(Vector3(0.115, 0.044, 0.02))
+	kit.on(PACK + 1, Vector3(0, 0.05, 0))
+	kit.box(Vector3(0.044, 0.145, 0.02))
 	kit.paint(WHITE)
-	kit.on(PACK + 1)
-	var glass := []
-	for spot: Vector2 in [Vector2(-0.175, 0.15), Vector2(-0.12, 0.145), Vector2(0, 0.036), Vector2(0.12, 0.145), Vector2(0.175, 0.15)]:
-		glass.append(kit.ring(spot.x, spot.y, spot.y, maxf(0.03, spot.y * 0.57), 6))
-	kit.skin(glass, false, false)
-	# What has run through, and the little that's left.
+	for side: float in [1.0, -1.0]:
+		kit.on(PACK + 2, Vector3(0.115 * side, 0.215, 0), Vector3(0, 0, -0.55 * side))
+		kit.boulder(Vector3(0.095, 0.075, 0.075), 0.0)
 	kit.paint(CRIMSON)
-	kit.on(PACK + 1, Vector3(0, 0, 0.08))
-	kit.plate(PackedVector2Array([Vector2(-0.095, -0.17), Vector2(0.095, -0.17), Vector2(0, -0.075)]), 0.03)
-	kit.plate(PackedVector2Array([Vector2(-0.055, 0.10), Vector2(0, 0.035), Vector2(0.055, 0.10)]), 0.03)
+	kit.on(PACK + 2, Vector3(0, 0.245, 0))
+	kit.box(Vector3(0.045, 0.09, 0.05))
 	_grip(kit)
 	_lathe(kit, GUN, CLOCK, SEEN, [Vector2(-0.055, 0.135), Vector2(0.055, 0.135), Vector2(0.055, 0.105), Vector2(0.06, 0.10)], [CRIMSON, CRIMSON, WHITE], 10)
 	kit.paint(NAVY)
@@ -351,8 +354,11 @@ static func stir(hero: int, bones: Array[Transform3D], beat: float, fired: float
 			one.origin = Basis.from_euler(TILT) * Vector3(cos(2.6 * beat), 0, sin(2.6 * beat)) * 0.285
 			gun = Transform3D(_full(smoothstep(0.35, 0.7, fired)), Vector3(0.21, 0, 0))
 		8:
-			one.basis = Basis(Vector3.BACK, PI * (1.0 - smoothstep(0.0, 0.35, fired)))
-			gun = Transform3D(Basis(Vector3.BACK, -TAU * minf(1.0, fired / 0.76)), CLOCK + Vector3(0, 0, 0.065))
+			var lap := Basis(Vector3.BACK, -TAU * minf(1.0, fired / 0.76))
+			var alarm := smoothstep(0.7, 0.76, fired) * (1.0 - smoothstep(1.0, 1.4, fired))
+			one = Transform3D(lap, Vector3(0, 0, 0.09))
+			two.basis = Basis(Vector3.BACK, 0.22 * alarm * sin(70.0 * beat))
+			gun = Transform3D(lap, CLOCK + Vector3(0, 0, 0.065))
 	bones[GUN + 1] = bones[GUN] * gun
 	bones[PACK + 1] = bones[PACK] * one
 	bones[PACK + 2] = bones[PACK] * two
