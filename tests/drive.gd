@@ -40,6 +40,7 @@ var captured := false
 var presets := {}
 var film: Film
 var ledger: Ledger
+var where := {}
 var crowd := 0
 var busy := {}
 
@@ -333,6 +334,9 @@ func _parse() -> bool:
 			"--detail": detail = true
 			"--mixed": mixed = true
 			"--stats": ledger = Ledger.new()
+			"--where":
+				for tick: String in value.split(","):
+					where[tick.to_int()] = true
 			"--capture": capture = arg.trim_prefix("--capture=")
 			"--plan":
 				film = Film.read(arg.trim_prefix("--plan="))
@@ -478,6 +482,8 @@ func _run() -> void:
 		_note_crowd(match_now)
 		if ledger:
 			ledger.tick(frame, match_now)
+		if where.has(frame):
+			_locate(match_now)
 		if film:
 			if not await _expose(match_now):
 				quit(1)
@@ -546,6 +552,22 @@ func _note_crowd(bout: Series) -> void:
 		crowd = count
 		var spot := bout.arena.view * middle
 		busy = {"frame":frame, "map":bout.map, "screen":[roundi(spot.x), roundi(spot.y)]}
+
+
+# Where each living fighter and each shot is on the screen, and how many pixels tall it is there.
+func _locate(bout: Series) -> void:
+	var view := bout.arena.view
+	var report := {"event":"where", "frame":frame, "map":bout.map, "fighters":[], "shots":[]}
+	for body: Fighter in bout.fighters:
+		if body.hp > 0:
+			report.fighters.append(_spot(body.id, view * body.center(), Fighter.HALF_HEIGHT * 2 * view.get_scale().y))
+	for pulse: Cast.Pulse in bout.pulses:
+		report.shots.append(_spot(pulse.caster.id, view * pulse.pos, pulse.radius * 2 * view.get_scale().y))
+	print(JSON.stringify(report))
+
+
+func _spot(id: int, at: Vector2, tall: float) -> Dictionary:
+	return {"player":id + 1, "at":[snappedf(at.x, 0.1), snappedf(at.y, 0.1)], "tall":snappedf(tall, 0.1)}
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:

@@ -384,7 +384,14 @@ def capture(take, chosen, project, out, number):
             moment["still"], moment["contact"] = f"{name}.png", f"{name}-sheet.png"
         path = Path(scratch) / "plan.json"
         path.write_text(json.dumps(plan), encoding="utf-8")
-        drawn = drive(project, [*flags, f"--plan={path}"], drawn=True)
+        ticks = ",".join(sorted({str(moment["tick"]) for moment in moments}, key=int))
+        drawn = drive(project, [*flags, f"--plan={path}", f"--where={ticks}"], drawn=True)
+        # Where everyone stood in each still. standout.py reads these.
+        spots = {event["frame"]: {"fighters": event["fighters"], "shots": event["shots"]}
+                 for event in drawn if event["event"] == "where"}
+        drawn = [event for event in drawn if event["event"] != "where"]
+        for moment in moments:
+            moment["where"] = spots[moment["tick"]]
         if fingerprint(drawn, last) != fingerprint(events, last):
             raise Problem("The drawn match played out differently from the headless one, so its moments would be "
                           "wrong. Something in the game depends on the display, the clock or an unseeded random number.")

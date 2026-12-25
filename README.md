@@ -192,6 +192,14 @@ python tools\blind.py reveal PACK
 
 `pack` also takes two folders of plain PNGs, such as a fighter on its own or a menu, and pairs them by file name. Use `--note` to tell the judge how to read them. A judge can open about 32 pictures, so `pack` drops some contact sheets from a bigger set.
 
+To check readability before asking a judge, score how far each fighter and shot stands out in a set's stills:
+
+```powershell
+python tools\standout.py C:\shots\before C:\shots\after --sheet=C:\shots\cuts.png
+```
+
+A score counts the other places in the picture that catch the eye at least as much, so lower is better. It picked the same winner as the blind judges in all five comparisons it was checked against. It also names the pictures where someone is hardest to find, and `--sheet` saves cut-outs of every fighter, easiest first.
+
 Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
 
 ### Try it in a browser
