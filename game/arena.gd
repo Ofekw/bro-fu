@@ -54,12 +54,12 @@ func wrap_point(point: Vector2) -> Vector2:
 
 
 func delta(start: Vector2, end: Vector2) -> Vector2:
-	# Use the adjacent image, never the long chord through the arena.
+	# Use the adjacent image, never the long chord through the arena. The view can be laps along.
 	var d := end - start
 	if absf(d.x) > width * 0.5:
-		d.x -= signf(d.x) * width
+		d.x -= roundf(d.x / width) * width
 	if absf(d.y) > height * 0.5:
-		d.y -= signf(d.y) * height
+		d.y -= roundf(d.y / height) * height
 	return d
 
 
