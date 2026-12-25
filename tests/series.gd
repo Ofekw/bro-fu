@@ -1047,6 +1047,8 @@ func _pinata_hits() -> void:
 		[Vector2.ZERO, Controls.ATTACK, 0, 1],
 		# Three discs that go through it and come back. One press is only ever one hit.
 		[Vector2(-70, 0), Controls.ATTACK, 9, 1],
+		# One that goes through it and dies out in the air, which isn't a miss.
+		[Vector2(-70, 0), Controls.ATTACK, 2, 1],
 		[Vector2(-50, -56), Controls.DODGE | Controls.RIGHT, -1, 1],
 		[Vector2(50, -56), Controls.DODGE | Controls.LEFT, -1, -1],
 	]:
@@ -1069,22 +1071,24 @@ func _pinata_hits() -> void:
 		var hit: bool = scenario[3] != 0
 		if said != (["gong -1 0", "whack 0 2"] if hit else ["gong -1 0"]) or game.pinata.bands != (2 if hit else 3) or body.ammo != int(hit):
 			_fail("Hitting the piñata went %s and left %d bands and %d shots, %s" % [said, game.pinata.bands, body.ammo, scenario])
-	# Under a low roof there's only room for a short rope.
-	var said: Array[String] = []
-	var game := _party(said)
-	Stage.rock(game.arena, Vector2(600, 528), Vector2(680, 552))
-	game.pinata = null
-	var pilot := Fighter.new(0, 0, Stage.MIDDLE - Vector2(70, 0), game.arena)
-	game.fighters[0] = pilot
-	game.controls.seats[0].aim = pilot.center().direction_to(Vector2(640, 576))
-	for tick: int in 120:
-		game.controls.seats[0].button(Controls.ATTACK, tick == 1)
-		_ticks(game, 1)
-		if absf(game.pinata.length - 7) > 0.5 or game.arena.ground.hits(_wrapping(game.pinata)):
-			_fail("The piñata hung on %.1f px of rope at %s, in the rock above it" % [game.pinata.length, game.pinata.pos])
-			break
-	if said.back() != "whack 0 2":
-		_fail("A piñata on a short rope must still take hits, got %s" % [said])
+	# Under a low roof there's only room for a short rope, and a wall gets in the way of its swing.
+	for scenario: Array in [[Rect2(600, 528, 80, 24), 7], [Rect2(680, 528, 24, 120), 60]]:
+		var said: Array[String] = []
+		var game := _party(said)
+		var rock: Rect2 = scenario[0]
+		Stage.rock(game.arena, rock.position, rock.end)
+		game.pinata = null
+		var pilot := Fighter.new(0, 0, Stage.MIDDLE - Vector2(70, 0), game.arena)
+		game.fighters[0] = pilot
+		game.controls.seats[0].aim = pilot.center().direction_to(Vector2(640, 576))
+		for tick: int in 120:
+			game.controls.seats[0].button(Controls.ATTACK, tick == 1)
+			_ticks(game, 1)
+			if absf(game.pinata.length - scenario[1]) > 0.5 or game.arena.ground.hits(_wrapping(game.pinata)):
+				_fail("The piñata hung on %.1f px of rope at %s, near %s" % [game.pinata.length, game.pinata.pos, rock])
+				break
+		if said.back() != "whack 0 2":
+			_fail("A piñata beside rock must still take hits, got %s" % [said])
 
 
 func _pinata_catch() -> void:
@@ -2313,7 +2317,7 @@ func _party(said: Array[String], key := 57, world := Arena.Rules.World.NORMAL) -
 	var game := _duel(Series.Mode.SLAYER, key, rules)
 	_prize(_room(game))
 	game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, data: int) -> void:
-		if kind in [&"gong", &"whack", &"pickup", &"omen", &"world"]:
+		if kind in [&"gong", &"whack", &"miss", &"pickup", &"omen", &"world"]:
 			said.append("%s %d %d" % [kind, actor, data])
 	)
 	_ticks(game, 68 + 81)
