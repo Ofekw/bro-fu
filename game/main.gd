@@ -147,6 +147,9 @@ func _input(event: InputEvent) -> void:
 	var stand_ins: Array[int] = []
 	if seating:
 		stand_ins = (hud as Ui).standing()
+		var next := Ui.Fighters.newcomer(controls)
+		if next >= 0:
+			controls.cursor = next # Whoever joins comes in where the sign is.
 	var chosen := controls.cursor
 	var people := controls.humans().size()
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -353,13 +356,22 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 	if page != Page.FIGHTERS:
 		return _choose(choice)
 	var id := Ui.Fighters.order(controls, _needed())[choice]
+	if id in controls.humans():
+		controls.seat_identified.emit(id)
+		return Controls.Cue.NONE
 	return controls.select_card(controls.card_order().find(id), true)
 
 
-# From one seat to the one beside it in the line-up.
+# From one seat to the next in the line-up that somebody could take.
 func _walk(from: int, step: int) -> Controls.Cue:
 	var row := Ui.Fighters.order(controls, _needed())
-	controls.cursor = row[posmod(row.find(from) + step, 4)]
+	var people := controls.humans()
+	var slot := row.find(from)
+	for i: int in 4:
+		slot = posmod(slot + step, 4)
+		if row[slot] not in people:
+			break
+	controls.cursor = row[slot]
 	return Controls.Cue.SELECT
 
 

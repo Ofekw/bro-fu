@@ -27,9 +27,12 @@ const REACH := Rect2(-120, 160, 240, 314)
 # would touch the game's button.
 const HEADS: Array[Vector2] = [Vector2(40, -286), Vector2(0, -334), Vector2(0, -328), Vector2(0, -318)]
 const TOP := 128.0
-# The sign on the place that is next, from the middle of that place, and how big its words are.
+# The sign on the place that is next, from the middle of that place, and how big its words are. Taking over
+# needs more room on both sides and smaller words.
 const JOIN := Rect2(-108, 386, 216, 96)
 const CALL := 24.0
+const ROOM := 18.0
+const TAKE := 18.0
 # On that sign: half the height of the seat's number, how big the devices and their buttons are, and how far
 # one device stands from the other.
 const NUMBER := 19.0
@@ -75,15 +78,23 @@ static func stand_ins(controls: Controls, least: int) -> Array[int]:
 	return found
 
 
-# The seat that whoever joins next takes, or -1 while the chosen one has a person and no other is open.
+# The seat that whoever joins next takes: the chosen one, unless a person has it. Then it's the next open one,
+# or a computer player's. -1 with four people in.
 static func newcomer(controls: Controls) -> int:
 	if controls.seats[controls.cursor].source == Controls.CPU:
 		return controls.cursor
-	for offset: int in 4:
-		var id := (controls.cursor + offset) % 4
-		if controls.seats[id].source == Controls.EMPTY:
-			return id
+	for source: int in [Controls.EMPTY, Controls.CPU]:
+		for offset: int in 4:
+			var id := (controls.cursor + offset) % 4
+			if controls.seats[id].source == source:
+				return id
 	return -1
+
+
+# Whether a computer player stands where the next one joins.
+static func takes_over(controls: Controls, least: int) -> bool:
+	var next := newcomer(controls)
+	return next >= 0 and (controls.seats[next].source == Controls.CPU or next in stand_ins(controls, least))
 
 
 # The seat at each place, from left to right: people, then computer players, then the open ones. With four in,
@@ -110,13 +121,14 @@ static func chips(controls: Controls, least: int) -> Array[Chip]:
 	var made: Array[Chip] = []
 	var row := order(controls, least)
 	var extra := stand_ins(controls, least)
+	var next := newcomer(controls)
 	for slot: int in 4:
 		var id := row[slot]
 		var source := controls.seats[id].source
 		if source not in [Controls.CPU, Controls.EMPTY]:
 			var own: Array[String] = [Bindings.key_name(KEY_G) if source == Controls.WASD else "B"]
 			made.append(_chip(id, slot, KEY_G, "LEAVE", WORD, own))
-		elif id != controls.cursor or id in extra:
+		elif id != next or id in extra:
 			continue
 		elif source == Controls.EMPTY:
 			made.append(_chip(id, slot, KEY_C, "+ " + Icon.CPU, PICTURE, Menu.presses(KEY_C, "RB")))
@@ -155,7 +167,9 @@ static func buttons(controls: Controls, least: int) -> Dictionary:
 		found[KEY_T] = Menu.OTHER
 	var next := newcomer(controls)
 	if next >= 0:
-		found[KEY_F] = Rect2(JOIN.position + Vector2(Lineup.PLACES[order(controls, least).find(next)], 0), JOIN.size)
+		var box := JOIN.grow_individual(ROOM, 0, ROOM, 0) if takes_over(controls, least) else JOIN
+		box.position.x += Lineup.PLACES[order(controls, least).find(next)]
+		found[KEY_F] = box
 	for chip: Chip in chips(controls, least):
 		if chip.key != KEY_G:
 			found[chip.key] = chip.box
@@ -196,7 +210,7 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 			var top := Vector2(Lineup.PLACES[slot], Canyon.ORIGIN.y - lineup.stones[slot].top().y * Stage.UNIT)
 			_mark(on, id, (top + HEADS[id]).max(Vector2(0, TOP)), controls.seats[id].source)
 		if id == newcomer(controls):
-			_invite(on, id, table[KEY_F], over == KEY_F, warm)
+			_invite(on, id, table[KEY_F], takes_over(controls, least), over == KEY_F, warm)
 		elif over == KEY_NONE and pick(controls.pointer) == slot and controls.seats[id].source == Controls.EMPTY:
 			Type.draw(on, "+", Vector2(Lineup.PLACES[slot], 296), 56, Look.PAPER, Type.MID)
 	for chip: Chip in chips(controls, least):
@@ -243,8 +257,9 @@ static func _mark(on: Hud, id: int, at: Vector2, source: int) -> void:
 	Badge.draw(on, id, Vector2(left + 22, at.y), 26.0 if person else 21.0, 1.0, "" if person else Icon.CPU)
 
 
-# The sign on the place that is next: the number to join as, and what to press. It glows while somebody could.
-static func _invite(on: Hud, id: int, box: Rect2, near: bool, warm: float) -> void:
+# The sign on the place that is next: the number to join as or the computer player to take over from, and what
+# to press. It glows while somebody could.
+static func _invite(on: Hud, id: int, box: Rect2, robot: bool, near: bool, warm: float) -> void:
 	if near:
 		box = box.grow(4)
 	var ring := Pen.slab(box, 0.1)
@@ -254,8 +269,10 @@ static func _invite(on: Hud, id: int, box: Rect2, near: bool, warm: float) -> vo
 	Pen.fill(on, ring, [Look.CLOUD.lerp(Look.HOT, 0.75) if near else Look.CLOUD])
 	var middle := box.get_center()
 	var half: float = NUMBER * (Badge.ROOM[id] + 0.18)
-	var at := Vector2(middle.x - Type.width("JOIN AS", CALL) * 0.5 - half - 4.5, middle.y - 20)
-	at.x += Type.draw(on, "JOIN AS", at - Vector2(0, CALL * 0.5), CALL, Look.INK) + 9.0 + half
+	var words := "TAKE OVER " + Icon.CPU if robot else "JOIN AS"
+	var size := TAKE if robot else CALL
+	var at := Vector2(middle.x - Type.width(words, size) * 0.5 - half - 4.5, middle.y - 20)
+	at.x += Type.draw(on, words, at - Vector2(0, size * 0.5), size, Look.INK) + 9.0 + half
 	Badge.draw(on, id, at, NUMBER)
 	var ways := _ways(on.controls)
 	var wide := -BETWEEN

@@ -121,7 +121,8 @@ func _seat() -> void:
 	var lineup := _lobby.lineup
 	var least := Fighters.needed(mode, gold_for_two)
 	lineup.order = Fighters.order(controls, least)
-	lineup.cursor = controls.cursor
+	var next := Fighters.newcomer(controls)
+	lineup.cursor = next if next >= 0 else controls.cursor
 	lineup.filled = 0
 	for id: int in controls.lineup():
 		lineup.filled |= 1 << id

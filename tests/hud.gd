@@ -54,6 +54,7 @@ func _run() -> void:
 	_title_buttons()
 	await _block_pages()
 	await _line_up()
+	_take_over()
 	_stand_ins()
 	_company()
 	await _results()
@@ -1403,6 +1404,34 @@ func _seated(expected: Array, after: String) -> void:
 
 
 # A computer player someone adds comes on top of those who stand there to make up the number, but not of one
+# At a full table the sign says to take over, and a newcomer gets the computer player it stands at. It never
+# stands at a person, who just gets greeted by a click.
+func _take_over() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
+		_key(key)
+	var inputs: Controls = game.controls
+	if Fighters.takes_over(inputs, 2):
+		_fail("An open place is there to join, not to take over")
+	_key(KEY_T)
+	_seated([-2, -3, -3, -3], "F and T")
+	var greeted: Array[int] = []
+	inputs.seat_identified.connect(func(id: int) -> void: greeted.append(id))
+	_click(Vector2(Lineup.PLACES[0], 300))
+	if greeted != [0] or Fighters.newcomer(inputs) == 0:
+		_fail("A click on a person must greet them and leave the sign alone (greeted %s)" % [greeted])
+	inputs.cursor = 0 # A match can end with it there.
+	for step: Array in [[KEY_D, 3], [KEY_D, 2], [KEY_A, 3]]:
+		_key(step[0])
+		if Fighters.newcomer(inputs) != step[1] or not Fighters.takes_over(inputs, 2):
+			_fail("%s must bring the sign to the computer player on seat %d, not %d" % [OS.get_keycode_string(step[0]), step[1], Fighters.newcomer(inputs)])
+	inputs.cursor = 0
+	var next := Fighters.newcomer(inputs)
+	_pad(5, JOY_BUTTON_A)
+	if next < 0 or inputs.seats[next].source != 5:
+		_fail("A new gamepad must take over from the computer player the sign is at, seat %d" % next)
+
+
 # who hasn't come out yet.
 func _company() -> void:
 	for wait: int in [0, 100]:
