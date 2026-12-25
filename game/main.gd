@@ -95,6 +95,7 @@ func _ready() -> void:
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
+		_sound.debris = field.debris
 		add_child(_sound)
 
 

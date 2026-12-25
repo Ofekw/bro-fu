@@ -12,6 +12,10 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="BroFuNightShift"
 run/flush_stdout_on_print=true
 
+[audio]
+
+driver/mix_rate=48000
+
 [display]
 
 window/size/viewport_width=1280

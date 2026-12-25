@@ -1,0 +1,120 @@
+extends SceneTree
+# Records what the game sounds like without playing it out loud. Godot's movie mode writes the real
+# mix, in step with the picture:
+#   python tools\quiet.py --audio-driver Dummy --write-movie C:\out\take.avi --path . --script <full path to this file> -- FLAGS
+# A match:      --seed=108 --seconds=20 --mode=last|slayer|desk|run|pay --seats=4 --rules=light:2,ammo:1 --title=2
+# Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
+# A cue has either an event's kind (with actor, target and value) or a menu sound's key.
+#
+# Unlike tests\drive.gd, this lets Main run its own clock and leaves the sound on.
+
+const Main = preload("res://game/main.gd")
+const Series = preload("res://game/series.gd")
+const Sound = preload("res://game/sound.gd")
+const MODES := ["last", "slayer", "desk", "run", "pay"]
+
+var game: Main
+var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":""}
+
+
+# Only events from this script reach the game, so nobody's keyboard or pad can join a recording.
+class Gate extends Node:
+	func _input(event: InputEvent) -> void:
+		if not event.has_meta(&"drive"):
+			get_viewport().set_input_as_handled()
+
+
+# Fires a list of cues into the game's sound, with no game around it.
+class Bench extends Node:
+	var sound := Sound.new()
+	var cues: Array
+	var ticks := 0
+	var now := 0
+
+	func _ready() -> void:
+		add_child(sound)
+
+	func _physics_process(dt: float) -> void:
+		now += 1
+		for cue: Dictionary in cues:
+			if int(cue.tick) != now:
+				continue
+			if cue.has("key"):
+				sound.sound(StringName(cue.key))
+			else:
+				var at := Vector2(cue.at[0], cue.at[1]) if cue.has("at") else Vector2(640, 360)
+				sound.event(StringName(cue.kind), int(cue.get("actor", 0)), int(cue.get("target", 1)), at, int(cue.get("value", 0)))
+			print(JSON.stringify(cue.merged({"frame":Engine.get_process_frames()})))
+		sound.tick(dt, null)
+		if now >= ticks:
+			get_tree().quit()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		var name := arg.get_slice("=", 0).trim_prefix("--")
+		if not flags.has(name):
+			push_error("Unknown flag " + arg)
+			quit(2)
+			return
+		flags[name] = arg.substr(name.length() + 3)
+	root.unfocusable = true
+	print(JSON.stringify({"kind":"open", "frame":Engine.get_process_frames()}))
+	if flags.cues:
+		var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(flags.cues))
+		var bench := Bench.new()
+		bench.cues = plan.cues
+		bench.ticks = int(plan.ticks)
+		root.add_child(bench)
+		if not plan.get("music", false) and &"_until" in bench.sound:
+			bench.sound.set(&"_until", INF)
+		return
+	game = preload("res://game/main.tscn").instantiate()
+	game.settings_path = ""
+	game.controls_path = ""
+	game.rules = Main.Rules.new()
+	for entry: String in flags.rules.split(",", false):
+		var value := entry.get_slice(":", 1)
+		game.rules.set(StringName(entry.get_slice(":", 0)), value.to_int() if value.is_valid_int() else value == "true")
+	root.add_child(game)
+	root.add_child(Gate.new())
+	game.next_seed = flags.seed.to_int()
+	await create_timer(maxf(0.05, flags.title.to_float())).timeout
+	_tap(KEY_ENTER)
+	for i: int in MODES.find(flags.mode):
+		_tap(KEY_TAB)
+	_tap(KEY_ENTER)
+	for i: int in flags.seats.to_int():
+		_tap(KEY_C)
+	_tap(KEY_ENTER)
+	_tap(KEY_ENTER)
+	if not game.series:
+		push_error("The lobby didn't start a match")
+		quit(1)
+		return
+	game.series.event.connect(_event)
+	print(JSON.stringify({"kind":"start", "frame":Engine.get_process_frames()}))
+	await create_timer(flags.seconds.to_float()).timeout
+	print(JSON.stringify({"kind":"close", "frame":Engine.get_process_frames()}))
+	game.queue_free()
+	await process_frame
+	quit()
+
+
+func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+	var spot := game.series.arena.view * at
+	print(JSON.stringify({"kind":kind, "frame":Engine.get_process_frames(), "actor":actor, "target":target,
+		"at":[roundi(spot.x), roundi(spot.y)], "value":value, "map":game.series.map}))
+
+
+func _tap(code: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.pressed = down
+		event.set_meta(&"drive", true)
+		root.push_input(event, true)

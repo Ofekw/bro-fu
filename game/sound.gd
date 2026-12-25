@@ -1,9 +1,27 @@
 extends Node
+# Everything players hear. tools/audio makes the clips in game/audio, and this picks them, places
+# them across the screen and mixes them. It reads the game and never changes it, so its random
+# numbers are its own.
 
 const Arena = preload("res://game/arena.gd")
+const Debris = preload("res://game/debris.gd")
 const Powers = preload("res://game/powers.gd")
 const Series = preload("res://game/series.gd")
 const Family = Powers.Family
+const CENTRE := Vector2(640, 360)
+# Each cue's group, number of takes, level in decibels and how far its pitch may stray.
+const CUES := {
+	&"ko_blow": [&"kill", 4, -5.0, 0.03],
+	&"ko_burst": [&"kill", 6, -2.0, 0.05],
+	&"ko_chunk": [&"chunk", 5, -8.0, 0.12],
+}
+# Every group has voices of its own, so a busy fight can't cut a kill short.
+const VOICES := {&"kill": 8, &"chunk": 4}
+const PARTS := [Debris.Kind.ARM, Debris.Kind.BOOT, Debris.Kind.HELMET]
+# A placed voice is half as loud on each side as one in the middle of the mix.
+const PLACED_DB := 6.0
+const DIP_DB := -9.0
+const DIP_TIME := 0.42
 const CAST_KEYS := [&"cast", &"spin", &"hype", &"comet", &"skip", &"buzz", &"cash", &"orbit", &"lag"]
 const RATE := 22050
 const SIXTEENTH := 60.0 / (112 * 4)
@@ -32,9 +50,31 @@ var _guard: StringName
 var _impact: StringName
 var _hole := 0
 var _rng := RandomNumberGenerator.new()
+# The torn-off pieces the view is throwing about.
+var debris: Debris
+var _groups: Dictionary[StringName, Array] = {}
+var _clips: Dictionary[StringName, AudioStream] = {}
+var _cold: Array[StringName] = []
+var _packs: Dictionary[StringName, Array] = {}
+var _view := Transform2D.IDENTITY
+var _kills: Array[Vector2] = []
+var _flying: Array[Debris.Bit] = []
+var _landed := 0.0
+var _dip := 0.0
 
 
 func _ready() -> void:
+	for bus: String in ["Music", "Effects"]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+	for group: StringName in VOICES:
+		_groups[group] = []
+		for i: int in VOICES[group]:
+			_groups[group].append(_placed_voice())
+	for cue: StringName in CUES:
+		for take: int in CUES[cue][1]:
+			_cold.append(StringName("%s_%d" % [cue, take + 1]))
 	for i: int in 18:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
@@ -50,7 +90,6 @@ func _ready() -> void:
 	_tone(&"bell", 0.33, 903, 1616, 0.02)
 	_tone(&"quick", 0.25, 659, 1318, 0.01)
 	_tone(&"hit", 0.16, 196, 42, 0.50)
-	_stamp_clip()
 	_dig_clip()
 	_tone(&"alarm", 0.46, 294, 294, 0.01)
 	_tone(&"kick", 0.20, 117, 33, 0.03)
@@ -65,6 +104,76 @@ func _exit_tree() -> void:
 	for voice: AudioStreamPlayer in _voices:
 		voice.stop()
 		voice.stream = null
+	for group: Array in _groups.values():
+		for voice: AudioStreamPlayer2D in group:
+			voice.stop()
+			voice.stream = null
+
+
+func _placed_voice() -> AudioStreamPlayer2D:
+	var voice := AudioStreamPlayer2D.new()
+	voice.bus = &"Effects"
+	voice.attenuation = 0.0
+	voice.panning_strength = 2.0
+	add_child(voice)
+	# A voice starts in its internal tick. An idle one would miss this tick's, and a browser would
+	# play it silent until the next.
+	voice.set_physics_process_internal(true)
+	voice.finished.connect(voice.set_physics_process_internal.bind(true))
+	return voice
+
+
+# Browsers unpack a whole clip the first time it plays. Do that ahead of time, one clip a tick.
+func _warm_up() -> void:
+	if _cold:
+		_clip(_cold.pop_front())
+
+
+func _clip(id: StringName) -> AudioStream:
+	if not _clips.has(id):
+		_clips[id] = load("res://game/audio/%s.res" % id)
+		if OS.has_feature("web"):
+			AudioServer.register_stream_as_sample(_clips[id])
+	return _clips[id]
+
+
+# Takes are dealt like cards, so none repeats until the rest have had a turn.
+func _deal(cue: StringName) -> AudioStream:
+	var takes: int = CUES[cue][1]
+	var pack: Array = _packs.get_or_add(cue, [])
+	if pack.size() <= 1 and takes > 1:
+		# Whatever is left goes on top, so a new pack can't open with the last one's final card.
+		var fresh := range(1, takes + 1).filter(func(take: int) -> bool: return take not in pack)
+		for i: int in range(fresh.size() - 1, 0, -1):
+			var j := _rng.randi_range(0, i)
+			var swap: int = fresh[i]
+			fresh[i] = fresh[j]
+			fresh[j] = swap
+		pack = fresh + pack
+		_packs[cue] = pack
+	var take: int = pack.pop_back() if takes > 1 else 1
+	return _clip(StringName("%s_%d" % [cue, take]))
+
+
+## Plays a cue at a point on the 1280 x 720 screen.
+func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> void:
+	if AudioServer.is_bus_mute(0):
+		return
+	var plan: Array = CUES[cue]
+	var group: Array = _groups[plan[0]]
+	var voice: AudioStreamPlayer2D = group.pop_front()
+	# Voices queue up in the order they were last used, and an idle one goes first.
+	for i: int in group.size():
+		if not voice.playing:
+			break
+		group.append(voice)
+		voice = group.pop_front()
+	group.append(voice)
+	voice.stream = _deal(cue)
+	voice.position = at
+	voice.volume_db = plan[2] + lift + PLACED_DB
+	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[3], 1.0 + plan[3])
+	voice.play()
 
 
 func _tone(key: StringName, duration: float, high: float, low: float, grit: float) -> void:
@@ -85,32 +194,6 @@ func _tone(key: StringName, duration: float, high: float, low: float, grit: floa
 		var sample := lerpf(wave, noise, grit) * env
 		pcm.encode_s16(i * 2, roundi(clampf(sample, -1, 1) * 27900))
 	_store(key, pcm)
-
-
-func _stamp_clip() -> void:
-	# The clock punches down, stops against the card, then springs back six frames later.
-	var pcm := PackedByteArray()
-	var n := roundi(0.28 * RATE)
-	pcm.resize(n * 2)
-	var phase := 0.0
-	for i: int in n:
-		var t := i / float(RATE)
-		var noise := _rng.randf_range(-1, 1)
-		phase += TAU * (73 + 210 * exp(-80 * t)) / RATE
-		var punch := (0.66 * sin(phase) + 0.18 * sin(phase * 2)) * exp(-16 * t)
-		# Give the striking plate the front of the thump, not a second, louder layer.
-		if t < 0.032:
-			var plate := sin(TAU * t * (1800 - 6000 * t))
-			var strike := 0.36 * sin(phase) + 0.47 * plate + 0.12 * noise * exp(-100 * t)
-			punch = lerpf(strike, punch, smoothstep(0.008, 0.032, t))
-		var sample := punch * smoothstep(0, 0.001, t) * (1 - smoothstep(0.045, 0.08, t))
-		if t >= 0.10:
-			var release := t - 0.10
-			var ring := sin(TAU * 440 * release) * 0.42 + sin(TAU * 1175 * release) * 0.23
-			var clack := ring * exp(-31 * release) + noise * 0.27 * exp(-155 * release)
-			sample += clack * smoothstep(0, 0.001, release) * (1 - smoothstep(0.15, 0.18, release))
-		pcm.encode_s16(i * 2, roundi(clampf(sample, -1, 1) * 27900))
-	_store(&"stamp", pcm)
 
 
 func _dig_clip() -> void:
@@ -191,18 +274,19 @@ func _cast_wave(family: int, t: float) -> float:
 	return 0.0
 
 
-func sound(key: StringName, db := -14.0, pitch := 1.0) -> void:
+func sound(key: StringName, db := -14.0, pitch := 1.0, bus := &"Effects") -> void:
 	if AudioServer.is_bus_mute(0):
 		return
 	var voice := _voices[_cursor]
 	_cursor = (_cursor + 1) % _voices.size()
 	voice.stream = _samples[key]
+	voice.bus = bus
 	voice.pitch_scale = pitch
 	voice.volume_db = db
 	voice.play()
 
 
-func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int) -> void:
+func event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"jump", &"flip", &"kick": sound(&"jump", -22, 1.35 if kind == &"kick" else 1.0)
 		&"pickup": sound(&"in", -13, 0.83 + Powers.family(value) * 0.07)
@@ -223,9 +307,9 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 		&"catch": sound(&"tick", -18, 1.46)
 		&"dig": _hole = maxi(_hole, value)
 		&"glass": sound(&"glass", -16)
-		&"hit", &"ko":
-			if _impact != &"ko":
-				_impact = kind
+		&"hit": _impact = kind
+		&"ko": _kills.append(at)
+		&"map": _flying.clear()
 		&"warning": sound(&"alarm", -12)
 		&"teeth": sound(&"tick", -17, 0.58)
 		&"go": sound(&"in", -11, 0.68)
@@ -238,16 +322,49 @@ func event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int
 				sound(&"bell", -13, pitch)
 
 
+# Everyone who dies on the same tick shares one blow, and each bursts where they stood.
+func _kill() -> void:
+	var crowd := log(_kills.size()) / log(2)
+	play(&"ko_blow", CENTRE, crowd)
+	for at: Vector2 in _kills:
+		play(&"ko_burst", _view * at, -2.0 * crowd)
+	_dip = DIP_TIME
+	_kills.clear()
+	if debris:
+		for bit: Debris.Bit in debris.bits:
+			if bit.kind in PARTS and not bit.bounced and bit not in _flying:
+				_flying.append(bit)
+
+
+# A torn-off piece slaps down where the view shows it land.
+func _land(dt: float) -> void:
+	_landed -= dt
+	for i: int in range(_flying.size() - 1, -1, -1):
+		var bit := _flying[i]
+		if bit.bounced and _landed <= 0:
+			_landed = 0.05
+			var weight := clampf(absf(bit.velocity.y) / 330.0, 0.25, 1.0)
+			play(&"ko_chunk", _view * bit.pos, linear_to_db(weight), 0.86 if bit.kind == Debris.Kind.HELMET else 1.0)
+		if bit.bounced or bit.life <= 0:
+			_flying.remove_at(i)
+
+
 func tick(dt: float, series: Series) -> void:
+	_view = series.arena.view if series else Transform2D.IDENTITY
+	_warm_up()
+	_land(dt)
+	if _kills:
+		_kill()
+		_impact = &""
+	_dip = maxf(0.0, _dip - dt)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), DIP_DB * smoothstep(0.0, 0.5, _dip / DIP_TIME))
 	# Synchronized impacts share a cue instead of summing identical waveforms.
 	if _guard == &"perfect":
 		sound(&"quick", -10)
 	elif _guard == &"absorb":
 		sound(&"bell", -13, 1.14)
 		sound(&"bell", -15, 1.7)
-	if _impact == &"ko":
-		sound(&"stamp", -8)
-	elif _impact == &"hit":
+	if _impact:
 		sound(&"hit", -10, _rng.randf_range(0.91, 1.08))
 	if _hole:
 		sound(&"dig", -13, clampf(28.0 / _hole, 0.55, 1.1))
@@ -275,15 +392,15 @@ func _music(route: Arena.Route, level: int) -> void:
 	var driving := (bar >= 8 and bar < 16) or (bar >= 24 and bar < 30)
 	if not breakdown:
 		if beat % 8 == 0 or (driving and beat % 8 == 4):
-			sound(&"kick", level + 4)
+			sound(&"kick", level + 4, 1.0, &"Music")
 		if beat % 4 == 2:
-			sound(&"hat", level - 7)
+			sound(&"hat", level - 7, 1.0, &"Music")
 	if beat == 0 or (breakdown and beat == 10) or (not breakdown and beat in [3, 6, 11, 14]):
 		var bass: int = D_MINOR[root + 4 if beat == 11 else root]
-		sound(&"bass", level, pow(2, bass / 12.0))
+		sound(&"bass", level, pow(2, bass / 12.0), &"Music")
 	if bar % 4 == 3:
 		return
 	var phrase: Dictionary = ANSWER if bar % 4 == 1 else CALLS[route]
 	if phrase.has(beat):
 		var note: int = D_MINOR[root + phrase[beat]]
-		sound(&"arp", level - 6, pow(2, note / 12.0))
+		sound(&"arp", level - 6, pow(2, note / 12.0), &"Music")
