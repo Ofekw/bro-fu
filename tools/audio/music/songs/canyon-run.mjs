@@ -73,7 +73,7 @@ const drums = [
   ...over(HOME, 2, (_, at) => grid({ kick: "x.....x.....", tom3: "x.ox.ox.ox.o", shaker: "o.-o.-o.-o.-" }, { at, ...hoof })),
   ...grid({ kick: "X", tom3: "X", crash: "x" }, { at: HOME + 8 }),
 ];
-const TEMPO = 108;
+const TEMPO = 136;
 
 const TUNED = { kick: 50, snare: 178, toms: [74, 98, 128] };
 const close = closing({

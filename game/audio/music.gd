@@ -8,7 +8,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 # In beats a minute. The files are game/audio/<song>_<layer>.ogg: see tools/audio/music/pack.mjs.
-const TEMPOS := {&"first_light": 105.0, &"neon_strata": 122.0, &"canyon_run": 108.0}
+const TEMPOS := {&"first_light": 105.0, &"neon_strata": 122.0, &"canyon_run": 136.0}
 const BY_DAY := &"first_light"
 const BY_NIGHT := &"neon_strata"
 const DECIDER := &"canyon_run"
