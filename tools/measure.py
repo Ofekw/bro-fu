@@ -133,8 +133,10 @@ def per(group, part, whole, scale=1):
     return measure
 
 
-def prize_wins(matches):
-    taken = [entry for entry in rounds(matches) if entry["prize"] >= 0 and entry["winner"] >= 0]
+def prize_wins(matches, even=False):
+    """Counts every first prize, or only those taken while no side was a fighter ahead."""
+    taken = [entry for entry in rounds(matches) if entry["prize"] >= 0 and entry["winner"] >= 0
+             and (not even or entry.get("lead") == 0)]
     return share(sum(entry["prize"] == entry["winner"] for entry in taken), len(taken))
 
 
@@ -206,6 +208,7 @@ MEASURES = {
         ("Matches won by a single point", "{:.0f}%", lambda m: share(sum(margin(match) == 1 for match in m), len(m))),
         ("Winner came from behind", "{:.0f}%", lambda m: share(sum(came_back(match) for match in m), len(m))),
         ("Round won by whoever took the first prize", "{:.0f}%", prize_wins),
+        ("... taken while the sides were even", "{:.0f}%", lambda m: prize_wins(m, even=True)),
         ("Round won by the side with the first KO", "{:.0f}%", first_blood_wins),
         ("Rounds nobody wins", "{:.1f}%", lambda m: share(
             sum(entry["winner"] < 0 for entry in rounds(m)), len(rounds(m)))),

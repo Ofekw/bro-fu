@@ -235,6 +235,7 @@ class Ledger:
 					prizes[prize] = prizes.get(prize, 0) + 1
 					if rounds.back().prize < 0:
 						rounds.back().prize = _side(bout, actor)
+						rounds.back().lead = _lead(bout, rounds.back().prize)
 			&"ko":
 				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
 					"life":(frame - _entered.get(target, _go)) / 60.0}
@@ -281,6 +282,15 @@ class Ledger:
 
 	func _side(bout: Series, id: int) -> int:
 		return bout.fighters[bout.players.find(id)].side
+
+	# How many more fighters a side has standing than the next best one.
+	func _lead(bout: Series, side: int) -> int:
+		var standing := {}
+		for body: Fighter in bout.fighters:
+			standing[body.side] = standing.get(body.side, 0) + int(body.hp > 0)
+		var own: int = standing[side]
+		standing.erase(side)
+		return own - standing.values().max()
 
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
