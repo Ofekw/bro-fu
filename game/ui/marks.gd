@@ -62,6 +62,10 @@ const POINT := 10.0
 const RING := 0.7
 const OVER := 5.0
 const LOOSE := 1.25
+# How much of a sign goes when a marker is in front of it. The loose prize stays plain, because that's when
+# everyone is after it.
+const FADE := 0.65
+const FADE_LOOSE := 0.25
 
 
 # A marker, and what it takes to hang it over its fighter.
@@ -683,14 +687,15 @@ func _prize(prize: Arena.Pickup) -> void:
 	if prize.cooldown > 0.0:
 		_sign(at, _hung, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
 		return
-	var zoom := LOOSE if hung and hung.loose else 1.0
+	var flies := hung and hung.loose
+	var zoom := LOOSE if flies else 1.0
 	if not still:
 		zoom += 0.6 * exp(-_jolt * 14.0) + (0.1 * sin(time * 12.0) if zoom > 1.0 else 0.0)
 		_waves(tint)
-	if hung and not hung.loose:
+	if hung and not flies:
 		_sign(at, _hung, words, tint, float(hung.bands) / Series.Pinata.BANDS, zoom, true, Series.Pinata.BANDS)
 	else:
-		_sign(at, _hung, words, tint, -1.0, zoom, true)
+		_sign(at, _hung, words, tint, -1.0, zoom, true, 1, FADE_LOOSE if flies else FADE)
 
 
 # Rings opening from where the prize has just become there for the taking.
@@ -713,8 +718,8 @@ func _over_prize() -> Vector2:
 
 
 # A sign for something at this spot in the arena. It hangs where _perch puts it and points at that thing,
-# which may be off the screen or behind the score.
-func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0, zoom := 1.0, lit := false, pieces := 1) -> void:
+# which may be off the screen or behind the score. "fade" is how much of it goes behind a marker.
+func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0, zoom := 1.0, lit := false, pieces := 1, fade := FADE) -> void:
 	var stop := pin(at)
 	var way := arena.view.basis_xform(Vector2(0, arena.down)).normalized()
 	if not Rect2(Vector2.ZERO, SCREEN).has_point(stop) or way.dot(stop - held) < -STONE:
@@ -725,7 +730,7 @@ func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0
 	for body: Fighter in series.fighters:
 		if _in_play(body):
 			hidden += space.intersection(_marks[body.id].box()).get_area()
-	_stone_at(held, way, words, tint, 1.0 - 0.65 * clampf(hidden / 260.0, 0.0, 1.0), share, zoom, lit, pieces)
+	_stone_at(held, way, words, tint, 1.0 - fade * clampf(hidden / 260.0, 0.0, 1.0), share, zoom, lit, pieces)
 
 
 # Where on screen the sign for something hangs. "top" is how tall that thing is in world pixels, and "clear"

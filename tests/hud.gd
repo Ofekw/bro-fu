@@ -542,12 +542,13 @@ func _empty_hands() -> void:
 				_fail("With no shots, P%d should show a fist, and the empty gun until it's thrown (thrown: %s, %d and %d pixels)" % [mark.id + 1, thrown, fist, gun])
 
 
-# How many separate shots the row beside a stone crosses, going by their color.
+# How many separate shots the row beside a stone crosses, going by their color. The count stops at the last
+# shot's dark edge, because the scenery behind it can have the same color.
 func _shots_in(image: Image, mark: Main.Ui.MatchHud.Marks.Mark) -> int:
 	var tint: Color = Main.Ui.Look.CREW[mark.id][0].lerp(Main.Ui.Look.PAPER, mark.LIT)
 	var count := 0
 	var inside := false
-	for x: int in range(int(mark.stone().x + mark._kit * mark.zoom), int(mark.kit().end.x)):
+	for x: int in range(int(mark.stone().x + mark._kit * mark.zoom), int(mark.kit().end.x - mark.EDGE * mark.zoom)):
 		var pixel := image.get_pixel(x, int(mark.at.y))
 		var hit := Vector3(pixel.r - tint.r, pixel.g - tint.g, pixel.b - tint.b).length() < 0.25
 		count += int(hit and not inside)
