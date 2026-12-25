@@ -3,7 +3,7 @@
 // The kick drives and everything breathes round it. The arpeggio comes in groups of three over a
 // beat of four, so it's always arriving somewhere new, and its filter opens like a bend in the road.
 import { again, chords, grid, line, pick } from "../score.mjs";
-import { closing } from "../closing.mjs";
+import { closing, trade } from "../closing.mjs";
 import { amp, drummer, guitar, kit, lead, pad, pluck, sweep } from "../band.mjs";
 import { both, chorus, each, glue, pan, room, send } from "../desk.mjs";
 import { filter } from "../../dsp.mjs";
@@ -83,6 +83,13 @@ const close = closing({
     ...grid({ tom3: "x.xx............", tom2: "....x.xx........", tom1: "........x.xx....", clap: "............xxxX" }, { at: 12 }),
   ],
   pulse: again(line("E4, E5! E4, E5! E4, E5! E4, E5!", { step: 0.5, loud: 0.65, fills: 4 }), 4, 4),
+  duel: { // Bright stabs in fourths that hit with the rim.
+    notes: trade([
+      ["B5!*3 B5*3 C#6!*2", "-*2 B5!*3 F#5*3"], ["B5!*3 B5*3 C#6!*2", "-*2 B5!*3 C#6*3"],
+      ["C#6!*3 C#6*3 F#6!*2", "-*2 C#6!*3 B5*3"], ["C#6!*3 C#6*3 F#6!*2", "-*2 F#6!*3 F#6!*3"],
+    ], { step: 0.25, loud: 0.75, up: 5 }),
+    play: (random, notes, seconds) => pluck(random, notes, seconds, { wave: [0, 1, 0.6], open: 1300, snap: 5200, close: 0.07, ring: 0.35, tau: 0.13 }),
+  },
   tuned: TUNED,
 });
 

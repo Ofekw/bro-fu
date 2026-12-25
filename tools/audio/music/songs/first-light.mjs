@@ -3,7 +3,7 @@
 // Two open strings ring through every chord, so each change feels like the light moving and not like a
 // new place. The tune asks the same question twice, climbs, and then the lift answers it an octave up.
 import { again, chords, grid, line, pick } from "../score.mjs";
-import { closing } from "../closing.mjs";
+import { closing, trade } from "../closing.mjs";
 import { amp, bass, drummer, guitar, kit, lead, pad } from "../band.mjs";
 import { both, chorus, each, glue, pan, room, send } from "../desk.mjs";
 import { filter, level } from "../../dsp.mjs";
@@ -99,6 +99,13 @@ const close = closing({
     ...grid({ tom2: "...x.x.....x.x..", tom1: "..............xX" }, { at: 12 }),
   ],
   pulse: again(line("E5! E4, E4, E5! E4, E4, E5! E4, E5! E4, E4, E5! E4, E4, E5! E4,", { step: 0.25, loud: 0.65, fills: 4 }), 4, 4),
+  duel: { // Two guitars up where the neck ends, in the picking's three, three and two.
+    notes: trade([
+      ["E6!*3 B5*3 C#6*2", "B5!*3 F#5*3 B5*2"], ["E6!*3 B5*3 C#6*2", "E6!*3 F#6*3 E6*2"],
+      ["F#6!*3 C#6*3 E6*2", "C#6!*3 B5*3 C#6*2"], ["F#6!*3 C#6*3 E6*2", "F#6!*3 G#6*3 B6*2"],
+    ], { step: 0.25, loud: 0.8 }),
+    play: (random, notes, seconds) => amp(guitar(random, notes, seconds, { at: 0.1, pickup: 0.16, long: 1.6, high: 0.35 }), { push: 0.8, chime: 6, top: 7500, thin: 400 }),
+  },
 });
 
 export default {

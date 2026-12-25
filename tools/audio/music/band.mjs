@@ -264,6 +264,18 @@ export function pluck(random, notes, seconds, { wave = [0, 1, 0.4], open = 700, 
   return out;
 }
 
+/** A music box: steel teeth that each hum one note, and tick as a pin lets go of them. */
+export function musicBox(random, notes, seconds, { long = 0.55 } = {}) {
+  const out = blank(seconds);
+  for (const note of notes) {
+    const hz = hertz(note.pitch) * 2 ** (random.between(-5, 5) / 1200), tau = long * (1400 / hz) ** 0.5;
+    const tooth = ring(tau * 6, [[hz, tau, 1], [hz * 1.0024, tau * 1.4, 0.35], [hz * 2.01, tau * 0.3, 0.16], [hz * 3.9, 0.05, 0.12], [hz * 6.27, 0.018, 0.35]]);
+    const pin = filter(make(0.012, t => random.noise() * fall(t, 0.0012)), "band", random.octaves(3000, 4600), 0.9);
+    add(out, add(tooth, pin, 0, 0.7), note.at, note.loud);
+  }
+  return out;
+}
+
 // --- Drums ---
 
 /** A drum skin's ways of moving, as multiples of its lowest note. */

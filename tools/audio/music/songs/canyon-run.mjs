@@ -3,8 +3,8 @@
 // Everything gallops: long, short, long, short, three to the beat. A low guitar has the tune first and
 // a whistle takes it over the top, where the chords climb C, D, E as if the canyon had opened out.
 import { again, chords, grid, line, pick } from "../score.mjs";
-import { closing } from "../closing.mjs";
-import { amp, bass, drummer, guitar, kit, lead, pad, wind } from "../band.mjs";
+import { closing, trade } from "../closing.mjs";
+import { amp, bass, drummer, guitar, kit, lead, musicBox, pad, wind } from "../band.mjs";
 import { both, chorus, each, glue, pan, room, send, sing, tremble } from "../desk.mjs";
 import { filter, level } from "../../dsp.mjs";
 
@@ -82,6 +82,13 @@ const close = closing({
     ...grid({ snare: "x-ox-ox-ox-o", tom3: "x.xx.x......", tom2: "......x.xx..", tom1: "..........xX" }, { at: 12, ...hoof }),
   ],
   pulse: again(line("E4! - E3 E4! - E3 E4! - E3 E4! - E3", { step: T, loud: 0.65, fills: 4 }), 4, 4),
+  duel: { // Two pocket watches chiming before the draw. They count in twos while the horses gallop in threes.
+    notes: trade([
+      ["B6!*2 E6*2 D6*2", "E6!*2 D6*2 B5*2"], ["B6!*2 F#6*2 E6*2", "D6!*2 E6*2 F#6*2"],
+      ["B6!*2 F#6*2 E6*2", "F#6!*2 E6*2 B5*2"], ["B6!*2 F#6*2 B6*2", "E7!*2 B6*2 F#6*2"],
+    ], { step: T, loud: 0.75 }),
+    play: musicBox,
+  },
   tuned: TUNED, trim: { snare: -9 },
 });
 
