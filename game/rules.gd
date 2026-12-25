@@ -94,11 +94,15 @@ func return_delay(scoring: Mode) -> int:
 	return 2 if not respawn and scoring != Mode.SLAYER else respawn
 
 
+# Writes only what differs from the defaults, so a default that changes later still reaches everyone who left it alone.
 func save_to(path: String) -> Error:
 	var file := ConfigFile.new()
+	var defaults: Resource = get_script().new()
 	file.set_value("lobby", "mode", mode)
+	file.set_value("lobby", "changes_only", true)
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
-		file.set_value("rules", key, get(key))
+		if get(key) != defaults.get(key):
+			file.set_value("rules", key, get(key))
 	file.set_value("rules", "known_worlds", ALL_WORLDS)
 	return file.save(path)
 
@@ -125,8 +129,8 @@ func read_from(path: String) -> Error:
 	mode = selected
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		set(key, file.get_value("rules", key, get(key)))
-	# Files from before Warm Up spell out the old defaults. Loadouts nobody touched move to the new ones.
-	if not file.has_section_key("rules", "warm_up") and shield and not start_form and not start_shield:
+	# Older files spell out every rule. If the loadout in one is the old default, move it to the new one.
+	if not file.has_section_key("lobby", "changes_only") and shield and not start_form and not start_shield:
 		start_form = RANDOM_FORM
 		shield = false
 	# A full pool stays full when a later version adds effects. A trimmed one stays trimmed.

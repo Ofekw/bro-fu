@@ -691,15 +691,23 @@ func _mode_recall() -> void:
 		var loaded := Settings.Rules.new()
 		if pool.save(path) != OK or loaded.read_from(path) != OK or loaded.worlds != case[2]:
 			_fail("World pool %s of %s must load as %d, got %d" % [case[0], case[1], case[2], loaded.worlds])
-	# Before Warm Up, saved files spelled out the old loadout. It moves over unless somebody chose it.
-	for case: Array in [[0, true, false, null, true], [0, true, true, null, false], [3, true, false, null, false],
-			[0, false, false, null, false], [0, true, false, true, false]]:
+	# Older files spelled out every rule. The old default loadout moves over, anything else was a choice.
+	for case: Array in [[0, true, false, true], [0, true, true, false], [3, true, false, false], [0, false, false, false]]:
 		var saved := ConfigFile.new()
-		for i: int in 4:
-			saved.set_value("rules", ["start_form", "shield", "start_shield", "warm_up"][i], case[i])
+		for i: int in 3:
+			saved.set_value("rules", ["start_form", "shield", "start_shield"][i], case[i])
 		var loaded := Settings.Rules.new()
-		if saved.save(path) != OK or loaded.read_from(path) != OK or (loaded.start_form == Settings.Rules.RANDOM_FORM and not loaded.shield) != case[4]:
+		if saved.save(path) != OK or loaded.read_from(path) != OK or (loaded.start_form == Settings.Rules.RANDOM_FORM and not loaded.shield) != case[3]:
 			_fail("Saved loadout %s loaded as suit %d, prize shield %s" % [case, loaded.start_form, loaded.shield])
+	var chosen := Settings.Rules.new()
+	chosen.start_form = 0
+	chosen.shield = true
+	var kept := Settings.Rules.new()
+	if chosen.save_to(path) != OK or kept.read_from(path) != OK or kept.start_form or not kept.shield:
+		_fail("The old loadout must come back after a restart when somebody picked it")
+	var changes := ConfigFile.new()
+	if changes.load(path) != OK or Array(changes.get_section_keys("rules")) != ["start_form", "shield", "known_worlds"]:
+		_fail("A rule left alone must stay out of the file, or it would never get a new default")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test mode")
 
