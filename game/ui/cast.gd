@@ -86,6 +86,12 @@ func take(id: int, at: Vector3, size: float) -> void:
 	actor.leaving = true
 
 
+# Takes everyone out of the picture at once.
+func clear() -> void:
+	for actor: Actor in _actors.values():
+		actor.model.visible = false
+
+
 # Wants a fighter on a spot, "pixels" tall and facing one side. The page says so every tick for as
 # long as the fighter should stay, and may change its "down" and "tempo" too.
 func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, side := 1.0) -> Actor:

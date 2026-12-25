@@ -9,6 +9,7 @@ const Look = preload("res://game/view/look.gd")
 const MatchHud = preload("res://game/ui/match_hud.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Results = preload("res://game/ui/pages/results.gd")
 const Stage = preload("res://game/view/stage.gd")
 
 # The pages that stand in the canyon, and what the lobby shows for each.
@@ -90,7 +91,16 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	_match.refresh(dt, game, frozen, options.still)
 	if guide or settings:
 		_match.visible = false
-	var showing := VIEWS.has(page) and not game
+	var over := game != null and game.phase == Series.Phase.DONE
+	if over and stage.series:
+		# The canyon takes the place of the map.
+		stage.show_match(null)
+		_lobby.podium.award(Results.sides(game))
+	elif game and game.phase == Series.Phase.RESULT:
+		_lobby.prepare()
+	var showing := over or (VIEWS.has(page) and not game)
+	if _lobby.visible and not showing:
+		_lobby.clear()
 	_lobby.visible = showing
 	# The lobby brings its own canyon.
 	stage.backdrop.visible = not showing
@@ -98,12 +108,13 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		var pull := Vector2.ZERO
 		if controls.pointer.is_finite():
 			pull = (controls.pointer / (Stage.SCREEN * 0.5) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
-		_lobby.view = VIEWS[page]
+		_lobby.view = Lobby.View.RESULTS if over else VIEWS[page]
 		_lobby.chosen = modifier if page == Page.MODIFIERS else int(mode)
 		_lobby.worlds = options.worlds
-		if page == Page.FIGHTERS:
+		if page == Page.FIGHTERS and not over:
 			_seat()
 		_lobby.refresh(dt, settings.draft.still if settings else options.still, pull, stage.camera)
+	stage.sky.position = _lobby.podium.sky
 
 
 # Tells the line-up who is in, and which computer players make up the number.
@@ -127,10 +138,13 @@ func _scoreboard() -> void:
 
 func _callouts() -> void:
 	if series.phase == Series.Phase.DONE:
-		_shift_over()
+		Results.draw(self, _lobby.podium)
 
 
 func _notice() -> void:
+	if series.phase == Series.Phase.DONE:
+		Menu.note(self, notice, 529)
+		return
 	var box := Vector2(Type.width(notice, 15) + 40, 30)
 	var at := Vector2(640, 684)
 	Pen.fill(self, Pen.bar(at, box), [Look.INK], 2.0)

@@ -3,7 +3,10 @@ extends "game.gd"
 const Choose = preload("res://game/ui/pages/choose.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
+const Menu = preload("res://game/ui/menu.gd")
 const Models = preload("res://game/view/props/models.gd")
+const Podium = preload("res://game/ui/podium.gd")
+const Results = preload("res://game/ui/pages/results.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
 
@@ -53,6 +56,7 @@ func _run() -> void:
 	await _line_up()
 	_stand_ins()
 	_company()
+	await _results()
 	await _markers()
 	await _prize_and_skull()
 	await _who_did_it()
@@ -1348,6 +1352,85 @@ func _stand_ins() -> void:
 				if filled != promised or promised != shown:
 					_fail("Mode %d, seats %s, seat %d chosen: the page promised %s, or %s with the first chosen, and NEXT filled %s" % [mode, sources, cursor, promised, shown, filled])
 					return
+
+
+# A match ends on columns of rock, one for each side and the winner's the highest. A button someone still
+# presses from the fight must not leave the page. After that, REMATCH and MENU both have to work.
+func _results() -> void:
+	# Everyone who played and each side's score, the sides from left to right, then the word in the rock.
+	var ends := [
+		[[0, 2], {0: 2, 2: 5}, [0, 2], "WINNER!"],
+		[[0, 1, 2], {0: 6, 1: 1, 2: 0}, [1, 0, 2], "WINNER!"],
+		[[1, 2, 3], {1: 1, 2: 2, 3: 9}, [1, 3, 2], "WINNER!"],
+		[[0, 1, 2, 3], {0: 3, 1: 7}, [0, 1], "WINNERS!"],
+		[[0, 1, 2, 3], {0: 4, 1: 4}, [0, 1], "DRAW!"],
+		[[1, 3], {1: 0, 3: 0}, [1, 3], "DRAW!"],
+	]
+	for i: int in ends.size():
+		var end: Array = ends[i]
+		_fresh_3d()
+		game.rules.mode = Series.Mode.SLAYER
+		game.rules.still = i % 2 == 1
+		game.page = Controls.Page.FIGHTERS
+		for id: int in end[0]:
+			game.controls.seats[id].assign(30 + id)
+		_play()
+		_ticks(1)
+		var bout := game.series
+		for side: int in end[1]:
+			bout.scores[side] = end[1][side]
+		bout.map = bout.map_limit
+		bout.phase = Series.Phase.RESULT
+		bout.clock = Series.INTERMISSION
+		_ticks(1)
+		_click(Menu.MAIN.get_center())
+		_click(Menu.OTHER.get_center())
+		if bout.phase != Series.Phase.DONE or game.series != bout:
+			_fail("End %d: a click left over from the fight must not leave the results" % i)
+			return
+		# Without motion everything is there at once.
+		if not game.rules.still:
+			_ticks(120)
+		var lobby: Main.Ui.Lobby = game.hud._lobby
+		var sides := lobby.podium.sides
+		var order := sides.map(func(side: Podium.Party) -> int: return side.number)
+		if order != end[2] or not lobby.podium.called() or lobby.podium._spelt != end[3]:
+			_fail("End %d must show sides %s and %s, not %s and %s" % [i, end[2], end[3], order, lobby.podium._spelt])
+		var tops := sides.map(func(side: Podium.Party) -> float: return side.high)
+		var best := bout.winner
+		var sun := 640.0
+		for side: Podium.Party in sides:
+			if side.number == best:
+				sun = side.x
+		var shines: float = game.stage.sky.position.x + Main.Ui.Look.hour.sun_at.x
+		if absf(640.0 + shines * Main.Ui.Lobby.Canyon.LENS / -Main.Ui.Look.hour.sun_at.z - sun) > 1.0 or game.stage.sky.position.y != 0.0:
+			_fail("End %d: the sun must stand behind the winner" % i)
+		for side: Podium.Party in sides:
+			if lobby.podium.tally(side) != end[1][side.number]:
+				_fail("End %d: side %d scored %d, not %d" % [i, side.number, end[1][side.number], lobby.podium.tally(side)])
+			if (side.high >= tops.max()) != (best < 0 or side.number == best):
+				_fail("End %d: only the winner's column may be the highest, not %s" % [i, tops])
+			for id: int in side.ids:
+				var stands := lobby.cast.hire(id).model
+				if not stands.visible or absf(stands.position.y - side.high) > 0.01:
+					_fail("End %d: P%d must stand on their side's column" % [i, id + 1])
+		_ticks(30)
+		if i == 3:
+			var image := await _picture()
+			for side: Podium.Party in sides:
+				var plate := Rect2i(int(side.x) - 90, int(Results.PLATES), 180, int(Results.PLATE))
+				var painted := _painted(image, plate, side.tones()[0])
+				if (painted > 1500) != side.won:
+					_fail("Only the winners' score is on their color: side %d has %d pixels of it" % [side.number, painted])
+		_click((Menu.MAIN if i % 2 else Menu.OTHER).get_center())
+		_ticks(1)
+		if i % 2:
+			if not game.series or game.series == bout or game.series.players != bout.players or lobby.visible:
+				_fail("REMATCH must start the same fight over")
+			if game.stage.sky.position:
+				_fail("The next match must have its own sky back")
+		elif game.series or game.page != Controls.Page.FIGHTERS or not lobby.visible:
+			_fail("MENU must lead back to the fighters")
 
 
 # Read separate silhouettes on the bottom of a pass, not the fighter's ammo field.

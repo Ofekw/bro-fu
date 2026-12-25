@@ -281,6 +281,9 @@ func _guide_input(event: InputEvent) -> void:
 
 func _menu_click(point: Vector2) -> Controls.Cue:
 	if series and not paused:
+		if stage:
+			var button := Ui.Results.key_at(point)
+			return Controls.Cue.NONE if button == KEY_NONE else controls.key_down(button, false, false, false)
 		if Hud.REMATCH.has_point(point):
 			return Controls.Cue.START
 		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE

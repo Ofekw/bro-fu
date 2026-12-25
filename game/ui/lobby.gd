@@ -9,13 +9,14 @@ const Icon = preload("res://game/ui/icons.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
+const Podium = preload("res://game/ui/podium.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
 const Shape = preload("res://game/view/shape.gd")
 const Title = preload("res://game/ui/title.gd")
 const Act = Cast.Act
 
-enum View { NONE, TITLE, MODES, FIGHTERS, WORLDS }
+enum View { NONE, TITLE, MODES, FIGHTERS, WORLDS, RESULTS }
 
 # How tall the fighter on the chosen block is, in pixels.
 const STAR := 150.0
@@ -36,13 +37,16 @@ var modes := Row.new()
 var modifiers := Row.new()
 var cast := Cast.new()
 var lineup := Lineup.new()
+var podium := Podium.new()
 var _bolts := Bolts.new()
 var _gold := Node3D.new()
 # What is left to make. Behind the title it is one thing a tick, so the game opens without a wait,
 # and all of it at once as soon as a page needs it.
 var _chores: Array[Callable] = []
-# How many of those only the fighters page needs. The pages with blocks don't wait for them.
+# How many of those only the fighters page and the results need, and how many of them only the results do.
+# The other pages don't wait for them.
 var _late := 0
+var _last := 0
 # How long the fighter has been on this block.
 var _since := 0.0
 var _place := -1
@@ -62,6 +66,9 @@ func _ready() -> void:
 	lineup.canyon = canyon
 	lineup.cast = cast
 	canyon.add_child(lineup)
+	podium.canyon = canyon
+	podium.cast = cast
+	canyon.add_child(podium)
 	_chores.append(cast.hire.bind(0))
 	canyon.add_child(_bolts)
 	_chores.append(_bolts.build.bind(canyon))
@@ -69,6 +76,9 @@ func _ready() -> void:
 	_chores.append(func() -> void: canyon.add(_ingot(), Vector3.ZERO, canyon.rock, _gold))
 	var later: Array[Callable] = [cast.hire.bind(1), cast.hire.bind(2), cast.hire.bind(3)]
 	later.append_array(lineup.chores())
+	var last := podium.chores()
+	_last = last.size()
+	later.append_array(last)
 	_late = later.size()
 	_chores.append_array(later)
 
@@ -78,19 +88,36 @@ func row() -> Row:
 	return modes if view == View.MODES else modifiers if view == View.WORLDS else null
 
 
+# Makes the next thing that is left to make, for a moment when nobody is playing or looking.
+func prepare() -> void:
+	if _chores:
+		_chores.pop_front().call()
+
+
+# Empties the canyon at once, so the next page finds nothing left of the last one.
+func clear() -> void:
+	for part: Node3D in [title, modes, modifiers, lineup, podium]:
+		part.set(&"up", false)
+		part.call(&"tick", 0.0, true)
+	cast.clear()
+
+
 func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 	var blocks := row()
 	# Whoever runs along the title's letters is the one who hops on to the next page.
 	if view != View.TITLE and title.up and title.runner.visible and absf(title.runner.position.x) < 21.0:
 		cast.take(0, title.runner.position, Title.RUNNER)
 	title.up = view == View.TITLE
+	# How much of what is left this page can do without.
+	var spare := _chores.size() if title.up else _late if blocks else _last if view == View.FIGHTERS else 0
 	while _chores:
-		_chores.pop_front().call()
-		if title.up or (blocks and _chores.size() <= _late):
+		prepare()
+		if _chores.size() <= spare:
 			break
 	modes.up = view == View.MODES
 	modifiers.up = view == View.WORLDS
 	lineup.up = view == View.FIGHTERS
+	podium.up = view == View.RESULTS
 	modifiers.lit = worlds
 	if blocks:
 		blocks.chosen = chosen
@@ -98,6 +125,7 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 	modes.tick(dt, still)
 	modifiers.tick(dt, still)
 	lineup.tick(dt, still)
+	podium.tick(dt, still)
 	var chase := title.chase()
 	_gold.visible = false
 	if blocks:
@@ -116,6 +144,8 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 		_place = -1
 		if lineup.up:
 			chase = Vector2((lineup.place() - 1.5) * 0.35, 0)
+		elif podium.up:
+			chase = podium.lean()
 	cast.tick(dt, still)
 	if blocks and _gold.visible:
 		# It lies across both hands.

@@ -63,15 +63,9 @@ func build(canyon: Canyon, icon: String, size: Vector2, sunk: float, key: int) -
 	var cut := minf(w * CORNER, CHIPPED)
 	var outline := Letters.piece(PackedVector2Array([Vector2(0, cut), Vector2(cut, 0), Vector2(w - cut, 0),
 		Vector2(w, cut), Vector2(w, 100), Vector2(0, 100)]))
-	var block := Letters.Glyph.new()
-	block.pieces.append(outline)
-	var rock := Carve.new(key)
-	rock.layers = BANDS.map(func(band: Array) -> Array: return [band[0] * _tall, band[1]])
-	rock.top = _tall
-	rock.sway = 0.08
+	var layers := BANDS.map(func(band: Array) -> Array: return [band[0] * _tall, band[1]])
+	canyon.add(hew(outline, size, layers, key), Vector3.ZERO, canyon.rock, self)
 	var corner := Vector3(-_wide * 0.5, 0, 0)
-	rock.letter(block, corner, _tall, 3.0, 3.4, 5.0)
-	canyon.add(rock.mesh(), Vector3.ZERO, canyon.rock, self)
 	_shine.shader = canyon.shine
 	add_child(_lit)
 	canyon.add(Canyon.edge(outline, _tall / 100.0, 2.2, Look.HOT), corner + Vector3(0, 0, 0.02), canyon.rock, _lit)
@@ -83,6 +77,20 @@ func build(canyon: Canyon, icon: String, size: Vector2, sunk: float, key: int) -
 	_sign.set_shader_parameter(&"glow", Look.PLUM.lerp(Look.GLOW, 0.5))
 	canyon.add(_slab(icon), Vector3(0, _tall * SIGN, 0), _sign, self)
 	canyon.add(Canyon.flare(_tall, Color(Look.GLOW, 0.5), 1.8), Vector3(0, _tall * SIGN, -2), _shine, _lit)
+
+
+# Cuts a block of banded rock with this outline, which is in hundredths of its height. It stands on
+# the middle of its foot, and its layers are in units from the top down.
+static func hew(outline: Letters.Piece, size: Vector2, layers: Array, key: int, bleached := true) -> ArrayMesh:
+	var block := Letters.Glyph.new()
+	block.pieces.append(outline)
+	var rock := Carve.new(key)
+	rock.layers = layers
+	rock.top = size.y
+	rock.sway = 0.08
+	rock.bleached = bleached
+	rock.letter(block, Vector3(-size.x * 0.5, 0, 0), size.y, 3.0, 3.4, 5.0)
+	return rock.mesh()
 
 
 # Pushes it down, or up with a number above 0. It springs back.

@@ -80,6 +80,11 @@ static func warmth(time: float, still: bool) -> float:
 static func common(on: CanvasItem, over: Key) -> void:
 	_small(on, Icon.GEAR, GEAR, 605, 40, "LB", KEY_O, over)
 	_small(on, Icon.PAD, HELP, 605, 40, Icon.DOWN, KEY_H, over)
+	corner(on, over)
+
+
+# The two in the upper right corner, which the results have as well.
+static func corner(on: CanvasItem, over: Key) -> void:
 	_small(on, Icon.MUTE if AudioServer.is_bus_mute(0) else Icon.SOUND, SOUND, 34, 22, "", KEY_M, over)
 	_small(on, Icon.EXPAND, FULL, 34, 22, "", KEY_F11, over)
 
