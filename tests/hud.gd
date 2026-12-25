@@ -66,6 +66,7 @@ func _run() -> void:
 	await _quiet()
 	_room_to_warn()
 	await _arm_up()
+	await _sign_makes_way()
 	await _hanging_prize()
 	await _empty_hands()
 	for alone: bool in [false, true]:
@@ -697,6 +698,31 @@ func _arm_up() -> void:
 	marks.tick(1.0)
 	if asks.button != "E":
 		_fail("On the keyboard it's E, not %s" % asks.button)
+
+
+# In 3D, the sign over the gong makes way for fighters. It's gone while anyone is behind it, and before the boots
+# of someone who dives get there. Someone who just stands at the gong leaves it alone.
+func _sign_makes_way() -> void:
+	_open_air()
+	var arena := game.series.arena
+	var gong := Vector2(640, 500)
+	var prize := Series.Arena.Pickup.new([gong], [gong], 1, game.rules)
+	prize.cooldown = prize.charge_time * 0.5
+	arena.pickups.append(prize)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = false
+	var body := game.series.fighters[1]
+	var over := marks._perch(gong, marks.HEAD, marks._room)
+	var area := Rect2i(over - Vector2(16, 16), Vector2(32, 32))
+	for one: Array in [["stands under it", gong, true], ["jumps up behind it", over + Vector2(0, 20), false],
+			["has left", Vector2(510, 400), true], ["dives at it", over - Vector2(0, 90), false]]:
+		body.pos = one[1]
+		body.diving = one[0] == "dives at it"
+		for i: int in 20:
+			marks.tick(1.0 / 60)
+		var dark := _painted(await _picture(), area, Main.Ui.Look.NAVY)
+		if (dark > 100) != one[2] or (dark > 0 and not one[2]):
+			_fail("When P2 %s, the gong's sign should %s (%d dark pixels)" % [one[0], "stay" if one[2] else "be gone", dark])
 
 
 # In 3D with Piñata on, the prize goes to whoever catches it from wherever that was. The next one has a ring for

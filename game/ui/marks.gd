@@ -97,6 +97,19 @@ const LOOSE := 1.25
 # everyone is after it.
 const FADE := 0.65
 const FADE_LOOSE := 0.25
+# A sign goes once anyone is this near on screen, and comes back once they're this far. It looks this many seconds
+# ahead, and takes this long to come back.
+const NEARBY := Vector2(6, 16)
+const AHEAD := 0.06
+const AGAIN := 0.2
+
+
+# A sign over something in the arena: where on screen it hangs, whether somebody is in its place, and how much of
+# it shows.
+class Plate:
+	var held := Vector2.ZERO
+	var taken := false
+	var seen := 1.0
 
 
 # A marker, and what it takes to hang it over its fighter.
@@ -184,8 +197,10 @@ var _hits: Array[Hit] = []
 var _rung := 0.0
 var _rung_at := Vector2.ZERO
 var _jolt := INF
-# Where the prize's sign hangs. By the time anyone hears who took the prize, it has moved on.
-var _hung := Vector2.ZERO
+# The signs for the prize and for what this mode is about. By the time anyone hears who took the prize, its sign
+# has moved on.
+var _prize_sign := Plate.new()
+var _goal_sign := Plate.new()
 # Who took the world prize that's about to hit, and where its sign was hanging.
 var _bringer := 0
 var _brought_from := Vector2.ZERO
@@ -301,7 +316,7 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 
 # Where on screen a prize comes from: out of its piñata, or from the sign over its gong.
 func _source() -> Vector2:
-	return pin(series.pinata.pos) if series.pinata else _hung
+	return pin(series.pinata.pos) if series.pinata else _prize_sign.held
 
 
 # The prize is there to be had, from here.
@@ -584,7 +599,9 @@ func tick(dt: float) -> void:
 		_answers[body.id].tick(dt, _asked_by(body), series.controls.seats[body.id], still)
 	_place(dt)
 	if arena.special():
-		_hung = _over_prize()
+		_make_way(_prize_sign, _over_prize(), dt)
+	if series.job:
+		_make_way(_goal_sign, _over_job(), dt)
 	queue_redraw()
 
 
@@ -961,9 +978,9 @@ func _signs() -> void:
 	match series.mode:
 		Series.Mode.PAY:
 			if not job.carrier:
-				_sign(job.cash, _perch(job.cash, 14.0, 5.0), Icon.GOLD, Look.GOLD[1])
+				_sign(_goal_sign, job.cash, Icon.GOLD, Look.GOLD[1])
 		Series.Mode.RUN:
-			_sign(job.target, _perch(job.target, Objective.GATE_HEIGHT, 5.0), Icon.GATE, Look.GOOD)
+			_sign(_goal_sign, job.target, Icon.GATE, Look.GOOD)
 			_preview(job.preview, Icon.GATE)
 			for body: Fighter in series.fighters:
 				# Standing in a gate as it opens doesn't count. Tell them to step out.
@@ -975,7 +992,7 @@ func _signs() -> void:
 				tint = Look.TEAM[job.owner][0] if series.players.size() == 4 else Look.CREW[job.owner][0]
 			elif job.owner == Objective.CONTESTED:
 				tint = Look.WARNING
-			_sign(job.target, _perch(job.target, HEAD, _room), Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
+			_sign(_goal_sign, job.target, Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
 			if job.remaining <= 1.5:
 				_preview(job.preview, Icon.ROCK)
 
@@ -995,7 +1012,7 @@ func _prize(prize: Arena.Pickup) -> void:
 			_waves(tint)
 		return
 	if prize.cooldown > 0.0:
-		_sign(at, _hung, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
+		_sign(_prize_sign, at, words, tint, 1.0 - prize.cooldown / prize.charge_time, 0.8)
 		return
 	var flies := hung and hung.loose
 	var zoom := LOOSE if flies else 1.0
@@ -1003,9 +1020,9 @@ func _prize(prize: Arena.Pickup) -> void:
 		zoom += 0.6 * exp(-_jolt * 14.0) + (0.1 * sin(time * 12.0) if zoom > 1.0 else 0.0)
 		_waves(tint)
 	if hung and not flies:
-		_sign(at, _hung, words, tint, float(hung.bands) / Series.Pinata.BANDS, zoom, true, Series.Pinata.BANDS)
+		_sign(_prize_sign, at, words, tint, float(hung.bands) / Series.Pinata.BANDS, zoom, true, Series.Pinata.BANDS)
 	else:
-		_sign(at, _hung, words, tint, -1.0, zoom, true, 1, FADE_LOOSE if flies else FADE)
+		_sign(_prize_sign, at, words, tint, -1.0, zoom, true, 1, FADE_LOOSE if flies else FADE)
 
 
 # Rings opening from where the prize has just become there for the taking.
@@ -1027,9 +1044,43 @@ func _over_prize() -> Vector2:
 	return _perch(arena.special().pos, HEAD, _room)
 
 
+# The same for the gold, the gate or the hot rock.
+func _over_job() -> Vector2:
+	var job := series.job
+	match series.mode:
+		Series.Mode.PAY: return _perch(job.cash, 14.0, 5.0)
+		Series.Mode.RUN: return _perch(job.target, Objective.GATE_HEIGHT, 5.0)
+	return _perch(job.target, HEAD, _room)
+
+
+# Fighters come first: a sign is gone before anyone gets behind it, and comes back once they've left. What it's
+# for shows on the thing itself.
+func _make_way(plate: Plate, held: Vector2, dt: float) -> void:
+	plate.held = held
+	var area := Rect2(held, Vector2.ZERO).grow(STONE)
+	var near := NEARBY.y if plate.taken else NEARBY.x
+	plate.taken = series.fighters.any(func(body: Fighter) -> bool: return _in_play(body) and _gap(area, _path(body)) < near)
+	var goal := 0.0 if plate.taken else 1.0
+	plate.seen = goal if still else move_toward(plate.seen, goal, dt / (BLINK if plate.taken else AGAIN))
+
+
+# The part of the screen a fighter covers now or in a moment.
+func _path(body: Fighter) -> Rect2:
+	var space := _space(body)
+	if body.head:
+		return space
+	var way := Vector2(0, DROP * body.down) if body.diving else body.velocity * AHEAD
+	return space.merge(Rect2(space.position + arena.view.basis_xform(way), space.size))
+
+
+static func _gap(a: Rect2, b: Rect2) -> float:
+	return (a.position - b.end).max(b.position - a.end).max(Vector2.ZERO).length()
+
+
 # A sign for something at this spot in the arena. It hangs where _perch puts it and points at that thing,
 # which may be off the screen or behind the score. "fade" is how much of it goes behind a marker.
-func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0, zoom := 1.0, lit := false, pieces := 1, fade := FADE) -> void:
+func _sign(plate: Plate, at: Vector2, words: String, tint: Color, share := -1.0, zoom := 1.0, lit := false, pieces := 1, fade := FADE) -> void:
+	var held := plate.held
 	var stop := pin(at)
 	var way := arena.view.basis_xform(Vector2(0, arena.down)).normalized()
 	if not Rect2(Vector2.ZERO, SCREEN).has_point(stop) or way.dot(stop - held) < -STONE:
@@ -1040,7 +1091,7 @@ func _sign(at: Vector2, held: Vector2, words: String, tint: Color, share := -1.0
 	for body: Fighter in series.fighters:
 		if _in_play(body):
 			hidden += space.intersection(_marks[body.id].box()).get_area()
-	_stone_at(held, way, words, tint, _hush(space) * (1.0 - fade * clampf(hidden / 260.0, 0.0, 1.0)), share, zoom, lit, pieces)
+	_stone_at(held, way, words, tint, plate.seen * _hush(space) * (1.0 - fade * clampf(hidden / 260.0, 0.0, 1.0)), share, zoom, lit, pieces)
 
 
 # Where on screen the sign for something hangs. "top" is how tall that thing is in world pixels, and "clear"
