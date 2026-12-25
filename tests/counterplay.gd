@@ -49,6 +49,12 @@ func _initialize() -> void:
 		push_error("CPUs with empty guns should fight on: %d/20 punched and %d/20 stomped an idle rival" % [punches, stomps])
 		quit(1)
 		return
+	var hopped := _heads_home(0)
+	var fetched := _heads_home(2)
+	if hopped < 9 or fetched < 9:
+		push_error("A CPU's head should hop home, and a CPU should fetch a teammate's: %d/10 and %d/10" % [hopped, fetched])
+		quit(1)
+		return
 	# The caster falls through the shaft before the orb leaves its circle.
 	if _duel(7, 310).x != 1:
 		push_error("An orbital release followed the old floor line instead of the falling caster")
@@ -79,8 +85,8 @@ func _initialize() -> void:
 	for gap: int in range(10, 251, 20):
 		if _duel(8, gap, -1, true).x < Fighter.FULL_HP:
 			traps += 1
-	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20" %
-		[blink_hits, distinct, displacements, traps, punches, stomps])
+	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20; heads home %d/10, fetched %d/10" %
+		[blink_hits, distinct, displacements, traps, punches, stomps, hopped, fetched])
 	if remaining < 0:
 		push_error("One stacked volley killed a shielded player")
 		quit(1)
@@ -275,6 +281,37 @@ func _bare_kos(how: StringName, gap: Vector2) -> int:
 				break
 		kos += int(rival.ko_how == how)
 	return kos
+
+
+# How many of 10 heads get back to a teammate across the shaft in time when only this seat has a CPU
+# and nobody else moves. P1 has lost theirs, and P3 is the teammate.
+func _heads_home(mover: int) -> int:
+	var home := 0
+	for key: int in range(1, 11):
+		var controls := Controls.new()
+		for id: int in 4:
+			controls.seats[id].assign(Controls.CPU if id == mover else id)
+		var rules := Arena.Rules.new()
+		rules.hop_home = true
+		var game := Series.new(controls, key, Series.Mode.LAST, rules)
+		game.phase = Series.Phase.PLAY
+		Stage.room(game.arena)
+		var stands: Array[float] = [540, 1100, 200, 1220]
+		for id: int in 4:
+			game.fighters[id] = Fighter.new(id, game.side_of(id), Vector2(stands[id], Stage.FLOOR), game.arena)
+		# Nothing to shoot with, so they can't win the round first.
+		game.fighters[2].ammo = 0
+		game.pulses.append(Series.Cast.Pulse.new(game.fighters[1], game.fighters[0].center(), Vector2.RIGHT))
+		game.step(STEP)
+		var cpu := Cpu.new(key, mover)
+		for tick: int in 360:
+			cpu.drive(STEP, game, game.fighters[mover], controls.seats[mover])
+			game.step(STEP)
+			controls.end_tick()
+			if game.fighters[0].rescued:
+				home += 1
+				break
+	return home
 
 
 func _duel(power: int, gap: int, dodge := -1, retreat := false) -> Vector2i:

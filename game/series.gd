@@ -5,6 +5,7 @@ const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Framing = preload("res://game/framing.gd")
+const Head = preload("res://game/head.gd")
 const Objective = preload("res://game/objective.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
@@ -21,6 +22,12 @@ const HEADS_UP := 1.0
 # How far into the countdown everyone's gun goes off once, to show what it does, and how long they hold the pose.
 const DEMO_AT := 0.10
 const DEMO_POSE := 0.30
+# With Hop Home on: how much further a teammate can reach for a head, and how fast its owner springs up.
+const RESCUE_REACH := 8.0
+const RESCUE_LIFT := 420.0
+# How hard a headbutt shoves someone, and how long it leaves them reeling.
+const BUTT_FORCE := 480.0
+const BUTT_REEL := 0.4
 const MAPS := 7
 const JOB_MAPS := 3
 const TO_WIN := 4
@@ -99,6 +106,13 @@ func nearest_rival(actor: Fighter) -> Fighter:
 			nearest = other
 			best = gap
 	return nearest
+
+
+func teammate(actor: Fighter) -> Fighter:
+	for other: Fighter in fighters:
+		if other != actor and other.side == actor.side and other.hp > 0:
+			return other
+	return null
 
 
 func _open_map() -> void:
@@ -215,6 +229,8 @@ func step(dt: float) -> void:
 				_aim(body, before)
 		if motion != Fighter.Move.NONE:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
+	if rules.hop_home:
+		_heads(dt)
 	# Only a landing this tick leaves a pane its full time.
 	for pane: Arena.Platform in arena.platforms:
 		if pane.timer == Arena.GLASS_WARNING:
@@ -304,24 +320,28 @@ func _returns(dt: float) -> void:
 		if out.hp > 0:
 			continue
 		out.return_in = maxf(0.0, out.return_in - dt)
-		if out.return_in > 0.00001:
-			continue
-		# Detached shots keep their original life for credit, never the new pilot.
-		for j: int in range(pulses.size() - 1, -1, -1):
-			var shot := pulses[j]
-			if shot.caster == out and shot.tethered():
-				pulses.remove_at(j)
-				event.emit(&"unlink", out.id, -1, shot.pos, shot.power)
-		var seat := controls.seats[out.id]
-		seat.queued = 0
-		seat.pressed = 0
-		if seat.source == Controls.CPU:
-			seat.release()
-		var back := _return_spot(out)
-		back.entry = Fighter.ENTRY_TIME
-		back.power = gun
-		fighters[i] = back
-		event.emit(&"return", back.id, -1, back.center(), 0)
+		if out.return_in <= 0.00001:
+			_bring_back(i, _return_spot(out))
+
+
+# Someone who was knocked out takes their place in the fight again.
+func _bring_back(i: int, back: Fighter) -> void:
+	var out := fighters[i]
+	# Detached shots keep their original life for credit, never the new pilot.
+	for j: int in range(pulses.size() - 1, -1, -1):
+		var shot := pulses[j]
+		if shot.caster == out and shot.tethered():
+			pulses.remove_at(j)
+			event.emit(&"unlink", out.id, -1, shot.pos, shot.power)
+	var seat := controls.seats[out.id]
+	seat.queued = 0
+	seat.pressed = 0
+	if seat.source == Controls.CPU:
+		seat.release()
+	back.entry = Fighter.ENTRY_TIME
+	back.power = gun
+	fighters[i] = back
+	event.emit(&"return", back.id, -1, back.center(), 0)
 
 
 func _return_spot(out: Fighter) -> Fighter:
@@ -400,6 +420,95 @@ func _collect() -> void:
 		_change_world(pad.world, winner)
 	if not pad.take():
 		arena.pickups.clear()
+
+
+# Knocked out with a teammate left to save them: their head comes off and hops on, once a round each.
+func _pop(out: Fighter, source: int) -> void:
+	if timed or out.rescued or elapsed >= SHRINK or not teammate(out):
+		return
+	# Where their legs were, so it can't start inside rock.
+	var spot := out.center() + Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * out.down)
+	out.head = Head.new(spot, out.impact, out.facing, arena)
+	var seat := controls.seats[out.id]
+	if seat.source == Controls.CPU:
+		seat.release()
+	event.emit(&"pop", out.id, source, spot, 0)
+
+
+# Heads move after everyone else. A teammate picks theirs up and a rival boots it away.
+func _heads(dt: float) -> void:
+	for i: int in fighters.size():
+		var out := fighters[i]
+		var head := out.head
+		var mate := teammate(out)
+		if not head or not mate:
+			continue
+		match head.advance(dt, controls.seats[out.id], mate.center()):
+			Head.Move.COIL:
+				event.emit(&"coil", out.id, -1, head.pos, 0)
+			Head.Move.HOP:
+				event.emit(&"hop", out.id, -1, head.pos, 0)
+			Head.Move.LEAP:
+				event.emit(&"leap", out.id, -1, head.pos, 0)
+		if head.left <= 0.0 or (edge > 0 and (head.pos.x <= edge or head.pos.x >= arena.width - edge)):
+			out.head = null
+			event.emit(&"fizzle", out.id, -1, head.pos, 0)
+		elif head.loose():
+			if _meets(head, mate, RESCUE_REACH):
+				_rescue(i, mate)
+			else:
+				_scuffle(out)
+
+
+func _meets(head: Head, body: Fighter, extra := 0.0) -> bool:
+	var gap := arena.delta(head.pos, body.center())
+	var half := Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
+	return Vector2.ZERO.clamp(gap - half, gap + half).length() <= Head.RADIUS + extra
+
+
+# Back in the fight with one shot. Caught in mid-air out of a leap, they each get one more.
+func _rescue(i: int, mate: Fighter) -> void:
+	var out := fighters[i]
+	var head := out.head
+	var caught := head.leaping and not mate.ground
+	var back := Fighter.new(out.id, out.side, head.pos + Vector2(0, Head.HALF.y * head.down), arena)
+	if arena.ground.hits(back.box()):
+		back = Fighter.new(out.id, out.side, mate.pos, arena)
+	back.rescued = true
+	back.ammo = mini(2 if caught else 1, back.capacity)
+	back.facing = head.facing
+	back.aim = Vector2(back.facing, 0)
+	back.ground = null
+	back.velocity.y = -RESCUE_LIFT * back.down
+	if caught and mate.ammo < mate.capacity:
+		mate.ammo += 1
+		mate.refill_flash = 0.24
+	event.emit(&"rescue", mate.id, out.id, back.center(), int(caught))
+	_bring_back(i, back)
+
+
+# Out of a leap, a head bowls a rival over. Any other time, a rival who runs into it boots it away.
+func _scuffle(out: Fighter) -> void:
+	var head := out.head
+	for rival: Fighter in fighters:
+		if rival.side == out.side or rival.hp <= 0 or not _meets(head, rival):
+			continue
+		var gap := arena.delta(head.pos, rival.center()).x
+		if head.leaping:
+			if rival.dash > 0 or rival.entry > 0 or rival.protection > 0:
+				continue
+			var way := _shunt(head.velocity.x, gap, head.facing)
+			rival.impact = Vector2(way, 0)
+			rival.stagger(rival.impact, BUTT_FORCE, BUTT_REEL)
+			head.rebound(-way)
+			event.emit(&"butt", out.id, rival.id, head.pos, 0)
+		elif not rival.busy and head.punt(rival.id, _shunt(rival.velocity.x, -gap, rival.facing)):
+			event.emit(&"punt", rival.id, out.id, head.pos, 0)
+
+
+# Which way one thing knocks another: the way it's going, or straight away from it if it's hardly moving.
+func _shunt(speed: float, gap: float, facing: float) -> float:
+	return signf(speed) if absf(speed) > 60 else signf(gap) if gap else facing
 
 
 func _change_world(world: Rules.World, taker: Fighter) -> void:
@@ -589,6 +698,8 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 				if players.size() == 4:
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
+			if rules.hop_home:
+				_pop(target, source)
 	how = &""
 
 

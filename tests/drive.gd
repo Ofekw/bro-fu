@@ -149,14 +149,15 @@ class Ledger:
 	# Few people react within a quarter of a second. A plain shot flies about REACH pixels in that time.
 	const REACH := 210.0
 	const LULL := 120
-	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp"]
+	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
+		&"punt", &"butt", &"rescue"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
 	var casts := {}
 	var prizes := {}
 	var waits: Array[Dictionary] = []
-	var time := {"play":0, "alive":0, "out":0, "dry":0, "lull":0}
+	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
@@ -189,6 +190,7 @@ class Ledger:
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				time.out += 1
+				time.head += int(body.head != null)
 				_away[body.id] = _away.get(body.id, 0) + 1
 				continue
 			if _away.has(body.id):
@@ -639,6 +641,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.world = Main.Rules.WORLD_NAMES[data]
 		if kind == &"point":
 			report.score = _scores()
+		if kind == &"rescue":
+			report.caught = bool(data)
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",
 				&"volley", &"comeback", &"burst", &"bounce"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)

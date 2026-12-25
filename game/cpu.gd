@@ -4,6 +4,7 @@ const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
 const Series = preload("res://game/series.gd")
 const REPLY_TIME := 0.22
@@ -89,6 +90,9 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_shove_left = 0.0
 		_haven_left = 0.0
 		_fist = false
+	if body.hp <= 0:
+		_hop_home(dt, game, body, seat)
+		return
 	if body.ammo and not _loaded:
 		_line_up = _rng.randf_range(0.2, 0.48)
 	_loaded = body.ammo > 0
@@ -153,7 +157,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if crate and prize and pad.power:
 		if _length(stage, body, stage.face(pad.pos)) <= _length(stage, body, stage.face(crate.pos)) + 120:
 			crate = null
-	var seeking := prize or crate != null
+	var stray := _stray(game, body, rival) if game.rules.hop_home else Vector2.INF
+	var seeking := prize or crate != null or stray.is_finite()
 	var midpoint := stage.width * 0.5
 	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85 - game.edge
 	var travel := delta
@@ -165,6 +170,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		seeking = seeking or _on_pad(body, seat)
 	elif _countering:
 		travel = Vector2(0, -90 * body.down)
+	elif stray.is_finite():
+		travel = _trek(stage, body, stray)
 	elif crate:
 		travel = _trek(stage, body, stage.face(crate.pos))
 	elif prize:
@@ -176,6 +183,59 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	else:
 		travel = _trek(stage, body, rival.pos, body.ammo > RESERVE)
 	_steer(game, body, seat, travel, seeking, fleeing)
+
+
+# Knocked out, but our head's still in play: hop it home to a teammate.
+func _hop_home(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	var head := body.head
+	var mate := game.teammate(body)
+	if not head or not mate:
+		seat.release()
+		return
+	_reaction -= dt
+	if _reaction > 0:
+		return
+	_reaction = _rng.randf_range(0.085, 0.19)
+	var stage := game.arena
+	var gap := stage.delta(head.pos, mate.center())
+	# Go the way a body would from here, looking a few steps ahead.
+	var paths := stage.paths()
+	var here := paths.node_at(head.pos - Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * stage.down))
+	var there := paths.node_at(mate.center())
+	var search := paths.ask(here, there, false, mini(paths.apart(here, there) / 4, 4))
+	var goal := gap
+	var gulf := 0
+	if search and search.cost[here] < Paths.NONE:
+		var node := here
+		for i: int in 8:
+			var onto := search.way[node]
+			if node == search.goal or paths.tough[onto] or paths.apart(node, onto) > 1:
+				break
+			node = onto
+			goal = stage.delta(head.pos, paths.point(node))
+			gulf += int(not paths.holds[node] & Paths.FOOT and paths.rise(here, node) >= 0)
+	# A leap steers itself to a teammate within reach. Otherwise it's for what a hop can't get up or over.
+	var reach := absf(gap.x) < 340 and -gap.y * stage.down < 220 and stage.shot_cover(head.pos, gap).fraction > 1
+	var wind := gap.length() > 70 and (reach or gulf > 3 or -goal.y * stage.down > 32)
+	seat.button(Controls.JUMP, head.windup < 1.0 and (wind or head.windup > 0.0))
+	var way := 0.0 if reach and (wind or head.leaping) else goal.x
+	seat.button(Controls.LEFT, way < -6)
+	seat.button(Controls.RIGHT, way > 6)
+
+
+# Where to stand to reach a loose head that's worth it: a teammate's to pick up, or a rival's to boot away.
+func _stray(game: Series, body: Fighter, rival: Fighter) -> Vector2:
+	for other: Fighter in game.fighters:
+		var head := other.head
+		if not head:
+			continue
+		var near := game.arena.delta(body.center(), head.pos).length()
+		var worth := near < 90 or game.arena.delta(body.pos, rival.pos).length() > 240
+		if other.side != body.side:
+			worth = _reach >= 189 and near < 170 and not head.leaping and not head.booted_by(body.id)
+		if worth:
+			return head.pos + Vector2(0, Head.HALF.y * body.down)
+	return Vector2.INF
 
 
 # Start on a new decision.

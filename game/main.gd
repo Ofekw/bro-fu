@@ -514,7 +514,7 @@ func tick(dt: float) -> void:
 		if series.phase == Series.Phase.PLAY:
 			for body: Fighter in series.fighters:
 				var seat := controls.seats[body.id]
-				if body.hp > 0 and seat.source == Controls.CPU:
+				if (body.hp > 0 or body.head) and seat.source == Controls.CPU:
 					_brains[body.id].drive(dt, series, body, seat)
 		series.step(dt)
 	controls.end_tick()

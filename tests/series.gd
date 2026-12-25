@@ -79,6 +79,8 @@ func _initialize() -> void:
 	_boots()
 	_dry_fire()
 	_gold_hands()
+	_hop_home()
+	_no_way_home()
 	quit(failures)
 
 
@@ -1625,6 +1627,85 @@ func _gold_hands() -> void:
 		_fail("Fire with hands full of gold went %s" % [said])
 
 
+func _hop_home() -> void:
+	# Where P3 and P2 stand, the ticks P1 holds jump from and lets go on, what else is going on,
+	# everything that should happen to P1's head and who does it, and the shots P1 (-1 if they're
+	# still out) and P3 end up with.
+	for scenario: Array in [
+		[645, 1100, [0, 0], &"", ["pop 0", "rescue 2", "return 0"], 1, 2],
+		[500, 1100, [40, 70], &"", ["pop 0", "coil 0", "leap 0", "rescue 2", "return 0"], 1, 2],
+		[500, 1100, [40, 70], &"jump", ["pop 0", "coil 0", "leap 0", "rescue 2", "return 0"], 2, 3],
+		[500, 1100, [40, 70], &"dash", ["pop 0", "coil 0", "leap 0", "rescue 2", "return 0"], 1, 2],
+		[500, 1100, [40, 70], &"rival", ["pop 0", "coil 0", "leap 0", "butt 0", "fizzle 0"], -1, 2],
+		[500, 1100, [40, 50], &"", ["pop 0", "coil 0", "hop 0", "fizzle 0"], -1, 2],
+		[60, 1100, [0, 0], &"", ["pop 0", "fizzle 0"], -1, 2],
+		[60, 650, [0, 0], &"again", ["pop 0", "punt 1", "fizzle 0"], -1, 2],
+	]:
+		for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+			var extra: StringName = scenario[3]
+			var said: Array[String] = []
+			var game := _quartet(said, scenario[0], scenario[1], world)
+			var seats := game.controls.seats
+			var out := game.fighters[0]
+			_knock_out(game, 0)
+			var waited := 0.0
+			for tick: int in range(1, 371):
+				seats[0].button(Controls.JUMP, tick >= scenario[2][0] and tick < scenario[2][1])
+				seats[2].button(Controls.JUMP, extra == &"jump" and tick >= 115)
+				if extra in [&"dash", &"rival"] and said.back() == "leap 0":
+					# Right in its way.
+					var rival := Fighter.new(1, 1, out.head.pos - Vector2(0, 24 * out.head.down), game.arena)
+					rival.dash = Fighter.DASH_WINDOW if extra == &"dash" else 0.0
+					game.fighters[1] = rival
+					extra = &""
+				elif extra == &"again" and said.back() == "punt 1":
+					out.head.center_on(game.fighters[1].center())
+				var heard := said.size()
+				_ticks(game, 1)
+				if heard == said.size():
+					continue
+				if said.back() == "return 0":
+					waited = tick / 60.0
+				elif said.back() == "butt 0" and (not game.fighters[1].hp or game.fighters[1].reel <= 0):
+					_fail("A head must bowl P2 over, not knock them out")
+			var back := game.fighters[0]
+			if said != scenario[4] or (back.ammo if back.hp else -1) != scenario[5] or game.fighters[2].ammo != scenario[6]:
+				_fail("P1's head went %s and left %d and %d shots in world %d, %s" % [said, back.ammo, game.fighters[2].ammo, world, scenario])
+			if scenario[0] == 645 and absf(waited - Fighter.Head.LOOSE) > 0.02:
+				_fail("A head can be picked up once it has come off, not after %.2f s" % waited)
+			if back.hp:
+				# Away from P3, who'd take the shot instead.
+				back.pos = game.arena.entry(Vector2(560, Stage.FLOOR))
+				_knock_out(game, 0)
+				if back.hp or said.count("pop 0") != 1:
+					_fail("Nobody gets a second way home in one round, %s" % [scenario])
+
+
+# With nobody to go home to, or no time left, a knockout is the end of it.
+func _no_way_home() -> void:
+	# How many are playing, what, the reason, what happens to P1's head and whether that ends the round.
+	for scenario: Array in [
+		[2, Series.Mode.LAST, &"", [], true],
+		[3, Series.Mode.LAST, &"", [], false],
+		[4, Series.Mode.SLAYER, &"", [], false],
+		[4, Series.Mode.LAST, &"off", [], false],
+		[4, Series.Mode.LAST, &"late", [], false],
+		[4, Series.Mode.LAST, &"alone", [], true],
+		[4, Series.Mode.LAST, &"both", ["pop 0"], true],
+	]:
+		var said: Array[String] = []
+		var game := _quartet(said, 60, 1100, Arena.Rules.World.NORMAL, scenario[0], scenario[1])
+		match scenario[2]:
+			&"off": game.rules.hop_home = false
+			&"late": game.elapsed = Series.SHRINK
+			&"alone": game.fighters[2].hp = 0
+		_knock_out(game, 0)
+		if scenario[2] == &"both":
+			_knock_out(game, 2)
+		if said != scenario[3] or (game.phase == Series.Phase.RESULT) != scenario[4]:
+			_fail("A knockout went %s and into phase %d, %s" % [said, game.phase, scenario])
+
+
 func _front_guard() -> void:
 	for front: int in [1, 3]:
 		for direction: int in [-1, 1]:
@@ -1935,6 +2016,40 @@ func _listen(game: Series, said: Array[String]) -> void:
 		if kind in [&"windup", &"punch", &"throw", &"clonk", &"clash", &"dive", &"stomp", &"thud", &"loot", &"empty", &"cast", &"hit", &"ko", &"absorb", &"perfect", &"dig"]:
 			said.append("%s by %s" % [kind, game.how] if game.how else String(kind))
 	)
+
+
+# Up to four people in the plain room with plain guns, two shots each and Hop Home on. P1 stands at
+# x 540, so their head rolls to a stop near 645. Said gets everything that happens to heads, and who did it.
+func _quartet(said: Array[String], mate: float, rival: float, world: Arena.Rules.World = Arena.Rules.World.NORMAL, count := 4, mode: Series.Mode = Series.Mode.LAST) -> Series:
+	var inputs := Controls.new()
+	for id: int in count:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.start_form = 0
+	rules.worlds = 0
+	rules.respawn = 8
+	rules.hop_home = true
+	var game := Series.new(inputs, 57, mode, rules)
+	var stage := _room(game)
+	_ticks(game, 68)
+	stage.set_world(world)
+	var stands: Array[float] = [540, rival, mate, 1220]
+	for id: int in count:
+		var body := Fighter.new(id, game.side_of(id), stage.entry(Vector2(stands[id], Stage.FLOOR)), stage)
+		body.ammo = 2
+		game.fighters[id] = body
+	game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind in [&"pop", &"coil", &"hop", &"leap", &"punt", &"butt", &"rescue", &"return", &"fizzle"]:
+			said.append("%s %d" % [kind, actor])
+	)
+	return game
+
+
+# One clean shot from the next seat along, going right.
+func _knock_out(game: Series, id: int) -> void:
+	var shooter := game.fighters[(id + 1) % game.fighters.size()]
+	game.pulses.append(Cast.Pulse.new(shooter, game.fighters[id].center(), Vector2.RIGHT))
+	_ticks(game, 1)
 
 
 func _play_map(game: Series, attacking: int) -> void:

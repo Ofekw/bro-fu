@@ -2,6 +2,7 @@ extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
+const Head = preload("res://game/head.gd")
 const Powers = preload("res://game/powers.gd")
 
 enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP, DIVE, THUD }
@@ -114,6 +115,10 @@ var knee := 0.0
 var reel := 0.0
 ## What knocked them out: a shot, a punch, a stomp, spikes or the walls.
 var ko_how := &""
+## Their head, while it's still in play after a knockout.
+var head: Head
+## Brought back once already this round.
+var rescued := false
 ## Can't shoot, throw a punch or dive just now.
 var busy: bool:
 	get: return _committed or knee > 0.0 or reel > 0.0
@@ -316,11 +321,11 @@ func clonk(direction: Vector2, charge_claims: Array[int]) -> Hit:
 	return Hit.CLONK
 
 
-func stagger(way: Vector2) -> void:
+func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 	calm()
-	reel = REEL_TIME
+	reel = time
 	coast = 0.0
-	_shove = way.x * 330.0
+	_shove = way.x * force
 	_cast_step = Vector2.ZERO
 	velocity.y = -146.0 * down
 	gripping = false
@@ -415,22 +420,22 @@ func smash() -> Vector2:
 
 # Stand for a moment on the head of whoever's middle is here, before springing off it.
 func perch(at: Vector2) -> void:
-	var head := stage.delta(pos, at).y - HALF_HEIGHT * down
+	var crown := stage.delta(pos, at).y - HALF_HEIGHT * down
 	calm()
 	hang = PERCH_TIME
 	velocity = Vector2.ZERO
 	# A ledge beside them can be higher than their head.
-	head = stage.ground.reach_y(box(), head)
-	pos.y = wrapf(center().y + head, Arena.TOP, stage.bottom) + HALF_HEIGHT * down
+	crown = stage.ground.reach_y(box(), crown)
+	pos.y = wrapf(center().y + crown, Arena.TOP, stage.bottom) + HALF_HEIGHT * down
 
 
 # The first head or floor under a dive, given the middle of everyone it could land on.
 func find_landing(rivals: Array[Vector2]) -> Vector2:
 	var fall := _room_below(stage.height)
 	for at: Vector2 in rivals:
-		var head := stage.delta(pos, at) - Vector2(0, HALF_HEIGHT * down)
-		if absf(head.x) <= BOOTS.x:
-			fall = minf(fall, fposmod(head.y * down, stage.height))
+		var crown := stage.delta(pos, at) - Vector2(0, HALF_HEIGHT * down)
+		if absf(crown.x) <= BOOTS.x:
+			fall = minf(fall, fposmod(crown.y * down, stage.height))
 	return pos + Vector2(0, fall * down)
 
 

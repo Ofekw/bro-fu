@@ -80,6 +80,10 @@ def longest_wait(match):
     return max(each.values(), default=0)
 
 
+def tally(matches, kind):
+    return sum(match.get("counts", {}).get(kind, 0) for match in matches)
+
+
 def rate(kind):
     """Builds a measure: how often one kind of event happens in a minute of play."""
     def measure(matches):  # A function made inside another one remembers its arguments, like a C# closure.
@@ -186,6 +190,11 @@ MEASURES = {
             [longest_wait(match) for match in m if "waits" in match])),
         ("Lives that end within 3 seconds", "{:.0f}%", lambda m: share(
             sum(ko["life"] < 3 for ko in kos(m) if "life" in ko), sum("life" in ko for ko in kos(m)))),
+        ("Time knocked out that's spent hopping about", "{:.0f}%", lambda m: share(
+            sum(match["time"].get("head", 0) for match in m if "time" in match), total(m, "time", "out"))),
+        ("Loose heads that make it home", "{:.0f}%", lambda m: share(tally(m, "rescue"), tally(m, "pop"))),
+        ("Heads booted away a minute", "{:.1f}", rate("punt")),
+        ("Headbutts a minute", "{:.1f}", rate("butt")),
     ],
     "KNOCKOUTS": [
         ("Victim had under 0.25 s to react", "{:.0f}%", rival_kos(lambda ko: ko["warning"] < QUICK)),
