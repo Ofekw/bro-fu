@@ -104,6 +104,15 @@ func _crowds() -> void:
 		sound.free()
 	if not is_equal_approx(levels[1] - levels[0], Sound.STEP_BACK_DB):
 		_fail("Blocks at %s dB don't step back for a kill, they're at %s" % levels)
+	# These have to stop one by one, so two on a tick are two sounds. The same clip twice would peak twice as high.
+	for kind: StringName in [&"windup", &"dive", &"coil"]:
+		var sound := _sound()
+		for i: int in 2:
+			sound.event(kind, i, -1, Vector2(640, 400), 0)
+		var pair: Array = sound.get(&"_groups")[Sound.MIX[kind][0]].slice(-2)
+		if pair[0].stream == pair[1].stream:
+			_fail("Two of %s on one tick play the same clip" % kind)
+		sound.free()
 
 
 # While the spikes or another world are on their way, what's playing, what starts and the music all step back

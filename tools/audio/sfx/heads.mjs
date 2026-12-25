@@ -2,7 +2,7 @@
 // flies open and the spring wobbles, a crank winds up every leap, and the little tune runs down if nobody
 // came. What the others do to it is sport: a rival kicks it like a football, it bowls them over like a
 // strike, and whoever catches it gets two trumpets.
-import { TAU, add, blank, clamp, drive, fall, Filter, make, mix, ring, rise, saw, turning } from "../dsp.mjs";
+import { TAU, add, blank, clamp, drive, fall, Filter, make, mix, ring, rise, saw, scale, turning } from "../dsp.mjs";
 import { clunk, crack, slap, takes, thump } from "../parts.mjs";
 import { bell } from "../voices.mjs";
 
@@ -34,21 +34,24 @@ function hop(random, i) {
   return add(out, slap(random, { low: 500, high: 3200, tau: 0.005 }), 0, 0.3);
 }
 
-/** Somebody turns the crank. It gets stiffer and higher until the catch drops, and that's when to let go. */
-function wind(random) {
-  const long = 1.15, out = blank(long), tight = t => clamp(t / WINDUP, 0, 1);
+/** Somebody turns the crank. It gets stiffer and higher until the catch drops, and that's when to let go. Two
+ * heads can start on the same tick, so the second take is a minor third lower and upside down. The same one twice would
+ * add up to a peak twice as high. */
+function wind(random, i) {
+  const long = 1.15, out = blank(long), tight = t => clamp(t / WINDUP, 0, 1), low = 2 ** (-i / 4);
   for (let at = 0; at < WINDUP - 0.012; at += 1 / mix(17, 44, tight(at))) {
-    const hz = 1150 * 2 ** (1.15 * tight(at));
+    const hz = 1150 * low * 2 ** (1.15 * tight(at));
     add(out, ring(0.03, [[hz, 0.0045, 1], [hz * 2.3, 0.0025, 0.8, 1], [hz * 3.9, 0.0015, 0.5, 2]]), at, mix(0.5, 0.95, tight(at)) * random.between(0.85, 1.1));
   }
   // The spring takes all of it, and then sits there shaking.
   const turn = turning();
   add(out, make(long, t => {
-    const held = Math.max(0, t - WINDUP), p = turn(329.63 * 2 ** (1.585 * tight(t) ** 1.2) * (1 + 0.022 * Math.sin(TAU * 19 * t) * (held ? 1 : 0)));
+    const held = Math.max(0, t - WINDUP), p = turn(329.63 * low * 2 ** (1.585 * tight(t) ** 1.2) * (1 + 0.022 * Math.sin(TAU * 19 * t) * (held ? 1 : 0)));
     return (Math.sin(p) + 0.5 * Math.sin(2 * p) + 0.4 * Math.sin(3 * p)) * rise(t, 0.02) * mix(0.28, 0.8, tight(t)) * (held ? 0.24 + 0.76 * fall(held, 0.03) : 1) * rise(long - t, 0.4);
   }), 0, 0.5);
-  add(out, clunk(random, 1500, { tau: 0.005, bright: 1 }), WINDUP, 1.5);
-  return add(out, bell(random, 0.3, 1318.51, { long: 0.09, hard: 1.4 }), WINDUP, 0.75);
+  add(out, clunk(random, 1500 * low, { tau: 0.005, bright: 1 }), WINDUP, 1.5);
+  add(out, bell(random, 0.3, 1318.51 * low, { long: 0.09, hard: 1.4 }), WINDUP, 0.75);
+  return scale(out, i ? -1 : 1);
 }
 
 /** The catch lets go. */
@@ -156,7 +159,7 @@ function fizzle(random) {
 const dull = true;
 
 export default [
-  ...takes("pop", 2, pop, { dull }), ...takes("hop", 3, hop, { dull }), ...takes("coil", 1, wind, { dull }), ...takes("leap", 2, leap, { dull }),
+  ...takes("pop", 2, pop, { dull }), ...takes("hop", 3, hop, { dull }), ...takes("coil", 2, wind, { dull }), ...takes("leap", 2, leap, { dull }),
   ...takes("punt", 2, punt, { dull }), ...takes("butt", 2, strike, { dull }), ...takes("rescue", 1, rescue, { dull }), ...takes("rescue_air", 1, catches, { dull }),
   ...takes("fizzle", 1, fizzle, { dull }),
 ];
