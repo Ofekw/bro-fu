@@ -1072,7 +1072,6 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 			seat.button(Controls.JUMP, true)
 
 
-# The crate that's quickest to get to, once it's full again and allowing for partners who need it.
 # Notice loose rock sooner or later, or at once if it's our own doing.
 func _look_up(stage: Arena, body: Fighter) -> void:
 	if not stage.boulders:
@@ -1133,6 +1132,7 @@ func _steps_aside(stage: Arena, body: Fighter, seat: Controls.Seat, travel: floa
 	return true
 
 
+# The crate that's quickest to get to, once it's full again and allowing for partners who need it.
 func _supply(game: Series, body: Fighter) -> Arena.Cache:
 	var stage := game.arena
 	var best := INF
