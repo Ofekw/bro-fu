@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_reserve_return()
 	_rotating_starts()
 	_shared_gun()
+	_opening_demo()
 	_prize_race()
 	_crate_lane()
 	_cache_visits()
@@ -759,6 +760,41 @@ func _shared_gun() -> void:
 				game.fighters[0].power = 0
 				game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.RIGHT))
 				_ticks(game, 101)
+
+
+# Everyone's gun goes off once in the countdown. It has to cost nothing, touch nothing and be gone by the start.
+func _opening_demo() -> void:
+	const Powers := Series.Powers
+	for suit: int in Powers.FAMILIES + 1:
+		var rules := _compact()
+		rules.start_form = suit
+		rules.warm_up = false
+		var inputs := Controls.new()
+		for id: int in 2:
+			inputs.seats[id].assign(id)
+		var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
+		var stage := _wall(game.arena, Vector2(592, 440))
+		game.fighters[0] = Fighter.new(0, 0, Vector2(560, 440), stage)
+		game.fighters[1] = Fighter.new(1, 1, Vector2(480, 440), stage)
+		for body: Fighter in game.fighters:
+			body.facing = 1
+			body.power = game.gun
+			body.entry = 0
+		var heard: Array[StringName] = []
+		game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void: heard.append(kind))
+		var most := 0
+		var ticks := 0
+		while game.phase == Series.Phase.READY and ticks < 100:
+			game.step(1.0 / 60)
+			ticks += 1
+			most = maxi(most, game.pulses.size())
+			if ticks == 20 and suit not in [0, Powers.Family.CASH] and not game.pulses.any(func(p: Cast.Pulse) -> bool: return p.caster.id == 0):
+				_fail("Rock must not swallow suit %d's demonstration" % suit)
+		var body := game.fighters[0]
+		if heard != ([&"demo", &"go"] if suit else [&"go"]) or most < (2 if suit else 0) or game.pulses:
+			_fail("Suit %d's countdown sent %s with %d shots, and left %d" % [suit, heard, most, game.pulses.size()])
+		if body.ammo != rules.ammo or body.cooldown > 0 or body.volley or game.fighters.any(func(b: Fighter) -> bool: return b.hp <= 0):
+			_fail("Suit %d's demonstration must not cost a shot or hurt anyone" % suit)
 
 
 func _prize_race() -> void:

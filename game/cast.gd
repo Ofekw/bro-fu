@@ -48,6 +48,8 @@ class Pulse:
 	var burst := false
 	var blocked := false
 	var hidden := false
+	# It only shows how a gun fires, so rock isn't in its way. Bouncing is what Cashback has to show.
+	var demo := false
 	# Where this shot has just gone off against rock or in the air. The series digs it, then clears it.
 	var crater := Vector2.INF
 	# Where it went past the last rival it slipped by.
@@ -121,7 +123,7 @@ class Pulse:
 		if _launch and family != Family.ORBIT:
 			# Staggered lanes and pincers must not materialize behind a wall.
 			var start := arena.wrap_point(origin - _offset)
-			var muzzle := arena.shot_cover(start, _offset, CORE)
+			var muzzle := _cover(arena, start, _offset, CORE)
 			if muzzle.fraction <= 1:
 				pos = arena.wrap_point(start + _offset * muzzle.fraction)
 				# A close rival can precede the wall, but remote lanes never sweep
@@ -189,13 +191,13 @@ class Pulse:
 		if orbiting:
 			# Pincer can reach past half a map. Test the actual tether before wrapping.
 			var ray := pos - caster.center()
-			hidden = arena.shot_cover(caster.center(), ray).fraction <= 1
+			hidden = _cover(arena, caster.center(), ray).fraction <= 1
 		pos = arena.wrap_point(pos)
 		if hidden:
 			blocked = age >= ORBIT_TIME
 			return
 		var travel := arena.delta(last, pos)
-		var wall := arena.shot_cover(last, travel, 0.0 if orbiting else CORE, not _launch)
+		var wall := _cover(arena, last, travel, 0.0 if orbiting else CORE, not _launch)
 		_launch = false
 		if wall.fraction <= 1:
 			if orbiting and age < ORBIT_TIME:
@@ -212,9 +214,12 @@ class Pulse:
 			hidden = blocked
 		if returning and not blocked:
 			var home := arena.delta(pos, caster.center())
-			if home.length() <= 20 and arena.shot_cover(pos, home).fraction > 1:
+			if home.length() <= 20 and _cover(arena, pos, home).fraction > 1:
 				caught = caster.hp > 0
 				dead = true
+
+	func _cover(arena: Arena, from: Vector2, travel: Vector2, core := 0.0, moving := false) -> Arena.ShotHit:
+		return Arena.ShotHit.new() if demo and family != Family.CASH else arena.shot_cover(from, travel, core, moving)
 
 	func _hit_wall(arena: Arena, wall: Arena.ShotHit) -> void:
 		if family == Family.CASH and not hidden and wall.normal_y == -arena.down:
@@ -307,13 +312,18 @@ class Pulse:
 
 
 static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
-	var heading := actor.aim
-	var origin := actor.center() + heading * MUZZLE
 	actor.begin_cast()
+	launch(actor, actor.aim, pulses)
+
+
+# Everything one press sends out, without spending anything.
+static func launch(actor: Fighter, heading: Vector2, pulses: Array[Pulse], demo := false) -> void:
+	var origin := actor.center() + heading * MUZZLE
 	var first := pulses.size()
 	var primary := Pulse.new(actor, origin, heading)
 	primary.primary_volley = actor.volley
 	primary._launch = true
+	primary.demo = demo
 	pulses.append(primary)
 	if actor.power == 0:
 		return
@@ -335,5 +345,6 @@ static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:
 	# All delayed pulses and disc returns belong to this one paid attack.
 	for i: int in range(first + 1, pulses.size()):
 		pulses[i]._launch = true
+		pulses[i].demo = demo
 		pulses[i].shield_hits = primary.shield_hits
 		pulses[i].charge_claims = primary.charge_claims

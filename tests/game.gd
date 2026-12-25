@@ -2032,7 +2032,7 @@ func _opening_drop() -> void:
 		return
 	_room()
 	_stand(line)
-	_ticks(44)
+	_ticks(67)
 	_axis(3, JOY_AXIS_LEFT_Y, 0.9)
 	_pad(5, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_DOWN)
@@ -2385,7 +2385,7 @@ func _cpu_objectives() -> void:
 			if kind == &"result":
 				results.append(game.series.job.points[0] + game.series.job.points[1])
 		)
-		_ticks(3180)
+		_ticks(3230)
 		if series.mode != mode or series.phase != Series.Phase.DONE or results.size() != 3:
 			_fail("Each objective mode must settle after three timed maps")
 			continue

@@ -18,6 +18,8 @@ const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
 const BLACKOUT := 33.0
 const HEADS_UP := 1.0
+# How far into the countdown everyone's gun goes off once, to show what it does.
+const DEMO_AT := 0.10
 const MAPS := 7
 const JOB_MAPS := 3
 const TO_WIN := 4
@@ -135,7 +137,7 @@ func _glass(panel: Arena.Platform) -> void:
 
 
 func _ready_duration() -> float:
-	return 1.12 if map == 1 else 0.74
+	return 1.12 if map == 1 or gun else 0.74
 
 
 func queue_opens_at() -> float:
@@ -162,12 +164,15 @@ func step(dt: float) -> void:
 		for body: Fighter in fighters:
 			if body.tracks_aim(controls.seats[body.id]):
 				_aim(body, body.center())
+		if gun:
+			_demonstrate(dt)
 		if clock >= queue_opens_at():
 			for seat: Controls.Seat in controls.seats:
 				seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP)
 		if clock >= _ready_duration():
 			phase = Phase.PLAY
 			clock = 0.0
+			pulses.clear()
 			event.emit(&"go", -1, -1, Vector2.ZERO, arena.map_seed)
 		return
 	if phase != Phase.PLAY:
@@ -240,6 +245,19 @@ func step(dt: float) -> void:
 	_standoff(dt)
 	# Process the entire tick before choosing a winner: the last two can trade.
 	_check_survivors()
+
+
+# These shots cost nothing and touch nobody. They go up, clear of the others, except the one that bounces.
+func _demonstrate(dt: float) -> void:
+	if clock >= DEMO_AT and clock - dt < DEMO_AT:
+		var slope := 0.5 if Powers.family(gun) == Powers.Family.CASH else -1.4
+		for body: Fighter in fighters:
+			Cast.launch(body, Vector2(body.facing, slope * body.down).normalized(), pulses, true)
+		event.emit(&"demo", -1, -1, Vector2.ZERO, gun)
+	for i: int in range(pulses.size() - 1, -1, -1):
+		pulses[i].advance(dt, arena)
+		if pulses[i].dead or pulses[i].blocked:
+			pulses.remove_at(i)
 
 
 # CPUs work out their first move while everybody waits for the start.

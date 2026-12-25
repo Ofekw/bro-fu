@@ -496,8 +496,9 @@ func _run() -> void:
 					_send(id, bit, bool(next & (1 << bit)))
 			held[id] = next
 		game.tick(STEP)
-		peak = maxi(peak, match_now.pulses.size())
-		_note_crowd(match_now)
+		if match_now.phase == Series.Phase.PLAY:
+			peak = maxi(peak, match_now.pulses.size())
+			_note_crowd(match_now)
 		if ledger:
 			ledger.tick(frame, match_now)
 		if where.has(frame):
