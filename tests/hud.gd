@@ -38,9 +38,13 @@ func _run() -> void:
 	await _forecast_cover()
 	await _wall_trade()
 	await _seam_contact()
+	_house_pages()
 	_title_buttons()
 	await _markers()
 	await _prize_and_skull()
+	await _empty_hands()
+	for alone: bool in [false, true]:
+		await _loose_head(alone)
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
@@ -398,11 +402,11 @@ func _prize_and_skull() -> void:
 	_ticks(20)
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
-	# Nobody can shoot yet, so a marker shows the gun this map gives everyone instead of counting shots.
+	# Until the controls open, a marker also shows the gun this map gives everyone.
 	for body: Main.Fighter in game.series.fighters:
 		var mark := marks._marks[body.id]
-		if not mark.power or mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.NOTHING:
-			_fail("Until the controls open, P%d's marker should show the map's gun and no shots" % (body.id + 1))
+		if not mark.power or mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.SHOTS or mark.ammo != body.ammo:
+			_fail("Until the controls open, P%d's marker should show the map's gun and its shots" % (body.id + 1))
 	var prize := game.series.arena.special()
 	var sign_box := Rect2i(marks._perch(prize.pos, marks.HEAD, marks._room) - Vector2(16, 16), Vector2(32, 32))
 	for ready: bool in [false, true]:
@@ -431,6 +435,118 @@ func _prize_and_skull() -> void:
 	marks.tick(0.2)
 	if marks._marks[1].seen < 1.0:
 		_fail("A shot passing the skull mustn't dim it")
+
+
+# In 3D, a marker shows the shots that are left and nothing in place of the others. With Fists on, an empty
+# gun makes way for a fist, and stays beside it until it's thrown.
+func _empty_hands() -> void:
+	_fresh_3d()
+	game.rules.fists = true
+	game.rules.spikes = false
+	game.rules.dynamic_camera = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110) # Long enough for the map's gun to leave the markers.
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = true
+	Stage.clear(bout.arena)
+	for body: Main.Fighter in bout.fighters:
+		body.pos = Vector2(250 + 260 * body.id, 400)
+	for shots: int in range(bout.fighters[0].capacity, 0, -1):
+		for body: Main.Fighter in bout.fighters:
+			body.ammo = shots
+		marks.tick(1.0)
+		var image := await _picture()
+		for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
+			var seen := _shots_in(image, mark)
+			if seen != shots:
+				_fail("P%d has %d shots left and their marker shows %d" % [mark.id + 1, shots, seen])
+	for thrown: bool in [false, true]:
+		for body: Main.Fighter in bout.fighters:
+			body.ammo = 0
+			body.unarmed = thrown
+		marks.tick(1.0)
+		var image := await _picture()
+		for mark: Main.Ui.MatchHud.Marks.Mark in marks._marks:
+			var kit := Rect2i(mark.kit())
+			var fist := _painted(image, kit, Main.Ui.Look.CREW[mark.id][0])
+			var gun := _painted(image, kit, Main.Ui.Look.WARNING)
+			if fist < 30 or (gun < 15) != thrown:
+				_fail("With no shots, P%d should show a fist, and the empty gun until it's thrown (thrown: %s, %d and %d pixels)" % [mark.id + 1, thrown, fist, gun])
+
+
+# How many separate shots the row beside a stone crosses, going by their color.
+func _shots_in(image: Image, mark: Main.Ui.MatchHud.Marks.Mark) -> int:
+	var tint: Color = Main.Ui.Look.CREW[mark.id][0].lerp(Main.Ui.Look.PAPER, mark.LIT)
+	var count := 0
+	var inside := false
+	for x: int in range(int(mark.stone().x + mark._kit * mark.zoom), int(mark.kit().end.x)):
+		var pixel := image.get_pixel(x, int(mark.at.y))
+		var hit := Vector3(pixel.r - tint.r, pixel.g - tint.g, pixel.b - tint.b).length() < 0.25
+		count += int(hit and not inside)
+		inside = hit
+	return count
+
+
+# In 3D, a head that a teammate can still catch keeps its owner's marker and their place on the score. A
+# ring round that teammate fills with the leap. The skull waits until the head is gone, or nobody is left for it.
+func _loose_head(alone: bool) -> void:
+	_fresh_3d()
+	game.rules.mode = Series.Mode.LAST
+	game.rules.hop_home = true
+	game.rules.still = true
+	game.rules.spikes = false
+	game.rules.dynamic_camera = false
+	game.next_seed = 108
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110)
+	var bout := game.series
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var out := bout.fighters[1]
+	var mate := bout.fighters[3]
+	var knock_out := func(body: Main.Fighter) -> void:
+		bout.fighters[0].power = 0
+		bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[0], body.center(), Vector2.RIGHT))
+		_ticks(1)
+	knock_out.call(out)
+	_ticks(40)
+	if out.hp or not out.head:
+		_fail("P2's head should come off when P1 knocks them out")
+		return
+	var mark := marks._marks[1]
+	var over := bout.arena.on_screen(out.head.pos) - mark.at
+	if mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.NOTHING or absf(over.x) > 60.0 or over.y < 0.0 or over.y > 90.0:
+		_fail("P2's marker should go with their head, with nothing beside it (%s away)" % over)
+	var image := await _picture()
+	if _stone_shows(image, mark).x < 30:
+		_fail("P2's marker should keep their color while their head is loose")
+	var timer := _painted(image, Rect2i(board.area()), Main.Ui.Look.WARNING)
+	if timer < 40:
+		_fail("The score should ring P2 with the time their head has left (%d pixels)" % timer)
+	var around := Rect2i(bout.arena.on_screen(mate.center()) - Vector2(50, 50), Vector2(100, 100))
+	var ring: Array[int] = []
+	for windup: float in [0.0, 1.0]:
+		out.head.windup = windup
+		marks.tick(0.0)
+		ring.append(_painted(await _picture(), around, Main.Ui.Look.CREW[1][0]))
+	if ring[1] < ring[0] + 200:
+		_fail("The ring round P4 should fill as P2 winds up a leap (%d, then %d pixels)" % ring)
+	if alone:
+		knock_out.call(mate)
+	else:
+		out.head.left = 0.01
+	_ticks(10)
+	if mark.holds != Main.Ui.MatchHud.Marks.Marker.Holds.SKULL or mark.gone > 1.0:
+		_fail("P2's skull should drop once nobody can catch their head (P4 out: %s)" % alone)
+	timer = _painted(await _picture(), Rect2i(board.area()), Main.Ui.Look.WARNING)
+	if timer:
+		_fail("The score should show P2 as out once nobody can catch their head (P4 out: %s, %d pixels of the ring)" % [alone, timer])
 
 
 # In 3D, the score's middle plate does the talking. The score lies over the arena, so it keeps to a small
@@ -511,16 +627,23 @@ func _warning() -> void:
 	prize.cooldown = 0.0
 	taker.ground = null
 	taker.pos = bout.arena.face(prize.pos) + Arena.Pickup.CONTACT_OFFSET
-	_ticks(18)
+	_ticks(13)
+	var mark := marks._marks[0]
+	var over := func() -> Rect2i:
+		var spot := mark.at + Vector2(0, mark.out * (mark.half.y + marks.STONE * marks.CARRIED + 6.0))
+		return Rect2i(spot - Vector2(24, 24), Vector2(48, 48))
+	var rim := _painted(await _picture(), over.call(), Main.Ui.Look.PAPER)
+	if rim < 150:
+		_fail("The sign of a world prize on its way should hang over whoever took it (%d pixels of its rim)" % rim)
+	_ticks(5)
 	var early := board._share()
 	if bout.arena.world or not bout.coming or board._ring < 1.0 or board._said < 1.0 or board._words != "FLIP WORLD":
 		_fail("A world prize on its way should show its name and its ring before anything changes")
-	var mark := marks._marks[0]
-	var spot := mark.at + Vector2(0, mark.out * (mark.half.y + marks.STONE * marks.CARRIED + 6.0))
-	var rim := _painted(await _picture(), Rect2i(spot - Vector2(24, 24), Vector2(48, 48)), Main.Ui.Look.PAPER)
-	if rim < 150:
-		_fail("The sign of a world prize on its way should hang over whoever took it (%d pixels of its rim)" % rim)
-	_ticks(25)
+	_ticks(15)
+	rim = _painted(await _picture(), over.call(), Main.Ui.Look.PAPER)
+	if rim > 40:
+		_fail("The sign of a world prize shouldn't stay over whoever took it (%d pixels of its rim)" % rim)
+	_ticks(10)
 	if board._share() <= early:
 		_fail("The ring should fill until the world changes")
 	_ticks(35)
@@ -582,10 +705,22 @@ func _turning_rock() -> void:
 # How many pixels in this part of the screen are exactly this color.
 func _painted(image: Image, box: Rect2i, color: Color) -> int:
 	var count := 0
+	box = box.intersection(Rect2i(Vector2i.ZERO, image.get_size()))
 	for y: int in range(box.position.y, box.end.y):
 		for x: int in range(box.position.x, box.end.x):
 			count += int(image.get_pixel(x, y).to_rgba32() == color.to_rgba32())
 	return count
+
+
+# New rules keep coming, and every page of them has to fit in its panel, which ends at y 542.
+func _house_pages() -> void:
+	_fresh_game()
+	_key(KEY_O)
+	for page: int in Settings.Page.CONTROLS:
+		game.settings.page = page as Settings.Page
+		var last := Settings.row_rect(game.settings.count() - 1)
+		if last.end.y > 542:
+			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
 
 
 # The 3D title draws its own buttons, so each needs a click of its own.
