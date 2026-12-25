@@ -4,7 +4,7 @@
 // The blow and the burst are separate clips. The game plays one of each, so 4 and 6 of them make 24
 // kills, and it can send the burst to one side while the bass stays in the middle.
 import { add, blank, drive, filter, place, ring, rise, shape, tilt } from "../dsp.mjs";
-import { crack, glug, mush, slap, snaps, splat, spray, squelch, thump } from "../parts.mjs";
+import { crack, gurgle, mush, slap, snaps, splat, spray, squelch, thump } from "../parts.mjs";
 
 const BLOW = { floor: 53, drop: 153, sag: 24, hold: 0.035, tau: 0.058, push: 2.1, knock: 0.037 };
 const BLOWS = [
@@ -31,16 +31,34 @@ const BURST = {
   flaps: { gain: 0.445, seconds: 0.3, bright: 1430, dull: 713, close: 0.027, gap: 0.0196, tau: 0.1, q: 1.12 },
   bones: { gain: 0.58, at: 0.002, count: 18, spread: 0.057, low: 343, high: 1540, dry: 0.0153 },
   drops: { gain: 0.645, seconds: 0.55, rate: 142, wet: 0.17, hiss: 1.36, large: 5.6 },
-  gulp: { gain: 0.32, at: 0.036, count: 1, first: 5.7 },
+  gulp: { gain: 1.25, at: 0.03, seconds: 0.17, rate: 44, low: 380, high: 1050 },
   pull: { gain: 0.81, at: 0.095, seconds: 0.294, slip: 249, start: 1280, end: 488 },
 };
 const BURSTS = [
   {},
-  { bones: { gain: 1.1, count: 24, spread: 0.085, low: 560, high: 3400, dry: 0.0052 }, pull: { gain: 0.5, start: 900, end: 420 }, gulp: { gain: 0.18 } }, // Bones
-  { pull: { gain: 1.05, at: 0.06, seconds: 0.33, slip: 150, start: 620, end: 1500 }, mush: { gain: 0.5 }, bones: { gain: 0.4 } }, // A wet rip
-  { gulp: { gain: 0.19, at: 0.06, count: 5, first: 6.4, gap: 0.034, climb: 0.42 }, pull: { gain: 0.6, start: 1500, end: 700 }, drops: { rate: 190 } }, // Gurgling
-  { mush: { gain: 0.62, from: 3400, low: 850, high: 5400 }, flaps: { gain: 0.6, gap: 0.014 }, pull: { gain: 0.45, at: 0.12 }, drops: { gain: 0.8, rate: 230 } }, // Mostly liquid
-  { flaps: { gain: 0.62, gap: 0.026, bright: 1800, tau: 0.13 }, pull: { gain: 0.7, start: 1050, end: 360, slip: 190 }, bones: { count: 11, spread: 0.12, low: 480, high: 2600, dry: 0.006 } }, // Loose skin
+  { // Bones
+    shine: 8, mush: { gain: 0.24, thin: 0.09 }, flaps: { gain: 0.3 },
+    bones: { gain: 1.25, count: 26, spread: 0.11, low: 560, high: 3400, dry: 0.0052 },
+    pull: { gain: 0.45, start: 900, end: 420 }, gulp: { gain: 0.6 },
+  },
+  { // A wet rip
+    shine: 5, mush: { gain: 0.42 }, bones: { gain: 0.35 },
+    pull: { gain: 1.25, at: 0.05, seconds: 0.33, slip: 150, start: 620, end: 1700 }, gulp: { gain: 0.8 },
+  },
+  { // Gurgling
+    shine: 1.5, slap: { low: 220, high: 3800 }, mush: { gain: 0.26, high: 3200 },
+    gulp: { gain: 2.4, at: 0.045, seconds: 0.36, rate: 30, low: 260, high: 900, slow: 0.35 },
+    pull: { gain: 0.35, start: 1500, end: 700 }, drops: { rate: 190 },
+  },
+  { // Mostly liquid
+    shine: 6.5, mush: { gain: 0.66, seconds: 0.45, from: 3400, to: 20, low: 850, high: 5400 }, flaps: { gain: 0.5, gap: 0.014 },
+    pull: { gain: 0.3, at: 0.12 }, gulp: { gain: 0.8 }, drops: { gain: 0.6, rate: 230 },
+  },
+  { // Loose skin
+    shine: 4, flaps: { gain: 0.95, gap: 0.03, bright: 1800, tau: 0.13 }, mush: { gain: 0.26 },
+    pull: { gain: 0.6, start: 1050, end: 360, slip: 190 }, gulp: { gain: 0.7 },
+    bones: { count: 11, spread: 0.12, low: 480, high: 2600, dry: 0.006 },
+  },
 ];
 
 function burst(random, take) {
@@ -54,10 +72,10 @@ function burst(random, take) {
     place(out, splat(random, part.flaps), 0.003 + late, part.flaps.gain, side * 0.6);
   }
   place(out, snaps(random, part.bones), part.bones.at, part.bones.gain, random.between(-0.2, 0.2));
-  place(out, glug(random, part.gulp), part.gulp.at, part.gulp.gain, random.between(-0.4, 0.4));
+  place(out, gurgle(random, part.gulp), part.gulp.at, part.gulp.gain, random.between(-0.4, 0.4));
   place(out, squelch(random, part.pull), part.pull.at, part.pull.gain, random.between(-0.3, 0.3));
   spray(random, part.drops).forEach((side, i) => add(out[i], side, 0, part.drops.gain));
-  return out.map(side => drive(tilt(filter(side, "high", 130), "highshelf", 3000, 6.5), 2.15, 0.2));
+  return out.map(side => drive(tilt(filter(side, "high", 130), "highshelf", 3000, take.shine ?? 5), 2.15, 0.2));
 }
 
 /** A piece of someone hits the ground. */

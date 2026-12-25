@@ -125,14 +125,26 @@ export function spray(random, {
   return out;
 }
 
-/** Air trapped in something thick, getting out a gulp at a time. */
-export function glug(random, { count = 5, first = 7.5, gap = 0.05, climb = 0.16, slow = 1.12 } = {}) {
-  const out = blank(count * gap * 2 + 0.3);
-  for (let i = 0, at = 0, radius = first; i < count; i++) {
-    const gulp = sum(bubble(radius, climb), scale(bubble(radius * 0.53, climb * 1.4), 0.35));
-    add(out, drive(gulp, 1.6, 0.3), at, 0.9 * 0.84 ** i);
-    at += gap * slow ** i * random.between(0.7, 1.3);
-    radius *= random.between(0.78, 1.12);
+/**
+ * Air trapped under wet skin, fluttering out. A lip slaps open and shut at `rate` times a second and
+ * never at an even pace, and every puff leaves through a mouth of a different size, so it has a throat
+ * but no note.
+ */
+export function gurgle(random, { seconds = 0.2, rate = 46, low = 320, high = 1100, slow = 0.5, q = 3.2, breath = 0.1 } = {}) {
+  const out = blank(seconds + 0.06);
+  let mouth = random.octaves(low, high);
+  for (let at = 0; at < seconds;) {
+    const s = at / seconds, gap = 1 / (rate * (1 - slow * s));
+    mouth = mix(mouth, random.octaves(low, high), random.between(0.3, 1));
+    const open = Math.min(0.03, gap * random.between(0.5, 0.9)), slack = random.between(0.85, 1.12);
+    const one = new Filter(), two = new Filter(), from = mouth;
+    const puff = make(open * 2.2, t => {
+      const x = random.noise() * rise(t, 0.0009) * fall(t, open * 0.42);
+      const hz = from * (1 + (slack - 1) * t / open);
+      return one.step(x, hz, q).band * 1.5 + two.step(x, hz * 2.3, q).band * 0.8 + x * breath;
+    });
+    add(out, puff, at, random.between(0.45, 1) * (1 - s) ** 0.8);
+    at += gap * random.between(0.45, 1.6);
   }
   return out;
 }

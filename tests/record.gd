@@ -4,7 +4,7 @@ extends SceneTree
 #   python tools\quiet.py --audio-driver Dummy --write-movie C:\out\take.avi --path . --script <full path to this file> -- FLAGS
 # A match:      --seed=108 --seconds=20 --mode=last|slayer|desk|run|pay --seats=4 --rules=light:2,ammo:1 --title=2
 # Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
-# A cue has either an event's kind (with actor, target and value) or a menu sound's key.
+# Add --view=3d for the 3D look. A cue has either an event's kind (with actor, target and value) or a menu sound's key.
 #
 # Unlike tests\drive.gd, this lets Main run its own clock and leaves the sound on.
 
@@ -14,7 +14,7 @@ const Sound = preload("res://game/sound.gd")
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 
 var game: Main
-var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":""}
+var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":"", "view":""}
 
 
 # Only events from this script reach the game, so nobody's keyboard or pad can join a recording.
@@ -70,6 +70,7 @@ func _run() -> void:
 		bench.cues = plan.cues
 		bench.ticks = int(plan.ticks)
 		root.add_child(bench)
+		_deal_alike(bench.sound)
 		if not plan.get("music", false) and &"_until" in bench.sound:
 			bench.sound.set(&"_until", INF)
 		return
@@ -83,6 +84,7 @@ func _run() -> void:
 	root.add_child(game)
 	root.add_child(Gate.new())
 	game.next_seed = flags.seed.to_int()
+	_deal_alike(game.get(&"_sound"))
 	await create_timer(maxf(0.05, flags.title.to_float())).timeout
 	_tap(KEY_ENTER)
 	for i: int in MODES.find(flags.mode):
@@ -103,6 +105,12 @@ func _run() -> void:
 	game.queue_free()
 	await process_frame
 	quit()
+
+
+# Two recordings of one match should differ only where the sounds do, so both draw the same takes in the same order.
+func _deal_alike(sound: Sound) -> void:
+	if sound:
+		(sound.get(&"_rng") as RandomNumberGenerator).seed = 7
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
