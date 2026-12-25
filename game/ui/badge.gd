@@ -12,15 +12,20 @@ const CUTS := [
 	[Vector2(-0.74, -0.94), Vector2(1.12, -0.94), Vector2(0.74, 0.94), Vector2(-1.12, 0.94)],
 	[Vector2(-0.42, -1.02), Vector2(0.42, -1.02), Vector2(1.02, -0.42), Vector2(1.02, 0.42),
 		Vector2(0.42, 1.02), Vector2(-0.42, 1.02), Vector2(-1.02, 0.42), Vector2(-1.02, -0.42)],
-	[Vector2(-0.60, -0.98), Vector2(0.60, -0.98), Vector2(1.26, 0), Vector2(0.60, 0.98), Vector2(-0.60, 0.98), Vector2(-1.26, 0)],
+	[Vector2(-0.64, -0.96), Vector2(0.64, -0.96), Vector2(1.18, 0.94), Vector2(-1.18, 0.94)],
 	[Vector2(-1.02, -0.94), Vector2(1.02, -0.94), Vector2(1.02, 0.20), Vector2(0, 1.16), Vector2(-1.02, 0.20)],
 ]
+# How far down each outline is widest, as a share of half its height. Whatever lies on it goes there.
+const MIDDLE := [0.0, 0.0, 0.08, -0.10]
+# How much room each outline needs on either side of its middle, as a share of half its height, and
+# its sliver half of that. The slab needs less than it reaches, because its neighbors lean the same way.
+const ROOM := [0.93, 1.02, 1.12, 1.02]
 # The same four outlines, slim enough to stand nine in a row.
 const SHARDS := [
 	[Vector2(-0.22, -1.0), Vector2(0.66, -1.0), Vector2(0.22, 1.0), Vector2(-0.66, 1.0)],
 	[Vector2(-0.20, -1.0), Vector2(0.20, -1.0), Vector2(0.46, -0.6), Vector2(0.46, 0.6),
 		Vector2(0.20, 1.0), Vector2(-0.20, 1.0), Vector2(-0.46, 0.6), Vector2(-0.46, -0.6)],
-	[Vector2(0, -1.1), Vector2(0.48, -0.5), Vector2(0.48, 0.5), Vector2(0, 1.1), Vector2(-0.48, 0.5), Vector2(-0.48, -0.5)],
+	[Vector2(-0.26, -1.0), Vector2(0.26, -1.0), Vector2(0.56, 1.0), Vector2(-0.56, 1.0)],
 	[Vector2(-0.48, -0.95), Vector2(0.48, -0.95), Vector2(0.48, 0.3), Vector2(0, 1.15), Vector2(-0.48, 0.3)],
 ]
 
@@ -46,10 +51,8 @@ static func put(sheet: Pen.Sheet, id: int, at: Vector2, size: float, seen := 1.0
 	var ink := Color(Look.INK, seen)
 	sheet.fill(stone, [ink], size * 0.18)
 	sheet.gem(stone, Color(tones[0], seen), Color(tones[1], seen))
-	# The fourth stone is widest near its top.
-	var middle := at.y - (size * 0.10 if id == 3 else 0.0)
 	var tall := size * 1.12
-	sheet.type(str(id + 1), Vector2(at.x, middle - tall * 0.5), tall, ink, Type.MID)
+	sheet.type(str(id + 1), Vector2(at.x, at.y + size * MIDDLE[id] - tall * 0.5), tall, ink, Type.MID)
 
 
 # The mark of a player who is out. "back" fills it up again from 0 to 1 as they return.

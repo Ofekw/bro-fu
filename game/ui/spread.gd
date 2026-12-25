@@ -16,12 +16,9 @@ const EDGE := 2.0
 
 
 class Row extends RefCounted:
+	# Its middle, and half its size.
 	var at := Vector2.ZERO
-	# Half its size, without anything that hangs on it.
 	var half := Vector2.ZERO
-	# How far it reaches up and down from "at" with everything on it.
-	var above := 0.0
-	var below := 0.0
 
 
 # Nearest the ground first.
@@ -64,7 +61,7 @@ func settle(rows: Array[Row], rise: float, screen: Vector2) -> void:
 	# A stack that runs off the screen comes back from the edge.
 	for i: int in range(many - 1, -1, -1):
 		var row := _order[i]
-		row.at.y = maxf(row.at.y, row.above + EDGE) if rise < 0.0 else minf(row.at.y, screen.y - row.below - EDGE)
+		row.at.y = maxf(row.at.y, row.half.y + EDGE) if rise < 0.0 else minf(row.at.y, screen.y - row.half.y - EDGE)
 		for j: int in range(i + 1, many):
 			row.at.y -= rise * maxf(0.0, _short(row, _order[j], rise)) * share.call(i, j)
 
@@ -92,8 +89,7 @@ static func _crossed(a: Row, b: Row) -> float:
 
 # How much farther the higher row has to climb to clear the lower one.
 static func _short(low: Row, high: Row, rise: float) -> float:
-	var need := low.above + high.below if rise < 0.0 else low.below + high.above
-	return need + GAP - (high.at.y - low.at.y) * rise
+	return low.half.y + high.half.y + GAP - (high.at.y - low.at.y) * rise
 
 
 static func _slide(a: Row, b: Row) -> float:
