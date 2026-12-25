@@ -22,6 +22,13 @@ const PATIENCE := 1.2
 const PUNCH_RANGE := 150.0
 const THROW_RANGE := 230.0
 const BRAWL_RANGE := 260.0
+# Dive at nobody faster than this, once it would come down this close to the middle of them. To get there, steer over
+# anyone below who's this far to the side.
+const DIVE_PACE := 150.0
+const DIVE_ERROR := 12.0
+const DIVE_RANGE := 90.0
+# How long it takes to notice that someone's diving at us.
+const NOTICE := 0.2
 # Go for the hanging piñata in passing inside this range, or take a shot at it inside the next.
 const SWAT_RANGE := 140.0
 const PLINK_RANGE := 300.0
@@ -71,6 +78,8 @@ var _fist_age := 1.0
 var _swing_at := 0.0
 # Whether to jump up and dash through the piñata as soon as it's in reach.
 var _smash := false
+# Whether to dive at the next good moment.
+var _keen := false
 
 
 func _init(key: int, id: int) -> void:
@@ -143,6 +152,12 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_backstep = 0.0
 	if _smash:
 		_swat(game, body, seat)
+	# A good moment for a dive is gone before the next decision.
+	if _keen and not _backstep and game.rules.boots and _overhead(game, body):
+		_jump_time = 0.0
+		seat.button(Controls.JUMP, false)
+		seat.button(Controls.DROP, true)
+		return
 	if _reaction > 0:
 		if _shove_left > 0:
 			_barge(body, seat)
@@ -157,11 +172,6 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_square_up(game, body, seat, rival)
 	if game.pinata and game.pinata.hanging() and not game.carrying(body) and not _backstep and not _countering:
 		_eye_up(game, body, seat, rival)
-	if game.rules.boots and _overhead(game, body):
-		_jump_time = 0.0
-		seat.button(Controls.JUMP, false)
-		seat.button(Controls.DROP, true)
-		return
 	if game.mode == Series.Mode.PAY:
 		_chase_pay(game, body, seat, rival)
 		return
@@ -206,6 +216,14 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel.x = -signf(delta.x) * 106 if absf(delta.x) < 88 or body.ammo == 0 else 0.0
 	else:
 		travel = _trek(stage, body, rival.pos, body.ammo > RESERVE)
+	var idle := not (_backstep or _countering or seeking or fleeing or _shove_left > 0)
+	if game.rules.boots and idle and not body.ground and not _danger(game, body):
+		var side := _prey(game, body)
+		if side:
+			_leg = Vector2.INF
+			seat.button(Controls.LEFT, side < -4)
+			seat.button(Controls.RIGHT, side > 4)
+			return
 	_steer(game, body, seat, travel, seeking, fleeing)
 
 
@@ -275,6 +293,7 @@ func _think() -> void:
 	_sink = false
 	_led = false
 	_smash = false
+	_keen = _rng.randf() < 0.6
 
 
 # Once a flight is over, decide where to go next without waiting.
@@ -624,22 +643,57 @@ func _holds_fist(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	return _fist_age < Fighter.WINDUP_TIME or gap.length() > _swing_at or rival.dash > 0 or not _sees(game.arena, body, rival)
 
 
-# Whether a dive from here would come down on someone's head, and we feel like it.
+# Whether a dive from here would come down on someone's head.
 func _overhead(game: Series, body: Fighter) -> bool:
 	if body.ground or body.busy or body.dash > 0:
 		return false
+	for rival: Fighter in game.fighters:
+		if rival.side == body.side or not rival.hp or rival.entry > 0 or rival.dash > 0 or absf(rival.velocity.x) > DIVE_PACE:
+			continue
+		var gap := game.arena.delta(body.pos, rival.center())
+		var drop := gap.y * body.down
+		if drop < 40 or drop > BRAWL_RANGE or absf(gap.x) > DIVE_RANGE + DIVE_ERROR:
+			continue
+		if _misses(game.arena, body, rival) < DIVE_ERROR and _sees(game.arena, body, rival):
+			return true
+	return false
+
+
+# How far to the side of a rival a dive from here would come down, if they carry on as they are.
+func _misses(stage: Arena, body: Fighter, rival: Fighter) -> float:
+	var step := 1.0 / 60
+	var gap := stage.delta(body.pos, rival.center())
+	var deep := gap.y * body.down
+	var deepest := deep + rival.room_below(BRAWL_RANGE)
+	var speed := rival.velocity.y * body.down
+	var fall := 0.0
+	for tick: int in range(1, 36):
+		if not rival.ground:
+			speed = minf(speed + Fighter.GRAVITY * stage.gravity * step, 900)
+			deep = minf(deep + speed * step, deepest)
+		if tick * step > Fighter.CURL_TIME:
+			fall += Fighter.DIVE_SPEED * step
+		if fall >= deep - Fighter.BOOTS.y:
+			var ahead := stage.ground.reach_x(rival.box(), rival.velocity.x * tick * step)
+			# The curl brakes us to a stop.
+			var drift := body.velocity.x * absf(body.velocity.x) / (2 * Fighter.CURL_BRAKE)
+			return absf(gap.x + ahead - drift)
+	return INF
+
+
+# How far to the side the nearest head below us is, or zero if there's none to steer over.
+func _prey(game: Series, body: Fighter) -> float:
+	var best := 0.0
 	for rival: Fighter in game.fighters:
 		if rival.side == body.side or not rival.hp or rival.entry > 0:
 			continue
 		var gap := game.arena.delta(body.pos, rival.center())
 		var drop := gap.y * body.down
-		if drop < 40 or drop > BRAWL_RANGE:
+		if drop < 20 or drop > BRAWL_RANGE or absf(gap.x) > DIVE_RANGE or best and absf(gap.x) > absf(best):
 			continue
-		# Both of us keep moving until it lands, but the curl soon stops us.
-		var fall := Fighter.CURL_TIME + drop / Fighter.DIVE_SPEED
-		if absf(gap.x + rival.velocity.x * fall - body.velocity.x * 0.05) < 18 and _sees(game.arena, body, rival):
-			return _rng.randf() < 0.6
-	return false
+		if _sees(game.arena, body, rival):
+			best = gap.x
+	return best
 
 
 # Every hit on the piñata pays for itself: shoot at it when there's nobody better to aim for, and dash
@@ -921,6 +975,6 @@ func _danger(game: Series, body: Fighter, opening := false) -> bool:
 		if (rival.lunge > 0 or rival.windup >= 1) and gap.length() < 110:
 			return true
 		var drop := gap.y * body.down
-		if rival.diving and absf(gap.x) < 24 and drop > 0 and drop < BRAWL_RANGE:
+		if rival.diving and rival.hang <= Fighter.CURL_TIME - NOTICE and absf(gap.x) < 24 and drop > 0 and drop < BRAWL_RANGE:
 			return true
 	return false

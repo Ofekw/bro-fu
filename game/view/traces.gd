@@ -33,7 +33,7 @@ const STEP := 40.0
 const NEAR := 28.0
 # Half the size of the ring where a dive will end, how many times bigger the one that closes in on it is with a
 # second to go, and how many bars go round.
-const RING := Vector2(26, 8)
+const RING := Vector2(29, 8)
 const CLOSING := 3.5
 const ROUND := 20
 

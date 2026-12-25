@@ -39,12 +39,12 @@ const FIST_REACH := 30.0
 const FIST_WIDTH := 15.0
 const FIST_HOLE := 22.0
 # Down in the air: curl up, then drop boots first. BOOTS is how close the feet come to the middle of whoever they hit.
-const CURL_TIME := 0.2
+const CURL_TIME := 0.28
 const CURL_BRAKE := 3300.0
 const DIVE_SPEED := 1050.0
 const DIVE_TIME := 0.8
 const DIVE_ROOM := 32.0
-const BOOTS := Vector2(15, 20)
+const BOOTS := Vector2(18, 20)
 const PERCH_TIME := 0.08
 const SPRING := 0.9
 const KNEE_TIME := 0.25
@@ -456,11 +456,11 @@ func find_landing() -> Vector2:
 	var brake := minf(hang, absf(velocity.x) / CURL_BRAKE)
 	var drift := (velocity.x - 0.5 * signf(velocity.x) * CURL_BRAKE * brake) * brake
 	drift = stage.ground.reach_x(box(), drift)
-	return pos + Vector2(drift, _room_below(stage.height, drift) * down)
+	return pos + Vector2(drift, room_below(stage.height, drift) * down)
 
 
 # How far they'd fall from here, or from this far to the side, before landing on something, up to a limit.
-func _room_below(limit: float, across := 0.0) -> float:
+func room_below(limit: float, across := 0.0) -> float:
 	var room := absf(stage.ground.reach_y(box(Vector2(across, 0)), limit * down))
 	for p: Arena.Platform in stage.platforms:
 		if p.solid and overlaps_x(p, across):
@@ -579,7 +579,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.y = 190.0 * down
 				_ledge_grace = 0.0
 				_queued_roof_jump = false
-	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy and _room_below(DIVE_ROOM) >= DIVE_ROOM:
+	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy and room_below(DIVE_ROOM) >= DIVE_ROOM:
 		_start_dive()
 		motion = Move.DIVE
 	wall = rail_normal(arena) if not ground else 0.0

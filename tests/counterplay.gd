@@ -45,8 +45,9 @@ func _initialize() -> void:
 		return
 	var punches := _bare_kos(&"punch", Vector2(-120, 0))
 	var stomps := _bare_kos(&"stomp", Vector2(0, -150))
-	if punches < 15 or stomps < 15:
-		push_error("CPUs with empty guns should fight on: %d/20 punched and %d/20 stomped an idle rival" % [punches, stomps])
+	var hunts := _bare_kos(&"stomp", Vector2(70, -190))
+	if punches < 15 or stomps < 15 or hunts < 8:
+		push_error("CPUs with empty guns should fight on: %d/20 punched an idle rival, and %d/20 and %d/20 stomped one from right above and from the side" % [punches, stomps, hunts])
 		quit(1)
 		return
 	var hopped := _heads_home(0)
@@ -143,7 +144,7 @@ func _pursue_below_door() -> bool:
 		controls.end_tick()
 		if runner.transfers:
 			return false
-		if runner.volley:
+		if runner.volley or not game.fighters[0].hp:
 			return runner.pos.y > door.y
 	return false
 
