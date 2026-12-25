@@ -37,8 +37,8 @@ const MIX := {
 	&"turned": [&"world", -4.0, 0.0],
 	&"end": [&"world", -9.0, 0.0],
 	&"ammo": [&"ammo", -11.0, 0.0],
-	&"ammo_shell": [&"ammo", -6.5, 0.0],
-	&"ammo_full": [&"ammo", -7.0, 0.0],
+	&"ammo_shell": [&"ammo", -5.0, 0.0],
+	&"ammo_full": [&"ammo", -5.5, 0.0],
 	# A gun, named after Powers.Family, and what's laid over it, named after Powers.Effect.
 	&"shot": [&"shot", -10.0, 0.012],
 	&"shot_temp": [&"shot", -8.5, 0.012],
@@ -144,7 +144,9 @@ const REWIND := 0.5
 const TURN_BACK := 0.94
 # The gong swells for this long before a world prize. For a suit it's a fifth higher, and quicker.
 const SWELL := 1.2
-const SHELL_GAP := 0.075
+# Shells go in this quickly, and the pump is on its way back before the last one has stopped ringing.
+const SHELL_GAP := 0.055
+const PUMP_EARLY := 0.015
 # A shot out of the piñata goes in once the sweets have stopped rattling.
 const SWEET_WAIT := 0.16
 # Someone waiting on the spot takes the prize sooner than this, and then only the prize sounds.
@@ -664,7 +666,7 @@ func _reload(body: Fighter, at: Vector2, shots: int) -> void:
 	for i: int in shots:
 		_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (body.ammo - shots + i), i * SHELL_GAP)
 	if body.ammo >= body.capacity:
-		_soon(&"ammo_full", at, 0.0, 1.0, shots * SHELL_GAP)
+		_soon(&"ammo_full", at, 0.0, 1.0, shots * SHELL_GAP - PUMP_EARLY)
 
 
 # Everyone has to hear what's coming, so everything else makes room for it.

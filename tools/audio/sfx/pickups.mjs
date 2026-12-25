@@ -160,7 +160,7 @@ function shell(random, i) {
 
 /** The magazine is full: a shotgun's pump goes back, and home. */
 function pump(random) {
-  const back = 0.1, home = 0.24, out = pair(0.6);
+  const back = 0.05, home = 0.145, slide = 0.08, out = pair(0.5);
   // Loose metal parts: one blow is several, a few milliseconds apart.
   const clack = (low, high, tau, hits, gain) => {
     const sound = blank(0.2), metal = lump(random, { low, high, count: 34, tau, slope: 0.42 });
@@ -176,12 +176,12 @@ function pump(random) {
     return sum(filter(dirt, "band", hz, 0.8), scale(filter(dirt, "band", t => hz(t) * 2.6, 1.1), 0.7));
   };
   place(out, clack(900, 8000, 0.004, 2, 0.4), 0, 1, -0.1);
-  place(out, drag(back, 1300, 2300), 0.008, 0.8, -0.15);
+  place(out, drag(back, 1300, 2300), 0.004, 0.8, -0.15);
   place(out, clack(620, 8500, 0.009, 4, 1), back, 1, -0.2);
-  place(out, drag(0.08, 2200, 1200), home - 0.08, 0.75, 0.1);
+  place(out, drag(slide, 2200, 1200), home - slide, 0.75, 0.1);
   place(out, clack(420, 8500, 0.013, 4, 1.25), home, 1, 0.15);
   place(out, thump(0.08, { floor: 150, drop: 90, sag: 20, hold: 0.002, tau: 0.012, push: 1.3 }), home, 0.6);
-  return outdoors(out, random, { gain: 0.1, near: 0.03, slaps: 3, bright: 3600, seconds: 0.3 });
+  return outdoors(out.map(side => drive(side, 2.2)), random, { gain: 0.08, near: 0.03, slaps: 3, bright: 3600, seconds: 0.2 });
 }
 
 // --- The gong the prizes wait in ---
