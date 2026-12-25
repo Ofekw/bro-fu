@@ -602,7 +602,7 @@ func _mouse_setup() -> void:
 		_fail("Mouse controls must select a mode, join, add a CPU and open the editor")
 		return
 	_click(Vector2(513, 198))
-	_click(Vector2(729, 147)) # World
+	_click(Settings.tab_rect(Settings.Page.WORLDS).get_center())
 	_click(Vector2(724, 198)) # Pool off
 	_click(Vector2(510, 634)) # Arm reset, do not reset
 	_click(Vector2(1000, 634))
@@ -694,7 +694,8 @@ func _mode_recall() -> void:
 	_fresh_game(path)
 	_key(KEY_O)
 	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
-	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Roofs
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Sound
+	_pad(5, JOY_BUTTON_LEFT_SHOULDER) # Terrain
 	_key(KEY_UP)
 	_key(KEY_LEFT)
 	_pad(5, JOY_BUTTON_START)
@@ -1737,6 +1738,7 @@ func _fixed_view() -> void:
 	_fresh_game(path)
 	_key(KEY_O)
 	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Sound
 	_pad(7, JOY_BUTTON_LEFT_SHOULDER) # Terrain
 	_key(KEY_UP)
 	_key(KEY_UP) # Past Still Scenery, to the camera

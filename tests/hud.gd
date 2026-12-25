@@ -43,6 +43,7 @@ func _run() -> void:
 	await _wall_trade()
 	await _seam_contact()
 	_house_pages()
+	_volumes()
 	_title_buttons()
 	await _block_pages()
 	await _markers()
@@ -803,6 +804,44 @@ func _house_pages() -> void:
 			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
 
 
+# How loud things are can change while a match is paused. The rules of play can't.
+func _volumes() -> void:
+	var path := "user://test-volumes-%d.cfg" % OS.get_process_id()
+	_fresh_game(path)
+	_key(KEY_F)
+	_play()
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_O)
+	_key(KEY_TAB)
+	var screen := game.settings
+	if not screen or screen.page != Settings.Page.SOUND:
+		_fail("The sound must be within reach while a match is paused")
+		return
+	_key(KEY_D) # As loud as it goes already
+	for i: int in 3:
+		_key(KEY_A)
+	_key(KEY_S)
+	for i: int in 12: # Two more than it takes
+		_key(KEY_A)
+	if screen.value(0) != "7" or screen.value(1) != "OFF":
+		_fail("Three steps down from the top is 7 and twelve is off, not %s and %s" % [screen.value(0), screen.value(1)])
+	_key(KEY_ENTER)
+	var kept := Rules.new()
+	if kept.read_from(path) != OK or kept.music_volume != 7 or kept.effects_volume != 0:
+		_fail("Volumes saved from pause must be there next time")
+	kept.music_volume = 10
+	kept.effects_volume = 10
+	for key: StringName in Rules.OPTIONS:
+		if kept.get(key) != Rules.new().get(key):
+			_fail("Saving the volume from pause changed %s" % key)
+	if game.rules.music_volume != 7 or not game.series or not game.paused:
+		_fail("Saving the volume must take effect and return to the same break")
+	for file: String in [path, _controls_file(path)]:
+		DirAccess.remove_absolute(file)
+
+
 # The 3D title draws its own buttons, so each needs a click of its own.
 func _title_buttons() -> void:
 	for key: Key in [KEY_ENTER, KEY_SPACE, KEY_O, KEY_H]:
@@ -840,9 +879,10 @@ func _block_pages() -> void:
 		_fail("NEXT must lead from the modes to the fighters")
 	_key(KEY_ENTER)
 	table = Choose.buttons(Controls.Page.MODIFIERS)
-	var sign := Row.box(2, Rules.WORLD_NAMES.size() - 1, Row.WORLDS)
-	var plate := Rect2i(int(sign.get_center().x) - 40, 340, 80, 80)
-	for click: Array in [[sign, false], [table[KEY_SPACE], true]]:
+	var worlds := Rules.WORLD_NAMES.size() - 1
+	var flip := Row.box(2, worlds, Row.WORLDS)
+	var plate := Rect2i(int(flip.get_center().x) - 40, 340, 80, 80)
+	for click: Array in [[flip, false], [table[KEY_SPACE], true]]:
 		_click(click[0].get_center())
 		_ticks(60)
 		if (game.rules.worlds & 1 << 2 != 0) != click[1]:
@@ -855,6 +895,11 @@ func _block_pages() -> void:
 				white += int(color.v > 0.9 and color.s < 0.15)
 		if (white > 1500) != click[1]:
 			_fail("The sign must be %s: %d white pixels" % ["lit" if click[1] else "dark", white])
+	for i: int in worlds:
+		_click(Row.box(i, worlds, Row.WORLDS).get_center())
+		_ticks(1)
+		if _painted(await _picture(), Rect2i(340, 28, 600, 40), Choose.Look.PAPER) < 800:
+			_fail("The top of the page must say what modifier %d does" % (i + 1))
 	_click(table[KEY_ENTER].get_center())
 	if not game.series:
 		_fail("FIGHT! must start the match")

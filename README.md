@@ -28,7 +28,7 @@ Move the gold selector with **A/D** or **D-pad Left/Right**. **C / pad RB** adds
 
 **Modifiers:** Browse with **A/D** or **D-pad Left/Right**. Press **Space / pad A** or click a card to toggle that world pickup. On means the gong can offer it, not that it starts active. Mode and pickup choices save automatically.
 
-**Enter / Start** begins the match from Modifiers, skips a settled map result, or rematches with the same seats on fresh maps. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** toggles sound.
+**Enter / Start** begins the match from Modifiers, skips a settled map result, or rematches with the same seats on fresh maps. Extra starts during the countdown are ignored. **Esc / Back** pauses even during the countdown; **Enter / Start** resumes. **F11** toggles fullscreen; **M** mutes everything, and [Sound](#house-rules) sets how loud the music and the effects are.
 
 Open the **Controls** guide with **H / D-pad Down** from any setup screen or **H / pad Y** while paused. It shows the last seated player to press a button, or the selected card if nobody has. **Esc / pad B** closes the guide without giving up your seat or resuming play.
 
@@ -49,7 +49,7 @@ Wait for the **Yield** and **Lobby** prompts. Press **G / pad B** to hand your f
 
 Open **Settings** with **O / pad LB** from the title or any setup screen. If you haven't joined, opening Settings takes an empty seat when one is available. **Cancel** gives it back; **Save** keeps it. Switch tabs with **Tab / RB** or **Q / LB**. Use arrows, WASD or D-pad to select a row and change its value, or click the tabs and value arrows. The card on the right shows the current mode's timer and returns. Press **R / X twice** to reset the draft without changing modes. **Esc / B** discards edits; **Enter / A** saves them locally.
 
-The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel. Controls are kept apart in `controls.cfg` beside it, and saving from pause writes only that file. A damaged controls entry is dropped on its own, an action left with nothing bound takes its defaults, and the game says so; an unreadable controls file loads the defaults without touching the house rules.
+The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel. Controls are kept apart in `controls.cfg` beside it. While a match is paused only **Sound** and **Controls** open, so nothing you save there can change the rules of the match. A damaged controls entry is dropped on its own, an action left with nothing bound takes its defaults, and the game says so; an unreadable controls file loads the defaults without touching the house rules.
 
 **Match** sets starting ammo (1-9 cells, also your cap), starting suit, Warm Up, starting shield, Glide or Classic dash, wall grip, three extra moves, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. By default that's a new random suit each map and no shield, and everyone's gun goes off once in the countdown to show what it does. **Warm Up**, on by default, opens every match with guns that fire one big shot per press: until a side is halfway to winning in Last Man Standing, and for the first half of the maps in every other mode. After that, anything can turn up.
 
@@ -68,6 +68,8 @@ The row of fighters under a violet gong means the prize changes the world for ev
 **Terrain** starts with **Arena Size**. **Wide** (default) is 1,136 x 640 world pixels, with room for four. **Compact** is 768 x 432 and draws fighters half as big again. Both keep the whole map on screen. **Dynamic Camera**, on by default, slides the picture sideways after the fight, even past the edge where the map wraps round. Turn it off and the picture never moves. **Time of Day** keeps most maps in daylight, or pins them all to day or night.
 
 The page also turns each kind of moving part and hazard on or off: lifts, glass bridges, launch pads, doors and spikes. The map seed picks up to two of the kinds left on for a Wide map and one for Compact, wherever they fit. Turning one off never moves the rock. Glass sheds shards from both ends. The full white edge holds until the gold strip runs out, then the pane drops away and later returns. The down arrow on a purple door means **Drop**, even upside down. It sends you to the other door; move clear before reusing. Only fighters transfer, not shots in free flight. **Still Scenery** freezes the background without stopping the lift.
+
+**Sound** sets how loud **Music** and **Effects** are, each from off to 10. You hear the change as you make it.
 
 **Launch pads:** Tap **Jump** on the yellow chevrons and keep your hands off the stick. The pad throws you the way they lean, onto level ground across the map, in any gravity. Steer whenever you like to take over, and you still have your air jump.
 

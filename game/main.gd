@@ -428,9 +428,10 @@ func _unbound_note(next: Array[Bindings]) -> String:
 
 func _apply_settings() -> bool:
 	# Both files are written before anything changes in play, so a failed save leaves
-	# the game as it was and Cancel really cancels. Mid-series the house rules stay
-	# untouched and only the controls file is written.
-	var save_rules := not settings.locked and not settings_path.is_empty()
+	# the game as it was and Cancel really cancels. Mid-series the draft can differ from the
+	# house rules only in how loud things are, and its file is left alone if nothing does.
+	var louder := settings.draft.music_volume != rules.music_volume or settings.draft.effects_volume != rules.effects_volume
+	var save_rules := not settings_path.is_empty() and (not settings.locked or louder)
 	if not controls_path.is_empty():
 		var error := Controls.save_layouts(controls_path, settings.layouts)
 		if error != OK:
@@ -447,7 +448,7 @@ func _apply_settings() -> bool:
 		_preset_rejected = false
 	if not controls_path.is_empty():
 		_controls_rejected = false
-	if not settings.locked:
+	if not settings.locked or louder:
 		rules = settings.draft
 	controls.rebind(settings.layouts)
 	return true

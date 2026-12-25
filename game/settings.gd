@@ -6,8 +6,10 @@ const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 
 enum Action { NONE, EDIT, APPLY, CANCEL }
-enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS, CONTROLS }
-const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "TERRAIN", "CONTROLS"]
+enum Page { MATCH, SUPPLY, FORMS, WORLDS, ROOFS, SOUND, CONTROLS }
+const TABS := ["MATCH", "PICKUPS", "SUITS", "WORLD", "TERRAIN", "SOUND", "CONTROLS"]
+# The pages that stay open while a match is paused. The others would change its rules.
+const LIVE := [Page.SOUND, Page.CONTROLS]
 # Binding cells: three keyboard and mouse slots, then two gamepad slots.
 const CELL_X := [366, 518, 670, 830, 982]
 const CELL_W := 148
@@ -21,6 +23,7 @@ const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"flow", &"climb", &"fists", &"boots", &"hop_home", &"respawn", &"seconds"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"light", &"dynamic_camera", &"still"],
+	Page.SOUND: [&"music_volume", &"effects_volume"],
 }
 const LABELS := {
 	&"ammo": ["STARTING AMMO", "One lit cell per volley. These are shots, not health."],
@@ -51,6 +54,8 @@ const LABELS := {
 	&"spikes": ["TIMED SPIKES", "Gold warns of rising spikes. Jump or dash past while they are up."],
 	&"still": ["STILL SCENERY", "Freeze everything behind the fight. Ledges you can ride keep moving."],
 	&"light": ["TIME OF DAY", "Mix keeps most maps in daylight. Or pin every map to day or night."],
+	&"music_volume": ["MUSIC", "How loud the songs play."],
+	&"effects_volume": ["EFFECTS", "How loud shots, hits and menus sound."],
 }
 const SUIT_HINTS := [
 	"Pick which suits can appear at the special. Starting suits are separate.",
@@ -87,7 +92,7 @@ var listening := false
 var clicked := false
 var column := 0
 var message := ""
-# Opened from pause: only the opener's controls, since house rules stay fixed mid-series.
+# Opened from pause: only the sound and the opener's controls, since house rules stay fixed mid-series.
 var locked := false
 # The device that opened the editor. When locked it owns it: nobody else may steer
 # it or fill its slots.
@@ -114,7 +119,7 @@ static func seat_rect() -> Rect2:
 
 
 static func tab_rect(i: int) -> Rect2:
-	return Rect2(150 + i * 166, 128, 162, 36)
+	return Rect2(150 + i * 142, 128, 138, 36)
 
 
 static func row_rect(i: int) -> Rect2:
@@ -202,7 +207,7 @@ func value(row: int) -> String:
 		&"first": return ["MIX", "SUIT", "WORLD"][v]
 		&"light": return ["MIX", "DAY", "NIGHT"][v]
 		&"respawn" when not v and draft.mode >= Rules.Mode.DESK: return "2 SEC AUTO"
-		&"ammo", &"cache_amount": return str(v)
+		&"ammo", &"cache_amount", &"music_volume", &"effects_volume" when v: return str(v)
 	if v is bool:
 		return "ON" if v else "OFF"
 	return "%d SEC" % v if v else "OFF"
@@ -264,6 +269,10 @@ func feed(event: InputEvent) -> Action:
 		KEY_R:
 			if reset_armed and page == Page.CONTROLS:
 				bindings.reset()
+			elif reset_armed and locked:
+				var fresh := Rules.new()
+				for row: StringName in ROWS[Page.SOUND]:
+					draft.set(row, fresh.get(row))
 			elif reset_armed:
 				var selected := draft.mode
 				draft = Rules.new()
@@ -289,7 +298,11 @@ func _navigate(key: Key) -> bool:
 	# Tabs and rows move the same way in view and edit mode.
 	match key:
 		KEY_TAB, KEY_E, KEY_Q:
-			_turn_to(posmod(page + (-1 if key == KEY_Q else 1), TABS.size()) as Page)
+			var step := -1 if key == KEY_Q else 1
+			var next := posmod(page + step, TABS.size())
+			while locked and next not in LIVE:
+				next = posmod(next + step, TABS.size())
+			_turn_to(next as Page)
 		KEY_DOWN, KEY_S, KEY_UP, KEY_W:
 			index = posmod(index + (1 if key in [KEY_DOWN, KEY_S] else -1), count())
 		_:
@@ -306,7 +319,7 @@ func _pick_seat(step: int) -> void:
 
 
 func _turn_to(next: Page) -> void:
-	if locked:
+	if locked and next not in LIVE:
 		return
 	page = next
 	index = 0
@@ -455,5 +468,6 @@ func _adjust(direction: int) -> void:
 		return
 	var key: StringName = ROWS[page][index]
 	var choices: Array = Rules.OPTIONS[key]
-	var current := choices.find(draft.get(key))
-	draft.set(key, choices[posmod(current + direction, choices.size())])
+	var next := choices.find(draft.get(key)) + direction
+	# Every choice comes round again but the volume: silent must not turn into loud at one press.
+	draft.set(key, choices[clampi(next, 0, choices.size() - 1) if page == Page.SOUND else posmod(next, choices.size())])

@@ -289,12 +289,12 @@ func _house_rules() -> void:
 	_machine(40)
 	box(124, 60, 1032, 60, SOCKET)
 	text("PAUSED" if settings.locked else "HOUSE RULES", 150, 73, 5, PAPER)
-	text("CURRENT MODE", 660, 72, 2, MUTED, MID)
+	text("RULES LOCKED" if settings.locked else "CURRENT MODE", 660, 72, 2, MUTED, MID)
 	text(Series.MODE_NAMES[draft.mode], 660, 95, 2, GOLD, MID)
-	text("RULES LOCKED MID-MATCH" if settings.locked else "%s/LB  <    >  TAB/RB" % _k(KEY_Q), 1128, 84, 2, MUTED, RIGHT)
+	text("%s/LB  <    >  TAB/RB" % _k(KEY_Q), 1128, 84, 2, MUTED, RIGHT)
 	for i: int in Settings.TABS.size():
 		var tab := Settings.tab_rect(i)
-		if settings.locked and i != settings.page:
+		if settings.locked and i not in Settings.LIVE:
 			box(tab.position.x, tab.position.y, tab.size.x, tab.size.y - 4, SOCKET)
 			text(Settings.TABS[i], tab.get_center().x, tab.position.y + 11, 2, STEEL, MID)
 		else:
