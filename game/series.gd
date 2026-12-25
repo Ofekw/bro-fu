@@ -359,10 +359,8 @@ func _uproot() -> void:
 			body.head.center_on(middle)
 			# Room for all of them, because this is where they might come back.
 			room = body.head.box().grow_side(SIDE_TOP, (Fighter.HALF_HEIGHT - Head.HALF.y) * 2)
-		var edits := arena.ground.edits
 		turn.hung.append(middle)
 		turn.aside.append(arena.let_out(room) if body.hp > 0 or body.head else Vector2.ZERO)
-		turn.bored.append(arena.ground.edits != edits)
 	if job:
 		job.turn()
 
@@ -386,12 +384,11 @@ func _turn(dt: float) -> void:
 		return
 	arena.turn = null
 	event.emit(&"turned", -1, -1, turn.pivot, arena.world)
-	for i: int in fighters.size():
-		var body := fighters[i]
+	for body: Fighter in fighters:
 		if body.hp > 0:
 			body.find_footing()
-		if turn.bored[i]:
-			event.emit(&"dig", body.id, -1, arena.wrap_point(turn.hung[i] + turn.aside[i]), roundi(Arena.WAY_OUT))
+	for hole: Vector2 in turn.holes:
+		event.emit(&"dig", -1, -1, hole, roundi(Arena.WAY_OUT))
 
 
 func _returns(dt: float) -> void:

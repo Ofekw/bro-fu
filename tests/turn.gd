@@ -120,7 +120,7 @@ func _check_landing() -> void:
 	dice.seed = 7
 	var people := 0
 	var moved := 0
-	var bored := 0
+	var holes := 0
 	var shut := 0
 	for key: int in 10:
 		var game := _match(key, _rules(key % 2 == 0), 4)
@@ -142,7 +142,7 @@ func _check_landing() -> void:
 				return
 			for j: int in 4:
 				moved += int(arena.turn.aside[j] != Vector2.ZERO)
-				bored += int(arena.turn.bored[j])
+			holes += arena.turn.holes.size()
 			_ticks(game, TURN - 6)
 			var spots := _middles(game)
 			for tick: int in 8:
@@ -161,7 +161,7 @@ func _check_landing() -> void:
 				if arena.ground.hits(_left_of(body).box()):
 					_fail("Seed %d: P%d is inside the rock at %s after turn %d" % [key, body.id + 1, _left_of(body).center(), i + 1])
 					return
-	print("Landings: %d people, %d moved aside, %d given a hole, %d shut in" % [people, moved, bored, shut])
+	print("Landings: %d people, %d moved aside, %d holes made, %d shut in" % [people, moved, holes, shut])
 	if shut * 50 > people:
 		_fail("Too many people have to dig their way out after a turn")
 

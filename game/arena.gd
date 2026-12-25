@@ -296,11 +296,11 @@ class Turn:
 	var way: int
 	## From 0 to 1 at a steady rate.
 	var progress := 0.0
-	## The middle of each fighter as it started, how far each has to move to be clear of the rock,
-	## and whether it took a hole to make room for them.
+	## The middle of each fighter as it started, and how far each has to move to be clear of the rock.
 	var hung: Array[Vector2] = []
 	var aside: Array[Vector2] = []
-	var bored: Array[bool] = []
+	## The middles of the holes it took to make room for them, all [constant WAY_OUT] in radius.
+	var holes: Array[Vector2] = []
 
 
 signal shattered(panel: Platform)
@@ -505,6 +505,8 @@ func let_out(box: Rect2) -> Vector2:
 	for node: int in line:
 		if ways.tough[node]:
 			dig(ways.point(node), WAY_OUT, Ground.MAKE_WAY)
+			if turn:
+				turn.holes.append(ways.point(node))
 	return aside
 
 
