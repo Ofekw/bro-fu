@@ -144,6 +144,7 @@ func _open_map() -> void:
 		var body := Fighter.new(id, side_of(id), start, arena)
 		body.power = gun
 		fighters.append(body)
+	_framing = Framing.new(arena, fighters) if rules.dynamic_camera else null
 	phase = Phase.READY
 	round_winner = -1
 	clock = 0.0

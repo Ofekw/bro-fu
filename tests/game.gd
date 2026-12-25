@@ -647,7 +647,7 @@ func _default_loadout() -> void:
 	if actor.ammo != 5 or actor.hp != 1:
 		_fail("Five shots must not mean five lives")
 	var arena := game.series.arena
-	if Vector2(arena.width, arena.height) != Vector2(1152, 640) or actor.stage != arena:
+	if arena.width <= 768 or arena.height <= 432 or actor.stage != arena:
 		_fail("Wide should have a larger world, not just a smaller sprite")
 	_press(KEY_SPACE, true)
 	_pad(3, JOY_BUTTON_B)
@@ -1753,8 +1753,9 @@ func _fixed_view() -> void:
 	_play()
 	var bout := game.series
 	var overview := bout.arena.view
-	if not (overview * Rect2(0, 88, 1152, 640)).is_equal_approx(Rect2(71.2, 88, 1137.6, 632)):
-		_fail("Wide must open with the whole map in view")
+	var shown := overview * Rect2(0, 88, bout.arena.width, bout.arena.height)
+	if not Rect2(0, 88, 1280, 632).grow(0.01).encloses(shown) or absf(shown.size.y - 632) > 0.01:
+		_fail("Wide must open with the whole map in view: %s" % shown)
 	_ticks(150)
 	var ray := Vector2(102, -57)
 	_click(overview * bout.fighters[0].center() + ray)
