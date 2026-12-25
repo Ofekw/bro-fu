@@ -10,7 +10,7 @@ const Series = preload("res://game/series.gd")
 const Powers = preload("res://game/powers.gd")
 const Hud = preload("res://game/hud.gd")
 const STEP := 1.0 / 60.0
-const SCHEMES := ["cpu", "late", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const SCHEMES := ["cpu", "late", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
 const ROBOTS := ["cpu", "late"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN,
@@ -550,6 +550,9 @@ func _run() -> void:
 			var id := body.id
 			if styles[id] in ROBOTS:
 				continue
+			if styles[id] == "pilot":
+				_pilot(body, match_now)
+				continue
 			var next := 0
 			if styles[id] == "tape":
 				var stamp := Vector2i(frame, id)
@@ -740,6 +743,16 @@ func _side(id: int) -> String:
 # The copy of a spot that's in the picture. Older versions never moved the picture, so they have just the one.
 func _in_view(arena: Arena, point: Vector2) -> Vector2:
 	return arena.call(&"nearest", point) if arena.has_method(&"nearest") else point
+
+
+# The computer at a person's controls, so the screen shows what it shows people.
+func _pilot(body: Fighter, bout: Series) -> void:
+	var seat := game.controls.seats[body.id]
+	if bout.phase != Series.Phase.PLAY:
+		seat.release()
+	# Older versions have no Bro-Fu.
+	elif body.hp > 0 or body.head or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
+		game._brains[body.id].drive(STEP, bout, body, seat)
 
 
 func _decide(body: Fighter, style: String, bout: Series) -> int:
