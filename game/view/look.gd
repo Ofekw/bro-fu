@@ -106,7 +106,7 @@ const DAY := {
 	"glow": Vector2(1.0, 0.6),
 	# What the light of a shot does to the rock beside it: how much it brings out of the rock's own colours,
 	# how much of its own it adds where that's dark, and how far the neon takes it on.
-	"lamps": Vector3(0.3, 0.7, 0.5),
+	"lamps": Vector3(0.3, 0.55, 0.5),
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
@@ -118,6 +118,8 @@ const DAY := {
 	"viaduct": Color.WHITE,
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
 	"neon": 0.0,
+	# How near to white the line along an edge that glows gets. Only what's about to hurt someone is white-hot.
+	"glare": 0.0,
 	# The rock people fight on: the pairs of colours its layers are picked from, upper then lower,
 	# the layer that's hard to dig, and the thin seams between some of them. A layer from an even
 	# place in the list always lies next to ones from odd places, so stripes stay easy to tell apart.
@@ -174,7 +176,7 @@ const NIGHT := {
 	"cool": Color("3414b4", 0.72),
 	"far": Color("7a20c4", 0.85),
 	"mist": Color("3a14b4", 0.78),
-	"hush": [Color("2c0a8c", 0.7), Color("1c0668", 0.68), Color("2c0a8c", 0.7), Color("2c0a8c", 0.7)],
+	"hush": [Color("4a12d4", 0.55), Color("2c0cb0", 0.6), Color("4a12d4", 0.55), Color("4a12d4", 0.55)],
 	"glow": Vector2(0.65, 0.85),
 	"lamps": Vector3(0.9, 0.6, 0.85),
 	"cloud": Color("a02cf6"),
@@ -188,27 +190,29 @@ const NIGHT := {
 	"viaduct": Color(0.36, 0.16, 0.70),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
 	"neon": 1.0,
+	"glare": 0.35,
 	"strata": [
 		[Color("a8147c"), Color("900f78")], [Color("5410a4"), Color("440e9e")], [Color("bc1a66"), Color("a2166a")],
 		[Color("2e12ac"), Color("2410a4")], [Color("960e8a"), Color("7e0c86")], [Color("6e10a2"), Color("5a0e9c")],
 	],
 	"tough": [Color("2418b4"), Color("1c129c")],
-	"seams": [Color(NEON_PINK, 0.9), Color(NEON_CYAN, 0.9), Color(NEON_AMBER, 0.9)],
+	# Deeper than the neon above, so that nothing on the rock is as light as a shot or the light round it.
+	"seams": [Color("ff38c0", 0.85), Color("1f9cff", 0.85), Color("ff7f1e", 0.85)],
 	"tough_seam": NEON_VIOLET,
 	# What each of those does to the rock around it, then what the tough one does. Alpha is how strongly.
-	"spill": [Color("ff1a9c", 0.85), Color("0a7cff", 0.85), Color("ff5a14", 0.85), Color("6a1cff", 0.8)],
+	"spill": [Color("ff1a9c", 0.7), Color("0a7cff", 0.7), Color("ff5a14", 0.7), Color("6a1cff", 0.65)],
 	"tones": [Color("ff4ac0", 0.55), Color("1408b8", 0.6)],
 	"grain": Vector2(0.44, 0.8),
-	"crust": Color("ff8a1c", 1.9),
+	"crust": Color("f8761a", 1.9),
 	"top": [Color("c84464", 1.05), Color("aa307c", 1.05), Color("64108a")],
 	"flank": Color("ff4ab8", 0.3),
 	"recede": Color("3a12c8", 0.45),
 	"under": Color(INK, 0.5),
 	"scar": [Color("ff1a9c", 1.9), Color("ff6a14", 1.9)],
-	"rings": [Color("ffa21e", 1.9), Color("16c8ff", 1.9), Color("1c3cff", 1.9), Color("ff7a18", 1.9), Color("ff24b0", 1.9)],
+	"rings": [Color("f0861c", 1.9), Color("12a4e8", 1.9), Color("1c3cff", 1.9), Color("f06c18", 1.9), Color("f01ca4", 1.9)],
 	"ember": Color("ff3a5a", 0.8),
 	"bed": [Color("0a0a6e"), Color("0c0c82"), Color("12129a"), Color("1a22b8")],
-	"bed_edge": Color("49e2ff", 1.8),
+	"bed_edge": Color("2aa6ff", 1.8),
 	"cave": [Color("1a0a6a"), Color("240a70"), Color("14086a"), Color("30107c"), Color("0e0a74")],
 	"lip": Color("a024b0"),
 	"shade": Color("ff5c34", 0.6),
@@ -218,7 +222,7 @@ const NIGHT := {
 		[Color("6414a6"), 0.9], [Color("9a1cae"), 1.0],
 	],
 	# Neon tubes between the bands: which band each sits on top of, its colour and its size.
-	# Alpha is how bright it burns. Only the rock you can stand on burns white-hot.
+	# Alpha is how bright it burns.
 	"far_seams": [[2, Color(NEON_VIOLET, 0.4), 0.7], [6, Color(NEON_VIOLET, 0.4), 0.7]],
 }
 
@@ -371,7 +375,7 @@ static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: in
 			var off := absf(x) / size
 			var core := smoothstep(0.075, 0.03, off)
 			var burn := maxf(pow(clampf(1.0 - off / 0.5, 0.0, 1.0), 3.6 if spill.a else 2.2) * 0.9, core) * color.a
-			var tube := color.lerp(HOT, core * 0.6 if spill.a else 0.0) * burn
+			var tube := color.lerp(HOT, core * 0.3 if spill.a else 0.0) * burn
 			var at := posmod(middle + x, texels)
 			tube.a = maxf(burn, light[at].a)
 			light[at] = light[at] * Color(1.0 - burn, 1.0 - burn, 1.0 - burn, 0.0) + tube

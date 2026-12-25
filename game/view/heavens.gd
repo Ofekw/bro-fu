@@ -81,7 +81,7 @@ static func _constellation() -> ArrayMesh:
 		var big := i < 10
 		var at := Vector3(random.randf_range(-820, 820), 450.0 * sqrt(random.randf()) - 20.0, 0)
 		var size := random.randf_range(9, 14) if big else random.randf_range(1.8, 3.8)
-		var tint := Color([Color("ffffff"), Color("ffc9f6"), Color("a8f0ff")][random.randi() % 3], 0.0)
+		var tint := Color([Color("cbb6ff"), Color("e8a4f4"), Color("8cc8ff")][random.randi() % 3], 0.0)
 		for arm: int in 4:
 			var way := Vector3.UP.rotated(Vector3.BACK, arm * PI * 0.5)
 			var side := Vector3(way.y, -way.x, 0) * size * 0.17

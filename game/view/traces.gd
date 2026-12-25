@@ -426,7 +426,7 @@ func _warn_below(body: Fighter) -> void:
 	for k: int in most:
 		var tip := body.landing - Vector2(0, (LOW + STEP * (most - 1 - k)) * body.down)
 		var lit := (1.0 - body.hang / Fighter.CURL_TIME) * most >= k
-		_point(tip, Vector2(0, body.down), lit, Look.HOT if body.hang <= 0.0 else _color(body.id))
+		_point(tip, Vector2(0, body.down), lit, _color(body.id))
 
 
 func _point(tip: Vector2, way: Vector2, lit: bool, tint: Color) -> void:

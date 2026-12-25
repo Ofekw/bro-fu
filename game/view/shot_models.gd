@@ -7,7 +7,7 @@ const Letters = preload("res://game/ui/letters.gd")
 const Shape = preload("res://game/view/shape.gd")
 
 enum Layer { RIM, INK, OWNER, CORE }
-enum Kind { ROUND, RING, TRAIL }
+enum Kind { ROUND, RING, TRAIL, PATCH }
 
 # How far each layer reaches past the white-hot shape in the middle, and how far apart they lie.
 const REACH := [5.7, 4.5, 2.9, 0.0]
@@ -15,9 +15,13 @@ const STEP := 0.7
 # Half as wide as each layer of a ring that's 1 thick, and of the front of one of Hype Man's waves.
 const LINE := [6.2, 4.9, 3.3, 1.5]
 const WAVE := [11.2, 9.8, 8.2, 3.9]
-# How far each layer of a trail starts out from its middle, and how far down it ends in a point.
-const TAIL := [0.0, 7.8, 6.4, 3.6]
-const TIP := [0.0, 1.0, 0.95, 0.88]
+# The same for a line that only warns. It has no core.
+const WARNING := [1.9, 1.9, 1.25, 0.0]
+# How far each layer of a trail starts out from its middle, how far down it ends in a point, and how it narrows on
+# the way there: evenly at 1, and sooner above that.
+const TAIL := [0.0, 9.0, 7.6, 5.0]
+const TIP := [0.0, 1.0, 0.95, 0.62]
+const TAPER := [0.0, 1.3, 1.3, 0.9]
 
 
 class Form extends RefCounted:
@@ -150,14 +154,18 @@ static func comet() -> ArrayMesh:
 	return form.mesh()
 
 
-# Spin Doc's disc, a saw with three teeth.
+# Spin Doc's disc is the sawblade of his gun, with a hub in its owner's colour. Its teeth lean the way it turns.
 static func saw() -> ArrayMesh:
+	const TEETH := 8
+	const SIZE := 12.0
 	var rim := PackedVector2Array()
-	for tooth: int in 3:
-		for at: Vector2 in [Vector2(0, 4.8), Vector2(25, 11.8), Vector2(62, 9.6), Vector2(95, 7.0)]:
-			rim.append(Vector2.from_angle(deg_to_rad(120 * tooth + at.x)) * at.y)
+	for tooth: int in TEETH:
+		for at: Vector2 in [Vector2(0, 0.66), Vector2(0.04, 1.0), Vector2(0.5, 0.78)]:
+			rim.append(Vector2.from_angle(TAU * (tooth + at.x) / TEETH) * at.y * SIZE)
 	var form := Form.new()
 	form.stone(rim, Vector3(0, 0, 4))
+	var hub := _oval(4.6, 4.6, 12)
+	form.sheet(hub, Geometry2D.triangulate_polygon(hub), 4.2, Layer.OWNER)
 	return form.mesh()
 
 
@@ -329,7 +337,7 @@ static func trail() -> ArrayMesh:
 		var spots: Array[Vector2] = []
 		for i: int in STEPS + 1:
 			var share := float(i) / STEPS
-			spots.append(Vector2(TIP[layer] * share, TAIL[layer] * pow(1.0 - share, 1.3)))
+			spots.append(Vector2(TIP[layer] * share, TAIL[layer] * pow(1.0 - share, TAPER[layer])))
 		for i: int in STEPS:
 			var a := spots[i]
 			var b := spots[i + 1]
@@ -362,8 +370,8 @@ static func flash() -> ArrayMesh:
 
 
 # What light is drawn on: just large enough for a circle of 1.
-static func disc() -> ArrayMesh:
-	var form := Form.new()
+static func disc(kind := Kind.ROUND) -> ArrayMesh:
+	var form := Form.new(kind)
 	var rim := _oval(1.0, 1.0, 8)
 	for i: int in rim.size():
 		rim[i] /= cos(PI / 8)

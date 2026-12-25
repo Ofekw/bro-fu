@@ -198,7 +198,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 	var values := {
 		&"cells": _shape, &"strata": strata, &"origin": ground.origin, &"extent": _size,
 		&"down": _down, &"crisp": 1.0 - Look.hour.neon, &"shade": Look.hour.shade, &"vein": Look.hour.bed_edge,
-		&"ember": Look.hour.ember, &"grain": Look.hour.grain, &"hot": Look.hour.neon,
+		&"ember": Look.hour.ember, &"grain": Look.hour.grain, &"hot": Look.hour.glare,
 		&"upright": Vector2(-ground.tipped, (_size.y + ground.tipped * _size.x) * 0.5),
 	}
 	for key: StringName in values:

@@ -1033,8 +1033,8 @@ func _turning_rock() -> void:
 			_fail("The block should be gone soon after the way %s" % trip)
 
 
-# In 3D, every shot is white-hot and shows over everyone. The marks where one will land aren't, and they keep
-# off fighters and the shots counted over their heads.
+# In 3D, every shot is white-hot and shows over everyone. The marks where one will land never are, and none of
+# their lines cross a fighter or the shots counted over their heads.
 func _shots_in_flight() -> void:
 	_open_air()
 	var bout := game.series
@@ -1056,8 +1056,9 @@ func _shots_in_flight() -> void:
 		var shot := Series.Cast.Pulse.new(bout.fighters[1], target + Vector2(one[2], 0), Vector2.LEFT, 0.0, one[1])
 		shot.advance(one[3], arena)
 		var image := await _with_shot(shot)
-		var on_body := _changed(empty, image, body_box)
-		var on_kit := _changed(empty, image, kit)
+		# A tint is fine there.
+		var on_body := _changed(empty, image, body_box, 0.35)
+		var on_kit := _changed(empty, image, kit, 0.35)
 		var mark := _around(target - Vector2(one[4], 0), Vector2(8, 16))
 		var beside := _changed(empty, image, mark)
 		if on_body or on_kit or beside < 25:
@@ -1066,6 +1067,11 @@ func _shots_in_flight() -> void:
 		var white_mark := _painted(image, mark, Color.WHITE) - _painted(empty, mark, Color.WHITE)
 		if white < 25 or white_mark > 0:
 			_fail("%s's shot should burn white, but not its mark (%d and %d pixels)" % [one[0], white, white_mark])
+		if one[0] == "Late Fee":
+			shot.advance(0.57, arena)
+			white = _painted(await _with_shot(shot), mark, Color.WHITE)
+			if white < 25:
+				_fail("%s should burn white all round once it goes off (%d pixels)" % [one[0], white])
 	var edge := Series.Cast.Pulse.new(bout.fighters[1], Vector2(30, 250), Vector2.LEFT, 0.0, 0)
 	edge.advance(28.0 / 838.0, arena)
 	var image := await _with_shot(edge)
@@ -1266,15 +1272,15 @@ func _with_shot(shot: Series.Cast.Pulse) -> Image:
 	return await _picture()
 
 
-# How many pixels in this part of the screen look different in the other picture.
-func _changed(one: Image, other: Image, box: Rect2i) -> int:
+# How many pixels in this part of the screen look different in the other picture, by more than so much.
+func _changed(one: Image, other: Image, box: Rect2i, slack := 0.06) -> int:
 	var count := 0
 	box = box.intersection(Rect2i(Vector2i.ZERO, one.get_size()))
 	for y: int in range(box.position.y, box.end.y):
 		for x: int in range(box.position.x, box.end.x):
 			var a := one.get_pixel(x, y)
 			var b := other.get_pixel(x, y)
-			count += int(Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() > 0.06)
+			count += int(Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() > slack)
 	return count
 
 

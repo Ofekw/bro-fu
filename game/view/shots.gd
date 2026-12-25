@@ -28,7 +28,7 @@ const LANES := 16
 const WAVE := -10.0
 const TRAIL := -32.0
 # How many ticks of flight a trail shows, and how wide it is for each family.
-const TICKS := 8
+const TICKS := 10
 const TRAILS := [0.85, 1.15, 0.8, 1.4, 0.0, 0.9, 1.1, 1.05, 0.9]
 const GLOW := 34.0
 # How long the star at the barrel lasts, and how far behind the shots it lies.
@@ -111,7 +111,8 @@ var _waves := _part(Models.ring([0.0], 1.2, 24, Models.WAVE, true), MOST, true)
 var _rings := _part(Models.ring([0.0]), MOST, true)
 var _trails := _part(Models.trail(), MOST, true)
 var _glows := _part(Models.disc(), MOST * 3, false, _back, Look.glow())
-var _marks := _part(Models.ring([0.0]), MOST, true, _back, Look.mark())
+var _fills := _part(Models.disc(Models.Kind.PATCH), MOST, false, _back, Look.glow())
+var _marks := _part(Models.ring([0.0], PI, 64, Models.WARNING), MOST, true, _back, Look.mark())
 var _brackets := _part(Models.ring([0.0, PI], 0.56, 10), MOST, true, _back, Look.mark())
 
 
@@ -121,6 +122,7 @@ func _init() -> void:
 	# After the patches that calm the rock behind a shot, and before the flat picture with the rubble.
 	Look.glow().render_priority = 2
 	_glows.sorting_offset = -500
+	_fills.sorting_offset = -501
 	for ink: ShaderMaterial in [Look.shot(), Look.mark()]:
 		ink.set_shader_parameter(&"depth", DEPTH)
 
@@ -214,7 +216,7 @@ func _leave(flat: Overlay, shot: Cast.Pulse) -> void:
 	_flashes.append(flash)
 
 
-# It's there at once, and shuts to a line along the shot's way.
+# It's there at once, and shuts to a line along the shot's way. It can't hurt anyone, so it isn't white-hot.
 func _flare(flat: Overlay) -> void:
 	for i: int in range(_flashes.size() - 1, -1, -1):
 		var flash := _flashes[i]
@@ -224,7 +226,7 @@ func _flare(flat: Overlay) -> void:
 			continue
 		var turn := _facing(flash.way) * Basis.from_scale(Vector3(1.1 - 0.25 * share, 1.1 * pow(1.0 - share, 0.8), 1))
 		for at: Vector2 in flat._images(flash.at, 90):
-			_stars.put(_at(turn, flash.size, at, FLARE - i % LANES * LANE), flash.tint)
+			_stars.put(_at(turn, flash.size, at, FLARE - i % LANES * LANE), Color(flash.tint, 0))
 			_glows.put(_at(Basis.IDENTITY, GLOW * flash.size * (1.0 - 0.5 * share), at), flash.tint)
 
 
@@ -264,7 +266,8 @@ func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
 		Family.TEMP:
 			turn = _facing(shot.velocity) * Basis(Vector3.RIGHT, shot.age * 16)
 		Family.SPIN:
-			turn = Basis(Vector3.BACK, shot.age * (22.0 if shot.returning else -22.0))
+			# Any faster and its teeth would seem to stand still.
+			turn = Basis(Vector3.BACK, shot.age * (15.0 if shot.returning else -15.0))
 		Family.HYPE:
 			turn = _facing(shot.velocity) * Basis.from_scale(Vector3.ONE * (1.0 + 0.1 * sin(shot.age * 40)))
 			_wave(flat, shot, spot, tint, lift)
@@ -287,15 +290,16 @@ func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
 	var wide: float = TRAILS[shot.family] * size
 	var way := _way_back(flat, path)
 	var end := Vector2(way.z, -way.w)
-	for at: Vector2 in flat._images(spot, 140):
+	for at: Vector2 in flat._images(spot, 170):
 		part.put(_at(turn, size, at, lift), tint)
 		if burns:
 			_glows.put(_at(Basis.IDENTITY, GLOW * size, at), tint)
 		if wide and end.length() > 8:
 			_trails.put(_at(Basis.IDENTITY, wide, at, TRAIL - lift), tint, Color(way.x, way.y, way.z, way.w) / wide)
 			if burns:
-				var light := _facing(end) * Basis.from_scale(Vector3(end.length() * 0.8, 17 * wide, 1))
-				_glows.put(_at(light, 1.0, at + end * 0.45), Color(tint, 0.6))
+				# The light keeps close to the white part.
+				var light := _facing(end) * Basis.from_scale(Vector3(end.length() * 0.62, 20 * wide, 1))
+				_glows.put(_at(light, 1.0, at + end * 0.3), Color(tint, 0.9))
 
 
 # Where a shot was halfway along its trail and at the end, from where it is now and with y up.
@@ -326,13 +330,15 @@ func _wave(flat: Overlay, shot: Cast.Pulse, spot: Vector2, tint: Color, lift: fl
 			_waves.put(_at(_facing(shot.velocity), 1.0, at, WAVE - lift), tint, Color(reach, thick, id + 1, 0))
 
 
-# Everything inside the ring gets hit. It starts out thick.
+# Everything inside the ring gets hit, for as long as it's there. It starts with a flash that fills it.
 func _burst(flat: Overlay, shot: Cast.Pulse, tint: Color, lift: float) -> void:
 	var since := shot.age - (LATE if shot.family == Family.LAG else 0.65)
-	var thick := lerpf(1.6, 0.75, clampf(since / 0.24, 0, 1))
+	var thick := lerpf(1.5, 0.6, clampf(since / 0.2, 0, 1))
+	var flash := 1.0 - smoothstep(0.0, 0.1, since)
 	for at: Vector2 in flat._images(shot.pos, shot.radius + 60):
 		if _claim(_blasts, _front, at, shot.radius, shot.caster.id):
 			_rings.put(_at(Basis.IDENTITY, 1.0, at, lift), tint, Color(shot.radius, thick, shot.caster.id + 1, 0))
+			_fills.put(_at(Basis.IDENTITY, shot.radius, at), Color(tint.lerp(Look.HOT, flash), lerpf(0.16, 0.9, flash)))
 			_glows.put(_at(Basis.IDENTITY, shot.radius * 1.25, at), Color(tint, 0.35))
 
 
@@ -351,12 +357,13 @@ func _mark(flat: Overlay, shot: Cast.Pulse, tint: Color, size: float, lift: floa
 			if _claim(_zones, _back, at, apart, id):
 				_brackets.put(_at(_facing(shot.velocity), 1.0, at, lift), Color(tint, 0), Color(apart, 0.42, id + 1, 0))
 		return
-	# A fuse burns round it from the top, both ways, and it goes off when the ends meet.
+	# A thin line round all it will hit. It goes off when the disc that grows inside has filled it.
 	var reach := LATE_HEAVY if shot.heavy else LATE_REACH
-	var thick := 0.42 * minf(1.0, shot.age / 0.08)
+	var thick := minf(1.0, shot.age / 0.08)
 	for at: Vector2 in flat._images(goal, reach + 14):
 		if _claim(_zones, _back, at, reach, id):
-			_marks.put(_at(Basis.IDENTITY, 1.0, at, lift), Color(tint, 0), Color(reach, thick, id + 1, clampf(shot.age / LATE, 0.001, 1)))
+			_marks.put(_at(Basis.IDENTITY, 1.0, at, lift), Color(tint, 0), Color(reach, thick, id + 1, 0))
+			_fills.put(_at(Basis.IDENTITY, reach * clampf(shot.age / LATE, 0.02, 1), at), Color(tint, 0.18))
 
 
 # Whether a mark here would vanish behind someone.
