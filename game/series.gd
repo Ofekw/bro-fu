@@ -187,11 +187,11 @@ func carrying(body: Fighter) -> bool:
 
 func step(dt: float) -> void:
 	clock += dt
-	if phase == Phase.RESULT:
-		if clock >= INTERMISSION:
-			advance_result()
-		elif _framing:
-			_framing.advance(dt, arena, fighters)
+	if phase == Phase.RESULT and clock >= INTERMISSION:
+		advance_result()
+		return
+	if phase in [Phase.RESULT, Phase.DONE]:
+		_wind_down(dt)
 		return
 	if phase == Phase.READY:
 		_wait(dt, clock >= queue_opens_at())
@@ -234,23 +234,7 @@ func step(dt: float) -> void:
 		event.emit(&"gong", -1, -1, pinata.pos if pinata else prize.pos, prize.world)
 	if timed:
 		_returns(dt)
-	var pointer_pilot: Fighter
-	for body: Fighter in fighters:
-		if body.hp <= 0:
-			continue
-		var seat := controls.seats[body.id]
-		var track_aim := body.tracks_aim(seat)
-		seat.pressed |= seat.queued
-		seat.queued = 0
-		var before := body.center()
-		var motion := body.advance(dt, seat, arena)
-		if track_aim:
-			if seat.source == Controls.WASD and not controls.click.is_finite():
-				pointer_pilot = body
-			else:
-				_aim(body, before)
-		if motion != Fighter.Move.NONE:
-			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
+	var pointer_pilot := _run(dt)
 	if rules.hop_home:
 		_heads(dt)
 	# Only a landing this tick leaves a pane its full time.
@@ -298,6 +282,47 @@ func step(dt: float) -> void:
 	_check_survivors()
 
 
+# Everyone standing runs, jumps and aims. Returns whoever aims with the mouse, who has to once the camera has moved.
+func _run(dt: float) -> Fighter:
+	var pointer_pilot: Fighter
+	for body: Fighter in fighters:
+		if body.hp <= 0:
+			continue
+		var seat := _seat(body.id)
+		var track_aim := body.tracks_aim(seat)
+		seat.pressed |= seat.queued
+		seat.queued = 0
+		var before := body.center()
+		var motion := body.advance(dt, seat, arena)
+		if track_aim:
+			if seat.source == Controls.WASD and not controls.click.is_finite():
+				pointer_pilot = body
+			else:
+				_aim(body, before)
+		if motion != Fighter.Move.NONE:
+			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
+	return pointer_pilot
+
+
+# After the match, whatever people press is for the menu.
+func _seat(id: int) -> Controls.Seat:
+	return Controls.Seat.new() if phase == Phase.DONE else controls.seats[id]
+
+
+# The round is decided, so nobody can be hurt any more. The map stands still, but whoever is left runs about,
+# heads roll and shots fly on.
+func _wind_down(dt: float) -> void:
+	var pointer_pilot := _run(dt)
+	_heads(dt)
+	_fly(dt)
+	if job and job.carrier:
+		job.cash = arena.wrap_point(job.carrier.center())
+	if _framing:
+		_framing.advance(dt, arena, fighters)
+	if pointer_pilot:
+		_aim(pointer_pilot, pointer_pilot.center())
+
+
 # Everyone raises their gun, and one of them fires it. The shots cost nothing and touch nobody.
 func _demonstrate(dt: float) -> void:
 	var before := clock - dt
@@ -311,6 +336,11 @@ func _demonstrate(dt: float) -> void:
 		_demonstrator.cooldown = Powers.interval(gun)
 		Cast.launch(_demonstrator, _demonstrator.aim, pulses, true)
 		event.emit(&"demo", _demonstrator.id, -1, _demonstrator.center(), gun)
+	_fly(dt)
+
+
+# Moves shots that can't touch anyone, until they hit rock or run out.
+func _fly(dt: float) -> void:
 	for i: int in range(pulses.size() - 1, -1, -1):
 		pulses[i].advance(dt, arena)
 		_cue(pulses[i])
@@ -499,7 +529,7 @@ func _return_spot(out: Fighter) -> Fighter:
 
 
 func _aim(body: Fighter, before: Vector2) -> void:
-	var seat := controls.seats[body.id]
+	var seat := _seat(body.id)
 	if seat.source == Controls.WASD and controls.pointer.is_finite():
 		# On a wrap tick the click was aimed from the image still on screen.
 		var ray := controls.click - arena.on_screen(before) if controls.click.is_finite() else controls.pointer - arena.on_screen(body.center())
@@ -628,10 +658,11 @@ func _heads(dt: float) -> void:
 	for i: int in fighters.size():
 		var out := fighters[i]
 		var head := out.head
-		var mate := teammate(out)
-		if not head or not mate:
+		if not head:
 			continue
-		match head.advance(dt, controls.seats[out.id], mate.center()):
+		# Without one, the round has just been lost.
+		var mate := teammate(out)
+		match head.advance(dt, _seat(out.id), mate.center() if mate else Vector2.INF):
 			Head.Move.COIL:
 				event.emit(&"coil", out.id, -1, head.pos, 0)
 			Head.Move.HOP:
@@ -642,7 +673,7 @@ func _heads(dt: float) -> void:
 			out.head = null
 			event.emit(&"fizzle", out.id, -1, head.pos, 0)
 		elif head.loose():
-			if _meets(head, mate, RESCUE_REACH):
+			if mate and _meets(head, mate, RESCUE_REACH):
 				_rescue(i, mate)
 			else:
 				_scuffle(out)
@@ -957,6 +988,14 @@ func _end_map(side: int) -> void:
 	round_winner = side
 	phase = Phase.RESULT
 	clock = 0.0
+	# Lifts stop, still pointing the way they were going.
+	for panel: Arena.Platform in arena.platforms:
+		panel.last_y = lerpf(panel.pos.y, panel.last_y, 0.001)
+		panel.shift_x = 0.0
+	for body: Fighter in fighters:
+		body.windup = 0.0
+		if controls.seats[body.id].source == Controls.CPU:
+			controls.seats[body.id].release()
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
 
 

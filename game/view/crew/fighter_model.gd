@@ -438,12 +438,12 @@ func _read(body: Fighter, dt: float) -> Act:
 		if _air == Act.LAUNCH and fall < -260:
 			return _air
 		return Act.LEAP if fall < 90 else Act.FALL
-	if winner:
-		return Act.WIN
 	if body.coast > 0 and absf(body.velocity.x) > 180:
 		return Act.SLIDE
 	if absf(body.velocity.x) > 45:
 		return Act.RUN
+	if winner:
+		return Act.WIN
 	return Act.LAND if _land_time < 0.10 + 0.14 * figure.thud else Act.IDLE
 
 

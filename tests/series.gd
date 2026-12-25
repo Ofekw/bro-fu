@@ -86,6 +86,7 @@ func _initialize() -> void:
 	_gold_hands()
 	_hop_home()
 	_no_way_home()
+	_last_moves()
 	quit(failures)
 
 
@@ -1951,6 +1952,46 @@ func _no_way_home() -> void:
 			_knock_out(game, 2)
 		if said != scenario[3] or (game.phase == Series.Phase.RESULT) != scenario[4]:
 			_fail("A knockout went %s and into phase %d, %s" % [said, game.phase, scenario])
+
+
+# After the last knockout nobody can be hurt any more, but nobody freezes either.
+func _last_moves() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		var said: Array[String] = []
+		var game := _quartet(said, 645, 1100, world)
+		game.scores[1] = Series.TO_WIN - 1
+		var seats := game.controls.seats
+		var runner := game.fighters[1]
+		var brain := game.fighters[3]
+		seats[3].assign(Controls.CPU)
+		_knock_out(game, 0)
+		# P2 runs right with a fist back, a CPU runs left, and the roof carries along whatever lands on it. Then P3
+		# goes down, with a shot of theirs still on its way to P2.
+		var head := game.fighters[0].head
+		game.arena.platforms[0].shift_x = 3.0
+		runner.ammo = 0
+		seats[1].button(Controls.RIGHT | Controls.ATTACK, true)
+		seats[3].button(Controls.LEFT, true)
+		_ticks(game, 8)
+		if head.grounded or not runner.windup:
+			_fail("P1's head must still be in the air, and P2's fist back")
+		game.pulses.append(Cast.Pulse.new(game.fighters[2], runner.center() - Vector2(60, 0), Vector2.RIGHT))
+		_knock_out(game, 2)
+		_ticks(game, 60)
+		if game.phase != Series.Phase.RESULT or runner.hp <= 0 or runner.windup or runner.velocity.x != Fighter.SPEED:
+			_fail("P2 must run on without a scratch or a fist in world %d, not at %s" % [world, runner.velocity])
+		if brain.velocity.x:
+			_fail("Nobody steers a CPU after the last knockout, so it must stop")
+		var spot := head.pos
+		seats[1].button(Controls.RIGHT, false)
+		seats[1].button(Controls.LEFT, true)
+		_ticks(game, 20)
+		if not head.grounded or head.pos != spot:
+			_fail("P1's head must come down and lie still in world %d, not go from %s to %s" % [world, spot, head.pos])
+		seats[1].button(Controls.JUMP, true)
+		_ticks(game, 90)
+		if game.phase != Series.Phase.DONE or not runner.ground or runner.velocity.x:
+			_fail("P2 must land and stop once the match is over in world %d, not fly at %s" % [world, runner.velocity])
 
 
 func _front_guard() -> void:
