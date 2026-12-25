@@ -29,8 +29,8 @@ const ARROWS := [557, 765]
 # A count is a row of cells, this far apart, and a click on one picks that number.
 const STEP := 18.0
 # The room for a page's rules, from the top of the first one to the end of the last.
-const TOP := 96.0
-const TALL := 370.0
+const TOP := 98.0
+const TALL := 368.0
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
 	Page.MOVES: [&"flow", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu"],
@@ -51,7 +51,7 @@ const LABELS := {
 	&"fists": ["FISTS", "OUT OF SHOTS? TAP FIRE TO THROW YOUR GUN, HOLD IT TO PUNCH", Icon.FIST],
 	&"boots": ["BOOTS", "PRESS DOWN IN THE AIR TO LAND ON SOMEONE'S HEAD", Icon.BOOT],
 	&"hop_home": ["HOP HOME", "KNOCKED OUT? HOP YOUR HEAD TO YOUR TEAMMATE TO GET BACK IN", Icon.HOP],
-	&"bro_fu": ["THE BRO-FU", "TWO AGAINST TWO: BOTH ARMS UP, AND A BEAM JOINS YOU AND YOUR TEAMMATE", Icon.ARM],
+	&"bro_fu": ["THE BRO-FU", "TWO AGAINST TWO: BOTH ARMS UP, AND A BEAM JOINS YOU AND YOUR TEAMMATE", Icon.BRO],
 	&"cache_amount": ["SHOTS PER CRATE", "HOW MANY SHOTS ONE BLUE CRATE GIVES", Icon.CRATE],
 	&"cache_delay": ["CRATE REFILL", "HOW LONG AN EMPTY CRATE TAKES TO FILL UP", Icon.AGAIN],
 	&"special_delay": ["PRIZE REFILL", "HOW LONG THE GONG TAKES TO BRING THE NEXT PRIZE", Icon.GONG],
@@ -103,6 +103,9 @@ const PAD_KEYS := {
 }
 
 var draft: Rules
+# What was saved last.
+var _kept: Rules
+var _kept_layouts: Array[Bindings] = []
 # Every seat's layout, saved to its own file so a controls edit never rewrites
 # the house rules. The controls page shows and edits one seat at a time.
 var layouts: Array[Bindings] = []
@@ -129,8 +132,10 @@ var owner_device := Controls.EMPTY
 func _init(current: Rules, current_layouts: Array[Bindings], opener: int, controls_only := false,
 		device := Controls.EMPTY) -> void:
 	draft = current.duplicate()
+	_kept = current.duplicate()
 	for layout: Bindings in current_layouts:
 		layouts.append(layout.copy() as Bindings)
+		_kept_layouts.append(layout.copy() as Bindings)
 	seat = opener
 	locked = controls_only
 	opener_device = device
@@ -139,13 +144,24 @@ func _init(current: Rules, current_layouts: Array[Bindings], opener: int, contro
 		page = Page.CONTROLS
 
 
+# Whether there's anything to save.
+func changed() -> bool:
+	for key: StringName in Rules.OPTIONS.keys() + [&"forms", &"worlds"]:
+		if draft.get(key) != _kept.get(key):
+			return true
+	for i: int in layouts.size():
+		if not layouts[i].matches(_kept_layouts[i]):
+			return true
+	return false
+
+
 static func seat_rect() -> Rect2:
 	# The player picker above the action labels; each half steps one way.
 	return Rect2(168, 101, 130, 44)
 
 
 static func tab_rect(i: int) -> Rect2:
-	return Rect2(138 + i * 79, 36, 88, 48)
+	return Rect2(136 + i * 122, 26, 135, 60)
 
 
 static func cell_rect(row: int, cell: int) -> Rect2:
@@ -508,7 +524,7 @@ func _controls_hint() -> String:
 			return "PRESS A KEY FOR %s, OR CLICK THE SAME CELL. ESC CANCELS" % Bindings.NAMES[index]
 		return "PRESS A KEY OR MOUSE BUTTON FOR %s. ESC CANCELS" % Bindings.NAMES[index]
 	if editing:
-		return "PICK A CELL TO CHANGE OR CLEAR"
+		return "PRESS %s, THEN THE NEW KEY OR BUTTON" % " OR ".join(Menu.presses(KEY_ENTER, "A"))
 	if reset_armed:
 		return "PRESS AGAIN TO RESET THE CONTROLS OF PLAYER %d" % (seat + 1)
 	return "TO CHANGE A BUTTON, CLICK ITS CELL OR PRESS SPACE" + (" OR Y" if Menu.pads else "")

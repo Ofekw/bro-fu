@@ -18,8 +18,9 @@ const BUTTONS := {
 	KEY_ENTER: Settings.SAVE, KEY_R: Settings.RESET, KEY_ESCAPE: Settings.CANCEL,
 	KEY_M: Menu.SOUND, KEY_F11: Menu.FULL,
 }
-# The panel under the tabs, which reaches further on the controls page.
+# The panel under the tabs, which reaches further on the controls page. A shelf along its top carries them all.
 const LEFT := 138.0
+const SHELF := 6.0
 const WIDE := 674.0
 const WIDER := 1012.0
 # Where a row's sign is centred and where its name starts.
@@ -41,7 +42,9 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 	var end := Settings.cell_rect(last, 0).end.y + 16 if table else settings.row_rect(last).end.y + 12
 	var top := Settings.tab_rect(0).end.y
 	var panel := Rect2(LEFT, top, WIDER if table else WIDE, end - top)
-	Pen.fill(on, Pen.chip(panel, 16), [Color(Look.INK, 0.94)])
+	var shelf := maxf(Settings.tab_rect(Settings.TABS.size() - 1).end.x - 14, panel.end.x)
+	Pen.fill(on, [panel.position, Vector2(shelf, top), Vector2(shelf, top + SHELF), Vector2(panel.end.x, top + SHELF),
+		panel.end - Vector2(0, 16), panel.end - Vector2(16, 0), Vector2(LEFT + 16, end), Vector2(LEFT, end - 16)], [Color(Look.INK, 0.94)])
 	_tabs(on, settings, pointer)
 	if table:
 		_table(on, settings, pointer, time)
@@ -65,7 +68,7 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 	# Until the next key is in, nothing here can be pressed.
 	if not settings.listening:
 		var editing := settings.editing
-		Menu.plate(on, "CHANGE" if editing else Icon.CHECK + " SAVE", Settings.SAVE, 42, true, over == KEY_ENTER, Menu.warmth(time, settings.draft.still))
+		Menu.plate(on, "CHANGE" if editing else Icon.CHECK + " SAVE", Settings.SAVE, 42, editing or settings.changed(), over == KEY_ENTER, Menu.warmth(time, settings.draft.still))
 		Menu.caps(on, KEY_ENTER, "A", Vector2(Settings.SAVE.get_center().x, Menu.CAPS), Menu.PROMPT)
 		var reset := "CLEAR" if editing else "SURE?" if settings.reset_armed else Icon.AGAIN + " RESET"
 		Menu.plate(on, reset, Settings.RESET, 21, false, over == KEY_R)
@@ -76,28 +79,27 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 
 static func _tabs(on: CanvasItem, settings: Settings, pointer: Vector2) -> void:
 	var shown: Array = Settings.LIVE if settings.locked else range(Settings.TABS.size())
-	var named: int = settings.page
 	for i: int in shown:
 		var box := Settings.tab_rect(i)
 		var ring := Pen.slab(box)
 		var open: bool = i == settings.page
 		var over := box.has_point(pointer)
-		if over:
-			named = i
 		Pen.fill(on, ring, [Color(Look.INK, 0.94) if open else Look.COBALT])
 		if over and not open:
 			Pen.frame(on, ring, Look.HOT, 2.0)
-		Type.draw(on, SIGNS[i], box.get_center() - Vector2(0, 13), 26, Look.CLOUD if open else Look.HOT if over else Look.LILAC, Type.MID)
+		var tint := Look.CLOUD if open else Look.HOT if over else Look.LILAC
+		# The tab leans, and so do its sign and its name.
+		Type.draw(on, SIGNS[i], box.get_center() + Vector2(3, -23), 24, tint, Type.MID)
+		Type.draw(on, Settings.TABS[i], box.get_center() + Vector2(-3, 9), 14, tint, Type.MID)
 	# What turns the pages, at both ends of the tabs.
-	_turn(on, KEY_Q, "LB", Settings.tab_rect(shown[0]).position.x - 21)
-	_turn(on, KEY_E, "RB", Settings.tab_rect(shown[-1]).end.x + 27)
-	Type.draw(on, Settings.TABS[named], Vector2(994, 45), 30, Look.PAPER, Type.MID, 4.0, Look.INK)
+	_turn(on, KEY_Q, "LB", Settings.tab_rect(shown[0]).position.x - 19)
+	_turn(on, KEY_E, "RB", Settings.tab_rect(shown[-1]).end.x + 23)
 
 
 static func _turn(on: CanvasItem, key: Key, button: String, x: float) -> void:
 	var labels := Menu.presses(key, button)
 	for i: int in labels.size():
-		Menu.cap(on, labels[i], Vector2(x, 60 + (i - (labels.size() - 1) * 0.5) * 26), 12)
+		Menu.cap(on, labels[i], Vector2(x, 57 + (i - (labels.size() - 1) * 0.5) * 29), Menu.HINT)
 
 
 # A rule: its sign, its name and what it's set to.
@@ -121,7 +123,7 @@ static func _rule(on: CanvasItem, settings: Settings, i: int, pointer: Vector2) 
 	if chosen:
 		for side: int in 2:
 			var near := over and not settings.cell_at(i, pointer.x) and pointer.x >= Settings.VALUE_X and (pointer.x >= Settings.NEXT_X) == (side == 1)
-			var tall := size + (4.0 if near else 0.0)
+			var tall := 30.0 if near else 26.0
 			Type.draw(on, "<>"[side], Vector2(Settings.ARROWS[side], middle - tall * 0.5), tall, Look.HOT if near else Look.MAGENTA, Type.MID)
 
 
@@ -194,6 +196,8 @@ static func _slot(on: CanvasItem, settings: Settings, row: int, cell: int, point
 	var line := "" if input == Bindings.NONE else Bindings.fit(Bindings.describe(Settings.side_of(cell), input), Settings.CELL_LETTERS)
 	if active and settings.listening:
 		line = "PRESS..."
+	elif not line and (active or box.has_point(pointer)):
+		line = "+"
 	if line:
 		var size := _fit(line, 17, Settings.CELL_W - 18)
 		Type.draw(on, line, box.get_center() - Vector2(0, size * 0.5), size, Look.INK if active else Look.PAPER, Type.MID)

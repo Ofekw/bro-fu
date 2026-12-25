@@ -1298,6 +1298,19 @@ func _house_pages() -> void:
 		var last := game.settings.row_rect(game.settings.count() - 1)
 		if last.end.y > Settings.TOP + Settings.TALL:
 			_fail("The %s page has more rows than its panel holds" % Settings.TABS[page])
+	# The button to save lights up as soon as there's something to save, and goes out once it's put back.
+	var screen := game.settings
+	for page: Settings.Page in [Settings.Page.MOVES, Settings.Page.FORMS, Settings.Page.WORLDS]:
+		screen.page = page
+		screen.index = 1
+		for lit: bool in [false, true, false]:
+			if screen.changed() != lit:
+				_fail("On the %s page there must be %s to save" % [Settings.TABS[page], "something" if lit else "nothing"])
+			_key(KEY_D)
+		_key(KEY_A)
+	screen.layouts[2].clear(0, 0, 0)
+	if not screen.changed():
+		_fail("A key that's gone must be something to save")
 
 
 # How loud things are and how hard pads shake can change while a match is paused. The rules of play can't.
