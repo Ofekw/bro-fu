@@ -4,14 +4,19 @@ extends Node3D
 ## which spins a quarter of the way about its middle.
 
 const Arena = preload("res://game/arena.gd")
+const Block = preload("res://game/view/block.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Props = preload("res://game/view/props.gd")
+const Rules = preload("res://game/rules.gd")
+const Series = preload("res://game/series.gd")
 const Terrain = preload("res://game/view/terrain.gd")
 
 const UNIT := 32.0
 # How far past its stop the block swings, and the share of the turn it takes to settle back.
 const PAST := 0.022
 const SETTLE := 0.14
+# By this share of the turn it stands still, near enough, and can sink.
+const DONE := 0.78
 
 ## How much of the hush behind the fighters to show. It lies over anything deep in the scene, and
 ## the far ends of the block are while that turns.
@@ -20,11 +25,14 @@ var _arena: Arena
 var _turn: Arena.Turn
 var _near := Terrain.new()
 var _far := Terrain.new()
+var _block := Block.new()
+# Which way the block turns next, or did last.
+var _way := 1
 var _props := Props.new()
 
 
 func _init() -> void:
-	for thing: Node3D in [_near, _far, _props]:
+	for thing: Node3D in [_near, _far, _block, _props]:
 		add_child(thing)
 
 
@@ -38,6 +46,7 @@ func show_map(arena: Arena) -> void:
 	else:
 		_near.show_side(null)
 	_near.visible = arena != null
+	_block.show_map(arena)
 
 
 func dress(night: bool) -> void:
@@ -60,9 +69,10 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 	_props.begin(flat, dt)
 	if _arena:
 		_follow()
+		# Only one lap of the map turns, the one in the middle of the view.
+		var left := seen.get_center().x - _arena.width * 0.5
 		if _arena.turn:
-			# Only one lap of the map turns, the one in the middle of the view.
-			seen.position.x = seen.get_center().x - _arena.width * 0.5
+			seen.position.x = left
 			seen.size.x = _arena.width
 			_swing(flat.still, seen, eye)
 		elif _turn or not _near.visible:
@@ -70,7 +80,9 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 		_near.tick(seen)
 		# The far side only ever turns up the right way round, so an upside-down spell leaves it be.
 		if _arena.far and _far.holds(_arena.far.ground) and _arena.down > 0.0:
-			_far.tick(seen, Terrain.BUSY if _turn else 1)
+			if _far.tick(seen, Terrain.BUSY if _turn else 1):
+				_block.make_next()
+		_raise(flat, dt, left / UNIT)
 		if _near.visible:
 			_props.furnish(_arena, _near.transform, _near.ends)
 		if _far.visible:
@@ -100,13 +112,26 @@ func _rest() -> void:
 	_far.visible = false
 
 
+# The block comes up behind the fight just before the map turns, goes round with it and sinks again.
+func _raise(flat: Overlay, dt: float, left: float) -> void:
+	var series := flat.series
+	var due := series.coming_in if Rules.turns(series.coming) else _arena.world_left if Rules.turns(_arena.world) else 0.0
+	var soon := series.phase == Series.Phase.PLAY and due > 0.0 and due <= Block.RISE
+	if _turn:
+		_way = _turn.way
+	elif soon:
+		_way = _arena.way
+	_block.tick(dt, not flat.still and (_turn.progress < DONE if _turn else soon))
+	if _block.up > 0.0:
+		_block.stand(0, _far, left, _way)
+		_block.stand(1, _near, left, _way)
+
+
 func _swing(still: bool, seen: Rect2, eye: Vector3) -> void:
 	if _turn != _arena.turn:
 		_turn = _arena.turn
-		var holes: Variant = _turn.get(&"holes")
-		if holes:
-			for at: Vector2 in holes:
-				_near.dig(at, Arena.WAY_OUT)
+		for at: Vector2 in _turn.holes:
+			_near.dig(at, Arena.WAY_OUT)
 	if still:
 		_wipe(seen.position.x, seen.end.x)
 	else:

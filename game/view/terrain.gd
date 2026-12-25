@@ -48,6 +48,8 @@ static var _faces: Dictionary[Vector3, ArrayMesh] = {}
 
 ## The stretch of the map that shows, in pixels.
 var ends := EVERYWHERE
+## What all of its rock is painted with.
+var paint := ShaderMaterial.new()
 var _arena: Arena
 var _ground: Ground
 var _ledges: Array[Arena.Platform] = []
@@ -62,7 +64,6 @@ var _deep := PackedByteArray()
 var _texels := PackedByteArray()
 var _shape: ImageTexture
 var _layers: Image
-var _paint := ShaderMaterial.new()
 var _sheets := MeshInstance3D.new()
 # The end of the rock where it meets the other side of the map, while that turns.
 var _cap := MeshInstance3D.new()
@@ -136,9 +137,9 @@ class Form:
 
 
 func _init() -> void:
-	_paint.shader = preload("res://game/view/terrain.gdshader")
+	paint.shader = preload("res://game/view/terrain.gdshader")
 	for sheet: MeshInstance3D in [_sheets, _cap]:
-		sheet.material_override = _paint
+		sheet.material_override = paint
 		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(sheet)
 	_cap.visible = false
@@ -168,7 +169,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 	var strata: Texture2D
 	if twin:
 		_layers = twin._layers
-		strata = twin._paint.get_shader_parameter(&"strata")
+		strata = twin.paint.get_shader_parameter(&"strata")
 	else:
 		var starts := PackedInt32Array()
 		for row: int in arena.strata:
@@ -182,7 +183,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 		&"down": _down, &"crisp": 1.0 - Look.hour.neon, &"shade": Look.hour.shade, &"vein": Look.hour.bed_edge,
 	}
 	for key: StringName in values:
-		_paint.set_shader_parameter(key, values[key])
+		paint.set_shader_parameter(key, values[key])
 
 
 ## Whether this is the side it shows.
@@ -191,8 +192,8 @@ func holds(ground: Ground) -> bool:
 
 
 ## Show only what lies between left and right, in pixels, for while the map turns. "corner" is the
-## end that meets the other side, -1 for the left and 1 for the right. The front stops this many
-## units "short" of it, which is where the other side's front starts. Move the rock first.
+## end that meets the other side, -1 for the left and 1 for the right. The front and all behind it
+## stop this many units "short" of it, where the other side's front starts. Move the rock first.
 func cut(left: float, right: float, corner := 0, short := 0.0) -> void:
 	ends = Vector2(left, right)
 	var limits := Vector4(left, right, left, right)
@@ -203,8 +204,8 @@ func cut(left: float, right: float, corner := 0, short := 0.0) -> void:
 		limits.w -= short * UNIT
 		_cap.position.x = right / UNIT - short - 0.03
 	_cap.visible = corner != 0
-	_paint.set_shader_parameter(&"ends", limits)
-	_paint.set_shader_parameter(&"hub", global_position)
+	paint.set_shader_parameter(&"ends", limits)
+	paint.set_shader_parameter(&"hub", global_position)
 
 
 ## Back to where it always is, with all of it showing.
@@ -232,10 +233,11 @@ func color_at(point: Vector2) -> Color:
 	return Color(_layers.get_pixel(posmod(int(_height(point, _size.x)), _layers.get_width()), 0), 1.0)
 
 
-## Keep up with the ground. "seen" is the part of the map on screen, in pixels.
-func tick(seen: Rect2, pace := BUSY) -> void:
+## Keep up with the ground. "seen" is the part of the map on screen, in pixels. True if there was
+## time to spare.
+func tick(seen: Rect2, pace := BUSY) -> bool:
 	if not _arena:
-		return
+		return true
 	if _ground.changes:
 		for area: Rect2i in _ground.changes:
 			_copy(area)
@@ -247,15 +249,17 @@ func tick(seen: Rect2, pace := BUSY) -> void:
 	if _arena.down != _down:
 		# What was a ceiling is now a floor.
 		_down = _arena.down
-		_paint.set_shader_parameter(&"down", _down)
+		paint.set_shader_parameter(&"down", _down)
 		for piece: Piece in _pieces:
 			piece.stale = true
 	var middle := seen.get_center()
+	var idle := false
 	for i: int in pace:
-		_make_next(middle)
+		idle = not _make_next(middle)
 	_sheets.position.x = floorf(middle.x / _size.x) * _size.x / UNIT
 	for piece: Piece in _pieces:
 		_repeat(piece, seen.grow(PEEK))
+	return idle
 
 
 func _place(at: Vector2, z: float) -> Vector3:
@@ -375,7 +379,7 @@ func _repeat(piece: Piece, seen: Rect2) -> void:
 		if i == piece.copies.size():
 			var copy := MeshInstance3D.new()
 			copy.mesh = piece.mesh
-			copy.material_override = _paint
+			copy.material_override = paint
 			copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(copy)
 			piece.copies.append(copy)
@@ -383,8 +387,8 @@ func _repeat(piece: Piece, seen: Rect2) -> void:
 		piece.copies[i].position.x = (first + i) * _size.x / UNIT
 
 
-# Make the stale piece nearest the middle of the view.
-func _make_next(middle: Vector2) -> void:
+# Make the stale piece nearest the middle of the view. False if there is none.
+func _make_next(middle: Vector2) -> bool:
 	var next: Piece
 	var nearest := INF
 	for piece: Piece in _pieces:
@@ -397,7 +401,7 @@ func _make_next(middle: Vector2) -> void:
 			nearest = far
 			next = piece
 	if not next:
-		return
+		return false
 	next.stale = false
 	next.mesh.clear_surfaces()
 	var form := Form.new()
@@ -409,6 +413,7 @@ func _make_next(middle: Vector2) -> void:
 			next.from = minf(next.from, panel.pos.x - panel.width * 0.5 - LEAN)
 			next.to = maxf(next.to, panel.pos.x + panel.width * 0.5 + LEAN)
 	form.finish(next.mesh)
+	return true
 
 
 func _make_block(form: Form, piece: Piece) -> void:

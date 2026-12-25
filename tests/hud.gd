@@ -744,6 +744,8 @@ func _turning_rock() -> void:
 		if piece.stale:
 			_fail("The far side's rock should be ready long before it turns up")
 			break
+	if world._block._made < world.Block.COLUMNS:
+		_fail("So should the block that both sides are carved from")
 	# There and back, then the same again for a player who wants the scenery still.
 	for way: int in 4:
 		var back := way % 2 == 1
@@ -765,9 +767,14 @@ func _turning_rock() -> void:
 			_fail("Only scenery that may move should be turning halfway %s" % trip)
 		if still and world._near.ends.y != world._far.ends.x and world._near.ends.x != world._far.ends.y:
 			_fail("One side should start where the other stops halfway %s" % trip)
+		if (world._block.up > 0.0) == still:
+			_fail("The block should be up halfway %s only if scenery may move" % trip)
 		_ticks(25)
 		if arena.turn or world._far.visible or not world._near.visible or world._near.transform != Transform3D.IDENTITY or world.hush < 1.0:
 			_fail("After the way %s, only the side in play should show, back in its place" % trip)
+		_ticks(30)
+		if world._block.up > 0.0:
+			_fail("The block should be gone soon after the way %s" % trip)
 
 
 # How many pixels in this part of the screen are exactly this color.

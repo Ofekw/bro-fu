@@ -71,6 +71,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `rocks.gd`: shapes of banded rock.
 - `shape.gd`: builds flat-shaded meshes a face at a time.
 - `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them.
+- `block.gd`: the rest of the block of rock both sides are carved from. It comes up behind the fight just before a turn, goes round with it and sinks again.
 - `terrain.gd`: the rock and ledges of one side, a block of the map at a time. A block is rebuilt when a hole touches it.
 - `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
 - `props.gd` and `props/`: doors, launch pads, spikes, ammo, the gong, the lift and glass bridges.

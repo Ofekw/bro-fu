@@ -15,6 +15,8 @@ render_mode unshaded;
 
 const float ROWS = 8.0;
 const float PIXELS = 32.0;
+// How far behind the edges the front lies.
+const float FRONT = 0.36;
 // How far below its edge the front catches the shade of it, in pixels.
 const float SHADE = 16.0;
 
@@ -27,7 +29,7 @@ uniform float crisp; // 1 keeps the layers' edges sharp however near the camera 
 uniform vec4 shade;
 uniform vec4 vein; // where bedrock starts; it glows as far as its alpha passes 1
 uniform vec3 hub; // where the whole side stands, which is nowhere until it turns
-uniform vec4 ends = vec4(-1000000.0, 1000000.0, -1000000.0, 1000000.0); // where the walls stop to either side, then the front, in map pixels
+uniform vec4 ends = vec4(-1000000.0, 1000000.0, -1000000.0, 1000000.0); // where the edges stop to either side, then the front and all behind it, in map pixels
 
 varying vec3 spot; // in map pixels, and how far behind the fight
 varying flat vec3 kind; // tone row, glow, and 0 for edges, 1 for the front, 2 for the back and 3 for the end
@@ -69,7 +71,8 @@ void fragment() {
 	float border = abs(grade - 2.5) / max(fwidth(grade), 0.0001) * fwidth(spot.y);
 	bool front = kind.z > 0.5 && kind.z < 1.5;
 	bool end = kind.z > 2.5;
-	vec2 stops = front ? ends.zw : ends.xy;
+	// At a corner of the block the edges of both sides stand out from their fronts and meet.
+	vec2 stops = mix(ends.xy, ends.zw, clamp(spot.z / FRONT, 0.0, 1.0));
 	if (spot.x < stops.x || spot.x > stops.y) {
 		discard;
 	}
