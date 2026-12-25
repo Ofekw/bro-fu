@@ -35,6 +35,7 @@ func _run() -> void:
 	OS.add_logger(errors)
 	_clips()
 	_crowds()
+	_warnings()
 	_menus()
 	_volumes()
 	_songs()
@@ -101,8 +102,36 @@ func _crowds() -> void:
 			_fail("Four blocks at once must share one voice in the middle of them, not %d" % busy.size())
 		levels.append(busy[0].volume_db)
 		sound.free()
-	if not is_equal_approx(levels[0] - levels[1], Sound.STEP_BACK_DB):
+	if not is_equal_approx(levels[1] - levels[0], Sound.STEP_BACK_DB):
 		_fail("Blocks at %s dB don't step back for a kill, they're at %s" % levels)
+
+
+# While the spikes or another world are on their way, what's playing, what starts and the music all step back
+# once, however many warnings there are, and come back when it's over.
+func _warnings() -> void:
+	for kind: StringName in [&"teeth", &"omen"]:
+		var sound := _sound()
+		var before := _levels(sound)
+		var playing: AudioStreamPlayer2D = sound.get(&"_groups")[&"guard"][-1]
+		for i: int in 2:
+			sound.event(kind, -1, -1, Vector2.ZERO, Rules.World.HEAVY)
+		var during := _levels(sound)
+		var hushed := playing.volume_db
+		for i: int in ceili(Sound.HUSH / STEP):
+			sound.tick(STEP, null)
+		var after := _levels(sound)
+		if not (during - before).is_equal_approx(Vector2.ONE * Music.HUSH_DB) or not is_equal_approx(hushed - before.x, Music.HUSH_DB):
+			_fail("A block and the music at %s dB go to %s for %s, and a block that was playing to %s" % [before, during, kind, hushed])
+		if not after.is_equal_approx(before):
+			_fail("A block and the music at %s dB come back from %s at %s" % [before, kind, after])
+		sound.free()
+
+
+# How loud a new block and the music are.
+func _levels(sound: Sound) -> Vector2:
+	sound.event(&"absorb", 0, 0, Vector2(640, 400), 0)
+	sound.tick(STEP, null)
+	return Vector2(sound.get(&"_groups")[&"guard"][-1].volume_db, AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")))
 
 
 # Every press in a menu and every side that sits down has something to play. A missing clip is a script error.

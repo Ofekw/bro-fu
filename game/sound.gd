@@ -149,7 +149,10 @@ const CALL_WAIT := 0.28
 const CALL_DB := 4.0
 # What people do all the time steps back this far when someone dies, so a busy fight can't hide it.
 const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move"]
-const STEP_BACK_DB := 6.0
+const STEP_BACK_DB := -6.0
+# It steps back a little, and so does the music, while something is about to happen to the whole arena: until the
+# spikes are out, or the world has changed.
+const HUSH := 1.3
 # How long after the blow whatever did it gets the last word.
 const LAST_WORD := 0.14
 # A head comes off just after the blow, and then the last word waits for it.
@@ -237,6 +240,8 @@ var _world := Rules.World.NORMAL
 var _world_left := 0.0
 var _prize_left := 0.0
 var _music := Music.new()
+# How much longer a warning needs room.
+var _hush := 0.0
 
 
 func _ready() -> void:
@@ -326,6 +331,8 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	voice.stream = _deal(cue)
 	voice.position = at
 	voice.volume_db = plan[1] + lift + PLACED_DB
+	if _hush > 0.0 and plan[0] in EVERYDAY:
+		voice.volume_db += Music.HUSH_DB
 	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[2], 1.0 + plan[2])
 	voice.play()
 	return voice
@@ -381,7 +388,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"loot", at, 0.0, SCALE[i], LOOT_WAIT + i * LOOT_GAP)
 		&"point": _soon(_named("point", Rules.Mode, _series.mode), at, 0.0, _note(_series.side_of(actor), value))
 		# These happen all over the arena, so they play in the middle.
-		&"teeth", &"spikes", &"warning": play(kind)
+		&"teeth": _warn(kind)
+		&"spikes", &"warning": play(kind)
 		&"pickup":
 			_drop("gong")
 			# The number is what the winner holds now. The prize itself is still on show until this is over.
@@ -406,7 +414,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_drop("gong")
 			# One that's ending winds itself back, unless the canyon has to turn again for it.
 			if value or _turns(_world):
-				play(_of_world("omen", value if value else _world))
+				_warn(_of_world("omen", value if value else _world))
 		&"world":
 			_drop("gong")
 			if value:
@@ -640,12 +648,25 @@ func _reload(body: Fighter, at: Vector2, shots: int) -> void:
 		_soon(&"ammo_full", at, 0.0, 1.0, shots * SHELL_GAP)
 
 
-# Everyone who dies on the same tick shares one blow, and each bursts where they stood. `play` sets a voice's
-# level afresh, so what steps back here stays back only until its voice is used again.
-func _kill() -> void:
+# Everyone has to hear what's coming, so everything else makes room for it.
+func _warn(cue: StringName) -> void:
+	if _hush <= 0.0:
+		_step_back(Music.HUSH_DB)
+	_hush = HUSH
+	_music.hush(HUSH)
+	play(cue)
+
+
+# `play` sets a voice's level afresh, so what steps back here stays back only until its voice is used again.
+func _step_back(by: float) -> void:
 	for group: StringName in EVERYDAY:
 		for voice: AudioStreamPlayer2D in _groups[group]:
-			voice.volume_db -= STEP_BACK_DB
+			voice.volume_db += by
+
+
+# Everyone who dies on the same tick shares one blow, and each bursts where they stood.
+func _kill() -> void:
+	_step_back(STEP_BACK_DB)
 	var crowd := log(_kills.size()) / log(2)
 	play(&"ko_blow", CENTRE, crowd)
 	for at: Vector2 in _kills:
@@ -683,6 +704,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		play(hello)
 	_hellos.clear()
 	if not paused:
+		_hush = maxf(0.0, _hush - dt)
 		if series != _series:
 			_series = series
 			_forget()
