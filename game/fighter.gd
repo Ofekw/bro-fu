@@ -93,7 +93,6 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	capacity = arena.rules.ammo
 	ammo = capacity
 	shielded = arena.rules.start_shield
-	power = arena.rules.starting_power(arena.map_seed)
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
 	_find_footing()

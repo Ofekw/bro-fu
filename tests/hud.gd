@@ -152,6 +152,7 @@ func _dropped_gold(wide: bool) -> void:
 	_ticks(1)
 	pilot.ground = null
 	pilot.pos = bout.arena.caches[0].pos
+	bout.fighters[1].power = 0
 	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], pilot.center(), Vector2.RIGHT))
 	_ticks(1)
 	if pilot.hp or bout.job.carrier or bout.job.cash.distance_to(pilot.center()) > 1:
@@ -253,6 +254,7 @@ func _post_trade() -> void:
 		bout.fighters[1].pos = post - Vector2(15 if trade else 60, 0)
 		for id: int in 2:
 			bout.fighters[id].ground = null
+			bout.fighters[id].power = 0
 			_axis(id, JOY_AXIS_RIGHT_X, -1 if trade and id == 1 else 1)
 			_pad(id, JOY_BUTTON_X)
 		_ticks(1)
@@ -279,6 +281,7 @@ func _seam_contact() -> void:
 	var target := bout.fighters[1]
 	target.ground = null
 	target.pos = Vector2(2, 346)
+	bout.fighters[0].power = 0
 	var mark := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	mark.fill(Color.MAGENTA)
 	game.field._impacts[game.field.PAINT[0]] = ImageTexture.create_from_image(mark)

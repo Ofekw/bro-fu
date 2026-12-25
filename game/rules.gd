@@ -25,6 +25,7 @@ const OPTIONS := {
 	&"ammo": [1, 2, 3, 4, 5, 6, 7, 8, 9],
 	&"start_form": [0, 1, 2, 3, 4, 5, 6, 7, 8, RANDOM_FORM],
 	&"start_shield": TOGGLE,
+	&"warm_up": TOGGLE,
 	&"respawn": [0, 1, 2, 3, 4, 5, 8],
 	&"seconds": [15, 20, 30, 45, 60],
 	&"wide": TOGGLE,
@@ -48,8 +49,9 @@ const OPTIONS := {
 
 @export var mode := Mode.LAST
 @export var ammo := 5
-@export var start_form := 0
+@export var start_form := RANDOM_FORM
 @export var start_shield := false
+@export var warm_up := true
 @export var respawn := 0
 @export var seconds := 30
 @export var wide := true
@@ -60,7 +62,7 @@ const OPTIONS := {
 @export var cache_delay := 4
 @export var special_delay := 4
 @export var first := First.MIX
-@export var shield := true
+@export var shield := false
 @export var duration := 8
 @export var lifts := true
 @export var glass := true
@@ -73,13 +75,17 @@ const OPTIONS := {
 @export var worlds := ALL_WORLDS
 
 
-func starting_power(seed_key: int) -> int:
+# What everyone holds at the start of a map. Early in a match, Warm Up keeps the suit and
+# its effect but fires one big shot per press.
+func starting_power(seed_key: int, early := false) -> int:
 	if not start_form:
 		return 0
 	var roll := posmod(seed_key + 79, Powers.COUNT)
-	if start_form == RANDOM_FORM:
-		return roll + 1
-	return roll - roll % Powers.FAMILIES + start_form
+	if start_form != RANDOM_FORM:
+		roll += start_form - 1 - roll % Powers.FAMILIES
+	if early and warm_up:
+		roll += Powers.FAMILIES * (Powers.Pattern.HEAVY - Powers.pattern(roll + 1))
+	return roll + 1
 
 
 func return_delay(scoring: Mode) -> int:
@@ -119,6 +125,10 @@ func read_from(path: String) -> Error:
 	mode = selected
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
 		set(key, file.get_value("rules", key, get(key)))
+	# Files from before Warm Up spell out the old defaults. Loadouts nobody touched move to the new ones.
+	if not file.has_section_key("rules", "warm_up") and shield and not start_form and not start_shield:
+		start_form = RANDOM_FORM
+		shield = false
 	# A full pool stays full when a later version adds effects. A trimmed one stays trimmed.
 	var known: Variant = file.get_value("rules", "known_worlds", FIRST_WORLDS)
 	if known is int and worlds == known:

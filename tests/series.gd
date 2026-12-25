@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_frame_drop()
 	_frame_returns()
 	_rotating_starts()
+	_shared_gun()
 	_prize_race()
 	_crate_lane()
 	_cache_visits()
@@ -366,8 +367,8 @@ func _timed_return() -> void:
 		return
 	_ticks(game, 1)
 	var back := game.fighters[1]
-	if back.hp != 1 or back.ammo != 5 or game.arena.delta(back.pos, game.fighters[0].pos).length() < 250:
-		_fail("Respawn at the configured time with fresh shots and room to move")
+	if back.hp != 1 or back.ammo != 5 or back.power != first.power or game.arena.delta(back.pos, game.fighters[0].pos).length() < 250:
+		_fail("Respawn at the configured time with fresh shots, the map's gun and room to move")
 		return
 	game.pulses.append(Cast.Pulse.new(game.fighters[0], back.center(), Vector2.RIGHT))
 	_ticks(game, 2)
@@ -587,6 +588,7 @@ func _payday() -> void:
 	if game.scores != [1, 0, 0, 0] or carrier.ammo != 5 or carrier.pos == game.job.stop.pos:
 		_fail("A carrier can escape and earn team pay, but cannot shoot")
 	var lost := carrier.center()
+	game.fighters[1].power = 0
 	game.pulses.append(Cast.Pulse.new(game.fighters[1], lost, Vector2.UP))
 	_ticks(game, 1)
 	if game.scores != [1, 0, 0, 0] or game.job.carrier or game.arena.delta(lost, game.job.cash).length() > 16:
@@ -723,6 +725,8 @@ func _worlds() -> void:
 		for id: int in 2:
 			inputs.seats[id].assign(id)
 		var options := Arena.Rules.new()
+		options.start_form = 0
+		options.shield = true
 		options.first = Arena.Rules.First.WORLD
 		options.worlds = (1 << (rule - 1)) if rule else 0
 		options.forms = 1 << 2
@@ -807,6 +811,33 @@ func _rotating_starts() -> void:
 		openings[visited[0][0]] = true
 	if openings.size() != 3:
 		_fail("The match seed must vary the opening FFA assignment")
+
+
+func _shared_gun() -> void:
+	const Powers := Series.Powers
+	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.SLAYER]:
+		for warm_up: bool in [true, false]:
+			var inputs := Controls.new()
+			for id: int in 2:
+				inputs.seats[id].assign(id)
+			var rules := Arena.Rules.new()
+			rules.warm_up = warm_up
+			var game := Series.new(inputs, 110, mode, rules)
+			# P1 takes every map, so a side is halfway to winning from the third.
+			for map: int in range(1, 5):
+				var dealt := game.fighters[0].power
+				var full := rules.starting_power(game.arena.map_seed)
+				var one_shot := warm_up and map <= (2 if mode == Series.Mode.LAST else 3)
+				if not dealt or game.fighters[1].power != dealt or game.fighters[0].shielded or game.fighters[1].shielded:
+					_fail("Everyone must start map %d with the same special gun and no shield" % map)
+				if Powers.family(dealt) != Powers.family(full) or Powers.effect(dealt) != Powers.effect(full):
+					_fail("Warm Up must keep map %d's suit and effect" % map)
+				if Powers.pattern(dealt) != (Powers.Pattern.HEAVY if one_shot else Powers.pattern(full)):
+					_fail("Map %d in mode %d, Warm Up %s, dealt pattern %d of %d" % [map, mode, warm_up, Powers.pattern(dealt), Powers.pattern(full)])
+				_ticks(game, 68)
+				game.fighters[0].power = 0
+				game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.RIGHT))
+				_ticks(game, 101)
 
 
 func _prize_race() -> void:
@@ -1503,6 +1534,7 @@ func _guard_ties() -> void:
 				var start := target + heading * (15.0 + behind)
 				game.fighters[guard] = Fighter.new(guard, 1, start, game.arena)
 				game.fighters[ally] = Fighter.new(ally, 1, target, game.arena)
+				game.fighters[0].power = 0
 				inputs.seats[guard].button(Controls.DODGE, true)
 				game.pulses.append(Cast.Pulse.new(game.fighters[0], lane - Vector2(0, 16), heading))
 				_ticks(game, 1)
@@ -1620,9 +1652,11 @@ func _check_sides() -> void:
 
 
 func _compact() -> Arena.Rules:
-	# Keep the original seam and cooldown fixtures on the compact, one-shot rules.
+	# Keep the original seam, prize and cooldown fixtures on the compact, one-shot rules.
 	var rules := Arena.Rules.new()
 	rules.ammo = 1
+	rules.start_form = 0
+	rules.shield = true
 	rules.wide = false
 	rules.worlds = 0
 	return rules

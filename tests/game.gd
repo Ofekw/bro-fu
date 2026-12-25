@@ -489,6 +489,7 @@ func _house_rules() -> void:
 	for i: int in 4:
 		_pad(7, JOY_BUTTON_DPAD_LEFT)
 	_key(KEY_DOWN)
+	_key(KEY_RIGHT) # Wraps from Random to the plain shot
 	_key(KEY_RIGHT)
 	_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
@@ -526,7 +527,7 @@ func _house_rules() -> void:
 	_pad(2, JOY_BUTTON_X)
 	_key(KEY_ENTER)
 	_fresh_game(path)
-	if game.rules.ammo != 5 or game.rules.start_shield or game.rules.start_form:
+	if game.rules.ammo != 5 or game.rules.start_shield or game.rules.start_form != Settings.Rules.RANDOM_FORM:
 		_fail("Confirming the reset must restore defaults on disk")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test house rules")
@@ -690,6 +691,15 @@ func _mode_recall() -> void:
 		var loaded := Settings.Rules.new()
 		if pool.save(path) != OK or loaded.read_from(path) != OK or loaded.worlds != case[2]:
 			_fail("World pool %s of %s must load as %d, got %d" % [case[0], case[1], case[2], loaded.worlds])
+	# Before Warm Up, saved files spelled out the old loadout. It moves over unless somebody chose it.
+	for case: Array in [[0, true, false, null, true], [0, true, true, null, false], [3, true, false, null, false],
+			[0, false, false, null, false], [0, true, false, true, false]]:
+		var saved := ConfigFile.new()
+		for i: int in 4:
+			saved.set_value("rules", ["start_form", "shield", "start_shield", "warm_up"][i], case[i])
+		var loaded := Settings.Rules.new()
+		if saved.save(path) != OK or loaded.read_from(path) != OK or (loaded.start_form == Settings.Rules.RANDOM_FORM and not loaded.shield) != case[4]:
+			_fail("Saved loadout %s loaded as suit %d, prize shield %s" % [case, loaded.start_form, loaded.shield])
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test mode")
 
@@ -1527,7 +1537,7 @@ func _close_fan() -> void:
 	_fresh_game()
 	game.next_seed = 169
 	game.rules.start_form = 2
-	game.rules.shield = false
+	game.rules.warm_up = false
 	_pad(0, JOY_BUTTON_A)
 	_pad(1, JOY_BUTTON_A)
 	_play()
@@ -1901,6 +1911,7 @@ func _mixed_seats() -> void:
 	_pad(4, JOY_BUTTON_RIGHT_SHOULDER)
 	game.next_seed = 391
 	game.rules.first = Series.Rules.First.SUIT
+	game.rules.shield = true # CPU players always race for a shielded prize
 	_play(4)
 	var match_now := game.series
 	var player := match_now.fighters[1]

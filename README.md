@@ -2,7 +2,7 @@
 
 Four superheroes, one gong, no manners. Bro-Fu is a single-screen local PvP arena shooter for Windows x64 and the web, built with Godot 4.8 and typed GDScript. The art, synth sounds, heroes and arenas are original and generated in the game. Expect exaggerated blood and flying robot parts.
 
-**Five shots each. One clean hit knocks you out.** Aim independently of movement. Run off either edge or drop out of the bottom and come back on the opposite side. Shots wrap too. Two blue caches supply ammo. One roaming gong offers superhero suits, a shield or a temporary rule for the whole arena.
+**Five shots each. One clean hit knocks you out.** Every map hands everyone the same random superhero gun. Aim independently of movement. Run off either edge or drop out of the bottom and come back on the opposite side. Shots wrap too. Two blue caches supply ammo. One roaming gong swaps your gun or changes the rules for the whole arena for a few seconds.
 
 ## Jump in
 
@@ -51,11 +51,11 @@ Open **Settings** with **O / pad LB** from the title or any setup screen. If you
 
 The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game can't read it, you can still change modes and play with defaults. Only saving in Settings replaces the rejected file. If saving fails, your draft stays open for retry or cancel. Controls are kept apart in `controls.cfg` beside it, and saving from pause writes only that file. A damaged controls entry is dropped on its own, an action left with nothing bound takes its defaults, and the game says so; an unreadable controls file loads the defaults without touching the house rules.
 
-**Match** sets starting ammo (1-9 cells, also your cap), starting suit and shield, arena size, Glide or Classic dash, wall grip, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools.
+**Match** sets starting ammo (1-9 cells, also your cap), starting suit and shield, arena size, Glide or Classic dash, wall grip, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. By default that's a new random suit each map and no shield. Matches warm up with guns that fire one big shot per press: until a side is halfway to winning in Last Man Standing, and for the first half of the maps in every other mode. After that, anything can turn up.
 
 **Wide** (default) spans 2,560 x 1,216 world pixels. Drop through the bridge to the lower lanes or take the outside climbs to the high ledges. The shared camera eases in when the fight bunches up and pulls back as you split, counting every living player, including CPUs. Opposite edges show the whole map, even when a wrap puts you one step apart. Follow the arrows at the edge of the screen to off-screen objectives. Turn **Settings → Match → Dynamic Camera** off to keep every Wide map fully zoomed out. It defaults to on, including for older presets. **Compact** keeps all 1,280 x 608 pixels in a fixed view either way.
 
-**Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off and disable Prize Shield for a caches-only match.
+**Pickups** sets cache amount, both refill times, the prize shield, opening order and world duration. **Suits** and **World** let you enable individual offers or the whole pool. Turn both off, and leave Prize Shield off, for a caches-only match.
 
 The row of fighters under a violet gong means the prize changes the world for everyone. The violet dial beside the world symbol counts down the remaining seconds. **Low Gravity** (up arrows) gives extra hang time. **High Gravity** (down arrows) pulls harder; use both jumps. **Flip World** (upside-down fighter on the gong, opposing arrows on the HUD) pulls you onto the undersides of ledges and you jump down, but the mouse and right stick still point where you aim. **Tailwind** (right arrows) speeds up running by 30%. **Heat Haze** (hourglass) halves shot travel speed, not firing recovery. Only one world can run at a time; the special doesn't recharge until the rule expires.
 
@@ -81,7 +81,7 @@ Watch the outside walks: gold warning lights give you a second to jump, dash or 
 
 **Watch the arrow in front of a CPU.** It shows aim, not a flying shot. A fighter can aim back over one shoulder while running away. In Last Man Standing and Slayer, a CPU can jump an opening shot and fire back. If it steps back at close range and holds the arrow steady, jump clear of that line or dash through the reply. Don't wait for the shot to leave.
 
-**Chase the gong.** The first prize opens in the center after 1.35 seconds. The gong's face fills with light as the prize charges, and it rings when the prize is ready. A suit refills your ammo; by default the first suit also has the map's only gold pickup shield. If suits are disabled, the shield can appear on its own. Look for the gold shield next to its owner's number. Shields don't stack. The brief flash protects against simultaneous hits. A new shot can then knock you out, but the rest of the shield-breaking volley can't, even on its return.
+**Chase the gong.** The first prize opens in the center after 1.35 seconds. The gong's face fills with light as the prize charges, and it rings when the prize is ready. A suit swaps your gun and refills your ammo. Nobody has a shield unless you switch on Prize Shield: the first suit then also has the map's only gold shield, or it can appear on its own if suits are disabled. Look for the gold shield next to its owner's number. Shields don't stack. The brief flash protects against simultaneous hits. A new shot can then knock you out, but the rest of the shield-breaking volley can't, even on its return.
 
 **Need ammo?** Look for lit cells and a blue plus. The tray rises and its bar fills as the cache recharges. Each gives up to two shots every four seconds by default. Crates never change your suit or shield. Full players leave them for others. Move away before claiming the same cache again, even if someone else takes a refill in between. A KO ends your visit. There's no passive reload. Watch for returning shots even when everyone is empty.
 
@@ -115,7 +115,7 @@ Away from a rail, press **Jump** during a dash to jump when the guard ends. If y
 
 ### Read the prize
 
-With suits enabled, each map cycles through three forms from **240** combinations, one prize at a time. Your form lasts until you take another suit, respawn or start a new map. The gong's face shows the hero's emblem. The brass cartridge below pairs the shot pattern with its effect. A plus and a gold shield beside it mean you get both the suit and a shield. The top of the screen repeats these marks beside your portrait. Each hero keeps a distinct cast sound across all variants, like Skip Ad's three blips or Cashback's double chime.
+With suits enabled, each map cycles through three forms from **240** combinations, one prize at a time. Your form lasts until you take another suit or the map ends. If you return mid-map, you have the gun everyone started with. The gong's face shows the hero's emblem. The brass cartridge below pairs the shot pattern with its effect. A plus and a gold shield beside it mean you get both the suit and a shield. The top of the screen repeats these marks beside your portrait. Each hero keeps a distinct cast sound across all variants, like Skip Ad's three blips or Cashback's double chime.
 
 | Mark | Pattern | What to expect |
 |---|---|---|

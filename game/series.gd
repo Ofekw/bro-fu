@@ -37,6 +37,8 @@ var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
 var job: Objective
+# What everyone starts this map with.
+var gun := 0
 var map := 1
 var timed: bool:
 	get: return rules.return_delay(mode) > 0
@@ -70,6 +72,11 @@ func side_of(id: int) -> int:
 	return id % 2 if players.size() == 4 else id
 
 
+# Until a side is halfway to winning, or for the first half of the maps.
+func early() -> bool:
+	return scores.max() * 2 < TO_WIN if mode == Mode.LAST else map * 2 <= map_limit
+
+
 func nearest_rival(actor: Fighter) -> Fighter:
 	var nearest: Fighter
 	var best := INF
@@ -101,6 +108,7 @@ func _open_map() -> void:
 	arena.shattered.connect(_glass)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
+	gun = rules.starting_power(arena.map_seed, early())
 	fighters.clear()
 	pulses.clear()
 	map_kos.fill(0)
@@ -110,7 +118,9 @@ func _open_map() -> void:
 		if controls.seats[id].source == Controls.CPU:
 			controls.seats[id].release()
 		var start := arena.spawns[(i + rotation) % players.size()]
-		fighters.append(Fighter.new(id, side_of(id), start, arena))
+		var body := Fighter.new(id, side_of(id), start, arena)
+		body.power = gun
+		fighters.append(body)
 	phase = Phase.READY
 	round_winner = -1
 	clock = 0.0
@@ -245,6 +255,7 @@ func _returns(dt: float) -> void:
 			seat.release()
 		var back := _return_spot(out)
 		back.entry = Fighter.ENTRY_TIME
+		back.power = gun
 		fighters[i] = back
 		event.emit(&"return", back.id, -1, back.center(), 0)
 
