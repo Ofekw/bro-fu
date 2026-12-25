@@ -396,19 +396,11 @@ export function loudness(channels, window = 0.1) {
   return -0.691 + 10 * Math.log10(most / span + 1e-12);
 }
 
-/** Holds peaks under `ceiling` by ducking just before they arrive, instead of clipping them. */
-export function limit(channels, ceiling = 0.97, ahead = 0.0015, release = 0.06) {
-  const span = samples(ahead), length = channels[0].length;
-  const need = new Float64Array(length).fill(1);
-  for (let i = 0; i < length; i++) {
-    let top = 0;
-    for (const c of channels) top = Math.max(top, Math.abs(c[i]));
-    if (top > ceiling) for (let j = Math.max(0, i - span); j <= i; j++) need[j] = Math.min(need[j], ceiling / top);
-  }
-  let gain = 1;
-  const down = Math.exp(-4 / span), back = Math.exp(-1 / (release * RATE));
-  const gains = need.map(goal => gain = goal + (gain - goal) * (goal < gain ? down : back));
-  return channels.map(c => c.map((x, i) => clamp(x * gains[i], -ceiling, ceiling)));
+/** Rounds off peaks that reach past `ceiling`. The sound gets a little denser there and stays almost as loud. */
+export function round(sound, ceiling) {
+  if (peak(sound) <= ceiling) return sound;
+  const knee = 0.7 * ceiling, room = ceiling - knee;
+  return bend(sound, x => Math.abs(x) <= knee ? x : Math.sign(x) * (knee + room * Math.tanh((Math.abs(x) - knee) / room)));
 }
 
 /** Evens out a mix. The channels share one gain, so the stereo picture stays put. */

@@ -8,10 +8,10 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RATE, clamp, half, level, limit, loudness, peak, scale, seeded, trim, wav } from "./dsp.mjs";
+import { RATE, half, level, loudness, peak, round, scale, seeded, trim, wav } from "./dsp.mjs";
 
 const LOUD = -14; // LUFS over a clip's loudest tenth of a second. The game's own table sets the mix.
-const CEILING = 0.94;
+const CEILING = 0.5; // Several clips can start on one tick, and in a browser nothing holds down their sum.
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const GAME = join(HERE, "../..");
 
@@ -47,10 +47,14 @@ for (const file of readdirSync(join(HERE, "sfx")).sort()) {
 function finish({ name, make, loud = LOUD, dull = false }) {
   // Seeded by name, so adding a sound never changes the others.
   const channels = trim(make(seeded(name)));
-  const gain = level(loud - loudness(channels));
-  // A click can't reach the target without clipping, so let the limiter take 4 dB and stop there.
-  const most = CEILING * level(4) / peak(...channels);
-  return limit(channels.map(c => scale(c, clamp(gain, 0, most))), CEILING).map(c => dull ? half(c) : c);
+  // A click is nearly all peak. It can lose 8 dB of that, and if it's still too quiet then, it stays so.
+  const most = CEILING * level(8) / peak(...channels);
+  let gain = 1, out = channels;
+  for (let pass = 0; pass < 3; pass++) { // Rounding takes a little loudness too, so go back and make up for it.
+    gain = Math.min(gain * level(loud - loudness(out)), most);
+    out = channels.map(c => round(scale(c, gain), CEILING));
+  }
+  return dull ? out.map(half) : out;
 }
 
 for (const clip of clips) {
