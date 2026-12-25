@@ -1782,8 +1782,10 @@ func _boots() -> void:
 			game.rules.boots = extra != &"off"
 			var bounce := 0.0
 			for tick: int in range(1, 61):
+				# The dash has to start on the tick the boots land, or it carries P2 clear of them.
+				var close := stage.delta(diver.pos, crown).y * diver.down < Fighter.DIVE_SPEED / 60.0
 				game.controls.seats[0].button(Controls.DROP, tick == 1 and extra != &"fall")
-				game.controls.seats[1].button(Controls.DODGE, extra == &"dash" and tick == 18)
+				game.controls.seats[1].button(Controls.DODGE, extra == &"dash" and close)
 				var heard := said.size()
 				_ticks(game, 1)
 				for what: String in said.slice(heard):

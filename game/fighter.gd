@@ -39,7 +39,7 @@ const FIST_REACH := 30.0
 const FIST_WIDTH := 15.0
 const FIST_HOLE := 22.0
 # Down in the air: curl up, then drop boots first. BOOTS is how close the feet come to the middle of whoever they hit.
-const CURL_TIME := 0.13
+const CURL_TIME := 0.2
 const CURL_BRAKE := 3300.0
 const DIVE_SPEED := 1050.0
 const DIVE_TIME := 0.8
