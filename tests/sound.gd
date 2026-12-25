@@ -120,6 +120,18 @@ func _crowds() -> void:
 		sound.free()
 	if not is_equal_approx(levels[1] - levels[0], Sound.STEP_BACK_DB):
 		_fail("Blocks at %s dB don't step back for a kill, they're at %s" % levels)
+	# So are two people who die a few ticks apart, and each still bursts.
+	for apart: int in [0, 1, 5, 6]:
+		var sound := _sound()
+		for i: int in 2:
+			sound.event(&"ko", 0, i + 1, Vector2(300 + 600 * i, 400), 0)
+			for t: int in apart:
+				sound.tick(STEP, null)
+		sound.tick(STEP, null)
+		var heard := _heard(sound, &"kill")
+		if heard.count("ko_burst") != 2 or heard.count("ko_blow") != (2 if apart > 5 else 1):
+			_fail("Two knockouts %d ticks apart sound like %s" % [apart, heard])
+		sound.free()
 	# These have to stop one by one, so two on a tick are two sounds. The same clip twice would peak twice as high.
 	for kind: StringName in [&"windup", &"dive", &"coil"]:
 		var sound := _sound()

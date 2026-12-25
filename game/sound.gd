@@ -175,6 +175,8 @@ const CALL_DB := 4.0
 # What people do all the time steps back this far when someone dies, so a busy fight can't hide it.
 const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move"]
 const STEP_BACK_DB := -6.0
+# Whoever dies this soon after someone else shares the blow. Two of them would peak far higher than one.
+const BLOW_TIME := 0.09
 # How long after the blow the first piece may be heard landing, how long after one the next may, and how fast it has to
 # be, in pixels a second, to splat. A head is always heard.
 const PIECE_WAIT := 0.11
@@ -255,6 +257,7 @@ var _takes: Dictionary[StringName, int] = {}
 var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
+var _blow := 0.0
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 var _settled := 0.0
@@ -745,10 +748,13 @@ func _step_back(by: float) -> void:
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
 func _kill() -> void:
 	_step_back(STEP_BACK_DB)
-	var crowd := log(_kills.size()) / log(2)
+	var struck := _blow > 0
+	var crowd := log(_kills.size() + int(struck)) / log(2)
 	var burning := _series and _series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
 	var room := BEAM_KO_DB if burning else 0.0
-	play(&"ko_blow", CENTRE, room + crowd)
+	if not struck:
+		play(&"ko_blow", CENTRE, room + crowd)
+		_blow = BLOW_TIME
 	for at: Vector2 in _kills:
 		play(&"ko_burst", _spot(at), room - 2.0 * crowd)
 	_music.dip()
@@ -806,6 +812,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_strain(dt)
 			_let_go()
 		_land(dt)
+		_blow -= dt
 		if _kills:
 			_kill()
 	_music.tick(dt, series, paused)
