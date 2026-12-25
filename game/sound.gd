@@ -20,6 +20,7 @@ const MIX := {
 	&"ko_chunk": [&"chunk", -9.0, 0.12],
 	# How they died, named after Powers.Family, or after Series.how when it wasn't a shot.
 	&"how": [&"how", -9.0, 0.0],
+	&"how_rock": [&"how", -7.0, 0.0],
 	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
 	&"suit": [&"prize", -3.0, 0.0],
 	&"shield": [&"prize", -3.0, 0.0],
@@ -89,7 +90,9 @@ const MIX := {
 	&"launch": [&"pad", -9.0, 0.02],
 	&"warp": [&"pad", -9.0, 0.03],
 	&"return": [&"pad", -9.0, 0.04],
-	# What can hurt them.
+	# What can hurt them. Rock that comes loose shakes until it drops, and breaks up where it lands.
+	&"loose": [&"hazard", -4.0, 0.0],
+	&"crash": [&"hazard", -6.0, 0.04],
 	&"crack": [&"hazard", -6.0, 0.03],
 	&"glass": [&"hazard", -6.0, 0.03],
 	&"teeth": [&"hazard", -5.0, 0.0],
@@ -162,6 +165,10 @@ const LAST_WORD := 0.14
 # A head comes off just after the blow, and then the last word waits for it.
 const POP_WAIT := 0.08
 const POP_WORD := 0.5
+# Someone under a rock has to be flat before they can breathe.
+const FLAT_WORD := 0.3
+# A loose rock shakes for this long at the pitch it was made at.
+const SHAKE := 0.5
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
 const LOOT_GAP := 0.13
@@ -394,6 +401,11 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# These happen all over the arena, so they play in the middle.
 		&"teeth": _warn(kind)
 		&"spikes", &"warning": play(kind)
+		&"loose":
+			# It stops as the rock lets go. A big one holds on for longer, so it's lower too.
+			var holds := clampf(0.36 + value / 700.0, 0.4, 0.8)
+			_soon(kind, at, holds, SHAKE / holds)
+		&"crash": _soon(kind, at, clampf(1.5 * log(value / 40.0) / log(2), -2.5, 3.0), clampf(pow(40.0 / value, 0.25), 0.6, 1.2))
 		&"pickup":
 			_drop("gong")
 			# The number is what the winner holds now. The prize itself is still on show until this is over.
@@ -454,7 +466,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"hit": _soon(&"break", at)
 		&"ko":
 			_kills.append(at)
-			_soon(_killer(), at, 0.0, 1.0, LAST_WORD)
+			var word := _killer()
+			_soon(word, at, 0.0, 1.0, FLAT_WORD if word == &"how_rock" else LAST_WORD)
 			_clap(actor, target)
 
 		&"map": _forget()

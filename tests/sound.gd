@@ -37,6 +37,7 @@ func _run() -> void:
 	_clips()
 	_crowds()
 	_warnings()
+	_rocks()
 	_menus()
 	_volumes()
 	_songs()
@@ -156,6 +157,19 @@ func _levels(sound: Sound) -> Vector2:
 	sound.event(&"absorb", 0, 0, Vector2(640, 400), 0)
 	sound.tick(STEP, null)
 	return Vector2(sound.get(&"_groups")[&"guard"][-1].volume_db, AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")))
+
+
+# A loose rock shakes until it drops, whatever its size, so nobody walks under one that has gone quiet.
+func _rocks() -> void:
+	for piece: Vector2 in [Vector2(12, 0.4), Vector2(98, 0.5), Vector2(400, 0.8)]:
+		var sound := _sound()
+		sound.event(&"loose", 0, -1, Vector2(640, 400), int(piece.x))
+		sound.tick(STEP, null)
+		var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"hazard"][-1]
+		var heard := voice.stream.get_length() / voice.pitch_scale if voice.playing else 0.0
+		if absf(heard - piece.y) > STEP:
+			_fail("%d cells of rock shake for %f s and sound for %f s" % [piece.x, piece.y, heard])
+		sound.free()
 
 
 # Every press in a menu and every side that sits down has something to play. A missing clip is a script error.

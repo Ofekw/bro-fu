@@ -2,7 +2,7 @@
 // whatever did it gets the last word, a moment later and well underneath.
 import { RATE, TAU, add, blank, drive, fall, Filter, fold, make, mix, ring, rise, scale, shape, sum, turning } from "../dsp.mjs";
 import { clunk, crack, lump, snaps, thump } from "../parts.mjs";
-import { bell, coin, crackle, horn, hubcap, organ, pipe, saucer, wings } from "../voices.mjs";
+import { bell, coin, crackle, horn, hubcap, organ, pipe, saucer, throat, wings } from "../voices.mjs";
 
 /** Stapled to the wall, twice. */
 function temp(random) {
@@ -97,10 +97,25 @@ function walls(random) {
   return drive(add(out, snaps(random, { count: 30, spread: 0.36, low: 520, high: 3000, dry: 0.004 }), 0, 1.3), 1.5, 0.15);
 }
 
+/** Flattened, and folded into pleats. Every breath they take now is an accordion's. */
+function rock(random) {
+  const out = blank(0.62);
+  // Squashed on the first chord, springing back on the second.
+  for (const [at, long, chord, sag] of [[0, 0.17, [415.3, 554.37, 659.26], 0], [0.19, 0.4, [329.63, 440, 554.37], 2.2]]) {
+    for (const [n, hz] of chord.entries()) for (const beat of [-1, 1]) {
+      const bend = t => 2 ** (-sag * rise(t - 0.12, long - 0.12) / 12);
+      add(out, throat(random, long, t => (hz + 3.2 * beat) * bend(t), [[520, 1.4, 1], [1350, 2, 1.2], [2700, 2.2, 1]], {
+        gain: t => rise(t, 0.012) * (0.55 + 0.45 * fall(t, 0.09)) * rise(long - t, sag ? 0.16 : 0.03), width: 0.05, jitter: 0.002, breath: 0.5,
+      }), at + 0.002 * n, 0.4);
+    }
+  }
+  return out;
+}
+
 const clip = (name, build, options = {}) => ({ name: `how_${name}_1`, make: random => [build(random)], ...options });
 
 export default [
   clip("temp", temp), clip("spin", spin, { dull: true }), clip("hype", hype, { dull: true }), clip("comet", comet), clip("skip", skip, { dull: true }),
   clip("buzz", buzz, { dull: true }), clip("cash", cash), clip("orbit", orbit, { dull: true }), clip("lag", lag, { dull: true }),
-  clip("spikes", spikes), clip("walls", walls, { dull: true }),
+  clip("spikes", spikes), clip("walls", walls, { dull: true }), clip("rock", rock, { dull: true }),
 ];

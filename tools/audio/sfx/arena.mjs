@@ -148,6 +148,51 @@ function spikes(random, i) {
   return out;
 }
 
+const SHAKE = 0.5; // sound.gd plays it faster or slower, so it stops as the rock lets go.
+
+/** Stone against stone: a hard knock with no note to it. */
+const stone = (random, hz, tau) => add(ring(0.12, [
+  [hz, tau, 1, random() * TAU], [hz * 1.47, tau * 0.75, 0.8, random() * TAU], [hz * 2.09, tau * 0.55, 0.7, random() * TAU],
+  [hz * 3.4, tau * 0.3, 0.55, random() * TAU], [hz * 0.41, tau * 1.4, 0.5, random() * TAU],
+]), make(0.004, t => random.noise() * fall(t, 0.0007)), 0, 0.9);
+
+/** A boulder splits off, and its teeth chatter. Sand pours out from under it until there's nothing under it at all. */
+function loose(random, i) {
+  const out = blank(SHAKE), teeth = blank(SHAKE), knocks = [], sand = new Filter();
+  add(out, crack(random, { low: 700, high: 8000, tau: 0.007, click: 0.6 }), 0, 1);
+  add(out, lump(random, { low: 420, high: 4200, count: 16, tau: 0.026 }), 0, 0.45);
+  for (let at = 0.03; at < SHAKE - 0.015; at += random.between(0.93, 1.07) / mix(18, 32, at / SHAKE)) knocks.push(at);
+  for (const [k, at] of knocks.entries()) add(teeth, stone(random, [880, 640][k % 2] * (1 + 0.05 * i), 0.0075), at, mix(0.75, 1, at / SHAKE));
+  add(out, drive(teeth, 2.2));
+  let k = -1;
+  return add(out, make(SHAKE, t => {
+    while (k + 1 < knocks.length && knocks[k + 1] <= t) k++;
+    // Every knock shakes more of it out.
+    const puff = 0.45 + 0.55 * fall(t - (knocks[k] ?? 0), 0.014);
+    return sand.step(random.noise(), 5400, 0.7).band * puff * mix(0.35, 1, t / SHAKE) * rise(t, 0.02) * rise(SHAKE - t, 0.006);
+  }), 0, 0.8);
+}
+
+/** It lands, and it isn't one rock any more. The pieces roll apart, and the last pebble takes its time. */
+function crash(random, i) {
+  const out = blank(0.95), dust = new Filter(), sand = new Filter();
+  add(out, crack(random, { low: 450, high: 6500, tau: 0.009, click: 1 }), 0, 1.1);
+  add(out, thump(0.3, { floor: 54 + 4 * i, drop: 150, sag: 26, hold: 0.012, tau: 0.05, push: 2.6 }), 0, 0.5);
+  add(out, drive(lump(random, { low: 140, high: 3400, count: 26, tau: 0.045, slope: 0.35, long: 0.3 }), 1.6, 0.2), 0, 0.42);
+  add(out, make(0.7, t => {
+    const x = random.noise();
+    return dust.step(x, 320 + 1700 * fall(t, 0.07), 0.8).low * rise(t, 0.012) * fall(t, 0.12) + 0.6 * sand.step(x, mix(6200, 3400, t / 0.7), 0.8).band * rise(t, 0.03) * fall(t, 0.17);
+  }));
+  for (let k = 0; k < 8; k++) {
+    const piece = stone(random, random.octaves(330, 1300), 0.014), gap = random.between(0.06, 0.1);
+    for (let n = 0, at = 0.05 + 0.055 * k + 0.03 * random(); n < 3; n++, at += gap * 0.6 ** (n - 1)) add(out, piece, at, 1.1 * 0.9 ** k * 0.5 ** n);
+  }
+  add(out, snaps(random, { count: 34, spread: 0.45, low: 1100, high: 5200, dry: 0.0035 }), 0.02, 0.8);
+  const pebble = stone(random, 2150 - 170 * i, 0.0045);
+  for (const [k, at] of [0.6, 0.73, 0.815, 0.87].entries()) add(out, pebble, at + 0.015 * i, 0.9 * 0.75 ** k);
+  return out;
+}
+
 /** A siren cranked by hand, dying away as the arm gets tired. The walls are about to move. */
 function warning(random) {
   const long = 1.7, horn = new Filter(), high = turning(), low = turning();
@@ -164,5 +209,5 @@ const dull = true;
 export default [
   ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
   ...takes("dash", 3, dash, { dull }), ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, poof, { dull }),
-  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("warning", 1, warning, { dull }),
+  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("warning", 1, warning, { dull }),
 ];
