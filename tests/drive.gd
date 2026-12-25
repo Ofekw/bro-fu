@@ -180,6 +180,7 @@ class Ledger:
 		space.size += size
 		space.smallest = minf(space.smallest, size)
 		var moving := bout.pulses.size()
+		var scene: Dictionary = rounds.back().space
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				time.out += 1
@@ -190,6 +191,7 @@ class Ledger:
 				_end_wait(body.id)
 			moving += 1
 			time.alive += 1
+			scene.alive += 1
 			time.dry += int(body.ammo == 0)
 			_dash[body.id] = body.recharge <= 0
 			var gaps: Array[float] = []
@@ -208,8 +210,12 @@ class Ledger:
 					shots += 1
 			space.shots += shots
 			space.swarmed += int(shots > 1)
+			scene.swarmed += int(shots > 1)
 		space.moving += moving
 		space.most = maxi(space.most, moving)
+		scene.play += 1
+		scene.moving += moving
+		scene.most = maxi(scene.most, moving)
 
 	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 		if kind in [&"go", &"cast", &"hit", &"absorb", &"ko"]:
@@ -219,7 +225,8 @@ class Ledger:
 				_go = frame
 				_shots.clear()
 				_entered.clear()
-				rounds.append({"map":bout.map, "winner":-1, "prize":-1})
+				rounds.append({"map":bout.map, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
+					"space":{"play":0, "alive":0, "swarmed":0, "moving":0, "most":0}})
 			&"cast":
 				casts[form(data)] = casts.get(form(data), 0) + 1
 				var spots := {}
@@ -229,8 +236,9 @@ class Ledger:
 				for shot: Cast.Pulse in bout.pulses:
 					if not _shots.has(shot):
 						_shots[shot] = {"frame":frame, "spots":spots}
-			&"pickup", &"world":
-				if actor >= 0:
+			&"pickup", &"world", &"omen":
+				# With a warning first, the world changes a second after its prize was taken.
+				if actor >= 0 and not (kind == &"world" and bout.rules.get(&"heads_up")):
 					var prize: String = form(data) if kind == &"pickup" else Main.Rules.WORLD_NAMES[data]
 					prizes[prize] = prizes.get(prize, 0) + 1
 					if rounds.back().prize < 0:
@@ -611,11 +619,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 					report.aim = [snappedf(body.aim.x, 0.001), snappedf(body.aim.y, 0.001)]
 		if target >= 0:
 			report.target = target + 1
-		if kind == &"world":
+		if kind in [&"world", &"omen"]:
 			report.world = Main.Rules.WORLD_NAMES[data]
 		if kind == &"point":
 			report.score = _scores()
-		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect"]:
+		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss"]:
 			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
 			report.form = "GRID" if grid else Powers.title(data)
 		if detail:

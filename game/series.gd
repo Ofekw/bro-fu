@@ -17,6 +17,7 @@ const WARNING := 19.0
 const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
 const BLACKOUT := 33.0
+const HEADS_UP := 1.0
 const MAPS := 7
 const JOB_MAPS := 3
 const TO_WIN := 4
@@ -33,12 +34,17 @@ var players: Array[int]
 var sides: Array[int] = []
 var fighters: Array[Fighter] = []
 var pulses: Array[Cast.Pulse] = []
+# The shot behind the event being sent. Spikes and the closing grid have none.
+var cause: Cast.Pulse
 var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
 var job: Objective
 # What everyone starts this map with.
 var gun := 0
+# With Heads Up on: the world prize someone has taken, and the seconds until it hits.
+var coming := Rules.World.NORMAL
+var coming_in := 0.0
 var map := 1
 var timed: bool:
 	get: return rules.return_delay(mode) > 0
@@ -52,6 +58,7 @@ var winner := -1
 var edge := 0.0
 var _next_surge := SHRINK
 var _spiked := 0
+var _bringer: Fighter
 var _framing: Framing
 
 
@@ -119,6 +126,8 @@ func _open_map() -> void:
 	edge = 0.0
 	_next_surge = SHRINK
 	_spiked = 0
+	coming = Rules.World.NORMAL
+	coming_in = 0.0
 
 
 func _glass(panel: Arena.Platform) -> void:
@@ -164,12 +173,19 @@ func step(dt: float) -> void:
 	if phase != Phase.PLAY:
 		return
 	elapsed += dt
+	if coming_in > 0:
+		coming_in -= dt
+		if coming_in <= 0.00001:
+			_change_world(coming, _bringer)
 	var previous := arena.world
+	var left := arena.world_left
 	var prize := arena.special()
 	var charging := prize and prize.cooldown > 0
 	arena.advance(dt)
 	if previous != arena.world:
 		event.emit(&"world", -1, -1, Vector2.ZERO, arena.world)
+	elif rules.heads_up and left > HEADS_UP and arena.world_left <= HEADS_UP:
+		event.emit(&"omen", -1, -1, Vector2.ZERO, Rules.World.NORMAL)
 	if charging and prize.cooldown <= 0:
 		event.emit(&"gong", -1, -1, prize.pos, prize.world)
 	if timed:
@@ -329,15 +345,26 @@ func _collect() -> void:
 		winner.ammo = rules.ammo
 	if pad.shield:
 		winner.shielded = true
-	if pad.world != Rules.World.NORMAL:
-		arena.set_world(pad.world)
-		for body: Fighter in fighters:
-			body.align_gravity()
-		event.emit(&"world", winner.id, -1, winner.center(), pad.world)
-	else:
+	if pad.world == Rules.World.NORMAL:
 		event.emit(&"pickup", winner.id, -1, winner.center(), winner.power)
+	elif rules.heads_up:
+		coming = pad.world
+		coming_in = HEADS_UP
+		_bringer = winner
+		event.emit(&"omen", winner.id, -1, winner.center(), coming)
+	else:
+		_change_world(pad.world, winner)
 	if not pad.take():
 		arena.pickups.clear()
+
+
+func _change_world(world: Rules.World, taker: Fighter) -> void:
+	coming = Rules.World.NORMAL
+	coming_in = 0.0
+	arena.set_world(world)
+	for body: Fighter in fighters:
+		body.align_gravity()
+	event.emit(&"world", taker.id, -1, taker.center(), world)
 
 
 func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
@@ -360,6 +387,7 @@ func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
 
 func _resolve_pulses(dt: float) -> void:
 	for pulse: Cast.Pulse in pulses:
+		cause = pulse
 		pulse.advance(dt, arena)
 		var owner := pulse.caster
 		if pulse.caught and pulse.primary_volley == owner.volley:
@@ -373,14 +401,19 @@ func _resolve_pulses(dt: float) -> void:
 				var hit := pulse.contact(target)
 				if hit != Fighter.Hit.NONE:
 					_impact(hit, target, owner, pulse.power)
+				elif pulse.slips(target):
+					event.emit(&"dodge", target.id, owner.id, pulse.brush, pulse.power)
 		if pulse.blocked and not pulse.dead:
 			pulse.dead = true
 			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)
+		elif pulse.missed():
+			event.emit(&"miss", owner.id, -1, pulse.pos, pulse.power)
 		if pulse.crater.is_finite():
 			var radius := pulse.crater_radius()
 			if arena.dig(pulse.crater, radius):
 				event.emit(&"dig", owner.id, -1, arena.wrap_point(pulse.crater), roundi(radius))
 			pulse.crater = Vector2.INF
+	cause = null
 	for i: int in range(pulses.size() - 1, -1, -1):
 		if pulses[i].dead:
 			pulses.remove_at(i)

@@ -344,6 +344,38 @@ def powers(matches):
           f"{sum('/' in form for form in killers)} of them got a KO.")
 
 
+def guns(matches):
+    """Says how rounds go with each gun that everyone starts with, and which ones fill the screen."""
+    played = [entry for entry in rounds(matches) if "space" in entry]
+    if not played:
+        raise capture.Problem("this file was saved before starting guns were recorded. Run it again.")
+    parts = [entry["gun"].split("/") if "/" in entry["gun"] else ["none"] * 3 for entry in played]
+    for part, heading in enumerate(["STARTING SUIT", "STARTING PATTERN"]):
+        groups = {}
+        for pieces, entry in zip(parts, played):  # zip walks two lists side by side.
+            groups.setdefault(pieces[part], []).append(entry)
+        lines = [[heading, "Rounds", "Seconds", "Moving things", "At the busiest", "Two shots close by"]]
+        for name, group in sorted(groups.items(), key=lambda item: -busiest(item[1])):
+            count = {key: sum(entry["space"][key] for entry in group) for key in ("play", "alive", "swarmed", "moving")}
+            lines.append([name, str(len(group)), f"{middle([entry['seconds'] for entry in group]):.1f}",
+                          f"{count['moving'] / count['play']:.1f}", f"{busiest(group):.0f}",
+                          f"{share(count['swarmed'], count['alive']):.1f}%"])
+        print()
+        layout(lines)
+    suits, patterns = (sorted({pieces[part] for pieces in parts}) for part in (0, 1))
+    lines = [["AT THE BUSIEST", *patterns]]
+    for suit in suits:
+        groups = [[entry for pieces, entry in zip(parts, played) if pieces[:2] == [suit, pattern]] for pattern in patterns]
+        lines.append([suit, *(f"{busiest(group):.0f}" if group else "-" for group in groups)])
+    print()
+    layout(lines)
+
+
+def busiest(played):
+    """The most fighters and shots on screen at once, in a typical round."""
+    return middle([entry["space"]["most"] for entry in played])
+
+
 def show(chosen):
     columns = {}
     for path in chosen.files:
@@ -354,10 +386,10 @@ def show(chosen):
         for match in matches:
             group = {"mode": match["mode"], "players": f"{match['seats'].count(',') + 1} players", "": ""}[chosen.by]
             columns.setdefault(" ".join(filter(None, [path.stem, group])), []).append(match)
-    if chosen.powers:
+    if chosen.powers or chosen.guns:
         for name, matches in columns.items():
             print(f"\n=== {name}, {len(matches)} matches")
-            powers(matches)
+            (powers if chosen.powers else guns)(matches)
     elif chosen.events:
         happenings(columns)
     else:
@@ -382,6 +414,7 @@ def main():
     look.add_argument("files", type=Path, nargs="+")
     look.add_argument("--by", choices=["mode", "players"], default="", help="split each file into columns")
     look.add_argument("--powers", action="store_true", help="show which suits, patterns and effects get used and kill")
+    look.add_argument("--guns", action="store_true", help="show how rounds go with each starting gun")
     look.add_argument("--events", action="store_true", help="count everything the game announces, per minute")
     look.set_defaults(command=show)
     chosen = parser.parse_args()

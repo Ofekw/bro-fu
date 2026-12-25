@@ -21,6 +21,8 @@ class Pulse:
 	const BLINK_TIME := 0.11
 	const TARGET_RADIUS := 13.0
 	const CONTACT_TIE := 0.001
+	# How far outside its reach a shot can go past someone and still be a close call.
+	const NEAR := 18.0
 	const ORBIT_RADIUS := 62.0
 	const ORBIT_TIME := 0.40
 	# Only the projectile core collides with terrain, not its expanding halo.
@@ -48,11 +50,16 @@ class Pulse:
 	var hidden := false
 	# Where this shot has just gone off against rock or in the air. The series digs it, then clears it.
 	var crater := Vector2.INF
+	# Where it went past the last rival it slipped by.
+	var brush: Vector2
 	var _launch := false
 	var _offset: Vector2
 	var _direction: Vector2
 	var _tempo: float
 	var _hit_mask := 0
+	var _passed := 0
+	# The gap its latest blink jumped, where it can't hit anyone.
+	var _leap: Vector2
 	var _transfers: int
 
 	func _init(actor: Fighter, at: Vector2, heading: Vector2, wait := 0.0) -> void:
@@ -80,6 +87,10 @@ class Pulse:
 
 	func made_contact() -> bool:
 		return _hit_mask != 0
+
+	# Whether it has just run out in the open air without touching anyone.
+	func missed() -> bool:
+		return age >= DURATION[family] and not (burst or hidden or returning or made_contact())
 
 	func crater_radius() -> float:
 		return (LAG_CRATER if family == Family.LAG and burst else CRATERS[family]) * (HEAVY_CRATER if heavy else 1.0)
@@ -125,6 +136,7 @@ class Pulse:
 				if not returning and age >= 0.41:
 					returning = true
 					_hit_mask = 0
+					_passed = 0
 				if returning:
 					velocity = arena.delta(pos, caster.center()).normalized() * 960.0
 				pos += velocity * dt
@@ -196,6 +208,7 @@ class Pulse:
 		if family == Family.SKIP:
 			# Check cover across the gap, but never hit a fighter in it.
 			last = pos
+			_leap = travel
 			hidden = blocked
 		if returning and not blocked:
 			var home := arena.delta(pos, caster.center())
@@ -270,6 +283,27 @@ class Pulse:
 		if caster.hp and hit != Fighter.Hit.ABSORB and power != 0 and Powers.effect(power) == Powers.Effect.HASTE:
 			caster.haste = 0.98
 		return hit
+
+	# Whether it has just gone close by a rival and done nothing: past them, over them in a blink, or
+	# straight through someone who only just got back in. True once per rival each way.
+	func slips(target: Fighter) -> bool:
+		var bit := 1 << target.id
+		if target.side == caster.side or target.hp <= 0 or (_hit_mask | _passed) & bit or target.id in shield_hits:
+			return false
+		var start := last - _leap
+		var path := caster.stage.delta(last, pos) + _leap
+		var offset := caster.stage.delta(last, target.center()) + _leap
+		var along := offset.dot(path)
+		if along < 0 or along >= path.length_squared():
+			return false
+		var point := path * along / path.length_squared()
+		if point.distance_to(offset) > radius + TARGET_RADIUS + NEAR:
+			return false
+		if caster.stage.shot_cover(start + point, offset - point).fraction <= 1:
+			return false
+		_passed |= bit
+		brush = caster.stage.wrap_point(start + point)
+		return true
 
 
 static func fire(actor: Fighter, pulses: Array[Pulse]) -> void:

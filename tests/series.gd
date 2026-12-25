@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_crate_lane()
 	_cache_visits()
 	_worlds()
+	_heads_up()
 	_grid_prize()
 	_closest_claim()
 	_shield_supply()
@@ -45,6 +46,7 @@ func _initialize() -> void:
 	_transfer()
 	_retracting_teeth()
 	_dash_contacts()
+	_shot_calls()
 	_front_guard()
 	_entry_guard()
 	_returning_guard()
@@ -651,6 +653,50 @@ func _worlds() -> void:
 			_fail("Tailwind must speed up only running; Heat Haze must not slow pilots")
 
 
+func _heads_up() -> void:
+	const FLIP := Arena.Rules.World.FLIP
+	for cut_short: bool in [false, true]:
+		var inputs := Controls.new()
+		for id: int in 2:
+			inputs.seats[id].assign(id)
+		var options := Arena.Rules.new()
+		options.heads_up = true
+		options.first = Arena.Rules.First.WORLD
+		options.worlds = 1 << (FLIP - 1)
+		options.duration = 4
+		var game := Series.new(inputs, 70, Series.Mode.LAST, options)
+		game.fighters[0] = Fighter.new(0, 0, _prize(_room(game)).pos, game.arena)
+		var called := []
+		game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, data: int) -> void:
+			if kind in [&"omen", &"world"]:
+				called.append([kind, actor, data])
+		)
+		_ticks(game, 68 + 81)
+		if called != [[&"omen", 0, FLIP]] or game.coming != FLIP or not is_equal_approx(game.coming_in, 1.0):
+			_fail("Taking a world prize must first give everyone a second's warning, got %s" % [called])
+		if cut_short:
+			game.pulses.append(Cast.Pulse.new(game.fighters[0], game.fighters[1].center(), Vector2.RIGHT))
+			_ticks(game, 1 + 90 + 45 + 60)
+			if game.map != 2 or game.coming or game.coming_in or called.size() != 1 or game.arena.world:
+				_fail("A warning must not carry over to the next map, got %s" % [called])
+			continue
+		_ticks(game, 59)
+		if called.size() != 1 or game.arena.world:
+			_fail("The world must not change before its warning runs out")
+		_ticks(game, 1)
+		if called.back() != [&"world", 0, FLIP] or game.arena.world != FLIP or game.coming or game.fighters[1].down != -1:
+			_fail("The world must change when its warning runs out, got %s" % [called])
+		_ticks(game, 178)
+		if called.size() != 2:
+			_fail("The warning before a world ends came early")
+		_ticks(game, 2)
+		if called.back() != [&"omen", -1, 0]:
+			_fail("A world must also warn a second before it ends, got %s" % [called])
+		_ticks(game, 60)
+		if called.size() != 4 or called.back() != [&"world", -1, 0]:
+			_fail("The world must end a second after its last warning, got %s" % [called])
+
+
 func _rotating_starts() -> void:
 	var controls := Controls.new()
 	var ids := [0, 2, 3]
@@ -1248,6 +1294,77 @@ func _dash_contacts() -> void:
 			_ticks(game, 13)
 			if runner.perfect_flash > 0.0:
 				_fail("Gold feedback must expire after the brief perfect window")
+
+
+func _shot_calls() -> void:
+	const SKIP := 4
+	const PIERCING := 2
+	# Where P1's shot starts from the middle of the fighter on the roof, its suit, what else
+	# is going on, and everything that should be said about it.
+	for scenario: Array in [
+		[Vector2(-100, 0), 0, &"", [&"ko"]],
+		[Vector2(-100, 0), PIERCING, &"entry", [&"dodge", &"miss"]],
+		[Vector2(-100, 0), 0, &"dash", [&"absorb"]],
+		[Vector2(-100, -35), 0, &"", [&"dodge", &"miss"]],
+		[Vector2(-100, -45), 0, &"", [&"miss"]],
+		[Vector2(40, -35), 0, &"", [&"miss"]],
+		[Vector2(-100, -35), 0, &"friend", [&"miss"]],
+		[Vector2(-100, -38), 0, &"slab", [&"miss"]],
+		[Vector2(-100, -35), 0, &"wall", [&"cover"]],
+		[Vector2(-126, 0), SKIP, &"", [&"dodge", &"miss"]],
+		[Vector2(-100, 0), 0, &"shield", [&"hit", &"miss"]],
+	]:
+		var extra: StringName = scenario[2]
+		var inputs := Controls.new()
+		for id: int in (4 if extra == &"friend" else 2):
+			inputs.seats[id].assign(id)
+		var game := Series.new(inputs, 108, Series.Mode.LAST)
+		var stage := _room(game)
+		_ticks(game, 68)
+		for id: int in game.fighters.size():
+			game.fighters[id] = Fighter.new(id, game.side_of(id), Vector2(100 + 30 * id, Stage.FLOOR), stage)
+		var other := 2 if extra == &"friend" else 1
+		var body := Fighter.new(other, game.side_of(other), Stage.MIDDLE, stage)
+		game.fighters[other] = body
+		var middle := body.center()
+		var start: Vector2 = middle + scenario[0]
+		game.fighters[0].power = scenario[1]
+		var shot := Cast.Pulse.new(game.fighters[0], start, Vector2.RIGHT)
+		game.pulses.append(shot)
+		match extra:
+			&"entry":
+				body.entry = Fighter.ENTRY_TIME
+			&"slab":
+				Stage.rock(stage, Vector2(600, 600), Vector2(680, 608))
+			&"wall":
+				Stage.rock(stage, Vector2(600, 560), Vector2(608, 648))
+			&"shield":
+				# The next shot of the same volley goes through whoever just lost a shield.
+				body.shielded = true
+				var second := Cast.Pulse.new(game.fighters[0], start - Vector2(30, 0), Vector2.RIGHT)
+				second.shield_hits = shot.shield_hits
+				game.pulses.append(second)
+		var said: Array[StringName] = []
+		game.event.connect(func(kind: StringName, a: int, b: int, at: Vector2, power: int) -> void:
+			if kind in [&"dodge", &"miss", &"cover", &"absorb", &"hit", &"ko"]:
+				said.append(kind)
+				if game.cause not in game.pulses or game.cause.power != power:
+					_fail("The series must name the shot behind %s, %s" % [kind, scenario])
+			elif kind in [&"dash", &"result"] and game.cause:
+				_fail("No shot is behind %s" % kind)
+			if kind == &"dodge" and ([a, b] != [other, 0] or at.distance_to(Vector2(middle.x, start.y)) > 1):
+				_fail("Wrong dodge: P%d from P%d at %s, %s" % [a + 1, b + 1, at, scenario])
+			if kind == &"miss" and [a, b] != [0, -1]:
+				_fail("A miss belongs to whoever fired, %s" % [scenario])
+		)
+		for tick: int in 90:
+			if extra == &"dash":
+				# Into the shot, just before it arrives.
+				inputs.seats[1].button(Controls.LEFT, true)
+				inputs.seats[1].button(Controls.DODGE, tick >= 4)
+			_ticks(game, 1)
+		if said != scenario[3] or game.cause:
+			_fail("A shot was called %s, %s" % [said, scenario])
 
 
 func _front_guard() -> void:
