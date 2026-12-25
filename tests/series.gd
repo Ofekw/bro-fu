@@ -1791,6 +1791,7 @@ func _boots() -> void:
 		[Vector2(0, -200), &"", ["dive", "stomp", "ko by stomp", "loot"], 3],
 		[Vector2(14, -200), &"", ["dive", "stomp", "ko by stomp", "loot"], 3],
 		[Vector2(40, -200), &"", ["dive", "thud"], 2],
+		[Vector2(-70, -200), &"run", ["dive", "thud"], 2],
 		[Vector2(-10, -200), &"dash", ["dive", "absorb by stomp", "perfect by stomp", "thud"], 2],
 		[Vector2(0, -200), &"shield", ["dive", "stomp", "hit by stomp"], 2],
 		[Vector2(0, -200), &"fall", [], 2],
@@ -1811,7 +1812,10 @@ func _boots() -> void:
 			diver.ammo = 2
 			rival.shielded = extra == &"shield"
 			game.rules.boots = extra != &"off"
+			diver.velocity.x = Fighter.SPEED if extra == &"run" else 0.0
+			game.controls.seats[0].button(Controls.RIGHT, extra == &"run")
 			var bounce := 0.0
+			var mark := Vector2.INF
 			for tick: int in range(1, 61):
 				# The dash has to start on the tick the boots land, or it carries P2 clear of them.
 				var close := stage.delta(diver.pos, crown).y * diver.down < Fighter.DIVE_SPEED / 60.0
@@ -1819,8 +1823,13 @@ func _boots() -> void:
 				game.controls.seats[1].button(Controls.DODGE, extra == &"dash" and close)
 				var heard := said.size()
 				_ticks(game, 1)
+				if diver.diving and mark == Vector2.INF:
+					mark = diver.landing
+				if diver.diving and stage.delta(mark, diver.landing).length() > 3:
+					_fail("The landing spot moved from %s to %s, %s" % [mark, diver.landing, scenario])
 				for what: String in said.slice(heard):
-					if what in ["stomp", "thud"] and stage.delta(diver.landing, diver.pos).length() > 1:
+					var off := stage.delta(diver.landing, diver.pos)
+					if what in ["stomp", "thud"] and absf(off.x) > 1 or what == "thud" and absf(off.y) > 1:
 						_fail("The landing spot was %s, not %s, %s" % [diver.landing, diver.pos, scenario])
 					if what == "thud" and (diver.knee <= 0 or not diver.busy):
 						_fail("A dive that misses must end on one knee")

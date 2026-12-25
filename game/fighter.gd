@@ -107,7 +107,7 @@ var swing := Vector2.RIGHT
 var diving := false
 ## Seconds left hanging in the air: before the drop, or on top of someone's head after it.
 var hang := 0.0
-## Where a dive will end: the first head or floor below. It counts on past the bottom of the map.
+## The floor where a dive will end, whoever is in its way. It counts on past the bottom of the map.
 var landing: Vector2
 ## Seconds left down on one knee after a dive that missed.
 var knee := 0.0
@@ -384,6 +384,11 @@ func brawl(dt: float, seat: Controls.Seat) -> Fist:
 	return Fist.PUNCH
 
 
+# Which way a punch would go. On the ground a fist stays level unless it's clearly aimed up or down.
+func punch_way() -> Vector2:
+	return Vector2(signf(aim.x), 0) if ground and absf(aim.y) < 0.35 else aim
+
+
 func _lunge() -> void:
 	windup = 0.0
 	lunge = LUNGE_TIME
@@ -391,10 +396,8 @@ func _lunge() -> void:
 	_struck = 0
 	_smashed = false
 	entry = 0.0
-	swing = aim
-	if ground and absf(swing.y) < 0.35:
-		swing = Vector2(signf(swing.x), 0)
-	elif swing.y * down < 0:
+	swing = punch_way()
+	if swing.y * down < 0:
 		ground = null
 	if swing.x:
 		facing = signf(swing.x)
@@ -448,21 +451,19 @@ func perch(at: Vector2) -> void:
 	pos.y = wrapf(center().y + crown, Arena.TOP, stage.bottom) + HALF_HEIGHT * down
 
 
-# The first head or floor under a dive, given the middle of everyone it could land on.
-func find_landing(rivals: Array[Vector2]) -> Vector2:
-	var fall := _room_below(stage.height)
-	for at: Vector2 in rivals:
-		var crown := stage.delta(pos, at) - Vector2(0, HALF_HEIGHT * down)
-		if absf(crown.x) <= BOOTS.x:
-			fall = minf(fall, fposmod(crown.y * down, stage.height))
-	return pos + Vector2(0, fall * down)
+# The floor a dive will end on, from wherever its curl comes to rest.
+func find_landing() -> Vector2:
+	var brake := minf(hang, absf(velocity.x) / CURL_BRAKE)
+	var drift := (velocity.x - 0.5 * signf(velocity.x) * CURL_BRAKE * brake) * brake
+	drift = stage.ground.reach_x(box(), drift)
+	return pos + Vector2(drift, _room_below(stage.height, drift) * down)
 
 
-# How far they'd fall before landing on something, up to a limit.
-func _room_below(limit: float) -> float:
-	var room := absf(stage.ground.reach_y(box(), limit * down))
+# How far they'd fall from here, or from this far to the side, before landing on something, up to a limit.
+func _room_below(limit: float, across := 0.0) -> float:
+	var room := absf(stage.ground.reach_y(box(Vector2(across, 0)), limit * down))
 	for p: Arena.Platform in stage.platforms:
-		if p.solid and overlaps_x(p):
+		if p.solid and overlaps_x(p, across):
 			room = minf(room, fposmod((p.surface(down) - pos.y) * down, stage.height))
 	return room
 

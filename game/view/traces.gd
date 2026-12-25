@@ -1,6 +1,6 @@
 ## What's over in a moment: the way the gun of the opening demonstration shoots, the way the shot that knocked
-## someone out came, where a dive is about to land, and a mark of its own for a shot that was dodged or wasted.
-## None of it covers a shot that still counts, or anyone in the fight.
+## someone out came, the way a punch or a dive is about to go, and a mark of its own for a shot that was dodged
+## or wasted. None of it covers a shot that still counts, or anyone in the fight.
 extends "res://game/view/air.gd"
 
 const Cast = preload("res://game/cast.gd")
@@ -18,16 +18,29 @@ const LINE := 4.0
 const RIM := 2.5
 # A disc comes home the way it went, so each way keeps this far to one side.
 const LANE := 5.0
-# How high a boot hovers over the place where a dive will end.
-const HOVER := 14.0
+# The arrow in front of a fist: where it starts and ends, counted from the middle of whoever is about to punch,
+# how wide its line is, and how far in front of its end that line stops. It ends where a punch still hits.
+const PUNCH := Vector2(34, 116)
+const THICK := 14.0
+const HEAD := 24.0
+# How far over the floor the lowest arrowhead of a dive is, how far apart they are, and how near they come to
+# the feet they lead away from.
+const LOW := 34.0
+const STEP := 40.0
+const NEAR := 28.0
+# Half the size of the ring where a dive will end, how many times bigger the one that closes in on it is with a
+# second to go, and how many bars go round.
+const RING := Vector2(26, 8)
+const CLOSING := 3.5
+const ROUND := 20
 
 var _splinters := _part(Models.splinter(), 128)
 var _cells := _part(Models.cell(), 8)
-var _boots := _part(Models.boot(), 8)
-var _boot_backs := _part(Models.boot(3.0), 8)
+var _pointers := _part(Models.pointer(), 64)
+var _pointer_backs := _part(Models.pointer(3.0), 64)
 var _darts := _part(Models.dart(), 768)
-var _tips := _part(Models.tip(), 8)
-var _tip_backs := _part(Models.tip(3.0), 8)
+var _tips := _part(Models.tip(), 16)
+var _tip_backs := _part(Models.tip(3.0), 16)
 var _prize := Prize.new()
 var _rescue := Rescue.new()
 
@@ -352,19 +365,73 @@ func _color(id: int) -> Color:
 	return Look.CREW[id][0] if id >= 0 else Look.PAPER
 
 
-# A boot over the place where someone is about to come down, and a line to it from theirs.
+# Where a punch or a dive is about to go, in the colour of whoever is about to do it, and white once it can hit.
 func _warn() -> void:
 	for body: Fighter in _series.fighters:
-		if not body.diving:
-			continue
-		var tint := Color(_color(body.id), 0)
-		var sole := body.landing - Vector2(0, HOVER * body.down)
-		var form := Basis(Vector3.BACK, PI) if body.down < 0.0 else Basis.IDENTITY
-		for shift: Vector2 in _shifts(Rect2(body.pos, Vector2.ZERO).expand(body.landing).grow(30)):
-			_bar(body.pos + shift, sole + shift, 7.0, DEPTH, Color(Look.INK, 0))
-			_bar(body.pos + shift, sole + shift, 3.0, DEPTH + 0.05, tint)
-			_boot_backs.put(Transform3D(form, _spot(sole + shift, DEPTH + 0.1)), Color(Look.INK, 0))
-			_boots.put(Transform3D(form, _spot(sole + shift, DEPTH + 0.15)), tint)
+		if body.diving:
+			# A dive after the last knockout can't hit anyone.
+			if _series.phase == Series.Phase.PLAY:
+				_warn_below(body)
+		elif body.windup > 0.0 or body.lunge > 0.0:
+			_warn_ahead(body)
+
+
+# An arrow as far as the punch will get, or up to the first rock. Its line fills up from the fist on. Once the
+# punch is on its way, the end of the arrow stays where it was.
+func _warn_ahead(body: Fighter) -> void:
+	var off := body.lunge > 0.0
+	var way := body.swing if off else body.punch_way()
+	var from := body.center()
+	var reach := PUNCH.y - ((Fighter.LUNGE_TIME - body.lunge) * Fighter.LUNGE_SPEED if off else 0.0)
+	reach *= minf(1.0, _arena.ground.sweep(from, way * reach, Vector2.ZERO).x)
+	if reach < PUNCH.x + THICK:
+		return
+	var tint := Color(Look.HOT if off or body.windup >= 1.0 else _color(body.id), 0)
+	var form := Basis(Vector3.BACK, -way.angle())
+	# A bar sticks out half its width past both its ends.
+	var line := Vector2(PUNCH.x, reach - HEAD) + Vector2(THICK, -THICK) * 0.5
+	var full := lerpf(line.x, line.y, 1.0 if off else body.windup)
+	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way * reach).grow(20)):
+		var start := from + shift
+		if line.y > line.x:
+			_bar(start + way * line.x, start + way * line.y, THICK + 2.0 * RIM, DEPTH + 0.1, Color(Look.INK, 0))
+			_bar(start + way * line.x, start + way * full, THICK, DEPTH + 0.15, tint)
+		_tip_backs.put(Transform3D(form, _spot(start + way * reach, DEPTH + 0.1)), Color(Look.INK, 0))
+		_tips.put(Transform3D(form, _spot(start + way * reach, DEPTH + 0.15)), tint)
+
+
+# Down to a ring on the floor. A second one closes in on it until the boots are where someone's head would be, and
+# arrowheads light up one by one on the way there.
+func _warn_below(body: Fighter) -> void:
+	var fall := (body.landing.y - body.pos.y) * body.down
+	var left := body.hang + maxf(0.0, fall - Fighter.HALF_HEIGHT - Fighter.BOOTS.y) / Fighter.DIVE_SPEED
+	var wide := RING * (1.0 + CLOSING * left)
+	for shift: Vector2 in _shifts(Rect2(body.landing - wide, wide * 2.0).grow(10)):
+		_loop(body.landing + shift, RING, _color(body.id))
+		if left > 0.0:
+			_loop(body.landing + shift, wide, _color(body.id))
+	var most := floori((fall - NEAR - LOW) / STEP) + 1
+	for k: int in most:
+		var tip := body.landing - Vector2(0, (LOW + STEP * (most - 1 - k)) * body.down)
+		var lit := (1.0 - body.hang / Fighter.CURL_TIME) * most >= k
+		_point(tip, Vector2(0, body.down), lit, Look.HOT if body.hang <= 0.0 else _color(body.id))
+
+
+func _point(tip: Vector2, way: Vector2, lit: bool, tint: Color) -> void:
+	var form := Basis(Vector3.BACK, -way.angle())
+	for shift: Vector2 in _shifts(Rect2(tip, Vector2.ZERO).grow(20)):
+		_pointer_backs.put(Transform3D(form, _spot(tip + shift, DEPTH + 0.1)), Color(Look.INK, 0))
+		if lit:
+			_pointers.put(Transform3D(form, _spot(tip + shift, DEPTH + 0.15)), Color(tint, 0))
+
+
+# A ring as thin when it's wide as when it's small.
+func _loop(at: Vector2, half: Vector2, tint: Color) -> void:
+	for k: int in ROUND:
+		var from := at + half * Vector2.from_angle(TAU * k / ROUND)
+		var to := at + half * Vector2.from_angle(TAU * (k + 1) / ROUND)
+		_bar(from, to, LINE + 2.0 * RIM, DEPTH + 0.1, Color(Look.INK, 0))
+		_bar(from, to, LINE, DEPTH + 0.15, Color(tint, 0))
 
 
 func _draw_bits(dt: float) -> void:

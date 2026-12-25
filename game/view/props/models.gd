@@ -32,10 +32,6 @@ const GATE := [
 const SWIRL := [Vector2(1, 0), Vector2(0.72, 0.5), Vector2(0.42, 1.1), Vector2(0.16, 1.8)]
 const TONES := [[0.80, 0.67, 0.50], [0.67, 0.50, 0.36], [0.45, 0.33, 0.25], [0.2]]
 const ARMS := 9
-# A boot seen from the side, standing on its sole.
-const BOOT := [
-	Vector2(-9, 26), Vector2(4, 26), Vector2(4, 13), Vector2(13, 9), Vector2(17, 4), Vector2(17, 0), Vector2(-9, 0),
-]
 # The colours of a piñata, the one that holds out longest first.
 const BANDS := [Color("12d7ff"), Color("ffd21f"), Color("ff5cf0")]
 # The right wing of the bird that carries it, from the shoulder out.
@@ -235,11 +231,6 @@ static func splinter() -> ArrayMesh:
 		solid.tri(Vector3(-12, 0, 0), hip[i], next, Color.WHITE)
 	solid.shade()
 	return solid.model()
-
-
-# The sign that someone is coming down boots first. Grown a little, it's the dark board behind that sign.
-static func boot(grow := 0.0) -> ArrayMesh:
-	return _cut(Solid.inset(BOOT, -grow))
 
 
 # A sign of the game's own alphabet, this many pixels high and never much wider. Grown a little, it's

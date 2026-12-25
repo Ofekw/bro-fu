@@ -395,6 +395,9 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	if bare and mark.holds == Marker.Holds.SHOTS and not still:
 		mark.bump = 0.6
 	mark.holds = Marker.Holds.GOLD if series.carrying(body) else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
+	if body.windup > 0.0:
+		# The raised fist and the arrowheads in front of it say the rest.
+		mark.holds = Marker.Holds.NOTHING
 	mark.gun_left = not body.unarmed
 	mark.armed = mark.armed + dt if series.shot_ready(body) else 0.0
 	mark.named = maxf(0.0, mark.named - dt)
@@ -519,7 +522,7 @@ func _draw() -> void:
 			_catch(body)
 		if _human(body):
 			_arrival(body)
-			if body.hp > 0:
+			if body.hp > 0 and body.windup <= 0.0:
 				_dart(body, _marks[body.id])
 	for puff: Puff in _puffs:
 		_float(puff)

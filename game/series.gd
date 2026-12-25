@@ -871,11 +871,7 @@ func _blows() -> void:
 		if point.is_finite() and arena.dig(point, Fighter.FIST_HOLE):
 			event.emit(&"dig", body.id, -1, point, roundi(Fighter.FIST_HOLE))
 		if body.diving:
-			var heads: Array[Vector2] = []
-			for rival: Fighter in fighters:
-				if rival.hp > 0 and rival.side != body.side:
-					heads.append(rival.center())
-			body.landing = body.find_landing(heads)
+			body.landing = body.find_landing()
 
 
 # Two punches coming at each other bounce off.
