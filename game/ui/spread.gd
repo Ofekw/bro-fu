@@ -19,6 +19,8 @@ class Row extends RefCounted:
 	# Its middle, and half its size.
 	var at := Vector2.ZERO
 	var half := Vector2.ZERO
+	# It stays where it is, and the others keep out of its way.
+	var fixed := false
 
 
 # Nearest the ground first.
@@ -45,25 +47,36 @@ func settle(rows: Array[Row], rise: float, screen: Vector2) -> void:
 				var near := clampf(_short(low, high, rise) / 6.0, 0.0, 1.0)
 				var push := near * 0.5 * minf(crossed, maxf(0.0, 2.0 * _slide(low, high) - crossed))
 				var way := 1.0 if high.at.x >= low.at.x else -1.0
-				shift[i] -= way * push
-				shift[j] += way * push
+				shift[i] -= way * push * _give(low, high)
+				shift[j] += way * push * _give(high, low)
 	for i: int in many:
 		var row := _order[i]
-		row.at.x = clampf(row.at.x + shift[i], row.half.x + SIDE, screen.x - row.half.x - SIDE)
+		if not row.fixed:
+			row.at.x = clampf(row.at.x + shift[i], row.half.x + SIDE, screen.x - row.half.x - SIDE)
 	# How much of the way each pair has to stack.
 	var share := func(i: int, j: int) -> float:
 		var slide := _slide(_order[i], _order[j])
 		return maxf(clampf(over[i * many + j] / slide * 2.0 - 1.0, 0.0, 1.0), clampf(_crossed(_order[i], _order[j]) / SIDE, 0.0, 1.0))
 	for turn: int in 2:
 		for j: int in many:
-			for i: int in j:
-				_order[j].at.y += rise * maxf(0.0, _short(_order[i], _order[j], rise)) * share.call(i, j)
+			var row := _order[j]
+			if row.fixed:
+				continue
+			for i: int in many:
+				var other := _order[i]
+				# It also climbs past one that can't move, as soon as it reaches into that from below and if
+				# there's room for it up there.
+				if i < j or (other.fixed and _short(row, other, rise) > 0.0 and _fits(row, other, rise, screen)):
+					row.at.y += rise * maxf(0.0, _short(other, row, rise)) * share.call(mini(i, j), maxi(i, j))
 	# A stack that runs off the screen comes back from the edge.
 	for i: int in range(many - 1, -1, -1):
 		var row := _order[i]
+		if row.fixed:
+			continue
 		row.at.y = maxf(row.at.y, row.half.y + EDGE) if rise < 0.0 else minf(row.at.y, screen.y - row.half.y - EDGE)
 		for j: int in range(i + 1, many):
-			row.at.y -= rise * maxf(0.0, _short(row, _order[j], rise)) * share.call(i, j)
+			if not _order[j].fixed:
+				row.at.y -= rise * maxf(0.0, _short(row, _order[j], rise)) * share.call(i, j)
 
 
 func _rank(rows: Array[Row], rise: float) -> void:
@@ -82,6 +95,11 @@ func _rank(rows: Array[Row], rise: float) -> void:
 				sorted = false
 
 
+# How much of its half a row slides to get off another: nothing if it's fixed, and both halves if the other is.
+static func _give(row: Row, other: Row) -> float:
+	return 0.0 if row.fixed else 2.0 if other.fixed else 1.0
+
+
 # How far two rows overlap from side to side, counting the air between them.
 static func _crossed(a: Row, b: Row) -> float:
 	return a.half.x + b.half.x + SIDE - absf(a.at.x - b.at.x)
@@ -90,6 +108,12 @@ static func _crossed(a: Row, b: Row) -> float:
 # How much farther the higher row has to climb to clear the lower one.
 static func _short(low: Row, high: Row, rise: float) -> float:
 	return low.half.y + high.half.y + GAP - (high.at.y - low.at.y) * rise
+
+
+# Whether a row still fits on the screen beyond another.
+static func _fits(row: Row, other: Row, rise: float, screen: Vector2) -> bool:
+	var end := other.at.y + rise * (other.half.y + GAP + 2.0 * row.half.y)
+	return end >= EDGE and end <= screen.y - EDGE
 
 
 static func _slide(a: Row, b: Row) -> float:

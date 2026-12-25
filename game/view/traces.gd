@@ -228,6 +228,12 @@ func tick(dt: float, eye: Vector3) -> void:
 	_rescue.tick(dt, eye)
 
 
+## The arrow of the newest knockout by a shot. The HUD hears of one after this has, and hangs the number of
+## whoever fired on its tip.
+func arrow() -> Blame:
+	return _blames[-1]
+
+
 func _clear() -> void:
 	_trails.clear()
 	_blames.clear()

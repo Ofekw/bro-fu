@@ -55,6 +55,8 @@ func _run() -> void:
 	_company()
 	await _markers()
 	await _prize_and_skull()
+	await _who_did_it()
+	_room_to_warn()
 	await _hanging_prize()
 	await _empty_hands()
 	for alone: bool in [false, true]:
@@ -353,14 +355,22 @@ func _markers() -> void:
 	bout.fighters[0].pos = Vector2(300, 400)
 	marks.tick(1.0)
 	var mark := marks._marks[0]
-	var clear := mark.seen
 	var stone := _stone_shows(await _picture(), mark)
-	var through := bout.arena.view.affine_inverse() * mark.kit().get_center()
-	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], through, Vector2.RIGHT))
-	marks.tick(1.0)
-	if clear < 1.0 or mark.seen >= clear:
-		_fail("Shots left must fade while a round flies through them")
-	bout.pulses.clear()
+	var in_arena := bout.arena.view.affine_inverse()
+	var through := in_arena * mark.kit().get_center()
+	# A plain shot, then a bomb of Late Fee's that hasn't gone off yet.
+	for form: int in [0, 16]:
+		var clear := mark.seen
+		bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], through, Vector2.RIGHT, 0.0, form))
+		marks.tick(1.0)
+		if clear < 1.0 or mark.seen >= clear:
+			_fail("Shots left must fade while a shot is in front of them (power %d)" % form)
+		bout.pulses[0].pos = in_arena * mark.dart
+		marks.tick(1.0)
+		if mark.seen < 1.0 or mark.dart_seen >= 1.0:
+			_fail("The aim dart must fade while a shot is in front of it (power %d)" % form)
+		bout.pulses.clear()
+		marks.tick(1.0)
 	# Whatever happens around it, the stone keeps saying who they are.
 	for step: String in ["under a round", "over another fighter", "with an empty gun", "with the gold", "with another gun"]:
 		match step:
@@ -451,6 +461,126 @@ func _prize_and_skull() -> void:
 	marks.tick(0.2)
 	if marks._marks[1].seen < 1.0:
 		_fail("A shot passing the skull mustn't dim it")
+
+
+# In 3D, the number of whoever knocks someone out hangs where the arrow of the shot ends and points at them,
+# as soon as nobody stands there. A punch gets one too. Spikes and walls don't, because nobody did that.
+func _who_did_it() -> void:
+	_fresh_3d()
+	game.rules.dynamic_camera = false
+	game.rules.hop_home = false
+	game.rules.spikes = false
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110)
+	var bout := game.series
+	var arena := bout.arena
+	Stage.clear(arena)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = true
+	var fighters := bout.fighters
+	for body: Main.Fighter in fighters:
+		body.shielded = false
+	# P2 from the side with P1 right beside them, then P4 from right above.
+	for target: int in [1, 3]:
+		var before := marks._credits.size()
+		for body: Main.Fighter in fighters:
+			body.pos = Vector2(180 + 300 * body.id, 400)
+			body.velocity = Vector2.ZERO
+			body.ground = null # Or whatever they stood on last takes them back.
+		if target == 1:
+			fighters[0].pos.x = fighters[1].pos.x - 55.0
+		var way := Vector2.RIGHT if target == 1 else Vector2.DOWN
+		bout.pulses.append(Series.Cast.Pulse.new(fighters[0], fighters[target].center() - way * 60.0, way, 0.0, 0))
+		_ticks(8)
+		if fighters[target].hp or marks._credits.size() != before + 1:
+			_fail("P1's shot should knock out P%d and leave P1's number there" % (target + 1))
+			return
+		var credit: Main.Ui.MatchHud.Marks.Credit = marks._credits[-1]
+		if (credit.wait > 0.0) != (target == 1):
+			_fail("P1's number should wait only while P1 stands in its place (P%d, %.2f s to go)" % [target + 1, credit.wait])
+		fighters[0].pos = Vector2(180, 400)
+		_ticks(1)
+		var tip := marks.pin(credit.at) - marks._credit_gap(credit.way)
+		var end := arena.on_screen(arena.wrap_point(game.stage.traces.arrow().tip))
+		if tip.distance_to(end) > 1.0:
+			_fail("P1's number should start where the arrow to P%d ends (%s, not %s)" % [target + 1, tip, end])
+		var box := marks._credit_box(credit.at, credit.way)
+		if box.intersects(marks._marks[target].box()) or not Rect2(Vector2.ZERO, marks.SCREEN).encloses(box):
+			_fail("P1's number should be in sight and clear of P%d's skull" % (target + 1))
+		var painted := _painted(await _picture(), Rect2i(box), Main.Ui.Look.CREW[0][0])
+		if painted < 60:
+			_fail("The number beside P%d should be in P1's color (%d pixels)" % [target + 1, painted])
+	marks.hear(&"ko", -1, 0, fighters[0].center(), 0)
+	if marks._credits.size() != 2:
+		_fail("Nobody's number should hang beside someone who ran into spikes")
+	marks.hear(&"ko", 3, 2, fighters[2].center(), 0)
+	if marks._credits.size() != 3 or marks._credits[-1].by != 3:
+		_fail("P4's number should hang beside someone P4 punched")
+
+
+# In 3D, no marker covers a raised fist, someone curled up for a dive or the ring where they'll land. That's
+# all the warning the others get.
+func _room_to_warn() -> void:
+	_fresh_3d()
+	game.rules.dynamic_camera = false
+	game.rules.spikes = false
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110)
+	var bout := game.series
+	var arena := bout.arena
+	Stage.clear(arena)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var fighters := bout.fighters
+	var who := fighters[0]
+	# In the open with P2 close by, then alone right under the edge of the screen. P3 is where the dive ends.
+	for height: float in [330.0, 80.0]:
+		for dives: bool in [false, true]:
+			var where := "a %s at %d" % ["dive" if dives else "punch", height]
+			for id: int in 4:
+				fighters[id].pos = [Vector2(640, height), Vector2(668, 330), Vector2(640, 540), Vector2(1000, 400)][id]
+			who.windup = 0.0
+			who.diving = false
+			who.aim = Vector2.RIGHT
+			marks.tick(1.0)
+			who.windup = 0.0 if dives else 0.5
+			who.diving = dives
+			who.hang = 0.2 if dives else 0.0
+			who.landing = Vector2(640, 484)
+			for step: int in 6:
+				marks.tick(1.0 / 60.0)
+			var pose := arena.view * Rect2(who.pos - Vector2(22, 66), Vector2(44, 66))
+			var ring := arena.view * Rect2(who.landing - Vector2(26, 8), Vector2(52, 16))
+			for id: int in 4:
+				var box := marks._marks[id].box()
+				if box.intersects(pose) or (dives and box.intersects(ring)):
+					_fail("P%d's marker should be clear of %s" % [id + 1, where])
+			if not dives and marks._marks[0].holds != Main.Ui.MatchHud.Marks.Marker.Holds.NOTHING:
+				_fail("The raised fist should be the only one there during %s" % where)
+	# With someone right below as well, there's no room left. It stays off the fist then.
+	who.diving = false
+	who.windup = 0.5
+	fighters[1].pos = Vector2(640, 160)
+	for step: int in 6:
+		marks.tick(1.0 / 60.0)
+	for id: int in 2:
+		if marks._marks[id].box().intersects(arena.view * Rect2(who.pos - Vector2(22, 66), Vector2(44, 33))):
+			_fail("P%d's marker should stay off a raised fist when there's no room for it" % (id + 1))
+	# A marker that can't get out of the way lets the warning through. This punch goes straight up.
+	who.pos = Vector2(640, 330)
+	who.aim = Vector2.UP
+	marks.tick(1.0)
+	if marks._marks[0].whole >= 1.0:
+		_fail("A marker in the way of a punch should fade")
 
 
 # In 3D with Piñata on, the prize goes to whoever catches it from wherever that was. The rim of the next one

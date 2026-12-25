@@ -28,6 +28,7 @@ var stage: Stage:
 	set(value):
 		stage = value
 		stage.foyer.add_child(_lobby)
+		_match.marks.traces = stage.traces
 var _lobby := Lobby.new()
 var _match := MatchHud.new()
 
