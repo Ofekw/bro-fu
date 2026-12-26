@@ -6,6 +6,7 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Perks = preload("res://game/perks.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
@@ -17,12 +18,17 @@ enum Answer { NONE, HOP, DASH, PARRY }
 const WAYS := 12
 const NEXT := 70.0
 const AFTER := 170.0
-# How far it stays from everyone else who has a sword, and from its own side.
+# How far it stays from everyone else who has a sword, from its own side, and from whatever is about to blow up.
 const BERTH := 130.0
 const ELBOWS := 80.0
-# How far off it throws from.
+const SHELTER := 40.0
+# How far it goes for a power-up that would push out another one. With room for it, it always goes.
+const TREAT := 110.0
+# How far off it throws from, and how much more often if there's little to lose: with one that comes back by itself, or with
+# another one in its other hand.
 const NEAR := 120.0
 const FAR := 440.0
+const CAREFREE := 0.3
 # How close it has to be to run at somebody, how long it keeps that up, and where the dash comes in.
 const RUSH := 240.0
 const RUSH_TIME := 1.1
@@ -54,10 +60,12 @@ var _dice := RandomNumberGenerator.new()
 var _keep: float
 var _climb: float
 var _throws: float
-# How long until it looks round again, whom it's after, and which way it runs until then.
+# How long until it looks round again, whom it's after, which way it runs until then, and where it's on its way to: its sword
+# or a power-up. INF if it's only after somebody.
 var _look := 0.0
 var _rival: Fighter
 var _way := Vector2.ZERO
+var _goal := Vector2.INF
 # Which way round them it goes.
 var _round := 1.0
 var _nerve := 0.0
@@ -90,6 +98,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if game.elapsed < _seen or game.elapsed > _seen + 0.5:
 		_calm = game.elapsed + _among(OPENING if game.elapsed < 1.0 else LANDING)
 	_seen = game.elapsed
+	_goal = _find_goal(game, body)
 	_look -= dt
 	if _look <= 0.0 or _rival not in game.fighters or _rival.hp <= 0:
 		_look = _dice.randf_range(0.08, 0.2)
@@ -108,6 +117,11 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_moves(dt, game, body, seat)
 		else:
 			_fetches(game, body, seat)
+		if _move == Move.NONE and _goal != Vector2.INF:
+			# The last few steps are straight there.
+			var rest := game.arena.delta(body.center(), _goal)
+			if rest.length() < NEXT:
+				_way = rest.normalized()
 	seat.motion(_way, false)
 
 
@@ -135,6 +149,16 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 	return best
 
 
+# Its sword, if that's somewhere else. Otherwise a power-up it can use, or the other one of its two swords.
+func _find_goal(game: Series, body: Fighter) -> Vector2:
+	if not body.sword.in_hand():
+		return body.sword.pos
+	var prize := game.perks.prize if game.perks else null
+	if prize and (body.kit.size() < Perks.MOST or game.arena.delta(body.center(), prize.center()).length() < TREAT):
+		return prize.center()
+	return body.other.pos if body.other and not body.other.in_hand() else Vector2.INF
+
+
 # Which way it's best to run, by what it's like a moment from now and a little later.
 func _best_way(game: Series, body: Fighter) -> Vector2:
 	var arena := game.arena
@@ -146,7 +170,7 @@ func _best_way(game: Series, body: Fighter) -> Vector2:
 	for i: int in WAYS:
 		var way := Vector2.from_angle(TAU * i / WAYS)
 		var worth := 0.65 * _worth(game, body, from + way * NEXT) + 0.35 * _worth(game, body, from + way * AFTER) + 0.3 * way.dot(_way)
-		if body.sword.in_hand():
+		if _goal == Vector2.INF:
 			worth += 0.5 * way.dot(across)
 		if worth > most:
 			most = worth
@@ -154,7 +178,7 @@ func _best_way(game: Series, body: Fighter) -> Vector2:
 	return best
 
 
-# How good a place is. Without a sword, the nearer to it the better.
+# How good a place is. On its way to something, the nearer to that the better.
 func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 	var arena := game.arena
 	var armed := body.sword.in_hand()
@@ -167,8 +191,12 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 			worth -= maxf(0.0, ELBOWS - far) / ELBOWS
 		elif other.sword.in_hand() and other.daze <= 0.0 and (other != _rival or not armed):
 			worth -= maxf(0.0, BERTH - far) / 40.0
-	if not armed:
-		return worth - arena.delta(at, body.sword.pos).length() / 40.0
+	if game.perks:
+		for fuse: Perks.Fuse in game.perks.fuses:
+			if game.side_of(fuse.sword.by) != body.side:
+				worth -= maxf(0.0, fuse.reach + SHELTER - arena.delta(at, fuse.at).length()) / 15.0
+	if _goal != Vector2.INF:
+		return worth - arena.delta(at, _goal).length() / 40.0
 	var keep := _keep if _rival.sword.in_hand() else 60.0
 	return worth - absf(arena.delta(at, _rival.center()).length() - keep) / 50.0 \
 		+ clampf(arena.relief.at(at) - _rival.height, -50.0, 50.0) * _climb
@@ -188,7 +216,10 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 			return
 		_nerve = _among(NERVE)
 		# From higher up a throw is faster and not so easy to stop.
-		if far > NEAR and not _rival.aloft() and _dice.randf() < _throws + 0.008 * maxf(0.0, above) and Slopes.clear(body, _rival):
+		var odds := _throws + 0.008 * maxf(0.0, above)
+		if body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand()):
+			odds += CAREFREE
+		if far > NEAR and not _rival.aloft() and _dice.randf() < odds and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
 			seat.aim = (Slopes.towards(body, _rival) + _rival.velocity * far / body.sword.speed).normalized().rotated(_dice.randfn(0.0, 0.05))
 			seat.button(Controls.THROW, true)
 			return
@@ -224,7 +255,8 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	var gap := game.arena.delta(body.center(), rival.center())
 	var armed := body.sword.in_hand()
 	var reach := body.sword.reach + Slopes.GIRTH if armed else FIST
-	if (gap + (rival.velocity - body.velocity) * LEAD).length() > reach or rival.aloft() or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
+	var lead := LEAD / body.sword.pace if armed else LEAD
+	if (gap + (rival.velocity - body.velocity) * lead).length() > reach or rival.aloft() or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
 			or (_move == Move.LEAP and not body.ground and rival.daze <= 0.0) or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
 		_draw = INF
 		return false
@@ -245,8 +277,6 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 func _fetches(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_move = Move.NONE
 	var home := game.arena.delta(body.center(), body.sword.pos)
-	if home.length() < NEXT:
-		_way = home.normalized()
 	if body.recharge <= 0.0 and home.length() > 50.0 and home.length() < 180.0:
 		_way = home.normalized()
 		seat.bearing = _way

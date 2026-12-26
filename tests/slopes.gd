@@ -7,6 +7,7 @@ const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Perks = preload("res://game/perks.gd")
 const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -32,6 +33,8 @@ func _initialize() -> void:
 	_check_hop()
 	_check_boots()
 	_check_throws()
+	_check_bounce()
+	_check_landings()
 	_check_slash()
 	_check_parry()
 	_check_keys()
@@ -187,6 +190,41 @@ func _flight(from: Vector2, to: Vector2, rocks: Array[Rect2] = [], hill := Calla
 	return 999
 
 
+# A sword that bounces off a cliff goes on along it. It doesn't come straight back.
+func _check_bounce() -> void:
+	_pair(Vector2(-150, -60), Vector2(-300, 200), [PLATEAU])
+	_equip(0, Perks.Perk.BOUNCE)
+	_game.controls.seats[0].aim = Vector2(2, 1).normalized()
+	_press(0, Controls.THROW)
+	for tick: int in 40:
+		_ticks(1)
+		if &"ricochet" in _said:
+			break
+	var way := _game.fighters[0].sword.way
+	if &"ricochet" not in _said or way.x > -0.7 or way.y < 0.2:
+		_fail("Off a cliff on its right a sword that came down from the left flies towards %s" % way)
+
+
+# A sword that comes down on open ground sticks there, whatever it could go through. One that bounces skips on the way it
+# was going.
+func _check_landings() -> void:
+	for perk: Perks.Perk in [Perks.Perk.PIERCE, Perks.Perk.BOUNCE]:
+		_pair(Vector2(-300, 0), Vector2(-300, 250))
+		_equip(0, perk)
+		# Not straight ahead, or it'd come round the canyon to whoever threw it.
+		_game.controls.seats[0].aim = Vector2(5, -1).normalized()
+		_press(0, Controls.THROW)
+		var sword := _game.fighters[0].sword
+		var far := 0.0
+		for tick: int in 180:
+			_ticks(1)
+			if sword.state == Sword.State.FLYING:
+				far += _game.arena.delta(sword.last, sword.pos).length()
+		var wanted := [1100.0, 1700.0] if perk == Perks.Perk.BOUNCE else [400.0, 600.0]
+		if sword.state != Sword.State.STUCK or far < wanted[0] or far > wanted[1]:
+			_fail("With %s a throw over open ground gets %.0f px far and is then in state %d" % [Perks.NAMES[perk], far, sword.state])
+
+
 # From the foot of a cliff a slash doesn't get to the top, but it does the other way round.
 func _check_slash() -> void:
 	for up: bool in [false, true]:
@@ -291,6 +329,13 @@ func _check_computers() -> void:
 			break
 	if &"throw" not in _said and &"slash" not in _said:
 		_fail("Two computers haven't made a move in 7 s")
+	_pair(Vector2(-200, 0), Vector2(200, 0))
+	brains = _brains(3)
+	_game.perks.prize = Perks.Prize.new(MIDDLE + Vector2(-150, 160), Perks.Perk.GIANT)
+	for tick: int in 120:
+		_think(brains)
+	if &"perk" not in _said:
+		_fail("In 2 s no computer has got to a power-up that's 220 px away")
 	var rocks: Array[Rect2] = []
 	for blocked: bool in [false, true]:
 		if blocked:
@@ -394,6 +439,11 @@ func _steer(id: int, way: Vector2) -> void:
 func _press(id: int, bit: int) -> void:
 	_game.controls.seats[id].button(bit, true)
 	_game.controls.seats[id].button(bit, false)
+
+
+func _equip(id: int, perk: Perks.Perk) -> void:
+	_game.perks.kits[id] = [perk]
+	_game.perks.outfit(_game.fighters[id])
 
 
 func _throw_at(id: int, other: int) -> void:

@@ -109,10 +109,19 @@ func _between(grid: PackedFloat32Array, point: Vector2) -> float:
 
 ## How steeply it goes up there: how many pixels for each pixel to the right, and for each one down the map.
 func slope(point: Vector2) -> Vector2:
+	return _steep(heights, point)
+
+
+## Which way it goes down the cliff there, or nothing where there isn't one.
+func way_out(point: Vector2) -> Vector2:
+	return (_steep(hills, point) - _steep(heights, point)).normalized()
+
+
+func _steep(grid: PackedFloat32Array, point: Vector2) -> Vector2:
 	var spot := (point - ground.origin) / Ground.CELL
 	var low := spot.floor()
 	var part := spot - low
-	var near := _corners(heights, Vector2i(low))
+	var near := _corners(grid, Vector2i(low))
 	return Vector2(lerpf(near[1] - near[0], near[3] - near[2], part.y), lerpf(near[2] - near[0], near[3] - near[1], part.x)) / Ground.CELL
 
 

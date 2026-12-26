@@ -30,6 +30,8 @@ const SLOWEST := 0.75
 const FASTEST := 1.3
 # There's little for a sword to stick in there, so it comes down after this much of the time it would fly level for.
 const RANGE := 0.55
+# How far one that skips over the ground gets each time, as a share of the time before.
+const SKIP := 0.65
 # Feet this close to the ground are on it.
 const TOUCH := 2.0
 ## How much of getting up has passed when everyone has lifted off.
@@ -240,6 +242,7 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 		sword.rising -= Sword.WEIGHT * dt
 		sword.over += sword.rising * dt
 	else:
+		sword.rising = 0.0
 		sword.over = move_toward(sword.over, HAND, 240.0 * dt)
 	var travel := sword.velocity * dt
 	if sword.hot:
@@ -252,8 +255,9 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 		sword._fresh = false
 		var cliff := stage.shot_cover(from, sweep, 2.0, false, true, sword.level)
 		if cliff.fraction <= 1.0:
-			sword.normal = -sword.way
 			var at := from + sweep * cliff.fraction
+			var out := stage.relief.way_out(at)
+			sword.normal = out if out.dot(sword.way) < 0.0 else -sword.way
 			sword.pos = stage.wrap_point(at - lead)
 			return stage.wrap_point(at)
 	else:
@@ -261,9 +265,16 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	sword.pos = _along(stage, sword.pos, travel)
 	if sinks and sword.over <= 0.0:
 		sword.over = 0.0
-		sword.normal = -sword.way
+		# The way out of the ground is up, and that's none of the ways on the map.
+		sword.normal = Vector2.ZERO
 		return sword.point()
 	return Vector2.INF
+
+
+## A sword that has come down goes on over the ground like a stone over water, for the nth time.
+static func skip(sword: Sword, times: int) -> void:
+	sword.go(Sword.State.FLYING)
+	sword.age = sword.straight * RANGE * (1.0 - pow(SKIP, times))
 
 
 # Where something gets to that goes this far on the screen and stays as high above the ground as it was.

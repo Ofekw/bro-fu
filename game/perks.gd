@@ -9,6 +9,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Paths = preload("res://game/paths.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
+const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 
 enum Perk { DOUBLE, TWIN, GIANT, SPLIT, RETURN, BOUNCE, PIERCE, BLAST }
@@ -276,7 +277,7 @@ func throw(sword: Sword) -> void:
 		var extra := Sword.new(sword.owner, bout.arena)
 		extra.spare = true
 		_fit(extra, kits[sword.owner])
-		extra.fly(sword.pos, sword.way.rotated(lean))
+		extra.fly(sword.pos, sword.way.rotated(lean), sword.threw_from)
 		bout.swords.append(extra)
 		_set_out(extra)
 
@@ -301,13 +302,14 @@ func fly(sword: Sword, dt: float) -> void:
 	sword.velocity = sword.velocity.move_toward(way * sword.speed, PULL * dt)
 
 
-## A deadly sword has run into something here, and [param normal] is the way out of it. Return true if it flies on.
+## A deadly sword has run into something here, and [param normal] is the way out of it, or nothing if it has come down onto
+## a canyon that lies on its back. Return true if it flies on.
 func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 	var kit := kits[sword.owner]
 	var trip := _trip(sword)
 	var stage := sword.stage
 	var hard := stage.ground.at(stage.wrap_point(at - normal * 4.0)) >= Arena.Ground.BEDROCK
-	if Perk.PIERCE in kit and not hard and sword.age <= sword.straight:
+	if Perk.PIERCE in kit and normal and not hard and sword.age <= sword.straight:
 		var ahead := stage.wrap_point(at + sword.way * AHEAD)
 		if stage.dig(ahead, sword.hole, Arena.Ground.MAKE_WAY, sword.by):
 			_bout().event.emit(&"dig", sword.by, -1, ahead, roundi(sword.hole))
@@ -316,11 +318,14 @@ func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 		return true
 	if Perk.BOUNCE in kit and trip.bounces < (SPARE_BOUNCES if sword.spare else BOUNCES) and not trip.homing:
 		trip.bounces += 1
-		sword.velocity = sword.velocity.bounce(normal)
-		sword.way = sword.velocity.normalized()
-		sword.pos = stage.wrap_point(sword.pos + normal * 2.0)
-		# The way ahead of it is as long as it was at first.
-		sword.go(Sword.State.FLYING)
+		if normal:
+			sword.velocity = sword.velocity.bounce(normal)
+			sword.way = sword.velocity.normalized()
+			sword.pos = stage.wrap_point(sword.pos + normal * 2.0)
+			# The way ahead of it is as long as it was at first.
+			sword.go(Sword.State.FLYING)
+		else:
+			Slopes.skip(sword, trip.bounces)
 		_bout().event.emit(&"ricochet", sword.owner, -1, at, trip.bounces)
 		return true
 	if sword.spare and Perk.RETURN in kit and not trip.homing and _body(sword.owner).hp > 0:
