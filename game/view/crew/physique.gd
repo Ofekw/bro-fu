@@ -12,12 +12,12 @@ enum {
 	THIGH, KNEE, SHIN, FOOT, FAR_THIGH, FAR_KNEE, FAR_SHIN, FAR_FOOT,
 	HAT, FACE, TRAIL,
 }
-const BONES := 50
+const BONES := 52
 # After the body's own come the fist everyone punches with, the open hand everyone dashes after and the
 # boots everyone dives in, the near one first. Then what the power brings: a gun and a device for the
 # back, with the parts of them that move. The undead carry nothing, so for them those are the hand that
-# points out of a grave, its forearm, the broken floor around it and a forearm that is down to the bone.
-# Last comes the other open hand, for a shot that is caught.
+# points out of a grave, its forearm, the broken floor around it and both forearms, down to the bone. Last
+# come the other open hand, for a shot that is caught, and the claws of the undead, the near one first.
 const MITT := 40
 const PALM := 41
 const BOOT := 42
@@ -25,6 +25,7 @@ const GUN := 44
 const PACK := 46
 const BARE := 47
 const OTHER_PALM := 49
+const CLAW := 50
 # How wide that fist is, and how far its knuckles are from the wrist.
 const MITT_WIDE := 0.38
 const KNUCKLES := 0.28
@@ -240,6 +241,9 @@ var glint := Vector4(1.0, 0.99, 0.88, 0.35)
 var spark := 0.84
 # Blood on it, which has to show.
 var blood := Color(0.88, 0.03, 0.22)
+# How bloody the undead stay, and how far their own colour pales towards the line around them.
+var stained := 0.3
+var ashen := 0.0
 # How square a loose head is, from an egg at 0 to a box at 1.
 var boxy := 0.2
 
@@ -403,8 +407,8 @@ func flail() -> void:
 	swing_off(2.55 + 0.55 * cos(beat * 0.9), 0.45 + 0.35 * sin(beat * 0.9), 0.45)
 
 
-# Somebody undead: both arms out with limp hands, a head that lolls and a foot that drags. "rear" is how far
-# one has reared up for its pounce.
+# Somebody undead: one arm reaching out below the face and the other hanging, both with limp hands, a head that
+# lolls and a foot that drags. "rear" is how far one has reared up for its pounce, with both hands over its head.
 func haunt(walking: bool, aloft: bool, rear: float) -> void:
 	var up := smoothstep(0.0, 1.0, rear)
 	var sway := sin(TAU * stride) if walking else sin(clock * 2.6)
@@ -424,7 +428,7 @@ func haunt(walking: bool, aloft: bool, rear: float) -> void:
 	# 0 is the free, near hand and 1 the one for the gun, the same order as in "palms". They stay apart, or they look
 	# like one.
 	for i: int in 2:
-		var angle := lerpf(-0.35 if i == 0 else 0.50, 0.8 if i == 0 else 2.2, up) + 0.10 * sin(clock * 3.1 + 2.0 * i)
+		var angle := lerpf(-0.90 if i == 0 else 0.15, 0.8 if i == 0 else 2.2, up) + 0.10 * sin(clock * 3.1 + 2.0 * i)
 		var way := Vector2.from_angle(angle)
 		var to := inside(Vector3(way.x, way.y, 0)) * (arm + fore) * 0.92
 		var pole := inside(Vector3(way.y, -way.x, 0))
@@ -432,8 +436,7 @@ func haunt(walking: bool, aloft: bool, rear: float) -> void:
 			off(to, pole)
 		else:
 			gun(to, pole)
-		# Limp hands, and claws once it has reared up.
-		way = way.rotated(-1.15)
+		way = way.rotated(-0.6)
 		palms[i] = inside(Vector3(way.x, way.y, 0))
 
 
@@ -1010,9 +1013,13 @@ func bared() -> ArrayMesh:
 		var tall: float = [0.10, 0.14, 0.08, 0.13, 0.09][i]
 		kit.on(PACK, Vector3(x, 0, 0.02 * (i % 2)), Vector3(0, 0, -2.2 * x))
 		kit.spike(kit.ring(0.0, 0.045, 0.045, 0.05, 4), Vector3(0, tall, 0))
+	# Bone stays white and hollows dark however small they are, or both sink into the colour of the body.
+	kit.loud = [IVORY, HOLLOW, HOT]
 	kit.paint(IVORY, 0.7)
-	kit.skin(rows(kit, BARE, [Vector4(0.0, 0.055, 0.055, 0.055), Vector4(0.045, 0.036, 0.036, 0.036),
-		Vector4(fore - 0.05, 0.036, 0.036, 0.036), Vector4(fore - 0.01, 0.055, 0.055, 0.055)]))
+	for i: int in 2:
+		kit.skin(rows(kit, BARE + i, [Vector4(0.0, 0.066, 0.066, 0.060), Vector4(0.05, 0.036, 0.036, 0.036),
+			Vector4(fore - 0.055, 0.036, 0.036, 0.036), Vector4(fore - 0.005, 0.066, 0.066, 0.060)]))
+		_claw(kit, CLAW + i)
 	grim(kit)
 	return kit.build()
 
@@ -1028,9 +1035,10 @@ func _cage(kit: Facet, list: Array, sides := 6, turn := PI / 6, wide := 1.04) ->
 	band.append(_between(list, high, wide))
 	kit.skin(rows(kit, CHEST, band, sides, turn))
 	kit.paint(IVORY, 0.8)
-	for i: int in 3:
-		var y := lerpf(low, high, (i + 0.5) / 3.0)
-		kit.skin(rows(kit, CHEST, [_between(list, y - 0.013, wide + 0.06), _between(list, y + 0.013, wide + 0.06)], sides, turn))
+	# Two bold ones. A third would leave no dark between them from as far away as anybody plays.
+	for i: int in 2:
+		var y := lerpf(low, high, (i + 0.5) / 2.0)
+		kit.skin(rows(kit, CHEST, [_between(list, y - 0.018, wide + 0.06), _between(list, y + 0.018, wide + 0.06)], sides, turn))
 
 
 static func _between(list: Array, y: float, wide: float) -> Vector4:
@@ -1041,6 +1049,46 @@ static func _between(list: Array, y: float, wide: float) -> Vector4:
 			var row := a.lerp(b, clampf((y - a.x) / (b.x - a.x), 0.0, 1.0))
 			return Vector4(y, row.y * wide, row.z * wide, row.w * wide)
 	return list[0]
+
+
+# A hand down to the bone, with its origin at the wrist: a narrow palm, three long fingers spread wide, each
+# hooked at the knuckle, and a thumb. All thin, because from far away only the gaps make it a hand.
+func _claw(kit: Facet, bone: int) -> void:
+	kit.on(bone, Vector3(0, 0.03, 0))
+	kit.box(Vector3(0.07, 0.08, 0.05), Vector2(1.35, 1.0))
+	for i: int in 4:
+		var angle: float = [0.76, 0.12, -0.52, -1.40][i]
+		var long: float = [0.28, 0.33, 0.29, 0.21][i]
+		var side: float = [-0.036, 0.0, 0.036, 0.040][i]
+		kit.on(bone, Vector3(side, 0.065 if i < 3 else 0.025, 0), Vector3(0, 0, angle))
+		var knuckle := kit.ring(long * 0.5, 0.019, 0.019, 0.022, 4, 0.0, Vector2(-0.012, 0))
+		kit.skin([kit.ring(0.0, 0.014, 0.014, 0.017, 4), knuckle])
+		kit.spike(knuckle, Vector3(0.02, long, 0))
+
+
+# A bare skull with its mouth open. "face" and "jaw" are the points of the near half of each. "eye" is the middle
+# of the near socket and "hole" its size, for those who have no other eyes. A light burns deep in each.
+func _skull(kit: Facet, size: Vector3, face: Array, jaw: Array, mouth: Vector3, eye := Vector3.ZERO, hole := Vector3.ZERO) -> void:
+	kit.paint(IVORY, 0.7)
+	kit.on(HEAD, Vector3.ZERO, Vector3.ZERO, size)
+	for half: Array in [face, jaw]:
+		var spots := []
+		for spot: Vector3 in half:
+			spots.append_array([spot, spot * Vector3(1, 1, -1)])
+		kit.hull(spots)
+	kit.paint(HOLLOW, 1.0)
+	kit.on(HEAD, mouth * size, Vector3.ZERO, size)
+	kit.box(Vector3(0.085, 0.034, 0.062))
+	if not hole:
+		return
+	for side: float in [1.0, -1.0]:
+		var at := eye * Vector3(1, 1, side)
+		kit.paint(HOLLOW, 1.0)
+		kit.on(HEAD, at * size, Vector3.ZERO, size)
+		kit.box(hole)
+		kit.paint([by_night[3], by_night[3], by_night[3]], 1.0)
+		kit.on(HEAD, (at + Vector3(hole.x * 0.5, -0.004, 0)) * size, Vector3.ZERO, size)
+		kit.box(Vector3(0.012, 0.018, hole.z * 0.4))
 
 
 # The open hand, with its origin at the wrist: a dark cuff, a flat palm, three fat fingers spread wide

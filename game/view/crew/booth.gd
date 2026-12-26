@@ -400,6 +400,8 @@ func _sizes() -> Image:
 				for row: int in skies.size():
 					_sky.background_color = Color(skies[row])
 					_dress(model, row >= days)
+					if model.undead:
+						model._unearth(true)
 					var at := Vector2i(cell.x * (block * acts.size() + line), cell.y * (actor * skies.size() + row))
 					sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
 		model.free()

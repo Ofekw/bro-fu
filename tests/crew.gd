@@ -278,6 +278,9 @@ func _haunt(who: int, problems: PackedStringArray) -> void:
 						far = maxf(far, (_flat(model.spot(Physique.CHEST, Vector3(0, 0.09, 0))) - MIDDLE * down).length())
 			if far > REACH:
 				problems.append("%s leaves the hitbox undead in %s: %.2f" % [NAMES[who], Act.keys()[act], far])
+		for i: int in 2:
+			if model.limb(Physique.CLAW + i).basis.y.length() < 0.5:
+				problems.append("%s has no claw %d undead" % [NAMES[who], i])
 		var hand: AABB = model._parts[3].mesh.get_meta(&"boxes")[Physique.GUN]
 		for angle: int in range(15, 180, 30):
 			var way := Vector2.from_angle(deg_to_rad(-angle * down))

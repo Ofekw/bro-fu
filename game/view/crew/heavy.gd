@@ -585,10 +585,10 @@ func grim(kit: Facet) -> void:
 		hole.append(Vector3(spot.x, spot.y, 0.232))
 	_carve(kit, CHEST, hole)
 	kit.paint(IVORY, 0.8)
-	for i: int in 3:
+	for i: int in 2:
 		var rib := []
 		for corner: int in 8:
-			rib.append(Vector3(0.045 if corner & 1 else -0.165, 0.725 + 0.045 * i + (0.013 if corner & 2 else -0.013), 0.245 if corner & 4 else 0.20))
+			rib.append(Vector3(0.045 if corner & 1 else -0.165, 0.735 + 0.070 * i + (0.018 if corner & 2 else -0.018), 0.245 if corner & 4 else 0.20))
 		_carve(kit, CHEST, rib)
 
 
@@ -655,11 +655,6 @@ func slouch(aloft: bool) -> void:
 	if not aloft:
 		_stance()
 		hips(-0.05, 0.56, 0.02, 0.85)
-
-
-# That half cannon trails behind him.
-func pounce() -> void:
-	pass
 
 
 func run() -> void:

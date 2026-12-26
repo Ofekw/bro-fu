@@ -263,15 +263,12 @@ func _bag(kit: Facet) -> void:
 		kit.box(Vector3(0.014, 0.036, 0.022))
 
 
-# Hollow eyes with a light in each, and ribs where the shirt has gone.
+# A skull under the cap, and ribs where the shirt has gone.
 func grim(kit: Facet) -> void:
-	kit.paint(HOLLOW, 1.0)
-	kit.on(HEAD, Vector3(0.010, 0.080, 0) * BIG, Vector3.ZERO, Vector3.ONE * BIG)
-	kit.skin([kit.ring(-0.030, 0.082, 0.0, 0.069, 8), kit.ring(0.024, 0.094, 0.0, 0.073, 8)])
-	kit.paint(HOT, 1.0)
-	for side: float in [1.0, -1.0]:
-		kit.on(HEAD, Vector3(0.088, 0.078, 0.032 * side) * BIG, Vector3.ZERO, Vector3.ONE * BIG)
-		kit.box(Vector3(0.026, 0.040, 0.036))
+	_skull(kit, Vector3.ONE * BIG, [Vector3(0.098, 0.108, 0.038), Vector3(0.010, 0.112, 0.074), Vector3(-0.076, 0.106, 0.044),
+		Vector3(0.094, 0.052, 0.046), Vector3(0.030, 0.042, 0.068), Vector3(0.110, 0.030, 0.018), Vector3(0.046, 0.026, 0.042), Vector3(-0.052, 0.036, 0.036)],
+		[Vector3(0.100, -0.002, 0.016), Vector3(0.092, -0.028, 0.014), Vector3(0.024, 0.010, 0.048), Vector3(0.020, -0.018, 0.036)],
+		Vector3(0.058, 0.014, 0), Vector3(0.080, 0.078, 0.042), Vector3(0.044, 0.046, 0.050))
 	_cage(kit, [Vector4(0.0, 0.080, 0.064, 0.102), Vector4(0.075, 0.108, 0.082, 0.136), Vector4(0.138, 0.082, 0.076, 0.118)])
 
 

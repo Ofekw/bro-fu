@@ -320,8 +320,11 @@ static func _bandage(kit: Facet, bone: int, list: Array, turn: float) -> void:
 	kit.skin(rings, true, true, [WRAP, LINEN, WRAP])
 
 
-# One lens is gone and the other burns.
+# A skull with the goggles still on. One lens is gone and the other burns.
 func grim(kit: Facet) -> void:
+	_skull(kit, Vector3.ONE, [Vector3(0.108, 0.034, 0.016), Vector3(0.112, 0.058, 0.012), Vector3(0.098, 0.130, 0.038), Vector3(0.054, 0.190, 0.028),
+		Vector3(-0.050, 0.176, 0.032), Vector3(0.0, 0.092, 0.068), Vector3(-0.082, 0.086, 0.038), Vector3(0.020, 0.030, 0.044), Vector3(-0.050, 0.040, 0.034)],
+		[Vector3(0.104, 0.008, 0.014), Vector3(0.094, -0.022, 0.012), Vector3(0.020, 0.014, 0.040), Vector3(0.014, -0.012, 0.030)], Vector3(0.062, 0.018, 0))
 	for side: float in [1.0, -1.0]:
 		kit.on(FACE, Vector3(0.078, 0.074, 0.046 * side), Vector3(0, -0.28 * side, -PI / 2))
 		kit.paint(HOLLOW if side > 0.0 else HOT, 1.0)

@@ -45,6 +45,9 @@ func _init() -> void:
 	glint = Vector4(1.0, 0.67, 0.29, 0.85)
 	spark = 0.70
 	blood = Color("6e0030")
+	# Dark stains all over the red would leave nothing but a dark shape from far away.
+	stained = 0.12
+	ashen = 0.2
 	hip = 0.050
 	thigh = 0.362
 	shin = 0.378
@@ -297,12 +300,13 @@ func _hood(kit: Facet) -> void:
 	kit.gloom = 1.0
 
 
-# Ribs below his shoulder pads and teeth on the mask.
+# Ribs below his shoulder pads, and a skull that sticks out of the hood.
 func grim(kit: Facet) -> void:
 	_cage(kit, [Vector4(-0.030, 0.088, 0.066, 0.100), Vector4(0.030, 0.108, 0.074, 0.116), Vector4(0.080, 0.126, 0.084, 0.134)])
-	for i: int in 4:
-		kit.on(HEAD, Vector3(0.120, 0.004, -0.030 + 0.020 * i) * SKULL_SIZE, Vector3.ZERO, SKULL_SIZE)
-		kit.box(Vector3(0.016, 0.022, 0.014))
+	_skull(kit, SKULL_SIZE, [Vector3(0.118, 0.134, 0.036), Vector3(0.070, 0.142, 0.076), Vector3(0.144, 0.086, 0.026), Vector3(0.100, 0.058, 0.080),
+		Vector3(0.150, 0.042, 0.018), Vector3(0.100, 0.034, 0.046), Vector3(0.040, 0.070, 0.060)],
+		[Vector3(0.138, 0.004, 0.018), Vector3(0.124, -0.040, 0.016), Vector3(0.066, 0.012, 0.050), Vector3(0.056, -0.036, 0.036)],
+		Vector3(0.098, 0.020, 0), Vector3(0.112, 0.090, 0.048), Vector3(0.056, 0.050, 0.060))
 
 
 func cuff(kit: Facet) -> void:

@@ -52,8 +52,7 @@ const WARM := 0.45
 const FOLLOW := 0.20
 const BRAKE := 0.08
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
-# How bloody the undead stay, and what they do in their own way. One that wins still dances.
-const STAINED := 0.3
+# What the undead do in their own way. One that wins still dances.
 const LIMP := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DROP, Act.SLIDE, Act.LAND]
 # How long both hands stay out after a shot they have sent back, and how hard one blows until then.
 const SENT := 0.09
@@ -439,7 +438,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_body = body
 		soaked.erase(body.id)
 		if body.undead:
-			soaked[body.id] = STAINED
+			soaked[body.id] = figure.stained
 		_center = center
 		_was_ground = body.ground != null
 		_was_jump = body.air_jump
@@ -482,7 +481,7 @@ func pose(body: Fighter, dt: float) -> void:
 		# A seam or a door, not a step.
 		shift = body.velocity * dt / UNIT
 	_center = center
-	var wet := maxf(STAINED if undead else 0.0, soaked.get(body.id, 0.0) - dt * 0.03)
+	var wet := maxf(figure.stained if undead else 0.0, soaked.get(body.id, 0.0) - dt * 0.03)
 	if wet != _soaked:
 		_soaked = wet
 		soaked[body.id] = wet
@@ -531,6 +530,7 @@ func pose(body: Fighter, dt: float) -> void:
 func _fall(body: Fighter) -> void:
 	if undead:
 		figure.bones[Physique.OFF_FORE] = figure.bones[Physique.BARE]
+		figure.bones[Physique.FORE] = figure.bones[Physique.BARE + 1]
 	if _soled > 0.0:
 		for i: int in _legs.size():
 			figure.bones[Physique.THIGH + i] = _legs[i]
@@ -674,7 +674,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	_raised = 0.0 if punching or catching else maxf(back, _raised - dt * 10.0)
 	_balled = 1.0 if punching else maxf(back, _balled - dt / (0.05 if grabs else FOLLOW))
 	_open = minf(1.0, _open + dt / 0.03) if spread else maxf(0.0, _open - dt / BRAKE)
-	_both = minf(1.0, _both + dt / 0.03) if (catching or undead) and figure.holder == Physique.HAND else maxf(0.0, _both - dt / BRAKE)
+	_both = minf(1.0, _both + dt / 0.03) if undead or catching and figure.holder == Physique.HAND else maxf(0.0, _both - dt / BRAKE)
 	# The same fist goes up for a Bro-Fu, but it only glows once the other one is up as well.
 	_greet(dt)
 	if punching:
@@ -780,7 +780,7 @@ func point(way: Vector2, out: float, down: float, dt: float) -> void:
 
 
 # Shows what only the undead have, or only that hand. Both use the bones of the power's gear. And they glow
-# in their own colour, with a light round "middle" that reaches that far.
+# in their own colour, with a light round "middle" that reaches that far and a paler line around them.
 func _unearth(on: bool, middle := Vector3(0, 0.6, 0), reach := 1.0) -> void:
 	if on or _eerie:
 		_parts[4].visible = on
@@ -788,11 +788,13 @@ func _unearth(on: bool, middle := Vector3(0, 0.6, 0), reach := 1.0) -> void:
 		_parts[2].visible = figure.kitted() and not on
 	if on:
 		var ink: Color = figure.by_night[0]
-		var own := Vector3(ink.r, ink.g, ink.b)
+		var pale: Color = figure.by_night[3]
+		var flag := ink.lerp(pale, figure.ashen)
+		paint(&"flag", Vector3(flag.r, flag.g, flag.b))
 		paint(&"halo", 3.2 + 0.8 * sin(figure.clock * 6.0))
-		paint(&"halo_ink", own)
+		paint(&"halo_ink", Vector3(pale.r, pale.g, pale.b))
 		paint(&"rim", 1.4)
-		paint(&"rim_ink", own)
+		paint(&"rim_ink", Vector3(ink.r, ink.g, ink.b))
 		_haze.set_shader_parameter(&"clock", figure.clock)
 		_haze.set_shader_parameter(&"middle", middle)
 		_haze.set_shader_parameter(&"reach", reach)
@@ -802,13 +804,18 @@ func _unearth(on: bool, middle := Vector3(0, 0.6, 0), reach := 1.0) -> void:
 	_eerie = on
 
 
-# The near forearm is down to the bone.
+# Both arms are down to the bone from the elbow on.
 func _bare_bones() -> void:
-	for bone: int in range(Physique.GUN, Physique.OTHER_PALM):
+	for bone: int in [Physique.GUN, Physique.GUN + 1, Physique.PACK]:
 		figure.bones[bone] = NOWHERE
-	var limb := figure.bones[Physique.OFF_FORE]
-	figure.bones[Physique.BARE] = limb
-	figure.bones[Physique.OFF_FORE] = Transform3D(limb.basis * 0.001, limb.origin)
+	for i: int in 2:
+		var fore: int = [Physique.OFF_FORE, Physique.FORE][i]
+		var palm: int = [Physique.PALM, Physique.OTHER_PALM][i]
+		var limb := figure.bones[fore]
+		figure.bones[Physique.BARE + i] = limb
+		figure.bones[fore] = Transform3D(limb.basis * 0.001, limb.origin)
+		figure.bones[Physique.CLAW + i] = figure.bones[palm]
+		figure.bones[palm] = NOWHERE
 
 
 # How far the arm is up by now.
@@ -1042,9 +1049,7 @@ func _unfold(stage: Transform3D, which: int, open: float) -> Transform3D:
 	var across := up.cross(stage.basis.inverse().z).normalized() * figure.thumbs[which]
 	# It opens a little too far on the way.
 	var size := lerpf(_bare_palm, 1.0, smoothstep(0.0, 1.0, open)) * (1.0 + 0.3 * sin(PI * open))
-	# The undead have claws.
-	var thin := 0.7 if undead else 1.0
-	bones[palm] = Transform3D(Basis(across * thin, up, across.cross(up)) * size, bare.origin)
+	bones[palm] = Transform3D(Basis(across, up, across.cross(up)) * size, bare.origin)
 	bones[hand] = Transform3D(bare.basis * 0.001, bare.origin)
 	return bare
 

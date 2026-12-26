@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
 // Three rows per bone. Every point rides one bone; UV.x says which.
-uniform vec4 bones[150];
+uniform vec4 bones[156];
 uniform vec3 sun = vec3(0.58, 0.66, 0.38);
 uniform vec3 rim_ink = vec3(0.75, 0.95, 1.0);
 uniform float rim = 0.35;
@@ -82,7 +82,8 @@ void vertex() {
 	gloom = CUSTOM0.a;
 	shade = CUSTOM1.rgb;
 	depth = VERTEX.z;
-	chance = CUSTOM1.a;
+	// Bare bones stay clean, or they'd no longer be white.
+	chance = row > 140 && row != 147 ? 2.0 : CUSTOM1.a;
 	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away.
 	// Add 4 for the dark line, 8 for a part that keeps its own colour however small it is, 16 for the
 	// neon line, 32 for a part that takes the shaded colour when small and 40 for one that takes the
@@ -127,7 +128,9 @@ void vertex() {
 		aside /= max(length(aside), 0.0001);
 		// What someone carries gets a bolder line, the way a sign does.
 		float line = fine * (row > 130 && row < 147 ? 1.6 : 1.0);
-		float push = tiny * (swell * length(way.xy) + outer * halo) + edging * edge * mix(1.0, line, tiny);
+		// Bony fingers stay thin, or there'd be no gaps left between them.
+		float fat = swell * (row > 149 ? 0.4 : 1.0);
+		float push = tiny * (fat * length(way.xy) + outer * halo) + edging * edge * mix(1.0, line, tiny);
 		// A part that has shrunk away would still leave its line behind, as a dot.
 		push *= step(0.00001, dot(bones[row].xyz, bones[row].xyz));
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
