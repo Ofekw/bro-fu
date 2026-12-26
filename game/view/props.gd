@@ -7,6 +7,7 @@ extends Node3D
 ## so a turn costs no more to draw than a still map.
 
 const Arena = preload("res://game/arena.gd")
+const Fighter = preload("res://game/fighter.gd")
 const Glass = preload("res://game/view/glass.gdshader")
 const Ink = preload("res://game/ink.gd")
 const Look = preload("res://game/view/look.gd")
@@ -32,6 +33,11 @@ const OUT := 20.0
 const PANE := Color("9beeff")
 # Neon violet halfway to white, because the arrow under a door has to show on ink.
 const DOOR := Color("d0a5ff")
+# What a door keeps of its light while nobody is about, the colour of its arrows then, and how near somebody has
+# to be for it to start to wake up and to be wide awake.
+const DOZE := Color(0.62, 0.55, 0.78)
+const ASLEEP := Color("8f6cf4")
+const WAKES := Vector2(150, 70)
 # Plum a third of the way to the warning red, for spikes at rest.
 const BLUNT := Color("ab176e")
 # Anything asleep: violet and ink for white parts, and what painted parts keep of their colours.
@@ -163,15 +169,17 @@ func _pads() -> void:
 				_chevron(_spot(tip.x, tip.y, 3), way, 1.0, gold if k == 0 else paper)
 
 
-# A round gate full of light that winds inwards. The arrows in it point to the other door.
+# A round gate full of light that winds inwards. The arrows in it point to the other door. It's calm until
+# somebody comes near.
 func _doors() -> void:
 	for i: int in _side.doors.size():
 		var point: Vector2 = _side.doors[i]
 		var works := _works(point)
 		var side := 1.0 if _arena.delta(point, _side.doors[1 - i]).x >= 0.0 else -1.0
 		var bob := fmod(_clock * 9.0, 5.0) if works else 0.0
-		var light := Color.WHITE.lerp(FLARE, _flat._door_flash / FLASH if _home else 0.0) if works else OFF
-		var paper := Color(Look.PAPER, 0) if works else OFF
+		var awake := _company(point)
+		var light := DOZE.lerp(Color.WHITE, awake).lerp(FLARE, _flat._door_flash / FLASH if _home else 0.0) if works else OFF
+		var paper := Color(ASLEEP.lerp(Look.PAPER, awake), 0) if works else OFF
 		var form := Basis.from_scale(Vector3(17.8, 24.8, 1)) * Basis(Vector3.BACK, _clock * 1.6 if works else 0.0)
 		for at: Vector2 in _places(point):
 			_stand(at, _hangs(point))
@@ -180,7 +188,17 @@ func _doors() -> void:
 			for k: int in 2:
 				_chevron(_spot((bob + 10.0 * k - 1.0) * side, 30, 1), Vector2(side, 0), 0.72, paper)
 			_stand(at + point - _arena.mount(point), false)
-			_press_down(Color(DOOR, 0) if works else OFF)
+			_press_down(Color(ASLEEP.lerp(DOOR, awake), 0) if works else OFF)
+
+
+# How near the nearest fighter is to a door, from 0 to 1.
+func _company(point: Vector2) -> float:
+	var most := 0.0
+	if _home and _flat.series:
+		for body: Fighter in _flat.series.fighters:
+			if body.hp > 0:
+				most = maxf(most, smoothstep(WAKES.x, WAKES.y, _arena.delta(point, body.center()).length()))
+	return most
 
 
 # You go through a door by pressing down, so this points down even if the world is upside down.

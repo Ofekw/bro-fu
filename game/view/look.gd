@@ -123,12 +123,13 @@ const DAY := {
 	# The rock people fight on: the pairs of colours its layers are picked from, upper then lower,
 	# the layer that's hard to dig, and the thin seams between some of them. A layer from an even
 	# place in the list always lies next to ones from odd places, so stripes stay easy to tell apart.
+	# They differ in colour much more than in how light they are, or they'd draw the eye off the fight.
 	"strata": [
-		[Color("fc751c"), Color("f4581c")], [Color("f82259"), Color("d81a5c")], [Color("fd9a4a"), Color("fc7a2c")],
-		[Color("c71763"), Color("a81568")], [Color("fc5a28"), Color("ee3c3c")], [Color("03a6b4"), Color("0288aa")],
+		[Color("fd7f2c"), Color("fb6c2a")], [Color("fb5a6c"), Color("f24c6c")], [Color("fd9446"), Color("fc8036")],
+		[Color("ec4c82"), Color("dc3f82")], [Color("fd6a36"), Color("f6583e")], [Color("12adb6"), Color("0c9cb4")],
 	],
-	"tough": [VIOLET, Color("4a22bc")],
-	"seams": [CREAM],
+	"tough": [Color("6f40e4"), Color("5f34d0")],
+	"seams": [Color("fdc88a")],
 	"tough_seam": Color("b79bff"),
 	"spill": [],
 	# Facets lean towards the first or the second of these by up to its alpha, so neighbours never quite match.
