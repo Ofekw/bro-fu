@@ -42,9 +42,11 @@ const STEP := 16.0
 const SWELL := 0.35
 const BEAT := 5.0
 const RUSH := 0.4
-# Half of how wide an arrowhead is, half of how thick, and there's one for about so much of the strip.
+# Half of how wide an arrowhead is, half of how thick, and there's one for about so much of the strip. They go in
+# front of the ring round a lit bundle, which is where people look away from the rock.
 const HEAD := Vector2(15.0, 3.0)
 const EACH := 90.0
+const OVER := 16
 # Until it's full there are stripes in it, this wide, this far apart and leaning over by this much. They move out
 # from the middle, this fast.
 const STRIPE := Vector3(6.0, 14.0, 7.0)
@@ -275,8 +277,8 @@ func _send(strips: Strips, soles: PackedFloat32Array, floors: PackedVector2Array
 		var i := floori((n + 0.5) * floors.size() / all)
 		var tip := Vector2(floors[i].x, lerpf(soles[i] + arm.y, floors[i].y, way * way))
 		var line := PackedVector2Array([tip - arm, tip, tip + Vector2(arm.x, -arm.y)])
-		strips.band(line, HEAD.y + DARK, DARK, Look.INK, 0)
-		strips.band(line, HEAD.y, 0.0, tint, 1)
+		strips.band(line, HEAD.y + DARK, DARK, Look.INK, OVER)
+		strips.band(line, HEAD.y, 0.0, tint, OVER + 1)
 
 
 # How many beats there have been at this age. They get faster until the piece lets go, and then they keep that up.
