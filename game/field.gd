@@ -493,7 +493,7 @@ func _round_stone(at: Vector2, turned: float, digger: int) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-# Where a round stone is about to go, and a line from whoever sent it. The arrows light up one after another until it goes.
+# Where a round stone is about to go. The arrows light up one after another until it does, and two arcs close in on it.
 func _arrows(stone: Arena.Roller) -> void:
 	const SHAPE: PackedVector2Array = [Vector2(-9, -20), Vector2(9, 0), Vector2(-9, 20)]
 	var tint: Color = PAINT[stone.digger] if stone.digger >= 0 else PAPER
@@ -505,13 +505,10 @@ func _arrows(stone: Arena.Roller) -> void:
 			draw_polyline(SHAPE, INK, 15)
 			draw_polyline(SHAPE, tint if stone.lit(nth) else tint.darkened(0.6), 8)
 	draw_set_transform(Vector2.ZERO)
-	for body: Fighter in series.fighters:
-		var way := arena.delta(body.center(), stone.pos)
-		if body.id != stone.digger or body.hp <= 0 or stone.since() > 0.4 or way.length() < 120:
-			continue
-		for at: Vector2 in _images(stone.pos, 30):
-			draw_line(at - way + way.normalized() * 28, at - way.normalized() * 50, INK, 7.5)
-			draw_line(at - way + way.normalized() * 28, at - way.normalized() * 50, tint, 3.5)
+	for at: Vector2 in _images(stone.pos, 80) if stone.rev > 0 else []:
+		for from: float in [0.0, PI]:
+			for wide: float in [11.0, 5.0]:
+				draw_arc(at, lerpf(72, 48, stone.wound()), stone.spin + from, stone.spin + from + 2.2, 16, INK if wide > 5 else tint, wide)
 
 
 # Whatever is fixed to the rock. Signs collects the space it takes on screen.

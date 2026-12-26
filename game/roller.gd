@@ -93,7 +93,6 @@ func wound() -> float:
 	return 1 - rev / REV
 
 
-
 ## The arrows that show where it's about to go. Each of them points along x and is as big as it has got. They come up when
 ## somebody sends it, and go again when it gets there.
 func arrows() -> Array[Transform2D]:

@@ -422,6 +422,11 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			# Their head comes off and hops on, so they need their marker back.
 			_enter(_body(actor), 0.0)
 			_hold_back(_marks[actor], target)
+		&"rev", &"roll":
+			# Whoever has just sent a round stone off flashes together with it, and their stone stays big while that one winds up.
+			if actor >= 0 and _body(actor).hp > 0 and not series.roller.since():
+				_marks[actor].flash = Marker.FLASH
+				_marks[actor].named = Arena.Roller.REV
 		&"burrow":
 			# It goes on saying who did that until their hand comes up.
 			var fallen := _marks[actor]
