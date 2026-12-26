@@ -241,7 +241,7 @@ const POP_WAIT := 0.08
 const POP_WORD := 0.5
 # Someone under a rock has to be flat before they can breathe, dynamite has to stop ringing before anyone can cough, the
 # Bro-Fu has more to say than anyone, a zombie has to swallow, and a skull only twangs once the splatter is off it.
-const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8, &"how_bite": 0.45, &"how_gold": 0.3}
+const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8, &"how_bite": 0.42, &"how_gold": 0.3}
 # A beam or a stick of dynamite has shaken the room by the time it gets someone, and the rock a beam cut comes down once
 # it has passed.
 const BANG_KO_DB := -2.0

@@ -135,28 +135,31 @@ function gawk(random, i) {
   return add(out, rush(random), 0, 0.8);
 }
 
-/** CHOMP, chomp. Teeth meet, and what's between them is crisp. */
+/** CHOMP, sluuurp. It's crisp on the outside, and what's inside goes up like a noodle. */
 function bite(random, i) {
-  const out = blank(0.5);
-  for (const [at, loud] of [[0, 1], [0.17 + 0.01 * i, 0.6]]) {
-    add(out, clunk(random, 1240 - 90 * i, { tau: 0.007, bright: 1 }), at, 1.5 * loud);
-    add(out, crack(random, { low: 1100, high: 6500, tau: 0.005, click: 0.9 }), at, 1.3 * loud);
-    add(out, snaps(random, { count: 30, spread: 0.1, low: 900, high: 5200, dry: 0.006 }), at + 0.004, 2.2 * loud);
-    add(out, filter(make(0.12, t => random.noise() * fall(t, 0.03) * rise(t, 0.002)), "band", 1700, 0.8), at, 1.4 * loud);
-  }
-  return out;
+  const out = blank(0.5), long = 0.34 - 0.04 * i, at = 0.05, top = 3000 - 400 * i, suck = turning(), air = new Filter(), wet = shake(random, 45);
+  add(out, clunk(random, 1240 - 90 * i, { tau: 0.007, bright: 1 }), 0, 1);
+  add(out, crack(random, { low: 1100, high: 6500, tau: 0.005, click: 0.9 }), 0, 0.9);
+  add(out, snaps(random, { count: 30, spread: 0.1, low: 900, high: 5200, dry: 0.006 }), 0.004, 1.5);
+  add(out, filter(make(0.12, t => random.noise() * fall(t, 0.03) * rise(t, 0.002)), "band", 1700, 0.8), 0, 1);
+  add(out, make(long, t => {
+    const hz = mix(380, top, (t / long) ** 2.2), x = suck(hz), flap = 0.55 + 0.45 * Math.sin(TAU * (28 + 40 * t / long) * t);
+    return (Math.sin(x) + 0.45 * Math.sin(2 * x) + 1.6 * air.step(random.noise(), 1.4 * hz, 5).band) * (flap + 0.4 * wet()) * rise(t, 0.01) * rise(long - t, 0.012);
+  }), at, 2.4);
+  return add(out, clunk(random, 0.8 * top, { tau: 0.006, bright: 0.9 }), at + long, 1.1);
 }
 
-/** Gulp. Excuse me. */
+/** Gulp. "Urp!" The mouth opens wide and pops shut on it, before anything else can happen. */
 function burp(random) {
-  const out = blank(0.95), gulp = turning(), long = 0.56, wet = shake(random, 30);
+  const out = blank(0.5), gulp = turning(), at = 0.12, long = 0.26, wet = shake(random, 22);
   add(out, make(0.09, t => Math.sin(gulp(mix(210, 520, (t / 0.09) ** 2))) * rise(t, 0.008) * rise(0.09 - t, 0.02)), 0, 0.9);
   add(out, clunk(random, 300, { tau: 0.012, bright: 0.3 }), 0.085, 0.6);
-  const pitch = along([[0, 74], [0.08, 104], [0.3, 88], [long, 58]]), mouth = along([[0, 0.5], [0.12, 1.1], [0.4, 1], [long, 0.55]]);
-  const said = throat(random, long, t => pitch(t) * (1 + 0.12 * wet()), [[t => 560 * mouth(t), 4, 1.2], [t => 1080 * mouth(t), 6, 1], [2550, 7, 0.5]], {
-    gain: t => rise(t, 0.012) * (0.75 + 0.35 * wet()) * rise(long - t, 0.09), rough: () => 0.45, width: 0.07, jitter: 0.1, breath: 0.35,
+  const pitch = along([[0, 100], [0.04, 150], [0.16, 135], [long, 80]]), mouth = along([[0, 0.55], [0.06, 1.1], [0.18, 1], [long, 0.6]]);
+  const said = throat(random, long, t => pitch(t) * (1 + 0.1 * wet()), [[t => 780 * mouth(t), 4, 1.1], [t => 1510 * mouth(t), 6, 1.2], [2550, 7, 1.6]], {
+    gain: t => rise(t, 0.01) * (0.8 + 0.3 * wet()) * rise(long - t, 0.03), rough: () => 0.15, width: 0.06, jitter: 0.08, breath: 0.3,
   });
-  return add(out, drive(said, 3, 0.25), 0.27, 1.3);
+  add(out, drive(said, 4, 0.25), at, 1.8);
+  return add(out, clunk(random, 760, { tau: 0.008, bright: 0.8 }), at + long, 0.8);
 }
 
 /** Without a grudge to hold it together, a skeleton is a heap. The skull is the last to hear about it. */
