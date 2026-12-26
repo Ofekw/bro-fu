@@ -122,6 +122,25 @@ func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
 		_stone(from, velocity, size, _rng.randf_range(0.45, 1.05), tint_of(from, soil))
 
 
+# A round stone throws whatever it ploughs through up and back over its head. Way is which way it's rolling.
+func plough(at: Vector2, way: float, soil: Callable, down: float) -> void:
+	for i: int in 7:
+		var from := at + Vector2(way * _rng.randf_range(0, 14), _rng.randf_range(-34, 30))
+		var velocity := Vector2(-way * _rng.randf_range(40, 360), -_rng.randf_range(180, 560) * down)
+		var size := _rng.randi_range(3, 6) if i % 3 else _rng.randi_range(7, 12)
+		_stone(from, velocity, size, _rng.randf_range(0.5, 1.1), tint_of(from, soil))
+
+
+# The end of a round stone. It's all the same rock but for what's left of the sunglasses.
+func smash(at: Vector2, tint: Color, down: float) -> void:
+	for i: int in 34:
+		var out := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU))
+		var velocity := out * _rng.randf_range(140, 620) - Vector2(0, 160 * down)
+		var size := _rng.randi_range(5, 8) if i % 3 else _rng.randi_range(10, 15)
+		var stone := Look.INK if i < 4 else tint if i < 8 else Look.CREAM if i % 2 else Look.BUTTER
+		_stone(at + out * _rng.randf_range(4, 30), velocity, size, _rng.randf_range(0.7, 1.4), stone)
+
+
 # Pebbles drop off the bottom of a piece of rock that has come loose, more the wider it is. First
 # there's a shower of chips off all of it, which shows where it's going to land. Call it every tick it
 # shakes.

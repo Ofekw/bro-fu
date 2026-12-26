@@ -76,11 +76,12 @@ var pulses: Array[Cast.Pulse] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
 # What did it, while a hit, a knockout or a block is being sent: shot, throw, rally (a shot that was sent back),
-# blast (an explosive charge), gold (thrown), punch, stomp, bite, beam, spikes, rock or walls. It's also set while the
-# beam digs.
+# blast (an explosive charge), gold (thrown), punch, stomp, bite, beam, spikes, rock, roll (a round stone) or walls. It's
+# also set while the beam digs.
 var how := &""
-# The falling rock behind the event being sent.
+# The falling rock or the round stone behind the event being sent.
 var boulder: Arena.Boulder
+var roller: Arena.Roller
 var arena: Arena
 var scores: Array[int] = [0, 0, 0, 0]
 var map_kos: Array[int] = [0, 0, 0, 0]
@@ -333,11 +334,13 @@ func _split(island: Arena.Ground.Island, digger: int) -> void:
 
 
 func _rolled(kind: StringName, stone: Arena.Roller) -> void:
-	if kind == &"dig":
+	roller = stone
+	if kind == &"plough":
 		var front := arena.wrap_point(stone.pos + Vector2(stone.way * Arena.Roller.RADIUS, 0))
-		event.emit(kind, stone.digger, -1, front, int(Arena.Roller.BITE))
+		event.emit(kind, stone.digger, -1, front, int(Arena.Roller.RADIUS))
 	else:
 		event.emit(kind, stone.digger, -1, stone.pos, stone.knocks)
+	roller = null
 
 
 func _ready_duration() -> float:
@@ -1496,7 +1499,7 @@ func _run_over() -> void:
 			var off := arena.delta(stone.pos, body.center())
 			if off.y * body.down < -Arena.Roller.RADIUS and (body.velocity.y - stone.velocity.y) * body.down >= 0:
 				body.spring(Vector2(stone.way * 0.4, -body.down).normalized(), 760.0)
-				event.emit(&"boing", body.id, stone.digger, stone.pos, 0)
+				event.emit(&"boing", body.id, stone.digger, body.pos, 0)
 				continue
 			var hit := body.strike(0, Vector2(stone.way, 0))
 			if hit == Fighter.Hit.NONE:
@@ -1507,7 +1510,7 @@ func _run_over() -> void:
 					digger = other
 			if hit == Fighter.Hit.ABSORB:
 				stone.send(-signf(off.x) if off.x else -stone.way, body.id)
-				event.emit(&"roll", body.id, -1, stone.pos, stone.knocks)
+				_rolled(&"roll", stone)
 			stone.struck |= 1 << body.id
 			_impact(hit, body, digger, 0, &"roll")
 

@@ -185,7 +185,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 				debris.sparks(at, PAPER, 6, 206)
 		&"pop":
 			debris.keep_head()
-		&"jump", &"flip", &"land", &"kick":
+		&"jump", &"flip", &"land", &"kick", &"boing":
 			debris.sparks(at, PAINT[actor], 5, 125)
 		&"launch":
 			for i: int in arena.pods.size():
@@ -212,6 +212,14 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			debris.sparks(at, PAPER, 5, 148)
 		&"dig":
 			debris.rubble(at, value, _soil(), arena.down)
+		&"plough":
+			debris.plough(at, series.roller.way, _soil(), arena.down)
+		&"ram":
+			debris.rubble(series.roller.wall, 30, _soil(), arena.down)
+		&"slam":
+			debris.rubble(arena.wrap_point(at + Vector2(0, Arena.Roller.RADIUS * arena.down)), 24, _soil(), arena.down)
+		&"smash":
+			debris.smash(at, PAINT[actor] if actor >= 0 else PAPER, arena.down)
 		&"grind":
 			debris.grind(series.boulder, _soil(), arena)
 		&"crumble":

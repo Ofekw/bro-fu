@@ -421,7 +421,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			for wreck: Wreck in wrecks:
 				wreck.bury(actor)
 		&"map": reset(_series.arena)
-		&"dig":
+		&"dig", &"plough":
 			_change_sides()
 			_undermine(at, value)
 		&"fall", &"crumble":
@@ -634,7 +634,7 @@ func _style(left: Model.Remains) -> Wreck.Style:
 	if forced >= 0:
 		return forced as Wreck.Style
 	match left.how:
-		&"stomp", &"rock": return Wreck.Style.STOMP
+		&"stomp", &"rock", &"roll": return Wreck.Style.STOMP
 		&"punch": return Wreck.Style.PUNCH
 		&"beam": return Wreck.Style.BEAM
 		&"spikes", &"walls", &"rally", &"blast": return Wreck.Style.BURST

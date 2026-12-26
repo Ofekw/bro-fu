@@ -346,7 +346,7 @@ signal rockfall(kind: StringName, piece: Boulder)
 ## Someone has cracked an island or the roof of a cave, and the next hit brings it down.
 signal split(island: Ground.Island, digger: int)
 ## What a round stone has just done: begun to [code]roll[/code] or been sent another way, run into rock with a
-## [code]ram[/code], had to [code]dig[/code] some of it out, come down with a [code]slam[/code], or gone to pieces with a
+## [code]ram[/code], [code]plough[/code]ed some of it out, come down with a [code]slam[/code], or gone to pieces with a
 ## [code]smash[/code].
 signal rolled(kind: StringName, stone: Roller)
 ## Another side has finished growing.
@@ -1039,7 +1039,7 @@ func _roll_on(dt: float) -> void:
 		elif stone.thud:
 			rolled.emit(&"slam", stone)
 		if stone.bitten:
-			rolled.emit(&"dig", stone)
+			rolled.emit(&"plough", stone)
 		if stone.spent():
 			rollers.erase(stone)
 			rolled.emit(&"smash", stone)

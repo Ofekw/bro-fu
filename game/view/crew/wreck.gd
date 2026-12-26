@@ -693,6 +693,9 @@ func _flatten(whole: Piece, left: Model.Remains) -> void:
 			piece.go = Vector3(_dice.randf_range(-70, 70), -_surfaces.down * _dice.randf_range(620, 720), 40)
 			if left.how == &"rock":
 				piece.go = Vector3(signf(piece.go.x) * 480.0, -_surfaces.down * 180.0, 40)
+			elif left.how == &"roll":
+				# Off ahead of the stone, and faster than it rolls.
+				piece.go = Vector3(_shove.x * 760.0, -_surfaces.down * 260.0, 40)
 
 
 # How flat it is by now, with a quiver. Its underside stays on the floor.
