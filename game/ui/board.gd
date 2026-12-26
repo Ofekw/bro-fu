@@ -52,6 +52,10 @@ const RING_ROOM := 34.0
 # How fast the middle plate opens, and how long one thing on it takes to make way for the next.
 const OPEN := 30.0
 const SWAP := 0.06
+# While the world turns, everyone hangs in the air, some of them right behind it. So it goes up this far, out of the picture,
+# within this time, and comes back once the world stands still.
+const ABOVE := 64.0
+const LEAVES := 0.15
 # How long a new world effect shows its name.
 const NAMED := 1.5
 const DECIDER := "MATCH POINT"
@@ -69,6 +73,8 @@ var series: Series
 var still := false
 # 0 at the top of the screen, 1 in the middle.
 var focus := 0.0
+# 1 while it's out of the picture.
+var away := 0.0
 # Set while something in the fight is behind the board.
 var covering := false
 var time := 0.0
@@ -111,6 +117,7 @@ var _stays: Array[float] = [0.0, 0.0, 0.0, 0.0]
 func show_match(game: Series) -> void:
 	series = game
 	focus = 0.0
+	away = 0.0
 	_clear = 1.0
 	_size = SPEAKING
 	_pop.fill(0.0)
@@ -222,6 +229,8 @@ func tick(dt: float) -> void:
 	var result := series.phase == Series.Phase.RESULT and series.clock >= Series.RESULT_GUARD
 	var goal := 1.0 if result else 0.0
 	focus = goal if still else move_toward(focus, goal, dt / 0.2)
+	var turning := float(series.arena.turn != null and focus == 0.0)
+	away = turning if still else move_toward(away, turning, dt / LEAVES)
 	var landed := not result or series.clock >= Series.RESULT_GUARD + (0.0 if still else LAND)
 	var waiting := series.phase == Series.Phase.RESULT and not (result and landed)
 	for side: int in series.sides:
@@ -248,7 +257,7 @@ func tick(dt: float) -> void:
 	var quiet := series.phase == Series.Phase.PLAY and _hold <= 0.0 and _said == 0.0 and not _hurry() and not tempting
 	_size = lerpf(_size, REST if quiet else SPEAKING, 1.0 if still else 1.0 - exp(-dt * 10.0))
 	var ease_in := smoothstep(0.0, 1.0, focus)
-	position = (TOP + Vector2(0, TALL * 0.5 * _at_top())).lerp(CENTER, ease_in)
+	position = (TOP + Vector2(0, TALL * 0.5 * _at_top() - ABOVE * smoothstep(0.0, 1.0, away))).lerp(CENTER, ease_in)
 	scale = Vector2.ONE * lerpf(_at_top(), minf(ZOOM, BROAD / _span()), ease_in)
 	var facts := _facts()
 	if facts != _drawn:

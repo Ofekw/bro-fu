@@ -44,11 +44,11 @@ const TWICE := Vector2(25, 13)
 const OPEN := 0.12
 const FLICK := 0.09
 const FLY := 0.45
-# How much of that flight its tail lags, how wide that gets and how big its head is, against the knob, and how much bigger the
-# knob is for a moment as it comes in.
+# How much of that flight its tail lags, how wide that gets, how big its head is, against the knob, and how much bigger the knob
+# is for a moment as it comes in.
 const LAGS := 0.5
-const TAIL := 1.3
-const HEAD := 0.8
+const TAIL := 5.0
+const HEAD := 0.6
 const POP := 0.25
 # One frame of the pictures, for when nothing should move.
 const FROZEN := 16
@@ -122,6 +122,8 @@ var side := 0.0
 # Where its owner went down, seen from the middle of the switch, and how far the comet from there has got.
 var from := Vector2.ZERO
 var flown := 1.0
+# What the comet passes behind, seen from the middle as well.
+var blocked: Array[Rect2] = []
 # How much of the time to choose is left.
 var left := 1.0
 # What there is to press, if anything, and how tall the letters on it are.
@@ -181,13 +183,7 @@ func draw(on: CanvasItem) -> void:
 	show_gun(on, _plates[1], Vector2(step, 0), side)
 	sheet = Pen.Sheet.new(on)
 	if flown < 1.0:
-		var front := from.lerp(home, smoothstep(0.0, 1.0, flown))
-		var tail := PackedVector2Array([from.lerp(home, smoothstep(LAGS, 1.0, flown)), front])
-		var head := Badge.ring(who, front, STONE * HEAD)
-		sheet.line(tail, [EDGE * 2.0, STONE * TAIL + EDGE * 2.0], Look.INK)
-		sheet.fill(head, [Look.INK], EDGE)
-		sheet.line(tail, [0.0, STONE * TAIL], Look.CREW[who][0])
-		sheet.fill(head, [Look.CREW[who][0]])
+		_comet(sheet, home)
 	# The number is there from the start, so nobody has to wait for the comet to see whose switch it is.
 	Badge.put(sheet, who, home, STONE * (1.0 + POP * sin(PI * smoothstep(0.8, 1.0, flown))))
 	if left < 1.0:
@@ -199,6 +195,46 @@ func draw(on: CanvasItem) -> void:
 	# The comet comes from below, so what flicks it waits for that.
 	if key and flown == 1.0:
 		Menu.cap(on, key, Vector2(0, room().y * 0.5 + 6.0 + letters), letters)
+
+
+# The comet from where its owner went down to the knob: a thin streak that passes behind everyone in its way.
+func _comet(sheet: Pen.Sheet, home: Vector2) -> void:
+	var first := smoothstep(LAGS, 1.0, flown)
+	var last := smoothstep(0.0, 1.0, flown)
+	var pieces := open_ways(from, home, first, last, blocked)
+	for tint: Color in [Look.INK, Look.CREW[who][0]]:
+		var edge := EDGE if tint == Look.INK else 0.0
+		for piece: Vector2 in pieces:
+			sheet.line(PackedVector2Array([from.lerp(home, piece.x), from.lerp(home, piece.y)]),
+				[TAIL * inverse_lerp(first, last, piece.x) + edge * 2.0, TAIL * inverse_lerp(first, last, piece.y) + edge * 2.0], tint)
+		if pieces and is_equal_approx(pieces[-1].y, last):
+			sheet.fill(Badge.ring(who, from.lerp(home, last), STONE * HEAD), [tint], edge)
+
+
+# What's left to see of the way from one point to another between these shares of it, without all that lies in front of it.
+static func open_ways(start: Vector2, end: Vector2, first: float, last: float, spaces: Array[Rect2]) -> Array[Vector2]:
+	var pieces: Array[Vector2] = [Vector2(first, last)]
+	var way := end - start
+	for space: Rect2 in spaces:
+		var enters := -INF
+		var leaves := INF
+		for axis: int in 2:
+			if is_zero_approx(way[axis]):
+				if start[axis] < space.position[axis] or start[axis] > space.end[axis]:
+					enters = INF
+				continue
+			var one := (space.position[axis] - start[axis]) / way[axis]
+			var other := (space.end[axis] - start[axis]) / way[axis]
+			enters = maxf(enters, minf(one, other))
+			leaves = minf(leaves, maxf(one, other))
+		if enters >= leaves:
+			continue
+		var rest: Array[Vector2] = []
+		for piece: Vector2 in pieces:
+			rest.append(Vector2(piece.x, minf(piece.y, enters)))
+			rest.append(Vector2(maxf(piece.x, leaves), piece.y))
+		pieces = rest.filter(func(piece: Vector2) -> bool: return piece.y > piece.x)
+	return pieces.filter(func(piece: Vector2) -> bool: return piece.y > piece.x)
 
 
 # A slab as tall as a plate that runs from "a" to "b" halfway down, "more" bigger all round.

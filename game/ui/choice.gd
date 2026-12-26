@@ -16,12 +16,18 @@ const APART := 4.0
 const BESIDE := Vector2(445, 38)
 # How long the comet takes to fly there from where its owner went down. Its sound and its rumble go by that too.
 const FLY := Switch.FLY
+# While the world turns it leaves with the score. It hangs lower, key and all, so it goes farther.
+const ABOVE := 120.0
+# How much room the comet leaves around where its owner went down, because that's where everyone is.
+const NEAR := 70.0
 # How much of it shows while someone fights behind it.
-const BEHIND := 0.55
+const BEHIND := 0.3
 # The letters on the key that works it, during a fight and between maps, on screen.
 const LETTERS := Vector2(17, 22)
 
 var still := false
+# Set while someone fights behind it.
+var covering := false
 var _remote: Series.Remote
 var _switch := Switch.new()
 # Where its owner went down on screen, because that's where everyone was looking.
@@ -40,8 +46,8 @@ func close() -> void:
 	visible = false
 
 
-# "crowded" is whether someone fights behind it.
-func tick(dt: float, series: Series, board: Board, crowded: bool) -> void:
+# "busy" returns everything the comet passes behind.
+func tick(dt: float, series: Series, board: Board, busy: Callable) -> void:
 	var remote := series.remote
 	var shown := remote != null and remote.holder >= 0 and series.phase in [Series.Phase.PLAY, Series.Phase.RESULT]
 	if shown:
@@ -71,18 +77,24 @@ func tick(dt: float, series: Series, board: Board, crowded: bool) -> void:
 		_switch.side = move_toward(_switch.side, remote.pick, 1.0 if still else dt / Switch.FLICK)
 	_switch.flown = move_toward(_switch.flown, 1.0, 1.0 if still else dt / FLY)
 	_switch.left = 1.0 - series.clock / series.intermission if series.phase == Series.Phase.RESULT else 1.0
-	_clear = move_toward(_clear, BEHIND if crowded and board.focus == 0.0 else 1.0, dt / 0.15)
+	_clear = move_toward(_clear, BEHIND if covering and board.focus == 0.0 else 1.0, dt / 0.15)
 	modulate.a = _open * _clear
 	# It is large before the score is, because there isn't much time left to choose. Then it fades from there.
 	if shown:
 		_large = move_toward(_large, float(series.phase == Series.Phase.RESULT), 1.0 if still else dt / GROW)
 	var large := smoothstep(0.0, 1.0, _large)
 	scale = Vector2.ONE * lerpf(SMALL, LARGE, large)
-	var beside := Vector2(Board.TOP.x + BESIDE.x * _way, BESIDE.y)
+	var beside := Vector2(Board.TOP.x + BESIDE.x * _way, BESIDE.y - ABOVE * smoothstep(0.0, 1.0, board.away))
 	var below := (Board.TALL * 0.5 + (0.0 if series.mode == Series.Mode.LAST else 12.0)) * board.scale.y
 	var under := board.position + Vector2(0, below + (APART + Switch.room().y * 0.5) * LARGE)
 	position = beside.lerp(under, large)
 	_switch.from = (_from - position) / scale
+	_switch.blocked.clear()
+	if _switch.flown < 1.0:
+		var spaces: Array[Rect2] = busy.call()
+		spaces.append(Rect2(_from, Vector2.ZERO).grow(NEAR))
+		for space: Rect2 in spaces:
+			_switch.blocked.append(Rect2((space.position - position) / scale, space.size / scale))
 	_switch.letters = lerpf(LETTERS.x, LETTERS.y, large) / scale.y
 	queue_redraw()
 

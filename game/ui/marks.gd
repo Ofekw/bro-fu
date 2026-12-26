@@ -25,7 +25,7 @@ const Traces = preload("res://game/view/traces.gd")
 const Type = preload("res://game/ui/type.gd")
 
 const SCREEN := Vector2(1280, 720)
-# Where the score sits during a fight. Signs hang below it, and nobody's skull lands on it.
+# Where the score sits during a fight, at its widest. Signs hang below it, and nobody's skull lands on it.
 const SCORE := Rect2(330, 0, 620, 57)
 # From the feet to just over the tallest fighter's head, in world pixels, and what that is for a head
 # hopping about on its own, for the ground that bulges over someone and for a hand that sticks out of it.
@@ -50,10 +50,11 @@ const LINE := 6.0
 # A marker's size with the camera all the way back, and its stone's while a fight or a return begins.
 const FAR := 0.8
 const BIG := 1.6
-# How long a marker stays where its fighter went down, how far it may move from there so it hides
-# nobody who is still fighting, and the gap it leaves beside them.
+# How long a marker stays where its fighter went down, how far it may move from there so it hides nobody who is still
+# fighting, to the side and away from the ground, and the gap it leaves beside them.
 const DOWN := 1.1
 const ASIDE := 110.0
+const HIGH := 190.0
 const CLEAR := 6.0
 # How solid a kit stays over a shot, a skull over someone's marker, and one over somebody still fighting.
 const HIDDEN := 0.75
@@ -93,8 +94,13 @@ const HAIR := 13.0
 const LOCKS := 27.0
 const ALONE := 30.0
 const MITT := 13.0
-# How fast a skull gets out of the way of someone still fighting, as a share of the way each second.
-const SLIP := 12.0
+# How fast a skull gets out of the way of someone still fighting, as a share of the way each second. It looks this far ahead for
+# where they'll be, when it picks its place and while it gets out of the way. One that's news and hides somebody all the same
+# picks another place, this often.
+const SLIP := 22.0
+const PLANS := 0.18
+const DODGES := 0.12
+const TRIES := 0.1
 # How long a big stone takes to get back to its usual size.
 const SHRINK := 0.16
 # How solid a marker's shots stay over any of the warnings above, and its stone, which hides so little of them.
@@ -111,8 +117,12 @@ const HUSH_SHIELD := 0.2
 const EARSHOT := 90.0
 # A marker comes and goes within this time. Any slower, and what's left of it looks like dirt.
 const BLINK := 0.06
-# Whoever is out goes without a marker until their pieces have flown apart.
-const APART := 10.0 / 60.0
+# Whoever is out goes without a marker for the blow itself. Then it's news, so for this long it's this much bigger. If the gold
+# did it, it's even bigger and stays that way, because whoever threw that is far away.
+const APART := 3.0 / 60.0
+const FRESH := 0.6
+const NEWS := 1.5
+const RICH := 1.75
 # What goes beside their skull if whoever or whatever did it may not be there to see.
 const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"roll": Icon.BOULDER, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS, &"gold": Icon.GOLD}
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
@@ -240,10 +250,13 @@ class Mark extends Marker:
 	var room := 0.0
 	var pose := Spread.Row.new()
 	var landing := Spread.Row.new()
-	# How solid all of it is, how long it still stays away, and how much of its size is to come once it's back.
+	# How solid all of it is, how long it still stays away, and how much of its size is to come once it's back. Below zero it's too
+	# big instead.
 	var whole := 1.0
 	var late := 0.0
 	var fresh := 0.0
+	# Counts down while it's bigger, because its fighter has only just been knocked out.
+	var news := 0.0
 
 	func _init(player: int) -> void:
 		super(player)
@@ -418,6 +431,7 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			mark.by = fallen.by
 			mark.cause = fallen.cause
 			mark.told = fallen.told
+			mark.news = fallen.news
 		&"hand":
 			_marks[actor].told = minf(_marks[actor].told, Marker.LEAVES)
 		&"pounce":
@@ -461,18 +475,18 @@ func _enter(body: Fighter, big: float) -> void:
 	_marks[body.id] = mark
 
 
-# Keeps the marker of whoever is out away until their pieces have flown apart. Then it says who did that, if
-# anyone did, for as long as a skull stays.
+# Keeps the marker of whoever is out away for the blow itself. Then it says who did that, if anyone did, for as long as a
+# skull stays.
 func _hold_back(mark: Mark, by: int) -> void:
 	mark.late = APART
 	mark.whole = 0.0
 	mark.by = by
 	mark.cause = CAUSES.get(series.how, "")
 	mark.told = APART + DOWN
+	mark.news = APART + (DOWN if mark.cause == Icon.GOLD else FRESH)
 
 
 # Whoever goes down leaves their marker behind for a moment, with a skull in place of their shots.
-# It hangs over them, or in the nearest spot where it hides nobody.
 func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.feet = middle + Vector2(0, 16 * mark.down)
 	mark.tall = minf(mark.tall, HEAD)
@@ -487,29 +501,47 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.tight = 0.0
 	mark.bump = 0.6
 	mark.seen = 1.0
+	_find_room(mark)
+
+
+# Hangs the marker of whoever is out over them, or in the nearest spot where it hides nobody, now or in a moment.
+func _find_room(mark: Mark) -> void:
+	mark.aside = Vector2.ZERO
 	_size(mark)
 	var hang := _hang(mark)
 	mark.out = 1 if hang.y > 1.0 else -1
 	_put_down(mark, hang)
 	var taken := _taken(mark.id)
 	taken.append_array([SCORE, panel] if panel.has_area() else [SCORE])
+	for body: Fighter in series.fighters:
+		if body.id != mark.id and _in_play(body):
+			var reach := _reach(body)
+			taken.append(reach)
+			reach = reach.merge(_marks[body.id].box())
+			reach.position += _drift(body, PLANS)
+			taken.append(reach)
+			# A blow that goes on past them would hide it again.
+			if _striking(body):
+				taken.append(_blow(body))
 	var box := mark.box()
-	# It can slip past anything in its way to the left, to the right or away from the ground. It only drops on
+	# It can slip past anything in its way to the left, to the right or, best of all, away from the ground. It only drops on
 	# whoever is out when there's no room anywhere else.
 	var across := [0.0]
 	var along := [0.0]
 	for space: Rect2 in taken:
 		across.append_array([space.position.x - CLEAR - box.end.x, space.end.x + CLEAR - box.position.x])
 		along.append_array([space.position.y - CLEAR - box.end.y, space.end.y + CLEAR - box.position.y])
-	var steps: Array[Vector2] = []
+	# What each step costs, then the step itself.
+	var steps: Array[Vector3] = []
 	for x: float in across:
 		for y: float in along:
-			if maxf(absf(x), absf(y)) <= ASIDE:
-				steps.append(Vector2(x, y))
-	var cost := func(step: Vector2) -> float: return step.length() + (0.0 if step.y * mark.out >= 0.0 else ASIDE * 2.0)
-	steps.sort_custom(func(a: Vector2, b: Vector2) -> bool: return cost.call(a) < cost.call(b))
+			var drops := y * mark.out < 0.0
+			if absf(x) <= ASIDE and absf(y) <= (ASIDE if drops else HIGH):
+				steps.append(Vector3(Vector2(x * 1.5, y).length() + (ASIDE * 2.0 if drops else 0.0), x, y))
+	steps.sort()
 	var least := INF
-	for step: Vector2 in steps:
+	for choice: Vector3 in steps:
+		var step := Vector2(choice.y, choice.z)
 		_put_down(mark, hang + step)
 		var hidden := 0.0
 		for space: Rect2 in taken:
@@ -607,6 +639,11 @@ static func _pace(body: Fighter) -> Vector2:
 	return body.velocity if body.hp > 0 else body.head.velocity if body.head else Vector2.ZERO
 
 
+# How far they get across the screen in this time.
+func _drift(body: Fighter, time: float) -> Vector2:
+	return arena.view.basis_xform(_pace(body) * time)
+
+
 # All of them, up to the top of their head and this far to each side.
 func _figure(body: Fighter, side := WAIST) -> Rect2:
 	if body.hp <= 0:
@@ -640,6 +677,11 @@ func _stretch(body: Fighter) -> Rect2:
 	var way := body.dash_way.abs()
 	var half := Vector2(way.x * LONG + way.y * FLAT, way.y * LONG + way.x * FLAT)
 	return _patch(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down), half)
+
+
+# All the room they take, elbows and all: up to a raised fist, or along their dash.
+func _reach(body: Fighter) -> Rect2:
+	return _pose(body) if body.hp > 0 and _bracing(body) else _stretch(body) if _flat(body) else _figure(body, ELBOWS)
 
 
 # Their face, which is all of a head on its own.
@@ -781,8 +823,9 @@ func _hush(area: Rect2, but := -1) -> float:
 	return most
 
 
+# Nothing keeps the news quiet, so two who go down together both get theirs.
 func _shown(mark: Mark) -> float:
-	return minf(mark.whole, _hush(mark.box(), mark.id))
+	return mark.whole if mark.news > 0.0 else minf(mark.whole, _hush(mark.box(), mark.id))
 
 
 # Whether a shot that's out is in this part of the screen. A bomb that waits counts, because everyone has to
@@ -796,6 +839,18 @@ func _shot_in(area: Rect2) -> bool:
 func anyone_in(area: Rect2) -> bool:
 	return series.fighters.any(func(body: Fighter) -> bool:
 		return _in_play(body) and (area.intersects(_space(body)) or area.intersects(_marks[body.id].box())))
+
+
+# Everyone still in the fight and every marker there is.
+func busy() -> Array[Rect2]:
+	var spaces: Array[Rect2] = []
+	for body: Fighter in series.fighters:
+		var mark := _marks[body.id]
+		if _in_play(body):
+			spaces.append(_reach(body))
+		if mark.placed and (_in_play(body) or mark.gone < DOWN):
+			spaces.append(mark.box())
+	return spaces
 
 
 func tick(dt: float) -> void:
@@ -813,9 +868,16 @@ func tick(dt: float) -> void:
 		mark.tick(dt, still)
 		var waits := mark.late > 0.0
 		mark.late = maxf(0.0, mark.late - dt)
+		mark.news = maxf(0.0, mark.news - dt)
 		mark.fresh *= exp(-dt * 22.0)
-		if waits and not mark.late and not still:
-			mark.fresh = 1.0
+		if waits and not mark.late:
+			if not _in_play(body):
+				# The blow has sent everyone off by now, so it's clearer where there will be room.
+				_find_room(mark)
+			if not still:
+				# It lands like a stamp.
+				mark.fresh = -0.3
+				mark.bump = 0.6
 		if body.hp > 0:
 			_follow(body, mark, dt)
 		elif _rising(body):
@@ -949,7 +1011,8 @@ func _near() -> float:
 
 
 func _size(mark: Mark, dt := INF) -> void:
-	mark.zoom = lerpf(FAR, 1.0, _near()) * (1.0 - 0.6 * mark.fresh) * lerpf(1.0, Marker.SNUG, mark.tight)
+	mark.zoom = lerpf(FAR, 1.0, _near()) * (1.0 - 0.6 * mark.fresh) * lerpf(1.0, Marker.SNUG, mark.tight) \
+		* lerpf(1.0, RICH if mark.cause == Icon.GOLD else NEWS, smoothstep(0.0, SHRINK, mark.news))
 	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, SHRINK, mark.named))
 	mark.measure(dt)
 
@@ -965,7 +1028,7 @@ func _draw_in(body: Fighter, mark: Mark, hang: Vector2, dt: float) -> void:
 		if other == body or not _in_play(other):
 			continue
 		var figure := _figure(other)
-		var ahead := arena.view.basis_xform((_pace(other) - _pace(body)) * SOONER)
+		var ahead := _drift(other, SOONER) - _drift(body, SOONER)
 		if area.intersects(figure) or area.intersects(Rect2(figure.position + ahead, figure.size)):
 			mark.calm = CALM
 			# They have found themselves by now.
@@ -1060,11 +1123,14 @@ func _place(dt: float) -> void:
 			var hang := _hang(mark)
 			mark.out = 1 if hang.y > 1.0 else -1
 			_put_down(mark, hang + mark.aside)
-			if _slip(mark, dt):
+			hides = _slip(mark, dt)
+			if hides and mark.news > 0.0 and mark.seen <= BEHIND + 0.05 and fmod(mark.told, TRIES) < dt:
+				_find_room(mark)
+			if hides:
 				least = BEHIND
-				_put_down(mark, hang + mark.aside)
-			# Shots don't dim a skull. The one that made it is often still passing.
-			hides = _crowded(mark.box(), mark.id)
+			_put_down(mark, hang + mark.aside)
+			# Shots don't dim a skull, because the one that made it is often still passing. Neither do markers, which lie on top.
+			hides = hides or series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, mark.box()))
 		# In front of a warning only the stone stays, and what somebody has become.
 		mark.seen = move_toward(mark.seen, minf(least if hides else 1.0, FAINT / FAINT_STONE if warned and not mark.lasts() else 1.0), dt / 0.12)
 		var asks := _answers[body.id]
@@ -1089,7 +1155,7 @@ func _clear_out(dt: float) -> void:
 		for body: Fighter in series.fighters:
 			if _in_play(body):
 				var posing := body.hp > 0 and _bracing(body)
-				bodies[body.id] = _pose(body) if posing else _stretch(body) if _flat(body) else _figure(body, ELBOWS)
+				bodies[body.id] = _reach(body)
 				taken.append(bodies[body.id])
 				faces.append(bodies[body.id] if posing else _face(body))
 				if body.hp > 0 and body.diving and _lands(body):
@@ -1220,24 +1286,28 @@ static func _apart(one: Rect2, other: Rect2) -> float:
 	return ((one.get_center() - other.get_center()).abs() - (one.size + other.size) * 0.5).max(Vector2.ZERO).length()
 
 
-# A skull gets out of the way of whoever is still fighting: to the side, or away from the ground. Returns whether
-# it's in front of anyone.
+# A skull gets out of the way of whoever is still fighting and of their marker: away from the ground, or to the side if that's
+# much closer or the screen ends there. Returns whether it's in front of anyone.
 func _slip(mark: Mark, dt: float) -> bool:
 	var hides := false
+	var box := mark.box()
+	var edge := mark.half.y + Spread.EDGE
 	for body: Fighter in series.fighters:
 		if not _in_play(body):
 			continue
 		var figure := _figure(body)
-		var box := mark.box()
 		hides = hides or box.intersects(figure)
-		figure = figure.grow(CLEAR)
-		if not box.intersects(figure):
+		var space := figure.merge(_marks[body.id].box()).grow(CLEAR)
+		if not box.intersects(space):
 			continue
-		var step := Vector2(0, figure.position.y - box.end.y if mark.out < 0 else figure.end.y - box.position.y)
-		for across: float in [figure.position.x - box.end.x, figure.end.x - box.position.x]:
-			if absf(across) < step.length():
-				step = Vector2(across, 0)
-		mark.aside = (mark.aside + step * (1.0 if still else 1.0 - exp(-dt * SLIP))).limit_length(ASIDE)
+		space.position += _drift(body, DODGES)
+		var up := minf(0.0, space.position.y - box.end.y) if mark.out < 0 else maxf(0.0, space.end.y - box.position.y)
+		var left := minf(0.0, space.position.x - box.end.x)
+		var right := maxf(0.0, space.end.x - box.position.x)
+		var side := left if -left < right else right
+		var ends := mark.at.y + up < edge or mark.at.y + up > SCREEN.y - edge
+		var step := Vector2(side, 0) if ends or absf(side) * 1.5 < absf(up) else Vector2(0, up)
+		mark.aside = (mark.aside + step * (1.0 if still else 1.0 - exp(-dt * SLIP))).clamp(-Vector2(ASIDE, HIGH), Vector2(ASIDE, HIGH))
 	return hides
 
 
@@ -1309,11 +1379,11 @@ func _draw() -> void:
 				_dart(body, _marks[body.id])
 	for puff: Puff in _puffs:
 		_float(puff)
+	_omen()
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		if not _in_play(body) and mark.gone < DOWN:
 			mark.draw(self, _shown(mark) * (1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
-	_omen()
 	for body: Fighter in series.fighters:
 		if series.bets and _in_play(body):
 			_backers(body, _marks[body.id])
@@ -1549,7 +1619,12 @@ func _omen() -> void:
 	var leap := clampf((since - JUMP - STAY) / LEAP, 0.0, 1.0)
 	if not series.coming or series.phase != Series.Phase.PLAY or leap >= 1.0:
 		return
-	var at := _next_to(_marks[_bringer], Vector2.ONE * (STONE * CARRIED + 6.0))
+	var half := Vector2.ONE * (STONE * CARRIED + 6.0)
+	var at := _next_to(_marks[_bringer], half)
+	# Whoever was just knocked out keeps their place, and this goes beyond them.
+	for mark: Mark in _marks:
+		if mark.news > 0.0 and mark.box().intersects(Rect2(at - half, half * 2.0)):
+			at = _next_to(mark, half, 4.0)
 	var zoom := CARRIED
 	if not still:
 		var jump := smoothstep(0.0, JUMP, since)

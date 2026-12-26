@@ -71,12 +71,15 @@ const CRESTS := 10.0
 const SWITCH := Rect2(822, 570, 434, 70)
 const HALVES: Array[Rect2] = [Rect2(828, 575, 186, 60), Rect2(1000, 575, 250, 60)]
 const POPS := 0.3
-# What flips it is on a tab that hangs from its middle: how far down that goes, the air around what's on it, and how big
-# a gamepad's cross and a key are there.
+# What flips it is on a tab that hangs from where the halves meet: how far down that goes, the air around what's on it, and
+# how big a gamepad's cross, a key and the two arrows are there.
 const TAB := 713.0
 const TAB_AIR := Vector2(20, 9)
 const LEVER := 30.0
 const LETTER := 26.0
+const SWAPS := 26.0
+# While everyone fights alone, the moon and the sun are only this much lighter than the switch they are on.
+const DIMMED := 0.55
 
 
 # How many have to fight in a mode.
@@ -288,7 +291,7 @@ static func _sides(on: Hud, lineup: Lineup, near: bool) -> void:
 		Type.draw(on, SIDES_SAY[i], HALVES[i].get_center() - Vector2(0, SIDES_SIZE * 0.5), SIDES_SIZE, Look.INK if lit else Look.PAPER, Type.MID)
 	for team: int in 2:
 		var aside := (Type.width(SIDES_SAY[0], SIDES_SIZE) + CREST) * 0.5 + CRESTS
-		_crest(on, team, HALVES[0].get_center() + Vector2(aside if team else -aside, 0))
+		_crest(on, team, HALVES[0].get_center() + Vector2(aside if team else -aside, 0), lineup.choice)
 	on.draw_set_transform(Vector2.ZERO)
 
 
@@ -296,7 +299,8 @@ static func _sides(on: Hud, lineup: Lineup, near: bool) -> void:
 # somebody just did.
 static func _tab(on: Hud, heat: float) -> void:
 	var row := Menu.presses(KEY_T, Icon.UP)
-	var wide := -Menu.APART
+	var middle := (HALVES[0].end.x + HALVES[1].position.x) * 0.5
+	var wide := Type.width(Icon.SWAP, SWAPS)
 	var tall := 0.0
 	for cap: Menu.Cap in row:
 		var room := Menu.cap_width(cap, LEVER if cap.pad else LETTER)
@@ -304,24 +308,26 @@ static func _tab(on: Hud, heat: float) -> void:
 		tall = maxf(tall, room)
 	var top := SWITCH.end.y
 	var low := minf(TAB, top + tall + TAB_AIR.y * 2.0)
-	Pen.fill(on, Pen.slab(Rect2(SWITCH.get_center().x - wide * 0.5 - TAB_AIR.x, top - 4.0, wide + TAB_AIR.x * 2.0, low - top + 4.0)), [Look.INK])
-	var at := Vector2(SWITCH.get_center().x - wide * 0.5, (top + low) * 0.5 + 2.0)
+	Pen.fill(on, Pen.slab(Rect2(middle - wide * 0.5 - TAB_AIR.x, top - 4.0, wide + TAB_AIR.x * 2.0, low - top + 4.0)), [Look.INK])
+	var at := Vector2(middle - wide * 0.5, (top + low) * 0.5 + 2.0)
 	for cap: Menu.Cap in row:
 		var size := LEVER if cap.pad else LETTER
 		var half := Menu.cap_width(cap, size) * 0.5
 		cap.heat = heat
 		Menu.cap(on, cap, at + Vector2(half, 0), size)
 		at.x += half * 2.0 + Menu.APART
+	Type.draw(on, Icon.SWAP, at - Vector2(0, SWAPS * 0.5), SWAPS, Look.PAPER)
 
 
-# The sign of a team, the same as behind the team itself. "at" is its middle.
-static func _crest(on: Hud, team: int, at: Vector2) -> void:
+# The sign of a team, the same as behind the team itself. "at" is its middle, and "alone" is how far it has lost its color.
+static func _crest(on: Hud, team: int, at: Vector2, alone: float) -> void:
 	var glyph := Lineup.crest(team)
 	var ring := PackedVector2Array()
 	var tints := PackedColorArray()
+	var quiet := Look.COBALT.lerp(Look.CLOUD_SHADE, DIMMED)
 	for corner: Vector2 in glyph.pieces[0].rings[0]:
 		ring.append(at + (corner - Vector2(glyph.width, 100.0) * 0.5) * CREST / 100.0)
-		tints.append(Color(Look.TEAM[team][0]).lerp(Look.TEAM[team][1], corner.y / 100.0))
+		tints.append(Color(Look.TEAM[team][0]).lerp(Look.TEAM[team][1], corner.y / 100.0).lerp(quiet, alone))
 	Pen.fill(on, ring, [Look.INK], 3.0)
 	Pen.fill(on, ring, tints)
 

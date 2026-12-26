@@ -55,7 +55,8 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 	board.covering = marks.anyone_in(board.area().grow(14.0 if board.covering else 5.0))
 	board.tick(dt)
 	marks.ring = board.ring_at()
-	choice.tick(dt, series, board, marks.anyone_in(choice.area()))
+	choice.covering = marks.anyone_in(choice.area().grow(14.0 if choice.covering else 5.0))
+	choice.tick(dt, series, board, marks.busy)
 	# Nothing covers the markers during a fight. Between maps the board comes down in front of them.
 	move_child(marks, int(board.focus == 0.0))
 

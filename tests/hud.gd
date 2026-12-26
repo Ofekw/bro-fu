@@ -492,7 +492,7 @@ func _prize_and_skull() -> void:
 	var stood := marks._marks[0].at
 	fighters[1].hp = 0
 	marks.hear(&"ko", 0, 1, fighters[0].center() + Vector2(6, 0), 0)
-	for i: int in 2: # Their pieces have to fly apart first, then it fades in.
+	for i: int in 2: # It stays away for the blow itself, then it fades in.
 		marks.tick(0.2)
 	var image := await _picture()
 	var skull := Rect2i(marks._marks[1].box())
@@ -508,9 +508,9 @@ func _prize_and_skull() -> void:
 		_fail("A shot passing the skull mustn't dim it")
 
 
-# In 3D, someone who's out has no marker until their pieces have flown apart. Then a stone that points at their skull
-# says who did it, also over a head that hops on. What hit them from far away stands between the two. Spikes and
-# walls leave none of that, because nobody did it.
+# In 3D, someone who's out has no marker for the blow itself. A moment later there's a big one, and a stone that points at
+# their skull says who did it, also over a head that hops on. What hit them from far away stands between the two, and the
+# gold keeps all of it big. Spikes and walls leave none of that, because nobody did it.
 func _who_did_it() -> void:
 	_open_air()
 	var bout := game.series
@@ -534,15 +534,19 @@ func _who_did_it() -> void:
 			_ticks(1)
 			if not out.hp:
 				break
-		_ticks(3)
+		_ticks(1)
 		if out.hp or (out.head != null) != (target == 1):
 			_fail("P1's shot should knock out P%d, and take off P2's head" % (target + 1))
 			return
 		var early := await _pinned(_around(spot, Vector2(60, 70)))
 		if early:
-			_fail("Nothing should be pinned over P%d while their pieces fly apart (%d pixels)" % [target + 1, early])
-		_ticks(27)
+			_fail("Nothing should be pinned over P%d at the blow itself (%d pixels)" % [target + 1, early])
+		_ticks(7)
 		var mark := marks._marks[target]
+		if mark.whole < 1.0 or mark.zoom < marks._marks[0].zoom * 1.3:
+			_fail("A moment later P%d's marker should be there, bigger than P1's (%.2f solid, %.2f times the size)" \
+				% [target + 1, mark.whole, mark.zoom / marks._marks[0].zoom])
+		_ticks(20)
 		var told := _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
 		if told < 25:
 			_fail("P1's color should be beside the skull of P%d (%d pixels)" % [target + 1, told])
@@ -565,6 +569,31 @@ func _who_did_it() -> void:
 		tints.append(_painted(await _picture(), Rect2i(marks._marks[2].box()), Main.Ui.Look.CREW[0][0]))
 	if tints.slice(1).min() < tints[0] + 40:
 		_fail("Beside P3's skull should be what hit them from afar, in P1's color, and nothing for a shot %s" % [tints])
+	# P1 stands right there this time, and the round goes on.
+	bout.phase = Series.Phase.PLAY
+	fighters[0].pos = fighters[2].pos
+	marks.tick(1.0 / 60)
+	bout.how = &"gold"
+	marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
+	bout.how = &""
+	# By now anyone else's is back to its usual size, and none of them fades yet.
+	for i: int in 41:
+		marks.tick(1.0 / 60)
+	var calm := await _picture()
+	var box := Rect2i(marks._marks[2].box())
+	var bar := _painted(calm, box, Main.Ui.Look.GOLD[1])
+	if bar < 60 or marks._marks[2].zoom < marks._marks[0].zoom * 1.5:
+		_fail("Beside the skull of someone the gold hit should be that gold, and all of it should stay big (%d pixels)" % bar)
+	marks._bringer = 0
+	bout.coming = Rules.World.RUSH
+	bout.coming_in = Series.HEADS_UP - marks.JUMP - marks.STAY
+	marks.queue_redraw()
+	var warned := await _picture()
+	var over := _changed(calm, warned, box)
+	var beside := _changed(calm, warned, box.grow(80)) - over
+	if over or beside < 500:
+		_fail("The sign of the world P1 brings should hang beside the skull over them, not on it (%d and %d pixels)" % [beside, over])
+	bout.coming = Rules.World.NORMAL
 	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
 	if marks._marks[2].tells():
 		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
@@ -1341,6 +1370,7 @@ func _turning_rock() -> void:
 	var bout := game.series
 	var arena := bout.arena
 	var world := game.stage.world
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
 	arena.other_side()
 	_ticks(60)
 	for piece: Variant in world._far._pieces:
@@ -1378,6 +1408,9 @@ func _turning_rock() -> void:
 			_fail("The block should be up halfway %s only if scenery may move" % trip)
 		if world._whirl.visible == still or world.whip.is_zero_approx() != still:
 			_fail("Rock should fly and the canyon rush past halfway %s only if scenery may move" % trip)
+		# Some of them hang right where it was.
+		if board.position.y + board.area().size.y * 0.5 > 0.0:
+			_fail("The score should be out of the picture halfway %s" % trip)
 		if not still:
 			# Hiding what lies behind the block mustn't change anything between its corners.
 			world._whirl.visible = false
@@ -1397,6 +1430,8 @@ func _turning_rock() -> void:
 		_ticks(30)
 		if world._block.up > 0.0:
 			_fail("The block should be gone soon after the way %s" % trip)
+		if board.away or board.position.y < board.TOP.y:
+			_fail("The score should be back soon after the way %s" % trip)
 
 
 # In 3D, every shot is white-hot and shows over everyone but whoever fired it. The marks where one will land never
@@ -1507,11 +1542,16 @@ func _ring_opens() -> void:
 
 
 # The switch between the next map's guns shows whose it is right away. It hangs beside the score on that player's side, where
-# the others' markers make way for it, and comes to the middle once the round is over.
+# the others' markers make way for it, leaves while the world turns, and comes to the middle once the round is over. The comet
+# to it passes behind everyone.
 func _switch_aside() -> void:
 	_open_air()
 	var bout := game.series
 	var hud: Main.Ui.MatchHud = game.hud._match
+	var bodies: Array[Rect2] = [Rect2(20, -5, 10, 10), Rect2(40, 5, 10, 10), Rect2(70, -5, 20, 10)]
+	var left := Main.Ui.MatchHud.Choice.Switch.open_ways(Vector2.ZERO, Vector2(100, 0), 0.0, 0.8, bodies)
+	if left != [Vector2(0.0, 0.2), Vector2(0.3, 0.7)]:
+		_fail("The comet should show between those it passes, not on them %s" % [left])
 	for holder: int in [0, 1]:
 		bout.phase = Series.Phase.PLAY
 		bout.remote = Series.Remote.new(1, 3)
@@ -1534,6 +1574,15 @@ func _switch_aside() -> void:
 		hud.refresh(1.0 / 60, bout, false, true)
 		if hud.marks._marks[other.id].box().intersects(area):
 			_fail("A marker shouldn't go behind the switch %s" % hud.marks._marks[other.id].box())
+		bout.arena.turn = Arena.Turn.new()
+		for i: int in 15:
+			hud.refresh(1.0 / 60, bout, false, false)
+		var gone := hud.choice.area()
+		bout.arena.turn = null
+		for i: int in 15:
+			hud.refresh(1.0 / 60, bout, false, false)
+		if gone.end.y > 0.0 or not hud.choice.area().is_equal_approx(area):
+			_fail("The switch should be out of the picture while the world turns, then back %s %s" % [gone, hud.choice.area()])
 		bout.phase = Series.Phase.RESULT
 		hud.refresh(1.0 / 60, bout, false, true)
 		var large := hud.choice.area()

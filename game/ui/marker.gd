@@ -59,8 +59,9 @@ const BOLD := 2.6
 const CROSS := 13.0
 const CORNER := Vector2(9, 7)
 const OVER := 8.0
-# What knocked them out, beside the skull.
+# What knocked them out, beside the skull, and how much bigger the gold is there than in somebody's hands.
 const CAUSE := 19.0
+const NUGGET := 1.25
 # The stone of whoever knocked them out has a beak that points at the skull: how long it is, the air in front of it,
 # and how long that stone takes to go.
 const BEAK := 5.0
@@ -214,9 +215,9 @@ func _width() -> float:
 	return 0.0
 
 
-# A bite is the same open mouth that hangs beside a zombie, in the color of whoever bit them.
+# A bite is the same open mouth that hangs beside a zombie, in the color of whoever bit them, and the gold is the bar itself.
 func _cause() -> float:
-	return JAWS.x if cause == Icon.JAWS else Type.width(cause, CAUSE)
+	return JAWS.x if cause == Icon.JAWS else GOLD * 1.7 * NUGGET if cause == Icon.GOLD else Type.width(cause, CAUSE)
 
 
 # Whether it says who knocked them out, and how far that stone is from theirs, from middle to middle.
@@ -305,6 +306,8 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 				Type.draw(on, Icon.CROSS, corner, CROSS, tint, Type.MID, BOLD, ink)
 			if tells() and cause == Icon.JAWS:
 				on.draw_mesh(_mouth(by), null, Transform2D(0, Vector2(side - JAWS.x * 0.5, 0)), light)
+			elif tells() and cause == Icon.GOLD:
+				on.draw_mesh(_bar(), null, Transform2D(0, Vector2.ONE * NUGGET, 0, Vector2(side - _cause() * 0.5, 0)), light)
 			elif tells() and cause:
 				Type.draw(on, cause, Vector2(side, -CAUSE * 0.5), CAUSE, Color(Look.CREW[by][0], light.a), Type.RIGHT, LINE, ink)
 	if opened > 0.2:
