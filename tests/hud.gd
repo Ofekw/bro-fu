@@ -1023,7 +1023,7 @@ func _warning() -> void:
 func _turn_ahead() -> void:
 	_open_air()
 	var bout := game.series
-	var fight := Rect2i(120, 140, 1040, 480)
+	var fight := Rect2i(120, 150, 1040, 466)
 	# The two halves of each arrow for a turn to the right, tail first. The near face swings right along both edges,
 	# and the rock rolls up the left side and down the right one.
 	var arrows := {

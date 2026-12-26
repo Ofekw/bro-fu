@@ -8,6 +8,8 @@ const Type = preload("res://game/ui/type.gd")
 # shot is drawn as far ahead as that, and drops back to its real place in this many seconds. It never
 # leaves its real line, so it's clear from the start which way it flies.
 const SETTLE := 0.08
+# How far along one of the arrows for a turn its head begins.
+const NECK := 0.92
 
 
 # blows.gd has the sparks.
@@ -73,10 +75,11 @@ func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
 		super(side, signs)
 
 
-# Which way the canyon is about to turn: two slim arrows at the edges of the screen, out of the fight's way, that
-# fill up over the second before it goes. It rolls the way they run down one side and up the other, or its near
-# face swings the way they run along the top and the bottom.
+# Which way the canyon is about to turn: slim arrows at the edges of the screen, out of the fight's way, that fill up
+# over the second before it goes. For a Roll, one runs up one side and one down the other. For a Swing, they come round
+# a corner of the canyon and along its front, above the fight and below it.
 func _axis() -> void:
+	const STEPS := 36
 	if not solid:
 		super()
 		return
@@ -85,49 +88,76 @@ func _axis() -> void:
 	var left := series.coming_in if due else arena.world_left
 	if arena.turn or series.phase != Series.Phase.PLAY or not Rules.turns(kind) or left <= 0 or left > Series.HEADS_UP:
 		return
-	var spent := 1.0 - left / Series.HEADS_UP
 	draw_set_transform_matrix(_screen)
-	if kind == World.ROLL:
-		_sweep(Vector2(36, 380), Vector2.RIGHT, 600.0, 480.0 * arena.way, spent)
-		_sweep(Vector2(1244, 380), Vector2.LEFT, 600.0, 480.0 * arena.way, spent)
-	else:
-		_sweep(Vector2(640, 84), Vector2.DOWN, 1100.0, 600.0 * arena.way, spent)
-		_sweep(Vector2(640, 690), Vector2.UP, 1100.0, -600.0 * arena.way, spent)
+	for side: int in [-1, 1]:
+		var line := PackedVector3Array()
+		for i: int in STEPS + 2:
+			var share := NECK * i / STEPS if i <= STEPS else 1.0
+			line.append(_beside(side, share) if kind == World.ROLL else _round(side, share))
+		_arrow(line, 1.0 - left / Series.HEADS_UP)
 	draw_set_transform(Vector2.ZERO)
 
 
-# An arrow with its middle here, bent round a point this far inwards. It's as long as "run", which counts clockwise,
-# and as full as "spent".
-func _sweep(middle: Vector2, inward: Vector2, radius: float, run: float, spent: float) -> void:
-	var whole := _swept(middle, inward, radius, run, 1.0)
-	draw_colored_polygon(whole, Color(INK, 0.85))
-	whole.append(whole[0])
-	draw_polyline(whole, INK, 9)
-	draw_polyline(whole, Look.NEON_CYAN, 3)
-	if spent > 0.02:
-		draw_colored_polygon(_swept(middle, inward, radius, run, spent), Look.NEON_CYAN)
+# Where a Roll's arrow at the left or the right edge is after this share of its way. "z" is how large it is there.
+func _beside(side: int, share: float) -> Vector3:
+	const RADIUS := 600.0
+	const RUN := 480.0
+	var at := Vector2(640 + 4 * side, 380) + Vector2.from_angle((share - 0.5) * RUN / RADIUS * arena.way) * RADIUS * side
+	return Vector3(at.x, at.y, lerpf(0.5, 1.0, share))
 
 
-# The outline of that arrow, as far as this share of the way from its tail to its tip.
-func _swept(middle: Vector2, inward: Vector2, radius: float, run: float, share: float) -> PackedVector2Array:
-	const NECK := 0.93
-	var hub := middle + inward * radius
-	var facing := (-inward).angle()
-	var outer := PackedVector2Array()
-	var inner := PackedVector2Array()
-	for i: int in 18:
-		# Sixteen points along the shaft, then the corners of the head and its tip.
-		var at := minf(share, NECK * minf(1.0, i / 15.0) if i < 17 else 1.0)
-		var half := lerpf(3.0, 6.0, at / NECK) if i < 16 else 17.0 * (1.0 - at) / (1.0 - NECK)
-		var ray := Vector2.from_angle(facing + (at - 0.5) * run / radius)
-		outer.append(hub + ray * (radius + half))
-		if half > 0.01:
-			inner.append(hub + ray * (radius - half))
-		if at >= share:
-			break
-	inner.reverse()
-	outer.append_array(inner)
-	return outer
+# The same for a Swing's, above or below the fight. It starts out behind one corner and stops short of the other.
+func _round(side: int, share: float) -> Vector3:
+	const FRONT := 290.0
+	const CORNER := 110.0
+	const BACK := 70.0
+	const EYE := 900.0
+	const BEND := CORNER * PI / 2
+	var gone := lerpf(-FRONT - BEND - BACK, FRONT + CORNER, share)
+	var past := maxf(0.0, -FRONT - gone)
+	var turn := minf(past / CORNER, PI / 2)
+	var across := maxf(gone, -FRONT) - CORNER * sin(turn)
+	var deep := CORNER * (1.0 - cos(turn)) + maxf(0.0, past - BEND)
+	var near := EYE / (EYE + deep)
+	var bow := 30.0 * pow(across / (FRONT + CORNER), 2)
+	return Vector3(640 + across * near * arena.way, 384 + (312 - bow) * side * near, lerpf(0.6, 1.05, share) * near)
+
+
+# An arrow along this line, as full as "spent". The last stretch of the line is its head.
+func _arrow(line: PackedVector3Array, spent: float) -> void:
+	var neck := line.size() - 2
+	var base := _flat(line[neck])
+	var tip := _flat(line[-1])
+	var on := base.direction_to(tip)
+	var long := base.distance_to(tip)
+	var slope := 17.0 * line[neck].z / long
+	# From the outside in: a rim, the outline, the inside, and what's full of it.
+	for layer: Array in [[4.5, 1.0, INK], [1.5, 1.0, Look.NEON_CYAN], [-1.5, 1.0, INK], [-1.5, spent, Look.NEON_CYAN]]:
+		var out: float = layer[0]
+		var share: float = layer[1]
+		var inks := PackedColorArray([layer[2], layer[2], layer[2], layer[2]])
+		var full := share / NECK * neck
+		var edge := PackedVector2Array()
+		for i: int in mini(ceili(full), neck) + 1:
+			var at := line[i] if i <= full else line[i - 1].lerp(line[i], full - i + 1)
+			var way := _flat(line[i + 1] - line[maxi(i - 1, 0)]).normalized()
+			var spot := _flat(at) - way * (out if i == 0 else 0.0)
+			var aside := way.orthogonal() * (6.0 * at.z + out)
+			if edge:
+				draw_primitive([edge[0], spot + aside, spot - aside, edge[1]], inks, [])
+			edge = PackedVector2Array([spot + aside, spot - aside])
+		if share > NECK:
+			var start := base - on * out
+			var whole := long + out * (1.0 + sqrt(1.0 + 1.0 / (slope * slope)))
+			var part := minf(1.0, (share - NECK) / (1.0 - NECK)) * whole
+			var aside := on.orthogonal() * slope
+			var end := start + on * part
+			var rest := aside * (whole - part)
+			draw_primitive([start + aside * whole, end + rest, end - rest, start - aside * whole], inks, [])
+
+
+static func _flat(point: Vector3) -> Vector2:
+	return Vector2(point.x, point.y)
 
 
 # Stops are fixed to the rock, but loose gold isn't.
