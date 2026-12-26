@@ -75,6 +75,7 @@ func _run() -> void:
 	await _markers()
 	await _prize_and_skull()
 	await _who_did_it()
+	_sent_off()
 	await _climb_out()
 	await _quiet()
 	await _scrum()
@@ -597,6 +598,32 @@ func _who_did_it() -> void:
 	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
 	if marks._marks[2].tells():
 		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
+
+
+# Whoever sends a round stone off flashes with it, and their own stone stays big while that one winds up. Nothing flashes again
+# once it rolls.
+func _sent_off() -> void:
+	_open_air()
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var mark := marks._marks[0]
+	var usual := mark.grow
+	var stone := bout.arena.Roller.new(Vector2(640, 300), bout.arena)
+	bout.roller = stone
+	stone.lies = true
+	stone.send(1, 0)
+	marks.hear(&"rev", 0, -1, stone.pos, 36)
+	if not mark.flash or marks._marks[1].flash:
+		_fail("P1 sent the round stone off, so their marker should flash and nobody else's")
+	for i: int in 25:
+		stone.advance(1.0 / 60)
+		marks.tick(1.0 / 60)
+		if i == 12 and mark.grow < usual * 1.5:
+			_fail("P1's stone should stay big while the one they sent winds up, not %.2f times the size" % mark.grow)
+	marks.hear(&"roll", 0, -1, stone.pos, 36)
+	if mark.flash or mark.grow > usual:
+		_fail("Once the round stone rolls, P1's marker should be as usual again (%.2f times the size)" % mark.grow)
+	bout.roller = null
 
 
 # In 3D, the stone over a hand that comes out of the ground is hollow, and so is the zombie's after it, with jaws
