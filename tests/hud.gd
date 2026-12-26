@@ -82,6 +82,7 @@ func _run() -> void:
 	for alone: bool in [false, true]:
 		await _loose_head(alone)
 	await _shots_in_flight()
+	await _ring_opens()
 	await _blows()
 	await _fists_and_boots()
 	await _lit_rock()
@@ -623,6 +624,15 @@ func _climb_out() -> void:
 	if mini(hand.z, zombie.z) < breathing.z - 20 or buried.z > 20 or buried.y < gone.y + 15:
 		_fail("In the scoreboard, a hand and a zombie should be solid, whoever has yet to come up hollow: %s" % [
 			[breathing, hand, zombie, buried, gone]])
+	# Put down for good, they still have a head to hop about with, but nobody can bring it home.
+	ghoul.head = Series.Head.new(Vector2(740, Stage.FLOOR - 40), Vector2.ZERO, 1.0, bout.arena)
+	ghoul.head.lost = true
+	_ticks(20)
+	var lost := await _undead_look(mark)
+	if not lost.x or absf(mark.stone().x - marks.pin(ghoul.head.pos).x) > 40:
+		_fail("A lost head should have a hollow stone over it")
+	if absi(lost.y - gone.y) > 12 or absi(lost.z - gone.z) > 12:
+		_fail("In the scoreboard, a lost head should count as out: %s, not %s" % [lost, gone])
 
 
 # Whether this player's stone is hollow, and how much of the scoreboard is in the light and in the deep one of their
@@ -1410,6 +1420,31 @@ func _shots_in_flight() -> void:
 	var other := _changed(guns[0], guns[1], _around(start, Vector2(20, 20)), 0.2)
 	if other < 60:
 		_fail("Two heroes' empty guns shouldn't look alike (%d pixels differ)" % other)
+
+
+# The ring that closes in on whoever comes back opens where a shot flies through it, and nowhere else.
+func _ring_opens() -> void:
+	_open_air()
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = false
+	marks.queue_redraw()
+	var body := game.series.fighters[0]
+	body.entry = Main.Fighter.ENTRY_TIME * 0.5
+	var tint: Color = Main.Ui.Look.CREW[0][0]
+	var bare := await _with_shot(null)
+	var row := int(body.center().y)
+	var ends: Array[int] = [int(body.center().x), int(body.center().x)]
+	for x: int in range(0, 2 * ends[0]):
+		if bare.get_pixel(x, row).is_equal_approx(tint):
+			ends = [mini(ends[0], x), maxi(ends[1], x)]
+	# What's left of the colour there is the shot's own rim.
+	var shot := Series.Cast.Pulse.new(body, Vector2(ends[0], row), Vector2.LEFT, 0.0, 0)
+	marks.queue_redraw()
+	var crossed := await _with_shot(shot)
+	var left := [bare, crossed].map(func(image: Image) -> int: return _painted(image, _around(shot.pos, Vector2(8, 8)), tint))
+	var right := [bare, crossed].map(func(image: Image) -> int: return _painted(image, _around(Vector2(ends[1], row), Vector2(8, 8)), tint))
+	if ends[1] - ends[0] < 60 or left[0] < 30 or left[1] > 8 or right[0] < 30 or right[1] != right[0]:
+		_fail("A ring should open for a shot, and only there (%s wide, %s pixels on its side, %s on the other)" % [ends[1] - ends[0], left, right])
 
 
 # In 3D, a blow shows in the colours of those it's about, never in white like a shot, and so does a shield.

@@ -31,7 +31,7 @@ const SCORE := Rect2(330, 0, 620, 57)
 # hopping about on its own and for a hand that sticks out of the ground.
 const HEAD := 46.0
 const BALL := 26.0
-const HAND := 28.0
+const HAND := 48.0
 # The same while someone winds up or dives, because their fist or their arms go up, or with an arm up for The
 # Bro-Fu, and half the room they need from side to side.
 const RAISED := 70.0
@@ -147,6 +147,8 @@ const FADE_LOOSE := 0.25
 const NEARBY := Vector2(6, 16)
 const AHEAD := 0.06
 const AGAIN := 0.2
+# The light around a shot, in world pixels. The ring that closes in on whoever comes back opens this far for one.
+const SHINE := 10.0
 
 
 # A sign over something in the arena: where on screen it hangs, whether somebody is in its place, and how much of
@@ -516,16 +518,16 @@ func pin(point: Vector2) -> Vector2:
 	return arena.on_screen(point)
 
 
-# The middle of them, or of their head if that's all there is. A hand reaches up to about the middle of whoever is
-# about to stand there.
+# The middle of them, or of their head if that's all there is, or of whoever is about to stand where a hand comes up.
 static func _middle(body: Fighter) -> Vector2:
 	return body.head.pos if body.head else body.grave.pos if _rising(body) else body.center() + Vector2(0, body.settle)
 
 
-# How much of the screen that covers.
+# How much of the screen that covers. A hand stands as tall as a fighter, on the ground they lie in.
 func _space(body: Fighter) -> Rect2:
-	var half := arena.view.basis_xform(Vector2(13, 20 if body.hp > 0 else 13)).abs()
-	return Rect2(pin(_middle(body)) - half, half * 2.0)
+	if _rising(body):
+		return _patch(body.grave.pos + Vector2(0, (Fighter.HALF_HEIGHT - HAND * 0.5) * arena.down), Vector2(13, HAND * 0.5))
+	return _patch(_middle(body), Vector2(13, 20 if body.hp > 0 else 13))
 
 
 static func _pace(body: Fighter) -> Vector2:
@@ -812,7 +814,8 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.rim = ready
 
 
-# A head keeps its owner's marker. First it says who did that, then there's nothing beside it.
+# A head keeps its owner's marker. First it says who did that, then there's nothing beside it. If nobody can bring it
+# home any more, its stone is as hollow as a zombie's.
 func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
 	var head := body.head
 	mark.down = int(head.down)
@@ -821,6 +824,7 @@ func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.brace = move_toward(mark.brace, float(body.arm > 0.0), 1.0 if still else dt / 0.1)
 	mark.tall = lerpf(BALL, HEAD, mark.brace)
 	mark.hops = true
+	mark.hollow = head.lost
 	mark.holds = Marker.Holds.SKULL if mark.tells() else Marker.Holds.NOTHING
 
 
@@ -828,7 +832,7 @@ func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
 func _follow_hand(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.down = int(arena.down)
 	mark.feet = body.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * arena.down)
-	# An arm for The Bro-Fu comes up higher.
+	# An arm for The Bro-Fu takes its place.
 	mark.brace = move_toward(mark.brace, float(body.arm > 0.0), 1.0 if still else dt / 0.1)
 	mark.tall = lerpf(HAND, Fighter.HALF_HEIGHT + DUG_OUT, mark.brace)
 	mark.holds = Marker.Holds.NOTHING
@@ -1342,12 +1346,40 @@ func _arrival(body: Fighter) -> void:
 	var seen := smoothstep(0.0, 0.25, share) * (1.0 - smoothstep(1.0, 1.25, share))
 	if share > 1.0:
 		size += 60.0 * (share - 1.0)
-	var stone := Badge.ring(body.id, at, size)
+	var stone := _split(Badge.ring(body.id, at, size), 10.0)
+	var shown := _beside_shots(stone)
 	var wide := lerpf(3.0, 5.0, closing)
 	var sheet := Pen.Sheet.new(self)
-	sheet.frame(stone, Color(Look.INK, 0.7 * seen), wide + 3.0)
-	sheet.frame(stone, Color(Look.CREW[body.id][0], seen), wide)
+	sheet.frame(stone, Color(Look.INK, 0.7 * seen), wide + 3.0, shown)
+	sheet.frame(stone, Color(Look.CREW[body.id][0], seen), wide, shown)
 	sheet.draw(self)
+
+
+# The same shape with a corner at least every "step", so that only part of its outline can fade.
+static func _split(ring: PackedVector2Array, step: float) -> PackedVector2Array:
+	var fine := PackedVector2Array()
+	for i: int in ring.size():
+		var next := ring[(i + 1) % ring.size()]
+		var pieces := maxi(1, ceili(ring[i].distance_to(next) / step))
+		for k: int in pieces:
+			fine.append(ring[i].lerp(next, float(k) / pieces))
+	return fine
+
+
+# How much of an outline to show at each corner. It opens where a shot flies through it, to keep the shot in sight.
+func _beside_shots(ring: PackedVector2Array) -> PackedFloat32Array:
+	var shown := PackedFloat32Array()
+	shown.resize(ring.size())
+	shown.fill(1.0)
+	var zoom := arena.view.get_scale().x
+	for shot: Series.Cast.Pulse in series.pulses:
+		if shot.age < 0.0 or shot.hidden or shot.dead:
+			continue
+		var at := pin(shot.pos)
+		var reach := (shot.radius + SHINE) * zoom
+		for i: int in ring.size():
+			shown[i] = minf(shown[i], smoothstep(reach, reach + 16.0, ring[i].distance_to(at)))
+	return shown
 
 
 func _signs() -> void:

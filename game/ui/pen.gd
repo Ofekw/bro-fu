@@ -97,9 +97,23 @@ class Sheet extends RefCounted:
 				for k: int in 3:
 					_faces.append_array([b + k - 4, b + k - 3, b + k, b + k, b + k - 3, b + k + 1])
 
-	# An outline "wide" thick, lying inside the shape.
-	func frame(ring: PackedVector2Array, color: Color, wide: float) -> void:
-		_bands(ring, [_fade, -_fade, _fade - wide, -_fade - wide], [Color(color, 0), color, color, Color(color, 0)])
+	# A line through these points. "wide" holds one width for all of it, or one for each point.
+	func line(points: PackedVector2Array, wide: PackedFloat32Array, color: Color) -> void:
+		var last := points.size() - 1
+		for i: int in points.size():
+			var aside := (points[mini(i + 1, last)] - points[maxi(i - 1, 0)]).normalized().orthogonal()
+			var half := wide[i % wide.size()] * 0.5
+			var b := _points.size()
+			for k: int in 4:
+				_points.append(points[i] + aside * [half + _fade, half - _fade, _fade - half, -_fade - half][k])
+				_tints.append(Color(color, color.a if k == 1 or k == 2 else 0.0))
+			if i:
+				for k: int in 3:
+					_faces.append_array([b + k - 4, b + k - 3, b + k, b + k, b + k - 3, b + k + 1])
+
+	# An outline "wide" thick, lying inside the shape. "shown" may hold how much of it shows at each corner.
+	func frame(ring: PackedVector2Array, color: Color, wide: float, shown := PackedFloat32Array()) -> void:
+		_bands(ring, [_fade, -_fade, _fade - wide, -_fade - wide], [Color(color, 0), color, color, Color(color, 0)], shown)
 
 	# Light spilling "reach" out of a shape.
 	func glow(ring: PackedVector2Array, color: Color, reach: float) -> void:
@@ -110,14 +124,17 @@ class Sheet extends RefCounted:
 			tints.append(Color(color, color.a * pow(1.0 - i / 5.0, 2.0)))
 		_bands(ring, steps, tints)
 
-	func _bands(ring: PackedVector2Array, steps: Array, tints: Array) -> void:
+	func _bands(ring: PackedVector2Array, steps: Array, tints: Array, shown := PackedFloat32Array()) -> void:
 		var base := _points.size()
 		var out := Letters.miters(ring)
 		var many := steps.size()
 		for i: int in ring.size():
 			for k: int in many:
 				_points.append(ring[i] + out[i] * float(steps[k]))
-				_tints.append(tints[k])
+				var tint: Color = tints[k]
+				if shown:
+					tint.a *= shown[i]
+				_tints.append(tint)
 				if k:
 					var a := base + i * many + k
 					var b := base + (i + 1) % ring.size() * many + k
@@ -169,4 +186,16 @@ static func pill(box: Rect2) -> PackedVector2Array:
 	var ring := PackedVector2Array()
 	for i: int in 20:
 		ring.append(box.get_center() + (arm if i < 10 else -arm) + Vector2.UP.rotated(PI * (i + 0.5) / 10.0) * reach)
+	return ring
+
+
+static func disc(at: Vector2, reach: float) -> PackedVector2Array:
+	return pill(Rect2(at - Vector2.ONE * reach, Vector2.ONE * reach * 2.0))
+
+
+# Something that blows up.
+static func star(at: Vector2, reach: float) -> PackedVector2Array:
+	var ring := PackedVector2Array()
+	for i: int in 18:
+		ring.append(at + Vector2.UP.rotated(PI * i / 9.0) * reach * (0.6 if i % 2 else 1.0))
 	return ring
