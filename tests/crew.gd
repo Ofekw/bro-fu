@@ -8,6 +8,7 @@ extends SceneTree
 # punch has to look as long as it is. A dash goes hand first, whichever way it goes, and a caught shot is in
 # both hands. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
 # far on everybody. Somebody undead is as easy to hit as before, and the hand out of a grave points where they'll leap.
+# Whoever a blast throws turns over in the air, still with the gun on the target, and is upright again once they're down.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -41,7 +42,7 @@ const ACTS := {
 	Act.DROP: [Vector2(0, 14), 15], Act.LAUNCH: [Vector2(5, -34), 24], Act.LAND: [Vector2.ZERO, 14],
 	Act.HURT: [Vector2(-6, -4), 12], Act.HANG: [Vector2.ZERO, 60], Act.LUNGE: [Vector2(19.4, 0), 7],
 	Act.TUCK: [Vector2.ZERO, 12], Act.BOOTS: [Vector2(0, 32.8), 24], Act.PERCH: [Vector2.ZERO, 5],
-	Act.KNEEL: [Vector2.ZERO, 15], Act.CATCH: [Vector2.ZERO, 12],
+	Act.KNEEL: [Vector2.ZERO, 15], Act.CATCH: [Vector2.ZERO, 12], Act.FLUNG: [Vector2(18, -18), 45],
 }
 # How far from the middle of the hitbox a dash holds its open hand, in pixels.
 const GRASP := 26.0
@@ -61,6 +62,7 @@ func _initialize() -> void:
 		_catch(who, problems)
 		_haunt(who, problems)
 		_dive(who, problems)
+		_reel(who, problems)
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
 		_carry(who, problems)
@@ -117,6 +119,7 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
 				model.pace = _pace(act, model.aim, way)
 				model.wall = way
+				model.tossed = way
 				model.figure.thud = 1.0
 				for tick: int in 12:
 					model.perform(Act.IDLE, STEP)
@@ -508,6 +511,48 @@ func _throw(problems: PackedStringArray) -> void:
 		if volume <= 0.0 or box.get_center().length() > 0.001 or tints.size() != gun.size():
 			problems.append("The gun of %s comes out wrong: %.2v big, volume %.4f, %d colours for %d corners" % [
 				Powers.HEROES[hero], box.size, volume / 6.0, tints.size(), gun.size()])
+
+
+# Throws somebody through the air, to either side and also upside down.
+func _reel(who: int, problems: PackedStringArray) -> void:
+	for way: float in [1.0, -1.0]:
+		for down: float in [1.0, -1.0]:
+			var arena := Arena.new(108, 4)
+			var body := Fighter.new(who, 0, arena.spawns[who], arena)
+			body.entry = 0.0
+			body.down = down
+			body.aim = Vector2(way, -0.4).normalized()
+			var model: Node3D = Model.build(who, 0)
+			for tick: int in 20:
+				model.pose(body, STEP)
+			var title := "%s, thrown to the %s%s," % [NAMES[who], "right" if way > 0 else "left", "" if down > 0 else " upside down"]
+			if not body.fling(Vector2(600 * way, -400 * down)):
+				problems.append("%s stays where they are" % title)
+			var over := 0.0
+			var off := 0.0
+			for tick: int in 36:
+				body.pos += Vector2(9 * way, -3 * down)
+				model.pose(body, STEP)
+				over = maxf(over, _tilt(model, down))
+				if tick > 6:
+					var line: Vector3 = model.limb(Physique.GUN).basis.x if model.figure.kitted() else model.spot(Physique.HAND) - model.spot(Physique.FORE)
+					off = maxf(off, absf(_flat(line).angle_to(Vector2(body.aim.x, -body.aim.y))))
+			if over < PI * 0.5:
+				problems.append("%s only turns by %d degrees" % [title, rad_to_deg(over)])
+			if off > 0.35:
+				problems.append("%s aims %d degrees off" % [title, rad_to_deg(off)])
+			body.flung = false
+			for tick: int in 14:
+				model.pose(body, STEP)
+			if _tilt(model, down) > 0.6:
+				problems.append("%s is still %d degrees off upright, a quarter of a second after it's over" % [title, rad_to_deg(_tilt(model, down))])
+			model.free()
+
+
+# How far somebody's back is from upright, however they face.
+func _tilt(model: Node3D, down: float) -> float:
+	var back := _flat(model.spot(Physique.CHEST, Vector3(0, 0.1, 0)) - model.spot(Physique.HIPS))
+	return absf(back.angle_to(Vector2(0, down)))
 
 
 # Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.

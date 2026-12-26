@@ -48,7 +48,7 @@ const PACES := {
 	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
 	"lunge": Vector2(19.4, 0), "tuck": Vector2.ZERO, "boots": Vector2(0, 32.8), "perch": Vector2.ZERO,
-	"kneel": Vector2.ZERO, "catch": Vector2.ZERO, "sent": Vector2.ZERO,
+	"kneel": Vector2.ZERO, "catch": Vector2.ZERO, "sent": Vector2.ZERO, "flung": Vector2(14, -20),
 }
 # What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
 # after a kick, and the last second before it's gone.
@@ -200,7 +200,10 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	if "pace" in _args:
 		var given := _numbers("pace", "0,0")
 		pace = Vector2(given[0], given[1])
+	if act == "flung" and model._act == Model.Act.FLUNG:
+		pace.y += model.figure.since * 60.0
 	model.pace = pace
+	model.tossed = 1.0 if pace.x >= 0.0 else -1.0
 	model.gust.x = float(_text("gust", "0"))
 	model.veer = model.gust.x * 0.6
 	model.windup = float(_text("windup", "0"))

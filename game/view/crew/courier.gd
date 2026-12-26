@@ -530,6 +530,18 @@ func hurt() -> void:
 	swing_off(2.3, 0.3, 0.4)
 
 
+func flung() -> void:
+	# Late even now: he runs on, on nothing at all, head over heels and with the satchel after him.
+	var step := clock * 19.0
+	dials[SPIN] = tumbled * TAU * 1.7
+	_slung = Vector3(-0.30, 0.36 + 0.05 * sin(step), 0.15)
+	hips(0.0, 0.54, 0.10, 0.30)
+	legs(1.15 * sin(step), -1.15 * sin(step), Vector2(0.56 - 0.12 * cos(step), 0.56 + 0.12 * cos(step)))
+	sight(-0.10, 0.45, 0.60, 0.40, 0.0)
+	head(-0.25, 0.45)
+	swing_off(-step * 0.8, 0.25, 0.35)
+
+
 func hang() -> void:
 	# Weightless: whatever isn't tied down floats off, satchel first.
 	var drift := sin(clock * 3.6)

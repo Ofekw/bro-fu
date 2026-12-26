@@ -19,7 +19,7 @@ const BODIES := [
 	preload("res://game/view/crew/acrobat.gd"),
 ]
 
-enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH }
+enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH, FLUNG }
 
 const UNIT := 32.0
 const MIDDLE := 0.5
@@ -68,8 +68,10 @@ const EASE := {
 	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
 	Act.KICK: 0.05, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
-	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035,
+	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035, Act.FLUNG: 0.05,
 }
+# How long somebody who was thrown takes to get upright again once they're down.
+const ROLL_OUT := 0.16
 
 
 # What is left of a fighter the moment it is knocked out, in the pose it was in. The gore takes it
@@ -134,6 +136,8 @@ var mate := Vector2.RIGHT
 # The simulation's aim and speed: y down, in units a second. Menus may set them by hand.
 var aim := Vector2.RIGHT
 var pace := Vector2.ZERO
+# Which way a blast has thrown it: 1 right, -1 left.
+var tossed := 1.0
 # The side the gripped wall is on: 1 right, -1 left.
 var wall := -1.0
 var player := 0
@@ -163,6 +167,9 @@ var _was_protection := 0.0
 var _was_fall := 0.0
 var _air := Act.LEAP
 var _air_time := 0.0
+# How long it has been going round in the air, clockwise above 0, and which way it's going now.
+var _tumbled := 0.0
+var _reeling := 0.0
 var _land_time := 1.0
 var _hurt_time := 1.0
 var _shot_time := 1.0
@@ -488,7 +495,7 @@ func pose(body: Fighter, dt: float) -> void:
 		paint(&"gore", wet)
 	_down = body.down
 	aim = body.aim
-	pace = body.velocity / UNIT
+	pace = (body.velocity + Vector2(body.gust(), 0)) / UNIT
 	wall = -body.wall if body.wall else wall
 	figure.climb = body.grip_time
 	# It rears up for a pounce the way others wind up a punch.
@@ -502,6 +509,8 @@ func pose(body: Fighter, dt: float) -> void:
 	unarmed = bare
 	figure.armed = 0.0 if unarmed else 1.0
 	_lift = -body.settle / UNIT
+	if absf(body.gust()) > 20.0:
+		tossed = signf(body.gust())
 	figure.footed = body.ground != null
 	var act := _read(body, dt)
 	figure.let_go = body.catching if body.catching > 0.0 else -_sent
@@ -620,6 +629,9 @@ func _read(body: Fighter, dt: float) -> Act:
 		return Act.DASH
 	if body.gripping:
 		return Act.CLING
+	if body.flung and body.air_jump and not grounded:
+		# Until they catch themselves with a jump, or on something.
+		return Act.FLUNG
 	if not grounded:
 		var over := {Act.FLIP: 0.36, Act.KICK: 0.24, Act.DROP: 0.24}
 		if _air in over and _air_time < over[_air]:
@@ -654,6 +666,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	figure.fresh = maxf(0.0, figure.fresh - dt)
 	var fresh := act != _act
 	var dashed := fresh and _act == Act.DASH
+	var rolled := fresh and _act == Act.FLUNG and act in CALM
 	if fresh:
 		_act = act
 		figure.since = 0.0
@@ -692,7 +705,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	figure.tug = move_toward(figure.tug, 1.0, dt * 4.0)
 	_play(act)
 	if fresh:
-		_carry_time = EASE[act] if punching else maxf(minf(EASE[act], BRAKE) if dashed else EASE[act], _follow)
+		_carry_time = EASE[act] if punching else maxf(minf(EASE[act], BRAKE) if dashed else ROLL_OUT if rolled else EASE[act], _follow)
 		_carry_left = _carry_time
 		for i: int in Physique.DIALS:
 			_carry[i] = _shown[i] - figure.dials[i]
@@ -900,11 +913,14 @@ func _play(act: Act) -> void:
 		Act.PERCH: figure.perch()
 		Act.KNEEL: figure.kneel()
 		Act.CATCH: figure.hold()
+		Act.FLUNG: figure.flung()
 	if undead:
 		if act == Act.DASH:
 			figure.pounce()
 		elif act in LIMP:
 			figure.haunt(act == Act.RUN, act in [Act.LEAP, Act.FALL, Act.DROP], rear)
+		elif act == Act.FLUNG:
+			figure.flail()
 	figure.hailed = 0.0 if _head else _hailed
 	if figure.hailed > 0.0 and act != Act.LUNGE:
 		figure.hail(_hailed, _hummed, act == Act.CLING)
@@ -937,6 +953,11 @@ func _face(act: Act, dt: float) -> void:
 	# Upside down, what's on the right of the picture is on the left of the body.
 	figure.grip = wall * hand * (1.0 if cos(_tip) >= 0.0 else -1.0)
 	figure.gust = gust.rotated(-_tip).x * hand
+	# Off a wall it goes round the other way, but not from one tick to the next.
+	var way := tossed if cos(_tip) >= 0.0 else -tossed
+	_tumbled = 0.0 if act != _act else _tumbled + _reeling * dt
+	_reeling = way if act != _act else move_toward(_reeling, way, dt / 0.08)
+	figure.tumbled = _tumbled * hand
 
 
 # Where the body stands around the middle of its hitbox: the one point a gravity flip leaves alone.

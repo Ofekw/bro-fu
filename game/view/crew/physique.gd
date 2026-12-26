@@ -264,6 +264,8 @@ var sighted := false
 # 1 when the gripped wall is ahead, -1 when it is behind.
 var grip := 1.0
 var climb := 0.0
+# How long a blast has been turning it over: above 0 forwards, below 0 backwards.
+var tumbled := 0.0
 # The wind while the world turns: 1 blows hard from behind, -1 from ahead.
 var gust := 0.0
 # Where the free hand ended up, from its shoulder.
@@ -331,6 +333,13 @@ func far_foot(x: float, y: float, z: float, pitch := 0.0) -> void:
 	dials[FAR_Y] = y
 	dials[FAR_Z] = z
 	dials[FAR_PITCH] = pitch
+
+
+# Both legs by how far each is ahead of straight down, and how long, for somebody with nothing under their feet.
+func legs(near: float, far: float, long: Vector2, point := 0.4) -> void:
+	var from := Vector2(dials[HIP_X], dials[HIP_Y])
+	near_foot(from.x + sin(near) * long.x, from.y - cos(near) * long.x, hip, point - near)
+	far_foot(from.x + sin(far) * long.y, from.y - cos(far) * long.y, -hip, point - far)
 
 
 # Both soles level and side by side, right where a dive hits.
@@ -1193,6 +1202,11 @@ func hurt() -> void:
 
 
 func hang() -> void:
+	pass
+
+
+# Thrown through the air by a blast that hasn't hurt them: helpless, except for the arm with the gun.
+func flung() -> void:
 	pass
 
 
