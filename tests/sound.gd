@@ -944,9 +944,27 @@ func _switch() -> void:
 	sound.free()
 
 
-# What a pattern holds back can be told by ear from what another one does: the same note again, one that climbs, or one
-# that answers. Everyone counts their own.
+# A gun that fires three at once strums them, and one that also fires behind itself says its word backwards too. What it does
+# to people comes after the last bang. What a pattern holds back can be told by ear from what another one does: the same note
+# again, one that climbs, or one that answers. Everyone counts their own.
 func _patterns() -> void:
+	for shots: Array in [
+		[Powers.Pattern.HEAVY, {"shot_spin": [0], "shot_heavy": [0], "tag_push": [5]}],
+		[Powers.Pattern.FAN, {"shot_spin": [0, 3, 6], "tag_push": [11]}],
+		[Powers.Pattern.BACK, {"shot_spin": [0], "back_spin": [0], "tag_push": [5]}],
+	]:
+		var gun := _sound()
+		gun.event(&"cast", 0, -1, Vector2(640, 400), Powers.Family.SPIN + 8 * shots[0])
+		var when := {}
+		for tick: int in 15:
+			for cue: Sound.Cue in gun.get(&"_queue"):
+				if cue.wait < 0.001:
+					when.get_or_add(String(cue.name), []).append(tick)
+			gun.tick(STEP, null)
+		if when != shots[1]:
+			_fail("A gun that fires %s sounds like %s" % [Powers.Pattern.find_key(shots[0]), when])
+		gun.free()
+
 	var sound := _sound()
 	for pattern: Array in [[Powers.Pattern.ECHO, [1.0]], [Powers.Pattern.STACK, [Sound.FOURTH, Sound.FOURTH * Sound.FOURTH]], [Powers.Pattern.PINCER, [Sound.FIFTH]]]:
 		var power: int = Powers.Family.SPIN + 8 * pattern[0]

@@ -52,13 +52,15 @@ const MIX := {
 	&"ammo": [&"ammo", -11.0, 0.0],
 	&"ammo_shell": [&"ammo", -5.0, 0.0],
 	&"ammo_full": [&"ammo", -5.5, 0.0],
-	# A gun, named after Powers.Family, and what's laid over it, named after Powers.Effect.
+	# A gun, named after Powers.Family, the same backwards for one that fires behind itself too, and what it does to people,
+	# named after Powers.Effect.
 	&"shot": [&"shot", -10.0, 0.012],
+	&"back": [&"shot", -12.0, 0.012],
 	&"shot_temp": [&"shot", -8.5, 0.012],
 	&"shot_heavy": [&"tag", -11.0, 0.03],
 	&"shot_last": [&"tag", -11.0, 0.0],
 	&"shot_empty": [&"tag", -7.0, 0.04],
-	&"tag": [&"tag", -14.0, 0.03],
+	&"tag": [&"tag", -10.0, 0.03],
 	# What its shots do on their way.
 	&"comeback": [&"burst", -9.0, 0.0],
 	&"burst": [&"burst", -7.0, 0.03],
@@ -319,8 +321,7 @@ const WIN_WAIT := Series.RESULT_GUARD + 0.26
 # The fanfare lands on the third beat of a bar of the music, and that's when the word on the results page
 # drops into place: see STANDS and DROPS in game/ui/podium.gd.
 const LANDING := 2 * 60.0 / Music.TEMPOS[Music.BY_DAY]
-# The shots a pattern holds back are quieter than its first, and so is a gun that's only being shown off.
-const AGAIN_DB := -3.0
+# A gun that's only being shown off is quieter than one that's fired in earnest.
 const DEMO_DB := -2.0
 # So is whatever somebody tries on the page with the controls, where there's no fight to be heard over.
 const GUIDE_DB := -2.0
@@ -328,6 +329,9 @@ const GUIDE_DB := -2.0
 const FOURTH := 1.335
 const FIFTH := 1.498
 const TONE := 1.122
+# A fan's shots are strummed this far apart. What a gun does to people is heard this long after it has fired.
+const STRUM := 3.0 / 60
+const TAG_WAIT := 0.08
 # The notes the music always has room for. Each side's points climb them from a step of its own.
 const SCALE := [1.0, 1.122, 1.26, 1.498, 1.682]
 const FIRST_STEP := [0, 3, -3, 5]
@@ -671,7 +675,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			# An echo says the same again. A stack climbs, and what comes flying back from the far side is the answer.
 			_late[actor] = _late.get(actor, 0) + 1
 			var step: float = {Powers.Pattern.STACK: pow(FOURTH, _late[actor]), Powers.Pattern.PINCER: FIFTH}.get(Powers.pattern(value), 1.0)
-			_shot(_named("shot", Powers.Family, Powers.family(value)), value, at, AGAIN_DB, step)
+			_shot(_named("shot", Powers.Family, Powers.family(value)), value, at, 0.0, step)
 		# Only some suits' shots do these, and each of those has a clip of its own.
 		&"comeback", &"burst", &"bounce", &"catch": _shot(_named(kind, Powers.Family, Powers.family(value)), value, at)
 		&"empty": _soon(&"shot_empty", at)
@@ -906,6 +910,7 @@ func _drop(kind: String) -> void:
 # shots a pattern holds back sound as they leave.
 func _shoot(power: int, at: Vector2) -> void:
 	var voice := _named("shot", Powers.Family, Powers.family(power))
+	var last := 0.0
 	if not power:
 		_shot(voice, power, at)
 		return
@@ -915,13 +920,14 @@ func _shoot(power: int, at: Vector2) -> void:
 			_shot(&"shot_heavy", power, at)
 		Powers.Pattern.FAN:
 			for i: int in 3:
-				_shot(voice, power, at, -2.0, pow(FOURTH, i - 1), i * TICK)
+				_shot(voice, power, at, -2.0, pow(FOURTH, i - 1), i * STRUM)
+			last = 2 * STRUM
 		Powers.Pattern.BACK:
 			_shot(voice, power, at)
-			_shot(voice, power, at, -2.0, 1 / FOURTH, 2 * TICK)
+			_shot(_named("back", Powers.Family, Powers.family(power)), power, at)
 		_:
 			_shot(voice, power, at, 1.5)
-	_shot(_named("tag", Powers.Effect, Powers.effect(power)), power, at)
+	_shot(_named("tag", Powers.Effect, Powers.effect(power)), power, at, 0.0, 1.0, last + TAG_WAIT)
 
 
 # Whatever a shot does sounds slower and lower, or faster and higher, just as it flies.

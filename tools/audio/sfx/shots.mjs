@@ -2,14 +2,14 @@
 // whoever heard the suit being picked up knows what's coming.
 //
 // There are 240 guns, and the game builds each from three things a player can learn: the suit's voice,
-// the rhythm its pattern plays it in, and a tag laid over it for what it does to people. Shots that fly
+// the rhythm its pattern plays it in, and a tag right after it for what it does to people. Shots that fly
 // slower play lower and longer, and faster ones higher and shorter.
 import {
-  RATE, TAU, add, blank, drive, fall, filter, Filter, fold, make, mix, ring, rise, samples, scale, shape, sum, turning,
+  RATE, TAU, add, blank, drive, fall, Filter, fold, make, mix, ring, rise, samples, scale, shape, sum, turning,
 } from "../dsp.mjs";
 import { clunk, crack, lump, outdoors, slap, takes, thump } from "../parts.mjs";
 import {
-  bell, coin, crackle, horn, hubcap, organ, pipe, ribbit, saucer, tick, whistle, wings,
+  bell, coin, crackle, horn, hubcap, organ, pipe, ribbit, saucer, shake, tick, whistle, wings,
 } from "../voices.mjs";
 
 /** Air let go all at once, with a push behind it. It's what makes any of these a gun. */
@@ -33,25 +33,24 @@ function whirl(random, seconds, rate, { hz = () => 700, gain = () => 1 } = {}) {
 
 // --- The guns ---
 
-/** The plain gun is the office stapler: ka-chunk. */
+/** The plain gun is the office stapler: ka-chunk, and its spring pushes it open again. */
 function temp(random, i) {
-  const out = blank(0.3), turn = turning();
+  const out = blank(0.3);
   add(out, clunk(random, 980 + 70 * i, { tau: 0.006, bright: 0.9 }), 0, 0.7);
   add(out, bang(random, { hz: 155, tau: 0.013, bright: 4600, air: 0.7 }), 0.03);
   add(out, lump(random, { low: 420, high: 6200, count: 11, tau: 0.02 }), 0.03, 0.55);
-  // The spring inside is still shaking.
-  const spring = make(0.2, t => Math.sin(turn(330 + 90 * Math.sin(TAU * 41 * t) * fall(t, 0.06))) * rise(t, 0.003) * fall(t, 0.045));
-  return add(out, spring, 0.034, 0.3);
+  add(out, clunk(random, 1480 + 70 * i, { tau: 0.007, bright: 0.9 }), 0.085, 0.6);
+  return add(out, clunk(random, 700, { tau: 0.01, bright: 0.4 }), 0.085, 0.4);
 }
 
 /** Spin Doc throws the hubcap. It rings as it leaves his hand, then chops the air. */
 function spin(random, i) {
-  const out = blank(0.4), rate = t => 24 + i - 20 * t;
+  const out = blank(0.4), rate = t => 17 + i - 12 * t, gain = t => fall(t, 0.3) * rise(0.24 - t, 0.03);
   add(out, bang(random, { hz: 140, tau: 0.01, bright: 6500, air: 0.6, push: 0.7 }), 0, 0.8);
   add(out, ring(0.3, [[1870, 0.05], [2960, 0.055], [4210, 0.045], [5930, 0.03], [7480, 0.02]].map(([hz, tau]) =>
     [hz * random.between(0.985, 1.015), tau, random.between(0.12, 0.24), random() * TAU])), 0.001);
-  add(out, fold(hubcap(random, 0.3, rate, { root: 560, gain: t => fall(t, 0.1) * rise(0.3 - t, 0.06) })), 0, 1.1);
-  return add(out, whirl(random, 0.32, rate, { gain: t => fall(t, 0.1) * rise(0.32 - t, 0.08) }), 0, 0.9);
+  add(out, fold(hubcap(random, 0.3, rate, { root: 560, gain })), 0, 1.1);
+  return add(out, whirl(random, 0.32, rate, { hz: () => 900, gain }), 0, 1.1);
 }
 
 /** Hype Man gives one blast on the air horn, hard enough to see it coming. */
@@ -64,13 +63,13 @@ function hype(random, i) {
 
 /** Tax Comet drops a rocket down a tube: foomp, and it climbs away fizzing. */
 function comet(random, i) {
-  const out = blank(0.5), long = 0.36, hz = 131 * (1 - 0.06 * i);
+  const out = blank(0.5), long = 0.27, hz = 131 * (1 - 0.06 * i);
   add(out, bang(random, { hz: 112, tau: 0.02, bright: 3400, dull: 420, push: 1.6 }), 0, 0.6);
   // A tube that's shut at one end rings at odd multiples of its lowest note.
   add(out, ring(0.25, [[hz * 1.06, 0.045, 0.7], [hz * 3, 0.04, 1, 1], [hz * 5, 0.028, 0.75, 2], [hz * 7, 0.018, 0.45, 3]]), 0, 0.8);
-  const fuse = whistle(random, long, t => 1050 + 2100 * t, { rough: 1.5, burn: 90 });
-  add(out, shape(fuse, t => rise(t, 0.03) * fall(t, 0.16) * rise(long - t, 0.1)), 0.02, 0.4);
-  return add(out, fold(crackle(random, 0.26, { rate: 160, low: 2500 })), 0.05, 0.6);
+  const fuse = whistle(random, long, t => 1150 * 2 ** (1.2 * t / long), { rough: 0.7, burn: 44 });
+  add(out, shape(fuse, t => rise(t, 0.03) * rise(long - t, 0.05)), 0.03, 0.5);
+  return add(out, fold(crackle(random, 0.22, { rate: 160, low: 2500 })), 0.05, 0.6);
 }
 
 /** Skip Ad's jingle comes back in pieces, jumping away from you one blink at a time. */
@@ -78,11 +77,11 @@ function skip(random) {
   const out = blank(0.34), blink = 0.11;
   add(out, bang(random, { hz: 180, tau: 0.009, bright: 7000, air: 0.5, push: 0.8 }), 0, 0.8);
   [1318.51, 987.77, 830.61].forEach((hz, i) => {
-    const at = i * blink, loud = [1, 0.62, 0.42][i];
-    add(out, organ(0.055, [hz, hz * 0.75], { attack: 0.0012, tau: 0.04 }), at, loud);
-    add(out, ring(0.05, [[hz * 2, 0.02, 0.5], [hz * 5.4, 0.006, 0.5, 1]]), at, loud * 0.8);
+    const at = i * blink;
+    add(out, organ(0.065, [hz, hz * 0.75], { attack: 0.0012, tau: 0.06 }), at);
+    add(out, ring(0.05, [[hz * 2, 0.02, 0.5], [hz * 5.4, 0.006, 0.5, 1]]), at, 0.8);
     // A little of the gap is sucked into every jump.
-    if (i) add(out, make(0.022, t => random.noise() * (t / 0.022) ** 3), at - 0.022, loud * 0.35);
+    if (i) add(out, make(0.022, t => random.noise() * (t / 0.022) ** 3), at - 0.022, 0.35);
   });
   return out;
 }
@@ -94,7 +93,7 @@ function buzz(random, i) {
   add(out, bang(random, { hz: 170, tau: 0.008, bright: 5000, air: 0.4, push: 0.5 }), 0, 0.6);
   // The shot weaves at the same 17 radians a second.
   return add(out, wings(random, long, t => (312 + 12 * i) * (1 - 0.26 * rise(t, 0.4)) * (1 + 0.05 * Math.sin(17 * t)), {
-    gain: t => (0.3 + 0.7 * fall(t, 0.1)) * rise(t, 0.003) * rise(long - t, 0.16),
+    gain: t => (0.45 + 0.55 * fall(t, 0.1)) * rise(t, 0.003) * rise(long - t, 0.14),
   }), 0.012);
 }
 
@@ -104,7 +103,8 @@ function cash(random, i) {
   add(out, clunk(random, 330, { tau: 0.012, bright: 0.7 }));
   add(out, bang(random, { hz: 165, tau: 0.01, bright: 4500, air: 0.5, push: 0.7 }), 0, 0.7);
   add(out, bell(random, 0.36, 1975.53, { long: 0.11 }), 0.008, 0.85);
-  return add(out, coin(random, { size: 1.05 - 0.15 * i, bounces: 3, gap: 0.05 }), 0.085, 0.7);
+  for (const [k, size] of [1.15, 0.95, 1.05].entries()) add(out, coin(random, { size: size - 0.1 * i, bounces: 1 }), 0.09 + 0.06 * k);
+  return out;
 }
 
 /** Orb Boss's saucer goes once round him and is gone. */
@@ -124,9 +124,15 @@ function lag(random, i) {
   add(out, bang(random, { hz: 150, tau: 0.01, bright: 4000, air: 0.5, push: 0.7 }), 0, 0.7);
   add(out, pipe(random, 0.1, 830.61), 0.006, 0.9);
   // It goes off 0.76 seconds after it left, so even the slowest gun stops ticking just before that.
-  [0.16, 0.285, 0.385, 0.465, 0.525, 0.57, 0.6].forEach((at, k) => add(out, tick(random, k % 2 ? 1650 : 2300), at, mix(0.5, 1, k / 6)));
+  [0.16, 0.285, 0.385, 0.465, 0.525, 0.57, 0.6].forEach((at, k) => add(out, tick(random, k % 2 ? 1650 : 2300), at, 1.1));
   return out;
 }
+
+/** A gun that also fires behind itself says the start of its word backwards, too: it swells and stops dead. */
+const backwards = build => (random, i) => {
+  const long = 0.2, said = [build(random, i)].flat()[0].slice(0, samples(long)).toReversed();
+  return shape(said, t => rise(t, 0.012) * 10 ** (1.2 * (t / long - 1)));
+};
 
 // --- What the shots do next ---
 
@@ -177,7 +183,7 @@ function hop(random, i) {
   return add(out, shape(croak, t => rise(0.122 - t, 0.02)), 0.004, 0.9);
 }
 
-// --- Laid over a gun ---
+// --- Laid over a gun, or right after it ---
 
 /** Under a heavy shot: a push, over long before a kill's would be. */
 function weight(random) {
@@ -189,40 +195,54 @@ function weight(random) {
   );
 }
 
-/** Shoves the shooter back: a slap of air. Backwards, it drags him in. */
-function gust(random) {
-  const air = new Filter();
-  return make(0.17, t => air.step(random.noise(), 260 + 2800 * fall(t, 0.028), 0.9).low * rise(t, 0.002) * (fall(t, 0.03) + 0.35 * fall(t, 0.07)) * rise(0.17 - t, 0.04));
-}
-
-/** Throws the shooter up: a spring let go. */
-function spring() {
-  const turn = turning(), long = 0.26;
-  return make(long, t => {
-    const p = turn(210 * 2 ** (1.5 * t / long) * (1 + 0.16 * Math.sin(TAU * 23 * t) * (1 - t / long)));
-    return (Math.sin(p) + 0.5 * Math.sin(2 * p) + 0.35 * Math.sin(3 * p)) * rise(t, 0.002) * fall(t, 0.09) * rise(long - t, 0.03);
-  });
-}
-
-/** Freezes whoever it hits: ice cracking in a glass. */
-function ice(random) {
-  const out = blank(0.36);
-  add(out, crack(random, { low: 3000, high: 10000, tau: 0.002, click: 0.2 }), 0, 0.8);
-  for (let k = 0; k < 10; k++) {
-    const hz = random.octaves(2900, 7600);
-    add(out, ring(0.12, [[hz, random.between(0.012, 0.034), 1, random() * TAU], [hz * 1.52, 0.012, 0.5, random() * TAU], [hz * 2.76, 0.006, 0.4]]),
-      k ? 0.22 * random() ** 1.4 : 0, random.between(0.3, 1) * (1 - 0.05 * k));
+/** Shoves people away: a lorry's brakes let off air twice, short and dry. */
+function brakes(random) {
+  const out = blank(0.13), long = 0.03;
+  for (const [at, hz] of [[0, 3600], [0.09, 2700]]) {
+    const air = new Filter();
+    add(out, make(long, t => air.step(random.noise(), mix(hz, hz * 1.5, fall(t, 0.012)), 1.1).band * rise(t, 0.0012) * rise(long - t, 0.006)), at);
   }
   return out;
 }
 
-/** Speeds the shooter up: a zip. */
-function zip(random) {
-  const teeth = blank(0.17);
-  for (let at = 0; at < 0.14; at += 1 / (150 + 5200 * at)) {
-    add(teeth, make(0.003, t => random.noise() * fall(t, 0.0006)), at, random.between(0.7, 1) * mix(0.6, 1, at / 0.14));
+/** Drags them in: a fishing reel. */
+function reel(random) {
+  const out = blank(0.26), clicks = 7;
+  for (let k = 0, at = 0, gap = 0.027; k < clicks; k++, at += gap, gap *= 0.96) {
+    const hz = 1250 * 0.9 ** k * random.between(0.985, 1.015);
+    add(out, ring(0.04, [[hz, 0.006, 1, 0], [hz * 1.62, 0.004, 0.8, 1], [hz * 2.4, 0.003, 0.6, 2], [hz * 0.37, 0.008, 0.5, 3]]), at, k === clicks - 1 ? 1.3 : 0.85);
+    add(out, make(0.004, t => random.noise() * fall(t, 0.0007)), at, 0.5);
   }
-  return filter(teeth, "band", t => 1700 + 26000 * t, 1.3);
+  return out;
+}
+
+/** Throws them up: a spring let go. */
+function spring() {
+  const turn = turning(), long = 0.2;
+  return make(long, t => {
+    const p = turn(420 * 2 ** (1.3 * t / long) * (1 + 0.14 * Math.sin(TAU * 27 * t)));
+    return (Math.sin(p) + 0.7 * Math.sin(2 * p) + 0.6 * Math.sin(3 * p) + 0.4 * Math.sin(4 * p)) * rise(t, 0.002) * (0.55 + 0.45 * fall(t, 0.06)) * rise(long - t, 0.03);
+  });
+}
+
+/** Freezes them: ice cubes drop into a glass. */
+function ice(random) {
+  const out = blank(0.3);
+  for (const [at, hz, gain] of [[0, 2350, 1], [0.055, 2796.5, 0.9], [0.115, 2209, 1]]) {
+    add(out, ring(0.12, [[hz, 0.03, 1, 0], [hz * 1.007, 0.028, 0.7, 1], [hz * 2.3, 0.014, 0.6, 2], [hz * 3.9, 0.007, 0.4, 3]]), at, gain);
+    add(out, crack(random, { low: 2500, high: 9000, tau: 0.0016, click: 0.4 }), at, 0.5);
+  }
+  return out;
+}
+
+/** Speeds the shooter up: tyres leave rubber on the road. */
+function skid(random) {
+  const long = 0.16, turn = turning(), air = new Filter(), drift = shake(random, 70);
+  return make(long, t => {
+    const sway = drift(), hz = 1050 * (1 + 0.16 * Math.sin(Math.PI * Math.min(1, t / long * 1.2))) * (1 + 0.02 * sway), p = turn(hz);
+    const slip = 0.55 + 0.45 * Math.sin(TAU * 115 * t + 1.4 * sway);
+    return (Math.sin(p) + 0.6 * Math.sin(2 * p + 0.5) + 0.4 * Math.sin(3 * p + 1) + 1.1 * air.step(random.noise(), 2.1 * hz, 4).band) * slip * rise(t, 0.004) * rise(long - t, 0.03);
+  });
 }
 
 // --- Running out ---
@@ -247,10 +267,13 @@ export default [
   ...takes("shot_temp", 2, temp), ...takes("shot_spin", 2, spin), ...takes("shot_hype", 2, hype), ...takes("shot_comet", 2, comet),
   ...takes("shot_skip", 1, skip), ...takes("shot_buzz", 2, buzz), ...takes("shot_cash", 2, cash), ...takes("shot_orbit", 2, orbit, { dull: true }),
   ...takes("shot_lag", 2, lag, { dull: true }),
+  ...takes("back_spin", 1, backwards(spin)), ...takes("back_hype", 1, backwards(hype)), ...takes("back_comet", 1, backwards(comet)),
+  ...takes("back_skip", 1, backwards(skip)), ...takes("back_buzz", 1, backwards(buzz)), ...takes("back_cash", 1, backwards(cash)),
+  ...takes("back_orbit", 1, backwards(orbit), { dull: true }), ...takes("back_lag", 1, backwards(lag), { dull: true }),
   ...takes("comeback_spin", 1, comeback), ...takes("catch_spin", 1, grab), ...takes("burst_comet", 2, blossom), ...takes("burst_lag", 2, hour, { dull: true }),
   ...takes("bounce_cash", 3, hop),
   ...takes("shot_heavy", 1, weight, { dull: true }),
-  ...takes("tag_push", 1, gust, { dull: true }), ...takes("tag_pull", 1, random => gust(random).toReversed(), { dull: true }),
-  ...takes("tag_lift", 1, spring, { dull: true }), ...takes("tag_frost", 1, ice), ...takes("tag_haste", 1, zip),
+  ...takes("tag_push", 1, brakes, { dull: true }), ...takes("tag_pull", 1, reel, { dull: true }), ...takes("tag_lift", 1, spring, { dull: true }),
+  ...takes("tag_frost", 1, ice), ...takes("tag_haste", 1, skid, { dull: true }),
   ...takes("shot_last", 1, ping), ...takes("shot_empty", 2, dry),
 ];
