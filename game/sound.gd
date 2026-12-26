@@ -162,6 +162,8 @@ const MIX := {
 	&"move": [&"job", -9.0, 0.02],
 	# A side's animal, named after ANIMALS: a short call for taking a seat or a prize, a long one for a win.
 	&"call": [&"call", -11.0, 0.03],
+	# Half of a bleat is gaps, so it takes a louder goat to be heard as well as the others.
+	&"call_goat": [&"call", -8.0, 0.03],
 	&"win": [&"round", -7.0, 0.0],
 	# How a map starts and ends.
 	&"count": [&"round", -9.0, 0.0],
