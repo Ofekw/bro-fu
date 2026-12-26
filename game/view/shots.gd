@@ -36,6 +36,9 @@ const FLASH := 0.1
 const FLARE := -20.0
 # How far the light of a fist or a pair of boots reaches.
 const BLOW := 46.0
+# How long the floor burns once a pair of boots has hit it, and how far that lights up.
+const SPARK := 0.08
+const LIT := 66.0
 # When Late Fee goes off, and how large it is by then.
 const LATE := 0.76
 const LATE_REACH := 71.0
@@ -107,6 +110,7 @@ var _buzz := _part(Models.wasp(true))
 var _guns := _part(Models.icon(Icon.GUN, 25, Vector2(53, 53)), 16)
 var _gems := _part(Models.gem(), MOST, false, _back)
 var _stars := _part(Models.flash(), 32)
+var _sparks := _part(Models.spark(), 16)
 var _waves := _part(Models.ring([0.0], 1.2, 24, Models.WAVE, true), MOST, true)
 var _rings := _part(Models.ring([0.0]), MOST, true)
 var _trails := _part(Models.trail(), MOST, true)
@@ -161,6 +165,7 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 			_fly(flat, shot, path, lane)
 		_flare(flat)
 		_strike(flat)
+		_land(flat)
 		_stay_clear(flat)
 	_paths = paths
 	for part: Part in _parts:
@@ -237,6 +242,19 @@ func _strike(flat: Overlay) -> void:
 		if limb.is_finite():
 			for at: Vector2 in flat._images(limb, 60):
 				_glows.put(_at(Basis.IDENTITY, BLOW, at), Color(Look.CREW[body.id][0], 1.0))
+
+
+# A dive ends in the floor. All of its heat goes into that at once, right where the boots are and no wider, and then
+# there's only what it broke (blows.gd).
+func _land(flat: Overlay) -> void:
+	for body: Fighter in flat.series.fighters:
+		var left := 1.0 - (Fighter.KNEE_TIME - body.knee) / SPARK
+		if body.hp <= 0 or body.knee <= 0 or left <= 0:
+			continue
+		var turn := _facing(Vector2(0, -body.down)) * Basis.from_scale(Vector3(left, 0.75 + 0.25 * left, 1))
+		for at: Vector2 in flat._images(body.pos - Vector2(0, 2 * body.down), 90):
+			_sparks.put(_at(turn, 1, at), Color(Look.CREW[body.id][0], 1.0))
+			_glows.put(_at(Basis.IDENTITY, LIT * (0.5 + 0.5 * left), at), Color(Look.CREW[body.id][0], left))
 
 
 # One of a volley that hasn't left yet.

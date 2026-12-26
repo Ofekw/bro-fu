@@ -352,18 +352,26 @@ static func trail() -> ArrayMesh:
 
 # The star at a barrel that has just gone off. It can't hurt anyone, so it has no rim.
 static func flash() -> ArrayMesh:
-	# An angle in degrees and a length each: tips and the notches between them, by turns.
-	const STAR: Array[Vector2] = [Vector2(0, 21), Vector2(18, 7), Vector2(38, 13), Vector2(66, 6), Vector2(100, 9),
-			Vector2(140, 4), Vector2(180, 5)]
+	return _star([Vector2(0, 21), Vector2(18, 7), Vector2(38, 13), Vector2(66, 6), Vector2(100, 9), Vector2(140, 4), Vector2(180, 5)], 3.0)
+
+
+# What a pair of boots strikes from the floor: as wide as they are, but for its tips.
+static func spark() -> ArrayMesh:
+	return _star([Vector2(0, 21), Vector2(16, 10), Vector2(36, 16), Vector2(62, 9.5), Vector2(90, 27), Vector2(118, 7),
+			Vector2(180, 9)], 0.0)
+
+
+# An angle in degrees and a length each, for one half: tips and the notches between them, by turns.
+static func _star(half: Array[Vector2], middle: float) -> ArrayMesh:
 	var form := Form.new()
 	for layer: int in [Layer.INK, Layer.OWNER, Layer.CORE]:
 		var out: float = [0.0, 4.4, 3.0, 0.0][layer]
 		var rim := PackedVector2Array()
-		for i: int in STAR.size() * 2 - 2:
-			var k := mini(i, STAR.size() * 2 - 2 - i)
-			var length := STAR[k].y + out * (1.0 if k % 2 else 2.2)
-			rim.append(Vector2.from_angle(deg_to_rad(STAR[k].x) * (1 if i == k else -1)) * length)
-		var peak := Vector3(3, 0, layer * STEP + (5.0 if layer == Layer.CORE else 0.0))
+		for i: int in half.size() * 2 - 2:
+			var k := mini(i, half.size() * 2 - 2 - i)
+			var length := half[k].y + out * (1.0 if k % 2 else 2.2)
+			rim.append(Vector2.from_angle(deg_to_rad(half[k].x) * (1 if i == k else -1)) * length)
+		var peak := Vector3(middle, 0, layer * STEP + (5.0 if layer == Layer.CORE else 0.0))
 		for i: int in rim.size():
 			form.tri(peak, _at(rim[(i + 1) % rim.size()], layer * STEP), _at(rim[i], layer * STEP), layer)
 	return form.mesh()

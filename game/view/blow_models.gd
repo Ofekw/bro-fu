@@ -8,8 +8,6 @@ const Shots = preload("res://game/view/shot_models.gd")
 const Form = Shots.Form
 const Layer = Shots.Layer
 
-const HOT := Layer.CORE + 1
-
 
 # One of the twelve that burst out of whoever is knocked out. Side by side they make a closed star.
 static func ray() -> ArrayMesh:
@@ -58,16 +56,6 @@ static func puff() -> ArrayMesh:
 # A splinter of the floor.
 static func shard() -> ArrayMesh:
 	return _kite(Vector3(-11, 2, 19), 5.4, 5, Vector3(3.4, 2.1, 4)).mesh()
-
-
-# Where a pair of boots hits the floor, as wide as they are. The upper half is behind them.
-static func flash() -> ArrayMesh:
-	var rim: PackedVector2Array = [Vector2(24, 0), Vector2(13, 6), Vector2(-13, 6), Vector2(-24, 0), Vector2(-13, -6),
-			Vector2(13, -6)]
-	var form := Form.new()
-	form.sheet(rim, Geometry2D.triangulate_polygon(rim), 0, HOT)
-	form.plate(rim, 3, -1, Layer.CORE)
-	return form.mesh()
 
 
 # A long stone with four facets and a flat back. "along" says where it starts, is thickest and ends, and "ink"

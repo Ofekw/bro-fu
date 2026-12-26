@@ -1171,17 +1171,22 @@ func _blows() -> void:
 		var covered := _changed(bare, image, _around(body.center(), Vector2(14, 14)))
 		if (shown > 200) != shielded or covered:
 			_fail("A shield should show round a fighter only while they have it (%s: %d pixels, %d on them)" % [shielded, shown, covered])
-	# Whoever lands from a dive breaks the floor around them, but only what's right under their boots burns.
+	# Whoever lands from a dive breaks the floor around them. It burns at first, but only right where they are.
+	body.pos = middle
+	bare = await _with_shot(null)
+	var white := func(image: Image, half: Vector2) -> int:
+		return _painted(image, _around(middle, half), Color.WHITE, 3) - _painted(bare, _around(middle, half), Color.WHITE, 3)
+	body.knee = Main.Fighter.KNEE_TIME
 	bout.event.emit(&"thud", 1, -1, middle, 0)
-	pass_time.call(1)
-	var landed := await _picture()
+	var landed := await _with_shot(null)
 	var broken := _changed(bare, landed, _around(middle, Vector2(60, 40)))
-	var white := func(half: Vector2) -> int:
-		return _painted(landed, _around(middle, half), Color.WHITE, 3) - _painted(bare, _around(middle, half), Color.WHITE, 3)
-	var burning: int = white.call(Vector2(26, 14))
-	var beside: int = white.call(Vector2(120, 60)) - burning
-	if broken < 900 or burning < 150 or beside > 0:
-		_fail("A landing should break the floor and burn only under the boots (%d pixels, %d white, %d beside them)" % [broken, burning, beside])
+	var burning: int = white.call(landed, Vector2(30, 26))
+	var beside: int = white.call(landed, Vector2(120, 60)) - burning
+	body.knee -= 0.1
+	var later: int = white.call(await _with_shot(null), Vector2(120, 60))
+	if broken < 900 or burning < 150 or beside > 0 or later > 0:
+		_fail("A landing should break the floor and burn for a moment (%d pixels, %d white, %d beside that, %d later)" % [
+				broken, burning, beside, later])
 
 
 # In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone, and then nobody is in

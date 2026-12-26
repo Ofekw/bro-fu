@@ -2,7 +2,7 @@ extends Node3D
 ## What a blow leaves in the air: the rays of a knockout, the plates of a shield, a dash and a block, the streaks
 ## of a punch and a dive, the floor that a pair of boots breaks, and the sparks and dust of all the rest. Everything
 ## has the colours of whoever it's about and lies behind the fight, just in front of the rock. White-hot means that
-## it hurts, so nothing here is white but the floor right under those boots.
+## it hurts, so nothing here is white.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -83,7 +83,6 @@ var _puffs := _part(Models.puff(), 128, 4.0)
 var _plates := _part(Models.plate(), 384, 8.0)
 var _blades := _part(Models.blade(), 64, 10.0)
 var _shards := _part(Models.shard(), 192, 11.0)
-var _flashes := _part(Models.flash(), 16, 13.0)
 var _chips := _part(Models.chip(), 512, 14.0)
 var _flat: Overlay
 var _series: Series
@@ -166,7 +165,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_clash(at, _body(actor), _body(target))
 		&"thud":
 			_dust(at, up, 9, 1.7)
-			_smash(at, up, _crew(actor, 1))
+			_smash(at, up)
 		&"throw":
 			_ray(at, _body(actor).aim.angle(), 0.42, 0.8, 380.0, _crew(actor, 0.3), 0.16)
 		&"jump", &"land", &"kick":
@@ -233,23 +232,21 @@ func _skid(at: Vector2, up: float, long: float, inks: Array[Color]) -> void:
 		_ray(at + way * 6, way.angle(), long * (1.0 - 0.22 * (i / 2)), 0.8, 420.0, inks, 0.26)
 
 
-# A pair of boots hits the floor. Their heat goes into it, no wider than they are, and it breaks up round them:
-# splinters stand up like a crown, and a few bits jump out and drop back.
-func _smash(at: Vector2, up: float, inks: Array[Color]) -> void:
-	var flash := _throw(_flashes, at, Vector2.ZERO, Vector2.ONE, inks, 0.1)
-	flash.fade = Vector2(-0.3, 1)
+# A pair of boots hits the floor (shots.gd has the heat of that), and it breaks up round them: splinters stand up
+# like a crown and are gone at once, and a few bits jump out and drop back.
+func _smash(at: Vector2, up: float) -> void:
 	var chips: Array[Color] = [Look.hour.chips[0], Look.hour.chips[1]]
 	for side: float in [-1.0, 1.0]:
 		for i: int in 3:
 			var steep := 0.5 + 0.36 * i
 			var way := Vector2(side * cos(steep), up * sin(steep))
-			var shard := _throw(_shards, at + Vector2(side * (21 - 6 * i), 0) + way * 7, way * 260, Vector2(0.9 + 0.12 * i, 1), chips, 0.24)
-			shard.drag = 9.0
+			var shard := _throw(_shards, at + Vector2(side * (21 - 6 * i), 0) + way * 7, way * 340, Vector2(0.9 + 0.12 * i, 1), chips, 0.15)
+			shard.drag = 12.0
 		for i: int in 3:
 			var way := Vector2(side * _dice.randf_range(40, 120), up * _dice.randf_range(170, 330))
 			var bit := _throw(_shards, at + Vector2(side * (12 + 8 * i), 4 * up), way, Vector2(0.4, 0.85) * _dice.randf_range(0.7, 1.1),
-					chips, _dice.randf_range(0.3, 0.42))
-			bit.weight = 1100.0 * _arena.down
+					chips, _dice.randf_range(0.22, 0.32))
+			bit.weight = 1700.0 * _arena.down
 			bit.turn = way.angle()
 			bit.spin = _dice.randf_range(-12, 12)
 

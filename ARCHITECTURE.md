@@ -78,7 +78,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out.
 - `actors.gd`: the fighters, with their copies across the seams.
 - `crew/suits.gd`: what a hero's power puts on a fighter, a gun and a device on the back.
-- `shots.gd` and `shot_models.gd`: every shot with its trail and glow, the marks that show where one will land, and the glow round a fist or a pair of boots while it can hit. Only what's going to hurt someone is white-hot, so nothing else may be.
+- `shots.gd` and `shot_models.gd`: every shot with its trail and glow, the marks that show where one will land, the glow round a fist or a pair of boots while it can hit, and the flash as those boots hit the floor. Only what's going to hurt someone is white-hot, so nothing else may be.
 - `lamps.gd`: the light that shots, live fists and boots, fresh holes and knockouts throw on the rock and the props. `lamps.gdshaderinc` is the shaders' half of it.
-- `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a shield, a dash and a block, the streaks of a punch and a dive, the floor that a landing breaks, and sparks and dust. All of it is coloured, and only the floor right under a pair of boots is white-hot.
+- `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a shield, a dash and a block, the streaks of a punch and a dive, the floor that a landing breaks, and sparks and dust. All of it is coloured, never white-hot.
 - `overlay.gd`: what is still drawn flat, such as rubble and mode objectives. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
