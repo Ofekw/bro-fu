@@ -25,7 +25,8 @@ static func clear(arena: Arena) -> Arena:
 	arena._paths = null
 	arena.lift = null
 	arena.pickups.clear()
-	for field: StringName in [&"platforms", &"circuit", &"caches", &"pods", &"throws", &"landings", &"doors", &"spikes", &"charges"]:
+	arena.rollers.clear()
+	for field: StringName in [&"platforms", &"circuit", &"caches", &"pods", &"throws", &"landings", &"doors", &"spikes", &"charges", &"stones"]:
 		arena.set(field, arena.get(field).slice(0, 0))
 	# The map it was stands in for every other side, so no prize in here ever starts one growing.
 	arena.far = arena._near

@@ -71,9 +71,15 @@ const SETTLED := 0.4
 # stay.
 const NOTICE_FUSE := 0.15
 const NOTICE_OURS := 0.6
+# The same for a round stone that has started rolling, and how close to us it can come.
+const NOTICE_STONE := 0.3
+const BERTH := Arena.Roller.RADIUS + 6
+# How far from us a round stone can be, and how far beyond it a rival, to send it at them.
+const BOWL_RANGE := 380.0
+const LANE := 300.0
 const RING := Blast.REACH + Cast.Pulse.TARGET_RADIUS + 8
-# What to try to stay out of a blast, best first: stand still, run, jump or dash. A side of 1 is away from its middle,
-# and up is the way a jump goes.
+# What to try to stay out of a blast or a stone's way, best first: stand still, run, jump or dash. A side of 1 is away
+# from its middle, and up is the way a jump goes.
 const ESCAPES: Array[Vector3i] = [
 	Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
 	Vector3i(1, 0, Controls.JUMP), Vector3i(-1, 0, Controls.JUMP),
@@ -169,6 +175,7 @@ var _keen := false
 # The loose rock and the burning charges we've noticed.
 var _wary: Array[Arena.Boulder] = []
 var _fuses: Array[Blast] = []
+var _rolling: Array[Arena.Roller] = []
 # With no way out of a blast: which way we're running, and for how much longer.
 var _bolt := 0.0
 var _bolt_left := 0.0
@@ -213,7 +220,7 @@ func reset_intent(map: int) -> void:
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_play(dt, game, body, seat)
-	if _fuses and body.hp > 0 and not game.arena.turn:
+	if (_fuses or _rolling) and body.hp > 0 and not game.arena.turn:
 		_heed(dt, game, body, seat)
 	else:
 		_bolt_left = 0.0
@@ -313,7 +320,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_square_up(game, body, seat, rival)
 	if game.pinata and game.pinata.hanging() and not game.carrying(body) and not _backstep and not _countering:
 		_eye_up(game, body, seat, rival)
-	if (game.arena.ground.islands or game.arena.charges) and not game.carrying(body) and not _backstep and not _countering:
+	if (game.arena.ground.islands or game.arena.charges or game.arena.stones or game.arena.rollers) and not game.carrying(body) and not _backstep and not _countering:
 		_undermine(game, body, seat, rival)
 	if game.mode == Series.Mode.PAY:
 		_chase_pay(game, body, seat, rival)
@@ -1427,7 +1434,7 @@ func _look_up(stage: Arena, body: Fighter) -> void:
 			_wary.append(piece)
 
 
-# The same for burning charges.
+# The same for burning charges and rolling stones.
 func _look_out(game: Series, body: Fighter) -> void:
 	for shot: Cast.Pulse in game.pulses:
 		var blast := shot as Blast
@@ -1436,35 +1443,41 @@ func _look_out(game: Series, body: Fighter) -> void:
 		var odds := NOTICE_OURS if blast.caster.side == body.side else NOTICE_FUSE
 		if blast.caster.id == body.id or _rng.randf() < odds:
 			_fuses.append(blast)
+	for stone: Arena.Roller in game.arena.rollers:
+		if stone not in _rolling and (stone.digger == body.id or _rng.randf() < NOTICE_STONE):
+			_rolling.append(stone)
 
 
-# If what we're about to do would get us caught in a blast, do something else.
+# If what we're about to do would get us caught in a blast or run over, do something else.
 func _heed(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	for blast: Blast in _fuses.duplicate():
 		if blast not in game.pulses:
 			_fuses.erase(blast)
 	var stage := game.arena
+	for stone: Arena.Roller in _rolling.duplicate():
+		if stone not in stage.rollers:
+			_rolling.erase(stone)
 	var held := seat.held
 	var pressed := seat.pressed
 	_bolt_left -= dt
 	if _bolt_left > 0:
 		_move_on(seat, held, pressed, Vector2(_bolt, 0), 0)
 		return
-	var blast := _caught(stage, body, seat)
-	if not blast:
+	var from := _caught(stage, body, seat)
+	if not from.is_finite():
 		return
 	_leg = Vector2.INF
 	_led = false
 	_shove_left = 0.0
 	if pressed & Controls.JUMP:
 		_jump_time = 0.0
-	var off := stage.delta(blast.pos, body.center()).x
+	var off := stage.delta(from, body.center()).x
 	var away := signf(off) if off else body.facing
 	for escape: Vector3i in ESCAPES:
 		if escape.z == Controls.DODGE and (body.recharge > 0 or body.undead or (escape.y and not game.rules.dash_ways)):
 			continue
 		_move_on(seat, held, pressed, Vector2(escape.x * away, escape.y), escape.z)
-		if not _caught(stage, body, seat):
+		if not _caught(stage, body, seat).is_finite():
 			if escape.z == Controls.JUMP:
 				_jump_time = 0.34
 			return
@@ -1481,9 +1494,9 @@ func _move_on(seat: Controls.Seat, held: int, pressed: int, way: Vector2, button
 	seat.bearing = way if button == Controls.DODGE else Vector2.ZERO
 
 
-# The first burning charge we've noticed that catches us if we go on like this, or null. A dash that's still going when
-# the blast gets to us takes all of it.
-func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Blast:
+# Where the first burning charge or rolling stone is that catches us if we go on like this, out of those we've noticed,
+# or INF. A dash that's still going when it gets to us takes all of it.
+func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Vector2:
 	var pace := 0.5 if stage.world == Arena.Rules.World.SLOW else 1.0
 	var near: Array[Blast] = []
 	var latest := 0.0
@@ -1492,9 +1505,20 @@ func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Blast:
 		if stage.delta(blast.pos, body.center()).length() < RING + 160 + 430 * over:
 			near.append(blast)
 			latest = maxf(latest, over)
-	if not near:
-		return null
+	var coming: Array[Arena.Roller] = []
+	for stone: Arena.Roller in _rolling:
+		if stage.delta(stone.pos, body.center()).length() < 460:
+			coming.append(stone)
+			latest = maxf(latest, Arena.Roller.FORESEEN)
+	if not near and not coming:
+		return Vector2.INF
 	var ahead := Foresight.new(body, seat, latest)
+	for stone: Arena.Roller in coming:
+		var time := ahead.dashing
+		while time < Arena.Roller.FORESEEN:
+			if _run_over(stage.delta(stone.at(time), ahead.at(time))):
+				return stone.pos
+			time += Foresight.BEAT * 0.5
 	for blast: Blast in near:
 		var over := (Blast.FUSE + Blast.LASTS - blast.age) / pace
 		var time := maxf(0.0, (Blast.FUSE - blast.age) / pace)
@@ -1502,9 +1526,15 @@ func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Blast:
 			if _in_reach(stage, blast.pos, stage.delta(blast.pos, ahead.at(time)), RING):
 				if time + 0.03 < ahead.dashing:
 					break
-				return blast
+				return blast.pos
 			time += Foresight.BEAT
-	return null
+	return Vector2.INF
+
+
+# Whether a round stone gets us when we're this far off its middle.
+func _run_over(off: Vector2) -> bool:
+	var half := Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
+	return Vector2.ZERO.clamp(off - half, off + half).length() < BERTH
 
 
 # Whether a blast there gets this far off its middle. Rock that's still there once it has blown its own hole is shelter.
@@ -1534,7 +1564,7 @@ func _undermine(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter
 	var stage := game.arena
 	var spots: Dictionary[Arena.Ground.Island, Vector2] = {}
 	var ready := _loaded and body.cooldown <= 0 and not body.busy and not seat.held & Controls.ATTACK
-	if ready and _line_up <= EARLY and _lights(game, body, seat):
+	if ready and _line_up <= EARLY and (_lights(game, body, seat) or _bowls(game, body, seat)):
 		return
 	if ready and _line_up <= 0 and not (rival and stage.delta(body.pos, rival.pos).length() < _reach + 150 and _sees(stage, body, rival)):
 		for other: Fighter in game.fighters:
@@ -1581,6 +1611,44 @@ func _lights(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 				caught = false
 				break
 		if caught:
+			seat.aim = way.normalized()
+			seat.button(Controls.ATTACK, true)
+			return true
+	return false
+
+
+# Shoot a round stone that then rolls at a rival, unless one of us is on that side of it too. Returns whether there was
+# one.
+func _bowls(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	var stage := game.arena
+	var middles := stage.stones.duplicate()
+	for stone: Arena.Roller in stage.rollers:
+		middles.append(stone.pos)
+	for middle: Vector2 in middles:
+		var way := stage.delta(body.center(), middle)
+		var far := way.length()
+		if far > BOWL_RANGE or absf(way.x) < Arena.Roller.RADIUS:
+			continue
+		if stage.shot_cover(body.center(), way * maxf(0.0, 1 - (Arena.Roller.RADIUS + 10) / far), Cast.Pulse.CORE).fraction <= 1:
+			continue
+		var side := signf(way.x)
+		var hits := false
+		for other: Fighter in game.fighters:
+			if not other.hp or other == body:
+				continue
+			var gap := stage.delta(middle, other.center())
+			var along := gap.x * side
+			var there := along > -20 and along < LANE and absf(gap.y) < 70
+			if other.side == body.side:
+				if there:
+					hits = false
+					break
+				continue
+			var later := gap + _drift(other, maxf(0.1, along / Arena.Roller.SPEED))
+			if there and later.x * side > 0 and absf(later.y) < 36 and other.entry <= 0 and other.protection <= 0:
+				var lane := Vector2(later.x - side * Arena.Roller.RADIUS, 0)
+				hits = hits or lane.x * side <= 8 or stage.ground.sweep(middle + Vector2(side * (Arena.Roller.RADIUS + 1), 0), lane, Vector2.ONE * 8).x > 1
+		if hits:
 			seat.aim = way.normalized()
 			seat.button(Controls.ATTACK, true)
 			return true

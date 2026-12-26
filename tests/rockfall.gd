@@ -612,7 +612,8 @@ func _check_sides() -> void:
 		# Whatever is still up when the rock starts to turn breaks up on the spot.
 		cut_short += arena.boulders.size()
 		arena.set_world(ROLL)
-		if arena.boulders or level.ground.loose.count(1):
+		# A round stone only lies there, so it counts as loose all along.
+		if arena.boulders or level.ground.loose.count(1) != level.ground.cells.count(Ground.STONE):
 			_fail("Seed %d: a piece hangs on while the rock turns" % key)
 		for index: int in gone:
 			if level.ground.cells[index]:

@@ -953,15 +953,20 @@ func _place_stone() -> bool:
 	var cells := _filled()
 	var across := Ground.STONE_ROWS.max() as int
 	var tall := Ground.STONE_ROWS.size()
+	# Nobody starts right beside it, and it doesn't stand on anything people have to get at.
+	var busy := starts + prizes + shelter
+	for flat: Flat in tour:
+		busy.append(flat.pos)
 	var best := -INF
 	for flat: Flat in flats:
 		# Whoever comes past has to get over it.
-		if flat.indoors or flat.wide < across + 4 or flat.room < tall + 5 or flat in tour:
+		if flat.indoors or flat.wide < across + 4 or flat.room < tall + 5:
 			continue
 		await _rest(BITE / 2)
 		for left: int in range(flat.left + 1, flat.left + flat.wide - across):
 			var middle := ground.corner(posmod(left + across / 2, ground.columns), flat.row) + Vector2(CELL * 0.5, -tall * CELL * 0.5)
-			if not _clear_of(middle, 64 if _small else 80) or not _all_air(cells, Rect2i(left - 1, flat.row - tall - 1, across + 2, tall + 1)):
+			if not _clear_of(middle, 52) or busy.any(func(point: Vector2) -> bool: return gap(point, middle).length() < 72) \
+					or not _all_air(cells, Rect2i(left - 1, flat.row - tall - 1, across + 2, tall + 1)):
 				continue
 			# Near an end it's one push away from going over.
 			var brink := mini(left - flat.left, flat.left + flat.wide - across - left)
@@ -969,8 +974,18 @@ func _place_stone() -> bool:
 			if score > best:
 				best = score
 				stones = [middle]
+	if not stones:
+		return false
 	_taken.append_array(stones)
-	return not stones.is_empty()
+	# The ways to the middle lead over it.
+	var there := ground.stone(stones[0])
+	for index: int in there:
+		ground.cells[index] = Ground.STONE
+	paths.update(ground.around(there))
+	reach = await _field(paths.node_at(prizes[0] - Vector2(0, 16)))
+	for index: int in there:
+		ground.cells[index] = Ground.AIR
+	return true
 
 
 func _all_air(cells: PackedByteArray, area: Rect2i) -> bool:

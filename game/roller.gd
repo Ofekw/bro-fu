@@ -17,6 +17,9 @@ const DEADLY := 260.0
 const BITE := 26.0
 const WALLS := 4
 const LASTS := 6.0
+## How far ahead anyone can tell where it's going, in seconds, and how long the steps are.
+const FORESEEN := 0.7
+const BEAT := 0.05
 
 ## Whoever sent it on its way, or -1.
 var digger := -1
@@ -33,6 +36,10 @@ var step := Vector2.ZERO
 var struck := 0
 var knocks := 0
 var age := 0.0
+# A copy that runs on ahead, how old this one was when it set off, and where it has been after every beat since.
+var _ghost: Variant
+var _since := 0.0
+var _track := PackedVector2Array()
 
 
 func _init(point: Vector2, arena: Arena) -> void:
@@ -55,6 +62,27 @@ func deadly() -> bool:
 ## Whether there's nothing left in it.
 func spent() -> bool:
 	return knocks >= WALLS or age >= LASTS
+
+
+## Where it'll be this many seconds from now if nobody sends it another way.
+func at(time: float) -> Vector2:
+	if not _ghost or stage.delta(pos, _foreseen(0.0)).length() > 12:
+		_ghost = get_script().new(pos, stage)
+		_ghost.velocity = velocity
+		_ghost.way = way
+		_ghost.grounded = grounded
+		_since = age
+		_track = [pos]
+	return _foreseen(time)
+
+
+func _foreseen(time: float) -> Vector2:
+	var beats := (age - _since + time) / BEAT
+	while _track.size() < beats + 2:
+		for tick: int in 3:
+			_ghost.advance(BEAT / 3)
+		_track.append(_ghost.pos)
+	return _track[int(beats)] + stage.delta(_track[int(beats)], _track[int(beats) + 1]) * fmod(beats, 1.0)
 
 
 func advance(dt: float) -> void:
