@@ -96,6 +96,11 @@ const MIX := {
 	&"snub": [&"bro", -6.0, 0.0],
 	&"beam": [&"bro", -2.0, 0.0],
 	&"beam_rock": [&"rock", -4.0, 0.0],
+	# A shot that's sent back and forth. The racket catches it and hits it, whoever swung grunts, and a shot that gets in
+	# its way is a fly.
+	&"rally": [&"rally", -4.0, 0.0],
+	&"grunt": [&"rally", -6.0, 0.03],
+	&"swat": [&"rally", -6.0, 0.04],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -137,7 +142,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 2, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"bro": 5, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"bro": 5, &"rally": 6, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -196,6 +201,11 @@ const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45}
 # The beam has shaken the room by the time it gets someone, and the rock it cut comes down once it has passed.
 const BEAM_KO_DB := -2.0
 const RUBBLE_WAIT := 0.25
+# The racket takes this long to come round: SWING in tools/audio/sfx/rally.mjs. The more often the ball has been sent
+# back, the more it takes out of whoever does it, and each side has lungs of its own.
+const SWING := 0.12
+const GRUNTS: Array[StringName] = [&"grunt_low", &"grunt_low", &"grunt_mid", &"grunt_mid", &"grunt_top"]
+const LUNGS := [0.85, 1.2, 0.72, 1.0]
 # A loose rock shakes for this long at the pitch it was made at.
 const SHAKE := 0.5
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
@@ -539,6 +549,16 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if fresh.size() < 2:
 				_later(kind, 0.0)
 
+		# Someone caught a shot to send it back. It hangs there for a moment, and leaves as the racket hits it.
+		&"rally":
+			_drop("guard")
+			var higher: float = SCALE[mini(value, SCALE.size()) - 1]
+			var hangs := -_series.cause.age
+			_soon(kind, at, 0.0, higher)
+			_soon(&"rally_hit", at, 0.0, higher, hangs - SWING / higher)
+			_soon(GRUNTS[mini(value, GRUNTS.size()) - 1], at, 0.0, LUNGS[_series.side_of(actor)], hangs)
+		&"swat": _soon(kind, at)
+
 		&"map": _forget()
 		&"go":
 			play(&"go")
@@ -678,7 +698,7 @@ func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, 
 func _killer() -> StringName:
 	if not _series:
 		return &""
-	if _series.cause:
+	if _series.cause and _series.how != &"rally":
 		return _named("how", Powers.Family, _series.cause.family)
 	return StringName("how_%s" % _series.how)
 

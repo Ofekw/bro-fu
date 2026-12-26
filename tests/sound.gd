@@ -45,6 +45,7 @@ func _run() -> void:
 	_dives()
 	_bro_fu()
 	_parachutes()
+	_tennis()
 	_menus()
 	_stones()
 	_results()
@@ -89,7 +90,7 @@ func _clips() -> void:
 	for side: int in 2:
 		for kind: String in ["offer", "answer", "snub"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam"]:
+	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally"]:
 		wanted.append("how_" + how)
 	wanted.append("crash_small")
 	var cues: Array = sound.get(&"_takes").keys()
@@ -371,6 +372,40 @@ func _parachutes() -> void:
 				_fail("The parachute opens %d times as the prize can be caught. Someone was waiting for it: %s" % [_playing(voices, "whack_chute"), waiting])
 		if early or _playing(voices, "whack_chute") != int(not waiting) or (game.pinata != prize) != waiting:
 			_fail("The parachute opened %d times too soon and %d in all" % [early, _playing(voices, "whack_chute")])
+		sound.free()
+
+
+# Someone catches a shot and sends it back. However long it hangs there, the racket hits it as it leaves, and nobody has
+# blocked anything. Whoever it gets has the crowd against them, whatever suit it was fired from.
+func _tennis() -> void:
+	const AT := Vector2(640, 400)
+	var inputs := Controls.new()
+	for i: int in 2:
+		inputs.seats[i].assign(i)
+	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
+	for returns: int in [1, 3, 8]:
+		var hangs := 0.15 + 0.025 * returns
+		var sound := _sound()
+		sound.tick(STEP, game)
+		game.cause = Series.Cast.Pulse.new(game.fighters[0], AT, Vector2.RIGHT, hangs)
+		sound.event(&"absorb", 0, 1, AT, 0)
+		sound.event(&"rally", 0, 1, AT, returns)
+		var hit := INF
+		for i: int in 30:
+			sound.tick(STEP, game)
+			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"rally"]:
+				if is_inf(hit) and _plays(voice, "rally_hit"):
+					hit = i * STEP + Sound.SWING / voice.pitch_scale
+		if absf(hit - hangs) > STEP or _heard(sound, &"guard"):
+			_fail("The ball leaves after %f s and the racket hits it after %f s, with %s" % [hangs, hit, _heard(sound, &"guard")])
+		game.how = &"rally"
+		sound.event(&"ko", 0, 1, AT, 0)
+		game.how = &""
+		game.cause = null
+		for i: int in 30:
+			sound.tick(STEP, game)
+		if _heard(sound, &"how") != ["how_rally"]:
+			_fail("A knockout by a ball that was sent back sounds like %s" % [_heard(sound, &"how")])
 		sound.free()
 
 

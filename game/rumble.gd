@@ -40,6 +40,8 @@ const FELT := {
 	&"offer": [TAP, KNOCK],
 	&"answer": [HUM, HUM],
 	&"beam": [BLAST, BLAST],
+	&"rally": [KNOCK, TAP],
+	&"swat": [TAP, NOTHING],
 }
 # How far up a rock can hang and still be somebody's problem.
 const LOOK_UP := 480.0
