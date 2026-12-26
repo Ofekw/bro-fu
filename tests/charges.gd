@@ -281,6 +281,15 @@ func _check_fling() -> void:
 			_fail("When it goes off, %s is left with %d hp, and the score is %s" % [case[0], body.hp, game.scores])
 		if case[3] and (far < case[3] or high < 20):
 			_fail("When it goes off, %s only gets %.0f px away and %.0f px up" % [case[0], far, high])
+	# Right below it in the air, away from it and up cancel out. They fly off sideways then.
+	var game := _match()
+	var body := game.fighters[0]
+	body.pos = Vector2(300, 300)
+	body.find_footing()
+	body.fling(Vector2(0, 900))
+	_step(game, 10)
+	if not absf(body.pos.x - 300) > 80:
+		_fail("In the air right below it, someone flies from (300, 300) to %s" % body.pos)
 
 
 # One lights the next if it reaches that far, and all of it is down to whoever lit the first.

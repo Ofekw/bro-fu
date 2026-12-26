@@ -461,7 +461,8 @@ func fling(push: Vector2) -> bool:
 	lower_arm()
 	var speed := push.length()
 	var way := push / speed * Vector2(1, down) - Vector2(0, LOFT)
-	if ground and way.y > -SKIM:
+	# In the air right below the blast, away from it and up cancel out.
+	if (ground and way.y > -SKIM) or way.is_zero_approx():
 		way = Vector2(signf(push.x) if push.x else facing, -SKIM)
 	way *= speed / way.length()
 	_shove = way.x
