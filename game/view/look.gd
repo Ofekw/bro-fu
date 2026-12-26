@@ -102,13 +102,13 @@ const DAY := {
 	"deep": Color(0.10, 0.12, 0.62, 0.22),
 	"warm": Color("fcae9c", 0.24),
 	"cool": Color("a486f8", 0.82),
-	"far": Color("cfc4ff", 0.92),
+	"far": Color("b8d4ff", 0.97),
 	# The rock far behind the fight: where the light on it comes from, how far a facet has to turn for
-	# none of it and for all of it, and what lit and dark facets fade to at the horizon.
+	# none of it and for all of it, and what lit and dark facets turn to on their way into the haze.
 	"sunward": Vector3(0.74, 0.55, 0.38),
 	"relief": Vector2(0.58, 0.75),
 	"far_sides": [Color("ecc8f0"), Color("a8b2fc")],
-	"fade": Vector2(150, 460),
+	"fade": Vector2(170, 230),
 	"veil": 0.45,
 	"mist": Color("a88cf6", 0.62),
 	"mist_reach": Vector2(-60, -6),
@@ -127,6 +127,9 @@ const DAY := {
 	"shore": Color("f4e6f0"),
 	"viaduct": Color.WHITE,
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
+	# Up to an alpha of 1, balloons are lit from inside. The lower it is, the more.
+	"balloons": [Color("fff2d8", 6.0), Color("ffd884", 6.0), Color("bff2f4", 6.0), Color("f6c8ff", 6.0)],
+	"birds": Color("3a2aa8"),
 	"neon": 0.0,
 	# How near to white the line along an edge that glows gets. Only what's about to hurt someone is white-hot.
 	"glare": 0.0,
@@ -187,11 +190,11 @@ const NIGHT := {
 	"deep": Color(0.03, 0.02, 0.36, 0.22),
 	"warm": Color("f03494", 0.52),
 	"cool": Color("5a22cc", 0.76),
-	"far": Color("b0389c", 0.85),
+	"far": Color("ec5cb0", 0.95),
 	"sunward": Vector3(0.74, 0.55, 0.38),
 	"relief": Vector2(0.56, 0.78),
 	"far_sides": [Color("f0488c"), Color("7a24b8")],
-	"fade": Vector2(150, 480),
+	"fade": Vector2(170, 270),
 	"veil": 0.45,
 	"mist": Color("4416b8", 0.6),
 	"mist_reach": Vector2(-60, -6),
@@ -208,6 +211,8 @@ const NIGHT := {
 	"shore": Color("3f7ce8"),
 	"viaduct": Color(0.36, 0.16, 0.70),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
+	"balloons": [Color("ff9a5c", 0.7), Color("ff6ab4", 0.7), Color("a878ff", 0.7)],
+	"birds": Color("240a80"),
 	"neon": 1.0,
 	"glare": 0.35,
 	"strata": [

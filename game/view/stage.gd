@@ -180,6 +180,8 @@ func tick(dt: float, quiet := false) -> void:
 	if gore:
 		gore.tick(dt, quiet)
 	backdrop.tick(dt, quiet)
+	if not quiet:
+		sky.tick(dt)
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
 	_aim()

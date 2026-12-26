@@ -81,6 +81,7 @@ func _run() -> void:
 	await _blows()
 	await _fists_and_boots()
 	await _lit_rock()
+	await _living_canyon()
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
@@ -1444,6 +1445,31 @@ func _lit_rock() -> void:
 	var beyond := _changed(dark, dug, _around(hole + Vector2(110, 0), Vector2(20, 20)))
 	if beside < 60 or beyond:
 		_fail("The rock right around a hole should glow by night (%d pixels, %d further out)" % [beside, beyond])
+
+
+# Clouds, balloons and birds move behind the fight, and stars after dark. A player who wants the scenery
+# still sees none of that.
+func _living_canyon() -> void:
+	for night: bool in [false, true]:
+		_open_air(2 if night else 1)
+		var stage: Main.Stage = game.stage
+		for child: Node in stage.get_children():
+			if child is Node3D and child != stage.camera and child != stage.land:
+				child.visible = false
+		stage._pane.visible = false
+		game.hud.visible = false
+		stage.tick(0.0, true)
+		var before := await _picture()
+		stage.tick(2.0, true)
+		if (await _picture()).get_data() != before.get_data() or stage.backdrop._fliers.birds.visible:
+			_fail("With the scenery still, nothing should move behind the fight (%s)" % ("night" if night else "day"))
+		for part: Node3D in [stage.backdrop, stage.sky]:
+			part.tick(2.0)
+			var after := await _picture()
+			var moved := _changed(before, after, Rect2i(0, 0, 1280, 240))
+			if (moved > 60) != (part == stage.backdrop or night):
+				_fail("Only by night should the sky itself move behind the wind (%s by %s: %d pixels)" % [part.get_script().resource_path, "night" if night else "day", moved])
+			before = after
 
 
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.

@@ -66,8 +66,9 @@ Several people and agents work on this at once. Edit only your own part and ask 
 
 - `stage.gd`: the root. Owns the camera and passes each tick on.
 - `look.gd`: palette, hours and materials. The shaders beside it are what those materials run.
-- `heavens.gd`: sky colour, sun and stars, which ride on the camera.
-- `backdrop.gd`: the canyon behind the fight, from the near valley to three rows of mesas out to the horizon. Each map arranges the same shapes afresh, in rows that repeat for ever.
+- `heavens.gd`: sky colour, sun and stars, which ride on the camera. The stars twinkle and fall.
+- `backdrop.gd`: the canyon behind the fight, from the near valley to three rows of mesas out to the horizon. Each map arranges the same shapes afresh, in rows that repeat for ever. A wind takes along the clouds and the light on the valley floor.
+- `fliers.gd`: the hot-air balloons and the birds over the canyon.
 - `rocks.gd`: shapes of banded rock. The mesas are all buttresses and gullies, and light from one side splits each into a warm flank and a cool one, however far off it is.
 - `shape.gd`: builds flat-shaded meshes a face at a time.
 - `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them.

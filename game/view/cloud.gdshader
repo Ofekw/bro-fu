@@ -12,13 +12,14 @@ uniform vec4 cloud_mid;
 uniform vec4 cloud_shade;
 uniform vec4 cloud_seam; // a neon line through the cloud at night; a is its strength
 uniform float thin; // how much of a cloud is lost in the air
+uniform float drift; // how far the wind has gone
 
 varying vec3 tone;
 varying vec2 seam;
 
 void vertex() {
 	if (INSTANCE_CUSTOM.x > 0.0) {
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, drift * INSTANCE_CUSTOM.a);
 	}
 	float lit = clamp(look_facing(normalize(mat3(MODEL_MATRIX) * NORMAL)) * 0.8 + COLOR.r * 0.42 - 0.16, 0.0, 1.0);
 	tone = mix(mix(cloud_shade.rgb, cloud_mid.rgb, clamp(lit * 2.0, 0.0, 1.0)), cloud.rgb, clamp(lit * 2.0 - 1.0, 0.0, 1.0));

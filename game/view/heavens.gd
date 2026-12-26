@@ -1,6 +1,6 @@
 extends Node3D
 ## Whatever is too far away to move: the colour of the sky, the sun and the stars. It rides
-## on the camera.
+## on the camera. The stars twinkle, and now and then one falls.
 
 const Look = preload("res://game/view/look.gd")
 const Shape = preload("res://game/view/shape.gd")
@@ -19,9 +19,29 @@ void fragment() {
 }
 "
 
+const TWINKLE := "
+shader_type spatial;
+render_mode unshaded, depth_draw_never;
+uniform float time;
+varying flat float glow;
+void vertex() {
+	glow = sin(time * INSTANCE_CUSTOM.x + INSTANCE_CUSTOM.y);
+	VERTEX *= 1.0 + 0.4 * glow;
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ALPHA = 0.8 + 0.2 * glow;
+}
+"
+const STARS := 80
+# How long a star takes to fall, and how long until the next one does.
+const FALL := 0.8
+const FALLS := 7.0
+
 var _air := ShaderMaterial.new()
 var _sun := MeshInstance3D.new()
-var _stars := MeshInstance3D.new()
+var _stars := MultiMeshInstance3D.new()
+var _age := 0.0
 
 
 func _ready() -> void:
@@ -35,11 +55,16 @@ func _ready() -> void:
 	dome.position.z = -DISTANCE - 290.0
 	add_child(dome)
 	_sun.scale = Vector3.ONE * 182
-	_stars.mesh = _constellation()
+	_sun.material_override = Look.paint()
+	add_child(_sun)
+	_stars.multimesh = _constellation()
 	_stars.position.z = -DISTANCE - 200.0
-	for part: MeshInstance3D in [_sun, _stars]:
-		part.material_override = Look.paint()
-		add_child(part)
+	# A shader needs its code before its material goes on anything, or that is drawn black.
+	var ink := ShaderMaterial.new()
+	ink.shader = Shader.new()
+	ink.shader.code = TWINKLE
+	_stars.material_override = ink
+	add_child(_stars)
 
 
 # Paints the sky for the hour in Look.
@@ -48,6 +73,25 @@ func paint() -> void:
 	_sun.position = Look.hour.sun_at
 	_sun.mesh = _ball()
 	_stars.visible = Look.hour.neon > 0.0
+	_age = 0.0
+	tick(0.0)
+
+
+func tick(dt: float) -> void:
+	if not _stars.visible:
+		return
+	_age += dt
+	_stars.material_override.set_shader_parameter(&"time", _age)
+	# The last one falls, along a new line each time.
+	var turn := floorf(_age / FALLS)
+	var share := (_age - turn * FALLS - FALLS + FALL) / FALL
+	var place := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
+	if share > 0.0:
+		var way := Vector3(cos(turn * 2.4 + 1.0), -0.45, 0).normalized()
+		var from := Vector3(sin(turn * 5.1 + 2.0) * 420.0, 360.0 + sin(turn * 3.7) * 50.0, 0)
+		place = Transform3D(Basis(way, way.cross(Vector3.FORWARD), Vector3.BACK).scaled_local(Vector3(70.0, 8.0, 1) * sin(share * PI)),
+			from + way * share * 380.0)
+	_stars.multimesh.set_instance_transform(STARS, place)
 
 
 ## Go over with the canyon, by an angle that is 0 while that is level.
@@ -72,19 +116,30 @@ static func _ball() -> ArrayMesh:
 	return shape.mesh()
 
 
-# Four-pointed stars, mostly small.
-static func _constellation() -> ArrayMesh:
+# Four-pointed stars, mostly small, and one more that falls.
+static func _constellation() -> MultiMesh:
 	var random := RandomNumberGenerator.new()
 	random.seed = 9
 	var shape := Shape.new()
-	for i: int in 80:
+	for arm: int in 4:
+		var way := Vector3.UP.rotated(Vector3.BACK, arm * PI * 0.5)
+		var side := Vector3(way.y, -way.x, 0) * 0.17
+		shape.tri(-side, way, side, Color.WHITE)
+		shape.tri(Vector3.ZERO, -side, side, Color.WHITE)
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.use_custom_data = true
+	many.mesh = shape.mesh()
+	many.instance_count = STARS + 1
+	for i: int in STARS:
 		var big := i < 10
 		var at := Vector3(random.randf_range(-820, 820), 450.0 * sqrt(random.randf()) - 20.0, 0)
 		var size := random.randf_range(9, 14) if big else random.randf_range(1.8, 3.8)
-		var tint := Color([Color("cbb6ff"), Color("e8a4f4"), Color("8cc8ff")][random.randi() % 3], 0.0)
-		for arm: int in 4:
-			var way := Vector3.UP.rotated(Vector3.BACK, arm * PI * 0.5)
-			var side := Vector3(way.y, -way.x, 0) * size * 0.17
-			shape.tri(at - side, at + way * size, at + side, tint)
-			shape.tri(at, at - side, at + side, tint)
-	return shape.mesh()
+		many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * size), at))
+		many.set_instance_color(i, [Color("cbb6ff"), Color("e8a4f4"), Color("8cc8ff")][random.randi() % 3])
+		many.set_instance_custom_data(i, Color(random.randf_range(1.2, 3.4), random.randf() * TAU, 0, 0))
+	many.set_instance_color(STARS, Color("cbb6ff"))
+	many.set_instance_custom_data(STARS, Color(0, 0, 0, 0))
+	many.custom_aabb = AABB(Vector3(-1000, -200, -10), Vector3(2000, 800, 20))
+	return many

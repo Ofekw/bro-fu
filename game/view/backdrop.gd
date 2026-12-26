@@ -1,10 +1,12 @@
 extends Node3D
 ## The canyon behind the fight, in layers from the near valley to the horizon. A handful of
 ## shapes are built once and drawn many times over; each map only arranges them afresh.
-## Rows repeat for ever, so the camera can travel as far as it likes.
+## Rows repeat for ever, so the camera can travel as far as it likes. A train crosses the
+## viaduct, and the wind takes along the clouds, the light on the valley floor and the balloons.
 ##
 ## x = 0 is the middle of the arena and y = 0 its waist, which is about eye level.
 
+const Fliers = preload("res://game/view/fliers.gd")
 const Look = preload("res://game/view/look.gd")
 const Rocks = preload("res://game/view/rocks.gd")
 const Shape = preload("res://game/view/shape.gd")
@@ -44,6 +46,10 @@ const GROUPS := [
 	[&"mesa"], [&"peak", &"mesa"], [&"mesa", &"crag"], [&"broad"], [&"broad", &"peak"], [&"mesa", &"peak"], [&"crag", &"broad"],
 ]
 
+# How fast the wind goes, and how much of that the light on the valley floor makes.
+const WIND := 12.0
+const CREEP := 0.35
+
 const CLOUDS := [&"cloud_a", &"cloud_b", &"cloud_c", &"cloud_d"]
 # Rocks that look right from any side.
 const SPUN := [&"stepped", &"butte", &"table", &"tower", &"peak", &"mesa", &"crag", &"broad", &"spire", &"stump", &"shelf"]
@@ -69,9 +75,14 @@ var _train_at := 0.0
 var _portal := Vector3.ZERO
 # How far the viaduct has swung round to run across the view, from 0 to 1.
 var _across := 0.0
+var _fliers := Fliers.new()
+# Which way the wind goes, and how far it has gone over this map.
+var _wind := WIND
+var _blown := 0.0
 
 
 func _ready() -> void:
+	add_child(_fliers)
 	_library()
 	arrange(108)
 
@@ -126,6 +137,9 @@ func arrange(key: int) -> void:
 			_fill(_rows[name], _spots[name])
 	_train_at = _some(0.0, MID_WIDTH)
 	_move_train()
+	_wind = WIND if _random.randf() < 0.5 else -WIND
+	_blow(0.0)
+	_fliers.arrange(key)
 
 
 ## Swings the viaduct round as the canyon goes over: 0 is its place in the level canyon and 1 is
@@ -146,10 +160,20 @@ func swing(share: float, middle: float) -> void:
 
 
 func tick(dt: float, quiet := false) -> void:
+	# Birds that hang still in the air would only look broken.
+	_fliers.birds.visible = not quiet
 	if quiet:
 		return
 	_train_at += dt * 11.0
 	_move_train()
+	_blow(_blown + _wind * dt)
+	_fliers.tick(dt, _blown)
+
+
+func _blow(to: float) -> void:
+	_blown = to
+	for ink: ShaderMaterial in [Look.cloud(), Look.far_rock()]:
+		ink.set_shader_parameter(&"drift", _blown)
 
 
 # Each group has a gap beside it, so every row shows between the rocks of the one in front.
@@ -216,7 +240,7 @@ func _line(along: float) -> Transform3D:
 func _valley() -> void:
 	for i: int in 34:
 		_put(&"patch", _some(-0.5, 0.5) * MID_WIDTH, FLOOR + 0.25 + i * 0.012, _some(-460, -105), MID_WIDTH,
-			Vector3(_some(26, 82), 1, _some(5, 15)), Look.hour.streaks[_random.randi() % Look.hour.streaks.size()])
+			Vector3(_some(26, 82), 1, _some(5, 15)), Look.hour.streaks[_random.randi() % Look.hour.streaks.size()], CREEP)
 	for i: int in 6:
 		var at := Vector2((i - 3 + _some(0.1, 0.9)) * MID_WIDTH / 6.0, _some(-260, -118))
 		var wide := _some(20, 40)
@@ -265,13 +289,16 @@ func _some(low: float, high: float) -> float:
 	return _random.randf_range(low, high)
 
 
-func _put(name: StringName, x: float, y: float, z: float, width: float, size := Vector3.ONE, tint := Color.WHITE) -> void:
+# "Loose" is how much of the wind's way it goes along.
+func _put(name: StringName, x: float, y: float, z: float, width: float, size := Vector3.ONE, tint := Color.WHITE, loose := 0.0) -> void:
 	var turn := 0.0
 	if name in SPUN:
 		turn = _random.randf() * TAU
 	elif name in CLOUDS:
 		turn = _some(-0.4, 0.4) + (PI if _random.randf() < 0.5 else 0.0)
-	_spots[name].append([Transform3D(Basis(Vector3.UP, turn).scaled(size), Vector3(x, y, z)), Color(width, y, size.y, 0), tint])
+		# The far ones look slower still.
+		loose = remap(z, -700, -500, 0.7, 1.0)
+	_spots[name].append([Transform3D(Basis(Vector3.UP, turn).scaled(size), Vector3(x, y, z)), Color(width, y, size.y, loose), tint])
 
 
 # From front to back, so whatever a near rock hides isn't painted first.
