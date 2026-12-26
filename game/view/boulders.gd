@@ -8,6 +8,7 @@ const Boulder = preload("res://game/boulder.gd")
 const Cracks = preload("res://game/cracks.gd")
 const Ground = preload("res://game/ground.gd")
 const Look = preload("res://game/view/look.gd")
+const Outline = preload("res://game/view/outline.gd")
 const Terrain = preload("res://game/view/terrain.gd")
 
 # How much of the shaking is left for players who want the picture still.
@@ -20,6 +21,10 @@ const LAYER := 0.02
 const RIM := 2.0
 const HEAT := Vector2(0.0, 0.5)
 const FLASH := 5.0
+# All round the piece runs a line in the same colour, from this far inside its edge to this far outside, and a dark
+# rim adds this much to either side.
+const TRIM := Vector2(1.5, 2.5)
+const DARK := 2.0
 # In an island they're dark and only this wide, as a share. They open up white-hot, and cool down and go dark in
 # this many seconds.
 const THIN := 0.4
@@ -50,6 +55,8 @@ class Model:
 	var cracks := ArrayMesh.new()
 	var paint: ShaderMaterial
 	var copies: Array[MeshInstance3D] = []
+	# The lines round it.
+	var edges: Array[Outline.Edge] = []
 	# How many cells it was made from, and which way was down.
 	var cells := 0
 	var down := 0.0
@@ -106,6 +113,18 @@ class Strips:
 				if end:
 					at.x += past if i else -past
 				_points.append(Vector3(at.x, -at.y, 0) / Terrain.UNIT + Vector3(0, 0, FRONT + layer * LAYER))
+				_ways.append(Vector3.BACK)
+				_colors.append(Color(color, 0))
+			if i:
+				var last := _points.size()
+				_order.append_array([last - 4, last - 2, last - 1, last - 4, last - 1, last - 3])
+
+	# A band along the edge of a piece, from this far inside it to this far outside.
+	func trim(edge: Outline.Edge, inside: float, outside: float, color: Color, layer: int) -> void:
+		for i: int in edge.points.size():
+			for off: float in [outside, -inside]:
+				var at := (edge.points[i] + edge.outward[i] * off) / Terrain.UNIT
+				_points.append(Vector3(at.x, -at.y, FRONT + layer * LAYER))
 				_ways.append(Vector3.BACK)
 				_colors.append(Color(color, 0))
 			if i:
@@ -181,10 +200,10 @@ func tick(arena: Arena, rock: Terrain, seen: Rect2, still: bool) -> void:
 		if model.cells != piece.cells.size() or model.down != arena.down:
 			model.cells = piece.cells.size()
 			model.down = arena.down
-			model.paint = rock.model(piece, model.mesh)
+			model.paint = rock.model(piece, model.mesh, model.edges)
 			for copy: MeshInstance3D in model.copies:
 				copy.material_override = model.paint
-		_crack(model.cracks, piece)
+		_crack(model, piece, still)
 		var sway := piece.shiver() * (CALM if still else 1.0)
 		# The shader finds its place in the map by how far it has moved sideways, and shaking doesn't count.
 		model.paint.set_shader_parameter(&"hub", Vector3(sway / Terrain.UNIT, 0, 0))
@@ -206,7 +225,7 @@ func tick(arena: Arena, rock: Terrain, seen: Rect2, still: bool) -> void:
 func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool) -> void:
 	var spots := arena.landing(piece)
 	var age := piece.warning - maxf(0.0, piece.wait) + _time(maxf(0.0, piece.fallen * arena.down), arena)
-	var beat := 1.0 if still else 1.0 + SWELL * sin(age * TAU * BEAT)
+	var beat := _beat(age, still)
 	var strips := Strips.new()
 	var area := Rect2()
 	var left := piece.box().position.x
@@ -231,6 +250,11 @@ func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool)
 	else:
 		for copy: MeshInstance3D in model.strips:
 			copy.visible = false
+
+
+# How wide the lines that swell are at this age, as a share.
+func _beat(age: float, still: bool) -> float:
+	return 1.0 if still else 1.0 + SWELL * sin(age * TAU * BEAT)
 
 
 # How long rock takes to fall this far.
@@ -275,10 +299,14 @@ func _lay(strips: Strips, middles: PackedVector2Array, digger: int, ripe: float,
 	return box.grow(STRIP + SHADE)
 
 
-# The cracks in a piece that has come loose. If there were any before, those light up.
-func _crack(mesh: ArrayMesh, piece: Boulder) -> void:
+# The line round a piece that has come loose, and its cracks. If there were any before, those light up.
+func _crack(model: Model, piece: Boulder, still: bool) -> void:
 	var strips := Strips.new()
 	var tint: Color = Look.CREW[piece.digger][0] if piece.digger >= 0 else Look.PAPER
+	var trim := TRIM * _beat(piece.warning - maxf(0.0, piece.wait), still)
+	for edge: Outline.Edge in model.edges:
+		strips.trim(edge, trim.x + DARK, trim.y + DARK, Look.INK, 0)
+		strips.trim(edge, trim.x, trim.y, tint, 1)
 	var heat := lerpf(HEAT.x, HEAT.y, (1.0 - maxf(0.0, piece.wait) / piece.warning) ** 2)
 	if piece.falling and absf(piece.fallen) < FLASH:
 		heat = 1.0
@@ -293,7 +321,7 @@ func _crack(mesh: ArrayMesh, piece: Boulder) -> void:
 		strips.lay(line, piece.rock, rims, 1.0, Look.INK, 0)
 		strips.lay(line, piece.rock, halves, 1.0, tint, 1)
 		strips.lay(line, piece.rock, halves, heat, Look.HOT, 2)
-	strips.finish(mesh)
+	strips.finish(model.cracks)
 
 
 # The cracks in an island that's still up. Once they've cooled they stay as they are.

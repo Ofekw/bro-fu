@@ -250,8 +250,9 @@ func rest() -> void:
 
 ## Model a piece of this rock that has come loose, holes and all, and return what to paint it with.
 ## It's made and painted like the rest, with a copy of only its own cells to cut its front with, so
-## nobody sees it change hands. The mesh keeps to where the piece was in the map.
-func model(piece: Boulder, mesh: ArrayMesh) -> ShaderMaterial:
+## nobody sees it change hands. The mesh keeps to where the piece was in the map, and so do the lines round
+## the piece, which go into edges.
+func model(piece: Boulder, mesh: ArrayMesh, edges: Array[Outline.Edge]) -> ShaderMaterial:
 	var rock := piece.rock
 	var area := rock.around(piece.cells).grow(1)
 	var cells := PackedByteArray()
@@ -270,7 +271,8 @@ func model(piece: Boulder, mesh: ArrayMesh) -> ShaderMaterial:
 				cells.append(Outline.DUG if rock.scars[i] or _ground.scars[i] else 0)
 	var box := Rect2(_ground.corner(area.position.x, area.position.y), area.size * Ground.CELL)
 	var form := Form.new()
-	for edge: Outline.Edge in Outline.trace(cells, area.size.x, box.position, _blasts(box.get_center(), box.size, rock.holes)):
+	edges.assign(Outline.trace(cells, area.size.x, box.position, _blasts(box.get_center(), box.size, rock.holes)))
+	for edge: Outline.Edge in edges:
 		_carve(form, edge, END)
 	_facets(form, _size, FACETS, false, box)
 	mesh.clear_surfaces()
