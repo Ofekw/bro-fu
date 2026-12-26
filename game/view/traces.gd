@@ -5,6 +5,7 @@ extends "res://game/view/air.gd"
 
 const Beam = preload("res://game/view/beam.gd")
 const Cast = preload("res://game/cast.gd")
+const Grave = preload("res://game/grave.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Powers = preload("res://game/powers.gd")
 const Prize = preload("res://game/view/prize.gd")
@@ -28,6 +29,11 @@ const PUNCH := Vector2(34, 116)
 const THICK := 12.0
 const FIST := 30.0
 const FRONT := 5.5
+# The way a zombie is about to leap: how far apart the dots along it are, how many there can be, and how big the first
+# and the last are.
+const STEP := 26.0
+const DOTS := 20
+const DOT := Vector2(4.5, 3.0)
 # Half the size of the plate on the floor where a dive will end, which is as wide as the boots hit, and how much its
 # bright edge and the dark one round that add. It takes this long to fill up.
 const PLATE := Vector2(24, 6)
@@ -47,7 +53,7 @@ const BESIDE := PLATE.x + DARK.x + RIM + BOOT * 0.5
 const ARM := 5.0
 
 var _splinters := _part(Models.splinter(), 128)
-var _plates := _part(Models.disc(1.0), 32)
+var _plates := _part(Models.disc(1.0), 256)
 var _cells := _part(Models.cell(), 8)
 var _darts := _part(Models.dart(), 768)
 var _tips := _part(Models.tip(), 16)
@@ -397,7 +403,7 @@ func _color(id: int) -> Color:
 	return Look.CREW[id][0] if id >= 0 else Look.PAPER
 
 
-# Where a punch or a dive is about to go, in the colour of whoever is about to do it.
+# Where a punch, a dive or a zombie's leap is about to go, in the colour of whoever is about to do it.
 func _warn() -> void:
 	for body: Fighter in _series.fighters:
 		if not body.diving:
@@ -407,8 +413,12 @@ func _warn() -> void:
 			# A dive after the last knockout can't hit anyone.
 			if _series.phase == Series.Phase.PLAY:
 				_warn_below(body)
+		elif body.windup > 0.0 and body.undead:
+			_warn_leap(body, body.center(), body.pounce_way() * Fighter.POUNCE_SPEED, body.windup)
 		elif body.windup > 0.0:
 			_warn_ahead(body)
+		elif body.grave and body.grave.out > 0.0 and _series.phase == Series.Phase.PLAY:
+			_warn_leap(body, body.grave.pos, body.grave.aim * Grave.LEAP_SPEED, body.grave.out / Grave.READY)
 
 
 # A fist at the end of a line, as far as the punch will get, or up to the first rock. The line fills up on the way
@@ -432,6 +442,31 @@ func _warn_ahead(body: Fighter) -> void:
 		var end := start + way * (reach - FIST * 0.5)
 		_fist_backs.put(Transform3D(form, _spot(end, FRONT + 0.1)), Color(Look.INK, 0))
 		_fists.put(Transform3D(form, _spot(end, FRONT + 0.15)), tint)
+
+
+# Dots along the arc of a leap, up to the first rock. They light up one after the other, and once they all have, it can
+# come any moment.
+func _warn_leap(body: Fighter, from: Vector2, velocity: Vector2, ready: float) -> void:
+	var tint := Color(_color(body.id), 0)
+	var dots := PackedVector2Array()
+	var box := Rect2(from, Vector2.ZERO)
+	var at := from
+	for i: int in DOTS:
+		var time := STEP / velocity.length()
+		var step := velocity * time + Vector2(0, 0.5 * Fighter.GRAVITY * body.down * time * time)
+		if not _arena.ground.open(_arena.wrap_point(at), step):
+			break
+		at += step
+		velocity.y += Fighter.GRAVITY * body.down * time
+		dots.append(at)
+		box = box.expand(at)
+	for shift: Vector2 in _shifts(box.grow(10)):
+		# The first one would sit on the hand.
+		for i: int in range(1, dots.size()):
+			var half := lerpf(DOT.x, DOT.y, float(i) / DOTS)
+			_plate(dots[i] + shift, Vector2.ONE * (half + RIM), 0.05, Color(Look.INK, 0))
+			if i < ready * dots.size():
+				_plate(dots[i] + shift, Vector2.ONE * half, 0.1, tint)
 
 
 # A line down to a plate on the floor. The line fills up while they curl, and the plate until the boots are where

@@ -2827,12 +2827,23 @@ func _zombies() -> void:
 		&"P2 dashes": ["ko 1>0 by shot", "hand 0", "rise 0", "absorb 1"],
 		&"P2 has a shield": ["ko 1>0 by shot", "hand 0", "rise 0", "hit 0>1 by bite"],
 		&"P2 shoots it": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 1>0 by shot"],
-		&"P3 is out as well": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "result 1"],
+		&"P3 is out as well": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "hand 2", "rise 2"],
+		&"P3 is out before it": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "ko 1>0 by shot", "result 1"],
+		&"only the zombie is left": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "ko 2>1 by shot", "ko 0>3 by shot", "result 0"],
+		&"only zombies are left": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 2>1 by shot", "hand 1", "rise 1", "ko 3>2 by shot", "ko 0>3 by shot", "result -1"],
 		&"P3 is out first": ["ko 1>0 by shot", "result 1"],
 		&"it pounces": ["ko 1>0 by shot", "hand 0", "rise 0", "rear 0", "pounce 0"],
 		&"it's too late": ["ko 1>0 by shot", "ko -1>2 by walls", "ko -1>3 by walls", "result 1"],
 		&"it's day": ["ko 1>0 by shot", "pop 0", "fizzle 0"],
 		&"the rule is off": ["ko 1>0 by shot", "pop 0", "fizzle 0"],
+	}
+	# Who gets shot two thirds of a second after a zombie has come up, one after the other.
+	var shot := {
+		&"P2 shoots it": {"rise 0": [0]},
+		&"P3 is out as well": {"rise 0": [2]},
+		&"P3 is out before it": {"rise 0": [2, 0]},
+		&"only the zombie is left": {"rise 0": [2, 1, 3]},
+		&"only zombies are left": {"rise 0": [1], "rise 1": [2, 3]},
 	}
 	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP, Arena.Rules.World.FLOAT]:
 		for story: StringName in stories:
@@ -2853,11 +2864,10 @@ func _zombies() -> void:
 				seats[0].button(Controls.JUMP, story == &"P1 can't wait" and tick % 6 < 3)
 				seats[0].button(Controls.ATTACK, story == &"it pounces" and tick == 180)
 				seats[1].button(Controls.DODGE, story == &"P2 dashes" and seen.has("rise 0") and tick == seen["rise 0"] + 11)
-				if seen.has("rise 0") and tick == seen["rise 0"] + 40:
-					if story == &"P2 shoots it":
-						_knock_out(game, 0)
-					elif story == &"P3 is out as well":
-						_knock_out(game, 2)
+				for rise: String in shot.get(story, {}):
+					if seen.has(rise) and tick == seen[rise] + 40:
+						for id: int in shot[story][rise]:
+							_knock_out(game, id)
 				var heard := said.size()
 				_ticks(game, 1)
 				for line: String in said.slice(heard):

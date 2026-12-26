@@ -1269,14 +1269,22 @@ func _standoff(dt: float) -> void:
 				_impact(hit, body, null, 0, &"walls")
 
 
+# A side is beaten once nobody of theirs is up. A zombie counts, and so does a hand that has come up, because a bite can
+# still turn the round. It's over all the same when nobody is left to bite.
 func _check_survivors() -> void:
 	var survivor := -1
+	var rivals := false
+	var breathing := false
 	for body: Fighter in fighters:
-		# A zombie doesn't count: the last side still breathing wins.
-		if body.hp > 0 and not body.undead:
-			if survivor != -1 and body.side != survivor:
-				return
-			survivor = body.side
+		if body.hp <= 0 and (not body.grave or body.grave.out <= 0.0):
+			continue
+		rivals = rivals or (survivor >= 0 and body.side != survivor)
+		breathing = breathing or (body.hp > 0 and not body.undead)
+		survivor = body.side
+	if rivals and breathing:
+		return
+	if rivals:
+		survivor = -1
 	if mode == Mode.LAST and survivor >= 0:
 		scores[survivor] += 1
 	_end_map(survivor)
