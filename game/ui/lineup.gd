@@ -54,9 +54,14 @@ const POP := 0.16
 # How many units a second a stone slides to another place, and how long the light on the switch takes to cross it.
 const GLIDE := 6.5
 const FLIPS := 0.12
+# How big each "VS" is when there are three of them, and how long they take to change.
+const CALM := 0.78
+const CALMS := 0.2
 const EVERYONE := 15
 # The shape on an open place is flat, so nobody takes it for a fighter who is there.
 const OPEN := Color("c4a8ff")
+
+static var _sun: Letters.Glyph
 
 
 # Something that rises out of the ledge and sinks back into it.
@@ -111,6 +116,7 @@ var _landed := 0
 var _known := 0
 var _signs: Array[Riser] = []
 var _emblems: Array[Riser] = []
+var _loud := 1.0
 var _clock := 0.0
 var _was_up := false
 
@@ -168,8 +174,12 @@ func tick(dt: float, still: bool) -> void:
 		stone.position.x = x if at_once else move_toward(stone.position.x, x, dt * GLIDE)
 		stone.tick(dt, still)
 	var gaps := _gaps() if up else 0
+	if gaps:
+		var loud := CALM if gaps == 7 else 1.0
+		_loud = loud if at_once else move_toward(_loud, loud, dt / CALMS)
 	for i: int in 4:
 		_signs[i].up = (gaps & (1 << i)) != 0
+		_signs[i].node.scale = Vector3.ONE * _loud
 		if _signs[i].tick(dt, still) and not still:
 			canyon.crumble(Vector3(_signs[i].stands.x, 0, 1.0), 1.0, 3)
 	for team: int in 2:
@@ -344,7 +354,7 @@ func _emblem(team: int) -> void:
 	var away := Canyon.AWAY + BEHIND
 	var tall := EMBLEM / Stage.UNIT * away / Canyon.AWAY
 	var unit := tall / 100.0
-	var glyph := Letters.glyph(Icon.MOON) if team == 0 else _star()
+	var glyph := crest(team)
 	var tones: Array = Look.TEAM[team]
 	var bright: Color = tones[0]
 	var deep: Color = tones[1]
@@ -365,12 +375,15 @@ func _emblem(team: int) -> void:
 	_emblems.append(riser)
 
 
-# The icon's rays are too fine to carve, so the sun is one chunky star.
-static func _star() -> Letters.Glyph:
-	var ring := PackedVector2Array()
-	for i: int in 20:
-		ring.append(Vector2(50, 50) + Vector2.UP.rotated(TAU * i / 20.0) * (34.0 if i % 2 else 50.0))
-	var made := Letters.Glyph.new()
-	made.pieces.append(Letters.piece(ring))
-	made.width = 100.0
-	return made
+# What stands behind a team: the moon or the sun. The icon's rays are too fine to carve, so the sun is one chunky star.
+static func crest(team: int) -> Letters.Glyph:
+	if team == 0:
+		return Letters.glyph(Icon.MOON)
+	if not _sun:
+		var ring := PackedVector2Array()
+		for i: int in 20:
+			ring.append(Vector2(50, 50) + Vector2.UP.rotated(TAU * i / 20.0) * (34.0 if i % 2 else 50.0))
+		_sun = Letters.Glyph.new()
+		_sun.pieces.append(Letters.piece(ring))
+		_sun.width = 100.0
+	return _sun

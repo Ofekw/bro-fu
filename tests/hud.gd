@@ -2755,6 +2755,15 @@ func _on_their_own() -> void:
 	_ticks(1)
 	if Fighters.buttons(inputs, 2).has(KEY_A) or Menu.presses(KEY_T, Menu.Icon.UP).size() != 2:
 		_fail("With three people in there must be no arrows, and the keys must stay because one of them uses the keyboard")
+	# However they stand, the sign for the fourth leaves everyone's own button free.
+	for alone: bool in [false, true]:
+		_click(Vector2(Fighters.SWITCH.get_center().x, Fighters.TAB - 12.0))
+		if game.rules.solo != alone:
+			_fail("A click on the tab must flip the switch")
+		var offer: Rect2 = Fighters.buttons(inputs, 2)[KEY_F]
+		for chip: Fighters.Seats.Chip in Fighters.chips(inputs, 2):
+			if chip.key == KEY_G and chip.box.intersects(offer):
+				_fail("TAKE OVER at %s covers the button P%d leaves with at %s" % [offer, chip.id + 1, chip.box])
 	_key(KEY_G)
 	for pad: int in [7, 8]:
 		_pad(pad, JOY_BUTTON_A)

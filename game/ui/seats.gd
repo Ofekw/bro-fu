@@ -16,7 +16,7 @@ const TALL := 35.0
 const RIMS := 16.0
 const WORD := 17.0
 # On the one to leave: how big the door and the cap are.
-const DOOR := 20.0
+const DOOR := 24.0
 const KNOB := 16.0
 # How big a stone beside a cap is, how much room it takes, and the gap between two caps with stones.
 const MARK := 13.0
