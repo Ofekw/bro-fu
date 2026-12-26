@@ -54,9 +54,9 @@ const LABELS := {
 	&"bro_fu": ["THE BRO-FU", "TWO AGAINST TWO: BOTH ARMS UP, AND A BEAM JOINS YOU AND YOUR TEAMMATE", Icon.BRO],
 	&"cache_amount": ["SHOTS PER CRATE", "HOW MANY SHOTS ONE BLUE CRATE GIVES", Icon.CRATE],
 	&"cache_delay": ["CRATE REFILL", "HOW LONG AN EMPTY CRATE TAKES TO FILL UP", Icon.AGAIN],
-	&"special_delay": ["PRIZE REFILL", "HOW LONG THE GONG TAKES TO BRING THE NEXT PRIZE", Icon.GONG],
+	&"special_delay": ["PRIZE REFILL", "HOW LONG THE NEXT PRIZE TAKES TO COME", Icon.PINATA],
 	&"shield": ["PRIZE SHIELD", "ONE SHIELD PER MAP, ON THE FIRST SUIT OR ON ITS OWN", Icon.SHIELD],
-	&"first": ["FIRST PRIZE", "WHAT THE GONG OFFERS FIRST", Icon.TROPHY],
+	&"first": ["FIRST PRIZE", "WHAT THE FIRST PRIZE ON EVERY MAP IS", Icon.TROPHY],
 	&"duration": ["TWIST TIME", "HOW LONG A TWIST LASTS", Icon.CLOCK],
 	&"heads_up": ["HEADS UP", "A SECOND'S WARNING BEFORE A TWIST STARTS OR ENDS", Icon.ALERT],
 	&"pinata": ["PIÑATA", "THE PRIZE HANGS UP HIGH. THREE HITS BURST IT, THEN CATCH IT", Icon.PINATA],
@@ -80,7 +80,7 @@ const GOALS := [
 	"RUN THROUGH THE LIT GATE", "GRAB THE GOLD AND KEEP IT",
 ]
 const SUIT_HINTS := [
-	"WHICH SUITS THE GONG CAN GIVE. THE STARTING SUIT IS SET UNDER MATCH",
+	"WHICH SUITS CAN BE THE PRIZE. THE STARTING SUIT IS SET UNDER MATCH",
 	"A SAW THAT COMES BACK. CATCH IT TO SHOOT AGAIN SOONER",
 	"A WAVE THAT GROWS AS IT FLIES",
 	"A LOOPING COMET THAT BURSTS WIDE",
@@ -92,7 +92,7 @@ const SUIT_HINTS := [
 ]
 # What each twist does. One without a line here falls back on the rules' own words.
 const TWIST_HINTS := {
-	Rules.World.NORMAL: "WHICH TWISTS THE GONG CAN GIVE. ONE CHANGES THE RULES FOR EVERYONE",
+	Rules.World.NORMAL: "WHICH TWISTS CAN BE THE PRIZE. ONE CHANGES THE RULES FOR EVERYONE",
 	Rules.World.FLOAT: "JUMP HIGH, FALL SLOWLY", Rules.World.HEAVY: "EVERYONE FALLS FAST",
 	Rules.World.FLIP: "EVERYONE FALLS UP", Rules.World.RUSH: "EVERYONE RUNS FASTER",
 	Rules.World.SLOW: "SHOTS FLY AT HALF SPEED", Rules.World.SWING: "THE WHOLE CANYON TURNS",
@@ -227,12 +227,14 @@ func label(row: int) -> String:
 # The sign in front of a row.
 func icon(row: int) -> String:
 	if page == Page.FORMS:
-		return Icon.POWERS[row] if row else Icon.GONG
+		return Icon.POWERS[row] if row else Icon.prize(draft.pinata)
 	if page == Page.WORLDS:
-		return Icon.world(row) if row else Icon.GONG
+		return Icon.world(row) if row else Icon.prize(draft.pinata)
 	if page == Page.CONTROLS:
 		return ACTION_ICONS[row]
 	var key: StringName = ROWS[page][row]
+	if key == &"special_delay":
+		return Icon.prize(draft.pinata)
 	return Icon.MOON if key == &"light" and draft.light == Rules.Light.NIGHT else LABELS[key][2]
 
 

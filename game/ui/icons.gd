@@ -166,3 +166,8 @@ const CUTS := {
 # A new effect turns up in the rules before it has its own sign.
 static func world(effect: int) -> String:
 	return WORLDS[effect] if effect < WORLDS.size() else TURN
+
+
+# What the prize comes in: a piñata, or a gong while that rule is off.
+static func prize(hung: bool) -> String:
+	return PINATA if hung else GONG

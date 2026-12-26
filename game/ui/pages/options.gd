@@ -13,7 +13,7 @@ const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
 
 # One per page, in the order of the tabs.
-const SIGNS := [Icon.CROWN, Icon.FIST, Icon.GONG, Icon.MASK, Icon.BALLOON, Icon.LAND, Icon.SOUND, Icon.KEYS]
+const SIGNS := [Icon.CROWN, Icon.FIST, Icon.CRATE, Icon.MASK, Icon.BALLOON, Icon.LAND, Icon.SOUND, Icon.KEYS]
 const BUTTONS := {
 	KEY_ENTER: Settings.SAVE, KEY_R: Settings.RESET, KEY_ESCAPE: Settings.CANCEL,
 	KEY_M: Menu.SOUND, KEY_F11: Menu.FULL,

@@ -62,8 +62,8 @@ static func draw(on: Hud, row: Row) -> void:
 	var chosen: int = on.modifier if worlds else int(on.mode)
 	var table := buttons(on.page)
 	var over := Menu.find(table, on.controls.pointer)
-	# Modifiers come out of the gong, so its sign goes in front of them.
-	Menu.title(on, "TWISTS THAT CAN APPEAR" if worlds else "PICK A GAME", Icon.GONG if worlds else "")
+	# A twist is a prize, so the sign of what those come in goes in front.
+	Menu.title(on, "TWISTS THAT CAN APPEAR" if worlds else "PICK A GAME", Icon.prize(on.options.pinata) if worlds else "")
 	for i: int in row.blocks.size():
 		_name(on, i, i == chosen, row.blocks[i].risen)
 		if worlds:
