@@ -39,16 +39,16 @@ function earth(random, size) {
   return out;
 }
 
-/** Up comes a hand, and opens one finger at a time. Then they drum on the ground, because it's been a long wait: Grave.WAIT. */
+/** Up comes a hand, and opens one finger at a time. Then they drum on the ground, faster and faster, until whoever is down
+ * there can't wait any longer: Grave.WAIT. */
 function hand(random, i) {
-  const out = add(blank(1), earth(random, 0.8), 0, 0.8), key = 2 ** (i / 6);
-  FINGERS.forEach((hz, k) => add(out, bone(random, hz * key, 0.05), 0.09 + 0.062 * k, 0.8 + 0.1 * k));
-  for (const [at, loud] of [[0.5, 0.8], [0.77, 1]]) {
-    for (let k = 0; k < 4; k++) {
-      const tap = at + 0.043 * k, hard = loud * (0.6 + 0.16 * k);
-      add(out, bone(random, FINGERS[3 - k] * key * 0.75, 0.022), tap, hard);
-      add(out, clunk(random, 420 + 60 * k, { tau: 0.007, bright: 0.9 }), tap, 1.1 * hard);
-    }
+  const from = 0.33, key = 2 ** (i / 6), out = add(blank(1), earth(random, 0.8), 0, 0.8);
+  FINGERS.forEach((hz, k) => add(out, bone(random, hz * key, 0.05), 0.065 + 0.05 * k, 0.8 + 0.1 * k));
+  for (let at = from, n = 0; at < 0.985; n++) {
+    const way = (at - from) / (1 - from), hard = mix(0.8, 1.1, way);
+    add(out, bone(random, FINGERS[n % 2 ? 4 : 2] * 0.85 * key * 2 ** (0.4 * way), 0.036), at, hard);
+    add(out, clunk(random, mix(420, 620, way) + 60 * (n % 2), { tau: 0.007, bright: 0.9 }), at, 0.77 * hard);
+    at += 1 / mix(15, 26, way);
   }
   return out;
 }

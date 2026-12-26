@@ -116,7 +116,7 @@ const MIX := {
 	&"swat": [&"rally", -1.0, 0.04],
 	# Whoever dies at night can come back for a bite. What's left of their hands is a xylophone, and all they have to say
 	# is "bro". The lid is for someone who has to stay down there.
-	&"hand": [&"grave", -4.0, 0.0],
+	&"hand": [&"grave", -3.0, 0.0],
 	&"rise": [&"grave", -4.0, 0.02],
 	&"rear": [&"grave", -6.0, 0.02],
 	&"pounce": [&"grave", -6.0, 0.02],
