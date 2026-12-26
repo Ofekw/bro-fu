@@ -146,6 +146,48 @@ func rub(ledge: Rect2, by: float) -> void:
 				_lose(index)
 
 
+## Where it comes down, for each of its columns from the left: how high the floor is there, and how far the
+## rock over it falls in all. Both are INF where it doesn't land. Down is 1, or -1 if it falls up. Ledges are
+## the ones in its way.
+func landing(ground: Ground, ledges: Array[Rect2], down: float) -> PackedVector2Array:
+	var spots := PackedVector2Array()
+	spots.resize(_area.size.x)
+	spots.fill(Vector2.INF)
+	var all := ground.cells.size()
+	var lap := Vector2(ground.columns, ground.rows) * CELL
+	var way := int(down) * ground.columns
+	var sunk := roundi(fallen / CELL)
+	for index: int in soles if down > 0 else crowns:
+		var at := posmod(index + way, all)
+		var rows := sunk * int(down)
+		while not rock.cells[at]:
+			var there := posmod(at + sunk * ground.columns, all)
+			# What's loose as well will be gone by then.
+			if ground.cells[there] and not ground.loose[there]:
+				break
+			at = posmod(at + way, all)
+			rows += 1
+		var fall := float(rows * CELL)
+		# Its own rock comes along, so nothing lands on that.
+		var lands := rock.cells[at] == Ground.AIR
+		var column := posmod(index % ground.columns - _area.position.x, ground.columns)
+		var row := posmod(index / ground.columns - _area.position.y, ground.rows)
+		var face := _level + (_area.position.y + row + int(down > 0)) * CELL
+		var middle := rock.origin.x + (_area.position.x + column + 0.5) * CELL
+		for ledge: Rect2 in ledges:
+			if fposmod(middle - ledge.position.x, lap.x) > ledge.size.x:
+				continue
+			var top := ledge.position.y if down > 0 else ledge.end.y
+			var gap := fallen * down - CELL * 0.5
+			gap += fposmod((top - face) * down - gap, lap.y)
+			if gap < fall:
+				fall = gap
+				lands = true
+		if lands:
+			spots[column] = Vector2(face + fall * down, fall)
+	return spots
+
+
 ## Take stock of what's left of it.
 func look() -> void:
 	var left := PackedInt32Array()

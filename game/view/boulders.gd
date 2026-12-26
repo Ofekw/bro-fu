@@ -23,9 +23,20 @@ const FLASH := 5.0
 # In an island they're dark and only this wide, as a share, with a lit edge a little to the side the light
 # doesn't come from, in pixels. They open up white-hot, cool to the colour of that edge and then go dark, all
 # in this many seconds.
-const THIN := 0.6
+const THIN := 0.4
 const EDGE := Vector2(-1.6, 1.6)
 const COOL := 0.35
+# Where a piece is going to land there's a strip along the floor, this far to either side of it, with a bright
+# edge and a dark rim that add this much. It fills up from the middle, and it's full when the rock gets to where
+# their heads would be. It keeps to where someone fits, and breaks where the floor jumps by more than STEP.
+const STRIP := 5.0
+const BRIM := 2.5
+const SHADE := 5.0
+const HEADROOM := 32.0
+const STEP := 16.0
+# How often its edge swells, and by how much.
+const BEAT := 5.0
+const SWELL := 0.35
 
 var _models: Dictionary[Boulder, Model] = {}
 var _faults: Dictionary[Ground.Island, Fault] = {}
@@ -40,6 +51,11 @@ class Model:
 	# How many cells it was made from, and which way was down.
 	var cells := 0
 	var down := 0.0
+	# The strip on the floor, where the piece lands, and how often the ground had been dug when that was found out.
+	var strip := ArrayMesh.new()
+	var strips: Array[MeshInstance3D] = []
+	var spots := PackedVector2Array()
+	var edits := -1
 
 
 # The cracks in one island, with copies like that.
@@ -79,8 +95,22 @@ class Strips:
 	func score(line: Cracks.Line, rock: Ground, halves: PackedFloat32Array, heat: float) -> void:
 		var lit := Look.LILAC if Look.hour.neon else Look.CREAM
 		var color := Look.INK.lerp(lit, heat * 2) if heat < 0.5 else lit.lerp(Look.HOT, heat * 2 - 1)
-		lay(line, rock, halves, THIN, lit, -1, EDGE)
 		lay(line, rock, halves, THIN, color, 0)
+
+	# A band along a line that runs to the right, pointed at both ends.
+	func band(line: PackedVector2Array, half: float, past: float, color: Color, layer: int) -> void:
+		for i: int in line.size():
+			var end := i == 0 or i == line.size() - 1
+			for side: float in [-half, half]:
+				var at := line[i] + Vector2(0, side * (0.4 if end else 1.0))
+				if end:
+					at.x += past if i else -past
+				_points.append(Vector3(at.x, -at.y, 0) / Terrain.UNIT + Vector3(0, 0, FRONT + layer * LAYER))
+				_ways.append(Vector3.BACK)
+				_colors.append(Color(color, 0))
+			if i:
+				var last := _points.size()
+				_order.append_array([last - 4, last - 2, last - 1, last - 4, last - 1, last - 3])
 
 	func finish(mesh: ArrayMesh) -> void:
 		mesh.clear_surfaces()
@@ -98,6 +128,7 @@ class Strips:
 func clear() -> void:
 	for model: Model in _models.values():
 		_remove(model.copies)
+		_remove(model.strips)
 	for fault: Fault in _faults.values():
 		_remove(fault.copies)
 	_models.clear()
@@ -118,6 +149,7 @@ func tick(arena: Arena, rock: Terrain, seen: Rect2, still: bool) -> void:
 	for piece: Boulder in _models.keys():
 		if piece not in arena.boulders:
 			_remove(_models[piece].copies)
+			_remove(_models[piece].strips)
 			_models.erase(piece)
 	for island: Ground.Island in _faults.keys():
 		if arena.turn or not island.cracked or island not in arena.ground.islands:
@@ -127,6 +159,7 @@ func tick(arena: Arena, rock: Terrain, seen: Rect2, still: bool) -> void:
 		if piece not in _models:
 			_models[piece] = Model.new()
 		var model := _models[piece]
+		_warn(model, piece, arena, seen, still)
 		if model.cells != piece.cells.size() or model.down != arena.down:
 			model.cells = piece.cells.size()
 			model.down = arena.down
@@ -149,6 +182,81 @@ func tick(arena: Arena, rock: Terrain, seen: Rect2, still: bool) -> void:
 			if fault.heat > 0 or fault.cells != island.cells.size():
 				_score(fault, cracks, island, arena.ground)
 			_repeat(fault.copies, _instance.bind(fault.mesh, Look.paint()), cracks.box, Vector2.ZERO, arena, seen)
+
+
+# Show where a piece is going to land, in the colour of whoever shot it loose.
+func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool) -> void:
+	if model.cells != piece.cells.size() or model.down != arena.down or model.edits != arena.ground.edits or arena.lift:
+		model.edits = arena.ground.edits
+		model.spots = arena.landing(piece)
+	var age := piece.warning - maxf(0.0, piece.wait) + _time(maxf(0.0, piece.fallen * arena.down), arena)
+	var beat := 1.0 if still else 1.0 + SWELL * sin(age * TAU * BEAT)
+	var strips := Strips.new()
+	var area := Rect2()
+	var left := piece.box().position.x
+	var line := PackedVector2Array()
+	var soonest := INF
+	for i: int in model.spots.size() + 1:
+		var spot := model.spots[i] if i < model.spots.size() else Vector2.INF
+		var counts := spot.y >= HEADROOM and spot.y < INF and spot.y - piece.fallen * arena.down > 4
+		var at := Vector2(left + (i + 0.5) * Ground.CELL, spot.x)
+		if line and (not counts or absf(at.y - line[-1].y) > STEP):
+			var head := _time(maxf(0.0, soonest - HEADROOM), arena)
+			var box := _lay(strips, line, piece.digger, age / (piece.warning + head), beat)
+			area = area.merge(box) if area else box
+			line.clear()
+			soonest = INF
+		if counts:
+			line.append(at)
+			soonest = minf(soonest, spot.y)
+	strips.finish(model.strip)
+	if area:
+		_repeat(model.strips, _instance.bind(model.strip, Look.paint()), area, Vector2.ZERO, arena, seen)
+	else:
+		for copy: MeshInstance3D in model.strips:
+			copy.visible = false
+
+
+# How long rock takes to fall this far.
+func _time(way: float, arena: Arena) -> float:
+	var pull := 2100 * arena.gravity
+	var top := Boulder.TOP_SPEED
+	var gather := top * top / pull * 0.5
+	return sqrt(2.0 * way / pull) if way < gather else top / pull + (way - gather) / top
+
+
+# One stretch of that strip, over the middles of some columns. Ripe is how much of the time is over until the
+# rock comes down on someone's head there. Returns the box round it.
+func _lay(strips: Strips, middles: PackedVector2Array, digger: int, ripe: float, beat: float) -> Rect2:
+	var line := PackedVector2Array()
+	for i: int in middles.size():
+		var near := middles.slice(maxi(0, i - 1), i + 2)
+		var high := 0.0
+		for spot: Vector2 in near:
+			high += spot.y / near.size()
+		line.append(Vector2(middles[i].x, high))
+	line.insert(0, line[0] - Vector2(Ground.CELL * 0.5, 0))
+	line.append(line[-1] + Vector2(Ground.CELL * 0.5, 0))
+	var tint: Color = Look.CREW[digger][0] if digger >= 0 else Look.PAPER
+	strips.band(line, STRIP + SHADE, SHADE, Look.INK, 0)
+	strips.band(line, STRIP + BRIM * beat, BRIM * beat, tint, 1)
+	strips.band(line, STRIP, 0.0, Look.INK, 2)
+	var middle := (line[0].x + line[-1].x) * 0.5
+	var reach := (line[-1].x - middle) * minf(1.0, ripe)
+	var full := PackedVector2Array()
+	for i: int in line.size() - 1:
+		var from := maxf(line[i].x, middle - reach)
+		var to := minf(line[i + 1].x, middle + reach)
+		if from < to:
+			for x: float in [from, to]:
+				if not full or x > full[-1].x:
+					full.append(line[i].lerp(line[i + 1], inverse_lerp(line[i].x, line[i + 1].x, x)))
+	if full:
+		strips.band(full, STRIP, 0.0, tint, 3)
+	var box := Rect2(line[0], Vector2.ZERO)
+	for point: Vector2 in line:
+		box = box.expand(point)
+	return box.grow(STRIP + SHADE)
 
 
 # The cracks in a piece that has come loose. If there were any before, those light up.

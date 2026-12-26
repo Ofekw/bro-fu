@@ -926,6 +926,16 @@ func _drop(piece: Boulder, dt: float) -> bool:
 	return not piece.cells.is_empty()
 
 
+## Where a loose piece is about to land, the way it says itself. Ledges and the lift stop it, but glass doesn't.
+func landing(piece: Boulder) -> PackedVector2Array:
+	var ledges: Array[Rect2] = []
+	for panel: Platform in platforms:
+		var slab := Rect2(panel.left(), panel.pos.y, panel.width, panel.depth)
+		if panel.solid and panel.kind != Kind.GLASS and panel not in piece.inside and (piece.falling or not piece.rock.hits(slab)):
+			ledges.append(slab)
+	return piece.landing(ground, ledges, down)
+
+
 func _shatter(pane: Platform) -> void:
 	pane.solid = false
 	pane.timer = 2.8

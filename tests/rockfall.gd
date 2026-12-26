@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_check_drop()
 	_check_ledges()
 	_check_moving_ledge()
+	_check_landing()
 	_check_hits()
 	_check_dodging()
 	_check_undermining()
@@ -409,6 +410,55 @@ func _check_moving_ledge() -> void:
 	print("Cut out by a moving ledge: %d cells" % cut)
 	if cut < 500:
 		_fail("Too few cells hit a ledge to prove anything")
+
+
+# Players are shown where rock is about to land, so every column of it has to meet something right there, and
+# nowhere else.
+func _check_landing() -> void:
+	var rules := Rules.new()
+	var dice := RandomNumberGenerator.new()
+	var landed := 0
+	var ledges := 0
+	var misses := 0
+	for key: int in 24:
+		dice.seed = key
+		rules.wide = key % 2 == 0
+		var arena := Arena.new(key, 4, rules)
+		if key % 3 == 2:
+			arena.set_world(FLIP)
+			arena.world_left = INF
+		for shot: int in 30:
+			arena.dig(Vector2(dice.randf() * arena.width, dice.randf_range(Arena.TOP, arena.bottom)), dice.randf_range(26, 48))
+			var ticks := 0
+			while ticks == 0 or arena.boulders:
+				ticks += 1
+				var before: Array[Array] = []
+				for piece: Boulder in arena.boulders:
+					if piece.cells.size() >= Boulder.LEAST:
+						before.append([piece, arena.landing(piece), piece.box().position.x])
+				arena.advance(STEP)
+				# Those that are still shaking hold up what falls on them, but they're about to go.
+				if arena.ground.loose.count(1):
+					continue
+				for case: Array in before:
+					var piece: Boulder = case[0]
+					var spots: PackedVector2Array = case[1]
+					var first := roundi((case[2] - arena.ground.origin.x) / Ground.CELL)
+					var hit := PackedByteArray()
+					hit.resize(spots.size())
+					for index: int in piece.lost:
+						hit[posmod(index % arena.ground.columns - first, arena.ground.columns)] = 1
+					for i: int in spots.size():
+						# It goes on for half a cell before it's ground off, and the lift may come to meet it.
+						var over := piece.fallen * arena.down - spots[i].y - Ground.CELL * 0.5
+						landed += hit[i]
+						if hit[i] and (over < -3 or over > absf(piece.step) + 3) or not hit[i] and over > 3:
+							misses += 1
+						if hit[i] and not arena.ground.hits(Rect2(piece.rock.origin.x + (first + i) * Ground.CELL, spots[i].x - 4, Ground.CELL, 8)):
+							ledges += 1
+	print("Landed: %d columns of rock, %d of them on ledges, %d not where they were said to" % [landed, ledges, misses])
+	if misses or landed < 1000 or ledges < 20:
+		_fail("Rock has to land where players are told it will")
 
 
 # One fighter shoots the rock loose, and the other is somewhere near.
