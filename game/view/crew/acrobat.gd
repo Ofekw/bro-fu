@@ -558,15 +558,21 @@ func kneel() -> void:
 
 
 func hold() -> void:
-	# All fours on it, like a monkey on a beach ball.
-	hips(-0.18, 0.31, 0.35)
-	torso(0.20, -0.1)
+	# Thrown on his backside with all four paws on it, like a monkey with a coconut, and up again behind it.
+	hips(-0.26 + 0.06 * maxf(0.0, aim.y), 0.17, -0.30)
+	torso(0.30, -0.1)
+	head(-0.25, 0.50)
+	near_foot(0.34, 0.05, 0.16, -0.9)
+	far_foot(0.46, 0.16, -0.12, -0.9)
+	var driven := dials.duplicate()
+	hips(-0.38, 0.34, 0.70)
+	torso(0.0, -0.1)
 	head(-0.05, 0.50)
-	near_foot(0.20 if footed else 0.26, 0.0 if footed else 0.10, 0.13, 0.0 if footed else -0.6)
-	far_foot(0.34, 0.0 if footed else 0.04, -0.10, 0.0 if footed else -0.6)
-	brace()
-	clasp(Vector3(-0.27, -0.08, 0.10), Vector3(-0.27, 0.10, -0.04), Vector3(-0.5, -1, 0.3), Vector3(-0.5, 1, -0.3))
-	_crest_to = 0.3
+	near_foot(-0.95, 0, 0.10, 1.0)
+	far_foot(-0.25, 0, -0.10, 0.5)
+	brace(driven)
+	clasp(Vector3(-0.27, 0.18, 0.10), Vector3(-0.27, -0.17, -0.04))
+	_crest_to = lerpf(-0.3, 0.3, shove())
 	_fins_to = 1.0
 
 

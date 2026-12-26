@@ -464,14 +464,20 @@ func kneel() -> void:
 
 
 func hold() -> void:
-	# Caught on one leg, as if he'd rehearsed it.
-	hips(-0.16, 0.42, 0.70, 0.15)
-	torso(0.10, -0.25)
-	head(0.05, 0.60)
-	near_foot(-0.80, 0.62, 0.05, 1.45)
-	far_foot(-0.04, 0, -0.05, 0)
-	brace()
-	clasp(Vector3(-0.27, -0.08, 0.06), Vector3(-0.27, 0.10, -0.04), Vector3(-0.3, -1, 0.3), Vector3(-0.5, 1, -0.3))
+	# Swept off one leg, which goes up under the shot, and then swings all the way back like a dancer's to throw it.
+	hips(-0.16, 0.35, -0.30)
+	torso(0.05, -0.25)
+	head(-0.30, 0.60)
+	near_foot(0.62, 0.08, 0.10, -0.4)
+	far_foot(-0.06, 0, -0.05, 0)
+	var driven := dials.duplicate()
+	hips(-0.36, 0.48, 0.75)
+	torso(-0.10, -0.25)
+	head(-0.05, 0.60)
+	near_foot(-1.0, 0.80, 0.05, 1.8)
+	far_foot(-0.20, 0, -0.05, 0)
+	brace(driven)
+	clasp(Vector3(-0.27, 0.18, 0.10), Vector3(-0.27, -0.17, -0.04))
 
 
 func slide() -> void:

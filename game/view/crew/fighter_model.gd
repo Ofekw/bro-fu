@@ -50,6 +50,9 @@ const WARM := 0.45
 const FOLLOW := 0.20
 const BRAKE := 0.08
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
+# How long both hands stay out after a shot they have sent back, and how hard one blows until then.
+const SENT := 0.09
+const BLAST := 16.0
 # A loose head is hit as a ball this big, in this model's own units at the size the stage draws it.
 const BALL := Head.RADIUS / UNIT / 1.35
 # How many links of a scarf come away with a head.
@@ -165,8 +168,11 @@ var _barefoot := 0.5
 var _balled := 0.0
 var _open := 0.0
 var _soled := 0.0
-# The gun hand opens as well for a shot that is caught.
+# The gun hand opens as well for a shot that is caught. How long ago the last one left, and how far the device has got
+# out of its way.
 var _both := 0.0
+var _sent := 1.0
+var _held := 0.0
 # How much of its extra size a fist that hits has.
 var _swung := 0.0
 # Both legs as they were before the boots swallowed them, and both hands before the open ones did.
@@ -424,6 +430,8 @@ func pose(body: Fighter, dt: float) -> void:
 		_ducked = 0.0
 		_over = 0.0
 		_round = 0.0
+		_sent = 1.0
+		_held = 0.0
 		unarmed = body.unarmed
 		_down = body.down
 		_tip = 0.0 if body.down > 0 else PI
@@ -454,8 +462,8 @@ func pose(body: Fighter, dt: float) -> void:
 	figure.armed = 0.0 if unarmed else 1.0
 	_lift = -body.settle / UNIT
 	figure.footed = body.ground != null
-	figure.let_go = body.catching
 	var act := _read(body, dt)
+	figure.let_go = body.catching if body.catching > 0.0 else -_sent
 	if act == Act.LUNGE and beam <= 0.0:
 		aim = body.swing
 	elif act == Act.DASH:
@@ -545,12 +553,16 @@ func _read(body: Fighter, dt: float) -> Act:
 		return Act.BOOTS
 	if body.knee > 0.0:
 		return Act.KNEEL
+	_sent = 0.0 if body.catching > 0.0 else _sent + dt
 	if body.catching > 0.0:
 		return Act.CATCH
 	if _hurt_time < 0.2 or body.reel > 0.0:
 		return Act.HURT
 	if body.dash > 0 and _heading(body):
 		return Act.DASH
+	if _act == Act.CATCH and _sent < SENT and _shot_time > 0.0:
+		# After it with both arms, unless there's something else to do.
+		return Act.CATCH
 	if body.gripping:
 		return Act.CLING
 	if not grounded:
@@ -618,6 +630,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		# Kneeling is what tells everybody that a dive has missed, so there they go sooner.
 		_soled = clampf(_soled + dt * (8.0 if act == Act.TUCK else -16.0 if act == Act.KNEEL else -8.0), 0.0, 1.0)
 	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
+	figure.tug = move_toward(figure.tug, 1.0, dt * 4.0)
 	_play(act)
 	if fresh:
 		_carry_time = EASE[act] if punching else maxf(minf(EASE[act], BRAKE) if dashed else EASE[act], _follow)
@@ -820,6 +833,8 @@ func _stand() -> Transform3D:
 
 func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 	var breeze := Vector3(-_side * figure.breeze.x * (1.0 - absf(gust.x)) + gust.x * 15.0, figure.breeze.y * (1.0 - absf(gust.y)) + gust.y * 15.0, 0)
+	if _act == Act.CATCH and figure.let_go > 0.0:
+		breeze += Vector3(-aim.x, aim.y, 0) * BLAST
 	var flare := figure.dials[Physique.FLARE]
 	for trail: Physique.Trail in figure.trails:
 		var bone := stage * figure.bones[trail.root]
@@ -946,6 +961,9 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	var chest := seen * bones[Physique.CHEST].origin
 	# Upside down counts as upright, or it would go right round with every flip.
 	var lean := asin(clampf((seen.basis * bones[Physique.CHEST].basis.y).normalized().x, -1.0, 1.0))
+	# Nobody straining behind a shot needs it next to the face.
+	_held = move_toward(_held, 1.0 if _act == Act.CATCH else 0.0, dt / 0.06)
+	lean = lerpf(lean, minf(lean, 0.0), _held)
 	var seat := figure.saddle - Vector3(0.03 * figure.jolt, 0, 0)
 	var far := Vector2(seat.x, seat.y).length()
 	var rise := chest.y + far * sin(clampf(atan2(seat.y, -seat.x) + lean, SWING.x, SWING.y))
@@ -1062,6 +1080,7 @@ func _lose(head: Head) -> void:
 	_hailed = 0.0
 	_follow = 0.0
 	_both = 0.0
+	_sent = 1.0
 	_hot = Vector2(-1, 0)
 	aim = Vector2(head.facing, 0)
 	_reset(head.facing * head.down)

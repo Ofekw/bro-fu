@@ -25,7 +25,8 @@ extends SceneTree
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
 # --windup from 0 to 1: how far a punch is drawn back, over any act. --throw=N throws the empty gun N
 #          ticks before the picture, the way --fire=N fires a shot.
-# --air=1 catches a shot off the ground, for the act "catch"
+# --air=1 catches a shot off the ground, for the act "catch". --left=SECONDS is how much longer it is held, or how long
+#          ago it left below 0. In a chain it leaves at the end of the act, and "sent" is what comes after.
 # --hail=1 puts an arm up for a Bro-Fu, over any act, and --hum from 0 to 1 is how near it is to going
 #          off, with the other one where --aim points. With the act "lunge" the beam is out.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
@@ -42,7 +43,7 @@ const PACES := {
 	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
 	"lunge": Vector2(19.4, 0), "tuck": Vector2.ZERO, "boots": Vector2(0, 32.8), "perch": Vector2.ZERO,
-	"kneel": Vector2.ZERO, "catch": Vector2.ZERO,
+	"kneel": Vector2.ZERO, "catch": Vector2.ZERO, "sent": Vector2.ZERO,
 }
 # What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
 # after a kick, and the last second before it's gone.
@@ -200,8 +201,9 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.hum = float(_text("hum", "0"))
 	model.beam = 1.0 if act == "lunge" and model.hum > 0.0 else 0.0
 	model.arm = float(_text("hail", "0"))
-	var caught := act == "catch"
+	var caught := act in ["catch", "sent"]
 	model.figure.footed = "air" not in _args
+	model.figure.let_go = float(_text("left", "1"))
 	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"] or caught and model.figure.footed
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
@@ -217,9 +219,9 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 			model.fire()
 		if "throw" in _args and i == ticks - int(_text("throw", "1")):
 			model.throw()
-		model.perform(Model.Act[act.to_upper()], STEP, pace * STEP)
+		model.perform(Model.Act.CATCH if caught else Model.Act[act.to_upper()], STEP, pace * STEP)
 	# Like in the game, a caught shot is in front of the body and behind the hands.
-	_ball.visible = caught
+	_ball.visible = caught and model.figure.let_go > 0.0
 	if caught:
 		model.paint(&"fore", 1.0)
 		var near := 1.0 - 0.4 / _camera.position.z
@@ -299,6 +301,10 @@ func _chain() -> Image:
 		var model := _enter(int(who[actor]), int(_text("power", "0")))
 		_play(model, _text("from", "idle"), 40)
 		for tick: int in ticks.size():
+			if ticks[tick] == "catch":
+				_args["left"] = str((ticks.count("catch") + ticks.find("catch") - tick) * STEP)
+			elif ticks[tick] == "sent":
+				_args["left"] = str((ticks.find("sent") - tick) * STEP - 0.0001)
 			_play(model, ticks[tick], 1)
 			if tick % every == 0:
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * (tick / every), cell.y * actor))

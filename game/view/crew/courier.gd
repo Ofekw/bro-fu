@@ -445,15 +445,21 @@ func kneel() -> void:
 
 
 func hold() -> void:
-	# Both feet braced behind the parcel of his life.
+	# Knocked down onto one knee behind the parcel of his life, and up off it again to return it to sender.
 	_slung = Vector3(-0.20, 0.06, 0.12)
-	hips(-0.16, 0.33, 0.55)
-	torso(0.15, -0.20)
-	head(0.10, 0.35)
-	near_foot(-0.78, 0, 0.07, 1.0)
-	far_foot(0.02, 0, -0.07, 0)
-	brace()
-	clasp(Vector3(-0.27, -0.08, 0.06), Vector3(-0.27, 0.10, -0.04), Vector3(-0.3, -1, 0.3), Vector3(-0.5, 1, -0.3))
+	hips(-0.17, 0.30, -0.30)
+	torso(0.05, -0.20)
+	head(-0.30, 0.50)
+	near_foot(0.46, 0, 0.10, -0.4)
+	far_foot(-0.30, 0, -0.07, 0.7)
+	var driven := dials.duplicate()
+	hips(-0.36, 0.38, 0.75)
+	torso(-0.10, -0.20)
+	head(0.0, 0.40)
+	near_foot(0.02, 0, 0.10, 0)
+	far_foot(-0.98, 0, -0.07, 1.0)
+	brace(driven)
+	clasp(Vector3(-0.27, 0.18, 0.10), Vector3(-0.27, -0.17, -0.04))
 
 
 func slide() -> void:

@@ -262,11 +262,12 @@ var _grip_at := Vector3.ZERO
 var _hail_way := Vector2.UP
 var _hail_far := HAIL
 var _lowered := 0.0
-# A caught shot: whether it's held standing on the floor, and how much longer. Then, for the free hand and for the gun
-# hand, which way the thumb goes, where 1 is down while it points ahead, and which way the open hand points if that
-# isn't straight on from the forearm.
+# A caught shot: whether it's held standing on the floor, and how much longer, or how long ago it left below 0. How many
+# times as long as usual both arms are for it. Then, for the free hand and for the gun hand, which way the thumb goes,
+# where 1 is down while it points ahead, and which way the open hand points if that isn't straight on from the forearm.
 var footed := true
 var let_go := 1.0
+var tug := 1.0
 var thumbs := Vector2.ONE
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 # Set for a moment after a new body arrives, so its cloth starts at rest.
@@ -493,15 +494,22 @@ func _aloft(side: float, far: float, hand: float) -> Vector2:
 	return Vector2(dials[HIP_X], dials[HIP_Y])
 
 
-# Turns a pose made for a shot that comes in level to where it really comes from, about the middle of the hitbox. On
-# the floor the feet stay where they are and the body leans back instead. The shot squashes the body, shakes it and is
-# pushed off at the end. Set everything but the hands first. Leaning back this much of the way for one from above
-# keeps the hands off the face.
-func brace(back := 0.55) -> void:
+# Goes from the pose "driven", which is what the shot does to a body, to the one that's set now, which is what the body
+# does to the shot. Both are made for one that comes in level, and this turns them to where it really comes from, about
+# the middle of the hitbox. On the floor the feet stay where they are and the body leans back instead. The longer a
+# shot takes to stop, the harder it shakes. Set everything but the hands first. Leaning back this much of the way for
+# one from above keeps the hands off the face.
+func brace(driven: PackedFloat32Array, back := 0.55) -> void:
+	var push := shove()
+	for i: int in DIALS:
+		dials[i] = lerpf(driven[i], dials[i], push)
 	var angle := aim.angle()
-	var press := exp(-since * 22.0)
+	var press := exp(-since * 30.0)
+	var after := smoothstep(0.0, 0.05, -let_go)
+	var strain := (1.0 - push) * lerpf(0.016, 0.034, smoothstep(0.15, 0.35, since + let_go))
 	dials[STRETCH] = -0.12 * press
-	dials[HIP_X] += 0.07 * press + 0.06 * smoothstep(0.05, 0.0, let_go) + 0.012 * sin(clock * 80.0) * (1.0 - press)
+	dials[HIP_X] += 0.07 * press + 0.08 * after + strain * sin(clock * 80.0)
+	dials[LEAN] += 0.12 * after + 2.0 * strain * sin(clock * 97.0)
 	if footed:
 		var share := back if angle > 0.0 else 0.30
 		dials[SPIN] = 0.0
@@ -518,23 +526,36 @@ func brace(back := 0.55) -> void:
 		dials[dial + 1] += sag.y
 
 
-# Puts both hands on that shot, the heels of them behind it and the fingers spread this far apart, around the top of it
-# and around the bottom. The wrists are given from its middle, as if it came in level, and so are the sides the elbows
-# go to.
-func clasp(free: Vector3, other: Vector3, free_pole: Vector3, other_pole: Vector3, spread := 0.85) -> void:
-	thumbs = Vector2(-1, 1) if free.y < other.y else Vector2(1, -1)
+# How far into sending it back a body is with a shot in its hands, from 0 to 1. It goes to meet the shot, is driven
+# back within three ticks however hard it leans in, and throws itself behind the shot for the last three.
+func shove() -> float:
+	return maxf(smoothstep(0.05, 0.0, since), smoothstep(0.05, 0.0, let_go))
+
+
+# Puts both hands on that shot, the heels of them behind it and the fingers spread this far apart: the free one, which
+# is the near one, over the top with its elbow out, and the other one underneath. For a shot from above they swap, or
+# the near arm would hide the face. The wrists are given from its middle, as if it came in level. The arms get this many
+# times as long as usual, and longer still after a shot that has just left.
+func clasp(free: Vector3, other: Vector3, spread := 0.60, far := 1.15) -> void:
+	var push := shove()
+	var after := smoothstep(0.0, 0.05, -let_go)
+	var over := 1.0 if aim.angle() < 0.5 else -1.0
+	tug = lerpf(far, 1.32, after)
+	thumbs = Vector2(over, -over)
 	var turn := Basis(Vector3.BACK, aim.angle())
 	var tall := 1.0 + dials[STRETCH]
-	var ball := Vector3(aim.x, aim.y, 0) * CAUGHT - Vector3(0, SUNK, 0)
+	var ball := Vector3(aim.x, aim.y, 0) * (CAUGHT + 0.12 * after) - Vector3(0, SUNK, 0)
+	# It swells until it's off.
+	var size := Vector3(1, over, 1) * lerpf(0.88, 1.0, push)
 	var spots: Array[Vector3] = []
 	for i: int in 2:
-		var wrist := free if i == 0 else other
+		var wrist := (free if i == 0 else other) * size
 		spots.append(inside(ball + turn * wrist) * Vector3(sqrt(tall), 1.0 / tall, sqrt(tall)) + Vector3(0, 0.5 / tall, 0))
 		var way := Vector2.from_angle(spread * thumbs[i])
 		palms[i] = inside(turn * Vector3(way.x, way.y, 0))
-	grab(-1, spots[0], inside(turn * free_pole))
+	grab(-1, spots[0], inside(turn * Vector3(-0.25, lerpf(over, -1.0, push), 0.5)))
 	var from := Vector3(dials[HIP_X], dials[HIP_Y], 0) + _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, trigger))
-	gun(spots[1] - from, inside(turn * other_pole))
+	gun(spots[1] - from, inside(turn * Vector3(-0.3, -over, -0.3)))
 
 
 # Holds the fist up above everybody's heads for a Bro-Fu, whatever the legs are doing, and pumps it
@@ -653,7 +674,7 @@ func solve(planted: bool) -> void:
 	if hailed > 0.0 and puncher == HAND:
 		_salute(ARM, from, held, pole)
 	else:
-		_limb(ARM, from, held, pole, arm, fore)
+		_limb(ARM, from, held, pole, arm * tug, fore * tug)
 	from = at + high * (shoulder * Vector3(1, 1, -trigger))
 	reached = Vector3(d[OFF_X], d[OFF_Y], d[OFF_Z])
 	if d[HOLD] > 0.0:
@@ -663,7 +684,10 @@ func solve(planted: bool) -> void:
 	if hailed > 0.0 and puncher == OFF_HAND:
 		_salute(OFF_ARM, from, from + reached, pole)
 	else:
-		_limb(OFF_ARM, from, from + reached, pole, arm, fore)
+		_limb(OFF_ARM, from, from + reached, pole, arm * tug, fore * tug)
+	if tug != 1.0:
+		for bone: int in [ARM, FORE, OFF_ARM, OFF_FORE]:
+			bones[bone].basis.y *= tug
 	var heading := Basis(Vector3.UP, -d[TOES])
 	for leg: int in 2:
 		var side := 1.0 - 2.0 * leg
@@ -696,16 +720,19 @@ func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
 		bones[limb + i].basis *= Basis.from_scale(Vector3(big, big * long if i % 2 == 0 else big, big))
 
 
-# Lets a stretched arm snap back to its own length, for a body that is about to come apart.
+# Lets stretched arms snap back to their own length, for a body that is about to come apart.
 func snap() -> void:
-	if long == 1.0:
-		return
-	var limb := _punching()
-	var from := bones[limb].origin
-	var to := (bones[limb + 3].origin - from) / long
+	for limb: int in [ARM, OFF_ARM]:
+		var by := long if long != 1.0 and limb == _punching() else tug
+		# A cannon never stretches.
+		if by == 1.0 or (limb == ARM and holder != HAND):
+			continue
+		var from := bones[limb].origin
+		_limb(limb, from, from + (bones[limb + 3].origin - from) / by, bones[limb + 1].basis.x, arm, fore)
+	if long != 1.0:
+		bones[MITT].origin = bones[_punching() + 3].origin
 	long = 1.0
-	_limb(limb, from, from + to, bones[limb + 1].basis.x, arm, fore)
-	bones[MITT].origin = bones[limb + 3].origin
+	tug = 1.0
 
 
 # Two-bone reach. A limb's own +Y runs along it and its +X is the outside of the bend.

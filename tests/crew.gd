@@ -223,22 +223,26 @@ func _catch(who: int, problems: PackedStringArray) -> void:
 				for tick: int in 6:
 					model.perform(Act.DASH, STEP, model.pace * STEP)
 				model.pace = Vector2.ZERO
-				for tick: int in 8:
-					model.perform(Act.CATCH, STEP)
-				var title := "%s, catching a shot at %d degrees%s%s," % [
-					NAMES[who], angle, " on its feet" if footed else "", " upside down" if down < 0 else ""]
-				var ball := Vector2(way.x, -way.y) * Rally.AHEAD / Model.UNIT
-				var other: Vector3 = model.spot(Physique.OTHER_PALM, Vector3(0, Physique.PALM_AT, 0))
-				if model.figure.holder != Physique.HAND:
-					other = model.muzzle()
-				for hand: Vector3 in [model.spot(Physique.PALM, Vector3(0, Physique.PALM_AT, 0)), other]:
-					var off := _flat(hand) - MIDDLE * down - ball
-					if off.length() > 15.0 / Model.UNIT:
-						problems.append("%s has a hand %.2v from it" % [title, off])
-				for bone: int in [Physique.HIPS, Physique.CHEST]:
-					var at := _flat(model.spot(bone)) - MIDDLE * down
-					if at.length() > REACH:
-						problems.append("%s has its body at %.2v" % [title, at])
+				# While it drives them back, and just before it's off again.
+				for left: float in [1.0, 0.001]:
+					model.figure.let_go = left
+					for tick: int in 8:
+						model.perform(Act.CATCH, STEP)
+					var title := "%s, %s a shot at %d degrees%s%s," % [
+						NAMES[who], "catching" if left == 1.0 else "sending back", angle, " on its feet" if footed else "",
+						" upside down" if down < 0 else ""]
+					var ball := Vector2(way.x, -way.y) * Rally.AHEAD / Model.UNIT
+					var other: Vector3 = model.spot(Physique.OTHER_PALM, Vector3(0, Physique.PALM_AT, 0))
+					if model.figure.holder != Physique.HAND:
+						other = model.muzzle()
+					for hand: Vector3 in [model.spot(Physique.PALM, Vector3(0, Physique.PALM_AT, 0)), other]:
+						var off := _flat(hand) - MIDDLE * down - ball
+						if off.length() > 15.0 / Model.UNIT:
+							problems.append("%s has a hand %.2v from it" % [title, off])
+					for bone: int in [Physique.HIPS, Physique.CHEST]:
+						var at := _flat(model.spot(bone)) - MIDDLE * down
+						if at.length() > REACH:
+							problems.append("%s has its body at %.2v" % [title, at])
 	model.free()
 
 

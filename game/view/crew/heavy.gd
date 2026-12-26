@@ -824,22 +824,27 @@ func kneel() -> void:
 
 
 func hold() -> void:
-	# A goalkeeper as big as the goal: a paw under it, the cannon's mouth against its back, and the monitor between
-	# them, where it hurts.
-	hips(-0.20, 0.32, 0.22, 0.15)
+	# A sumo wrestler with a cannon: a paw over the top of it, the cannon's mouth against its back and the monitor behind
+	# them both. Even he gets pushed back. Then he walks it out of the ring.
+	hips(-0.18, 0.30, -0.15, 0.15)
 	dials[TOES] = 0.3
 	dials[SPLAY] = 0.6
-	torso(0.10, -0.05, 0.34)
-	head(0.02, 0.85)
-	near_foot(-0.56, 0, 0.20, 0.3)
-	far_foot(0.12, 0, -0.18, 0)
+	torso(0.05, -0.05, 0.18 - 0.10 * maxf(0.0, aim.y))
+	head(-0.25, 0.85)
+	near_foot(-0.46, 0, 0.24, 0.1)
+	far_foot(0.30, 0, -0.20, -0.4)
+	var driven := dials.duplicate()
+	hips(-0.30, 0.34, 0.45, 0.15)
+	head(0.0, 0.85)
+	near_foot(-0.74, 0, 0.20, 0.5)
+	far_foot(0.0, 0, -0.18, 0)
 	# His arms are too short to lean back any further.
-	brace(0.30)
-	clasp(Vector3(-0.24, -0.20, 0.14), Vector3(-0.47, 0.10, -0.10), Vector3(-0.3, -1, 0.3), Vector3(-0.3, 1, -0.3), -0.35)
+	brace(driven, 0.30)
+	clasp(Vector3(-0.17, 0.25, 0.16), Vector3(-0.47, -0.02, -0.10), 0.20, 1.08)
 	_steady = true
 	_sure = 1.0
 	_stops = true
-	_stream(Vector2(-20.0, 12.0))
+	_stream(Vector2.ZERO)
 	_mood = Mood.GRIT
 
 
