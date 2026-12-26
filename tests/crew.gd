@@ -654,6 +654,8 @@ func _settled(who: int, wreck: Wreck, arena: Arena, headless: bool, where: Strin
 		elif piece.gone:
 			continue
 		elif not piece.flat:
+			if _bottomless(piece, arena):
+				continue
 			trouble = "never comes to rest"
 		elif arena.ground and arena.ground.hits(Rect2(piece.at - Vector2.ONE * 0.4, Vector2.ONE * 0.8)):
 			trouble = "ends up inside the rock"
@@ -665,6 +667,12 @@ func _settled(who: int, wreck: Wreck, arena: Arena, headless: bool, where: Strin
 		if trouble:
 			problems.append("%s, %s%s on %s: the piece from part %d %s at %v" % [
 				NAMES[who], Wreck.Style.keys()[wreck.style], " with a loose head" if headless else "", where, piece.part, trouble, piece.at])
+
+
+# Whether it falls right through the map, comes back in at the top and never lands.
+func _bottomless(piece: Wreck.Piece, arena: Arena) -> bool:
+	var ground := arena.ground
+	return not ground.hits(Rect2(piece.at.x - 1, ground.origin.y, 2, ground.rows * ground.CELL))
 
 
 # Two are knocked out, and one of them is about to come back as a zombie. Their old body has to go, and only theirs.

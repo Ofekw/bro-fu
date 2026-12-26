@@ -955,14 +955,15 @@ func _place_stone() -> bool:
 	var cells := _filled()
 	var across := Ground.STONE_ROWS.max() as int
 	var tall := Ground.STONE_ROWS.size()
-	# How far it stays from everything people have to get at. Nobody starts right beside it.
+	# How far its middle stays from everything people have to get at. Nobody starts right beside it.
+	var half := across * CELL * 0.5
 	var busy: Dictionary[Vector2, float] = {}
 	for flat: Flat in tour:
-		busy[flat.pos] = 48.0
+		busy[flat.pos] = half + 24
 	for point: Vector2 in prizes + shelter + crates + reserves:
-		busy[point] = 60.0
+		busy[point] = half + 32
 	for point: Vector2 in starts:
-		busy[point] = 80.0
+		busy[point] = half + 52
 	# The best place on each ledge, and how good it is.
 	var places: Array[Vector3] = []
 	for flat: Flat in flats:
