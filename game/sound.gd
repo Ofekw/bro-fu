@@ -108,8 +108,8 @@ const MIX := {
 	&"swing": [&"rally", -11.0, 0.0],
 	&"cry": [&"rally", -3.0, 0.03],
 	&"huff": [&"rally", -3.0, 0.03],
-	&"breath": [&"rally", -14.0, 0.0],
-	&"pity": [&"rally", -10.0, 0.0],
+	&"breath": [&"rally", -9.0, 0.0],
+	&"pity": [&"rally", -7.0, 0.0],
 	&"swat": [&"rally", -1.0, 0.04],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
@@ -236,8 +236,8 @@ const LONGEST := 8
 const MATCH_POINT := 4
 const SEMITONE := 1.0595
 const BREATH_DB := 1.0
-# The ball is faster every time, so it's hit harder.
-const HARDER_DB := 0.5
+# The ball is faster every time, so it's hit harder, until they're giving it all they have.
+const HARDER_DB := 0.8
 # How long it stays quiet for the ball once it has left. The next one to catch it asks for more.
 const QUIET := 0.9
 # The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
@@ -633,7 +633,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var higher := _step(nth - 1)
 			var side := _series.side_of(actor)
 			var gear := GEAR[side % GEAR.size()]
-			var harder := HARDER_DB * (nth - 1)
+			var harder := HARDER_DB * (mini(nth, EFFORTS.size()) - 1)
 			_soon(gear[0], at, harder, higher)
 			var quick := 1.0 + QUICKER * (nth - 1)
 			_soon(gear[1], at, 0.0, quick, hangs - SWING / quick)
