@@ -996,43 +996,60 @@ func _bets() -> void:
 # The drum counts down the seconds that pay double, and then a point rings twice. While it's level after that, somebody blows
 # up a balloon, faster and faster. The next point bursts it. If there isn't one, it runs out of air like any other draw.
 func _balloon() -> void:
-	for winner: int in [1, -1]:
+	for wins: bool in [true, false]:
 		var inputs := Controls.new()
 		for i: int in 2:
 			inputs.seats[i].assign(i)
-		var game := Series.new(inputs, 5, Series.Mode.PAY)
+		var rules := Rules.new()
+		rules.photo_finish = true
+		var game := Series.new(inputs, 5, Series.Mode.RUN, rules)
+		var arena := Stage.room(game.arena)
+		arena.circuit.assign([arena.platforms[0]])
+		game.job = Series.Objective.new(arena, game.mode)
+		game.fighters[0] = Fighter.new(0, 0, Vector2(60, Stage.FLOOR), arena)
+		# P2 is in the gate or well away from it.
+		var stand := func(x: float) -> void: game.fighters[1] = Fighter.new(1, 1, Vector2(x, Stage.FLOOR), arena)
+		stand.call(1220)
 		game.phase = Series.Phase.PLAY
+		game.elapsed = rules.seconds - Series.PHOTO - 0.5 - 2 * STEP
 		var sound := _sound()
 		sound.tick(STEP, game)
-		# What starts in a group within this long of something happening.
-		var play := func(seconds: float, group: StringName, happens := &"", actor := -1, value := 0) -> Array:
+		game.event.connect(sound.event)
+		# What starts in a group within this long.
+		var play := func(seconds: float, group: StringName) -> Array:
 			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[group]:
 				voice.stop()
-			if happens:
-				sound.event(happens, actor, -1, Sound.CENTRE, value)
 			for i: int in roundi(seconds / STEP):
-				game.elapsed += STEP
+				game.step(STEP)
+				inputs.end_tick()
 				sound.tick(STEP, game)
 			return _heard(sound, group)
-		game.elapsed = game.rules.seconds - 5
+		# P2 runs through the gate, but the map stays level.
+		var rings := func(times: int) -> void:
+			stand.call(640)
+			var bells: Array = play.call(0.25, &"job")
+			stand.call(1220)
+			play.call(0.25, &"job")
+			game.job.points.fill(0)
+			if bells.count("point_run") != times or bells.size() != times:
+				_fail("A point that's worth %d sounds like %s" % [times, bells])
+		rings.call(1)
 		for left: int in [5, 4, 3, 2, 1]:
-			var second: Array = play.call(1, &"round", &"double", -1, left)
+			var second: Array = play.call(0.5, &"round")
 			if second[0] != ["double_one", "double_two", "double_three", "double_four", "double_five"][left - 1]:
 				_fail("With %d left it sounds like %s" % [left, second])
-		if play.call(0.2, &"job", &"point", 1, 6) != ["point_pay", "point_pay"]:
-			_fail("A point that pays double sounds like %s" % [_heard(sound, &"job")])
-		var start: Array = play.call(2.1, &"round", &"overtime")
+			rings.call(2)
+		var start: Array = play.call(2.1, &"round")
 		play.call(10.6, &"round")
 		var end: Array = play.call(2.1, &"round")
 		var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"round"][-1]
 		if start != ["overtime", "overtime_puff", "overtime_puff"] or end.count("overtime_puff") < 4 or voice.pitch_scale < 1.7:
 			_fail("Somebody blows up a balloon, first with %s and then with %s at %.2f" % [start, end, voice.pitch_scale])
-		var over: Array = play.call(1, &"round", &"result", winner)
-		if over != (["overtime_bang", "win_rooster"] if winner == 1 else ["clack", "clack", "win_none"]):
-			_fail("Overtime is over, P%d has won, and it sounds like %s" % [winner + 1, over])
-		play.call(0, &"round", &"map")
-		if play.call(0.2, &"job", &"point", 1, 1) != ["point_pay"]:
-			_fail("The next map's points ring like the last one's")
+		if wins:
+			stand.call(640)
+		var over: Array = play.call(1, &"round").filter(func(cue: String) -> bool: return cue != "overtime_puff")
+		if over != (["overtime_bang", "win_rooster"] if wins else ["clack", "clack", "win_none"]):
+			_fail("Overtime is over, and it sounds like %s" % [over])
 		sound.free()
 
 
@@ -1213,8 +1230,12 @@ func _soundtrack() -> void:
 		[Series.Mode.LAST, Rules.Light.NIGHT, 5, Series.TO_WIN - 1, Music.DECIDER],
 		[Series.Mode.SLAYER, Rules.Light.DAY, 5, Series.TO_WIN - 1, Music.BY_DAY],
 		[Series.Mode.SLAYER, Rules.Light.DAY, Series.MAPS, 0, Music.DECIDER],
+		[Series.Mode.RUN, Rules.Light.DAY, 2, 0, Music.BY_DAY],
+		[Series.Mode.RUN, Rules.Light.DAY, 2, 1, Music.DECIDER],
+		[Series.Mode.RUN, Rules.Light.DAY, 3, 0, Music.DECIDER],
 	]:
 		var rules := Rules.new()
+		rules.photo_finish = true
 		rules.light = opening[1]
 		var inputs := Controls.new()
 		for i: int in 4:

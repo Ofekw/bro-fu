@@ -339,7 +339,6 @@ const LAST_SECONDS := ["one", "two", "three", "four", "five"]
 # bigger, and then they're this much higher and louder.
 const BREATHE_IN := 0.62
 const PUFF_GAP := Vector2(0.95, 0.45)
-const FULL := 15.0
 const FULL_PITCH := 1.9
 const FULL_DB := 2.0
 # The winner's animal lets go as the point lands on the board: see LAND in game/ui/board.gd.
@@ -398,8 +397,7 @@ var _late: Dictionary[int, int] = {}
 var _dashes: Array[int] = []
 # Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
 var _moles: Dictionary[int, Vector2] = {}
-# Whether points pay double by now, and how long until somebody blows into the balloon again, or 0 if there isn't one.
-var _double := false
+# How long until somebody blows into the balloon again, or 0 if there isn't one.
 var _puff := 0.0
 # The gold that's on its way through the air, and how fast it was a tick ago if it has come off somebody's head.
 var _thrown: Series.Objective.Gold
@@ -627,9 +625,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"point":
 			var bell := _named("point", Rules.Mode, _series.mode)
 			var side := _series.side_of(actor)
-			if _double:
-				_soon(bell, at, 0.0, _note(side, value - 1))
-			_soon(bell, at, 0.0, _note(side, value), TWICE if _double else 0.0)
+			for i: int in _series.pay:
+				_soon(bell, at, 0.0, _note(side, value + 1 - _series.pay + i), i * TWICE)
 		# The gold turns over and over until it gets somewhere.
 		&"hurl":
 			_thrown = _series.job.gold
@@ -817,7 +814,6 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			play(&"go")
 			_music.go()
 		&"double":
-			_double = true
 			_warn(StringName("double_" + LAST_SECONDS[value - 1]), 1.0)
 		# It's level, so the next point wins.
 		&"overtime":
@@ -938,7 +934,6 @@ func _forget() -> void:
 	_popped = null
 	_watched = null
 	_thrown = null
-	_double = false
 	_puff = 0.0
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
@@ -1296,7 +1291,7 @@ func _inflate(dt: float) -> void:
 		return
 	_puff -= dt
 	if _puff <= 0.0:
-		var full := pow(clampf((_series.elapsed - _series.rules.seconds) / FULL, 0.0, 1.0), 0.75)
+		var full := pow(clampf((_series.elapsed - _series.rules.seconds) / Series.OVERTIME, 0.0, 1.0), 0.75)
 		_puff = lerpf(PUFF_GAP.x, PUFF_GAP.y, full)
 		_warn(&"")
 		play(&"overtime_puff", CENTRE, FULL_DB * full, lerpf(1.0, FULL_PITCH, full))

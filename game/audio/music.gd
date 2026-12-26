@@ -104,9 +104,8 @@ func _page_hidden(_args: Array) -> void:
 
 ## Whether this map could settle the match, as the board says it.
 static func deciding(series: Series) -> bool:
-	if series.to_win:
-		return series.scores.max() == series.to_win - 1
-	return series.map == series.map_limit
+	var last := series.mode != Series.Mode.LAST and series.map == series.map_limit
+	return last or series.scores.max() == series.to_win - 1
 
 
 ## A fight has started, or a match is over.
