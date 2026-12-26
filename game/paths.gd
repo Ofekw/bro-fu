@@ -23,7 +23,7 @@ const HIGHEST := 155
 const FARTHEST := 230
 
 ## What each material adds to a step into it. Bedrock can't be entered at all.
-const DIG: Array[int] = [0, 60, 130, NONE]
+const DIG: Array[int] = [0, 60, 130, NONE, NONE]
 const FOOT := 1
 const WALL := 2
 ## How many steps all the CPUs' searches together settle in a tick, so a crowd of them can't hold up

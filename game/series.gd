@@ -243,6 +243,7 @@ func _open_map() -> void:
 	arena.shattered.connect(_glass)
 	arena.rockfall.connect(_rockfall)
 	arena.split.connect(_split)
+	arena.rolled.connect(_rolled)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
 	gun = remote.guns[remote.pick] if remote else rules.starting_power(arena.map_seed, early())
@@ -329,6 +330,12 @@ func _rockfall(kind: StringName, piece: Arena.Boulder) -> void:
 
 func _split(island: Arena.Ground.Island, digger: int) -> void:
 	event.emit(&"split", digger, -1, arena.wrap_point(island.hole), island.cells.size())
+
+
+func _rolled(kind: StringName, stone: Arena.Roller) -> void:
+	event.emit(kind, stone.digger, -1, stone.pos, stone.knocks)
+	if kind == &"ram" and stone.bitten:
+		event.emit(&"dig", stone.digger, -1, stone.wall, int(Arena.Roller.BITE))
 
 
 func _ready_duration() -> float:
@@ -438,6 +445,7 @@ func step(dt: float) -> void:
 	_resolve_pulses(dt)
 	_spikes(dt)
 	_crush()
+	_run_over()
 	if rules.zombies:
 		_bites()
 	if timed:
@@ -1464,6 +1472,31 @@ func _crush() -> void:
 				if other.id == piece.digger and other.side != body.side:
 					digger = other
 			_impact(hit, body, digger, 0, &"rock")
+
+
+# A rolling stone knocks out whoever it runs over. Coming down on top of it only bounces them off, and a dash sends it back.
+func _run_over() -> void:
+	for stone: Arena.Roller in arena.rollers:
+		for body: Fighter in fighters:
+			if body.hp <= 0 or not stone.deadly() or stone.struck & (1 << body.id) or body.gap(stone.pos) > Arena.Roller.RADIUS - 4:
+				continue
+			var off := arena.delta(stone.pos, body.center())
+			if off.y * body.down < -Arena.Roller.RADIUS and (body.velocity.y - stone.velocity.y) * body.down >= 0:
+				body.spring(Vector2(stone.way * 0.4, -body.down).normalized(), 760.0)
+				event.emit(&"boing", body.id, stone.digger, stone.pos, 0)
+				continue
+			var hit := body.strike(0, Vector2(stone.way, 0))
+			if hit == Fighter.Hit.NONE:
+				continue
+			var digger: Fighter
+			for other: Fighter in fighters:
+				if other.id == stone.digger and other.side != body.side:
+					digger = other
+			if hit == Fighter.Hit.ABSORB:
+				stone.send(-stone.way, body.id)
+				event.emit(&"roll", body.id, -1, stone.pos, stone.knocks)
+			stone.struck |= 1 << body.id
+			_impact(hit, body, digger, 0, &"roll")
 
 
 func _standoff(dt: float) -> void:

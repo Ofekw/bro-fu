@@ -22,6 +22,8 @@ const FULL := 144.0
 const RACE := 300.0
 const APART := 220.0
 const LIFT_WIDTH := 96.0
+## How many near sides have a round stone lying about. Every far side has one, if there's a place for it.
+const STONES := 0.35
 ## How much to do in one bite, counted in steps of a route search.
 const BITE := 400
 ## Up and sideways speeds a launch pad can throw at, gentlest first.
@@ -93,6 +95,9 @@ var spikes: Array[Vector2] = []
 ## Whether there are any explosive charges here, and where they are.
 var charged := false
 var charges: Array[Charge] = []
+## Whether round stones may lie about here, and the middles of the ones that do.
+var rolls := false
+var stones: Array[Vector2] = []
 var _spots: Array[Spot] = []
 var _taken: Array[Vector2] = []
 var _size: Vector2
@@ -145,6 +150,11 @@ func _init(key: int, kind: Canyon.Shape, origin: Vector2, size: Vector2i, player
 func tip(rock: Ground, way: int) -> void:
 	_upright = Ground.new(rock.origin, rock.columns, rock.rows)
 	_upright.cells = rock.cells.duplicate()
+	# A round stone isn't part of the rock, so it doesn't come along.
+	var index := _upright.cells.find(Ground.STONE)
+	while index >= 0:
+		_upright.cells[index] = Ground.AIR
+		index = _upright.cells.find(Ground.STONE, index)
 	_upright.back = rock.back.duplicate()
 	_upright.holes = rock.holes.duplicate()
 	_way = way
@@ -907,6 +917,8 @@ func _furnish() -> void:
 	# Few maps have a gap for a glass bridge, so take it when there is one. Doors fit almost
 	# anywhere, so on a small map they wait until nothing else does.
 	order.sort_custom(func(one: Piece, two: Piece) -> bool: return _turn_for(one) < _turn_for(two))
+	if rolls and not _way and _place_stone():
+		count -= 1
 	for kind: Piece in order:
 		if count <= 0:
 			break
@@ -927,6 +939,43 @@ func _furnish() -> void:
 	if charged:
 		await _place_charges()
 	ground.changes.clear()
+
+
+# A great round stone on a ledge with room to roll, as high up as there is. It's rolled apart from everything else as
+# well, but it takes the place of one of the moving parts, so a map with one is no fuller.
+func _place_stone() -> bool:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = _key ^ 0x51DE
+	if not _twin and dice.randf() > STONES:
+		return false
+	var cells := _filled()
+	var across := Ground.STONE_ROWS.max() as int
+	var tall := Ground.STONE_ROWS.size()
+	var best := -INF
+	for flat: Flat in flats:
+		# Whoever comes past has to get over it.
+		if flat.indoors or flat.wide < across + 4 or flat.room < tall + 5 or flat in tour:
+			continue
+		for left: int in range(flat.left + 1, flat.left + flat.wide - across):
+			var middle := ground.corner(posmod(left + across / 2, ground.columns), flat.row) + Vector2(CELL * 0.5, -tall * CELL * 0.5)
+			if not _clear_of(middle, 64 if _small else 80) or not _all_air(cells, Rect2i(left - 1, flat.row - tall - 1, across + 2, tall + 1)):
+				continue
+			# Near an end it's one push away from going over.
+			var brink := mini(left - flat.left, flat.left + flat.wide - across - left)
+			var score := dice.randf_range(0, 24) - 40.0 * posmod(flat.row, ground.rows) / ground.rows - brink
+			if score > best:
+				best = score
+				stones = [middle]
+	_taken.append_array(stones)
+	return not stones.is_empty()
+
+
+func _all_air(cells: PackedByteArray, area: Rect2i) -> bool:
+	for row: int in range(area.position.y, area.end.y):
+		for column: int in range(area.position.x, area.end.x):
+			if cells[posmod(row, ground.rows) * ground.columns + posmod(column, ground.columns)]:
+				return false
+	return true
 
 
 func _turn_for(kind: Piece) -> int:

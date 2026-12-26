@@ -215,8 +215,8 @@ func _look_down(edge: PackedInt32Array, ground: Ground, down: int) -> void:
 		var rows := sunk * down
 		while not rock.cells[at]:
 			var there := posmod(at + sunk * ground.columns, all)
-			# Rock that's loose as well will be gone by then.
-			if ground.cells[there] and not ground.loose[there]:
+			# Rock that's loose as well will be gone by then. A round stone won't.
+			if ground.cells[there] and (not ground.loose[there] or ground.cells[there] == Ground.STONE):
 				break
 			at = posmod(at + way, all)
 			rows += 1

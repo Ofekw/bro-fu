@@ -62,6 +62,7 @@ const OPTIONS := {
 	&"spikes": TOGGLE,
 	&"rockfall": TOGGLE,
 	&"charges": TOGGLE,
+	&"stones": TOGGLE,
 	&"still": TOGGLE,
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
 	&"music_volume": LEVELS,
@@ -108,6 +109,7 @@ const OPTIONS := {
 @export var spikes := true
 @export var rockfall := true
 @export var charges := true
+@export var stones := true
 @export var still := false
 @export var light := Light.MIX
 @export var music_volume := 10

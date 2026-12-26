@@ -10,6 +10,11 @@ const AIR := 0
 const DIRT := 1
 const ROCK := 2
 const BEDROCK := 3
+## A great round stone that only lies there until somebody shoots it. Then it rolls.
+const STONE := 4
+
+## How many cells it has in each of its rows, from the top.
+const STONE_ROWS: Array[int] = [3, 5, 7, 7, 7, 5, 3]
 
 ## How many hits bring an island down. The one before the last leaves it cracked.
 const HITS := 2
@@ -24,9 +29,9 @@ const _PAUSE := 0.25
 const _HELD := 1 << 30
 
 ## The share of a blast's radius each material gives up.
-const YIELD: Array[float] = [0.0, 1.0, 0.55, 0.0]
+const YIELD: Array[float] = [0.0, 1.0, 0.55, 0.0, 0.0]
 ## The same when rock has to make way for somebody.
-const MAKE_WAY: Array[float] = [0.0, 1.0, 1.0, 0.0]
+const MAKE_WAY: Array[float] = [0.0, 1.0, 1.0, 0.0, 0.0]
 
 ## A round blast: how far it reached, and the share of that each material gave up.
 class Hole:
@@ -184,6 +189,26 @@ func temper(area: Rect2i) -> void:
 				if island:
 					island.hits = _HELD
 	_mark(area)
+
+
+## The cells a round stone takes up, by where its middle is.
+func stone(middle: Vector2) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	var cell := cell_at(middle)
+	for i: int in STONE_ROWS.size():
+		var line := posmod(cell.y + i - STONE_ROWS.size() / 2, rows) * columns
+		for along: int in STONE_ROWS[i]:
+			found.append(line + posmod(cell.x + along - STONE_ROWS[i] / 2, columns))
+	return found
+
+
+## Lay one there, once the map has settled. It counts as loose, so it's solid but no part of the rock it lies on.
+func lay_stone(middle: Vector2) -> void:
+	var there := stone(middle)
+	for index: int in there:
+		cells[index] = STONE
+		loose[index] = 1
+	_mark(around(there))
 
 
 ## Blast a round hole and return how many cells went. Harder rock gives up a smaller hole.
@@ -515,7 +540,9 @@ func _beside(start: int, stop: int) -> PackedInt32Array:
 		var last := index + stop - start
 		while index < last:
 			if cells[index]:
-				found.append(_starts(index))
+				# A round stone only lies there.
+				if cells[index] != STONE:
+					found.append(_starts(index))
 				index = _stops(index)
 			index += 1
 	return found
