@@ -193,6 +193,20 @@ function crash(random, i) {
   return out;
 }
 
+/** Hardly a rock at all: one crunch, and the crumbs hop away. */
+function crunch(random, i) {
+  const long = 0.2, out = blank(0.32), sand = new Filter();
+  add(out, crack(random, { low: 1000, high: 3000, tau: 0.035, click: 0.9 }), 0, 1.6);
+  add(out, thump(0.16, { floor: 88 + 6 * i, drop: 160, sag: 30, hold: 0.008, tau: 0.03 }), 0, 0.4);
+  add(out, drive(lump(random, { low: 320, high: 3400, count: 18, tau: 0.03, slope: 0.35, long: 0.25 }), 1.6, 0.2), 0, 0.42);
+  add(out, make(long, t => sand.step(random.noise(), mix(5200, 3400, t / long), 0.8).band * rise(t, 0.01) * fall(t, 0.09) * rise(long - t, 0.05)), 0, 0.3);
+  for (let k = 0; k < 4; k++) {
+    const crumb = stone(random, random.octaves(700, 1900), 0.011), hop = random.between(0.05, 0.075);
+    for (let n = 0, at = 0.05 + 0.045 * k + 0.02 * random(); n < 3 && at < 0.25; n++, at += hop * 0.6 ** (n - 1)) add(out, crumb, at, 0.95 * 0.9 ** k * 0.55 ** n);
+  }
+  return out;
+}
+
 /** A siren cranked by hand, dying away as the arm gets tired. The walls are about to move. */
 function warning(random) {
   const long = 1.7, horn = new Filter(), high = turning(), low = turning();
@@ -209,5 +223,5 @@ const dull = true;
 export default [
   ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
   ...takes("dash", 3, dash, { dull }), ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, poof, { dull }),
-  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("warning", 1, warning, { dull }),
+  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch), ...takes("warning", 1, warning, { dull }),
 ];

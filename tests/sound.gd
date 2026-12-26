@@ -90,6 +90,7 @@ func _clips() -> void:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
 	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam"]:
 		wanted.append("how_" + how)
+	wanted.append("crash_small")
 	var cues: Array = sound.get(&"_takes").keys()
 	for name: String in wanted:
 		if StringName(name.to_lower()) not in cues:

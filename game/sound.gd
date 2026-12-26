@@ -445,7 +445,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			# It stops as the rock lets go. A big one holds on for longer, so it's lower too.
 			var holds := _series.boulder.warning
 			_soon(kind, at, holds, SHAKE / holds)
-		&"crash": _soon(kind, at, clampf(1.5 * log(value / 40.0) / log(2), -2.5, 3.0), clampf(pow(40.0 / value, 0.25), 0.6, 1.2))
+		# A small rock is one crunch. The more there is of a bigger one, the louder and lower it comes down.
+		&"crash" when value < 40: _soon(&"crash_small", at, 1.0, minf(pow(40.0 / value, 0.25), 1.2))
+		&"crash": _soon(kind, at, minf(1.5 * log(value / 40.0) / log(2), 3.0), maxf(pow(40.0 / value, 0.25), 0.6))
 		&"pickup":
 			_drop("gong")
 			# The number is what the winner holds now. The prize itself is still on show until this is over.
