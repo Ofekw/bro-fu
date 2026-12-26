@@ -1989,8 +1989,8 @@ func _pays_double(alone: bool) -> void:
 		_fail("One map of two is match point, not \"%s\" with %d maps and %d points" % [board._words, board._shown[0], board._count[0]])
 
 
-# In Gold Rush that ×2 hangs beyond the number of whoever has the gold. At the top of the map and under the score there's no
-# room for both, and it still has to leave the number and the score alone.
+# In Gold Rush that ×2 hangs beyond the number of whoever has the gold. At the top of the map, under the score and in a crowd
+# there's no room for both, and it still has to leave everyone, their numbers and the score alone.
 func _pays_carrier() -> void:
 	_fresh_3d()
 	game.rules.photo_finish = true
@@ -2010,18 +2010,24 @@ func _pays_carrier() -> void:
 	var body := bout.fighters[0]
 	Stage.clear(bout.arena)
 	bout.job.carrier = body
-	for spot: Vector2 in [Vector2(200, 400), Vector2(200, bout.arena.frame().position.y + 4.0), Vector2(640, 130)]:
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	for spot: Vector2 in [Vector2(200, 400), Vector2(200, bout.arena.frame().position.y + 4.0), Vector2(640, 130), Vector2(900, 400)]:
 		bout.elapsed = game.rules.seconds - 4.0
 		body.pos = bout.arena.wrap_point(bout.arena.view.affine_inverse() * spot)
-		body.velocity = Vector2.ZERO
+		if spot.x == 900.0:
+			for i: int in 3:
+				bout.fighters[i + 1].pos = body.pos + [Vector2(-62, -30), Vector2(0, -78), Vector2(62, -30)][i]
+		for other: Main.Fighter in bout.fighters:
+			other.velocity = Vector2.ZERO
+		stakes._rest = 0.0
 		_ticks(1)
-		var mark: Main.Ui.MatchHud.Marks.Mark = game.hud._match.marks._marks[0]
-		var number := Rect2(mark.at - mark.half, mark.half * 2.0)
-		var half := Vector2(stakes._aside[1] + 0.5 * stakes._wide("2"), stakes.TALL * 0.5) * stakes._size
+		var half := stakes._half * stakes._size * bout.arena.view.get_scale().y
 		var sign := Rect2(bout.arena.on_screen(stakes._at) - half, half * 2.0)
 		var clear := Rect2(Vector2.ZERO, Arena.SCREEN).encloses(sign) and not sign.intersects(stakes.SCORE)
-		if bout.job.carrier != body or stakes._seen < 1.0 or number.intersects(sign) or not clear or (stakes._under and spot.y > 200.0):
-			_fail("With its carrier at %s the ×2 at %s should hang clear of their number at %s" % [spot, sign, number])
+		for other: Main.Fighter in bout.fighters:
+			clear = clear and not sign.intersects(marks._figure(other)) and not sign.intersects(marks._marks[other.id].box())
+		if bout.job.carrier != body or stakes._seen < 1.0 or not clear or (spot.x == 200.0 and spot.y == 400.0 and stakes._goal != 0.0):
+			_fail("With its carrier at %s the ×2 at %s should hang clear of everyone, their numbers and the score" % [spot, sign])
 
 
 # In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
