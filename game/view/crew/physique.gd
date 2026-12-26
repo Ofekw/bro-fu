@@ -15,12 +15,13 @@ enum {
 const BONES := 50
 # After the body's own come the fist everyone punches with, the open hand everyone dashes after and the
 # boots everyone dives in, the near one first. Then what the power brings: a gun and a device for the
-# back, with the parts of them that move.
+# back, with the parts of them that move. Last comes the other open hand, for a shot that is caught.
 const MITT := 40
 const PALM := 41
 const BOOT := 42
 const GUN := 44
 const PACK := 46
+const OTHER_PALM := 49
 # How wide that fist is, and how far its knuckles are from the wrist.
 const MITT_WIDE := 0.38
 const KNUCKLES := 0.28
@@ -31,10 +32,11 @@ const PALM_AT := 0.12
 const HEEL := 0.18
 const CAP := 0.36
 const SHAFT := 0.50
-# How far a punch and an open hand reach from the middle of the hitbox, 30 px and 26, and how far that
-# middle is below the point a body turns about, at the size the stage draws a fighter.
+# How far a punch and an open hand reach from the middle of the hitbox, 30 px and 26, how far from it a caught
+# shot hangs, and how far that middle is below the point a body turns about, at the size the stage draws a fighter.
 const PUNCH := 30.0 / 32.0 / 1.35
 const GRASP := 26.0 / 32.0 / 1.35
+const CAUGHT := 22.0 / 32.0 / 1.35
 const SUNK := 0.5 - 0.5 / 1.35
 # How far from the middle of the hitbox a hand gets when it goes up for a Bro-Fu, and when it points
 # at the other one. Hardly anybody's arm is that long, so it stretches, up to so many times its length.
@@ -260,6 +262,13 @@ var _grip_at := Vector3.ZERO
 var _hail_way := Vector2.UP
 var _hail_far := HAIL
 var _lowered := 0.0
+# A caught shot: whether it's held standing on the floor, and how much longer. Then, for the free hand and for the gun
+# hand, which way the thumb goes, where 1 is down while it points ahead, and which way the open hand points if that
+# isn't straight on from the forearm.
+var footed := true
+var let_go := 1.0
+var thumbs := Vector2.ONE
+var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 # Set for a moment after a new body arrives, so its cloth starts at rest.
 var fresh := 0.0
 
@@ -482,6 +491,50 @@ func _aloft(side: float, far: float, hand: float) -> Vector2:
 	dials[HIP_X] = low.x - from.x
 	dials[HIP_Y] = (0.5 + far + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - hand
 	return Vector2(dials[HIP_X], dials[HIP_Y])
+
+
+# Turns a pose made for a shot that comes in level to where it really comes from, about the middle of the hitbox. On
+# the floor the feet stay where they are and the body leans back instead. The shot squashes the body, shakes it and is
+# pushed off at the end. Set everything but the hands first. Leaning back this much of the way for one from above
+# keeps the hands off the face.
+func brace(back := 0.55) -> void:
+	var angle := aim.angle()
+	var press := exp(-since * 22.0)
+	dials[STRETCH] = -0.12 * press
+	dials[HIP_X] += 0.07 * press + 0.06 * smoothstep(0.05, 0.0, let_go) + 0.012 * sin(clock * 80.0) * (1.0 - press)
+	if footed:
+		var share := back if angle > 0.0 else 0.30
+		dials[SPIN] = 0.0
+		dials[LEAN] -= angle * share
+		dials[BEND] -= angle * 0.20
+		dials[NOD] -= angle * (1.0 - share)
+	else:
+		# Under a shot from above, a body hangs.
+		dials[SPIN] = -angle * (0.55 if angle > 0.0 else 1.0)
+		dials[NOD] -= (angle + dials[SPIN]) * 0.7
+	var sag := inside(Vector3(0, -SUNK, 0)) + Vector3(0, SUNK, 0)
+	for dial: int in [HIP_X, NEAR_X, FAR_X]:
+		dials[dial] += sag.x
+		dials[dial + 1] += sag.y
+
+
+# Puts both hands on that shot, the heels of them behind it and the fingers spread this far apart, around the top of it
+# and around the bottom. The wrists are given from its middle, as if it came in level, and so are the sides the elbows
+# go to.
+func clasp(free: Vector3, other: Vector3, free_pole: Vector3, other_pole: Vector3, spread := 0.85) -> void:
+	thumbs = Vector2(-1, 1) if free.y < other.y else Vector2(1, -1)
+	var turn := Basis(Vector3.BACK, aim.angle())
+	var tall := 1.0 + dials[STRETCH]
+	var ball := Vector3(aim.x, aim.y, 0) * CAUGHT - Vector3(0, SUNK, 0)
+	var spots: Array[Vector3] = []
+	for i: int in 2:
+		var wrist := free if i == 0 else other
+		spots.append(inside(ball + turn * wrist) * Vector3(sqrt(tall), 1.0 / tall, sqrt(tall)) + Vector3(0, 0.5 / tall, 0))
+		var way := Vector2.from_angle(spread * thumbs[i])
+		palms[i] = inside(turn * Vector3(way.x, way.y, 0))
+	grab(-1, spots[0], inside(turn * free_pole))
+	var from := Vector3(dials[HIP_X], dials[HIP_Y], 0) + _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, trigger))
+	gun(spots[1] - from, inside(turn * other_pole))
 
 
 # Holds the fist up above everybody's heads for a Bro-Fu, whatever the legs are doing, and pumps it
@@ -791,8 +844,8 @@ func build_mesh() -> ArrayMesh:
 	return mould(1).build()
 
 
-# What a fighter has only now and then: the fist they all punch with, the open hand they all dash after
-# and the boots they all dive in, so nobody's are bigger.
+# What a fighter has only now and then: the fist they all punch with, the open hands they all dash and
+# catch with and the boots they all dive in, so nobody's are bigger.
 func extras() -> ArrayMesh:
 	var kit := mould(3)
 	var gap := [Color("08083c"), Color("08083c"), Color("08083c")]
@@ -818,6 +871,8 @@ func extras() -> ArrayMesh:
 		kit.on(MITT, Vector3(-0.159 + 0.106 * i, taller, 0), Vector3(0, PI * 0.5, 0))
 		kit.plate(curl, 0.062, 0.86)
 	_paw(kit, PALM, gap)
+	if holder == HAND:
+		_paw(kit, OTHER_PALM, gap)
 	for side: int in 2:
 		_boot(kit, BOOT + side, gap)
 	return kit.build()
@@ -955,6 +1010,11 @@ func kneel() -> void:
 	pass
 
 
+# Both hands on a shot that has just been caught, until it goes back where it came from.
+func hold() -> void:
+	pass
+
+
 # Runs after idle() for a head on its own: how far a leap is wound up, whether it's in one, and
 # whether it's rolling or still coming off.
 func alone(_coiled: float, _leaping: bool, _dizzy: bool) -> void:
@@ -984,6 +1044,7 @@ func pieces() -> PackedInt32Array:
 	owners[PALM] = owners[OFF_HAND]
 	for bone: int in range(PALM + 1, BONES):
 		owners[bone] = PELVIS if bone < GUN else HELD if bone < PACK else WORN
+	owners[OTHER_PALM] = owners[HAND]
 	return owners
 
 

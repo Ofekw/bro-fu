@@ -29,6 +29,8 @@ uniform vec2 heat = vec2(-1.0, 0.0);
 // How much nearer the eye a white-hot fist or boot is drawn, in units, so that nobody stands in front of what can
 // hit them. It stays where it is in the picture.
 uniform float fore = 0.0;
+// 1 while the open hands hold on to something: then they come forward too.
+uniform float grabs = 0.0;
 // The dark line around the silhouette: its colour, its width in pixels on a 720-high screen, and
 // how far behind the feet it stands, which has to be behind the whole body. 0 wide is none.
 uniform vec3 edge_ink = vec3(0.02, 0.02, 0.30);
@@ -102,6 +104,9 @@ void vertex() {
 	}
 	// All of it comes forward, the dark parts too.
 	float nearer = abs(heat.x + 2.0) > 0.5 ? fore * step(0.9, hot) : 0.0;
+	if (grabs > 0.5 && (row == 123 || row == 147)) {
+		nearer = fore;
+	}
 	// Whatever shines by itself keeps its own colour.
 	hot *= 1.0 - COLOR.a;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
@@ -120,7 +125,7 @@ void vertex() {
 		vec2 aside = (PROJECTION_MATRIX * vec4(way.xy, 0.0, 0.0)).xy * VIEWPORT_SIZE;
 		aside /= max(length(aside), 0.0001);
 		// What someone carries gets a bolder line, the way a sign does.
-		float line = fine * (row > 130 ? 1.6 : 1.0);
+		float line = fine * (row > 130 && row < 147 ? 1.6 : 1.0);
 		float push = tiny * (swell * length(way.xy) + outer * halo) + edging * edge * mix(1.0, line, tiny);
 		// A part that has shrunk away would still leave its line behind, as a dot.
 		push *= step(0.00001, dot(bones[row].xyz, bones[row].xyz));

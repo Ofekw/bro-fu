@@ -463,6 +463,17 @@ func kneel() -> void:
 	swing_gun(lerpf(0.3, 0.1, alas), lerpf(2.1, 0.3, alas), 0.05, 0.3)
 
 
+func hold() -> void:
+	# Caught on one leg, as if he'd rehearsed it.
+	hips(-0.16, 0.42, 0.70, 0.15)
+	torso(0.10, -0.25)
+	head(0.05, 0.60)
+	near_foot(-0.80, 0.62, 0.05, 1.45)
+	far_foot(-0.04, 0, -0.05, 0)
+	brace()
+	clasp(Vector3(-0.27, -0.08, 0.06), Vector3(-0.27, 0.10, -0.04), Vector3(-0.3, -1, 0.3), Vector3(-0.5, 1, -0.3))
+
+
 func slide() -> void:
 	# On both knees like a guitar hero, one arm flung out behind.
 	var way := 1.0 if speed >= 0 else -1.0

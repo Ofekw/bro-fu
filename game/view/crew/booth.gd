@@ -25,6 +25,7 @@ extends SceneTree
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
 # --windup from 0 to 1: how far a punch is drawn back, over any act. --throw=N throws the empty gun N
 #          ticks before the picture, the way --fire=N fires a shot.
+# --air=1 catches a shot off the ground, for the act "catch"
 # --hail=1 puts an arm up for a Bro-Fu, over any act, and --hum from 0 to 1 is how near it is to going
 #          off, with the other one where --aim points. With the act "lunge" the beam is out.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
@@ -41,7 +42,7 @@ const PACES := {
 	"slide": Vector2(16, 0), "drop": Vector2(0, 14), "launch": Vector2(5, -34), "land": Vector2.ZERO,
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
 	"lunge": Vector2(19.4, 0), "tuck": Vector2.ZERO, "boots": Vector2(0, 32.8), "perch": Vector2.ZERO,
-	"kneel": Vector2.ZERO,
+	"kneel": Vector2.ZERO, "catch": Vector2.ZERO,
 }
 # What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
 # after a kick, and the last second before it's gone.
@@ -62,6 +63,7 @@ var _camera: Camera3D
 var _sky: Environment
 var _floor: MeshInstance3D
 var _wall: MeshInstance3D
+var _ball: MeshInstance3D
 var _left_wall := 0.0
 
 
@@ -101,6 +103,19 @@ func _initialize() -> void:
 	_wall.mesh = block
 	_wall.material_override = paint
 	_view.add_child(_wall)
+	_ball = MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 10
+	sphere.rings = 5
+	_ball.mesh = sphere
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("fff7c0")
+	_ball.material_override = glow
+	_ball.visible = false
+	_view.add_child(_ball)
 	_shoot()
 
 
@@ -185,7 +200,9 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.hum = float(_text("hum", "0"))
 	model.beam = 1.0 if act == "lunge" and model.hum > 0.0 else 0.0
 	model.arm = float(_text("hail", "0"))
-	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"]
+	var caught := act == "catch"
+	model.figure.footed = "air" not in _args
+	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"] or caught and model.figure.footed
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
 	if act != "kick" or model.figure.since > 1.0 or model._act != Model.Act.KICK:
@@ -201,6 +218,14 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 		if "throw" in _args and i == ticks - int(_text("throw", "1")):
 			model.throw()
 		model.perform(Model.Act[act.to_upper()], STEP, pace * STEP)
+	# Like in the game, a caught shot is in front of the body and behind the hands.
+	_ball.visible = caught
+	if caught:
+		model.paint(&"fore", 1.0)
+		var near := 1.0 - 0.4 / _camera.position.z
+		var spot: Vector3 = model.position + Vector3(model.aim.x, -model.aim.y, 0) * Model.Physique.CAUGHT + Vector3(0, 0.37, 0)
+		_ball.scale = Vector3(1, 1, 0.1) * 0.23 * near
+		_ball.position = _camera.position + (spot - _camera.position) * near
 
 
 func _grid() -> Image:

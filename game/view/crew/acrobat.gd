@@ -557,6 +557,19 @@ func kneel() -> void:
 	_crest_to = lerpf(0.2, -0.7, alas)
 
 
+func hold() -> void:
+	# All fours on it, like a monkey on a beach ball.
+	hips(-0.18, 0.31, 0.35)
+	torso(0.20, -0.1)
+	head(-0.05, 0.50)
+	near_foot(0.20 if footed else 0.26, 0.0 if footed else 0.10, 0.13, 0.0 if footed else -0.6)
+	far_foot(0.34, 0.0 if footed else 0.04, -0.10, 0.0 if footed else -0.6)
+	brace()
+	clasp(Vector3(-0.27, -0.08, 0.10), Vector3(-0.27, 0.10, -0.04), Vector3(-0.5, -1, 0.3), Vector3(-0.5, 1, -0.3))
+	_crest_to = 0.3
+	_fins_to = 1.0
+
+
 func slide() -> void:
 	var shake := sin(clock * 44.0) * 0.008
 	if speed >= 0:

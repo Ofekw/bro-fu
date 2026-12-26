@@ -282,9 +282,14 @@ func _wait(flat: Overlay, shot: Cast.Pulse, lane: int) -> void:
 	var tint := Color(Look.CREW[shot.caster.id][0], 0)
 	var part := _gems
 	var size := flat._round_size(shot)
-	if shot is Rally:
+	var ball := shot as Rally
+	if ball:
 		part = _balls
-		size *= lerpf(1.0, SMALL, clampf(-shot.age / Rally.NOTICE, 0, 1))
+		size *= lerpf(1.0, SMALL, clampf(-ball.age / Rally.NOTICE, 0, 1))
+		# Until it's off it's in the colour of whoever sent it. That shows whose shot it was, and keeps it apart from
+		# the hands that hold it.
+		if ball.target:
+			tint = Color(Look.CREW[ball.target.id][0], 0)
 	for at: Vector2 in flat._images(shot.pos, 24):
 		part.put(_at(Basis(Vector3.UP, shot.age * 9), size, at, lane * LANE), tint)
 

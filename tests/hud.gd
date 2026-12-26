@@ -1199,7 +1199,7 @@ func _shots_in_flight() -> void:
 		ends.append(_painted(image, end, Color.WHITE, 60) - _painted(empty, end, Color.WHITE, 60))
 	if ends[0] < 25 or ends[1] * 3 > ends[0]:
 		_fail("A shot should have a white trail behind it from the start, and none ahead (%d and %d pixels)" % ends)
-	# One that was sent back waits in its owner's colour, and burns as soon as it's off.
+	# One that was sent back doesn't burn while someone holds it, only as soon as it's off.
 	var ball := Series.Rally.new(bout.fighters[1], bout.fighters[0], 1)
 	var burnt: Array[int] = []
 	for wait: float in [0.0, 1.0]:

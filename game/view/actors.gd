@@ -105,7 +105,8 @@ func muzzle(id: int, eye: Vector3) -> Vector2:
 func _wash(body: Fighter) -> Color:
 	if body.protection > 0:
 		return Color(_bright(body), 0.9 * body.protection / Fighter.SHIELD_FLASH)
-	if body.perfect_flash > 0:
+	# Not while they hold a shot they've caught, or the hands and the face would drown in it.
+	if body.perfect_flash > 0 and body.catching <= 0:
 		return Color(_bright(body), minf(0.8, body.perfect_flash * 5.0))
 	if body.entry > 0:
 		return Color(Look.CREW[body.id][0], 0.35 + 0.25 * sin(_clock * 34.0))

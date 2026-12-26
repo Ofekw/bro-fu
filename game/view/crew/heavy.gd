@@ -53,6 +53,8 @@ var _mood := Mood.SMILE
 # Whether this act keeps the cannon on the target, and how far that has eased in.
 var _steady := false
 var _sure := 1.0
+# Whether that target is a caught shot.
+var _stops := false
 # How much further than the hips each foot is turned out: near one to the camera, far one to the aim.
 var _splayed := 0.0
 var _turnout := 0.0
@@ -738,8 +740,8 @@ func dash() -> void:
 	torso(-0.10, 0.55)
 	head(-clampf(PI * 0.5 - aim.angle(), 0.3, 1.5), 1.0)
 	var at := soar()
-	near_foot(at.x - 0.28 + flutter, at.y - 0.50, 0.16, 1.4)
-	far_foot(at.x + 0.16 - flutter, at.y - 0.46, -0.14, 1.2)
+	near_foot(at.x - 0.12 + flutter, at.y - 0.64, 0.16, 1.4)
+	far_foot(at.x + 0.06 - flutter, at.y - 0.58, -0.14, 1.2)
 	swing_gun(-0.35, 0.2, 0.3)
 	_sure = 0.0
 	_stream(Vector2(-20.0, 12.0))
@@ -818,6 +820,26 @@ func kneel() -> void:
 	head(lerpf(-0.10, 0.85, alas), 0.9, -0.28)
 	grab(-1, Vector3(0.08, 0.17, 0.32), Vector3(-1, 0.4, 0.2))
 	swing_gun(lerpf(-2.2, -0.6, alas), -0.2, 0.2)
+	_mood = Mood.GRIT
+
+
+func hold() -> void:
+	# A goalkeeper as big as the goal: a paw under it, the cannon's mouth against its back, and the monitor between
+	# them, where it hurts.
+	hips(-0.20, 0.32, 0.22, 0.15)
+	dials[TOES] = 0.3
+	dials[SPLAY] = 0.6
+	torso(0.10, -0.05, 0.34)
+	head(0.02, 0.85)
+	near_foot(-0.56, 0, 0.20, 0.3)
+	far_foot(0.12, 0, -0.18, 0)
+	# His arms are too short to lean back any further.
+	brace(0.30)
+	clasp(Vector3(-0.24, -0.20, 0.14), Vector3(-0.47, 0.10, -0.10), Vector3(-0.3, -1, 0.3), Vector3(-0.3, 1, -0.3), -0.35)
+	_steady = true
+	_sure = 1.0
+	_stops = true
+	_stream(Vector2(-20.0, 12.0))
 	_mood = Mood.GRIT
 
 
@@ -965,9 +987,16 @@ func _lay(dt: float) -> void:
 		var off_line := Vector2(from.x, from.y - 0.5).dot(under)
 		var steep := sin(aim.angle())
 		var want := -0.25 + (0.39 if steep > 0 else -0.05) * steep
+		var ball := inside(Vector3(aim.x, aim.y, 0) * CAUGHT - Vector3(0, SUNK, 0))
+		if _stops:
+			want = Vector2(ball.x, ball.y).dot(under)
 		var sag := clampf(want - off_line, -0.94 * REACH, 0.94 * REACH)
 		var out := 0.05
 		var ahead := sqrt(maxf(0.0, REACH * REACH - sag * sag - out * out)) - 0.13 * jolt - _tucked * (1.0 - 0.6 * jolt)
+		if _stops:
+			# No further than the back of the shot.
+			var gap := (Vector2(ball.x - from.x, ball.y - from.y + 0.5)).dot(line)
+			ahead = clampf(gap - 0.54, -absf(ahead), absf(ahead))
 		out = sqrt(maxf(0.0, REACH * REACH - sag * sag - ahead * ahead))
 		var elbow := line * ahead + under * sag
 		var sure := smoothstep(0.0, 1.0, _sure)
@@ -983,6 +1012,7 @@ func _lay(dt: float) -> void:
 	bones[ELBOW] = Transform3D(Basis(mid_side * minf(1.35, 1.0 / maxf(0.5, mid.dot(upper))), mid, mid_side.cross(mid)), joint)
 	bones[FORE] = Transform3D(Basis(flank, lower, flank.cross(lower)), joint)
 	bones[HAND] = Transform3D(bones[FORE].basis, joint + lower * fore)
+	_stops = false
 	# An empty cannon has thrown its front half away.
 	var full := 1.0 if armed and not suit else 0.001
 	bones[SLEEVE] = bones[FORE] * Transform3D(Basis.from_scale(Vector3.ONE * full), Vector3(0, -0.07 * jolt, 0))

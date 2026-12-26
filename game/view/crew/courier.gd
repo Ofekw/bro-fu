@@ -444,6 +444,18 @@ func kneel() -> void:
 	grab(HEAD, Vector3(0.10, 0.13, 0.05), Vector3(0.2, -1, 0.6))
 
 
+func hold() -> void:
+	# Both feet braced behind the parcel of his life.
+	_slung = Vector3(-0.20, 0.06, 0.12)
+	hips(-0.16, 0.33, 0.55)
+	torso(0.15, -0.20)
+	head(0.10, 0.35)
+	near_foot(-0.78, 0, 0.07, 1.0)
+	far_foot(0.02, 0, -0.07, 0)
+	brace()
+	clasp(Vector3(-0.27, -0.08, 0.06), Vector3(-0.27, 0.10, -0.04), Vector3(-0.3, -1, 0.3), Vector3(-0.5, 1, -0.3))
+
+
 func slide() -> void:
 	# Stealing home, one arm up for balance and the satchel bumping along behind.
 	var way := 1.0 if speed >= 0 else -1.0

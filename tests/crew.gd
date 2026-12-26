@@ -5,8 +5,9 @@ extends SceneTree
 # stage draws it. And however a body goes, every piece of it has to come to rest on something, its
 # blood has to stay on the rock, and whatever spills out has to get out of the way again, even if the
 # map turns over meanwhile. A head that plays on has to look as big as the ball that can be hit, and a
-# punch has to look as long as it is. A dash goes hand first, whichever way it goes. A hero's gun has to
-# point where it shoots, and an arm that's up for a Bro-Fu has to go up as far on everybody.
+# punch has to look as long as it is. A dash goes hand first, whichever way it goes, and a caught shot is in
+# both hands. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
+# far on everybody.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -14,6 +15,7 @@ const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
 const Powers = preload("res://game/powers.gd")
+const Rally = preload("res://game/rally.gd")
 const Rules = preload("res://game/rules.gd")
 const Actors = preload("res://game/view/actors.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
@@ -39,7 +41,7 @@ const ACTS := {
 	Act.DROP: [Vector2(0, 14), 15], Act.LAUNCH: [Vector2(5, -34), 24], Act.LAND: [Vector2.ZERO, 14],
 	Act.HURT: [Vector2(-6, -4), 12], Act.HANG: [Vector2.ZERO, 60], Act.LUNGE: [Vector2(19.4, 0), 7],
 	Act.TUCK: [Vector2.ZERO, 12], Act.BOOTS: [Vector2(0, 32.8), 24], Act.PERCH: [Vector2.ZERO, 5],
-	Act.KNEEL: [Vector2.ZERO, 15],
+	Act.KNEEL: [Vector2.ZERO, 15], Act.CATCH: [Vector2.ZERO, 12],
 }
 # How far from the middle of the hitbox a dash holds its open hand, in pixels.
 const GRASP := 26.0
@@ -56,6 +58,7 @@ func _initialize() -> void:
 		sits.append(_sit(who, problems))
 		_punch(who, problems)
 		_dash(who, problems)
+		_catch(who, problems)
 		_dive(who, problems)
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
@@ -198,6 +201,44 @@ func _dash(who: int, problems: PackedStringArray) -> void:
 				var muzzle := _flat(model.muzzle()) - MIDDLE * down
 				if muzzle.dot(way) < 0.2:
 					problems.append("%s shoots from %.2v right after it" % [title, muzzle])
+	model.free()
+
+
+# Catches a shot from all eight directions, on its feet and in the air, on the floor and on the ceiling. Both hands
+# have to be on it, and the body has to stay where it can be hit.
+func _catch(who: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(who, 0)
+	for down: float in [1.0, -1.0]:
+		model._down = down
+		for tick: int in 15:
+			model.perform(Act.IDLE, STEP)
+		for footed: bool in [true, false]:
+			model.figure.footed = footed
+			for angle: int in range(0, 360, 45):
+				var way := Vector2.from_angle(deg_to_rad(angle))
+				if footed and way.y * down > 0.1:
+					continue
+				model.aim = way
+				model.pace = _pace(Act.DASH, way, 1.0)
+				for tick: int in 6:
+					model.perform(Act.DASH, STEP, model.pace * STEP)
+				model.pace = Vector2.ZERO
+				for tick: int in 8:
+					model.perform(Act.CATCH, STEP)
+				var title := "%s, catching a shot at %d degrees%s%s," % [
+					NAMES[who], angle, " on its feet" if footed else "", " upside down" if down < 0 else ""]
+				var ball := Vector2(way.x, -way.y) * Rally.AHEAD / Model.UNIT
+				var other: Vector3 = model.spot(Physique.OTHER_PALM, Vector3(0, Physique.PALM_AT, 0))
+				if model.figure.holder != Physique.HAND:
+					other = model.muzzle()
+				for hand: Vector3 in [model.spot(Physique.PALM, Vector3(0, Physique.PALM_AT, 0)), other]:
+					var off := _flat(hand) - MIDDLE * down - ball
+					if off.length() > 15.0 / Model.UNIT:
+						problems.append("%s has a hand %.2v from it" % [title, off])
+				for bone: int in [Physique.HIPS, Physique.CHEST]:
+					var at := _flat(model.spot(bone)) - MIDDLE * down
+					if at.length() > REACH:
+						problems.append("%s has its body at %.2v" % [title, at])
 	model.free()
 
 
