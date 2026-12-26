@@ -1920,16 +1920,25 @@ func _ways_back() -> void:
 			_fail("In mode %d with zombies %s and light %d the guide must say %d, not %d" % [case[0], case[1], case[2], case[3], game.hud.drill.again])
 		_key(KEY_H)
 		_ticks(1)
-	game.rules.mode = Series.Mode.LAST
-	_key(KEY_F)
-	_play()
-	_ticks(68)
-	_key(KEY_ESCAPE)
-	_ticks(30)
-	_key(KEY_H)
-	_ticks(1)
-	if game.hud.drill.again:
-		_fail("Two on their own have nobody to go back to")
+	# A duel is over at once. A third goes on without whoever is out, but isn't a teammate for their head.
+	for case: Array in [
+			[2, Rules.Light.NIGHT, Drill.Again.NEVER],
+			[3, Rules.Light.NIGHT, Drill.Again.CLIMB],
+			[3, Rules.Light.DAY, Drill.Again.NEVER]]:
+		_fresh_game()
+		game.rules.zombies = true
+		game.rules.light = case[1]
+		_key(KEY_F)
+		for i: int in case[0] - 1:
+			_pad(7 + i, JOY_BUTTON_A)
+		_play()
+		_ticks(68)
+		_key(KEY_ESCAPE)
+		_ticks(30)
+		_key(KEY_H)
+		_ticks(1)
+		if game.series.players.size() != case[0] or game.hud.drill.again != case[2]:
+			_fail("With %d players and light %d the guide must say %d, not %d" % [game.series.players.size(), case[1], case[2], game.hud.drill.again])
 
 
 # In Settings the zombies' row shows the hand, then the zombie, and the next row has an ordinary fighter again. For the

@@ -173,14 +173,15 @@ func _draw() -> void:
 		_notice()
 
 
-# How somebody who's out gets back in, in this match or in the one the menu would start. Only a team can wait for them,
-# and in the menu nobody knows yet whether there are any.
+# How somebody who's out gets back in, in this match or in the one the menu would start. It takes others to go on
+# without them, and a head takes a teammate too. In the menu nobody knows yet how many there will be.
 func _back_in() -> Drill.Again:
-	if options.return_delay(mode) or (series and series.players.size() < 4):
+	var players := series.players.size() if series else 4
+	if options.return_delay(mode) or players < 3:
 		return Drill.Again.NEVER
 	if options.zombies and (series.arena.night if series else options.light != Rules.Light.DAY):
 		return Drill.Again.CLIMB
-	return Drill.Again.HOP if options.hop_home else Drill.Again.NEVER
+	return Drill.Again.HOP if options.hop_home and players == 4 else Drill.Again.NEVER
 
 
 # Whether fighters act out what the page in front of them is about.
