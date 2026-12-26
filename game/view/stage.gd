@@ -13,6 +13,7 @@ const Calm = preload("res://game/view/calm.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
 const Heavens = preload("res://game/view/heavens.gd")
+const Jolt = preload("res://game/view/jolt.gd")
 const Lamps = preload("res://game/view/lamps.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
@@ -69,6 +70,7 @@ var overlay := Overlay.new()
 # then frames the 1280 x 720 screen, so place(pixel) at z = 0 lands on that pixel, and looks
 # straight ahead, so the interface can move it with an ordinary transform.
 var foyer := Node3D.new()
+var jolt := Jolt.new()
 var _canvas := SubViewport.new()
 var _pane := _build(preload("res://game/view/flat.gdshader"), 2)
 var _lean := Vector2.ZERO
@@ -203,6 +205,10 @@ func tick(dt: float, quiet := false) -> void:
 		sky.tick(dt)
 	_time += dt
 	_lean = Vector2.ZERO if quiet else _lean.lerp(_leaning(), 1.0 - exp(-dt * 1.4))
+	if quiet:
+		jolt.rest()
+	else:
+		jolt.tick(dt)
 	_aim()
 	_line_up(dt)
 	overlay.lead(actors.muzzle.bind(camera.position))
@@ -243,9 +249,10 @@ func _middle() -> Vector2:
 	return Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 
 
-func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
+func _event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
 	if kind == &"map":
 		_dress()
+	jolt.event(series, kind, at, value)
 
 
 # Paints and arranges everything for the map.
@@ -268,6 +275,7 @@ func _dress() -> void:
 	backdrop.arrange(key)
 	# It's always fine behind the menus.
 	weather.arrange(key, series != null)
+	jolt.rest()
 
 
 # Where the action pulls the eye, from -1 to 1 each way, with a slow drift of its own.
@@ -299,6 +307,9 @@ func _aim() -> void:
 	var eye := Vector2(_lean.x * SWAY.x, RAISE + _lean.y * SWAY.y) if series else Vector2.ZERO
 	camera.set_frustum(2.0 * NEAR * slope, -eye * NEAR, NEAR, FAR)
 	camera.position = place(view.affine_inverse() * (SCREEN * 0.5), reach) + Vector3(eye.x, eye.y, 0) * reach
+	# A jolt moves the fight on the screen and the canyon behind it less. The mouse still aims as if it hadn't.
+	camera.h_offset = -jolt.shift.x / (UNIT * view.x.x)
+	camera.v_offset = jolt.shift.y / (UNIT * view.x.x)
 	var away := reach - BEFORE
 	_pane.position = Vector3(-eye.x, -eye.y, -1.0) * away
 	_pane.scale = Vector3.ONE * 2.0 * slope * away

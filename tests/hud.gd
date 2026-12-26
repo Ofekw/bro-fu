@@ -89,6 +89,7 @@ func _run() -> void:
 	await _fists_and_boots()
 	await _lit_rock()
 	await _living_canyon()
+	_jolts()
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
@@ -1744,6 +1745,35 @@ func _living_canyon() -> void:
 				_fail("The %s should show and move behind the fight" % kinds[kind])
 			if gone.get_data() != fine.get_data():
 				_fail("With the scenery still, there should be nothing left of the %s" % kinds[kind])
+
+
+# In 3D, a bang jolts the fight on the screen away from it, and a lot of rock jolts it down. It soon comes to rest, and
+# for a player who wants the picture still it never moves.
+func _jolts() -> void:
+	_open_air()
+	var bout := game.series
+	var left := bout.arena.view.affine_inverse() * Vector2(100, 360)
+	var shown := func() -> Vector2: return game.stage.camera.unproject_position(Main.Stage.place(left))
+	# The camera takes its place in the new arena.
+	game.stage.tick(1.0 / 60, false)
+	for one: Array in [
+		["A bang on the left", &"blast", 71, true, false, Vector2(6, 0)],
+		["A great rock", &"crash", 400, true, false, Vector2(0, 4)],
+		["A small rock", &"crash", 30, true, false, Vector2.ZERO],
+		["A bang with Dynamic Camera off", &"blast", 71, false, false, Vector2.ZERO],
+		["A bang with Still Scenery on", &"blast", 71, true, true, Vector2.ZERO],
+	]:
+		bout.rules.dynamic_camera = one[3]
+		var before: Vector2 = shown.call()
+		game.stage._event(one[1], 0, -1, left, one[2])
+		game.stage.tick(1.0 / 60, one[4])
+		var moved: Vector2 = shown.call() - before
+		if moved.distance_to(one[5]) > 0.3:
+			_fail("%s should move the picture by %s pixels, not %s" % [one[0], one[5], moved])
+		for i: int in 30:
+			game.stage.tick(1.0 / 60, one[4])
+		if before.distance_to(shown.call()) > 0.1:
+			_fail("%s should have left the picture at rest after half a second, not at %s" % [one[0], shown.call() - before])
 
 
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.

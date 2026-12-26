@@ -1,0 +1,47 @@
+# How the whole picture jumps when something heavy goes off: away from a bang, and the way it was falling
+# when a lot of rock lands. It's one push that swings back.
+extends RefCounted
+
+const Series = preload("res://game/series.gd")
+
+# How far a bang pushes it, and how far rock can, in pixels on the screen.
+const BANG := 6.0
+const ROCK := 4.0
+# Nobody feels a rock of this many cells. After that every doubling adds as much again, this many times.
+const PEBBLE := 40.0
+const DOUBLINGS := 3.0
+# How fast it settles, and how fast it swings meanwhile. It's all over in about a quarter of a second.
+const SETTLE := 14.0
+const SWING := 22.0
+
+# How far the picture is from its place, in pixels on the screen.
+var shift := Vector2.ZERO
+var _push := Vector2.ZERO
+var _since := 0.0
+
+
+## Everything that happens in a match, as the match says it.
+func event(bout: Series, kind: StringName, at: Vector2, value: int) -> void:
+	if not bout.rules.dynamic_camera:
+		return
+	if kind == &"blast":
+		_hit((bout.arena.SCREEN * 0.5 - bout.arena.on_screen(at)).normalized() * BANG)
+	elif kind == &"crash" and value > PEBBLE:
+		_hit(Vector2(0, bout.arena.down) * ROCK * minf(log(value / PEBBLE) / log(2.0) / DOUBLINGS, 1.0))
+
+
+func tick(dt: float) -> void:
+	shift = _push * exp(-SETTLE * _since) * cos(SWING * _since)
+	_since += dt
+
+
+## Straight back to where it belongs.
+func rest() -> void:
+	_push = Vector2.ZERO
+	shift = Vector2.ZERO
+
+
+# Two at once push no harder than one bang, so the edge of the picture never shows.
+func _hit(push: Vector2) -> void:
+	_push = (shift + push).limit_length(BANG)
+	_since = 0.0
