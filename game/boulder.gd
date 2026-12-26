@@ -59,6 +59,11 @@ var falling: bool:
 var _area: Rect2i
 var _level: float
 var _travelled := 0.0
+# How many rows down from where it started each of its soles meets rock, or up for its crowns, and whether that's
+# the piece itself, which goes down along with it. Both stay the same until someone digs or part of it goes.
+var _drops: PackedInt32Array
+var _own: PackedByteArray
+var _known := Vector3i.ZERO
 
 
 func _init(ground: Ground, piece: PackedInt32Array, by: int) -> void:
@@ -153,27 +158,16 @@ func landing(ground: Ground, ledges: Array[Rect2], down: float) -> PackedVector2
 	var spots := PackedVector2Array()
 	spots.resize(_area.size.x)
 	spots.fill(Vector2.INF)
-	var all := ground.cells.size()
 	var lap := Vector2(ground.columns, ground.rows) * CELL
-	var way := int(down) * ground.columns
-	var sunk := roundi(fallen / CELL)
-	for index: int in soles if down > 0 else crowns:
-		var at := posmod(index + way, all)
-		var rows := sunk * int(down)
-		while not rock.cells[at]:
-			var there := posmod(at + sunk * ground.columns, all)
-			# What's loose as well will be gone by then.
-			if ground.cells[there] and not ground.loose[there]:
-				break
-			at = posmod(at + way, all)
-			rows += 1
-		var fall := float(rows * CELL)
-		# Its own rock comes along, so nothing lands on that.
-		var lands := rock.cells[at] == Ground.AIR
-		var column := posmod(index % ground.columns - _area.position.x, ground.columns)
-		var row := posmod(index / ground.columns - _area.position.y, ground.rows)
+	var edge := soles if down > 0 else crowns
+	_look_down(edge, ground, int(down))
+	for i: int in edge.size():
+		var column := posmod(edge[i] % ground.columns - _area.position.x, ground.columns)
+		var row := posmod(edge[i] / ground.columns - _area.position.y, ground.rows)
 		var face := _level + (_area.position.y + row + int(down > 0)) * CELL
 		var middle := rock.origin.x + (_area.position.x + column + 0.5) * CELL
+		var fall := float(_drops[i] * CELL)
+		var lands := not _own[i]
 		for ledge: Rect2 in ledges:
 			if fposmod(middle - ledge.position.x, lap.x) > ledge.size.x:
 				continue
@@ -204,6 +198,30 @@ func look() -> void:
 			crowns.append(index)
 	cells = left
 	_area = rock.around(cells)
+
+
+func _look_down(edge: PackedInt32Array, ground: Ground, down: int) -> void:
+	var now := Vector3i(ground.edits, cells.size(), down)
+	if _known == now:
+		return
+	_known = now
+	_drops.clear()
+	_own.clear()
+	var all := ground.cells.size()
+	var way := down * ground.columns
+	var sunk := roundi(fallen / CELL)
+	for index: int in edge:
+		var at := posmod(index + way, all)
+		var rows := sunk * down
+		while not rock.cells[at]:
+			var there := posmod(at + sunk * ground.columns, all)
+			# Rock that's loose as well will be gone by then.
+			if ground.cells[there] and not ground.loose[there]:
+				break
+			at = posmod(at + way, all)
+			rows += 1
+		_drops.append(rows)
+		_own.append(int(rock.cells[at] != Ground.AIR))
 
 
 # The hole that cut it loose, which is the last one that touches it.

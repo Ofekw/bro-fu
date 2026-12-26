@@ -20,11 +20,9 @@ const LAYER := 0.02
 const RIM := 2.0
 const HEAT := Vector2(0.0, 0.5)
 const FLASH := 5.0
-# In an island they're dark and only this wide, as a share, with a lit edge a little to the side the light
-# doesn't come from, in pixels. They open up white-hot, cool to the colour of that edge and then go dark, all
-# in this many seconds.
+# In an island they're dark and only this wide, as a share. They open up white-hot, and cool down and go dark in
+# this many seconds.
 const THIN := 0.4
-const EDGE := Vector2(-1.6, 1.6)
 const COOL := 0.35
 # Where a piece is going to land there's a strip along the floor, this far to either side of it, with a bright
 # edge and a dark rim that add this much. It fills up from the middle, and it's full when the rock gets to where
@@ -51,11 +49,9 @@ class Model:
 	# How many cells it was made from, and which way was down.
 	var cells := 0
 	var down := 0.0
-	# The strip on the floor, where the piece lands, and how often the ground had been dug when that was found out.
+	# The strip on the floor, where it's going to land.
 	var strip := ArrayMesh.new()
 	var strips: Array[MeshInstance3D] = []
-	var spots := PackedVector2Array()
-	var edits := -1
 
 
 # The cracks in one island, with copies like that.
@@ -67,7 +63,7 @@ class Fault:
 	var heat := 0.0
 
 
-# Flat strips along cracks, to make one mesh of.
+# Flat strips of colour, to make one mesh of.
 class Strips:
 	var _points := PackedVector3Array()
 	var _ways := PackedVector3Array()
@@ -76,7 +72,7 @@ class Strips:
 
 	# One crack in one colour. Halves has half of how wide it is at each point, and share is how much of
 	# that to paint. It breaks off where the rock has gone.
-	func lay(line: Cracks.Line, rock: Ground, halves: PackedFloat32Array, share: float, color: Color, layer: int, aside := Vector2.ZERO) -> void:
+	func lay(line: Cracks.Line, rock: Ground, halves: PackedFloat32Array, share: float, color: Color, layer: int) -> void:
 		var joined := false
 		for i: int in line.points.size():
 			var there := rock.cells[line.cells[i]] != Ground.AIR
@@ -85,7 +81,7 @@ class Strips:
 				_order.append_array([last - 2, last - 1, last + 1, last - 2, last + 1, last])
 			joined = there and halves[i] > 0
 			for side: float in [-share, share]:
-				var at := (line.points[i] + aside + line.sides[i] * halves[i] * side) / Terrain.UNIT
+				var at := (line.points[i] + line.sides[i] * halves[i] * side) / Terrain.UNIT
 				_points.append(Vector3(at.x, -at.y, FRONT + layer * LAYER))
 				_ways.append(Vector3.BACK)
 				# Nothing of it takes any light.
@@ -186,9 +182,7 @@ func tick(arena: Arena, rock: Terrain, seen: Rect2, still: bool) -> void:
 
 # Show where a piece is going to land, in the colour of whoever shot it loose.
 func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool) -> void:
-	if model.cells != piece.cells.size() or model.down != arena.down or model.edits != arena.ground.edits or arena.lift:
-		model.edits = arena.ground.edits
-		model.spots = arena.landing(piece)
+	var spots := arena.landing(piece)
 	var age := piece.warning - maxf(0.0, piece.wait) + _time(maxf(0.0, piece.fallen * arena.down), arena)
 	var beat := 1.0 if still else 1.0 + SWELL * sin(age * TAU * BEAT)
 	var strips := Strips.new()
@@ -196,8 +190,8 @@ func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool)
 	var left := piece.box().position.x
 	var line := PackedVector2Array()
 	var soonest := INF
-	for i: int in model.spots.size() + 1:
-		var spot := model.spots[i] if i < model.spots.size() else Vector2.INF
+	for i: int in spots.size() + 1:
+		var spot := spots[i] if i < spots.size() else Vector2.INF
 		var counts := spot.y >= HEADROOM and spot.y < INF and spot.y - piece.fallen * arena.down > 4
 		var at := Vector2(left + (i + 0.5) * Ground.CELL, spot.x)
 		if line and (not counts or absf(at.y - line[-1].y) > STEP):
