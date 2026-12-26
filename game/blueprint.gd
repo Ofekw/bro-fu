@@ -1,6 +1,6 @@
-## The ledges a turn of the rock is about to bring, for its second of warning and until it's done. They
-## start out as clear as glass and have filled up by the time the rock goes. Everyone in the fight gets
-## a mark in their colour where they'd come down, so there's time to jump or dash somewhere better.
+## The ledges a turn of the rock is about to bring, and its round stone, for its second of warning and until
+## it's done. They start out as clear as glass and have filled up by the time the rock goes. Everyone in the
+## fight gets a mark in their colour where they'd come down, so there's time to jump or dash somewhere better.
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
@@ -36,6 +36,8 @@ const FADE := 0.12
 # about as far as anyone gets in a second.
 const CLEAR := 120.0
 const GONE := 280.0
+# One lens of the stone's sunglasses.
+const LENS: Array[Vector2] = [Vector2(2, -9), Vector2(28, -9), Vector2(22, 7), Vector2(6, 6)]
 # What falls into a cradle: how many drops, and how far apart.
 const DROPS := 3
 const DRIP := 14.0
@@ -100,7 +102,7 @@ func _read(rock: Ground, row: int) -> PackedInt32Array:
 		air.append(posmod(row - 1 - i, rock.rows) * rock.columns)
 	var start := -1
 	for column: int in rock.columns + 1:
-		var stands := column < rock.columns and cells[here + column] > 0
+		var stands := column < rock.columns and cells[here + column] > 0 and cells[here + column] != Ground.STONE
 		if stands:
 			for above: int in air:
 				if cells[above + column]:
@@ -135,6 +137,8 @@ func paint(canvas: Ink, series: Series, shown: Rect2, still: bool) -> void:
 	for panel: Arena.Platform in _side.platforms:
 		if panel.solid:
 			_ledge(canvas, arena, shown, Vector2(panel.left(), panel.pos.y), panel.width)
+	for middle: Vector2 in _side.stones:
+		_stone(canvas, arena, shown, middle)
 	for i: int in series.fighters.size():
 		if series.fighters[i].hp > 0:
 			_mark(canvas, series, shown, i, still)
@@ -201,6 +205,23 @@ func _ledge(canvas: Ink, arena: Arena, shown: Rect2, start: Vector2, length: flo
 			for end: int in 2:
 				if i == (pieces - 1) * end:
 					canvas.draw_line([left, right][end], [low_left, low_right][end], Color(Look.INK, shades[i + end] * 0.8), RIM * pixel)
+
+
+# The same for a round stone, with its sunglasses on.
+func _stone(canvas: Ink, arena: Arena, shown: Rect2, middle: Vector2) -> void:
+	var shade := _shade * _rest
+	var pixel := shown.size.x / 1280.0
+	var reach := Arena.Roller.RADIUS
+	for lap: float in _laps(arena, shown, middle.x - reach, middle.x + reach):
+		var at := middle + Vector2(lap, 0)
+		canvas.draw_circle(at, reach, Color(Look.PAPER, lerpf(EMPTY, FULL, _full) * shade))
+		canvas.draw_arc(at, reach, 0, TAU, 32, Color(Look.INK, shade * 0.8), (EDGE + RIM * 2) * pixel)
+		canvas.draw_arc(at, reach, 0, TAU, 32, Color(Look.PAPER, shade), EDGE * pixel)
+		for side: float in [-1.0, 1.0]:
+			var lens := PackedVector2Array()
+			for corner: Vector2 in LENS:
+				lens.append(at + Vector2(corner.x * side, corner.y * arena.down))
+			canvas.draw_colored_polygon(lens, Color(Look.INK, shade * 0.8))
 
 
 # One stretch of it between these corners, which fades from its left end to its right.
