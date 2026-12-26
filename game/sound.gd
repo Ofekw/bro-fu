@@ -412,7 +412,7 @@ func _placed_voice() -> AudioStreamPlayer2D:
 	var voice := AudioStreamPlayer2D.new()
 	voice.bus = &"Effects"
 	voice.attenuation = 0.0
-	voice.panning_strength = 2.0
+	voice.panning_strength = 3.0 # At the edge of the screen it's nearly all in one speaker.
 	add_child(voice)
 	# A voice starts in its internal tick. An idle one would miss this tick's, and a browser would
 	# play it silent until the next.
