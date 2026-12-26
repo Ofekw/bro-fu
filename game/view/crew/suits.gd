@@ -53,6 +53,29 @@ static func mesh(hero: int) -> ArrayMesh:
 	return _meshes[hero]
 
 
+# Only the gun, for when it's thrown: the corners of its triangles, clockwise seen from outside. It points
+# along +X and turns about the origin. "tints" gets a colour for each corner.
+static func gun(hero: int, tints := PackedColorArray()) -> PackedVector3Array:
+	var kit := shape(hero)
+	var bones: Array[Transform3D] = []
+	bones.resize(Physique.BONES)
+	bones.fill(Transform3D.IDENTITY)
+	# Just after the last shot, so there's nothing in it.
+	stir(hero, bones, 0.0, 0.2)
+	var corners := PackedVector3Array()
+	for i: int in kit._at.size():
+		var bone := int(kit._rides[i].x)
+		if bone in [GUN, GUN + 1] and bones[bone].basis.get_scale().x > 0.5:
+			corners.append(bones[bone] * kit._at[i])
+			tints.append(kit._lit[i])
+	var box := AABB(corners[0], Vector3.ZERO)
+	for at: Vector3 in corners:
+		box = box.expand(at)
+	for i: int in corners.size():
+		corners[i] -= box.get_center()
+	return corners
+
+
 static func shape(hero: int) -> Facet:
 	var kit := Facet.new(700 + hero)
 	# Every colour holds at play size. That's what tells one hero from the next.

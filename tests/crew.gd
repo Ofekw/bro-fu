@@ -76,6 +76,7 @@ func _initialize() -> void:
 	print("With an arm up they reach %.2v above the floor" % [Vector2(sorted[0], sorted[-1])])
 	if sorted[-1] - sorted[0] > SPREAD:
 		problems.append("One arm goes up farther than another: they reach %s above the floor" % [arms])
+	_throw(problems)
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
@@ -252,6 +253,22 @@ func _suit_up(who: int, problems: PackedStringArray) -> void:
 	if most > 450:
 		problems.append("%d triangles of gear is too many" % most)
 	model.free()
+
+
+# A gun that's thrown is a mesh of its own. It has to turn about its middle, and its triangles have to look outward.
+func _throw(problems: PackedStringArray) -> void:
+	for hero: int in Powers.HEROES.size():
+		var tints := PackedColorArray()
+		var gun: PackedVector3Array = Suits.gun(hero, tints)
+		var box := AABB(gun[0], Vector3.ZERO)
+		var volume := 0.0
+		for i: int in range(0, gun.size(), 3):
+			volume -= gun[i].dot(gun[i + 1].cross(gun[i + 2]))
+			for k: int in 3:
+				box = box.expand(gun[i + k])
+		if volume <= 0.0 or box.get_center().length() > 0.001 or tints.size() != gun.size():
+			problems.append("The gun of %s comes out wrong: %.2v big, volume %.4f, %d colours for %d corners" % [
+				Powers.HEROES[hero], box.size, volume / 6.0, tints.size(), gun.size()])
 
 
 # Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
