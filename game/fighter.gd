@@ -725,7 +725,7 @@ func _girth() -> float:
 
 ## How high a cliff has to be to stop their hands and what they throw while the canyon lies on its back.
 func hand_level() -> float:
-	return height - stage.relief.hill(center()) + Slopes.HAND if stage.lies else -INF
+	return height - stage.relief.hill(center()) + Slopes.SHOULDER if stage.lies else -INF
 
 
 ## Whether they're so high up in a hop, or over a hollow, that swords and fists go by under them.

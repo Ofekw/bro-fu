@@ -970,7 +970,7 @@ class ShotHit:
 
 
 # Use the image nearest the sweep midpoint, including across a corner seam. While it lies on its back only cliffs are in the
-# way, and only those higher than this level, or than a hand is at the start.
+# way, and only those higher than this level, or than a shoulder is at the start.
 func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false, fixed_only := false, level := -INF) -> ShotHit:
 	var best := ShotHit.new()
 	if lies:
@@ -1001,7 +1001,7 @@ func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false,
 
 func _cliff_ahead(start: Vector2, travel: Vector2, level: float) -> float:
 	if level == -INF:
-		level = relief.cliff(start) + Relief.HAND
+		level = relief.cliff(start) + Relief.SHOULDER
 	var steps := maxi(1, ceili(travel.length() / 4.0))
 	for i: int in range(1, steps + 1):
 		if relief.cliff(start + travel * (float(i) / steps)) > level:

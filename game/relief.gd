@@ -11,6 +11,8 @@ const HIGH := 40.0
 const RISE := 0.75
 ## How far above their feet people hold things and throw them from.
 const HAND := 16.0
+## Rock stops a blow or a throw once it's this much higher than whoever makes it.
+const SHOULDER := 24.0
 # A corner counts what's in the cells up to this many away. That makes a cliff of every edge, twice as wide as this.
 const _REACH := 3
 const _WIDE := _REACH * 2

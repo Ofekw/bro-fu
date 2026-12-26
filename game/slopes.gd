@@ -11,10 +11,13 @@ const Sword = preload("res://game/sword.gd")
 ## How far above the ground everyone hangs when it has just fallen away under them.
 const DROP := 64.0
 const HAND := Relief.HAND
+const SHOULDER := Relief.SHOULDER
 ## Feet this far above the ground are over every slash, throw and punch.
 const CLEAR := 14.0
 ## From above everyone is round. This is how far it is from their middle to the outside.
 const GIRTH := 11.0
+## How close to somebody's middle boots have to come down to land on their head.
+const TREAD := 28.0
 const HOP := 460.0
 # Off somebody's head they get higher.
 const SPRING := 1.15
@@ -25,6 +28,8 @@ const DOWNHILL := 0.35
 const DOWNFALL := 0.004
 const SLOWEST := 0.75
 const FASTEST := 1.3
+# There's little for a sword to stick in there, so it comes down after this much of the time it would fly level for.
+const RANGE := 0.55
 # Feet this close to the ground are on it.
 const TOUCH := 2.0
 ## How much of getting up has passed when everyone has lifted off.
@@ -187,6 +192,18 @@ static func towards(body: Fighter, rival: Fighter) -> Vector2:
 	return body.stage.delta(body.center(), rival.center()) - Vector2(0, Relief.RISE * (rival.height - body.height))
 
 
+## Whether a sword would get to somebody if they threw it from here, or a cliff would stop it.
+static func clear(body: Fighter, rival: Fighter) -> bool:
+	var stage := body.stage
+	var sight := towards(body, rival)
+	var spot := body.center()
+	for i: int in int(sight.length() / 20.0):
+		spot = _along(stage, spot, sight.normalized() * 20.0)
+		if stage.relief.cliff(spot) > body.hand_level():
+			return false
+	return true
+
+
 ## Where a blow this way runs into a slope that's higher than they stand, or INF.
 static func face(body: Fighter, travel: Vector2) -> Vector2:
 	var relief := body.stage.relief
@@ -202,7 +219,7 @@ static func face(body: Fighter, travel: Vector2) -> Vector2:
 
 ## Whether they've come down on the head of somebody who stands here.
 static func tramples(body: Fighter, at: Vector2) -> bool:
-	return body.stage.delta(body.center(), at).length() <= GIRTH * 2.0 \
+	return body.stage.delta(body.center(), at).length() <= TREAD \
 		and absf(body.height - body.stage.relief.at(at) - 2.0 * Fighter.HALF_HEIGHT) <= 14.0
 
 
@@ -218,7 +235,7 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 	if sword.state != Sword.State.FLYING:
 		return Vector2.INF
 	var stage := sword.stage
-	var sinks := not sword.hot or sword.age > sword.straight
+	var sinks := not sword.hot or sword.age > sword.straight * RANGE
 	if sinks:
 		sword.rising -= Sword.WEIGHT * dt
 		sword.over += sword.rising * dt

@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_check_keys()
 	_check_slide()
 	_check_fall()
+	_check_computers()
 	_check_matches()
 	quit(int(_failed))
 
@@ -279,6 +280,42 @@ func _check_fall() -> void:
 			_fail("Seed %d: somebody still has a height while it stands" % key)
 
 
+# Computers size each other up before anybody makes a move, and they don't throw at a cliff that's in the way.
+func _check_computers() -> void:
+	_pair(Vector2(-160, 0), Vector2(160, 0))
+	var brains := _brains(3)
+	for tick: int in 420:
+		_think(brains)
+		if tick < 60 and (&"throw" in _said or &"slash" in _said):
+			_fail("A computer goes for them after %.1f s" % _game.elapsed)
+			break
+	if &"throw" not in _said and &"slash" not in _said:
+		_fail("Two computers haven't made a move in 7 s")
+	var rocks: Array[Rect2] = []
+	for blocked: bool in [false, true]:
+		if blocked:
+			rocks.append(PLATEAU)
+		_pair(Vector2(-150, 0), Vector2(150, 0), rocks)
+		if Slopes.clear(_game.fighters[0], _game.fighters[1]) == blocked or not Slopes.clear(_game.fighters[1], _game.fighters[0]):
+			_fail("With%s a cliff in the way they get it wrong whether a throw would get there" % ("" if blocked else "out"))
+
+
+# Everybody's a computer from here on.
+func _brains(key: int) -> Array[Cpu]:
+	var brains: Array[Cpu] = []
+	for body: Fighter in _game.fighters:
+		_game.controls.seats[body.id].assign(Controls.CPU)
+		brains.append(Cpu.new(key, body.id))
+	return brains
+
+
+func _think(brains: Array[Cpu]) -> void:
+	for body: Fighter in _game.fighters:
+		if body.hp > 0:
+			brains[body.id].drive(STEP, _game, body, _game.controls.seats[body.id])
+	_ticks(1)
+
+
 # Computers fight whole rounds there. Nobody gets under the ground or stays in one place.
 func _check_matches() -> void:
 	for key: int in 6:
@@ -287,17 +324,11 @@ func _check_matches() -> void:
 		rules.tilt = true
 		rules.wide = key % 2 == 0
 		_open(key, 4, rules)
-		var brains: Array[Cpu] = []
-		for id: int in 4:
-			_game.controls.seats[id].assign(Controls.CPU)
-			brains.append(Cpu.new(key, id))
+		var brains := _brains(key)
 		var spots: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
 		var since := [0, 0, 0, 0]
 		for tick: int in 2400:
-			for body: Fighter in _game.fighters:
-				if body.hp > 0:
-					brains[body.id].drive(STEP, _game, body, _game.controls.seats[body.id])
-			_ticks(1)
+			_think(brains)
 			for body: Fighter in _game.fighters:
 				if body.height < _game.arena.relief.at(body.center()) - 0.01:
 					_fail("Seed %d: P%d is under the ground" % [key, body.id + 1])

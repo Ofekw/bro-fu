@@ -1,5 +1,6 @@
 ## How a computer fights while the canyon lies on its back. It can run straight to any place there, so there's no way to
-## look for: it goes for high ground, throws from up there, and gets out of the way of what's thrown at it.
+## look for. It goes round somebody at a distance, likes to stand higher than they do, and every second or two it makes
+## its move: a throw, a dash with a slash at the end of it, or a hop onto their head.
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
@@ -9,114 +10,291 @@ const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 
+enum Move { NONE, RUSH, LEAP }
 enum Answer { NONE, HOP, DASH, PARRY }
 
-# How far they throw from, and how close somebody has to be for a punch.
-const NEAR := 130.0
-const FAR := 430.0
+# How many ways to run it weighs up, and how far along each of them it looks.
+const WAYS := 12
+const NEXT := 70.0
+const AFTER := 170.0
+# How far it stays from everyone else who has a sword, and from its own side.
+const BERTH := 130.0
+const ELBOWS := 80.0
+# How far off it throws from.
+const NEAR := 120.0
+const FAR := 440.0
+# How close it has to be to run at somebody, how long it keeps that up, and where the dash comes in.
+const RUSH := 240.0
+const RUSH_TIME := 1.1
+const DASH := Vector2(110, 200)
+# A hop comes down on a head this far on and this much later.
+const LEAP := 113.0
+const LEAP_TIME := 0.35
+# How long it is from one move to the next. That comes sooner against somebody who can't hit back, and later against
+# somebody who stands higher.
+const NERVE := Vector2(0.9, 2.6)
+const EAGER := 3.0
+const TIMID := 0.5
+const LOWER := 20.0
+# Nobody makes a move this early in a round, or this soon after the canyon has come down.
+const OPENING := Vector2(1.2, 2.2)
+const LANDING := Vector2(0.3, 0.7)
+# How long it takes to slash at somebody who has come close, and how far ahead it looks for that.
+const DRAW := Vector2(0.04, 0.2)
+const LEAD := 0.08
 const FIST := 46.0
+# How often it does each of the answers to a sword or somebody coming at it, and how long that goes for.
+const ANSWERS: Array[float] = [0.2, 0.25, 0.25, 0.3]
+const AGAIN := 0.4
+# Somebody who comes running does harm this long before they're there.
+const ARM := 0.2
 
 var _dice := RandomNumberGenerator.new()
-# How long until it looks round again, which way it runs until then, and whether nothing's in the way of a throw.
+# What it's like: how far off it likes to stay, how much it likes it high up, and how often it throws.
+var _keep: float
+var _climb: float
+var _throws: float
+# How long until it looks round again, whom it's after, and which way it runs until then.
 var _look := 0.0
+var _rival: Fighter
 var _way := Vector2.ZERO
-var _clear := false
-# How long until it hits out again.
-var _nerve := 0.3
-# Which way round somebody it goes.
+# Which way round them it goes.
 var _round := 1.0
-# The sword that's coming at it, and what it means to do about that.
-var _threat: Sword
-var _returns := 0
+var _nerve := 0.0
+var _move := Move.NONE
+var _left := 0.0
+var _draw := INF
+# Until when nobody makes a move, and when it was last here.
+var _calm := 0.0
+var _seen := INF
+# What's coming at it, which way and how soon it gets there, and what it means to do about it.
+var _threat: RefCounted
+var _stale := 0.0
+var _coming := Vector2.ZERO
+var _due := 0.0
 var _answer := Answer.NONE
 
 
 func _init(key := 0) -> void:
 	_dice.seed = key
+	_keep = _dice.randf_range(130.0, 200.0)
+	_climb = _dice.randf_range(0.012, 0.03)
+	_throws = _dice.randf_range(0.4, 0.7)
+	_nerve = _among(NERVE)
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	for bit: int in [Controls.JUMP, Controls.DODGE, Controls.DROP, Controls.ATTACK, Controls.THROW]:
 		seat.button(bit, false)
 	seat.bearing = Vector2.ZERO
+	if game.elapsed < _seen or game.elapsed > _seen + 0.5:
+		_calm = game.elapsed + _among(OPENING if game.elapsed < 1.0 else LANDING)
+	_seen = game.elapsed
 	_look -= dt
-	_nerve -= dt
-	var rival := game.nearest_rival(body)
-	if not rival or body.daze > 0.0 or body.lock > 0.0:
+	if _look <= 0.0 or _rival not in game.fighters or _rival.hp <= 0:
+		_look = _dice.randf_range(0.08, 0.2)
+		_rival = _victim(game, body)
+		if _dice.randf() < 0.08:
+			_round = -_round
+		if _rival and _move == Move.NONE:
+			_way = _best_way(game, body)
+	if not _rival or body.daze > 0.0 or body.lock > 0.0:
+		_move = Move.NONE
 		seat.motion(Vector2.ZERO, false)
 		return
-	var arena := game.arena
-	var sword := body.sword
-	var gap := arena.delta(body.center(), rival.center())
-	var far := gap.length()
-	var sight := Slopes.towards(body, rival)
-	seat.aim = sight.normalized()
-	if _look <= 0.0:
-		_look = _dice.randf_range(0.08, 0.2)
-		if _dice.randf() < 0.1:
-			_round = -_round
-		_clear = far < FAR and arena.shot_cover(body.center(), gap, 0.0, false, true, body.hand_level()).fraction > 1
-		_way = _choose(arena, body, rival, gap)
-	if _answers(game, body, seat):
-		pass
-	elif not sword.in_hand():
-		var home := arena.delta(body.center(), sword.pos)
-		_way = home.normalized()
-		if far < FIST and _nerve <= 0.0:
-			_nerve = _dice.randf_range(0.2, 0.5)
-			seat.button(Controls.ATTACK, true)
-		elif home.length() > 60.0 and home.length() < 200.0 and body.recharge <= 0.0:
-			seat.bearing = _way
-			seat.button(Controls.DODGE, true)
-	elif _nerve <= 0.0 and far <= sword.reach + Slopes.GIRTH:
-		_nerve = _dice.randf_range(0.2, 0.5)
-		seat.button(Controls.ATTACK, true)
-	elif _nerve <= 0.0 and far > NEAR and _clear and not rival.aloft():
-		_nerve = _dice.randf_range(0.5, 1.5)
-		seat.aim = (sight + rival.velocity * far / sword.speed).normalized().rotated(_dice.randfn(0.0, 0.05))
-		seat.button(Controls.THROW, true)
-	elif far > 110.0 and far < 230.0 and body.recharge <= 0.0 and _dice.randf() < 0.02:
-		seat.bearing = gap.normalized()
-		seat.button(Controls.DODGE, true)
+	seat.aim = Slopes.towards(body, _rival).normalized()
+	if not _answers(game, body, seat) and not _slashes(dt, game, body, seat):
+		if body.sword.in_hand():
+			_moves(dt, game, body, seat)
+		else:
+			_fetches(game, body, seat)
 	seat.motion(_way, false)
 
 
-# At them, a little to one side, and uphill as long as they're not close.
-func _choose(arena: Arena, body: Fighter, rival: Fighter, gap: Vector2) -> Vector2:
-	var way := gap.normalized()
-	if rival.daze > 0.0 or gap.length() < 90.0:
-		return way
-	var up := arena.relief.slope(body.center())
-	way += way.orthogonal() * _round * 0.45 + up * (0.9 if body.height <= rival.height + 8.0 else 0.3)
-	return way.normalized()
+func _among(span: Vector2) -> float:
+	return _dice.randf_range(span.x, span.y)
 
 
-# It makes up its mind once about every throw: hop over it, dash aside, send it back, or notice it too late.
-func _answers(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
-	for sword: Sword in game.swords:
-		if not sword.hot or game.side_of(sword.by) == body.side:
+# Whoever is easiest to get: close, dazed or without a sword. It doesn't change its mind for nothing.
+func _victim(game: Series, body: Fighter) -> Fighter:
+	var best: Fighter
+	var least := INF
+	for other: Fighter in game.fighters:
+		if other.hp <= 0 or other.side == body.side:
 			continue
-		var gap := game.arena.delta(sword.pos, body.center())
-		var along := gap.dot(sword.way)
-		if along < 0.0 or along > 260.0 or absf(gap.cross(sword.way)) > 34.0:
+		var far := game.arena.delta(body.center(), other.center()).length()
+		if other.daze > 0.0:
+			far *= 0.5
+		elif not other.sword.in_hand():
+			far *= 0.75
+		if other == _rival:
+			far *= 0.8
+		if far < least:
+			least = far
+			best = other
+	return best
+
+
+# Which way it's best to run, by what it's like a moment from now and a little later.
+func _best_way(game: Series, body: Fighter) -> Vector2:
+	var arena := game.arena
+	var from := body.center()
+	var across := arena.delta(from, _rival.center()).orthogonal().normalized() * _round
+	var best := Vector2.ZERO
+	# Standing still is no way to live.
+	var most := _worth(game, body, from) - 1.0
+	for i: int in WAYS:
+		var way := Vector2.from_angle(TAU * i / WAYS)
+		var worth := 0.65 * _worth(game, body, from + way * NEXT) + 0.35 * _worth(game, body, from + way * AFTER) + 0.3 * way.dot(_way)
+		if body.sword.in_hand():
+			worth += 0.5 * way.dot(across)
+		if worth > most:
+			most = worth
+			best = way
+	return best
+
+
+# How good a place is. Without a sword, the nearer to it the better.
+func _worth(game: Series, body: Fighter, at: Vector2) -> float:
+	var arena := game.arena
+	var armed := body.sword.in_hand()
+	var worth := 0.0
+	for other: Fighter in game.fighters:
+		if other == body or other.hp <= 0:
 			continue
-		if _threat != sword or _returns != sword.returns:
-			_threat = sword
-			_returns = sword.returns
-			_answer = _dice.randi_range(0, 3) as Answer
-		var left := along / sword.velocity.length()
-		match _answer:
-			Answer.HOP when left < 0.14 and body.ground:
-				seat.button(Controls.JUMP, true)
-				return true
-			Answer.DASH when left < 0.2 and body.recharge <= 0.0:
-				seat.bearing = sword.way.orthogonal() * _round
-				seat.button(Controls.DODGE, true)
-				return true
-			Answer.PARRY when left < 0.1 and body.sword.in_hand():
-				seat.aim = -sword.way
-				seat.button(Controls.ATTACK, true)
-				return true
+		var far := arena.delta(at, other.center()).length()
+		if other.side == body.side:
+			worth -= maxf(0.0, ELBOWS - far) / ELBOWS
+		elif other.sword.in_hand() and other.daze <= 0.0 and (other != _rival or not armed):
+			worth -= maxf(0.0, BERTH - far) / 40.0
+	if not armed:
+		return worth - arena.delta(at, body.sword.pos).length() / 40.0
+	var keep := _keep if _rival.sword.in_hand() else 60.0
+	return worth - absf(arena.delta(at, _rival.center()).length() - keep) / 50.0 \
+		+ clampf(arena.relief.at(at) - _rival.height, -50.0, 50.0) * _climb
+
+
+# Every so often it goes for them.
+func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	var gap := game.arena.delta(body.center(), _rival.center())
+	var far := gap.length()
+	if _move == Move.NONE:
+		if game.elapsed < _calm or far > FAR:
+			return
+		var open := _rival.daze > 0.0 or not _rival.sword.in_hand() or _rival.sword.rest > 0.1
+		var above := body.height - _rival.height
+		_nerve -= dt * (EAGER if open else TIMID if above < -LOWER else 1.0)
+		if _nerve > 0.0:
+			return
+		_nerve = _among(NERVE)
+		# From higher up a throw is faster and not so easy to stop.
+		if far > NEAR and not _rival.aloft() and _dice.randf() < _throws + 0.008 * maxf(0.0, above) and Slopes.clear(body, _rival):
+			seat.aim = (Slopes.towards(body, _rival) + _rival.velocity * far / body.sword.speed).normalized().rotated(_dice.randfn(0.0, 0.05))
+			seat.button(Controls.THROW, true)
+			return
+		if far > RUSH:
+			_nerve = 0.2
+			return
+		_move = Move.LEAP if above > -LOWER and _rival.daze <= 0.0 and _dice.randf() < 0.35 else Move.RUSH
+		_left = RUSH_TIME
+	_left -= dt
+	if _left <= 0.0 and body.ground:
+		_move = Move.NONE
+	elif _move == Move.RUSH:
+		_way = (gap + _rival.velocity * minf(far / Fighter.SPEED, 0.3)).normalized()
+		if body.recharge <= 0.0 and far > DASH.x and far < DASH.y:
+			seat.bearing = _way
+			seat.button(Controls.DODGE, true)
+	else:
+		_leaps(body, seat, gap)
+
+
+# Run at them, jump at the right distance and steer on the way down.
+func _leaps(body: Fighter, seat: Controls.Seat, gap: Vector2) -> void:
+	var spot := gap + _rival.velocity * (LEAP_TIME if body.ground else 0.1)
+	_way = spot.normalized() * minf(1.0, spot.length() / 30.0)
+	if body.ground and absf(spot.length() - LEAP) < 12.0:
+		_left = LEAP_TIME * 1.5
+		seat.button(Controls.JUMP, true)
+
+
+# Whoever has come close gets slashed at, though not at once: nobody's that quick. In a hop it's after their head first.
+func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	var rival := game.nearest_rival(body)
+	var gap := game.arena.delta(body.center(), rival.center())
+	var armed := body.sword.in_hand()
+	var reach := body.sword.reach + Slopes.GIRTH if armed else FIST
+	if (gap + (rival.velocity - body.velocity) * LEAD).length() > reach or rival.aloft() or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
+			or (_move == Move.LEAP and not body.ground and rival.daze <= 0.0) or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
+		_draw = INF
 		return false
-	_threat = null
+	if _draw == INF:
+		_draw = 0.0 if _move == Move.RUSH or (_answer == Answer.PARRY and _threat == rival) else _among(DRAW)
+	_draw -= dt
+	if _draw > 0.0:
+		return false
+	_draw = INF
+	_move = Move.NONE
+	_nerve = _among(NERVE)
+	seat.aim = gap.normalized()
+	seat.button(Controls.ATTACK, true)
+	return true
+
+
+# Home to its sword, the last stretch in a dash: nobody can hit it in one.
+func _fetches(game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	_move = Move.NONE
+	var home := game.arena.delta(body.center(), body.sword.pos)
+	if home.length() < NEXT:
+		_way = home.normalized()
+	if body.recharge <= 0.0 and home.length() > 50.0 and home.length() < 180.0:
+		_way = home.normalized()
+		seat.bearing = _way
+		seat.button(Controls.DODGE, true)
+
+
+# It makes up its mind once about everything that comes at it: hop over it, dash aside, hit back, or notice it too late.
+func _answers(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	var threat := _danger(game, body)
+	if not threat:
+		return false
+	if threat != _threat or game.elapsed > _stale:
+		_threat = threat
+		_answer = _dice.rand_weighted(ANSWERS) as Answer
+	_stale = game.elapsed + AGAIN
+	match _answer:
+		Answer.HOP when _due < 0.14 and body.ground:
+			seat.button(Controls.JUMP, true)
+			return true
+		Answer.DASH when _due < 0.18 and body.recharge <= 0.0:
+			# Straight at its own sword when that comes back: a dash catches it.
+			seat.bearing = -_coming if threat == body.sword else _coming.orthogonal() * _round
+			seat.button(Controls.DODGE, true)
+			return true
+		Answer.PARRY when _due < 0.1 and threat is Sword and body.sword.in_hand():
+			seat.aim = -_coming
+			seat.button(Controls.ATTACK, true)
+			return true
 	return false
+
+
+# The sword that's about to get to it, or whoever comes at it with theirs.
+func _danger(game: Series, body: Fighter) -> RefCounted:
+	for sword: Sword in game.swords:
+		if sword.hot and game.side_of(sword.by) != body.side and _meets(game.arena.delta(sword.pos, body.center()), sword.velocity, 260.0):
+			return sword
+	for other: Fighter in game.fighters:
+		if other.hp <= 0 or other.side == body.side or not other.sword.in_hand() or other.daze > 0.0 or other.velocity.length() < 200.0:
+			continue
+		if _meets(game.arena.delta(other.center(), body.center()), other.velocity, 190.0 if other.dash > 0.0 else 130.0):
+			if other.dash <= 0.0:
+				_due = maxf(0.0, _due - ARM)
+			return other
+	return null
+
+
+func _meets(gap: Vector2, velocity: Vector2, far: float) -> bool:
+	_coming = velocity.normalized()
+	var along := gap.dot(_coming)
+	_due = along / velocity.length()
+	return along > 0.0 and along < far and absf(gap.cross(_coming)) < 36.0
