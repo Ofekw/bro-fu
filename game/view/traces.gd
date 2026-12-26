@@ -1,7 +1,7 @@
 ## What's over in a moment: the way the gun of the opening demonstration shoots, the way the shot that knocked
 ## someone out came, the way a punch or a dive is about to go, and a mark of its own for a shot that was dodged
-## or wasted. Three of them may cover someone in the fight: the way of a punch and of thrown gold, so they can see that
-## it's meant for them, and where a shot from right beside them came from, which would be hidden otherwise.
+## or wasted. Two of them may cover someone in the fight: the way of thrown gold, so they can see that it's meant for
+## them, and where a shot from right beside them came from, which would be hidden otherwise.
 extends "res://game/view/air.gd"
 
 const Beam = preload("res://game/view/beam.gd")
@@ -30,14 +30,15 @@ const CLOSE := 120.0
 # A disc comes home the way it went, so each way keeps this far to one side.
 const LANE := 5.0
 # The way of a punch: where it starts and ends, counted from the middle of whoever is about to do it, how wide its
-# line is, how tall the fist at its end is, and how near it hangs, which is in front of everyone. It ends where a
-# punch still hits.
+# line is and how tall the fist at its end is. It ends where a punch still hits.
 const PUNCH := Vector2(34, 116)
 const THICK := 9.0
 const FIST := 22.0
 # The arrow for thrown gold goes this far. The gold itself flies on for longer.
 const THROW := 170.0
+# How near that hangs, which is in front of everyone. A punch hangs right behind them, so nobody loses sight of who's in it.
 const FRONT := 5.5
+const BEHIND := 1.1
 # The way a zombie is about to leap: how far apart the dots along it are, how many there can be, and how big the first
 # and the last are.
 const STEP := 26.0
@@ -451,18 +452,18 @@ func _warn_ahead(body: Fighter) -> void:
 	if reach < PUNCH.x + THICK:
 		return
 	var tint := Color(_color(body.id), 0)
-	var form := Basis(Vector3.BACK, atan2(-way.x, -way.y)) * Basis.from_scale(Vector3.ONE * _shrink(FRONT))
+	var form := Basis(Vector3.BACK, atan2(-way.x, -way.y)) * Basis.from_scale(Vector3.ONE * _shrink(BEHIND))
 	# A bar sticks out half its width past both its ends.
 	var line := Vector2(PUNCH.x + THICK * 0.5, reach - FIST)
 	var full := lerpf(line.x, line.y, body.windup)
 	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way * reach).grow(20)):
 		var start := from + shift
 		if line.y > line.x:
-			_bar(start + way * line.x, start + way * line.y, THICK + 2.0 * RIM, FRONT, Color(Look.INK, 0))
-			_bar(start + way * line.x, start + way * full, THICK, FRONT + 0.05, tint)
+			_bar(start + way * line.x, start + way * line.y, THICK + 2.0 * RIM, BEHIND, Color(Look.INK, 0))
+			_bar(start + way * line.x, start + way * full, THICK, BEHIND + 0.05, tint)
 		var end := start + way * (reach - FIST * 0.5)
-		_fist_backs.put(Transform3D(form, _spot(end, FRONT + 0.1)), Color(Look.INK, 0))
-		_fists.put(Transform3D(form, _spot(end, FRONT + 0.15)), tint)
+		_fist_backs.put(Transform3D(form, _spot(end, BEHIND + 0.1)), Color(Look.INK, 0))
+		_fists.put(Transform3D(form, _spot(end, BEHIND + 0.15)), tint)
 
 
 # The way the gold is about to go: an arrow that fills up until it can leave their hands.
