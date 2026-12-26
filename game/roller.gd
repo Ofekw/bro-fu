@@ -98,7 +98,7 @@ func arrows() -> Array[Transform2D]:
 		var beat := 3 + nth * 2
 		var size := smoothstep(0.0, 0.12, wound() - nth * 0.12)
 		var along := stage.delta(course[beat - 1], course[beat + 1]) if course else Vector2.ZERO
-		if size and along.length() > 4 and beat * BEAT > going + 0.1:
+		if size and along.length() > 4 and beat * BEAT > going + 0.14:
 			shown.append(Transform2D(along.angle(), Vector2.ONE * size, 0, course[beat]))
 	return shown
 
