@@ -342,7 +342,7 @@ func tick(dt: float, still: bool) -> void:
 		drill.extra = 0
 	if move != Move.DASH and _prize < LINGERS:
 		var at := _at(Vector2(_prize_x, PRIZE * TALL[Move.DASH] / ONCE), 0.6)
-		_gift.offer(at, at, maxf(0.0, _prize - LINGERS + Gift.FETCHES), -1.0)
+		_gift.offer(at, at, maxf(0.0, _prize - (LINGERS - Gift.FETCHES if move == Move.JUMP else 0.0)), -1.0)
 	var model := cast.hire(_id).model
 	model.wear(_worn)
 	model.undead = _dead

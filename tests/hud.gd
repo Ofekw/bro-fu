@@ -2224,15 +2224,16 @@ func _every_move() -> void:
 	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.DROP, JOY_BUTTON_DPAD_DOWN, second], [Drill.Move.DASH, JOY_BUTTON_B, second]]:
 		var move: int = press[0]
 		var plate := Rect2i(_sign_of(move))
-		var before := _painted(await _picture(), plate, Main.Ui.Look.CLOUD)
+		var tint: Color = Main.Ui.Look.CREW[press[2]][0]
+		var before := _painted(await _picture(), plate, tint)
 		if press[2]:
 			_pad(5, press[1])
 		else:
 			_key(press[1])
 		_ticks(1)
-		var lit := _painted(await _picture(), plate, Main.Ui.Look.CLOUD)
+		var lit := _painted(await _picture(), plate, tint)
 		if not game.guide or drill.at != move or drill.who != press[2] or lit < before + 1500:
-			_fail("P%d's button must turn the page to move %d: move %d by P%d, %d and then %d bright pixels" % [press[2] + 1, move, drill.at, drill.who + 1, before, lit])
+			_fail("P%d's button must turn the page to move %d: move %d by P%d, %d and then %d pixels in their color" % [press[2] + 1, move, drill.at, drill.who + 1, before, lit])
 		_ticks(40)
 		if not lobby.cast.there(press[2]):
 			_fail("The fighter of P%d must show move %d" % [press[2] + 1, move])
@@ -2241,9 +2242,9 @@ func _every_move() -> void:
 	if asked < 300 or left > asked / 10:
 		_fail("The guide must ask for a button until somebody tries one: %d, then %d golden pixels" % [asked, left])
 	for known: Array in [[Drill.Move.JUMP, 0], [Drill.Move.DROP, second]]:
-		var tinted := _painted(image, Rect2i(_sign_of(known[0])), Main.Ui.Look.CREW[known[1]][0])
-		if tinted < 1500:
-			_fail("The sign of move %d must have the color of P%d, who has tried it, but only %d pixels do" % [known[0], known[1] + 1, tinted])
+		var ticked := _painted(image, Rect2i(_sign_of(known[0])), Main.Ui.Look.CREW[known[1]][0])
+		if ticked < 80 or ticked > 500:
+			_fail("Move %d must have a check in the color of P%d, who has tried it, but %d pixels have it" % [known[0], known[1] + 1, ticked])
 	# Left alone, it goes on with the next one. Whoever dashed has sent a shot back.
 	var turns: Array[int] = []
 	var ball: Node3D = lobby._bolts.get_child(Bolts.MANY + second)

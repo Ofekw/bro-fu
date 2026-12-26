@@ -60,6 +60,7 @@ const HEIGHTS := Vector2(184, 540)
 # The sheet over a paused match: where it starts and how big a row is.
 const SHEET := Vector2(30, 150)
 const ROW := Vector2(600, 104)
+const NEXT_ROW := ROW.y + 14.0
 # How wide the part of a row with the buttons is, and the one with the move's name.
 const KEYED := 380.0
 const CALLED := 118.0
@@ -76,7 +77,7 @@ const CRATES := [Icon.CRATE, "CRATES HOLD MORE SHOTS"]
 const FISTS := [Icon.FIST, "NO SHOTS LEFT? PUNCH"]
 const BURSTS := [[Icon.DASH, "A QUICK BURST TO THE SIDE"], [Icon.WAYS, "PICK A DIRECTION + DASH"]]
 const RETURNS := [[Icon.BOLT, "DASHING CATCHES SHOTS"], [Icon.RETURN, "DASHING SENDS SHOTS BACK"]]
-const TOGETHER := [Icon.BRO, "PRESS IT WITH A TEAMMATE"]
+const TOGETHER := [Icon.BRO, "BOTH PRESS FOR A BEAM"]
 const BEAMS := [Icon.SKULL, "THE BEAM KNOCKS THEM OUT"]
 const AGAIN := {
 	Drill.Again.HOP: [[Icon.HOP, "HOP BACK TO A TEAMMATE"]],
@@ -113,8 +114,6 @@ static func draw(on: CanvasItem, drill: Drill, controls: Controls, rules: Rules,
 	if drill.fresh and staged and not drill.aims():
 		_golden(on, Pen.bar(ASKS, Vector2(Type.width(INVITES, 18) + 44, 32)))
 		Type.draw(on, INVITES, ASKS - Vector2(0, 9), 18, Look.INK, Type.MID)
-	elif drill.fresh and not staged and not notice:
-		Type.draw(on, INVITES, Vector2(640, 104), 18, Look.GOLD[1], Type.MID, 3.5, Look.INK)
 
 
 # Which sign the pointer is on, as the move it stands for, or -1.
@@ -130,8 +129,8 @@ static func _box(i: int, many: int) -> Rect2:
 	return Rect2(Vector2(640 + (i - (many - 1) * 0.5) * PITCH, STRIP) - TILE * 0.5, TILE)
 
 
-# The one on show stands out, and a line in it says how soon the next one comes. Those that somebody has tried have that
-# player's color. Beside them is what brings the next one now.
+# The one on show has the color of the plate below the stage, and a line in it says how soon the next one comes. Those that
+# somebody has tried have a check mark in that player's color. Beside them is what brings the next one now.
 static func _strip(on: CanvasItem, drill: Drill, pointer: Vector2) -> void:
 	var list := drill.stops()
 	var over := tile(drill, pointer)
@@ -141,14 +140,17 @@ static func _strip(on: CanvasItem, drill: Drill, pointer: Vector2) -> void:
 		var box := _box(i, list.size()).grow(5.0 if shown else 0.0)
 		var ring := Pen.chip(box, 11)
 		Pen.fill(on, ring, [Look.INK], 3.0)
-		Pen.fill(on, ring, [Look.CLOUD if shown else Look.CREW[tried][0] if tried >= 0 else Look.COBALT])
+		Pen.fill(on, ring, [Look.CREW[drill.who][0] if shown else Look.COBALT])
 		if list[i] == over and not shown:
 			Pen.frame(on, ring, Look.HOT, 2.0)
 		var middle := box.get_center()
-		_sign(on, list[i], middle - Vector2(0, 9), 27.0 if shown else 25.0, shown or tried >= 0)
-		Type.draw(on, NAMES[list[i]], Vector2(middle.x, middle.y + 9), CALLS, Look.INK if shown or tried >= 0 else Look.PAPER, Type.MID)
+		_sign(on, list[i], middle - Vector2(0, 9), 27.0 if shown else 25.0, shown)
+		Type.draw(on, NAMES[list[i]], Vector2(middle.x, middle.y + 9), CALLS, Look.INK if shown else Look.PAPER, Type.MID)
 		if shown and drill.progress() > 0.0:
 			on.draw_rect(Rect2(box.position.x + 11, box.end.y - 6, (box.size.x - 22) * drill.progress(), 3), Look.NAVY)
+		if tried >= 0:
+			var news := 0.0 if drill.still else 1.0 - smoothstep(0.0, POPS, drill.tried[list[i]])
+			Menu.mark(on, Icon.CHECK, Look.CREW[tried][0], Look.INK, Vector2(box.end.x - 6, box.position.y + 5), 9.0 + 6.0 * news)
 	var row := Menu.presses(KEY_ENTER, "START")
 	var x := _box(list.size() - 1, list.size()).end.x + 22
 	Type.draw(on, Icon.NEXT, Vector2(x + 7, STRIP - 9), 18, Look.PAPER, Type.MID, 3.0, Look.INK)
@@ -234,18 +236,25 @@ static func _sheet(on: CanvasItem, drill: Drill, seat: Controls.Seat) -> void:
 	var size := 22.0
 	for move: int in list:
 		size = minf(size, 22.0 * CALLED / Type.width(NAMES[move], 22))
+	# A dash that can go any way needs the most buttons, so it gets the place that would be left over.
+	var tall := list.find(Move.DASH) if drill.any_way and list.size() % 2 else list.size()
 	for i: int in list.size():
-		var box := Rect2(SHEET + Vector2(floori(float(i) / rows) * (ROW.x + 20), (i % rows) * (ROW.y + 14)), ROW)
+		var box := Rect2(SHEET + Vector2(floori(float(i) / rows) * (ROW.x + 20), (i % rows + int(i > tall)) * NEXT_ROW), ROW)
+		if i == tall:
+			box.size.y += NEXT_ROW
 		var lit := drill.glow(list[i])
 		var dark := Menu.turned(lit)
 		Pen.fill(on, Pen.slab(box), [Color(Look.INK, 0.94).lerp(Look.CLOUD, lit)])
-		_sign(on, list[i], Vector2(box.position.x + 48, box.get_center().y), 38.0, dark)
-		Type.draw(on, NAMES[list[i]], Vector2(box.position.x + 84, box.get_center().y - size * 0.5), size, Look.INK if dark else Look.PAPER)
-		_keys(on, drill, seat, list[i], Rect2(box.position + Vector2(ROW.x - KEYED - 14, 0), Vector2(KEYED, ROW.y)))
+		# The taller one leans further in.
+		var x := box.position.x + (box.size.y - ROW.y) * 0.12
+		_sign(on, list[i], Vector2(x + 48, box.get_center().y), 38.0, dark)
+		Type.draw(on, NAMES[list[i]], Vector2(x + 84, box.get_center().y - size * 0.5), size, Look.INK if dark else Look.PAPER)
+		_keys(on, drill, seat, list[i], Rect2(box.position + Vector2(ROW.x - KEYED - 14, 0), Vector2(KEYED, box.size.y)), i == tall)
 
 
-# What to press, on the keyboard and on a gamepad. The side the reader uses is the bright one.
-static func _keys(on: CanvasItem, drill: Drill, seat: Controls.Seat, move: int, box: Rect2) -> void:
+# What to press, on the keyboard and on a gamepad, side by side or one below the other. The one the reader uses is the
+# bright one.
+static func _keys(on: CanvasItem, drill: Drill, seat: Controls.Seat, move: int, box: Rect2, below := false) -> void:
 	# Coming back takes two buttons, one after the other.
 	var moves: Array[int] = [move, move]
 	if move == Move.BACK:
@@ -258,39 +267,36 @@ static func _keys(on: CanvasItem, drill: Drill, seat: Controls.Seat, move: int, 
 			if drill.again == Drill.Again.CLIMB:
 				found.append_array(ways(seat.layout, side, Move.SHOOT).slice(0, 1))
 		both.append(found)
-	var size := fit(both, box.size.x, 2 if move == Move.BACK else 1)
+	var size := fit(both, box.size.x, 2 if move == Move.BACK else 1, below)
 	var sign := _device(box.size.x)
 	var icon := sign * 0.75
 	var high := 50.0 if box.size.x > KEYED else 42.0
 	var wide: Array[float] = []
-	var all := BREAK
-	for side: int in both.size():
-		var found: Array[Array] = both[side]
+	for found: Array[Array] in both:
 		wide.append(sign + takes(found, size))
-		all += wide[side]
-	var middle := box.get_center().y
-	var x := box.get_center().x - all * 0.5
+	var start := box.get_center() - Vector2(wide.max() if below else wide[0] + BREAK + wide[1], NEXT_ROW if below else 0.0) * 0.5
 	for side: int in both.size():
 		var found: Array[Array] = both[side]
 		var own := drill.using < 0 or drill.using == side
 		if own:
-			Pen.fill(on, Pen.slab(Rect2(x - 13, middle - high, wide[side] + 26, high * 2.0)), [Look.COBALT])
-		Type.draw(on, DEVICES[side], Vector2(x + icon * 0.45, middle - icon * 0.5), icon, Look.PAPER if own else Look.LILAC, Type.MID)
-		var at := x + sign
+			Pen.fill(on, Pen.slab(Rect2(start.x - 13, start.y - high, wide[side] + 26, high * 2.0)), [Look.COBALT])
+		Type.draw(on, DEVICES[side], start + Vector2(icon * 0.45, -icon * 0.5), icon, Look.PAPER if own else Look.LILAC, Type.MID)
+		var at := Vector2(start.x + sign, start.y)
 		for i: int in found.size():
 			var row: Array[Menu.Cap] = found[i]
 			var takes_up := Menu.span(row, size)
 			for key: Menu.Cap in row:
 				# The fighter uses the first way there is.
 				_light(drill, side, moves[mini(i, 1)], key, own and (i == 0 or move == Move.BACK))
+			var gap := at - Vector2(BETWEEN * 0.5, 0)
 			if i and move == Move.BACK:
-				Type.draw(on, Icon.NEXT, Vector2(at - BETWEEN * 0.5, middle - 6), 12, Look.LILAC, Type.MID)
+				Type.draw(on, Icon.NEXT, gap - Vector2(0, 6), 12, Look.LILAC, Type.MID)
 			elif i:
 				var slash := Vector2(3, -11) * high / 42.0
-				on.draw_line(Vector2(at - BETWEEN * 0.5, middle) - slash, Vector2(at - BETWEEN * 0.5, middle) + slash, Look.LILAC, 2.5, true)
-			Menu.keys(on, row, Vector2(at + takes_up * 0.5, middle), size)
-			at += takes_up + BETWEEN
-		x += wide[side] + BREAK
+				on.draw_line(gap - slash, gap + slash, Look.LILAC, 2.5, true)
+			Menu.keys(on, row, at + Vector2(takes_up * 0.5, 0), size)
+			at.x += takes_up + BETWEEN
+		start += Vector2(0, NEXT_ROW) if below else Vector2(wide[side] + BREAK, 0)
 
 
 # How much room the sign of a device takes in a box this wide: the panel, or a row of the sheet.
@@ -304,23 +310,30 @@ static func room(wide: float) -> float:
 
 
 # Leaves out the ways there's no room for there on either device, and returns how big the caps of the others can be.
-static func fit(both: Array[Array], wide: float, least := 1) -> float:
+# "below" is for one device below the other.
+static func fit(both: Array[Array], wide: float, least := 1, below := false) -> float:
 	var space := room(wide)
 	var sizes := SIZES if wide > KEYED else SIZES.slice(SIZES.find(SMALLER))
 	for many: int in range(2, least - 1, -1):
 		for found: Array[Array] in both:
 			found.resize(mini(found.size(), many))
 		for size: float in (sizes.slice(0, 3) if many > least else sizes):
-			if takes(both[0], size) + takes(both[1], size) <= space:
+			if _across(both, size, below) <= space:
 				return size
 	for letters: int in [9, 6, 4]:
 		for found: Array[Array] in both:
 			for row: Array[Menu.Cap] in found:
 				for key: Menu.Cap in row:
 					key.label = Bindings.fit(key.label, letters)
-		if takes(both[0], 13.0) + takes(both[1], 13.0) <= space:
+		if _across(both, 13.0, below) <= space:
 			break
 	return 13.0
+
+
+static func _across(both: Array[Array], size: float, below: bool) -> float:
+	var desk := takes(both[0], size)
+	var pad := takes(both[1], size)
+	return maxf(desk, pad) if below else desk + pad
 
 
 # The crosshair in front of the gun, and the line on which a shot would fly there.

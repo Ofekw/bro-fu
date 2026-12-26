@@ -334,22 +334,22 @@ static func _stick(on: CanvasItem, key: Cap, at: Vector2, tall: float) -> void:
 	_ways(on, key, at, Vector2.ONE * tall * 0.47, tall)
 
 
-# A mouse from above: the button to press is lit, or arrows show that it's moved.
+# A mouse from above: the button to press is golden, or arrows show that it's moved.
 static func _mouse(on: CanvasItem, key: Cap, at: Vector2, tall: float) -> void:
-	var half := Vector2(0.21, 0.31) * tall if key.ways else Vector2(0.33, 0.47) * tall
+	var half := Vector2(0.21, 0.31) * tall if key.ways else Vector2(0.41, 0.49) * tall
 	var box := Rect2(at - half, half * 2.0)
 	var ring := Pen.chip(box, half.x * 0.62)
 	_heat(on, ring, key.heat, tall * 0.5)
 	Pen.fill(on, ring, [Color(Look.INK, 0.8)])
 	if key.button:
 		var side := box
-		side.size = Vector2(half.x, half.y * 0.86)
+		side.size = Vector2(half.x, half.y)
 		if key.button > 0:
 			side.position.x = at.x
-		_part(on, ring, side, Look.CLOUD.lerp(Look.HOT, key.heat))
+		_part(on, ring, side, Look.GOLD[1])
 	var ink := Look.CLOUD_SHADE.lerp(Look.HOT, key.heat)
 	Pen.frame(on, ring, ink, 2.0)
-	var under := box.position.y + half.y * 0.86
+	var under := box.position.y + half.y
 	on.draw_line(Vector2(box.position.x, under), Vector2(box.end.x, under), ink, 2.0)
 	on.draw_line(Vector2(at.x, box.position.y), Vector2(at.x, under), ink, 2.0)
 	_ways(on, key, at, half + Vector2.ONE * tall * 0.1, tall)
@@ -398,7 +398,7 @@ static func cap_width(key: Cap, size: float) -> float:
 	var level := key.ways.any(func(way: Vector2) -> bool: return way.x != 0.0)
 	match key.art:
 		&"stick": return tall * (1.5 if level else 0.84)
-		&"mouse": return tall * (1.16 if level else 0.66)
+		&"mouse": return tall * (1.16 if level else 0.84)
 		&"cluster": return (NEXT_KEY * 2.0 + SMALL_KEY) * _bigger(size)
 		&"plus": return PLUS * 0.72 * _bigger(size)
 	if key.pad and key.label.length() == 1:
