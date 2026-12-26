@@ -5,6 +5,7 @@ extends Node2D
 ## It draws again every tick, so shapes that don't change are cut once and kept.
 
 const Answer = preload("res://game/ui/answer.gd")
+const Alarm = preload("res://game/view/rally.gd")
 const Arena = preload("res://game/arena.gd")
 const Badge = preload("res://game/ui/badge.gd")
 const BroFu = preload("res://game/bro_fu.gd")
@@ -16,6 +17,7 @@ const Marker = preload("res://game/ui/marker.gd")
 const Objective = preload("res://game/objective.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Powers = preload("res://game/powers.gd")
+const Rally = preload("res://game/rally.gd")
 const Series = preload("res://game/series.gd")
 const Spread = preload("res://game/ui/spread.gd")
 const Traces = preload("res://game/view/traces.gd")
@@ -68,6 +70,8 @@ const EARSHOT := 90.0
 const BLINK := 0.06
 # Whoever is out goes without a marker until their pieces have flown apart.
 const APART := 10.0 / 60.0
+# What goes beside their skull if they were knocked out from far away.
+const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL}
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
@@ -338,6 +342,7 @@ func _hold_back(mark: Mark, by: int) -> void:
 	mark.late = APART
 	mark.whole = 0.0
 	mark.by = by
+	mark.cause = CAUSES.get(series.how, "")
 	mark.told = APART + DOWN
 
 
@@ -476,6 +481,28 @@ func _landing(body: Fighter) -> Rect2:
 	return Rect2(pin(body.landing) - half, half * 2.0)
 
 
+# Whether a dive ends on a floor. Over an open shaft its line stops short, and there's no plate.
+func _lands(body: Fighter) -> bool:
+	return (body.landing.y <= arena.bottom and body.landing.y >= Arena.TOP) \
+		or (body.landing.y - body.pos.y) * body.down <= Traces.SOON * Fighter.DIVE_SPEED
+
+
+# Where the sign goes that tells someone which way to dash at a ball, at its biggest.
+func _call(ball: Rally) -> Rect2:
+	var gap := arena.delta(ball.target.center(), ball.pos)
+	var size := Vector2.ONE * Alarm.SIGN * 0.5 * (1.0 + Alarm.KICK)
+	var out := Alarm.TIGHT + minf(Alarm.WIDE, maxf(0.0, gap.length() - ball.reach()) * Alarm.SHARE) + Alarm.THICK + size.x
+	var half := arena.view.basis_xform(size).abs()
+	return Rect2(pin(ball.target.center()) + arena.view.basis_xform(gap.normalized() * out) - half, half * 2.0)
+
+
+# Whether this part of the screen covers one of those.
+func _hides_call(area: Rect2) -> bool:
+	return series.phase == Series.Phase.PLAY and series.pulses.any(func(shot: Series.Cast.Pulse) -> bool:
+		var ball := shot as Rally
+		return ball and ball.chases() and area.intersects(_call(ball)))
+
+
 # Whether this part of the screen covers any of that, or the arrow that shows the way.
 func _hides_warning(body: Fighter, area: Rect2) -> bool:
 	if body.hp <= 0 or not _bracing(body):
@@ -486,7 +513,10 @@ func _hides_warning(body: Fighter, area: Rect2) -> bool:
 		return false
 	var from := pin(body.center())
 	var to := from
-	if body.diving:
+	if body.diving and not _lands(body):
+		from = pin(body.pos)
+		to = from + arena.view.basis_xform(Vector2(0, Traces.SOON * Fighter.DIVE_SPEED * body.down))
+	elif body.diving:
 		if area.intersects(_landing(body)):
 			return true
 		to = pin(body.landing)
@@ -531,9 +561,9 @@ func _blow(body: Fighter) -> Rect2:
 
 
 # How solid something of theirs may be in this part of the screen. Nothing of it is left while they strike or
-# are about to be struck. What only hangs over a warning lets it through.
+# are about to be struck, or in front of the way to dash. What only hangs over a warning lets it through.
 func _room_for(body: Fighter, area: Rect2, blows: Array[Rect2]) -> float:
-	if _striking(body) or blows.any(func(blow: Rect2) -> bool:
+	if _striking(body) or _hides_call(area) or blows.any(func(blow: Rect2) -> bool:
 			return blow.intersects(area) or (_in_play(body) and blow.intersects(_space(body)))) \
 			or series.bros.any(func(pair: BroFu) -> bool: return pair.beam > 0.0 and _joins_through(pair, area.grow(BroFu.WIDE))):
 		return 0.0
@@ -719,7 +749,7 @@ func _place(dt: float) -> void:
 		rows.append(mark)
 		if body.hp > 0 and mark.room > 0.0:
 			rows.append(_reserve(mark.pose, _pose(body), mark.room))
-		if body.hp > 0 and body.diving:
+		if body.hp > 0 and body.diving and _lands(body):
 			rows.append(_reserve(mark.landing, _landing(body), mark.brace))
 	# A button beyond a marker needs room as well, so for now they're one.
 	var more: Array[Vector2] = []

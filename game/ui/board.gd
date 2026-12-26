@@ -27,11 +27,18 @@ const BROAD := 1160.0
 const TALL := 38.0
 const SEAM := 4.0
 const STONE := 13.5
-# Room for one badge, and for the points beside it.
+# Room for one badge, for the line between two teammates, and for the points beside them.
 const BADGE_STEP := 35.0
+const LINK := 15.0
 const SLOT := Vector2(17, 16)
 const SLOT_STEP := 21.0
 const DIGITS := 21.0
+# That line beats while they have a Bro-Fu to come, and runs flat after it. One unit is this big.
+const BEAT := 21.0
+const PULSE := [Vector2(-0.5, -0.11), Vector2(-0.25, -0.11), Vector2(-0.09, -0.5), Vector2(-0.02, -0.5), Vector2(0.11, -0.02),
+	Vector2(0.14, -0.11), Vector2(0.5, -0.11), Vector2(0.5, 0.11), Vector2(0.28, 0.11), Vector2(0.14, 0.5), Vector2(0.06, 0.5),
+	Vector2(-0.06, 0.02), Vector2(-0.11, 0.11), Vector2(-0.5, 0.11)]
+const FLAT := [Vector2(-0.5, -0.09), Vector2(0.5, -0.09), Vector2(0.5, 0.09), Vector2(-0.5, 0.09)]
 const POP := 0.34
 # How long the board sits in the middle before the new point lands.
 const LAND := 0.26
@@ -250,6 +257,8 @@ func _facts() -> Array:
 	var facts := [beat, series.phase, series.round_winner, series.map, _clock(), _shown.duplicate(),
 		_world_shown(), _coming(), snappedf(_share(), 0.01),
 		_words, snappedf(_wide, 0.1), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01), snappedf(_fold, 0.01)]
+	for pair: Series.BroFu in series.bros:
+		facts.append(pair.spent)
 	for body: Fighter in series.fighters:
 		facts.append(-1.0 if body.hp > 0 else 2.0 + snappedf(body.head.left, 0.05) if _hopping(body) else snappedf(_back(body), 0.03))
 	return facts
@@ -289,7 +298,7 @@ func _crew(side: int) -> Array[int]:
 
 func _side_width() -> float:
 	var badges := BADGE_STEP * (2 if series.players.size() == 4 else 1)
-	return 26.0 + badges + (SLOT_STEP * Series.TO_WIN if series.mode == Series.Mode.LAST else 50.0) * (1.0 - _fold)
+	return 26.0 + badges + (LINK if series.bros else 0.0) + (SLOT_STEP * Series.TO_WIN if series.mode == Series.Mode.LAST else 50.0) * (1.0 - _fold)
 
 
 # "flip" mirrors the order, so both sides fill towards the crown between them.
@@ -304,6 +313,10 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 	if framed > 0.0:
 		sheet.frame(Pen.bar(Vector2(x, 0), Vector2(wide - 3.0, TALL - 3.0)), Color(tones[0], framed), 3.0)
 	var pen := x - way * (wide * 0.5 - 12.0)
+	var bros := series.bro(_crew(side)[0])
+	if bros:
+		var place := Transform2D(0, Vector2(BEAT, BEAT), 0, Vector2(pen + way * (BADGE_STEP + LINK * 0.5), 0))
+		sheet.fill(place * PackedVector2Array(FLAT if bros.spent else PULSE), [Color(tones[2], 0.8) if bros.spent else Look.PAPER])
 	for id: int in _crew(side):
 		var at := Vector2(pen + way * BADGE_STEP * 0.5, 0)
 		pen += way * BADGE_STEP
@@ -318,6 +331,8 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 			Badge.put(sheet, id, at, STONE * 0.76)
 		else:
 			Badge.put_out(sheet, id, at, STONE, _back(body))
+		if bros and id == bros.ids[0]:
+			pen += way * LINK
 	pen += way * 5.0
 	if series.mode == Series.Mode.LAST:
 		_slots(sheet, side, pen, way, tones)

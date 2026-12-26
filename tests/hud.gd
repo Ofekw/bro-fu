@@ -485,7 +485,8 @@ func _prize_and_skull() -> void:
 
 
 # In 3D, someone who's out has no marker until their pieces have flown apart. Then a stone that points at their skull
-# says who did it, also over a head that hops on. Spikes and walls leave none, because nobody did that.
+# says who did it, also over a head that hops on. What hit them from far away stands between the two. Spikes and
+# walls leave none of that, because nobody did it.
 func _who_did_it() -> void:
 	_open_air()
 	var bout := game.series
@@ -521,6 +522,17 @@ func _who_did_it() -> void:
 		var told := _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
 		if told < 25:
 			_fail("P1's color should be beside the skull of P%d (%d pixels)" % [target + 1, told])
+	fighters[2].hp = 0
+	var tints: Array[int] = []
+	for how: StringName in [&"shot", &"rally", &"beam", &"rock"]:
+		bout.how = how
+		marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
+		bout.how = &""
+		for i: int in 27:
+			marks.tick(1.0 / 60)
+		tints.append(_painted(await _picture(), Rect2i(marks._marks[2].box()), Main.Ui.Look.CREW[0][0]))
+	if tints.slice(1).min() < tints[0] + 40:
+		_fail("Beside P3's skull should be what hit them from afar, in P1's color, and nothing for a shot %s" % [tints])
 	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
 	if marks._marks[2].tells():
 		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
@@ -567,6 +579,16 @@ func _quiet() -> void:
 	for i: int in 30:
 		marks.tick(1.0 / 60)
 	await _only_stones(marks, [0, 1, 2, 3], "Half a second later")
+	# Nor may anything hide which way to dash at a ball. That's right where P1's marker hangs if it comes from above.
+	var ball := Series.Rally.new(fighters[3], fighters[0], 1)
+	bout.pulses.append(ball)
+	for way: Vector2 in [Vector2.LEFT, Vector2.UP]:
+		ball.pos = fighters[0].center() + way * 250
+		marks.tick(1.0)
+		if (marks._marks[0].whole <= 0.0) != (way == Vector2.UP) or marks._marks[1].whole < 1.0:
+			_fail("Only P1's marker should go, and only for a ball from above (%s: %.2f and %.2f)" % \
+				[way, marks._marks[0].whole, marks._marks[1].whole])
+	bout.pulses.clear()
 
 
 # Fails unless these stones show, and next to nothing of the others does.
@@ -636,6 +658,18 @@ func _room_to_warn() -> void:
 	marks.tick(1.0)
 	if marks._marks[0].whole >= 1.0:
 		_fail("A marker in the way of a punch should fade")
+	# Over an open shaft the line of a dive ends in mid-air, and further down there's nothing to hide.
+	who.windup = 0.0
+	who.diving = true
+	who.hang = 0.2
+	who.pos = Vector2(640, 120)
+	who.landing = Vector2(640, arena.bottom + 500)
+	fighters[2].pos = Vector2(280, 400)
+	for below: float in [290.0, 490.0]:
+		fighters[1].pos = who.pos + Vector2(0, below)
+		marks.tick(1.0)
+		if (marks._marks[1].whole >= 1.0) != (below > 400.0):
+			_fail("A marker %d px under a dive into a shaft should be %.2f there" % [below, marks._marks[1].whole])
 
 
 # In 3D, an arm that's up for The Bro-Fu shows the teammate which of their own buttons answers it, over their
@@ -705,6 +739,18 @@ func _arm_up() -> void:
 	marks.tick(1.0)
 	if asks.button != "E":
 		_fail("On the keyboard it's E, not %s" % asks.button)
+	# On the scoreboard, a beat joins two teammates who still have theirs to come. After it, the line is flat.
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var beats := await _picture()
+	pair._rest = INF
+	board.tick(0.0)
+	var flat := await _picture()
+	var half := Rect2i(board.area())
+	half.size.x /= 2
+	var others := Rect2i(half.position + Vector2i(half.size.x, 0), half.size)
+	if _changed(beats, flat, half) < 30 or _changed(beats, flat, others):
+		_fail("Only the beat between P1 and P3 should go flat (%d pixels, and %d on the other side)" % \
+			[_changed(beats, flat, half), _changed(beats, flat, others)])
 
 
 # In 3D, the sign over the gong makes way for fighters. It's gone while anyone is behind it, and before the boots

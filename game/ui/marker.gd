@@ -3,7 +3,8 @@ extends "res://game/ui/spread.gd".Row
 ##
 ## The stone says who: their color, their outline and their number. Beside it is their kit: the
 ## gun when it isn't the one everyone has, then a sliver for each shot, a red cross or a fist for
-## none, the gold, or a skull once they're out. The stone of whoever did that points at the skull.
+## none, the gold, or a skull once they're out. The stone of whoever did that points at the skull, and what
+## did it from far away stands between them.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -43,6 +44,8 @@ const SPARE := 14.0
 const BESIDE := 4.0
 const GOLD := 13.0
 const SKULL := 22.0
+# What knocked them out, beside the skull.
+const CAUSE := 19.0
 # The stone of whoever knocked them out has a beak that points at the skull: how long it is, the air in front of it,
 # and how long that stone takes to go.
 const BEAK := 5.0
@@ -88,6 +91,8 @@ var power := "":
 # Who knocked them out, if anyone did, and how much longer that shows.
 var by := -1
 var told := 0.0
+# The icon of what they did it with, if nobody could see that from where it happened.
+var cause := ""
 # Their head hops on. Its skull only stays for as long as it says who did that.
 var hops := false
 # The light rim goes out while their dash comes back.
@@ -163,7 +168,7 @@ func _width() -> float:
 		Holds.GOLD:
 			return GOLD * 1.7
 		Holds.SKULL:
-			return Type.width(Icon.SKULL, SKULL)
+			return Type.width(Icon.SKULL, SKULL) + (BESIDE + Type.width(cause, CAUSE) if cause and tells() else 0.0)
 	return 0.0
 
 
@@ -206,14 +211,14 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 		strength = light.a
 	var tint := Color(Look.CREW[id][0], light.a)
 	on.draw_set_transform(stone(), 0.0, Vector2(zoom, zoom))
-	var middle := Vector2(_kit + _width() * 0.5, 0)
+	var side := _width() * 0.5
+	var middle := Vector2(_kit + side, 0)
+	var ink := Color(Look.INK, light.a)
 	match holds:
 		Holds.SHOTS:
 			_shots(on, middle, light)
 		Holds.FISTS:
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
-			var side := _width() * 0.5
-			var ink := Color(Look.INK, light.a)
 			Type.draw(on, Icon.FIST, Vector2(-side, -FIST * 0.5), FIST, tint, Type.LEFT, LINE, ink)
 			if gun_left:
 				Type.draw(on, Icon.GUN, Vector2(side, -SPARE * 0.5), SPARE, Color(Look.WARNING, light.a), Type.RIGHT, LINE, ink)
@@ -224,7 +229,9 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			on.draw_mesh(_star(), null, Transform2D(0, Vector2(glint, glint), 0, middle + Vector2(5.0, -5.5)), light)
 		Holds.SKULL:
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
-			Type.draw(on, Icon.SKULL, Vector2(0, -SKULL * 0.5), SKULL, tint, Type.MID, 2.2, Color(Look.INK, light.a))
+			Type.draw(on, Icon.SKULL, Vector2(-side, -SKULL * 0.5), SKULL, tint, Type.LEFT, LINE, ink)
+			if cause and tells():
+				Type.draw(on, cause, Vector2(side, -CAUSE * 0.5), CAUSE, Color(Look.CREW[by][0], light.a), Type.RIGHT, LINE, ink)
 	if opened > 0.2:
 		on.draw_set_transform(gun(), 0.0, Vector2.ONE * zoom * grow * opened * (1.0 + bump))
 		on.draw_mesh(_plate(), null, Transform2D.IDENTITY, light)
