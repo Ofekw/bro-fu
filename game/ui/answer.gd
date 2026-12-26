@@ -87,7 +87,7 @@ func box() -> Rect2:
 
 
 func _wide() -> float:
-	return maxf(Type.width(button, LETTERS) + LETTERS, TALL)
+	return TALL if pad and button.length() == 1 else maxf(Type.width(button, LETTERS) + LETTERS, TALL)
 
 
 func draw(on: CanvasItem, seen: float, still: bool) -> void:
@@ -108,9 +108,8 @@ func draw(on: CanvasItem, seen: float, still: bool) -> void:
 	sheet.type(Icon.ARM, Vector2(x, 1.0 - FIST * 0.5 - pump), FIST, tint, Type.LEFT, EDGE, ink)
 	x += Type.width(Icon.ARM, FIST) + APART
 	var key := Rect2(x, -(TALL + LIP) * 0.5, _wide(), TALL)
-	var cut := TALL * (0.31 if pad and button in Menu.ROUND else 0.19)
-	var side := Pen.chip(Rect2(key.position + Vector2(0, LIP), key.size), cut)
-	var top := side if down else Pen.chip(key, cut)
+	var side := Menu.outline(Rect2(key.position + Vector2(0, LIP), key.size), pad)
+	var top := side if down else Menu.outline(key, pad)
 	for ring: PackedVector2Array in [side, top]:
 		sheet.fill(ring, [ink], EDGE)
 	sheet.fill(side, [Color(Look.CLOUD_SHADE, seen)])

@@ -262,9 +262,9 @@ static func _invite(on: Hud, id: int, box: Rect2, robot: bool, near: bool, warm:
 
 # The devices nobody plays with yet, and the button that joins with each. A browser doesn't report a gamepad
 # until someone presses a button on it, so that one is always here.
-static func _ways(controls: Controls) -> Dictionary[String, String]:
-	var ways: Dictionary[String, String] = {}
+static func _ways(controls: Controls) -> Dictionary[String, Menu.Cap]:
+	var ways: Dictionary[String, Menu.Cap] = {}
 	if controls.seat_of(Controls.WASD) < 0:
-		ways[Icon.KEYS] = Bindings.key_name(KEY_F)
-	ways[Icon.PAD] = "A"
+		ways[Icon.KEYS] = Menu.Cap.new(Bindings.key_name(KEY_F))
+	ways[Icon.PAD] = Menu.Cap.new("A", true)
 	return ways

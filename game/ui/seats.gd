@@ -20,12 +20,13 @@ class Chip extends RefCounted:
 	var key: Key
 	var label: String
 	var size: float
-	var caps: Array[String]
+	var caps: Array[Menu.Cap]
 	var box: Rect2
 
 
-# A button for the seat "id" at a place in its row. "at" is the middle of its upper edge.
-static func chip(id: int, slot: int, at: Vector2, key: Key, label: String, size: float, caps: Array[String]) -> Chip:
+# A button for the seat "id" at a place in its row. "at" is the middle of its upper edge. Without a cap it only
+# says what's possible there.
+static func chip(id: int, slot: int, at: Vector2, key: Key, label: String, size: float, caps: Array[Menu.Cap]) -> Chip:
 	var made := Chip.new()
 	made.id = id
 	made.slot = slot
@@ -33,14 +34,14 @@ static func chip(id: int, slot: int, at: Vector2, key: Key, label: String, size:
 	made.label = label
 	made.size = size
 	made.caps = caps
-	var wide := Type.width(label, size) + Menu.span(caps, Menu.PROMPT) + 34.0
+	var wide := Type.width(label, size) + 24.0 + (Menu.span(caps, Menu.PROMPT) + 10.0 if caps else 0.0)
 	made.box = Rect2(at.x - wide * 0.5, at.y, wide, TALL)
 	return made
 
 
 # The one a person leaves with. It shows only what they play with themselves.
 static func leave(id: int, slot: int, at: Vector2, source: int) -> Chip:
-	var own: Array[String] = [Bindings.key_name(KEY_G) if source == Controls.WASD else "B"]
+	var own: Array[Menu.Cap] = [Menu.Cap.new(Bindings.key_name(KEY_G)) if source == Controls.WASD else Menu.Cap.new("B", true)]
 	return chip(id, slot, at, KEY_G, "LEAVE", WORD, own)
 
 
@@ -54,9 +55,10 @@ static func draw(on: CanvasItem, button: Chip, near: bool, lit := false, warm :=
 	var ring := Pen.slab(button.box)
 	if lit:
 		Pen.glow(on, ring, Color(Look.GLOW, 0.6 * warm), 20)
-	Pen.fill(on, ring, [Look.CLOUD if lit else Color(Look.INK, 0.92)])
+	var idle := button.caps.is_empty()
+	Pen.fill(on, ring, [Look.CLOUD if lit else Color(Look.INK, 0.6 if idle else 0.92)])
 	if near:
 		Pen.frame(on, ring, Look.HOT, 2.0)
 	var middle := button.box.get_center().y
-	Type.draw(on, button.label, Vector2(button.box.position.x + 12.0, middle - button.size * 0.5), button.size, Look.INK if lit else Look.PAPER)
+	Type.draw(on, button.label, Vector2(button.box.position.x + 12.0, middle - button.size * 0.5), button.size, Look.INK if lit else Look.LILAC if idle and not near else Look.PAPER)
 	Menu.keys(on, button.caps, Vector2(button.box.end.x - 12.0 - Menu.span(button.caps, Menu.PROMPT) * 0.5, middle), Menu.PROMPT)

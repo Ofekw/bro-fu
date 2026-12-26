@@ -15,7 +15,7 @@ const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
 
 # Where the players' stones stand, by how many there are. Four stand in their teams.
-const PLACES := {2: [540.0, 740.0], 3: [440.0, 640.0, 840.0], 4: [325.0, 525.0, 755.0, 955.0]}
+const PLACES := {2: [535.0, 745.0], 3: [430.0, 640.0, 850.0], 4: [290.0, 500.0, 780.0, 990.0]}
 # The row of the stones, half a stone's height, and the frame around one, which a click can hit anywhere.
 const ROW := 236.0
 const HALF := 46.0
@@ -26,6 +26,10 @@ const ASIDE := 118.0
 # How big the word on top is, and where the chosen fighter's suit is explained.
 const TITLE := 64.0
 const SUIT := 432.0
+# The button that ends the match, how big a stone beside a cap is, and the gap between two caps with stones.
+const END := Rect2(832, 576, 240, 58)
+const MARK := 13.0
+const GROUPS := 26.0
 
 
 # Where each player's stone stands, by seat.
@@ -46,7 +50,8 @@ static func newcomer(controls: Controls) -> int:
 	return -1
 
 
-# The buttons under the stones. Whoever still presses a button from the fight must not leave with it.
+# The buttons under the stones. Every computer player can be taken over, but only the one who's next says how.
+# Whoever still presses a button from the fight must not leave with it.
 static func chips(controls: Controls) -> Array[Seats.Chip]:
 	var found: Array[Seats.Chip] = []
 	var next := newcomer(controls)
@@ -54,12 +59,14 @@ static func chips(controls: Controls) -> Array[Seats.Chip]:
 	for id: int in row:
 		var at := Vector2(row[id], LIP)
 		var source := controls.seats[id].source
-		if id == next:
-			var caps: Array[String] = ["A"]
-			if controls.seat_of(Controls.WASD) < 0:
-				caps.push_front(Bindings.key_name(KEY_F))
+		if source == Controls.CPU:
+			var caps: Array[Menu.Cap] = []
+			if id == next:
+				if controls.seat_of(Controls.WASD) < 0:
+					caps.append(Menu.Cap.new(Bindings.key_name(KEY_F)))
+				caps.append(Menu.Cap.new("A", true))
 			found.append(Seats.chip(id, 0, at, KEY_F, "TAKE OVER", Seats.WORD, caps))
-		elif source != Controls.CPU and controls.leave_guard <= 0.0:
+		elif controls.leave_guard <= 0.0:
 			found.append(Seats.leave(id, 0, at, source))
 	return found
 
@@ -74,17 +81,23 @@ static func buttons(controls: Controls) -> Dictionary:
 		KEY_A: Rect2(first - ASIDE - 28, ROW - 26, 56, 76), KEY_D: Rect2(last + ASIDE - 28, ROW - 26, 56, 76),
 	}
 	if controls.leave_guard <= 0.0:
-		found[KEY_ESCAPE] = Menu.OTHER
-	for button: Seats.Chip in chips(controls):
-		if button.key == KEY_F:
-			found[KEY_F] = button.box
+		found[KEY_ESCAPE] = END
 	return found
 
 
 # Whose button to leave is at a point, or -1.
 static func leaver(point: Vector2, controls: Controls) -> int:
+	return _whose(point, controls, KEY_G)
+
+
+# Which computer player's button to take over is at a point, or -1.
+static func robot(point: Vector2, controls: Controls) -> int:
+	return _whose(point, controls, KEY_F)
+
+
+static func _whose(point: Vector2, controls: Controls, key: Key) -> int:
 	for button: Seats.Chip in chips(controls):
-		if button.key == KEY_G and button.box.has_point(point):
+		if button.key == key and button.box.has_point(point):
 			return button.id
 	return -1
 
@@ -104,7 +117,7 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 		notice: String, time: float, since: float, still: bool) -> void:
 	if still:
 		since = 9.0
-	on.draw_rect(Rect2(0, 0, 1280, 720), Color(Look.INK, 0.62 * smoothstep(0.0, 0.12, since)))
+	on.draw_rect(Rect2(0, 0, 1280, 720), Color(Look.INK, 0.7 * smoothstep(0.0, 0.12, since)))
 	Type.draw(on, Icon.MODES[series.mode] + " " + Series.MODE_NAMES[series.mode], Vector2(28, 26), 20, Look.PAPER,
 			Type.LEFT, 3.0, Look.INK)
 	Type.draw(on, Settings.GOALS[series.mode], Vector2(28, 56), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
@@ -120,18 +133,19 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 		if grown > 0.05:
 			_player(on, controls, id, row[id], id == under, grown, flash[id], still)
 		slot += 1
+	_rivals(on, row.values())
 	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
 	Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	var warm := Menu.warmth(time, still)
 	var waiting := Seats.waiting(controls)
 	for button: Seats.Chip in chips(controls):
-		Seats.draw(on, button, button.box.has_point(controls.pointer), waiting and button.key == KEY_F, warm)
+		Seats.draw(on, button, button.box.has_point(controls.pointer), waiting and button.key == KEY_F and button.caps, warm)
 	_suit(on, controls, series)
 	Menu.plate(on, Icon.PLAY + " RESUME", Menu.MAIN, 40, true, over == KEY_ENTER, warm)
 	_caps(on, controls, KEY_ENTER, "START", caller, Menu.MAIN)
 	if table.has(KEY_ESCAPE):
-		Menu.plate(on, Icon.EXIT + " MENU", Menu.OTHER, 24, false, over == KEY_ESCAPE)
-		_caps(on, controls, KEY_ESCAPE, "BACK", caller, Menu.OTHER)
+		Menu.plate(on, Icon.EXIT + " END MATCH", END, 20, false, over == KEY_ESCAPE)
+		_caps(on, controls, KEY_ESCAPE, "BACK", caller, END)
 	Menu.common(on, over, "Y")
 	if notice:
 		Menu.note(on, notice)
@@ -166,6 +180,14 @@ static func _player(on: CanvasItem, controls: Controls, id: int, x: float, near:
 			Type.MID, 3.0, Look.INK)
 
 
+# Who fights whom: with four it's one team against the other, and otherwise everyone for themselves.
+static func _rivals(on: CanvasItem, row: Array) -> void:
+	for i: int in range(1, row.size()):
+		if row.size() < 4 or i == 2:
+			var size := 40.0 if row.size() == 4 else 26.0
+			Type.draw(on, "VS", Vector2((row[i - 1] + row[i]) * 0.5, ROW - size * 0.5), size, Look.PAPER, Type.MID, 4.0, Look.INK)
+
+
 static func _device(source: int) -> String:
 	return Icon.KEYS if source == Controls.WASD else Icon.PAD
 
@@ -184,13 +206,31 @@ static func _suit(on: CanvasItem, controls: Controls, series: Series) -> void:
 	Type.draw(on, line, Vector2(640, SUIT + 38), 16, Look.PAPER, Type.MID, 3.0, Look.INK)
 
 
-# What presses a button here. Whoever called the break sees their own, with their stone in front of it.
+# What presses a button here. In front of what ends the break stand the stones of everyone who can press it: only
+# whoever called it, or all who play once it's open.
 static func _caps(on: CanvasItem, controls: Controls, key: Key, button: String, caller: int, box: Rect2) -> void:
-	var labels := Menu.presses(key, "" if caller == Controls.WASD else button)
-	if caller >= 0:
-		labels.assign([button])
-	var at := Vector2(box.get_center().x, Menu.CAPS)
-	Menu.keys(on, labels, at, Menu.PROMPT)
-	var id := controls.seat_of(caller) if caller != Controls.EMPTY else -1
-	if id >= 0 and key == KEY_ENTER:
-		Badge.draw(on, id, at - Vector2(Menu.span(labels, Menu.PROMPT) * 0.5 + 24, 0), 13)
+	var row: Array[Menu.Cap] = []
+	if caller < 0:
+		row.append_array(Menu.presses(key, ""))
+	if caller >= 0 or (caller == Controls.EMPTY and Menu.pads):
+		row.append(Menu.Cap.new(button, true))
+	var stones: Array[Array] = []
+	var wide := -GROUPS
+	for cap: Menu.Cap in row:
+		var whose := places(controls).keys().filter(func(id: int) -> bool:
+			var source := controls.seats[id].source
+			return key == KEY_ENTER and (source >= 0 if cap.pad else source == Controls.WASD) and caller in [source, Controls.EMPTY])
+		stones.append(whose)
+		wide += _room(whose) + Menu.cap_width(cap, Menu.PROMPT) + GROUPS
+	var at := Vector2(box.get_center().x - wide * 0.5, Menu.CAPS)
+	for i: int in row.size():
+		for k: int in stones[i].size():
+			Badge.draw(on, stones[i][k], at + Vector2(MARK + k * 32.0, 0), MARK)
+		at.x += _room(stones[i])
+		var cap := Menu.cap_width(row[i], Menu.PROMPT)
+		Menu.cap(on, row[i], at + Vector2(cap * 0.5, 0), Menu.PROMPT)
+		at.x += cap + GROUPS
+
+
+static func _room(stones: Array) -> float:
+	return stones.size() * 32.0 + (4.0 if stones else 0.0)

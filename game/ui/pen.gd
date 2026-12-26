@@ -160,3 +160,13 @@ static func chip(box: Rect2, cut: float) -> PackedVector2Array:
 	var b := box.end
 	return PackedVector2Array([Vector2(a.x + cut, a.y), Vector2(b.x - cut, a.y), Vector2(b.x, a.y + cut), Vector2(b.x, b.y - cut),
 		Vector2(b.x - cut, b.y), Vector2(a.x + cut, b.y), Vector2(a.x, b.y - cut), Vector2(a.x, a.y + cut)])
+
+
+# An upright box with round ends, at least as wide as high. A square one becomes a disc.
+static func pill(box: Rect2) -> PackedVector2Array:
+	var reach := box.size.y * 0.5
+	var arm := Vector2(box.size.x * 0.5 - reach, 0)
+	var ring := PackedVector2Array()
+	for i: int in 20:
+		ring.append(box.get_center() + (arm if i < 10 else -arm) + Vector2.UP.rotated(PI * (i + 0.5) / 10.0) * reach)
+	return ring

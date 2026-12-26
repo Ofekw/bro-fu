@@ -8,8 +8,8 @@ const Look = preload("res://game/view/look.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Type = preload("res://game/ui/type.gd")
 
-# Buttons a gamepad marks with one letter in a circle.
-const ROUND := ["A", "B", "X", "Y"]
+# The arms of a gamepad's cross, by the arrow that stands for each.
+const ARMS := {Icon.UP: Vector2.UP, Icon.NEXT: Vector2.RIGHT, Icon.DOWN: Vector2.DOWN, Icon.BACK: Vector2.LEFT}
 
 # Buttons keep their places from page to page, and the caps under them are on one row.
 const MAIN := Rect2(475, 562, 330, 86)
@@ -33,6 +33,16 @@ const APART := 5.0
 static var pads := false
 
 
+# A key, or a gamepad's button.
+class Cap extends RefCounted:
+	var label: String
+	var pad: bool
+
+	func _init(text: String, on_pad := false) -> void:
+		label = text
+		pad = on_pad
+
+
 # Which of a page's buttons is at a point, as the key that presses it.
 static func find(buttons: Dictionary, point: Vector2) -> Key:
 	for key: Key in buttons:
@@ -42,12 +52,12 @@ static func find(buttons: Dictionary, point: Vector2) -> Key:
 
 
 # What presses something: its key and, once a gamepad is around, the gamepad's button for it.
-static func presses(key: Key, button: String) -> Array[String]:
+static func presses(key: Key, button: String) -> Array[Cap]:
 	var known := Bindings.key_name(key)
-	var labels: Array[String] = [SHORT.get(known, known)]
+	var row: Array[Cap] = [Cap.new(SHORT.get(known, known))]
 	if pads and button:
-		labels.append(button)
-	return labels
+		row.append(Cap.new(button, true))
+	return row
 
 
 static func caps(on: CanvasItem, key: Key, button: String, at: Vector2, size := HINT) -> void:
@@ -55,19 +65,19 @@ static func caps(on: CanvasItem, key: Key, button: String, at: Vector2, size := 
 
 
 # A row of caps. "at" is its middle.
-static func keys(on: CanvasItem, labels: Array[String], at: Vector2, size := HINT) -> void:
-	var x := at.x - span(labels, size) * 0.5
-	for label: String in labels:
-		var wide := cap_width(label, size)
-		cap(on, label, Vector2(x + wide * 0.5, at.y), size)
+static func keys(on: CanvasItem, row: Array[Cap], at: Vector2, size := HINT) -> void:
+	var x := at.x - span(row, size) * 0.5
+	for key: Cap in row:
+		var wide := cap_width(key, size)
+		cap(on, key, Vector2(x + wide * 0.5, at.y), size)
 		x += wide + APART
 
 
 # How wide a row of caps is.
-static func span(labels: Array[String], size := HINT) -> float:
+static func span(row: Array[Cap], size := HINT) -> float:
 	var wide := -APART
-	for label: String in labels:
-		wide += cap_width(label, size) + APART
+	for key: Cap in row:
+		wide += cap_width(key, size) + APART
 	return wide
 
 
@@ -117,13 +127,13 @@ static func arrow(on: CanvasItem, letter: String, button: String, box: Rect2, ke
 # something right beside them.
 static func back(on: CanvasItem, over: Key, button := "B", stacked := false) -> void:
 	var x := BACK.get_center().x
-	var labels := presses(KEY_ESCAPE, button)
+	var row := presses(KEY_ESCAPE, button)
 	badge(on, Icon.BACK, Vector2(x, 38), 26, over == KEY_ESCAPE)
 	if not stacked:
-		keys(on, labels, Vector2(maxf(x, span(labels) * 0.5 + 10.0), 74))
+		keys(on, row, Vector2(maxf(x, span(row) * 0.5 + 10.0), 74))
 		return
-	for i: int in labels.size():
-		cap(on, labels[i], Vector2(x, 74 + i * 29))
+	for i: int in row.size():
+		cap(on, row[i], Vector2(x, 74 + i * 29))
 
 
 # News from the game, on a slab of its own in the row above the buttons. The game writes what
@@ -211,18 +221,48 @@ static func badge(on: CanvasItem, icon: String, at: Vector2, size: float, over :
 	Type.draw(on, icon, at - Vector2(0, size * 0.5), size, Look.HOT if over else Look.PAPER, Type.MID)
 
 
-# The key or gamepad button that presses something. "at" is its middle.
-static func cap(on: CanvasItem, key: String, at: Vector2, size := HINT) -> void:
+# The key or gamepad button that presses something. "at" is its middle. Keys are dark boxes and a gamepad's
+# buttons are light and round, so it takes no reading to find your own.
+static func cap(on: CanvasItem, key: Cap, at: Vector2, size := HINT) -> void:
 	var box := Vector2(cap_width(key, size), _cap_height(size))
-	var ring := Pen.chip(Rect2(at - box * 0.5, box), box.y * (0.31 if key in ROUND else 0.19))
-	Pen.fill(on, ring, [Color(Look.INK, 0.8)])
-	Pen.frame(on, ring, Color(Look.CLOUD_SHADE, 0.75), 1.5)
-	Type.draw(on, key, at - Vector2(0, size * 0.5), size, Look.CLOUD_SHADE, Type.MID)
+	if key.pad and ARMS.has(key.label):
+		_cross(on, at, box.y * 0.5, ARMS[key.label])
+		return
+	var ring := outline(Rect2(at - box * 0.5, box), key.pad)
+	if key.pad:
+		Pen.fill(on, ring, [Look.INK], 2.0)
+		Pen.fill(on, ring, [Look.CLOUD_SHADE])
+	else:
+		Pen.fill(on, ring, [Color(Look.INK, 0.8)])
+		Pen.frame(on, ring, Color(Look.CLOUD_SHADE, 0.75), 1.5)
+	Type.draw(on, key.label, at - Vector2(0, size * 0.5), size, Look.INK if key.pad else Look.CLOUD_SHADE, Type.MID)
+
+
+static func outline(box: Rect2, pad: bool) -> PackedVector2Array:
+	return Pen.pill(box) if pad else Pen.chip(box, box.size.y * 0.19)
+
+
+# A gamepad's cross with one of its arms pressed.
+static func _cross(on: CanvasItem, at: Vector2, reach: float, way: Vector2) -> void:
+	var half := reach * 0.36
+	var ring := PackedVector2Array()
+	for quarter: int in 4:
+		for corner: Vector2 in [Vector2(-half, -reach), Vector2(half, -reach), Vector2(half, -half)]:
+			ring.append(at + corner.rotated(quarter * PI * 0.5))
+	Pen.fill(on, ring, [Look.INK], 2.0)
+	Pen.fill(on, ring, [Look.INK.lerp(Look.CLOUD_SHADE, 0.42)])
+	var arm := PackedVector2Array()
+	for corner: Vector2 in [Vector2(-half, -reach), Vector2(half, -reach), Vector2(half, -half), Vector2(-half, -half)]:
+		arm.append(at + corner.rotated(Vector2.UP.angle_to(way)))
+	Pen.fill(on, arm, [Look.CLOUD])
 
 
 static func _cap_height(size: float) -> float:
 	return roundf(size * 1.5 + 4.5)
 
 
-static func cap_width(key: String, size: float) -> float:
-	return maxf(Type.width(key, size) + size + 3.0, _cap_height(size) + 1.0)
+static func cap_width(key: Cap, size: float) -> float:
+	var tall := _cap_height(size)
+	if key.pad and key.label.length() == 1:
+		return tall
+	return maxf(Type.width(key.label, size) + size + 3.0, tall + 1.0)

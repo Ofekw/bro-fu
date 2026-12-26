@@ -350,13 +350,25 @@ func _pause_click(point: Vector2) -> Controls.Cue:
 		seat.assign(Controls.CPU)
 		seat.returning_source = device
 		return Controls.Cue.LEAVE
+	var robot := Hud.PausePage.robot(point, controls)
+	if robot >= 0:
+		return _take_over(robot)
 	var button := Ui.Menu.find(Hud.PausePage.buttons(controls), point)
 	if button == KEY_NONE:
 		var chosen := Hud.PausePage.pick(point, controls)
 		return Controls.Cue.NONE if chosen < 0 else controls.select_card(controls.card_order().find(chosen), false)
-	if button == KEY_F:
-		_offer(Controls.WASD)
 	return controls.key_down(button, false, true, false)
+
+
+# A click on the button at a computer player. Whoever has a fighter already only moves the offer there.
+func _take_over(robot: int) -> Controls.Cue:
+	controls.cursor = robot
+	if controls.seat_of(Controls.WASD) >= 0:
+		return Controls.Cue.SELECT
+	for seat: Controls.Seat in controls.seats:
+		if seat.returning_source == Controls.WASD:
+			seat.returning_source = Controls.EMPTY # They chose this one, not the one they had before.
+	return controls.key_down(KEY_F, false, true, false)
 
 
 # Someone new gets the computer player the sign is at, wherever the choice was.

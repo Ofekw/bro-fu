@@ -529,7 +529,7 @@ func _controls_hint() -> String:
 			return "PRESS A KEY FOR %s, OR CLICK THE SAME CELL. ESC CANCELS" % Bindings.NAMES[index]
 		return "PRESS A KEY OR MOUSE BUTTON FOR %s. ESC CANCELS" % Bindings.NAMES[index]
 	if editing:
-		return "PRESS %s, THEN THE NEW KEY OR BUTTON" % " OR ".join(Menu.presses(KEY_ENTER, "A"))
+		return "PRESS ENTER%s, THEN THE NEW KEY OR BUTTON" % (" OR A" if Menu.pads else "")
 	if reset_armed:
 		return "PRESS AGAIN TO RESET THE CONTROLS OF PLAYER %d" % (seat + 1)
 	return "TO CHANGE A BUTTON, CLICK ITS CELL OR PRESS SPACE" + (" OR Y" if Menu.pads else "")

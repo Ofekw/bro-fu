@@ -1625,21 +1625,34 @@ func _break_page() -> void:
 	var own := inputs.seat_of(5)
 	var robots := inputs.lineup().filter(func(id: int) -> bool: return inputs.seats[id].source == Controls.CPU)
 	var next := Pause.newcomer(inputs)
-	if inputs.cursor != own or robots.size() != 2 or next not in robots or signs.call() != { 0: KEY_G, own: KEY_G, next: KEY_F }:
-		_fail("P%d paused, so they come first, and only one computer player has a button: chosen %d, %s" % [own + 1, inputs.cursor, signs.call()])
+	var told := Pause.chips(inputs).filter(func(chip: Pause.Seats.Chip) -> bool: return chip.key == KEY_F and chip.caps)
+	if inputs.cursor != own or robots.size() != 2 or signs.call() != { 0: KEY_G, own: KEY_G, robots[0]: KEY_F, robots[1]: KEY_F }:
+		_fail("P%d paused, so they come first, and every computer player has a button: chosen %d, %s" % [own + 1, inputs.cursor, signs.call()])
+	if told.size() != 1 or told[0].id != next:
+		_fail("Only the button of the computer player who's next, seat %d, may say what to press" % next)
 	var seen := _painted(await _picture(), score, Main.Ui.Look.CREW[0][0])
 	if bright < 20 or absi(seen - bright) > bright * 0.1:
 		_fail("The score must stay as bright during a break as it was: %d of its pixels, then %d" % [bright, seen])
-	for chip: Pause.Seats.Chip in Pause.chips(inputs):
-		if chip.id == own:
-			_click(chip.box.get_center())
+	var press := func(id: int) -> void:
+		for chip: Pause.Seats.Chip in Pause.chips(inputs):
+			if chip.id == id:
+				_click(chip.box.get_center())
+	press.call(own)
 	if inputs.seats[own].source != Controls.CPU or inputs.seats[0].source != Controls.WASD or game.pause_owner != Controls.EMPTY:
 		_fail("A click on the button of whoever paused must hand over their fighter and open the break")
 	_click(Vector2(Pause.places(inputs)[0], Pause.ROW))
 	next = Pause.newcomer(inputs)
 	_pad(6, JOY_BUTTON_A)
 	if inputs.seats[0].source != Controls.WASD or inputs.seats[next].source != 6:
-		_fail("Someone new must take over from the computer player with the button, seat %d" % next)
+		_fail("Someone new must take over from the computer player with the lit button, seat %d" % next)
+	var last: int = robots.filter(func(id: int) -> bool: return id != next)[0]
+	press.call(last)
+	if inputs.cursor != last or inputs.seats[last].source != Controls.CPU or inputs.seats[0].source != Controls.WASD:
+		_fail("Whoever plays already only moves the offer with a click on another button")
+	press.call(0)
+	press.call(last)
+	if inputs.seats[last].source != Controls.WASD or inputs.seats[0].source != Controls.CPU:
+		_fail("Without a fighter, a click on a button must take that one, seat %d, not the one from before" % last)
 	_click(Pause.buttons(inputs)[KEY_ENTER].get_center())
 	if game.paused:
 		_fail("A click on RESUME must end an open break")
