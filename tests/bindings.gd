@@ -108,7 +108,7 @@ func _guide_cells(layout: Bindings, wide: float, any_way := true) -> Dictionary[
 	for move: int in Drill.Move.BACK:
 		var both: Array[Array] = [GuidePage.ways(layout, DESK, move, any_way), GuidePage.ways(layout, PAD, move, any_way)]
 		var space := GuidePage.room(wide)
-		var size := GuidePage.fit(both, space)
+		var size := GuidePage.fit(both, wide)
 		var takes := GuidePage.takes(both[DESK], size) + GuidePage.takes(both[PAD], size)
 		if takes > space:
 			_fail("The buttons for move %d take %.0f pixels, but there is room for %.0f" % [move, takes, space])

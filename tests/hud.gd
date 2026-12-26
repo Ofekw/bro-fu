@@ -59,8 +59,9 @@ func _run() -> void:
 	_title_buttons()
 	await _every_move()
 	_ways_back()
+	_dug_out()
 	_acted_out()
-	_where_to()
+	await _where_to()
 	_signs()
 	_tried_out_loud()
 	await _block_pages()
@@ -2051,6 +2052,26 @@ func _ways_back() -> void:
 			_fail("With %d players and light %d the guide must say %d, not %d" % [game.series.players.size(), case[1], case[2], game.hud.drill.again])
 
 
+# At night the guide shows the whole way back: the floor stands up over whoever is out, then their hand comes up, and then
+# they bite. Each part has its own caption.
+func _dug_out() -> void:
+	_fresh_3d()
+	game.rules.zombies = true
+	game.rules.light = Rules.Light.NIGHT
+	_key(KEY_H)
+	_ticks(30)
+	_click(_sign_of(Drill.Move.BACK).get_center())
+	var mound: MultiMesh = game.hud._lobby._heap._mound.multimesh
+	var parts: Array[Array] = []
+	for i: int in 330:
+		_ticks(1)
+		var now := [game.hud.drill.extra, mound.visible_instance_count > 0]
+		if not parts or parts.back() != now:
+			parts.append(now)
+	if parts != [[0, false], [1, true], [1, false], [2, false]]:
+		_fail("Out at night, the captions and the mound must come in this order: 0, 1 with it, 1, 2, not %s" % [parts])
+
+
 # In Settings the zombies' row shows the hand, then the zombie, and the next row has an ordinary fighter again. For the
 # poison whoever is out gets the switch, and both have the gun it was left on.
 func _acted_out() -> void:
@@ -2117,7 +2138,7 @@ func _every_move() -> void:
 	var drill: Drill = game.hud.drill
 	var lobby: Variant = game.hud._lobby
 	var second := game.controls.seat_of(5)
-	var asks := Rect2i(540, 562, 160, 26)
+	var asks := Rect2i(735, 565, 256, 26)
 	var asked := _painted(await _picture(), asks, Main.Ui.Look.GOLD[1])
 	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.DROP, JOY_BUTTON_DPAD_DOWN, second], [Drill.Move.DASH, JOY_BUTTON_B, second]]:
 		var move: int = press[0]
@@ -2134,14 +2155,19 @@ func _every_move() -> void:
 		_ticks(40)
 		if not lobby.cast.there(press[2]):
 			_fail("The fighter of P%d must show move %d" % [press[2] + 1, move])
-	var left := _painted(await _picture(), asks, Main.Ui.Look.GOLD[1])
+	var image := await _picture()
+	var left := _painted(image, asks, Main.Ui.Look.GOLD[1])
 	if asked < 300 or left > asked / 10:
 		_fail("The guide must ask for a button until somebody tries one: %d, then %d golden pixels" % [asked, left])
+	for known: Array in [[Drill.Move.JUMP, 0], [Drill.Move.DROP, second]]:
+		var tinted := _painted(image, Rect2i(_sign_of(known[0])), Main.Ui.Look.CREW[known[1]][0])
+		if tinted < 1500:
+			_fail("The sign of move %d must have the color of P%d, who has tried it, but only %d pixels do" % [known[0], known[1] + 1, tinted])
 	# Left alone, it goes on with the next one. Whoever dashed has sent a shot back.
 	var turns: Array[int] = []
 	var ball: Node3D = lobby._bolts.get_child(Bolts.MANY + second)
 	var flies: Array[float] = []
-	for i: int in 760:
+	for i: int in 900:
 		_ticks(1)
 		if ball.visible:
 			flies.append(ball.position.x)
@@ -2163,6 +2189,15 @@ func _every_move() -> void:
 	var kinds := Main.Ui.MatchHud.Marks.Marker.Holds
 	if says.slice(-3) != [[2, kinds.SHOTS, false], [1, kinds.SHOTS, false], [0, kinds.FISTS, false]]:
 		_fail("The marker of the one who shoots must count down to a fist: %s" % [says])
+	# Two quick clicks are the two shots. The second one goes on from the first instead of starting over.
+	_ticks(30)
+	_click(Vector2(640, 300))
+	var page := drill.turn
+	_ticks(8)
+	_click(Vector2(640, 300))
+	_ticks(8)
+	if drill.turn != page or drill.tag.ammo:
+		_fail("Two quick clicks must be two shots, but %d are left on page %d, which was %d" % [drill.tag.ammo, drill.turn, page])
 	var loud := game.muted
 	_key(KEY_M)
 	if game.muted == loud or not game.guide:
@@ -2187,7 +2222,7 @@ func _every_move() -> void:
 		_fail("Without the Bro-Fu there must be nothing to try")
 	_key(KEY_SPACE)
 	var gains := false
-	for i: int in 160:
+	for i: int in 330:
 		_ticks(1)
 		gains = gains or drill.gain < 1.0
 	if not gains:
@@ -2242,8 +2277,8 @@ func _signs() -> void:
 		_fail("A runner at %.1f must jump in the picture, not at %.1f" % [out, model.position.x])
 
 
-# In the guide a dash goes where the one who tries it points, even if they do that a moment later. Up, their
-# fighter gets the prize.
+# In the guide a dash goes where the one who tries it points, even if they do that a moment later, and to the middle if
+# they don't. Up, their fighter gets the prize.
 func _where_to() -> void:
 	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
@@ -2251,13 +2286,25 @@ func _where_to() -> void:
 	_pad(5, JOY_BUTTON_A)
 	_key(KEY_H)
 	_ticks(30)
-	# A first dash brings them to where the prize hangs.
-	_key(KEY_SPACE)
-	_ticks(260)
 	var drill: Drill = game.hud.drill
 	var goes := func(what: String, way: Vector2) -> void:
 		if not drill.dashes.is_equal_approx(way):
 			_fail("%s must be a dash to %s, not to %s" % [what, way, drill.dashes])
+	_key(KEY_D)
+	for i: int in 60:
+		_ticks(1)
+		if game.hud._lobby.cast.hire(0).model.position.x > 10.0:
+			break
+	_key(KEY_SPACE)
+	goes.call("Dash alone, on the right", Vector2.LEFT)
+	# After that dash a prize hangs there. It has a plate of its own, because the caption still says how to dash.
+	for i: int in 200:
+		_ticks(1)
+		if drill.hung > 0.3:
+			break
+	var plate := _painted(await _picture(), Rect2i(Vector2i(drill.prize) + Vector2i(64, -19), Vector2i(240, 38)), Main.Ui.Look.GOLD[1])
+	if drill.extra or plate < 3000:
+		_fail("The prize must have its own plate and the caption be about the dash: caption %d, %d golden pixels" % [drill.extra, plate])
 	_press(KEY_W, true)
 	_key(KEY_SPACE)
 	goes.call("W and Dash", Vector2.UP)
@@ -2283,7 +2330,7 @@ func _where_to() -> void:
 	_ticks(1)
 	_press(KEY_W, true)
 	_key(KEY_SPACE)
-	goes.call("With the rule off, W and Dash", Vector2.ZERO)
+	goes.call("With the rule off, W and Dash", Vector2(drill.inward, 0))
 	_press(KEY_W, false)
 
 
@@ -2295,13 +2342,18 @@ func _tried_out_loud() -> void:
 		_key(key)
 	var heard: Array[String] = []
 	game.hud.acted.connect(func(kind: StringName, _id: int, _at: Vector2, _value: int) -> void: heard.append(kind))
-	_ticks(600)
+	var turns := {}
+	for i: int in 600:
+		_ticks(1)
+		turns[game.hud.drill.who] = true
 	if heard:
 		_fail("Nobody has tried anything in the guide yet, but it sounds like %s" % [heard])
+	if turns.size() < 3:
+		_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
 	for one: Array in [
 		[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive thud"],
-		[_key.bind(KEY_SPACE), "dash dash rally"], [_key.bind(KEY_E), "offer answer beam"],
-		[_click.bind(Vector2(640, 300)), "cast dig cast dig throw windup punch"],
+		[_key.bind(KEY_SPACE), "dash dash pickup dash land dash rally"], [_key.bind(KEY_E), "offer answer beam"],
+		[_click.bind(Vector2(640, 300)), "cast dig cast throw windup punch"],
 	]:
 		heard.clear()
 		one[0].call()

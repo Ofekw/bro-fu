@@ -20,7 +20,7 @@ const STICK_DOWN := 1 << 17
 const STICK_ROUND := 1 << 18
 const POINTER := 1 << 26
 # The moment that says most about each move, for when nothing may move.
-const POSES: Array[float] = [0.05, 0.4, 0.6, 0.0, 0.2, 0.14, 2.1, 2.1]
+const POSES: Array[float] = [0.05, 0.4, 0.6, 0.0, 0.1, 0.86, 2.1, 2.1]
 # How long a move is shown at least, how long before it the page has turned to it, how long nobody moves before the next
 # one, and how long if somebody asked for this one or nothing may move.
 const STAYS := 3.6
@@ -67,22 +67,37 @@ var played := 0.0
 var lasts := 0.0
 # Whether somebody has asked for it.
 var asked := false
-# Which of the move's hints the fighter is showing right now, from 1 on, or 0, and how long ago a shot was caught.
+# When the fighter can go on with the move somebody asks for once more, in seconds of it, or INF if they have to start
+# over. And whether they have just skipped ahead to there.
+var next := INF
+var skips := false
+# Which of the move's hints the fighter is showing right now, from 1 on, or 0, how long that has been there, and how
+# long ago a shot was caught.
 var extra := 0
+var told := 0.0
 var gain := INF
-# How long ago somebody tried each move.
+# How long ago somebody tried each move, and who did it last, or -1.
 var tried: Array[float] = []
-# Where the dash that somebody tries goes, or zero while the fighter just shows it. Down is down the screen.
+var known: Array[int] = []
+# Where the dash that somebody tries goes, or zero while the fighter just shows it. Down is down the screen. And which
+# way it goes if they don't point anywhere: to the middle.
 var dashes := Vector2.ZERO
+var inward := 1.0
 # Which way somebody ran last.
 var way := 1.0
 # Where on the screen the gun of the one who aims ends, or zero while nobody does.
 var muzzle := Vector2.ZERO
+# Where on the screen a prize hangs for the taking, or zero while there's none, and for how long.
+var prize := Vector2.ZERO
+var hung := 0.0
 # The marker that counts the shots of the one who shoots, as in a match, and how solid it is.
 var tag := Marker.new()
 var tagged := 0.0
 # How long somebody has been holding B to go back, as a share of how long it takes.
 var leaving := 0.0
+# Whether nothing may move.
+var still := false
+var _hint := 0
 var _quiet := 0.0
 var _pause := 0.0
 # Where the crosshair is, as an angle.
@@ -123,11 +138,19 @@ func open(controls: Controls, with_bro: bool, with_ways: bool, back_in := Again.
 	_since_dash = INF
 	tried.resize(Move.size())
 	tried.fill(INF)
+	known.resize(Move.size())
+	known.fill(-1)
 	show(Move.MOVE, reader, LEADS)
 
 
-func tick(dt: float, still := false) -> void:
+func tick(dt: float, calm := false) -> void:
+	still = calm
 	_quiet += dt
+	hung = hung + dt if prize else 0.0
+	told += dt
+	if extra != _hint:
+		_hint = extra
+		told = 0.0
 	_since_dash += dt
 	_pressed += dt
 	_pointed += dt
@@ -145,8 +168,14 @@ func tick(dt: float, still := false) -> void:
 		return
 	_pause += dt
 	if _pause >= (WAITS if asked or still else BREAK):
-		var list := stops()
-		show(list[(list.find(at) + 1) % list.size()], reader, LEADS)
+		var move := _following()
+		# As long as nobody has pressed anything, everybody gets a turn.
+		show(move, (reader + stops().find(move)) % 4 if fresh else reader, LEADS)
+
+
+func _following() -> int:
+	var list := stops()
+	return list[(list.find(at) + 1) % list.size()]
 
 
 # What there is to see, in this order.
@@ -167,10 +196,14 @@ func show(move: int, id: int, lead := 0.0) -> void:
 	played = -lead
 	lasts = 0.0
 	asked = false
+	next = INF
+	skips = false
 	extra = 0
+	told = 0.0
 	gain = INF
 	dashes = Vector2.ZERO
 	muzzle = Vector2.ZERO
+	prize = Vector2.ZERO
 	_pause = 0.0
 	_pressed = INF
 	_pointed = INF
@@ -178,8 +211,7 @@ func show(move: int, id: int, lead := 0.0) -> void:
 
 # Somebody wants to see this one, or whatever comes next.
 func pick(move := -1) -> void:
-	var list := stops()
-	show(move if move in list else list[(list.find(at) + 1) % list.size()], reader, LEADS)
+	show(move if move in stops() else _following(), reader, LEADS)
 	asked = true
 
 
@@ -274,21 +306,16 @@ func feed(event: InputEvent, device: int, controls: Controls) -> void:
 	_try(move, side, code, id)
 	if row < 2:
 		way = -1.0 if row == 0 else 1.0
-	elif move == Move.DASH and any_way:
-		var toward := seat.heading()
-		dashes = toward if toward else Vector2.RIGHT
-		_dasher = device
+	elif move == Move.DASH:
+		var toward := seat.heading() if any_way else Vector2(signf(seat.heading().x), 0)
+		dashes = toward if toward else Vector2(inward, 0)
+		_dasher = device if any_way else Controls.EMPTY
 		_since_dash = 0.0
 
 
 # The fighter is there and goes on with it.
 func play(dt: float) -> void:
 	played += dt
-
-
-# Whether it's shown again after this time.
-func more() -> bool:
-	return played < lasts * (times() - 1)
 
 
 # How much of its time on show is over, or 0 while somebody has asked for it.
@@ -382,6 +409,7 @@ func _look(toward: Vector2, side: int, input: int, id: int) -> void:
 		using = side
 	who = id
 	asked = true
+	known[Move.AIM] = id
 	tried[Move.AIM] = 0.0
 	_lit[Vector2i(side, input)] = 0.0
 	_angle = toward.angle()
@@ -390,8 +418,15 @@ func _look(toward: Vector2, side: int, input: int, id: int) -> void:
 func _try(move: int, side: int, input: int, id: int) -> void:
 	if id == reader:
 		using = side
-	show(move, id)
-	asked = true
+	if move == at and id == who and asked and next < INF:
+		# They are still at it and go on from there. A little earlier, so nothing that begins right then is left out.
+		played = next - 0.001
+		skips = true
+		_pause = 0.0
+	else:
+		show(move, id)
+		asked = true
 	fresh = false
+	known[move] = id
 	tried[move] = 0.0
 	_lit[Vector2i(side, input)] = 0.0

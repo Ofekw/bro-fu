@@ -125,7 +125,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		if _lobby.view == Lobby.View.FIGHTERS:
 			_seat()
 		_lobby.refresh(dt, settings.draft.still if settings else options.still, pull, stage.camera)
-		stage.sky.weather({"sun_veil": Lobby.Canyon.AIR[2]}, _lobby.canyon.calm)
+		stage.sky.weather({"sun_veil": _lobby.moves.haze}, _lobby.canyon.calm)
 	stage.sky.position = _lobby.podium.sky
 
 

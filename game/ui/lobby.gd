@@ -6,6 +6,7 @@ const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
 const Demo = preload("res://game/ui/demo.gd")
+const Heap = preload("res://game/ui/heap.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
@@ -46,6 +47,7 @@ var podium := Podium.new()
 var demo := Demo.new()
 var moves := Moves.new()
 var _bolts := Bolts.new()
+var _heap := Heap.new()
 var _gold := Node3D.new()
 # What is left to make. Behind the title it is one thing a tick, so the game opens without a wait,
 # and all of it at once as soon as a page needs it.
@@ -79,6 +81,8 @@ func _ready() -> void:
 	_chores.append(cast.hire.bind(0))
 	canyon.add_child(_bolts)
 	_chores.append(_bolts.build.bind(canyon))
+	canyon.add_child(_heap)
+	_chores.append(_heap.build)
 	demo.canyon = canyon
 	demo.cast = cast
 	demo.bolts = _bolts
@@ -87,6 +91,7 @@ func _ready() -> void:
 	moves.canyon = canyon
 	moves.cast = cast
 	moves.bolts = _bolts
+	moves.heap = _heap
 	canyon.add_child(moves)
 	_chores.append_array(moves.chores())
 	canyon.add_child(_gold)
@@ -119,6 +124,7 @@ func clear() -> void:
 	demo.rest(0.0, true)
 	cast.clear()
 	moves.rest(0.0, true)
+	_heap.finish()
 	canyon.bold = true
 	canyon.deep = false
 	canyon.rest()
@@ -185,6 +191,7 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 		moves.tick(dt, still)
 	else:
 		moves.rest(dt, still)
+	_heap.finish()
 	cast.tick(dt, still)
 	demo.follow()
 	moves.follow()
