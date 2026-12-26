@@ -53,7 +53,7 @@ const NEAR := 4.2
 # facet of its run is, from root to tip, on its dark and its light side.
 const COLUMNS := 7
 const TOP_LIGHT := 0.75
-const RUN := [[0.4, 0.5], [0.0, 0.5], [0.2, 0.8], [0.0, 0.5], [0.0, 1.0], [0.0, 0.5]]
+const RUN := [[0.4, 0.5], [0.0, 0.5], [0.2, 0.9], [0.0, 0.5], [0.0, 0.5], [0.0, 0.8], [0.0, 1.0], [0.0, 0.5]]
 # In pixels: how much of a surface each stain looks after, how far blood runs at most, how far into the
 # rock it always looks, and what stands for rock that goes on for longer than that.
 const PATCH := 9.0
@@ -1262,27 +1262,27 @@ func _fit(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, spla
 	return wide
 
 
-# How far blood would like to run from a stretch, and where on it that starts. It finds its way in about
-# one in five, never two side by side and hardly ever from a ceiling.
+# How far blood would like to run from a stretch, and where on it that starts. It finds its way in bunches, a
+# thick one that goes far with thinner ones close by, and hardly ever from a ceiling.
 func _channel(stain: Stain) -> float:
 	var key := stain.key
 	var across := not stain.ledge and stain.facing.y != 0.0
 	var step := key.x if across else key.y
-	var bunch := floori(step / 4.0)
+	var bunch := floori(step / 7.0)
 	var luck := float(absi(hash(Vector3i(bunch, key.y if across else key.x, key.z))) % 9973) / 9973.0
-	stain.aside = (fposmod(luck * 91.0, 1.0) - 0.5) * 6.0 if stain.facing.y else 5.5
-	if step - bunch * 4 != int(luck * 3.0):
-		return 0.0
+	# Its own luck, against that of the whole bunch.
+	var own := fposmod(luck * 313.0 + step * 0.618, 1.0)
 	var chance := fposmod(luck * 57.0, 1.0)
-	var far := fposmod(luck * 313.0, 1.0)
+	var beside := absi(step - bunch * 7 - 1 - int(luck * 5.0))
+	stain.aside = (own - 0.5) * 7.0 if stain.facing.y else 5.5
 	if stain.facing.y * surfaces.down > 0.0:
-		return lerpf(3.0, 8.0, far) if chance < 0.25 else 0.0
-	if chance >= 0.85:
+		return lerpf(3.0, 8.0, own) if not beside and chance < 0.4 else 0.0
+	if beside > 2 or chance > 0.9 or beside and own > 0.5:
 		return 0.0
 	if stain.ledge:
-		# Some of it gets to the lower edge.
-		return stain.ledge.panel.depth * (lerpf(0.3, 0.85, far / 0.6) if far < 0.6 else 1.0)
-	return lerpf(12.0, FARTHEST, pow(far, 1.4))
+		# Most of what's thick gets to the lower edge.
+		return stain.ledge.panel.depth * (lerpf(0.25, 0.7, own * 2.0) if beside else 1.0 if own < 0.65 else 0.8)
+	return lerpf(8.0, 38.0, own * 2.0) if beside else lerpf(40.0, FARTHEST, own)
 
 
 # How far the rock goes on that way from a spot in it or right on it, or PLENTY from "far" on.
@@ -1380,8 +1380,13 @@ func _tread(body: Fighter) -> void:
 	_prints[body.id] = Vector3(body.pos.x, body.pos.y, last.z)
 
 
+# How far a run has got. It gathers at the tip until that's heavy enough to slip on, and each has its own pace.
+# The shader does the same sum.
 func _ran(stain: Stain) -> float:
-	return lerpf(stain.before, stain.run, 1.0 - exp(-maxf(0.0, _clock - stain.since) * 1.5))
+	var place := _place(stain)
+	var beats := 2.0 + floorf(fposmod(place * 0.071, 1.0) * 3.0)
+	var spent := 1.0 - exp(-maxf(0.0, _clock - stain.since) * lerpf(0.7, 2.4, fposmod(place * 0.137, 1.0)))
+	return lerpf(stain.before, stain.run, spent - sin(TAU * beats * spent) / (TAU * beats))
 
 
 func _fatness(stain: Stain) -> float:
@@ -1399,8 +1404,8 @@ func _write(stain: Stain) -> void:
 	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
 		Vector3(stain.since, stain.before, stain.run), Vector3(_place(stain), stain.fat, stain.side + SIDES * floorf(stain.room)),
 		Vector3(at.x, at.y, float(sheer) + 2.0 * floorf(stain.older * 8.0))))
-	# The more there is, the wider it runs.
-	var girth := lerpf(1.4, 3.8, smoothstep(2.6, DEEP, stain.fat)) if stain.most else 0.0
+	# The more there is the wider it runs, and what's wide goes far.
+	var girth := lerpf(1.4, 3.8, smoothstep(2.6, DEEP, stain.fat)) * lerpf(0.55, 1.35, clampf(stain.most / (stain.room if stain.ledge else 80.0), 0.0, 1.0)) if stain.most else 0.0
 	_mess.set_instance_custom_data(stain.slot, Color(-stain.low if stain.ragged else stain.low, girth, stain.thin, stain.aside))
 
 
