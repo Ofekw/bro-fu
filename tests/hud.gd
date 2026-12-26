@@ -1,10 +1,13 @@
 extends "game.gd"
 
+const Bolts = preload("res://game/ui/bolts.gd")
 const Choose = preload("res://game/ui/pages/choose.gd")
+const Drill = preload("res://game/ui/drill.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Models = preload("res://game/view/props/models.gd")
+const Moves = preload("res://game/ui/moves.gd")
 const Pause = preload("res://game/ui/pages/pause.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Results = preload("res://game/ui/pages/results.gd")
@@ -53,6 +56,7 @@ func _run() -> void:
 	_volumes()
 	_shakes()
 	_title_buttons()
+	await _every_move()
 	await _block_pages()
 	await _line_up()
 	_take_over()
@@ -1468,6 +1472,88 @@ func _title_buttons() -> void:
 		for other: Key in reached:
 			if reached[other] != (other == key):
 				_fail("Clicking the title's %s button went to the wrong place" % OS.get_keycode_string(key))
+
+
+# In the controls guide every button is there to try: the move lights up, and the fighter of whoever pressed
+# it shows it.
+func _every_move() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
+		_key(key)
+	_pad(5, JOY_BUTTON_A)
+	_key(KEY_H)
+	_ticks(60)
+	var drill: Drill = game.hud.drill
+	var second := game.controls.seat_of(5)
+	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.DROP, JOY_BUTTON_DPAD_DOWN, second], [Drill.Move.DASH, JOY_BUTTON_B, second]]:
+		var move: int = press[0]
+		var plate := Rect2i(int(drill.columns()[move]) - 60, 142, 120, 40)
+		var before := _painted(await _picture(), plate, Main.Ui.Look.CLOUD)
+		if press[2]:
+			_pad(5, press[1])
+		else:
+			_key(press[1])
+		_ticks(1)
+		var lit := _painted(await _picture(), plate, Main.Ui.Look.CLOUD)
+		if not game.guide or drill.who[move] != press[2] or lit < before + 800:
+			_fail("Move %d must light up for P%d: P%d, %d and then %d bright pixels" % [move, press[2] + 1, drill.who[move] + 1, before, lit])
+		_ticks(100)
+		var double: int = Moves.FIRST + move * 4 + press[2]
+		if not game.hud._lobby.cast.there(double):
+			_fail("The fighter of P%d must come and show move %d" % [press[2] + 1, move])
+	# Left alone, the fighters take turns. The one who dashes last has sent a shot back.
+	var turns: Array[int] = []
+	var ball: Node3D = game.hud._lobby._bolts.get_child(Bolts.MANY + second)
+	var flies: Array[float] = []
+	for i: int in 500:
+		_ticks(1)
+		if ball.visible:
+			flies.append(ball.position.x)
+		var busy := range(Drill.Move.size()).filter(drill.goes)
+		if busy.size() > 1:
+			_fail("Moves %s must not be shown at the same time" % [busy])
+			break
+		if busy and (not turns or turns.back() != busy[0]):
+			turns.append(busy[0])
+	if turns.slice(0, 4) != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.MOVE, Drill.Move.JUMP]:
+		_fail("After the dash the others must show their moves in turn, not %s" % [turns])
+	if flies.size() < 10 or flies[-1] - flies[0] < 1.0:
+		_fail("With Return to Sender the dash must send the shot back, in that player's colour: %s" % [flies])
+	var loud := game.muted
+	_key(KEY_M)
+	if game.muted == loud or not game.guide:
+		_fail("M must switch the sound in the guide too")
+	_key(KEY_M)
+	_leave_guide(5)
+	if game.guide:
+		_fail("Holding B must close the guide")
+	_ticks(120)
+	if range(Moves.FIRST, Moves.MATES + 4).any(game.hud._lobby.cast.hired):
+		_fail("The fighters of the guide must be gone once it is closed")
+	game.rules.bro_fu = false
+	game.rules.rally = false
+	_key(KEY_H)
+	_ticks(30)
+	_key(KEY_E)
+	if drill.columns().size() != 6 or drill.glow(Drill.Move.BRO) > 0.0:
+		_fail("Without the Bro-Fu there must be nothing to try")
+	_key(KEY_SPACE)
+	var gains := false
+	for i: int in 160:
+		_ticks(1)
+		gains = gains or drill.gain < 1.0
+	if not gains:
+		_fail("Without Return to Sender a dash through a shot must be worth a shot")
+	_key(KEY_H)
+	_play()
+	_ticks(110)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_H)
+	_ticks(2)
+	if not game.guide or game.hud._staged():
+		_fail("Over a paused match the guide must do without fighters")
+	await _picture()
 
 
 # On the pages in the canyon every block is a choice to click, and its sign is lit while it is on.

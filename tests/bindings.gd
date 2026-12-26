@@ -3,7 +3,9 @@ extends SceneTree
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Rules = preload("res://game/rules.gd")
-const Hud = preload("res://game/hud.gd")
+const Drill = preload("res://game/ui/drill.gd")
+const GuidePage = preload("res://game/ui/pages/guide.gd")
+const Icon = preload("res://game/ui/icons.gd")
 const Settings = preload("res://game/settings.gd")
 
 const DESK := Bindings.Side.DESK
@@ -63,13 +65,16 @@ func _check_labels() -> void:
 
 
 func _check_guide() -> void:
-	# Untouched controls must read exactly as the guide did before rebinding existed.
-	var rows := Hud.guide_rows(Bindings.new())
-	if rows != [
-		["KB+MOUSE", "A / D", "W", "S", "MOUSE", "L CLICK", "SPACE"],
-		["GAMEPAD", "LS / D-PAD", "A", "DOWN", "RIGHT STICK", "RT / X", "B"],
-	]:
-		_fail("Default guide rows changed: %s" % [rows])
+	# What comes first for each move, as long as nobody has changed anything.
+	var first := {
+		DESK: ["A D", "W", "S", "mouse", "mouse", "SPACE", "mouse"],
+		PAD: ["stick", "A", Icon.DOWN, "stick", "RT", "B", "LT"],
+	}
+	for side: int in first:
+		var cells := _guide_cells(Bindings.new(), side, Drill.MORE_COLUMNS)
+		for move: int in cells.size():
+			if cells[move][0] != first[side][move]:
+				_fail("The guide should show '%s' for move %d, not %s" % [first[side][move], move, cells[move]])
 	# The longest names still fit their columns.
 	var crowded := Bindings.new()
 	crowded.bind(DESK, 0, 0, KEY_MEDIARECORD)
@@ -79,19 +84,31 @@ func _check_guide() -> void:
 	crowded.bind(PAD, 0, 0, JOY_BUTTON_LEFT_SHOULDER)
 	crowded.bind(PAD, 1, 0, JOY_BUTTON_RIGHT_SHOULDER)
 	crowded.bind(PAD, 2, 0, JOY_BUTTON_TOUCHPAD)
-	rows = Hud.guide_rows(crowded)
-	for row: Array in rows:
-		for col: int in row.size():
-			var width: int = Hud.MOVE_WIDTH if col == 1 else Hud.GUIDE_WIDTH + 1
-			if String(row[col]).length() > width or not Bindings.drawable(row[col]):
-				_fail("Guide cell '%s' is too wide for its column" % row[col])
-	if rows[1][1] != "LS / LB / RB":
-		_fail("A custom pad move should read 'LS / LB / RB', got '%s'" % rows[1][1])
-	# MOVE shows one binding a side, so a second left key can't blur the pair.
+	for side: int in first:
+		for columns: Array[float] in [Drill.COLUMNS, Drill.MORE_COLUMNS]:
+			_guide_cells(crowded, side, columns)
+	# MOVE always shows a key for each side, so a second left key can't blur the pair.
 	var extra := Bindings.new()
 	extra.bind(DESK, 0, 1, KEY_SCROLLLOCK)
-	if Hud.guide_rows(extra)[0][1] != "A / D":
-		_fail("Keyboard move should read 'A / D', got '%s'" % Hud.guide_rows(extra)[0][1])
+	var pairs := _guide_cells(extra, DESK, Drill.COLUMNS)[0]
+	if pairs != PackedStringArray(["A D"]):
+		_fail("Keyboard move should read 'A D', not %s" % [pairs])
+
+
+# What the guide shows for each move on one side of a layout. Sticks and mice go by their names.
+func _guide_cells(layout: Bindings, side: int, columns: Array[float]) -> Array[PackedStringArray]:
+	var cells: Array[PackedStringArray] = []
+	for move: int in columns.size():
+		var found := GuidePage.ways(layout, side, move)
+		var space := GuidePage.room(move, columns)
+		var wide := GuidePage.takes(found, GuidePage.fit(found, space))
+		if wide > space:
+			_fail("The buttons for move %d take %.0f pixels, but there is room for %.0f" % [move, wide, space])
+		var cell := PackedStringArray()
+		for row: Array in found:
+			cell.append(" ".join(row.map(func(key: GuidePage.Menu.Cap) -> String: return String(key.art) if key.art else key.label)))
+		cells.append(cell)
+	return cells
 
 
 func _check_defaults() -> void:

@@ -576,12 +576,15 @@ func _lobby_guide() -> void:
 		_fail("Trying controls in the guide must not join a seat or start play")
 		return
 	_pad(7, JOY_BUTTON_B)
+	if not game.guide:
+		_fail("A tap on B is a move to try in the guide, so it must not close it")
+	_leave_guide(7)
 	_key(KEY_H)
 	_key(KEY_G)
 	_key(KEY_ESCAPE)
 	_click(Vector2(1010, 638))
 	_click(Vector2(250, 348))
-	_click(Vector2(640, 630))
+	_click(Vector2(52, 50))
 	_pad(7, JOY_BUTTON_DPAD_UP)
 	_play(7)
 	if not game.series or game.controls.humans() != [0, 2] or game.controls.seats[2].source != 7:
@@ -597,12 +600,19 @@ func _lobby_guide() -> void:
 	_key(KEY_W)
 	if game.controls.guide_seat() != 0:
 		_fail("The guide must follow a seated player's press without resuming")
-	_pad(7, JOY_BUTTON_B)
+	_leave_guide(7)
 	if game.guide or not game.paused or game.controls.humans() != [0, 2]:
 		_fail("Back from the pause guide must not yield a seat or resume the match")
 	_pad(7, JOY_BUTTON_START)
 	if game.paused:
 		_fail("Resume should work immediately after closing the pause guide")
+
+
+# A gamepad holds B to close the guide.
+func _leave_guide(device: int) -> void:
+	_pad_press(device, JOY_BUTTON_B, true)
+	_ticks(30)
+	_pad_press(device, JOY_BUTTON_B, false)
 
 
 # The arrow on one side of a rule's value.

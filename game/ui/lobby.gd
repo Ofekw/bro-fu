@@ -9,6 +9,7 @@ const Demo = preload("res://game/ui/demo.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
+const Moves = preload("res://game/ui/moves.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Row = preload("res://game/ui/row.gd")
@@ -18,7 +19,7 @@ const Shape = preload("res://game/view/shape.gd")
 const Title = preload("res://game/ui/title.gd")
 const Act = Cast.Act
 
-enum View { NONE, TITLE, MODES, FIGHTERS, WORLDS, RESULTS, SETTINGS }
+enum View { NONE, TITLE, MODES, FIGHTERS, WORLDS, RESULTS, SETTINGS, GUIDE }
 
 # How tall the fighter on the chosen block is, in pixels.
 const STAR := 150.0
@@ -43,6 +44,7 @@ var cast := Cast.new()
 var lineup := Lineup.new()
 var podium := Podium.new()
 var demo := Demo.new()
+var moves := Moves.new()
 var _bolts := Bolts.new()
 var _gold := Node3D.new()
 # What is left to make. Behind the title it is one thing a tick, so the game opens without a wait,
@@ -82,6 +84,11 @@ func _ready() -> void:
 	demo.bolts = _bolts
 	canyon.add_child(demo)
 	_chores.append_array(demo.chores())
+	moves.canyon = canyon
+	moves.cast = cast
+	moves.bolts = _bolts
+	canyon.add_child(moves)
+	_chores.append_array(moves.chores())
 	canyon.add_child(_gold)
 	_chores.append(func() -> void: canyon.add(_ingot(), Vector3.ZERO, canyon.rock, _gold))
 	var later: Array[Callable] = [cast.hire.bind(1), cast.hire.bind(2), cast.hire.bind(3)]
@@ -111,6 +118,7 @@ func clear() -> void:
 		part.call(&"tick", 0.0, true)
 	demo.rest(0.0, true)
 	cast.clear()
+	moves.rest(0.0, true)
 
 
 func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
@@ -120,7 +128,7 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 		cast.take(0, title.runner.position, Title.RUNNER)
 	title.up = view == View.TITLE
 	# How much of what is left this page can do without.
-	var spare := _chores.size() if title.up else _late if blocks or view == View.SETTINGS else _last if view == View.FIGHTERS else 0
+	var spare := _chores.size() if title.up else _late if blocks or view in [View.SETTINGS, View.GUIDE] else _last if view == View.FIGHTERS else 0
 	while _chores:
 		prepare()
 		if _chores.size() <= spare:
@@ -168,8 +176,13 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 			chase.x += sin(_since * 1.7) * 3.0
 	else:
 		demo.rest(dt, still)
+	if view == View.GUIDE:
+		moves.tick(dt, still)
+	else:
+		moves.rest(dt, still)
 	cast.tick(dt, still)
 	demo.follow()
+	moves.follow()
 	if blocks and _gold.visible:
 		# It lies across both hands.
 		var star := cast.hire(0).model

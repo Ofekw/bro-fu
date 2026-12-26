@@ -7,7 +7,9 @@ const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Bindings = preload("res://game/bindings.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
+const Drill = preload("res://game/ui/drill.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const GuidePage = preload("res://game/ui/pages/guide.gd")
 const OptionsPage = preload("res://game/ui/pages/options.gd")
 const PausePage = preload("res://game/ui/pages/pause.gd")
 const Type = preload("res://game/ui/type.gd")
@@ -27,9 +29,6 @@ const COMMON := {
 	KEY_O: Rect2(124, 606, 288, 54), KEY_H: Rect2(868, 606, 288, 54),
 	KEY_F11: Rect2(420, 686, 224, 28), KEY_M: Rect2(655, 686, 210, 28),
 }
-# Letters per cell in the controls guide, and in its wider MOVE column.
-const GUIDE_WIDTH := 10
-const MOVE_WIDTH := 12
 const KEYPAD := {
 	KEY_TAB: BROWSE,
 	KEY_F: Rect2(124, 492, 288, 104), KEY_C: Rect2(424, 434, 432, 44),
@@ -38,7 +37,6 @@ const KEYPAD := {
 	KEY_T: Rect2(868, 492, 288, 104),
 }
 const SELECT := Rect2(124, 434, 288, 44)
-const GUIDE_BACK := Rect2(438, 603, 404, 54)
 const REMATCH := Rect2(356, 523, 568, 52)
 const LOBBY := Rect2(458, 585, 364, 38)
 const GOALS := [
@@ -62,6 +60,8 @@ var page := Page.TITLE
 var modifier := 0
 var settings: Settings
 var guide := false
+# What people try out in the guide.
+var drill := Drill.new()
 var options: Rules
 var gold_for_two := false
 # The device that called the current break, or Controls.EMPTY when it is open.
@@ -119,6 +119,12 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	mode = rules
 	paused = frozen
 	_held = _held + dt if frozen else 0.0
+	if not guide:
+		drill.reader = -1
+	elif drill.reader < 0:
+		drill.open(controls, options.bro_fu)
+	else:
+		drill.tick(dt)
 	notice = message
 	if series and not paused:
 		for body: Fighter in series.fighters:
@@ -148,7 +154,7 @@ func _draw() -> void:
 	if not controls:
 		return
 	if guide:
-		_guide()
+		GuidePage.draw(self, drill, controls, options, controls.pointer, notice, _staged())
 		return
 	if settings:
 		OptionsPage.draw(self, settings, controls.pointer, notice, time, _staged())
@@ -166,7 +172,7 @@ func _draw() -> void:
 		_notice()
 
 
-# Whether a fighter stands beside the settings and acts them out.
+# Whether fighters act out what the page in front of them is about.
 func _staged() -> bool:
 	return false
 
@@ -738,101 +744,9 @@ func _keyboard(at: Vector2) -> void:
 	box(at.x + 22, at.y - 9, 3, 7, INK)
 
 
-func _guide() -> void:
-	box(0, 0, 1280, 720, Color("060817bd"))
-	_machine(40)
-	var reader := controls.guide_seat()
-	var rows := guide_rows(controls.seats[reader].layout)
-	text("P%d CONTROLS" % (reader + 1), 640, 78, 6, PAINT[reader], MID)
-	var moves := ["MOVE", "JUMP X2", "DROP", "AIM", "SHOOT", "DASH"]
-	var poses := [Pose.STRIDE, Pose.LEAP, Pose.PASS, Pose.IDLE, Pose.CAST, Pose.RUSH]
-	box(124, 148, 1032, 247, SOCKET)
-	_gamepad(Vector2(174, 305), MINT)
-	_keyboard(Vector2(174, 360))
-	for i: int in moves.size():
-		var x := 291 + i * 155
-		worker(Vector2(x, 222), i % 4, 0, 1, poses[i], 3)
-		if i == 3:
-			ring(Vector2(x + 42, 192), 10, PAPER)
-			cross_at(Vector2(x + 42, 192), 14, MINT)
-		elif i == 2:
-			box(x - 38, 180, 76, 5, RIM)
-		elif i == 4:
-			kite(Vector2(x + 51, 202), 8, GOLD)
-		text(moves[i], x, 241, 3, GOLD, MID)
-		if i == 2 and options.boots:
-			text("IN AIR: DIVE", x, 270, 2, PAPER, MID)
-		elif i == 4 and options.fists:
-			text("EMPTY: PUNCH", x, 270, 2, PAPER, MID)
-		text(rows[Bindings.Side.PAD][i + 1], x, 298, 2, MINT, MID)
-		text(rows[Bindings.Side.DESK][i + 1], x, 353, 2, PAPER, MID)
-	box(142, 331, 995, 2, STEEL)
-	_cell_preview(Vector2(257, 438), options.ammo, MINT)
-	text("ONE CELL PER SHOT", 257, 487, 2, PAPER, MID)
-	text("BLUE CRATES REFILL", 257, 518, 2, CRATE, MID)
-	worker(Vector2(640, 469), 0, 0, 1, Pose.RUSH, 4)
-	text("DASH INTO A SHOT", 640, 487, 2, GOLD, MID)
-	text("AT THE LAST MOMENT FOR +1", 640, 518, 2, PAPER, MID)
-	box(1036, 411, 8, 64, RIM)
-	for i: int in 4:
-		box(1036, 416 + i * 16, 8, 6, PAPER)
-	worker(Vector2(997, 470), 2, 0, 1, Pose.CLING if options.climb else Pose.LEAP, 3)
-	text("CLIMB: PRESS IN AT WALL" if options.climb else "JUMP OFF STRIPES", 980, 487, 2, PAPER, MID)
-	text("ALL EDGES WRAP", 980, 518, 2, MINT, MID)
-	text("FIGHTERS: %s / PAD A OR X   JOIN     ESC / BACK   PAUSE" % _k(KEY_F), 640, 561, 2, MUTED, MID)
-	_action(GUIDE_BACK, "BACK", "B", "ESC", GOLD)
-
-
 static func _k(code: Key) -> String:
 	# Menu keys are fixed by position; show the letter printed on this keyboard.
 	return Bindings.key_name(code)
-
-
-static func guide_rows(layout: Bindings) -> Array:
-	# The keyboard and gamepad rows of the controls guide. Columns sit about ten
-	# letters apart, so every cell stays within GUIDE_WIDTH, MOVE within MOVE_WIDTH.
-	# MOVE pairs left with right, so each side shows only its first binding.
-	var desk := Bindings.Side.DESK
-	var pad := Bindings.Side.PAD
-	var pad_move := "D-PAD"
-	var pad_left := _shown(layout, pad, 0, false)
-	var pad_right := _shown(layout, pad, 1, false)
-	if pad_left != "LEFT" or pad_right != "RIGHT":
-		pad_move = _pair(pad_left, pad_right, MOVE_WIDTH - 5)
-	var desk_move := _pair(_shown(layout, desk, 0, false), _shown(layout, desk, 1, false), MOVE_WIDTH)
-	return [
-		["KB+MOUSE", desk_move, _shown(layout, desk, 2),
-			_shown(layout, desk, 3), "MOUSE", _shown(layout, desk, 4), _shown(layout, desk, 5)],
-		["GAMEPAD", "LS / " + pad_move, _shown(layout, pad, 2), _shown(layout, pad, 3), "RIGHT STICK",
-			_shown(layout, pad, 4), _shown(layout, pad, 5)],
-	]
-
-
-static func _shown(layout: Bindings, side: int, row: int, both := true) -> String:
-	# One action's bindings, triggers first as the guide always listed them.
-	var names: Array[String] = []
-	for slot: int in Bindings.SLOTS[side]:
-		var input := layout.code(side, row, slot)
-		if input == Bindings.NONE:
-			continue
-		var name := Bindings.describe(side, input).trim_prefix("DPAD ")
-		if side == Bindings.Side.PAD and input & Bindings.TRIGGER:
-			names.push_front(name)
-		else:
-			names.append(name)
-	if names.is_empty():
-		return "--"
-	if both and names.size() > 1 and (names[0] + " / " + names[1]).length() <= GUIDE_WIDTH:
-		return names[0] + " / " + names[1]
-	return Bindings.fit(names[0], GUIDE_WIDTH)
-
-
-static func _pair(first: String, second: String, width: int) -> String:
-	for joined: String in [first + " / " + second, first + "/" + second]:
-		if joined.length() <= width:
-			return joined
-	var half := (width - 1) / 2
-	return Bindings.fit(first, half) + "/" + Bindings.fit(second, width - 1 - half)
 
 
 func _scoreboard() -> void:

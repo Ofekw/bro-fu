@@ -15,6 +15,8 @@ const Sound = preload("res://game/sound.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Ui = preload("res://game/ui/ui.gd")
 const Page = Controls.Page
+# How long B has to be held to leave the controls guide, where a short press is a move to try.
+const LEAVES := 0.45
 
 # Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
 # ask with ?view=2d on the web and "-- --view=2d" on the desktop.
@@ -36,6 +38,9 @@ var controls_path := "user://controls.cfg"
 var rules := Rules.new()
 var settings: Settings
 var guide := false
+# The gamepad that is holding B there, and for how long already.
+var _leaver := Controls.EMPTY
+var _leaving := 0.0
 var series: Series
 var mode: Series.Mode:
 	get: return rules.mode
@@ -276,23 +281,40 @@ func _mute() -> void:
 	_note("SOUND OFF" if muted else "SOUND ON")
 
 
+# Everybody can try their buttons here, so hardly any of them does what it does on other pages.
 func _guide_input(event: InputEvent) -> void:
+	var device := Settings.device_of(event)
+	if hud:
+		hud.drill.feed(event, device, controls)
 	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
+		if device == _leaver and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B:
+			_leaver = Controls.EMPTY
 		controls.feed(event, true)
 		return
 	if event.is_echo():
 		return
-	controls.note_press(Settings.device_of(event))
+	controls.note_press(device)
+	var key := KEY_NONE
 	if event is InputEventKey:
-		guide = Bindings.key_of(event) not in [KEY_H, KEY_ESCAPE]
+		key = Bindings.key_of(event)
 	elif event is InputEventJoypadButton:
-		var shortcut := JOY_BUTTON_Y if paused else JOY_BUTTON_DPAD_DOWN
-		guide = event.button_index not in [shortcut, JOY_BUTTON_B, JOY_BUTTON_BACK]
+		match event.button_index:
+			JOY_BUTTON_B: _leaver = device
+			JOY_BUTTON_BACK: key = KEY_ESCAPE
+			JOY_BUTTON_Y when paused: key = KEY_ESCAPE
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		controls.pointer = event.position
-		guide = not Hud.GUIDE_BACK.has_point(event.position)
-	if not guide:
-		_press(Controls.Cue.BACK)
+		key = Ui.Menu.find(Hud.GuidePage.BUTTONS, event.position)
+	match key:
+		KEY_H, KEY_ESCAPE: _close_guide()
+		KEY_M: _mute()
+		KEY_F11: _fullscreen()
+
+
+func _close_guide() -> void:
+	guide = false
+	_leaver = Controls.EMPTY
+	_press(Controls.Cue.BACK)
 
 
 func _menu_click(point: Vector2) -> Controls.Cue:
@@ -690,6 +712,8 @@ func _pilot_changed(seat: Controls.Seat) -> void:
 func _pad_changed(device: int, connected: bool) -> void:
 	if connected:
 		return
+	if device == _leaver:
+		_leaver = Controls.EMPTY
 	if device == pause_owner:
 		pause_owner = Controls.EMPTY # The owner is gone, so the break opens to everyone.
 	if settings and settings.owner_device == device:
@@ -703,6 +727,7 @@ func _pad_changed(device: int, connected: bool) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and controls:
 		controls.release_devices()
+		_leaver = Controls.EMPTY
 		# Already paused, the break keeps its owner; a lost focus must not open it.
 		if series and series.phase != Series.Phase.DONE and not paused:
 			_set_pause(true)
@@ -727,6 +752,9 @@ func tick(dt: float) -> void:
 	_start_guard = maxf(0.0, _start_guard - dt)
 	controls.leave_guard = maxf(0.0, controls.leave_guard - dt)
 	notice_time = maxf(0.0, notice_time - dt)
+	_leaving = _leaving + dt if _leaver != Controls.EMPTY else 0.0
+	if _leaving > LEAVES:
+		_close_guide()
 	if series and not paused:
 		controls.sample_sticks()
 		if series.phase == Series.Phase.PLAY:
@@ -755,6 +783,7 @@ func tick(dt: float) -> void:
 		hud.page = page
 		hud.modifier = modifier
 		hud.guide = guide
+		hud.drill.leaving = _leaving / LEAVES
 		hud.options = rules
 		hud.gold_for_two = gold_for_two
 		hud.break_owner = pause_owner

@@ -28,15 +28,27 @@ const HINT := 15.0
 # What the caps call keys with long names, and how far apart two of them stand.
 const SHORT := {"ESCAPE": "ESC"}
 const APART := 5.0
+# The part of a gamepad that a stick or its cross sits in.
+const SOCKET := Color("3f5ea3")
 
 # Whether a gamepad is around. The interface keeps this up to date.
 static var pads := false
 
 
-# A key, or a gamepad's button.
+# A key, or a gamepad's button. A stick and a mouse are pictures of themselves.
 class Cap extends RefCounted:
 	var label: String
 	var pad: bool
+	# &"stick" or &"mouse" for those two.
+	var art := &""
+	# Where a stick, a mouse or a gamepad's cross is pushed, and the mouse button that is pressed: -1 is the left one.
+	var ways: Array[Vector2] = []
+	var button := 0
+	# How brightly it's lit, from 0 to 1, because somebody is pressing it, and the inputs that do so.
+	var heat := 0.0
+	var inputs: Array[int] = []
+	# How much of it is filled, from 0 to 1, for a button that has to be held.
+	var held := 0.0
 
 	func _init(text: String, on_pad := false) -> void:
 		label = text
@@ -79,6 +91,12 @@ static func span(row: Array[Cap], size := HINT) -> float:
 	for key: Cap in row:
 		wide += cap_width(key, size) + APART
 	return wide
+
+
+# Whether a sign or a word is dark, because what is behind it is lit up. It changes at once: halfway between
+# its two colors it would be as pale as that.
+static func turned(lit: float) -> bool:
+	return lit > 0.4
 
 
 # How strongly the lit button glows.
@@ -124,10 +142,12 @@ static func arrow(on: CanvasItem, letter: String, button: String, box: Rect2, ke
 
 
 # The way back to the page before. "stacked" puts a gamepad's button below the key, for a page that has
-# something right beside them.
-static func back(on: CanvasItem, over: Key, button := "B", stacked := false) -> void:
+# something right beside them. "held" is for a page where that button has to be held, and says how far along
+# it is.
+static func back(on: CanvasItem, over: Key, button := "B", stacked := false, held := 0.0) -> void:
 	var x := BACK.get_center().x
 	var row := presses(KEY_ESCAPE, button)
+	row[-1].held = held
 	badge(on, Icon.BACK, Vector2(x, 38), 26, over == KEY_ESCAPE)
 	if not stacked:
 		keys(on, row, Vector2(maxf(x, span(row) * 0.5 + 10.0), 74))
@@ -225,36 +245,111 @@ static func badge(on: CanvasItem, icon: String, at: Vector2, size: float, over :
 # buttons are light and round, so it takes no reading to find your own.
 static func cap(on: CanvasItem, key: Cap, at: Vector2, size := HINT) -> void:
 	var box := Vector2(cap_width(key, size), _cap_height(size))
+	if key.art == &"stick":
+		_stick(on, key, at, box.y)
+		return
+	if key.art == &"mouse":
+		_mouse(on, key, at, box.y)
+		return
 	if key.pad and ARMS.has(key.label):
-		_cross(on, at, box.y * 0.5, ARMS[key.label])
+		_cross(on, key, at, box.y * 0.5)
 		return
 	var ring := outline(Rect2(at - box * 0.5, box), key.pad)
+	_heat(on, ring, key.heat, size)
 	if key.pad:
 		Pen.fill(on, ring, [Look.INK], 2.0)
-		Pen.fill(on, ring, [Look.CLOUD_SHADE])
+		Pen.fill(on, ring, [Look.CLOUD_SHADE.lerp(Look.HOT, key.heat)])
+		if key.held > 0.0:
+			_part(on, ring, Rect2(at - box * 0.5, Vector2(box.x * minf(key.held, 1.0), box.y)), Look.GOLD[1])
 	else:
-		Pen.fill(on, ring, [Color(Look.INK, 0.8)])
-		Pen.frame(on, ring, Color(Look.CLOUD_SHADE, 0.75), 1.5)
-	Type.draw(on, key.label, at - Vector2(0, size * 0.5), size, Look.INK if key.pad else Look.CLOUD_SHADE, Type.MID)
+		Pen.fill(on, ring, [Color(Look.INK, 0.8).lerp(Look.HOT, key.heat)])
+		Pen.frame(on, ring, Color(Look.CLOUD_SHADE, 0.75).lerp(Look.HOT, key.heat), 1.5)
+	var ink := Look.INK if key.pad or turned(key.heat) else Look.CLOUD_SHADE
+	Type.draw(on, key.label, at - Vector2(0, size * 0.5), size, ink, Type.MID)
+
+
+# The glow round something that is being pressed.
+static func _heat(on: CanvasItem, ring: PackedVector2Array, heat: float, size: float) -> void:
+	if heat > 0.0:
+		Pen.glow(on, ring, Color(Look.GLOW, 0.9 * heat), size * 0.9)
 
 
 static func outline(box: Rect2, pad: bool) -> PackedVector2Array:
 	return Pen.pill(box) if pad else Pen.chip(box, box.size.y * 0.19)
 
 
-# A gamepad's cross with one of its arms pressed.
-static func _cross(on: CanvasItem, at: Vector2, reach: float, way: Vector2) -> void:
+# A gamepad's cross with one or more of its arms pressed.
+static func _cross(on: CanvasItem, key: Cap, at: Vector2, reach: float) -> void:
 	var half := reach * 0.36
+	var pressed := key.ways
+	if not pressed:
+		pressed = [ARMS[key.label]]
 	var ring := PackedVector2Array()
 	for quarter: int in 4:
 		for corner: Vector2 in [Vector2(-half, -reach), Vector2(half, -reach), Vector2(half, -half)]:
 			ring.append(at + corner.rotated(quarter * PI * 0.5))
+	_heat(on, ring, key.heat, reach)
 	Pen.fill(on, ring, [Look.INK], 2.0)
-	Pen.fill(on, ring, [Look.INK.lerp(Look.CLOUD_SHADE, 0.42)])
-	var arm := PackedVector2Array()
-	for corner: Vector2 in [Vector2(-half, -reach), Vector2(half, -reach), Vector2(half, -half), Vector2(-half, -half)]:
-		arm.append(at + corner.rotated(Vector2.UP.angle_to(way)))
-	Pen.fill(on, arm, [Look.CLOUD])
+	Pen.fill(on, ring, [SOCKET])
+	for way: Vector2 in pressed:
+		var arm := PackedVector2Array()
+		for corner: Vector2 in [Vector2(-half, -reach), Vector2(half, -reach), Vector2(half, -half), Vector2(-half, -half)]:
+			arm.append(at + corner.rotated(Vector2.UP.angle_to(way)))
+		Pen.fill(on, arm, [Look.CLOUD.lerp(Look.HOT, key.heat)])
+
+
+# A gamepad's stick from above, with its letter on it and arrows for the ways to push it.
+static func _stick(on: CanvasItem, key: Cap, at: Vector2, tall: float) -> void:
+	var well := _round(at, tall * 0.42)
+	_heat(on, well, key.heat, tall * 0.5)
+	Pen.fill(on, well, [Look.INK], 2.0)
+	Pen.fill(on, well, [SOCKET])
+	Pen.fill(on, _round(at, tall * 0.3), [Look.CLOUD_SHADE.lerp(Look.HOT, key.heat)])
+	Type.draw(on, key.label, at - Vector2(0, tall * 0.19), tall * 0.38, Look.INK, Type.MID)
+	_ways(on, key, at, Vector2.ONE * tall * 0.52, tall)
+
+
+# A mouse from above: the button to press is lit, or arrows show that it's moved.
+static func _mouse(on: CanvasItem, key: Cap, at: Vector2, tall: float) -> void:
+	var half := Vector2(0.21, 0.31) * tall if key.ways else Vector2(0.33, 0.47) * tall
+	var box := Rect2(at - half, half * 2.0)
+	var ring := Pen.chip(box, half.x * 0.62)
+	_heat(on, ring, key.heat, tall * 0.5)
+	Pen.fill(on, ring, [Color(Look.INK, 0.8)])
+	if key.button:
+		var side := box
+		side.size = Vector2(half.x, half.y * 0.86)
+		if key.button > 0:
+			side.position.x = at.x
+		_part(on, ring, side, Look.CLOUD.lerp(Look.HOT, key.heat))
+	var ink := Look.CLOUD_SHADE.lerp(Look.HOT, key.heat)
+	Pen.frame(on, ring, ink, 2.0)
+	var under := box.position.y + half.y * 0.86
+	on.draw_line(Vector2(box.position.x, under), Vector2(box.end.x, under), ink, 2.0)
+	on.draw_line(Vector2(at.x, box.position.y), Vector2(at.x, under), ink, 2.0)
+	_ways(on, key, at, half + Vector2.ONE * tall * 0.1, tall)
+
+
+# Fills what is inside this box.
+static func _part(on: CanvasItem, ring: PackedVector2Array, box: Rect2, color: Color) -> void:
+	var corners := PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
+	for part: PackedVector2Array in Geometry2D.intersect_polygons(ring, corners):
+		Pen.fill(on, part, [color])
+
+
+# A small arrow for each way something is pushed, this far from its middle.
+static func _ways(on: CanvasItem, key: Cap, at: Vector2, off: Vector2, tall: float) -> void:
+	for way: Vector2 in key.ways:
+		var root := at + way * off
+		var wide := way.orthogonal() * tall * 0.17
+		Pen.fill(on, PackedVector2Array([root + way * tall * 0.18, root + wide, root - wide]), [Look.CLOUD.lerp(Look.HOT, key.heat)])
+
+
+static func _round(at: Vector2, reach: float) -> PackedVector2Array:
+	var ring := PackedVector2Array()
+	for i: int in 14:
+		ring.append(at + Vector2.UP.rotated(TAU * i / 14.0) * reach)
+	return ring
 
 
 static func _cap_height(size: float) -> float:
@@ -263,6 +358,11 @@ static func _cap_height(size: float) -> float:
 
 static func cap_width(key: Cap, size: float) -> float:
 	var tall := _cap_height(size)
+	if key.art:
+		var level := key.ways.any(func(way: Vector2) -> bool: return way.x != 0.0)
+		if key.art == &"stick":
+			return tall * (1.4 if level else 0.84)
+		return tall * (0.98 if level else 0.66)
 	if key.pad and key.label.length() == 1:
 		return tall
 	return maxf(Type.width(key.label, size) + size + 3.0, tall + 1.0)

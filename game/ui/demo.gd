@@ -5,6 +5,7 @@ extends Node3D
 const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
+const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
@@ -37,8 +38,9 @@ const SPIN := 0.9
 const WALL := -2.2
 const WIDE := 2.4
 const HIGH := 5.6
-# How long a fighter stays between two times out.
+# How long a fighter stays between two times out, and how long a Bro-Fu takes with the pause after it.
 const STAYS := 1.8
+const EMBRACE := 3.4
 
 var canyon: Canyon
 var cast: Cast
@@ -57,7 +59,7 @@ var _pair := false
 var _thick := 0.0
 var _pillar := Lineup.Riser.new()
 var _shield := Node3D.new()
-var _beam := Node3D.new()
+var _beam: Node3D
 
 
 func chores() -> Array[Callable]:
@@ -98,15 +100,8 @@ func rest(dt: float, still: bool) -> void:
 
 # After the cast's tick: the line between the two fists, and the shield round the fighter.
 func follow() -> void:
-	_beam.visible = _thick > 0.0
-	if _beam.visible:
-		var left := cast.hire(2).model
-		var right := cast.hire(0).model
-		var from := left.transform * left.fist()
-		var way := right.transform * right.fist() - from
-		_beam.position = from + Vector3(0, 0, 0.6)
-		_beam.rotation.z = atan2(way.y, way.x)
-		_beam.scale = Vector3(way.length(), _thick, 1)
+	if _beam:
+		join(_beam, cast, 2, 0, _thick)
 	if _shield.visible:
 		_shield.position = cast.hire(0).model.position + Vector3(0, SMALL / Cast.PIXELS * 0.5, 1.2)
 		_shield.rotation.z = -since * SPIN
@@ -115,13 +110,7 @@ func follow() -> void:
 
 func _tidy() -> void:
 	for id: int in ([0, 2] if _pair else [0]):
-		var model := cast.hire(id).model
-		model.windup = 0.0
-		model.arm = 0.0
-		model.hum = 0.0
-		model.beam = 0.0
-		model.figure.armed = 1.0
-		model.figure.climb = 0.0
+		settle(cast.hire(id).model)
 	_pair = false
 	_wears = 0
 	_thick = 0.0
@@ -171,7 +160,10 @@ func _act(settings: Settings, dt: float) -> void:
 		&"hop_home":
 			_come_home(on)
 		&"bro_fu":
-			_both_arms(on)
+			_pair = true
+			_thick = both_arms(cast, [0, 2], place, HOME, 3.7, TINY, fposmod(since, EMBRACE), on)
+		&"rally":
+			_send_back(on)
 		&"music_volume":
 			_ask(HOME, SMALL, Act.WIN if on else Act.IDLE)
 		&"effects_volume":
@@ -192,8 +184,18 @@ func _ask(spot: Vector3, tall: float, act := Act.IDLE, side := -1.0) -> Cast.Act
 
 
 # Whether a loop has just got to this moment.
-static func _passes(at: float, beat: float, dt: float) -> bool:
+static func passes(at: float, beat: float, dt: float) -> bool:
 	return beat >= at and beat - dt < at
+
+
+# Takes back what an act has done to a fighter.
+static func settle(model: FighterModel) -> void:
+	model.windup = 0.0
+	model.arm = 0.0
+	model.hum = 0.0
+	model.beam = 0.0
+	model.figure.armed = 1.0
+	model.figure.climb = 0.0
 
 
 # One suit after another, out of those that are on.
@@ -206,7 +208,7 @@ func _shoot(many: int, dt: float, size := 1.0) -> void:
 	var star := _ask(HOME, TALL).model
 	var beat := fposmod(since, 1.4 + many * APART)
 	for i: int in many:
-		if _passes(0.3 + i * APART, beat, dt):
+		if passes(0.3 + i * APART, beat, dt):
 			star.fire()
 			bolts.fire(star.transform * star.muzzle(), -1.0, size)
 
@@ -265,7 +267,7 @@ func _punch(on: bool, dt: float) -> void:
 		_ask(HOME - Vector3(FAR * (2.3 - beat) / 0.3, 0, 0), TALL, Act.RUN, 1.0)
 	if on:
 		var model := cast.hire(0).model
-		if _passes(0.4, beat, dt):
+		if passes(0.4, beat, dt):
 			model.throw()
 		model.figure.armed = 0.0 if beat >= 0.4 and beat < 2.3 else 1.0
 
@@ -290,7 +292,7 @@ func _stomp(on: bool, dt: float) -> void:
 		up = 1.0 - pow((beat - 0.65) / 0.35, 2.0)
 	elif beat >= 0.92 and beat < 1.15:
 		act = Act.LAND
-	if on and _passes(0.92, beat, dt):
+	if on and passes(0.92, beat, dt):
 		canyon.crumble(Vector3(HOME.x, 0, 0.4), 2.0, 8, true)
 	_ask(HOME + Vector3(0, UP * up, 0), SMALL, act)
 
@@ -308,39 +310,89 @@ func _come_home(on: bool) -> void:
 		_ask(HOME + Vector3(APART_BY, 0, 0), SMALL, Act.WIN if on and beat >= 2.6 else Act.IDLE)
 
 
-# One arm goes up, then the other, and a beam joins the two.
-func _both_arms(on: bool) -> void:
-	const APART_BY := 3.7
+# Dashes straight at a shot. With the rule that stops both, and then the shot flies back. Without it the
+# fighter dashes right through.
+func _send_back(on: bool) -> void:
+	const FROM := 2.6
+	const STARTS := 0.77
+	const MEETS := 0.9
+	const SENDS := 1.14
+	const HANGS := -1.4
+	var ends := 0.5 if on else -2.2
+	var stops := SENDS if on else 1.07
+	var beat := fposmod(since, 2.8)
+	if beat < STARTS:
+		_ask(HOME + Vector3(FROM, 0, 0), SMALL)
+	elif beat < stops:
+		var share := minf(1.0, (beat - STARTS) / ((MEETS if on else stops) - STARTS))
+		_ask(HOME + Vector3(lerpf(FROM, ends, share), 0, 0), SMALL, Act.DASH)
+	elif beat < 2.3:
+		_ask(HOME + Vector3(ends, 0, 0), SMALL)
+	else:
+		_ask(HOME + Vector3(lerpf(ends, FROM, (beat - 2.3) / 0.5), 0, 0), SMALL, Act.RUN, 1.0)
+	var at := HOME + Vector3(HANGS, 2.3, 0.6)
+	if beat < MEETS:
+		at.x -= (MEETS - beat) * 14.0
+		if at.x > PANEL:
+			bolts.hold(0, at, 1.0, 0.85)
+	elif on:
+		var gone := maxf(0.0, beat - SENDS) * 12.0
+		at.x -= gone
+		if at.x > PANEL:
+			bolts.hold_ball(0, at, -1.0, 0.8 * lerpf(0.5, 1.0, minf(1.0, (beat - MEETS) / (SENDS - MEETS))), minf(1.4, gone))
+
+
+# One arm goes up, then the other, and a beam joins the two, who stand this far to the right and to the left of
+# the spot. Returns how thick the line between their fists is.
+static func both_arms(troupe: Cast, pair: Array[int], at_place: int, spot: Vector3, apart: float, tall: float, beat: float,
+		on := true) -> float:
+	const CALL := 0.4
 	const ANSWER := 1.0
 	const FIRE := 1.5
 	const OVER := 1.83
-	var beat := fposmod(since, 3.4)
 	var act := Act.LUNGE if on and beat >= FIRE and beat < OVER else Act.IDLE
-	_pair = true
-	for id: int in [0, 2]:
-		var side := 1.0 if id == 0 else -1.0
-		var model := cast.ask(id, place, HOME + Vector3(APART_BY * side, 0, 0), TINY, act, -side).model
-		var up := 0.4 if id == 0 else ANSWER
+	for i: int in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var model := troupe.ask(pair[i], at_place, spot + Vector3(apart * side, 0, 0), tall, act, -side).model
+		var up := CALL if i == 0 else ANSWER
 		if on and beat >= up and beat < OVER:
 			model.arm = beat - up
 			model.mate = Vector2(-side, 0)
 			model.hum = clampf((beat - ANSWER) / (FIRE - ANSWER), 0.0, 1.0)
 			model.beam = OVER - beat if beat >= FIRE else 0.0
-	if on and beat >= 0.4 and beat < OVER:
-		_thick = 1.6 if beat >= FIRE else 0.4 if beat >= ANSWER else 0.25
+	if not on or beat < CALL or beat >= OVER:
+		return 0.0
+	return 1.6 if beat >= FIRE else 0.4 if beat >= ANSWER else 0.25
 
 
-# A pillar of banded rock to jump at.
+# Draws that line. The cast has to be in its places by then.
+static func join(beam: Node3D, troupe: Cast, left: int, right: int, thick: float) -> void:
+	beam.visible = thick > 0.0
+	if beam.visible:
+		var one := troupe.hire(left).model
+		var other := troupe.hire(right).model
+		var from := one.transform * one.fist()
+		var way := other.transform * other.fist() - from
+		beam.position = from + Vector3(0, 0, 0.6)
+		beam.rotation.z = atan2(way.y, way.x)
+		beam.scale = Vector3(way.length(), thick, 1)
+
+
 func _build_pillar() -> void:
-	var wide := WIDE / HIGH * 100.0
+	pillar(_pillar, canyon, Vector2(WIDE, HIGH), 420)
+	_pillar.stands = HOME + Vector3(WALL - WIDE * 0.5, 0, -0.4)
+	add_child(_pillar.node)
+
+
+# Cuts a pillar of banded rock that rises out of the ledge.
+static func pillar(riser: Lineup.Riser, scene: Canyon, size: Vector2, key: int) -> void:
+	var wide := size.x / size.y * 100.0
 	var outline := Letters.piece(PackedVector2Array([Vector2(0, 7), Vector2(6, 0), Vector2(wide - 5, 0), Vector2(wide, 5),
 		Vector2(wide, 100), Vector2(0, 100)]))
-	var layers := Plinth.BANDS.map(func(band: Array) -> Array: return [band[0] * HIGH, band[1]])
-	canyon.add(Plinth.hew(outline, Vector2(WIDE, HIGH), layers, 420), Vector3.ZERO, canyon.rock, _pillar.node)
-	_pillar.stands = HOME + Vector3(WALL - WIDE * 0.5, 0, -0.4)
-	_pillar.deep = HIGH + 0.5
-	_pillar.node.visible = false
-	add_child(_pillar.node)
+	var layers := Plinth.BANDS.map(func(band: Array) -> Array: return [band[0] * size.y, band[1]])
+	scene.add(Plinth.hew(outline, size, layers, key), Vector3.ZERO, scene.rock, riser.node)
+	riser.deep = size.y + 0.5
+	riser.node.visible = false
 
 
 # The ring of plates that a shield is in a match.
@@ -371,13 +423,19 @@ static func _in_ring(spot: Vector2, high: float) -> Vector3:
 	return Vector3(spot.x, spot.y, high) * RING / 30.0
 
 
-# A line one unit long and thick, for between two fists.
 func _build_beam() -> void:
+	_beam = line(canyon)
+	add_child(_beam)
+
+
+# A line one unit long and thick, for between two fists.
+static func line(scene: Canyon) -> Node3D:
+	var beam := Node3D.new()
 	var made := Shape.new()
 	for band: Array in [[0.34, -0.05, Look.GLOW], [0.16, 0.0, Look.HOT]]:
 		var half: float = band[0]
 		var z: float = band[1]
 		made.quad(Vector3(0, -half, z), Vector3(0, half, z), Vector3(1, half, z), Vector3(1, -half, z), band[2])
-	canyon.add(made.mesh(), Vector3.ZERO, canyon.rock, _beam)
-	_beam.visible = false
-	add_child(_beam)
+	scene.add(made.mesh(), Vector3.ZERO, scene.rock, beam)
+	beam.visible = false
+	return beam

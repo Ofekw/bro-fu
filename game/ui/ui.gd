@@ -102,7 +102,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		_lobby.podium.award(Results.sides(game))
 	elif game and game.phase == Series.Phase.RESULT:
 		_lobby.prepare()
-	var showing := over or (not game and (settings != null or VIEWS.has(page)))
+	var showing := over or (not game and (guide or settings != null or VIEWS.has(page)))
 	if _lobby.visible and not showing:
 		_lobby.clear()
 	_lobby.visible = showing
@@ -112,8 +112,10 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		var pull := Vector2.ZERO
 		if controls.pointer.is_finite():
 			pull = (controls.pointer / (Stage.SCREEN * 0.5) - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
-		_lobby.view = Lobby.View.RESULTS if over else Lobby.View.SETTINGS if settings else VIEWS[page]
+		_lobby.view = Lobby.View.RESULTS if over else Lobby.View.GUIDE if guide else Lobby.View.SETTINGS if settings else VIEWS[page]
 		_lobby.settings = settings
+		_lobby.moves.drill = drill
+		_lobby.moves.options = options
 		_lobby.chosen = modifier if page == Page.MODIFIERS else int(mode)
 		_lobby.worlds = options.worlds
 		if _lobby.view == Lobby.View.FIGHTERS:
@@ -137,9 +139,9 @@ func _seat() -> void:
 		lineup.coming |= 1 << id
 
 
-# Over a match there is no canyon, so nobody can act the settings out.
+# Over a match there is no canyon, so nobody can act anything out.
 func _staged() -> bool:
-	return _lobby.visible and _lobby.view == Lobby.View.SETTINGS
+	return _lobby.visible and _lobby.view in [Lobby.View.SETTINGS, Lobby.View.GUIDE]
 
 
 # The match has its own layers for these.
