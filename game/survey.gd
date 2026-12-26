@@ -1,5 +1,5 @@
 ## Grows a canyon and decides where everything on it goes: starts, prizes, crates, a few slabs in
-## the emptiest air, and one or two big set pieces. It can take its time, a bite each tick, so the
+## the emptiest air, and at most one kind of toy. It can take its time, a bite each tick, so the
 ## far side of a map and the map after it can grow while people are fighting on this one.
 extends RefCounted
 
@@ -9,7 +9,8 @@ const Ground = preload("res://game/ground.gd")
 const Paths = preload("res://game/paths.gd")
 const Tipped = preload("res://game/tipped.gd")
 
-enum Piece { LIFT, GLASS, PADS, DOORS, SPIKES }
+## The kinds of toy. A map never has more than one of them, on any of its sides, or there'd be too much to keep an eye on.
+enum Piece { LIFT, GLASS, PADS, DOORS, SPIKES, STONE, CHARGES }
 
 const CELL := Ground.CELL
 ## Room to stand and swing, in cells, and the shortest level run worth using.
@@ -22,8 +23,12 @@ const FULL := 144.0
 const RACE := 300.0
 const APART := 220.0
 const LIFT_WIDTH := 96.0
-## How many near sides have a round stone lying about. Every far side has one, if there's a place for it.
-const STONES := 0.55
+## How many maps have no toy at all, for a rest, as long as every kind is allowed.
+const BARE := 1.0 / 6
+## The kinds that few maps have room for, and the ones that few small maps do. They go first in the draw, or they'd hardly
+## ever turn up.
+const RARE: Array[Piece] = [Piece.GLASS]
+const SMALL_RARE: Array[Piece] = [Piece.GLASS, Piece.PADS, Piece.SPIKES, Piece.STONE]
 ## How much longer one start's way to the middle can be than another's.
 const EVEN := 110
 ## How much to do in one bite, counted in steps of a route search.
@@ -82,10 +87,10 @@ var shelter: Array[Vector2] = []
 ## Places an objective can move between, in order.
 var tour: Array[Flat] = []
 var flats: Array[Flat] = []
-## The kinds of set piece allowed here, and how many there's room for.
+## The kinds of toy allowed here, and the one it got, or -1 for none.
 var kinds: Array[Piece] = []
-var parts := 0
-## The set pieces. The lift's middle, then how far it goes either way.
+var toy := -1
+## The toys themselves. The lift's middle, then how far it goes either way.
 var lift := Vector3.ZERO
 var bridge: Slab
 var pads: Array[Vector2] = []
@@ -94,18 +99,15 @@ var throws: Array[Vector2] = []
 var landings: Array[Vector3] = []
 var doors: Array[Vector2] = []
 var spikes: Array[Vector2] = []
-## Whether there are any explosive charges here, and where they are.
-var charged := false
 var charges: Array[Charge] = []
-## Whether round stones may lie about here, and the middles of the ones that do.
-var rolls := false
+## The middles of the round stones.
 var stones: Array[Vector2] = []
 var _spots: Array[Spot] = []
 var _taken: Array[Vector2] = []
 var _size: Vector2
 ## How this map's distances compare with a full sheet's.
 var _scale := 1.0
-## A map for two: doors come last, and pads may throw low.
+## A map for two, where pads may throw low.
 var _small := false
 var _rng := RandomNumberGenerator.new()
 var _key: int
@@ -911,47 +913,58 @@ func _make_do() -> void:
 			tour.append(tour[i % tour.size()])
 
 
-# Add a few big moving parts of the kinds allowed. Nothing placed so far shifts for them.
+# Give the map its toy. Nothing placed so far shifts for it.
 func _furnish() -> void:
-	var order := kinds.duplicate()
-	var count := parts
-	_shuffle(order)
-	# Few maps have a gap for a glass bridge, so take it when there is one. Doors fit almost
-	# anywhere, so on a small map they wait until nothing else does.
-	order.sort_custom(func(one: Piece, two: Piece) -> bool: return _turn_for(one) < _turn_for(two))
-	if rolls and await _place_stone():
-		count -= 1
-	for kind: Piece in order:
-		if count <= 0:
-			break
+	var state := _rng.state
+	for kind: Piece in _draw_lots():
 		await _rest(BITE)
-		var placed := false
-		match kind:
-			Piece.LIFT: placed = _place_lift()
-			Piece.GLASS: placed = _place_bridge()
-			Piece.PADS: placed = await _place_pad()
-			Piece.DOORS: placed = _place_doors()
-			Piece.SPIKES: placed = _place_spikes()
-		count -= int(placed)
+		# The ones that didn't fit don't change where this one goes.
+		_rng.state = state
+		if await _place(kind):
+			toy = kind
+			break
 	# Harden the rock each fixture stands on, so no shot can leave it hanging in the air.
 	for point: Vector2 in pads + doors:
 		_set_sill(point, 10)
 	for point: Vector2 in spikes:
 		_set_sill(point, 8)
-	if charged:
-		await _place_charges()
 	ground.changes.clear()
 
 
-# A great round stone on a ledge, as close to the middle as there's room for one. It's rolled apart from everything
-# else as well, but it takes the place of one of the moving parts, so a map with one is no fuller.
+# The kinds to try, in order, until one fits. They're drawn apart from everything else. A kind that isn't allowed is still
+# in the draw, so turning one off never swaps the toy of a map that had another.
+func _draw_lots() -> Array[Piece]:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = _key ^ 0x70F1
+	# The fewer kinds are allowed, the fewer maps go without. A single one is there wherever it fits.
+	if dice.randf() < BARE * (kinds.size() - 1) / (Piece.size() - 1):
+		return []
+	var turns: Dictionary[Piece, float] = {}
+	for kind: Piece in Piece.values():
+		turns[kind] = dice.randf() + float(kind not in (SMALL_RARE if _small else RARE))
+	var order: Array[Piece] = kinds.duplicate()
+	order.sort_custom(func(one: Piece, two: Piece) -> bool: return turns[one] < turns[two])
+	return order
+
+
+func _place(kind: Piece) -> bool:
+	match kind:
+		Piece.LIFT: return _place_lift()
+		Piece.GLASS: return _place_bridge()
+		Piece.PADS: return await _place_pad()
+		Piece.DOORS: return _place_doors()
+		Piece.SPIKES: return _place_spikes()
+		Piece.STONE: return await _place_stone()
+		Piece.CHARGES: return await _place_charges()
+	return false
+
+
+# A great round stone on a ledge, as close to the middle as there's room for one.
 func _place_stone() -> bool:
 	if _way:
 		return false
 	var dice := RandomNumberGenerator.new()
 	dice.seed = _key ^ 0x51DE
-	if not _twin and dice.randf() > STONES:
-		return false
 	var cells := _filled()
 	var across := Ground.STONE_ROWS.max() as int
 	var tall := Ground.STONE_ROWS.size()
@@ -999,7 +1012,6 @@ func _place_stone() -> bool:
 		if way:
 			reach = way
 			stones = [middle]
-			_taken.append(middle)
 			return true
 		paths.update(ground.around(there))
 	return false
@@ -1032,10 +1044,6 @@ func _all_air(cells: PackedByteArray, area: Rect2i) -> bool:
 	return true
 
 
-func _turn_for(kind: Piece) -> int:
-	return 0 if kind == Piece.GLASS else 2 if kind == Piece.DOORS and _small else 1
-
-
 func _set_sill(point: Vector2, wide: int) -> void:
 	var cell := Vector2i(((point - ground.origin) / CELL).round())
 	var sill := Rect2i(cell.x - wide / 2, cell.y, wide, 2)
@@ -1052,9 +1060,6 @@ func _filled() -> PackedByteArray:
 		for row: int in range(top, top + 5):
 			for column: int in range(left, left + roundi(slab.width / CELL) + 2):
 				cells[posmod(row, ground.rows) * ground.columns + posmod(column, ground.columns)] = Ground.BEDROCK
-	for middle: Vector2 in stones:
-		for index: int in ground.stone(middle):
-			cells[index] = Ground.BEDROCK
 	return cells
 
 
@@ -1064,9 +1069,6 @@ func _place_lift() -> bool:
 	var lane := roundi(LIFT_WIDTH / CELL) + 2
 	var best := 0.0
 	for left: int in range(0, ground.columns - lane, 2):
-		# Never up through the glass bridge.
-		if bridge and absf(bridge.pos.x - (left + lane * 0.5) * CELL) < (bridge.width + lane * CELL) * 0.5:
-			continue
 		var open := PackedInt32Array()
 		var row := 5
 		while row < ground.rows - 2:
@@ -1158,32 +1160,23 @@ func _place_pad() -> bool:
 					throws = [Vector2(throw.x * way, throw.y)]
 					# Like a fighter, it wraps up and down by the middle of the body.
 					landings = [Vector3(wrapf(land.x, 0, _size.x), wrapf(land.y - 16, ground.origin.y, ground.origin.y + _size.y) + 16, land.z)]
-	_taken.append_array(pads)
 	return not pads.is_empty()
 
 
-# Where a fighter thrown from here comes down and after how many seconds, or INF if it hits its head,
-# leaves the sky or meets glass or a round stone.
+# Where a fighter thrown from here comes down and after how many seconds, or INF if it hits its head
+# or leaves the sky.
 func _flight(feet: Vector2, speed: Vector2) -> Vector3:
 	var middle := feet - Vector2(0, 17)
 	var half := Vector2(7, 16)
-	var ledges := slabs.duplicate()
-	if bridge:
-		ledges.append(bridge)
-	var clear := (Ground.STONE_ROWS.size() * 0.5 + 1) * CELL
 	for i: int in 60:
-		for stone: Vector2 in stones:
-			if (gap(stone, middle).abs() - half).max(Vector2.ZERO).length() < clear:
-				return Vector3.INF
 		# Two ticks of a fighter's own fall.
 		var travel := Vector2(speed.x, minf(speed.y + 52.5, 920)) / 30.0
 		var hit := ground.sweep(middle, travel, half)
 		if travel.y > 0:
-			for slab: Slab in ledges:
+			for slab: Slab in slabs:
 				var drop := slab.pos.y - middle.y - 16
 				if drop >= 0 and drop <= travel.y and absf(gap(middle, slab.pos).x) < slab.width * 0.5:
-					# Glass won't hold, so it's no place to aim for.
-					return Vector3.INF if slab == bridge else Vector3(middle.x, slab.pos.y, i / 30.0)
+					return Vector3(middle.x, slab.pos.y, i / 30.0)
 		if hit.x <= 1:
 			middle += travel * hit.x
 			return Vector3(middle.x, middle.y + 16, i / 30.0) if hit.z < 0 else Vector3.INF
@@ -1216,7 +1209,6 @@ func _place_doors() -> bool:
 	if not other:
 		return false
 	doors = [first.pos, other.pos]
-	_taken.append_array(doors)
 	return true
 
 
@@ -1235,13 +1227,11 @@ func _place_spikes() -> bool:
 				spikes.clear()
 				for bed: int in beds:
 					spikes.append(Vector2(wrapf(middle.x + 64 * bed - 32 * (beds - 1), 0, _size.x), middle.y))
-	_taken.append_array(spikes)
 	return not spikes.is_empty()
 
 
-# A few charges on walls and under roofs that can be shot away, where people come past. They're rolled apart from
-# everything else, so a map is the same with them and without.
-func _place_charges() -> void:
+# A few charges on walls and under roofs that can be shot away, where people come past.
+func _place_charges() -> bool:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = _key ^ 0xB1A57
 	var cells := _filled()
@@ -1269,6 +1259,7 @@ func _place_charges() -> void:
 			break
 		if charges.all(func(other: Charge) -> bool: return gap(charge.pos, other.pos).length() > APART * _scale):
 			charges.append(charge)
+	return not charges.is_empty()
 
 
 # Whether there's a place to stand right there or not far below. Small maps have less room to choose from.

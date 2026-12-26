@@ -109,31 +109,33 @@ func _layout(side: Arena.Slice) -> Array:
 	return [side.ground.cells, side.ground.back, side.heart, side.reach, spots]
 
 
-# Each side keeps everything fixed to it, holes and all, however often the rock turns.
+# Each side keeps everything fixed to it, holes and all, however often the rock turns. No map has both a lift and doors, so
+# that takes two.
 func _check_handover(effect: Rules.World) -> void:
-	var arena: Arena
-	for key: int in 60:
-		arena = Arena.new(key, 4, _rules(true))
-		if arena.lift and arena.doors:
-			break
-	if not arena.lift or not arena.doors:
-		_fail("No map with a lift and doors to turn")
-		return
-	arena.other_side(effect)
-	var here := _fixtures(arena)
-	var there := _fixtures(arena.far)
-	for i: int in 4:
-		var back := i % 2 == 1
-		arena.spikes_in = 0.1
-		arena.set_world(NORMAL if back else effect)
-		arena.turn = null
-		var near := _fixtures(arena)
-		var far := _fixtures(arena.far)
-		for j: int in Arena.FIXTURES.size():
-			if not is_same(near[j], here[j] if back else there[j]) or not is_same(far[j], there[j] if back else here[j]):
-				_fail("Turn %d mixed up the two sides' %s" % [i + 1, Arena.FIXTURES[j]])
-		if arena.spikes_in <= Arena.SPIKE_WARNING:
-			_fail("Spikes can come out without a warning after a turn")
+	for toy: StringName in [&"lift", &"doors"]:
+		var arena: Arena
+		for key: int in 60:
+			arena = Arena.new(key, 4, _rules(true))
+			if arena.get(toy):
+				break
+		if not arena.get(toy):
+			_fail("No %s on 60 maps" % toy)
+			return
+		arena.other_side(effect)
+		var here := _fixtures(arena)
+		var there := _fixtures(arena.far)
+		for i: int in 4:
+			var back := i % 2 == 1
+			arena.spikes_in = 0.1
+			arena.set_world(NORMAL if back else effect)
+			arena.turn = null
+			var near := _fixtures(arena)
+			var far := _fixtures(arena.far)
+			for j: int in Arena.FIXTURES.size():
+				if not is_same(near[j], here[j] if back else there[j]) or not is_same(far[j], there[j] if back else here[j]):
+					_fail("Turn %d mixed up the two sides' %s" % [i + 1, Arena.FIXTURES[j]])
+			if arena.spikes_in <= Arena.SPIKE_WARNING:
+				_fail("Spikes can come out without a warning after a turn")
 
 
 func _fixtures(side: Object) -> Array:

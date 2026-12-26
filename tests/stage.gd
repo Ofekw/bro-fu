@@ -10,6 +10,16 @@ const ROWS := 76
 const FLOOR := 648.0
 ## The middle of the roof people fight on.
 const MIDDLE := Vector2(640, FLOOR)
+## The house rule for each kind of toy.
+const TOYS: Array[StringName] = [&"lifts", &"glass", &"pods", &"doors", &"spikes", &"stones", &"charges"]
+
+
+## Rules that leave just one kind of toy on, so it's on every map with room for it.
+static func only(toy: StringName) -> Arena.Rules:
+	var rules := Arena.Rules.new()
+	for kind: StringName in TOYS:
+		rules.set(kind, kind == toy)
+	return rules
 
 
 ## 1280x608 of open air with nothing in it.

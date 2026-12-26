@@ -123,7 +123,7 @@ func _check_rev() -> void:
 
 	# If the rock turns while one spins, there's nothing left of it on the side that goes.
 	for key: int in range(1, 25):
-		var arena := Arena.new(key, 4)
+		var arena := Arena.new(key, 4, Stage.only(&"stones"))
 		if not arena.stones:
 			continue
 		arena.shove(arena.stones[0], 1, 0)
@@ -370,7 +370,7 @@ func _check_foresight() -> void:
 	var tried := 0
 	var off := 0
 	for key: int in range(1, 40):
-		var arena := Arena.new(key, 4)
+		var arena := Arena.new(key, 4, Stage.only(&"stones"))
 		for middle: Vector2 in arena.stones.duplicate():
 			var trial := arena.try_roll(middle, 1)
 			if trial != arena.try_roll(middle, 1):
@@ -393,9 +393,9 @@ func _check_foresight() -> void:
 		_fail("With the wall gone it still turns back at x %.0f, not %.0f" % [before.x, after.x])
 
 
-# They can be turned off. The rest of the time there's one now and then, clear of where people start.
+# They can be turned off. With no other toys on, most maps have one, clear of where people start.
 func _check_maps() -> void:
-	var rules := Rules.new()
+	var rules := Stage.only(&"stones")
 	var found := 0
 	for key: int in range(1, 25):
 		rules.stones = true
@@ -410,8 +410,8 @@ func _check_maps() -> void:
 		rules.stones = false
 		if Arena.new(key, 4, rules).stones:
 			_fail("Seed %d has a stone with the rule off" % key)
-	if not found:
-		_fail("No stone on 24 maps")
+	if found < 12:
+		_fail("Only %d stones on 24 maps" % found)
 
 
 # A stone and its arena hold on to each other. That has to end with the map, and with the match.

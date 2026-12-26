@@ -431,6 +431,8 @@ var route: Route
 var _rng := RandomNumberGenerator.new()
 var _canyon: Canyon
 var _players: int
+# The kind of toy on the side the map opened on, or -1. It may be all used up by now.
+var _toy: int
 # Every side that has grown, by the effect that turns to it. The map opens on NORMAL.
 var _sides: Dictionary[Rules.World, Slice] = {}
 # The ones still growing.
@@ -477,6 +479,7 @@ func _init(key: int, count: int, options := Rules.new(), survey: Survey = null) 
 		survey = chart(key, count, rules)
 	survey.finish()
 	_players = count
+	_toy = survey.toy
 	_canyon = survey.canyon
 	shape = _canyon.shape
 	strata = _canyon.strata
@@ -494,16 +497,13 @@ func _init(key: int, count: int, options := Rules.new(), survey: Survey = null) 
 	advance(0.0)
 
 
-## The canyon a map seed grows, before any work on it. It gets one or two big moving parts, of the
-## kinds the house rules allow.
+## The canyon a map seed grows, before any work on it. It gets one kind of toy at most, out of the
+## ones the house rules allow.
 static func chart(key: int, count: int, options: Rules) -> Survey:
 	var survey := Survey.new(key, shape_for(key), Vector2(0, TOP), _size(options), count)
-	survey.parts = 2 if options.wide else 1
 	for kind: Survey.Piece in Survey.Piece.values():
-		if [options.lifts, options.glass, options.pods, options.doors, options.spikes][kind]:
+		if [options.lifts, options.glass, options.pods, options.doors, options.spikes, options.stones, options.charges][kind]:
 			survey.kinds.append(kind)
-	survey.charged = options.charges
-	survey.rolls = options.stones
 	return survey
 
 
@@ -535,7 +535,7 @@ func _hangable(stops: Array[Vector2]) -> Array[Vector2]:
 	return roomy
 
 
-# Set up the big moving parts.
+# Set up the toy, if it's one of the kinds that only the side the map opens on has.
 func _furnish(survey: Survey) -> void:
 	if survey.lift:
 		lift = Platform.new(survey.lift.x, survey.lift.y, Survey.LIFT_WIDTH, Kind.LIFT)
@@ -568,8 +568,9 @@ func _signpost() -> void:
 func _explore(effect: Rules.World, all := false) -> void:
 	if not _surveys.has(effect):
 		_surveys[effect] = _plan(effect)
-		_surveys[effect].charged = rules.charges
-		_surveys[effect].rolls = rules.stones
+		# The same toy as on the side the map opened on, or none.
+		if _toy in [Survey.Piece.STONE, Survey.Piece.CHARGES]:
+			_surveys[effect].kinds.append(_toy)
 	var survey := _surveys[effect]
 	if all:
 		survey.finish()

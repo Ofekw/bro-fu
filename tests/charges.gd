@@ -50,12 +50,11 @@ func _check_maps() -> void:
 		var total := 0
 		var none := 0
 		for key: int in 10:
-			var plain := Rules.new()
+			var plain := Stage.only(&"charges")
 			plain.charges = false
 			plain.wide = wide
-			var charged := Rules.new()
+			var charged := Stage.only(&"charges")
 			charged.wide = wide
-			charged.charges = true
 			var before := Arena.new(key, 4, plain)
 			var arena := Arena.new(key, 4, charged)
 			for effect: Rules.World in [NORMAL, SWING, ROLL]:
@@ -63,7 +62,7 @@ func _check_maps() -> void:
 				var side := arena.other_side(effect)
 				if old.charges:
 					_fail("Seed %d has charges without the rule" % key)
-				for field: StringName in [&"spawns", &"pods", &"doors", &"spikes"]:
+				for field: StringName in [&"spawns", &"reserve_spawns", &"heart"]:
 					if old.get(field) != side.get(field):
 						_fail("Seed %d: with charges, the %s of side %d are different" % [key, field, effect])
 				if old.ground.cells != side.ground.cells:
@@ -307,8 +306,7 @@ func _check_chain() -> void:
 
 # Every side of the rock has its own. One that's burning goes out as it starts to turn.
 func _check_turns() -> void:
-	var rules := Rules.new()
-	rules.charges = true
+	var rules := Stage.only(&"charges")
 	var turned := 0
 	for key: int in range(100, 106):
 		for effect: Rules.World in [SWING, ROLL]:
