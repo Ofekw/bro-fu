@@ -12,7 +12,8 @@ extends SceneTree
 #          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
 #          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
 #          --style names the way each of them goes (burst, headless, halved, stomp, punch). --power takes
-#          one hero for each of them as well.
+#          one hero for each of them as well. --shift=x,y moves the picture: 20,55 looks at the rock
+#          under their feet.
 #          head: a loose head, one row per fighter and one column per moment (see HEADS).
 #          arm: the arm of somebody who's out, one row per fighter: out of the ground, waiting, humming
 #          and with the beam on, then the same three out of a loose head. --aim says where the other is.
@@ -432,7 +433,8 @@ func _ko() -> Image:
 		body.protection = 0.0
 		body.power = int(heroes[actor % heroes.size()])
 		var zoom := ppu / 32.0
-		var middle := body.center() + Vector2(float(_text("shift", "40")), -30)
+		var aside := _numbers("shift", "40,-30")
+		var middle := body.center() + Vector2(aside[0], aside[1] if aside.size() > 1 else -30.0)
 		arena.view = Transform2D(0, Vector2(zoom, zoom), 0, Vector2(640, 392) - middle * zoom)
 		_aim_at(cell, ppu, Vector3(middle.x, -middle.y, 0) / 32.0)
 		# The stage hangs its platforms two units behind the fight, sized to match.

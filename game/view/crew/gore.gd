@@ -50,18 +50,28 @@ const FALLEN := 0.3
 const ASIDE := 0.25
 const NEAR := 4.2
 # Blood on a surface: how many columns its coat has, how light the top of that is, and how light each
-# facet of its run is, from root to tip, on its dark and its light side.
+# facet of its run is, from root to tip, on its dark and its light side. A bead goes down it, past lumps
+# that look the same behind it (from LUMPS on) as ahead (from AHEAD on). Two drops that have broken off
+# come after that, with a gap before each. And which rows of all these are fat enough to shine.
 const COLUMNS := 7
 const TOP_LIGHT := 0.75
-const RUN := [[0.4, 0.5], [0.0, 0.5], [0.2, 0.9], [0.0, 0.5], [0.0, 0.5], [0.0, 0.8], [0.0, 1.0], [0.0, 0.5]]
+const RUN := [[0.4, 0.5], [0.0, 0.5], [0.2, 0.9], [0.0, 0.5], [0.0, 0.8], [0.0, 0.8], [0.0, 0.5],
+	[0.0, 0.5], [0.2, 0.9], [0.0, 0.5], [0.0, 0.8], [0.0, 0.5], [0.0, 0.8], [0.0, 1.0], [0.0, 0.5],
+	[], [0.2, 0.5], [0.0, 0.8], [0.0, 1.0], [0.0, 0.5], [], [0.2, 0.5], [0.0, 0.8], [0.0, 1.0], [0.0, 0.5]]
+const LUMPS := 1
+const AHEAD := 7
+const SHINY := [6, 13, 18, 23]
 # In pixels: how much of a surface each stain looks after, how far blood runs at most, how far into the
 # rock it always looks, and what stands for rock that goes on for longer than that.
 const PATCH := 9.0
 const FARTHEST := 110.0
 const NEAREST := 30.0
 const PLENTY := 1000.0
-# How quickly the steps of a run get rarer. The same as in stain.gdshader.
+# How quickly the steps of a run get rarer, and how late each of them can be. The same as in stain.gdshader.
+# And how long that shows a drop for at most, in seconds.
 const SLOW := 2.2
+const LATE := 0.6
+const LINGER := 1.2
 # Blood that lies on a floor: how fat it gets before it spreads, in pixels, how many stretches to either
 # side at most and how fast, in pixels a second. And how much of the square of its width a drop covers.
 const DEEP := 6.5
@@ -191,10 +201,13 @@ class Stain:
 	var aside := 0.0
 	var leaky := false
 	var room := 0.0
-	# How many drops can still fall off it, and when the next one does if it has no run. While there are
-	# any, the shader leaves them to _pinch().
+	# How many drops can still fall off it, and when the next one does. While there are any, the shader
+	# leaves them to _pinch(). That needs to know at the end of which step it is, or 0 if there won't be
+	# another, and when the run it worked that out for set out.
 	var drips := 0
 	var due := 0.0
+	var step := 0
+	var start := -INF
 
 
 var surfaces: Surfaces
@@ -331,31 +344,46 @@ static func _liquid(beads: int, sides: int) -> ArrayMesh:
 	return _mesh(points, marks, white, order)
 
 
-# See stain.gdshader: a coat with columns along the edge and three heights, and a run with a spine
-# and two sides that end in a rounded tip.
+# See stain.gdshader: a coat with columns along the edge and three heights, a run with a ridge and two
+# sides that ends in a rounded tip, and glints.
 static func _strip() -> ArrayMesh:
 	var points := PackedVector3Array()
 	var marks := PackedVector2Array()
 	var cells := PackedColorArray()
+	var order := PackedInt32Array()
 	for layer: int in [1, 0]:
+		var shared := {}
 		for column: int in COLUMNS - 1:
 			for row: int in 2:
-				_facets(points, marks, cells, layer, Vector3(column * 2.0 / (COLUMNS - 1) - 1.0, row, 0), 2.0 / (COLUMNS - 1),
-					(column + row) % 2 == 0, 0.42 if row else TOP_LIGHT)
+				_facets(points, marks, cells, order, shared, layer, Vector3(column * 2.0 / (COLUMNS - 1) - 1.0, row, 0), 2.0 / (COLUMNS - 1),
+					(column + row) % 2 == 0, 0.42 if row else TOP_LIGHT, column * 2 + row)
 		for row: int in RUN.size():
-			for side: int in 2:
-				_facets(points, marks, cells, layer, Vector3(side - 1, row, 1), 1.0, side == 0, RUN[row][side])
-	return _mesh(points, marks, cells)
+			var twin := row - AHEAD + LUMPS if row >= AHEAD and row < AHEAD + 4 else row
+			for side: int in RUN[row].size():
+				_facets(points, marks, cells, order, shared, layer, Vector3(side - 1, row, 1), 1.0, side == 0, RUN[row][side], 12 + twin * 2 + side)
+	for row: int in SHINY:
+		var first := points.size()
+		for corner: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN]:
+			points.append(Vector3(corner.x, row, 2))
+			marks.append(Vector2(0, corner.y))
+			cells.append(Color.BLACK)
+		order.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+	return _mesh(points, marks, cells, order)
 
 
-# Two triangles, "across" wide and one row high.
-static func _facets(points: PackedVector3Array, marks: PackedVector2Array, cells: PackedColorArray, layer: int, from: Vector3, across: float, flip: bool, light: float) -> void:
+# Two triangles, "across" wide and one row high. Each has the colour of its last corner, so that can't be
+# shared with another. The others can be anybody's. "which" decides on their luck with the light.
+static func _facets(points: PackedVector3Array, marks: PackedVector2Array, cells: PackedColorArray, order: PackedInt32Array, shared: Dictionary, layer: int, from: Vector3, across: float, flip: bool, light: float, which: int) -> void:
 	var corners := [from, from + Vector3(across, 0, 0), from + Vector3(across, 1, 0), from + Vector3(0, 1, 0)]
-	var order := [0, 1, 3, 1, 2, 3] if flip else [0, 1, 2, 0, 2, 3]
+	var turns := [0, 1, 3, 1, 2, 3] if flip else [0, 1, 2, 0, 2, 3]
 	for i: int in 6:
-		points.append(corners[order[i]])
-		marks.append(Vector2(layer, 0))
-		cells.append(Color((points.size() / 3 % 60) / 64.0, light, 0))
+		var at: Vector3 = corners[turns[i]].snappedf(0.001)
+		if i % 3 == 2 or at not in shared:
+			shared[at] = points.size()
+			points.append(at)
+			marks.append(Vector2(layer, 0))
+			cells.append(Color((which * 2 + i / 3) % 60 / 64.0, light, 0))
+		order.append(shared[at])
 
 
 static func _mesh(points: PackedVector3Array, marks: PackedVector2Array, inks: PackedColorArray, order := PackedInt32Array()) -> ArrayMesh:
@@ -494,7 +522,7 @@ func tick(dt: float, quiet := false) -> void:
 			_tread(body)
 	_land()
 	_reroute()
-	_dribble(dt)
+	_dribble()
 	_follow()
 	_light()
 
@@ -833,16 +861,18 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 
 
 # Writes one drop, which then flies by itself. See blood.gdshader.
-func _drop(at: Vector2, depth: float, go: Vector3, wide: float, life: float, drag := 0.0, front := false) -> int:
+func _drop(at: Vector2, depth: float, go: Vector3, wide: float, life: float, drag := 0.0, front := false, dice := _dice.randf() * 0.99) -> int:
 	var slot := _drops.take(_now, life)
-	_drops.swarm.set_instance_transform(slot, Transform3D(go, Vector3(_now, life, wide), Vector3(_dice.randf() * 0.99 + float(front), drag, 0), Vector3(at.x, at.y, depth)))
+	_drops.swarm.set_instance_transform(slot, Transform3D(go, Vector3(_now, life, wide), Vector3(dice + float(front), drag, 0), Vector3(at.x, at.y, depth)))
 	return slot
 
 
-# The same, for a drop that leaves a mark where it comes down.
-func _fall(at: Vector2, go: Vector3, wide: float) -> void:
+# The same, for a drop that lasts until it comes down, and leaves a mark there unless it's too fine.
+func _fall(at: Vector2, go: Vector3, wide: float, marks := true) -> void:
 	var flight := Surfaces.Flight.new()
-	flight.slot = _drop(at, 0.0, Vector3(go.x, go.y, 0), wide, LIFE)
+	flight.dice = _dice.randf() * 0.99
+	flight.marks = marks
+	flight.slot = _drop(at, 0.0, Vector3(go.x, go.y, 0), wide, LIFE, 0.0, false, flight.dice)
 	flight.from = at
 	flight.go = Vector2(go.x, go.y)
 	flight.born = _now
@@ -865,7 +895,7 @@ func _land() -> void:
 		var landing := flight.landing
 		if landing:
 			_finish(flight)
-			if landing.facing:
+			if landing.facing and flight.marks:
 				var when := maxi(_swept + 1, ceili((flight.born + landing.after) * 60.0))
 				if when not in _due:
 					_due[when] = []
@@ -937,7 +967,7 @@ func _finish(flight: Surfaces.Flight) -> void:
 	if flight.bead < 0:
 		pool.ends[slot] = gone
 		pool.swarm.set_instance_transform(slot, Transform3D(Vector3(flight.go.x, flight.go.y, 0), Vector3(flight.born, -flight.landing.after, flight.wide),
-			Vector3(0.5, 0, 0), Vector3(flight.from.x, flight.from.y, 0)))
+			Vector3(flight.dice, 0, 0), Vector3(flight.from.x, flight.from.y, 0)))
 		return
 	_ends[slot * FALLS + flight.bead] = gone - pool.born[slot]
 	_mark(slot)
@@ -978,7 +1008,7 @@ func _turn_over() -> void:
 		var age := maxf(0.0, _clock - flight.born)
 		var at := flight.from + flight.go * age + Vector2(0, 0.5 * before * age * age)
 		if not surfaces.buried(at):
-			_fall(at, Vector3(flight.go.x, flight.go.y + before * age, 0), flight.wide)
+			_fall(at, Vector3(flight.go.x, flight.go.y + before * age, 0), flight.wide, flight.marks)
 
 
 # Takes a drop out of the air, or the whole rope that it's part of.
@@ -1365,6 +1395,7 @@ func _reroute() -> void:
 		stain.aside = aside
 		_survey(stain, most)
 		stain.run = minf(stain.wish, stain.most)
+		stain.start = -INF
 		_hold(stain)
 		_write(stain)
 
@@ -1391,47 +1422,61 @@ func _hold(stain: Stain) -> void:
 		stain.drips = 0
 
 
-func _dribble(dt: float) -> void:
+func _dribble() -> void:
 	for i: int in range(_leaks.size() - 1, -1, -1):
 		var stain := _leaks[i]
 		if _slots[stain.slot] != stain or stain.side != _side:
 			stain.drips = 0
 		if stain.drips and stain.run >= 3.0:
-			_pinch(stain, dt)
+			_pinch(stain)
 		elif stain.drips and _clock >= stain.due:
 			stain.drips -= 1
 			# Less and less often.
-			stain.due = _clock + _dice.randf_range(0.2, 0.5) * (3.5 - 0.5 * stain.drips)
-			_fall(_foot(stain, stain.aside, 3.0), Vector3(0, 90.0 * surfaces.down, 0), _dice.randf_range(4.5, 7.5))
+			stain.due = _clock + _dice.randf_range(0.2, 0.5) * maxf(0.5, 3.5 - 0.5 * stain.drips)
+			_fall(_foot(stain, stain.aside, 3.0), Vector3(0, 90.0 * surfaces.down, 0), 3.0 + 6.5 * _dice.randf() ** 2)
 		if not stain.drips:
 			_leaks.remove_at(i)
 
 
-# Each time the tip of a run breaks off, a drop takes over from it: as big, as far down and as slow as the
-# shader has just drawn it.
-func _pinch(stain: Stain, dt: float) -> void:
-	var last := maxf(0.0, floorf(6.5 - 0.75 * (stain.older + maxf(0.0, _turned - stain.since))))
-	var stepped := _stepped(stain, _clock)
-	if stepped >= last and _stepped(stain, _clock - 0.6) >= last or stain.drips < 2 and _clock >= stain.due:
+# Each time the tip of a run breaks off, a drop takes over from it.
+func _pinch(stain: Stain) -> void:
+	var start := maxf(stain.since, _turned)
+	if stain.start != start and stain.drips > 1:
+		# There's more blood in it, or it goes the other way now.
+		stain.start = start
+		stain.step = _steps(stain)
+	elif _clock < stain.due:
+		return
+	elif stain.step:
+		_let_go(stain)
+		stain.drips -= 1
+		stain.step += 1
+	else:
 		# The shader has forgotten about the last one by now, and won't draw it as well. If drops from above keep
 		# the run going, the rest are up to the shader, or there would be no end to it.
 		stain.drips = 0
 		_write(stain)
 		return
-	var step := floorf(stepped)
-	# In a tick it never gets on by more than 0.13.
-	if stepped - step > 0.2 or stain.drips < 2 or step > last or _stepped(stain, _clock - dt) >= step or step < _steps(stain):
-		return
-	stain.drips -= 1
-	stain.due = _clock + 0.6
-	var ran := _ran(stain)
-	if stain.facing.y * surfaces.down > 0.0:
-		ran = minf(ran, 8.0)
-	var half := _girth(stain) * smoothstep(0.0, 6.0, ran)
-	var aside := stain.aside + 1.7 * sin(ran * 0.17 + _place(stain) * 1.7) * smoothstep(0.0, 14.0, ran)
+	if stain.drips > 1 and stain.step <= _last(stain):
+		stain.due = start + _moment(stain, stain.step)
+	else:
+		stain.step = 0
+		stain.due = _clock + LINGER
+
+
+# A drop as big, as far down and as fast as the tip of the run that the shader has just drawn. The end of its
+# string comes after it in little ones.
+func _let_go(stain: Stain) -> void:
+	var ran := minf(stain.run, 8.0) if stain.facing.y * surfaces.down > 0.0 else stain.run
+	var one := _tip(stain, stain.step - 1, _girth(stain) * smoothstep(0.0, 6.0, ran))
+	var aside := stain.aside + _wind(stain, ran) * smoothstep(0.0, 14.0, ran)
+	var fast := 2.0 * one.y / _strung(stain, stain.step - 1)
 	# It takes a moment to appear, so it has to have been on its way for as long.
 	_now = _clock - 0.03
-	_fall(_foot(stain, aside, ran + 3.0 * half - 2.0), Vector3(0, 35.0 * surfaces.down, 0), clampf(3.2 * half, 4.0, 14.0))
+	_fall(_foot(stain, aside, ran + one.y - fast * 0.03), Vector3(0, fast * surfaces.down, 0), clampf(2.3 * one.x * one.z, 3.0, 14.0))
+	for i: int in int(one.y / 11.0):
+		var share := _dice.randf_range(0.35, 0.8)
+		_fall(_foot(stain, aside, ran + (one.y - fast * 0.03) * share), Vector3(_dice.randf_range(-6, 6), fast * share * surfaces.down, 0), _dice.randf_range(1.8, 3.4), false)
 	_now = _clock
 
 
@@ -1463,17 +1508,68 @@ func _tread(body: Fighter) -> void:
 	_prints[body.id] = Vector3(body.pos.x, body.pos.y, last.z)
 
 
-# How many steps a run is through at some point, and how far into the next one. They get rarer, and each run has
-# a pace of its own. The shader does the same sums as these four.
-func _stepped(stain: Stain, now: float) -> float:
-	return SLOW * log(1.0 + lerpf(1.5, 3.5, fposmod(_place(stain) * 0.137, 1.0)) * maxf(0.0, now - maxf(stain.since, _turned)))
+# Luck from 0 to 1, always the same for a stain and a number. The shader does the same sums, from here to
+# _ran(), and only gets the place in 32 bits.
+static func _chance(stain: Stain, n: int) -> float:
+	var h := ((floori(Vector2(_place(stain), 0).x * 8.0) & 0xffffffff) * 374761393 + n * 668265263) & 0xffffffff
+	h = (h ^ (h >> 13)) * 1274126177 & 0xffffffff
+	return ((h ^ (h >> 16)) & 0xffff) / 65536.0
 
 
-# How many it takes to its end. One will do off a ceiling, or if it was as good as there before.
-func _steps(stain: Stain) -> float:
+# When step n of its run is over, on what would be an even beat.
+static func _beat(stain: Stain, n: int) -> float:
+	return n + LATE * _chance(stain, n) if n else 0.0
+
+
+# Each run has a pace of its own.
+static func _pace(stain: Stain) -> float:
+	return lerpf(1.5, 3.5, fposmod(_place(stain) * 0.137, 1.0))
+
+
+# How many seconds it takes to the end of step n. They get rarer and rarer.
+static func _moment(stain: Stain, n: int) -> float:
+	return (exp(_beat(stain, n) / SLOW) - 1.0) / _pace(stain)
+
+
+# How many steps are over after so many seconds, and how far into the next one it is.
+static func _stepped(stain: Stain, after: float) -> float:
+	var even := SLOW * log(1.0 + _pace(stain) * maxf(0.0, after))
+	var n := floori(even)
+	if even < _beat(stain, n):
+		n -= 1
+	var from := _beat(stain, n)
+	return n + (even - from) / (_beat(stain, n + 1) - from)
+
+
+# What breaks off past the edge of the rock at the end of step n of a run: half as wide, how far it stretches
+# first, and how plump it is.
+static func _tip(stain: Stain, n: int, half: float) -> Vector3:
+	var gathered := (_beat(stain, n + 1) - _beat(stain, n)) * lerpf(0.5, 1.4, _chance(stain, n + 20)) * 2.4 / _pace(stain)
+	var size := minf((0.5 + 1.3 * half) * clampf(sqrt(gathered) * (1.25 - 0.07 * n), 0.7, 1.5), 7.0)
+	return Vector3(size, minf(size * lerpf(2.5, 9.0, _chance(stain, n + 40) ** 2), 45.0), lerpf(0.8, 1.2, _chance(stain, n + 70)))
+
+
+# How many seconds it takes to do that.
+static func _strung(stain: Stain, n: int) -> float:
+	return minf(lerpf(0.35, 0.8, _chance(stain, n + 60)), 0.6 * (_moment(stain, n + 1) - _moment(stain, n)))
+
+
+# How far to one side its run has wound its way by there.
+func _wind(stain: Stain, ran: float) -> float:
+	var place := _place(stain)
+	return (0.9 + 0.3 * _girth(stain)) * (sin(ran * 0.17 + place * 1.7) + 0.35 * sin(ran * 0.41 + place * 0.9))
+
+
+# The last step that ends in a drop. By then it has run dry, and old blood soon does.
+func _last(stain: Stain) -> int:
+	return floori(_stepped(stain, lerpf(3.0, 9.5, _chance(stain, 90)) - floorf(stain.older * 8.0) * 0.125 - maxf(0.0, _turned - stain.since)))
+
+
+# How many steps it takes to its end. One will do off a ceiling, or if it was as good as there before.
+func _steps(stain: Stain) -> int:
 	if stain.facing.y * surfaces.down > 0.0 or _began(stain) > stain.run - 3.0:
-		return 1.0
-	return 2.0 + floorf(fposmod(_place(stain) * 0.071, 1.0) * 3.0)
+		return 1
+	return 2 + floori(fposmod(_place(stain) * 0.071, 1.0) * 3.0)
 
 
 # How far it had got when it last grew. When gravity turns over it starts again.
@@ -1483,9 +1579,16 @@ func _began(stain: Stain) -> float:
 
 # How far a run has got. It gathers at the tip until that's heavy enough to slip on.
 func _ran(stain: Stain) -> float:
-	var stepped := _stepped(stain, _clock)
+	if not stain.run:
+		return 0.0
 	var steps := _steps(stain)
-	return lerpf(_began(stain), stain.run, (stepped - sin(TAU * stepped) / TAU) / steps if stepped < steps else 1.0)
+	var after := _clock - maxf(stain.since, _turned)
+	if after >= _moment(stain, steps):
+		return stain.run
+	var stepped := _stepped(stain, after)
+	var n := floori(stepped)
+	var part := stepped - n
+	return lerpf(_began(stain), stain.run, lerpf(_beat(stain, n), _beat(stain, n + 1), part - sin(TAU * part) / TAU) / _beat(stain, steps))
 
 
 # Half as wide as its run is. The more there is the wider it runs, and what's wide goes far.

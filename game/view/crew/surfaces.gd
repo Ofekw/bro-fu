@@ -38,6 +38,9 @@ class Flight:
 	var go: Vector2
 	var born: float
 	var wide: float
+	# What makes it look unlike the others, and whether it leaves a mark where it comes down.
+	var dice := 0.5
+	var marks := true
 	# Which instance draws it, and which bead of a rope it is, or -1 on its own.
 	var slot: int
 	var bead := -1

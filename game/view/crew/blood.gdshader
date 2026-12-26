@@ -122,10 +122,19 @@ void vertex() {
 		// Past the top of its arc it falls back along the rope, so what was its tail goes first.
 		float turned = beads > 1.5 && dot(a - b, way) < 0.0 ? -1.0 : 1.0;
 		float v = turned < 0.0 ? 1.0 - u : u;
-		// Loose, it's a round head and a thin tail that grows with speed, though not much on a fat one.
-		float tail = thick * (1.2 + min(speed / 260.0, mix(3.2, 0.6, smoothstep(5.0, 12.0, thick))));
+		// No two are alike once they're loose. At one end of "sort" it's a ball that quivers, at the other a head
+		// with a long thin tail that grows with speed, though not much on a fat one.
+		float sort = fract(dice * 91.7 + k * 0.382);
+		float tail = thick * (1.0 + sort * (0.6 + 1.7 * min(speed / 260.0, mix(3.2, 0.6, smoothstep(5.0, 12.0, thick)))));
 		// How far along, how wide, and how much the surface faces forward.
-		vec3 lump = v < 0.1 ? vec3(0.95 * thick, 0.0, 1.0) : v < 0.3 ? vec3(0.62 * thick, 0.74 * thick, 0.9) : v < 0.6 ? vec3(-0.1 * thick, thick, 0.0) : v < 0.9 ? vec3(-0.5 * tail, 0.40 * thick, -0.3) : vec3(-tail, 0.0, -0.3);
+		vec3 lump = v < 0.1 ? vec3(0.95 * thick, 0.0, 1.0)
+			: v < 0.3 ? vec3(0.62 * thick, 0.74 * thick, 0.9)
+			: v < 0.6 ? vec3(-0.1 * thick, thick, 0.0)
+			: v < 0.9 ? vec3(-mix(0.6, 0.42, sort) * tail, mix(0.78, 0.2, sort) * thick, mix(-0.7, -0.2, sort))
+			: vec3(-tail, 0.0, mix(-1.0, -0.3, sort));
+		float apart = beads < 1.5 ? age : max(0.0, age - held_for);
+		float quiver = 1.0 + 0.35 * (1.0 - sort) * exp(-2.5 * apart) * cos(34.0 * apart + dice);
+		lump.xy *= vec2(quiver, inversesqrt(quiver));
 		vec3 held = a * (2.0 * (u - 0.5) * (u - 1.0)) + c * (4.0 * u * (1.0 - u)) + b * (2.0 * u * (u - 0.5));
 		vec3 slope = a * (3.0 - 4.0 * u) + c * (8.0 * u - 4.0) + b * (1.0 - 4.0 * u);
 		float tube = u < 0.1 ? front : u < 0.3 ? mix(front, thick, 0.65) : u < 0.6 ? thick : u < 0.9 ? mix(back, thick, 0.65) : back;
