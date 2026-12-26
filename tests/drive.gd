@@ -160,7 +160,7 @@ class Ledger:
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
 		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite",
-		&"hurl"]
+		&"hurl", &"roll"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -206,8 +206,9 @@ class Ledger:
 	# How far each punch turned in its last 0.2 seconds, and which way every raised fist has pointed so far.
 	var turns: Array[int] = []
 	var _ways := {}
-	# When each piece of falling rock came loose.
+	# When each piece of falling rock came loose, and when a round stone was last sent on its way.
 	var _loose := {}
+	var _sent := 0
 	# The world change everyone was last warned about.
 	var _warned := 0
 	var _dash := {}
@@ -376,6 +377,8 @@ class Ledger:
 				_shots[bout.cause] = {"frame":frame}
 			&"loose":
 				_loose[bout.get(&"boulder")] = frame
+			&"roll":
+				_sent = frame
 			&"offer", &"answer", &"waver", &"snub", &"beam":
 				if kind == &"answer":
 					_tells[actor] = frame
@@ -415,10 +418,12 @@ class Ledger:
 				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
 				if bout.fighters[bout.players.find(target)].get(&"undead") == true:
 					report.undead = true
-				if how in [&"punch", &"stomp", &"bite", &"beam", &"rock", &"blast", &"gold"]:
+				if how in [&"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
 					var told := int(_tells.get(actor, frame))
 					if how == &"rock":
 						told = _loosened(bout, target)
+					elif how == &"roll":
+						told = _sent
 					elif how == &"blast":
 						told = _shots[bout.cause].frame
 					report.how = str(how)
@@ -878,7 +883,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			var how: Variant = match_now.get(&"how")
 			if how:
 				report.how = how
-			if how not in [&"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"blast", &"gold"]:
+			if how not in [&"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := Film.on_screen(match_now, at)

@@ -406,6 +406,7 @@ MEASURES = {
         ("... from a shot being sent back to its hit", "{:.2f}", warning("rally")),
         ("... from a hand coming up or a zombie rearing up to its bite", "{:.2f}", warning("bite")),
         ("... from rock coming loose to its landing on someone", "{:.2f}", warning("rock")),
+        ("... from a round stone being sent rolling to it running someone over", "{:.2f}", warning("roll")),
         ("... from the fuse being lit to a blast", "{:.2f}", warning("blast")),
         ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
         ("Killer wasn't the nearest rival", "{:.0f}%", rival_kos(
@@ -421,6 +422,7 @@ MEASURES = {
         ("By a shot that was sent back", "{:.0f}%", lambda m: share(len(kos(m, "rally")), len(kos(m)))),
         ("By a bite", "{:.0f}%", lambda m: share(len(kos(m, "bite")), len(kos(m)))),
         ("By falling rock", "{:.0f}%", lambda m: share(len(kos(m, "rock")), len(kos(m)))),
+        ("By a round stone", "{:.0f}%", lambda m: share(len(kos(m, "roll")), len(kos(m)))),
         ("By dynamite", "{:.0f}%", lambda m: share(len(kos(m, "blast")), len(kos(m)))),
         ("By thrown gold", "{:.0f}%", lambda m: share(len(kos(m, "gold")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
@@ -470,6 +472,12 @@ MEASURES = {
         ("KOs for every ten of them", "{:.1f}", lambda m: 10 * len(kos(m, "blast")) / tally(m, "fuse") if tally(m, "fuse") else None),
         ("... that were the lighter's own side", "{:.0f}%", lambda m: share(
             sum(ko["by"] < 0 for ko in kos(m, "blast")), len(kos(m, "blast")))),
+    ],
+    "BRO-ULDERS": [
+        ("Round stones sent rolling or back in a match", "{:.1f}", lambda m: tally(m, "roll") / len(m)),
+        ("KOs for every ten times", "{:.1f}", lambda m: 10 * len(kos(m, "roll")) / tally(m, "roll") if tally(m, "roll") else None),
+        ("... that were the sender's own side", "{:.0f}%", lambda m: share(
+            sum(ko["by"] < 0 for ko in kos(m, "roll")), len(kos(m, "roll")))),
     ],
     "DASHES": [
         ("Dashes a minute", "{:.0f}", rate("dash")),

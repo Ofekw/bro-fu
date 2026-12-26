@@ -114,7 +114,7 @@ const BLINK := 0.06
 # Whoever is out goes without a marker until their pieces have flown apart.
 const APART := 10.0 / 60.0
 # What goes beside their skull if whoever or whatever did it may not be there to see.
-const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS, &"gold": Icon.GOLD}
+const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"roll": Icon.BOULDER, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS, &"gold": Icon.GOLD}
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
