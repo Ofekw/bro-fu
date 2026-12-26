@@ -8,7 +8,7 @@ import { along, howl, shake, throat } from "../voices.mjs";
 const FUSE = 0.76, BEATS = 5;
 const low = k => FUSE * Math.sqrt(k / BEATS), high = k => FUSE * Math.sqrt((k + 0.5) / BEATS);
 
-/** The cord spits, and the rock it's stuck to is about to sneeze: aah, ah, ah, ah, ah... */
+/** The cord spits, and the rock it's stuck to is about to sneeze: sniff, aah, sniff, ah, ah, ah, ah... */
 function fuse(random, i) {
   const out = blank(FUSE), spit = new Filter(), flare = new Filter(), wobble = shake(random, 45);
   add(out, make(0.09, t => flare.step(random.noise(), mix(2400, 6200, t / 0.09), 0.9).band * (0.55 + 0.45 * Math.sin(TAU * 130 * t)) * rise(t, 0.002) * rise(0.09 - t, 0.05)), 0, 1.1);
@@ -21,8 +21,11 @@ function fuse(random, i) {
     add(out, make(long, t => {
       const x = random.noise();
       return (lips[0].step(x, 820 * open(t), 5).band + 0.95 * lips[1].step(x, 1560 * open(t), 6).band + 0.7 * lips[2].step(x, 2900 * open(t), 6).band) * swell(t);
-    }), from, mix(1.5, 2.6, k / 4));
+    }), from, 2.6);
     add(out, throat(random, long, t => 310 * open(t) ** 1.5, [[820 * up, 5, 1], [1560 * up, 6, 0.9], [2900 * up, 6, 0.5]], { gain: swell, width: 0.3, jitter: 0.05, breath: 0.8 }), from, mix(0.9, 1.7, k / 4));
+    // It comes in through the nose, and there's less and less room for that.
+    const nose = new Filter(), sniff = 0.045;
+    add(out, make(sniff, t => nose.step(random.noise(), 2000 * 2 ** (t / sniff) * 1.03 ** k, 2.5).band * rise(t, 0.0015) * rise(sniff - t, 0.4 * sniff)), from, mix(2, 0.8, k / 4));
   }
   return out;
 }
