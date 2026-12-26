@@ -6,13 +6,14 @@ extends Node3D
 
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
-const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/shot_models.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Part = preload("res://game/view/props/part.gd")
+const Rally = preload("res://game/rally.gd")
 const Series = preload("res://game/series.gd")
-const Family = preload("res://game/powers.gd").Family
+const Powers = preload("res://game/powers.gd")
+const Family = Powers.Family
 
 const UNIT := 32.0
 # How far in front of the fight each of the two layers lies: clear of every fighter, and just clear of
@@ -21,19 +22,27 @@ const AHEAD := 6.0
 const BEHIND := 0.3
 # How much of their depth shapes keep. Without most of it they'd come apart at the edges of the screen.
 const DEPTH := 0.1
-# Shots lie this many pixels apart, so that two in one place don't flicker. The fronts of waves lie behind
-# them all, and trails further still.
+# Shots lie this many pixels apart, so that two in one place don't flicker. Their trails lie behind them all, and the
+# fronts of waves and the rings of bursts further still, so that a shot flying across one can still be followed.
 const LANE := 0.4
 const LANES := 16
-const WAVE := -10.0
 const TRAIL := -32.0
-# How many ticks of flight a trail shows, and how wide it is for each family.
+const WAVE := -44.0
+# How many ticks of flight a trail shows, how long it is at the very least, and how wide it is for each family.
 const TICKS := 10
+const LEAST := 52.0
 const TRAILS := [0.85, 1.15, 0.8, 1.4, 0.0, 0.9, 1.1, 1.05, 0.9]
+# How much wider it is on a shot that's just leaving, and for how many seconds.
+const BLAZE := 0.7
+const BLAZES := 0.12
 const GLOW := 34.0
-# How long the star at the barrel lasts, and how far behind the shots it lies.
+# The same two for one that was sent back, and how much smaller it is while it still has the longest to hang.
+const BALL_TRAIL := 1.5
+const BALL_GLOW := 46.0
+const SMALL := 0.5
+# How long the flame at the barrel lasts, and how far behind the shots it lies: past everything that can hit.
 const FLASH := 0.1
-const FLARE := -20.0
+const FLARE := -56.0
 # How far the light of a fist or a pair of boots reaches.
 const BLOW := 46.0
 # How long the floor burns once a pair of boots has hit it, and how far that lights up.
@@ -62,6 +71,8 @@ class Path extends RefCounted:
 	var spots := PackedVector2Array()
 	var age := -INF
 	var landed := -INF
+	# Whose gun it is, if it's one that was thrown.
+	var hero := 0
 	var _returning := false
 	var _falling := false
 
@@ -107,7 +118,9 @@ var _rounds: Array[Part] = [
 	_part(Models.wasp()), _part(Models.frog()), _part(Models.planet()), _part(Models.clock()),
 ]
 var _buzz := _part(Models.wasp(true))
-var _guns := _part(Models.icon(Icon.GUN, 25, Vector2(53, 53)), 16)
+# Every hero's own.
+var _guns: Array[Part] = []
+var _balls := _part(Models.ball(), 32)
 var _gems := _part(Models.gem(), MOST, false, _back)
 var _stars := _part(Models.flash(), 32)
 var _sparks := _part(Models.spark(), 16)
@@ -129,6 +142,8 @@ func _init() -> void:
 	_fills.sorting_offset = -501
 	for ink: ShaderMaterial in [Look.shot(), Look.mark()]:
 		ink.set_shader_parameter(&"depth", DEPTH)
+	for hero: int in Family.size():
+		_guns.append(_part(Models.gun(hero), 8, true))
 
 
 func _part(shape: ArrayMesh, most := MOST, custom := false, home := _front, ink := Look.shot()) -> Part:
@@ -158,6 +173,7 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 			var path: Path = _paths.get(shot)
 			if not path:
 				path = Path.new()
+				path.hero = Powers.family(shot.caster.power)
 				if shot.age < 0.05 and not shot.empty_gun:
 					_leave(flat, shot)
 			path.follow(shot, flat.led(shot, shot.pos), flat.arena.down)
@@ -257,11 +273,16 @@ func _land(flat: Overlay) -> void:
 			_glows.put(_at(Basis.IDENTITY, LIT * (0.5 + 0.5 * left), at), Color(Look.CREW[body.id][0], left))
 
 
-# One of a volley that hasn't left yet.
+# One of a volley that hasn't left yet, or one that was sent back and swells until it's off.
 func _wait(flat: Overlay, shot: Cast.Pulse, lane: int) -> void:
 	var tint := Color(Look.CREW[shot.caster.id][0], 0)
+	var part := _gems
+	var size := flat._round_size(shot)
+	if shot is Rally:
+		part = _balls
+		size *= lerpf(1.0, SMALL, clampf(-shot.age / Rally.NOTICE, 0, 1))
 	for at: Vector2 in flat._images(shot.pos, 24):
-		_gems.put(_at(Basis(Vector3.UP, shot.age * 9), flat._round_size(shot), at, lane * LANE), tint)
+		part.put(_at(Basis(Vector3.UP, shot.age * 9), size, at, lane * LANE), tint)
 
 
 func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
@@ -277,10 +298,17 @@ func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
 	_mark(flat, shot, tint, size, lift)
 	var part := _rounds[shot.family]
 	var turn := Basis.IDENTITY
+	var trail: float = TRAILS[shot.family]
+	var glow := GLOW
 	match shot.family:
 		_ when shot.empty_gun:
-			part = _guns
+			part = _guns[path.hero]
 			turn = Basis(Vector3.BACK, shot.age * -14.0 * signf(shot.velocity.x))
+		_ when shot is Rally:
+			part = _balls
+			turn = Basis(Vector3.UP, shot.age * 9)
+			trail = BALL_TRAIL
+			glow = BALL_GLOW
 		Family.TEMP:
 			turn = _facing(shot.velocity) * Basis(Vector3.RIGHT, shot.age * 16)
 		Family.SPIN:
@@ -305,13 +333,14 @@ func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
 		Family.LAG:
 			# It swells just before it goes off.
 			turn = Basis(Vector3.BACK, -TAU * minf(1.0, shot.age / LATE)).scaled(Vector3.ONE * (1.0 + 0.3 * smoothstep(LATE - 0.2, LATE, shot.age)))
-	var wide: float = TRAILS[shot.family] * size
-	var way := _way_back(flat, path)
+	var wide := trail * size * (1.0 + BLAZE * maxf(0.0, 1.0 - shot.age / BLAZES))
+	var way := _way_back(flat, shot, path)
 	var end := Vector2(way.z, -way.w)
 	for at: Vector2 in flat._images(spot, 170):
-		part.put(_at(turn, size, at, lift), tint)
+		# A gun has colours of its own.
+		part.put(_at(turn, size, at, lift), Color(Color.WHITE, 0) if shot.empty_gun else tint, tint)
 		if burns:
-			_glows.put(_at(Basis.IDENTITY, GLOW * size, at), tint)
+			_glows.put(_at(Basis.IDENTITY, glow * size, at), tint)
 		if wide and end.length() > 8:
 			_trails.put(_at(Basis.IDENTITY, wide, at, TRAIL - lift), tint, Color(way.x, way.y, way.z, way.w) / wide)
 			if burns:
@@ -321,13 +350,17 @@ func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
 
 
 # Where a shot was halfway along its trail and at the end, from where it is now and with y up.
-func _way_back(flat: Overlay, path: Path) -> Vector4:
+func _way_back(flat: Overlay, shot: Cast.Pulse, path: Path) -> Vector4:
 	var last := path.spots.size() - 1
-	if last < 1:
-		return Vector4.ZERO
 	var end := flat.arena.delta(path.spots[0], path.spots[last])
 	var halfway := (flat.arena.delta(path.spots[0], path.spots[last / 2])
 			+ flat.arena.delta(path.spots[0], path.spots[(last + 1) / 2])) * 0.5
+	# One that has only just left hasn't come far, but it has to show at once which way it's off to. Orbit's go
+	# round their owner first.
+	if last < TICKS and (shot.empty_gun or shot.family != Family.ORBIT):
+		var rest := shot.velocity.normalized() * maxf(0.0, LEAST - end.length())
+		end -= rest
+		halfway -= rest * 0.5
 	return Vector4(halfway.x, -halfway.y, end.x, -end.y)
 
 
@@ -355,7 +388,7 @@ func _burst(flat: Overlay, shot: Cast.Pulse, tint: Color, lift: float) -> void:
 	var flash := 1.0 - smoothstep(0.0, 0.1, since)
 	for at: Vector2 in flat._images(shot.pos, shot.radius + 60):
 		if _claim(_blasts, _front, at, shot.radius, shot.caster.id):
-			_rings.put(_at(Basis.IDENTITY, 1.0, at, lift), tint, Color(shot.radius, thick, shot.caster.id + 1, 0))
+			_rings.put(_at(Basis.IDENTITY, 1.0, at, WAVE - lift), tint, Color(shot.radius, thick, shot.caster.id + 1, 0))
 			_fills.put(_at(Basis.IDENTITY, shot.radius, at), Color(tint.lerp(Look.HOT, flash), lerpf(0.16, 0.9, flash)))
 			_glows.put(_at(Basis.IDENTITY, shot.radius * 1.25, at), Color(tint, 0.35))
 

@@ -4,8 +4,9 @@ extends "res://game/field.gd"
 
 const Icon = preload("res://game/ui/icons.gd")
 const Type = preload("res://game/ui/type.gd")
-# Every shot flies from the same spot beside the body, but each model holds its barrel somewhere
-# else. A shot is drawn from the barrel and settles onto its real line in this many seconds.
+# Every shot flies from the same spot beside the body, but each model's barrel ends somewhere else. A
+# shot is drawn as far ahead as that, and drops back to its real place in this many seconds. It never
+# leaves its real line, so it's clear from the start which way it flies.
 const SETTLE := 0.08
 
 
@@ -174,10 +175,9 @@ func lead(muzzle: Callable) -> void:
 				continue
 			var barrel: Vector2 = arena.wrap_point(muzzle.call(shot.caster.id))
 			var away := arena.delta(shot.origin, barrel)
+			var way := shot.velocity.normalized()
 			# Shots out of the back, or from far off, don't leave by the barrel.
-			if shot.velocity.dot(arena.delta(shot.caster.center(), barrel)) <= 0 or away.length() > 56:
-				away = Vector2.ZERO
-			leads[shot] = away
+			leads[shot] = way * maxf(0.0, way.dot(away)) if away.length() < 56 else Vector2.ZERO
 	_leads = leads
 
 

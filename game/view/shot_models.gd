@@ -2,12 +2,11 @@ extends RefCounted
 ## The shapes of every shot, of the trail behind it and of the mark where it will land. Sizes are in
 ## pixels with y up, and everything flies to the right. shot.gdshader says what the layers are.
 
-const Icon = preload("res://game/ui/icons.gd")
-const Letters = preload("res://game/ui/letters.gd")
 const Shape = preload("res://game/view/shape.gd")
+const Suits = preload("res://game/view/crew/suits.gd")
 
 enum Layer { RIM, INK, OWNER, CORE }
-enum Kind { ROUND, RING, TRAIL, PATCH }
+enum Kind { GUN = -1, ROUND, RING, TRAIL, PATCH }
 
 # How far each layer reaches past the white-hot shape in the middle, and how far apart they lie.
 const REACH := [5.7, 4.5, 2.9, 0.0]
@@ -22,6 +21,8 @@ const WARNING := [1.9, 1.9, 1.25, 0.0]
 const TAIL := [0.0, 9.0, 7.6, 5.0]
 const TIP := [0.0, 1.0, 0.95, 0.62]
 const TAPER := [0.0, 1.3, 1.3, 0.9]
+# From the size of a hero's gun to pixels. In the air it's half as large again as in the hand.
+const GUN := 65.0
 
 
 class Form extends RefCounted:
@@ -92,8 +93,9 @@ class Form extends RefCounted:
 		for layer: int in [Layer.INK, Layer.RIM]:
 			plate(rim, REACH[layer], EDGE - STEP * (Layer.OWNER - layer), layer)
 
-	# A closed shape with its outlines: the same shape again, larger each time and inside out.
-	func solid(corners: PackedVector3Array) -> void:
+	# A closed shape with its outlines: the same shape again, larger each time and inside out. "tints" are the
+	# colours of its corners, if it has its own.
+	func solid(corners: PackedVector3Array, tints := PackedColorArray()) -> void:
 		var faces := PackedVector3Array()
 		var ways: Dictionary[Vector3i, Vector3] = {}
 		for i: int in range(0, corners.size(), 3):
@@ -113,6 +115,9 @@ class Form extends RefCounted:
 			out.append(ways[_key(at)].normalized() / maxf(0.6, least[_key(at)]))
 		for i: int in range(0, corners.size(), 3):
 			tri(corners[i], corners[i + 1], corners[i + 2], Layer.CORE)
+			if tints:
+				for k: int in 3:
+					colors[colors.size() - 3 + k] = tints[i + k]
 			for layer: int in range(Layer.CORE):
 				var far: float = REACH[layer]
 				tri(corners[i] + out[i] * far, corners[i + 2] + out[i + 2] * far, corners[i + 1] + out[i + 1] * far,
@@ -144,6 +149,13 @@ static func bolt() -> ArrayMesh:
 	for at: Vector3 in _lathe([Vector2(0, -12), Vector2(6.2, 3), Vector2(0, 13)], 6):
 		corners.append(Vector3(at.y, -at.x, at.z))
 	form.solid(corners)
+	return form.mesh()
+
+
+# One that was sent back. It's larger than any other, and so is what it hits.
+static func ball() -> ArrayMesh:
+	var form := Form.new()
+	form.solid(_scaled(Shape.sphere(1), 11.0))
 	return form.mesh()
 
 
@@ -263,37 +275,6 @@ static func planet() -> ArrayMesh:
 	return form.mesh()
 
 
-# A symbol of the interface cut out of stone. Tall is the size of the box it was drawn in, and middle the
-# point in there that it turns about.
-static func icon(symbol: String, tall: float, middle: Vector2) -> ArrayMesh:
-	const TOP := 4.0
-	const EDGE := 2.0
-	const BASE := -1.0
-	var form := Form.new()
-	var size := tall / 100.0
-	# The interface has y down.
-	var flip := Vector2(1, -1)
-	for piece: Letters.Piece in Letters.glyph(symbol).pieces:
-		var top := PackedVector2Array()
-		for r: int in piece.rings.size():
-			var ring := PackedVector2Array()
-			var out := PackedVector2Array()
-			for i: int in piece.rings[r].size():
-				ring.append((piece.rings[r][i] - middle) * size * flip)
-				out.append(piece.miters[r][i] * flip)
-				top.append(ring[i] - out[i])
-			var wide: float = REACH[Layer.OWNER]
-			for a: int in ring.size():
-				var b := (a + 1) % ring.size()
-				form.quad(_at(ring[a], EDGE), _at(ring[b], EDGE), _at(ring[b] - out[b], TOP), _at(ring[a] - out[a], TOP), Layer.CORE)
-				form.quad(_at(ring[a] + out[a] * wide, BASE), _at(ring[b] + out[b] * wide, BASE), _at(ring[b], EDGE), _at(ring[a], EDGE), Layer.OWNER)
-			if r == 0:
-				for layer: int in range(Layer.CORE):
-					form.plate(ring, REACH[layer], BASE - STEP * (Layer.OWNER - layer), layer)
-		form.sheet(top, piece.faces, TOP, Layer.CORE)
-	return form.mesh()
-
-
 # Pieces of a ring, one round each of these angles and as far as half to either side, with pointed ends.
 # With a half of PI it's all of it. A crescent narrows all the way from its middle.
 static func ring(middles: Array[float], half := PI, steps := 64, line := LINE, crescent := false) -> ArrayMesh:
@@ -350,9 +331,18 @@ static func trail() -> ArrayMesh:
 	return form.mesh()
 
 
-# The star at a barrel that has just gone off. It can't hurt anyone, so it has no rim.
+# A hero's gun once it's empty, which gets thrown. It keeps its own colours.
+static func gun(hero: int) -> ArrayMesh:
+	var form := Form.new(Kind.GUN)
+	var tints := PackedColorArray()
+	form.solid(_scaled(Suits.gun(hero, tints), GUN), tints)
+	return form.mesh()
+
+
+# The flame at a barrel that has just gone off, which opens the way the shot goes. It can't hurt anyone, so it
+# has no rim.
 static func flash() -> ArrayMesh:
-	return _star([Vector2(0, 21), Vector2(18, 7), Vector2(38, 13), Vector2(66, 6), Vector2(100, 9), Vector2(140, 4), Vector2(180, 5)], 3.0)
+	return _star([Vector2(0, 34), Vector2(10, 16), Vector2(22, 28), Vector2(38, 11), Vector2(56, 17), Vector2(100, 4), Vector2(180, 5)], 6.0)
 
 
 # What a pair of boots strikes from the floor: as wide as they are, but for its tips.

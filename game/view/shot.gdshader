@@ -6,6 +6,7 @@ render_mode unshaded, shadows_disabled, fog_disabled;
 // round it. Those two layers are light too, darker further out.
 //
 // UV.x is the layer, 0 to 3 in that order, and UV.y the kind:
+// -1 is a thrown gun, an ordinary mesh whose core has its own colours. INSTANCE_CUSTOM is its owner's.
 // 0 is a round, which is an ordinary mesh.
 // 1 is a ring or a piece of one. A corner is a direction, and UV2 how far it stands off the line,
 //   outwards and along it. INSTANCE_CUSTOM is the radius, how thick the line is and whose zone it goes
@@ -79,16 +80,18 @@ void vertex() {
 	// Outlines are shells seen from the inside.
 	normal.z = abs(normal.z);
 	float lit = dot(normal, look_key);
-	vec3 band = mix(COLOR.rgb * vec3(0.78, 0.68, 0.86), mix(COLOR.rgb, hot.rgb, 0.18), smoothstep(0.1, 0.8, lit));
+	vec4 owner = UV.y < -0.5 && UV.x < 2.5 ? INSTANCE_CUSTOM : COLOR;
+	vec3 band = mix(owner.rgb * vec3(0.78, 0.68, 0.86), mix(owner.rgb, hot.rgb, 0.18), smoothstep(0.1, 0.8, lit));
 	if (UV.x < 1.5) {
-		tone = edge(UV.x, COLOR);
+		tone = edge(UV.x, owner);
 	} else if (UV.y > 1.5) {
 		// A trail is light, so it has no facets. Its core is as white as the shot, and the rest cools down on the way.
 		tone = UV.x > 2.5 ? mix(COLOR.rgb, hot.rgb, COLOR.a)
 				: mix(COLOR.rgb, COLOR.rgb * COLOR.rgb * 0.8, smoothstep(0.1, 0.9, spent));
 	} else if (UV.x > 2.5) {
-		// The core of what doesn't burn is a little paler than the rest of it, but a line has none.
-		vec3 cold = mix(band, hot.rgb, UV.y < 0.5 ? 0.3 : 0.0);
+		// The core of what doesn't burn is a little paler than the rest of it, but a line has none and a gun is
+		// what it is.
+		vec3 cold = mix(band, hot.rgb, abs(UV.y) < 0.5 ? 0.3 : 0.0);
 		tone = mix(cold, mix(COLOR.rgb, hot.rgb, 0.78 + 0.22 * smoothstep(0.1, 0.45, lit)), COLOR.a);
 	} else {
 		tone = band;

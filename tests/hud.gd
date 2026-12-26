@@ -1143,6 +1143,35 @@ func _shots_in_flight() -> void:
 	for x: float in [2.0, arena.width + 2.0]:
 		if _painted(image, _around(Vector2(x, 250), Vector2(24, 24)), Color.WHITE) < 10:
 			_fail("A shot crossing the edge should show at x=%d too" % x)
+	# On the very tick it's fired, a shot is white behind it and not ahead, so it's plain which way it's going.
+	var start := Vector2(640, 250)
+	image = await _with_shot(Series.Cast.Pulse.new(bout.fighters[1], start, Vector2.LEFT, 0.0, 0))
+	var ends: Array[int] = []
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT]:
+		var end := _around(start + way * 27, Vector2(8, 8))
+		ends.append(_painted(image, end, Color.WHITE, 60) - _painted(empty, end, Color.WHITE, 60))
+	if ends[0] < 25 or ends[1] * 3 > ends[0]:
+		_fail("A shot should have a white trail behind it from the start, and none ahead (%d and %d pixels)" % ends)
+	# One that was sent back waits in its owner's colour, and burns as soon as it's off.
+	var ball := Series.Rally.new(bout.fighters[1], bout.fighters[0], 1)
+	var burnt: Array[int] = []
+	for wait: float in [0.0, 1.0]:
+		ball.advance(wait, arena)
+		burnt.append(_painted(await _with_shot(ball), _around(ball.pos, Vector2(16, 16)), Color.WHITE, 8))
+	if burnt[0] > 0 or burnt[1] < 150:
+		_fail("A shot that was sent back should be white only once it flies (%d, then %d pixels)" % burnt)
+	# A gun that's thrown is the one its owner had in hand.
+	var guns: Array[Image] = []
+	var power := bout.fighters[1].power
+	for hero: int in [1, 4]:
+		bout.fighters[1].power = hero
+		var gun := Series.Cast.Pulse.new(bout.fighters[1], start, Vector2.LEFT, 0.0, 0)
+		gun.empty_gun = true
+		guns.append(await _with_shot(gun))
+	bout.fighters[1].power = power
+	var other := _changed(guns[0], guns[1], _around(start, Vector2(20, 20)), 0.2)
+	if other < 60:
+		_fail("Two heroes' empty guns shouldn't look alike (%d pixels differ)" % other)
 
 
 # In 3D, a blow shows in the colours of those it's about, never in white like a shot, and so does a shield.
@@ -1874,6 +1903,11 @@ func _results() -> void:
 		if bout.phase != Series.Phase.DONE or game.series != bout:
 			_fail("End %d: a click left over from the fight must not leave the results" % i)
 			return
+		# The match goes on behind the page, but nothing draws it any more.
+		for link: Dictionary in bout.event.get_connections():
+			var listener: Object = link.callable.get_object()
+			if listener is Node and game.stage.is_ancestor_of(listener):
+				_fail("End %d: %s still follows the match behind the results" % [i, listener.get_script().resource_path])
 		# Without motion everything is there at once.
 		if not game.rules.still:
 			_ticks(120)

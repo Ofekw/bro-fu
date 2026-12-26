@@ -1,6 +1,6 @@
-## A shot that was sent back: a ball that swells while it hangs and then flies with a tail, and one spark round it for
-## every time it has been returned. A ring closes in on whoever it goes after, with the sign for a dash on it that
-## points at the ball. Once the sign beats, a dash that way catches it.
+## What goes with a ball, a shot that was sent back (shots.gd draws the ball itself): one spark round it for every time it
+## has been returned, and a ring that closes in on whoever it goes after, with the sign for a dash on it that points at
+## the ball. Once the sign beats, a dash that way catches it.
 extends "res://game/view/air.gd"
 
 const Cast = preload("res://game/cast.gd")
@@ -9,13 +9,9 @@ const Rally = preload("res://game/rally.gd")
 
 const LINE := 4.0
 const RIM := 2.5
-# The ball hangs in front of everyone, just behind the shots.
-const FRONT := 5.8
-# How much smaller it is when it has the longest to hang.
-const SMALL := 0.5
-# How many ticks long its tail is. The faster it flies, the longer that gets.
-const TAIL := 8
-# The sparks: how far from its middle, how big, how fast they go round, and how many there's room for.
+# The sparks are in front of everyone, between the shots and their trails.
+const FRONT := 5.94
+# How far they are from the ball's middle, how big, how fast they go round, and how many there's room for.
 const ORBIT := 22.0
 const SPARK := 3.5
 const TURN := 7.0
@@ -38,22 +34,18 @@ const PUSH := 9.0
 var _rounds := _part(Models.disc(1.0), 128)
 var _signs := _part(Models.emblem(Icon.DASH, SIGN), 8)
 var _sign_backs := _part(Models.emblem(Icon.DASH, SIGN, 3.0), 8)
-# Where each ball was in the last few ticks, newest first.
-var _tails: Dictionary[Rally, PackedVector2Array] = {}
 # For how long a dash would have caught each ball.
 var _near: Dictionary[Rally, float] = {}
 var _clock := 0.0
 
 
 func clear() -> void:
-	_tails.clear()
 	_near.clear()
 
 
 ## Once a tick, when the camera has found its place.
 func tick(dt: float, eye: Vector3) -> void:
 	_eye = eye
-	var tails: Dictionary[Rally, PackedVector2Array] = {}
 	var near: Dictionary[Rally, float] = {}
 	if _series:
 		_clock += dt
@@ -61,49 +53,25 @@ func tick(dt: float, eye: Vector3) -> void:
 		for shot: Cast.Pulse in _series.pulses:
 			var ball := shot as Rally
 			if ball:
-				tails[ball] = _follow(ball)
-				_draw_ball(ball, tails[ball])
+				_draw_sparks(ball)
 				if _series.phase == Series.Phase.PLAY and ball.chases():
 					if ball.in_reach() and ball.target.recharge <= 0.0:
 						near[ball] = _near.get(ball, -dt) + dt
 					_draw_alarm(ball, near.get(ball, -1.0))
-	_tails = tails
 	_near = near
 	for part: Part in _parts:
 		part.finish()
 
 
-func _follow(ball: Rally) -> PackedVector2Array:
-	var tail: PackedVector2Array = _tails.get(ball, PackedVector2Array())
-	# Nothing moves while a hit holds the game still.
-	if not tail or tail[0] != ball.pos:
-		tail.insert(0, ball.pos)
-	if tail.size() > TAIL:
-		tail.resize(TAIL)
-	return tail
-
-
-func _draw_ball(ball: Rally, tail: PackedVector2Array) -> void:
+func _draw_sparks(ball: Rally) -> void:
 	var tint := _tint(ball.caster.id)
-	var hangs := ball.age < 0.0
-	var size := ball.radius * lerpf(1.0, SMALL, clampf(-ball.age / Rally.NOTICE, 0.0, 1.0))
-	for shift: Vector2 in _shifts(Rect2(ball.pos, Vector2.ZERO).grow(200.0)):
-		var at := ball.pos + shift
-		if not hangs:
-			for i: int in range(1, tail.size()):
-				var left := size * (1.0 - float(i) / TAIL)
-				var spot := at + _arena.delta(ball.pos, tail[i])
-				_round(spot, left + RIM, FRONT, Look.INK)
-				_round(spot, left, FRONT + 0.05, tint)
-		_round(at, size + 2.0 * RIM, FRONT, Look.INK)
-		_round(at, size + RIM, FRONT + 0.05, tint)
-		if not hangs:
-			_round(at, size - 1.5, FRONT + 0.1, Look.HOT)
-		var sparks := mini(ball.count, MOST)
+	var sparks := mini(ball.count, MOST)
+	for shift: Vector2 in _shifts(Rect2(ball.pos, Vector2.ZERO).grow(ORBIT + SPARK + RIM)):
 		for i: int in sparks:
 			var way := Vector2.from_angle((0.0 if _flat.still else _clock * TURN) + TAU * i / sparks)
-			_round(at + way * ORBIT, SPARK + RIM, FRONT + 0.1, Look.INK)
-			_round(at + way * ORBIT, SPARK, FRONT + 0.15, tint)
+			var at := ball.pos + shift + way * ORBIT
+			_round(at, SPARK + RIM, FRONT, Look.INK)
+			_round(at, SPARK, FRONT + 0.03, tint)
 
 
 # The ring is in the colour of whoever sent the ball, and the sign in that of whoever has to dash. Since is how long
