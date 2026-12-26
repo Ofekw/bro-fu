@@ -291,7 +291,7 @@ func _mute() -> void:
 # Everybody can try their buttons here, so hardly any of them does what it does on other pages.
 func _guide_input(event: InputEvent) -> void:
 	var device := Settings.device_of(event)
-	if hud:
+	if hud and not _turns_page(event):
 		hud.drill.feed(event, device, controls)
 	if event is InputEventJoypadMotion or event is InputEventMouseMotion or not event.is_pressed():
 		if device == _leaver and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B:
@@ -316,6 +316,22 @@ func _guide_input(event: InputEvent) -> void:
 		KEY_H, KEY_ESCAPE: _close_guide()
 		KEY_M: _mute()
 		KEY_F11: _fullscreen()
+
+
+# A click on one of the guide's signs shows that move, and Enter or a gamepad's Start the next one.
+func _turns_page(event: InputEvent) -> bool:
+	if not hud._staged() or not event.is_pressed() or event.is_echo():
+		return false
+	var move := -1
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		move = Hud.GuidePage.tile(hud.drill, event.position)
+		if move < 0:
+			return false
+	elif not (event is InputEventKey and Bindings.key_of(event) in [KEY_ENTER, KEY_KP_ENTER]) and not (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START):
+		return false
+	hud.drill.pick(move)
+	_press(Controls.Cue.SELECT)
+	return true
 
 
 func _close_guide() -> void:

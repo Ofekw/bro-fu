@@ -32,6 +32,9 @@ const GRAVITY := 17.0
 # far rock, of the clouds and of the sun. Most loose stones sink out of the way. And how long that takes.
 const AIR := [Color("c4a8ff", 0.52), Color("d8f4f8", 0.4), Color("ffe09a", 0.66)]
 const CALMS := 0.6
+# How far the ledge sinks for the controls guide, as if the camera rose, and how long that takes.
+const DIP := 2.3
+const DIPS := 0.35
 # How many shapes flying chips of rock come in, and how many there are of each.
 const SHAPES := 4
 const COPIES := 18
@@ -73,6 +76,9 @@ class Chip extends RefCounted:
 # Whether the view is as bold as it gets, as it is behind the title, and how far it has stepped back, up to 1.
 var bold := true
 var calm := 0.0
+# Whether the ledge sinks to make room for somebody bigger, and how far it has, up to 1.
+var deep := false
+var sunk := 0.0
 var random := RandomNumberGenerator.new()
 var rock := ShaderMaterial.new()
 # Everything that glows shares this, so a browser only has to build it once.
@@ -86,6 +92,9 @@ var _loose: MeshInstance3D
 var _next_chip := 0
 var _swing := 0.0
 var _calmed := 0.0
+var _dipped := 0.0
+# The dark stones in the corners, which belong to the picture and not to the ledge.
+var _near: MeshInstance3D
 # Where the eye is from the middle of the screen, in units.
 var _eye := Vector2(0, EYE - (ORIGIN.y - 360.0) / Stage.UNIT)
 var _lean := Vector2.ZERO
@@ -117,21 +126,25 @@ func tick(dt: float, pull: Vector2, chase := Vector2.ZERO) -> void:
 	_lean = _lean.lerp(drift + chase + pull * Vector2(0.8, -0.35), 1.0 - exp(-dt * 1.6))
 	for cloud: MeshInstance3D in _clouds:
 		cloud.position.x += dt * 0.55
-	_settle(dt / CALMS)
+	_settle(dt)
 
 
 # Brings the view to the middle at once, for when nothing should move.
 func rest() -> void:
 	_lean = Vector2.ZERO
-	_settle(1.0)
+	_settle(INF)
 
 
-func _settle(most: float) -> void:
-	_calmed = move_toward(_calmed, 0.0 if bold else 1.0, most)
+func _settle(dt: float) -> void:
+	_calmed = move_toward(_calmed, 0.0 if bold else 1.0, dt / CALMS)
 	calm = smoothstep(0.0, 1.0, _calmed)
 	for i: int in _far.size():
 		_far[i].set_shader_parameter(&"air", Color(AIR[i], AIR[i].a * calm))
 	_loose.position.y = -1.3 * calm
+	_dipped = move_toward(_dipped, float(deep), dt / DIPS)
+	sunk = smoothstep(0.0, 1.0, _dipped)
+	position.y = Stage.place(ORIGIN).y - DIP * sunk
+	_near.position.y = DIP * sunk
 
 
 # Points the camera at the scene. The lens shifts instead of the camera turning, so what stands
@@ -141,6 +154,12 @@ func frame(camera: Camera3D) -> void:
 	var near := Stage.NEAR / AWAY
 	camera.set_frustum(Stage.SCREEN.y / Stage.UNIT * near, -eye * near, Stage.NEAR, Stage.FAR)
 	camera.position = Stage.place(Stage.SCREEN * 0.5, AWAY) + Vector3(eye.x, eye.y, 0)
+
+
+# Where on the screen a point of the scene is, however far the ledge has sunk.
+func on_screen(at: Vector3) -> Vector2:
+	var near := LENS / (AWAY - at.z)
+	return Vector2(ORIGIN.x + at.x * near, HORIZON + (EYE + DIP * sunk - at.y) * near)
 
 
 # Throws a chip of rock, between the two sizes and most often near the smaller one.
@@ -163,7 +182,7 @@ func toss(at: Vector3, pace: Vector3, largest: float, smallest: float) -> void:
 # or has a sound of its own.
 func crumble(at: Vector3, spread: float, many: int, mute := false) -> void:
 	if not mute:
-		crumbled.emit(ORIGIN + Vector2(at.x, -at.y) * Stage.UNIT, spread)
+		crumbled.emit(on_screen(at), spread)
 	for i: int in many:
 		toss(at + Vector3(random.randf_range(-spread, spread), 0.1, random.randf_range(-0.4, 0.6)),
 			Vector3(random.randf_range(-2.5, 2.5), random.randf_range(3.0, 8.0), random.randf_range(0.0, 2.5)), 0.4, 0.12)
@@ -429,7 +448,7 @@ func _boulders() -> void:
 			var tone := Look.INK.lerp(Look.COBALT, clampf(normal.dot(Vector3(0.0, 0.62, 0.78)) * 0.8, 0, 1))
 			tone = tone.lerp(Look.VIOLET, pow(1.0 - absf(normal.z), 2.0) * 0.55)
 			shape.tri(middle + faces[i] * r, middle + faces[i + 1] * r, middle + faces[i + 2] * r, tone)
-	add(shape.mesh())
+	_near = add(shape.mesh())
 
 
 # A few shapes of stone, each drawn many times over. They turn in the scene's own light.

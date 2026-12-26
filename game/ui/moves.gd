@@ -1,6 +1,6 @@
 extends Node3D
-## The fighters on the controls guide: one for each move, frozen in the middle of it. One after the other they
-## show what it's good for. When a player tries a move, their own fighter does it right there.
+## The stage of the controls guide. One fighter, big enough to see from across the room, acts out one move at a time,
+## with somebody to hit or something to climb. When a player tries a move, their own fighter does it right there.
 
 const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
@@ -16,7 +16,6 @@ const Marker = preload("res://game/ui/marker.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
 const Rules = preload("res://game/rules.gd")
 const Shape = preload("res://game/view/shape.gd")
-const Stage = preload("res://game/view/stage.gd")
 const Act = Cast.Act
 const Move = Drill.Move
 
@@ -29,165 +28,181 @@ signal acted(kind: StringName, id: int, at: Vector2, value: int)
 const HEARD := {
 	Act.LEAP: &"jump", Act.FLIP: &"flip", Act.LAND: &"land", Act.TUCK: &"dive", Act.DASH: &"dash", Act.LUNGE: &"punch",
 }
-# How many pixels tall they are, and the two of a Bro-Fu.
-const TALL := 110.0
-const SMALL := 104.0
+# How many pixels tall the fighters are in each move, and in the numbers below. Those grow along with them.
+const TALL: Array[float] = [220.0, 215.0, 170.0, 195.0, 215.0, 180.0, 200.0, 180.0]
+const ONCE := 110.0
 const DEPTH := -0.6
-# Their numbers in the cast: a double of each player for every move, and then those who answer a Bro-Fu.
-const FIRST := 40
-const MATES := FIRST + 28
+# One number for all of it in the cast, so that nobody leaps from one move to the next.
 const PLACE := 20000
-# The acts, step by step: when a step ends, what the fighter does, where that takes it from the middle of its
-# column, how its height gets there, for ease(), and whether it presses the button to begin with. Every
-# move ends where it started.
+# Nobody this far out or this high up is in the picture, in units. How fast a runner crosses it, how fast everybody
+# else gets to their places, and how long the runner rests in the middle.
+const EXIT := 22.8
+const CEILING := 15.0
+# Further out than this a body is no longer all in the picture.
+const SEEN := 18.0
+const SPRINT := 36.0
+const HURRY := 30.0
+const STOPS := 0.4
+# How far from the middle a scene may be, if it begins where somebody has pressed a button.
+const LEFTMOST := -8.0
+const RIGHTMOST := 3.0
+# The acts, step by step: when a step ends, what the fighter does, where that takes it, how its height gets there,
+# for ease(), and whether it presses the button to begin with.
 const JUMP := [
-	[0.24, Act.LEAP, Vector2(-0.8, 1.9), 0.5, true],
-	[0.62, Act.FLIP, Vector2(-0.8, 3.4), 0.5, true],
-	[0.86, Act.FALL, Vector2(-0.8, 0), 2.0],
-	[0.96, Act.LAND, Vector2(-0.8, 0), 1.0],
-	[1.3, Act.IDLE, Vector2(-0.8, 0), 1.0],
+	[0.24, Act.LEAP, Vector2(0, 1.5), 0.5, true],
+	[0.62, Act.FLIP, Vector2(0, 2.6), 0.5, true],
+	[0.88, Act.FALL, Vector2.ZERO, 2.0],
+	[0.98, Act.LAND, Vector2.ZERO, 1.0],
+	[1.35, Act.IDLE, Vector2.ZERO, 1.0],
 ]
 const CLIMB := [
-	[1.54, Act.LEAP, Vector2(HOLD, 0.7), 1.0, true],
-	[1.9, Act.CLING, Vector2(HOLD, 2.0), 1.0],
-	[2.2, Act.CLING, Vector2(HOLD, 2.0), 1.0],
+	[1.6, Act.LEAP, Vector2(HOLD, 0.7), 1.0, true],
+	[1.95, Act.CLING, Vector2(HOLD, 2.0), 1.0],
+	[2.25, Act.CLING, Vector2(HOLD, 2.0), 1.0],
 	[2.7, Act.CLING, Vector2(HOLD, 0.9), 1.0],
-	[2.9, Act.LEAP, Vector2(-0.2, 1.6), 0.5, true],
-	[3.1, Act.FALL, Vector2(-0.8, 0), 2.0],
-	[3.2, Act.LAND, Vector2(-0.8, 0), 1.0],
-	[3.5, Act.IDLE, Vector2(-0.8, 0), 1.0],
+	[2.95, Act.LEAP, Vector2(HOLD * 0.4, 2.0), 0.5, true],
+	[3.2, Act.FALL, Vector2.ZERO, 2.0],
+	[3.3, Act.LAND, Vector2.ZERO, 1.0],
+	[3.7, Act.IDLE, Vector2.ZERO, 1.0],
 ]
 const DROP := [
-	[0.06, Act.IDLE, Vector2(0.7, SHELF), 1.0],
-	[0.3, Act.DROP, Vector2(0.7, 0), 2.0, true],
-	[0.4, Act.LAND, Vector2(0.7, 0), 1.0],
-	[0.7, Act.IDLE, Vector2(0.7, 0), 1.0],
+	[0.22, Act.LEAP, Vector2(SHELVED, SHELF + 0.5), 0.5],
+	[0.3, Act.FALL, Vector2(SHELVED, SHELF), 2.0],
+	[0.38, Act.LAND, Vector2(SHELVED, SHELF), 1.0],
+	[0.46, Act.IDLE, Vector2(SHELVED, SHELF), 1.0],
+	[0.72, Act.DROP, Vector2(SHELVED, 0), 2.0, true],
+	[0.82, Act.LAND, Vector2(SHELVED, 0), 1.0],
+	[1.2, Act.IDLE, Vector2(SHELVED, 0), 1.0],
 ]
 const STOMP := [
-	[1.0, Act.LEAP, Vector2(-1, 3), 0.5],
-	[1.14, Act.TUCK, Vector2(-1, 3), 1.0, true],
-	[1.26, Act.BOOTS, Vector2(-1, 0), 1.0],
-	[1.5, Act.LAND, Vector2(-1, 0), 1.0],
-	[1.8, Act.IDLE, Vector2(-1, 0), 1.0],
-	[2.1, Act.LEAP, Vector2(0.3, 3), 0.5],
-	[2.3, Act.FALL, Vector2(0.7, SHELF), 2.0],
-	[2.4, Act.LAND, Vector2(0.7, SHELF), 1.0],
-	[2.9, Act.IDLE, Vector2(0.7, SHELF), 1.0],
+	[1.5, Act.LEAP, Vector2(UNDER, 4.2), 0.5],
+	[1.64, Act.TUCK, Vector2(UNDER, 4.2), 1.0, true],
+	[1.8, Act.BOOTS, Vector2(UNDER, 0), 1.0],
+	[2.0, Act.LAND, Vector2(UNDER, 0), 1.0],
+	[2.5, Act.IDLE, Vector2(UNDER, 0), 1.0],
 ]
-const BACK_UP := [
-	[1.0, Act.LEAP, Vector2(0.7, 3), 0.5],
-	[1.12, Act.FALL, Vector2(0.7, SHELF), 2.0],
-	[1.22, Act.LAND, Vector2(0.7, SHELF), 1.0],
-	[1.7, Act.IDLE, Vector2(0.7, SHELF), 1.0],
-]
+const WAITS := [[1.6, Act.IDLE, Vector2(SHELVED, 0), 1.0]]
 const SHOOT := [
-	[SHOTS[0], Act.IDLE, Vector2(-1.8, 0), 1.0],
-	[SHOTS[1], Act.IDLE, Vector2(-1.8, 0), 1.0, true],
-	[THROWS, Act.IDLE, Vector2(-1.8, 0), 1.0, true],
+	[SHOTS[0], Act.IDLE, Vector2.ZERO, 1.0],
+	[SHOTS[1], Act.IDLE, Vector2.ZERO, 1.0, true],
+	[THROWS, Act.IDLE, Vector2.ZERO, 1.0, true],
 ]
 const PUNCH := [
-	[WINDS_UP, Act.IDLE, Vector2(-1.8, 0), 1.0, true],
-	[PUNCHES, Act.IDLE, Vector2(-1.8, 0), 1.0],
-	[1.42, Act.LUNGE, Vector2(-0.55, 0), 1.0],
-	[1.9, Act.IDLE, Vector2(-0.55, 0), 1.0],
-	[2.2, Act.RUN, Vector2(-1.8, 0), 1.0],
-	[2.5, Act.IDLE, Vector2(-1.8, 0), 1.0],
+	[WINDS_UP, Act.IDLE, Vector2.ZERO, 1.0, true],
+	[PUNCHES, Act.IDLE, Vector2.ZERO, 1.0],
+	[1.74, Act.LUNGE, Vector2(1.25, 0), 1.0],
+	[2.3, Act.IDLE, Vector2(1.25, 0), 1.0],
+	[2.65, Act.RUN, Vector2.ZERO, 1.0],
+	[3.2, Act.IDLE, Vector2.ZERO, 1.0],
 ]
-# Up to the prize and out of the fall down to the left, as far to the side as down, or just along the ground if a
-# dash can't go any way.
+const RELOADS := [[1.7, Act.IDLE, Vector2.ZERO, 1.0]]
+# Up to the prize and out of the fall down to the left, or just along the ground if a dash can't go any way.
 const RISE := [
-	[0.2, Act.IDLE, Vector2(MIDDLE, 0), 1.0],
-	[0.4, Act.DASH, Vector2(MIDDLE, 3.2), 1.0, true],
-	[0.72, Act.FALL, Vector2(LEFT + 2.0, 2), 2.0],
-	[0.9, Act.DASH, Vector2(LEFT, 0), 1.0, true],
-	[1.02, Act.LAND, Vector2(LEFT, 0), 1.0],
+	[0.04, Act.IDLE, Vector2.ZERO, 1.0],
+	[0.24, Act.DASH, Vector2(0, FAR), 1.0, true],
+	[0.58, Act.FALL, Vector2(0.6, 2.2), 2.0],
+	[0.76, Act.DASH, Vector2(LEFT, 0), 1.0, true],
+	[0.88, Act.LAND, Vector2(LEFT, 0), 1.0],
 	[MEETS, Act.IDLE, Vector2(LEFT, 0), 1.0],
 ]
 const LEVEL := [
-	[0.05, Act.IDLE, Vector2(LEFT, 0), 1.0],
-	[0.25, Act.DASH, Vector2(RIGHT, 0), 1.0, true],
-	[0.55, Act.IDLE, Vector2(RIGHT, 0), 1.0],
-	[0.95, Act.RUN, Vector2(LEFT, 0), 1.0],
+	[0.04, Act.IDLE, Vector2.ZERO, 1.0],
+	[0.24, Act.DASH, Vector2(2.6, 0), 1.0, true],
+	[0.6, Act.IDLE, Vector2(2.6, 0), 1.0],
+	[1.1, Act.RUN, Vector2(LEFT, 0), 1.0],
 	[MEETS, Act.IDLE, Vector2(LEFT, 0), 1.0],
 ]
 # Then a shot comes. A dash goes right through it. With Return to Sender it ends in front of the shot, and stays
 # there until that flies back.
 const THROUGH := [
-	[1.6, Act.DASH, Vector2(RIGHT, 0), 1.0, true],
-	[LEAVES, Act.IDLE, Vector2(RIGHT, 0), 1.0],
+	[2.0, Act.DASH, Vector2(1.2, 0), 1.0, true],
+	[LEAVES, Act.IDLE, Vector2(1.2, 0), 1.0],
 ]
 const RETURN := [
 	[CAUGHT, Act.DASH, Vector2(CATCHES, 0), 1.0, true],
 	[SENDS, Act.CATCH, Vector2(CATCHES, 0), 1.0],
 	[LEAVES, Act.IDLE, Vector2(CATCHES, 0), 1.0],
 ]
-# Where the one who dashes waits, how far to each side there's room, where a caught shot stops them, and when that
-# shot is on its way.
-const MIDDLE := -0.25
-const LEFT := -1.7
-const RIGHT := 0.9
-const CATCHES := -0.8
-const MEETS := 1.4
-const LEAVES := 2.2
-# How far a dash that somebody tries goes to each side, up, and down.
-const ASIDE := 1.15
-const ABOVE := 3.2
+const HOMEWARD := [[3.35, Act.RUN, Vector2.ZERO, 1.0], [3.8, Act.IDLE, Vector2.ZERO, 1.0]]
+# Where the one who dashes waits for the shot, where a caught one stops them, and when all that happens.
+const LEFT := -1.6
+const CATCHES := -0.6
+const MEETS := 1.8
+const CAUGHT := 1.92
+const SENDS := 2.28
+const LEAVES := 3.0
+# How far a dash goes, and how high up one has to begin that goes down.
+const FAR := 3.2
 const BELOW := 2.3
-# How high the prize hangs, how big it is, and when the next one drops in.
+# How high the prize hangs, how big it is, when they have it and when the next one drops in.
 const PRIZE := 5.75
 const BULK := 0.9
-const NEXT := 2.3
-# How high the middle of a body is, and how far the hand of the one who dashes is from there.
+const TAKEN := 0.155
+const NEXT := 3.2
+# How high the middle of a body and a gun are, how far a hand is from the middle, and a gun's end.
 const WAIST := 1.81
+const HIGH := 1.9
 const ARM := 2.18
-# How long the moves without steps take once: running to and fro, aiming all round and a Bro-Fu.
-const RUNS := 1.6
-const LOOKS := 2.4
-const GREETS := 2.5
-# When it shoots, when it throws away the empty gun, when it winds up and when it punches.
-const SHOTS := [0.06, 0.4]
-const THROWS := 0.8
-const WINDS_UP := 1.02
-const PUNCHES := 1.3
-# How big the marker that counts those shots is, and how high its middle hangs, in pixels.
-const TAG := 1.5
-const HANG := 336.0
-# The pillar to climb: how far from the middle its face is, and where a fighter holds on to it.
-const FACE := 1.35
+const MUZZLE := 1.1
+# When they shoot, when they throw away the empty gun, wind up, punch and hit.
+const SHOTS := [0.06, 0.45]
+const THROWS := 1.15
+const WINDS_UP := 1.3
+const PUNCHES := 1.62
+const HITS := 1.72
+# How big the tag that counts those shots is, and how high its middle hangs over each fighter's head, in pixels.
+const TAG := 2.0
+const HANGS := [286.0, 243.0, 250.0, 266.0]
+# The pillar to climb: how far away its face is, and where a fighter holds on to it.
+const FACE := 2.15
 const HOLD := FACE - 0.75
 const PILLAR := Vector2(0.85, 4.6)
-# The plank to drop through: its left end and how high its top is.
+# The plank to drop through: its size, how high its top is, and where they stand on it.
 const PLANK := Vector2(2.2, 0.5)
-const LEDGE := -0.3
 const SHELF := 2.1
-# The rock to shoot at.
-const TARGET := 2.5
+const SHELVED := 0.9
+# Whoever gets stomped on, when that one comes in and when the boots get there.
+const UNDER := -2.2
+const COMES := 0.62
+const STRUCK := 1.68
+# The rock to shoot at, whoever comes in behind it, and the one who shoots back.
+const TARGET := 4.3
 const ROCK := Vector2(0.9, 2.7)
-# How big the holes of a shot and a fist are in a match, which is what they sound like here.
+const BESIDE := 3.85
+const SNIPER := 8.0
+# How big the hole of a shot is in a match, which is what it sounds like here.
 const SHOT_HOLE := 28
-const FIST_HOLE := 22
-# How big a bolt is, how far it reaches ahead and how fast it flies.
+# How big a bolt is, how far it reaches ahead, and how fast it flies, comes and goes back.
 const BOLT := 0.7
 const TIP := 1.2
 const FAST := 14.0
-# The one that comes to be caught: how far from the middle it appears, how fast it is, and when somebody
-# dashes through it.
-const EDGE := 3.3
-const SLOW := 6.0
-const CAUGHT := 1.5
-# Or they send it back, as a ball: when that goes and how fast it flies.
-const SENDS := 1.86
-const BACK := 6.0
-# Where the runner's middle is, how far to each side of it they get, and how fast they may move to get where
-# they should be.
-const ASTERN := -0.35
-const STRIDE := 0.9
-const PACE := 4.5
-# How long before a dash they push that way, how long the wind trails behind it, and how far apart the two of a
-# Bro-Fu stand.
+const SLOW := 10.0
+const BACK := 14.0
+# How long before a dash they push that way, and how long the wind trails behind it.
 const POINTS := 0.2
 const TRAILS := 0.15
-const APART := 1.6
+# How far from the middle each of a Bro-Fu stands, in units, how long they take to get there, when the one in between
+# drops in, and how long all of it takes. And how long aiming from one side to the other and back does.
+const APART := 8.0
+const RUNS_UP := 0.5
+const DROPS_IN := 0.9
+const LANDED := 1.25
+const FIRES := RUNS_UP + 1.5
+const GLAD := RUNS_UP + 2.1
+const GREETS := RUNS_UP + 3.0
+const LOOKS := 3.0
+# Out and back in: where they stand and where the other one does, in units, when they are out, when and where the hand
+# comes up, where the leap ends, and when they pounce, bite, run home and are done.
+const HERE := 4.0
+const THERE := -6.5
+const KNOCKED := 0.8
+const HAND := 1.8
+const GRAVE := 2.5
+const LANDS := 2.85
+const POUNCES := 3.35
+const BITES := 3.5
+const TURNS := 4.6
+const OVER := 5.2
 
 # The interface sets these before every tick: canyon, cast and bolts once, then what the readers are
 # trying and the house rules.
@@ -196,16 +211,25 @@ var cast: Cast
 var bolts: Bolts
 var drill: Drill
 var options: Rules
-# Who shows each move, how far along it was, where the fighter is and where it was when the act began.
-var _ids: Array[int] = []
-var _beats: Array[float] = []
-var _spots: Array[Vector2] = []
-var _from: Array[Vector2] = []
+# Who shows the move, how tall they are and how much bigger than in the tables, where the scene is, and which turn of
+# the page and which move that was for.
+var _id := -1
+var _tall := ONCE
+var _k := 1.0
+var _base := 0.0
+var _turn := -1
+var _last := -1
+# Where the fighter is, where it was when the move began, and how far along it was, in units and seconds.
+var _spot := Vector2.ZERO
+var _from := Vector2.ZERO
+var _was := INF
+var _still := false
+# What the fighter wears, whether it is out of its grave, and whether the rock is in pieces.
+var _worn := 0
+var _dead := false
+var _broken := false
 # Where the last shot left the gun.
 var _muzzle := Vector3.ZERO
-# Making a fighter takes a moment, so there's one a tick at most.
-var _made := false
-var _still := false
 # How thick the line between the two fists is, or 0 without one, and how thick it was a tick ago.
 var _thick := 0.0
 var _thin := 0.0
@@ -218,48 +242,86 @@ var _gift := Gift.new()
 
 
 func _init() -> void:
-	for list: Array in [_ids, _beats, _spots, _from]:
-		list.resize(Move.size())
-	_ids.fill(-1)
-	_gift.bulk = BULK
+	_gift.bulk = BULK * TALL[Move.DASH] / ONCE
 	add_child(_gift)
 
 
 func chores() -> Array[Callable]:
 	var list: Array[Callable] = [
-		_stand_up.bind(_pillar, PILLAR, 431), _stand_up.bind(_rock, ROCK, 433), _build_plank, _build_lines, _gift.build,
+		_stand_up.bind(_pillar, PILLAR * TALL[Move.JUMP] / ONCE, 431), _stand_up.bind(_rock, ROCK * TALL[Move.SHOOT] / ONCE, 433),
+		_build_plank, _build_lines, _gift.build,
 	]
 	return list
 
 
 # Once a tick, before the cast's own.
 func tick(dt: float, still: bool) -> void:
-	_made = false
 	_still = still
 	_thin = _thick
 	_thick = 0.0
+	_worn = 0
+	_dead = false
 	_wind.visible = false
 	_gift.visible = false
-	drill.extra.fill(false)
-	var middles := drill.columns()
-	for move: int in middles.size():
-		_act(move, _home(middles[move]), dt)
-	_count(middles[Move.SHOOT] + _spots[Move.SHOOT].x * Stage.UNIT, dt)
-	_pillar.up = options.climb
-	_plank.up = true
-	_rock.up = true
-	_pillar.stands = _home(middles[Move.JUMP]) + Vector3(FACE + PILLAR.x * 0.5, 0, -0.4)
-	_plank.stands = _home(middles[Move.DROP]) + Vector3(LEDGE + PLANK.x * 0.5, SHELF - PLANK.y, 0.8)
-	_rock.stands = _home(middles[Move.SHOOT]) + Vector3(TARGET + ROCK.x * 0.5, 0, -0.4)
+	drill.extra = 0
+	var move := drill.at
+	_tall = TALL[move]
+	_k = _tall / ONCE
+	if _id >= 0 and drill.who != _id:
+		# Whoever presses something sees their own fighter do it at once.
+		cast.hire(_id).model.wear(0)
+		cast.swap(_id, drill.who)
+	_id = drill.who
+	var rushed := false
+	if drill.turn != _turn:
+		rushed = drill.played >= 0.0
+		if still or not rushed:
+			_base = 0.0
+		elif move != _last:
+			_base = clampf(_spot.x, LEFTMOST, RIGHTMOST)
+		if rushed and move != Move.MOVE and absf(_spot.x) > SEEN:
+			# Out there nobody would see what they do.
+			_spot.x = _base
+		_turn = drill.turn
+		_last = move
+		if still:
+			_spot = Vector2.ZERO
+		_from = _spot
+		_was = INF
+		_broken = false
+	for one: int in 4:
+		if cast.hired(one):
+			_tidy(cast.hire(one).model)
+	# It waits until they are there. After that it goes on even while they are out of the picture.
+	var on := cast.there(_id) or drill.played > 0.0
+	if on and not still:
+		drill.play(dt)
+	if drill.played < 0.0 and not still:
+		_wait(dt)
+	else:
+		_act(move, dt if on and drill.goes() else 0.0)
+	var model := cast.hire(_id).model
+	model.wear(_worn)
+	model.undead = _dead
+	_count(dt)
+	_set_up(move, rushed)
 	_settle(dt, still)
 
 
-# Another page has the canyon. The doubles go for good as soon as they are out of the picture.
+# Another page has the canyon, and finds everybody as they always are.
 func rest(dt: float, still: bool) -> void:
-	for id: int in range(FIRST, MATES + 4):
-		if cast.hired(id) and not cast.hire(id).model.visible:
-			cast.dismiss(id)
-	_ids.fill(-1)
+	if _id >= 0:
+		for one: int in 4:
+			if cast.hired(one):
+				var model := cast.hire(one).model
+				_tidy(model)
+				model.wear(0)
+				model.undead = false
+				model.figure.armed = 1.0
+	_id = -1
+	_turn = -1
+	_last = -1
+	_spot = Vector2.ZERO
 	_thick = 0.0
 	_wind.visible = false
 	_gift.visible = false
@@ -271,8 +333,25 @@ func rest(dt: float, still: bool) -> void:
 # After the cast's tick: the line between the two fists.
 func follow() -> void:
 	if _beam:
-		var who := drill.who[Move.BRO] if _thick > 0.0 else 0
-		Demo.join(_beam, cast, MATES + (who + 2) % 4, FIRST + Move.BRO * 4 + who, _thick)
+		Demo.join(_beam, cast, (maxi(_id, 0) + 2) % 4 if _thick > 0.0 else 0, maxi(_id, 0), _thick * _k)
+
+
+# What this move takes comes out of the ledge, right away if somebody has just pressed the button.
+func _set_up(move: int, rushed: bool) -> void:
+	_pillar.up = move == Move.JUMP and options.climb
+	_plank.up = move == Move.DROP
+	_rock.up = move == Move.SHOOT and not _broken
+	match move:
+		Move.JUMP:
+			_pillar.stands = _at(_put(FACE + PILLAR.x * 0.5), -0.4)
+		Move.DROP:
+			_plank.stands = _at(_put(SHELVED, SHELF - PLANK.y), 0.8)
+		Move.SHOOT:
+			_rock.stands = _at(_put(TARGET + ROCK.x * 0.5), -0.4)
+	if rushed:
+		for part: Lineup.Riser in [_pillar, _plank, _rock]:
+			if part.up:
+				part.share = maxf(part.share, 0.01)
 
 
 func _settle(dt: float, still: bool) -> void:
@@ -280,218 +359,286 @@ func _settle(dt: float, still: bool) -> void:
 		part.tick(dt, still)
 
 
-static func _home(pixel: float) -> Vector3:
-	return Vector3((pixel - Canyon.ORIGIN.x) / Stage.UNIT, 0, DEPTH)
-
-
-# Whether this fighter can come.
-func _comes(id: int) -> bool:
-	if cast.hired(id):
-		return true
-	if _made:
-		return false
-	_made = true
-	cast.hire(id)
-	return true
-
-
-func _act(move: int, home: Vector3, dt: float) -> void:
-	var id := FIRST + move * 4 + drill.who[move]
-	var mate := MATES + (drill.who[move] + 2) % 4
-	if not _comes(id) or (move == Move.BRO and not _comes(mate)):
-		return
-	var fresh := id != _ids[move]
-	if fresh and _ids[move] >= 0 and not _still:
-		# Whoever has pressed a button sees their own fighter do it at once.
-		cast.swap(_ids[move], id)
-		if move == Move.BRO:
-			cast.swap(MATES + (_ids[move] - FIRST + 2) % 4, mate)
-		fresh = false
-	_ids[move] = id
-	if _still:
-		drill.since[move] = Drill.POSES[move]
-	elif not fresh and cast.there(id):
-		drill.play(move, dt)
-	var goes := drill.goes(move) and cast.there(id)
-	if not goes:
-		dt = 0.0
-	var model := cast.hire(id).model
+# Nobody keeps anything from the move before.
+static func _tidy(model: FighterModel) -> void:
 	Demo.settle(model)
-	# A gun would only be in the way where nobody shoots.
-	model.figure.armed = 1.0 if move == Move.AIM or move == Move.SHOOT else 0.0
+	model.rear = 0.0
+	model.figure.armed = 0.0
+
+
+static func _at(spot: Vector2, near := 0.0) -> Vector3:
+	return Vector3(spot.x, spot.y, DEPTH + near)
+
+
+# A place of the tables, in units.
+func _put(x: float, y := 0.0) -> Vector2:
+	return Vector2(_base + x * _k, y * _k)
+
+
+# Gets to where the move begins, while whatever it takes comes out of the ledge.
+func _wait(dt: float) -> void:
+	_go_to(APART if drill.at == Move.BRO else HERE if drill.at == Move.BACK else 0.0, dt)
+	_from = _spot
+	if drill.at == Move.DASH and options.dash_ways and options.pinata:
+		var at := _at(_put(0, PRIZE), 0.6)
+		_gift.offer(at, at, 1.0, drill.played + Drill.LEADS)
+
+
+# Runs there, or falls to the ground first.
+func _go_to(x: float, dt: float) -> Cast.Actor:
+	var act := Act.FALL if _spot.y > 0.01 else Act.RUN if absf(_spot.x - x) > 0.01 else Act.IDLE
+	var side := signf(x - _spot.x) if act == Act.RUN else -1.0 if x > 0.0 else 1.0
+	_spot = Vector2(move_toward(_spot.x, x, HURRY * dt), move_toward(_spot.y, 0.0, HURRY * dt))
+	var actor := cast.ask(_id, PLACE, _at(_spot), _tall, act, side)
+	if act == Act.RUN:
+		_jog(actor, HURRY)
+	return actor
+
+
+# Runs this fast, in units a second. Its act already tells its loose clothes, so the way there mustn't tell them again.
+func _jog(actor: Cast.Actor, pace: float) -> void:
+	actor.tempo = pace / (Cast.PACES[Act.RUN].x * _tall / Cast.PIXELS)
+	if actor.share >= 1.0:
+		actor.model.position = actor.to
+
+
+func _act(move: int, dt: float) -> void:
+	cast.hire(_id).model.figure.armed = 1.0 if move == Move.AIM or move == Move.SHOOT else 0.0
 	match move:
 		Move.MOVE:
-			_run(id, home, dt)
+			_run(dt)
 		Move.JUMP:
-			var beat := _walk(move, JUMP + CLIMB if options.climb else JUMP, home, fresh, dt)
-			drill.extra[move] = beat >= JUMP[-1][0] and beat < CLIMB[3][0]
-			if cast.hire(id).act == Act.CLING:
-				model.figure.climb = cast.hire(id).into
+			var beat := _walk(JUMP + CLIMB if options.climb else JUMP, dt)
+			drill.extra = int(options.climb and beat >= JUMP[-1][0] and beat < CLIMB[3][0])
+			var actor := cast.hire(_id)
+			if actor.act == Act.CLING:
+				actor.model.figure.climb = actor.into
 		Move.DROP:
-			var beat := _walk(move, DROP + (STOMP if options.boots else BACK_UP), home, fresh, dt)
-			drill.extra[move] = options.boots and beat >= DROP[-1][0] and beat < STOMP[3][0]
-			if options.boots and Demo.passes(STOMP[2][0], beat, dt):
-				canyon.crumble(home + Vector3(-1, 0, 1), 0.8, 7, true)
+			var beat := _walk(DROP + (STOMP if options.boots else WAITS), dt)
+			if options.boots:
+				_stomp(beat, dt)
 		Move.AIM:
-			_beat(move, LOOKS)
-			var looks := drill.looks()
-			# This stance is the narrowest one they can aim in.
-			var actor := cast.ask(id, PLACE + move, home, TALL, Act.LAND, -1.0 if looks.x < 0.0 else 1.0)
-			actor.aim = looks
-			actor.stopped = not drill.aims()
-			if goes:
+			_beat(LOOKS)
+			if _go_to(0.0, dt).act == Act.IDLE:
+				# This stance is the narrowest one they can aim in.
+				var looks := drill.looks()
+				cast.ask(_id, PLACE, _at(_spot), _tall, Act.LAND, -1.0 if looks.x < 0.0 else 1.0).aim = looks
+			var model := cast.hire(_id).model
+			drill.muzzle = canyon.on_screen(model.transform * model.muzzle())
+			if dt > 0.0:
 				drill.press(move)
 		Move.SHOOT:
-			var beat := _walk(move, SHOOT + PUNCH if options.fists else SHOOT, home, fresh, dt)
-			_fire(model, home, beat, dt)
+			var beat := _walk(SHOOT + (PUNCH if options.fists else RELOADS), dt)
+			_fire(beat, dt)
 			if options.fists:
-				_punch(model, home, beat, dt)
+				_punch(beat, dt)
 		Move.DASH:
-			var rest := Vector2(MIDDLE if options.dash_ways else LEFT, 0)
 			var steps: Array = _open_with(drill.dashes) if drill.dashes else RISE if options.dash_ways else LEVEL
-			steps = steps + (RETURN if options.rally else THROUGH) + [[2.6, Act.RUN, rest, 1.0], [2.9, Act.IDLE, rest, 1.0]]
-			var beat := _walk(move, steps, home, fresh, dt)
-			drill.extra[move] = beat >= MEETS and beat < LEAVES
-			_catch(home, beat, dt)
-			_blow(home, beat, steps)
+			steps = steps + (RETURN if options.rally else THROUGH) + HOMEWARD
+			var beat := _walk(steps, dt)
+			drill.extra = int(beat >= MEETS and beat < LEAVES)
+			_catch(beat, dt)
+			_blow(beat, steps)
 			if options.dash_ways and options.pinata:
-				_offer(model, home, beat, dt)
+				_offer(beat, dt)
 		Move.BRO:
-			Demo.settle(cast.hire(mate).model)
-			_thick = Demo.both_arms(cast, [id, mate], PLACE + move, home, APART, SMALL, _beat(move, GREETS))
-			if _thick > _thin:
-				_say(move, &"beam" if _thick > 1.0 else &"answer" if _thin else &"offer", home + Vector3(0, WAIST, 0))
-			for one: int in [id, mate]:
-				# They're too close to stretch an arm out to each other, so both fists stay up.
-				var actor := cast.hire(one)
-				actor.act = Act.IDLE
-				actor.aim = Vector2(0.15 * actor.side, -1)
-				actor.stopped = not goes
-			drill.extra[move] = goes and _thick > 1.0
-			if goes and _thick > 0.0:
-				drill.press(move)
+			_greet(dt)
+		Move.BACK:
+			if drill.again == Drill.Again.CLIMB:
+				_climb_out(dt)
+			else:
+				_hop_home(dt)
 
 
-# Only what somebody tries makes a sound, and only once. The fighters who show their moves by themselves are quiet.
-func _say(move: int, kind: StringName, at: Vector3, value := 0) -> void:
-	if not _still and drill.tried[move] < drill.lasts[move]:
-		acted.emit(kind, drill.who[move], Canyon.ORIGIN + Vector2(at.x, -at.y) * Stage.UNIT, value)
+# Only what somebody asks for makes a sound. While the page goes through the moves by itself it's quiet.
+func _say(kind: StringName, at: Vector3, value := 0) -> void:
+	if not _still and drill.asked:
+		acted.emit(kind, _id, canyon.on_screen(at), value)
 
 
-# How far into a move its fighter is, if that takes this long.
-func _beat(move: int, lasts: float) -> float:
-	if _still:
-		return Drill.POSES[move]
-	drill.lasts[move] = lasts
-	return drill.beat(move)
+# How far into the move the fighter is, if it takes this long.
+func _beat(lasts: float) -> float:
+	var beat: float = Drill.POSES[drill.at]
+	if not _still:
+		drill.lasts = lasts
+		beat = drill.beat()
+		if beat < _was:
+			# From the top, wherever the fighter is.
+			_from = _spot
+	_was = beat
+	return beat
 
 
-# To and fro, first the way somebody pushed it.
-func _run(id: int, home: Vector3, dt: float) -> void:
-	var share := _beat(Move.MOVE, RUNS) / RUNS
-	var side := drill.way if share < 0.25 or share >= 0.75 else -drill.way
-	var goal := STRIDE * drill.way * (pingpong(share * 4.0 + 1.0, 2.0) - 1.0)
-	_spots[Move.MOVE].x = move_toward(_spots[Move.MOVE].x, goal, PACE * dt)
-	cast.ask(id, PLACE + Move.MOVE, home + Vector3(ASTERN + _spots[Move.MOVE].x, 0, 0), TALL, Act.RUN, side).stopped = dt == 0.0
-	if dt > 0.0:
+# Out on one side and in on the other, first the way somebody pushed, and then all the way back.
+func _run(dt: float) -> void:
+	var way := drill.way
+	var first := (EXIT * 2.0 - _from.x * way) / SPRINT
+	var second := first + STOPS + EXIT * 2.0 / SPRINT
+	var beat := _beat(second + STOPS)
+	var back := beat >= first + STOPS
+	var runs := beat < first or (back and beat < second)
+	var side := -way if back else way
+	var far := SPRINT * minf(beat - first - STOPS, second - first - STOPS) if back else _from.x * way + SPRINT * minf(beat, first)
+	_spot = Vector2(side * wrapf(far, -EXIT, EXIT), move_toward(_spot.y, 0.0, HURRY * dt))
+	var act := Act.FALL if _spot.y > 0.01 else Act.RUN if runs else Act.IDLE
+	var actor := cast.ask(_id, PLACE, _at(_spot), _tall, act, side)
+	if act == Act.RUN:
+		_jog(actor, SPRINT)
+	if runs and dt > 0.0:
 		drill.press(Move.MOVE, Vector2(side, 0))
 
 
-# A dash that somebody tries, whichever way it goes, and back to where the shot comes. Up, it ends under the prize.
-# To go down, they have to be up first.
-static func _open_with(way: Vector2) -> Array:
-	var up := maxf(-way.y, 0.0)
-	var from := Vector2(MIDDLE - ASIDE * way.x * (1.0 + up), BELOW * maxf(way.y, 0.0))
-	var to := Vector2(from.x + ASIDE * way.x * 2.0, ABOVE * up)
-	var starts := 0.14 if from.y else 0.04
+# A dash that somebody tries, from wherever they are, and back to where the shot comes. To go down, they have to be up
+# first.
+func _open_with(way: Vector2) -> Array:
+	var from := Vector2((_from.x - _base) / _k, maxf(_from.y / _k, BELOW * maxf(way.y, 0.0)))
+	var to := Vector2(from.x + way.x * FAR, clampf(from.y - way.y * FAR, 0.0, FAR))
+	var rises := from.y > _from.y / _k + 0.1
+	var starts := 0.14 if rises else 0.04
 	return [
-		[starts, Act.LEAP if from.y else Act.IDLE, from, 0.5],
+		[starts, Act.LEAP if rises else Act.IDLE, from, 0.5],
 		[starts + 0.2, Act.DASH, to, 1.0, true],
-		[0.5, Act.FALL if to.y else Act.LAND, Vector2(to.x, 0), 2.0],
-		[0.62, Act.LAND, Vector2(to.x, 0), 1.0],
-		[0.85, Act.IDLE, Vector2(to.x, 0), 1.0],
-		[1.15, Act.RUN, Vector2(LEFT, 0), 1.0],
+		[0.6, Act.FALL if to.y else Act.LAND, Vector2(to.x, 0), 2.0],
+		[0.72, Act.LAND, Vector2(to.x, 0), 1.0],
+		[0.9, Act.IDLE, Vector2(to.x, 0), 1.0],
+		[1.3, Act.RUN, Vector2(LEFT, 0), 1.0],
 		[MEETS, Act.IDLE, Vector2(LEFT, 0), 1.0],
 	]
 
 
-# Takes a fighter through its steps, and returns how far along it is.
-func _walk(move: int, steps: Array, home: Vector3, fresh: bool, dt: float) -> float:
-	var beat := _beat(move, steps[-1][0])
-	if fresh:
-		_from[move] = steps[-1][2]
-	elif beat < _beats[move]:
-		# From the top, wherever the fighter is.
-		_from[move] = _spots[move]
-	var was := _beats[move]
-	_beats[move] = beat
+# Takes the fighter through its steps, and returns how far along it is.
+func _walk(steps: Array, dt: float) -> float:
+	var was := _was
+	var beat := _beat(steps[-1][0])
 	var i := 0
 	while i < steps.size() - 1 and beat >= steps[i][0]:
 		i += 1
 	var began: float = steps[i - 1][0] if i else 0.0
-	var from: Vector2 = steps[i - 1][2] if i else _from[move]
-	var to: Vector2 = steps[i][2]
+	var from: Vector2 = _put(steps[i - 1][2].x, steps[i - 1][2].y) if i else _from
+	var to: Vector2 = _put(steps[i][2].x, steps[i][2].y)
 	var share: float = (beat - began) / (steps[i][0] - began)
-	var spot := Vector2(lerpf(from.x, to.x, share), lerpf(from.y, to.y, ease(share, steps[i][3])))
-	var high := _spots[move].y
-	_spots[move] = spot
+	var high := _spot.y
+	_spot = Vector2(lerpf(from.x, to.x, share), lerpf(from.y, to.y, ease(share, steps[i][3])))
 	var act: Act = steps[i][1]
-	var way := _way(steps, i, from)
+	var way := _way(act, from, to)
 	if steps[i].size() > 4 and beat - dt < began:
-		drill.press(move, way)
-	elif i + 1 < steps.size() and steps[i + 1].size() > 4 and _way(steps, i + 1, to) and beat > steps[i][0] - POINTS:
-		drill.point(move, _way(steps, i + 1, to))
-	var actor := cast.ask(_ids[move], PLACE + move, home + Vector3(spot.x, spot.y, 0), TALL, act, -1.0 if to.x < from.x - 0.01 else 1.0)
+		drill.press(drill.at, way)
+	elif i + 1 < steps.size() and steps[i + 1].size() > 4 and beat > steps[i][0] - POINTS:
+		var ahead := _way(steps[i + 1][1], to, _put(steps[i + 1][2].x, steps[i + 1][2].y))
+		if ahead:
+			drill.point(drill.at, ahead)
+	var actor := cast.ask(_id, PLACE, _at(_spot), _tall, act, -1.0 if to.x < from.x - 0.01 else 1.0)
 	if act == Act.DASH:
 		actor.aim = way if way else Vector2.RIGHT
 	elif act == Act.LAND:
 		actor.model.figure.thud = 0.5
+	elif act == Act.RUN:
+		_jog(actor, HURRY)
 	# Whoever was on the ground already only comes to a stop.
 	if dt and (beat < was or was < began) and HEARD.has(act) and (act != Act.LAND or high > 0.0):
 		var before: Act = steps[i - 1][1] if i else Act.IDLE
 		var kind: StringName = &"kick" if before == Act.CLING else &"thud" if before == Act.BOOTS else HEARD[act]
-		_say(move, kind, home + Vector3(spot.x, spot.y + WAIST, 0), roundi(way.y))
+		_say(kind, _at(_spot + Vector2(0, WAIST * _k)), roundi(way.y))
 	if act != Act.IDLE and act != Act.RUN:
 		while i and steps[i - 1][1] == act:
 			i -= 1
 		actor.into = beat - (steps[i - 1][0] if i else 0.0)
-	actor.stopped = dt == 0.0
 	return beat
 
 
-# Which way a step that starts here dashes on the screen, where down is down. Zero if it's no dash.
-static func _way(steps: Array, i: int, from: Vector2) -> Vector2:
-	if steps[i][1] != Act.DASH:
-		return Vector2.ZERO
-	return ((steps[i][2] - from) * Vector2(1, -1)).normalized()
+# Which way a dash goes on the screen, where down is down. Zero if it's no dash.
+static func _way(act: Act, from: Vector2, to: Vector2) -> Vector2:
+	return ((to - from) * Vector2(1, -1)).normalized() if act == Act.DASH else Vector2.ZERO
 
 
-# Two shots into the rock.
-func _fire(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
-	var face := home + Vector3(TARGET, 1.9, 0.6)
+# Somebody else on the stage, exactly there. Null until the cast has them.
+func _other(step: int, spot: Vector2, act: Act, side: float) -> Cast.Actor:
+	var id := (_id + step) % 4
+	if not cast.hired(id):
+		return null
+	var actor := cast.ask(id, PLACE, _at(spot), _tall, act, side)
+	actor.share = 1.0
+	actor.landed = INF
+	return actor
+
+
+# Runs in from one side, stops there and faces the middle.
+func _enter(step: int, x: float, side: float, since: float) -> Cast.Actor:
+	if since < 0.0:
+		return null
+	var left := maxf(0.0, EXIT - x * side - HURRY * since)
+	var actor := _other(step, Vector2(x + side * left, 0), Act.RUN if left else Act.IDLE, -side)
+	if actor and left:
+		_jog(actor, HURRY)
+	return actor
+
+
+# Knocked out of the picture, to one side or, with enough lift, over the top.
+func _fly(step: int, from: Vector2, side: float, gone: float, lift := 12.0) -> void:
+	var spot := from + Vector2(side * 24.0 * gone, maxf(lift * gone - 20.0 * gone * gone, -from.y))
+	if absf(spot.x) < EXIT and spot.y < CEILING:
+		_other(step, spot, Act.KO, -1.0 if side > 0.0 else 1.0)
+	elif cast.hired((_id + step) % 4):
+		cast.hire((_id + step) % 4).model.visible = false
+
+
+# Lands with both boots on somebody's head.
+func _stomp(beat: float, dt: float) -> void:
+	drill.extra = int(beat >= DROP[-1][0] and beat < STOMP[3][0])
+	var under := _put(UNDER)
+	if beat < STRUCK:
+		_enter(1, under.x, -1.0, beat - COMES)
+	else:
+		_fly(1, under, -1.0, beat - STRUCK)
+	if Demo.passes(STOMP[2][0], beat, dt):
+		canyon.crumble(_at(under, 1.0), 0.8 * _k, 7, true)
+
+
+# Two shots into the rock, and that's the end of it.
+func _fire(beat: float, dt: float) -> void:
+	var model := cast.hire(_id).model
+	var face := _at(_put(TARGET, HIGH), 0.6)
+	var fast := FAST * _k
 	for i: int in SHOTS.size():
 		if Demo.passes(SHOTS[i], beat, dt):
 			model.fire()
 			_muzzle = model.transform * model.muzzle()
-			_say(Move.SHOOT, &"cast", _muzzle, SHOTS.size() - 1 - i)
+			_say(&"cast", _muzzle, SHOTS.size() - 1 - i)
 		elif _still:
 			_muzzle = model.transform * model.muzzle()
-		var gone: float = (beat - SHOTS[i]) * FAST
-		var way := face.x - _muzzle.x - TIP
+		var gone: float = (beat - SHOTS[i]) * fast
+		var way := face.x - _muzzle.x - TIP * _k
 		if gone >= 0.0 and gone < way:
-			bolts.hold(i, _muzzle + Vector3(gone, 0, 0), 1.0, BOLT)
-		elif gone >= way and gone - dt * FAST < way:
-			canyon.crumble(face, 0.1, 3, true)
-			_say(Move.SHOOT, &"dig", face, SHOT_HOLE)
+			bolts.hold(i, _muzzle + Vector3(gone, 0, 0), 1.0, BOLT * _k)
+		elif gone >= way and gone - dt * fast < way:
+			_say(&"dig", face, SHOT_HOLE)
+			if i:
+				_burst()
+			else:
+				canyon.crumble(face, 0.1 * _k, 5, true)
+	if _broken and drill.more() and beat > drill.lasts - 0.7:
+		_broken = false
 
 
-# What the marker over a fighter says in a match: how many shots are left, and then that there's a fist.
-func _count(x: float, dt: float) -> void:
-	var id := _ids[Move.SHOOT]
-	var beat := _beats[Move.SHOOT]
+# The rock goes to pieces.
+func _burst() -> void:
+	_broken = true
+	_rock.share = 0.0
+	var dice := canyon.random
+	for i: int in 18:
+		var at := _at(_put(TARGET + ROCK.x * dice.randf(), ROCK.y * dice.randf_range(0.1, 1.0)), 0.3)
+		canyon.toss(at, Vector3(dice.randf_range(-2.0, 9.0), dice.randf_range(2.0, 9.0), dice.randf_range(0.0, 3.0)), 0.9, 0.3)
+
+
+# What the tag over their head says in a match: how many shots are left, and then that there's a fist.
+func _count(dt: float) -> void:
+	var on := drill.at == Move.SHOOT and cast.there(_id)
+	drill.tagged = move_toward(drill.tagged, float(on), dt / 0.2)
+	if drill.at != Move.SHOOT:
+		return
 	var tag := drill.tag
-	drill.tagged = move_toward(drill.tagged, float(id >= 0 and cast.there(id)), dt / 0.2)
-	tag.id = drill.who[Move.SHOOT]
+	var beat := _was if _was < INF else 0.0
+	tag.id = _id
 	tag.capacity = SHOTS.size()
 	tag.take(int(beat < SHOTS[0]) + int(beat < SHOTS[1]))
 	var bare := options.fists and not tag.ammo
@@ -503,12 +650,14 @@ func _count(x: float, dt: float) -> void:
 	tag.tick(dt, _still)
 	tag.zoom = TAG
 	tag.measure(dt)
-	tag.at = Vector2(x, HANG)
+	tag.at = Vector2(canyon.on_screen(_at(_spot)).x, HANGS[_id])
 
 
-# Without any shots left, a fist does it too.
-func _punch(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
-	drill.extra[Move.SHOOT] = beat >= THROWS and beat < PUNCH[3][0]
+# Without any shots left they throw the gun away, and a fist does it too.
+func _punch(beat: float, dt: float) -> void:
+	var model := cast.hire(_id).model
+	var chest := _at(_spot + Vector2(0, WAIST * _k))
+	drill.extra = int(beat >= THROWS and beat < PUNCH[3][0])
 	if beat >= THROWS and beat < PUNCH[4][0]:
 		model.figure.armed = 0.0
 	if beat >= WINDS_UP and beat < PUNCHES:
@@ -516,39 +665,45 @@ func _punch(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 		drill.press(Move.SHOOT)
 	if Demo.passes(THROWS, beat, dt):
 		model.throw()
-		_say(Move.SHOOT, &"throw", home + Vector3(0, WAIST, 0))
+		_say(&"throw", chest)
 	if Demo.passes(WINDS_UP, beat, dt):
-		_say(Move.SHOOT, &"windup", home + Vector3(0, WAIST, 0))
-	if Demo.passes(PUNCHES + 0.1, beat, dt):
-		var face := home + Vector3(TARGET, 1.9, 0.6)
-		canyon.crumble(face, 0.3, 8, true)
-		_say(Move.SHOOT, &"dig", face, FIST_HOLE)
+		_say(&"windup", chest)
+	var beside := _put(BESIDE)
+	if beat < HITS:
+		_enter(1, beside.x, 1.0, beat - 0.75)
+	else:
+		_fly(1, beside, 1.0, beat - HITS)
 
 
-# The shot that comes for the one who dashes, until it's caught or sent back.
-func _catch(home: Vector3, beat: float, dt: float) -> void:
-	var at := home + Vector3(0.25, (Canyon.ORIGIN.y - Drill.CHEST) / Stage.UNIT, 0.4)
+# Somebody shoots at them from the right. They dash right into it, and it's theirs, or it flies back.
+func _catch(beat: float, dt: float) -> void:
+	var at := _at(_put(0.15, HIGH), 0.4)
 	if options.rally:
-		at = Cast.hands(home + Vector3(CATCHES, 0, 0), TALL, Vector2.RIGHT)
-	var x := at.x - home.x
-	if beat < CAUGHT:
-		var comes := (CAUGHT - beat) * SLOW
-		if x + comes < EDGE:
-			bolts.hold(SHOTS.size(), at + Vector3(comes, 0, 0), -1.0, BOLT * _near(x + comes))
-	elif options.rally:
-		var gone := maxf(0.0, beat - SENDS) * BACK
-		if x + gone < EDGE:
-			bolts.send_back(drill.who[Move.DASH], at, 1.0, TALL / Cast.PIXELS * _near(x + gone),
-				(beat - CAUGHT) / (SENDS - CAUGHT), gone)
+		at = Cast.hands(_at(_put(CATCHES)), _tall, Vector2.RIGHT)
+	var sniper := _put(SNIPER)
+	var fires := CAUGHT - (sniper.x - MUZZLE * _k - at.x) / (SLOW * _k)
+	var struck := SENDS + (sniper.x - at.x - 1.0) / (BACK * _k) if options.rally else INF
+	if beat >= struck:
+		_fly(1, sniper, 1.0, beat - struck)
+	elif beat < LEAVES:
+		var rival := _enter(1, sniper.x, 1.0, beat - 0.3)
+		if rival:
+			rival.model.figure.armed = 1.0
+			if Demo.passes(fires, beat, dt):
+				rival.model.fire()
+	if beat >= fires and beat < CAUGHT:
+		bolts.hold(SHOTS.size(), at + Vector3((CAUGHT - beat) * SLOW * _k, 0, 0), -1.0, BOLT * _k)
+	elif options.rally and beat >= CAUGHT and beat < struck:
+		bolts.send_back(_id, at, 1.0, _tall / Cast.PIXELS, (beat - CAUGHT) / (SENDS - CAUGHT), maxf(0.0, beat - SENDS) * BACK * _k)
 	drill.gain = beat - CAUGHT if beat >= CAUGHT and not options.rally else INF
 	if Demo.passes(CAUGHT, beat, dt):
-		_say(Move.DASH, &"rally" if options.rally else &"dodge", at)
+		_say(&"rally" if options.rally else &"dodge", at)
 
 
 # The wind that trails behind a dash, whichever way it goes.
-func _blow(home: Vector3, beat: float, steps: Array) -> void:
+func _blow(beat: float, steps: Array) -> void:
 	for i: int in range(1, steps.size()):
-		var way: Vector2 = steps[i][2] - steps[i - 1][2]
+		var way: Vector2 = (steps[i][2] - steps[i - 1][2]) * _k
 		var far := way.length()
 		if steps[i][1] != Act.DASH or not far:
 			continue
@@ -558,32 +713,130 @@ func _blow(home: Vector3, beat: float, steps: Array) -> void:
 		var tail := far * clampf((beat - began - TRAILS) / takes, 0.0, 1.0)
 		if head - tail > 0.05:
 			# It starts behind the body, not in the middle of it.
-			var back := 1.7 * minf(1.0, head - tail)
+			var back := 1.7 * minf(_k, head - tail)
 			way /= far
-			var from: Vector2 = steps[i - 1][2] + Vector2(0, WAIST) + way * (tail - back)
+			var from := _put(steps[i - 1][2].x, steps[i - 1][2].y + WAIST) + way * (tail - back)
 			_wind.visible = true
-			_wind.position = home + Vector3(from.x, from.y, -0.3)
+			_wind.position = _at(from, -0.3)
 			_wind.rotation.z = way.angle()
-			_wind.scale = Vector3(head - tail + back, 1, 1)
+			_wind.scale = Vector3(head - tail + back, _k, 1)
 
 
 # The prize over the one who dashes. On the way up they take it along, and wear what was in it until the end.
-func _offer(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
-	var taken := 0.315
+func _offer(beat: float, dt: float) -> void:
+	var taken := TAKEN
 	var aim := Vector2.UP
 	if drill.dashes:
 		aim = drill.dashes
-		taken = 0.16 if aim.y < -0.6 else INF
-	var spot := _spots[Move.DASH] + Vector2(0, WAIST) + Vector2(aim.x, -aim.y) * ARM
-	var worn := _gift.offer(home + Vector3(MIDDLE, PRIZE, 0.6), home + Vector3(spot.x, spot.y, 0.6), beat - taken, beat - NEXT)
-	model.wear(Gift.SUIT if worn else 0)
+		if aim.y > -0.6 or absf(_from.x - _base) > 1.5 * _k:
+			taken = INF
+	var hand := _at(_spot + (Vector2(0, WAIST) + Vector2(aim.x, -aim.y) * ARM) * _k, 0.6)
+	if _gift.offer(_at(_put(0, PRIZE), 0.6), hand, beat - taken, beat - NEXT):
+		_worn = Gift.SUIT
 	if Demo.passes(taken, beat, dt):
-		_say(Move.DASH, &"pickup", home + Vector3(spot.x, spot.y, 0), Gift.SUIT)
+		_say(&"pickup", hand, Gift.SUIT)
 
 
-# Shots come out of nowhere at the edge of the column, and that's where they go.
-static func _near(x: float) -> float:
-	return smoothstep(EDGE, EDGE - 0.6, x)
+# Two of a team call each other, and a beam joins their fists. Whoever drops in between them is out.
+func _greet(dt: float) -> void:
+	var mate := (_id + 2) % 4
+	var beat := _beat(GREETS)
+	if beat < RUNS_UP or not cast.hired(mate):
+		var share := minf(1.0, beat / RUNS_UP)
+		var runs := absf(_from.x - APART) > 0.01
+		_spot = Vector2(lerpf(_from.x, APART, share), lerpf(_from.y, 0.0, share))
+		var actor := cast.ask(_id, PLACE, _at(_spot), _tall, Act.RUN if runs else Act.IDLE, signf(APART - _from.x) if runs else -1.0)
+		if runs:
+			_jog(actor, HURRY)
+		_enter(2, -APART, -1.0, beat)
+	else:
+		_spot = Vector2(APART, 0)
+		_thick = Demo.both_arms(cast, [_id, mate], PLACE, _at(Vector2.ZERO), APART, _tall, beat - RUNS_UP)
+		if _thick > _thin:
+			_say(&"beam" if _thick > 1.0 else &"answer" if _thin else &"offer", _at(_spot + Vector2(0, WAIST * _k)))
+		if _thick > 0.0 and dt > 0.0:
+			drill.press(Move.BRO)
+		if beat >= GLAD:
+			for one: int in [_id, mate]:
+				cast.hire(one).act = Act.WIN
+	if beat >= FIRES:
+		_fly(1, Vector2.ZERO, 0.25, beat - FIRES, 38.0)
+	elif beat >= DROPS_IN:
+		var fallen := minf(1.0, (beat - DROPS_IN) / (LANDED - DROPS_IN))
+		_other(1, Vector2(0, 16.0 * (1.0 - fallen * fallen)), Act.FALL if fallen < 1.0 else Act.LAND if beat < LANDED + 0.15 else Act.IDLE, 1.0)
+		if Demo.passes(LANDED, beat, dt):
+			canyon.crumble(_at(Vector2.ZERO, 1.0), 1.4, 6, true)
+
+
+# Out at night. A hand comes out of the ground, they leap out of their grave and bite whoever did it.
+func _climb_out(dt: float) -> void:
+	var beat := _beat(OVER)
+	drill.extra = int(beat >= LANDS)
+	var there := Vector2(THERE, 0)
+	if beat >= BITES:
+		_fly(1, there, -1.0, beat - BITES)
+	else:
+		var rival := _enter(1, THERE, -1.0, beat)
+		if rival:
+			rival.model.figure.armed = 1.0
+			if Demo.passes(KNOCKED - 0.15, beat, dt):
+				rival.model.fire()
+	var shot := (beat - KNOCKED + 0.15) / 0.15
+	if shot >= 0.0 and shot < 1.0:
+		bolts.hold(0, _at(Vector2(lerpf(THERE + 2.0, HERE - 1.0, shot), HIGH * _k), 0.4), 1.0, BOLT * _k)
+	if beat < KNOCKED:
+		_go_to(HERE, dt)
+	elif beat < HAND:
+		_fly(0, Vector2(HERE, 0), 1.0, beat - KNOCKED)
+		if dt and beat > HAND - 0.7 and fmod(beat, 0.1) < dt:
+			canyon.crumble(_at(Vector2(remap(beat, HAND - 0.7, HAND, HERE, GRAVE), 0), 1.0), 0.6, 2, true)
+	elif beat < Drill.LEAPS:
+		# It comes up right there, not from the wings.
+		_spot = Vector2(GRAVE, 0)
+		var hand := _other(0, _spot, Act.IDLE, -1.0)
+		hand.rises = beat - HAND
+		hand.aim = Vector2(-0.7, -0.7)
+	elif beat < LANDS:
+		var gone := (beat - Drill.LEAPS) / (LANDS - Drill.LEAPS)
+		_spot = Vector2(lerpf(GRAVE, 0.0, gone), 1.9 * _k * sin(gone * PI))
+		_other(0, _spot, Act.LEAP if gone < 0.5 else Act.FALL, -1.0)
+	elif beat < POUNCES:
+		_spot = Vector2.ZERO
+		_other(0, _spot, Act.LAND if beat < LANDS + 0.12 else Act.IDLE, -1.0).model.rear = clampf((beat - Drill.REARS) / 0.22, 0.0, 1.0)
+	elif beat < BITES:
+		_spot = Vector2(lerpf(0.0, THERE + 1.3, (beat - POUNCES) / (BITES - POUNCES)), 0)
+		_other(0, _spot, Act.DASH, -1.0).aim = Vector2.LEFT
+	elif beat < TURNS:
+		_other(0, _spot, Act.WIN if beat >= BITES + 0.25 else Act.LAND, -1.0)
+	else:
+		_go_to(HERE, dt)
+	_dead = beat >= Drill.LEAPS and beat < BITES
+	if Demo.passes(Drill.LEAPS, beat, dt):
+		drill.press(Move.JUMP)
+	if Demo.passes(POUNCES, beat, dt):
+		drill.press(Move.SHOOT)
+	if Demo.passes(HAND, beat, dt) or Demo.passes(Drill.LEAPS, beat, dt):
+		canyon.crumble(_at(Vector2(GRAVE, 0), 1.0), 1.6, 8, true)
+
+
+# Out by day. They get back to a teammate, who helps them up.
+func _hop_home(dt: float) -> void:
+	var beat := _beat(OVER)
+	var kneels := beat >= 2.4 and beat < 3.3
+	var mate := _enter(2, THERE, -1.0, beat)
+	if mate and kneels:
+		mate.act = Act.KNEEL
+	elif mate and beat >= 3.3 and beat < TURNS:
+		mate.act = Act.WIN
+	if beat < KNOCKED:
+		_go_to(HERE, dt)
+	elif beat < 3.1:
+		_fly(0, Vector2(HERE, 0), 0.25, beat - KNOCKED, 38.0)
+		_spot = Vector2(THERE + 4.5, 0)
+	elif beat < TURNS:
+		_other(0, _spot, Act.WIN, -1.0)
+	else:
+		_go_to(HERE, dt)
 
 
 func _stand_up(riser: Lineup.Riser, size: Vector2, key: int) -> void:
@@ -592,12 +845,14 @@ func _stand_up(riser: Lineup.Riser, size: Vector2, key: int) -> void:
 
 
 func _build_plank() -> void:
+	var k := TALL[Move.DROP] / ONCE
 	var wide := PLANK.x / PLANK.y * 100.0
 	var outline := Letters.piece(PackedVector2Array([Vector2(0, 20), Vector2(18, 0), Vector2(wide - 22, 0), Vector2(wide, 24),
 		Vector2(wide - 10, 64), Vector2(wide - 46, 100), Vector2(38, 100), Vector2(8, 60)]))
-	canyon.add(Plinth.hew(outline, PLANK, [[0.17, Look.CREAM], [0.17, Look.MAGENTA], [0.3, Look.ORANGE]], 435),
+	canyon.add(Plinth.hew(outline, PLANK * k, [[0.17 * k, Look.CREAM], [0.17 * k, Look.MAGENTA], [0.3 * k, Look.ORANGE]], 435),
 		Vector3.ZERO, canyon.rock, _plank.node)
-	_plank.deep = SHELF + 0.6
+	_plank.deep = SHELF * k + 0.6
+	_plank.takes = 0.22
 	_plank.node.visible = false
 	add_child(_plank.node)
 

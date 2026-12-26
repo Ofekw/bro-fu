@@ -61,6 +61,7 @@ func _run() -> void:
 	_ways_back()
 	_acted_out()
 	_where_to()
+	_signs()
 	_tried_out_loud()
 	await _block_pages()
 	await _line_up()
@@ -2091,8 +2092,8 @@ func _acted_out() -> void:
 		_fail("The gun must change from one match to the next, by the switch: %s" % [suits.keys()])
 
 
-# In the controls guide every button is there to try: the move lights up, and the fighter of whoever pressed
-# it shows it.
+# The controls guide shows one move at a time. Every button is there to try: the page turns to its move, and the fighter
+# of whoever pressed it does it.
 func _every_move() -> void:
 	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
@@ -2101,21 +2102,13 @@ func _every_move() -> void:
 	_key(KEY_H)
 	_ticks(60)
 	var drill: Drill = game.hud.drill
+	var lobby: Variant = game.hud._lobby
 	var second := game.controls.seat_of(5)
-	# Until somebody tries something, the page asks for that. The buttons of whoever reads it wear their colour.
-	var asks := Rect2i(540, 82, 200, 22)
-	var ends: Array[Rect2i] = [Rect2i(16, 500, 58, 52), Rect2i(16, 560, 58, 52)]
-	var image := await _picture()
-	var asked := _painted(image, asks, Main.Ui.Look.GOLD[1])
-	var worn := ends.map(func(end: Rect2i) -> int: return _painted(image, end, Main.Ui.Look.CREW[0][0]))
-	if asked < 300 or worn[0] < 1000 or worn[1] > 0:
-		_fail("The guide must ask for a button (%d pixels) and mark the keyboard as P1's own, not the pad: %s" % [asked, worn])
-	# A patch of the row beside a move that P2 won't try last.
-	var rest := Rect2i(int(drill.columns()[Drill.Move.SHOOT]) - 90, 502, 40, 48)
-	var bright := _painted(image, rest, Main.Ui.Look.COBALT)
+	var asks := Rect2i(540, 562, 160, 26)
+	var asked := _painted(await _picture(), asks, Main.Ui.Look.GOLD[1])
 	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.DROP, JOY_BUTTON_DPAD_DOWN, second], [Drill.Move.DASH, JOY_BUTTON_B, second]]:
 		var move: int = press[0]
-		var plate := Rect2i(int(drill.columns()[move]) - 60, 142, 120, 40)
+		var plate := Rect2i(_sign_of(move))
 		var before := _painted(await _picture(), plate, Main.Ui.Look.CLOUD)
 		if press[2]:
 			_pad(5, press[1])
@@ -2123,40 +2116,32 @@ func _every_move() -> void:
 			_key(press[1])
 		_ticks(1)
 		var lit := _painted(await _picture(), plate, Main.Ui.Look.CLOUD)
-		if not game.guide or drill.who[move] != press[2] or lit < before + 800:
-			_fail("Move %d must light up for P%d: P%d, %d and then %d bright pixels" % [move, press[2] + 1, drill.who[move] + 1, before, lit])
-		_ticks(100)
-		var double: int = Moves.FIRST + move * 4 + press[2]
-		if not game.hud._lobby.cast.there(double):
-			_fail("The fighter of P%d must come and show move %d" % [press[2] + 1, move])
-		var dim := range(drill.columns().size()).filter(func(other: int) -> bool: return drill.shade[other] > 0.4)
-		if dim.size() != 6 or move in dim:
-			_fail("While its fighter shows move %d, the six others must be in the shade: %s" % [move, dim])
-	# By now the page is about P2, so the bright row is the one for the gamepad.
-	rest.position.y += 60
-	image = await _picture()
-	var dark := _painted(image, rest, Main.Ui.Look.COBALT)
-	if _painted(image, asks, Main.Ui.Look.GOLD[1]) > asked / 10:
-		_fail("Once somebody has tried a button, the guide must not ask for one any more")
-	# Left alone, the fighters take turns. The one who dashes last has sent a shot back.
+		if not game.guide or drill.at != move or drill.who != press[2] or lit < before + 1500:
+			_fail("P%d's button must turn the page to move %d: move %d by P%d, %d and then %d bright pixels" % [press[2] + 1, move, drill.at, drill.who + 1, before, lit])
+		_ticks(40)
+		if not lobby.cast.there(press[2]):
+			_fail("The fighter of P%d must show move %d" % [press[2] + 1, move])
+	var left := _painted(await _picture(), asks, Main.Ui.Look.GOLD[1])
+	if asked < 300 or left > asked / 10:
+		_fail("The guide must ask for a button until somebody tries one: %d, then %d golden pixels" % [asked, left])
+	# Left alone, it goes on with the next one. Whoever dashed has sent a shot back.
 	var turns: Array[int] = []
-	var ball: Node3D = game.hud._lobby._bolts.get_child(Bolts.MANY + second)
+	var ball: Node3D = lobby._bolts.get_child(Bolts.MANY + second)
 	var flies: Array[float] = []
-	for i: int in 500:
+	for i: int in 760:
 		_ticks(1)
 		if ball.visible:
 			flies.append(ball.position.x)
-		var busy := range(Drill.Move.size()).filter(drill.goes)
-		if busy.size() > 1:
-			_fail("Moves %s must not be shown at the same time" % [busy])
-			break
-		if busy and (not turns or turns.back() != busy[0]):
-			turns.append(busy[0])
-	var again := _painted(await _picture(), rest, Main.Ui.Look.COBALT)
-	if bright < 500 or dark > 0 or again < 500:
-		_fail("The buttons nobody tries must be dark, but only while a move is tried: %d, then %d, then %d" % [bright, dark, again])
+		if not turns or turns.back() != drill.at:
+			turns.append(drill.at)
+	if turns != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.BACK]:
+		_fail("After the dash the others must come in turn, not %s" % [turns])
+	if flies.size() < 10 or flies[-1] - flies[0] < 1.0:
+		_fail("With Return to Sender the dash must send the shot back, in that player's colour: %s" % [flies])
 	# The one who shoots has the marker of a match over their head.
 	var says: Array[Array] = []
+	_click(_sign_of(Drill.Move.SHOOT).get_center())
+	_ticks(20)
 	_click(Vector2(640, 300))
 	for i: int in 120:
 		_ticks(1)
@@ -2165,10 +2150,6 @@ func _every_move() -> void:
 	var kinds := Main.Ui.MatchHud.Marks.Marker.Holds
 	if says.slice(-3) != [[2, kinds.SHOTS, false], [1, kinds.SHOTS, false], [0, kinds.FISTS, false]]:
 		_fail("The marker of the one who shoots must count down to a fist: %s" % [says])
-	if turns.slice(0, 4) != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.MOVE, Drill.Move.JUMP]:
-		_fail("After the dash the others must show their moves in turn, not %s" % [turns])
-	if flies.size() < 10 or flies[-1] - flies[0] < 1.0:
-		_fail("With Return to Sender the dash must send the shot back, in that player's colour: %s" % [flies])
 	var loud := game.muted
 	_key(KEY_M)
 	if game.muted == loud or not game.guide:
@@ -2178,14 +2159,18 @@ func _every_move() -> void:
 	if game.guide:
 		_fail("Holding B must close the guide")
 	_ticks(120)
-	if range(Moves.FIRST, Moves.MATES + 4).any(game.hud._lobby.cast.hired):
-		_fail("The fighters of the guide must be gone once it is closed")
+	var moves: Variant = lobby.moves
+	for part: Node3D in [moves._pillar.node, moves._plank.node, moves._rock.node, moves._gift, moves._wind, moves._beam]:
+		if part.visible:
+			_fail("Nothing from the guide may stay once it is closed, but %s does" % part)
+	if lobby.canyon.sunk > 0.0:
+		_fail("The ledge must come up again once the guide is closed")
 	game.rules.bro_fu = false
 	game.rules.rally = false
 	_key(KEY_H)
 	_ticks(30)
 	_key(KEY_E)
-	if drill.columns().size() != 6 or drill.glow(Drill.Move.BRO) > 0.0:
+	if Drill.Move.BRO in drill.stops() or drill.at == Drill.Move.BRO:
 		_fail("Without the Bro-Fu there must be nothing to try")
 	_key(KEY_SPACE)
 	var gains := false
@@ -2203,7 +2188,45 @@ func _every_move() -> void:
 	_ticks(2)
 	if not game.guide or game.hud._staged():
 		_fail("Over a paused match the guide must do without fighters")
-	await _picture()
+	# There every move has a row of its own, which lights up.
+	var row := Rect2i(Rect2(Main.Hud.GuidePage.SHEET + Vector2(0, Main.Hud.GuidePage.ROW.y + 14), Main.Hud.GuidePage.ROW))
+	var dark := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
+	_key(KEY_W)
+	_ticks(1)
+	var bright := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
+	if bright < dark + 10000:
+		_fail("Over a paused match the row of a jump must light up: %d, then %d bright pixels" % [dark, bright])
+
+
+# Where the guide has the sign of a move.
+func _sign_of(move: int) -> Rect2:
+	var list: Array[int] = game.hud.drill.stops()
+	return Main.Hud.GuidePage._box(list.find(move), list.size())
+
+
+# A click on a sign turns the guide to its move, and Enter or Start to the next one. That's no try at anything.
+func _signs() -> void:
+	_fresh_3d()
+	_key(KEY_H)
+	_ticks(30)
+	var drill: Drill = game.hud.drill
+	var seen: Array[int] = []
+	for turn: Callable in [_click.bind(_sign_of(Drill.Move.DASH).get_center()), _key.bind(KEY_ENTER), _pad.bind(5, JOY_BUTTON_START), _key.bind(KEY_ENTER)]:
+		turn.call()
+		seen.append(drill.at)
+	if seen != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.BACK, Drill.Move.MOVE] or drill.tried.min() < INF:
+		_fail("A click on the dash, Enter, Start and Enter must show moves 5, 6, 7 and 0 and try nothing, not %s" % [seen])
+	# Whoever has run out of the picture is back as soon as somebody tries something else.
+	var model: Node3D = game.hud._lobby.cast.hire(drill.who).model
+	for i: int in 200:
+		_ticks(1)
+		if drill.played > 0.0 and absf(model.position.x) > 19.0:
+			break
+	var out := model.position.x
+	_key(KEY_W)
+	_ticks(2)
+	if absf(out) < 19.0 or absf(model.position.x) > 9.0:
+		_fail("A runner at %.1f must jump in the picture, not at %.1f" % [out, model.position.x])
 
 
 # In the guide a dash goes where the one who tries it points, even if they do that a moment later. Up, their
@@ -2214,7 +2237,10 @@ func _where_to() -> void:
 		_key(key)
 	_pad(5, JOY_BUTTON_A)
 	_key(KEY_H)
-	_ticks(90)
+	_ticks(30)
+	# A first dash brings them to where the prize hangs.
+	_key(KEY_SPACE)
+	_ticks(260)
 	var drill: Drill = game.hud.drill
 	var goes := func(what: String, way: Vector2) -> void:
 		if not drill.dashes.is_equal_approx(way):
@@ -2224,7 +2250,7 @@ func _where_to() -> void:
 	goes.call("W and Dash", Vector2.UP)
 	_press(KEY_W, false)
 	_ticks(30)
-	var suit: int = game.hud._lobby.cast.hire(Moves.FIRST + Drill.Move.DASH * 4).model.figure.suit
+	var suit: int = game.hud._lobby.cast.hire(0).model.figure.suit
 	if suit != Moves.Gift.SUIT:
 		_fail("Whoever dashes up in the guide must get what hangs there, not suit %d" % suit)
 	_key(KEY_SPACE)
@@ -2260,9 +2286,9 @@ func _tried_out_loud() -> void:
 	if heard:
 		_fail("Nobody has tried anything in the guide yet, but it sounds like %s" % [heard])
 	for one: Array in [
-		[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "land jump dive thud jump land"],
+		[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive thud"],
 		[_key.bind(KEY_SPACE), "dash dash rally"], [_key.bind(KEY_E), "offer answer beam"],
-		[_click.bind(Vector2(640, 300)), "cast dig cast dig throw windup punch dig"],
+		[_click.bind(Vector2(640, 300)), "cast dig cast dig throw windup punch"],
 	]:
 		heard.clear()
 		one[0].call()

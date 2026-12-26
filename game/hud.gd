@@ -124,7 +124,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	elif drill.reader < 0:
 		drill.open(controls, options.bro_fu, options.dash_ways, _back_in())
 	else:
-		drill.tick(dt)
+		drill.tick(dt, options.still)
 	notice = message
 	if series and not paused:
 		for body: Fighter in series.fighters:

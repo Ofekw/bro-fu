@@ -265,10 +265,12 @@ static func cap(on: CanvasItem, key: Cap, at: Vector2, size := HINT) -> void:
 		&"mouse":
 			_mouse(on, key, at, box.y)
 		&"plus":
-			Type.draw(on, "+", at - Vector2(0, PLUS * 0.5), PLUS, Look.CLOUD_SHADE, Type.MID)
+			var plus := PLUS * _bigger(size)
+			Type.draw(on, "+", at - Vector2(0, plus * 0.5), plus, Look.CLOUD_SHADE, Type.MID)
 		&"cluster":
+			var k := _bigger(size)
 			for i: int in key.parts.size():
-				_plate(on, key.parts[i], at + NEST[i] * NEXT_KEY, Vector2.ONE * SMALL_KEY, SMALL_TYPE)
+				_plate(on, key.parts[i], at + NEST[i] * NEXT_KEY * k, Vector2.ONE * SMALL_KEY * k, SMALL_TYPE * k)
 		_ when key.pad and ARMS.has(key.label):
 			_cross(on, key, at, box.y * 0.5 * CROSS)
 		_:
@@ -382,6 +384,11 @@ static func _round(at: Vector2, reach: float) -> PackedVector2Array:
 	return ring
 
 
+# How much bigger than usual four keys in one and a plus are among caps of this size.
+static func _bigger(size: float) -> float:
+	return maxf(1.0, size / 20.0)
+
+
 static func _cap_height(size: float) -> float:
 	return roundf(size * 1.5 + 4.5)
 
@@ -392,8 +399,8 @@ static func cap_width(key: Cap, size: float) -> float:
 	match key.art:
 		&"stick": return tall * (1.5 if level else 0.84)
 		&"mouse": return tall * (1.16 if level else 0.66)
-		&"cluster": return NEXT_KEY * 2.0 + SMALL_KEY
-		&"plus": return PLUS * 0.72
+		&"cluster": return (NEXT_KEY * 2.0 + SMALL_KEY) * _bigger(size)
+		&"plus": return PLUS * 0.72 * _bigger(size)
 	if key.pad and key.label.length() == 1:
 		return tall * (CROSS if ARMS.has(key.label) else 1.0)
 	return maxf(Type.width(key.label, size) + size + 3.0, tall + 1.0)

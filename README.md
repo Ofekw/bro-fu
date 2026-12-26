@@ -26,7 +26,7 @@ Four superheroes, one piñata, no manners. Bro-Fu is a single-screen local PvP a
 
 **FIGHT!** (**Enter / Start**) begins the match. The same button skips a finished map's result, or starts a rematch with the same fighters on fresh maps. Extra presses during the countdown do nothing. **Esc / Back** pauses, even during the countdown, and **Enter / Start** resumes. **F11** toggles fullscreen; **M** mutes everything, and [Sound](#house-rules) sets how loud the music and the effects are.
 
-**How to play:** **H / D-pad Down** opens the guide from any setup screen, and **H / pad Y** while paused. Your fighters show every move, right above the buttons for it. Press one of those buttons to see the move it does. The guide shows the buttons of whoever pressed one last. **Esc**, or **pad B** held down, closes it without giving up your seat or resuming play.
+**How to play:** **H / D-pad Down** opens the guide from any setup screen, and **H / pad Y** while paused. A fighter acts out one move at a time, with the buttons for it right below. Press any button and your own fighter does what it does. **Enter / pad Start** shows the next move, and a click on a sign shows that one. The guide shows the buttons of whoever pressed one last. **Esc**, or **pad B** held down, closes it without giving up your seat or resuming play.
 
 | Controls | Move | Jump | Drop through | Aim | Shoot | Dash | [Bro-Fu](#house-rules) |
 |---|---|---|---|---|---|---|---|

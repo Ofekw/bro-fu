@@ -120,6 +120,7 @@ func clear() -> void:
 	cast.clear()
 	moves.rest(0.0, true)
 	canyon.bold = true
+	canyon.deep = false
 	canyon.rest()
 
 
@@ -136,6 +137,7 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 		if _chores.size() <= spare:
 			break
 	canyon.bold = view in [View.TITLE, View.RESULTS]
+	canyon.deep = view == View.GUIDE
 	modes.up = view == View.MODES
 	modifiers.up = view == View.WORLDS
 	lineup.up = view == View.FIGHTERS

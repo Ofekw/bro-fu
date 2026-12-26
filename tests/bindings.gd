@@ -12,6 +12,8 @@ const DESK := Bindings.Side.DESK
 const PAD := Bindings.Side.PAD
 const RT := Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT
 const LT := Bindings.TRIGGER | JOY_AXIS_TRIGGER_LEFT
+# The guide has its buttons below the stage, or in a row of the sheet over a paused match.
+const PLACES := [GuidePage.PRESSED.size.x, GuidePage.KEYED]
 
 var failures := 0
 
@@ -70,15 +72,16 @@ func _check_guide() -> void:
 		DESK: ["A D", "W", "S", "mouse", "mouse", "cluster plus SPACE", "mouse"],
 		PAD: ["stick", "A", Icon.DOWN, "stick", "RT", "stick plus B", "LT"],
 	}
-	for side: int in first:
-		var cells := _guide_cells(Bindings.new(), side, Drill.MORE_COLUMNS)
-		for move: int in cells.size():
-			if cells[move][0] != first[side][move]:
-				_fail("The guide should show '%s' for move %d, not %s" % [first[side][move], move, cells[move]])
-	var level := _guide_cells(Bindings.new(), DESK, Drill.MORE_COLUMNS, false)[Drill.Move.DASH]
+	for wide: float in PLACES:
+		var cells := _guide_cells(Bindings.new(), wide)
+		for side: int in first:
+			for move: int in first[side].size():
+				if cells[side][move][0] != first[side][move]:
+					_fail("On %.0f pixels the guide should show '%s' for move %d, not %s" % [wide, first[side][move], move, cells[side][move]])
+	var level: PackedStringArray = _guide_cells(Bindings.new(), GuidePage.KEYED, false)[DESK][Drill.Move.DASH]
 	if level[0] != "SPACE":
 		_fail("If a dash only goes sideways, the guide should just show 'SPACE', not %s" % [level])
-	# The longest names still fit their columns.
+	# The longest names still fit.
 	var crowded := Bindings.new()
 	crowded.bind(DESK, 0, 0, KEY_MEDIARECORD)
 	crowded.bind(DESK, 1, 0, KEY_KP_ENTER)
@@ -88,30 +91,32 @@ func _check_guide() -> void:
 	crowded.bind(PAD, 0, 0, JOY_BUTTON_LEFT_SHOULDER)
 	crowded.bind(PAD, 1, 0, JOY_BUTTON_RIGHT_SHOULDER)
 	crowded.bind(PAD, 2, 0, JOY_BUTTON_TOUCHPAD)
-	for side: int in first:
-		for columns: Array[float] in [Drill.COLUMNS, Drill.MORE_COLUMNS]:
-			_guide_cells(crowded, side, columns)
+	for wide: float in PLACES:
+		_guide_cells(crowded, wide)
 	# MOVE always shows a key for each side, so a second left key can't blur the pair.
 	var extra := Bindings.new()
 	extra.bind(DESK, 0, 1, KEY_SCROLLLOCK)
-	var pairs := _guide_cells(extra, DESK, Drill.COLUMNS)[0]
+	var pairs: PackedStringArray = _guide_cells(extra, GuidePage.KEYED)[DESK][Drill.Move.MOVE]
 	if pairs != PackedStringArray(["A D"]):
 		_fail("Keyboard move should read 'A D', not %s" % [pairs])
 
 
-# What the guide shows for each move on one side of a layout. Sticks and mice go by their names.
-func _guide_cells(layout: Bindings, side: int, columns: Array[float], any_way := true) -> Array[PackedStringArray]:
-	var cells: Array[PackedStringArray] = []
-	for move: int in columns.size():
-		var found := GuidePage.ways(layout, side, move, any_way)
-		var space := GuidePage.room(move, columns)
-		var wide := GuidePage.takes(found, GuidePage.fit(found, space))
-		if wide > space:
-			_fail("The buttons for move %d take %.0f pixels, but there is room for %.0f" % [move, wide, space])
-		var cell := PackedStringArray()
-		for row: Array in found:
-			cell.append(" ".join(row.map(func(key: GuidePage.Menu.Cap) -> String: return String(key.art) if key.art else key.label)))
-		cells.append(cell)
+# What the guide shows for each move on both sides of a layout, in a box this wide. It has to fit in there. Sticks and
+# mice go by their names.
+func _guide_cells(layout: Bindings, wide: float, any_way := true) -> Dictionary[int, Array]:
+	var cells: Dictionary[int, Array] = {DESK: [], PAD: []}
+	for move: int in Drill.Move.BACK:
+		var both: Array[Array] = [GuidePage.ways(layout, DESK, move, any_way), GuidePage.ways(layout, PAD, move, any_way)]
+		var space := GuidePage.room(wide)
+		var size := GuidePage.fit(both, space)
+		var takes := GuidePage.takes(both[DESK], size) + GuidePage.takes(both[PAD], size)
+		if takes > space:
+			_fail("The buttons for move %d take %.0f pixels, but there is room for %.0f" % [move, takes, space])
+		for side: int in cells:
+			var cell := PackedStringArray()
+			for row: Array in both[side]:
+				cell.append(" ".join(row.map(func(key: GuidePage.Menu.Cap) -> String: return String(key.art) if key.art else key.label)))
+			cells[side].append(cell)
 	return cells
 
 
