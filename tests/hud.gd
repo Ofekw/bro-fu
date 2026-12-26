@@ -1560,6 +1560,17 @@ func _every_move() -> void:
 	_ticks(60)
 	var drill: Drill = game.hud.drill
 	var second := game.controls.seat_of(5)
+	# Until somebody tries something, the page asks for that. The buttons of whoever reads it wear their colour.
+	var asks := Rect2i(540, 82, 200, 22)
+	var ends: Array[Rect2i] = [Rect2i(16, 500, 58, 52), Rect2i(16, 560, 58, 52)]
+	var image := await _picture()
+	var asked := _painted(image, asks, Main.Ui.Look.GOLD[1])
+	var worn := ends.map(func(end: Rect2i) -> int: return _painted(image, end, Main.Ui.Look.CREW[0][0]))
+	if asked < 300 or worn[0] < 1000 or worn[1] > 0:
+		_fail("The guide must ask for a button (%d pixels) and mark the keyboard as P1's own, not the pad: %s" % [asked, worn])
+	# A patch of the row beside a move that P2 won't try last.
+	var rest := Rect2i(int(drill.columns()[Drill.Move.SHOOT]) - 90, 502, 40, 48)
+	var bright := _painted(image, rest, Main.Ui.Look.COBALT)
 	for press: Array in [[Drill.Move.JUMP, KEY_W, 0], [Drill.Move.BRO, KEY_E, 0], [Drill.Move.DROP, JOY_BUTTON_DPAD_DOWN, second], [Drill.Move.DASH, JOY_BUTTON_B, second]]:
 		var move: int = press[0]
 		var plate := Rect2i(int(drill.columns()[move]) - 60, 142, 120, 40)
@@ -1576,6 +1587,15 @@ func _every_move() -> void:
 		var double: int = Moves.FIRST + move * 4 + press[2]
 		if not game.hud._lobby.cast.there(double):
 			_fail("The fighter of P%d must come and show move %d" % [press[2] + 1, move])
+		var dim := range(drill.columns().size()).filter(func(other: int) -> bool: return drill.shade[other] > 0.4)
+		if dim.size() != 6 or move in dim:
+			_fail("While its fighter shows move %d, the six others must be in the shade: %s" % [move, dim])
+	# By now the page is about P2, so the bright row is the one for the gamepad.
+	rest.position.y += 60
+	image = await _picture()
+	var dark := _painted(image, rest, Main.Ui.Look.COBALT)
+	if _painted(image, asks, Main.Ui.Look.GOLD[1]) > asked / 10:
+		_fail("Once somebody has tried a button, the guide must not ask for one any more")
 	# Left alone, the fighters take turns. The one who dashes last has sent a shot back.
 	var turns: Array[int] = []
 	var ball: Node3D = game.hud._lobby._bolts.get_child(Bolts.MANY + second)
@@ -1590,6 +1610,19 @@ func _every_move() -> void:
 			break
 		if busy and (not turns or turns.back() != busy[0]):
 			turns.append(busy[0])
+	var again := _painted(await _picture(), rest, Main.Ui.Look.COBALT)
+	if bright < 500 or dark > 0 or again < 500:
+		_fail("The buttons nobody tries must be dark, but only while a move is tried: %d, then %d, then %d" % [bright, dark, again])
+	# The one who shoots has the marker of a match over their head.
+	var says: Array[Array] = []
+	_click(Vector2(640, 300))
+	for i: int in 120:
+		_ticks(1)
+		if not says or says.back() != [drill.tag.ammo, drill.tag.holds, drill.tag.gun_left]:
+			says.append([drill.tag.ammo, drill.tag.holds, drill.tag.gun_left])
+	var kinds := Main.Ui.MatchHud.Marks.Marker.Holds
+	if says.slice(-4) != [[2, kinds.SHOTS, true], [1, kinds.SHOTS, true], [0, kinds.FISTS, true], [0, kinds.FISTS, false]]:
+		_fail("The marker of the one who shoots must count down to a fist: %s" % [says])
 	if turns.slice(0, 4) != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.MOVE, Drill.Move.JUMP]:
 		_fail("After the dash the others must show their moves in turn, not %s" % [turns])
 	if flies.size() < 10 or flies[-1] - flies[0] < 1.0:

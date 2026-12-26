@@ -11,6 +11,7 @@ const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
+const Marker = preload("res://game/ui/marker.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
 const Rules = preload("res://game/rules.gd")
 const Shape = preload("res://game/view/shape.gd")
@@ -110,6 +111,9 @@ const SHOTS := [0.06, 0.4]
 const THROWS := 0.8
 const WINDS_UP := 1.02
 const PUNCHES := 1.3
+# How big the marker that counts those shots is, and how high its middle hangs, in pixels.
+const TAG := 1.5
+const HANG := 336.0
 # The pillar to climb: how far from the middle its face is, and where a fighter holds on to it.
 const FACE := 1.35
 const HOLD := FACE - 0.75
@@ -191,6 +195,7 @@ func tick(dt: float, still: bool) -> void:
 	var middles := drill.columns()
 	for move: int in middles.size():
 		_act(move, _home(middles[move]), dt)
+	_count(middles[Move.SHOOT] + _spots[Move.SHOOT].x * Stage.UNIT, dt)
 	_pillar.up = options.climb
 	_plank.up = true
 	_rock.up = true
@@ -375,6 +380,26 @@ func _fire(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 			bolts.hold(i, _muzzle + Vector3(gone, 0, 0), 1.0, BOLT)
 		elif gone >= way and gone - dt * FAST < way:
 			canyon.crumble(face, 0.1, 3, true)
+
+
+# What the marker over a fighter says in a match: how many shots are left, and then that there's a fist.
+func _count(x: float, dt: float) -> void:
+	var id := _ids[Move.SHOOT]
+	var beat := _beats[Move.SHOOT]
+	var tag := drill.tag
+	drill.tagged = move_toward(drill.tagged, float(id >= 0 and cast.there(id)), dt / 0.2)
+	tag.id = drill.who[Move.SHOOT]
+	tag.capacity = SHOTS.size()
+	tag.take(int(beat < SHOTS[0]) + int(beat < SHOTS[1]))
+	var bare := options.fists and not tag.ammo
+	if bare and tag.holds == Marker.Holds.SHOTS and not _still:
+		tag.bump = 0.6
+	tag.holds = Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
+	tag.gun_left = beat < THROWS
+	tag.tick(dt, _still)
+	tag.zoom = TAG
+	tag.measure(dt)
+	tag.at = Vector2(x, HANG)
 
 
 # Without any shots left, a fist does it too.

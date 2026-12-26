@@ -1,6 +1,6 @@
 extends RefCounted
 ## The controls guide: every move, the fighter who shows it, and what to press for it. The buttons light up as
-## the fighters press them, and whatever a reader tries lights up too.
+## the fighters press them. Whatever a reader tries has the light to itself until its fighter is done.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
@@ -16,6 +16,7 @@ const Move = Drill.Move
 
 const BUTTONS := {KEY_ESCAPE: Menu.BACK, KEY_M: Menu.SOUND, KEY_F11: Menu.FULL}
 const TITLE := "HOW TO PLAY"
+const INVITES := "TRY ANY BUTTON"
 const NAMES := ["MOVE", "JUMP", "DROP", "AIM", "SHOOT", "DASH", "BRO-FU"]
 # There's a second jump in the air.
 const TWICE := "X2"
@@ -25,7 +26,7 @@ const EXTRAS := {
 	Move.DROP: [&"boots", Icon.BOOT, "IN AIR", "STOMP"],
 	Move.SHOOT: [&"fists", Icon.FIST, "NO SHOTS", "PUNCH"],
 	Move.DASH: [&"", Icon.BOLT, "AT SHOTS", "+1 SHOT"],
-	Move.BRO: [&"", Icon.BRO, "BOTH PRESS", "BEAM"],
+	Move.BRO: [&"", Icon.BRO, "BOTH BROS", "BEAM"],
 }
 # With Return to Sender on, a dash does this instead.
 const RETURNS := [&"rally", Icon.RETURN, "AT SHOTS", "SEND BACK"]
@@ -44,17 +45,20 @@ const EXTRA := 187.0
 const BANDS := [526.0, 586.0]
 const HALF := 26.0
 const DEVICES := [Icon.KEYS, Icon.PAD]
-# How far left of the first move that sign is, and how much room the two take.
-const DEVICE := 88.0
+# Where that sign is, on the end of the row that says whose it is, and how much room the first move has to its left.
+const DEVICE := 45.0
+const END := Vector2(16, 58)
 const AHEAD := 136.0
 # How far apart two ways to make the same move are.
 const BETWEEN := 18.0
 # How far apart the buttons of two moves stay.
 const GAP := 12.0
 # How far from the fighter the crosshair goes round, and how far it gets below: down there are the buttons.
-const REACH := 100.0
+const REACH := 90.0
 const BELOW := 62.0
 const TIPS := 648.0
+# How far to each side of the middle between two moves the shade of one of them fades.
+const SOFT := 20.0
 
 
 static func draw(on: CanvasItem, drill: Drill, controls: Controls, rules: Rules, pointer: Vector2, notice: String,
@@ -63,13 +67,7 @@ static func draw(on: CanvasItem, drill: Drill, controls: Controls, rules: Rules,
 		return
 	if not staged:
 		on.draw_rect(Rect2(0, 0, 1280, 720), Color(Look.INK, 0.62))
-	var over := Menu.find(BUTTONS, pointer)
-	Menu.back(on, over, "HOLD B", false, drill.leaving)
-	Menu.corner(on, over)
-	Menu.title(on, TITLE)
 	var seat := controls.seats[drill.reader]
-	if seat.source == Controls.WASD or seat.source >= 0:
-		Badge.draw(on, drill.reader, Vector2(640 - Type.width(TITLE, 30) * 0.5 - 44, 47), 21)
 	var columns := drill.columns()
 	for move: int in columns.size():
 		_name(on, drill, move, columns[move])
@@ -80,16 +78,45 @@ static func draw(on: CanvasItem, drill: Drill, controls: Controls, rules: Rules,
 		var looks := drill.looks()
 		_crosshair(on, Vector2(columns[Move.AIM], Drill.CHEST) + looks * minf(REACH, BELOW / maxf(looks.y, 0.01)), 13.0)
 		_caught(on, drill.gain, columns[Move.DASH])
+		if drill.tagged > 0.0:
+			drill.tag.draw(on, drill.tagged)
 	for side: int in BANDS.size():
-		_band(on, drill, seat.layout, side, columns)
+		_band(on, drill, seat, side, columns)
 	for move: int in columns.size():
 		if drill.who[move] != drill.reader:
 			Badge.draw(on, drill.who[move], Vector2(columns[move], 487), 11, drill.glow(move))
 	_tip(on, 260, Icon.CRATE, "CRATES HOLD", "MORE SHOTS")
-	_tip(on, 640, Icon.prize(rules.pinata), "THE PRIZE HOLDS", "A POWER")
+	if rules.pinata:
+		_tip(on, 640, Icon.PINATA, "BREAK IT OPEN,", "GRAB THE POWER")
+	else:
+		_tip(on, 640, Icon.GONG, "FIRST TO THE GONG", "GETS ITS POWER")
 	_tip(on, 1020, Icon.AROUND, "LEAVE ON ONE SIDE,", "COME BACK ON THE OTHER")
+	_shades(on, drill.shade, columns)
+	var over := Menu.find(BUTTONS, pointer)
+	Menu.back(on, over, "HOLD B", false, drill.leaving)
+	Menu.corner(on, over)
+	Menu.title(on, TITLE)
 	if notice:
 		Menu.note(on, notice, 96)
+	elif drill.fresh:
+		Type.draw(on, INVITES, Vector2(640, 84), 17, Look.GOLD[1], Type.MID, 3.0, Look.INK)
+
+
+# The moves nobody is trying right now step back.
+static func _shades(on: CanvasItem, shade: Array[float], columns: Array[float]) -> void:
+	if shade.max() <= 0.0:
+		return
+	var edges := PackedVector2Array([Vector2(0, shade[0])])
+	for move: int in range(1, columns.size()):
+		var middle := (columns[move - 1] + columns[move]) * 0.5
+		edges.append(Vector2(middle - SOFT, shade[move - 1]))
+		edges.append(Vector2(middle + SOFT, shade[move]))
+	edges.append(Vector2(1280, shade[columns.size() - 1]))
+	for i: int in range(1, edges.size()):
+		var left := Color(Look.INK, edges[i - 1].y)
+		var right := Color(Look.INK, edges[i].y)
+		on.draw_polygon([Vector2(edges[i - 1].x, 0), Vector2(edges[i].x, 0), Vector2(edges[i].x, 720), Vector2(edges[i - 1].x, 720)],
+			[left, right, right, left])
 
 
 static func _name(on: CanvasItem, drill: Drill, move: int, x: float) -> void:
@@ -98,7 +125,9 @@ static func _name(on: CanvasItem, drill: Drill, move: int, x: float) -> void:
 	var wide := Type.width(NAMES[move], 24) + (more + 8 if more else 0.0)
 	var left := x - wide * 0.5
 	if lit > 0.0:
-		Pen.fill(on, Pen.slab(Rect2(left - 16, NAME - 8, wide + 32, 40)), [Color(Look.CLOUD, lit)])
+		var plate := Pen.slab(Rect2(left - 16, NAME - 8, wide + 32, 40))
+		Pen.fill(on, plate, [Color(Look.INK, lit)], 3.5)
+		Pen.fill(on, plate, [Color(Look.CLOUD, lit)])
 	var turned := Menu.turned(lit)
 	var ink := Look.INK if turned else Look.PAPER
 	var rim := Color(Look.INK, 0.0 if turned else 1.0)
@@ -119,7 +148,7 @@ static func _extra(on: CanvasItem, drill: Drill, rules: Rules, move: int, x: flo
 	var what: String = more[3]
 	var words := maxf(Type.width(when, 12), Type.width(what, 17))
 	var box := Rect2(x - words * 0.5 - 26, EXTRA, words + 52, 44)
-	var lit := drill.extra[move]
+	var lit := drill.adds(move)
 	var ink := Look.INK if lit else Look.PAPER
 	Pen.fill(on, Pen.chip(box, 9), [Look.CLOUD if lit else Color(Look.INK, 0.85)])
 	Type.draw(on, more[1], Vector2(box.position.x + 21, EXTRA + 11), 22, ink, Type.MID)
@@ -154,15 +183,19 @@ static func _caught(on: CanvasItem, gain: float, x: float) -> void:
 		Type.draw(on, "+1", at, 28, Color(Look.HOT, seen), Type.MID, 4.0, Color(Look.INK, seen))
 
 
-# What to press on one side of the layout: the reader's own side is the bright one.
-static func _band(on: CanvasItem, drill: Drill, layout: Bindings, side: int, columns: Array[float]) -> void:
+# What to press on one side of the layout: the reader's own side is the bright one, and starts with who that is.
+static func _band(on: CanvasItem, drill: Drill, seat: Controls.Seat, side: int, columns: Array[float]) -> void:
 	var middle: float = BANDS[side]
 	var own := drill.using < 0 or drill.using == side
-	var slab := Pen.slab(Rect2(16, middle - HALF, 1248, HALF * 2.0))
-	Pen.fill(on, slab, [Look.COBALT if own else Color(Look.INK, 0.8)])
-	Type.draw(on, DEVICES[side], Vector2(columns[0] - DEVICE, middle - 16), 32, Look.PAPER, Type.MID)
+	Pen.fill(on, Pen.slab(Rect2(END.x, middle - HALF, 1280 - END.x * 2.0, HALF * 2.0)), [Look.COBALT if own else Color(Look.INK, 0.8)])
+	if drill.using == side and (seat.source == Controls.WASD or seat.source >= 0):
+		Pen.fill(on, Pen.slab(Rect2(END.x, middle - HALF, END.y, HALF * 2.0)), [Look.CREW[drill.reader][0]])
+		Type.draw(on, DEVICES[side], Vector2(DEVICE + 2, middle - 21), 24, Look.INK, Type.MID)
+		Type.draw(on, "P%d" % (drill.reader + 1), Vector2(DEVICE - 3, middle + 6), 15, Look.INK, Type.MID)
+	else:
+		Type.draw(on, DEVICES[side], Vector2(DEVICE, middle - 15), 30, Look.PAPER, Type.MID)
 	for move: int in columns.size():
-		var found := ways(layout, side, move)
+		var found := ways(seat.layout, side, move)
 		var size := fit(found, room(move, columns))
 		var x := columns[move] - takes(found, size) * 0.5
 		for i: int in found.size():
@@ -178,8 +211,6 @@ static func _band(on: CanvasItem, drill: Drill, layout: Bindings, side: int, col
 				on.draw_line(Vector2(x - BETWEEN * 0.5 - 3, middle + 11), Vector2(x - BETWEEN * 0.5 + 3, middle - 11), Look.LILAC, 2.5, true)
 			Menu.keys(on, row, Vector2(x + wide * 0.5, middle), size)
 			x += wide + BETWEEN
-	if not own:
-		Pen.fill(on, slab, [Color(Look.INK, 0.4)])
 
 
 # How wide the buttons of a move may get.

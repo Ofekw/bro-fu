@@ -3,6 +3,7 @@ extends RefCounted
 
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
+const Marker = preload("res://game/ui/marker.gd")
 const DESK := Bindings.Side.DESK
 const PAD := Bindings.Side.PAD
 
@@ -18,7 +19,7 @@ const POINTER := 1 << 26
 # Where the middle of each move's column is, with and without the Bro-Fu. The fighters who go round, shoot
 # and dash need more room.
 const COLUMNS: Array[float] = [169, 344, 524, 729, 954, 1164]
-const MORE_COLUMNS: Array[float] = [132, 272, 419, 545, 744, 955, 1152]
+const MORE_COLUMNS: Array[float] = [136, 272, 412, 555, 744, 955, 1140]
 # How far into each move its fighter stops and waits: the moment that says most about it.
 const POSES: Array[float] = [0.0, 0.2, 0.25, 0.0, 0.08, 0.17, 1.6]
 # How long nobody moves before the next one shows a move, and how much later than the one before each of
@@ -30,10 +31,13 @@ const CHEST := 412.0
 # How long a move that was tried stays lit, and a button that a fighter presses.
 const GLOWS := 0.7
 const TAPS := 0.3
+# How dark the other moves are while a fighter shows the one that was tried, and how long that takes.
+const SHADE := 0.45
+const DIMS := 0.15
 # How long the crosshair stays where a reader has put it, where it waits, and how fast it gets back there,
 # in radians a second.
 const AIMS := 2.0
-const RESTS := -PI * 0.25
+const RESTS := -PI * 0.35
 const SWINGS := 12.0
 # How long the reader has to be quiet before the page turns to somebody else.
 const QUIET := 1.5
@@ -43,6 +47,8 @@ var reader := -1
 var bro := false
 # The side of the layout the reader uses, or -1 as long as nobody knows.
 var using := -1
+# Whether nobody has pressed anything yet.
+var fresh := true
 # For each move: how long it takes once, which the fighters say, and how far its fighter is from the pose at
 # the end, how long ago somebody tried it, and who that was.
 var lasts: Array[float] = []
@@ -52,6 +58,11 @@ var who: Array[int] = []
 # The fighters say whether they are just showing what else a move does, and how long ago a shot was caught.
 var extra: Array[bool] = []
 var gain := INF
+# The marker that counts the shots of the one who shoots, as in a match, and how solid it is.
+var tag := Marker.new()
+var tagged := 0.0
+# How dark each move is.
+var shade: Array[float] = []
 # Which way the first fighter runs.
 var way := 1.0
 # How long somebody has been holding B to go back, as a share of how long it takes.
@@ -60,6 +71,8 @@ var _quiet := 0.0
 # Whose turn it is to show a move next, and for how long nobody has moved.
 var _turn := 0
 var _pause := 0.0
+# How long ago each move became the one to watch.
+var _leads: Array[float] = []
 # Where the crosshair is, as an angle.
 var _angle := RESTS
 # How long ago the fighters pressed a button for each move, and which one of two that was.
@@ -77,7 +90,9 @@ func open(controls: Controls, with_bro: bool) -> void:
 	bro = with_bro
 	var source := controls.seats[reader].source
 	using = DESK if source == Controls.WASD else PAD if source >= 0 else -1
+	fresh = true
 	gain = INF
+	tagged = 0.0
 	way = 1.0
 	_quiet = 0.0
 	_turn = 0
@@ -86,12 +101,14 @@ func open(controls: Controls, with_bro: bool) -> void:
 	_lit.clear()
 	_leans.clear()
 	_held.clear()
-	for list: Array in [lasts, since, tried, who, extra, _pressed, _which]:
+	for list: Array in [lasts, since, tried, who, extra, shade, _leads, _pressed, _which]:
 		list.resize(Move.size())
 	lasts.fill(0.0)
 	who.fill(reader)
 	tried.fill(INF)
 	extra.fill(false)
+	shade.fill(0.0)
+	_leads.fill(INF)
 	_pressed.fill(INF)
 	_which.fill(0)
 	for move: int in Move.size():
@@ -102,12 +119,16 @@ func tick(dt: float) -> void:
 	_quiet += dt
 	for move: int in Move.size():
 		tried[move] += dt
+		_leads[move] += dt
 		_pressed[move] += dt
 	for input: Vector2i in _lit:
 		_lit[input] += dt
 	if tried[Move.AIM] >= AIMS:
 		var round_about := TAU * smoothstep(0.0, 1.0, beat(Move.AIM) / lasts[Move.AIM]) if goes(Move.AIM) and lasts[Move.AIM] else 0.0
 		_angle = rotate_toward(_angle, RESTS + round_about, dt * SWINGS)
+	var most: float = range(Move.size()).map(_lead).max()
+	for move: int in Move.size():
+		shade[move] = move_toward(shade[move], SHADE * (most - _lead(move)), SHADE * dt / DIMS)
 	_tour(dt)
 
 
@@ -156,9 +177,19 @@ func press(move: int, which := 0) -> void:
 	_which[move] = which
 
 
-# How brightly that button is lit, or whichever it was for -1.
+# How brightly that button is lit, or whichever it was for -1. In the shade nothing lights up.
 func shows(move: int, which := -1) -> float:
-	return 1.0 - smoothstep(0.1, TAPS, _pressed[move]) if which < 0 or which == _which[move] else 0.0
+	return (1.0 - smoothstep(0.1, TAPS, _pressed[move])) * (1.0 - shade[move] / SHADE) if which < 0 or which == _which[move] else 0.0
+
+
+func adds(move: int) -> bool:
+	return extra[move] and shade[move] < SHADE * 0.5
+
+
+# How much the page is about a move, from 1 down to 0, because its fighter shows what somebody has tried.
+func _lead(move: int) -> float:
+	var over := maxf(GLOWS, lasts[move])
+	return 1.0 - smoothstep(over - 0.3, over, _leads[move])
 
 
 # How brightly a move is lit because somebody has just tried it, from 1 down to 0.
@@ -248,5 +279,12 @@ func _try(move: int, side: int, input: int, id: int) -> void:
 	tried[move] = 0.0
 	who[move] = id
 	_lit[Vector2i(side, input)] = 0.0
+	# The pointer is always on its way somewhere, so aiming is nothing to watch.
 	if move != Move.AIM:
+		fresh = false
+		for other: int in Move.size():
+			if who[other] == id:
+				_leads[other] = INF
+		_leads[move] = 0.0
+		shade[move] = 0.0
 		_turn = (move + 1) % columns().size()
