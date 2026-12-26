@@ -1,7 +1,7 @@
 // The arena, and people getting about in it. Players set most of these off themselves, several times a
 // second, so those are short and dry and stay under everything else. Only the things that can hurt
 // somebody are built to be noticed.
-import { TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, ring, rise, turning } from "../dsp.mjs";
+import { RATE, TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, ring, rise, turning } from "../dsp.mjs";
 import { clunk, crack, lump, slap, snaps, takes, thump } from "../parts.mjs";
 import { shake } from "../voices.mjs";
 
@@ -50,11 +50,46 @@ function land(random, i) {
 
 /** A wet towel cracks, and somebody isn't there any more. */
 function dash(random, i) {
-  const out = blank(0.24), air = new Filter(), long = 0.23;
-  add(out, crack(random, { low: 1400, high: 8500, tau: 0.0022, click: 0.2 }));
-  add(out, slap(random, { low: 500, high: 4200, tau: 0.006 }), 0.012, 0.4);
-  return add(out, make(long, t => air.step(random.noise(), (650 + 1750 * fall(t, 0.05)) * (1 + 0.04 * i), 1.3).band
-    * rise(t, 0.012) * fall(t, 0.06) * rise(long - t, 0.04)), 0.004, 1.5);
+  const out = blank(0.11), air = new Filter(), long = 0.1;
+  add(out, crack(random, { low: 1400, high: 8500, tau: 0.0022, click: 0.2 }), 0, 0.75);
+  add(out, slap(random, { low: 700, high: 4200, tau: 0.006 }), 0.012, 0.4);
+  return add(out, make(long, t => air.step(random.noise(), 1500 * (1 + 0.04 * i), 1.1).band * rise(t, 0.012) * fall(t, 0.04) * rise(long - t, 0.04)), 0.004, 1.3);
+}
+
+const TEAR = 0.15;
+
+/** What they tear through, on one note. */
+function along(random, i) {
+  const air = new Filter();
+  return make(TEAR, t => air.step(random.noise(), 2300 * (1 + 0.04 * i), 3).band * Math.sin(Math.PI * t / TEAR));
+}
+
+/** Somebody's jacket, zipped from one note to another in one pull. The higher it gets, the faster the teeth go by. */
+function zip(random, i, from, to) {
+  const air = new Filter(), metal = new Filter(), top = Math.max(from, to), out = blank(TEAR + 0.04);
+  let turn = 0, tooth = 0;
+  return add(out, make(TEAR, t => {
+    const hz = from * (to / from) ** (t / TEAR), noise = random.noise();
+    turn += hz / 14 / RATE;
+    if (turn >= 1) {
+      turn -= 1;
+      tooth = random.between(0.75, 1);
+    }
+    tooth *= fall(1 / RATE, 0.0009);
+    const pitch = hz * (1 + 0.04 * i);
+    return (air.step(noise, pitch, 5).band + 3 * metal.step(noise * tooth, 1.35 * pitch, 10).band) * (hz / top) ** 0.3 * rise(t, 0.008) * rise(TEAR - t, 0.004);
+  }));
+}
+
+/** Up to the chin, where it stops with a click. */
+function up(random, i) {
+  return add(zip(random, i, 800, 6000), crack(random, { low: 2600, high: 9000, tau: 0.0016, click: 0.5 }), TEAR - 0.003, 0.3);
+}
+
+/** All the way down, and the jacket flaps open. */
+function down(random, i) {
+  const cloth = new Filter(), flap = 0.04;
+  return add(zip(random, i, 6000, 800), make(flap, t => cloth.step(random.noise(), 700, 1.2).band * Math.sin(Math.PI * t / flap) ** 2), TEAR - 0.02, 0.8);
 }
 
 /** The pad lets go like a ruler held over the edge of a desk, and the twang climbs as it throws you. */
@@ -246,6 +281,8 @@ const dull = true;
 
 export default [
   ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
-  ...takes("dash", 3, dash, { dull }), ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, poof, { dull }),
+  ...takes("dash", 3, dash, { dull }),
+  ...takes("rush_level", 3, along, { dull }), ...takes("rush_up", 2, up, { dull }), ...takes("rush_down", 2, down, { dull }),
+  ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, poof, { dull }),
   ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("split", 2, sag), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch), ...takes("warning", 1, warning, { dull }),
 ];

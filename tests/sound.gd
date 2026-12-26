@@ -44,6 +44,7 @@ func _run() -> void:
 	_rocks()
 	_roofs()
 	_dives()
+	_dashes()
 	_bro_fu()
 	_parachutes()
 	_tennis()
@@ -308,6 +309,45 @@ func _dives() -> void:
 	if absf(heard - Fighter.CURL_TIME - Fighter.DIVE_TIME) > 2 * STEP:
 		_fail("The whistle lasts %f s and a dive %f s" % [heard, Fighter.CURL_TIME + Fighter.DIVE_TIME])
 	sound.free()
+
+
+# The air rises with whoever dashes up and falls with whoever goes down, whichever way that is on screen and however late
+# they pointed there. Once it's too late the dash stays level, and one that catches something at once has no air at all.
+func _dashes() -> void:
+	var inputs := Controls.new()
+	for i: int in 2:
+		inputs.seats[i].assign(i)
+	var seat := inputs.seats[0]
+	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
+	var arena := Stage.room(game.arena)
+	game.phase = Series.Phase.PLAY
+	for world: Rules.World in [Rules.World.NORMAL, Rules.World.FLIP]:
+		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2(1, -1).normalized()]:
+			for late: int in [0, 3, 4, -1]:
+				arena.set_world(world)
+				for i: int in 2:
+					game.fighters[i] = Fighter.new(i, i, [Vector2(400, 420), arena.spawns[1]][i], arena)
+				var sound := _sound()
+				sound.tick(STEP, game)
+				game.event.connect(sound.event)
+				seat.release()
+				for tick: int in 8:
+					if tick == maxi(late, 0):
+						seat.motion(way, false)
+					seat.button(Controls.DODGE, tick == 0)
+					game.step(STEP)
+					inputs.end_tick()
+					if late < 0:
+						game.fighters[0].dash = 0.0
+					sound.tick(STEP, game)
+				var wanted := ["dash"]
+				if late >= 0:
+					wanted.append("rush_level" if late > 3 or not way.y else "rush_up" if way.y < 0 else "rush_down")
+				var heard := _heard(sound, &"move")
+				heard.sort()
+				if heard != wanted:
+					_fail("A dash to %s that's pointed there after %d ticks, in world %d, sounds like %s, not %s" % [way, late, world, heard, wanted])
+				sound.free()
 
 
 # Two teammates say the Bro-Fu with a rival and some dirt between them. It breaks off when one of them lets go, and

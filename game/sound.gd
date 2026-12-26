@@ -111,6 +111,8 @@ const MIX := {
 	&"kick": [&"move", -18.0, 0.04],
 	&"land": [&"move", -21.0, 0.06],
 	&"dash": [&"move", -14.0, 0.04],
+	&"rush": [&"move", -10.0, 0.04],
+	&"rush_level": [&"move", -12.0, 0.04],
 	&"launch": [&"pad", -9.0, 0.02],
 	&"warp": [&"pad", -9.0, 0.03],
 	&"return": [&"pad", -9.0, 0.04],
@@ -225,6 +227,8 @@ const SEMITONE := 1.0595
 # The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
 const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
+# A dash at least this steep sounds like one that goes straight up or down.
+const LEAN := 0.3
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
 const LOOT_GAP := 0.13
@@ -286,6 +290,8 @@ var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _blow := 0.0
+# Who has just dashed, and may still change their mind about the way.
+var _dashes: Array[int] = []
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 var _settled := 0.0
@@ -446,10 +452,13 @@ func set_volumes(music: float, effects: float) -> void:
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
-		&"jump", &"flip", &"kick", &"land", &"dash", &"launch", &"warp", &"crack", &"glass", &"carry", &"drop", &"move":
+		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"crack", &"glass", &"carry", &"drop", &"move":
 			_soon(kind, at)
 		&"punch", &"clash", &"throw", &"clonk", &"stomp", &"thud":
 			_soon(kind, at)
+		&"dash":
+			_soon(kind, at)
+			_dashes.append(actor)
 		&"windup": _hold(kind, at, func() -> bool: return _fighter(actor).windup > 0)
 		&"dive": _hold(kind, at, func() -> bool: return _fighter(actor).diving)
 		&"pop":
@@ -680,6 +689,7 @@ func _forget() -> void:
 	_queue.clear()
 	_flying.clear()
 	_struck.clear()
+	_dashes.clear()
 	_popped = null
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
@@ -748,6 +758,18 @@ func _hold(cue: StringName, at: Vector2, still: Callable, lift := 0.0, pitch := 
 	var voice := play(cue, _spot(at), lift, pitch)
 	if voice:
 		_held[voice] = still
+
+
+# The air somebody dashes through rises and falls with them. It starts when it's too late to change the way.
+func _rush(dt: float) -> void:
+	for id: int in _dashes.duplicate():
+		var body := _fighter(id)
+		if body.dash - dt > Fighter.DASH_WINDOW - Fighter.LATE_WAY:
+			continue
+		_dashes.erase(id)
+		if body.dash > 0:
+			var climb := -body.dash_way.y * body.down
+			play(&"rush_up" if climb > LEAN else &"rush_down" if climb < -LEAN else &"rush_level", _spot(body.center()))
 
 
 # An arm goes on creaking for as long as it's held back, and several of them take turns. It starts as the
@@ -886,6 +908,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_wind_back()
 			_swell()
 			_unfold()
+			_rush(dt)
 			_strain(dt)
 			_let_go()
 		_land(dt)
