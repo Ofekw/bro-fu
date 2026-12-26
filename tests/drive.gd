@@ -153,7 +153,7 @@ class Ledger:
 	const REACH := 210.0
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
-		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally"]
+		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -296,6 +296,8 @@ class Ledger:
 				_take(bout, "shot", actor)
 				_shots[bout.cause] = {"frame":frame, "spots":_spots(bout)}
 				rallies.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0, "count":data})
+			&"fuse":
+				_shots[bout.cause] = {"frame":frame}
 			&"loose":
 				_loose[bout.get(&"boulder")] = frame
 			&"offer", &"answer", &"waver", &"snub", &"beam":
@@ -335,10 +337,15 @@ class Ledger:
 				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
 					"life":(frame - _entered.get(target, _go)) / 60.0}
 				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
-				if how in [&"punch", &"stomp", &"beam", &"rock"]:
+				if how in [&"punch", &"stomp", &"beam", &"rock", &"blast"]:
+					var told := int(_tells.get(actor, frame))
+					if how == &"rock":
+						told = _loosened(bout, target)
+					elif how == &"blast":
+						told = _shots[bout.cause].frame
 					report.how = str(how)
 					report.dash = _dash.get(target, false)
-					report.warning = frame - (_loosened(bout, target) if how == &"rock" else int(_tells.get(actor, frame)))
+					report.warning = frame - told
 				elif actor < 0:
 					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
 				else:
@@ -779,7 +786,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			var how: Variant = match_now.get(&"how")
 			if how:
 				report.how = how
-			if how not in [&"throw", &"rally", &"punch", &"stomp", &"beam", &"rock"]:
+			if how not in [&"throw", &"rally", &"punch", &"stomp", &"beam", &"rock", &"blast"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := match_now.arena.on_screen(at)

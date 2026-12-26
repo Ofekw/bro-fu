@@ -242,6 +242,7 @@ MEASURES = {
         ("... from the second arm going up to a Bro-Fu", "{:.2f}", warning("beam")),
         ("... from a shot being sent back to its hit", "{:.2f}", warning("rally")),
         ("... from rock coming loose to its landing on someone", "{:.2f}", warning("rock")),
+        ("... from the fuse being lit to a blast", "{:.2f}", warning("blast")),
         ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
         ("Killer wasn't the nearest rival", "{:.0f}%", rival_kos(
             lambda ko: not ko["nearest"], lambda ko: ko.get("rivals", 0) > 1)),
@@ -255,6 +256,7 @@ MEASURES = {
         ("By a Bro-Fu", "{:.0f}%", lambda m: share(len(kos(m, "beam")), len(kos(m)))),
         ("By a shot that was sent back", "{:.0f}%", lambda m: share(len(kos(m, "rally")), len(kos(m)))),
         ("By falling rock", "{:.0f}%", lambda m: share(len(kos(m, "rock")), len(kos(m)))),
+        ("By dynamite", "{:.0f}%", lambda m: share(len(kos(m, "blast")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
         ("By spikes", "{:.0f}%", lambda m: share(len(kos(m, "spikes")), len(kos(m)))),
     ],
@@ -268,6 +270,12 @@ MEASURES = {
         ("... that are sent back again", "{:.0f}%", lambda m: share(returns(m, 2), returns(m, 1))),
         ("Longest rally in a match", "{:.0f}", lambda m: middle(
             [max((back["count"] for back in match["rallies"]), default=0) for match in m if "rallies" in match])),
+    ],
+    "DYNAMITE": [
+        ("Bundles lit in a match", "{:.1f}", lambda m: tally(m, "fuse") / len(m)),
+        ("KOs for every ten of them", "{:.1f}", lambda m: 10 * len(kos(m, "blast")) / tally(m, "fuse") if tally(m, "fuse") else None),
+        ("... that were the lighter's own side", "{:.0f}%", lambda m: share(
+            sum(ko["by"] < 0 for ko in kos(m, "blast")), len(kos(m, "blast")))),
     ],
     "DASHES": [
         ("Dashes a minute", "{:.0f}", rate("dash")),
