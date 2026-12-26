@@ -13,19 +13,24 @@ const Series = preload("res://game/series.gd")
 
 # Lines come in pieces this far apart. They start out this long.
 const EVERY := 24.0
-const DASH := 8.0
-const THICK := 3.0
-const RIM := 1.5
+const DASH := 12.0
+# These two are in pixels of the screen, so lines are as easy to see on a big map.
+const THICK := 4.5
+const RIM := 2.0
 # How much air a ledge needs above it, and how long it has to be, in cells. A fighter is 4 cells tall.
 const ROOM := 4
 const SHORTEST := 2
+# Anything shorter than this is only worth a line as part of a longer slope.
+const SLIVER := 4
 # How many rows are read each tick. It goes round and round, because people dig in the meantime.
 const ROWS := 8
 const FADE := 0.12
-# Ledges show best this close to somebody in the fight, and not at all this far from everyone.
-const CLEAR := 150.0
-const GONE := 340.0
-# Drops between a fighter and where they'd land.
+# Ledges show best this close to somebody in the fight, and not at all this far from everyone. That's
+# about as far as anyone gets in a second.
+const CLEAR := 120.0
+const GONE := 280.0
+# What falls into a cradle: how many drops, and how far apart.
+const DROPS := 3
 const DRIP := 14.0
 
 # The side that's on its way, how well it shows, and how far the gaps in its lines have closed.
@@ -111,13 +116,25 @@ func paint(canvas: Ink, series: Series, shown: Rect2, still: bool) -> void:
 	for row: int in _ledges.size():
 		var ends := _ledges[row]
 		for i: int in range(0, ends.size(), 2):
-			_line(canvas, arena, shown, rock.corner(ends[i], row), (ends[i + 1] - ends[i]) * Ground.CELL)
+			if ends[i + 1] - ends[i] >= SLIVER or _goes_on(row, ends[i], ends[i + 1]):
+				_line(canvas, arena, shown, rock.corner(ends[i], row), (ends[i + 1] - ends[i]) * Ground.CELL)
 	for panel: Arena.Platform in _side.platforms:
 		if panel.solid:
 			_line(canvas, arena, shown, Vector2(panel.left(), panel.pos.y), panel.width)
 	for i: int in series.fighters.size():
 		if series.fighters[i].hp > 0:
 			_mark(canvas, series, shown, i, still)
+
+
+# Whether a ledge carries on past either end, a step or two up or down at most.
+func _goes_on(row: int, start: int, end: int) -> bool:
+	var columns := _side.ground.columns
+	for step: int in range(-2, 3):
+		var ends := _ledges[posmod(row + step, _ledges.size())]
+		for i: int in range(0, ends.size(), 2):
+			if ends[i] == end % columns or ends[i + 1] % columns == start:
+				return true
+	return false
 
 
 # How far along the endless map to draw something that's between these two, for every copy that shows.
@@ -140,6 +157,7 @@ func _line(canvas: Ink, arena: Arena, shown: Rect2, start: Vector2, length: floa
 		return
 	var end := start.x + length
 	var half := lerpf(DASH, EVERY, _closed) * 0.5
+	var pixel := shown.size.x / 1280.0
 	for lap: float in _laps(arena, shown, start.x, end):
 		var pieces: Array[Rect2] = []
 		var shades := PackedFloat32Array()
@@ -149,14 +167,14 @@ func _line(canvas: Ink, arena: Arena, shown: Rect2, start: Vector2, length: floa
 			var right := minf(end, middle + half)
 			var shade := _shade * _nearness(near, middle, arena.width) if right > left else 0.0
 			if shade > 0.02 and lap + right > shown.position.x and lap + left < shown.end.x:
-				pieces.append(Rect2(lap + left, start.y - 1, right - left, THICK))
+				pieces.append(Rect2(lap + left, start.y - pixel, right - left, THICK * pixel))
 				shades.append(shade)
 			middle += EVERY
 		# All the rims go first, so whole lines have none in between.
 		for i: int in pieces.size():
-			canvas.draw_rect(pieces[i].grow(RIM), Color(Look.INK, 0.75 * shades[i]))
+			canvas.draw_rect(pieces[i].grow(RIM * pixel), Color(Look.INK, 0.8 * shades[i]))
 		for i: int in pieces.size():
-			canvas.draw_rect(pieces[i], Color(Look.NEON_CYAN, shades[i]))
+			canvas.draw_rect(pieces[i], Color(Look.PAPER, shades[i]))
 
 
 # 1 close to somebody, 0 far from everyone. Each of them is a place along the map and how far up or down.
@@ -204,16 +222,26 @@ func _mark(canvas: Ink, series: Series, shown: Rect2, index: int, still: bool) -
 				canvas.draw_line(at - way.orthogonal() * 4, at + way.orthogonal() * 4, tint, 3)
 		return
 	var fall := drop(arena, from)
-	var feet := from + Vector2(0, Fighter.HALF_HEIGHT)
-	for lap: float in _laps(arena, shown, from.x - 20, from.x + 20):
+	var feet := from.y + Fighter.HALF_HEIGHT
+	# A few drops fall into the cradle they'd land in. Without a floor they trail off below the feet.
+	var lands := is_finite(fall)
+	var floor_y := wrapf(feet + fall, Arena.TOP, arena.bottom) if lands else 0.0
+	var fresh := 0.0 if still else fmod(_time * 80, DRIP)
+	for lap: float in _laps(arena, shown, from.x - 24, from.x + 24):
 		var x := from.x + lap
-		var down := 6.0 + (0.0 if still else fmod(_time * 90, DRIP))
-		while down < minf(fall, arena.height) - 8:
-			var y := wrapf(feet.y + down, Arena.TOP, arena.bottom)
-			canvas.draw_rect(Rect2(x - 3, y - 1.5, 6, 9), rim)
-			canvas.draw_rect(Rect2(x - 1.5, y, 3, 6), tint)
-			down += DRIP
-		if is_finite(fall):
-			var y := wrapf(feet.y + fall, Arena.TOP, arena.bottom)
-			canvas.draw_rect(Rect2(x - 18, y - 5, 36, 9), Color(Look.INK, _shade))
-			canvas.draw_rect(Rect2(x - 16, y - 3, 32, 5), tint)
+		for i: int in DROPS + 1:
+			var far := i * DRIP + (DRIP - fresh if lands else fresh)
+			if lands and far + 14 > fall:
+				break
+			var y := floor_y - 12 - far if lands else feet + 6 + far
+			var faint := clampf(1.0 - far / (DROPS * DRIP), 0.0, 1.0) * clampf(far / 6.0, 0.0, 1.0)
+			canvas.draw_rect(Rect2(x - 4, y - 2, 8, 11), Color(rim, rim.a * faint))
+			canvas.draw_rect(Rect2(x - 2, y, 4, 7), Color(tint, tint.a * faint))
+		if lands:
+			var parts: Array[Rect2] = [
+				Rect2(x - 20, floor_y - 3, 40, 6), Rect2(x - 20, floor_y - 12, 5, 10), Rect2(x + 15, floor_y - 12, 5, 10),
+			]
+			for part: Rect2 in parts:
+				canvas.draw_rect(part.grow(2), Color(Look.INK, _shade))
+			for part: Rect2 in parts:
+				canvas.draw_rect(part, tint)
