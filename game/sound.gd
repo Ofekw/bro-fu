@@ -71,9 +71,9 @@ const MIX := {
 	&"strain": [&"arm", -7.5, 0.01],
 	&"punch": [&"fist", -7.0, 0.03],
 	&"clash": [&"fist", -5.0, 0.03],
-	&"throw": [&"fist", -8.0, 0.04],
-	&"clonk": [&"fist", -5.0, 0.04],
-	&"clatter": [&"rock", -13.0, 0.05],
+	&"throw": [&"fist", -4.0, 0.04],
+	&"clonk": [&"fist", -1.0, 0.04],
+	&"clatter": [&"rock", -4.0, 0.05],
 	&"loot": [&"ammo", -11.0, 0.0],
 	# And their boots. The whistle warns whoever is underneath.
 	&"dive": [&"whistle", -7.0, 0.02],

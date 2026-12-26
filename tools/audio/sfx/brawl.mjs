@@ -58,12 +58,14 @@ function toss(random, i) {
   return out;
 }
 
-/** The gun lands, turns over and lies down. */
-function clatter(random) {
-  const out = blank(0.3);
-  for (const [at, gain] of [[0, 1], [0.09, 0.7], [0.14, 0.4], [0.165, 0.25]]) {
-    add(out, clunk(random, 860 * random.between(0.9, 1.1), { tau: 0.008, bright: 0.7 }), at, gain);
-    add(out, lump(random, { low: 1500, high: 6000, count: 9, tau: 0.018, long: 0.1 }), at, gain * 0.3);
+/** The gun lands like a dropped spanner: every hop is shorter and higher than the last, until it buzzes and lies still. */
+function clatter(random, i) {
+  const out = blank(0.42);
+  for (let k = 0, at = 0, wait = 0.098 + 0.008 * i, gain = 1; k < 9; k++, at += wait, wait *= 0.66, gain *= 0.84) {
+    const hz = 1950 * 1.07 ** k * random.between(0.97, 1.03), tau = mix(0.02, 0.007, k / 8);
+    add(out, crack(random, { low: 1900, high: 5200, tau: 0.0042, click: 0.35 }), at, 1.3 * gain);
+    add(out, ring(0.14, [[hz, tau, 1], [hz * 1.37, tau * 0.8, 0.9, 1], [hz * 1.83, tau * 0.6, 0.7, 2], [hz * 0.43, tau * 0.6, 0.5, 3]]), at, 0.5 * gain);
+    if (k < 2) add(out, clunk(random, 820, { tau: 0.009, bright: 0.6 }), at, 0.55 * gain);
   }
   return out;
 }
@@ -82,7 +84,7 @@ function clonk(random, i) {
     return (Math.sin(skull(f)) + 0.4 * Math.sin(bone(f * 2.71)) * fall(t, 0.02)) * rise(t, 0.0007) * fall(t, 0.055);
   }), 1.8, 0.25));
   add(out, lump(random, { low: 1300, high: 6500, count: 16, tau: 0.03, slope: 0.4 }), 0, 0.16);
-  add(out, clatter(random), 0.21, 0.4);
+  add(out, clatter(random, i), 0.21, 0.4);
   // They fly in a circle, so they come closer and go away again.
   for (let k = 0; k < 6; k++) add(out, tweet([1, 0.84, 1.12][k % 3]), 0.13 + 0.1 * k, 0.6 * (0.75 + 0.25 * Math.cos(TAU * k / 3)) * (1 - 0.11 * k));
   return out;
