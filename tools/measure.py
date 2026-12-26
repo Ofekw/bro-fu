@@ -209,6 +209,22 @@ def picks(matches):
     return found
 
 
+def bets(matches):
+    """Everyone who was out and could back one of the others: for how long, whom they backed last and who won the round."""
+    return [bet for match in matches for bet in match.get("bets", [])]
+
+
+def first_bets(matches):
+    """The same for whoever could do it longest in each round."""
+    longest = {}
+    for number, match in enumerate(matches):  # enumerate() counts along, like Select((match, number) => ...).
+        for bet in match.get("bets", []):
+            place = (number, bet["map"])
+            if place not in longest or bet["had"] > longest[place]["had"]:
+                longest[place] = bet
+    return list(longest.values())
+
+
 def tally(matches, kind):
     return sum(match.get("counts", {}).get(kind, 0) for match in matches)
 
@@ -393,6 +409,15 @@ MEASURES = {
         ("Seconds they had for it", "{:.1f}", lambda m: middle([pick["had"] for pick in picks(m)])),
         ("Map won by the side that chose", "{:.0f}%", lambda m: share(
             sum(pick["won"] is True for pick in picks(m)), sum(pick["won"] is not None for pick in picks(m)))),
+    ],
+    "BACKING SOMEONE WHILE YOU'RE OUT": [
+        ("Seconds the first one out has for it", "{:.1f}", lambda m: middle([bet["had"] for bet in first_bets(m)])),
+        ("Rounds where that's 1.5 seconds or more", "{:.0f}%", lambda m: share(
+            sum(bet["had"] >= 1.5 for bet in first_bets(m)), len(rounds(m)))),
+        ("First ones out who backed someone", "{:.0f}%", lambda m: share(
+            sum(bet["on"] >= 0 for bet in first_bets(m)), len(rounds(m)))),
+        ("Bets that were right", "{:.0f}%", lambda m: share(
+            sum(bet["on"] == bet["won"] for bet in bets(m)), sum(bet["on"] >= 0 for bet in bets(m)))),
     ],
     "DYNAMITE": [
         ("Bundles lit in a match", "{:.1f}", lambda m: tally(m, "fuse") / len(m)),

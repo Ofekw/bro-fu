@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
+const Bets = preload("res://game/bets.gd")
 const Blast = preload("res://game/blast.gd")
 const BroFu = preload("res://game/bro_fu.gd")
 const Cast = preload("res://game/cast.gd")
@@ -49,6 +50,7 @@ const UNDEAD_FAR := 2.25
 const MAPS := 7
 const JOB_MAPS := 3
 const TO_WIN := 4
+const SOLO_STARTS := [[0, 2, 1, 3], [0, 1, 2, 3], [0, 1, 3, 2]]
 const INTERMISSION := 1.48
 const RESULT_GUARD := 0.38
 # Nobody has won the round yet, and it isn't a draw either.
@@ -86,11 +88,15 @@ var pinata: Pinata
 var bros: Array[BroFu] = []
 # Which gun everyone starts the next map with, for whoever is out first to choose. Null while there's no choice.
 var remote: Remote
+# With Bets on, and everyone for themselves: who's backing whom. Null while there's nothing to win.
+var bets: Bets
 # The world prize someone has taken, and the seconds until it hits. Without Heads Up most hit at
 # once, but the rock never turns without a warning.
 var coming := Rules.World.NORMAL
 var coming_in := 0.0
 var map := 1
+# Whether it's two against two. Otherwise everyone's a side of their own.
+var pairs := false
 # How many seconds someone is out for, or 0 for until the next map.
 var out_for: int:
 	get: return rules.return_delay(mode, players.size())
@@ -112,6 +118,8 @@ var _bringer: Fighter
 var _demonstrator: Fighter
 # Who chose this map's gun, or -1.
 var _picker := -1
+# Who backed the winner of the last map.
+var _paid: Array[int] = []
 var _climb := 0.0
 var _least_lost := INF
 var _framing: Framing
@@ -125,6 +133,7 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 	rules = options
 	initial_seed = key
 	players = controls.lineup()
+	pairs = players.size() == 4 and not rules.solo
 	for id: int in players:
 		if side_of(id) not in sides:
 			sides.append(side_of(id))
@@ -132,7 +141,7 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 
 
 func side_of(id: int) -> int:
-	return id % 2 if players.size() == 4 else id
+	return id % 2 if pairs else id
 
 
 # Until a side is halfway to winning, or for the first half of the maps. "ahead" asks about a later map, as if the
@@ -222,19 +231,23 @@ func _open_map() -> void:
 	gun = remote.guns[remote.pick] if remote else rules.starting_power(arena.map_seed, early())
 	_picker = remote.holder if remote else -1
 	remote = _next_remote()
+	bets = Bets.new() if rules.bets and not timed and not pairs and players.size() > 2 and _goes_on() else null
 	intermission = INTERMISSION
 	fighters.clear()
 	pulses.clear()
 	map_kos.fill(0)
-	var rotation := posmod(initial_seed + map - 1, 3) if players.size() == 3 else 0
 	for i: int in players.size():
 		var id := players[i]
 		if controls.seats[id].source == Controls.CPU:
 			controls.seats[id].release()
-		var start := arena.spawns[(i + rotation) % players.size()]
+		var start := arena.spawns[_start_of(i)]
 		var body := Fighter.new(id, side_of(id), start, arena)
 		body.power = gun
+		if id in _paid:
+			body.capacity += 1
+			body.ammo += 1
 		fighters.append(body)
+	_paid.clear()
 	_pair_up()
 	_framing = Framing.new(arena, fighters) if rules.dynamic_camera else null
 	phase = Phase.READY
@@ -250,9 +263,23 @@ func _open_map() -> void:
 	_hang()
 
 
+# Which of the map's starts is for this place in the line-up. With four, the first and third are close together, and so
+# are the second and fourth. Partners keep those. On your own you change around, and so does who's beside you.
+func _start_of(place: int) -> int:
+	if pairs or players.size() < 3:
+		return place
+	var turn := posmod(initial_seed + map - 1, 6)
+	return (place + turn) % 3 if players.size() == 3 else SOLO_STARTS[turn % 3][(place + turn % 2 * 2) % 4]
+
+
+# Whether there's sure to be another map, or could be.
+func _goes_on() -> bool:
+	return mode == Mode.LAST or map < map_limit
+
+
 # Only where being out lasts until the next map, there is one, and the rules leave its gun open.
 func _next_remote() -> Remote:
-	if not rules.poison or timed or rules.start_form != Rules.RANDOM_FORM or (mode != Mode.LAST and map >= map_limit):
+	if not rules.poison or timed or rules.start_form != Rules.RANDOM_FORM or not _goes_on():
 		return null
 	var key := _seed_of(map + 1)
 	return Remote.new(rules.starting_power(key, early(1)), rules.starting_power(key, early(1), true))
@@ -260,7 +287,7 @@ func _next_remote() -> Remote:
 
 func _pair_up() -> void:
 	bros.clear()
-	if not rules.bro_fu or players.size() != 4:
+	if not rules.bro_fu or not pairs:
 		return
 	for side: int in sides:
 		var ids: Array[int] = []
@@ -312,6 +339,8 @@ func step(dt: float) -> void:
 	clock += dt
 	if remote:
 		_use_remote(dt)
+	if bets and phase == Phase.PLAY:
+		_take_bets(dt)
 	if phase == Phase.RESULT and clock >= intermission:
 		advance_result()
 		return
@@ -729,7 +758,7 @@ func _collect() -> void:
 	if not winner:
 		return
 	# Three hits can cost three shots, so whoever gets it has them all back, whatever it is.
-	winner.ammo = rules.ammo
+	winner.ammo = winner.capacity
 	if pad.power:
 		winner.volley += 1
 		winner.power = pad.power
@@ -1330,7 +1359,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
 				map_kos[attacker.side] += 1
-				if players.size() == 4:
+				if pairs:
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
 			if rules.zombies and arena.night and not timed:
@@ -1476,6 +1505,30 @@ func _pass_remote() -> void:
 		event.emit(&"remote", holder, -1, Vector2.ZERO, remote.pick)
 
 
+# Whoever is out can back one of the others. A computer goes by who has most shots left. While there's a hand to bring up
+# or a head to steer, that needs the same keys.
+func _take_bets(dt: float) -> void:
+	var up: Array[Fighter] = []
+	var out: Array[Fighter] = []
+	for body: Fighter in fighters:
+		if body.hp > 0 or (body.grave and body.grave.out > 0.0):
+			up.append(body)
+		elif not body.grave and not body.head:
+			out.append(body)
+	bets.follow(up, arena)
+	for body: Fighter in out:
+		if bets.row.is_empty():
+			return
+		var best: Fighter
+		for i: int in up.size():
+			var other := up[posmod(arena.map_seed + body.id + i, up.size())]
+			if not best or other.ammo > best.ammo:
+				best = other
+		if bets.take(body.id, controls.seats[body.id], best.id, dt):
+			var pick := bets.backed[body.id]
+			event.emit(&"bet", body.id, pick, fighters[players.find(pick)].center(), bets.way_to(pick))
+
+
 # Out on the same tick, the side that's behind goes first.
 func _picks_before(one: Fighter, other: Fighter) -> bool:
 	if scores[one.side] != scores[other.side]:
@@ -1511,6 +1564,11 @@ func _end_map(side: int) -> void:
 		if remote.holder >= 0 and controls.seats[remote.holder].source != Controls.CPU:
 			intermission = maxf(INTERMISSION, Remote.LEAST - remote.held)
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
+	if bets and not _over():
+		for id: int in bets.backed:
+			if side_of(bets.backed[id]) == side:
+				_paid.append(id)
+				event.emit(&"paid", id, bets.backed[id], Vector2.ZERO, 1)
 
 
 func _leader(points: Array[int]) -> int:

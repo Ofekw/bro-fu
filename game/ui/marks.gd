@@ -1428,7 +1428,7 @@ func _signs() -> void:
 		Series.Mode.DESK:
 			var tint := Look.GOOD
 			if job.owner >= 0:
-				tint = Look.TEAM[job.owner][0] if series.players.size() == 4 else Look.CREW[job.owner][0]
+				tint = Look.TEAM[job.owner][0] if series.pairs else Look.CREW[job.owner][0]
 			elif job.owner == Objective.CONTESTED:
 				tint = Look.WARNING
 			_sign(_goal_sign, job.target, Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)

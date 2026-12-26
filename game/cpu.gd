@@ -1697,13 +1697,13 @@ func _seek_prize(game: Series, body: Fighter, pad: Arena.Pickup) -> bool:
 	if not pad.shield and not chance and (not spotted or (body.power and _loaded and not pad.world)):
 		return false
 	# Hold a firing lane instead of piling onto a teammate who's already closer.
-	if game.players.size() == 4:
+	if game.pairs:
 		for ally: Fighter in game.fighters:
 			if ally == body or ally.side != body.side or not ally.hp:
 				continue
 			if game.arena.delta(ally.pos, spot).length() < minf(258, gap):
 				return false
-	elif game.players.size() == 3 and pad.shield and _reach > 200:
+	elif game.sides.size() > 2 and pad.shield and _reach > 200:
 		return pad.cooldown < 0.3
 	return true
 

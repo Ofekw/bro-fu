@@ -164,7 +164,7 @@ func say(words: String, hold: float, tone := Color.TRANSPARENT) -> void:
 
 # Where the ring for a world effect is on screen.
 func ring_at() -> Vector2:
-	var plate := -_span() * 0.5 + (_side_width() + SEAM if series.sides.size() == 2 else 0.0)
+	var plate := -_span() * 0.5 + (_side_width() + SEAM) * _before_core()
 	return position + Vector2(plate + RING + 11.0, 0) * scale
 
 
@@ -272,15 +272,20 @@ func _draw() -> void:
 	var wide := _side_width()
 	var pen := -_span() * 0.5
 	for i: int in many:
-		if i == (1 if many == 2 else 0):
+		if i == _before_core():
 			if _wide > SLIM:
 				_core(sheet, pen + _wide * 0.5)
 			pen += _wide + minf(_wide, SEAM)
-		_side(sheet, series.sides[i], pen + wide * 0.5, wide, many == 2 and i == 1)
+		_side(sheet, series.sides[i], pen + wide * 0.5, wide, _before_core() and i >= _before_core())
 		pen += wide + SEAM
 	if series.mode != Series.Mode.LAST:
 		_maps(sheet, Vector2(0, TALL * 0.5 + 8.0))
 	sheet.draw(self)
+
+
+# How many sides stand to the left of the middle plate. Three leave no middle.
+func _before_core() -> int:
+	return 0 if series.sides.size() == 3 else series.sides.size() / 2
 
 
 func _span() -> float:
@@ -297,13 +302,13 @@ func _crew(side: int) -> Array[int]:
 
 
 func _side_width() -> float:
-	var badges := BADGE_STEP * (2 if series.players.size() == 4 else 1)
+	var badges := BADGE_STEP * (2 if series.pairs else 1)
 	return 26.0 + badges + (LINK if series.bros else 0.0) + (SLOT_STEP * Series.TO_WIN if series.mode == Series.Mode.LAST else 50.0) * (1.0 - _fold)
 
 
 # "flip" mirrors the order, so both sides fill towards the crown between them.
 func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> void:
-	var pair := series.players.size() == 4
+	var pair := series.pairs
 	var tones: Array = Look.TEAM[side] if pair else Look.CREW[side]
 	var way := -1.0 if flip else 1.0
 	var won := series.phase == Series.Phase.RESULT and series.round_winner == side and focus > 0.0

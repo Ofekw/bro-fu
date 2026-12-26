@@ -2601,11 +2601,13 @@ func _results() -> void:
 		[[0, 1, 2, 3], {0: 3, 1: 7}, [0, 1], "WINNERS!"],
 		[[0, 1, 2, 3], {0: 4, 1: 4}, [0, 1], "DRAW!"],
 		[[1, 3], {1: 0, 3: 0}, [1, 3], "DRAW!"],
+		[[0, 1, 2, 3], {0: 1, 1: 0, 2: 9, 3: 4}, [0, 2, 1, 3], "WINNER!"],
 	]
 	for i: int in ends.size():
 		var end: Array = ends[i]
 		_fresh_3d()
 		game.rules.mode = Series.Mode.SLAYER
+		game.rules.solo = end[1].size() == 4
 		game.rules.still = i % 2 == 1
 		game.page = Controls.Page.FIGHTERS
 		for id: int in end[0]:

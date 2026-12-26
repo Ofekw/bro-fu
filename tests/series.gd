@@ -25,6 +25,10 @@ func _initialize() -> void:
 	if game.round_winner != 0 or game.scores[0] != 1 or game.fighters[1].hp != 0:
 		_fail("The default attack must be able to end a duel and score a survival point")
 	_check_sides()
+	_solo_starts()
+	_solo_match()
+	_bets()
+	_no_bets()
 	_head_start()
 	_shared_frame()
 	_follow_camera()
@@ -2627,22 +2631,184 @@ func _ticks(game: Series, frames: int) -> void:
 
 
 func _check_sides() -> void:
+	for solo: bool in [false, true]:
+		_check_allies(solo)
+
+
+func _check_allies(solo: bool) -> void:
 	for count: int in [3, 4]:
+		var rules := Arena.Rules.new()
+		rules.solo = solo
 		var controls := Controls.new()
 		var join := InputEventKey.new()
 		join.physical_keycode = KEY_C
 		join.pressed = true
 		for i: int in count:
 			controls.feed(join, true)
-		var game := Series.new(controls, 84, Series.Mode.LAST)
+		var game := Series.new(controls, 84, Series.Mode.LAST, rules)
 		var actors := game.fighters
 		for i: int in count:
 			for j: int in range(i + 1, count):
 				var target := Fighter.new(j, actors[j].side, actors[j].pos, game.arena)
 				var pulse := Cast.Pulse.new(actors[i], target.center(), Vector2.RIGHT)
 				var blocked := pulse.contact(target) == Fighter.Hit.NONE
-				if blocked != (count == 4 and j - i == 2):
-					_fail("Three-way FFA has no allies; only P1+P3 and P2+P4 share immunity in 2v2")
+				if blocked != (count == 4 and j - i == 2 and not solo):
+					_fail("Three-way FFA has no allies; only P1+P3 and P2+P4 share immunity in 2v2, solo=%s" % solo)
+		if game.sides.size() != (2 if count == 4 and not solo else count) or game.bros.size() != (2 if count == 4 and not solo else 0):
+			_fail("%d players with solo=%s make sides %s and %d pairs" % [count, solo, game.sides, game.bros.size()])
+
+
+# Four on their own. Everyone starts beside everyone else twice in six maps.
+func _solo_starts() -> void:
+	var game := _solo()
+	var beside := {}
+	for map: int in range(1, 7):
+		game.map = map
+		var starts: Array[int] = []
+		for place: int in 4:
+			starts.append(game._start_of(place))
+		for start: int in 4:
+			if start not in starts:
+				_fail("Nobody starts at place %d of map %d: %s" % [start, map, starts])
+		for a: int in 4:
+			for b: int in range(a + 1, 4):
+				if starts[a] % 2 == starts[b] % 2:
+					beside[[a, b]] = beside.get([a, b], 0) + 1
+	if beside.size() != 6 or beside.values().any(func(times: int) -> bool: return times != 2):
+		_fail("On your own everyone must be your neighbour equally often, not %s" % beside)
+
+
+# The round goes on until one is left, and the point is theirs alone. Four times makes the match.
+func _solo_match() -> void:
+	var game := _solo()
+	for map: int in 4:
+		_room(game)
+		_ticks(game, 68)
+		for out: int in [2, 0, 1]:
+			if game.phase != Series.Phase.PLAY:
+				_fail("The round ended before only P4 was left")
+			_knock_out(game, out)
+		_ticks(game, 60)
+		if game.round_winner != 3 or game.scores != [0, 0, 0, map + 1]:
+			_fail("P4 was the last one up, but side %d got it: %s" % [game.round_winner, game.scores])
+			return
+		_ticks(game, 140)
+	if game.phase != Series.Phase.DONE or game.winner != 3:
+		_fail("Four rounds must win P4 the match, not phase %d with winner %d" % [game.phase, game.winner])
+
+
+# Four on their own. Once only P3 and P4 are left, whoever is out can back one of them, and P3 wins.
+func _bets() -> void:
+	# P1 is out first. P3 stands on the left, P4 in the middle and P2 on the right, and P3 wins. Whom P1 backs, in order.
+	var stories: Dictionary[StringName, Array] = {
+		&"P1 pushes left": [2], &"P1 pushes up": [3], &"P1 pushes right": [1], &"P1 pushes down": [],
+		&"P1 pushes left at once": [], &"P1 has been pushing left all along": [], &"P1 pushes left and then right": [2],
+		&"P1 tilts the stick to the right": [1], &"P1 lets go of the stick first and then goes left": [2],
+		&"P3 and P4 change places and P1 pushes left": [3], &"P3 and P4 are nearly level and P1 pushes left": [2],
+		&"P2 is out too and P1 pushes right": [3], &"P2 is out too and P1 pushes up": [],
+		&"P1 pushes right, P2 goes down and P1 pushes left": [1, 2], &"P1 pushes left, P2 goes down and P1 pushes right": [2],
+		&"P1 is a computer and P4 has most shots": [3], &"P1 has a hand to bring up and pushes left": [],
+	}
+	for story: StringName in stories:
+		var said: Array[String] = []
+		var hand := story.begins_with("P1 has a hand")
+		var game := _solo(func(rules: Arena.Rules) -> void:
+			rules.bets = true
+			rules.zombies = hand)
+		_room(game)
+		_ticks(game, 68)
+		for id: int in 4:
+			_stand(game, id, [590, 740, 540, 640][id])
+		game.event.connect(func(kind: StringName, actor: int, target: int, _p: Vector2, _v: int) -> void:
+			if kind in [&"bet", &"paid"]:
+				said.append("%s %d>%d" % [kind, actor, target]))
+		var seat := game.controls.seats[0]
+		if story.begins_with("P1 is a computer"):
+			seat.source = Controls.CPU
+			game.fighters[3].ammo = 2
+		if story.ends_with("all along"):
+			seat.button(Controls.LEFT, true)
+		if story.begins_with("P1 lets go"):
+			seat.motion(Vector2.RIGHT, false)
+		_knock_out(game, 0)
+		if story.begins_with("P2 is out too"):
+			_knock_out(game, 1)
+		for tick: int in range(1, 60):
+			match story:
+				&"P1 pushes left at once": seat.button(Controls.LEFT, tick == 10)
+				&"P1 pushes down": seat.button(Controls.DROP, tick == 30)
+				&"P1 pushes up", &"P2 is out too and P1 pushes up": seat.raised = tick == 30
+				&"P1 pushes left and then right", &"P1 pushes left, P2 goes down and P1 pushes right":
+					seat.button(Controls.LEFT, tick == 30)
+					seat.button(Controls.RIGHT, tick == 50)
+				&"P1 pushes right, P2 goes down and P1 pushes left":
+					seat.button(Controls.RIGHT, tick == 30)
+					seat.button(Controls.LEFT, tick == 50)
+				&"P1 tilts the stick to the right": seat.motion(Vector2.RIGHT if tick >= 30 else Vector2.ZERO, false)
+				&"P1 lets go of the stick first and then goes left":
+					seat.motion(Vector2.RIGHT if tick < 40 else Vector2.LEFT if tick >= 50 else Vector2.ZERO, false)
+				_ when story.ends_with("pushes left"): seat.button(Controls.LEFT, tick == 30)
+				_ when story.ends_with("pushes right"): seat.button(Controls.RIGHT, tick == 30)
+			if tick == 25 and story.begins_with("P3 and P4"):
+				var swapped := story.begins_with("P3 and P4 change")
+				_stand(game, 2, 640 if swapped else 595)
+				_stand(game, 3, 540 if swapped else 585)
+			if tick == 40 and "P2 goes down" in story:
+				_knock_out(game, 1)
+			_ticks(game, 1)
+		if hand:
+			if said:
+				_fail("Left and right must only steer the mound: %s" % [said])
+			continue
+		for id: int in [1, 3]:
+			if game.fighters[id].hp > 0:
+				_knock_out(game, id)
+		_ticks(game, 100)
+		var right: Array[String] = []
+		for id: int in stories[story]:
+			right.append("bet 0>%d" % id)
+		var won: bool = not right.is_empty() and stories[story].back() == 2
+		if won:
+			right.append("paid 0>2")
+		var shots := 2 if won else 1
+		if said != right:
+			_fail("Betting must go %s, not %s, when %s" % [right, said, story])
+		elif game.map != 2 or game.fighters[0].ammo != shots or game.fighters[0].capacity != shots or game.fighters[1].ammo != 1:
+			_fail("P1 must start map 2 with %d shots, not %d, and P2 with 1, when %s" % [shots, game.fighters[0].ammo, story])
+
+
+# When there's nothing to bet on, or nothing to win with it.
+func _no_bets() -> void:
+	for story: StringName in [&"", &"the rule is off", &"it's two against two", &"KOs are timed", &"it's the last map"]:
+		var change := func(rules: Arena.Rules) -> void:
+			rules.bets = story != &"the rule is off"
+			rules.solo = story != &"it's two against two"
+			rules.respawn = 2 if story == &"KOs are timed" else 0
+		var slayer := story in [&"KOs are timed", &"it's the last map"]
+		var game := _solo(change, Series.Mode.SLAYER if slayer else Series.Mode.LAST)
+		while story == &"it's the last map" and game.map < game.map_limit:
+			game.phase = Series.Phase.RESULT
+			game.clock = 1
+			game.advance_result()
+		if (game.bets == null) == (story == &""):
+			_fail("There must only be bets with everyone on their own and another map to come, not when %s" % story)
+
+
+func _solo(change := Callable(), mode := Series.Mode.LAST) -> Series:
+	var controls := Controls.new()
+	for id: int in 4:
+		controls.seats[id].assign(id)
+	var rules := _compact()
+	rules.solo = true
+	rules.zombies = false
+	if change:
+		change.call(rules)
+	return Series.new(controls, 57, mode, rules)
+
+
+# Puts someone new in a seat, standing on the floor of the plain room.
+func _stand(game: Series, id: int, x: float) -> void:
+	game.fighters[id] = Fighter.new(id, game.side_of(id), game.arena.entry(Vector2(x, Stage.FLOOR)), game.arena)
 
 
 func _compact() -> Arena.Rules:

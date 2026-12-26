@@ -194,6 +194,7 @@ class Ledger:
 	var butts: Array[Dictionary] = []
 	# Who had the choice of the next map's gun when a round was over, for how long, and whether they made one.
 	var picks: Array[Dictionary] = []
+	var bets: Array[Dictionary] = []
 	var _remote: Object
 	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
@@ -251,7 +252,8 @@ class Ledger:
 				time.head += int(acting)
 				# And whoever is out first may have the next map's gun to choose.
 				var remote: Object = bout.get(&"remote")
-				var picking: bool = not acting and remote != null and remote.holder == body.id
+				var booth: Object = bout.get(&"bets")
+				var picking: bool = not acting and ((remote != null and remote.holder == body.id) or (booth != null and booth.waiting(body.id)))
 				time.picking += int(picking)
 				_away[body.id] = _away.get(body.id, 0) + 1
 				_idle[body.id] = 0 if acting or picking else _idle.get(body.id, 0) + 1
@@ -430,6 +432,9 @@ class Ledger:
 				for id: int in _away.keys():
 					_end_wait(id)
 				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
+				var booth: Object = bout.get(&"bets")
+				for id: int in booth.asked if booth else {}:
+					bets.append({"map":bout.map, "by":id, "had":booth.asked[id], "on":booth.backed.get(id, -1), "won":actor})
 
 	static func _lost(bout: Series, id: int) -> bool:
 		var head: Object = bout.fighters[bout.players.find(id)].get(&"head")
@@ -526,7 +531,7 @@ class Ledger:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
 			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues, "butts":butts,
-			"picks":picks, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "time":time, "space":space}
+			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -896,7 +901,7 @@ func _scores() -> Dictionary:
 func _side(id: int) -> String:
 	if id < 0:
 		return "-"
-	return Hud.TEAM[id] if styles.size() == 4 else "P%d" % (id + 1)
+	return Hud.TEAM[id] if styles.size() == 4 and game.series.sides.size() == 2 else "P%d" % (id + 1)
 
 
 # The copy of a spot that's in the picture. Older versions never moved the picture, so they have just the one.

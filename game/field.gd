@@ -849,7 +849,7 @@ func _sign(signs: Array[Rect2], at: Vector2, rise: float, upcoming := false) -> 
 	var desk := job.mode == Series.Mode.DESK and not upcoming
 	var pay := job.mode == Series.Mode.PAY
 	var stop := arena.on_screen(at)
-	var pair := series.players.size() == 4
+	var pair := series.pairs
 	var size := Vector2((84 if pair else 62) if desk else 40, 26)
 	var inset := size * 0.5 + Vector2(16, 16)
 	var low := Vector2(0, Arena.strip)
@@ -1044,7 +1044,7 @@ func _ticket(pad: Arena.Pickup, color: Color, charge: float) -> Rect2:
 	draw_rect(bounds, INK)
 	if pad.world:
 		# Punch the whole shift onto the ticket, in scoreboard order.
-		var lineup := [0, 2, 1, 3] if series.players.size() == 4 else series.players
+		var lineup := [0, 2, 1, 3] if series.pairs else series.players
 		var x := base.x - (lineup.size() - 1) * 6
 		for id: int in lineup:
 			var ink: Color = PAINT[id]

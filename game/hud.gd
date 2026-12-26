@@ -181,7 +181,8 @@ func _back_in() -> Drill.Again:
 		return Drill.Again.NEVER
 	if options.zombies and (series.arena.night if series else options.light != Rules.Light.DAY):
 		return Drill.Again.CLIMB
-	return Drill.Again.HOP if options.hop_home and players == 4 else Drill.Again.NEVER
+	var paired := series.pairs if series else not options.solo
+	return Drill.Again.HOP if options.hop_home and paired else Drill.Again.NEVER
 
 
 # Whether fighters act out what the page in front of them is about.
@@ -836,7 +837,7 @@ func _counter(x: int) -> void:
 
 func _score(x: int, id: int) -> void:
 	var color: Color = PAINT[id]
-	var pair := series.players.size() == 4
+	var pair := series.pairs
 	plate(x, 10, 94, 68, color)
 	box(x + 4, 33 if pair else 14, 86, 41 if pair else 60, INK)
 	if pair:
@@ -946,7 +947,7 @@ func _ammo(body: Fighter, trigger: Vector2) -> void:
 
 
 func _side(id: int) -> String:
-	return TEAM[id] if series.players.size() == 4 else "P%d" % (id + 1)
+	return TEAM[id] if series.pairs else "P%d" % (id + 1)
 
 
 func _callouts() -> void:
@@ -1044,7 +1045,7 @@ func _shift_over() -> void:
 
 
 func _victory_pose(win: int, floor_y: int) -> void:
-	var pair := series.players.size() == 4
+	var pair := series.pairs
 	var t := minf(series.clock / 0.28, 1.0)
 	var y := floor_y - roundf(14.0 * sin(PI * t))
 	var reach := 60.0 + 34.0 * pow(maxf(0.0, 1.0 - 2.0 * t), 2) if pair else 0.0

@@ -13,10 +13,11 @@ const Type = preload("res://game/ui/type.gd")
 
 # The buttons, by the key that presses each.
 const BUTTONS := {KEY_ENTER: Menu.MAIN, KEY_ESCAPE: Menu.OTHER, KEY_M: Menu.SOUND, KEY_F11: Menu.FULL}
-# The middles of the columns in pixels: for two teams, for two fighters and for three.
+# The middles of the columns in pixels: for two teams, and for two, three and four fighters.
 const TEAMS: Array[float] = [440.0, 840.0]
 const DUEL: Array[float] = [505.0, 775.0]
 const THREE: Array[float] = [390.0, 640.0, 890.0]
+const FOUR: Array[float] = [265.0, 515.0, 765.0, 1015.0]
 # The scores lie on slabs at the edge of the ledge. This is their row and how tall they are, how big a
 # score and the sign beside it, half the height of a stone outside, and the room between all of these.
 const ROW := 472.0
@@ -29,7 +30,7 @@ const EDGE := 24.0
 const SPLIT := 5.0
 
 
-# How a match ended, the way the podium wants it. The winner of three stands in the middle.
+# How a match ended, the way the podium wants it. The winner of three or four stands in the middle.
 static func sides(game: Series) -> Array[Podium.Party]:
 	var list: Array[Podium.Party] = []
 	var best := 1
@@ -47,12 +48,12 @@ static func sides(game: Series) -> Array[Podium.Party]:
 			best = maxi(best, side.score)
 			list.append(side)
 		side.ids.append(id)
-	if list.size() == 3:
-		for i: int in 3:
+	if list.size() > 2:
+		for i: int in list.size():
 			if list[i].won:
 				list.insert(1, list.pop_at(i))
 				break
-	var places := THREE if list.size() == 3 else TEAMS if list[0].ids.size() > 1 else DUEL
+	var places := FOUR if list.size() == 4 else THREE if list.size() == 3 else TEAMS if list[0].ids.size() > 1 else DUEL
 	for i: int in list.size():
 		var side := list[i]
 		side.x = places[i]
@@ -84,7 +85,7 @@ static func draw(on: Hud, podium: Podium) -> void:
 	Menu.corner(on, over)
 
 
-# Where each side's score goes. Two sides have theirs back to back in the middle, and each of three has
+# Where each side's score goes. Two sides have theirs back to back in the middle, and each of three or four has
 # its own under its column.
 static func slabs(podium: Podium) -> Array[Rect2]:
 	var wide := 0.0

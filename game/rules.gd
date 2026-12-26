@@ -44,6 +44,8 @@ const OPTIONS := {
 	&"zombies": TOGGLE,
 	&"poison": TOGGLE,
 	&"throw_gold": TOGGLE,
+	&"solo": TOGGLE,
+	&"bets": TOGGLE,
 	&"cache_amount": [1, 2, 3, 4, 5],
 	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
 	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
@@ -86,6 +88,9 @@ const OPTIONS := {
 @export var zombies := true
 @export var poison := true
 @export var throw_gold := true
+## Four players fight everyone for themselves instead of two against two.
+@export var solo := false
+@export var bets := false
 @export var cache_amount := 2
 @export var cache_delay := 4
 @export var special_delay := 4
