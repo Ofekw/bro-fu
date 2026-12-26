@@ -59,16 +59,15 @@ const LEAVES := 0.15
 # How long a new world effect shows its name.
 const NAMED := 1.5
 const DECIDER := "MATCH POINT"
-# While someone who's out can back one of the others, their plate says what's in it for them, and then whom they back. It asks for
-# attention until this long after they've chosen. Then the room for the crown there, half the height of a shot and of the extra
-# one, and the most room for each. The last is how far from their own stone's space the heart, whoever they back, the plus and
-# the shot are.
+# While someone who's out can back one of the others, their plate lists those, and then says whom they back. It asks for attention
+# until this long after they've chosen. In the list, half the height of a stone and the step to the next, for two and for three of
+# them, and the length and half the width of the tip on the side to push to. Then how far from their own stone's space the heart,
+# whoever they back, the plus and the extra shot are, and half the height of that.
 const STAKES := 1.0
-const CROWNED := 26.0
-const SHOT := 8.0
-const EXTRA := 12.0
-const SHOT_STEP := 9.6
+const OFFERS: Array[Vector2] = [Vector2(11.5, 30.0), Vector2(9.5, 24.0)]
+const TIP := Vector2(6.5, 5.5)
 const BACKS := [4.0, 28.0, 53.0, 71.0]
+const EXTRA := 12.0
 
 var series: Series
 var still := false
@@ -113,6 +112,8 @@ var _blackout := false
 var _stake: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _picks: Array[int] = [-1, -1, -1, -1]
 var _stays: Array[float] = [0.0, 0.0, 0.0, 0.0]
+# Whoever a push to the left, up and to the right goes to, or -1.
+var _offer: Array[int] = [-1, -1, -1]
 
 
 func show_match(game: Series) -> void:
@@ -267,12 +268,14 @@ func tick(dt: float) -> void:
 		queue_redraw()
 
 
-# Someone's plate shows what a right guess earns for as long as they can make one, and then whom they back while that one's up.
+# Someone's plate shows whom they can back for as long as they can, and then whom they back while that one's up.
 func _follow_bet(id: int, dt: float) -> void:
 	var live := series.phase == Series.Phase.PLAY
 	var asks := live and series.bets.asks(id, series.controls.seats[id])
 	var pick := series.bets.pick_of(id) if live else -1
 	var shows := asks or pick >= 0
+	if asks:
+		_offer.assign(series.bets.ways)
 	if shows and pick != _picks[id]:
 		_picks[id] = pick
 		_stake[id] = 0.0
@@ -460,30 +463,40 @@ func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array, s
 		sheet.gem(stone, Color((tones[0] as Color).lerp(Color.WHITE, share), seen), Color((tones[1] as Color).lerp(Color.WHITE, share), seen))
 
 
-# A bet, beside the stone of whoever makes it. While they choose it's a crown and all the shots they'd start the next map with, and
-# the last of those is the one they don't have yet. After that it's a heart, whoever they back, and that shot.
+# A bet, beside the stone of whoever makes it: first everyone they can back, then a heart, whoever they do back, and the shot that
+# earns them if they're right.
 func _bet(sheet: Pen.Sheet, id: int, pen: float, way: float, seen: float, lure: float) -> void:
 	var gold: Color = Look.GOLD[1]
 	var tone: Color = Look.CREW[id][0]
-	var room := SLOT_STEP * series.to_win
-	var last := Vector2(pen + way * BACKS[3], 0)
 	var pick := _picks[id]
 	if pick < 0:
-		var left := pen - (0.0 if way > 0.0 else room)
-		var many := series.rules.ammo + 1
-		var step := minf(SHOT_STEP, (room - CROWNED) / many)
-		last.x = left + CROWNED + step * (many - 0.5)
-		sheet.type(Icon.CROWN, Vector2(left + 10.0, -10.0), 20.0, Color(gold, seen), Type.MID)
-		for i: int in many - 1:
-			sheet.fill(Badge.shard(id, last - Vector2(step * (i + 1), 0), SHOT), [Color(tone, seen)])
-	else:
-		sheet.type(Icon.HEART, Vector2(pen + way * BACKS[0], -8.0), 16.0, Color(tone, seen), Type.MID)
-		Badge.put(sheet, pick, Vector2(pen + way * BACKS[1], 0), STONE, seen)
-		sheet.type("+", Vector2(pen + way * BACKS[2], -8.0), 16.0, Color(gold, seen), Type.MID)
+		_list(sheet, tone, pen + way * SLOT_STEP * series.to_win * 0.5, seen)
+		return
+	sheet.type(Icon.HEART, Vector2(pen + way * BACKS[0], -8.0), 16.0, Color(tone, seen), Type.MID)
+	Badge.put(sheet, pick, Vector2(pen + way * BACKS[1], 0), STONE, seen)
+	sheet.type("+", Vector2(pen + way * BACKS[2], -8.0), 16.0, Color(gold, seen), Type.MID)
 	var pulse := _beat() * lure
-	var shot := Badge.shard(id, last, EXTRA * (1.0 + 0.15 * pulse))
+	var shot := Badge.shard(id, Vector2(pen + way * BACKS[3], 0), EXTRA * (1.0 + 0.15 * pulse))
 	sheet.glow(shot, Color(gold, 0.7 * seen), 7.0)
 	sheet.fill(shot, [Color(gold.lerp(Look.GOLD[0], pulse), seen)])
+
+
+# Everyone who can be backed, around this place, each with a tip on the side to push to.
+func _list(sheet: Pen.Sheet, tone: Color, middle: float, seen: float) -> void:
+	var many := _offer.size() - _offer.count(-1)
+	if many == 0:
+		return
+	var sizes := OFFERS[clampi(many - 2, 0, 1)]
+	var at := Vector2(middle - sizes.y * (many - 1) * 0.5, 3.0 if _offer[1] >= 0 else 0.0)
+	for i: int in _offer.size():
+		if _offer[i] < 0:
+			continue
+		Badge.put(sheet, _offer[i], at, sizes.x, seen)
+		var toward := Vector2.UP if i == 1 else Vector2(i - 1, 0)
+		var base := at + toward * (sizes.x + 2.0 + _beat())
+		var side := toward.orthogonal() * TIP.y
+		sheet.fill(PackedVector2Array([base + toward * TIP.x, base - side, base + side]), [Color(tone, seen)])
+		at.x += sizes.y
 
 
 func _points(sheet: Pen.Sheet, side: int, x: float, tones: Array) -> void:

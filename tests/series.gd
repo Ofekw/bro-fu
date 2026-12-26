@@ -2708,6 +2708,8 @@ func _bets() -> void:
 		&"P1 pushes left at once": [], &"P1 has been pushing left all along": [], &"P1 pushes left and then right": [2],
 		&"P1 tilts the stick to the right": [1], &"P1 lets go of the stick first and then goes left": [2],
 		&"P3 and P4 change places and P1 pushes left": [3], &"P3 and P4 are nearly level and P1 pushes left": [2],
+		&"P1 is choosing, P3 and P4 change places and P1 pushes left": [2],
+		&"P1 is choosing, P2 goes down and P1 pushes up": [3], &"P1 is choosing, P2 goes down and P1 pushes right": [],
 		&"P2 is out too and P1 pushes right": [3], &"P2 is out too and P1 pushes up": [],
 		&"P1 pushes right, P2 goes down and P1 pushes left": [1, 2], &"P1 pushes left, P2 goes down and P1 pushes right": [2],
 		&"P1 is a computer and P4 has most shots": [3], &"P1 has a hand to bring up and pushes left": [],
@@ -2750,10 +2752,12 @@ func _bets() -> void:
 				&"P1 tilts the stick to the right": seat.motion(Vector2.RIGHT if tick >= 30 else Vector2.ZERO, false)
 				&"P1 lets go of the stick first and then goes left":
 					seat.motion(Vector2.RIGHT if tick < 40 else Vector2.LEFT if tick >= 50 else Vector2.ZERO, false)
+				&"P1 is choosing, P2 goes down and P1 pushes up": seat.raised = tick == 50
+				&"P1 is choosing, P2 goes down and P1 pushes right": seat.button(Controls.RIGHT, tick == 50)
 				_ when story.ends_with("pushes left"): seat.button(Controls.LEFT, tick == 30)
 				_ when story.ends_with("pushes right"): seat.button(Controls.RIGHT, tick == 30)
-			if tick == 25 and story.begins_with("P3 and P4"):
-				var swapped := story.begins_with("P3 and P4 change")
+			if tick == (25 if story.begins_with("P1 is choosing") else 10) and "P3 and P4" in story:
+				var swapped := "P3 and P4 change" in story
 				_stand(game, 2, 640 if swapped else 595)
 				_stand(game, 3, 540 if swapped else 585)
 			if tick == 40 and "P2 goes down" in story:
