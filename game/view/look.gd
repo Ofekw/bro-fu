@@ -141,6 +141,8 @@ const DAY := {
 	"crust": BUTTER,
 	"top": [Color("ffedb8"), Color("fbdc98"), Color("f8b9ae")],
 	"flank": Color(CREAM, 0.35),
+	# The bits of it that jump up where somebody lands hard, in the light and in the shade.
+	"chips": [Color("fff3cc"), Color("f0953c")],
 	"recede": Color(LILAC, 0.4),
 	"under": Color(PLUM, 0.55),
 	# A blast leaves a scorched edge, a brighter one where you can stand, and rings down the hole. Ember glows
@@ -206,6 +208,7 @@ const NIGHT := {
 	"crust": Color("f8761a", 1.9),
 	"top": [Color("c84464", 1.05), Color("aa307c", 1.05), Color("64108a")],
 	"flank": Color("ff4ab8", 0.3),
+	"chips": [Color("ffa651"), Color("cf2f6c")],
 	"recede": Color("3a12c8", 0.45),
 	"under": Color(INK, 0.5),
 	"scar": [Color("ff1a9c", 1.9), Color("ff6a14", 1.9)],

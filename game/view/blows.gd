@@ -1,8 +1,8 @@
 extends Node3D
 ## What a blow leaves in the air: the rays of a knockout, the plates of a shield, a dash and a block, the streaks
-## of a punch and a dive, and the sparks and dust of all the rest. Everything has the colours of whoever it's
-## about and lies behind the fight, just in front of the rock. None of it is white, because white-hot means that
-## it's going to hurt someone.
+## of a punch and a dive, the floor that a pair of boots breaks, and the sparks and dust of all the rest. Everything
+## has the colours of whoever it's about and lies behind the fight, just in front of the rock. White-hot means that
+## it hurts, so nothing here is white but the floor right under those boots.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -82,6 +82,8 @@ var _rays := _part(Models.ray(), 192, 0.0)
 var _puffs := _part(Models.puff(), 128, 4.0)
 var _plates := _part(Models.plate(), 384, 8.0)
 var _blades := _part(Models.blade(), 64, 10.0)
+var _shards := _part(Models.shard(), 192, 11.0)
+var _flashes := _part(Models.flash(), 16, 13.0)
 var _chips := _part(Models.chip(), 512, 14.0)
 var _flat: Overlay
 var _series: Series
@@ -164,7 +166,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_clash(at, _body(actor), _body(target))
 		&"thud":
 			_dust(at, up, 9, 1.7)
-			_skid(at, up, 0.8, _crew(actor, 0.3))
+			_smash(at, up, _crew(actor, 1))
 		&"throw":
 			_ray(at, _body(actor).aim.angle(), 0.42, 0.8, 380.0, _crew(actor, 0.3), 0.16)
 		&"jump", &"land", &"kick":
@@ -231,6 +233,27 @@ func _skid(at: Vector2, up: float, long: float, inks: Array[Color]) -> void:
 		_ray(at + way * 6, way.angle(), long * (1.0 - 0.22 * (i / 2)), 0.8, 420.0, inks, 0.26)
 
 
+# A pair of boots hits the floor. Their heat goes into it, no wider than they are, and it breaks up round them:
+# splinters stand up like a crown, and a few bits jump out and drop back.
+func _smash(at: Vector2, up: float, inks: Array[Color]) -> void:
+	var flash := _throw(_flashes, at, Vector2.ZERO, Vector2.ONE, inks, 0.1)
+	flash.fade = Vector2(-0.3, 1)
+	var chips: Array[Color] = [Look.hour.chips[0], Look.hour.chips[1]]
+	for side: float in [-1.0, 1.0]:
+		for i: int in 3:
+			var steep := 0.5 + 0.36 * i
+			var way := Vector2(side * cos(steep), up * sin(steep))
+			var shard := _throw(_shards, at + Vector2(side * (21 - 6 * i), 0) + way * 7, way * 260, Vector2(0.9 + 0.12 * i, 1), chips, 0.24)
+			shard.drag = 9.0
+		for i: int in 3:
+			var way := Vector2(side * _dice.randf_range(40, 120), up * _dice.randf_range(170, 330))
+			var bit := _throw(_shards, at + Vector2(side * (12 + 8 * i), 4 * up), way, Vector2(0.4, 0.85) * _dice.randf_range(0.7, 1.1),
+					chips, _dice.randf_range(0.3, 0.42))
+			bit.weight = 1100.0 * _arena.down
+			bit.turn = way.angle()
+			bit.spin = _dice.randf_range(-12, 12)
+
+
 # A shield breaks into its plates, with a small star behind whoever it saved.
 func _shatter(body: Fighter) -> void:
 	var middle := body.center()
@@ -287,8 +310,9 @@ func _dust(at: Vector2, up: float, count := 5, force := 1.0) -> void:
 		# Big and slow by the feet, small and fast further out, or it's a string of pearls.
 		var far := _dice.randf()
 		var side := (1.0 if i % 2 else -1.0) * lerpf(0.15, 1.0, far)
-		var puff := _throw(_puffs, at + Vector2(side * 12, 0), Vector2(side * 150, _dice.randf_range(4, 44) * up) * force,
-				Vector2(1.25, 0.8) * lerpf(4.2, 1.7, far) * sqrt(force), [Look.hour.top[0], Look.hour.top[2]], lerpf(0.36, 0.18, far))
+		var large := Vector2(1.25, 0.8) * lerpf(4.2, 1.7, far) * sqrt(force)
+		var puff := _throw(_puffs, at + Vector2(side * 12, large.y * up), Vector2(side * 150, _dice.randf_range(4, 44) * up) * force,
+				large, [Look.hour.top[0], Look.hour.top[2]], lerpf(0.36, 0.18, far))
 		puff.swell = 16.0
 		puff.drag = 4.0
 

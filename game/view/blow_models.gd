@@ -1,12 +1,14 @@
 extends RefCounted
-## The shapes of a blow: the rays of a knockout, the plates of a guard, the blades of a perfect block, sparks
-## and dust. Sizes are in pixels with y up, and everything points the way it flies, to the right. The layers are
-## those of a shot, for blow.gdshader.
+## The shapes of a blow: the rays of a knockout, the plates of a guard, the blades of a perfect block, sparks,
+## dust, and what a pair of boots does to the floor. Sizes are in pixels with y up, and everything points the way
+## it flies, to the right. The layers are those of a shot, for blow.gdshader.
 
 const Shape = preload("res://game/view/shape.gd")
 const Shots = preload("res://game/view/shot_models.gd")
 const Form = Shots.Form
 const Layer = Shots.Layer
+
+const HOT := Layer.CORE + 1
 
 
 # One of the twelve that burst out of whoever is knocked out. Side by side they make a closed star.
@@ -50,6 +52,21 @@ static func puff() -> ArrayMesh:
 	var ball := Shape.sphere(1, 0.12)
 	for i: int in range(0, ball.size(), 3):
 		form.tri(ball[i], ball[i + 1], ball[i + 2], Layer.OWNER)
+	return form.mesh()
+
+
+# A splinter of the floor.
+static func shard() -> ArrayMesh:
+	return _kite(Vector3(-11, 2, 19), 5.4, 5, Vector3(3.4, 2.1, 4)).mesh()
+
+
+# Where a pair of boots hits the floor, as wide as they are. The upper half is behind them.
+static func flash() -> ArrayMesh:
+	var rim: PackedVector2Array = [Vector2(24, 0), Vector2(13, 6), Vector2(-13, 6), Vector2(-24, 0), Vector2(-13, -6),
+			Vector2(13, -6)]
+	var form := Form.new()
+	form.sheet(rim, Geometry2D.triangulate_polygon(rim), 0, HOT)
+	form.plate(rim, 3, -1, Layer.CORE)
 	return form.mesh()
 
 

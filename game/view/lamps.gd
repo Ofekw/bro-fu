@@ -1,8 +1,8 @@
 extends RefCounted
 ## Whatever burns lights up the canyon around it, in the colour of whoever it's about: a shot in flight, a fist or
-## a pair of boots that can hit, the flash as a shot leaves, a hole that was just blasted, a blow that was caught,
-## and someone going down, whose light runs out through the neon of the rock in a wave. lamps.gdshaderinc does the
-## lighting.
+## a pair of boots that can hit and the floor they land on, the flash as a shot leaves, a hole that was just blasted,
+## a blow that was caught, and someone going down, whose light runs out through the neon of the rock in a wave.
+## lamps.gdshaderinc does the lighting.
 
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -18,6 +18,8 @@ const SHOT := 130.0
 const LIMB := 110.0
 const FLASH := 200.0
 const FLASH_TIME := 0.12
+const LANDING := 150.0
+const LANDING_TIME := 0.25
 const CATCH := 170.0
 const CATCH_TIME := 0.2
 const KNOCKOUT := 640.0
@@ -110,6 +112,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_fading.append(Lamp.new(at, FLASH, Look.CREW[actor][0], FLASH_TIME))
 		&"dig" when actor >= 0:
 			_fading.append(Lamp.new(at, value + RIM, Look.CREW[actor][0], COOLING))
+		&"thud":
+			_fading.append(Lamp.new(at, LANDING, Look.CREW[actor][0], LANDING_TIME))
 		&"hit":
 			_fading.append(Lamp.new(at, CATCH, Look.GOLD[1], CATCH_TIME))
 		&"absorb":
