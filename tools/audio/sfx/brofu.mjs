@@ -1,15 +1,17 @@
 // The Bro-Fu: the move the game is named after, and it says so. "Bro?" one of them asks. "Brooooo-" they both go,
 // higher and higher, and then "-FU!" Moon's pair are big and Sun's are small, so nobody has to look who's calling.
 import {
-  Filter, TAU, add, blank, blend, drive, fall, filter, make, mix, pair, place, rise, seeded, shape, swing, turning,
+  Filter, TAU, add, blank, blend, drive, fall, filter, loudness, make, mix, pair, place, ring, rise, scale, seeded, shape, swing, turning,
 } from "../dsp.mjs";
-import { clunk, crack, lump, outdoors, snaps, thump } from "../parts.mjs";
+import { clunk, crack, lump, outdoors, slap, snaps, thump } from "../parts.mjs";
 import { along, crackle, throat } from "../voices.mjs";
 import { amp, guitar } from "../music/band.mjs";
 
 const HUM = 0.5; // How long they hold it before it goes off.
 const TOP = 370; // Where their voices end up: an F sharp, which wants to fall into the beam's chord.
-const BURN = 0.33; // How long the beam takes to meet in the middle.
+const BURN = 0.2; // How long the two halves of the beam take to meet.
+const BREATH = 0.032; // How long before that everything goes quiet.
+const OPENS = 0.133; // How long after that its fists open.
 
 // Mouths that say "bro" and one that says "fu". A search found the numbers: it tried a few thousand mouths until a
 // speech recogniser read the right word. `r`, `o` and `shut` are the resonances of the r, of the o and of lips
@@ -123,34 +125,86 @@ function chord(random) {
   return make(1.55, t => { const i = Math.floor(at), part = at - i; at += 2 ** (-0.9 * rise(t - 0.55, 0.6)); return (played[i] ?? 0) * (1 - part) + (played[i + 1] ?? 0) * part; });
 }
 
-/** "-U!" with everything they've got, the beam from both ends, and a chord from an amplifier the size of a house. */
+/**
+ * "-U!" with everything they've got, and the beam from both ends, climbing until the two halves meet. There it holds its
+ * breath for bump(), and then a chord comes out of an amplifier the size of a house.
+ */
 function beam(random) {
   const both = pair(1.75), { hz, up, down, long, second, apart, open, oo, from } = SHOUTING;
   for (const [low, pan, loud] of [[1, -0.25, 1], [apart, 0.3, second]]) {
     const bend = along([[0, 1.05], [0.25 * long, up], [long, down]]);
-    place(both, say(random, SHOUTING, long, t => hz * low * bend(t), t => rise(t, 0.008) * rise(long - t, 0.45 * long), [
+    place(both, say(random, SHOUTING, long, t => hz * low * bend(t), t => rise(t, 0.008) * rise(long - t, 0.45 * long) * mix(1, 0.2, rise(t - BURN + BREATH, 0.02)), [
       [0, 0.9 * oo[0], from, 0.95 * oo[2], 1], [open, oo[0], mix(from, oo[1], 0.5), 0.956 * oo[2], 1], [2 * open, 0.994 * oo[0], oo[1], 0.963 * oo[2], 1], [long, 0.96 * oo[0], 0.94 * oo[1], oo[2], 1],
     ]), 0, 1.15 * loud, pan);
   }
-  // Played twice, once for each side, because there are two of them. It stands back until they've said it.
-  const late = 0.22, luck = seeded("the chord");
+  // Played twice, once for each side, because there are two of them. It stands back until the fists have met.
+  const late = 0.36, luck = seeded("the chord");
   for (const pan of [-0.75, 0.75]) {
-    const played = filter(chord(luck), "low", t => 742 * (5600 / 742) ** rise(t - late, 0.22), 0.9);
-    place(both, shape(played, t => mix(0.155, 1, rise(t - late, 0.14)) * fall(Math.max(0, t - late - 0.14), 0.26) * rise(1.5 - t, 0.5)), 0, 0.6, pan);
+    const played = filter(chord(luck), "low", t => 742 * (5600 / 742) ** rise(t - late, 0.25), 0.9);
+    place(both, shape(played, t => mix(0.155, 1, rise(t - late, 0.12)) * fall(Math.max(0, t - late - 0.12), 0.26) * rise(1.5 - t, 0.5)), 0, 0.315, pan);
   }
-  place(both, thump(0.4, { floor: 41, drop: 210, sag: 34, hold: 0.05, tau: 0.09, push: 3 }), 0, 0.768);
-  place(both, crack(random, { low: 1200, high: 7000, tau: 0.003, click: 0.8 }), 0, 0.42);
+  place(both, thump(0.4, { floor: 41, drop: 210, sag: 34, hold: 0.05, tau: 0.09, push: 3 }), 0, 0.38);
+  place(both, crack(random, { low: 1200, high: 7000, tau: 0.003, click: 0.8 }), 0, 0.3);
   // Something burning through the world from both ends. It stays above the word, too.
   for (const side of [-1, 1]) {
     const hot = new Filter(), turn = turning(random() * TAU);
     const ray = make(BURN, t => {
-      const s = t / BURN, p = turn(3220 * 2 ** (-1.1 * s) * (1 + 0.02 * Math.sin(TAU * 61 * t)));
-      return (Math.tanh(3 * Math.sin(p + 2.2 * Math.sin(p * 0.5))) * 0.0305 + hot.step(random.noise(), 5410 * (1 - 0.35 * s), 0.9).band * 0.9) * rise(t, 0.004) * rise(BURN - t, 0.09);
+      const s = t / BURN, p = turn(3220 * 2 ** (0.7 * s) * (1 + 0.02 * Math.sin(TAU * 61 * t)));
+      return (Math.tanh(3 * Math.sin(p + 2.2 * Math.sin(p * 0.5))) * 0.0305 + hot.step(random.noise(), 2600 * (1 + 1.2 * s), 0.9).band * 0.9) * rise(t, 0.004) * rise(BURN - BREATH - t, 0.02);
     });
     blend(both, swing(ray, t => side * mix(0.95, 0, t / BURN)), 0, 0.252);
   }
-  const out = outdoors(both, random, { gain: 0.108, near: 0.13, slaps: 5, bright: 3600, wash: 0.4, seconds: 1.1 });
+  // Any more of the canyon would fill the gap that the fists need.
+  const out = outdoors(both, random, { gain: 0.035, near: 0.13, slaps: 5, bright: 3600, wash: 0.4, seconds: 1.1 });
   return blend(out, crackle(random, 0.8, { rate: 300, thin: 1, low: 2200 }), BURN - 0.04, 0.18);
+}
+
+/** "Pkhhhh." How anyone who has ever bumped a fist blows it up. */
+function blown(random, size) {
+  const long = 0.34, out = blank(long + 0.02), a = new Filter(), b = new Filter(), c = new Filter();
+  add(out, make(0.03, t => Math.sin(TAU * (260 - 2600 * t) * size * t) * fall(t, 0.005) * rise(t, 0.0008)), 0, 0.8);
+  add(out, filter(make(0.012, t => random.noise() * fall(t, 0.0025)), "band", 1000 * size, 0.8), 0, 1.6);
+  const shut = along([[0, 1], [0.1 * long, 1], [long, 0.55]]);
+  return add(out, make(long, t => {
+    const x = random.noise(), k = size * shut(t), rasp = 1 - 0.35 * (0.5 + 0.5 * Math.sin(TAU * 34 * t));
+    return (a.step(x, 1500 * k, 3).band + 0.8 * b.step(x, 2900 * k, 3).band + 0.5 * c.step(x, 4700 * k, 2).band) * rasp * rise(t - 0.008, 0.012) * fall(Math.max(0, t - 0.09), 0.13) * rise(long - t, 0.12);
+  }), 0.01, 1.5);
+}
+
+/** Fist meets fist, both the size of a truck: a crack, a slap of meat, a tok of bone, and seven knuckles pop while they're squashed. */
+function smack(random) {
+  const out = blank(0.4), wet = new Filter(), body = new Filter();
+  add(out, crack(random, { low: 900, high: 7500, tau: 0.004, click: 1 }), 0, 1.1);
+  add(out, slap(random, { low: 420, high: 5600, tau: 0.011 }), 0, 1.5);
+  add(out, make(0.2, t => {
+    const x = random.noise();
+    return (body.step(x, 230 + 420 * fall(t, 0.02), 1.3).band * 1.4 + wet.step(x, 500 + 1450 * fall(t, 0.06), 1.1).band) * rise(t, 0.0008) * fall(t, 0.022);
+  }), 0, 1.6);
+  add(out, ring(0.2, [[224, 0.029, 1], [383, 0.022, 0.9, 1], [634, 0.0153, 0.8, 2], [990, 0.0085, 0.7, 3]]), 0, 0.9);
+  add(out, thump(0.22, { floor: 62, drop: 230, sag: 50, hold: 0.01, tau: 0.031, push: 6 }), 0, 0.7);
+  const hit = drive(out, 1.8, 0.2), edge = new Filter();
+  // Little of the blow gets out of a laptop. This does.
+  add(hit, make(0.03, t => edge.step(random.noise(), 2900, 0.9).band * rise(t, 0.0003) * fall(t, 0.006)), 0, 5);
+  add(hit, ring(0.03, [[2260, 0.006, 0.5], [2870, 0.005, 0.5, 1], [3710, 0.004, 0.4, 2]]), 0, 2.5);
+  for (let i = 0; i < 7; i++) {
+    const hz = random.octaves(1000, 2300), at = 0.022 + 0.05 * i / 7 + 0.004 * random();
+    const pop = ring(0.03, [[hz, 0.004, 1, i], [1.62 * hz, 0.003, 0.7, 1], [2.7 * hz, 0.0018, 0.5, 2]]);
+    add(hit, add(pop, make(0.004, t => random.noise() * fall(t, 0.0007)), 0, 0.8), at, random.between(0.7, 1.1));
+  }
+  return hit;
+}
+
+/** The two fists of a beam meet halfway. Then the hands open, and both of them blow it up. */
+function bump(random) {
+  const both = pair(1), even = (sound, db) => scale(sound, 10 ** ((db - loudness([sound], 0.1)) / 20));
+  place(both, even(smack(random), -14));
+  // What was between them gets out of the way, to both sides.
+  for (const side of [-1, 1]) {
+    const air = new Filter();
+    blend(both, swing(make(0.24, t => air.step(random.noise(), 250 + 2600 * 2 ** (-2.6 * t / 0.24), 1.1).band * rise(t, 0.012) * fall(t, 0.07) * rise(0.24 - t, 0.06)), t => side * mix(0.1, 0.95, t / 0.2)), 0.006, 0.15);
+  }
+  for (const [size, late, pan] of [[0.92, 0, -0.45], [1.12, 0.022, 0.45]]) place(both, even(blown(random, size), -23), OPENS + late, 1, pan);
+  return outdoors(both, random, { gain: 0.1, near: 0.13, slaps: 4, bright: 3600, wash: 0.3, seconds: 0.7 });
 }
 
 /** Up they pop, done on both sides. They're toast. */
@@ -185,6 +239,6 @@ function rubble(random) {
 const sides = (name, who, build) => Object.keys(who).map(side => ({ name: `${name}_${side}_1`, make: random => build(random, who[side]) }));
 export default [
   ...sides("offer", ASKING, (random, who) => [offer(random, who)]), ...sides("answer", ANSWERING, answer), ...sides("snub", ASKING, (random, who) => [snub(random, who)]),
-  { name: "waver_1", make: random => [waver(random)] }, { name: "beam_1", make: beam, loud: -11 },
+  { name: "waver_1", make: random => [waver(random)] }, { name: "beam_1", make: beam, loud: -13 }, { name: "bump_1", make: bump, dull: true, loud: -9.2 },
   { name: "beam_rock_1", make: random => [rubble(random)] }, { name: "how_beam_1", make: random => [toast(random)] },
 ];

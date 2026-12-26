@@ -49,6 +49,7 @@ func _run() -> void:
 	_dashes()
 	_arms()
 	_bro_fu()
+	_fists()
 	_parachutes()
 	_tennis()
 	_grunts()
@@ -471,12 +472,12 @@ func _bro_fu() -> void:
 			sound.event(&"split", 0, -1, Stage.MIDDLE, 150)
 			play.call(36)
 			var fired := game.bros.filter(func(pair: Series.BroFu) -> bool: return pair.spent).size()
-			var blasts := _playing(groups[&"blast"], "beam")
+			var blasts := _heard(sound, &"blast")
 			var crumbles := _playing(groups[&"rock"], "beam_rock") + _playing(groups[&"hazard"], "split")
-			if game.fighters[1].hp > 0 or fired != beams or blasts != 1 or crumbles != 1:
-				_fail("%d of %d beams leave P2 with %d hp and make %d blasts and %d crumbles" % [fired, beams, game.fighters[1].hp, blasts, crumbles])
+			if game.fighters[1].hp > 0 or fired != beams or blasts != ["beam", "bump"] or crumbles != 1:
+				_fail("%d of %d beams leave P2 with %d hp and sound like %s and %d crumbles" % [fired, beams, game.fighters[1].hp, blasts, crumbles])
 			# It's as loud as ever while it gets someone, and makes room for whoever dies while it's still ringing.
-			var blast: AudioStreamPlayer2D = groups[&"blast"][-1]
+			var blast: AudioStreamPlayer2D = groups[&"blast"][-2]
 			var before := blast.volume_db - Sound.MIX[&"beam"][1] - Sound.PLACED_DB
 			game.how = &"stomp"
 			sound.event(&"ko", 2, 3, Stage.MIDDLE, 0)
@@ -484,6 +485,37 @@ func _bro_fu() -> void:
 			var after := blast.volume_db - Sound.MIX[&"beam"][1] - Sound.PLACED_DB
 			if not is_zero_approx(before) or not is_equal_approx(after, Sound.STEP_BACK_DB):
 				_fail("A beam steps back %s dB for whoever it gets, and %s for the next knockout" % [before, after])
+		sound.free()
+
+
+# The two fists of a beam are heard on the tick they meet. When the canyon turns first, the beam goes out and they never do.
+func _fists() -> void:
+	for turns: bool in [false, true]:
+		var inputs := Controls.new()
+		for i: int in 4:
+			inputs.seats[i].assign(i)
+		var game := Series.new(inputs, 57, Series.Mode.LAST, Rules.new())
+		game.phase = Series.Phase.PLAY
+		var sound := _sound()
+		sound.tick(STEP, game)
+		game.event.connect(sound.event)
+		var pair: Series.BroFu = game.bros[0]
+		pair.caller = pair.ids[0]
+		pair._fire(game.fighters)
+		var met := false
+		for i: int in 24:
+			if turns and i == 6:
+				game._change_world(Rules.World.SWING, game.fighters[0])
+			sound.tick(STEP, game)
+			var heard := _playing(sound.get(&"_groups")[&"blast"], "bump")
+			if heard != int(met):
+				_fail("%d ticks after a beam its fists have%s met, but %d of them can be heard" % [i, "" if met else "n't", heard])
+				break
+			game.step(STEP)
+			inputs.end_tick()
+			met = met or pair.front >= 1.0
+		if met == turns:
+			_fail("A beam's fists %s, although the canyon %s" % ["met" if met else "never met", "turned" if turns else "stood still"])
 		sound.free()
 
 
@@ -1128,7 +1160,7 @@ func _guide() -> void:
 			[&"dash", -1, "dash rush_up"], [&"pickup", Moves.Gift.SUIT, "suit_buzz"], [&"dash", 1, "dash rush_down"],
 			[&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
 			[&"rally", 0, ["cry_low rally rally_hit swing_strings", "huff_low rally_fry rally_pan swing_pan"][side]],
-			[&"offer", 0, "offer_" + Sound.ANIMALS[side]], [&"answer", 0, "answer_" + Sound.ANIMALS[side]], [&"beam", 0, "beam"],
+			[&"offer", 0, "offer_" + Sound.ANIMALS[side]], [&"answer", 0, "answer_" + Sound.ANIMALS[side]], [&"beam", 0, "beam bump"],
 		]:
 			sound.act(one[0], id, Vector2(640, 400), one[1])
 			for i: int in 26:
@@ -1361,6 +1393,17 @@ func _rumbles() -> void:
 		_fail("The hum has broken off, but goes on in %s" % felt)
 	if play.call([[&"beam", 1, 2]]).size() != 2:
 		_fail("A beam went off, and only %s felt it" % felt)
+	# Its two bros feel the fists meet as well, even when the beam has just got someone.
+	rumble.event(&"beam", 0, 3, Vector2.ZERO, 0)
+	for i: int in roundi(Series.BroFu.BURN_TIME / STEP):
+		if i == 9:
+			rumble.event(&"ko", 0, 1, Vector2.ZERO, 0)
+		rumble.tick(STEP)
+	felt.clear()
+	rumble.tick(STEP)
+	for pad: int in [0, 3]:
+		if not felt.has(pad) or felt[pad][0].x < 1.0:
+			_fail("Two fists meet, and all that the two bros feel is %s" % felt)
 	# A shot fired right after a hit must not cut the hit short, and one tick makes one jolt.
 	rumble.event(&"ko", 0, 1, Vector2.ZERO, 0)
 	rumble.tick(STEP)

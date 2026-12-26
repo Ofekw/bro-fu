@@ -107,6 +107,7 @@ const MIX := {
 	&"waver": [&"bro", -8.0, 0.0],
 	&"snub": [&"bro", -6.0, 0.0],
 	&"beam": [&"blast", -2.0, 0.0],
+	&"bump": [&"blast", -2.0, 0.0],
 	&"beam_rock": [&"rock", -4.0, 0.0],
 	# Rock with dynamite in it is about to sneeze. Whoever that blows away yodels until they land, each side in a voice of
 	# its own named after ANIMALS.
@@ -255,9 +256,9 @@ const POP_WORD := 0.5
 # Bro-Fu has more to say than anyone, a zombie has to swallow, and a skull only twangs once the splatter is off it.
 const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8, &"how_bite": 0.42, &"how_gold": 0.3}
 # A beam or a stick of dynamite has shaken the room by the time it gets someone, and the rock a beam cut comes down once
-# it has passed.
+# its fists have met and opened.
 const BANG_KO_DB := -2.0
-const RUBBLE_WAIT := 0.25
+const RUBBLE_WAIT := 0.45
 # What a side catches the ball with, what it swings at it, how that sounds as it hits, and what comes out of whoever does
 # it. The more often the ball has been sent back, the more that takes out of them. The third and fourth side share all
 # of it with the first two, in a voice of their own.
@@ -569,7 +570,10 @@ func stone(at: Vector2, wide: float) -> void:
 func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 	_tries[id] = kind
 	match kind:
-		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"throw", &"dodge", &"beam": _soon(kind, at, GUIDE_DB)
+		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"throw", &"dodge": _soon(kind, at, GUIDE_DB)
+		&"beam":
+			_soon(kind, at, GUIDE_DB)
+			_soon(&"bump", at, GUIDE_DB, 1.0, Series.BroFu.BURN_TIME)
 		# These last until that player does the next thing.
 		&"windup", &"dive": _hold(kind, at, func() -> bool: return _tries[id] == kind, GUIDE_DB)
 		&"dash":
@@ -690,6 +694,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_warn(_of_world("omen", value if value else _world))
 		&"world":
 			_drop("gong")
+			if _series and _series.arena.turn:
+				_drop("bump") # That puts a beam out before its fists can meet.
 			if value:
 				_world = value as Rules.World
 				play(_of_world("world", value))
@@ -755,6 +761,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var fresh := _series.bros.filter(func(pair: Series.BroFu) -> bool: return pair.beam > Series.BroFu.BEAM_TIME - BLOW_TIME)
 			if fresh.size() < 2:
 				_later(kind, 0.0)
+				_soon(&"bump", at, 0.0, 1.0, Series.BroFu.BURN_TIME) # Its two fists meet halfway.
 
 		# A press brings the hand up almost at once, so they begin with two scratches in a row.
 		&"burrow": _moles[actor] = Vector2(at.x, 1.5)

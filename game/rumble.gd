@@ -14,9 +14,10 @@ const KNOCK := [[0.5, 0.4, 0.14]]
 const TAP := [[0.2, 0.4, 0.1]]
 # Two short shakes, which nothing else does: get out of there.
 const RATTLE := [[0.3, 0.6, 0.1], [0.0, 0.0, 0.07], [0.3, 0.6, 0.1]]
-# The Bro-Fu fills up in both arms until it goes off, and then it's the hardest kick there is.
+# The Bro-Fu fills up in both arms until it goes off. That's a kick, and the hardest one there is follows when its two
+# fists meet.
 const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8, 0.11]]
-const BLAST := [[1.0, 1.0, 0.25]]
+const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
 const NOTHING := []
 # What whoever did it feels, then whoever it happened to.
 const FELT := {
@@ -125,7 +126,7 @@ func tick(dt: float) -> void:
 			_feel(_next, TAP)
 	for pad: int in _running.keys():
 		_running[pad][1] -= dt
-		if _running[pad][1] > 0.0:
+		if _running[pad][1] > 0.001:
 			continue
 		var steps: Array = _running[pad][0].slice(1)
 		if steps:
@@ -169,8 +170,9 @@ func _jolt(pad: int, jolt: Array) -> void:
 		_due[pad] = jolt
 
 
+# How hard a jolt still gets.
 func _strength(steps: Array) -> float:
-	return steps[0][0] if steps else 0.0
+	return steps.reduce(func(most: float, step: Array) -> float: return maxf(most, step[0]), 0.0)
 
 
 func _play(pad: int, steps: Array) -> void:
