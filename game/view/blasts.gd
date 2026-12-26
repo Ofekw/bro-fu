@@ -297,7 +297,8 @@ func _roll_out(fire: Fire, t: float) -> void:
 		_waves.put(Shots._at(Basis(Vector3.BACK, fire.turn), 1.0, spot), Color(Look.CREAM, 0), Color(out, THICK * (1.0 - t), 0, 0))
 
 
-# The same smoke the fire turns into. It hangs in the air along the way they've come.
+# The same smoke the fire turns into, hanging in the air along the way they've come. Puffs of one size in a neat row
+# look like beads.
 func _trail() -> void:
 	for body: Fighter in _flyers.keys():
 		if not body.flung or body.hp <= 0:
@@ -306,9 +307,11 @@ func _trail() -> void:
 		var way := _arena.delta(_flyers[body], body.center())
 		for i: int in int(way.length() / GAP):
 			_flyers[body] = _arena.wrap_point(_flyers[body] + way.normalized() * GAP)
-			var puff := _throw(_trails, _flyers[body], Vector2.from_angle(_dice.randf_range(0, TAU)) * 22.0 - Vector2(0, 16 * body.down),
-					Vector2.ONE * PUFF * _dice.randf_range(0.75, 1.15), [Look.PLUM.lerp(Look.HOT, 0.2), Look.PLUM.lerp(Look.INK, 0.6)], LINGER)
-			puff.swell = 9.0
+			var aside := Vector2.from_angle(_dice.randf_range(0, TAU))
+			var puff := _throw(_trails, _flyers[body] + aside * 5.0, aside * 26.0 - Vector2(0, 18 * body.down),
+					Vector2.ONE * PUFF * _dice.randf_range(0.4, 1.6), [Look.PLUM.lerp(Look.HOT, 0.2), Look.PLUM.lerp(Look.INK, 0.6)],
+					LINGER * _dice.randf_range(0.6, 1.3))
+			puff.swell = 10.0
 
 
 # The same lumps burn and are then blown apart as smoke. How hot they are goes from 1 at the bang to 0 when it stops
