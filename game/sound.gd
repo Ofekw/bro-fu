@@ -7,6 +7,7 @@ const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Marks = preload("res://game/ui/marks.gd")
 const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
 const Podium = preload("res://game/ui/podium.gd")
@@ -291,13 +292,14 @@ const FULL_SPEED := Fighter.Grave.CRAWL
 const LURK_DB := -3.0
 # Somebody backs a fighter with one chip if that's the left one, two if it's the middle one and three if it's the right one.
 # They go down this far apart. Then the fighter's animal says who it is, but not as loudly as when it takes a prize.
-# The winnings are counted out after the round is over, and then everyone who was right gets their shell.
+# The winnings are counted out after the round is over. On the next map everyone who was right gets their shell, as it drops
+# into their gun on screen.
 const CHIPS: Array[StringName] = [&"bet_left", &"bet_middle", &"bet_right"]
 const CHIP_GAP := 0.09
 const BACKED_WAIT := 0.075
 const BACKED_DB := -2.0
 const PAID_WAIT := 0.05
-const PAID_SHELL := 0.42
+const PAID_SHELL := Marks.HANGS + Marks.DROPS
 # The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
 # won't leave it alone for this long gets a mumble the second time, runs out of breath by the third, and from then on all
 # it does is clack.
@@ -398,6 +400,8 @@ var _late: Dictionary[int, int] = {}
 var _dashes: Array[int] = []
 # Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
 var _moles: Dictionary[int, Vector2] = {}
+# Who has a shot coming that they won, and how long until it's in their gun.
+var _won: Dictionary[int, float] = {}
 # How long until somebody blows into the balloon again, or 0 if there isn't one.
 var _puff := 0.0
 # The gold that's on its way through the air, and how fast it was a tick ago if it has come off somebody's head.
@@ -788,9 +792,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_soon(CHIPS[value + 1], at, 0.0, pow(LEFT_PITCH, -value))
 			_soon(_animal("call", _series.side_of(target)), at, BACKED_DB, 1.0, BACKED_WAIT + (value + 1) * CHIP_GAP)
 		&"paid":
-			var others := _queue.filter(func(next: Cue) -> bool: return next.name == kind).size()
 			_later(kind, PAID_WAIT)
-			_later(&"ammo_shell", PAID_SHELL + others * SHELL_GAP, 1.0 + 0.07 * others)
+			_won[actor] = INF
 
 		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as they
 		# hit it. If they got a shot of their own out of it, that clicks in once the ball has gone.
@@ -816,7 +819,12 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (catcher.ammo - 1), hangs + SWEET_WAIT)
 		&"swat": _soon(kind, at)
 
-		&"map": _forget()
+		&"map":
+			_forget()
+			var wait := PAID_SHELL
+			for id: int in _won:
+				_won[id] = wait
+				wait += SHELL_GAP
 		&"go":
 			play(&"go")
 			_music.go()
@@ -1226,10 +1234,12 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		if series != _series:
 			_series = series
 			_forget()
+			_won.clear()
 		_play_due(dt)
 		if series:
 			_count()
 			_inflate(dt)
+			_pay_out(dt)
 			_wind_back()
 			_swell()
 			_unfold()
@@ -1302,6 +1312,17 @@ func _inflate(dt: float) -> void:
 		_puff = lerpf(PUFF_GAP.x, PUFF_GAP.y, full)
 		_warn(&"")
 		play(&"overtime_puff", CENTRE, FULL_DB * full, lerpf(1.0, FULL_PITCH, full))
+
+
+# The shot somebody won with a bet drops into their gun, unless they're out again by then.
+func _pay_out(dt: float) -> void:
+	for id: int in _won.keys():
+		_won[id] -= dt
+		if _won[id] <= 0.0:
+			_won.erase(id)
+			var body := _fighter(id)
+			if body.hp > 0:
+				play(&"ammo_shell", _spot(body.center()), 0.0, 1.0 + 0.07 * (body.ammo - 1))
 
 
 # As the board shows it.

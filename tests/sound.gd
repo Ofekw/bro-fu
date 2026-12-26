@@ -1018,10 +1018,19 @@ func _bets() -> void:
 	for i: int in 60:
 		if game.phase == Series.Phase.PLAY:
 			play.call(1)
-	var shells := _heard(sound, &"ammo").size()
 	play.call(roundi(Sound.WIN_WAIT / STEP) - 2)
-	if _heard(sound, &"remote") != ["bet_right", "paid"] or _heard(sound, &"ammo").slice(shells) != ["ammo_shell", "ammo_shell"]:
-		_fail("Two bets pay, which sounds like %s and %s" % [_heard(sound, &"remote"), _heard(sound, &"ammo")])
+	if _heard(sound, &"remote") != ["bet_right", "paid"]:
+		_fail("Two bets pay, which sounds like %s" % [_heard(sound, &"remote")])
+	# The shots they won drop into their guns on the next map, but one of them is out again by then.
+	while game.phase != Series.Phase.READY:
+		play.call(1)
+	var shells := _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell")
+	play.call(roundi(Sound.PAID_SHELL / STEP) - 2)
+	var early := _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell")
+	game.fighters[0].hp = 0
+	play.call(1 + ceili(Sound.SHELL_GAP / STEP))
+	if early > shells or _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell") != shells + 1:
+		_fail("Of two shots that were won, one drops into a gun, which clicks %d times early and %d times in all" % [early - shells, _playing(sound.get(&"_groups")[&"ammo"], "ammo_shell") - shells])
 	sound.free()
 
 
