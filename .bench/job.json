@@ -1,0 +1,27 @@
+{
+ "on": "arm",
+ "minutes": 35,
+ "commands": [
+  [
+   "python",
+   "tools\\measure.py",
+   "run",
+   "OUT\\now-desk4.json",
+   "--players=4",
+   "--mode=desk",
+   "--seed=101-220",
+   "--jobs=4"
+  ],
+  [
+   "python",
+   "tools\\measure.py",
+   "run",
+   "OUT\\now-run4.json",
+   "--players=4",
+   "--mode=run",
+   "--seed=101-220",
+   "--jobs=4"
+  ]
+ ],
+ "revs": {}
+}
