@@ -288,3 +288,41 @@ export function howl(random, seconds, hz, { open = () => 0.5, gain = () => 1, wa
     return (x + air.step(random.noise(), f * 1.4, 2).band * breath * (0.4 + wide)) * gain(t);
   });
 }
+
+const even = sound => scale(sound, 0.25 / Math.sqrt(sound.reduce((all, x) => all + x * x, 1e-9) / sound.length));
+
+/** A bird's voice: a skin that hums at the bottom of a pipe. Once it tears, every other wave is different. */
+function syrinx(random, seconds, hz, wide, { f1, f2, narrow, soft, air }, { gain, rough }) {
+  const turn = turning(), sway = shake(random, 9), shiver = shake(random, 40), breath = new Filter();
+  return make(seconds, t => {
+    const f = hz(t) * (1 + 0.006 * sway()), p = turn(f), a = f1 * wide(t), b = f2 * wide(t), torn = rough(t), step = torn > 0.01 ? 0.5 : 1;
+    const room = (h, at) => 1 / Math.hypot(1, narrow * (h / at - at / h));
+    let x = 0;
+    for (let k = step; k * f < 10500 && k < 15; k += step) x += Math.sin(k * p + 1.9 * k * k) * k ** -soft * (0.05 + room(k * f, a) + 0.8 * room(k * f, b)) * (k % 1 ? torn : 1);
+    return (x * (1 + 0.15 * shiver()) + 2 * air * breath.step(random.noise(), a, 1).band) * gain(t);
+  });
+}
+
+/** One syllable out of a beak, which is wide open after `open` of it and shuts at the end. A `beak` is three resonances with
+ * their levels, a throat behind them and `bird`, how much of a syrinx it has: 0 to 1. */
+export function squawk(random, beak, seconds, pitch, { rough = () => 0, open = 0.3, off = 0.4 } = {}) {
+  const { f1, f2, f3, q, b1, b2, b3, shut, width, jitter, breath, push, bird = 0, unsteady = 0.02 } = beak;
+  const wide = along([[0, shut], [open * seconds, 1], [0.75 * seconds, 1], [seconds, shut]]), sway = shake(random, 11);
+  const hz = t => pitch(t) * (1 + unsteady * sway()), gain = t => rise(t, 0.006) * rise(seconds - t, off * seconds);
+  const said = even(throat(random, seconds, hz, [[t => f1 * wide(t), q, b1], [t => f2 * wide(t), 1.4 * q, b2], [f3, 1.6 * q, b3], [1.36 * f3, 1.6 * q, 0.5 * b3]], { gain, rough, width, jitter, breath }));
+  return drive(bird ? sum(scale(said, 1 - bird), scale(even(syrinx(random, seconds, hz, wide, beak, { gain, rough })), bird)) : said, push, 0.2);
+}
+
+// The numbers look odd because they were found, not chosen: out of hundreds, a listening model found this one the most like a
+// rooster.
+export const COCK = { f1: 1180, f2: 1490, f3: 2760, q: 2.99, b1: 1.3, b2: 1.05, b3: 0.556, shut: 0.754, width: 0.111, jitter: 0.0057, breath: 0.035, push: 2.29, bird: 0.514, narrow: 3.83, soft: 0.847, air: 0.066, unsteady: 0.023 };
+
+/** Cock-a-doodle-doo, a bit short of breath by the end. The last one lasts `long`. */
+export function crow(random, long) {
+  const out = blank(0.48 + long);
+  for (const [at, seconds, high, end, loud] of [[0, 0.13, 1, 0.9, 0.85], [0.128, 0.076, 1.36, 0.92, 0.85], [0.288, 0.155, 1.39, 0.85, 1], [0.479, long, 1.51, 0.83, 1]]) {
+    const top = 452 * high, last = at > 0.4, pitch = along([[0, 0.63 * top], [0.25 * seconds, top], [0.6 * seconds, top * mix(1, end, 0.3)], [seconds, top * end]]);
+    add(out, squawk(random, COCK, seconds, pitch, { rough: t => 0.076 + (last ? 0.58 * rise(t - 0.35 * seconds, 0.4 * seconds) : 0), off: last ? 0.35 : 0.45 }), at, loud);
+  }
+  return out;
+}
