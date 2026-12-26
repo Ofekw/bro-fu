@@ -39,6 +39,19 @@ function earth(random, size) {
   return out;
 }
 
+/** Two quick strokes under the floor, and the clod they throw up. */
+function scrabble(random, i) {
+  const out = blank(0.16), claw = new Filter(), low = new Filter(), nails = turning(), size = [1, 1.18, 0.88, 1.06][i];
+  for (const [at, loud] of [[0, 1], [0.045, 0.8]]) {
+    add(out, make(0.042, t => {
+      const x = random.noise(), teeth = 0.35 + 0.65 * Math.max(0, Math.sin(nails(210 * size)));
+      return (claw.step(x, size * mix(800, 2300, t / 0.042), 1.7).band * teeth + 0.9 * low.step(x, 240, 1).band) * rise(t, 0.003) * rise(0.042 - t, 0.018);
+    }), at, 1.8 * loud);
+  }
+  add(out, thump(0.1, { floor: 98 * size, drop: 60, sag: 16, hold: 0.004, tau: 0.018, push: 1.6 }), 0.004, 0.5);
+  return add(out, lump(random, { low: 260, high: 1500, count: 7, tau: 0.012, long: 0.06 }), 0.085, 0.5);
+}
+
 /** Up comes a hand, and opens one finger at a time. Then they drum on the ground, faster and faster, until whoever is down
  * there can't wait any longer: Grave.WAIT. */
 function hand(random, i) {
@@ -130,6 +143,6 @@ const dull = true;
 const voices = (name, count, build) => Object.entries(COLD).flatMap(([animal, who]) => takes(`${name}_${animal}`, count, (random, i) => build(random, i, who), { dull }));
 
 export default [
-  ...takes("hand", 2, hand, { dull }), ...voices("rise", 1, wake), ...voices("rear", 2, rear), ...voices("pounce", 2, pounce),
+  ...takes("burrow", 4, scrabble, { dull }), ...takes("hand", 2, hand, { dull }), ...voices("rise", 1, wake), ...voices("rear", 2, rear), ...voices("pounce", 2, pounce),
   ...takes("bite", 2, bite, { dull }), ...takes("how_bite", 1, burp, { dull }), ...takes("how_undead", 1, heap, { dull }), ...takes("lid", 1, lid, { dull }),
 ];

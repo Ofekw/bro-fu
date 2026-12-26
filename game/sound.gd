@@ -117,8 +117,9 @@ const MIX := {
 	&"breath": [&"rally", -9.0, 0.0],
 	&"pity": [&"rally", -7.0, 0.0],
 	&"swat": [&"rally", -1.0, 0.04],
-	# Whoever dies at night can come back for a bite. What's left of their hands is a xylophone, and all they have to say
-	# is "bro". The lid is for someone who has to stay down there.
+	# Whoever dies at night can come back for a bite, once they've scratched their way along under the floor. What's left of
+	# their hands is a xylophone, and all they have to say is "bro". The lid is for someone who has to stay down there.
+	&"burrow": [&"grave", -9.0, 0.05],
 	&"hand": [&"grave", -3.0, 0.0],
 	&"rise": [&"grave", -4.0, 0.02],
 	&"rear": [&"grave", -6.0, 0.02],
@@ -262,6 +263,11 @@ const QUIET := 0.9
 # Four sides of zombies, or of people flying through the air, share two voices: a big one and a small one, and then one
 # bigger and one smaller than those. They're a fourth away, so whoever yodels stays in tune.
 const GHOULS := [1.0, 1.0, 0.749, 1.335]
+# How many times a second someone under the floor scratches, lying still and at this many pixels a second. Lying still is
+# also this much quieter.
+const SCRATCHES := Vector2(4, 10)
+const FULL_SPEED := 300.0
+const LURK_DB := -3.0
 # The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
 # won't leave it alone for this long runs out of breath by the third time, and from then on all it does is clack.
 const ASIDE := 480.0
@@ -346,6 +352,8 @@ var _crash := 0.0
 var _late: Dictionary[int, int] = {}
 # Who has just dashed, and may still change their mind about the way.
 var _dashes: Array[int] = []
+# Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
+var _moles: Dictionary[int, Vector2] = {}
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 var _settled := 0.0
@@ -684,6 +692,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if fresh.size() < 2:
 				_later(kind, 0.0)
 
+		&"burrow": _moles[actor] = Vector2(at.x, 1)
 		# The fingers drum on the ground until whoever they belong to leaps out after them. Rearing up and pouncing are one
 		# long "Brrrr-OOOH!"
 		&"hand": _hold(kind, at, func() -> bool: return _fighter(actor).grave and _fighter(actor).grave.out > 0)
@@ -839,6 +848,7 @@ func _forget() -> void:
 	_flying.clear()
 	_struck.clear()
 	_dashes.clear()
+	_moles.clear()
 	_tries.clear()
 	_popped = null
 	_watched = null
@@ -945,6 +955,21 @@ func _rush(dt: float) -> void:
 		if body.dash > 0:
 			var climb := -body.dash_way.y * body.down
 			play(&"rush_up" if climb > LEAN else &"rush_down" if climb < -LEAN else &"rush_level", _spot(body.center()))
+
+
+# Whoever is under the floor scratches their way along until a hand comes up, and the faster they go the busier it gets.
+func _scratch(dt: float) -> void:
+	for id: int in _moles.keys():
+		var grave := _fighter(id).grave
+		if not grave or grave.out > 0 or _series.phase != Series.Phase.PLAY:
+			_moles.erase(id)
+			continue
+		var speed := minf(absf(grave.pos.x - _moles[id].x) / dt / FULL_SPEED, 1.0)
+		var over := _moles[id].y + dt * lerpf(SCRATCHES.x, SCRATCHES.y, speed)
+		if over >= 1:
+			over -= 1
+			_hold(&"burrow", grave.pos, func() -> bool: return grave.out <= 0, lerpf(LURK_DB, 0.0, speed))
+		_moles[id] = Vector2(grave.pos.x, over)
 
 
 # An arm goes on creaking for as long as it's held back, and several of them take turns. It starts as the
@@ -1089,6 +1114,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_unfold()
 			_watch()
 			_rush(dt)
+			_scratch(dt)
 			_strain(dt)
 		if series or _tries:
 			_let_go()

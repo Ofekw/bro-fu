@@ -54,6 +54,7 @@ func _run() -> void:
 	_grunts()
 	_dynamite()
 	_zombies()
+	_moles()
 	_switch()
 	_patterns()
 	_menus()
@@ -738,6 +739,43 @@ func _zombies() -> void:
 		if word != ("how_undead" if then == &"shot" else "how_bite") or ("bite" in _heard(sound, &"grave")) != (then == &"bite"):
 			_fail("A %s ends with %s and %s" % [then, word, _heard(sound, &"grave")])
 		sound.free()
+
+
+# Whoever digs along under the floor scratches busily when they're quick and now and then when they lie still, and not once
+# more after their hand has come up.
+func _moles() -> void:
+	var counts: Array[int] = []
+	for speed: float in [0.0, Sound.FULL_SPEED]:
+		var inputs := Controls.new()
+		for i: int in 2:
+			inputs.seats[i].assign(i)
+		var game := Series.new(inputs, 107, Series.Mode.LAST)
+		game.phase = Series.Phase.PLAY
+		var sound := _sound()
+		sound.tick(STEP, game)
+		var grave := Fighter.Grave.new(Vector2(400, Stage.FLOOR - Fighter.HALF_HEIGHT), Vector2.UP, 1)
+		game.fighters[1].grave = grave
+		sound.event(&"burrow", game.fighters[1].id, -1, grave.pos, 0)
+		var voices: Array = sound.get(&"_groups")[&"grave"]
+		var last: AudioStreamPlayer2D = voices[-1]
+		var count := 0
+		for i: int in 42:
+			grave.pos.x += speed * STEP
+			sound.tick(STEP, game)
+			if voices[-1] != last:
+				last = voices[-1]
+				count += 1
+				if not _plays(last, "burrow") or absf(last.position.x - game.arena.on_screen(grave.pos).x) > 1:
+					_fail("Someone digs along at %s, and that's %s at %s" % [grave.pos, last.stream.resource_path, last.position])
+		counts.append(count)
+		grave.out = STEP
+		for i: int in 6:
+			sound.tick(STEP, game)
+		if _heard(sound, &"grave") or voices[-1] != last:
+			_fail("Their hand is up, but they still dig with %s" % [_heard(sound, &"grave")])
+		sound.free()
+	if counts[0] < 2 or counts[1] < 2 * counts[0]:
+		_fail("Someone under the floor scratches %d times lying still and %d times on the move" % counts)
 
 
 # Whoever is out first hears and feels the switch arrive, and each gun has a taunt on its own side. Somebody who won't leave
