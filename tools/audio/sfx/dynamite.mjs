@@ -2,7 +2,7 @@
 // until they land. In a canyon you would, too.
 import { Filter, RATE, TAU, add, blank, drive, fall, filter, make, mix, pair, place, rise, scale, sum } from "../dsp.mjs";
 import { crack, lump, takes, thump } from "../parts.mjs";
-import { along, shake, throat } from "../voices.mjs";
+import { along, howl, shake, throat } from "../voices.mjs";
 
 // How long a cord burns, and how often it beats on the way: Blast in game/blast.gd and the ring that's drawn round it.
 const FUSE = 0.76, BEATS = 5;
@@ -67,35 +67,52 @@ const SAYS = {
   yo: [[290, 2150, 2800], [540, 980, 2550]], lo: [[380, 1150, 2550], [600, 1050, 2550]], ho: [[600, 1100, 2550], [560, 1000, 2550]], lay: [[420, 1250, 2550], [540, 1800, 2600]],
   EE: [[330, 2150, 2900], [330, 2350, 3050]], OO: [[380, 1000, 2500], [350, 850, 2450]],
 };
-// A word, its step of the chord and how long it lasts.
+// A word, its step of the chord and how many beats it lasts.
 const TUNES = [
-  [["yo", 3, 1.7], ["EE", 5, 1], ["ho", 3, 1], ["OO", 5, 1], ["ho", 3, 1], ["OO", 4, 2.5]],
-  [["yo", 1, 1.2], ["EE", 4, 1.2], ["lay", 3, 1.2], ["EE", 5, 1.4], ["ho", 2, 1], ["OO", 4, 2.5]],
+  [["yo", 2, 1.6], ["OO", 4, 1.4], ["lo", 1, 1.1], ["EE", 4, 1.8], ["lay", 3, 1], ["OO", 5, 2]],
+  [["yo", 3, 1.7], ["EE", 5, 1], ["ho", 3, 1], ["OO", 5, 1], ["ho", 3, 1], ["OO", 4, 2]],
 ];
-const SINGERS = { coyote: { size: 1, up: 0, pace: 0.112, push: 3, sway: 6.2 }, rooster: { size: 1.28, up: 2, pace: 0.105, push: 2.6, sway: 7.4 } };
+// Two singers a side, each with a voice of their own. The numbers look odd because they were found, not chosen: out of
+// hundreds, these are the ones that a listening model called yodeling.
+const SINGERS = {
+  coyote: [
+    { tune: 0, up: 0, size: 1.03, beat: 0.15, from: 0.675, reach: 0.074, snap: 0.0218, over: 0.071, deep: 0.0084, sway: 5.27, dip: 0.32, q: 4.13, b2: 1.39, b3: 0.337, width: 0.063, thin: 0.21, breath: 0.166, jitter: 0.0024, push: 1.69, loud: 0.9, pure: 0.17, open: 0.46 },
+    { tune: 1, up: 0, size: 1.16, beat: 0.146, from: 0.525, reach: 0.082, snap: 0.021, over: 0.032, deep: 0.04, sway: 4.87, dip: 0.57, q: 3.64, b2: 0.446, b3: 0.239, width: 0.048, thin: 0.133, breath: 0.123, jitter: 0.0027, push: 3.18, loud: 1.57, pure: 0.66, open: 0.46 },
+  ],
+  rooster: [
+    { tune: 1, up: 1, size: 1.34, beat: 0.0905, from: 0.82, reach: 0.067, snap: 0.027, over: 0.012, deep: 0.0375, sway: 6.3, dip: 0.47, q: 8.03, b2: 1.47, b3: 0.507, width: 0.0775, thin: 0.213, breath: 0.089, jitter: 0.0021, push: 3.41, loud: 1.17, pure: 1, open: 0.26 },
+    { tune: 0, up: 2, size: 1.37, beat: 0.0905, from: 0.82, reach: 0.073, snap: 0.0255, over: 0.016, deep: 0.04, sway: 6.23, dip: 0.52, q: 7.32, b2: 1.35, b3: 0.533, width: 0.086, thin: 0.225, breath: 0.1, jitter: 0.0021, push: 3.41, loud: 1.09, pure: 0.98, open: 0.33 },
+  ],
+};
 
 /** The voice leaps from the chest to the head and back, and breaks every time. The bang drowns out what comes before
  * `late`, so nobody sings yet. */
-function yodel(random, who, tune, late) {
-  const long = 1.3, snap = 0.016, out = blank(long), notes = [];
-  for (const [word, step, beats] of tune) {
+function yodel(random, who, late) {
+  const long = late + 1.3, out = blank(long), notes = [];
+  for (const [word, step, beats] of TUNES[who.tune]) {
     const at = notes.at(-1)?.end ?? late;
-    notes.push({ at, end: at + beats * who.pace, hz: CHORD[step + who.up], head: word < "a", says: SAYS[word] });
+    notes.push({ at, end: at + beats * who.beat, hz: CHORD[step + who.up], head: word < "a", says: SAYS[word] });
   }
   notes.at(-1).end = long;
   const pitch = t => {
-    const k = Math.max(0, notes.findLastIndex(n => t >= n.at)), { at, hz, head } = notes[k], from = k ? notes[k - 1].hz : 0.8 * hz;
-    const past = k && head ? 1 + 0.035 * fall(Math.max(0, t - at - snap), 0.03) : 1;
-    return from * (hz / from) ** rise(t - at, k ? snap : 0.05) * past * (1 + 0.018 * rise(t - at - 0.1, 0.12) * Math.sin(TAU * who.sway * t));
+    const k = Math.max(0, notes.findLastIndex(n => t >= n.at)), { at, hz, head } = notes[k], from = k ? notes[k - 1].hz : who.from * hz;
+    const past = k && head ? 1 + who.over * fall(Math.max(0, t - at - who.snap), 0.03) : 1;
+    return from * (hz / from) ** rise(t - at, k ? who.snap : who.reach) * past * (1 + who.deep * rise(t - at - 0.1, 0.12) * Math.sin(TAU * who.sway * (t - late)));
   };
+  const broken = t => 1 - who.dip * Math.max(...notes.slice(1).map(n => fall(Math.abs(t - n.at), 0.008)));
   for (const head of [false, true]) {
-    const mine = notes.filter(n => n.head === head), tight = head ? 0.6 : 1;
-    const gain = t => mine.reduce((all, n) => all + rise(t - n.at + 0.004, 0.012) * rise(n.end - t, n.end === long ? 0.2 : 0.014), 0);
+    const mine = notes.filter(n => n.head === head), { q } = who;
+    const gain = t => broken(t) * Math.max(...mine.map(n => rise(t - n.at + 0.004, 0.012) * rise(n.end - t, n.end === long ? 0.2 : 0.014)));
     // Nobody sings a note with a mouth too small for it.
     const mouth = [0, 1, 2].map(i => along(mine.flatMap(n => [0, 0.4, 1].map(way => [mix(n.at, n.end, way), who.size * Math.max(i || !head ? 0 : n.hz / who.size, n.says[way ? 1 : 0][i])]))));
-    const voice = throat(random, long, pitch, [[mouth[0], 5 * tight, head ? 1.4 : 1.1], [mouth[1], head ? 6 : 7, head ? 0.8 : 1], [mouth[2], head ? 7 : 8, head ? 0.5 : 0.7], ...(head ? [] : [[3500 * who.size, 9, 0.5]])],
-      { gain, width: head ? 0.14 : 0.075, breath: head ? 0.35 : 0.2, jitter: 0.006 });
-    add(out, drive(voice, head ? 1.4 : who.push, head ? 0 : 0.15), 0, 1);
+    if (head) {
+      const voice = throat(random, long, pitch, [[mouth[0], 0.6 * q, 1.4], [mouth[1], 1.2 * q, who.b2], [mouth[2], 1.4 * q, who.b3]], { gain, width: who.thin, breath: 1.5 * who.breath, jitter: 0.7 * who.jitter });
+      add(out, drive(voice, 1.4), 0, 1.6 * who.loud * (1 - who.pure));
+      add(out, howl(random, long, pitch, { gain, open: () => who.open, waver: 0.004, breath: 0.12 }), 0, 0.75 * who.loud * who.pure);
+    } else {
+      const voice = throat(random, long, pitch, [[mouth[0], q, 1.1], [mouth[1], 1.4 * q, who.b2], [mouth[2], 1.6 * q, who.b3], [3500 * who.size, 9, 0.7 * who.b3]], { gain, width: who.width, breath: who.breath, jitter: who.jitter });
+      add(out, drive(voice, who.push, 0.15));
+    }
   }
   return out;
 }
@@ -104,5 +121,5 @@ export default [
   ...takes("fuse", 2, fuse, { dull: true }),
   ...[0, 1].map(i => ({ name: `blast_${i + 1}`, make: random => blast(random, i), dull: true })),
   // Two of one side in the same bang get a take each, so the second one comes in later.
-  ...Object.entries(SINGERS).flatMap(([side, who]) => takes(`fling_${side}`, 2, (random, i) => yodel(random, who, TUNES[i], [0.1, 0.16][i]), { dull: true })),
+  ...Object.entries(SINGERS).flatMap(([side, who]) => takes(`fling_${side}`, 2, (random, i) => yodel(random, who[i], [0.1, 0.16][i]), { dull: true })),
 ];
