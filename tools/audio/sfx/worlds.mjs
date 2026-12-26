@@ -12,6 +12,18 @@ import { along, shake, throat } from "../voices.mjs";
 const WARNING = 1; // Series.HEADS_UP
 const TURN = 0.7; // Arena.TURN_TIME
 
+/**
+ * `count` moments, each `shrink` times as long after the last, so that everyone can tell when the next one
+ * would be: that's when it happens. For each, its time, how long until the next, and how near it all is.
+ */
+function closer(count, shrink) {
+  const moments = [];
+  for (let i = 0, at = 0, gap = WARNING * (1 - shrink) / (1 - shrink ** count); i < count; i++, at += gap, gap *= shrink) {
+    moments.push([at, gap, i / (count - 1)]);
+  }
+  return moments;
+}
+
 // --- Low gravity: a harp ---
 
 /** One string, plucked a third of the way along. */
@@ -28,13 +40,10 @@ const pluck = (random, step, octave = 0) => string(random, 246.94 * 2 ** (octave
 
 /** It ripples up from the bottom, each note sooner than the last. The next one would be the world's first. */
 function floatComing(random) {
-  const out = pair(WARNING + 0.45), run = [0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5], shrink = 0.92;
-  let at = 0, gap = WARNING * (1 - shrink) / (1 - shrink ** run.length);
+  const out = pair(WARNING + 0.45), run = [0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5], when = closer(run.length, 0.92);
   for (const [i, step] of run.entries()) {
     // In octaves, because a laptop can't play the lower one.
-    for (const octave of [-1, 0]) place(out, pluck(random, step, octave), at, mix(0.45, 0.9, i / run.length) * (octave ? 0.7 : 0.9), mix(-0.6, 0.3, i / run.length));
-    at += gap;
-    gap *= shrink;
+    for (const octave of [-1, 0]) place(out, pluck(random, step, octave), when[i][0], mix(0.45, 0.9, i / run.length) * (octave ? 0.7 : 0.9), mix(-0.6, 0.3, i / run.length));
   }
   return out.map(side => shape(side, t => rise(WARNING + 0.45 - t, 0.5)));
 }
@@ -107,8 +116,24 @@ function flip(random) {
   return swing(drive(cow, 3.6, 0.15), t => 0.6 * Math.cos(Math.PI * t / MOO));
 }
 
-/** The moo backwards, louder and louder, until it stops dead. */
-const flipComing = random => flip(random).map(side => shape(side.reverse(), t => mix(0.3, 1, t / WARNING)));
+/** The start of a moo, backwards: from shut lips to wide open, and it stops dead. */
+function oom(random, long, high) {
+  const open = t => rise(t, long * 0.75), tight = high ** 0.4;
+  const mouth = [[t => mix(326, 520, open(t)) * tight, 3.4, 1.2], [t => mix(687, 1160, open(t)) * tight, 4.4, 1.1], [1860, 5.5, 0.3], [3700, 4, 0.2]];
+  const cow = throat(random, long, t => mix(129, 204, t / long) * high, mouth, {
+    gain: t => rise(t, 0.008) * rise(long - t, 0.004) * mix(0.8, 1, t / long), width: 0.046, jitter: 0.0034, breath: 0.1,
+  });
+  return drive(cow, 3.6, 0.15);
+}
+
+/** The toy is tipped to and fro, faster and faster, and never gets to finish. */
+function flipComing(random) {
+  const out = pair(WARNING);
+  for (const [i, [at, gap, near]] of closer(8, 0.78).entries()) {
+    place(out, oom(random, gap * 0.85, 1 + 0.5 * near), at, mix(0.65, 1, near), i % 2 ? 0.5 : -0.5);
+  }
+  return out;
+}
 
 // --- Tailwind: running feet ---
 
@@ -167,8 +192,14 @@ function rattle(random, long, melt, level) {
   return out;
 }
 
-/** The rattle starts up, quietly at first, and gets closer. */
-const slowComing = random => rattle(random, WARNING + 0.03, () => 0, t => (0.12 + 0.88 * (t / WARNING) ** 1.8) * rise(t, 0.05) * rise(WARNING + 0.03 - t, 0.04));
+/** It rattles, and rattles again, sooner each time. */
+function slowComing(random) {
+  const bursts = closer(8, 0.78);
+  return rattle(random, WARNING, () => 0, t => {
+    const [at, gap, near] = bursts.findLast(burst => burst[0] <= t);
+    return mix(0.8, 1, near) * rise(t - at, 0.004) * rise(at + gap * 0.8 - t, 0.006);
+  });
+}
 
 /** It gives its warning, and the heat melts it into slow motion. */
 const slow = random => rattle(random, 1.25, t => rise(t - 0.34, 0.86) ** 0.6, t => rise(t, 0.06) * rise(1.25 - t, 0.06));
