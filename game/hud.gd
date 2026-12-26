@@ -476,10 +476,10 @@ func _desk() -> void:
 	text(Series.MODE_NAMES[mode], 640, 187, 3, MINT, MID)
 	_action(KEYPAD[KEY_TAB], "MODE", "Y", "TAB", SOCKET)
 	_terms()
-	_rack(n)
+	_rack()
 	_action(SELECT, "< SEAT >", "LR", "%s/%s" % [_k(KEY_A), _k(KEY_D)], SOCKET)
 	var pilots := controls.humans().size()
-	var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "FREE FOR ALL" if n == 3 else "2V2"
+	var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "2V2" if controls.pairs() else "FREE FOR ALL"
 	if mode == Series.Mode.PAY and n < 3 and not gold_for_two:
 		action = "VS 2 CPUS" if n < 2 else "FREE FOR ALL +1 CPU"
 	if n >= 2 and not pilots:
@@ -539,8 +539,10 @@ func _limit() -> String:
 	var limit := "FIRST TO %d" % Series.TO_WIN if mode == Series.Mode.LAST else "%d MAPS" % Series.MAPS
 	var delay := options.return_delay(mode, controls.lineup().size())
 	if delay:
-		var maps := Series.MAPS if mode == Series.Mode.SLAYER else Series.JOB_MAPS
-		limit = "%d X %dS   %dS RETURN" % [maps, options.seconds, delay]
+		var maps := "%d X" % (Series.MAPS if mode == Series.Mode.SLAYER else Series.JOB_MAPS)
+		if options.photo_finish and mode >= Series.Mode.DESK:
+			maps = "FIRST TO %d," % Series.JOB_WIN
+		limit = "%s %dS   %dS RETURN" % [maps, options.seconds, delay]
 	return limit
 
 
@@ -566,6 +568,7 @@ func _team_preview(spare: bool) -> Controls:
 	# Route on detached seats: use the visible pad numbers as IDs, reserving 0 for a newcomer.
 	var preview := Controls.new()
 	preview.cursor = controls.cursor
+	preview.solo = controls.solo
 	for id: int in 4:
 		var seat := controls.seats[id]
 		preview.seats[id].source = seat.pad_number if seat.source >= 0 else seat.source
@@ -597,29 +600,29 @@ func _pair_key(n: int) -> void:
 	var pilots := controls.humans()
 	var rect: Rect2 = KEYPAD[KEY_T]
 	var at := rect.get_center()
-	var spare_only := n == 4 and pilots.size() < 2
 	var show_spare := controls.seats[controls.cursor].source == Controls.CPU if n == 4 else not pilots.is_empty()
 	if show_spare:
-		var hint := at if spare_only else Vector2(1090, 99)
-		if not spare_only:
-			plate(hint.x - 140, hint.y - 54, 280, 116, INK, 12)
+		var hint := Vector2(1090, 99)
+		plate(hint.x - 140, hint.y - 54, 280, 116, INK, 12)
 		var preview := _team_preview(true)
 		var joined := preview.seats.find_custom(func(seat: Controls.Seat) -> bool: return seat.source == 0)
 		text("NEW PAD", hint.x - 87, hint.y - 35, 2, GOLD, MID)
 		_dpad(hint + Vector2(-20, -28), "UP")
 		text("JOIN P%d" % (joined + 1), hint.x + 66, hint.y - 38, 3, STOCK, MID)
-		if pilots.size() == 1:
+		if not preview.pairs():
+			text("1V1V1V1", hint.x, hint.y + 10, 3, STOCK, MID)
+		elif pilots.size() == 1:
 			_spare_pair(hint, pilots[0], preview)
 		else:
 			_team_icons(hint + Vector2(0, 17), preview)
-	if spare_only:
-		return
-	var split := pilots.size() == 2 and n == 4 and pilots[0] % 2 == pilots[1] % 2
-	var mix := n == 4 and pilots.size() > 2
-	var prompt := "FILL 2V2"
-	if pilots.size() == 2:
-		prompt = "FACE OFF" if split else "TEAM UP"
-	elif mix:
+	var next := _team_preview(false)
+	var friends := next.humans()
+	var prompt := "FILL 2V2" if n < 4 else "MAKE 2V2"
+	if not next.pairs():
+		prompt = "GO SOLO"
+	elif pilots.size() == 2:
+		prompt = "TEAM UP" if friends[0] % 2 == friends[1] % 2 else "FACE OFF"
+	elif n == 4 and pilots.size() > 2:
 		prompt = "MIX TEAMS"
 	_face(rect, STEEL)
 	var seated_pad := pilots.size() > 1 or (pilots.size() == 1 and controls.seats[pilots[0]].source >= 0)
@@ -642,7 +645,10 @@ func _pair_key(n: int) -> void:
 		box(up.x - 4, up.y - 2, 8, 14, GOLD)
 		_key_hint(at + Vector2(-35, 16), _k(KEY_T))
 		offset = 60
-	_team_icons(at + Vector2(offset, 16), _team_preview(false))
+	if next.pairs():
+		_team_icons(at + Vector2(offset, 16), next)
+	else:
+		text("1V1V1V1", at.x + offset, at.y + 6, 3, STOCK, MID)
 
 
 func _team_icons(center: Vector2, preview: Controls) -> void:
@@ -669,9 +675,10 @@ func _team_icons(center: Vector2, preview: Controls) -> void:
 				text("+" if device == 0 else str(device), pos.x, pos.y - 7, 2, INK, MID)
 
 
-func _rack(n: int) -> void:
+func _rack() -> void:
+	var pairs := controls.pairs()
 	box(124, 275, 1032, 146, STEEL)
-	if n == 4:
+	if pairs:
 		for side: int in 2:
 			var x := 380 + 520 * side
 			var c: Color = PAINT[side]
@@ -686,17 +693,17 @@ func _rack(n: int) -> void:
 	var order := controls.card_order()
 	for slot: int in 4:
 		_pass(card_rect(slot), order[slot])
-	if n != 4:
+	if not pairs:
 		box(124, 412, 1032, 9, INK)
 		box(124, 421, 1032, 3, RIM)
 	for slot: int in 4:
 		var id: int = order[slot]
 		var rect := card_rect(slot)
 		var x := rect.get_center().x
-		if n != 4:
+		if not pairs:
 			box(x - 108, 412, 216, 3, PAINT[id] if controls.seats[id].source != Controls.EMPTY else STEEL)
 		if controls.cursor == id:
-			if n == 4:
+			if pairs:
 				plate(x - 20, 406, 40, 18, INK, 4)
 			for row: int in 5:
 				box(x - 13 + row * 3, 416 - row * 3, 26 - row * 6, 3, GOLD)

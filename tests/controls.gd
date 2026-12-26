@@ -184,7 +184,7 @@ func _check_seat_layouts() -> void:
 
 
 func _check_shuffled_layouts() -> void:
-	# Four humans shuffle teams; every layout moves with its player.
+	# With four in, the teams come back mixed after everyone for themselves. Every layout moves with its player.
 	var inputs := Controls.new()
 	var moves := [0]
 	inputs.layouts_moved.connect(func() -> void: moves[0] += 1)
@@ -192,7 +192,8 @@ func _check_shuffled_layouts() -> void:
 	for pad: int in [1, 2, 3]:
 		inputs.feed(_button(pad, JOY_BUTTON_A, true), true)
 		inputs.feed(_button(pad, JOY_BUTTON_A, false), true)
-	inputs.teams(Controls.WASD)
+	for turn: int in 2:
+		inputs.teams(Controls.WASD)
 	if moves[0]:
 		_fail("Shuffling identical layouts has nothing to save")
 	var next := _copies(inputs)
@@ -203,16 +204,18 @@ func _check_shuffled_layouts() -> void:
 	for device: int in [Controls.WASD, 1, 2, 3]:
 		owned[device] = inputs.layout_of(device)
 	var before := [inputs.seat_of(1), inputs.seat_of(2), inputs.seat_of(3)]
-	inputs.teams(Controls.WASD)
-	if [inputs.seat_of(1), inputs.seat_of(2), inputs.seat_of(3)] == before:
-		_fail("The shuffle must move players between seats")
+	for alone: bool in [true, false]:
+		inputs.teams(Controls.WASD)
+		if inputs.solo != alone or ([inputs.seat_of(1), inputs.seat_of(2), inputs.seat_of(3)] == before) != alone:
+			_fail("Everyone must keep their seat when they fight alone, and move when the teams come back")
 	for device: int in owned:
 		if inputs.layout_of(device) != owned[device]:
 			_fail("A shuffled player must keep their own layout in the new seat")
 	if moves[0] < 1:
 		_fail("Moving different layouts between seats must ask for a save")
 	inputs.feed(_button(2, JOY_BUTTON_X, true), false)
-	inputs.teams(Controls.WASD)
+	for turn: int in 2:
+		inputs.teams(Controls.WASD)
 	if inputs.guide_seat() != inputs.seat_of(2):
 		_fail("The guide must follow the last player into their new seat")
 

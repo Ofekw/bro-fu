@@ -222,7 +222,7 @@ func _act(settings: Settings, dt: float) -> void:
 			_choose(on, draft.forms, dt)
 		&"throw_gold":
 			_throw_gold(on, dt)
-		&"music_volume":
+		&"music_volume", &"bets":
 			_ask(HOME, SMALL, Act.WIN if on else Act.IDLE)
 		&"effects_volume":
 			_shoot(1 if on else 0, dt)

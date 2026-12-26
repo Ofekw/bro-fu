@@ -1,7 +1,7 @@
 extends Node3D
 ## Everyone who is going to fight, in the canyon: a low stone for each of four, the flat shape of
-## who could join on an open one, and a carved "VS" between those who will fight. In a 2v2 the moon
-## and the sun rise behind the two teams, with their names.
+## who could join on an open one, and a carved "VS" between those who will fight. In a 2v2 there is only a big one
+## between the two teams, and the moon and the sun rise behind them, with their names.
 
 const Canyon = preload("res://game/ui/canyon.gd")
 const Carve = preload("res://game/ui/carve.gd")
@@ -80,7 +80,7 @@ class Riser extends RefCounted:
 
 # The interface sets these before every refresh: canyon and cast once, then whether the page is up,
 # the seat at each place, a bit for each seat taken, one for each that a computer player will take
-# when the page goes on, and the chosen seat.
+# when the page goes on, the chosen seat, and whether the four who are in fight two against two.
 var canyon: Canyon
 var cast: Cast
 var up := false
@@ -88,6 +88,7 @@ var order: Array[int] = [0, 1, 2, 3]
 var filled := 0
 var coming := 0
 var cursor := 0
+var pairs := false
 var stones: Array[Plinth] = []
 var _blanks: Array[FighterModel] = []
 var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -153,7 +154,7 @@ func tick(dt: float, still: bool) -> void:
 		if _signs[i].tick(dt, still) and not still:
 			canyon.crumble(Vector3(_signs[i].stands.x, 0, 1.0), 1.0, 3)
 	for team: int in 2:
-		_emblems[team].up = up and filled == EVERYONE
+		_emblems[team].up = up and pairs
 		_emblems[team].tick(dt, still)
 		if not still:
 			_emblems[team].node.position.y += sin(_clock * 1.2 + team * 2.0) * 0.12
@@ -192,7 +193,8 @@ func _stand(dt: float, still: bool) -> void:
 			_glad[id] = maxf(0.0, _glad[id] - dt)
 
 
-# Fighters look at whoever they are up against. One with somebody on each side looks at both in turn.
+# Fighters look at whoever they are up against. One with somebody on each side looks at both in turn, and two of those
+# next to each other look at each other first.
 func _side(slot: int, still: bool) -> float:
 	var left := false
 	var right := false
@@ -200,16 +202,16 @@ func _side(slot: int, still: bool) -> float:
 		if other != slot and (filled | coming) & (1 << int(order[other])):
 			left = left or other < slot
 			right = right or other > slot
-	if filled == EVERYONE or left == right:
-		if filled != EVERYONE and left:
-			return 1.0 if still or fposmod(_clock, 4.0) < 2.0 else -1.0
+	if pairs or left == right:
+		if left and not pairs and not still:
+			return 1.0 if fposmod(_clock + (slot - 1) * 2.0, 4.0) < 2.0 else -1.0
 		return 1.0 if slot < 2 else -1.0
 	return 1.0 if right else -1.0
 
 
 # Which signs stand, as a bit each: one between any two neighbours who will fight, or the one for two teams.
 func _gaps() -> int:
-	if filled == EVERYONE:
+	if pairs:
 		return 8
 	var gaps := 0
 	for slot: int in 3:

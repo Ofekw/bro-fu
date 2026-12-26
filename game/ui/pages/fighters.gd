@@ -60,6 +60,11 @@ const HEM := 12.0
 const SIDES := 528.0
 # That row.
 const LIP := 490.0
+# The switch for four: two teams or everyone for themselves, how big these words are, and where each half is.
+const SIDES_SAY: Array[String] = ["2V2", "1V1V1V1"]
+const SIDES_SIZE := 28.0
+const HALVES: Array[Rect2] = [Rect2(832, 576, 124, 58), Rect2(947, 576, 188, 58)]
+const SWITCH := Rect2(832, 576, 303, 58)
 
 
 # How many have to fight in a mode.
@@ -100,11 +105,11 @@ static func takes_over(controls: Controls, least: int) -> bool:
 	return next >= 0 and (controls.seats[next].source == Controls.CPU or next in stand_ins(controls, least))
 
 
-# The seat at each place, from left to right: people, then computer players, then the open ones. With four in,
-# the two teams stand together.
+# The seat at each place, from left to right: people, then computer players, then the open ones. In two against two,
+# the teams stand together.
 static func order(controls: Controls, least: int) -> Array[int]:
 	var row: Array[int] = []
-	if controls.lineup().size() == 4:
+	if controls.pairs():
 		row.assign(Controls.TEAM_ORDER)
 		return row
 	row = controls.humans()
@@ -162,20 +167,13 @@ static func _over(id: int, slot: int, top: float) -> Vector2:
 	return Vector2(Lineup.PLACES[slot] + HEADS[id].x, maxf(TOP, top + HEADS[id].y))
 
 
-# Whether the team button does anything.
-static func mixes(controls: Controls) -> bool:
-	return controls.lineup().size() < 4 or controls.humans().size() >= 2
-
-
 # The page's buttons, by the key that presses each.
 static func buttons(controls: Controls, least: int) -> Dictionary:
 	var found := {
 		KEY_ENTER: Menu.MAIN, KEY_ESCAPE: Menu.BACK, KEY_TAB: MODE, KEY_O: Menu.GEAR, KEY_H: Menu.HELP,
-		KEY_M: Menu.SOUND, KEY_F11: Menu.FULL,
+		KEY_M: Menu.SOUND, KEY_F11: Menu.FULL, KEY_T: SWITCH if controls.lineup().size() == 4 else Menu.OTHER,
 		KEY_A: Rect2(12, SIDES - 26, 56, 76), KEY_D: Rect2(1212, SIDES - 26, 56, 76),
 	}
-	if mixes(controls):
-		found[KEY_T] = Menu.OTHER
 	for chip: Seats.Chip in chips(controls, least):
 		if chip.key != KEY_G:
 			found[chip.key] = chip.box
@@ -235,14 +233,24 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 	# Only one thing glows at a time: this one waits until everybody who could join has.
 	Menu.plate(on, "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
 	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
-	if table.has(KEY_T):
-		var teams := [Icon.MOON, Icon.SWAP, Icon.SUN] if controls.lineup().size() == 4 else [Icon.TEAMS, "2V2"]
-		Menu.plate(on, " ".join(teams), Menu.OTHER, 30, false, over == KEY_T)
-		Menu.caps(on, KEY_T, Icon.UP, Vector2(Menu.OTHER.get_center().x, Menu.CAPS), Menu.PROMPT)
+	_sides(on, over == KEY_T)
+	Menu.caps(on, KEY_T, Icon.UP, Vector2(table[KEY_T].get_center().x, Menu.CAPS), Menu.PROMPT)
 	Menu.common(on, over)
 	Menu.back(on, over, "BACK")
 	if on.notice:
 		Menu.note(on, on.notice, 529)
+
+
+# Who fights whom. Fewer than four get a button that makes them two against two, and four have a switch. The half that
+# is on is lit but doesn't glow, because that says what to press next.
+static func _sides(on: Hud, near: bool) -> void:
+	if on.controls.lineup().size() < 4:
+		Menu.plate(on, Icon.TEAMS + " 2V2", Menu.OTHER, 30, false, near)
+		return
+	Pen.fill(on, Pen.slab(SWITCH.grow(5)), [Look.INK])
+	for i: int in 2:
+		var lit := on.controls.solo == (i == 1)
+		Menu.plate(on, SIDES_SAY[i], HALVES[i], SIDES_SIZE, lit, near and not lit, 0.0)
 
 
 # What will be played, and the keys that change it.

@@ -31,7 +31,7 @@ const MENU_PAD := {
 const MENU_ROLES := [
 	{
 		KEY_A: "SELECTS A CARD", KEY_D: "SELECTS A CARD", KEY_F: "JOINS", KEY_G: "LEAVES OR YIELDS",
-		KEY_O: "OPENS SETTINGS", KEY_C: "ADDS A CPU", KEY_T: "SHUFFLES TEAMS", KEY_TAB: "CHANGES MODE",
+		KEY_O: "OPENS SETTINGS", KEY_C: "ADDS A CPU", KEY_T: "CHANGES TEAMS", KEY_TAB: "CHANGES MODE",
 		KEY_H: "OPENS THE GUIDE", KEY_SPACE: "STARTS SOLO OR TOGGLES",
 		KEY_LEFT: "SELECTS A CARD", KEY_RIGHT: "SELECTS A CARD",
 	},
@@ -39,7 +39,7 @@ const MENU_ROLES := [
 		JOY_BUTTON_DPAD_LEFT: "SELECTS A CARD", JOY_BUTTON_DPAD_RIGHT: "SELECTS A CARD",
 		JOY_BUTTON_A: "JOINS", JOY_BUTTON_X: "JOINS", JOY_BUTTON_B: "LEAVES OR YIELDS",
 		JOY_BUTTON_LEFT_SHOULDER: "OPENS SETTINGS", JOY_BUTTON_RIGHT_SHOULDER: "ADDS A CPU",
-		JOY_BUTTON_DPAD_UP: "SHUFFLES TEAMS", JOY_BUTTON_DPAD_DOWN: "OPENS THE GUIDE", JOY_BUTTON_Y: "CHANGES MODE",
+		JOY_BUTTON_DPAD_UP: "CHANGES TEAMS", JOY_BUTTON_DPAD_DOWN: "OPENS THE GUIDE", JOY_BUTTON_Y: "CHANGES MODE",
 	},
 ]
 const TRIGGER_RELEASE := 0.28
@@ -142,6 +142,8 @@ class Seat:
 
 
 var seats: Array[Seat] = [Seat.new(), Seat.new(), Seat.new(), Seat.new()]
+## Whether four fight everyone for themselves. It belongs to the rules, and the game keeps both the same.
+var solo := false
 var cursor := 0
 var leave_guard := 0.0
 var pointer := Vector2.INF
@@ -240,8 +242,13 @@ func humans() -> Array[int]:
 	return result
 
 
+## Whether the four who are in fight two against two.
+func pairs() -> bool:
+	return lineup().size() == 4 and not solo
+
+
 func card_order() -> Array:
-	return TEAM_ORDER if lineup().size() == 4 else SOLO_ORDER
+	return TEAM_ORDER if pairs() else SOLO_ORDER
 
 
 func select_next(step: int, lobby: bool) -> Cue:
@@ -287,29 +294,34 @@ func _swap(first: int, second: int) -> void:
 		layouts_moved.emit()
 
 
+# Fills the empty seats with computer players for two against two, and friends stand together. With four in, it goes
+# back and forth between two teams and everyone for themselves, and the teams come back mixed.
 func teams(device: int) -> Cue:
-	var reshuffle := lineup().size() == 4
+	var full := lineup().size() == 4
+	var again := full
 	var new_pad := device >= 0 and not seats.any(func(seat: Seat) -> bool: return seat.source == device)
-	if new_pad or (not reshuffle and humans().is_empty()):
+	if new_pad or (not full and humans().is_empty()):
 		var joined := _route(device, ATTACK, true)
 		if joined != Cue.JOIN:
 			return joined
-		reshuffle = false
+		again = false
 	var friends := humans()
 	for seat: Seat in seats:
 		if seat.source == EMPTY:
 			seat.assign(CPU)
-	if friends.size() == 2:
+	if again:
+		solo = not solo
+	elif not full:
+		solo = false
+	if not solo and friends.size() == 2:
 		var partner := friends[0] ^ 2
 		if friends[1] != partner:
 			_swap(friends[1], partner)
-		elif reshuffle:
+		elif again:
 			_swap(partner, friends[0] ^ 1)
-	elif reshuffle and friends.size() >= 3:
+	elif not solo and again and friends.size() >= 3:
 		_swap(1, 2)
 		_swap(1, 3)
-	elif reshuffle:
-		return Cue.NONE
 	for id: int in humans():
 		seat_identified.emit(id)
 	for i: int in seats.size():

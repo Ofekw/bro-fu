@@ -32,7 +32,7 @@ const STEP := 18.0
 const TOP := 98.0
 const TALL := 396.0
 const ROWS := {
-	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
+	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds", &"photo_finish", &"bets"],
 	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison", &"throw_gold"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"charges", &"light", &"dynamic_camera", &"still"],
@@ -46,6 +46,8 @@ const LABELS := {
 	&"start_shield": ["STARTING SHIELD", "EVERYONE SURVIVES THE FIRST HIT", Icon.SHIELD],
 	&"respawn": ["RESPAWN TIME", "HOW LONG YOU'RE OUT. OFF: UNTIL THE NEXT MAP", Icon.AGAIN],
 	&"seconds": ["MAP TIME", "HOW LONG A TIMED MAP LASTS", Icon.CLOCK],
+	&"photo_finish": ["PHOTO FINISH", "TWO MAPS WIN. THE LAST 5 SECONDS COUNT DOUBLE, AND A DRAW GOES ON", Icon.FINISH],
+	&"bets": ["BACK A WINNER", "WITHOUT TEAMS: ONCE YOU'RE OUT, BACK A FIGHTER. IF THEY WIN, YOU GET AN EXTRA SHOT", Icon.HEART],
 	&"flow": ["DASH FEEL", "GLIDE SLIDES ON A LITTLE AFTER A DASH. CLASSIC STOPS DEAD", Icon.DASH],
 	&"dash_ways": ["DASH ANY WAY", "HOLD A DIRECTION TO DASH THAT WAY. OFF: ONLY SIDEWAYS", Icon.WAYS],
 	&"climb": ["WALL GRIP", "HOLD TOWARD A WALL TO CLIMB IT", Icon.GRIP],
@@ -269,6 +271,10 @@ func hint() -> String:
 			return "1 SEC FOR TWO PLAYERS, 2 FOR MORE. IN SLAYER YOU STAY OUT"
 		if key == &"seconds" and not draft.return_delay(draft.mode):
 			return "SLAYER ONLY HAS A CLOCK WHEN RESPAWNS ARE ON"
+		if key == &"photo_finish" and draft.mode < Rules.Mode.DESK:
+			return "FOR HOT ROCK, GATE RUN AND GOLD RUSH. THIS GAME ENDS AS ALWAYS"
+		if key == &"bets" and draft.return_delay(draft.mode):
+			return "NOT IN THIS GAME: EVERYONE COMES BACK ON THEIR OWN"
 	if page == Page.FORMS:
 		return SUIT_HINTS[index]
 	if page == Page.WORLDS:
@@ -366,9 +372,11 @@ func feed(event: InputEvent) -> Action:
 				for row: StringName in ROWS[Page.SOUND]:
 					draft.set(row, fresh.get(row))
 			elif reset_armed:
-				var selected := draft.mode
+				# The game and who fights whom belong to other pages.
+				var before := draft
 				draft = Rules.new()
-				draft.mode = selected
+				draft.mode = before.mode
+				draft.solo = before.solo
 			reset_armed = not reset_armed
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D when page == Page.CONTROLS:
 			_pick_seat(1 if key in [KEY_RIGHT, KEY_D] else -1)

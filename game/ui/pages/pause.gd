@@ -14,8 +14,9 @@ const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
 
-# Where the players' stones stand, by how many there are. Four stand in their teams.
+# Where the players' stones stand, by how many there are. Four stand in their teams, unless everyone fights alone.
 const PLACES := {2: [535.0, 745.0], 3: [430.0, 640.0, 850.0], 4: [290.0, 500.0, 780.0, 990.0]}
+const ALONE := [325.0, 535.0, 745.0, 955.0]
 # The row of the stones, half a stone's height, and the frame around one, which a click can hit anywhere.
 const ROW := 236.0
 const HALF := 46.0
@@ -34,8 +35,9 @@ const END := Rect2(832, 576, 240, 58)
 static func places(controls: Controls) -> Dictionary[int, float]:
 	var found: Dictionary[int, float] = {}
 	var row := controls.card_order().filter(func(id: int) -> bool: return id in controls.lineup())
+	var spots: Array = ALONE if row.size() == 4 and not controls.pairs() else PLACES[row.size()]
 	for slot: int in row.size():
-		found[row[slot]] = PLACES[row.size()][slot]
+		found[row[slot]] = spots[slot]
 	return found
 
 
@@ -131,7 +133,7 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 		if grown > 0.05:
 			_player(on, controls, id, row[id], id == under, grown, flash[id], still)
 		slot += 1
-	_rivals(on, row.values())
+	_rivals(on, row.values(), controls.pairs())
 	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
 	Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	var warm := Menu.warmth(time, still)
@@ -178,11 +180,11 @@ static func _player(on: CanvasItem, controls: Controls, id: int, x: float, near:
 			Type.MID, 3.0, Look.INK)
 
 
-# Who fights whom: with four it's one team against the other, and otherwise everyone for themselves.
-static func _rivals(on: CanvasItem, row: Array) -> void:
+# Who fights whom: one team against the other, or everyone for themselves.
+static func _rivals(on: CanvasItem, row: Array, pairs: bool) -> void:
 	for i: int in range(1, row.size()):
-		if row.size() < 4 or i == 2:
-			var size := 40.0 if row.size() == 4 else 26.0
+		if not pairs or i == 2:
+			var size := 40.0 if pairs else 26.0
 			Type.draw(on, "VS", Vector2((row[i - 1] + row[i]) * 0.5, ROW - size * 0.5), size, Look.PAPER, Type.MID, 4.0, Look.INK)
 
 

@@ -67,6 +67,7 @@ func _run() -> void:
 	await _block_pages()
 	await _line_up()
 	_take_over()
+	_on_their_own()
 	_stand_ins()
 	_company()
 	await _break_page()
@@ -2605,6 +2606,34 @@ func _take_over() -> void:
 	_pad(5, JOY_BUTTON_A)
 	if next < 0 or inputs.seats[next].source != 5:
 		_fail("A new gamepad must take over from the computer player the sign is at, seat %d" % next)
+
+
+# With four in, the button for teams is a switch between two against two and everyone for themselves. The line-up shows
+# which of them it is, and the match goes by it. A newcomer's first press only lets them in.
+func _on_their_own() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
+		_key(key)
+	_pad(5, JOY_BUTTON_A)
+	var inputs: Controls = game.controls
+	var line: Lineup = game.hud._lobby.lineup
+	var flip := func() -> void: _click(Fighters.buttons(inputs, 2)[KEY_T].get_center())
+	flip.call()
+	_seated([-2, -3, 5, -3], "F, a gamepad's button and 2V2")
+	# Whether they fight alone, who is on which seat then, and the seats from left to right.
+	for turn: Array in [[true, [-2, -3, 5, -3], [0, 2, 3, 1]], [false, [-2, 5, -3, -3], [0, 2, 1, 3]], [true, [-2, 5, -3, -3], [0, 1, 3, 2]]]:
+		flip.call()
+		_ticks(2)
+		_seated(turn[1], "a click on the switch")
+		# Three signs between neighbors, or only the big one for two teams, with the moon and the sun.
+		if game.rules.solo != turn[0] or line.order != turn[2] or line._gaps() != (7 if turn[0] else 8) or line._emblems[0].up == turn[0]:
+			_fail("The page must show %s: the rule says %s, seats %s, signs %d" % ["four who fight alone" if turn[0] else "two teams", game.rules.solo, line.order, line._gaps()])
+	_pad(6, JOY_BUTTON_DPAD_UP)
+	if not game.rules.solo or inputs.seat_of(6) < 0:
+		_fail("A new gamepad's first press must only let it in")
+	_play()
+	if not game.series or game.series.pairs or game.series.players.size() != 4:
+		_fail("The match must be everyone for themselves")
 
 
 # A computer player someone adds comes on top of those who stand there to make up the number, but not of one

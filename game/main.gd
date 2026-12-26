@@ -128,7 +128,7 @@ func _ready() -> void:
 			(hud as Ui).crumbled.connect(_sound.stone)
 			(hud as Ui).acted.connect(_sound.act)
 		add_child(_sound)
-		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id % 2 if controls.lineup().size() == 4 and not rules.solo else id))
+		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id % 2 if controls.pairs() else id))
 		_rumble = Rumble.new(controls)
 		controls.seat_identified.connect(_rumble.greet)
 
@@ -155,6 +155,7 @@ func _input(event: InputEvent) -> void:
 	if settings:
 		_settings_input(event)
 		return
+	controls.solo = rules.solo
 	var cue: Controls.Cue
 	var menu := not series or paused or series.phase == Series.Phase.DONE
 	var seating := stage != null and not series and page == Page.FIGHTERS and event.is_pressed()
@@ -180,6 +181,9 @@ func _input(event: InputEvent) -> void:
 		if paused and _asks(event):
 			_offer(Settings.device_of(event))
 		cue = controls.feed(event, false, paused)
+	if controls.solo != rules.solo:
+		rules.solo = controls.solo
+		_save_setup()
 	if _layouts_moved:
 		_save_moved_layouts()
 	if seating and cue in [Controls.Cue.JOIN, Controls.Cue.LEAVE]:
@@ -778,6 +782,7 @@ func _physics_process(dt: float) -> void:
 func tick(dt: float) -> void:
 	_start_guard = maxf(0.0, _start_guard - dt)
 	controls.leave_guard = maxf(0.0, controls.leave_guard - dt)
+	controls.solo = rules.solo
 	notice_time = maxf(0.0, notice_time - dt)
 	_leaving = _leaving + dt if _leaver != Controls.EMPTY else 0.0
 	if _leaving > LEAVES:

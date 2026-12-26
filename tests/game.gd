@@ -444,11 +444,11 @@ func _team_setup() -> void:
 	if game.controls.lineup().size() != 4 or seats[0].source != Controls.WASD or seats[2].source != 7:
 		_fail("Two friends should team up against two CPUs without leaving and rejoining")
 		return
-	_key(KEY_T)
+	_mix()
 	if seats[1].source != 7 or seats[2].source != Controls.CPU:
 		_fail("Friends should be able to face off in the same lobby")
 	_pad_press(7, JOY_BUTTON_DPAD_LEFT, true)
-	_key(KEY_T)
+	_mix()
 	_pad_press(7, JOY_BUTTON_DPAD_LEFT, false)
 	_play()
 	if game.series.fighters[0].side != game.series.fighters[2].side or seats[2].source != 7 or seats[2].move_axis():
@@ -469,10 +469,17 @@ func _team_setup() -> void:
 	var partners := []
 	for i: int in 3:
 		partners.append(seats[2].source)
-		_pad(5, JOY_BUTTON_DPAD_UP)
+		for press: int in 2:
+			_pad(5, JOY_BUTTON_DPAD_UP)
 	partners.sort()
 	if partners != [2, 5, 8] or seats[0].source != 4 or seats[2].source != 5:
 		_fail("Four pads must be able to cycle through all teammate pairings")
+
+
+# With four in, the button for teams goes to everyone for themselves first, and then back to mixed teams.
+func _mix() -> void:
+	for press: int in 2:
+		_key(KEY_T)
 
 
 func _spare_join() -> void:
@@ -1203,13 +1210,17 @@ func _shuffle_controls() -> void:
 	if game.settings or game.controls.seat_of(5) != 2 or not mine or mine.bits(Bindings.Side.PAD, JOY_BUTTON_Y) != Controls.JUMP:
 		_fail("Pad 5 must save its own jump on Y as P3")
 		return
-	_key(KEY_T)
+	_mix()
 	var seat := game.controls.seat_of(5)
 	if seat == 2 or game.controls.layout_of(5) != mine:
 		_fail("The shuffle must move pad 5 and its layout together")
 	var saved := Controls.load_layouts(keys)
 	if saved.size() != 4 or not saved[seat].matches(mine) or saved[2].bits(Bindings.Side.PAD, JOY_BUTTON_Y):
 		_fail("The shuffle must save each layout under its new seat straight away")
+	_key(KEY_T)
+	_fresh_game(path)
+	if not game.controls.solo or not game.rules.solo:
+		_fail("The game must remember that four fight everyone for themselves")
 
 	# A controls file the game refused stays untouched until a Settings save.
 	var garbage := FileAccess.open(keys, FileAccess.WRITE)
@@ -1221,7 +1232,7 @@ func _shuffle_controls() -> void:
 	for pad: int in [4, 5, 6]:
 		_pad(pad, JOY_BUTTON_A)
 	game.controls.seats[1].layout.bind(Bindings.Side.PAD, 2, 0, JOY_BUTTON_Y)
-	_key(KEY_T)
+	_mix()
 	if FileAccess.get_file_as_bytes(keys) != before:
 		_fail("A shuffle must not overwrite a controls file that failed to load")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(keys))
