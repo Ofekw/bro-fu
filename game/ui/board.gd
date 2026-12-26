@@ -59,15 +59,16 @@ const LEAVES := 0.15
 # How long a new world effect shows its name.
 const NAMED := 1.5
 const DECIDER := "MATCH POINT"
-# While someone who's out can back one of the others, their plate says what's in it for them, and then whom they back. The board
-# gives them the room for it until this long after they've chosen. Then the room for the crown there, half the height of a shot,
-# of the extra one and of the stone of whoever they back, and the most room for each shot.
+# While someone who's out can back one of the others, their plate says what's in it for them, and then whom they back. It asks for
+# attention until this long after they've chosen. Then the room for the crown there, half the height of a shot and of the extra
+# one, and the most room for each. The last is how far from their own stone's space the heart, whoever they back, the plus and
+# the shot are.
 const STAKES := 1.0
 const CROWNED := 26.0
 const SHOT := 8.0
 const EXTRA := 12.0
-const PICK := 11.0
 const SHOT_STEP := 9.6
+const BACKS := [4.0, 28.0, 53.0, 71.0]
 
 var series: Series
 var still := false
@@ -250,11 +251,12 @@ func tick(dt: float) -> void:
 		for body: Fighter in series.fighters:
 			_follow_bet(body.id, dt)
 	var tempting: bool = _stays.max() > 0.0
+	var betting: bool = _stake.max() > 0.0
 	# What it says stays readable over a fighter. The rest of the time the fighter matters more.
 	_clear = move_toward(_clear, 1.0 if not covering or focus > 0.0 else 0.6 if _said > 0.0 or tempting else 0.3, dt / 0.15)
 	modulate.a = _clear
 	# In the fight, it only takes this much room while it has something to say.
-	var quiet := series.phase == Series.Phase.PLAY and _hold <= 0.0 and _said == 0.0 and not _hurry() and not tempting
+	var quiet := series.phase == Series.Phase.PLAY and _hold <= 0.0 and _said == 0.0 and not _hurry() and not betting
 	_size = lerpf(_size, REST if quiet else SPEAKING, 1.0 if still else 1.0 - exp(-dt * 10.0))
 	var ease_in := smoothstep(0.0, 1.0, focus)
 	position = (TOP + Vector2(0, TALL * 0.5 * _at_top() - ABOVE * smoothstep(0.0, 1.0, away))).lerp(CENTER, ease_in)
@@ -407,14 +409,15 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 			sheet.arc(at, STONE + 2.5, 2.6, body.head.left / Fighter.Head.LIFE, Look.WARNING)
 			Badge.put(sheet, id, at, STONE * 0.76)
 		else:
-			Badge.put_out(sheet, id, at, STONE, _back(body))
+			# A bet needs their number more than the cross. The hollow stone already says they're out.
+			Badge.put_out(sheet, id, at, STONE, _back(body), stake > 0.5 or _stays[side] > 0.0)
 		if bros and id == bros.ids[0]:
 			pen += way * LINK
 	pen += way * 5.0
 	if series.to_win:
 		_slots(sheet, side, pen, way, tones, 1.0 - stake)
 		if stake > 0.0:
-			_bet(sheet, side, pen - (0.0 if way > 0.0 else SLOT_STEP * series.to_win), stake, lure)
+			_bet(sheet, side, pen, way, stake, lure)
 		pen += way * SLOT_STEP * series.to_win * (1.0 - _fold)
 	if series.timed:
 		_points(sheet, side, pen + way * 23.0 * (1.0 - _fold), tones)
@@ -457,25 +460,26 @@ func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array, s
 		sheet.gem(stone, Color((tones[0] as Color).lerp(Color.WHITE, share), seen), Color((tones[1] as Color).lerp(Color.WHITE, share), seen))
 
 
-# A bet, from here to the right. While someone chooses it's a crown and all the shots they'd start the next map with, and the last
-# of those is the one they don't have yet. After that it's whoever they back with that crown on, and that shot.
-func _bet(sheet: Pen.Sheet, id: int, left: float, seen: float, lure: float) -> void:
+# A bet, beside the stone of whoever makes it. While they choose it's a crown and all the shots they'd start the next map with, and
+# the last of those is the one they don't have yet. After that it's a heart, whoever they back, and that shot.
+func _bet(sheet: Pen.Sheet, id: int, pen: float, way: float, seen: float, lure: float) -> void:
 	var gold: Color = Look.GOLD[1]
+	var tone: Color = Look.CREW[id][0]
 	var room := SLOT_STEP * series.to_win
-	var many := series.rules.ammo + 1
-	var step := minf(SHOT_STEP, (room - CROWNED) / many)
-	var last := Vector2(left + CROWNED + step * (many - 0.5), 0)
+	var last := Vector2(pen + way * BACKS[3], 0)
 	var pick := _picks[id]
 	if pick < 0:
+		var left := pen - (0.0 if way > 0.0 else room)
+		var many := series.rules.ammo + 1
+		var step := minf(SHOT_STEP, (room - CROWNED) / many)
+		last.x = left + CROWNED + step * (many - 0.5)
 		sheet.type(Icon.CROWN, Vector2(left + 10.0, -10.0), 20.0, Color(gold, seen), Type.MID)
 		for i: int in many - 1:
-			sheet.fill(Badge.shard(id, last - Vector2(step * (i + 1), 0), SHOT), [Color(Look.CREW[id][0], seen)])
+			sheet.fill(Badge.shard(id, last - Vector2(step * (i + 1), 0), SHOT), [Color(tone, seen)])
 	else:
-		last.x = left + room * 0.84
-		var at := Vector2(left + room * 0.22, 5.0)
-		Badge.put(sheet, pick, at, PICK, seen)
-		sheet.type(Icon.CROWN, at - Vector2(0, PICK + 12.0), 13.0, Color(gold, seen), Type.MID)
-		sheet.type("+", Vector2(left + room * 0.57, -8.0), 16.0, Color(gold, seen), Type.MID)
+		sheet.type(Icon.HEART, Vector2(pen + way * BACKS[0], -8.0), 16.0, Color(tone, seen), Type.MID)
+		Badge.put(sheet, pick, Vector2(pen + way * BACKS[1], 0), STONE, seen)
+		sheet.type("+", Vector2(pen + way * BACKS[2], -8.0), 16.0, Color(gold, seen), Type.MID)
 	var pulse := _beat() * lure
 	var shot := Badge.shard(id, last, EXTRA * (1.0 + 0.15 * pulse))
 	sheet.glow(shot, Color(gold, 0.7 * seen), 7.0)

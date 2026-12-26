@@ -2166,7 +2166,8 @@ func _pays_carrier() -> void:
 
 # In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
 # that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot. Their
-# plate of the score has a golden crown and shot for them, first beside a round's shots and then with whoever they back.
+# plate of the score has a golden crown and shot for them beside a round's shots, and then whoever they back and that shot. The
+# score stays big for it.
 func _bets_shown() -> void:
 	_open_air(0, true)
 	var bout := game.series
@@ -2179,6 +2180,7 @@ func _bets_shown() -> void:
 	bout.bets.follow(up, bout.arena)
 	bout.bets.asked[1] = 1.0
 	var seen: Array[PackedInt32Array] = []
+	var stones: Array[int] = []
 	for step: int in 3:
 		if step == 1:
 			bout.bets.backed[1] = 2
@@ -2190,6 +2192,9 @@ func _bets_shown() -> void:
 		var golden := _painted(image, Rect2i(board.area()), Main.Ui.Look.GOLD[1])
 		if golden < 40 or board._picks[1] != (2 if step else -1) or not marks.SCORE.encloses(board.area()):
 			_fail("The score should say what P2 can win, then with whom, and stay in its space: %d pixels at step %d, %s" % [golden, step, board.area()])
+		stones.append(_painted(image, Rect2i(board.area()), Main.Ui.Look.CREW[2][0]))
+		if board._at_top() < 0.9 or (step and stones[step] < stones[0] * 1.6):
+			_fail("The score should stay big and show P3 twice once P2 backs them: %s at a scale of %.2f" % [stones, board._at_top()])
 		var row := PackedInt32Array()
 		for body: Main.Fighter in up:
 			row.append(_painted(image, _all_of(marks._marks[body.id]), Main.Ui.Look.CREW[1][0]))

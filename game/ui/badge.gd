@@ -65,8 +65,8 @@ static func put_buried(sheet: Pen.Sheet, id: int, at: Vector2, size: float) -> v
 	sheet.type(Icon.HAND, Vector2(at.x, at.y + size * MIDDLE[id] - tall * 0.5), tall, tone, Type.MID)
 
 
-# The mark of a player who is out. "back" fills it up again from 0 to 1 as they return.
-static func put_out(sheet: Pen.Sheet, id: int, at: Vector2, size: float, back := 0.0) -> void:
+# The mark of a player who is out. "back" fills it up again from 0 to 1 as they return. "named" keeps their number on it.
+static func put_out(sheet: Pen.Sheet, id: int, at: Vector2, size: float, back := 0.0, named := false) -> void:
 	var tones: Array = Look.CREW[id]
 	var stone := ring(id, at, size)
 	sheet.fill(stone, [Look.INK], size * 0.18)
@@ -79,4 +79,6 @@ static func put_out(sheet: Pen.Sheet, id: int, at: Vector2, size: float, back :=
 				part.reverse()
 			sheet.fill(part, [tones[2]])
 	sheet.frame(stone, tones[1], size * 0.13)
-	sheet.type(Icon.CROSS, at - Vector2(0, size * 0.46), size * 0.92, tones[0], Type.MID)
+	var tall := size * (1.12 if named else 0.92)
+	var middle: float = at.y + (size * MIDDLE[id] if named else 0.0)
+	sheet.type(str(id + 1) if named else Icon.CROSS, Vector2(at.x, middle - tall * 0.5), tall, tones[0], Type.MID)
