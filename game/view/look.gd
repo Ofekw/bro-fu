@@ -32,7 +32,7 @@ const SUN := [Color("ff64b6"), Color("ff5fb0"), Color("ff70a6"), Color("ff8698")
 
 # Night. Rock turns deep violet and its seams light up as neon tubes.
 const NIGHT_SKY := [Color("120a8e"), Color("5a10b4"), Color("e02a9a"), Color("ff7a4c")]
-const NIGHT_SUN := [Color("d806b0"), Color("ee1488"), Color("f62e70"), Color("fa5468")]
+const NIGHT_SUN := [Color("dc06a2"), Color("f00fa1"), Color("f41d90"), Color("fa206d"), Color("fb5a50"), Color("fd884e")]
 const NIGHT_ROCK := Color("5a0477")
 const NEON_PINK := Color("ff6cf2")
 const NEON_CYAN := Color("49e2ff")
@@ -95,6 +95,11 @@ const DAY := {
 	"sky": [Color("1fd6e6"), Color("3adfe9"), Color("7cebee"), Color("c6f8ef")],
 	"sun": SUN,
 	"sun_at": Vector3(92, 150, -900),
+	# How the sun's facets are coloured: how much each blends from corner to corner, and how far it strays.
+	# Then the glow in the sky round it, and how much of its foot is lost in the haze of the horizon.
+	"sun_facets": Vector2(0.45, 0),
+	"halo": Color.TRANSPARENT,
+	"sun_foot": 0.0,
 	"key": Vector3(0.55, 0.62, 0.56),
 	"plain": Vector3(1, 1, 1),
 	"mid_gain": Vector3(0.90, 0.70, 0.94),
@@ -219,6 +224,9 @@ const NIGHT := {
 	"sky": NIGHT_SKY,
 	"sun": NIGHT_SUN,
 	"sun_at": Vector3(92, 46, -900),
+	"sun_facets": Vector2(0.15, 0.14),
+	"halo": Color("f02a90", 0.75),
+	"sun_foot": 1.0,
 	"key": Vector3(0.50, 0.58, 0.64),
 	"plain": Vector3(0.62, 0.23, 0.93),
 	"mid_gain": Vector3(0.58, 0.40, 0.92),

@@ -7,6 +7,9 @@ const Part = preload("res://game/view/props/part.gd")
 const Shape = preload("res://game/view/shape.gd")
 
 const DISTANCE := 900.0
+# How far off the sky itself is, and the size of the sun.
+const DOME := DISTANCE + 290.0
+const SUN := 182.0
 # The sky and the sun share a shader, because a browser needs up to half a second to build one. The
 # sun's corners bring their own colour and have an alpha of 0.
 const CODE := "
@@ -15,12 +18,21 @@ render_mode unshaded;
 uniform vec3 stops[4] : source_color;
 uniform vec3 down = vec3(0.0, 1.0, 0.5); // towards the horizon, across the screen, and how low that is
 uniform vec4 veil; // what hangs in front of the sun
+uniform vec3 disc; // where the sun stands on the sky, and how large it is there
+uniform vec4 halo; // what the sky turns to around it, and how much
+uniform float foot; // how much of the sun's foot is lost in the glow of the horizon
+varying vec2 at; // counted from the middle of the sun, with its rim at 1
+void vertex() {
+	at = mix(VERTEX.xy, (VERTEX.xy - disc.xy) / disc.z, COLOR.a);
+}
 void fragment() {
 	vec2 off = (SCREEN_UV - 0.5) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
 	float t = clamp((down.z + dot(off, down.xy)) * 1.9, 0.0, 1.0) * 3.0;
 	vec3 sky = mix(mix(stops[0], stops[1], clamp(t, 0.0, 1.0)),
 		mix(stops[2], stops[3], clamp(t - 2.0, 0.0, 1.0)), clamp(t - 1.0, 0.0, 1.0));
-	ALBEDO = mix(mix(COLOR.rgb, veil.rgb, veil.a), sky, COLOR.a);
+	sky = mix(sky, halo.rgb, halo.a * (1.0 - veil.a) * exp(min(1.0 - length(at), 0.0) * 2.4));
+	vec3 sun = mix(COLOR.rgb, sky, foot * (1.0 - smoothstep(-0.7, 0.15, at.y)));
+	ALBEDO = mix(mix(sun, veil.rgb, veil.a), sky, COLOR.a);
 }
 "
 # The aurora hangs down in so many strips. Each fades over these heights, from its hem to its top.
@@ -51,9 +63,9 @@ func _ready() -> void:
 	var dome := MeshInstance3D.new()
 	dome.mesh = pane.mesh()
 	dome.material_override = _air
-	dome.position.z = -DISTANCE - 290.0
+	dome.position.z = -DOME
 	add_child(dome)
-	_sun.scale = Vector3.ONE * 182
+	_sun.scale = Vector3.ONE * SUN
 	_sun.material_override = _air
 	add_child(_sun)
 	_stars.multimesh = _constellation()
@@ -73,6 +85,10 @@ func _ready() -> void:
 func paint(key := 108) -> void:
 	_sun.position = Look.hour.sun_at
 	_sun.mesh = _ball()
+	var further := DOME / -_sun.position.z
+	_air.set_shader_parameter(&"disc", Vector3(_sun.position.x, _sun.position.y, SUN) * further)
+	_air.set_shader_parameter(&"halo", Look.hour.halo)
+	_air.set_shader_parameter(&"foot", Look.hour.sun_foot)
 	_stars.visible = Look.hour.neon > 0.0
 	_falling.visible = _stars.visible
 	_age = key % 1000
@@ -141,13 +157,17 @@ static func glimmer() -> ShaderMaterial:
 static func _ball() -> ArrayMesh:
 	var shape := Shape.new()
 	var faces := Shape.sphere(1, 0.2, 5)
+	var facets: Vector2 = Look.hour.sun_facets
+	var random := RandomNumberGenerator.new()
+	random.seed = 3
 	for i: int in range(0, faces.size(), 3):
 		var middle := (faces[i] + faces[i + 1] + faces[i + 2]) / 3.0
+		var stray := random.randf_range(-1, 1) * facets.y
 		for c: int in 3:
-			var at := middle.lerp(faces[i + c], 0.45)
+			var at := middle.lerp(faces[i + c], facets.x)
 			shape.points.append(faces[i + c])
 			shape.normals.append(middle.normalized())
-			shape.colors.append(Color(Look.along(Look.hour.sun, 0.5 + (at.x + at.y * 0.7) * 0.41), 0.0))
+			shape.colors.append(Color(Look.along(Look.hour.sun, 0.5 + (at.x + at.y * 0.7) * 0.41 + stray), 0.0))
 			shape.bands.append(Shape.PLAIN)
 	return shape.mesh()
 
