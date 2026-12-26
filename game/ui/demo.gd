@@ -352,36 +352,36 @@ func _come_home(on: bool) -> void:
 		_ask(HOME + Vector3(APART_BY, 0, 0), SMALL, Act.WIN if on and beat >= 2.6 else Act.IDLE)
 
 
-# Dashes straight at a shot. With the rule that stops both, and then the shot flies back. Without it the
-# fighter dashes right through.
+# Dashes straight at a shot. With the rule the fighter ends up with both hands on it, and then it flies back.
+# Without it the fighter dashes right through.
 func _send_back(on: bool) -> void:
 	const FROM := 2.6
 	const STARTS := 0.77
 	const MEETS := 0.9
-	const SENDS := 1.14
-	const HANGS := -1.4
-	var ends := 0.5 if on else -2.2
-	var stops := SENDS if on else 1.07
+	const SENDS := 1.26
+	const CATCHES := 0.5
+	var ends := CATCHES if on else -2.2
+	var stops := MEETS if on else 1.07
 	var beat := fposmod(since, 2.8)
 	if beat < STARTS:
 		_ask(HOME + Vector3(FROM, 0, 0), SMALL)
 	elif beat < stops:
-		var share := minf(1.0, (beat - STARTS) / ((MEETS if on else stops) - STARTS))
-		_ask(HOME + Vector3(lerpf(FROM, ends, share), 0, 0), SMALL, Act.DASH)
+		_ask(HOME + Vector3(remap(beat, STARTS, stops, FROM, ends), 0, 0), SMALL, Act.DASH)
+	elif on and beat < SENDS:
+		_ask(HOME + Vector3(ends, 0, 0), SMALL, Act.CATCH)
 	elif beat < 2.3:
 		_ask(HOME + Vector3(ends, 0, 0), SMALL)
 	else:
 		_ask(HOME + Vector3(lerpf(ends, FROM, (beat - 2.3) / 0.5), 0, 0), SMALL, Act.RUN, 1.0)
-	var at := HOME + Vector3(HANGS, 2.3, 0.6)
+	var at := Cast.hands(HOME + Vector3(CATCHES, 0, 0), SMALL, Vector2.LEFT)
 	if beat < MEETS:
 		at.x -= (MEETS - beat) * 14.0
 		if at.x > PANEL:
 			bolts.hold(0, at, 1.0, 0.85)
 	elif on:
 		var gone := maxf(0.0, beat - SENDS) * 12.0
-		at.x -= gone
-		if at.x > PANEL:
-			bolts.hold_ball(0, at, -1.0, 0.8 * lerpf(0.5, 1.0, minf(1.0, (beat - MEETS) / (SENDS - MEETS))), minf(1.4, gone))
+		if at.x - gone > PANEL:
+			bolts.send_back(0, at, -1.0, SMALL / Cast.PIXELS, (beat - MEETS) / (SENDS - MEETS), gone)
 
 
 # One arm goes up, then the other, and a beam joins the two, who stand this far to the right and to the left of

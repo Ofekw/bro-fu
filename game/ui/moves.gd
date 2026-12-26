@@ -108,14 +108,16 @@ const THROUGH := [
 	[LEAVES, Act.IDLE, Vector2(RIGHT, 0), 1.0],
 ]
 const RETURN := [
-	[CAUGHT, Act.DASH, Vector2(-0.8, 0), 1.0, true],
-	[SENDS, Act.DASH, Vector2(-0.8, 0), 1.0],
-	[LEAVES, Act.IDLE, Vector2(-0.8, 0), 1.0],
+	[CAUGHT, Act.DASH, Vector2(CATCHES, 0), 1.0, true],
+	[SENDS, Act.CATCH, Vector2(CATCHES, 0), 1.0],
+	[LEAVES, Act.IDLE, Vector2(CATCHES, 0), 1.0],
 ]
-# Where the one who dashes waits, how far to each side there's room, and when a shot is on its way to them.
+# Where the one who dashes waits, how far to each side there's room, where a caught shot stops them, and when that
+# shot is on its way.
 const MIDDLE := -0.25
 const LEFT := -1.7
 const RIGHT := 0.9
+const CATCHES := -0.8
 const MEETS := 1.4
 const LEAVES := 2.2
 # How far a dash that somebody tries goes to each side, up, and down.
@@ -161,11 +163,9 @@ const FAST := 14.0
 const EDGE := 3.3
 const SLOW := 6.0
 const CAUGHT := 1.5
-# Or they send it back, as a ball: where that hangs until it goes, how big it is and how fast it flies.
-const SENDS := 1.74
-const HANGS := 1.55
-const BALL := 0.62
-const BACK := 5.0
+# Or they send it back, as a ball: when that goes and how fast it flies.
+const SENDS := 1.86
+const BACK := 6.0
 # Where the runner's middle is, how far to each side of it they get, and how fast they may move to get where
 # they should be.
 const ASTERN := -0.35
@@ -491,18 +491,19 @@ func _punch(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 
 # The shot that comes for the one who dashes, until it's caught or sent back.
 func _catch(home: Vector3, beat: float) -> void:
-	var chest := home + Vector3(0, (Canyon.ORIGIN.y - Drill.CHEST) / Stage.UNIT, 0.4)
-	var x := HANGS if options.rally else 0.25
+	var at := home + Vector3(0.25, (Canyon.ORIGIN.y - Drill.CHEST) / Stage.UNIT, 0.4)
+	if options.rally:
+		at = Cast.hands(home + Vector3(CATCHES, 0, 0), TALL, Vector2.RIGHT)
+	var x := at.x - home.x
 	if beat < CAUGHT:
-		x += (CAUGHT - beat) * SLOW
-		if x < EDGE:
-			bolts.hold(SHOTS.size(), chest + Vector3(x, 0, 0), -1.0, BOLT * _near(x))
+		var comes := (CAUGHT - beat) * SLOW
+		if x + comes < EDGE:
+			bolts.hold(SHOTS.size(), at + Vector3(comes, 0, 0), -1.0, BOLT * _near(x + comes))
 	elif options.rally:
-		x += maxf(0.0, beat - SENDS) * BACK
-		if x < EDGE:
-			# It swells while it hangs there.
-			var size := BALL * _near(x) * lerpf(0.5, 1.0, minf(1.0, (beat - CAUGHT) / (SENDS - CAUGHT)))
-			bolts.hold_ball(drill.who[Move.DASH], chest + Vector3(x, 0, 0), 1.0, size, minf(1.4, x - HANGS))
+		var gone := maxf(0.0, beat - SENDS) * BACK
+		if x + gone < EDGE:
+			bolts.send_back(drill.who[Move.DASH], at, 1.0, TALL / Cast.PIXELS * _near(x + gone),
+				(beat - CAUGHT) / (SENDS - CAUGHT), gone)
 	drill.gain = beat - CAUGHT if beat >= CAUGHT and not options.rally else INF
 
 

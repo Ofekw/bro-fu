@@ -17,6 +17,9 @@ const UNIT := 0.03
 # How far out each layer of a ball gets, from its dark rim to its core, and how round it is.
 const LAYERS := [1.24, 1.0, 0.66]
 const CORNERS := 12
+# How far out a ball gets while somebody has their hands on it, from the catch until it leaves, for a fighter at a
+# scale of 1.
+const SWELLS := Vector2(0.2, 0.26)
 
 # A shot is gone once it's this far to the left: behind the panel, where there is one.
 var left := -REACH
@@ -103,6 +106,13 @@ func hold(which: int, at: Vector3, side: float, size: float) -> void:
 func hold_ball(id: int, at: Vector3, side: float, size: float, tail := 0.0) -> void:
 	hold(MANY + id, at, side, size)
 	(get_child(MANY + id).get_child(0) as Node3D).scale.x = maxf(tail * 2.0, 0.01)
+
+
+# A shot this player has caught and sends back. It swells in the colour of whoever fired it until all of the wait
+# is over ("held" goes from 0 to 1), and flies off in the colour of the one who caught it.
+func send_back(id: int, at: Vector3, side: float, size: float, held: float, gone: float) -> void:
+	var far := lerpf(SWELLS.x, SWELLS.y, minf(1.0, held)) * size
+	hold_ball(id if gone else (id + 1) % 4, at + Vector3(side * gone, 0, 0), side, far / LAYERS[0], minf(1.4, gone))
 
 
 func tick(dt: float) -> void:

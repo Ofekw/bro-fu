@@ -19,6 +19,11 @@ const SETTLING := 0.12
 const WIND := 10.0
 # How far apart the feet of a runner have to be for it to freeze, in the fighter's own units.
 const ASTRIDE := 0.9
+# How high the middle of a fighter is at a scale of 1, how far in front of it a caught shot hangs, and how much
+# nearer than that the hands on it are drawn, in world units.
+const WAIST := 0.37
+const BEFORE := 0.5
+const FORE := 2.0
 # How fast each pose thinks it is going, in the fighter's own units a second with y down.
 const PACES := {
 	Act.RUN: Vector2(10.1, 0), Act.LEAP: Vector2(8, -16), Act.FALL: Vector2(6, 14), Act.FLIP: Vector2(8, -14),
@@ -88,6 +93,7 @@ func hire(id: int) -> Actor:
 	if not _actors.has(id):
 		var actor := Actor.new()
 		actor.model = FighterModel.build(id % 4, 0)
+		actor.model.paint(&"fore", FORE)
 		actor.model.visible = false
 		add_child(actor.model)
 		_actors[id] = actor
@@ -159,6 +165,13 @@ func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, sid
 	actor.asked = true
 	actor.leaving = false
 	return actor
+
+
+# Where a shot hangs between the hands of whoever caught it, for a fighter this tall who stands here and faces
+# this way, y down. In a dash the open hand is in the same place.
+static func hands(spot: Vector3, pixels: float, way: Vector2) -> Vector3:
+	var middle := Vector3(way.x, -way.y, 0) * Physique.CAUGHT + Vector3(0, WAIST, 0)
+	return spot + middle * pixels / PIXELS + Vector3(0, 0, BEFORE)
 
 
 # Whether a fighter has arrived where it was asked to stand.
