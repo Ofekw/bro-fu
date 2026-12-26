@@ -37,9 +37,14 @@ const BRIM := 2.5
 const SHADE := 5.0
 const HEADROOM := 32.0
 const STEP := 16.0
-# How often its edge swells, and by how much.
-const BEAT := 5.0
+# All these lines swell by this much, about this often a second and faster and faster. At every beat an arrowhead
+# leaves the piece for that strip, and it gets there at the next one. The last beat is when the piece lets go.
 const SWELL := 0.35
+const BEAT := 5.0
+const RUSH := 0.4
+# Half of how wide an arrowhead is, half of how thick, and there's one for about so much of the strip.
+const HEAD := Vector2(15.0, 3.0)
+const EACH := 90.0
 # Until it's full there are stripes in it, this wide, this far apart and leaning over by this much. They move out
 # from the middle, this fast.
 const STRIPE := Vector3(6.0, 14.0, 7.0)
@@ -225,11 +230,13 @@ func tick(arena: Arena, rock: Terrain, seen: Rect2, still: bool) -> void:
 func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool) -> void:
 	var spots := arena.landing(piece)
 	var age := piece.warning - maxf(0.0, piece.wait) + _time(maxf(0.0, piece.fallen * arena.down), arena)
-	var beat := _beat(age, still)
+	var beats := _beats(piece, age)
+	var beat := _swell(beats, still)
 	var strips := Strips.new()
 	var area := Rect2()
 	var left := piece.box().position.x
 	var line := PackedVector2Array()
+	var soles := PackedFloat32Array()
 	var soonest := INF
 	for i: int in spots.size() + 1:
 		var spot := spots[i] if i < spots.size() else Vector2.INF
@@ -239,10 +246,15 @@ func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool)
 			var head := _time(maxf(0.0, soonest - HEADROOM), arena)
 			var box := _lay(strips, line, piece.digger, age / (piece.warning + head), beat, 0.0 if still else age * MARCH)
 			area = area.merge(box) if area else box
+			if piece.wait > 0 and not still:
+				_send(strips, soles, line, fposmod(beats, 1.0), piece.digger, arena.down)
+				area = area.merge(piece.box())
 			line.clear()
+			soles.clear()
 			soonest = INF
 		if counts:
 			line.append(at)
+			soles.append(at.y - spot.y * arena.down)
 			soonest = minf(soonest, spot.y)
 	strips.finish(model.strip)
 	if area:
@@ -252,9 +264,30 @@ func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool)
 			copy.visible = false
 
 
-# How wide the lines that swell are at this age, as a share.
-func _beat(age: float, still: bool) -> float:
-	return 1.0 if still else 1.0 + SWELL * sin(age * TAU * BEAT)
+# The arrowheads on their way down to one stretch of that strip, side by side. They grow out of the underside, and a
+# stretch narrower than one goes without.
+func _send(strips: Strips, soles: PackedFloat32Array, floors: PackedVector2Array, way: float, digger: int, down: float) -> void:
+	var tint: Color = Look.CREW[digger][0] if digger >= 0 else Look.PAPER
+	var arm := Vector2(HEAD.x, HEAD.x * 0.8 * down) * minf(1.0, way * 4)
+	var wide := floors.size() * Ground.CELL
+	var all := maxi(1, roundi(wide / EACH)) if wide >= HEAD.x * 2 else 0
+	for n: int in all:
+		var i := floori((n + 0.5) * floors.size() / all)
+		var tip := Vector2(floors[i].x, lerpf(soles[i] + arm.y, floors[i].y, way * way))
+		var line := PackedVector2Array([tip - arm, tip, tip + Vector2(arm.x, -arm.y)])
+		strips.band(line, HEAD.y + DARK, DARK, Look.INK, 0)
+		strips.band(line, HEAD.y, 0.0, tint, 1)
+
+
+# How many beats there have been at this age. They get faster until the piece lets go, and then they keep that up.
+func _beats(piece: Boulder, age: float) -> float:
+	var ripe := age / piece.warning
+	return maxf(1.0, roundf(piece.warning * BEAT)) * (lerpf(ripe, ripe * ripe, RUSH) if ripe < 1 else ripe + (ripe - 1) * RUSH)
+
+
+# How wide the lines that swell are, as a share.
+func _swell(beats: float, still: bool) -> float:
+	return 1.0 if still else 1.0 + SWELL * cos(beats * TAU)
 
 
 # How long rock takes to fall this far.
@@ -303,7 +336,7 @@ func _lay(strips: Strips, middles: PackedVector2Array, digger: int, ripe: float,
 func _crack(model: Model, piece: Boulder, still: bool) -> void:
 	var strips := Strips.new()
 	var tint: Color = Look.CREW[piece.digger][0] if piece.digger >= 0 else Look.PAPER
-	var trim := TRIM * _beat(piece.warning - maxf(0.0, piece.wait), still)
+	var trim := TRIM * _swell(_beats(piece, piece.warning - maxf(0.0, piece.wait)), still)
 	for edge: Outline.Edge in model.edges:
 		strips.trim(edge, trim.x + DARK, trim.y + DARK, Look.INK, 0)
 		strips.trim(edge, trim.x, trim.y, tint, 1)
