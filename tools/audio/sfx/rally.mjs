@@ -1,6 +1,6 @@
 // Return to Sender: dash at a shot and it goes back to whoever fired it, and from there on it's a game of tennis.
 // A racket, cries that get worse the longer it lasts, and a crowd that has seen it all until somebody misses.
-import { Filter, RATE, TAU, add, blank, clamp, drive, filter, fold, make, ring, rise, scale } from "../dsp.mjs";
+import { Filter, RATE, TAU, add, blank, clamp, drive, filter, fold, make, mix, ring, rise, scale } from "../dsp.mjs";
 import { crack, slap, takes } from "../parts.mjs";
 import { along, crackle, throat } from "../voices.mjs";
 
@@ -21,15 +21,16 @@ function strings(random, hz, { long, felt, ping }) {
 const caught = random => strings(random, 470, { long: 0.011, felt: 0.8, ping: 0.7 });
 
 /**
- * What they hit it with comes round, faster and faster, and stops dead where it meets the ball. The air goes from `low`
- * hertz to `high`, `thin` is how much of it whistles through the strings, and `flap` how often a second something flat wobbles.
+ * What they hit it with comes round, faster and faster, and holds its breath just before it meets the ball, so that the hit
+ * has an edge. The air goes from `low` hertz to `high`, `thin` is how much of it whistles through the strings, and `flap` how
+ * often a second something flat wobbles.
  */
 function swing(random, { low, high, thin = 0, flap = 0 }) {
   const air = new Filter(), strung = new Filter();
   return make(SWING, t => {
     const near = clamp(t / (SWING - 0.004), 0, 1), x = random.noise(), hz = low * (high / low) ** near;
     const wobble = flap ? 0.62 + 0.38 * Math.sin(TAU * flap * (1 + near) * t) : 1;
-    return (air.step(x, hz, 1.8).band * wobble + thin * strung.step(x, 1.9 * hz, 9).band) * near ** 1.3 * rise(SWING - 0.002 - t, 0.004);
+    return (air.step(x, hz, 1.8).band * wobble + thin * strung.step(x, 1.9 * hz, 9).band) * near ** 1.3 * mix(0.5, 1, rise(SWING - t, 0.022)) * rise(SWING - 0.002 - t, 0.004);
   });
 }
 
