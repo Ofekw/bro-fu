@@ -20,6 +20,8 @@ FULL, SRGB, BT709 = 2, 13, 1
 def number(data, at, keep):
     """Reads a number whose first byte says how long it is. IDs keep that mark, sizes don't."""
     first, length, mark = data[at], 1, 0x80
+    if not first:
+        raise ValueError(f"no block starts at byte {at}")  # Without a mark, the loop below would never end.
     while not first & mark:
         mark >>= 1
         length += 1
@@ -68,6 +70,9 @@ def fix(data):
     extra = b"".join(ident.to_bytes(2, "big") + bytes([0x81, value])
                      for ident, value in ((TRANSFER, SRGB), (PRIMARIES, BT709)) if ident not in has)
     grow, cut = len(extra), colour[5]
+    # Read before any size changes: with the new sizes but without the new bytes, the blocks behind the tracks aren't where
+    # their parents say. list() runs the lazy sequence right here, like C#'s ToList().
+    blocks = list(children(data, segment[4], segment[5]))
     # Everything behind the cut moves: the parents' sizes and every saved position have to follow.
     for _, _, size_at, wide, _, _ in path:
         size = number(data, size_at, False)[0]
@@ -86,7 +91,7 @@ def fix(data):
         if base + value >= cut:
             data[body:stop] = (value + grow).to_bytes(stop - body, "big")
 
-    for ident, _, _, _, body, stop in list(children(data, segment[4], segment[5])):
+    for ident, _, _, _, body, stop in blocks:
         if ident == SEEKHEAD:
             for seek in children(data, body, stop):
                 if seek[0] == SEEK:
