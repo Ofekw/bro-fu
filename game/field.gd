@@ -334,6 +334,9 @@ func _draw() -> void:
 			_fault(island)
 	for piece: Arena.Boulder in arena.boulders:
 		_boulder(piece)
+	for stone: Arena.Roller in arena.rollers:
+		for at: Vector2 in _images(stone.pos, 34):
+			_round_stone(at, stone.spin, stone.digger)
 	_grid()
 	_axis()
 	_blueprint.paint(self, series, _shown, still)
@@ -465,6 +468,19 @@ func _boulder(piece: Arena.Boulder) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+# A great round stone with a bro's face. Its shades light up in the colour of whoever sent it rolling.
+func _round_stone(at: Vector2, turned: float, digger: int) -> void:
+	draw_set_transform(at, turned)
+	draw_circle(Vector2.ZERO, Arena.Roller.RADIUS + 3, INK)
+	draw_circle(Vector2.ZERO, Arena.Roller.RADIUS, Color("d99a63"))
+	draw_rect(Rect2(-24, -12, 48, 5), INK)
+	for side: int in [-1, 1]:
+		draw_rect(Rect2(side * 11 - 9, -12, 18, 13), INK)
+		draw_rect(Rect2(side * 11 - 6, -8, 12, 6), PAINT[digger] if digger >= 0 else Color("3b2b4f"))
+	draw_rect(Rect2(-9, 10, 18, 5), INK)
+	draw_set_transform(Vector2.ZERO)
+
+
 # Whatever is fixed to the rock. Signs collects the space it takes on screen.
 func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
 	var prize := arena.special()
@@ -483,6 +499,9 @@ func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
 	for charge: Arena.Charge in side.charges:
 		for at: Vector2 in _fixed(charge.pos, 40):
 			_dynamite(at.round(), charge.way, Color("d8163c"), 0.0)
+	for stone: Vector2 in side.stones:
+		for at: Vector2 in _fixed(stone, 34):
+			_round_stone(at.round(), 0.0, -1)
 	for crate: Arena.Cache in side.caches:
 		for at: Vector2 in _fixed(arena.face(crate.pos), 62):
 			signs.append(_ammo_crate(crate, at))

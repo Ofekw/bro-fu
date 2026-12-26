@@ -917,7 +917,7 @@ func _furnish() -> void:
 	# Few maps have a gap for a glass bridge, so take it when there is one. Doors fit almost
 	# anywhere, so on a small map they wait until nothing else does.
 	order.sort_custom(func(one: Piece, two: Piece) -> bool: return _turn_for(one) < _turn_for(two))
-	if rolls and not _way and _place_stone():
+	if rolls and await _place_stone():
 		count -= 1
 	for kind: Piece in order:
 		if count <= 0:
@@ -944,6 +944,8 @@ func _furnish() -> void:
 # A great round stone on a ledge with room to roll, as high up as there is. It's rolled apart from everything else as
 # well, but it takes the place of one of the moving parts, so a map with one is no fuller.
 func _place_stone() -> bool:
+	if _way:
+		return false
 	var dice := RandomNumberGenerator.new()
 	dice.seed = _key ^ 0x51DE
 	if not _twin and dice.randf() > STONES:
@@ -956,6 +958,7 @@ func _place_stone() -> bool:
 		# Whoever comes past has to get over it.
 		if flat.indoors or flat.wide < across + 4 or flat.room < tall + 5 or flat in tour:
 			continue
+		await _rest(BITE / 2)
 		for left: int in range(flat.left + 1, flat.left + flat.wide - across):
 			var middle := ground.corner(posmod(left + across / 2, ground.columns), flat.row) + Vector2(CELL * 0.5, -tall * CELL * 0.5)
 			if not _clear_of(middle, 64 if _small else 80) or not _all_air(cells, Rect2i(left - 1, flat.row - tall - 1, across + 2, tall + 1)):
@@ -998,6 +1001,9 @@ func _filled() -> PackedByteArray:
 		for row: int in range(top, top + 5):
 			for column: int in range(left, left + roundi(slab.width / CELL) + 2):
 				cells[posmod(row, ground.rows) * ground.columns + posmod(column, ground.columns)] = Ground.BEDROCK
+	for middle: Vector2 in stones:
+		for index: int in ground.stone(middle):
+			cells[index] = Ground.BEDROCK
 	return cells
 
 

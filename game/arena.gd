@@ -41,6 +41,15 @@ const TURN_TIME := 0.7
 const WAY_OUT := 26.0
 # How much clear air a prize needs above the floor before it can hang there.
 const HANG_ROOM := 120.0
+# What a swing can turn each kind of canyon to: the ones with the least ground in the same places.
+const FAR_SIDES: Array[Array] = [
+	[Canyon.Shape.CANYON, Canyon.Shape.ARCH, Canyon.Shape.PILLARS],
+	[Canyon.Shape.ARCH, Canyon.Shape.PILLARS, Canyon.Shape.ISLANDS, Canyon.Shape.CAVERN],
+	[Canyon.Shape.MESA, Canyon.Shape.PILLARS, Canyon.Shape.ISLANDS, Canyon.Shape.CAVERN],
+	[Canyon.Shape.MESA, Canyon.Shape.ISLANDS],
+	[Canyon.Shape.MESA, Canyon.Shape.CANYON, Canyon.Shape.ARCH],
+	[Canyon.Shape.CANYON, Canyon.Shape.ARCH, Canyon.Shape.PILLARS],
+]
 # Everything fixed to a slice of the rock. The arena's own are always those of the side in play.
 const FIXTURES: Array[StringName] = [&"ground", &"heart", &"platforms", &"circuit", &"spawns", &"reserve_spawns", &"caches",
 	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"charges", &"stones", &"_paths", &"_crate_shelter"]
@@ -563,7 +572,8 @@ func _plan(effect: Rules.World) -> Survey:
 		_owed[effect].clear()
 		return survey
 	dice.seed = map_seed ^ 0x2D0F
-	var other := (shape + dice.randi_range(1, Canyon.SHAPES - 1)) % Canyon.SHAPES as Canyon.Shape
+	var choices := FAR_SIDES[shape]
+	var other := choices[dice.randi_range(0, choices.size() - 1)] as Canyon.Shape
 	var row := roundi((home.heart.y - rock.origin.y) / Ground.CELL)
 	return Survey.new(dice.randi(), other, rock.origin, size, _players, _canyon, row)
 
@@ -627,10 +637,15 @@ func _kick(centre: Vector2, radius: float, digger: int) -> void:
 			_set_rolling(middle, signf(off.x) if absf(off.x) > 1 else float(way), digger)
 
 
-func _set_rolling(middle: Vector2, towards: float, digger: int, start := Roller.START) -> void:
+# Take a round stone that lies about off the map.
+func _pick_up(middle: Vector2) -> Roller:
 	stones.erase(middle)
 	_take(self, ground.stone(middle))
-	var stone := Roller.new(middle, self)
+	return Roller.new(middle, self)
+
+
+func _set_rolling(middle: Vector2, towards: float, digger: int, start := Roller.START) -> void:
+	var stone := _pick_up(middle)
 	stone.send(towards, digger, start)
 	rollers.append(stone)
 	rolled.emit(&"roll", stone)
@@ -695,6 +710,10 @@ func paths() -> Paths:
 ## Make room for somebody the rock has turned onto, dig them a way out if they need one, and return
 ## how far to move them.
 func let_out(box: Rect2) -> Vector2:
+	for middle: Vector2 in stones.duplicate():
+		var off := delta(box.get_center(), middle).abs() - box.size * 0.5
+		if maxf(off.x, off.y) < Roller.RADIUS:
+			rolled.emit(&"smash", _pick_up(middle))
 	var ways := paths()
 	var middle := box.get_center()
 	var aside := clearing(ground, box)
