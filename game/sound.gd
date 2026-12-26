@@ -562,7 +562,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var word := _newest("how")
 			if word:
 				word.wait = maxf(word.wait, POP_WORD)
-			_soon(kind, at, 0.0, 1.0, POP_WAIT)
+			_soon(&"pop_lost" if value else kind, at, 0.0, 1.0, POP_WAIT) # Nobody can bring this one home, so it's out for blood.
 		&"hop", &"leap", &"punt", &"butt": _soon(kind, at)
 		# A head that ran out of time, or on a night with zombies a grave the walls went over. After that it's a head again.
 		&"fizzle": _soon(&"lid" if _series and _series.rules.zombies and _series.arena.night and not (_series.timed or _fighter(actor).rescued) else kind, at)

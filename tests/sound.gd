@@ -107,7 +107,7 @@ func _clips() -> void:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
 	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead", "gold"]:
 		wanted.append("how_" + how)
-	wanted.append("crash_small")
+	wanted.append_array(["crash_small", "pop_lost"])
 	var cues: Array = sound.get(&"_takes").keys()
 	for name: String in wanted:
 		if StringName(name.to_lower()) not in cues:
@@ -739,6 +739,15 @@ func _zombies() -> void:
 		var word: String = _heard(sound, &"how")[-1]
 		if word != ("how_undead" if then == &"shot" else "how_bite") or ("bite" in _heard(sound, &"grave")) != (then == &"bite"):
 			_fail("A %s ends with %s and %s" % [then, word, _heard(sound, &"grave")])
+		sound.free()
+	# A head that's lost for good doesn't come out of its box like one that somebody can bring home.
+	for lost: int in 2:
+		var sound := _sound()
+		sound.event(&"pop", 0, 1, Sound.CENTRE, lost)
+		for i: int in 10:
+			sound.tick(STEP, null)
+		if _heard(sound, &"head") != ["pop_lost" if lost else "pop"]:
+			_fail("A head comes off%s with %s" % [" for good" if lost else "", _heard(sound, &"head")])
 		sound.free()
 
 

@@ -1,8 +1,8 @@
 // With Hop Home on, a knocked-out fighter's head comes off, and from then on it's a jack-in-the-box. The lid
 // flies open and the spring wobbles, a crank winds up every leap, and the little tune runs down if nobody
 // came. What the others do to it is sport: a rival kicks it like a football, it bowls them over like a
-// strike, and whoever catches it gets two trumpets.
-import { TAU, add, blank, clamp, drive, fall, Filter, make, mix, ring, rise, saw, scale, turning } from "../dsp.mjs";
+// strike, and whoever catches it gets two trumpets. A zombie's head has lost its spring. All it has left is teeth.
+import { TAU, add, blank, clamp, drive, fall, Filter, filter, make, mix, ring, rise, saw, scale, turning } from "../dsp.mjs";
 import { clunk, crack, slap, takes, thump } from "../parts.mjs";
 import { bell } from "../voices.mjs";
 
@@ -18,13 +18,41 @@ function coil(seconds, hz, { swing = 0.34, speed = 13, calm = 0.2, tau = 0.2 } =
   }), 1.4);
 }
 
-/** The lid flies open, and out it comes. */
-function pop(random, i) {
-  const out = blank(0.74), turn = turning();
+/** The lid flies open. */
+function lid(random, seconds) {
+  const out = blank(seconds), turn = turning();
   add(out, make(0.09, t => Math.sin(turn(300 + 640 * rise(t, 0.011))) * rise(t, 0.0005) * fall(t, 0.017)), 0, 1.5);
   add(out, clunk(random, 760, { tau: 0.008, bright: 0.9 }), 0.002, 0.7);
-  add(out, crack(random, { low: 1200, high: 7000, tau: 0.002, click: 0.6 }), 0, 0.8);
+  return add(out, crack(random, { low: 1200, high: 7000, tau: 0.002, click: 0.6 }), 0, 0.8);
+}
+
+/** Out it comes. */
+function pop(random, i) {
+  const out = lid(random, 0.74);
   return add(out, coil(0.7, t => (430 + 24 * i) * 2 ** (0.5 * rise(t, 0.12)), { swing: 0.42, speed: 12.5, calm: 0.26, tau: 0.22 }), 0.03, 0.85);
+}
+
+// A small set of china teeth and a big one of wood. `pace` is how many times a second they snap, at first and at the end.
+const TEETH = [
+  { hz: 1990, body: 0, tau: 0.0025, hard: 3.01, second: 1.27, crisp: 5100, click: 3.7, dry: 0.0011, lower: 1.41, bounce: 0.56, back: 0.018, limp: 0.17, pace: [15.7, 11.5], until: 0.42, last: 1.4 },
+  { hz: 935, body: 0.9, tau: 0.0073, hard: 1.59, second: 0.36, crisp: 3530, click: 1.4, dry: 0.0029, lower: 1.42, bounce: 0.29, back: 0.008, limp: 0.16, pace: [18.6, 17.2], until: 0.36, last: 2 },
+];
+
+/** Out come wind-up teeth. They chatter for a moment, up and down with a limp, and then they snap shut. */
+function chatter(random, i) {
+  const { hz, body, tau, hard, second, crisp, click, dry, lower, bounce, back, limp, pace, until, last } = TEETH[i];
+  const snap = (hz, much, slack = 1) => {
+    const out = ring(0.06, [[hz, tau * slack, much], [hz * hard, 0.6 * tau * slack, second * much, 1], [hz * hard * 1.7, 0.35 * tau * slack, 0.7 * second * much, 2]]);
+    add(out, ring(0.06, [[330, 0.009, body * much], [560, 0.006, 0.6 * body * much, 1]]));
+    return add(out, filter(make(0.012, t => random.noise() * fall(t, dry * slack)), "band", crisp, 0.8), 0, click * much);
+  };
+  const out = lid(random, until + 0.2);
+  for (let at = 0.06, up = false; at < until; up = !up) {
+    add(out, snap(hz * (up ? lower : 1) * random.between(0.97, 1.03), up ? 0.85 : 1), at);
+    add(out, snap(1.3 * hz, bounce), at + back);
+    at += (1 + (up ? limp : -limp)) / mix(...pace, (at - 0.06) / (until - 0.06));
+  }
+  return drive(add(out, snap(0.8 * hz, last, 1.7), until + 0.06), 1.5, 0.1);
 }
 
 /** One little hop. They'll do three of these a second, so it's hardly there. */
@@ -160,7 +188,8 @@ function fizzle(random) {
 const dull = true;
 
 export default [
-  ...takes("pop", 2, pop, { dull }), ...takes("hop", 3, hop, { dull }), ...takes("coil", 2, wind, { dull }), ...takes("leap", 2, leap, { dull }),
+  ...takes("pop", 2, pop, { dull }), ...takes("pop_lost", 2, chatter, { dull }),
+  ...takes("hop", 3, hop, { dull }), ...takes("coil", 2, wind, { dull }), ...takes("leap", 2, leap, { dull }),
   ...takes("punt", 2, punt, { dull }), ...takes("butt", 2, strike, { dull }), ...takes("rescue", 1, rescue, { dull }), ...takes("rescue_air", 1, catches, { dull }),
   ...takes("fizzle", 1, fizzle, { dull }),
 ];
