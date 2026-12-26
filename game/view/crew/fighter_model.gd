@@ -26,8 +26,15 @@ const TURN_TIME := 0.11
 const CANNON := Vector3(0, 0.365, 0)
 # How long the arm takes to throw an empty gun.
 const THROW := 0.18
-# How deep the device hangs while a fist is drawn back.
+# How deep the device hangs while a fist is drawn back. Then from where to where its middle can be, up from the
+# feet, so that it stays out of the floor and of the badge over the head, and how far up and down the back it
+# swings while the body leans. It also keeps this far from the head, and goes up to that much further back for it.
 const BEHIND := -0.35
+const LOWEST := 0.32
+const HIGHEST := 0.86
+const SWING := Vector2(-0.9, 1.15)
+const CLEAR := 0.19
+const GIVE := 0.17
 # How much bigger a fist gets while it can hit, which makes it as wide as what it hits, and how long it takes to
 # shrink back.
 const SWUNG := 1.8
@@ -247,6 +254,7 @@ func _embody() -> void:
 		_meshes[player] = figure.build_mesh()
 	var boxes: Array = _meshes[player].get_meta(&"boxes")
 	var hand: AABB = boxes[figure.puncher]
+	_skull = figure.skull(boxes)
 	_barefoot = minf(1.0, boxes[Physique.FOOT].size.x * 1.05 / (Physique.HEEL + Physique.CAP))
 	_bare = minf(1.0, maxf(hand.size.x, hand.size.y) * 1.05 / Physique.MITT_WIDE)
 
@@ -827,9 +835,10 @@ func wear(hero: int) -> void:
 		copy.get_child(2).mesh = _parts[2].mesh
 
 
-# The device hangs on the chest and keeps nearly upright, so it can be read whatever the body is up
-# to, and it makes way for a fist that is drawn back past it. The gun points right down the line of
-# fire while the arm is on target.
+# The device hangs on the back like a cabin on a big wheel. Whatever the body is up to, it stays upright
+# with its face to the camera, and out of the way of the head and the badge over that. It only makes way
+# for a fist that is drawn back past it. The gun points right down the line of fire while the arm is on
+# target.
 func _gear(stage: Transform3D, dt: float) -> void:
 	if not figure.kitted():
 		return
@@ -837,13 +846,23 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	_worn += dt
 	_drawn = minf(figure.armed, _drawn + dt / 0.1)
 	var pop := 1.0 - 0.7 * exp(-12.0 * _worn) * cos(20.0 * _worn)
-	var chest := bones[Physique.CHEST]
-	var lean := atan2(chest.basis.y.x, chest.basis.y.y)
+	# From the body's own space to that of somebody on the same floor who only looks the same way.
+	var hand_side := _side if _turn >= 0.5 else -_side
+	var card := Basis(Vector3.BACK, _tip + keel) * Basis.from_scale(Vector3(hand_side, 1, 1)) * Basis(Vector3.UP, -PI * minf(_turn, 1.0 - _turn))
+	var seen := Transform3D(card.inverse(), Vector3(0, MIDDLE, 0)) * stage
+	var chest := seen * bones[Physique.CHEST].origin
+	# Upside down counts as upright, or it would go right round with every flip.
+	var lean := asin(clampf((seen.basis * bones[Physique.CHEST].basis.y).normalized().x, -1.0, 1.0))
 	var seat := figure.saddle - Vector3(0.03 * figure.jolt, 0, 0)
-	seat.z = lerpf(seat.z, BEHIND, minf(1.0, _fist))
-	bones[Physique.PACK] = Transform3D(
-		Basis(Vector3.BACK, 0.25 * figure.jolt - 0.3 * lean) * Basis.from_scale(Vector3.ONE * pop * Suits.HEFT),
-		chest.origin + Basis(Vector3.BACK, -lean) * seat)
+	var far := Vector2(seat.x, seat.y).length()
+	var rise := clampf(chest.y + far * sin(clampf(atan2(seat.y, -seat.x) + lean, SWING.x, SWING.y)), LOWEST, HIGHEST)
+	var back := sqrt(maxf(0.0, far * far - (rise - chest.y) * (rise - chest.y)))
+	var skull := seen * (bones[Physique.HEAD] * _skull.get_center())
+	var apart := CLEAR + 0.25 * (_skull.size.x + _skull.size.y)
+	back = clampf(chest.x - skull.x + sqrt(maxf(0.0, apart * apart - (skull.y - rise) * (skull.y - rise))), back, maxf(back, far + GIVE))
+	bones[Physique.PACK] = seen.affine_inverse() * Transform3D(
+		Basis(Vector3.BACK, 0.25 * figure.jolt - 0.25 * lean) * Basis.from_scale(Vector3.ONE * pop * Suits.HEFT),
+		Vector3(chest.x - back, rise, chest.z + lerpf(seat.z, BEHIND, minf(1.0, _fist))))
 	var hand := bones[figure.holder]
 	_on_line = move_toward(_on_line, 1.0 if figure.sighted else 0.0, dt / 0.08)
 	var goal := figure.inside(Vector3(figure.aim.x, figure.aim.y, 0))
@@ -901,7 +920,6 @@ func _carry_on(head: Head, dt: float) -> void:
 # The head has just come off: sorts out which bones are part of it.
 func _lose(head: Head) -> void:
 	_head = head
-	_skull = figure.skull(_meshes[player].get_meta(&"boxes"))
 	_big = 0.0
 	_grown = 1.0
 	var owners := figure.pieces()

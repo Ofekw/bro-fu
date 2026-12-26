@@ -56,6 +56,7 @@ func _initialize() -> void:
 		_dive(who, problems)
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
+		_carry(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
@@ -253,6 +254,41 @@ func _suit_up(who: int, problems: PackedStringArray) -> void:
 	if most > 450:
 		problems.append("%d triangles of gear is too many" % most)
 	model.free()
+
+
+# Whatever a body does, the device on its back stays upright with its face to the camera, off the head and
+# between the floor and the badge.
+func _carry(who: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(who, 1)
+	var head: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
+	var ball := 0.25 * (head.size.x + head.size.y) * Actors.SIZE
+	var nearest := INF
+	var lowest := INF
+	var highest := 0.0
+	for act: Act in ACTS:
+		for angle: int in range(0, 360, 60):
+			for way: float in [1.0, -1.0]:
+				model.aim = Vector2.from_angle(deg_to_rad(angle))
+				model.pace = ACTS[act][0] * Vector2(way, 1)
+				model.wall = way
+				for tick: int in 12:
+					model.perform(Act.IDLE, STEP)
+				for tick: int in ACTS[act][1]:
+					model.perform(act, STEP, model.pace * STEP)
+					var pack: Transform3D = model.limb(Physique.PACK)
+					var at := _flat(pack.origin)
+					if pack.basis.z.normalized().z < 0.7 or pack.basis.y.normalized().y < 0.7:
+						problems.append("%s's device turns or tips away in %s at %d degrees, tick %d" % [
+							NAMES[who], Act.keys()[act], angle, tick])
+						model.free()
+						return
+					nearest = minf(nearest, at.distance_to(_flat(model.limb(Physique.HEAD) * head.get_center())) - ball)
+					lowest = minf(lowest, at.y)
+					highest = maxf(highest, at.y)
+	model.free()
+	print("%s's device stays %.2f from the head and %.2f to %.2f above the feet" % [NAMES[who], nearest, lowest, highest])
+	if nearest < 0.2 or lowest < 0.35 or highest > 1.25:
+		problems.append("%s's device gets into the head, the floor or the badge" % NAMES[who])
 
 
 # A gun that's thrown is a mesh of its own. It has to turn about its middle, and its triangles have to look outward.
