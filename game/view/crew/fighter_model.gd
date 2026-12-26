@@ -927,6 +927,7 @@ func _play(act: Act) -> void:
 	figure.dials[Physique.FLARE] = 0.0
 	figure.dials[Physique.TOES] = 0.0
 	figure.dials[Physique.SPLAY] = 0.0
+	figure.dials[Physique.ASTRIDE] = 0.0
 	figure.dials[Physique.HOLD] = 0.0
 	figure.dials[Physique.GAPE] = 0.0
 	figure.thumbs = Vector2.ONE

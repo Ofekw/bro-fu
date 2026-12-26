@@ -67,13 +67,14 @@ const PIECES := [
 ]
 
 # Angles are radians. A positive lean, bend or nod tips forward; a positive yaw, twist or gaze
-# turns toward the camera; a positive foot pitch points the toe down.
+# turns toward the camera; a positive foot pitch points the toe down. Astride, the knees point apart, the near one
+# ahead, or behind for -1.
 enum {
 	HIP_X, HIP_Y, LEAN, YAW, ROLL, BEND, TWIST, SIDE, NOD, GAZE, COCK,
 	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
 	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
 	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
-	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, DIALS,
+	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, ASTRIDE, DIALS,
 }
 
 # What somebody who draws a fist back is standing on, or whether the rest of the body is busy with something else.
@@ -306,6 +307,8 @@ var tug := 1.0
 var pulled := 1.0
 var brawn := 1.0
 var _turned := Vector2.ZERO
+# When that arm got all the way back.
+var _cocked := INF
 # Which way that punch goes. A dash has the aim to itself.
 var blow := Vector2.RIGHT
 var thumbs := Vector2.ONE
@@ -569,6 +572,8 @@ func _ease(dial: int, to: Vector3, pole: Vector3, by: float) -> void:
 # whole body winds up for it, so its shape alone says who is about to hit whom. If the body is busy, only the arm goes
 # back.
 func cock(by: float, strain: float, footing: Footing) -> void:
+	if strain < 1.0:
+		_cocked = clock
 	if footing in [Footing.BUSY, Footing.WALLED]:
 		_wind(by, strain, footing == Footing.WALLED)
 		return
@@ -587,56 +592,50 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 	pulled = maxf(pulled, lerpf(1.0, far, by))
 
 
-# All of that pose at once, over whatever the act has the legs and the head do. First all the weight goes back. Then it
-# comes ahead in one long stride and leaves the fist behind, like a bow being drawn. The fist is behind the back, clear
-# of the head and nearer the camera than anything they're wearing, on an arm "far" times as long as usual. The other
-# hand points at the target.
+# All of that pose at once, over whatever the act has the legs and the head do. The front leg and the front hand
+# stretch out at the target, and all the weight goes back over the other leg, which bends deeper until the punch goes
+# off. The shoulders are turned away, and the fist is behind the back, clear of the head and nearer the camera than
+# anything they're wearing, on an arm "far" times as long as usual. Whoever is running slides along like that. If they
+# hold the punch back for longer, they run on bent legs.
 func rear_back(strain: float, footing: Footing, far: float) -> void:
 	var side := trigger if puncher == HAND else -trigger
 	var angle := aim.angle()
 	var low := maxf(0.0, -aim.y)
 	var high := maxf(0.0, aim.y)
-	var drive := smoothstep(0.3, 1.0, strain)
-	var lean := lerpf(-0.75 * aim.x - 0.25 * low, 0.30 * (1.0 - high * high) + 0.45 * maxf(0.0, -angle), drive)
+	var sunk := pow(strain, 1.5)
+	var turn := lerpf(sideways.x, sideways.y, sunk) * side
+	var reach := thigh + shin
+	var runs := smoothstep(0.05, 0.25, clock - _cocked) if footing == Footing.RUNNING else 0.0
+	var lean := lerpf(-(0.35 + 0.35 * high) * aim.x + 0.15 * maxf(0.0, -angle), 0.15, runs)
+	var steps := dials.slice(NEAR_X, TOES)
+	dials[SPIN] = 0.0
+	hips(-lerpf(0.16, 0.345, sunk) * (1.0 - 0.6 * runs) * reach * aim.x, 0.51, 0.4 * lean, 0.8 * turn * (1.0 - runs))
+	dials[BEND] = 0.6 * lean
 	if footing == Footing.ALOFT:
-		# One knee up in front and the other leg out behind, all of it tipped back. Then both go wide.
-		var nod := dials[NOD]
-		hips(lerpf(-0.04, -0.10, drive) * aim.x, 0.58 - 0.05 * high + 0.03 * low, 0.20 * lean)
-		dials[TOES] = 0.0
-		dials[SPIN] = 0.45 * lean
-		dials[BEND] = 0.35 * lean
-		dials[NOD] = nod - dials[SPIN]
-		var angles := Vector2(1.15 - 0.5 * low, -0.35 - 0.1 * low + 0.5 * high)
-		var lengths := Vector2(0.68 + 0.15 * low, 0.93 - 0.25 * high)
-		var stride := Vector2(1.05 + 0.5 * minf(0.0, angle), -1.05 + (0.7 if angle < 0.0 else 0.35) * angle)
-		angles = angles.lerp(stride + Vector2.ONE * dials[SPIN], drive)
-		lengths = lengths.lerp(Vector2(0.86, 0.96), drive) * (thigh + shin)
+		var ahead := clampf(1.2 + 0.6 * angle, 0.2, 1.35)
+		var behind := -0.35 + (0.2 if angle > 0.0 else 0.35) * angle
+		var long := Vector2(0.99 - 0.25 * high, lerpf(0.62, 0.50, sunk)) * reach
 		if puncher == HAND:
-			legs(angles.x, angles.y, lengths)
+			legs(ahead, behind, long)
 		else:
-			legs(angles.y, angles.x, Vector2(lengths.y, lengths.x))
+			legs(behind, ahead, Vector2(long.y, long.x))
 	else:
-		dials[LEAN] = 0.5 * lean
-		dials[BEND] = 0.5 * lean
-		dials[HIP_Y] = minf(dials[HIP_Y], 0.60) - lerpf(0.05, 0.12 - 0.11 * high, drive) - 0.08 * high
-		dials[YAW] = clampf(dials[YAW], -0.6, 1.2)
-		if footing == Footing.RUNNING:
-			dials[HIP_X] = lerpf(0.04, -0.12, drive) * aim.x
+		dials[HIP_Y] = lerpf(0.66, 0.50, sunk) * reach
+		if puncher == HAND:
+			near_foot(0.51 * reach, 0.0, 0.06)
+			far_foot(-0.42 * reach, 0.0, -0.06)
 		else:
-			dials[HIP_X] = lerpf(-0.14, 0.02, drive) * aim.x
-			var reach := (thigh + shin) * lerpf(0.36, 0.62, drive)
-			var lifted := 0.12 * (1.0 - drive)
-			if puncher == HAND:
-				near_foot(reach, lifted, 0.06)
-				far_foot((thigh + shin) * -0.62, 0.0, -0.06, 0.45)
-			else:
-				near_foot((thigh + shin) * -0.66, 0.0, 0.16, 0.4)
-				far_foot(reach, lifted, -0.14)
-	dials[TWIST] = lerpf(sideways.x, sideways.y, drive) * side - dials[YAW] - dials[TWIRL]
+			near_foot(-0.42 * reach, 0.0, 0.12)
+			far_foot(0.51 * reach, 0.0, -0.12)
+	for i: int in steps.size():
+		dials[NEAR_X + i] = lerpf(dials[NEAR_X + i], steps[i], runs)
+	dials[TOES] = 0.35 * turn * (1.0 - runs)
+	dials[ASTRIDE] = (1.0 if puncher == HAND else -1.0) * (1.0 - runs)
+	dials[TWIST] = turn - dials[YAW] - dials[TWIRL]
 	dials[SIDE] = 0.0
 	dials[HOLD] = 0.0
 	var shake := lerpf(0.02, 0.07, strain) * sin(clock * 55.0)
-	var share := 0.7 + 0.15 * drive if angle > 0.0 else 0.55
+	var share := 0.7 + 0.15 * sunk if angle > 0.0 else 0.55
 	var held := swing(-1.95 + share * angle + shake, -0.10, 0.35 * (1.0 - low))
 	if puncher == HAND:
 		_ease(GUN_X, inside(held[0]) * far, inside(held[1]), 1.0)
@@ -952,7 +951,9 @@ func solve(planted: bool) -> void:
 			var lowest := to.y - cos(pitch) * ankle - maxf(sin(pitch) * toe, -sin(pitch) * heel)
 			to.y -= minf(0.0, lowest)
 		var bone := THIGH + leg * 4
-		_limb(bone, bones[HIPS] * Vector3(0, 0, hip * side), to, heading * Vector3(1, 0.12, d[SPLAY] * side), thigh, shin)
+		var knee := heading * Vector3(1, 0.12, d[SPLAY] * side)
+		knee = knee.lerp(Vector3(signf(d[ASTRIDE]), 0.1, 0.4) * side, absf(d[ASTRIDE]))
+		_limb(bone, bones[HIPS] * Vector3(0, 0, hip * side), to, knee, thigh, shin)
 		bones[bone + 3].basis = sole
 
 
