@@ -26,8 +26,8 @@ const LANE := 5.0
 # line is, how tall the fist at its end is, and how near it hangs, which is in front of everyone. It ends where a
 # punch still hits.
 const PUNCH := Vector2(34, 116)
-const THICK := 12.0
-const FIST := 30.0
+const THICK := 9.0
+const FIST := 22.0
 const FRONT := 5.5
 # The way a zombie is about to leap: how far apart the dots along it are, how many there can be, and how big the first
 # and the last are.
