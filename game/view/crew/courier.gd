@@ -5,18 +5,18 @@ extends "res://game/view/crew/physique.gd"
 
 const MINT := [Color("d2ffb4"), Color("3fe08c"), Color("0b34ac")]
 const LEAF := [Color("86ff4c"), Color("16bc64"), Color("0a309e")]
-const LIME := [Color("ecff52"), Color("9cec2c"), Color("087e78")]
-const SILK := [Color("f2ff56"), Color("b2f22c"), Color("12bc58")]
+const LIME := [Color("8aff4a"), Color("34dc58"), Color("087e78")]
+const SILK := [Color("96ff50"), Color("48e45c"), Color("0fa872")]
 const TEAL := [Color("44f29a"), Color("069a90"), Color("0c1e9c")]
 const DEEP := [Color("18b8a4"), Color("0b62ac"), Color("0c1a8c")]
 const SKIN := [Color("a8ffc4"), Color("24cf94"), Color("0c3cb0")]
 const GLOVE := [Color("f2fff4"), Color("6cecbc"), Color("1c50cc")]
 const MITTEN := [Color("dcffd0"), Color("4cec9c"), Color("0a8a90")]
 const WHITE := [Color("ffffff"), Color("d6f0ff"), Color("7aa0ff")]
-const SUN := [Color("fff466"), Color("ffc81e"), Color("ee6a1c")]
+const SUN := [Color("c4ff8a"), Color("74f060"), Color("12a070")]
 const VISOR := [Color("ffe04a"), Color("ff9c1e"), Color("ff5230")]
 const NAVY := [Color("2f7dff"), Color("1a3ccc"), Color("0c1684")]
-const UNDER := [Color("a8f03a"), Color("2cc45a"), Color("0a62a0")]
+const UNDER := [Color("54ea66"), Color("18b870"), Color("0a62a0")]
 const SPRINT := [
 	Vector4(0.00, 0.38, 0.01, -0.28), Vector4(0.15, -0.03, 0.00, 0.00), Vector4(0.30, -0.50, 0.04, 0.95),
 	Vector4(0.42, -0.70, 0.23, 1.55), Vector4(0.58, -0.40, 0.46, 1.60), Vector4(0.74, 0.22, 0.40, 0.55),
