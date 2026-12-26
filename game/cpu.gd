@@ -165,6 +165,8 @@ var _spooked := false
 var _nerve := 0.0
 # How far off this leap or pounce goes.
 var _miss := 0.0
+# How far beside someone they want to come up out of the ground.
+var _beside := 0.0
 # Whether we're the one choosing the next gun, and how long before we take the other one.
 var _zapper := false
 var _zap_in := INF
@@ -402,18 +404,28 @@ func flick(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	seat.button(Controls.DODGE, ours and _zap_in <= 0.0 and _zap_in > -dt)
 
 
-# Knocked out on a night map: once the hand is out of the ground, point it at someone, wait for a good moment and leap.
+# Knocked out on a night map: crawl along under the ground until someone is near, and away from walls that close in. Once
+# the hand is out, wait for a good moment and leap at them.
 func _climbs_out(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	seat.button(Controls.JUMP, false)
-	if body.grave.out <= 0.0:
+	var grave := body.grave
+	var stage := game.arena
+	var rival := game.nearest_rival(body)
+	var travel := 0.0
+	if not grave.seen():
 		_reaction = _rng.randf_range(0.35, 0.8)
 		_miss = _rng.randf_range(-POUNCE_ERROR, POUNCE_ERROR)
-		return
-	_reaction -= dt
-	var rival := game.nearest_rival(body)
-	if rival:
-		seat.aim = _arc(game.arena, body.grave.pos, rival, Grave.LEAP_SPEED)
-	seat.button(Controls.JUMP, _reaction <= 0.0)
+		_beside = _rng.randf_range(-90, 90)
+	elif rival:
+		seat.aim = _arc(stage, grave.pos, rival, Grave.LEAP_SPEED)
+		travel = stage.delta(grave.pos, rival.center()).x + _beside
+	var off := grave.pos.x - stage.width * 0.5
+	if game.edge > 0 and absf(off) > stage.width * 0.5 - 85 - game.edge:
+		travel = -off
+	seat.button(Controls.LEFT, travel < -12)
+	seat.button(Controls.RIGHT, travel > 12)
+	if grave.out > 0.0:
+		_reaction -= dt
+	seat.button(Controls.JUMP, grave.out > 0.0 and _reaction <= 0.0)
 
 
 # A zombie goes for whoever's nearest, and pounces once they're close enough.

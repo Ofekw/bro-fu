@@ -81,6 +81,8 @@ const POUNCE_REST := 1.0
 # Rock this low is stepped over at a run, and half as much in the air.
 const STEP := 16.0
 const LIP := 8.0
+# A hand doesn't come out of the ground any closer to a ledge than this.
+const LEDGE := 16.0
 # Rock beside this part of the body is a wall to grip and kick. Below it is only a lip.
 const CHEST := Vector2(8, 28)
 const TOUCH := 0.5
@@ -639,6 +641,51 @@ func find_landing() -> Vector2:
 	return pos + Vector2(drift, room_below(stage.height, Vector2(drift, 0)) * down)
 
 
+## Lie on the floor with their middle here.
+func lie(middle: Vector2) -> void:
+	center_on(middle)
+	for p: Arena.Platform in stage.platforms:
+		# Rounding must not leave them a hair off a roof.
+		if p.solid and overlaps_x(p) and absf(p.surface(down) - pos.y) < TOUCH:
+			pos.y = p.surface(down)
+	find_footing()
+	settle = 0.0
+
+
+## Go where the floor they lie in goes.
+func ride() -> void:
+	if ground and not _carried(stage):
+		ground = null
+
+
+## Crawl along right under that floor. A wall stops them, and so does a ledge, a little before it ends.
+func burrow(travel: float) -> void:
+	if not ground or not travel:
+		return
+	var was := pos
+	var on := ground
+	pos.x = wrapf(pos.x + _walk(stage.ground, travel), 0, stage.width)
+	var held := (ground != _perch and overlaps_x(ground)) or _step_down(stage)
+	if not held or not _goes_on(signf(travel) * LEDGE):
+		pos = was
+		ground = on
+	settle = 0.0
+
+
+## Which way they'd have to crawl to have floor on both sides of them, or 0.
+func inland() -> int:
+	return int(_goes_on(LEDGE)) - int(_goes_on(-LEDGE)) if ground else 0
+
+
+# Whether there's more floor this far to the side, or a wall.
+func _goes_on(offset: float) -> bool:
+	var x := wrapf(pos.x + offset, 0, stage.width)
+	for p: Arena.Platform in stage.platforms:
+		if p.solid and x >= p.left() and x <= p.right() and absf(p.surface(down) - pos.y) <= STEP:
+			return true
+	return stage.ground.hits(Rect2(x - 1.0, pos.y - STEP * down, 2.0, 3.0 * STEP * down).abs())
+
+
 # How far they'd fall from here, or from somewhere else, before landing on something, up to a limit.
 func room_below(limit: float, offset := Vector2.ZERO) -> float:
 	var room := absf(stage.ground.reach_y(box(offset), limit * down))
@@ -786,15 +833,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		or (undead and windup > 0.0 and ground != null)
 	if ground != null:
 		_wall_grace = 0.0
-		# A lift can carry a pilot along the rock, but never into it.
-		pos.x += arena.ground.reach_x(box(), ground.shift_x)
-		var ride := ground.surface(down) - pos.y
-		var carried := arena.ground.reach_y(box(), ride)
-		pos.y = ground.surface(down) if carried == ride else pos.y + carried
+		var stands := _carried(arena)
 		if not axis or not rail_normal(arena):
 			grip_time = 0.0
 		_ledge_grace = 0.095
-		if not ground.solid or carried != ride or (ground == _perch and not _on_rock()):
+		if not stands:
 			ground = null
 		elif seat.pressed & Controls.DROP and knee <= 0.0 and not posed:
 			var door := arena.station_at(pos, arena.doors)
@@ -1028,6 +1071,16 @@ func _dash_to(way: Vector2, seat: Controls.Seat) -> void:
 		_queued_jump = 0.0
 
 
+# Moves them along with whatever they stand on. Returns whether they still do.
+func _carried(arena: Arena) -> bool:
+	# A lift can carry a pilot along the rock, but never into it.
+	pos.x += arena.ground.reach_x(box(), ground.shift_x)
+	var rise := ground.surface(down) - pos.y
+	var free := arena.ground.reach_y(box(), rise)
+	pos.y = ground.surface(down) if free == rise else pos.y + free
+	return ground.solid and free == rise and (ground != _perch or _on_rock())
+
+
 func overlaps_x(p: Arena.Platform, offset := 0.0) -> bool:
 	var x := pos.x + offset
 	return x >= p.left() - HALF_WIDTH and x <= p.right() + HALF_WIDTH
@@ -1133,6 +1186,14 @@ func _low_lip(rock: Arena.Ground, made: float, way: float, climb: float) -> floa
 
 # Stay on the ground down a slope or a small step.
 func _follow(arena: Arena) -> bool:
+	if not _step_down(arena):
+		return false
+	ground.land()
+	return true
+
+
+# The same without putting any weight on it.
+func _step_down(arena: Arena) -> bool:
 	var drop := arena.ground.reach_y(box(), STEP * down)
 	var footing := _perch if absf(drop) < STEP else null
 	if ground == _perch:
@@ -1147,7 +1208,6 @@ func _follow(arena: Arena) -> bool:
 	pos.y += drop
 	settle -= drop
 	_perch.pos = pos
-	ground.land()
 	return true
 
 

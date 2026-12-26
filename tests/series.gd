@@ -102,6 +102,7 @@ func _initialize() -> void:
 	_zombies()
 	_lost_head()
 	_shallow_graves()
+	_burrows()
 	_poison()
 	_no_poison()
 	quit(failures)
@@ -2970,6 +2971,59 @@ func _shallow_graves() -> void:
 			var on_roof := absf(foot.x - roof.pos.x) < roof.width * 0.5 and absf(foot.y - roof.surface(stage.down)) < 2
 			if said != ["ko 1>0 by shot", "hand 0"] or not (on_roof or stage.ground.hits(under)):
 				_fail("Knocked out at %s in world %d, the hand came up at %s: %s" % [spot, world, foot, said])
+
+
+# Until the hand comes up, P1 crawls along under the ground: along a floor, over a step, with a lift and round the map,
+# but not over a ledge or through a wall. The leap points the same way. The hand always comes up with floor around it.
+func _burrows() -> void:
+	# Which way P1 steers, and how far along the hand comes up.
+	var stories := {
+		&"nobody steers": [0, 540],
+		&"nothing is in the way": [1, 722],
+		&"there's a ledge": [-1, 506],
+		&"they lie at a ledge": [0, 506],
+		&"there's a wall": [1, 634],
+		&"there's a step": [1, 722],
+		&"the floor moves": [1, 722],
+		&"the map ends": [-1, 1268],
+	}
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for story: StringName in stories:
+			if world and story in [&"there's a wall", &"there's a step"]:
+				continue
+			var said: Array[String] = []
+			var game := _haunted(said, 1100, world)
+			game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+				if kind == &"burrow":
+					said.append("burrow %d" % actor)
+			)
+			var stage := game.arena
+			var roof := stage.platforms[0]
+			var out := game.fighters[0]
+			match story:
+				&"there's a wall": _wall(stage, Stage.MIDDLE)
+				&"there's a step": Stage.rock(stage, Stage.MIDDLE - Vector2(40, 8), Stage.MIDDLE + Vector2(64, 0))
+				&"the map ends":
+					out.ground = null
+					out.center_on(Vector2(170, Stage.FLOOR + (-16 if stage.down > 0 else 40)))
+				&"they lie at a ledge":
+					out.ground = null
+					out.center_on(Vector2(490, roof.surface(stage.down) - Fighter.HALF_HEIGHT * stage.down))
+			_knock_out(game, 0)
+			var way: int = stories[story][0]
+			for tick: int in 63:
+				game.controls.seats[0].button(Controls.LEFT if way < 0 else Controls.RIGHT, way != 0)
+				if story == &"the floor moves":
+					roof.ride(roof.pos - Vector2(0, 2))
+				_ticks(game, 1)
+			var hand := out.grave.pos
+			var goal: float = stories[story][1]
+			if said != ["ko 1>0 by shot", "burrow 0", "hand 0"] or absf(stage.delta(hand, Vector2(goal, hand.y)).x) > 6:
+				_fail("In world %d, the hand came up at %s when %s: %s" % [world, hand, story, said])
+			if way and signf(out.grave.aim.x) != way:
+				_fail("In world %d, the hand pointed to %s when %s" % [world, out.grave.aim, story])
+			if story != &"the map ends" and absf(hand.y + Fighter.HALF_HEIGHT * stage.down - roof.surface(stage.down)) > 1:
+				_fail("In world %d, the hand wasn't on the roof when %s" % [world, story])
 
 
 # The same four on a night map with zombies on, and everything that happens to the dead in said.

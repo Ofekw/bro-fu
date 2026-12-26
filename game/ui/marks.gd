@@ -28,9 +28,10 @@ const SCREEN := Vector2(1280, 720)
 # Where the score sits during a fight. Signs hang below it, and nobody's skull lands on it.
 const SCORE := Rect2(330, 0, 620, 57)
 # From the feet to just over the tallest fighter's head, in world pixels, and what that is for a head
-# hopping about on its own and for a hand that sticks out of the ground.
+# hopping about on its own, for the ground that bulges over someone and for a hand that sticks out of it.
 const HEAD := 46.0
 const BALL := 26.0
+const HEAP := 24.0
 const HAND := 48.0
 # The same while someone winds up or dives, because their fist or their arms go up, or with an arm up for The
 # Bro-Fu, and half the room they need from side to side.
@@ -357,9 +358,17 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			# Their head comes off and hops on, so they need their marker back.
 			_enter(_body(actor), 0.0)
 			_hold_back(_marks[actor], target)
+		&"burrow":
+			# It goes on saying who did that until their hand comes up.
+			var fallen := _marks[actor]
+			_enter(_body(actor), Grave.STILL - Grave.BURIED + Grave.READY)
+			var mark := _marks[actor]
+			mark.fresh = 1.0
+			mark.by = fallen.by
+			mark.cause = fallen.cause
+			mark.told = fallen.told
 		&"hand":
-			_enter(_body(actor), Grave.READY)
-			_marks[actor].fresh = 1.0
+			_marks[actor].told = minf(_marks[actor].told, Marker.LEAVES)
 		&"pounce":
 			_marks[actor].rest = Fighter.POUNCE_REST
 		&"hit":
@@ -510,9 +519,14 @@ func _in_play(body: Fighter) -> bool:
 	return body.hp > 0 or (body.head != null and (body.head.lost or series.teammate(body) != null)) or _rising(body)
 
 
-# Whether there's a hand out of the ground where they lie.
+# Whether the ground bulges over them, or there's a hand out of it.
 static func _rising(body: Fighter) -> bool:
-	return body.grave != null and body.grave.out > 0.0
+	return body.grave != null and body.grave.seen()
+
+
+# How far up from there that goes.
+static func _sprout(body: Fighter) -> float:
+	return lerpf(HEAP, HAND, clampf(body.grave.out * 10.0, 0.0, 1.0))
 
 
 # Where a point in the arena is on screen.
@@ -528,7 +542,8 @@ static func _middle(body: Fighter) -> Vector2:
 # How much of the screen that covers. A hand stands as tall as a fighter, on the ground they lie in.
 func _space(body: Fighter) -> Rect2:
 	if _rising(body):
-		return _patch(body.grave.pos + Vector2(0, (Fighter.HALF_HEIGHT - HAND * 0.5) * arena.down), Vector2(13, HAND * 0.5))
+		var half := _sprout(body) * 0.5
+		return _patch(body.grave.pos + Vector2(0, (Fighter.HALF_HEIGHT - half) * arena.down), Vector2(13, half))
 	return _patch(_middle(body), Vector2(13, 20 if body.hp > 0 else 13))
 
 
@@ -832,14 +847,15 @@ func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.holds = Marker.Holds.SKULL if mark.ended or mark.tells() else Marker.Holds.NOTHING
 
 
-# A hand out of the ground has its owner's stone over it, already as hollow as the zombie's will be.
+# Whoever is on their way up out of the ground has their stone over them, already as hollow as the zombie's will be.
 func _follow_hand(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.down = int(arena.down)
 	mark.feet = body.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * arena.down)
 	# An arm for The Bro-Fu takes its place.
 	mark.brace = move_toward(mark.brace, float(body.arm > 0.0), 1.0 if still else dt / 0.1)
-	mark.tall = lerpf(HAND, Fighter.HALF_HEIGHT + DUG_OUT, mark.brace)
-	mark.holds = Marker.Holds.NOTHING
+	mark.tall = lerpf(_sprout(body), Fighter.HALF_HEIGHT + DUG_OUT, mark.brace)
+	mark.hops = true
+	mark.holds = Marker.Holds.SKULL if mark.tells() else Marker.Holds.NOTHING
 	mark.hollow = true
 	mark.named = maxf(0.0, mark.named - dt)
 	mark.armed = mark.armed + dt if _can_go(body, mark) else 0.0
@@ -855,7 +871,7 @@ func _can_go(body: Fighter, mark: Mark) -> bool:
 # How much of the wait for that is left, from 1 to 0.
 static func _waits(body: Fighter, mark: Mark) -> float:
 	if _rising(body):
-		return clampf(1.0 - body.grave.out / Grave.READY, 0.0, 1.0)
+		return clampf(1.0 - body.grave.ripe(), 0.0, 1.0)
 	return mark.rest / Fighter.POUNCE_REST if body.undead else clampf(body.cooldown / mark.reload, 0.0, 1.0)
 
 
@@ -1338,7 +1354,7 @@ func _arrival(body: Fighter) -> void:
 		from = 120.0
 		to = 22.0
 	elif _rising(body):
-		share = body.grave.out / Grave.READY
+		share = body.grave.ripe()
 		from = 120.0
 	elif series.phase == Series.Phase.READY:
 		share = series.clock / series.queue_opens_at()

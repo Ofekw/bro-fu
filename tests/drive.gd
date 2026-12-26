@@ -234,11 +234,13 @@ class Ledger:
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				time.out += 1
-				# A loose head is still playing whenever it isn't tumbling through the air, and so is a hand out of the ground.
-				# Older versions have neither.
+				# A loose head is still playing whenever it isn't tumbling through the air, and so is whoever crawls along under the
+				# ground or has a hand out of it. Older versions have none of these.
 				var head: Object = body.get(&"head")
 				var grave: Object = body.get(&"grave")
-				var acting: bool = (head != null and (head.grounded or not head.tumbling)) or (grave != null and grave.out > 0)
+				var dug: Variant = grave.get(&"dug") if grave else null
+				var acting: bool = (head != null and (head.grounded or not head.tumbling)) or (dug != null and dug > 0) \
+						or (grave != null and grave.out > 0)
 				time.head += int(acting)
 				# And whoever is out first may have the next map's gun to choose.
 				var remote: Object = bout.get(&"remote")
@@ -295,7 +297,7 @@ class Ledger:
 	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 		if kind in ACTIONS:
 			_action = frame
-		if kind in [&"hand", &"rise", &"pounce", &"bite"] or (kind in [&"pop", &"butt"] and _lost(bout, actor)):
+		if kind in [&"burrow", &"hand", &"rise", &"pounce", &"bite"] or (kind in [&"pop", &"butt"] and _lost(bout, actor)):
 			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 		match kind:
 			&"remote":

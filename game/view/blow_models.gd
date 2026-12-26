@@ -107,6 +107,53 @@ static func slab() -> ArrayMesh:
 	return form.mesh()
 
 
+# The floor standing up over someone who crawls along under it, some 50 pixels wide. The floor itself is at 0.
+static func mound() -> ArrayMesh:
+	var form := Form.new()
+	var rim: PackedVector2Array = [Vector2(-26, -3), Vector2(-20, 7), Vector2(-10, 16), Vector2(1, 20), Vector2(12, 15), Vector2(21, 7), Vector2(26, -3)]
+	var low := Vector2(0, -4)
+	var peaks := [_at(Vector2(-11, 5), 8), _at(Vector2(1, 9), 10), _at(Vector2(12, 4), 8)]
+	for i: int in 3:
+		form.tri(peaks[i], _at(rim[2 * i]), _at(rim[2 * i + 1]), Layer.OWNER)
+		form.tri(peaks[i], _at(rim[2 * i + 1]), _at(rim[2 * i + 2]), Layer.CORE if i == 1 else Layer.OWNER)
+	for i: int in 2:
+		form.tri(peaks[i + 1], peaks[i], _at(rim[2 * i + 2]), Layer.OWNER)
+		form.tri(peaks[i], peaks[i + 1], _at(low), Layer.OWNER)
+	form.tri(peaks[0], _at(low), _at(rim[0]), Layer.OWNER)
+	form.tri(peaks[2], _at(rim[6]), _at(low), Layer.OWNER)
+	rim.append(low)
+	form.plate(rim, 2.2, -1.0, Layer.INK)
+	return form.mesh()
+
+
+# What such a mound leaves behind: a low ridge.
+static func ridge() -> ArrayMesh:
+	var form := Form.new()
+	var rim: PackedVector2Array = [Vector2(-10, -2), Vector2(-6, 5), Vector2(1, 8), Vector2(7, 5), Vector2(10, -2)]
+	for i: int in 5:
+		form.tri(_at(Vector2(0, 2), 4), _at(rim[i]), _at(rim[(i + 1) % 5]), Layer.OWNER)
+	form.plate(rim, 1.8, -1.0, Layer.INK)
+	return form.mesh()
+
+
+# An eye that looks to the right, some 10 pixels wide.
+static func eye() -> ArrayMesh:
+	var form := Form.new()
+	var ball := _round(Vector2.ZERO, 5.0, 8)
+	var pupil := _round(Vector2(1.9, 0), 2.6, 6)
+	form.sheet(ball, Geometry2D.triangulate_polygon(ball), 0.0, Layer.CORE)
+	form.sheet(pupil, Geometry2D.triangulate_polygon(pupil), 1.0, Layer.INK)
+	form.plate(ball, 1.7, -1.0, Layer.INK)
+	return form.mesh()
+
+
+static func _round(middle: Vector2, radius: float, sides: int) -> PackedVector2Array:
+	var ring := PackedVector2Array()
+	for i: int in sides:
+		ring.append(middle + Vector2.from_angle(TAU * (i + 0.5) / sides) * radius)
+	return ring
+
+
 # A long stone with four facets and a flat back. "along" says where it starts, is thickest and ends, and "ink"
 # how far its outline sticks out at the start, at the sides and at the end.
 static func _kite(along: Vector3, half: float, high: float, ink := Vector3.ZERO) -> Form:

@@ -428,8 +428,8 @@ func _warn() -> void:
 			_warn_leap(body, body.center(), body.pounce_way() * Fighter.POUNCE_SPEED, body.windup)
 		elif body.windup > 0.0:
 			_warn_ahead(body)
-		elif body.grave and body.grave.out > 0.0 and _series.phase == Series.Phase.PLAY:
-			_warn_leap(body, body.grave.pos, body.grave.aim * Grave.LEAP_SPEED, body.grave.out / Grave.READY)
+		elif body.grave and body.grave.seen() and _series.phase == Series.Phase.PLAY:
+			_warn_leap(body, body.grave.pos, body.grave.aim * Grave.LEAP_SPEED, body.grave.ripe())
 
 
 # A fist at the end of a line, as far as the punch will get, or up to the first rock. The line fills up on the way
@@ -455,7 +455,7 @@ func _warn_ahead(body: Fighter) -> void:
 		_fists.put(Transform3D(form, _spot(end, FRONT + 0.15)), tint)
 
 
-# Dots along the arc of a leap, up to the first rock. They light up one after the other, and once they all have, it can
+# Dots along the arc of a leap, up to the first rock. They fill up one after the other, and once they all have, it can
 # come any moment.
 func _warn_leap(body: Fighter, from: Vector2, velocity: Vector2, ready: float) -> void:
 	var tint := Color(_color(body.id), 0)
@@ -476,8 +476,7 @@ func _warn_leap(body: Fighter, from: Vector2, velocity: Vector2, ready: float) -
 		for i: int in range(1, dots.size()):
 			var half := lerpf(DOT.x, DOT.y, float(i) / DOTS)
 			_plate(dots[i] + shift, Vector2.ONE * (half + RIM), 0.05, Color(Look.INK, 0))
-			if i < ready * dots.size():
-				_plate(dots[i] + shift, Vector2.ONE * half, 0.1, tint)
+			_plate(dots[i] + shift, Vector2.ONE * half * (1.0 if i < ready * dots.size() else 0.5), 0.1, tint)
 
 
 # A line down to a plate on the floor. The line fills up while they curl, and the plate until the boots are where

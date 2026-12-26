@@ -38,6 +38,9 @@ const WAKE := 92.0
 const CALM := 0.14
 # How far the floor opens round a hand that comes up through it.
 const LID := 0.95
+# How far someone gets under the floor before it leaves another ridge behind them, and how long those stay.
+const STRIDE := 12.0
+const SINK := 0.7
 
 
 # Something that flies off. It points the way it goes, unless it tumbles, and shrinks away.
@@ -103,6 +106,9 @@ var _shards := _part(Models.shard(), 192, 11.0)
 var _clods := _part(Models.clod(), 96, 12.0)
 var _slabs := _part(Models.slab(), 24, 13.0)
 var _chips := _part(Models.chip(), 512, 14.0)
+var _ridges := _part(Models.ridge(), 128, 15.0)
+var _mounds := _part(Models.mound(), 12, 16.0)
+var _eyes := _part(Models.eye(), 24, 28.0)
 var _flat: Overlay
 var _series: Series
 var _arena: Arena
@@ -111,8 +117,9 @@ var _pieces: Array[Piece] = []
 var _shields: Dictionary[int, float] = {}
 var _blocks: Dictionary[int, float] = {}
 var _dashes: Dictionary[int, Wake] = {}
-# Where everyone was a tick ago.
+# Where everyone was a tick ago, and where those under the floor last left a ridge.
 var _places: Dictionary[int, Vector2] = {}
+var _heaps: Dictionary[int, Vector2] = {}
 var _dice := RandomNumberGenerator.new()
 
 
@@ -162,6 +169,7 @@ func _clear() -> void:
 	_blocks.clear()
 	_dashes.clear()
 	_places.clear()
+	_heaps.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
@@ -233,6 +241,10 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"glass":
 			for i: int in 8:
 				_spray(at + Vector2((i / 7.0 - 0.5) * value, 0), Color("a2d0ff"), 2, 133)
+		&"burrow":
+			var soles := at - Vector2(0, Fighter.HALF_HEIGHT * up)
+			_unearth(soles, Vector2(0, 300 * up), 6, Vector2(0.4, 1.0))
+			_dust(soles, up, 4)
 		&"hand":
 			var soles := at - Vector2(0, Fighter.HALF_HEIGHT * up)
 			_unearth(soles, Vector2(0, 560 * up), 12, Vector2(0.4, 1.0))
@@ -303,13 +315,19 @@ func _smash(at: Vector2, up: float) -> void:
 
 
 # For as long as a hand is up out of the ground, the floor round it stands open: two slabs of it, crust and all, lean
-# away from the hand over a dark hole.
+# away from the hand over a dark hole. Before that it only bulges.
 func _open(body: Fighter) -> void:
-	if body.hp > 0 or not body.grave or body.grave.out <= 0.0 or body.arm > 0.0:
+	var grave := body.grave
+	if body.hp > 0 or not grave or not grave.seen() or body.arm > 0.0:
+		_heaps.erase(body.id)
 		return
 	var down := _arena.down
-	var soles := body.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * down)
-	var open := LID * (1.0 - exp(-16.0 * body.grave.out))
+	var soles := grave.pos + Vector2(0, Fighter.HALF_HEIGHT * down)
+	if grave.out <= 0.0:
+		_bulge(body, soles)
+		return
+	_heaps.erase(body.id)
+	var open := LID * (1.0 - exp(-16.0 * grave.out))
 	var level := Vector2(down, 0)
 	var hole := Shots._facing(level) * Basis.from_scale(Vector3(1.9 * open / LID, 0.9, 0.2))
 	var dark := Color(Look.hour.cave[0], 1)
@@ -320,6 +338,33 @@ func _open(body: Fighter) -> void:
 		var inks := _lip(soles, side)
 		for spot: Vector2 in _flat._images(_hinged(soles, side, way), 90):
 			_slabs.put(Shots._at(Shots._facing(way), 1.0, spot), inks[0], inks[1])
+
+
+# Someone crawls along under the floor: it stands up over them in their colour, with two eyes that look where they'll
+# leap, and sinks back behind them.
+func _bulge(body: Fighter, soles: Vector2) -> void:
+	var grave := body.grave
+	var up := -_arena.down
+	var level := Vector2(_arena.down, 0)
+	var inks := _crew(body.id, 1)
+	var last: Vector2 = _heaps.get_or_add(body.id, soles)
+	var travel := _arena.delta(last, soles).x
+	if absf(travel) >= STRIDE:
+		_heaps[body.id] = soles
+		var ridge := _throw(_ridges, last, level * 0.01, Vector2(1, _dice.randf_range(0.8, 1.2)), inks, SINK)
+		ridge.fade = Vector2(0, 1)
+		var back := -signf(travel)
+		_unearth(soles + Vector2(back * 14, 0), Vector2(back * 130, 260 * up), 1, Vector2(-0.4, 0.4))
+		_dust(soles + Vector2(back * 14, 0), up, 1, 0.8, back)
+	var grown := 1.0 - exp(-14.0 * grave.dug)
+	var shake := 0.0 if _flat.still else 0.08 * sin(grave.dug * 55.0)
+	var heap := Shots._facing(level) * Basis.from_scale(Vector3(1.0 - 0.5 * shake, grown + shake, 1))
+	for spot: Vector2 in _flat._images(soles, 90):
+		_mounds.put(Shots._at(heap, 1.0, spot), inks[0], inks[1])
+	for side: float in [-1.0, 1.0]:
+		var eye := soles + Vector2(side * 6.5, 10.0 * up * (grown + shake)) + grave.aim * 2.5
+		for spot: Vector2 in _flat._images(eye, 90):
+			_eyes.put(Shots._at(Shots._facing(grave.aim), grown, spot), Look.PAPER, Color(Look.PAPER, 1))
 
 
 # Where the middle of such a slab is when it points this way. It turns about the end that's further from the hand.

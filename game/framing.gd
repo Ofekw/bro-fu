@@ -96,8 +96,8 @@ func _layout(width: float, fighters: Array[Fighter]) -> Vector2:
 	var spots: Array[float] = []
 	for i: int in fighters.size():
 		var body := fighters[i]
-		# A loose head is still in the fight, and so is an arm that comes up out of the ground.
-		var raised := body.grave != null and body.grave.out > 0.0
+		# A loose head is still in the fight, and so is whoever is about to come up out of the ground.
+		var raised := body.grave != null and body.grave.seen()
 		if body.hp > 0 or body.head or body.arm > 0.0 or raised:
 			var spot := body.head.pos if body.head else body.grave.pos if raised else body.pos
 			spots.append(fposmod(spot.x + _ahead[i], width))

@@ -892,27 +892,48 @@ func _bury(out: Fighter, source: int) -> void:
 		seat.release()
 
 
-# The hands come out of the ground, and whoever they belong to leaps out after them.
+# Whoever lies in the ground crawls along under it. Then their hand comes out, and they leap out after it.
 func _graves(dt: float) -> void:
 	for i: int in fighters.size():
 		var out := fighters[i]
 		var grave := out.grave
+		if not grave:
+			continue
+		if grave.seen():
+			out.ride()
 		# With an arm up for The Bro-Fu they stay where they are.
-		if not grave or out.arm > 0.0:
+		if out.arm > 0.0:
 			continue
 		var before := grave.pos
-		var spot := out.floor_below(before)
-		if edge > 0 and (before.x <= edge or before.x >= arena.width - edge):
+		if _walled_in(before.x):
 			out.grave = null
 			event.emit(&"fizzle", out.id, -1, before, 0)
 			continue
 		var seat := _seat(out.id)
-		_point(seat, before, spot if spot.is_finite() else before)
-		match grave.advance(dt, seat, arena.down, spot):
+		if grave.seen():
+			var inland := out.inland()
+			var travel := (float(inland) if inland else seat.move_axis()) * Grave.CRAWL * dt
+			if grave.out <= 0.0 and not _walled_in(before.x + travel):
+				out.burrow(travel)
+			# So that only the floor itself can move too far.
+			grave.pos = arena.wrap_point(out.center())
+		var spot := out.floor_below(grave.pos)
+		_point(seat, before, spot if spot.is_finite() else grave.pos)
+		var move := grave.advance(dt, seat, arena.down, spot)
+		if move == Grave.Move.BURROW or (grave.seen() and out.center() != grave.pos):
+			out.lie(grave.pos)
+		match move:
+			Grave.Move.BURROW:
+				event.emit(&"burrow", out.id, -1, grave.pos, 0)
 			Grave.Move.HAND:
 				event.emit(&"hand", out.id, -1, grave.pos, 0)
 			Grave.Move.LEAP:
 				_rise(i)
+
+
+# Whether the walls that close in are here already.
+func _walled_in(x: float) -> bool:
+	return edge > 0 and (x <= edge or x >= arena.width - edge)
 
 
 func _rise(i: int) -> void:
