@@ -1,7 +1,7 @@
 // The arena, and people getting about in it. Players set most of these off themselves, several times a
 // second, so those are short and dry and stay under everything else. Only the things that can hurt
 // somebody are built to be noticed.
-import { RATE, TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, ring, rise, turning } from "../dsp.mjs";
+import { RATE, TAU, add, blank, clamp, convolve, drive, fall, Filter, make, mix, ring, rise, scale, turning } from "../dsp.mjs";
 import { clunk, crack, lump, slap, snaps, takes, thump } from "../parts.mjs";
 import { shake } from "../voices.mjs";
 
@@ -81,15 +81,19 @@ function zip(random, i, from, to) {
   }));
 }
 
-/** Up to the chin, where it stops with a click. */
-function up(random, i) {
-  return add(zip(random, i, 800, 6000), crack(random, { low: 2600, high: 9000, tau: 0.0016, click: 0.5 }), TEAR - 0.003, 0.3);
+/** A press stud: a tiny tin cap that pops. */
+function stud(random, hz) {
+  return add(crack(random, { low: 1500, high: 9000, tau: 0.0012, click: 0.4 }), ring(0.04, [[hz, 0.007, 1], [hz * 2.32, 0.004, 0.7, 1], [hz * 3.9, 0.002, 0.4, 2]]), 0, 0.9);
 }
 
-/** All the way down, and the jacket flaps open. */
+/** Up to the chin, with four press studs snapped shut on the way. */
+function up(random, i) {
+  return [[800, 1], [1070, 0.9], [1430, 1], [1900, 1.1]].reduce((out, [hz, gain], k) => add(out, stud(random, hz), 0.04 * k, gain), scale(zip(random, i, 1200, 7000), 0.3));
+}
+
+/** All the way down, and two studs pop open. */
 function down(random, i) {
-  const cloth = new Filter(), flap = 0.04;
-  return add(zip(random, i, 6000, 800), make(flap, t => cloth.step(random.noise(), 700, 1.2).band * Math.sin(Math.PI * t / flap) ** 2), TEAR - 0.02, 0.8);
+  return add(add(scale(zip(random, i, 6000, 800), 0.45), stud(random, 1600), 0, 1.1), stud(random, 640), 0.075, 1.2);
 }
 
 /** The pad lets go like a ruler held over the edge of a desk, and the twang climbs for as long as it throws you. */
