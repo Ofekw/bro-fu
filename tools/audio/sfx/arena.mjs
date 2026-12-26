@@ -156,6 +156,30 @@ const stone = (random, hz, tau) => add(ring(0.12, [
   [hz * 3.4, tau * 0.3, 0.55, random() * TAU], [hz * 0.41, tau * 1.4, 0.5, random() * TAU],
 ]), make(0.004, t => random.noise() * fall(t, 0.0007)), 0, 0.9);
 
+/** A crack unzips a whole roof of rock, slower and slower, and then the roof drops by an inch. It holds, but it drips. */
+function sag(random, i) {
+  const out = blank(0.95), zip = 0.3, teeth = [], tear = new Filter(), dust = new Filter();
+  add(out, crack(random, { low: 900, high: 6000, tau: 0.006, click: 0.5 }), 0, 0.9);
+  for (let at = 0.006; at < zip; at += random.between(0.93, 1.07) / (190 * 0.17 ** (at / zip))) {
+    const far = at / zip;
+    add(out, stone(random, 3000 * 0.33 ** far * random.between(0.92, 1.08), mix(0.004, 0.009, far)), at, mix(0.9, 1.1, far));
+    teeth.push(at);
+  }
+  let k = -1;
+  add(out, make(zip + 0.02, t => {
+    while (k + 1 < teeth.length && teeth[k + 1] <= t) k++;
+    return tear.step(random.noise(), 3400 * 0.38 ** (t / zip), 1.1).band * fall(t - (teeth[k] ?? 0), 0.005) * rise(zip + 0.02 - t, 0.02);
+  }), 0, 1.6);
+  const drop = zip + 0.06 + 0.015 * i;
+  add(out, crack(random, { low: 600, high: 3200, tau: 0.012, click: 0.9 }), drop, 0.9);
+  add(out, thump(0.2, { floor: 92, drop: 150, sag: 24, hold: 0.008, tau: 0.035 }), drop, 0.7);
+  for (const [n, hz] of [620, 400].entries()) add(out, stone(random, hz, 0.016 + 0.006 * n), drop + 0.012 * n, 1.3 - 0.2 * n);
+  add(out, make(0.2, t => dust.step(random.noise(), mix(3600, 1800, t / 0.2), 0.8).band * rise(t, 0.012) * fall(t, 0.06) * rise(0.2 - t, 0.04)), drop, 0.6);
+  const pebble = stone(random, 1900 + 220 * i, 0.005);
+  for (const [at, gain] of [[0.56, 0.84], [0.74, 0.72], [0.83, 0.44]]) add(out, pebble, at + 0.02 * i, gain);
+  return out;
+}
+
 /** A boulder splits off, and its teeth chatter. Sand pours out from under it until there's nothing under it at all. */
 function loose(random, i) {
   const out = blank(SHAKE), teeth = blank(SHAKE), knocks = [], sand = new Filter();
@@ -223,5 +247,5 @@ const dull = true;
 export default [
   ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
   ...takes("dash", 3, dash, { dull }), ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, poof, { dull }),
-  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch), ...takes("warning", 1, warning, { dull }),
+  ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("split", 2, sag), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch), ...takes("warning", 1, warning, { dull }),
 ];

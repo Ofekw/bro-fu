@@ -37,6 +37,7 @@ const FELT := {
 	&"omen": [TAP, NOTHING],
 	&"world": [TAP, NOTHING],
 	&"whack": [TAP, NOTHING],
+	&"split": [TAP, NOTHING],
 	&"offer": [TAP, KNOCK],
 	&"answer": [HUM, HUM],
 	&"beam": [BLAST, BLAST],

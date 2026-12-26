@@ -42,6 +42,7 @@ func _run() -> void:
 	_landings()
 	_warnings()
 	_rocks()
+	_roofs()
 	_dives()
 	_bro_fu()
 	_parachutes()
@@ -252,7 +253,7 @@ func _rocks() -> void:
 	rumble.shake = func(pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt[pad] = true
 	rumble.series = game
 	game.event.connect(rumble.event)
-	arena.dig(Vector2(700, 420), 30, Stage.Ground.YIELD, 0)
+	arena.dig(Vector2(700, 420), 30, Stage.Ground.YIELD, -1)
 	game.step(STEP)
 	rumble.tick(STEP)
 	if arena.boulders.size() != 1 or felt.keys() != [1]:
@@ -273,6 +274,30 @@ func _rocks() -> void:
 		sound.free()
 
 
+# A roof cracks when it takes its first hit. If that cuts a piece off as well, only the piece can be heard, because someone
+# may be under it.
+func _roofs() -> void:
+	for hit: Array in [[Vector2(640, 436), 21.0, ["split"]], [Vector2(700, 420), 30.0, ["loose"]]]:
+		var inputs := Controls.new()
+		inputs.seats[0].assign(0)
+		var game := Series.new(inputs, 91, Series.Mode.SLAYER)
+		var arena := Stage.room(game.arena)
+		Stage.rock(arena, Vector2(480, 400), Vector2(800, 440), Stage.Ground.DIRT)
+		arena.ground.settle()
+		game.fighters = [Fighter.new(0, 0, Vector2(100, Stage.FLOOR), arena)]
+		game.phase = Series.Phase.PLAY
+		var sound := _sound()
+		sound.tick(STEP, game)
+		game.event.connect(sound.event)
+		arena.dig(hit[0], hit[1], Stage.Ground.YIELD, 0)
+		for i: int in 6:
+			game.step(STEP)
+			sound.tick(STEP, game)
+		if _heard(sound, &"hazard") != hit[2]:
+			_fail("A hit at %s sounds like %s, not %s" % [hit[0], _heard(sound, &"hazard"), hit[2]])
+		sound.free()
+
+
 # A dive's whistle climbs for as long as they curl up and then falls with them, so it lasts exactly as long as the
 # longest dive.
 func _dives() -> void:
@@ -286,7 +311,8 @@ func _dives() -> void:
 
 
 # Two teammates say the Bro-Fu with a rival and some dirt between them. It breaks off when one of them lets go, and
-# all the holes a beam makes are one crumble. If the other two do it as well, a tick later, that's still one beam.
+# all the holes a beam makes are one crumble, with whatever it cracks on its way. If the other two do it as well, a tick
+# later, that's still one beam.
 func _bro_fu() -> void:
 	for beams: int in 3:
 		var inputs := Controls.new()
@@ -325,10 +351,12 @@ func _bro_fu() -> void:
 			if answer.playing:
 				_fail("P1 has let go, but the two of them are still at it")
 		else:
-			play.call(60)
+			play.call(24)
+			sound.event(&"split", 0, -1, Stage.MIDDLE, 150)
+			play.call(36)
 			var fired := game.bros.filter(func(pair: Series.BroFu) -> bool: return pair.spent).size()
 			var blasts := _playing(groups[&"blast"], "beam")
-			var crumbles := _playing(groups[&"rock"], "beam_rock")
+			var crumbles := _playing(groups[&"rock"], "beam_rock") + _playing(groups[&"hazard"], "split")
 			if game.fighters[1].hp > 0 or fired != beams or blasts != 1 or crumbles != 1:
 				_fail("%d of %d beams leave P2 with %d hp and make %d blasts and %d crumbles" % [fired, beams, game.fighters[1].hp, blasts, crumbles])
 			# It's as loud as ever while it gets someone, and makes room for whoever dies while it's still ringing.

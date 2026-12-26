@@ -110,7 +110,9 @@ const MIX := {
 	&"launch": [&"pad", -9.0, 0.02],
 	&"warp": [&"pad", -9.0, 0.03],
 	&"return": [&"pad", -9.0, 0.04],
-	# What can hurt them. Rock that comes loose shakes until it drops, and breaks up where it lands.
+	# What can hurt them. A roof of rock cracks with the first hit. Whatever comes loose shakes until it drops, and breaks
+	# up where it lands.
+	&"split": [&"hazard", -4.0, 0.02],
 	&"loose": [&"hazard", -4.0, 0.0],
 	&"crash": [&"hazard", -6.0, 0.04],
 	&"crack": [&"hazard", -6.0, 0.03],
@@ -206,7 +208,8 @@ const RUBBLE_WAIT := 0.25
 const SWING := 0.12
 const GRUNTS: Array[StringName] = [&"grunt_low", &"grunt_low", &"grunt_mid", &"grunt_mid", &"grunt_top"]
 const LUNGS := [0.85, 1.2, 0.72, 1.0]
-# A loose rock shakes for this long at the pitch it was made at.
+# The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
+const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
@@ -454,6 +457,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# These happen all over the arena, so they play in the middle.
 		&"teeth": _warn(kind)
 		&"spikes", &"warning": play(kind)
+		# The more there is of a roof, the lower it cracks. A piece that comes loose from it is in more of a hurry.
+		&"split" when not _newest("loose") and not _burning(): _soon(kind, at, 0.0, clampf(pow(150.0 / value, 0.2), 0.7, 1.2), SPLIT_WAIT)
 		&"loose":
 			# It stops as the rock lets go. A big one holds on for longer, so it's lower too.
 			var holds := _series.boulder.warning
@@ -773,12 +778,17 @@ func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
 			voice.volume_db += by
 
 
+# Whether a beam is cutting through things right now.
+func _burning() -> bool:
+	return _series and _series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
+
+
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
 func _kill() -> void:
 	_step_back(STEP_BACK_DB)
 	var struck := _blow > 0
 	var crowd := log(_kills.size() + int(struck)) / log(2)
-	var burning := _series and _series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
+	var burning := _burning()
 	var room := BEAM_KO_DB if burning else 0.0
 	if not burning:
 		# A beam that has burnt out is still ringing.
