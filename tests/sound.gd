@@ -168,6 +168,17 @@ func _crowds() -> void:
 		sound.free()
 	if levels.size() != 2 or not is_equal_approx(levels[0] - levels[1], Sound.MAKE_ROOM[&"fist"]):
 		_fail("A stomp doesn't make room for a punch, it plays at %s" % [levels])
+	# A big rock that breaks up right after another one makes room for it. One that comes later has it all to itself.
+	var rocks := _sound()
+	levels.clear()
+	for gap: int in [0, 10, 30]:
+		for i: int in gap:
+			rocks.tick(STEP, null)
+		rocks.event(&"crash", -1, -1, Vector2(640, 400), 200)
+		levels.append(rocks.get(&"_queue")[-1].lift)
+	if not is_equal_approx(levels[1] - levels[0], Sound.CRASH_DB) or not is_equal_approx(levels[2], levels[0]):
+		_fail("Three big rocks in a row break up at %s" % [levels])
+	rocks.free()
 
 
 # A piece of someone that lands hard splats, one that only drops smacks and a head knocks. Right after the blow only a

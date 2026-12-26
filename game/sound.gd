@@ -62,9 +62,9 @@ const MIX := {
 	&"guard": [&"guard", -3.0, 0.04],
 	&"perfect": [&"guard", -2.0, 0.0],
 	&"break": [&"guard", -3.0, 0.03],
-	&"dodge": [&"guard", -13.0, 0.08],
-	&"knock": [&"rock", -10.0, 0.08],
-	&"dig": [&"rock", -9.0, 0.06],
+	&"dodge": [&"guard", -9.5, 0.08],
+	&"knock": [&"rock", -8.5, 0.08],
+	&"dig": [&"rock", -7.5, 0.06],
 	# An empty gun leaves people with their fists. An arm that's drawn back is the only warning there is, and
 	# a gun that's thrown lands on a head or in the dirt.
 	&"windup": [&"arm", -4.0, 0.02],
@@ -114,8 +114,8 @@ const MIX := {
 	&"rush": [&"move", -10.0, 0.04],
 	&"rush_level": [&"move", -12.0, 0.04],
 	&"launch": [&"pad", -9.0, 0.02],
-	&"warp": [&"pad", -9.0, 0.03],
-	&"return": [&"pad", -9.0, 0.04],
+	&"warp": [&"pad", -7.0, 0.03],
+	&"return": [&"pad", -7.0, 0.04],
 	# What can hurt them. A roof of rock cracks with the first hit. Whatever comes loose shakes until it drops, and breaks
 	# up where it lands.
 	&"split": [&"hazard", -4.0, 0.02],
@@ -127,7 +127,7 @@ const MIX := {
 	&"spikes": [&"hazard", -5.0, 0.02],
 	&"warning": [&"hazard", -4.0, 0.0],
 	# A point, named after Rules.Mode, then the gold and wherever the job has moved to.
-	&"point": [&"job", -8.0, 0.0],
+	&"point": [&"job", -6.0, 0.0],
 	&"carry": [&"job", -6.0, 0.02],
 	&"drop": [&"job", -6.0, 0.02],
 	&"move": [&"job", -9.0, 0.02],
@@ -241,6 +241,9 @@ const STRAIN_PITCH := 0.2
 # What a sound that's cut short loses each tick, until there's nothing left of it.
 const FADE_DB := 10.0
 const SILENT_DB := -50.0
+# Two big rocks that break up this close together have to share the room.
+const CRASH_TIME := 0.3
+const CRASH_DB := -3.0
 # Two rivals down within this long were one good move, and the clap comes this long after it.
 const TOGETHER := 0.5
 const CLAP_WAIT := 0.34
@@ -290,6 +293,8 @@ var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _blow := 0.0
+# How much longer a big rock that breaks up shares the room with the last one.
+var _crash := 0.0
 # How many of the shots it held back each fighter's pattern has let go since they last pulled the trigger.
 var _late: Dictionary[int, int] = {}
 # Who has just dashed, and may still change their mind about the way.
@@ -490,7 +495,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_soon(kind, at, holds, SHAKE / holds)
 		# A small rock is one crunch. The more there is of a bigger one, the louder and lower it comes down.
 		&"crash" when value < 40: _soon(&"crash_small", at, 1.0, minf(pow(40.0 / value, 0.25), 1.2))
-		&"crash": _soon(kind, at, minf(1.5 * log(value / 40.0) / log(2), 3.0), maxf(pow(40.0 / value, 0.25), 0.6))
+		&"crash":
+			_soon(kind, at, minf(1.5 * log(value / 40.0) / log(2), 3.0) + (CRASH_DB if _crash > 0 else 0.0), maxf(pow(40.0 / value, 0.25), 0.6))
+			_crash = CRASH_TIME
 		&"pickup":
 			_drop("gong")
 			# The number is what the winner holds now. The prize itself is still on show until this is over.
@@ -919,6 +926,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_let_go()
 		_land(dt)
 		_blow -= dt
+		_crash -= dt
 		if _kills:
 			_kill()
 	_music.tick(dt, series, paused)

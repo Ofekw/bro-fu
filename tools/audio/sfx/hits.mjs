@@ -1,6 +1,6 @@
 // What became of a shot. Someone swallowed it, dodged it or lost a shield to it, or it hit rock. Each has
 // its own material, so players know which without having to look: wood, air, gold and stone.
-import { TAU, add, blank, drive, fall, filter, Filter, make, ring, rise, scale, shape } from "../dsp.mjs";
+import { TAU, add, blank, drive, fall, filter, Filter, make, ring, rise, scale, shape, turning } from "../dsp.mjs";
 import { crack, lump, snaps, takes, thump } from "../parts.mjs";
 import { gold, whistle } from "../voices.mjs";
 
@@ -41,12 +41,13 @@ function broken(random, i) {
   return out;
 }
 
-/** It went by. Nothing but air, with the pitch dropping as it passes. */
+/** It went by, close enough to feel it. "Nneeeow": everything about it drops as it passes. */
 function dodge(random, i) {
-  const long = 0.24, near = t => (t - 0.075) / 0.032, one = new Filter(), two = new Filter();
+  const long = 0.3, near = t => (t - 0.085) / 0.034, one = new Filter(), two = new Filter(), buzz = turning();
   return make(long, t => {
-    const x = random.noise(), hz = (1500 + 220 * i) * (1 - 0.34 * Math.tanh(near(t) * 0.8));
-    return (one.step(x, hz, 2.6).band * 1.6 + two.step(x, hz * 2.3, 2).band * 0.6) / (1 + near(t) ** 2) * rise(t, 0.008) * rise(long - t, 0.08);
+    const x = random.noise(), hz = (1650 + 180 * i) * (1 - 0.36 * Math.tanh(near(t) * 0.7)), p = buzz(hz / 2);
+    const hum = Math.sin(p) + 0.8 * Math.sin(2 * p + 1) + 0.5 * Math.sin(3 * p) + 0.35 * Math.sin(4 * p + 2);
+    return (one.step(x, hz, 4).band * 1.5 + two.step(x, hz * 2.3, 2.5).band * 0.5 + 0.34 * hum * (1 + 0.7 * x)) / (1 + near(t) ** 2) * rise(t, 0.008) * rise(long - t, 0.12);
   });
 }
 
