@@ -78,12 +78,12 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `shape.gd`: builds flat-shaded meshes a face at a time.
 - `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them. In a Swing its `whip` says how far the canyon behind has swept past. `stage.gd` slants the canyon by it, so whatever stands further off goes further, and sets the global `look_whip`, by which `row_trail()` in `row.gdshaderinc` drags out everything in the canyon's rows. Halfway it's too fast to follow, and there it starts over from the other side, so it ends where it was.
 - `block.gd`: the rest of the block of rock both sides are carved from. It comes up behind the fight just before a turn, goes round with it and sinks again. While it turns, its wall closes up to the ledges, and rock and wall change into the same broad bands in plain light (`Terrain.light_up()`, `bare` in `terrain.gdshader`, `broad` and `sides` in `look.gd`), so they read as one mass. The edge between its faces lights up. `tests\hud.gd` checks that no canyon shows through it.
-- `whirl.gd`: lumps of rock and streaks of colour that fly past in a Swing, behind `Stage.BEFORE` and gone when it's over. They come from the map's key and the turn's progress alone.
+- `whirl.gd`: what flies past in a Swing: lumps of rock, and the lines of colour that the canyon turns into while it's at its fastest. It all stays behind `Stage.BEFORE`, is gone when the turn is over, and comes from the map's key and the turn's progress alone.
 - `terrain.gd`: the rock and ledges of one side, a block of the map at a time. A block is rebuilt when a hole touches it.
 - `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
 - `boulders.gd`: rock that has been shot loose, with its cracks, the pulsing line round it and the striped strip where it will land.
 - `props.gd` and `props/`: doors, launch pads, spikes, ammo, the gong, the lift and glass bridges.
-- `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out.
+- `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out. In a Swing they lie over the turning block.
 - `actors.gd`: the fighters, with their copies across the seams.
 - `crew/suits.gd`: what a hero's power puts on a fighter, a gun and a device on the back.
 - `shots.gd` and `shot_models.gd`: every shot with its trail and glow, the marks that show where one will land, the glow round a fist or a pair of boots while it can hit, and the flash as those boots hit the floor. Only what's going to hurt someone is white-hot, so nothing else may be.

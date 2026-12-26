@@ -28,9 +28,10 @@ const DONE := 0.78
 # How much of the way over it takes to fold a side's ledges and props away, or to bring them out.
 const FOLD := 0.3
 
-## How much of the hush behind the fighters to show. It lies over anything deep in the scene, and
-## the far ends of the block are while that turns.
+## How much of the hush behind the fighters to show, and whether it lies right behind them, over the block,
+## instead of over the canyon.
 var hush := 1.0
+var close := false
 ## How far over the canyon lies, for whatever goes with it: 0 while it's level and a quarter turn
 ## either way on its side. It stays 0 for players who want the scenery still.
 var tilt := 0.0
@@ -71,7 +72,7 @@ func show_map(arena: Arena) -> void:
 
 func dress(night: bool) -> void:
 	_props.dress(night)
-	_whirl.dress()
+	_whirl.dress(night)
 
 
 
@@ -141,6 +142,7 @@ func _follow() -> void:
 func _rest() -> void:
 	_turn = null
 	hush = 1.0
+	close = false
 	_near.rest()
 	_far.rest()
 	_near.visible = true
@@ -237,13 +239,16 @@ func _pose(left: float, right: float, eye: Vector3) -> void:
 		sides[i].light_up(light)
 		var other := sides[1 - i]
 		sides[i].cut(left, right, _turn.way * (2 * i - 1), -Terrain.FRONT * other.basis.z.length() if other.visible else 0.0)
-	hush = 1.0 - smoothstep(0.0, 0.12, _turn.progress) * smoothstep(1.0, 0.88, _turn.progress)
+	# The hush fades from the canyon and comes back on the block.
+	close = _turn.progress > 0.12 and _turn.progress < 0.88
+	hush = smoothstep(0.12, 0.3, _turn.progress) * smoothstep(0.88, 0.7, _turn.progress) if close \
+			else 1.0 - smoothstep(0.0, 0.12, _turn.progress) * smoothstep(1.0, 0.88, _turn.progress)
 	# Halfway round, the view behind is at its fastest. There it starts over from the other side, too fast
 	# for anyone to see, so that it ends up where it was.
 	var past := 2.0 * minf(_turn.progress, 1.0 - _turn.progress)
 	whip = Vector2(past * past * (-1.0 if _turn.progress < 0.5 else 1.0), past * TRAIL) * _turn.way
 	var middle := Vector3(axis, -(Arena.TOP + _arena.height * 0.5) / UNIT, -half - slide)
-	_whirl.show_turn(_turn, swung, middle, half, whip, eye, _arena.map_seed)
+	_whirl.show_turn(_turn, swung, middle, half, whip.x, eye, _arena.map_seed)
 
 
 # If the player wants the scenery still, the new side is wiped over the old one instead.

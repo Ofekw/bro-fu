@@ -140,9 +140,13 @@ const DAY := {
 	# How high its deck is and how far back it stands once the canyon lies on its side.
 	"viaduct_over": Vector2(28, -130),
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
-	# The canyon rushing past while a map swings round.
-	# Every fourth of these streaks is a broad one.
-	"streaks": [Color("9c84fc"), Color("fff0c8"), Color("f0508c"), Color("ff9450"), Color("ffa890"), Color("5cdcea"), Color("fd6a9c"), Color("fff6dc")],
+	# What the canyon turns into while a map swings round: lines in the colours of its mesas, of the valley floor and
+	# of a few that shine out between them.
+	"smears": [
+		[Color("f98cc0"), Color("b89cf6"), Color("ffb48c"), Color("f4a8dc"), Color("9c8cf4"), Color("ffd8a4")],
+		[Color("8ea4fa"), Color("b48cf4"), Color("6ed4f0"), Color("f49ad0"), Color("ffc49c")],
+		[Color("fffbe4"), Color("fff0b8"), Color("4ee4f0"), Color("ff6cb0")],
+	],
 	# Up to an alpha of 1, balloons are lit from inside. The lower it is, the more.
 	"balloons": [Color("fff2d8", 6.0), Color("ffd884", 6.0), Color("bff2f4", 6.0), Color("f6c8ff", 6.0)],
 	"birds": Color("3a2aa8"),
@@ -266,7 +270,11 @@ const NIGHT := {
 	"viaduct": Color(0.36, 0.16, 0.70),
 	"viaduct_over": Vector2(-20, -190),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
-	"streaks": [Color("4a1ce0"), Color("ff2c9c"), Color("2a8cff"), Color("ff7a44"), Color("c01cb0"), Color("8a3cff"), Color("ff4c8c"), Color("34b4ff")],
+	"smears": [
+		[Color("8a18b8"), Color("5a16c4"), Color("c0289c"), Color("7420d4"), Color("3c18c0"), Color("e0408c")],
+		[Color("2a16b4"), Color("4418c8"), Color("1c2cd0"), Color("6a1ab8"), Color("a0229c")],
+		[Color("ff6ce0"), Color("49c8ff"), Color("ff9a5c"), Color("a46cff")],
+	],
 	"balloons": [Color("ff9a5c", 0.7), Color("ff6ab4", 0.7), Color("a878ff", 0.7)],
 	"birds": Color("240a80"),
 	# By night too: "curtain" is an aurora, in its colours at the hem and at the top, "bolt" lightning,
@@ -368,9 +376,12 @@ static func dust() -> ShaderMaterial:
 	return ink
 
 
-# Glowing lines, added to whatever is behind them.
+# Glowing lines, added to whatever is behind them. Like everything see-through in the canyon and the sky, they go under
+# whatever is further forward.
 static func neon() -> ShaderMaterial:
-	return _material(&"neon", "res://game/view/neon.gdshader")
+	var ink := _material(&"neon", "res://game/view/neon.gdshader")
+	ink.render_priority = -2
+	return ink
 
 
 # Corner colours in the light of the hour, for props. An alpha of 1 is matte and 0 glows.

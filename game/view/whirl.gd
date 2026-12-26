@@ -1,10 +1,12 @@
 extends Node3D
-## What flies by while the map swings round: lumps of rock that the block sheds, and long streaks of
-## colour where the canyon behind it rushes past. The lumps keep behind the fighters, and all of it is gone
-## before anyone can move again.
+## What flies by while the map swings round: lumps of rock that the block sheds, and lines of colour that
+## the canyon behind it turns into once it goes past fast enough. The lumps keep behind the fighters, and
+## all of it is gone before anyone can move again.
 
 const Arena = preload("res://game/arena.gd")
+const Heavens = preload("res://game/view/heavens.gd")
 const Look = preload("res://game/view/look.gd")
+const Part = preload("res://game/view/props/part.gd")
 const Shape = preload("res://game/view/shape.gd")
 
 const KINDS := 3
@@ -17,37 +19,43 @@ const FALL := 34.0
 # The nearest they come. The fight is at 0.
 const NEAREST := -1.5
 
-const STREAKS := 64
-# How far from the eye the streaks are. The block is between them and the fight.
-const CLOSE := 88.0
-const AWAY := 260.0
-# Half of what is in view, up or down and to either side, for every unit away.
-const TALL := 0.37
-const WIDE := 0.66
-# How long they get for every unit that the canyon trails behind.
-const LONG := 2.6
+# The lines, for every unit that they're away: how far they reach down and up from eye level, and to either
+# side before they repeat. The canyon jumps by as much halfway round, so they never seem to.
+const REACH := Vector2(-0.52, 0.44)
+const LAP := 1.0
+# How many colours there are along each line.
+const COLUMNS := 16
+# How high the mesas are at each of those places, so they can still be made out.
+const SKYLINE := [0.05, 0.02, 0.0, 0.07, 0.17, 0.19, 0.08, 0.02, 0.0, 0.03, 0.12, 0.13, 0.04, 0.09, 0.22, 0.17]
+# From what share of its speed on the canyon turns into lines, and where there's nothing else left of it.
+const BLURS := Vector2(0.22, 0.6)
 
 var _lumps: Array[MultiMesh] = []
-var _streaks: MultiMesh
+var _smears := [_smear(Look.DAY), _smear(Look.NIGHT)]
+var _lines := Part.new(_smears[0], 4, Heavens.glimmer(), true)
 
 
 func _init() -> void:
 	for kind: int in KINDS:
 		_lumps.append(_add(_lump(kind), EACH))
-	_streaks = _add(_streak(), STREAKS)
+	# Over all the lights in the canyon and the sky, and under whatever is see-through in the fight.
+	_lines.material_override.render_priority = -1
+	_lines.extra_cull_margin = 1000.0
+	add_child(_lines)
 	visible = false
 
 
-func dress() -> void:
-	var inks: Array = Look.hour.streaks
-	for i: int in STREAKS:
-		_streaks.set_instance_color(i, inks[i % inks.size()])
+func dress(night: bool) -> void:
+	_lines.multimesh.mesh = _smears[int(night)]
 
 
 ## Put it all where it is once the block has "swung" that many radians about an upright line through
-## "axis", which is "half" that far from its faces. "whip" is how far the canyon has gone, and how far it trails.
-func show_turn(turn: Arena.Turn, swung: float, axis: Vector3, half: float, whip: Vector2, eye: Vector3, key: int) -> void:
+## "axis", which is "half" that far from its faces. "past" is how far the canyon has gone.
+func show_turn(turn: Arena.Turn, swung: float, axis: Vector3, half: float, past: float, eye: Vector3, key: int) -> void:
 	visible = true
+	# Just behind the furthest corner of the block that is in view.
+	var back := 2.0 * half * maxf(absf(cos(swung)), absf(sin(swung))) + 2.0
+	_blur(smoothstep(BLURS.x, BLURS.y, 2.0 * minf(turn.progress, 1.0 - turn.progress)), past, eye, eye.z + back)
 	var random := RandomNumberGenerator.new()
 	random.seed = key
 	var since := turn.progress * Arena.TURN_TIME
@@ -62,7 +70,7 @@ func show_turn(turn: Arena.Turn, swung: float, axis: Vector3, half: float, whip:
 		high += random.randf_range(4.0, 11.0) * since - 0.5 * FALL * since * since
 		at = at * (1.0 if random.randf() < 0.5 else -1.0) + late * random.randf_range(0.55, 0.9)
 		var place := axis + Vector3(sin(at) * far, high, cos(at) * far)
-		place.z = minf(place.z, NEAREST)
+		place.z = clampf(place.z, 3.0 - back, NEAREST)
 		var spin := Vector3(random.randf_range(-1, 1), random.randf_range(-1, 1), random.randf_range(-1, 1)).normalized()
 		var turned := Basis(spin, random.randf() * TAU + random.randf_range(4.0, 9.0) * since)
 		var size := random.randf_range(0.6, 1.15) if i % 4 else random.randf_range(1.6, 2.5)
@@ -70,15 +78,20 @@ func show_turn(turn: Arena.Turn, swung: float, axis: Vector3, half: float, whip:
 		var starts := random.randf_range(0.04, 0.3)
 		size *= smoothstep(starts, starts + 0.08, turn.progress) * smoothstep(0.96, 0.78, turn.progress)
 		_lumps[i % KINDS].set_instance_transform(i / KINDS, Transform3D(turned.scaled(Vector3.ONE * maxf(size, 0.001)), place))
-	for i: int in STREAKS:
-		var away := random.randf_range(CLOSE, AWAY)
-		var lap := away * (WIDE * 2.0 + LONG)
-		var along := fposmod(random.randf() * lap + whip.x * away, lap) - lap * 0.5
-		# Every fourth is a broad one.
-		var tall := random.randf_range(0.004, 0.012) if i % 4 else random.randf_range(0.02, 0.036)
-		var size := Vector3(absf(whip.y) * LONG * random.randf_range(0.5, 1.0), tall, 1.0) * away
-		var place := eye + Vector3(along, random.randf_range(-TALL, TALL) * away, -away)
-		_streaks.set_instance_transform(i, Transform3D(Basis.from_scale(size.maxf(0.001)), place))
+
+
+# Lines all over the view behind the fight, that far from the eye. "share" is how much of the canyon is only
+# lines by now. The same ones pass once more half as fast again, upside down and fainter.
+func _blur(share: float, past: float, eye: Vector3, away: float) -> void:
+	# A copy that doesn't twinkle shows at 0.8 of its strength.
+	_lines.material_override.set_shader_parameter(&"shown", share * 1.25)
+	if share > 0.0:
+		for layer: int in 2:
+			var along := wrapf(past * (1.0 + 0.5 * layer), -LAP, LAP)
+			for side: int in [0, -1 if along > 0.0 else 1]:
+				_lines.put(Transform3D(Basis.from_scale(Vector3(1, -1 if layer else 1, 1) * away), eye + Vector3(along + 2.0 * LAP * side, 0, -1) * away),
+						Color(1, 1, 1, 0.35 if layer else 1.0))
+	_lines.finish()
 
 
 func _add(mesh: Mesh, most: int) -> MultiMesh:
@@ -117,17 +130,53 @@ static func _lump(key: int) -> ArrayMesh:
 	return shape.mesh()
 
 
-# Pointed at both ends, one unit long and one tall. No light falls on it.
-static func _streak() -> ArrayMesh:
-	var shape := Shape.new()
-	var ink := Color(1, 1, 1, 0)
-	var left := Vector3(-0.5, 0, 0)
-	var right := Vector3(0.5, 0, 0)
-	var a := Vector3(-0.22, -0.5, 0)
-	var b := Vector3(-0.22, 0.5, 0)
-	var c := Vector3(0.22, 0.5, 0)
-	var d := Vector3(0.22, -0.5, 0)
-	shape.tri(left, b, a, ink, Shape.EXACT)
-	shape.quad(a, b, c, d, ink, Shape.EXACT)
-	shape.tri(d, c, right, ink, Shape.EXACT)
-	return shape.mesh()
+# What an hour's canyon looks like smeared out sideways: lines of uneven height with hard edges and soft ends, in
+# the colours of the sky, the sun, the clouds, the mesas and the valley floor. It repeats from side to side.
+static func _smear(hour: Dictionary) -> ArrayMesh:
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var corners := PackedInt32Array()
+	var sun: Vector2 = Vector2(hour.sun_at.x, hour.sun_at.y) / -hour.sun_at.z
+	var size: float = Heavens.SUN / -hour.sun_at.z
+	var high := REACH.y
+	while high > REACH.x:
+		var thin := random.randf() < 0.72
+		var tall := random.randf_range(0.003, 0.009) if thin else random.randf_range(0.011, 0.024)
+		var middle := high - tall * 0.5
+		var sky: Color = Look.along(hour.sky, 0.835 - 2.61 * middle + random.randf_range(-0.14, 0.14))
+		var cloud: Color = [hour.cloud, hour.cloud_mid, sky, sky][random.randi() % 4]
+		var inks: Array = hour.smears[0 if middle > random.randf_range(-0.2, -0.08) else 1]
+		var rock: Color = inks[random.randi() % inks.size()]
+		var other: Color = inks[random.randi() % inks.size()]
+		# A few of the thin ones are the brightest things out there.
+		if thin and random.randf() < 0.16:
+			other = hour.smears[2][random.randi() % hour.smears[2].size()]
+		var waves := random.randi_range(1, 3)
+		var start := random.randf()
+		var up := (middle - sun.y) / size
+		for i: int in COLUMNS + 1:
+			var x := (2.0 * i / COLUMNS - 1.0) * LAP
+			var wave := smoothstep(-0.3, 0.6, sin((float(waves * i) / COLUMNS + start) * TAU))
+			var ink := sky.lerp(cloud, wave)
+			if absf(up) < 1.0:
+				var wide := size * sqrt(1.0 - up * up)
+				var off := (x - sun.x) / size
+				ink = ink.lerp(Look.along(hour.sun, 0.5 + (off + up * 0.7) * 0.3), smoothstep(wide * 1.5 + 0.08, wide * 0.6, absf(x - sun.x)))
+			ink = ink.lerp(rock.lerp(other, wave), smoothstep(-0.03, 0.03, SKYLINE[i % COLUMNS] - middle))
+			for edge: float in [high, high - tall]:
+				points.append(Vector3(x, edge, 0))
+				colors.append(Color(ink, 1.0))
+			if i:
+				var last := points.size() - 1
+				corners.append_array([last - 3, last - 1, last - 2, last - 1, last, last - 2])
+		high -= tall
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = corners
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return made

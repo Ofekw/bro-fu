@@ -15,6 +15,9 @@ const KNOCKOUT := 190.0
 # How long it stays after a knockout.
 const LINGER := 0.36
 const MOST := 256
+# How deep behind the play plane they lie, and how deep while a block turns there. That's in front of its walls.
+const BEHIND := 8.0
+const CLOSE := 0.5
 
 var _ink := ShaderMaterial.new()
 var _count := 0
@@ -38,10 +41,11 @@ func _init(order: int) -> void:
 	custom_aabb = AABB(Vector3.ONE * -500, Vector3.ONE * 1000)
 
 
-# "share" fades every patch, for while something else lies that deep.
-func tick(flat: Overlay, share := 1.0) -> void:
+# "share" fades every patch, and "close" lays them over the rock right behind the fight instead of the canyon.
+func tick(flat: Overlay, share := 1.0, close := false) -> void:
 	_count = 0
 	_share = share
+	_ink.set_shader_parameter(&"behind", CLOSE if close else BEHIND)
 	if flat.series:
 		for body: Fighter in flat.series.fighters:
 			if body.hp > 0:

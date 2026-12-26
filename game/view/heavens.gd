@@ -163,10 +163,11 @@ func _place_halo() -> void:
 	_air.set_shader_parameter(&"disc", Vector3(_sun.position.x, _sun.position.y, SUN) * DOME / -_sun.position.z)
 
 
-## For something see-through in the sky.
+## For something see-through in the sky. Whatever is see-through further forward goes over it.
 static func glimmer() -> ShaderMaterial:
 	var ink := ShaderMaterial.new()
 	ink.shader = preload("res://game/view/glimmer.gdshader")
+	ink.render_priority = -2
 	return ink
 
 

@@ -1362,7 +1362,7 @@ func _turning_rock() -> void:
 		_ticks(20)
 		if not world._near.visible or not world._far.visible:
 			_fail("Both sides should show halfway %s" % trip)
-		if world._near.transform.is_equal_approx(Transform3D.IDENTITY) != still or (world.hush > 0.0) != still:
+		if world._near.transform.is_equal_approx(Transform3D.IDENTITY) != still or world.close == still:
 			_fail("Only scenery that may move should be turning halfway %s" % trip)
 		if still and world._near.ends.y != world._far.ends.x and world._near.ends.x != world._far.ends.y:
 			_fail("One side should start where the other stops halfway %s" % trip)
@@ -1382,7 +1382,7 @@ func _turning_rock() -> void:
 			if gaps:
 				_fail("Halfway %s the rock should be one solid block, but the canyon shows through it (%d pixels)" % [trip, gaps])
 		_ticks(25)
-		if arena.turn or world._far.visible or not world._near.visible or world._near.transform != Transform3D.IDENTITY or world.hush < 1.0:
+		if arena.turn or world._far.visible or not world._near.visible or world._near.transform != Transform3D.IDENTITY or world.close or world.hush < 1.0:
 			_fail("After the way %s, only the side in play should show, back in its place" % trip)
 		if world._whirl.visible or not game.stage.land.transform.is_equal_approx(canyon):
 			_fail("After the way %s, the canyon should stand where it did, with no rock in the air" % trip)

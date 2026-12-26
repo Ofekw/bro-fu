@@ -224,7 +224,7 @@ func _line_up(dt := 0.0) -> void:
 	traces.tick(dt, camera.position)
 	blows.tick(dt, camera.position)
 	blasts.tick(dt, camera.position)
-	calm.tick(overlay, world.hush)
+	calm.tick(overlay, world.hush, world.close)
 	actors.line_up(camera.position)
 	if gore:
 		gore.line_up(camera.position)

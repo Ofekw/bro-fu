@@ -53,8 +53,6 @@ var _next := 0.0
 
 
 func _init() -> void:
-	# See-through things further forward are drawn over it.
-	_bow.material_override.render_priority = -1
 	for part: Part in [_slivers, _wall, _bow, _bolts]:
 		part.extra_cull_margin = 1000.0
 		add_child(part)
