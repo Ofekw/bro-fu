@@ -609,7 +609,7 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 	if slaps.size() < solid or slaps.size() > gore.wrecks[0].pieces.size() + 1 or slaps.any(func(slap: Array) -> bool: return not slap[1] > 0.0):
 		problems.append("%s: %d pieces come down, and %d can be heard: %s" % [NAMES[who], solid, slaps.size(), slaps])
 	# By now even the last of it has dripped off.
-	for tick: int in 300:
+	for tick: int in 600:
 		gore.tick(STEP)
 	var far: Dictionary = gore._stains
 	var lost := gore._falling.size() + gore._due.size() + gore._leaks.size()
@@ -682,12 +682,8 @@ func _flood(who: int, problems: PackedStringArray) -> void:
 	for stain: Gore.Stain in gore._stains.values():
 		if stain.facing == Vector2.UP:
 			wet[stain.key.x] = true
-		if stain.run < 2.0:
-			continue
-		runs += 1
-		var from := stain.at + (Vector2(stain.aside, 0) if stain.facing.y else -stain.facing * stain.aside)
-		if not gore.surfaces.buried(from + Vector2(0, stain.run - 2.0)):
-			problems.append("%s: blood at %v runs %.0f px down, past the end of the rock" % [NAMES[who], from, stain.run])
+		runs += int(stain.run >= 2.0)
+	_held(gore, who, problems)
 	var gaps: int = wet.keys().max() - wet.keys().min() + 1 - wet.size()
 	if gaps:
 		problems.append("%s: a pool of %d stretches has %d gaps" % [NAMES[who], wet.size(), gaps])
@@ -703,7 +699,20 @@ func _flood(who: int, problems: PackedStringArray) -> void:
 	gore.tick(STEP)
 	if gore._leaks.size() < 5:
 		problems.append("%s: only %d stains rain from what's a ceiling now" % [NAMES[who], gore._leaks.size()])
+	for tick: int in 30:
+		gore.tick(STEP)
+	_held(gore, who, problems)
 	gore.free()
+
+
+# Whatever runs down needs rock behind it all the way. Off a ceiling it's only a few pixels.
+func _held(gore: Gore, who: int, problems: PackedStringArray) -> void:
+	for stain: Gore.Stain in gore._stains.values():
+		if stain.run < 2.0 or stain.facing.y * gore.surfaces.down > 0.0 or stain.ledge:
+			continue
+		var from := stain.at + (Vector2(stain.aside, 0) if stain.facing.y else -stain.facing * stain.aside)
+		if not gore.surfaces.buried(from + Vector2(0, (stain.run - 2.0) * gore.surfaces.down)):
+			problems.append("%s: blood at %v runs %.0f px down, past the end of the rock" % [NAMES[who], from, stain.run])
 
 
 # Rock to stand on as near the middle of the map as there is, with room for a body to come apart.

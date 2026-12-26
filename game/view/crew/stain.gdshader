@@ -7,7 +7,8 @@ render_mode unshaded, cull_disabled, fog_disabled, skip_vertex_transform;
 // Origin: where it is, and 1 if what it's on is cut straight down instead of sloping back, plus twice
 // how much longer it has been drying than its run has been running, in eighths of a second.
 // X: which way the surface faces, and how wide the stain is.
-// Y: when it last grew, which can still be to come, how far its run had got by then and how far it will.
+// Y: when it last grew, which can still be to come, how far its run had got by then and how far it will,
+// below 0 if what breaks off its end is up to gore.gd.
 // Z: how far along the surface it is, how fat it is, and which side of the map it's on, from 0 to 2,
 // plus three times how far the rock goes on from here: down a wall, or in from anything else.
 // And into the custom data: how far it hangs down the face of the rock, below 0 if it's torn into
@@ -39,6 +40,8 @@ const float LEAN = 6.0;
 const float SLOPE = 0.85;
 const float FRONT = -2.5;
 const float SKIN = 0.9;
+// How quickly the steps of a run get rarer. The same as in gore.gd.
+const float SLOW = 2.2;
 
 float hash(float n) {
 	return fract(sin(n * 12.9898) * 43758.5453);
@@ -61,14 +64,7 @@ void vertex() {
 	float wide = MODEL_MATRIX[0].z;
 	float grew = max(0.0, clock - MODEL_MATRIX[1].x);
 	float since = min(grew, clock - turned);
-	float before = MODEL_MATRIX[1].x > turned ? MODEL_MATRIX[1].y : 0.0;
 	float place = MODEL_MATRIX[2].x;
-	// Blood gathers at the tip of a run until that's heavy enough to slip on. So it goes in steps, a few to
-	// each run, and they all have a pace of their own. _ran() in gore.gd does the same sum.
-	float beats = 2.0 + floor(fract(place * 0.071) * 3.0);
-	float spent = 1.0 - exp(-since * mix(0.7, 2.4, fract(place * 0.137)));
-	float beat = TAU * beats * spent;
-	float run = mix(before, MODEL_MATRIX[1].z, spent - sin(beat) / (TAU * beats));
 	float full = MODEL_MATRIX[2].y;
 	float fat = mix(INSTANCE_CUSTOM.z, full, 1.0 - exp(-grew * 8.0));
 	float thick = floor((MODEL_MATRIX[2].z + 0.5) / 3.0);
@@ -98,7 +94,16 @@ void vertex() {
 		off = along * (far + VERTEX.x * skin * 1.5) + facing * y;
 		depth = VERTEX.y < 0.5 ? -LEAN * lip : VERTEX.y < 1.5 ? 0.0 : face(upright ? min(-y, thick + y) : -y, sheer);
 	} else {
-		// The run. VERTEX.x is -1, 0 or 1 across it, and VERTEX.y counts from its root to its tip.
+		// The run. VERTEX.x is -1, 0 or 1 across it, and VERTEX.y counts from its root to its tip. Blood gathers
+		// at the tip until that's heavy enough to slip on. So it goes in steps, a few to each run, less and less
+		// often and each at a pace of its own. Once it's there, the tip breaks off at every step instead. gore.gd
+		// does the same sums, in _stepped(), _steps() and _ran().
+		float before = MODEL_MATRIX[1].x > turned ? MODEL_MATRIX[1].y : 0.0;
+		float goal = abs(MODEL_MATRIX[1].z);
+		float steps = hang || before > goal - 3.0 ? 1.0 : 2.0 + floor(fract(place * 0.071) * 3.0);
+		float pace = mix(1.5, 3.5, fract(place * 0.137));
+		float stepped = SLOW * log(1.0 + pace * since);
+		float run = mix(before, goal, stepped < steps ? (stepped - sin(TAU * stepped) / TAU) / steps : 1.0);
 		if (hang) {
 			// It was on a floor before gravity turned over, or it would be short already.
 			run = min(run, 8.0);
@@ -107,28 +112,60 @@ void vertex() {
 		// On a floor it comes out of the lower edge of what hangs over, thins out and ends in a fat drop.
 		float root = upright && !hang ? min(low, run * 0.5) : 0.0;
 		float top = root + min((run - root) * 0.3, 7.0);
-		// The drop swells while it's stuck and gets thin while it slips. More comes down behind it, in a bead
-		// that gets there when it's at its fattest.
-		float gathers = cos(beat) * smoothstep(0.0, 0.3, since);
-		float tip = half_wide * (1.0 + 0.4 * gathers);
-		float neck = max(run - 2.4 * tip, mix(top, run, 0.5));
-		float way = clamp(fract(beats * spent) * 1.4 - 0.4, 0.0, 1.0);
-		float bead = mix(top, neck, way);
-		float trail = mix(1.0, 0.6, way) * half_wide;
+		// How many steps it's through and how far into the next one. Old blood runs out of drops.
+		float held = min(stepped, 0.3 + max(0.0, floor(6.5 - 0.75 * (aged * 0.125 + grew - since))));
+		float drops = floor(held);
+		float grown = held - drops;
+		bool there = drops > steps - 0.5;
+		// How long ago the last drop broke off, and how long it's on its way.
+		float fallen = since - (exp(drops / SLOW) - 1.0) / pace;
+		float flight = min(mix(0.35, 0.55, fract(place * 0.29)), 0.6 * exp(drops / SLOW) * (exp(1.0 / SLOW) - 1.0) / pace);
+		bool loose = there && fallen < flight;
+		// On its way the tip swells while it's stuck and gets thin while it slips. Once it's there it fills up
+		// again after each drop, pulls out its neck and breaks off.
+		float tip = half_wide * (there ? mix(0.6, 1.4, smoothstep(0.1, 1.0, grown)) : 1.0 + 0.4 * cos(TAU * min(stepped, steps)) * smoothstep(0.0, 0.3, since));
+		float pull = drops > steps - 1.5 ? smoothstep(0.65, 1.0, grown) : 0.0;
+		float ahead = run + 3.0 * half_wide * pull * pull;
+		float neck = max(ahead - 2.4 * tip, mix(top, run, 0.5));
+		// More comes down behind it, in a bead that gets there when it's at its fattest. That drains the trail,
+		// which has to fill up again first.
+		float starts = there ? SLOW * log(1.0 + pace * (since - fallen + flight)) - drops : 0.3;
+		float way = clamp((grown - starts) / (1.0 - starts), 0.0, 1.0);
+		float drained = there || grown > starts ? way : 1.0 - smoothstep(0.0, starts, grown);
+		float bead = mix(top, neck - 0.7 * half_wide * pull, drained);
+		float trail = mix(1.0, 0.6, drained) * half_wide;
 		float row = VERTEX.y;
-		vec2 shape = row < 0.5 ? vec2((2.2 + 0.5 * gathers) * half_wide, root * 0.6)
-			: row < 1.5 ? vec2(half_wide, top)
-			: row < 2.5 ? vec2(trail, max(top, bead - 2.4 * half_wide))
-			: row < 3.5 ? vec2(trail + 0.65 * half_wide * sin(PI * way), bead)
-			: row < 4.5 ? vec2(trail, min(neck, bead + 1.1 * half_wide))
-			: row < 5.5 ? vec2(0.6 * half_wide, neck)
-			: row < 6.5 ? vec2(1.15 * tip, run)
-			: row < 7.5 ? vec2(0.75 * tip, run + 0.8 * tip)
-			: vec2(0.0, run + 1.15 * tip);
-		float across = VERTEX.x * (shape.x + (row < 7.5 ? skin : 0.0));
-		// It winds its way down, always the same way.
-		across += 1.7 * sin(shape.y * 0.17 + place * 1.7) * smoothstep(root, root + 14.0, shape.y);
-		float ran = shape.y + (row > 6.5 ? skin : 0.0);
+		vec2 shape;
+		if (row < 1.5) {
+			shape = row < 0.5 ? vec2(2.2 * half_wide, root * 0.6) : vec2(half_wide, top);
+		} else if (loose) {
+			// The stump springs back, and the drop gets thinner as it runs on down the rock.
+			float back = fallen / flight;
+			float end = max(top, run - 1.05 * half_wide * (1.0 - back) * (1.0 - back) * (1.0 + 12.0 * back));
+			float size = MODEL_MATRIX[1].z < 0.0 ? 0.0 : 1.4 * half_wide * (1.0 - smoothstep(0.5, 1.0, back));
+			float heart = run + 3.0 * half_wide + 40.0 * fallen + (hang ? 950.0 : 450.0) * fallen * fallen;
+			shape = row < 2.5 ? vec2(0.6 * half_wide, max(top, end - 2.4 * half_wide))
+				: row < 3.5 ? vec2(1.15 * tip, end)
+				: row < 4.5 ? vec2(0.0, end + 1.15 * tip)
+				: row < 5.5 ? vec2(0.0, heart - (2.4 + 6.0 * fallen) * size)
+				: row < 6.5 ? vec2(1.15 * size, heart)
+				: row < 7.5 ? vec2(0.75 * size, heart + 0.8 * size)
+				: vec2(0.0, heart + 1.15 * size);
+		} else {
+			shape = row < 2.5 ? vec2(trail, max(top, bead - 2.4 * half_wide))
+				: row < 3.5 ? vec2(trail + 0.65 * half_wide * sin(PI * way), bead)
+				: row < 4.5 ? vec2(trail * (1.0 - 0.5 * pull), min(neck, bead + 1.1 * half_wide))
+				: row < 5.5 ? vec2(0.6 * half_wide * (1.0 - pull), neck)
+				: row < 6.5 ? vec2(1.15 * tip, ahead)
+				: row < 7.5 ? vec2(0.75 * tip, ahead + 0.8 * tip)
+				: vec2(0.0, ahead + 1.15 * tip);
+		}
+		// Where there's nothing left of it there's no dark line either.
+		float across = VERTEX.x * (shape.x + skin * smoothstep(0.0, 1.0, shape.x));
+		// It winds its way down, always the same way, and what breaks off goes straight on.
+		float wound = min(shape.y, run);
+		across += 1.7 * sin(wound * 0.17 + place * 1.7) * smoothstep(root, root + 14.0, wound);
+		float ran = shape.y + (row > 6.5 || loose && row > 3.5 && row < 4.5 ? skin : loose && row > 4.5 && row < 5.5 ? -skin : 0.0);
 		if (upright) {
 			off = vec2(INSTANCE_CUSTOM.w + across, 0.0) + fall * ran;
 			depth = hang ? 0.0 : face(min(ran, thick - ran), sheer);
@@ -137,6 +174,10 @@ void vertex() {
 			float inset = INSTANCE_CUSTOM.w + across;
 			off = -facing * inset + fall * ran;
 			depth = face(min(inset, thick - ran), sheer);
+		}
+		if (row > 4.5) {
+			// What breaks off comes away from the rock.
+			depth = mix(depth, 2.5, loose ? 1.0 : pull);
 		}
 		gone = gone || run < 0.6 || INSTANCE_CUSTOM.y <= 0.0;
 	}

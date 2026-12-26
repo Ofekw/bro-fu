@@ -60,6 +60,8 @@ const PATCH := 9.0
 const FARTHEST := 110.0
 const NEAREST := 30.0
 const PLENTY := 1000.0
+# How quickly the steps of a run get rarer. The same as in stain.gdshader.
+const SLOW := 2.2
 # Blood that lies on a floor: how fat it gets before it spreads, in pixels, how many stretches to either
 # side at most and how fast, in pixels a second. And how much of the square of its width a drop covers.
 const DEEP := 6.5
@@ -179,16 +181,18 @@ class Stain:
 	var thin := 0.0
 	# How many more seconds it has been drying.
 	var older := 0.0
-	# How far down its run had got by then, how far it's on its way to, and how far it can get. Where it
-	# comes out, along a floor or in from the edge of a wall, and whether it gets to an edge it can drip
-	# off. And how much rock there is from here. See _survey().
+	# How far down its run had got by then, how far it's on its way to, how far it can get, and how far
+	# there's blood enough for. Where it comes out, along a floor or in from the edge of a wall, and whether
+	# it gets to an edge it can drip off. And how much rock there is from here. See _survey().
 	var before := 0.0
 	var run := 0.0
 	var most := 0.0
+	var wish := 0.0
 	var aside := 0.0
 	var leaky := false
 	var room := 0.0
-	# How many drops are still to come off it, and when the next one does.
+	# How many drops can still fall off it, and when the next one does if it has no run. While there are
+	# any, the shader leaves them to _pinch().
 	var drips := 0
 	var due := 0.0
 
@@ -234,10 +238,13 @@ var _tipping: Arena.Turn
 var _folded: Array[bool] = []
 var _drips: Array[Vector3] = []
 var _slots: Array[Stain] = []
-# The stains that drip.
+# The stains that drip, and those that have to find out where they run to now.
 var _leaks: Array[Stain] = []
+var _lost: Array[Stain] = []
 var _down := 1.0
 var _pour := 0.0
+# When gravity last turned over.
+var _turned := -10.0
 # Everything hangs in the air while the map turns.
 var _hung := false
 var _eye := Vector3(0, 0, 30)
@@ -426,10 +433,12 @@ func _clear() -> void:
 	_stains = {}
 	_slots.fill(null)
 	_leaks.clear()
+	_lost.clear()
 	_next_stain = 0
 	_mess.visible_instance_count = 0
+	_turned = -10.0
 	for ink: ShaderMaterial in _mess_inks:
-		ink.set_shader_parameter(&"turned", -10.0)
+		ink.set_shader_parameter(&"turned", _turned)
 
 
 func _empty_air() -> void:
@@ -481,7 +490,8 @@ func tick(dt: float, quiet := false) -> void:
 		for body: Fighter in _series.fighters:
 			_tread(body)
 	_land()
-	_dribble()
+	_reroute()
+	_dribble(dt)
 	_follow()
 	_light()
 
@@ -940,12 +950,16 @@ func _turn_over() -> void:
 	_pour = surfaces.pour
 	if _down != surfaces.down:
 		_down = surfaces.down
+		_turned = _clock
 		for ink: ShaderMaterial in _mess_inks:
-			ink.set_shader_parameter(&"turned", _clock)
+			ink.set_shader_parameter(&"turned", _turned)
 		# Whatever lies about on what's a ceiling now rains down while it's wet.
 		for stain: Stain in _stains.values():
-			if stain.facing.y * _down > 0.0 and _clock - stain.since + stain.older < 6.0:
-				_leak(stain)
+			if stain.facing.y * _down > 0.0:
+				if _clock - stain.since + stain.older < 6.0:
+					_leak(stain)
+			elif stain.wish:
+				_lost.append(stain)
 	var flying := _falling.duplicate()
 	for bunch: Array in _due.values():
 		flying.append_array(bunch)
@@ -1065,9 +1079,11 @@ func _carry_over() -> void:
 		_survey(stain, _channel(stain))
 		if stain.facing.y:
 			stain.low = minf(stain.low, stain.room * 0.6)
-		stain.run = minf(maxf(stain.wide * 2.2, stain.fat * 14.0), stain.most) * wet
+		stain.wish = maxf(stain.wide * 2.2, stain.fat * 14.0) * wet
+		stain.run = minf(stain.wish, stain.most)
 		_slots[stain.slot] = stain
 		_stains[stain.key] = stain
+		_hold(stain)
 		_write(stain)
 
 
@@ -1135,6 +1151,7 @@ func _swell(stain: Stain, wide: float, fat: float, low: float, run: float, late 
 	stain.wide = maxf(stain.wide, wide)
 	stain.fat = maxf(stain.fat, fat)
 	stain.low = maxf(stain.low, minf(low, stain.room * 0.6) if stain.facing.y else low)
+	stain.wish = maxf(stain.wish, run)
 	stain.run = maxf(stain.run, minf(run, stain.most))
 	stain.since = _clock + late
 	stain.older = 0.0
@@ -1333,36 +1350,91 @@ func _survey(stain: Stain, most: float) -> void:
 		stain.leaky = most > clear - 3.0
 
 
+# Gravity has turned over, so what ran down a wall runs up it. Finding out how far it can takes too long to do
+# for all of them at once.
+func _reroute() -> void:
+	for i: int in mini(_lost.size(), 20):
+		var stain: Stain = _lost.pop_back()
+		if _slots[stain.slot] != stain or stain.side != _side:
+			continue
+		var aside := stain.aside
+		var most := maxf(stain.most, _channel(stain))
+		stain.aside = aside
+		_survey(stain, most)
+		stain.run = minf(stain.wish, stain.most)
+		_hold(stain)
+		_write(stain)
+
+
 # What gets to the lower edge of a rock drips off it, and so does a thick coat on a ceiling.
 func _leak(stain: Stain) -> void:
-	if stain.drips:
-		return
 	var hangs := stain.facing.y * surfaces.down > 0.0
-	if stain.fat > 4.0 if hangs else stain.leaky and stain.run >= 4.0 and stain.run > stain.most - 1.0:
+	if not (stain.fat > 4.0 if hangs else stain.leaky and stain.run >= 4.0 and stain.run > stain.most - 1.0):
+		return
+	if stain.run >= 3.0:
+		# That's at most seven drops, unless there's always something new coming down it.
+		stain.drips = 8
+	elif not stain.drips:
 		stain.drips = _dice.randi_range(2, 5)
 		stain.due = _clock + _dice.randf_range(0.0, 0.3)
+	if stain not in _leaks:
 		_leaks.append(stain)
+	_write(stain)
 
 
-func _dribble() -> void:
+# It doesn't drip any more if there's rock below it now.
+func _hold(stain: Stain) -> void:
+	if not stain.leaky and stain.facing.y * surfaces.down <= 0.0:
+		stain.drips = 0
+
+
+func _dribble(dt: float) -> void:
 	for i: int in range(_leaks.size() - 1, -1, -1):
 		var stain := _leaks[i]
 		if _slots[stain.slot] != stain or stain.side != _side:
 			stain.drips = 0
-			_leaks.remove_at(i)
-			continue
-		var ran := _ran(stain)
-		var hangs := stain.facing.y * surfaces.down > 0.0
-		if _clock < stain.due or not hangs and ran < stain.run - 3.0:
-			continue
-		stain.drips -= 1
-		# Less and less often.
-		stain.due = _clock + _dice.randf_range(0.2, 0.5) * (3.5 - 0.5 * stain.drips)
-		var foot := _where(stain) + (Vector2(stain.aside, 0) if stain.facing.y else -stain.facing * stain.aside)
-		foot.y += (minf(ran, 8.0) + 3.0 if hangs else ran + 3.0) * surfaces.down
-		_fall(foot, Vector3(0, 90.0 * surfaces.down, 0), _dice.randf_range(4.5, 7.5))
+		if stain.drips and stain.run >= 3.0:
+			_pinch(stain, dt)
+		elif stain.drips and _clock >= stain.due:
+			stain.drips -= 1
+			# Less and less often.
+			stain.due = _clock + _dice.randf_range(0.2, 0.5) * (3.5 - 0.5 * stain.drips)
+			_fall(_foot(stain, stain.aside, 3.0), Vector3(0, 90.0 * surfaces.down, 0), _dice.randf_range(4.5, 7.5))
 		if not stain.drips:
 			_leaks.remove_at(i)
+
+
+# Each time the tip of a run breaks off, a drop takes over from it: as big, as far down and as slow as the
+# shader has just drawn it.
+func _pinch(stain: Stain, dt: float) -> void:
+	var last := maxf(0.0, floorf(6.5 - 0.75 * (stain.older + maxf(0.0, _turned - stain.since))))
+	var stepped := _stepped(stain, _clock)
+	if stepped >= last and _stepped(stain, _clock - 0.6) >= last or stain.drips < 2 and _clock >= stain.due:
+		# The shader has forgotten about the last one by now, and won't draw it as well. If drops from above keep
+		# the run going, the rest are up to the shader, or there would be no end to it.
+		stain.drips = 0
+		_write(stain)
+		return
+	var step := floorf(stepped)
+	# In a tick it never gets on by more than 0.13.
+	if stepped - step > 0.2 or stain.drips < 2 or step > last or _stepped(stain, _clock - dt) >= step or step < _steps(stain):
+		return
+	stain.drips -= 1
+	stain.due = _clock + 0.6
+	var ran := _ran(stain)
+	if stain.facing.y * surfaces.down > 0.0:
+		ran = minf(ran, 8.0)
+	var half := _girth(stain) * smoothstep(0.0, 6.0, ran)
+	var aside := stain.aside + 1.7 * sin(ran * 0.17 + _place(stain) * 1.7) * smoothstep(0.0, 14.0, ran)
+	# It takes a moment to appear, so it has to have been on its way for as long.
+	_now = _clock - 0.03
+	_fall(_foot(stain, aside, ran + 3.0 * half - 2.0), Vector3(0, 35.0 * surfaces.down, 0), clampf(3.2 * half, 4.0, 14.0))
+	_now = _clock
+
+
+# A spot on the face of the rock under a stain, "aside" from its middle or in from the edge of its wall.
+func _foot(stain: Stain, aside: float, low: float) -> Vector2:
+	return _where(stain) + (Vector2(aside, 0) if stain.facing.y else -stain.facing * aside) + Vector2(0, low * surfaces.down)
 
 
 # Feet that have been in fresh blood leave prints until they run out of it.
@@ -1388,13 +1460,36 @@ func _tread(body: Fighter) -> void:
 	_prints[body.id] = Vector3(body.pos.x, body.pos.y, last.z)
 
 
-# How far a run has got. It gathers at the tip until that's heavy enough to slip on, and each has its own pace.
-# The shader does the same sum.
+# How many steps a run is through at some point, and how far into the next one. They get rarer, and each run has
+# a pace of its own. The shader does the same sums as these four.
+func _stepped(stain: Stain, now: float) -> float:
+	return SLOW * log(1.0 + lerpf(1.5, 3.5, fposmod(_place(stain) * 0.137, 1.0)) * maxf(0.0, now - maxf(stain.since, _turned)))
+
+
+# How many it takes to its end. One will do off a ceiling, or if it was as good as there before.
+func _steps(stain: Stain) -> float:
+	if stain.facing.y * surfaces.down > 0.0 or _began(stain) > stain.run - 3.0:
+		return 1.0
+	return 2.0 + floorf(fposmod(_place(stain) * 0.071, 1.0) * 3.0)
+
+
+# How far it had got when it last grew. When gravity turns over it starts again.
+func _began(stain: Stain) -> float:
+	return stain.before if stain.since > _turned else 0.0
+
+
+# How far a run has got. It gathers at the tip until that's heavy enough to slip on.
 func _ran(stain: Stain) -> float:
-	var place := _place(stain)
-	var beats := 2.0 + floorf(fposmod(place * 0.071, 1.0) * 3.0)
-	var spent := 1.0 - exp(-maxf(0.0, _clock - stain.since) * lerpf(0.7, 2.4, fposmod(place * 0.137, 1.0)))
-	return lerpf(stain.before, stain.run, spent - sin(TAU * beats * spent) / (TAU * beats))
+	var stepped := _stepped(stain, _clock)
+	var steps := _steps(stain)
+	return lerpf(_began(stain), stain.run, (stepped - sin(TAU * stepped) / TAU) / steps if stepped < steps else 1.0)
+
+
+# Half as wide as its run is. The more there is the wider it runs, and what's wide goes far.
+func _girth(stain: Stain) -> float:
+	if not stain.most:
+		return 0.0
+	return lerpf(1.4, 3.8, smoothstep(2.6, DEEP, stain.fat)) * lerpf(0.55, 1.35, clampf(stain.most / (stain.room if stain.ledge else 80.0), 0.0, 1.0))
 
 
 func _fatness(stain: Stain) -> float:
@@ -1410,11 +1505,9 @@ func _write(stain: Stain) -> void:
 	# Glass and lifts are cut straight down, and rock slopes back from its edge.
 	var sheer := stain.ledge != null and stain.ledge.panel.kind in [Arena.Kind.GLASS, Arena.Kind.LIFT]
 	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
-		Vector3(stain.since, stain.before, stain.run), Vector3(_place(stain), stain.fat, stain.side + SIDES * floorf(stain.room)),
+		Vector3(stain.since, stain.before, -stain.run if stain.drips else stain.run), Vector3(_place(stain), stain.fat, stain.side + SIDES * floorf(stain.room)),
 		Vector3(at.x, at.y, float(sheer) + 2.0 * floorf(stain.older * 8.0))))
-	# The more there is the wider it runs, and what's wide goes far.
-	var girth := lerpf(1.4, 3.8, smoothstep(2.6, DEEP, stain.fat)) * lerpf(0.55, 1.35, clampf(stain.most / (stain.room if stain.ledge else 80.0), 0.0, 1.0)) if stain.most else 0.0
-	_mess.set_instance_custom_data(stain.slot, Color(-stain.low if stain.ragged else stain.low, girth, stain.thin, stain.aside))
+	_mess.set_instance_custom_data(stain.slot, Color(-stain.low if stain.ragged else stain.low, _girth(stain), stain.thin, stain.aside))
 
 
 # How far along its surface it is. Each surface starts somewhere else, or they would all look the same.
