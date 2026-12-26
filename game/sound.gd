@@ -75,6 +75,8 @@ const MIX := {
 	# a gun that's thrown lands on a head or in the dirt.
 	&"windup": [&"arm", -2.5, 0.02],
 	&"strain": [&"arm", -6.0, 0.01],
+	&"heave": [&"arm", -4.0, 0.02],
+	&"boil": [&"arm", -7.0, 0.005],
 	&"punch": [&"fist", -7.0, 0.03],
 	&"clash": [&"fist", -5.0, 0.03],
 	&"throw": [&"fist", -4.0, 0.04],
@@ -293,12 +295,13 @@ const LEAN := 0.3
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
 const LOOT_GAP := 0.13
-# An arm that's held back creaks this often at first. For this long it gets steadily louder and climbs this far, and
-# the higher it is the less time there is between creaks. Then it can't go back any further.
+# An arm that's held back creaks this often at first, and with the gold in it that's a kettle's lid. For this long it gets
+# steadily louder and climbs this far, and the higher it is the less time there is between creaks. Then it can't go back
+# any further.
 const STRAIN_GAP := 10.0 / 60
 const STRAIN_TIME := 1.25
-const STRAIN_DB := 6.0
-const STRAIN_PITCH := 2.1
+const STRAIN_DB := { &"strain": 6.0, &"boil": 3.0 }
+const STRAIN_PITCH := { &"strain": 2.1, &"boil": 1.4 }
 # What a sound that's cut short loses each tick, until there's nothing left of it.
 const FADE_DB := 10.0
 const SILENT_DB := -50.0
@@ -364,8 +367,8 @@ var _late: Dictionary[int, int] = {}
 var _dashes: Array[int] = []
 # Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
 var _moles: Dictionary[int, Vector2] = {}
-# Whether a bar of gold is on its way through the air.
-var _hurled := false
+# The gold that's on its way through the air.
+var _thrown: Series.Objective.Gold
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 var _settled := 0.0
@@ -565,7 +568,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"dash":
 			_soon(kind, at)
 			_dashes.append(actor)
-		&"windup": _hold(kind, at, func() -> bool: return _fighter(actor).windup > 0)
+		&"windup", &"heave": _hold(kind, at, func() -> bool: return _back(_fighter(actor)) > 0)
 		&"dive": _hold(kind, at, func() -> bool: return _fighter(actor).diving)
 		&"pop":
 			var word := _newest("how")
@@ -587,10 +590,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"point": _soon(_named("point", Rules.Mode, _series.mode), at, 0.0, _note(_series.side_of(actor), value))
 		# The gold turns over and over until it gets somewhere.
 		&"hurl":
-			_hurled = true
-			_hold(kind, at, func() -> bool: return _hurled)
+			_thrown = _series.job.gold
+			_hold(kind, at, func() -> bool: return _thrown != null, 0.0, 1.0, func() -> Vector2: return _thrown.pos)
 		&"carry", &"drop", &"move":
-			_hurled = false
 			_soon([kind, &"carry_catch", &"carry_snatch"][value], at, 0.0, 1.0, TORCH_WAIT if _newest("point_run") else 0.0)
 		# These happen all over the arena, so they play in the middle.
 		&"teeth": _warn(kind)
@@ -694,7 +696,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if _series and _series.how == &"rally":
 				_watched = null # Nobody's sorry about that.
 			if _series and _series.how == &"gold":
-				_hurled = false
+				_thrown = null # The head makes more noise than the gold does.
 			var word := _killer(target)
 			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
@@ -877,6 +879,7 @@ func _forget() -> void:
 	_tries.clear()
 	_popped = null
 	_watched = null
+	_thrown = null
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
@@ -1000,11 +1003,16 @@ func _scratch(dt: float) -> void:
 		_moles[id] = Vector2(grave.pos.x, over)
 
 
-# An arm goes on creaking for as long as it's held back, and several of them take turns. It starts as the
-# one sound of the arm going back dies away.
+# How far back an arm is, with nothing but a fist or with the gold in it.
+func _back(body: Fighter) -> float:
+	return maxf(body.windup, body.heave)
+
+
+# An arm goes on creaking for as long as it's held back, or whistling if it's the gold, and several of them take turns. It
+# starts as the one sound of the arm going back dies away.
 func _strain(dt: float) -> void:
 	var fighting := _series.phase == Series.Phase.PLAY
-	var arms := _series.fighters.filter(func(body: Fighter) -> bool: return fighting and body.windup >= 1)
+	var arms := _series.fighters.filter(func(body: Fighter) -> bool: return fighting and _back(body) >= 1)
 	for body: Fighter in _tense.keys():
 		if body not in arms:
 			_tense.erase(body)
@@ -1014,10 +1022,20 @@ func _strain(dt: float) -> void:
 	if _creak < 0.001 and arms:
 		_turn += 1
 		var body: Fighter = arms[_turn % arms.size()]
+		var cue := &"strain" if body.windup > 0 else &"boil"
 		var tight := minf(_tense[body] / STRAIN_TIME, 1.0)
-		var higher := pow(STRAIN_PITCH, tight)
+		var higher := pow(STRAIN_PITCH[cue], tight)
 		_creak = STRAIN_GAP / higher
-		_hold(&"strain", body.center(), func() -> bool: return body.windup > 0, STRAIN_DB * tight, higher)
+		_hold(cue, body.center(), func() -> bool: return _back(body) > 0, STRAIN_DB[cue] * tight, higher)
+
+
+# Gold that was thrown and ran into rock is anybody's again, just as if it had been dropped.
+func _clank() -> void:
+	if not _thrown or _series.job.gold == _thrown and _thrown.hot:
+		return
+	if _series.job.gold == _thrown:
+		play(&"drop", _spot(_thrown.pos))
+	_thrown = null
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
@@ -1146,6 +1164,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_rush(dt)
 			_scratch(dt)
 			_strain(dt)
+			_clank()
 		if series or _tries:
 			_let_go()
 		_land(dt)

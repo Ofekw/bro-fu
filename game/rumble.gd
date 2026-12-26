@@ -45,6 +45,7 @@ const FELT := {
 	&"fling": [NOTHING, KICK],
 	&"rally": [KNOCK, TAP],
 	&"swat": [TAP, NOTHING],
+	&"heave": [TAP, NOTHING],
 	&"hurl": [KNOCK, NOTHING],
 	&"carry": [TAP, NOTHING],
 	&"burrow": [TAP, NOTHING],

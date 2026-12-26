@@ -387,30 +387,41 @@ func _dashes() -> void:
 				sound.free()
 
 
-# An arm that's held back creaks higher and higher without ever letting up, until it's let go.
+# An arm that's held back creaks higher and higher without ever letting up, until it's let go. With the gold in it, it
+# whistles.
 func _arms() -> void:
-	var game := Series.new(Controls.new(), 5, Series.Mode.SLAYER)
-	var body := Fighter.new(0, 0, Vector2(640, Stage.FLOOR), Stage.clear(game.arena))
-	game.fighters = [body]
-	game.phase = Series.Phase.PLAY
-	body.windup = 1.0
-	var sound := _sound()
-	var top := 1.0
-	var climbs: Array[float] = []
-	for third: int in 3:
-		for i: int in roundi(Sound.STRAIN_TIME / 3 / STEP):
-			sound.tick(STEP, game)
-		var pitches: Array = sound.get(&"_groups")[&"arm"].map(func(voice: AudioStreamPlayer2D) -> float: return voice.pitch_scale)
-		climbs.append(pitches.max() / top)
-		top = pitches.max()
-	if climbs.min() < 1.15:
-		_fail("An arm that's held back climbs by %s" % [climbs])
-	body.windup = 0.0
-	for i: int in 10:
+	for arm: StringName in [&"windup", &"heave"]:
+		var game := Series.new(Controls.new(), 5, Series.Mode.PAY)
+		var body := Fighter.new(0, 0, Vector2(640, Stage.FLOOR), Stage.clear(game.arena))
+		game.fighters = [body]
+		game.phase = Series.Phase.PLAY
+		body.set(arm, 0.5)
+		var sound := _sound()
 		sound.tick(STEP, game)
-	if _heard(sound, &"arm"):
-		_fail("%s goes on after the arm is let go" % [_heard(sound, &"arm")])
-	sound.free()
+		sound.event(arm, 0, -1, body.center(), 0)
+		if _heard(sound, &"arm") != [String(arm)]:
+			_fail("An arm goes back with %s, not %s" % [_heard(sound, &"arm"), arm])
+		body.set(arm, 1.0)
+		var held := "strain" if arm == &"windup" else "boil"
+		var top := 1.0
+		var climbs: Array[float] = []
+		for third: int in 3:
+			for i: int in roundi(Sound.STRAIN_TIME / 3 / STEP):
+				sound.tick(STEP, game)
+			var heard := _heard(sound, &"arm")
+			if held not in heard or heard.any(func(cue: String) -> bool: return cue not in [held, String(arm)]):
+				_fail("An arm that's held back sounds like %s, not %s" % [heard, held])
+			var pitches: Array = sound.get(&"_groups")[&"arm"].map(func(voice: AudioStreamPlayer2D) -> float: return voice.pitch_scale)
+			climbs.append(pitches.max() / top)
+			top = pitches.max()
+		if climbs.min() < pow(Sound.STRAIN_PITCH[held], 0.2):
+			_fail("%s climbs by %s while the arm's held back" % [held, climbs])
+		body.set(arm, 0.0)
+		for i: int in 10:
+			sound.tick(STEP, game)
+		if _heard(sound, &"arm"):
+			_fail("%s goes on after the arm is let go" % [_heard(sound, &"arm")])
+		sound.free()
 
 
 # Two teammates say the Bro-Fu with a rival and some dirt between them. It breaks off when one of them lets go, and
@@ -795,29 +806,57 @@ func _moles() -> void:
 		_fail("Someone under the floor scratches %d times lying still and %d times on the move" % counts)
 
 
-# A bar of gold turns over in the air until somebody has it, whoever that is, or until it meets a head.
+# Whoever takes the gold back whistles like a kettle until they let fly. It turns over in the air, all the way across the
+# speakers, until it meets a head, somebody catches it or it runs into a wall.
 func _gold() -> void:
-	for then: String in ["carry", "carry_catch", "carry_snatch", "drop", "how_gold"]:
+	for then: String in ["how_gold", "carry_catch", "carry_snatch", "drop"]:
 		var inputs := Controls.new()
-		for i: int in 2:
+		for i: int in 3:
 			inputs.seats[i].assign(i)
-		var game := Series.new(inputs, 5, Series.Mode.PAY)
+		var rules := Rules.new()
+		rules.throw_gold = true
+		var game := Series.new(inputs, 5, Series.Mode.PAY, rules)
+		var arena := Stage.room(game.arena)
+		Stage.rock(arena, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
+		if then == "drop":
+			Stage.rock(arena, Vector2(800, Stage.FLOOR - 64), Vector2(808, Stage.FLOOR))
+		arena.circuit.assign([arena.platforms[0]])
+		game.job = Series.Objective.new(arena, game.mode)
+		game.fighters = [
+			Fighter.new(0, 0, Vector2(640, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(900, Stage.FLOOR), arena),
+			Fighter.new(2, 0, Vector2(780 if then == "carry_catch" else 1200, Stage.FLOOR), arena),
+		]
+		game.phase = Series.Phase.PLAY
+		game.job.carrier = game.fighters[0]
+		game.job.gold = null
+		game.job.held = 1.0
 		var sound := _sound()
 		sound.tick(STEP, game)
-		sound.event(&"hurl", 0, -1, Sound.CENTRE, 0)
-		sound.tick(STEP, game)
-		if _heard(sound, &"job") != ["hurl"]:
-			_fail("P1 throws the gold with %s" % [_heard(sound, &"job")])
-		if then == "how_gold":
-			game.how = &"gold"
-			game.cause = Series.Cast.Pulse.new(game.fighters[0], Sound.CENTRE, Vector2.RIGHT)
-			sound.event(&"ko", 0, 1, Sound.CENTRE, 0)
-		else:
-			sound.event(StringName(then.get_slice("_", 0)), 1, -1, Sound.CENTRE, ["carry", "carry_catch", "carry_snatch"].find(then) if "carry" in then else 0)
-		for i: int in 20:
+		game.event.connect(sound.event)
+		inputs.seats[0].aim = Vector2.RIGHT
+		inputs.seats[1].aim = Vector2.LEFT
+		var said: Array[String] = []
+		var path: Array[float] = []
+		var flies := 0
+		for i: int in 75:
+			inputs.seats[0].button(Controls.ATTACK, i < 25)
+			for key: int in [Controls.LEFT, Controls.DODGE]:
+				inputs.seats[1].button(key, then == "carry_snatch" and i in range(33, 43))
+			game.step(STEP)
+			inputs.end_tick()
 			sound.tick(STEP, game)
-		if _heard(sound, &"job") + _heard(sound, &"how") != [then]:
-			_fail("The gold gets there, and that's %s and %s, not %s" % [_heard(sound, &"job"), _heard(sound, &"how"), then])
+			flies += int(game.job.gold and game.job.gold.hot)
+			for cue: String in _heard(sound, &"arm") + _heard(sound, &"job") + _heard(sound, &"how"):
+				if cue not in said and cue != "point_pay":
+					said.append(cue)
+			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"job"]:
+				if _plays(voice, "hurl"):
+					path.append(voice.position.x)
+		if said != ["heave", "boil", "hurl", then]:
+			_fail("The gold flies, and that's %s, which should end in %s" % [said, then])
+		# The voice takes a few ticks to die away.
+		if flies < 5 or path.size() < flies or path.size() > flies + 8 or path[-1] - path[0] < 10 * (flies - 1):
+			_fail("The gold (%s) flies for %d ticks. It's heard for %d, from %s to %s" % [then, flies, path.size(), path[0], path[-1]])
 		sound.free()
 
 
