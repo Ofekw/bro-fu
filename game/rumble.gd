@@ -1,6 +1,7 @@
 extends RefCounted
 # Shakes the pads, each one only for its own player. Like the sound, it listens to the match and never changes it.
 
+const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Series = preload("res://game/series.gd")
@@ -45,6 +46,7 @@ const FELT := {
 	&"swat": [TAP, NOTHING],
 	&"hand": [TAP, NOTHING],
 	&"rise": [KNOCK, NOTHING],
+	&"pick": [TAP, NOTHING],
 }
 # How far up a rock can hang and still be somebody's problem, and how far away dynamite can.
 const LOOK_UP := 480.0
@@ -62,6 +64,9 @@ var _controls: Controls
 var _due := {}
 # Per pad, the steps left of its jolt, the running one first, and how long that one still runs.
 var _running := {}
+# Who gets the switch for the next gun, and how long until it's there.
+var _next := -1
+var _flies := 0.0
 
 
 func _init(controls: Controls) -> void:
@@ -85,6 +90,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, _value: int) 
 			for body: Fighter in series.fighters:
 				if body.hp > 0 and series.arena.delta(body.center(), at).length() < TOO_CLOSE:
 					_feel(body.id, RATTLE)
+		&"remote":
+			_next = actor
+			_flies = Choice.FLY
 	if FELT.has(kind):
 		_feel(actor, FELT[kind][0])
 		_feel(target, FELT[kind][1])
@@ -101,6 +109,11 @@ func sample(pad: int) -> void:
 
 
 func tick(dt: float) -> void:
+	# Whoever is out may have looked away, but there's something to do again.
+	if _flies > 0.0:
+		_flies -= dt
+		if _flies <= 0.0:
+			_feel(_next, TAP)
 	for pad: int in _running.keys():
 		_running[pad][1] -= dt
 		if _running[pad][1] > 0.0:

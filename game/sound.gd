@@ -3,6 +3,7 @@ extends Node
 # them across the screen and mixes them. It reads the game and never changes it, so its random
 # numbers are its own.
 
+const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -122,6 +123,10 @@ const MIX := {
 	&"pounce": [&"grave", -6.0, 0.02],
 	&"bite": [&"grave", -3.0, 0.02],
 	&"lid": [&"grave", -4.0, 0.0],
+	# Whoever is out first chooses the next gun with a switch, and the switch is a kazoo: "ner" for the left gun and "nee"
+	# for the right one.
+	&"remote": [&"remote", -6.0, 0.0],
+	&"pick": [&"remote", -6.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -167,7 +172,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 3, &"rally": 10, &"grave": 6, &"call": 3,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 3, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
 	&"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
@@ -204,8 +209,9 @@ const SHIELD_WAIT := 0.3
 const CONTESTED := 90.0
 const CALL_WAIT := 0.28
 const CALL_DB := 4.0
-# What people do all the time steps back this far when someone dies, so a busy fight can't hide it.
-const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move"]
+# What people do all the time steps back this far when someone dies, so a busy fight can't hide it. So does whoever is
+# already out and plays with the switch.
+const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move", &"remote"]
 const STEP_BACK_DB := -6.0
 # Whoever dies this soon after someone else shares the blow. Two of them would peak far higher than one.
 const BLOW_TIME := 0.09
@@ -253,6 +259,13 @@ const HARDER_DB := 0.8
 const QUIET := 0.9
 # Four sides of zombies share two voices: a big one and a small one, and then one bigger and one smaller than those.
 const GHOULS := [1.0, 1.0, 0.82, 1.2]
+# The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
+# won't leave it alone for this long runs out of breath by the third time, and from then on all it does is clack.
+const ASIDE := 480.0
+const LEFT_PITCH := 0.841
+const PAUSE := 0.5
+const WINDED := 3
+const CLACK_DB := -5.0
 # The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
 const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
@@ -365,6 +378,9 @@ var _popped: Series.Pinata
 # The ball the whole crowd is holding its breath for, and the voice that does it.
 var _watched: Series.Rally
 var _breath: AudioStreamPlayer2D
+# How often somebody has flicked the switch without a pause, and how much longer that pause has to be.
+var _flicks := 0
+var _restless := 0.0
 
 
 func _ready() -> void:
@@ -669,6 +685,18 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_soon(_animal(kind, side % 2), at, 0.0, GHOULS[side])
 		&"bite": _soon(kind, at)
 
+		# It slides up to the score from where they went down, and says which gun is lit as it gets there. A picture that stands
+		# still has it there at once.
+		&"remote":
+			var flies := 0.0 if _series.rules.still else Choice.FLY
+			var body := _fighter(actor)
+			_drop("pick")
+			_restless = 0.0
+			if flies:
+				_soon(kind, body.head.pos if body.head else body.center())
+			_lean(value, flies)
+		&"pick": _flick(value)
+
 		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as they
 		# hit it. If they got a shot of their own out of it, that clicks in once the ball has gone.
 		&"rally":
@@ -748,6 +776,29 @@ func _turns(world: int) -> bool:
 # The pitch of a side's next point. It climbs four notes and starts again.
 func _note(side: int, points: int) -> float:
 	return _step(FIRST_STEP[side] + points % 4)
+
+
+# Somebody flicks the switch over, whatever it was still going to say. After too much of that it has to catch its breath
+# before it can tell which gun they ended up with.
+func _flick(gun: int) -> void:
+	_drop("pick")
+	_flicks = _flicks + 1 if _restless > 0 else 1
+	_restless = PAUSE
+	if _flicks < WINDED:
+		_lean(gun)
+		return
+	var tired := _flicks == WINDED
+	_queue.append(Cue.new(&"pick_wheeze" if tired else &"pick_clack", _aside(gun), 0.0 if tired else CLACK_DB, 1.0 if gun else LEFT_PITCH, 0.0))
+	_lean(gun, PAUSE)
+
+
+# The switch says which of the two guns is lit.
+func _lean(gun: int, wait := 0.0) -> void:
+	_queue.append(Cue.new(&"pick_right" if gun else &"pick_left", _aside(gun), 0.0, 1.0, wait))
+
+
+func _aside(gun: int) -> Vector2:
+	return CENTRE + Vector2(ASIDE if gun else -ASIDE, 0)
 
 
 # The pitch this many steps up the scale, which goes on in the next octave.
@@ -1037,6 +1088,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_land(dt)
 		_blow -= dt
 		_crash -= dt
+		_restless -= dt
 		if _kills:
 			_kill()
 	_music.tick(dt, series, paused)

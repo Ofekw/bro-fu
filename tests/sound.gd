@@ -3,6 +3,7 @@ extends SceneTree
 # through it without a screen: every name needs its clip, nothing may break, and no match may come out
 # differently for being heard.
 
+const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Debris = preload("res://game/debris.gd")
@@ -53,6 +54,7 @@ func _run() -> void:
 	_grunts()
 	_dynamite()
 	_zombies()
+	_switch()
 	_patterns()
 	_menus()
 	_guide()
@@ -728,6 +730,60 @@ func _zombies() -> void:
 		if word != ("how_undead" if then == &"shot" else "how_bite") or ("bite" in _heard(sound, &"grave")) != (then == &"bite"):
 			_fail("A %s ends with %s and %s" % [then, word, _heard(sound, &"grave")])
 		sound.free()
+
+
+# Whoever is out first hears and feels the switch arrive, and each gun has a note on its own side. Somebody who won't leave
+# it alone is out of breath by the third time, and it only clacks until they stop. Then it says how that ended.
+func _switch() -> void:
+	var inputs := Controls.new()
+	for i: int in 4:
+		inputs.seats[i].assign(i)
+	var rules := Rules.new()
+	rules.poison = true
+	var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
+	var arena := Stage.clear(game.arena)
+	Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
+	for i: int in 4:
+		game.fighters[i] = Fighter.new(i, game.side_of(i), Vector2([540, 1100, 60, 1220][i], Stage.FLOOR), arena)
+	game.phase = Series.Phase.PLAY
+	var sound := _sound()
+	sound.tick(STEP, game)
+	game.event.connect(sound.event)
+	var rumble := Rumble.new(inputs)
+	var felt := {}
+	rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void: felt.get_or_add(pad, []).append(heavy)
+	rumble.series = game
+	game.event.connect(rumble.event)
+	var play := func(ticks: int, press := false) -> void:
+		for i: int in ticks:
+			inputs.seats[0].button(Controls.DODGE, press and not i)
+			game.step(STEP)
+			inputs.end_tick()
+			sound.tick(STEP, game)
+			rumble.tick(STEP)
+	game.pulses.append(Series.Cast.Pulse.new(game.fighters[1], game.fighters[0].center(), Vector2.RIGHT))
+	play.call(3)
+	if _heard(sound, &"remote") != ["remote"]:
+		_fail("P1 is out first, and the switch sounds like %s" % [_heard(sound, &"remote")])
+	felt.clear()
+	play.call(roundi(Choice.FLY / STEP))
+	if _heard(sound, &"remote") != ["remote", "pick_left"] or felt.keys() != [0] or felt[0][-1] != Rumble.TAP[0][0]:
+		_fail("The switch is up with the first gun lit, but P1 hears %s and feels %s" % [_heard(sound, &"remote"), felt])
+	var voices: Array = sound.get(&"_groups")[&"remote"]
+	var says := func(wanted: String, right: bool, when: String) -> void:
+		var last: AudioStreamPlayer2D = voices[-1]
+		if not _plays(last, wanted) or (last.position.x > Sound.CENTRE.x) != right:
+			_fail("%s the switch plays %s at %s, not %s" % [when, last.stream.resource_path, last.position, wanted])
+	var flicks := ["pick_right", "pick_left", "pick_wheeze", "pick_clack", "pick_clack"]
+	for i: int in flicks.size():
+		play.call(8)
+		play.call(2, true)
+		says.call(flicks[i], i % 2 == 0, "On flick %d" % (i + 1))
+	play.call(roundi(Sound.PAUSE / STEP))
+	says.call("pick_right", true, "After all that")
+	play.call(2, true)
+	says.call("pick_left", false, "On one more flick")
+	sound.free()
 
 
 # What a pattern holds back can be told by ear from what another one does: the same note again, one that climbs, or one
