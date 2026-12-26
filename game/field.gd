@@ -818,7 +818,7 @@ func _bent_arrow(middle: Vector2, facing: float, share: float) -> PackedVector2A
 func _objective(signs: Array[Rect2]) -> void:
 	var job := series.job
 	if job.mode == Series.Mode.PAY:
-		if not job.carrier:
+		if not job.carrier and not (job.gold and job.gold.hot):
 			for point: Vector2 in _images(job.cash, 60):
 				halo(point, 63, Color(LIME, 0.47))
 				signs.append(arena.view * envelope(point, 2))

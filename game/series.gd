@@ -41,6 +41,8 @@ const RESCUE_LIFT := 420.0
 # How hard a headbutt shoves someone, and how long it leaves them reeling.
 const BUTT_FORCE := 480.0
 const BUTT_REEL := 0.4
+# How long before someone who has just thrown the gold can shoot.
+const HURL_REST := 0.2
 # How close a zombie has to get to bite, and how much further away it looks to anyone picking who to go for.
 const BITE := Vector2(18, 30)
 const UNDEAD_FAR := 2.25
@@ -67,7 +69,8 @@ var pulses: Array[Cast.Pulse] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
 # What did it, while a hit, a knockout or a block is being sent: shot, throw, rally (a shot that was sent back),
-# blast (an explosive charge), punch, stomp, bite, beam, spikes, rock or walls. It's also set while the beam digs.
+# blast (an explosive charge), gold (thrown), punch, stomp, bite, beam, spikes, rock or walls. It's also set while the
+# beam digs.
 var how := &""
 # The falling rock behind the event being sent.
 var boulder: Arena.Boulder
@@ -297,6 +300,11 @@ func carrying(body: Fighter) -> bool:
 	return job and job.carrier == body
 
 
+## Whether fire would take the gold back that they have in their arms, to throw it.
+func throw_ready(body: Fighter) -> bool:
+	return phase == Phase.PLAY and body.laden and job.held >= Objective.GRIP and not body.busy
+
+
 func step(dt: float) -> void:
 	clock += dt
 	if remote:
@@ -368,7 +376,9 @@ func step(dt: float) -> void:
 		_bash()
 	_collect()
 	for body: Fighter in fighters:
-		if body.hp > 0 and body.wants_attack() and not carrying(body):
+		if body.laden and body.hp > 0:
+			_throw_gold(body, dt)
+		elif body.hp > 0 and body.wants_attack() and not carrying(body):
 			Cast.fire(body, pulses)
 			event.emit(&"cast", body.id, -1, body.center(), body.power)
 	_empty_hands(dt)
@@ -392,7 +402,9 @@ func step(dt: float) -> void:
 				if holder:
 					event.emit(&"drop", holder.id, -1, job.cash, 0)
 				else:
-					event.emit(&"carry", job.carrier.id, -1, job.cash, 0)
+					event.emit(&"carry", job.carrier.id, -1, job.cash, job.take)
+			if job.gold and job.gold.hot:
+				_gold_hits()
 			if before != job.stop and elapsed + 0.00001 < rules.seconds:
 				event.emit(&"move", -1, -1, job.target, 0)
 		if elapsed + 0.00001 >= rules.seconds:
@@ -414,6 +426,9 @@ func _run(dt: float) -> Fighter:
 		seat.pressed |= seat.queued
 		seat.queued = 0
 		var before := body.center()
+		body.laden = rules.throw_gold and carrying(body)
+		if not body.laden:
+			body.heave = 0.0
 		body.lure = _lure(body)
 		var motion := body.advance(dt, seat, arena)
 		if track_aim:
@@ -442,8 +457,8 @@ func _wind_down(dt: float) -> void:
 	_bros(dt)
 	_light_fuses()
 	_fly(dt)
-	if job and job.carrier:
-		job.cash = arena.wrap_point(job.carrier.center())
+	if job:
+		job.drift(dt)
 	if _framing:
 		_framing.advance(dt, arena, fighters)
 	if pointer_pilot:
@@ -1164,6 +1179,34 @@ func _cue(pulse: Cast.Pulse) -> void:
 	if pulse.cue:
 		event.emit(pulse.cue, pulse.caster.id, -1, pulse.pos, pulse.power)
 		pulse.cue = &""
+
+
+# Fire takes the gold back, and then it flies the way they aim. A press from around the moment they got it doesn't count.
+func _throw_gold(body: Fighter, dt: float) -> void:
+	if job.held < Objective.GRIP:
+		body.spend_fire()
+		return
+	match body.lug(dt, controls.seats[body.id]):
+		Fighter.Fist.WINDUP:
+			event.emit(&"heave", body.id, -1, body.center(), 0)
+		Fighter.Fist.THROW:
+			job.hurl()
+			body.cooldown = maxf(body.cooldown, HURL_REST)
+			event.emit(&"hurl", body.id, -1, body.center(), 0)
+
+
+# Thrown gold knocks out the first rival it flies into and bounces off. In a dash they'd have caught it.
+func _gold_hits() -> void:
+	var gold := job.gold
+	var way := gold.velocity.normalized()
+	for rival: Fighter in fighters:
+		if rival.hp <= 0 or rival.side == gold.thrower.side or rival.guards() or rival.gap(gold.pos) > Objective.Gold.REACH:
+			continue
+		var hit := rival.strike(0, way)
+		if hit != Fighter.Hit.NONE:
+			gold.pop(-signf(way.x))
+			_impact(hit, rival, gold.thrower, 0, &"gold")
+			return
 
 
 # Pressing fire with nothing left: throw the gun, wind up a punch or just click.

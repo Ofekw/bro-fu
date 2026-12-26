@@ -2512,7 +2512,7 @@ func _stand_ins() -> void:
 				for i: int in 4:
 					inputs.seats[i].assign(sources[i])
 				inputs.cursor = cursor
-				var least := Fighters.needed(mode, game.gold_for_two)
+				var least: int = game._needed()
 				var promised := Fighters.stand_ins(inputs, least)
 				promised.sort()
 				if cursor == 0:

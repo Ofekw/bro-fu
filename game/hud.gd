@@ -439,7 +439,7 @@ func _choices() -> void:
 	elif worlds:
 		text(Rules.WORLD_HINTS[modifier + 1], 640, 439, 3, PAPER, MID)
 	else:
-		text(GOALS[mode], 640, 443, 3, PAPER, MID)
+		text(_goal(), 640, 443, 3, PAPER, MID)
 	if worlds:
 		_action(TOGGLE, "TURN OFF" if options.worlds & (1 << modifier) else "TURN ON", "A", "SPACE", STEEL)
 	else:
@@ -519,7 +519,7 @@ func _terms() -> void:
 	else:
 		text("ONE HIT KO", 148, 226, 2, GOLD)
 	_cell_preview(Vector2(350, 233), options.ammo, MINT)
-	var goal: String = GOALS[mode]
+	var goal := _goal()
 	var icon := Vector2(614 - goal.length() * 6, 233)
 	if mode == Series.Mode.PAY:
 		envelope(icon)
@@ -527,6 +527,11 @@ func _terms() -> void:
 		stop_mark(icon, mode == Series.Mode.RUN, LIME)
 	text(goal, 640, 226, 2, PAPER, MID)
 	text(_limit(), 1134, 226, 2, MINT, RIGHT)
+
+
+# What scores in this mode.
+func _goal() -> String:
+	return "GOLD +2/S. FIRE THROWS IT" if mode == Series.Mode.PAY and options.throw_gold else GOALS[mode]
 
 
 func _limit() -> String:

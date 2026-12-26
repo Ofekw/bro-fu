@@ -73,6 +73,10 @@ const FLING_RISE := 1250.0
 # How quickly the push fades while they fly, and how much of it a wall throws back at them.
 const DRAG := 400.0
 const REBOUND := 0.35
+# The share of their speed they keep with gold in their arms that they could throw.
+const LADEN := 0.9
+# How long it takes to get the gold far enough back to throw it. That's the warning the others get, as for a punch.
+const HEAVE_TIME := WINDUP_TIME
 # A zombie's share of everyone else's speed. It rears up for a moment before it pounces, and then has to rest.
 const SHAMBLE := 0.75
 const REAR_TIME := 0.22
@@ -112,6 +116,8 @@ var recharge := 0.0
 var wall := 0.0
 var hp := FULL_HP
 var return_in := 0.0
+## How long they've been on this map without a break, in seconds.
+var here := 0.0
 var entry := 0.0
 var ammo: int
 var capacity: int
@@ -135,6 +141,10 @@ var flung := false
 var dry := false
 ## Threw the gun away, so the hand is empty until there are shots again.
 var unarmed := false
+## Carrying gold that they can throw.
+var laden := false
+## How far back it is for that, 0 to 1. It stays back for as long as fire is held.
+var heave := 0.0
 ## How far back the arm is for a punch, 0 to 1. It stays back for as long as fire is held. For a zombie, how far it
 ## has reared up to pounce.
 var windup := 0.0
@@ -151,7 +161,8 @@ var landing: Vector2
 var knee := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
 var reel := 0.0
-## What knocked them out: a shot, one that was sent back, a punch, a stomp, a bite, the beam, spikes, rock or the walls.
+## What knocked them out: a shot, one that was sent back, thrown gold, a punch, a stomp, a bite, the beam, spikes, rock or
+## the walls.
 var ko_how := &""
 ## Their head, while it's still in play after a knockout.
 var head: Head
@@ -295,12 +306,14 @@ func clear_buffered_input() -> void:
 	_queued_dash = 0.0
 	_fist_buffer = 0.0
 	windup = 0.0
+	heave = 0.0
 
 
 # Drop whatever a fist or a pair of boots was doing.
 func calm() -> void:
 	_fist_buffer = 0.0
 	windup = 0.0
+	heave = 0.0
 	lunge = 0.0
 	diving = false
 	hang = 0.0
@@ -329,6 +342,34 @@ func wants_attack() -> bool:
 		_attack_buffer = 0.0
 		return true
 	return false
+
+
+## What fire does for someone with gold they can throw: they take it back over their head, and from there it flies as soon as
+## fire is let go. That needs no shots, so it works with an empty gun too.
+func lug(dt: float, seat: Controls.Seat) -> Fist:
+	var pressed := _attack_buffer > 0.0 or _fist_buffer > 0.0
+	if heave <= 0.0:
+		if not pressed or dash > 0.0 or busy:
+			return Fist.NONE
+		spend_fire()
+		_let_go = INF
+		heave = 0.01
+		return Fist.WINDUP
+	spend_fire()
+	heave = minf(1.0, heave + dt / HEAVE_TIME)
+	if not (seat.held & Controls.ATTACK):
+		_let_go = 0.0
+	if heave < 1.0 or _let_go == INF or dash > 0.0 or busy:
+		return Fist.NONE
+	heave = 0.0
+	return Fist.THROW
+
+
+## Forget that they pressed fire.
+func spend_fire() -> void:
+	_attack_buffer = 0.0
+	_fist_buffer = 0.0
+	dry = false
 
 
 func begin_cast() -> void:
@@ -786,6 +827,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	var axis := seat.move_axis() if knee <= 0.0 else 0.0
 	var fresh_steer := signf(axis) != _last_axis or bool(seat.pressed & (Controls.LEFT | Controls.RIGHT))
 	_last_axis = signf(axis)
+	here += dt
 	entry = maxf(0.0, entry - dt)
 	cooldown = maxf(0.0, cooldown - dt)
 	var shooting := ammo > 0 and bool(seat.pressed & Controls.ATTACK)
@@ -893,7 +935,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.x = 0
 		var accel := 6300.0 if ground else 3650.0
 		velocity.x = clampf(velocity.x, -430.0, 430.0)
-		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0) * (SHAMBLE if undead else 1.0)
+		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0) \
+				* (SHAMBLE if undead else LADEN if laden else 1.0)
 		if arena.world == Arena.Rules.World.RUSH:
 			speed = minf(430, speed * 1.3)
 		if velocity.x * axis > speed:

@@ -48,6 +48,10 @@ const TIP := [Vector2(-21, 0), Vector2(-28, 17), Vector2(0, 0), Vector2(-28, -17
 const GONG := [Vector2(4.5, 6), Vector2(7.5, 3), Vector2(14, 3), Vector2(16, 5), Vector2(18.5, 2.5)]
 # Where the corners of a square made of two triangles lie on it.
 const CORNERS := [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(1, 0)]
+# A bar of gold at its foot and at its top: half as long, how high, half as deep. It's tipped this far towards the
+# viewer, so its top shows.
+const INGOT := [Vector3(13, -5, 6.5), Vector3(10, 5, 4)]
+const TIPPED := 0.5
 
 
 # A cube one pixel wide, for stretching into beams, bars and boards.
@@ -331,6 +335,34 @@ static func pointer(grow := 0.0) -> ArrayMesh:
 # What a line runs out into, one pixel wide where they meet and one pixel long, for stretching.
 static func taper() -> ArrayMesh:
 	return _cut([Vector2(0, -0.5), Vector2(0, 0.5), Vector2(1, 0)])
+
+
+# A bar of gold. The tones are for its top, its front and its other sides.
+static func ingot(tones: Array) -> ArrayMesh:
+	var solid := Solid.new()
+	var rings := _ingot()
+	solid.cap(rings[1], tones[0])
+	solid.walls(rings[1], rings[0], [tones[2], tones[2], tones[1], tones[2]])
+	return solid.model()
+
+
+# The board behind it, this much bigger.
+static func ingot_back(grow: float) -> ArrayMesh:
+	var rings := _ingot()
+	var outline := []
+	for corner: Vector3 in [rings[1][0], rings[1][1], rings[0][1], rings[0][2], rings[0][3], rings[0][0]]:
+		outline.append(Vector2(corner.x, corner.y))
+	return _cut(Solid.inset(outline, -grow))
+
+
+static func _ingot() -> Array[PackedVector3Array]:
+	var rings: Array[PackedVector3Array] = []
+	for size: Vector3 in INGOT:
+		var ring := PackedVector3Array()
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			ring.append(Vector3(corner.x * size.x, size.y, corner.y * size.z).rotated(Vector3.RIGHT, TIPPED))
+		rings.append(ring)
+	return rings
 
 
 # The bird that holds a piñata up, seen from the front. It stands on the end of the rope. Its eyes and

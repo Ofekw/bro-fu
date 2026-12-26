@@ -43,6 +43,7 @@ const OPTIONS := {
 	&"rally": TOGGLE,
 	&"zombies": TOGGLE,
 	&"poison": TOGGLE,
+	&"throw_gold": TOGGLE,
 	&"cache_amount": [1, 2, 3, 4, 5],
 	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
 	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
@@ -84,6 +85,7 @@ const OPTIONS := {
 @export var rally := true
 @export var zombies := true
 @export var poison := true
+@export var throw_gold := true
 @export var cache_amount := 2
 @export var cache_delay := 4
 @export var special_delay := 4

@@ -28,6 +28,22 @@ const PUNCH_RANGE := 150.0
 const PUNCH_KEEP := 0.2
 const THROW_RANGE := 230.0
 const BRAWL_RANGE := 260.0
+# With the gold in our arms: keep it for at least this long, then throw it at a rival inside this range. Closer than the
+# next, they're about to get us, so throw it at them or over to a teammate. The odds are for each decision, with nobody
+# that close and with somebody. Rivals who haven't been back for as long as the last one have nothing to fear yet.
+const GOLD_KEEP := 0.35
+const GOLD_RANGE := 270.0
+const GOLD_CLOSE := 160.0
+const GOLD_PASS := 320.0
+const GOLD_ODDS := 0.05
+const GOLD_PRESSED := 0.5
+const GOLD_NEW := 2.0
+# How close thrown gold gets before anyone dashes to catch it, how far back it has to be for that while a rival is still
+# about to throw it, how well it has to be aimed at us (1 is dead on), and the odds of a dash at each decision.
+const GOLD_ALERT := 170.0
+const GOLD_SOON := 0.55
+const GOLD_TRUE := 0.85
+const GOLD_CATCH := 0.35
 # Dive at nobody faster than this, once it would come down this close to the middle of them. To get there, steer over
 # anyone below who's this far to the side.
 const DIVE_PACE := 150.0
@@ -137,6 +153,9 @@ var _shove_left := 0.0
 # Where to run with the gold, and how long before thinking again.
 var _haven := Vector2.INF
 var _haven_left := 0.0
+# Whoever the gold in our arms is about to be thrown at, and how far off we'll be, in radians.
+var _meant_for: Fighter
+var _askew := 0.0
 # Whether an arm is back for a punch, how long since it went back or came forward, and how close to get first.
 var _fist := false
 var _fist_age := 1.0
@@ -264,6 +283,8 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		seat.button(Controls.ATTACK, _fist)
 	else:
 		seat.button(Controls.ATTACK, release and _clear_shot(body, seat, game.nearest_rival(body)))
+	if body.heave > 0.0 and _meant_for and _meant_for.hp > 0:
+		_leads(body, seat)
 	if release:
 		_backstep = 0.0
 	if _smash:
@@ -1128,6 +1149,8 @@ func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter
 	elif holder == body:
 		# Keep running even if the other team is on its way back.
 		travel = _trek(stage, body, _pick_haven(game, body))
+		if body.laden and game.job.held > GOLD_KEEP:
+			_throws_gold(game, body, seat, rival)
 	else:
 		var bold := holder.side != body.side and _brawls(game, body, holder)
 		var crate := _supply(game, body) if not body.ammo and not bold else null
@@ -1143,6 +1166,73 @@ func _chase_pay(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter
 		else:
 			travel += holder.estimated_travel(0.25, 340)
 	_steer(game, body, seat, travel, true, false)
+
+
+# Throw the gold at the nearest rival, or over to a teammate who has more room than we do.
+func _throws_gold(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
+	if not rival or body.busy or body.dash > 0:
+		return
+	var stage := game.arena
+	var gap := stage.delta(body.center(), rival.center())
+	var pressed := gap.length() < GOLD_CLOSE and _sees(stage, body, rival)
+	if _rng.randf() > (GOLD_PRESSED if pressed else GOLD_ODDS):
+		return
+	var open := rival.dash <= 0 and rival.protection <= 0 and rival.entry <= 0 and rival.here > GOLD_NEW
+	if gap.length() < GOLD_RANGE and open and _lobs(body, seat, rival):
+		return
+	if not pressed:
+		return
+	for mate: Fighter in game.fighters:
+		if mate == body or mate.side != body.side or mate.hp <= 0 or mate.undead:
+			continue
+		var close := game.nearest_rival(mate)
+		var free := not close or stage.delta(mate.center(), close.center()).length() > gap.length() + 60
+		if free and stage.delta(body.center(), mate.center()).length() < GOLD_PASS and _lobs(body, seat, mate):
+			return
+
+
+# Start to throw it to someone, if there's nothing in between. Returns whether we did.
+func _lobs(body: Fighter, seat: Controls.Seat, other: Fighter) -> bool:
+	if body.heave > 0:
+		return true
+	_meant_for = other
+	_askew = _rng.randf_range(-0.08, 0.08)
+	var way := _leads(body, seat)
+	if not way or body.stage.shot_cover(body.center(), way, Series.Objective.Gold.HALF.y).fraction <= 1:
+		return false
+	seat.button(Controls.ATTACK, true)
+	return true
+
+
+# Aim the gold at where they'll be once it has got there, and return how far that is.
+func _leads(body: Fighter, seat: Controls.Seat) -> Vector2:
+	var wait := (1.0 - body.heave) * Fighter.HEAVE_TIME
+	var way := body.stage.delta(body.center(), _meant_for.center()) - body.estimated_travel(wait, 340)
+	way += _meant_for.estimated_travel(wait + way.length() / Series.Objective.Gold.SPEED, 340)
+	if way:
+		seat.aim = way.normalized().rotated(_askew)
+	return way
+
+
+# Which way gold flies that a rival has thrown at us or is about to, or zero if there is none.
+func _gold_comes(game: Series, body: Fighter) -> Vector2:
+	if not game.job:
+		return Vector2.ZERO
+	var gold: Series.Objective.Gold = game.job.gold
+	var holder := game.job.carrier
+	var from: Vector2
+	var way: Vector2
+	if gold and gold.hot and gold.thrower.side != body.side:
+		from = gold.pos
+		way = gold.velocity.normalized()
+	elif holder and holder.side != body.side and holder.heave > GOLD_SOON:
+		from = holder.center()
+		way = holder.aim
+	else:
+		return Vector2.ZERO
+	var gap := game.arena.delta(from, body.center())
+	var near := gap.length() < GOLD_ALERT and gap.normalized().dot(way) > GOLD_TRUE
+	return way if near and game.arena.shot_cover(from, gap).fraction > 1 else Vector2.ZERO
 
 
 # Somewhere to run with the gold, a long way from everyone who wants it.
@@ -1244,11 +1334,18 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 				_jump_time = 0.34
 				seat.button(Controls.JUMP, true)
 				return
-	if _rock.is_finite() and body.ammo and body.cooldown <= 0:
+	if _rock.is_finite() and body.ammo and body.cooldown <= 0 and not body.laden:
 		var gap := stage.delta(body.center(), _rock)
 		if gap.length() < 110:
 			seat.aim = gap.normalized()
 			seat.button(Controls.ATTACK, true)
+	var gold := _gold_comes(game, body)
+	if gold and body.recharge <= 0 and not body.undead and _rng.randf() < GOLD_CATCH:
+		# In a dash they catch it.
+		seat.button(Controls.LEFT, gold.x > 0)
+		seat.button(Controls.RIGHT, gold.x < 0)
+		_dash_along(body, seat, -gold)
+		return
 	var shot := _incoming(game, body)
 	var dodge := (shot or _attacked(game, body)) and _rng.randf() < (RALLY_CATCH if shot is Rally else 0.42)
 	var catch := game.rules.rally and shot and dodge and (shot is Rally or _rng.randf() < BOLD_CATCH)
@@ -1310,7 +1407,7 @@ func _wanted(game: Series, body: Fighter) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	if game.pinata and game.pinata.catchable():
 		spots.append(game.pinata.soon(0.1))
-	if game.mode == Series.Mode.PAY and not game.job.carrier:
+	if game.mode == Series.Mode.PAY and not game.job.carrier and (not game.job.gold or game.job.gold.catchable(body)):
 		spots.append(game.job.cash)
 	for crate: Arena.Cache in game.arena.caches:
 		if body.ammo < 2 and crate.cooldown <= 0 and body.id not in crate.visitors:

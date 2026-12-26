@@ -81,7 +81,8 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 			dives = true
 	if _fall < -340.0 and not seat.held & Controls.JUMP and not body.thrown and not body.flung and dashing <= 0.0:
 		_fall = -340.0
-	var run := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) * (Fighter.SHAMBLE if body.undead else 1.0)
+	var run := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) \
+			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else 1.0)
 	if body.stage.world == Arena.Rules.World.RUSH:
 		run = minf(430.0, run * 1.3)
 	var fresh := seat.pressed & (Controls.LEFT | Controls.RIGHT) and not body.grip_time

@@ -638,7 +638,7 @@ func _style(left: Model.Remains) -> Wreck.Style:
 		&"punch": return Wreck.Style.PUNCH
 		&"beam": return Wreck.Style.BEAM
 		&"spikes", &"walls", &"rally", &"blast": return Wreck.Style.BURST
-		&"bite": return Wreck.Style.HEADLESS
+		&"bite", &"gold": return Wreck.Style.HEADLESS
 	var roll := _dice.randf()
 	match Powers.family(_causes.get(left.id, 0)):
 		# Discs cut people in half, saws take heads off, and rockets leave nothing standing.

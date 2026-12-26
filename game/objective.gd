@@ -2,13 +2,19 @@ extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Gold = preload("res://game/gold.gd")
 const Mode = Arena.Rules.Mode
 const CHANGE := 5.0
 const PAY_PERIOD := 0.5
 const CLAIM_RADIUS := 36.0
+## How long someone has to have the gold before they can throw it.
+const GRIP := 0.2
 const CONTESTED := -2
 const GATE_WIDTH := 88.0
 const GATE_HEIGHT := 74.0
+
+## How whoever has the gold got it: picked up, or out of the air from a teammate or a rival.
+enum Take { FOUND, CAUGHT, SNATCHED }
 
 class Desk:
 	var offset: float
@@ -35,6 +41,11 @@ class Desk:
 var mode: Mode
 var carrier: Fighter
 var cash := Vector2.ZERO
+## With Throw the Gold on: the gold while nobody has it. Without, it stays wherever it was dropped.
+var gold: Gold
+## How long the carrier has had it, and how they got it.
+var held := 0.0
+var take := Take.FOUND
 var inside := 0
 var points: Array[int] = [0, 0, 0, 0]
 var bank: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -71,7 +82,7 @@ func _init(arena: Arena, scoring: Mode) -> void:
 	mode = scoring
 	_stops = _learn(arena)
 	arena.ground.changes.clear()
-	cash = stop.pos - Vector2(0, 24)
+	_put_back()
 	for side: Arena.Slice in arena.others():
 		_unfold(side)
 	arena.unfolded.connect(_unfold)
@@ -113,8 +124,36 @@ func _temper(side: Variant, roof: Arena.Platform) -> void:
 func turn() -> void:
 	_tours[_arena.turn.from] = _stops
 	_stops = _tours[_arena.turn.to]
-	if mode == Mode.PAY and not carrier and not _arena.in_reach(cash):
-		cash = stop.pos - Vector2(0, 24)
+	if mode != Mode.PAY or carrier:
+		return
+	if not _arena.in_reach(cash) or (gold and (gold.home or _arena.ground.hits(gold.box()))):
+		_put_back()
+	elif gold:
+		gold.center_on(cash)
+
+
+# Hang the gold up at its stop.
+func _put_back() -> void:
+	cash = stop.pos - Vector2(0, 24)
+	if mode == Mode.PAY and _arena.rules.throw_gold:
+		gold = Gold.new(cash, _arena)
+
+
+## The carrier throws it the way they're aiming.
+func hurl() -> void:
+	gold = Gold.new(_arena.wrap_point(carrier.center()), _arena)
+	gold.hurl(carrier)
+	cash = gold.pos
+	carrier = null
+
+
+## Nothing counts any more, but the gold still goes where it was going.
+func drift(dt: float) -> void:
+	if carrier:
+		cash = _arena.wrap_point(carrier.center())
+	elif gold:
+		gold.advance(dt)
+		cash = gold.pos
 
 
 ## Which way is up from a stop: 1, or -1 for hanging. Rock doesn't change sides with gravity.
@@ -194,14 +233,23 @@ func _payday(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 	var earners: Array[Fighter] = []
 	if carrier:
 		cash = _arena.wrap_point(carrier.center())
+		held += dt
 		if carrier.hp:
 			_earn(carrier, dt, earners)
 		else:
+			if _arena.rules.throw_gold:
+				gold = Gold.new(cash, _arena)
+				gold.pop(signf(carrier.impact.x))
 			carrier = null
 		return earners
+	if gold:
+		gold.advance(dt)
+		if gold.lost():
+			_put_back()
+		cash = gold.pos
 	var closest := INF
 	for body: Fighter in fighters:
-		if not body.hp or body.entry > 0:
+		if not body.hp or body.entry > 0 or (gold and not gold.catchable(body)):
 			continue
 		var distance := _arena.delta(body.center(), cash).length()
 		if distance > CLAIM_RADIUS and not body.grabs(cash):
@@ -212,6 +260,12 @@ func _payday(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 		elif absf(distance - closest) <= 0.01:
 			# Nobody gets paid for a dead heat. Win a little room first.
 			carrier = null
+	if carrier:
+		held = 0.0
+		take = Take.FOUND
+		if gold and gold.hot:
+			take = Take.CAUGHT if gold.thrower.side == carrier.side else Take.SNATCHED
+		gold = null
 	return earners
 
 

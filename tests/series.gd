@@ -86,6 +86,7 @@ func _initialize() -> void:
 	_boots()
 	_dry_fire()
 	_gold_hands()
+	_gold_throws()
 	_hop_home()
 	_no_way_home()
 	_last_moves()
@@ -240,6 +241,9 @@ func _reserve_return() -> void:
 	# A loose check closes one start while the other pilot occupies the other.
 	stage.spawns.assign([Vector2(540, Stage.FLOOR), Vector2(740, Stage.FLOOR)])
 	game.job.cash = Vector2(740, Stage.FLOOR - 16)
+	if game.job.gold:
+		game.job.gold.center_on(game.job.cash)
+		game.job.gold.home = false
 	var survivor := Fighter.new(1, 1, stage.spawns[0], stage)
 	var out := Fighter.new(0, 0, survivor.pos + Vector2(32, 0), stage)
 	game.fighters.assign([out, survivor])
@@ -606,7 +610,10 @@ func _payday() -> void:
 	_ticks(game, 1)
 	if game.scores != [1, 0, 0, 0] or game.job.carrier or game.arena.delta(lost, game.job.cash).length() > 16:
 		_fail("A KO at the pay tick must drop the check, not pay either side")
+	# Where it comes to rest, if it was knocked loose.
+	_ticks(game, 60)
 	var rival := Fighter.new(3, 1, carrier.pos, game.arena)
+	rival.center_on(game.job.cash)
 	game.fighters[3] = rival
 	_ticks(game, 31)
 	if game.job.carrier != rival or game.scores != [1, 1, 0, 0]:
@@ -1991,6 +1998,73 @@ func _gold_hands() -> void:
 		_fail("Fire with hands full of gold went %s" % [said])
 
 
+# P1 picks up gold that can be thrown and lets fly at P2, 260 px to the right. P3 is P1's teammate.
+func _gold_throws() -> void:
+	# What's different, and everything that should come of it. The last number says how they got the gold: 0 off the
+	# floor, 1 out of the air from their own side, 2 from a rival.
+	var stories := {
+		&"nothing": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold"],
+		&"P1 is out of shots": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold"],
+		&"P1 holds fire": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold"],
+		&"P1 presses too soon": ["carry 0 x0"],
+		&"P1 throws it straight up": ["carry 0 x0", "heave 0", "hurl 0", "carry 0 x1"],
+		&"P2 dashes at it": ["carry 0 x0", "heave 0", "hurl 0", "carry 1 x2"],
+		&"P3 runs ahead of it": ["carry 0 x0", "heave 0", "hurl 0", "carry 2 x1"],
+		&"there's a wall": ["carry 0 x0", "heave 0", "hurl 0"],
+		&"nobody fetches it": ["carry 0 x0", "heave 0", "hurl 0", "carry 0 x0"],
+		&"P2 shoots P1": ["carry 0 x0", "cast 1", "ko 1>0 by shot", "drop 0", "carry 1 x0"],
+	}
+	for story: StringName in stories:
+		var said: Array[String] = []
+		var game := _gilded(said)
+		var seats := game.controls.seats
+		var bodies := game.fighters
+		var close := story == &"P2 shoots P1"
+		var walled := story in [&"there's a wall", &"nobody fetches it"]
+		if walled:
+			_wall(game.arena, Vector2(760, Stage.FLOOR))
+		if close:
+			bodies[1].center_on(Vector2(664, bodies[1].center().y))
+		if story == &"P3 runs ahead of it":
+			bodies[2].center_on(Vector2(700, bodies[2].center().y))
+		if story == &"P1 is out of shots":
+			bodies[0].ammo = 0
+		seats[0].aim = Vector2.UP if story == &"P1 throws it straight up" else Vector2.RIGHT
+		seats[1].aim = Vector2.LEFT
+		var press := 5 if story == &"P1 presses too soon" else 15
+		var release := 60 if story == &"P1 holds fire" else press
+		# It has to be all the way back first.
+		var due := maxi(release + 1, press + ceili(Fighter.HEAVE_TIME * 60))
+		var flew := 0
+		var fell := 0
+		var pace := INF
+		for tick: int in range(1, 415 if story == &"nobody fetches it" else 140):
+			seats[0].button(Controls.ATTACK, tick >= press and tick <= release and not close)
+			seats[1].button(Controls.ATTACK, tick == press and close)
+			seats[1].button(Controls.LEFT, tick in range(20, 32) if close else story == &"P2 dashes at it" and tick in range(40, 50))
+			seats[1].button(Controls.DODGE, story == &"P2 dashes at it" and tick in range(40, 44))
+			seats[2].button(Controls.RIGHT, story == &"P3 runs ahead of it" and tick in range(24, 74))
+			_ticks(game, 1)
+			if said.back() == "hurl 0" and not flew:
+				flew = tick
+				if flew != due:
+					_fail("Gold when it's %s must leave P1's hands after %d ticks, not %d" % [story, due, flew])
+			if said.back() == "drop 0" and not fell:
+				fell = tick
+			elif said.back() == "carry 1 x0" and fell:
+				if tick < fell + 15:
+					_fail("Gold that has just been knocked loose is nobody's for a moment")
+				fell = 0
+			if tick < 74 and said.back() == "carry 2 x1":
+				pace = minf(pace, bodies[2].velocity.x)
+		if said != stories[story]:
+			_fail("Gold when it's %s went %s" % [story, said])
+		if story == &"P3 runs ahead of it" and not is_equal_approx(pace, Fighter.SPEED * Fighter.LADEN):
+			_fail("Catching the gold must cost P3 a tenth of their speed, and it left them %f" % pace)
+		if story == &"there's a wall" and (game.job.gold.hot or game.job.gold.velocity or game.job.cash.x > 750):
+			_fail("Gold that ran into a wall must come to rest in front of it")
+
+
 func _hop_home() -> void:
 	# Where P3 and P2 stand, the ticks P1 holds jump from and lets go on, what else is going on,
 	# everything that should happen to P1's head and who does it, and the shots P1 (-1 if they're
@@ -3299,6 +3373,33 @@ func _job_room(game: Series) -> Arena:
 	])
 	game.job = Series.Objective.new(stage, game.mode)
 	return stage
+
+
+# The room with the gold hanging over P1's head and a long floor on both sides. P2 is on the right, P3 and P4 are out
+# of the way. Said gets everything that happens to the gold, to P1's empty gun and to anyone it hits.
+func _gilded(said: Array[String]) -> Series:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.start_form = 0
+	rules.worlds = 0
+	rules.throw_gold = true
+	var game := Series.new(inputs, 24, Series.Mode.PAY, rules)
+	var stage := _job_room(game)
+	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
+	_ticks(game, 68)
+	var stands: Array[float] = [640, 900, 1200, 100]
+	for id: int in 4:
+		game.fighters[id] = Fighter.new(id, game.side_of(id), Vector2(stands[id], Stage.FLOOR), stage)
+	var bout: WeakRef = weakref(game)
+	game.event.connect(func(kind: StringName, actor: int, target: int, _p: Vector2, value: int) -> void:
+		match kind:
+			&"carry": said.append("carry %d x%d" % [actor, value])
+			&"ko": said.append("ko %d>%d by %s" % [actor, target, (bout.get_ref() as Series).how])
+			&"heave", &"hurl", &"drop", &"absorb", &"cast", &"empty", &"throw", &"windup": said.append("%s %d" % [kind, actor])
+	)
+	return game
 
 
 # A wall one cell thick and 64 px tall, standing on this point.

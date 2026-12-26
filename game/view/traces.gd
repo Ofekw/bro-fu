@@ -1,12 +1,13 @@
 ## What's over in a moment: the way the gun of the opening demonstration shoots, the way the shot that knocked
 ## someone out came, the way a punch or a dive is about to go, and a mark of its own for a shot that was dodged
-## or wasted. Two of them may cover someone in the fight: the way of a punch, so they can see that it's meant for them,
-## and where a shot from right beside them came from, which would be hidden otherwise.
+## or wasted. Three of them may cover someone in the fight: the way of a punch and of thrown gold, so they can see that
+## it's meant for them, and where a shot from right beside them came from, which would be hidden otherwise.
 extends "res://game/view/air.gd"
 
 const Beam = preload("res://game/view/beam.gd")
 const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
+const Gold = preload("res://game/view/gold.gd")
 const Grave = preload("res://game/grave.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Powers = preload("res://game/powers.gd")
@@ -34,6 +35,8 @@ const LANE := 5.0
 const PUNCH := Vector2(34, 116)
 const THICK := 9.0
 const FIST := 22.0
+# The arrow for thrown gold goes this far. The gold itself flies on for longer.
+const THROW := 170.0
 const FRONT := 5.5
 # The way a zombie is about to leap: how far apart the dots along it are, how many there can be, and how big the first
 # and the last are.
@@ -75,6 +78,7 @@ var _prize := Prize.new()
 var _rescue := Rescue.new()
 var _beam := Beam.new()
 var _rally := Rally.new()
+var _gold := Gold.new()
 
 # The way each shot has come so far. Those of a demonstration stay until they've faded.
 var _trails: Dictionary[Cast.Pulse, Trail] = {}
@@ -233,6 +237,7 @@ func _ready() -> void:
 	add_child(_rescue)
 	add_child(_beam)
 	add_child(_rally)
+	add_child(_gold)
 
 
 func show_match(flat: Overlay) -> void:
@@ -243,6 +248,7 @@ func show_match(flat: Overlay) -> void:
 	_rescue.show_match(flat)
 	_beam.show_match(flat)
 	_rally.show_match(flat)
+	_gold.show_match(flat)
 	_clear()
 	if _series:
 		_series.event.connect(_event)
@@ -263,6 +269,7 @@ func tick(dt: float, eye: Vector3) -> void:
 	_rescue.tick(dt, eye)
 	_beam.tick(dt, eye)
 	_rally.tick(dt, eye)
+	_gold.tick(dt, eye)
 
 
 func _clear() -> void:
@@ -272,6 +279,7 @@ func _clear() -> void:
 	_rescue.clear()
 	_beam.clear()
 	_rally.clear()
+	_gold.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
@@ -428,6 +436,8 @@ func _warn() -> void:
 			_warn_leap(body, body.center(), body.pounce_way() * Fighter.POUNCE_SPEED, body.windup)
 		elif body.windup > 0.0:
 			_warn_ahead(body)
+		elif body.heave > 0.0:
+			_warn_throw(body)
 		elif body.grave and body.grave.seen() and _series.phase == Series.Phase.PLAY:
 			_warn_leap(body, body.grave.pos, body.grave.aim * Grave.LEAP_SPEED, body.grave.ripe())
 
@@ -453,6 +463,25 @@ func _warn_ahead(body: Fighter) -> void:
 		var end := start + way * (reach - FIST * 0.5)
 		_fist_backs.put(Transform3D(form, _spot(end, FRONT + 0.1)), Color(Look.INK, 0))
 		_fists.put(Transform3D(form, _spot(end, FRONT + 0.15)), tint)
+
+
+# The way the gold is about to go: an arrow that fills up until it can leave their hands.
+func _warn_throw(body: Fighter) -> void:
+	var from := body.center()
+	var way := body.aim
+	var reach := THROW * minf(1.0, _arena.ground.sweep(from, way * THROW, Vector2.ZERO).x)
+	var line := Vector2(PUNCH.x + THICK * 0.5, reach - FIST)
+	if line.y <= line.x:
+		return
+	var tint := Color(_color(body.id), 0)
+	var form := Basis(Vector3.BACK, -way.angle()) * Basis.from_scale(Vector3.ONE * _shrink(FRONT))
+	var full := lerpf(line.x, line.y, body.heave)
+	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way * reach).grow(20)):
+		var start := from + shift
+		_bar(start + way * line.x, start + way * line.y, THICK + 2.0 * RIM, FRONT, Color(Look.INK, 0))
+		_bar(start + way * line.x, start + way * full, THICK, FRONT + 0.05, tint)
+		_tip_backs.put(Transform3D(form, _spot(start + way * reach, FRONT + 0.1)), Color(Look.INK, 0))
+		_tips.put(Transform3D(form, _spot(start + way * reach, FRONT + 0.15)), tint)
 
 
 # Dots along the arc of a leap, up to the first rock. They fill up one after the other, and once they all have, it can

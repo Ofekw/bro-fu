@@ -124,6 +124,8 @@ var keel := 0.0
 # How far a punch is wound up, and whether the hand has nothing left to shoot with.
 var windup := 0.0
 var unarmed := false
+# How far back they had the gold a tick ago.
+var _heave := 0.0
 # Back from the grave, until it has bitten somebody, and how far it has reared up for a pounce.
 var undead := false
 var rear := 0.0
@@ -499,14 +501,18 @@ func pose(body: Fighter, dt: float) -> void:
 	wall = -body.wall if body.wall else wall
 	figure.climb = body.grip_time
 	# It rears up for a pounce the way others wind up a punch.
-	windup = 0.0 if undead else body.windup
+	windup = 0.0 if undead else maxf(body.windup, body.heave)
 	rear = body.windup if undead else 0.0
 	if hum > 0.0:
 		aim = mate
 	var bare := body.unarmed or undead
 	if bare and not unarmed:
 		throw()
-	unarmed = bare
+	elif _heave > 0.9 and body.heave <= 0.0:
+		_throw_time = 0.0
+	_heave = body.heave
+	# Nobody has a hand to spare for their gun with gold in their arms.
+	unarmed = bare or body.laden
 	figure.armed = 0.0 if unarmed else 1.0
 	_lift = -body.settle / UNIT
 	if absf(body.gust()) > 20.0:

@@ -118,6 +118,19 @@ def taken(what, step=1):
     return measure
 
 
+def gold(matches, what):
+    """How often something happened to the gold."""
+    return sum(match.get("gold", {}).get(what, 0) for match in matches)
+
+
+def gold_a_map(what):
+    """Builds a measure: the same for each map, in matches that had any gold to pick up."""
+    def measure(matches):
+        rush = [match for match in matches if gold([match], "found")]
+        return gold(rush, what) / len(rounds(rush)) if rush else None
+    return measure
+
+
 def nights(matches):
     return [entry for entry in rounds(matches) if entry.get("night")]
 
@@ -347,6 +360,7 @@ MEASURES = {
         ("By a bite", "{:.0f}%", lambda m: share(len(kos(m, "bite")), len(kos(m)))),
         ("By falling rock", "{:.0f}%", lambda m: share(len(kos(m, "rock")), len(kos(m)))),
         ("By dynamite", "{:.0f}%", lambda m: share(len(kos(m, "blast")), len(kos(m)))),
+        ("By thrown gold", "{:.0f}%", lambda m: share(len(kos(m, "gold")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
         ("By spikes", "{:.0f}%", lambda m: share(len(kos(m, "spikes")), len(kos(m)))),
     ],
@@ -398,6 +412,13 @@ MEASURES = {
         ("Shots sent back by a dash that wasn't level", "{:.0f}%", taken("shot", 2)),
         ("Player time in the top third of the map", "{:.0f}%", lambda m: share(
             sum(match["time"].get("high", 0) for match in m), sum(match["time"]["alive"] for match in m if "high" in match["time"]))),
+    ],
+    "GOLD RUSH": [
+        ("Times the gold changes hands on a map", "{:.1f}", gold_a_map("swaps")),
+        ("Times it's thrown on a map", "{:.1f}", gold_a_map("hurl")),
+        ("... that knocks a rival out", "{:.0f}%", lambda m: share(len(kos(m, "gold")), gold(m, "hurl"))),
+        ("... that a teammate catches", "{:.0f}%", lambda m: share(gold(m, "caught"), gold(m, "hurl"))),
+        ("... that a rival snatches out of the air", "{:.0f}%", lambda m: share(gold(m, "snatched"), gold(m, "hurl"))),
     ],
     "CROWDING": [
         ("Pixels to the nearest rival", "{:.0f}", per("space", "gap", "faced")),

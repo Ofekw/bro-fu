@@ -764,8 +764,10 @@ func _mode_recall() -> void:
 		_fail("Could not remove test mode")
 
 
+# Two could only chase each other for the gold, unless it can be thrown.
 func _gold_takes_three() -> void:
 	_fresh_game()
+	game.rules.throw_gold = false
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
 	for step: int in Series.Mode.PAY:
@@ -777,8 +779,18 @@ func _gold_takes_three() -> void:
 	_click(Hud.choice_rect(Series.Mode.PAY).get_center())
 	if game.mode != Series.Mode.RUN or game.notice_time <= 0.0:
 		_fail("With two seated, neither browsing back nor a click may pick Gold Rush")
+	_fresh_game()
+	game.rules.throw_gold = true
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
+	for step: int in Series.Mode.PAY:
+		_key(KEY_TAB)
+	_play()
+	if not game.series or game.series.mode != Series.Mode.PAY or game.series.players.size() != 2:
+		_fail("Two can play Gold Rush when the gold can be thrown")
 	for solo: bool in [false, true]:
 		_boot()
+		game.rules.throw_gold = false
 		_key(KEY_ENTER)
 		_key(KEY_A)
 		if solo:

@@ -159,7 +159,8 @@ class Ledger:
 	const REACH := 210.0
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
-		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite"]
+		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite",
+		&"hurl"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -177,6 +178,12 @@ class Ledger:
 	var dashes := {"level":0, "up":0, "down":0, "rising":0, "falling":0}
 	var takes := {"ammo":[0, 0, 0], "prize":[0, 0, 0], "head":[0, 0, 0], "gold":[0, 0, 0], "shot":[0, 0, 0]}
 	var _rush := {}
+	# What became of the gold: how often it was thrown, picked up, caught from a teammate or snatched from a rival, and how
+	# often whoever got it wasn't the last one to have it.
+	var gold := {"hurl":0, "found":0, "caught":0, "snatched":0, "swaps":0}
+	var _bearer := -1
+	# Where everyone was when it was last thrown.
+	var _lob := {}
 	# Every shot that was sent back, and how many times that made.
 	var rallies: Array[Dictionary] = []
 	# Every hand that came out of the ground, what the zombie it belonged to got up to, and whoever was left with a lost
@@ -316,6 +323,7 @@ class Ledger:
 				_loose.clear()
 				_tells.clear()
 				_entered.clear()
+				_bearer = -1
 				rounds.append({"map":bout.map, "night":bout.arena.get(&"night") == true, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
 					"space":{"play":0, "alive":0, "swarmed":0, "moving":0, "most":0}})
 			&"cast":
@@ -324,7 +332,7 @@ class Ledger:
 				for shot: Cast.Pulse in bout.pulses:
 					if not _shots.has(shot):
 						_shots[shot] = {"frame":frame, "spots":spots}
-			&"windup", &"dive", &"hand":
+			&"windup", &"dive", &"hand", &"heave":
 				_tells[actor] = frame
 			&"rear":
 				_reared[actor] = frame
@@ -343,8 +351,14 @@ class Ledger:
 				rescues.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 			&"butt":
 				butts.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
+			&"hurl":
+				_lob = _spots(bout)
+				gold.hurl += 1
 			&"carry":
 				_take(bout, "gold", actor)
+				gold[["found", "caught", "snatched"][data]] += 1
+				gold.swaps += int(_bearer not in [-1, actor])
+				_bearer = actor
 			&"rally":
 				_take(bout, "shot", actor)
 				_shots[bout.cause] = {"frame":frame, "spots":_spots(bout)}
@@ -392,7 +406,7 @@ class Ledger:
 				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
 				if bout.fighters[bout.players.find(target)].get(&"undead") == true:
 					report.undead = true
-				if how in [&"punch", &"stomp", &"bite", &"beam", &"rock", &"blast"]:
+				if how in [&"punch", &"stomp", &"bite", &"beam", &"rock", &"blast", &"gold"]:
 					var told := int(_tells.get(actor, frame))
 					if how == &"rock":
 						told = _loosened(bout, target)
@@ -401,6 +415,8 @@ class Ledger:
 					report.how = str(how)
 					report.dash = _dash.get(target, false)
 					report.warning = frame - told
+					if how == &"gold" and _lob.has_all([actor, target]):
+						report.away = roundi(bout.arena.delta(_lob[actor], _lob[target]).length())
 				elif actor < 0:
 					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
 				else:
@@ -510,7 +526,7 @@ class Ledger:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
 			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues, "butts":butts,
-			"picks":picks, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
+			"picks":picks, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -848,7 +864,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			var how: Variant = match_now.get(&"how")
 			if how:
 				report.how = how
-			if how not in [&"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"blast"]:
+			if how not in [&"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"blast", &"gold"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := Film.on_screen(match_now, at)

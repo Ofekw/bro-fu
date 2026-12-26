@@ -114,7 +114,7 @@ const BLINK := 0.06
 # Whoever is out goes without a marker until their pieces have flown apart.
 const APART := 10.0 / 60.0
 # What goes beside their skull if whoever or whatever did it may not be there to see.
-const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS}
+const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS, &"gold": Icon.GOLD}
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
@@ -599,10 +599,10 @@ func _patch(middle: Vector2, half: Vector2) -> Rect2:
 	return Rect2(pin(middle) - on, on * 2.0)
 
 
-# Someone about to punch or dive, or doing it, or with an arm up for The Bro-Fu. That pose is all the warning
-# the others get.
+# Someone about to punch, dive or throw the gold, or doing it, or with an arm up for The Bro-Fu. That pose is all the
+# warning the others get.
 static func _bracing(body: Fighter) -> bool:
-	return body.windup > 0.0 or body.lunge > 0.0 or body.diving or body.arm > 0.0
+	return body.windup > 0.0 or body.lunge > 0.0 or body.diving or body.arm > 0.0 or body.heave > 0.0
 
 
 # How tall that makes them.
@@ -865,7 +865,7 @@ func _follow_hand(body: Fighter, mark: Mark, dt: float) -> void:
 func _can_go(body: Fighter, mark: Mark) -> bool:
 	if _rising(body):
 		return body.grave.out >= Grave.READY
-	return mark.rest <= 0.0 and not body.busy if body.undead else series.shot_ready(body)
+	return mark.rest <= 0.0 and not body.busy if body.undead else series.shot_ready(body) or series.throw_ready(body)
 
 
 # How much of the wait for that is left, from 1 to 0.
@@ -1329,7 +1329,7 @@ func _omen() -> void:
 
 # Which way the next shot goes. White at its heart means the gun is ready.
 func _dart(body: Fighter, mark: Mark) -> void:
-	if series.phase > Series.Phase.PLAY or _waiting() or series.carrying(body) or _bracing(body):
+	if series.phase > Series.Phase.PLAY or _waiting() or (series.carrying(body) and not body.laden) or _bracing(body):
 		return
 	var ready := _can_go(body, mark)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
@@ -1416,7 +1416,7 @@ func _signs() -> void:
 		return
 	match series.mode:
 		Series.Mode.PAY:
-			if not job.carrier:
+			if not job.carrier and not (job.gold and job.gold.hot):
 				_sign(_goal_sign, job.cash, Icon.GOLD, Look.GOLD[1])
 		Series.Mode.RUN:
 			_sign(_goal_sign, job.target, Icon.GATE, Look.GOOD)

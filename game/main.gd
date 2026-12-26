@@ -27,7 +27,7 @@ var rock_3d := true
 var stage_night := -1
 # -1 lets the weather come and go. Any other number picks one of the hour's, for good: ?weather=1 or --weather=1.
 var stage_weather := -1
-# Two players hardly fire in Gold Rush, so until the gold can be thrown it takes a third.
+# Two players hardly fire in Gold Rush unless they can throw the gold, so without that it takes a third.
 var gold_for_two := false
 # Takes the fallen apart in 3D. ?blood=flat and --blood=flat go back to the flat picture's blood.
 var blood_3d := true
@@ -476,12 +476,16 @@ func _choose(i: int) -> Controls.Cue:
 
 
 func _needs_third(kind: Series.Mode) -> bool:
-	return kind == Series.Mode.PAY and controls.lineup().size() == 2 and not gold_for_two
+	return kind == Series.Mode.PAY and controls.lineup().size() == 2 and not _gold_for_two()
+
+
+func _gold_for_two() -> bool:
+	return gold_for_two or rules.throw_gold
 
 
 # How many have to fight in this mode.
 func _needed() -> int:
-	return Ui.Fighters.needed(mode, gold_for_two)
+	return Ui.Fighters.needed(mode, _gold_for_two())
 
 
 # Puts a computer player in each of these seats that is still open.
@@ -797,6 +801,6 @@ func tick(dt: float) -> void:
 		hud.guide = guide
 		hud.drill.leaving = _leaving / LEAVES
 		hud.options = rules
-		hud.gold_for_two = gold_for_two
+		hud.gold_for_two = _gold_for_two()
 		hud.break_owner = pause_owner
 		hud.refresh(dt, controls, series, mode, paused, notice if notice_time > 0 else "")
