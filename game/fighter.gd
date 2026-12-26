@@ -5,12 +5,15 @@ const Controls = preload("res://game/controls.gd")
 const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Powers = preload("res://game/powers.gd")
+const Sword = preload("res://game/sword.gd")
 const Paths = Arena.Paths
 
 enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP, DIVE, THUD }
 enum Hit { NONE, ABSORB, HURT, KO, CLONK }
 # What an empty hand has just started.
 enum Fist { NONE, WINDUP, THROW, PUNCH }
+# What they have just started with the sword in their hand.
+enum Blade { NONE, SLASH, THROW }
 
 const FULL_HP := 1
 const HALF_HEIGHT := 16.0
@@ -54,6 +57,25 @@ const FIST_REST := 0.3
 const FIST_REACH := 30.0
 const FIST_WIDTH := 15.0
 const FIST_HOLE := 22.0
+# In a sword fight a punch comes sooner, and it knocks people down: how fast they fly, how long they lie there, and how
+# long after that nobody can knock them down again. A jump on their head only squashes them.
+const JAB_TIME := 0.16
+const KNOCK := 620.0
+const KNOCK_LIFT := 320.0
+const DAZE_TIME := 0.9
+const SQUASH_TIME := 0.7
+const STEADY := 0.6
+# Two swords that meet: how long they stay locked, how hard that pushes them apart, and how soon either can slash again.
+const LOCK_TIME := 0.08
+const CLASH_PUSH := 560.0
+const CLASH_TIME := 0.2
+# They meet a little further out than they cut.
+const CLASH_ROOM := 16.0
+# A slash takes them this fast towards a rival who's only just too far away.
+const STEP_IN := 300.0
+const STEP_ROOM := 38.0
+# How fast they have to come down on a head to squash it.
+const TREAD := 240.0
 # Down in the air: curl up, then drop boots first. BOOTS is how close the feet come to the middle of whoever they hit.
 const CURL_TIME := 0.28
 const CURL_BRAKE := 3300.0
@@ -161,6 +183,12 @@ var landing: Vector2
 var knee := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
 var reel := 0.0
+## Their sword, wherever it is. Null in a gunfight.
+var sword: Sword
+## Seconds left knocked down.
+var daze := 0.0
+## Seconds left with their sword locked to someone else's.
+var lock := 0.0
 ## What knocked them out: a shot, one that was sent back, thrown gold, a punch, a stomp, a bite, the beam, spikes, rock or
 ## the walls.
 var ko_how := &""
@@ -181,7 +209,7 @@ var firing := false
 var catching := 0.0
 ## Can't shoot, throw a punch or dive just now.
 var busy: bool:
-	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0
+	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0 or daze > 0.0 or lock > 0.0
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
 var _perch := Arena.Platform.new(0, 0, 2 * HALF_WIDTH, Arena.Kind.ROCK)
@@ -216,6 +244,11 @@ var _committed: bool:
 var _struck := 0
 var _smashed := false
 var _dive_left := 0.0
+# How long nobody can knock them down, and which way they fly once their sword comes free.
+var _steady := 0.0
+var _recoil := Vector2.ZERO
+# How long a press on Throw still counts.
+var _throw_buffer := 0.0
 
 
 func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
@@ -227,6 +260,9 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	capacity = arena.rules.ammo
 	ammo = capacity
 	shielded = arena.rules.start_shield
+	if arena.rules.swords:
+		sword = Sword.new(index, arena)
+		unarmed = true
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
 	find_footing()
@@ -305,6 +341,7 @@ func clear_buffered_input() -> void:
 	_queued_roof_jump = false
 	_queued_dash = 0.0
 	_fist_buffer = 0.0
+	_throw_buffer = 0.0
 	windup = 0.0
 	heave = 0.0
 
@@ -312,11 +349,14 @@ func clear_buffered_input() -> void:
 # Drop whatever a fist or a pair of boots was doing.
 func calm() -> void:
 	_fist_buffer = 0.0
+	_throw_buffer = 0.0
 	windup = 0.0
 	heave = 0.0
 	lunge = 0.0
 	diving = false
 	hang = 0.0
+	if sword and sword.in_hand():
+		sword.go(Sword.State.HAND)
 
 
 # Whether there's an arm to put up for The Bro-Fu.
@@ -369,6 +409,7 @@ func lug(dt: float, seat: Controls.Seat) -> Fist:
 func spend_fire() -> void:
 	_attack_buffer = 0.0
 	_fist_buffer = 0.0
+	_throw_buffer = 0.0
 	dry = false
 
 
@@ -495,6 +536,31 @@ func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 	ground = null
 
 
+## Off their feet from a punch or a jump on their head, for this long.
+func knock_down(way: Vector2, force: float, time: float) -> Hit:
+	if hp <= 0:
+		return Hit.NONE
+	if _swallows([]):
+		return Hit.ABSORB
+	if entry > 0.0 or protection > 0.0 or _steady > 0.0:
+		return Hit.NONE
+	impact = way
+	stagger(way, force, time)
+	velocity.y = -KNOCK_LIFT * down if force else 200.0 * down
+	daze = time
+	_steady = time + STEADY
+	return Hit.CLONK
+
+
+## Hang on to someone else's sword for a moment, and then fly off this way.
+func lock_blades(way: Vector2) -> void:
+	stagger(way, 0.0, LOCK_TIME)
+	velocity = Vector2.ZERO
+	lock = LOCK_TIME
+	_recoil = way
+	sword.rest = LOCK_TIME + CLASH_TIME
+
+
 ## Blown off their feet by a blast that hasn't hurt them, at this speed. In the air they can still do everything they
 ## always can. A dash gets them through it unmoved.
 func fling(push: Vector2) -> bool:
@@ -526,6 +592,87 @@ func gust() -> float:
 	return _shove if flung else 0.0
 
 
+## What the two sword buttons do with it in hand: one slashes, the other throws, both the moment they're pressed.
+func wield(dt: float, seat: Controls.Seat) -> Blade:
+	# A press that comes too early counts as soon as it can.
+	if dry:
+		_fist_buffer = maxf(_fist_buffer, minf(maxf(sword.rest, dash) + dt, 0.3))
+	if seat.pressed & Controls.THROW:
+		_throw_buffer = maxf(_throw_buffer, minf(maxf(dash, Sword.SLASH_TIME) + dt, 0.3))
+	if sword.state == Sword.State.SLASH:
+		if sword.age < Sword.SLASH_TIME and dash <= 0.0:
+			return Blade.NONE
+		sword.go(Sword.State.HAND)
+	if dash > 0.0 or busy:
+		return Blade.NONE
+	if _throw_buffer > 0.0:
+		spend_fire()
+		_swing_at_aim()
+		sword.fly(center(), aim)
+		_fist_rest = THROW_REST
+		return Blade.THROW
+	if _fist_buffer <= 0.0 or sword.rest > 0.0:
+		return Blade.NONE
+	spend_fire()
+	_swing_at_aim()
+	_smashed = false
+	sword.slash()
+	return Blade.SLASH
+
+
+func _swing_at_aim() -> void:
+	entry = 0.0
+	swing = aim
+	if aim.x:
+		facing = signf(aim.x)
+
+
+## Take a step the way they slash.
+func step_in() -> void:
+	_cast_step = swing * STEP_IN
+
+
+func slashing() -> bool:
+	return sword != null and sword.state == Sword.State.SLASH and dash <= 0.0
+
+
+## Whether their slash gets to someone whose middle is here, or would with this much more reach.
+func cuts(at: Vector2, room := 0.0) -> bool:
+	var bit := _nearest_bit(at)
+	return bit.length() <= sword.reach + room + HALF_WIDTH and _ahead(bit, sword.arc) \
+		and stage.shot_cover(center(), bit).fraction > 1
+
+
+## Whether their slash is in the way of someone whose middle is here.
+func fends(at: Vector2) -> bool:
+	return slashing() and _ahead(_nearest_bit(at), Sword.GUARD)
+
+
+## Whether their slash hits a sword that's flying at them.
+func parries(other: Sword) -> bool:
+	return slashing() and other.passes(center()).length() <= sword.reach + other.edge \
+		and _ahead(stage.delta(center(), other.last), Sword.GUARD)
+
+
+## Where their slash has just gone into rock, once per slash.
+func carve() -> Vector2:
+	if not slashing() or _smashed or sword.age < Sword.LANDS:
+		return Vector2.INF
+	return _smash(swing * sword.reach)
+
+
+# The part of someone whose middle is here that's closest, as seen from their own middle.
+func _nearest_bit(at: Vector2) -> Vector2:
+	var gap := stage.delta(center(), at)
+	var spine := Vector2(0, HALF_HEIGHT - HALF_WIDTH)
+	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, gap - spine, gap + spine)
+
+
+# Whether that lies within this angle of the way they slash. Right up close everything does.
+func _ahead(gap: Vector2, arc: float) -> bool:
+	return gap.length() <= Sword.CLOSE or absf(swing.angle_to(gap)) <= arc
+
+
 # What the fire button does once the gun is empty. Runs after the shots, so the press that fired the last one is spent.
 func brawl(dt: float, seat: Controls.Seat) -> Fist:
 	_fist_rest = maxf(0.0, _fist_rest - dt)
@@ -541,10 +688,10 @@ func brawl(dt: float, seat: Controls.Seat) -> Fist:
 		windup = 0.01
 		return Fist.WINDUP
 	_fist_age += dt
-	windup = minf(1.0, _fist_age / WINDUP_TIME)
+	windup = minf(1.0, _fist_age / (JAB_TIME if sword else WINDUP_TIME))
 	if not (seat.held & Controls.ATTACK):
 		_let_go = minf(_let_go, _fist_age)
-	if _let_go == INF or dash > 0.0 or catching > 0.0:
+	if (_let_go == INF and not sword) or dash > 0.0 or catching > 0.0:
 		return Fist.NONE
 	if not unarmed and _let_go <= TAP_TIME:
 		windup = 0.0
@@ -634,17 +781,26 @@ func _lunge() -> void:
 
 # Whether this punch or dive has got to someone it hasn't hit yet, whose middle is here.
 func reaches(rival: int, at: Vector2) -> bool:
-	if _struck & (1 << rival):
+	if (lunge > 0.0 or diving) and _struck & (1 << rival):
 		return false
 	if lunge > 0.0:
 		var gap := stage.delta(center(), at)
 		var spine := Vector2(0, HALF_HEIGHT - HALF_WIDTH)
 		var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, swing * FIST_REACH, gap - spine, gap + spine)
 		return near[0].distance_to(near[1]) <= FIST_WIDTH and stage.shot_cover(center(), near[1]).fraction > 1
-	if diving and hang <= 0.0:
+	if treads():
 		var gap := stage.delta(at, pos)
-		return absf(gap.x) <= BOOTS.x and absf(gap.y) <= BOOTS.y
+		# Whoever only drops has to come from above.
+		return absf(gap.x) <= BOOTS.x and absf(gap.y) <= BOOTS.y and (diving or gap.y * down < 0.0)
 	return false
+
+
+## Whether they squash whoever they come down on. With swords an ordinary jump does that too.
+func treads() -> bool:
+	if diving:
+		return hang <= 0.0
+	return sword != null and not ground and hang <= 0.0 and dash <= 0.0 and lunge <= 0.0 and daze <= 0.0 \
+		and velocity.y * down > TREAD
 
 
 func landed_on(rival: int) -> void:
@@ -653,9 +809,10 @@ func landed_on(rival: int) -> void:
 
 # Where a punch has just gone into rock, once per punch.
 func smash() -> Vector2:
-	if lunge <= 0.0 or _smashed:
-		return Vector2.INF
-	var travel := swing * FIST_REACH
+	return Vector2.INF if lunge <= 0.0 or _smashed else _smash(swing * FIST_REACH)
+
+
+func _smash(travel: Vector2) -> Vector2:
 	var reach := stage.ground.sweep(center(), travel, Vector2.ZERO).x
 	if reach > 1:
 		return Vector2.INF
@@ -823,8 +980,15 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	var motion := Move.NONE
 	knee = maxf(0.0, knee - dt) if ground else 0.0
 	reel = maxf(0.0, reel - dt)
+	daze = maxf(0.0, daze - dt)
+	_steady = maxf(0.0, _steady - dt)
+	if lock > 0.0:
+		lock = maxf(0.0, lock - dt)
+		if lock <= 0.0:
+			stagger(_recoil, CLASH_PUSH, CLASH_TIME)
+			velocity.y += _recoil.y * CLASH_PUSH * 0.5
 	flung = flung and not (ground or gripping or dash > 0.0 or _committed)
-	var axis := seat.move_axis() if knee <= 0.0 else 0.0
+	var axis := seat.move_axis() if knee <= 0.0 and daze <= 0.0 else 0.0
 	var fresh_steer := signf(axis) != _last_axis or bool(seat.pressed & (Controls.LEFT | Controls.RIGHT))
 	_last_axis = signf(axis)
 	here += dt
@@ -834,6 +998,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	_attack_buffer = 0.12 if shooting else maxf(0.0, _attack_buffer - dt)
 	dry = not ammo and bool(seat.pressed & (Controls.ATTACK | Controls.DODGE if undead else Controls.ATTACK))
 	_fist_buffer = 0.12 if dry else maxf(0.0, _fist_buffer - dt)
+	_throw_buffer = 0.12 if sword and seat.pressed & Controls.THROW else maxf(0.0, _throw_buffer - dt)
 	if ammo:
 		unarmed = false
 	protection = maxf(0.0, protection - dt)
@@ -871,7 +1036,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_queued_roof_jump = false
 		_fresh_up = FRESH_UP
 	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.
-	var posed := firing or catching > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0)) \
+	var posed := firing or catching > 0.0 or lock > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0)) \
 		or (undead and windup > 0.0 and ground != null)
 	if ground != null:
 		_wall_grace = 0.0
@@ -881,15 +1046,20 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_ledge_grace = 0.095
 		if not stands:
 			ground = null
-		elif seat.pressed & Controls.DROP and knee <= 0.0 and not posed:
+		elif seat.pressed & Controls.DROP and knee <= 0.0 and daze <= 0.0 and not posed:
 			var door := arena.station_at(pos, arena.doors)
 			if door >= 0 and not door_locked and dash <= 0 and not (seat.pressed & Controls.DODGE):
+				if sword:
+					_queued_jump = 0.0
 				pos = arena.entry(arena.doors[1 - door])
 				find_footing()
 				transfers += 1
 				door_locked = true
 				return Move.WARP
 			if not _on_rock():
+				if sword:
+					# A pad drops with Down and Jump together, so that's no jump.
+					_queued_jump = 0.0
 				ground = null
 				pos.y += arena.ground.reach_y(box(), 5.0 * down)
 				velocity.y = 190.0 * down
@@ -949,9 +1119,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			if glide > absf(running):
 				running = signf(velocity.x) * glide
 		velocity.x = running
-	if knee > 0.0 and seat.pressed & Controls.DODGE:
+	if (knee > 0.0 or daze > 0.0) and seat.pressed & Controls.DODGE:
 		_queued_dash = 0.12
-	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0 and not undead:
+	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0 and daze <= 0.0 and not undead:
 		if _committed and axis:
 			facing = signf(axis)
 		var curled := diving and hang > 0.0
@@ -1010,7 +1180,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		var outcome := _dive(dt, arena)
 		return outcome if outcome != Move.NONE else motion
 
-	if _queued_jump > 0.0 and knee <= 0.0:
+	if _queued_jump > 0.0 and knee <= 0.0 and daze <= 0.0:
 		if ground == null and kick:
 			motion = Move.KICK
 			facing = kick

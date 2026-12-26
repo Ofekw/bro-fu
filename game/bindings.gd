@@ -13,7 +13,7 @@ enum Side { DESK, PAD }
 const ACTIONS := [1, 2, 4, 32, 8, 16, 64]
 const NAMES := ["MOVE LEFT", "MOVE RIGHT", "JUMP", "DROP", "SHOOT", "DASH", "BRO-FU"]
 const IDS := ["left", "right", "jump", "drop", "shoot", "dash", "bro"]
-const SLOTS := [3, 2]
+const SLOTS := [3, 3]
 const NONE := -1
 # Mouse buttons and triggers share a code space with keys and pad buttons.
 const MOUSE := 1 << 24
@@ -30,6 +30,13 @@ const DEFAULTS := [
 		[JOY_BUTTON_LEFT_SHOULDER, TRIGGER | JOY_AXIS_TRIGGER_LEFT],
 	],
 ]
+# What a pad does in a sword fight. Down is for aiming there, so it doesn't drop by itself.
+const SWORD_PAD := [
+	[JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_DPAD_RIGHT], [JOY_BUTTON_A], [],
+	[JOY_BUTTON_B, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER], [JOY_BUTTON_X],
+	[JOY_BUTTON_Y, TRIGGER | JOY_AXIS_TRIGGER_LEFT, TRIGGER | JOY_AXIS_TRIGGER_RIGHT],
+]
+const SWORD_NAMES := {"shoot": "SLASH", "bro": "THROW"}
 # Pause, start, fullscreen and sound answer these everywhere, even mid-match.
 const RESERVED := [
 	[KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_F11, KEY_M],
@@ -76,6 +83,9 @@ const PAD_NAMES := {
 const VERSION := 2
 const SECTIONS := ["p1", "p2", "p3", "p4"]
 
+## Whether everyone fights with swords. That has buttons and a file of its own.
+static var swords := false
+
 # table[side][row] holds SLOTS[side] codes, NONE for an empty slot.
 var table: Array = []
 # Entries the last read had to drop or replace.
@@ -95,7 +105,7 @@ func reset() -> void:
 			var slots := []
 			slots.resize(SLOTS[side])
 			slots.fill(NONE)
-			var preset: Array = DEFAULTS[side][row]
+			var preset: Array = defaults(side)[row]
 			for i: int in preset.size():
 				slots[i] = preset[i]
 			rows.append(slots)
@@ -120,10 +130,10 @@ func missing() -> String:
 	# Bro-Fu is a house rule, and nobody has to use it.
 	for side: int in SLOTS.size():
 		for row: int in ACTIONS.size():
-			if IDS[row] == "bro" or (side == Side.PAD and ACTIONS[row] in [1, 2, 32]):
+			if (IDS[row] == "bro" and not swords) or (side == Side.PAD and ACTIONS[row] in [1, 2, 32]):
 				continue
 			if table[side][row].all(func(input: int) -> bool: return input == NONE):
-				return "NO %s FOR %s" % ["KEY" if side == Side.DESK else "PAD BUTTON", NAMES[row]]
+				return "NO %s FOR %s" % ["KEY" if side == Side.DESK else "PAD BUTTON", name_of(row)]
 	return ""
 
 
@@ -204,7 +214,7 @@ func read(file: ConfigFile, section: String) -> void:
 		# Broken rows take their defaults last, minus any input the file already uses.
 		for row: int in broken:
 			var slot := 0
-			for input: int in DEFAULTS[side][row]:
+			for input: int in defaults(side)[row]:
 				if not seen.has(input):
 					rows[row][slot] = input
 					seen[input] = true
@@ -212,6 +222,14 @@ func read(file: ConfigFile, section: String) -> void:
 		loaded.append(rows)
 	table = loaded
 	_index()
+
+
+static func defaults(side: int) -> Array:
+	return SWORD_PAD if swords and side == Side.PAD else DEFAULTS[side]
+
+
+static func name_of(row: int) -> String:
+	return SWORD_NAMES.get(IDS[row], NAMES[row]) if swords else NAMES[row]
 
 
 static func _entry(side: int, row: int) -> String:

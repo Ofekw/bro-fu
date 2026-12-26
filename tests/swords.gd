@@ -1,0 +1,512 @@
+extends SceneTree
+
+# The sword fight. Above all: two people who slash or throw at each other never both go down.
+
+const Arena = preload("res://game/arena.gd")
+const Bindings = preload("res://game/bindings.gd")
+const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Series = preload("res://game/series.gd")
+const Stage = preload("res://tests/stage.gd")
+const Sword = preload("res://game/sword.gd")
+
+const STEP := 1.0 / 60
+# How many ticks after the press a slash kills.
+const LANDS := 5
+# How far two people who dash at each other get, with both dashes together.
+const DASHED := 300.0
+
+var _game: Series
+# What has happened in the match so far, like "clash 0>1".
+var _said: Array[String] = []
+var _failed := false
+
+
+# Writes down what the match asks it, and answers however the check wants.
+class Spy extends "res://game/perks.gd":
+	var calls: Array[StringName] = []
+	var saves := false
+	var bounces := false
+
+	func slash(_body: Fighter) -> void:
+		calls.append(&"slash")
+
+	func throw(_sword: Sword) -> void:
+		calls.append(&"throw")
+
+	func fly(_sword: Sword, _dt: float) -> void:
+		calls.append(&"fly")
+
+	func rock(sword: Sword, _at: Vector2, normal: Vector2) -> bool:
+		calls.append(&"rock")
+		if bounces:
+			sword.velocity = sword.velocity.bounce(normal)
+			sword.way = sword.velocity.normalized()
+		return bounces
+
+	func land(_sword: Sword) -> void:
+		calls.append(&"land")
+
+	func cut(_sword: Sword, _rival: Fighter) -> void:
+		calls.append(&"cut")
+
+	func fetch(_body: Fighter, _sword: Sword) -> void:
+		calls.append(&"fetch")
+
+	func dash(_body: Fighter) -> void:
+		calls.append(&"dash")
+
+	func jump(_body: Fighter) -> void:
+		calls.append(&"jump")
+
+	func stomp(_body: Fighter, _rival: Fighter) -> void:
+		calls.append(&"stomp")
+
+	func punch(_body: Fighter, _rival: Fighter) -> void:
+		calls.append(&"punch")
+
+	func whistle(_body: Fighter) -> bool:
+		calls.append(&"whistle")
+		return true
+
+	func struck(_body: Fighter, _by: Fighter, how: StringName) -> bool:
+		calls.append(StringName("struck by " + how))
+		return saves
+
+
+func _initialize() -> void:
+	Bindings.swords = true
+	_check_slashes_meet()
+	_check_slash()
+	_check_throw()
+	_check_sent_back()
+	_check_throws_meet()
+	_check_fists_and_boots()
+	_check_rock()
+	_check_perks()
+	_check_buttons()
+	Bindings.swords = false
+	_game = null
+	quit(int(_failed))
+
+
+# However much later the other one starts, from either side, on foot, in the air and out of a dash.
+func _check_slashes_meet() -> void:
+	for way: String in ["standing", "jumping", "one jumping", "dashing"]:
+		for apart: float in [30.0, 50.0, 70.0, 90.0]:
+			for first: int in 2:
+				for late: int in 11:
+					_pair(apart + (DASHED if way == "dashing" else 0.0))
+					var told := "%s, %d px apart, P%d %d ticks before the other" % [way, apart, first + 1, late]
+					var start := 0
+					if way == "dashing":
+						_press(0, Controls.DODGE)
+						_press(1, Controls.DODGE)
+						start = 10
+					elif way != "standing":
+						_hold(first, Controls.JUMP)
+						if way == "jumping":
+							_hold(1 - first, Controls.JUMP)
+						start = 6
+					for tick: int in start + late + 24:
+						if tick == start:
+							_slash_at(first)
+						if tick == start + late:
+							_slash_at(1 - first)
+						_ticks(1)
+					var clashes := _said.count("clash 0>1")
+					if _dead() == 2:
+						_fail("Slashing at each other, %s: both are dead. %s" % [told, _said])
+					elif clashes > 1:
+						_fail("Slashing at each other, %s: they clash %d times" % [told, clashes])
+					elif clashes and _dead():
+						_fail("Slashing at each other, %s: they clash and somebody dies. %s" % [told, _said])
+					elif way == "standing" and late <= LANDS and not clashes:
+						_fail("Slashing at each other, %s: there's no clash. %s" % [told, _said])
+					elif clashes and way == "standing" and _apart() < apart + 40:
+						_fail("Slashing at each other, %s: the clash leaves them %d px apart" % [told, _apart()])
+
+
+func _check_slash() -> void:
+	_pair(50)
+	_slash_at(0)
+	_ticks(LANDS)
+	_expect("A slash before it lands", ["slash 0"])
+	_ticks(3)
+	_expect("A slash", ["slash 0", "ko 0>1 slash"])
+
+	_pair(50)
+	_slash_at(0)
+	_game.controls.seats[1].aim = Vector2.RIGHT
+	_press(1, Controls.ATTACK)
+	_ticks(12)
+	_expect("A slash at someone who slashes the other way", ["slash 0", "slash 1", "ko 0>1 slash"])
+
+	_pair(50)
+	_game.controls.seats[0].aim = Vector2.LEFT
+	_press(0, Controls.ATTACK)
+	_ticks(12)
+	_expect("A slash away from someone", ["slash 0"])
+
+	_pair(60)
+	Stage.rock(_game.arena, Vector2(632, Stage.FLOOR - 64), Vector2(648, Stage.FLOOR))
+	_slash_at(0)
+	_ticks(12)
+	_expect("A slash at a wall with someone behind it", ["slash 0"])
+
+	_pair(200)
+	_slash_at(0)
+	_ticks(3)
+	_press(0, Controls.ATTACK)
+	_ticks(12)
+	_expect("A second slash that's pressed too early", ["slash 0"])
+	_ticks(8)
+	_expect("A second slash that's pressed too early, later on", ["slash 0", "slash 0"])
+
+
+# It flies straight, gets whoever it hits, sticks where it lands, and only its owner can have it back.
+func _check_throw() -> void:
+	_pair(240)
+	_throw_at(0)
+	_ticks(20)
+	_expect("A throw", ["throw 0", "ko 0>1 sword"])
+
+	_pair(600)
+	var stage := _game.arena
+	Stage.rock(stage, Vector2(800, Stage.FLOOR - 96), Vector2(816, Stage.FLOOR))
+	var body := _game.fighters[0]
+	var rival := _game.fighters[1]
+	var sword := body.sword
+	_throw_at(0)
+	_ticks(40)
+	_expect("A throw at a wall", ["throw 0", "stick 0 =1"])
+	if sword.state != Sword.State.STUCK or absf(stage.delta(sword.point(), Vector2(800, sword.pos.y)).x) > 16:
+		_fail("A sword thrown at a wall ends up at %s, in state %d" % [sword.pos, sword.state])
+	rival.center_on(sword.pos - Vector2(8, 0))
+	_ticks(20)
+	_press(0, Controls.THROW)
+	_ticks(1)
+	_expect("Someone else at a stuck sword, then a call for it", ["throw 0", "stick 0 =1", "whistle 0"])
+	rival.center_on(Vector2(1100, body.center().y))
+	body.center_on(sword.pos - Vector2(8, 0))
+	_ticks(2)
+	_expect("Its owner at a stuck sword", ["throw 0", "stick 0 =1", "whistle 0", "fetch 0"])
+	if not sword.in_hand():
+		_fail("A sword that has been fetched isn't in the hand")
+
+
+# There's a comfortable moment for it, and it goes back to whoever threw it, every time.
+func _check_sent_back() -> void:
+	var good := 0
+	for late: int in 22:
+		_pair(260)
+		_throw_at(0)
+		for tick: int in 60:
+			if tick == late:
+				_slash_at(1)
+			_ticks(1)
+		if "parry 1>0" in _said:
+			good += 1
+			if "ko 1>0 sword" not in _said or _dead() != 1:
+				_fail("A sword sent back %d ticks after the throw doesn't get its owner: %s" % [late, _said])
+		elif "ko 0>1 sword" not in _said:
+			_fail("A slash %d ticks after a throw neither sends it back nor dies: %s" % [late, _said])
+	if good < 7 or good > 16:
+		_fail("A flying sword can be sent back on %d different ticks" % good)
+
+
+# Even from close by, and however much later the other one throws.
+func _check_throws_meet() -> void:
+	for apart: float in [30.0, 60.0, 120.0, 300.0]:
+		for late: int in 21:
+			_pair(apart)
+			_throw_at(0)
+			for tick: int in 70:
+				if tick == late:
+					_throw_at(1)
+				_ticks(1)
+			var told := "Throwing at each other from %d px, %d ticks apart" % [apart, late]
+			if _dead() == 2:
+				_fail("%s: both are dead. %s" % [told, _said])
+			elif not late and (_dead() or "clash 0>1" not in _said):
+				_fail("%s: the swords don't meet. %s" % [told, _said])
+			elif "clash 0>1" in _said and not _dead():
+				for body: Fighter in _game.fighters:
+					if body.sword.state == Sword.State.FLYING:
+						_fail("%s: P%d's sword is still in the air" % [told, body.id + 1])
+
+
+# Neither of them kills. They leave someone dazed and without their sword, and then that's over.
+func _check_fists_and_boots() -> void:
+	for boots: bool in [false, true]:
+		_pair(36)
+		var body := _game.fighters[0]
+		var rival := _game.fighters[1]
+		body.sword.drop(Vector2(300, Stage.FLOOR - 40))
+		_ticks(30)
+		if not rival.sword.in_hand() or body.sword.state != Sword.State.STUCK:
+			_fail("The swords aren't where the check wants them")
+		if boots:
+			body.center_on(rival.center() - Vector2(0, 130))
+			body.ground = null
+		else:
+			_slash_at(0)
+		var name := "boop 0>1" if boots else "knock 0>1"
+		for tick: int in 40:
+			_ticks(1)
+			if name in _said:
+				break
+		if name not in _said or rival.daze <= 0.0 or rival.sword.in_hand():
+			_fail("%s: dazed for %.2f s, sword in state %d. %s" % [name, rival.daze, rival.sword.state, _said])
+		if boots and body.velocity.y * body.down > 0 and body.hang <= 0.0 and body.knee <= 0.0:
+			_fail("Boots don't spring off a head: %s" % body.velocity)
+		var dazed := 0
+		while rival.daze > 0.0 and dazed < 120:
+			_ticks(1)
+			dazed += 1
+		if dazed < 30 or dazed > 60 or _dead():
+			_fail("%s: up again after %d ticks, %d dead" % [name, dazed, _dead()])
+
+
+# A slash takes a bite out of dirt, and a throw bores into it. A stuck sword falls when what it's stuck in goes.
+func _check_rock() -> void:
+	_pair(600)
+	var stage := _game.arena
+	var body := _game.fighters[0]
+	var from := Vector2(400, Stage.FLOOR - 160)
+	Stage.rock(stage, from, Vector2(480, Stage.FLOOR), Arena.Ground.DIRT)
+	body.center_on(Vector2(370, body.center().y))
+	_slash_at(0)
+	_ticks(10)
+	_expect("A slash at dirt", ["slash 0", "dig 0 =20"])
+	body.center_on(Vector2(300, Stage.FLOOR - 100))
+	body.ground = null
+	_throw_at(0)
+	_ticks(12)
+	_expect("A throw into dirt", ["slash 0", "dig 0 =20", "throw 0", "dig 0 =12", "stick 0 =0"])
+	_said.clear()
+	stage.dig(body.sword.point(), 44)
+	_ticks(60)
+	if _said != ["stick 0 =2"] and _said != ["stick 0 =3"]:
+		_fail("A sword whose rock has gone: %s, at %s" % [_said, body.sword.pos])
+
+
+func _check_perks() -> void:
+	var spy := Spy.new()
+	_pair(200)
+	_game.perks = spy
+	_press(0, Controls.JUMP)
+	_ticks(30)
+	_press(0, Controls.DODGE)
+	_ticks(4)
+	_heard(spy, "A jump and a dash", [&"jump", &"dash"])
+
+	_pair(50)
+	_game.perks = spy
+	spy.saves = true
+	_slash_at(0)
+	_ticks(10)
+	_heard(spy, "A slash that a power-up stops", [&"slash", &"struck by slash"])
+	if _dead():
+		_fail("A power-up can't save anyone from a slash")
+	spy.saves = false
+	_ticks(20)
+	spy.calls.clear()
+	_slash_at(0)
+	_ticks(10)
+	_heard(spy, "A slash", [&"slash", &"struck by slash", &"cut"])
+
+	for bounces: bool in [true, false]:
+		_pair(600)
+		_game.perks = spy
+		Stage.rock(_game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(576, Stage.FLOOR))
+		spy.bounces = bounces
+		_throw_at(0)
+		_ticks(20)
+		if bounces:
+			_heard(spy, "A throw that bounces", [&"throw", &"fly", &"rock"])
+			if _game.fighters[0].sword.velocity.x >= 0:
+				_fail("A power-up can't make a sword bounce")
+	_heard(spy, "A throw that doesn't", [&"throw", &"fly", &"rock", &"land"])
+	var body := _game.fighters[0]
+	_press(0, Controls.THROW)
+	_ticks(1)
+	_heard(spy, "A call for a sword that's away", [&"whistle"])
+	if "whistle 0" in _said:
+		_fail("The sword still answers after a power-up has used the press")
+	body.center_on(body.sword.pos)
+	_ticks(3)
+	_heard(spy, "Fetching it", [&"fetch"])
+
+	for boots: bool in [false, true]:
+		_pair(36)
+		_game.perks = spy
+		body = _game.fighters[0]
+		body.sword.drop(Vector2(300, Stage.FLOOR - 40))
+		_ticks(30)
+		spy.calls.clear()
+		if boots:
+			body.center_on(_game.fighters[1].center() - Vector2(0, 130))
+			body.ground = null
+			_ticks(24)
+			_heard(spy, "Boots", [&"struck by stomp", &"stomp"])
+		else:
+			_slash_at(0)
+			_ticks(24)
+			_heard(spy, "A fist", [&"struck by punch", &"punch"])
+
+
+# The buttons the user chose: A jumps, B and both bumpers slash, X dashes, Y and both triggers throw. The left stick moves
+# and aims. Down only aims, and with Jump it drops.
+func _check_buttons() -> void:
+	var inputs := Controls.new()
+	var seat := inputs.seats[0]
+	seat.assign(3)
+	var wanted := {
+		JOY_BUTTON_A: Controls.JUMP, JOY_BUTTON_X: Controls.DODGE, JOY_BUTTON_Y: Controls.THROW,
+		JOY_BUTTON_B: Controls.ATTACK, JOY_BUTTON_LEFT_SHOULDER: Controls.ATTACK, JOY_BUTTON_RIGHT_SHOULDER: Controls.ATTACK,
+	}
+	for button: int in wanted:
+		inputs.feed(_button(button, true), false)
+		if seat.pressed != wanted[button]:
+			_fail("Pad button %d presses %d, not %d" % [button, seat.pressed, wanted[button]])
+		inputs.feed(_button(button, false), false)
+		inputs.end_tick()
+	for axis: JoyAxis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		inputs.feed(_axis(axis, 1.0), false)
+		if seat.pressed != Controls.THROW:
+			_fail("Trigger %d presses %d, not Throw" % [axis, seat.pressed])
+		inputs.feed(_axis(axis, 0.0), false)
+		inputs.end_tick()
+
+	for stick: bool in [false, true]:
+		var told := "Down on the %s" % ("left stick" if stick else "D-pad")
+		inputs.feed(_axis(JOY_AXIS_LEFT_Y, 1.0) if stick else _button(JOY_BUTTON_DPAD_DOWN, true), false)
+		inputs.sample_sticks()
+		if seat.pressed or seat.aim.distance_to(Vector2.DOWN) > 0.01:
+			_fail("%s presses %d and aims at %s" % [told, seat.pressed, seat.aim])
+		inputs.end_tick()
+		inputs.feed(_button(JOY_BUTTON_A, true), false)
+		inputs.sample_sticks()
+		if not seat.pressed & Controls.DROP:
+			_fail("%s with Jump doesn't drop" % told)
+		inputs.feed(_button(JOY_BUTTON_A, false), false)
+		inputs.feed(_axis(JOY_AXIS_LEFT_Y, 0.0) if stick else _button(JOY_BUTTON_DPAD_DOWN, false), false)
+		inputs.end_tick()
+
+	inputs.feed(_axis(JOY_AXIS_LEFT_X, -1.0), false)
+	inputs.sample_sticks()
+	if seat.aim.distance_to(Vector2.LEFT) > 0.01 or seat.move_axis() >= 0:
+		_fail("The left stick aims at %s and walks %.1f" % [seat.aim, seat.move_axis()])
+	inputs.feed(_axis(JOY_AXIS_RIGHT_Y, -1.0), false)
+	inputs.sample_sticks()
+	if seat.aim.distance_to(Vector2.UP) > 0.01:
+		_fail("With both sticks out it aims at %s, not where the right one goes" % seat.aim)
+
+
+# Two people on one long floor, this far apart and facing each other. The round is on and nothing else happens.
+func _pair(apart: float) -> void:
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.swords = true
+	rules.worlds = 0
+	_game = Series.new(inputs, 57, Series.Mode.LAST, rules)
+	var stage := Stage.room(_game.arena)
+	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
+	_ticks(68)
+	if _game.phase != Series.Phase.PLAY:
+		_fail("The round isn't on yet")
+	_game.swords.clear()
+	for id: int in 2:
+		var body := Fighter.new(id, _game.side_of(id), Stage.MIDDLE + Vector2((id - 0.5) * apart, 0), stage)
+		_game.fighters[id] = body
+		_game.swords.append(body.sword)
+	_said.clear()
+	_game.event.connect(_note)
+
+
+func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) -> void:
+	match kind:
+		&"slash", &"throw", &"fetch", &"whistle":
+			_said.append("%s %d" % [kind, actor])
+		&"clash", &"parry", &"knock", &"boop":
+			_said.append("%s %d>%d" % [kind, actor, target])
+		&"stick", &"dig":
+			_said.append("%s %d =%d" % [kind, actor, value])
+		&"ko":
+			_said.append("ko %d>%d %s" % [actor, target, _game.how])
+
+
+func _ticks(count: int) -> void:
+	for tick: int in count:
+		_game.step(STEP)
+		_game.controls.end_tick()
+
+
+func _press(id: int, bit: int) -> void:
+	_game.controls.seats[id].button(bit, true)
+	_game.controls.seats[id].button(bit, false)
+
+
+func _hold(id: int, bit: int) -> void:
+	_game.controls.seats[id].button(bit, true)
+
+
+func _slash_at(id: int) -> void:
+	_aim(id)
+	_press(id, Controls.ATTACK)
+
+
+func _throw_at(id: int) -> void:
+	_aim(id)
+	_press(id, Controls.THROW)
+
+
+# At the other one.
+func _aim(id: int) -> void:
+	var way := _game.arena.delta(_game.fighters[id].center(), _game.fighters[1 - id].center())
+	_game.controls.seats[id].aim = way.normalized()
+
+
+func _dead() -> int:
+	return _game.fighters.filter(func(body: Fighter) -> bool: return body.hp <= 0).size()
+
+
+func _apart() -> float:
+	return absf(_game.arena.delta(_game.fighters[0].center(), _game.fighters[1].center()).x)
+
+
+func _expect(name: String, said: Array[String]) -> void:
+	if _said != said:
+		_fail("%s: %s, not %s" % [name, _said, said])
+
+
+# Each of these at least once, in any order.
+func _heard(spy: Spy, name: String, wanted: Array[StringName]) -> void:
+	for call: StringName in wanted:
+		if call not in spy.calls:
+			_fail("%s: nobody asked the power-ups about \"%s\", only %s" % [name, call, spy.calls])
+	spy.calls.clear()
+
+
+func _button(code: int, down: bool) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.device = 3
+	event.button_index = code as JoyButton
+	event.pressed = down
+	return event
+
+
+func _axis(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
+	var event := InputEventJoypadMotion.new()
+	event.device = 3
+	event.axis = axis
+	event.axis_value = value
+	return event
+
+
+func _fail(message: String) -> void:
+	_failed = true
+	push_error(message)

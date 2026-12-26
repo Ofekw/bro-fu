@@ -16,6 +16,8 @@ const ATTACK := 8
 const DODGE := 16
 const DROP := 32
 const BRO := 64
+## In a sword fight the same button throws.
+const THROW := BRO
 const WASD := -2
 const CPU := -3
 const EMPTY := -4
@@ -65,6 +67,8 @@ class Seat:
 	var bearing := Vector2.ZERO
 	## Up on the D-pad. No action needs it, but a dash can go there.
 	var raised := false
+	## Down on the D-pad. In a sword fight it only aims, until Jump comes with it.
+	var lowered := false
 	var _stick := Vector2.ZERO
 	var _stick_down := false
 
@@ -88,6 +92,7 @@ class Seat:
 		held = 0
 		pressed = 0
 		raised = false
+		lowered = false
 		_stick = Vector2.ZERO
 		_stick_down = false
 
@@ -109,7 +114,7 @@ class Seat:
 		if source == CPU:
 			return bearing
 		var up := raised or (source == WASD and bool(held & JUMP))
-		var keys := Vector2(float(bool(held & RIGHT)) - float(bool(held & LEFT)), float(bool(held & DROP)) - float(up))
+		var keys := Vector2(float(bool(held & RIGHT)) - float(bool(held & LEFT)), float(bool(held & DROP) or lowered) - float(up))
 		if keys:
 			return keys.normalized()
 		if _stick.length() < STEERS:
@@ -128,6 +133,11 @@ class Seat:
 			_stick_down = true
 
 	func sample_stick() -> void:
+		if Bindings.swords and source >= 0:
+			# Down alone only aims. Together with Jump it drops them.
+			if pressed & JUMP and heading().y > 0.9:
+				pressed |= DROP
+			return
 		# X and Y arrive separately, in either order. Decide on the final raw pair.
 		if not _stick_down and _stick.y > DROP_PRESS and _stick.y > absf(_stick.x) + 0.05:
 			pressed |= DROP
@@ -439,7 +449,7 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 			# in menus press cards and buttons and never arrive here.
 			return _hold(WASD, input, true, true)
 		var layout := layout_of(WASD)
-		if event.pressed and layout and layout.bits(Bindings.Side.DESK, input) & ATTACK and not click.is_finite():
+		if event.pressed and layout and layout.bits(Bindings.Side.DESK, input) & (ATTACK | THROW if Bindings.swords else ATTACK) and not click.is_finite():
 			click = event.position
 		return _hold(WASD, input, event.pressed)
 	elif event is InputEventJoypadButton:
@@ -457,6 +467,8 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_A when menu: return _route(device, ATTACK, lobby)
 		if event.button_index == JOY_BUTTON_DPAD_UP and seat_of(device) >= 0:
 			seats[seat_of(device)].raised = event.pressed
+		if event.button_index == JOY_BUTTON_DPAD_DOWN and seat_of(device) >= 0:
+			seats[seat_of(device)].lowered = event.pressed and Bindings.swords
 		_hold(device, event.button_index, event.pressed, menu)
 		if menu and event.pressed and MENU_PAD.has(event.button_index):
 			return _route(device, MENU_PAD[event.button_index], lobby)
@@ -657,6 +669,8 @@ func sample_sticks() -> void:
 			var stick: Vector2 = _right_sticks.get(seat.source, Vector2.ZERO)
 			if stick.length_squared() >= 0.25 * 0.25:
 				seat.aim = stick.normalized()
+			elif Bindings.swords:
+				seat.aim = seat.heading()
 
 
 func end_tick() -> void:

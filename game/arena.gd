@@ -483,6 +483,8 @@ func _init(key: int, count: int, options := Rules.new(), survey: Survey = null) 
 	hard = _canyon.hard
 	route = shape % Route.size() as Route
 	_near = Slice.new(survey, rules.rockfall)
+	if rules.swords:
+		_near.caches.clear()
 	_sides[Rules.World.NORMAL] = _near
 	for field: StringName in FIXTURES:
 		set(field, _near.get(field))
@@ -577,6 +579,8 @@ func _explore(effect: Rules.World, all := false) -> void:
 		return
 	_surveys.erase(effect)
 	var side := Slice.new(survey, rules.rockfall)
+	if rules.swords:
+		side.caches.clear()
 	_sides[effect] = side
 	if _closed:
 		_tuck_in(side, 1.0)
