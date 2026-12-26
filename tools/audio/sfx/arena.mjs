@@ -92,37 +92,48 @@ function down(random, i) {
   return add(zip(random, i, 6000, 800), make(flap, t => cloth.step(random.noise(), 700, 1.2).band * Math.sin(Math.PI * t / flap) ** 2), TEAR - 0.02, 0.8);
 }
 
-/** The pad lets go like a ruler held over the edge of a desk, and the twang climbs as it throws you. */
+/** The pad lets go like a ruler held over the edge of a desk, and the twang climbs for as long as it throws you. */
 function launch(random, i) {
   const long = 0.42, out = blank(0.45), taps = blank(long), hum = turning(), hz = t => (95 + 6 * i) * 3.4 ** (t / 0.36);
   for (let at = 0, k = 0; at < long - 0.01; at += 1 / hz(at), k++) {
-    add(taps, make(0.0015, t => random.noise() * fall(t, 0.0004)), at, (k % 2 ? 0.55 : 1) * fall(at, 0.16));
+    add(taps, make(0.0015, t => random.noise() * fall(t, 0.0004)), at, (k % 2 ? 0.55 : 1) * fall(at, 0.3));
   }
   const board = convolve(taps, ring(0.08, [[265, 0.02, 1], [610, 0.014, 0.9], [1240, 0.009, 0.8], [2350, 0.006, 0.6], [3900, 0.003, 0.4]]));
   add(out, board, 0, 0.5);
-  add(out, drive(make(long, t => Math.sin(hum(hz(t))) * fall(t, 0.16) * rise(long - t, 0.08)), 2.2, 0.3), 0, 0.4);
-  add(out, thump(0.2, { floor: 82, drop: 150, sag: 20, hold: 0.006, tau: 0.03 }), 0, 0.6);
+  add(out, drive(make(long, t => Math.sin(hum(hz(t))) * fall(t, 0.3) * rise(long - t, 0.08)), 2.2, 0.3), 0, 0.4);
+  add(out, thump(0.2, { floor: 82, drop: 150, sag: 20, hold: 0.006, tau: 0.03 }), 0, 0.35);
   return add(out, clunk(random, 300), 0, 0.8);
 }
 
-/** Saloon doors. One squeak, and they're still flapping after whoever came through has gone. */
+/** Saloon doors. They're still swinging after whoever came through has gone, and the hinges complain every time. */
 function warp(random, i) {
-  const out = blank(0.6), hinge = turning(), squeak = 0.1;
-  add(out, make(squeak, t => Math.tanh(2.5 * Math.sin(hinge((1480 + 130 * i) * 2 ** (0.4 * Math.sin(Math.PI * t / squeak))))) * rise(t, 0.012) * rise(squeak - t, 0.03)), 0, 0.13);
-  for (const [at, gain] of [[0.03, 1], [0.115, 0.7], [0.23, 0.45], [0.37, 0.25]]) {
-    const air = new Filter();
-    add(out, make(0.07, t => air.step(random.noise(), 300, 1).band * Math.sin(Math.PI * t / 0.07) ** 2), at, 2 * gain);
-    add(out, clunk(random, 240 * random.between(0.95, 1.05), { tau: 0.012, bright: 0.35 }), at + 0.02, gain);
+  const out = blank(0.6), hinge = turning(), rust = shake(random, 90);
+  let at = 0;
+  for (const [k, [long, from, to]] of [[0.1, 1250, 2050], [0.12, 1900, 1150], [0.12, 1200, 1750], [0.13, 1600, 1050]].entries()) {
+    const hz = t => (1 + 0.08 * i) * from * (to / from) ** (t / long) * (1 + 0.012 * rust());
+    add(out, make(long, t => Math.tanh(3 * Math.sin(hinge(hz(t)))) * (0.75 + 0.25 * rust()) * rise(t, 0.008) * rise(long - t, 0.012)), at, 0.32 * 0.86 ** k);
+    // Every other swing, the two of them knock together.
+    if (k % 2) add(out, clunk(random, 300, { tau: 0.012, bright: 0.6 }), at, 0.8 * 0.8 ** k);
+    at += long + 0.008;
   }
   return out;
 }
 
-/** A magician's poof, and somebody's back. */
-function poof(random) {
-  const out = blank(0.45), smoke = new Filter();
-  add(out, make(0.42, t => smoke.step(random.noise(), 500 + 3300 * fall(t, 0.05), 0.7).low * rise(t, 0.004) * (fall(t, 0.028) + 0.35 * fall(t, 0.12)) * rise(0.42 - t, 0.06)), 0, 1.6);
-  add(out, thump(0.2, { floor: 90, drop: 60, sag: 20, hold: 0.01, tau: 0.03, push: 1.4 }), 0, 0.35);
-  for (let k = 0; k < 6; k++) add(out, ring(0.06, [[random.octaves(3000, 7000), 0.012, 1]]), 0.03 + 0.3 * random(), random.between(0.05, 0.14));
+/** "Clear!" One jolt, and there's a heartbeat again: beep, beep. */
+function revive(random) {
+  const out = blank(0.4), mains = turning(), sparks = new Filter(), zap = 0.05;
+  add(out, make(zap, t => {
+    const x = Math.tanh(5 * Math.sin(mains(118))) * (0.5 + 0.8 * Math.abs(random.noise()));
+    return (x + 0.8 * sparks.step(x * random.noise(), 3200, 0.8).band) * rise(zap - t, 0.008);
+  }));
+  add(out, thump(0.1, { floor: 90, drop: 140, tau: 0.022 }), 0, 0.5);
+  for (const [at, long] of [[0.07, 0.07], [0.18, 0.12]]) {
+    const tone = turning();
+    add(out, make(long, t => {
+      const x = tone(1760);
+      return (Math.sin(x) + 0.35 * Math.sin(3 * x) + 0.12 * Math.sin(5 * x)) * rise(t, 0.002) * rise(long - t, 0.004);
+    }), at, 0.9);
+  }
   return out;
 }
 
@@ -283,6 +294,6 @@ export default [
   ...takes("jump", 3, jump, { dull }), ...takes("flip", 3, flip, { dull }), ...takes("kick", 3, kick, { dull }), ...takes("land", 3, land, { dull }),
   ...takes("dash", 3, dash, { dull }),
   ...takes("rush_level", 3, along, { dull }), ...takes("rush_up", 2, up, { dull }), ...takes("rush_down", 2, down, { dull }),
-  ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, poof, { dull }),
+  ...takes("launch", 2, launch, { dull }), ...takes("warp", 2, warp, { dull }), ...takes("return", 2, revive, { dull }),
   ...takes("crack", 2, split), ...takes("glass", 3, glass), ...takes("teeth", 1, teeth, { dull }), ...takes("spikes", 2, spikes), ...takes("split", 2, sag), ...takes("loose", 2, loose), ...takes("crash", 3, crash), ...takes("crash_small", 3, crunch), ...takes("warning", 1, warning, { dull }),
 ];
