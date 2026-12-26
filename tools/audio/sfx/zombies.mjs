@@ -3,7 +3,7 @@
 // its way out of the ground and clucks before it pounces. What's left of everybody's hands is a xylophone.
 import { Filter, TAU, add, blank, drive, fall, filter, make, mix, ring, rise, turning } from "../dsp.mjs";
 import { clunk, crack, lump, snaps, takes, thump } from "../parts.mjs";
-import { along, crow, shake, squawk, throat } from "../voices.mjs";
+import { along, crow, howl, shake, squawk, throat } from "../voices.mjs";
 import { bro, say } from "./brofu.mjs";
 
 const REAR = 0.22; // Fighter.REAR_TIME
@@ -74,11 +74,18 @@ function burst(random, shout, at, loud) {
   return out;
 }
 
-/** "BROOOO!" They've been down there too long. */
+/** "BROO-HOO-oo-HOOOO!" It gets as far as the "oh". Then its voice breaks, twice. */
 function wake(random) {
   return burst(random, () => {
-    const long = 0.95, sway = shake(random, 7), pitch = along([[0, 66], [0.12, 92], [0.36, 142], [0.6, 118], [long, 62]]);
-    return bro(random, COLD, long, t => pitch(t) * (1 + 0.035 * sway()), t => rise(long - t, 0.3));
+    const long = 0.95, sway = shake(random, 7), chest = along([[0, 66], [0.12, 92], [0.36, 142], [0.6, 118], [long, 62]]);
+    const breaks = [[0.3, 0.14, FINGERS[1], FINGERS[1]], [0.52, long - 0.52, FINGERS[2], FINGERS[0]]];
+    const broken = t => Math.max(...breaks.map(([at, s]) => rise(t - at, 0.006) * rise(at + s - t, 0.006)));
+    const out = bro(random, COLD, long, t => chest(t) * (1 + 0.035 * sway()), t => rise(long - t, 0.3) * (1 - broken(t)));
+    for (const [at, s, from, to] of breaks) {
+      const hz = t => mix(from, to, (t / s) ** 1.5) * (1 - 0.35 * fall(t, 0.007)) * (1 + 0.03 * sway());
+      add(out, howl(random, s, hz, { open: () => 0.45, gain: t => rise(t, 0.004) * rise(s - t, 0.012), waver: 0.02 }), at, 0.55);
+    }
+    return out;
   }, 0.02, 1.7);
 }
 
@@ -163,14 +170,21 @@ function heap(random) {
   return out;
 }
 
-/** The walls went over somebody. The fingers fold up again, and the lid goes back on. */
+/** The walls went over somebody. The fingers fold up again, and the lid goes back on like a pan's, round and round on its rim. */
 function lid(random) {
-  const out = blank(1.25), low = new Filter(), grit = shake(random, 40);
-  FINGERS.toReversed().forEach((hz, k) => add(out, bone(random, hz, 0.05), 0.075 * k, 0.9 * 0.9 ** k));
-  add(out, make(0.42, t => low.step(random.noise(), 340, 0.9).band * Math.max(0, 0.35 + grit()) * rise(t, 0.08) * rise(0.42 - t, 0.02)), 0.3, 2.6);
-  add(out, thump(0.4, { floor: 52, drop: 120, sag: 40, hold: 0.012, tau: 0.075, push: 3 }), 0.72, 1.2);
-  add(out, clunk(random, 190, { tau: 0.03, bright: 0.5 }), 0.72, 1);
-  return add(out, lump(random, { low: 220, high: 1900, count: 16, tau: 0.03 }), 0.725, 0.8);
+  const out = blank(1.3), hz = FINGERS[0] / 2, shut = 0.325;
+  FINGERS.toReversed().forEach((tone, k) => add(out, bone(random, tone, 0.05), 0.055 * k, 0.9 * 0.96 ** k));
+  add(out, thump(0.3, { floor: 60, drop: 140, sag: 40, hold: 0.01, tau: 0.06, push: 3 }), shut, 0.9);
+  add(out, clunk(random, 210, { tau: 0.03, bright: 0.5 }), shut, 0.8);
+  add(out, crack(random, { low: 700, high: 3800, tau: 0.008, click: 0.7 }), shut, 0.65);
+  let at = shut + 0.07, gap = 0.13;
+  for (let k = 0; gap > 0.018; k++) {
+    const side = k % 2 ? 1.12 : 1, loud = 1.4 * mix(1, 0.75, Math.min(1, k / 12));
+    add(out, ring(0.12, [[hz * side, 0.05, 1], [2.31 * hz * side, 0.03, 0.8, 1], [4.1 * hz * side, 0.015, 0.5, 2]]), at, loud);
+    add(out, clunk(random, 1.45 * hz * side, { tau: 0.007, bright: 0.8 }), at, 0.7 * loud);
+    at += gap; gap *= 0.84;
+  }
+  return add(out, clunk(random, 330, { tau: 0.014, bright: 0.7 }), at, 1.1);
 }
 
 const dull = true;
