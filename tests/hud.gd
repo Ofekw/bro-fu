@@ -69,6 +69,7 @@ func _run() -> void:
 	await _prize_and_skull()
 	await _who_did_it()
 	await _quiet()
+	_scrum()
 	_room_to_warn()
 	await _arm_up()
 	await _sign_makes_way()
@@ -376,6 +377,7 @@ func _markers() -> void:
 	marks.tick(1.0)
 	var mark := marks._marks[0]
 	var stone := _stone_shows(await _picture(), mark)
+	var big := mark.zoom
 	var in_arena := bout.arena.view.affine_inverse()
 	var through := in_arena * mark.kit().get_center()
 	# A plain shot, then a bomb of Late Fee's that hasn't gone off yet.
@@ -410,8 +412,10 @@ func _markers() -> void:
 				bout.fighters[0].power = bout.gun % 8 + 1
 		marks.tick(1.0)
 		var shows := _stone_shows(await _picture(), mark)
-		if shows.x < stone.x * 0.6 or shows.y < stone.y * 0.6:
-			_fail("P1's stone must keep P1's color and number %s (%d and %d pixels of them, %d and %d before)" % [step, shows.x, shows.y, stone.x, stone.y])
+		# The stone itself may be smaller.
+		var due := Vector2(stone) * 0.6 * mark.zoom * mark.zoom / (big * big)
+		if shows.x < due.x or shows.y < due.y:
+			_fail("P1's stone must keep P1's color and number %s (%d and %d pixels of them, %s wanted)" % [step, shows.x, shows.y, due])
 	if not mark.power:
 		_fail("A gun nobody else has should show beside its holder's stone")
 	bout.fighters[0].power = bout.gun
@@ -600,6 +604,36 @@ func _only_stones(marks: Main.Ui.MatchHud.Marks, shown: Array[int], when: String
 		var pixels := _stone_shows(image, mark).x
 		if pixels < 30 if stays else pixels > 5:
 			_fail("%s, P%d's stone should %s (%d pixels)" % [when, mark.id + 1, "stay" if stays else "all but go", pixels])
+
+
+# In 3D, a marker that would cover somebody else draws in to a small stone, so fighters stay visible when they run into
+# each other. A skull gets out of the way of whoever runs into it.
+func _scrum() -> void:
+	_open_air()
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = false
+	var fighters := game.series.fighters
+	var in_arena := game.series.arena.view.affine_inverse()
+	var mark := marks._marks[0]
+	var alone := mark.box().size
+	for close: bool in [true, false]:
+		fighters[1].pos = in_arena * mark.kit().get_center() if close else Vector2(900, 400)
+		for i: int in 30:
+			marks.tick(1.0 / 60)
+		var size := mark.box().size
+		if close and size.x > alone.y:
+			_fail("With P2 in front of P1's shots, only a small stone should be left of P1's marker (%s)" % size)
+		if not close and not size.is_equal_approx(alone):
+			_fail("With P2 gone, all of P1's marker should be back (%s, not %s)" % [size, alone])
+	fighters[2].hp = 0
+	marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
+	for i: int in 50:
+		if i == 20:
+			fighters[3].pos = in_arena * marks._marks[2].at
+		marks.tick(1.0 / 60)
+	if marks._marks[2].box().intersects(marks._figure(fighters[3])):
+		_fail("P3's skull should get out of the way when P4 runs into it")
+
 
 # In 3D, no marker covers a raised fist, someone curled up for a dive or the ring where they'll land. That's
 # all the warning the others get.

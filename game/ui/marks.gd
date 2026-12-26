@@ -52,9 +52,24 @@ const BIG := 1.6
 const DOWN := 1.1
 const ASIDE := 110.0
 const CLEAR := 6.0
-# How solid a kit stays over a shot or another fighter, and a skull over someone still fighting.
+# How solid a kit stays over a shot, a skull over someone's marker, and one over somebody still fighting.
 const HIDDEN := 0.75
 const GHOST := 0.55
+const BEHIND := 0.3
+# Nobody's marker covers anyone else. Once all of it would reach this far over them on screen, it draws in to a small
+# stone, and it comes back out once it would keep this far away. How long each takes, and the calm it waits for.
+const TOUCH := 3.0
+const AWAY := 2.0
+const DRAW_IN := 0.06
+const COME_OUT := 0.15
+const CALM := 0.15
+# How far ahead it looks for that, and half the width of a fighter without their arms.
+const SOONER := 0.03
+const WAIST := 10.0
+# How fast a skull gets out of the way of someone still fighting, as a share of the way each second.
+const SLIP := 12.0
+# How long a big stone takes to get back to its usual size.
+const SHRINK := 0.16
 # How solid all of a marker stays over any of the warnings above.
 const FAINT := 0.4
 # Around a blow, nothing pinned to the fight shows, so the screen belongs to the fist, the boots or the shot,
@@ -141,6 +156,8 @@ class Mark extends Marker:
 	var held_from := Vector2.ZERO
 	# Counts down while their stone is big.
 	var named := 0.0
+	# Counts down while their kit stays away, because somebody else was in its place.
+	var calm := 0.0
 	# Time since they went down, and where their marker moved to for it.
 	var gone := INF
 	var aside := Vector2.ZERO
@@ -358,6 +375,8 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.opened = 0.0
 	mark.rim = true
 	mark.named = 0.0
+	mark.calm = 0.0
+	mark.tight = 0.0
 	mark.bump = 0.6
 	mark.seen = 1.0
 	_size(mark)
@@ -456,6 +475,14 @@ func pin(point: Vector2) -> Vector2:
 func _space(body: Fighter) -> Rect2:
 	var half := arena.view.basis_xform(Vector2(13, 13 if body.head else 20)).abs()
 	return Rect2(pin(body.head.pos if body.head else body.center()) - half, half * 2.0)
+
+
+# All of them, up to the top of their head.
+func _figure(body: Fighter) -> Rect2:
+	if body.head:
+		return _space(body)
+	var half := arena.view.basis_xform(Vector2(WAIST, HEAD * 0.5)).abs()
+	return Rect2(pin(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down)) - half, half * 2.0)
 
 
 # Someone about to punch or dive, or doing it, or with an arm up for The Bro-Fu. That pose is all the warning
@@ -705,9 +732,29 @@ func _near() -> float:
 
 
 func _size(mark: Mark, dt := INF) -> void:
-	mark.zoom = lerpf(FAR, 1.0, _near()) * (1.0 - 0.6 * mark.fresh)
-	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, 0.16, mark.named))
+	mark.zoom = lerpf(FAR, 1.0, _near()) * (1.0 - 0.6 * mark.fresh) * lerpf(1.0, Marker.SNUG, mark.tight)
+	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, SHRINK, mark.named))
 	mark.measure(dt)
+
+
+# Where someone else is in the place of a marker, or about to be, only a small stone is left of it.
+func _draw_in(body: Fighter, mark: Mark, hang: Vector2, dt: float) -> void:
+	var way := hang.normalized()
+	var more := mark.full - mark.half
+	var middle := mark.head + hang + way * lerpf(more.y, more.x, absf(way.x))
+	var area := Rect2(middle - mark.full, mark.full * 2.0).grow(AWAY if mark.calm > 0.0 else -TOUCH)
+	mark.calm = maxf(0.0, mark.calm - dt)
+	for other: Fighter in series.fighters:
+		if other == body or not _in_play(other):
+			continue
+		var figure := _figure(other)
+		var ahead := arena.view.basis_xform((other.velocity - body.velocity) * SOONER)
+		if area.intersects(figure) or area.intersects(Rect2(figure.position + ahead, figure.size)):
+			mark.calm = CALM
+			# They have found themselves by now.
+			mark.named = minf(mark.named, SHRINK)
+	var goal := float(mark.calm > 0.0)
+	mark.tight = goal if still else move_toward(mark.tight, goal, dt / (DRAW_IN if goal else COME_OUT))
 
 
 # How far from the head a marker hangs when nobody is near: beyond it, or beyond the feet where
@@ -739,6 +786,7 @@ func _place(dt: float) -> void:
 		_size(mark, dt)
 		var below := mark.low
 		var hang := _hang(mark)
+		_draw_in(body, mark, hang, dt)
 		# To change sides it slides across its fighter, but never across a pose the others have to see. Under
 		# the feet it doesn't move while that pose grows.
 		var jumps := still or not mark.placed or (mark.low and mark.brace > 0.0) or (mark.low != below and _bracing(body))
@@ -771,14 +819,13 @@ func _place(dt: float) -> void:
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		var hides := false
+		var least := HIDDEN if body.hp > 0 else GHOST
 		var whole := 0.0 if mark.late else _room_for(body, mark.box(), blows)
 		mark.whole = move_toward(mark.whole, whole, dt / BLINK)
 		if body.hp > 0:
-			# Only the kit gets out of the way of a shot in flight or another fighter. The shots
-			# everyone fires before the controls open hurt nobody.
-			var kit := mark.kit()
-			hides = not _waiting() and _shot_in(kit.grow(10.0)) \
-				or series.fighters.any(func(other: Fighter) -> bool: return other != body and _in_play(other) and kit.intersects(_space(other)))
+			# Only the kit gets out of the way of a shot in flight. The shots everyone fires before the
+			# controls open hurt nobody.
+			hides = not _waiting() and _shot_in(mark.kit().grow(10.0))
 			mark.dart = _aim(body, mark, dt)
 			var crowded := _shot_in(Rect2(mark.dart, Vector2.ZERO).grow(14.0)) \
 				or series.fighters.any(func(other: Fighter) -> bool: return other != body and other.hp > 0 and _space(other).has_point(mark.dart))
@@ -789,15 +836,38 @@ func _place(dt: float) -> void:
 			var hang := _hang(mark)
 			mark.out = 1 if hang.y > 1.0 else -1
 			_put_down(mark, hang + mark.aside)
+			if _slip(mark, dt):
+				least = BEHIND
+				_put_down(mark, hang + mark.aside)
 			# Shots don't dim a skull. The one that made it is often still passing.
 			hides = _crowded(mark.box(), mark.id)
-		var least := HIDDEN if body.hp > 0 else GHOST
 		mark.seen = move_toward(mark.seen, least if hides else 1.0, dt / 0.12)
 		var asks := _answers[body.id]
 		if asks.open > 0.0:
 			if not asks.alone:
 				asks.at = _next_to(mark, asks.half(), BEYOND)
 			asks.whole = move_toward(asks.whole, _room_for(body, asks.box(), blows), dt / BLINK)
+
+
+# A skull gets out of the way of whoever is still fighting: to the side, or away from the ground. Returns whether
+# it's in front of anyone.
+func _slip(mark: Mark, dt: float) -> bool:
+	var hides := false
+	for body: Fighter in series.fighters:
+		if not _in_play(body):
+			continue
+		var figure := _figure(body)
+		var box := mark.box()
+		hides = hides or box.intersects(figure)
+		figure = figure.grow(CLEAR)
+		if not box.intersects(figure):
+			continue
+		var step := Vector2(0, figure.position.y - box.end.y if mark.out < 0 else figure.end.y - box.position.y)
+		for across: float in [figure.position.x - box.end.x, figure.end.x - box.position.x]:
+			if absf(across) < step.length():
+				step = Vector2(across, 0)
+		mark.aside = (mark.aside + step * (1.0 if still else 1.0 - exp(-dt * SLIP))).limit_length(ASIDE)
+	return hides
 
 
 # Hangs the button for the arm of someone who's out over the place where that comes up, or beyond their skull for
@@ -914,12 +984,12 @@ func _fly(body: Fighter, mark: Mark) -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-# Who can catch a hopping head. The ring around them fills as its owner winds up a leap, and once it's
-# full, letting go sends the head flying to them. It makes way for a blow like their marker, and waits until
-# the pieces have flown apart.
+# Who can catch a hopping head. The ring around them comes and fills as its owner winds up a leap, and once it's
+# full, letting go sends the head flying to them. Until then the heart behind them is enough. It makes way for a
+# blow like their marker.
 func _catch(body: Fighter) -> void:
 	var mate := series.teammate(body)
-	var seen := smoothstep(0.35, 0.5, Fighter.Head.LIFE - body.head.left) * _shown(_marks[mate.id])
+	var seen := smoothstep(0.0, 0.15, body.head.windup) * _shown(_marks[mate.id])
 	var tint: Color = Look.CREW[body.id][0]
 	if body.head.windup >= 1.0 and not still:
 		tint = tint.lerp(Look.HOT, 0.5 + 0.5 * sin(time * 20.0))

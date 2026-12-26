@@ -29,6 +29,8 @@ const LINE := 2.2
 const SHOT := 5.6
 const STEP := 8.6
 const MOST := 72.0
+# How big the stone still is once the marker has drawn in to it.
+const SNUG := 0.68
 # How much lighter the shots are than their fighter, so they still count in front of one.
 const LIT := 0.4
 # How far the row jumps back as a shot leaves it.
@@ -99,6 +101,9 @@ var hops := false
 var rim := true
 # How solid the kit is.
 var seen := 1.0
+# How far it has drawn in to just its stone, from 0 to 1, and half the room it would take on screen if it hadn't.
+var tight := 0.0
+var full := Vector2.ZERO
 var spent := 0.0
 var loaded := 0.0
 # Shots before the last refill, so the new ones can pop.
@@ -152,7 +157,10 @@ func measure(dt := INF) -> void:
 	var right := _kit + wide + EDGE if wide > 0.0 or power != "" else left
 	if tells():
 		right = _culprit() + STONE * 1.2 + EDGE
-	half = Vector2(left + right, maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL else 0.0)) * 0.5 * zoom
+	var tall := maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL else 0.0)
+	full = Vector2(left + right, tall) * 0.5 * zoom / lerpf(1.0, SNUG, tight)
+	right = lerpf(right, left, tight)
+	half = Vector2(left + right, lerpf(tall, TALL * grow, tight)) * 0.5 * zoom
 	var start := (left - right) * 0.5
 	_shift = 0.0 if _still or is_inf(_start) else _shift + _start - start
 	_start = start
@@ -202,7 +210,8 @@ func gun() -> Vector2:
 
 # "strength" fades all of it, stone included.
 func draw(on: CanvasItem, strength := 1.0) -> void:
-	var light := Color(1, 1, 1, strength * seen)
+	var open := 1.0 - tight
+	var light := Color(1, 1, 1, strength * seen * open)
 	var leaves := minf(1.0, told / LEAVES)
 	if hops:
 		light.a *= leaves
@@ -244,7 +253,7 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 	var tall := STONE * 1.2
 	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
 	if tells():
-		strength *= leaves
+		strength *= leaves * open
 		on.draw_set_transform(stone() + Vector2(_culprit() * zoom, 0), 0.0, Vector2.ONE * zoom)
 		on.draw_mesh(_beaked(by), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
 		Type.draw(on, str(by + 1), Vector2(0, STONE * Badge.MIDDLE[by] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
