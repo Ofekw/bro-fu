@@ -139,6 +139,7 @@ func _check_bounce() -> void:
 		for tick: int in 20:
 			game.step(STEP)
 		var stone := game.arena.rollers[0]
+		body.ground = null # Or the floor takes them back.
 		body.pos = stone.pos + Vector2(ahead, -Roller.RADIUS - 8)
 		body.velocity = Vector2(0, 400)
 		var highest := 0.0
@@ -206,7 +207,8 @@ func _check_cpus() -> void:
 		sent += int(game.arena.stones.is_empty())
 		hits += int(rival.ko_how == &"roll")
 		own += int(body.ko_how == &"roll")
-	print("CPUs run over: %d of 40. They sent one off: %d of 40, over their rival: %d, over themselves: %d" % [caught, sent, hits, own])
+	if caught < 1 or caught > 20 or hits < 3 or own > 1:
+		_fail("Of 40 CPUs a stone runs over %d. %d send one off, over their rival %d times and over themselves %d times" % [caught, sent, hits, own])
 
 
 # What the copies say is where it goes, on real maps, and only as long as the rock stays as it is.
@@ -226,10 +228,8 @@ func _check_foresight() -> void:
 			for tick: int in roundi(AHEAD / STEP):
 				arena.advance(STEP)
 			tried += 1
-			off += int(arena.delta(stone.pos, there).length() > Roller.RADIUS)
-			print("Seed %d: it lies at %s, goes to %s and was expected at %s" % [key, middle, stone.pos, there])
-	print("Stones that were somewhere else after %.1f s: %d of %d" % [AHEAD, off, tried])
-	if tried < 5 or off > tried * 0.2:
+			off += int(arena.delta(stone.pos, there).length() > Fighter.HALF_WIDTH * 2)
+	if tried < 5 or off > tried * 0.1:
 		_fail("%d of %d stones go somewhere else than expected" % [off, tried])
 
 	var arena := _room(Arena.new(7, 2))
