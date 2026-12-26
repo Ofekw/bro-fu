@@ -36,7 +36,7 @@ const SIDES := 3
 const LIFE := 1.5
 # How much slower a rope's tail is than its front, and roughly how long it stays in one piece.
 const LAG := 0.62
-const SNAP := 0.2
+const SNAP := 0.26
 # When a bead lands that isn't going to.
 const NEVER := 9.0
 # What an instance that isn't in use looks like.
@@ -49,13 +49,23 @@ const LITTER := 0.3
 const FALLEN := 0.3
 const ASIDE := 0.25
 const NEAR := 4.2
-# A splash on a surface: how many columns its coat has, and how light each facet of its run is, from
-# root to tip, on its dark and its light side.
+# Blood on a surface: how many columns its coat has, how light the top of that is, and how light each
+# facet of its run is, from root to tip, on its dark and its light side.
 const COLUMNS := 7
-const RUN := [[0.4, 0.5], [0.0, 0.5], [0.0, 0.5], [0.0, 1.0], [0.0, 0.5]]
-# In pixels: how far blood runs at most, and what stands for rock that goes on for longer than that.
-const LONGEST := 46.0
+const TOP_LIGHT := 0.75
+const RUN := [[0.4, 0.5], [0.0, 0.5], [0.2, 0.8], [0.0, 0.5], [0.0, 1.0], [0.0, 0.5]]
+# In pixels: how much of a surface each stain looks after, how far blood runs at most, how far into the
+# rock it always looks, and what stands for rock that goes on for longer than that.
+const PATCH := 9.0
+const FARTHEST := 110.0
+const NEAREST := 30.0
 const PLENTY := 1000.0
+# Blood that lies on a floor: how fat it gets before it spreads, in pixels, how many stretches to either
+# side at most and how fast, in pixels a second. And how much of the square of its width a drop covers.
+const DEEP := 6.5
+const BROAD := 9
+const CREEP := 170.0
+const SPREAD := 0.16
 # From this wide on, in pixels, blood is part of a jet: thick to the end of its tail (see
 # blood.gdshader), and it runs wherever it lands.
 const THICK := 15.0
@@ -159,17 +169,28 @@ class Stain:
 	# From the platform's middle, or in the world on rock.
 	var at: Vector2
 	var facing: Vector2
-	var wide: float
-	var fat: float
-	var since: float
+	var wide := 0.0
+	var fat := 0.0
+	# How far it hangs down the face of the rock, and whether it's torn into spikes there.
+	var low := 0.0
+	var ragged := false
+	# When it last grew, which can still be to come, and how fat it was before.
+	var since := 0.0
+	var thin := 0.0
 	# How many more seconds it has been drying.
 	var older := 0.0
-	# How far down its run had got by then, how far it's on its way to, and how far it can get. And how
-	# much rock there is from here. See _room().
-	var before: float
-	var run: float
-	var most: float
-	var room: float
+	# How far down its run had got by then, how far it's on its way to, and how far it can get. Where it
+	# comes out, along a floor or in from the edge of a wall, and whether it gets to an edge it can drip
+	# off. And how much rock there is from here. See _survey().
+	var before := 0.0
+	var run := 0.0
+	var most := 0.0
+	var aside := 0.0
+	var leaky := false
+	var room := 0.0
+	# How many drops are still to come off it, and when the next one does.
+	var drips := 0
+	var due := 0.0
 
 
 var surfaces: Surfaces
@@ -213,6 +234,8 @@ var _tipping: Arena.Turn
 var _folded: Array[bool] = []
 var _drips: Array[Vector3] = []
 var _slots: Array[Stain] = []
+# The stains that drip.
+var _leaks: Array[Stain] = []
 var _down := 1.0
 var _pour := 0.0
 # Everything hangs in the air while the map turns.
@@ -234,7 +257,10 @@ func _init() -> void:
 		ink.set_shader_parameter(&"snap", SNAP)
 	# Rounder than a rope, because some come straight at the camera.
 	_drops = Pool.new(_swarm(_liquid(1, 8), DROPS, BLOOD, _air_inks))
-	_mess = _swarm(_strip(), STAINS, STAIN, _mess_inks)
+	_mess = _swarm(_strip(), STAINS, STAIN, _mess_inks, true, true)
+	for slot: int in STAINS:
+		# It multiplies the colours of the mesh.
+		_mess.set_instance_color(slot, Color.WHITE)
 	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true, true), _dice)
 	_ends.resize(ROPES * FALLS)
 	_slots.resize(STAINS)
@@ -301,7 +327,7 @@ static func _strip() -> ArrayMesh:
 		for column: int in COLUMNS - 1:
 			for row: int in 2:
 				_facets(points, marks, cells, layer, Vector3(column * 2.0 / (COLUMNS - 1) - 1.0, row, 0), 2.0 / (COLUMNS - 1),
-					(column + row) % 2 == 0, 0.42 if row else 0.62)
+					(column + row) % 2 == 0, 0.42 if row else TOP_LIGHT)
 		for row: int in RUN.size():
 			for side: int in 2:
 				_facets(points, marks, cells, layer, Vector3(side - 1, row, 1), 1.0, side == 0, RUN[row][side])
@@ -392,6 +418,7 @@ func _clear() -> void:
 	_tipping = null
 	_stains = {}
 	_slots.fill(null)
+	_leaks.clear()
 	_next_stain = 0
 	_mess.visible_instance_count = 0
 	for ink: ShaderMaterial in _mess_inks:
@@ -447,6 +474,7 @@ func tick(dt: float, quiet := false) -> void:
 		for body: Fighter in _series.fighters:
 			_tread(body)
 	_land()
+	_dribble()
 	_follow()
 	_light()
 
@@ -659,20 +687,20 @@ func _gush() -> void:
 				continue
 			if gush.step == 2:
 				# Threads that get ahead of the jet.
-				for i: int in roundi(7 * jet.share):
-					var go := jet.way.rotated(_dice.randf_range(-0.35, 0.35)) * _dice.randf_range(700, 1500) * jet.fast
+				for i: int in roundi(5 * jet.share):
+					var go := jet.way.rotated(_dice.randf_range(-0.3, 0.3)) * _dice.randf_range(700, 1500) * jet.fast
 					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10))
 			else:
-				# A plume, which leans the same way.
-				for i: int in roundi(9 * jet.share):
-					var go := jet.way * jet.fast * _dice.randf_range(100, 480)
-					_rope(gush.at, go + Vector2(_dice.randf_range(-80, 80), up * _dice.randf_range(200, 520)), _wide(5.0, 12.0), _dice.randf_range(0.05, 0.12))
+				# A plume, which leans the same way. It's low, or it would hang in front of everybody.
+				for i: int in roundi(5 * jet.share):
+					var go := jet.way * jet.fast * _dice.randf_range(250, 650)
+					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)), _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12))
 			# And half of a mist of small ones.
-			for i: int in int(45 * jet.share):
+			for i: int in int(26 * jet.share):
 				var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 260)
-				if i % 4:
-					go = jet.way.rotated(_dice.randf_range(-0.5, 0.5)) * _dice.randf_range(200, 1300) * jet.fast
-				_drop(jet.at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(1.8, 5.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
+				if i % 8:
+					go = jet.way.rotated(_dice.randf_range(-0.35, 0.35)) * _dice.randf_range(200, 1300) * jet.fast
+				_drop(jet.at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(2.2, 6.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
 	_now = _clock
 	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 3)
 
@@ -750,11 +778,7 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		var at: Vector2 = thud[0]
 		var up: Vector2 = thud[1]
 		var hard: float = thud[3]
-		_splat(at, up, thud[2], clampf(hard / 60.0, 5.0, 13.0), clampf(hard / 22.0, 8.0, 40.0))
-		if hard >= 1000.0:
-			# All of somebody at once.
-			for i: int in 8:
-				_splat(at + up.orthogonal() * _dice.randf_range(-46, 46), up, thud[2], _dice.randf_range(6, 13), _dice.randf_range(8, 40))
+		_smack(at, up, thud[2], hard)
 		for i: int in clampi(int(hard / 110.0), 1, 9):
 			var go := up.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(60, 90 + hard * 0.35)
 			_drop(at + up * 3.0, 0.0, Vector3(go.x, go.y, 0), _wide(3.5, 7.0), _dice.randf_range(0.18, 0.4))
@@ -844,16 +868,41 @@ func _touch(flight: Surfaces.Flight) -> void:
 	if landing.ledge and not landing.ledge.panel.solid or not landing.ledge and not surfaces.backed(landing.at, landing.facing):
 		# What it was about to hit is gone, so it falls on.
 		_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pour * landing.after, 0), flight.wide)
+		return
+	var go := flight.go + Vector2(0, surfaces.pour * landing.after)
+	var heavy := flight.wide >= THICK
+	var lies := landing.facing.y * surfaces.down < 0.0
+	var puddle: Stain = _stains.get(_patch(landing.at, landing.facing, landing.ledge)) if lies else null
+	if lies and (heavy or puddle and puddle.fat > 5.0):
+		_pool(landing.at, landing.facing, landing.ledge, flight.wide * flight.wide * SPREAD, 1.0 if go.x >= 0.0 else -1.0)
+	elif heavy:
+		_splat(landing.at, landing.facing, landing.ledge, flight.wide * 1.7, flight.wide * 4.0, flight.wide * 0.75)
 	else:
 		_splat(landing.at, landing.facing, landing.ledge, flight.wide * 1.15, flight.wide * 2.7)
-		if flight.wide >= THICK:
-			# More than can stay there: it spreads, and some of it bounces.
-			for side: float in [-11.0, 11.0]:
-				_splat(landing.at + landing.facing.orthogonal() * side, landing.facing, landing.ledge, flight.wide * 0.7, flight.wide * 2.0)
-			var along := Vector2(flight.go.x, flight.go.y + surfaces.pour * landing.after).slide(landing.facing)
-			for i: int in 3:
-				var go := along * _dice.randf_range(0.1, 0.6) + landing.facing.rotated(_dice.randf_range(-0.9, 0.9)) * _dice.randf_range(90, 300)
-				_drop(landing.at + landing.facing * 3.0, 0.0, Vector3(go.x, go.y, 0), _wide(3.5, 8.0), _dice.randf_range(0.2, 0.4))
+	if heavy:
+		# Some of it bounces.
+		var along := go.slide(landing.facing)
+		for i: int in 3:
+			var hop := along * _dice.randf_range(0.1, 0.6) + landing.facing.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(80, 240)
+			_drop(landing.at + landing.facing * 3.0, 0.0, Vector3(hop.x, hop.y, 0), _wide(3.5, 8.0), _dice.randf_range(0.2, 0.4))
+
+
+# A piece of somebody hits a surface, or all of them if it's "hard" enough.
+func _smack(at: Vector2, up: Vector2, ledge: Surfaces.Ledge, hard: float) -> void:
+	if not ledge:
+		# Pieces get a little way into what they hit.
+		at = surfaces.flush(at, up)
+		if not at.is_finite():
+			return
+	var whole := hard >= 1000.0
+	if up.y * surfaces.down < 0.0 and hard > 320.0:
+		_pool(at, up, ledge, 620.0 if whole else hard * 0.25)
+	elif whole:
+		_splat(at, up, ledge, 52.0, FARTHEST, 22.0)
+		for i: int in 6:
+			_splat(at + up.orthogonal() * _dice.randf_range(-46, 46), up, ledge, _dice.randf_range(10, 22), _dice.randf_range(20, 90), _dice.randf_range(5, 14))
+	else:
+		_splat(at, up, ledge, clampf(hard / 60.0, 5.0, 13.0), clampf(hard / 22.0, 8.0, 40.0))
 
 
 # Tells the graphics card when a drop will be gone.
@@ -882,9 +931,13 @@ func _turn_over() -> void:
 	var before := _pour
 	_pour = surfaces.pour
 	if _down != surfaces.down:
+		_down = surfaces.down
 		for ink: ShaderMaterial in _mess_inks:
 			ink.set_shader_parameter(&"turned", _clock)
-	_down = surfaces.down
+		# Whatever lies about on what's a ceiling now rains down while it's wet.
+		for stain: Stain in _stains.values():
+			if stain.facing.y * _down > 0.0 and _clock - stain.since + stain.older < 6.0:
+				_leak(stain)
 	var flying := _falling.duplicate()
 	for bunch: Array in _due.values():
 		flying.append_array(bunch)
@@ -985,7 +1038,7 @@ func _carry_over() -> void:
 		var off := surfaces.arena.delta(turn.pivot, stain.at)
 		stain.facing = Vector2(-stain.facing.y, stain.facing.x) * turn.way
 		stain.at = turn.pivot + Vector2(-off.y, off.x) * turn.way
-		stain.older = minf(stain.older + _clock - stain.since, 12.0)
+		_settle(stain)
 		var wet := smoothstep(9.0, 3.0, stain.older)
 		var held := _find_surface(stain)
 		if _drips.size() < DRIPS and stain.facing.y * surfaces.down > -0.5 and (not held or wet * stain.wide > _dice.randf_range(6.0, 24.0)):
@@ -999,11 +1052,12 @@ func _carry_over() -> void:
 		if other:
 			_wipe(other)
 		stain.side = _side
-		stain.since = _clock
 		stain.before = 0.0
-		stain.room = _room(stain.at, stain.facing, null)
-		stain.most = minf(_channel(stain.key, stain.facing), stain.room)
-		stain.run = minf(stain.wide * 2.2, stain.most) * wet
+		stain.thin = stain.fat
+		_survey(stain, _channel(stain))
+		if stain.facing.y:
+			stain.low = minf(stain.low, stain.room * 0.6)
+		stain.run = minf(maxf(stain.wide * 2.2, stain.fat * 14.0), stain.most) * wet
 		_slots[stain.slot] = stain
 		_stains[stain.key] = stain
 		_write(stain)
@@ -1022,85 +1076,285 @@ func _find_surface(stain: Stain) -> bool:
 # Which stretch of which surface a spot is on. Each has one stain.
 static func _patch(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge) -> Vector3i:
 	if ledge:
-		return Vector3i(1000 + ledge.index, floori((at.x - ledge.panel.pos.x) / 9.0), int(facing.y))
-	return Vector3i(floori(at.x / 9.0), floori(roundf(at.y) / 9.0), int(facing.x * 2.0 + facing.y))
+		return Vector3i(1000 + ledge.index, floori((at.x - ledge.panel.pos.x) / PATCH), int(facing.y))
+	return Vector3i(floori(at.x / PATCH), floori(roundf(at.y) / PATCH), int(facing.x * 2.0 + facing.y))
 
 
-# Blood on a surface. Where there already is some, it spreads and runs further.
-func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, run: float) -> void:
-	var spot := at
-	wide = minf(wide, 24.0)
-	if ledge:
-		var margin := minf(wide * 0.4, (ledge.right - ledge.left) * 0.5)
-		at.x = clampf(at.x, ledge.left + margin, ledge.right - margin)
-		spot = Vector2(at.x - ledge.panel.pos.x, 0.0 if facing.y < 0.0 else ledge.panel.depth)
-	elif not surfaces.backed(at, facing):
-		return
-	else:
-		# As much as there's room for before the next corner.
-		var side := facing.orthogonal() * 0.4
-		while wide > 10.0 and not (surfaces.backed(at + side * wide, facing) and surfaces.backed(at - side * wide, facing)):
-			wide *= 0.7
+# The stain on a stretch of surface. If there's none yet it's an empty one, which has to _swell() next.
+func _spot(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge) -> Stain:
 	var key := _patch(at, facing, ledge)
 	var stain: Stain = _stains.get(key)
 	if stain:
-		stain.before = _ran(stain)
-		stain.wide = maxf(stain.wide, minf(stain.wide + wide * 0.4, 20.0))
-		stain.fat = maxf(stain.fat, minf(stain.fat + 0.4, 8.0 if wide > THICK else 6.0))
-		stain.run = minf(stain.run + run * 0.45, stain.most)
-	else:
-		stain = Stain.new()
-		stain.slot = _next_stain
-		_next_stain = (_next_stain + 1) % STAINS
-		var old := _slots[stain.slot]
-		if old:
-			_marks[old.side].erase(old.key)
-		_slots[stain.slot] = stain
-		stain.side = _side
-		_mess.visible_instance_count = maxi(_mess.visible_instance_count, stain.slot + 1)
-		stain.key = key
-		stain.ledge = ledge
-		stain.at = spot
-		stain.facing = facing
-		stain.wide = maxf(wide, 5.0)
-		stain.fat = 2.6 + wide * 0.12
-		stain.room = _room(at, facing, ledge)
-		stain.most = minf(_channel(key, facing), stain.room)
-		stain.run = minf(run, stain.most)
-		_stains[key] = stain
+		return stain
+	stain = Stain.new()
+	stain.slot = _next_stain
+	_next_stain = (_next_stain + 1) % STAINS
+	var old := _slots[stain.slot]
+	if old:
+		_marks[old.side].erase(old.key)
+	_slots[stain.slot] = stain
+	_mess.visible_instance_count = maxi(_mess.visible_instance_count, stain.slot + 1)
+	stain.side = _side
+	stain.key = key
+	stain.ledge = ledge
+	stain.facing = facing
 	stain.since = _clock
+	# In the middle of its stretch, so that they're all equally far apart.
+	if ledge:
+		var middle := ledge.panel.pos.x
+		stain.at = Vector2(clampf((key.y + 0.5) * PATCH, ledge.left + 5.0 - middle, ledge.right - 5.0 - middle), 0.0 if facing.y < 0.0 else ledge.panel.depth)
+	else:
+		var middle := Vector2((key.x + 0.5) * PATCH, at.y) if facing.y else Vector2(at.x, (key.y + 0.5) * PATCH)
+		stain.at = middle if surfaces.backed(middle, facing) else at
+	_stains[key] = stain
+	_survey(stain, _channel(stain))
+	return stain
+
+
+# Where it is in the world.
+static func _where(stain: Stain) -> Vector2:
+	return stain.at + stain.ledge.panel.pos if stain.ledge else stain.at
+
+
+# Blood gets onto a stain, which grows to at least this and runs at least this far. "late" is how long
+# the blood takes to get there, and "start" how fat it already is by then.
+func _swell(stain: Stain, wide: float, fat: float, low: float, run: float, late := 0.0, start := 0.0) -> void:
+	if stain.fat > 2.0:
+		# It's wet already, so the level rises everywhere at once.
+		late = 0.0
+	stain.before = _ran(stain)
+	stain.thin = maxf(_fatness(stain), start)
+	stain.wide = maxf(stain.wide, wide)
+	stain.fat = maxf(stain.fat, fat)
+	stain.low = maxf(stain.low, minf(low, stain.room * 0.6) if stain.facing.y else low)
+	stain.run = maxf(stain.run, minf(run, stain.most))
+	stain.since = _clock + late
 	stain.older = 0.0
 	_write(stain)
 
 
-# How far blood runs down from a patch, if there's rock for it. It finds its way in few places, never
-# two side by side and hardly ever from a ceiling.
-func _channel(key: Vector3i, facing: Vector2) -> float:
-	var step := key.y if facing.x else key.x
-	var bunch := floori(step / 3.0)
-	var luck := float(absi(hash(Vector3i(bunch, key.x if facing.x else key.y, key.z))) % 9973) / 9973.0
-	if step - bunch * 3 != int(luck * 2.0):
+# From here on it goes on from what it looks like by now, and doesn't get any wetter.
+func _settle(stain: Stain) -> void:
+	stain.before = _ran(stain)
+	stain.thin = _fatness(stain)
+	stain.older = minf(stain.older + maxf(0.0, _clock - stain.since), 12.0)
+	stain.since = _clock
+
+
+# Blood hits a surface. Where there already is some, it spreads and runs further. "splash" is how far it
+# reaches over the face of the rock if there's so much that it tears into spikes.
+func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, run: float, splash := 0.0) -> void:
+	if not splash:
+		wide = minf(wide, 24.0)
+	if ledge:
+		var margin := minf(wide * 0.4, (ledge.right - ledge.left) * 0.5)
+		at.x = clampf(at.x, ledge.left + margin, ledge.right - margin)
+	elif not surfaces.backed(at, facing):
+		return
+	var stain := _spot(at, facing, ledge)
+	wide = maxf(5.0, _fit(_where(stain), facing, ledge, wide, splash > 0.0))
+	var fat := minf(2.6 + wide * 0.12, 7.0)
+	if splash:
+		stain.ragged = true
+		if facing.x:
+			splash = maxf(2.0, minf(splash, (_depth(stain.at, -facing, 40.0) - 3.0) / 1.4))
+			if not stain.run:
+				# What runs down comes out of the thick of it.
+				stain.aside = maxf(stain.aside, splash * (0.25 + 0.55 * fposmod(stain.key.y * 0.618, 1.0)))
+				_survey(stain, maxf(stain.most, _dice.randf_range(30.0, FARTHEST) if stain.key.y % 2 == 0 else 0.0))
+	elif stain.fat:
+		wide = minf(stain.wide + wide * 0.4, 20.0)
+		fat = minf(stain.fat + 0.4, 6.0)
+	_swell(stain, wide, fat, splash if splash else fat * 0.85, stain.run + run * 0.45 if stain.run else run, 0.0, fat * (0.5 if splash else 0.8))
+	if splash:
+		_leak(stain)
+
+
+# Blood that stays on a floor, in square pixels of it. It fills the stretch it came down on and goes both
+# ways from there, first the way it was going. Where the floor ends, what's left pours over the edge.
+func _pool(at: Vector2, up: Vector2, ledge: Surfaces.Ledge, much: float, lean := 1.0) -> void:
+	if not ledge and not surfaces.backed(at, up):
+		return
+	# A single drop doesn't make anything drip, or there would be no end to it.
+	var heavy := much >= THICK * THICK * SPREAD
+	var left := much / PATCH
+	var ends: Array[Vector2] = [at, at]
+	for step: int in BROAD + 1:
+		for side: int in 2 if step else 1:
+			if left < 0.3 or not ends[side].is_finite():
+				continue
+			if step:
+				var way := -lean if side else lean
+				var next := _along(ends[side], way, up, ledge)
+				if not next.is_finite():
+					_spill(ends[side], way, up, ledge, left, heavy)
+					left *= 0.6
+				ends[side] = next
+				if not next.is_finite():
+					continue
+			var stain := _spot(ends[side], up, ledge)
+			var more := maxf(0.0, minf(left, DEEP * sqrt(1.0 - pow(step / (BROAD + 1.0), 2.0)) - stain.fat))
+			if more < 0.3 and stain.fat and step:
+				continue
+			left -= more
+			var fat := stain.fat + more
+			_swell(stain, _fit(_where(stain), up, ledge, 20.0), fat, 8.5 * fat / DEEP, 14.0 * fat, step * PATCH / CREEP)
+			if heavy:
+				_leak(stain)
+
+
+# The next stretch of the same floor that way, at most two cells further down, or INF where it ends.
+func _along(at: Vector2, way: float, up: Vector2, ledge: Surfaces.Ledge) -> Vector2:
+	var next := at + Vector2(way * PATCH, 0)
+	if ledge:
+		return next if next.x > ledge.left + 3.0 and next.x < ledge.right - 3.0 else Vector2.INF
+	next = surfaces.arena.wrap_point(next)
+	if surfaces.buried(next + up * 2.0):
+		return Vector2.INF
+	for step: int in 3:
+		if surfaces.backed(next, up):
+			return next
+		next -= up * Surfaces.CELL
+	return Vector2.INF
+
+
+# Blood gets to the end of a floor. It pours down the wall there, unless it's another one that goes up.
+func _spill(at: Vector2, way: float, up: Vector2, ledge: Surfaces.Ledge, much: float, heavy: bool) -> void:
+	if ledge:
+		var end := _spot(at, up, ledge)
+		end.aside = 0.0
+		_survey(end, ledge.panel.depth)
+		_swell(end, 5.0, 3.0, 3.0, end.most)
+		if heavy:
+			_leak(end)
+		return
+	if surfaces.buried(at + Vector2(way * PATCH, 0) + up * 2.0):
+		return
+	var edge := at - up * 5.0
+	for i: int in 12:
+		if not surfaces.buried(edge + Vector2(way, 0)):
+			break
+		edge.x += way
+	edge = surfaces.flush(edge, Vector2(way, 0))
+	if not edge.is_finite():
+		return
+	var stain := _spot(edge, Vector2(way, 0), null)
+	if stain.most < 20.0:
+		_survey(stain, _dice.randf_range(40.0, FARTHEST))
+	_swell(stain, 12.0, 4.5, 5.0, much * 10.0)
+	if heavy:
+		_leak(stain)
+
+
+# How wide blood can be round a spot before it sticks out past a corner.
+func _fit(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, splash := false) -> float:
+	if ledge:
+		return minf(wide, 2.5 * minf(at.x - ledge.left, ledge.right - at.x))
+	var side := facing.orthogonal() * 0.4
+	while wide > 10.0:
+		var held := true
+		for end: Vector2 in [at + side * wide, at - side * wide]:
+			# A splash can go on over a wall that isn't quite straight.
+			held = held and (surfaces.buried(end - facing * 3.0) if splash else surfaces.backed(end, facing))
+		if held:
+			break
+		wide *= 0.7
+	return wide
+
+
+# How far blood would like to run from a stretch, and where on it that starts. It finds its way in about
+# one in five, never two side by side and hardly ever from a ceiling.
+func _channel(stain: Stain) -> float:
+	var key := stain.key
+	var across := not stain.ledge and stain.facing.y != 0.0
+	var step := key.x if across else key.y
+	var bunch := floori(step / 4.0)
+	var luck := float(absi(hash(Vector3i(bunch, key.y if across else key.x, key.z))) % 9973) / 9973.0
+	stain.aside = (fposmod(luck * 91.0, 1.0) - 0.5) * 6.0 if stain.facing.y else 5.5
+	if step - bunch * 4 != int(luck * 3.0):
 		return 0.0
 	var chance := fposmod(luck * 57.0, 1.0)
 	var far := fposmod(luck * 313.0, 1.0)
-	if facing.y * surfaces.down > 0.0:
+	if stain.facing.y * surfaces.down > 0.0:
 		return lerpf(3.0, 8.0, far) if chance < 0.25 else 0.0
-	return lerpf(9.0, LONGEST, pow(far, 1.6)) if chance < 0.75 else 0.0
+	if chance >= 0.85:
+		return 0.0
+	if stain.ledge:
+		# Some of it gets to the lower edge.
+		return stain.ledge.panel.depth * (lerpf(0.3, 0.85, far / 0.6) if far < 0.6 else 1.0)
+	return lerpf(12.0, FARTHEST, pow(far, 1.4))
 
 
-# How far the rock goes on from a spot on its surface: down a wall, or in from anything else.
-func _room(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge) -> float:
-	if ledge:
+# How far the rock goes on that way from a spot in it or right on it, or PLENTY from "far" on.
+func _depth(at: Vector2, way: Vector2, far: float) -> float:
+	var deep := Surfaces.CELL - fposmod((at - surfaces.arena.ground.origin).dot(way) + 0.5, Surfaces.CELL) + 0.5
+	while surfaces.buried(at + way * (deep - Surfaces.CELL * 0.5)):
+		if deep >= far:
+			return PLENTY
+		deep += Surfaces.CELL
+	return maxf(0.0, deep - Surfaces.CELL)
+
+
+# Finds out how much rock there is from a stain, down a wall or in from anything else, and how much of
+# "most" its run can have of it.
+func _survey(stain: Stain, most: float) -> void:
+	if stain.ledge:
 		# Only the top of a glass plank is solid.
-		return 6.0 if ledge.panel.kind == Arena.Kind.GLASS else ledge.panel.depth
+		stain.room = 6.0 if stain.ledge.panel.kind == Arena.Kind.GLASS else stain.ledge.panel.depth
+		stain.most = minf(most, stain.room)
+		stain.leaky = stain.most > stain.room - 3.0
+		return
+	var facing := stain.facing
 	var way := Vector2(0, surfaces.down) if facing.x else -facing
-	var room := 0.0
-	while room < LONGEST:
-		var spot := at + way * (room + Surfaces.CELL * 0.5)
-		if not (surfaces.backed(spot, facing) if facing.x else surfaces.buried(spot)):
-			return room
-		room += Surfaces.CELL
-	return PLENTY
+	stain.room = _depth(stain.at - facing * 3.0 if facing.x else stain.at, way, NEAREST)
+	stain.leaky = false
+	if facing.y * surfaces.down > 0.0:
+		# It only hangs off a ceiling.
+		stain.most = most
+		return
+	stain.most = 0.0
+	if not most:
+		return
+	# It needs rock on both sides of it too.
+	var from := stain.at + (Vector2(stain.aside, 0) if facing.y else -facing * stain.aside)
+	var clear := PLENTY
+	for off: float in [-5.0, 0.0, 5.0]:
+		clear = minf(clear, _depth(from + Vector2(off, 0), way, most + 12.0))
+	if clear >= Surfaces.CELL:
+		stain.most = minf(most, clear)
+		stain.leaky = most > clear - 3.0
+
+
+# What gets to the lower edge of a rock drips off it, and so does a thick coat on a ceiling.
+func _leak(stain: Stain) -> void:
+	if stain.drips:
+		return
+	var hangs := stain.facing.y * surfaces.down > 0.0
+	if stain.fat > 4.0 if hangs else stain.leaky and stain.run >= 4.0 and stain.run > stain.most - 1.0:
+		stain.drips = _dice.randi_range(2, 5)
+		stain.due = _clock + _dice.randf_range(0.0, 0.3)
+		_leaks.append(stain)
+
+
+func _dribble() -> void:
+	for i: int in range(_leaks.size() - 1, -1, -1):
+		var stain := _leaks[i]
+		if _slots[stain.slot] != stain or stain.side != _side:
+			stain.drips = 0
+			_leaks.remove_at(i)
+			continue
+		var ran := _ran(stain)
+		var hangs := stain.facing.y * surfaces.down > 0.0
+		if _clock < stain.due or not hangs and ran < stain.run - 3.0:
+			continue
+		stain.drips -= 1
+		# Less and less often.
+		stain.due = _clock + _dice.randf_range(0.2, 0.5) * (3.5 - 0.5 * stain.drips)
+		var foot := _where(stain) + (Vector2(stain.aside, 0) if stain.facing.y else -stain.facing * stain.aside)
+		foot.y += (minf(ran, 8.0) + 3.0 if hangs else ran + 3.0) * surfaces.down
+		_fall(foot, Vector3(0, 90.0 * surfaces.down, 0), _dice.randf_range(4.5, 7.5))
+		if not stain.drips:
+			_leaks.remove_at(i)
 
 
 # Feet that have been in fresh blood leave prints until they run out of it.
@@ -1127,11 +1381,15 @@ func _tread(body: Fighter) -> void:
 
 
 func _ran(stain: Stain) -> float:
-	return lerpf(stain.before, stain.run, 1.0 - exp(-(_clock - stain.since) * 1.5))
+	return lerpf(stain.before, stain.run, 1.0 - exp(-maxf(0.0, _clock - stain.since) * 1.5))
+
+
+func _fatness(stain: Stain) -> float:
+	return lerpf(stain.thin, stain.fat, 1.0 - exp(-maxf(0.0, _clock - stain.since) * 8.0))
 
 
 func _write(stain: Stain) -> void:
-	var at := stain.at + stain.ledge.panel.pos if stain.ledge else stain.at
+	var at := _where(stain)
 	var turn := surfaces.arena.turn
 	if turn and _folded[stain.side] and stain.ledge and _shared(stain.ledge.panel.pos, turn):
 		_mess.set_instance_transform(stain.slot, NOTHING)
@@ -1141,6 +1399,9 @@ func _write(stain: Stain) -> void:
 	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
 		Vector3(stain.since, stain.before, stain.run), Vector3(_place(stain), stain.fat, stain.side + SIDES * floorf(stain.room)),
 		Vector3(at.x, at.y, float(sheer) + 2.0 * floorf(stain.older * 8.0))))
+	# The more there is, the wider it runs.
+	var girth := lerpf(1.4, 3.8, smoothstep(2.6, DEEP, stain.fat)) if stain.most else 0.0
+	_mess.set_instance_custom_data(stain.slot, Color(-stain.low if stain.ragged else stain.low, girth, stain.thin, stain.aside))
 
 
 # How far along its surface it is. Each surface starts somewhere else, or they would all look the same.
@@ -1177,17 +1438,23 @@ func _undermine(at: Vector2, radius: float) -> void:
 		if stain.ledge:
 			continue
 		var far := surfaces.arena.delta(at, stain.at).length()
+		if far >= radius + maxf(NEAREST, stain.run) + 12.0:
+			continue
 		if far < radius + 12.0 and not surfaces.backed(stain.at, stain.facing):
 			_shed(stain, stain.at)
-		elif far < radius + LONGEST + 12.0:
-			var room := _room(stain.at, stain.facing, null)
-			if room == stain.room:
-				continue
-			stain.before = minf(_ran(stain), room)
-			stain.room = room
-			stain.most = minf(stain.most, room)
-			stain.run = minf(stain.run, room)
-			_write(stain)
+			continue
+		var room := stain.room
+		var most := stain.most
+		_survey(stain, most)
+		if room == stain.room and most == stain.most:
+			continue
+		_settle(stain)
+		stain.before = minf(stain.before, stain.most)
+		stain.run = minf(stain.run, stain.most)
+		if stain.facing.y:
+			stain.low = minf(stain.low, stain.room * 0.6)
+		_write(stain)
+		_leak(stain)
 	_scraps.undermine(at, radius, surfaces)
 
 

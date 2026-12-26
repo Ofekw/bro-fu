@@ -541,8 +541,8 @@ func _walk(dt: float) -> void:
 	var against := Vector2.ZERO
 	if _surfaces.wall:
 		against = Vector2(_surfaces.wall, 0)
-		thuds.append([piece.at - against * piece.core, against, null, 420.0])
-		slaps.append([piece.at, 420.0, false])
+		thuds.append([to - against * piece.core, against, null, 420.0])
+		slaps.append([to, 420.0, false])
 		_shove = against
 		piece.go.x = 0.0
 	if _surfaces.landed:
@@ -603,7 +603,7 @@ func _hurtle(dt: float) -> void:
 	elif _surfaces.landed or _surfaces.bumped:
 		out = Vector2(0, -_surfaces.down if _surfaces.landed else _surfaces.down)
 	if out:
-		thuds.append([piece.at - out * 12.0, out, _surfaces.ledge, 1000.0])
+		thuds.append([piece.at - out * (12.0 if _surfaces.landed else 7.0), out, _surfaces.ledge, 1000.0])
 		slaps.append([piece.at, 1000.0, false])
 		# Back off the surface, and on along it.
 		_shove = (_shove - out * _shove.dot(out) + out * 0.6).normalized()
@@ -777,10 +777,11 @@ func _fly(piece: Piece, dt: float) -> void:
 		piece.go.z *= -0.5
 	if piece.spin:
 		piece.turn = (Basis(piece.spin.normalized(), piece.spin.length() * dt) * piece.turn).orthonormalized()
-	piece.at = _surfaces.move(piece.at, Vector2(piece.go.x, piece.go.y) * dt, piece.reach(Vector3.UP), minf(8.0, piece.core * piece.size))
+	var core := minf(8.0, piece.core * piece.size)
+	piece.at = _surfaces.move(piece.at, Vector2(piece.go.x, piece.go.y) * dt, piece.reach(Vector3.UP), core)
 	if _surfaces.wall:
 		if absf(piece.go.x) > 160.0:
-			thuds.append([piece.at - Vector2(_surfaces.wall * piece.core, 0), Vector2(_surfaces.wall, 0), null, absf(piece.go.x)])
+			thuds.append([piece.at - Vector2(_surfaces.wall * core, 0), Vector2(_surfaces.wall, 0), null, absf(piece.go.x)])
 		piece.go.x *= -0.42
 		piece.spin *= 0.7
 	if _surfaces.bumped:

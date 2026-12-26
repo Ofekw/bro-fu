@@ -2,11 +2,11 @@ extends SceneTree
 
 # All four fighters share one hitbox, so all four bodies have to sit on it equally well. Whatever a
 # body is doing, a shot at its hips or chest has to hit. Everything is measured at the size the
-# stage draws it. And however a body goes, every piece of it has to come to rest on something, and
-# whatever spills out has to get out of the way again, even if the map turns over meanwhile. A head
-# that plays on has to look as big as the ball that can be hit, and a punch has to look as long as
-# it is. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
-# far on everybody.
+# stage draws it. And however a body goes, every piece of it has to come to rest on something, its
+# blood has to stay on the rock, and whatever spills out has to get out of the way again, even if the
+# map turns over meanwhile. A head that plays on has to look as big as the ball that can be hit, and a
+# punch has to look as long as it is. A hero's gun has to point where it shoots, and an arm that's up
+# for a Bro-Fu has to go up as far on everybody.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -61,6 +61,7 @@ func _initialize() -> void:
 			_rest(who, style, 108 + style, true, problems)
 		_turn(who, problems)
 		_tip(who, problems)
+		_flood(who, problems)
 		_litter(who, problems)
 		_loose(who, problems)
 	var low: Vector2 = sits[0]
@@ -270,7 +271,7 @@ func _knock_out(who: int, arena: Arena, headless := false, power := 0) -> Node3D
 
 
 # Knocks somebody out on a real map and looks at the pieces eight seconds later. A body whose head is
-# still in play has to leave it out.
+# still in play has to leave it out. And wherever one hits the rock, blood has to stick.
 func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: PackedStringArray) -> void:
 	var arena := Arena.new(map, 4)
 	# Everybody's gear takes its turn.
@@ -279,9 +280,18 @@ func _rest(who: int, style: Wreck.Style, map: int, headless: bool, problems: Pac
 	var dice := RandomNumberGenerator.new()
 	dice.seed = map * 10 + who
 	var wreck := Wreck.new(Model.fallen.pop_back(), Actors.SIZE, surfaces, dice, style)
+	var clean := PackedStringArray()
+	var hits := 0
 	for tick: int in 480:
 		surfaces.update()
 		wreck.tick(STEP)
+		for thud: Array in wreck.thuds:
+			hits += 1
+			if not thud[2] and not surfaces.flush(thud[0], thud[1]).is_finite():
+				clean.append("%v facing %v" % [thud[0], thud[1]])
+	if clean:
+		problems.append("%s, %s on map %d: %d of %d hits leave no blood, such as at %s" % [
+			NAMES[who], Wreck.Style.keys()[style], map, clean.size(), hits, clean[0]])
 	_settled(who, wreck, arena, headless, "map %d" % map, problems)
 	wreck.free()
 	model.free()
@@ -346,8 +356,11 @@ func _turn(who: int, problems: PackedStringArray) -> void:
 	var solid := gore.wrecks[0].pieces.filter(func(piece: Wreck.Piece) -> bool: return not piece.trail and not piece.gone).size()
 	if slaps.size() < solid or slaps.size() > gore.wrecks[0].pieces.size() + 1 or slaps.any(func(slap: Array) -> bool: return not slap[1] > 0.0):
 		problems.append("%s: %d pieces come down, and %d can be heard: %s" % [NAMES[who], solid, slaps.size(), slaps])
+	# By now even the last of it has dripped off.
+	for tick: int in 300:
+		gore.tick(STEP)
 	var far: Dictionary = gore._stains
-	var lost := gore._falling.size() + gore._due.size()
+	var lost := gore._falling.size() + gore._due.size() + gore._leaks.size()
 	arena.set_world(Rules.World.NORMAL)
 	arena.turn = null
 	gore.tick(STEP)
@@ -402,6 +415,43 @@ func _stuck(gore: Gore, arena: Arena, who: int, problems: PackedStringArray) -> 
 		if absf(stain.at.x - arena.width * 0.5) < arena.height * 0.5:
 			places[[stain.at.round(), stain.facing.round()]] = true
 	return places
+
+
+# Pours blood on a floor. It has to spread without gaps, run down nothing but rock, and stop dripping at
+# some point. And if the world turns upside down while it's wet, it has to come down like rain.
+func _flood(who: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108 + who, 4)
+	var gore := Gore.new()
+	gore.reset(arena)
+	gore._pool(_middle_floor(arena), Vector2.UP, null, 900.0)
+	_stuck(gore, arena, who, problems)
+	var wet := {}
+	var runs := 0
+	for stain: Gore.Stain in gore._stains.values():
+		if stain.facing == Vector2.UP:
+			wet[stain.key.x] = true
+		if stain.run < 2.0:
+			continue
+		runs += 1
+		var from := stain.at + (Vector2(stain.aside, 0) if stain.facing.y else -stain.facing * stain.aside)
+		if not gore.surfaces.buried(from + Vector2(0, stain.run - 2.0)):
+			problems.append("%s: blood at %v runs %.0f px down, past the end of the rock" % [NAMES[who], from, stain.run])
+	var gaps: int = wet.keys().max() - wet.keys().min() + 1 - wet.size()
+	if gaps:
+		problems.append("%s: a pool of %d stretches has %d gaps" % [NAMES[who], wet.size(), gaps])
+	for tick: int in 900:
+		gore.tick(STEP)
+	print("%s: a pool of %d stretches with %d runs" % [NAMES[who], wet.size(), runs])
+	if gore._leaks:
+		problems.append("%s: %d stains never stop dripping" % [NAMES[who], gore._leaks.size()])
+	gore.reset(arena)
+	gore._pool(_middle_floor(arena), Vector2.UP, null, 900.0)
+	gore._leaks.clear()
+	arena.set_world(Rules.World.FLIP)
+	gore.tick(STEP)
+	if gore._leaks.size() < 5:
+		problems.append("%s: only %d stains rain from what's a ceiling now" % [NAMES[who], gore._leaks.size()])
+	gore.free()
 
 
 # Rock to stand on as near the middle of the map as there is, with room for a body to come apart.

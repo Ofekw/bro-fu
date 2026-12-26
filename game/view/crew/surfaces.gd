@@ -280,3 +280,15 @@ func _march(flight: Flight, stop: float) -> void:
 # Whether a spot is still on the surface of the rock: rock behind it, and air in front.
 func backed(at: Vector2, facing: Vector2) -> bool:
 	return arena.ground != null and arena.ground.at(at - facing * 3.0) != 0 and arena.ground.at(at + facing * 2.0) == 0
+
+
+# The spot on the surface of the rock nearest to where the middle of a piece hit it, or INF if there's
+# none. It may only have caught the rock by a corner, or be deep in it if it's long and landed on end.
+func flush(at: Vector2, facing: Vector2) -> Vector2:
+	for aside: float in [0.0, 4.0, -4.0, 8.0, -8.0, 12.0, -12.0, 16.0, -16.0]:
+		for off: float in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0, 10.0, 12.0, 14.0]:
+			var spot := at + facing * off + facing.orthogonal() * aside
+			if backed(spot, facing):
+				var edge := (((spot - arena.ground.origin) / CELL).round() * CELL + arena.ground.origin)
+				return Vector2(edge.x, spot.y) if facing.x else Vector2(spot.x, edge.y)
+	return Vector2.INF
