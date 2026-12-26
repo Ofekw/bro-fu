@@ -2,6 +2,7 @@ extends "res://game/crew.gd"
 
 const Arena = preload("res://game/arena.gd")
 const Blast = preload("res://game/blast.gd")
+const Blueprint = preload("res://game/blueprint.gd")
 const Cast = preload("res://game/cast.gd")
 const City = preload("res://game/city.gd")
 const Controls = preload("res://game/controls.gd")
@@ -106,6 +107,7 @@ var _frame := Rect2()
 # While the rock turns, the side of it that shows and how it looks from the front.
 var _side: Arena.Slice
 var _card := Transform2D.IDENTITY
+var _blueprint := Blueprint.new()
 
 
 func _ready() -> void:
@@ -264,6 +266,7 @@ func tick(dt: float, quiet := false) -> void:
 	city.tick(dt, focus, still)
 	_face()
 	if series:
+		_blueprint.tick(dt, series)
 		if arena.turn:
 			dt = 0.0
 		for piece: Arena.Boulder in arena.boulders:
@@ -333,6 +336,7 @@ func _draw() -> void:
 		_boulder(piece)
 	_grid()
 	_axis()
+	_blueprint.paint(self, series, _shown, still)
 	for strike: Strike in _strikes:
 		if not strike.launch:
 			for at: Vector2 in _images(strike.origin, 108):

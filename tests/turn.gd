@@ -3,6 +3,7 @@ extends SceneTree
 # Swing and Roll: every map has other sides, and the fight carries on from one to another.
 
 const Arena = preload("res://game/arena.gd")
+const Blueprint = preload("res://game/blueprint.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
@@ -30,6 +31,7 @@ func _initialize() -> void:
 		_check_growing(effect)
 		_check_handover(effect)
 		_check_landing(effect)
+		_check_blueprint(effect)
 		_check_freeze(effect)
 		_check_timing(effect)
 		_check_jobs(effect)
@@ -188,6 +190,88 @@ func _check_landing(effect: Rules.World) -> void:
 	print("%s: %d people landed, %d moved aside, %d holes made, %d shut in" % [Rules.WORLD_NAMES[effect], people, moved, holes, shut])
 	if shut * 50 > people:
 		_fail("Too many people have to dig their way out after a turn")
+
+
+# What's drawn a second ahead is what comes: the ledges carry people, and somebody who does nothing
+# comes down on their mark.
+func _check_blueprint(effect: Rules.World) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 11
+	var marks := 0
+	var ledges := 0
+	for key: int in 10:
+		# Nothing that moves by itself, throws people about or knocks them out before they're down.
+		var rules := _rules(key % 2 == 0)
+		for part: StringName in [&"spikes", &"pods", &"lifts", &"glass", &"doors", &"rockfall"]:
+			rules.set(part, false)
+		var game := _match(key, rules, 4)
+		var arena := game.arena
+		var preview := Blueprint.new()
+		for i: int in 6:
+			var there := i % 2 == 0
+			var paths := arena.paths()
+			for body: Fighter in game.fighters:
+				var node := dice.randi_range(0, paths.tough.size() - 1)
+				while paths.tough[node]:
+					node = dice.randi_range(0, paths.tough.size() - 1)
+				body.center_on(paths.point(node))
+				body.velocity = Vector2.ZERO
+				body.ground = null
+			if there:
+				arena.other_side(effect)
+				game.coming = effect
+				game.coming_in = STEP
+				game._bringer = game.fighters[0]
+			else:
+				arena.world_left = STEP
+			var round_trip := ceili(float(arena.ground.rows) / Blueprint.ROWS)
+			for tick: int in round_trip:
+				preview.tick(STEP, game)
+			var middles := []
+			for j: int in 4:
+				middles.append(preview.middle(game, j))
+			_tick(game)
+			if not arena.turn:
+				_fail("Seed %d: the rock didn't turn" % key)
+				return
+			var turn := arena.turn
+			# Holes for people who'd be stuck are dug just now, so it has to read everything again.
+			for tick: int in round_trip:
+				preview.tick(STEP, game)
+			var feet := []
+			for j: int in 4:
+				var spot := turn.hung[j] + turn.aside[j]
+				# A hole for somebody close by can make room for this one too.
+				var beside := range(4).any(func(k: int) -> bool:
+					return not middles[k].is_finite() and arena.delta(turn.hung[k], spot).length() < 130)
+				if not beside and middles[j].is_finite() and not middles[j].is_equal_approx(spot):
+					_fail("Seed %d: P%d is put at %s, not at %s" % [key, j + 1, spot, middles[j]])
+				var fall := preview.drop(arena, spot)
+				feet.append(spot + Vector2(0, Fighter.HALF_HEIGHT + fall) if is_finite(fall) else Vector2.INF)
+			for row: int in arena.ground.rows:
+				var ends := preview._ledges[row]
+				for j: int in range(0, ends.size(), 2):
+					ledges += 1
+					var stand := arena.ground.corner(ends[j], row) + Vector2(Ground.CELL, 0)
+					if Fighter.new(0, 0, stand, arena).ground == null:
+						_fail("Seed %d: nobody can stand on the ledge at %s" % [key, stand])
+						return
+			_ticks(game, TURN + 2)
+			var landed := [false, false, false, false]
+			for tick: int in 150:
+				_tick(game)
+				for j: int in 4:
+					var body := game.fighters[j]
+					if landed[j] or not body.ground or not feet[j].is_finite():
+						continue
+					landed[j] = true
+					marks += 1
+					var miss := arena.delta(feet[j], body.pos)
+					if miss.length() > 2:
+						_fail("Seed %d: P%d comes down %s from their mark at %s" % [key, j + 1, miss, feet[j]])
+	print("%s: %d ledges, %d marks" % [Rules.WORLD_NAMES[effect], ledges, marks])
+	if marks < 200:
+		_fail("Too few people came down on a mark")
 
 
 # Whatever is left of a fighter: their loose head, or all of them.

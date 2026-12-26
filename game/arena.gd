@@ -658,7 +658,7 @@ func paths() -> Paths:
 func let_out(box: Rect2) -> Vector2:
 	var ways := paths()
 	var middle := box.get_center()
-	var aside := _clearing(box)
+	var aside := clearing(ground, box)
 	var fits := aside.is_finite()
 	var line := ways.way_out(ways.node_at(middle + aside if fits else middle), _near.reach)
 	if not fits:
@@ -684,15 +684,15 @@ func in_reach(point: Vector2) -> bool:
 	return search.cost[middle] < Paths.NONE
 
 
-# The smallest nudge that gets a box clear of the rock, or INF if a nudge won't do it.
-func _clearing(box: Rect2) -> Vector2:
-	if not ground.hits(box):
+## The smallest nudge that gets a box clear of the rock, or INF if a nudge won't do it.
+static func clearing(rock: Ground, box: Rect2) -> Vector2:
+	if not rock.hits(box):
 		return Vector2.ZERO
 	var best := Vector2.INF
 	for down_by: int in range(-24, 25, 4):
 		for along: int in range(-24, 25, 4):
 			var nudge := Vector2(along, down_by)
-			if nudge.length() < best.length() and not ground.hits(Rect2(box.position + nudge, box.size)):
+			if nudge.length() < best.length() and not rock.hits(Rect2(box.position + nudge, box.size)):
 				best = nudge
 	return best
 
