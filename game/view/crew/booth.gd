@@ -193,7 +193,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	if act == "land" and model._act != Model.Act.LAND:
 		model.figure.thud = 1.0
 	_left_wall += pace.x * STEP * ticks if act == "kick" else 0.0
-	_wall.position.x = model.wall * (0.1875 + 1.5) - _left_wall
+	# Like the rock in the game, it starts behind the fighters.
+	_wall.position = Vector3(model.wall * (0.1875 + 1.5) - _left_wall, 0, -1.8)
 	for i: int in ticks:
 		if "fire" in _args and i == ticks - int(_text("fire", "1")):
 			model.fire()

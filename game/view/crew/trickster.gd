@@ -55,7 +55,9 @@ func _init() -> void:
 	trunk = 0.080
 	neck = Vector3(0.022, 0.156, 0)
 	shoulder = Vector3(0, 0.132, 0.126)
-	saddle = Vector3(-0.37, 0.12, 0.0)
+	# Under the back of the hood and over the coat tails. On a wall, past his knees.
+	saddle = Vector3(-0.42, -0.04, 0.0)
+	porch = Vector3(0.56, 0.42, 0.10)
 	arm = 0.212
 	fore = 0.196
 	trigger = -1.0

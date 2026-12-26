@@ -57,6 +57,8 @@ func _initialize() -> void:
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
 		_carry(who, problems)
+		_duck(who, problems)
+		_climb(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
@@ -287,8 +289,63 @@ func _carry(who: int, problems: PackedStringArray) -> void:
 					highest = maxf(highest, at.y)
 	model.free()
 	print("%s's device stays %.2f from the head and %.2f to %.2f above the feet" % [NAMES[who], nearest, lowest, highest])
-	if nearest < 0.2 or lowest < 0.35 or highest > 1.25:
+	if nearest < 0.23 or lowest < 0.35 or highest > 1.25:
 		problems.append("%s's device gets into the head, the floor or the badge" % NAMES[who])
+
+
+# With a fist drawn back, the device can't be behind it, in front of it or in the head.
+func _duck(who: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(who, 1)
+	var head: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
+	var ball := 0.25 * (head.size.x + head.size.y) * Actors.SIZE
+	var nearest := Vector2.INF
+	var lowest := INF
+	for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH, Act.SLIDE]:
+		for angle: int in range(0, 360, 60):
+			for wall: float in [1.0, -1.0]:
+				model.aim = Vector2.from_angle(deg_to_rad(angle))
+				model.pace = ACTS[act][0]
+				model.wall = wall
+				model.windup = 0.0
+				for tick: int in 20:
+					model.perform(act, STEP, model.pace * STEP)
+				for tick: int in 17:
+					model.windup = (tick + 1) / 17.0
+					model.perform(act, STEP, model.pace * STEP)
+					if tick >= 11:
+						var at := _flat(model.limb(Physique.PACK).origin)
+						nearest.x = minf(nearest.x, at.distance_to(_flat(model.limb(Physique.MITT).origin)))
+						nearest.y = minf(nearest.y, at.distance_to(_flat(model.limb(Physique.HEAD) * head.get_center())) - ball)
+						lowest = minf(lowest, at.y)
+	model.free()
+	print("%s's device stays %.2f from a drawn-back fist, and then %.2f from the head and %.2f above the feet" % [
+		NAMES[who], nearest.x, nearest.y, lowest])
+	if nearest.x < 0.55 or nearest.y < 0.25 or lowest < 0.35:
+		problems.append("%s's device gets in the way of a drawn-back fist or the head" % NAMES[who])
+
+
+# Hangs on a wall on either side, looking either way, on the floor's side of the world and on the ceiling's.
+# The feet have to be on the rock and the device off it.
+func _climb(who: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(who, 1)
+	for down: float in [1.0, -1.0]:
+		for wall: float in [1.0, -1.0]:
+			for way: float in [1.0, -1.0]:
+				model._down = down
+				model.wall = wall
+				model.aim = Vector2(way, 0)
+				model.pace = Vector2.ZERO
+				for tick: int in 20:
+					model.perform(Act.IDLE, STEP)
+				for tick: int in 30:
+					model.perform(Act.CLING, STEP)
+				var foot: float = _flat(model.limb(Physique.THIGH + 3).origin).x * wall
+				var pack: float = _flat(model.limb(Physique.PACK).origin).x * wall
+				if foot < 0.05 or pack > -0.1:
+					problems.append("%s, %s on a wall on the %s, looking %s, has a foot %.2f towards it and the device %.2f" % [
+						NAMES[who], "upright" if down > 0 else "upside down", "right" if wall > 0 else "left",
+						"right" if way > 0 else "left", foot, pack])
+	model.free()
 
 
 # A gun that's thrown is a mesh of its own. It has to turn about its middle, and its triangles have to look outward.

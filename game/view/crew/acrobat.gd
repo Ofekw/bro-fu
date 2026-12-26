@@ -88,6 +88,8 @@ func _init() -> void:
 	fold = 1.35
 	guard = -0.75
 	saddle = Vector3(-0.44, -0.20, 0.0)
+	# He hangs head down, so that's above him.
+	porch = Vector3(0.50, 0.90, 0.0)
 	for i: int in BLADES.size():
 		var back: float = BLADES[i][1]
 		var spike := Trail.new(CREST + i * 2, 2, HEAD, BLADES[i][0], Vector3(-sin(back), cos(back), 0), BLADES[i][2])

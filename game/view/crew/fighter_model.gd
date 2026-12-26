@@ -26,15 +26,20 @@ const TURN_TIME := 0.11
 const CANNON := Vector3(0, 0.365, 0)
 # How long the arm takes to throw an empty gun.
 const THROW := 0.18
-# How deep the device hangs while a fist is drawn back. Then from where to where its middle can be, up from the
-# feet, so that it stays out of the floor and of the badge over the head, and how far up and down the back it
-# swings while the body leans. It also keeps this far from the head, and goes up to that much further back for it.
-const BEHIND := -0.35
+# From where to where the middle of the device can be, up from the feet, so that it stays out of the floor and of
+# the badge over the head, and how far up and down the back it swings while the body leans. It also keeps this far
+# from the head, and goes up to that much further back for it. At full speed it trails as much as the last one.
 const LOWEST := 0.32
 const HIGHEST := 0.86
-const SWING := Vector2(-0.9, 1.15)
-const CLEAR := 0.19
-const GIVE := 0.17
+const SWING := Vector2(-0.9, 0.9)
+const CLEAR := 0.25
+const GIVE := 0.32
+const TOW := 0.14
+# Where it goes while a fist is drawn back, from the feet: under the arm and in front of the legs, or behind that at
+# full speed. And how far from the fist it keeps.
+const UNDER := Vector3(-0.62, 0.50, 0.45)
+const TRAIL := Vector3(-0.80, 0.86, 0.45)
+const ELBOW := 0.44
 # How much bigger a fist gets while it can hit, which makes it as wide as what it hits, and how long it takes to
 # shrink back.
 const SWUNG := 1.8
@@ -178,6 +183,12 @@ var _hero := -1
 var _worn := 1.0
 var _drawn := 1.0
 var _on_line := 1.0
+# How far the device trails, how far it has ducked under a drawn-back arm, or gone over it, and how far it has
+# come round to the open side of a wall.
+var _towed := 0.0
+var _ducked := 0.0
+var _over := 0.0
+var _round := 0.0
 # The head a knocked-out fighter plays on as, and the bones that are part of it. "_skull" is how much
 # of it counts as the ball, on the head bone, and "_from" is where it was cut off, from the ball.
 var _head: Head
@@ -396,6 +407,10 @@ func pose(body: Fighter, dt: float) -> void:
 		_follow = 0.0
 		_worn = 1.0
 		_drawn = 1.0
+		_towed = 0.0
+		_ducked = 0.0
+		_over = 0.0
+		_round = 0.0
 		unarmed = body.unarmed
 		_down = body.down
 		_tip = 0.0 if body.down > 0 else PI
@@ -731,7 +746,8 @@ func _face(act: Act, dt: float) -> void:
 	var going := Vector2(pace.x, -pace.y).rotated(-_tip)
 	figure.speed = going.x * hand
 	figure.rise = going.y
-	figure.grip = wall * hand
+	# Upside down, what's on the right of the picture is on the left of the body.
+	figure.grip = wall * hand * (1.0 if cos(_tip) >= 0.0 else -1.0)
 	figure.gust = gust.rotated(-_tip).x * hand
 
 
@@ -836,9 +852,9 @@ func wear(hero: int) -> void:
 
 
 # The device hangs on the back like a cabin on a big wheel. Whatever the body is up to, it stays upright
-# with its face to the camera, and out of the way of the head and the badge over that. It only makes way
-# for a fist that is drawn back past it. The gun points right down the line of fire while the arm is on
-# target.
+# with its face to the camera, and out of the way of the head and the badge over that. It ducks under an
+# arm that is drawn back, and with a wall at its back it comes round to the open side. The gun points right
+# down the line of fire while the arm is on target.
 func _gear(stage: Transform3D, dt: float) -> void:
 	if not figure.kitted():
 		return
@@ -855,14 +871,36 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	var lean := asin(clampf((seen.basis * bones[Physique.CHEST].basis.y).normalized().x, -1.0, 1.0))
 	var seat := figure.saddle - Vector3(0.03 * figure.jolt, 0, 0)
 	var far := Vector2(seat.x, seat.y).length()
-	var rise := clampf(chest.y + far * sin(clampf(atan2(seat.y, -seat.x) + lean, SWING.x, SWING.y)), LOWEST, HIGHEST)
+	var rise := chest.y + far * sin(clampf(atan2(seat.y, -seat.x) + lean, SWING.x, SWING.y))
+	rise = clampf(rise, LOWEST, HIGHEST)
 	var back := sqrt(maxf(0.0, far * far - (rise - chest.y) * (rise - chest.y)))
 	var skull := seen * (bones[Physique.HEAD] * _skull.get_center())
 	var apart := CLEAR + 0.25 * (_skull.size.x + _skull.size.y)
 	back = clampf(chest.x - skull.x + sqrt(maxf(0.0, apart * apart - (skull.y - rise) * (skull.y - rise))), back, maxf(back, far + GIVE))
+	_towed = move_toward(_towed, smoothstep(10.0, 20.0, figure.speed), dt / 0.08)
+	var at := Vector3(chest.x - back - TOW * _towed, rise, chest.z + seat.z)
+	_ducked = move_toward(_ducked, 1.0 if _raised > 0.5 else 0.0, dt / 0.1)
+	_round = move_toward(_round, 1.0 if _act == Act.CLING and figure.grip < 0.0 else 0.0, dt / 0.12)
+	var ducked := smoothstep(0.0, 1.0, _ducked)
+	var under := UNDER.lerp(TRAIL, _towed)
+	under.x = minf(under.x, skull.x - sqrt(maxf(0.0, apart * apart - (skull.y - under.y) * (skull.y - under.y))))
+	at = at.lerp(under, ducked)
+	# Between the camera and the body, and under the head.
+	at = at.lerp(figure.porch, smoothstep(0.0, 1.0, _round)) + Vector3(0, -0.12, 0.35) * sin(PI * _round)
+	var fist := seen * bones[Physique.MITT].origin
+	var gap := Vector2(at.x - fist.x, at.y - fist.y)
+	var past := sqrt(maxf(0.0, ELBOW * ELBOW - gap.x * gap.x))
+	# In a slide and in a dash backwards the fist is too near the floor for anything to go under it.
+	var low := _act == Act.SLIDE or (_act == Act.DASH and figure.speed < 0.0)
+	_over = move_toward(_over, 1.0 if low else 0.0, dt / 0.1)
+	if gap.length() < ELBOW:
+		# Still in its way: lower, or over it, or further out from a wall.
+		if _round > 0.5:
+			at.x = lerpf(at.x, fist.x + sqrt(ELBOW * ELBOW - gap.y * gap.y), ducked)
+		else:
+			at.y = lerpf(at.y, fist.y + past * lerpf(-1.0, 1.0, smoothstep(0.0, 1.0, _over)), ducked)
 	bones[Physique.PACK] = seen.affine_inverse() * Transform3D(
-		Basis(Vector3.BACK, 0.25 * figure.jolt - 0.25 * lean) * Basis.from_scale(Vector3.ONE * pop * Suits.HEFT),
-		Vector3(chest.x - back, rise, chest.z + lerpf(seat.z, BEHIND, minf(1.0, _fist))))
+		Basis(Vector3.BACK, 0.25 * figure.jolt - 0.25 * lean * (1.0 - _round)) * Basis.from_scale(Vector3.ONE * pop * Suits.HEFT), at)
 	var hand := bones[figure.holder]
 	_on_line = move_toward(_on_line, 1.0 if figure.sighted else 0.0, dt / 0.08)
 	var goal := figure.inside(Vector3(figure.aim.x, figure.aim.y, 0))

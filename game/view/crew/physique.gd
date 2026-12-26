@@ -194,6 +194,8 @@ var guard := 0.0
 var holder := HAND
 var grasp := Vector3(0, 0.05, 0)
 var saddle := Vector3(-0.28, 0.05, 0)
+# And where while the back is against a wall, from the feet.
+var porch := Vector3(0.47, 0.34, 0)
 # The hand that punches, how far the chest winds up with it and what colour its glove is.
 var puncher := HAND
 var coil := 1.25

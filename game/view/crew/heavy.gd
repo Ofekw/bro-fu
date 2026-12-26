@@ -95,6 +95,7 @@ func _init() -> void:
 	# Slung over the near shoulder, because an arm that size would hide anything behind it, and low
 	# enough to stay clear of the badge over his head.
 	saddle = Vector3(-0.49, -0.06, 0.60)
+	porch = Vector3(0.62, 0.48, 0.25)
 	# One arm is a cannon, so he hits with the other.
 	puncher = OFF_HAND
 	coil = 0.55
