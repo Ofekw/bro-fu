@@ -22,10 +22,10 @@ const FULL := Rect2(1222, 12, 52, 80)
 const CAPS := 670.0
 # The row of the arrows at the edges of the screen.
 const ARROWS := 396.0
-# How big the letters on the caps are: for the buttons at the bottom, and for the rest.
-const PROMPT := 17.0
+# How big the letters on the caps are: for the main button at the bottom, for the ones beside it, and for the rest.
 const MAIN_KEY := 21.0
-const HINT := 15.0
+const PROMPT := 18.0
+const HINT := 17.0
 # What the caps call keys with long names, and how far apart two of them stand.
 const SHORT := {"ESCAPE": "ESC"}
 const APART := 5.0
@@ -37,6 +37,8 @@ const NEXT_KEY := 25.0
 const SMALL_KEY := 23.0
 const SMALL_TYPE := 13.0
 const PLUS := 22.0
+# How much bigger than a letter's button a gamepad's cross is, because only one of its arms says something.
+const CROSS := 1.22
 
 # Whether a gamepad is around. The interface keeps this up to date.
 static var pads := false
@@ -118,8 +120,8 @@ static func warmth(time: float, still: bool) -> float:
 
 # The buttons every page has. "help" is what a gamepad presses for the controls guide.
 static func common(on: CanvasItem, over: Key, help := Icon.DOWN) -> void:
-	_small(on, Icon.GEAR, GEAR, 605, 40, "LB", KEY_O, over)
-	_small(on, Icon.PAD, HELP, 605, 40, help, KEY_H, over)
+	_small(on, Icon.GEAR, GEAR, 605, 46, "LB", KEY_O, over)
+	_small(on, Icon.PAD, HELP, 605, 46, help, KEY_H, over)
 	corner(on, over)
 
 
@@ -268,7 +270,7 @@ static func cap(on: CanvasItem, key: Cap, at: Vector2, size := HINT) -> void:
 			for i: int in key.parts.size():
 				_plate(on, key.parts[i], at + NEST[i] * NEXT_KEY, Vector2.ONE * SMALL_KEY, SMALL_TYPE)
 		_ when key.pad and ARMS.has(key.label):
-			_cross(on, key, at, box.y * 0.5)
+			_cross(on, key, at, box.y * 0.5 * CROSS)
 		_:
 			_plate(on, key, at, box, size)
 
@@ -393,5 +395,5 @@ static func cap_width(key: Cap, size: float) -> float:
 		&"cluster": return NEXT_KEY * 2.0 + SMALL_KEY
 		&"plus": return PLUS * 0.72
 	if key.pad and key.label.length() == 1:
-		return tall
+		return tall * (CROSS if ARMS.has(key.label) else 1.0)
 	return maxf(Type.width(key.label, size) + size + 3.0, tall + 1.0)

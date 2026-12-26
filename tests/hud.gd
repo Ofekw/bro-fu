@@ -1748,6 +1748,8 @@ func _calm_canyon() -> void:
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)
 	_ticks(60)
+	# Dust veils the sun as well, so this map gets fine weather.
+	game.stage.weather.choice = 0
 	_play()
 	_ticks(1)
 	seen["match"] = [0.0, air.call()[1]]

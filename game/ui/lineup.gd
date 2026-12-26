@@ -25,20 +25,22 @@ const SUNK := 0.68
 # The pixel row that the top of the chosen stone is at.
 const LIFTED := Canyon.ORIGIN.y - (STONE.y * Plinth.GROWN - DEEP) * Stage.UNIT
 # Each "VS": its middle in pixels and its height in units. The last stands between two teams.
-const SIGNS := [[346.0, 2.06], [640.0, 2.06], [934.0, 2.06], [640.0, 2.5]]
+const SIGNS := [[346.0, 2.06], [640.0, 2.06], [934.0, 2.06], [640.0, 2.3]]
 # The moon and the sun: the pixels they are at, how many pixels tall, and how many units back.
 const TEAMS := [Vector2(346, 150), Vector2(934, 150)]
 const EMBLEM := 300.0
 const BEHIND := 4.0
 # The team's name on each: the pixels its middle is at, how many pixels tall, and how many units it
 # stands out, which has to be more than the rock behind it bulges.
-const NAMES := [Vector2(306, 62), Vector2(974, 62)]
-const NAME := 42.0
+const NAMES := [Vector2(300, 60), Vector2(980, 60)]
+const NAME := 48.0
 const PROUD := 1.3
-# What the words are carved from, from the top down in shares of their height. The names are bright
-# enough for the orange sun behind one of them.
+# What the words are carved from, from the top down in shares of their height, and how wide the dark edge round
+# them is in hundredths of it. The names need more of it, because behind them are a cloud and the orange sun.
 const STRATA := [[0.26, Look.CREAM], [0.26, Look.BUTTER], [0.28, Look.ORANGE], [0.5, Look.MAGENTA]]
 const CHALK := [[0.62, Look.CLOUD], [0.5, Look.CREAM]]
+const RIM := 5.0
+const BOLD_RIM := 11.0
 # How long the first waits for whatever stood here before, and each after it for its neighbour.
 const WAIT := 0.2
 const APART := 0.05
@@ -287,7 +289,7 @@ func _versus(i: int) -> void:
 
 
 # A word carved from the rock. "at" is the middle of its foot, and "key" makes it one of a kind.
-func _word(word: String, tall: float, at: Vector3, layers: Array, key: int, to: Node3D) -> void:
+func _word(word: String, tall: float, at: Vector3, layers: Array, key: int, to: Node3D, rim := RIM) -> void:
 	var unit := tall / 100.0
 	var pens := Letters.layout(word, 4.0)
 	for k: int in word.length():
@@ -299,7 +301,7 @@ func _word(word: String, tall: float, at: Vector3, layers: Array, key: int, to: 
 		cut.letter(glyph, Vector3.ZERO, tall, tall * 0.42, 3.6, 8.0)
 		var corner := at + Vector3((pens[k] - pens[-1] * 0.5) * unit, 0, 0)
 		canyon.add(cut.mesh(), corner, canyon.rock, to)
-		canyon.add(Canyon.edge(glyph.pieces[0], unit, 5.0, Look.INK), corner - Vector3(0, 0, 0.1), canyon.rock, to)
+		canyon.add(Canyon.edge(glyph.pieces[0], unit, rim, Look.INK), corner - Vector3(0, 0, 0.1), canyon.rock, to)
 
 
 # The name stands out from the moon or the sun, and moves along with it.
@@ -307,7 +309,7 @@ func _name(team: int) -> void:
 	var size := Stage.UNIT * Canyon.AWAY / (Canyon.AWAY + BEHIND - PROUD)
 	var spot := Canyon.behind(NAMES[team], Canyon.AWAY + BEHIND - PROUD) - _emblems[team].stands
 	var tall := NAME / size
-	_word(Ink.TEAM[team], tall, spot - Vector3(0, tall * 0.5, 0), CHALK, 390 + team * 5, _emblems[team].node)
+	_word(Ink.TEAM[team], tall, spot - Vector3(0, tall * 0.5, 0), CHALK, 390 + team * 5, _emblems[team].node, BOLD_RIM)
 
 
 func _emblem(team: int) -> void:

@@ -10,10 +10,10 @@ const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Type = preload("res://game/ui/type.gd")
 
-# How tall they are, and how big a word and a picture on one.
+# How tall they are at least, how much taller than what they say, and how big a word on one is.
 const TALL := 35.0
+const RIMS := 16.0
 const WORD := 17.0
-const PICTURE := 22.0
 # How big a stone beside a cap is, how much room it takes, and the gap between two caps with stones.
 const MARK := 13.0
 const STEP := 32.0
@@ -27,12 +27,13 @@ class Chip extends RefCounted:
 	var label: String
 	var size: float
 	var caps: Array[Menu.Cap]
+	var press: float
 	var box: Rect2
 
 
 # A button for the seat "id" at a place in its row. "at" is the middle of its upper edge. Without a cap it only
-# says what's possible there.
-static func chip(id: int, slot: int, at: Vector2, key: Key, label: String, size: float, caps: Array[Menu.Cap]) -> Chip:
+# says what's possible there. "press" is how big the caps are.
+static func chip(id: int, slot: int, at: Vector2, key: Key, label: String, size: float, caps: Array[Menu.Cap], press := Menu.PROMPT) -> Chip:
 	var made := Chip.new()
 	made.id = id
 	made.slot = slot
@@ -40,8 +41,9 @@ static func chip(id: int, slot: int, at: Vector2, key: Key, label: String, size:
 	made.label = label
 	made.size = size
 	made.caps = caps
-	var wide := Type.width(label, size) + 24.0 + (Menu.span(caps, Menu.PROMPT) + 10.0 if caps else 0.0)
-	made.box = Rect2(at.x - wide * 0.5, at.y, wide, TALL)
+	made.press = press
+	var wide := Type.width(label, size) + 24.0 + (Menu.span(caps, press) + 10.0 if caps else 0.0)
+	made.box = Rect2(at.x - wide * 0.5, at.y, wide, maxf(TALL, size + RIMS))
 	return made
 
 
@@ -67,7 +69,8 @@ static func draw(on: CanvasItem, button: Chip, near: bool, lit := false, warm :=
 		Pen.frame(on, ring, Look.HOT, 2.0)
 	var middle := button.box.get_center().y
 	Type.draw(on, button.label, Vector2(button.box.position.x + 12.0, middle - button.size * 0.5), button.size, Look.INK if lit else Look.LILAC if idle and not near else Look.PAPER)
-	Menu.keys(on, button.caps, Vector2(button.box.end.x - 12.0 - Menu.span(button.caps, Menu.PROMPT) * 0.5, middle), Menu.PROMPT)
+	Menu.keys(on, button.caps, Vector2(button.box.end.x - 12.0 - Menu.span(button.caps, button.press) * 0.5, middle), button.press)
+
 
 # What presses a button. In front of each cap stand the stones of everyone who can press it: only the player with
 # the device "caller", or everyone who plays if that's EMPTY.
