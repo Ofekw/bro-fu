@@ -266,24 +266,6 @@ static func emblem(letter: String, tall: float, grow := 0.0) -> ArrayMesh:
 	return solid.model()
 
 
-# Only the edge of such a sign, from this far inside its outline to this far outside.
-static func edge(letter: String, tall: float, inside: float, outside: float) -> ArrayMesh:
-	var solid := Solid.new()
-	var drawn := Letters.glyph(letter)
-	var size := minf(tall / 100.0, tall * 1.15 / drawn.width)
-	for piece: Letters.Piece in drawn.pieces:
-		for i: int in piece.rings.size():
-			var lines := [PackedVector3Array(), PackedVector3Array()]
-			for k: int in piece.rings[i].size():
-				for side: int in 2:
-					var corner := piece.rings[i][k] + piece.miters[i][k] * (outside if side else -inside) / size
-					lines[side].append(Vector3(corner.x - drawn.width * 0.5, 50.0 - corner.y, 0) * size)
-			for k: int in lines[0].size():
-				var next: int = (k + 1) % lines[0].size()
-				solid.quad(lines[1][k], lines[1][next], lines[0][next], lines[0][k], Color.WHITE)
-	return solid.model()
-
-
 # An eight-sided board, for the middle of a piñata or a dot in a line.
 static func disc(radius: float) -> ArrayMesh:
 	var outline := []

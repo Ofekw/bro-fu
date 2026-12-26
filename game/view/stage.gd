@@ -267,9 +267,11 @@ func _middle() -> Vector2:
 	return Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
 
 
-func _event(kind: StringName, _actor: int, _target: int, at: Vector2, value: int) -> void:
+func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	if kind == &"map":
 		_dress()
+	if kind == &"butt":
+		shots.crash(overlay, actor, series.fighters[series.players.find(target)], at)
 	jolt.event(series, kind, at, value)
 
 

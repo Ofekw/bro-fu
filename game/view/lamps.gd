@@ -5,6 +5,7 @@ extends RefCounted
 ## light runs out through the neon of the rock in a wave.
 ## lamps.gdshaderinc does the lighting.
 
+const Blows = preload("res://game/view/blows.gd")
 const BroFu = preload("res://game/bro_fu.gd")
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -149,8 +150,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"rescue":
 			var wave := Lamp.new(at, RESCUE, Look.CREW[target][0], RESCUE_TIME, RESCUE)
 			wave.bright = 2.0
-			_fading.append(wave)
-			_fading.append(Lamp.new(at, RESCUE * 0.45, Look.CREW[actor][0], RESCUE_TIME * 0.6))
+			var near := Lamp.new(at, RESCUE * 0.45, Look.CREW[actor][0], RESCUE_TIME * 0.6)
+			for lamp: Lamp in [wave, near]:
+				# With the flash as the two halves of their heart meet.
+				lamp.age = -Blows.MEET
+				_fading.append(lamp)
 		&"beam":
 			for pair: BroFu in _series.bros:
 				if pair.caller == actor:

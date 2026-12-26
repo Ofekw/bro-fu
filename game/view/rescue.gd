@@ -1,19 +1,13 @@
 ## The way back for someone who's only a loose head: arrows from it to the teammate who can catch it, a heart
-## behind them, and dots along the way its leap will go. The moment they're back, the heart opens around both.
+## behind them, and dots along the way its leap will go. What happens when they're back is in blows.gd.
 extends "res://game/view/air.gd"
 
 const Head = preload("res://game/head.gd")
 const Icon = preload("res://game/ui/icons.gd")
 
-# How tall the heart behind a teammate is, and how much bigger it gets when it opens. It lies behind everything else
-# that hangs there, like the prize.
+# How tall the heart behind a teammate is. It lies behind everything else that hangs there, like the prize.
 const HEART := 58.0
-const BURST := 1.45
 const BEHIND := 0.08
-# How long that lasts, how much of it is one flash, and how long its rays fly.
-const LIFE := 0.42
-const FLASH := 0.06
-const RAYS := 0.28
 # How far from the middle of a head the tip of its first arrow is, and how much farther right above it, where
 # its number hangs.
 const OUT := 42.0
@@ -26,36 +20,12 @@ const GAP := 17.0
 
 var _heart_backs := _part(Models.emblem(Icon.HEART, HEART, 5.5), 24)
 var _hearts := _part(Models.emblem(Icon.HEART, HEART), 24)
-var _open_backs := _part(Models.edge(Icon.HEART, HEART, 4.0, 4.0), 16)
-var _open_hearts := _part(Models.edge(Icon.HEART, HEART, 2.2, 2.2), 16)
 var _arrow_backs := _part(Models.pointer(3.0), 32)
 var _arrows := _part(Models.pointer(), 32)
 var _dot_backs := _part(Models.disc(5.5), 256)
 var _dots := _part(Models.disc(3.5), 256)
-var _rays := _part(Models.splinter(), 96)
 
-var _saves: Array[Save] = []
 var _clock := 0.0
-
-
-# Someone who has just been brought back.
-class Save:
-	var who: int
-	var at: Vector2
-	var age := 0.0
-
-	func _init(id: int, from: Vector2) -> void:
-		who = id
-		at = from
-
-
-## This player is back in the fight, from here.
-func burst(who: int, at: Vector2) -> void:
-	_saves.append(Save.new(who, at))
-
-
-func clear() -> void:
-	_saves.clear()
 
 
 ## Once a tick, when the camera has found its place.
@@ -69,7 +39,6 @@ func tick(dt: float, eye: Vector3) -> void:
 				var goal := _series.heads_for(body) if body.head else null
 				if goal:
 					_guide(body.head, goal, Color(Look.CREW[body.id][0], 0))
-		_draw_saves(dt)
 	for part: Part in _parts:
 		part.finish()
 
@@ -91,12 +60,11 @@ func _guide(head: Head, goal: Fighter, tint: Color) -> void:
 		_draw_arrows(head.pos, gap.normalized(), tint)
 
 
-# An open one is only an outline, so whoever is in it stands out from it.
-func _draw_heart(at: Vector2, size: float, tint: Color, open := false) -> void:
+func _draw_heart(at: Vector2, size: float, tint: Color) -> void:
 	var form := Basis.from_scale(Vector3.ONE * size)
 	for shift: Vector2 in _shifts(Rect2(at, Vector2.ZERO).grow(HEART * size)):
-		(_open_backs if open else _heart_backs).put(Transform3D(form, _spot(at + shift, BEHIND)), Color(Look.INK, 0))
-		(_open_hearts if open else _hearts).put(Transform3D(form, _spot(at + shift, BEHIND + 0.04)), tint)
+		_heart_backs.put(Transform3D(form, _spot(at + shift, BEHIND)), Color(Look.INK, 0))
+		_hearts.put(Transform3D(form, _spot(at + shift, BEHIND + 0.04)), tint)
 
 
 func _draw_arrows(from: Vector2, way: Vector2, tint: Color) -> void:
@@ -139,35 +107,3 @@ func _draw_leap(head: Head, gap: Vector2, tint: Color) -> void:
 		for dot: Vector2 in dots:
 			_dot_backs.put(Transform3D(Basis.IDENTITY, _spot(dot + shift, DEPTH)), Color(Look.INK, 0))
 			_dots.put(Transform3D(Basis.IDENTITY, _spot(dot + shift, DEPTH + 0.05)), tint)
-
-
-func _draw_saves(dt: float) -> void:
-	for i: int in range(_saves.size() - 1, -1, -1):
-		var save := _saves[i]
-		var body := _series.fighters[_series.players.find(save.who)]
-		if body.hp > 0:
-			save.at = body.center()
-		var tint := Color(Look.CREW[save.who][0], 0)
-		# It springs open a little too far, and shrinks away at the end.
-		var t := save.age + 0.03
-		var open := 1.0 if _flat.still else 1.0 - exp(-16.0 * t) * cos(20.0 * t)
-		open *= minf(1.0, (1.0 - save.age / LIFE) / 0.3)
-		var flash := save.age < FLASH
-		# Their colour, lighter. Solid white would mean that it can hurt someone.
-		var fill := Color(tint.lerp(Look.HOT, 0.35), 0) if flash else tint
-		_draw_heart(save.at, maxf(0.01, BURST * open), fill, not flash)
-		if save.age < RAYS and not _flat.still:
-			_draw_rays(save.at, save.age / RAYS, tint)
-		save.age += dt
-		if save.age >= LIFE:
-			_saves.remove_at(i)
-
-
-func _draw_rays(at: Vector2, part: float, tint: Color) -> void:
-	var far := lerpf(85.0, 32.0, (1.0 - part) * (1.0 - part))
-	var size := Basis.from_scale(Vector3(1.6, 1.2, 1) * (1.0 - part))
-	for shift: Vector2 in _shifts(Rect2(at, Vector2.ZERO).grow(140)):
-		for k: int in 12:
-			var way := Vector2.from_angle(TAU * (k + 0.5) / 12)
-			var color := Color(Look.PAPER, 0) if k % 2 else tint
-			_rays.put(Transform3D(Basis(Vector3.BACK, -way.angle()) * size, _spot(at + way * far + shift, BEHIND + 0.04)), color)

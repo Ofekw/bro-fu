@@ -111,6 +111,48 @@ static func heart() -> ArrayMesh:
 	return _laid(form)
 
 
+# The left or the right half of an upright heart that's some 112 pixels wide, with a pale field in it. They fit together
+# along a jagged line.
+static func half(right: bool) -> ArrayMesh:
+	var form := Form.new()
+	var side := 1.0 if right else -1.0
+	var rim: PackedVector2Array = [Vector2(0, -50), Vector2(50 * side, 0), Vector2(56 * side, 29), Vector2(40 * side, 48), Vector2(16 * side, 48),
+			Vector2(0, 31)]
+	var field: PackedVector2Array = [Vector2(-3, -36), Vector2(40 * side, 3), Vector2(45 * side, 25), Vector2(35 * side, 38), Vector2(18 * side, 38),
+			Vector2(4.5, 23)]
+	var seam: PackedVector2Array = [Vector2(8, 17), Vector2(-8, 3), Vector2(8, -11), Vector2(-6, -27)]
+	# Counter-clockwise, the right one goes from the tip up to the notch, and the left one from there down again.
+	if not right:
+		rim.reverse()
+		field.reverse()
+		seam.reverse()
+	for i: int in 5:
+		form.quad(_at(field[i], 7), _at(field[i + 1], 7), _at(rim[i + 1]), _at(rim[i]), Layer.CORE if i in [1, 2] and not right else Layer.OWNER)
+	field.append_array(seam)
+	form.sheet(field, Geometry2D.triangulate_polygon(field), 7.0, Layer.PALE)
+	rim.append_array(seam)
+	form.plate(rim, 4.5, -1.0, Layer.INK)
+	return form.mesh()
+
+
+# The star of a kick in a comic, some 80 pixels wide: long and short points round a pale one.
+static func smack() -> ArrayMesh:
+	var form := Form.new()
+	var rim := PackedVector2Array()
+	var core := PackedVector2Array()
+	for reach: float in [41.0, 29.0, 37.0, 27.0, 43.0, 30.0, 35.0, 28.0, 40.0, 31.0]:
+		for far: Vector2 in [Vector2(reach, reach * 0.62), Vector2(20, 13)]:
+			var way := Vector2.from_angle(TAU * rim.size() / 20)
+			rim.append(way * far.x)
+			core.append(way * far.y)
+	for i: int in rim.size():
+		var k := (i + 1) % rim.size()
+		form.quad(_at(core[i], 5), _at(core[k], 5), _at(rim[k]), _at(rim[i]), Layer.OWNER)
+	form.sheet(core, Geometry2D.triangulate_polygon(core), 5.0, Layer.PALE)
+	form.plate(rim, 3.0, -1.0, Layer.INK)
+	return form.mesh()
+
+
 # What's left of someone who's out for good, some 32 pixels tall. It goes the way its head points.
 static func ghost() -> ArrayMesh:
 	var form := Form.new()

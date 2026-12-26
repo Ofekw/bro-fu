@@ -56,6 +56,9 @@ const LEAP := 11
 const SEAM := -1.9
 const LEAP_GLOW := 58.0
 const TIP_OVER := 0.35
+# How long it burns where a head has bowled someone over, and how far that lights up.
+const CRASH := 0.12
+const CRASH_LIT := 92.0
 # How long the floor burns once a pair of boots has hit it, and how far that lights up.
 const SPARK := 0.08
 const LIT := 66.0
@@ -110,7 +113,7 @@ class Leap extends RefCounted:
 	var angle: float
 
 
-# A shot has just left from here. The star stays behind when it flies on.
+# A shot has just left from here, or a head has hit someone. The star stays behind when it flies on.
 class Flash extends RefCounted:
 	var at: Vector2
 	var way: Vector2
@@ -125,6 +128,7 @@ var _back := Node3D.new()
 var _parts: Array[Part] = []
 var _paths: Dictionary[Cast.Pulse, Path] = {}
 var _flashes: Array[Flash] = []
+var _crashes: Array[Flash] = []
 # What the shaders need to know of the zones of bursts and waves, and of the bursts still to come.
 var _blasts := PackedVector4Array()
 var _zones := PackedVector4Array()
@@ -146,6 +150,7 @@ var _balls := _part(Models.ball(), 32)
 var _gems := _part(Models.gem(), MOST, false, _back)
 var _stars := _part(Models.flash(), 32)
 var _sparks := _part(Models.spark(), 16)
+var _bangs := _part(Models.crash(), 16)
 var _waves := _part(Models.ring([0.0], 1.2, 24, Models.WAVE, true), MOST, true)
 var _rings := _part(Models.ring([0.0]), MOST, true)
 var _trails := _part(Models.trail(), MOST, true)
@@ -181,9 +186,12 @@ func _part(shape: ArrayMesh, most := MOST, custom := false, home := _front, ink 
 func tick(flat: Overlay, eye: Vector3) -> void:
 	_front.transform = _layer(AHEAD, eye)
 	_back.transform = _layer(BEHIND, eye)
-	_tucks.clear()
-	for id: int in Look.CREW.size() + 1:
-		_tucks.append(_front.transform.affine_inverse() * _layer(Actors.AHEAD + id * Actors.APART - TUCK, eye))
+	var back := _front.transform.affine_inverse()
+	_tucks.resize(Look.CREW.size() + 1)
+	_tucks.fill(back * _layer(Actors.AHEAD + Look.CREW.size() * Actors.APART - TUCK, eye))
+	if flat.series:
+		for body: Fighter in flat.series.fighters:
+			_tucks[body.id] = back * _layer(Actors.ahead(body, flat.series.fighters) - TUCK, eye)
 	var paths: Dictionary[Cast.Pulse, Path] = {}
 	_blasts.clear()
 	_zones.clear()
@@ -212,6 +220,7 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 		_flare(flat)
 		_strike(flat)
 		_leap(flat)
+		_bowl(flat)
 		_land(flat)
 		_stay_clear(flat)
 	_paths = paths
@@ -323,6 +332,30 @@ func _leap(flat: Overlay) -> void:
 				_tails.put(place * _at(Basis.IDENTITY, 1.0, at, SEAM), tint, Color(way.x, way.y, way.z, way.w))
 				var light := _facing(end) * Basis.from_scale(Vector3(end.length() * 0.62, 40, 1))
 				_glows.put(_at(light, 1.0, at + end * 0.3), Color(tint, 0.9))
+
+
+# Someone's head has bowled over a rival.
+func crash(flat: Overlay, id: int, rival: Fighter, at: Vector2) -> void:
+	var flash := Flash.new()
+	flash.at = at
+	flash.way = rival.impact
+	flash.tint = Color(Look.CREW[id][0], 1.0)
+	flash.start = flat.time
+	_crashes.append(flash)
+
+
+# All of its heat goes into whoever it hit, and the head stays in front of it, so that everyone sees whose it is.
+func _bowl(flat: Overlay) -> void:
+	for i: int in range(_crashes.size() - 1, -1, -1):
+		var flash := _crashes[i]
+		var share := (flat.time - flash.start) / CRASH
+		if share < 0 or share >= 1:
+			_crashes.remove_at(i)
+			continue
+		var left := 1.0 - share * share
+		for at: Vector2 in flat._images(flash.at, 100):
+			_bangs.put(_tucks[Look.CREW.size()] * _at(_facing(flash.way), left, at), flash.tint)
+			_glows.put(_at(Basis.IDENTITY, CRASH_LIT * left, at), flash.tint)
 
 
 # A dive ends in the floor. All of its heat goes into that at once, right where the boots are and no wider, and then

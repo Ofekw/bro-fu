@@ -12,8 +12,7 @@ const Series = preload("res://game/series.gd")
 const SIZE := 1.35
 # A body this many pixels from a seam shows on the far side of the world too.
 const REACH := 112.0
-# How far apart fighters stand from front to back, so two on one spot don't cut through each other. The head or hand of
-# somebody who's out comes in front of them all, because any body could cover all of it.
+# How far apart fighters stand from front to back, so two on one spot don't cut through each other.
 const APART := 1.0
 # How far in front of the fight the first one stands, so nothing flat cuts into a model's outline.
 const AHEAD := 1.3
@@ -89,14 +88,26 @@ func tick(flat: Overlay, dt: float) -> void:
 		model.paint(&"wash", _wash(body) if body.hp > 0 else Color(1, 1, 1, 0))
 
 
+# How far in front of the fight somebody stands. Whoever has just come in is in front of the others for a moment, so that
+# they find themselves at once. The head or hand of someone who's out comes in front of them all, because any body could
+# cover all of it.
+static func ahead(body: Fighter, everyone: Array[Fighter]) -> float:
+	var behind := Look.CREW.size()
+	if body.hp > 0:
+		behind = 0
+		for other: Fighter in everyone:
+			var newer := int(body.entry > 0) - int(other.entry > 0)
+			behind += int(newer > 0 or newer == 0 and body.id > other.id)
+	return AHEAD + behind * APART
+
+
 # Moves everyone nearer the eye, each more than the last, and shrinks them to match, which leaves
 # them where they were on screen. Call it once the camera has moved.
 func line_up(eye: Vector3) -> void:
 	if not series:
 		return
 	for body: Fighter in series.fighters:
-		var place := body.id if body.hp > 0 else Look.CREW.size()
-		var share := 1.0 - (AHEAD + place * APART) / eye.z
+		var share := 1.0 - ahead(body, series.fighters) / eye.z
 		_models[body.id].position = eye.lerp(_models[body.id].position, share)
 		_models[body.id].scale = Vector3.ONE * SIZE * share
 

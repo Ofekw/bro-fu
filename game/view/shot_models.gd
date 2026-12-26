@@ -5,7 +5,8 @@ extends RefCounted
 const Shape = preload("res://game/view/shape.gd")
 const Suits = preload("res://game/view/crew/suits.gd")
 
-enum Layer { RIM, INK, OWNER, CORE }
+# Only what a blow leaves behind has pale facets.
+enum Layer { RIM, INK, OWNER, CORE, PALE }
 enum Kind { GUN = -1, ROUND, RING, TRAIL, PATCH, CORD, ARM }
 
 # How far each layer reaches past the white-hot shape in the middle, and how far apart they lie.
@@ -378,6 +379,12 @@ static func gun(hero: int) -> ArrayMesh:
 # has no rim.
 static func flash() -> ArrayMesh:
 	return _star([Vector2(0, 34), Vector2(10, 16), Vector2(22, 28), Vector2(38, 11), Vector2(56, 17), Vector2(100, 4), Vector2(180, 5)], 6.0)
+
+
+# Where a leaping head bowls someone over, with its tips to all sides.
+static func crash() -> ArrayMesh:
+	return _star([Vector2(0, 52), Vector2(14, 25), Vector2(30, 40), Vector2(47, 21), Vector2(64, 49), Vector2(83, 20), Vector2(102, 36),
+			Vector2(122, 17), Vector2(143, 42), Vector2(163, 19), Vector2(180, 31)], 0.0)
 
 
 # What a pair of boots strikes from the floor: as wide as they are, but for its tips.

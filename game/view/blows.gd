@@ -2,7 +2,8 @@ extends Node3D
 ## What a blow leaves in the air: the rays of a knockout, the plates of a shield, a dash and a block, the streaks
 ## of a punch and a dive, the wake of a dash, the floor that a pair of boots breaks, the ribbon behind a loose head and
 ## the confetti when it gets home, and the sparks and dust of all the rest. Everything has the colours of whoever it's
-## about and lies behind the fight, just in front of the rock. White-hot means that it hurts, so nothing here is white.
+## about and lies behind the fight, just in front of the rock. White-hot means that it hurts, so nothing here is white,
+## but for the blink in which the two halves of a heart meet.
 
 const Arena = preload("res://game/arena.gd")
 const Debris = preload("res://game/debris.gd")
@@ -47,6 +48,17 @@ const SINK := 0.7
 const RIBBON := 13
 const LOOSE := 6.5
 const LEAP := 9.0
+# The heart round someone who has just been brought back: how large it is, when its two halves meet, how long it's
+# white-hot from then on and how far that shines, when it bursts and how long it takes to be gone, how far out each half
+# comes from, and how far it may be from whoever is back.
+const WIDE := 0.85
+const MEET := 0.08
+const HOT := 0.12
+const SHINE := 130.0
+const BURST := 0.2
+const GOING := 0.08
+const APART := 44.0
+const NEAR := 18.0
 
 
 # Something that flies off. It points the way it goes, unless it tumbles, and shrinks away.
@@ -66,6 +78,8 @@ class Piece extends RefCounted:
 	# How much that grows in a second, and how much of each is gone by the end.
 	var swell := 0.0
 	var fade := Vector2.ONE
+	# How much of its life it stays as it is before it starts to go.
+	var rest := 0.0
 	var drag := 0.0
 	var weight := 0.0
 	var turn := 0.0
@@ -85,7 +99,7 @@ class Piece extends RefCounted:
 		life = lasts
 
 	func pose() -> Basis:
-		var t := age / life
+		var t := maxf(0.0, age / life - rest) / (1.0 - rest)
 		var now := (size + Vector2.ONE * swell * age) * (Vector2.ONE - fade * t * t)
 		if flips:
 			now.y *= maxf(0.2, absf(cos(beat * age)))
@@ -103,6 +117,22 @@ class Piece extends RefCounted:
 		velocity = velocity * exp(-drag * dt) + Vector2(0, weight * dt)
 		at += velocity * dt
 		turn += spin * dt
+
+
+# Someone who's back in the fight, and the teammate who brought them home. By id, because whoever comes back gets a new
+# body, and only after the event.
+class Reunion extends RefCounted:
+	var back: int
+	var mate: int
+	# On which side of the one who's back that teammate is.
+	var side: float
+	# Whether they were caught in mid-air.
+	var caught: bool
+	var age := 0.0
+
+	# Which of the two is on the left (less than 0) or the right.
+	func whose(x: float) -> int:
+		return mate if (x > 0.0) == (side > 0.0) else back
 
 
 # The air behind a dash, from where it started to where whoever is in it has got to.
@@ -132,11 +162,15 @@ var _scraps := _part(Models.scrap(), 192, 17.0)
 var _stars := _part(Models.star(), 64, 18.0)
 var _hearts := _part(Models.heart(), 48, 19.0)
 var _ghosts := _part(Models.ghost(), 16, 20.0)
+var _smacks := _part(Models.smack(), 16, 21.0)
+var _halves: Array[Part] = [_part(Models.half(false), 8, 22.0), _part(Models.half(true), 8, 22.0)]
 var _eyes := _part(Models.eye(), 24, 28.0)
+var _shine := _part(Shots.Models.disc(), 16, -5.0, Look.glow())
 var _flat: Overlay
 var _series: Series
 var _arena: Arena
 var _pieces: Array[Piece] = []
+var _reunions: Array[Reunion] = []
 # How long everyone has had their shield, and when they last blocked something.
 var _shields: Dictionary[int, float] = {}
 var _blocks: Dictionary[int, float] = {}
@@ -153,8 +187,8 @@ func _init() -> void:
 	Look.blow().set_shader_parameter(&"depth", Shots.DEPTH)
 
 
-func _part(shape: ArrayMesh, most: int, lift: float) -> Part:
-	var made := Part.new(shape, most, Look.blow(), true)
+func _part(shape: ArrayMesh, most: int, lift: float, ink := Look.blow()) -> Part:
+	var made := Part.new(shape, most, ink, ink == Look.blow())
 	made.position.z = lift / Shots.UNIT
 	add_child(made)
 	_parts.append(made)
@@ -185,6 +219,7 @@ func tick(dt: float, eye: Vector3) -> void:
 			_stream(body)
 			_trail(body, passed)
 			_pull(body, passed)
+		_reunite(passed)
 		_fly(passed)
 	for part: Part in _parts:
 		part.finish()
@@ -192,6 +227,7 @@ func tick(dt: float, eye: Vector3) -> void:
 
 func _clear() -> void:
 	_pieces.clear()
+	_reunions.clear()
 	_shields.clear()
 	_blocks.clear()
 	_dashes.clear()
@@ -254,7 +290,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_spray(at, _color(actor), 8, 275)
 		&"cover":
 			_spray(at, _color(actor), 4, 148)
-		&"return":
+		&"return" when not _reunited(actor):
 			_spray(at, _color(actor), 8, 230)
 		&"unlink":
 			_spray(at, _color(actor), 5, 117)
@@ -305,7 +341,12 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_clash(at + _arena.delta(at, rival.center()) * 0.4, rival.impact, target, actor)
 			_dazzle(rival.center() + Vector2(0, 14 * up), up)
 		&"rescue":
-			_cheer(at, up, target, actor, value > 0)
+			var pair := Reunion.new()
+			pair.back = target
+			pair.mate = actor
+			pair.side = 1.0 if _arena.delta(at, _body(actor).center()).x > 0.0 else -1.0
+			pair.caught = value > 0
+			_reunions.append(pair)
 		&"fizzle":
 			_haunt(at, up, actor)
 		&"bite":
@@ -337,11 +378,15 @@ func _clash(at: Vector2, swing: Vector2, one: int, other: int) -> void:
 		_ray(at, way.angle(), (0.9 if i % 2 else 0.6) * (0.85 + 0.3 * absf(way.dot(swing))), 1.1, 330.0, _crew(near, 0.3), 0.28)
 
 
-# A boot sends a head off this way, and the star at its toe has the colour of whoever did it.
+# A boot sends a head off this way. The star of that has the colour of whoever did it, and none of it is hot.
 func _boot(at: Vector2, way: Vector2, id: int) -> void:
-	for i: int in 8:
-		var angle := way.angle() + TAU * (i + 0.5) / 8
-		_ray(at - way * 8, angle, 0.72 if i % 2 else 0.5, 1.0, 300.0, _crew(id, 0.3), 0.22)
+	var star := _throw(_smacks, at - way * 10, Vector2.ZERO, Vector2.ONE * 1.15, _crew(id, 1), 0.2)
+	star.rest = 0.5
+	star.turn = way.angle()
+	star.spin = 1.5
+	for i: int in 6:
+		var angle := way.angle() + TAU * (i + 0.5) / 6
+		_ray(at - way * 10 + Vector2.from_angle(angle) * 34, angle, 0.62 if i % 2 else 0.42, 1.0, 380.0, _crew(id, 0.3), 0.2)
 
 
 # Gold stars that hop off someone's head to both sides and drop.
@@ -355,14 +400,59 @@ func _dazzle(at: Vector2, up: float) -> void:
 		star.spin = _dice.randf_range(5, 10) * (1 if i % 2 else -1)
 
 
-# Someone is back in the fight: a burst of confetti in their colour and their teammate's, which takes its time to come
-# down, while a few hearts go up. There's more of it all if they were caught in mid-air.
-func _cheer(at: Vector2, up: float, back: int, mate: int, caught: bool) -> void:
-	var inks: Array[Array] = [_crew(back, 0), _crew(mate, 0), _gold(0), _crew(back, 0), _crew(mate, 0)]
-	for i: int in 54 if caught else 36:
-		var way := Vector2(0, up).rotated(_dice.randf_range(-1.5, 1.5))
-		var scrap := _throw(_scraps, at + way * 14, way * _dice.randf_range(180, 720), Vector2.ONE * _dice.randf_range(0.7, 1.25),
-				inks[i % inks.size()], _dice.randf_range(0.7, 1.25))
+func _reunited(id: int) -> bool:
+	return _reunions.any(func(pair: Reunion) -> bool: return pair.back == id)
+
+
+# Two halves of a heart close behind someone who's back and the teammate who brought them home, each on the side and in
+# the colour of one of them. They're white-hot where they meet, and then it all bursts.
+func _reunite(dt: float) -> void:
+	for pair: Reunion in _reunions:
+		if pair.age >= BURST + GOING:
+			pair.age += dt
+			continue
+		var back := _body(pair.back)
+		var middle := _middle(back) + (_arena.delta(back.center(), _body(pair.mate).center()) * 0.5).limit_length(NEAR)
+		var since := pair.age - MEET
+		var apart := 0.0 if _flat.still else 1.0 - minf(1.0, pow(pair.age / MEET, 2))
+		var heat := 0.0
+		var size := 1.0 - 0.3 * apart
+		if not _flat.still and since >= 0.0:
+			heat = 1.0 - smoothstep(0.25, 1.0, since / HOT)
+			size += 0.28 * exp(-14.0 * since) * cos(30.0 * since)
+		size *= WIDE * (1.0 - pow(clampf((pair.age - BURST) / GOING, 0.0, 1.0), 2))
+		for i: int in 2:
+			var side := i * 2.0 - 1.0
+			var inks := _crew(pair.whose(side), 1)
+			var form := Basis(Vector3.BACK, -side * 0.6 * apart)
+			for spot: Vector2 in _flat._images(middle + Vector2(side * APART * apart, 0), SHINE):
+				_halves[i].put(Shots._at(form, maxf(0.01, size), spot), Color(inks[0], 1.0 - heat), inks[1])
+				if heat:
+					_shine.put(Shots._at(Basis.IDENTITY, SHINE, spot + Vector2(side * 32, 0)), Color(inks[0], heat))
+		var age := pair.age + dt
+		if pair.age < BURST and age >= BURST:
+			_cheer(middle, -_arena.down, pair)
+		pair.age = age
+	_reunions = _reunions.filter(func(pair: Reunion) -> bool: return pair.age < Fighter.ENTRY_TIME and _body(pair.back).hp > 0)
+
+
+# That heart bursts into small ones, which shoot out past the two of them and are gone before they can hide what comes
+# next, and confetti, which takes its time to come down. All of it has the colour of whoever is on that side, and there's
+# more of it for a catch in mid-air.
+func _cheer(at: Vector2, up: float, pair: Reunion) -> void:
+	var most := 11 if pair.caught else 8
+	for i: int in most:
+		var way := Vector2.from_angle(TAU * (i + 0.5) / most)
+		var heart := _throw(_hearts, at + way * 36, way * _dice.randf_range(520, 700), Vector2.ONE * _dice.randf_range(1.0, 1.4),
+				_crew(pair.whose(way.x), 1), _dice.randf_range(0.2, 0.28))
+		heart.drag = 6.5
+		# They stay upright, more or less.
+		heart.turn = -PI * 0.5
+		heart.spin = _dice.randf_range(-1.5, 1.5)
+	for i: int in 34 if pair.caught else 22:
+		var way := Vector2(0, up).rotated(_dice.randf_range(-1.9, 1.9))
+		var scrap := _throw(_scraps, at + way * 44, way * _dice.randf_range(180, 720), Vector2.ONE * _dice.randf_range(0.7, 1.25),
+				_crew(pair.whose(way.x), 0), _dice.randf_range(0.7, 1.1))
 		scrap.drag = 4.5
 		scrap.weight = 430.0 * _arena.down
 		scrap.turn = _dice.randf_range(0, TAU)
@@ -370,14 +460,6 @@ func _cheer(at: Vector2, up: float, back: int, mate: int, caught: bool) -> void:
 		scrap.sway = _dice.randf_range(3, 9)
 		scrap.beat = _dice.randf_range(9, 16)
 		scrap.flips = true
-	var most := 7 if caught else 5
-	for i: int in most:
-		var off := i - (most - 1) * 0.5
-		var heart := _throw(_hearts, at + Vector2(off * 15, 0), Vector2(off * 16, _dice.randf_range(110, 190) * up),
-				Vector2.ONE * _dice.randf_range(0.8, 1.2), _crew(mate if i % 2 else back, 1), _dice.randf_range(0.8, 1.2))
-		heart.sway = _dice.randf_range(2, 6)
-		heart.beat = _dice.randf_range(6, 9)
-		heart.flips = true
 
 
 # Someone is out for good, and their ghost goes up from where they were last.
@@ -593,7 +675,8 @@ func _guard(body: Fighter, dt: float) -> void:
 		for i: int in PLATES:
 			_link(spots, _lap(i), radius + OPEN * (1.0 - closed), closed * clampf(_flat._shield_opacity(body), 0, 1), _gold(1))
 		radius = OUTER
-	if body.entry > 0:
+	# Whoever was brought home has the heart round them for that.
+	if body.entry > 0 and not _reunited(body.id):
 		# It runs out like a clock.
 		for i: int in LINKS:
 			_link(spots, TAU * i / LINKS - PI * 0.5, radius, NARROW * clampf(LINKS * body.entry / Fighter.ENTRY_TIME - i, 0, 1), inks)

@@ -1742,12 +1742,13 @@ func _blows() -> void:
 
 
 # In 3D, a ribbon hangs behind a loose head for as long as it's in the air, so everyone sees whose it is and where it's
-# going, and in a leap it burns like a shot. Whatever happens to it shows as well, but never in white, since none of that
-# hurts.
+# going, and in a leap it burns like a shot. Whatever happens to it shows as well, but only where a leap hits someone in
+# white, since nothing else of it hurts.
 func _ribbon_and_confetti() -> void:
 	_open_air()
 	var bout := game.series
 	var blows := game.stage.blows
+	game.stage.traces.visible = false
 	game.stage.actors.visible = false
 	game.stage.gore.visible = false
 	var owner := bout.fighters[1]
@@ -1786,32 +1787,78 @@ func _ribbon_and_confetti() -> void:
 		var white := _painted(await _picture(), _around(head.pos + Vector2(26, 0), Vector2(12, 12)), Color.WHITE)
 		if (white > 80) != leap:
 			_fail("A head should burn in a leap, and only then (%d pixels %s one)" % [white, "in" if leap else "outside"])
+	head.leaping = false
+	head.grounded = true
+	owner.hp = 1
 	var rival := bout.fighters[0]
+	var mate := bout.fighters[3]
 	rival.impact = Vector2.RIGHT
 	for middle: Vector2 in [Vector2(380, 560), Vector2(3, 560)]:
 		rival.pos += middle + Vector2(24, 0) - rival.center()
+		mate.pos += middle + Vector2(14, 0) - mate.center()
+		owner.pos += middle - Vector2(14, 0) - owner.center()
+		game.stage.overlay.time += 1.0
 		bare = await _with_shot(null)
 		var places := [_around(middle, Vector2(90, 80))]
 		if middle.x < 90:
 			places.append(_around(middle + Vector2(bout.arena.width, 0), Vector2(90, 80)))
 		for news: Array in [[&"punt", 0, 1], [&"butt", 1, 0], [&"fizzle", 1, -1], [&"rescue", 3, 1]]:
+			var home: bool = news[0] == &"rescue"
+			if home:
+				# Whoever comes back gets a new body, and only after the event.
+				bout.fighters[1] = Main.Fighter.new(owner.id, owner.side, middle, bout.arena)
+				bout.fighters[1].hp = 0
 			bout.event.emit(news[0], news[1], news[2], middle, 1)
-			fly.call(5)
-			image = await _picture()
+			bout.fighters[1] = owner
+			fly.call(6 if home else 5)
+			var halves: Array[Rect2i] = []
+			if home:
+				for side: float in [-1.0, 1.0]:
+					halves.append(_around(bout.arena.wrap_point(middle + Vector2(22 * side, -14)), Vector2(10, 10)))
+				# The two halves of a heart have just met, white-hot for a moment, but not with Still Scenery.
+				for still: bool in [false, true]:
+					game.stage.overlay.still = still
+					blows.tick(0.0, game.stage.camera.position)
+					image = await _picture()
+					for half: Rect2i in halves:
+						var white := _painted(image, half, Color.WHITE)
+						if (white > 200) == still:
+							_fail("A heart should flash at %s as it closes, %s (%d pixels)" % [middle, "but not with Still Scenery" if still else "in white", white])
+				fly.call(5)
+			image = await _with_shot(null)
 			for place: Rect2i in places:
 				var shown := _changed(bare, image, place)
 				var white := _painted(image, place, Color.WHITE) - _painted(bare, place, Color.WHITE)
-				if shown < 400 / places.size() or white > 0:
-					_fail("A %s at %s should show, but not in white (%d and %d pixels)" % [news[0], middle, shown, white])
-				if news[0] == &"rescue":
-					for id: int in [1, 3]:
-						var color: Color = Main.Ui.Look.CREW[id][0]
-						var scraps := _painted(image, place, color, 45) - _painted(bare, place, color, 45)
-						if scraps < 100 / places.size():
-							_fail("There should be confetti in the color of P%d at %s (%d pixels)" % [id + 1, middle, scraps])
+				if shown < 400 / places.size() or (white > 40) != (news[0] == &"butt"):
+					_fail("A %s at %s should show, and only a hit in white (%d and %d pixels)" % [news[0], middle, shown, white])
+			for body: Main.Fighter in [owner, mate] if home else []:
+				# Then it has their colors, each half that of whoever is on its side.
+				var pale: Color = Main.Ui.Look.CREW[body.id][0].lerp(Color.WHITE, 0.55)
+				var filled := _painted(image, halves[0 if body == owner else 1], pale, 40)
+				if filled < 200:
+					_fail("P%d should have half of a heart behind them at %s (%d pixels)" % [body.id + 1, middle, filled])
+			if home:
+				# It bursts, and what comes out of it leaves the two of them alone.
+				fly.call(8)
+				image = await _with_shot(null)
+				for i: int in 2:
+					var beside := _around(bout.arena.wrap_point(middle + Vector2(-100 if i == 0 else 100, 0)), Vector2(36, 80))
+					var around := _changed(bare, image, beside)
+					var among := _changed(bare, image, halves[i])
+					if around < 100 or among > 60:
+						_fail("The heart at %s should burst past P%d (%d pixels beside them, %d on them)" % [middle, 4 if i else 2, around, among])
 			fly.call(95)
-			if _changed(bare, await _picture(), places[0]):
+			game.stage.overlay.time += 1.0
+			if _changed(bare, await _with_shot(null), places[0]):
 				_fail("Nothing of a %s should be left after a second and a half" % news[0])
+	# Whoever has just come in stands in front of a teammate on the same spot, who would hide them.
+	mate.pos = owner.pos
+	for entry: float in [0.5, 0.0]:
+		owner.entry = entry
+		game.stage.tick(0.0, true)
+		var models := game.stage.actors._models
+		if (models[owner.id].position.z > models[mate.id].position.z) != (entry > 0):
+			_fail("P2 should stand in front of P4 as they come in, and only then (%.1f s left of it)" % entry)
 
 
 # In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone, and then nobody is in

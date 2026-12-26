@@ -82,20 +82,21 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `terrain.gd`: the rock and ledges of one side, a block of the map at a time. A block is rebuilt when a hole touches it.
 - `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
 - `boulders.gd`: rock that has been shot loose, with its cracks, the pulsing line round it and the striped strip where it will land.
+- `rollers.gd`: the bro-ulder while it spins on the spot or rolls, with its arrows and streaks. `props/heads.gd` builds its face, and `props.gd` draws it while it rests. What it does is in `game/roller.gd`.
 - `props.gd` and `props/`: doors, launch pads, spikes, ammo, the gong, the lift and glass bridges.
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out. In a Swing they lie over the turning block.
 - `actors.gd`: the fighters, with their copies across the seams.
 - `crew/suits.gd`: what a hero's power puts on a fighter, a gun and a device on the back.
-- `shots.gd` and `shot_models.gd`: every shot with its trail and glow, the marks that show where one will land, the glow round a fist or a pair of boots while it can hit, the burning front and tail of a loose head in a leap, and the flash as those boots hit the floor. Only what's going to hurt someone is white-hot, so nothing else may be.
+- `shots.gd` and `shot_models.gd`: every shot with its trail and glow, the marks that show where one will land, the glow round a fist or a pair of boots while it can hit, the burning front and tail of a loose head in a leap, the star where it hits someone, and the flash as those boots hit the floor. Only what's going to hurt someone is white-hot, so nothing else may be.
 - `lamps.gd`: the light that shots, live fists, boots and heads, fresh holes, knockouts, a teammate brought back and a Bro-Fu throw on the rock and the props. `lamps.gdshaderinc` is the shaders' half of it.
-- `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a shield, a dash and a block, the streaks of a punch and a dive, the wake of a dash, the floor that a landing breaks, the ribbon a loose head pulls and whatever happens to it (a boot, a rival it bowls over, confetti when it's home, a ghost when it's too late), and sparks and dust. All of it is coloured, never white-hot.
+- `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a shield, a dash and a block, the streaks of a punch and a dive, the wake of a dash, the floor that a landing breaks, the ribbon a loose head pulls and whatever happens to it (a star from a boot, a heart that closes round it and its teammate and goes up in confetti, a ghost when it's too late), and sparks and dust. All of it is coloured, never white-hot.
 - `blasts.gd` and `blast.gdshader`: the bang of a bundle of dynamite, all of it behind the fighters: a white burst, then fire that fills the ring for exactly as long as it hurts, then smoke that breaks up and is gone.
 - `overlay.gd`: what is still drawn flat, such as rubble, mode objectives and the arrows at the edges of the screen before the canyon turns. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
 - `air.gd`: what everything that hangs in the air between the rock and the shots has in common: bars and shapes a little nearer than the fight, over the very pixels where they are in the fight. Built on it are the next seven.
 - `traces.gd`: what's over in a moment, such as the way the shot that knocked someone out came, or the way a punch is about to go.
 - `beam.gd`: the Bro-Fu: the call of whoever has an arm up, two ropes of light that wind tighter while both charge up, the arms whose fists bump in the middle, and the hands that open when it's over. Shapes and shader are the shots' (`Kind.CORD` winds a rope, `Kind.ARM` is one arm of white light with waves running along its edge).
 - `rally.gd`: what goes with a shot that was sent back: sparks for how often, and the ring with a dash on it that closes in on whoever it goes after.
-- `rescue.gd`: the way back for someone who's only a loose head: arrows, a heart and the dots of the next leap.
+- `rescue.gd`: the way back for someone who's only a loose head: arrows, a heart behind their teammate and the dots of the next leap.
 - `prize.gd`: the prize on its rope, the bird that brings it and the heart that comes down for whoever catches it.
 - `gold.gd`: the gold in Gold Rush, held out in front, thrown or lying about. It tumbles, with a white-hot trail for as long as it can knock someone out.
 - `stakes.gd`: the big golden ×2 over the hot rock, the gate or the gold in the last five seconds of a job, when points count double. It stays in front of the rock, behind the fighters, and hides while the rock turns.

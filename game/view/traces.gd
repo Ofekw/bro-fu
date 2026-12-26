@@ -277,7 +277,6 @@ func _clear() -> void:
 	_trails.clear()
 	_blames.clear()
 	_bits.clear()
-	_rescue.clear()
 	_beam.clear()
 	_rally.clear()
 	_gold.clear()
@@ -298,8 +297,6 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_blames.append(Blame.new(trail, out, near))
 			if _blames.size() > SHOWN:
 				_blames.pop_front()
-		&"rescue":
-			_rescue.burst(target, at)
 		&"dodge" when _series.cause:
 			_graze(_series.cause, at)
 		&"miss":
