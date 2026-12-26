@@ -959,7 +959,7 @@ func _place_stone() -> bool:
 	var busy: Dictionary[Vector2, float] = {}
 	for flat: Flat in tour:
 		busy[flat.pos] = 48.0
-	for point: Vector2 in prizes + shelter + crates:
+	for point: Vector2 in prizes + shelter + crates + reserves:
 		busy[point] = 60.0
 	for point: Vector2 in starts:
 		busy[point] = 80.0
@@ -1152,14 +1152,18 @@ func _place_pad() -> bool:
 
 
 # Where a fighter thrown from here comes down and after how many seconds, or INF if it hits its head,
-# leaves the sky or meets glass.
+# leaves the sky or meets glass or a round stone.
 func _flight(feet: Vector2, speed: Vector2) -> Vector3:
 	var middle := feet - Vector2(0, 17)
 	var half := Vector2(7, 16)
 	var ledges := slabs.duplicate()
 	if bridge:
 		ledges.append(bridge)
+	var clear := (Ground.STONE_ROWS.size() * 0.5 + 1) * CELL
 	for i: int in 60:
+		for stone: Vector2 in stones:
+			if (gap(stone, middle).abs() - half).max(Vector2.ZERO).length() < clear:
+				return Vector3.INF
 		# Two ticks of a fighter's own fall.
 		var travel := Vector2(speed.x, minf(speed.y + 52.5, 920)) / 30.0
 		var hit := ground.sweep(middle, travel, half)

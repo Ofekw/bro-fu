@@ -71,8 +71,9 @@ const SETTLED := 0.4
 # stay.
 const NOTICE_FUSE := 0.15
 const NOTICE_OURS := 0.6
-# The same for a round stone that has started rolling, and how close to us it can come.
+# The same for a round stone that comes rolling, from how far off we look out for it, and how close to us it can come.
 const NOTICE_STONE := 0.3
+const SEE_STONE := 340.0
 const BERTH := Arena.Roller.RADIUS + 6
 # How far from us a round stone can be to send it at a rival, and how soon it has to get to them.
 const BOWL_RANGE := 380.0
@@ -1444,7 +1445,12 @@ func _look_out(game: Series, body: Fighter) -> void:
 		if blast.caster.id == body.id or _rng.randf() < odds:
 			_fuses.append(blast)
 	for stone: Arena.Roller in game.arena.rollers:
-		if stone not in _rolling and (stone.digger == body.id or _rng.randf() < NOTICE_STONE):
+		var far := game.arena.delta(stone.pos, body.center()).length()
+		if stone in _rolling:
+			# It can come as a surprise again when it's been all the way round.
+			if far > SEE_STONE * 1.5 and stone.digger != body.id:
+				_rolling.erase(stone)
+		elif stone.digger == body.id or far < SEE_STONE and _rng.randf() < NOTICE_STONE:
 			_rolling.append(stone)
 
 
