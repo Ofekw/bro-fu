@@ -26,7 +26,7 @@ const EXTRAS := {
 	Move.DROP: [&"boots", Icon.BOOT, "IN AIR", "STOMP"],
 	Move.SHOOT: [&"fists", Icon.FIST, "NO SHOTS", "PUNCH"],
 	Move.DASH: [&"", Icon.BOLT, "AT SHOTS", "+1 SHOT"],
-	Move.BRO: [&"", Icon.BRO, "BOTH BROS", "BEAM"],
+	Move.BRO: [&"", Icon.BRO, "BOTH PRESS", "BEAM"],
 }
 # With Return to Sender on, a dash does this instead.
 const RETURNS := [&"rally", Icon.RETURN, "AT SHOTS", "SEND BACK"]
@@ -57,8 +57,10 @@ const GAP := 12.0
 const REACH := 90.0
 const BELOW := 62.0
 const TIPS := 648.0
-# How far to each side of the middle between two moves the shade of one of them fades.
+# How far to each side of the middle between two moves the shade of one of them fades, and where the buttons end.
+# What's below them belongs to none of the moves.
 const SOFT := 20.0
+const LOW := 612.0
 
 
 static func draw(on: CanvasItem, drill: Drill, controls: Controls, rules: Rules, pointer: Vector2, notice: String,
@@ -104,7 +106,8 @@ static func draw(on: CanvasItem, drill: Drill, controls: Controls, rules: Rules,
 
 # The moves nobody is trying right now step back.
 static func _shades(on: CanvasItem, shade: Array[float], columns: Array[float]) -> void:
-	if shade.max() <= 0.0:
+	var most: float = shade.max()
+	if most <= 0.0:
 		return
 	var edges := PackedVector2Array([Vector2(0, shade[0])])
 	for move: int in range(1, columns.size()):
@@ -112,16 +115,23 @@ static func _shades(on: CanvasItem, shade: Array[float], columns: Array[float]) 
 		edges.append(Vector2(middle - SOFT, shade[move - 1]))
 		edges.append(Vector2(middle + SOFT, shade[move]))
 	edges.append(Vector2(1280, shade[columns.size() - 1]))
+	var deep := Color(Look.INK, most)
 	for i: int in range(1, edges.size()):
+		var from := edges[i - 1].x
+		var to := edges[i].x
 		var left := Color(Look.INK, edges[i - 1].y)
 		var right := Color(Look.INK, edges[i].y)
-		on.draw_polygon([Vector2(edges[i - 1].x, 0), Vector2(edges[i].x, 0), Vector2(edges[i].x, 720), Vector2(edges[i - 1].x, 720)],
-			[left, right, right, left])
+		on.draw_polygon([Vector2(from, 0), Vector2(to, 0), Vector2(to, LOW), Vector2(from, LOW)], [left, right, right, left])
+		on.draw_polygon([Vector2(from, LOW), Vector2(to, LOW), Vector2(to, LOW + SOFT), Vector2(from, LOW + SOFT)],
+			[left, right, deep, deep])
+	on.draw_rect(Rect2(0, LOW + SOFT, 1280, 720 - LOW - SOFT), deep)
 
 
 static func _name(on: CanvasItem, drill: Drill, move: int, x: float) -> void:
 	var lit := drill.glow(move)
-	var more := Type.width(TWICE, 15) + 14 if move == Move.JUMP else 0.0
+	var hint := TWICE if move == Move.JUMP else Icon.WAYS if move == Move.DASH and drill.any_way else ""
+	var tall := 15.0 if move == Move.JUMP else 19.0
+	var more := Type.width(hint, tall) + 14 if hint else 0.0
 	var wide := Type.width(NAMES[move], 24) + (more + 8 if more else 0.0)
 	var left := x - wide * 0.5
 	if lit > 0.0:
@@ -136,7 +146,7 @@ static func _name(on: CanvasItem, drill: Drill, move: int, x: float) -> void:
 		var chip := Rect2(left + wide - more, NAME - 1, more, 26)
 		Pen.fill(on, Pen.chip(chip.grow(3.5), 8), [rim])
 		Pen.fill(on, Pen.chip(chip, 6), [ink])
-		Type.draw(on, TWICE, Vector2(chip.get_center().x, NAME + 4.5), 15, Look.CLOUD if turned else Look.INK, Type.MID)
+		Type.draw(on, hint, Vector2(chip.get_center().x, NAME + 12 - tall * 0.5), tall, Look.CLOUD if turned else Look.INK, Type.MID)
 
 
 # It lights up while the fighter is doing just that.
@@ -146,14 +156,14 @@ static func _extra(on: CanvasItem, drill: Drill, rules: Rules, move: int, x: flo
 		return
 	var when: String = more[2]
 	var what: String = more[3]
-	var words := maxf(Type.width(when, 12), Type.width(what, 17))
-	var box := Rect2(x - words * 0.5 - 26, EXTRA, words + 52, 44)
+	var words := maxf(Type.width(when, 13), Type.width(what, 18))
+	var box := Rect2(x - words * 0.5 - 21.5, EXTRA, words + 43, 44)
 	var lit := drill.adds(move)
 	var ink := Look.INK if lit else Look.PAPER
 	Pen.fill(on, Pen.chip(box, 9), [Look.CLOUD if lit else Color(Look.INK, 0.85)])
-	Type.draw(on, more[1], Vector2(box.position.x + 21, EXTRA + 11), 22, ink, Type.MID)
-	Type.draw(on, when, Vector2(box.position.x + 40, EXTRA + 6), 12, ink)
-	Type.draw(on, what, Vector2(box.position.x + 40, EXTRA + 22), 17, ink)
+	Type.draw(on, more[1], Vector2(box.position.x + 18, EXTRA + 11), 22, ink, Type.MID)
+	Type.draw(on, when, Vector2(box.position.x + 35, EXTRA + 5), 13, ink)
+	Type.draw(on, what, Vector2(box.position.x + 35, EXTRA + 21), 18, ink)
 
 
 static func _sign(on: CanvasItem, drill: Drill, move: int, x: float) -> void:
@@ -163,7 +173,8 @@ static func _sign(on: CanvasItem, drill: Drill, move: int, x: float) -> void:
 		_crosshair(on, Vector2(x, 360) + drill.looks() * 12, 20.0)
 		return
 	var size := 34.0 if move == Move.MOVE else 50.0
-	Type.draw(on, SIGNS[move], Vector2(x, 360 - size * 0.5), size, Look.INK if Menu.turned(lit) else Look.PAPER, Type.MID)
+	var picture: String = Icon.WAYS if move == Move.DASH and drill.any_way else SIGNS[move]
+	Type.draw(on, picture, Vector2(x, 360 - size * 0.5), size, Look.INK if Menu.turned(lit) else Look.PAPER, Type.MID)
 
 
 static func _crosshair(on: CanvasItem, at: Vector2, reach: float) -> void:
@@ -195,22 +206,30 @@ static func _band(on: CanvasItem, drill: Drill, seat: Controls.Seat, side: int, 
 	else:
 		Type.draw(on, DEVICES[side], Vector2(DEVICE, middle - 15), 30, Look.PAPER, Type.MID)
 	for move: int in columns.size():
-		var found := ways(seat.layout, side, move)
+		var found := ways(seat.layout, side, move, drill.any_way)
 		var size := fit(found, room(move, columns))
 		var x := columns[move] - takes(found, size) * 0.5
 		for i: int in found.size():
 			var row: Array[Menu.Cap] = found[i]
 			var wide := Menu.span(row, size)
-			for j: int in row.size():
+			for key: Menu.Cap in row:
 				# The fighters use the first way there is.
-				var heat := drill.shows(move, j if row.size() > 1 else -1) if own and i == 0 else 0.0
-				for input: int in row[j].inputs:
-					heat = maxf(heat, drill.heat(side, input))
-				row[j].heat = heat
+				_light(drill, side, move, key, own and i == 0)
 			if i:
 				on.draw_line(Vector2(x - BETWEEN * 0.5 - 3, middle + 11), Vector2(x - BETWEEN * 0.5 + 3, middle - 11), Look.LILAC, 2.5, true)
 			Menu.keys(on, row, Vector2(x + wide * 0.5, middle), size)
 			x += wide + BETWEEN
+
+
+# Lights up what somebody presses, and what the fighter who shows the move presses.
+static func _light(drill: Drill, side: int, move: int, key: Menu.Cap, shown: bool) -> void:
+	key.heat = drill.shows(move, key.toward) if shown else 0.0
+	for input: int in key.inputs:
+		key.heat = maxf(key.heat, drill.heat(side, input))
+	if key.ways and shown:
+		key.lean = drill.leans(move)
+	for part: Menu.Cap in key.parts:
+		_light(drill, side, move, part, shown)
 
 
 # How wide the buttons of a move may get.
@@ -220,12 +239,13 @@ static func room(move: int, columns: Array[float]) -> float:
 	return minf(columns[move] - before, after - columns[move]) - GAP
 
 
-# The ways to make a move on one side of a layout, best first. Each is a row of caps that belong together.
-static func ways(layout: Bindings, side: int, move: int) -> Array[Array]:
+# The ways to make a move on one side of a layout, best first. Each is a row of caps that belong together. If a dash
+# can go any way, there's only one: where to, and Dash.
+static func ways(layout: Bindings, side: int, move: int, any_way := false) -> Array[Array]:
 	var found: Array[Array] = []
 	var pad := side == Bindings.Side.PAD
+	var round_about: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 	if move == Move.AIM:
-		var round_about: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 		found.append(_row([_push(&"stick" if pad else &"mouse", "R", Drill.STICK_ROUND if pad else Drill.POINTER, round_about)]))
 	elif move == Move.MOVE:
 		var sides: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT]
@@ -235,8 +255,11 @@ static func ways(layout: Bindings, side: int, move: int) -> Array[Array]:
 		var right := _codes(layout, side, 1)
 		for i: int in mini(left.size(), right.size()):
 			var keys := [_cap(side, left[i]), _cap(side, right[i])]
+			keys[0].toward = Vector2.LEFT
+			keys[1].toward = Vector2.RIGHT
 			if left[i] == JOY_BUTTON_DPAD_LEFT and right[i] == JOY_BUTTON_DPAD_RIGHT:
 				keys[0].ways = sides
+				keys[0].toward = Vector2.ZERO
 				keys[0].inputs.append(right[i])
 				keys.pop_back()
 			found.append(_row(keys))
@@ -246,6 +269,11 @@ static func ways(layout: Bindings, side: int, move: int) -> Array[Array]:
 		if pad and move == Move.DROP:
 			var down: Array[Vector2] = [Vector2.DOWN]
 			found.append(_row([_push(&"stick", "L", Drill.STICK_DOWN, down)]))
+		if move == Move.DASH and any_way and found:
+			var plus := Menu.Cap.new("", pad)
+			plus.art = &"plus"
+			found.resize(1)
+			found[0] = _row([_push(&"stick", "L", Bindings.NONE, round_about) if pad else _cluster(layout), plus, found[0][0]])
 	return found
 
 
@@ -302,6 +330,23 @@ static func _push(art: StringName, letter: String, input: int, toward: Array[Vec
 	key.ways = toward
 	key.inputs.append(input)
 	return key
+
+
+# The four keys that say where to, as they lie on the keyboard. Jump is up.
+static func _cluster(layout: Bindings) -> Menu.Cap:
+	var nest := Menu.Cap.new("")
+	nest.art = &"cluster"
+	for i: int in 4:
+		var codes := _codes(layout, Bindings.Side.DESK, [2, 0, 3, 1][i])
+		var key := _cap(Bindings.Side.DESK, codes[0]) if codes else Menu.Cap.new("")
+		# There's only room for a letter or two on them.
+		if key.art or key.label.length() not in [1, 2]:
+			key = Menu.Cap.new([Icon.UP, Icon.BACK, Icon.DOWN, Icon.NEXT][i])
+		# Those that move the fighter light up under the moves they are for.
+		key.inputs.clear()
+		key.toward = [Vector2.UP, Vector2.LEFT, Vector2.DOWN, Vector2.RIGHT][i]
+		nest.parts.append(key)
+	return nest
 
 
 static func _row(caps: Array) -> Array[Menu.Cap]:

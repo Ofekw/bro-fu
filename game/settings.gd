@@ -33,7 +33,7 @@ const TOP := 98.0
 const TALL := 368.0
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
-	Page.MOVES: [&"flow", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally"],
+	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"charges", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
@@ -47,6 +47,7 @@ const LABELS := {
 	&"respawn": ["RESPAWN TIME", "HOW LONG YOU'RE OUT. OFF: UNTIL THE NEXT MAP", Icon.AGAIN],
 	&"seconds": ["MAP TIME", "HOW LONG A TIMED MAP LASTS", Icon.CLOCK],
 	&"flow": ["DASH FEEL", "GLIDE SLIDES ON A LITTLE AFTER A DASH. CLASSIC STOPS DEAD", Icon.DASH],
+	&"dash_ways": ["DASH ANY WAY", "HOLD A DIRECTION TO DASH THAT WAY. OFF: ONLY SIDEWAYS", Icon.WAYS],
 	&"climb": ["WALL GRIP", "HOLD TOWARD A WALL TO CLIMB IT", Icon.GRIP],
 	&"fists": ["FISTS", "OUT OF SHOTS? TAP FIRE TO THROW YOUR GUN, HOLD IT TO PUNCH", Icon.FIST],
 	&"boots": ["BOOTS", "PRESS DOWN IN THE AIR TO LAND ON SOMEONE'S HEAD", Icon.BOOT],

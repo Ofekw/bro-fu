@@ -201,6 +201,8 @@ func _move(actor: Actor, dt: float, still: bool) -> void:
 	model.scale = Vector3.ONE * size
 	model.aim = actor.aim if actor.aim and actor.share >= 1.0 else Vector2(side, 0)
 	var pace: Vector2 = PACES.get(act, Vector2.ZERO) * Vector2(side, 1)
+	if act == Act.DASH:
+		pace = model.aim * pace.length()
 	if still:
 		# Let it settle into the pose once, and leave it there.
 		var pose := [act, side, actor.down, actor.aim]

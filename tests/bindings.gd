@@ -67,20 +67,24 @@ func _check_labels() -> void:
 func _check_guide() -> void:
 	# What comes first for each move, as long as nobody has changed anything.
 	var first := {
-		DESK: ["A D", "W", "S", "mouse", "mouse", "SPACE", "mouse"],
-		PAD: ["stick", "A", Icon.DOWN, "stick", "RT", "B", "LT"],
+		DESK: ["A D", "W", "S", "mouse", "mouse", "cluster plus SPACE", "mouse"],
+		PAD: ["stick", "A", Icon.DOWN, "stick", "RT", "stick plus B", "LT"],
 	}
 	for side: int in first:
 		var cells := _guide_cells(Bindings.new(), side, Drill.MORE_COLUMNS)
 		for move: int in cells.size():
 			if cells[move][0] != first[side][move]:
 				_fail("The guide should show '%s' for move %d, not %s" % [first[side][move], move, cells[move]])
+	var level := _guide_cells(Bindings.new(), DESK, Drill.MORE_COLUMNS, false)[Drill.Move.DASH]
+	if level[0] != "SPACE":
+		_fail("If a dash only goes sideways, the guide should just show 'SPACE', not %s" % [level])
 	# The longest names still fit their columns.
 	var crowded := Bindings.new()
 	crowded.bind(DESK, 0, 0, KEY_MEDIARECORD)
 	crowded.bind(DESK, 1, 0, KEY_KP_ENTER)
 	crowded.bind(DESK, 2, 0, KEY_SCROLLLOCK)
 	crowded.bind(DESK, 2, 1, KEY_BACKTAB)
+	crowded.bind(DESK, 5, 0, KEY_NUMLOCK)
 	crowded.bind(PAD, 0, 0, JOY_BUTTON_LEFT_SHOULDER)
 	crowded.bind(PAD, 1, 0, JOY_BUTTON_RIGHT_SHOULDER)
 	crowded.bind(PAD, 2, 0, JOY_BUTTON_TOUCHPAD)
@@ -96,10 +100,10 @@ func _check_guide() -> void:
 
 
 # What the guide shows for each move on one side of a layout. Sticks and mice go by their names.
-func _guide_cells(layout: Bindings, side: int, columns: Array[float]) -> Array[PackedStringArray]:
+func _guide_cells(layout: Bindings, side: int, columns: Array[float], any_way := true) -> Array[PackedStringArray]:
 	var cells: Array[PackedStringArray] = []
 	for move: int in columns.size():
-		var found := GuidePage.ways(layout, side, move)
+		var found := GuidePage.ways(layout, side, move, any_way)
 		var space := GuidePage.room(move, columns)
 		var wide := GuidePage.takes(found, GuidePage.fit(found, space))
 		if wide > space:

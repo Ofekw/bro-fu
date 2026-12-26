@@ -6,6 +6,7 @@ const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
+const Gift = preload("res://game/ui/gift.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
@@ -60,10 +61,15 @@ var _thick := 0.0
 var _pillar := Lineup.Riser.new()
 var _shield := Node3D.new()
 var _beam: Node3D
+var _gift := Gift.new()
+
+
+func _init() -> void:
+	add_child(_gift)
 
 
 func chores() -> Array[Callable]:
-	var list: Array[Callable] = [_build_pillar, _build_shield, _build_beam]
+	var list: Array[Callable] = [_build_pillar, _build_shield, _build_beam, _gift.build]
 	return list
 
 
@@ -117,6 +123,7 @@ func _tidy() -> void:
 	twist = 0
 	_pillar.up = false
 	_shield.visible = false
+	_gift.visible = false
 
 
 func _act(settings: Settings, dt: float) -> void:
@@ -151,6 +158,8 @@ func _act(settings: Settings, dt: float) -> void:
 				_stand()
 		&"flow":
 			_dash(draft.flow)
+		&"dash_ways":
+			_dash_up(on)
 		&"climb":
 			_climb(on)
 		&"fists":
@@ -228,6 +237,39 @@ func _dash(glide: bool) -> void:
 		_ask(HOME + Vector3(ends, 0, 0), SMALL)
 	else:
 		_ask(HOME + Vector3(lerpf(ends, FROM, (beat - 2.2) / 0.6), 0, 0), SMALL, Act.RUN, 1.0)
+
+
+# Dashes up to a prize and then down out of the fall. Without the rule a dash only gets under it.
+func _dash_up(any_way: bool) -> void:
+	const FROM := Vector2(2.67, 0)
+	const LOOP := 3.2
+	const TAKES := 0.71
+	const NEXT := 2.5
+	# Until when, what they do, and where they are by then.
+	const WAYS := [
+		[0.5, Act.IDLE, FROM], [0.75, Act.DASH, Vector2(0.17, 2.5)], [0.95, Act.FALL, Vector2(-0.1, 1.9)],
+		[1.06, Act.DASH, Vector2(-0.1, 0)], [1.2, Act.LAND, Vector2(-0.1, 0)], [2.3, Act.IDLE, Vector2(-0.1, 0)],
+		[2.8, Act.RUN, FROM], [LOOP, Act.IDLE, FROM],
+	]
+	const LEVEL := [
+		[0.5, Act.IDLE, FROM], [0.7, Act.DASH, Vector2(-1.5, 0)], [2.2, Act.IDLE, Vector2(-1.5, 0)], [2.8, Act.RUN, FROM],
+		[LOOP, Act.IDLE, FROM],
+	]
+	var steps := WAYS if any_way else LEVEL
+	var beat := fposmod(since, LOOP)
+	var i := steps.find_custom(func(step: Array) -> bool: return beat < step[0])
+	var act: Act = steps[i][1]
+	var from: Vector2 = steps[i - 1][2]
+	var to: Vector2 = steps[i][2]
+	var began: float = steps[i - 1][0] if i else 0.0
+	var spot := from.lerp(to, (beat - began) / (steps[i][0] - began))
+	var actor := _ask(HOME + Vector3(spot.x, spot.y, 0), TINY, act, 1.0 if act == Act.RUN else -1.0)
+	if act == Act.DASH:
+		actor.aim = Vector2(to.x - from.x, from.y - to.y).normalized()
+	# The hand that gets it is as far up as it is to the left.
+	var hand := HOME + Vector3(spot.x - 1.47, spot.y + 3.2, 0.6)
+	if _gift.offer(HOME + Vector3(-0.9, 5.3, 0.6), hand, beat - TAKES if any_way else -1.0, beat - NEXT):
+		_wears = Gift.SUIT
 
 
 # Jumps at a wall. With the rule it holds on, climbs a bit and slides, and without it it kicks off.

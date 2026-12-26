@@ -8,6 +8,7 @@ const Cast = preload("res://game/ui/cast.gd")
 const Demo = preload("res://game/ui/demo.gd")
 const Drill = preload("res://game/ui/drill.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
+const Gift = preload("res://game/ui/gift.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
@@ -83,25 +84,52 @@ const PUNCH := [
 	[2.2, Act.RUN, Vector2(-1.8, 0), 1.0],
 	[2.5, Act.IDLE, Vector2(-1.8, 0), 1.0],
 ]
-const DASH := [
-	[0.05, Act.IDLE, Vector2(-1.5, 0), 1.0],
-	[0.25, Act.DASH, Vector2(1.5, 0), 1.0, true],
-	[0.55, Act.IDLE, Vector2(1.5, 0), 1.0],
-	[0.95, Act.RUN, Vector2(-1.5, 0), 1.0],
-	[1.4, Act.IDLE, Vector2(-1.5, 0), 1.0],
-	[1.6, Act.DASH, Vector2(1.5, 0), 1.0, true],
-	[2.2, Act.IDLE, Vector2(1.5, 0), 1.0],
-	[2.6, Act.RUN, Vector2(-1.5, 0), 1.0],
-	[3.0, Act.IDLE, Vector2(-1.5, 0), 1.0],
+# Up to the prize and down out of the fall, or just along the ground if a dash can't go any way.
+const RISE := [
+	[0.12, Act.IDLE, Vector2(MIDDLE, 0), 1.0],
+	[0.32, Act.DASH, Vector2(MIDDLE, 3.2), 1.0, true],
+	[0.55, Act.FALL, Vector2(MIDDLE, 2.4), 2.0],
+	[0.66, Act.DASH, Vector2(MIDDLE, 0), 1.0, true],
+	[0.78, Act.LAND, Vector2(MIDDLE, 0), 1.0],
+	[0.85, Act.IDLE, Vector2(MIDDLE, 0), 1.0],
+	[1.15, Act.RUN, Vector2(LEFT, 0), 1.0],
+	[MEETS, Act.IDLE, Vector2(LEFT, 0), 1.0],
 ]
-# With Return to Sender the second dash ends in front of the shot, and stays there until that flies back.
+const LEVEL := [
+	[0.05, Act.IDLE, Vector2(LEFT, 0), 1.0],
+	[0.25, Act.DASH, Vector2(RIGHT, 0), 1.0, true],
+	[0.55, Act.IDLE, Vector2(RIGHT, 0), 1.0],
+	[0.95, Act.RUN, Vector2(LEFT, 0), 1.0],
+	[MEETS, Act.IDLE, Vector2(LEFT, 0), 1.0],
+]
+# Then a shot comes. A dash goes right through it. With Return to Sender it ends in front of the shot, and stays
+# there until that flies back.
+const THROUGH := [
+	[1.6, Act.DASH, Vector2(RIGHT, 0), 1.0, true],
+	[LEAVES, Act.IDLE, Vector2(RIGHT, 0), 1.0],
+]
 const RETURN := [
-	[CAUGHT, Act.DASH, Vector2(-0.2, 0), 1.0, true],
-	[SENDS, Act.DASH, Vector2(-0.2, 0), 1.0],
-	[2.2, Act.IDLE, Vector2(-0.2, 0), 1.0],
-	[2.5, Act.RUN, Vector2(-1.5, 0), 1.0],
-	[2.9, Act.IDLE, Vector2(-1.5, 0), 1.0],
+	[CAUGHT, Act.DASH, Vector2(-0.8, 0), 1.0, true],
+	[SENDS, Act.DASH, Vector2(-0.8, 0), 1.0],
+	[LEAVES, Act.IDLE, Vector2(-0.8, 0), 1.0],
 ]
+# Where the one who dashes waits, how far to each side there's room, and when a shot is on its way to them.
+const MIDDLE := -0.25
+const LEFT := -1.7
+const RIGHT := 0.9
+const MEETS := 1.4
+const LEAVES := 2.2
+# How far a dash that somebody tries goes to each side, up, and down.
+const ASIDE := 1.15
+const ABOVE := 3.2
+const BELOW := 2.3
+# How high the prize hangs, how big it is, and when the next one drops in.
+const PRIZE := 5.75
+const BULK := 0.9
+const NEXT := 2.3
+# How high the middle of a body is, and how far the hand of the one who dashes is from there.
+const WAIST := 1.81
+const ARM := 2.18
 # How long the moves without steps take once: running to and fro, aiming all round and a Bro-Fu.
 const RUNS := 1.6
 const LOOKS := 2.4
@@ -136,10 +164,12 @@ const SLOW := 6.0
 const CAUGHT := 1.5
 # Or they send it back, as a ball: where that hangs until it goes, how big it is and how fast it flies.
 const SENDS := 1.74
-const HANGS := 1.4
+const HANGS := 1.55
 const BALL := 0.62
 const BACK := 5.0
-# How far to each side the runner gets, and how fast it may move to get where it should be.
+# Where the runner's middle is, how far to each side of it they get, and how fast they may move to get where
+# they should be.
+const ASTERN := -0.35
 const STRIDE := 0.9
 const PACE := 4.5
 # How long the wind trails behind a dash, and how far apart the two of a Bro-Fu stand.
@@ -170,17 +200,20 @@ var _plank := Lineup.Riser.new()
 var _rock := Lineup.Riser.new()
 var _beam: Node3D
 var _wind := Node3D.new()
+var _gift := Gift.new()
 
 
 func _init() -> void:
 	for list: Array in [_ids, _beats, _spots, _from]:
 		list.resize(Move.size())
 	_ids.fill(-1)
+	_gift.bulk = BULK
+	add_child(_gift)
 
 
 func chores() -> Array[Callable]:
 	var list: Array[Callable] = [
-		_stand_up.bind(_pillar, PILLAR, 431), _stand_up.bind(_rock, ROCK, 433), _build_plank, _build_lines,
+		_stand_up.bind(_pillar, PILLAR, 431), _stand_up.bind(_rock, ROCK, 433), _build_plank, _build_lines, _gift.build,
 	]
 	return list
 
@@ -191,6 +224,7 @@ func tick(dt: float, still: bool) -> void:
 	_still = still
 	_thick = 0.0
 	_wind.visible = false
+	_gift.visible = false
 	drill.extra.fill(false)
 	var middles := drill.columns()
 	for move: int in middles.size():
@@ -213,6 +247,7 @@ func rest(dt: float, still: bool) -> void:
 	_ids.fill(-1)
 	_thick = 0.0
 	_wind.visible = false
+	_gift.visible = false
 	for part: Lineup.Riser in [_pillar, _plank, _rock]:
 		part.up = false
 	_settle(dt, still)
@@ -285,7 +320,8 @@ func _act(move: int, home: Vector3, dt: float) -> void:
 		Move.AIM:
 			_beat(move, LOOKS)
 			var looks := drill.looks()
-			var actor := cast.ask(id, PLACE + move, home, TALL, Act.IDLE, -1.0 if looks.x < 0.0 else 1.0)
+			# This stance is the narrowest one they can aim in.
+			var actor := cast.ask(id, PLACE + move, home, TALL, Act.LAND, -1.0 if looks.x < 0.0 else 1.0)
 			actor.aim = looks
 			actor.stopped = not drill.aims()
 			if goes:
@@ -296,10 +332,15 @@ func _act(move: int, home: Vector3, dt: float) -> void:
 			if options.fists:
 				_punch(model, home, beat, dt)
 		Move.DASH:
-			var steps := DASH.slice(0, 5) + RETURN if options.rally else DASH
+			var rest := Vector2(MIDDLE if options.dash_ways else LEFT, 0)
+			var steps: Array = _open_with(drill.dashes) if drill.dashes else RISE if options.dash_ways else LEVEL
+			steps = steps + (RETURN if options.rally else THROUGH) + [[2.6, Act.RUN, rest, 1.0], [2.9, Act.IDLE, rest, 1.0]]
 			var beat := _walk(move, steps, home, fresh, dt)
-			drill.extra[move] = beat >= DASH[4][0] and beat < DASH[6][0]
-			_catch(home, beat, steps)
+			drill.extra[move] = beat >= MEETS and beat < LEAVES
+			_catch(home, beat)
+			_blow(home, beat, steps)
+			if options.dash_ways and options.pinata:
+				_offer(model, home, beat)
 		Move.BRO:
 			Demo.settle(cast.hire(mate).model)
 			_thick = Demo.both_arms(cast, [id, mate], PLACE + move, home, APART, SMALL, _beat(move, GREETS))
@@ -328,9 +369,27 @@ func _run(id: int, home: Vector3, dt: float) -> void:
 	var side := drill.way if share < 0.25 or share >= 0.75 else -drill.way
 	var goal := STRIDE * drill.way * (pingpong(share * 4.0 + 1.0, 2.0) - 1.0)
 	_spots[Move.MOVE].x = move_toward(_spots[Move.MOVE].x, goal, PACE * dt)
-	cast.ask(id, PLACE + Move.MOVE, home + Vector3(_spots[Move.MOVE].x, 0, 0), TALL, Act.RUN, side).stopped = dt == 0.0
+	cast.ask(id, PLACE + Move.MOVE, home + Vector3(ASTERN + _spots[Move.MOVE].x, 0, 0), TALL, Act.RUN, side).stopped = dt == 0.0
 	if dt > 0.0:
-		drill.press(Move.MOVE, 1 if side > 0.0 else 0)
+		drill.press(Move.MOVE, Vector2(side, 0))
+
+
+# A dash that somebody tries, whichever way it goes, and back to where the shot comes. Up, it ends under the prize.
+# To go down, they have to be up first.
+static func _open_with(way: Vector2) -> Array:
+	var up := maxf(-way.y, 0.0)
+	var from := Vector2(MIDDLE - ASIDE * way.x * (1.0 + up), BELOW * maxf(way.y, 0.0))
+	var to := Vector2(from.x + ASIDE * way.x * 2.0, ABOVE * up)
+	var starts := 0.14 if from.y else 0.04
+	return [
+		[starts, Act.LEAP if from.y else Act.IDLE, from, 0.5],
+		[starts + 0.2, Act.DASH, to, 1.0, true],
+		[0.5, Act.FALL if to.y else Act.LAND, Vector2(to.x, 0), 2.0],
+		[0.62, Act.LAND, Vector2(to.x, 0), 1.0],
+		[0.85, Act.IDLE, Vector2(to.x, 0), 1.0],
+		[1.15, Act.RUN, Vector2(LEFT, 0), 1.0],
+		[MEETS, Act.IDLE, Vector2(LEFT, 0), 1.0],
+	]
 
 
 # Takes a fighter through its steps, and returns how far along it is.
@@ -351,11 +410,15 @@ func _walk(move: int, steps: Array, home: Vector3, fresh: bool, dt: float) -> fl
 	var share: float = (beat - began) / (steps[i][0] - began)
 	var spot := Vector2(lerpf(from.x, to.x, share), lerpf(from.y, to.y, ease(share, steps[i][3])))
 	_spots[move] = spot
-	if steps[i].size() > 4 and beat - dt < began:
-		drill.press(move)
 	var act: Act = steps[i][1]
+	# On the screen, where down is down.
+	var way := Vector2(to.x - from.x, from.y - to.y).normalized() if act == Act.DASH else Vector2.ZERO
+	if steps[i].size() > 4 and beat - dt < began:
+		drill.press(move, way)
 	var actor := cast.ask(_ids[move], PLACE + move, home + Vector3(spot.x, spot.y, 0), TALL, act, -1.0 if to.x < from.x - 0.01 else 1.0)
-	if act == Act.LAND:
+	if act == Act.DASH:
+		actor.aim = way if way else Vector2.RIGHT
+	elif act == Act.LAND:
 		actor.model.figure.thud = 0.5
 	if act != Act.IDLE and act != Act.RUN:
 		while i and steps[i - 1][1] == act:
@@ -393,9 +456,10 @@ func _count(x: float, dt: float) -> void:
 	tag.take(int(beat < SHOTS[0]) + int(beat < SHOTS[1]))
 	var bare := options.fists and not tag.ammo
 	if bare and tag.holds == Marker.Holds.SHOTS and not _still:
-		tag.bump = 0.6
+		tag.bump = 0.3
 	tag.holds = Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
-	tag.gun_left = beat < THROWS
+	# The fighter holds it large enough.
+	tag.gun_left = false
 	tag.tick(dt, _still)
 	tag.zoom = TAG
 	tag.measure(dt)
@@ -416,10 +480,10 @@ func _punch(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 		canyon.crumble(home + Vector3(TARGET, 1.9, 0.6), 0.3, 8, true)
 
 
-# A shot comes. The second dash goes right through it or, with Return to Sender, sends it back.
-func _catch(home: Vector3, beat: float, steps: Array) -> void:
+# The shot that comes for the one who dashes, until it's caught or sent back.
+func _catch(home: Vector3, beat: float) -> void:
 	var chest := home + Vector3(0, (Canyon.ORIGIN.y - Drill.CHEST) / Stage.UNIT, 0.4)
-	var x := HANGS if options.rally else 0.9 * BOLT
+	var x := HANGS if options.rally else 0.25
 	if beat < CAUGHT:
 		x += (CAUGHT - beat) * SLOW
 		if x < EDGE:
@@ -431,17 +495,40 @@ func _catch(home: Vector3, beat: float, steps: Array) -> void:
 			var size := BALL * _near(x) * lerpf(0.5, 1.0, minf(1.0, (beat - CAUGHT) / (SENDS - CAUGHT)))
 			bolts.hold_ball(drill.who[Move.DASH], chest + Vector3(x, 0, 0), 1.0, size, minf(1.4, x - HANGS))
 	drill.gain = beat - CAUGHT if beat >= CAUGHT and not options.rally else INF
-	for i: int in [1, 5]:
+
+
+# The wind that trails behind a dash, whichever way it goes.
+func _blow(home: Vector3, beat: float, steps: Array) -> void:
+	for i: int in range(1, steps.size()):
+		var way: Vector2 = steps[i][2] - steps[i - 1][2]
+		var far := way.length()
+		if steps[i][1] != Act.DASH or not far:
+			continue
 		var began: float = steps[i - 1][0]
 		var takes: float = steps[i][0] - began
-		var from: float = steps[i - 1][2].x
-		var to: float = steps[i][2].x
-		var head := lerpf(from, to, clampf((beat - began) / takes, 0.0, 1.0))
-		var tail := lerpf(from, to, clampf((beat - began - TRAILS) / takes, 0.0, 1.0))
+		var head := far * clampf((beat - began) / takes, 0.0, 1.0)
+		var tail := far * clampf((beat - began - TRAILS) / takes, 0.0, 1.0)
 		if head - tail > 0.05:
+			# It starts behind the body, not in the middle of it.
+			var back := 1.7 * minf(1.0, head - tail)
+			way /= far
+			var from: Vector2 = steps[i - 1][2] + Vector2(0, WAIST) + way * (tail - back)
 			_wind.visible = true
-			_wind.position = home + Vector3(tail, 0, -0.3)
-			_wind.scale = Vector3(head - tail, 1, 1)
+			_wind.position = home + Vector3(from.x, from.y, -0.3)
+			_wind.rotation.z = way.angle()
+			_wind.scale = Vector3(head - tail + back, 1, 1)
+
+
+# The prize over the one who dashes. On the way up they take it along, and wear what was in it until the end.
+func _offer(model: FighterModel, home: Vector3, beat: float) -> void:
+	var taken := 0.235
+	var aim := Vector2.UP
+	if drill.dashes:
+		aim = drill.dashes
+		taken = 0.16 if aim.y < -0.6 else INF
+	var spot := _spots[Move.DASH] + Vector2(0, WAIST) + Vector2(aim.x, -aim.y) * ARM
+	var worn := _gift.offer(home + Vector3(MIDDLE, PRIZE, 0.6), home + Vector3(spot.x, spot.y, 0.6), beat - taken, beat - NEXT)
+	model.wear(Gift.SUIT if worn else 0)
 
 
 # Shots come out of nowhere at the edge of the column, and that's where they go.
@@ -465,12 +552,12 @@ func _build_plank() -> void:
 	add_child(_plank.node)
 
 
-# The Bro-Fu's line, and the wind behind a dash: one unit long, and thinner towards its tail.
+# The Bro-Fu's line, and the wind behind a dash to the right: one unit long, and thinner towards its tail.
 func _build_lines() -> void:
 	_beam = Demo.line(canyon)
 	add_child(_beam)
 	var made := Shape.new()
-	for streak: Array in [[0.5, 0.0, 0.05], [1.15, 0.25, 0.08], [1.75, 0.0, 0.1], [2.4, 0.15, 0.08], [2.95, 0.35, 0.05]]:
+	for streak: Array in [[-0.95, 0.0, 0.05], [-0.45, 0.25, 0.08], [0.0, 0.0, 0.1], [0.5, 0.15, 0.08], [0.95, 0.35, 0.05]]:
 		var high: float = streak[0]
 		var half: float = streak[2]
 		made.tri(Vector3(streak[1], high, 0), Vector3(1, high + half, 0), Vector3(1, high - half, 0), Look.CLOUD)

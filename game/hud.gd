@@ -122,7 +122,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	if not guide:
 		drill.reader = -1
 	elif drill.reader < 0:
-		drill.open(controls, options.bro_fu)
+		drill.open(controls, options.bro_fu, options.dash_ways)
 	else:
 		drill.tick(dt)
 	notice = message

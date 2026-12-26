@@ -53,7 +53,7 @@ The Windows preset is `%APPDATA%\BroFuNightShift\house-rules.cfg`. If the game c
 
 **Match** sets starting ammo (1-9 cells, also your cap), starting suit, Warm Up, starting shield, respawn time and timed map length. Starting gear is the same for everyone and independent of pickup pools. By default that's a new random suit each map and no shield, and in the countdown one gun goes off to show what everyone's does. **Warm Up**, on by default, opens every match with guns that fire one big shot per press: until a side is halfway to winning in Last Man Standing, and for the first half of the maps in every other mode. After that, anything can turn up.
 
-**Moves** sets the feel of a dash (Glide slides on a little after it, Classic stops dead) and wall grip. It also switches the extra moves on and off:
+**Moves** sets the feel of a dash (Glide slides on a little after it, Classic stops dead), whether it goes any way or only sideways, and wall grip. It also switches the extra moves on and off:
 
 - **Fists**, on by default: With no shots left, tap **Shoot** to throw your empty gun, or hold it for a punch.
 - **Boots**, on by default: Press **Drop** in the air to land boots first on someone's head.

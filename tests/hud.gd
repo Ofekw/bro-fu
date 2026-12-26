@@ -57,6 +57,7 @@ func _run() -> void:
 	_shakes()
 	_title_buttons()
 	await _every_move()
+	_where_to()
 	await _block_pages()
 	await _line_up()
 	_take_over()
@@ -1621,7 +1622,7 @@ func _every_move() -> void:
 		if not says or says.back() != [drill.tag.ammo, drill.tag.holds, drill.tag.gun_left]:
 			says.append([drill.tag.ammo, drill.tag.holds, drill.tag.gun_left])
 	var kinds := Main.Ui.MatchHud.Marks.Marker.Holds
-	if says.slice(-4) != [[2, kinds.SHOTS, true], [1, kinds.SHOTS, true], [0, kinds.FISTS, true], [0, kinds.FISTS, false]]:
+	if says.slice(-3) != [[2, kinds.SHOTS, false], [1, kinds.SHOTS, false], [0, kinds.FISTS, false]]:
 		_fail("The marker of the one who shoots must count down to a fist: %s" % [says])
 	if turns.slice(0, 4) != [Drill.Move.DASH, Drill.Move.BRO, Drill.Move.MOVE, Drill.Move.JUMP]:
 		_fail("After the dash the others must show their moves in turn, not %s" % [turns])
@@ -1662,6 +1663,48 @@ func _every_move() -> void:
 	if not game.guide or game.hud._staged():
 		_fail("Over a paused match the guide must do without fighters")
 	await _picture()
+
+
+# In the guide a dash goes where the one who tries it points, even if they do that a moment later. Up, their
+# fighter gets the prize.
+func _where_to() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
+		_key(key)
+	_pad(5, JOY_BUTTON_A)
+	_key(KEY_H)
+	_ticks(90)
+	var drill: Drill = game.hud.drill
+	var goes := func(what: String, way: Vector2) -> void:
+		if not drill.dashes.is_equal_approx(way):
+			_fail("%s must be a dash to %s, not to %s" % [what, way, drill.dashes])
+	_press(KEY_W, true)
+	_key(KEY_SPACE)
+	goes.call("W and Dash", Vector2.UP)
+	_press(KEY_W, false)
+	_ticks(30)
+	var suit: int = game.hud._lobby.cast.hire(Moves.FIRST + Drill.Move.DASH * 4).model.figure.suit
+	if suit != Moves.Gift.SUIT:
+		_fail("Whoever dashes up in the guide must get what hangs there, not suit %d" % suit)
+	_key(KEY_SPACE)
+	_ticks(2)
+	_key(KEY_S)
+	goes.call("S right after Dash", Vector2.DOWN)
+	if drill.tried[Drill.Move.DROP] < INF:
+		_fail("Down right after Dash belongs to the dash, and is no drop of its own")
+	_axis(5, JOY_AXIS_LEFT_X, -0.7)
+	_axis(5, JOY_AXIS_LEFT_Y, -0.7)
+	_pad(5, JOY_BUTTON_B)
+	goes.call("A stick up to the left and Dash", Vector2(-1, -1).normalized())
+	game.rules.dash_ways = false
+	_key(KEY_H)
+	_ticks(1)
+	_key(KEY_H)
+	_ticks(1)
+	_press(KEY_W, true)
+	_key(KEY_SPACE)
+	goes.call("With the rule off, W and Dash", Vector2.ZERO)
+	_press(KEY_W, false)
 
 
 # On the pages in the canyon every block is a choice to click, and its sign is lit while it is on.
