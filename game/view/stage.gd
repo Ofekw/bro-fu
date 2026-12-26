@@ -19,6 +19,7 @@ const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
 const Shots = preload("res://game/view/shots.gd")
 const Traces = preload("res://game/view/traces.gd")
+const Weather = preload("res://game/view/weather.gd")
 const World = preload("res://game/view/world.gd")
 
 const UNIT := 32.0
@@ -48,6 +49,7 @@ var series: Series
 var camera := Camera3D.new()
 var sky := Heavens.new()
 var backdrop := Backdrop.new()
+var weather := Weather.new()
 # Holds the backdrop, and tips it over with the rock.
 var land := Node3D.new()
 var calm := Calm.new(1)
@@ -86,6 +88,9 @@ func _ready() -> void:
 	camera.add_child(sky)
 	add_child(land)
 	land.add_child(backdrop)
+	weather.sky = sky
+	weather.canyon = backdrop
+	backdrop.add_child(weather)
 	add_child(calm)
 	add_child(world)
 	world.visible = solid
@@ -131,6 +136,14 @@ func _warm_up() -> void:
 	row.use_custom_data = true
 	row.mesh = dot
 	row.instance_count = 1
+	# Loose rock only turns up during a match. Its cracks and the strips below it are plain meshes in this.
+	var loose := MeshInstance3D.new()
+	loose.material_override = Look.paint()
+	specks.add_child(loose)
+	# And the arrows that say which way the world is about to turn are the only thing on the pane drawn this way.
+	var arrow := Node2D.new()
+	arrow.draw.connect(func() -> void: arrow.draw_primitive([Vector2.ZERO, Vector2.RIGHT * 0.01, Vector2.DOWN * 0.01], [Color(1, 1, 1, 0.01)], []))
+	_canvas.add_child(arrow)
 	var done := {}
 	for thing: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		var ink := thing.material_override as ShaderMaterial
@@ -144,6 +157,7 @@ func _warm_up() -> void:
 		speck.extra_cull_margin = 1000.0
 		specks.add_child(speck)
 	RenderingServer.frame_post_draw.connect(specks.queue_free, CONNECT_ONE_SHOT)
+	RenderingServer.frame_post_draw.connect(arrow.queue_free, CONNECT_ONE_SHOT)
 
 
 # Something see-through that rides on the camera, drawn in the given order.
@@ -184,6 +198,7 @@ func tick(dt: float, quiet := false) -> void:
 	if gore:
 		gore.tick(dt, quiet)
 	backdrop.tick(dt, quiet)
+	weather.tick(dt, quiet)
 	if not quiet:
 		sky.tick(dt)
 	_time += dt
@@ -240,7 +255,8 @@ func _dress() -> void:
 		night = night_choice == 1
 	Look.apply(Look.NIGHT if night else Look.DAY)
 	world.show_map(series.arena if series and solid else null)
-	sky.paint()
+	var key := series.arena.map_seed if series else 108
+	sky.paint(key)
 	overlay.dress(night)
 	world.dress(night)
 	actors.dress(night)
@@ -249,7 +265,9 @@ func _dress() -> void:
 	land.transform = Transform3D.IDENTITY
 	sky.tip(0.0)
 	backdrop.position = place(_middle())
-	backdrop.arrange(series.arena.map_seed if series else 108)
+	backdrop.arrange(key)
+	# It's always fine behind the menus.
+	weather.arrange(key, series != null)
 
 
 # Where the action pulls the eye, from -1 to 1 each way, with a slow drift of its own.

@@ -76,8 +76,9 @@ var _portal := Vector3.ZERO
 # How far the viaduct has swung round to run across the view, from 0 to 1.
 var _across := 0.0
 var _fliers := Fliers.new()
-# Which way the wind goes, and how far it has gone over this map.
-var _wind := WIND
+# Which way the wind goes, how much stronger the weather makes it and how far it has gone over this map.
+var wind := WIND
+var gust := 1.0
 var _blown := 0.0
 
 
@@ -137,7 +138,7 @@ func arrange(key: int) -> void:
 			_fill(_rows[name], _spots[name])
 	_train_at = _some(0.0, MID_WIDTH)
 	_move_train()
-	_wind = WIND if _random.randf() < 0.5 else -WIND
+	wind = WIND if _random.randf() < 0.5 else -WIND
 	_blow(0.0)
 	_fliers.arrange(key)
 
@@ -152,11 +153,17 @@ func swing(share: float, middle: float) -> void:
 		_train_at = middle - _portal.x - 40.0
 	_across = share
 	# On end the clouds stand right behind the fight, and nobody should get lost in them.
-	Look.cloud().set_shader_parameter(&"thin", share * 0.55)
+	_thin(share * 0.55)
 	_bridge()
 	for name: StringName in [&"span", &"tubes"]:
 		_fill(_rows[name], _spots[name])
 	_move_train()
+
+
+# How much of the clouds is lost in the air.
+func _thin(share: float) -> void:
+	for ink: ShaderMaterial in [Look.cloud(), Look.dust()]:
+		ink.set_shader_parameter(&"thin", share)
 
 
 func tick(dt: float, quiet := false) -> void:
@@ -166,7 +173,7 @@ func tick(dt: float, quiet := false) -> void:
 		return
 	_train_at += dt * 11.0
 	_move_train()
-	_blow(_blown + _wind * dt)
+	_blow(_blown + wind * gust * dt)
 	_fliers.tick(dt, _blown)
 
 
@@ -207,7 +214,7 @@ func _landmarks() -> void:
 	_put(&"gate", middle, FLOOR, -230, MID_WIDTH)
 	_portal = Vector3(middle + 30, -14, -290)
 	_across = 0.0
-	Look.cloud().set_shader_parameter(&"thin", 0.0)
+	_thin(0.0)
 	_bridge()
 	var end := _line(SPAN * SPANS).origin
 	_put(&"butte", end.x + 16, FLOOR, end.z - 4, MID_WIDTH, Vector3(0.9, 0.8, 0.9))

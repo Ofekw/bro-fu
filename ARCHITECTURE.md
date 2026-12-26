@@ -39,7 +39,7 @@ The Compatibility renderer passes colours straight through, so shaders work in s
 
 ## The flat view
 
-Matches are drawn in 3D. The old flat view is still there with `?view=2d` on the web build, `-- --view=2d` on the desktop, or by turning `stage_3d` off on `Main` before it enters the tree. It goes away once nothing in 3D borrows its drawing. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule.
+Matches are drawn in 3D. The old flat view is still there with `?view=2d` on the web build, `-- --view=2d` on the desktop, or by turning `stage_3d` off on `Main` before it enters the tree. It goes away once nothing in 3D borrows its drawing. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule. `stage_weather` (`?weather=1`, `--weather=1`) keeps one of the hour's kinds of weather for good, counted from 0 in the order of `weathers` in `look.gd`.
 
 Two switches on `Main` change parts of the 3D view, also before it enters the tree. With `rock_3d` off (`?rock=flat`, `--rock=flat`) the rock and everything fixed to it, such as ledges, doors and crates, are drawn flat. `blood_3d` takes the fallen apart in 3D, and off (`?blood=flat`, `--blood=flat`) goes back to the flat picture's blood.
 
@@ -69,6 +69,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `heavens.gd`: sky colour, sun and stars, which ride on the camera. The stars twinkle and fall.
 - `backdrop.gd`: the canyon behind the fight, from the near valley to three rows of mesas out to the horizon. Each map arranges the same shapes afresh, in rows that repeat for ever. A wind takes along the clouds and the light on the valley floor.
 - `fliers.gd`: the hot-air balloons and the birds over the canyon.
+- `weather.gd`: the weather over the canyon, which comes and goes during a map: dust storms and sun showers by day, an aurora, thunderstorms and falling stars by night. It only touches what stands behind the fight. Its aurora and its rainbow share `glimmer.gdshader` with the stars.
 - `rocks.gd`: shapes of banded rock. The mesas are all buttresses and gullies, and light from one side splits each into a warm flank and a cool one, however far off it is.
 - `shape.gd`: builds flat-shaded meshes a face at a time.
 - `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them.
@@ -82,4 +83,5 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `shots.gd` and `shot_models.gd`: every shot with its trail and glow, the marks that show where one will land, the glow round a fist or a pair of boots while it can hit, and the flash as those boots hit the floor. Only what's going to hurt someone is white-hot, so nothing else may be.
 - `lamps.gd`: the light that shots, live fists and boots, fresh holes and knockouts throw on the rock and the props. `lamps.gdshaderinc` is the shaders' half of it.
 - `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a shield, a dash and a block, the streaks of a punch and a dive, the wake of a dash, the floor that a landing breaks, and sparks and dust. All of it is coloured, never white-hot.
+- `blasts.gd` and `blast.gdshader`: the bang of a bundle of dynamite, all of it behind the fighters: a white burst, then fire that fills the ring for exactly as long as it hurts, then smoke that breaks up and is gone.
 - `overlay.gd`: what is still drawn flat, such as rubble, mode objectives and the arrows at the edges of the screen before the canyon turns. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.

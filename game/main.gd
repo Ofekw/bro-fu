@@ -25,6 +25,8 @@ var stage_3d := true
 var rock_3d := true
 # -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
 var stage_night := -1
+# -1 lets the weather come and go. Any other number picks one of the hour's, for good: ?weather=1 or --weather=1.
+var stage_weather := -1
 # Two players hardly fire in Gold Rush, so until the gold can be thrown it takes a third.
 var gold_for_two := false
 # Takes the fallen apart in 3D. ?blood=flat and --blood=flat go back to the flat picture's blood.
@@ -99,6 +101,10 @@ func _ready() -> void:
 				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
 			stage = Stage.new()
 			stage.night_choice = stage_night
+			for i: int in 4:
+				if stage_weather < 0 and _asked_for("weather=%d" % i):
+					stage_weather = i
+			stage.weather.choice = stage_weather
 			stage.blood_3d = blood_3d and not _asked_for("blood=flat")
 			stage.solid = rock_3d and not _asked_for("rock=flat")
 			# The menus stand in the stage, so they join it before it gets everything ready to draw.

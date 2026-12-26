@@ -1570,8 +1570,8 @@ func _lit_rock() -> void:
 		_fail("The rock right around a hole should glow by night (%d pixels, %d further out)" % [beside, beyond])
 
 
-# Clouds, balloons and birds move behind the fight, and stars after dark. A player who wants the scenery
-# still sees none of that.
+# Clouds, balloons and birds move behind the fight, and stars after dark. The weather comes and goes. A
+# player who wants the scenery still sees none of that.
 func _living_canyon() -> void:
 	for night: bool in [false, true]:
 		_open_air(2 if night else 1)
@@ -1593,6 +1593,25 @@ func _living_canyon() -> void:
 			if (moved > 60) != (part == stage.backdrop or night):
 				_fail("Only by night should the sky itself move behind the wind (%s by %s: %d pixels)" % [part.get_script().resource_path, "night" if night else "day", moved])
 			before = after
+		stage.tick(0.0, true)
+		var fine := await _picture()
+		var kinds: Array = Main.Stage.Look.hour.weathers.keys()
+		for kind: int in range(1, kinds.size()):
+			stage.weather.choice = kind
+			stage.weather.arrange(108)
+			var came := await _picture()
+			stage.weather.tick(0.6)
+			stage.sky.tick(0.6)
+			var later := await _picture()
+			stage.tick(0.0, true)
+			# The stars went on twinkling meanwhile.
+			stage.sky.tick(-0.6)
+			var gone := await _picture()
+			var sky_box := Rect2i(0, 0, 1280, 300)
+			if _changed(fine, came, sky_box) < 2000 or _changed(came, later, sky_box) < 60:
+				_fail("The %s should show and move behind the fight" % kinds[kind])
+			if gone.get_data() != fine.get_data():
+				_fail("With the scenery still, there should be nothing left of the %s" % kinds[kind])
 
 
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.

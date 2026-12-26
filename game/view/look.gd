@@ -130,6 +130,32 @@ const DAY := {
 	# Up to an alpha of 1, balloons are lit from inside. The lower it is, the more.
 	"balloons": [Color("fff2d8", 6.0), Color("ffd884", 6.0), Color("bff2f4", 6.0), Color("f6c8ff", 6.0)],
 	"birds": Color("3a2aa8"),
+	# The weather the hour can have, and what each kind does to the values above. "Wind" is how much
+	# faster everything flies and "veil" lies over the sun. "Fall" is rain or dust in the air: which way it
+	# goes in a second, how long its slivers are next to a shower's, and their colour. "Wall" is a bank of
+	# dust in the valley, in three tones, and "bow" a rainbow.
+	"weathers": {
+		&"clear": {},
+		&"dust": {
+			"wind": 3.0,
+			"sky": [Color("52cfd6"), Color("a4dcca"), Color("fbdfb0"), Color("ffd9a6")],
+			"sun_veil": Color("fff0cc", 0.5),
+			"far": Color("ffdcb0", 0.97),
+			"fade": Vector2(310, 150),
+			"far_sides": [Color("ffd8b0"), Color("dc9cc0")],
+			"mist": Color("f6b894", 0.68),
+			"cloud": Color("fff4da"), "cloud_mid": Color("fddcb4"), "cloud_shade": Color("f0b896"),
+			"fall": [Vector2(52, -3), 1.7, Color("fff0d0")],
+			"wall": [Color("ffdfa6"), Color("fca67c"), Color("d9749a")],
+		},
+		&"shower": {
+			"wind": 1.5,
+			"sky": [Color("34b4dc"), Color("66c8e6"), Color("aee0ee"), Color("def0f2")],
+			"cloud": Color("eceefc"), "cloud_mid": Color("b6c4f0"), "cloud_shade": Color("7e92e4"),
+			"fall": [Vector2(11, -44), 1.0, Color("e2e9ff")],
+			"bow": true,
+		},
+	},
 	"neon": 0.0,
 	# How near to white the line along an edge that glows gets. Only what's about to hurt someone is white-hot.
 	"glare": 0.0,
@@ -213,6 +239,28 @@ const NIGHT := {
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
 	"balloons": [Color("ff9a5c", 0.7), Color("ff6ab4", 0.7), Color("a878ff", 0.7)],
 	"birds": Color("240a80"),
+	# By night too: "curtain" is an aurora, in its colours at the hem and at the top, "bolt" lightning,
+	# "stars" how many of the stars show and "meteors" a shower of falling ones.
+	"weathers": {
+		&"clear": {},
+		&"aurora": {
+			"sky": [Color("0a0a78"), Color("30129c"), Color("7a1eb6"), Color("e8509c")],
+			"far": Color("b44cc4", 0.95),
+			"cloud": Color("6a3cf0"), "cloud_mid": Color("5420dc"), "cloud_shade": Color("2c14b0"),
+			"curtain": [Color("18f0b0"), Color("9a3cff")],
+		},
+		&"storm": {
+			"wind": 2.0,
+			"sky": [Color("180c90"), Color("400ea0"), Color("a01e94"), Color("e8587c")],
+			"cloud": Color("6c22cc"), "cloud_mid": Color("4612a8"), "cloud_shade": Color("260a86"),
+			"stars": 0.15,
+			"fall": [Vector2(14, -46), 1.05, Color("8a68f6")],
+			"bolt": Color("e4b8ff"),
+		},
+		&"meteors": {
+			"meteors": 1.0,
+		},
+	},
 	"neon": 1.0,
 	"glare": 0.35,
 	"strata": [
@@ -251,6 +299,9 @@ const NIGHT := {
 	"far_seams": [[2, Color(NEON_VIOLET, 0.4), 0.7], [6, Color(NEON_VIOLET, 0.4), 0.7]],
 }
 
+# The bands of a rainbow, from the outside in.
+const BOW := [Color("ff5c9c", 0.62), Color("ff9a4c", 0.62), Color("ffe070", 0.62), Color("4fd8b8", 0.62), Color("9a78ff", 0.62)]
+
 # Rows in a rock texture. Each paints the same bands in slightly different tones, so
 # neighbouring facets never quite match.
 const TONES := 8
@@ -275,6 +326,13 @@ static func far_rock() -> ShaderMaterial:
 
 static func cloud() -> ShaderMaterial:
 	return _material(&"cloud", "res://game/view/cloud.gdshader")
+
+
+# Clouds of dust, in colours of their own.
+static func dust() -> ShaderMaterial:
+	var ink := _material(&"dust", "res://game/view/cloud.gdshader")
+	ink.set_shader_parameter(&"boil", 0.16)
+	return ink
 
 
 # Glowing lines, added to whatever is behind them.
@@ -339,6 +397,28 @@ static func apply(next: Dictionary) -> void:
 	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11, DAY.tones)
 	bands.generate_mipmaps()
 	far_rock().set_shader_parameter(&"bands", ImageTexture.create_from_image(bands))
+
+
+# Lets so much of a weather come over whatever stands behind the fight. The fight keeps its light.
+static func weather(to: Dictionary, share: float) -> void:
+	RenderingServer.global_shader_parameter_set("look_air_far", blend("far", to, share))
+	RenderingServer.global_shader_parameter_set("look_mist", blend("mist", to, share))
+	far_rock().set_shader_parameter(&"fade", blend("fade", to, share))
+	var sides: Array = blend("far_sides", to, share)
+	far_rock().set_shader_parameter(&"far_lit", sides[0])
+	far_rock().set_shader_parameter(&"far_shade", sides[1])
+	for name: String in ["cloud", "cloud_mid", "cloud_shade"]:
+		cloud().set_shader_parameter(name, blend(name, to, share))
+
+
+# One of the hour's values, so far on its way to what a weather makes of it.
+static func blend(name: String, to: Dictionary, share: float) -> Variant:
+	var own: Variant = hour[name]
+	if name not in to:
+		return own
+	if own is Array:
+		return range(own.size()).map(func(i: int) -> Color: return own[i].lerp(to[name][i], share))
+	return lerp(own, to[name], share)
 
 
 # The layers of one map's own rock, from the top of the map down, one texel to the pixel. Starts
