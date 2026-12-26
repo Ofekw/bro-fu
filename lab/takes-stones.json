@@ -1,0 +1,3 @@
+[{"name":"pickups-new","flags":["--cues=lab/plans/pickups-new.json"]},
+{"name":"stem-pages","script":"pages.gd","stems":true,"flags":["--seed=88","--seconds=72","--mode=last","--draw=no"]},
+{"name":"stem-still","script":"pages.gd","stems":true,"flags":["--seed=88","--seconds=1","--mode=last","--draw=no","--rules=still:true"]}]

@@ -1,0 +1,18 @@
+{
+ "on": "linux",
+ "minutes": 45,
+ "commands": [
+  [
+   "python",
+   "lab/reel_scout.py",
+   "OUT/reel_scout.json"
+  ],
+  [
+   "python",
+   "lab/reel_scout.py",
+   "OUT/reel_more.json",
+   "--more"
+  ]
+ ],
+ "revs": {}
+}

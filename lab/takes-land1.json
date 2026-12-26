@@ -1,0 +1,8 @@
+[
+  {"name": "gore-old", "rev": "b973a6d", "flags": ["--cues=lab/plans/gore-old.json"]},
+  {"name": "gore-new", "flags": ["--cues=lab/plans/gore-new.json"]},
+  {"name": "stem-gore-150", "stems": true, "flags": ["--seed=150", "--seconds=45", "--mode=slayer", "--title=2", "--draw=no", "--rules=first:2,respawn:2"]},
+  {"name": "stem-gore-120", "stems": true, "flags": ["--seed=120", "--seconds=45", "--mode=slayer", "--title=2", "--draw=no", "--rules=first:2,respawn:2"]},
+  {"name": "stem-gore-54", "stems": true, "flags": ["--seed=54", "--seconds=60", "--mode=last", "--title=2", "--draw=no"]},
+  {"name": "stem-gore-88", "stems": true, "flags": ["--seed=88", "--seconds=60", "--mode=last", "--title=2", "--draw=no"]}
+]

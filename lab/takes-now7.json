@@ -1,0 +1,81 @@
+[
+ {
+  "name": "stem-now-94",
+  "stems": true,
+  "flags": [
+   "--seed=94",
+   "--seconds=85",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-69",
+  "stems": true,
+  "flags": [
+   "--seed=69",
+   "--seconds=72",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-20",
+  "stems": true,
+  "flags": [
+   "--seed=20",
+   "--seconds=61",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-2",
+  "stems": true,
+  "flags": [
+   "--seed=2",
+   "--seconds=59",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-9",
+  "stems": true,
+  "flags": [
+   "--seed=9",
+   "--seconds=41",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "pinata-new",
+  "flags": [
+   "--cues=lab/plans/pinata-new.json"
+  ]
+ },
+ {
+  "name": "brawl-new",
+  "flags": [
+   "--cues=lab/plans/brawl-new.json"
+  ]
+ },
+ {
+  "name": "rally-old",
+  "flags": [
+   "--cues=lab/plans/rally-old.json"
+  ]
+ },
+ {
+  "name": "rally-new",
+  "flags": [
+   "--cues=lab/plans/rally-new.json"
+  ]
+ }
+]

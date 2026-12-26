@@ -1,0 +1,123 @@
+[
+ {
+  "name": "draw-no",
+  "flags": [
+   "--seed=90",
+   "--mode=last",
+   "--title=2",
+   "--seconds=7",
+   "--view=2d",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "draw-yes",
+  "flags": [
+   "--seed=90",
+   "--mode=last",
+   "--title=2",
+   "--seconds=7",
+   "--view=2d"
+  ]
+ },
+ {
+  "name": "last-new",
+  "flags": [
+   "--seed=90",
+   "--mode=last",
+   "--title=2",
+   "--seconds=50",
+   "--view=2d",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "last-new-music",
+  "flags": [
+   "--seed=90",
+   "--mode=last",
+   "--title=2",
+   "--seconds=50",
+   "--view=2d",
+   "--draw=no",
+   "--mute=Effects"
+  ]
+ },
+ {
+  "name": "last-old",
+  "flags": [
+   "--seed=90",
+   "--mode=last",
+   "--title=2",
+   "--seconds=50",
+   "--view=2d",
+   "--draw=no"
+  ],
+  "rev": "7d36c08"
+ },
+ {
+  "name": "last-old-music",
+  "flags": [
+   "--seed=90",
+   "--mode=last",
+   "--title=2",
+   "--seconds=50",
+   "--view=2d",
+   "--draw=no",
+   "--mute=Effects"
+  ],
+  "rev": "7d36c08"
+ },
+ {
+  "name": "arc-new-music",
+  "flags": [
+   "--seed=78",
+   "--mode=last",
+   "--title=2",
+   "--seconds=82",
+   "--view=2d",
+   "--draw=no",
+   "--mute=Effects"
+  ],
+  "limit": 1300
+ },
+ {
+  "name": "arc-new",
+  "flags": [
+   "--seed=78",
+   "--mode=last",
+   "--title=2",
+   "--seconds=82",
+   "--view=2d",
+   "--draw=no"
+  ],
+  "limit": 1300
+ },
+ {
+  "name": "arc-old-music",
+  "flags": [
+   "--seed=78",
+   "--mode=last",
+   "--title=2",
+   "--seconds=82",
+   "--view=2d",
+   "--draw=no",
+   "--mute=Effects"
+  ],
+  "limit": 1300,
+  "rev": "7d36c08"
+ },
+ {
+  "name": "arc-old",
+  "flags": [
+   "--seed=78",
+   "--mode=last",
+   "--title=2",
+   "--seconds=82",
+   "--view=2d",
+   "--draw=no"
+  ],
+  "limit": 1300,
+  "rev": "7d36c08"
+ }
+]

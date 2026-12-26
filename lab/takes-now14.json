@@ -1,0 +1,1 @@
+[{"name": "brawl-new", "flags": ["--cues=lab/plans/brawl-new.json"]}, {"name": "rally-new", "flags": ["--cues=lab/plans/rally-new.json"]}, {"name": "zombies-new", "flags": ["--cues=lab/plans/zombies-new.json"]}, {"name": "zombies-old", "flags": ["--cues=lab/plans/zombies-old.json"]}]

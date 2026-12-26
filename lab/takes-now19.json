@@ -1,0 +1,20 @@
+[
+ {
+  "name": "switch-new",
+  "flags": [
+   "--cues=lab/plans/switch-new.json"
+  ]
+ },
+ {
+  "name": "rally-new",
+  "flags": [
+   "--cues=lab/plans/rally-new.json"
+  ]
+ },
+ {
+  "name": "zombies-new",
+  "flags": [
+   "--cues=lab/plans/zombies-new.json"
+  ]
+ }
+]

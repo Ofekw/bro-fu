@@ -1,0 +1,208 @@
+[
+  {
+    "name": "stem-60",
+    "flags": [
+      "--seed=60",
+      "--mode=last",
+      "--title=2",
+      "--seconds=80",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-73",
+    "flags": [
+      "--seed=73",
+      "--mode=last",
+      "--title=2",
+      "--seconds=82",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-88",
+    "flags": [
+      "--seed=88",
+      "--mode=last",
+      "--title=2",
+      "--seconds=67",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-77",
+    "flags": [
+      "--seed=77",
+      "--mode=last",
+      "--title=2",
+      "--seconds=73",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-54",
+    "flags": [
+      "--seed=54",
+      "--mode=last",
+      "--title=2",
+      "--seconds=80",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-fists-33",
+    "flags": [
+      "--seed=33",
+      "--mode=last",
+      "--title=2",
+      "--seconds=58",
+      "--view=2d",
+      "--draw=no",
+      "--rules=ammo:1,cache_amount:1,cache_delay:10"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-fists-53",
+    "flags": [
+      "--seed=53",
+      "--mode=last",
+      "--title=2",
+      "--seconds=57",
+      "--view=2d",
+      "--draw=no",
+      "--rules=ammo:1,cache_amount:1,cache_delay:10"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-slayer",
+    "flags": [
+      "--seed=31",
+      "--mode=slayer",
+      "--rules=light:2,shield:true,seconds:15",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-desk",
+    "flags": [
+      "--seed=57",
+      "--mode=desk",
+      "--rules=light:1,seconds:15,first:2",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-run",
+    "flags": [
+      "--seed=12",
+      "--mode=run",
+      "--rules=light:2,seconds:15,special_delay:1",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-pay",
+    "flags": [
+      "--seed=77",
+      "--mode=pay",
+      "--rules=light:1,shield:true,seconds:15,duration:4",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "pickups-new",
+    "flags": [
+      "--cues=lab/plans/pickups-new.json"
+    ]
+  },
+  {
+    "name": "shots-new",
+    "flags": [
+      "--cues=lab/plans/shots-new.json"
+    ]
+  },
+  {
+    "name": "hits-new",
+    "flags": [
+      "--cues=lab/plans/hits-new.json"
+    ]
+  },
+  {
+    "name": "arena-new",
+    "flags": [
+      "--cues=lab/plans/arena-new.json"
+    ]
+  },
+  {
+    "name": "jobs-new",
+    "flags": [
+      "--cues=lab/plans/jobs-new.json"
+    ]
+  },
+  {
+    "name": "rounds-new",
+    "flags": [
+      "--cues=lab/plans/rounds-new.json"
+    ]
+  },
+  {
+    "name": "brawl-new",
+    "flags": [
+      "--cues=lab/plans/brawl-new.json"
+    ]
+  },
+  {
+    "name": "heads-new",
+    "flags": [
+      "--cues=lab/plans/heads-new.json"
+    ]
+  },
+  {
+    "name": "pinata-new",
+    "flags": [
+      "--cues=lab/plans/pinata-new.json"
+    ]
+  },
+  {
+    "name": "shots-old",
+    "flags": [
+      "--cues=lab/plans/shots-old.json"
+    ],
+    "rev": "de38eda"
+  },
+  {
+    "name": "arena-old",
+    "flags": [
+      "--cues=lab/plans/arena-old.json"
+    ],
+    "rev": "de38eda"
+  }
+]

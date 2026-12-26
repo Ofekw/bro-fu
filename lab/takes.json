@@ -1,0 +1,172 @@
+[
+ {
+  "name": "match-new",
+  "flags": [
+   "--seed=108",
+   "--mode=last",
+   "--rules=light:1",
+   "--title=4",
+   "--seconds=45",
+   "--view=2d"
+  ]
+ },
+ {
+  "name": "match-new-music",
+  "flags": [
+   "--seed=108",
+   "--mode=last",
+   "--rules=light:1",
+   "--title=4",
+   "--seconds=45",
+   "--view=2d",
+   "--mute=Effects"
+  ]
+ },
+ {
+  "name": "match-old",
+  "flags": [
+   "--seed=108",
+   "--mode=last",
+   "--rules=light:1",
+   "--title=4",
+   "--seconds=45",
+   "--view=2d"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "match-old-music",
+  "flags": [
+   "--seed=108",
+   "--mode=last",
+   "--rules=light:1",
+   "--title=4",
+   "--seconds=45",
+   "--view=2d",
+   "--mute=Effects"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "pickups-new",
+  "flags": [
+   "--cues=lab/plans/pickups-new.json"
+  ]
+ },
+ {
+  "name": "pickups-old",
+  "flags": [
+   "--cues=lab/plans/pickups-old.json"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "shots-new",
+  "flags": [
+   "--cues=lab/plans/shots-new.json"
+  ]
+ },
+ {
+  "name": "shots-old",
+  "flags": [
+   "--cues=lab/plans/shots-old.json"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "hits-new",
+  "flags": [
+   "--cues=lab/plans/hits-new.json"
+  ]
+ },
+ {
+  "name": "hits-old",
+  "flags": [
+   "--cues=lab/plans/hits-old.json"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "arena-new",
+  "flags": [
+   "--cues=lab/plans/arena-new.json"
+  ]
+ },
+ {
+  "name": "arena-old",
+  "flags": [
+   "--cues=lab/plans/arena-old.json"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "jobs-new",
+  "flags": [
+   "--cues=lab/plans/jobs-new.json"
+  ]
+ },
+ {
+  "name": "jobs-old",
+  "flags": [
+   "--cues=lab/plans/jobs-old.json"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "rounds-new",
+  "flags": [
+   "--cues=lab/plans/rounds-new.json"
+  ]
+ },
+ {
+  "name": "rounds-old",
+  "flags": [
+   "--cues=lab/plans/rounds-old.json"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "mode-slayer",
+  "flags": [
+   "--seed=31",
+   "--mode=slayer",
+   "--rules=light:2,heads_up:true,shield:true,seconds:15",
+   "--title=1",
+   "--seconds=70",
+   "--view=2d"
+  ]
+ },
+ {
+  "name": "mode-desk",
+  "flags": [
+   "--seed=57",
+   "--mode=desk",
+   "--rules=light:1,heads_up:true,seconds:15,first:2",
+   "--title=1",
+   "--seconds=70",
+   "--view=2d"
+  ]
+ },
+ {
+  "name": "mode-run",
+  "flags": [
+   "--seed=12",
+   "--mode=run",
+   "--rules=light:2,seconds:15,special_delay:1",
+   "--title=1",
+   "--seconds=70",
+   "--view=2d"
+  ]
+ },
+ {
+  "name": "mode-pay",
+  "flags": [
+   "--seed=77",
+   "--mode=pay",
+   "--rules=light:1,shield:true,seconds:15,duration:4",
+   "--title=1",
+   "--seconds=70",
+   "--view=2d"
+  ]
+ }
+]
