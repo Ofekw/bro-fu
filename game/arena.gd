@@ -660,16 +660,24 @@ func shove(middle: Vector2, towards: float, by: int) -> Roller:
 	return _set_rolling(middle, towards, by, Roller.SHOVED)
 
 
-## A copy of a round stone that lies about, sent off this way. Ask it where the stone would be by when.
+## A copy of a round stone that lies about, sent off this way. Ask it where the stone would be by when, up to a second
+## ahead.
 func try_roll(middle: Vector2, towards: float) -> Roller:
 	if _tried != ground.edits:
 		_trials.clear()
 		_tried = ground.edits
 	var key := Vector3(middle.x, middle.y, towards)
 	if not _trials.has(key):
-		# From just in front of where it lies, or it would run into itself.
-		_trials[key] = Roller.new(middle + Vector2(towards * Roller.RADIUS * 0.5, 0), self)
-		_trials[key].send(towards, -1)
+		var trial := Roller.new(middle, self)
+		trial.send(towards, -1)
+		# The real one leaves its place empty, so this one mustn't run into it either.
+		var there := ground.stone(middle)
+		for index: int in there:
+			ground.cells[index] = Ground.AIR
+		trial.at(1.0)
+		for index: int in there:
+			ground.cells[index] = Ground.STONE
+		_trials[key] = trial
 	return _trials[key]
 
 
