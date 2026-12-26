@@ -362,10 +362,11 @@ class Ledger:
 
 	# Which way someone is dashing, with up as the way a jump goes.
 	func _way(body: Fighter) -> String:
-		var way: Variant = body.get(&"dash_way") # Older versions only go sideways.
-		if way == null or absf(way.y) < 0.1:
+		# Up to 15 degrees off still looks level, or upright. Older versions only go sideways.
+		var way: Variant = body.get(&"dash_way")
+		if way == null or absf(way.y) < 0.26:
 			return "level"
-		if absf(way.x) < 0.1:
+		if absf(way.x) < 0.26:
 			return "down" if way.y * body.down > 0 else "up"
 		return "falling" if way.y * body.down > 0 else "rising"
 

@@ -253,6 +253,13 @@ node tools\web.mjs https://ofekw.github.io/bro-fu/ --size=1920x1080 --play --pac
 
 `--pace` reports two times per frame: `gap` is what a player feels, and `work` is what the game's one thread spent. Other programs lengthen both, so alternate the versions you are comparing.
 
+Play every film to its end on this PC before you show it to anyone. One made with ffmpeg can stop after two frames on a real video chip and still play on GitHub's machines, which have none. `fix_colour.py` repairs it without encoding it again; clips from `capture.py` don't need it:
+
+```powershell
+python tools\plays.py C:\shots\film.webm
+python tools\fix_colour.py C:\shots\film.webm C:\shots\film-fixed.webm
+```
+
 To start Edge any other way, always pass `--disable-features=msImplicitSignin,msEdgeImplicitSignin`. Without it, a new profile signs in to the Windows user's Microsoft account and syncs their extensions into it, even with `--guest` or `--inprivate`.
 
 ### Measure how it plays
