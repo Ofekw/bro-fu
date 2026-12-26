@@ -87,7 +87,7 @@ static func swoosh(grown := 0.0) -> ArrayMesh:
 	var last := []
 	for bend: int in BENDS + 1:
 		var part := float(bend) / BENDS
-		var half := SWOOSH.y * 0.5 * minf(1, part * 5 + 0.3) * (1 - part) + grown
+		var half := thick(part) * 0.5 + grown
 		var way := Vector2.from_angle(lerpf(-grown, SWOOSH.x * SWEEP + grown * 2, part) / SWOOSH.x)
 		var ends := [way * (SWOOSH.x - half), way * (SWOOSH.x + half)]
 		if last:
@@ -98,6 +98,11 @@ static func swoosh(grown := 0.0) -> ArrayMesh:
 			solid.quad(corners[3], corners[2], corners[1], corners[0], Color(1, 1, 1, 0))
 		last = ends
 	return solid.model()
+
+
+## How thick a swoosh is this far along it, from 0 in front to 1.
+static func thick(part: float) -> float:
+	return SWOOSH.y * minf(1, part * 5 + 0.3) * (1 - part)
 
 
 ## A streak in white, one pixel wide where it starts and one long.

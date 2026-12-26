@@ -4,6 +4,7 @@
 ## another until it goes.
 extends "res://game/view/air.gd"
 
+const BroFu = preload("res://game/bro_fu.gd")
 const Heads = preload("res://game/view/props/heads.gd")
 const Roller = preload("res://game/roller.gd")
 
@@ -13,9 +14,14 @@ const MOST := 8
 # How far it draws back while it spins on the spot, and how much it shakes by then.
 const BACK := 7.0
 const SHAKE := 1.5
-# The arrows along the way it's about to take lie on the rock, this many times their usual size, and how dark they are
-# before they light up.
-const ON_ROCK := 0.12
+# The swooshes round it and the arrows along the way it's about to take hang here: in front of the hands of light a Bro-Fu
+# leaves behind, and still behind the fighters. The arms and the fists of one that burns are nearer than anyone, so whatever
+# they'd cover comes up past them, and nothing else does. The fists reach this far to each side of the line.
+const WARNING := 0.5
+const PAST_BEAM := 5.96
+const FIST := 23.0
+const LONG := 46.0
+# How many times their usual size the arrows are, and how dark before they light up.
 const ARROW := 1.5
 const UNLIT := 0.6
 # How many swooshes go round it, how fast, and how much their dark rim adds. How much farther out they start, and how long
@@ -76,23 +82,50 @@ func _draw(stone: Roller) -> void:
 	var arrows := stone.arrows()
 	for nth: int in arrows.size():
 		var arrow := arrows[nth]
-		var size := arrow.get_scale().x * ARROW * _shrink(ON_ROCK)
-		var ahead := Basis(Vector3.BACK, -arrow.get_rotation()) * Basis.from_scale(Vector3.ONE * size)
+		var size := arrow.get_scale().x * ARROW
 		for shift: Vector2 in _shifts(Rect2(arrow.origin, Vector2.ZERO).grow(30)):
 			var at := arrow.origin + shift + arrow.x * 12
-			_arrow_backs.put(Transform3D(ahead, _spot(at, ON_ROCK)), Color(Look.INK, 0))
-			_arrows.put(Transform3D(ahead, _spot(at, ON_ROCK + 0.02)), tint if stone.lit(nth) else tint.darkened(UNLIT))
+			var z := PAST_BEAM if _burns(at, 16) else WARNING
+			var ahead := Basis(Vector3.BACK, -arrow.get_rotation()) * Basis.from_scale(Vector3.ONE * size * _shrink(z))
+			_arrow_backs.put(Transform3D(ahead, _spot(at, z)), Color(Look.INK, 0))
+			_arrows.put(Transform3D(ahead, _spot(at, z + 0.02)), tint if stone.lit(nth) else tint.darkened(UNLIT))
 
 
 # When they touch it, it goes.
 func _swoosh(stone: Roller, at: Vector2, tint: Color) -> void:
-	var out := lerpf(FAR, 1.0, stone.wound()) * _shrink(FRONT - 0.1)
+	var out := lerpf(FAR, 1.0, stone.wound())
 	var shade := tint.lerp(Color(Look.HOT, 0), 1 - smoothstep(0.0, FLASH, stone.since()))
 	for nth: int in SWOOSHES:
 		var turned := -stone.way * WHIRL * stone.age + TAU * nth / SWOOSHES
-		var form := Basis(Vector3.BACK, turned) * Basis.from_scale(Vector3(stone.way * out, out, 1))
-		_swoosh_backs.put(Transform3D(form, _spot(at, FRONT - 0.12)), Color(Look.INK, 0))
-		_swooshes.put(Transform3D(form, _spot(at, FRONT - 0.1)), shade)
+		var size := out * _shrink(WARNING)
+		var form := Basis(Vector3.BACK, turned) * Basis.from_scale(Vector3(stone.way * size, size, 1))
+		_swoosh_backs.put(Transform3D(form, _spot(at, WARNING)), Color(Look.INK, 0))
+		_swooshes.put(Transform3D(form, _spot(at, WARNING + 0.02)), shade)
+		var last := Vector2.INF
+		for bend: int in Heads.BENDS + 1:
+			var part := float(bend) / Heads.BENDS
+			var spoke := Vector2.from_angle(-part * Heads.SWEEP) * Vector2(stone.way, 1)
+			var spot := at + spoke.rotated(-turned) * Heads.SWOOSH.x * out
+			if last.is_finite() and _burns((last + spot) * 0.5, 6):
+				var wide := Heads.thick(part - 0.5 / Heads.BENDS) * out
+				# The rim ends where the piece does, or there'd be a line across the swoosh wherever the next one stays behind.
+				var rim := (spot - last).normalized() * AROUND
+				_bar(last + rim, spot - rim, wide + 2 * AROUND, PAST_BEAM, Color(Look.INK, 0))
+				_bar(last, spot, wide, PAST_BEAM + 0.02, shade)
+			last = spot
+
+
+# Whether the light of a Bro-Fu covers this point, or comes this close to it.
+func _burns(point: Vector2, close: float) -> bool:
+	for pair: BroFu in _series.bros:
+		var half := (pair.to - pair.from) * 0.5
+		var way := half.normalized()
+		var gap := _arena.delta(pair.from + half, point)
+		var along := absf(gap.dot(way))
+		if pair.beam > 0 and absf(gap.cross(way)) < FIST + close and along < half.length() \
+				and along > half.length() * (1 - pair.front) - LONG - close:
+			return true
+	return false
 
 
 func _streak(at: Vector2, velocity: Vector2, pace: float, tint: Color) -> void:
