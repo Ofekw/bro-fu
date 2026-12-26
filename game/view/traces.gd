@@ -27,21 +27,19 @@ const PUNCH := Vector2(34, 116)
 const THICK := 12.0
 const FIST := 30.0
 const FRONT := 5.5
-# How far over the floor the lowest arrowhead of a dive is, how far apart they are, and how near they come to
-# the feet they lead away from.
-const LOW := 34.0
-const STEP := 40.0
+# Half the size of the plate on the floor where a dive will end, which is as wide as the boots hit, and how much its
+# bright edge and the dark one round that add. It takes this long to fill up.
+const PLATE := Vector2(24, 6)
+const EDGE := Vector2(4, 2)
+const DARK := Vector2(6.5, 4)
+const FILL := 0.4
+# How wide the line down to it is, and how near it comes to the feet.
+const DROP := 10.0
 const NEAR := 28.0
-# Half the size of the ring where a dive will end, how many times bigger the one that closes in on it is with a
-# second to go, and how many bars go round.
-const RING := Vector2(29, 8)
-const CLOSING := 3.5
-const ROUND := 20
 
 var _splinters := _part(Models.splinter(), 128)
+var _plates := _part(Models.disc(1.0), 32)
 var _cells := _part(Models.cell(), 8)
-var _pointers := _part(Models.pointer(), 64)
-var _pointer_backs := _part(Models.pointer(3.0), 64)
 var _darts := _part(Models.dart(), 768)
 var _tips := _part(Models.tip(), 16)
 var _tip_backs := _part(Models.tip(3.0), 16)
@@ -412,38 +410,34 @@ func _warn_ahead(body: Fighter) -> void:
 		_fists.put(Transform3D(form, _spot(end, FRONT + 0.15)), tint)
 
 
-# Down to a ring on the floor. A second one closes in on it until the boots are where someone's head would be, and
-# arrowheads light up one by one on the way there.
+# A line down to a plate on the floor. The line fills up while they curl, and the plate until the boots are where
+# someone's head would be. Over an open shaft there's only the line, all the way round to their own head.
 func _warn_below(body: Fighter) -> void:
+	var tint := Color(_color(body.id), 0)
 	var fall := (body.landing.y - body.pos.y) * body.down
-	var left := body.hang + maxf(0.0, fall - Fighter.HALF_HEIGHT - Fighter.BOOTS.y) / Fighter.DIVE_SPEED
-	var wide := RING * (1.0 + CLOSING * left)
-	for shift: Vector2 in _shifts(Rect2(body.landing - wide, wide * 2.0).grow(10)):
-		_loop(body.landing + shift, RING, _color(body.id))
-		if left > 0.0:
-			_loop(body.landing + shift, wide, _color(body.id))
-	var most := floori((fall - NEAR - LOW) / STEP) + 1
-	for k: int in most:
-		var tip := body.landing - Vector2(0, (LOW + STEP * (most - 1 - k)) * body.down)
-		var lit := (1.0 - body.hang / Fighter.CURL_TIME) * most >= k
-		_point(tip, Vector2(0, body.down), lit, _color(body.id))
+	var last := fall - PLATE.y - DARK.y - DROP * 0.5
+	if fall > _arena.height - 1.0:
+		last = fall - 2.0 * Fighter.HALF_HEIGHT - NEAR
+	else:
+		var left := body.hang + maxf(0.0, fall - Fighter.HALF_HEIGHT - Fighter.BOOTS.y) / Fighter.DIVE_SPEED
+		for shift: Vector2 in _shifts(Rect2(body.landing - PLATE, PLATE * 2.0).grow(10)):
+			var at := body.landing + shift
+			_plate(at, PLATE + DARK, 0.05, Color(Look.INK, 0))
+			_plate(at, PLATE + EDGE, 0.1, tint)
+			_plate(at, PLATE, 0.15, Color(Look.INK, 0))
+			_plate(at, PLATE * maxf(0.0, 1.0 - left / FILL), 0.2, tint)
+	var from := body.landing - Vector2(0, (fall - NEAR) * body.down)
+	var way := Vector2(0, (last - NEAR) * body.down)
+	if last <= NEAR:
+		return
+	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way).grow(20)):
+		var start := from + shift
+		_bar(start, start + way, DROP + 2.0 * RIM, DEPTH + 0.05, Color(Look.INK, 0))
+		_bar(start, start + way * (1.0 - body.hang / Fighter.CURL_TIME), DROP, DEPTH + 0.1, tint)
 
 
-func _point(tip: Vector2, way: Vector2, lit: bool, tint: Color) -> void:
-	var form := Basis(Vector3.BACK, -way.angle())
-	for shift: Vector2 in _shifts(Rect2(tip, Vector2.ZERO).grow(20)):
-		_pointer_backs.put(Transform3D(form, _spot(tip + shift, DEPTH + 0.1)), Color(Look.INK, 0))
-		if lit:
-			_pointers.put(Transform3D(form, _spot(tip + shift, DEPTH + 0.15)), Color(tint, 0))
-
-
-# A ring as thin when it's wide as when it's small.
-func _loop(at: Vector2, half: Vector2, tint: Color) -> void:
-	for k: int in ROUND:
-		var from := at + half * Vector2.from_angle(TAU * k / ROUND)
-		var to := at + half * Vector2.from_angle(TAU * (k + 1) / ROUND)
-		_bar(from, to, LINE + 2.0 * RIM, DEPTH + 0.1, Color(Look.INK, 0))
-		_bar(from, to, LINE, DEPTH + 0.15, Color(tint, 0))
+func _plate(at: Vector2, half: Vector2, near: float, tint: Color) -> void:
+	_plates.put(Transform3D(Basis.from_scale(Vector3(half.x, half.y, 1)), _spot(at, DEPTH + near)), tint)
 
 
 func _draw_bits(dt: float) -> void:

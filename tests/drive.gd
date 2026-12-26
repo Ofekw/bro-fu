@@ -173,6 +173,9 @@ class Ledger:
 	var _shots := {}
 	# When each fighter last drew a fist back or tipped into a dive.
 	var _tells := {}
+	# How far each punch turned in its last 0.2 seconds, and which way every raised fist has pointed so far.
+	var turns: Array[int] = []
+	var _ways := {}
 	# The world change everyone was last warned about.
 	var _warned := 0
 	var _dash := {}
@@ -212,6 +215,11 @@ class Ledger:
 			moving += 1
 			time.alive += 1
 			scene.alive += 1
+			if body.windup > 0:
+				var ways: Array = _ways.get_or_add(body.id, [])
+				ways.append(body.punch_way())
+			elif body.lunge <= 0:
+				_ways.erase(body.id)
 			time.dry += int(body.ammo == 0)
 			_dash[body.id] = body.recharge <= 0
 			var gaps: Array[float] = []
@@ -261,6 +269,11 @@ class Ledger:
 						_shots[shot] = {"frame":frame, "spots":spots}
 			&"windup", &"dive":
 				_tells[actor] = frame
+			&"punch":
+				var ways: Array = _ways.get(actor, [])
+				if ways.size() >= 12:
+					var now: Vector2 = bout.fighters[bout.players.find(actor)].swing
+					turns.append(roundi(rad_to_deg(absf(now.angle_to(ways[-12])))))
 			&"offer", &"answer", &"waver", &"snub", &"beam":
 				if kind == &"answer":
 					_tells[actor] = frame
@@ -370,7 +383,7 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "time":time, "space":space}
+			"scrambles":scrambles, "waits":waits, "arms":arms, "turns":turns, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.

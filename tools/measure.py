@@ -219,6 +219,8 @@ MEASURES = {
         ("Warning in seconds", "{:.2f}", warning()),
         ("... from the arm going back to a punch", "{:.2f}", warning("punch")),
         ("... from the start of a dive to a stomp", "{:.2f}", warning("stomp")),
+        ("Punches that turned 30 degrees or more in the last 0.2 s", "{:.0f}%", lambda m: share(
+            sum(turn >= 30 for match in m for turn in match.get("turns", [])), sum(len(match.get("turns", [])) for match in m))),
         ("... from the second arm going up to a Bro-Fu", "{:.2f}", warning("beam")),
         ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
         ("Killer wasn't the nearest rival", "{:.0f}%", rival_kos(

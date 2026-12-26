@@ -20,6 +20,8 @@ const RESERVE := 2
 const PATIENCE := 1.2
 # With an empty gun: go for a punch inside this range, or throw the gun inside the next.
 const PUNCH_RANGE := 150.0
+# A punch keeps its direction for this long before it comes, so whoever it's meant for can step out of its way.
+const PUNCH_KEEP := 0.2
 const THROW_RANGE := 230.0
 const BRAWL_RANGE := 260.0
 # Dive at nobody faster than this, once it would come down this close to the middle of them. To get there, steer over
@@ -90,6 +92,8 @@ var _haven_left := 0.0
 var _fist := false
 var _fist_age := 1.0
 var _swing_at := 0.0
+# When it lets go of the punch, once it has made up its mind.
+var _swing_on := INF
 # Whether to jump up and dash through the piñata as soon as it's in reach.
 var _smash := false
 # Whether to dive at the next good moment.
@@ -199,7 +203,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_think()
 	_look_up(game.arena, body)
 	var rival := game.nearest_rival(body)
-	if rival and not game.carrying(body) and not _backstep and not release and not body.arm:
+	if rival and not game.carrying(body) and not _backstep and not release and not body.arm and not _fist and not body.windup:
 		_aim_at(game, body, seat, rival)
 		if game.rules.fists:
 			_square_up(game, body, seat, rival)
@@ -662,6 +666,7 @@ func _square_up(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter
 		return
 	_fist = close
 	_fist_age = 0.0
+	_swing_on = INF
 	_swing_at = _rng.randf_range(60, 100)
 	seat.button(Controls.ATTACK, true)
 
@@ -674,10 +679,27 @@ func _holds_fist(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	# Something stopped it from ever going back.
 	if _fist_age > 0.45 and body.windup <= 0:
 		return false
-	var gap := game.arena.delta(body.center(), rival.center())
-	if gap:
-		seat.aim = gap.normalized()
-	return _fist_age < Fighter.WINDUP_TIME or gap.length() > _swing_at or rival.dash > 0 or not _sees(game.arena, body, rival)
+	if _swing_on < INF:
+		return _fist_age < _swing_on
+	# Point to where they'll be when the punch gets there.
+	var wait := maxf(PUNCH_KEEP, Fighter.WINDUP_TIME * (1.0 - body.windup))
+	var way := game.arena.delta(body.center(), rival.center()) + _drift(rival, wait + Fighter.LUNGE_TIME * 0.5) - _drift(body, wait)
+	if way:
+		seat.aim = way.normalized()
+	if wait <= PUNCH_KEEP and way.length() < _swing_at and rival.dash <= 0 and _sees(game.arena, body, rival):
+		_swing_on = _fist_age + PUNCH_KEEP
+	return true
+
+
+# How far someone gets in a moment if they just keep going. A fall ends on the floor.
+func _drift(body: Fighter, wait: float) -> Vector2:
+	var way := body.velocity * wait
+	if not body.ground and not body.gripping:
+		way.y += 0.5 * Fighter.GRAVITY * body.stage.gravity * wait * wait * body.down
+	way.x = body.stage.ground.reach_x(body.box(), way.x)
+	if way.y * body.down > 0:
+		way.y = body.room_below(way.y * body.down, Vector2(way.x, 0)) * body.down
+	return way
 
 
 # Whether to hold an arm up for The Bro-Fu: because a teammate asks, or to ask one when there's a rival between us.

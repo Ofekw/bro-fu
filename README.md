@@ -104,7 +104,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Out of shots?** You still have your hands. Tap **Shoot** to throw your empty gun: it knocks a rival back a step, but never out. Or hold **Shoot** until your arm is all the way back, then let go to lunge the way you're aiming. A line with a fist at its end shows everyone where the punch will go and how far. It knocks out anyone who doesn't dash through it, and takes up to two of their shots. Once the gun is gone you only have your fists, until you find new shots.
 
-**Land on a head.** Press **Drop** in the air. You curl up for a moment, then come down boots first. Land on a rival's head and they're out, and you spring off with a shot back. Miss, and you're down on one knee for a moment. A dash beats it.
+**Land on a head.** Press **Drop** in the air. You curl up for a moment, then come down boots first. A line down to a plate on the floor shows everyone where. Land on a rival's head and they're out, and you spring off with a shot back. Miss, and you're down on one knee for a moment. A dash beats it.
 
 **Knocked out? Hop home.** If your teammate is still up, your head pops off, once a round. The heart behind them shows where to go. Get there within six seconds and you're back in the fight with one shot. **Left** and **Right** hop. Hold **Jump** until the ring around your teammate is full, then let go to fly straight to them. If they jump and catch you in midair, you each get an extra shot. Rivals can boot your head away, once each, but on that long leap you knock them over instead.
 

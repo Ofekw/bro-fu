@@ -33,9 +33,8 @@ const BALL := 26.0
 const RAISED := 70.0
 const SALUTE := 82.0
 const BROAD := 24.0
-# Half the room for the line of a punch or a dive, and what the edge of the ring where a dive ends adds to it.
+# Half the room for the line of a punch or a dive.
 const ARROW := 15.0
-const RIM := Vector2(5, 5)
 # From there to the near edge of a marker, on screen.
 const LIFT := 6.0
 # The gap between a marker and the button that hangs beyond it, how far an arm comes up out of the ground from
@@ -465,7 +464,7 @@ static func _peak(body: Fighter) -> float:
 	return SALUTE if body.arm > 0.0 else RAISED
 
 
-# The room they take on screen, from their feet to a raised fist, and the ring where their dive ends.
+# The room they take on screen, from their feet to a raised fist, and the plate where their dive ends.
 func _pose(body: Fighter) -> Rect2:
 	var tall := _peak(body)
 	var half := arena.view.basis_xform(Vector2(BROAD, tall * 0.5)).abs()
@@ -473,7 +472,7 @@ func _pose(body: Fighter) -> Rect2:
 
 
 func _landing(body: Fighter) -> Rect2:
-	var half := arena.view.basis_xform(Traces.RING + RIM).abs()
+	var half := arena.view.basis_xform(Traces.PLATE + Traces.DARK).abs()
 	return Rect2(pin(body.landing) - half, half * 2.0)
 
 
