@@ -3,9 +3,9 @@
 ## it round, and after a while it bursts.
 extends "res://game/ball.gd"
 
-const RADIUS := 28.0
+const RADIUS := 36.0
 # Narrower than it looks, so it doesn't hang in the air past the end of a ledge.
-const HALF := Vector2(22, 28)
+const HALF := Vector2(29, 36)
 const WEIGHT := 2100.0
 ## How fast it gets in the open and inside rock, how fast it starts when it's shot or when someone pushes it, and how
 ## quickly it gets from one to another on the ground.

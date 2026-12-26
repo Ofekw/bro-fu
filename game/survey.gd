@@ -23,7 +23,7 @@ const RACE := 300.0
 const APART := 220.0
 const LIFT_WIDTH := 96.0
 ## How many near sides have a round stone lying about. Every far side has one, if there's a place for it.
-const STONES := 0.35
+const STONES := 0.4
 ## How much longer one start's way to the middle can be than another's.
 const EVEN := 110
 ## How much to do in one bite, counted in steps of a route search.

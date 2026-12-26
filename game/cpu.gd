@@ -72,7 +72,7 @@ const SETTLED := 0.4
 const NOTICE_FUSE := 0.15
 const NOTICE_OURS := 0.6
 # The same for a round stone that comes rolling, from how far off we look out for it, and how close to us it can come.
-const NOTICE_STONE := 0.3
+const NOTICE_STONE := 0.15
 const SEE_STONE := 340.0
 const BERTH := Arena.Roller.RADIUS + 6
 # How far from us a round stone can be to send it at a rival, and how soon it has to get to them.

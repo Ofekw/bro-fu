@@ -14,7 +14,7 @@ const BEDROCK := 3
 const STONE := 4
 
 ## How many cells it has in each of its rows, from the top.
-const STONE_ROWS: Array[int] = [3, 5, 7, 7, 7, 7, 7]
+const STONE_ROWS: Array[int] = [3, 5, 7, 9, 9, 9, 9, 9, 9]
 
 ## How many hits bring an island down. The one before the last leaves it cracked.
 const HITS := 2
