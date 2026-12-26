@@ -1,0 +1,267 @@
+## A sword of light. Everyone has one of their own, and nobody else can pick it up.
+extends RefCounted
+
+const Arena = preload("res://game/arena.gd")
+
+## In its owner's hand, slashing, in the air, or stuck in something.
+enum State { HAND, SLASH, FLYING, STUCK }
+
+## How long a slash takes. The blade has come round after LANDS and kills from then on, so whoever slashes back before
+## that turns it into a clash.
+const SLASH_TIME := 0.15
+const LANDS := 0.075
+## From the start of one slash to the next.
+const REST := 0.3
+## How far to either side of a slash it still blocks another one or a flying sword, in radians. Right up close it blocks
+## everything.
+const GUARD := 1.75
+const CLOSE := 16.0
+# How big a bite a slash takes out of the rock.
+const BITE := 20.0
+# How fast one falls after its straight stretch, and how fast one that has come loose turns its point down.
+const WEIGHT := 1700.0
+const FALL_SPEED := 920.0
+const TUMBLE := 12.0
+# Each time it's sent back it gets this much faster.
+const RETURN := 1.15
+# How much of its speed is left after a wall it got through, how deep it goes into one that holds, and how close to its
+# point there has to be something to hold it.
+const PIERCED := 0.75
+const SINK := 4.0
+const GRIP := 8.0
+# How close its owner has to come to pick it up, and how long after throwing it.
+const FETCH := 16.0
+const SLIP := 0.25
+# After this long in the air it drifts to the side, so nothing falls down an open shaft for ever.
+const STRAY := 2.0
+const DRIFT := 140.0
+# How close two in the air have to come to knock each other down.
+const CROSS := 26.0
+# Half the part of a body it can hit, like the ones in Fighter.
+const SPINE := Vector2(0, 10)
+const BODY := 6.0
+
+var stage: Arena
+## Whose it is.
+var owner: int
+var state := State.HAND
+## How long it has been in this state, and how long out of its owner's hand.
+var age := 0.0
+var away := 0.0
+## How long until they can slash again.
+var rest := 0.0
+## Its middle while it's out of their hand, where that was a tick ago, and which way it points.
+var pos: Vector2
+var last: Vector2
+var way := Vector2.RIGHT
+var velocity := Vector2.ZERO
+## In the air and deadly. One that has come loose only falls.
+var hot := false
+## Who threw it, or sent it back last, and how often that has happened.
+var by: int
+var returns := 0
+## One that isn't really theirs: it can't be picked up, and it's gone as soon as it lands.
+var spare := false
+## The way out of the wall it has just run into.
+var normal := Vector2.ZERO
+## Where it hangs while the rock turns, and how far it has to move to be clear of it.
+var hung: Vector2
+var aside := Vector2.ZERO
+## How far a slash gets from the middle of the body, and how far to either side in radians.
+var reach := 52.0
+var arc := 1.2
+## How fast it flies, for how long before it drops, how long it is, how close to a body it has to come, and how big a hole
+## it makes.
+var speed := 900.0
+var straight := 0.75
+var length := 44.0
+var edge := 9.0
+var hole := 12.0
+# Everyone this slash or throw has already hit, one bit each.
+var _cut := 0
+var _fresh := false
+# The roof or lift it's stuck in, and where that was a tick ago.
+var _seat: Arena.Platform
+var _seat_at: Vector2
+
+
+func _init(whose: int, arena: Arena) -> void:
+	owner = whose
+	by = whose
+	stage = arena
+
+
+func in_hand() -> bool:
+	return state <= State.SLASH
+
+
+func go(next: State) -> void:
+	state = next
+	age = 0.0
+
+
+func tick(dt: float) -> void:
+	age += dt
+	rest = maxf(0.0, rest - dt)
+	away = 0.0 if in_hand() else away + dt
+
+
+func slash() -> void:
+	go(State.SLASH)
+	rest = REST
+	_cut = 0
+
+
+## Fly off this way, from the middle of whoever throws it.
+func fly(from: Vector2, heading: Vector2) -> void:
+	go(State.FLYING)
+	pos = from
+	last = from
+	way = heading
+	velocity = heading * speed
+	hot = true
+	by = owner
+	returns = 0
+	_cut = 0
+	_fresh = true
+	_seat = null
+
+
+func send_back(heading: Vector2, who: int) -> void:
+	go(State.FLYING)
+	by = who
+	returns += 1
+	way = heading
+	velocity = heading * speed * pow(RETURN, returns)
+	_cut = 0
+
+
+## Come loose, or fly out of someone's hand. It hurts nobody on its way down.
+func drop(from := pos, push := Vector2.ZERO) -> void:
+	go(State.FLYING)
+	pos = from
+	last = from
+	velocity = push
+	hot = false
+	by = owner
+	_fresh = false
+	_seat = null
+
+
+func home() -> void:
+	go(State.HAND)
+	hot = false
+	by = owner
+	returns = 0
+	aside = Vector2.ZERO
+	_seat = null
+
+
+## Whether it's stuck in a roof or a lift, not in the ground.
+func on_slab() -> bool:
+	return _seat != null
+
+
+func has_cut(id: int) -> bool:
+	return bool(_cut & (1 << id))
+
+
+func mark(id: int) -> void:
+	_cut |= 1 << id
+
+
+func point() -> Vector2:
+	return pos + way * length * 0.5
+
+
+## One tick on its own. Returns where its point has just run into something, or INF.
+func advance(dt: float) -> Vector2:
+	last = pos
+	if state == State.STUCK:
+		if _seat:
+			pos = stage.wrap_point(pos + stage.delta(_seat_at, _seat.pos))
+			last = pos
+			_seat_at = _seat.pos
+		if not _holds():
+			drop()
+		return Vector2.INF
+	if state != State.FLYING:
+		return Vector2.INF
+	if not hot or age > straight:
+		velocity.y = stage.down * minf(FALL_SPEED, velocity.y * stage.down + WEIGHT * stage.gravity * dt)
+	if age > STRAY:
+		velocity.x = move_toward(velocity.x, -DRIFT if velocity.x < 0.0 else DRIFT, DRIFT * 4.0 * dt)
+	if hot:
+		way = velocity.normalized()
+	else:
+		way = Vector2.from_angle(rotate_toward(way.angle(), PI * 0.5 * stage.down, TUMBLE * dt))
+	var travel := velocity * dt * (0.5 if stage.world == Arena.Rules.World.SLOW else 1.0)
+	var lead := way * length * 0.5
+	# At first it's all in front of whoever throws it, however close the wall is.
+	var start := pos if _fresh else stage.wrap_point(pos + lead)
+	var sweep := travel + lead if _fresh else travel
+	_fresh = false
+	var wall := stage.shot_cover(start, sweep, 2.0, true)
+	if wall.fraction > 1:
+		pos = stage.wrap_point(pos + travel)
+		return Vector2.INF
+	normal = Vector2(0, wall.normal_y) if wall.normal_y else Vector2(-signf(sweep.x), 0)
+	var at := start + sweep * wall.fraction
+	pos = stage.wrap_point(at - lead)
+	return stage.wrap_point(at)
+
+
+## Stick in whatever its point has just run into, once the hole is made. With nothing there to hold it, it flies on.
+func drive_in(at: Vector2) -> bool:
+	_seat = _slab_at(at)
+	if _seat:
+		_seat_at = _seat.pos
+	pos = stage.wrap_point(pos + way * (hole if hot and not _seat else SINK))
+	if not _holds():
+		velocity *= PIERCED
+		return false
+	go(State.STUCK)
+	hot = false
+	velocity = Vector2.ZERO
+	return true
+
+
+func _holds() -> bool:
+	return _seat.solid if _seat else stage.ground.hits(Rect2(stage.wrap_point(point()), Vector2.ZERO).grow(GRIP))
+
+
+func _slab_at(at: Vector2) -> Arena.Platform:
+	for panel: Arena.Platform in stage.platforms:
+		if not panel.solid or panel.kind == Arena.Kind.GLASS:
+			continue
+		var off := stage.delta(panel.pos + Vector2(0, panel.depth * 0.5), at).abs()
+		if off.x <= panel.width * 0.5 + SINK and off.y <= panel.depth * 0.5 + SINK:
+			return panel
+	return null
+
+
+## Whether it has got to somebody this tick, whose middle is here.
+func touches(middle: Vector2) -> bool:
+	var to := stage.delta(last, middle)
+	var path := stage.delta(last, pos) + way * length * 0.5
+	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to - SPINE, to + SPINE)
+	return near[0].distance_to(near[1]) <= edge + BODY
+
+
+## Where it comes closest to this point this tick, as seen from there.
+func passes(middle: Vector2) -> Vector2:
+	var from := stage.delta(middle, last)
+	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, from, from + stage.delta(last, pos) + way * length * 0.5)
+
+
+## Whether two of them have met in the air this tick.
+func crosses(other: RefCounted) -> bool:
+	var from := stage.delta(last, other.last)
+	var to := from + stage.delta(other.last, other.pos) - stage.delta(last, pos)
+	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, from, to).length() <= CROSS
+
+
+## How far any part of it is from somebody's body: [param gap] is their own measure of that.
+func distance(gap: Callable) -> float:
+	var half := way * length * 0.5
+	return minf(gap.call(pos), minf(gap.call(stage.wrap_point(pos - half)), gap.call(stage.wrap_point(pos + half))))

@@ -398,6 +398,8 @@ MEASURES = {
     "KNOCKOUTS": [
         ("Victim had under 0.25 s to react", "{:.0f}%", rival_kos(lambda ko: ko["warning"] < QUICK)),
         ("Warning in seconds", "{:.2f}", warning()),
+        ("... from the start of a slash to its hit", "{:.2f}", warning("slash")),
+        ("... from a sword being thrown or sent back to its hit", "{:.2f}", warning("sword")),
         ("... from the arm going back to a punch", "{:.2f}", warning("punch")),
         ("... from the start of a dive to a stomp", "{:.2f}", warning("stomp")),
         ("Punches that turned 30 degrees or more in the last 0.2 s", "{:.0f}%", lambda m: share(
@@ -416,6 +418,8 @@ MEASURES = {
         ("Clean hits that only broke a shield", "{:.0f}%", shielded_hits),
         ("By a plain shot", "{:.0f}%", lambda m: share(sum(ko.get("form") == "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By a suit", "{:.0f}%", lambda m: share(sum(ko.get("form", "TEMP") != "TEMP" for ko in kos(m)), len(kos(m)))),
+        ("By a slash", "{:.0f}%", lambda m: share(len(kos(m, "slash")), len(kos(m)))),
+        ("By a thrown sword", "{:.0f}%", lambda m: share(len(kos(m, "sword")), len(kos(m)))),
         ("By a punch", "{:.0f}%", lambda m: share(len(kos(m, "punch")), len(kos(m)))),
         ("By a stomp", "{:.0f}%", lambda m: share(len(kos(m, "stomp")), len(kos(m)))),
         ("By a Bro-Fu", "{:.0f}%", lambda m: share(len(kos(m, "beam")), len(kos(m)))),
@@ -427,6 +431,18 @@ MEASURES = {
         ("By thrown gold", "{:.0f}%", lambda m: share(len(kos(m, "gold")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
         ("By spikes", "{:.0f}%", lambda m: share(len(kos(m, "spikes")), len(kos(m)))),
+    ],
+    "SWORDS": [
+        ("Slashes a minute", "{:.1f}", rate("slash")),
+        ("Throws a minute", "{:.1f}", rate("throw")),
+        ("Swords fetched a minute", "{:.1f}", rate("fetch")),
+        ("Blades that clash a minute", "{:.1f}", rate("clash")),
+        ("Swords sent back a minute", "{:.1f}", rate("parry")),
+        ("Knocked down by a fist a minute", "{:.1f}", rate("knock")),
+        ("Jumped on the head a minute", "{:.1f}", rate("boop")),
+        # Files from before the swords don't have this, so get() gives them 0.
+        ("Player time without their sword", "{:.0f}%", lambda m: share(
+            sum(match["time"].get("unarmed", 0) for match in m), total(m, "time", "alive"))),
     ],
     "THE BRO-FU": [  # Two pairs, so two chances a round.
         ("Chances a pair puts an arm up for", "{:.0f}%", lambda m: share(len(reached(m, "offer")), 2 * len(rounds(m)))),

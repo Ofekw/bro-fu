@@ -283,14 +283,14 @@ func _check_repairs() -> void:
 		"a row cleared on purpose stays empty": ["jump_keys", [none, none, none], 2, DESK, [none, none, none], 0],
 		"a reserved key is dropped": ["jump_keys", [KEY_ENTER, KEY_UP, none], 2, DESK, [none, KEY_UP, none], 1],
 		"junk key codes are dropped": ["jump_keys", [1, 0x263A, KEY_SPECIAL | 999], 2, DESK, [KEY_W, none, none], 3],
-		"a short row is padded": ["jump_pad", [JOY_BUTTON_A], 2, PAD, [JOY_BUTTON_A, none], 0],
-		"a long row loses its extras": ["shoot_pad", [JOY_BUTTON_X, RT, JOY_BUTTON_Y], 4, PAD, [JOY_BUTTON_X, RT], 1],
-		"empty extras are harmless": ["shoot_pad", [JOY_BUTTON_X, RT, none], 4, PAD, [JOY_BUTTON_X, RT], 0],
+		"a short row is padded": ["jump_pad", [JOY_BUTTON_A], 2, PAD, [JOY_BUTTON_A, none, none], 0],
+		"a long row loses its extras": ["shoot_pad", [JOY_BUTTON_X, RT, JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER], 4, PAD, [JOY_BUTTON_X, RT, JOY_BUTTON_Y], 1],
+		"empty extras are harmless": ["shoot_pad", [JOY_BUTTON_X, RT, none, none], 4, PAD, [JOY_BUTTON_X, RT, none], 0],
 		"a broken row takes its defaults": ["left_keys", KEY_A, 0, DESK, [KEY_A, none, none], 1],
 		"a missing row takes its defaults": ["left_keys", null, 0, DESK, [KEY_A, none, none], 1],
 		"a stray value is dropped": ["left_keys", ["A", KEY_J, none], 0, DESK, [none, KEY_J, none], 1],
 		"a file is from before The Bro-Fu": ["bro_keys", null, 6, DESK, [Bindings.MOUSE | MOUSE_BUTTON_RIGHT, KEY_E, none], 0],
-		"The Bro-Fu's row is broken": ["bro_pad", 3, 6, PAD, [JOY_BUTTON_LEFT_SHOULDER, LT], 1],
+		"The Bro-Fu's row is broken": ["bro_pad", 3, 6, PAD, [JOY_BUTTON_LEFT_SHOULDER, LT, none], 1],
 	}
 	var path := "user://test-repair-bindings-%d.cfg" % OS.get_process_id()
 	for reason: String in cases:

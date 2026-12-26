@@ -940,7 +940,7 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	# A raised fist and what's in front of it say the rest. Only a zombie's teeth stay.
 	mark.holds = Marker.Holds.GOLD if series.carrying(body) \
 		else Marker.Holds.JAWS if body.undead \
-		else Marker.Holds.NOTHING if bracing and not body.diving \
+		else Marker.Holds.NOTHING if (bracing and not body.diving) or (body.sword and body.sword.in_hand()) \
 		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
 	mark.gun_left = not body.unarmed
 	mark.hollow = body.undead

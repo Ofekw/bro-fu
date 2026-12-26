@@ -2,6 +2,7 @@ extends Node2D
 
 const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
+const Blades = preload("res://game/view/blades.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Field = preload("res://game/field.gd")
@@ -58,6 +59,7 @@ var field: Field
 var hud: Hud
 var _sound: Sound
 var _rumble: Rumble
+var _blades: Blades
 var _start_guard := 0.0
 var _preset_rejected := false
 # Like the preset: only a Settings save may replace a controls file that failed to load.
@@ -75,6 +77,14 @@ func _ready() -> void:
 			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
+	rules.swords = rules.swords or _asked_for("swords=1")
+	if rules.swords != Bindings.swords:
+		Bindings.swords = rules.swords
+		for seat: Controls.Seat in controls.seats:
+			seat.layout.reset()
+	if rules.swords and not controls_path.is_empty():
+		# Other buttons, so they're saved in a file of their own.
+		controls_path = "user://sword-controls.cfg"
 	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
 		var loaded := Controls.load_layouts(controls_path)
 		if loaded.is_empty():
@@ -117,6 +127,9 @@ func _ready() -> void:
 			field = Field.new()
 			add_child(field)
 			hud = Hud.new()
+		if rules.swords:
+			_blades = Blades.new()
+			add_child(_blades)
 		_show_match()
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
@@ -146,6 +159,8 @@ func _show_match() -> void:
 		stage.show_match(series)
 	elif field:
 		field.show_match(series)
+	if _blades:
+		_blades.show_match(series)
 
 
 func _input(event: InputEvent) -> void:

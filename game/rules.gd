@@ -65,11 +65,17 @@ const OPTIONS := {
 	&"charges": TOGGLE,
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
+	&"swords": TOGGLE,
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
 	&"music_volume": LEVELS,
 	&"effects_volume": LEVELS,
 	&"rumble": LEVELS,
 }
+# What a sword fight does without, whatever the settings say.
+const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0, &"shield": false, &"hop_home": false,
+	&"bro_fu": false, &"rally": false, &"zombies": false, &"poison": false, &"throw_gold": false, &"photo_finish": false,
+	&"bets": false, &"pinata": false, &"spikes": false, &"charges": false, &"stones": false, &"fists": true,
+	&"boots": true}
 
 @export var mode := Mode.LAST
 @export var ammo := 5
@@ -112,12 +118,22 @@ const OPTIONS := {
 @export var charges := true
 @export var stones := true
 @export var still := false
+## Everyone has a sword of light instead of a gun. For now only the page's address turns it on.
+@export var swords := false
 @export var light := Light.MIX
 @export var music_volume := 10
 @export var effects_volume := 10
 @export var rumble := 7
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
+
+
+## The same rules without everything that a sword fight does without.
+func bared() -> Resource:
+	var bare: Resource = duplicate()
+	for key: StringName in BARE:
+		bare.set(key, BARE[key])
+	return bare
 
 
 # What everyone holds at the start of a map. Early in a match, Warm Up keeps the suit and
@@ -162,7 +178,7 @@ func save_to(path: String) -> Error:
 	file.set_value("lobby", "mode", mode)
 	file.set_value("lobby", "changes_only", true)
 	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
-		if get(key) != defaults.get(key):
+		if get(key) != defaults.get(key) and key != &"swords":
 			file.set_value("rules", key, get(key))
 	file.set_value("rules", "known_worlds", ALL_WORLDS)
 	return file.save(path)

@@ -15,6 +15,9 @@ const ROBOTS := ["cpu", "late"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN,
 	JOY_BUTTON_LEFT_SHOULDER]
+## The same with swords: F is Slash and B is Throw.
+const SWORD_BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X,
+	JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_Y]
 const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_SPACE, KEY_S, KEY_E]
 const CODES := "LRJFDSB"
 
@@ -160,7 +163,7 @@ class Ledger:
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
 		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite",
-		&"hurl", &"rev", &"roll"]
+		&"hurl", &"rev", &"roll", &"slash", &"parry", &"knock", &"boop", &"fetch"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -196,7 +199,9 @@ class Ledger:
 	var picks: Array[Dictionary] = []
 	var bets: Array[Dictionary] = []
 	var _remote: Object
-	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0}
+	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0, "unarmed":0}
+	# How often each of these happened in a sword fight.
+	var blades := {"slash":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0, "whistle":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
@@ -280,7 +285,9 @@ class Ledger:
 				ways.append(body.punch_way())
 			elif body.lunge <= 0:
 				_ways.erase(body.id)
-			time.dry += int(body.ammo == 0 and not undead)
+			var blade: Object = body.get(&"sword")
+			time.unarmed += int(blade != null and not blade.in_hand())
+			time.dry += int(blade == null and body.ammo == 0 and not undead)
 			_dash[body.id] = body.recharge <= 0
 			time.high += int((bout.arena.height * 0.5 - body.center().y) * body.down > bout.arena.height / 6.0)
 			if body.dash > 0:
@@ -314,6 +321,10 @@ class Ledger:
 	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 		if kind in ACTIONS:
 			_action = frame
+		if blades.has(kind) and bout.rules.get(&"swords"):
+			blades[kind] += 1
+			if kind in [&"slash", &"throw", &"parry"]:
+				_tells[actor] = frame
 		if kind in [&"burrow", &"hand", &"rise", &"pounce", &"bite"] or (kind in [&"pop", &"butt"] and _lost(bout, actor)):
 			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 		match kind:
@@ -422,7 +433,7 @@ class Ledger:
 				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
 				if bout.fighters[bout.players.find(target)].get(&"undead") == true:
 					report.undead = true
-				if how in [&"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
+				if how in [&"slash", &"sword", &"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
 					var told := int(_tells.get(actor, frame))
 					if how == &"rock":
 						told = _loosened(bout, target)
@@ -549,7 +560,7 @@ class Ledger:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
 			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues, "butts":butts,
-			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "time":time, "space":space}
+			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "blades":blades, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -887,7 +898,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			var how: Variant = match_now.get(&"how")
 			if how:
 				report.how = how
-			if how not in [&"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
+			if how not in [&"slash", &"sword", &"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := Film.on_screen(match_now, at)
@@ -1051,12 +1062,12 @@ func _send(id: int, bit: int, down: bool) -> void:
 		key_event.physical_keycode = KEYS[bit]
 		key_event.pressed = down
 		_push(key_event)
-	elif bit == 3 and game.series:
+	elif bit == 3 and game.series and not options.get(&"swords"):
 		_axis(id, JOY_AXIS_TRIGGER_RIGHT, 1.0 if down else 0.0)
 	else:
 		var button := InputEventJoypadButton.new()
 		button.device = id
-		button.button_index = BUTTONS[bit]
+		button.button_index = (SWORD_BUTTONS if game.series and options.get(&"swords") else BUTTONS)[bit]
 		button.pressed = down
 		_push(button)
 

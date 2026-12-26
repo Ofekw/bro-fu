@@ -1,0 +1,44 @@
+{
+ "on": "arm",
+ "minutes": 20,
+ "commands": [
+  [
+   "python",
+   "tools\\capture.py",
+   "OUT\\a",
+   "--seed=106",
+   "--at=ko:1,ko:3,fight+240",
+   "--lead=66",
+   "--every=6",
+   "--cells=16",
+   "--view=3d",
+   "--rules=swords:true",
+   "--clip=off"
+  ],
+  [
+   "python",
+   "tools\\capture.py",
+   "OUT\\wide",
+   "--seed=106",
+   "--at=ko:1,ko:2,ko:3,fight+60,fight+240",
+   "--lead=30",
+   "--every=10",
+   "--cells=6",
+   "--crop=screen",
+   "--view=3d",
+   "--rules=swords:true",
+   "--clip=off"
+  ],
+  [
+   "python",
+   "tools\\quiet.py",
+   "--audio-driver",
+   "Dummy",
+   "--path",
+   ".",
+   "--script",
+   "tests/hud.gd"
+  ]
+ ],
+ "revs": {}
+}
