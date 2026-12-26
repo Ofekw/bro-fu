@@ -28,7 +28,8 @@ func _initialize() -> void:
 	quit(int(_failed))
 
 
-# Every corner is as high as the share of rock round it, and nothing is steep enough to hide what's behind it.
+# Every corner is a cliff's height times the share of rock round it above the hills, and nothing is steep enough to hide
+# what's behind it.
 func _check_heights() -> void:
 	for key: int in 6:
 		var arena := Arena.new(key, 4, _rules(key % 2 == 0))
@@ -42,15 +43,23 @@ func _check_heights() -> void:
 				for row: int in [2, arena.ground.rows - 2]:
 					arena.ground.dig(arena.ground.corner(0, row), 21)
 					relief.update(Rect2i(-3, row - 3, 6, 6))
-		if ticks > 12:
+		if ticks > 14:
 			_fail("Seed %d: it takes %d ticks to work out how high everything is" % [key, ticks])
 		_compare(relief, "Seed %d" % key)
 		var rock := arena.ground
+		var tallest := 0.0
+		var open := 0.0
+		for i: int in relief.heights.size():
+			tallest = maxf(tallest, relief.heights[i])
+			if relief.heights[i] == relief.hills[i]:
+				open = maxf(open, relief.hills[i])
+		if tallest < Relief.HIGH + 6 or open < 12:
+			_fail("Seed %d: rocks only go up to %f, and hills in the open to %f" % [key, tallest, open])
 		for row: int in rock.rows:
 			for column: int in rock.columns:
 				var middle := rock.corner(column, row) + Vector2.ONE * Ground.CELL * 0.5
 				var up := relief.slope(middle)
-				if maxf(absf(up.x), absf(up.y)) > 1.001:
+				if absf(up.y) * Relief.RISE > 0.95:
 					_fail("Seed %d: it's too steep at %s: %s" % [key, middle, up])
 					return
 				var ahead := relief.at(middle + Vector2(2, 0)) - relief.at(middle - Vector2(2, 0))
@@ -74,11 +83,16 @@ func _check_holes() -> void:
 			arena.turn = null
 		arena.relief.changes.clear()
 		var before := arena.relief.heights.duplicate()
+		var hills := arena.relief.hills.duplicate()
 		for i: int in 60:
 			arena.dig(Vector2(dice.randf_range(0, arena.width), dice.randf_range(arena.TOP, arena.bottom)), 21)
 		for tick: int in 60:
 			arena.work()
 		_compare(arena.relief, "Seed %d after some holes" % key)
+		var late := Relief.new(arena.relief.ground, arena.map_seed)
+		late.finish()
+		if arena.relief.hills != hills or late.hills != hills:
+			_fail("Seed %d: digging moved the hills" % key)
 		var told := PackedByteArray()
 		told.resize(before.size())
 		for change: Rect2i in arena.relief.changes:
@@ -111,7 +125,7 @@ func _compare(relief: Relief, name: String) -> void:
 			for y: int in range(row - 3, row + 3):
 				for x: int in range(column - 3, column + 3):
 					count += int(rock.value(x, y) not in [Ground.AIR, Ground.STONE])
-			var high := Relief.HIGH * count / 36.0
+			var high := relief.hills[row * rock.columns + column] + Relief.HIGH * count / 36.0
 			if absf(relief.at(rock.corner(column, row)) - high) > 0.001:
 				_fail("%s: corner %d, %d is %f high instead of %f" % [name, column, row, relief.at(rock.corner(column, row)), high])
 				return

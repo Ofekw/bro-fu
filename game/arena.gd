@@ -626,7 +626,7 @@ func other_side(effect := Rules.World.SWING) -> Slice:
 # Start working out how high everything will be.
 func _level() -> void:
 	if not relief:
-		relief = Relief.new(_sides[Rules.World.NORMAL].ground)
+		relief = Relief.new(_sides[Rules.World.NORMAL].ground, map_seed)
 
 
 ## Every side that has grown, apart from the one in play.
