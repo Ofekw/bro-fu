@@ -91,6 +91,7 @@ func _run() -> void:
 	await _blows()
 	await _fists_and_boots()
 	await _lit_rock()
+	await _lights_out()
 	_calm_canyon()
 	await _living_canyon()
 	_jolts()
@@ -1757,6 +1758,55 @@ func _lit_rock() -> void:
 		_fail("The rock right around a hole should glow by night (%d pixels, %d further out)" % [beside, beyond])
 
 
+# In 3D, everything that doesn't burn goes dark while two bros charge up and fire, and it's light again once they're done
+# or have let go. Their beam is only white where it can hurt.
+func _lights_out() -> void:
+	for light: int in [1, 2]:
+		_open_air(light)
+		game.hud.visible = false
+		for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.shots]:
+			node.visible = false
+		var pair := game.series.bros[0]
+		var hour := "night" if light == 2 else "day"
+		var shoot := func(hum: float, left: float, front: float) -> Image:
+			pair.from = Vector2(160, 560)
+			pair.to = Vector2(720, 560)
+			pair.hum = hum
+			pair.beam = left
+			pair.front = front
+			game.stage.tick(1.0 / 60, true)
+			return await _picture()
+		var bright := func(image: Image, box: Rect2i) -> float:
+			var sum := 0.0
+			for x: int in range(box.position.x, box.end.x, 10):
+				for y: int in range(box.position.y, box.end.y, 10):
+					sum += image.get_pixel(x, y).get_luminance()
+			return sum
+		var white := func(image: Image, x: float) -> int:
+			return _painted(image, _around(Vector2(x, 560), Vector2(20, 7)), Color.WHITE, 40)
+		var rest: Image = await shoot.call(0.0, 0.0, 0.0)
+		for fires: bool in [false, true]:
+			var humming: Image = await shoot.call(0.95, 0.0, 0.0)
+			var pictures := {"they charge up": humming}
+			if fires:
+				pictures["they fire"] = await shoot.call(0.0, pair.BEAM_TIME - pair.BURN_TIME * 0.5, 0.5)
+			for when: String in pictures:
+				var beside: float = bright.call(pictures[when], Rect2i(180, 440, 520, 40)) / bright.call(rest, Rect2i(180, 440, 520, 40))
+				var away: float = bright.call(pictures[when], Rect2i(1100, 100, 160, 80)) / bright.call(rest, Rect2i(1100, 100, 160, 80))
+				if beside > 0.7 or away < 0.8:
+					_fail("By %s it should be dark beside the two and nowhere else while %s, not %d%% as bright as before there and %d%% far off" % [hour, when, beside * 100, away * 100])
+				var burns := [white.call(pictures[when], 290.0), white.call(pictures[when], 440.0)]
+				if (burns[0] > 200) != (when == "they fire") or burns[1] > 0:
+					_fail("By %s only what can hurt should be white while %s: %s pixels" % [hour, when, burns])
+			var over: Image = await shoot.call(0.0, 0.0, 0.0)
+			if white.call(over, 290.0):
+				_fail("By %s nothing should be white any more once it's over" % hour)
+			game.stage.tick(1.0, true)
+			var off := _changed(rest, await shoot.call(0.0, 0.0, 0.0), Rect2i(0, 0, 1280, 720))
+			if off > 50:
+				_fail("By %s it should be light again after they %s (%d pixels aren't)" % [hour, "fired" if fires else "let go", off])
+
+
 # Behind the menus the canyon steps back. The title gets all of it, and a match its own sun.
 func _calm_canyon() -> void:
 	_fresh_game()
@@ -1832,8 +1882,8 @@ func _living_canyon() -> void:
 				_fail("With the scenery still, there should be nothing left of the %s" % kinds[kind])
 
 
-# In 3D, a bang jolts the fight on the screen away from it, and a lot of rock or the end of a turn jolts it down. It soon
-# comes to rest, and for a player who wants the picture still it never moves.
+# In 3D, a bang jolts the fight on the screen away from it, a lot of rock or the end of a turn jolts it down, and the
+# fists of two bros bump it up. It soon comes to rest, and for a player who wants the picture still it never moves.
 func _jolts() -> void:
 	_open_air()
 	var bout := game.series
@@ -1860,6 +1910,14 @@ func _jolts() -> void:
 			game.stage.tick(1.0 / 60, one[4])
 		if before.distance_to(shown.call()) > 0.1:
 			_fail("%s should have left the picture at rest after half a second, not at %s" % [one[0], shown.call() - before])
+	bout.rules.dynamic_camera = true
+	var level: Vector2 = shown.call()
+	game.stage._event(&"beam", 0, 2, left, 400)
+	for i: int in 13:
+		game.stage.tick(1.0 / 60, false)
+		var moved: Vector2 = shown.call() - level
+		if moved.distance_to(Vector2(0, -6 if i == 12 else 0)) > 0.3:
+			_fail("Two fists should bump the picture up when they meet, on tick 12, not by %s on tick %d" % [moved, i])
 
 
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.

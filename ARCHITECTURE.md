@@ -67,7 +67,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 ## The 3D view's files
 
 - `stage.gd`: the root. Owns the camera and passes each tick on.
-- `jolt.gd`: one push of the whole picture, up to 6 pixels, that swings back in a quarter of a second: away from a bang of dynamite, or down when a big block of rock lands or the world locks into place after a turn. `stage.gd` puts it on the camera's `h_offset` and `v_offset`, so aim never notices. Off without Dynamic Camera and under Still Scenery. A test that measures the screen has to tick the stage once first, or the camera isn't in place yet.
+- `jolt.gd`: one push of the whole picture, up to 6 pixels, that swings back in a quarter of a second: away from a bang of dynamite, down when a big block of rock lands, the world locks into place after a turn or another second begins that pays double, or up when the fists of a Bro-Fu meet. `stage.gd` puts it on the camera's `h_offset` and `v_offset`, so aim never notices. Off without Dynamic Camera and under Still Scenery. A test that measures the screen has to tick the stage once first, or the camera isn't in place yet.
 - `look.gd`: palette, hours and materials. The shaders beside it are what those materials run.
 - `heavens.gd`: sky colour, sun and stars, which ride on the camera. The stars twinkle and fall.
 - `backdrop.gd`: the canyon behind the fight, from the near valley to three rows of mesas out to the horizon. Each map arranges the same shapes afresh, in rows that repeat for ever. However thick the haze, rock keeps a share of its bands (`traces` in `look.gd`), and the last row sinks into the colour of the horizon. A wind takes along the clouds and their shadows on the valley floor.
@@ -87,15 +87,17 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `actors.gd`: the fighters, with their copies across the seams.
 - `crew/suits.gd`: what a hero's power puts on a fighter, a gun and a device on the back.
 - `shots.gd` and `shot_models.gd`: every shot with its trail and glow, the marks that show where one will land, the glow round a fist or a pair of boots while it can hit, and the flash as those boots hit the floor. Only what's going to hurt someone is white-hot, so nothing else may be.
-- `lamps.gd`: the light that shots, live fists and boots, fresh holes and knockouts throw on the rock and the props. `lamps.gdshaderinc` is the shaders' half of it.
+- `lamps.gd`: the light that shots, live fists and boots, fresh holes, knockouts and a Bro-Fu throw on the rock and the props. `lamps.gdshaderinc` is the shaders' half of it.
 - `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a shield, a dash and a block, the streaks of a punch and a dive, the wake of a dash, the floor that a landing breaks, and sparks and dust. All of it is coloured, never white-hot.
 - `blasts.gd` and `blast.gdshader`: the bang of a bundle of dynamite, all of it behind the fighters: a white burst, then fire that fills the ring for exactly as long as it hurts, then smoke that breaks up and is gone.
 - `overlay.gd`: what is still drawn flat, such as rubble, mode objectives and the arrows at the edges of the screen before the canyon turns. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
-- `air.gd`: what everything that hangs in the air between the rock and the shots has in common: bars and shapes a little nearer than the fight, over the very pixels where they are in the fight. Built on it are the next six.
+- `air.gd`: what everything that hangs in the air between the rock and the shots has in common: bars and shapes a little nearer than the fight, over the very pixels where they are in the fight. Built on it are the next seven.
 - `traces.gd`: what's over in a moment, such as the way the shot that knocked someone out came, or the way a punch is about to go.
-- `beam.gd`: the Bro-Fu, from the call of whoever has an arm up to the beam.
+- `beam.gd`: the Bro-Fu: the call of whoever has an arm up, two ropes of light that wind tighter while both charge up, the arms whose fists bump in the middle, and the hands that open when it's over. Shapes and shader are the shots' (`Kind.CORD` winds a rope, `Kind.ARM` is one arm of white light with waves running along its edge).
 - `rally.gd`: what goes with a shot that was sent back: sparks for how often, and the ring with a dash on it that closes in on whoever it goes after.
 - `rescue.gd`: the way back for someone who's only a loose head: arrows, a heart and the dots of the next leap.
 - `prize.gd`: the prize on its rope, the bird that brings it and the heart that comes down for whoever catches it.
 - `gold.gd`: the gold in Gold Rush, held out in front, thrown or lying about. It tumbles, with a white-hot trail for as long as it can knock someone out.
+- `stakes.gd`: the big golden ×2 over the hot rock, the gate or the gold in the last five seconds of a job, when points count double. It stays in front of the rock, behind the fighters, and hides while the rock turns.
+- `dusk.gd`: where it gets dark round two who charge up and fire, and how dark, so that nothing beside them outshines them. It sets the globals `look_lines` and `look_dark`. `look_gloom()` in `light.gdshaderinc` works out the rest for everything that file lights, for the sky and for the calm patches. What burns stays as bright as it is. `dusk` in `look.gd` is what's left of all other colours.
 - `../blueprint.gd`: the ledges a turn is about to bring, and a mark for where everyone would land, drawn on the overlay.

@@ -126,6 +126,8 @@ const DAY := {
 	# What the light of a shot does to the rock beside it: how much it brings out of the rock's own colours,
 	# how much of its own it adds where that's dark, and how far the neon takes it on.
 	"lamps": Vector3(0.3, 0.55, 0.5),
+	# How much is left of every colour that isn't light while two bros fire.
+	"dusk": Color(0.42, 0.3, 0.74),
 	"cloud": Color("fdf8d2"),
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
@@ -259,6 +261,7 @@ const NIGHT := {
 	"hush": [Color("4a12d4", 0.55), Color("2c0cb0", 0.6), Color("4a12d4", 0.55), Color("4a12d4", 0.55)],
 	"glow": Vector2(0.65, 0.85),
 	"lamps": Vector3(0.9, 0.6, 0.85),
+	"dusk": Color(0.5, 0.38, 0.78),
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
@@ -426,6 +429,7 @@ static func apply(next: Dictionary) -> void:
 	for name: String in ["warm", "cool", "far"]:
 		RenderingServer.global_shader_parameter_set("look_air_" + name, hour[name])
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
+	RenderingServer.global_shader_parameter_set("look_dusk", hour.dusk)
 	for name: StringName in [&"sunward", &"relief", &"fade", &"veil", &"mist_reach", &"horizon", &"sinks"]:
 		far_rock().set_shader_parameter(name, hour[name])
 	far_rock().set_shader_parameter(&"far_lit", hour.far_sides[0])

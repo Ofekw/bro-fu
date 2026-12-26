@@ -22,12 +22,15 @@ uniform vec3 disc; // where the sun stands on the sky, and how large it is there
 uniform vec4 halo; // what the sky turns to around it, and how much
 uniform float foot; // how much of the sun's foot is lost in the glow of the horizon
 varying vec2 at; // counted from the middle of the sun, with its rim at 1
+varying vec3 there; // where that is in the world
+#include \"res://game/view/light.gdshaderinc\"
 #include \"res://game/view/row.gdshaderinc\"
 void vertex() {
 	at = mix(VERTEX.xy, (VERTEX.xy - disc.xy) / disc.z, COLOR.a);
 	if (COLOR.a < 0.5) {
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_trail(MODEL_MATRIX, VERTEX, CAMERA_POSITION_WORLD);
 	}
+	there = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
 	vec2 off = (SCREEN_UV - 0.5) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
@@ -36,7 +39,7 @@ void fragment() {
 		mix(stops[2], stops[3], clamp(t - 2.0, 0.0, 1.0)), clamp(t - 1.0, 0.0, 1.0));
 	sky = mix(sky, halo.rgb, halo.a * (1.0 - veil.a) * exp(min(1.0 - length(at), 0.0) * 2.4));
 	vec3 sun = mix(COLOR.rgb, sky, foot * (1.0 - smoothstep(-0.7, 0.15, at.y)));
-	ALBEDO = mix(mix(sun, veil.rgb, veil.a), sky, COLOR.a);
+	ALBEDO = look_dim(mix(mix(sun, veil.rgb, veil.a), sky, COLOR.a), look_gloom(there, CAMERA_POSITION_WORLD));
 }
 "
 # The aurora hangs down in so many strips. Each fades over these heights, from its hem to its top.

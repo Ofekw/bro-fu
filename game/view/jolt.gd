@@ -1,8 +1,9 @@
-# How the whole picture jumps when something heavy goes off: away from a bang, and the way it was falling
-# when a lot of rock lands, the world locks into place after a turn, or another second begins that pays double.
-# It's one push that swings back.
+# How the whole picture jumps when something heavy goes off: away from a bang, the way it was falling when a lot of
+# rock lands, the world locks into place after a turn or another second begins that pays double, and up when the
+# fists of two bros meet. It's one push that swings back.
 extends RefCounted
 
+const BroFu = preload("res://game/bro_fu.gd")
 const Series = preload("res://game/series.gd")
 
 # How far a bang pushes it, and how far rock can, in pixels on the screen.
@@ -19,6 +20,8 @@ const SWING := 22.0
 var shift := Vector2.ZERO
 var _push := Vector2.ZERO
 var _since := 0.0
+# How long it is until two fists meet, or less than 0.
+var _bump := -1.0
 
 
 ## Everything that happens in a match, as the match says it.
@@ -31,9 +34,18 @@ func event(bout: Series, kind: StringName, at: Vector2, value: int) -> void:
 		_hit(Vector2(0, bout.arena.down) * ROCK * minf(log(value / PEBBLE) / log(2.0) / DOUBLINGS, 1.0))
 	elif kind in [&"turned", &"double"]:
 		_hit(Vector2(0, bout.arena.down) * ROCK)
+	elif kind == &"beam":
+		_bump = BroFu.BURN_TIME
+	elif kind == &"world" and bout.arena.turn:
+		# When the rock turns, a beam goes out before its fists have met.
+		_bump = -1.0
 
 
 func tick(dt: float) -> void:
+	if _bump >= 0.0:
+		if _bump < dt * 0.5:
+			_hit(Vector2.UP * BANG)
+		_bump -= dt
 	shift = _push * exp(-SETTLE * _since) * cos(SWING * _since)
 	_since += dt
 
@@ -42,6 +54,7 @@ func tick(dt: float) -> void:
 func rest() -> void:
 	_push = Vector2.ZERO
 	shift = Vector2.ZERO
+	_bump = -1.0
 
 
 # Two at once push no harder than one bang, so the edge of the picture never shows.

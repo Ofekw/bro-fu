@@ -35,6 +35,7 @@ void vertex() {
 	float foot = boil > 0.0 ? 1.0 - smoothstep(0.0, 75.0, COLOR.r * length(MODEL_MATRIX[1].xyz)) : 0.0;
 	tone = mix(tone, look_air_far.rgb, max(max(gone * 0.7, thin), foot));
 	tone = mix(tone, vec3(0.93, 0.8, 1.0), flash.w * 0.8 * exp(-distance(place, flash.xyz) / 90.0));
+	tone = look_dim(tone, look_gloom(place, CAMERA_POSITION_WORLD));
 	seam = vec2(COLOR.g, COLOR.b * cloud_seam.a);
 }
 

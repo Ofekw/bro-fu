@@ -6,7 +6,7 @@ const Shape = preload("res://game/view/shape.gd")
 const Suits = preload("res://game/view/crew/suits.gd")
 
 enum Layer { RIM, INK, OWNER, CORE }
-enum Kind { GUN = -1, ROUND, RING, TRAIL, PATCH }
+enum Kind { GUN = -1, ROUND, RING, TRAIL, PATCH, CORD, ARM }
 
 # How far each layer reaches past the white-hot shape in the middle, and how far apart they lie.
 const REACH := [5.7, 4.5, 2.9, 0.0]
@@ -53,6 +53,26 @@ class Form extends RefCounted:
 	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, layer: int) -> void:
 		tri(a, b, c, layer)
 		tri(a, c, d, layer)
+
+	# A facet that faces the viewer, whichever way round its corners come.
+	func facet(ring: Array[Vector3], layer: int) -> void:
+		var back := (ring[2] - ring[0]).cross(ring[1] - ring[0]).z < 0
+		for i: int in range(2, ring.size()):
+			tri(ring[0], ring[i] if back else ring[i - 1], ring[i - 1] if back else ring[i], layer)
+
+	# Moves all of it, and then turns it upside down if it's the other way round.
+	func shift(by: Vector2, mirrored: bool) -> void:
+		for i: int in points.size():
+			points[i] += _flat(by)
+		if not mirrored:
+			return
+		for i: int in points.size():
+			points[i].y *= -1
+			normals[i].y *= -1
+		for i: int in range(0, points.size(), 3):
+			var swap := points[i + 1]
+			points[i + 1] = points[i + 2]
+			points[i + 2] = swap
 
 	# A flat sheet facing the viewer.
 	func sheet(ring: PackedVector2Array, faces: PackedInt32Array, z: float, layer: int) -> void:
@@ -365,6 +385,158 @@ static func _star(half: Array[Vector2], middle: float) -> ArrayMesh:
 		for i: int in rim.size():
 			form.tri(peak, _at(rim[(i + 1) % rim.size()], layer * STEP), _at(rim[i], layer * STEP), layer)
 	return form.mesh()
+
+
+# One of the two ropes of light a Bro-Fu starts out as. It's 1 long and gets wound round the line between the two.
+static func rope() -> ArrayMesh:
+	const PIECES := 64
+	const SIDES := 5
+	const OUTLINE := 1.7
+	var form := Form.new(Kind.CORD)
+	for side: int in SIDES:
+		var one := Vector2.from_angle(TAU * side / SIDES)
+		var two := Vector2.from_angle(TAU * (side + 1) / SIDES)
+		var out := (one + two).normalized()
+		for i: int in PIECES:
+			var near := float(i) / PIECES
+			var far := float(i + 1) / PIECES
+			var corners := [Vector3(near, one.x, one.y), Vector3(far, one.x, one.y), Vector3(far, two.x, two.y),
+					Vector3(near, two.x, two.y)]
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				form.corner(corners[k], Vector3(0, out.x, out.y), Layer.OWNER)
+			for k: int in [0, 2, 1, 0, 3, 2]:
+				var at: Vector3 = corners[k]
+				form.corner(at, Vector3(0, out.x, out.y), Layer.INK, Vector2(at.y, at.z) * OUTLINE)
+	return form.mesh()
+
+
+# The arm of light that comes after: 1 long and half as thick as it says. It's one body of white, and only the waves that
+# run along its edges show whose it is.
+static func arm() -> ArrayMesh:
+	const PIECES := 64
+	# How far up it's white, where that has cooled down to its owner's colour, and how high the waves are.
+	const HOT := 0.64
+	const WARM := 0.86
+	const SWELL := 0.18
+	var form := Form.new(Kind.ARM)
+	# From the top down: how far up a line is and how far the waves throw it, then the layer it has above it and the one below.
+	var lines := [[1.0, 0.05, Layer.OWNER], [WARM, SWELL, Layer.OWNER], [HOT, SWELL, Layer.CORE], [-HOT, SWELL, Layer.CORE],
+			[-WARM, SWELL, Layer.OWNER], [-1.0, 0.05, Layer.OWNER]]
+	for i: int in PIECES:
+		for k: int in lines.size() - 1:
+			_length(form, float(i) / PIECES, float(i + 1) / PIECES, lines[k], lines[k + 1])
+	for shell: Array in [[Layer.RIM, Vector2(2.8, -1.4)], [Layer.INK, Vector2(1.6, -0.7)]]:
+		_length(form, 0.0, 1.0, [1.0, 0.0, shell[0]], [-1.0, 0.0, shell[0]], shell[1])
+	return form.mesh()
+
+
+# A piece of it between two lines, a stretch out from its edges.
+static func _length(form: Form, near: float, far: float, top: Array, low: Array, out := Vector2.ZERO) -> void:
+	for spot: Array in [[near, top], [far, top], [far, low], [near, top], [far, low], [near, low]]:
+		var line: Array = spot[1]
+		var side := signf(line[0])
+		form.corner(Vector3(spot[0], line[0], line[1]), Vector3(0, side * float(line[2] == Layer.OWNER), 1), line[2],
+				Vector2(out.x * side, out.y))
+
+
+# And the fist at the front of it, with its knuckles at the origin. Mirrored it's the other hand.
+static func fist(mirrored := false) -> ArrayMesh:
+	# From the top down: the middle of each finger, how tall it is and how far it comes forward.
+	const FINGERS := [Vector3(14.9, 10.2, 18), Vector3(4.7, 10.2, 21.5), Vector3(-5.4, 10, 20), Vector3(-14.9, 9, 16)]
+	const FRONT := 21.5
+	const GAP := 1.7
+	const RIDGE := 4.2
+	var form := Form.new()
+	var rim: PackedVector2Array = [Vector2(-24, -14.5), Vector2(-15, -14.5), Vector2(-8, -19), Vector2(0, -19.4),
+			Vector2(0, 20), Vector2(-8, 18.6), Vector2(-15, 14.5), Vector2(-24, 14.5)]
+	for finger: Vector3 in FINGERS:
+		rim = Geometry2D.merge_polygons(rim, _finger(finger, 0.1))[0]
+		var side := _finger(finger, -GAP)
+		var back := Vector3(side[0].x, finger.x + 0.8, RIDGE)
+		var tip := Vector3(finger.z - 6.5, finger.x + 0.8, RIDGE)
+		form.facet([_at(side[5], 0), _at(side[4], 0), tip, back], Layer.CORE)
+		form.facet([_at(side[4], 0), _at(side[3], 0), tip], Layer.CORE)
+		form.facet([_at(side[3], 0), _at(side[2], 0), tip], Layer.CORE)
+		form.facet([_at(side[2], 0), _at(side[1], 0), tip], Layer.OWNER)
+		form.facet([_at(side[1], 0), _at(side[0], 0), back, tip], Layer.OWNER)
+	# The back of the hand.
+	var hand: Array[Vector3] = [Vector3(-13.6, 13.2, 0), Vector3(-4.6, 18, 0), Vector3(-4.6, -17.6, 0), Vector3(-13.6, -13.2, 0)]
+	var top := Vector3(-9.5, 3, 5)
+	for i: int in hand.size():
+		form.facet([hand[i], hand[(i + 1) % hand.size()], top], Layer.OWNER if i == 2 else Layer.CORE)
+	# The thumb lies across the first two fingers.
+	var root := Vector2(-9, -0.6)
+	var end := Vector2(9, 6.4)
+	var way := (end - root).normalized()
+	var up := way.orthogonal() * -1.0
+	if up.y < 0:
+		up *= -1.0
+	var thumb: PackedVector2Array = [root - way * 3, root - up * 4.4, end - way * 3.5 - up * 5, end - up * 2.4,
+			end + up * 2.4, end - way * 3.5 + up * 5, root + up * 4.4]
+	const LAID := 6.5
+	const RAISED := 10.5
+	form.plate(thumb, GAP, LAID - STEP, Layer.INK)
+	var near := _at(root, RAISED)
+	var nail := _at(end - way * 5, RAISED)
+	var edge: Array[Vector3] = []
+	for at: Vector2 in thumb:
+		edge.append(_at(at, LAID))
+	form.facet([edge[6], edge[5], nail, near], Layer.CORE)
+	form.facet([edge[5], edge[4], nail], Layer.CORE)
+	form.facet([edge[4], edge[3], nail], Layer.CORE)
+	form.facet([edge[3], edge[2], nail], Layer.OWNER)
+	form.facet([edge[2], edge[1], near, nail], Layer.OWNER)
+	form.facet([edge[1], edge[0], near], Layer.OWNER)
+	form.facet([edge[0], edge[6], near], Layer.CORE)
+	# The band round the wrist.
+	form.facet([Vector3(-24, 14.5, 0), Vector3(-15.4, 14.5, 0), Vector3(-15.4, 2, 3.5), Vector3(-24, 2, 3.5)], Layer.OWNER)
+	form.facet([Vector3(-24, 2, 3.5), Vector3(-15.4, 2, 3.5), Vector3(-15.4, -14.5, 0), Vector3(-24, -14.5, 0)], Layer.OWNER)
+	form.plate(rim, 0.0, -0.3, Layer.INK)
+	for layer: int in [Layer.RIM, Layer.INK, Layer.OWNER]:
+		form.plate(rim, REACH[layer], -1.0 - STEP * (Layer.OWNER - layer), layer)
+	form.shift(Vector2(-FRONT, 0), mirrored)
+	return form.mesh()
+
+
+# The outline of a finger that's curled up, from its back at the bottom round to its back at the top.
+static func _finger(finger: Vector3, more: float) -> PackedVector2Array:
+	const BACK := -3.0
+	var low := finger.x - (finger.y + more) * 0.5
+	var high := finger.x + (finger.y + more) * 0.5
+	return [Vector2(BACK, low), Vector2(finger.z - 4.5, low), Vector2(finger.z, low + 3), Vector2(finger.z, high - 3),
+			Vector2(finger.z - 4.5, high), Vector2(BACK, high)]
+
+
+# The same hand once it has opened, with its palm at the origin.
+static func hand(mirrored := false) -> ArrayMesh:
+	# Which way each finger points in degrees, up to the thumb, and how long it is.
+	const FINGERS := [Vector2(-47, 34), Vector2(-15, 43), Vector2(15, 46), Vector2(46, 42), Vector2(98, 32)]
+	const HALF := 5.2
+	const PALM := 17.0
+	var rim: PackedVector2Array = [Vector2(-28, -10), Vector2(-9, -15)]
+	for i: int in FINGERS.size():
+		var way := Vector2.from_angle(deg_to_rad(FINGERS[i].x))
+		var side := way.orthogonal()
+		if way.cross(side) < 0:
+			side *= -1.0
+		var long: float = FINGERS[i].y
+		rim.append(way * (long - 4) - side * HALF)
+		rim.append(way * long)
+		rim.append(way * (long - 4) + side * HALF)
+		if i + 1 < FINGERS.size():
+			rim.append(Vector2.from_angle(deg_to_rad((FINGERS[i].x + FINGERS[i + 1].x) * 0.5)) * PALM)
+	rim.append(Vector2(-13, 13))
+	rim.append(Vector2(-28, 10))
+	var form := Form.new()
+	form.stone(rim, Vector3(0, 0, 6))
+	form.shift(Vector2.ZERO, mirrored)
+	return form.mesh()
+
+
+# Half of the star behind two fists that meet: tips from straight ahead to either side.
+static func bang() -> ArrayMesh:
+	return _star([Vector2(0, 30), Vector2(13, 19), Vector2(27, 37), Vector2(41, 20), Vector2(56, 45), Vector2(71, 21), Vector2(84, 36),
+			Vector2(94, 3), Vector2(180, 3)], 0.0)
 
 
 # What light is drawn on: just large enough for a circle of 1.

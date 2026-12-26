@@ -59,6 +59,7 @@ varying flat vec4 ray; // how far light travels across the map to get this deep,
 varying flat vec3 gain;
 varying flat vec3 lift;
 varying vec4 lamp; // the light of whatever burns near by
+varying vec3 stand; // where that is in the world
 
 // How far the layers sag, which goes round with the map.
 float sag(float share) {
@@ -120,10 +121,11 @@ void vertex() {
 	}
 	gain = own;
 	lift = added;
+	stand = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	lamp = vec4(0.0);
 	if (lamps > 0) {
 		// Neon runs on from one facet to the next, so the light in it doesn't care which way they look.
-		lamp = lamp_light((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, turn * (kind.z < 0.5 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0)));
+		lamp = lamp_light(stand, turn * (kind.z < 0.5 ? normalize(NORMAL) : vec3(0.0, 0.0, 1.0)));
 	}
 }
 
@@ -198,7 +200,10 @@ void fragment() {
 	}
 	vec3 lit = mix(base * gain + lift, base * look_deep.a + look_deep.rgb, dark);
 	lit = mix(lit, shade.rgb, cover * shade.a);
-	lit = mix(lit, base, glow);
-	// The front only takes light in its neon and right below its rim, or whole facets would flash.
-	ALBEDO = mix(front ? lit : lamp_mix(lit, lamp), lamp_run(lit, lamp), max(smoothstep(0.0, 0.45, glow), max(cover * shade.a, warm)));
+	float gloom = look_gloom(stand, CAMERA_POSITION_WORLD);
+	lit = mix(look_dim(lit, gloom), base, glow);
+	// The front only takes light in its neon and right below its rim, or whole facets would flash. In the dark they do.
+	float takes = front ? gloom : 1.0;
+	ALBEDO = mix(mix(lit, lamp_mix(lit, lamp), takes), lamp_run(lit, lamp),
+		max(smoothstep(0.0, 0.45, glow), max(cover * shade.a, warm)));
 }

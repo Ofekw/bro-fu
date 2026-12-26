@@ -9,8 +9,8 @@ const Actors = preload("res://game/view/actors.gd")
 const Backdrop = preload("res://game/view/backdrop.gd")
 const Blasts = preload("res://game/view/blasts.gd")
 const Blows = preload("res://game/view/blows.gd")
-const Stakes = preload("res://game/view/stakes.gd")
 const Calm = preload("res://game/view/calm.gd")
+const Dusk = preload("res://game/view/dusk.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
 const Heavens = preload("res://game/view/heavens.gd")
@@ -20,6 +20,7 @@ const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Series = preload("res://game/series.gd")
 const Shots = preload("res://game/view/shots.gd")
+const Stakes = preload("res://game/view/stakes.gd")
 const Traces = preload("res://game/view/traces.gd")
 const Weather = preload("res://game/view/weather.gd")
 const World = preload("res://game/view/world.gd")
@@ -73,6 +74,7 @@ var overlay := Overlay.new()
 # straight ahead, so the interface can move it with an ordinary transform.
 var foyer := Node3D.new()
 var jolt := Jolt.new()
+var dusk := Dusk.new()
 var _canvas := SubViewport.new()
 var _pane := _build(preload("res://game/view/flat.gdshader"), 2)
 var _lean := Vector2.ZERO
@@ -213,11 +215,13 @@ func tick(dt: float, quiet := false) -> void:
 		jolt.rest()
 	else:
 		jolt.tick(dt)
+	if series:
+		dusk.tick(series, _seen(), dt)
 	_aim()
 	_line_up(dt)
 	overlay.lead(actors.muzzle.bind(camera.position))
 	shots.tick(overlay, camera.position)
-	lamps.tick(overlay, dt, world.paints())
+	lamps.tick(overlay, dt, world.paints(), dusk.most())
 
 
 # Once the camera has moved: turns the rock, and gives everyone in the fight a lane of their own.
@@ -269,6 +273,7 @@ func _dress() -> void:
 	if night_choice >= 0:
 		night = night_choice == 1
 	Look.apply(Look.NIGHT if night else Look.DAY)
+	dusk.rest()
 	world.show_map(series.arena if series and solid else null)
 	var key := series.arena.map_seed if series else 108
 	sky.paint(key)

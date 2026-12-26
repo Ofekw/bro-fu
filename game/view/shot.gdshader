@@ -13,6 +13,13 @@ render_mode unshaded, shadows_disabled, fog_disabled;
 //   round (counting from 1, or 0 if it's none).
 // 2 is a trail. A corner is how far down it, 0 at the shot and 1 at the tip, and how far off its
 //   middle. INSTANCE_CUSTOM is two points on the way back: halfway and at the end.
+// 4 is a cord, which winds round a line that x runs along from 0 to 1 and starts out from its middle.
+//   INSTANCE_CUSTOM is how wide it winds, the angle it starts at and how far it turns on the way, then
+//   half its thickness. The rest of a corner is a direction, and UV2 how much further out it is.
+// 5 is an arm of light. A corner is how far along it, from 0 to 1, how far off its middle and how far the
+//   waves that run along it throw that, both in half thicknesses. UV2 is how much further out it is, and how
+//   much nearer. INSTANCE_CUSTOM is where the waves have got to, how far they turn on the way and, last,
+//   half its thickness.
 //
 // COLOR is the owner's. Its alpha is 1 for what hurts and 0 for what doesn't.
 
@@ -34,16 +41,29 @@ uniform vec4 zones[24];
 
 varying vec3 tone;
 
-// One of the two outer layers.
-vec3 edge(float layer, vec4 owner) {
+// One of the two outer layers. In the dark that two bros make it's always night.
+vec3 edge(float layer, vec4 owner, float dark) {
 	vec3 outline = mix(ink.rgb, hot.rgb, owner.a * (1.0 - layer));
-	return mix(outline, owner.rgb * owner.rgb * (0.6 + 0.3 * layer), owner.a * neon);
+	return mix(outline, owner.rgb * owner.rgb * (0.6 + 0.3 * layer), owner.a * max(neon, smoothstep(0.3, 0.9, dark)));
 }
 
 void vertex() {
 	vec3 normal = NORMAL;
 	float spent = 0.0;
-	if (UV.y > 1.5) {
+	if (UV.y > 4.5) {
+		float side = sign(VERTEX.y);
+		float turn = INSTANCE_CUSTOM.x + INSTANCE_CUSTOM.y * VERTEX.x + side * 1.3;
+		float wave = 0.6 * sin(turn) + 0.4 * sin(2.0 * turn + 1.7);
+		VERTEX.yz = vec2((VERTEX.y + side * VERTEX.z * wave) * INSTANCE_CUSTOM.w, 0.0) + UV2;
+	} else if (UV.y > 3.5) {
+		float start = 1.0 - VERTEX.x;
+		start *= start;
+		start *= start;
+		start *= start;
+		float turn = INSTANCE_CUSTOM.y + INSTANCE_CUSTOM.z * VERTEX.x;
+		VERTEX.yz = vec2(cos(turn), sin(turn)) * INSTANCE_CUSTOM.x * (1.0 - start)
+				+ VERTEX.yz * INSTANCE_CUSTOM.w + UV2;
+	} else if (UV.y > 1.5) {
 		float t = VERTEX.x;
 		spent = t;
 		vec2 halfway = INSTANCE_CUSTOM.xy;
@@ -83,8 +103,8 @@ void vertex() {
 	vec4 owner = UV.y < -0.5 && UV.x < 2.5 ? INSTANCE_CUSTOM : COLOR;
 	vec3 band = mix(owner.rgb * vec3(0.78, 0.68, 0.86), mix(owner.rgb, hot.rgb, 0.18), smoothstep(0.1, 0.8, lit));
 	if (UV.x < 1.5) {
-		tone = edge(UV.x, owner);
-	} else if (UV.y > 1.5) {
+		tone = edge(UV.x, owner, look_gloom((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));
+	} else if (abs(UV.y - 2.0) < 0.5) {
 		// A trail is light, so it has no facets. Its core is as white as the shot, and the rest cools down on the way.
 		tone = UV.x > 2.5 ? mix(COLOR.rgb, hot.rgb, COLOR.a)
 				: mix(COLOR.rgb, COLOR.rgb * COLOR.rgb * 0.8, smoothstep(0.1, 0.9, spent));

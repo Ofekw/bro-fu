@@ -17,9 +17,10 @@ void vertex() {
 	vec3 own;
 	vec3 added;
 	look_light(normalize(mat3(MODEL_MATRIX) * NORMAL), -MODEL_MATRIX[3].z, own, added);
-	gain = own;
-	lift = added;
 	vec3 place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float dark = look_gloom(place, CAMERA_POSITION_WORLD);
+	gain = own * look_left(dark);
+	lift = look_dim(added, dark);
 	lamp = lamps > 0 && place.z > DEEP ? lamp_light(place, normalize(mat3(MODEL_MATRIX) * NORMAL)) : vec4(0.0);
 }
 

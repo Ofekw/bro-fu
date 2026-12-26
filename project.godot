@@ -84,3 +84,15 @@ look_whip={
 "type": "float",
 "value": 0.0
 }
+look_dusk={
+"type": "color",
+"value": Color(0.42, 0.3, 0.74, 1)
+}
+look_dark={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+look_lines={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}

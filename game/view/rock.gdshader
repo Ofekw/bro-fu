@@ -86,6 +86,9 @@ void vertex() {
 		gain += more;
 		lift -= traces.rgb * more;
 	}
+	float dark = look_gloom((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD);
+	gain *= look_left(dark);
+	lift = look_dim(lift, dark);
 }
 
 void fragment() {
