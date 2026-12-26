@@ -139,8 +139,15 @@ function comeback(random) {
   return add(out, whirl(random, long, rate, { hz: t => 620 + 760 * near(t), gain: swell }), 0, 1.1);
 }
 
-/** And back in his hand. */
-const grab = random => sum(clunk(random, 676, { bright: 0.7 }), scale(slap(random, { low: 500, high: 6500, tau: 0.007 }), 1.2));
+/** And back in his hand. The rim gets to ring for the blink of an eye before the palm closes on it. */
+function grab(random) {
+  const out = blank(0.12), long = 0.03;
+  const rim = ring(long, [1, 1.09, 1.21, 1.34, 1.47, 1.63, 2.26, 3.17].map((ratio, k) =>
+    [1950 * ratio * random.between(0.99, 1.01), 0.12, k > 5 ? 0.5 : 1, random() * TAU]));
+  add(out, drive(shape(rim, t => rise(t, 0.0005) * rise(long - t, 0.003)), 1.5), 0, 0.45);
+  add(out, clunk(random, 676, { bright: 0.7 }), 0.028);
+  return add(out, slap(random, { low: 500, high: 6500, tau: 0.007 }), 0.028, 1.2);
+}
 
 /** The rocket opens: the crack of it, then the sparks. */
 function blossom(random, i) {
