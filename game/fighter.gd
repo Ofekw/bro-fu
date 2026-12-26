@@ -65,6 +65,14 @@ const PERCH_TIME := 0.08
 const SPRING := 0.9
 const KNEE_TIME := 0.25
 const REEL_TIME := 0.25
+# A blast throws people up as well as away. Whoever would be pressed into the floor by it skims along that instead.
+# Nobody goes up faster than this, not even by jumping just before it.
+const LOFT := 1.0
+const SKIM := 0.2
+const FLING_RISE := 1250.0
+# How quickly the push fades while they fly, and how much of it a wall throws back at them.
+const DRAG := 400.0
+const REBOUND := 0.35
 # A zombie's share of everyone else's speed. It rears up for a moment before it pounces, and then has to rest.
 const SHAMBLE := 0.75
 const REAR_TIME := 0.22
@@ -119,6 +127,8 @@ var haste := 0.0
 var frost := 0.0
 ## Off a launch pad and not steering yet.
 var thrown := false
+## Blown off their feet by a blast, and still in the air.
+var flung := false
 ## Pressed fire with nothing in the gun this tick.
 var dry := false
 ## Threw the gun away, so the hand is empty until there are shots again.
@@ -442,6 +452,36 @@ func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 	ground = null
 
 
+## Blown off their feet by a blast that hasn't hurt them, at this speed. In the air they can still do everything they
+## always can. A dash gets them through it unmoved.
+func fling(push: Vector2) -> bool:
+	if hp <= 0 or guards() or entry > 0.0:
+		return false
+	calm()
+	lower_arm()
+	var speed := push.length()
+	var way := push / speed * Vector2(1, down) - Vector2(0, LOFT)
+	if ground and way.y > -SKIM:
+		way = Vector2(signf(push.x) if push.x else facing, -SKIM)
+	way *= speed / way.length()
+	_shove = way.x
+	velocity.y = maxf(-FLING_RISE, minf(0.0, velocity.y * down) + way.y) * down
+	_cast_step = Vector2.ZERO
+	coast = 0.0
+	gripping = false
+	_jumping = false
+	_ledge_grace = 0.0
+	air_jump = true
+	ground = null
+	flung = true
+	return true
+
+
+## How fast a blast still pushes them sideways, on top of their own speed.
+func gust() -> float:
+	return _shove if flung else 0.0
+
+
 # What the fire button does once the gun is empty. Runs after the shots, so the press that fired the last one is spent.
 func brawl(dt: float, seat: Controls.Seat) -> Fist:
 	_fist_rest = maxf(0.0, _fist_rest - dt)
@@ -694,6 +734,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	var motion := Move.NONE
 	knee = maxf(0.0, knee - dt) if ground else 0.0
 	reel = maxf(0.0, reel - dt)
+	flung = flung and not (ground or gripping or dash > 0.0 or _committed)
 	var axis := seat.move_axis() if knee <= 0.0 else 0.0
 	var fresh_steer := signf(axis) != _last_axis or bool(seat.pressed & (Controls.LEFT | Controls.RIGHT))
 	_last_axis = signf(axis)
@@ -712,7 +753,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	haste = maxf(0.0, haste - dt)
 	frost = maxf(0.0, frost - dt)
 	settle = move_toward(settle, 0.0, maxf(120.0, absf(settle) * 30.0) * dt)
-	_shove = move_toward(_shove, 0.0, IMPULSE_DECAY * dt)
+	_shove = move_toward(_shove, 0.0, (DRAG if flung else IMPULSE_DECAY) * dt)
 	_cast_step = _cast_step.move_toward(Vector2.ZERO, IMPULSE_DECAY * dt)
 	if dash > 0 and dash <= dt:
 		if arena.rules.flow and velocity.x:
@@ -906,10 +947,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.y = -JUMP_SPEED * down
 		elif air_jump:
 			motion = Move.FLIP
-			velocity.y = -JUMP_SPEED * down * 0.88
+			# It never holds up anyone who's already going faster than that.
+			velocity.y = -down * maxf(JUMP_SPEED * 0.88, -velocity.y * down if flung else 0.0)
 			air_jump = false
 		if motion != Move.NONE:
-			_jumping = motion != Move.LAUNCH
+			_jumping = motion != Move.LAUNCH and not flung
 			ground = null
 			_queued_jump = 0.0
 			_ledge_grace = 0.0
@@ -1062,6 +1104,8 @@ func _walk(rock: Arena.Ground, travel: float) -> float:
 		if not rise:
 			velocity.x = 0
 			coast = 0.0
+			if flung and _shove * travel > 0:
+				_shove *= -REBOUND
 			return made
 		pos.y -= rise * down
 		settle += rise * down

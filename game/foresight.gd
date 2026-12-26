@@ -19,6 +19,7 @@ var _rock: Arena.Ground
 # How far they've got from where they are now. In the speeds, down is whichever way they fall.
 var _made := Vector2.ZERO
 var _speed := 0.0
+var _gust := 0.0
 var _fall := 0.0
 var _weight := 0.0
 var _stands := false
@@ -31,6 +32,7 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 	_body = body
 	_rock = body.stage.ground
 	_speed = body.velocity.x if body.thrown else clampf(body.velocity.x, -430.0, 430.0)
+	_gust = body.gust()
 	_fall = body.velocity.y * body.down
 	_weight = Fighter.GRAVITY * body.stage.gravity
 	_stands = body.ground != null
@@ -55,6 +57,7 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 		dashing = Fighter.DASH_WINDOW
 		curl = 0.0
 		dives = false
+		_gust = 0.0
 	elif seat.pressed & Controls.JUMP and dashing <= 0.0 and knee <= 0.0:
 		if _stands and body.stage.station_at(body.pos, body.stage.pods) >= 0:
 			return
@@ -76,7 +79,7 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 		elif rules.boots and dashing <= 0.0 and not body.busy and not body.undead and body.room_below(Fighter.DIVE_ROOM) >= Fighter.DIVE_ROOM:
 			curl = Fighter.CURL_TIME
 			dives = true
-	if _fall < -340.0 and not seat.held & Controls.JUMP and not body.thrown and dashing <= 0.0:
+	if _fall < -340.0 and not seat.held & Controls.JUMP and not body.thrown and not body.flung and dashing <= 0.0:
 		_fall = -340.0
 	var run := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) * (Fighter.SHAMBLE if body.undead else 1.0)
 	if body.stage.world == Arena.Rules.World.RUSH:
@@ -127,6 +130,10 @@ func _init(body: Fighter, seat: Controls.Seat, seconds: float) -> void:
 				glide -= left
 				if rest > absf(across):
 					across = signf(way.x if way.x else _speed) * rest
+			if _gust:
+				var gust := _gust
+				_gust = move_toward(_gust, 0.0, (Fighter.IMPULSE_DECAY if _stands else Fighter.DRAG) * left)
+				across += (gust + _gust) * 0.5 * left
 			var before := _fall
 			_fall = minf(920.0, _fall + _weight * left)
 			_grips = rules.climb and push and before >= 0.0 and (not _stands or (fresh and not beat))
@@ -185,6 +192,8 @@ func _move(way: Vector2) -> void:
 	_made.x += across
 	if across != way.x:
 		_speed = 0.0
+		if _gust * way.x > 0:
+			_gust *= -Fighter.REBOUND
 		if _grips:
 			# Up the wall for a moment, and then they hang there.
 			_stands = false

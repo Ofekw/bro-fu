@@ -454,6 +454,7 @@ func _fly(dt: float) -> void:
 		cause = pulses[i]
 		cause.advance(dt, arena)
 		_cue(cause)
+		_fling(cause as Blast, true)
 		if cause.dead or cause.blocked:
 			pulses.remove_at(i)
 	cause = null
@@ -1004,6 +1005,17 @@ func _light_fuses() -> void:
 	arena.lit.clear()
 
 
+# When a blast goes off, everyone who's near it but not in it flies, and so do loose heads.
+func _fling(blast: Blast, harmless: bool) -> void:
+	if not blast or not blast.bang:
+		return
+	for body: Fighter in fighters:
+		if blast.flings(body, harmless):
+			event.emit(&"fling", blast.caster.id, body.id, body.center(), roundi(blast.blow(body.center()).length()))
+		elif body.head and body.head.loose():
+			body.head.fling(blast.blow(body.head.pos))
+
+
 func _way_of(pulse: Cast.Pulse) -> StringName:
 	return &"rally" if pulse is Rally else &"blast" if pulse is Blast else &"throw" if pulse.empty_gun else &"shot"
 
@@ -1037,6 +1049,7 @@ func _resolve_pulses(dt: float) -> void:
 			for charge: Arena.Charge in arena.charges.duplicate():
 				if pulse.sets_off(charge.pos, Arena.Charge.SIZE):
 					arena.set_off(charge, owner.id)
+			_fling(pulse as Blast, false)
 		if pulse.blocked and not pulse.dead:
 			pulse.dead = true
 			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)

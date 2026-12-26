@@ -20,6 +20,8 @@ const HOP_SPEED := Vector2(210, 345)
 const LEAP_SPEED := Vector2(380, 1000)
 const PUNT_SPEED := Vector2(640, 460)
 const BOUNCE_SPEED := Vector2(160, 300)
+# How far a blast throws it up for as far as it throws it away.
+const LOFT := 0.6
 ## Holding jump this long makes a leap. Any less is an ordinary jump, higher the longer it's held.
 const WINDUP_TIME := 0.45
 const JUMP_SPEED := 430.0
@@ -65,6 +67,12 @@ func punt(rival: int, way: float) -> bool:
 ## Come off the rival it has just bowled over.
 func rebound(way: float) -> void:
 	_fling(Vector2(way * BOUNCE_SPEED.x, BOUNCE_SPEED.y))
+
+
+## Blown away by a blast, at this speed. Everyone can still boot it as often as before.
+func fling(push: Vector2) -> void:
+	if push:
+		_fling(Vector2(push.x, LOFT * absf(push.x) - minf(0.0, push.y * down)))
 
 
 ## One tick, given where the teammate is that a leap should bend towards.

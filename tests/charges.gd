@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_check_lighting()
 	_check_stopping()
 	_check_blast()
+	_check_fling()
 	_check_chain()
 	_check_turns()
 	_check_foresight()
@@ -233,6 +234,55 @@ func _check_blast() -> void:
 			_fail("When it goes off, %s brings the score to %s" % [case[0], game.scores])
 
 
+# Everyone around the ring flies away from it, whoever lit it. That hurts nobody and brings nothing.
+func _check_fling() -> void:
+	for case: Array in [
+		# Who's there and where, who lit it, how far they get at least, and what's special. Nothing means they stay.
+		["a rival right outside", Vector2(-86, 28), 1, 250, &""],
+		["a rival further out", Vector2(-160, 28), 1, 120, &""],
+		["whoever lit it", Vector2(-86, 28), 0, 250, &""],
+		["a teammate", Vector2(-86, 28), 2, 250, &""],
+		["a rival a long way off", Vector2(-215, 28), 1, 0, &""],
+		["a rival in the middle of a dash", Vector2(-86, 28), 1, 0, &"dash"],
+		["a rival whose shield broke", Vector2(-50, 28), 1, 250, &"shield"],
+		["a rival in there after the round", Vector2(-50, 28), 1, 250, &"late"],
+		["a rival in there behind bedrock", Vector2(48, 28), 1, 0, &"bedrock"],
+	]:
+		var stone: bool = case[4] == &"bedrock"
+		var game := _match(4, Ground.BEDROCK if stone else Ground.DIRT, 32.0 if stone else 96.0)
+		var heard := _listen(game)
+		var body := game.fighters[0]
+		body.center_on(SPOT + case[1])
+		body.shielded = case[4] == &"shield"
+		game.arena.set_off(game.arena.charges[0], case[2])
+		if case[4] == &"late":
+			_step(game, BANG - 10)
+			game.phase = Series.Phase.RESULT
+			game.clock = 0.0
+			_step(game, 9)
+		else:
+			_step(game, BANG - 1)
+		var from := body.pos
+		if case[4] == &"dash":
+			body.dash = 0.1
+			body.dash_way = Vector2.LEFT
+		var far := 0.0
+		var high := 0.0
+		for tick: int in 60:
+			_step(game)
+			if body.ground and tick > 2:
+				break
+			far = from.x - body.pos.x
+			high = maxf(high, from.y - body.pos.y)
+		var told := heard.filter(func(entry: Array) -> bool: return entry[0] == &"fling" and entry[2] == 0)
+		if told.size() != int(case[3] > 0) or (told and told[0][1] != case[2]):
+			_fail("When it goes off, what's heard about %s flying is %s" % [case[0], told])
+		if body.hp <= 0 or game.scores.any(func(score: int) -> bool: return score != 0):
+			_fail("When it goes off, %s is left with %d hp, and the score is %s" % [case[0], body.hp, game.scores])
+		if case[3] and (far < case[3] or high < 20):
+			_fail("When it goes off, %s only gets %.0f px away and %.0f px up" % [case[0], far, high])
+
+
 # One lights the next if it reaches that far, and all of it is down to whoever lit the first.
 func _check_chain() -> void:
 	for case: Array in [[80.0, [1, 1]], [96.0, [1]]]:
@@ -284,6 +334,8 @@ func _check_foresight() -> void:
 	for case: Array in [
 		# What they do, where they start, what they hold and press for it, and which way they point.
 		["run", Vector2(300, FLOOR), Controls.RIGHT, 0, Vector2.ZERO],
+		["fly from a blast", Vector2(300, FLOOR), 0, 0, Vector2.ZERO],
+		["fly from a blast into a wall", Vector2(520, FLOOR), 0, 0, Vector2.ZERO],
 		["run up a wall", Vector2(560, FLOOR), Controls.RIGHT, 0, Vector2.ZERO],
 		["run off a wall", Vector2(660, 440), Controls.LEFT, 0, Vector2.ZERO],
 		["fall", Vector2(300, 300), 0, 0, Vector2.ZERO],
@@ -303,6 +355,8 @@ func _check_foresight() -> void:
 		seat.held = case[2]
 		seat.pressed = case[3]
 		seat.bearing = case[4]
+		if case[0].begins_with("fly"):
+			body.fling(Vector2(800, 0))
 		var ahead := Foresight.new(body, seat, 0.9)
 		var worst := 0.0
 		for tick: int in 54:
