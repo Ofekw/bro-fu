@@ -807,7 +807,7 @@ func _moles() -> void:
 
 
 # Whoever takes the gold back whistles like a kettle until they let fly. It turns over in the air, all the way across the
-# speakers, until it meets a head, somebody catches it or it runs into a wall.
+# speakers, until it meets a head, somebody catches it or it runs into a wall. Off a head it flies on, and lands harder.
 func _gold() -> void:
 	for then: String in ["how_gold", "carry_catch", "carry_snatch", "drop"]:
 		var inputs := Controls.new()
@@ -824,7 +824,7 @@ func _gold() -> void:
 		game.job = Series.Objective.new(arena, game.mode)
 		game.fighters = [
 			Fighter.new(0, 0, Vector2(640, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(900, Stage.FLOOR), arena),
-			Fighter.new(2, 0, Vector2(780 if then == "carry_catch" else 1200, Stage.FLOOR), arena),
+			Fighter.new(2, 0, Vector2({"carry_catch": 780, "how_gold": 560}.get(then, 1200), Stage.FLOOR), arena),
 		]
 		game.phase = Series.Phase.PLAY
 		game.job.carrier = game.fighters[0]
@@ -838,7 +838,10 @@ func _gold() -> void:
 		var said: Array[String] = []
 		var path: Array[float] = []
 		var flies := 0
-		for i: int in 75:
+		var since := 0
+		var landed := 0
+		var ends := [then, "drop"] if then == "how_gold" else [then]
+		for i: int in 130 if then == "how_gold" else 75:
 			inputs.seats[0].button(Controls.ATTACK, i < 25)
 			for key: int in [Controls.LEFT, Controls.DODGE]:
 				inputs.seats[1].button(key, then == "carry_snatch" and i in range(33, 43))
@@ -846,14 +849,19 @@ func _gold() -> void:
 			inputs.end_tick()
 			sound.tick(STEP, game)
 			flies += int(game.job.gold and game.job.gold.hot)
+			since += int(not game.fighters[1].hp)
 			for cue: String in _heard(sound, &"arm") + _heard(sound, &"job") + _heard(sound, &"how"):
 				if cue not in said and cue != "point_pay":
 					said.append(cue)
 			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"job"]:
 				if _plays(voice, "hurl"):
 					path.append(voice.position.x)
-		if said != ["heave", "boil", "hurl", then]:
-			_fail("The gold flies, and that's %s, which should end in %s" % [said, then])
+				elif _plays(voice, "drop") and voice.pitch_scale < 0.95 and not landed:
+					landed = since
+		if said != ["heave", "boil", "hurl"] + ends:
+			_fail("The gold flies, and that's %s, which should end in %s" % [said, ends])
+		if then == "how_gold" and landed not in range(45, 70):
+			_fail("Gold that came off a head lands %d ticks later" % landed)
 		# The voice takes a few ticks to die away.
 		if flies < 5 or path.size() < flies or path.size() > flies + 8 or path[-1] - path[0] < 10 * (flies - 1):
 			_fail("The gold (%s) flies for %d ticks. It's heard for %d, from %s to %s" % [then, flies, path.size(), path[0], path[-1]])

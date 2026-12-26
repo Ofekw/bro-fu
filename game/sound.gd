@@ -368,8 +368,9 @@ var _late: Dictionary[int, int] = {}
 var _dashes: Array[int] = []
 # Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
 var _moles: Dictionary[int, Vector2] = {}
-# The gold that's on its way through the air.
+# The gold that's on its way through the air, and how fast it was a tick ago if it has come off somebody's head.
 var _thrown: Series.Objective.Gold
+var _speed := Vector2.ZERO
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 var _settled := 0.0
@@ -561,6 +562,8 @@ func set_volumes(music: float, effects: float) -> void:
 
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+	if _thrown and _series.how == &"gold":
+		_speed = _thrown.velocity
 	match kind:
 		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"crack", &"glass":
 			_soon(kind, at)
@@ -592,7 +595,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# The gold turns over and over until it gets somewhere.
 		&"hurl":
 			_thrown = _series.job.gold
-			_hold(kind, at, func() -> bool: return _thrown != null, 0.0, 1.0, func() -> Vector2: return _thrown.pos)
+			_speed = Vector2.ZERO
+			_hold(kind, at, func() -> bool: return _thrown and _thrown.hot, 0.0, 1.0, func() -> Vector2: return _thrown.pos)
 		&"carry", &"drop", &"move":
 			_soon([kind, &"carry_catch", &"carry_snatch"][value], at, 0.0, 1.0, TORCH_WAIT if _newest("point_run") else 0.0)
 		# These happen all over the arena, so they play in the middle.
@@ -696,8 +700,6 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_kills.append(at)
 			if _series and _series.how == &"rally":
 				_watched = null # Nobody's sorry about that.
-			if _series and _series.how == &"gold":
-				_thrown = null # The head makes more noise than the gold does.
 			var word := _killer(target)
 			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
@@ -1031,12 +1033,19 @@ func _strain(dt: float) -> void:
 		_hold(cue, body.center(), func() -> bool: return _back(body) > 0, STRAIN_DB[cue] * tight, higher)
 
 
-# Gold that was thrown and ran into rock is anybody's again, just as if it had been dropped.
+# Gold that was thrown and ran into rock is anybody's again, just as if it had been dropped. Off a head it goes on in a high
+# arc, and comes down harder.
 func _clank() -> void:
-	if not _thrown or _series.job.gold == _thrown and _thrown.hot:
+	if not _thrown:
 		return
-	if _series.job.gold == _thrown:
-		play(&"drop", _spot(_thrown.pos))
+	var loose := _series.job.gold == _thrown
+	var falls := _speed != Vector2.ZERO
+	if loose and (_thrown.hot or falls and not _thrown.grounded and _thrown.velocity.distance_to(_speed) < _thrown.HARD):
+		if falls:
+			_speed = _thrown.velocity
+		return
+	if loose:
+		play(&"drop", _spot(_thrown.pos), 2.0 if falls else 0.0, 1 / TONE if falls else 1.0)
 	_thrown = null
 
 
