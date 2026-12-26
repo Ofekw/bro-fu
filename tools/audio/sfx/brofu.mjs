@@ -8,6 +8,7 @@ import { along, crackle, throat } from "../voices.mjs";
 import { amp, guitar } from "../music/band.mjs";
 
 const HUM = 0.5; // How long they hold it before it goes off.
+const TOP = 370; // Where their voices end up: an F sharp, which wants to fall into the beam's chord.
 const BURN = 0.33; // How long the beam takes to meet in the middle.
 
 // Mouths that say "bro" and one that says "fu". A search found the numbers: it tried a few thousand mouths until a
@@ -25,11 +26,11 @@ const ASKING = {
 };
 const ANSWERING = {
   coyote: {
-    hz: 111, start: 0.686, steady: 0.198, curve: 1.95, other: 0.819, joins: 0.269, pop: 0.134, push: 1.2, lips: 0.0193, hum: 0.0661, curl: 0.0611, glide: 0.068,
+    hz: 111, curve: 1.1, howl: 0.2, other: 0.819, joins: 0.269, pop: 0.134, push: 1.2, lips: 0.0193, hum: 0.0661, curl: 0.0611, glide: 0.068,
     r: [480, 1040, 1520, 0.9], o: [522, 965, 2500], shut: [436, 743], q: [6.73, 13, 7.69], bright: [0.692, 0.397, 0.609], width: 0.0415, breath: 0.619, jitter: 0.00668,
   },
   rooster: {
-    hz: 167, start: 0.652, steady: 0.181, curve: 1.52, other: 0.678, joins: 0.268, pop: 0.33, push: 1.69, lips: 0.0626, hum: 0.275, curl: 0.0306, glide: 0.0821,
+    hz: 167, curve: 1.4, howl: 0.4, other: 0.678, joins: 0.268, pop: 0.33, push: 1.69, lips: 0.0626, hum: 0.275, curl: 0.0306, glide: 0.0821,
     r: [445, 1240, 1320, 0.783], o: [523, 1030, 2490], shut: [319, 635], q: [3.41, 12.5, 10.6], bright: [1.45, 0.962, 0.278], width: 0.0468, breath: 0.0802, jitter: 0.02,
   },
 };
@@ -77,11 +78,11 @@ function snub(random, who) {
   return add(out, cricket(random), 1.2, 0.22);
 }
 
-/** "Brooooo-" One of them says it, the other joins in a fifth up, and from there it only goes one way. */
+/** "Brooooo-" One of them says it, the other joins in a fifth up, and all the while it only goes one way. */
 function answer(random, who) {
-  const { hz, start, steady, curve, other, joins } = who, both = pair(HUM + 0.012), shut = 0.343;
-  const up = t => 2 ** (Math.max(0, (t - steady) / (HUM - steady)) ** curve);
-  const level = t => mix(start, 1, (t / HUM) ** 1.6) * (1 - 0.85 * rise(t - shut, 0.05)) * rise(HUM - t, 0.012);
+  const { hz, curve, howl, other, joins } = who, both = pair(HUM + 0.012), shut = 0.343;
+  const up = t => (TOP / hz) ** (Math.max(0, (t - 0.02) / (HUM - 0.02)) ** curve);
+  const level = t => mix(0.9, 1, (t / HUM) ** 1.6) * (1 - 0.85 * rise(t - shut, 0.05)) * rise(HUM - t, 0.012);
   const pitch = (fifth, k) => t => hz * fifth * up(t) * (1 + 0.01 * rise(t - 0.2, 0.1) * Math.sin(TAU * 11 * t + k));
   place(both, bro(random, who, HUM, pitch(1, 0), level), 0, 0.9, -0.2);
   place(both, bro(random, { ...who, pop: 0 }, HUM, pitch(1.5, 1), t => level(t) * rise(t - joins, 0.16)), 0.012, 0.75 * other, 0.4);
@@ -91,6 +92,12 @@ function answer(random, who) {
     const s = t / HUM;
     return spark.step(random.noise(), 5340 * (0.7 + 0.3 * s), 2.2).band * s ** 3.47 * (0.6 + 0.4 * Math.sin(beat(mix(14, 46, s)))) * rise(HUM - t, 0.01);
   }), 0, 0.342);
+  // Then the amplifier starts to howl, two octaves over them and on the way up too.
+  const climb = turning();
+  place(both, make(HUM, t => {
+    const s = Math.max(0, (t - 0.28) / (HUM - 0.28)), p = climb(4 * hz * up(t) * (1 + 0.012 * s * Math.sin(TAU * 8 * t)));
+    return Math.tanh(1.5 * (Math.sin(p) + 0.3 * Math.sin(2 * p + 1))) * s ** 1.2 * rise(HUM - t, 0.008);
+  }), 0, howl);
   // The f belongs to what comes next.
   const high = new Filter(), low = new Filter(), f = HUM - shut + 0.03;
   place(both, make(f, t => { const x = random.noise(); return (high.step(x, 3990, 0.371).band + 0.467 * low.step(x, 1580, 0.8).band) * rise(t, 0.05) * rise(f - t, 0.012); }), shut - 0.03, 0.463);
@@ -178,6 +185,6 @@ function rubble(random) {
 const sides = (name, who, build) => Object.keys(who).map(side => ({ name: `${name}_${side}_1`, make: random => build(random, who[side]) }));
 export default [
   ...sides("offer", ASKING, (random, who) => [offer(random, who)]), ...sides("answer", ANSWERING, answer), ...sides("snub", ASKING, (random, who) => [snub(random, who)]),
-  { name: "waver_1", make: random => [waver(random)] }, { name: "beam_1", make: beam },
+  { name: "waver_1", make: random => [waver(random)] }, { name: "beam_1", make: beam, loud: -11 },
   { name: "beam_rock_1", make: random => [rubble(random)] }, { name: "how_beam_1", make: random => [toast(random)] },
 ];

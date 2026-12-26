@@ -283,9 +283,9 @@ func _dives() -> void:
 
 
 # Two teammates say the Bro-Fu with a rival and some dirt between them. It breaks off when one of them lets go, and
-# all the holes a beam makes are one crumble.
+# all the holes a beam makes are one crumble. If the other two do it as well, a tick later, that's still one beam.
 func _bro_fu() -> void:
-	for lets_go: bool in [true, false]:
+	for beams: int in 3:
 		var inputs := Controls.new()
 		for i: int in 4:
 			inputs.seats[i].assign(i)
@@ -305,30 +305,38 @@ func _bro_fu() -> void:
 				inputs.end_tick()
 				sound.tick(STEP, game)
 		play.call(1)
-		inputs.seats[0].button(Controls.BRO, true)
+		for id: int in maxi(beams, 1):
+			inputs.seats[id].button(Controls.BRO, true)
 		play.call(5)
-		inputs.seats[2].button(Controls.BRO, true)
-		play.call(12)
+		for id: int in maxi(beams, 1):
+			inputs.seats[id + 2].button(Controls.BRO, true)
+			play.call(1)
+		play.call(11)
 		var groups: Dictionary = sound.get(&"_groups")
 		var answer: AudioStreamPlayer2D = groups[&"bro"][-1]
 		if not _plays(answer, "answer") or answer.volume_db < Sound.MIX[&"answer"][1]:
 			_fail("P3 has answered, and the last thing heard of it is %s" % answer.stream)
-		if lets_go:
+		if not beams:
 			inputs.seats[0].button(Controls.BRO, false)
 			play.call(8)
 			if answer.playing:
 				_fail("P1 has let go, but the two of them are still at it")
 		else:
 			play.call(60)
-			var rock: Array = groups[&"rock"]
-			var crumbles := rock.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, "beam_rock")).size()
-			if game.fighters[1].hp > 0 or crumbles != 1:
-				_fail("The beam leaves P2 with %d hp and makes %d sounds in the rock" % [game.fighters[1].hp, crumbles])
+			var fired := game.bros.filter(func(pair: Series.BroFu) -> bool: return pair.spent).size()
+			var blasts := _playing(groups[&"bro"], "beam")
+			var crumbles := _playing(groups[&"rock"], "beam_rock")
+			if game.fighters[1].hp > 0 or fired != beams or blasts != 1 or crumbles != 1:
+				_fail("%d of %d beams leave P2 with %d hp and make %d blasts and %d crumbles" % [fired, beams, game.fighters[1].hp, blasts, crumbles])
 		sound.free()
 
 
 func _plays(voice: AudioStreamPlayer2D, cue: String) -> bool:
 	return voice.playing and voice.stream.resource_path.get_file().begins_with(cue)
+
+
+func _playing(voices: Array, cue: String) -> int:
+	return voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, cue)).size()
 
 
 # Every press in a menu and every side that sits down has something to play. A missing clip is a script error.

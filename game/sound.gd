@@ -527,7 +527,10 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_cutting = true
 			_step_back(STEP_BACK_DB)
 			_music.dip()
-			_later(kind, 0.0)
+			# Both pairs can fire at once, and two beams a flutter apart are one to the ear.
+			var fresh := _series.bros.filter(func(pair: Series.BroFu) -> bool: return pair.beam > Series.BroFu.BEAM_TIME - BLOW_TIME)
+			if fresh.size() < 2:
+				_later(kind, 0.0)
 
 		&"map": _forget()
 		&"go":
