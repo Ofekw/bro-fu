@@ -364,13 +364,10 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 		return null
 	var plan := _plan(cue)
 	var group: Array = _groups[plan[0]]
-	var voice: AudioStreamPlayer2D = group.pop_front()
-	# Voices queue up in the order they were last used, and an idle one goes first.
-	for i: int in group.size():
-		if not voice.playing:
-			break
-		group.append(voice)
-		voice = group.pop_front()
+	# Voices queue up in the order they were last used. The first idle one gets it, or the oldest if they're all busy.
+	var idle := group.filter(func(one: AudioStreamPlayer2D) -> bool: return not one.playing)
+	var voice: AudioStreamPlayer2D = (idle + group)[0]
+	group.erase(voice)
 	group.append(voice)
 	# Whatever it was holding before is over.
 	_held.erase(voice)

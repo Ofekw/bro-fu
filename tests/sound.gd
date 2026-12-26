@@ -132,6 +132,14 @@ func _crowds() -> void:
 		if heard.count("ko_burst") != 2 or heard.count("ko_blow") != (2 if apart > 5 else 1):
 			_fail("Two knockouts %d ticks apart sound like %s" % [apart, heard])
 		sound.free()
+	# With every voice busy, whatever has been going the longest makes way for the next.
+	var full := _sound()
+	var voices: Array = full.get(&"_groups")[&"how"]
+	for i: int in voices.size() + 1:
+		full.play(&"how_temp", Vector2(i, 0))
+	if voices[0].position.x != 1:
+		_fail("The newest sound is cut off for the next one, and the oldest goes on")
+	full.free()
 	# These have to stop one by one, so two on a tick are two sounds. The same clip twice would peak twice as high.
 	for kind: StringName in [&"windup", &"dive", &"coil"]:
 		var sound := _sound()
