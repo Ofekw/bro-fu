@@ -35,6 +35,8 @@ const DROP := 96.0
 const BRIEF := 44.0
 const WAKE := 92.0
 const CALM := 0.14
+# How far the floor opens round a hand that comes up through it.
+const LID := 0.95
 
 
 # Something that flies off. It points the way it goes, unless it tumbles, and shrinks away.
@@ -97,6 +99,8 @@ var _puffs := _part(Models.puff(), 128, 4.0)
 var _plates := _part(Models.plate(), 384, 8.0)
 var _blades := _part(Models.blade(), 64, 10.0)
 var _shards := _part(Models.shard(), 192, 11.0)
+var _clods := _part(Models.clod(), 96, 12.0)
+var _slabs := _part(Models.slab(), 24, 13.0)
 var _chips := _part(Models.chip(), 512, 14.0)
 var _flat: Overlay
 var _series: Series
@@ -143,6 +147,7 @@ func tick(dt: float, eye: Vector3) -> void:
 		var passed := 0.0 if _arena.turn else dt
 		for body: Fighter in _series.fighters:
 			_guard(body, dt)
+			_open(body)
 			_stream(body)
 			_trail(body, passed)
 		_fly(passed)
@@ -227,6 +232,26 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"glass":
 			for i: int in 8:
 				_spray(at + Vector2((i / 7.0 - 0.5) * value, 0), Color("a2d0ff"), 2, 133)
+		&"hand":
+			var soles := at - Vector2(0, Fighter.HALF_HEIGHT * up)
+			_unearth(soles, Vector2(0, 560 * up), 12, Vector2(0.4, 1.0))
+			_dust(soles, up, 7, 1.3)
+		&"rise":
+			var soles := at - Vector2(0, Fighter.HALF_HEIGHT * up)
+			_unearth(soles, _body(actor).velocity * 0.75, 18, Vector2(0, 0.6))
+			for side: float in [-1.0, 1.0]:
+				var way := Vector2(-up * cos(LID), side * sin(LID))
+				var slab := _throw(_slabs, _hinged(soles, side, way), Vector2(side * 220, 320 * up), Vector2.ONE, _lip(soles, side), 0.4)
+				slab.weight = 1700.0 * _arena.down
+				slab.turn = way.angle()
+				slab.spin = -9.0 * side * up
+			_smash(soles, up)
+			_dust(soles, up, 9, 1.7)
+		&"bite":
+			# Breathing again, so a small sun comes up behind them.
+			for i: int in RAYS:
+				var angle := TAU * i / RAYS
+				_ray(Vector2.from_angle(angle) * OUTER, angle, 0.55 if i % 2 else 0.35, 1.0, 330.0, _crew(actor, 0.3), 0.25).home = _body(actor)
 
 
 # Four short rays out of whoever it was, two on either side of the way they were hit, which leaves the middle to
@@ -276,6 +301,58 @@ func _smash(at: Vector2, up: float) -> void:
 			bit.spin = _dice.randf_range(-12, 12)
 
 
+# For as long as a hand is up out of the ground, the floor round it stands open: two slabs of it, crust and all, lean
+# away from the hand over a dark hole.
+func _open(body: Fighter) -> void:
+	if body.hp > 0 or not body.grave or body.grave.out <= 0.0 or body.arm > 0.0:
+		return
+	var down := _arena.down
+	var soles := body.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * down)
+	var open := LID * (1.0 - exp(-16.0 * body.grave.out))
+	var level := Vector2(down, 0)
+	var hole := Shots._facing(level) * Basis.from_scale(Vector3(1.9 * open / LID, 0.9, 0.2))
+	var dark := Color(Look.hour.cave[0], 1)
+	for spot: Vector2 in _flat._images(soles + Vector2(0, 5 * down), 90):
+		_slabs.put(Shots._at(hole, 1.0, spot, -8.0), dark, dark)
+	for side: float in [-1.0, 1.0]:
+		var way := Vector2(down * cos(open), side * sin(open))
+		var inks := _lip(soles, side)
+		for spot: Vector2 in _flat._images(_hinged(soles, side, way), 90):
+			_slabs.put(Shots._at(Shots._facing(way), 1.0, spot), inks[0], inks[1])
+
+
+# Where the middle of such a slab is when it points this way. It turns about the end that's further from the hand.
+func _hinged(soles: Vector2, side: float, way: Vector2) -> Vector2:
+	return soles + Vector2(side * 31, 5 * _arena.down) - way * 15 * side * _arena.down
+
+
+# The colours of the floor's crust and of the rock right below it. By night the shader lets some of the first into
+# the second, so this takes it out again.
+func _lip(soles: Vector2, side: float) -> Array[Color]:
+	var crust: Color = Look.hour.chips[0]
+	var stone := _flat.debris._color(soles + Vector2(side * 16, 14 * _arena.down), _flat._soil())
+	var share: float = 0.05 + 0.3 * Look.hour.neon
+	return [crust, Color((stone - crust * share) / (1.0 - share), 1).clamp()]
+
+
+# Someone comes up through the floor, and lumps of it fly ahead of them: its crust, and the rock right below that.
+# "Off" is how far to either side of the way they come, from the least to the most.
+func _unearth(at: Vector2, leap: Vector2, count: int, off: Vector2) -> void:
+	var deep: Color = Look.hour.deep
+	for i: int in count:
+		var big := _dice.randf()
+		var side := _dice.randf_range(off.x, off.y) * (1 if i % 2 else -1)
+		var inks: Array[Color] = [Look.hour.chips[0], Look.hour.chips[1]]
+		if i % 3:
+			var stone := _flat.debris._color(at + Vector2(side * 20, _dice.randf_range(10, 40) * _arena.down), _flat._soil())
+			inks = [stone, Color(stone * deep.a + deep, 1)]
+		var clod := _throw(_clods, at + Vector2(side * 20, 0), leap.rotated(side) * lerpf(1.0, 0.5, big),
+				Vector2(1, _dice.randf_range(0.65, 1)) * lerpf(0.4, 0.95, big), inks, _dice.randf_range(0.4, 0.6))
+		clod.weight = 1700.0 * _arena.down
+		clod.turn = _dice.randf_range(0, TAU)
+		clod.spin = _dice.randf_range(-12, 12)
+
+
 # A shield breaks into its plates, with a small star behind whoever it saved.
 func _shatter(body: Fighter) -> void:
 	var middle := body.center()
@@ -290,10 +367,11 @@ func _shatter(body: Fighter) -> void:
 
 
 # One ray of a star, this many times as long and as wide as in a knockout.
-func _ray(at: Vector2, angle: float, long: float, wide: float, speed: float, inks: Array[Color], life: float) -> void:
+func _ray(at: Vector2, angle: float, long: float, wide: float, speed: float, inks: Array[Color], life: float) -> Piece:
 	var ray := _throw(_rays, at, Vector2.from_angle(angle) * speed * long, Vector2(long, wide), inks, life)
 	ray.drag = 9.0
 	ray.fade = Vector2(0, 1)
+	return ray
 
 
 # The ring that caught it flies apart, still round whoever it saved. One caught at the last moment is gold, inside

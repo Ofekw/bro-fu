@@ -84,6 +84,29 @@ static func shard() -> ArrayMesh:
 	return _kite(Vector3(-11, 2, 19), 5.4, 5, Vector3(3.4, 2.1, 4)).mesh()
 
 
+# A lump of the floor, torn out of it, some 20 pixels wide.
+static func clod() -> ArrayMesh:
+	var form := Form.new()
+	var rim: PackedVector2Array = [Vector2(10, 1), Vector2(5, 7.5), Vector2(-5, 8), Vector2(-10.5, -1), Vector2(-4, -8), Vector2(6, -6.5)]
+	for i: int in 6:
+		form.tri(_at(Vector2(-1.5, 1.5), 7), _at(rim[(i + 1) % 6]), _at(rim[i]), Layer.CORE if i in [1, 4] else Layer.OWNER)
+	form.plate(rim, 2.0, -1.0, Layer.INK)
+	return form.mesh()
+
+
+# A slab of the floor that has come loose, 30 pixels long, with its crust on top.
+static func slab() -> ArrayMesh:
+	var form := Form.new()
+	var ends := [_at(Vector2(-15, 0.5), 4), _at(Vector2(15, 0), 4)]
+	form.quad(_at(Vector2(-14, 5)), _at(Vector2(15.5, 5)), ends[1], ends[0], Layer.CORE)
+	# The rock below that never gets any light, so it always has the darker of the two colours.
+	var away := Vector3(0, -0.9, -0.44)
+	form.tri(ends[0], ends[1], _at(Vector2(6, -7)), Layer.OWNER, away)
+	form.tri(ends[0], _at(Vector2(6, -7)), _at(Vector2(-9, -6)), Layer.OWNER, away)
+	form.plate([Vector2(15.5, 5), Vector2(-14, 5), Vector2(-15, 0.5), Vector2(-9, -6), Vector2(6, -7), Vector2(15, 0)], 2.0, -1.0, Layer.INK)
+	return form.mesh()
+
+
 # A long stone with four facets and a flat back. "along" says where it starts, is thickest and ends, and "ink"
 # how far its outline sticks out at the start, at the sides and at the end.
 static func _kite(along: Vector3, half: float, high: float, ink := Vector3.ZERO) -> Form:

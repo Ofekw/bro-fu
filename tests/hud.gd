@@ -4,6 +4,7 @@ const Bolts = preload("res://game/ui/bolts.gd")
 const Choose = preload("res://game/ui/pages/choose.gd")
 const Drill = preload("res://game/ui/drill.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
+const Grave = preload("res://game/grave.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Models = preload("res://game/view/props/models.gd")
@@ -1542,6 +1543,33 @@ func _blows() -> void:
 	if broken < 900 or burning < 150 or beside > 0 or later > 0:
 		_fail("A landing should break the floor and burn for a moment (%d pixels, %d white, %d beside that, %d later)" % [
 				broken, burning, beside, later])
+	# Whoever comes up through the floor throws most of it ahead of them. A hand throws it to both sides, and so does
+	# someone who breathes again with their rays.
+	body.velocity = Vector2(800, -600)
+	for blow: StringName in [&"hand", &"rise", &"bite"]:
+		pass_time.call(60)
+		bare = await _with_shot(null)
+		bout.event.emit(blow, 1, 0, middle, 0)
+		pass_time.call(7)
+		var image := await _with_shot(null)
+		var ahead := _changed(bare, image, _around(middle + Vector2(56, -24), Vector2(36, 40)))
+		var behind := _changed(bare, image, _around(middle + Vector2(-56, -24), Vector2(36, 40)))
+		var glare: int = white.call(image, Vector2(120, 80))
+		if ahead < 200 or (behind > ahead * 0.6) != (blow != &"rise") or glare > 0:
+			_fail("A %s should throw something ahead of it, but nothing white (%d pixels, %d behind, %d white)" % [blow, ahead, behind, glare])
+	# For as long as a hand is up, the floor stands open on both sides of it.
+	pass_time.call(60)
+	bare = await _with_shot(null)
+	body.hp = 0
+	body.grave = Grave.new(middle, Vector2.UP, 1)
+	for out: float in [0.0, 0.3]:
+		body.grave.out = out
+		pass_time.call(1)
+		var image := await _picture()
+		for side: int in [-1, 1]:
+			var open := _changed(bare, image, _around(middle + Vector2(side * 24, 8), Vector2(12, 14)))
+			if (open > 100) != (out > 0.0):
+				_fail("The floor should open once the hand is up, on either side of it (%d pixels after %.1f s)" % [open, out])
 
 
 # In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone, and then nobody is in
