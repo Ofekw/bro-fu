@@ -31,10 +31,27 @@ static func blade() -> ArrayMesh:
 	return form.mesh()
 
 
-# What hangs in the air behind a dash: as wide as whoever left it where they are, then a long point back to where
-# they came from.
+# The way someone has come in a dash, as comics draw speed: three stripes that break up towards where it started.
+# They're blunt, because a point would look as if it could hurt.
 static func wake() -> ArrayMesh:
-	return _kite(Vector3(-9, 7, WAKE), 10.5, 5.0, Vector3(1.2, 1.2, 4)).mesh()
+	var form := Form.new()
+	# From and to along the way, then across it.
+	for piece: Array in [
+		[10.0, 36.0, -3.4, 3.4], [41.0, 51.0, -3.0, 3.0], [55.5, WAKE + 1.5, -2.6, 2.6],
+		[6.0, 28.0, 5.8, 11.0], [34.0, 43.0, 6.0, 10.4],
+		[8.0, 33.0, -11.0, -5.8], [39.0, 47.0, -10.4, -6.0],
+	]:
+		var near: float = piece[0]
+		var far: float = piece[1]
+		var low: float = piece[2]
+		var high: float = piece[3]
+		var mid := (low + high) * 0.5
+		var lean := (high - low) * 0.3
+		form.quad(Vector3(far + lean, high, 0), Vector3(far, mid, 3), Vector3(near, mid, 3), Vector3(near + lean, high, 0), Layer.CORE)
+		form.quad(Vector3(far, mid, 3), Vector3(far - lean, low, 0), Vector3(near - lean, low, 0), Vector3(near, mid, 3), Layer.OWNER)
+		form.quad(Vector3(far + lean + 1.4, high + 1.2, -1), Vector3(far - lean + 0.8, low - 1.2, -1),
+				Vector3(near - lean - 1.4, low - 1.2, -1), Vector3(near + lean - 0.8, high + 1.2, -1), Layer.INK)
+	return form.mesh()
 
 
 # A piece of a ring some 30 pixels round: a roof with a paler side outwards.
