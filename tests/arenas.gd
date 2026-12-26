@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_check_light()
 	_check_lifts()
 	_check_pads()
+	_check_footing()
 	quit(int(_failed))
 
 
@@ -269,6 +270,17 @@ func _check_pads() -> void:
 	print("Pads: %d thrown from" % throws)
 	if throws < 12:
 		_fail("Too few maps have room for a pad")
+
+
+# No shot takes the rock out from under a pad, a door or a bed of spikes and leaves it in the air.
+func _check_footing() -> void:
+	for key: int in 24:
+		var arena := Arena.new(key, 2, _allow(GADGETS, key % 2 == 0))
+		for feet: Vector2 in arena.pods + arena.doors + arena.spikes:
+			arena.dig(feet + Vector2(0, 20), 48.0)
+			if not Fighter.new(0, 0, feet, arena).ground:
+				_fail("Seed %d: a shot leaves a gadget in the air at %s" % [key, feet])
+				return
 
 
 func _fail(message: String) -> void:

@@ -905,7 +905,7 @@ func _furnish() -> void:
 	order.sort_custom(func(one: Piece, two: Piece) -> bool: return _turn_for(one) < _turn_for(two))
 	for kind: Piece in order:
 		if count <= 0:
-			return
+			break
 		await _rest(BITE)
 		var placed := false
 		match kind:
