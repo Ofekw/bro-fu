@@ -92,6 +92,8 @@ var _demonstrator: Fighter
 var _climb := 0.0
 var _least_lost := INF
 var _framing: Framing
+# The next map, growing a bite a tick while this one is played, so that it opens without a stutter.
+var _next: Arena.Survey
 
 
 func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) -> void:
@@ -143,13 +145,28 @@ func bro(id: int) -> BroFu:
 	return null
 
 
-func _open_map() -> void:
-	var key := posmod(initial_seed + (map - 1) * 104729, 1000000)
-	# Never the same kind of canyon twice running. Step by a full deck to keep the opening suit.
+# Never the same kind of canyon twice running. Step by a full deck to keep the opening suit.
+func _seed_of(number: int) -> int:
+	var key := posmod(initial_seed + (number - 1) * 104729, 1000000)
 	var stride := Powers.COUNT if key < 500000 else -Powers.COUNT
 	while arena and Arena.shape_for(key) == arena.shape:
 		key += stride
-	arena = Arena.new(key, players.size(), rules)
+	return key
+
+
+# The other sides of this map come first, because they can be needed any moment, until the round is decided.
+func _look_ahead() -> void:
+	if (arena.growing and phase == Phase.PLAY) or (mode != Mode.LAST and map >= map_limit):
+		return
+	if not _next:
+		_next = Arena.chart(_seed_of(map + 1), players.size(), rules)
+	if not _next.done:
+		_next.work()
+
+
+func _open_map() -> void:
+	arena = Arena.new(_seed_of(map), players.size(), rules, _next)
+	_next = null
 	arena.shattered.connect(_glass)
 	arena.rockfall.connect(_rockfall)
 	arena.split.connect(_split)
@@ -252,6 +269,7 @@ func step(dt: float) -> void:
 		_turn(dt)
 		return
 	elapsed += dt
+	_look_ahead()
 	if coming_in > 0:
 		coming_in -= dt
 		if coming_in <= 0.00001:
@@ -357,6 +375,8 @@ func _seat(id: int) -> Controls.Seat:
 # The round is decided, so nobody can be hurt any more. The map stands still, but whoever is left runs about,
 # heads roll, shots fly on and loose rock comes down.
 func _wind_down(dt: float) -> void:
+	if phase == Phase.RESULT:
+		_look_ahead()
 	arena.bring_down(dt)
 	var pointer_pilot := _run(dt)
 	_heads(dt)

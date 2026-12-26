@@ -25,6 +25,7 @@ func _initialize() -> void:
 	if game.round_winner != 0 or game.scores[0] != 1 or game.fighters[1].hp != 0:
 		_fail("The default attack must be able to end a duel and score a survival point")
 	_check_sides()
+	_head_start()
 	_shared_frame()
 	_follow_camera()
 	_reserve_return()
@@ -94,6 +95,24 @@ func _initialize() -> void:
 	_beam_reach()
 	_beam_digs()
 	quit(failures)
+
+
+# The next map grows during the round, so it's ready before it opens. It's the one its seed gives anyway.
+func _head_start() -> void:
+	var game := _duel(Series.Mode.LAST)
+	_ticks(game, 200)
+	_knock_out(game, 1)
+	var ready := false
+	for tick: int in 200:
+		ready = game._next and game._next.done
+		_ticks(game, 1)
+		if game.map == 2:
+			break
+	if game.map != 2 or not ready:
+		_fail("The next map must be ready when the result has been up for its time")
+	var fresh := Arena.new(game.arena.map_seed, 2, game.rules)
+	if game.arena.ground.cells != fresh.ground.cells or game.arena.spawns != fresh.spawns or game.arena.special().pos != fresh.special().pos:
+		_fail("A map that grew during a round must match one grown in one go")
 
 
 # With the camera off, the whole arena shows and never moves.

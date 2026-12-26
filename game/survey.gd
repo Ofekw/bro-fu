@@ -1,6 +1,6 @@
 ## Grows a canyon and decides where everything on it goes: starts, prizes, crates, a few slabs in
 ## the emptiest air, and one or two big set pieces. It can take its time, a bite each tick, so the
-## far side of a map can grow while people are fighting on this one.
+## far side of a map and the map after it can grow while people are fighting on this one.
 extends RefCounted
 
 const Canyon = preload("res://game/canyon.gd")
@@ -77,7 +77,10 @@ var shelter: Array[Vector2] = []
 ## Places an objective can move between, in order.
 var tour: Array[Flat] = []
 var flats: Array[Flat] = []
-## Set pieces. The lift's middle, then how far it goes either way.
+## The kinds of set piece allowed here, and how many there's room for.
+var kinds: Array[Piece] = []
+var parts := 0
+## The set pieces. The lift's middle, then how far it goes either way.
 var lift := Vector3.ZERO
 var bridge: Slab
 var pads: Array[Vector2] = []
@@ -143,13 +146,6 @@ func tip(rock: Ground, way: int) -> void:
 	_way = way
 
 
-## A whole map in one go.
-static func chart(key: int, kind: Canyon.Shape, origin: Vector2, size: Vector2i, players: int) -> RefCounted:
-	var survey: RefCounted = new(key, kind, origin, size, players)
-	survey.finish()
-	return survey
-
-
 ## Carry on for one bite. There's nothing to use until it's done.
 func work() -> void:
 	if _begun:
@@ -179,6 +175,7 @@ func _search() -> void:
 		if fits:
 			break
 		_way = -_way
+	await _furnish()
 	done = true
 
 
@@ -898,9 +895,10 @@ func _make_do() -> void:
 			tour.append(tour[i % tour.size()])
 
 
-## Add a few big moving parts of the kinds allowed. Nothing placed so far shifts for them.
-func furnish(kinds: Array[Piece], count: int) -> void:
+# Add a few big moving parts of the kinds allowed. Nothing placed so far shifts for them.
+func _furnish() -> void:
 	var order := kinds.duplicate()
+	var count := parts
 	_shuffle(order)
 	# Few maps have a gap for a glass bridge, so take it when there is one. Doors fit almost
 	# anywhere, so on a small map they wait until nothing else does.
@@ -908,11 +906,12 @@ func furnish(kinds: Array[Piece], count: int) -> void:
 	for kind: Piece in order:
 		if count <= 0:
 			return
+		await _rest(BITE)
 		var placed := false
 		match kind:
 			Piece.LIFT: placed = _place_lift()
 			Piece.GLASS: placed = _place_bridge()
-			Piece.PADS: placed = _place_pad()
+			Piece.PADS: placed = await _place_pad()
 			Piece.DOORS: placed = _place_doors()
 			Piece.SPIKES: placed = _place_spikes()
 		count -= int(placed)
@@ -1026,6 +1025,7 @@ func _place_pad() -> bool:
 	for spot: Spot in _spots:
 		if spot.indoors or not _clear_of(spot.pos, 52 if _small else 60):
 			continue
+		await _rest(100)
 		for throw: Vector2 in LOW_THROWS + THROWS if _small else THROWS:
 			for way: float in [-1.0, 1.0]:
 				var land := _flight(spot.pos, Vector2(throw.x * way, -throw.y))

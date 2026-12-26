@@ -353,6 +353,9 @@ var hard := 0
 ## The side of the rock that comes round next. It grows while people fight, and it's always there a
 ## second before anything turns.
 var far: Slice
+## Whether another side is still growing.
+var growing: bool:
+	get: return not _surveys.is_empty()
 ## The turn everyone's waiting for, if there is one. The new side is in play from the start of it.
 var turn: Turn
 ## Which way the rock turns next time: 1 for the right, -1 for the left.
@@ -388,14 +391,15 @@ var _lift_phase: float
 var _lift_speed: float
 
 
-func _init(key: int, count: int, options := Rules.new()) -> void:
+## Most of the work is growing the canyon. A survey of it that's been worked on already saves that much.
+func _init(key: int, count: int, options := Rules.new(), survey: Survey = null) -> void:
 	map_seed = key
 	rules = options
 	# Rolled apart from the terrain, so pinning the light never moves a ledge.
 	_rng.seed = key ^ 0x5C1E7
 	night = rules.light == Rules.Light.NIGHT or (rules.light == Rules.Light.MIX and _rng.randf() < 0.3)
 	_rng.seed = key
-	var size := WIDE if rules.wide else COMPACT
+	var size := _size(rules)
 	width = size.x * Ground.CELL
 	height = size.y * Ground.CELL
 	bottom = TOP + height
@@ -403,7 +407,9 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 	var spare := Vector2(SCREEN.x, SCREEN.y - strip) - Vector2(width, height) * zoom
 	view = Transform2D(0, Vector2.ONE * zoom, 0, spare * 0.5 + Vector2(0, strip - TOP * zoom))
 
-	var survey: Survey = Survey.chart(key, shape_for(key), Vector2(0, TOP), size, count)
+	if not survey:
+		survey = chart(key, count, rules)
+	survey.finish()
 	_players = count
 	_canyon = survey.canyon
 	shape = _canyon.shape
@@ -418,6 +424,21 @@ func _init(key: int, count: int, options := Rules.new()) -> void:
 		pickups.append(Pickup.new(_hangable(survey.prizes), _hangable(survey.shelter.slice(0, 3)), key, rules))
 	_furnish(survey)
 	advance(0.0)
+
+
+## The canyon a map seed grows, before any work on it. It gets one or two big moving parts, of the
+## kinds the house rules allow.
+static func chart(key: int, count: int, options: Rules) -> Survey:
+	var survey := Survey.new(key, shape_for(key), Vector2(0, TOP), _size(options), count)
+	survey.parts = 2 if options.wide else 1
+	for kind: Survey.Piece in Survey.Piece.values():
+		if [options.lifts, options.glass, options.pods, options.doors, options.spikes][kind]:
+			survey.kinds.append(kind)
+	return survey
+
+
+static func _size(options: Rules) -> Vector2i:
+	return WIDE if options.wide else COMPACT
 
 
 ## The kind of canyon a map seed grows. A rare seed that can't fit everything on it moves on to
@@ -444,13 +465,8 @@ func _hangable(stops: Array[Vector2]) -> Array[Vector2]:
 	return roomy
 
 
-# One or two big moving parts, from the kinds the house rules allow.
+# Set up the big moving parts.
 func _furnish(survey: Survey) -> void:
-	var kinds: Array[Survey.Piece] = []
-	for kind: Survey.Piece in Survey.Piece.values():
-		if [rules.lifts, rules.glass, rules.pods, rules.doors, rules.spikes][kind]:
-			kinds.append(kind)
-	survey.furnish(kinds, 2 if rules.wide else 1)
 	if survey.lift:
 		lift = Platform.new(survey.lift.x, survey.lift.y, Survey.LIFT_WIDTH, Kind.LIFT)
 		platforms.append(lift)
