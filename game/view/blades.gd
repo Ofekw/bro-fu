@@ -10,6 +10,7 @@ const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Perks = preload("res://game/perks.gd")
 const Series = preload("res://game/series.gd")
+const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 const Perk = Perks.Perk
 const SPARK := 0.2
@@ -89,7 +90,7 @@ func _draw() -> void:
 		for fuse: Perks.Fuse in series.perks.fuses:
 			# A ring for how far it'll reach, closing in on the moment it goes off.
 			var tint := _color(fuse.sword.by)
-			var middle := stage.on_screen(fuse.at)
+			var middle := _show(stage, fuse.at, fuse.sword.height)
 			draw_arc(middle, fuse.reach * zoom, 0, TAU, 48, Color(tint, 0.9), 2.0 * zoom, true)
 			draw_circle(middle, fuse.reach * zoom * (1.0 - fuse.left / Perks.FUSE), Color(tint, 0.35))
 	for body: Fighter in series.fighters:
@@ -105,18 +106,28 @@ func _draw() -> void:
 			for i: int in 3:
 				var turn := body.daze * 9.0 + TAU * i / 3.0
 				var star := body.center() + Vector2(cos(turn) * 11.0, -24.0 * body.down + sin(turn) * 3.0)
-				draw_circle(stage.on_screen(star), 2.5 * zoom, Color.WHITE)
+				draw_circle(_show(stage, star, body.height), 2.5 * zoom, Color.WHITE)
 	for sword: Sword in series.swords:
 		if not sword.in_hand():
 			_loose(stage, sword)
 	for blast: Array in _blasts:
 		var size: float = blast[0].z * zoom
 		var fade := 1.0 - float(blast[2]) / FLASH
-		var middle := stage.on_screen(Vector2(blast[0].x, blast[0].y))
+		var middle := _put(stage, Vector2(blast[0].x, blast[0].y))
 		draw_circle(middle, size, Color(_color(blast[1]), 0.6 * fade))
 		draw_circle(middle, size * (0.55 + 0.35 * fade), Color(1, 1, 1, fade))
 	for spark: Vector3 in _sparks:
-		draw_circle(stage.on_screen(Vector2(spark.x, spark.y)), (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
+		draw_circle(_put(stage, Vector2(spark.x, spark.y), Slopes.HAND), (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
+
+
+# Where this place on the map shows. A canyon on its back lifts whatever is this many pixels above its lowest ground.
+func _show(stage: Arena, at: Vector2, height: float) -> Vector2:
+	return stage.on_screen(at) + stage.rise * height * smoothstep(0.1, 0.75, stage.tilt)
+
+
+# The same for something on the ground there, or this far above it.
+func _put(stage: Arena, at: Vector2, over := 0.0) -> Vector2:
+	return _show(stage, at, stage.relief.at(at) + over) if stage.tilt > 0.0 else stage.on_screen(at)
 
 
 # A prize is the very sword it makes of yours, in nobody's color, on a dark plate that sways a little.
@@ -126,7 +137,7 @@ func _offer(stage: Arena, prize: Perks.Prize) -> void:
 	var zoom := stage.view.get_scale().y
 	var grown := minf(1.0, prize.age / Perks.SHOWN)
 	var pop := 1.0 + 0.5 * sin(PI * grown) * (1.0 - grown)
-	var middle := stage.on_screen(prize.center(stage.down)) + Vector2(0, sin(_clock * 3.0) * 2.0 * zoom)
+	var middle := _put(stage, prize.center(stage.down)) + Vector2(0, sin(_clock * 3.0) * 2.0 * zoom)
 	var size := zoom * pop * lerpf(0.4, 1.0, grown)
 	draw_circle(middle, (PLATE + 2.5) * size, Look.PAPER)
 	draw_circle(middle, PLATE * size, Look.INK)
@@ -149,7 +160,7 @@ func _hold(stage: Arena, body: Fighter) -> void:
 	var from := body.swing.angle() - arc * side
 	var now := from + 2.0 * arc * side * done
 	if done > 0.1:
-		var middle := stage.on_screen(body.center())
+		var middle := _show(stage, body.center(), body.height)
 		var fade := Color(_color(body.id), 0.45 * clampf(1.0 - sword.age / Sword.SLASH_TIME, 0.0, 1.0))
 		var inner := sword.reach * 0.45
 		for i: int in 12:
@@ -165,7 +176,8 @@ func _hold(stage: Arena, body: Fighter) -> void:
 
 # A sword that starts here and points this way. What's in their other hand is the mirror image, and so is whoever turns round.
 func _carry(stage: Arena, body: Fighter, grip: Vector2, way: Vector2, side := 1.0) -> void:
-	var place := Transform2D(way.angle(), Vector2(1, side * body.facing * body.down) * LIGHT * stage.view.get_scale().y, 0, stage.on_screen(grip))
+	var place := Transform2D(way.angle(), Vector2(1, side * body.facing * body.down) * LIGHT * stage.view.get_scale().y, 0,
+		_show(stage, grip, body.height))
 	draw_mesh(_sword(body.kit, body.id), null, place)
 
 
@@ -179,7 +191,7 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	# Its middle is halfway along everything there is of it.
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5
 	draw_mesh(_sword(kit, sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
-		Transform2D(way.angle(), Vector2.ONE * size, 0, stage.on_screen(sword.pos) - way * from * size))
+		Transform2D(way.angle(), Vector2.ONE * size, 0, _show(stage, sword.pos, sword.height) - way * from * size))
 
 
 static func _length(kit: Array) -> float:
@@ -198,7 +210,7 @@ func _sword(kit: Array, id: int, hot := true) -> ArrayMesh:
 
 # Whoever is without theirs can be seen from afar.
 func _outline(stage: Arena, body: Fighter) -> void:
-	var middle := stage.on_screen(body.center())
+	var middle := _show(stage, body.center(), body.height)
 	var line := PackedVector2Array()
 	for i: int in 25:
 		line.append(middle + stage.view.basis_xform(Vector2.from_angle(TAU * i / 24.0) * Vector2(13, 22)))
