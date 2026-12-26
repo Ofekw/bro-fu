@@ -121,6 +121,8 @@ func _ready() -> void:
 
 
 func show_match(game: Series) -> void:
+	if series:
+		series.event.disconnect(_event)
 	series = game
 	arena = game.arena if game else null
 	_project()
