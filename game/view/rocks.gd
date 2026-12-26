@@ -6,45 +6,47 @@ const Look = preload("res://game/view/look.gd")
 const Shape = preload("res://game/view/shape.gd")
 
 
-# Stacks tiers into one rock. Each tier is its radius at the foot, its radius at the brow
-# and its height. Grain is how many units one band-unit covers, and squash flattens the
-# rock from front to back.
-static func stack(shape: Shape, key: int, tiers: Array, sides := 11, grain := 9.0, squash := 0.75) -> void:
+# A mesa worn into steps: cliffs with slopes of rubble between them. Each ring is its radius and how high
+# it lies, from the foot up. Every other corner lies further in, so the flanks are all buttresses
+# and gullies, and the light catches one side of each. Grain is how many units one band-unit covers,
+# and squash flattens the rock from front to back.
+static func mesa(shape: Shape, key: int, rings: Array, sides := 14, grain := 6.0, crease := 0.2, squash := 0.8) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = key
-	var y := 0.0
 	var lift := random.randf() * 19.0
-	for t: int in tiers.size():
-		var tier: Vector3 = tiers[t]
-		var count := maxi(6, sides - t)
-		var turn := random.randf() * TAU
-		var slide := Vector3(random.randf_range(-0.12, 0.12), 0, 0) * tier.x if t else Vector3.ZERO
-		var foot := PackedVector3Array()
-		var knee := PackedVector3Array()
-		var brow := PackedVector3Array()
-		var level := PackedFloat32Array()
-		for i: int in count:
-			var angle := turn + TAU * (i + random.randf_range(-0.32, 0.32)) / count
-			var way := Vector3(cos(angle), 0, sin(angle) * squash) * random.randf_range(0.86, 1.12)
-			foot.append(slide + way * tier.x + Vector3(0, y, 0))
-			brow.append(slide + way * tier.y * random.randf_range(0.95, 1.04) + Vector3(0, y + tier.z * random.randf_range(0.95, 1.02), 0))
-			# Halfway up, every crease bends in or out a little.
-			var bend := random.randf_range(0.42, 0.62)
-			knee.append(foot[i].lerp(brow[i], bend) + way * tier.x * random.randf_range(-0.05, 0.07))
-			# Bands kink at every crease because each corner is knocked a little out of level.
-			level.append(lift + random.randf_range(-0.22, 0.22))
-		var middle := slide + Vector3(0, y + tier.z, 0)
-		for i: int in count:
-			var j := (i + 1) % count
-			var lower := foot
-			for step: int in 2:
-				var upper := knee if step == 0 else brow
-				var heights := Vector4(level[i] + lower[i].y / grain, level[j] + lower[j].y / grain,
-					level[j] + upper[j].y / grain, level[i] + upper[i].y / grain)
-				shape.wall(lower[i], lower[j], upper[j], upper[i], random.randi() % Look.TONES, heights)
-				lower = upper
-			shape.tri(middle, brow[i], brow[j], Look.CREAM.lerp(Look.ORANGE, random.randf_range(0.0, 0.22)))
-		y += tier.z * 0.97
+	var ways: Array[Vector3] = []
+	var level := PackedFloat32Array()
+	for i: int in sides:
+		var angle := TAU * (i + random.randf_range(-0.28, 0.28)) / sides
+		ways.append(Vector3(cos(angle), 0, sin(angle) * squash) * (1.0 - crease * (i % 2) * random.randf_range(0.7, 1.3)))
+		# Bands kink at every crease because each corner is knocked a little out of level.
+		level.append(lift + random.randf_range(-0.2, 0.2))
+	var low := PackedVector3Array()
+	var middle := Vector3.ZERO
+	for r: int in rings.size():
+		var ring: Vector2 = rings[r]
+		var high := PackedVector3Array()
+		middle.y = ring.y
+		for i: int in sides:
+			var at := middle + ways[i] * ring.x * random.randf_range(0.94, 1.06)
+			if r:
+				at.y += random.randf_range(-0.015, 0.015) * rings[-1].y
+			high.append(at)
+		for i: int in sides if r else 0:
+			var j := (i + 1) % sides
+			var corners := [low[i], low[j], high[j], high[i]]
+			var heights := [level[i] + low[i].y / grain, level[j] + low[j].y / grain, level[j] + high[j].y / grain, level[i] + high[i].y / grain]
+			# Two facets, cut one way or the other.
+			for half: Array in [[0, 1, 2], [0, 2, 3]] if random.randf() < 0.5 else [[0, 1, 3], [1, 2, 3]]:
+				shape.chip(corners[half[0]], corners[half[1]], corners[half[2]], random.randi() % Look.TONES,
+					Vector3(heights[half[0]], heights[half[1]], heights[half[2]]))
+		low = high
+		# The next step may sit a little to one side.
+		if r % 2 == 0:
+			middle.x += random.randf_range(-0.05, 0.05) * ring.x
+	middle.y = rings[-1].y
+	for i: int in sides:
+		shape.tri(middle, low[i], low[(i + 1) % sides], Look.CREAM.lerp(Look.ORANGE, random.randf_range(0.0, 0.22)))
 
 
 # A slab that hangs in the air, flat on top and coming to a crooked point below.

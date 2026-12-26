@@ -100,12 +100,18 @@ const DAY := {
 	"mid_gain": Vector3(0.90, 0.70, 0.94),
 	"mid_lift": Vector3(0.02, 0.02, 0.10),
 	"deep": Color(0.10, 0.12, 0.62, 0.22),
-	"warm": Color("f49cc8", 0.46),
-	"cool": Color("8462f0", 0.80),
+	"warm": Color("fcae9c", 0.24),
+	"cool": Color("a486f8", 0.82),
 	"far": Color("cfc4ff", 0.92),
-	"fade": Vector2(140, 220),
+	# The rock far behind the fight: where the light on it comes from, how far a facet has to turn for
+	# none of it and for all of it, and what lit and dark facets fade to at the horizon.
+	"sunward": Vector3(0.74, 0.55, 0.38),
+	"relief": Vector2(0.58, 0.75),
+	"far_sides": [Color("ecc8f0"), Color("a8b2fc")],
+	"fade": Vector2(150, 460),
 	"veil": 0.45,
-	"mist": Color("8c6af2", 0.88),
+	"mist": Color("a88cf6", 0.62),
+	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"glow": Vector2(1.0, 0.6),
 	# What the light of a shot does to the rock beside it: how much it brings out of the rock's own colours,
@@ -179,12 +185,16 @@ const NIGHT := {
 	"mid_gain": Vector3(0.58, 0.40, 0.92),
 	"mid_lift": Vector3(0.03, 0.0, 0.12),
 	"deep": Color(0.03, 0.02, 0.36, 0.22),
-	"warm": Color("8c1cb4", 0.44),
-	"cool": Color("3414b4", 0.72),
+	"warm": Color("f03494", 0.52),
+	"cool": Color("5a22cc", 0.76),
 	"far": Color("b0389c", 0.85),
-	"fade": Vector2(140, 260),
+	"sunward": Vector3(0.74, 0.55, 0.38),
+	"relief": Vector2(0.56, 0.78),
+	"far_sides": [Color("f0488c"), Color("7a24b8")],
+	"fade": Vector2(150, 480),
 	"veil": 0.45,
-	"mist": Color("3a14b4", 0.78),
+	"mist": Color("4416b8", 0.6),
+	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("4a12d4", 0.55), Color("2c0cb0", 0.6), Color("4a12d4", 0.55), Color("4a12d4", 0.55)],
 	"glow": Vector2(0.65, 0.85),
 	"lamps": Vector3(0.9, 0.6, 0.85),
@@ -309,8 +319,10 @@ static func apply(next: Dictionary) -> void:
 	for name: String in ["warm", "cool", "far"]:
 		RenderingServer.global_shader_parameter_set("look_air_" + name, hour[name])
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
-	far_rock().set_shader_parameter(&"fade", hour.fade)
-	far_rock().set_shader_parameter(&"veil", hour.veil)
+	for name: StringName in [&"sunward", &"relief", &"fade", &"veil", &"mist_reach"]:
+		far_rock().set_shader_parameter(name, hour[name])
+	far_rock().set_shader_parameter(&"far_lit", hour.far_sides[0])
+	far_rock().set_shader_parameter(&"far_shade", hour.far_sides[1])
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
 	for ink: ShaderMaterial in [shot(), mark(), blow()]:

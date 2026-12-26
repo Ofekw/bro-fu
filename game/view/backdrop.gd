@@ -32,19 +32,33 @@ const NEAR_WIDTH := 400.0
 const MID_WIDTH := 560.0
 const FAR_WIDTH := 960.0
 const SKY_WIDTH := 1600.0
+# The rows of mesas beyond the gate, out to the horizon: the depths each lies between, how wide it runs
+# before it repeats, how many groups of rocks stand in it and how tall those are.
+const ROWS := [
+	[Vector2(-580, -480), 1200.0, 7, Vector2(0.85, 1.15)],
+	[Vector2(-830, -720), 1600.0, 11, Vector2(0.75, 1.1)],
+	[Vector2(-1090, -980), 2100.0, 15, Vector2(0.7, 1.05)],
+]
+# What a group is made of, from left to right: broad ones, with something slim beside them now and then.
+const GROUPS := [
+	[&"mesa"], [&"peak", &"mesa"], [&"mesa", &"crag"], [&"broad"], [&"broad", &"peak"], [&"mesa", &"peak"], [&"crag", &"broad"],
+]
 
 const CLOUDS := [&"cloud_a", &"cloud_b", &"cloud_c", &"cloud_d"]
 # Rocks that look right from any side.
-const SPUN := [&"stepped", &"butte", &"table", &"tower", &"spire", &"stump", &"shelf"]
-# The pierced mesa in the middle of the view: its outline and its hole, from left to right.
+const SPUN := [&"stepped", &"butte", &"table", &"tower", &"peak", &"mesa", &"crag", &"broad", &"spire", &"stump", &"shelf"]
+# The pierced mesa in the middle of the view: its outline and its hole, from left to right. It's open
+# down to the ground, so the rows behind it show through.
 const GATE := [
-	Vector2(-31, 0), Vector2(-28.5, 12), Vector2(-26, 24), Vector2(-20.5, 25.5), Vector2(-18.5, 37),
-	Vector2(-9.5, 38.5), Vector2(-8, 43), Vector2(5, 43.5), Vector2(8.5, 38.5), Vector2(15, 37),
-	Vector2(17.5, 30), Vector2(22.5, 28), Vector2(25, 14), Vector2(30, 0),
+	Vector2(-49, 0), Vector2(-43, 13), Vector2(-39, 27), Vector2(-36.5, 45), Vector2(-31, 48), Vector2(-29, 65),
+	Vector2(-25.5, 79), Vector2(-20, 81.5), Vector2(-17.5, 95), Vector2(-8, 97), Vector2(-6, 104), Vector2(9, 106),
+	Vector2(13, 98.5), Vector2(22, 96.5), Vector2(25, 84), Vector2(30, 81), Vector2(33, 65), Vector2(36, 49),
+	Vector2(41, 46), Vector2(44, 28), Vector2(48, 13), Vector2(54, 0),
 ]
 const GATE_HOLE := [
-	Vector2(-7.5, 0), Vector2(-8, 9), Vector2(-7.8, 18), Vector2(-6, 24.5), Vector2(-2.5, 29),
-	Vector2(1.8, 30), Vector2(6, 27.5), Vector2(8.6, 22), Vector2(9.6, 13), Vector2(10.4, 0),
+	Vector2(-17, 0), Vector2(-17.6, 22), Vector2(-17, 44), Vector2(-15.4, 61), Vector2(-12, 75), Vector2(-6, 85),
+	Vector2(1, 89), Vector2(8, 86), Vector2(14, 77), Vector2(17.6, 63), Vector2(19, 45), Vector2(19.6, 22),
+	Vector2(20, 0),
 ]
 
 var _rows := {}
@@ -64,16 +78,26 @@ func _ready() -> void:
 
 # Builds every shape once.
 func _library() -> void:
-	_add(&"stepped", _stack(3, [Vector3(56, 47, 50), Vector3(39, 32, 44), Vector3(21, 17.5, 38)], 13, 7.0), 16)
-	_add(&"butte", _stack(8, [Vector3(33, 27, 44), Vector3(22, 18.5, 40)], 11, 6.5), 16)
-	_add(&"table", _stack(21, [Vector3(66, 58, 30), Vector3(46, 41, 18)], 14, 6.0), 16)
-	_add(&"tower", _stack(34, [Vector3(20, 16, 40), Vector3(13, 10.5, 34), Vector3(7.5, 6, 18)], 9, 6.0), 16)
-	_add(&"spire", _stack(55, [Vector3(12.5, 9.6, 14), Vector3(8.2, 6.2, 10), Vector3(4.6, 3.6, 7)], 9, 2.6), 14)
-	_add(&"stump", _stack(89, [Vector3(17, 14.5, 9), Vector3(11, 9.6, 5)], 11, 2.6), 12)
-	_add(&"shelf", _stack(144, [Vector3(30, 28, 4.5)], 13, 2.4), 16)
-	_add(&"plinth", _stack(13, [Vector3(47, 41, 24), Vector3(38, 34, 17)], 15, 5.0), 2)
+	_add(&"stepped", _mesa(3, [Vector2(64, 0), Vector2(53, 16), Vector2(47, 41), Vector2(37, 49), Vector2(33, 78),
+		Vector2(24, 85), Vector2(21.5, 108), Vector2(14, 113), Vector2(12.5, 132)], 18, 6.0), 4)
+	_add(&"butte", _mesa(8, [Vector2(43, 0), Vector2(34, 12), Vector2(30, 36), Vector2(21, 45), Vector2(18.5, 66),
+		Vector2(12, 71), Vector2(10.5, 88)], 16, 5.5), 4)
+	_add(&"table", _mesa(21, [Vector2(76, 0), Vector2(63, 12), Vector2(58, 32), Vector2(47, 38), Vector2(44, 50)], 20, 5.5), 4)
+	_add(&"tower", _mesa(34, [Vector2(27, 0), Vector2(19, 14), Vector2(16, 42), Vector2(11, 50), Vector2(9.5, 76),
+		Vector2(6.5, 80), Vector2(5.5, 94)], 12, 5.5), 4)
+	_add(&"peak", _mesa(5, [Vector2(37, 0), Vector2(27, 16), Vector2(23.5, 42), Vector2(16, 52), Vector2(14, 76),
+		Vector2(8.5, 82), Vector2(7.5, 100)], 12, 6.5), 34)
+	_add(&"mesa", _mesa(12, [Vector2(47, 0), Vector2(37, 12), Vector2(33, 34), Vector2(25, 41), Vector2(22.5, 60),
+		Vector2(15, 64), Vector2(13.5, 74)], 12, 6.5), 34)
+	_add(&"crag", _mesa(27, [Vector2(21, 0), Vector2(14, 14), Vector2(12, 46), Vector2(8, 54), Vector2(6.5, 84)], 10, 6.5), 34)
+	_add(&"broad", _mesa(63, [Vector2(70, 0), Vector2(56, 12), Vector2(51, 38), Vector2(38, 46), Vector2(35, 62),
+		Vector2(17, 66), Vector2(15, 82)], 14, 6.5), 34)
+	_add(&"spire", _mesa(55, [Vector2(15, 0), Vector2(10.5, 4), Vector2(9, 12.5), Vector2(6, 15), Vector2(5.2, 23),
+		Vector2(3.2, 25), Vector2(2.8, 32)], 12, 2.6), 14)
+	_add(&"stump", _mesa(89, [Vector2(20, 0), Vector2(15.5, 3), Vector2(14, 8.5), Vector2(10.5, 10), Vector2(9.6, 14.5)], 14, 2.6), 12)
+	_add(&"shelf", _mesa(144, [Vector2(32, 0), Vector2(28, 2), Vector2(27, 4.5)], 16, 2.4), 16)
 	var gate := Shape.new()
-	Rocks.gate(gate, 13, GATE, GATE_HOLE, 13.0, 4.6)
+	Rocks.gate(gate, 13, GATE, GATE_HOLE, 16.0, 5.0)
 	_add(&"gate", gate.mesh(), 2)
 	_add(&"ground", _ground(), 1)
 	_add(&"patch", _patch(5), 60)
@@ -128,32 +152,35 @@ func tick(dt: float, quiet := false) -> void:
 	_move_train()
 
 
-# Pale tables and towers, low and close together.
+# Each group has a gap beside it, so every row shows between the rocks of the one in front.
 func _horizon() -> void:
-	for i: int in 9:
-		var kind: StringName = [&"table", &"butte", &"stepped", &"table", &"tower"][_random.randi() % 5]
-		_put(kind, (i - 4.5 + _some(-0.3, 0.3)) * SKY_WIDTH / 9.0, FLOOR, _some(-720, -560), SKY_WIDTH,
-			Vector3(1.5, _some(0.72, 1.12), 1.2))
+	for row: Array in ROWS:
+		var depths: Vector2 = row[0]
+		var sizes: Vector2 = row[3]
+		for i: int in row[2]:
+			var x: float = (i - row[2] * 0.5 + _some(0.0, 0.4)) * row[1] / row[2]
+			for kind: StringName in GROUPS[_random.randi() % GROUPS.size()]:
+				# Some squat, some tall, so no two of them look alike.
+				var wide := _some(0.8, 1.35)
+				_put(kind, x, FLOOR, _some(depths.x, depths.y), row[1], Vector3(wide, _some(sizes.x, sizes.y), wide))
+				x += 46.0 * wide
 
 
-# One group stands tall on the left, the rest keep low around the sun.
+# One group stands tall on the left, the rest leave the sun free.
 func _mesas() -> void:
 	_put(&"stepped", _some(-185, -160), FLOOR, -300, FAR_WIDTH, Vector3(1, _some(0.96, 1.08), 1))
 	_put(&"tower", _some(-112, -98), FLOOR, -285, FAR_WIDTH, Vector3(1.15, _some(0.98, 1.1), 1.15))
 	_put(&"table", _some(-250, -225), FLOOR, -250, FAR_WIDTH)
-	_put(&"tower", _some(-58, -44), FLOOR, -380, FAR_WIDTH, Vector3(1.0, 0.86, 1.0))
-	_put(&"butte", _some(78, 98), FLOOR, -330, FAR_WIDTH, Vector3(1.1, _some(0.92, 1.02), 1.1))
-	_put(&"tower", _some(128, 142), FLOOR, -350, FAR_WIDTH, Vector3(1.1, _some(0.94, 1.04), 1.1))
-	_put(&"butte", _some(195, 222), FLOOR, -290, FAR_WIDTH, Vector3(1.25, _some(0.9, 1.0), 1.1))
-	_put(&"stepped", _some(305, 340), FLOOR, -340, FAR_WIDTH, Vector3(1, _some(0.8, 0.95), 1))
-	_put(&"table", _some(20, 50), FLOOR, -430, FAR_WIDTH, Vector3(1.2, 1.0, 1))
+	_put(&"tower", _some(140, 162), FLOOR, -365, FAR_WIDTH, Vector3(1.0, _some(0.94, 1.04), 1.0))
+	_put(&"butte", _some(205, 232), FLOOR, -300, FAR_WIDTH, Vector3(1.1, _some(0.9, 1.0), 1.1))
+	_put(&"stepped", _some(400, 440), FLOOR, -350, FAR_WIDTH, Vector3(1, _some(0.8, 0.95), 1))
+	_put(&"tower", _some(500, 530), FLOOR, -300, FAR_WIDTH)
 
 
 # The gate, and the viaduct that runs from it to a mesa well past the edge.
 func _landmarks() -> void:
 	var middle := _some(-8, 2)
-	_put(&"plinth", middle, FLOOR, -172, MID_WIDTH, Vector3(1.12, 1, 0.7))
-	_put(&"gate", middle, FLOOR + 39, -166, MID_WIDTH, Vector3(1.2, 1.24, 1.0))
+	_put(&"gate", middle, FLOOR, -230, MID_WIDTH)
 	_portal = Vector3(middle + 30, -14, -290)
 	_across = 0.0
 	Look.cloud().set_shader_parameter(&"thin", 0.0)
@@ -247,9 +274,11 @@ func _put(name: StringName, x: float, y: float, z: float, width: float, size := 
 	_spots[name].append([Transform3D(Basis(Vector3.UP, turn).scaled(size), Vector3(x, y, z)), Color(width, y, size.y, 0), tint])
 
 
+# From front to back, so whatever a near rock hides isn't painted first.
 func _fill(many: MultiMesh, spots: Array) -> void:
 	assert(spots.size() <= many.instance_count)
 	many.visible_instance_count = spots.size()
+	spots.sort_custom(func(one: Array, other: Array) -> bool: return one[0].origin.z > other[0].origin.z)
 	for i: int in spots.size():
 		many.set_instance_transform(i, spots[i][0])
 		many.set_instance_custom_data(i, spots[i][1])
@@ -275,9 +304,9 @@ func _add(name: StringName, mesh: Mesh, most: int, material: Material = Look.far
 	_rows[name] = many
 
 
-static func _stack(key: int, tiers: Array, sides: int, grain: float) -> ArrayMesh:
+static func _mesa(key: int, rings: Array, sides: int, grain: float) -> ArrayMesh:
 	var shape := Shape.new()
-	Rocks.stack(shape, key, tiers, sides, grain)
+	Rocks.mesa(shape, key, rings, sides, grain)
 	return shape.mesh()
 
 
