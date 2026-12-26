@@ -71,6 +71,10 @@ func tick(flat: Overlay, dt: float) -> void:
 			# All there is of it is an arm for a Bro-Fu, which comes out of the floor.
 			middle = pair.place(body.id)
 			stand = middle.y + Fighter.HALF_HEIGHT * body.down
+		elif body.hp <= 0 and body.grave and body.grave.out > 0.0:
+			# Or the hand it points with from its grave.
+			middle = body.grave.pos
+			stand = middle.y + Fighter.HALF_HEIGHT * body.down
 		var places := flat._images(middle, REACH)
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)

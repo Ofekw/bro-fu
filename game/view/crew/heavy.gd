@@ -571,6 +571,33 @@ func _cord(kit: Facet) -> void:
 		kit.box(Vector3(0.016, 0.050, 0.016))
 
 
+# A hole in the chest plate and the ribs behind it. They are carved in his stance like the plates they sit in.
+func grim(kit: Facet) -> void:
+	var model: RefCounted = get_script().new()
+	model._stance()
+	model.solve(true)
+	model.fuss(1.0)
+	_still = model.bones
+	kit.paint(HOLLOW, 1.0)
+	var hole := []
+	for spot: Vector2 in [Vector2(-0.150, 0.770), Vector2(-0.100, 0.700), Vector2(-0.010, 0.695), Vector2(0.030, 0.760), Vector2(-0.005, 0.835), Vector2(-0.110, 0.840)]:
+		hole.append(Vector3(spot.x, spot.y, 0.17))
+		hole.append(Vector3(spot.x, spot.y, 0.232))
+	_carve(kit, CHEST, hole)
+	kit.paint(IVORY, 0.8)
+	for i: int in 3:
+		var rib := []
+		for corner: int in 8:
+			rib.append(Vector3(0.045 if corner & 1 else -0.165, 0.725 + 0.045 * i + (0.013 if corner & 2 else -0.013), 0.245 if corner & 4 else 0.20))
+		_carve(kit, CHEST, rib)
+
+
+func cuff(kit: Facet) -> void:
+	kit.paint(SHELL)
+	kit.on(GUN + 1, Vector3(0, 0.30, 0))
+	kit.box(Vector3(0.26, 0.10, 0.24))
+
+
 # --- Motion --------------------------------------------------------------------------------------
 
 
@@ -614,6 +641,25 @@ func idle() -> void:
 	hips(-0.048 + 0.020 * sway, 0.565 + 0.010 * heave, 0.02, 0.85)
 	_track(0.04 + 0.02 * heave, 1.0, 0.20 + 0.03 * sway)
 	swing_off(-1.02 + 0.04 * heave, 0.72 + 0.06 * sway, 0.26, 0.05)
+
+
+# The cannon has lost its front half, so it's an arm like the other one.
+func haunt(walking: bool, aloft: bool, rear: float) -> void:
+	super(walking, aloft, rear)
+	_steady = false
+
+
+# On the floor he keeps his own wide stance.
+func slouch(aloft: bool) -> void:
+	super(aloft)
+	if not aloft:
+		_stance()
+		hips(-0.05, 0.56, 0.02, 0.85)
+
+
+# That half cannon trails behind him.
+func pounce() -> void:
+	pass
 
 
 func run() -> void:
@@ -1088,3 +1134,8 @@ func alone(coiled: float, leaping: bool, dizzy: bool) -> void:
 func wreck() -> void:
 	_mood = Mood.GONE
 	_feel()
+
+
+# X for eyes, whatever he's doing.
+func rot() -> void:
+	wreck()

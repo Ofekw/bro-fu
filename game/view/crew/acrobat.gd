@@ -321,6 +321,22 @@ static func _bandage(kit: Facet, bone: int, list: Array, turn: float) -> void:
 	kit.skin(rings, true, true, [WRAP, LINEN, WRAP])
 
 
+# One lens is gone and the other burns.
+func grim(kit: Facet) -> void:
+	for side: float in [1.0, -1.0]:
+		kit.on(FACE, Vector3(0.078, 0.074, 0.046 * side), Vector3(0, -0.28 * side, -PI / 2))
+		kit.paint(HOLLOW if side > 0.0 else HOT, 1.0)
+		kit.skin([kit.ring(0.034, 0.052, 0.052, 0.052, 10), kit.ring(0.041, 0.030, 0.030, 0.030, 10)])
+	_cage(kit, [Vector4(0.004, 0.058, 0.050, 0.080), Vector4(0.040, 0.092, 0.070, 0.116), Vector4(0.096, 0.104, 0.082, 0.130), Vector4(0.150, 0.080, 0.076, 0.108)], 8, PI / 8, 1.10)
+
+
+func cuff(kit: Facet) -> void:
+	kit.paint(COBALT)
+	for side: float in [1.0, -1.0]:
+		kit.on(GUN + 1, Vector3(0, 0.30, 0), Vector3(0, 0, -0.9 * side))
+		kit.spike(kit.ring(0.06, 0.05, 0.05, 0.02, 4), Vector3(0, 0.24, 0))
+
+
 # --- Motion --------------------------------------------------------------------------------------
 
 
@@ -346,6 +362,20 @@ func idle() -> void:
 	sight(0.06 - 0.05 * bounce, 0.42 + 0.04 * bounce, 0.25, 0.36)
 	fling(-1.30 - 0.09 * sway - 0.05 * bounce, -0.24 + 0.10 * sway, 0.05)
 	_look()
+
+
+# The crest hangs limp. That has to be said here, because run() wants it up every tick. His chest sits higher than the
+# others'.
+func haunt(walking: bool, aloft: bool, rear: float) -> void:
+	super(walking, aloft, rear)
+	dials[HIP_Y] -= 0.03
+	_crest_to = 0.6
+
+
+# idle() turns the far knee the odd way.
+func slouch(aloft: bool) -> void:
+	super(aloft)
+	_knee_to.fill(Vector3.ZERO)
 
 
 func run() -> void:
@@ -759,3 +789,8 @@ func alone(coiled: float, leaping: bool, _dizzy: bool) -> void:
 # Goggles knocked askew.
 func wreck() -> void:
 	bones[FACE] *= Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(0.008, 0.030, 0.0))
+
+
+# The same, for as long as it walks.
+func rot() -> void:
+	wreck()

@@ -18,6 +18,8 @@ extends SceneTree
 #          and with the beam on, then the same three out of a loose head. --aim says where the other is.
 #          suits: one row per act and fighter, one column per hero in --heroes, 0 for none. --saddle=x,y,z
 #          tries the device somewhere else on their backs.
+#          grave: the hand out of a grave, one row per fighter and one column per angle in --aims, coming
+#          down from a ceiling below 0. --since is how many seconds it has been up.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
@@ -29,6 +31,8 @@ extends SceneTree
 #          ago it left below 0. In a chain it leaves at the end of the act, and "sent" is what comes after.
 # --hail=1 puts an arm up for a Bro-Fu, over any act, and --hum from 0 to 1 is how near it is to going
 #          off, with the other one where --aim points. With the act "lunge" the beam is out.
+# --undead=1 is somebody back from the grave, over any act. Their "dash" is the pounce, and --rear from 0 to 1 is how
+#          far they have reared up for it.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Arena := preload("res://game/arena.gd")
@@ -142,6 +146,7 @@ func _shoot() -> void:
 		"head": sheet = await _heads()
 		"arm": sheet = await _arms()
 		"suits": sheet = await _suits()
+		"grave": sheet = await _graves()
 	var zoom := int(_text("zoom", "1"))
 	if zoom > 1:
 		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
@@ -201,6 +206,10 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.hum = float(_text("hum", "0"))
 	model.beam = 1.0 if act == "lunge" and model.hum > 0.0 else 0.0
 	model.arm = float(_text("hail", "0"))
+	model.undead = "undead" in _args
+	model.rear = float(_text("rear", "0"))
+	if model.undead:
+		model.figure.armed = 0.0
 	var caught := act in ["catch", "sent"]
 	model.figure.footed = "air" not in _args
 	model.figure.let_go = float(_text("left", "1"))
@@ -343,6 +352,27 @@ func _aims() -> Image:
 				_play(model, acts[line], int(_text("ticks", "24")))
 				var at := Vector2i(cell.x * column, cell.y * (actor * acts.size() + line))
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
+		model.free()
+	return sheet
+
+
+func _graves() -> Image:
+	var who := _numbers("who", "0,1,2,3")
+	var angles := _numbers("aims", "90,50,20,130,160,-50")
+	var cell := _size("cell", "200x200")
+	var sheet := Image.create(cell.x * angles.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
+	_wall.visible = false
+	for actor: int in who.size():
+		var model := _enter(int(who[actor]))
+		for column: int in angles.size():
+			var angle := deg_to_rad(angles[column])
+			var down := -1.0 if angle < 0.0 else 1.0
+			_floor.visible = down > 0.0
+			_aim_at(cell, float(_text("ppu", "150")), Vector3(0, 0.45 * down, 0))
+			for tick: int in 30:
+				var since := maxf(0.01, float(_text("since", "0.5")) + (tick - 29) * STEP)
+				model.point(Vector2(cos(angle), -sin(angle)), since, down, STEP)
+			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * actor))
 		model.free()
 	return sheet
 

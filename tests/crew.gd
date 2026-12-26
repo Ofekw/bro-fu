@@ -7,7 +7,7 @@ extends SceneTree
 # map turns over meanwhile. A head that plays on has to look as big as the ball that can be hit, and a
 # punch has to look as long as it is. A dash goes hand first, whichever way it goes, and a caught shot is in
 # both hands. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
-# far on everybody.
+# far on everybody. Somebody undead is as easy to hit as before, and the hand out of a grave points where they'll leap.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -59,6 +59,7 @@ func _initialize() -> void:
 		_punch(who, problems)
 		_dash(who, problems)
 		_catch(who, problems)
+		_haunt(who, problems)
 		_dive(who, problems)
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
@@ -243,6 +244,55 @@ func _catch(who: int, problems: PackedStringArray) -> void:
 						var at := _flat(model.spot(bone)) - MIDDLE * down
 						if at.length() > REACH:
 							problems.append("%s has its body at %.2v" % [title, at])
+	model.free()
+
+
+# Somebody undead has to be as easy to hit as anybody else. The hand out of a grave points where they'll leap and stays
+# out of the floor, and after a bite the gun is back.
+func _haunt(who: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108, 4)
+	var body := Fighter.new(who, 0, arena.spawns[who], arena)
+	body.entry = 0.0
+	body.undead = true
+	var model: Node3D = Model.build(who, 0)
+	model.pose(body, STEP)
+	if model._parts[2].visible or not model._parts[3].visible or not model._parts[4].visible:
+		problems.append("%s doesn't look undead" % NAMES[who])
+	for down: float in [1.0, -1.0]:
+		model._down = down
+		for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DASH]:
+			var far := 0.0
+			for angle: int in range(0, 360, 45):
+				model.aim = Vector2.from_angle(deg_to_rad(angle))
+				model.pace = Vector2.ZERO
+				model.rear = 0.0
+				for tick: int in 15:
+					model.perform(Act.IDLE, STEP)
+				model.pace = _pace(act, model.aim, 1.0)
+				for rear: float in [0.0, 1.0]:
+					model.rear = rear
+					for tick: int in 20:
+						model.perform(act, STEP, model.pace * STEP)
+						far = maxf(far, (_flat(model.spot(Physique.HIPS)) - MIDDLE * down).length())
+						far = maxf(far, (_flat(model.spot(Physique.CHEST, Vector3(0, 0.09, 0))) - MIDDLE * down).length())
+			if far > REACH:
+				problems.append("%s leaves the hitbox undead in %s: %.2f" % [NAMES[who], Act.keys()[act], far])
+		var hand: AABB = model._parts[3].mesh.get_meta(&"boxes")[Physique.GUN]
+		for angle: int in range(15, 180, 30):
+			var way := Vector2.from_angle(deg_to_rad(-angle * down))
+			for tick: int in 30:
+				model.point(way, 0.5, down, STEP)
+			var line := _flat(model.spot(Physique.GUN, Vector3(0, 0.5, 0)) - model.spot(Physique.GUN))
+			if absf(line.angle_to(Vector2(way.x, -way.y))) > 0.15:
+				problems.append("%s points along %.2v from its grave, not at %d degrees" % [NAMES[who], line, angle])
+			for corner: int in 8:
+				if _flat(model.spot(Physique.GUN, hand.get_endpoint(corner))).y * down < 0.0:
+					problems.append("%s has its hand in the floor at %d degrees" % [NAMES[who], angle])
+	body.undead = false
+	for tick: int in 30:
+		model.pose(body, STEP)
+	if model._parts[3].visible or model._parts[4].visible or (model.figure.kitted() and model.limb(Physique.GUN).basis.y.length() < 0.5):
+		problems.append("%s doesn't get its gun back" % NAMES[who])
 	model.free()
 
 

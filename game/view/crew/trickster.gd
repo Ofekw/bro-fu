@@ -297,6 +297,21 @@ func _hood(kit: Facet) -> void:
 	kit.gloom = 1.0
 
 
+# Ribs below his shoulder pads and teeth on the mask.
+func grim(kit: Facet) -> void:
+	_cage(kit, [Vector4(-0.030, 0.088, 0.066, 0.100), Vector4(0.030, 0.108, 0.074, 0.116), Vector4(0.080, 0.126, 0.084, 0.134)])
+	for i: int in 4:
+		kit.on(HEAD, Vector3(0.120, 0.004, -0.030 + 0.020 * i) * SKULL_SIZE, Vector3.ZERO, SKULL_SIZE)
+		kit.box(Vector3(0.016, 0.022, 0.014))
+
+
+func cuff(kit: Facet) -> void:
+	kit.paint(TRIM)
+	for i: int in 4:
+		kit.on(GUN + 1, Vector3(0, 0.30, 0), Vector3(0, PI * 0.5 * i, -PI * 0.5))
+		kit.spike(kit.ring(0.06, 0.055, 0.055, 0.055, 4), Vector3(0, 0.19, 0))
+
+
 # --- Motion --------------------------------------------------------------------------------------
 
 
@@ -567,3 +582,9 @@ func fuss(dt: float) -> void:
 # He dies with his eyes open.
 func wreck() -> void:
 	bones[FACE] = bones[HEAD]
+
+
+# Eyes half shut and horns folded back.
+func rot() -> void:
+	bones[FACE] = bones[HEAD] * Transform3D(Basis.from_scale(Vector3(1, 0.45, 1)), Vector3(0, 0.0735 * 0.55, 0))
+	bones[HAT] = bones[HEAD] * Transform3D(Basis(Vector3.BACK, 0.45 + _whip), Vector3.ZERO)

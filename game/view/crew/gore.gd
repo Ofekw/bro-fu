@@ -264,6 +264,13 @@ func _init() -> void:
 	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true, true), _dice)
 	_ends.resize(ROPES * FALLS)
 	_slots.resize(STAINS)
+	# The stage warms up every shader it finds while the game loads. No fighter is there yet to show it this one.
+	var light := MeshInstance3D.new()
+	var ink := ShaderMaterial.new()
+	ink.shader = Model.HAZE
+	light.material_override = ink
+	light.visible = false
+	add_child(light)
 
 
 # Two draws of the same instances: the second shows whatever the wrapped world repeats at the sides.
@@ -589,6 +596,7 @@ func _style(left: Model.Remains) -> Wreck.Style:
 		&"punch": return Wreck.Style.PUNCH
 		&"beam": return Wreck.Style.BEAM
 		&"spikes", &"walls", &"rally", &"blast": return Wreck.Style.BURST
+		&"bite": return Wreck.Style.HEADLESS
 	var roll := _dice.randf()
 	match Powers.family(_causes.get(left.id, 0)):
 		# Discs cut people in half, saws take heads off, and rockets leave nothing standing.

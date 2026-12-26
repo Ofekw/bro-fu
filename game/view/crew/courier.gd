@@ -264,6 +264,23 @@ func _bag(kit: Facet) -> void:
 		kit.box(Vector3(0.014, 0.036, 0.022))
 
 
+# Hollow eyes with a light in each, and ribs where the shirt has gone.
+func grim(kit: Facet) -> void:
+	kit.paint(HOLLOW, 1.0)
+	kit.on(HEAD, Vector3(0.010, 0.080, 0) * BIG, Vector3.ZERO, Vector3.ONE * BIG)
+	kit.skin([kit.ring(-0.030, 0.082, 0.0, 0.069, 8), kit.ring(0.024, 0.094, 0.0, 0.073, 8)])
+	kit.paint(HOT, 1.0)
+	for side: float in [1.0, -1.0]:
+		kit.on(HEAD, Vector3(0.088, 0.078, 0.032 * side) * BIG, Vector3.ZERO, Vector3.ONE * BIG)
+		kit.box(Vector3(0.026, 0.040, 0.036))
+	_cage(kit, [Vector4(0.0, 0.080, 0.064, 0.102), Vector4(0.075, 0.108, 0.082, 0.136), Vector4(0.138, 0.082, 0.076, 0.118)])
+
+
+func cuff(kit: Facet) -> void:
+	kit.paint(LIME)
+	kit.skin(rows(kit, GUN + 1, [Vector4(0.27, 0.115, 0.115, 0.115), Vector4(0.34, 0.115, 0.115, 0.115)]))
+
+
 # --- Motion --------------------------------------------------------------------------------------
 
 
@@ -555,3 +572,10 @@ func fuss(dt: float) -> void:
 	pull += clampf(rise * 0.045, -0.75, 0.30) + 0.6 * gust
 	_swinging += ((pull - _swing) * 160.0 - _swinging * 13.0) * dt
 	_swing = clampf(_swing + _swinging * dt, -0.9, 0.9)
+
+
+# The cap has slipped.
+func rot() -> void:
+	var at := Vector3(0, 0.12, 0)
+	var turn := Basis(Vector3.RIGHT, 0.35) * Basis(Vector3.BACK, 0.25)
+	bones[HAT] = bones[HEAD] * Transform3D(turn, at - turn * at)
