@@ -25,6 +25,7 @@ func _boot(path := "") -> void:
 	game.controls_path = _controls_file(path)
 	game.stage_3d = false # The pixel checks in hud.gd read the flat picture.
 	root.add_child(game)
+	game.controls.pads.clear() # Nobody plays with the ones plugged into this computer.
 	game.set_physics_process(false)
 
 
@@ -99,6 +100,13 @@ func _run() -> void:
 	_fixed_view()
 	_off_axis()
 	_mouse_crossing()
+	_second_pad()
+	_untouched_pad()
+	_menus_by_mouse()
+	_typing_in()
+	_left_out()
+	_next_match()
+	_kept_seats()
 	_fresh_game()
 	_key(KEY_F)
 	_pad(9, JOY_BUTTON_A)
@@ -113,6 +121,7 @@ func _run() -> void:
 		_remove_controls_files()
 		quit(1)
 		return
+	_key(KEY_D) # Nobody at the keyboard would lose their fighter to pad 4, which waits for one.
 	var first := game.series
 	for frame: int in 17000:
 		game.tick(1.0 / 60)
@@ -140,8 +149,8 @@ func _run() -> void:
 		_fail("Two players pausing together must not exit the match")
 	_ticks(24)
 	_key(KEY_ESCAPE)
-	if game.series != null or game.controls.lineup() != [0, 1]:
-		_fail("Pause to lobby must keep the joined players")
+	if game.series != null or game.controls.lineup() != [0, 1, 2] or game.controls.seats[2].source != 4:
+		_fail("Pause to lobby must keep the joined players, and pad 4, which pressed Start during the first match")
 	_mixed_seats()
 	_opening_drop()
 	_analog_drop()
@@ -203,18 +212,20 @@ func _setup_pages() -> void:
 	_key(KEY_ESCAPE)
 	_key(KEY_O)
 	_key(KEY_ESCAPE)
-	if game.series or game.controls.humans() != [0, 2] or game.rules.worlds != Main.Rules.ALL_WORLDS - 2:
-		_fail("Modifiers must edit only the chosen pickup and survive guide and settings")
+	if game.series or game.controls.humans() != [0, 1, 2] or game.controls.seats[1].source != 4 or game.rules.worlds != Main.Rules.ALL_WORLDS - 2:
+		_fail("Modifiers must edit only the chosen pickup, let in a new pad and survive guide and settings")
 		return
 	_pad(3, JOY_BUTTON_B)
 	_pad(3, JOY_BUTTON_BACK)
 	_key(KEY_ESCAPE)
 	for step: int in 4:
 		_key(KEY_ENTER)
-	if not game.series or game.series.mode != Series.Mode.PAY or game.series.rules.worlds != Main.Rules.ALL_WORLDS - 2 or game.controls.seats[2].source != 3:
+	if not game.series or game.series.mode != Series.Mode.PAY or game.series.rules.worlds != Main.Rules.ALL_WORLDS - 2 \
+			or game.controls.seats[0].source != 3 or game.controls.seats[2].source != Controls.WASD:
 		_fail("Backing through setup must keep mode, teams and selected pickups")
 	_fresh_game()
-	_pad(8, JOY_BUTTON_START)
+	for press: int in 2:
+		_pad(8, JOY_BUTTON_START)
 	_click(Vector2(220, 190)) # Back from Modifiers
 	if game.page != Controls.Page.FIGHTERS or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
 		_fail("Back must show the quick duel dealt to the requesting pad")
@@ -240,8 +251,8 @@ func _unseated_steering() -> void:
 				_press(KEY_D, true)
 			_ticks(3)
 			confirm.call()
-			if game.page != Controls.Page.FIGHTERS or game.mode != Series.Mode.SLAYER or game.controls.cursor != 0 or not game.controls.lineup().is_empty():
-				_fail("Browsing Mode must not join, move a seat or advance twice")
+			if game.page != Controls.Page.FIGHTERS or game.mode != Series.Mode.SLAYER or game.controls.cursor != int(pad) or game.controls.lineup() != ([0] if pad else []):
+				_fail("Browsing Mode must not advance twice, and only a pad may have a seat on the next page")
 				return
 			if release == "before seating":
 				let_go.call()
@@ -302,6 +313,7 @@ func _modifier_steering() -> void:
 		if game.controls.seats[0].move_axis() != 0 or not is_equal_approx(game.controls.seats[1].move_axis(), -direction * 0.5):
 			_fail("Release should stop the keyboard and restore the pad's opposing stick")
 	_fresh_game()
+	game.next_seed = 108
 	_key(KEY_F)
 	_pad(7, JOY_BUTTON_A)
 	_key(KEY_ENTER)
@@ -316,8 +328,10 @@ func _modifier_steering() -> void:
 	_pad_press(9, JOY_BUTTON_DPAD_RIGHT, true)
 	_pad(9, JOY_BUTTON_START)
 	_ticks(69)
-	if game.series.players != [0, 1] or game.controls.seats[1].source != 7 or game.series.fighters[0].velocity.x or game.series.fighters[1].velocity.x:
-		_fail("Back and guide releases must clear steering; a spare pad cannot take a seat or steer it")
+	if game.series.players != [0, 1, 2] or game.controls.seats[1].source != 7 or game.series.fighters[0].velocity.x or game.series.fighters[1].velocity.x:
+		_fail("Back and guide releases must clear steering, and a late pad cannot take a seat or steer it")
+	if game.controls.seats[2].source != 9 or game.controls.seats[2].move_axis() != 1:
+		_fail("A late pad's first press must bring it in and still count as its direction")
 
 
 func _quick_start() -> void:
@@ -365,9 +379,12 @@ func _quick_start() -> void:
 		_fail("A pre-joined human should keep their own device when starting alone")
 	_fresh_game()
 	_key(KEY_F)
+	_pad(7, JOY_BUTTON_START)
+	if game.page != Controls.Page.FIGHTERS or game.controls.seat_of(7) != 1:
+		_fail("The first Start on a pad without a fighter must get it one and do nothing else")
 	_play(7)
-	if not game.series or game.controls.humans() != [0] or game.controls.seats[0].source != Controls.WASD:
-		_fail("Start alone on a spare pad must not join or replace a seated human")
+	if not game.series or game.controls.seats[0].source != Controls.WASD or game.controls.seats[1].source != 7:
+		_fail("The next Starts must begin a duel between the two of them")
 	_fresh_game()
 	_key(KEY_C)
 	_key(KEY_C)
@@ -487,16 +504,19 @@ func _spare_join() -> void:
 	_key(KEY_F)
 	_pad(1, JOY_BUTTON_A)
 	_pad(1, JOY_BUTTON_DPAD_UP)
-	_pad(7, JOY_BUTTON_DPAD_LEFT)
+	_key(KEY_A)
 	_pad(7, JOY_BUTTON_A)
 	if game.controls.humans() != [0, 2] or game.notice_time <= 0 or not "SELECT A CPU" in game.notice:
 		_fail("A spare pad on a teammate must be directed to a CPU, not asked to leave")
-	_pad(7, JOY_BUTTON_DPAD_RIGHT)
+	_key(KEY_D)
 	if game.notice_time > 0:
 		_fail("Moving onto a CPU must clear the occupied warning")
 	_pad(7, JOY_BUTTON_A)
 	if game.controls.seats[1].source != 7 or game.controls.seats[2].source != 1:
 		_fail("A must take the focused CPU without moving the teammate")
+	_pad(8, JOY_BUTTON_DPAD_LEFT)
+	if game.controls.seats[3].source != 8:
+		_fail("Any other button must take the last CPU instead of moving the choice")
 	_fresh_game()
 	_key(KEY_F)
 	_pad(1, JOY_BUTTON_A)
@@ -579,8 +599,8 @@ func _lobby_guide() -> void:
 	_pad(7, JOY_BUTTON_DPAD_DOWN)
 	_pad(7, JOY_BUTTON_A)
 	_pad(7, JOY_BUTTON_START)
-	if game.series or game.controls.humans() != [0]:
-		_fail("Trying controls in the guide must not join a seat or start play")
+	if game.series or game.controls.humans() != [0, 1]:
+		_fail("The press that opens the guide must bring its pad in, and trying controls there must not start play")
 		return
 	_pad(7, JOY_BUTTON_B)
 	if not game.guide:
@@ -712,7 +732,8 @@ func _mode_recall() -> void:
 	if not game.rules.dynamic_camera:
 		_fail("Older presets must retain the moving camera")
 	_key(KEY_TAB)
-	_pad(5, JOY_BUTTON_Y)
+	for press: int in 2: # The first one only brings the pad in.
+		_pad(5, JOY_BUTTON_Y)
 	_key(KEY_ENTER)
 	var last := Main.Rules.WORLD_NAMES.size() - 2
 	_click(Hud.choice_rect(last, last + 1).get_center())
@@ -1241,24 +1262,25 @@ func _shuffle_controls() -> void:
 
 func _late_join_controls() -> void:
 	# Mid-series the editor belongs to its opener's seat. A late joiner takes a CPU in
-	# pause and then edits their own layout; a pad back under a new id does the same.
-	_fresh_game()
-	game.next_seed = 108
-	_key(KEY_F)
-	_key(KEY_C)
-	_play()
-	_ticks(68)
-	_key(KEY_ESCAPE)
-	_ticks(30)
-	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
-	if game.settings or game.notice != "TAKE A SEAT TO REBIND":
-		_fail("An unseated pad in pause must be told to take a seat, not open the editor")
-	_pad(9, JOY_BUTTON_DPAD_RIGHT) # Select the CPU
-	_pad(9, JOY_BUTTON_A)
+	# pause and edits their own layout with the same press; a pad back under a new id can do it too.
+	for friend: bool in [true, false]:
+		_fresh_game()
+		game.next_seed = 108
+		_key(KEY_F)
+		if friend:
+			_pad(4, JOY_BUTTON_A)
+		else:
+			_key(KEY_C)
+		_play()
+		_ticks(68)
+		_key(KEY_ESCAPE)
+		_ticks(30)
+		_pad(9, JOY_BUTTON_LEFT_SHOULDER)
+		if friend and (game.settings or game.notice != "TAKE A SEAT TO REBIND"):
+			_fail("With no fighter to take, a pad in pause must be told to take a seat, not open the editor")
 	if game.controls.seat_of(9) != 1:
 		_fail("A new pad must be able to take the CPU fighter in pause")
 		return
-	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
 	var screen := game.settings
 	if not screen or not screen.locked or screen.seat != 1:
 		_fail("The late joiner's editor must open locked on their own seat")
@@ -1307,14 +1329,19 @@ func _break_ownership() -> void:
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(4, JOY_BUTTON_A)
+	_play()
+	_ticks(68)
+	_pad(9, JOY_BUTTON_START)
+	_pad(9, JOY_BUTTON_BACK)
+	if game.paused or game.notice != "YOU'RE IN THE NEXT MATCH":
+		_fail("A controller without a fighter must not stop two people, and must hear when it's in, not '%s'" % game.notice)
+	_fresh_game()
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
 	_key(KEY_C)
 	_play()
 	_ticks(68)
-	var notice := game.notice
-	_pad(9, JOY_BUTTON_START)
-	_pad(9, JOY_BUTTON_BACK)
-	if game.paused or game.notice != notice:
-		_fail("A controller without a fighter must be ignored, silently, mid-match")
 	_pad(4, JOY_BUTTON_START)
 	if not game.paused or game.pause_owner != 4:
 		_fail("A seated pad must call its own break")
@@ -1335,10 +1362,8 @@ func _break_ownership() -> void:
 		_fail("Any seated player may open their own controls in another's break")
 	_key(KEY_ESCAPE)
 	_pad(9, JOY_BUTTON_DPAD_RIGHT)
-	_pad(9, JOY_BUTTON_DPAD_RIGHT) # The CPU in P3
-	_pad(9, JOY_BUTTON_A)
 	if game.controls.seat_of(9) != 2:
-		_fail("Anyone may take a CPU fighter during someone else's break")
+		_fail("Anyone may take a CPU fighter during someone else's break, with any button")
 	_key(KEY_G)
 	if game.controls.seats[0].source != Controls.CPU or game.pause_owner != 4:
 		_fail("Others may yield their own fighter without taking over the break")
@@ -1384,15 +1409,17 @@ func _open_breaks() -> void:
 	_key(KEY_ENTER)
 	_ticks(30)
 	_pad(4, JOY_BUTTON_START)
+	if game.paused or game.controls.seat_of(4) != 1:
+		_fail("The returning pad's first press must retake its fighter and do nothing else")
+	_pad(4, JOY_BUTTON_START)
 	if not game.paused or game.pause_owner != 4:
-		_fail("A pad whose fighter waits for it may call a break")
-	_pad(4, JOY_BUTTON_A)
+		_fail("Back in its fighter, a pad may call a break")
 	_ticks(12)
 	_pad(4, JOY_BUTTON_START)
-	if game.paused or game.controls.seat_of(4) != 1:
-		_fail("The returning pad must retake its fighter and resume its own break")
+	if game.paused:
+		_fail("The returning pad must be able to resume its own break")
 
-	# With every human yielded, anyone may stop the match, and that device runs the break.
+	# With every human yielded, the keyboard may still stop the match, and it runs that break. A pad gets a fighter instead.
 	_ticks(30)
 	_key(KEY_ESCAPE)
 	_ticks(30)
@@ -1403,16 +1430,26 @@ func _open_breaks() -> void:
 		_fail("Expected an all-CPU match after both players yield")
 		return
 	_ticks(30)
-	_pad(11, JOY_BUTTON_START)
-	if not game.paused or game.pause_owner != 11:
-		_fail("With no humans seated, any device must be able to pause")
-	_ticks(12)
 	_key(KEY_ENTER)
-	if not game.paused or game.notice != "ONLY THAT PAD CAN RESUME":
-		_fail("The device that paused an all-CPU match runs that break, got '%s'" % game.notice)
-	_pad(11, JOY_BUTTON_START)
+	if not game.paused or game.pause_owner != Controls.WASD:
+		_fail("With no humans seated, the keyboard must be able to pause")
+	_ticks(12)
+	for press: int in 2: # The first one gets it a fighter.
+		_pad(11, JOY_BUTTON_START)
+	if not game.paused or game.controls.seat_of(11) < 0 or game.notice != "ONLY THE KEYBOARD CAN RESUME":
+		_fail("The keyboard that paused an all-CPU match runs that break, got '%s'" % game.notice)
+	_key(KEY_ENTER)
 	if game.paused:
-		_fail("The device that paused an all-CPU match must be able to resume")
+		_fail("The keyboard that paused an all-CPU match must be able to resume")
+	_ticks(30)
+	_pad(11, JOY_BUTTON_START)
+	_ticks(30)
+	_pad(11, JOY_BUTTON_B)
+	_key(KEY_ENTER)
+	_ticks(30)
+	_pad(12, JOY_BUTTON_START)
+	if game.paused or game.controls.seat_of(12) < 0:
+		_fail("With no humans seated, a pad's Start must get it a fighter instead of stopping the match")
 
 
 func _bind_warnings() -> void:
@@ -2050,7 +2087,241 @@ func _countdown_focus() -> void:
 	_key(KEY_ESCAPE)
 
 
+# One touch of a gamepad. Nothing is held after it.
+func _act(device: int, what: String) -> void:
+	match what:
+		"start": _pad(device, JOY_BUTTON_START)
+		"back": _pad(device, JOY_BUTTON_BACK)
+		"a": _pad(device, JOY_BUTTON_A)
+		"b": _pad(device, JOY_BUTTON_B)
+		"stick", "trigger":
+			for value: float in [0.9, 0.0]:
+				_axis(device, JOY_AXIS_LEFT_X if what == "stick" else JOY_AXIS_TRIGGER_RIGHT, value)
+
+
+func _plug_in(devices: Array) -> void:
+	for device: int in devices:
+		game._pad_changed(device, true)
+
+
+func _finish() -> void:
+	game.series.phase = Series.Phase.DONE
+	game.series.clock = 1.0
+
+
+func _all_in(devices: Array) -> bool:
+	return game.series != null and devices.all(func(device: int) -> bool: return game.controls.seat_of(device) in game.series.players)
+
+
+# Brings one gamepad from the title to this place by itself.
+func _bring_to(place: String, device: int) -> void:
+	var steps: int = {"title": 0, "modes": 1, "fighters": 2, "modifiers": 3}.get(place, 4)
+	for step: int in steps:
+		_pad(device, JOY_BUTTON_START)
+	if place in ["fight", "pause", "results"]:
+		_ticks(69)
+	if place == "pause":
+		_pad(device, JOY_BUTTON_START)
+		_ticks(24)
+	elif place == "results":
+		_finish()
+
+
+# Two people with a gamepad each: whatever the second one touches first, and wherever, both are in the match, and that first
+# touch does nothing else. A browser can keep a gamepad to itself until somebody presses something on it.
+func _second_pad() -> void:
+	for known: bool in [true, false]:
+		for what: String in ["start", "back", "a", "b", "stick", "trigger"]:
+			for place: String in ["title", "modes", "fighters", "modifiers", "countdown", "fight", "pause", "results"]:
+				_boot()
+				game.next_seed = 108
+				if known:
+					_plug_in([5, 6])
+				_bring_to(place, 5)
+				var before := [game.page, game.series, game.paused]
+				_act(6, what)
+				if not known:
+					_plug_in([6]) # The news of a new gamepad can come after its first press.
+				var told := "%s on %s by a gamepad that's %s" % [what, place, "there from the start" if known else "new"]
+				# Before anyone chooses a fighter, and when it leaves the results, a press works as it always did.
+				var out: bool = place == "results" and what == "back"
+				if place not in ["title", "modes"] and not out and (game.controls.seat_of(6) < 0 or before != [game.page, game.series, game.paused]):
+					_fail("The first touch must get a fighter and do nothing else: " + told)
+				for step: int in 4:
+					if not game.series or game.series.phase == Series.Phase.DONE:
+						_pad(5, JOY_BUTTON_START)
+				if not _all_in([5, 6]):
+					_fail("Both must be in the match: " + told)
+					return
+				if game.series.players.size() > 2 and not out:
+					_fail("Two people must not get a computer player who only made up the number: " + told)
+	# Even when one of them began alone against the computer.
+	_boot()
+	_plug_in([5, 6])
+	_pad(6, JOY_BUTTON_X)
+	_ticks(69)
+	_act(5, "stick")
+	if not _all_in([5, 6]):
+		_fail("Whoever touches a gamepad must be able to join a match somebody began alone")
+
+
+# A gamepad nobody touches has a fighter too. The computer plays it and gives it back at the first touch. Drift is no touch.
+func _untouched_pad() -> void:
+	for what: String in ["start", "back", "a", "stick", "trigger"]:
+		_boot()
+		game.next_seed = 108
+		_plug_in([5, 6])
+		_bring_to("fight", 5)
+		var seat := game.controls.seats[1]
+		for value: float in [0.3, 0.45, -0.4]:
+			_axis(6, JOY_AXIS_LEFT_X, value)
+		if game.series.players != [0, 1] or seat.source != Controls.CPU:
+			_fail("The computer must play for a gamepad nobody has touched")
+		_ticks(100)
+		_act(6, what)
+		if game.paused or seat.source != 6:
+			_fail("A first touch (%s) in a match must give them their fighter and do nothing else" % what)
+	_boot()
+	_plug_in([5, 6])
+	_bring_to("fight", 5)
+	_axis(6, JOY_AXIS_LEFT_X, -0.9)
+	if game.controls.seats[1].move_axis() > -0.5:
+		_fail("The stick that brings somebody in must steer at once")
+
+
+# Somebody clicks through the menus with the mouse, and then everyone picks up a gamepad. The keyboard only has a fighter
+# because somebody had to play, so it goes to whoever waits for one, or to the computer until the match is over.
+func _menus_by_mouse() -> void:
+	for known: bool in [true, false]:
+		_boot()
+		game.next_seed = 108
+		if known:
+			_plug_in([5, 6])
+		for step: int in 4:
+			_key(KEY_ENTER)
+		_ticks(69)
+		for device: int in [5, 6]:
+			_act(device, "start")
+		if game.paused or not _all_in([5]) or _all_in([6]) != known or (not known and game.notice != "YOU'RE IN THE NEXT MATCH"):
+			_fail("Both must get a computer player's fighter, or hear when they're in: '%s'" % game.notice)
+		_ticks(320)
+		if not _all_in([5, 6]) or game.controls.seat_of(Controls.WASD) >= 0:
+			_fail("After five seconds a keyboard nobody touches must give its fighter away")
+		_finish()
+		_pad(5, JOY_BUTTON_START)
+		if not _all_in([5, 6]) or game.series.players.size() != 2:
+			_fail("The next match must be between the two gamepads, not %s" % [game.series.players])
+
+
+# The keyboard can come into a fight too: with F for a computer player's fighter, and with any key for a move for its own.
+func _typing_in() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_pad(5, JOY_BUTTON_A)
+	_play(5)
+	_ticks(69)
+	_key(KEY_W)
+	if game.controls.seat_of(Controls.WASD) >= 0 or not "TAKES OVER A COMPUTER PLAYER" in game.notice:
+		_fail("A key for a move must only say how to come in, got '%s'" % game.notice)
+	_key(KEY_F)
+	if game.paused or game.controls.seat_of(Controls.WASD) != 1:
+		_fail("F must take over a computer player in the middle of a match")
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_G)
+	_key(KEY_ENTER)
+	_ticks(12)
+	if game.paused or game.controls.seats[1].source != Controls.CPU:
+		_fail("Whoever leaves during a break must hand over to the computer")
+	_key(KEY_W)
+	if game.controls.seat_of(Controls.WASD) != 1:
+		_fail("Any key for a move must bring the keyboard's own fighter back")
+
+
+# Whoever leaves stays out until they ask for a fighter again. In a fight any button asks, but never a stick that's bumped.
+func _left_out() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	_plug_in([5, 6])
+	for device: int in [5, 6]:
+		_pad(device, JOY_BUTTON_A)
+	_pad(6, JOY_BUTTON_B)
+	for what: String in ["stick", "trigger", "b"]:
+		_act(6, what)
+	if game.controls.lineup() != [0]:
+		_fail("Whoever left must stay out, and nobody may keep their place")
+	_act(6, "start")
+	if game.page != Controls.Page.FIGHTERS or game.controls.seat_of(6) != 1:
+		_fail("Start must bring back somebody who left, and do nothing else")
+	_pad(6, JOY_BUTTON_B)
+	_play(5)
+	_ticks(69)
+	_act(6, "stick")
+	if game.controls.seat_of(6) >= 0:
+		_fail("A bumped stick must not bring back somebody who left")
+	_act(6, "b")
+	if game.paused or not _all_in([5, 6]):
+		_fail("In a fight any button must bring them back")
+
+
+# Whoever finds only people fighting is in the next match, as long as there are places.
+func _next_match() -> void:
+	_fresh_game()
+	game.next_seed = 108
+	for device: int in [5, 6]:
+		_pad(device, JOY_BUTTON_A)
+	_play(5)
+	_ticks(69)
+	for device: int in [7, 8]:
+		_act(device, "start")
+	if game.paused or game.controls.lineup() != [0, 1] or game.notice != "YOU'RE IN THE NEXT MATCH":
+		_fail("Nobody may stop two people's match, and they must hear when they're in, not '%s'" % game.notice)
+	_finish()
+	_pad(5, JOY_BUTTON_START)
+	if not _all_in([5, 6, 7, 8]):
+		_fail("Whoever waited must be in the rematch")
+	_ticks(69)
+	_act(9, "start")
+	if game.paused or game.notice != "ALL SEATS TAKEN":
+		_fail("A fifth gamepad must hear that it's full, not '%s'" % game.notice)
+
+
+# The seat kept for a gamepad opens when it's unplugged, when somebody goes back a page and when they take the computer player
+# out. A touch while someone reads the guide counts once it closes.
+func _kept_seats() -> void:
+	_fresh_game()
+	_key(KEY_F)
+	_plug_in([6])
+	if game.controls.lineup() != [0, 1] or game.controls.kept_for(1) != 6:
+		_fail("A gamepad that's plugged in here must have a seat kept for it")
+	game._pad_changed(6, false)
+	if game.controls.lineup() != [0]:
+		_fail("The seat kept for a gamepad must open when it's gone")
+	_plug_in([6])
+	_key(KEY_ESCAPE)
+	if game.page != Controls.Page.MODE or game.controls.lineup() != [0]:
+		_fail("Going back must open the seats nobody came for")
+	_key(KEY_ENTER)
+	_key(KEY_A)
+	_key(KEY_C)
+	if game.controls.lineup() != [0]:
+		_fail("Somebody must be able to take out the computer player who keeps a seat")
+	_act(6, "stick")
+	if game.controls.seat_of(6) != 1:
+		_fail("After that any touch must be enough to come in")
+	_fresh_game()
+	_key(KEY_F)
+	_key(KEY_H)
+	_act(6, "a")
+	if not game.guide or game.controls.seat_of(6) >= 0:
+		_fail("A touch in the guide must wait until it closes")
+	_key(KEY_H)
+	if game.controls.seat_of(6) != 1:
+		_fail("Once the guide closes, whoever pressed something there must have a fighter")
+
+
 func _mixed_seats() -> void:
+	_pad(4, JOY_BUTTON_B)
 	_pad(9, JOY_BUTTON_B)
 	_pad(4, JOY_BUTTON_X)
 	_key(KEY_C)
@@ -2260,12 +2531,12 @@ func _claim_direction() -> void:
 		_stand([Vector2(540, 648), Vector2(740, 648)])
 		_key(KEY_ESCAPE)
 		_ticks(24)
+		_pad_press(11, JOY_BUTTON_DPAD_LEFT, true)
 		_pad(7, JOY_BUTTON_B)
 		_axis(7, JOY_AXIS_LEFT_X, -0.58)
 		if timing != "after":
 			_pad_press(7, JOY_BUTTON_DPAD_RIGHT, true)
 		_pad_press(7, JOY_BUTTON_DPAD_DOWN, true)
-		_pad_press(11, JOY_BUTTON_DPAD_LEFT, true)
 		if timing == "disconnect":
 			Input.joy_connection_changed.emit(7, false)
 		elif timing == "focus":
@@ -2480,7 +2751,7 @@ func _cpu_objectives() -> void:
 		for id: int in 4:
 			_key(KEY_C)
 		for i: int in mode:
-			_pad(3, JOY_BUTTON_Y)
+			_key(KEY_TAB)
 		_play()
 		var series := game.series
 		var results: Array[int] = []
@@ -2499,7 +2770,7 @@ func _cpu_objectives() -> void:
 		print(Series.MODE_NAMES[mode], " 2v2 CPU points by map ", results, " by side ", earned, " maps won ", series.scores)
 		if results.min() < 3 or earned.min() < 2:
 			_fail("Each CPU team must pursue the goal, including on later maps")
-		_pad(3, JOY_BUTTON_START)
+		_key(KEY_ENTER)
 		if game.series == series or game.series.map != 1 or game.series.mode != mode or game.series.scores.max():
 			_fail("Rematch must keep the objective but reset the route and score")
 
@@ -2659,16 +2930,14 @@ func _pause_guard() -> void:
 			_ticks(8)
 			_press(KEY_G, false)
 			var slots := game.controls.seats
-			var fourth := Controls.CPU if cause == "disconnect" else 0
-			if not game.paused or not game.series or slots[0].source != Controls.WASD or slots[1].source != 9 or slots[3].source != fourth:
+			# After a lost pad, its first Dodge brings it back.
+			if not game.paused or not game.series or slots[0].source != Controls.WASD or slots[1].source != 9 or slots[3].source != 0:
 				_fail("Early Dodge/Back lost a fighter or exited during " + cause)
 				return
 			_pad(9, JOY_BUTTON_B)
 			if slots[1].source != Controls.CPU:
 				_fail("A fresh post-guard Dodge should yield P2")
 			_pad(9, JOY_BUTTON_A)
-			if cause == "disconnect":
-				_pad(0, JOY_BUTTON_X)
 			if cause == "start":
 				_pad(0, JOY_BUTTON_START) # Pad 0's break; a lost pad's break is open
 			else:

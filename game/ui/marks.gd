@@ -183,6 +183,10 @@ const LINKS := 12
 const HANGS := 1.6
 const DROPS := 0.16
 const SETTLES := 0.35
+# Once somebody takes over a fighter in the middle of a match, how long their stone is big and shows what they play with, and
+# how big that is.
+const GREETS := 1.5
+const GREETING := 26.0
 # The light around a shot, in world pixels. The ring that closes in on whoever comes back opens this far for one.
 const SHINE := 10.0
 
@@ -464,6 +468,14 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 # Where on screen a prize comes from: out of its piñata, or from the sign over its gong.
 func _source() -> Vector2:
 	return pin(series.pinata.pos) if series.pinata else _prize_sign.held
+
+
+# Somebody has taken over this fighter in the middle of a match: their marker flashes, its stone is big for a moment, and
+# over it is what they play with.
+func greet(id: int, device: int) -> void:
+	_marks[id].flash = Marker.FLASH
+	_marks[id].named = GREETS
+	_puff(Icon.KEYS if device == Controls.WASD else Icon.PAD, Look.PAPER, GREETING, _body(id).pos, GREETS, id)
 
 
 # The prize is there to be had, from here.

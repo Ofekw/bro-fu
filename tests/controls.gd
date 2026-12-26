@@ -30,7 +30,46 @@ func _initialize() -> void:
 	_check_trigger_through_disconnect()
 	_check_trigger_through_focus_loss()
 	_check_menu_roles()
+	_check_touches()
+	_check_places()
 	quit(failures)
+
+
+# What counts as somebody touching a gamepad: a button, a trigger, or a stick that was at rest. The right stick's first word is
+# where it rests, because an unknown gamepad can have a trigger there.
+func _check_touches() -> void:
+	var inputs := Controls.new()
+	for step: Array in [
+		[_button(4, JOY_BUTTON_START, true), true], [_button(4, JOY_BUTTON_START, false), false],
+		[_trigger(4, JOY_AXIS_LEFT_X, 0.3), false], [_trigger(4, JOY_AXIS_LEFT_X, -0.7), true], [_trigger(4, JOY_AXIS_LEFT_X, -0.9), false],
+		[_trigger(4, JOY_AXIS_LEFT_X, 0.1), false], [_trigger(4, JOY_AXIS_LEFT_Y, 0.8), true],
+		[_trigger(4, JOY_AXIS_TRIGGER_LEFT, 0.2), false], [_trigger(4, JOY_AXIS_TRIGGER_LEFT, 0.9), true], [_trigger(4, JOY_AXIS_TRIGGER_LEFT, 1.0), false],
+		[_trigger(4, JOY_AXIS_RIGHT_X, -1.0), false], [_trigger(4, JOY_AXIS_RIGHT_Y, -1.0), false],
+		[_trigger(4, JOY_AXIS_RIGHT_Y, -0.2), false], [_trigger(4, JOY_AXIS_RIGHT_Y, -0.8), true],
+		[_key(KEY_F), false],
+	]:
+		if inputs.touches(step[0]) != step[1]:
+			_fail("%s must%s count as a touch" % [step[0].as_text(), "" if step[1] else " not"])
+		inputs.feed(step[0], false)
+
+
+# Somebody new gets an open seat, then a computer player's, and last of all one that's kept for another gamepad.
+func _check_places() -> void:
+	var inputs := Controls.new()
+	for device: int in [8, 3]:
+		inputs.connect_pad(device)
+	inputs.wake(8)
+	if not inputs.gather() or inputs.gather() or inputs.kept_for(0) != 3 or inputs.seats[1].source != 8:
+		_fail("Every gamepad must get one seat, the lowest number first, and the computer plays for one nobody touched")
+	if inputs.seat_for(3, Controls.SOLO_ORDER) != 0:
+		_fail("A gamepad must get the seat that's kept for it")
+	var found: Array[int] = []
+	for step: Array in [[], [2, Controls.CPU], [3, Controls.WASD], [2, 9], [0, 11]]:
+		if step:
+			inputs.seats[step[0]].assign(step[1])
+		found.append(inputs.seat_for(20, Controls.SOLO_ORDER))
+	if found != [2, 3, 2, 0, -1]:
+		_fail("Somebody new must go to seats 2, 3, 2, 0 and nowhere, not %s" % [found])
 
 
 func _check_carry_from_mouse_and_trigger() -> void:

@@ -57,9 +57,9 @@ static func leave(id: int, slot: int, at: Vector2, source: int) -> Chip:
 	return chip(id, slot, at, KEY_G, Icon.EXIT, DOOR, own, KNOB)
 
 
-# Whether someone could join right now.
+# Whether someone could join right now. A gamepad whose player left doesn't count.
 static func waiting(controls: Controls) -> bool:
-	return controls.seat_of(Controls.WASD) < 0 or Input.get_connected_joypads().any(func(pad: int) -> bool: return controls.seat_of(pad) < 0)
+	return controls.seat_of(Controls.WASD) < 0 or controls.pads.any(func(pad: int) -> bool: return controls.seat_of(pad) < 0 and not controls.is_out(pad))
 
 
 # A lit one is an invitation, and "warm" is how strongly it glows. The way out is always there, so it stays quiet.

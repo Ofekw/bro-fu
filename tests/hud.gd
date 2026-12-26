@@ -67,6 +67,8 @@ func _run() -> void:
 	await _block_pages()
 	await _line_up()
 	_take_over()
+	await _kept_places()
+	_late_comer()
 	await _on_their_own()
 	_stand_ins()
 	_company()
@@ -346,6 +348,7 @@ func _fresh_3d() -> void:
 	game.controls_path = _controls_file("")
 	game.stage_3d = true
 	root.add_child(game)
+	game.controls.pads.clear()
 	game.set_physics_process(false)
 
 
@@ -3146,6 +3149,47 @@ func _stand_ins() -> void:
 				if filled != promised or promised != shown:
 					_fail("Mode %d, seats %s, seat %d chosen: the page promised %s, or %s with the first chosen, and NEXT filled %s" % [mode, sources, cursor, promised, shown, filled])
 					return
+
+
+# A seat the computer only keeps for a gamepad nobody has touched stands with the fighters, and says what to press. That press
+# gets its player in and does nothing else. The gamepads are at the bottom, bright in their player's color once they're used.
+func _kept_places() -> void:
+	_fresh_3d()
+	var inputs: Controls = game.controls
+	for device: int in [5, 6]:
+		game._pad_changed(device, true)
+	for i: int in 2:
+		_pad(5, JOY_BUTTON_START)
+	_seated([5, -3, -4, -4], "two gamepads and START on one of them")
+	var asks := Fighters.chips(inputs, 2).filter(func(chip: Fighters.Seats.Chip) -> bool: return chip.key == KEY_NONE)
+	if Fighters.order(inputs, 2).slice(0, 2) != [0, 1] or Fighters.takes_over(inputs, 2) or asks.size() != 1 or asks[0].id != 1:
+		_fail("The seat kept for a gamepad must stand beside the fighter and ask for a button, and the sign must be at an open place")
+	var strip := Rect2i(0, int(Fighters.PADS - Fighters.PADS_TALL * 0.5), 1280, int(Fighters.PADS_TALL))
+	for touched: bool in [false, true]:
+		if touched:
+			_pad(6, JOY_BUTTON_START)
+		_ticks(1)
+		var image := await _picture()
+		var lit := range(2).map(func(id: int) -> int: return _painted(image, strip, Choose.Look.CREW[id][0]))
+		if lit[0] < 60 or (lit[1] > 60) != touched:
+			_fail("At the bottom P1's gamepad must be bright, and P2's only once it's touched (%s): %s pixels" % [touched, lit])
+	_seated([5, 6, -4, -4], "START on the other one")
+	if game.page != Controls.Page.FIGHTERS:
+		_fail("START must only get somebody new in")
+
+
+# Whoever comes into a fight sees which fighter is theirs.
+func _late_comer() -> void:
+	_fresh_3d()
+	game.next_seed = 108
+	for i: int in 4:
+		_pad(5, JOY_BUTTON_START)
+	_ticks(110)
+	_pad(6, JOY_BUTTON_DPAD_RIGHT)
+	var id: int = game.controls.seat_of(6)
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	if id < 0 or not marks._marks[id].flash or marks._marks[id].named <= 1.0 or marks._marks[0].flash:
+		_fail("The marker of whoever comes into a fight must flash and show its stone, and nobody else's (P%d)" % (id + 1))
 
 
 # A match ends on columns of rock, one for each side and the winner's the highest. A button someone still

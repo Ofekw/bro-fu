@@ -45,6 +45,8 @@ const MENU_ROLES := [
 	},
 ]
 const TRIGGER_RELEASE := 0.28
+# How far a stick has to go before somebody is using the gamepad. A worn one can rest a little off its middle.
+const PUSHED := 0.5
 
 class Seat:
 	signal pilot_changed
@@ -62,6 +64,8 @@ class Seat:
 	var pressed := 0
 	var queued := 0
 	var returning_source := EMPTY
+	## Whether somebody has pressed anything for this fighter since the match began.
+	var used := false
 	var aim := Vector2.ZERO
 	## Where a CPU wants its next dash to go, or ZERO for wherever it's facing.
 	var bearing := Vector2.ZERO
@@ -158,8 +162,19 @@ var cursor := 0
 var leave_guard := 0.0
 var pointer := Vector2.INF
 var click := Vector2.INF
+## The gamepads that are connected, lowest number first.
+var pads: Array[int] = []
+## Whether the keyboard only has a fighter because somebody had to play, and not because anyone asked for one.
+var dealt := false
+# The gamepads without a fighter that somebody has touched.
+var _woken: Dictionary[int, bool] = {}
+# The gamepads that are without a fighter on purpose, and whether their own player left. Whoever did has to ask to come
+# back. A computer player who kept the place can also be taken out, and then any button is enough.
+var _out: Dictionary[int, bool] = {}
 var _sticks: Dictionary[int, Vector2] = {}
 var _right_sticks: Dictionary[int, Vector2] = {}
+# The axes of the right sticks that have said something.
+var _heard: Dictionary[Vector2i, bool] = {}
 var _triggers: Dictionary[Vector2i, bool] = {}
 # Inputs down per device: keys and mouse buttons for WASD, buttons and triggers for pads.
 # A seated device keeps only inputs its layout binds; an unseated one keeps them all
@@ -209,6 +224,194 @@ func claim_open(device: int) -> int:
 			cursor = i
 			return seat_of(device) if _route(device, ATTACK, true) == Cue.JOIN else -1
 	return -1
+
+
+# Whether somebody has just touched a gamepad: a button, a trigger, or a stick that was at rest. It has to be asked
+# before the event is fed.
+func touches(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		return event.pressed
+	if not event is InputEventJoypadMotion:
+		return false
+	match event.axis:
+		JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y:
+			var stick: Vector2 = _sticks.get(event.device, Vector2.ZERO)
+			return _crosses(stick[event.axis], event.axis_value)
+		JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y:
+			# On a gamepad the browser doesn't know, triggers can be here that rest at one end. The first word of an axis is
+			# where it rests.
+			var stick: Vector2 = _right_sticks.get(event.device, Vector2.ZERO)
+			return _heard.has(Vector2i(event.device, event.axis)) and _crosses(stick[event.axis - JOY_AXIS_RIGHT_X], event.axis_value)
+		JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
+			return event.axis_value >= Bindings.PULL and not _triggers.has(Vector2i(event.device, event.axis))
+	return false
+
+
+static func _crosses(before: float, now: float) -> bool:
+	return absf(before) < PUSHED and absf(now) >= PUSHED
+
+
+func connect_pad(device: int) -> void:
+	if device not in pads:
+		pads.append(device)
+		pads.sort()
+	_out.erase(device)
+
+
+# Whether an event is somebody touching a gamepad. Their press can come before the news that it's connected.
+func meets(event: InputEvent) -> bool:
+	if not touches(event):
+		return false
+	if event.device not in pads:
+		connect_pad(event.device)
+	return true
+
+
+# Somebody has touched this gamepad, so its fighter is theirs and not the computer's. "asks" lets whoever left back in.
+func wake(device: int, asks := true) -> void:
+	if asks:
+		_out.erase(device)
+	if device in pads and seat_of(device) < 0 and not is_out(device):
+		_woken[device] = true
+
+
+# Whether somebody has touched this gamepad and it still has no fighter.
+func is_awake(device: int) -> bool:
+	return _woken.has(device)
+
+
+# The first gamepad of those, or EMPTY.
+func next_in() -> int:
+	for device: int in pads:
+		if is_awake(device):
+			return device
+	return EMPTY
+
+
+# Whether a gamepad is without a fighter on purpose.
+func is_out(device: int) -> bool:
+	return _out.has(device)
+
+
+# Whether its own player left.
+func has_left(device: int) -> bool:
+	return _out.get(device, false)
+
+
+# The computer player who gives this device its fighter back, or -1.
+func awaits(device: int) -> int:
+	for i: int in seats.size():
+		if seats[i].source == CPU and seats[i].returning_source == device:
+			return i
+	return -1
+
+
+# The connected gamepad this computer player only stands in for, or EMPTY.
+func kept_for(id: int) -> int:
+	var device := seats[id].returning_source
+	return device if seats[id].source == CPU and device in pads and not is_out(device) else EMPTY
+
+
+# Where somebody new goes, out of these seats: their own, an open one, a computer player's, and last of all one that's
+# kept for another gamepad. Nobody loses their seat to them, so it's -1 when people have them all.
+func seat_for(device: int, order: Array) -> int:
+	if awaits(device) >= 0:
+		return awaits(device)
+	for id: int in order:
+		if seats[id].source == EMPTY:
+			return id
+	for kept: bool in [false, true]:
+		for id: int in order:
+			if seats[id].source == CPU and (kept_for(id) != EMPTY) == kept:
+				return id
+	return -1
+
+
+# Lets somebody in with a first press, which does nothing else. What is held down stays known, so a direction carries on.
+func take(event: InputEvent, id: int, lobby: bool) -> Cue:
+	var device := WASD
+	if event is InputEventJoypadMotion:
+		device = event.device
+		_feed(event, true)
+	else:
+		if event is InputEventJoypadButton:
+			device = event.device
+		_hold(device, Bindings.code_of(event, _side(device)), true, true)
+	var cue := sit(device, id, lobby)
+	note_press(device)
+	return cue
+
+
+# Gives a device this fighter, or the one that's waiting for it.
+func sit(device: int, id: int, lobby: bool) -> Cue:
+	cursor = id
+	return _route(device, ATTACK, lobby)
+
+
+# Gives every gamepad without a fighter one, starting with "first". Until somebody touches it, the computer plays and
+# keeps the seat. Nobody who left is brought back. It says whether anything has changed, and doing it again does nothing.
+func gather(first := EMPTY, only_woken := false) -> bool:
+	var queue := pads.duplicate()
+	if first in queue:
+		queue.erase(first)
+		queue.push_front(first)
+	var changed := false
+	for device: int in queue:
+		var id := seat_for(device, SOLO_ORDER)
+		if seat_of(device) >= 0 or is_out(device) or id < 0:
+			continue
+		if is_awake(device):
+			sit(device, id, true)
+			changed = true
+		elif not only_woken and awaits(device) < 0 and kept_for(id) == EMPTY:
+			if seats[id].source == EMPTY:
+				seats[id].assign(CPU)
+			seats[id].returning_source = device
+			changed = true
+	if changed:
+		_find_open()
+	return changed
+
+
+# Opens the seats nobody has come for.
+func release_kept() -> void:
+	for id: int in seats.size():
+		if kept_for(id) != EMPTY:
+			seats[id].assign(EMPTY)
+
+
+# A player goes, from the menus or in the middle of a match, where the computer takes over. In the menus a computer player
+# can go too.
+func leave(id: int, lobby: bool) -> void:
+	var device := seats[id].source
+	if device >= 0:
+		_out[device] = true
+	elif kept_for(id) != EMPTY:
+		_out[kept_for(id)] = false # Or it would be back at once.
+	cursor = id
+	seats[id].assign(EMPTY if lobby else CPU)
+	if not lobby:
+		seats[id].returning_source = device
+
+
+# After a match, the fighter nobody asked for goes if the computer has had to play it. "least" is how many it takes.
+func drop_dealt(least: int) -> void:
+	var id := awaits(WASD)
+	if dealt and id >= 0 and humans().size() > 1 and lineup().size() > least:
+		seats[id].assign(EMPTY)
+
+
+# Whether nobody has asked to play: no people, and not even two computer players to watch.
+func deserted() -> bool:
+	var watched := SOLO_ORDER.filter(func(id: int) -> bool: return seats[id].source == CPU and kept_for(id) == EMPTY)
+	return humans().is_empty() and watched.size() < 2
+
+
+# A match begins, so what was pressed before it no longer counts.
+func forget() -> void:
+	_woken.clear()
+	for seat: Seat in seats:
+		seat.used = false
 
 
 static func save_layouts(path: String, layouts: Array[Bindings]) -> Error:
@@ -487,6 +690,7 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				var aim: Vector2 = _right_sticks.get(device, Vector2.ZERO)
 				aim[event.axis - JOY_AXIS_RIGHT_X] = event.axis_value
 				_right_sticks[device] = aim
+				_heard[Vector2i(device, event.axis)] = true
 			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
 				# Latch even in menus. Crossing the pull threshold again without
 				# releasing the trigger is still the same squeeze.
@@ -527,6 +731,8 @@ func _hold(device: int, input: int, down: bool, menu := false) -> Cue:
 	seat.held = _held_bits(device)
 	if down:
 		seat.pressed |= bits
+		if not menu:
+			seat.used = true
 	return Cue.NONE
 
 
@@ -565,15 +771,12 @@ func _route(device: int, bit: int, lobby: bool) -> Cue:
 			elif bit == DODGE:
 				if not lobby and leave_guard > 0.0:
 					return Cue.NONE
-				cursor = i
-				seat.assign(EMPTY if lobby else CPU)
-				if not lobby:
-					seat.returning_source = device
+				leave(i, lobby)
 				return Cue.LEAVE
 			return Cue.NONE
 	if bit == ATTACK:
 		for i: int in seats.size():
-			if not lobby and seats[i].source == CPU and seats[i].returning_source == device:
+			if (not lobby or device in pads) and seats[i].source == CPU and seats[i].returning_source == device:
 				cursor = i
 				break
 		if lobby and seats[cursor].source != CPU:
@@ -583,6 +786,11 @@ func _route(device: int, bit: int, lobby: bool) -> Cue:
 				if seat.returning_source == device:
 					seat.returning_source = EMPTY
 			seats[cursor].assign(device)
+			seats[cursor].used = true
+			_woken.erase(device)
+			_out.erase(device)
+			if device == WASD:
+				dealt = false
 			# Movement already held carries in, from the keyboard as from a pad.
 			_keep_movement(device)
 			seats[cursor].held = _held_bits(device)
@@ -609,7 +817,7 @@ func _cpu(lobby: bool) -> Cue:
 	if seats[cursor].source == CPU:
 		if not lobby:
 			return Cue.NEED_DEVICE
-		seats[cursor].assign(EMPTY)
+		leave(cursor, true)
 		return Cue.LEAVE
 	if seats[cursor].source != EMPTY:
 		return Cue.OCCUPIED
@@ -622,8 +830,13 @@ func _cpu(lobby: bool) -> Cue:
 
 
 func disconnect_pad(device: int) -> bool:
+	pads.erase(device)
+	_woken.erase(device)
+	_out.erase(device)
 	_sticks.erase(device)
 	_right_sticks.erase(device)
+	_heard.erase(Vector2i(device, JOY_AXIS_RIGHT_X))
+	_heard.erase(Vector2i(device, JOY_AXIS_RIGHT_Y))
 	_triggers.erase(Vector2i(device, JOY_AXIS_TRIGGER_LEFT))
 	_triggers.erase(Vector2i(device, JOY_AXIS_TRIGGER_RIGHT))
 	_down.erase(device)
@@ -640,6 +853,7 @@ func release_devices() -> void:
 	# A squeezed trigger stays latched until physical release or disconnection.
 	_sticks.clear()
 	_right_sticks.clear()
+	_heard.clear()
 	_down.clear()
 	pointer = Vector2.INF
 	click = Vector2.INF

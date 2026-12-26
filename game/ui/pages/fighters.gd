@@ -80,6 +80,17 @@ const LETTER := 26.0
 const SWAPS := 26.0
 # While everyone fights alone, the moon and the sun are only this much lighter than the switch they are on.
 const DIMMED := 0.55
+# Who plays a fighter that the computer only keeps for a gamepad nobody has touched yet. No device has this number.
+const KEPT := -5
+# At the very bottom, the gamepads we know about: the middle of that row and how tall it is, how big a gamepad, its player's
+# stone and the words are, how far apart they stand, and how strongly one shows before anybody has touched it.
+const PADS := 702.0
+const PADS_TALL := 25.0
+const PAD_SIZE := 21.0
+const PAD_STONE := 9.0
+const PAD_WORDS := 13.0
+const PAD_APART := 15.0
+const ASLEEP := 0.5
 
 
 # How many have to fight in a mode.
@@ -93,7 +104,7 @@ static func stand_ins(controls: Controls, least: int) -> Array[int]:
 	var found: Array[int] = []
 	var missing := least - controls.lineup().size()
 	# With nobody in, whoever goes on takes a seat first.
-	if controls.humans().is_empty() and controls.lineup().size() < 2:
+	if controls.deserted():
 		return found
 	for id: int in [3, 2, 1, 0]:
 		if found.size() < missing and controls.seats[id].source == Controls.EMPTY:
@@ -106,32 +117,34 @@ static func stand_ins(controls: Controls, least: int) -> Array[int]:
 static func newcomer(controls: Controls) -> int:
 	if controls.seats[controls.cursor].source == Controls.CPU:
 		return controls.cursor
-	for source: int in [Controls.EMPTY, Controls.CPU]:
-		for offset: int in 4:
-			var id := (controls.cursor + offset) % 4
-			if controls.seats[id].source == source:
-				return id
-	return -1
+	return controls.seat_for(KEPT, range(4).map(func(offset: int) -> int: return (controls.cursor + offset) % 4))
 
 
 # Whether a computer player stands where the next one joins.
 static func takes_over(controls: Controls, least: int) -> bool:
 	var next := newcomer(controls)
-	return next >= 0 and (controls.seats[next].source == Controls.CPU or next in stand_ins(controls, least))
+	return next >= 0 and (_who(controls, next) == Controls.CPU or next in stand_ins(controls, least))
 
 
-# The seat at each place, from left to right: people, then computer players, then the open ones. In two against two,
-# the teams stand together.
+# Who plays there: a device, the computer, or the computer until somebody touches the gamepad it keeps the seat for.
+static func _who(controls: Controls, id: int) -> int:
+	return KEPT if controls.kept_for(id) != Controls.EMPTY else controls.seats[id].source
+
+
+# The seat at each place, from left to right: people and whoever still has to touch their gamepad, then computer players,
+# then the open ones. In two against two, the teams stand together.
 static func order(controls: Controls, least: int) -> Array[int]:
 	var row: Array[int] = []
 	if controls.pairs():
 		row.assign(Controls.TEAM_ORDER)
 		return row
-	row = controls.humans()
+	for id: int in 4:
+		if _who(controls, id) not in [Controls.CPU, Controls.EMPTY]:
+			row.append(id)
 	var extra := stand_ins(controls, least)
 	# Backwards, so whoever is added lands on the place their button was at.
 	for id: int in [3, 2, 1, 0]:
-		if controls.seats[id].source == Controls.CPU or id in extra:
+		if controls.seats[id].source == Controls.CPU and id not in row or id in extra:
 			row.append(id)
 	for id: int in 4:
 		if id not in row:
@@ -140,14 +153,14 @@ static func order(controls: Controls, least: int) -> Array[int]:
 
 
 # The small buttons at the seats: people leave with theirs, and the place that is next gets a computer player or loses
-# the one it has.
+# the one it has. Where a seat is kept for a gamepad, it says what to do with that.
 static func chips(controls: Controls, least: int) -> Array[Seats.Chip]:
 	var made: Array[Seats.Chip] = []
 	var row := order(controls, least)
 	for slot: int in 4:
 		var id := row[slot]
 		var x := Lineup.across(slot, controls.pairs())
-		var source := controls.seats[id].source
+		var source := _who(controls, id)
 		var change := robot(controls, least) if id == newcomer(controls) else ""
 		if _person(source):
 			made.append(Seats.leave(id, slot, Vector2(x, LIP), source))
@@ -159,6 +172,9 @@ static func chips(controls: Controls, least: int) -> Array[Seats.Chip]:
 			if change == "-":
 				chip.box.position.x = _tag(id, at - _beside(chip), source).end.x + BESIDE
 			made.append(chip)
+		elif source == KEPT and id != newcomer(controls):
+			var nothing: Array[Menu.Cap] = []
+			made.append(Seats.chip(id, slot, Vector2(x, LIP), KEY_NONE, Icon.PAD + " ANY BUTTON", Seats.WORD, nothing))
 	return made
 
 
@@ -198,7 +214,7 @@ static func buttons(controls: Controls, least: int) -> Dictionary:
 		found[KEY_A] = Rect2(12, SIDES - 26, 56, 76)
 		found[KEY_D] = Rect2(1212, SIDES - 26, 56, 76)
 	for chip: Seats.Chip in chips(controls, least):
-		if chip.key != KEY_G:
+		if chip.key not in [KEY_G, KEY_NONE]:
 			found[chip.key] = chip.box
 	var next := newcomer(controls)
 	if next >= 0:
@@ -248,12 +264,13 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 				if chip.id == id and chip.key == KEY_C:
 					at -= _beside(chip)
 			var short := lineup.cast.short(id) * Stage.UNIT
-			_mark(on, id, Vector2(at.x + short.x, maxf(TOP, at.y - short.y)), controls.seats[id].source)
+			_mark(on, id, Vector2(at.x + short.x, maxf(TOP, at.y - short.y)), _who(controls, id))
 		if next:
 			_invite(on, id, table[KEY_F], takes_over(controls, least), over == KEY_F, warm)
 	for chip: Seats.Chip in small:
 		if lineup.stones.size() > chip.slot and lineup.stones[chip.slot].risen >= 0.6:
-			Seats.draw(on, chip, chip.box.has_point(controls.pointer))
+			var asks := chip.key == KEY_NONE
+			Seats.draw(on, chip, not asks and chip.box.has_point(controls.pointer), asks, warm)
 	if table.has(KEY_A):
 		Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
 		Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
@@ -261,6 +278,7 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 	Menu.plate(on, "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
 	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 	_sides(on, lineup, over == KEY_T)
+	_pads(on)
 	Menu.common(on, over)
 	Menu.back(on, over, "BACK")
 	if on.notice:
@@ -371,11 +389,44 @@ static func _tag(id: int, at: Vector2, source: int) -> Rect2:
 
 
 static func _person(source: int) -> bool:
-	return source not in [Controls.CPU, Controls.EMPTY]
+	return source not in [Controls.CPU, Controls.EMPTY, KEPT]
 
 
 static func _plays(source: int) -> String:
-	return Icon.CPU + " CPU" if not _person(source) else Icon.KEYS if source == Controls.WASD else Icon.PAD
+	return Icon.CPU + " CPU" if source in [Controls.CPU, Controls.EMPTY] else Icon.KEYS if source == Controls.WASD else Icon.PAD
+
+
+# The gamepads we know about, each with the stone of its player. Nobody has touched the pale ones. A browser hides a gamepad
+# until somebody presses a button on it, so this says what to do about one that's missing.
+static func _pads(on: Hud) -> void:
+	var controls := on.controls
+	var words := "MISSING ONE? PRESS ANY BUTTON ON IT" if controls.pads else "GAMEPAD? PRESS ANY BUTTON ON IT"
+	if controls.pads.size() >= 4:
+		words = ""
+	var wide := Type.width(words, PAD_WORDS) if words else -PAD_APART
+	var pad := Type.width(Icon.PAD, PAD_SIZE)
+	for device: int in controls.pads:
+		var id := _player(controls, device)
+		wide += pad + PAD_APART + (Badge.ROOM[id] * PAD_STONE * 2.0 + 2.0 if id >= 0 else 0.0)
+	var at := Vector2(640.0 - wide * 0.5, PADS)
+	Pen.fill(on, Pen.slab(Rect2(at.x - 16.0, PADS - PADS_TALL * 0.5, wide + 32.0, PADS_TALL)), [Color(Look.INK, 0.75)])
+	for device: int in controls.pads:
+		var id := _player(controls, device)
+		var seen := 1.0 if controls.seat_of(device) >= 0 or controls.is_awake(device) else ASLEEP
+		var tint: Color = Look.CREW[id][0] if id >= 0 else Look.PAPER
+		at.x += Type.draw(on, Icon.PAD, at - Vector2(0, PAD_SIZE * 0.5), PAD_SIZE, Color(tint, seen))
+		if id >= 0:
+			var room: float = Badge.ROOM[id] * PAD_STONE
+			Badge.draw(on, id, at + Vector2(room + 2.0, 0), PAD_STONE, seen)
+			at.x += room * 2.0 + 2.0
+		at.x += PAD_APART
+	if words:
+		Type.draw(on, words, at - Vector2(0, PAD_WORDS * 0.5), PAD_WORDS, Look.PAPER)
+
+
+# Whose gamepad that is, or whose it will be. -1 is nobody.
+static func _player(controls: Controls, device: int) -> int:
+	return maxi(controls.seat_of(device), controls.awaits(device))
 
 
 # An open place: somebody can stand here.

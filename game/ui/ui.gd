@@ -86,6 +86,8 @@ func identify(id: int) -> void:
 	super(id)
 	if not series:
 		_lobby.lineup.cheer(id)
+	elif id in series.players and series.phase != Series.Phase.DONE:
+		_match.marks.greet(id, controls.seats[id].source)
 
 
 # The computer players that already stand there to make up the number.

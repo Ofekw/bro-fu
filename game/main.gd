@@ -18,6 +18,8 @@ const Ui = preload("res://game/ui/ui.gd")
 const Page = Controls.Page
 # How long B has to be held to leave the controls guide, where a short press is a move to try.
 const LEAVES := 0.45
+# How many seconds of a match somebody has to touch the keyboard, if a gamepad is waiting for a fighter.
+const LATE := 5.0
 
 # Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
 # ask with ?view=2d on the web and "-- --view=2d" on the desktop.
@@ -44,6 +46,8 @@ var guide := false
 # The gamepad that is holding B there, and for how long already.
 var _leaver := Controls.EMPTY
 var _leaving := 0.0
+# How many seconds the fighting has gone on in this match.
+var _played := 0.0
 var series: Series
 var mode: Series.Mode:
 	get: return rules.mode
@@ -99,6 +103,7 @@ func _ready() -> void:
 					else "SOME CONTROLS REPAIRED")
 	controls.layouts_moved.connect(func() -> void: _layouts_moved = true)
 	Input.joy_connection_changed.connect(_pad_changed)
+	controls.pads.assign(Input.get_connected_joypads())
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
 	if _asked_for("view=2d"):
@@ -164,6 +169,10 @@ func _show_match() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	var device := Settings.device_of(event)
+	var touched := controls.meets(event)
+	if touched and not series and (guide or settings):
+		controls.wake(device, false) # They get their fighter once this closes.
 	if guide:
 		_guide_input(event)
 		return
@@ -171,6 +180,11 @@ func _input(event: InputEvent) -> void:
 		_settings_input(event)
 		return
 	controls.solo = rules.solo
+	if controls.seat_of(device) < 0:
+		if touched and _lets_in(event, device):
+			return
+		if device == Controls.WASD and _running() and _types_in(event):
+			return
 	var cue: Controls.Cue
 	var menu := not series or paused or series.phase == Series.Phase.DONE
 	var seating := stage != null and not series and page == Page.FIGHTERS and event.is_pressed()
@@ -194,7 +208,7 @@ func _input(event: InputEvent) -> void:
 			_walk(chosen, 1 if cards[posmod(cards.find(chosen) + 1, 4)] == controls.cursor else -1)
 	else:
 		if paused and _asks(event):
-			_offer(Settings.device_of(event))
+			_offer(device)
 		cue = controls.feed(event, false, paused)
 	if controls.solo != rules.solo:
 		rules.solo = controls.solo
@@ -205,7 +219,7 @@ func _input(event: InputEvent) -> void:
 		if cue == Controls.Cue.JOIN and controls.humans().size() == people and chosen not in stand_ins:
 			_fill(stand_ins) # The new computer player comes on top of those already standing there.
 		_choose_next()
-	if cue == Controls.Cue.SOLO and controls.lineup() not in [[], [controls.seat_of(Settings.device_of(event))]]:
+	if cue == Controls.Cue.SOLO and controls.lineup() not in [[], [controls.seat_of(device)]]:
 		return # It's for one person, and somebody else has a seat.
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
@@ -216,7 +230,6 @@ func _input(event: InputEvent) -> void:
 			return
 		if not paused and series.phase == Series.Phase.RESULT and series.clock < Series.RESULT_GUARD:
 			return
-	var device := Settings.device_of(event)
 	if _would_pause(cue) and not _may_pause(device):
 		return # A controller with no fighter can't stop the match; it waits for a break to join.
 	if paused and cue in [Controls.Cue.START, Controls.Cue.BACK] and not _runs_break(device):
@@ -246,15 +259,16 @@ func _input(event: InputEvent) -> void:
 			_save_setup()
 		Controls.Cue.START, Controls.Cue.SOLO:
 			if not series and (page == Page.FIGHTERS or cue == Controls.Cue.SOLO):
-				if controls.lineup().size() < 2:
-					if not seating:
-						controls.complete_duel(device)
-					elif controls.humans().is_empty():
-						controls.claim_open(device)
+				if controls.deserted() and controls.claim_open(device) >= 0:
+					# Whoever clicks through the menus may well play with a gamepad.
+					controls.dealt = device == Controls.WASD
+				if controls.lineup().size() < 2 and not seating:
+					controls.complete_duel(device)
 				_fill(Ui.Fighters.stand_ins(controls, _needed()))
 			if not series and page != Page.MODIFIERS and cue != Controls.Cue.SOLO:
 				page = (page + 1) as Page
 				notice_time = 0.0
+				_gather(device)
 				return
 			_start_guard = 0.18
 			if paused:
@@ -272,11 +286,16 @@ func _input(event: InputEvent) -> void:
 				page = Page.FIGHTERS
 				_show_match()
 				_set_pause(false)
+				controls.drop_dealt(_needed())
+				_gather(device)
 			elif series:
 				_set_pause(true, device)
 			elif page != Page.TITLE:
+				if page == Page.FIGHTERS:
+					controls.release_kept()
 				page = (page - 1) as Page
 				notice_time = 0.0
+				_gather(device)
 		Controls.Cue.FULLSCREEN:
 			_fullscreen()
 		Controls.Cue.SOUND:
@@ -294,6 +313,144 @@ func _input(event: InputEvent) -> void:
 				_note("ALL SEATS TAKEN")
 		Controls.Cue.JOIN, Controls.Cue.LEAVE, Controls.Cue.SELECT:
 			notice_time = 0.0
+			if cue != Controls.Cue.SELECT:
+				_gather() # Somebody may be waiting for a place.
+
+
+# Whether a fight is going on, or about to.
+func _running() -> bool:
+	return series != null and not paused and series.phase != Series.Phase.DONE
+
+
+# Somebody touches a gamepad that has no fighter. Whatever they press, it gets them one, so two people can't end up in a
+# match with only one of them playing. It says whether that's all this press does.
+func _lets_in(event: InputEvent, device: int) -> bool:
+	var button: int = event.button_index if event is InputEventJoypadButton else JOY_BUTTON_INVALID
+	# Whoever left has to ask. In a fight any button does, but not a stick that's bumped while their gamepad lies about.
+	var asks: bool = button != JOY_BUTTON_INVALID if _running() else button in [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_START]
+	if controls.has_left(device) and not asks:
+		return false
+	var id := controls.awaits(device)
+	var goes_on := false
+	if _running():
+		if id < 0:
+			id = controls.seat_for(device, _standing_first())
+		if id < 0 and _abandoned():
+			id = _hand_over()
+	elif paused:
+		if button in [JOY_BUTTON_A, JOY_BUTTON_X]:
+			return false
+		goes_on = button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_Y]
+		if id < 0:
+			id = Hud.PausePage.newcomer(controls)
+	elif series:
+		if button == JOY_BUTTON_BACK:
+			controls.wake(device)
+			return false
+		id = _next_seat(device)
+	elif page < Page.FIGHTERS:
+		controls.wake(device) # The page after next gives everyone their fighter.
+		return false
+	else:
+		if page == Page.FIGHTERS and button in [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_DPAD_UP]:
+			return false
+		goes_on = button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_DOWN]
+		if id < 0:
+			id = Ui.Fighters.newcomer(controls) if page == Page.FIGHTERS else _next_seat(device)
+	if id < 0:
+		if _running() and not controls.is_awake(device):
+			_note("ALL SEATS TAKEN" if controls.humans().size() == 4 else "YOU'RE IN THE NEXT MATCH")
+		controls.wake(device)
+		return false
+	controls.take(event, id, not series or series.phase == Series.Phase.DONE)
+	_press(Controls.Cue.JOIN)
+	notice_time = 0.0
+	if series and series.phase == Series.Phase.DONE:
+		_note("P%d IS IN THE NEXT MATCH" % (controls.seat_of(device) + 1))
+	elif not series:
+		if page == Page.MODIFIERS:
+			_note("P%d IS IN" % (controls.seat_of(device) + 1))
+		elif stage:
+			_choose_next()
+		_gather()
+	return not goes_on
+
+
+# Somebody types in the middle of a fight, and the keyboard has no fighter. Any button for a move takes back the one it
+# had. For a computer player's they have to ask. It says whether they have one now.
+func _types_in(event: InputEvent) -> bool:
+	if not (event is InputEventKey or event is InputEventMouseButton) or not event.is_pressed() or event.is_echo():
+		return false
+	var own := controls.awaits(Controls.WASD)
+	var id := own if own >= 0 else controls.seat_for(Controls.WASD, _standing_first())
+	if id < 0:
+		return false
+	var asks: bool = event is InputEventKey and Bindings.key_of(event) == KEY_F
+	var plays := controls.seats[id].layout.bits(Bindings.Side.DESK, Bindings.code_of(event, Bindings.Side.DESK)) != 0
+	if asks or (plays and own >= 0):
+		controls.take(event, id, false)
+		_press(Controls.Cue.JOIN)
+		notice_time = 0.0
+		return true
+	if plays:
+		_note("%s TAKES OVER A COMPUTER PLAYER" % Bindings.key_name(KEY_F))
+	return false
+
+
+# Where somebody new goes for the next match, once the fighters are chosen. A computer player who only makes up the number
+# goes for them.
+func _next_seat(device: int) -> int:
+	if controls.awaits(device) < 0 and controls.lineup().size() <= _needed():
+		for id: int in controls.lineup():
+			if controls.seats[id].source == Controls.CPU and controls.kept_for(id) == Controls.EMPTY:
+				return id
+	return controls.seat_for(device, Controls.SOLO_ORDER)
+
+
+# The seats in this match. Those who are still standing come first.
+func _standing_first() -> Array[int]:
+	var row: Array[int] = []
+	for standing: bool in [true, false]:
+		for body: Fighter in series.fighters:
+			if (body.hp > 0) == standing:
+				row.append(body.id)
+	return row
+
+
+# Whether nobody has touched the keyboard since the match began, though it has a fighter.
+func _abandoned() -> bool:
+	var id := controls.seat_of(Controls.WASD)
+	return id >= 0 and not controls.seats[id].used and _played > LATE
+
+
+# The computer plays on for the keyboard until somebody takes its fighter back. It returns that seat.
+func _hand_over() -> int:
+	var id := controls.seat_of(Controls.WASD)
+	controls.seats[id].assign(Controls.CPU)
+	controls.seats[id].returning_source = Controls.WASD
+	return id
+
+
+# The fighter of a keyboard nobody touches goes to whoever is waiting with a gamepad. Without anyone waiting, the computer
+# takes over if nobody asked for that fighter and other people are playing.
+func _relieve() -> void:
+	if not _abandoned():
+		return
+	var next := controls.next_in()
+	if next == Controls.EMPTY and not (controls.dealt and controls.humans().size() > 1):
+		return
+	var id := _hand_over()
+	if next != Controls.EMPTY:
+		controls.sit(next, id, false)
+		_press(Controls.Cue.JOIN)
+
+
+# From the page where people choose their fighters until the match begins, every gamepad has one.
+func _gather(first := Controls.EMPTY) -> void:
+	if series or guide or settings or page < Page.FIGHTERS:
+		return
+	if controls.gather(first) and stage:
+		_choose_next()
 
 
 func _fullscreen() -> void:
@@ -357,6 +514,7 @@ func _close_guide() -> void:
 	guide = false
 	_leaver = Controls.EMPTY
 	_press(Controls.Cue.BACK)
+	_gather()
 
 
 func _menu_click(point: Vector2) -> Controls.Cue:
@@ -408,11 +566,7 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 func _pause_click(point: Vector2) -> Controls.Cue:
 	var leaver := Hud.PausePage.leaver(point, controls)
 	if leaver >= 0:
-		var seat := controls.seats[leaver]
-		var device := seat.source
-		controls.cursor = leaver
-		seat.assign(Controls.CPU)
-		seat.returning_source = device
+		controls.leave(leaver, false)
 		return Controls.Cue.LEAVE
 	var robot := Hud.PausePage.robot(point, controls)
 	if robot >= 0:
@@ -467,8 +621,7 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 	if page == Page.FIGHTERS:
 		var leaver := Ui.Fighters.leaver(point, controls, _needed())
 		if leaver >= 0:
-			controls.cursor = leaver
-			controls.seats[leaver].assign(Controls.EMPTY)
+			controls.leave(leaver, true)
 			return Controls.Cue.LEAVE
 	var choice := Ui.choice_at(point, page, controls)
 	if choice < 0:
@@ -530,18 +683,20 @@ func _fill(ids: Array[int]) -> void:
 			controls.seats[id].assign(Controls.CPU)
 
 
-# Moves on to the seat for whoever joins next: the first open one, or a computer player's when all are taken.
+# Moves on to the seat for whoever joins next: the first open one, or a computer player's when all are taken. Those that
+# are kept for somebody's gamepad come last.
 func _choose_next() -> void:
 	var stand_ins := Ui.Fighters.stand_ins(controls, _needed())
 	for id: int in 4:
 		if controls.seats[id].source == Controls.EMPTY and id not in stand_ins:
 			controls.cursor = id
 			return
-	for offset: int in 4:
-		var id := (controls.cursor + offset) % 4
-		if controls.seats[id].source == Controls.CPU:
-			controls.cursor = id
-			return
+	for kept: bool in [false, true]:
+		for offset: int in 4:
+			var id := (controls.cursor + offset) % 4
+			if controls.seats[id].source == Controls.CPU and (controls.kept_for(id) != Controls.EMPTY) == kept:
+				controls.cursor = id
+				return
 
 
 func _save_setup() -> void:
@@ -589,8 +744,10 @@ func _close_settings(keep := false) -> void:
 		if settings.opener_device in [borrowed.source, borrowed.returning_source]:
 			borrowed.assign(Controls.EMPTY)
 			controls.cursor = _settings_cursor
+			controls.wake(settings.opener_device, false)
 	_settings_join = -1
 	settings = null
+	_gather()
 
 
 func _save_moved_layouts() -> void:
@@ -686,6 +843,12 @@ func _apply_settings() -> bool:
 
 
 func _start() -> void:
+	if series:
+		# Whoever has picked up a gamepad since the last match began is in this one.
+		controls.drop_dealt(_needed())
+		controls.gather(Controls.EMPTY, true)
+	controls.forget()
+	_played = 0.0
 	controls.clear_actions()
 	series = Series.new(controls, next_seed, mode, rules)
 	if field:
@@ -724,7 +887,7 @@ func _break_owner_name() -> String:
 	var seat := controls.seat_of(pause_owner)
 	if seat >= 0:
 		return "P%d" % (seat + 1)
-	return "THE KEYBOARD" if pause_owner == Controls.WASD else "THAT PAD"
+	return "THE KEYBOARD" # A gamepad without a fighter can't call one.
 
 
 func _set_pause(on: bool, owner_device := Controls.EMPTY) -> void:
@@ -757,13 +920,20 @@ func _pilot_changed(seat: Controls.Seat) -> void:
 
 func _pad_changed(device: int, connected: bool) -> void:
 	if connected:
+		controls.connect_pad(device)
+		_gather()
+		if _running() and controls.seat_of(device) < 0 and controls.seat_for(device, _standing_first()) >= 0:
+			_note("NEW GAMEPAD  /  ANY BUTTON TAKES OVER A COMPUTER PLAYER")
 		return
+	controls.pads.erase(device) # Nothing below may give it a fighter again.
 	if device == _leaver:
 		_leaver = Controls.EMPTY
 	if device == pause_owner:
 		pause_owner = Controls.EMPTY # The owner is gone, so the break opens to everyone.
 	if settings and settings.owner_device == device:
 		_close_settings() # Only that pad could close its editor, so close it unsaved.
+	if not series and controls.awaits(device) >= 0:
+		controls.seats[controls.awaits(device)].assign(Controls.EMPTY) # Nobody ever played there.
 	if controls.disconnect_pad(device):
 		if series and series.phase != Series.Phase.DONE and not paused:
 			_set_pause(true)
@@ -805,6 +975,8 @@ func tick(dt: float) -> void:
 	if series and not paused:
 		controls.sample_sticks()
 		if series.phase == Series.Phase.PLAY:
+			_played += dt
+			_relieve()
 			for body: Fighter in series.fighters:
 				var seat := controls.seats[body.id]
 				if (body.hp > 0 or body.head or body.grave or series.bro(body.id) or series.picks(body.id)) and seat.source == Controls.CPU:
