@@ -159,6 +159,8 @@ var _broke := 0.0
 var _faded := 0.0
 var _down := 1.0
 var _down_for := 0.0
+# The ground wants it back, see bury().
+var _wanted := false
 # The middle of the picture and how close it was when this was last drawn.
 var _seen := Vector3.INF
 
@@ -702,6 +704,12 @@ func _squash(piece: Piece) -> void:
 	piece.home = Vector3(0, piece.half.y * _surfaces.down / (piece.press.y * _ppu), 0)
 
 
+# If this was them, the ground swallows all of it. They're about to come up out of it again, and there'd be two of
+# them, or two heads once they lose theirs.
+func bury(who: int) -> void:
+	_wanted = _wanted or who == _id
+
+
 # --- Every tick ---------------------------------------------------------------------------------
 
 
@@ -752,7 +760,10 @@ func tick(dt: float) -> bool:
 			_hurtle(dt)
 		else:
 			_walk(dt)
-	_down_for = 0.0 if moving and clock - _broke < 3.0 else _down_for + dt
+	if _wanted and not _puppet:
+		_down_for = maxf(STAY, _down_for) + dt * 2.0
+	else:
+		_down_for = 0.0 if moving and clock - _broke < 3.0 else _down_for + dt
 	if clock < 0.2:
 		paint(&"wash", Vector4(1.0, 0.9, 0.86, clampf(1.0 - clock / 0.07, 0.0, 1.0)))
 	if stirring:
@@ -981,7 +992,9 @@ func _pose() -> void:
 	for piece: Piece in pieces:
 		var here := middle + arena.delta(middle, piece.at)
 		piece.drawn = here
-		var now := Vector3(here.x - root.x, root.y - here.y - piece.lag, piece.depth) / _ppu
+		# What lies on something shrinks down onto it.
+		var lower := piece.lag + (sunk * piece.reach(Vector3.UP) * _surfaces.down if piece.lying else 0.0)
+		var now := Vector3(here.x - root.x, root.y - here.y - lower, piece.depth) / _ppu
 		var turn := piece.turn.scaled(piece.press * maxf(0.001, piece.size * (1.0 - sunk)))
 		if piece.trail:
 			# It hangs in the world, whichever way the body was turned when it fell. A mirrored body

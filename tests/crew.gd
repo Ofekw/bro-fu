@@ -69,6 +69,7 @@ func _initialize() -> void:
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
+		_rise(who, problems)
 		_turn(who, problems)
 		_tip(who, problems)
 		_flood(who, problems)
@@ -578,6 +579,26 @@ func _settled(who: int, wreck: Wreck, arena: Arena, headless: bool, where: Strin
 		if trouble:
 			problems.append("%s, %s%s on %s: the piece from part %d %s at %v" % [
 				NAMES[who], Wreck.Style.keys()[wreck.style], " with a loose head" if headless else "", where, piece.part, trouble, piece.at])
+
+
+# Two are knocked out, and one of them is about to come back as a zombie. Their old body has to go, and only theirs.
+func _rise(who: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(108 + who, 4)
+	var gore := Gore.new()
+	gore.reset(arena)
+	var other := (who + 1) % NAMES.size()
+	var models := [_knock_out(who, arena), _knock_out(other, arena)]
+	for tick: int in 60:
+		gore.tick(STEP)
+	gore._event(&"hand", who, -1, arena.spawns[who], 0)
+	for tick: int in 60:
+		gore.tick(STEP)
+	var left := gore.wrecks.map(func(wreck: Wreck) -> int: return wreck._id)
+	if left != [other]:
+		problems.append("%s is coming out of the ground, and there are bodies of %s" % [NAMES[who], left])
+	gore.free()
+	for model: Node3D in models:
+		model.free()
 
 
 # Turns the map while somebody is still coming apart. Everything has to hang in the air until it's

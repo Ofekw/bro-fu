@@ -385,9 +385,12 @@ func show_match(series: Series) -> void:
 		surfaces = null
 
 
-func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int) -> void:
+func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"ko": _causes[target] = value
+		&"hand":
+			for wreck: Wreck in wrecks:
+				wreck.bury(actor)
 		&"map": reset(_series.arena)
 		&"dig":
 			_change_sides()
