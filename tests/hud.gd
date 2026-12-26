@@ -2025,7 +2025,7 @@ func _pays_carrier() -> void:
 
 
 # In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
-# that one wins, there's more of it, and on the next map it goes from there to their own gun, which gets a shot.
+# that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot.
 func _bets_shown() -> void:
 	_open_air(0, true)
 	var bout := game.series
@@ -2052,6 +2052,15 @@ func _bets_shown() -> void:
 		if seen[0][i] < 30 or (seen[1][i] < 30) == (i == 1) or (i == 1 and seen[2][i] <= seen[1][i] + 20):
 			_fail("P2's color should be at all three, then at P3, then more of it: %s" % [seen])
 			break
+	# With somebody right under P3's feet, there's room for it over P3's marker.
+	var apart := up[2].pos
+	up[2].pos = up[1].pos + Vector2(0, 52)
+	for i: int in 3:
+		marks.tick(0.1)
+	var signs := marks._marks[2].fans.box
+	if not signs.has_area() or signs.intersects(marks._space(up[2])) or signs.intersects(marks._marks[3].box()):
+		_fail("What P2 has at P3 lies over P4: %s" % signs)
+	up[2].pos = apart
 	fan.hp = 1
 	fan.pos.y = up[0].pos.y
 	fan.capacity += 1
@@ -2059,16 +2068,20 @@ func _bets_shown() -> void:
 	bout.bets.follow(bout.fighters, bout.arena)
 	marks.open_map()
 	marks.still = false
-	for wait: float in [0.15, 1.5]:
-		marks.tick(wait)
-		var there := _painted(await _picture(), _all_of(marks._marks[2]), Main.Ui.Look.CREW[1][0])
-		if (there >= 30) != (wait < 1.0) or marks._marks[1].ammo != fan.ammo - int(wait < 1.0):
-			_fail("P2's shot should come from P3: %d pixels there, %d shots" % [there, marks._marks[1].ammo])
+	var mine := marks._marks[1]
+	for stop: int in 3:
+		marks.tick([0.15, 0.9, 1.0][stop])
+		var image := await _picture()
+		var over := Rect2i(mine.at + Vector2(-20, -mine.half.y - 36), Vector2(40, 30))
+		var there := [_painted(image, _all_of(marks._marks[2]), Main.Ui.Look.CREW[1][0]) >= 30,
+			_painted(image, over, Main.Ui.Look.CREW[1][0]) >= 30, mine.ammo == fan.ammo]
+		if there.count(true) != 1 or not there[stop]:
+			_fail("P2's shot should be with P3, then over P2, then in P2's gun: %s at stop %d" % [there, stop])
 
 
 # The part of the screen around a marker and the fighter it belongs to.
 func _all_of(mark: Main.Ui.MatchHud.Marks.Mark) -> Rect2i:
-	return Rect2i(mark.at + Vector2(-40, -mark.half.y - 62), Vector2(80, 62 + mark.half.y + game.series.arena.view.get_scale().y * 50.0 + 44))
+	return Rect2i(mark.at + Vector2(-40, -mark.half.y - 62), Vector2(80, 62 + mark.half.y + game.series.arena.view.get_scale().y * 50.0 + 76))
 
 
 # The part of the screen this far around a place in the arena.
