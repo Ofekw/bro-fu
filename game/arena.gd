@@ -6,6 +6,7 @@ const Charge = preload("res://game/charge.gd")
 const Ground = preload("res://game/ground.gd")
 const Paths = preload("res://game/paths.gd")
 const Powers = preload("res://game/powers.gd")
+const Relief = preload("res://game/relief.gd")
 const Roller = preload("res://game/roller.gd")
 const Rules = preload("res://game/rules.gd")
 const Survey = preload("res://game/survey.gd")
@@ -35,8 +36,11 @@ const PRIZE_PREVIEW := 1.5
 const SPIKE_WARNING := 1.05
 const SPIKE_OUT := 0.8
 const SPIKE_PERIOD := 4.6
-## How long the rock takes to turn a quarter of the way round.
+## How long the rock takes to turn a quarter of the way round, and how long to fall onto its back or get up again.
 const TURN_TIME := 0.7
+const FALL_TIME := 0.9
+## How long it lies there.
+const LYING := 12.0
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
 # How long after a round stone gets going its way is worked out for before that, in seconds.
@@ -290,7 +294,9 @@ class Slice:
 	var _paths: Paths
 	var _crate_shelter: Array[Vector2] = []
 
-	func _init(survey: Survey, falls: bool) -> void:
+	func _init(survey: Survey = null, falls := false) -> void:
+		if not survey:
+			return
 		ground = survey.ground
 		# Nothing comes loose from rock that never settled.
 		if falls:
@@ -331,7 +337,8 @@ class Turn:
 	## 1 when the face nearest the camera goes off to the right, or the rock tips over that way. -1
 	## for the left.
 	var way: int
-	## From 0 to 1 at a steady rate.
+	## How long it takes, in seconds, and how much of it is over: from 0 to 1 at a steady rate.
+	var length := TURN_TIME
 	var progress := 0.0
 	## The middle of each fighter as it started, and how far each has to move to be clear of the rock.
 	var hung: Array[Vector2] = []
@@ -400,6 +407,19 @@ var growing: bool:
 var turn: Turn
 ## Which way the rock turns next time: 1 for the right, -1 for the left.
 var way := 1
+## How high the ground is once the canyon lies on its back. It's all there a second before it falls, and keeps up with
+## every hole.
+var relief: Relief
+## How far over onto its back it is, at a steady rate: 0 while it stands and 1 while it lies there.
+var tilt: float:
+	get:
+		var lies := float(world == Rules.World.TILT)
+		if not turn or turn.kind != Rules.World.TILT:
+			return lies
+		return turn.progress if lies else 1.0 - turn.progress
+## How far up the screen something shows for each pixel it's above the lowest ground.
+var rise: Vector2:
+	get: return view.basis_xform(Vector2(0, -Relief.RISE))
 var night := false
 var world := Rules.World.NORMAL
 var world_left := 0.0
@@ -428,6 +448,8 @@ var _trials: Dictionary[Vector3, Roller] = {}
 var _tried := -1
 # The side in play. While it is, only what isn't in FIXTURES stays up to date here.
 var _near: Slice
+# What's left of the side the map opened on while that lies on its back.
+var _laid := Slice.new()
 var _closed := false
 var _paths: Paths
 var _crate_shelter: Array[Vector2] = []
@@ -584,8 +606,14 @@ func _plan(effect: Rules.World) -> Survey:
 
 
 ## The side of the rock an effect turns to, finished on the spot if it's still growing. It's the one
-## that comes round next from here on. NORMAL turns to the side the map opened on.
+## that comes round next from here on. NORMAL turns to the side the map opened on. TILT needs no other
+## side, only how high everything will be.
 func other_side(effect := Rules.World.SWING) -> Slice:
+	if effect == Rules.World.TILT:
+		_due = effect
+		_level()
+		relief.finish()
+		return _laid
 	if not _sides.has(effect):
 		_explore(effect, true)
 	while _carry(effect):
@@ -593,6 +621,12 @@ func other_side(effect := Rules.World.SWING) -> Slice:
 	_due = effect
 	far = _sides[effect]
 	return far
+
+
+# Start working out how high everything will be.
+func _level() -> void:
+	if not relief:
+		relief = Relief.new(_sides[Rules.World.NORMAL].ground)
 
 
 ## Every side that has grown, apart from the one in play.
@@ -732,25 +766,33 @@ func _let_fall(side: Variant) -> void:
 func _owe(change: Variant) -> void:
 	if ground.tipped:
 		_owed[Rules.World.NORMAL].append(change)
-	elif _near == _sides[Rules.World.NORMAL]:
+	elif ground == _sides[Rules.World.NORMAL].ground:
 		_owed[Rules.World.ROLL].append(change)
 
 
 func _blast(side: Variant, centre: Vector2, radius: float, shares: Array[float]) -> int:
 	var rock: Ground = side.ground
 	var gone := rock.dig(centre, radius, shares)
-	if gone and side._paths:
+	if gone:
 		var from := rock.cell_at(centre - Vector2.ONE * radius)
-		side._paths.update(Rect2i(from, rock.cell_at(centre + Vector2.ONE * radius) - from + Vector2i.ONE))
+		_resurvey(side, Rect2i(from, rock.cell_at(centre + Vector2.ONE * radius) - from + Vector2i.ONE))
 	_let_fall(side)
 	return gone
 
 
 func _take(side: Variant, piece: PackedInt32Array) -> void:
 	var rock: Ground = side.ground
-	if rock.take(piece) and side._paths:
-		side._paths.update(rock.around(piece))
+	if rock.take(piece):
+		_resurvey(side, rock.around(piece))
 	_let_fall(side)
+
+
+# Some rock in this area of a side has gone. Work out its paths and heights again.
+func _resurvey(side: Variant, area: Rect2i) -> void:
+	if side._paths:
+		side._paths.update(area)
+	if relief and relief.ground == side.ground:
+		relief.update(area)
 
 
 # Take the oldest thing a side has yet to lose out of it. Returns whether there was one.
@@ -965,7 +1007,7 @@ func set_world(effect: Rules.World) -> void:
 		_turn_to(Rules.World.NORMAL, world)
 	_due = Rules.World.NORMAL
 	world = effect
-	world_left = rules.duration if effect else 0.0
+	world_left = LYING if effect == Rules.World.TILT else rules.duration if effect else 0.0
 	if down != before:
 		# A crate's box stays put, then falls the new way.
 		for crate: Cache in caches:
@@ -984,27 +1026,41 @@ func _turn_to(side: Rules.World, kind: Rules.World) -> void:
 	rollers.clear()
 	lit.clear()
 	_digger = -1
-	var next := other_side(side)
+	turn = Turn.new()
+	turn.kind = kind
+	turn.from = _near
+	turn.to = _sides[side] if side == Rules.World.NORMAL and kind == Rules.World.TILT else other_side(side)
+	if side == Rules.World.TILT:
+		_lie_down()
 	for field: StringName in FIXTURES:
 		_near.set(field, get(field))
-		set(field, next.get(field))
-	far = _near
-	_near = next
-	for crate: Cache in far.caches:
+		set(field, turn.to.get(field))
+	_near = turn.to
+	for crate: Cache in turn.from.caches:
 		crate.visitors.clear()
 	# Nobody could have seen them coming.
 	spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
-	turn = Turn.new()
-	turn.kind = kind
-	turn.from = far
-	turn.to = _near
 	turn.pivot = Vector2(width * 0.5, heart.y)
+	if kind == Rules.World.TILT:
+		# It's still the same side, so the one that comes round next is too.
+		turn.length = FALL_TIME
+		_let_fall(self)
+		return
+	far = turn.from
 	if kind == Rules.World.ROLL:
 		turn.pivot.y = TOP + height * 0.5
 		# It can only tip over the way that side grew, and back.
 		way = ground.tipped if ground.tipped else -far.ground.tipped
 	turn.way = way
 	way = -way
+
+
+# On its back the canyon is only rock. Everything that's fixed to it waits until it stands again.
+func _lie_down() -> void:
+	for field: StringName in [&"ground", &"heart", &"circuit", &"spawns", &"reserve_spawns", &"_paths"]:
+		_laid.set(field, get(field))
+	_laid.shape = _near.shape
+	_laid.reach = _near.reach
 
 
 ## Once a tick, even while nothing moves: the searches, and any side that'll be needed soon.
@@ -1017,6 +1073,12 @@ func work() -> void:
 			_carry(side)
 	var soon := _upcoming()
 	for effect: Rules.World in soon:
+		if effect == Rules.World.TILT:
+			_level()
+			if relief.done:
+				continue
+			relief.work()
+			break
 		if not _sides.has(effect):
 			_explore(effect)
 			break
@@ -1133,8 +1195,7 @@ func _plough(stone: Roller) -> int:
 	if gone:
 		_digger = stone.digger
 		_owe(gone)
-		if _paths:
-			_paths.update(ground.around(gone))
+		_resurvey(self, ground.around(gone))
 		_let_fall(self)
 	for piece: Boulder in boulders:
 		piece.carve(stone.cut if stone.cut.has_area() else stone.box())
@@ -1230,7 +1291,9 @@ func advance(dt: float) -> void:
 				_shatter(p)
 			else:
 				p.solid = true
-	bring_down(dt)
+	# What's cut off while it lies there comes down once it stands.
+	if world != Rules.World.TILT:
+		bring_down(dt)
 	for crate: Cache in caches:
 		crate.cooldown = maxf(0.0, crate.cooldown - dt)
 		_settle(crate, dt)

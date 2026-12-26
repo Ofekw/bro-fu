@@ -2,7 +2,8 @@ extends Resource
 
 const Powers = preload("res://game/powers.gd")
 
-enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING, ROLL }
+# No prize brings TILT, so it isn't in the lists of effects below.
+enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING, ROLL, TILT }
 enum First { MIX, SUIT, WORLD }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
@@ -137,6 +138,11 @@ func starting_power(seed_key: int, early := false, other := false) -> int:
 ## Whether an effect turns the whole map. The fight waits while it does, and there's always a warning.
 static func turns(effect: int) -> bool:
 	return effect >= World.SWING
+
+
+## What an effect is called on screen.
+static func world_name(effect: int) -> String:
+	return "TILT WORLD" if effect == World.TILT else WORLD_NAMES[effect]
 
 
 ## How many seconds someone is out for, or 0 for until the next map. Left on automatic it's shorter one against one,

@@ -296,9 +296,10 @@ func _soil() -> Callable:
 
 
 # Flat rock turns like a card: its old side narrows to a line, then the new one opens. To tip over it
-# goes round in one piece, and the ends of the new side come round with it.
+# goes round in one piece, and the ends of the new side come round with it. When it falls onto its back
+# everything keeps its place.
 func _face() -> void:
-	var turn := arena.turn if arena else null
+	var turn := arena.turn if arena and not (arena.turn and arena.turn.kind == Rules.World.TILT) else null
 	_side = null
 	_card = Transform2D.IDENTITY
 	_ends.visible = turn != null and turn.kind == Rules.World.ROLL
@@ -808,8 +809,10 @@ func _axis() -> void:
 	var left := series.coming_in if due else arena.world_left if Rules.turns(arena.world) else 0.0
 	if arena.turn or series.phase != Series.Phase.PLAY or left <= 0 or left > Series.HEADS_UP:
 		return
-	if (series.coming if due else arena.world) == Rules.World.ROLL:
+	var kind := series.coming if due else arena.world
+	if kind == Rules.World.ROLL:
 		_tip_arrows(1.0 - left / Series.HEADS_UP)
+	if kind != Rules.World.SWING:
 		return
 	var glow := 0.9 if still else 0.75 + 0.25 * sin(left * TAU * 3)
 	var tint := Color(Look.NEON_CYAN, glow)

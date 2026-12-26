@@ -1,0 +1,234 @@
+extends SceneTree
+
+# Tilt: the canyon falls onto its back. How high the ground is then, and how everyone gets there and back.
+
+const Arena = preload("res://game/arena.gd")
+const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Ground = preload("res://game/ground.gd")
+const Relief = preload("res://game/relief.gd")
+const Rules = preload("res://game/rules.gd")
+const Series = preload("res://game/series.gd")
+
+const STEP := 1.0 / 60
+const NORMAL := Rules.World.NORMAL
+const ROLL := Rules.World.ROLL
+const TILT := Rules.World.TILT
+# How many ticks it takes to fall over or get up again.
+const FALL := 54
+
+var _failed := false
+
+
+func _initialize() -> void:
+	_check_heights()
+	_check_holes()
+	_check_turn()
+	_check_landing()
+	quit(int(_failed))
+
+
+# Every corner is as high as the share of rock round it, and nothing is steep enough to hide what's behind it.
+func _check_heights() -> void:
+	for key: int in 6:
+		var arena := Arena.new(key, 4, _rules(key % 2 == 0))
+		var relief := Relief.new(arena.ground)
+		var ticks := 0
+		while not relief.done:
+			relief.work()
+			ticks += 1
+			if ticks == 3:
+				# One in the part that's done, one in the part that isn't, and both across the edge.
+				for row: int in [2, arena.ground.rows - 2]:
+					arena.ground.dig(arena.ground.corner(0, row), 21)
+					relief.update(Rect2i(-3, row - 3, 6, 6))
+		if ticks > 12:
+			_fail("Seed %d: it takes %d ticks to work out how high everything is" % [key, ticks])
+		_compare(relief, "Seed %d" % key)
+		var rock := arena.ground
+		for row: int in rock.rows:
+			for column: int in rock.columns:
+				var middle := rock.corner(column, row) + Vector2.ONE * Ground.CELL * 0.5
+				var up := relief.slope(middle)
+				if maxf(absf(up.x), absf(up.y)) > 1.001:
+					_fail("Seed %d: it's too steep at %s: %s" % [key, middle, up])
+					return
+				var ahead := relief.at(middle + Vector2(2, 0)) - relief.at(middle - Vector2(2, 0))
+				if absf(ahead - up.x * 4) > 0.01:
+					_fail("Seed %d: the slope at %s isn't how the ground goes up" % [key, middle])
+					return
+
+
+# Every hole is a hollow at once, wherever it was made from.
+func _check_holes() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	for key: int in 4:
+		var arena := Arena.new(key, 4, _rules(key % 2 == 0))
+		arena.other_side(TILT)
+		for change: Rect2i in arena.relief.changes:
+			_check_inside(arena.ground, change)
+		var tipped := key % 2 == 1
+		if tipped:
+			arena.set_world(ROLL)
+			arena.turn = null
+		arena.relief.changes.clear()
+		var before := arena.relief.heights.duplicate()
+		for i: int in 60:
+			arena.dig(Vector2(dice.randf_range(0, arena.width), dice.randf_range(arena.TOP, arena.bottom)), 21)
+		for tick: int in 60:
+			arena.work()
+		_compare(arena.relief, "Seed %d after some holes" % key)
+		var told := PackedByteArray()
+		told.resize(before.size())
+		for change: Rect2i in arena.relief.changes:
+			_check_inside(arena.ground, change)
+			for row: int in range(change.position.y, change.end.y):
+				for column: int in range(change.position.x, change.end.x):
+					told[row * arena.relief.ground.columns + column] = 1
+		var changed := 0
+		for i: int in before.size():
+			if before[i] == arena.relief.heights[i]:
+				continue
+			changed += 1
+			if not told[i]:
+				_fail("Seed %d: a corner changed and nobody was told" % key)
+				return
+		if changed < 200:
+			_fail("Seed %d: only %d corners changed" % [key, changed])
+
+
+func _check_inside(rock: Ground, area: Rect2i) -> void:
+	if not Rect2i(0, 0, rock.columns, rock.rows).encloses(area) or not area.has_area():
+		_fail("%s isn't an area of the grid" % area)
+
+
+func _compare(relief: Relief, name: String) -> void:
+	var rock := relief.ground
+	for row: int in rock.rows:
+		for column: int in rock.columns:
+			var count := 0
+			for y: int in range(row - 3, row + 3):
+				for x: int in range(column - 3, column + 3):
+					count += int(rock.value(x, y) not in [Ground.AIR, Ground.STONE])
+			var high := Relief.HIGH * count / 36.0
+			if absf(relief.at(rock.corner(column, row)) - high) > 0.001:
+				_fail("%s: corner %d, %d is %f high instead of %f" % [name, column, row, relief.at(rock.corner(column, row)), high])
+				return
+
+
+# It falls and gets up at a steady rate. Only the rock is left while it lies there, and whatever is cut out of it stays cut.
+func _check_turn() -> void:
+	var game: Series
+	for key: int in 60:
+		game = _match(key, _rules(true))
+		if game.arena.charges:
+			break
+	var arena := game.arena
+	arena.other_side(ROLL)
+	var before := _fixtures(arena)
+	var charge: Arena.Charge = arena.charges[0]
+	game._change_world(TILT, game.fighters[0])
+	_check_way(game, 0.0, 1.0)
+	if not arena.relief.done or arena.relief.ground != arena.ground or arena.ground != before[0]:
+		_fail("It isn't the same rock on its back")
+	if arena.platforms or arena.lift or arena.caches or arena.charges or arena.stones or arena.spikes or arena.doors or arena.pods:
+		_fail("There's more than rock while it lies there")
+	if arena.rise != arena.view.basis_xform(Vector2(0, -Relief.RISE)) or arena.rise.y >= 0:
+		_fail("High ground doesn't show higher up")
+	arena.dig(charge.pos, 40)
+	if arena.lit:
+		_fail("Dynamite that isn't there went off")
+	var warnings: Array[float] = []
+	game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind == &"omen":
+			warnings.append(arena.world_left))
+	for tick: int in roundi(Arena.LYING / STEP) + 2:
+		if not arena.turn:
+			_tick(game)
+	if not arena.turn or warnings.size() != 1 or absf(warnings[0] - Series.HEADS_UP) > STEP:
+		_fail("It got up with these warnings: %s" % [warnings])
+		return
+	_check_way(game, 1.0, 0.0)
+	var after := _fixtures(arena)
+	for i: int in before.size():
+		if not is_same(before[i], after[i]):
+			_fail("Its %s aren't what they were before it fell" % Arena.FIXTURES[i])
+	if charge in arena.charges:
+		_fail("Dynamite hangs on to rock that's gone")
+	for tick: int in 20:
+		arena.work()
+	arena.set_world(ROLL)
+	arena.turn = null
+	for hole: Ground.Hole in arena._sides[NORMAL].ground.holes:
+		for there: Ground.Hole in arena.ground.tipped_over(hole, arena.ground.tipped):
+			if arena.ground.at(there.at) == Ground.DIRT:
+				_fail("A hole made while it lay on its back isn't there once it's tipped over")
+
+
+func _check_way(game: Series, from: float, to: float) -> void:
+	for tick: int in FALL:
+		var share := lerpf(from, to, float(tick) / FALL)
+		if not game.arena.turn or absf(game.arena.tilt - share) > 0.001:
+			_fail("After %d ticks it's %f over instead of %f" % [tick, game.arena.tilt, share])
+			return
+		_tick(game)
+	if game.arena.turn or game.arena.tilt != to:
+		_fail("It isn't done falling after %d ticks" % FALL)
+
+
+func _fixtures(side: Object) -> Array:
+	return Arena.FIXTURES.map(func(field: StringName) -> Variant: return side.get(field))
+
+
+# Wherever people are when it gets up, they end up clear of the rock.
+func _check_landing() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 9
+	for key: int in 6:
+		var rules := _rules(key % 2 == 0)
+		rules.rockfall = false
+		var game := _match(key, rules)
+		var arena := game.arena
+		for i: int in 5:
+			game._change_world(TILT, game.fighters[0])
+			for tick: int in FALL + 1:
+				_tick(game)
+			for body: Fighter in game.fighters:
+				body.center_on(Vector2(dice.randf_range(0, arena.width), dice.randf_range(arena.TOP, arena.bottom)))
+				body.ground = null
+			arena.world_left = STEP * 0.5
+			for tick: int in FALL + 1:
+				_tick(game)
+			if arena.turn or arena.world != NORMAL:
+				_fail("Seed %d: it didn't get up" % key)
+				return
+			for body: Fighter in game.fighters:
+				if body.hp > 0 and arena.ground.hits(body.box()):
+					_fail("Seed %d: P%d is inside the rock at %s" % [key, body.id + 1, body.center()])
+					return
+
+
+func _rules(wide: bool) -> Rules:
+	var rules := Rules.new()
+	rules.wide = wide
+	return rules
+
+
+func _match(key: int, rules: Rules) -> Series:
+	var controls := Controls.new()
+	for id: int in 4:
+		controls.seats[id].assign(id)
+	var game := Series.new(controls, key, Series.Mode.LAST, rules)
+	game.phase = Series.Phase.PLAY
+	return game
+
+
+func _tick(game: Series) -> void:
+	game.step(STEP)
+	game.controls.end_tick()
+
+
+func _fail(message: String) -> void:
+	_failed = true
+	push_error(message)

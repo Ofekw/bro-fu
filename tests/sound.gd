@@ -98,7 +98,8 @@ func _clips() -> void:
 	for effect: String in Powers.Effect:
 		wanted.append("tag_" + effect)
 	for world: int in Rules.World.values():
-		if world:
+		# Nothing in a match brings Tilt yet.
+		if world and world != Rules.World.TILT:
 			for kind: String in ["omen", "world"]:
 				wanted.append("%s_%s" % [kind, Rules.World.find_key(world)])
 	for mode: int in [Series.Mode.DESK, Series.Mode.RUN, Series.Mode.PAY]:

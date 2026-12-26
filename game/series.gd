@@ -674,9 +674,10 @@ func _scout(body: Fighter) -> void:
 
 
 # The rock has begun to turn. Nobody's holding on to it now, and there has to be room for everyone
-# on its other side.
+# on its other side. While it lies on its back there's room everywhere.
 func _uproot() -> void:
 	var turn := arena.turn
+	var falls := arena.world == Rules.World.TILT
 	for body: Fighter in fighters:
 		body.uproot()
 		var middle := body.center()
@@ -687,12 +688,12 @@ func _uproot() -> void:
 			# Room for all of them, because this is where they might come back.
 			room = body.head.box().grow_side(SIDE_TOP, (Fighter.HALF_HEIGHT - Head.HALF.y) * 2)
 		turn.hung.append(middle)
-		turn.aside.append(arena.let_out(room) if body.hp > 0 or body.head else Vector2.ZERO)
+		turn.aside.append(arena.let_out(room) if not falls and (body.hp > 0 or body.head) else Vector2.ZERO)
 	for pair: BroFu in bros:
 		pair.lower(fighters)
 	# Charges stay with their side of the rock, so one that's burning goes out.
 	pulses.assign(pulses.filter(func(pulse: Cast.Pulse) -> bool: return pulse is not Blast))
-	if job:
+	if job and turn.kind != Rules.World.TILT:
 		job.turn()
 
 
@@ -700,7 +701,7 @@ func _uproot() -> void:
 # of it on the way.
 func _turn(dt: float) -> void:
 	var turn := arena.turn
-	turn.progress = minf(1.0, turn.progress + dt / Arena.TURN_TIME)
+	turn.progress = minf(1.0, turn.progress + dt / turn.length)
 	var over := turn.progress > 0.9999
 	for i: int in fighters.size():
 		if not turn.aside[i]:
@@ -710,7 +711,7 @@ func _turn(dt: float) -> void:
 			fighters[i].head.center_on(spot)
 		else:
 			fighters[i].center_on(spot)
-	_wait(dt, (1.0 - turn.progress) * Arena.TURN_TIME <= EARLY)
+	_wait(dt, (1.0 - turn.progress) * turn.length <= EARLY)
 	if not over:
 		return
 	arena.turn = null

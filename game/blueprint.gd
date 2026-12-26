@@ -87,8 +87,12 @@ func _left(series: Series) -> float:
 func _coming(series: Series) -> Arena.Slice:
 	if series.phase != Series.Phase.PLAY:
 		return null
-	if series.arena.turn:
-		return series.arena.turn.to
+	var turn := series.arena.turn
+	# On its back it's still the same side.
+	if Rules.World.TILT in [series.coming, series.arena.world] or (turn and turn.kind == Rules.World.TILT):
+		return null
+	if turn:
+		return turn.to
 	var left := _left(series)
 	return series.arena.far if left > 0 and left <= Series.HEADS_UP else null
 
