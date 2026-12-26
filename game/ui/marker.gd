@@ -56,10 +56,13 @@ const CAUSE := 19.0
 # The stone of whoever knocked them out has a beak that points at the skull: how long it is, the air in front of it,
 # and how long that stone takes to go.
 const BEAK := 5.0
-# How far the beak of a small stone sticks out.
-const POINTS := 7.0
 const AIR := 5.0
-const LEAVES := 0.2
+const LEAVES := 0.1
+# The beak of a small stone: half as wide as this at the middle of the stone and as this at its tip, and the least and the
+# most it sticks out on the way to its fighter.
+const ROOT := 9.5
+const TIP := 0.8
+const POINTS := Vector2(8.0, 20.0)
 # A bar of gold, one unit high: all of it, then its front, its top and its end.
 const BAR := [Vector2(-0.85, 0.5), Vector2(-0.68, -0.12), Vector2(-0.38, -0.5), Vector2(0.5, -0.5), Vector2(0.85, 0.08), Vector2(0.45, 0.5)]
 const FACES := [
@@ -115,8 +118,10 @@ var seen := 1.0
 var tight := 0.0
 var full := Vector2.ZERO
 var snug := Vector2.ZERO
-# Where its fighter is on screen. The small stone has a beak that points there.
+# Where its fighter is on screen, and how far it is from the middle of the stone to there or to a face on the way. The small
+# stone has a beak that points there.
 var owner := Vector2.ZERO
+var near := 0.0
 var spent := 0.0
 var loaded := 0.0
 # Shots before the last refill, so the new ones can pop.
@@ -235,10 +240,9 @@ func gun() -> Vector2:
 func draw(on: CanvasItem, strength := 1.0) -> void:
 	var open := 1.0 - _shut()
 	var light := Color(1, 1, 1, strength * seen * open)
-	var leaves := minf(1.0, told / LEAVES)
-	if hops:
-		light.a *= leaves
-	elif holds == Holds.SKULL:
+	# Who did it can be read until the very end. Then it shrinks away and leaves the stone of a head that's still in it.
+	var leaves := minf(1.0, told / LEAVES) if hops else 1.0
+	if holds == Holds.SKULL and not hops:
 		# Nothing about someone who's out has to stay in front.
 		strength = light.a
 	var tint := Color(Look.CREW[id][0], light.a)
@@ -263,7 +267,7 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
 			Type.draw(on, Icon.JAWS, Vector2(-side, -JAWS * 0.5), JAWS, tint, Type.LEFT, LINE, ink)
 		Holds.SKULL:
-			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
+			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump) * leaves)
 			Type.draw(on, Icon.SKULL, Vector2(-side, -SKULL * 0.5), SKULL, tint, Type.LEFT, LINE, ink)
 			if cause and tells():
 				Type.draw(on, cause, Vector2(side, -CAUSE * 0.5), CAUSE, Color(Look.CREW[by][0], light.a), Type.RIGHT, LINE, ink)
@@ -275,7 +279,8 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 	if points:
 		# Between the dark edge of the stone and the stone itself, so the two are one shape.
 		var way := (owner - stone()).angle()
-		var long := Vector2(tight, 1.0) * zoom * grow
+		var least := STONE * 1.2 + POINTS.x
+		var long := Vector2(tight * clampf((near / (zoom * grow) - LINE) / least, 1.0, (STONE * 1.2 + POINTS.y) / least), 1.0) * zoom * grow
 		on.draw_set_transform(stone(), way, long)
 		on.draw_mesh(_beak(id, true), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
 		on.draw_set_transform(stone(), 0.0, Vector2.ONE * zoom * grow)
@@ -292,8 +297,7 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(number, strength), Type.MID)
 	if tells():
 		tall = STONE * NUMBER
-		strength *= leaves * open
-		on.draw_set_transform(stone() + Vector2(_culprit() * zoom, 0), 0.0, Vector2.ONE * zoom)
+		on.draw_set_transform(stone() + Vector2(_culprit() * zoom, 0), 0.0, Vector2.ONE * zoom * leaves)
 		on.draw_mesh(_beaked(by), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
 		Type.draw(on, str(by + 1), Vector2(0, STONE * Badge.MIDDLE[by] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
 	on.draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -360,7 +364,8 @@ static func _beak(player: int, dark: bool) -> ArrayMesh:
 	var key := Vector2i(player, 7 + int(dark))
 	if not _stones.has(key):
 		var sheet := Pen.Sheet.new()
-		var beak := PackedVector2Array([Vector2(STONE * 1.2 + POINTS, 0), Vector2(0, BEAK), Vector2(0, -BEAK)])
+		var tip := STONE * 1.2 + POINTS.x
+		var beak := PackedVector2Array([Vector2(tip, -TIP), Vector2(tip, TIP), Vector2(0, ROOT), Vector2(0, -ROOT)])
 		sheet.fill(beak, [Look.INK if dark else Look.CREW[player][0]], LINE if dark else 0.0)
 		_stones[key] = sheet.bake()
 	return _stones[key]

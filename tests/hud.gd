@@ -73,7 +73,7 @@ func _run() -> void:
 	await _who_did_it()
 	await _climb_out()
 	await _quiet()
-	_scrum()
+	await _scrum()
 	_room_to_warn()
 	await _arm_up()
 	await _sign_makes_way()
@@ -718,16 +718,38 @@ func _scrum() -> void:
 			_fail("With P2 in front of P1's shots, only a small stone should be left of P1's marker (%s)" % size)
 		if not close and not size.is_equal_approx(alone):
 			_fail("With P2 gone, all of P1's marker should be back (%s, not %s)" % [size, alone])
-	var sides: Array[float] = []
-	for step: int in [-8, 8]:
+	var spots: Array[Vector2] = []
+	for step: int in range(-8, 9, 2):
 		fighters[1].pos = in_arena * (mark.head + Vector2(step, 0))
-		for i: int in 30:
+		var stands := absi(step) == 8
+		for i: int in (30 if stands else 1):
 			marks.tick(1.0 / 60)
-		sides.append(signf(mark.stone().x - mark.head.x))
-		if mark.box().intersects(marks._figure(fighters[0])) or mark.box().intersects(marks._figure(fighters[1])):
+		spots.append(mark.stone() - mark.head)
+		if stands and (mark.box().intersects(marks._figure(fighters[0])) or mark.box().intersects(marks._figure(fighters[1]))):
 			_fail("With P2 on P1's head, P1's stone should lie beside both of them (%s)" % mark.box())
-	if sides[0] != sides[1]:
-		_fail("P1's stone should stay on its side when P2 crosses over P1's head")
+	if spots[0].x * spots[-1].x < 0.0:
+		_fail("P1's stone should stay on its side when P2 walks across P1's head (%s)" % [spots])
+	# With all of them around P1, the stone lies farther away. It points at P1 then, but never across somebody's face.
+	for body: Main.Fighter in fighters:
+		body.pos = in_arena * [Vector2(640, 400), Vector2(648, 354), Vector2(606, 370), Vector2(682, 370)][body.id]
+	for i: int in 30:
+		marks.tick(1.0 / 60)
+	var toward := (mark.owner - mark.stone()).normalized()
+	var tip := Rect2i(mark.stone() + toward * 14.0 - Vector2(2, 2), Vector2i(4, 4))
+	if _painted(await _picture(), tip, Main.Ui.Look.CREW[0][0], 4) < 6:
+		_fail("P1's stone at %s should point at P1, %d away" % [mark.stone(), mark.near])
+	fighters[2].pos += in_arena.basis_xform(mark.stone() + toward * 30.0 - marks._face(fighters[2]).get_center())
+	marks.tick(1.0 / 60)
+	if mark.near > 30.0:
+		_fail("P1's stone should point no farther than P3's face (%d)" % mark.near)
+	# P2's stone doesn't fit above them at the top of the screen, but under them it would look like P1's.
+	for body: Main.Fighter in fighters:
+		body.pos = in_arena * [Vector2(648, 111), Vector2(640, 62), Vector2(900, 400), Vector2(1100, 400)][body.id]
+	for i: int in 30:
+		marks.tick(1.0 / 60)
+	var gap := marks._marks[1].stone() - mark.stone()
+	if gap.dot(marks._marks[1].owner - mark.owner) < 0.0:
+		_fail("The stones of P1 and P2 should lie like P1 and P2 do, not the other way round (%s)" % gap)
 	# In a corner with P2 on P1's head, and P3 and P4 around them with an arm up, there's no room beside everyone.
 	for body: Main.Fighter in fighters:
 		body.pos = in_arena * [Vector2(16, 712), Vector2(20, 685), Vector2(80, 712), Vector2(46, 618)][body.id]
@@ -818,8 +840,9 @@ func _room_to_warn() -> void:
 	who.pos = Vector2(640, 330)
 	who.aim = Vector2.UP
 	marks.tick(1.0)
-	if marks._marks[0].whole >= 1.0:
-		_fail("A marker in the way of a punch should fade")
+	var faint := marks._marks[0]
+	if faint.whole >= 1.0 or faint.whole < 0.8 or faint.seen > 0.5:
+		_fail("In the way of a punch, a stone should fade a little and the rest a lot (%.2f, %.2f)" % [faint.whole, faint.seen])
 	# Over an open shaft the line of a dive ends in mid-air, and further down there's nothing to hide.
 	who.windup = 0.0
 	who.diving = true
@@ -872,14 +895,15 @@ func _arm_up() -> void:
 	_ticks(6)
 	if asks.open > 0.0 or pair.hum <= 0.0:
 		_fail("P3's button should go once their arm is up too")
-	# A marker right on the line lets it through, and makes way for the beam.
+	# A marker right on the line only keeps its stone, and makes way for the beam.
 	fighters[1].pos = pair.from + Vector2(120, 66)
 	for burns: bool in [false, true]:
 		pair.beam = 0.1 if burns else 0.0
 		marks.tick(1.0)
 		var whole := marks._marks[1].whole
-		if whole >= 0.5 or (whole <= 0.0) != burns:
-			_fail("P2's marker should %s (%.2f)" % ["go for the beam" if burns else "fade over the line", whole])
+		var shots := whole * marks._marks[1].seen
+		if shots > 0.5 or (whole <= 0.0) != burns:
+			_fail("P2's marker should %s (%.2f, its shots %.2f)" % ["go for the beam" if burns else "show only its stone over the line", whole, shots])
 	pair.beam = 0.0
 	for id: int in [0, 2]:
 		_pad_press(id, JOY_BUTTON_LEFT_SHOULDER, false)

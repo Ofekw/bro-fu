@@ -81,7 +81,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 ## Make it count
 
-**Read the stone over your head.** Its color, shape and number are yours for the whole match, and every sliver beside it is one shot, not a hit of health. An emblem in front of the slivers means you're holding a different gun from the one everybody started with. With no shots left there's a fist, and beside it your empty gun until you throw it. A gold bar means your hands are full of gold. The light rim round the stone goes out when you dash and comes back with your next one. When somebody else is right behind it, only the small stone is left.
+**Read the stone over your head.** Its color, shape and number are yours for the whole match, and every sliver beside it is one shot, not a hit of health. An emblem in front of the slivers means you're holding a different gun from the one everybody started with. With no shots left there's a fist, and beside it your empty gun until you throw it. A gold bar means your hands are full of gold. The light rim round the stone goes out when you dash and comes back with your next one. When somebody else is right behind it, only the small stone is left. In a pile-up it slides to the side, clear of everyone, and its tip points at you.
 
 **Follow the arrow in front of you.** Your next shot goes where it points, and a white heart in it means you're ready to fire. Your mouse points from your fighter toward the cursor, even as the camera moves. On a pad, aim with the right stick, then let it center to keep your last direction. There's no auto-aim. Lead a moving rival or point out of the arena for a wrap shot. Carrying the gold hides the arrow.
 

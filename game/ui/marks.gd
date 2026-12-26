@@ -68,15 +68,23 @@ const CALM := 0.15
 # How far ahead it looks for that, and half the width of a fighter without their arms.
 const SOONER := 0.03
 const WAIST := 10.0
-# In a scrum the small stones lie around everyone instead of on them: half the width of a fighter with their elbows, how
-# far a stone goes for that, and what counts against a place as if it were that much farther: the way there from
-# where the stone is now, as a share of it, and being closer to somebody else. Where there's no room for that they
-# only keep off everyone's face, and half of one is this big.
+# In a scrum the small stones lie around everyone instead of on them: half the width of a fighter with their elbows,
+# half the length and half the height of one who dashes, and how far a stone goes for that. Where there's no room for
+# it they only keep off everyone's face, and half of one is this big.
 const ELBOWS := 16.0
+const LONG := 38.0
+const FLAT := 13.0
 const OUTSIDE := 64.0
-const LOYAL := 0.35
-const STRANGER := 14.0
 const FACE := 12.0
+# What counts against a place there as if it were that much farther: the way to it from the one it has now, as a share of
+# that, how much closer it is to somebody else, up to this much, and two stones that lie the other way round than their
+# fighters do, for every pixel of that and up to this much. With more than the last of these against it, a stone moves
+# even if it covers nobody.
+const LOYAL := 0.5
+const CLOSER := 20.0
+const WRONG := 2.0
+const SWAPPED := 40.0
+const MIXED := 8.0
 # The acrobat's hair stands out of a head on its own, and so does an arm for The Bro-Fu. How far the middle of everything
 # up to its tips is from the middle of the head then, and half its size. The same for the fist.
 const ACROBAT := 3
@@ -88,7 +96,7 @@ const MITT := 13.0
 const SLIP := 12.0
 # How long a big stone takes to get back to its usual size.
 const SHRINK := 0.16
-# How solid all of a marker stays over any of the warnings above, and a small stone, which hides so little of them.
+# How solid a marker's shots stay over any of the warnings above, and its stone, which hides so little of them.
 const FAINT := 0.4
 const FAINT_STONE := 0.85
 # Around a blow, nothing pinned to the fight shows, so the screen belongs to the fist, the boots or the shot,
@@ -161,8 +169,10 @@ class Mark extends Marker:
 	var hang := Vector2.ZERO
 	var home := Vector2.ZERO
 	var jumps := false
-	# How far it is out of the way of everyone else from there: beside a scrum, or as a skull.
+	# How far it is out of the way of everyone else from there, beside a scrum or as a skull, and in a scrum the place it's
+	# on its way to.
 	var aside := Vector2.ZERO
+	var goal := Vector2.ZERO
 	# Hanging beyond the feet, because the screen ends over the head.
 	var low := false
 	# Which way is out, away from the fighter: -1 is up the screen.
@@ -543,6 +553,17 @@ func _remains(body: Fighter) -> Rect2:
 			way = arena.delta(middle, _middle(series.teammate(body))).normalized()
 		all = all.merge(_patch(middle + way * ALONE, Vector2.ONE * MITT))
 	return all
+
+
+# Whoever dashes lies along the way they go.
+static func _flat(body: Fighter) -> bool:
+	return body.hp > 0 and body.dash > 0.0
+
+
+func _stretch(body: Fighter) -> Rect2:
+	var way := body.dash_way.abs()
+	var half := Vector2(way.x * LONG + way.y * FLAT, way.y * LONG + way.x * FLAT)
+	return _patch(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down), half)
 
 
 # Their face, which is all of a head on its own.
@@ -930,9 +951,12 @@ func _place(dt: float) -> void:
 		var mark := _marks[body.id]
 		var hides := false
 		var least := HIDDEN if body.hp > 0 else GHOST
+		if mark.tight > 0.0:
+			mark.near = _way_to(body, mark)
 		var whole := 0.0 if mark.late else _room_for(body, mark.box(), blows)
-		if whole == FAINT:
-			whole = lerpf(FAINT, FAINT_STONE, mark.tight)
+		var warned := whole == FAINT
+		if warned:
+			whole = FAINT_STONE
 		mark.whole = move_toward(mark.whole, whole, dt / BLINK)
 		if body.hp > 0 or _rising(body):
 			# Only the kit gets out of the way of a shot in flight. The shots everyone fires before the
@@ -953,7 +977,8 @@ func _place(dt: float) -> void:
 				_put_down(mark, hang + mark.aside)
 			# Shots don't dim a skull. The one that made it is often still passing.
 			hides = _crowded(mark.box(), mark.id)
-		mark.seen = move_toward(mark.seen, least if hides else 1.0, dt / 0.12)
+		# In front of a warning only the stone stays.
+		mark.seen = move_toward(mark.seen, minf(least if hides else 1.0, FAINT / FAINT_STONE if warned else 1.0), dt / 0.12)
 		var asks := _answers[body.id]
 		if asks.open > 0.0:
 			if not asks.alone:
@@ -973,7 +998,7 @@ func _clear_out(dt: float) -> void:
 		for body: Fighter in series.fighters:
 			if _in_play(body):
 				var posing := body.hp > 0 and _bracing(body)
-				bodies[body.id] = _pose(body) if posing else _figure(body, ELBOWS)
+				bodies[body.id] = _pose(body) if posing else _stretch(body) if _flat(body) else _figure(body, ELBOWS)
 				taken.append(bodies[body.id])
 				faces.append(bodies[body.id] if posing else _face(body))
 				if body.hp > 0 and body.diving and _lands(body):
@@ -983,33 +1008,40 @@ func _clear_out(dt: float) -> void:
 			var mark := _marks[id]
 			var half := mark.snug if mark.calm > 0.0 else mark.full
 			places[id] = Rect2(mark.head + mark.hang - half, half * 2.0)
-			if mark.calm > 0.0 and _meets(places[id], bodies.values()):
+		for id: int in bodies:
+			var mark := _marks[id]
+			if mark.calm > 0.0 and (_meets(places[id], bodies.values()) or _mixed_up(id, places[id], bodies, places) > MIXED):
 				inside.append(mark)
 			else:
 				taken.append(places[id])
 				faces.append(places[id])
+	var stones: Dictionary[int, Rect2] = places.duplicate()
+	for mark: Mark in inside:
+		stones.erase(mark.id)
 	var steps: Dictionary[int, Vector2] = {}
 	for telling: bool in [true, false]:
 		for mark: Mark in inside:
 			if mark.tells() == telling:
 				var place := places[mark.id]
-				var step := _way_out(mark, place, bodies, taken)
+				var step := _way_out(mark, place, bodies, taken, stones)
 				if step == Vector2.INF:
-					step = _way_out(mark, place, bodies, faces)
+					step = _way_out(mark, place, bodies, faces, stones)
 				steps[mark.id] = step if step != Vector2.INF else Vector2.ZERO
 				place.position += steps[mark.id]
+				stones[mark.id] = place
 				taken.append(place)
 				faces.append(place)
 	for body: Fighter in series.fighters:
 		if _in_play(body):
 			var mark := _marks[body.id]
-			mark.aside = mark.aside.lerp(steps.get(mark.id, Vector2.ZERO), 1.0 if mark.jumps else 1.0 - exp(-dt * 22.0))
+			mark.goal = steps.get(mark.id, Vector2.ZERO)
+			mark.aside = mark.aside.lerp(mark.goal, 1.0 if mark.jumps else 1.0 - exp(-dt * 22.0))
 			mark.at = mark.head + mark.home + mark.aside
 
 
 # The shortest way from there to a place where a small stone covers nothing of that, or INF if there is none. It would
 # rather stay on the side it's on, and closer to its own fighter than to anyone else.
-func _way_out(mark: Mark, from: Rect2, bodies: Dictionary[int, Rect2], taken: Array[Rect2]) -> Vector2:
+func _way_out(mark: Mark, from: Rect2, bodies: Dictionary[int, Rect2], taken: Array[Rect2], stones: Dictionary[int, Rect2]) -> Vector2:
 	var most := OUTSIDE + from.size.x * 0.5
 	var across: Array[float] = [0.0]
 	var along: Array[float] = [0.0]
@@ -1028,21 +1060,61 @@ func _way_out(mark: Mark, from: Rect2, bodies: Dictionary[int, Rect2], taken: Ar
 				continue
 			var step := Vector2(x, y)
 			var far := step.length()
-			var cost := far + step.distance_to(mark.aside) * LOYAL
+			var cost := far + step.distance_to(mark.goal) * LOYAL
 			if cost >= least or far > most:
 				continue
 			var place := Rect2(from.position + step, from.size)
 			if not Rect2(Vector2.ZERO, SCREEN).encloses(place) or _meets(place, taken):
 				continue
-			var near := _apart(place, bodies[mark.id])
-			for body: Rect2 in bodies.values():
-				if _apart(place, body) < near:
-					cost += STRANGER
-					break
+			cost += _mixed_up(mark.id, place, bodies, stones)
 			if cost < least:
 				least = cost
 				best = step
 	return best
+
+
+# How much a place looks as if the stone there belonged to somebody else: how much closer it is to one of them, and
+# how far it's on the wrong side of their stone.
+static func _mixed_up(id: int, place: Rect2, bodies: Dictionary[int, Rect2], stones: Dictionary[int, Rect2]) -> float:
+	var near := _apart(place, bodies[id])
+	var closer := 0.0
+	var swapped := 0.0
+	for other: int in bodies:
+		if other == id:
+			continue
+		closer = maxf(closer, minf(near - _apart(place, bodies[other]), CLOSER))
+		if stones.has(other):
+			var gap := bodies[id].get_center() - bodies[other].get_center()
+			var wrong := (stones[other].get_center() - place.get_center()).dot(gap.normalized())
+			swapped = maxf(swapped, minf(wrong * WRONG, SWAPPED) * minf(gap.length() / CLOSER, 1.0))
+	return closer + swapped
+
+
+# How far it is from the middle of a stone to its own fighter, or to the first face of someone else on the way.
+func _way_to(body: Fighter, mark: Mark) -> float:
+	var from := mark.stone()
+	var way := (mark.owner - from).normalized()
+	var far := _enters(from, way, _stretch(body) if _flat(body) else _figure(body))
+	for other: Fighter in series.fighters:
+		if other != body and _in_play(other):
+			far = minf(far, _enters(from, way, _face(other)))
+	return far
+
+
+# How far it is from there that way to this part of the screen, or INF if it isn't on the way.
+static func _enters(from: Vector2, way: Vector2, area: Rect2) -> float:
+	var first := 0.0
+	var last := INF
+	for axis: int in 2:
+		if is_zero_approx(way[axis]):
+			if from[axis] < area.position[axis] or from[axis] > area.end[axis]:
+				return INF
+			continue
+		var one := (area.position[axis] - from[axis]) / way[axis]
+		var other := (area.end[axis] - from[axis]) / way[axis]
+		first = maxf(first, minf(one, other))
+		last = minf(last, maxf(one, other))
+	return first if first <= last else INF
 
 
 static func _meets(place: Rect2, spaces: Array) -> bool:
