@@ -2484,17 +2484,20 @@ func _cpu_objectives() -> void:
 		_play()
 		var series := game.series
 		var results: Array[int] = []
+		var earned: Array[int] = [0, 0]
 		series.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
 			if kind == &"result":
 				results.append(game.series.job.points[0] + game.series.job.points[1])
+				for side: int in 2:
+					earned[side] += game.series.job.points[side]
 		)
 		# The clock stops while the rock turns, there and back once a map.
 		_ticks(3600)
-		if series.mode != mode or series.phase != Series.Phase.DONE or results.size() != 3:
-			_fail("Each objective mode must settle after three timed maps")
+		if series.mode != mode or series.phase != Series.Phase.DONE or results.size() not in [2, 3]:
+			_fail("Each objective mode must settle once a side has won two timed maps")
 			continue
-		print(Series.MODE_NAMES[mode], " 2v2 CPU points by map ", results, " totals ", series.scores)
-		if results.min() < 3 or series.scores[0] < 2 or series.scores[1] < 2:
+		print(Series.MODE_NAMES[mode], " 2v2 CPU points by map ", results, " by side ", earned, " maps won ", series.scores)
+		if results.min() < 3 or earned.min() < 2:
 			_fail("Each CPU team must pursue the goal, including on later maps")
 		_pad(3, JOY_BUTTON_START)
 		if game.series == series or game.series.map != 1 or game.series.mode != mode or game.series.scores.max():
@@ -2520,7 +2523,7 @@ func _cpu_floor_gate() -> void:
 		_stand([ledge.pos, Vector2(60, 648)])
 		# Going round by the edge takes longer than this.
 		_ticks(60)
-		if bout.scores[0] < 1:
+		if bout.tally[0] < 1:
 			_fail("The CPU must drop through its roof to the gate below instead of jumping for an unreachable wrap")
 
 
@@ -2600,7 +2603,7 @@ func _cpu_heavy_step() -> void:
 	bout.fighters[0] = Main.Fighter.new(0, 0, bout.job.stop.pos, stage)
 	_ticks(1)
 	_ticks(248)
-	if bout.scores[0] < 3:
+	if bout.tally[0] < 3:
 		_fail("In high gravity take an intermediate step instead of missing the high gate repeatedly")
 
 
@@ -2618,7 +2621,7 @@ func _cpu_dry_contest() -> void:
 		bout.fighters[id] = Main.Fighter.new(id, id, bout.job.stop.pos, bout.arena)
 		bout.fighters[id].ammo = 0
 	_ticks(260)
-	if not bout.scores[1] and not bout.fighters[0].ammo:
+	if not bout.tally[1] and not bout.fighters[0].ammo:
 		_fail("An empty CPU should break a deadlocked desk fight to get a shot")
 
 

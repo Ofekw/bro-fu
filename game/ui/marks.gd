@@ -392,8 +392,6 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 		&"point":
 			if series.mode == Series.Mode.RUN:
 				_puff("+%d" % series.pay, Look.CREW[actor][0], 20.0, at, 0.7)
-			elif series.pay > 1:
-				_puff("+%d" % series.pay, Look.CREW[actor][0], 20.0, at, 0.5, actor)
 		&"bet":
 			_backed[actor] = time
 		&"paid":

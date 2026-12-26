@@ -929,12 +929,16 @@ func _pilot(body: Fighter, bout: Series) -> void:
 		seat.release()
 	elif body.hp > 0 or body.head or body.get(&"grave") or picks or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
 		game._brains[body.id].drive(STEP, bout, body, seat)
-	elif bout.get(&"bets"):
+	if bout.phase == Series.Phase.PLAY and bout.get(&"bets") and body.id in bout.get(&"bets").asked:
 		_back(body, bout, seat)
 
 
-# Someone who's out takes about a second, then pushes towards whoever has most shots left.
+# Someone who's out lets go of the keys they ran with, then after about a second pushes towards whoever has most
+# shots left.
 func _back(body: Fighter, bout: Series, seat: Controls.Seat) -> void:
+	for key: int in [Controls.LEFT, Controls.RIGHT, Controls.JUMP, Controls.DROP]:
+		seat.button(key, false)
+	seat.raised = false
 	var bets: Object = bout.get(&"bets")
 	var way := Vector2.ZERO
 	var asked: Dictionary = bets.get(&"asked")

@@ -1,6 +1,6 @@
-## The last seconds of a job pay double. A big golden ×2 says where: over the hot rock, the gate or the gold, and over
-## whoever carries that. It hangs in front of the rock but behind the fighters, jumps in as those seconds begin, and
-## again every second and with every point.
+## The last seconds of a job pay double. A big golden ×2 says where: over the hot rock, the gate or the gold, and beyond
+## the number of whoever carries that. It hangs in front of the rock but behind the fighters, jumps in as those seconds
+## begin, and again every second and with every point.
 extends "res://game/view/air.gd"
 
 const Letters = Models.Letters
@@ -8,13 +8,19 @@ const Objective = preload("res://game/objective.gd")
 const Solid = Models.Solid
 
 # How tall it is, how wide the slope round its face, how much dark shows around it, and the gap between its signs.
-const TALL := 54.0
+const TALL := 48.0
 const SLOPE := 3.4
 const EDGE := 4.5
 const GAP := 5.0
-# How far its lower edge is above the hot rock, a gate, gold that lies there and the middle of whoever carries that.
-const OVER := { Series.Mode.DESK: 62.0, Series.Mode.RUN: 86.0, Series.Mode.PAY: 24.0 }
-const CARRIED := 48.0
+# How far its lower edge is above the hot rock, a gate and gold that lies there.
+const OVER := { Series.Mode.DESK: 72.0, Series.Mode.RUN: 86.0, Series.Mode.PAY: 24.0 }
+# How far it is from the middle of whoever carries the gold, so their number fits in between, and how big it is there.
+const CARRIED := 62.0
+const LOADED := 0.72
+# How long it takes for a new size, how fast it moves up and down, and how much room it needs to come back over a head.
+const RESIZES := 0.12
+const CLIMBS := 900.0
+const BACK := 24.0
 # It stays this far inside the picture, and below the score.
 const MARGIN := Vector2(52, 40)
 const SCORE := Rect2(330, 0, 620, 62)
@@ -36,6 +42,10 @@ var _seen := 0.0
 var _jump := 0.0
 var _points := 0
 var _at := Vector2.ZERO
+# How far its middle is above what it's for, how big it is, and whether it hangs under a carrier's feet.
+var _rise := 0.0
+var _size := 1.0
+var _under := false
 
 
 ## Once a tick, when the camera has found its place.
@@ -46,29 +56,43 @@ func tick(dt: float, eye: Vector3) -> void:
 		var job: Objective = _series.job
 		# A stop moves to the new side with the rock, and nobody can earn anything there meanwhile.
 		var pays := job != null and _series.pay > 1 and _series.phase == Series.Phase.PLAY and not _arena.turn
+		var since := _seen
 		_seen = float(pays) if _flat.still else move_toward(_seen, float(pays), dt / (COMES if pays else GOES))
 		if pays:
-			_at = _place(job)
+			_follow(job, dt if since > 0.0 and not _flat.still else INF)
 			var earned: int = job.points.reduce(func(sum: int, more: int) -> int: return sum + more, 0)
 			_jump = PAID if earned > _points else _jump * exp(-EASE * 2.0 * dt)
 			_points = earned
 		if _seen > 0.0:
-			_put(_grown())
+			_put(_size * _grown())
 	for part: Part in _parts:
 		part.finish()
 
 
-# Where its middle goes. If there's no room up there it hangs lower, where fighters pass in front of it.
-func _place(job: Objective) -> Vector2:
-	var at := job.target - Vector2(0, OVER[job.mode] * job.up)
+# Moves it to where it belongs. Without enough room over a carrier's head it hangs beyond their feet. Over anything else
+# it only hangs lower then, where fighters pass in front of it.
+func _follow(job: Objective, dt: float) -> void:
+	var body := job.carrier
+	var at := job.target
 	var up := job.up
 	if job.mode == Series.Mode.PAY:
-		up = job.carrier.down if job.carrier else _arena.down
-		at = job.carrier.center() - Vector2(0, CARRIED * up) if job.carrier else job.cash - Vector2(0, OVER[job.mode] * up)
-	at = _arena.on_screen(at - Vector2(0, TALL * 0.5 * up)).clamp(MARGIN, _arena.SCREEN - MARGIN)
-	if SCORE.grow_individual(MARGIN.x, 0, MARGIN.x, MARGIN.y).has_point(at):
-		at.y = SCORE.end.y + MARGIN.y
-	return _arena.view.affine_inverse() * at
+		at = body.center() if body else job.cash
+		up = body.down if body else _arena.down
+	var full := LOADED if body else 1.0
+	_size = move_toward(_size, full, dt / RESIZES)
+	var rise: float = (CARRIED if body else OVER[job.mode]) + TALL * 0.5 * full
+	var spot := _arena.on_screen(at - Vector2(0, (rise + (BACK if _under else 0.0)) * up))
+	_under = body != null and not is_equal_approx(_inside(spot).y, spot.y)
+	_rise = move_toward(_rise, -rise if _under else rise, dt * CLIMBS)
+	_at = _arena.view.affine_inverse() * _inside(_arena.on_screen(at - Vector2(0, _rise * up)))
+
+
+# The nearest place inside the picture that leaves the score alone.
+func _inside(spot: Vector2) -> Vector2:
+	spot = spot.clamp(MARGIN, _arena.SCREEN - MARGIN)
+	if SCORE.grow_individual(MARGIN.x, 0, MARGIN.x, MARGIN.y).has_point(spot):
+		spot.y = SCORE.end.y + MARGIN.y
+	return spot
 
 
 # It grows past its size as it comes, and jumps as each second begins.

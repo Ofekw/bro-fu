@@ -101,6 +101,7 @@ func _run() -> void:
 	await _turning_rock()
 	for alone: bool in [false, true]:
 		await _pays_double(alone)
+	_pays_carrier()
 	await _bets_shown()
 	game.free()
 	await create_timer(0.2).timeout
@@ -1928,6 +1929,41 @@ func _pays_double(alone: bool) -> void:
 	_ticks(40)
 	if board._shown[0] != 1 or board._count[0] != 6 or board._words != board.DECIDER:
 		_fail("One map of two is match point, not \"%s\" with %d maps and %d points" % [board._words, board._shown[0], board._count[0]])
+
+
+# In Gold Rush that ×2 hangs beyond the number of whoever has the gold. At the top of the map and under the score there's no
+# room for both, and it still has to leave the number and the score alone.
+func _pays_carrier() -> void:
+	_fresh_3d()
+	game.rules.photo_finish = true
+	game.rules.mode = Series.Mode.PAY
+	game.rules.still = true
+	game.rules.dynamic_camera = false
+	game.rules.pinata = false
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110)
+	var bout := game.series
+	var stakes := game.stage.stakes
+	var body := bout.fighters[0]
+	Stage.clear(bout.arena)
+	bout.job.carrier = body
+	for spot: Vector2 in [Vector2(200, 400), Vector2(200, bout.arena.frame().position.y + 4.0), Vector2(640, 130)]:
+		bout.elapsed = game.rules.seconds - 4.0
+		body.pos = bout.arena.wrap_point(bout.arena.view.affine_inverse() * spot)
+		body.velocity = Vector2.ZERO
+		_ticks(1)
+		var mark: Main.Ui.MatchHud.Marks.Mark = game.hud._match.marks._marks[0]
+		var number := Rect2(mark.at - mark.half, mark.half * 2.0)
+		var half := Vector2(stakes._aside[1] + 0.5 * stakes._wide("2"), stakes.TALL * 0.5) * stakes._size
+		var sign := Rect2(bout.arena.on_screen(stakes._at) - half, half * 2.0)
+		var clear := Rect2(Vector2.ZERO, Arena.SCREEN).encloses(sign) and not sign.intersects(stakes.SCORE)
+		if bout.job.carrier != body or stakes._seen < 1.0 or number.intersects(sign) or not clear or (stakes._under and spot.y > 200.0):
+			_fail("With its carrier at %s the ×2 at %s should hang clear of their number at %s" % [spot, sign, number])
 
 
 # In 3D, whoever is out on their own has their stone over everyone they can back, and then only over whoever they did back.
