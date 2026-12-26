@@ -12,7 +12,8 @@ const Series = preload("res://game/series.gd")
 const SIZE := 1.35
 # A body this many pixels from a seam shows on the far side of the world too.
 const REACH := 112.0
-# How far apart fighters stand from front to back, so two on one spot don't cut through each other.
+# How far apart fighters stand from front to back, so two on one spot don't cut through each other. The head or hand of
+# somebody who's out comes in front of them all, because any body could cover all of it.
 const APART := 1.0
 # How far in front of the fight the first one stands, so nothing flat cuts into a model's outline.
 const AHEAD := 1.3
@@ -91,10 +92,13 @@ func tick(flat: Overlay, dt: float) -> void:
 # Moves everyone nearer the eye, each more than the last, and shrinks them to match, which leaves
 # them where they were on screen. Call it once the camera has moved.
 func line_up(eye: Vector3) -> void:
-	for id: int in _models:
-		var share := 1.0 - (AHEAD + id * APART) / eye.z
-		_models[id].position = eye.lerp(_models[id].position, share)
-		_models[id].scale = Vector3.ONE * SIZE * share
+	if not series:
+		return
+	for body: Fighter in series.fighters:
+		var place := body.id if body.hp > 0 else Look.CREW.size()
+		var share := 1.0 - (AHEAD + place * APART) / eye.z
+		_models[body.id].position = eye.lerp(_models[body.id].position, share)
+		_models[body.id].scale = Vector3.ONE * SIZE * share
 
 
 # Where a fighter's shots leave the barrel, in pixels, as seen by this eye. That's on the copy of

@@ -182,7 +182,9 @@ class Ledger:
 	# Every hand that came out of the ground, what the zombie it belonged to got up to, and whoever was left with a lost
 	# head after that ("pop") and bowled someone over with it ("butt").
 	var zombies: Array[Dictionary] = []
+	# Who came home, and whom a leaping head bowled over.
 	var rescues: Array[Dictionary] = []
+	var butts: Array[Dictionary] = []
 	# Who had the choice of the next map's gun when a round was over, for how long, and whether they made one.
 	var picks: Array[Dictionary] = []
 	var _remote: Object
@@ -202,7 +204,11 @@ class Ledger:
 	var _warned := 0
 	var _dash := {}
 	var _entered := {}
+	# For everyone who's out: how long they've been away, for how long they've had nothing to do by now, and the longest
+	# they've been kept waiting like that.
 	var _away := {}
+	var _idle := {}
+	var _longest := {}
 	var _go := 0
 	var _action := 0
 	var _rang := -1
@@ -228,14 +234,19 @@ class Ledger:
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				time.out += 1
-				# A loose head is still playing, and so is a hand out of the ground. Older versions have neither.
+				# A loose head is still playing whenever it isn't tumbling through the air, and so is a hand out of the ground.
+				# Older versions have neither.
+				var head: Object = body.get(&"head")
 				var grave: Object = body.get(&"grave")
-				var acting: bool = body.get(&"head") != null or (grave != null and grave.out > 0)
+				var acting: bool = (head != null and (head.grounded or not head.tumbling)) or (grave != null and grave.out > 0)
 				time.head += int(acting)
 				# And whoever is out first may have the next map's gun to choose.
 				var remote: Object = bout.get(&"remote")
-				time.picking += int(not acting and remote != null and remote.holder == body.id)
+				var picking: bool = not acting and remote != null and remote.holder == body.id
+				time.picking += int(picking)
 				_away[body.id] = _away.get(body.id, 0) + 1
+				_idle[body.id] = 0 if acting or picking else _idle.get(body.id, 0) + 1
+				_longest[body.id] = maxi(_longest.get(body.id, 0), _idle[body.id])
 				continue
 			if _away.has(body.id):
 				_entered[body.id] = frame
@@ -328,6 +339,8 @@ class Ledger:
 			&"rescue":
 				_take(bout, "head", actor)
 				rescues.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
+			&"butt":
+				butts.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 			&"carry":
 				_take(bout, "gold", actor)
 			&"rally":
@@ -422,8 +435,9 @@ class Ledger:
 		takes[what][2] += int(dashing and _way(body) != "level")
 
 	func _end_wait(id: int) -> void:
-		waits.append({"on":id, "seconds":_away[id] / 60.0})
-		_away.erase(id)
+		waits.append({"on":id, "seconds":_away[id] / 60.0, "idle":_longest[id] / 60.0})
+		for counter: Dictionary in [_away, _idle, _longest]:
+			counter.erase(id)
 
 	# Where everyone who's in is standing.
 	func _spots(bout: Series) -> Dictionary:
@@ -493,7 +507,7 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues,
+			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues, "butts":butts,
 			"picks":picks, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
 
 

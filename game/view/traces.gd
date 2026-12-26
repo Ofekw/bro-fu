@@ -1,6 +1,7 @@
 ## What's over in a moment: the way the gun of the opening demonstration shoots, the way the shot that knocked
 ## someone out came, the way a punch or a dive is about to go, and a mark of its own for a shot that was dodged
-## or wasted. Only the way of a punch may cover someone in the fight, so they can see that it's meant for them.
+## or wasted. Two of them may cover someone in the fight: the way of a punch, so they can see that it's meant for them,
+## and where a shot from right beside them came from, which would be hidden otherwise.
 extends "res://game/view/air.gd"
 
 const Beam = preload("res://game/view/beam.gd")
@@ -23,6 +24,8 @@ const LINE := 4.0
 const RIM := 2.5
 # How near it hangs when a blast has done it: in front of its fire and smoke, and still behind everyone.
 const OVER_FIRE := 0.81
+# From less far away than this, the two of them would cover most of it, so it hangs in front of everyone.
+const CLOSE := 120.0
 # A disc comes home the way it went, so each way keeps this far to one side.
 const LANE := 5.0
 # The way of a punch: where it starts and ends, counted from the middle of whoever is about to do it, how wide its
@@ -281,8 +284,9 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_clear()
 		&"ko" when _series.cause:
 			var trail := _lead(_series.cause)
-			_blames.append(Blame.new(trail, trail.end + _arena.delta(_arena.wrap_point(trail.end), at),
-					OVER_FIRE if _series.cause is Blast else DEPTH + 0.1))
+			var out := trail.end + _arena.delta(_arena.wrap_point(trail.end), at)
+			var near := OVER_FIRE if _series.cause is Blast else FRONT if trail.start.distance_to(out) < CLOSE else DEPTH + 0.1
+			_blames.append(Blame.new(trail, out, near))
 			if _blames.size() > SHOWN:
 				_blames.pop_front()
 		&"rescue":

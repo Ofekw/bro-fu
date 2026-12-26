@@ -73,6 +73,11 @@ def waits(matches):
     return [wait["seconds"] for match in matches for wait in match.get("waits", [])]
 
 
+def idles(matches):
+    """The longest each of them had to wait, every time they were knocked out, before their buttons did something."""
+    return [wait["idle"] for match in matches for wait in match.get("waits", []) if "idle" in wait]
+
+
 def longest_wait(match):
     """The time the unluckiest player of a match spent knocked out, over all its rounds."""
     each = Counter()  # A Counter is a dictionary whose missing keys are 0.
@@ -131,15 +136,11 @@ def lost(matches, kind="pop"):
     return [step for match in matches for step in match.get("zombies", []) if step["kind"] == kind]
 
 
-def finished_off(matches):
-    """How many of those rivals were knocked out within a second."""
-    found = 0
-    for match in matches:
-        for step in lost([match], "butt"):
-            # any() stops at the first one that fits, like Any() in LINQ.
-            found += any(ko["on"] == step["on"] and ko["map"] == step["map"] and 0 <= ko["t"] - step["t"] <= 1
-                         for ko in match["kos"])
-    return found
+def finished_off(match, butt):
+    """Whether whoever was bowled over was knocked out within a second."""
+    # any() stops at the first one that fits, like Any() in LINQ.
+    return any(ko["on"] == butt["on"] and ko["map"] == butt["map"] and 0 <= ko["t"] - butt["t"] <= 1
+               for ko in match["kos"])
 
 
 def comebacks(matches):
@@ -150,6 +151,37 @@ def comebacks(matches):
         # Braces without colons make a set, like a HashSet in C#.
         back = {(step["map"], match["sides"][step["by"]]) for step in match.get("rescues", []) + bites}
         found += [entry for entry in rounds([match]) if (entry["map"], entry["winner"]) in back]
+    return found
+
+
+def standing(match, number, moment):
+    """How many of each side were up on one map, just before a moment."""
+    steps = [(ko["t"], ko["on"], False) for ko in match["kos"] if ko["map"] == number]
+    steps += [(step["t"], step["on"], True) for step in match.get("rescues", []) if step["map"] == number]
+    steps += [(step["t"], step["by"], True) for step in match.get("zombies", [])
+              if step["map"] == number and step["kind"] == "bite"]
+    up = set(range(len(match["sides"])))
+    for when, who, back in sorted(steps):  # Lists of tuples sort by their first part, then the second and so on.
+        if when < moment:
+            up = up | {who} if back else up - {who}
+    return Counter(match["sides"][who] for who in up)
+
+
+def turned(matches):
+    """The rounds won by a side that was behind until somebody who'd been knocked out did something about it: they
+    came home, bit a rival, or bowled one over who was out within a second."""
+    found = []
+    for match in matches:
+        deeds = match.get("rescues", []) + [step for step in match.get("zombies", []) if step["kind"] == "bite"]
+        deeds += [butt for butt in match.get("butts", []) if finished_off(match, butt)]
+        for entry in rounds([match]):
+            for deed in deeds:
+                if deed["map"] != entry["map"] or match["sides"][deed["by"]] != entry["winner"]:
+                    continue
+                up = standing(match, deed["map"], deed["t"])
+                if up.pop(entry["winner"], 0) < max(up.values(), default=0):
+                    found.append(entry)
+                    break
     return found
 
 
@@ -274,6 +306,8 @@ MEASURES = {
             total(m, "time", "out") + total(m, "time", "alive"))),
         ("Seconds before playing again", "{:.1f}", lambda m: middle(waits(m))),
         ("Waits of 5 seconds or more", "{:.0f}%", lambda m: share(sum(wait >= 5 for wait in waits(m)), len(waits(m)))),
+        ("Knockouts that leave someone with nothing to do for 2 seconds", "{:.0f}%", lambda m: share(
+            sum(idle >= 2 for idle in idles(m)), len(idles(m)))),
         ("Unluckiest player's wait in a match, in seconds", "{:.0f}", lambda m: middle(
             [longest_wait(match) for match in m if "waits" in match])),
         ("Lives that end within 3 seconds", "{:.0f}%", lambda m: share(
@@ -282,6 +316,7 @@ MEASURES = {
             sum(match["time"].get("head", 0) for match in m if "time" in match), total(m, "time", "out"))),
         ("Loose heads that make it home", "{:.0f}%", lambda m: share(tally(m, "rescue"), tally(m, "pop") - len(lost(m)))),
         ("Rounds won by a side that got someone back", "{:.0f}%", lambda m: share(len(comebacks(m)), len(rounds(m)))),
+        ("Rounds turned by someone who'd been knocked out", "{:.0f}%", lambda m: share(len(turned(m)), len(rounds(m)))),
         ("Heads booted away a minute", "{:.1f}", rate("punt")),
         ("Headbutts a minute", "{:.1f}", rate("butt")),
     ],
@@ -333,7 +368,8 @@ MEASURES = {
         ("Rounds at night won by a side that bit someone", "{:.0f}%", lambda m: share(len(bitten(m)), len(nights(m)))),
         ("Heads lost for good in a round at night", "{:.2f}", lambda m: len(lost(m)) / len(nights(m)) if nights(m) else None),
         ("Rivals each of those bowls over", "{:.2f}", lambda m: len(lost(m, "butt")) / len(lost(m)) if lost(m) else None),
-        ("... who are knocked out within a second", "{:.0f}%", lambda m: share(finished_off(m), len(lost(m, "butt")))),
+        ("... who are knocked out within a second", "{:.0f}%", lambda m: share(
+            sum(finished_off(match, butt) for match in m for butt in lost([match], "butt")), len(lost(m, "butt")))),
         ("Length of a round at night in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in nights(m)])),
     ],
     "PICKING THE NEXT GUN": [
