@@ -11,6 +11,8 @@ enum Move { NONE, BURROW, HAND, LEAP }
 ## How long they lie still before the ground bulges, and before the hand comes up.
 const BURIED := 0.3
 const STILL := 1.0
+## How long the ground has to bulge before a press brings the hand up early, so the others see it coming.
+const BULGE := 0.2
 ## How fast they crawl along in between.
 const CRAWL := 260.0
 ## How long the hand has to be up before they can leap, and how long until they leap by themselves.
@@ -48,17 +50,22 @@ func advance(dt: float, seat: Controls.Seat, down: float, spot: Vector2) -> Move
 	if spot.is_finite():
 		pos = spot
 	_turn(seat, down)
+	var calls := bool(seat.pressed & (Controls.JUMP | Controls.ATTACK))
 	if _still > 0.00001:
 		_still -= dt
 		if not spot.is_finite() or _still > STILL - BURIED:
 			return Move.NONE
 		var begins := dug <= 0.0
+		# A press before that was still meant for the fight.
+		if calls and dug >= BULGE - 0.00001:
+			_called = true
+			_still = 0.0
 		dug += dt
 		return Move.BURROW if begins else Move.NONE
 	var first := out <= 0.0
 	dug += dt
 	out += dt
-	_called = _called or bool(seat.pressed & (Controls.JUMP | Controls.ATTACK))
+	_called = _called or calls
 	if first:
 		return Move.HAND
 	return Move.LEAP if out >= WAIT or (_called and out >= READY) else Move.NONE

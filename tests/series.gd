@@ -103,6 +103,7 @@ func _initialize() -> void:
 	_lost_head()
 	_shallow_graves()
 	_burrows()
+	_early_hand()
 	_poison()
 	_no_poison()
 	quit(failures)
@@ -2889,8 +2890,10 @@ func _zombies() -> void:
 			var ghoul := game.fighters[0]
 			match story:
 				&"nothing", &"P1 can't wait":
-					var leaps := 120 if story == &"nothing" else 81
-					if absi(seen["hand 0"] - 60) > 1 or absi(seen["rise 0"] - leaps) > 1:
+					# Presses don't count until the ground has bulged for a moment.
+					var comes := 60 if story == &"nothing" else 31
+					var leaps := 120 if story == &"nothing" else 51
+					if absi(seen["hand 0"] - comes) > 1 or absi(seen["rise 0"] - leaps) > 1:
 						_fail("The hand came up after %d ticks and they leapt after %d when %s" % [seen["hand 0"], seen["rise 0"], story])
 					if not ghoul.undead or ghoul.ammo or game._claimant(ghoul.pos):
 						_fail("A zombie has no gun and can't pick anything up")
@@ -3024,6 +3027,27 @@ func _burrows() -> void:
 				_fail("In world %d, the hand pointed to %s when %s" % [world, out.grave.aim, story])
 			if story != &"the map ends" and absf(hand.y + Fighter.HALF_HEIGHT * stage.down - roof.surface(stage.down)) > 1:
 				_fail("In world %d, the hand wasn't on the roof when %s" % [world, story])
+
+
+# Once the ground has bulged for a moment, a press brings P1's hand up right away, and they leap as soon as it's been up for
+# long enough. Without a press both come by themselves.
+func _early_hand() -> void:
+	# When P1 presses, when their hand comes up and when they leap, in ticks after the knockout.
+	for times: Array in [[0, 61, 120], [25, 61, 120], [31, 32, 52], [45, 46, 66], [70, 61, 81], [90, 61, 90]]:
+		var said: Array[String] = []
+		var game := _haunted(said, 1100, Arena.Rules.World.NORMAL)
+		_knock_out(game, 0)
+		var hand := 0
+		var rise := 0
+		for tick: int in range(1, 130):
+			game.controls.seats[0].button(Controls.JUMP, tick == times[0])
+			_ticks(game, 1)
+			if not hand and said.back() == "hand 0":
+				hand = tick
+			if not rise and said.back() == "rise 0":
+				rise = tick
+		if [hand, rise] != times.slice(1):
+			_fail("With a press at %d the hand must come up at %d and the leap at %d, not %d and %d" % (times + [hand, rise]))
 
 
 # The same four on a night map with zombies on, and everything that happens to the dead in said.

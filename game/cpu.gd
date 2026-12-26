@@ -97,6 +97,8 @@ const SIDESTEP := 0.35
 # How close a zombie gets before it pounces, and how far off it can be, in radians.
 const POUNCE_RANGE := 150.0
 const POUNCE_ERROR := 0.1
+# Come up from under the ground early for someone this close.
+const LEAP_RANGE := 300.0
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -404,28 +406,31 @@ func flick(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	seat.button(Controls.DODGE, ours and _zap_in <= 0.0 and _zap_in > -dt)
 
 
-# Knocked out on a night map: crawl along under the ground until someone is near, and away from walls that close in. Once
-# the hand is out, wait for a good moment and leap at them.
+# Knocked out on a night map: crawl along under the ground until someone is near, and away from walls that close in. Then
+# come up and leap at them.
 func _climbs_out(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var grave := body.grave
 	var stage := game.arena
 	var rival := game.nearest_rival(body)
 	var travel := 0.0
+	var ready := grave.out > 0.0
 	if not grave.seen():
-		_reaction = _rng.randf_range(0.35, 0.8)
+		_reaction = _rng.randf_range(0.25, 0.7)
 		_miss = _rng.randf_range(-POUNCE_ERROR, POUNCE_ERROR)
 		_beside = _rng.randf_range(-90, 90)
-	elif rival:
-		seat.aim = _arc(stage, grave.pos, rival, Grave.LEAP_SPEED)
-		travel = stage.delta(grave.pos, rival.center()).x + _beside
+	else:
+		_reaction -= dt
+		if rival:
+			var gap := stage.delta(grave.pos, rival.center())
+			seat.aim = _arc(stage, grave.pos, rival, Grave.LEAP_SPEED)
+			travel = gap.x + _beside
+			ready = ready or gap.length() < LEAP_RANGE and stage.shot_cover(grave.pos, gap).fraction > 1
 	var off := grave.pos.x - stage.width * 0.5
 	if game.edge > 0 and absf(off) > stage.width * 0.5 - 85 - game.edge:
 		travel = -off
 	seat.button(Controls.LEFT, travel < -12)
 	seat.button(Controls.RIGHT, travel > 12)
-	if grave.out > 0.0:
-		_reaction -= dt
-	seat.button(Controls.JUMP, grave.out > 0.0 and _reaction <= 0.0)
+	seat.button(Controls.JUMP, ready and _reaction <= 0.0)
 
 
 # A zombie goes for whoever's nearest, and pounces once they're close enough.
