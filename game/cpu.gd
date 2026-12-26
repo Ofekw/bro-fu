@@ -5,6 +5,7 @@ const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
 const Rally = preload("res://game/rally.gd")
@@ -77,6 +78,9 @@ const SNATCH_RISE := 40.0
 const SNATCH_RACE := 200.0
 # How often to dodge a shot by going up or down instead of through it.
 const SIDESTEP := 0.35
+# How close a zombie gets before it pounces, and how far off it can be, in radians.
+const POUNCE_RANGE := 150.0
+const POUNCE_ERROR := 0.1
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -140,6 +144,8 @@ var _answer_at := 0.0
 # Whether we've seen two rivals about to fire theirs, and how we take it: 0 is brave, 1 is lost.
 var _spooked := false
 var _nerve := 0.0
+# How far off this leap or pounce goes.
+var _miss := 0.0
 
 
 func _init(key: int, id: int) -> void:
@@ -183,7 +189,10 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_haven_left = 0.0
 		_fist = false
 	if body.hp <= 0:
-		_hop_home(dt, game, body, seat)
+		if body.grave:
+			_climbs_out(dt, game, body, seat)
+		else:
+			_hop_home(dt, game, body, seat)
 		seat.button(Controls.BRO, _reaches_up(dt, game, body))
 		return
 	if body.ammo and not _loaded:
@@ -202,6 +211,9 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	seat.bearing = Vector2.ZERO
 	seat.button(Controls.DROP, false)
 	seat.button(Controls.BRO, _reaches_up(dt, game, body))
+	if body.undead:
+		_prowls(game, body, seat)
+		return
 	if body.diving:
 		# A jump or a dash would call it off.
 		_fist = false
@@ -341,6 +353,60 @@ func _hop_home(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> v
 	var way := 0.0 if reach and (wind or head.leaping) else goal.x
 	seat.button(Controls.LEFT, way < -6)
 	seat.button(Controls.RIGHT, way > 6)
+
+
+# Knocked out on a night map: once the hand is out of the ground, point it at someone, wait for a good moment and leap.
+func _climbs_out(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	seat.button(Controls.JUMP, false)
+	if body.grave.out <= 0.0:
+		_reaction = _rng.randf_range(0.35, 0.8)
+		_miss = _rng.randf_range(-POUNCE_ERROR, POUNCE_ERROR)
+		return
+	_reaction -= dt
+	var rival := game.nearest_rival(body)
+	if rival:
+		seat.aim = _arc(game.arena, body.grave.pos, rival, Grave.LEAP_SPEED)
+	seat.button(Controls.JUMP, _reaction <= 0.0)
+
+
+# A zombie goes for whoever's nearest, and pounces once they're close enough.
+func _prowls(game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	var stage := game.arena
+	var rival := game.nearest_rival(body)
+	seat.button(Controls.ATTACK, false)
+	if rival and body.windup > 0:
+		seat.aim = _arc(stage, body.center(), rival, Fighter.POUNCE_SPEED)
+		return
+	if _reaction > 0:
+		if _shove_left > 0:
+			_barge(body, seat)
+		elif _leg.is_finite():
+			_hold_course(body, seat)
+		return
+	_think()
+	_look_up(stage, body)
+	_look_out(game, body)
+	if not rival:
+		_keeps_clear(stage, body, seat, 0.0)
+		return
+	if stage.delta(body.center(), rival.center()).length() < POUNCE_RANGE and _sees(stage, body, rival):
+		_miss = _rng.randf_range(-POUNCE_ERROR, POUNCE_ERROR)
+		seat.aim = _arc(stage, body.center(), rival, Fighter.POUNCE_SPEED)
+		seat.button(Controls.ATTACK, true)
+		return
+	_steer(game, body, seat, _trek(stage, body, rival.pos), true, false)
+
+
+# Which way to leap from here to come down on someone, by the flatter of the two ways there are. It's the same in any
+# gravity.
+func _arc(stage: Arena, from: Vector2, rival: Fighter, speed: float) -> Vector2:
+	var gap := stage.delta(from, rival.center())
+	gap += rival.estimated_travel(minf(gap.length() / speed, 0.3), Fighter.SPEED)
+	var far := maxf(absf(gap.x), 1.0)
+	var square := speed * speed
+	var root := square * square - Fighter.GRAVITY * (Fighter.GRAVITY * far * far - 2.0 * gap.y * stage.down * square)
+	var slope := (square - sqrt(maxf(0.0, root))) / (Fighter.GRAVITY * far)
+	return Vector2(1.0 if gap.x >= 0 else -1.0, -slope * stage.down).normalized().rotated(_miss)
 
 
 # Where to stand to reach a loose head that's worth it: a teammate's to pick up, or a rival's to boot away.
@@ -1125,7 +1191,7 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 	# A dash would carry us straight past a launch pad.
 	if _ride < 0 and _pad < 0 and absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or (not body.arm and _rng.randf() < 0.08)):
 		dodge = true
-	if dodge and body.recharge <= 0:
+	if dodge and body.recharge <= 0 and not body.undead:
 		if catch:
 			seat.button(Controls.LEFT, shot.velocity.x > 0)
 			seat.button(Controls.RIGHT, shot.velocity.x < 0)
@@ -1158,7 +1224,7 @@ func _dash_along(body: Fighter, seat: Controls.Seat, way: Vector2) -> void:
 
 # Dash straight at something worth having if that's quicker than running there. Returns whether we do.
 func _snatches(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
-	if body.recharge > 0 or body.busy or body.arm or _ride >= 0 or _fist or _countering or _backstep or game.carrying(body):
+	if body.undead or body.recharge > 0 or body.busy or body.arm or _ride >= 0 or _fist or _countering or _backstep or game.carrying(body):
 		return false
 	var way := Vector2.ZERO
 	for spot: Vector2 in _wanted(game, body):
@@ -1382,7 +1448,7 @@ func _clears_out(stage: Arena, body: Fighter, seat: Controls.Seat, off: float, r
 	seat.button(Controls.LEFT, way < 0)
 	seat.button(Controls.RIGHT, way > 0)
 	# A dash goes further, too.
-	if body.recharge <= 0 and (there if shut_in else reach - off * way > Fighter.SPEED * left):
+	if body.recharge <= 0 and not body.undead and (there if shut_in else reach - off * way > Fighter.SPEED * left):
 		seat.button(Controls.DODGE, true)
 	elif _jump_time < -0.05 and (body.ground or body.air_jump) and body.rail_normal(stage) * way < 0:
 		_jump_time = 0.34
@@ -1452,12 +1518,14 @@ func _incoming(game: Series, body: Fighter, opening := false) -> Cast.Pulse:
 	return null
 
 
-# Whether a rival's fist or boots are about to land on us.
+# Whether a rival's fist, boots or teeth are about to land on us.
 func _attacked(game: Series, body: Fighter) -> bool:
 	for rival: Fighter in game.fighters:
 		if rival.side == body.side or not rival.hp:
 			continue
 		var gap := game.arena.delta(rival.center(), body.center())
+		if rival.undead and rival.thrown and gap.length() < 130 and gap.dot(rival.velocity) > 0:
+			return true
 		if (rival.lunge > 0 or rival.windup >= 1) and gap.length() < 110:
 			return true
 		var drop := gap.y * body.down

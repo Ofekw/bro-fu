@@ -113,6 +113,19 @@ def taken(what, step=1):
     return measure
 
 
+def nights(matches):
+    return [entry for entry in rounds(matches) if entry.get("night")]
+
+
+def bitten(matches):
+    """The rounds at night whose winners bit someone, so a zombie had a hand in them."""
+    found = []
+    for match in matches:
+        bites = {(step["map"], match["sides"][step["by"]]) for step in match.get("zombies", []) if step["kind"] == "bite"}
+        found += [entry for entry in nights([match]) if (entry["map"], entry["winner"]) in bites]
+    return found
+
+
 def tally(matches, kind):
     return sum(match.get("counts", {}).get(kind, 0) for match in matches)
 
@@ -241,6 +254,7 @@ MEASURES = {
             sum(turn >= 30 for match in m for turn in match.get("turns", [])), sum(len(match.get("turns", [])) for match in m))),
         ("... from the second arm going up to a Bro-Fu", "{:.2f}", warning("beam")),
         ("... from a shot being sent back to its hit", "{:.2f}", warning("rally")),
+        ("... from a hand coming up or a zombie rearing up to its bite", "{:.2f}", warning("bite")),
         ("... from rock coming loose to its landing on someone", "{:.2f}", warning("rock")),
         ("... from the fuse being lit to a blast", "{:.2f}", warning("blast")),
         ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
@@ -255,6 +269,7 @@ MEASURES = {
         ("By a stomp", "{:.0f}%", lambda m: share(len(kos(m, "stomp")), len(kos(m)))),
         ("By a Bro-Fu", "{:.0f}%", lambda m: share(len(kos(m, "beam")), len(kos(m)))),
         ("By a shot that was sent back", "{:.0f}%", lambda m: share(len(kos(m, "rally")), len(kos(m)))),
+        ("By a bite", "{:.0f}%", lambda m: share(len(kos(m, "bite")), len(kos(m)))),
         ("By falling rock", "{:.0f}%", lambda m: share(len(kos(m, "rock")), len(kos(m)))),
         ("By dynamite", "{:.0f}%", lambda m: share(len(kos(m, "blast")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
@@ -270,6 +285,13 @@ MEASURES = {
         ("... that are sent back again", "{:.0f}%", lambda m: share(returns(m, 2), returns(m, 1))),
         ("Longest rally in a match", "{:.0f}", lambda m: middle(
             [max((back["count"] for back in match["rallies"]), default=0) for match in m if "rallies" in match])),
+    ],
+    "LIVING BROS": [
+        ("Zombies in a round at night", "{:.1f}", lambda m: tally(m, "rise") / len(nights(m)) if nights(m) else None),
+        ("... that bite someone", "{:.0f}%", lambda m: share(tally(m, "bite"), tally(m, "rise"))),
+        ("... that get put down", "{:.0f}%", lambda m: share(sum("undead" in ko for ko in kos(m)), tally(m, "rise"))),
+        ("Rounds at night won by a side that bit someone", "{:.0f}%", lambda m: share(len(bitten(m)), len(nights(m)))),
+        ("Length of a round at night in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in nights(m)])),
     ],
     "DYNAMITE": [
         ("Bundles lit in a match", "{:.1f}", lambda m: tally(m, "fuse") / len(m)),

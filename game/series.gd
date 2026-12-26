@@ -7,6 +7,7 @@ const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Framing = preload("res://game/framing.gd")
+const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Objective = preload("res://game/objective.gd")
 const Pinata = preload("res://game/pinata.gd")
@@ -37,6 +38,9 @@ const RESCUE_LIFT := 420.0
 # How hard a headbutt shoves someone, and how long it leaves them reeling.
 const BUTT_FORCE := 480.0
 const BUTT_REEL := 0.4
+# How close a zombie has to get to bite, and how much further away it looks to anyone picking who to go for.
+const BITE := Vector2(18, 30)
+const UNDEAD_FAR := 2.25
 const MAPS := 7
 const JOB_MAPS := 3
 const TO_WIN := 4
@@ -58,7 +62,7 @@ var pulses: Array[Cast.Pulse] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
 # What did it, while a hit, a knockout or a block is being sent: shot, throw, rally (a shot that was sent back),
-# blast (an explosive charge), punch, stomp, beam, spikes, rock or walls. It's also set while the beam digs.
+# blast (an explosive charge), punch, stomp, bite, beam, spikes, rock or walls. It's also set while the beam digs.
 var how := &""
 # The falling rock behind the event being sent.
 var boulder: Arena.Boulder
@@ -123,9 +127,11 @@ func nearest_rival(actor: Fighter) -> Fighter:
 	var nearest: Fighter
 	var best := INF
 	for other: Fighter in fighters:
-		if other.side == actor.side or other.hp <= 0:
+		if other.side == actor.side or other.hp <= 0 or (actor.undead and other.undead):
 			continue
 		var gap := arena.delta(actor.pos, other.pos).length_squared()
+		if other.undead:
+			gap *= UNDEAD_FAR
 		if gap < best:
 			nearest = other
 			best = gap
@@ -300,6 +306,8 @@ func step(dt: float) -> void:
 	var pointer_pilot := _run(dt)
 	if rules.hop_home:
 		_heads(dt)
+	if rules.zombies:
+		_graves(dt)
 	_bros(dt)
 	# Only a landing this tick leaves a pane its full time.
 	for pane: Arena.Platform in arena.platforms:
@@ -324,6 +332,8 @@ func step(dt: float) -> void:
 	_resolve_pulses(dt)
 	_spikes(dt)
 	_crush()
+	if rules.zombies:
+		_bites()
 	if timed:
 		if job:
 			var before := job.stop
@@ -563,6 +573,13 @@ func _returns(dt: float) -> void:
 
 # Someone who was knocked out takes their place in the fight again.
 func _bring_back(i: int, back: Fighter) -> void:
+	_replace(i, back)
+	back.entry = Fighter.ENTRY_TIME
+	back.power = gun
+	event.emit(&"return", back.id, -1, back.center(), 0)
+
+
+func _replace(i: int, back: Fighter) -> void:
 	var out := fighters[i]
 	# Detached shots keep their original life for credit, never the new pilot.
 	for j: int in range(pulses.size() - 1, -1, -1):
@@ -575,10 +592,7 @@ func _bring_back(i: int, back: Fighter) -> void:
 	seat.pressed = 0
 	if seat.source == Controls.CPU:
 		seat.release()
-	back.entry = Fighter.ENTRY_TIME
-	back.power = gun
 	fighters[i] = back
-	event.emit(&"return", back.id, -1, back.center(), 0)
 
 
 func _return_spot(out: Fighter) -> Fighter:
@@ -605,13 +619,18 @@ func _return_spot(out: Fighter) -> Fighter:
 
 func _aim(body: Fighter, before: Vector2) -> void:
 	var seat := _seat(body.id)
-	if seat.source == Controls.WASD and controls.pointer.is_finite():
-		# On a wrap tick the click was aimed from the image still on screen.
-		var ray := controls.click - arena.on_screen(before) if controls.click.is_finite() else controls.pointer - arena.on_screen(body.center())
-		if ray.length_squared() > 1.0:
-			seat.aim = ray.normalized()
+	_point(seat, before, body.center())
 	if seat.aim:
 		body.aim = seat.aim
+
+
+# Whoever plays with the mouse aims at it from where they are now.
+func _point(seat: Controls.Seat, before: Vector2, now: Vector2) -> void:
+	if seat.source == Controls.WASD and controls.pointer.is_finite():
+		# On a wrap tick the click was aimed from the image still on screen.
+		var ray := controls.click - arena.on_screen(before) if controls.click.is_finite() else controls.pointer - arena.on_screen(now)
+		if ray.length_squared() > 1.0:
+			seat.aim = ray.normalized()
 
 
 func _collect() -> void:
@@ -709,7 +728,8 @@ func _catcher() -> Fighter:
 	for i: int in fighters.size():
 		var body := fighters[(i + arena.map_seed) % fighters.size()]
 		var gap := arena.delta(pinata.pos, body.center()).length()
-		if body.hp > 0 and gap < best and (body.gap(pinata.pos) <= Pinata.CATCH or body.grabs(pinata.pos)):
+		if body.hp > 0 and not body.undead and gap < best \
+				and (body.gap(pinata.pos) <= Pinata.CATCH or body.grabs(pinata.pos)):
 			nearest = body
 			best = gap
 	return nearest
@@ -800,6 +820,78 @@ func _scuffle(out: Fighter) -> void:
 			event.emit(&"punt", rival.id, out.id, head.pos, 0)
 
 
+# Knocked out on a night map: they lie where they fell, and come back up as a zombie, once a round each.
+func _bury(out: Fighter) -> void:
+	if out.rescued or elapsed >= SHRINK:
+		return
+	out.grave = Grave.new(out.center(), out.aim, out.facing)
+	var seat := controls.seats[out.id]
+	if seat.source == Controls.CPU:
+		seat.release()
+
+
+# The hands come out of the ground, and whoever they belong to leaps out after them.
+func _graves(dt: float) -> void:
+	for i: int in fighters.size():
+		var out := fighters[i]
+		var grave := out.grave
+		# With an arm up for The Bro-Fu they stay where they are.
+		if not grave or out.arm > 0.0:
+			continue
+		var before := grave.pos
+		var spot := out.floor_below(before)
+		if edge > 0 and (before.x <= edge or before.x >= arena.width - edge):
+			out.grave = null
+			event.emit(&"fizzle", out.id, -1, before, 0)
+			continue
+		var seat := _seat(out.id)
+		_point(seat, before, spot if spot.is_finite() else before)
+		match grave.advance(dt, seat, arena.down, spot):
+			Grave.Move.HAND:
+				event.emit(&"hand", out.id, -1, grave.pos, 0)
+			Grave.Move.LEAP:
+				_rise(i)
+
+
+func _rise(i: int) -> void:
+	var out := fighters[i]
+	var back := Fighter.new(out.id, out.side, out.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * arena.down), arena)
+	back.rescued = true
+	back.undead = true
+	back.ammo = 0
+	back.shielded = false
+	back.power = gun
+	back.aim = out.grave.aim
+	back.spring(out.grave.aim, Grave.LEAP_SPEED)
+	_replace(i, back)
+	event.emit(&"rise", back.id, -1, back.center(), 0)
+
+
+# A zombie bites whoever it touches. They swap places: it's breathing again, and they lie in the ground.
+func _bites() -> void:
+	for ghoul: Fighter in fighters:
+		if ghoul.hp <= 0 or not ghoul.undead or ghoul.reel > 0.0:
+			continue
+		for rival: Fighter in fighters:
+			if rival.hp <= 0 or rival.undead or rival.side == ghoul.side:
+				continue
+			var gap := arena.delta(ghoul.center(), rival.center())
+			if absf(gap.x) > BITE.x or absf(gap.y) > BITE.y or arena.shot_cover(ghoul.center(), gap).fraction <= 1:
+				continue
+			var way := Vector2(_shunt(ghoul.velocity.x, gap.x, ghoul.facing), 0)
+			var hit := rival.strike(0, way)
+			if hit == Fighter.Hit.NONE:
+				continue
+			if hit == Fighter.Hit.KO:
+				ghoul.wake()
+			else:
+				ghoul.stagger(-way)
+			_impact(hit, rival, ghoul, 0, &"bite")
+			if hit == Fighter.Hit.KO:
+				event.emit(&"bite", ghoul.id, rival.id, ghoul.center(), 0)
+			break
+
+
 # Two arms up make a beam. It digs, and it takes every rival between the two of them.
 func _bros(dt: float) -> void:
 	for pair: BroFu in bros:
@@ -855,7 +947,7 @@ func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
 	var closest := INF
 	var tied: Array[Fighter] = []
 	for body: Fighter in fighters:
-		if body.hp == 0 or (crate and (body.ammo >= body.capacity or body.id in crate.visitors)):
+		if body.hp == 0 or body.undead or (crate and (body.ammo >= body.capacity or body.id in crate.visitors)):
 			continue
 		var spot := arena.face(point) + Arena.Pickup.CONTACT_OFFSET * body.down
 		var gap := arena.delta(body.pos, spot).length()
@@ -984,6 +1076,13 @@ func _empty_hands(dt: float) -> void:
 	for body: Fighter in fighters:
 		if body.hp <= 0:
 			continue
+		if body.undead:
+			match body.stalk(dt):
+				Fighter.Fist.WINDUP:
+					event.emit(&"rear", body.id, -1, body.center(), 0)
+				Fighter.Fist.PUNCH:
+					event.emit(&"pounce", body.id, -1, body.center(), 0)
+			continue
 		if carrying(body):
 			body.windup = 0.0
 			continue
@@ -1093,7 +1192,9 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 				if players.size() == 4:
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
-			if rules.hop_home:
+			if rules.zombies and arena.night and not timed:
+				_bury(target)
+			elif rules.hop_home:
 				_pop(target, source)
 	how = &""
 
@@ -1171,7 +1272,8 @@ func _standoff(dt: float) -> void:
 func _check_survivors() -> void:
 	var survivor := -1
 	for body: Fighter in fighters:
-		if body.hp > 0:
+		# A zombie doesn't count: the last side still breathing wins.
+		if body.hp > 0 and not body.undead:
 			if survivor != -1 and body.side != survivor:
 				return
 			survivor = body.side

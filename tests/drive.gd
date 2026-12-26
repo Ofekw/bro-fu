@@ -113,9 +113,10 @@ class Film:
 			var middle := Vector2(sheet.at[0], sheet.at[1])
 			for body: Fighter in bout.fighters:
 				if body.id == int(sheet.follow) - 1:
-					# Knocked out, there may be a loose head to follow. Older versions have none.
+					# Knocked out, there may be a loose head or a grave to follow. Older versions have neither.
 					var head: Object = body.get("head")
-					middle = bout.arena.on_screen(head.center() if head else body.center())
+					var grave: Object = body.get("grave")
+					middle = bout.arena.on_screen(head.center() if head else grave.pos if grave else body.center())
 			var corner := (Vector2i(middle) - crop / 2).clamp(Vector2i.ZERO, shot.get_size() - crop)
 			var cell := shot.get_region(Rect2i(corner, crop))
 			var size := Vector2i(sheet.cell[0], sheet.cell[1])
@@ -153,7 +154,7 @@ class Ledger:
 	const REACH := 210.0
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
-		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast"]
+		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -173,12 +174,15 @@ class Ledger:
 	var _rush := {}
 	# Every shot that was sent back, and how many times that made.
 	var rallies: Array[Dictionary] = []
-	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0}
+	# Every hand that came out of the ground, and what the zombie it belonged to got up to.
+	var zombies: Array[Dictionary] = []
+	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
 	# When each fighter last drew a fist back or tipped into a dive.
 	var _tells := {}
+	var _reared := {}
 	# How far each punch turned in its last 0.2 seconds, and which way every raised fist has pointed so far.
 	var turns: Array[int] = []
 	var _ways := {}
@@ -214,7 +218,9 @@ class Ledger:
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				time.out += 1
-				time.head += int(body.get(&"head") != null) # Older versions don't have them.
+				# A loose head is still playing, and so is a hand out of the ground. Older versions have neither.
+				var grave: Object = body.get(&"grave")
+				time.head += int(body.get(&"head") != null or (grave != null and grave.out > 0))
 				_away[body.id] = _away.get(body.id, 0) + 1
 				continue
 			if _away.has(body.id):
@@ -223,12 +229,14 @@ class Ledger:
 			moving += 1
 			time.alive += 1
 			scene.alive += 1
-			if body.windup > 0:
+			var undead: bool = body.get(&"undead") == true
+			time.undead += int(undead)
+			if body.windup > 0 and not undead:
 				var ways: Array = _ways.get_or_add(body.id, [])
 				ways.append(body.punch_way())
 			elif body.lunge <= 0:
 				_ways.erase(body.id)
-			time.dry += int(body.ammo == 0)
+			time.dry += int(body.ammo == 0 and not undead)
 			_dash[body.id] = body.recharge <= 0
 			time.high += int((bout.arena.height * 0.5 - body.center().y) * body.down > bout.arena.height / 6.0)
 			if body.dash > 0:
@@ -262,6 +270,8 @@ class Ledger:
 	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 		if kind in ACTIONS:
 			_action = frame
+		if kind in [&"hand", &"rise", &"pounce", &"bite"]:
+			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 		match kind:
 			&"go":
 				_go = frame
@@ -271,7 +281,7 @@ class Ledger:
 				_loose.clear()
 				_tells.clear()
 				_entered.clear()
-				rounds.append({"map":bout.map, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
+				rounds.append({"map":bout.map, "night":bout.arena.get(&"night") == true, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
 					"space":{"play":0, "alive":0, "swarmed":0, "moving":0, "most":0}})
 			&"cast":
 				casts[form(data)] = casts.get(form(data), 0) + 1
@@ -279,8 +289,13 @@ class Ledger:
 				for shot: Cast.Pulse in bout.pulses:
 					if not _shots.has(shot):
 						_shots[shot] = {"frame":frame, "spots":spots}
-			&"windup", &"dive":
+			&"windup", &"dive", &"hand":
 				_tells[actor] = frame
+			&"rear":
+				_reared[actor] = frame
+			&"pounce":
+				# Until it pounces, a zombie bites by leaping or running into someone, and its hand came up long before.
+				_tells[actor] = _reared[actor]
 			&"punch":
 				var ways: Array = _ways.get(actor, [])
 				if ways.size() >= 12:
@@ -337,7 +352,9 @@ class Ledger:
 				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
 					"life":(frame - _entered.get(target, _go)) / 60.0}
 				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
-				if how in [&"punch", &"stomp", &"beam", &"rock", &"blast"]:
+				if bout.fighters[bout.players.find(target)].get(&"undead") == true:
+					report.undead = true
+				if how in [&"punch", &"stomp", &"bite", &"beam", &"rock", &"blast"]:
 					var told := int(_tells.get(actor, frame))
 					if how == &"rock":
 						told = _loosened(bout, target)
@@ -428,7 +445,7 @@ class Ledger:
 	func _lead(bout: Series, side: int) -> int:
 		var standing := {}
 		for body: Fighter in bout.fighters:
-			standing[body.side] = standing.get(body.side, 0) + int(body.hp > 0)
+			standing[body.side] = standing.get(body.side, 0) + int(body.hp > 0 and body.get(&"undead") != true)
 		var own: int = standing[side]
 		standing.erase(side)
 		return own - standing.values().max()
@@ -449,7 +466,7 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
+			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -787,7 +804,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			var how: Variant = match_now.get(&"how")
 			if how:
 				report.how = how
-			if how not in [&"throw", &"rally", &"punch", &"stomp", &"beam", &"rock", &"blast"]:
+			if how not in [&"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"blast"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := match_now.arena.on_screen(at)
@@ -832,8 +849,8 @@ func _pilot(body: Fighter, bout: Series) -> void:
 	var seat := game.controls.seats[body.id]
 	if bout.phase != Series.Phase.PLAY:
 		seat.release()
-	# Older versions have no Bro-Fu.
-	elif body.hp > 0 or body.head or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
+	# Older versions have no graves and no Bro-Fu.
+	elif body.hp > 0 or body.head or body.get(&"grave") or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
 		game._brains[body.id].drive(STEP, bout, body, seat)
 
 

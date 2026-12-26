@@ -2,8 +2,10 @@ extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
+const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Powers = preload("res://game/powers.gd")
+const Paths = Arena.Paths
 
 enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP, DIVE, THUD }
 enum Hit { NONE, ABSORB, HURT, KO, CLONK }
@@ -63,6 +65,11 @@ const PERCH_TIME := 0.08
 const SPRING := 0.9
 const KNEE_TIME := 0.25
 const REEL_TIME := 0.25
+# A zombie's share of everyone else's speed. It rears up for a moment before it pounces, and then has to rest.
+const SHAMBLE := 0.75
+const REAR_TIME := 0.22
+const POUNCE_SPEED := 660.0
+const POUNCE_REST := 1.0
 # Rock this low is stepped over at a run, and half as much in the air.
 const STEP := 16.0
 const LIP := 8.0
@@ -116,7 +123,8 @@ var thrown := false
 var dry := false
 ## Threw the gun away, so the hand is empty until there are shots again.
 var unarmed := false
-## How far back the arm is for a punch, 0 to 1. It stays back for as long as fire is held.
+## How far back the arm is for a punch, 0 to 1. It stays back for as long as fire is held. For a zombie, how far it
+## has reared up to pounce.
 var windup := 0.0
 ## Seconds left of a punch, and which way it goes.
 var lunge := 0.0
@@ -131,12 +139,16 @@ var landing: Vector2
 var knee := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
 var reel := 0.0
-## What knocked them out: a shot, one that was sent back, a punch, a stomp, the beam, spikes, rock or the walls.
+## What knocked them out: a shot, one that was sent back, a punch, a stomp, a bite, the beam, spikes, rock or the walls.
 var ko_how := &""
 ## Their head, while it's still in play after a knockout.
 var head: Head
 ## Brought back once already this round.
 var rescued := false
+## Where they lie on a night map until they come back up.
+var grave: Grave
+## Back as a zombie. It's slow and has neither gun nor dash, but whoever it bites takes its place.
+var undead := false
 ## How long their arm has been up for The Bro-Fu, 0 while it's down. It can come up after a knockout too.
 var arm := 0.0
 ## Standing or hanging still with their arm up: just before the beam fires, and while it burns.
@@ -164,6 +176,8 @@ var _queued_jump := 0.0
 var _queued_roof_jump := false
 var _queued_dash := 0.0
 var _fresh_up := 0.0
+# On the keyboard, whether the Jump key was only holding up a jump when they dashed.
+var _lifting := false
 # Where they were pointing for this dash, with up as the way a jump goes, and whether it's a jump off a wall too.
 var _pointed := Vector2.ZERO
 var _escaping := false
@@ -460,6 +474,55 @@ func brawl(dt: float, seat: Controls.Seat) -> Fist:
 	return Fist.PUNCH
 
 
+# What fire and Dash do for a zombie: it rears up where it stands, and then it pounces.
+func stalk(dt: float) -> Fist:
+	_fist_rest = maxf(0.0, _fist_rest - dt)
+	if windup <= 0.0:
+		if _fist_buffer <= 0.0 or _fist_rest > 0.0 or busy:
+			return Fist.NONE
+		_fist_buffer = 0.0
+		windup = 0.01
+		return Fist.WINDUP
+	windup = minf(1.0, windup + dt / REAR_TIME)
+	if windup < 1.0:
+		return Fist.NONE
+	windup = 0.0
+	_fist_rest = POUNCE_REST
+	spring(pounce_way(), POUNCE_SPEED)
+	return Fist.PUNCH
+
+
+func pounce_way() -> Vector2:
+	return Grave.raised(aim, down, facing) if ground else aim
+
+
+# Thrown off the ground in a high arc, the same one in any gravity.
+func spring(way: Vector2, speed: float) -> void:
+	velocity = way * speed * sqrt(stage.gravity)
+	if way.x:
+		facing = signf(way.x)
+	thrown = true
+	ground = null
+	air_jump = false
+	coast = 0.0
+	_jumping = false
+	_ledge_grace = 0.0
+	_queued_jump = 0.0
+	_shove = 0.0
+	_cast_step = Vector2.ZERO
+
+
+# A zombie that has bitten someone is breathing again, with two shots.
+func wake() -> void:
+	undead = false
+	entry = ENTRY_TIME
+	ammo = mini(2, capacity)
+	refill_flash = 0.24
+	windup = 0.0
+	_fist_rest = 0.0
+	thrown = false
+
+
 # Which way a punch would go. On the ground a fist stays level unless it's clearly aimed up or down.
 func punch_way() -> Vector2:
 	return Vector2(signf(aim.x), 0) if ground and absf(aim.y) < 0.35 else aim
@@ -544,6 +607,46 @@ func room_below(limit: float, offset := Vector2.ZERO) -> float:
 	return room
 
 
+## Where their middle would be if they stood on the floor below here. Over an open shaft, or for a grave that rock has
+## filled, that's the nearest floor there is, and the one from a tick ago will do for as long as it's there. INF if
+## there's none at all.
+func floor_below(last: Vector2) -> Vector2:
+	align_gravity()
+	var way := Vector2.ZERO
+	var fall := room_below(stage.height)
+	if fall >= stage.height or (grave and stage.ground.hits(box())):
+		way = _to_ledge(last)
+		if not way.is_finite():
+			return way
+		fall = room_below(2 * Paths.STEP, way)
+	return stage.wrap_point(center() + way + Vector2(0, fall * down))
+
+
+# The way from here to just above the nearest floor.
+func _to_ledge(last: Vector2) -> Vector2:
+	var ways := stage.paths()
+	var best := ways.node_at(last)
+	if not _is_floor(ways, best):
+		best = -1
+		var closest := INF
+		for node: int in ways.height.size():
+			if ways.height[node] or not _is_floor(ways, node):
+				continue
+			var away := stage.delta(center(), ways.point(node)).length_squared()
+			if away < closest:
+				closest = away
+				best = node
+	return stage.delta(center(), ways.point(best)) - Vector2(0, down) if best >= 0 else Vector2.INF
+
+
+# Whether there's room to stand on a step, and something to stand on there and on both sides of it.
+static func _is_floor(ways: Paths, node: int) -> bool:
+	var column := node % ways.columns
+	var row := node - column
+	return not (ways.tough[node] or ways.height[node]
+		or ways.height[row + posmod(column - 1, ways.columns)] or ways.height[row + posmod(column + 1, ways.columns)])
+
+
 func _start_dive() -> void:
 	calm()
 	diving = true
@@ -598,7 +701,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	cooldown = maxf(0.0, cooldown - dt)
 	var shooting := ammo > 0 and bool(seat.pressed & Controls.ATTACK)
 	_attack_buffer = 0.12 if shooting else maxf(0.0, _attack_buffer - dt)
-	dry = not ammo and bool(seat.pressed & Controls.ATTACK)
+	dry = not ammo and bool(seat.pressed & (Controls.ATTACK | Controls.DODGE if undead else Controls.ATTACK))
 	_fist_buffer = 0.12 if dry else maxf(0.0, _fist_buffer - dt)
 	if ammo:
 		unarmed = false
@@ -637,7 +740,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_queued_roof_jump = false
 		_fresh_up = FRESH_UP
 	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.
-	var posed := firing or catching > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0))
+	var posed := firing or catching > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0)) \
+		or (undead and windup > 0.0 and ground != null)
 	if ground != null:
 		_wall_grace = 0.0
 		# A lift can carry a pilot along the rock, but never into it.
@@ -664,7 +768,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.y = 190.0 * down
 				_ledge_grace = 0.0
 				_queued_roof_jump = false
-	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy and room_below(DIVE_ROOM) >= DIVE_ROOM:
+	elif arena.rules.boots and seat.pressed & Controls.DROP and dash <= 0.0 and not busy and not undead \
+			and room_below(DIVE_ROOM) >= DIVE_ROOM:
 		_start_dive()
 		motion = Move.DIVE
 	if posed:
@@ -693,7 +798,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_kick_lock = 0.0
 	if axis * velocity.x < 0.0 or _kick_lock > 0.0:
 		coast = 0.0
-	if axis or ground or dash > 0.0 or _kick_lock > 0.0:
+	# A zombie's leap goes where its hand pointed.
+	if (axis and not (undead and velocity.x)) or ground or dash > 0.0 or _kick_lock > 0.0:
 		thrown = false
 	if dash <= 0.0 and _kick_lock <= 0.0 and not thrown and not _committed:
 		if axis != 0.0:
@@ -702,7 +808,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 				velocity.x = 0
 		var accel := 6300.0 if ground else 3650.0
 		velocity.x = clampf(velocity.x, -430.0, 430.0)
-		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0)
+		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0) * (SHAMBLE if undead else 1.0)
 		if arena.world == Arena.Rules.World.RUSH:
 			speed = minf(430, speed * 1.3)
 		if velocity.x * axis > speed:
@@ -717,7 +823,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		velocity.x = running
 	if knee > 0.0 and seat.pressed & Controls.DODGE:
 		_queued_dash = 0.12
-	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0:
+	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0 and not undead:
 		if _committed and axis:
 			facing = signf(axis)
 		var curled := diving and hang > 0.0
@@ -726,6 +832,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		diving = false
 		hang = 0.0
 		_queued_dash = 0.0
+		_lifting = _jumping and velocity.y * down < 0.0 and _fresh_up <= 0.0
 		_pointed = _pointing(seat)
 		# Straight up along a wall isn't a jump off it.
 		_escaping = _queued_jump > 0.0 and kick != 0.0 and _pointed != Vector2.UP
@@ -748,6 +855,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_cast_step = Vector2.ZERO
 		motion = Move.DASH
 	elif dash > DASH_WINDOW - LATE_WAY and not _escaping:
+		if seat.pressed & Controls.JUMP:
+			_lifting = false
 		var late := _pointing(seat)
 		if late and late.dot(_pointed) < 0.95 and (seat.source >= 0 or seat.pressed & WAYS):
 			_pointed = late
@@ -828,7 +937,7 @@ func _pointing(seat: Controls.Seat) -> Vector2:
 		return Vector2.ZERO
 	var held := seat.heading()
 	# A key that's only holding up a jump doesn't turn a dash to the side upward.
-	if seat.source == Controls.WASD and held.x and held.y < 0 and _jumping and velocity.y * down < 0 and _fresh_up <= 0.0:
+	if _lifting and seat.source == Controls.WASD and held.x and held.y < 0:
 		held = Vector2(signf(held.x), 0)
 	# Just after a kick they're still pushing against the wall they've left.
 	return Vector2(0, held.y).normalized() if _kick_lock > 0.0 else held

@@ -5,7 +5,6 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
-const Paths = Arena.Paths
 
 ## How long both arms have to stay up. For the last part of it they stand still, and so does the line.
 const HUM_TIME := 0.5
@@ -95,41 +94,11 @@ func _middle(i: int, body: Fighter) -> Vector2:
 		return body.center()
 	if body.head:
 		return _arena.wrap_point(body.head.pos - Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * _arena.down))
-	body.align_gravity()
-	var way := Vector2.ZERO
-	var fall := body.room_below(_arena.height)
-	if fall >= _arena.height:
-		way = _to_ledge(i, body.center())
-		fall = body.room_below(2 * Paths.STEP, way)
-	return _arena.wrap_point(body.center() + way + Vector2(0, fall * body.down))
-
-
-# The way from here to just above the nearest floor. The one from a tick ago will do for as long as it's there.
-func _to_ledge(i: int, middle: Vector2) -> Vector2:
-	var ways := _arena.paths()
-	var best := ways.node_at(_places[i])
-	if not _is_floor(ways, best):
-		best = -1
-		var closest := INF
-		for node: int in ways.height.size():
-			if ways.height[node] or not _is_floor(ways, node):
-				continue
-			var away := _arena.delta(middle, ways.point(node)).length_squared()
-			if away < closest:
-				closest = away
-				best = node
-	if best < 0:
-		_buried[i] = BURIED
-		return Vector2.ZERO
-	return _arena.delta(middle, ways.point(best)) - Vector2(0, _arena.down)
-
-
-# Whether there's room to stand on a step, and something to stand on there and on both sides of it.
-func _is_floor(ways: Paths, node: int) -> bool:
-	var column := node % ways.columns
-	var row := node - column
-	return not (ways.tough[node] or ways.height[node]
-		or ways.height[row + posmod(column - 1, ways.columns)] or ways.height[row + posmod(column + 1, ways.columns)])
+	var spot := body.floor_below(_places[i])
+	if spot.is_finite():
+		return spot
+	_buried[i] = BURIED
+	return _arena.wrap_point(body.center())
 
 
 ## One tick, given which of the two hold the button and how far in the walls have come.

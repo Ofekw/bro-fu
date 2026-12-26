@@ -579,16 +579,20 @@ func _dash_ways() -> void:
 
 
 # On the keyboard Jump is up as well. While it's only holding up a jump, a dash to the side stays level. Each has how
-# long ago they jumped, how long ago they last pressed the key, what else they hold and where that takes them.
+# long ago they jumped, how long ago they last pressed the key, what else they hold, what they press just after Dash
+# and where that takes them.
 func _dash_from_jump() -> void:
 	for scenario: Array in [
-		[0, 0, Controls.RIGHT, Vector2(1, -1)],
-		[6, 6, Controls.RIGHT, Vector2(1, -1)],
-		[7, 7, Controls.RIGHT, Vector2(1, 0)],
-		[20, 20, Controls.RIGHT, Vector2(1, 0)],
-		[20, 4, Controls.RIGHT, Vector2(1, -1)],
-		[30, 30, Controls.RIGHT, Vector2(1, -1)],
-		[20, 20, 0, Vector2(0, -1)],
+		[0, 0, Controls.RIGHT, 0, Vector2(1, -1)],
+		[6, 6, Controls.RIGHT, 0, Vector2(1, -1)],
+		[7, 7, Controls.RIGHT, 0, Vector2(1, 0)],
+		[20, 20, Controls.RIGHT, 0, Vector2(1, 0)],
+		[20, 4, Controls.RIGHT, 0, Vector2(1, -1)],
+		[30, 30, Controls.RIGHT, 0, Vector2(1, -1)],
+		[20, 20, 0, 0, Vector2(0, -1)],
+		[20, 20, 0, Controls.RIGHT, Vector2(1, 0)],
+		[20, 20, Controls.RIGHT, Controls.LEFT, Vector2(-1, 0)],
+		[20, 20, Controls.RIGHT, Controls.JUMP, Vector2(1, -1)],
 	]:
 		Stage.clear(arena)
 		Stage.rock(arena, Vector2(200, 600), Vector2(1080, 624))
@@ -596,11 +600,15 @@ func _dash_from_jump() -> void:
 		seat = Controls.Seat.new()
 		seat.source = Controls.WASD
 		seat.held = scenario[2]
-		for left: int in range(scenario[0], -1, -1):
-			seat.button(Controls.JUMP, left != scenario[1] + 1)
+		var late: int = scenario[3]
+		for left: int in range(scenario[0], -6, -1):
+			seat.button(Controls.JUMP, left != scenario[1] + 1 and not (late == Controls.JUMP and left == -1))
 			seat.button(Controls.DODGE, left == 0)
+			if left == -2 and late & (Controls.LEFT | Controls.RIGHT):
+				seat.button(Controls.LEFT | Controls.RIGHT, false)
+				seat.button(late, true)
 			_step(1)
-		if not body.dash_way.is_equal_approx(scenario[3].normalized()):
+		if not body.dash_way.is_equal_approx(scenario[4].normalized()):
 			_fail("A dash went %s with %s" % [body.dash_way, scenario])
 
 

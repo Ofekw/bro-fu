@@ -99,6 +99,8 @@ func _initialize() -> void:
 	_long_rally()
 	_ball_from_anywhere()
 	_rally_aim()
+	_zombies()
+	_shallow_graves()
 	quit(failures)
 
 
@@ -2811,6 +2813,107 @@ func _bros(said: Array[String], rival := 690.0, world := Arena.Rules.World.NORMA
 	game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
 		if kind in [&"offer", &"answer", &"waver", &"snub", &"beam", &"cast", &"hit", &"ko", &"absorb", &"result"]:
 			said.append("%s %d" % [kind, actor])
+	)
+	return game
+
+
+# Knocked out on a night map, P1 comes back up as a zombie. P1 aims at the spot where P2 stands.
+func _zombies() -> void:
+	# What else happens, and everything that should come of it.
+	var stories := {
+		&"nothing": ["ko 1>0 by shot", "hand 0", "rise 0"],
+		&"P1 can't wait": ["ko 1>0 by shot", "hand 0", "rise 0"],
+		&"P2 stands there": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 0>1 by bite", "bite 0>1", "hand 1", "rise 1", "ko 1>0 by bite", "bite 1>0"],
+		&"P2 dashes": ["ko 1>0 by shot", "hand 0", "rise 0", "absorb 1"],
+		&"P2 has a shield": ["ko 1>0 by shot", "hand 0", "rise 0", "hit 0>1 by bite"],
+		&"P2 shoots it": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 1>0 by shot"],
+		&"P3 is out as well": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "result 1"],
+		&"P3 is out first": ["ko 1>0 by shot", "result 1"],
+		&"it pounces": ["ko 1>0 by shot", "hand 0", "rise 0", "rear 0", "pounce 0"],
+		&"it's too late": ["ko 1>0 by shot", "ko -1>2 by walls", "ko -1>3 by walls", "result 1"],
+		&"it's day": ["ko 1>0 by shot", "pop 0", "fizzle 0"],
+		&"the rule is off": ["ko 1>0 by shot", "pop 0", "fizzle 0"],
+	}
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP, Arena.Rules.World.FLOAT]:
+		for story: StringName in stories:
+			var said: Array[String] = []
+			var game := _haunted(said, 780 if story in [&"P2 stands there", &"P2 dashes", &"P2 has a shield"] else 1100, world)
+			var seats := game.controls.seats
+			var rival := game.fighters[1]
+			game.arena.night = story != &"it's day"
+			game.rules.zombies = story != &"the rule is off"
+			game.fighters[2].hp = 0 if story == &"P3 is out first" else 1
+			rival.shielded = story == &"P2 has a shield"
+			if story == &"it's too late":
+				game.elapsed = Series.SHRINK
+			seats[0].aim = Vector2(0.96, -0.28 * game.arena.down).normalized()
+			_knock_out(game, 0)
+			var seen := {}
+			for tick: int in range(1, 400):
+				seats[0].button(Controls.JUMP, story == &"P1 can't wait" and tick % 6 < 3)
+				seats[0].button(Controls.ATTACK, story == &"it pounces" and tick == 180)
+				seats[1].button(Controls.DODGE, story == &"P2 dashes" and seen.has("rise 0") and tick == seen["rise 0"] + 11)
+				if seen.has("rise 0") and tick == seen["rise 0"] + 40:
+					if story == &"P2 shoots it":
+						_knock_out(game, 0)
+					elif story == &"P3 is out as well":
+						_knock_out(game, 2)
+				var heard := said.size()
+				_ticks(game, 1)
+				for line: String in said.slice(heard):
+					seen[line] = tick
+				if seen.get("bite 0>1") == tick:
+					var biter := game.fighters[0]
+					if biter.undead or biter.ammo != 2 or rival.hp or not rival.grave:
+						_fail("A bite must swap the two of them")
+			if said != stories[story]:
+				_fail("The dead went %s in world %d when %s" % [said, world, story])
+				continue
+			var ghoul := game.fighters[0]
+			match story:
+				&"nothing", &"P1 can't wait":
+					var leaps := 120 if story == &"nothing" else 81
+					if absi(seen["hand 0"] - 60) > 1 or absi(seen["rise 0"] - leaps) > 1:
+						_fail("The hand came up after %d ticks and they leapt after %d when %s" % [seen["hand 0"], seen["rise 0"], story])
+					if not ghoul.undead or ghoul.ammo or game._claimant(ghoul.pos):
+						_fail("A zombie has no gun and can't pick anything up")
+				&"P2 stands there":
+					if ghoul.hp or ghoul.grave or game.fighters[1].undead:
+						_fail("Nobody comes back up twice in a round")
+
+
+# Over an open shaft or in rock that has filled up, the hand comes out of the nearest floor instead.
+func _shallow_graves() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for spot: Vector2 in [Vector2(365, 400), Vector2(640, 300), Vector2(120, 500)]:
+			var said: Array[String] = []
+			var game := _haunted(said, 1100, world)
+			var stage := game.arena
+			var out := game.fighters[0]
+			out.ground = null
+			out.center_on(spot)
+			_knock_out(game, 0)
+			_ticks(game, 70)
+			var foot := out.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+			var under := Rect2(foot + Vector2(-4, 0 if stage.down > 0 else -4), Vector2(8, 4))
+			var roof := stage.platforms[0]
+			var on_roof := absf(foot.x - roof.pos.x) < roof.width * 0.5 and absf(foot.y - roof.surface(stage.down)) < 2
+			if said != ["ko 1>0 by shot", "hand 0"] or not (on_roof or stage.ground.hits(under)):
+				_fail("Knocked out at %s in world %d, the hand came up at %s: %s" % [spot, world, foot, said])
+
+
+# The same four on a night map with zombies on, and everything that happens to the dead in said.
+func _haunted(said: Array[String], rival: float, world: Arena.Rules.World) -> Series:
+	var heads: Array[String] = []
+	var game := _quartet(heads, 60, rival, world)
+	game.arena.night = true
+	game.rules.zombies = true
+	var bout: WeakRef = weakref(game)
+	game.event.connect(func(kind: StringName, actor: int, target: int, _p: Vector2, _v: int) -> void:
+		match kind:
+			&"ko", &"hit": said.append("%s %d>%d by %s" % [kind, actor, target, (bout.get_ref() as Series).how])
+			&"bite": said.append("bite %d>%d" % [actor, target])
+			&"hand", &"rise", &"rear", &"pounce", &"absorb", &"pop", &"fizzle", &"result": said.append("%s %d" % [kind, actor])
 	)
 	return game
 
