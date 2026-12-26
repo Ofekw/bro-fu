@@ -39,8 +39,8 @@ var _whipping := 0.0
 func _init() -> void:
 	mitt = GLOVE
 	super()
-	by_day = [Color("fa1c50"), Color("c0043c"), Color("9c0444"), Color("ffccd6")]
-	by_night = [Color("ff2c62"), Color("cc0a44"), Color("a00846"), Color("ffccd6")]
+	by_day = [Color("ff2c58"), Color("e40c48"), Color("b80a4c"), Color("ffc4d0")]
+	by_night = [Color("ff3a68"), Color("e8124e"), Color("b80c4c"), Color("ffc4d0")]
 	glow_ink = Color("ff9ab8")
 	glint = Vector4(1.0, 0.67, 0.29, 0.85)
 	spark = 0.70

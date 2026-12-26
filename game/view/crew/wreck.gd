@@ -23,6 +23,8 @@ const QUIET := 105.0
 const PLUNGE := 1.7
 const FADE_FROM := 0.45
 const FADE_TO := 1.0
+# How dull they are before that, next to anybody alive.
+const DULL := 0.25
 # Faster than this, a running body doesn't stay on its feet. And nothing falls any faster than that.
 const STUMBLE := 900.0
 const FASTEST := 950.0
@@ -197,10 +199,9 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	_rows.resize(Physique.BONES * 3)
 	_material = left.material
 	paint(&"wash", Vector4(1.0, 0.9, 0.86, 1.0))
-	# A pale rim finds the pieces in all that red. It has to stay behind them all, but not so far that
-	# it's inside the rock they lie on.
-	paint(&"fine", 0.7)
-	paint(&"behind", 0.5)
+	# Only the living have a bright line. A bold dark one finds the pieces in all that red.
+	paint(&"halo", 0.0)
+	paint(&"fine", 1.6)
 	_fade(0.0)
 	if player == 1:
 		# Rose is the colour of blood, so his go paler.
@@ -238,8 +239,7 @@ func paint(parameter: StringName, value: Variant) -> void:
 
 func _fade(share: float) -> void:
 	_faded = share
-	paint(&"cold", share)
-	paint(&"halo", 1.6 * (1.0 - share))
+	paint(&"cold", lerpf(DULL, 1.0, share))
 	paint(&"gore", lerpf(0.10, 0.5, share))
 
 

@@ -41,7 +41,6 @@ func _init() -> void:
 	super()
 	by_day = [Color("53ffa8"), Color("2fc47c"), Color("10b297"), Color("9effcc")]
 	by_night = by_day
-	lines = [Vector2(1.0, 0.0), Vector2(1.0, 0.0)]
 	split = 0.5
 	soft = 0.5
 	glow_ink = Color("9dffcf")

@@ -1,8 +1,9 @@
 extends RefCounted
 
 # What a hero's power puts on a fighter: a device on the back that says which hero it is, and a gun
-# that looks like what it shoots. Everybody wears the same ones at the same size. Some share a colour
-# with somebody's body, so it's their outlines that have to tell them apart.
+# that looks like what it shoots. Everybody wears the same ones at the same size. At play size what's
+# on the back is in the wearer's own colour, so that in a crowd nobody seems to wear a piece of somebody
+# else. It's the outline that tells which one it is, and one mark in another colour.
 
 const Facet := preload("res://game/view/crew/facet.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
@@ -36,12 +37,12 @@ const SCORCH := [Color("ff8a24"), Color("ff6418"), Color("e0282c")]
 const CYAN := [Color("3ce4ff"), Color("12c8ff"), Color("0a70f0")]
 const LIME := [Color("b4ff3a"), Color("94f82a"), Color("2cb43c")]
 const FROG := [Color("34f08a"), Color("1cd874"), Color("0a9a78")]
-const BELLY := [Color("e0ffb0"), Color("b8f890"), Color("4cc880")]
+const CREAM := [Color("fff4d8"), Color("ffe2b0"), Color("f0a070")]
 const INDIGO := [Color("8082ff"), Color("5a5cf8"), Color("3420d0")]
 const CRIMSON := [Color("ff4680"), Color("f82c6c"), Color("b80a70")]
 const PINK := [Color("ff7cf4"), Color("ff5cf0"), Color("c01ac8")]
 const WHITE := [Color("ffffff"), Color("f4f6ff"), Color("c4ceff")]
-const WING := [Color("f4fffa"), Color("d0fff0"), Color("80d0ff")]
+const GLASS := [Color("f4fffa"), Color("d0fff0"), Color("80d0ff")]
 const NAVY := [Color("1a2cb0"), Color("0a1a8c"), Color("06085c")]
 
 static var _meshes: Dictionary[int, ArrayMesh] = {}
@@ -78,8 +79,12 @@ static func gun(hero: int, tints := PackedColorArray()) -> PackedVector3Array:
 
 static func shape(hero: int) -> Facet:
 	var kit := Facet.new(700 + hero)
-	# Every colour holds at play size. That's what tells one hero from the next.
-	kit.brash = true
+	# The gun has the colours of what comes out of it. On the back only these hold, and white isn't one of
+	# them: that's for what can hurt.
+	kit.brash = [GUN, GUN + 1]
+	kit.loud = [NAVY, GOLD, VIOLET, LIME, EMBER, SCORCH, CREAM]
+	kit.deep = [FLAME, INDIGO]
+	kit.pale = [GLASS]
 	kit.gloom = 0.0
 	kit.grain = 0.03
 	match hero:
@@ -154,7 +159,7 @@ static func _blaster(kit: Facet) -> void:
 
 # A sawblade that never stops, and another one held between two prongs.
 static func _spin_doc(kit: Facet) -> void:
-	_saw(kit, PACK + 1, 0.27, 0.06)
+	_saw(kit, PACK + 1, 0.25, 0.06)
 	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.07, 0.07), Vector2(0.08, 0.06)], [NAVY], 6)
 	_grip(kit)
 	kit.paint(WHITE)
@@ -170,7 +175,7 @@ static func _hype_man(kit: Facet) -> void:
 	kit.on(PACK, HORN, Vector3(0, 0, -0.42))
 	kit.box(Vector3(0.10, 0.15, 0.13))
 	_lathe(kit, PACK, HORN, Vector3(0, 0.35, PI / 2 - 0.42), [Vector2(0.03, 0.055), Vector2(0.15, 0.15), Vector2(0.175, 0.155), Vector2(0.165, 0.12), Vector2(0.08, 0.05)], [VIOLET, WHITE, WHITE, NAVY])
-	kit.paint(VIOLET)
+	kit.paint(WHITE)
 	_arc(kit, PACK + 1, Vector3.ZERO, 0.24, 0.065, PI - 0.42, 0.66, 0.08)
 	_arc(kit, PACK + 2, Vector3.ZERO, 0.35, 0.065, PI - 0.42, 0.66, 0.08)
 	_lathe(kit, GUN, Vector3.ZERO, AIMED, [Vector2(-0.06, 0.06), Vector2(0.05, 0.06), Vector2(0.28, 0.145), Vector2(0.31, 0.155), Vector2(0.30, 0.12), Vector2(0.18, 0.05)], [NAVY, VIOLET, WHITE, WHITE, NAVY])
@@ -196,20 +201,20 @@ static func _tax_comet(kit: Facet) -> void:
 	kit.boulder(Vector3.ONE * 0.08, 0.05)
 
 
-# The skip button itself, white on dark because the sky is its own colour, and a crossbow that fires one
-# of its arrows.
+# The skip button itself, on dark because the sky could be its colour, and a crossbow that fires one of
+# its arrows.
 static func _skip_ad(kit: Facet) -> void:
 	for i: int in 2:
 		kit.paint(NAVY)
 		kit.on(PACK + 1 + i)
-		kit.plate(PackedVector2Array([Vector2(-0.11, -0.225), Vector2(0.16, 0), Vector2(-0.11, 0.225)]), 0.06)
-		kit.paint(WHITE)
-		kit.plate(PackedVector2Array([Vector2(-0.075, -0.155), Vector2(0.10, 0), Vector2(-0.075, 0.155)]), 0.12, 0.85)
+		kit.plate(PackedVector2Array([Vector2(-0.09, -0.18), Vector2(0.13, 0), Vector2(-0.09, 0.18)]), 0.06)
+		kit.paint(CYAN)
+		kit.plate(PackedVector2Array([Vector2(-0.062, -0.125), Vector2(0.082, 0), Vector2(-0.062, 0.125)]), 0.12, 0.85)
 	kit.paint(NAVY)
-	kit.on(PACK, Vector3(0.17, 0, 0))
-	kit.box(Vector3(0.13, 0.38, 0.06))
+	kit.on(PACK, Vector3(0.14, 0, 0))
+	kit.box(Vector3(0.11, 0.31, 0.06))
 	kit.paint(CYAN)
-	kit.box(Vector3(0.065, 0.31, 0.12))
+	kit.box(Vector3(0.055, 0.25, 0.12))
 	_grip(kit)
 	var arrow := PackedVector2Array()
 	for spot: Vector2 in [Vector2(9.4, 0), Vector2(0.6, 8.4), Vector2(-7, 8.4), Vector2(-2.4, 0), Vector2(-7, -8.4), Vector2(0.6, -8.4)]:
@@ -226,11 +231,10 @@ static func _skip_ad(kit: Facet) -> void:
 static func _buzz_ceo(kit: Facet) -> void:
 	var rump := Vector3(0.14, 0.02, 0)
 	var down := Vector3(0, 0, 1.92)
-	_lathe(kit, PACK, rump, down, [Vector2(0, 0.06), Vector2(0.04, 0.11), Vector2(0.125, 0.14), Vector2(0.18, 0.13), Vector2(0.265, 0.08), Vector2(0.32, 0.035)], [NAVY, LIME, NAVY, LIME, NAVY], 7)
-	kit.paint(WHITE)
+	_lathe(kit, PACK, rump, down, [Vector2(0, 0.06), Vector2(0.04, 0.11), Vector2(0.125, 0.14), Vector2(0.18, 0.13), Vector2(0.265, 0.08), Vector2(0.32, 0.035)], [FROG, FROG, NAVY, LIME, NAVY], 7)
+	kit.paint(GLASS)
 	kit.on(PACK, rump, down)
 	kit.spike(kit.ring(0.30, 0.035, 0.035, 0.035, 4), Vector3(0, 0.44, 0))
-	kit.paint(WING)
 	var wing := PackedVector2Array([Vector2(0, 0), Vector2(0.075, 0.12), Vector2(0.09, 0.26), Vector2(0.035, 0.37), Vector2(-0.05, 0.33), Vector2(-0.065, 0.16)])
 	kit.on(PACK + 1, Vector3(0, 0, 0.05))
 	kit.plate(wing, 0.025)
@@ -248,14 +252,14 @@ static func _cashback(kit: Facet) -> void:
 	kit.on(PACK, Vector3(0, -0.04, 0))
 	kit.boulder(Vector3(0.21, 0.14, 0.115), 0.03)
 	for side: float in [1.0, -1.0]:
-		_lathe(kit, PACK, Vector3(0.115 * side, 0.11, 0.02), SEEN, [Vector2(-0.06, 0.095), Vector2(0.05, 0.095), Vector2(0.055, 0.078), Vector2(0.075, 0.06)], [FROG, FROG, WHITE], 7)
+		_lathe(kit, PACK, Vector3(0.115 * side, 0.11, 0.02), SEEN, [Vector2(-0.06, 0.095), Vector2(0.05, 0.095), Vector2(0.055, 0.078), Vector2(0.075, 0.06)], [FROG, FROG, CREAM], 7)
 		_lathe(kit, PACK, Vector3(0.115 * side + 0.012, 0.11, 0.02), SEEN, [Vector2(0.07, 0.036), Vector2(0.09, 0.032)], [NAVY], 5)
 		kit.paint(FROG)
 		kit.on(PACK, Vector3(0.155 * side, -0.165, 0.05))
 		kit.box(Vector3(0.11, 0.05, 0.09))
 	kit.paint(NAVY)
 	_arc(kit, PACK, Vector3(0, 0.12, 0.105), 0.20, 0.03, -PI / 2, 0.73, 0.02)
-	kit.paint(BELLY)
+	kit.paint(CREAM)
 	kit.on(PACK + 1)
 	kit.boulder(Vector3(0.10, 0.06, 0.05), 0.0)
 	kit.paint(FROG)
@@ -281,13 +285,12 @@ static func _orb_boss(kit: Facet) -> void:
 	kit.paint(INDIGO)
 	kit.on(PACK)
 	kit.boulder(Vector3.ONE * 0.19, 0.02)
-	kit.paint(WHITE)
+	kit.paint(GLASS)
 	kit.on(PACK, Vector3.ZERO, TILT)
 	var hoop := []
 	for spot: Vector2 in [Vector2(-0.016, 0.24), Vector2(-0.016, 0.33), Vector2(0.016, 0.33), Vector2(0.016, 0.24), Vector2(-0.016, 0.24)]:
 		hoop.append(kit.ring(spot.x, spot.y, spot.y, spot.y, 10))
 	kit.skin(hoop, false, false)
-	kit.paint(WHITE, 0.6)
 	kit.on(PACK + 1)
 	kit.boulder(Vector3.ONE * 0.07, 0.0)
 	_lathe(kit, GUN, Vector3.ZERO, AIMED, [Vector2(-0.07, 0.06), Vector2(0, 0.09), Vector2(0.10, 0.07)], [NAVY])
@@ -303,31 +306,28 @@ static func _orb_boss(kit: Facet) -> void:
 # An alarm clock, and another to throw. Their hands go round once with every shot, just as the bomb's
 # do, and the bells on the back ring when it goes off.
 static func _late_fee(kit: Facet) -> void:
-	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.075, 0.205), Vector2(0.075, 0.205), Vector2(0.075, 0.16), Vector2(0.082, 0.155)], [CRIMSON, CRIMSON, WHITE], 10)
+	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.075, 0.16), Vector2(0.075, 0.16), Vector2(0.075, 0.122), Vector2(0.08, 0.118)], [CRIMSON, CRIMSON, NAVY], 10)
 	kit.paint(CRIMSON)
 	for side: float in [1.0, -1.0]:
-		kit.on(PACK, Vector3(0.125 * side, -0.205, 0), Vector3(0, 0, 0.5 * side))
-		kit.box(Vector3(0.06, 0.09, 0.09))
-	kit.paint(NAVY)
-	kit.on(PACK, Vector3(0.036, 0, 0.09))
-	kit.box(Vector3(0.115, 0.044, 0.02))
-	kit.on(PACK + 1, Vector3(0, 0.05, 0))
-	kit.box(Vector3(0.044, 0.145, 0.02))
-	kit.paint(WHITE)
-	for side: float in [1.0, -1.0]:
-		kit.on(PACK + 2, Vector3(0.115 * side, 0.215, 0), Vector3(0, 0, -0.55 * side))
-		kit.boulder(Vector3(0.095, 0.075, 0.075), 0.0)
-	kit.paint(CRIMSON)
-	kit.on(PACK + 2, Vector3(0, 0.245, 0))
-	kit.box(Vector3(0.045, 0.09, 0.05))
+		kit.on(PACK, Vector3(0.10 * side, -0.16, 0), Vector3(0, 0, 0.5 * side))
+		kit.box(Vector3(0.05, 0.08, 0.08))
+		kit.on(PACK + 2, Vector3(0.092 * side, 0.172, 0), Vector3(0, 0, -0.55 * side))
+		kit.boulder(Vector3(0.08, 0.062, 0.065), 0.0)
+	kit.on(PACK + 2, Vector3(0, 0.195, 0))
+	kit.box(Vector3(0.038, 0.075, 0.045))
+	kit.paint(GOLD)
+	kit.on(PACK, Vector3(0.03, 0, 0.09))
+	kit.box(Vector3(0.09, 0.036, 0.02))
+	kit.on(PACK + 1, Vector3(0, 0.038, 0))
+	kit.box(Vector3(0.036, 0.112, 0.02))
 	_grip(kit)
-	_lathe(kit, GUN, CLOCK, SEEN, [Vector2(-0.055, 0.135), Vector2(0.055, 0.135), Vector2(0.055, 0.105), Vector2(0.06, 0.10)], [CRIMSON, CRIMSON, WHITE], 10)
-	kit.paint(NAVY)
+	_lathe(kit, GUN, CLOCK, SEEN, [Vector2(-0.055, 0.135), Vector2(0.055, 0.135), Vector2(0.055, 0.105), Vector2(0.06, 0.10)], [CRIMSON, CRIMSON, NAVY], 10)
+	kit.paint(GOLD)
 	kit.on(GUN, CLOCK + Vector3(0.03, 0, 0.065))
 	kit.box(Vector3(0.07, 0.024, 0.015))
 	kit.on(GUN + 1, Vector3(0, 0.042, 0))
 	kit.box(Vector3(0.026, 0.095, 0.015))
-	kit.paint(WHITE)
+	kit.paint(CRIMSON)
 	for side: float in [1.0, -1.0]:
 		kit.on(GUN, CLOCK + Vector3(0.06 * side, 0.145, 0))
 		kit.boulder(Vector3(0.045, 0.035, 0.045), 0.0)
@@ -363,8 +363,8 @@ static func stir(hero: int, bones: Array[Transform3D], beat: float, fired: float
 			two = Transform3D(up * Basis.from_scale(Vector3(1, 1.0 + 0.16 * sin(31.0 * beat + 2.4) + 0.5 * kick, 1)), COMET)
 			gun = Transform3D(_full(smoothstep(0.2, 0.6, fired)), Vector3(0.22, 0, 0))
 		4:
-			one.origin.x = -0.18 + 0.04 * exp(-7.0 * fposmod(beat * 1.5, 1.0))
-			two.origin.x = -0.01 + 0.04 * exp(-7.0 * fposmod(beat * 1.5 - 0.15, 1.0))
+			one.origin.x = -0.145 + 0.035 * exp(-7.0 * fposmod(beat * 1.5, 1.0))
+			two.origin.x = -0.01 + 0.035 * exp(-7.0 * fposmod(beat * 1.5 - 0.15, 1.0))
 			gun.origin.x = 0.24 + 0.10 * kick
 		5:
 			var flap := 0.35 * sin(75.0 * beat)

@@ -85,7 +85,8 @@ void vertex() {
 	chance = CUSTOM1.a;
 	// 1 marks a facet between two pieces and 2 a raw end. Whichever doesn't belong folds away.
 	// Add 4 for the dark line, 8 for a part that keeps its own colour however small it is, 16 for the
-	// neon line and 32 for a part that takes the shaded colour when small. The joint is above those.
+	// neon line, 32 for a part that takes the shaded colour when small and 40 for one that takes the
+	// colour of the neon line. The joint is above those.
 	int joint = int(UV.y + 0.5) / 64;
 	float kind = UV.y - 64.0 * float(joint);
 	dim = step(31.5, kind);
@@ -153,7 +154,7 @@ void fragment() {
 	vec3 tone = mix(mix(shade, middle, clamp(day * 2.0, 0.0, 1.0)), COLOR.rgb, clamp(day * 2.0 - 1.0, 0.0, 1.0));
 	float lit = smoothstep(split - soft, split + soft, day) * (1.0 - dim);
 	vec3 own = mix(mix(flag_low, flag, lit), flag_far * (0.8 + 0.2 * lit), other);
-	own = mix(own, COLOR.rgb * (0.78 + 0.30 * day), loud);
+	own = mix(own, mix(COLOR.rgb, halo_ink, dim) * (0.78 + 0.30 * day), loud);
 	tone = mix(tone, own, bold * tiny);
 	tone = mix(tone, glint.rgb, smoothstep(spark, 1.0, light) * glint.a * day * mix(1.0, 0.5, tiny));
 	tone += rim_ink * rim * pow(1.0 - facing, 3.0);

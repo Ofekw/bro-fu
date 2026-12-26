@@ -225,12 +225,13 @@ var trails: Array[Trail] = []
 # Inks for the hands, the shimmer and the pieces, brightest first.
 var glow_ink := Color.WHITE
 # The colours that say whose fighter this is, which take over at play size: the lit side, the shaded
-# side, the far leg, and the neon line they get at night.
+# side, the far leg, and the bright line round everybody who is still in play.
 var by_day: Array[Color] = [Color("2f9bff"), Color("1440c8"), Color("0c2498"), Color("b8ecff")]
 var by_night: Array[Color] = [Color("3fa6ff"), Color("1c5cf0"), Color("1440c8"), Color("b8ecff")]
 # The lines round a small body, by day and by night: how thick the dark one is, where 1 is 1.5 pixels
-# on a 720-high screen, and how many pixels of neon go round that.
-var lines: Array[Vector2] = [Vector2(1.5, 0.0), Vector2(0.7, 1.8)]
+# on a 720-high screen, and how many pixels of bright line go round that. What's left of the dead has
+# only a dark one (see wreck.gd), so in the thick of it the bright ones are the ones to watch.
+var lines: Array[Vector2] = [Vector2(1.0, 1.8), Vector2(0.8, 2.0)]
 # How much light a small facet needs to count as lit, and how gradually it gets there.
 var split := 0.4
 var soft := 0.07

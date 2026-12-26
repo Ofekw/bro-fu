@@ -68,7 +68,6 @@ func _init() -> void:
 	glow_ink = Color("ffe45a")
 	by_day = [Color("ffdc1a"), Color("f8b410"), Color("ee7416"), Color("fff28c")]
 	by_night = by_day
-	lines = [Vector2(1.0, 0.0), Vector2(1.0, 0.0)]
 	split = 0.5
 	soft = 0.5
 	hip = 0.052

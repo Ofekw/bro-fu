@@ -27,12 +27,13 @@ var glow := 0.0
 var grain := 0.05
 # How far a part darkens on the far side of the body: 1 for a leg, 0 for one that must stay bright.
 var gloom := 1.0
-# At play size the body turns into one colour. These swatches hold their own instead, and these turn
-# into its shade.
+# At play size the body turns into one colour. The first of these swatches hold their own instead, the
+# next turn into its shade and the last into its palest tint.
 var loud := []
 var deep := []
-# Every swatch holds its own, for what has to be known by its colours.
-var brash := false
+var pale := []
+# On these bones every swatch holds its own, for what has to be known by its colours.
+var brash := []
 # A swatch for every side of the rings that follow, for parts that are pale on top and dark below.
 var around := []
 # Parts with no line around them.
@@ -89,10 +90,12 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 	var spans := 2.0 + 64.0 * _joint if _raw else 0.0
 	if not _raw and (_piece(ride_a) != _piece(ride_b) or _piece(ride_b) != _piece(ride_c)):
 		spans = 1.0 + 64.0 * maxi(_piece(ride_a), maxi(_piece(ride_b), _piece(ride_c)))
-	if _raw or brash or ink in loud:
+	if _raw or ink in loud or ride_a in brash:
 		spans += 8.0
 	elif ink in deep:
 		spans += 32.0
+	elif ink in pale:
+		spans += 40.0
 	var chance := _dice.randi_range(0, 255)
 	var tone := 1.0 + _dice.randf_range(-grain, grain)
 	var lit: Color = ink[0]
