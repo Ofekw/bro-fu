@@ -1170,7 +1170,7 @@ func _tumble(dt: float) -> void:
 		head.over = false
 		var panic := pow(SEMITONE, minf(stone.age / PANIC, FRANTIC))
 		if stone.grounded and head.full <= 0:
-			_ride(&"roller_trundle", stone, func() -> bool: return true)
+			_ride(&"roller_trundle", stone, func() -> bool: return not stone.rev)
 		if head.sorry <= 0:
 			head.sorry = INF
 			_say(&"roller_sorry", stone)

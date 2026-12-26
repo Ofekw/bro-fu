@@ -917,6 +917,7 @@ func _rollers() -> void:
 		["P2", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa", "how_roll", "roller_sorry"]],
 		["another shot", 0, {12: 1, 60: 1}, ["rev", "roll", "roller_trundle", "roller_whoa", "roll_again", "smash"]],
 		["a shot from the other side", 0, {12: -1}, ["rev", "roll_again", "roll", "roller_trundle", "roller_whoa", "smash"]],
+		["a shot from the front", 0, {48: -1}, ["rev", "roll", "roller_trundle", "roller_whoa", "roll_again", "smash"]],
 		["the end of the round", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa"]],
 	]:
 		var inputs := Controls.new()
@@ -959,7 +960,11 @@ func _rollers() -> void:
 			for cue: String in _heard(sound, &"roller") + _heard(sound, &"how"):
 				if cue not in said:
 					said.append(cue)
-			var talks := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return voice in held and held[voice].call() and not _plays(voice, "roller_trundle"))
+			var goes := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return voice in held and held[voice].call())
+			var talks := goes.filter(func(voice: AudioStreamPlayer2D) -> bool: return not _plays(voice, "roller_trundle"))
+			if talks.size() < goes.size() and arena.rollers[0].rev:
+				_fail("On its way to %s a stone head rumbles while it spins on the spot" % way[0])
+				break
 			if talks.size() > 1:
 				_fail("On its way to %s a stone head says %d things at once" % [way[0], talks.size()])
 				break
