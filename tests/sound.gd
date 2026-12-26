@@ -56,6 +56,7 @@ func _run() -> void:
 	_zombies()
 	_moles()
 	_gold()
+	_torches()
 	_switch()
 	_patterns()
 	_menus()
@@ -811,6 +812,28 @@ func _gold() -> void:
 			sound.tick(STEP, game)
 		if _heard(sound, &"job") + _heard(sound, &"how") != [then]:
 			_fail("The gold gets there, and that's %s and %s, not %s" % [_heard(sound, &"job"), _heard(sound, &"how"), then])
+		sound.free()
+
+
+# In Gate Run the bell for one gate has rung before the torch on the next one catches. If nobody scored, it catches at once.
+func _torches() -> void:
+	for scored: bool in [true, false]:
+		var inputs := Controls.new()
+		for i: int in 2:
+			inputs.seats[i].assign(i)
+		var game := Series.new(inputs, 5, Series.Mode.RUN)
+		var sound := _sound()
+		sound.tick(STEP, game)
+		if scored:
+			sound.event(&"point", 0, -1, Sound.CENTRE, 1)
+		sound.event(&"move", 0, -1, Sound.CENTRE, 0)
+		sound.tick(STEP, game)
+		var first := _heard(sound, &"job")
+		for i: int in 20:
+			sound.tick(STEP, game)
+		var then := _heard(sound, &"job")
+		if first != (["point_run"] if scored else ["move"]) or then != (["point_run", "move"] if scored else ["move"]):
+			_fail("The torch moves on and that's %s, then %s" % [first, then])
 		sound.free()
 
 

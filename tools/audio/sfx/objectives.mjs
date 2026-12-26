@@ -6,70 +6,77 @@ import { clunk, crack, slap, takes, thump } from "../parts.mjs";
 import { along, gold, shake, throat } from "../voices.mjs";
 
 const NOTE = 659.26; // E5, for every point.
-const BAR = 440; // What a bar of gold rings at, whatever happens to it.
+const NUGGET = 440; // What the gold rings at, whatever happens to it.
 
-/** Hot Rock: the stone's hot enough to sing when somebody stands on it, and to sizzle. */
+/** Hot Rock: a drop of water falls on it. The stone rings, and the steam spits and sings the same note. */
 function hot(random) {
-  const out = blank(0.45), fat = new Filter();
-  add(out, ring(0.42, [[NOTE, 0.085, 1], [NOTE * 1.006, 0.07, 0.5, 1], [NOTE * 2.76, 0.04, 0.55], [NOTE * 5.4, 0.015, 0.4]]));
+  const long = 0.27, out = blank(long + 0.02), reeds = [[2, 1, new Filter()], [3, 0.8, new Filter()], [5, 0.7, new Filter()], [8, 0.5, new Filter()]];
+  add(out, ring(long, [[NOTE, 0.08, 1], [NOTE * 1.006, 0.065, 0.5, 1], [NOTE * 2.76, 0.04, 0.6], [NOTE * 5.4, 0.015, 0.4]]));
   add(out, make(0.005, t => random.noise() * fall(t, 0.0009)), 0, 0.7);
-  return add(out, make(0.36, t => fat.step(random.noise() * 0.3 + (random() < 0.012 ? random.noise() * 5 : 0), 5000, 0.8).band * rise(t, 0.03) * fall(t, 0.09)), 0.01, 0.9);
+  return add(out, make(long, t => {
+    const x = random.noise() + (random() < 0.009 ? random.noise() * 9 : 0);
+    let steam = 0;
+    for (const [k, gain, reed] of reeds) steam += gain * reed.step(x, NOTE * k, 5).band;
+    return steam * rise(t, 0.006) * rise(long - t, 0.4 * long) ** 1.2;
+  }), 0.004, 1.8);
 }
 
-/** Gate Run: the bell at the end of a boxing round, hit twice. */
+/** Gate Run: the bell at the end of a boxing round. Ding! A hand on it, and ding! */
 function bout(random) {
-  const out = blank(0.6);
-  for (const [at, gain] of [[0, 1], [0.1, 0.8]]) {
-    add(out, ring(0.48, [
-      [NOTE, 0.11, 1], [NOTE * 1.51, 0.07, 0.5, 1], [NOTE * 2.41, 0.08, 0.8, 2], [NOTE * 3.93, 0.05, 0.6], [NOTE * 5.7, 0.025, 0.4, 1], [NOTE * 7.9, 0.012, 0.3],
-    ]), at, gain);
-    add(out, clunk(random, 380, { tau: 0.006, bright: 0.9 }), at, 0.5 * gain);
+  const gap = 0.16, out = blank(gap + 0.4);
+  for (const [at, long] of [[0, 0.12], [gap, 0.38]]) {
+    add(out, shape(ring(long, [
+      [NOTE, 0.11, 1], [NOTE * 1.51, 0.09, 0.6, 1], [NOTE * 2.41, 0.1, 0.9, 2], [NOTE * 3.93, 0.08, 0.7], [NOTE * 5.7, 0.05, 0.5, 1], [NOTE * 7.9, 0.02, 0.3],
+    ]), t => rise(long - t, 0.02)), at);
+    add(out, clunk(random, 380, { tau: 0.006, bright: 0.9 }), at, 0.6);
   }
   return out;
 }
 
-/** Gold Rush: a coin flicked off a thumb, ringing on and off as it turns over. */
+/** Gold Rush: a coin flicked off a thumb. It rings on and off as it turns over, and it never gets quieter. */
 function flick(random) {
-  const out = blank(0.5), hz = NOTE * 4, long = 0.45;
-  const spin = ring(long, [[hz, 0.12, 1], [hz * 1.5, 0.08, 0.5, 1], [hz * 2.32, 0.04, 0.4, 2], [hz / 2, 0.05, 0.5]]);
-  add(out, clunk(random, 900, { tau: 0.003, bright: 0.5 }), 0, 0.5);
-  return add(out, shape(spin, t => (0.55 + 0.45 * Math.cos(TAU * 28 * t)) * rise(t, 0.001) * rise(long - t, 0.05)), 0.002);
+  const long = 0.32, out = blank(long + 0.02), hz = NOTE * 4;
+  const spin = ring(long, [[hz / 2, 0.5, 1.2], [hz, 0.5, 1], [hz * 1.5, 0.4, 0.6, 1], [hz * 2.32, 0.3, 0.5, 2]]);
+  let turn = 0;
+  add(out, clunk(random, 900, { tau: 0.003, bright: 0.6 }), 0, 0.5);
+  return add(out, shape(spin, t => {
+    turn += mix(14, 22, t / long) / 48000;
+    return (0.15 + 0.85 * (0.5 + 0.5 * Math.cos(TAU * turn)) ** 1.5) * rise(t, 0.001) * rise(long - t, 0.015);
+  }), 0.002);
 }
 
-/** One coin touching something hard, or another coin. */
-const clink = random => {
-  const hz = random.octaves(2300, 5600);
-  return add(ring(0.08, [[hz, 0.014, 1, random() * TAU], [hz * 1.53, 0.009, 0.6, random() * TAU], [hz * 2.37, 0.005, 0.5, random() * TAU]]), make(0.002, t => random.noise() * fall(t, 0.0004)), 0, 0.5);
-};
-
-/** Three coins, each one higher than the last, and the whole sack goes over a shoulder. */
-function scoop(random) {
-  const out = blank(0.5), cloth = new Filter(), grit = shake(random, 260);
-  for (const [k, hz] of [1318.51, 1975.53, 2637.02].entries()) {
-    add(out, ring(0.26, [[hz, 0.04 + 0.014 * k, 1, k], [hz * 1.53, 0.022, 0.55, 2 * k], [hz * 2.37, 0.012, 0.4, k], [hz / 2, 0.02, 0.35]]), 0.08 * k, 0.75 + 0.12 * k);
-    add(out, clink(random), 0.08 * k, 0.35);
-  }
-  add(out, make(0.32, t => cloth.step(random.noise(), mix(420, 1300, t / 0.32), 1).band * (0.4 + 0.8 * Math.abs(grit())) * Math.sin(Math.PI * t / 0.32) ** 1.3), 0, 0.6);
-  return add(out, slap(random, { low: 160, high: 1300, tau: 0.02 }), 0.27, 0.6);
+/** "Hup!" The nugget's dragged off the stone and lands on a shoulder. */
+function heave(random, i) {
+  const out = blank(0.5), scrape = new Filter(), grit = shake(random, 190), long = 0.17, up = 1.3 - 0.1 * i;
+  add(out, make(0.2, t => scrape.step(random.noise() * (0.3 + Math.abs(grit())), mix(1300, 3400, t / 0.2), 2.2).band * rise(t, 0.006) * rise(0.2 - t, 0.05)), 0, 2.6);
+  add(out, gold(random, 0.2, NUGGET, { long: 0.05 }), 0.004, 0.9);
+  add(out, drive(throat(random, long, along([[0, 170 * up], [0.04, 260 * up], [0.1, 330 * up], [long, 250 * up]]), [
+    [along([[0, 480], [0.05, 640], [0.11, 600], [long, 420]]), 4, 1.2], [along([[0, 1300], [0.06, 1180], [long, 900]]), 5, 1.1], [2600, 6, 0.7],
+  ], { gain: t => rise(t, 0.012) * rise(long - t, 0.025), rough: () => 0.2, width: 0.08, jitter: 0.012, breath: 0.5 }), 2.4, 0.2), 0.1, 1.7);
+  add(out, slap(random, { low: 160, high: 1600, tau: 0.018 }), 0.27, 1);
+  add(out, thump(0.14, { floor: 105, drop: 160, sag: 20, hold: 0.008, tau: 0.03, push: 2 }), 0.27, 0.7);
+  return add(out, gold(random, 0.2, 2 * NUGGET, { long: 0.055 }), 0.275, 0.9);
 }
 
-/** The sack rips open, and the gold goes everywhere. */
-function spill(random) {
-  const out = blank(0.85), cloth = new Filter(), rip = 0.17;
-  let phase = 0;
-  add(out, make(rip, t => {
-    phase += mix(105, 210, t / rip) / 48000;
-    return cloth.step(random.noise(), mix(1500, 3600, t / rip), 1.1).band * (0.25 + fall(phase % 1, 0.22)) * rise(t, 0.004) * rise(rip - t, 0.02);
-  }), 0, 1.5);
-  // Every coin bounces, sooner and quieter each time.
-  for (let k = 0; k < 11; k++) {
-    let at = 0.09 + 0.045 * k + 0.04 * random(), gap = random.between(0.07, 0.12), loud = random.between(0.5, 1);
-    for (const one = clink(random); at < 0.76 && loud > 0.08; at += gap, gap *= 0.68, loud *= 0.6) add(out, one, at, loud * 0.7);
-  }
+/** It lands on an edge and goes round and round on it like a dropped lid, quicker and quicker, until it lies still. */
+function roll(random) {
+  const long = 0.85, out = blank(long + 0.05), sides = [NUGGET, 1.12 * NUGGET].map(hz => gold(random, long, hz, { long: 2 })), stone = new Filter(), knocks = [];
+  let turn = 0;
+  add(out, gold(random, 0.3, NUGGET, { long: 0.08 }), 0, 0.9);
+  add(out, clunk(random, 330, { tau: 0.016, bright: 0.8 }), 0, 0.9);
+  add(out, crack(random, { low: 900, high: 4200, tau: 0.004, click: 0.6 }), 0, 0.63);
+  add(out, make(long, t => {
+    const before = Math.floor(turn), n = Math.round(t * 48000);
+    turn += mix(8, 26, (t / long) ** 2) / 48000;
+    if (Math.floor(turn) > before) knocks.push(t);
+    const near = 0.5 + 0.5 * Math.cos(TAU * turn), [one, other] = [near, 1 - near].map(x => 0.25 + 0.75 * x ** 1.5);
+    return (one * (sides[0][n] ?? 0) + 0.7 * other * (sides[1][n] ?? 0) + 1.2 * stone.step(random.noise(), 2600, 1.5).band * (0.3 + near)) * rise(t, 0.05) * rise(long - t, 0.03);
+  }));
+  for (const at of knocks) add(out, clunk(random, 420, { tau: 0.007, bright: 0.8 }), at);
   return out;
 }
 
-/** "HNNN-GUH!" A bar of gold is no snowball. It turns over four times, a fat whup each, and glints when the flat side comes
+/** "HNNN-GUH!" A lump of gold is no snowball. It turns over four times, a fat whup each, and glints when the flat side comes
  * round. */
 function hurl(random, i) {
   const out = blank(0.8), low = 1 - 0.06 * i;
@@ -82,7 +89,7 @@ function hurl(random, i) {
       const face = Math.sin(Math.PI * t / long) ** 1.5, x = random.noise();
       return (wide.step(x, mix(500, 1750, face), 1.3).band + 0.8 * deep.step(x, mix(150, 420, face), 1.6).band) * face;
     }), at, 2.6 * fades);
-    add(out, gold(random, 0.16, 2 * BAR, { long: 0.035 }), at + 0.45 * long, 0.55 * fades);
+    add(out, gold(random, 0.16, 2 * NUGGET, { long: 0.035 }), at + 0.45 * long, 0.55 * fades);
     at += long;
   }
   return out;
@@ -102,7 +109,7 @@ function caught(random, i) {
   const out = blank(0.62), up = 1 + 0.07 * i;
   add(out, slap(random, { low: 200, high: 2600, tau: 0.016 }), 0, 1.1);
   add(out, thump(0.16, { floor: 96, drop: 150, sag: 20, hold: 0.006, tau: 0.026, push: 2 }), 0, 0.5);
-  add(out, gold(random, 0.22, BAR, { long: 0.06 }), 0.002, 0.6);
+  add(out, gold(random, 0.22, NUGGET, { long: 0.06 }), 0.002, 0.6);
   add(out, lips(random, along([[0, 1050 * up], [0.05, 1250 * up], [0.13, 2350 * up]]), 0.13), 0.07, 0.5);
   return add(out, lips(random, along([[0, 1150 * up], [0.09, 1950 * up], [0.13, 1900 * up], [0.28, 820 * up]]), 0.28), 0.235, 0.55);
 }
@@ -119,24 +126,22 @@ function yoink(random) {
   }), 0, 0.35);
   add(out, crack(random, { low: 1500, high: 5200, tau: 0.003, click: 0.5 }), long + 0.004, 0.8);
   add(out, slap(random, { low: 300, high: 3200, tau: 0.01 }), long + 0.004, 0.5);
-  return add(out, gold(random, 0.26, 2 * BAR, { long: 0.09 }), long + 0.012, 0.8);
+  return add(out, gold(random, 0.26, 2 * NUGGET, { long: 0.09 }), long + 0.012, 0.8);
 }
 
-/** A torch catches: a breath in, a whoomp, and it flickers. */
+/** A torch catches: one puff, like lighting the gas. */
 function torch(random) {
-  const long = 0.6, flame = new Filter(), flicker = shake(random, 17), body = new Filter();
-  const out = make(long, t => {
-    const x = random.noise(), lit = rise(t, 0.05) * (fall(Math.max(0, t - 0.06), 0.09) + 0.45 * (1 + 0.6 * flicker()) * rise(t, 0.1)) * rise(long - t, 0.35);
-    return (flame.step(x, 380 + 1500 * fall(Math.abs(t - 0.05), 0.05), 0.8).band * 1.3 + body.step(x, 150, 0.9).band * 1.8) * lit;
+  const long = 0.12, flame = new Filter(), body = new Filter(), hz = along([[0, 420], [0.03, 2300], [0.07, 1500], [long, 700]]);
+  return make(long, t => {
+    const x = random.noise();
+    return (1.6 * flame.step(x, hz(t), 1.1).band + 1.4 * body.step(x, 160, 0.9).band) * rise(t, 0.02) * rise(long - t, 0.07);
   });
-  for (let k = 0; k < 9; k++) add(out, make(0.004, t => random.noise() * fall(t, 0.0007)), 0.05 + 0.45 * random(), random.between(0.15, 0.5));
-  return out;
 }
 
 const dull = true;
 
 export default [
   ...takes("point_desk", 1, hot), ...takes("point_run", 1, bout, { dull }), ...takes("point_pay", 1, flick, { dull }),
-  ...takes("carry", 1, scoop, { dull }), ...takes("carry_catch", 2, caught, { dull }), ...takes("carry_snatch", 1, yoink), ...takes("hurl", 2, hurl, { dull }),
-  ...takes("drop", 1, spill), ...takes("move", 1, torch, { dull }),
+  ...takes("carry", 2, heave, { dull }), ...takes("carry_catch", 2, caught, { dull }), ...takes("carry_snatch", 1, yoink), ...takes("hurl", 2, hurl, { dull }),
+  ...takes("drop", 1, roll), ...takes("move", 1, torch, { dull }),
 ];

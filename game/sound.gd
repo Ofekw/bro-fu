@@ -159,7 +159,7 @@ const MIX := {
 	&"carry_snatch": [&"job", -4.0, 0.02],
 	&"hurl": [&"job", -4.0, 0.02],
 	&"drop": [&"job", -6.0, 0.02],
-	&"move": [&"job", -9.0, 0.02],
+	&"move": [&"job", -6.0, 0.02],
 	# A side's animal, named after ANIMALS: a short call for taking a seat or a prize, a long one for a win.
 	&"call": [&"call", -11.0, 0.03],
 	# Half of a bleat is gaps, so it takes a louder goat to be heard as well as the others.
@@ -214,6 +214,8 @@ const SWEET_WAIT := 0.16
 const GONG_WAIT := 0.06
 # A shield that comes with a suit lets the suit say its name first.
 const SHIELD_WAIT := 0.3
+# The bell for one gate rings twice before the torch on the next one is lit.
+const TORCH_WAIT := 0.32
 # With a rival this close, whoever got the prize says so once the prize has said its name.
 const CONTESTED := 90.0
 const CALL_WAIT := 0.28
@@ -580,13 +582,13 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			for i: int in value:
 				_soon(&"loot", at, 0.0, SCALE[i], LOOT_WAIT + i * LOOT_GAP)
 		&"point": _soon(_named("point", Rules.Mode, _series.mode), at, 0.0, _note(_series.side_of(actor), value))
-		# A bar of gold turns over and over until it gets somewhere.
+		# The gold turns over and over until it gets somewhere.
 		&"hurl":
 			_hurled = true
 			_hold(kind, at, func() -> bool: return _hurled)
 		&"carry", &"drop", &"move":
 			_hurled = false
-			_soon([kind, &"carry_catch", &"carry_snatch"][value], at)
+			_soon([kind, &"carry_catch", &"carry_snatch"][value], at, 0.0, 1.0, TORCH_WAIT if _newest("point_run") else 0.0)
 		# These happen all over the arena, so they play in the middle.
 		&"teeth": _warn(kind)
 		&"spikes", &"warning": play(kind)

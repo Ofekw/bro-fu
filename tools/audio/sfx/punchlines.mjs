@@ -126,7 +126,7 @@ function blast(random) {
   return drive(out, 1.5);
 }
 
-/** "Doioioioing." A bar of gold meets a hollow head, which twangs like a jaw harp until it has had enough. */
+/** "Doioioioing." A lump of gold meets a hollow head, which twangs like a jaw harp until it has had enough. */
 function gold(random) {
   const long = 0.9, out = blank(long), skull = turning(), mouth = t => 0.5 + 0.5 * Math.cos(TAU * 8 * t);
   add(out, drive(make(0.12, t => Math.sin(skull(330 * (1 + 0.5 * fall(t, 0.01)))) * rise(t, 0.0007) * fall(t, 0.022)), 1.8, 0.25), 0, 0.6);
