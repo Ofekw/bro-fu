@@ -160,7 +160,7 @@ class Ledger:
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
 		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite",
-		&"hurl", &"roll"]
+		&"hurl", &"rev", &"roll"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []

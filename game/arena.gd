@@ -39,6 +39,8 @@ const SPIKE_PERIOD := 4.6
 const TURN_TIME := 0.7
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
+# How long after a round stone gets going its way is worked out for before that, in seconds.
+const ROLL_AHEAD := 1.2
 # How much clear air a prize needs above the floor before it can hang there.
 const HANG_ROOM := 120.0
 # What a swing can turn each kind of canyon to: the ones with the least ground in the same places.
@@ -345,9 +347,9 @@ signal shattered(panel: Platform)
 signal rockfall(kind: StringName, piece: Boulder)
 ## Someone has cracked an island or the roof of a cave, and the next hit brings it down.
 signal split(island: Ground.Island, digger: int)
-## What a round stone has just done: begun to [code]roll[/code] or been sent another way, run into rock with a
-## [code]ram[/code], [code]plough[/code]ed some of it out, come down with a [code]slam[/code], or gone to pieces with a
-## [code]smash[/code].
+## What a round stone has just done: started to [code]rev[/code] up in its place, begun to [code]roll[/code] or been sent
+## another way, run into rock with a [code]ram[/code], [code]plough[/code]ed some of it out, come down with a
+## [code]slam[/code], or gone to pieces with a [code]smash[/code].
 signal rolled(kind: StringName, stone: Roller)
 ## Another side has finished growing.
 signal unfolded(side: Slice)
@@ -378,7 +380,7 @@ var rules: Rules
 var ground: Ground
 ## The rock that has come loose and isn't all gone yet.
 var boulders: Array[Boulder] = []
-## The middles of the round stones that lie about on this side, and the ones that are rolling.
+## The middles of the round stones that lie about on this side, and the ones somebody has woken up.
 var stones: Array[Vector2] = []
 var rollers: Array[Roller] = []
 ## What kind of canyon the map is, whichever side is in play.
@@ -639,47 +641,76 @@ func _kick(centre: Vector2, radius: float, digger: int) -> void:
 			shove(middle, signf(off.x) if absf(off.x) > 1 else float(way), digger)
 
 
-# Take a round stone that lies about off the map.
-func _pick_up(middle: Vector2) -> Roller:
-	stones.erase(middle)
-	_take(self, ground.stone(middle))
-	return Roller.new(middle, self)
+## The middles of the round stones that are in their places, whether they've started to spin or not.
+func lying() -> Array[Vector2]:
+	var middles := stones.duplicate()
+	for stone: Roller in rollers:
+		if stone.lies:
+			middles.append(stone.pos)
+	return middles
 
 
-## Wake up a round stone that lies about. It goes this way once it has spun on the spot.
+## Wake up a round stone in its place, or turn it round if it's awake. It goes this way once it has spun on the spot.
 func shove(middle: Vector2, towards: float, by: int) -> Roller:
-	var stone := _pick_up(middle)
-	stone.rev = Roller.REV
+	for stone: Roller in rollers:
+		if stone.lies and stone.pos == middle:
+			send(stone, towards, by)
+			return stone
+	stones.erase(middle)
+	var stone := _woken(middle, towards, by)
 	rollers.append(stone)
-	send(stone, towards, by)
+	rolled.emit(&"rev", stone)
 	return stone
 
 
-## Send a round stone that's rolling, or about to, this way.
+## Send a round stone that somebody has woken up this way.
 func send(stone: Roller, towards: float, by: int) -> void:
+	if stone.rev and towards == stone.way and by == stone.digger:
+		return
+	_send(stone, towards, by)
+	if stone.rev == Roller.REV:
+		rolled.emit(&"rev", stone)
+	elif not stone.rev:
+		rolled.emit(&"roll", stone)
+
+
+func _woken(middle: Vector2, towards: float, by: int) -> Roller:
+	var stone := Roller.new(middle, self)
+	stone.lies = true
+	stone.grounded = true
+	stone.rev = Roller.REV
+	_send(stone, towards, by)
+	return stone
+
+
+# One that's still in its place leaves that empty when it goes, so it mustn't run into itself when it looks ahead.
+func _send(stone: Roller, towards: float, by: int) -> void:
+	var there := ground.stone(stone.pos) if stone.lies else PackedInt32Array()
+	for index: int in there:
+		ground.cells[index] = Ground.AIR
 	stone.send(towards, by)
-	rolled.emit(&"rev" if stone.rev > 0 else &"roll", stone)
+	if stone.lies:
+		stone.at(stone.rev + ROLL_AHEAD)
+	for index: int in there:
+		ground.cells[index] = Ground.STONE
 
 
-## A copy of a round stone that lies about, sent off this way. Ask it where the stone would be by when, up to a second
-## after it gets going.
+# From here on a round stone isn't part of the ground any more.
+func _lift(stone: Roller) -> void:
+	if stone.lies:
+		stone.lies = false
+		_take(self, ground.stone(stone.pos))
+
+
+## A copy of a round stone in its place, sent off this way. Ask it where the stone would be by when, up to a second after
+## it gets going.
 func try_roll(middle: Vector2, towards: float) -> Roller:
 	if _tried != ground.edits:
 		_trials.clear()
 		_tried = ground.edits
 	var key := Vector3(middle.x, middle.y, towards)
 	if not _trials.has(key):
-		var trial := Roller.new(middle, self)
-		trial.rev = Roller.REV
-		# The real one leaves its place empty, so this one mustn't run into it either.
-		var there := ground.stone(middle)
-		for index: int in there:
-			ground.cells[index] = Ground.AIR
-		trial.send(towards, -1)
-		trial.at(Roller.REV + 1.0)
-		for index: int in there:
-			ground.cells[index] = Ground.STONE
-		_trials[key] = trial
+		_trials[key] = _woken(middle, towards, -1)
 	return _trials[key]
 
 
@@ -755,7 +786,9 @@ func let_out(box: Rect2) -> Vector2:
 		for stone: Vector2 in stones.duplicate():
 			var off := delta(middle, stone).abs() - box.size * 0.5
 			if maxf(off.x, off.y) < Roller.RADIUS:
-				rolled.emit(&"smash", _pick_up(stone))
+				stones.erase(stone)
+				_take(self, ground.stone(stone))
+				rolled.emit(&"smash", Roller.new(stone, self))
 				aside = clearing(ground, box)
 	var fits := aside.is_finite()
 	var line := ways.way_out(ways.node_at(middle + aside if fits else middle), _near.reach)
@@ -945,6 +978,7 @@ func _turn_to(side: Rules.World, kind: Rules.World) -> void:
 		_crumble(piece)
 	boulders.clear()
 	for stone: Roller in rollers:
+		_lift(stone)
 		rolled.emit(&"smash", stone)
 	rollers.clear()
 	lit.clear()
@@ -1045,20 +1079,29 @@ func _topple() -> void:
 	if down < 0:
 		return
 	for middle: Vector2 in stones.duplicate():
-		var cell := ground.cell_at(middle)
-		var line := posmod(cell.y + Ground.STONE_ROWS.size() / 2 + 1, ground.rows) * ground.columns
-		var held: Array[int] = []
-		for along: int in [-1, 0, 1]:
-			var index := line + posmod(cell.x + along, ground.columns)
-			held.append(int(ground.cells[index] and not ground.loose[index]))
+		var held := _footing(middle)
 		if held[0] + held[1] + held[2] < 2:
 			var towards := signf(held[0] - held[2])
 			shove(middle, towards if towards else float(way), _digger)
 
 
-# Let the round stones roll. Neither rock nor glass stops them, and dynamite goes off when they come by.
+# Whether each of the three cells below the middle of a round stone holds it up.
+func _footing(middle: Vector2) -> Array[int]:
+	var cell := ground.cell_at(middle)
+	var line := posmod(cell.y + Ground.STONE_ROWS.size() / 2 + 1, ground.rows) * ground.columns
+	var held: Array[int] = []
+	for along: int in [-1, 0, 1]:
+		var index := line + posmod(cell.x + along, ground.columns)
+		held.append(int(ground.cells[index] and not ground.loose[index]))
+	return held
+
+
+# Let the round stones roll. Neither rock nor glass stops them, and dynamite goes off when they come by. One that's still
+# in its place leaves it when it's done spinning, or when there's nothing left under it.
 func _roll_on(dt: float) -> void:
 	for stone: Roller in rollers.duplicate():
+		if stone.lies and (stone.rev <= dt or 1 not in _footing(stone.pos)):
+			_lift(stone)
 		stone.advance(dt)
 		if stone.away:
 			rolled.emit(&"roll", stone)
@@ -1077,6 +1120,7 @@ func _roll_on(dt: float) -> void:
 		if stone.bitten:
 			rolled.emit(&"plough", stone)
 		if stone.spent():
+			_lift(stone)
 			rollers.erase(stone)
 			rolled.emit(&"smash", stone)
 

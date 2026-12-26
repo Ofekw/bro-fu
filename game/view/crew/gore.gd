@@ -421,7 +421,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			for wreck: Wreck in wrecks:
 				wreck.bury(actor)
 		&"map": reset(_series.arena)
-		&"dig", &"plough":
+		&"dig", &"plough", &"roll":
 			_change_sides()
 			_undermine(at, value)
 		&"fall", &"crumble":

@@ -238,6 +238,11 @@ func _round_stone(at: Vector2, turned: float, digger: int) -> void:
 		super(at, turned, digger)
 
 
+func _arrows(stone: Arena.Roller) -> void:
+	if not solid:
+		super(stone)
+
+
 func _soil() -> Callable:
 	return soil if solid else super()
 

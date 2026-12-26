@@ -1,6 +1,6 @@
 ## A great round stone once somebody has set it rolling. It's faster than anyone can run, takes steps in its stride and
 ## goes off ledges and round the edge of the map. It drives straight through rock and leaves a tunnel. Only bedrock turns
-## it round, and after a while it bursts. Before it goes it spins on the spot, so everybody can see it coming.
+## it round, and after a while it bursts. Before it goes it spins in its place, so everybody can see it coming.
 extends "res://game/ball.gd"
 
 const RADIUS := 36.0
@@ -34,6 +34,8 @@ const ARROWS := 4
 var digger := -1
 ## Which way it's going: 1 for the right, -1 for the left.
 var way := 1.0
+## Whether it's still in its place, as part of the ground. It is until it goes, so nobody can run through it.
+var lies := false
 ## How much longer it spins on the spot, whether it has got going this tick, and how long ago it was sent off.
 var rev := 0.0
 var away := false
@@ -152,9 +154,6 @@ func _foreseen(time: float) -> Vector2:
 func advance(dt: float) -> void:
 	var from := pos
 	age += dt
-	_stay_put()
-	# Look past what it has cut out already. The copy that runs on ahead doesn't cut anything.
-	_inside = _inside and stage.ground.hits(box(Vector2(way * (HALF.x * 2 + BITE), 0)))
 	away = false
 	if rev > 0:
 		rev = maxf(0.0, rev - dt)
@@ -162,7 +161,12 @@ func advance(dt: float) -> void:
 		# It leans back first. Then it spins, faster and faster.
 		spin = wrapf(spin + way * lerpf(-4.0, 40.0, pow(1 - rev / REV, 3)) * dt, -PI, PI)
 		velocity.x = way * SPEED * float(away)
-	else:
+	if lies:
+		return
+	_stay_put()
+	# Look past what it has cut out already. The copy that runs on ahead doesn't cut anything.
+	_inside = _inside and stage.ground.hits(box(Vector2(way * (HALF.x * 2 + BITE), 0)))
+	if not rev and not away:
 		going += dt
 		if grounded:
 			velocity.x = move_toward(velocity.x, way * (GRIND if _inside else SPEED), PUSH * dt)

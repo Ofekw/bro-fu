@@ -1520,7 +1520,8 @@ func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Vector2:
 		return Vector2.INF
 	var ahead := Foresight.new(body, seat, latest)
 	for stone: Arena.Roller in coming:
-		var time := ahead.dashing
+		# It does nobody any harm in its place.
+		var time := maxf(ahead.dashing, stone.rev if stone.lies else 0.0)
 		while time < Arena.Roller.FORESEEN:
 			if _run_over(stage.delta(stone.at(time), ahead.at(time))):
 				return stone.pos
@@ -1649,7 +1650,7 @@ func _first_over(game: Series, body: Fighter, middle: Vector2, side: float) -> F
 	var stage := game.arena
 	var stone: Arena.Roller
 	for other: Arena.Roller in stage.rollers:
-		if other.pos == middle:
+		if other.pos == middle and not other.lies:
 			stone = other.sent(side, body.id)
 	if not stone:
 		stone = stage.try_roll(middle, side)

@@ -60,8 +60,8 @@ func _match(key := 91) -> Series:
 	return game
 
 
-# It spins on the spot before it goes. Until then it hurts nobody, and arrows show the way it's going to take. Another
-# shot turns it round, and that takes just as long again.
+# It spins in its place before it goes. Until then it hurts nobody, nobody gets past it, and arrows show the way it's going
+# to take. Another shot turns it round, and that takes just as long again.
 func _check_rev() -> void:
 	for late: int in [0, REV - 6]:
 		var game := _match()
@@ -96,19 +96,41 @@ func _check_rev() -> void:
 		if (body.hp > 0) != (late > 0):
 			_fail("Shot %d time(s), it leaves %d hp to whoever stands on its right" % [1 + int(late > 0), body.hp])
 
-	# Whoever is standing on it is thrown off right away.
+	# Someone runs at it from behind, and someone else is standing on it. That's who it throws off when it goes.
 	var game := _match()
+	var runner := Fighter.new(0, 0, Vector2(560, FLOOR), game.arena)
 	var rider := Fighter.new(1, 1, LIES - Vector2(0, Roller.RADIUS), game.arena)
-	game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), game.arena), rider]
+	game.fighters = [runner, rider]
 	for tick: int in 10:
 		game.step(STEP)
+	game.arena.dig(SHOT, 21, Ground.YIELD, 0)
+	game.controls.seats[0].button(Controls.RIGHT, true)
+	for tick: int in REV - 3:
+		game.step(STEP)
+		game.controls.end_tick()
 	if absf(rider.pos.y - LIES.y + Roller.RADIUS) > 4:
 		_fail("There's no standing on one: they're at %s" % rider.pos)
-	game.arena.dig(SHOT, 21, Ground.YIELD, 0)
-	for tick: int in 12:
+	if absf(runner.pos.x - LIES.x + Roller.RADIUS + Fighter.HALF_WIDTH) > 1:
+		_fail("Whoever runs at one gets to x %.0f before it goes" % runner.pos.x)
+	for tick: int in 14:
 		game.step(STEP)
+		game.controls.end_tick()
 	if rider.hp <= 0 or rider.velocity.y > -300:
 		_fail("Whoever stands on it is left with %d hp and a speed of %s" % [rider.hp, rider.velocity])
+	if runner.hp <= 0 or runner.pos.x < LIES.x:
+		_fail("With the stone gone they only get to x %.0f, with %d hp" % [runner.pos.x, runner.hp])
+
+	# If the rock turns while one spins, there's nothing left of it on the side that goes.
+	for key: int in range(1, 25):
+		var arena := Arena.new(key, 4)
+		if not arena.stones:
+			continue
+		arena.shove(arena.stones[0], 1, 0)
+		arena.advance(STEP)
+		arena.set_world(Rules.World.SWING)
+		if arena.rollers or arena.far.ground.cells.count(Ground.STONE):
+			_fail("A turn leaves %d stones and %d of their cells" % [arena.rollers.size(), arena.far.ground.cells.count(Ground.STONE)])
+		break
 
 
 func _check_rolling() -> void:
@@ -130,12 +152,14 @@ func _check_rolling() -> void:
 		if arena.rollers or heard:
 			_fail("A stone goes off by itself with %s in its way" % case[0])
 		arena.dig(SHOT, 21, Ground.YIELD, 1)
-		if arena.stones or arena.rollers.size() != 1 or arena.ground.cells.count(Ground.STONE):
+		if arena.stones or arena.rollers.size() != 1:
 			_fail("A shot leaves %d stones lying and %d rolling" % [arena.stones.size(), arena.rollers.size()])
 			continue
 		var stone := arena.rollers[0]
 		for tick: int in REV + 60:
 			arena.advance(STEP)
+		if arena.ground.cells.count(Ground.STONE):
+			_fail("With %s in its way it leaves something of itself behind" % case[0])
 		if stone.way != case[2] or stone.digger != 1:
 			_fail("With %s in its way it goes %d for %d" % [case[0], stone.way, stone.digger])
 		if case[2] > 0 and absf(stone.velocity.x) <= Fighter.SPEED:
@@ -163,7 +187,7 @@ func _check_hits() -> void:
 		["in the way of their own", Vector2(800, FLOOR), 1, false, false],
 		["in its way with a shield", Vector2(800, FLOOR), 0, true, true],
 		["over its head", Vector2(800, FLOOR - 100), 0, true, false],
-		["right behind it", Vector2(608, FLOOR), 0, true, false],
+		["right behind it", Vector2(600, FLOOR), 0, true, false],
 	]:
 		var game := _match()
 		var arena := game.arena
@@ -246,6 +270,8 @@ func _check_dash() -> void:
 		if arena.rollers.size() != 1 or arena.rollers[0].velocity.x <= 0 or arena.rollers[0].digger != 0 or body.hp <= 0:
 			_fail("Dashing into a stone that's %s leaves %d hp and one doing %.0f for %d" % [case[0], body.hp,
 				arena.rollers[0].velocity.x if arena.rollers else 0.0, arena.rollers[0].digger if arena.rollers else -1])
+		elif case[2] < REV and body.pos.x > arena.rollers[0].pos.x:
+			_fail("Dashing into a stone that's %s goes right through it" % case[0])
 
 
 # Few CPUs have time to think when one comes at them, but it has to be worth trying. They send it at a rival on the other

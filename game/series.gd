@@ -342,11 +342,10 @@ func _split(island: Arena.Ground.Island, digger: int) -> void:
 
 func _rolled(kind: StringName, stone: Arena.Roller) -> void:
 	roller = stone
+	var at := stone.pos
 	if kind == &"plough":
-		var front := arena.wrap_point(stone.pos + Vector2(stone.way * Arena.Roller.RADIUS, 0))
-		event.emit(kind, stone.digger, -1, front, int(Arena.Roller.RADIUS))
-	else:
-		event.emit(kind, stone.digger, -1, stone.pos, stone.knocks)
+		at = arena.wrap_point(at + Vector2(stone.way * Arena.Roller.RADIUS, 0))
+	event.emit(kind, stone.digger, -1, at, int(Arena.Roller.RADIUS))
 	roller = null
 
 
@@ -1486,32 +1485,31 @@ func _crush() -> void:
 			_impact(hit, body, digger, 0, &"rock")
 
 
-# A round stone knocks out whoever it rolls or falls towards. Coming down on top of it only bounces them off. A dash sends
-# it the other way, and sets one off that lies about.
+# A round stone knocks out whoever it rolls or falls towards. Coming down on top of it only bounces them off, and so does
+# standing there when it goes. A dash sends it the other way, or sets it off while it's still in its place.
 func _run_over() -> void:
-	for middle: Vector2 in arena.stones.duplicate():
+	for middle: Vector2 in arena.lying():
 		for body: Fighter in fighters:
 			var way := arena.delta(body.center(), middle)
 			if body.hp > 0 and body.dash > 0 and body.dash_way.x * way.x > 0 and body.gap(middle) < Arena.Roller.RADIUS + 6:
 				arena.shove(middle, signf(way.x), body.id).struck = 1 << body.id
 				break
 	for stone: Arena.Roller in arena.rollers:
+		if stone.lies:
+			continue
+		var reach := Arena.Roller.RADIUS + (2 if stone.away else -4)
 		for body: Fighter in fighters:
 			var gap := body.gap(stone.pos)
 			if gap > Arena.Roller.RADIUS * 2:
 				# It can come round again.
 				stone.struck &= ~(1 << body.id)
-			if body.hp <= 0 or stone.struck & (1 << body.id) or gap > Arena.Roller.RADIUS - 4:
+			if body.hp <= 0 or stone.struck & (1 << body.id) or gap > reach:
 				continue
 			var off := arena.delta(stone.pos, body.center())
 			var pace := stone.velocity - body.velocity
 			if off.y * body.down < -0.8 * Arena.Roller.RADIUS and pace.y * body.down <= 0:
 				body.spring(Vector2(stone.way * 0.4, -body.down).normalized(), 760.0)
 				event.emit(&"boing", body.id, stone.digger, body.pos, 0)
-				continue
-			if stone.rev > 0 and body.dash > 0 and body.dash_way.x * off.x < 0:
-				arena.send(stone, -signf(off.x), body.id)
-				stone.struck = 1 << body.id
 				continue
 			if not stone.deadly() or pace.dot(off) <= 0:
 				continue
