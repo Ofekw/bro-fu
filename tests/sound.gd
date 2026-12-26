@@ -108,6 +108,18 @@ func _clips() -> void:
 	for cue: String in cues:
 		if not Sound.MIX.has(StringName(cue)) and not Sound.MIX.has(StringName(cue.get_slice("_", 0))):
 			_fail("MIX has no line for " + cue)
+	# A way to die that hasn't got a sound yet is still a knockout.
+	var inputs := Controls.new()
+	for i: int in 2:
+		inputs.seats[i].assign(i)
+	var game := Series.new(inputs, 5, Series.Mode.SLAYER)
+	game.how = &"boredom"
+	sound.tick(STEP, game)
+	sound.event(&"ko", 0, 1, Vector2(640, 400), 0)
+	for i: int in 60:
+		sound.tick(STEP, game)
+	if not _heard(sound, &"kill") or _heard(sound, &"how"):
+		_fail("Someone who dies in a new way goes with %s and %s" % [_heard(sound, &"kill"), _heard(sound, &"how")])
 	sound.free()
 
 

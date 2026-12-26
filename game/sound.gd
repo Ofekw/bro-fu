@@ -800,7 +800,9 @@ func _killer() -> StringName:
 	# A shot is known by its suit. These two are known for what they are.
 	if _series.cause and _series.how not in [&"rally", &"blast"]:
 		return _named("how", Powers.Family, _series.cause.family)
-	return StringName("how_%s" % _series.how)
+	# A house rule can find a new way to die before it has a sound.
+	var word := StringName("how_%s" % _series.how)
+	return word if _takes.has(word) else &""
 
 
 # Plays something that lasts only as long as `still` says it does.
