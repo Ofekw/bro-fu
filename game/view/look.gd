@@ -88,9 +88,9 @@ static func along(stops: Array, t: float) -> Color:
 # behind them, and red and blue light. Glow is how strong the light round a shot is, and how much
 # of what's behind it hides.
 #
-# Everything behind the fight keeps to one narrow, calm range: violet by day, deep violet by
-# night, with colour of its own only high up. No fighter wears it, so people, shots and the
-# rock you stand on stay the strongest colours on screen.
+# Everything behind the fight keeps to a calm range: pastels in a lilac haze by day, cobalt and
+# violet by night, when nothing down there but a thin edge is lit. No fighter wears it, so people,
+# shots and the rock you stand on stay the strongest colours on screen.
 const DAY := {
 	"sky": [Color("1fd6e6"), Color("3adfe9"), Color("7cebee"), Color("c6f8ef")],
 	"sun": SUN,
@@ -121,10 +121,12 @@ const DAY := {
 	"cloud_mid": Color("dcebf8"),
 	"cloud_shade": Color("86bbf8"),
 	"cloud_seam": Color(1, 1, 1, 0),
-	"floor": Color("b092f4"),
-	"streaks": [Color("a084f4"), Color("dca8ea"), Color("a68af4"), Color("f0c8c8"), Color("cc9af0"), Color("987ef6")],
-	"pool": Color("8ed0fa"),
-	"shore": Color("f4e6f0"),
+	# The valley floor: water close by and far off, the tops of four steps in turn, and their edges, with those
+	# that are lit on either side of the plain one. The lower the alpha, the more it glows.
+	"terraces": [
+		Color("4cc4f4", 0.2), Color("d4f4f0", 0.3), Color("c0a8fa", 0.3), Color("ffe0b0", 0.3), Color("f4b4c8", 0.3),
+		Color("fff0c8", 0.3), Color("fffaf0", 0.5), Color("fbe0cc", 0.5), Color("fff0c8", 0.5),
+	],
 	"viaduct": Color.WHITE,
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
 	# Up to an alpha of 1, balloons are lit from inside. The lower it is, the more.
@@ -214,15 +216,15 @@ const NIGHT := {
 	"mid_gain": Vector3(0.58, 0.40, 0.92),
 	"mid_lift": Vector3(0.03, 0.0, 0.12),
 	"deep": Color(0.03, 0.02, 0.36, 0.22),
-	"warm": Color("f03494", 0.52),
-	"cool": Color("5a22cc", 0.76),
-	"far": Color("ec5cb0", 0.95),
+	"warm": Color("e42c9c", 0.36),
+	"cool": Color("4a22d8", 0.76),
+	"far": Color("9440e8", 0.93),
 	"sunward": Vector3(0.74, 0.55, 0.38),
 	"relief": Vector2(0.56, 0.78),
-	"far_sides": [Color("f0488c"), Color("7a24b8")],
+	"far_sides": [Color("e03aa8"), Color("5a22c8")],
 	"fade": Vector2(170, 270),
 	"veil": 0.45,
-	"mist": Color("4416b8", 0.6),
+	"mist": Color("3a1cd0", 0.6),
 	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("4a12d4", 0.55), Color("2c0cb0", 0.6), Color("4a12d4", 0.55), Color("4a12d4", 0.55)],
 	"glow": Vector2(0.65, 0.85),
@@ -231,10 +233,10 @@ const NIGHT := {
 	"cloud_mid": Color("7119ee"),
 	"cloud_shade": Color("3a12c8"),
 	"cloud_seam": Color("d05cff", 0.7),
-	"floor": Color("3a16a6"),
-	"streaks": [Color("30129a"), Color("5a1eb8"), Color("2a1090"), Color("6a20b0"), Color("4018ac"), Color("240e86")],
-	"pool": Color("2b34d8"),
-	"shore": Color("3f7ce8"),
+	"terraces": [
+		Color("1c36e0", 0.3), Color("e84cc0", 0.35), Color("2416b0", 0.45), Color("4422cc", 0.45), Color("2e18bc", 0.45),
+		Color("5a24c8", 0.45), Color("e0359e", 0.4), Color("6a30d8", 0.6), Color("d8642c", 0.4),
+	],
 	"viaduct": Color(0.36, 0.16, 0.70),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
 	"balloons": [Color("ff9a5c", 0.7), Color("ff6ab4", 0.7), Color("a878ff", 0.7)],
@@ -245,7 +247,6 @@ const NIGHT := {
 		&"clear": {},
 		&"aurora": {
 			"sky": [Color("0a0a78"), Color("30129c"), Color("7a1eb6"), Color("e8509c")],
-			"far": Color("b44cc4", 0.95),
 			"cloud": Color("6a3cf0"), "cloud_mid": Color("5420dc"), "cloud_shade": Color("2c14b0"),
 			"curtain": [Color("18f0b0"), Color("9a3cff")],
 		},
@@ -386,6 +387,7 @@ static func apply(next: Dictionary) -> void:
 		far_rock().set_shader_parameter(name, hour[name])
 	far_rock().set_shader_parameter(&"far_lit", hour.far_sides[0])
 	far_rock().set_shader_parameter(&"far_shade", hour.far_sides[1])
+	far_rock().set_shader_parameter(&"terrace", PackedColorArray(hour.terraces))
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
 	for ink: ShaderMaterial in [shot(), mark(), blow()]:

@@ -18,6 +18,9 @@ const ICO_FACES := [
 # faces take the corner's colour as the hour tints it, and exact ones take it as it is.
 const PLAIN := Vector2(-1, 0)
 const EXACT := Vector2(-2, 0)
+# The row for the steps of the valley floor. They count off a colour from Look's "terraces" at every corner instead,
+# and halfway between two of them is a blend.
+const STEP := -3.0
 
 var points := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -66,6 +69,11 @@ func wall(a: Vector3, b: Vector3, c: Vector3, d: Vector3, row: int, heights: Vec
 	var at_c := Vector2(row, heights.z)
 	_face(a, b, c, normal, Color.WHITE, at_a, Vector2(row, heights.y), at_c)
 	_face(a, c, d, normal, Color.WHITE, at_a, at_c, Vector2(row, heights.w))
+
+
+# A piece of the valley floor, a little darker than its colours.
+func step(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, tone: float, inks: Vector3) -> void:
+	_face(a, b, c, normal, Color(tone, tone, tone), Vector2(STEP, inks.x), Vector2(STEP, inks.y), Vector2(STEP, inks.z))
 
 
 # A box from one corner to the opposite one, with each side painted by the light alone.

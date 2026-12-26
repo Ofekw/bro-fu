@@ -2,7 +2,7 @@ extends Node3D
 ## The canyon behind the fight, in layers from the near valley to the horizon. A handful of
 ## shapes are built once and drawn many times over; each map only arranges them afresh.
 ## Rows repeat for ever, so the camera can travel as far as it likes. A train crosses the
-## viaduct, and the wind takes along the clouds, the light on the valley floor and the balloons.
+## viaduct, and the wind takes along the clouds, their shadows on the valley floor and the balloons.
 ##
 ## x = 0 is the middle of the arena and y = 0 its waist, which is about eye level.
 
@@ -10,6 +10,7 @@ const Fliers = preload("res://game/view/fliers.gd")
 const Look = preload("res://game/view/look.gd")
 const Rocks = preload("res://game/view/rocks.gd")
 const Shape = preload("res://game/view/shape.gd")
+const Valley = preload("res://game/view/valley.gd")
 
 const FLOOR := -60.0
 # One arch of the viaduct: how far it reaches, how thick its piers are and how far below
@@ -30,8 +31,7 @@ const BACK := -130.0
 const ENDLESS := int(MID_WIDTH / SPAN)
 
 # How wide each layer runs before it repeats. Always wider than the screen at that depth.
-const NEAR_WIDTH := 400.0
-const MID_WIDTH := 560.0
+const MID_WIDTH := Valley.WIDTH
 const FAR_WIDTH := 960.0
 const SKY_WIDTH := 1600.0
 # The rows of mesas beyond the gate, out to the horizon: the depths each lies between, how wide it runs
@@ -46,13 +46,12 @@ const GROUPS := [
 	[&"mesa"], [&"peak", &"mesa"], [&"mesa", &"crag"], [&"broad"], [&"broad", &"peak"], [&"mesa", &"peak"], [&"crag", &"broad"],
 ]
 
-# How fast the wind goes, and how much of that the light on the valley floor makes.
+# How fast the wind goes.
 const WIND := 12.0
-const CREEP := 0.35
 
 const CLOUDS := [&"cloud_a", &"cloud_b", &"cloud_c", &"cloud_d"]
 # Rocks that look right from any side.
-const SPUN := [&"stepped", &"butte", &"table", &"tower", &"peak", &"mesa", &"crag", &"broad", &"spire", &"stump", &"shelf"]
+const SPUN := [&"stepped", &"butte", &"table", &"tower", &"peak", &"mesa", &"crag", &"broad", &"spire", &"stump"]
 # The pierced mesa in the middle of the view: its outline and its hole, from left to right. It's open
 # down to the ground, so the rows behind it show through.
 const GATE := [
@@ -69,9 +68,12 @@ const GATE_HOLE := [
 
 var _rows := {}
 var _spots := {}
+var _ground := Valley.new()
 var _random := RandomNumberGenerator.new()
 var _train: MultiMesh
 var _train_at := 0.0
+# Where the gate stands on this map, and where the viaduct comes out behind it.
+var _gate := 0.0
 var _portal := Vector3.ZERO
 # How far the viaduct has swung round to run across the view, from 0 to 1.
 var _across := 0.0
@@ -107,12 +109,11 @@ func _library() -> void:
 	_add(&"spire", _mesa(55, [Vector2(15, 0), Vector2(10.5, 4), Vector2(9, 12.5), Vector2(6, 15), Vector2(5.2, 23),
 		Vector2(3.2, 25), Vector2(2.8, 32)], 12, 2.6), 14)
 	_add(&"stump", _mesa(89, [Vector2(20, 0), Vector2(15.5, 3), Vector2(14, 8.5), Vector2(10.5, 10), Vector2(9.6, 14.5)], 14, 2.6), 12)
-	_add(&"shelf", _mesa(144, [Vector2(32, 0), Vector2(28, 2), Vector2(27, 4.5)], 16, 2.4), 16)
 	var gate := Shape.new()
 	Rocks.gate(gate, 13, GATE, GATE_HOLE, 16.0, 5.0)
 	_add(&"gate", gate.mesh(), 2)
-	_add(&"ground", _ground(), 1)
-	_add(&"patch", _patch(5), 60)
+	_add(&"near", _ground.near(), 3)
+	_add(&"far", _ground.far(), 5)
 	_add(&"span", _span(), ENDLESS)
 	_add(&"tubes", _tubes(), ENDLESS, Look.neon())
 	_add(&"train", _carriage(), 5)
@@ -126,8 +127,6 @@ func arrange(key: int) -> void:
 	_random.seed = key
 	for name: StringName in _rows:
 		_spots[name] = []
-	# The floor is the same all the way across, so this only keeps it under the camera.
-	_put(&"ground", 0, FLOOR, 0, 100.0, Vector3.ONE, Look.hour.floor)
 	_horizon()
 	_mesas()
 	_landmarks()
@@ -210,9 +209,9 @@ func _mesas() -> void:
 
 # The gate, and the viaduct that runs from it to a mesa well past the edge.
 func _landmarks() -> void:
-	var middle := _some(-8, 2)
-	_put(&"gate", middle, FLOOR, -230, MID_WIDTH)
-	_portal = Vector3(middle + 30, -14, -290)
+	_gate = _some(-8, 2)
+	_put(&"gate", _gate, FLOOR, -230, MID_WIDTH)
+	_portal = Vector3(_gate + 30, -14, -290)
 	_across = 0.0
 	_thin(0.0)
 	_bridge()
@@ -243,26 +242,23 @@ func _line(along: float) -> Transform3D:
 		Vector3(-sin(heading), 0, cos(heading)), at)
 
 
-# Streaks of light and shade, pools, shelves and spires.
+# The floor, which leads the river through the gate, and the smaller rocks that stand on it.
 func _valley() -> void:
-	for i: int in 34:
-		_put(&"patch", _some(-0.5, 0.5) * MID_WIDTH, FLOOR + 0.25 + i * 0.012, _some(-460, -105), MID_WIDTH,
-			Vector3(_some(26, 82), 1, _some(5, 15)), Look.hour.streaks[_random.randi() % Look.hour.streaks.size()], CREEP)
-	for i: int in 6:
-		var at := Vector2((i - 3 + _some(0.1, 0.9)) * MID_WIDTH / 6.0, _some(-260, -118))
-		var wide := _some(20, 40)
-		_put(&"patch", at.x, FLOOR + 0.72, at.y, MID_WIDTH, Vector3(wide * 1.12, 1, wide * 0.31), Look.hour.shore)
-		_put(&"patch", at.x, FLOOR + 0.8, at.y, MID_WIDTH, Vector3(wide, 1, wide * 0.25), Color(Look.hour.pool, 0.35))
+	for i: int in 3:
+		_put(&"near", _gate + i * MID_WIDTH, FLOOR, 0, MID_WIDTH * 3)
+	for i: int in 5:
+		_put(&"far", _gate + i * MID_WIDTH, FLOOR, 0, MID_WIDTH * 5)
 	for i: int in 9:
-		_put(&"shelf", (i - 4.5 + _some(-0.4, 0.4)) * MID_WIDTH / 9.0, FLOOR, _some(-300, -120), MID_WIDTH,
-			Vector3(_some(0.6, 1.5), _some(0.6, 1.5), _some(0.4, 0.8)))
-		_put(&"spire", (i - 4.5 + _some(-0.4, 0.4)) * MID_WIDTH / 9.0, FLOOR, _some(-280, -130), MID_WIDTH,
-			Vector3.ONE * _some(0.7, 1.15))
+		_stand(&"spire", (i - 4.5 + _some(-0.4, 0.4)) * MID_WIDTH / 9.0, _some(-280, -130), _some(0.7, 1.15))
 	for i: int in 6:
-		_put(&"stump", (i - 3 + _some(-0.4, 0.4)) * MID_WIDTH / 6.0, FLOOR, _some(-300, -140), MID_WIDTH,
-			Vector3.ONE * _some(0.8, 1.6))
-	_put(&"spire", _some(26, 40), FLOOR, -104, NEAR_WIDTH, Vector3.ONE * 1.25)
-	_put(&"spire", _some(-88, -70), FLOOR, -98, NEAR_WIDTH, Vector3.ONE * 1.35)
+		_stand(&"stump", (i - 3 + _some(-0.4, 0.4)) * MID_WIDTH / 6.0, _some(-300, -140), _some(0.8, 1.6))
+	_stand(&"spire", _some(26, 40), -104, 1.25)
+	_stand(&"spire", _some(-88, -70), -98, 1.35)
+
+
+# Puts a rock on whatever step is there.
+func _stand(name: StringName, x: float, z: float, size: float) -> void:
+	_put(name, x, FLOOR + _ground.under(x - _gate, z, 16.0 * size), z, MID_WIDTH, Vector3.ONE * size)
 
 
 # A bank over the tall mesas, one across the edge of the sun and strays between them.
@@ -341,31 +337,6 @@ func _add(name: StringName, mesh: Mesh, most: int, material: Material = Look.far
 static func _mesa(key: int, rings: Array, sides: int, grain: float) -> ArrayMesh:
 	var shape := Shape.new()
 	Rocks.mesa(shape, key, rings, sides, grain)
-	return shape.mesh()
-
-
-# A flat blot on the valley floor, about 2 units across, in the instance's colour.
-static func _patch(key: int) -> ArrayMesh:
-	var random := RandomNumberGenerator.new()
-	random.seed = key
-	var shape := Shape.new()
-	var rim := PackedVector3Array()
-	for i: int in 13:
-		var angle := TAU * (i + random.randf_range(-0.3, 0.3)) / 13
-		rim.append(Vector3(cos(angle), 0, sin(angle)) * random.randf_range(0.72, 1.12))
-	for i: int in 13:
-		shape.tri(Vector3.ZERO, rim[i], rim[(i + 1) % 13], Color.WHITE, Shape.EXACT)
-	return shape.mesh()
-
-
-# The valley floor, in strips so the haze can build up with distance. It starts close by, because on
-# its side it shows from much nearer than when it lies far below.
-static func _ground() -> ArrayMesh:
-	var shape := Shape.new()
-	var depths := [-20.0, -60.0, -100.0, -140.0, -190.0, -250.0, -330.0, -430.0, -560.0, -740.0, -1000.0, -1180.0]
-	for i: int in depths.size() - 1:
-		shape.quad(Vector3(-2600, 0, depths[i]), Vector3(-2600, 0, depths[i + 1]),
-			Vector3(2600, 0, depths[i + 1]), Vector3(2600, 0, depths[i]), Color.WHITE, Shape.EXACT)
 	return shape.mesh()
 
 
