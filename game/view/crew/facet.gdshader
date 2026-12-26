@@ -122,6 +122,8 @@ void vertex() {
 		// What someone carries gets a bolder line, the way a sign does.
 		float line = fine * (row > 130 ? 1.6 : 1.0);
 		float push = tiny * (swell * length(way.xy) + outer * halo) + edging * edge * mix(1.0, line, tiny);
+		// A part that has shrunk away would still leave its line behind, as a dot.
+		push *= step(0.00001, dot(bones[row].xyz, bones[row].xyz));
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
 	}
 	float deep = seen.z;

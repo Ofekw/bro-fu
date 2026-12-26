@@ -394,17 +394,16 @@ func kick() -> void:
 
 
 func dash() -> void:
-	# Horns down, like a bull at a cape.
-	var way := 1.0 if speed >= 0 else -1.0
-	var kick := sin(clock * 34.0) * 0.03
-	hips(-0.14 * way, 0.512, 1.02 * way)
-	if way < 0:
-		dials[TOES] = PI
-	near_foot(-0.80 * way, 0.24 + kick, 0.050, 2.0)
-	far_foot(-0.02 * way, 0.10 - kick, -0.050, 1.3)
-	sight(0.20 * way, 0.40, 0.62, 0.50)
-	dials[NOD] = 1.25 * way
-	swing_off(-1.75 * way, 0.20, 0.25)
+	# Snatches it like a dancer: one long leg out behind, the other knee drawn up.
+	var flutter := sin(clock * 34.0) * 0.02
+	dials[STRETCH] = 0.10 * exp(-since * 14.0)
+	hips(0, 0, 0.10)
+	torso(-0.12, -0.45, -0.30)
+	head(-1.10, 0.55)
+	var at := soar()
+	near_foot(at.x - 0.16 + flutter, at.y - 0.78, 0.05, 1.45)
+	far_foot(at.x + 0.12 - flutter, at.y - 0.40, -0.05, 1.0)
+	swing_gun(-0.75, -0.15, 0.20)
 
 
 func lunge() -> void:

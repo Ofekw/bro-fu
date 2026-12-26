@@ -173,7 +173,7 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	var angle := deg_to_rad(float(_text("aim", "0")))
 	model.aim = Vector2(cos(angle) * float(_text("side", "1")), -sin(angle))
 	var pace: Vector2 = PACES[act]
-	if act == "lunge":
+	if act in ["lunge", "dash"]:
 		pace = model.aim * pace.x
 	if "pace" in _args:
 		var given := _numbers("pace", "0,0")

@@ -13,23 +13,28 @@ enum {
 	HAT, FACE, TRAIL,
 }
 const BONES := 50
-# After the body's own come the fist everyone punches with and the boots everyone dives in, the near
-# one first. Then what the power brings: a gun and a device for the back, with the parts of them that
-# move.
+# After the body's own come the fist everyone punches with, the open hand everyone dashes after and the
+# boots everyone dives in, the near one first. Then what the power brings: a gun and a device for the
+# back, with the parts of them that move.
 const MITT := 40
+const PALM := 41
 const BOOT := 42
 const GUN := 44
 const PACK := 46
 # How wide that fist is, and how far its knuckles are from the wrist.
 const MITT_WIDE := 0.38
 const KNUCKLES := 0.28
+# How wide the open hand is, and how far its middle is from the wrist.
+const PALM_WIDE := 0.36
+const PALM_AT := 0.12
 # How far a boot goes back and forward from the ankle, and how high up the leg goes into it.
 const HEEL := 0.18
 const CAP := 0.36
 const SHAFT := 0.50
-# How far a punch reaches from the middle of the hitbox, 30 px, and how far that middle is below the
-# point a body turns about, at the size the stage draws a fighter.
+# How far a punch and an open hand reach from the middle of the hitbox, 30 px and 26, and how far that
+# middle is below the point a body turns about, at the size the stage draws a fighter.
 const PUNCH := 30.0 / 32.0 / 1.35
+const GRASP := 26.0 / 32.0 / 1.35
 const SUNK := 0.5 - 0.5 / 1.35
 # How far from the middle of the hitbox a hand gets when it goes up for a Bro-Fu, and when it points
 # at the other one. Hardly anybody's arm is that long, so it stretches, up to so many times its length.
@@ -451,11 +456,6 @@ func cock(by: float, strain: float, walled: bool) -> void:
 # where that puts the hips, to hang the legs from.
 func thrust() -> Vector2:
 	var side := trigger if puncher == HAND else -trigger
-	var from := _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, side))
-	dials[SPIN] = PI * 0.5 - aim.angle()
-	var low := inside(Vector3(0, -SUNK, 0))
-	dials[HIP_X] = low.x - from.x
-	dials[HIP_Y] = (0.5 + PUNCH + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - KNUCKLES
 	var to := Vector3.UP * (arm + fore)
 	var pole := Vector3(-1, 0, 0.3 * side)
 	if puncher == HAND:
@@ -463,6 +463,24 @@ func thrust() -> Vector2:
 	else:
 		dials[HOLD] = 0.0
 		off(to, pole)
+	return _aloft(side, PUNCH, KNUCKLES)
+
+
+# Flies after an open hand in the same way, always the free one.
+func soar() -> Vector2:
+	dials[HOLD] = 0.0
+	off(Vector3.UP * (arm + fore), Vector3(-1, 0, -0.3 * trigger))
+	return _aloft(-trigger, GRASP, PALM_AT)
+
+
+# Hangs a body from an arm that points straight up, on the side "side", and tips all of it to the aim.
+# What gets "far" from the middle of the hitbox is a point "hand" past the wrist.
+func _aloft(side: float, far: float, hand: float) -> Vector2:
+	var from := _bend(0.0).y * loin + _bend(0.5).y * trunk + _bend(1.0) * (shoulder * Vector3(1, 1, side))
+	dials[SPIN] = PI * 0.5 - aim.angle()
+	var low := inside(Vector3(0, -SUNK, 0))
+	dials[HIP_X] = low.x - from.x
+	dials[HIP_Y] = (0.5 + far + low.y) / (1.0 + dials[STRETCH]) - from.y - (arm + fore) * 0.9995 - hand
 	return Vector2(dials[HIP_X], dials[HIP_Y])
 
 
@@ -773,8 +791,8 @@ func build_mesh() -> ArrayMesh:
 	return mould(1).build()
 
 
-# What a fighter has only now and then: the fist they all punch with and the boots they all dive in, so
-# nobody's are bigger.
+# What a fighter has only now and then: the fist they all punch with, the open hand they all dash after
+# and the boots they all dive in, so nobody's are bigger.
 func extras() -> ArrayMesh:
 	var kit := mould(3)
 	var gap := [Color("08083c"), Color("08083c"), Color("08083c")]
@@ -799,9 +817,27 @@ func extras() -> ArrayMesh:
 		var taller: float = [-0.024, 0.008, 0.0, -0.040][i]
 		kit.on(MITT, Vector3(-0.159 + 0.106 * i, taller, 0), Vector3(0, PI * 0.5, 0))
 		kit.plate(curl, 0.062, 0.86)
+	_paw(kit, PALM, gap)
 	for side: int in 2:
 		_boot(kit, BOOT + side, gap)
 	return kit.build()
+
+
+# The open hand, with its origin at the wrist: a dark cuff, a flat palm, three fat fingers spread wide
+# and a thumb.
+func _paw(kit: Facet, bone: int, gap: Array) -> void:
+	kit.paint(gap, 1.0)
+	kit.on(bone, Vector3(0, -0.005, 0))
+	kit.box(Vector3(0.115, 0.05, 0.10))
+	kit.paint(mitt)
+	kit.on(bone, Vector3(0, 0.085, 0))
+	kit.box(Vector3(0.15, 0.14, 0.09), Vector2(1.25, 1.0))
+	for i: int in 3:
+		var angle := 0.5 * (1 - i)
+		kit.on(bone, Vector3(-0.062 + 0.062 * i - 0.08 * sin(angle), 0.15 + 0.08 * cos(angle), 0), Vector3(0, 0, angle))
+		kit.box(Vector3(0.066, 0.17, 0.07), Vector2(1.15, 1.0))
+	kit.on(bone, Vector3(0.13, 0.09, 0.01), Vector3(0, 0, -1.05))
+	kit.box(Vector3(0.062, 0.14, 0.07))
 
 
 # One of the boots, with its origin under the ankle: studs, a thick sole, a fat toe and a short shaft.
@@ -945,7 +981,8 @@ func pieces() -> PackedInt32Array:
 		owners[bone] = next
 		next += 1
 	owners[MITT] = owners[puncher]
-	for bone: int in range(MITT + 1, BONES):
+	owners[PALM] = owners[OFF_HAND]
+	for bone: int in range(PALM + 1, BONES):
 		owners[bone] = PELVIS if bone < GUN else HELD if bone < PACK else WORN
 	return owners
 

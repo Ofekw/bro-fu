@@ -5,8 +5,8 @@ extends SceneTree
 # stage draws it. And however a body goes, every piece of it has to come to rest on something, its
 # blood has to stay on the rock, and whatever spills out has to get out of the way again, even if the
 # map turns over meanwhile. A head that plays on has to look as big as the ball that can be hit, and a
-# punch has to look as long as it is. A hero's gun has to point where it shoots, and an arm that's up
-# for a Bro-Fu has to go up as far on everybody.
+# punch has to look as long as it is. A dash goes hand first, whichever way it goes. A hero's gun has to
+# point where it shoots, and an arm that's up for a Bro-Fu has to go up as far on everybody.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -41,6 +41,8 @@ const ACTS := {
 	Act.TUCK: [Vector2.ZERO, 12], Act.BOOTS: [Vector2(0, 32.8), 24], Act.PERCH: [Vector2.ZERO, 5],
 	Act.KNEEL: [Vector2.ZERO, 15],
 }
+# How far from the middle of the hitbox a dash holds its open hand, in pixels.
+const GRASP := 26.0
 # What anybody can do with a fist drawn back.
 const WOUND := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH]
 const NAMES := ["P1", "P2", "P3", "P4"]
@@ -53,6 +55,7 @@ func _initialize() -> void:
 	for who: int in NAMES.size():
 		sits.append(_sit(who, problems))
 		_punch(who, problems)
+		_dash(who, problems)
 		_dive(who, problems)
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
@@ -96,6 +99,9 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 		var wound := step >= ACTS.size()
 		var act: Act = WOUND[(step - ACTS.size()) % WOUND.size()] if wound else ACTS.keys()[step]
 		var hailing := step >= ACTS.size() + WOUND.size()
+		# A dash takes the arm down.
+		if hailing and act == Act.DASH:
+			continue
 		var title: String = Act.keys()[act] + (" with an arm up" if hailing else " with a fist drawn back" if wound else "")
 		var worst := 0.0
 		var where := ""
@@ -104,7 +110,7 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 		for angle: int in range(0, 360, 30):
 			for way: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				model.pace = ACTS[act][0] * Vector2(way, 1)
+				model.pace = _pace(act, model.aim, way)
 				model.wall = way
 				model.figure.thud = 1.0
 				for tick: int in 12:
@@ -133,6 +139,11 @@ func _sit(who: int, problems: PackedStringArray) -> Vector2:
 	return sits
 
 
+# How fast an act goes: a dash the way it aims, everything else to one side.
+func _pace(act: Act, aim: Vector2, way: float) -> Vector2:
+	return aim * ACTS[act][0].x if act == Act.DASH else ACTS[act][0] * Vector2(way, 1)
+
+
 # Punches in every direction, on the floor and on the ceiling. The fist has to end up right where the
 # rules say it hits, whoever throws it.
 func _punch(who: int, problems: PackedStringArray) -> void:
@@ -151,6 +162,42 @@ func _punch(who: int, problems: PackedStringArray) -> void:
 			if not fist.distance_to(goal) < 0.05:
 				problems.append("%s punches at %d degrees%s and the fist is at %.2v, not %.2v" % [
 					NAMES[who], angle, " upside down" if down < 0 else "", fist, goal])
+	model.free()
+
+
+# Dashes in all eight directions out of a run, a jump and a fall, on the floor and on the ceiling. The open hand
+# goes first, as far ahead on everybody, then the head, the hips and both feet. A shot held back for the dash
+# leaves a gun that's back on target.
+func _dash(who: int, problems: PackedStringArray) -> void:
+	var model: Node3D = Model.build(who, 0)
+	for down: float in [1.0, -1.0]:
+		model._down = down
+		for before: Act in [Act.RUN, Act.LEAP, Act.FALL]:
+			for angle: int in range(0, 360, 45):
+				var title := "%s, dashing at %d degrees out of %s%s," % [
+					NAMES[who], angle, Act.keys()[before], " upside down" if down < 0 else ""]
+				model.aim = Vector2.RIGHT
+				model.pace = ACTS[before][0]
+				for tick: int in 15:
+					model.perform(before, STEP, model.pace * STEP)
+				model.aim = Vector2.from_angle(deg_to_rad(angle))
+				model.pace = _pace(Act.DASH, model.aim, 1.0)
+				for tick: int in 4:
+					model.perform(Act.DASH, STEP, model.pace * STEP)
+				var way := Vector2(model.aim.x, -model.aim.y)
+				var palm := _flat(model.spot(Physique.PALM, Vector3(0, Physique.PALM_AT, 0))) - MIDDLE * down
+				if palm.distance_to(way * GRASP / Model.UNIT) > 0.06:
+					problems.append("%s has its open hand at %.2v" % [title, palm])
+				var line := [palm.dot(way)]
+				for bone: int in [Physique.HEAD, Physique.HIPS, Physique.FOOT, Physique.FAR_FOOT]:
+					line.append((_flat(model.spot(bone)) - MIDDLE * down).dot(way))
+				if line[0] < line[1] or line[1] < line[2] or line[2] < maxf(line[3], line[4]):
+					problems.append("%s doesn't go hand, head, hips, feet: %s" % [title, line])
+				model.fire()
+				model.perform(Act.FALL, STEP, model.pace * STEP)
+				var muzzle := _flat(model.muzzle()) - MIDDLE * down
+				if muzzle.dot(way) < 0.2:
+					problems.append("%s shoots from %.2v right after it" % [title, muzzle])
 	model.free()
 
 
@@ -271,7 +318,7 @@ func _carry(who: int, problems: PackedStringArray) -> void:
 		for angle: int in range(0, 360, 60):
 			for way: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				model.pace = ACTS[act][0] * Vector2(way, 1)
+				model.pace = _pace(act, model.aim, way)
 				model.wall = way
 				for tick: int in 12:
 					model.perform(Act.IDLE, STEP)
@@ -304,7 +351,7 @@ func _duck(who: int, problems: PackedStringArray) -> void:
 		for angle: int in range(0, 360, 60):
 			for wall: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
-				model.pace = ACTS[act][0]
+				model.pace = _pace(act, model.aim, 1.0)
 				model.wall = wall
 				model.windup = 0.0
 				for tick: int in 20:

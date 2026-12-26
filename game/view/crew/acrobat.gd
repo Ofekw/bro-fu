@@ -469,17 +469,16 @@ func kick() -> void:
 
 
 func dash() -> void:
-	# A dive for the far side: gun hand leading, the other arm swept back, one leg trailing and one knee drawn up.
-	var kick := sin(clock * 40.0) * 0.030
-	dials[SPIN] = atan2(speed, rise)
-	dials[TWIRL] = (0.0 if speed >= 0 else PI) + lerpf(1.1, 0.40, smoothstep(0.0, 0.08, since))
-	hips(-0.05, 0.36, 0.0)
-	near_foot(-0.16 + kick, -0.38, 0.040, 1.55)
-	far_foot(0.02 - kick, -0.02, -0.040, 1.2)
-	sight(-0.05, 0.42, 0.0, 0.0, 0.0)
-	head(-1.05, 0.40, 0.0)
-	off(Vector3(-0.20 - kick, -0.36, 0.10), Vector3(-1, 0.3, 0.2))
-	lift(0.08)
+	# A cat's pounce, both heels up behind him.
+	var flutter := sin(clock * 40.0) * 0.02
+	dials[STRETCH] = 0.10 * exp(-since * 14.0)
+	hips(0, 0, 0.0)
+	torso(-0.05, -0.45, -0.30)
+	head(-1.05, 0.40)
+	var at := soar()
+	near_foot(at.x - 0.38 + flutter, at.y - 0.42, 0.04, 1.55)
+	far_foot(at.x - 0.22 - flutter, at.y - 0.60, -0.04, 1.2)
+	swing_gun(-0.60, -0.10, 0.15)
 	_raise_to = 0.03
 	_crest_to = 0.42
 	_fins_to = -1.0

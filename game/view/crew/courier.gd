@@ -369,17 +369,17 @@ func kick() -> void:
 
 
 func dash() -> void:
-	# Flat out: a thrown newspaper.
-	var way := 1.0 if speed >= 0 else -1.0
-	var kick := sin(clock * 38.0) * 0.03
-	_slung = Vector3(-0.02 * way, -0.10, 0.15)
-	hips(-0.12 * way, 0.50, 1.28 * way)
-	if way < 0:
-		dials[TOES] = PI
-	near_foot(-0.82 * way, 0.40 + kick, 0.05, 2.5)
-	far_foot(-0.80 * way, 0.27 - kick, -0.05, 2.2)
-	sight(0.10 * way, 0.40, 0.60, 0.42)
-	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
+	# Straight as an arrow, after a parcel that is about to hit the floor.
+	var flutter := sin(clock * 40.0) * 0.02
+	dials[STRETCH] = 0.10 * exp(-since * 14.0)
+	hips(0, 0, 0.06)
+	torso(-0.10, -0.45, -0.30)
+	head(-1.15, 0.35)
+	var at := soar()
+	near_foot(at.x - 0.05 + flutter, at.y - 0.77, 0.05, 1.5)
+	far_foot(at.x + 0.05 - flutter, at.y - 0.71, -0.06, 1.5)
+	swing_gun(-0.50, -0.15, 0.10)
+	_slung = Vector3(-0.14, 0.02, 0.15)
 
 
 func lunge() -> void:

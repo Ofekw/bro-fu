@@ -582,6 +582,9 @@ func _track(lean: float, open := 1.0, tilt := 0.20, gaze := 0.80, follow := 0.30
 	head(-angle * (0.50 if angle > 0 else 0.32), gaze, -0.28)
 	level(0.8)
 	_steady = true
+	if jolt > 0.9:
+		# Whatever he was doing with it, the shot goes off now.
+		_sure = 1.0
 	if jolt > 0.25:
 		_mood = Mood.GRIT
 
@@ -726,24 +729,20 @@ func kick() -> void:
 
 
 func dash() -> void:
-	# A battering ram: monitor down, cannon out in front, the big fist and both legs left behind.
-	var way := 1.0 if speed >= 0 else -1.0
-	var push := sin(clock * 34.0)
-	if way > 0:
-		hips(-0.20, 0.52, 0.80, 0.55)
-		dials[TOES] = 0.25
-		near_foot(-0.82, 0.33 + 0.03 * push, 0.14, 1.6)
-		far_foot(-0.66, 0.02 - 0.03 * push, -0.13, 1.2)
-		_track(0.04, 0.95, 0.40)
-		swing_off(-1.95 + 0.05 * push, -0.10, 0.24)
-	else:
-		hips(0.18, 0.52, -0.62, 1.15)
-		dials[TOES] = PI - 0.25
-		near_foot(0.70, 0.20 + 0.03 * push, 0.14, 1.5)
-		far_foot(0.44, -0.01 - 0.03 * push, -0.13, 1.0)
-		_track(-0.10, 1.0, 0.10)
-		swing_off(-1.45 + 0.04 * push, 0.05, 0.14)
-	_stream(Vector2(-20.0 * way, 12.0))
+	# A flying tackle, with the cannon trailing behind.
+	var flutter := sin(clock * 34.0) * 0.02
+	dials[STRETCH] = 0.08 * exp(-since * 14.0)
+	hips(0, 0, 0.04, 0.5)
+	dials[TOES] = 0.3
+	dials[SPLAY] = 0.6
+	torso(-0.10, 0.55)
+	head(-clampf(PI * 0.5 - aim.angle(), 0.3, 1.5), 1.0)
+	var at := soar()
+	near_foot(at.x - 0.28 + flutter, at.y - 0.50, 0.16, 1.4)
+	far_foot(at.x + 0.16 - flutter, at.y - 0.46, -0.14, 1.2)
+	swing_gun(-0.35, 0.2, 0.3)
+	_sure = 0.0
+	_stream(Vector2(-20.0, 12.0))
 	_mood = Mood.GRIT
 
 

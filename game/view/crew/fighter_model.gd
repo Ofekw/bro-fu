@@ -46,8 +46,9 @@ const SWUNG := 1.8
 const SHRINK := 0.08
 # How hot a fist or a pair of boots gets on its way. Only what can hit someone burns white.
 const WARM := 0.45
-# How long a punch hangs in the air once it's over, and the acts that let it.
+# How long a punch hangs in the air once it's over, and the acts that let it. A dash is over at once.
 const FOLLOW := 0.20
+const BRAKE := 0.08
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
 # A loose head is hit as a ball this big, in this model's own units at the size the stage draws it.
 const BALL := Head.RADIUS / UNIT / 1.35
@@ -58,7 +59,7 @@ const NOWHERE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), V
 # How long the old pose lingers when an act begins.
 const EASE := {
 	Act.IDLE: 0.16, Act.RUN: 0.10, Act.LEAP: 0.07, Act.FALL: 0.20, Act.FLIP: 0.06, Act.CLING: 0.07,
-	Act.KICK: 0.05, Act.DASH: 0.045, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
+	Act.KICK: 0.05, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0,
 }
@@ -155,17 +156,20 @@ var _land_time := 1.0
 var _hurt_time := 1.0
 var _shot_time := 1.0
 var _throw_time := 1.0
-# How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist and
-# the boot that grow around them, and how far those have grown.
+# How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
+# open hand and the boot that grow around them, and how far those have grown.
 var _raised := 0.0
 var _bare := 0.5
+var _bare_palm := 0.5
 var _barefoot := 0.5
 var _balled := 0.0
+var _open := 0.0
 var _soled := 0.0
 # How much of its extra size a fist that hits has.
 var _swung := 0.0
-# Both legs as they were before the boots swallowed them.
+# Both legs as they were before the boots swallowed them, and the hand before the open one did.
 var _legs: Array[Transform3D] = []
+var _hand := Transform3D.IDENTITY
 # How far an arm is up for a Bro-Fu, how far down again to point at the other one, and how big the
 # fist is by now.
 var _hailed := 0.0
@@ -265,9 +269,11 @@ func _embody() -> void:
 		_meshes[player] = figure.build_mesh()
 	var boxes: Array = _meshes[player].get_meta(&"boxes")
 	var hand: AABB = boxes[figure.puncher]
+	var other: AABB = boxes[Physique.OFF_HAND]
 	_skull = figure.skull(boxes)
 	_barefoot = minf(1.0, boxes[Physique.FOOT].size.x * 1.05 / (Physique.HEEL + Physique.CAP))
 	_bare = minf(1.0, maxf(hand.size.x, hand.size.y) * 1.05 / Physique.MITT_WIDE)
+	_bare_palm = minf(1.0, maxf(other.size.x, other.size.y) * 1.05 / Physique.PALM_WIDE)
 
 
 func _part(mesh: Mesh) -> MeshInstance3D:
@@ -401,6 +407,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_throw_time = 1.0
 		_raised = 0.0
 		_balled = 0.0
+		_open = 0.0
 		_soled = 0.0
 		_swung = 0.0
 		_hailed = 0.0
@@ -443,6 +450,8 @@ func pose(body: Fighter, dt: float) -> void:
 	var act := _read(body, dt)
 	if act == Act.LUNGE and beam <= 0.0:
 		aim = body.swing
+	elif act == Act.DASH:
+		aim = _heading(body)
 	perform(act, dt, shift)
 	_was_ground = body.ground != null
 	_was_jump = body.air_jump
@@ -456,6 +465,8 @@ func _fall(body: Fighter) -> void:
 	if _soled > 0.0:
 		for i: int in _legs.size():
 			figure.bones[Physique.THIGH + i] = _legs[i]
+	if _open > 0.0:
+		figure.bones[Physique.OFF_HAND] = _hand
 	figure.snap()
 	figure.wreck()
 	_from = spot(Physique.HEAD, figure.skull(_meshes[player].get_meta(&"boxes")).get_center()) - Vector3(0, BALL * body.down, 0)
@@ -523,7 +534,7 @@ func _read(body: Fighter, dt: float) -> Act:
 		return Act.KNEEL
 	if _hurt_time < 0.2 or body.reel > 0.0:
 		return Act.HURT
-	if body.dash > 0:
+	if body.dash > 0 and _heading(body):
 		return Act.DASH
 	if body.gripping:
 		return Act.CLING
@@ -543,6 +554,14 @@ func _read(body: Fighter, dt: float) -> Act:
 	return Act.LAND if _land_time < 0.10 + 0.14 * figure.thud else Act.IDLE
 
 
+# Which way a dash goes, y down: along the floor once it has landed, and nowhere if it came straight down.
+func _heading(body: Fighter) -> Vector2:
+	var way := body.dash_way
+	if body.ground and way.y * body.down > 0.0:
+		way.y = 0.0
+	return way.normalized() if way.length() > 0.1 else Vector2.ZERO
+
+
 # Plays an act without a simulation behind it. Menus use this directly.
 func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	dt = clampf(dt, 0.0001, 0.05)
@@ -550,6 +569,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	figure.clock += dt
 	figure.fresh = maxf(0.0, figure.fresh - dt)
 	var fresh := act != _act
+	var dashed := fresh and _act == Act.DASH
 	if fresh:
 		_act = act
 		figure.since = 0.0
@@ -563,7 +583,8 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	# Nearly all the way back within a few ticks. It's the only warning anybody gets.
 	var back := 1.0 - pow(1.0 - windup, 5.0)
 	_raised = 0.0 if punching else maxf(back, _raised - dt * 10.0)
-	_balled = 1.0 if punching else maxf(back, _balled - dt / FOLLOW)
+	_balled = 1.0 if punching else maxf(back, _balled - dt / (0.05 if act == Act.DASH else FOLLOW))
+	_open = minf(1.0, _open + dt / 0.03) if act == Act.DASH else maxf(0.0, _open - dt / BRAKE)
 	# The same fist goes up for a Bro-Fu, but it only glows once the other one is up as well.
 	_greet(dt)
 	if punching:
@@ -580,12 +601,16 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
 	_play(act)
 	if fresh:
-		_carry_time = EASE[act] if punching else maxf(EASE[act], _follow)
+		_carry_time = EASE[act] if punching else maxf(minf(EASE[act], BRAKE) if dashed else EASE[act], _follow)
 		_carry_left = _carry_time
 		for i: int in Physique.DIALS:
 			_carry[i] = _shown[i] - figure.dials[i]
 		for i: int in [Physique.SPIN, Physique.TWIRL, Physique.TOES]:
 			_carry[i] = wrapf(_carry[i], -PI, PI)
+	if _open > 0.0 and act != Act.DASH and _shot_time <= dt:
+		# Nobody can shoot in a dash, so a shot often goes off right after one. The gun can't still be behind him.
+		_carry_left = 0.0
+		_on_line = 1.0
 	_carry_left = maxf(0.0, _carry_left - dt)
 	if _carry_left > 0:
 		var left := _carry_left / _carry_time
@@ -737,7 +762,7 @@ func _face(act: Act, dt: float) -> void:
 	if upright.x * _side < -0.12:
 		_side = -_side
 		_turn = 1.0 - _turn
-	_turn = 1.0 if act == Act.LUNGE else minf(1.0, _turn + dt / TURN_TIME)
+	_turn = 1.0 if act in [Act.LUNGE, Act.DASH] else minf(1.0, _turn + dt / TURN_TIME)
 	var goal := 0.0 if _down > 0 else PI
 	_tip = move_toward(_tip, goal, dt * PI / 0.2)
 	var hand := _side if _turn >= 0.5 else -_side
@@ -783,14 +808,15 @@ func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 	figure.drape(stage)
 
 
-# The fist everyone punches with and the boots everyone dives in.
+# The fist everyone punches with, the open hand everyone dashes after and the boots everyone dives in.
 func _wield(stage: Transform3D) -> void:
 	if _parts.size() < 2:
 		return
-	_parts[1].visible = _fist > 0.0 or _soled > 0.0
+	_parts[1].visible = _fist > 0.0 or _open > 0.0 or _soled > 0.0
 	if not _parts[1].visible:
 		return
 	_clench(stage)
+	_spread(stage)
 	_shoe()
 
 
@@ -836,6 +862,22 @@ func _clench(stage: Transform3D) -> void:
 	var size := lerpf(_bare, 1.0, minf(1.0, _fist)) * maxf(1.0, _fist) if _fist > 0.0 else 0.001
 	var from := hand.origin - up * Physique.KNUCKLES * maxf(0.0, size - 1.0)
 	figure.bones[Physique.MITT] = Transform3D(Basis(across, up, across.cross(up)) * size, from)
+
+
+# The open hand, around the free one, unless that is drawn back for a punch. Its thumb is on the belly's side.
+func _spread(stage: Transform3D) -> void:
+	var bones := figure.bones
+	_hand = bones[Physique.OFF_HAND]
+	var open := _open * (1.0 - minf(1.0, _fist) if figure.puncher == Physique.OFF_HAND else 1.0)
+	if open <= 0.0:
+		bones[Physique.PALM] = NOWHERE
+		return
+	var up := _hand.basis.y.normalized()
+	var across := up.cross(stage.basis.inverse().z).normalized()
+	# It opens a little too far on the way.
+	var size := lerpf(_bare_palm, 1.0, smoothstep(0.0, 1.0, open)) * (1.0 + 0.3 * sin(PI * open))
+	bones[Physique.PALM] = Transform3D(Basis(across, up, across.cross(up)) * size, _hand.origin)
+	bones[Physique.OFF_HAND] = Transform3D(_hand.basis * 0.001, _hand.origin)
 
 
 # Puts on what a hero's power brings. 0 is the plain gun everybody starts with.
@@ -890,9 +932,10 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	var fist := seen * bones[Physique.MITT].origin
 	var gap := Vector2(at.x - fist.x, at.y - fist.y)
 	var past := sqrt(maxf(0.0, ELBOW * ELBOW - gap.x * gap.x))
-	# In a slide and in a dash backwards the fist is too near the floor for anything to go under it.
-	var low := _act == Act.SLIDE or (_act == Act.DASH and figure.speed < 0.0)
-	_over = move_toward(_over, 1.0 if low else 0.0, dt / 0.1)
+	# In a slide and in a dash upward the fist is too near the floor for anything to go under it.
+	var dashing := _act == Act.DASH
+	var low := _act == Act.SLIDE or (dashing and fist.y < LOWEST + ELBOW)
+	_over = move_toward(_over, 1.0 if low else 0.0, dt / (0.03 if dashing else 0.1))
 	if gap.length() < ELBOW:
 		# Still in its way: lower, or over it, or further out from a wall.
 		if _round > 0.5:
@@ -977,6 +1020,7 @@ func _lose(head: Head) -> void:
 	windup = 0.0
 	_raised = 0.0
 	_balled = 0.0
+	_open = 0.0
 	_soled = 0.0
 	_swung = 0.0
 	_hailed = 0.0
