@@ -1,0 +1,110 @@
+// The canyon falls onto its back, away from the camera, and later it gets up again. It's a drawbridge the size of a
+// cliff: a chain that takes the strain, runs out and drops it flat, and a winch that hauls it up until the latch
+// catches. Everyone hangs in the air meanwhile and nothing else can happen, so there's room for all of it.
+import { RATE, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing } from "../dsp.mjs";
+import { clunk, crack, lump, outdoors, snaps, thump } from "../parts.mjs";
+import { WARNING, closer, pebbles } from "./worlds.mjs";
+
+const FALL = 0.9; // Arena.FALL_TIME
+
+// Forged iron, so nothing in it is in tune with anything else.
+const FORGED = [[1, 1, 1], [1.63, 0.8, 0.95], [2.49, 0.72, 0.95], [3.84, 0.5, 0.75], [5.62, 0.36, 0.55], [8.1, 0.24, 0.4]];
+
+/** One link knocks against the next. It rings for `tau` seconds, less than a free one would, because it's held at both ends. */
+function link(random, hz, tau) {
+  const modes = FORGED.map(([ratio, last, gain]) => [hz * ratio * random.between(0.985, 1.015), tau * last, gain, random() * 6]);
+  const out = scale(ring(tau * 7, modes), 0.4);
+  return add(out, crack(random, { low: 900, high: 7500, tau: 0.0018, click: 0.6 }), 0, 0.7);
+}
+
+/** A link as big as a cart goes over the edge of the rock: it tips, drops into place, and the rock groans under it. */
+function clank(random, near) {
+  const out = blank(0.42), hz = mix(196, 262, near);
+  add(out, link(random, hz * 1.9, 0.022), 0, 0.5);
+  add(out, link(random, hz, 0.05), 0.028, 1);
+  add(out, clunk(random, hz * 0.62, { tau: 0.045, bright: 0.5 }), 0.028, 0.9);
+  return add(out, scale(lump(random, { low: 150, high: 1500, count: 12, tau: 0.03 }), 0.3), 0.03, 0.8);
+}
+
+/** The chain takes the strain, link after link, each sooner than the last. The next one would be the fall. */
+function coming(random) {
+  const out = pair(WARNING + 0.1), deep = new Filter(), air = pink(random);
+  for (const [i, [at, gap, near]] of closer(7, 0.78).entries()) {
+    const room = gap + 0.05; // It's cut short by the next one, or they'd all run into each other.
+    place(out, shape(clank(random, near), t => rise(room - t, 0.04)), at, mix(0.6, 1, near), i % 2 ? 0.35 : -0.35);
+  }
+  place(out, make(WARNING, t => deep.step(air(), 150 + 170 * t, 1.1).band * t ** 1.8 * rise(WARNING - t, 0.02)), 0, 1.5);
+  return blend(out, pebbles(random, WARNING - 0.03, 14), 0, 0.45);
+}
+
+/** The chain runs out, faster and faster, and the wind comes up past everyone. Then not a sound, just before it lands. */
+function falling(random) {
+  const out = pair(FALL), end = 0.8, low = new Filter(), high = new Filter();
+  const rush = t => rise(end - t, 0.025);
+  for (let at = 0, i = 0; at < end - 0.02; i++) {
+    const near = at / end;
+    place(out, link(random, mix(250, 560, near ** 1.2) * random.between(0.93, 1.07), mix(0.03, 0.012, near)), at, mix(0.75, 0.6, near) * random.between(0.75, 1), i % 2 ? 0.5 : -0.5);
+    at += random.between(0.86, 1.14) / mix(13, 62, near ** 0.8);
+  }
+  const wind = make(FALL, t => (low.step(random.noise(), mix(170, 620, (t / end) ** 1.6), 0.9).band * 1.2 + high.step(random.noise(), mix(500, 2300, (t / end) ** 1.5), 1.2).band * 0.55) * (t / end) ** 1.5);
+  blend(out, swing(wind, t => 0.5 * Math.sin(5 * t)), 0, 1.7);
+  return out.map(side => shape(side, rush));
+}
+
+/** The biggest thing there is lies down flat: the ground, all the air under it, and what was left of the chain. */
+function landing(random) {
+  const out = pair(1.7);
+  // Three of them, an octave apart. Small speakers can't play the lowest at all.
+  place(out, thump(0.4, { floor: 88, drop: 210, sag: 24, hold: 0.012, tau: 0.075, push: 4, lean: 0.35 }), 0, 0.8, -0.25);
+  place(out, thump(0.35, { floor: 174, drop: 280, sag: 40, hold: 0.012, tau: 0.06, push: 3.6, lean: 0.35 }), 0.002, 0.85, 0.25);
+  place(out, crack(random, { low: 420, high: 5600, tau: 0.014 }), 0, 4);
+  for (const side of [-1, 1]) {
+    const dust = new Filter(), grit = new Filter();
+    place(out, scale(lump(random, { low: 190, high: 2900, count: 26, tau: 0.075, slope: 0.4, long: 0.7 }), 0.42), 0, 1.5, side * 0.5);
+    // The air has nowhere to go but out, to the left and to the right.
+    const puff = make(0.8, t => (dust.step(random.noise(), 330 + 2400 * fall(t, 0.12), 0.7).band * 0.85 + grit.step(random.noise(), 3600, 0.8).band * 0.2) * rise(t, 0.012) * fall(t - 0.012, 0.16) * rise(0.8 - t, 0.2));
+    place(out, puff, 0.018, 1.5, side * 0.9);
+  }
+  place(out, snaps(random, { count: 46, spread: 0.8, low: 700, high: 4200, dry: 0.005 }), 0.09, 1.2);
+  // The last of the chain drops onto the heap.
+  for (const [at, hz, gain, side] of [[0.4, 420, 0.42, 0.4], [0.49, 505, 0.32, 0.5], [0.545, 610, 0.23, 0.45], [0.58, 690, 0.15, 0.5]]) place(out, link(random, hz, 0.03), at, gain, side);
+  const all = outdoors(out, random, { gain: 0.075, near: 0.1, slaps: 5, bright: 2400, wash: 0.8, seconds: 1.1 });
+  // The lowest stays out of the echo, which would only smear it.
+  place(all, thump(0.6, { floor: 43, drop: 170, sag: 14, hold: 0.02, tau: 0.09, push: 3.4, lean: 0.35 }), 0, 0.75);
+  return all;
+}
+
+/** The winch hauls it up again, one tooth at a time, each quicker and higher than the last, and sand runs off it. */
+function standing(random) {
+  const out = pair(FALL), sand = new Filter();
+  for (let at = 0, i = 0; at < FALL - 0.03; i++) {
+    const near = at / FALL, tooth = blank(0.12), hz = mix(300, 640, near);
+    add(tooth, crack(random, { low: 1500, high: 6500, tau: 0.002, click: 0.6 }), 0, 0.9);
+    add(tooth, clunk(random, hz, { tau: 0.016, bright: 0.9 }), 0, 0.9);
+    add(tooth, link(random, hz * 0.55, 0.016), 0.004, 0.6);
+    place(out, tooth, at, mix(0.6, 1, near), i % 2 ? 0.2 : -0.2);
+    at += 1 / mix(11, 30, near);
+  }
+  const strain = blank(FALL);
+  for (let at = 0; at < FALL - 0.02; at += random.between(0.93, 1.07) / mix(46, 118, (at / FALL) ** 1.3)) add(strain, make(0.003, t => random.noise() * fall(t, 0.0008)), at, random.between(0.6, 1));
+  place(out, shape(drive(scale(convolve(strain, ring(0.16, [[118, 0.02, 1], [236, 0.018, 1], [415, 0.014, 0.9], [790, 0.009, 0.7], [1430, 0.006, 0.5]])), 0.5), 2, 0.2), t => rise(t, 0.05) * mix(0.5, 1, t / FALL) * rise(FALL - t, 0.015)), 0, 0.7);
+  const runs = make(FALL, t => sand.step(random.noise(), 4200 - 1500 * t, 0.7).band * rise(t, 0.12) * rise(FALL - t, 0.2));
+  blend(out, swing(runs, t => mix(-0.5, 0.5, t / FALL)), 0, 0.28);
+  return out;
+}
+
+/** The latch catches. Short, dry and high, so nobody takes it for the landing. */
+function latched(random) {
+  const out = pair(0.8);
+  place(out, thump(0.25, { floor: 82, drop: 120, sag: 20, hold: 0.008, tau: 0.035, push: 2 }), 0, 0.7);
+  place(out, clunk(random, 212, { tau: 0.045, bright: 0.9 }), 0, 1.2, -0.15);
+  place(out, link(random, 330, 0.07), 0, 0.9, 0.15);
+  place(out, crack(random, { low: 900, high: 6500, tau: 0.005 }), 0, 1.4);
+  place(out, clunk(random, 430, { tau: 0.03, bright: 1 }), 0.09, 0.8, 0.25);
+  place(out, link(random, 610, 0.04), 0.09, 0.5, 0.25);
+  return outdoors(out, random, { gain: 0.2, near: 0.09, slaps: 4, bright: 2800, wash: 0.4, seconds: 0.7 });
+}
+
+const clip = (name, make) => ({ name: `${name}_1`, make, dull: true });
+
+export default [clip("omen_tilt", coming), clip("world_tilt", falling), clip("turned_tilt", landing), clip("stand_tilt", standing), clip("stood_tilt", latched)];

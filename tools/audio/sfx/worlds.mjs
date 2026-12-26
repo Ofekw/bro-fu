@@ -9,14 +9,14 @@ import {
 import { clunk, crack, lump, outdoors, slap, snaps, thump } from "../parts.mjs";
 import { along, shake, throat } from "../voices.mjs";
 
-const WARNING = 1; // Series.HEADS_UP
+export const WARNING = 1; // Series.HEADS_UP
 const TURN = 0.7; // Arena.TURN_TIME
 
 /**
  * `count` moments, each `shrink` times as long after the last, so that everyone can tell when the next one
  * would be: `until`. For each, its time, how long until the next, and how near it all is.
  */
-function closer(count, shrink, until = WARNING) {
+export function closer(count, shrink, until = WARNING) {
   const moments = [];
   for (let i = 0, at = 0, gap = until * (1 - shrink) / (1 - shrink ** count); i < count; i++, at += gap, gap *= shrink) {
     moments.push([at, gap, i / (count - 1)]);
@@ -233,7 +233,7 @@ function creak(random, long, rate, level) {
 }
 
 /** Stones shaken loose, more and more of them until the end. */
-function pebbles(random, long, count) {
+export function pebbles(random, long, count) {
   const out = pair(long + 0.12);
   for (let i = 0; i < count; i++) {
     const pebble = clunk(random, random.octaves(700, 2900), { tau: 0.004, bright: 0.7 });
