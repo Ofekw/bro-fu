@@ -2030,7 +2030,7 @@ func _living_canyon() -> void:
 		_open_air(2 if night else 1)
 		var stage: Main.Stage = game.stage
 		for child: Node in stage.get_children():
-			if child is Node3D and child != stage.camera and child != stage.land:
+			if child is Node3D and child != stage.camera and child != stage.brow:
 				child.visible = false
 		stage._pane.visible = false
 		game.hud.visible = false

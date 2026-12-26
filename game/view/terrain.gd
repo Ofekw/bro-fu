@@ -73,6 +73,8 @@ var _texels := PackedByteArray()
 var _shape: ImageTexture
 var _layers: Image
 var _sheets := MeshInstance3D.new()
+# Copies of that a map to either side, for when the canyon falls over and its far edge comes into view.
+var _wings: Array[MeshInstance3D] = []
 # The end of the rock where it meets the other side of the map, while that turns.
 var _cap := MeshInstance3D.new()
 # The ledges first, then the blocks.
@@ -160,6 +162,13 @@ func _init() -> void:
 		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(sheet)
 	_cap.visible = false
+	for i: int in 2:
+		var wing := MeshInstance3D.new()
+		wing.material_override = paint
+		wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wing.visible = false
+		_sheets.add_child(wing)
+		_wings.append(wing)
 
 
 ## Show one side of a map, or nothing at all. Call it again when the hour changes. The other side
@@ -194,6 +203,9 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 		_layers = Look.strata(starts, arena.hard, int(_size.y), arena.map_seed)
 		strata = ImageTexture.create_from_image(_layers)
 	_sheets.mesh = _face(_size)
+	for i: int in 2:
+		_wings[i].mesh = _sheets.mesh
+		_wings[i].position.x = (2 * i - 1) * _size.x / UNIT
 	_cap.mesh = _end(_size)
 	var values := {
 		&"cells": _shape, &"strata": strata, &"origin": ground.origin, &"extent": _size,
@@ -248,11 +260,18 @@ func light_up(share: float) -> void:
 	paint.set_shader_parameter(&"bare", share)
 
 
+## Whether the front goes on for another map to either side.
+func spread(wide: bool) -> void:
+	for wing: MeshInstance3D in _wings:
+		wing.visible = wide
+
+
 ## Back to where it always is, with all of it showing.
 func rest() -> void:
 	transform = Transform3D.IDENTITY
 	cut(EVERYWHERE.x, EVERYWHERE.y)
 	light_up(0.0)
+	spread(false)
 
 
 ## Model a piece of this rock that has come loose, holes and all, and return what to paint it with.

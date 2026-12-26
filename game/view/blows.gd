@@ -7,6 +7,7 @@ extends Node3D
 
 const Arena = preload("res://game/arena.gd")
 const Debris = preload("res://game/debris.gd")
+const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
 const Look = preload("res://game/view/look.gd")
@@ -239,6 +240,7 @@ func _clear() -> void:
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	var up := -_series.arena.down
+	at = Fall.moved(_series, kind, actor, target, at)
 	match kind:
 		&"map":
 			_arena = _series.arena
@@ -425,7 +427,7 @@ func _reunite(dt: float) -> void:
 			var side := i * 2.0 - 1.0
 			var inks := _crew(pair.whose(side), 1)
 			var form := Basis(Vector3.BACK, -side * 0.6 * apart)
-			for spot: Vector2 in _flat._images(middle + Vector2(side * APART * apart, 0), SHINE):
+			for spot: Vector2 in _flat.spots(middle + Vector2(side * APART * apart, 0), SHINE):
 				_halves[i].put(Shots._at(form, maxf(0.01, size), spot), Color(inks[0], 1.0 - heat), inks[1])
 				if heat:
 					_shine.put(Shots._at(Basis.IDENTITY, SHINE, spot + Vector2(side * 32, 0)), Color(inks[0], heat))
@@ -513,12 +515,12 @@ func _open(body: Fighter) -> void:
 	var level := Vector2(down, 0)
 	var hole := Shots._facing(level) * Basis.from_scale(Vector3(1.9 * open / LID, 0.9, 0.2))
 	var dark := Color(Look.hour.cave[0], 1)
-	for spot: Vector2 in _flat._images(soles + Vector2(0, 5 * down), 90):
+	for spot: Vector2 in _flat.spots(soles + Vector2(0, 5 * down), 90):
 		_slabs.put(Shots._at(hole, 1.0, spot, -8.0), dark, dark)
 	for side: float in [-1.0, 1.0]:
 		var way := Vector2(down * cos(open), side * sin(open))
 		var inks := _lip(soles, side)
-		for spot: Vector2 in _flat._images(_hinged(soles, side, way), 90):
+		for spot: Vector2 in _flat.spots(_hinged(soles, side, way), 90):
 			_slabs.put(Shots._at(Shots._facing(way), 1.0, spot), inks[0], inks[1])
 
 
@@ -541,11 +543,11 @@ func _bulge(body: Fighter, soles: Vector2) -> void:
 	var grown := 1.0 - exp(-14.0 * grave.dug)
 	var shake := 0.0 if _flat.still else 0.08 * sin(grave.dug * 55.0)
 	var heap := Shots._facing(level) * Basis.from_scale(Vector3(1.0 - 0.5 * shake, grown + shake, 1))
-	for spot: Vector2 in _flat._images(soles, 90):
+	for spot: Vector2 in _flat.spots(soles, 90):
 		_mounds.put(Shots._at(heap, 1.0, spot), inks[0], inks[1])
 	for side: float in [-1.0, 1.0]:
 		var eye := soles + Vector2(side * 6.5, 10.0 * up * (grown + shake)) + grave.aim * 2.5
-		for spot: Vector2 in _flat._images(eye, 90):
+		for spot: Vector2 in _flat.spots(eye, 90):
 			_eyes.put(Shots._at(Shots._facing(grave.aim), grown, spot), Look.PAPER, Color(Look.PAPER, 1))
 
 
@@ -656,7 +658,7 @@ func _fly(dt: float) -> void:
 	for piece: Piece in _pieces:
 		var pose := piece.pose()
 		var at := piece.place() + (_middle(piece.home) if piece.home else Vector2.ZERO)
-		for spot: Vector2 in _flat._images(at, 90):
+		for spot: Vector2 in _flat.spots(at, 90):
 			piece.part.put(Shots._at(pose, 1.0, spot), piece.color(), piece.dark)
 		piece.advance(dt)
 	_pieces = _pieces.filter(func(piece: Piece) -> bool: return piece.age < piece.life)
@@ -668,7 +670,7 @@ func _guard(body: Fighter, dt: float) -> void:
 	if body.hp <= 0 or not body.shielded and body.entry <= 0 and body.dash <= 0:
 		return
 	var inks := _crew(body.id, 1)
-	var spots := _flat._images(_middle(body), 60)
+	var spots := _flat.spots(_middle(body), 60)
 	var radius := RADIUS
 	if body.shielded:
 		var closed := smoothstep(0.0, CLOSE, _shields[body.id])
@@ -727,7 +729,7 @@ func _trail(body: Fighter, dt: float) -> void:
 	long = clampf(way.dot(_arena.delta(wake.from, wake.to)), long, WAKE) * left
 	var inks := _crew(body.id, 0.0)
 	var streak := Shots._facing(-way) * Basis.from_scale(Vector3(long / Models.WAKE, sqrt(left), 1))
-	for spot: Vector2 in _flat._images(wake.to, 130):
+	for spot: Vector2 in _flat.spots(wake.to, 130):
 		_wakes.put(Shots._at(streak, 1.0, spot), inks[0], inks[1])
 
 
@@ -761,7 +763,7 @@ func _pull(body: Fighter, dt: float) -> void:
 		if wide < 0.5 or way.length() < 0.5 or way.length() > 60:
 			continue
 		var piece := Shots._facing(way) * Basis.from_scale(Vector3(way.length() + 1.5, wide, wide))
-		for spot: Vector2 in _flat._images(from, 60):
+		for spot: Vector2 in _flat.spots(from, 60):
 			_ribbon.put(Shots._at(piece, 1.0, spot), inks[0], inks[1])
 	if not head and not shown:
 		_flights.erase(body.id)
@@ -784,7 +786,7 @@ func _stream(body: Fighter) -> void:
 	for side: int in [-1, 0, 1]:
 		var far := long * (0.7 if side else 1.0)
 		var streak := Shots._facing(way) * Basis.from_scale(Vector3(far / 12.0, 1.7, 1.7))
-		for spot: Vector2 in _flat._images(_middle(body), 130):
+		for spot: Vector2 in _flat.spots(_middle(body), 130):
 			_chips.put(Shots._at(streak, 1.0, spot - way * (6 + far * 0.5) + way.orthogonal() * side * 11), inks[0], inks[1])
 
 
@@ -803,7 +805,7 @@ func _lap(i: float) -> float:
 
 # Where the middle of someone is drawn.
 func _middle(body: Fighter) -> Vector2:
-	return body.center() + Vector2(0, body.settle)
+	return body.center() + Vector2(0, body.settle) + Fall.shift(body)
 
 
 func _body(id: int) -> Fighter:

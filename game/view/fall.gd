@@ -1,0 +1,225 @@
+extends Node3D
+## The canyon falls onto its back, and gets up again. The rock goes over about the lower edge of the map
+## while the eye climbs over that edge, so everybody stays where they are on the screen. The camera never
+## moves for it: whatever it sees turns instead, the rock in here and in world.gd, and everything behind
+## it in stage.gd.
+
+const Arena = preload("res://game/arena.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Overlay = preload("res://game/view/overlay.gd")
+const Relief = preload("res://game/relief.gd")
+const Rules = preload("res://game/rules.gd")
+const Series = preload("res://game/series.gd")
+const Slam = preload("res://game/view/slam.gd")
+const Slopes = preload("res://game/slopes.gd")
+const Upland = preload("res://game/view/upland.gd")
+
+const UNIT := 32.0
+const QUARTER := PI * 0.5
+# When the rock lands and when the eye sets off, as shares of the fall.
+const SLAM := 0.42
+const CLIMB := 0.2
+# For getting up: by when the eye is down again, and from when to when the rock goes up.
+const SUNK := 0.6
+const HEAVE := 0.45
+const STANDS := 0.9
+# How far the lying ground sinks in at first, so that its high ground is where the front of the rock was.
+const SINK := Relief.HIGH / UNIT + 0.36
+# How many maps deep the ground is while it's seen at an angle.
+const FAR := 5.0
+# How much nearer to the eye high ground is than low ground, as a share of its height.
+const NEARER := 0.15
+# How far the canyon shakes by the time it goes, in pixels.
+const TREMBLE := 1.6
+# How far it is from one splash to the next for somebody who runs through the river.
+const STEP := 34.0
+
+## Whether the canyon is falling or getting up right now, and whether the lying ground has taken the
+## place of the rock.
+var goes := false
+var lies := false
+## How far the rock has gone over, and how far the eye has climbed. Both are a quarter turn once it lies.
+var over := 0.0
+var climb := 0.0
+## How much of their size things on the rock still have, and how much of the hush behind the fighters shows.
+var grown := 1.0
+var hush := 1.0
+## How much of the second before it goes is over, and how far it has shaken from its place by now.
+var soon := 0.0
+var tremble := Vector3.ZERO
+## Whether it landed or locked upright just now.
+var slams := false
+var _arena: Arena
+var _upland := Upland.new()
+var _slam := Slam.new()
+var _was := 1.0
+var _down := false
+# Where everybody in the river splashed last.
+var _steps: Dictionary[int, Vector2] = {}
+# How far a pixel of height shows up the map and towards the eye.
+var _rise := 0.0
+var _nearer := 1.0
+
+
+func _init() -> void:
+	_upland.visible = false
+	add_child(_upland)
+	add_child(_slam)
+
+
+func show_map(arena: Arena) -> void:
+	_arena = arena
+	_stand()
+	_slam.clear()
+	_upland.visible = false
+	_upland.show_map(arena)
+
+
+func dress() -> void:
+	_upland.dress()
+
+
+## Once a tick, after the camera has moved.
+func tick(flat: Overlay, dt: float) -> void:
+	var series := flat.series
+	var turn := _arena.turn
+	var down := _arena.world == Rules.World.TILT
+	var due := series.coming_in if series.coming == Rules.World.TILT else 0.0
+	_upland.work(maxi(1, int(due * 60.0) - 6) if due > 0.0 else 0)
+	_stand()
+	goes = turn != null and turn.kind == Rules.World.TILT
+	if down and not goes:
+		due = _arena.world_left if _arena.world_left <= 1.0 else 0.0
+	soon = 1.0 - due if due > 0.0 else 0.0
+	if soon > 0.0 and series.phase == Series.Phase.PLAY and not flat.still:
+		_slam.creak(_arena, soon, dt)
+		tremble = Vector3(sin(due * 171.0), sin(due * 233.0), 0) * TREMBLE * soon / UNIT
+	if not goes and not down:
+		_upland.visible = false
+		_was = 1.0
+		_down = false
+		_slam.tick(dt, Transform3D.IDENTITY)
+		return
+	if not _upland.shown:
+		_upland.finish()
+	var share := turn.progress if goes else 1.0
+	var laps := FAR
+	if flat.still:
+		lies = down == (share >= 0.5)
+		over = QUARTER if lies else 0.0
+		climb = over
+	elif down:
+		# It starts to lean slowly and then goes faster and faster, like anything that falls over.
+		over = QUARTER * (cosh(3.0 * minf(share / SLAM, 1.0)) - 1.0) / (cosh(3.0) - 1.0)
+		climb = QUARTER * smoothstep(CLIMB, 1.0, share)
+		lies = share >= SLAM
+		grown = smoothstep(0.7 * SLAM, 0.15 * SLAM, share)
+		laps = lerpf(1.0, FAR, smoothstep(SLAM, SLAM + 0.17, share))
+	else:
+		climb = QUARTER * (1.0 - smoothstep(0.0, SUNK, share))
+		lies = share < HEAVE
+		var up := clampf((share - HEAVE) / (STANDS - HEAVE), 0.0, 1.0)
+		# It goes a little too far and settles.
+		over = QUARTER * (1.0 - up * up) if share < STANDS else -0.03 * sin(PI * (share - STANDS) / (1.0 - STANDS))
+		grown = smoothstep(0.75, 1.0, share)
+		laps = lerpf(1.0, FAR, smoothstep(HEAVE, HEAVE - 0.2, share))
+	hush = 1.0 - smoothstep(0.0, 0.15, _arena.tilt)
+	if not flat.still:
+		if goes and down and lies and not _down:
+			slams = true
+			_slam.land(_arena)
+		elif _down and not lies:
+			_slam.shed(_arena)
+		elif not down and _was < STANDS and share >= STANDS:
+			slams = true
+			_slam.lock(_arena)
+	_was = share
+	_down = lies
+	_upland.visible = lies
+	_rise = 0.0
+	_nearer = 1.0
+	if lies:
+		_lay(laps, series.fighters)
+		if not flat.still:
+			_wade(series.fighters)
+			_upland.flow(dt)
+	_slam.tick(dt, _upland.transform if lies else leaning(), _rise, _nearer, lerpf(0.45, 1.0, smoothstep(0.3, 1.2, over - climb)))
+
+
+## How the rock stands by now, as the eye sees it: leaning back about the lower edge of the map.
+func leaning() -> Transform3D:
+	var hinge := Transform3D(Basis.IDENTITY, Vector3(0, -(Arena.TOP + _arena.height) / UNIT, 0))
+	return hinge * Transform3D(Basis(Vector3.RIGHT, climb - over), Vector3.ZERO) * hinge.affine_inverse()
+
+
+## How far everybody has gone from standing on the rock to standing on the ground below, as it shows.
+static func leant(arena: Arena) -> float:
+	return smoothstep(0.1, 0.75, arena.tilt)
+
+
+## How far from their feet on the rock somebody shows while the canyon lies on its back, as a way across the map.
+## Everybody stands right on their place then, and whoever is higher up shows higher.
+static func shift(body: Fighter) -> Vector2:
+	return Vector2(0, -(Fighter.HALF_HEIGHT * body.down + Relief.RISE * body.height) * leant(body.stage))
+
+
+## The same for something that has just happened: it shows where whoever it's about does, or on the ground there.
+static func moved(series: Series, kind: StringName, actor: int, target: int, at: Vector2) -> Vector2:
+	var arena := series.arena
+	if arena.tilt <= 0.0 or not arena.relief:
+		return at
+	var who := target if kind in [&"ko", &"hit"] else -1 if kind == &"dig" else actor
+	var place := series.players.find(who)
+	return at + (shift(series.fighters[place]) if place >= 0 else Vector2(0, -Relief.RISE * arena.relief.at(at) * leant(arena)))
+
+
+func _stand() -> void:
+	goes = false
+	lies = false
+	over = 0.0
+	climb = 0.0
+	grown = 1.0
+	hush = 1.0
+	soon = 0.0
+	tremble = Vector3.ZERO
+	slams = false
+
+
+# Puts the lying ground where the rock came down. Heights stand up on it as they really would, until it's
+# seen from so far above that they show as they do from then on.
+func _lay(laps: float, everyone: Array[Fighter]) -> void:
+	var angle := over - climb
+	var open := smoothstep(deg_to_rad(70.0), deg_to_rad(15.0), angle)
+	_upland.transform = leaning().translated_local(Vector3(0, 0, -SINK * (1.0 - open)))
+	var steep := asin(Relief.RISE)
+	var up := maxf(sin(angle), Relief.RISE)
+	var toward := cos(angle) if angle >= steep else lerpf(NEARER, cos(steep), maxf(angle, 0.0) / steep)
+	_rise = up * cos(angle) - toward * sin(angle)
+	_nearer = up * sin(angle) + toward * cos(angle)
+	_upland.position += tremble
+	_upland.place(_arena.view, _shadows(everyone))
+	_upland.lean(_rise, _nearer, open, Arena.TOP + _arena.height * (1.0 - laps), angle != 0.0)
+
+
+# Water splashes up around whoever runs through it or lands in it.
+func _wade(everyone: Array[Fighter]) -> void:
+	for body: Fighter in everyone:
+		var at := body.center()
+		if body.hp <= 0 or body.height > _arena.relief.at(at) + 4.0 or not _upland.is_wet(at):
+			_steps.erase(body.id)
+		elif body.id not in _steps or _arena.delta(_steps[body.id], at).length() > STEP:
+			_steps[body.id] = at
+			_upland.splash(at)
+			_slam.splash(at)
+
+
+# Where everybody's shadow is. It's small and faint while they're high above the ground.
+func _shadows(everyone: Array[Fighter]) -> PackedVector4Array:
+	var all := PackedVector4Array()
+	for body: Fighter in everyone:
+		if body.hp <= 0:
+			continue
+		var at := body.center()
+		var high := clampf((body.height - _arena.relief.at(at)) / Slopes.DROP, 0.0, 1.0)
+		all.append(Vector4(at.x, at.y, lerpf(21.0, 13.0, high), lerpf(0.85, 0.4, high)))
+	return all

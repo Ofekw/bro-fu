@@ -1,0 +1,884 @@
+extends Node3D
+## The canyon once it has fallen onto its back: a landscape of big flat facets, where rock is high ground, open air is low
+## ground and a hole is a hollow. Every place stays where it was on the screen, and whatever is high up shows higher.
+## Cliffs are what stops a sword, so they alone have layers. Hills only show in the light on them.
+##
+## The corners of the facets are picked once for a map, along the edges of level ground first of all. A hole moves only
+## those around it. All of that takes many ticks, a little at a time.
+
+const Arena = preload("res://game/arena.gd")
+const Ground = preload("res://game/ground.gd")
+const Look = preload("res://game/view/look.gd")
+const Relief = preload("res://game/relief.gd")
+
+const UNIT := 32.0
+const CELL := float(Ground.CELL)
+# How far around a place to look for which way the cliff goes down.
+const WIDE := 20.0
+# The heights of cliffs are given to the shader as a share of this.
+const TALL := 96.0
+# How much nearer to the eye high ground is than low ground, as a share of its height.
+const NEARER := 0.15
+# Who can have a shadow at once.
+const SHADES := 12
+# How many rings there are on the water at most, how fast one spreads, in pixels a second, and how long it lasts.
+const RINGS := 10
+const SPREAD := 42.0
+const SETTLES := 0.75
+
+# The corner of a cell is either on level ground or on a cliff, whatever hill they're on. Thin is a strip of level ground
+# between two cliffs, and a pit is inside the rim of a hole.
+enum { GENTLE, STEEP, THIN, PIT }
+# What a corner is: any, one at the edge of level ground, one on the rim of a hole or one on its floor.
+enum { ANY, EDGE, RIM, FLOOR }
+# How far outside a hole its rim is, how far inside it the floor starts, and how much lower that is at least for every
+# pixel from the middle to the edge. Small ones wouldn't show otherwise. The very smallest are only dents.
+const OUTSIDE := 14.0
+const INSIDE := 8.0
+const DEEP := 1.1
+const DENT := 16.0
+# A wall that's lower than this in the end has no rim.
+const LOW := 22.0
+# From how much a cliff goes up over two cells it counts as steep, squared. A facet is level as long as its normal goes up
+# by at least so much, which is about the same.
+const LIMIT := 0.16 * 256.0
+const FLAT := 0.92
+# The most that two corners of one height are apart along an edge, and the least anywhere, in pixels.
+const ALONG := 46.0
+const LEAST := 14.0
+# The first corners leave gaps of up to twice that, which others fill that are at least this far from both.
+const GAP := 29.0
+# How far apart they are where there's no edge: on level ground and on wide slopes, each with the room it needs.
+const OPEN := Vector2(84.0, 46.0)
+const SLOPE := Vector2(50.0, 34.0)
+# How far a corner strays from its place, as a share of the room it has.
+const STRAY := 0.11
+# About how big a box of corners is. There's never more than that between two that have to know of each other.
+const BOX := 48.0
+# About how big the pieces are that the ground is built in, and how far past its edge each one has to look.
+const PIECE := 220.0
+const PAST := 112.0
+# How many rows of cells to look at in one go.
+const BITE := 16
+const AROUND: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]
+# How much a hill bends over three cells each way, in pixels, for its top or its foot to need a corner there, and how far
+# those are apart.
+const BEND := Vector2(9.0, 6.0)
+const ROUND := Vector2(40.0, 48.0)
+# How far off the river still counts, in cells, and how many of them go into one step along it. It would like to stay this
+# many away from every hill, and doesn't go up any higher than this, in pixels.
+const BANKS := 7
+const STRIDE := 2
+const CLEAR := 5
+const SHORE := 7.0
+# How wide it is to either side, in cells: at least, as a rule and at most.
+const REACH := Vector3(1.7, 3.1, 4.4)
+
+# The repeats of the map: first the one in the middle and those around it, then more of them towards the horizon.
+const NEAR_LAPS := 9
+static var _laps := _order_laps()
+
+## Whether there's a river between the hills.
+var river := true
+var relief: Relief
+## Whether the ground is there to be seen.
+var shown := false
+var _arena: Arena
+var _ink := ShaderMaterial.new()
+var _jobs: Array[Callable] = []
+# How many cells there are each way, how big that is in pixels, and where it starts.
+var _grid := Vector2i.ONE
+var _size := Vector2.ONE
+var _origin := Vector2.ZERO
+var _state := PackedByteArray()
+# How high every corner of the grid is without the hills.
+var _cliffs := PackedFloat32Array()
+# Where a corner could go: which cell, how high the cliff is there, and how far it has to be from the next, with a minus
+# where the ground isn't level on either side. First those in a bend.
+var _keen := PackedVector4Array()
+var _plain := PackedVector4Array()
+# The corners, box by box: where, how high the cliff is, and what it is.
+var _boxes: Array[PackedVector4Array] = []
+var _box_count := Vector2i.ONE
+var _box := Vector2.ONE
+# The pieces, and what those will look like that are being built.
+var _pieces: Array[MultiMeshInstance3D] = []
+var _piece_count := Vector2i.ONE
+var _piece := Vector2.ONE
+var _built := {}
+var _heights: ImageTexture
+var _lap := Vector2.INF
+# The river: where it may go, the best way so far, how good that is and where it goes on in the next repeat, its bends, and
+# how far off it every corner is.
+var _lanes: AStarGrid2D
+var _way: Array[Vector2i] = []
+var _cost := INF
+var _flow := Vector2i.ZERO
+var _bends := PackedVector3Array()
+var _banks := PackedFloat32Array()
+# Where the rings on it are, and how old they are.
+var _rings := PackedVector3Array()
+var _time := 0.0
+
+
+func _init() -> void:
+	_ink.shader = load("res://game/view/upland.gdshader")
+	_pieces.append(_make_piece())
+
+
+## Forget the last map. This one comes up as soon as it's known how high everything is.
+func show_map(arena: Arena) -> void:
+	_arena = arena
+	relief = null
+	shown = false
+	_jobs.clear()
+	_built.clear()
+
+
+## Once a tick from when the canyon may fall. "left" is how many ticks there are until it all has to be there.
+func work(left := 0) -> void:
+	if not relief:
+		if not _arena or not _arena.relief or not _arena.relief.done:
+			return
+		_start()
+	if _jobs.is_empty() and relief.changes:
+		_mend()
+	for i: int in (ceili(float(_jobs.size()) / left) if left else 1):
+		if _jobs:
+			(_jobs.pop_front() as Callable).call()
+
+
+func finish() -> void:
+	work()
+	while _jobs:
+		work()
+
+
+## Puts the map and its repeats where they show. Everybody in "under" has a shadow: where, how wide and how dark.
+func place(view: Transform2D, under: PackedVector4Array) -> void:
+	var middle := view.affine_inverse() * Vector2(640, 360)
+	var lap := ((middle - _origin) / _size).floor()
+	if lap != _lap:
+		_lap = lap
+		for piece: MultiMeshInstance3D in _pieces:
+			for i: int in _laps.size():
+				var at := _origin + (lap + Vector2(_laps[i])) * _size
+				piece.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE / UNIT), Vector3(at.x, -at.y, 0) / UNIT))
+	var all := PackedVector4Array()
+	for one: Vector4 in under:
+		all.append(Vector4(one.x - _origin.x, one.y - _origin.y, one.z, one.w))
+	all.resize(SHADES)
+	_ink.set_shader_parameter(&"shades", all)
+
+
+func lift(rise: float) -> void:
+	_ink.set_shader_parameter(&"rise", rise)
+
+
+## While the canyon falls or gets up: how far high ground shows up the screen and towards the eye for every pixel of
+## height, how much of the hills has come up, and which line of the map the ground reaches by now. "far" is whether it
+## can be seen all the way to the horizon.
+func lean(rise: float, nearer: float, swell: float, line: float, far: bool) -> void:
+	lift(rise)
+	_ink.set_shader_parameter(&"nearer", nearer)
+	_ink.set_shader_parameter(&"swell", swell)
+	_ink.set_shader_parameter(&"reach", _origin.y + _lap.y * _size.y - line)
+	for piece: MultiMeshInstance3D in _pieces:
+		piece.multimesh.visible_instance_count = _laps.size() if far else NEAR_LAPS
+
+
+## Whether there's water at a place on the map.
+func is_wet(at: Vector2) -> bool:
+	if not _bends:
+		return false
+	var size := _grid / STRIDE
+	var spot := Vector2i(((at - _origin) / CELL / STRIDE).round())
+	return _banks[posmod(spot.y, size.y) * size.x + posmod(spot.x, size.x)] < 0.95 and relief.cliff(at) < 10.0 and relief.at(at) < 20.0
+
+
+## Somebody steps into the water.
+func splash(at: Vector2) -> void:
+	_rings.append(Vector3(at.x - _origin.x, at.y - _origin.y, 0.0))
+	if _rings.size() > RINGS:
+		_rings.remove_at(0)
+
+
+## Once a tick, unless the scenery is still.
+func flow(dt: float) -> void:
+	# This is how long it takes until all the ripples are where they were.
+	_time = fmod(_time + dt, 600.0)
+	_ink.set_shader_parameter(&"time", _time)
+	var rings := PackedVector4Array()
+	var left := PackedVector3Array()
+	for ring: Vector3 in _rings:
+		ring.z += dt
+		if ring.z < SETTLES:
+			left.append(ring)
+			rings.append(Vector4(ring.x, ring.y, 5.0 + SPREAD * ring.z, 1.0 - ring.z / SETTLES))
+	_rings = left
+	rings.resize(RINGS)
+	_ink.set_shader_parameter(&"rings", rings)
+
+
+## In the colours of the hour.
+func dress() -> void:
+	var hour: Dictionary = Look.hour.lying
+	for name: StringName in hour:
+		var value: Variant = hour[name]
+		if value is Array:
+			var layers := PackedVector4Array()
+			for layer: Color in value:
+				layers.append(Vector4(layer.r, layer.g, layer.b, layer.a))
+			value = layers
+		_ink.set_shader_parameter(name, value)
+	_ink.set_shader_parameter(&"sunny", (hour.sunny as Vector3).normalized())
+
+
+func _start() -> void:
+	relief = _arena.relief
+	relief.changes.clear()
+	var ground := relief.ground
+	_grid = Vector2i(ground.columns, ground.rows)
+	_size = Vector2(_grid) * CELL
+	_origin = ground.origin
+	_state.resize(_grid.x * _grid.y)
+	_cliffs.resize(_grid.x * _grid.y)
+	_keen.clear()
+	_plain.clear()
+	_box_count = Vector2i((_size / BOX).round())
+	_box = _size / Vector2(_box_count)
+	_boxes.clear()
+	_boxes.resize(_box_count.x * _box_count.y)
+	_piece_count = Vector2i((_size / PIECE).round())
+	_piece = _size / Vector2(_piece_count)
+	_lap = Vector2.INF
+	_heights = null
+	_ink.set_shader_parameter(&"extent", _size)
+	_ink.set_shader_parameter(&"nearer", NEARER)
+	lift(Relief.RISE)
+	var pieces := _piece_count.x * _piece_count.y
+	while _pieces.size() < pieces:
+		_pieces.append(_make_piece())
+	for i: int in _pieces.size():
+		_pieces[i].visible = i < pieces
+	var holes := ceili(ground.holes.size() / 8.0)
+	for todo: Callable in [_split, _sort, _narrow, _seek]:
+		if todo == _seek:
+			for i: int in holes:
+				_jobs.append(_ring.bind(Rect2(-_size, _size * 3.0), i, holes))
+		for row: int in range(0, _grid.y, BITE):
+			_jobs.append(todo.bind(Rect2i(0, row, _grid.x, mini(BITE, _grid.y - row))))
+	for i: int in 2:
+		_jobs.append(func() -> void: _pick(_keen, i, 2, ALONG))
+	for i: int in 4:
+		_jobs.append(func() -> void: _pick(_plain, i, 4, ALONG))
+	_jobs.append(func() -> void: _pick(_keen, 0, 1, GAP))
+	for i: int in 2:
+		_jobs.append(func() -> void: _pick(_plain, i, 2, GAP))
+	var whole := Rect2(Vector2.ZERO, _size)
+	_jobs.append(_spread.bind(whole, OPEN, GENTLE))
+	_jobs.append(_spread.bind(whole, SLOPE, STEEP))
+	for i: int in pieces:
+		_jobs.append(_build.bind(i))
+	_way = []
+	_bends.clear()
+	_rings.clear()
+	if river:
+		# If there's no way across the map, there may be one down it.
+		for down: bool in [false, true]:
+			_jobs.append(_plan_river.bind(down))
+			for i: int in 8:
+				_jobs.append(_try_river.bind(i, 8))
+		_jobs.append(_bend_river)
+		for i: int in 4:
+			_jobs.append(_fill_river.bind(i, 4))
+	_jobs.append(_show_river)
+	_jobs.append(_show)
+
+
+# A hole has changed how high it is somewhere.
+func _mend() -> void:
+	for area: Rect2i in relief.changes:
+		_jobs.append(_redo.bind(area.grow(1)))
+	relief.changes.clear()
+	_jobs.append(_rebuild)
+
+
+# Find new corners for an area of cells.
+func _redo(area: Rect2i) -> void:
+	var where := Rect2(Vector2(area.position) * CELL, Vector2(area.size) * CELL)
+	for y: int in range(floori(where.position.y / _box.y), ceili(where.end.y / _box.y)):
+		for x: int in range(floori(where.position.x / _box.x), ceili(where.end.x / _box.x)):
+			var shift := Vector2(floorf(float(x) / _box_count.x), floorf(float(y) / _box_count.y)) * _size
+			var index := posmod(y, _box_count.y) * _box_count.x + posmod(x, _box_count.x)
+			var kept := PackedVector4Array()
+			for point: Vector4 in _boxes[index]:
+				if not where.has_point(Vector2(point.x, point.y) + shift):
+					kept.append(point)
+			_boxes[index] = kept
+	_keen.clear()
+	_plain.clear()
+	_split(area.grow(1))
+	_sort(area)
+	_narrow(area.grow(1))
+	_ring(where, 0, 1)
+	_seek(area)
+	for room: float in [ALONG, GAP]:
+		_pick(_keen, 0, 1, room)
+		_pick(_plain, 0, 1, room)
+	_spread(where, OPEN, GENTLE)
+	_spread(where, SLOPE, STEEP)
+	var near := where.grow(PAST * 0.6)
+	for y: int in range(floori(near.position.y / _piece.y), ceili(near.end.y / _piece.y)):
+		for x: int in range(floori(near.position.x / _piece.x), ceili(near.end.x / _piece.x)):
+			_built[posmod(y, _piece_count.y) * _piece_count.x + posmod(x, _piece_count.x)] = []
+
+
+func _rebuild() -> void:
+	for index: int in _built:
+		_jobs.append(_build.bind(index))
+	_jobs.append(_show)
+
+
+# How high the cliffs alone are in an area of cells. It may reach over the seams, like all the areas here.
+func _split(area: Rect2i) -> void:
+	var heights := relief.heights
+	var hills := relief.hills
+	for row: int in range(area.position.y, area.end.y):
+		var line := posmod(row, _grid.y) * _grid.x
+		for column: int in range(area.position.x, area.end.x):
+			var at := line + posmod(column, _grid.x)
+			_cliffs[at] = heights[at] - hills[at]
+
+
+# Which corners of an area are on a cliff.
+func _sort(area: Rect2i) -> void:
+	var heights := _cliffs
+	for row: int in range(area.position.y, area.end.y):
+		var line := posmod(row, _grid.y) * _grid.x
+		var above := posmod(row - 1, _grid.y) * _grid.x
+		var below := posmod(row + 1, _grid.y) * _grid.x
+		var left := heights[line + posmod(area.position.x - 1, _grid.x)]
+		var here := heights[line + posmod(area.position.x, _grid.x)]
+		for column: int in range(area.position.x, area.end.x):
+			var at := posmod(column, _grid.x)
+			var right := heights[line + posmod(column + 1, _grid.x)]
+			var over := right - left
+			var down := heights[below + at] - heights[above + at]
+			_state[line + at] = STEEP if over * over + down * down > LIMIT else GENTLE
+			left = here
+			here = right
+
+
+# Which of the gentle ones are only a strip between two cliffs.
+func _narrow(area: Rect2i) -> void:
+	for row: int in range(area.position.y, area.end.y):
+		var line := posmod(row, _grid.y) * _grid.x
+		var above := posmod(row - 1, _grid.y) * _grid.x
+		var below := posmod(row + 1, _grid.y) * _grid.x
+		for column: int in range(area.position.x, area.end.x):
+			var at := posmod(column, _grid.x)
+			if _state[line + at] == STEEP:
+				continue
+			var left := _state[line + posmod(column - 1, _grid.x)] == STEEP
+			var thin := left and _state[line + posmod(column + 1, _grid.x)] == STEEP
+			thin = thin or _state[above + at] == STEEP and _state[below + at] == STEEP
+			_state[line + at] = THIN if thin else GENTLE
+
+
+# Every hole has a ring of corners along its rim and another along its floor. No others go in between, so it stays one
+# round hollow. This goes through a share of the holes that reach into an area.
+func _ring(area: Rect2, part: int, parts: int) -> void:
+	var holes := relief.ground.holes
+	for i: int in range(holes.size() * part / parts, holes.size() * (part + 1) / parts):
+		var radius := holes[i].radius
+		if radius < DENT:
+			continue
+		var reach := radius + OUTSIDE
+		var off := (holes[i].at - _origin - area.get_center() + _size * 0.5).posmodv(_size) - _size * 0.5
+		var room := area.size * 0.5 + Vector2.ONE * (reach + 2.0 * CELL)
+		var at := area.get_center() + off
+		if absf(off.x) > room.x or absf(off.y) > room.y or _is_rock(at):
+			continue
+		var sides := maxi(8, roundi(TAU * reach / 32.0))
+		var lean := (hash(Vector2i(holes[i].at)) & 0xff) / 255.0
+		var ends := PackedFloat32Array()
+		var floors := PackedVector2Array()
+		var rims := PackedVector3Array()
+		var width := 0.0
+		var height := 0.0
+		for side: int in sides:
+			var way := Vector2.from_angle(TAU * (side + lean) / sides)
+			var end := 4.0
+			while end <= radius + CELL and not _is_rock(at + way * end):
+				end += 4.0
+			var last := minf(end, radius) - INSIDE
+			if last > INSIDE:
+				floors.append(at + way * last)
+			if end > radius + CELL:
+				# It opens into another hole or into the open.
+				ends.append(radius)
+				continue
+			# A thin wall has its ridge in the middle.
+			var thick := 4.0
+			while thick < 2.0 * OUTSIDE and _is_rock(at + way * (end + thick)):
+				thick += 4.0
+			var rim := end + thick * 0.5
+			var tall := maxf(_even(_cliffs, at + way * rim), _even(_cliffs, at + way * (rim + thick * 0.35)))
+			if tall < LOW:
+				ends.append(radius)
+				continue
+			ends.append(rim)
+			rims.append(Vector3(at.x + way.x * rim, at.y + way.y * rim, tall))
+			width += end
+			height += tall
+		var low := _even(_cliffs, at)
+		if rims:
+			low = minf(low, maxf((height - width * DEEP) / rims.size(), 0.0))
+		_put(area, at, low, FLOOR, 6.0)
+		for spot: Vector2 in floors:
+			if _is_dug(spot):
+				_put(area, spot, minf(_even(_cliffs, spot), low), FLOOR, 12.0)
+		for rim: Vector3 in rims:
+			_put(area, Vector2(rim.x, rim.y), rim.z, RIM, 20.0)
+		var middle := Vector2i((at / CELL).round())
+		var wide := ceili(reach / CELL)
+		for y: int in range(-wide, wide + 1):
+			for x: int in range(-wide, wide + 1):
+				var spot := middle + Vector2i(x, y)
+				var away := Vector2(spot) * CELL - at
+				if away.length() < ends[posmod(roundi(away.angle() / TAU * sides - lean), sides)]:
+					_state[posmod(spot.y, _grid.y) * _grid.x + posmod(spot.x, _grid.x)] = PIT
+
+
+func _put(area: Rect2, at: Vector2, height: float, kind: int, room: float) -> void:
+	if area.has_point(at):
+		at = at.posmodv(_size)
+		if _free(at, height, room, minf(room, 9.0)):
+			_add(at, height, kind)
+
+
+func _is_rock(at: Vector2) -> bool:
+	return Relief._HOLDS[relief.ground.cells[_cell(at)]] > 0
+
+
+func _is_dug(at: Vector2) -> bool:
+	var cell := _cell(at)
+	return relief.ground.scars[cell] and relief.ground.cells[cell] == Ground.AIR
+
+
+func _cell(at: Vector2) -> int:
+	var cell := Vector2i((at / CELL).floor())
+	return posmod(cell.y, _grid.y) * _grid.x + posmod(cell.x, _grid.x)
+
+
+# Where corners could go: along the edges of level ground, along ridges, and round the tops and feet of hills.
+func _seek(area: Rect2i) -> void:
+	var heights := _cliffs
+	var hills := relief.hills
+	for row: int in range(area.position.y, area.end.y):
+		var line := posmod(row, _grid.y) * _grid.x
+		var above := posmod(row - 1, _grid.y) * _grid.x
+		var below := posmod(row + 1, _grid.y) * _grid.x
+		for column: int in range(area.position.x, area.end.x):
+			var at := posmod(column, _grid.x)
+			var state := _state[line + at]
+			if state == PIT:
+				continue
+			if state == GENTLE:
+				# Hills are wide enough for every other one to do.
+				if (row | at) & 1:
+					continue
+				var both := 2.0 * hills[line + at]
+				var sides := hills[line + posmod(column - 3, _grid.x)] + hills[line + posmod(column + 3, _grid.x)]
+				var ends := hills[posmod(row - 3, _grid.y) * _grid.x + at] + hills[posmod(row + 3, _grid.y) * _grid.x + at]
+				if both - minf(sides, ends) > BEND.x:
+					_plain.append(Vector4(column, row, heights[line + at], ROUND.x))
+				elif maxf(sides, ends) - both > BEND.y:
+					_plain.append(Vector4(column, row, heights[line + at], ROUND.y))
+				continue
+			var here := heights[line + at]
+			var left := line + posmod(column - 1, _grid.x)
+			var right := line + posmod(column + 1, _grid.x)
+			if state == THIN:
+				# It's either the top of something narrow or a step halfway up.
+				var top := heights[left] <= here and heights[right] <= here or heights[above + at] <= here and heights[below + at] <= here
+				_keen.append(Vector4(column, row, here, ALONG * (0.7 if top else -0.7)))
+				continue
+			if _state[left] == STEEP and _state[right] == STEEP and _state[above + at] == STEEP and _state[below + at] == STEEP:
+				# There's cliff all round. It may still have a crease.
+				if absf(heights[left] + heights[right] - 2.0 * here) >= 5.0 or absf(heights[above + at] + heights[below + at] - 2.0 * here) >= 5.0:
+					_plain.append(Vector4(column, row, here, ALONG * -0.7))
+				continue
+			var steep := 0
+			var level := 0
+			var sum := 0.0
+			var to := Vector2i.ZERO
+			for step: Vector2i in AROUND:
+				var next := posmod(row + step.y, _grid.y) * _grid.x + posmod(column + step.x, _grid.x)
+				if _state[next] == STEEP:
+					steep += 1
+				elif _state[next] == PIT:
+					continue
+				elif absf(heights[next] - here) < 10.0:
+					level += 1
+					sum += heights[next]
+					to += step
+			if not level:
+				continue
+			to = to.sign()
+			# Small pieces of level ground, and low steps, need corners closer together.
+			var room := ALONG
+			for i: int in range(2, 5):
+				if _state[posmod(row + to.y * i, _grid.y) * _grid.x + posmod(column + to.x * i, _grid.x)] == STEEP:
+					room = i * CELL * 0.8
+					break
+			for i: int in range(1, 5):
+				if _state[posmod(row - to.y * i, _grid.y) * _grid.x + posmod(column - to.x * i, _grid.x)] != STEEP:
+					room = minf(room, (i - 1) * CELL * 1.4)
+					break
+			var spot := Vector4(column, row, sum / level, maxf(room, LEAST))
+			if steep <= 3 or steep >= 7:
+				_keen.append(spot)
+			else:
+				_plain.append(spot)
+
+
+# Go through a share of a list, in no order that anyone could see, and take whatever has enough room, which is this
+# much at most.
+func _pick(list: PackedVector4Array, part: int, parts: int, most: float) -> void:
+	var count := list.size()
+	for i: int in range(count * part / parts, count * (part + 1) / parts):
+		var one := list[i * 104729 % count]
+		var dice := hash(Vector2i(posmod(int(one.x), _grid.x), posmod(int(one.y), _grid.y)))
+		var room := minf(absf(one.w), most)
+		var at := Vector2(one.x, one.y) * CELL + _stray(dice) * room * STRAY
+		at = at.posmodv(_size)
+		if _free(at, one.z, room, LEAST):
+			_add(at, one.z, EDGE if one.w > 0.0 else ANY)
+
+
+# How high it is at a place on the map, going by one height for every corner of the grid.
+func _even(heights: PackedFloat32Array, at: Vector2) -> float:
+	var spot := at / CELL
+	var low := Vector2i(spot.floor())
+	var part := spot - Vector2(low)
+	var left := posmod(low.x, _grid.x)
+	var right := posmod(low.x + 1, _grid.x)
+	var top := posmod(low.y, _grid.y) * _grid.x
+	var bottom := posmod(low.y + 1, _grid.y) * _grid.x
+	return lerpf(lerpf(heights[top + left], heights[top + right], part.x), lerpf(heights[bottom + left], heights[bottom + right], part.x), part.y)
+
+
+# Corners where there's no edge, wherever there's room: "gap" is how far apart they are and how much room each one needs.
+func _spread(area: Rect2, gap: Vector2, state: int) -> void:
+	var count := Vector2i(roundi(_size.x / gap.x), roundi(_size.y / gap.x / 1.732) * 2)
+	var step := _size / Vector2(count)
+	for row: int in range(floori(area.position.y / step.y) - 1, ceili(area.end.y / step.y) + 1):
+		for column: int in range(floori(area.position.x / step.x) - 1, ceili(area.end.x / step.x) + 1):
+			var dice := hash(Vector3i(posmod(column, count.x), posmod(row, count.y), state))
+			var at := (Vector2(column + 0.5 * (row & 1), row) + _stray(dice) * 0.3) * step
+			if not area.has_point(at):
+				continue
+			at = at.posmodv(_size)
+			var cell := Vector2i((at / CELL).round())
+			var here := _state[posmod(cell.y, _grid.y) * _grid.x + posmod(cell.x, _grid.x)]
+			if here == PIT or (here == STEEP) != (state == STEEP):
+				continue
+			var height := _even(_cliffs, at)
+			if _free(at, height, gap.y, gap.y):
+				_add(at, height, ANY)
+
+
+# Two numbers between -1 and 1 out of one.
+static func _stray(dice: int) -> Vector2:
+	return Vector2(dice & 0xff, dice >> 8 & 0xff) / 127.5 - Vector2.ONE
+
+
+# Whether there's no other corner too near: "room" is for those about as high, "least" for all.
+func _free(at: Vector2, height: float, room: float, least: float) -> bool:
+	var column := int(at.x / _box.x)
+	var row := int(at.y / _box.y)
+	for y: int in range(row - 1, row + 2):
+		for x: int in range(column - 1, column + 2):
+			var shift := Vector2(floorf(float(x) / _box_count.x), floorf(float(y) / _box_count.y)) * _size - at
+			for point: Vector4 in _boxes[posmod(y, _box_count.y) * _box_count.x + posmod(x, _box_count.x)]:
+				var need := room if absf(point.z - height) < 6.0 else least
+				if (Vector2(point.x, point.y) + shift).length_squared() < need * need:
+					return false
+	return true
+
+
+func _add(at: Vector2, height: float, kind: int) -> void:
+	var index := mini(int(at.y / _box.y), _box_count.y - 1) * _box_count.x + mini(int(at.x / _box.x), _box_count.x - 1)
+	var box := _boxes[index]
+	box.append(Vector4(at.x, at.y, height, kind))
+	_boxes[index] = box
+
+
+# Join the corners up. Every piece looks at some of its neighbours' as well, so they all fit together.
+func _build(index: int) -> void:
+	var area := Rect2(Vector2(index % _piece_count.x, index / _piece_count.x) * _piece, _piece)
+	var near := area.grow(PAST)
+	var spots := PackedVector2Array()
+	var more := PackedVector2Array()
+	var hills := PackedFloat32Array()
+	for y: int in range(floori(near.position.y / _box.y), ceili(near.end.y / _box.y)):
+		for x: int in range(floori(near.position.x / _box.x), ceili(near.end.x / _box.x)):
+			var shift := Vector2(floorf(float(x) / _box_count.x), floorf(float(y) / _box_count.y)) * _size
+			for point: Vector4 in _boxes[posmod(y, _box_count.y) * _box_count.x + posmod(x, _box_count.x)]:
+				spots.append(Vector2(point.x, point.y) + shift)
+				more.append(Vector2(point.z, point.w))
+				hills.append(_even(relief.hills, Vector2(point.x, point.y)))
+	var order := Geometry2D.triangulate_delaunay(spots)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tones := PackedVector2Array()
+	var edges := PackedVector2Array()
+	var kinds := PackedColorArray()
+	for i: int in range(0, order.size(), 3):
+		var a := order[i]
+		var b := order[i + 1]
+		var c := order[i + 2]
+		var middle := (spots[a] + spots[b] + spots[c]) / 3.0
+		if not area.has_point(middle):
+			continue
+		var first := Vector3(spots[a].x, spots[a].y, more[a].x + hills[a])
+		var second := Vector3(spots[b].x, spots[b].y, more[b].x + hills[b])
+		var third := Vector3(spots[c].x, spots[c].y, more[c].x + hills[c])
+		var normal := _upward(first, second, third)
+		var cliff := _upward(first - Vector3(0, 0, hills[a]), second - Vector3(0, 0, hills[b]), third - Vector3(0, 0, hills[c]))
+		# Only a cliff that goes all the way up to level ground has an edge to show.
+		var highest := a
+		for corner: int in [b, c]:
+			if more[corner].x > more[highest].x or more[corner].x == more[highest].x and more[corner].y > more[highest].y:
+				highest = corner
+		var side := cliff.z < FLAT
+		var tone := (hash(Vector2i(middle.round())) & 0xff) / 255.0
+		# It's a wall of a hole if it goes from its floor to its rim.
+		var bottom := TALL
+		var rimmed := false
+		for corner: int in [a, b, c]:
+			if roundi(more[corner].y) == FLOOR:
+				bottom = minf(bottom, more[corner].x)
+			rimmed = rimmed or roundi(more[corner].y) == RIM
+		var dug := bottom < TALL and (side and rimmed or _is_dug(middle))
+		var level := roundi(more[highest].y) == EDGE or roundi(more[highest].y) == RIM
+		var edge := Vector2(float(side) + 2.0 * float(dug), more[highest].x if level else -1.0)
+		var way := _downhill(middle, cliff)
+		var kind := Color(smoothstep(0.3, 0.42, way.y), smoothstep(0.42, 0.54, -way.y), (more[a].x + more[b].x + more[c].x) / (3.0 * TALL), bottom / TALL)
+		# Up the map is north.
+		normal.y = -normal.y
+		points.append_array([first, second, third])
+		normals.append_array([normal, normal, normal])
+		for corner: int in [a, b, c]:
+			tones.append(Vector2(tone, more[corner].x))
+		edges.append_array([edge, edge, edge])
+		kinds.append_array([kind, kind, kind])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = tones
+	arrays[Mesh.ARRAY_TEX_UV2] = edges
+	arrays[Mesh.ARRAY_COLOR] = kinds
+	_built[index] = arrays
+
+
+# Which way a facet looks, if that's up rather than down.
+static func _upward(a: Vector3, b: Vector3, c: Vector3) -> Vector3:
+	var normal := (b - a).cross(c - a).normalized()
+	return -normal if normal.z < 0.0 else normal
+
+
+# Which way the cliff goes down around a place. That goes by more of it than the one facet, so a side doesn't change its
+# mind halfway along.
+func _downhill(at: Vector2, normal: Vector3) -> Vector2:
+	var way := Vector2(_even(_cliffs, at + Vector2.LEFT * WIDE) - _even(_cliffs, at + Vector2.RIGHT * WIDE), _even(_cliffs, at + Vector2.UP * WIDE) - _even(_cliffs, at + Vector2.DOWN * WIDE))
+	return (way / (2.0 * WIDE) + Vector2(normal.x, normal.y) * 0.35).normalized()
+
+
+# Everything that has been built comes up at the same moment.
+func _show() -> void:
+	var image := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RF, _cliffs.to_byte_array())
+	image.convert(Image.FORMAT_RH)
+	if _heights:
+		_heights.update(image)
+	else:
+		_heights = ImageTexture.create_from_image(image)
+		_ink.set_shader_parameter(&"heights", _heights)
+	for index: int in _built:
+		var arrays: Array = _built[index]
+		var mesh := ArrayMesh.new()
+		if arrays[Mesh.ARRAY_VERTEX]:
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_pieces[index].multimesh.mesh = mesh
+	_built.clear()
+	shown = true
+
+
+func _make_piece() -> MultiMeshInstance3D:
+	var laps := MultiMesh.new()
+	laps.transform_format = MultiMesh.TRANSFORM_3D
+	laps.use_colors = true
+	laps.use_custom_data = true
+	laps.instance_count = _laps.size()
+	laps.visible_instance_count = NEAR_LAPS
+	for i: int in _laps.size():
+		laps.set_instance_color(i, Color.WHITE)
+		laps.set_instance_custom_data(i, Color(-_laps[i].y, 0, 0, 0))
+	var piece := MultiMeshInstance3D.new()
+	piece.multimesh = laps
+	piece.material_override = _ink
+	piece.custom_aabb = AABB(Vector3.ONE * -500.0, Vector3.ONE * 1000.0)
+	add_child(piece)
+	return piece
+
+
+static func _order_laps() -> Array[Vector2i]:
+	var near: Array[Vector2i] = []
+	var far: Array[Vector2i] = []
+	for y: int in range(-4, 2):
+		for x: int in range(-2, 3):
+			(near if absi(x) < 2 and y > -2 else far).append(Vector2i(x, y))
+	near.append_array(far)
+	return near
+
+
+# Where a river could go: over low ground, away from the hills if there's room, and never straight for long. It runs across
+# the map, or down it if there was no way across.
+func _plan_river(down: bool) -> void:
+	_lanes = null
+	if _way:
+		return
+	_flow = Vector2i(0, _grid.y) if down else Vector2i(_grid.x, 0)
+	_cost = INF
+	var rough := FastNoiseLite.new()
+	rough.seed = _arena.map_seed
+	rough.frequency = 0.06
+	_lanes = AStarGrid2D.new()
+	_lanes.region = Rect2i(Vector2i.ZERO, _grid / STRIDE)
+	_lanes.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_lanes.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_lanes.update()
+	var heights := relief.heights
+	for row: int in range(0, _grid.y, STRIDE):
+		var line := row * _grid.x
+		var above := posmod(row - CLEAR, _grid.y) * _grid.x
+		var below := posmod(row + CLEAR, _grid.y) * _grid.x
+		for column: int in range(0, _grid.x, STRIDE):
+			var here := heights[line + column]
+			var spot := Vector2i(column, row) / STRIDE
+			if here > SHORE:
+				_lanes.set_point_solid(spot)
+				continue
+			var near := maxf(maxf(heights[line + posmod(column - CLEAR, _grid.x)], heights[line + posmod(column + CLEAR, _grid.x)]), maxf(heights[above + column], heights[below + column]))
+			var bend := 0.5 + 0.5 * rough.get_noise_2dv(spot)
+			_lanes.set_point_weight_scale(spot, 1.0 + here * 3.0 + minf(near, 24.0) * 1.2 + 9.0 * bend * bend)
+
+
+# It has to come out of the map in the same place where it comes in on the other side. Try a share of those.
+func _try_river(part: int, parts: int) -> void:
+	if not _lanes:
+		return
+	var size := _lanes.region.size
+	var down := _flow.y > 0
+	var count := size.x if down else size.y
+	for i: int in range(count * part / parts, count * (part + 1) / parts):
+		var from := Vector2i(i, 0) if down else Vector2i(0, i)
+		var to := Vector2i(i, size.y - 1) if down else Vector2i(size.x - 1, i)
+		if _lanes.is_point_solid(from) or _lanes.is_point_solid(to):
+			continue
+		var way := _lanes.get_id_path(from, to)
+		var price := 0.0
+		for spot: Vector2i in way:
+			price += _lanes.get_point_weight_scale(spot)
+		if way and price < _cost:
+			_way = way
+			_cost = price
+
+
+# It goes in straight pieces, like everything else here, and is wider in one place than in another.
+func _bend_river() -> void:
+	_lanes = null
+	if not _way:
+		return
+	var line := PackedVector2Array(_way)
+	var count := line.size()
+	var lap := Vector2(_flow / STRIDE)
+	for turn: int in 2:
+		var smooth := PackedVector2Array()
+		for i: int in count:
+			var sum := Vector2.ZERO
+			for j: int in range(-3, 4):
+				sum += line[posmod(i + j, count)] + lap * floorf(float(i + j) / count)
+			smooth.append(sum / 7.0)
+		line = smooth
+	var wide := FastNoiseLite.new()
+	wide.seed = _arena.map_seed
+	wide.frequency = 0.03
+	var pieces := maxi(roundi(count / 4.5), 3)
+	var spots := PackedVector2Array()
+	for i: int in pieces:
+		spots.append(_down_from(line[i * count / pieces] * STRIDE))
+	# A straight piece may cut across the foot of a hill, so it bends round that.
+	for i: int in range(pieces - 1, -1, -1):
+		var next := spots[i + 1] if i + 1 < pieces else spots[0] + Vector2(_flow)
+		var middle := (spots[i] + next) * 0.5
+		if _even(relief.heights, middle * CELL) > SHORE:
+			spots.insert(i + 1, _down_from(middle))
+	for i: int in spots.size():
+		var at := spots[i]
+		# Between two hills it gets narrow.
+		var room := CELL
+		for side: int in 8:
+			var way := Vector2.from_angle(TAU * side / 8)
+			var free := 1.0
+			while free < room and _even(relief.heights, (at + way * free) * CELL) < SHORE:
+				free += 0.5
+			room = minf(room, free)
+		_bends.append(Vector3(at.x, at.y, clampf(minf(REACH.y + 1.3 * wide.get_noise_1d(i * 40.0), room - 0.5), REACH.x, REACH.z)))
+
+
+# The nearest low ground, in cells.
+func _down_from(at: Vector2) -> Vector2:
+	for i: int in 12:
+		if _even(relief.heights, at * CELL) < 3.0:
+			break
+		var up := relief.slope(_origin + at * CELL)
+		if not up:
+			break
+		at -= up.normalized() * 0.75
+	return at
+
+
+# How far each corner is from the middle of a share of it, where 1 is the bank. Every other one will do.
+func _fill_river(part: int, parts: int) -> void:
+	var size := _grid / STRIDE
+	if part == 0:
+		_banks.resize(size.x * size.y)
+		_banks.fill(9.0)
+	var count := _bends.size()
+	for i: int in range(count * part / parts, count * (part + 1) / parts):
+		var a := _bends[i]
+		var b := _bends[(i + 1) % count]
+		if i == count - 1:
+			b += Vector3(_flow.x, _flow.y, 0)
+		var from := Vector2(a.x, a.y)
+		var to := Vector2(b.x, b.y)
+		var length := maxf(from.distance_to(to), 0.01)
+		var near := Rect2(from, Vector2.ZERO).expand(to).grow(BANKS)
+		for row: int in range(floori(near.position.y / STRIDE), ceili(near.end.y / STRIDE) + 1):
+			for column: int in range(floori(near.position.x / STRIDE), ceili(near.end.x / STRIDE) + 1):
+				var spot := Vector2(column, row) * STRIDE
+				var middle := Geometry2D.get_closest_point_to_segment(spot, from, to)
+				var index := posmod(row, size.y) * size.x + posmod(column, size.x)
+				_banks[index] = minf(_banks[index], middle.distance_to(spot) / lerpf(a.z, b.z, from.distance_to(middle) / length))
+
+
+func _show_river() -> void:
+	var size := _grid / STRIDE if river and _bends else Vector2i.ONE
+	var far := _banks if river and _bends else PackedFloat32Array([9.0])
+	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RF, far.to_byte_array())
+	image.convert(Image.FORMAT_RH)
+	_ink.set_shader_parameter(&"banks", ImageTexture.create_from_image(image))

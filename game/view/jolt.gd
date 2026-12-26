@@ -11,6 +11,8 @@ const Series = preload("res://game/series.gd")
 const BANG := 3.5
 const ROCK := 2.0
 const STONE := 1.2
+# And the whole canyon, when it lands on its back.
+const CANYON := 6.0
 # Nobody feels a rock of this many cells. After that every doubling adds as much again, this many times.
 const PEBBLE := 40.0
 const DOUBLINGS := 3.0
@@ -49,6 +51,12 @@ func event(bout: Series, kind: StringName, at: Vector2, value: int) -> void:
 		_bump = -1.0
 
 
+## The canyon has landed on its back, or stands again.
+func land(bout: Series) -> void:
+	if bout.rules.dynamic_camera:
+		_hit(Vector2(0, bout.arena.down) * CANYON, CANYON)
+
+
 func tick(dt: float) -> void:
 	if _bump >= 0.0:
 		if _bump < dt * 0.5:
@@ -66,6 +74,6 @@ func rest() -> void:
 
 
 # Two at once push no harder than one bang, so the edge of the picture never shows.
-func _hit(push: Vector2) -> void:
-	_push = (shift + push).limit_length(BANG)
+func _hit(push: Vector2, most := BANG) -> void:
+	_push = (shift + push).limit_length(most)
 	_since = 0.0

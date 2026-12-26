@@ -27,6 +27,8 @@ Four superheroes, one piñata, no manners. Bro-Fu is a single-screen local PvP a
 
 The first prize of a round is there right at the start and the second comes later. Both come up where whoever is behind gets to them a little sooner. Nothing comes up any more once somebody is out.
 
+**Tilt World (early test):** [play it here](https://ofekw.github.io/bro-fu/?swords=1&tilt=1), or add `&tilt=1` to the sword game's address. The canyon has fallen onto its back, and you look down on it. What was rock is now high ground, what was air is now low ground, and every hole is a hollow. Run in all directions with the left stick or **WASD**, up the slopes too, and hop over a sword with **A** or **Space**. One thrown from high ground flies faster, and one from below sticks in the cliff. The river is only for show.
+
 **Setup:** Click **PLAY** or press **Enter / pad Start**. The big glowing button takes you through **Pick a Game → Fighters → Twists** and into the match. **Esc / pad Back** steps back without losing your choices.
 
 **Pick a game:** **A/D** or **D-pad Left/Right** shows each game and its goal. **Tab / pad Y** goes through them here and on Fighters, where a button under the title names the one you picked.

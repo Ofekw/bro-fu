@@ -7,6 +7,7 @@ extends "res://game/view/air.gd"
 const Beam = preload("res://game/view/beam.gd")
 const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
+const Fall = preload("res://game/view/fall.gd")
 const Gold = preload("res://game/view/gold.gd")
 const Grave = preload("res://game/grave.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -284,6 +285,7 @@ func _clear() -> void:
 
 
 func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+	at = Fall.moved(_series, kind, actor, target, at)
 	match kind:
 		&"map":
 			_arena = _series.arena

@@ -152,6 +152,12 @@ func tip(tilt: float) -> void:
 	_air.set_shader_parameter(&"down", Vector3(sin(tilt), cos(tilt), 0.5 - 0.2 * absf(sin(tilt))))
 
 
+## The eye looks down by this much, so all of it goes up.
+func rise(angle: float) -> void:
+	rotation.x = angle
+	_air.set_shader_parameter(&"down", Vector3(0, 1, 0.5 + tan(minf(angle, 1.2)) / 0.728))
+
+
 ## Whips past with everything else in the view: so far, for every unit that something is away. No other stars
 ## come after these, so for a moment the sky has none.
 func whip(past: float) -> void:

@@ -1,10 +1,12 @@
 extends Node3D
 ## The fighters on the stage, as models.
 
+const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
+const Relief = preload("res://game/relief.gd")
 const Series = preload("res://game/series.gd")
 
 # Taller than the 32 px hitbox. A shot lands within 22 px of the body's middle, so a figure
@@ -18,10 +20,15 @@ const APART := 1.0
 const AHEAD := 1.3
 # How much further a fist or a pair of boots comes forward while it can hit: past everyone else and the shots.
 const FORE := 6.0
+# When the canyon lies on its back they're seen from above: this much larger, and leaning back this far.
+const TALLER := 1.25
+const LEAN := 0.454
 
 var series: Series
 var _models: Dictionary[int, FighterModel] = {}
 var _clock := 0.0
+# How much of that they show by now.
+var _lain := 0.0
 
 
 func show_match(flat: Overlay) -> void:
@@ -50,6 +57,7 @@ func tick(flat: Overlay, dt: float) -> void:
 	if not series:
 		return
 	_clock += dt
+	_lain = Fall.leant(series.arena)
 	var victor := -1
 	if series.phase == Series.Phase.RESULT:
 		victor = series.round_winner
@@ -75,6 +83,10 @@ func tick(flat: Overlay, dt: float) -> void:
 			# Or the hand it points with from its grave.
 			middle = body.grave.pos
 			stand = middle.y + Fighter.HALF_HEIGHT * body.down
+		if _lain > 0.0:
+			# It leans back there, so what it lowers itself by looks a little shorter.
+			var lowers := body.settle * SIZE * lerpf(1.0, TALLER, _lain) * cos(LEAN * _lain) if body.hp > 0 else 0.0
+			stand = lerpf(stand, middle.y - Relief.RISE * body.height - lowers, _lain)
 		var places := flat._images(middle, REACH)
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)
@@ -90,13 +102,15 @@ func tick(flat: Overlay, dt: float) -> void:
 
 # How far in front of the fight somebody stands. Whoever has just come in is in front of the others for a moment, so that
 # they find themselves at once. The head or hand of someone who's out comes in front of them all, because any body could
-# cover all of it.
-static func ahead(body: Fighter, everyone: Array[Fighter]) -> float:
+# cover all of it. Seen from above, whoever is further down the screen is in front.
+static func ahead(body: Fighter, everyone: Array[Fighter], above := false) -> float:
 	var behind := Look.CREW.size()
 	if body.hp > 0:
 		behind = 0
 		for other: Fighter in everyone:
 			var newer := int(body.entry > 0) - int(other.entry > 0)
+			if above and not newer:
+				newer = int(signf(body.center().y - other.center().y))
 			behind += int(newer > 0 or newer == 0 and body.id > other.id)
 	return AHEAD + behind * APART
 
@@ -107,9 +121,10 @@ func line_up(eye: Vector3) -> void:
 	if not series:
 		return
 	for body: Fighter in series.fighters:
-		var share := 1.0 - ahead(body, series.fighters) / eye.z
+		var share := 1.0 - ahead(body, series.fighters, series.arena.tilt >= 1.0) / eye.z
 		_models[body.id].position = eye.lerp(_models[body.id].position, share)
-		_models[body.id].scale = Vector3.ONE * SIZE * share
+		_models[body.id].rotation.x = LEAN * _lain
+		_models[body.id].scale = Vector3.ONE * SIZE * share * lerpf(1.0, TALLER, _lain)
 
 
 # Where a fighter's shots leave the barrel, in pixels, as seen by this eye. That's on the copy of

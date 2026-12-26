@@ -2,12 +2,13 @@ extends Node3D
 ## The rock people fight on and everything fixed to it, from both sides. Only the side in play
 ## shows until a turn brings the other one round. In a Swing they are neighbouring faces of one big
 ## block, which spins a quarter of the way about its middle. In a Roll they lie flat across each
-## other and tip over together.
+## other and tip over together. And in a Tilt it's the same side that falls onto its back.
 
 const Arena = preload("res://game/arena.gd")
 const Block = preload("res://game/view/block.gd")
 const Whirl = preload("res://game/view/whirl.gd")
 const Boulders = preload("res://game/view/boulders.gd")
+const Fall = preload("res://game/view/fall.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Props = preload("res://game/view/props.gd")
@@ -35,6 +36,11 @@ var close := false
 ## How far over the canyon lies, for whatever goes with it: 0 while it's level and a quarter turn
 ## either way on its side. It stays 0 for players who want the scenery still.
 var tilt := 0.0
+## How far the eye has climbed over the canyon as that falls onto its back. A quarter turn is right above it.
+var climb := 0.0
+## Whether it falls or gets up right now, and whether it landed or stood up this very moment.
+var falls := false
+var lands := false
 ## In a Swing the view behind the fight whips past: how far it has got, for every unit that something
 ## is away, and how far things trail behind.
 var whip := Vector2.ZERO
@@ -44,6 +50,7 @@ var _near := Terrain.new()
 var _far := Terrain.new()
 var _block := Block.new()
 var _whirl := Whirl.new()
+var _fall := Fall.new()
 # Which way the block turns next, or did last.
 var _way := 1
 # Whatever has come loose from the side in play.
@@ -52,7 +59,7 @@ var _props := Props.new()
 
 
 func _init() -> void:
-	for thing: Node3D in [_near, _far, _block, _whirl, _boulders, _props]:
+	for thing: Node3D in [_near, _far, _block, _whirl, _fall, _boulders, _props]:
 		add_child(thing)
 
 
@@ -67,13 +74,14 @@ func show_map(arena: Arena) -> void:
 		_near.show_side(null)
 	_near.visible = arena != null
 	_block.show_map(arena)
+	_fall.show_map(arena)
 	_boulders.clear()
 
 
 func dress(night: bool) -> void:
 	_props.dress(night)
 	_whirl.dress(night)
-
+	_fall.dress()
 
 
 ## The colour of the rock's layers at this point.
@@ -99,17 +107,34 @@ func side(ground: Arena.Ground) -> Terrain:
 ## Once a tick, after the camera has moved. "seen" is the part of the map on screen, in pixels.
 func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 	whip = Vector2.ZERO
+	climb = 0.0
+	falls = false
+	lands = false
 	_props.begin(flat, dt, eye)
 	if _arena:
 		_follow()
 		# Only one lap of the map turns, the one in the middle of the view.
 		var left := seen.get_center().x - _arena.width * 0.5
-		if _arena.turn:
+		_fall.tick(flat, dt)
+		climb = _fall.climb
+		falls = _fall.goes
+		lands = _fall.slams
+		if falls or _fall.lies:
+			# The ones to either side come into view as it goes over.
+			seen.position.x = left - _arena.width
+			seen.size.x = _arena.width * 3.0
+			_topple(seen)
+		elif _arena.turn:
 			seen.position.x = left
 			seen.size.x = _arena.width
 			_swing(flat.still, seen, eye)
-		elif _turn or not _near.visible:
-			_rest()
+		else:
+			if _turn or not _near.visible:
+				_rest()
+			_near.position = _fall.tremble
+			_boulders.position = _fall.tremble
+			# By the time it goes, the ones to either side have to be there.
+			seen = seen.grow_individual(_arena.width * _fall.soon, 0, _arena.width * _fall.soon, 0)
 		_near.tick(seen)
 		_boulders.tick(_arena, _near, seen, flat.still)
 		# The far side only ever turns up the right way round, so an upside-down spell leaves it be.
@@ -118,7 +143,10 @@ func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 				_block.make_next()
 		_raise(flat, dt, left / UNIT)
 		var tips := _tips() and not flat.still
-		if _near.visible:
+		if falls and _near.visible:
+			var fixed: Variant = _turn.from if _arena.world == Rules.World.TILT else _arena
+			_props.furnish(fixed, _near.transform, _near.ends, _near.ends, _fall.grown)
+		elif _near.visible:
 			_props.furnish(_arena, _near.transform, _near.ends, _square() if tips else Vector2.ZERO, _grown(true) if tips else 1.0)
 		if _far.visible:
 			_props.furnish(_arena.far, _far.transform, _far.ends, _square() if tips else Vector2.ZERO, _grown(false) if tips else 1.0)
@@ -148,6 +176,8 @@ func _rest() -> void:
 	_near.visible = true
 	_far.visible = false
 	_whirl.visible = false
+	_boulders.visible = true
+	_boulders.transform = Transform3D.IDENTITY
 
 
 # Whether the canyon is tipping over right now.
@@ -168,11 +198,11 @@ func _raise(flat: Overlay, dt: float, left: float) -> void:
 	var swing := Rules.World.SWING
 	var due := series.coming_in if series.coming == swing else _arena.world_left if _arena.world == swing else 0.0
 	var soon := series.phase == Series.Phase.PLAY and due > 0.0 and due <= Block.RISE
-	if _turn:
-		_way = _turn.way
-	elif soon:
+	if soon and not _turn:
 		_way = _arena.way
-	_block.tick(dt, not flat.still and not _tips() and (_turn.progress < DONE if _turn else soon))
+	elif _turn and _turn.way:
+		_way = _turn.way
+	_block.tick(dt, not flat.still and (_turn.kind == swing and _turn.progress < DONE if _turn else soon))
 	if _block.up > 0.0:
 		_block.stand(0, _far, left, _way)
 		_block.stand(1, _near, left, _way)
@@ -186,6 +216,22 @@ func _swing(still: bool, seen: Rect2, eye: Vector3) -> void:
 		_tip()
 	else:
 		_pose(seen.position.x, seen.end.x, eye)
+
+
+# The canyon falls onto its back or gets up again. Once it's down, the lying ground takes the rock's place.
+func _topple(seen: Rect2) -> void:
+	_turn = _arena.turn
+	_far.visible = false
+	_whirl.visible = false
+	close = false
+	hush = _fall.hush
+	_near.visible = not _fall.lies
+	_boulders.visible = _near.visible
+	if _near.visible:
+		_near.transform = _fall.leaning()
+		_near.spread(true)
+		_near.cut_loose(seen.position.x, seen.end.x, Vector2(seen.position.x, seen.end.x), false, _fall.grown)
+		_boulders.transform = _near.transform
 
 
 # The canyon goes round in one piece, like a wheel. Its middle is the same rock on both sides, only

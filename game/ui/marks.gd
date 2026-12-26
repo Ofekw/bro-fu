@@ -10,6 +10,7 @@ const Arena = preload("res://game/arena.gd")
 const Badge = preload("res://game/ui/badge.gd")
 const BroFu = preload("res://game/bro_fu.gd")
 const Controls = preload("res://game/controls.gd")
+const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Grave = preload("res://game/grave.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -40,6 +41,8 @@ const SALUTE := 82.0
 const BROAD := 24.0
 # Half the room for the line of a punch or a dive.
 const ARROW := 15.0
+# How much taller they show from above, while the canyon lies on its back.
+const NEARER := 1.12
 # From there to the near edge of a marker, on screen.
 const LIFT := 6.0
 # The gap between a marker and the button that hangs beyond it, how far an arm comes up out of the ground from
@@ -417,7 +420,7 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 		&"ko":
 			_hits.append(Hit.new(target, at, HUSH))
 			_hold_back(_marks[target], actor)
-			_fall(_marks[target], at)
+			_fall(_marks[target], at + Fall.shift(_body(target)))
 			# With nobody left to catch it, their teammate's head is out too.
 			for body: Fighter in series.fighters:
 				if body.head and not _in_play(body):
@@ -641,7 +644,12 @@ func pin(point: Vector2) -> Vector2:
 
 # The middle of them, or of their head if that's all there is, or of whoever is about to stand where a hand comes up.
 static func _middle(body: Fighter) -> Vector2:
-	return body.head.pos if body.head else body.grave.pos if _rising(body) else body.center() + Vector2(0, body.settle)
+	return body.head.pos if body.head else body.grave.pos if _rising(body) else body.center() + Vector2(0, body.settle) + Fall.shift(body)
+
+
+# Where their feet show.
+static func _feet(body: Fighter) -> Vector2:
+	return body.pos + Vector2(0, body.settle) + Fall.shift(body)
 
 
 # How much of the screen that covers. A hand stands as tall as a fighter, on the ground they lie in.
@@ -665,7 +673,7 @@ func _drift(body: Fighter, time: float) -> Vector2:
 func _figure(body: Fighter, side := WAIST) -> Rect2:
 	if body.hp <= 0:
 		return _remains(body)
-	return _patch(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down), Vector2(side, HEAD * 0.5))
+	return _patch(_feet(body) - Vector2(0, HEAD * 0.5 * body.down), Vector2(side, HEAD * 0.5))
 
 
 # All there is to see of a head on its own, or of a hand out of the ground. An arm for The Bro-Fu points up until
@@ -693,7 +701,7 @@ static func _flat(body: Fighter) -> bool:
 func _stretch(body: Fighter) -> Rect2:
 	var way := body.dash_way.abs()
 	var half := Vector2(way.x * LONG + way.y * FLAT, way.y * LONG + way.x * FLAT)
-	return _patch(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down), half)
+	return _patch(_feet(body) - Vector2(0, HEAD * 0.5 * body.down), half)
 
 
 # All the room they take, elbows and all: up to a raised fist, or along their dash.
@@ -705,7 +713,7 @@ func _reach(body: Fighter) -> Rect2:
 func _face(body: Fighter) -> Rect2:
 	if body.hp <= 0:
 		return _space(body)
-	return _patch(body.pos + Vector2(0, body.settle - (HEAD - FACE) * body.down), Vector2.ONE * FACE)
+	return _patch(_feet(body) - Vector2(0, (HEAD - FACE) * body.down), Vector2.ONE * FACE)
 
 
 # A piece of the arena on screen, from its middle and half its size.
@@ -729,7 +737,7 @@ static func _peak(body: Fighter) -> float:
 func _pose(body: Fighter) -> Rect2:
 	var tall := _peak(body)
 	var half := arena.view.basis_xform(Vector2(BROAD, tall * 0.5)).abs()
-	return Rect2(pin(body.pos - Vector2(0, tall * 0.5 * body.down)) - half, half * 2.0)
+	return Rect2(pin(body.pos + Fall.shift(body) - Vector2(0, tall * 0.5 * body.down)) - half, half * 2.0)
 
 
 func _landing(body: Fighter) -> Rect2:
@@ -767,7 +775,7 @@ func _hides_warning(body: Fighter, area: Rect2) -> bool:
 		return true
 	if body.arm > 0.0:
 		return false
-	var from := pin(body.center())
+	var from := pin(body.center() + Fall.shift(body))
 	var to := from
 	if body.diving and not _lands(body):
 		from = pin(body.pos)
@@ -811,7 +819,7 @@ func _striking(body: Fighter) -> bool:
 
 # The part of the screen where that can happen next.
 func _blow(body: Fighter) -> Rect2:
-	var from := pin(body.center())
+	var from := pin(body.center() + Fall.shift(body))
 	var way := Vector2(0, DROP * body.down) if body.diving else _punch(body)
 	return Rect2(from, Vector2.ZERO).expand(from + arena.view.basis_xform(way)).grow(ARROW)
 
@@ -934,7 +942,7 @@ func _waiting() -> bool:
 # Everything the marker of a living fighter shows.
 func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	var waiting := _waiting()
-	mark.feet = body.pos + Vector2(0, body.settle)
+	mark.feet = _feet(body)
 	mark.down = body.down
 	# It goes up faster than it comes back. A dive itself is too fast for the others to make way.
 	var bracing := _bracing(body)
@@ -943,7 +951,7 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 		mark.peak = _peak(body)
 	mark.brace = move_toward(mark.brace, float(bracing), 1.0 if still else dt / (0.06 if bracing else 0.2))
 	mark.room = move_toward(mark.room, float(posing), 1.0 if still else dt / (0.06 if posing else 0.2))
-	mark.tall = lerpf(HEAD, mark.peak, mark.brace)
+	mark.tall = lerpf(HEAD, mark.peak, mark.brace) * lerpf(1.0, NEARER, Fall.leant(arena))
 	mark.capacity = body.capacity
 	mark.take(body.ammo - int(_comes(body.id)))
 	var bare := not body.ammo and series.rules.fists
@@ -1457,7 +1465,7 @@ func _catch(body: Fighter) -> void:
 	var tint: Color = Look.CREW[body.id][0]
 	if body.head.windup >= 1.0 and not still:
 		tint = tint.lerp(Look.HOT, 0.5 + 0.5 * sin(time * 20.0))
-	var at := pin(mate.center() + Vector2(0, mate.settle))
+	var at := pin(_middle(mate))
 	var reach := arena.view.basis_xform(Vector2(CATCH, 0)).length()
 	var sheet := Pen.Sheet.new(self)
 	sheet.arc(at, reach + 1.5, 7.0, 1.0, Color(Look.INK, 0.55 * seen))

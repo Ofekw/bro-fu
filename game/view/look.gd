@@ -230,6 +230,40 @@ const DAY := {
 		[Color("fbdcb8"), 0.6], [Color("fa8cb0"), 1.1],
 	],
 	"far_seams": [],
+	# The canyon on its back, seen from above. Low is the ground between the hills, top what's on them and bed the floor
+	# of a hole. Bands are the layers of a side that faces the viewer, from the lowest ground up, and pits the same in a
+	# hole. Their alpha is where each one ends: in pixels, or as a share of how deep the hole is. Side is a slope to the
+	# right or left, far one that faces away, and lip the edge at the top of one, with how far that goes down. Sunny and
+	# shady are where the light comes from, for the ground and for the shadows of the hills. Shade is what's left of a
+	# colour out of the light and lift what the sky adds to it. Shadow is what's left of one below somebody, and glint the
+	# ripples on the water.
+	"lying": {
+		"low": Color("f5ae7c"),
+		"top": Color("fee7b6"),
+		"crown": Color("fff6dc"),
+		"bed": Color("e2957c"),
+		"side": Color("f79a52"),
+		"far": Color("f3b183"),
+		"lip": Color("fd8426", 5.0),
+		"bands": [Color("6a1fa8", 6.0), Color("f08468", 7.4), Color("a8329c", 17.0), Color("f7ab64", 18.4), Color("e2407a", 99.0)],
+		"pits": [Color("7a3a9c", 0.3), Color("b8507e", 0.6), Color("e07a58", 0.86), Color("fd8426", 1.0)],
+		"sunny": Vector3(0.55, 0.16, 0.82),
+		"shady": Vector3(0.97, -0.24, 0.55),
+		"shade": Color(0.52, 0.32, 0.6),
+		"lift": Color(0.07, 0.01, 0.21),
+		"gleam": Vector3(1.03, 1.08, 1.14),
+		"dim": Vector3(0.95, 0.84, 0.82),
+		"water": Color("187470"),
+		"shallow": Color("22807a"),
+		"glint": Color("9accb8"),
+		"shadow": Color(0.62, 0.45, 0.58),
+		"haze": Color("f9c9b0"),
+	},
+	# What flies up as it lands. Each has its colour and the one of its dark side.
+	"slam": {
+		"dust": [Color("ffe3b4"), Color("eea67c")],
+		"stones": [[Color("e2407a"), Color("9c1c74")], [Color("fd8426"), Color("c4443c")], [Color("a8329c"), Color("5c1c84")]],
+	},
 }
 const NIGHT := {
 	"sky": NIGHT_SKY,
@@ -337,6 +371,32 @@ const NIGHT := {
 	# Neon tubes between the bands: which band each sits on top of, its colour and its size.
 	# Alpha is how bright it burns.
 	"far_seams": [[2, Color(NEON_VIOLET, 0.15), 0.7], [6, Color(NEON_VIOLET, 0.15), 0.7]],
+	"lying": {
+		"low": Color("26128c"),
+		"top": Color("7228a4"),
+		"crown": Color("9a48bc"),
+		"bed": Color("1a0c70"),
+		"side": Color("52189a"),
+		"far": Color("4a1c98"),
+		"lip": Color("a84cc0", 4.0),
+		"bands": [Color("1c0f8c", 6.0), Color("4a3fc8", 7.6), Color("3a12a0", 17.0), Color("8a2a9c", 18.6), Color("8c1478", 99.0)],
+		"pits": [Color("0a0a5c", 0.34), Color("2a10a0", 0.66), Color("5c0e94", 0.88), Color("a84cc0", 1.0)],
+		"sunny": Vector3(0.55, 0.16, 0.82),
+		"shady": Vector3(0.97, -0.24, 0.55),
+		"shade": Color(0.42, 0.36, 0.66),
+		"lift": Color(0.0, 0.0, 0.08),
+		"gleam": Vector3(1.2, 1.2, 1.14),
+		"dim": Vector3(0.72, 0.68, 0.84),
+		"water": Color("170e5a"),
+		"shallow": Color("24167a"),
+		"glint": Color("6a58c8"),
+		"shadow": Color(0.36, 0.3, 0.6),
+		"haze": Color("4a1694"),
+	},
+	"slam": {
+		"dust": [Color("8f5ce0"), Color("4320a8")],
+		"stones": [[Color("8c1478"), Color("4a0c64")], [Color("4a3fc8"), Color("241c8c")], [Color("a84cc0"), Color("5c1c94")]],
+	},
 }
 
 # The bands of a rainbow, from the outside in.

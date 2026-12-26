@@ -1,0 +1,158 @@
+// The canyon on its back, seen from above at an angle. Every place on the map stays where it is on the screen, and
+// whatever is high up shows higher. Only cliffs that face the viewer show their layers.
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+
+uniform sampler2D heights : repeat_enable, filter_linear; // how high the cliffs are at the corner of every cell, in pixels
+uniform sampler2D banks : repeat_enable, filter_linear; // how far off the river every other one is. 1 is the bank
+uniform vec2 extent; // of the map, in pixels
+uniform float rise; // how far up the screen something shows for every pixel of height
+uniform float nearer; // the same towards the eye
+uniform float swell = 1.0; // how much of the hills has come up
+uniform float reach = 1000000.0; // how far up the map the ground goes, in pixels from the top of the one in the middle
+uniform vec3 sunny; // towards the light: right, north and up
+uniform vec3 shady; // the same for the shadows of the cliffs: which way to look, and how much higher the light is there with every pixel
+uniform vec3 shade : source_color; // what the dark leaves of a colour, and what it adds
+uniform vec3 lift : source_color;
+uniform vec3 gleam; // what the light does to a hillside turned towards it, and to one turned away
+uniform vec3 dim;
+uniform vec3 low : source_color; // level ground: below the cliffs, on top of them, and the floor of a hole
+uniform vec3 top : source_color;
+uniform vec3 bed : source_color;
+uniform vec3 crown : source_color; // what level ground turns to on the highest hills
+uniform vec3 side : source_color; // cliffs to the right and left, and the far ones
+uniform vec3 far : source_color;
+uniform vec4 lip : source_color; // the edge at the top of a cliff. a is how many pixels it goes down
+uniform vec4 bands[5]; // the layers of a cliff from its foot up. a is how high each one goes, in pixels
+uniform vec4 pits[4]; // the same for the walls of a hole, as a share of how deep it is
+uniform vec3 water : source_color;
+uniform vec3 shallow : source_color;
+uniform vec3 glint : source_color; // the ripples on it
+uniform float time; // in seconds
+uniform vec4 rings[10]; // where somebody has run through it: where, how wide the ring is by now and how much of it is left
+uniform vec4 shades[12]; // who has a shadow: where, how wide and how dark
+uniform vec3 shadow : source_color; // what that leaves of a colour
+uniform vec3 haze : source_color; // what ground far off turns to
+
+varying vec3 place;
+varying vec3 slant;
+varying vec4 own; // a number of its own, how much of its height is cliff, 1 for a cliff and 2 more if it was dug, and how high that cliff is, or less than 0 if there's no level ground on top
+varying vec4 kind; // how much it's turned to the viewer and away, how high the cliff is in its middle, and how high the floor of the hole is, both as a share of 96
+varying vec2 away; // how far up the maps this is, and how far from the eye
+
+float height_at(vec2 spot) {
+	return textureLod(heights, spot / extent + 0.5 / vec2(textureSize(heights, 0)), 0.0).r;
+}
+
+vec3 layer(float tall, float soft) {
+	vec3 color = bands[0].rgb;
+	for (int i = 1; i < 5; i++) {
+		color = mix(color, bands[i].rgb, smoothstep(-soft, soft, tall - bands[i - 1].a));
+	}
+	return color;
+}
+
+vec3 pit(float share, float soft) {
+	vec3 color = pits[0].rgb;
+	for (int i = 1; i < 4; i++) {
+		color = mix(color, pits[i].rgb, smoothstep(-soft, soft, share - pits[i - 1].a));
+	}
+	return color;
+}
+
+// Short strokes of light on the water. Each one comes, drifts along a little and goes.
+float ripple(vec2 spot, float blur) {
+	vec2 count = floor(extent / vec2(116.0, 34.0)) * 2.0;
+	vec2 cell = spot / extent * count;
+	cell.x += 0.5 * mod(floor(cell.y), 2.0);
+	vec2 which = mod(floor(cell), count);
+	float dice = fract(sin(which.x * 12.9898 + which.y * 78.233) * 43758.5453);
+	float age = fract(time * 0.16 + dice * 7.0);
+	vec2 off = (fract(cell) - 0.5) * extent / count;
+	off -= vec2((dice - 0.5) * 18.0 + (age - 0.5) * 16.0, (fract(dice * 13.0) - 0.5) * 7.0);
+	float wide = 17.0 * sin(PI * age) + 0.01;
+	float thin = 1.3 * (1.0 - off.x * off.x / (wide * wide));
+	return smoothstep(-blur, blur, thin - abs(off.y)) * step(0.35, fract(dice * 5.0));
+}
+
+void vertex() {
+	place = VERTEX;
+	slant = NORMAL;
+	own = vec4(UV, UV2);
+	kind = COLOR;
+	float high = own.y + (place.z - own.y) * swell;
+	VERTEX = vec3(place.x, rise * high - place.y, nearer * high);
+	away = vec2(INSTANCE_CUSTOM.x * extent.y - place.y, -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z);
+}
+
+void fragment() {
+	float tone = own.x - 0.5;
+	if (away.x > reach + tone * 120.0) {
+		discard;
+	}
+	float tall = own.y;
+	float hill = place.z - tall;
+	int what = int(own.z + 0.5);
+	float cliff = float(what & 1);
+	float dug = float(what > 1);
+	float soft = fwidth(tall) * 0.7 + 0.001;
+	vec3 level = mix(low, top, smoothstep(5.0, 29.0, kind.b * 96.0));
+	level = mix(level, crown, clamp(hill / 60.0, 0.0, 1.0) * 0.5);
+
+	float river = textureLod(banks, place.xy / extent + 0.5 / vec2(textureSize(banks, 0)), 0.0).r;
+	float edge = fwidth(river) * 0.7 + 0.001;
+	float dry = max(smoothstep(9.0, 12.0, tall), smoothstep(18.0, 24.0, place.z));
+	level *= mix(0.9, 1.0, max(smoothstep(1.32 - edge, 1.32 + edge, river), dry));
+	vec3 wet = mix(water, shallow, smoothstep(0.7 - edge, 0.7 + edge, river + 0.1 * sin(place.x * 0.05 + 1.7 * sin(place.y * 0.031))));
+	float blur = fwidth(place.y) * 0.7 + 0.001;
+	if (river < 1.0) {
+		float light = ripple(place.xy, blur);
+		for (int i = 0; i < 10; i++) {
+			if (rings[i].w > 0.0) {
+				vec2 off = place.xy - rings[i].xy;
+				off -= extent * floor(off / extent + 0.5);
+				off.y *= 1.6;
+				light = max(light, rings[i].w * smoothstep(-blur, blur, 1.4 - abs(length(off) - rings[i].z)));
+			}
+		}
+		wet = mix(wet, glint, light * smoothstep(0.98, 0.86, river));
+	}
+	level = mix(wet, level, max(smoothstep(1.0 - edge, 1.0 + edge, river), dry));
+	level = mix(level, bed, dug) * (1.0 + tone * 0.05);
+
+	float crest = own.w > 0.0 ? max(own.w, 14.0) : 40.0;
+	float front = kind.r;
+	vec3 rock = mix(mix(side, far, kind.g), layer(tall, soft), front);
+	rock = mix(rock, lip.rgb, smoothstep(-soft, soft, tall - own.w + lip.a) * front * step(0.0, own.w));
+	// The walls of a hole look the same all round.
+	float deep = max(crest - kind.a * 96.0, 1.0);
+	rock = mix(rock, pit((tall - kind.a * 96.0) / deep, soft / deep), dug);
+	vec3 color = mix(level, rock * (1.0 + tone * 0.1), cliff);
+
+	vec3 cut = vec3(fract(own.x * 7.3) - 0.5, fract(own.x * 13.7) - 0.5, 0.0) * mix(0.1, mix(0.34, 0.14, dug), cliff);
+	float sun = dot(normalize(slant + cut), sunny);
+	// The sides of a hill are all in the sun, but some more than others.
+	float turned = sun - sunny.z;
+	color *= mix(turned > 0.0 ? mix(vec3(1.0), gleam, min(turned / 0.14, 1.0)) : mix(vec3(1.0), dim, min(turned / -0.3, 1.0)), vec3(1.0), cliff);
+	float facing = mix(1.0, smoothstep(0.05, 0.75, sun), cliff);
+	// Whatever cliff is higher than the way to the light is in it.
+	float hidden = -8.0;
+	for (int i = 1; i <= 7; i++) {
+		float ahead = float(i) * 13.0;
+		hidden = max(hidden, height_at(place.xy + shady.xy * ahead) - tall - ahead * shady.z);
+	}
+	// The floor of a hole would be all dark.
+	facing *= mix(1.0, mix(0.36, 0.7, dug * (1.0 - cliff)), smoothstep(2.0, 4.0, hidden));
+	vec3 lit = color * mix(shade, vec3(1.0), facing) + lift * (1.0 - facing);
+
+	float under = 0.0;
+	for (int i = 0; i < 12; i++) {
+		if (shades[i].w > 0.0) {
+			vec2 off = place.xy - shades[i].xy;
+			off -= extent * floor(off / extent + 0.5);
+			off.y *= 2.1;
+			under = max(under, shades[i].w * (1.0 - smoothstep(shades[i].z * 0.72, shades[i].z, length(off))));
+		}
+	}
+	ALBEDO = mix(lit * mix(vec3(1.0), shadow, under), haze, smoothstep(45.0, 150.0, away.y) * 0.85);
+}

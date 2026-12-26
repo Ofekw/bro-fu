@@ -3,6 +3,7 @@ extends "res://game/field.gd"
 ## backdrop, shrinking as each part moves into 3D.
 
 const Icon = preload("res://game/ui/icons.gd")
+const Relief = preload("res://game/relief.gd")
 const Type = preload("res://game/ui/type.gd")
 # Every shot flies from the same spot beside the body, but each model's barrel ends somewhere else. A
 # shot is drawn as far ahead as that, and drops back to its real place in this many seconds. It never
@@ -61,8 +62,23 @@ func _face() -> void:
 	if not solid:
 		super()
 		return
-	# Stains belong to the rock too, so leave them out until it has turned.
-	_card = Transform2D(0, Vector2(-100000, 0)) if arena and arena.turn else Transform2D.IDENTITY
+	# Stains belong to the rock too, so leave them out until it has turned and while it lies.
+	_card = Transform2D(0, Vector2(-100000, 0)) if arena and (arena.turn or arena.tilt > 0.0) else Transform2D.IDENTITY
+
+
+## Every place where something shows that's as high up as it should be already. See moved in fall.gd.
+func spots(point: Vector2, reach: float) -> Array[Vector2]:
+	return super._images(point, reach)
+
+
+# On the canyon's back everything shows as high up as the ground there.
+func _images(point: Vector2, reach: float) -> Array[Vector2]:
+	var all := super(point, reach)
+	if arena.tilt >= 1.0 and arena.relief:
+		var high := Vector2(0, Relief.RISE * arena.relief.at(point))
+		for i: int in all.size():
+			all[i] -= high
+	return all
 
 
 func _ledges(side: Variant) -> void:
@@ -87,6 +103,8 @@ func _axis() -> void:
 	var kind: int = series.coming if due else arena.world
 	var left := series.coming_in if due else arena.world_left
 	if arena.turn or series.phase != Series.Phase.PLAY or not Rules.turns(kind) or left <= 0 or left > Series.HEADS_UP:
+		return
+	if kind == Rules.World.TILT:
 		return
 	draw_set_transform_matrix(_screen)
 	for side: int in [-1, 1]:
@@ -271,6 +289,9 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 
 # The fighters are models, and so is whatever guards them. That leaves the shadow at their feet and a few marks.
 func _fighter(body: Fighter, at: Vector2, _continuation := false) -> void:
+	# Seen from above they have a round shadow on the ground instead.
+	if arena.tilt > 0.0:
+		return
 	halo(at, 46, Color(PAINT[body.id], 0.30))
 	if body.ground:
 		box(at.x - 15, at.y + 16 * body.down - 2, 30, 4, Color(INK, 0.76))

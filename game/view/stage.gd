@@ -41,6 +41,8 @@ const BEFORE := 0.45
 # While the canyon lies on its side, going left or right takes the eye down to the valley floor or up
 # into the sky. This is how fast it drifts back, as a share of the way in a second.
 const DRIFT := 1.2
+# From this far up over the canyon on its back, a quarter turn being right above it, the ground hides all behind it.
+const GONE := 0.8
 
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
@@ -56,6 +58,8 @@ var backdrop := Backdrop.new()
 var weather := Weather.new()
 # Holds the backdrop, and tips it over with the rock.
 var land := Node3D.new()
+# Holds that, and takes it up out of sight as the eye climbs over the canyon.
+var brow := Node3D.new()
 var calm := Calm.new(1)
 var world := World.new()
 # What burns lights up the rock.
@@ -81,6 +85,7 @@ var dusk := Dusk.new()
 var _canvas := SubViewport.new()
 var _pane := _build(preload("res://game/view/flat.gdshader"), 2)
 var _lean := Vector2.ZERO
+var _climb := 0.0
 var _time := 0.0
 
 
@@ -95,7 +100,8 @@ func _ready() -> void:
 	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 	camera.add_child(sky)
-	add_child(land)
+	add_child(brow)
+	brow.add_child(land)
 	land.add_child(backdrop)
 	weather.sky = sky
 	weather.canyon = backdrop
@@ -210,8 +216,9 @@ func tick(dt: float, quiet := false) -> void:
 	actors.tick(overlay, dt)
 	if gore:
 		gore.tick(dt, quiet)
-	backdrop.tick(dt, quiet)
-	weather.tick(dt, quiet)
+	if land.visible:
+		backdrop.tick(dt, quiet)
+		weather.tick(dt, quiet)
 	if not quiet:
 		sky.tick(dt)
 	_time += dt
@@ -233,6 +240,9 @@ func tick(dt: float, quiet := false) -> void:
 func _line_up(dt := 0.0) -> void:
 	if solid:
 		world.tick(overlay, dt, _seen(), camera.position)
+		if world.lands:
+			jolt.land(series)
+	_look_down(world.climb)
 	_lay_land(dt)
 	traces.tick(dt, camera.position)
 	blows.tick(dt, camera.position)
@@ -262,6 +272,21 @@ func _lay_land(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"look_whip", world.whip.y)
 
 
+# The canyon falls onto its back, and the eye climbs over its lower edge to look down at it. So everything behind
+# it goes up and out of sight, about that edge.
+func _look_down(angle: float) -> void:
+	if angle == _climb:
+		return
+	_climb = angle
+	brow.transform = Transform3D.IDENTITY
+	if angle:
+		var edge := Transform3D(Basis.IDENTITY, place(Vector2(0, series.arena.TOP + series.arena.height)))
+		brow.transform = edge * Transform3D(Basis(Vector3.RIGHT, angle), Vector3.ZERO) * edge.affine_inverse()
+	sky.rise(angle)
+	land.visible = angle < GONE
+	sky.visible = land.visible
+
+
 # The middle of the map, or of the screen when there is none.
 func _middle() -> Vector2:
 	return Vector2(series.arena.width, series.arena.TOP + series.arena.bottom) * 0.5 if series else SCREEN * 0.5
@@ -272,7 +297,9 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		_dress()
 	if kind == &"butt":
 		shots.crash(overlay, actor, series.fighters[series.players.find(target)], at)
-	jolt.event(series, kind, at, value)
+	# When the canyon falls onto its back it has landed long before that's over.
+	if kind != &"turned" or not world.falls:
+		jolt.event(series, kind, at, value)
 
 
 # Paints and arranges everything for the map.
@@ -292,6 +319,7 @@ func _dress() -> void:
 		gore.dress(night)
 	land.transform = Transform3D.IDENTITY
 	sky.tip(0.0)
+	_look_down(0.0)
 	backdrop.position = place(_middle())
 	backdrop.arrange(key)
 	# It's always fine behind the menus.

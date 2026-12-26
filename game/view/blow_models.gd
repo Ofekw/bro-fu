@@ -180,6 +180,20 @@ static func puff() -> ArrayMesh:
 	return form.mesh()
 
 
+# A cloud of dust that rolls along to the right, with its biggest lump ahead. It has a radius of about 1.
+static func billow() -> ArrayMesh:
+	var form := Form.new()
+	# Where the middle of each lump is, and how big it is.
+	var lumps: PackedVector4Array = [Vector4(0.3, 0, 0, 0.62), Vector4(-0.26, 0.26, 0.04, 0.5), Vector4(-0.24, -0.3, -0.02, 0.44),
+		Vector4(0.02, 0.04, 0.36, 0.46), Vector4(-0.78, -0.02, 0, 0.32)]
+	for i: int in lumps.size():
+		var middle := Vector3(lumps[i].x, lumps[i].y, lumps[i].z)
+		var ball := Shape.sphere(1, 0.14, i + 1)
+		for j: int in range(0, ball.size(), 3):
+			form.tri(middle + ball[j] * lumps[i].w, middle + ball[j + 1] * lumps[i].w, middle + ball[j + 2] * lumps[i].w, Layer.OWNER)
+	return form.mesh()
+
+
 # A splinter of the floor.
 static func shard() -> ArrayMesh:
 	return _kite(Vector3(-11, 2, 19), 5.4, 5, Vector3(3.4, 2.1, 4)).mesh()
