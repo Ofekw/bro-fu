@@ -273,12 +273,14 @@ const SCRATCHES := Vector2(4, 10)
 const FULL_SPEED := 300.0
 const LURK_DB := -3.0
 # The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
-# won't leave it alone for this long runs out of breath by the third time, and from then on all it does is clack.
+# won't leave it alone for this long gets a mumble the second time, runs out of breath by the third, and from then on all
+# it does is clack.
 const ASIDE := 480.0
 const LEFT_PITCH := 0.841
 const PAUSE := 0.5
 const WINDED := 3
-const CLACK_DB := -5.0
+const MUMBLE_DB := -3.0
+const CLACK_DB := -8.0
 # The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
 const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
@@ -816,16 +818,16 @@ func _flick(gun: int) -> void:
 	_flicks = _flicks + 1 if _restless > 0 else 1
 	_restless = PAUSE
 	if _flicks < WINDED:
-		_lean(gun)
+		_lean(gun, 0.0, MUMBLE_DB if _flicks > 1 else 0.0)
 		return
 	var tired := _flicks == WINDED
-	_queue.append(Cue.new(&"pick_wheeze" if tired else &"pick_clack", _aside(gun), 0.0 if tired else CLACK_DB, 1.0 if gun else LEFT_PITCH, 0.0))
+	_queue.append(Cue.new(&"pick_wheeze" if tired else &"pick_clack", _aside(gun), MUMBLE_DB if tired else CLACK_DB, 1.0 if gun else LEFT_PITCH, 0.0))
 	_lean(gun, PAUSE)
 
 
 # The switch says which of the two guns is lit.
-func _lean(gun: int, wait := 0.0) -> void:
-	_queue.append(Cue.new(&"pick_right" if gun else &"pick_left", _aside(gun), 0.0, 1.0, wait))
+func _lean(gun: int, wait := 0.0, lift := 0.0) -> void:
+	_queue.append(Cue.new(&"pick_right" if gun else &"pick_left", _aside(gun), lift, 1.0, wait))
 
 
 func _aside(gun: int) -> Vector2:
