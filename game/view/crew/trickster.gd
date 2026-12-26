@@ -31,9 +31,17 @@ const MOONWALK := [
 ]
 const TAILS := TRAIL
 const SKULL_SIZE := Vector3(0.82, 0.86, 0.80)
+# How long his show on the podium takes before it starts over.
+const SHOW := 2.5
+# When he hits the ground in a faint, and how often he looks up from there to see whether anybody cares.
+const FAINTS := 1.16
+const PEEKS := 2.4
 
 var _whip := 0.0
 var _whipping := 0.0
+# How firmly the back of his hand is on his brow, and how far his eyes are shut.
+var _woe := 0.0
+var _shut := 0.0
 
 
 func _init() -> void:
@@ -596,13 +604,58 @@ func win() -> void:
 	swing_off(lerpf(-2.1, -1.9, low), 0.3, 0.5)
 
 
+func boast() -> void:
+	# Twice round on one toe with his coat flying, then a deep bow.
+	var now := fposmod(since, SHOW)
+	var whirl := sin(PI * clampf(now / 0.62, 0.0, 1.0))
+	var low := _during(now, 1.05, 1.25, 1.95, 2.20)
+	dials[TWIRL] = TAU * 2.0 * smoothstep(0.0, 0.62, now)
+	dials[FLARE] = 0.9 * whirl
+	hips(-0.02 - 0.06 * low, 0.660 - 0.05 * low + 0.03 * whirl, 0.10 + 0.50 * low, 0.55)
+	near_foot(lerpf(-0.22, 0.0, whirl), 0.0, 0.070 * (1.0 - whirl), 0.2 + 0.4 * low + 0.6 * whirl)
+	far_foot(lerpf(0.22, 0.12, whirl), 0.36 * whirl, -0.060, -0.15 + 0.6 * whirl)
+	torso(-0.15 + 0.75 * low, 0.25)
+	head(-0.25 + 1.0 * low, 0.6)
+	swing_gun(lerpf(lerpf(2.1, 0.5, low), 2.95, whirl), lerpf(0.35, 2.0, low) * (1.0 - whirl), lerpf(0.5, 0.1, low), 0.3 * low)
+	swing_off(lerpf(lerpf(-2.1, -1.9, low), -2.95, whirl), 0.3 * (1.0 - whirl), 0.5)
+
+
+func sulk() -> void:
+	# Woe is him. The back of his hand to his brow, a stagger, and he faints, flat on his back. Then he has to look up:
+	# has nobody seen that?
+	var drop := pow(clampf((since - FAINTS + 0.26) / 0.26, 0.0, 1.0), 2.0)
+	var lain := maxf(0.0, since - FAINTS)
+	var now := fposmod(lain, PEEKS)
+	var peek := _during(now, 1.05, 1.20, 1.72, 1.86)
+	var kick := exp(-6.0 * lain) if drop >= 1.0 else drop * drop
+	var twitch := maxf(0.0, sin(TAU * (now - 0.55) / 0.24)) if now > 0.55 and now < 0.91 and lain > 0.0 else 0.0
+	var sway := sin(since * 7.0) * smoothstep(0.0, 0.3, since) * (1.0 - drop)
+	hips(-0.03 + 0.05 * sway - 0.10 * drop, lerpf(0.665, 0.095, drop) + 0.05 * exp(-8.0 * lain) * absf(sin(lain * 13.0)), lerpf(-0.18, -1.50, drop), 0.75)
+	near_foot(lerpf(-0.17, 0.56, drop), 0.42 * kick + 0.02 * drop, 0.075, -1.35 * drop)
+	far_foot(lerpf(0.25 + 0.05 * sway, 0.52, drop), 0.03 * (1.0 + sway) * (1.0 - drop) + 0.62 * kick + 0.13 * twitch, -0.065, lerpf(0.30, -1.30, drop))
+	torso(lerpf(-0.32, 0.0, drop) + 0.62 * peek, 0.15)
+	head(lerpf(-0.60 + 0.08 * sway, -1.42, drop) + 1.35 * peek, lerpf(0.75, 0.95, drop) - 0.55 * peek, 0.12)
+	swing_gun(1.5, 1.5)
+	swing_off(lerpf(-1.05 - 0.15 * sway, 1.42, drop), lerpf(0.55, 0.0, drop), 0.45)
+	_woe = smoothstep(0.0, 0.18, since) * (1.0 - 0.75 * peek)
+	_shut = smoothstep(0.0, 0.2, since) * (1.0 - peek)
+	downed = drop > 0.6
+
+
+func carry() -> void:
+	if _woe > 0.0:
+		_place(GUN_X, trigger, bones[HEAD] * Vector3(0.115, 0.125, -0.030), bones[CHEST].basis * Vector3(0.7, 0.8, trigger), _woe)
+
+
 # The horns lag a beat behind the head and quiver when it stops. And he blinks.
 func fuss(dt: float) -> void:
 	var pull := clampf(speed * 0.016, -0.20, 0.20) + clampf(rise * 0.008, -0.16, 0.16) - 0.4 * gust
 	_whipping += ((pull - _whip) * 420.0 - _whipping * 16.0) * dt
 	_whip = clampf(_whip + _whipping * dt, -0.45, 0.45)
 	bones[HAT] = bones[HEAD] * Transform3D(Basis(Vector3.BACK, _whip), Vector3.ZERO)
-	var lids := 0.1 if fposmod(clock, 3.4) < 0.1 else 1.0
+	var lids := 0.1 if fposmod(clock, 3.4) < 0.1 else 1.0 - 0.85 * _shut
+	_woe = 0.0
+	_shut = 0.0
 	bones[FACE] = bones[HEAD] * Transform3D(Basis.from_scale(Vector3(1, lids, 1)), Vector3(0, 0.0735 * (1.0 - lids), 0))
 
 

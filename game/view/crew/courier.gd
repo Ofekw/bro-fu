@@ -28,12 +28,26 @@ const ELBOW_UP := Vector3(-0.7, 1.0, 0.15)
 const SCARF := TRAIL
 const TAIL := TRAIL + 6
 const BAG := TRAIL + 10
+# How long his show on the podium takes before it starts over, and when in it his cap is in the air.
+const SHOW := 2.7
+const TOSS := Vector2(1.20, 2.15)
+# The same for his fit, when he stamps on that cap this many times, and how long each takes.
+const FIT := 3.8
+const STAMPS := 3
+const STAMP := 0.30
 
 # Where the satchel's handle hangs from the hips, and where it is now.
 var _slung := SLUNG
 var _hook := SLUNG
 var _swing := 0.0
 var _swinging := 0.0
+# How far along its flight his cap is, how far down on the ground and how flat. At 0 it's on his head. And how firmly
+# he has it by the bill, or his bare head in both hands.
+var _flown := 0.0
+var _floored := 0.0
+var _crushed := 0.0
+var _clutch := 0.0
+var _rue := 0.0
 
 
 func _init() -> void:
@@ -199,6 +213,8 @@ func _head(kit: Facet) -> void:
 		Vector3(0.082, 0.028, 0.015), Vector3(0.082, 0.028, -0.015), Vector3(0.074, 0.110, 0.044), Vector3(0.074, 0.110, -0.044),
 		Vector3(0.008, 0.110, 0.066), Vector3(0.008, 0.110, -0.066), Vector3(-0.070, 0.105, 0.040), Vector3(-0.070, 0.105, -0.040),
 	])
+	# Under the cap he's as bald as an egg.
+	kit.skin([kit.ring(0.105, 0.066, 0.070, 0.058, 8), kit.ring(0.140, 0.060, 0.064, 0.052, 8), kit.ring(0.165, 0.040, 0.046, 0.034, 8)])
 	kit.hull([Vector3(0.076, 0.078, 0.010), Vector3(0.076, 0.078, -0.010), Vector3(0.106, 0.050, 0.0), Vector3(0.074, 0.044, 0.015), Vector3(0.074, 0.044, -0.015)])
 	kit.paint(VISOR, 0.55)
 	kit.on(HEAD, Vector3(0.010, 0.080, 0) * BIG, Vector3.ZERO, size)
@@ -563,8 +579,12 @@ func hang() -> void:
 
 
 func win() -> void:
-	# Signed for. Clicks both heels out to one side.
-	var hop := maxf(0.0, sin(clock * 8.0))
+	# Signed for.
+	_click(maxf(0.0, sin(clock * 8.0)))
+
+
+# Clicks both heels out to one side at the top of a hop.
+func _click(hop: float) -> void:
 	var tap := smoothstep(0.35, 0.9, hop)
 	hips(0.05 * hop, lerpf(0.66, 0.98, hop), 0.06 - 0.26 * hop, 1.05)
 	dials[TOES] = 1.0 - 0.6 * hop
@@ -576,10 +596,83 @@ func win() -> void:
 	swing_off(-2.65 - 0.20 * hop, -0.25, 0.35)
 
 
+func boast() -> void:
+	# Two clicks of the heels. Then his cap flies a lap of honour, and lands back on his head.
+	var now := fposmod(since, SHOW)
+	_click(absf(sin(PI * now / 0.45)) if now < 0.9 else 0.0)
+	var tips := _during(now, 0.90, 1.05, 1.12, 1.24) + _during(now, 2.03, 2.13, 2.25, 2.45)
+	if tips > 0.0:
+		grab(HEAD, Vector3(0.12, 0.14, 0.06))
+		dials[HOLD] = tips
+		swing_off(-2.65, -0.25, 0.35)
+	if now > 1.08 and now < 2.20:
+		swing_off(1.5, 0.0, 0.2)
+	dials[GAZE] = lerpf(0.85, 0.25, _during(now, 1.12, 1.30, 1.70, 2.10))
+	if now > TOSS.x and now < TOSS.y:
+		_flown = (now - TOSS.x) / (TOSS.y - TOSS.x)
+
+
+func sulk() -> void:
+	# Off with the cap, down with it, and he stamps it flat. Only then does he see what he has done, and breaks down over it.
+	var now := fposmod(since, FIT)
+	var beat := (now - 0.30) / STAMP
+	var part := fposmod(beat, 1.0)
+	var stamping := beat > 0.0 and beat < STAMPS
+	var high := sin(PI * minf(1.0, part / 0.62)) if stamping else 0.0
+	var hit := exp(-7.0 * (part - 0.62)) if stamping and part > 0.62 else 0.0
+	var slam := _during(now, 0.08, 0.24, 0.28, 0.40)
+	hips(-0.07 + 0.04 * hit, 0.66 - 0.07 * slam + 0.03 * high - 0.07 * hit, 0.12 + 0.25 * slam + 0.12 * hit, 0.60)
+	near_foot(0.15 - 0.03 * high, 0.03 + 0.36 * high, 0.060, -0.15 * high)
+	far_foot(-0.13, 0.0, -0.070)
+	torso(0.30 + 0.35 * slam + 0.15 * hit - 0.15 * high, 0.10)
+	head(0.60 - 0.10 * high + 0.12 * hit, 0.60)
+	# Fists from the shoulders all the way down with every stamp.
+	var pump := high if stamping else 0.25
+	swing_gun(lerpf(0.30, 0.75, pump), lerpf(0.05, 2.05, pump), 0.25)
+	swing_off(lerpf(-0.30, -0.75, pump), lerpf(-0.05, -2.05, pump), 0.25)
+	var knelt := _during(now, 1.28, 1.48, 3.36, 3.66)
+	if knelt > 0.0:
+		# On both knees, head thrown back. Then he folds up over it, and his shoulders shake.
+		var over := _during(now, 2.05, 2.40, 3.25, 3.45)
+		var sob := over * maxf(0.0, sin(since * 5.0)) * sin(clock * 30.0)
+		var stood := dials.duplicate()
+		hips(-0.12 - 0.05 * over, 0.36 - 0.06 * over, -0.10 + 0.55 * over, 0.85 - 0.20 * over)
+		near_foot(-0.52, 0.0, 0.085, 1.35)
+		far_foot(-0.47, 0.0, -0.085, 1.35)
+		torso(-0.28 + 0.80 * over + 0.05 * sob, 0.05)
+		head(-0.60 + 1.85 * over + 0.06 * sob, 0.80 - 0.15 * over)
+		for i: int in range(HIP_X, GUN_X):
+			dials[i] = lerpf(stood[i], dials[i], knelt)
+		downed = true
+	_rue = _during(now, 1.36, 1.58, 3.02, 3.18)
+	_clutch = _during(now, 0.0, 0.10, 0.18, 0.25) + _during(now, 3.04, 3.20, 3.44, 3.58)
+	_floored = pow(clampf((now - 0.10) / 0.16, 0.0, 1.0), 2.0) * (1.0 - smoothstep(3.22, 3.46, now))
+	if beat > 0.62:
+		var ago := (beat - 0.62 - minf(floorf(beat - 0.62), STAMPS - 1)) * STAMP
+		_crushed = lerpf(0.50, 0.80, exp(-14.0 * ago))
+
+
 # The satchel hangs from its strap and lags a beat behind the hips.
 func carry() -> void:
 	var hook := bones[HIPS].origin + _hook.rotated(Vector3.BACK, _swing * 0.5)
 	bones[BAG] = Transform3D(Basis(Vector3.BACK, _swing - dials[LEAN] * 0.45) * Basis(Vector3.UP, 0.42), hook)
+	if _floored > 0.0:
+		# Head over heels on its way down, and flat on the ground between his feet.
+		var mid := Vector3(0, 0.15, 0)
+		var size := Vector3(1.0 + 0.15 * _crushed, 1.0 - _crushed, 1.0 + 0.15 * _crushed)
+		var lying := Vector3(0.15, 0.008 + (0.15 - 0.082 * BIG) * (1.0 - _crushed), 0.05)
+		var spot := (bones[HEAD] * mid).lerp(lying, _floored) + Vector3(0.20, 0.06, 0.05) * sin(PI * _floored)
+		var turn := bones[HEAD].basis.orthonormalized().slerp(Basis(Vector3.UP, -0.35), _floored)
+		if _crushed <= 0.0:
+			turn = Basis(Vector3.BACK, -TAU * _floored) * turn
+		turn *= Basis.from_scale(Vector3.ONE.lerp(size, _floored))
+		bones[HAT] = Transform3D(turn, spot - turn * mid)
+	if _rue > 0.0:
+		for side: float in [trigger, -trigger]:
+			var elbow := bones[CHEST].basis * Vector3(0.25, 0.35, side)
+			_place(GUN_X if side == trigger else OFF_X, side, bones[HEAD] * Vector3(0.0, 0.19, 0.085 * side), elbow, _rue)
+	if _clutch > 0.0:
+		_place(OFF_X, -trigger, bones[HAT] * (Vector3(0.17, 0.10, 0.04) * BIG), Vector3(-0.6, 0.2, 1), _clutch)
 
 
 func fuss(dt: float) -> void:
@@ -589,6 +682,18 @@ func fuss(dt: float) -> void:
 	pull += clampf(rise * 0.045, -0.75, 0.30) + 0.6 * gust
 	_swinging += ((pull - _swing) * 160.0 - _swinging * 13.0) * dt
 	_swing = clampf(_swing + _swinging * dt, -0.9, 0.9)
+	if _flown > 0.0:
+		# Out in front of him and back, spinning flat, and down onto his head from above.
+		var away := sin(PI * _flown)
+		var mid := Vector3(0, 0.15, 0)
+		var spot := bones[HEAD] * mid + Vector3(0.80 * away, -0.12 * sin(TAU * _flown), 0.25 * away)
+		var turn := bones[HEAD].basis.orthonormalized().slerp(Basis.IDENTITY, away) * Basis(Vector3.UP, TAU * 4.0 * _flown)
+		bones[HAT] = Transform3D(turn, spot - turn * mid)
+	_flown = 0.0
+	_floored = 0.0
+	_crushed = 0.0
+	_clutch = 0.0
+	_rue = 0.0
 
 
 # The cap has slipped, and his bite lifts it.

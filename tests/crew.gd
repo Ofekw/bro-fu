@@ -34,7 +34,7 @@ const MIDDLE := Vector2(0, 0.5)
 const REACH := (Cast.Pulse.TARGET_RADIUS + 9.0) / Model.UNIT
 # How far the four may differ in how high or how far off centre they carry their body, on average.
 const SPREAD := 0.10
-# Speeds and lengths an act really has in a match, y down. Nobody can be shot in WIN or KO.
+# Speeds and lengths an act really has in a match, y down. Nobody can be shot in WIN or KO, or on the podium.
 const ACTS := {
 	Act.IDLE: [Vector2.ZERO, 60], Act.RUN: [Vector2(10.1, 0), 60], Act.LEAP: [Vector2(8, -16), 24],
 	Act.FALL: [Vector2(6, 14), 40], Act.FLIP: [Vector2(8, -14), 22], Act.CLING: [Vector2(0, 1.7), 60],
@@ -68,6 +68,7 @@ func _initialize() -> void:
 		_carry(who, problems)
 		_cock(who, problems)
 		_climb(who, problems)
+		_end(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
 			_rest(who, style, 108 + style, true, problems)
@@ -93,6 +94,38 @@ func _initialize() -> void:
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
+
+
+# What they do on the podium goes round and round. No limb may sink into the rock, and nothing may jump where it
+# starts over.
+func _end(who: int, problems: PackedStringArray) -> void:
+	var limbs := {
+		"head": Physique.HEAD, "hips": Physique.HIPS, "gun hand": Physique.HAND, "free hand": Physique.OFF_HAND,
+		"near knee": Physique.THIGH + 1, "far knee": Physique.THIGH + 5, "near foot": Physique.THIGH + 3, "far foot": Physique.THIGH + 7,
+	}
+	for act: Act in [Act.BOAST, Act.SULK]:
+		var model: Node3D = Model.build(who, 0)
+		var title := "%s in %s" % [NAMES[who], Act.keys()[act]]
+		var low := [INF, ""]
+		var far := [0.0, ""]
+		var was := {}
+		for tick: int in 12:
+			model.perform(Act.IDLE, STEP)
+		for tick: int in 400:
+			model.perform(act, STEP)
+			for limb: String in limbs:
+				var at: Vector3 = model.spot(limbs[limb])
+				if at.y < low[0]:
+					low = [at.y, "%s, tick %d" % [limb, tick]]
+				if tick > 0 and at.distance_to(was[limb]) > far[0]:
+					far = [at.distance_to(was[limb]), "%s, tick %d" % [limb, tick]]
+				was[limb] = at
+		print("%s: lowest %.3f (%s), fastest %.3f a tick (%s)" % ([title] + low + far))
+		if not is_finite(low[0]) or low[0] < -0.02:
+			problems.append("%s sinks into the rock: %.3f (%s)" % ([title] + low))
+		if far[0] > 0.35:
+			problems.append("%s jumps: %.3f (%s)" % ([title] + far))
+		model.free()
 
 
 # Plays every act at every angle, both ways, and returns where the body sits on average: how far

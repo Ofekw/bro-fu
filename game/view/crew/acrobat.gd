@@ -43,6 +43,10 @@ const BLADES := [
 	[Vector3(-0.074, 0.090, -0.006), 1.20, 0.135],
 ]
 
+# How long his show on the podium takes before it starts over, and how long he lies there between two slaps.
+const SHOW := 2.7
+const MOPE := 2.4
+
 # How far the crest lies back and the fins stand open, and where each is heading.
 var _crest := 0.0
 var _crest_to := 0.0
@@ -58,7 +62,7 @@ var _bent: Array[float] = [0.0, 0.0]
 # How far the head is lifted clear of the arms.
 var _raise := 0.0
 var _raise_to := 0.0
-# Set by the act that stands on its hands.
+# How far he's standing on his hands.
 var _props := 0.0
 
 
@@ -726,6 +730,45 @@ func win() -> void:
 	_halo_to = 1.0
 
 
+func boast() -> void:
+	# Over onto his hands, applause from both feet, once round, and back up.
+	var now := fposmod(since, SHOW)
+	var up := _during(now, 0.0, 0.36, 2.0, 2.3)
+	var clap := 0.5 + 0.5 * cos(now * 17.0)
+	var wide := 0.05 + 0.60 * clap
+	var lean := PI * up
+	var high := lerpf(0.66, 0.875, up) - 0.16 * sin(PI * up)
+	var leg := lerpf(0.66, 0.51 - 0.10 * clap, up)
+	var yaw := lerpf(0.5, PI, up)
+	dials[TWIRL] = 1.15 * up + TAU * smoothstep(1.30, 1.95, now)
+	hips(0.0, high, lean, yaw)
+	# His knees go over with him.
+	_knee_to.fill(_frame(lean, yaw, 0.0) * Vector3.RIGHT)
+	near_foot(-sin(lean) * leg + 0.02 * up, high - cos(lean) * leg, lerpf(hip, -wide, up), -1.6 * up)
+	far_foot(-sin(lean) * leg + 0.02 * up, high - cos(lean) * leg, lerpf(-hip, wide, up), -1.6 * up)
+	torso(0.0)
+	head((PI + 0.12) * up, lerpf(0.85, PI, up), 0.0)
+	swing_gun(2.6, 0.2, 0.4)
+	swing_off(-2.6, -0.2, 0.4)
+	_props = up
+	_halo_to = up
+
+
+func sulk() -> void:
+	# Flat on his face with his bottom in the air. A long sigh, then two slaps on the rock.
+	var now := fposmod(since, MOPE)
+	var sigh := _during(now, 0.75, 1.45, 1.50, 1.66)
+	var slap := maxf(0.0, sin(TAU * (now - 1.8) / 0.3)) if now > 1.8 else 0.0
+	hips(-0.10, 0.36 + 0.05 * sigh, 2.1 - 0.06 * sigh, 0.15)
+	near_foot(-0.42, 0.0, 0.10, 1.3)
+	far_foot(-0.40, 0.0, -0.10, 1.3)
+	torso(0.0, 0.1)
+	head(1.45 - 0.15 * sigh, 0.35)
+	swing_gun(-1.35, 0.0, 0.15)
+	swing_off(1.19 + 0.75 * slap, 0.0, 0.1)
+	_crest_to = -0.7 + 0.5 * sigh
+
+
 # Quick looks about, held between times, the way a bird does it. The crest flicks with each.
 func _look() -> void:
 	var at := clock * 1.7
@@ -777,12 +820,8 @@ func carry() -> void:
 		bones[FIN + i] = Transform3D(bones[CHEST].basis * Basis(Vector3.BACK, out - 0.20) * Basis.from_scale(Vector3.ONE * (0.001 if suit else 1.0)), at)
 	if _props > 0.0:
 		for side: float in [trigger, -trigger]:
-			var hand := Vector3(0.05, 0.12, -0.17 * side)
-			var to := hand - bones[CHEST] * (shoulder * Vector3(1, 1, side))
-			if side == trigger:
-				gun(to, Vector3(-1, 0, -side))
-			else:
-				off(to, Vector3(-1, 0, -side))
+			_place(GUN_X if side == trigger else OFF_X, side, Vector3(0.05, 0.12, -0.17 * side), Vector3(-1, 0, -side), _props)
+		sighted = false
 	_props = 0.0
 
 

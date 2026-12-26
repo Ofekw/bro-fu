@@ -183,6 +183,12 @@ class Trail:
 		spots[i] = where
 		_was[i] = where
 
+	# Lies down on the ground instead of hanging through it.
+	func rest_on(height: float) -> void:
+		for i: int in range(1, spots.size()):
+			if spots[i].y < height:
+				pin(i, Vector3(spots[i].x, height, spots[i].z))
+
 	# Turns it about the end it hangs from, against a body that tumbles, so it still streams the way
 	# it did.
 	func swing(by: Basis) -> void:
@@ -313,6 +319,11 @@ var _cocked := INF
 var blow := Vector2.RIGHT
 var thumbs := Vector2.ONE
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+# Set by an act that needs both hands open, and how far their palms turn away from the camera and towards each other.
+var unfurled := false
+var folded := 0.0
+# Set by an act that ends up on the ground, so that whatever hangs from the body comes to rest there as well.
+var downed := false
 # Set for a moment after a new body arrives, so its cloth starts at rest.
 var fresh := 0.0
 
@@ -566,6 +577,17 @@ func _ease(dial: int, to: Vector3, pole: Vector3, by: float) -> void:
 	for i: int in 3:
 		dials[dial + i] = lerpf(dials[dial + i], to[i], by)
 		dials[dial + 3 + i] = lerpf(dials[dial + 3 + i], pole[i], by)
+
+
+# 0, up to 1 between the first two moments and back down between the last two.
+static func _during(now: float, from: float, there: float, until: float, over: float) -> float:
+	return smoothstep(from, there, now) * (1.0 - smoothstep(until, over, now))
+
+
+# Puts a hand on a point in the picture once the chest is in place, so only from carry(). "dial" is the arm's first
+# one and "side" its shoulder's, "trigger" for the gun's.
+func _place(dial: int, side: float, at: Vector3, pole: Vector3, by := 1.0) -> void:
+	_ease(dial, at - bones[CHEST] * (shoulder * Vector3(1, 1, side)), pole, by)
 
 
 # Draws a fist back for a punch. "by" is how much of that is in place, and "strain" how much of the wait is over. The
@@ -1038,6 +1060,8 @@ func _limb(bone: int, from: Vector3, to: Vector3, pole: Vector3, upper: float, l
 func drape(stage: Transform3D) -> void:
 	var back := stage.affine_inverse()
 	for trail: Trail in trails:
+		if downed:
+			trail.rest_on(0.02)
 		hang_trail(trail, back)
 
 
@@ -1445,6 +1469,15 @@ func perch() -> void:
 
 
 func kneel() -> void:
+	pass
+
+
+# After a match, on the podium: the winner's own show, over and over, and how a loser takes it.
+func boast() -> void:
+	pass
+
+
+func sulk() -> void:
 	pass
 
 

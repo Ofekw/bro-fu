@@ -38,6 +38,7 @@ const GASP := TRAIL + 6
 const GLEE := TRAIL + 7
 const GONE := TRAIL + 8
 const SLEEVE := TRAIL + 9
+const WEEP := TRAIL + 10
 # How far the monitor tips toward the camera, so its top catches the light.
 const TIP := 0.40
 # The middle of the monitor, from the neck.
@@ -46,8 +47,10 @@ const SET := Vector3(-0.02, 0.130, 0)
 const REACH := 0.225
 # The cannon toes in toward the camera. Its line still runs dead along the aim, and its lit mouth shows.
 const TOE_IN := 0.36
+# How long he holds each of his three poses on the podium.
+const FLEX := 0.8
 
-enum Mood { SMILE, GRIT, GASP, GLEE, GONE }
+enum Mood { SMILE, GRIT, GASP, GLEE, GONE, WEEP }
 
 var _mood := Mood.SMILE
 # Whether this act keeps the cannon on the target, and how far that has eased in.
@@ -119,7 +122,7 @@ func _init() -> void:
 	crane = 0.20
 	sink = 0.0
 	span = 1.3
-	crown += range(CORD, SLEEVE)
+	crown += range(CORD, SLEEVE) + [WEEP]
 
 
 # --- Shape ---------------------------------------------------------------------------------------
@@ -146,7 +149,7 @@ func build_mesh() -> ArrayMesh:
 		var seat: Transform3D = model.bones[trail.root]
 		trail.settle(seat * trail.at, (seat.basis * trail.rest).normalized())
 	model.drape(Transform3D.IDENTITY)
-	for mask: int in [FACE, HAT, GRIT, GASP, GLEE, GONE]:
+	for mask: int in [FACE, HAT, GRIT, GASP, GLEE, GONE, WEEP]:
 		model.bones[mask] = model.bones[HEAD]
 	_still = model.bones
 	var kit := mould(23)
@@ -550,6 +553,9 @@ func _faces(kit: Facet) -> void:
 		_stroke(kit, GLEE, Vector2(0.056 * side, 0.058), Vector2(0.022 * side, 0.010), 0.030)
 		_stroke(kit, GONE, Vector2(0.026 * side, 0.002), Vector2(0.086 * side, 0.066), 0.026)
 		_stroke(kit, GONE, Vector2(0.086 * side, 0.002), Vector2(0.026 * side, 0.066), 0.026)
+		# Eyes shut tight, and tears all the way down.
+		_stroke(kit, WEEP, Vector2(0.090 * side, 0.056), Vector2(0.024 * side, 0.056), 0.026)
+		_stroke(kit, WEEP, Vector2(0.066 * side, 0.043), Vector2(0.066 * side, -0.066), 0.026)
 	_stroke(kit, HAT, Vector2(-0.044, -0.057), Vector2(0.044, -0.057), 0.022)
 	for i: int in 3:
 		_stroke(kit, GRIT, Vector2(-0.066 + 0.047 * i, -0.044), Vector2(-0.028 + 0.047 * i, -0.044), 0.036)
@@ -560,6 +566,7 @@ func _faces(kit: Facet) -> void:
 		grin.append(SET + Vector3(0.090, spot.y, -spot.x))
 	kit.quad(grin[0], grin[1], grin[2], grin[3])
 	_stroke(kit, GONE, Vector2(-0.060, -0.046), Vector2(0.060, -0.046), 0.024)
+	_stroke(kit, WEEP, Vector2(-0.030, -0.034), Vector2(0.030, -0.034), 0.056)
 
 
 # A power cord nobody ever plugs in.
@@ -1044,6 +1051,79 @@ func win() -> void:
 	_mood = Mood.GLEE
 
 
+func boast() -> void:
+	# A bodybuilder's show: three poses, each snapped into and held until he shakes.
+	var now := fposmod(since, FLEX)
+	var which := int(since / FLEX)
+	if which > 0:
+		_flex((which - 1) % 3)
+		var was := dials.duplicate()
+		_flex(which % 3)
+		var there := smoothstep(0.0, 0.11, now) + 0.12 * sin(PI * clampf((now - 0.08) / 0.16, 0.0, 1.0))
+		for i: int in DIALS:
+			dials[i] = lerpf(was[i], dials[i], there)
+	else:
+		_flex(0)
+	var strain := smoothstep(0.25, 0.70, now)
+	dials[SIDE] += 0.025 * strain * sin(clock * 44.0)
+	dials[COCK] += 0.035 * strain * sin(clock * 38.0)
+	_stream(Vector2(-2.0 + 3.0 * sin(clock * 9.0), 7.0))
+
+
+func _flex(which: int) -> void:
+	dials[TOES] = 1.40
+	dials[SPLAY] = 0.6
+	match which:
+		0:
+			# Both barrels.
+			hips(0.0, 0.565, 0.0, 1.45)
+			near_foot(-0.36, 0.0, 0.05)
+			far_foot(0.36, 0.0, -0.05)
+			torso(-0.04)
+			head(0.0, 1.35)
+			swing_off(-1.75, -1.55, 0.1)
+			swing_gun(1.75, 1.55, 0.1)
+			_mood = Mood.GLEE
+		1:
+			# The crab: fist against cannon, and everything else bulging.
+			hips(0.0, 0.46, 0.0, 1.45)
+			near_foot(-0.42, 0.0, 0.05)
+			far_foot(0.42, 0.0, -0.05)
+			torso(0.0)
+			head(0.10, 1.35)
+			swing_off(-0.85, 1.95, 0.30)
+			swing_gun(0.85, -1.95, -0.30)
+			_mood = Mood.GRIT
+		_:
+			# The archer, cannon at the sky.
+			hips(-0.06, 0.52, -0.15, 1.30)
+			near_foot(-0.46, 0.0, 0.05)
+			far_foot(0.34, 0.0, -0.05)
+			torso(-0.10)
+			head(-0.10, 0.9)
+			swing_off(-1.9, 4.25, 0.25)
+			swing_gun(2.35, 0.05, 0.1)
+			_mood = Mood.GLEE
+
+
+func sulk() -> void:
+	# On his bottom, kicking and hammering the ground, in floods of tears. It isn't FAIR.
+	var beat := sin(clock * 13.0)
+	var left := maxf(0.0, beat)
+	var right := maxf(0.0, -beat)
+	hips(0.0, 0.15 + 0.02 * absf(beat), -0.12, 1.30)
+	dials[TOES] = 1.40
+	dials[SPLAY] = 0.7
+	near_foot(-0.42, 0.03 + 0.12 * right, 0.34, -1.1)
+	far_foot(0.42, 0.03 + 0.12 * left, 0.28, -1.1)
+	torso(-0.05, 0.1, 0.10 * beat)
+	head(-0.18, 1.35, 0.14 * beat)
+	swing_off(lerpf(-0.75, -2.55, left), lerpf(0.45, -0.30, left), 0.25)
+	swing_gun(lerpf(0.75, 2.55, right), lerpf(-0.45, 0.30, right), 0.25)
+	_stream(Vector2(-1.5, 3.0))
+	_mood = Mood.WEEP
+
+
 # The set tips toward the camera, and nods a beat behind the shoulders.
 func carry() -> void:
 	var seat := bones[HEAD]
@@ -1145,8 +1225,8 @@ func _shake(dt: float) -> void:
 func _feel() -> void:
 	var seat := bones[HEAD]
 	var away := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), seat.origin)
-	var masks := [GRIT, GASP, GLEE, GONE]
-	for i: int in 4:
+	var masks := [GRIT, GASP, GLEE, GONE, WEEP]
+	for i: int in masks.size():
 		bones[masks[i]] = seat if _mood == i + 1 else away
 	if _mood == Mood.SMILE:
 		var lid := 0.12 if fposmod(clock, 3.1) < 0.11 else 1.0
@@ -1161,7 +1241,7 @@ func _feel() -> void:
 
 func pieces() -> PackedInt32Array:
 	var owners := super()
-	for bone: int in [GRIT, GASP, GLEE, GONE]:
+	for bone: int in [GRIT, GASP, GLEE, GONE, WEEP]:
 		owners[bone] = SKULL
 	owners[SLEEVE] = GUN_FORE
 	return owners

@@ -1,0 +1,15 @@
+{
+ "on": "linux",
+ "minutes": 8,
+ "commands": [
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--script",
+   "tests/probe_tail.gd"
+  ]
+ ],
+ "revs": {}
+}
