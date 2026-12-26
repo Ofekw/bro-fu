@@ -797,7 +797,7 @@ func _split(point: Vector2) -> bool:
 	return point.y > _origin.y and point.y < _origin.y + 40
 
 
-# Two more places for the prize to move to: somewhere high and somewhere deep, if possible.
+# Two more places for the prize to move to: somewhere high and somewhere deep, if possible, with room for a piñata.
 func _place_prizes() -> void:
 	for wanted: bool in [_rng.randi() & 1 == 1, false]:
 		var chosen: Spot
@@ -809,6 +809,8 @@ func _place_prizes() -> void:
 			for other: Vector2 in prizes:
 				closest = minf(closest, gap(spot.pos, other).length())
 			var score := minf(closest, 320) - spot.cost * 0.12 + (60 if spot.indoors == wanted else 0) + _rng.randf_range(0, 80)
+			if ground.reach_y(Rect2(spot.pos - Vector2(18, 2), Vector2(36, 1)), -120) > -120:
+				score -= 1000
 			if closest > 170 * _scale and score > best:
 				best = score
 				chosen = spot

@@ -714,6 +714,7 @@ func _worlds() -> void:
 		options.start_form = 0
 		options.shield = true
 		options.first = Arena.Rules.First.WORLD
+		options.pinata = false
 		options.heads_up = false
 		options.worlds = (1 << (rule - 1)) if rule else 0
 		options.forms = 1 << 2
@@ -773,6 +774,7 @@ func _heads_up() -> void:
 			inputs.seats[id].assign(id)
 		var options := Arena.Rules.new()
 		options.heads_up = true
+		options.pinata = false
 		options.first = Arena.Rules.First.WORLD
 		options.worlds = 1 << (FLIP - 1)
 		options.duration = 4
@@ -1226,17 +1228,19 @@ func _pinata_walls() -> void:
 	_ticks(game, 30)
 	if not flying or not game.pinata.hanging() or game.pinata.bands != 1 or said != ["gong -1 0"]:
 		_fail("A prize that flies into the walls must go back up, one hit from bursting, got %s" % [said])
-	# Everywhere the map can hang one after the first must have room for it to swing.
+	# Everywhere the map can hang one after the first must have room for it to swing, unless it's the only other place.
 	for key: int in 6:
 		var rules := _compact()
 		rules.pinata = true
 		var stage := _duel(Series.Mode.LAST, key, rules).arena
 		var pad := stage.pickups[0]
-		for stop: Vector2 in pad._stops.slice(1) + pad._shelter.slice(1):
-			pad.pos = stop
-			var hung := Series.Pinata.new(pad, stage)
-			if not stage.delta(hung.pos, stop).is_equal_approx(Vector2(0, 72)) or hung.length < 30 or stage.ground.hits(_wrapping(hung)):
-				_fail("On seed %d the piñata hangs at %s on %d px of rope, over %s" % [key, hung.pos, hung.length, stop])
+		for places: Array[Vector2] in [pad._stops, pad._shelter]:
+			for stop: Vector2 in places.slice(1):
+				pad.pos = stop
+				var hung := Series.Pinata.new(pad, stage)
+				var low := not stage.delta(hung.pos, stop).is_equal_approx(Vector2(0, 72)) or hung.length < 30
+				if (low and places.size() > 2) or stage.ground.hits(_wrapping(hung)):
+					_fail("On seed %d the piñata hangs at %s on %d px of rope, over %s" % [key, hung.pos, hung.length, stop])
 
 
 func _shield_supply() -> void:
@@ -2474,6 +2478,7 @@ func _compact() -> Arena.Rules:
 	rules.shield = true
 	rules.wide = false
 	rules.worlds = 0
+	rules.pinata = false
 	return rules
 
 

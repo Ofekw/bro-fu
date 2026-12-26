@@ -1672,6 +1672,7 @@ func _inverted_match() -> void:
 	_key(KEY_ENTER)
 	for id: int in [3, 8, 9]:
 		_pad(id, JOY_BUTTON_A)
+	game.rules.pinata = false
 	game.next_seed = 108
 	_play()
 	var bout := game.series

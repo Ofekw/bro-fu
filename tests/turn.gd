@@ -241,7 +241,9 @@ func _check_timing(effect: Rules.World) -> void:
 		[282, &"omen", -1, NORMAL], [342, &"world", -1, NORMAL], [384, &"turned", -1, NORMAL],
 	]
 	for facing: int in [-1, 1]:
-		var game := _match(6, _rules(true, effect), 2)
+		var rules := _rules(true, effect)
+		rules.pinata = false
+		var game := _match(6, rules, 2)
 		var arena := game.arena
 		var taker := Fighter.new(0, 0, arena.pickups[0].pos, arena)
 		taker.facing = facing

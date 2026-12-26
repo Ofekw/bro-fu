@@ -426,14 +426,19 @@ static func shape_for(key: int) -> Canyon.Shape:
 	return dice.randi_range(0, Canyon.SHAPES - 1) as Canyon.Shape
 
 
-# With Piñata on, a prize needs room to swing above its spot. The first spot always stays.
+# With Piñata on, a prize needs room to swing above its spot. The first spot always stays, and so do all the others
+# with enough room. If there are none, the roomiest one does, and it hangs lower there.
 func _hangable(stops: Array[Vector2]) -> Array[Vector2]:
-	if not rules.pinata:
+	if not rules.pinata or stops.size() < 2:
 		return stops
+	var rooms: Array[float] = []
+	for stop: Vector2 in stops:
+		rooms.append(-ground.reach_y(Rect2(stop - Vector2(18, 2), Vector2(36, 1)), -HANG_ROOM))
+	var most: float = rooms.slice(1).max()
 	var roomy: Array[Vector2] = [stops[0]]
-	for stop: Vector2 in stops.slice(1):
-		if ground.reach_y(Rect2(stop - Vector2(18, 2), Vector2(36, 1)), -HANG_ROOM) == -HANG_ROOM:
-			roomy.append(stop)
+	for i: int in range(1, stops.size()):
+		if rooms[i] == most:
+			roomy.append(stops[i])
 	return roomy
 
 

@@ -5,13 +5,15 @@ extends "res://game/view/air.gd"
 const Head = preload("res://game/head.gd")
 const Icon = preload("res://game/ui/icons.gd")
 
-# How tall the heart behind a teammate is, and how much bigger it gets when it opens.
+# How tall the heart behind a teammate is, and how much bigger it gets when it opens. It lies behind everything else
+# that hangs there, like the prize.
 const HEART := 58.0
-const BURST := 1.9
+const BURST := 1.45
+const BEHIND := 0.08
 # How long that lasts, how much of it is one flash, and how long its rays fly.
-const LIFE := 0.55
+const LIFE := 0.42
 const FLASH := 0.06
-const RAYS := 0.32
+const RAYS := 0.28
 # How far from the middle of a head the tip of its first arrow is, and how much farther right above it, where
 # its number hangs.
 const OUT := 42.0
@@ -91,8 +93,8 @@ func _guide(head: Head, mate: Fighter, tint: Color) -> void:
 func _draw_heart(at: Vector2, size: float, tint: Color, open := false) -> void:
 	var form := Basis.from_scale(Vector3.ONE * size)
 	for shift: Vector2 in _shifts(Rect2(at, Vector2.ZERO).grow(HEART * size)):
-		(_open_backs if open else _heart_backs).put(Transform3D(form, _spot(at + shift, DEPTH - 0.1)), Color(Look.INK, 0))
-		(_open_hearts if open else _hearts).put(Transform3D(form, _spot(at + shift, DEPTH)), tint)
+		(_open_backs if open else _heart_backs).put(Transform3D(form, _spot(at + shift, BEHIND)), Color(Look.INK, 0))
+		(_open_hearts if open else _hearts).put(Transform3D(form, _spot(at + shift, BEHIND + 0.04)), tint)
 
 
 func _draw_arrows(from: Vector2, way: Vector2, tint: Color) -> void:
@@ -160,10 +162,10 @@ func _draw_saves(dt: float) -> void:
 
 
 func _draw_rays(at: Vector2, part: float, tint: Color) -> void:
-	var far := lerpf(110.0, 40.0, (1.0 - part) * (1.0 - part))
+	var far := lerpf(85.0, 32.0, (1.0 - part) * (1.0 - part))
 	var size := Basis.from_scale(Vector3(1.6, 1.2, 1) * (1.0 - part))
 	for shift: Vector2 in _shifts(Rect2(at, Vector2.ZERO).grow(140)):
 		for k: int in 12:
 			var way := Vector2.from_angle(TAU * (k + 0.5) / 12)
 			var color := Color(Look.PAPER, 0) if k % 2 else tint
-			_rays.put(Transform3D(Basis(Vector3.BACK, -way.angle()) * size, _spot(at + way * far + shift, DEPTH + 0.05)), color)
+			_rays.put(Transform3D(Basis(Vector3.BACK, -way.angle()) * size, _spot(at + way * far + shift, BEHIND + 0.04)), color)

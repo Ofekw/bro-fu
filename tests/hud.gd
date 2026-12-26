@@ -433,6 +433,7 @@ func _picture() -> Image:
 # A knockout's skull wears the color of whoever is out, not of whoever did it.
 func _prize_and_skull() -> void:
 	_fresh_3d()
+	game.rules.pinata = false
 	game.rules.dynamic_camera = false
 	game.next_seed = 108
 	for id: int in 4:
@@ -961,6 +962,7 @@ func _announcer(seats: int) -> void:
 # all before anything changes. The end of one gets a warning too.
 func _warning() -> void:
 	_fresh_3d()
+	game.rules.pinata = false
 	game.rules.heads_up = true
 	game.rules.spikes = false
 	game.next_seed = 108
@@ -1271,6 +1273,7 @@ func _open_air(light := 0) -> void:
 	game.rules.light = light
 	game.rules.dynamic_camera = false
 	game.rules.spikes = false
+	game.rules.pinata = false
 	game.next_seed = 108
 	_key(KEY_ENTER)
 	_key(KEY_ENTER)

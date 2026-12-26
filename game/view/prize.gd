@@ -7,6 +7,7 @@ extends "res://game/view/air.gd"
 const Icon = preload("res://game/ui/icons.gd")
 const Pinata = preload("res://game/pinata.gd")
 const Powers = preload("res://game/powers.gd")
+const Rounds = preload("res://game/view/shot_models.gd")
 
 # Where in the canyon a bird may start: how far to the side and up, and how deep.
 const WAYS: Array[Vector3] = [
@@ -18,6 +19,9 @@ const LEAVE := 1.1
 const SIGN := 21.0
 const HEART := 16.0
 const LOOSE := 1.35
+# How far the light round it reaches then, and its rays.
+const GLOW := 62.0
+const RAY := 22.0
 # How far what isn't lit yet has sunk into the dark, like everything else that's asleep.
 const DIM := 0.62
 # How far up a bird its crest starts, and how far each of the feathers leans over once it's open.
@@ -34,6 +38,7 @@ var _signs := _part(Models.emblem("0", SIGN), 4)
 var _hearts := _part(Models.disc(HEART), 4)
 var _heart_backs := _part(Models.disc(HEART + 3.0), 4)
 var _shards := _part(Models.shard(), 32)
+var _glows := Part.new(Rounds.disc(), 4, Look.glow())
 var _birds := _part(Models.bird(), 8)
 var _wings := _part(Models.wing(), 16)
 var _eyes := _part(Models.disc(4.0), 48)
@@ -70,6 +75,11 @@ class Bird:
 		crest = prize.bands
 		# One that's hung up again is there at once, so its bird is too, almost.
 		near = 0.6 if prize.size >= 1.0 else 0.0
+
+
+func _init() -> void:
+	_parts.append(_glows)
+	add_child(_glows)
 
 
 func show_match(flat: Overlay) -> void:
@@ -221,7 +231,8 @@ func _draw_heart(form: Basis, middle: Vector3, prize: Arena.Pickup, lit: bool) -
 	_signs.put(Transform3D(form, middle + Vector3(0, 0, 6) / UNIT), Color(Look.INK if lit else tint, 0))
 
 
-# What was inside. At the top it's there for anyone: it grows in front of turning rays, and its parachute opens.
+# What was inside. It goes up as dark as it was before it was ready, so nobody thinks they can take it yet. At the
+# top its parachute opens and it lights up and grows, in front of turning rays: now it's there for anyone.
 func _draw_loose(prize: Pinata, dt: float) -> void:
 	_open = _open + dt if prize.catchable() else 0.0
 	_slack = move_toward(_slack, float(prize.grounded), dt / 0.2)
@@ -231,15 +242,18 @@ func _draw_loose(prize: Pinata, dt: float) -> void:
 	var form := Basis(Vector3.BACK, sway) * lerpf(1.0, LOOSE, open)
 	for shift: Vector2 in _shifts(Rect2(prize.pos, Vector2.ZERO).grow(75)):
 		var middle := _spot(prize.pos + shift, DEPTH)
-		_draw_heart(form, middle, prize.prize, true)
+		_draw_heart(form, middle, prize.prize, _open > 0.0)
 		if not _open:
 			continue
+		_glows.put(Transform3D(Basis.from_scale(Vector3.ONE * GLOW * open / UNIT), middle - Vector3(0, 0, 0.16)), tint)
 		if _slack < 1.0:
 			_draw_chute(prize.pos + shift, sway + (0.0 if prize.down > 0.0 else PI), Vector2(open * (1.0 + 0.4 * _slack), open * (1.0 - _slack)))
 		for i: int in 8:
 			var way := Basis(Vector3.BACK, TAU * i / 8 + (0.0 if _flat.still else _clock * 1.2))
-			var ray := way * Basis.from_scale(Vector3(0.9, 0.55, 0.9))
-			_shards.put(Transform3D(ray, middle + way.y * 20.0 / UNIT - Vector3(0, 0, 0.1)), Color(tint.lerp(Look.HOT, 0.4), 0))
+			# The long ones and the short ones take turns.
+			var long := 0.85 if _flat.still else 0.85 + 0.25 * sin(_clock * 9.0 + PI * i)
+			var ray := way * Basis.from_scale(Vector3(1.1, long * open, 0.3))
+			_shards.put(Transform3D(ray, middle + way.y * RAY / UNIT - Vector3(0, 0, 0.15)), Color(tint.lerp(Look.HOT, 0.4), 0))
 
 
 # A parachute over something here, leaning this far to the left.

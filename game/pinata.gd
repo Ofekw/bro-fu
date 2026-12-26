@@ -10,7 +10,7 @@ const RING := 5.0
 const HANG := 72.0
 const ROPE := 60.0
 ## Once it's loose: how close someone has to get to catch it, how soon anyone can, and how long it waits.
-const CATCH := 20.0
+const CATCH := 24.0
 const SLIP := 0.2
 const LIFE := 6.0
 # How fast it pops up, and off to the side the last hit was going. Then how fast it floats down.

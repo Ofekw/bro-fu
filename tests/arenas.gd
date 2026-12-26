@@ -64,9 +64,8 @@ func _problem(arena: Arena) -> String:
 	var prize := arena.pickups[0]
 	var stops: Array[Vector2] = []
 	for i: int in 3:
-		for other: Vector2 in stops:
-			if arena.delta(prize.pos, other).length() < 110:
-				return "the prize must move somewhere new each time"
+		if stops and arena.delta(prize.pos, stops[-1]).length() < 110:
+			return "the prize must move somewhere new each time"
 		stops.append(prize.pos)
 		prize.take()
 	if stops[0] != arena.heart:
