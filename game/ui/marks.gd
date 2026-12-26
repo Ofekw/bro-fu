@@ -828,7 +828,7 @@ func tick(dt: float) -> void:
 	_place(dt)
 	if series.bets:
 		for body: Fighter in series.fighters:
-			var open: bool = _human(body) and series.bets.waiting(body.id) and series.bets.asked[body.id] >= Series.Bets.REFLEX
+			var open: bool = series.bets.asks(body.id, series.controls.seats[body.id])
 			_asks[body.id] = float(open) if still else move_toward(_asks.get(body.id, 0.0), float(open), dt / (COMES if open else GOES))
 		for body: Fighter in series.fighters:
 			_gather(body, _marks[body.id], dt)

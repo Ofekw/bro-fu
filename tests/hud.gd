@@ -2035,10 +2035,12 @@ func _pays_carrier() -> void:
 
 
 # In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
-# that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot.
+# that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot. While
+# they choose, the score has a golden crown and shot for them.
 func _bets_shown() -> void:
 	_open_air(0, true)
 	var bout := game.series
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	var fan := bout.fighters[1]
 	fan.hp = 0
@@ -2053,7 +2055,11 @@ func _bets_shown() -> void:
 		elif step == 2:
 			marks.hear(&"paid", 1, 2, Vector2.ZERO, 1)
 		marks.tick(1.0)
+		board.tick(1.0)
 		var image := await _picture()
+		var golden := _painted(image, Rect2i(board.area()), Main.Ui.Look.GOLD[1])
+		if (golden >= 40) != (step == 0) or not marks.SCORE.encloses(board.area()):
+			_fail("The score should have a crown only while P2 chooses, and stay in its space: %d pixels at step %d, %s" % [golden, step, board.area()])
 		var row := PackedInt32Array()
 		for body: Main.Fighter in up:
 			row.append(_painted(image, _all_of(marks._marks[body.id]), Main.Ui.Look.CREW[1][0]))

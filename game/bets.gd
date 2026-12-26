@@ -30,6 +30,11 @@ func waiting(id: int) -> bool:
 	return id in asked and not row.is_empty() and backed.get(id, -1) not in row
 
 
+## The same for someone who has to be told. A computer doesn't.
+func asks(id: int, seat: Controls.Seat) -> bool:
+	return seat.source != Controls.CPU and waiting(id) and asked[id] >= REFLEX
+
+
 ## Which way to push for someone who's still up: -1 for left, 0 for up and 1 for right.
 func way_to(id: int) -> int:
 	var place := row.find(id)
