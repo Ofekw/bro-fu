@@ -29,8 +29,11 @@ const LINE := 2.2
 const SHOT := 5.6
 const STEP := 8.6
 const MOST := 72.0
-# How big the stone still is once the marker has drawn in to it.
-const SNUG := 0.68
+# How big the stone still is once the marker has drawn in to it, how tall its number is as a share of half the stone,
+# and how tall on that small one.
+const SNUG := 0.84
+const NUMBER := 1.2
+const LOUD := 1.45
 # How much lighter the shots are than their fighter, so they still count in front of one.
 const LIT := 0.4
 # How far the row jumps back as a shot leaves it.
@@ -250,9 +253,10 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 	if flash > 0.0:
 		var share := flash / FLASH
 		on.draw_mesh(_ring(id), null, Transform2D(0, Vector2.ONE * (1.6 - 0.6 * share), 0, Vector2.ZERO), Color(Look.HOT, share * strength))
-	var tall := STONE * 1.2
+	var tall := STONE * lerpf(NUMBER, LOUD, tight)
 	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
 	if tells():
+		tall = STONE * NUMBER
 		strength *= leaves * open
 		on.draw_set_transform(stone() + Vector2(_culprit() * zoom, 0), 0.0, Vector2.ONE * zoom)
 		on.draw_mesh(_beaked(by), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))

@@ -70,8 +70,9 @@ const WAIST := 10.0
 const SLIP := 12.0
 # How long a big stone takes to get back to its usual size.
 const SHRINK := 0.16
-# How solid all of a marker stays over any of the warnings above.
+# How solid all of a marker stays over any of the warnings above, and a small stone, which hides so little of them.
 const FAINT := 0.4
+const FAINT_STONE := 0.85
 # Around a blow, nothing pinned to the fight shows, so the screen belongs to the fist, the boots or the shot,
 # whoever they hit and the blood. It starts this long before a fist or boots can hit, and with boots this far
 # below the middle of whoever dives. After a knockout, or a shield that broke, it lasts this long and reaches
@@ -821,6 +822,8 @@ func _place(dt: float) -> void:
 		var hides := false
 		var least := HIDDEN if body.hp > 0 else GHOST
 		var whole := 0.0 if mark.late else _room_for(body, mark.box(), blows)
+		if whole == FAINT:
+			whole = lerpf(FAINT, FAINT_STONE, mark.tight)
 		mark.whole = move_toward(mark.whole, whole, dt / BLINK)
 		if body.hp > 0:
 			# Only the kit gets out of the way of a shot in flight. The shots everyone fires before the
