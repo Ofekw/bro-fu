@@ -35,6 +35,10 @@ const STEP := 16.0
 # How often its edge swells, and by how much.
 const BEAT := 5.0
 const SWELL := 0.35
+# Until it's full there are stripes in it, this wide, this far apart and leaning over by this much. They move out
+# from the middle, this fast.
+const STRIPE := Vector3(6.0, 14.0, 7.0)
+const MARCH := 42.0
 
 var _models: Dictionary[Boulder, Model] = {}
 var _faults: Dictionary[Ground.Island, Fault] = {}
@@ -107,6 +111,24 @@ class Strips:
 			if i:
 				var last := _points.size()
 				_order.append_array([last - 4, last - 2, last - 1, last - 4, last - 1, last - 3])
+
+	# How high a line like that is here. Its points are the middles of columns, and one at each end.
+	static func height(line: PackedVector2Array, x: float) -> float:
+		var i := clampi(floori((x - line[1].x) / Ground.CELL) + 2, 1, line.size() - 1)
+		return lerpf(line[i - 1].y, line[i].y, inverse_lerp(line[i - 1].x, line[i].x, x))
+
+	# A slanted stripe across a line like that, no further to the left or right than this.
+	func stripe(line: PackedVector2Array, from: float, to: float, low: float, high: float, half: float, color: Color) -> void:
+		if to <= low or from >= high:
+			return
+		var lean := STRIPE.z * 0.5 * (1.0 if from + to > line[0].x + line[-1].x else -1.0)
+		for spot: Vector2 in [Vector2(from + lean, -half), Vector2(to + lean, -half), Vector2(to - lean, half), Vector2(from - lean, half)]:
+			var x := clampf(spot.x, low, high)
+			_points.append(Vector3(x, -height(line, x) - spot.y, 0) / Terrain.UNIT + Vector3(0, 0, FRONT + 3 * LAYER))
+			_ways.append(Vector3.BACK)
+			_colors.append(Color(color, 0))
+		var last := _points.size()
+		_order.append_array([last - 4, last - 3, last - 2, last - 4, last - 2, last - 1])
 
 	func finish(mesh: ArrayMesh) -> void:
 		mesh.clear_surfaces()
@@ -196,7 +218,7 @@ func _warn(model: Model, piece: Boulder, arena: Arena, seen: Rect2, still: bool)
 		var at := Vector2(left + (i + 0.5) * Ground.CELL, spot.x)
 		if line and (not counts or absf(at.y - line[-1].y) > STEP):
 			var head := _time(maxf(0.0, soonest - HEADROOM), arena)
-			var box := _lay(strips, line, piece.digger, age / (piece.warning + head), beat)
+			var box := _lay(strips, line, piece.digger, age / (piece.warning + head), beat, 0.0 if still else age * MARCH)
 			area = area.merge(box) if area else box
 			line.clear()
 			soonest = INF
@@ -221,7 +243,7 @@ func _time(way: float, arena: Arena) -> float:
 
 # One stretch of that strip, over the middles of some columns. Ripe is how much of the time is over until the
 # rock comes down on someone's head there. Returns the box round it.
-func _lay(strips: Strips, middles: PackedVector2Array, digger: int, ripe: float, beat: float) -> Rect2:
+func _lay(strips: Strips, middles: PackedVector2Array, digger: int, ripe: float, beat: float, gone: float) -> Rect2:
 	var line := PackedVector2Array()
 	for i: int in middles.size():
 		var near := middles.slice(maxi(0, i - 1), i + 2)
@@ -238,15 +260,15 @@ func _lay(strips: Strips, middles: PackedVector2Array, digger: int, ripe: float,
 	var middle := (line[0].x + line[-1].x) * 0.5
 	var reach := (line[-1].x - middle) * minf(1.0, ripe)
 	var full := PackedVector2Array()
-	for i: int in line.size() - 1:
-		var from := maxf(line[i].x, middle - reach)
-		var to := minf(line[i + 1].x, middle + reach)
-		if from < to:
-			for x: float in [from, to]:
-				if not full or x > full[-1].x:
-					full.append(line[i].lerp(line[i + 1], inverse_lerp(line[i].x, line[i + 1].x, x)))
-	if full:
-		strips.band(full, STRIP, 0.0, tint, 3)
+	for spot: Vector2 in line:
+		var x := clampf(spot.x, middle - reach, middle + reach)
+		if not full or x > full[-1].x:
+			full.append(Vector2(x, Strips.height(line, x)))
+	strips.band(full, STRIP, 0.0, tint, 3)
+	for n: int in ceili((line[-1].x - middle) / STRIPE.y) + 1:
+		var out := fposmod(gone, STRIPE.y) + (n - 0.5) * STRIPE.y
+		strips.stripe(line, middle + out, middle + out + STRIPE.x, middle + reach, line[-1].x, STRIP, tint)
+		strips.stripe(line, middle - out - STRIPE.x, middle - out, line[0].x, middle - reach, STRIP, tint)
 	var box := Rect2(line[0], Vector2.ZERO)
 	for point: Vector2 in line:
 		box = box.expand(point)
