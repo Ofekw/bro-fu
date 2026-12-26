@@ -89,8 +89,9 @@ func tick(dt: float, eye: Vector3) -> void:
 	if _series:
 		_arena = _series.arena
 		var job: Objective = _series.job
-		# A stop moves to the new side with the rock, and nobody can earn anything there meanwhile.
-		var pays := job != null and _series.pay > 1 and _series.phase == Series.Phase.PLAY and not _arena.turn
+		# A stop moves to the new side with the rock and isn't shown meanwhile. Gold hangs where it is, like everyone else.
+		var held := _arena.turn == null or (job != null and job.mode == Series.Mode.PAY)
+		var pays := job != null and _series.pay > 1 and _series.phase == Series.Phase.PLAY and held
 		var since := _seen
 		_seen = float(pays) if _flat.still else move_toward(_seen, float(pays), dt / (COMES if pays else GOES))
 		if pays:

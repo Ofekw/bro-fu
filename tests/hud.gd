@@ -1990,7 +1990,7 @@ func _pays_double(alone: bool) -> void:
 
 
 # In Gold Rush that ×2 hangs beyond the number of whoever has the gold. At the top of the map, under the score and in a crowd
-# there's no room for both, and it still has to leave everyone, their numbers and the score alone.
+# there's no room for both, and it still has to leave everyone, their numbers and the score alone. It stays while the rock turns.
 func _pays_carrier() -> void:
 	_fresh_3d()
 	game.rules.photo_finish = true
@@ -2028,6 +2028,10 @@ func _pays_carrier() -> void:
 			clear = clear and not sign.intersects(marks._figure(other)) and not sign.intersects(marks._marks[other.id].box())
 		if bout.job.carrier != body or stakes._seen < 1.0 or not clear or (spot.x == 200.0 and spot.y == 400.0 and stakes._goal != 0.0):
 			_fail("With its carrier at %s the ×2 at %s should hang clear of everyone, their numbers and the score" % [spot, sign])
+	bout._change_world(Main.Rules.World.SWING, body)
+	_ticks(8)
+	if not bout.arena.turn or stakes._seen < 1.0:
+		_fail("The ×2 at the gold should stay while the rock turns: %.2f of it did" % stakes._seen)
 
 
 # In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
