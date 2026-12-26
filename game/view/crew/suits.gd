@@ -79,12 +79,12 @@ static func gun(hero: int, tints := PackedColorArray()) -> PackedVector3Array:
 
 static func shape(hero: int) -> Facet:
 	var kit := Facet.new(700 + hero)
-	# The gun has the colours of what comes out of it. On the back only these hold, and white isn't one of
-	# them: that's for what can hurt.
+	# The gun has the colours of what comes out of it. On the back only these hold, and neither white nor
+	# fire is one of them: those are for what can hurt.
 	kit.brash = [GUN, GUN + 1]
-	kit.loud = [NAVY, GOLD, VIOLET, LIME, EMBER, SCORCH, CREAM]
-	kit.deep = [FLAME, INDIGO]
-	kit.pale = [GLASS]
+	kit.loud = [NAVY, GOLD, VIOLET, LIME, CREAM]
+	kit.deep = [INDIGO]
+	kit.pale = [GLASS, EMBER]
 	kit.gloom = 0.0
 	kit.grain = 0.03
 	match hero:
@@ -123,8 +123,8 @@ static func _arc(kit: Facet, bone: int, at: Vector3, radius: float, wide: float,
 	kit.plate(bow, thick)
 
 
-# A gold plate with steel teeth that lean the way it turns.
-static func _saw(kit: Facet, bone: int, size: float, thick: float, count := 8) -> void:
+# A plate with steel teeth that lean the way it turns.
+static func _saw(kit: Facet, bone: int, size: float, thick: float, count := 8, plate := GOLD) -> void:
 	var teeth := PackedVector2Array()
 	for tooth: int in count:
 		for spot: Vector2 in [Vector2(0, 0.66), Vector2(0.04, 1.0), Vector2(0.5, 0.78)]:
@@ -132,7 +132,7 @@ static func _saw(kit: Facet, bone: int, size: float, thick: float, count := 8) -
 	kit.paint(WHITE)
 	kit.on(bone)
 	kit.plate(teeth, thick)
-	_lathe(kit, bone, Vector3.ZERO, SEEN, [Vector2(-0.9 * thick, 0.70 * size), Vector2(0.9 * thick, 0.70 * size)], [GOLD], 10)
+	_lathe(kit, bone, Vector3.ZERO, SEEN, [Vector2(-0.9 * thick, 0.70 * size), Vector2(0.9 * thick, 0.70 * size)], [plate], 10)
 
 
 # The block that swallows the fist.
@@ -157,10 +157,11 @@ static func _blaster(kit: Facet) -> void:
 	kit.box(Vector3(0.07, 0.055, 0.055))
 
 
-# A sawblade that never stops, and another one held between two prongs.
+# A sawblade that never stops, and another one held between two prongs. Only the one that's about to fly is
+# gold.
 static func _spin_doc(kit: Facet) -> void:
-	_saw(kit, PACK + 1, 0.25, 0.06)
-	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.07, 0.07), Vector2(0.08, 0.06)], [NAVY], 6)
+	_saw(kit, PACK + 1, 0.25, 0.06, 8, NAVY)
+	_lathe(kit, PACK, Vector3.ZERO, SEEN, [Vector2(-0.07, 0.09), Vector2(0.08, 0.075)], [GOLD], 6)
 	_grip(kit)
 	kit.paint(WHITE)
 	for side: float in [1.0, -1.0]:
@@ -181,13 +182,14 @@ static func _hype_man(kit: Facet) -> void:
 	_lathe(kit, GUN, Vector3.ZERO, AIMED, [Vector2(-0.06, 0.06), Vector2(0.05, 0.06), Vector2(0.28, 0.145), Vector2(0.31, 0.155), Vector2(0.30, 0.12), Vector2(0.18, 0.05)], [NAVY, VIOLET, WHITE, WHITE, NAVY])
 
 
-# A burning rock with its tail up behind it, and a mortar with the next one in its mouth.
+# A charred rock with its tail up behind it, and a mortar with the next one in its mouth. One crater is much
+# bigger than the others, or they'd be a pair of eyes.
 static func _tax_comet(kit: Facet) -> void:
-	kit.paint(FLAME)
+	kit.paint(NAVY)
 	kit.on(PACK, COMET)
 	kit.boulder(Vector3.ONE * 0.165, 0.07)
-	_lathe(kit, PACK, COMET + Vector3(0.045, 0.035, 0.12), SEEN, [Vector2(0, 0.05), Vector2(0.035, 0.04)], [NAVY], 6)
-	_lathe(kit, PACK, COMET + Vector3(-0.055, -0.055, 0.10), SEEN, [Vector2(0, 0.036), Vector2(0.03, 0.028)], [NAVY], 6)
+	for spot: Array in [[Vector3(0.028, 0.034, 0.12), 0.078], [Vector3(-0.085, -0.050, 0.09), 0.034], [Vector3(0.022, -0.098, 0.085), 0.030]]:
+		_lathe(kit, PACK, COMET + spot[0], SEEN, [Vector2(0, spot[1]), Vector2(0.035, spot[1] * 0.8)], [GOLD], 6)
 	kit.paint(EMBER)
 	kit.on(PACK + 1)
 	kit.spike(kit.ring(0.09, 0.095, 0.095, 0.095, 5), Vector3(0, 0.46, 0))
