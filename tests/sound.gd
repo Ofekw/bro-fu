@@ -58,6 +58,8 @@ func _run() -> void:
 	_gold()
 	_torches()
 	_switch()
+	_bets()
+	_balloon()
 	_patterns()
 	_menus()
 	_guide()
@@ -944,6 +946,96 @@ func _switch() -> void:
 	sound.free()
 
 
+# A bet says where the one they back is standing, and whose animal that is. Everyone who was right hears a shell for it,
+# after the chips and before the winner's animal.
+func _bets() -> void:
+	var inputs := Controls.new()
+	for i: int in 4:
+		inputs.seats[i].assign(i)
+	var rules := Rules.new()
+	rules.solo = true
+	rules.bets = true
+	rules.poison = false
+	rules.zombies = false
+	var game := Series.new(inputs, 57, Series.Mode.LAST, rules)
+	var arena := Stage.clear(game.arena)
+	Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
+	for i: int in 4:
+		game.fighters[i] = Fighter.new(i, i, Vector2([300, 1000, 560, 760][i], Stage.FLOOR), arena)
+	game.phase = Series.Phase.PLAY
+	var sound := _sound()
+	sound.tick(STEP, game)
+	game.event.connect(sound.event)
+	var play := func(ticks: int) -> void:
+		for i: int in ticks:
+			game.step(STEP)
+			inputs.end_tick()
+			sound.tick(STEP, game)
+	for id: int in 2:
+		game.pulses.append(Series.Cast.Pulse.new(game.fighters[2], game.fighters[id].center(), Vector2.RIGHT))
+	play.call(60)
+	for id: int in 2:
+		inputs.seats[id].button(Controls.RIGHT, true)
+	play.call(15)
+	var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"remote"][-1]
+	if _heard(sound, &"remote") != ["bet"] or voice.pitch_scale < 1.1:
+		_fail("Two people back whoever is on the right, which sounds like %s at %.2f" % [_heard(sound, &"remote"), voice.pitch_scale])
+	if _heard(sound, &"call") != ["call_goat"]:
+		_fail("They back P4, and that's the call of %s" % [_heard(sound, &"call")])
+	game.pulses.append(Series.Cast.Pulse.new(game.fighters[3], game.fighters[2].center(), Vector2.RIGHT))
+	for i: int in 60:
+		if game.phase == Series.Phase.PLAY:
+			play.call(1)
+	var shells := _heard(sound, &"ammo").size()
+	play.call(roundi(Sound.WIN_WAIT / STEP) - 2)
+	if _heard(sound, &"remote") != ["bet", "paid"] or _heard(sound, &"ammo").slice(shells) != ["ammo_shell", "ammo_shell"]:
+		_fail("Two bets pay, which sounds like %s and %s" % [_heard(sound, &"remote"), _heard(sound, &"ammo")])
+	sound.free()
+
+
+# The drum counts down the seconds that pay double, and then a point rings twice. While it's level after that, somebody blows
+# up a balloon, faster and faster. The next point bursts it. If there isn't one, it runs out of air like any other draw.
+func _balloon() -> void:
+	for winner: int in [1, -1]:
+		var inputs := Controls.new()
+		for i: int in 2:
+			inputs.seats[i].assign(i)
+		var game := Series.new(inputs, 5, Series.Mode.PAY)
+		game.phase = Series.Phase.PLAY
+		var sound := _sound()
+		sound.tick(STEP, game)
+		# What starts in a group within this long of something happening.
+		var play := func(seconds: float, group: StringName, happens := &"", actor := -1, value := 0) -> Array:
+			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[group]:
+				voice.stop()
+			if happens:
+				sound.event(happens, actor, -1, Sound.CENTRE, value)
+			for i: int in roundi(seconds / STEP):
+				game.elapsed += STEP
+				sound.tick(STEP, game)
+			return _heard(sound, group)
+		game.elapsed = game.rules.seconds - 5
+		for left: int in [5, 4, 3, 2, 1]:
+			var second: Array = play.call(1, &"round", &"double", -1, left)
+			if second[0] != ["double_one", "double_two", "double_three", "double_four", "double_five"][left - 1]:
+				_fail("With %d left it sounds like %s" % [left, second])
+		if play.call(0.2, &"job", &"point", 1, 6) != ["point_pay", "point_pay"]:
+			_fail("A point that pays double sounds like %s" % [_heard(sound, &"job")])
+		var start: Array = play.call(2.1, &"round", &"overtime")
+		play.call(10.6, &"round")
+		var end: Array = play.call(2.1, &"round")
+		var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"round"][-1]
+		if start != ["overtime", "overtime_puff", "overtime_puff"] or end.count("overtime_puff") < 4 or voice.pitch_scale < 1.7:
+			_fail("Somebody blows up a balloon, first with %s and then with %s at %.2f" % [start, end, voice.pitch_scale])
+		var over: Array = play.call(1, &"round", &"result", winner)
+		if over != (["overtime_bang", "win_rooster"] if winner == 1 else ["clack", "clack", "win_none"]):
+			_fail("Overtime is over, P%d has won, and it sounds like %s" % [winner + 1, over])
+		play.call(0, &"round", &"map")
+		if play.call(0.2, &"job", &"point", 1, 1) != ["point_pay"]:
+			_fail("The next map's points ring like the last one's")
+		sound.free()
+
+
 # A gun that fires three at once strums them, and one that also fires behind itself says its word backwards too. What it does
 # to people comes after the last bang. What a pattern holds back can be told by ear from what another one does: the same note
 # again, one that climbs, or one that answers. Everyone counts their own.
@@ -1228,7 +1320,7 @@ func _rumbles() -> void:
 			_fail("%s has nothing to do with either pad, but shook %s" % [one, felt])
 	if play.call([[&"ko", -1, 0]]).keys() != [3] or play.call([[&"cast", 3, -1]]).keys() != [0]:
 		_fail("A pad shook for somebody else: %s" % felt)
-	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"blast"]:
+	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"blast", &"double"]:
 		play.call([[kind, 0, 3]])
 		for pad: int in felt:
 			var lasts := 0.0

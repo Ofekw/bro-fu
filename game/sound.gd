@@ -136,6 +136,9 @@ const MIX := {
 	# gun and "nee" on a kazoo for the right one.
 	&"remote": [&"remote", -6.0, 0.0],
 	&"pick": [&"remote", -6.0, 0.0],
+	# Whoever is out can put a few chips on one of the others, and gets more back if they were right.
+	&"bet": [&"remote", -5.0, 0.03],
+	&"paid": [&"remote", -4.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -173,6 +176,10 @@ const MIX := {
 	# How a map starts and ends.
 	&"count": [&"round", -9.0, 0.0],
 	&"clack": [&"round", -9.0, 0.02],
+	# Where the last seconds pay double, there are twice as many drums in each as in the one before. If it's level after
+	# that, somebody blows up a balloon until a point bursts it.
+	&"double": [&"round", -4.0, 0.0],
+	&"overtime": [&"round", -5.0, 0.0],
 	&"go": [&"round", -3.0, 0.0],
 	&"five": [&"round", -6.0, 0.03],
 	&"done": [&"round", -5.0, 0.0],
@@ -281,6 +288,12 @@ const GHOULS := [1.0, 1.0, 0.749, 1.335]
 const SCRATCHES := Vector2(4, 10)
 const FULL_SPEED := Fighter.Grave.CRAWL
 const LURK_DB := -3.0
+# Once somebody has put their chips on a fighter, that one's animal says so, but not as loudly as when it takes a prize.
+# The winnings are counted out after the round is over, and then everyone who was right gets their shell.
+const BACKED_WAIT := 0.13
+const BACKED_DB := -2.0
+const PAID_WAIT := 0.05
+const PAID_SHELL := 0.42
 # The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
 # won't leave it alone for this long gets a mumble the second time, runs out of breath by the third, and from then on all
 # it does is clack.
@@ -316,6 +329,16 @@ const TOGETHER := 0.5
 const CLAP_WAIT := 0.34
 # The blocks start this long before the queue opens, and close on "go".
 const COUNT_IN := 0.5
+# A point that pays double rings twice, this far apart.
+const TWICE := 0.1
+const LAST_SECONDS := ["one", "two", "three", "four", "five"]
+# Nobody blows up a balloon without a deep breath. The puffs come this far apart at first and by the time it can't get any
+# bigger, and then they're this much higher and louder.
+const BREATHE_IN := 0.62
+const PUFF_GAP := Vector2(0.95, 0.45)
+const FULL := 15.0
+const FULL_PITCH := 1.9
+const FULL_DB := 2.0
 # The winner's animal lets go as the point lands on the board: see LAND in game/ui/board.gd.
 const WIN_WAIT := Series.RESULT_GUARD + 0.26
 # The fanfare lands on the third beat of a bar of the music, and that's when the word on the results page
@@ -372,6 +395,9 @@ var _late: Dictionary[int, int] = {}
 var _dashes: Array[int] = []
 # Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
 var _moles: Dictionary[int, Vector2] = {}
+# Whether points pay double by now, and how long until somebody blows into the balloon again, or 0 if there isn't one.
+var _double := false
+var _puff := 0.0
 # The gold that's on its way through the air, and how fast it was a tick ago if it has come off somebody's head.
 var _thrown: Series.Objective.Gold
 var _speed := Vector2.ZERO
@@ -595,7 +621,12 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"loot":
 			for i: int in value:
 				_soon(&"loot", at, 0.0, SCALE[i], LOOT_WAIT + i * LOOT_GAP)
-		&"point": _soon(_named("point", Rules.Mode, _series.mode), at, 0.0, _note(_series.side_of(actor), value))
+		&"point":
+			var bell := _named("point", Rules.Mode, _series.mode)
+			var side := _series.side_of(actor)
+			if _double:
+				_soon(bell, at, 0.0, _note(side, value - 1))
+			_soon(bell, at, 0.0, _note(side, value), TWICE if _double else 0.0)
 		# The gold turns over and over until it gets somewhere.
 		&"hurl":
 			_thrown = _series.job.gold
@@ -746,6 +777,14 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(kind, body.head.pos if body.head else body.center())
 			_lean(value, flies)
 		&"pick": _flick(value)
+		# The further right the one they back is standing, the higher the chips.
+		&"bet":
+			_soon(kind, at, 0.0, pow(LEFT_PITCH, -value))
+			_soon(_animal("call", _series.side_of(target)), at, BACKED_DB, 1.0, BACKED_WAIT)
+		&"paid":
+			var others := _queue.filter(func(next: Cue) -> bool: return next.name == kind).size()
+			_later(kind, PAID_WAIT)
+			_later(&"ammo_shell", PAID_SHELL + others * SHELL_GAP, 1.0 + 0.07 * others)
 
 		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as they
 		# hit it. If they got a shot of their own out of it, that clicks in once the ball has gone.
@@ -775,10 +814,20 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"go":
 			play(&"go")
 			_music.go()
+		&"double":
+			_double = true
+			_warn(StringName("double_" + LAST_SECONDS[value - 1]), 1.0)
+		# It's level, so the next point wins.
+		&"overtime":
+			_warn(kind, BREATHE_IN)
+			_puff = BREATHE_IN
 		&"result":
-			if _series and _series.timed: # Time's up.
+			if _puff > 0.0 and actor >= 0:
+				play(&"overtime_bang")
+			elif _series and _series.timed: # Time's up.
 				play(&"clack")
 				_later(&"clack", 0.16)
+			_puff = 0.0
 			if actor < 0:
 				_later(&"win_none", WIN_WAIT)
 				return
@@ -887,6 +936,8 @@ func _forget() -> void:
 	_popped = null
 	_watched = null
 	_thrown = null
+	_double = false
+	_puff = 0.0
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
@@ -1174,6 +1225,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_play_due(dt)
 		if series:
 			_count()
+			_inflate(dt)
 			_wind_back()
 			_swell()
 			_unfold()
@@ -1234,6 +1286,18 @@ func _count() -> void:
 				play(&"warning", CENTRE, 0.0, SCALE[2])
 	_clock = _series.clock
 	_elapsed = _series.elapsed
+
+
+# The tighter the balloon gets, the faster and higher they puff.
+func _inflate(dt: float) -> void:
+	if _puff <= 0.0:
+		return
+	_puff -= dt
+	if _puff <= 0.0:
+		var full := pow(clampf((_series.elapsed - _series.rules.seconds) / FULL, 0.0, 1.0), 0.75)
+		_puff = lerpf(PUFF_GAP.x, PUFF_GAP.y, full)
+		_warn(&"")
+		play(&"overtime_puff", CENTRE, FULL_DB * full, lerpf(1.0, FULL_PITCH, full))
 
 
 # As the board shows it.

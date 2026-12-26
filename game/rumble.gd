@@ -52,6 +52,8 @@ const FELT := {
 	&"hand": [TAP, NOTHING],
 	&"rise": [KNOCK, NOTHING],
 	&"pick": [TAP, NOTHING],
+	&"bet": [TAP, NOTHING],
+	&"paid": [TAP, NOTHING],
 }
 # How far up a rock can hang and still be somebody's problem, and how far away dynamite can.
 const LOOK_UP := 480.0
@@ -83,6 +85,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, _value: int) 
 		# The whole canyon locks into place, or something goes through it.
 		&"turned", &"blast": _everyone(KNOCK)
 		&"beam": _everyone(KICK)
+		# The last seconds of a map, which pay double.
+		&"double": _everyone(TAP)
 		&"waver":
 			_break_off(actor)
 			_break_off(target)
