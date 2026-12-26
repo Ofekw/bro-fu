@@ -229,18 +229,24 @@ func _check_beam() -> void:
 		_fail("Whoever sent the stone off can't send it back")
 
 
+# A match with one that's rolling and somebody with their feet this far from the top of it.
+func _above(off: Vector2) -> Series:
+	var game := _match()
+	var body := Fighter.new(1, 1, Vector2(1100, FLOOR), game.arena)
+	game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), game.arena), body]
+	game.arena.dig(SHOT, 21, Ground.YIELD, 0)
+	for tick: int in REV + 10:
+		game.step(STEP)
+	body.ground = null # Or the floor takes them back.
+	body.pos = game.arena.rollers[0].pos + Vector2(0, -Roller.RADIUS) + off
+	return game
+
+
 # Coming down on one that's rolling throws them off its front and its top. Off its back they just drop.
 func _check_bounce() -> void:
 	for ahead: float in [-24, 0, 24]:
-		var game := _match()
-		var body := Fighter.new(1, 1, Vector2(1100, FLOOR), game.arena)
-		game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), game.arena), body]
-		game.arena.dig(SHOT, 21, Ground.YIELD, 0)
-		for tick: int in REV + 10:
-			game.step(STEP)
-		var stone := game.arena.rollers[0]
-		body.ground = null # Or the floor takes them back.
-		body.pos = stone.pos + Vector2(ahead, -Roller.RADIUS - 8)
+		var game := _above(Vector2(ahead, -8))
+		var body := game.fighters[1]
 		body.velocity = Vector2(0, 400)
 		var highest := 0.0
 		for tick: int in 12:
@@ -248,6 +254,17 @@ func _check_bounce() -> void:
 			highest = minf(highest, body.velocity.y)
 		if body.hp <= 0 or (highest > -400 and ahead >= 0):
 			_fail("Coming down %.0f px ahead of its middle leaves %d hp and a speed of %.0f" % [ahead, body.hp, highest])
+	# About to fire a Bro-Fu they hang where they are while it rolls along underneath.
+	var game := _above(Vector2(24, 6))
+	var bounces: Array[int] = []
+	game.event.connect(func(kind: StringName, actor: int, _target: int, _at: Vector2, _value: int) -> void:
+		if kind == &"boing":
+			bounces.append(actor))
+	for tick: int in 12:
+		game.fighters[1].posing = true
+		game.step(STEP)
+	if bounces != [1] or game.fighters[1].hp <= 0:
+		_fail("One that rolls along under somebody who hangs there throws them off %d times and leaves %d hp" % [bounces.size(), game.fighters[1].hp])
 
 
 # A dash sends one that lies there off, away from whoever did it, and one that's coming, or about to, back where it came

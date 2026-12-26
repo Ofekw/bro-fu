@@ -1508,6 +1508,8 @@ func _run_over() -> void:
 			var off := arena.delta(stone.pos, body.center())
 			var pace := stone.velocity - body.velocity
 			if off.y * body.down < -0.8 * Arena.Roller.RADIUS and pace.y * body.down <= 0:
+				# Only once each time, even if they don't get away because they're about to fire the beam.
+				stone.struck |= 1 << body.id
 				body.spring(Vector2(stone.way * 0.4, -body.down).normalized(), 760.0)
 				event.emit(&"boing", body.id, stone.digger, body.pos, 0)
 				continue
