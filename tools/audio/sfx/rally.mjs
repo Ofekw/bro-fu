@@ -1,10 +1,11 @@
 // Return to Sender: dash at a shot and it goes back to whoever fired it, and from there on it's a game of tennis.
 // A racket, cries that get worse the longer it lasts, and a crowd that has seen it all until somebody misses.
-import { Filter, RATE, TAU, add, blank, clamp, drive, fall, filter, fold, make, mix, ring, rise, scale } from "../dsp.mjs";
+import { Filter, RATE, TAU, add, blank, clamp, drive, filter, fold, make, ring, rise, scale } from "../dsp.mjs";
 import { crack, slap, takes } from "../parts.mjs";
 import { along, crackle, throat } from "../voices.mjs";
 
-const SWING = 0.24; // How long a swing takes: SWING in game/sound.gd, which slows it down or speeds it up to last as long as the ball hangs.
+// How long a swing takes, and how long before the ball leaves somebody starts to push: SWING and LEADS in game/sound.gd.
+const SWING = 0.12, LEADS = { low: 0.11, mid: 0.16, top: 0.21 };
 
 /** A ball on strings: felt, a frame that gives, and a bed of strings that goes on singing. */
 function strings(random, hz, { long, felt, ping }) {
@@ -16,11 +17,8 @@ function strings(random, hz, { long, felt, ping }) {
   ]), 0, 0.6);
 }
 
-/** Got it. It sinks into the strings and stays there, spinning. */
-function caught(random) {
-  const out = strings(random, 470, { long: 0.012, felt: 0.7, ping: 0.8 }), felt = new Filter();
-  return add(out, make(0.17, t => felt.step(random.noise(), 1500 + 2600 * t / 0.17, 2.4).band * (0.55 + 0.45 * Math.sin(TAU * (38 + 90 * t) * t)) * rise(t, 0.01) * rise(0.17 - t, 0.05)), 0.004, 0.5);
-}
+/** Got it. */
+const caught = random => strings(random, 470, { long: 0.011, felt: 0.8, ping: 0.7 });
 
 /**
  * What they hit it with comes round, faster and faster, and stops dead where it meets the ball. The air goes from `low`
@@ -28,10 +26,10 @@ function caught(random) {
  */
 function swing(random, { low, high, thin = 0, flap = 0 }) {
   const air = new Filter(), strung = new Filter();
-  return make(SWING + 0.014, t => {
-    const near = clamp(t / SWING, 0, 1), x = random.noise(), hz = low * (high / low) ** near;
+  return make(SWING, t => {
+    const near = clamp(t / (SWING - 0.004), 0, 1), x = random.noise(), hz = low * (high / low) ** near;
     const wobble = flap ? 0.62 + 0.38 * Math.sin(TAU * flap * (1 + near) * t) : 1;
-    return (air.step(x, hz, 1.5).band * wobble + thin * strung.step(x, 2.9 * hz, 9).band) * near ** 1.4 * rise(SWING - t, 0.004);
+    return (air.step(x, hz, 1.8).band * wobble + thin * strung.step(x, 1.9 * hz, 9).band) * near ** 1.3 * rise(SWING - 0.002 - t, 0.004);
   });
 }
 
@@ -51,57 +49,63 @@ const iron = (random, hz, long) => add(ring(0.6, [1, 1.52, 2.41, 3.37, 4.6, 5.9]
 
 /** It lands in hot oil. */
 function fry(random) {
-  const out = blank(0.24), fat = fold(crackle(random, 0.22, { rate: 900, thin: 1, low: 2600, high: 9000, wide: 0 })), steam = new Filter();
-  add(out, iron(random, 420, 0.016), 0, 0.35);
-  add(out, make(0.22, t => steam.step(random.noise(), 6200 - 9000 * t, 1).band * rise(t, 0.012) * rise(0.22 - t, 0.12)), 0.004, 0.55);
-  return add(out, make(0.22, t => fat[Math.floor(t * RATE)] * rise(t, 0.004) * rise(0.22 - t, 0.1)), 0.004, 1.1);
+  const long = 0.1, out = iron(random, 420, 0.014).map(x => 0.45 * x), fat = fold(crackle(random, long, { rate: 1100, thin: 1, low: 3000, high: 9000, wide: 0 })), steam = new Filter();
+  return add(out, make(long, t => (0.55 * steam.step(random.noise(), 6500, 1).band + 1.1 * fat[Math.floor(t * RATE)]) * rise(t, 0.003) * rise(long - t, 0.07)), 0.003);
 }
 
-/** Bong. */
+/** Clack, and then bong. The clack is dry and over in a blink, so nobody shouts over it. */
 function pan(random, i) {
-  return add(scale(iron(random, 610 + 24 * i, 0.075), 0.8), slap(random, { low: 500, high: 3200, tau: 0.007 }), 0, 0.6);
+  const out = add(scale(iron(random, 610 + 24 * i, 0.055), 0.8), slap(random, { low: 500, high: 3200, tau: 0.007 }), 0, 0.6);
+  add(out, ring(0.04, [[2380, 0.0042, 1, 0], [3120, 0.0038, 1, 1], [3790, 0.0034, 0.9, 2], [4730, 0.003, 0.7, 3]]), 0, 2.6);
+  return add(out, crack(random, { low: 2000, high: 5200, tau: 0.0035, click: 0.6 }), 0, 2.3);
 }
 
-/** What comes out of somebody who puts their whole back into it, a syllable at a time. `rest` is how long they stop after one. */
-function grunt(random, i, syllables) {
-  const out = blank(0.6);
-  let at = 0;
-  for (const { hz, long, bend, mouth, rough = 0, push, air = 0.35, bright, ends = 0.45, rest = -0.01 } of syllables) {
-    const line = k => along(mouth.map(row => [row[0] * long, row[k]])), pitch = along(bend.map(([when, up]) => [when * long, up * hz * (1 + 0.06 * i)]));
-    const said = throat(random, long, pitch, [[line(1), 4, 1.1], [line(2), 6, bright[0]], [line(3), 6, bright[1]], [3700, 7, bright[2]]], {
-      gain: t => rise(t, 0.012) * mix(1, 0.7, t / long) * rise(long - t, ends * long), rough: t => rough * rise(t, 0.05), width: 0.055, jitter: 0.012, breath: 0.4,
-    });
-    // The h in front of it.
+/**
+ * What comes out of somebody who puts their whole back into it. It starts `lead` seconds before they hit the ball, holds
+ * its breath as they do, and is over before the ball gets anywhere. Every line goes through points of [seconds after the hit, value].
+ */
+function effort(random, i, lead, { hz, mouth, loud, rough = [[0, 0], [1, 0]], push, bright, puffs = [] }) {
+  const line = points => along(points.map(([t, value]) => [t + lead, value])), long = loud.at(-1)[0] + lead;
+  const row = k => line(mouth.map(shape => [shape[0], shape[k]])), pitch = line(hz), out = blank(long + 0.01);
+  for (const at of puffs) {
     const h = new Filter();
-    if (air) add(out, make(0.06, t => h.step(random.noise(), 1500, 0.8).band * rise(t, 0.006) * rise(0.06 - t, 0.035)), at, air);
-    add(out, drive(said, push, 0.2), at + 0.03);
-    at += long + rest;
+    add(out, make(0.04, t => h.step(random.noise(), 1500, 0.8).band * rise(t, 0.005) * rise(0.04 - t, 0.025)), at + lead, 0.5);
   }
-  return out;
+  return add(out, drive(throat(random, long, t => pitch(t) * (1 + 0.06 * i), [[row(1), 4, 1.1], [row(2), 6, bright[0]], [row(3), 6, bright[1]], [3700, 7, bright[2]]], {
+    gain: line(loud), rough: line(rough), width: 0.055, jitter: 0.012, breath: 0.4,
+  }), push, 0.2));
 }
 
-// Whoever has the racket holds a single long "haaah". The one with the pan barks twice: "huh-HA!" Both get worse, and by
-// the fifth it's a scream. The rows are [when, first resonance, second, third].
-const UH = [[0, 600, 1220, 2450], [1, 560, 1150, 2400]], HA = [[0, 640, 1300, 2500], [0.3, 800, 1300, 2550], [1, 700, 1150, 2450]];
+// Whoever has the racket pushes harder and harder through their teeth, and then lets go: "nnnng-AH!" The one with the
+// pan counts themselves in: "hup, hup, HA!" By the fifth time one is squealing and the other shouts.
 const EFFORTS = {
-  cry_low: [{ hz: 150, long: 0.32, bend: [[0, 0.96], [0.2, 1.08], [0.7, 1.05], [1, 0.8]], mouth: [[0, 480, 1750, 2500], [0.3, 560, 1820, 2550], [1, 430, 1600, 2450]], push: 2.4, bright: [1.2, 0.8, 0.4], ends: 0.3 }],
-  cry_mid: [{ hz: 215, long: 0.4, bend: [[0, 0.92], [0.2, 1.2], [0.7, 1.16], [1, 0.75]], mouth: [[0, 520, 1900, 2650], [0.25, 720, 1780, 2600], [1, 560, 1650, 2500]], push: 3, bright: [1.4, 1, 0.5], ends: 0.3 }],
-  cry_top: [{
-    hz: 380, long: 0.45, bend: [[0, 0.95], [0.25, 1.42], [0.6, 1.36], [1, 0.62]], rough: 0.1, push: 4, bright: [1.2, 1, 0.6],
-    mouth: [[0, 550, 2255, 3190], [0.14, 1045, 1870, 3080], [0.7, 1045, 1760, 3025], [1, 770, 1430, 2750]],
-  }],
-  huff_low: [
-    { hz: 150, long: 0.06, bend: [[0, 1.1], [1, 0.8]], mouth: UH, push: 2.4, air: 0.7, bright: [0.9, 0.6, 0.3], rest: 0.045 },
-    { hz: 190, long: 0.1, bend: [[0, 1.2], [0.3, 1.3], [1, 0.8]], mouth: HA, push: 2.6, air: 0.8, bright: [1.1, 0.7, 0.4] },
-  ],
-  huff_mid: [
-    { hz: 185, long: 0.065, bend: [[0, 1.1], [1, 0.85]], mouth: UH, push: 2.6, air: 0.8, bright: [1, 0.7, 0.4], rest: 0.045 },
-    { hz: 270, long: 0.15, bend: [[0, 1.1], [0.3, 1.35], [1, 0.75]], mouth: HA, push: 3.2, air: 0.9, bright: [1.3, 0.9, 0.5] },
-  ],
-  huff_top: [
-    { hz: 270, long: 0.08, bend: [[0, 1], [1, 1.15]], mouth: [[0, 420, 2100, 2900], [1, 380, 2250, 3000]], push: 3, air: 0.9, bright: [1.2, 0.9, 0.5], rest: 0.045 },
-    { hz: 360, long: 0.27, bend: [[0, 1.05], [0.25, 1.45], [0.6, 1.3], [1, 0.62]], rough: 0.12, mouth: [[0, 700, 1700, 2800], [0.2, 1050, 1650, 2900], [1, 760, 1350, 2700]], push: 4, air: 0.6, bright: [1.3, 1, 0.6] },
-  ],
+  cry_low: {
+    hz: [[-0.11, 128], [-0.02, 172], [0.03, 190], [0.11, 128]], mouth: [[-0.11, 300, 1150, 2350], [-0.015, 340, 1250, 2400], [0.025, 640, 1280, 2500], [0.11, 500, 1150, 2400]],
+    loud: [[-0.11, 0], [-0.07, 0.3], [-0.012, 0.55], [0, 0.1], [0.012, 0.1], [0.03, 1], [0.065, 0.8], [0.11, 0]], push: 2.6, bright: [1.1, 0.7, 0.4],
+  },
+  cry_mid: {
+    hz: [[-0.16, 160], [-0.02, 262], [0.03, 290], [0.13, 175]], mouth: [[-0.16, 300, 1350, 2500], [-0.015, 380, 1750, 2600], [0.025, 780, 1700, 2650], [0.13, 600, 1450, 2500]],
+    loud: [[-0.16, 0], [-0.1, 0.3], [-0.012, 0.6], [0, 0.1], [0.012, 0.1], [0.03, 1], [0.08, 0.8], [0.13, 0]], rough: [[-0.16, 0], [-0.02, 0.15], [0.03, 0]], push: 3, bright: [1.3, 0.9, 0.5],
+  },
+  cry_top: {
+    hz: [[-0.21, 225], [-0.02, 520], [0.03, 640], [0.09, 590], [0.15, 340]], mouth: [[-0.21, 330, 1950, 2900], [-0.015, 500, 2300, 3150], [0.025, 1045, 1870, 3080], [0.15, 800, 1500, 2800]],
+    loud: [[-0.21, 0], [-0.15, 0.25], [-0.012, 0.65], [0, 0.1], [0.012, 0.1], [0.03, 1], [0.09, 0.85], [0.15, 0]], rough: [[-0.21, 0], [-0.02, 0.2], [0.03, 0.12]], push: 3.8, bright: [1.3, 1, 0.6],
+  },
+  huff_low: {
+    hz: [[-0.1, 165], [-0.05, 150], [0.022, 200], [0.045, 245], [0.118, 150]], mouth: [[-0.1, 600, 1220, 2450], [-0.05, 560, 1150, 2400], [0.02, 800, 1300, 2550], [0.11, 700, 1150, 2450]],
+    loud: [[-0.1, 0], [-0.088, 0.6], [-0.06, 0.45], [-0.045, 0], [0.024, 0], [0.038, 1], [0.07, 0.8], [0.118, 0]], puffs: [-0.108], push: 2.6, bright: [1.1, 0.7, 0.4],
+  },
+  huff_mid: {
+    hz: [[-0.16, 190], [-0.115, 180], [-0.08, 235], [-0.035, 220], [0.01, 270], [0.035, 325], [0.13, 190]], mouth: [[-0.16, 580, 1250, 2450], [-0.035, 600, 1200, 2400], [0.02, 830, 1380, 2600], [0.13, 700, 1200, 2450]],
+    loud: [[-0.16, 0], [-0.149, 0.45], [-0.123, 0.35], [-0.108, 0], [-0.082, 0], [-0.071, 0.65], [-0.047, 0.5], [-0.032, 0], [0.024, 0], [0.038, 1], [0.085, 0.8], [0.138, 0]],
+    puffs: [-0.16, -0.09], push: 3, bright: [1.2, 0.8, 0.5],
+  },
+  huff_top: {
+    hz: [[-0.21, 255], [-0.135, 300], [-0.105, 360], [-0.035, 420], [0.01, 440], [0.035, 520], [0.15, 280]],
+    mouth: [[-0.21, 500, 1850, 2700], [-0.135, 350, 2200, 2900], [-0.1, 520, 1950, 2800], [-0.035, 380, 2250, 3000], [0.02, 900, 1700, 2850], [0.06, 1050, 1650, 2900], [0.15, 760, 1350, 2700]],
+    loud: [[-0.21, 0], [-0.195, 0.45], [-0.15, 0.4], [-0.13, 0], [-0.107, 0], [-0.092, 0.7], [-0.05, 0.6], [-0.03, 0], [0.024, 0], [0.038, 1], [0.1, 0.85], [0.158, 0]],
+    rough: [[0, 0], [0.03, 0.12]], puffs: [-0.21, -0.115], push: 3.8, bright: [1.3, 1, 0.6],
+  },
 };
 
 /** A shot gets in its way, and is a fly. */
@@ -136,14 +140,25 @@ function applause(random, seconds, often, keen = () => 1) {
   return out;
 }
 
-/** The ball is still going. The stand holds its breath a little higher every time. */
-function gasp(random) {
-  return drive(scale(stand(random, 0.4, 9, (hz, size, late) => {
-    const long = 0.34 - late, top = random.between(1.25, 1.45);
+/** Nobody in the stand dares to breathe out. It climbs until the ball comes down or gets somebody: see `_watch` in game/sound.gd. */
+function hold(random) {
+  const long = 3.2;
+  return drive(scale(stand(random, long, 11, (hz, size, late) => {
+    const mine = long - late, top = random.between(1.7, 1.9), open = row => along([[0, row[0] * size], [1.1, row[1] * size], [mine, row[2] * size]]);
     return {
-      long, pitch: along([[0, 0.92 * hz], [0.13, top * hz], [long, 1.04 * top * hz]]),
-      mouth: [[along([[0, 330 * size], [0.13, 420 * size], [long, 360 * size]]), 5, 1.2], [along([[0, 820 * size], [0.13, 960 * size], [long, 800 * size]]), 6, 1], [2400 * size, 6, 0.4]],
-      gain: t => rise(t, 0.09) ** 1.5 * rise(long - t, 0.12), breath: 0.8,
+      long: mine, pitch: along([[0, 0.85 * hz], [0.12, hz], [1.2, 1.42 * hz], [mine, top * hz]]), mouth: [[open([320, 450, 760]), 5, 1.2], [open([760, 900, 1200]), 6, 1], [2450 * size, 6, 0.4]],
+      gain: t => rise(t, 0.1) * (0.3 + 0.7 * rise(t, 1.6)) * rise(mine - t, 0.1), breath: 0.8, jitter: 0.016,
+    };
+  }), 0.4), 1.6, 0.1);
+}
+
+/** Ohhh. So close. */
+function pity(random) {
+  return drive(scale(stand(random, 0.62, 9, (hz, size, late) => {
+    const long = random.between(0.46, 0.56) - late, open = row => along([[0, row[0] * size], [0.12, row[1] * size], [long, row[2] * size]]);
+    return {
+      long, pitch: along([[0, 1.25 * hz], [0.1, 1.32 * hz], [long, 0.62 * hz]]), mouth: [[open([560, 640, 400]), 5, 1.2], [open([900, 960, 760]), 6, 1], [2400 * size, 6, 0.35]],
+      gain: t => rise(t, 0.05) * rise(long - t, 0.3), breath: 0.6,
     };
   }), 0.4), 1.6, 0.1);
 }
@@ -190,9 +205,9 @@ function roar(random) {
 export default [
   ...takes("rally", 2, caught, { dull: true }), ...takes("rally_hit", 2, hit),
   ...takes("rally_fry", 2, fry), ...takes("rally_pan", 2, pan),
-  ...takes("swing_strings", 2, random => swing(random, { low: 430, high: 2300, thin: 1.1 }), { dull: true }),
-  ...takes("swing_pan", 2, random => swing(random, { low: 260, high: 1250, flap: 13 }), { dull: true, loud: -16 }),
-  ...Object.entries(EFFORTS).flatMap(([name, said]) => takes(name, 2, (random, i) => grunt(random, i, said), { dull: true })),
-  ...takes("swat", 2, swat), ...takes("gasp", 2, gasp, { dull: true }),
+  ...takes("swing_strings", 2, random => swing(random, { low: 1100, high: 5200, thin: 0.8 })),
+  ...takes("swing_pan", 2, random => swing(random, { low: 600, high: 2700, flap: 22 }), { dull: true }),
+  ...Object.entries(EFFORTS).flatMap(([name, said]) => takes(name, 2, (random, i) => effort(random, i, LEADS[name.split("_")[1]], said), { dull: true })),
+  ...takes("swat", 2, swat), { name: "breath_1", make: random => [hold(random)], dull: true }, { name: "pity_1", make: random => [pity(random)], dull: true },
   { name: "how_rally_1", make: random => [crowd(random)], dull: true }, { name: "how_match_1", make: random => [roar(random)], dull: true },
 ];

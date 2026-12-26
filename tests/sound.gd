@@ -491,56 +491,83 @@ func _parachutes() -> void:
 		sound.free()
 
 
-# Someone catches a shot and sends it back. However long it hangs there, they hit it as it leaves, and nobody has blocked
-# anything, however perfect it was. Each side has its own way of doing that. The crowd takes notice once it has gone back
-# and forth, and is on its feet if a long one gets somebody, whatever suit it was fired from.
+# Someone catches a shot and sends it back. However long it hangs there, they swing and push so that both end as it leaves,
+# and nobody has blocked anything, however perfect it was. Each side has its own way of doing that. Once it has gone back
+# and forth, the crowd holds its breath until it gets somebody, or until it's gone and they're all sorry.
 func _tennis() -> void:
 	const AT := Vector2(640, 400)
 	var inputs := Controls.new()
 	for i: int in 2:
 		inputs.seats[i].assign(i)
 	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
-	for rally: Array in [[0, 1, ["cry_low"]], [1, 2, ["huff_low"]], [0, 3, ["cry_mid", "gasp"]], [1, 8, ["huff_top", "gasp"]]]:
+	game.phase = Series.Phase.PLAY
+	for rally: Array in [[0, 1, "cry_low", true], [1, 2, "huff_low", false], [0, 3, "cry_mid", true], [1, 8, "huff_top", false]]:
 		var side: int = rally[0]
 		var returns: int = rally[1]
+		var watched := returns >= Sound.WATCHED
 		var gear: Array = [["swing_strings", "rally_hit", "rally"], ["swing_pan", "rally_pan", "rally_fry"]][side]
-		var wanted: Array = gear + rally[2]
+		var wanted: Array = gear + [rally[2]] + (["breath"] if watched else [])
 		wanted.sort()
 		var sound := _sound()
 		sound.tick(STEP, game)
-		var ball := Series.Rally.new(game.fighters[side], game.fighters[1 - side], returns)
+		var voices: Array = sound.get(&"_groups")[&"rally"]
+		if watched: # The same breath goes on from one return to the next.
+			_send_back(game, sound, 1 - side, returns - 1)
+			sound.tick(STEP, game)
+			for voice: AudioStreamPlayer2D in voices:
+				if not _plays(voice, "breath"):
+					voice.stop()
+			sound.get(&"_queue").clear()
+		var ball := _send_back(game, sound, side, returns)
 		var hangs := -ball.age
-		game.cause = ball
-		game.fighters[side].refill_flash = 0.22 if returns == 1 else 0.0
-		for i: int in 3: # A fan is caught all at once.
-			sound.event(&"absorb", side, 1 - side, AT, 0)
-		sound.event(&"perfect", side, 1 - side, AT, 0)
-		sound.event(&"rally", side, 1 - side, AT, returns)
-		var swung := INF # When the swing is over.
+		var swung := INF # When the swing is over, and the push.
+		var pushed := INF
 		var hit := INF
 		for i: int in 30:
 			sound.tick(STEP, game)
-			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"rally"]:
+			for voice: AudioStreamPlayer2D in voices:
 				if is_inf(swung) and _plays(voice, gear[0]):
 					swung = i * STEP + voice.stream.get_length() / voice.pitch_scale
+				if is_inf(pushed) and _plays(voice, rally[2]):
+					pushed = i * STEP + Sound.LEADS[rally[2].get_slice("_", 1)] / voice.pitch_scale
 				if is_inf(hit) and _plays(voice, gear[1]):
 					hit = i * STEP
-		if absf(hit - hangs) > STEP or absf(swung - hangs) > 2 * STEP or _heard(sound, &"guard"):
-			_fail("The ball leaves after %f s, the swing ends after %f s and the hit comes after %f s, with %s" % [hangs, swung, hit, _heard(sound, &"guard")])
+		if absf(hit - hangs) > STEP or absf(swung - hangs) > 2 * STEP or absf(pushed - hangs) > 2 * STEP or _heard(sound, &"guard"):
+			_fail("The ball leaves after %f s, the swing ends after %f s, the push after %f s and the hit comes after %f s, with %s" % [hangs, swung, pushed, hit, _heard(sound, &"guard")])
 		var heard := _heard(sound, &"rally")
 		heard.sort()
 		if heard != wanted:
 			_fail("P%d sends a ball back for the %dth time with %s, not %s" % [side + 1, returns, heard, wanted])
 		if _heard(sound, &"ammo") != (["ammo_shell"] if returns == 1 else []):
 			_fail("Return %d puts %s in the gun of whoever caught it" % [returns, _heard(sound, &"ammo")])
-		game.how = &"rally"
-		sound.event(&"ko", side, 1 - side, AT, 0)
-		game.how = &""
+		if rally[3]:
+			game.how = &"rally"
+			sound.event(&"ko", side, 1 - side, AT, 0)
+			game.how = &""
+		game.pulses.clear()
 		game.cause = null
 		for i: int in 30:
 			sound.tick(STEP, game)
-		if _heard(sound, &"how") != ["how_match" if returns >= Sound.MATCH_POINT else "how_rally"]:
+		if rally[3] and _heard(sound, &"how") != ["how_match" if returns >= Sound.MATCH_POINT else "how_rally"]:
 			_fail("A knockout by a ball that was sent back %d times sounds like %s" % [returns, _heard(sound, &"how")])
+		if _playing(voices, "breath") or _playing(voices, "pity") != int(watched and not rally[3]):
+			_fail("After %d returns the crowd goes on with %s. The ball got somebody: %s" % [returns, _heard(sound, &"rally"), rally[3]])
+		sound.free()
+
+
+# Someone catches a whole fan at once, perfectly, and it's on its way back.
+func _send_back(game: Series, sound: Sound, side: int, returns: int) -> Series.Rally:
+	const AT := Vector2(640, 400)
+	var ball := Series.Rally.new(game.fighters[side], game.fighters[1 - side], returns)
+	game.pulses.clear()
+	game.pulses.append(ball)
+	game.cause = ball
+	game.fighters[side].refill_flash = 0.22 if returns == 1 else 0.0
+	for i: int in 3:
+		sound.event(&"absorb", side, 1 - side, AT, 0)
+	sound.event(&"perfect", side, 1 - side, AT, 0)
+	sound.event(&"rally", side, 1 - side, AT, returns)
+	return ball
 		sound.free()
 
 

@@ -100,11 +100,13 @@ const MIX := {
 	# A shot that's sent back and forth. One side has a racket and the other a frying pan, whoever swings cries out, the
 	# crowd gasps once it has lasted a while, and a shot that gets in its way is a fly.
 	&"rally": [&"rally", -4.0, 0.0],
-	&"swing": [&"rally", -6.0, 0.0],
-	&"cry": [&"rally", -6.0, 0.03],
-	&"huff": [&"rally", -6.0, 0.03],
-	&"gasp": [&"rally", -9.0, 0.02],
-	&"swat": [&"rally", -6.0, 0.04],
+	&"rally_pan": [&"rally", -2.0, 0.0],
+	&"swing": [&"rally", -11.0, 0.0],
+	&"cry": [&"rally", -3.0, 0.03],
+	&"huff": [&"rally", -3.0, 0.03],
+	&"breath": [&"rally", -14.0, 0.0],
+	&"pity": [&"rally", -10.0, 0.0],
+	&"swat": [&"rally", -1.0, 0.04],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -213,17 +215,24 @@ const RUBBLE_WAIT := 0.25
 # it. The more often the ball has been sent back, the more that takes out of them. The third and fourth side share all
 # of it with the first two, in a voice of their own.
 const GEAR: Array[Array] = [[&"rally", &"swing_strings", &"rally_hit", "cry"], [&"rally_fry", &"swing_pan", &"rally_pan", "huff"]]
-# How long a swing takes at the pitch it was made at. In the game it lasts as long as the ball hangs.
-const SWING := 0.24
 const EFFORTS := ["low", "low", "mid", "mid", "top"]
 const LUNGS := [1.05, 1.0, 0.78, 1.33]
+# How long before the hit a swing starts, a little quicker each time, and how long before it whoever swings starts to
+# push. That way nearly all of a return is over before the ball gets to the next one.
+const SWING := 0.12
+const QUICKER := 0.06
+const LEADS := {"low": 0.11, "mid": 0.16, "top": 0.21}
 # From the third time on everybody watches, a little more out of breath each time, and by the eighth nothing can climb
 # any further. A knockout after this many was worth standing up for.
 const WATCHED := 3
 const LONGEST := 8
 const MATCH_POINT := 4
-const GASP_WAIT := 0.06
 const SEMITONE := 1.0595
+const BREATH_DB := 1.0
+# The ball is faster every time, so it's hit harder.
+const HARDER_DB := 0.5
+# How long it stays quiet for the ball once it has left. The next one to catch it asks for more.
+const QUIET := 0.9
 # The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
 const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
@@ -329,6 +338,9 @@ var _hush := 0.0
 var _cutting := false
 # What has burst out of the piñata and can't be caught yet.
 var _popped: Series.Pinata
+# The ball the whole crowd is holding its breath for, and the voice that does it.
+var _watched: Series.Rally
+var _breath: AudioStreamPlayer2D
 
 
 func _ready() -> void:
@@ -569,6 +581,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"hit": _soon(&"break", at)
 		&"ko":
 			_kills.append(at)
+			if _series and _series.how == &"rally":
+				_watched = null # Nobody's sorry about that.
 			var word := _killer()
 			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
@@ -596,20 +610,24 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			for block: String in ["guard", "perfect"]:
 				while _newest(block):
 					_drop(block)
+			var ball := _series.cause as Series.Rally
+			var hangs := -ball.age
 			var nth := mini(value, LONGEST)
 			var higher := _step(nth - 1)
-			var hangs := -_series.cause.age
 			var side := _series.side_of(actor)
 			var gear := GEAR[side % GEAR.size()]
-			_soon(gear[0], at, 0.0, higher)
-			_soon(gear[1], at, 0.0, SWING / hangs)
-			_soon(gear[2], at, 0.0, higher, hangs)
-			var cry := StringName("%s_%s" % [gear[3], EFFORTS[mini(nth, EFFORTS.size()) - 1]])
-			_soon(cry, at, 0.0, LUNGS[side] * pow(SEMITONE, maxi(nth - EFFORTS.size(), 0)), hangs)
+			var harder := HARDER_DB * (nth - 1)
+			_soon(gear[0], at, harder, higher)
+			var quick := 1.0 + QUICKER * (nth - 1)
+			_soon(gear[1], at, 0.0, quick, hangs - SWING / quick)
+			_soon(gear[2], at, harder, higher, hangs)
+			var effort: String = EFFORTS[mini(nth, EFFORTS.size()) - 1]
+			var lungs: float = LUNGS[side] * pow(SEMITONE, maxi(nth - EFFORTS.size(), 0))
+			_soon(StringName("%s_%s" % [gear[3], effort]), at, harder, lungs, hangs - LEADS[effort] / lungs)
 			if nth >= WATCHED:
 				# Quiet, please.
-				_warn(&"", hangs + GASP_WAIT + 0.4)
-				_later(&"gasp", hangs + GASP_WAIT, pow(SEMITONE, nth - WATCHED), nth - WATCHED)
+				_warn(&"", hangs + QUIET)
+				_gasp(ball, nth - WATCHED)
 			var catcher := _fighter(actor)
 			if catcher.refill_flash > 0:
 				_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (catcher.ammo - 1), hangs + SWEET_WAIT)
@@ -704,6 +722,7 @@ func _forget() -> void:
 	_struck.clear()
 	_dashes.clear()
 	_popped = null
+	_watched = null
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
@@ -923,6 +942,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_wind_back()
 			_swell()
 			_unfold()
+			_watch()
 			_rush(dt)
 			_strain(dt)
 			_let_go()
@@ -1007,3 +1027,23 @@ func _unfold() -> void:
 		if _popped == _series.pinata:
 			play(&"whack_chute", _spot(_popped.pos))
 		_popped = null
+
+
+# The crowd holds its breath for as long as the ball is in the air, a little higher each time somebody gets to it.
+func _gasp(ball: Series.Rally, more: int) -> void:
+	_watched = ball
+	if _held.has(_breath) and _breath.playing:
+		_breath.pitch_scale *= SEMITONE
+		_breath.volume_db += BREATH_DB
+		return
+	_breath = play(&"breath", CENTRE, more * BREATH_DB, pow(SEMITONE, more))
+	if _breath:
+		_held[_breath] = func() -> bool: return _watched != null
+
+
+# When nobody can get to it any more, they all breathe out.
+func _watch() -> void:
+	if _watched and _watched not in _series.pulses:
+		_watched = null
+		if _series.phase == Series.Phase.PLAY:
+			play(&"pity")
