@@ -3,6 +3,8 @@ render_mode unshaded, cull_front, depth_draw_never, shadows_disabled;
 
 // One layer of the light in somebody's hand. Only its far side is drawn, so whatever is inside it stays in front.
 uniform vec4 ink : source_color = vec4(1.0);
+// How much weaker it gets towards its edge: 0 for a solid beam, 2 for a glow that fades out.
+uniform float fades = 0.0;
 // Small, a sword is drawn fatter, the same as whoever holds it. It starts below "large" pixels to a unit on a screen that's
 // 720 high.
 uniform float swell = 1.55;
@@ -17,5 +19,5 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = ink.rgb;
-	ALPHA = ink.a;
+	ALPHA = ink.a * pow(abs(dot(normalize(NORMAL), VIEW)), fades);
 }

@@ -156,19 +156,20 @@ static func _engine(kit: Facet) -> void:
 static func beam(ink: Color) -> Node3D:
 	var made := Node3D.new()
 	var deep := Color.from_hsv(ink.h, minf(1.0, ink.s * 1.25), ink.v * 0.94)
-	var layers := [[0.078, Color(ink, 0.30)], [0.043, deep], [0.019, Color.WHITE.lerp(ink, 0.06)]]
+	var layers := [[0.100, Color(ink, 0.85), 2.2], [0.043, deep, 0.0], [0.019, Color.WHITE.lerp(ink, 0.06), 0.0]]
 	for i: int in layers.size():
 		var part := MeshInstance3D.new()
 		var tube := CapsuleMesh.new()
 		tube.radius = layers[i][0]
-		tube.height = REACH + tube.radius * 0.6
-		tube.radial_segments = 10
+		tube.height = REACH + minf(tube.radius, 0.078) * 0.6
+		tube.radial_segments = 12
 		tube.rings = 3
 		part.mesh = tube
 		var material := ShaderMaterial.new()
 		material.shader = LIGHT
 		material.render_priority = i
 		material.set_shader_parameter(&"ink", layers[i][1])
+		material.set_shader_parameter(&"fades", layers[i][2])
 		part.material_override = material
 		part.transform = Transform3D(Basis(Vector3.BACK, -PI / 2), Vector3(REACH * 0.5, 0, 0))
 		made.add_child(part)
