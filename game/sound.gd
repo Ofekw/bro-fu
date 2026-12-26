@@ -290,6 +290,8 @@ var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _blow := 0.0
+# How many of the shots it held back each fighter's pattern has let go since they last pulled the trigger.
+var _late: Dictionary[int, int] = {}
 # Who has just dashed, and may still change their mind about the way.
 var _dashes: Array[int] = []
 var _flying: Array[Debris.Bit] = []
@@ -524,13 +526,17 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			elif _turns(_world):
 				play(_of_world("world", _world), CENTRE, 0.0, TURN_BACK)
 		&"turned": play(_named("turned", Rules.World, _world))
-		&"cast":
+		&"cast", &"demo":
+			_late.erase(actor)
 			_shoot(value, at)
 			var body := _fighter(actor)
-			if body and not body.ammo:
+			if kind == &"cast" and body and not body.ammo:
 				_soon(&"shot_last", at)
-		&"demo": _shoot(value, at)
-		&"volley": _shot(_named("shot", Powers.Family, Powers.family(value)), value, at, AGAIN_DB)
+		&"volley":
+			# An echo says the same again. A stack climbs, and what comes flying back from the far side is the answer.
+			_late[actor] = _late.get(actor, 0) + 1
+			var step: float = {Powers.Pattern.STACK: pow(FOURTH, _late[actor]), Powers.Pattern.PINCER: FIFTH}.get(Powers.pattern(value), 1.0)
+			_shot(_named("shot", Powers.Family, Powers.family(value)), value, at, AGAIN_DB, step)
 		# Only some suits' shots do these, and each of those has a clip of its own.
 		&"comeback", &"burst", &"bounce", &"catch": _shot(_named(kind, Powers.Family, Powers.family(value)), value, at)
 		&"empty": _soon(&"shot_empty", at)

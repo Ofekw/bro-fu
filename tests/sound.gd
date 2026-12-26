@@ -48,6 +48,7 @@ func _run() -> void:
 	_bro_fu()
 	_parachutes()
 	_tennis()
+	_patterns()
 	_menus()
 	_stones()
 	_results()
@@ -503,6 +504,26 @@ func _tennis() -> void:
 		if _heard(sound, &"how") != ["how_match" if returns >= Sound.MATCH_POINT else "how_rally"]:
 			_fail("A knockout by a ball that was sent back %d times sounds like %s" % [returns, _heard(sound, &"how")])
 		sound.free()
+
+
+# What a pattern holds back can be told by ear from what another one does: the same note again, one that climbs, or one
+# that answers. Everyone counts their own.
+func _patterns() -> void:
+	var sound := _sound()
+	for pattern: Array in [[Powers.Pattern.ECHO, [1.0]], [Powers.Pattern.STACK, [Sound.FOURTH, Sound.FOURTH * Sound.FOURTH]], [Powers.Pattern.PINCER, [Sound.FIFTH]]]:
+		var power: int = Powers.Family.SPIN + 8 * pattern[0]
+		if Powers.pattern(power) != pattern[0]:
+			_fail("%d isn't pattern %d" % [power, pattern[0]])
+		for again: int in 2:
+			for actor: int in 2:
+				sound.event(&"cast", actor, -1, Vector2(640, 400), power)
+			for late: float in pattern[1]:
+				for actor: int in 2:
+					sound.event(&"volley", actor, -1, Vector2(640, 400), power)
+					var next: Sound.Cue = sound.get(&"_queue")[-1]
+					if next.name != &"shot_spin" or not is_equal_approx(next.pitch, late):
+						_fail("P%d's %s holds back %s at %f, not at %f" % [actor + 1, Powers.Pattern.find_key(pattern[0]), next.name, next.pitch, late])
+	sound.free()
 
 
 func _plays(voice: AudioStreamPlayer2D, cue: String) -> bool:
