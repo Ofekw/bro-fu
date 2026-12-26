@@ -125,14 +125,17 @@ function bout(random) {
 
 // --- Boots ---
 
-const CURL = 0.28, DROP = 0.8; // Fighter.CURL_TIME and DIVE_TIME
+const CURL = 0.28, DROP = 0.8, PIP = 0.08; // Fighter.CURL_TIME and DIVE_TIME, and how soon the whistle turns round
 
-/** A slide whistle: up while they hang there, thinking about it, and then all the way down. */
+/**
+ * A slide whistle: up in a blink, and then down. It gives slowly while they hang there and drops when they do. The boots
+ * mostly land a third of a second after it starts, and by then it's an octave lower, so whoever is under them knows.
+ */
 function dive(random, i) {
   const long = CURL + DROP, top = 2350 * (1 - 0.06 * i), turn = turning(), near = new Filter(), far = new Filter();
   return make(long, t => {
-    const down = (t - CURL) / DROP;
-    const f = (down < 0 ? top * 0.5 ** (1 - rise(t, CURL)) : top * 0.2 ** down ** 0.75) * (1 + 0.007 * Math.sin(TAU * 7.5 * t)), p = turn(f);
+    const octaves = t < PIP ? 0.7 * (1 - rise(t, PIP)) : 0.5 * rise(t - PIP, CURL - PIP) + 1.9 * (1 - fall(Math.max(0, t - CURL), 0.25));
+    const f = top * 0.5 ** octaves * (1 + 0.007 * Math.sin(TAU * 7.5 * t)), p = turn(f);
     const x = random.noise(), air = near.step(x, f, 9).band * 1.5 + far.step(x, f * 2.9, 3).band * 0.5;
     return (Math.sin(p) + 0.1 * Math.sin(2 * p) + 0.22 * Math.sin(3 * p) + air * (0.22 + 1.2 * fall(t, 0.015))) * rise(t, 0.01) * rise(long - t, 0.15);
   });

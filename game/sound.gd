@@ -164,9 +164,9 @@ const PARTS := [Debris.Kind.ARM, Debris.Kind.BOOT, Debris.Kind.HELMET]
 # Different sounds of a group that fall on the same tick are each this much quieter for every doubling of them. Four
 # people firing at once would clip, and so would a punch and a stomp that both knock someone out.
 const MAKE_ROOM := {&"shot": 1.5, &"fist": 3.0}
-# A placed voice is half as loud on each side as one in the middle of the mix. This makes up for most of that: the
-# rest keeps the busiest fights from clipping.
-const PLACED_DB := 5.2
+# A placed voice is half as loud on each side as one in the middle of the mix. This makes up for some of that: the
+# rest, and Music.LEVEL, keep the busiest fights from clipping.
+const PLACED_DB := 2.2
 # The rewind takes this long, and stops as the world goes back.
 const REWIND := 0.5
 # The canyon turning back is the same turn a little lower.
@@ -232,12 +232,12 @@ const LEAN := 0.3
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
 const LOOT_GAP := 0.13
-# An arm that's held back creaks this often, each time a little louder and higher until it can't go back
-# any further.
+# An arm that's held back creaks this often at first. For this long it gets louder and climbs this far, faster and
+# faster, and the higher it is the less time there is between creaks. Then it can't go back any further.
 const STRAIN_GAP := 10.0 / 60
-const STRAIN_STEPS := 6
-const STRAIN_DB := 5.0
-const STRAIN_PITCH := 0.2
+const STRAIN_TIME := 1.25
+const STRAIN_DB := 4.0
+const STRAIN_PITCH := 2.1
 # What a sound that's cut short loses each tick, until there's nothing left of it.
 const FADE_DB := 10.0
 const SILENT_DB := -50.0
@@ -305,10 +305,10 @@ var _settled := 0.0
 var _queue: Array[Cue] = []
 # The sounds that last only as long as somebody keeps doing something, and how to tell whether they still are.
 var _held: Dictionary[AudioStreamPlayer2D, Callable] = {}
-# How long until the next creak, whose turn it is, and how often each arm has creaked.
+# How long until the next creak, whose turn it is, and how long each arm has been all the way back.
 var _creak := 0.0
 var _turn := 0
-var _creaks: Dictionary[Fighter, int] = {}
+var _tense: Dictionary[Fighter, float] = {}
 # When each side last knocked someone out.
 var _struck: Dictionary[int, float] = {}
 var _pressed := &""
@@ -790,17 +790,19 @@ func _rush(dt: float) -> void:
 func _strain(dt: float) -> void:
 	var fighting := _series.phase == Series.Phase.PLAY
 	var arms := _series.fighters.filter(func(body: Fighter) -> bool: return fighting and body.windup >= 1)
-	for body: Fighter in _creaks.keys():
+	for body: Fighter in _tense.keys():
 		if body not in arms:
-			_creaks.erase(body)
+			_tense.erase(body)
+	for body: Fighter in arms:
+		_tense[body] = _tense.get(body, 0.0) + dt
 	_creak = _creak - dt if arms else 2 * TICK
 	if _creak < 0.001 and arms:
-		_creak = STRAIN_GAP
 		_turn += 1
 		var body: Fighter = arms[_turn % arms.size()]
-		var tight := minf(float(_creaks.get(body, 0)) / STRAIN_STEPS, 1.0)
-		_creaks[body] = _creaks.get(body, 0) + 1
-		_hold(&"strain", body.center(), func() -> bool: return body.windup > 0, STRAIN_DB * tight, 1.0 + STRAIN_PITCH * tight)
+		var tight := pow(minf(_tense[body] / STRAIN_TIME, 1.0), 1.6)
+		var higher := pow(STRAIN_PITCH, tight)
+		_creak = STRAIN_GAP / higher
+		_hold(&"strain", body.center(), func() -> bool: return body.windup > 0, STRAIN_DB * tight, higher)
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click.

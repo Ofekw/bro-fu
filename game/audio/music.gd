@@ -20,7 +20,7 @@ const PHRASES := 4
 const HOME := 1
 # A clip opens with this much of its own ending and loops to just after it: see tools/audio/music/play.mjs.
 const RUN_IN := 0.125
-const LEVEL := -5.8
+const LEVEL := -8.8
 # The calm layer alone is quieter than the band, so it comes up when it has to manage without.
 const MENU_DB := 5.0
 const FLOAT_DB := 3.0

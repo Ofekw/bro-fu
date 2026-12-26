@@ -7,7 +7,8 @@ extends SceneTree
 # Add --view=2d for the flat look, or --mute=Music to leave the music out (--mute=Effects leaves only the music).
 # --draw=no freezes the picture, which is quicker when only the sound matters.
 # A cue has an event's kind (with actor, target and value), or the name of a clip in game\audio without its
-# number. Events that look at the match, such as a prize or a reload, need the clip.
+# number. Events that look at the match, such as a prize or a reload, need the clip. With "holds":0.9 it's let go after
+# that many seconds, as the game does once whatever it belongs to is over.
 #
 # Unlike tests\drive.gd, this lets Main run its own clock and leaves the sound on.
 
@@ -33,6 +34,7 @@ class Bench extends Node:
 	var cues: Array
 	var ticks := 0
 	var now := 0
+	var held: Dictionary[AudioStreamPlayer2D, int] = {}
 
 	func _ready() -> void:
 		add_child(sound)
@@ -44,10 +46,19 @@ class Bench extends Node:
 				continue
 			var at := Vector2(cue.at[0], cue.at[1]) if cue.has("at") else Vector2(640, 360)
 			if cue.has("cue"):
-				sound.play(StringName(cue.cue), at, cue.get("lift", 0.0), cue.get("pitch", 1.0))
+				# Older versions of the game don't say which voice it was.
+				var voice: Variant = sound.call(&"play", StringName(cue.cue), at, cue.get("lift", 0.0), cue.get("pitch", 1.0))
+				if voice and cue.has("holds"):
+					held[voice] = now + roundi(cue.holds * 60)
 			else:
 				sound.event(StringName(cue.kind), int(cue.get("actor", 0)), int(cue.get("target", 1)), at, int(cue.get("value", 0)))
 			print(JSON.stringify(cue.merged({"frame":Engine.get_process_frames()})))
+		for voice: AudioStreamPlayer2D in held.keys():
+			if now >= held[voice]:
+				voice.volume_db -= 10
+				if voice.volume_db < -50:
+					voice.stop()
+					held.erase(voice)
 		sound.tick(dt, null)
 		if now >= ticks:
 			get_tree().quit()

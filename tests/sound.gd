@@ -45,6 +45,7 @@ func _run() -> void:
 	_roofs()
 	_dives()
 	_dashes()
+	_arms()
 	_bro_fu()
 	_parachutes()
 	_tennis()
@@ -360,6 +361,32 @@ func _dashes() -> void:
 				if heard != wanted:
 					_fail("A dash to %s that's pointed there after %d ticks, in world %d, sounds like %s, not %s" % [way, late, world, heard, wanted])
 				sound.free()
+
+
+# An arm that's held back creaks higher and higher, and climbs faster and faster, until it's let go.
+func _arms() -> void:
+	var game := Series.new(Controls.new(), 5, Series.Mode.SLAYER)
+	var body := Fighter.new(0, 0, Vector2(640, Stage.FLOOR), Stage.clear(game.arena))
+	game.fighters = [body]
+	game.phase = Series.Phase.PLAY
+	body.windup = 1.0
+	var sound := _sound()
+	var top := 1.0
+	var climbs: Array[float] = []
+	for third: int in 3:
+		for i: int in roundi(Sound.STRAIN_TIME / 3 / STEP):
+			sound.tick(STEP, game)
+		var pitches: Array = sound.get(&"_groups")[&"arm"].map(func(voice: AudioStreamPlayer2D) -> float: return voice.pitch_scale)
+		climbs.append(pitches.max() / top)
+		top = pitches.max()
+	if climbs[0] < 1.05 or climbs[1] < climbs[0] + 0.05 or climbs[2] < climbs[1] + 0.05:
+		_fail("An arm that's held back climbs by %s" % [climbs])
+	body.windup = 0.0
+	for i: int in 10:
+		sound.tick(STEP, game)
+	if _heard(sound, &"arm"):
+		_fail("%s goes on after the arm is let go" % [_heard(sound, &"arm")])
+	sound.free()
 
 
 # Two teammates say the Bro-Fu with a rival and some dirt between them. It breaks off when one of them lets go, and
