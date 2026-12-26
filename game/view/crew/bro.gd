@@ -1,0 +1,926 @@
+extends "res://game/view/crew/physique.gd"
+
+# What all the bros share: a tall, athletic human body, a face that can act, hands that open and close, and the sword in
+# one of them. One bro is a short file on top of this, in bros/: his measurements, what he looks like, and whatever he
+# does his own way. His colours are his own. Only the sword, and the band round somebody who has lost it, belong to the
+# player.
+
+# Bones on top of the ones everybody has: two brows, two eyelids, the mouths he can make and two open hands. The ones
+# from FREE on, and those between TRAIL and MITT, are for whatever each of them has that swings.
+const BROW := 45
+const LID := 47
+const MOUTH := 50
+const SPREAD := 53
+const FREE := 55
+const ALL := 64
+enum { FLAT, GRIN, YELL }
+
+const TEETH := [Color("fffdf2"), Color("e8e2ea"), Color("a9a3cc")]
+const MAW := [Color("7a1030"), Color("4c0a2c"), Color("260620")]
+const TONGUE := [Color("ff6a78"), Color("d83a58"), Color("8a1c50")]
+const PUPIL := [Color("1a1226"), Color("120c1e"), Color("0a0716")]
+
+# How far a wrist bends. A blade that wants to go further tips inside the fist.
+const WRIST := 0.85
+# Nothing, for a part that isn't there right now.
+const GONE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0.6, 0))
+
+# How he stands: how high his hips are, how far he leans and how far apart his feet are. And how far he leans when he
+# runs, and how low he gets for it.
+var stands := 0.662
+var leans := 0.02
+var strides := 0.17
+var rushes := 0.34
+var crouches := 0.61
+# Half profiles of his head, chin at 0: a height and seven corners on the side of the camera, from the middle of the face
+# to the middle of the back.
+var skull_cuts := []
+# Where the brows and the eyes are, on the camera's side.
+var brow_at := Vector3(0.079, 0.110, 0.027)
+var eye_at := Vector3(0.068, 0.092, 0.027)
+
+# What the face does. An act sets these, and they go back to calm by themselves: the mouth, how far each brow is up, how
+# angry they are and how far the lids are down.
+var mouth := FLAT
+var brows := Vector2.ZERO
+var scowl := 0.0
+var drowsy := 0.0
+# How far he lies on his back, for whatever he wears.
+var laid := 0.0
+# How far the open palm is turned from straight ahead to the camera.
+var shown := 0.0
+# How surely he has his sword, and how open the free hand is.
+var _has := 1.0
+
+
+func _init() -> void:
+	thigh = 0.33
+	shin = 0.33
+	ankle = 0.055
+	hip = 0.062
+	toe = 0.12
+	heel = 0.055
+	loin = 0.07
+	trunk = 0.10
+	neck = Vector3(0, 0.185, 0)
+	shoulder = Vector3(0, 0.135, 0.132)
+	arm = 0.21
+	fore = 0.185
+	trigger = 1.0
+	holder = HAND
+	puncher = OFF_HAND
+	grasp = Vector3(0.004, 0.052, 0)
+	gait = 2.3
+	breeze = Vector2(2.6, 1.0)
+	crown = [HEAD, HAT, FACE]
+	super()
+	bones.resize(ALL)
+	bones.fill(Transform3D.IDENTITY)
+
+
+func kitted() -> bool:
+	return false
+
+
+func mould(serial: int) -> Facet:
+	var kit := super(serial)
+	kit.whole = true
+	return kit
+
+
+# Everything on the head goes with the head, and what a hand holds goes with the hand.
+func pieces() -> PackedInt32Array:
+	var owners := PackedInt32Array(PIECES)
+	owners.resize(ALL)
+	for bone: int in range(TRAIL, ALL):
+		owners[bone] = PELVIS
+	owners[MITT] = owners[puncher]
+	owners[PALM] = owners[OFF_HAND]
+	owners[OTHER_PALM] = owners[HAND]
+	owners[GUN] = HELD
+	for bone: int in [BROW, BROW + 1, LID, LID + 1, MOUTH, MOUTH + 1, MOUTH + 2]:
+		owners[bone] = SKULL
+	owners[SPREAD] = owners[HAND]
+	owners[SPREAD + 1] = owners[OFF_HAND]
+	var next := LOOSE
+	for trail: Trail in trails:
+		for i: int in trail.spots.size() - 1:
+			owners[trail.first + i] = next if trail.loose else owners[trail.root]
+		next += 1 if trail.loose else 0
+	return owners
+
+
+# --- What they're made of ------------------------------------------------------------------------
+
+
+# The other half of an outline is the mirror image of the one on the camera's side, which goes from front to back.
+static func _mirrored(half: Array) -> PackedVector2Array:
+	var all := PackedVector2Array(half)
+	for i: int in range(half.size() - 2, 0, -1):
+		all.append(Vector2(half[i].x, -half[i].y))
+	return all
+
+
+# A swatch for each side of such an outline, from the half on the camera's side.
+static func _twice(half: Array) -> Array:
+	var all := half.duplicate()
+	for i: int in range(half.size() - 1, -1, -1):
+		all.append(half[i])
+	return all
+
+
+# Cuts through a trunk: a bone, a height on it and how far it reaches forward, back and sideways. A groove runs down the
+# middle in front and behind.
+func _cuts(kit: Facet, list: Array, groove := 0.90) -> Array:
+	var rings := []
+	for cut: Array in list:
+		var f: float = cut[2]
+		var b: float = cut[3]
+		var s: float = cut[4]
+		kit.on(cut[0])
+		rings.append(kit.outline(cut[1], _mirrored([
+			Vector2(f * groove, 0), Vector2(f, s * 0.40), Vector2(f * 0.74, s * 0.84), Vector2(0, s),
+			Vector2(-b * 0.70, s * 0.86), Vector2(-b, s * 0.42), Vector2(-b * 0.88, 0)])))
+	return rings
+
+
+# A bare chest and belly over the hips, "burly" as wide. The pecs end in an edge that throws a shadow.
+func _torso(kit: Facet, skin: Array, burly := 1.0) -> void:
+	kit.paint(skin)
+	var b := burly
+	kit.skin(_cuts(kit, [
+		[HIPS, -0.060, 0.064, 0.074, 0.084], [HIPS, 0.010, 0.068, 0.078, 0.102],
+		[WAIST, 0.000, 0.064, 0.062, 0.088], [WAIST, 0.055, 0.074, 0.068, 0.100],
+		[CHEST, 0.020, 0.084, 0.078, 0.122 * b], [CHEST, 0.036, 0.104, 0.080, 0.130 * b],
+		[CHEST, 0.085, 0.098, 0.084, 0.140 * b], [CHEST, 0.128, 0.062, 0.076, 0.112 * b],
+		[CHEST, 0.158, 0.040, 0.056, 0.056],
+	]))
+	_neck(kit, skin)
+
+
+func _neck(kit: Facet, skin: Array, wide := 0.043) -> void:
+	kit.paint(skin)
+	kit.skin(rows(kit, CHEST, [Vector4(0.125, wide, wide * 1.15, wide * 1.1), Vector4(0.165, wide * 0.94, wide, wide)], 8, PI / 8)
+		+ rows(kit, HEAD, [Vector4(0.022, wide * 0.92, wide * 0.98, wide * 0.95)], 8, PI / 8), false, false)
+
+
+# An arm with muscles, from the shoulder to the wrist, and a fist. "burly" makes the muscles bigger, not the bones.
+func _bare_arm(kit: Facet, bone: int, skin: Array, burly := 1.0, hand := 1.25) -> void:
+	kit.paint(skin)
+	var b := burly
+	kit.skin(rows(kit, bone, [
+		Vector4(-0.046 * b, 0.026 * b, 0.024 * b, 0.030 * b), Vector4(-0.016, 0.047 * b, 0.044 * b, 0.049 * b),
+		Vector4(0.045, 0.047 * b, 0.045 * b, 0.046 * b), Vector4(0.105, 0.042 * b, 0.048 * b, 0.040 * b),
+		Vector4(arm - 0.03, 0.033 * b, 0.033 * b, 0.032 * b),
+	], 7, 0.2) + rows(kit, bone + 1, [Vector4(0, 0.034 * b, 0.030 * b, 0.032 * b)], 7, 0.2) + rows(kit, bone + 2, [
+		Vector4(0.040, 0.043 * b, 0.036 * b, 0.041 * b), Vector4(0.095, 0.036 * b, 0.033 * b, 0.035 * b),
+		Vector4(fore - 0.012, 0.024, 0.023, 0.024),
+	], 7, 0.2))
+	_grasp(kit, bone + 3, skin, hand)
+
+
+# A leg with muscles, from the hip to the ankle.
+func _bare_leg(kit: Facet, bone: int, skin: Array, burly := 1.0) -> void:
+	kit.paint(skin)
+	var b := burly
+	kit.skin(rows(kit, bone, [
+		Vector4(-0.035, 0.050 * b, 0.052 * b, 0.050 * b), Vector4(0.050, 0.066 * b, 0.064 * b, 0.060 * b),
+		Vector4(0.150, 0.062 * b, 0.056 * b, 0.054 * b), Vector4(0.265, 0.045 * b, 0.040 * b, 0.041 * b),
+	], 7, 0.2) + rows(kit, bone + 1, [Vector4(0, 0.047 * b, 0.038 * b, 0.041 * b)], 7, 0.2) + rows(kit, bone + 2, [
+		Vector4(0.045, 0.040 * b, 0.050 * b, 0.041 * b), Vector4(0.115, 0.036 * b, 0.056 * b, 0.042 * b),
+		Vector4(0.220, 0.027, 0.034, 0.028), Vector4(shin - 0.008, 0.024, 0.027, 0.024),
+	], 7, 0.2))
+
+
+# A fist: four fingers one above the other, the first one and the thumb towards +X.
+func _grasp(kit: Facet, bone: int, skin: Array, size := 1.0) -> void:
+	kit.paint(skin)
+	var big := Vector3.ONE * size
+	kit.on(bone, Vector3(-0.002, 0.012, 0) * size, Vector3.ZERO, big)
+	kit.box(Vector3(0.050, 0.040, 0.040), Vector2(1.15, 1.1))
+	for i: int in 4:
+		var long: float = [0.050, 0.056, 0.055, 0.047][i]
+		kit.on(bone, Vector3(-0.026 + 0.0175 * i, 0.026 + long * 0.5, 0) * size, Vector3.ZERO, big)
+		kit.box(Vector3(0.0165, long, 0.056), Vector2(0.95, 0.80))
+	kit.on(bone, Vector3(0.030, 0.046, 0.020) * size, Vector3(0.35, 0, -0.35), big)
+	kit.box(Vector3(0.018, 0.050, 0.022), Vector2(0.8, 0.8))
+
+
+# An open hand with the palm towards +X, and with +Y where the fingers point. The thumb is on the side towards "side".
+# People are meant to see it, so it stays bright on the far side too.
+func _open_hand(kit: Facet, bone: int, skin: Array, side: float, size := 1.0) -> void:
+	kit.paint(skin, 0.6)
+	kit.gloom = 0.0
+	var big := Vector3.ONE * size
+	kit.on(bone, Vector3(0, 0.036, 0) * size, Vector3.ZERO, big)
+	kit.box(Vector3(0.028, 0.072, 0.066), Vector2(0.9, 1.22))
+	for i: int in 4:
+		var at := (float(i) - 1.5) * side
+		var long: float = [0.046, 0.060, 0.064, 0.055][i]
+		kit.on(bone, Vector3(0, 0.068 + long * 0.5, at * (0.0215 + long * 0.045)) * size, Vector3(at * 0.09, 0, 0), big)
+		kit.box(Vector3(0.018, long, 0.0165), Vector2(0.8, 0.74))
+	kit.on(bone, Vector3(0.006, 0.050, side * 0.056) * size, Vector3(side * 0.75, 0, 0), big)
+	kit.box(Vector3(0.021, 0.064, 0.022), Vector2(0.8, 0.72))
+	kit.gloom = 1.0
+
+
+# --- The head ------------------------------------------------------------------------------------
+
+
+# The skin of the head, a band for every step up. "paints" has six swatches for each band, from the middle of the face to
+# the middle of the back.
+func _head_skin(kit: Facet, paints: Array) -> void:
+	kit.on(HEAD)
+	var rings := []
+	for cut: Array in skull_cuts:
+		rings.append(kit.outline(cut[0], _mirrored(cut[1])))
+	for i: int in rings.size() - 1:
+		kit.around = _twice(paints[mini(i, paints.size() - 1)])
+		kit.paint(paints[mini(i, paints.size() - 1)][5])
+		kit.skin([rings[i], rings[i + 1]], i == 0, i == rings.size() - 2)
+	kit.around = []
+
+
+# How far forward the face reaches at some height, this far from its middle.
+func _brink(y: float, z: float) -> float:
+	var at := 0
+	while at < skull_cuts.size() - 2 and skull_cuts[at + 1][0] < y:
+		at += 1
+	var low: float = skull_cuts[at][0]
+	var high: float = skull_cuts[at + 1][0]
+	return lerpf(_edge_at(skull_cuts[at][1], absf(z)), _edge_at(skull_cuts[at + 1][1], absf(z)), clampf((y - low) / (high - low), 0.0, 1.0))
+
+
+static func _edge_at(half: Array, z: float) -> float:
+	for i: int in range(1, half.size()):
+		if half[i].y >= z:
+			var from: Vector2 = half[i - 1]
+			var to: Vector2 = half[i]
+			return lerpf(from.x, to.x, (z - from.y) / maxf(0.0001, to.y - from.y))
+	return 0.0
+
+
+# The point where a line from the middle of the skull comes out, or this far above it. Hair and headbands lie on that.
+func _scalp(way: Vector3, out := 0.0) -> Vector3:
+	var middle := Vector3(-0.008, 0.095, 0)
+	var ray := way.normalized()
+	var far := 0.03
+	while far < 0.16 and _within(middle + ray * far):
+		far += 0.002
+	return middle + ray * (far + out)
+
+
+func _within(at: Vector3) -> bool:
+	if at.y < skull_cuts[0][0] or at.y > skull_cuts[-1][0]:
+		return false
+	var i := 0
+	while i < skull_cuts.size() - 2 and skull_cuts[i + 1][0] < at.y:
+		i += 1
+	var by: float = (at.y - skull_cuts[i][0]) / (skull_cuts[i + 1][0] - skull_cuts[i][0])
+	var ring := PackedVector2Array()
+	for k: int in skull_cuts[i][1].size():
+		ring.append((skull_cuts[i][1][k] as Vector2).lerp(skull_cuts[i + 1][1][k], by))
+	return Geometry2D.is_point_in_polygon(Vector2(at.x, maxf(absf(at.z), 0.0005)), ring)
+
+
+# Something flat on the face: corners as (z, height), counter-clockwise as seen from the front, where the camera's side
+# is on the left. It lies this far off the skin.
+func _mark(kit: Facet, bone: int, shape: Array, off := 0.003) -> void:
+	var was := kit.bare
+	kit.on(bone)
+	kit.bare = true
+	var spots: Array[Vector3] = []
+	for at: Vector2 in shape:
+		spots.append(Vector3(_brink(at.y, at.x) + off, at.y, at.x))
+	for i: int in range(1, spots.size() - 1):
+		kit.tri(spots[0], spots[i], spots[i + 1])
+	kit.bare = was
+
+
+# A nose and two ears.
+func _nose(kit: Facet, skin: Array, long := 1.0) -> void:
+	kit.on(HEAD)
+	kit.paint(skin)
+	var y := eye_at.y
+	kit.hull([
+		Vector3(_brink(y + 0.012, 0) - 0.004, y + 0.012, 0), Vector3(_brink(y - 0.026, 0) + 0.026 * long, y - 0.024, 0.004),
+		Vector3(_brink(y - 0.026, 0) + 0.026 * long, y - 0.024, -0.004), Vector3(_brink(y - 0.034, 0.015) - 0.003, y - 0.033, 0.016),
+		Vector3(_brink(y - 0.034, 0.015) - 0.003, y - 0.033, -0.016), Vector3(_brink(y, 0.010) - 0.004, y, 0.010),
+		Vector3(_brink(y, 0.010) - 0.004, y, -0.010), Vector3(_brink(y - 0.034, 0) + 0.010, y - 0.036, 0),
+	])
+
+
+func _ears(kit: Facet, skin: Array, size := 1.0) -> void:
+	kit.paint(skin)
+	for side: float in [1.0, -1.0]:
+		kit.on(HEAD, Vector3(-0.012, eye_at.y - 0.008, side * (0.060 + 0.005 * size)), Vector3(0, side * 0.40, 0), Vector3.ONE * size)
+		kit.box(Vector3(0.030, 0.044, 0.014), Vector2(1.25, 1.0), Vector2(-0.004, side * 0.004))
+
+
+# Eyes that look a little to the front, with a lid for each.
+func _eyes(kit: Facet, skin: Array, iris: Array, wide := 0.015) -> void:
+	for side: float in [1.0, -1.0]:
+		var z := eye_at.z * side
+		var y := eye_at.y
+		kit.paint(TEETH)
+		_mark(kit, FACE, [Vector2(z - wide, y - 0.005), Vector2(z - wide * 0.8, y + 0.007), Vector2(z + wide * 0.8, y + 0.007), Vector2(z + wide, y - 0.005), Vector2(z, y - 0.010)])
+		kit.paint(iris)
+		_mark(kit, FACE, [Vector2(z - 0.0065, y - 0.007), Vector2(z - 0.0065, y + 0.007), Vector2(z + 0.0065, y + 0.007), Vector2(z + 0.0065, y - 0.007)], 0.0045)
+		kit.paint(skin)
+		_mark(kit, LID + (0 if side > 0.0 else 1), [Vector2(z - wide * 1.1, y - 0.011), Vector2(z - wide, y + 0.010), Vector2(z + wide, y + 0.010), Vector2(z + wide * 1.1, y - 0.011)], 0.006)
+
+
+# Thick brows, each round its own middle, so that they can tilt.
+func _brows(kit: Facet, hair: Array, size := Vector3(0.012, 0.012, 0.042)) -> void:
+	kit.paint(hair)
+	for i: int in 2:
+		kit.on(BROW + i, Vector3.ZERO, Vector3(0, -0.28 if i == 0 else 0.28, 0))
+		kit.box(size, Vector2(0.7, 0.8))
+
+
+# The mouths he can make. Only one of them shows at a time.
+func _mouths(kit: Facet, y: float, wide := 1.0) -> void:
+	kit.paint(MAW)
+	_mark(kit, MOUTH + FLAT, [Vector2(-0.020 * wide, y - 0.003), Vector2(-0.019 * wide, y + 0.003), Vector2(0.019 * wide, y + 0.002), Vector2(0.020 * wide, y - 0.004)])
+	kit.paint(TEETH)
+	_mark(kit, MOUTH + GRIN, [Vector2(-0.016 * wide, y - 0.008), Vector2(-0.026 * wide, y + 0.009), Vector2(0.026 * wide, y + 0.009), Vector2(0.016 * wide, y - 0.008)], 0.004)
+	kit.paint(MAW)
+	_mark(kit, MOUTH + GRIN, [Vector2(-0.018 * wide, y - 0.011), Vector2(-0.030 * wide, y + 0.012), Vector2(0.030 * wide, y + 0.012), Vector2(0.018 * wide, y - 0.011)])
+	_mark(kit, MOUTH + YELL, [Vector2(-0.015 * wide, y - 0.022), Vector2(-0.023 * wide, y - 0.004), Vector2(-0.018 * wide, y + 0.013), Vector2(0.018 * wide, y + 0.013), Vector2(0.023 * wide, y - 0.004), Vector2(0.015 * wide, y - 0.022)])
+	kit.paint(TEETH)
+	_mark(kit, MOUTH + YELL, [Vector2(-0.017 * wide, y + 0.005), Vector2(-0.016 * wide, y + 0.011), Vector2(0.016 * wide, y + 0.011), Vector2(0.017 * wide, y + 0.005)], 0.0045)
+	kit.paint(TONGUE)
+	_mark(kit, MOUTH + YELL, [Vector2(-0.012 * wide, y - 0.020), Vector2(-0.013 * wide, y - 0.010), Vector2(0.013 * wide, y - 0.010), Vector2(0.012 * wide, y - 0.020)], 0.0045)
+
+
+# --- What moves by itself ------------------------------------------------------------------------
+
+
+func fuss(dt: float) -> void:
+	_has = move_toward(_has, armed, dt / 0.12)
+	_hold_on()
+	_unclench()
+	_make_faces()
+	mouth = FLAT
+	shown = 0.0
+	brows = Vector2.ZERO
+	scowl = 0.0
+	drowsy = 0.0
+	laid = 0.0
+
+
+# The fist closes round the handle, with the thumb towards the blade.
+func _hold_on() -> void:
+	if armed < 0.5:
+		bones[GUN] = GONE
+		return
+	var limb := bones[HAND].basis.orthonormalized()
+	var line := Vector3(dials[BLADE_X], dials[BLADE_Y], dials[BLADE_Z])
+	line = line.normalized() if line.length() > 0.05 else limb.x
+	var slant := clampf(line.dot(limb.y), -1.0, 1.0)
+	var aside := line - limb.y * slant
+	aside = aside.normalized() if aside.length() > 0.05 else limb.x
+	var tip := asin(slant)
+	bones[HAND].basis = _tipped(aside, limb.y, clampf(tip, -WRIST, WRIST))
+	var held := _tipped(aside, limb.y, tip)
+	bones[GUN] = Transform3D(held, bones[HAND] * grasp)
+
+
+static func _tipped(ahead: Vector3, up: Vector3, by: float) -> Basis:
+	var x := ahead * cos(by) + up * sin(by)
+	var y := up * cos(by) - ahead * sin(by)
+	return Basis(x, y, x.cross(y))
+
+
+# The free hand opens: the fist gets smaller while the open hand grows. The hand with the sword never does.
+func _unclench() -> void:
+	bones[SPREAD] = GONE
+	var open := clampf(dials[OPEN], 0.0, 1.0)
+	var fist := bones[OFF_HAND]
+	bones[SPREAD + 1] = Transform3D(fist.basis.orthonormalized() * Basis(Vector3.UP, -shown) * smoothstep(0.1, 0.7, open), fist.origin) if open > 0.12 else GONE
+	if open > 0.12:
+		bones[OFF_HAND].basis = fist.basis * maxf(0.001, 1.0 - smoothstep(0.1, 0.5, open))
+
+
+func _make_faces() -> void:
+	var skull_bone := bones[FACE]
+	for i: int in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var at := Vector3(brow_at.x, brow_at.y + brows[i], brow_at.z * side)
+		bones[BROW + i] = skull_bone * Transform3D(Basis(Vector3.RIGHT, side * scowl), at)
+		var shut := maxf(drowsy, 1.0 if fmod(clock + 0.02 * i, 3.4) < 0.10 else 0.0)
+		var eye := Vector3(0, eye_at.y + 0.010, 0)
+		bones[LID + i] = skull_bone * Transform3D(Basis.from_scale(Vector3(1, shut, 1)), eye - eye * shut) if shut > 0.05 else GONE
+	for i: int in 3:
+		bones[MOUTH + i] = skull_bone if i == mouth else GONE
+
+
+# --- Arms ----------------------------------------------------------------------------------------
+
+
+# Both arms: where the hand with the sword is from the shoulder, which way the blade points, where the free hand is and
+# how open. Without a sword the same two hands go up in front of the chin as fists, unless "boxing" says otherwise.
+func arms(hand: Vector3, blade: Vector3, free: Vector3, open := 0.0, elbow := Vector3(-0.5, -1, 0.4), other := Vector3(-0.5, -1, -0.4), boxing := 1.0) -> void:
+	var up := (1.0 - _has) * boxing
+	var bob := 0.012 * sin(clock * 9.0)
+	gun(hand.lerp(Vector3(0.175, -0.035 + bob, -0.03), up), elbow.lerp(Vector3(0.1, -1, 0.6), up))
+	off(free.lerp(Vector3(0.235, -0.060 - bob, 0.03), up), other.lerp(Vector3(0.1, -1, -0.6), up))
+	_point(blade)
+	dials[OPEN] = open * (1.0 - up)
+	shown = 1.1
+
+
+func _point(blade: Vector3, by := 1.0) -> void:
+	for i: int in 3:
+		dials[BLADE_X + i] = lerpf(dials[BLADE_X + i], blade[i], by)
+
+
+# A direction that follows the aim up and down, but not all the way.
+func along(calm: Vector3, follow := 0.5) -> Vector3:
+	return calm.rotated(Vector3.BACK, aim.angle() * follow)
+
+
+# Without his sword he runs with his elbows.
+func _pump(beat: float) -> void:
+	if _has >= 1.0:
+		return
+	var near := swing(-0.15 - 0.85 * beat, 1.55, 0.12, 0.10)
+	var far := swing(-0.15 + 0.85 * beat, 1.55, -0.12, -0.10)
+	_ease(GUN_X, near[0], near[1], 1.0 - _has)
+	_ease(OFF_X, far[0], far[1], 1.0 - _has)
+	dials[OPEN] *= _has
+
+
+# A slash, over whatever the legs are doing. The blade comes round where the rules say it does: from behind the head, through
+# where he aims and as far out on the other side, all in the first half of "t", which goes from 0 to 1. There it stays for as
+# long as it still cuts. "by" lets go of it again.
+func slash(t: float, by := 1.0) -> void:
+	var cut := smoothstep(0.0, 0.5, t)
+	var on := smoothstep(0.5, 1.0, t)
+	var up := maxf(0.0, aim.y)
+	var under := maxf(0.0, -aim.y)
+	var ahead := aim.angle() + lerpf(1.75, -1.20, cut) - 0.30 * on
+	var swept := aim.angle() + lerpf(1.30, -0.75, cut) - 0.15 * on
+	var far := (arm + fore) * lerpf(0.66, 0.97, smoothstep(0.0, 0.5, cut)) * (1.0 - 0.30 * up)
+	_ease(GUN_X, inside(Vector3(cos(swept), sin(swept), 0.24).normalized() * far), inside(Vector3(-sin(swept), -0.6, 0.8)), by)
+	_point(inside(Vector3(cos(ahead), sin(ahead), lerpf(0.30, -0.10, cut))), by)
+	_ease(OFF_X, Vector3(-0.22, -0.04 + 0.10 * cut, -0.18), Vector3(-0.6, -0.8, -0.4), by)
+	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
+	dials[LEAN] += (0.06 + 0.42 * under - 0.10 * up) * by
+	dials[BEND] += (lerpf(-0.16, 0.26, cut) + 0.45 * under - 0.25 * up) * by
+	dials[TWIST] += lerpf(0.60, -0.65, cut) * by
+	dials[NOD] += (0.30 * under - 0.30 * up) * by
+	if footed and absf(speed) < 1.5:
+		# Standing, he puts all of himself behind it.
+		dials[HIP_Y] -= 0.075 * by
+		dials[HIP_X] += 0.05 * cut * by
+		dials[NEAR_X] -= 0.12 * by
+		dials[FAR_X] += 0.16 * by
+	if by > 0.4:
+		mouth = YELL
+		scowl = 0.5
+
+
+# The throw. The sword left as soon as he wanted it to, so the arm has just come over: the hand points after it, and then
+# the swing carries him on. "t" goes from 0 to 1.
+func hurl(t: float) -> void:
+	var by := 1.0 - smoothstep(0.55, 1.0, t)
+	var on := smoothstep(0.08, 0.60, t)
+	var swept := aim.angle() - 1.25 * on
+	var far := (arm + fore) * lerpf(0.99, 0.80, on)
+	_ease(GUN_X, inside(Vector3(cos(swept), sin(swept), 0.10 + 0.30 * on).normalized() * far), inside(Vector3(-sin(swept), -0.4, 0.8)), by)
+	_ease(OFF_X, Vector3(-0.24, -0.02, -0.16), Vector3(-0.6, -0.8, -0.4), by)
+	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
+	dials[LEAN] += 0.16 * by
+	dials[BEND] += lerpf(0.12, 0.36, on) * by
+	dials[TWIST] -= lerpf(0.35, 0.70, on) * by
+	if by > 0.4:
+		mouth = YELL
+		scowl = 0.6
+
+
+# Drawing back to throw: the sword level beside the head like a javelin, along the line it's going to fly, and the free
+# hand out in front to take aim. Without a sword it's the wind-up of a punch.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	if armed < 0.5:
+		super(by, strain, footing)
+		return
+	var fly := inside(Vector3(aim.x, aim.y, 0))
+	var over := inside(Vector3(-aim.y, aim.x, 0))
+	var shake := 0.006 * sin(clock * 60.0) * strain
+	_ease(GUN_X, over * (0.17 + shake) - fly * lerpf(0.10, 0.19, strain) + Vector3(0, 0, 0.09), over - fly * 0.6 + Vector3(0, 0, 0.9), by)
+	_ease(OFF_X, fly * (arm + fore) * 0.93, Vector3(0, -1, -0.3), by)
+	_point(fly, by)
+	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
+	dials[TWIST] += 0.55 * by
+	dials[BEND] -= 0.12 * by
+	scowl = 0.45 * by
+
+
+# Pulling it out of the rock with both hands, heels dug in. The blade is where he aims: in a wall he leans away from it,
+# out of the floor he lifts it. It comes loose at the end, and he nearly goes over backward.
+func pull(t: float) -> void:
+	var out := smoothstep(0.72, 0.86, t)
+	var tug := sin(clock * 40.0) * 0.012 * (1.0 - out)
+	var deep := clampf(-aim.y * 1.3, 0.0, 1.0)
+	var fly := Vector3(aim.x, aim.y, 0)
+	hips(lerpf(-0.20, -0.12, deep) - 0.06 * out + tug, lerpf(0.60, 0.54, deep) + 0.06 * out, lerpf(-0.34, -0.12, deep) - 0.14 * t - 0.12 * out, 0.30)
+	near_foot(lerpf(0.06, -0.26, deep), 0, 0.10, lerpf(-0.35, 0.1, deep))
+	far_foot(lerpf(0.26, 0.24, deep), 0.16 * out, -0.08, -0.35 - 0.4 * out)
+	torso(lerpf(0.10, 0.26, deep) - 0.30 * out, 0.12)
+	head(-0.10 - 0.35 * out, 0.45)
+	gun((fly * 0.34 + Vector3(0, -0.05, 0.02)).lerp(Vector3(0.10, 0.27, 0.14), out), Vector3(-0.3, -1, 0.5))
+	off((fly * 0.33 + Vector3(0, -0.08, 0.16)).lerp(Vector3(0.20, 0.14, -0.10), out), Vector3(-0.3, -1, -0.5))
+	_point(fly.lerp(Vector3(-0.25, 1.0, 0.1), out))
+	mouth = GRIN if out > 0.5 else FLAT
+	scowl = 0.6 * (1.0 - out)
+
+
+# Two swords have met: both hands are thrown up and back, and so is he. "t" is in seconds.
+func recoil(t: float) -> void:
+	var hit := exp(-5.0 * t)
+	var by := 1.0 - smoothstep(0.22, 0.40, t)
+	_ease(GUN_X, inside(Vector3(-0.06 - 0.12 * hit, 0.24 + 0.08 * hit, 0.12)), inside(Vector3(-0.8, 0.2, 0.6)), by)
+	_point(inside(Vector3(-0.5 - 0.4 * hit, 1.0, 0.1)), by)
+	dials[LEAN] -= 0.35 * hit
+	dials[TWIST] += 0.35 * hit
+	if by > 0.4:
+		brows = Vector2.ONE * 0.008
+		mouth = YELL
+
+
+# Got it back, and everybody may see that: up it goes, straight over his head. "t" goes from 0 to 1.
+func regain(t: float) -> void:
+	var by := 1.0 - smoothstep(0.50, 1.0, t)
+	_ease(GUN_X, inside(Vector3(0.10, 0.36, 0.06)), inside(Vector3(-0.3, 0.2, 1)), by)
+	_point(inside(Vector3(0.12, 1, 0.05)), by)
+	dials[BEND] -= 0.10 * by
+	if by > 0.4:
+		mouth = GRIN
+
+
+# Flat on his back and seeing stars. Now and then a leg twitches. The sword, if he still has it, lies on the ground above his
+# head. "up" is how far he has got up again: first he sits, and then his legs remember what they're for.
+func daze(t: float, up := 0.0) -> void:
+	var twitch := maxf(0.0, sin(t * 5.0) - 0.75) * 0.5
+	var bounce := 0.15 * exp(-8.0 * t) * absf(sin(t * 15.0))
+	hips(0.16, 0.085 + bounce, -1.52 - bounce, 0.55)
+	near_foot(0.80, 0.03 + twitch + bounce, 0.16, -1.15)
+	far_foot(0.52, bounce, -0.10, 0.0)
+	torso(-0.02, 0.10)
+	head(-1.42, 0.75, 0.22 * sin(t * 2.4))
+	gun(Vector3(-0.34, -0.04, 0.12), Vector3(-0.2, 0.2, 1))
+	off(Vector3(0.22, 0.05, -0.24), Vector3(0, 0.4, -1))
+	_point(Vector3(-1.0, 0.05, 0.25))
+	dials[OPEN] = 1.0
+	mouth = YELL if sin(t * 2.4) > 0.3 else FLAT
+	brows = Vector2(0.007, -0.003)
+	drowsy = 0.55
+	laid = 1.0 - up
+	if up <= 0.0:
+		return
+	var flat := dials.duplicate()
+	hips(-0.06, 0.40, 0.30, 0.45)
+	near_foot(0.20, 0, 0.10)
+	far_foot(-0.12, 0, -0.08, 0.5)
+	torso(0.30, 0.12)
+	head(0.10, 0.45)
+	gun(Vector3(0.16, -0.25, 0.10), Vector3(-0.6, -0.5, 0.7))
+	off(Vector3(0.24, -0.26, -0.06), Vector3(-0.5, -0.5, -0.7))
+	_point(Vector3(0.8, 0.7, 0.2))
+	for i: int in DIALS:
+		dials[i] = lerpf(flat[i], dials[i], smoothstep(0.0, 1.0, up))
+
+
+# Jumped on: flat as an accordion until he can move again, and then he pops up with a wobble. As long as he's down the sword
+# droops, so nobody takes him for somebody to be afraid of.
+func squash(t: float) -> void:
+	var under := 1.0 - smoothstep(0.42, 0.52, t)
+	var up := maxf(0.0, t - 0.46)
+	stomp(0.0)
+	hips(-0.03, stands - 0.10 - 0.05 * under, 0.0, 0.7)
+	near_foot(0.30 * under + 0.12 * (1.0 - under), 0, 0.20)
+	far_foot(-0.26 * under - 0.12 * (1.0 - under), 0, -0.16)
+	torso(0.10 * under, 0.2)
+	head(0.12 * under, 0.8, 0.10 * under * sin(t * 26.0))
+	gun(Vector3(0.10, -0.10 - 0.10 * under, 0.34), Vector3(0, -0.6, 1))
+	off(Vector3(0.12, -0.10, -0.32), Vector3(0, -0.6, -1))
+	_point(Vector3(0.9, lerpf(0.35, -0.25, under), 0.3))
+	dials[OPEN] = 1.0
+	dials[STRETCH] = -under * smoothstep(0.0, 0.05, t) * (0.60 + 0.07 * sin(t * 26.0)) + 0.30 * exp(-9.0 * up) * sin(up * 22.0)
+	brows = Vector2.ONE * 0.010
+	mouth = YELL if under > 0.0 else FLAT
+
+
+# --- Acts ----------------------------------------------------------------------------------------
+
+const SPRINT := [
+	Vector4(0, 0.35, 0.02, -0.35), Vector4(0.12, 0.10, 0, 0), Vector4(0.30, -0.31, 0.02, 0.70),
+	Vector4(0.42, -0.45, 0.21, 1.35), Vector4(0.62, -0.06, 0.31, 0.90), Vector4(0.82, 0.31, 0.20, -0.10),
+]
+
+
+func idle() -> void:
+	var breath := sin(clock * 2.6)
+	var low := 1.0 - _has
+	hips(0.0, stands + 0.006 * breath - low * (0.045 - 0.014 * absf(sin(clock * 7.0))), leans + 0.05 * low, 0.50)
+	near_foot(-strides * (0.95 + 0.25 * low), 0, 0.095)
+	far_foot(strides * (1.0 + 0.2 * low), 0, -0.080)
+	dials[TOES] = 0.38
+	torso(0.04 + 0.015 * breath, 0.12)
+	head(0.02 - aim.angle() * 0.45, 0.42)
+	arms(Vector3(0.17, -0.19, 0.07), along(Vector3(0.30, 1, 0.05)), Vector3(0.05, -0.31, -0.10))
+
+
+func run() -> void:
+	var way := 1.0 if speed >= 0.0 else -1.0
+	var beat := cos(TAU * stride * way)
+	hips(0.02, crouches + 0.026 * cos(2.0 * TAU * (stride * way - 0.44)), rushes if way > 0.0 else -0.08, 0.26 - 0.16 * beat)
+	pace(SPRINT, stride * way, 0.055, -0.055, 1.0 if way > 0.0 else 0.75)
+	torso(0.06, 0.20 * beat)
+	head(-0.04 - aim.angle() * 0.40, 0.36)
+	arms(Vector3(-0.20, -0.20 + 0.03 * beat, 0.09), Vector3(-1.0, 0.28 - 0.10 * beat, 0.12), Vector3(0.16, -0.16, -0.06), 0.0, Vector3(-0.8, -0.5, 0.5), Vector3(-0.6, -0.8, -0.4), 0.0)
+	var far := swing(-0.10 + 0.80 * beat, 1.40, -0.12, -0.10)
+	off(far[0], far[1])
+	_pump(beat)
+
+
+func leap() -> void:
+	var up := clampf(rise / 22.0, 0, 1)
+	hips(0.0, 0.615, 0.12, 0.32)
+	near_foot(0.18, lerpf(0.26, 0.37, up), 0.080, 0.35)
+	far_foot(-0.22, lerpf(0.02, 0.08, up), -0.070, 1.10)
+	torso(-0.08, 0.18)
+	head(-0.14 - aim.angle() * 0.40, 0.40)
+	arms(Vector3(-0.09, 0.21, 0.12), along(Vector3(-0.35, 1, 0.1), 0.35), Vector3(0.24, 0.05, -0.10), 0.0, Vector3(-0.8, 0.2, 0.6))
+	mouth = GRIN
+
+
+func fall() -> void:
+	var step := sin(clock * 9.0) * 0.04
+	hips(0.0, 0.640, -0.04, 0.38)
+	near_foot(-0.15, 0.05 + step, 0.080, 0.95)
+	far_foot(0.20, 0.22 - step, -0.070, 0.55)
+	torso(0.02, 0.15)
+	head(0.16 - aim.angle() * 0.40, 0.42)
+	arms(Vector3(-0.02, 0.26, 0.15), along(Vector3(-0.45, 1, 0.1), 0.35), Vector3(0.14, 0.22 + step, -0.16), 1.0, Vector3(-0.6, 0.2, 1), Vector3(-0.2, 0.2, -1))
+
+
+func flip() -> void:
+	# Head over heels round his own belt, with the blade held out so that it draws a ring.
+	var t := clampf(since / 0.34, 0, 1)
+	var ball := smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.75, 1.0, t))
+	dials[SPIN] = TAU * smoothstep(0.0, 1.0, t)
+	hips(-0.06 * ball, lerpf(0.62, 0.52, ball), 0.10 + 0.50 * ball, 0.25)
+	near_foot(0.12, lerpf(0.20, 0.33, ball), 0.070, 0.7)
+	far_foot(0.02, lerpf(0.10, 0.27, ball), -0.070, 1.0)
+	torso(0.30 * ball, 0.12)
+	head(0.35 * ball, 0.35)
+	arms(Vector3(0.20, -0.18, 0.13), Vector3(1.0, -0.35, 0.15), Vector3(0.22, -0.20, -0.10), 0.0, Vector3(-0.6, -0.8, 0.5), Vector3(-0.6, -0.8, -0.5), 0.0)
+	mouth = GRIN
+
+
+func cling() -> void:
+	var step := sin(climb * 34.0) if climb < 0.28 else 0.0
+	var wall := (0.1875 - ankle) * grip
+	if grip > 0:
+		hips(-0.11, 0.575, -0.12, 0.30)
+		near_foot(wall, 0.05 + 0.10 * step, 0.075, -PI / 2)
+		far_foot(wall, 0.34 - 0.10 * step, -0.070, -PI / 2)
+		torso(0.10, 0.25)
+		head(-0.06 - aim.angle() * 0.40, 0.55)
+		arms(Vector3(-0.14, -0.20, 0.14), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.8, -0.4, 0.6), Vector3(-0.5, -1, -0.4), 0.0)
+		grab(-1, Vector3(0.160, 1.10 - 0.10 * step, -0.11), Vector3(-0.5, -0.8, -0.4))
+	else:
+		hips(0.045, 0.610, -0.08, 0.50)
+		near_foot(wall, 0.26 + 0.08 * step, 0.075, PI / 2)
+		far_foot(0.17, -0.04 + 0.05 * step, -0.060, 0.6)
+		torso(0.02, 0.15)
+		head(0.0 - aim.angle() * 0.40, 0.45)
+		arms(Vector3(0.17, -0.12, 0.08), along(Vector3(0.45, 1, 0.05)), Vector3(-0.16, -0.16, -0.12), 1.0)
+
+
+func kick() -> void:
+	var t := clampf(since / 0.22, 0, 1)
+	hips(0.02, 0.610, 0.50, 0.20)
+	near_foot(lerpf(-0.64, -0.50, t), lerpf(0.22, 0.12, t), 0.060, 1.35)
+	far_foot(0.24, 0.40, -0.050, 1.0)
+	torso(-0.05, 0.10)
+	head(-0.12 - aim.angle() * 0.40, 0.40)
+	arms(Vector3(0.24, 0.12, 0.10), along(Vector3(1.0, 0.5, 0.1)), Vector3(-0.24, -0.02, -0.14), 1.0, Vector3(-0.3, -0.8, 0.6), Vector3(-0.8, -0.3, -0.5))
+	mouth = GRIN
+
+
+func dash() -> void:
+	# After his own open hand like a man who has seen a sale.
+	var flutter := sin(clock * 34.0) * 0.02
+	dials[STRETCH] = 0.10 * exp(-since * 14.0)
+	hips(0, 0, 0.08)
+	torso(-0.10, -0.15, 0.10)
+	head(-1.05, 0.50)
+	var at := soar()
+	near_foot(at.x - 0.14 + flutter, at.y - 0.80, 0.060, 1.45)
+	far_foot(at.x + 0.10 - flutter, at.y - 0.62, -0.055, 1.30)
+	swing_gun(-0.60, -0.10, 0.22)
+	_point(Vector3(-0.35, -1.0, 0.10))
+	mouth = YELL
+
+
+func lunge() -> void:
+	var at := lerpf(-0.50, -0.40, smoothstep(0.0, 0.12, since))
+	hips(at, 0.44, 0.34, 0.10)
+	torso(0.08, 0.75)
+	head(0.02, 0.50)
+	near_foot(at - 0.58, 0.0, 0.070, 0.35)
+	far_foot(at + 0.46, 0.0, -0.060)
+	swing_gun(-0.9, 0.9, 0.25)
+	_point(Vector3(-1.0, 0.45, 0.2))
+	thrust()
+	mouth = YELL
+	scowl = 0.6
+
+
+func tuck() -> void:
+	hips(-0.06, 0.52, 0.30, 0.35)
+	stomp(-0.02)
+	duck()
+	torso(0.28, 0.15)
+	head(0.25, 0.45)
+	arms(Vector3(0.06, 0.26, 0.12), Vector3(0.25, 1, 0.1), Vector3(0.16, 0.18, -0.12), 0.0, Vector3(-0.5, 0.2, 1), Vector3(-0.2, 0.1, -1), 0.0)
+
+
+func boots() -> void:
+	var shake := sin(clock * 38.0) * 0.012
+	hips(0, 0.68, 0, 0.50)
+	stomp(-0.09, shake)
+	torso(-0.04, 0.30)
+	head(0.32, 0.55)
+	arms(Vector3(-0.06, 0.30, 0.20), Vector3(-0.35, 1, 0.1), Vector3(0.10, 0.30, -0.18), 1.0, Vector3(-0.3, 0.1, 1), Vector3(0, 0.1, -1), 0.0)
+	mouth = YELL
+
+
+func perch() -> void:
+	var up := bounce()
+	hips(-0.05, lerpf(0.42, 0.60, up), lerpf(0.45, -0.04, up), 0.45)
+	torso(lerpf(0.40, -0.12, up), 0.25)
+	head(lerpf(0.40, -0.18, up), 0.55)
+	arms(Vector3(lerpf(0.10, -0.05, up), lerpf(-0.10, 0.31, up), 0.14), Vector3(-0.15, 1, 0.1), Vector3(0.12, lerpf(-0.10, 0.27, up), -0.18), 1.0, Vector3(-0.6, -0.2, 1), Vector3(-0.2, -0.2, -1), 0.0)
+	mouth = GRIN
+
+
+func kneel() -> void:
+	var alas := smoothstep(0.08, 0.20, since)
+	hips(-0.06, 0.37, 0.12, 0.35)
+	near_foot(-0.50, 0, 0.09, 1.35)
+	far_foot(0.28, 0, -0.08, 0)
+	slump()
+	torso(lerpf(0.10, 0.34, alas), 0.22)
+	head(lerpf(0.0, 0.60, alas), 0.45)
+	arms(Vector3(0.22, -0.20, 0.08), Vector3(0.75, 0.55, 0.1), Vector3(0.20, lerpf(-0.05, -0.27, alas), -0.08), 1.0, Vector3(-0.5, -1, 0.4), Vector3(-0.5, -1, -0.4), 0.0)
+	brows = Vector2.ONE * 0.006 * alas
+
+
+func hold() -> void:
+	hips(-0.16, 0.38, -0.30)
+	torso(0.05, -0.20)
+	head(-0.30, 0.55)
+	near_foot(-0.40, 0, 0.09, 0.3)
+	far_foot(0.45, 0.04, -0.08, -0.3)
+	var driven := dials.duplicate()
+	hips(-0.30, 0.48, 0.60)
+	torso(-0.05, -0.20)
+	head(-0.05, 0.55)
+	near_foot(-0.75, 0, 0.08, 0.7)
+	far_foot(-0.10, 0, -0.07, 0)
+	brace(driven)
+	clasp(Vector3(-0.27, 0.18, 0.10), Vector3(-0.27, -0.17, -0.04))
+	scowl = 0.6
+
+
+func slide() -> void:
+	# Into home base, with one leg ahead.
+	var way := 1.0 if speed >= 0 else -1.0
+	hips(-0.10 * way, 0.235, -0.62 * way, 0.30)
+	if way < 0:
+		dials[TOES] = PI
+	near_foot(0.02 * way, 0.0, 0.110, 0.1)
+	far_foot(0.52 * way, 0.03, -0.080, -0.45 * way)
+	torso(0.24 * way, 0.10)
+	head(0.02 - aim.angle() * 0.40, 0.42)
+	arms(Vector3(-0.10, 0.20, 0.14), along(Vector3(-0.6, 1, 0.1), 0.35), Vector3(-0.22, -0.20, -0.14), 1.0, Vector3(-0.8, 0, 0.6), Vector3(-0.6, 0, -0.6))
+	mouth = GRIN
+
+
+func drop() -> void:
+	hips(0.0, 0.665, 0.02, 0.35)
+	near_foot(-0.04, -0.03, 0.050, 1.30)
+	far_foot(0.05, 0.02, -0.050, 1.20)
+	torso(0.0, 0.12)
+	head(0.30 - aim.angle() * 0.30, 0.42)
+	arms(Vector3(-0.03, 0.35, 0.10), Vector3(-0.10, 1, 0.05), Vector3(0.05, 0.34, -0.12), 1.0, Vector3(-0.6, 0, 1), Vector3(-0.2, 0, -1))
+	mouth = YELL
+
+
+func launch() -> void:
+	hips(0.0, 0.600, 0.02, 0.35)
+	near_foot(-0.08, -0.15, 0.060, 1.5)
+	far_foot(0.15, 0.26, -0.060, 1.1)
+	torso(-0.10, 0.12)
+	head(-0.35 - aim.angle() * 0.30, 0.42)
+	arms(Vector3(0.05, 0.35, 0.10), Vector3(0.12, 1, 0.05), Vector3(-0.10, -0.32, -0.14), 1.0)
+	dials[STRETCH] = 0.10
+	mouth = GRIN
+
+
+func land() -> void:
+	var press := exp(-since * 10.0) * thud
+	hips(-0.02, lerpf(stands - 0.03, 0.42, press), leans + 0.24 * press, 0.45)
+	near_foot(-strides - 0.08 * press, 0.0, 0.100, 0.15 * press)
+	far_foot(strides + 0.06 * press, 0.0, -0.085)
+	dials[TOES] = 0.35
+	torso(0.05 + 0.22 * press, 0.12)
+	head(0.02 - 0.10 * press - aim.angle() * 0.40, 0.42)
+	arms(Vector3(0.10, -0.22 + 0.16 * press, 0.12), along(Vector3(0.10, 1, 0.1)), Vector3(0.10, -0.26 + 0.14 * press, -0.18), 1.0 * press)
+
+
+func hurt() -> void:
+	hips(-0.05, 0.600, -0.45, 0.35)
+	near_foot(0.10, 0.06, 0.070, 0.4)
+	far_foot(0.38, 0.26, -0.060, -0.2)
+	torso(0.45, 0.35)
+	head(-0.45, 0.45)
+	swing_gun(1.7, 0.6, 0.4)
+	swing_off(-1.7, 0.4, 0.45)
+	_point(Vector3(0.5, 1, 0.2))
+	mouth = YELL
+	brows = Vector2.ONE * 0.009
+
+
+func flung() -> void:
+	# Wheeling over backward. Every arm and leg grabs for something of its own.
+	var beat := clock * 15.0
+	wheel(-1.5)
+	hips(0.0, 0.59, 0.0, 1.05)
+	dials[TOES] = 1.0
+	dials[SPLAY] = 0.5
+	dials[FLARE] = 0.7
+	legs(-0.70 + 0.28 * sin(beat), 0.70 + 0.28 * sin(beat * 1.1 + 2.0), Vector2.ONE * 0.68, 0.0)
+	dials[NEAR_PITCH] = 0.0
+	dials[FAR_PITCH] = 0.0
+	torso(0.0, 0.1)
+	head(-0.10, 1.0, 0.25 * sin(clock * 8.5))
+	swing_gun(-2.1 + 0.45 * sin(beat * 0.9 + 1.0), -0.15, 0.2)
+	swing_off(2.2 + 0.45 * sin(beat * 1.05), 0.15, 0.2)
+	_point(Vector3(-0.6, 1, 0.1))
+	dials[OPEN] = 1.0
+	mouth = YELL
+	brows = Vector2.ONE * 0.010
+
+
+func hang() -> void:
+	var drift := sin(clock * 2.2)
+	hips(0.0, 0.62 + 0.02 * drift, 0.10, 0.45)
+	near_foot(-0.14, 0.04 + 0.02 * drift, 0.080, 1.1)
+	far_foot(0.14, 0.18 - 0.02 * drift, -0.070, 0.8)
+	torso(-0.04, 0.12)
+	head(-0.05 - aim.angle() * 0.40, 0.45)
+	arms(Vector3(0.17, -0.12, 0.10), along(Vector3(0.35, 1, 0.05)), Vector3(0.12, -0.14, -0.20), 1.0)
+
+
+func win() -> void:
+	# The sword up again and again, on tiptoe each time.
+	var beat := 0.5 - 0.5 * cos(clock * 7.0)
+	hips(0.0, stands - 0.03 + 0.045 * beat, -0.06, 0.60)
+	near_foot(-strides * 1.2, 0, 0.110, 0.35 * beat)
+	far_foot(strides * 1.1, 0, -0.095, 0.30 * beat)
+	dials[TOES] = 0.45
+	torso(-0.08, 0.12)
+	head(-0.22, 0.62)
+	arms(Vector3(-0.04, 0.24 + 0.13 * beat, 0.16), Vector3(-0.10, 1, 0.05), Vector3(0.02, -0.16, -0.24), 0.0, Vector3(-0.3, 0, 1), Vector3(-0.3, 0.2, -1), 0.0)
+	mouth = GRIN
+	brows = Vector2.ONE * 0.005
+
+
+func boast() -> void:
+	win()
+
+
+func sulk() -> void:
+	# Hanging everything there is to hang.
+	var breath := sin(clock * 1.5)
+	hips(-0.02, stands - 0.03 + 0.006 * breath, 0.10, 0.55)
+	near_foot(-0.10, 0, 0.085)
+	far_foot(0.09, 0, -0.080)
+	dials[TOES] = 0.40
+	torso(0.42, 0.10)
+	head(0.62 + 0.03 * breath, 0.60, 0.12)
+	arms(Vector3(0.08, -0.36, 0.05), Vector3(0.7, -0.6, 0.1), Vector3(0.10, -0.36, -0.05), 0.0, Vector3(-1, -0.3, 0.3), Vector3(-1, -0.3, -0.3), 0.0)
+	brows = Vector2(-0.002, 0.004)
+	scowl = -0.35
+	drowsy = 0.35
+
+
+func alone(coiled: float, leaping: bool, dizzy: bool) -> void:
+	mouth = YELL if leaping or dizzy else FLAT
+	scowl = 0.5 * coiled
+	brows = Vector2.ONE * (0.010 if dizzy else 0.0)

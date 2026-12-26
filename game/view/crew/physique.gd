@@ -68,13 +68,13 @@ const PIECES := [
 
 # Angles are radians. A positive lean, bend or nod tips forward; a positive yaw, twist or gaze
 # turns toward the camera; a positive foot pitch points the toe down. Astride, the knees point apart, the near one
-# ahead, or behind for -1.
+# ahead, or behind for -1. Only the bros have a blade, which points along BLADE, and a free hand that can open.
 enum {
 	HIP_X, HIP_Y, LEAN, YAW, ROLL, BEND, TWIST, SIDE, NOD, GAZE, COCK,
 	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
 	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
 	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
-	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, ASTRIDE, DIALS,
+	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, ASTRIDE, BLADE_X, BLADE_Y, BLADE_Z, OPEN, DIALS,
 }
 
 # What somebody who draws a fist back is standing on, or whether the rest of the body is busy with something else.
@@ -1577,6 +1577,32 @@ func grim(_kit: Facet) -> void:
 # And something of its own around the wrist of the hand that points out of its grave, bone GUN + 1.
 func cuff(_kit: Facet) -> void:
 	pass
+
+
+# What a sword is for. The bros know how, everybody else makes do. "t" is how far through a slash, from 0 to 1, and for
+# the others how long it has been going on. "by" lets go of it, and "up" is how far they've got up again.
+func slash(t: float, _by := 1.0) -> void:
+	hurl(t)
+
+
+func recoil(_t: float) -> void:
+	pass
+
+
+func regain(_t: float) -> void:
+	pass
+
+
+func pull(_t: float) -> void:
+	kneel()
+
+
+func daze(_t: float, _up := 0.0) -> void:
+	hurt()
+
+
+func squash(_t: float) -> void:
+	land()
 
 
 # Runs after fuss() on somebody undead: hats slip and eyes glaze over.

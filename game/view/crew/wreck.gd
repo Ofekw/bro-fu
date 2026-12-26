@@ -198,14 +198,14 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	_shove = left.impact.normalized()
 	for bone: Transform3D in left.figure.bones:
 		_still.append(_stance * bone)
-	_rows.resize(Physique.BONES * 3)
+	_rows.resize(_still.size() * 3)
 	_material = left.material
 	paint(&"wash", Vector4(1.0, 0.9, 0.86, 1.0))
 	# Only the living have a bright line. A bold dark one finds the pieces in all that red.
 	paint(&"halo", 0.0)
 	paint(&"fine", 1.6)
 	_fade(0.0)
-	if player == 1:
+	if player == 1 and _material.get_shader_parameter(&"flag") != null:
 		# Rose is the colour of blood, so his go paler.
 		for ink: StringName in [&"flag", &"flag_low", &"flag_far"]:
 			paint(ink, Vector3(_material.get_shader_parameter(ink)).lerp(Vector3(1.0, 0.80, 0.84), 0.28))

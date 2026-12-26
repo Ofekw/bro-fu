@@ -18,10 +18,12 @@ const Head = preload("res://game/head.gd")
 const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
 const Rules = preload("res://game/rules.gd")
+const Sword = preload("res://game/sword.gd")
 const Actors = preload("res://game/view/actors.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Scraps = preload("res://game/view/crew/scraps.gd")
 const Suits = preload("res://game/view/crew/suits.gd")
 const Surfaces = preload("res://game/view/crew/surfaces.gd")
@@ -91,6 +93,8 @@ func _initialize() -> void:
 	if sorted[-1] - sorted[0] > SPREAD:
 		problems.append("One arm goes up farther than another: they reach %s above the floor" % [arms])
 	_throw(problems)
+	for which: int in Roster.LIST.size():
+		_fence(which, problems)
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
@@ -582,6 +586,78 @@ func _throw(problems: PackedStringArray) -> void:
 		if volume <= 0.0 or box.get_center().length() > 0.001 or tints.size() != gun.size():
 			problems.append("The gun of %s comes out wrong: %.2v big, volume %.4f, %d colours for %d corners" % [
 				Powers.HEROES[hero], box.size, volume / 6.0, tints.size(), gun.size()])
+
+
+# A bro with his sword. A slash kills on a whole circle round the middle of the body, so the blade has to come round when the
+# rules say it does and reach about as far, whichever way he aims, looks and stands. Only a sword in the hand gives light,
+# and somebody who's down lies low and is back on his feet by the time he can move.
+func _fence(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var body := Fighter.new(1, 0, arena.spawns[1], arena)
+	body.entry = 0.0
+	var model: Node3D = Model.build(1, 0, which)
+	var near := INF
+	var far := 0.0
+	var off := 0.0
+	for down: float in [1.0, -1.0]:
+		body.down = down
+		for angle: int in range(0, 360, 30):
+			var way := Vector2.from_angle(deg_to_rad(angle))
+			body.sword.state = Sword.State.HAND
+			body.aim = way
+			for tick: int in 40:
+				model.pose(body, STEP)
+			body.sword.state = Sword.State.SLASH
+			body.swing = way
+			if absf(way.x) > 0.1:
+				body.facing = signf(way.x)
+			for tick: int in 6:
+				body.sword.age = tick * STEP
+				model.pose(body, STEP)
+			var blades: Array = model.hilts()
+			if blades.size() != 1 or not model._light.visible:
+				problems.append("%s has %d beams while he slashes" % [name, blades.size()])
+				break
+			var line := _flat(blades[0].basis.x)
+			line.y = -line.y
+			var side := (signf(way.x) if absf(way.x) > 0.1 else body.facing) * down
+			off = maxf(off, absf(line.angle_to(way.rotated(body.sword.arc * side))))
+			var tip := _flat(model.transform * (blades[0] * Vector3(0.72, 0, 0))) * Actors.SIZE - Vector2(0, 0.5 * down)
+			near = minf(near, tip.length() * Model.UNIT)
+			far = maxf(far, tip.length() * Model.UNIT)
+	print("%s: at the end of a slash the tip is %.0f to %.0f px from his middle and at most %.2f off" % [name, near, far, off])
+	if off > 0.5:
+		problems.append("%s: the blade ends a slash %.2f away from where the rules have it" % [name, off])
+	if near < body.sword.reach * 0.6 or far > body.sword.reach * 1.75:
+		problems.append("%s: the tip is %.0f to %.0f px away at the end of a slash" % [name, near, far])
+	body.down = 1.0
+	body.sword.state = Sword.State.FLYING
+	model.pose(body, STEP)
+	if model.hilts() or model._light.visible:
+		problems.append("%s still has a beam after throwing his sword" % name)
+	for boots: bool in [false, true]:
+		var time := Fighter.SQUASH_TIME if boots else Fighter.DAZE_TIME
+		body.daze = 0.0
+		for tick: int in 30:
+			model.pose(body, STEP)
+		body.impact = Vector2.DOWN if boots else Vector2.RIGHT
+		var lowest := INF
+		var tall := 0.0
+		for tick: int in ceili(time / STEP) + 6:
+			body.daze = maxf(0.0, time - tick * STEP)
+			model.pose(body, STEP)
+			tall = model.spot(Physique.HEAD, Vector3(0, 0.1, 0)).y
+			lowest = minf(lowest, tall)
+		if lowest > 0.62 or tall < 0.85:
+			problems.append("%s: his head is at %.2f when he's down%s and at %.2f afterwards" % [name, lowest, " under boots" if boots else "", tall])
+	for bone: Transform3D in model.figure.bones:
+		if not bone.is_finite():
+			problems.append("%s has a bone nowhere" % name)
+			break
+	model.free()
 
 
 # Throws somebody through the air, to either side and also upside down.

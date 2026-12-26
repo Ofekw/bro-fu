@@ -9,6 +9,10 @@ const RIND := [Color("e81040"), Color("b0063c"), Color("5c0450")]
 const MARROW := [Color("ffffff"), Color("fff0d2"), Color("ffb0a0")]
 # The body, its dark line and its neon line.
 const LAYERS := 3
+# Two facets are part of one plane as long as they face within this many degrees of each other, and a plane this small
+# joins the one beside it, in units squared.
+const ALIKE := 34.0
+const SPECK := 0.008
 
 
 class Ring:
@@ -42,6 +46,8 @@ var bare := false
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
 var rest: Array[Transform3D] = []
+# Whether small facets that face nearly the same way are lit as one plane. Only the bros' shader can.
+var whole := false
 var _raw := false
 var _joint := 0
 var _wounds: Array[Array] = []
@@ -358,6 +364,85 @@ func _edge() -> PackedVector3Array:
 	return ways
 
 
+# At play size a limb is only a few pixels wide, so its facets would be specks. Those that face nearly the same way make
+# one plane instead. This is where the plane of every corner faces, in the space of its bone.
+func _planes() -> PackedByteArray:
+	var count := _at.size() / 3
+	var names := {}
+	var corners := PackedInt32Array()
+	for i: int in _at.size():
+		corners.append(names.get_or_add(_corner(i), names.size()))
+	# How each facet faces, as long as it is large, and the facets along every edge.
+	var faces := PackedVector3Array()
+	var beside := {}
+	for facing: int in count:
+		var spots: Array[Vector3] = []
+		for i: int in range(facing * 3, facing * 3 + 3):
+			var ride := int(_rides[i].x)
+			spots.append(rest[ride] * _at[i] if ride < rest.size() else _at[i])
+		faces.append((spots[2] - spots[0]).cross(spots[1] - spots[0]) * 0.5)
+		for edge: Vector2i in _sides(corners, facing):
+			beside.get_or_add(edge, PackedInt32Array()).append(facing)
+	var order := range(count)
+	order.sort_custom(func(a: int, b: int) -> bool: return faces[a].length_squared() > faces[b].length_squared())
+	var planes := PackedInt32Array()
+	planes.resize(count)
+	planes.fill(-1)
+	var sums := PackedVector3Array()
+	var groups: Array[PackedInt32Array] = []
+	for first: int in order:
+		if planes[first] >= 0:
+			continue
+		var plane := sums.size()
+		var sum := faces[first]
+		var group := PackedInt32Array([first])
+		planes[first] = plane
+		var at := 0
+		while at < group.size():
+			for edge: Vector2i in _sides(corners, group[at]):
+				for other: int in beside[edge]:
+					if planes[other] < 0 and faces[other].angle_to(sum) < deg_to_rad(ALIKE):
+						planes[other] = plane
+						sum += faces[other]
+						group.append(other)
+			at += 1
+		sums.append(sum)
+		groups.append(group)
+	# The smallest are last.
+	for plane: int in range(groups.size() - 1, -1, -1):
+		if sums[plane].length() >= SPECK:
+			continue
+		var best := -1
+		for facing: int in groups[plane]:
+			for edge: Vector2i in _sides(corners, facing):
+				for other: int in beside[edge]:
+					var next := planes[other]
+					if next != plane and (best < 0 or sums[next].angle_to(sums[plane]) < sums[best].angle_to(sums[plane])):
+						best = next
+		if best < 0:
+			continue
+		for facing: int in groups[plane]:
+			planes[facing] = best
+		groups[best].append_array(groups[plane])
+		sums[best] += sums[plane]
+	var ways := PackedByteArray()
+	for i: int in _at.size():
+		var ride := int(_rides[i].x)
+		var way := sums[planes[i / 3]]
+		if ride < rest.size():
+			way = rest[ride].basis.inverse() * way
+		way = way.normalized() * 127.0
+		ways.append_array([roundi(way.x) + 128, roundi(way.y) + 128, roundi(way.z) + 128, 0])
+	return ways
+
+
+func _sides(corners: PackedInt32Array, facing: int) -> Array[Vector2i]:
+	var a := corners[facing * 3]
+	var b := corners[facing * 3 + 1]
+	var c := corners[facing * 3 + 2]
+	return [Vector2i(mini(a, b), maxi(a, b)), Vector2i(mini(b, c), maxi(b, c)), Vector2i(mini(c, a), maxi(c, a))]
+
+
 func _corner(i: int) -> Vector4:
 	return Vector4(_at[i].x, _at[i].y, _at[i].z, _rides[i].x + (100.0 if int(_rides[i].y) % 4 == 2 else 0.0))
 
@@ -376,8 +461,9 @@ func _boxes() -> Array[AABB]:
 func build() -> ArrayMesh:
 	var boxes := _boxes()
 	var ways := _edge()
+	var planes := _planes() if whole else PackedByteArray()
 	var count := _at.size()
-	for list: Variant in [_at, _rides, _lit, _middle, _shade]:
+	for list: Variant in [_at, _rides, _lit, _middle, _shade, planes]:
 		var once: Variant = list.duplicate()
 		for layer: int in range(1, LAYERS):
 			list.append_array(once)
@@ -407,12 +493,15 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = _rides
 	arrays[Mesh.ARRAY_CUSTOM0] = _middle
 	arrays[Mesh.ARRAY_CUSTOM1] = _shade
+	var custom := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	if whole:
+		arrays[Mesh.ARRAY_CUSTOM2] = planes
+		custom |= Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT
 	var mesh := ArrayMesh.new()
 	mesh.set_meta(&"boxes", boxes)
 	mesh.set_meta(&"wounds", _wounds)
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
-		Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, custom)
 	# Bones move the points after this, so give culling the whole reach of a sprawl.
 	mesh.custom_aabb = AABB(Vector3(-2.5, -2.0, -1.5), Vector3(5.0, 5.0, 3.0))
 	return mesh

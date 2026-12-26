@@ -1,14 +1,17 @@
-## Stand-in swords until the stage has real beams of light: lines in their owner's color over either view.
+## Stand-in swords until the stage has real beams of light: lines in their owner's color over either view. In the 3D one
+## the bros hold their own, and have an outline without it.
 extends Node2D
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
+const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
 const SPARK := 0.2
 
 var series: Series
+var in_3d := false
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
 var _flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sparks: Array[Vector3] = []
@@ -51,7 +54,9 @@ func _draw() -> void:
 	for body: Fighter in series.fighters:
 		if body.hp <= 0:
 			continue
-		if body.sword.in_hand():
+		if in_3d and FighterModel.bro_of(body.id) >= 0:
+			pass
+		elif body.sword.in_hand():
 			_hold(stage, body)
 		else:
 			_outline(stage, body)

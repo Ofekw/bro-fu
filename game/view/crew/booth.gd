@@ -21,10 +21,13 @@ extends SceneTree
 #          tries the device somewhere else on their backs.
 #          grave: the hand out of a grave, one row per fighter and one column per angle in --aims, coming
 #          down from a ceiling below 0. --since is how many seconds it has been up.
+#          film: a fighter goes through STORY in front of a few rocks. Every tick is a numbered picture in the
+#          folder --frames, and --out is a sheet with one of them every --every ticks.
 # --who, --acts, --power, --aim (degrees, up is positive), --pace (x,y in units a second, y down)
 # --ticks before the first picture, --every ticks and --count for strips
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
 # --zoom enlarges the finished sheet that many times, pixel by pixel
+# --dense=2 is the look in a window with twice as many pixels as 720 from top to bottom: ask for twice the --ppu too
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
 # --windup from 0 to 1: how far a punch is drawn back, over any act, and --blow which way it goes if a dash goes another
 #          way. In a chain that's drawn back tick by tick before "lunge", as in a match. --throw=N throws the empty gun N ticks before the picture, the way --fire=N fires a shot.
@@ -34,13 +37,18 @@ extends SceneTree
 #          off, with the other one where --aim points. With the act "lunge" the beam is out.
 # --undead=1 is somebody back from the grave, over any act. Their "dash" is the pounce, and --rear from 0 to 1 is how
 #          far they have reared up for it.
+# --bro=N puts a bro from roster.gd into the player's place and --unarmed=1 takes his sword away.
+#          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
+#          throw with --windup, and --aim says where.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Arena := preload("res://game/arena.gd")
 const Fighter := preload("res://game/fighter.gd")
 const Gore := preload("res://game/view/crew/gore.gd")
 const Head := preload("res://game/head.gd")
+const Hilts := preload("res://game/view/crew/hilts.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
+const Roster := preload("res://game/view/crew/roster.gd")
 const STEP := 1.0 / 60.0
 const PACES := {
 	"idle": Vector2.ZERO, "run": Vector2(10.1, 0), "leap": Vector2(8, -16), "fall": Vector2(6, 14),
@@ -49,8 +57,19 @@ const PACES := {
 	"hurt": Vector2(-6, -4), "hang": Vector2.ZERO, "win": Vector2.ZERO, "ko": Vector2(8, -6),
 	"lunge": Vector2(19.4, 0), "tuck": Vector2.ZERO, "boots": Vector2(0, 32.8), "perch": Vector2.ZERO,
 	"kneel": Vector2.ZERO, "catch": Vector2.ZERO, "sent": Vector2.ZERO, "flung": Vector2(14, -20),
-	"boast": Vector2.ZERO, "sulk": Vector2.ZERO,
+	"boast": Vector2.ZERO, "sulk": Vector2.ZERO, "pull": Vector2.ZERO, "daze": Vector2.ZERO, "squash": Vector2.ZERO,
 }
+# What happens in a film: the act, how many ticks, units a second, and what else. "slash" is where to, in degrees.
+const STORY: Array[Array] = [
+	["idle", 70, 0.0, {}], ["slide", 46, 6.0, {"duck": true}], ["land", 8, 1.0, {}], ["idle", 26, 0.0, {"slash": 0.0}],
+	["idle", 28, 0.0, {"slash": 50.0}], ["run", 44, 10.1, {}], ["leap", 20, 7.0, {"jump": 15.0}],
+	["fall", 16, 6.0, {"slash": -40.0}], ["land", 10, 1.0, {}], ["run", 18, 10.1, {}], ["idle", 26, 0.0, {"wind": true, "wide": true}],
+	["idle", 34, 0.0, {"throw": true, "wide": true}], ["run", 20, 10.1, {"wide": true}], ["pull", 56, 0.0, {"found": true}], ["win", 110, 0.0, {}],
+]
+# "wide" shows more of the place around him.
+const SLASH := 9.0
+const WIDE := 0.74
+const FLIGHT := 28.0
 # What a loose head goes through: coming off, sitting, winding up a leap, up and down in it, rolling
 # after a kick, and the last second before it's gone.
 const HEADS: Array[Dictionary] = [
@@ -72,6 +91,7 @@ var _floor: MeshInstance3D
 var _wall: MeshInstance3D
 var _ball: MeshInstance3D
 var _left_wall := 0.0
+var _beats := 0
 
 
 func _initialize() -> void:
@@ -149,6 +169,8 @@ func _shoot() -> void:
 		"arm": sheet = await _arms()
 		"suits": sheet = await _suits()
 		"grave": sheet = await _graves()
+		"film": sheet = await _film()
+		"hilts": sheet = await _hilts()
 	var zoom := int(_text("zoom", "1"))
 	if zoom > 1:
 		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
@@ -167,7 +189,7 @@ func _aim_at(size: Vector2i, ppu: float, middle: Vector3) -> void:
 func _snap() -> Image:
 	for node: Node in _view.get_children():
 		if node is Model:
-			node.paint(&"screen", float(_view.size.y))
+			node.paint(&"screen", _view.size.y / float(_text("dense", "1")))
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var shot := _view.get_texture().get_image()
@@ -176,8 +198,9 @@ func _snap() -> Image:
 
 
 func _enter(who: int, power := 0) -> Node3D:
-	var model: Node3D = Model.build(who, power)
+	var model: Node3D = Model.build(who, power, int(_text("bro", "-1")))
 	_view.add_child(model)
+	_beats = 0
 	_dress(model, "night" in _args)
 	return model
 
@@ -220,12 +243,12 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.arm = float(_text("hail", "0"))
 	model.undead = "undead" in _args
 	model.rear = float(_text("rear", "0"))
-	if model.undead:
+	if model.undead or "unarmed" in _args:
 		model.figure.armed = 0.0
 	var caught := act in ["catch", "sent"]
 	model.figure.footed = "air" not in _args
 	model.figure.let_go = float(_text("left", "1"))
-	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk"] or caught and model.figure.footed or (
+	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk", "pull", "daze", "squash"] or caught and model.figure.footed or (
 		act == "lunge" and is_zero_approx(model.aim.y))
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
@@ -241,6 +264,10 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 			model.fire()
 		if "throw" in _args and i == ticks - int(_text("throw", "1")):
 			model.throw()
+		if "slash" in _args and act != _text("from", "idle"):
+			var cut := _numbers("slash", "0,10")
+			_slash(model, _beats - cut[0], cut[1])
+			_beats += 1
 		model.perform(Model.Act.CATCH if caught else Model.Act[act.to_upper()], STEP, pace * STEP)
 	# Like in the game, a caught shot is in front of the body and behind the hands.
 	_ball.visible = caught and model.figure.let_go > 0.0
@@ -250,6 +277,12 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 		var spot: Vector3 = model.position + Vector3(model.aim.x, -model.aim.y, 0) * Model.Physique.CAUGHT + Vector3(0, 0.37, 0)
 		_ball.scale = Vector3(1, 1, 0.1) * 0.23 * near
 		_ball.position = _camera.position + (spot - _camera.position) * near
+
+
+# "tick" is how long ago the slash began, and the arm comes back once it's over.
+func _slash(model: Node3D, tick: float, ticks: float) -> void:
+	model.swipe = tick / ticks if tick >= 0.0 and tick <= ticks else -1.0
+	model._spent = maxf(0.0, 1.0 - (tick - ticks) * STEP / Model.SPENT) if tick > ticks else 0.0
 
 
 func _grid() -> Image:
@@ -307,6 +340,134 @@ func _strip() -> Image:
 				_play(model, acts[line], int(_text("every", "2")))
 		model.free()
 	return sheet
+
+
+func _film() -> Image:
+	var frame := _size("cell", "1280x720")
+	var ppu := float(_text("ppu", "300"))
+	var folder := _text("frames", "")
+	var every := int(_text("every", "14"))
+	var who := int(_text("who", "1"))
+	var model := _enter(who)
+	var hilt: int = Roster.LIST[model.bro].hilt
+	# The place where his hands will hold the sword once he has thrown it.
+	model.aim = Vector2.RIGHT
+	_play(model, "pull", 24)
+	var held: Transform3D = model.hilt()
+	_play(model, "idle", 60)
+	var goal := 0.0
+	var long := 0
+	for beat: Array in STORY:
+		goal += beat[2] * STEP * beat[1]
+		long += beat[1]
+	var stuck := Transform3D(held.basis, held.origin + Vector3(goal, 0, 0))
+	_scenery(stuck.origin.x + Hilts.REACH * 0.6)
+	var mine := _sword(hilt, Roster.INKS[who])
+	var theirs := _sword(Hilts.PATROL, Roster.INKS[2 if who != 2 else 0])
+	var small := frame / 4
+	var sheet := Image.create(small.x * 8, small.y * ceili(ceilf(float(long) / every) / 8.0), false, Image.FORMAT_RGBA8)
+	var looks := 0.4
+	var high := 0.0
+	var close := 1.0
+	var number := 0
+	var rise := 0.0
+	var from := Transform3D.IDENTITY
+	for beat: Array in STORY:
+		var act: int = Model.Act[beat[0].to_upper()]
+		var more: Dictionary = beat[3]
+		rise = more.get("jump", rise)
+		model.aim = Vector2.from_angle(-deg_to_rad(more.get("slash", 0.0)))
+		if "throw" in more:
+			from = Transform3D(model.hilt().basis, model.position + model.hilt().origin)
+			model.throw()
+			model.figure.armed = 0.0
+		if "found" in more:
+			model.figure.armed = 1.0
+			mine.visible = false
+		if beat[0] == "land":
+			model.figure.thud = 1.0
+		var middle: float = model.position.x + beat[2] * STEP * beat[1] * 0.5
+		for tick: int in beat[1]:
+			if model.position.y > 0.0 or rise > 0.0:
+				rise -= 51.0 * STEP
+				model.position.y = maxf(model.position.y + rise * STEP, 0.0)
+			model.position.x += beat[2] * STEP
+			model.pace = Vector2(beat[2], -rise if model.position.y > 0.0 else 0.0)
+			model.windup = clampf(tick / 14.0, 0.0, 1.0) if "wind" in more else 0.0
+			_slash(model, tick if "slash" in more else -1, SLASH)
+			model.perform(act, STEP, model.pace * STEP)
+			theirs.visible = "duck" in more
+			theirs.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(middle + 0.3 + (beat[1] * 0.5 - tick) * FLIGHT * STEP, 1.02, 0.1))
+			if "throw" in more:
+				var way := stuck.origin - from.origin
+				var gone := minf(tick * STEP * FLIGHT / way.length(), 1.0)
+				var shiver := 0.16 * exp(-0.25 * maxf(0.0, tick - way.length() / FLIGHT * 60.0)) * sin(tick * 1.6) if gone >= 1.0 else 0.0
+				var line := Basis(Vector3.BACK, atan2(way.y, way.x))
+				mine.visible = true
+				mine.transform = Transform3D(line.slerp(stuck.basis.orthonormalized(), gone) * Basis(Vector3.BACK, shiver), from.origin + way * gone)
+			looks = lerpf(looks, model.position.x + (1.7 if "throw" in more else 0.4), 0.12)
+			high = lerpf(high, model.position.y * 0.8, 0.25)
+			close = lerpf(close, WIDE if "wide" in more else 1.0, 0.08)
+			_aim_at(frame, ppu * close, Vector3(looks, 1.05 / close + high, 0))
+			var shot := await _snap()
+			shot.convert(Image.FORMAT_RGB8)
+			if folder:
+				shot.save_jpg(folder.path_join("%d.jpg" % number), 0.94)
+			if number % every == 0:
+				@warning_ignore("integer_division")
+				var cell := Vector2i(number / every % 8, number / every / 8)
+				shot.resize(small.x, small.y, Image.INTERPOLATE_LANCZOS)
+				shot.convert(Image.FORMAT_RGBA8)
+				sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, small), cell * small)
+			number += 1
+	return sheet
+
+
+# A sword without anybody: the transform is where the light starts.
+func _sword(hilt: int, ink: Color) -> Node3D:
+	var sword := Node3D.new()
+	var handle := Hilts.build(hilt)
+	handle.transform = Hilts.mouth(hilt).inverse()
+	sword.add_child(handle)
+	sword.add_child(Hilts.beam(ink))
+	sword.visible = false
+	_view.add_child(sword)
+	return sword
+
+
+# All hilts side by side, with a bit of the light that comes out of them.
+func _hilts() -> Image:
+	var size := _size("cell", "1200x700")
+	_aim_at(size, float(_text("ppu", "1400")), Vector3(0, -0.02, 0))
+	for kind: int in 4:
+		var sword := _sword(kind, Roster.INKS[kind])
+		sword.visible = true
+		sword.transform = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3((kind - 1.5) * 0.2, 0.06, 0))
+	return await _snap()
+
+
+# The rock he throws it into, and others far behind that show how fast he runs.
+func _scenery(wall: float) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	var rocks := [[Vector3(wall + 0.9, 0.55, -1.2), Vector3(1.8, 1.1, 3.0), Color("f08a4e")], [Vector3(wall + 1.0, 1.12, -1.2), Vector3(1.9, 0.08, 3.1), Color("ffb469")]]
+	for i: int in 22:
+		var far := -7.0 if i % 2 else -18.0
+		var tall := dice.randf_range(1.0, 3.4) * (1.0 if i % 2 else 1.9)
+		rocks.append([Vector3(i * 2.6 - 14.0, tall * 0.5 - 0.6, far), Vector3(dice.randf_range(1.6, 3.4), tall, 2.0), Color("f4b98d") if i % 2 else Color("e9cdb8")])
+	for i: int in 26:
+		rocks.append([Vector3(i * 1.3 - 8.0 + dice.randf(), -0.12 - dice.randf() * 0.7, 1.5), Vector3(dice.randf_range(0.2, 0.9), dice.randf_range(0.05, 0.12), 0.04), Color("e58a3f")])
+	for rock: Array in rocks:
+		var block := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = rock[1]
+		block.mesh = box
+		block.position = rock[0]
+		var paint := StandardMaterial3D.new()
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.albedo_color = rock[2]
+		block.material_override = paint
+		_view.add_child(block)
 
 
 func _chain() -> Image:

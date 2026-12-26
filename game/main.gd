@@ -134,6 +134,7 @@ func _ready() -> void:
 			hud = Hud.new()
 		if rules.swords:
 			_blades = Blades.new()
+			_blades.in_3d = stage_3d
 			add_child(_blades)
 		_show_match()
 		add_child(hud)
