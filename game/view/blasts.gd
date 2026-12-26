@@ -1,13 +1,14 @@
 extends Node3D
 ## The bang of a bundle of dynamite. It bursts out white, then fire fills the ring for exactly as long as it hurts:
 ## white-hot in the middle, and the colour of whoever lit it all the way out. The moment it's harmless it's smoke, which
-## rises, shrinks and is gone. Splinters of the sticks fly off. All of it lies behind the fighters, so it never covers
-## anyone.
+## rises, shrinks and is gone. Splinters of the sticks fly off. A pale wave rolls on past the ring as far as people are
+## thrown, and they trail smoke for as long as they fly. All of it lies behind the fighters, so it never covers anyone.
 
 const Arena = preload("res://game/arena.gd")
 const Blast = preload("res://game/blast.gd")
 const Blows = preload("res://game/view/blows.gd")
 const Charges = preload("res://game/view/props/charges.gd")
+const Fighter = preload("res://game/fighter.gd")
 const Forms = preload("res://game/view/shot_models.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/blow_models.gd")
@@ -38,6 +39,14 @@ const INSIDE := [0.46, 0.34, 0.4]
 const CORE := 0.5
 # Anything smaller than this has fewer facets.
 const SMALL := 0.31
+# How long the wave takes to get as far as it throws people, and how thick its line is at first, next to that of a
+# warning. Nothing about it is white, because it doesn't hurt.
+const WAVE := 0.15
+const THICK := 3.2
+# How far apart the puffs behind someone who's flying are, how large they start and how long they last.
+const GAP := 9.0
+const PUFF := 6.0
+const LINGER := 0.45
 # The tips of the burst, and how deep it's cut between them.
 const TIPS := 12
 const DENT := 0.62
@@ -78,11 +87,15 @@ var _bursts := _part(_burst(Layer.OWNER), 32, Look.blow())
 var _burst_edges := _part(_burst(Layer.INK), 16, Look.blow())
 var _splinters := _part(Models.shard(), 64, Look.blow(), 44.0)
 var _sparks := _part(Models.chip(), 96, Look.blow(), 46.0)
+var _waves := _part(Forms.ring([0.0], PI, 24, Forms.WARNING), 16, Look.mark(), 2.0 * UNDER)
+var _trails := _part(Models.puff(), 384, Look.blow())
 var _flat: Overlay
 var _series: Series
 var _arena: Arena
 var _fires: Array[Fire] = []
 var _pieces: Array[Blows.Piece] = []
+# Everyone a blast has thrown who hasn't come down yet, and where their last puff is.
+var _flyers: Dictionary[Fighter, Vector2] = {}
 var _dice := RandomNumberGenerator.new()
 
 
@@ -154,6 +167,7 @@ func tick(dt: float, eye: Vector3) -> void:
 	# It takes up the same part of the picture as it would right on the rock.
 	var share := 1.0 - AHEAD / eye.z
 	transform = Transform3D(Basis.from_scale(Vector3(share, share, share * Shots.DEPTH)), eye * (1.0 - share))
+	_trail()
 	visible = not _fires.is_empty() or not _pieces.is_empty()
 	if not visible:
 		return
@@ -167,6 +181,8 @@ func tick(dt: float, eye: Vector3) -> void:
 			_flash(fire)
 		else:
 			_billow(fire, since, maxf(0.01, 1.0 - since / Blast.LASTS))
+		if since < WAVE:
+			_roll_out(fire, since / WAVE)
 	_fires = _fires.filter(func(fire: Fire) -> bool: return fire.cooled < COOLS)
 	for piece: Blows.Piece in _pieces:
 		for spot: Vector2 in _flat._images(piece.at, 40):
@@ -180,10 +196,11 @@ func tick(dt: float, eye: Vector3) -> void:
 func _clear() -> void:
 	_fires.clear()
 	_pieces.clear()
+	_flyers.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
-func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: int) -> void:
+func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"map":
 			_arena = _series.arena
@@ -192,6 +209,8 @@ func _event(kind: StringName, _actor: int, _target: int, _at: Vector2, value: in
 			_clear()
 		&"blast":
 			_go_off(_series.cause as Blast)
+		&"fling":
+			_flyers[_series.fighters[_series.players.find(target)]] = at
 
 
 func _go_off(blast: Blast) -> void:
@@ -269,6 +288,27 @@ func _flash(fire: Fire) -> void:
 		_burst_edges.put(Shots._at(pose, Blast.REACH + EDGE, spot, -4.0), Look.INK, Color(Look.INK, 1))
 		_bursts.put(Shots._at(pose, Blast.REACH, spot), pale, pale)
 		_bursts.put(Shots._at(pose, 0.82 * Blast.REACH, spot, 4.0), Look.HOT, Look.HOT)
+
+
+# The wave gets thinner on its way out, and there's nothing left of it where it no longer throws anyone.
+func _roll_out(fire: Fire, t: float) -> void:
+	var out := lerpf(Blast.REACH, Blast.FLING_REACH, _slows(t))
+	for spot: Vector2 in _flat._images(fire.blast.pos, out + 10):
+		_waves.put(Shots._at(Basis(Vector3.BACK, fire.turn), 1.0, spot), Color(Look.CREAM, 0), Color(out, THICK * (1.0 - t), 0, 0))
+
+
+# The same smoke the fire turns into. It hangs in the air along the way they've come.
+func _trail() -> void:
+	for body: Fighter in _flyers.keys():
+		if not body.flung or body.hp <= 0:
+			_flyers.erase(body)
+			continue
+		var way := _arena.delta(_flyers[body], body.center())
+		for i: int in int(way.length() / GAP):
+			_flyers[body] = _arena.wrap_point(_flyers[body] + way.normalized() * GAP)
+			var puff := _throw(_trails, _flyers[body], Vector2.from_angle(_dice.randf_range(0, TAU)) * 22.0 - Vector2(0, 16 * body.down),
+					Vector2.ONE * PUFF * _dice.randf_range(0.75, 1.15), [Look.PLUM.lerp(Look.HOT, 0.2), Look.PLUM.lerp(Look.INK, 0.6)], LINGER)
+			puff.swell = 9.0
 
 
 # The same lumps burn and are then blown apart as smoke. How hot they are goes from 1 at the bang to 0 when it stops
