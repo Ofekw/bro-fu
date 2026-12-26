@@ -128,6 +128,11 @@ class Form:
 			normals.append(normal)
 			colors.append(color)
 
+	# Say what terrain.gdshader should take everything added since the last time for.
+	func tell(hub: Vector2) -> void:
+		while hubs.size() < points.size():
+			hubs.append(hub)
+
 	# A strip of wall, from its near side to its far one.
 	func wall(near: Vector3, far: Vector3, next_far: Vector3, next_near: Vector3, color: Color, kind: int, high: float, next_high: float) -> void:
 		quad(near, far, next_far, next_near, (next_near - far).cross(next_far - near).normalized(), color, kind, high, high, next_high, next_high)
@@ -146,6 +151,7 @@ class Form:
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_TEX_UV] = marks
 		if hubs:
+			tell(Vector2.ZERO)
 			arrays[Mesh.ARRAY_TEX_UV2] = hubs
 		arrays[Mesh.ARRAY_INDEX] = _order.slice(0, count)
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -199,6 +205,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 		&"cells": _shape, &"strata": strata, &"origin": ground.origin, &"extent": _size,
 		&"down": _down, &"crisp": 1.0 - Look.hour.neon, &"shade": Look.hour.shade, &"vein": Look.hour.bed_edge,
 		&"ember": Look.hour.ember, &"grain": Look.hour.grain, &"hot": Look.hour.glare,
+		&"shady": Look.hour.sides[0], &"sunny": Look.hour.sides[1],
 		&"upright": Vector2(-ground.tipped, (_size.y + ground.tipped * _size.x) * 0.5),
 	}
 	for key: StringName in values:
@@ -242,7 +249,7 @@ func cut_loose(left: float, right: float, square: Vector2, hollow: bool, grown: 
 	paint.set_shader_parameter(&"fold", Vector3(square.x, square.y, grown))
 
 
-## How far the block behind this side comes out of the shade.
+## How far this side and the block behind it come out into plain light, with the layers in broad bands.
 func light_up(share: float) -> void:
 	paint.set_shader_parameter(&"bare", share)
 
@@ -501,8 +508,7 @@ func _make_next(middle: Vector2) -> bool:
 	else:
 		for panel: Arena.Platform in _ledges:
 			_make_ledge(form, panel)
-			while form.hubs.size() < form.points.size():
-				form.hubs.append(Vector2(panel.pos.x, -panel.pos.y) / UNIT)
+			form.tell(Vector2(panel.pos.x, -panel.pos.y) / UNIT)
 			next.from = minf(next.from, panel.pos.x - panel.width * 0.5 - LEAN)
 			next.to = maxf(next.to, panel.pos.x + panel.width * 0.5 + LEAN)
 	form.finish(next.mesh)
@@ -581,6 +587,7 @@ func _carve(form: Form, edge: Outline.Edge, end: float, ledge := false) -> void:
 		var bed: bool = not ledge and _ground.at(edge.points[i] + way * 0.5 - out * 5.0) == Ground.BEDROCK
 		var rim := Color.TRANSPARENT
 		if bed:
+			form.tell(Vector2.ZERO)
 			rim = hour.bed_edge if up > LEVEL else hour.bed[roll >> 3 & 3]
 		elif dug:
 			rim = hour.scar[1 if up > LEVEL else 0]
@@ -620,6 +627,9 @@ func _carve(form: Form, edge: Outline.Edge, end: float, ledge := false) -> void:
 			aft = hour.under
 		form.wall(front[i], bend[i], bend[j], front[j], fore, tone, high[i], high[j])
 		form.wall(bend[i], rear[i], rear[j], bend[j], aft, roll >> 11 & 7, high[i], high[j])
+		if bed:
+			# Its blue goes away while the block turns, and the bands run all the way down.
+			form.tell(Vector2.ONE)
 
 
 # A point this share of the way back along a wall.

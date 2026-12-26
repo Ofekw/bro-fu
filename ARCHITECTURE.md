@@ -77,7 +77,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `rocks.gd`: shapes of banded rock. The mesas are all buttresses and gullies, and light from one side splits each into a warm flank and a cool one, however far off it is.
 - `shape.gd`: builds flat-shaded meshes a face at a time.
 - `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them. In a Swing its `whip` says how far the canyon behind has swept past. `stage.gd` slants the canyon by it, so whatever stands further off goes further, and sets the global `look_whip`, by which `row_trail()` in `row.gdshaderinc` drags out everything in the canyon's rows. Halfway it's too fast to follow, and there it starts over from the other side, so it ends where it was.
-- `block.gd`: the rest of the block of rock both sides are carved from. It comes up behind the fight just before a turn, goes round with it and sinks again. Halfway round, both faces lose the violet that keeps the rock quiet behind a fight (`Terrain.light_up()`, `bare` in `terrain.gdshader`), and the edge between them lights up.
+- `block.gd`: the rest of the block of rock both sides are carved from. It comes up behind the fight just before a turn, goes round with it and sinks again. While it turns, its wall closes up to the ledges, and rock and wall change into the same broad bands in plain light (`Terrain.light_up()`, `bare` in `terrain.gdshader`, `broad` and `sides` in `look.gd`), so they read as one mass. The edge between its faces lights up. `tests\hud.gd` checks that no canyon shows through it.
 - `whirl.gd`: lumps of rock and streaks of colour that fly past in a Swing, behind `Stage.BEFORE` and gone when it's over. They come from the map's key and the turn's progress alone.
 - `terrain.gd`: the rock and ledges of one side, a block of the map at a time. A block is rebuilt when a hole touches it.
 - `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
@@ -91,3 +91,11 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `blows.gd` and `blow_models.gd`: the rays of a knockout, the plates of a shield, a dash and a block, the streaks of a punch and a dive, the wake of a dash, the floor that a landing breaks, and sparks and dust. All of it is coloured, never white-hot.
 - `blasts.gd` and `blast.gdshader`: the bang of a bundle of dynamite, all of it behind the fighters: a white burst, then fire that fills the ring for exactly as long as it hurts, then smoke that breaks up and is gone.
 - `overlay.gd`: what is still drawn flat, such as rubble, mode objectives and the arrows at the edges of the screen before the canyon turns. It shrinks as parts move into 3D. The stage paints it on a picture of its own and hangs that between the rock and the fighters, because a canvas on top of the 3D scene would cover them.
+- `air.gd`: what everything that hangs in the air between the rock and the shots has in common: bars and shapes a little nearer than the fight, over the very pixels where they are in the fight. Built on it are the next six.
+- `traces.gd`: what's over in a moment, such as the way the shot that knocked someone out came, or the way a punch is about to go.
+- `beam.gd`: the Bro-Fu, from the call of whoever has an arm up to the beam.
+- `rally.gd`: what goes with a shot that was sent back: sparks for how often, and the ring with a dash on it that closes in on whoever it goes after.
+- `rescue.gd`: the way back for someone who's only a loose head: arrows, a heart and the dots of the next leap.
+- `prize.gd`: the prize on its rope, the bird that brings it and the heart that comes down for whoever catches it.
+- `gold.gd`: the gold in Gold Rush, held out in front, thrown or lying about. It tumbles, with a white-hot trail for as long as it can knock someone out.
+- `../blueprint.gd`: the ledges a turn is about to bring, and a mark for where everyone would land, drawn on the overlay.

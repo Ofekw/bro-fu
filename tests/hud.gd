@@ -95,7 +95,7 @@ func _run() -> void:
 		_announcer(seats)
 	await _warning()
 	await _turn_ahead()
-	_turning_rock()
+	await _turning_rock()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -1347,6 +1347,9 @@ func _turning_rock() -> void:
 		var still := way > 1
 		var trip := ("back" if back else "there") + (" with the scenery still" if still else "")
 		game.rules.still = still
+		if not still:
+			# Everyone has had a second of warning, and that's when it comes up.
+			world._block.up = 1.0
 		if back:
 			arena.world_left = 0.001
 		else:
@@ -1366,6 +1369,17 @@ func _turning_rock() -> void:
 			_fail("The block should be up halfway %s only if scenery may move" % trip)
 		if world._whirl.visible == still or world.whip.is_zero_approx() != still:
 			_fail("Rock should fly and the canyon rush past halfway %s only if scenery may move" % trip)
+		if not still:
+			# Hiding what lies behind the block mustn't change anything between its corners.
+			world._whirl.visible = false
+			var whole := await _picture()
+			game.stage.sky.visible = false
+			game.stage.land.visible = false
+			var gaps := _changed(whole, await _picture(), Rect2i(240, 180, 800, 520))
+			game.stage.sky.visible = true
+			game.stage.land.visible = true
+			if gaps:
+				_fail("Halfway %s the rock should be one solid block, but the canyon shows through it (%d pixels)" % [trip, gaps])
 		_ticks(25)
 		if arena.turn or world._far.visible or not world._near.visible or world._near.transform != Transform3D.IDENTITY or world.hush < 1.0:
 			_fail("After the way %s, only the side in play should show, back in its place" % trip)
