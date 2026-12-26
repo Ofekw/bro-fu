@@ -1,7 +1,7 @@
 // What became of a shot. Someone swallowed it, dodged it or lost a shield to it, or it hit rock. Each has
 // its own material, so players know which without having to look: wood, air, gold and stone.
-import { TAU, add, blank, drive, fall, filter, Filter, make, ring, rise, scale, shape, turning } from "../dsp.mjs";
-import { crack, lump, snaps, takes, thump } from "../parts.mjs";
+import { TAU, add, blank, drive, fall, filter, Filter, make, mix, ring, rise, scale, shape, turning } from "../dsp.mjs";
+import { crack, snaps, takes, thump } from "../parts.mjs";
 import { gold, whistle } from "../voices.mjs";
 
 /** A dojo staff, struck near the middle: tok. */
@@ -59,25 +59,54 @@ function knock(random, i) {
   return add(out, snaps(random, { count: 4, spread: 0.05, low: 1600, high: 4200, dry: 0.002 }), 0.012, 0.35);
 }
 
-/** Soft rock: the shot goes off inside it, the earth jumps, and loose stones run down. */
-function dig(random, i) {
-  const out = blank(0.6), earth = new Filter();
-  add(out, thump(0.2, { floor: 68 + 5 * i, drop: 260, sag: 30, hold: 0.006, tau: 0.026, push: 2.8 }), 0, 0.4);
-  add(out, make(0.3, t => earth.step(random.noise(), 520 + 3400 * fall(t, 0.024) + 700 * fall(t, 0.1), 0.9).low
-    * (fall(t, 0.026) + 0.4 * fall(t, 0.09)) * rise(t, 0.0008)), 0, 1.6);
-  add(out, lump(random, { low: 300, high: 2400, count: 9, tau: 0.01 }), 0, 0.75);
-  // Each stone knocks two or three times on its way down.
-  for (let k = 0; k < 11; k++) {
-    const hz = random.octaves(620, 2900), tau = random.between(0.0025, 0.005);
-    const stone = add(ring(0.04, [[hz, tau, 1, random() * TAU], [hz * 1.58, tau * 0.7, 0.7, random() * TAU], [hz * 2.6, tau * 0.4, 0.5, random() * TAU]]),
-      make(0.003, t => random.noise() * fall(t, 0.0006)), 0, 0.5);
-    let at = 0.05 + 0.3 * (k / 11) + 0.04 * random(), loud = random.between(0.45, 0.85) * (1 - 0.05 * k);
-    for (let bounce = 0, wait = random.between(0.03, 0.055); bounce < 3 && at < 0.52; bounce++, at += wait, wait *= 0.7, loud *= 0.55) add(out, stone, at, loud);
-  }
-  return filter(out, "low", 9000);
+// --- Holes ---
+
+/** A crumb of earth. */
+function crumb(random, hz) {
+  const tau = random.between(0.0008, 0.0024);
+  return filter(make(tau * 7, t => random.noise() * fall(t, tau)), "band", hz, 1.4);
 }
+
+/** A shovel going into gravel: so many crumbs at once that they're one crunch, thinning out as it stops. */
+function crunch(random, seconds, low) {
+  const out = blank(seconds + 0.02), thin = seconds / 2;
+  for (let at = 0; at < seconds; at += random.wait(1 / (90 + 1700 * fall(at, thin)))) {
+    const bit = crumb(random, random.octaves(low, 4200 * mix(0.6, 1, fall(at, thin * 1.5))));
+    add(out, bit, at, random.between(1.1, 2.2) * mix(0.35, 1, fall(at, thin * 2)));
+  }
+  return out;
+}
+
+/** A lump of earth lands and falls apart. */
+function lump(random, hz) {
+  const out = blank(0.1), air = new Filter();
+  add(out, ring(0.06, [[hz, 0.011, 1, random() * TAU], [hz * 1.62, 0.0077, 0.6, random() * TAU], [hz * 2.7, 0.0044, 0.4, random() * TAU]]));
+  add(out, make(0.045, t => air.step(random.noise(), 1560 + 1040 * fall(t, 0.01), 0.9).band * rise(t, 0.0005) * fall(t, 0.0085)), 0, 1.5);
+  for (let k = 0; k < 4; k++) add(out, crumb(random, random.octaves(1300, 4200)), 0.008 + 0.045 * random(), random.between(0.45, 1));
+  return out;
+}
+
+// The bigger the hole, the deeper it goes off and the more comes down after it. That can be counted by ear. The big one's
+// thump is pushed until it growls, or a laptop would play it quieter than the small one.
+const HOLES = {
+  small: { long: 0.05, floor: 120, deep: 0.25, push: 2.6, crumbs: 900, hz: [520, 900], falls: [0.085, 0.15] },
+  usual: { long: 0.075, floor: 88, deep: 0.35, push: 2.6, crumbs: 900, hz: [420, 760], falls: [0.1, 0.16, 0.225, 0.3] },
+  big: { long: 0.13, floor: 74, deep: 0.22, push: 9, crumbs: 420, hz: [300, 560], falls: [0.14, 0.195, 0.255, 0.32, 0.39, 0.47] },
+};
+
+/** Soft rock: the shot goes off inside it, and lumps of it come down. */
+const dig = size => function (random, i) {
+  const { long, floor, deep, push, crumbs, hz, falls } = HOLES[size], out = blank(falls.at(-1) + 0.12);
+  add(out, thump(long * 2.2, { floor: floor + 5 * i, drop: floor * 2.6, sag: 24, hold: long * 0.1, tau: long * 0.42, push }), 0, deep);
+  add(out, crunch(random, long, crumbs));
+  falls.forEach((at, k) => {
+    const piece = lump(random, random.octaves(...hz) * (k % 2 ? 0.8 : 1.15));
+    add(out, piece, at + random.between(-0.012, 0.012), random.between(0.85, 1) * (1 - 0.06 * k));
+  });
+  return filter(out, "low", 9500);
+};
 
 export default [
   ...takes("guard", 3, guard, { dull: true }), ...takes("perfect", 2, perfect), ...takes("break", 2, broken), ...takes("dodge", 3, dodge, { dull: true }),
-  ...takes("knock", 3, knock), ...takes("dig", 4, dig, { dull: true }),
+  ...takes("knock", 3, knock), ...Object.keys(HOLES).flatMap(size => takes(`dig_${size}`, 3, dig(size), { dull: true })),
 ];

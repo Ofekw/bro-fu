@@ -71,6 +71,7 @@ const MIX := {
 	&"dodge": [&"guard", -9.5, 0.08],
 	&"knock": [&"rock", -8.5, 0.08],
 	&"dig": [&"rock", -7.5, 0.06],
+	&"dig_big": [&"rock", -6.5, 0.06],
 	# An empty gun leaves people with their fists. An arm that's drawn back is the only warning there is, and
 	# a gun that's thrown lands on a head or in the dirt.
 	&"windup": [&"arm", -2.5, 0.02],
@@ -932,9 +933,10 @@ func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, 
 	_soon(cue, at, lift, pitch, wait)
 
 
-# A hole in soft rock. The wider it is, the louder and lower.
+# A hole in soft rock. The wider it is, the louder, and the more comes down after it.
 func _dig(at: Vector2, wide: int, lift := 0.0) -> void:
-	_soon(&"dig", at, lift + log(wide / 28.0) / log(2), clampf(28.0 / wide, 0.55, 1.1))
+	var cue := &"dig_small" if wide < 31 else &"dig_big" if wide > 45 else &"dig_usual"
+	_soon(cue, at, lift + log(wide / 28.0) / log(2), minf(58.0 / wide, 1.0))
 
 
 # A side catches the ball for the nth time, and hits it back once it has hung there for this long.

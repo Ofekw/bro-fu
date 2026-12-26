@@ -988,7 +988,7 @@ func _guide() -> void:
 		for one: Array in [
 			[&"jump", 0, "jump"], [&"flip", 0, "flip"], [&"land", 0, "land"], [&"kick", 0, "kick"],
 			[&"dive", 0, "dive"], [&"thud", 0, "thud"],
-			[&"cast", 1, "shot_temp"], [&"dig", 28, "dig"], [&"cast", 0, "shot_last shot_temp"], [&"throw", 0, "throw"],
+			[&"cast", 1, "shot_temp"], [&"dig", 28, "dig_small"], [&"dig", 38, "dig_usual"], [&"dig", 52, "dig_big"], [&"cast", 0, "shot_last shot_temp"], [&"throw", 0, "throw"],
 			[&"windup", 0, "windup"], [&"punch", 0, "punch"],
 			[&"dash", -1, "dash rush_up"], [&"pickup", Moves.Gift.SUIT, "suit_buzz"], [&"dash", 1, "dash rush_down"],
 			[&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
