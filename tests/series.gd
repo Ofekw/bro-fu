@@ -2791,6 +2791,7 @@ func _quartet(said: Array[String], mate: float, rival: float, world: Arena.Rules
 	rules.worlds = 0
 	rules.respawn = 8
 	rules.hop_home = true
+	rules.zombies = false
 	var game := Series.new(inputs, 57, mode, rules)
 	var stage := _room(game)
 	_ticks(game, 68)
@@ -3106,6 +3107,7 @@ func _picking(said: Array[String], mode := Series.Mode.LAST, change := Callable(
 	rules.worlds = 0
 	rules.poison = true
 	rules.hop_home = false
+	rules.zombies = false
 	if change:
 		change.call(rules)
 	var game := Series.new(inputs, 57, mode, rules)

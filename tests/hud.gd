@@ -1939,7 +1939,7 @@ func _acted_out() -> void:
 	_key(KEY_O)
 	game.settings.page = Settings.Page.MOVES
 	game.settings.index = Settings.ROWS[Settings.Page.MOVES].find(&"zombies")
-	_key(KEY_D)
+	game.settings.draft.zombies = true
 	var cast: Variant = game.hud._lobby.cast
 	var hand := false
 	var zombie := false
