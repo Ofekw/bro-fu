@@ -8,6 +8,12 @@ const Roller = preload("res://game/roller.gd")
 # How far in front of the fight its middle is. All of it stays behind the fighters.
 const FRONT := 0.3
 const MOST := 8
+# How far it draws back while it spins on the spot, and how much it shakes by then.
+const BACK := 7.0
+const SHAKE := 1.5
+# The arrows along the way it's about to take lie on the rock, this many times their usual size.
+const ON_ROCK := 0.12
+const ARROW := 1.5
 # Its white-hot rim and the dark one outside of it.
 const HOT := 3.0
 const DARK := 5.5
@@ -22,6 +28,8 @@ var _glasses := _part(Heads.lenses(true), MOST)
 var _rims := _part(Heads.rim(HOT), MOST)
 var _backs := _part(Heads.rim(DARK), MOST)
 var _streaks := _part(Heads.streak(), MOST * STREAKS.size() * 2)
+var _arrows := _part(Models.pointer(), MOST * Roller.ARROWS)
+var _arrow_backs := _part(Models.pointer(3.0), MOST * Roller.ARROWS)
 
 
 ## Once a tick, when the camera has found its place.
@@ -39,14 +47,24 @@ func _draw(stone: Roller) -> void:
 	var tint := Color(Look.CREW[stone.digger][0] if stone.digger >= 0 else Look.PAPER, 0)
 	var form := Basis(Vector3.BACK, -stone.spin) * Basis.from_scale(Vector3.ONE * _shrink(FRONT))
 	var pace := minf(stone.velocity.length() / Roller.SPEED, 1.2)
+	var off := 0.0
+	if stone.rev > 0:
+		off = sin(stone.age * 150) * SHAKE * stone.wound() - stone.way * BACK * sqrt(stone.wound())
 	for shift: Vector2 in _shifts(Rect2(stone.pos, Vector2.ZERO).grow(Roller.RADIUS + STREAKS[1].y)):
-		var at := stone.pos + shift
+		var at := stone.pos + shift + Vector2(off, 0)
 		_streak(at, stone.velocity, pace, tint)
 		_backs.put(Transform3D(form, _spot(at, FRONT - 0.12)), Color(Look.INK, 0))
 		_rims.put(Transform3D(form, _spot(at, FRONT - 0.08)), Color(Look.HOT, 0) if stone.deadly() else tint)
 		_faces.put(Transform3D(form, _spot(at, FRONT)), Color.WHITE)
 		_bands.put(Transform3D(form, _spot(at, FRONT)), Color(tint, 1))
 		_glasses.put(Transform3D(form, _spot(at, FRONT)), tint)
+	for arrow: Transform2D in stone.arrows():
+		var size := arrow.get_scale().x * ARROW * _shrink(ON_ROCK)
+		var ahead := Basis(Vector3.BACK, -arrow.get_rotation()) * Basis.from_scale(Vector3.ONE * size)
+		for shift: Vector2 in _shifts(Rect2(arrow.origin, Vector2.ZERO).grow(30)):
+			var at := arrow.origin + shift + arrow.x * 12
+			_arrow_backs.put(Transform3D(ahead, _spot(at, ON_ROCK)), Color(Look.INK, 0))
+			_arrows.put(Transform3D(ahead, _spot(at, ON_ROCK + 0.02)), tint)
 
 
 func _streak(at: Vector2, velocity: Vector2, pace: float, tint: Color) -> void:

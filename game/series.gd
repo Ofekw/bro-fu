@@ -1501,7 +1501,7 @@ func _run_over() -> void:
 			if gap > Arena.Roller.RADIUS * 2:
 				# It can come round again.
 				stone.struck &= ~(1 << body.id)
-			if body.hp <= 0 or not stone.deadly() or stone.struck & (1 << body.id) or gap > Arena.Roller.RADIUS - 4:
+			if body.hp <= 0 or stone.struck & (1 << body.id) or gap > Arena.Roller.RADIUS - 4:
 				continue
 			var off := arena.delta(stone.pos, body.center())
 			var pace := stone.velocity - body.velocity
@@ -1509,7 +1509,11 @@ func _run_over() -> void:
 				body.spring(Vector2(stone.way * 0.4, -body.down).normalized(), 760.0)
 				event.emit(&"boing", body.id, stone.digger, body.pos, 0)
 				continue
-			if pace.dot(off) <= 0:
+			if stone.rev > 0 and body.dash > 0 and body.dash_way.x * off.x < 0:
+				arena.send(stone, -signf(off.x), body.id)
+				stone.struck = 1 << body.id
+				continue
+			if not stone.deadly() or pace.dot(off) <= 0:
 				continue
 			var hit := body.strike(0, Vector2(stone.way, 0))
 			if hit == Fighter.Hit.NONE:
@@ -1519,8 +1523,7 @@ func _run_over() -> void:
 				if other.id == stone.digger and other.side != body.side:
 					digger = other
 			if hit == Fighter.Hit.ABSORB:
-				stone.send(-signf(off.x) if off.x else -stone.way, body.id)
-				_rolled(&"roll", stone)
+				arena.send(stone, -signf(off.x) if off.x else -stone.way, body.id)
 			stone.struck |= 1 << body.id
 			_impact(hit, body, digger, 0, &"roll")
 

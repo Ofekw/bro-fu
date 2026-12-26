@@ -1648,13 +1648,13 @@ func _bowls(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 func _first_over(game: Series, body: Fighter, middle: Vector2, side: float) -> Fighter:
 	var stage := game.arena
 	var stone: Arena.Roller
-	if middle in stage.stones:
+	for other: Arena.Roller in stage.rollers:
+		if other.pos == middle:
+			stone = other.sent(side, body.id)
+	if not stone:
 		stone = stage.try_roll(middle, side)
-	else:
-		stone = Arena.Roller.new(middle, stage)
-		stone.send(side, body.id)
-	var time := 0.1
-	while time < BOWL_TIME:
+	var time := maxf(0.1, stone.rev)
+	while time < stone.rev + BOWL_TIME:
 		var there := stone.at(time)
 		for other: Fighter in game.fighters:
 			if other.hp and other != body and other.entry <= 0 and other.protection <= 0 \

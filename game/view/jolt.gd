@@ -1,7 +1,7 @@
 # How the whole picture jumps when something heavy goes off: away from a bang, the way it was falling when a lot of
 # rock lands, the world locks into place after a turn or another second begins that pays double, and up when the
-# fists of two bros meet. It goes along a little with a round stone that runs into something. It's one push that
-# swings back.
+# fists of two bros meet. It goes along a little with a round stone that shoots off or runs into something. It's one
+# push that swings back.
 extends RefCounted
 
 const BroFu = preload("res://game/bro_fu.gd")
@@ -32,6 +32,8 @@ func event(bout: Series, kind: StringName, at: Vector2, value: int) -> void:
 		return
 	if kind in [&"blast", &"smash"]:
 		_hit((bout.arena.SCREEN * 0.5 - bout.arena.on_screen(at)).normalized() * BANG)
+	elif kind == &"roll":
+		_hit(Vector2(bout.roller.way, 0) * STONE)
 	elif kind == &"ram":
 		_hit(Vector2(signf(bout.arena.delta(bout.roller.pos, bout.roller.wall).x), 0) * STONE)
 	elif kind == &"slam":

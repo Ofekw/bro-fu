@@ -283,6 +283,9 @@ func tick(dt: float, quiet := false) -> void:
 		for island: Arena.Ground.Island in arena.ground.islands:
 			if dt and island.cracked:
 				debris.shed(island, _soil(), arena)
+		for stone: Arena.Roller in arena.rollers:
+			if dt and stone.rev > 0:
+				debris.kick_up(stone.pos + Vector2(0, Arena.Roller.RADIUS * arena.down), stone.way, _soil(), arena.down)
 		debris.advance(dt, series.arena, series.phase == Series.Phase.RESULT)
 	queue_redraw()
 
@@ -345,6 +348,7 @@ func _draw() -> void:
 	for stone: Arena.Roller in arena.rollers:
 		for at: Vector2 in _images(stone.pos, 34):
 			_round_stone(at, stone.spin, stone.digger)
+		_arrows(stone)
 	_grid()
 	_axis()
 	_blueprint.paint(self, series, _shown, still)
@@ -486,6 +490,17 @@ func _round_stone(at: Vector2, turned: float, digger: int) -> void:
 		draw_rect(Rect2(side * 11 - 9, -12, 18, 13), INK)
 		draw_rect(Rect2(side * 11 - 6, -8, 12, 6), PAINT[digger] if digger >= 0 else Color("3b2b4f"))
 	draw_rect(Rect2(-9, 10, 18, 5), INK)
+	draw_set_transform(Vector2.ZERO)
+
+
+# Where a round stone is about to go, in the colour of whoever sent it.
+func _arrows(stone: Arena.Roller) -> void:
+	const SHAPE: PackedVector2Array = [Vector2(-9, -20), Vector2(9, 0), Vector2(-9, 20)]
+	for arrow: Transform2D in stone.arrows():
+		for at: Vector2 in _images(arrow.origin, 30):
+			draw_set_transform_matrix(Transform2D(arrow.x, arrow.y, at))
+			draw_polyline(SHAPE, INK, 15)
+			draw_polyline(SHAPE, PAINT[stone.digger] if stone.digger >= 0 else PAPER, 8)
 	draw_set_transform(Vector2.ZERO)
 
 

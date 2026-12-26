@@ -377,8 +377,12 @@ class Ledger:
 				_shots[bout.cause] = {"frame":frame}
 			&"loose":
 				_loose[bout.get(&"boulder")] = frame
-			&"roll":
+			&"rev":
 				_sent = frame
+			&"roll":
+				# They could see it coming since it began to spin.
+				if not bout.roller.away:
+					_sent = frame
 			&"offer", &"answer", &"waver", &"snub", &"beam":
 				if kind == &"answer":
 					_tells[actor] = frame

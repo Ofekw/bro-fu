@@ -131,6 +131,14 @@ func plough(at: Vector2, way: float, soil: Callable, down: float) -> void:
 		_stone(from, velocity, size, _rng.randf_range(0.5, 1.1), tint_of(from, soil))
 
 
+# A round stone that spins on the spot kicks up what it lies on, out behind it.
+func kick_up(at: Vector2, way: float, soil: Callable, down: float) -> void:
+	for i: int in 2:
+		var from := at - Vector2(way * _rng.randf_range(0, 20), 3 * down)
+		var velocity := Vector2(-way * _rng.randf_range(140, 520), -_rng.randf_range(60, 380) * down)
+		_stone(from, velocity, _rng.randi_range(3, 7), _rng.randf_range(0.3, 0.7), tint_of(at + Vector2(0, 5 * down), soil))
+
+
 # The end of a round stone. It's all the same rock but for what's left of the sunglasses.
 func smash(at: Vector2, tint: Color, down: float) -> void:
 	for i: int in 34:

@@ -632,12 +632,11 @@ func _kick(centre: Vector2, radius: float, digger: int) -> void:
 	for stone: Roller in rollers:
 		var off := delta(centre, stone.pos)
 		if off.length() <= radius + Roller.RADIUS and stone.pushed(digger):
-			stone.send(signf(off.x) if absf(off.x) > 1 else stone.way, digger)
-			rolled.emit(&"roll", stone)
+			send(stone, signf(off.x) if absf(off.x) > 1 else stone.way, digger)
 	for middle: Vector2 in stones.duplicate():
 		var off := delta(centre, middle)
 		if off.length() <= radius + Roller.RADIUS:
-			_set_rolling(middle, signf(off.x) if absf(off.x) > 1 else float(way), digger)
+			shove(middle, signf(off.x) if absf(off.x) > 1 else float(way), digger)
 
 
 # Take a round stone that lies about off the map.
@@ -647,21 +646,23 @@ func _pick_up(middle: Vector2) -> Roller:
 	return Roller.new(middle, self)
 
 
-func _set_rolling(middle: Vector2, towards: float, digger: int, start := Roller.START) -> Roller:
+## Wake up a round stone that lies about. It goes this way once it has spun on the spot.
+func shove(middle: Vector2, towards: float, by: int) -> Roller:
 	var stone := _pick_up(middle)
-	stone.send(towards, digger, start)
+	stone.rev = Roller.REV
 	rollers.append(stone)
-	rolled.emit(&"roll", stone)
+	send(stone, towards, by)
 	return stone
 
 
-## Push over a round stone that lies about.
-func shove(middle: Vector2, towards: float, by: int) -> Roller:
-	return _set_rolling(middle, towards, by, Roller.SHOVED)
+## Send a round stone that's rolling, or about to, this way.
+func send(stone: Roller, towards: float, by: int) -> void:
+	stone.send(towards, by)
+	rolled.emit(&"rev" if stone.rev > 0 else &"roll", stone)
 
 
 ## A copy of a round stone that lies about, sent off this way. Ask it where the stone would be by when, up to a second
-## ahead.
+## after it gets going.
 func try_roll(middle: Vector2, towards: float) -> Roller:
 	if _tried != ground.edits:
 		_trials.clear()
@@ -669,12 +670,13 @@ func try_roll(middle: Vector2, towards: float) -> Roller:
 	var key := Vector3(middle.x, middle.y, towards)
 	if not _trials.has(key):
 		var trial := Roller.new(middle, self)
-		trial.send(towards, -1)
+		trial.rev = Roller.REV
 		# The real one leaves its place empty, so this one mustn't run into it either.
 		var there := ground.stone(middle)
 		for index: int in there:
 			ground.cells[index] = Ground.AIR
-		trial.at(1.0)
+		trial.send(towards, -1)
+		trial.at(Roller.REV + 1.0)
 		for index: int in there:
 			ground.cells[index] = Ground.STONE
 		_trials[key] = trial
@@ -1038,7 +1040,7 @@ func _topple() -> void:
 		for piece: Boulder in boulders:
 			if piece.falling and piece.rock.hits(body):
 				var off := delta(piece.box().get_center(), middle).x
-				_set_rolling(middle, signf(off) if absf(off) > 1 else float(way), piece.digger)
+				shove(middle, signf(off) if absf(off) > 1 else float(way), piece.digger)
 				break
 	if down < 0:
 		return
@@ -1051,13 +1053,15 @@ func _topple() -> void:
 			held.append(int(ground.cells[index] and not ground.loose[index]))
 		if held[0] + held[1] + held[2] < 2:
 			var towards := signf(held[0] - held[2])
-			_set_rolling(middle, towards if towards else float(way), _digger, Roller.START * 0.3)
+			shove(middle, towards if towards else float(way), _digger)
 
 
 # Let the round stones roll. Neither rock nor glass stops them, and dynamite goes off when they come by.
 func _roll_on(dt: float) -> void:
 	for stone: Roller in rollers.duplicate():
 		stone.advance(dt)
+		if stone.away:
+			rolled.emit(&"roll", stone)
 		for panel: Platform in platforms:
 			if panel.solid and panel.kind == Kind.GLASS and absf(delta(panel.pos, stone.pos).x) < panel.width * 0.5 + Roller.RADIUS \
 					and absf(delta(panel.pos, stone.pos).y) <= Roller.RADIUS + 1:
