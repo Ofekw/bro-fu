@@ -14,11 +14,11 @@ const TURN = 0.7; // Arena.TURN_TIME
 
 /**
  * `count` moments, each `shrink` times as long after the last, so that everyone can tell when the next one
- * would be: that's when it happens. For each, its time, how long until the next, and how near it all is.
+ * would be: `until`. For each, its time, how long until the next, and how near it all is.
  */
-function closer(count, shrink) {
+function closer(count, shrink, until = WARNING) {
   const moments = [];
-  for (let i = 0, at = 0, gap = WARNING * (1 - shrink) / (1 - shrink ** count); i < count; i++, at += gap, gap *= shrink) {
+  for (let i = 0, at = 0, gap = until * (1 - shrink) / (1 - shrink ** count); i < count; i++, at += gap, gap *= shrink) {
     moments.push([at, gap, i / (count - 1)]);
   }
   return moments;
@@ -70,12 +70,25 @@ function groan(random, long, rate, level, modes, spread = 0.1) {
   return drive(scale(convolve(jerks, ring(0.14, modes)), 0.55), 2, 0.2);
 }
 
-/** The rope creaks, faster and faster, and snaps. The weight takes it from there. */
+/** One strand of a rope gives: a dry tick, and what's left of it twangs. */
+function strand(random, hz) {
+  const modes = [];
+  for (let k = 1; k < 9; k++) {
+    modes.push([hz * k * (1 + 0.002 * k * k), 0.05 / (1 + 0.35 * k), Math.abs(Math.sin(Math.PI * k * 0.23)) / k ** 0.8, random() * 0.4]);
+  }
+  return add(crack(random, { low: 1200, high: 8000, tau: 0.0022, click: 0.5 }), ring(0.25, modes), 0, 0.7);
+}
+
+/** The rope creaks, a little higher for every strand that goes, sooner each time. The weight takes it from the last one. */
 function heavyComing(random) {
   const snap = 0.93, out = pair(WARNING + 0.06), lash = new Filter();
-  const rope = groan(random, snap, t => mix(30, 175, (t / snap) ** 1.7) * (1 + 0.22 * Math.sin(TAU * 2.6 * t)), t => rise(t, 0.02) * mix(0.5, 1, t / snap),
-    [[205, 0.016, 1], [430, 0.013, 1.1], [905, 0.009, 1], [1560, 0.006, 0.8], [2700, 0.003, 0.6]], 0.14);
-  blend(out, swing(rope, t => 0.4 * Math.sin(TAU * 0.9 * t)), 0, 0.8);
+  for (const [i, [at, gap, near]] of closer(7, 0.76, snap).entries()) {
+    const long = gap * 0.78, tight = 1 + 0.6 * near, side = i % 2 ? 0.35 : -0.35;
+    const creak = groan(random, long, t => mix(mix(90, 135, near), mix(168, 240, near), (t / long) ** 1.3), t => rise(t, 0.006) * rise(long - t, 0.006) * mix(0.7, 1, t / long),
+      [[205 * tight, 0.016, 1], [430 * tight, 0.013, 1.1], [905 * tight, 0.009, 1], [1560 * tight, 0.006, 0.8], [2700 * tight, 0.003, 0.6]], 0.12);
+    place(out, filter(creak, "high", 170), at, mix(0.72, 0.8, near), side);
+    if (i) place(out, strand(random, 220 * (1 + near)), at, mix(0.64, 0.8, near), side);
+  }
   place(out, crack(random, { low: 900, high: 9000, tau: 0.004 }), snap, 1.2);
   // The loose end whips away overhead.
   return blend(out, swing(make(0.1, t => lash.step(random.noise(), 900 * 5 ** (t / 0.1), 1.6).band * Math.sin(Math.PI * t / 0.1) ** 2), t => 8 * t), snap, 1.8);
@@ -137,20 +150,20 @@ function flipComing(random) {
 
 // --- Tailwind: running feet ---
 
-/** One bare foot on hard ground. */
-function foot(random, hz) {
-  const skin = ring(0.1, [[hz, 0.03, 1], [hz * 1.59, 0.017, 0.65, 1], [hz * 2.3, 0.01, 0.4, 2]]);
+/** One bare foot on hard ground, `heavy` times as long. */
+function foot(random, hz, heavy = 1) {
+  const skin = ring(0.1 * heavy, [[hz, 0.03 * heavy, 1], [hz * 1.59, 0.017 * heavy, 0.65, 1], [hz * 2.3, 0.01 * heavy, 0.4, 2]]);
   return add(skin, slap(random, { low: 700, high: 5200, tau: 0.004 }), 0, 0.75);
 }
 
 const STEPS = [262, 330, 294, 392];
 
-/** Somebody's running up behind you. */
+/** Somebody's running up behind you, faster and faster. The scramble goes on from the note they end on. */
 function rushComing(random) {
   const out = pair(WARNING + 0.08);
-  for (let at = 0, i = 0; at < WARNING - 0.02; at += 1 / mix(6, 15, at / WARNING), i++) {
+  for (let at = 0, i = 0; at < WARNING - 0.02; at += 1 / mix(7, 16, at / WARNING), i++) {
     const near = at / WARNING;
-    place(out, foot(random, STEPS[i % 4] * mix(0.8, 1, near)), at, mix(0.25, 0.8, near ** 1.3), (i % 2 ? 0.4 : -0.4) - 0.5 * (1 - near));
+    place(out, foot(random, STEPS[i % 4] * mix(0.67, 1, near), 2), at, mix(0.8, 0.9, near), (i % 2 ? 0.4 : -0.4) - 0.5 * (1 - near));
   }
   return out;
 }
