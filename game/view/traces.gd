@@ -4,6 +4,7 @@
 extends "res://game/view/air.gd"
 
 const Beam = preload("res://game/view/beam.gd")
+const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
 const Grave = preload("res://game/grave.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -20,6 +21,8 @@ const SHOWN := 2
 # How wide the line of that arrow is, and the dark rim round it.
 const LINE := 4.0
 const RIM := 2.5
+# How near it hangs when a blast has done it: in front of its fire and smoke, and still behind everyone.
+const OVER_FIRE := 0.81
 # A disc comes home the way it went, so each way keeps this far to one side.
 const LANE := 5.0
 # The way of a punch: where it starts and ends, counted from the middle of whoever is about to do it, how wide its
@@ -156,10 +159,13 @@ class Blame:
 	var way: Vector2
 	var tip: Vector2
 	var box: Rect2
+	# How near it hangs.
+	var front: float
 	var age := 0.0
 
-	func _init(trail: Trail, at: Vector2) -> void:
+	func _init(trail: Trail, at: Vector2, near: float) -> void:
 		tint = trail.tint
+		front = near
 		var points := PackedVector2Array([trail.start])
 		points.append_array(trail.points)
 		points.append(at)
@@ -275,7 +281,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_clear()
 		&"ko" when _series.cause:
 			var trail := _lead(_series.cause)
-			_blames.append(Blame.new(trail, trail.end + _arena.delta(_arena.wrap_point(trail.end), at)))
+			_blames.append(Blame.new(trail, trail.end + _arena.delta(_arena.wrap_point(trail.end), at),
+					OVER_FIRE if _series.cause is Blast else DEPTH + 0.1))
 			if _blames.size() > SHOWN:
 				_blames.pop_front()
 		&"rescue":
@@ -390,10 +397,10 @@ func _draw_blames(dt: float) -> void:
 			for k: int in blame.line.size() - 1 if wide > 0.05 else 0:
 				var from := blame.line[k] + shift
 				var to := blame.line[k + 1] + shift
-				_bar(from, to, (LINE + 2.0 * RIM) * wide, DEPTH + 0.1, Color(Look.INK, 0))
-				_bar(from, to, LINE * wide, DEPTH + 0.15, blame.tint)
-			_tip_backs.put(Transform3D(form, _spot(blame.tip + shift, DEPTH + 0.1)), Color(Look.INK, 0))
-			_tips.put(Transform3D(form, _spot(blame.tip + shift, DEPTH + 0.15)), blame.tint)
+				_bar(from, to, (LINE + 2.0 * RIM) * wide, blame.front, Color(Look.INK, 0))
+				_bar(from, to, LINE * wide, blame.front + 0.03, blame.tint)
+			_tip_backs.put(Transform3D(form, _spot(blame.tip + shift, blame.front)), Color(Look.INK, 0))
+			_tips.put(Transform3D(form, _spot(blame.tip + shift, blame.front + 0.03)), blame.tint)
 		blame.age += dt
 		if blame.age >= Blame.LIFE:
 			_blames.remove_at(i)
