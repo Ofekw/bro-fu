@@ -118,10 +118,12 @@ func _step(game: Series, ticks := 1) -> void:
 		game.controls.end_tick()
 
 
-# Everything that happens from here on: what, who did it, whom to and how.
+# Everything that happens from here on: what, who did it, whom to and how. The fire is drawn round the blast behind it.
 func _listen(game: Series) -> Array[Array]:
 	var heard: Array[Array] = []
 	game.event.connect(func(kind: StringName, actor: int, target: int, _point: Vector2, _value: int) -> void:
+		if kind in [&"fuse", &"blast"] and game.cause is not Blast:
+			_fail("Nobody can tell which blast that %s was" % kind)
 		heard.append([kind, actor, target, game.how]))
 	return heard
 

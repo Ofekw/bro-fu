@@ -423,10 +423,12 @@ func _demonstrate(dt: float) -> void:
 # Moves shots that can't touch anyone, until they hit rock or run out.
 func _fly(dt: float) -> void:
 	for i: int in range(pulses.size() - 1, -1, -1):
-		pulses[i].advance(dt, arena)
-		_cue(pulses[i])
-		if pulses[i].dead or pulses[i].blocked:
+		cause = pulses[i]
+		cause.advance(dt, arena)
+		_cue(cause)
+		if cause.dead or cause.blocked:
 			pulses.remove_at(i)
+	cause = null
 
 
 # Who fires, and how steeply: whichever way the shots are easiest to follow, by whoever is nearest the middle.
