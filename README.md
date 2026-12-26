@@ -10,7 +10,7 @@ Four superheroes, one piñata, no manners. Bro-Fu is a single-screen local PvP a
 
 **Solo:** Click **SOLO** or press **Space / pad X** on the title to fight the CPU right away, with your saved game and rules. The shortcut is gone while somebody else has a seat.
 
-**The new look:** fights now happen in low-poly 3D, in front of a living canyon by day or by night. Clouds and hot-air balloons drift on the wind, birds fly past, a river winds down the valley and a train crosses the viaduct. After dark the stars twinkle, and now and then one falls. The weather changes while you fight: dust storms and sun showers by day, and an aurora, a thunderstorm or a rain of falling stars by night. You can stand on any bright rock top, and blue rock never breaks. If the 3D rock runs badly on your computer, [add `?rock=flat` to the address](https://ofekw.github.io/bro-fu/?rock=flat) or start the Windows build with `-- --rock=flat`. Knockouts come apart in 3D too, and `?blood=flat` (`-- --blood=flat`) brings the old blood back. For the old look, [add `?view=2d` to the address](https://ofekw.github.io/bro-fu/?view=2d) or start the Windows build with `-- --view=2d`. It goes away once everything is in 3D, and this page only describes the new one. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
+**The new look:** fights now happen in low-poly 3D, in front of a living canyon by day or by night. Clouds and hot-air balloons drift on the wind, a river winds down the valley and a train crosses the viaduct. After dark the stars twinkle, and now and then one falls. The weather changes while you fight: dust storms and sun showers by day, and an aurora, a thunderstorm or a rain of falling stars by night. You can stand on any bright rock top, and blue rock never breaks. If the 3D rock runs badly on your computer, [add `?rock=flat` to the address](https://ofekw.github.io/bro-fu/?rock=flat) or start the Windows build with `-- --rock=flat`. Knockouts come apart in 3D too, and `?blood=flat` (`-- --blood=flat`) brings the old blood back. For the old look, [add `?view=2d` to the address](https://ofekw.github.io/bro-fu/?view=2d) or start the Windows build with `-- --view=2d`. It goes away once everything is in 3D, and this page only describes the new one. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its views fit together.
 
 **Sword game (early test):** [play it here](https://ofekw.github.io/bro-fu/?swords=1), or add `?swords=1` to the address. Nobody has a gun; everyone has one sword. **Slash** cuts whoever is right in front of you. **Throw** sends the sword flying until it sticks in something, and only you can take it back, by touching it. Until then your punches and a jump on somebody's head knock them down, but never out. Two swords that meet clash, and nobody gets hurt. A slash at the right moment sends a flying sword back where it came from. Pads: **A** jumps, **B / LB / RB** slash, **Y / LT / RT** throw, **X** dashes, and the left stick also aims. Keyboard and mouse: **Left click** slashes, **Right click** or **E** throws. Hold Down and press Jump to drop through a ledge on a pad.
 
@@ -253,6 +253,16 @@ python tools\standout.py C:\shots\before C:\shots\after --sheet=C:\shots\cuts.jp
 ```
 
 A score counts the other places in the picture that catch the eye at least as much, so lower is better. It picked the same winner as the blind judges in all five comparisons it was checked against. It also names the pictures where someone is hardest to find, and `--sheet` saves cut-outs of every fighter, easiest first.
+
+To find out whether four people on a couch can still follow a fight, let the couch test look at the busiest moments of two dozen matches:
+
+```powershell
+python tools\clutter.py draw C:\shots\old --swords --rev=origin/main
+python tools\clutter.py draw C:\shots\new --swords --like=C:\shots\old
+python tools\clutter.py show C:\shots\old C:\shots\new
+```
+
+It gives you the eyes of each player in turn: sharp on their own fighter, and more and more blurred away from there. FOUND is how many of the others, and of the swords that lie about, somebody still finds that way. It finds the same ones as six blind judges did in 9 cases out of 10. LOUD is how much of whatever catches the eye belongs to the fight. `--each` leaves one thing after another out of the picture, to see what hides people the most, and `--hide=score,sun` tries out a picture without some of them. Leave out `--swords` for the gun game. `pack` turns the pictures into questions for a judge, such as who knocked out whom, and `mark` marks the answers. It needs numpy and Pillow, and it draws for a quarter of an hour, so it's best run on GitHub.
 
 Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
 

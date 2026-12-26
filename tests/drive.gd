@@ -644,7 +644,9 @@ func _parse() -> bool:
 					duration = value.to_int()
 				else:
 					capture_frame = value.to_int()
-			_: return false
+			_:
+				if not _takes(arg):
+					return false
 	if key < 0 or key > 999999 or rules not in MODES or duration < 1 or duration > 900:
 		return false
 	if styles.size() < 2 or styles.size() > 4:
@@ -686,6 +688,11 @@ func _parse() -> bool:
 			return false
 		headings[Vector2i(tick, id)] = aim
 	return true
+
+
+# Whether an argument belongs to a script built on this one, such as clutter.gd.
+func _takes(_arg: String) -> bool:
+	return false
 
 
 func _run() -> void:
