@@ -8,6 +8,7 @@ const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Foresight = preload("res://game/foresight.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Stage = preload("res://tests/stage.gd")
@@ -35,6 +36,7 @@ func _initialize() -> void:
 	_check_blast()
 	_check_chain()
 	_check_turns()
+	_check_foresight()
 	_check_fleeing()
 	_check_using()
 	print("Charge checks finished with %d failure(s)" % failures)
@@ -184,7 +186,7 @@ func _check_stopping() -> void:
 			burning += int(game.pulses.any(func(pulse: Cast.Pulse) -> bool: return pulse is Blast))
 			if rock.cells != before and not dug:
 				dug = burning
-		if dug != BANG + 1 or burning != 68:
+		if dug != BANG + 1 or burning != 57:
 			_fail("The rock went %d ticks after it was lit, and all was over after %d" % [dug, burning])
 		if rock.hits(Rect2(SPOT + Vector2(40, -2), Vector2(4, 4))) or not rock.hits(Rect2(SPOT + Vector2(56, -2), Vector2(4, 4))):
 			_fail("The hole it leaves is the wrong size")
@@ -275,34 +277,75 @@ func _check_turns() -> void:
 		_fail("Only %d turns had a charge to put out" % turned)
 
 
+# CPUs look ahead to stay out of a blast. That's worth nothing if a fighter doesn't move the way it says.
+func _check_foresight() -> void:
+	for case: Array in [
+		# What they do, where they start, what they hold and press for it, and which way they point.
+		["run", Vector2(300, FLOOR), Controls.RIGHT, 0, Vector2.ZERO],
+		["run up a wall", Vector2(560, FLOOR), Controls.RIGHT, 0, Vector2.ZERO],
+		["run off a wall", Vector2(660, 440), Controls.LEFT, 0, Vector2.ZERO],
+		["fall", Vector2(300, 300), 0, 0, Vector2.ZERO],
+		["jump", Vector2(300, FLOOR), Controls.RIGHT | Controls.JUMP, Controls.JUMP, Vector2.ZERO],
+		["dash", Vector2(300, FLOOR), Controls.RIGHT, Controls.DODGE, Vector2.RIGHT],
+		["dash into a wall", Vector2(560, FLOOR), Controls.RIGHT, Controls.DODGE, Vector2.RIGHT],
+		["dash up", Vector2(300, FLOOR), 0, Controls.DODGE, Vector2.UP],
+		["dive", Vector2(300, 300), 0, Controls.DROP, Vector2.ZERO],
+	]:
+		var game := _match()
+		var body := game.fighters[1]
+		var seat := game.controls.seats[1]
+		seat.assign(Controls.CPU)
+		body.pos = case[1]
+		body.find_footing()
+		_step(game, 2)
+		seat.held = case[2]
+		seat.pressed = case[3]
+		seat.bearing = case[4]
+		var ahead := Foresight.new(body, seat, 0.9)
+		var worst := 0.0
+		for tick: int in 54:
+			_step(game)
+			worst = maxf(worst, game.arena.delta(ahead.at((tick + 1) * STEP), body.center()).length())
+		print("They %s, and the look ahead is up to %.0f px off" % [case[0], worst])
+		if worst > 20:
+			_fail("When they %s, the look ahead is %.0f px off" % [case[0], worst])
+
+
 # CPUs see one burning and get out of its ring. Standing still in there is a certain knockout, so most have to get
 # away, but it has to be worth trying. Nobody blows themselves up.
 func _check_fleeing() -> void:
 	var cases: Array[Array] = [
-		# Where it starts and where its rival is, who lit it, and how many of 40 it may knock out. It stays put to
-		# shoot at a rival it can see. If there's a wall in between, its way there leads past the charge.
-		["beside a rival's charge", 600, 490, 0, 3, 24],
-		["beside its own", 600, 490, 1, 0, 6],
-		["on its way past one", 440, 900, 0, 0, 10],
+		# Where it starts, how fast it's falling, and where its rival is. Who lit the charge and how long ago. How many
+		# of 40 may be knocked out. It stays put to shoot at a rival it can see. If there's a wall in between, its way
+		# there leads past the charge.
+		["beside a rival's charge", Vector2(600, FLOOR), 0, 490, 0, 0.0, 6, 26],
+		["on its way past one", Vector2(440, FLOOR), 0, 900, 0, 0.0, 0, 10],
+		["beside its own", Vector2(600, FLOOR), 0, 490, 1, 0.0, 0, 1],
+		["on its way past its own", Vector2(480, FLOOR), 0, 900, 1, 0.5, 0, 1],
+		["falling past its own", Vector2(610, 520), 500, 490, 1, 0.3, 0, 1],
+		["high above its own", Vector2(620, 400), 0, 900, 1, 0.2, 0, 1],
 	]
-	var hits: Array[int] = [0, 0, 0]
-	for key: int in 40:
-		for i: int in cases.size():
+	for case: Array in cases:
+		var hits := 0
+		for key: int in 40:
 			var game := _match(2, Ground.BEDROCK)
 			var seat := game.controls.seats[1]
 			seat.assign(Controls.CPU)
-			game.fighters[0].pos.x = cases[i][2]
-			game.fighters[1].pos.x = cases[i][1]
-			game.arena.set_off(game.arena.charges[0], cases[i][3])
+			game.fighters[0].pos.x = case[3]
+			game.fighters[1].pos = case[1]
+			game.fighters[1].find_footing()
+			game.fighters[1].velocity.y = case[2]
+			game.arena.set_off(game.arena.charges[0], case[4])
+			_step(game)
+			game.pulses.back().age = case[5]
 			var cpu := Cpu.new(key, 1)
 			for tick: int in 90:
 				cpu.drive(STEP, game, game.fighters[1], seat)
 				_step(game)
-			hits[i] += int(game.fighters[1].ko_how == &"blast")
-	for i: int in cases.size():
-		print("Blown up %s: %d of 40" % [cases[i][0], hits[i]])
-		if hits[i] < cases[i][4] or hits[i] > cases[i][5]:
-			_fail("%d of 40 CPUs are blown up %s, not %d to %d" % [hits[i], cases[i][0], cases[i][4], cases[i][5]])
+			hits += int(game.fighters[1].ko_how == &"blast")
+		print("Blown up %s: %d of 40" % [case[0], hits])
+		if hits < case[6] or hits > case[7]:
+			_fail("%d of 40 CPUs are blown up %s, not %d to %d" % [hits, case[0], case[6], case[7]])
 
 
 # They light one, too, when they can't see the rival who's beside it, but never with a teammate in there.

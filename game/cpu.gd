@@ -5,6 +5,7 @@ const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Foresight = preload("res://game/foresight.gd")
 const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
@@ -50,11 +51,26 @@ const DROP_TIME := 0.8
 const LID := 56.0
 # How long they have to stay under it before it's worth two shots.
 const SETTLED := 0.4
-# The odds of noticing a burning charge at each decision, how far from its middle to stay, and how long before it goes
-# off to dash through the blast if there's no way out.
-const NOTICE_FUSE := 0.3
+# The odds of noticing at each decision that a rival or our own side has lit a charge, and how far from its middle to
+# stay.
+const NOTICE_FUSE := 0.15
+const NOTICE_OURS := 0.6
 const RING := Blast.REACH + Cast.Pulse.TARGET_RADIUS + 8
-const BRACE := 0.14
+# What to try to stay out of a blast, best first: stand still, run, jump or dash. A side of 1 is away from its middle,
+# and up is the way a jump goes.
+const ESCAPES: Array[Vector3i] = [
+	Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
+	Vector3i(1, 0, Controls.JUMP), Vector3i(-1, 0, Controls.JUMP),
+	Vector3i(1, 0, Controls.DODGE), Vector3i(-1, 0, Controls.DODGE),
+	Vector3i(0, -1, Controls.DODGE), Vector3i(0, 1, Controls.DODGE),
+]
+const MOVES := Controls.LEFT | Controls.RIGHT | Controls.JUMP | Controls.DODGE | Controls.DROP
+# With no way out, how long before looking again.
+const STUCK := 0.1
+# How far from a charge our own side has to be, and stay, to light it. That can come this long before the first shot at
+# anyone: the fuse is all the warning they need.
+const CLEAR := Blast.REACH * 1.5
+const EARLY := 0.9
 # How often to put an arm up when a teammate asks for The Bro-Fu, and how long to keep a person waiting for a rival to
 # get between us before doing it anyway.
 const LOYAL := 0.95
@@ -132,6 +148,9 @@ var _keen := false
 # The loose rock and the burning charges we've noticed.
 var _wary: Array[Arena.Boulder] = []
 var _fuses: Array[Blast] = []
+# With no way out of a blast: which way we're running, and for how much longer.
+var _bolt := 0.0
+var _bolt_left := 0.0
 # Floating rock that rivals are under, and since when.
 var _lids: Dictionary[Arena.Ground.Island, float] = {}
 var _clock := 0.0
@@ -166,6 +185,15 @@ func reset_intent(map: int) -> void:
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	_play(dt, game, body, seat)
+	if _fuses and body.hp > 0 and not game.arena.turn:
+		_heed(dt, game, body, seat)
+	else:
+		_bolt_left = 0.0
+
+
+# Everything we do, except for staying out of blasts.
+func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _map != game.map:
 		reset_intent(game.map)
 	if game.arena.turn:
@@ -307,7 +335,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	else:
 		travel = _trek(stage, body, rival.pos, body.ammo > RESERVE)
 	var idle := not (_backstep or _countering or seeking or fleeing or _shove_left > 0)
-	if game.rules.boots and idle and not body.ground and not _danger(game, body) and not _coming_down(stage, body.center()) and not _blows_up(stage, body.center()):
+	if game.rules.boots and idle and not body.ground and not _danger(game, body) and not _coming_down(stage, body.center()):
 		var side := _prey(game, body)
 		if side:
 			_leg = Vector2.INF
@@ -1268,13 +1296,88 @@ func _look_up(stage: Arena, body: Fighter) -> void:
 
 # The same for burning charges.
 func _look_out(game: Series, body: Fighter) -> void:
+	for shot: Cast.Pulse in game.pulses:
+		var blast := shot as Blast
+		if not blast or blast in _fuses:
+			continue
+		var odds := NOTICE_OURS if blast.caster.side == body.side else NOTICE_FUSE
+		if blast.caster.id == body.id or _rng.randf() < odds:
+			_fuses.append(blast)
+
+
+# If what we're about to do would get us caught in a blast, do something else.
+func _heed(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	for blast: Blast in _fuses.duplicate():
 		if blast not in game.pulses:
 			_fuses.erase(blast)
-	for shot: Cast.Pulse in game.pulses:
-		var blast := shot as Blast
-		if blast and blast not in _fuses and (blast.caster.id == body.id or _rng.randf() < NOTICE_FUSE):
-			_fuses.append(blast)
+	var stage := game.arena
+	var held := seat.held
+	var pressed := seat.pressed
+	_bolt_left -= dt
+	if _bolt_left > 0:
+		_move_on(seat, held, pressed, Vector2(_bolt, 0), 0)
+		return
+	var blast := _caught(stage, body, seat)
+	if not blast:
+		return
+	_leg = Vector2.INF
+	_led = false
+	_shove_left = 0.0
+	if pressed & Controls.JUMP:
+		_jump_time = 0.0
+	var off := stage.delta(blast.pos, body.center()).x
+	var away := signf(off) if off else body.facing
+	for escape: Vector3i in ESCAPES:
+		if escape.z == Controls.DODGE and (body.recharge > 0 or body.undead or (escape.y and not game.rules.dash_ways)):
+			continue
+		_move_on(seat, held, pressed, Vector2(escape.x * away, escape.y), escape.z)
+		if not _caught(stage, body, seat):
+			if escape.z == Controls.JUMP:
+				_jump_time = 0.34
+			return
+	_bolt = away
+	_bolt_left = STUCK
+	_move_on(seat, held, pressed, Vector2(away, 0), 0)
+
+
+# Go this way with this button, instead of whichever way we were about to. A jump we're in the middle of goes on.
+func _move_on(seat: Controls.Seat, held: int, pressed: int, way: Vector2, button: int) -> void:
+	var keys := button | (Controls.RIGHT if way.x > 0 else Controls.LEFT if way.x < 0 else 0)
+	seat.held = held & ~MOVES | held & ~pressed & Controls.JUMP | keys
+	seat.pressed = pressed & ~MOVES | keys & (~held | button)
+	seat.bearing = way if button == Controls.DODGE else Vector2.ZERO
+
+
+# The first burning charge we've noticed that catches us if we go on like this, or null. A dash that's still going when
+# the blast gets to us takes all of it.
+func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Blast:
+	var pace := 0.5 if stage.world == Arena.Rules.World.SLOW else 1.0
+	var near: Array[Blast] = []
+	var latest := 0.0
+	for blast: Blast in _fuses:
+		var over := (Blast.FUSE + Blast.LASTS - blast.age) / pace
+		if stage.delta(blast.pos, body.center()).length() < RING + 160 + 430 * over:
+			near.append(blast)
+			latest = maxf(latest, over)
+	if not near:
+		return null
+	var ahead := Foresight.new(body, seat, latest)
+	for blast: Blast in near:
+		var over := (Blast.FUSE + Blast.LASTS - blast.age) / pace
+		var time := maxf(0.0, (Blast.FUSE - blast.age) / pace)
+		while time < over + Foresight.BEAT:
+			if _in_reach(stage, blast.pos, stage.delta(blast.pos, ahead.at(time)), RING):
+				if time + 0.03 < ahead.dashing:
+					break
+				return blast
+			time += Foresight.BEAT
+	return null
+
+
+# Whether a blast there gets this far off its middle. Rock that's still there once it has blown its own hole is shelter.
+func _in_reach(stage: Arena, middle: Vector2, off: Vector2, ring: float) -> bool:
+	var rim := off.limit_length(Cast.LAG_CRATER)
+	return off.length() < ring and stage.shot_cover(middle + rim, off - rim).fraction > 1
 
 
 # The piece we've noticed that's going to come down here, or null. Anything in between is shelter.
@@ -1292,15 +1395,15 @@ func _coming_down(stage: Arena, point: Vector2) -> Arena.Boulder:
 	return null
 
 
-# With no shot at anyone, light the charge a rival is beside, or bring down what's hanging over them. One hit is enough
-# if that's cracked. It takes two if it isn't, so then they have to stay there, and we need shots to spare.
+# Light the charge a rival is heading for. With no shot at anyone, bring down what's hanging over them. One hit is
+# enough if that's cracked. It takes two if it isn't, so then they have to stay there, and we need shots to spare.
 func _undermine(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
 	var stage := game.arena
 	var spots: Dictionary[Arena.Ground.Island, Vector2] = {}
-	var ready := _loaded and _line_up <= 0 and body.cooldown <= 0 and not body.busy and not seat.held & Controls.ATTACK
-	if ready and not (rival and stage.delta(body.pos, rival.pos).length() < _reach + 150 and _sees(stage, body, rival)):
-		if _lights(game, body, seat):
-			return
+	var ready := _loaded and body.cooldown <= 0 and not body.busy and not seat.held & Controls.ATTACK
+	if ready and _line_up <= EARLY and _lights(game, body, seat):
+		return
+	if ready and _line_up <= 0 and not (rival and stage.delta(body.pos, rival.pos).length() < _reach + 150 and _sees(stage, body, rival)):
 		for other: Fighter in game.fighters:
 			if other.hp and other.side != body.side and other.entry <= 0 and other.protection <= 0:
 				var travel := _ahead(other)
@@ -1325,23 +1428,25 @@ func _undermine(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter
 				return
 
 
-# Shoot a charge that a rival is beside and will still be beside when it goes off, unless one of us is there too.
-# Returns whether there was one.
+# Shoot a charge that catches a rival if they carry on, unless one of us is or will be near it too. Returns whether
+# there was one.
 func _lights(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	var stage := game.arena
 	for charge: Arena.Charge in stage.charges:
 		var way := stage.delta(body.center(), charge.pos)
 		if way.length() > QUARRY_RANGE or stage.shot_cover(body.center(), way.limit_length(way.length() - Arena.Charge.SIZE), Cast.Pulse.CORE).fraction <= 1:
 			continue
-		var caught := 0
+		var caught := false
 		for other: Fighter in game.fighters:
-			var gap := stage.delta(charge.pos, other.center())
-			if not other.hp or gap.length() > Blast.REACH * (1.0 if other.side != body.side else 2.0):
+			if not other.hp:
 				continue
-			if other.side == body.side:
-				caught = 0
+			var gap := stage.delta(charge.pos, other.center())
+			var later := gap + _drift(other, Blast.FUSE)
+			if other.side != body.side:
+				caught = caught or (other.entry <= 0 and other.protection <= 0 and _in_reach(stage, charge.pos, later, Blast.REACH))
+			elif minf(gap.length(), later.length()) < CLEAR:
+				caught = false
 				break
-			caught += int(other.entry <= 0 and other.protection <= 0 and (gap + Vector2(_ahead(other), 0)).length() < Blast.REACH)
 		if caught:
 			seat.aim = way.normalized()
 			seat.button(Controls.ATTACK, true)
@@ -1377,9 +1482,9 @@ func _hits_hanging(stage: Arena, from: Vector2, way: Vector2) -> Vector2:
 	return spot
 
 
-# Get away from what's about to blow up or come down here, or don't walk into it. Returns whether there's anything.
+# Get away from what's about to come down here, or don't walk under it. Returns whether there's anything.
 func _keeps_clear(stage: Arena, body: Fighter, seat: Controls.Seat, travel: float) -> bool:
-	return _ride < 0 and ((_fuses and _backs_off(stage, body, seat, travel)) or (_wary and _steps_aside(stage, body, seat, travel)))
+	return _ride < 0 and _wary and _steps_aside(stage, body, seat, travel)
 
 
 # Their body from the waist up. Whatever is lower than that can be walked over.
@@ -1402,33 +1507,6 @@ func _steps_aside(stage: Arena, body: Fighter, seat: Controls.Seat, travel: floa
 		return true
 	var off := stage.delta(piece.box().get_center(), here).x
 	_clears_out(stage, body, seat, off, piece.box().size.x * 0.5 + Fighter.HALF_WIDTH + 4, piece.wait + 0.2, piece.falling)
-	return true
-
-
-# The burning charge we've noticed that will reach us here, or null. Rock that's still there once it has blown its own
-# hole is shelter.
-func _blows_up(stage: Arena, middle: Vector2) -> Blast:
-	for blast: Blast in _fuses:
-		var off := stage.delta(blast.pos, middle)
-		var rim := off.limit_length(blast.crater_radius())
-		if off.length() < RING and stage.shot_cover(blast.pos + rim, off - rim).fraction > 1:
-			return blast
-	return null
-
-
-# Get out of the ring round a burning charge, or stop short of it. Returns whether there is one.
-func _backs_off(stage: Arena, body: Fighter, seat: Controls.Seat, travel: float) -> bool:
-	var here := body.center()
-	var blast := _blows_up(stage, here)
-	if not blast:
-		if absf(travel) < 14 or not _blows_up(stage, here + Vector2(signf(travel) * STAND_CLEAR, 0)):
-			return false
-		seat.button(Controls.LEFT, false)
-		seat.button(Controls.RIGHT, false)
-		return true
-	var off := stage.delta(blast.pos, here)
-	var left := Blast.FUSE - blast.age
-	_clears_out(stage, body, seat, off.x, sqrt(RING * RING - off.y * off.y), left, left < BRACE)
 	return true
 
 

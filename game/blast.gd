@@ -4,11 +4,12 @@ extends "res://game/cast.gd".Pulse
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
-# The same as one of Late Fee's, so there's only one ring to learn: how long it burns, how far it reaches, and for how
-# long that still hurts once it has gone off.
+# How long it burns and how far it reaches. Both are the same as for one of Late Fee's, so there's only one ring to
+# learn. This lies about all the time, though, so it's over sooner once it has gone off: nobody should run into what's
+# left of it.
 const FUSE := 0.76
 const REACH := 71.0
-const LASTS := 0.38
+const LASTS := 0.2
 
 ## Which way the rock it's stuck to faces.
 var way: Vector2i
