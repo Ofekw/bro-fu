@@ -45,7 +45,7 @@ const GROUPS := [
 ]
 
 # How fast the wind goes.
-const WIND := 12.0
+const WIND := 5.0
 
 const CLOUDS := [&"cloud_a", &"cloud_b", &"cloud_c", &"cloud_d"]
 # Rocks that look right from any side.
@@ -164,11 +164,9 @@ func _thin(share: float) -> void:
 
 
 func tick(dt: float, quiet := false) -> void:
-	# Birds that hang still in the air would only look broken.
-	_fliers.birds.visible = not quiet
 	if quiet:
 		return
-	_train_at += dt * 11.0
+	_train_at += dt * 6.0
 	_move_train()
 	_blow(_blown + wind * gust * dt)
 	_fliers.tick(dt, _blown)

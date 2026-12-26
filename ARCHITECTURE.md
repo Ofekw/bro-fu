@@ -72,7 +72,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `heavens.gd`: sky colour, sun and stars, which ride on the camera. The stars twinkle and fall.
 - `backdrop.gd`: the canyon behind the fight, from the near valley to three rows of mesas out to the horizon. Each map arranges the same shapes afresh, in rows that repeat for ever. However thick the haze, rock keeps a share of its bands (`traces` in `look.gd`), and the last row sinks into the colour of the horizon. A wind takes along the clouds and their shadows on the valley floor.
 - `valley.gd`: that floor, flat steps of rock down to a river that runs through the gate. Its `under()` tells how high up something has to stand on it.
-- `fliers.gd`: the hot-air balloons and the birds over the canyon.
+- `fliers.gd`: the hot-air balloons over the canyon.
 - `weather.gd`: the weather over the canyon, which comes and goes during a map: dust storms and sun showers by day, an aurora, thunderstorms and falling stars by night. It only touches what stands behind the fight. Its aurora and its rainbow share `glimmer.gdshader` with the stars.
 - `rocks.gd`: shapes of banded rock. The mesas are all buttresses and gullies, and light from one side splits each into a warm flank and a cool one, however far off it is.
 - `shape.gd`: builds flat-shaded meshes a face at a time.

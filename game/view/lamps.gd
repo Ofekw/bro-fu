@@ -25,9 +25,9 @@ const LANDING := 150.0
 const LANDING_TIME := 0.25
 const CATCH := 170.0
 const CATCH_TIME := 0.2
-const KNOCKOUT := 640.0
+const KNOCKOUT := 300.0
 const KNOCKOUT_TIME := 0.6
-const RESCUE := 420.0
+const RESCUE := 260.0
 const RESCUE_TIME := 0.6
 # A hole lights the rock this far past its rim until it has cooled.
 const RIM := 55.0

@@ -30,14 +30,13 @@ const float RELIEF = 0.45;
 // How far below its edge the front catches the shade of it, in pixels.
 const float SHADE = 16.0;
 
-uniform sampler2D cells : filter_linear, repeat_enable; // r is rock, g its kind, b the back of a cave, a how near a blast went
+uniform sampler2D cells : filter_linear, repeat_enable; // r is rock, g its kind, b the back of a cave
 uniform sampler2D strata : filter_linear, repeat_enable; // alpha marks what glows by itself
 uniform vec2 origin;
 uniform vec2 extent;
 uniform float down; // which way things fall: 1, or -1 when the world is upside down
 uniform float crisp; // 1 keeps the layers' edges sharp however near the camera is
 uniform vec4 shade;
-uniform vec4 ember; // what glows around a blast
 uniform vec2 grain = vec2(0.2, 0.78); // how far round a facet of the front turns for none of the light, and for all of it
 uniform float hot; // how strongly a line burns along edges that glow
 uniform vec4 vein; // where bedrock starts; it glows as far as its alpha passes 1
@@ -177,18 +176,12 @@ void fragment() {
 	}
 	float cover = 0.0;
 	float dark = 0.0;
-	float warm = 0.0;
 	if (front || end) {
 		float bed = smoothstep(2.4, 2.6, grade) * (1.0 - bare);
 		float edge = smoothstep(2.0, 1.0, border) * (1.0 - bare);
 		base = mix(mix(base, COLOR.rgb, bed), vein.rgb, edge);
 		glow = mix(glow * (1.0 - bed), clamp(vein.a - 1.0, 0.0, 1.0), edge);
 		cover = 1.0 - textureLod(cells, at + above / extent, 0.0).r;
-		// The rim itself covers the nearest part of its glow.
-		warm = smoothstep(0.0, 0.75, cell.a) * ember.a;
-		warm *= warm;
-		base = mix(base, ember.rgb, warm);
-		glow = max(glow, warm * 0.5);
 	} else {
 		// Rock between here and the light throws its shadow on whatever lies behind the front.
 		for (int i = 0; i < 5; i++) {
@@ -205,5 +198,5 @@ void fragment() {
 	// The front only takes light in its neon and right below its rim, or whole facets would flash. In the dark they do.
 	float takes = front ? gloom : 1.0;
 	ALBEDO = mix(mix(lit, lamp_mix(lit, lamp), takes), lamp_run(lit, lamp),
-		max(smoothstep(0.0, 0.45, glow), max(cover * shade.a, warm)));
+		max(smoothstep(0.0, 0.45, glow), cover * shade.a));
 }

@@ -105,27 +105,27 @@ const DAY := {
 	"mid_gain": Vector3(0.90, 0.70, 0.94),
 	"mid_lift": Vector3(0.02, 0.02, 0.10),
 	"deep": Color(0.10, 0.12, 0.62, 0.22),
-	"warm": Color("fcae9c", 0.24),
+	"warm": Color("fcae9c", 0.36),
 	"cool": Color("a486f8", 0.82),
 	"far": Color("b8d4ff", 0.97),
 	# What the last rows of mesas sink into, and how far. After that, how much of its bands rock keeps at any distance.
 	"horizon": Color("98ecf6", 0.95),
 	"sinks": Vector2(640, 1060),
-	"traces": 0.6,
+	"traces": 0.35,
 	# The rock far behind the fight: where the light on it comes from, how far a facet has to turn for
 	# none of it and for all of it, and what lit and dark facets turn to on their way into the haze.
 	"sunward": Vector3(0.74, 0.55, 0.38),
-	"relief": Vector2(0.58, 0.75),
-	"far_sides": [Color("ecc8f0"), Color("a8b2fc")],
+	"relief": Vector2(0.45, 0.85),
+	"far_sides": [Color("e8caef"), Color("b8bbf7")],
 	"fade": Vector2(170, 230),
-	"veil": 0.45,
+	"veil": 0.58,
 	"mist": Color("a88cf6", 0.62),
 	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"glow": Vector2(1.0, 0.6),
 	# What the light of a shot does to the rock beside it: how much it brings out of the rock's own colours,
 	# how much of its own it adds where that's dark, and how far the neon takes it on.
-	"lamps": Vector3(0.3, 0.55, 0.5),
+	"lamps": Vector3(0.12, 0.22, 0.2),
 	# How much is left of every colour that isn't light while two bros fire.
 	"dusk": Color(0.42, 0.3, 0.74),
 	"cloud": Color("fdf8d2"),
@@ -151,7 +151,6 @@ const DAY := {
 	],
 	# Up to an alpha of 1, balloons are lit from inside. The lower it is, the more.
 	"balloons": [Color("fff2d8", 6.0), Color("ffd884", 6.0), Color("bff2f4", 6.0), Color("f6c8ff", 6.0)],
-	"birds": Color("3a2aa8"),
 	# The weather the hour can have, and what each kind does to the values above. "Wind" is how much
 	# faster everything flies and "veil" lies over the sun. "Fall" is rain or dust in the air: which way it
 	# goes in a second, how long its slivers are next to a shower's, and their colour. "Wall" is a bank of
@@ -159,7 +158,7 @@ const DAY := {
 	"weathers": {
 		&"clear": {},
 		&"dust": {
-			"wind": 3.0,
+			"wind": 1.5,
 			"sky": [Color("52cfd6"), Color("a4dcca"), Color("fbdfb0"), Color("ffd9a6")],
 			"sun_veil": Color("fff0cc", 0.5),
 			"far": Color("ffdcb0", 0.97),
@@ -172,7 +171,7 @@ const DAY := {
 			"wall": [Color("ffdfa6"), Color("fca67c"), Color("d9749a")],
 		},
 		&"shower": {
-			"wind": 1.5,
+			"wind": 1.0,
 			"sky": [Color("34b4dc"), Color("66c8e6"), Color("aee0ee"), Color("def0f2")],
 			"horizon": Color("bce6f0", 0.95),
 			"cloud": Color("eceefc"), "cloud_mid": Color("b6c4f0"), "cloud_shade": Color("7e92e4"),
@@ -188,21 +187,21 @@ const DAY := {
 	# place in the list always lies next to ones from odd places, so stripes stay easy to tell apart.
 	# They differ in colour much more than in how light they are, or they'd draw the eye off the fight.
 	"strata": [
-		[Color("fd7f2c"), Color("fb6c2a")], [Color("fb5a6c"), Color("f24c6c")], [Color("fd9446"), Color("fc8036")],
-		[Color("ec4c82"), Color("dc3f82")], [Color("fd6a36"), Color("f6583e")], [Color("12adb6"), Color("0c9cb4")],
+		[Color("fb8442"), Color("f57c43")], [Color("f66e5e"), Color("ef675e")], [Color("f69049"), Color("f18848")],
+		[Color("ee696e"), Color("e7626f")], [Color("fb7548"), Color("f56d49")], [Color("de6782"), Color("d66181")],
 	],
-	"tough": [Color("6f40e4"), Color("5f34d0")],
-	"seams": [Color("fdc88a")],
-	"tough_seam": Color("b79bff"),
+	"tough": [Color("6e4fc1"), Color("654bb9")],
+	"seams": [Color("f7ab64")],
+	"tough_seam": Color("9a80d8"),
 	"spill": [],
 	# While a whole block of that rock turns in the light its layers show in broad plain bands, a colour for each pair
 	# of theirs, and its facets lean towards the first of these where they're turned away and the second where they're lit.
-	"broad": [Color("f9a035"), Color("fb2f8c"), Color("fbb04a"), Color("dc2190"), Color("fd7a30"), Color("0ab0c6")],
+	"broad": [Color("f59740"), Color("e9597d"), Color("f7a74e"), Color("d14d7b"), Color("f97c3d"), Color("b94f87")],
 	"sides": [Color(0.8, 0.0, 0.72, 0.16), Color(1.0, 0.95, 0.62, 0.24)],
 	# Facets lean towards the first or the second of these by up to its alpha, so neighbours never quite match.
-	"tones": [Color(1.0, 0.93, 0.72, 0.16), Color(0.62, 0.05, 0.62, 0.15)],
+	"tones": [Color(1.0, 0.93, 0.72, 0.09), Color(0.62, 0.05, 0.62, 0.09)],
 	# How far round the facets of the front have to turn for none of the light, and for all of it.
-	"grain": Vector2(0.2, 0.78),
+	"grain": Vector2(0.0, 0.8),
 	# What covers those layers where rock meets air. Alpha is how much of them a colour hides, and past
 	# 1 it glows, until at 2 it is all light. Crust is the edge you land on and top the ground behind
 	# it, two tones in front and one at the back. Flank is an edge that catches the sun.
@@ -213,16 +212,15 @@ const DAY := {
 	"chips": [Color("fff3cc"), Color("f0953c")],
 	"recede": Color(LILAC, 0.4),
 	"under": Color(PLUM, 0.55),
-	# A blast leaves a scorched edge, a brighter one where you can stand, and rings down the hole. Ember glows
-	# on the front around it.
-	"scar": [Color("a81568"), Color("fcb939")],
-	"rings": [Color("d65b17", 1.3), Color("fcb939", 1.3), Color("fad595", 1.3), Color("db2477", 1.3), Color("6a24d0", 1.3)],
-	"ember": Color.TRANSPARENT,
+	# A blast leaves an edge of its own, a brighter one where you can stand, and rings down the hole. All of it stays close
+	# to the colours of the rock: a map gets full of holes, and none of them matters more than the fight.
+	"scar": [Color("b05070"), Color("f7c274")],
+	"rings": [Color("e07a48"), Color("f0a468"), Color("e8946a"), Color("c8607a"), Color("8a4a9a")],
 	# Bedrock never breaks. Pale blue marks where it starts.
-	"bed": [Color("011587"), Color("051993"), Color("0625b9"), Color("274ee3")],
-	"bed_edge": Color("8ed0fa"),
-	"cave": [Color("1a1fae"), Color("2a18a0"), Color("4a1498"), Color("0c2cc8"), Color("5c0f8e")],
-	"lip": Color("770a78"),
+	"bed": [Color("111c82"), Color("161f85"), Color("192390"), Color("1d30a0")],
+	"bed_edge": Color("3a61c4"),
+	"cave": [Color("372892"), Color("3c238b"), Color("442387"), Color("352d9b"), Color("4b2483")],
+	"lip": Color("63287a"),
 	"shade": Color(PLUM, 0.45),
 	# The bands of the rock far behind the fight, from low to high, each with its thickness.
 	"far_rock": [
@@ -250,17 +248,17 @@ const NIGHT := {
 	"far": Color("c03cc8", 0.95),
 	"horizon": Color("ff6a7c"),
 	"sinks": Vector2(160, 480),
-	"traces": 0.7,
+	"traces": 0.4,
 	"sunward": Vector3(0.74, 0.55, 0.38),
-	"relief": Vector2(0.56, 0.78),
-	"far_sides": [Color("f44a8c"), Color("3a1cd4")],
+	"relief": Vector2(0.4, 0.9),
+	"far_sides": [Color("b0409a"), Color("5a2eb8")],
 	"fade": Vector2(112, 165),
-	"veil": 0.62,
+	"veil": 0.72,
 	"mist": Color("4a1cd0", 0.7),
 	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("4a12d4", 0.55), Color("2c0cb0", 0.6), Color("4a12d4", 0.55), Color("4a12d4", 0.55)],
 	"glow": Vector2(0.65, 0.85),
-	"lamps": Vector3(0.9, 0.6, 0.85),
+	"lamps": Vector3(0.4, 0.28, 0.4),
 	"dusk": Color(0.5, 0.38, 0.78),
 	"cloud": Color("a02cf6"),
 	"cloud_mid": Color("7119ee"),
@@ -279,7 +277,6 @@ const NIGHT := {
 		[Color("ff6ce0"), Color("49c8ff"), Color("ff9a5c"), Color("a46cff")],
 	],
 	"balloons": [Color("ff9a5c", 0.7), Color("ff6ab4", 0.7), Color("a878ff", 0.7)],
-	"birds": Color("240a80"),
 	# By night too: "curtain" is an aurora, in its colours at the hem and at the top, "bolt" lightning,
 	# "stars" how many of the stars show and "meteors" a shower of falling ones.
 	"weathers": {
@@ -291,7 +288,7 @@ const NIGHT := {
 			"curtain": [Color("18f0b0"), Color("9a3cff")],
 		},
 		&"storm": {
-			"wind": 2.0,
+			"wind": 1.2,
 			"sky": [Color("180c90"), Color("400ea0"), Color("a01e94"), Color("e8587c")],
 			"horizon": Color("e8587c"),
 			"cloud": Color("6c22cc"), "cloud_mid": Color("4612a8"), "cloud_shade": Color("260a86"),
@@ -306,30 +303,29 @@ const NIGHT := {
 	"neon": 1.0,
 	"glare": 0.35,
 	"strata": [
-		[Color("a8147c"), Color("900f78")], [Color("5410a4"), Color("440e9e")], [Color("bc1a66"), Color("a2166a")],
-		[Color("2e12ac"), Color("2410a4")], [Color("960e8a"), Color("7e0c86")], [Color("6e10a2"), Color("5a0e9c")],
+		[Color("982379"), Color("8b1f77")], [Color("612399"), Color("551f93")], [Color("a22269"), Color("961d68")],
+		[Color("5224a1"), Color("462099")], [Color("872385"), Color("7b1f81")], [Color("732091"), Color("671c8c")],
 	],
 	"tough": [Color("2418b4"), Color("1c129c")],
 	# Deeper than the neon above, so that nothing on the rock is as light as a shot or the light round it.
-	"seams": [Color("c02c9e", 0.65), Color("2c68dc", 0.65), Color("c65a2c", 0.65)],
+	"seams": [Color("c02c9e", 0.35), Color("2c68dc", 0.35), Color("c65a2c", 0.35)],
 	"tough_seam": NEON_VIOLET,
 	# What each of those does to the rock around it, then what the tough one does. Alpha is how strongly.
-	"spill": [Color("ff1a9c", 0.38), Color("0a7cff", 0.38), Color("ff5a14", 0.38), Color("6a1cff", 0.4)],
+	"spill": [Color("ff1a9c", 0.2), Color("0a7cff", 0.2), Color("ff5a14", 0.2), Color("6a1cff", 0.25)],
 	"broad": [Color("9a1274"), Color("4a0f9c"), Color("a8185e"), Color("2810a0"), Color("84107e"), Color("5c0e94")],
 	"sides": [Color(0.10, 0.0, 0.55, 0.3), Color(1.0, 0.25, 0.75, 0.16)],
-	"tones": [Color("ff4ac0", 0.55), Color("1408b8", 0.6)],
-	"grain": Vector2(0.44, 0.8),
-	"crust": Color("f8761a", 1.9),
+	"tones": [Color("ff4ac0", 0.28), Color("1408b8", 0.3)],
+	"grain": Vector2(-0.1, 0.88),
+	"crust": Color("f8761a", 1.6),
 	"top": [Color("c84464", 1.05), Color("aa307c", 1.05), Color("64108a")],
 	"flank": Color("ff4ab8", 0.3),
 	"chips": [Color("ffa651"), Color("cf2f6c")],
 	"recede": Color("3a12c8", 0.45),
 	"under": Color(INK, 0.5),
-	"scar": [Color("ff1a9c", 1.9), Color("ff6a14", 1.9)],
-	"rings": [Color("f0861c", 1.9), Color("12a4e8", 1.9), Color("1c3cff", 1.9), Color("f06c18", 1.9), Color("f01ca4", 1.9)],
-	"ember": Color("ff3a5a", 0.8),
+	"scar": [Color("a8347c", 1.2), Color("f8761a", 1.6)],
+	"rings": [Color("c04a58", 1.2), Color("8a3a90", 1.1), Color("6a2a9c"), Color("8a3a80"), Color("a03a80")],
 	"bed": [Color("0a0a6e"), Color("0c0c82"), Color("12129a"), Color("1a22b8")],
-	"bed_edge": Color("2aa6ff", 1.8),
+	"bed_edge": Color("2a6ad8", 1.4),
 	"cave": [Color("1a0a6a"), Color("240a70"), Color("14086a"), Color("30107c"), Color("0e0a74")],
 	"lip": Color("a024b0"),
 	"shade": Color("ff5c34", 0.6),
@@ -340,7 +336,7 @@ const NIGHT := {
 	],
 	# Neon tubes between the bands: which band each sits on top of, its colour and its size.
 	# Alpha is how bright it burns.
-	"far_seams": [[2, Color(NEON_VIOLET, 0.4), 0.7], [6, Color(NEON_VIOLET, 0.4), 0.7]],
+	"far_seams": [[2, Color(NEON_VIOLET, 0.15), 0.7], [6, Color(NEON_VIOLET, 0.15), 0.7]],
 }
 
 # The bands of a rainbow, from the outside in.

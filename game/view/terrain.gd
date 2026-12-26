@@ -47,8 +47,6 @@ const RINGS: Array[float] = [0.15, 0.29, BEND, 0.69, 1.0]
 const HOT: Array[Vector2] = [Vector2.ZERO, Vector2(1, 0), Vector2.ZERO, Vector2.ZERO, Vector2(0, 1)]
 # The tone row of an edge that covers the layers completely. It needs no height, so UV.y says where its hot line is.
 const PLAIN := 8
-# How far a blasted edge glows over the front around it, in pixels.
-const EMBER := 32.0
 # Whatever is steeper than this isn't somewhere to stand.
 const LEVEL := 0.55
 # The stretch of the map that shows, in pixels, unless it's turning.
@@ -70,10 +68,8 @@ var _down := 1.0
 # What the outlines are traced from: the rock, and the rock with the backs of the caves.
 var _rock := PackedByteArray()
 var _deep := PackedByteArray()
-# The same for the shader with how much the front glows from blasts, and the layers' colours by height.
+# The same for the shader, four bytes to a cell with the last one spare, and the layers' colours by height.
 var _texels := PackedByteArray()
-# How many of the ground's holes it glows from already.
-var _warmed := 0
 var _shape: ImageTexture
 var _layers: Image
 var _sheets := MeshInstance3D.new()
@@ -184,9 +180,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 	for piece: Piece in _pieces:
 		piece.stale = true
 	_texels.fill(0)
-	_warmed = 0
 	_copy(Rect2i(0, 0, ground.columns, ground.rows))
-	_warm_up()
 	ground.changes.clear()
 	_shape = ImageTexture.create_from_image(_picture())
 	var strata: Texture2D
@@ -204,7 +198,7 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 	var values := {
 		&"cells": _shape, &"strata": strata, &"origin": ground.origin, &"extent": _size,
 		&"down": _down, &"crisp": 1.0 - Look.hour.neon, &"shade": Look.hour.shade, &"vein": Look.hour.bed_edge,
-		&"ember": Look.hour.ember, &"grain": Look.hour.grain, &"hot": Look.hour.glare,
+		&"grain": Look.hour.grain, &"hot": Look.hour.glare,
 		&"shady": Look.hour.sides[0], &"sunny": Look.hour.sides[1],
 		&"upright": Vector2(-ground.tipped, (_size.y + ground.tipped * _size.x) * 0.5),
 	}
@@ -274,8 +268,6 @@ func model(piece: Boulder, mesh: ArrayMesh, edges: Array[Outline.Edge]) -> Shade
 	for row: int in range(area.position.y, area.end.y):
 		for column: int in range(area.position.x, area.end.x):
 			var i := posmod(row, rock.rows) * rock.columns + posmod(column, rock.columns)
-			# It goes on glowing from the blasts it had before it came loose.
-			texels[i * 4 + 3] = _texels[i * 4 + 3]
 			if rock.cells[i]:
 				cells.append(Outline.INSIDE)
 				texels[i * 4] = 255
@@ -312,7 +304,6 @@ func tick(seen: Rect2, pace := BUSY) -> bool:
 			area = _tidy(area)
 			for piece: Piece in _pieces:
 				piece.stale = piece.stale or _uses(piece, area)
-		_warm_up()
 		_ground.changes.clear()
 		_shape.update(_picture())
 	if _arena.down != _down:
@@ -413,29 +404,6 @@ func _tidy(area: Rect2i) -> Rect2i:
 				_texels[i * 4 + 2] = 0
 				area = area.merge(Rect2i(column, row, 1, 1))
 	return area
-
-
-# Have the rock around every new hole glow.
-func _warm_up() -> void:
-	if Look.hour.ember.a:
-		for i: int in range(_warmed, _ground.holes.size()):
-			_warm(_ground.holes[i])
-	_warmed = _ground.holes.size()
-
-
-# How near a cell is to the edge of the hole. Harder rock gave up a smaller one.
-func _warm(hole: Ground.Hole) -> void:
-	var middle := (hole.at - _ground.origin) / Ground.CELL - Vector2(0.5, 0.5)
-	var reach := (hole.radius * hole.shares[Ground.DIRT] + EMBER) / Ground.CELL
-	for row: int in range(ceili(middle.y - reach), floori(middle.y + reach) + 1):
-		var start := posmod(row, _ground.rows) * _ground.columns
-		for column: int in range(ceili(middle.x - reach), floori(middle.x + reach) + 1):
-			var i := start + posmod(column, _ground.columns)
-			var cell := _ground.cells[i]
-			if cell != Ground.BEDROCK:
-				# The air in the hole counts too, or the glow would fade right where it meets the edge.
-				var past := middle.distance_to(Vector2(column, row)) * Ground.CELL - hole.radius * hole.shares[maxi(cell, Ground.DIRT)]
-				_texels[i * 4 + 3] = maxi(_texels[i * 4 + 3], int(clampf(1.0 - past / EMBER, 0.0, 1.0) * 255.0))
 
 
 func _picture() -> Image:

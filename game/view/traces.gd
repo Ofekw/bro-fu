@@ -420,8 +420,11 @@ func _color(id: int) -> Color:
 	return Look.CREW[id][0] if id >= 0 else Look.PAPER
 
 
-# Where a punch, a dive or a zombie's leap is about to go, in the colour of whoever is about to do it.
+# Where a punch, a dive or a zombie's leap is about to go, in the colour of whoever is about to do it. In a sword fight
+# fists and boots only knock people down, so there they have to do without.
 func _warn() -> void:
+	if _series.rules.swords:
+		return
 	for body: Fighter in _series.fighters:
 		if not body.diving:
 			_sides[body.id] = 0.0

@@ -8,9 +8,9 @@ const BroFu = preload("res://game/bro_fu.gd")
 const Series = preload("res://game/series.gd")
 
 # How far a bang pushes it, and how far rock can, in pixels on the screen.
-const BANG := 6.0
-const ROCK := 4.0
-const STONE := 2.5
+const BANG := 3.5
+const ROCK := 2.0
+const STONE := 1.2
 # Nobody feels a rock of this many cells. After that every doubling adds as much again, this many times.
 const PEBBLE := 40.0
 const DOUBLINGS := 3.0

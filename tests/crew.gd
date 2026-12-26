@@ -892,7 +892,7 @@ func _litter(who: int, problems: PackedStringArray) -> void:
 	scraps.stare(from, 1.0)
 	var lost := ""
 	var landed := 0
-	for tick: int in 480:
+	for tick: int in 240:
 		surfaces.update()
 		scraps.tick(STEP, surfaces)
 		for one: Scraps.Scrap in scraps.all:
@@ -900,8 +900,7 @@ func _litter(who: int, problems: PackedStringArray) -> void:
 				lost = "are nowhere"
 			elif arena.ground and arena.ground.hits(Rect2(one.at - Vector2.ONE, Vector2.ONE * 2.0)):
 				lost = "end up inside the rock"
-			if one.lying and tick == 240:
-				landed += 1
+			landed += int(one.lying)
 	if scraps.all:
 		lost = "never go away"
 	elif not landed:

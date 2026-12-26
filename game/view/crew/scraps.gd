@@ -1,8 +1,8 @@
 extends RefCounted
 
 # What spills out of the fallen: letters from the courier, cards from the trickster, keys and
-# springs from the computer, feathers from the acrobat. The floor says who died. They flutter or
-# bounce in the simulation's pixels, y down, and lie where they land until they shrink away.
+# springs from the computer, feathers from the acrobat. They flutter or bounce in the simulation's
+# pixels, y down, and shrink away soon after they land, so nobody mistakes the litter for a fighter.
 
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
 
@@ -16,6 +16,9 @@ const SORTS := [Kind.LETTER, Kind.CARD, Kind.KEY, Kind.FEATHER]
 const DRAG := [8.0, 8.0, 0.0, 0.0, 0.0, 14.0]
 const BOUNCE := [0.0, 0.0, 0.5, 0.42, 0.55, 0.0]
 const REST := [2.4, 3.2, 2.5, 2.6, 2.2, 2.2]
+# How many seconds something lasts at most, and how many it lies there.
+const LIFE := Vector2(2.2, 3.0)
+const LIES := 0.6
 # The dark rim. See scrap.gdshader for the missing alpha.
 const EDGE := Color("05054d", 0.0)
 
@@ -31,7 +34,7 @@ class Scrap:
 	var rate := 0.0
 	var size := 1.0
 	var age := 0.0
-	var life := 6.0
+	var life := LIFE.y
 	# How long it hangs in the air first.
 	var wait := 0.0
 	var dice := 0.0
@@ -243,7 +246,7 @@ func _add(kind: Kind, at: Vector2) -> Scrap:
 	# A low roll has blood on it, and eyes stay clean.
 	one.dice = _dice.randf_range(0.5 if kind == Kind.EYE else 0.0, 1.0)
 	one.beat = _dice.randf_range(5.0, 7.0)
-	one.life = _dice.randf_range(5.0, 6.5)
+	one.life = _dice.randf_range(LIFE.x, LIFE.y)
 	var slot := all.size()
 	if slot < MOST:
 		all.append(one)
@@ -342,6 +345,7 @@ func _fly(one: Scrap, dt: float, surfaces: Surfaces) -> void:
 
 func _settle(one: Scrap, ledge: Surfaces.Ledge) -> void:
 	one.lying = true
+	one.life = minf(one.life, one.age + LIES)
 	one.flat = false
 	one.ledge = ledge
 	one.go = Vector3.ZERO

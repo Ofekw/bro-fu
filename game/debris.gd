@@ -114,12 +114,12 @@ func sparks(at: Vector2, c: Color, count: int, speed := 169.0) -> void:
 # Blow the rock out of a hole. It bounces about and crumbles, and never stains. Soil gives the
 # colour of the rock at a point.
 func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
-	for i: int in roundi(radius * 0.5):
+	for i: int in roundi(radius * 0.25):
 		var out := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU))
 		var velocity := out * _rng.randf_range(80, 430) - Vector2(0, 150 * down)
 		var from := at + out * radius * _rng.randf_range(0.1, 0.7)
 		var size := _rng.randi_range(3, 6) if i % 3 else _rng.randi_range(7, 11)
-		_stone(from, velocity, size, _rng.randf_range(0.45, 1.05), tint_of(from, soil))
+		_stone(from, velocity, size, _rng.randf_range(0.3, 0.7), tint_of(from, soil))
 
 
 # A round stone throws whatever it ploughs through up and back over its head. Way is which way it's rolling.

@@ -1898,8 +1898,7 @@ func _fists_and_boots() -> void:
 				_fail("A %s %s shouldn't burn white, or should (%d pixels)" % ["dive" if boots else "punch", one[0], white])
 
 
-# In 3D, a shot lights the edge of the rock beside it, a knockout that of all the rock around, and nothing stays lit.
-# By night the rock around a fresh hole glows.
+# In 3D, a shot lights the edge of the rock beside it, a knockout that of the rock around, and nothing stays lit.
 func _lit_rock() -> void:
 	_open_air(2)
 	var bout := game.series
@@ -1909,10 +1908,8 @@ func _lit_rock() -> void:
 	for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.blows, game.stage.shots]:
 		node.visible = false
 	game.hud.visible = false
-	var build := func() -> void:
-		game.stage.tick(0.0, true)
-		game.stage.world._near.tick(Rect2(0, 88, 1280, 608), 200)
-	build.call()
+	game.stage.tick(0.0, true)
+	game.stage.world._near.tick(Rect2(0, 88, 1280, 608), 200)
 	var dark := await _with_shot(null)
 	var everything := Rect2i(Vector2i.ZERO, dark.get_size())
 	var edge := func(x: float) -> Rect2i: return _around(Vector2(x, 520), Vector2(30, 8))
@@ -1941,21 +1938,12 @@ func _lit_rock() -> void:
 	puncher.pos = home
 	bout.event.emit(&"ko", 0, 1, Vector2(640, 440), 1)
 	for reached: bool in [false, true]:
-		game.stage.tick(0.2 if reached else 0.1, true)
+		game.stage.tick(0.15 if reached else 0.05, true)
 		var struck := await _picture()
-		var lit := _changed(dark, struck, edge.call(1080.0 if reached else 640.0))
-		var later := 0 if reached else _changed(dark, struck, edge.call(1080.0))
+		var lit := _changed(dark, struck, edge.call(780.0 if reached else 640.0))
+		var later := 0 if reached else _changed(dark, struck, edge.call(780.0))
 		if lit < 100 or later:
 			_fail("A knockout's light should run outwards through the rock (%d pixels where it is, %d ahead of it)" % [lit, later])
-	game.stage.tick(1.0, true)
-	var hole := Vector2(640, 600)
-	arena.ground.dig(hole, 26.0)
-	build.call()
-	var dug := await _with_shot(null)
-	var beside := _changed(dark, dug, _around(hole + Vector2(44, 0), Vector2(4, 12)))
-	var beyond := _changed(dark, dug, _around(hole + Vector2(110, 0), Vector2(20, 20)))
-	if beside < 60 or beyond:
-		_fail("The rock right around a hole should glow by night (%d pixels, %d further out)" % [beside, beyond])
 
 
 # In 3D, everything that doesn't burn goes dark while two bros charge up and fire, and it's light again once they're done
@@ -2035,7 +2023,7 @@ func _calm_canyon() -> void:
 			_fail("Only behind the menus the canyon may step back, not like this: %s %s" % [place, seen[place]])
 
 
-# Clouds, balloons and birds move behind the fight, and stars after dark. The weather comes and goes. A
+# Clouds and balloons move behind the fight, and stars after dark. The weather comes and goes. A
 # player who wants the scenery still sees none of that.
 func _living_canyon() -> void:
 	for night: bool in [false, true]:
@@ -2049,7 +2037,7 @@ func _living_canyon() -> void:
 		stage.tick(0.0, true)
 		var before := await _picture()
 		stage.tick(2.0, true)
-		if (await _picture()).get_data() != before.get_data() or stage.backdrop._fliers.birds.visible:
+		if (await _picture()).get_data() != before.get_data():
 			_fail("With the scenery still, nothing should move behind the fight (%s)" % ("night" if night else "day"))
 		for part: Node3D in [stage.backdrop, stage.sky]:
 			part.tick(2.0)
@@ -2095,13 +2083,13 @@ func _jolts() -> void:
 	bout.roller = bout.arena.Roller.new(left, bout.arena)
 	bout.roller.wall = left + Vector2(bout.roller.RADIUS, 0)
 	for one: Array in [
-		["A bang on the left", &"blast", 71, true, false, Vector2(6, 0)],
-		["A great rock", &"crash", 400, true, false, Vector2(0, 4)],
+		["A bang on the left", &"blast", 71, true, false, Vector2(3.5, 0)],
+		["A great rock", &"crash", 400, true, false, Vector2(0, 2)],
 		["A small rock", &"crash", 30, true, false, Vector2.ZERO],
-		["The end of a turn", &"turned", 0, true, false, Vector2(0, 4)],
-		["A round stone that runs into rock", &"ram", 1, true, false, Vector2(2.5, 0)],
-		["A round stone that lands", &"slam", 1, true, false, Vector2(0, 2.5)],
-		["A round stone that bursts on the left", &"smash", 4, true, false, Vector2(6, 0)],
+		["The end of a turn", &"turned", 0, true, false, Vector2(0, 2)],
+		["A round stone that runs into rock", &"ram", 1, true, false, Vector2(1.2, 0)],
+		["A round stone that lands", &"slam", 1, true, false, Vector2(0, 1.2)],
+		["A round stone that bursts on the left", &"smash", 4, true, false, Vector2(3.5, 0)],
 		["A bang with Dynamic Camera off", &"blast", 71, false, false, Vector2.ZERO],
 		["A bang with Still Scenery on", &"blast", 71, true, true, Vector2.ZERO],
 	]:
@@ -2123,7 +2111,7 @@ func _jolts() -> void:
 	for i: int in 13:
 		game.stage.tick(1.0 / 60, false)
 		var moved: Vector2 = shown.call() - level
-		if moved.distance_to(Vector2(0, -6 if i == 12 else 0)) > 0.3:
+		if moved.distance_to(Vector2(0, -3.5 if i == 12 else 0.0)) > 0.3:
 			_fail("Two fists should bump the picture up when they meet, on tick 12, not by %s on tick %d" % [moved, i])
 
 

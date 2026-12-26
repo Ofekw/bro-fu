@@ -7,8 +7,7 @@ render_mode unshaded, cull_back, fog_disabled, skip_vertex_transform;
 // nothing has to move it each frame.
 // Origin: where it starts. X: the speed of its front. Y: when it was born, how long it lasts (less
 // than 0 if it ends by landing, so that it doesn't shrink first) and how wide it is.
-// Z: a dice roll, plus 1 to fly in front of the fighters instead of behind them; how much the air
-// slows it; and how long after its front its tail sets off.
+// Z: a dice roll, how much the air slows it, and how long after its front its tail sets off.
 // Colour: when each of a rope's first four beads lands, in seconds from its birth. The rest of the
 // tail is too fine to come down.
 uniform float beads = 1.0;
@@ -23,8 +22,7 @@ uniform float pull;
 uniform vec2 middle;
 uniform vec2 map;
 uniform float twin = 0.0;
-// Distance from the eye against the fight's: past 1 is behind it. It looks the same size either way.
-uniform float before = 1.0;
+// Distance from the eye against the fight's. It looks the same size either way.
 uniform float behind = 1.0;
 uniform float edge = 1.4;
 uniform vec3 lit = vec3(1.0, 0.42, 0.40);
@@ -163,14 +161,12 @@ void vertex() {
 		hue = fract(dice * 31.7);
 		hewn = step(9.0, wide);
 		dim = 0.0;
-		if (traits.x < 1.0) {
-			for (int i = 0; i < watched; i++) {
-				vec2 gap = mod(c.xy - seen[i].xy + map * 0.5, map) - map * 0.5;
-				dim = max(dim, 1.0 - smoothstep(seen[i].z, seen[i].z * 1.7, length(gap)));
-			}
+		for (int i = 0; i < watched; i++) {
+			vec2 gap = mod(c.xy - seen[i].xy + map * 0.5, map) - map * 0.5;
+			dim = max(dim, 1.0 - smoothstep(seen[i].z, seen[i].z * 1.7, length(gap)));
 		}
 		vec3 world = (vec3(at.x + shift.x, -(at.y + shift.y), at.z) + off) / 32.0;
-		world = mix(CAMERA_POSITION_WORLD, world, traits.x >= 1.0 ? before : behind);
+		world = mix(CAMERA_POSITION_WORLD, world, behind);
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 		POSITION = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
 	}

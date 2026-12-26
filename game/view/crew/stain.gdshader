@@ -367,8 +367,9 @@ void vertex() {
 	float light = COLOR.g + luck * (0.5 - abs(COLOR.g - 0.5));
 	vec3 wet = glint ? gleam : light > 0.8 ? lit : light > 0.3 ? body : shade;
 	// It dries.
-	wet = mix(wet, dried, 0.75 * smoothstep(3.0, 11.0, grew + aged * 0.125));
-	tone = mix(wet, edge_ink, line);
+	float dull = smoothstep(1.0, 4.5, grew + aged * 0.125);
+	wet = mix(wet, dried, 0.9 * dull);
+	tone = mix(wet, mix(edge_ink, dried, 0.8 * dull), line);
 }
 
 void fragment() {

@@ -42,13 +42,11 @@ const NEVER := 9.0
 # What an instance that isn't in use looks like.
 const NOTHING := Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 # In units: how far in front of the rock's edge blood flies, scraps flutter and the first fighter's
-# pieces lie, how much further each of the others' do, and where the few drops are that come at the
-# camera. The living stand in front of all but those.
+# pieces lie, and how much further each of the others' do. The living stand in front of all of it.
 const AIR := 0.08
 const LITTER := 0.3
 const FALLEN := 0.3
 const ASIDE := 0.25
-const NEAR := 4.2
 # Blood on a surface: how many columns its coat has, how light the top of that is, and how light each
 # facet of its run is, from root to tip, on its dark and its light side. A bead goes down it, past lumps
 # that look the same behind it (from LUMPS on) as ahead (from AHEAD on). Two drops that have broken off
@@ -276,7 +274,6 @@ func _init() -> void:
 		ink.set_shader_parameter(&"beads", float(BEADS))
 		ink.set_shader_parameter(&"lag", LAG)
 		ink.set_shader_parameter(&"snap", SNAP)
-	# Rounder than a rope, because some come straight at the camera.
 	_drops = Pool.new(_swarm(_liquid(1, 8), DROPS, BLOOD, _air_inks))
 	_mess = _swarm(_strip(), STAINS, STAIN, _mess_inks, true, true)
 	for slot: int in STAINS:
@@ -583,7 +580,6 @@ func line_up(eye: Vector3) -> void:
 		return
 	for ink: ShaderMaterial in _air_inks:
 		ink.set_shader_parameter(&"behind", 1.0 - AIR / eye.z)
-		ink.set_shader_parameter(&"before", 1.0 - NEAR / eye.z)
 	for ink: ShaderMaterial in _scrap_inks:
 		ink.set_shader_parameter(&"share", 1.0 - LITTER / eye.z)
 	for wreck: Wreck in wrecks:
@@ -701,11 +697,6 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 	for i: int in roundi(3 * share):
 		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7))
 		_rope(at + way * 4.0, way * 1500.0 * _dice.randf_range(0.18, 0.32), _dice.randf_range(9, 13), 0.03, _dice.randf_range(0.14, 0.22), 8.0)
-	# What comes at the camera. Not much, because it's in front of the living.
-	if not quiet:
-		for i: int in int(4 * share):
-			var way := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 330)
-			_drop(at, 8.0, Vector3(way.x, way.y + up * 90.0, _dice.randf_range(240, 640)), _wide(5.0, 11.0), _dice.randf_range(0.25, 0.45), 0.0, true)
 
 
 # What stops a jet right behind the body, or null.
@@ -750,7 +741,7 @@ func _gush() -> void:
 				var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 260)
 				if i % 8:
 					go = jet.way.rotated(_dice.randf_range(-0.35, 0.35)) * _dice.randf_range(200, 1300) * jet.fast
-				_drop(jet.at, 0.0, Vector3(go.x, go.y + up * 120.0, 0), _wide(2.2, 6.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
+				_drop(jet.at, Vector2(go.x, go.y + up * 120.0), _wide(2.2, 6.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
 	_now = _clock
 	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 3)
 
@@ -831,7 +822,7 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		_smack(at, up, thud[2], hard)
 		for i: int in clampi(int(hard / 110.0), 1, 9):
 			var go := up.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(60, 90 + hard * 0.35)
-			_drop(at + up * 3.0, 0.0, Vector3(go.x, go.y, 0), _wide(3.5, 7.0), _dice.randf_range(0.18, 0.4))
+			_drop(at + up * 3.0, go, _wide(3.5, 7.0), _dice.randf_range(0.18, 0.4))
 	for spout: Wreck.Spout in wreck.spouts:
 		var age := wreck.clock - spout.born
 		# The neck and the waist gush. An arm or a leg only drips.
@@ -855,25 +846,25 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 			elif _dice.randf() < 0.4:
 				_fall(Vector2(at.x, at.y), go, _wide(4.0, 8.0))
 			else:
-				_drop(Vector2(at.x, at.y), 0.0, Vector3(go.x, go.y, 0), _wide(3.0, 7.0), _dice.randf_range(0.3, 0.6))
+				_drop(Vector2(at.x, at.y), Vector2(go.x, go.y), _wide(3.0, 7.0), _dice.randf_range(0.3, 0.6))
 
 
 # --- Drops --------------------------------------------------------------------------------------
 
 
 # Writes one drop, which then flies by itself. See blood.gdshader.
-func _drop(at: Vector2, depth: float, go: Vector3, wide: float, life: float, drag := 0.0, front := false, dice := _dice.randf() * 0.99) -> int:
+func _drop(at: Vector2, go: Vector2, wide: float, life: float, drag := 0.0, dice := _dice.randf()) -> int:
 	var slot := _drops.take(_now, life)
-	_drops.swarm.set_instance_transform(slot, Transform3D(go, Vector3(_now, life, wide), Vector3(dice + float(front), drag, 0), Vector3(at.x, at.y, depth)))
+	_drops.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, 0), Vector3(_now, life, wide), Vector3(dice, drag, 0), Vector3(at.x, at.y, 0)))
 	return slot
 
 
 # The same, for a drop that lasts until it comes down, and leaves a mark there unless it's too fine.
 func _fall(at: Vector2, go: Vector3, wide: float, marks := true) -> void:
 	var flight := Surfaces.Flight.new()
-	flight.dice = _dice.randf() * 0.99
+	flight.dice = _dice.randf()
 	flight.marks = marks
-	flight.slot = _drop(at, 0.0, Vector3(go.x, go.y, 0), wide, LIFE, 0.0, false, flight.dice)
+	flight.slot = _drop(at, Vector2(go.x, go.y), wide, LIFE, 0.0, flight.dice)
 	flight.from = at
 	flight.go = Vector2(go.x, go.y)
 	flight.born = _now
@@ -936,7 +927,7 @@ func _touch(flight: Surfaces.Flight) -> void:
 		var along := go.slide(landing.facing)
 		for i: int in 3:
 			var hop := along * _dice.randf_range(0.1, 0.6) + landing.facing.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(80, 240)
-			_drop(landing.at + landing.facing * 3.0, 0.0, Vector3(hop.x, hop.y, 0), _wide(3.5, 8.0), _dice.randf_range(0.2, 0.4))
+			_drop(landing.at + landing.facing * 3.0, hop, _wide(3.5, 8.0), _dice.randf_range(0.2, 0.4))
 
 
 # A piece of somebody hits a surface, or all of them if it's "hard" enough.

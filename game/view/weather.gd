@@ -15,7 +15,7 @@ const Shape = preload("res://game/view/shape.gd")
 const CHANGE := 5.0
 # Rain, or dust in the wind, is a tile of slivers this large. Four of them lie round the eye.
 const TILE := 156.0
-const SLIVERS := 900
+const SLIVERS := 320
 # A storm stands across the whole valley behind the first row of mesas, as two walls of dust, the
 # further one the taller. A bank of it rolls along the floor and swallows the feet of that row.
 # How many heaps make a wall or the bank, and how wide that is before it repeats.
