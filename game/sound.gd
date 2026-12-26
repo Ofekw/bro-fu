@@ -70,8 +70,8 @@ const MIX := {
 	&"dig": [&"rock", -7.5, 0.06],
 	# An empty gun leaves people with their fists. An arm that's drawn back is the only warning there is, and
 	# a gun that's thrown lands on a head or in the dirt.
-	&"windup": [&"arm", -4.0, 0.02],
-	&"strain": [&"arm", -7.5, 0.01],
+	&"windup": [&"arm", -2.5, 0.02],
+	&"strain": [&"arm", -6.0, 0.01],
 	&"punch": [&"fist", -7.0, 0.03],
 	&"clash": [&"fist", -5.0, 0.03],
 	&"throw": [&"fist", -4.0, 0.04],
@@ -260,11 +260,11 @@ const LEAN := 0.3
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
 const LOOT_GAP := 0.13
-# An arm that's held back creaks this often at first. For this long it gets louder and climbs this far, faster and
-# faster, and the higher it is the less time there is between creaks. Then it can't go back any further.
+# An arm that's held back creaks this often at first. For this long it gets steadily louder and climbs this far, and
+# the higher it is the less time there is between creaks. Then it can't go back any further.
 const STRAIN_GAP := 10.0 / 60
 const STRAIN_TIME := 1.25
-const STRAIN_DB := 4.0
+const STRAIN_DB := 6.0
 const STRAIN_PITCH := 2.1
 # What a sound that's cut short loses each tick, until there's nothing left of it.
 const FADE_DB := 10.0
@@ -862,7 +862,7 @@ func _strain(dt: float) -> void:
 	if _creak < 0.001 and arms:
 		_turn += 1
 		var body: Fighter = arms[_turn % arms.size()]
-		var tight := pow(minf(_tense[body] / STRAIN_TIME, 1.0), 1.6)
+		var tight := minf(_tense[body] / STRAIN_TIME, 1.0)
 		var higher := pow(STRAIN_PITCH, tight)
 		_creak = STRAIN_GAP / higher
 		_hold(&"strain", body.center(), func() -> bool: return body.windup > 0, STRAIN_DB * tight, higher)

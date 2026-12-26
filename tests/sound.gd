@@ -379,7 +379,7 @@ func _dashes() -> void:
 				sound.free()
 
 
-# An arm that's held back creaks higher and higher, and climbs faster and faster, until it's let go.
+# An arm that's held back creaks higher and higher without ever letting up, until it's let go.
 func _arms() -> void:
 	var game := Series.new(Controls.new(), 5, Series.Mode.SLAYER)
 	var body := Fighter.new(0, 0, Vector2(640, Stage.FLOOR), Stage.clear(game.arena))
@@ -395,7 +395,7 @@ func _arms() -> void:
 		var pitches: Array = sound.get(&"_groups")[&"arm"].map(func(voice: AudioStreamPlayer2D) -> float: return voice.pitch_scale)
 		climbs.append(pitches.max() / top)
 		top = pitches.max()
-	if climbs[0] < 1.05 or climbs[1] < climbs[0] + 0.05 or climbs[2] < climbs[1] + 0.05:
+	if climbs.min() < 1.15:
 		_fail("An arm that's held back climbs by %s" % [climbs])
 	body.windup = 0.0
 	for i: int in 10:

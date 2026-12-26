@@ -19,19 +19,22 @@ const elastic = (random, seconds, hz, tight, options) => drive(throat(random, se
 function windup(random, i) {
   const long = WINDUP + 0.12, tight = t => rise(t, WINDUP), up = 1 + 0.05 * i;
   const out = elastic(random, long, t => 135 * up * 3.7 ** tight(t) ** 1.1, tight, {
-    gain: t => rise(t, 0.012) * mix(0.6, 1, tight(t)) * rise(long - t, 0.09), rough: t => 0.5 * (1 - tight(t)),
+    gain: t => rise(t, 0.012) * mix(0.9, 1, tight(t)) * rise(long - t, 0.09), rough: t => 0.5 * (1 - tight(t)),
   });
   // Everyone knows what somebody cracking their knuckles is about to do.
   for (const [k, at] of [0, 0.019, 0.031, 0.056].entries()) {
-    add(out, snaps(random, { count: 3, spread: 0.002, low: 1250 + 130 * k, high: 2300, dry: 0.0055 }), at, [1, 0.6, 0.8, 0.5][k]);
+    add(out, snaps(random, { count: 3, spread: 0.002, low: 1250 + 130 * k, high: 2300, dry: 0.0055 }), at, [1.6, 1, 1.3, 0.8][k]);
   }
   return out;
 }
 
-/** It's still back there, shaking. Each of these fades into the next, so it never lets up. */
+/**
+ * It's still back there, shaking. Each of these fades into the next, so it never lets up. The game plays them higher and
+ * higher, so they start out slack and end up right where ears are sharpest.
+ */
 function strain(random, i) {
   const long = CREAK + JOIN, up = [1, 1.02, 0.98][i];
-  return elastic(random, long, along([[0, 450 * up], [0.08, 520 * up], [long, 455 * up]]), () => 0.7, {
+  return elastic(random, long, along([[0, 382 * up], [0.08, 442 * up], [long, 387 * up]]), () => 0, {
     gain: t => (rise(t, JOIN) * rise(long - t, JOIN)) ** 0.5 * (0.8 + 0.2 * Math.sin(TAU * 24 * t)), rough: () => 0.3,
   });
 }
