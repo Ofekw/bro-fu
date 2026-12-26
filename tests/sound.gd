@@ -657,6 +657,7 @@ func _dynamite() -> void:
 		var near := []
 		var flies := 0
 		var sings := 0
+		var astray := 0
 		for i: int in 170 if then == &"slow" else 95: # The next map would come after that.
 			if i == 10 and then == &"over":
 				game.phase = Series.Phase.RESULT
@@ -668,6 +669,9 @@ func _dynamite() -> void:
 			rumble.tick(STEP)
 			flies += int(game.fighters[1].flung)
 			sings += int("fling_rooster" in _heard(sound, &"fuse"))
+			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fuse"]:
+				if game.fighters[1].flung and _plays(voice, "fling_rooster") and voice.position != sound.call(&"_spot", game.fighters[1].center()):
+					astray += 1
 			if not i:
 				near = felt.keys()
 				for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fuse"]:
@@ -687,8 +691,8 @@ func _dynamite() -> void:
 		if then != &"turn" and (absf(burns - bang) > 2 * STEP or felt.size() != 2):
 			_fail("Dynamite (%s) burns for %f s and goes off after %f s, and pads %s feel it" % [then, burns, bang, felt.keys()])
 		# The voice takes a few ticks to die away.
-		if then != &"turn" and (flies < 10 or sings < flies or sings > flies + 5 or felt.get(1) != Rumble.KICK[0][0]):
-			_fail("Dynamite (%s) sends P2 flying for %d ticks. They yodel for %d of them and feel %s" % [then, flies, sings, felt])
+		if then != &"turn" and (flies < 10 or sings < flies or sings > flies + 5 or astray or felt.get(1) != Rumble.KICK[0][0]):
+			_fail("Dynamite (%s) sends P2 flying for %d ticks. They yodel for %d, are elsewhere for %d and feel %s" % [then, flies, sings, astray, felt])
 		sound.free()
 
 

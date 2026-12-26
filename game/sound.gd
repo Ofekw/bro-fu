@@ -372,6 +372,8 @@ var _settled := 0.0
 var _queue: Array[Cue] = []
 # The sounds that last only as long as somebody keeps doing something, and how to tell whether they still are.
 var _held: Dictionary[AudioStreamPlayer2D, Callable] = {}
+# What some of these come from, which gets about while they last.
+var _follows: Dictionary[AudioStreamPlayer2D, Callable] = {}
 # How long until the next creak, whose turn it is, and how long each arm has been all the way back.
 var _creak := 0.0
 var _turn := 0
@@ -489,6 +491,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	group.append(voice)
 	# Whatever it was holding before is over.
 	_held.erase(voice)
+	_follows.erase(voice)
 	voice.stream = _deal(cue)
 	voice.position = at
 	voice.volume_db = plan[1] + lift + PLACED_DB
@@ -615,7 +618,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"fling":
 			var body := _fighter(target)
 			var side := _series.side_of(target)
-			_hold(_animal(kind, side % 2), at, func() -> bool: return body.flung and body.hp > 0, 0.0, GHOULS[side])
+			_hold(_animal(kind, side % 2), at, func() -> bool: return body.flung and body.hp > 0, 0.0, GHOULS[side], body.center)
 		&"pickup":
 			_drop("gong")
 			# The number is what the winner holds now. The prize itself is still on show until this is over.
@@ -876,6 +879,7 @@ func _forget() -> void:
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
+	_follows.clear()
 
 
 # The newest cue of a kind that hasn't sounded yet, if there is one.
@@ -959,11 +963,13 @@ func _killer(id: int) -> StringName:
 	return word if _takes.has(word) else &""
 
 
-# Plays something that lasts only as long as `still` says it does.
-func _hold(cue: StringName, at: Vector2, still: Callable, lift := 0.0, pitch := 1.0) -> void:
+# Plays something that lasts only as long as `still` says it does, and that moves if `from` says where it is by now.
+func _hold(cue: StringName, at: Vector2, still: Callable, lift := 0.0, pitch := 1.0, from := Callable()) -> void:
 	var voice := play(cue, _spot(at), lift, pitch)
 	if voice:
 		_held[voice] = still
+		if from:
+			_follows[voice] = from
 
 
 # The air somebody dashes through rises and falls with them. It starts when it's too late to change the way.
@@ -1018,6 +1024,8 @@ func _strain(dt: float) -> void:
 func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
 		if (not _series or _series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"]) and _held[voice].call():
+			if voice in _follows:
+				voice.position = _spot(_follows[voice].call())
 			continue
 		voice.volume_db -= FADE_DB
 		if voice.volume_db < SILENT_DB:
