@@ -11,6 +11,7 @@ const Badge = preload("res://game/ui/badge.gd")
 const BroFu = preload("res://game/bro_fu.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Grave = preload("res://game/grave.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Marker = preload("res://game/ui/marker.gd")
@@ -27,9 +28,10 @@ const SCREEN := Vector2(1280, 720)
 # Where the score sits during a fight. Signs hang below it, and nobody's skull lands on it.
 const SCORE := Rect2(330, 0, 620, 57)
 # From the feet to just over the tallest fighter's head, in world pixels, and what that is for a head
-# hopping about on its own.
+# hopping about on its own and for a hand that sticks out of the ground.
 const HEAD := 46.0
 const BALL := 26.0
+const HAND := 28.0
 # The same while someone winds up or dives, because their fist or their arms go up, or with an arm up for The
 # Bro-Fu, and half the room they need from side to side.
 const RAISED := 70.0
@@ -86,8 +88,8 @@ const EARSHOT := 90.0
 const BLINK := 0.06
 # Whoever is out goes without a marker until their pieces have flown apart.
 const APART := 10.0 / 60.0
-# What goes beside their skull if they were knocked out from far away.
-const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"blast": Icon.DYNAMITE}
+# What goes beside their skull if whoever or whatever did it may not be there to see.
+const CAUSES := {&"beam": Icon.BRO, &"rally": Icon.RETURN, &"rock": Icon.FALL, &"blast": Icon.DYNAMITE, &"bite": Icon.JAWS}
 # How far out the aim dart flies: past the fighter in world pixels, then a gap on screen. It goes
 # around the marker with this much air, and a shot knocks it back.
 const ARM := 24.0
@@ -145,9 +147,10 @@ class Mark extends Marker:
 	# Which way is out, away from the fighter: -1 is up the screen.
 	var out := -1
 	var placed := false
-	# How long their gun takes to recover, and the time since it did.
+	# How long their gun takes to recover, and the time since it did. A zombie has to rest this long after a leap.
 	var reload := 1.0
 	var armed := 0.0
+	var rest := 0.0
 	# Where the dart is, and how far it's out of its usual place to clear the marker.
 	var dart := Vector2.ZERO
 	var past := 0.0
@@ -320,6 +323,11 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			# Their head comes off and hops on, so they need their marker back.
 			_enter(_body(actor), 0.0)
 			_hold_back(_marks[actor], target)
+		&"hand":
+			_enter(_body(actor), Grave.READY)
+			_marks[actor].fresh = 1.0
+		&"pounce":
+			_marks[actor].rest = Fighter.POUNCE_REST
 		&"hit":
 			_hits.append(Hit.new(target, at, HUSH_SHIELD))
 		&"fizzle":
@@ -462,9 +470,14 @@ func _human(body: Fighter) -> bool:
 	return series.controls.seats[body.id].source != Controls.CPU
 
 
-# Up and fighting, or down to a head that somebody can still catch.
+# Up and fighting, down to a head that somebody can still catch, or about to climb out of the ground.
 func _in_play(body: Fighter) -> bool:
-	return body.hp > 0 or (body.head != null and series.teammate(body) != null)
+	return body.hp > 0 or (body.head != null and series.teammate(body) != null) or _rising(body)
+
+
+# Whether there's a hand out of the ground where they lie.
+static func _rising(body: Fighter) -> bool:
+	return body.grave != null and body.grave.out > 0.0
 
 
 # Where a point in the arena is on screen.
@@ -472,15 +485,25 @@ func pin(point: Vector2) -> Vector2:
 	return arena.on_screen(point)
 
 
-# How much of the screen a fighter covers, or their head if that's all there is.
+# The middle of them, or of their head if that's all there is. A hand reaches up to about the middle of whoever is
+# about to stand there.
+static func _middle(body: Fighter) -> Vector2:
+	return body.head.pos if body.head else body.grave.pos if _rising(body) else body.center() + Vector2(0, body.settle)
+
+
+# How much of the screen that covers.
 func _space(body: Fighter) -> Rect2:
-	var half := arena.view.basis_xform(Vector2(13, 13 if body.head else 20)).abs()
-	return Rect2(pin(body.head.pos if body.head else body.center()) - half, half * 2.0)
+	var half := arena.view.basis_xform(Vector2(13, 20 if body.hp > 0 else 13)).abs()
+	return Rect2(pin(_middle(body)) - half, half * 2.0)
+
+
+static func _pace(body: Fighter) -> Vector2:
+	return body.velocity if body.hp > 0 else body.head.velocity if body.head else Vector2.ZERO
 
 
 # All of them, up to the top of their head.
 func _figure(body: Fighter) -> Rect2:
-	if body.head:
+	if body.hp <= 0:
 		return _space(body)
 	var half := arena.view.basis_xform(Vector2(WAIST, HEAD * 0.5)).abs()
 	return Rect2(pin(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down)) - half, half * 2.0)
@@ -572,12 +595,12 @@ func _joins_through(pair: BroFu, area: Rect2) -> bool:
 static func _punch(body: Fighter) -> Vector2:
 	if body.lunge > 0.0:
 		return body.swing * (Traces.PUNCH.y - (Fighter.LUNGE_TIME - body.lunge) * Fighter.LUNGE_SPEED)
-	return body.punch_way() * Traces.PUNCH.y
+	return (body.pounce_way() if body.undead else body.punch_way()) * Traces.PUNCH.y
 
 
-# Whether their fist or their boots can hit someone, or are about to.
+# Whether their fist or their boots can hit someone, or are about to. A zombie that rears up has yet to get there.
 func _striking(body: Fighter) -> bool:
-	return series.phase == Series.Phase.PLAY and body.hp > 0 and (body.lunge > 0.0 \
+	return series.phase == Series.Phase.PLAY and body.hp > 0 and not body.undead and (body.lunge > 0.0 \
 		or body.windup > 1.0 - EARLY / Fighter.WINDUP_TIME or (body.diving and body.hang < EARLY))
 
 
@@ -649,6 +672,8 @@ func tick(dt: float) -> void:
 			mark.fresh = 1.0
 		if body.hp > 0:
 			_follow(body, mark, dt)
+		elif _rising(body):
+			_follow_hand(body, mark, dt)
 		elif _in_play(body):
 			_follow_head(body, mark, dt)
 		elif not waits:
@@ -696,9 +721,11 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	# A raised fist and what's in front of it say the rest.
 	mark.holds = Marker.Holds.GOLD if series.carrying(body) \
 		else Marker.Holds.NOTHING if bracing and not body.diving \
-		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
+		else Marker.Holds.JAWS if body.undead else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
 	mark.gun_left = not body.unarmed
-	mark.armed = mark.armed + dt if series.shot_ready(body) else 0.0
+	mark.hollow = body.undead
+	mark.rest = maxf(0.0, mark.rest - dt)
+	mark.armed = mark.armed + dt if _can_go(body, mark) else 0.0
 	mark.named = maxf(0.0, mark.named - dt)
 	var landed := mark.held < FLIGHT
 	mark.held += dt
@@ -707,8 +734,8 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 		mark.power = Icon.POWERS[Powers.family(body.power)] if waiting or (body.power != series.gun and not bare) else ""
 		if landed:
 			mark.bump = 0.5
-	# Only people need to know when they can dash again.
-	var ready := body.recharge <= 0.0 or not _human(body)
+	# Only people need to know when they can dash again. A zombie never can, so its stone lights up as it wakes.
+	var ready := not body.undead and (body.recharge <= 0.0 or not _human(body))
 	if ready and not mark.rim:
 		mark.flash = Marker.FLASH
 	mark.rim = ready
@@ -724,6 +751,38 @@ func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.tall = lerpf(BALL, HEAD, mark.brace)
 	mark.hops = true
 	mark.holds = Marker.Holds.SKULL if mark.tells() else Marker.Holds.NOTHING
+
+
+# A hand out of the ground has its owner's stone over it, already as hollow as the zombie's will be.
+func _follow_hand(body: Fighter, mark: Mark, dt: float) -> void:
+	mark.down = int(arena.down)
+	mark.feet = body.grave.pos + Vector2(0, Fighter.HALF_HEIGHT * arena.down)
+	# An arm for The Bro-Fu comes up higher.
+	mark.brace = move_toward(mark.brace, float(body.arm > 0.0), 1.0 if still else dt / 0.1)
+	mark.tall = lerpf(HAND, Fighter.HALF_HEIGHT + DUG_OUT, mark.brace)
+	mark.holds = Marker.Holds.NOTHING
+	mark.hollow = true
+	mark.named = maxf(0.0, mark.named - dt)
+	mark.armed = mark.armed + dt if _can_go(body, mark) else 0.0
+
+
+# Whether they can shoot right now, or leap if that's all they can do.
+func _can_go(body: Fighter, mark: Mark) -> bool:
+	if _rising(body):
+		return body.grave.out >= Grave.READY
+	return mark.rest <= 0.0 and not body.busy if body.undead else series.shot_ready(body)
+
+
+# How much of the wait for that is left, from 1 to 0.
+static func _waits(body: Fighter, mark: Mark) -> float:
+	if _rising(body):
+		return clampf(1.0 - body.grave.out / Grave.READY, 0.0, 1.0)
+	return mark.rest / Fighter.POUNCE_REST if body.undead else clampf(body.cooldown / mark.reload, 0.0, 1.0)
+
+
+# Which way they'd go, or their shot.
+static func _way(body: Fighter) -> Vector2:
+	return body.grave.aim if _rising(body) else body.pounce_way() if body.undead else body.aim
 
 
 # How close the camera is, from 0 to 1. Markers get a little smaller as it pulls back, though never
@@ -749,7 +808,7 @@ func _draw_in(body: Fighter, mark: Mark, hang: Vector2, dt: float) -> void:
 		if other == body or not _in_play(other):
 			continue
 		var figure := _figure(other)
-		var ahead := arena.view.basis_xform((other.velocity - body.velocity) * SOONER)
+		var ahead := arena.view.basis_xform((_pace(other) - _pace(body)) * SOONER)
 		if area.intersects(figure) or area.intersects(Rect2(figure.position + ahead, figure.size)):
 			mark.calm = CALM
 			# They have found themselves by now.
@@ -825,7 +884,7 @@ func _place(dt: float) -> void:
 		if whole == FAINT:
 			whole = lerpf(FAINT, FAINT_STONE, mark.tight)
 		mark.whole = move_toward(mark.whole, whole, dt / BLINK)
-		if body.hp > 0:
+		if body.hp > 0 or _rising(body):
 			# Only the kit gets out of the way of a shot in flight. The shots everyone fires before the
 			# controls open hurt nobody.
 			hides = not _waiting() and _shot_in(mark.kit().grow(10.0))
@@ -905,8 +964,8 @@ static func _reserve(row: Spread.Row, space: Rect2, share: float) -> Spread.Row:
 
 # Where the dart is. It slides out as the gun recovers, and around the marker when they aim over it.
 func _aim(body: Fighter, mark: Mark, dt: float) -> Vector2:
-	var middle := pin(body.center() + Vector2(0, body.settle))
-	var way := arena.view.basis_xform(body.aim)
+	var middle := pin(_middle(body))
+	var way := arena.view.basis_xform(_way(body))
 	var away := way.length() * ARM + REACH
 	way = way.normalized()
 	var past := 0.0
@@ -916,7 +975,7 @@ func _aim(body: Fighter, mark: Mark, dt: float) -> Vector2:
 		var corner := Vector2(box.end.x if way.x > 0.0 else box.position.x, box.end.y if way.y > 0.0 else box.position.y) - middle
 		past = minf(corner.x / way.x if way.x else INF, corner.y / way.y if way.y else INF) - away
 	mark.past = past if still else lerpf(mark.past, past, 1.0 - exp(-dt * 22.0))
-	away += mark.past - RECOIL * clampf(body.cooldown / mark.reload, 0.0, 1.0)
+	away += mark.past - RECOIL * _waits(body, mark)
 	return (middle + way * away).clamp(Vector2(12, 12), SCREEN - Vector2(12, 12))
 
 
@@ -937,7 +996,7 @@ func _draw() -> void:
 			_catch(body)
 		if _human(body):
 			_arrival(body)
-			if body.hp > 0:
+			if not body.head:
 				_dart(body, _marks[body.id])
 	for puff: Puff in _puffs:
 		_float(puff)
@@ -1025,28 +1084,31 @@ func _omen() -> void:
 func _dart(body: Fighter, mark: Mark) -> void:
 	if series.phase > Series.Phase.PLAY or _waiting() or series.carrying(body) or _bracing(body):
 		return
-	var ready := series.shot_ready(body)
+	var ready := _can_go(body, mark)
 	var zoom := 1.0 + 0.6 * exp(-mark.armed * 16.0) if ready and not still else 1.0
-	# A punch or a thrown gun goes where it points too.
-	var seen := minf(mark.dart_seen, _hush(Rect2(mark.dart, Vector2.ZERO))) * (1.0 if ready else 0.6 if body.ammo or series.rules.fists else 0.4)
-	var spot := Transform2D(arena.view.basis_xform(body.aim).angle(), Vector2(zoom, zoom), 0, mark.dart)
+	# A punch or a thrown gun goes where it points too, and so does a zombie.
+	var bare := body.hp > 0 and not (body.ammo or body.undead or series.rules.fists)
+	var seen := minf(mark.dart_seen, _hush(Rect2(mark.dart, Vector2.ZERO))) * (1.0 if ready else 0.4 if bare else 0.6)
+	var spot := Transform2D(arena.view.basis_xform(_way(body)).angle(), Vector2(zoom, zoom), 0, mark.dart)
 	draw_mesh(_darts[body.id], null, spot, Color(1, 1, 1, seen))
 	if ready:
 		draw_mesh(_dart_core, null, spot, Color(1, 1, 1, seen))
 
 
 # Your own shape closes in on your fighter and lands as the controls open, or on your head if that's all
-# that is left of you. That one waits until your pieces have flown apart.
+# that is left of you. That one waits until your pieces have flown apart. On your hand it lands as you can leap.
 func _arrival(body: Fighter) -> void:
 	var share := -1.0
 	var from := 190.0
 	var to := 34.0
-	var middle := body.center() + Vector2(0, body.settle)
+	var middle := _middle(body)
 	if body.head:
 		share = (Fighter.Head.LIFE - body.head.left) / Fighter.Head.LOOSE * 2.0 - 1.0
 		from = 120.0
 		to = 22.0
-		middle = body.head.pos
+	elif _rising(body):
+		share = body.grave.out / Grave.READY
+		from = 120.0
 	elif series.phase == Series.Phase.READY:
 		share = series.clock / series.queue_opens_at()
 	elif body.entry > 0.0:
@@ -1169,7 +1231,7 @@ func _make_way(plate: Plate, held: Vector2, dt: float) -> void:
 # The part of the screen a fighter covers now or in a moment.
 func _path(body: Fighter) -> Rect2:
 	var space := _space(body)
-	if body.head:
+	if body.hp <= 0:
 		return space
 	var way := Vector2(0, DROP * body.down) if body.diving else body.velocity * AHEAD
 	return space.merge(Rect2(space.position + arena.view.basis_xform(way), space.size))

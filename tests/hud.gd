@@ -68,6 +68,7 @@ func _run() -> void:
 	await _markers()
 	await _prize_and_skull()
 	await _who_did_it()
+	await _climb_out()
 	await _quiet()
 	_scrum()
 	_room_to_warn()
@@ -530,7 +531,7 @@ func _who_did_it() -> void:
 			_fail("P1's color should be beside the skull of P%d (%d pixels)" % [target + 1, told])
 	fighters[2].hp = 0
 	var tints: Array[int] = []
-	for how: StringName in [&"shot", &"rally", &"beam", &"rock"]:
+	for how: StringName in [&"shot", &"rally", &"beam", &"rock", &"bite"]:
 		bout.how = how
 		marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
 		bout.how = &""
@@ -542,6 +543,85 @@ func _who_did_it() -> void:
 	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
 	if marks._marks[2].tells():
 		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
+
+
+# In 3D, the stone over a hand that comes out of the ground is hollow, and so is the zombie's after it, with jaws
+# where the shots would be. A bite fills it again. In the scoreboard both are as solid as the breathing, because their
+# side isn't beaten yet.
+func _climb_out() -> void:
+	_open_air(2)
+	var bout := game.series
+	Stage.room(bout.arena)
+	bout.rules.zombies = true
+	game.stage.actors.visible = false
+	game.stage.gore.visible = false
+	for id: int in 4:
+		var body := bout.fighters[id]
+		body.pos = Vector2([560, 700, 120, 1180][id], Stage.FLOOR)
+		body.velocity = Vector2.ZERO
+		body.ground = null # Or whatever they stood on last takes them back.
+		body.shielded = false
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var mark := marks._marks[1]
+	var kinds := Main.Ui.MatchHud.Marks.Marker.Holds
+	_ticks(20)
+	var breathing := await _undead_look(mark)
+	if mark.holds != kinds.SHOTS or breathing.x:
+		_fail("P2 should have a solid stone and shots while they breathe")
+	var out := bout.fighters[1]
+	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[0], out.center() - Vector2(60, 0), Vector2.RIGHT, 0.0, 0))
+	_ticks(20)
+	if not out.grave:
+		_fail("P1's shot should knock out P2")
+		return
+	var buried := await _undead_look(mark)
+	for i: int in 100:
+		_ticks(1)
+		if out.grave.out > 0.2:
+			break
+	if out.grave.out <= 0.2:
+		_fail("A hand should come up where P2 went down")
+		return
+	mark = marks._marks[1]
+	var hand := await _undead_look(mark)
+	var from := marks.pin(out.grave.pos)
+	if mark.holds != kinds.NOTHING or not hand.x or mark.stone().y > from.y - 10 or absf(mark.stone().x - from.x) > 40:
+		_fail("P2's stone should be hollow and over their hand (%s from it)" % (mark.stone() - from))
+	if mark.dart_seen <= 0.0 or (mark.dart - from).dot(out.grave.aim) <= 0:
+		_fail("P2 should see which way their hand will take them")
+	_pad(1, JOY_BUTTON_A)
+	_ticks(14)
+	var ghoul := bout.fighters[1]
+	if not ghoul.undead:
+		_fail("P2 should be up again as a zombie")
+		return
+	ghoul.pos = Vector2(740, Stage.FLOOR)
+	ghoul.velocity = Vector2.ZERO
+	_ticks(12)
+	var zombie := await _undead_look(mark)
+	if mark.holds != kinds.JAWS or not zombie.x:
+		_fail("A zombie should have a hollow stone and jaws")
+	ghoul.wake()
+	_ticks(30)
+	var back := await _undead_look(mark)
+	if mark.holds != kinds.SHOTS or back.x:
+		_fail("Whoever has bitten someone should have a solid stone and shots again")
+	ghoul.hp = 0
+	_ticks(2)
+	var gone := await _undead_look(mark)
+	if mini(hand.z, zombie.z) < breathing.z - 20 or buried.z > 20 or buried.y < gone.y + 15:
+		_fail("In the scoreboard, a hand and a zombie should be solid, whoever has yet to come up hollow: %s" % [
+			[breathing, hand, zombie, buried, gone]])
+
+
+# Whether this player's stone is hollow, and how much of the scoreboard is in the light and in the deep one of their
+# colors. Only a solid stone has much of that one.
+func _undead_look(mark: Main.Ui.MatchHud.Marks.Mark) -> Vector3i:
+	var image := await _picture()
+	var stone := _stone_shows(image, mark)
+	var area := Rect2i((game.hud._match.board as Main.Ui.MatchHud.Board).area())
+	var tones: Array = Main.Ui.Look.CREW[mark.id]
+	return Vector3i(int(stone.y > stone.x), _painted(image, area, tones[0], 16), _painted(image, area, tones[1], 16))
 
 
 # How many pixels of what's pinned to the fight there are in this part of the screen.

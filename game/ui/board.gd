@@ -260,7 +260,7 @@ func _facts() -> Array:
 	for pair: Series.BroFu in series.bros:
 		facts.append(pair.spent)
 	for body: Fighter in series.fighters:
-		facts.append(-1.0 if body.hp > 0 else 2.0 + snappedf(body.head.left, 0.05) if _hopping(body) else snappedf(_back(body), 0.03))
+		facts.append(-2.0 if _undead(body) else -1.0 if body.hp > 0 else -3.0 if body.grave else 2.0 + snappedf(body.head.left, 0.05) if _hopping(body) else snappedf(_back(body), 0.03))
 	return facts
 
 
@@ -321,9 +321,11 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 		var at := Vector2(pen + way * BADGE_STEP * 0.5, 0)
 		pen += way * BADGE_STEP
 		var body := series.fighters[series.players.find(id)]
-		if body.hp > 0:
+		if body.hp > 0 or _undead(body):
 			var bounce := 0.12 * absf(sin(series.clock * 9.0)) * focus if won and not still else 0.0
-			Badge.put(sheet, id, at, STONE * (1.0 + bounce))
+			Badge.put(sheet, id, at, STONE * (1.0 + bounce), 1.0, Icon.HAND if _undead(body) else "")
+		elif body.grave:
+			Badge.put_buried(sheet, id, at, STONE)
 		elif _hopping(body):
 			# Down to their head but not out yet. The ring around them is the time it has left.
 			sheet.arc(at, STONE + 2.5, 2.6, 1.0, Color(Look.WARNING, 0.3))
@@ -338,6 +340,11 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 		_slots(sheet, side, pen, way, tones)
 	else:
 		_points(sheet, side, pen + way * 23.0 * (1.0 - _fold), tones)
+
+
+# Whether someone is a zombie, or their hand has come out of the ground. As long as they're up, their side isn't beaten.
+static func _undead(body: Fighter) -> bool:
+	return body.grave.out > 0.0 if body.grave else body.hp > 0 and body.undead
 
 
 # Whether someone is down to a head that a teammate can still catch.

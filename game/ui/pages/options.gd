@@ -118,7 +118,8 @@ static func _rule(on: CanvasItem, settings: Settings, i: int, pointer: Vector2) 
 	if settings.page == Settings.Page.FORMS and i:
 		tint = Look.POWER[i]
 	Type.draw(on, settings.icon(i), Vector2(SIGN, middle - size * 0.5 - 2), size + 4, Look.INK if chosen else tint, Type.MID)
-	Type.draw(on, settings.label(i), Vector2(NAME, middle - size * 0.5), size, Look.INK if chosen else Look.PAPER)
+	var small := _fit(settings.label(i), size, Settings.ARROWS[0] - NAME - 18)
+	Type.draw(on, settings.label(i), Vector2(NAME, middle - small * 0.5), small, Look.INK if chosen else Look.PAPER)
 	_value(on, settings, i, Vector2(Settings.NEXT_X, middle), size, chosen, pointer if over else -Vector2.ONE)
 	if chosen:
 		for side: int in 2:

@@ -55,6 +55,16 @@ static func put(sheet: Pen.Sheet, id: int, at: Vector2, size: float, seen := 1.0
 	sheet.type(face if face else str(id + 1), Vector2(at.x, at.y + size * MIDDLE[id] - tall * 0.5), tall, ink, Type.MID)
 
 
+# The mark of a player who is out but has yet to come up as a zombie: only the outline is left, and a hand.
+static func put_buried(sheet: Pen.Sheet, id: int, at: Vector2, size: float) -> void:
+	var tone: Color = Look.CREW[id][0]
+	var stone := ring(id, at, size)
+	sheet.fill(stone, [Look.INK], size * 0.18)
+	sheet.frame(stone, tone, size * 0.13)
+	var tall := size * 1.2
+	sheet.type(Icon.HAND, Vector2(at.x, at.y + size * MIDDLE[id] - tall * 0.5), tall, tone, Type.MID)
+
+
 # The mark of a player who is out. "back" fills it up again from 0 to 1 as they return.
 static func put_out(sheet: Pen.Sheet, id: int, at: Vector2, size: float, back := 0.0) -> void:
 	var tones: Array = Look.CREW[id]

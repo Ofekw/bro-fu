@@ -12,7 +12,7 @@ const Look = preload("res://game/view/look.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Type = preload("res://game/ui/type.gd")
 
-enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL }
+enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL, JAWS }
 
 # All in screen pixels at full size. Half the stone's height, then the dark edge around it and
 # the light rim inside that.
@@ -20,8 +20,9 @@ const STONE := 7.5
 const EDGE := 3.2
 const RIM := 1.5
 const TALL := (STONE + EDGE) * 2.0
-# How much of the stone is flat.
+# How much of the stone is flat, and how thick the line is that's left of a hollow one.
 const FACE := 0.78
+const SHELL := 1.9
 # Air between the stone and its kit, and the dark edge around everything in the kit.
 const GAP := 3.4
 const LINE := 2.2
@@ -49,6 +50,7 @@ const SPARE := 14.0
 const BESIDE := 4.0
 const GOLD := 13.0
 const SKULL := 22.0
+const JAWS := 17.0
 # What knocked them out, beside the skull.
 const CAUSE := 19.0
 # The stone of whoever knocked them out has a beak that points at the skull: how long it is, the air in front of it,
@@ -100,6 +102,8 @@ var told := 0.0
 var cause := ""
 # Their head hops on. Its skull only stays for as long as it says who did that.
 var hops := false
+# They don't breathe: back as a zombie, or about to be. Their stone is just an outline.
+var hollow := false
 # The light rim goes out while their dash comes back.
 var rim := true
 # How solid the kit is.
@@ -178,6 +182,8 @@ func _width() -> float:
 			return Type.width(Icon.FIST, FIST) + (BESIDE + Type.width(Icon.GUN, SPARE) if gun_left else 0.0)
 		Holds.GOLD:
 			return GOLD * 1.7
+		Holds.JAWS:
+			return Type.width(Icon.JAWS, JAWS)
 		Holds.SKULL:
 			return Type.width(Icon.SKULL, SKULL) + (BESIDE + Type.width(cause, CAUSE) if cause and tells() else 0.0)
 	return 0.0
@@ -239,6 +245,9 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			on.draw_mesh(_bar(), null, Transform2D(0, middle), light)
 			var glint := pow(maxf(0.0, sin(_time * 3.4)), 6.0)
 			on.draw_mesh(_star(), null, Transform2D(0, Vector2(glint, glint), 0, middle + Vector2(5.0, -5.5)), light)
+		Holds.JAWS:
+			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
+			Type.draw(on, Icon.JAWS, Vector2(-side, -JAWS * 0.5), JAWS, tint, Type.LEFT, LINE, ink)
 		Holds.SKULL:
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
 			Type.draw(on, Icon.SKULL, Vector2(-side, -SKULL * 0.5), SKULL, tint, Type.LEFT, LINE, ink)
@@ -249,12 +258,13 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 		on.draw_mesh(_plate(), null, Transform2D.IDENTITY, light)
 		Type.draw(on, _icon, Vector2(0, -ICON * 0.5), ICON, tint, Type.MID)
 	on.draw_set_transform(stone(), 0.0, Vector2.ONE * zoom * grow)
-	on.draw_mesh(_stone(id, rim), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
+	on.draw_mesh(_stone(id, rim, hollow), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
 	if flash > 0.0:
 		var share := flash / FLASH
 		on.draw_mesh(_ring(id), null, Transform2D(0, Vector2.ONE * (1.6 - 0.6 * share), 0, Vector2.ZERO), Color(Look.HOT, share * strength))
 	var tall := STONE * lerpf(NUMBER, LOUD, tight)
-	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
+	var number: Color = Look.CREW[id][0] if hollow else Look.INK
+	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(number, strength), Type.MID)
 	if tells():
 		tall = STONE * NUMBER
 		strength *= leaves * open
@@ -282,16 +292,19 @@ static func _slot(player: int, most: int, shot: int) -> float:
 	return SHOT * Badge.ROOM[player] * 0.5 + minf(STEP, MOST / most) * shot
 
 
-static func _stone(player: int, lit: bool) -> ArrayMesh:
-	var key := Vector2i(player, int(lit))
+static func _stone(player: int, lit: bool, empty := false) -> ArrayMesh:
+	var key := Vector2i(player, 2 if empty else int(lit))
 	if not _stones.has(key):
 		var ring := Badge.ring(player, Vector2.ZERO, STONE)
 		var sheet := Pen.Sheet.new()
 		sheet.fill(ring, [Look.INK], EDGE)
-		if lit:
-			sheet.fill(ring, [Look.PAPER], RIM)
-		sheet.gem(ring, Look.CREW[player][0], Look.CREW[player][1])
-		sheet.fill(Transform2D(0, Vector2(FACE, FACE), 0, Vector2.ZERO) * ring, [Look.CREW[player][0]])
+		if empty:
+			sheet.frame(Badge.ring(player, Vector2.ZERO, STONE + RIM), Look.CREW[player][0], SHELL)
+		else:
+			if lit:
+				sheet.fill(ring, [Look.PAPER], RIM)
+			sheet.gem(ring, Look.CREW[player][0], Look.CREW[player][1])
+			sheet.fill(Transform2D(0, Vector2(FACE, FACE), 0, Vector2.ZERO) * ring, [Look.CREW[player][0]])
 		_stones[key] = sheet.bake()
 	return _stones[key]
 

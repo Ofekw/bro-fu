@@ -173,6 +173,8 @@ func _act(settings: Settings, dt: float) -> void:
 			_thick = both_arms(cast, [0, 2], place, HOME, 3.7, TINY, fposmod(since, EMBRACE), on)
 		&"rally":
 			_send_back(on)
+		&"zombies":
+			_rise(on, dt)
 		&"music_volume":
 			_ask(HOME, SMALL, Act.WIN if on else Act.IDLE)
 		&"effects_volume":
@@ -382,6 +384,37 @@ func _send_back(on: bool) -> void:
 		var gone := maxf(0.0, beat - SENDS) * 12.0
 		if at.x - gone > PANEL:
 			bolts.send_back(0, at, -1.0, SMALL / Cast.PIXELS, (beat - MEETS) / (SENDS - MEETS), gone)
+
+
+# One is out, puts a fist up through the floor, bursts out after it and lands on the other, who's out instead.
+func _rise(on: bool, dt: float) -> void:
+	const APART_BY := 2.1
+	const UP := 2.4
+	const OUT := 0.6
+	const RISES := 1.1
+	const LEAPS := 1.8
+	const BITES := 2.15
+	const TURNS := 3.5
+	const LASTS := 4.0
+	var beat := fposmod(since, LASTS)
+	var here := HOME + Vector3(APART_BY, 0, 0)
+	var there := HOME - Vector3(APART_BY, 0, 0)
+	_pair = true
+	if not on or beat < BITES:
+		cast.ask(2, place, there, SMALL, Act.IDLE, 1.0)
+	if not on or beat < OUT:
+		_ask(here, SMALL)
+	elif beat >= RISES and beat < LEAPS:
+		_ask(here - Vector3(0, SMALL / Cast.PIXELS, 0), SMALL).model.arm = beat - RISES
+	elif beat >= LEAPS and beat < BITES:
+		var gone := (beat - LEAPS) / (BITES - LEAPS)
+		_ask(here.lerp(there, gone) + Vector3(0, UP * sin(gone * PI), 0), SMALL, Act.LEAP)
+	elif beat >= BITES and beat < TURNS:
+		_ask(there, SMALL, Act.WIN if beat >= BITES + 0.25 else Act.LAND)
+	elif beat >= TURNS:
+		_ask(there.lerp(here, (beat - TURNS) / (LASTS - TURNS)), SMALL, Act.RUN, 1.0)
+	if on and (passes(RISES, beat, dt) or passes(LEAPS, beat, dt)):
+		canyon.crumble(Vector3(here.x, 0, 0.4), 2.0, 8, true)
 
 
 # One arm goes up, then the other, and a beam joins the two, who stand this far to the right and to the left of
