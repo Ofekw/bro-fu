@@ -19,7 +19,7 @@ const FLY := Switch.FLY
 # How much of it shows while someone fights behind it.
 const BEHIND := 0.55
 # The letters on the key that works it, during a fight and between maps, on screen.
-const LETTERS := Vector2(13, 22)
+const LETTERS := Vector2(17, 22)
 
 var still := false
 var _remote: Series.Remote

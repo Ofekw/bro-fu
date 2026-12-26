@@ -23,14 +23,14 @@ const SLIDE := 5.0
 const EDGE := 2.5
 # How far the bright card under the lit plate and the knob reaches past them, and how big the other plate is.
 const RIM := 6.0
-const OFF := 0.88
+const OFF := 0.94
 # Room for the picture on a plate, what its ends need for the gun's sign or for a point, and that sign.
 const ROOM := Vector2(84, 40)
 const END := 7.5
 const SIGN := 15.0
 # How thick the way of a shot is, how long and half as wide its point is, and the smallest shot.
-const WIDE := 2.8
-const POINT := Vector2(8, 5)
+const WIDE := 3.6
+const POINT := Vector2(9, 6.5)
 const LEAST := 3.6
 const HEAVY := 1.5
 # How many times taller than life the ways are drawn at most, by power family, where the plate has the room.
@@ -196,7 +196,8 @@ func draw(on: CanvasItem) -> void:
 		sheet.fill(Pen.bar(Vector2(0, y), line), [Look.INK], EDGE * 0.5)
 		sheet.fill(Pen.bar(Vector2(0, y), Vector2(maxf(line.x * left, 2.0), line.y)), [Look.PAPER])
 	sheet.draw(on)
-	if key:
+	# The comet comes from below, so what flicks it waits for that.
+	if key and flown == 1.0:
 		Menu.cap(on, key, Vector2(0, room().y * 0.5 + 6.0 + letters), letters)
 
 
@@ -215,21 +216,21 @@ func chip(sheet: Pen.Sheet, at: Vector2, tall: float) -> void:
 	sheet.type(Icon.POWERS[family], at - Vector2(0, tall * 0.3), tall * 0.6, Look.INK, Type.MID)
 
 
-# One plate. The lit one is filled with the gun's color and everything on it is dark. The other is dark and smaller, and
-# only its sign has the color.
+# One plate. The lit one is filled with the gun's color and everything on it is dark. The other is dark and a little smaller,
+# and everything on it is bright, because it can still be chosen.
 func show_gun(on: CanvasItem, plate: Plate, at: Vector2, lit: float) -> void:
 	var big := lerpf(OFF, 1.0, lit)
 	var gun := at + plate.gun * big
 	var reel := plate.reel
 	var tint: Color = Look.POWER[reel.family]
 	var ground := Look.NAVY.lerp(tint, lit)
-	var ink := tint.lerp(Look.INK, lit)
+	var ink := Look.PAPER.lerp(tint, 0.35).lerp(Look.INK, lit)
 	var sheet := Pen.Sheet.new(on)
 	var edge := lerpf(EDGE, 1.5, lit)
 	sheet.frame(Pen.bar(at, PLATE * big + Vector2.ONE * edge * 2.0), Look.INK, edge)
 	sheet.fill(Pen.bar(at, PLATE * big), [ground])
 	sheet.draw(on)
-	on.draw_mesh(plate.ways, null, Transform2D(0.0, Vector2.ONE * big, 0.0, at), Look.LILAC.lerp(tint.lerp(Look.INK, 0.85), lit))
+	on.draw_mesh(plate.ways, null, Transform2D(0.0, Vector2.ONE * big, 0.0, at), ink)
 	sheet = Pen.Sheet.new(on)
 	sheet.type(Icon.POWERS[reel.family], gun - Vector2(0, SIGN * big * 0.5), SIGN * big, ink, Type.MID, 1.6, ground)
 	for shot: Cast.Pulse in reel.shots:
@@ -238,7 +239,7 @@ func show_gun(on: CanvasItem, plate: Plate, at: Vector2, lit: float) -> void:
 		var spot := gun + reel.spot(shot) * plate.zoom * big
 		var shape := Pen.star(spot, shot.radius * plate.zoom.y * big) if shot.burst else Pen.disc(spot, plate.size(shot.radius) * big)
 		sheet.fill(shape, [Look.INK], 1.4)
-		sheet.fill(shape, [Look.PAPER.lerp(tint, 0.35 * (1.0 - lit))])
+		sheet.fill(shape, [Look.PAPER])
 	# The same shot twice in a row can't be told from its way.
 	if reel.pattern == Powers.Pattern.ECHO:
 		var corner := at + Vector2(PLATE.x * 0.5 - TWICE.x * 0.3, PLATE.y * -0.5) * big
