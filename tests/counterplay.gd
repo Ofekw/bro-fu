@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
+const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -60,6 +61,12 @@ func _initialize() -> void:
 	var aimed := _bro_fus(false, 640)
 	if answered < 9 or aimed < 8:
 		push_error("A CPU should put its arm up for a person, and two CPUs should get whoever's between them: %d/10 and %d/10" % [answered, aimed])
+		quit(1)
+		return
+	var caught := _catches(false)
+	var returned := _catches(true)
+	if caught < 4 or returned < 10:
+		push_error("A CPU should dare to catch a shot now and then, and send one back that was sent back to it: %d/20 and %d/20" % [caught, returned])
 		quit(1)
 		return
 	var smashed := _smashes()
@@ -359,6 +366,39 @@ func _bro_fus(person: bool, rival: float) -> int:
 				fired += 1
 				break
 	return fired
+
+
+# How many of 20 CPUs dash straight at a shot and send it back: one from a person, or one that person has sent back.
+func _catches(sent_back: bool) -> int:
+	var caught := 0
+	for key: int in range(1, 21):
+		var controls := Controls.new()
+		controls.seats[0].assign(0)
+		controls.seats[1].assign(Controls.CPU)
+		var rules := Arena.Rules.new()
+		rules.rally = true
+		var game := Series.new(controls, key, Series.Mode.LAST, rules)
+		game.phase = Series.Phase.PLAY
+		Stage.room(game.arena)
+		for id: int in 2:
+			game.fighters[id] = Fighter.new(id, id, Vector2(500 if id == 0 else 780, Stage.FLOOR), game.arena)
+		var body := game.fighters[1]
+		var brain := Cpu.new(key, 1)
+		brain.reset_intent(game.map)
+		var shooter := game.fighters[0]
+		shooter.protection = 9.0
+		if sent_back:
+			game.pulses.append(Series.Rally.new(shooter, body, 1))
+		else:
+			game.pulses.append(Cast.Pulse.new(shooter, shooter.center() + Vector2.RIGHT * 24, Vector2.RIGHT))
+		for tick: int in 60:
+			brain.drive(STEP, game, body, controls.seats[1])
+			game.step(STEP)
+			controls.end_tick()
+			if body.catching > 0:
+				caught += 1
+				break
+	return caught
 
 
 # How many of 10 CPUs bring the piñata down and catch what's inside within 15 seconds, with their rival

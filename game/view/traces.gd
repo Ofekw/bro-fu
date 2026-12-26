@@ -8,6 +8,7 @@ const Cast = preload("res://game/cast.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Powers = preload("res://game/powers.gd")
 const Prize = preload("res://game/view/prize.gd")
+const Rally = preload("res://game/view/rally.gd")
 const Rescue = preload("res://game/view/rescue.gd")
 const Rules = preload("res://game/rules.gd")
 
@@ -61,6 +62,7 @@ var _sides: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _prize := Prize.new()
 var _rescue := Rescue.new()
 var _beam := Beam.new()
+var _rally := Rally.new()
 
 # The way each shot has come so far. Those of a demonstration stay until they've faded.
 var _trails: Dictionary[Cast.Pulse, Trail] = {}
@@ -215,6 +217,7 @@ func _ready() -> void:
 	add_child(_prize)
 	add_child(_rescue)
 	add_child(_beam)
+	add_child(_rally)
 
 
 func show_match(flat: Overlay) -> void:
@@ -224,6 +227,7 @@ func show_match(flat: Overlay) -> void:
 	_prize.show_match(flat)
 	_rescue.show_match(flat)
 	_beam.show_match(flat)
+	_rally.show_match(flat)
 	_clear()
 	if _series:
 		_series.event.connect(_event)
@@ -243,6 +247,7 @@ func tick(dt: float, eye: Vector3) -> void:
 	_prize.tick(dt, eye)
 	_rescue.tick(dt, eye)
 	_beam.tick(dt, eye)
+	_rally.tick(dt, eye)
 
 
 func _clear() -> void:
@@ -251,6 +256,7 @@ func _clear() -> void:
 	_bits.clear()
 	_rescue.clear()
 	_beam.clear()
+	_rally.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
@@ -276,8 +282,10 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_spray(at, 7, 170.0, 0.7, Look.PAPER, 0.28)
 		&"stomp", &"clonk":
 			_spray(at, 6, 220.0, 0.8, Look.PAPER, 0.24)
-		&"clash":
+		&"clash", &"rally":
 			_spray(at, 9, 320.0, 1.1, Look.PAPER, 0.26)
+		&"swat":
+			_spray(at, 7, 240.0, 0.9, _color(target), 0.22)
 		&"whack":
 			_smash(_series.fighters[_series.players.find(actor)], at, value)
 

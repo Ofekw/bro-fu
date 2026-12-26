@@ -6,6 +6,7 @@ const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
+const Rally = preload("res://game/rally.gd")
 const Series = preload("res://game/series.gd")
 const REPLY_TIME := 0.22
 const CLOSE_RANGE := 120.0
@@ -57,6 +58,11 @@ const BRO_ROOM := 120.0
 # How many dash through one that's coming for them. More of them jump or run, and the rest see it too late.
 const BRO_BRAVE := 0.3
 const BRO_ALERT := 0.5
+# With Return to Sender on: how often to dash straight at a shot instead of away from it, how often to go for one
+# that has been sent back at each decision, and how much of the reach a dash has for that to count on.
+const BOLD_CATCH := 0.6
+const RALLY_CATCH := 0.9
+const RALLY_REACH := 0.8
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -643,7 +649,7 @@ func _aim_at(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 				fire = true
 	elif not game.job and body.volley == 0 and _line_up > REPLY_TIME and distance < _reach + 240:
 		# Break off the opening race to jump a shot and line up a reply.
-		if _danger(game, body, true):
+		if _incoming(game, body, true):
 			_countering = true
 			_line_up = REPLY_TIME
 	var flight: float = distance / (Cast.SPEEDS[Cast.Powers.family(body.power)] * Cast.Powers.tempo(body.power))
@@ -1090,11 +1096,16 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 		if gap.length() < 110:
 			seat.aim = gap.normalized()
 			seat.button(Controls.ATTACK, true)
-	var dodge := _danger(game, body) and _rng.randf() < 0.42
+	var shot := _incoming(game, body)
+	var dodge := (shot or _attacked(game, body)) and _rng.randf() < (RALLY_CATCH if shot is Rally else 0.42)
+	var catch := game.rules.rally and shot and dodge and (shot is Rally or _rng.randf() < BOLD_CATCH)
 	# A dash would carry us straight past a launch pad.
 	if _ride < 0 and _pad < 0 and absf(travel.x) > (130 if _leg.is_finite() else 285) and (fleeing or (not body.arm and _rng.randf() < 0.08)):
 		dodge = true
 	if dodge and body.recharge <= 0:
+		if catch:
+			seat.button(Controls.LEFT, shot.velocity.x > 0)
+			seat.button(Controls.RIGHT, shot.velocity.x < 0)
 		seat.button(Controls.DODGE, true)
 	elif _ride >= 0:
 		return
@@ -1275,19 +1286,29 @@ func _seek_prize(game: Series, body: Fighter, pad: Arena.Pickup) -> bool:
 	return true
 
 
-func _danger(game: Series, body: Fighter, opening := false) -> bool:
+func _danger(game: Series, body: Fighter) -> bool:
+	return _incoming(game, body) != null or _attacked(game, body)
+
+
+# The first shot that's on its way to us, or null. At the start of a race to shoot first we look farther ahead for
+# one to jump, but not for one that would turn after us.
+func _incoming(game: Series, body: Fighter, opening := false) -> Cast.Pulse:
 	for p: Cast.Pulse in game.pulses:
-		if p.caster.side == body.side or p.age < 0.0 or p.hidden:
+		if p.caster.side == body.side or p.age < 0.0 or p.hidden or (opening and p is Rally):
 			continue
 		var gap := game.arena.delta(p.pos, body.center())
-		if gap.dot(p.velocity) <= 0 or gap.length() >= (365 if opening else 144):
+		var near := 365.0 if opening else (p as Rally).reach() * RALLY_REACH if p is Rally else 144.0
+		if gap.dot(p.velocity) <= 0 or gap.length() >= near:
 			continue
 		if opening and absf(gap.cross(p.velocity.normalized())) >= 85 + p.radius:
 			continue
 		if game.arena.shot_cover(p.pos, gap).fraction > 1:
-			return true
-	if opening:
-		return false
+			return p
+	return null
+
+
+# Whether a rival's fist or boots are about to land on us.
+func _attacked(game: Series, body: Fighter) -> bool:
 	for rival: Fighter in game.fighters:
 		if rival.side == body.side or not rival.hp:
 			continue

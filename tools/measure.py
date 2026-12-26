@@ -95,6 +95,11 @@ def reached(matches, stage):
     return found
 
 
+def returns(matches, count):
+    """How many shots were sent back at least this many times in a row."""
+    return sum(back["count"] == count for match in matches for back in match.get("rallies", []))
+
+
 def tally(matches, kind):
     return sum(match.get("counts", {}).get(kind, 0) for match in matches)
 
@@ -146,7 +151,7 @@ def came_back(match):
 
 
 def rival_kos(test, among=lambda ko: "warning" in ko):
-    """Builds a measure: the share of KOs by a shot, fist or boot that pass a test."""
+    """Builds a measure: the share of KOs that could be seen coming that pass a test."""
     def measure(matches):
         chosen = [ko for ko in kos(matches) if among(ko)]
         return share(sum(test(ko) for ko in chosen), len(chosen))
@@ -222,6 +227,8 @@ MEASURES = {
         ("Punches that turned 30 degrees or more in the last 0.2 s", "{:.0f}%", lambda m: share(
             sum(turn >= 30 for match in m for turn in match.get("turns", [])), sum(len(match.get("turns", [])) for match in m))),
         ("... from the second arm going up to a Bro-Fu", "{:.2f}", warning("beam")),
+        ("... from a shot being sent back to its hit", "{:.2f}", warning("rally")),
+        ("... from rock coming loose to its landing on someone", "{:.2f}", warning("rock")),
         ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
         ("Killer wasn't the nearest rival", "{:.0f}%", rival_kos(
             lambda ko: not ko["nearest"], lambda ko: ko.get("rivals", 0) > 1)),
@@ -233,6 +240,8 @@ MEASURES = {
         ("By a punch", "{:.0f}%", lambda m: share(len(kos(m, "punch")), len(kos(m)))),
         ("By a stomp", "{:.0f}%", lambda m: share(len(kos(m, "stomp")), len(kos(m)))),
         ("By a Bro-Fu", "{:.0f}%", lambda m: share(len(kos(m, "beam")), len(kos(m)))),
+        ("By a shot that was sent back", "{:.0f}%", lambda m: share(len(kos(m, "rally")), len(kos(m)))),
+        ("By falling rock", "{:.0f}%", lambda m: share(len(kos(m, "rock")), len(kos(m)))),
         ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
         ("By spikes", "{:.0f}%", lambda m: share(len(kos(m, "spikes")), len(kos(m)))),
     ],
@@ -240,6 +249,12 @@ MEASURES = {
         ("Chances a pair puts an arm up for", "{:.0f}%", lambda m: share(len(reached(m, "offer")), 2 * len(rounds(m)))),
         ("Chances that end in a beam", "{:.0f}%", lambda m: share(len(reached(m, "beam")), 2 * len(rounds(m)))),
         ("Beams that knock someone out", "{:.0f}%", lambda m: share(len(reached(m, "ko")), len(reached(m, "beam")))),
+    ],
+    "RETURN TO SENDER": [
+        ("Shots sent back in a match", "{:.1f}", lambda m: returns(m, 1) / len(m)),
+        ("... that are sent back again", "{:.0f}%", lambda m: share(returns(m, 2), returns(m, 1))),
+        ("Longest rally in a match", "{:.0f}", lambda m: middle(
+            [max((back["count"] for back in match["rallies"]), default=0) for match in m if "rallies" in match])),
     ],
     "CROWDING": [
         ("Pixels to the nearest rival", "{:.0f}", per("space", "gap", "faced")),

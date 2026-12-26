@@ -122,7 +122,8 @@ func _spend_refill(spent: PackedByteArray) -> void:
 
 
 func _counter_sight() -> void:
-	_close_fan()
+	# This close, sending the shot back would end the round before they can counter.
+	_close_fan(false)
 	var guard := game.series.fighters[1]
 	var sight := _screen(guard.center() + guard.aim * 68).round()
 	await RenderingServer.frame_post_draw

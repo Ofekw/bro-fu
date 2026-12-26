@@ -289,7 +289,7 @@ class Pulse:
 		# but the same seat still can't take damage from it twice.
 		if _hit_mask & (1 << target.id) and not (target.entry > 0 and target.dash > 0):
 			return Fighter.Hit.NONE
-		if target.id in shield_hits and target.dash <= 0:
+		if target.id in shield_hits and not target.guards():
 			return Fighter.Hit.NONE
 		if not _reaches(target.center(), TARGET_RADIUS):
 			return Fighter.Hit.NONE

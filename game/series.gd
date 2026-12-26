@@ -10,6 +10,7 @@ const Head = preload("res://game/head.gd")
 const Objective = preload("res://game/objective.gd")
 const Pinata = preload("res://game/pinata.gd")
 const Powers = preload("res://game/powers.gd")
+const Rally = preload("res://game/rally.gd")
 const Rules = preload("res://game/rules.gd")
 
 const Mode = Rules.Mode
@@ -55,8 +56,8 @@ var fighters: Array[Fighter] = []
 var pulses: Array[Cast.Pulse] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
-# What did it, while a hit, a knockout or a block is being sent: shot, throw, punch, stomp, beam, spikes, rock or
-# walls. It's also set while the beam digs.
+# What did it, while a hit, a knockout or a block is being sent: shot, throw, rally (a shot that was sent back),
+# punch, stomp, beam, spikes, rock or walls. It's also set while the beam digs.
 var how := &""
 # The falling rock behind the event being sent.
 var boulder: Arena.Boulder
@@ -356,6 +357,7 @@ func _run(dt: float) -> Fighter:
 		seat.pressed |= seat.queued
 		seat.queued = 0
 		var before := body.center()
+		body.lure = _lure(body)
 		var motion := body.advance(dt, seat, arena)
 		if track_aim:
 			if seat.source == Controls.WASD and not controls.click.is_finite():
@@ -790,7 +792,7 @@ func _scuffle(out: Fighter) -> void:
 			continue
 		var gap := arena.delta(head.pos, rival.center()).x
 		if head.leaping:
-			if rival.dash > 0 or rival.entry > 0 or rival.protection > 0:
+			if rival.guards() or rival.entry > 0 or rival.protection > 0:
 				continue
 			var way := _shunt(head.velocity.x, gap, head.facing)
 			rival.impact = Vector2(way, 0)
@@ -870,6 +872,7 @@ func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
 
 
 func _resolve_pulses(dt: float) -> void:
+	var returned: Array[Rally] = []
 	for pulse: Cast.Pulse in pulses:
 		cause = pulse
 		pulse.advance(dt, arena)
@@ -885,7 +888,9 @@ func _resolve_pulses(dt: float) -> void:
 					break
 				var hit := pulse.contact(target)
 				if hit != Fighter.Hit.NONE:
-					_impact(hit, target, owner, pulse.power, &"throw" if pulse.empty_gun else &"shot")
+					_impact(hit, target, owner, pulse.power, &"rally" if pulse is Rally else &"throw" if pulse.empty_gun else &"shot")
+					if hit == Fighter.Hit.ABSORB and _catches(target, pulse):
+						returned.append(_send_back(target, pulse))
 				elif pulse.slips(target):
 					event.emit(&"dodge", target.id, owner.id, pulse.brush, pulse.power)
 			if pinata and pinata.hanging() and pulse.whacks_prize(pinata.pos, pinata.reach()):
@@ -900,10 +905,53 @@ func _resolve_pulses(dt: float) -> void:
 			if arena.dig(pulse.crater, radius, Arena.Ground.YIELD, owner.id):
 				event.emit(&"dig", owner.id, -1, arena.wrap_point(pulse.crater), roundi(radius))
 			pulse.crater = Vector2.INF
-	cause = null
+	_swat()
 	for i: int in range(pulses.size() - 1, -1, -1):
 		if pulses[i].dead:
 			pulses.remove_at(i)
+	for ball: Rally in returned:
+		pulses.append(ball)
+		cause = ball
+		event.emit(&"rally", ball.caster.id, ball.target.id if ball.target else -1, ball.pos, ball.count)
+	cause = null
+
+
+# Which way the nearest ball is that's after them, once they can catch it. Whoever it's after dashes straight at it,
+# so nobody ever dashes past underneath.
+func _lure(body: Fighter) -> Vector2:
+	var way := Vector2.ZERO
+	for shot: Cast.Pulse in pulses:
+		var ball := shot as Rally
+		if ball and ball.target == body and ball.in_reach():
+			var gap := arena.delta(body.center(), ball.pos)
+			if not way or gap.length() < way.length():
+				way = gap
+	return way.normalized()
+
+
+func _catches(body: Fighter, pulse: Cast.Pulse) -> bool:
+	return rules.rally and not pulse.burst and not pulse.empty_gun and body.meets(pulse.push(body.center()))
+
+
+# It goes after whoever it came from, or whoever is nearest if they're out.
+func _send_back(body: Fighter, pulse: Cast.Pulse) -> Rally:
+	var sender := fighters[players.find(pulse.caster.id)]
+	if sender.hp <= 0:
+		sender = nearest_rival(body)
+	var ball := Rally.new(body, sender, (pulse as Rally).count + 1 if pulse is Rally else 1)
+	body.hold_shot(-ball.age)
+	return ball
+
+
+func _swat() -> void:
+	for ball: Cast.Pulse in pulses:
+		if not ball is Rally:
+			continue
+		cause = ball
+		for shot: Cast.Pulse in pulses:
+			if not shot is Rally and (ball as Rally).swats(shot):
+				shot.dead = true
+				event.emit(&"swat", ball.caster.id, shot.caster.id, shot.pos, (ball as Rally).count)
 
 
 # Passes on what a shot has just done on its way.
@@ -1043,7 +1091,7 @@ func _spikes(dt: float) -> void:
 	if arena.spikes_in + dt > 0:
 		event.emit(&"spikes", -1, -1, Vector2.ZERO, 0)
 	for body: Fighter in fighters:
-		if not body.hp or body.dash > 0 or (_spiked & (1 << body.id)):
+		if not body.hp or body.guards() or (_spiked & (1 << body.id)):
 			continue
 		for point: Vector2 in arena.spikes:
 			var gap := arena.delta(body.pos, arena.mount(point))

@@ -20,6 +20,10 @@ const KICK_REACH := 6.0
 const DASH_WINDOW := 0.175
 const DASH_COOLDOWN := 0.82
 const DASH_SPEED := 900.0
+# How far against a shot a dash has to go to catch it, where 1 is head on, and how soon after letting go of it they
+# can dash again.
+const HEAD_ON := 0.35
+const CATCH_REST := 0.3
 const COAST_TIME := 0.18
 const CLIMB_TIME := 0.28
 const HANG_TIME := 0.46
@@ -68,6 +72,10 @@ var impact := Vector2.ZERO
 var ground: Arena.Platform
 var air_jump := true
 var dash := 0.0
+## Which way their last dash went.
+var dash_way := Vector2.RIGHT
+## Which way the ball is that's after them, once a dash straight at it catches it. Otherwise ZERO.
+var lure := Vector2.ZERO
 var coast := 0.0
 var transfers := 0
 var door_locked := false
@@ -113,7 +121,7 @@ var landing: Vector2
 var knee := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
 var reel := 0.0
-## What knocked them out: a shot, a punch, a stomp, the beam, spikes or the walls.
+## What knocked them out: a shot, one that was sent back, a punch, a stomp, the beam, spikes, rock or the walls.
 var ko_how := &""
 ## Their head, while it's still in play after a knockout.
 var head: Head
@@ -124,9 +132,11 @@ var arm := 0.0
 ## Standing or hanging still with their arm up: just before the beam fires, and while it burns.
 var posing := false
 var firing := false
+## Seconds left hanging on to a shot they've just caught. It guards them like the dash that caught it.
+var catching := 0.0
 ## Can't shoot, throw a punch or dive just now.
 var busy: bool:
-	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0
+	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
 var _perch := Arena.Platform.new(0, 0, 2 * HALF_WIDTH, Arena.Kind.ROCK)
@@ -258,7 +268,7 @@ func calm() -> void:
 
 # Whether there's an arm to put up for The Bro-Fu.
 func free_arm() -> bool:
-	return dash <= 0.0 and not _committed and knee <= 0.0 and reel <= 0.0
+	return dash <= 0.0 and catching <= 0.0 and not _committed and knee <= 0.0 and reel <= 0.0
 
 
 func lower_arm() -> void:
@@ -328,11 +338,17 @@ func strike(form: int, direction: Vector2, blackout := false, charge_claims: Arr
 	return Hit.HURT
 
 
-# A dash takes any hit. Early in it, that's perfect and gives a shot back, once per attack.
+## Whether they take any hit just now: in a dash, or hanging there with a shot they've caught.
+func guards() -> bool:
+	return dash > 0.0 or catching > 0.0
+
+
+# Early in a dash that's perfect and gives a shot back, once per attack. A catch stays as good as its dash.
 func _swallows(charge_claims: Array[int]) -> bool:
-	if dash <= 0.0:
+	if not guards():
 		return false
-	precise = dash >= DASH_WINDOW - 0.055
+	if dash > 0.0:
+		precise = dash >= DASH_WINDOW - 0.055
 	absorbed = 0.22 if precise else 0.16
 	if precise:
 		recharge = minf(recharge, 0.37)
@@ -342,6 +358,20 @@ func _swallows(charge_claims: Array[int]) -> bool:
 			refill_flash = absorbed
 			ammo += 1
 	return true
+
+
+## Whether they're dashing straight at something that's moving this way.
+func meets(way: Vector2) -> bool:
+	return dash > 0.0 and way.dot(dash_way) < -HEAD_ON
+
+
+## Hang still in the air for this long with a shot they've caught.
+func hold_shot(time: float) -> void:
+	catching = time
+	dash = 0.0
+	velocity = Vector2.ZERO
+	# Ready in time to catch the next one.
+	recharge = minf(recharge, time + CATCH_REST)
 
 
 # An empty gun to the head. It hurts nobody, shield or not, but it knocks them back a step.
@@ -388,7 +418,7 @@ func brawl(dt: float, seat: Controls.Seat) -> Fist:
 	windup = minf(1.0, _fist_age / WINDUP_TIME)
 	if not (seat.held & Controls.ATTACK):
 		_let_go = minf(_let_go, _fist_age)
-	if _let_go == INF or dash > 0.0:
+	if _let_go == INF or dash > 0.0 or catching > 0.0:
 		return Fist.NONE
 	if not unarmed and _let_go <= TAP_TIME:
 		windup = 0.0
@@ -557,6 +587,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		coast = COAST_TIME
 	dash = maxf(0.0, dash - dt)
 	recharge = maxf(0.0, recharge - dt)
+	catching = maxf(0.0, catching - dt)
 	_kick_lock = maxf(0.0, _kick_lock - dt)
 	_wall_grace = maxf(0.0, _wall_grace - dt)
 	_ledge_grace = maxf(0.0, _ledge_grace - dt)
@@ -572,7 +603,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_queued_jump = 0.12
 		_queued_roof_jump = false
 	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.
-	var posed := firing or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0))
+	var posed := firing or catching > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0))
 	if ground != null:
 		_wall_grace = 0.0
 		# A lift can carry a pilot along the rock, but never into it.
@@ -671,8 +702,14 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_jumping = true
 		elif not ground and wall * facing < 0:
 			facing = wall
-		var speed := DASH_SPEED if arena.rules.flow else 756.0
-		velocity = Vector2(facing * 0.84, -0.52 * down) * speed if wall_chord else Vector2(facing * speed, 0)
+		dash_way = Vector2(facing, 0)
+		if wall_chord:
+			dash_way = Vector2(facing * 0.84, -0.52 * down)
+		elif lure and lure.dot(dash_way) > -HEAD_ON:
+			# Straight at the ball, even up or down.
+			dash_way = lure
+			facing = signf(lure.x) if lure.x else facing
+		velocity = dash_way * (DASH_SPEED if arena.rules.flow else 756.0)
 		dash = DASH_WINDOW
 		coast = 0.0
 		gripping = false

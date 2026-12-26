@@ -94,6 +94,10 @@ func _initialize() -> void:
 	_beam_way()
 	_beam_reach()
 	_beam_digs()
+	_rally()
+	_long_rally()
+	_ball_from_anywhere()
+	_rally_aim()
 	quit(failures)
 
 
@@ -1678,7 +1682,7 @@ func _shot_calls() -> void:
 	for scenario: Array in [
 		[Vector2(-100, 0), 0, &"", [&"ko"]],
 		[Vector2(-100, 0), PIERCING, &"entry", [&"dodge", &"miss"]],
-		[Vector2(-100, 0), 0, &"dash", [&"absorb"]],
+		[Vector2(-100, 0), 0, &"dash", [&"absorb", &"ko"]],
 		[Vector2(-100, -35), 0, &"", [&"dodge", &"miss"]],
 		[Vector2(-100, -45), 0, &"", [&"miss"]],
 		[Vector2(40, -35), 0, &"", [&"miss"]],
@@ -1733,7 +1737,7 @@ func _shot_calls() -> void:
 		)
 		for tick: int in 90:
 			if extra == &"dash":
-				# Into the shot, just before it arrives.
+				# Into the shot, just before it arrives. That sends it back.
 				inputs.seats[1].button(Controls.LEFT, true)
 				inputs.seats[1].button(Controls.DODGE, tick >= 4)
 			_ticks(game, 1)
@@ -2106,7 +2110,7 @@ func _entry_guard() -> void:
 		_ticks(game, 1)
 		if not guard.entry or not guard.hp or bool(game.fighters[3].hp) != dash:
 			_fail("Only an active dash during entry can stop a Fan for a teammate, dash=%s" % dash)
-		if guard.ammo != (2 if dash else 1) or (dash and not game.pulses.is_empty()):
+		if guard.ammo != (2 if dash else 1) or (dash and not _one_ball(game)):
 			_fail("An entry guard must absorb three pulses for one credit; passive entry gets none")
 
 
@@ -2180,8 +2184,13 @@ func _independent_catches() -> void:
 		inputs.seats[id].button(Controls.ATTACK, true)
 	inputs.seats[1].button(Controls.DODGE, true)
 	_ticks(game, 1)
-	if defender.ammo != 2 or not game.pulses.is_empty():
+	if defender.ammo != 2 or not _one_ball(game):
 		_fail("Two opponents' simultaneous Fans must pay two charges even at equal volley numbers")
+
+
+# Whether all that's left in the air is one shot on its way back.
+func _one_ball(game: Series) -> bool:
+	return game.pulses.size() == 1 and game.pulses[0] is Series.Rally
 
 
 func _guard_ties() -> void:
@@ -2538,6 +2547,177 @@ func _listen(game: Series, said: Array[String]) -> void:
 		if kind in [&"windup", &"punch", &"throw", &"clonk", &"clash", &"dive", &"stomp", &"thud", &"loot", &"empty", &"cast", &"hit", &"ko", &"absorb", &"perfect", &"dig"]:
 			said.append("%s by %s" % [kind, game.how] if game.how else String(kind))
 	)
+
+
+# P2 shoots at P1, who dashes at the shot. It hangs in front of P1 for a moment and then goes back to P2.
+func _rally() -> void:
+	# What else happens, and everything that should come of it.
+	var stories := {
+		&"nothing": ["absorb 0", "rally 0>1 x1", "ko 0>1 by rally"],
+		&"P3 is in the way": ["absorb 0", "rally 0>1 x1", "ko 0>1 by rally"],
+		&"P2 dashes at it": ["absorb 0", "rally 0>1 x1", "absorb 1", "rally 1>0 x2", "ko 1>0 by rally"],
+		&"P2 shoots at it": ["absorb 0", "rally 0>1 x1", "cast 1", "swat 0>1", "ko 0>1 by rally"],
+		&"P4 shoots P1 in the back": ["absorb 0", "rally 0>1 x1", "absorb 0", "ko 0>1 by rally"],
+		&"there's rock in the way": ["absorb 0", "rally 0>1 x1", "dig 0"],
+		&"P1's side is knocked out": ["absorb 0", "rally 0>1 x1", "ko 3>0 by shot", "result 1"],
+		&"P2 is out": ["absorb 0", "rally 0>3 x1", "ko 0>3 by rally", "result 0"],
+		&"the shot comes from above": ["absorb 0"],
+		&"it's an empty gun": ["absorb 0"],
+		&"the rule is off": ["absorb 0"],
+	}
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for story: StringName in stories:
+			var said: Array[String] = []
+			var game := _rallying(said, world)
+			var stage := game.arena
+			var seats := game.controls.seats
+			var catcher := game.fighters[0]
+			var rival := game.fighters[1]
+			var down := Vector2(0, stage.down)
+			game.rules.rally = story != &"the rule is off"
+			var shot := Cast.Pulse.new(rival, rival.center() + Vector2.LEFT * 24, Vector2.LEFT)
+			shot.empty_gun = story == &"it's an empty gun"
+			match story:
+				&"P3 is in the way":
+					game.fighters[2].center_on(Vector2(660, rival.center().y))
+					shot = Cast.Pulse.new(rival, rival.center() + Vector2.LEFT * 110, Vector2.LEFT)
+				&"P1's side is knocked out": game.fighters[2].hp = 0
+				&"P2 is out":
+					rival.hp = 0
+					game.fighters[3].center_on(Vector2(780, rival.center().y))
+				&"the shot comes from above": shot = Cast.Pulse.new(rival, catcher.center() + Vector2.RIGHT * 70 - down * 60, down)
+			game.pulses.append(shot)
+			var caught := 999
+			for tick: int in range(1, 108):
+				var since := tick - caught
+				seats[0].button(Controls.RIGHT, tick < 10)
+				seats[0].button(Controls.DODGE, tick in range(2, 6))
+				seats[1].button(Controls.LEFT, story == &"P2 dashes at it" and since in range(12, 22))
+				seats[1].button(Controls.DODGE, story == &"P2 dashes at it" and since in range(16, 20))
+				seats[1].aim = Vector2.LEFT
+				seats[1].button(Controls.ATTACK, story == &"P2 shoots at it" and since in range(12, 14))
+				if since == 2 and story == &"P4 shoots P1 in the back":
+					game.pulses.append(Cast.Pulse.new(game.fighters[3], catcher.center() + Vector2.LEFT * 60, Vector2.RIGHT))
+				elif since == 2 and story == &"there's rock in the way":
+					Stage.rock(stage, Vector2(672, 600), Vector2(696, 696), Stage.Ground.DIRT)
+				elif since == 14 and story == &"P1's side is knocked out":
+					game.pulses.append(Cast.Pulse.new(game.fighters[3], catcher.center(), Vector2.RIGHT))
+				var stood := catcher.pos
+				_ticks(game, 1)
+				if since < 8 and since > 0 and catcher.pos != stood:
+					_fail("P1 must hang still with the shot when %s" % story)
+				if caught == 999 and "rally" in "".join(said):
+					caught = tick
+			if said != stories[story]:
+				_fail("A shot sent back went %s in world %d when %s" % [said, world, story])
+			if catcher.catching or game.fighters[1].catching:
+				_fail("Nobody can keep hanging there when %s" % story)
+
+
+# Two people who never flinch. Every return is faster than the last, and the next dash is always ready in time.
+func _long_rally() -> void:
+	var said: Array[String] = []
+	var game := _rallying(said)
+	game.rules.rally = true
+	game.pulses.append(Cast.Pulse.new(game.fighters[1], game.fighters[1].center() + Vector2.LEFT * 24, Vector2.LEFT))
+	var paces := {}
+	for tick: int in 420:
+		for id: int in 2:
+			var seat := game.controls.seats[id]
+			var body := game.fighters[id]
+			var due := false
+			for shot: Cast.Pulse in game.pulses:
+				var gap := game.arena.delta(shot.pos, body.center())
+				if shot.caster != body and shot.age >= 0.0 and gap.dot(shot.velocity) > 0:
+					due = gap.length() < (shot.reach() * 0.8 if shot is Series.Rally else 150.0)
+				if shot is Series.Rally and shot.age >= 0.0:
+					paces[shot.count] = shot.velocity.length()
+			# Back to where they started in between.
+			var home := 540.0 if id == 0 else 740.0
+			var way := (1.0 if id == 0 else -1.0) if due else home - body.pos.x
+			seat.button(Controls.LEFT, way < -4 or (due and way < 0))
+			seat.button(Controls.RIGHT, way > 4 or (due and way > 0))
+			seat.button(Controls.DODGE, due and body.recharge <= 0)
+		_ticks(game, 1)
+	var returns := said.filter(func(line: String) -> bool: return line.begins_with("rally")).size()
+	if returns < 6 or "ko" in "".join(said):
+		_fail("Two people who never flinch should keep a shot going, not %s" % [said])
+	for count: int in range(1, 5):
+		if paces.get(count + 1, 0.0) <= paces.get(count, INF):
+			_fail("Return %d must be faster than return %d: %s" % [count + 1, count, paces])
+
+
+# Everyone else dashes level, but whoever a ball is after dashes straight at it wherever it comes from. Facing away
+# from it is still a dash away.
+func _ball_from_anywhere() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for angle: int in [0, 40, 75, 90, 105, 140, 180]:
+			var said: Array[String] = []
+			var game := _rallying(said, world)
+			game.rules.rally = true
+			var thrower := game.fighters[0]
+			var target := game.fighters[1]
+			var way := Vector2.from_angle(deg_to_rad(-angle)) * Vector2(1, game.arena.down)
+			thrower.ground = null
+			thrower.center_on(target.center() + way * 240)
+			target.facing = 1.0
+			var ball := Series.Rally.new(thrower, target, 1)
+			thrower.hold_shot(-ball.age)
+			game.pulses.append(ball)
+			for tick: int in 60:
+				game.controls.seats[1].button(Controls.DODGE, ball.in_reach())
+				_ticks(game, 1)
+			if ("rally 1>0 x2" in said) != (angle < 110):
+				_fail("A dash to the right at a ball from %d degrees went %s in world %d" % [angle, said, world])
+	var nothing: Array[String] = []
+	var walled := _rallying(nothing)
+	var close := Series.Rally.new(walled.fighters[0], walled.fighters[1], 1)
+	close.age = 0.0
+	if not close.in_reach():
+		_fail("A dash must catch a ball from 180 px away")
+	Stage.rock(walled.arena, Vector2(632, 560), Vector2(648, 648), Stage.Ground.DIRT)
+	if close.in_reach():
+		_fail("Nobody can catch a ball through rock")
+
+
+# It turns after whoever it's meant for, but once it's past them it flies straight on.
+func _rally_aim() -> void:
+	var said: Array[String] = []
+	var game := _rallying(said)
+	var stage := game.arena
+	var target := game.fighters[1]
+	target.ground = null
+	target.center_on(Vector2(840, 400))
+	game.fighters[0].center_on(Vector2(540, 400))
+	var ball := Series.Rally.new(game.fighters[0], target, 1)
+	for tick: int in 40:
+		if ball.age >= 0.0:
+			target.center_on(target.center() + Vector2.UP * 4)
+		ball.advance(1.0 / 60, stage)
+	if ball.velocity.y > -100:
+		_fail("The ball must turn after someone who climbs away from it, not fly %s" % ball.velocity)
+	target.center_on(ball.pos + Vector2.LEFT * 40)
+	var straight := ball.velocity
+	for tick: int in 20:
+		ball.advance(1.0 / 60, stage)
+	if ball.velocity != straight:
+		_fail("Once it's past them it must fly straight on")
+
+
+# The same four with Return to Sender's events in said. P1 has P2 at 200 px to the right, and nobody's head pops.
+func _rallying(said: Array[String], world := Arena.Rules.World.NORMAL) -> Series:
+	var heads: Array[String] = []
+	var game := _quartet(heads, 100, 740, world)
+	game.rules.hop_home = false
+	var bout: WeakRef = weakref(game)
+	game.event.connect(func(kind: StringName, actor: int, target: int, _p: Vector2, value: int) -> void:
+		match kind:
+			&"ko": said.append("ko %d>%d by %s" % [actor, target, (bout.get_ref() as Series).how])
+			&"rally": said.append("rally %d>%d x%d" % [actor, target, value])
+			&"swat": said.append("swat %d>%d" % [actor, target])
+			&"absorb", &"cast", &"hit", &"dig", &"result": said.append("%s %d" % [kind, actor])
+	)
+	return game
 
 
 # Up to four people in the plain room with plain guns, two shots each and Hop Home on. P1 stands at

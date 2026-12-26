@@ -39,6 +39,7 @@ const OPTIONS := {
 	&"boots": TOGGLE,
 	&"hop_home": TOGGLE,
 	&"bro_fu": TOGGLE,
+	&"rally": TOGGLE,
 	&"cache_amount": [1, 2, 3, 4, 5],
 	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
 	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
@@ -75,6 +76,7 @@ const OPTIONS := {
 @export var boots := true
 @export var hop_home := true
 @export var bro_fu := true
+@export var rally := true
 @export var cache_amount := 2
 @export var cache_delay := 4
 @export var special_delay := 4

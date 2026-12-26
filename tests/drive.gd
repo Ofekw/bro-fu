@@ -153,7 +153,7 @@ class Ledger:
 	const REACH := 210.0
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
-		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam"]
+		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -167,6 +167,8 @@ class Ledger:
 	var waits: Array[Dictionary] = []
 	# Every arm that went up or down for The Bro-Fu, and every beam that came of it.
 	var arms: Array[Dictionary] = []
+	# Every shot that was sent back, and how many times that made.
+	var rallies: Array[Dictionary] = []
 	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
@@ -176,6 +178,8 @@ class Ledger:
 	# How far each punch turned in its last 0.2 seconds, and which way every raised fist has pointed so far.
 	var turns: Array[int] = []
 	var _ways := {}
+	# When each piece of falling rock came loose.
+	var _loose := {}
 	# The world change everyone was last warned about.
 	var _warned := 0
 	var _dash := {}
@@ -254,16 +258,14 @@ class Ledger:
 				_rang = -1
 				_burster = -1
 				_shots.clear()
+				_loose.clear()
 				_tells.clear()
 				_entered.clear()
 				rounds.append({"map":bout.map, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
 					"space":{"play":0, "alive":0, "swarmed":0, "moving":0, "most":0}})
 			&"cast":
 				casts[form(data)] = casts.get(form(data), 0) + 1
-				var spots := {}
-				for body: Fighter in bout.fighters:
-					if body.hp > 0:
-						spots[body.id] = body.center()
+				var spots := _spots(bout)
 				for shot: Cast.Pulse in bout.pulses:
 					if not _shots.has(shot):
 						_shots[shot] = {"frame":frame, "spots":spots}
@@ -274,6 +276,11 @@ class Ledger:
 				if ways.size() >= 12:
 					var now: Vector2 = bout.fighters[bout.players.find(actor)].swing
 					turns.append(roundi(rad_to_deg(absf(now.angle_to(ways[-12])))))
+			&"rally":
+				_shots[bout.cause] = {"frame":frame, "spots":_spots(bout)}
+				rallies.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0, "count":data})
+			&"loose":
+				_loose[bout.get(&"boulder")] = frame
 			&"offer", &"answer", &"waver", &"snub", &"beam":
 				if kind == &"answer":
 					_tells[actor] = frame
@@ -310,15 +317,16 @@ class Ledger:
 				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
 					"life":(frame - _entered.get(target, _go)) / 60.0}
 				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
-				if actor < 0:
-					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
-				elif how in [&"punch", &"stomp", &"beam"]:
+				if how in [&"punch", &"stomp", &"beam", &"rock"]:
 					report.how = str(how)
 					report.dash = _dash.get(target, false)
-					report.warning = frame - int(_tells.get(actor, frame))
+					report.warning = frame - (_loosened(bout, target) if how == &"rock" else int(_tells.get(actor, frame)))
+				elif actor < 0:
+					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
 				else:
-					report.how = "shot"
-					report.form = form(data)
+					report.how = "rally" if how == &"rally" else "shot"
+					if report.how == "shot":
+						report.form = form(data)
 					report.dash = _dash.get(target, false)
 					report.merge(_trace(frame, bout, actor, target, at))
 				kos.append(report)
@@ -330,6 +338,22 @@ class Ledger:
 	func _end_wait(id: int) -> void:
 		waits.append({"on":id, "seconds":_away[id] / 60.0})
 		_away.erase(id)
+
+	# Where everyone who's in is standing.
+	func _spots(bout: Series) -> Dictionary:
+		var spots := {}
+		for body: Fighter in bout.fighters:
+			if body.hp > 0:
+				spots[body.id] = body.center()
+		return spots
+
+	# When the rock that has just landed on them came loose.
+	func _loosened(bout: Series, target: int) -> int:
+		# Older versions of the game don't know the type.
+		for piece: Variant in bout.arena.get(&"boulders"):
+			if piece.struck & (1 << target) and _loose.has(piece):
+				return _loose[piece]
+		return 0
 
 	# Follows the shot that landed back to when it was fired.
 	func _trace(frame: int, bout: Series, actor: int, target: int, at: Vector2) -> Dictionary:
@@ -383,7 +407,7 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "turns":turns, "time":time, "space":space}
+			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "turns":turns, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -710,6 +734,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.score = _scores()
 		if kind == &"rescue":
 			report.caught = bool(data)
+		if kind == &"rally":
+			report.count = data
 		if kind in [&"split", &"loose", &"crash"]:
 			report.cells = data
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",
@@ -718,7 +744,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			var how: Variant = match_now.get(&"how")
 			if how:
 				report.how = how
-			if how not in [&"throw", &"punch", &"stomp", &"rock"]:
+			if how not in [&"throw", &"rally", &"punch", &"stomp", &"beam", &"rock"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
 			var spot := match_now.arena.on_screen(at)

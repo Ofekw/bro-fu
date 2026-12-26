@@ -1616,9 +1616,10 @@ func _dash_releases() -> void:
 		previous = distance
 
 
-func _close_fan() -> void:
+func _close_fan(rally := true) -> void:
 	_fresh_game()
 	game.next_seed = 169
+	game.rules.rally = rally
 	game.rules.start_form = 2
 	game.rules.warm_up = false
 	_pad(0, JOY_BUTTON_A)
