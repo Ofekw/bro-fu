@@ -14,6 +14,7 @@ const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
+const Sword = preload("res://game/sword.gd")
 const CENTRE := Vector2(640, 360)
 # How each cue is mixed: its group, its level in decibels and how far its pitch may stray. A cue with no
 # line of its own uses the one for its first word. The files in game/audio say which cues there are and
@@ -87,6 +88,25 @@ const MIX := {
 	&"clonk": [&"fist", -1.0, 0.04],
 	&"clatter": [&"rock", -4.0, 0.05],
 	&"loot": [&"ammo", -11.0, 0.0],
+	# A sword fight. Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
+	# flying and where it has ended up. Having it back is worth a little fanfare.
+	&"slash": [&"sword", -15.0, 0.008],
+	&"sling": [&"sword", -14.0, 0.04],
+	&"stick": [&"sword", -9.0, 0.005],
+	&"fetch": [&"sword", -6.0, 0.0],
+	&"here": [&"sword", -11.0, 0.0],
+	&"fly": [&"flight", -16.0, 0.0],
+	# A blade that goes through somebody, two that meet, and one that's sent back.
+	&"cut": [&"duel", -6.0, 0.03],
+	&"clash_touch": [&"duel", -8.0, 0.02],
+	&"clash_bang": [&"duel", -2.5, 0.02],
+	&"parry": [&"duel", -7.0, 0.0],
+	# Nobody dies of a fist or a pair of boots, so these are rubber, a horn with a bulb, somebody who lands on their
+	# backside and somebody who gets up again.
+	&"sock": [&"silly", -6.0, 0.03],
+	&"boop": [&"silly", -6.0, 0.03],
+	&"flop": [&"silly", -14.0, 0.04],
+	&"up": [&"silly", -12.0, 0.03],
 	# And their boots. The whistle warns whoever is underneath.
 	&"dive": [&"whistle", -7.0, 0.02],
 	&"stomp": [&"fist", -5.0, 0.04],
@@ -206,10 +226,12 @@ const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
 	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 7, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
-	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5,
+	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 6, &"flight": 5, &"duel": 5, &"silly": 6,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
+# What everyone's sword is made of, in the order they sit.
+const BLADES := ["deep", "glass", "steel", "hot"]
 # What a press in a menu sounds like. The rest are a tap.
 const PRESSES := {
 	Controls.Cue.START: &"menu_press", Controls.Cue.SOLO: &"menu_press", Controls.Cue.GUIDE: &"menu_press", Controls.Cue.SETTINGS: &"menu_press",
@@ -246,10 +268,27 @@ const CALL_WAIT := 0.28
 const CALL_DB := 4.0
 # What people do all the time steps back this far when someone dies, so a busy fight can't hide it. So does whoever is
 # already out and plays with the switch.
-const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move", &"remote", &"roller"]
+const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move", &"remote", &"roller",
+	&"sword", &"flight", &"silly"]
 const STEP_BACK_DB := -6.0
+# In a sword fight it stays back for this long after a kill or a clash, and feet are quieter all the time.
+const AWE := 0.5
+const AWE_DB := -7.0
+const FEET_DB := -5.0
 # Whoever dies this soon after someone else shares the blow. Two of them would peak far higher than one.
 const BLOW_TIME := 0.09
+# A blade goes through them this long before they burst. While two blades are locked nothing else makes a sound.
+const CUT_TIME := 0.045
+const LOCKED: Array[StringName] = [&"duel", &"kill"]
+# A slash that only gets dirt, a fist that only gets air, a sword that only fell down, and two that meet in the air.
+const DIRT_DB := -4.0
+const AIR_DB := -5.0
+const FELL_DB := -8.0
+const MIDAIR_DB := -3.0
+# Somebody who's down shakes their head this long before they're up. A sword that's called doesn't answer more often than
+# this.
+const WAKE := 0.3
+const ANSWER_GAP := 0.8
 # How long after the blow the first piece may be heard landing, how long after one the next may, and how fast it has to
 # be, in pixels a second, to splat. A head is always heard.
 const PIECE_WAIT := 0.11
@@ -426,6 +465,15 @@ var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _blow := 0.0
+# How much longer a blade takes to go through somebody, two of them stay locked, and everything else stays back.
+var _cut := 0.0
+var _lock := 0.0
+var _awe := 0.0
+# What goes on once the blades have come apart, and how loud it was.
+var _frozen: Dictionary[AudioStreamPlayer2D, float] = {}
+# Who's down, and whether they've landed on their backside yet. When everyone's sword last answered.
+var _down: Dictionary[int, bool] = {}
+var _answered: Dictionary[int, float] = {}
 # How much longer the next big rock or stick of dynamite shares the room with the last one.
 var _crash := 0.0
 # How many of the shots it held back each fighter's pattern has let go since they last pulled the trigger.
@@ -569,11 +617,18 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	# Whatever it was holding before is over.
 	_held.erase(voice)
 	_follows.erase(voice)
+	_frozen.erase(voice)
 	voice.stream = _deal(cue)
 	voice.position = at
 	voice.volume_db = plan[1] + lift + PLACED_DB
 	if _hush > 0.0 and plan[0] in EVERYDAY:
 		voice.volume_db += Music.HUSH_DB
+	if _awe > 0.0 and plan[0] in EVERYDAY:
+		voice.volume_db += AWE_DB
+	if plan[0] == &"move" and _series and _series.rules.swords:
+		voice.volume_db += FEET_DB
+	if _lock > 0.0 and plan[0] not in LOCKED:
+		_freeze(voice)
 	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[2], 1.0 + plan[2])
 	voice.play()
 	return voice
@@ -639,6 +694,8 @@ func set_volumes(music: float, effects: float) -> void:
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	if _thrown and _series.how == &"gold":
 		_speed = _thrown.velocity
+	if _series and _series.rules.swords and _duel(kind, actor, target, at, value):
+		return
 	match kind:
 		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"crack", &"glass":
 			_soon(kind, at)
@@ -906,6 +963,96 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_later(_animal("win", actor), LANDING + [0.0, 0.18, 0.33][i], [1.0, SCALE[2], 0.84][i])
 
 
+# What happens in a sword fight. Says whether that's all there is to hear of it.
+func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> bool:
+	match kind:
+		&"slash", &"fetch": _soon(_blade(kind, actor), at)
+		&"throw":
+			_soon(&"sling", at)
+			_fly(_fighter(actor).sword)
+		# The higher, the more often it has been sent back.
+		&"parry":
+			_soon(kind, at, 0.0, _step(value - 1))
+			_fly(_fighter(target).sword)
+		&"stick": _soon(_blade(kind, actor), at, 0.0 if value < 2 else FELL_DB)
+		&"whistle":
+			if _series.elapsed - _answered.get(actor, -INF) > ANSWER_GAP:
+				_answered[actor] = _series.elapsed
+				_soon(_blade("here", actor), at)
+		&"clash" when value == 1: _lock_blades(at)
+		&"clash" when value == 2: _soon(&"clash_bang", at, MIDAIR_DB)
+		&"windup": pass # It's over before anyone could do something about it.
+		&"punch": _soon(kind, at, AIR_DB)
+		&"knock":
+			_soon(&"sock", at)
+			_down[target] = false
+		&"boop":
+			_soon(kind, at)
+			_down[target] = true
+		&"land" when _down.get(actor, true) == false:
+			_down[actor] = true
+			_soon(&"flop", at)
+		# A thrown one says so itself when it sticks.
+		&"dig" when value <= Sword.BITE:
+			if value == Sword.BITE:
+				_dig(at, value, DIRT_DB)
+		&"ko" when _series.how in [&"slash", &"sword"]:
+			_soon(&"cut", at)
+			if not _kills:
+				_cut = CUT_TIME
+			return false
+		_: return false
+	return true
+
+
+func _blade(kind: String, id: int) -> StringName:
+	return StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]])
+
+
+# It can be heard flying until it gets somewhere or somebody sends it back, and then it goes on a little higher.
+func _fly(sword: Sword) -> void:
+	var nth := sword.returns
+	_hold(_blade("fly", sword.owner), sword.pos, func() -> bool: return sword.hot and sword.returns == nth, 0.0, _step(nth),
+		func() -> Vector2: return sword.pos)
+
+
+# Two blades meet with a tick. Then everybody holds their breath, and the bang comes as they fly apart.
+func _lock_blades(at: Vector2) -> void:
+	_soon(&"clash_touch", at)
+	_soon(&"clash_bang", at, 0.0, 1.0, Fighter.LOCK_TIME)
+	_lock = Fighter.LOCK_TIME
+	_awe = AWE
+	_music.rest(_lock)
+	_music.dip()
+	for group: StringName in _groups:
+		if group not in LOCKED:
+			for voice: AudioStreamPlayer2D in _groups[group]:
+				_freeze(voice)
+
+
+func _freeze(voice: AudioStreamPlayer2D) -> void:
+	if not _frozen.has(voice):
+		_frozen[voice] = voice.volume_db
+	voice.volume_db = SILENT_DB
+
+
+func _thaw() -> void:
+	for voice: AudioStreamPlayer2D in _frozen:
+		voice.volume_db = _frozen[voice]
+	_frozen.clear()
+
+
+# Everybody should hear that whoever was knocked down gets up again.
+func _get_up() -> void:
+	for id: int in _down.keys():
+		var body := _fighter(id)
+		if body.hp > 0 and body.daze > WAKE:
+			continue
+		_down.erase(id)
+		if body.hp > 0 and _series.phase == Series.Phase.PLAY:
+			play(&"up", _spot(body.center()))
+
+
 # The clip for one of an enum's names, or nothing if it hasn't got one.
 func _named(kind: String, names: Dictionary, id: int) -> StringName:
 	var cue := StringName("%s_%s" % [kind, str(names.find_key(id)).to_lower()])
@@ -993,6 +1140,12 @@ func _forget() -> void:
 	_watched = null
 	_thrown = null
 	_puff = 0.0
+	_cut = 0.0
+	_lock = 0.0
+	_awe = 0.0
+	_thaw()
+	_down.clear()
+	_answered.clear()
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
@@ -1278,6 +1431,8 @@ func _burning() -> bool:
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
 func _kill() -> void:
 	_step_back(STEP_BACK_DB)
+	if _series and _series.rules.swords:
+		_awe = AWE
 	var struck := _blow > 0
 	var crowd := log(_kills.size() + int(struck)) / log(2)
 	var burning := _burning()
@@ -1334,6 +1489,8 @@ func tick(dt: float, series: Series, paused := false) -> void:
 	_hellos.clear()
 	if not paused:
 		_hush = maxf(0.0, _hush - dt)
+		if _lock <= 0.0:
+			_thaw()
 		if series != _series:
 			_series = series
 			_forget()
@@ -1348,6 +1505,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_unfold()
 			_watch()
 			_rush(dt)
+			_get_up()
 			_scratch(dt)
 			_tumble(dt)
 			_strain(dt)
@@ -1358,8 +1516,11 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_blow -= dt
 		_crash -= dt
 		_restless -= dt
-		if _kills:
+		_lock -= dt
+		_awe -= dt
+		if _kills and _cut <= 0.0:
 			_kill()
+		_cut -= dt
 	_music.tick(dt, series, paused)
 
 

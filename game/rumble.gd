@@ -17,6 +17,9 @@ const RATTLE := [[0.3, 0.6, 0.1], [0.0, 0.0, 0.07], [0.3, 0.6, 0.1]]
 # The Bro-Fu fills up in both arms until it goes off. That's a kick, and the hardest one there is follows when its two
 # fists meet.
 const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8, 0.11]]
+# Two blades lock, and a moment later they fly apart. A sword that's back in its owner's hand clicks into place.
+const CLASH := [[0.3, 0.5, 0.05], [0.0, 0.0, Fighter.LOCK_TIME - 0.05], [0.9, 0.6, 0.16]]
+const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
 const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
 const NOTHING := []
 # What whoever did it feels, then whoever it happened to.
@@ -25,6 +28,11 @@ const FELT := {
 	&"hit": [TAP, KICK],
 	&"rescue": [KICK, KICK],
 	&"clash": [KNOCK, KNOCK],
+	&"slash": [TAP, NOTHING],
+	&"parry": [KNOCK, TAP],
+	&"fetch": [CLICK, NOTHING],
+	&"knock": [TAP, KICK],
+	&"boop": [TAP, KNOCK],
 	&"butt": [KNOCK, KNOCK],
 	&"clonk": [TAP, KNOCK],
 	&"punt": [TAP, KNOCK],
@@ -83,8 +91,13 @@ func _init(controls: Controls) -> void:
 	_controls = controls
 
 
-func event(kind: StringName, actor: int, target: int, at: Vector2, _value: int) -> void:
+func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
+		# Swords, not fists. An empty gun that's thrown is nothing to feel either.
+		&"clash" when value == 1:
+			_feel(actor, CLASH)
+			_feel(target, CLASH)
+		&"throw" when value: _feel(actor, TAP)
 		# The whole canyon locks into place, or something goes through it.
 		&"turned", &"blast", &"smash": _everyone(KNOCK)
 		&"beam": _everyone(KICK)

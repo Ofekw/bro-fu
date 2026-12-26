@@ -31,6 +31,8 @@ const DIP_BACK := 0.1
 # A warning takes less, and then the music drifts back up in its own time.
 const HUSH_DB := -3.0
 const HUSH_BACK := 0.3
+# As good as silent.
+const REST_DB := -60.0
 # A layer opens up this long before the beat it joins in on, so the beat itself is whole.
 const JOIN := 0.04
 # The song makes way this long before the next map. A browser can take half a second to build one, and until
@@ -64,6 +66,7 @@ var _map := 0
 var _go := false
 var _dip := 0.0
 var _hush := 0.0
+var _rest := 0.0
 # When the last tick was.
 var _then := 0
 var _hidden: JavaScriptObject
@@ -124,11 +127,19 @@ func hush(seconds: float) -> void:
 	_hush = seconds
 
 
+## Leaves this many seconds out altogether, in front of something big.
+func rest(seconds: float) -> void:
+	_rest = maxf(_rest, seconds)
+
+
 func tick(dt: float, series: Series, paused: bool) -> void:
 	var passed := _passed(dt)
 	_dip = maxf(0.0, _dip - passed)
 	_hush = maxf(0.0, _hush - passed)
 	var room := DIP_DB * smoothstep(0.0, DIP_BACK, _dip) + HUSH_DB * smoothstep(0.0, HUSH_BACK, _hush)
+	if _rest > 0.0:
+		room = REST_DB
+		_rest -= passed
 	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(&"Music"), volume * db_to_linear(LEVEL + room))
 	if _cold:
 		_clip(_cold.pop_front())

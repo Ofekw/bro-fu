@@ -1,0 +1,130 @@
+// What two people with swords do to each other. There are three kinds of hit, and nobody may ever mix them up:
+//
+// - The blade kills. One clean cut, a breath of nothing, and then the blow and the burst in ko.mjs.
+// - Two blades clash. A tick, a breath of nothing, and a bang that throws both of them back. Everybody lives.
+// - Fists and boots only make people look silly. That's all rubber and brass, dry as a bone, and it ends on the way up,
+//   like a question. They'll be back on their feet in a second, and it sounds like it.
+import {
+  TAU, add, blank, clamp, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, scale, sum, tape, turning,
+} from "../dsp.mjs";
+import { crack, slap, snaps, takes, thump } from "../parts.mjs";
+import { along, horn, shake, throat } from "../voices.mjs";
+
+// --- The blade ---
+
+/** Through, and out on the other side before anybody has noticed. It's thin and dry: everything heavy comes after it. */
+function cut(random, i) {
+  const out = blank(0.14), edge = new Filter(), up = [1, 1.1, 0.92][i];
+  add(out, crack(random, { low: 2600, high: 11000, tau: 0.0022, click: 0.25 }), 0, 1.6);
+  add(out, make(0.06, t => edge.step(random.noise(), up * mix(2600, 9500, fall(t, 0.011)), 2.6).band * rise(t, 0.0006) * fall(t, 0.013)), 0, 2.6);
+  // Whatever it went through rings for a moment, like the rim of a glass.
+  return add(out, ring(0.13, [[3150, 0.022, 1], [4720, 0.018, 0.8, 1], [7180, 0.012, 0.7, 2], [9900, 0.007, 0.5, 3]].map(([hz, ...rest]) => [hz * up, ...rest])), 0, 0.32);
+}
+
+// --- Two blades ---
+
+/** They touch. That's all there is to hear, and then not even that. */
+function clash_touch(random, i) {
+  const out = blank(0.05), up = [1, 1.12][i];
+  add(out, crack(random, { low: 2200, high: 9000, tau: 0.0014, click: 0.5 }), 0, 1.4);
+  return add(out, ring(0.045, [[2650 * up, 0.006, 1], [4180 * up, 0.004, 0.8, 1], [6900 * up, 0.003, 0.6, 2]]), 0, 0.8);
+}
+
+/** Light doesn't give, so something else has to: an anvil and a bolt of lightning at once, and each half goes its own way. */
+function clash_bang(random, i) {
+  const out = pair(1.1), up = [1, 0.94, 1.07][i];
+  place(out, thump(0.3, { floor: 68, drop: 330, sag: 70, hold: 0.014, tau: 0.05, push: 5, lean: 0.6 }), 0, 0.62);
+  // A bolt is a crowd of cracks that can't wait for each other.
+  for (let k = 0, at = 0; k < 14; k++, at += random.wait(0.0065)) {
+    place(out, crack(random, { low: 700, high: 8500, tau: random.between(0.002, 0.0055), click: 0.8 }), at, (k ? 1.15 : 2.1) * 0.88 ** k, k ? random.noise() * 0.8 : 0);
+  }
+  const anvil = [[790, 0.17, 0.8], [1180, 0.2, 1], [1790, 0.17, 0.95], [2840, 0.14, 1], [4110, 0.09, 0.7], [5730, 0.055, 0.5], [7900, 0.03, 0.4]];
+  for (const side of [-1, 1]) {
+    const half = ring(1, anvil.flatMap(([hz, tau, gain], k) => [[hz * up * (1 + side * 0.004), tau, gain, k], [hz * up * (1.007 + side * 0.003), tau * 0.8, gain * 0.6, 2 * k]]));
+    // It bends down as it's thrown clear, one side a little further than the other.
+    place(out, tape(half, t => 1 - (side < 0 ? 0.24 : 0.17) * rise(t, 0.4)), 0.0006 * (side + 1), 0.52, side * 0.75);
+    const air = new Filter();
+    place(out, make(0.42, t => air.step(random.noise(), mix(3400, 480, rise(t, 0.36)), 1.7).band * rise(t, 0.03) * fall(t, 0.11)), 0.012, 1.3, side);
+  }
+  return out;
+}
+
+/** A blade that was meant for somebody goes back where it came from. It rings like a bell that's proud of itself. */
+function parry(random, i) {
+  const out = blank(0.72), up = [1, 1.5, 0.75][i], away = new Filter();
+  add(out, crack(random, { low: 1700, high: 9500, tau: 0.0026, click: 0.8 }), 0, 1.5);
+  add(out, thump(0.14, { floor: 118, drop: 330, sag: 40, hold: 0.004, tau: 0.024, push: 3 }), 0, 0.6);
+  // E and B, whichever of them is on top.
+  add(out, ring(0.7, [[1319, 0.15, 1, 3], [1978, 0.14, 0.8, 9], [2637, 0.17, 1, 13], [3951, 0.12, 0.7, 19], [5290, 0.09, 0.6, 27], [7930, 0.05, 0.4, 39]]
+    .flatMap(([hz, tau, gain, beat], k) => [[hz * up, tau, gain, k], [hz * up + beat, tau * 0.85, gain * 0.7, 2 * k + 1]])), 0.001, 0.42);
+  return add(out, make(0.3, t => away.step(random.noise(), mix(1500, 6800, rise(t, 0.13)), 1.5).band * rise(t, 0.05) * fall(Math.max(0, t - 0.05), 0.04)), 0.02, 1.2);
+}
+
+// --- Fists ---
+
+/** Something round and rubber gets it: down, and up again. `ask` is how far up the question goes. */
+function rubber(random, seconds, { high = 460, low = 165, ask = 350, soft = 0.085, turn = 0.055 } = {}) {
+  const wave = turning(), over = turning(), rim = turning(), shiver = turning();
+  return drive(make(seconds, t => {
+    const hz = t < turn ? mix(low, high, fall(t, turn * 0.3)) : mix(low, ask, rise(t - turn, seconds - turn));
+    const lips = 0.72 + 0.28 * Math.sin(shiver(mix(17, 34, t / seconds)));
+    return (Math.sin(wave(hz)) + 0.5 * Math.sin(over(hz * 2.02)) + 0.2 * Math.sin(rim(hz * 4.9))) * rise(t, 0.0012) * mix(1, lips, rise(t, 0.04)) * fall(Math.max(0, t - 0.02), soft);
+  }), 2.4, 0.35);
+}
+
+/** "Bwoip!" A glove the size of a pillow meets a cheek, and the cheek goes on for a bit. */
+function sock(random, i) {
+  const out = blank(0.42), up = [1, 1.14, 0.88][i];
+  add(out, slap(random, { low: 420, high: 4600, tau: 0.0085 }), 0, 1.25);
+  add(out, crack(random, { low: 1100, high: 4800, tau: 0.0028, click: 0.4 }), 0, 0.6);
+  add(out, rubber(random, 0.34, { high: 520 * up, low: 178 * up, ask: 430 * up }), 0, 0.95);
+  // Lips, still flapping.
+  const lips = throat(random, 0.26, along([[0, 34], [0.26, 24]]), [[620 * up, 2.4, 1], [1450 * up, 3, 0.8]], { width: 0.11, jitter: 0.06, breath: 0.8, gain: t => rise(t, 0.02) * fall(t, 0.09) });
+  return add(out, lips, 0.055, 0.8);
+}
+
+/** They land on their backside, which has a bounce left in it: "bup, bup". */
+function flop(random, i) {
+  const out = blank(0.3), up = [1, 1.12][i];
+  for (const [at, gain, note] of [[0, 1, 235], [0.105, 0.5, 300]]) {
+    add(out, slap(random, { low: 380, high: 2600, tau: 0.007 }), at, 0.8 * gain);
+    add(out, rubber(random, 0.1, { high: note * 1.5 * up, low: note * up, ask: note * 1.3 * up, soft: 0.022, turn: 0.022 }), at, 0.9 * gain);
+  }
+  return out;
+}
+
+const SHAKE = 0.3; // How long somebody shakes their head before they're up.
+
+/** "Blblblblb-hup!" They shake their head, and are back on their feet right at the end. */
+function up(random, i) {
+  const out = blank(SHAKE + 0.12), higher = [1, 1.1][i];
+  const cheeks = throat(random, SHAKE, along([[0, 205 * higher], [SHAKE, 330 * higher]]), [
+    [along([[0, 420], [SHAKE, 760]]), 3, 1.2], [along([[0, 1050], [SHAKE, 1750]]), 4, 1], [2800, 4, 0.4],
+  ], { width: 0.09, breath: 0.3, gain: t => mix(0.55, 1, t / SHAKE) * (0.5 - 0.5 * Math.cos(TAU * 23 * t)) ** 0.7 * rise(SHAKE - t, 0.02) });
+  add(out, cheeks, 0, 1);
+  const wave = turning();
+  add(out, make(0.09, t => Math.sin(wave(mix(420, 1150, rise(t, 0.05)) * higher)) * rise(t, 0.003) * fall(Math.max(0, t - 0.03), 0.016)), SHAKE, 0.95);
+  return add(out, slap(random, { low: 700, high: 4200, tau: 0.005 }), SHAKE, 0.4);
+}
+
+// --- Boots ---
+
+/** "Honk!" Somebody jumps on somebody's head, and it turns out to be a horn. It breathes in again as it gets its shape back. */
+function boop(random, i) {
+  const out = blank(0.5), note = [311, 349, 277][i];
+  add(out, slap(random, { low: 500, high: 3800, tau: 0.006 }), 0, 0.5);
+  const reed = (seconds, hz, options) => filter(horn(random, seconds, [hz], { width: 0.075, air: 0.25, scoop: 1.6, sag: 5, ...options }), "low", 5200);
+  add(out, reed(0.155, note), 0.004, 0.55);
+  add(out, reed(0.12, note * 1.5, { air: 1.2, sag: -4 }), 0.2, 0.26);
+  return add(out, rubber(random, 0.2, { high: 300, low: 150, ask: 520, soft: 0.06, turn: 0.03 }), 0.004, 0.35);
+}
+
+const dull = true;
+
+export default [
+  ...takes("cut", 3, cut),
+  ...takes("clash_touch", 2, clash_touch), ...[0, 1, 2].map(i => ({ name: `clash_bang_${i + 1}`, make: random => clash_bang(random, i) })),
+  ...takes("parry", 3, parry),
+  ...takes("sock", 3, sock, { dull }), ...takes("flop", 2, flop, { dull }), ...takes("up", 2, up, { dull }),
+  ...takes("boop", 3, boop, { dull }),
+];

@@ -1,0 +1,190 @@
+// Swords of light. Everybody expects those to hum, so these don't: they're silent in the hand, and each one rings on a single
+// note that never bends. What a blade is made of tells you whose it is: thick strings under a palm, glass, steel, or sparks
+// that are all in tune. Their notes are E, B, F sharp and A, which all three songs have, so a fight never argues with the band.
+//
+// They all speak the same way. A slash is air that gets sharper until the blade is through it, and then the blade rings. In
+// flight each has a beat of its own. Stuck in rock it trembles, and when you call it, it rings twice. Having it back is two
+// beats on the way up, and the second is the brightest thing a sword ever says.
+import {
+  RATE, TAU, add, blank, drive, fall, filter, Filter, hertz, make, mix, peak, ring, rise, scale, shape, tilt, turning,
+} from "../dsp.mjs";
+import { crack, slap, snaps, takes, thump } from "../parts.mjs";
+import { shake } from "../voices.mjs";
+
+const even = sound => scale(sound, 1 / peak(sound));
+
+// --- The blades ---
+// Each is struck once. `up` is how far above its own note, and `long` is how long it rings.
+
+/** Strings as thick as a thumb: a root, its fifth and its octave, pushed until they growl. */
+function deep(random, seconds, { up = 1, long = 1 } = {}) {
+  const root = hertz(52) * up, modes = [];
+  for (const [note, loud] of [[root, 1], [root * 1.5, 0.75], [root * 2, 0.6]]) {
+    for (let k = 1; k * note < 5200; k++) modes.push([k * note * (1 + 0.0002 * k * k), long * 0.2 / (1 + 0.3 * k), loud * k ** -0.75, random() * TAU]);
+  }
+  return even(filter(tilt(drive(even(ring(seconds, modes)), 3.4, 0.35), "peak", 1300, 5, 0.8), "low", 5200));
+}
+
+/** A wet finger on the rim of a glass. It takes a moment to speak, and nothing in it rubs. */
+function glass(random, seconds, { up = 1, long = 1 } = {}) {
+  const root = hertz(83) * up;
+  return even(shape(ring(seconds, [
+    [0.5, 0.16, 0.4], [1, 0.3, 1], [1.0035, 0.3, 0.55, 1], [1.5, 0.22, 0.4, 2], [2, 0.2, 0.5, 1], [3, 0.13, 0.3, 3], [4.01, 0.1, 0.25, 2], [6, 0.05, 0.15],
+  ].map(([ratio, tau, ...rest]) => [root * ratio, tau * long, ...rest])), t => rise(t, 0.008)));
+}
+
+/** A long bar of good steel. Its overtones don't fit each other, and every one of them is a pair that can't agree. */
+function steel(random, seconds, { up = 1, long = 1 } = {}) {
+  const root = hertz(66) * up;
+  return even(ring(seconds, [[1, 0.1, 0.6, 5], [2.756, 0.2, 0.8, 11], [5.404, 0.24, 1, 17], [8.933, 0.2, 0.9, 23], [13.345, 0.13, 0.7, 31], [18.64, 0.07, 0.5, 37]]
+    .flatMap(([ratio, tau, gain, beat], k) => [[root * ratio, tau * long, gain, k], [root * ratio + beat, tau * long * 0.9, gain * 0.8, 2 * k + 1]])));
+}
+
+/** A shower of sparks off a grindstone, and each of them is a note out of one chord. `rate` is how many a second. */
+function hot(random, seconds, { up = 1, long = 1, rate = t => 520 * fall(t, 0.07 * long) + 25 } = {}) {
+  const out = blank(seconds), sizzle = new Filter();
+  for (let at = 0.0005; at < seconds; at += random.wait(1 / rate(at))) {
+    const hz = hertz(69 + random.pick([0, 4, 7, 12, 12, 16, 19, 24])) * up, tau = random.between(0.004, 0.015);
+    add(out, ring(0.05, [[hz, tau, 1, random() * TAU], [hz * 2.01, tau * 0.6, 0.7, random() * TAU], [hz * 5.1, tau * 0.3, 0.8, random() * TAU]]), at, random.between(0.35, 1) ** 2 * Math.min(1, rate(at) / 260 + 0.25));
+  }
+  let glow = 0;
+  add(out, make(seconds, t => {
+    if (random() < rate(t) * 1.4 / RATE) glow = random.between(0.4, 1.3);
+    glow *= 0.9945;
+    return sizzle.step(random.noise(), 6400, 0.7).band * glow;
+  }), 0, 1.1);
+  return even(drive(even(out), 2.2));
+}
+
+// --- What they do to the rest of the world ---
+
+/** Air in front of a blade. It gets sharper until the blade is through, `fast` seconds in, and closes behind it. */
+function air(random, { low = 800, high = 5200, q = 1.1, fast = 0.045, after = 0.018 } = {}) {
+  const near = new Filter(), far = new Filter();
+  return make(fast + after * 7, t => {
+    const open = t < fast ? (t / fast) ** 1.5 : fall(t - fast, after), x = random.noise();
+    return (near.step(x, mix(low, high, open), q).band + 0.6 * far.step(x, 8600, 0.8).band * open) * (0.14 + 0.86 * open) * rise(t, 0.0015);
+  });
+}
+
+/** It goes into rock up to the handle, and the rock spits. */
+function bite(random, { hz = 410, deep: heavy = 0.6, spit = 0.4 } = {}) {
+  const out = blank(0.34), hiss = new Filter();
+  add(out, crack(random, { low: 1300, high: 7500, tau: 0.0034, click: 0.8 }), 0, 1.5);
+  add(out, ring(0.12, [[hz, 0.017, 1], [hz * 2.13, 0.013, 0.9, 1], [hz * 3.7, 0.008, 0.8, 2], [hz * 5.9, 0.004, 0.6, 3]]), 0, 0.8);
+  add(out, thump(0.16, { floor: 84, drop: 190, sag: 30, hold: 0.006, tau: 0.026, push: 2.6 }), 0, heavy);
+  let glow = 0;
+  add(out, make(0.3, t => {
+    if (random() < 520 * fall(t, 0.07) / RATE) glow = random.between(0.4, 1.4);
+    glow *= 0.994;
+    return hiss.step(random.noise(), 6200, 0.7).band * glow * rise(t, 0.01);
+  }), 0.004, spit);
+  return add(out, snaps(random, { count: 7, spread: 0.09, low: 900, high: 3600, dry: 0.003 }), 0.02, 0.4);
+}
+
+// --- What each of them says ---
+
+const FAST = 0.045; // When a blade that's swung is at its fastest.
+
+/** Through the air, and it rings as it stops. */
+const slash = (blade, { low, high, wind = 1.7, weight = 0.5, loud = 0.8, long = 0.5 }) => (random, i) => {
+  const out = blank(0.42);
+  add(out, air(random, { low: low * [1, 1.09, 0.93][i], high: high * [1, 0.93, 1.08][i], fast: FAST }), 0, wind);
+  add(out, thump(0.14, { floor: 84, drop: 210, sag: 30, hold: 0.004, tau: 0.026, push: 2.8 }), FAST - 0.016, weight);
+  return add(out, blade(random, 0.36, { long }), FAST - 0.014, loud);
+};
+
+/** In up to the handle, and it's still trembling. `shiver` is how many times a second. */
+const stick = (blade, { rock, shiver, loud = 0.9, long = 1 }) => random => {
+  const out = blank(0.62), quiver = turning();
+  add(out, bite(random, { hz: rock }), 0, 1);
+  const ringing = blade(random, 0.58, { long });
+  return add(out, shape(ringing, t => 0.5 + 0.5 * Math.cos(quiver(shiver * mix(1, 0.6, rise(t, 0.4))))), 0.008, loud);
+};
+
+/** Twice, the second time an octave higher, and the canyon says it again. */
+const here = blade => random => {
+  const call = blank(0.36), out = blank(0.75);
+  add(call, crack(random, { low: 2400, high: 8000, tau: 0.0014, click: 0.3 }), 0, 0.5);
+  add(call, blade(random, 0.24, { long: 0.45 }), 0, 0.8);
+  add(call, crack(random, { low: 2800, high: 9000, tau: 0.0014, click: 0.3 }), 0.115, 0.5);
+  add(call, blade(random, 0.24, { up: 2, long: 0.45 }), 0.115, 1);
+  return add(add(out, call), filter(call, "low", 2600), 0.23, 0.3);
+};
+
+const DRAWN = 0.08; // Between the hand closing round it and the light coming out.
+
+/** The hand has it, and it's out again. `climb` is what the light sings on its way out. */
+const fetch = (blade, climb, { long = 1 } = {}) => random => {
+  const out = blank(0.8);
+  add(out, slap(random, { low: 480, high: 4600, tau: 0.007 }), 0, 0.9);
+  add(out, thump(0.1, { floor: 112, drop: 160, sag: 20, hold: 0.003, tau: 0.017 }), 0, 0.45);
+  add(out, blade(random, 0.12, { long: 0.25 }), 0, 0.45);
+  add(out, air(random, { low: 1300, high: 7800, fast: DRAWN - 0.012, after: 0.024 }), 0.012, 1.1);
+  add(out, crack(random, { low: 2600, high: 9500, tau: 0.002, click: 0.3 }), DRAWN, 0.8);
+  climb.forEach((up, n) => add(out, blade(random, 0.62, { up, long }), DRAWN + n * 0.03, [0.6, 0.75, 1][n]));
+  return out;
+};
+
+// --- In flight ---
+
+const AWAY = 2.4; // Longer than any of them flies.
+
+/** The same thing over and over, `rate` times a second, and every other one is softer. */
+function strokes(random, rate, build) {
+  const out = blank(AWAY);
+  for (let n = 0; (n + 1) / rate < AWAY; n++) add(out, build(n), n / rate + (n ? 0.004 * random() : 0), (n % 2 ? 0.62 : 1) * random.between(0.9, 1.05));
+  return out;
+}
+
+/** Air going past something that's coming your way. */
+const past = (random, low, high, q = 0.9) => {
+  const wind = new Filter(), gust = shake(random, 9);
+  return make(AWAY, t => wind.step(random.noise(), mix(low, high, 0.5 + 0.5 * gust(t)), q).band * rise(t, 0.02));
+};
+
+/** A gallop on muted strings. */
+const fly_deep = random => add(strokes(random, 9.5, () => deep(random, 0.13, { long: 0.33 })), past(random, 700, 1900), 0, 0.2);
+
+/** It just sings. */
+function fly_glass(random) {
+  const root = hertz(83), out = blank(AWAY);
+  for (const [ratio, gain] of [[0.5, 0.35], [1, 1], [1.0035, 0.6], [1.5, 0.45], [2, 0.5], [3.01, 0.25], [4.02, 0.16]]) {
+    const wave = turning(random() * TAU), breath = shake(random, 6);
+    add(out, make(AWAY, t => Math.sin(wave(root * ratio)) * (0.75 + 0.25 * breath(t)) * rise(t, 0.022)), 0, gain);
+  }
+  return add(even(out), past(random, 3600, 7000), 0, 0.16);
+}
+
+/** It turns in the air, and every turn catches the light. */
+const fly_steel = random => add(strokes(random, 14, n => shape(steel(random, 0.17, { up: n % 2 ? 1.5 : 1, long: 0.28 }), t => rise(t, 0.012))), past(random, 2600, 5600), 0, 0.22);
+
+/** It spits all the way. */
+function fly_hot(random) {
+  const gust = shake(random, 13);
+  return hot(random, AWAY, { rate: t => 60 + 190 * Math.max(0, gust(t)) ** 1.5 + 240 * fall(t, 0.05) });
+}
+
+/** An arm goes all the way round, and lets go. */
+function sling(random, i) {
+  const out = blank(0.42), gone = new Filter();
+  add(out, air(random, { low: 420, high: [3000, 3400][i], q: 0.9, fast: 0.032, after: 0.02 }), 0, 1.5);
+  add(out, thump(0.24, { floor: 62, drop: 230, sag: 50, hold: 0.01, tau: 0.042, push: 3, lean: 0.5 }), 0.012, 0.75);
+  return add(out, make(0.34, t => gone.step(random.noise(), mix(3600, 900, rise(t, 0.3)), 1.4).band * rise(t, 0.02) * fall(t, 0.075)), 0.03, 1.1);
+}
+
+const dull = true;
+
+export default [
+  ...takes("slash_deep", 3, slash(deep, { low: 420, high: 3000, weight: 0.8, loud: 0.95, long: 0.5 }), { dull }),
+  ...takes("slash_glass", 3, slash(glass, { low: 1900, high: 7600, wind: 0.9, weight: 0.3, loud: 1, long: 0.5 })),
+  ...takes("slash_steel", 3, slash(steel, { low: 700, high: 3900, wind: 1.9, weight: 0.6, loud: 0.8, long: 0.4 })),
+  ...takes("slash_hot", 3, slash(hot, { low: 700, high: 4000, weight: 0.6, loud: 0.95, long: 0.8 })),
+  ...takes("sling", 2, sling, { dull }),
+  ...takes("fly_deep", 1, fly_deep, { dull }), ...takes("fly_glass", 1, fly_glass, { dull }), ...takes("fly_steel", 1, fly_steel), ...takes("fly_hot", 1, fly_hot),
+  ...takes("stick_deep", 1, stick(deep, { rock: 330, shiver: 17, long: 1.3 }), { dull }), ...takes("stick_glass", 1, stick(glass, { rock: 520, shiver: 13, loud: 0.8 })),
+  ...takes("stick_steel", 1, stick(steel, { rock: 440, shiver: 25 })), ...takes("stick_hot", 1, stick(hot, { rock: 380, shiver: 9, long: 2.2 })),
+  ...takes("here_deep", 1, here(deep), { dull }), ...takes("here_glass", 1, here(glass)), ...takes("here_steel", 1, here(steel)), ...takes("here_hot", 1, here(hot)),
+  ...takes("fetch_deep", 1, fetch(deep, [1, 1.5, 2], { long: 1.7 }), { dull }), ...takes("fetch_glass", 1, fetch(glass, [0.75, 1, 1.5])),
+  ...takes("fetch_steel", 1, fetch(steel, [1, 1.5, 2])), ...takes("fetch_hot", 1, fetch(hot, [1, 1.5, 2], { long: 1.6 })),
+];
