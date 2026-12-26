@@ -12,12 +12,12 @@ enum {
 	THIGH, KNEE, SHIN, FOOT, FAR_THIGH, FAR_KNEE, FAR_SHIN, FAR_FOOT,
 	HAT, FACE, TRAIL,
 }
-const BONES := 52
+const BONES := 53
 # After the body's own come the fist everyone punches with, the open hand everyone dashes after and the
 # boots everyone dives in, the near one first. Then what the power brings: a gun and a device for the
 # back, with the parts of them that move. The undead carry nothing, so for them those are the hand that
 # points out of a grave, its forearm, the broken floor around it and both forearms, down to the bone. Last
-# come the other open hand, for a shot that is caught, and the claws of the undead, the near one first.
+# come the other open hand, for a shot that is caught, the claws of the undead, the near one first, and their jaw.
 const MITT := 40
 const PALM := 41
 const BOOT := 42
@@ -26,6 +26,7 @@ const PACK := 46
 const BARE := 47
 const OTHER_PALM := 49
 const CLAW := 50
+const JAW := 52
 # How wide that fist is, and how far its knuckles are from the wrist.
 const MITT_WIDE := 0.38
 const KNUCKLES := 0.28
@@ -50,6 +51,8 @@ const LONGEST := 1.85
 const SHORTEST := 0.75
 # And how long one is that sticks out of the ground, or out of a loose head.
 const LONE := 0.62
+# How far the jaw of the undead drops, in radians.
+
 # What the undead show of their insides: the dark in there, bones and burning eyes.
 const HOLLOW := [Color("0a0640"), Color("0a0640"), Color("0a0640")]
 const IVORY := [Color("ffffff"), Color("f0f6ff"), Color("c4d2ff")]
@@ -71,7 +74,7 @@ enum {
 	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
 	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
 	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
-	STRETCH, SPIN, TWIRL, FLARE, HOLD, DIALS,
+	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, DIALS,
 }
 
 
@@ -244,6 +247,14 @@ var blood := Color(0.88, 0.03, 0.22)
 # How bloody the undead stay, and how far their own colour pales towards the line around them.
 var stained := 0.3
 var ashen := 0.0
+# How far their jaw drops. For a bite the head gets "maw" times as big, with everything in "crown" on it, on a neck
+# "crane" longer, and the arms get "span" times as long. On its way to somebody the head hangs "sink" lower.
+var yawn := 0.085
+var maw := 1.9
+var crane := 0.10
+var sink := 0.08
+var span := 1.5
+var crown := [HEAD, HAT, FACE]
 # How square a loose head is, from an egg at 0 to a box at 1.
 var boxy := 0.2
 
@@ -417,7 +428,8 @@ func flail() -> void:
 
 
 # Somebody undead: one arm reaching out below the face and the other hanging, both with limp hands, a head that
-# lolls and a foot that drags. "rear" is how far one has reared up for its pounce, with both hands over its head.
+# lolls and a foot that drags. "rear" is how far one has reared up for its pounce: it turns its face on you, with a
+# claw on either side.
 func haunt(walking: bool, aloft: bool, rear: float) -> void:
 	var up := smoothstep(0.0, 1.0, rear)
 	var sway := sin(TAU * stride) if walking else sin(clock * 2.6)
@@ -432,20 +444,23 @@ func haunt(walking: bool, aloft: bool, rear: float) -> void:
 	dials[HIP_X] += 0.06 * up
 	dials[LEAN] += lerpf(0.10 + 0.04 * sway, -0.30, up)
 	torso(lerpf(0.14, -0.25, up), 0.35 - dials[YAW], (0.14 if walking else 0.08) * sway * (1.0 - up))
-	head(lerpf(0.42, -0.30, up), maxf(dials[GAZE], 0.6), 0.42 * sway * (1.0 - up))
+	head(lerpf(0.42, -0.20, up), maxf(dials[GAZE], lerpf(0.8, 1.25, up)), 0.42 * sway * (1.0 - up))
 	dials[HOLD] = 0.0
+	dials[GAPE] = lerpf(0.22 + 0.07 * sin(clock * 5.0), 0.85, up)
+	tug = maxf(tug, lerpf(1.0, span, 0.5 * up))
 	# 0 is the free, near hand and 1 the one for the gun, the same order as in "palms". They stay apart, or they look
-	# like one.
+	# like one. The near one swings down and round to come up behind the head.
 	for i: int in 2:
-		var angle := lerpf(-0.90 if i == 0 else 0.15, 0.8 if i == 0 else 2.2, up) + 0.10 * sin(clock * 3.1 + 2.0 * i)
+		var angle := lerpf(-0.90 if i == 0 else 0.15, -3.49 if i == 0 else 0.35, up) + 0.10 * sin(clock * 3.1 + 2.0 * i)
 		var way := Vector2.from_angle(angle)
-		var to := inside(Vector3(way.x, way.y, 0)) * (arm + fore) * 0.92
-		var pole := inside(Vector3(way.y, -way.x, 0))
+		var to := inside(Vector3(way.x, way.y, 0)) * (arm + fore) * 0.92 * tug
+		var pole := inside(Vector3(way.y, -way.x, 0)) if i == 1 or up < 0.5 else inside(Vector3(-way.y, way.x, 0))
 		if i == 0:
 			off(to, pole)
 		else:
 			gun(to, pole)
-		way = way.rotated(-0.6)
+		thumbs[i] = -1.0 if i == 1 and up > 0.5 else 1.0
+		way = Vector2.from_angle(lerpf(angle - 0.6, -4.53 if i == 0 else 1.45, up))
 		palms[i] = inside(Vector3(way.x, way.y, 0))
 
 
@@ -461,9 +476,32 @@ func slouch(aloft: bool) -> void:
 	far_foot(0.14 if aloft else 0.34, -0.02 if aloft else 0.0, -hip, 0.7 if aloft else 0.0)
 
 
-# Over the pose of a dash, which hangs from the free hand: the other one goes the same way.
+# Over the pose of a dash: a face full of teeth, turned to you, with a claw above and one below. The near
+# hand goes below, so nothing hides the mouth.
 func pounce() -> void:
-	gun(Vector3.UP * (arm + fore) * 0.97, Vector3(-1, 0, 0.3 * trigger))
+	dials[HOLD] = 0.0
+	dials[GAPE] = 1.0
+	torso(-0.15, 0.5 - dials[YAW], 0)
+	head(-1.45 + 0.5 * aim.angle(), 1.2)
+	tug = maxf(tug, lerpf(1.0, span, smoothstep(0.0, 0.10, since)))
+	for i: int in 2:
+		var side := trigger if i == 0 else -trigger
+		var way := aim.rotated(lerpf(1.9, 1.45 if i == 0 else 1.25, smoothstep(0.0, 0.35, since)) * side)
+		var to := inside(Vector3(way.x, way.y, 0)) * (arm + fore) * 0.92 * tug
+		var pole := inside(Vector3(-aim.x, -aim.y, 0))
+		if i == 0:
+			off(to, pole)
+		else:
+			gun(to, pole)
+		# The fingers hook towards the mouth.
+		thumbs[i] = side
+		way = aim.rotated(0.1 * side)
+		palms[i] = inside(Vector3(way.x, way.y, 0))
+
+
+# Where the jaw of the undead is, seen from the head: shut at 0, wide open at 1.
+func jaw(open: float) -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(0, -yawn * open, 0))
 
 
 # Puts the free hand on a point of another bone, or of the ground if the bone is -1.
@@ -1075,19 +1113,30 @@ func _claw(kit: Facet, bone: int) -> void:
 		kit.spike(knuckle, Vector3(0.02, long, 0))
 
 
-# A bare skull with its mouth open. "face" and "jaw" are the points of the near half of each. "eye" is the middle
-# of the near socket and "hole" its size, for those who have no other eyes. A light burns deep in each.
-func _skull(kit: Facet, size: Vector3, face: Array, jaw: Array, mouth: Vector3, eye := Vector3.ZERO, hole := Vector3.ZERO) -> void:
-	kit.paint(IVORY, 0.7)
-	kit.on(HEAD, Vector3.ZERO, Vector3.ZERO, size)
-	for half: Array in [face, jaw]:
+# A bare skull with a jaw that drops. "face" and "chin" are the points of the near half of each, and they start with the
+# corner of the upper lip and of the lower one. "eye" is the middle of the near socket and "hole" its size, for those who
+# have no other eyes. A light burns in each.
+func _skull(kit: Facet, size: Vector3, face: Array, chin: Array, eye := Vector3.ZERO, hole := Vector3.ZERO) -> void:
+	var lip: Vector3 = face[0]
+	var low: Vector3 = chin[0]
+	var front := minf(lip.x, low.x) - 0.008
+	var wide := minf(lip.z, low.z) - 0.002
+	# The dark comes down with the jaw. While that's shut, it's inside the skull.
+	var top := lip.y + yawn / size.y + 0.012
+	var gullet := [Vector3(front, low.y - 0.006, wide), Vector3(front - 0.02, top, wide), Vector3(0, low.y - 0.006, wide), Vector3(0, top, wide)]
+	for part: Array in [[HEAD, face, IVORY, 0.7], [JAW, chin, IVORY, 0.7], [JAW, gullet, HOLLOW, 1.0]]:
+		kit.paint(part[2], part[3])
+		kit.on(part[0], Vector3.ZERO, Vector3.ZERO, size)
 		var spots := []
-		for spot: Vector3 in half:
+		for spot: Vector3 in part[1]:
 			spots.append_array([spot, spot * Vector3(1, 1, -1)])
 		kit.hull(spots)
-	kit.paint(HOLLOW, 1.0)
-	kit.on(HEAD, mouth * size, Vector3.ZERO, size)
-	kit.box(Vector3(0.085, 0.034, 0.062))
+	kit.paint(IVORY, 0.9)
+	for i: int in 5:
+		var upper := i % 2 == 0
+		var at := Vector3(lip.x, lip.y + 0.004, lip.z * 0.31 * (i - 2)) if upper else Vector3(low.x, low.y - 0.004, lip.z * 0.31 * (i - 2))
+		kit.on(HEAD if upper else JAW, at * size, Vector3(0, 0, PI if upper else 0.0), size)
+		kit.spike(kit.ring(0.0, 0.006, 0.006, lip.z * 0.27, 4), Vector3(0, 0.040 if upper else 0.034, 0))
 	if not hole:
 		return
 	for side: float in [1.0, -1.0]:
@@ -1095,9 +1144,10 @@ func _skull(kit: Facet, size: Vector3, face: Array, jaw: Array, mouth: Vector3, 
 		kit.paint(HOLLOW, 1.0)
 		kit.on(HEAD, at * size, Vector3.ZERO, size)
 		kit.box(hole)
-		kit.paint([by_night[3], by_night[3], by_night[3]], 1.0)
-		kit.on(HEAD, (at + Vector3(hole.x * 0.5, -0.004, 0)) * size, Vector3.ZERO, size)
-		kit.box(Vector3(0.012, 0.018, hole.z * 0.4))
+		kit.paint(HOT, 1.0)
+		for shift: Vector3 in [Vector3(hole.x * 0.46, -0.004, 0), Vector3(hole.x * 0.12, -0.004, hole.z * 0.46 * side)]:
+			kit.on(HEAD, (at + shift) * size, Vector3.ZERO, size)
+			kit.box(Vector3(0.012 if shift.z == 0.0 else 0.016, 0.015, 0.015 if shift.z == 0.0 else 0.012))
 
 
 # The open hand, with its origin at the wrist: a dark cuff, a flat palm, three fat fingers spread wide

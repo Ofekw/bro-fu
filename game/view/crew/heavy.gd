@@ -112,6 +112,11 @@ func _init() -> void:
 	cord.weight = 13.0
 	cord.loose = false
 	trails = [cord]
+	maw = 1.25
+	crane = 0.20
+	sink = 0.0
+	span = 1.3
+	crown += range(CORD, SLEEVE)
 
 
 # --- Shape ---------------------------------------------------------------------------------------
@@ -571,7 +576,8 @@ func _cord(kit: Facet) -> void:
 		kit.box(Vector3(0.016, 0.050, 0.016))
 
 
-# A hole in the chest plate and the ribs behind it. They are carved in his stance like the plates they sit in.
+# A hole in the chest plate and the ribs behind it, carved in his stance like the plates they sit in. And the bottom
+# edge of the monitor hangs open like a jaw, with teeth above and below.
 func grim(kit: Facet) -> void:
 	var model: RefCounted = get_script().new()
 	model._stance()
@@ -590,6 +596,18 @@ func grim(kit: Facet) -> void:
 		for corner: int in 8:
 			rib.append(Vector3(0.045 if corner & 1 else -0.165, 0.735 + 0.070 * i + (0.018 if corner & 2 else -0.018), 0.245 if corner & 4 else 0.20))
 		_carve(kit, CHEST, rib)
+	kit.loud.append(SHELL)
+	kit.paint(HOLLOW, 1.0)
+	_stroke(kit, HEAD, Vector2(0, -0.130), Vector2(0, -0.020), 0.21, 0.1135)
+	_stroke(kit, JAW, Vector2(0, -0.130), Vector2(0, -0.030), 0.21, 0.1125)
+	kit.paint(SHELL, 0.5)
+	kit.on(JAW, SET + Vector3(0.100, -0.112, 0))
+	kit.box(Vector3(0.07, 0.044, 0.27))
+	kit.paint(IVORY, 0.9)
+	for i: int in 7:
+		var upper := i % 2 == 0
+		kit.on(HEAD if upper else JAW, SET + Vector3(0.116, -0.020 if upper else -0.092, -0.078 + 0.026 * i), Vector3(0, 0, PI if upper else 0.0))
+		kit.spike(kit.ring(0.0, 0.006, 0.006, 0.022, 4), Vector3(0, 0.042, 0))
 
 
 func cuff(kit: Facet) -> void:
@@ -655,6 +673,12 @@ func slouch(aloft: bool) -> void:
 	if not aloft:
 		_stance()
 		hips(-0.05, 0.56, 0.02, 0.85)
+
+
+# He bites with a monitor.
+func pounce() -> void:
+	super()
+	_steady = false
 
 
 func run() -> void:

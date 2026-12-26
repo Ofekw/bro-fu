@@ -251,8 +251,8 @@ func _catch(who: int, problems: PackedStringArray) -> void:
 	model.free()
 
 
-# Somebody undead has to be as easy to hit as anybody else. The hand out of a grave points where they'll leap and stays
-# out of the floor, and after a bite the gun is back.
+# Somebody undead has to be as easy to hit as anybody else, and it pounces with its mouth open between two claws. The
+# hand out of a grave points where they'll leap and stays out of the floor, and after a bite the gun is back.
 func _haunt(who: int, problems: PackedStringArray) -> void:
 	var arena := Arena.new(108, 4)
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
@@ -279,6 +279,16 @@ func _haunt(who: int, problems: PackedStringArray) -> void:
 						model.perform(act, STEP, model.pace * STEP)
 						far = maxf(far, (_flat(model.spot(Physique.HIPS)) - MIDDLE * down).length())
 						far = maxf(far, (_flat(model.spot(Physique.CHEST, Vector3(0, 0.09, 0))) - MIDDLE * down).length())
+				if act == Act.DASH:
+					var way := Vector2(model.aim.x, -model.aim.y)
+					var mouth := _flat(model.spot(Physique.HEAD))
+					var sides := []
+					for i: int in 2:
+						sides.append(way.cross(_flat(model.spot(Physique.CLAW + i, Vector3(0, 0.2, 0))) - mouth))
+					if sides[0] * sides[1] > -0.01:
+						problems.append("%s pounces at %d degrees with both claws on one side of its head" % [NAMES[who], angle])
+					if model.spot(Physique.JAW).distance_to(model.spot(Physique.HEAD)) < 0.03:
+						problems.append("%s pounces at %d degrees with its mouth shut" % [NAMES[who], angle])
 			if far > REACH:
 				problems.append("%s leaves the hitbox undead in %s: %.2f" % [NAMES[who], Act.keys()[act], far])
 		for i: int in 2:

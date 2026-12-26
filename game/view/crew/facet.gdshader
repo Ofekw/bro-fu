@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
 // Three rows per bone. Every point rides one bone; UV.x says which.
-uniform vec4 bones[156];
+uniform vec4 bones[159];
 uniform vec3 sun = vec3(0.58, 0.66, 0.38);
 uniform vec3 rim_ink = vec3(0.75, 0.95, 1.0);
 uniform float rim = 0.35;

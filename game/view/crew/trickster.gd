@@ -48,6 +48,9 @@ func _init() -> void:
 	# Dark stains all over the red would leave nothing but a dark shape from far away.
 	stained = 0.12
 	ashen = 0.2
+	yawn = 0.070
+	maw = 2.3
+	crane = 0.16
 	hip = 0.050
 	thigh = 0.362
 	shin = 0.378
@@ -303,10 +306,10 @@ func _hood(kit: Facet) -> void:
 # Ribs below his shoulder pads, and a skull that sticks out of the hood.
 func grim(kit: Facet) -> void:
 	_cage(kit, [Vector4(-0.030, 0.088, 0.066, 0.100), Vector4(0.030, 0.108, 0.074, 0.116), Vector4(0.080, 0.126, 0.084, 0.134)])
-	_skull(kit, SKULL_SIZE, [Vector3(0.118, 0.134, 0.036), Vector3(0.070, 0.142, 0.076), Vector3(0.144, 0.086, 0.026), Vector3(0.100, 0.058, 0.080),
-		Vector3(0.150, 0.042, 0.018), Vector3(0.100, 0.034, 0.046), Vector3(0.040, 0.070, 0.060)],
-		[Vector3(0.138, 0.004, 0.018), Vector3(0.124, -0.040, 0.016), Vector3(0.066, 0.012, 0.050), Vector3(0.056, -0.036, 0.036)],
-		Vector3(0.098, 0.020, 0), Vector3(0.112, 0.090, 0.048), Vector3(0.056, 0.050, 0.060))
+	_skull(kit, SKULL_SIZE, [Vector3(0.146, 0.042, 0.058), Vector3(0.118, 0.134, 0.044), Vector3(0.070, 0.142, 0.076), Vector3(0.142, 0.086, 0.028),
+		Vector3(0.100, 0.060, 0.078), Vector3(0.100, 0.038, 0.060), Vector3(0.040, 0.070, 0.062)],
+		[Vector3(0.136, 0.006, 0.050), Vector3(0.124, -0.034, 0.032), Vector3(0.070, 0.014, 0.054), Vector3(0.046, -0.012, 0.050), Vector3(0.080, -0.038, 0.036), Vector3(0.040, 0.034, 0.056)],
+		Vector3(0.114, 0.084, 0.044), Vector3(0.060, 0.056, 0.060))
 
 
 func cuff(kit: Facet) -> void:
@@ -604,7 +607,7 @@ func wreck() -> void:
 	bones[FACE] = bones[HEAD]
 
 
-# Eyes half shut and horns folded back.
+# Eyes half shut and horns folded back, further for a bite.
 func rot() -> void:
 	bones[FACE] = bones[HEAD] * Transform3D(Basis.from_scale(Vector3(1, 0.45, 1)), Vector3(0, 0.0735 * 0.55, 0))
-	bones[HAT] = bones[HEAD] * Transform3D(Basis(Vector3.BACK, 0.45 + _whip), Vector3.ZERO)
+	bones[HAT] = bones[HEAD] * Transform3D(Basis(Vector3.BACK, 0.45 + 0.25 * dials[GAPE] + _whip), Vector3.ZERO)

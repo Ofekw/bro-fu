@@ -196,6 +196,8 @@ var _swung := 0.0
 var _legs: Array[Transform3D] = []
 var _hand := Transform3D.IDENTITY
 var _gun_hand := Transform3D.IDENTITY
+# The head and what's on it before it swelled for a bite.
+var _crown: Array[Transform3D] = []
 # Whether the open hands were last painted as holding on to something.
 var _grabs := false
 # How far an arm is up for a Bro-Fu, how far down again to point at the other one, and how big the
@@ -546,6 +548,8 @@ func _fall(body: Fighter) -> void:
 	if undead:
 		figure.bones[Physique.OFF_FORE] = figure.bones[Physique.BARE]
 		figure.bones[Physique.FORE] = figure.bones[Physique.BARE + 1]
+		for i: int in _crown.size():
+			figure.bones[figure.crown[i]] = _crown[i]
 	if _soled > 0.0:
 		for i: int in _legs.size():
 			figure.bones[Physique.THIGH + i] = _legs[i]
@@ -823,7 +827,7 @@ func _unearth(on: bool, middle := Vector3(0, 0.6, 0), reach := 1.0) -> void:
 	_eerie = on
 
 
-# Both arms are down to the bone from the elbow on.
+# Both arms are down to the bone from the elbow on. And whatever is about to bite gets a head to do it with.
 func _bare_bones() -> void:
 	for bone: int in [Physique.GUN, Physique.GUN + 1, Physique.PACK]:
 		figure.bones[bone] = NOWHERE
@@ -835,6 +839,19 @@ func _bare_bones() -> void:
 		figure.bones[fore] = Transform3D(limb.basis * 0.001, limb.origin)
 		figure.bones[Physique.CLAW + i] = figure.bones[palm]
 		figure.bones[palm] = NOWHERE
+	var gape: float = figure.dials[Physique.GAPE]
+	var bite := smoothstep(0.4, 1.0, gape)
+	var by := lerpf(1.0 + 0.2 * (figure.maw - 1.0), figure.maw, bite)
+	var neck := figure.bones[Physique.HEAD].origin
+	var along := figure.bones[Physique.CHEST].basis.y.normalized()
+	var up := figure.bones[Physique.HEAD].basis.y.normalized()
+	var ahead := neck + (along * figure.crane - up * figure.sink * (1.0 - maxf(0.0, along.dot(up)))) * bite
+	_crown.clear()
+	for bone: int in figure.crown:
+		var part := figure.bones[bone]
+		_crown.append(part)
+		figure.bones[bone] = Transform3D(part.basis * by, ahead + (part.origin - neck) * by)
+	figure.bones[Physique.JAW] = figure.bones[Physique.HEAD] * figure.jaw(gape)
 
 
 # How far the arm is up by now.
@@ -891,6 +908,7 @@ func _play(act: Act) -> void:
 	figure.dials[Physique.TOES] = 0.0
 	figure.dials[Physique.SPLAY] = 0.0
 	figure.dials[Physique.HOLD] = 0.0
+	figure.dials[Physique.GAPE] = 0.0
 	figure.thumbs = Vector2.ONE
 	figure.palms.fill(Vector3.ZERO)
 	match act:
@@ -927,6 +945,7 @@ func _play(act: Act) -> void:
 			figure.haunt(act == Act.RUN, act in [Act.LEAP, Act.FALL, Act.DROP], rear)
 		elif act == Act.FLUNG:
 			figure.flail()
+			figure.dials[Physique.GAPE] = 0.8
 	figure.hailed = 0.0 if _head else _hailed
 	if figure.hailed > 0.0 and act != Act.LUNGE:
 		figure.hail(_hailed, _hummed, act == Act.CLING)

@@ -58,6 +58,7 @@ func _init() -> void:
 	fore = 0.194
 	trigger = -1.0
 	neck = Vector3(0.056, 0.166, 0)
+
 	shoulder = Vector3(-0.004, 0.122, 0.128)
 	# The scarf passes behind it.
 	saddle = Vector3(-0.34, 0.12, 0.06)
@@ -265,10 +266,10 @@ func _bag(kit: Facet) -> void:
 
 # A skull under the cap, and ribs where the shirt has gone.
 func grim(kit: Facet) -> void:
-	_skull(kit, Vector3.ONE * BIG, [Vector3(0.098, 0.108, 0.038), Vector3(0.010, 0.112, 0.074), Vector3(-0.076, 0.106, 0.044),
-		Vector3(0.094, 0.052, 0.046), Vector3(0.030, 0.042, 0.068), Vector3(0.110, 0.030, 0.018), Vector3(0.046, 0.026, 0.042), Vector3(-0.052, 0.036, 0.036)],
-		[Vector3(0.100, -0.002, 0.016), Vector3(0.092, -0.028, 0.014), Vector3(0.024, 0.010, 0.048), Vector3(0.020, -0.018, 0.036)],
-		Vector3(0.058, 0.014, 0), Vector3(0.080, 0.078, 0.042), Vector3(0.044, 0.046, 0.050))
+	_skull(kit, Vector3.ONE * BIG, [Vector3(0.110, 0.030, 0.052), Vector3(0.100, 0.108, 0.046), Vector3(0.010, 0.112, 0.074), Vector3(-0.076, 0.106, 0.044),
+		Vector3(0.112, 0.060, 0.022), Vector3(0.070, 0.052, 0.068), Vector3(0.040, 0.030, 0.058), Vector3(-0.052, 0.036, 0.036)],
+		[Vector3(0.104, -0.002, 0.046), Vector3(0.098, -0.034, 0.030), Vector3(0.024, 0.010, 0.050), Vector3(0.028, -0.024, 0.038), Vector3(-0.030, 0.030, 0.046), Vector3(-0.026, -0.004, 0.038)],
+		Vector3(0.086, 0.078, 0.042), Vector3(0.050, 0.046, 0.050))
 	_cage(kit, [Vector4(0.0, 0.080, 0.064, 0.102), Vector4(0.075, 0.108, 0.082, 0.136), Vector4(0.138, 0.082, 0.076, 0.118)])
 
 
@@ -393,6 +394,14 @@ func dash() -> void:
 	far_foot(at.x + 0.05 - flutter, at.y - 0.71, -0.06, 1.5)
 	swing_gun(-0.50, -0.15, 0.10)
 	_slung = Vector3(-0.14, 0.02, 0.15)
+
+
+# One knee drawn up, or he'd be nothing but a stick with teeth on it.
+func pounce() -> void:
+	var at := soar()
+	near_foot(at.x + 0.20, at.y - 0.42, 0.05, 1.2)
+	far_foot(at.x - 0.15, at.y - 0.74, -0.06, 1.5)
+	super()
 
 
 func lunge() -> void:
@@ -582,8 +591,8 @@ func fuss(dt: float) -> void:
 	_swing = clampf(_swing + _swinging * dt, -0.9, 0.9)
 
 
-# The cap has slipped.
+# The cap has slipped, and his bite lifts it.
 func rot() -> void:
 	var at := Vector3(0, 0.12, 0)
-	var turn := Basis(Vector3.RIGHT, 0.35) * Basis(Vector3.BACK, 0.25)
+	var turn := Basis(Vector3.RIGHT, 0.35) * Basis(Vector3.BACK, 0.25 + 0.35 * dials[GAPE])
 	bones[HAT] = bones[HEAD] * Transform3D(turn, at - turn * at)
