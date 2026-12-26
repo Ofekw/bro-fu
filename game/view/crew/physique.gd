@@ -77,7 +77,7 @@ enum {
 }
 
 # What somebody who draws a fist back is standing on, or whether the rest of the body is busy with something else.
-enum Footing { BUSY, STANDING, RUNNING, ALOFT, WALLED }
+enum Footing { BUSY, STANDING, RUNNING, ALOFT, WALLED, FLYING }
 
 
 # A chain of points dragged behind a bone: scarves, coat tails, crests, cords. It lives in the
@@ -304,6 +304,8 @@ var tug := 1.0
 # How many times as long as usual the arm is that's drawn back, and how many turns a flip had behind it at that moment.
 var pulled := 1.0
 var _turned := Vector2.ZERO
+# Which way that punch goes. A dash has the aim to itself.
+var blow := Vector2.RIGHT
 var thumbs := Vector2.ONE
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 # Set for a moment after a new body arrives, so its cloth starts at rest.
@@ -568,6 +570,9 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 	if footing in [Footing.BUSY, Footing.WALLED]:
 		_wind(by, strain, footing == Footing.WALLED)
 		return
+	if footing == Footing.FLYING:
+		_hoist(by, strain)
+		return
 	var was := dials.duplicate()
 	if pulled == 1.0:
 		_turned = (Vector2(was[SPIN], was[TWIRL]) / TAU).round() * TAU
@@ -631,6 +636,22 @@ func rear_back(strain: float, footing: Footing, far: float) -> void:
 	else:
 		level(0.8)
 		off(inside(held[0]) * far, inside(held[1]))
+
+
+# A dash goes on as it was, with the fist held out on the side away from the target. If that's along the body, it goes up
+# instead, or nobody would see it against the legs.
+func _hoist(by: float, strain: float) -> void:
+	var side := trigger if puncher == HAND else -trigger
+	var turn := aim.angle_to(-blow)
+	var way := -1.0 if turn < -0.3 and turn > 0.3 - PI else 1.0
+	var far := lerpf(stretch_back.x, stretch_back.y, strain)
+	dials[BEND] -= 0.35 * way * by
+	dials[TWIST] += 0.7 * coil * side * way * by
+	var to := aim.rotated(way * clampf(absf(turn), 1.0, 2.0) + lerpf(0.02, 0.07, strain) * sin(clock * 55.0))
+	var high := inside(Vector3(to.x, to.y, 0.2 * side).normalized())
+	_ease(GUN_X if puncher == HAND else OFF_X, high * (arm + fore) * 0.97 * far, high + Vector3(-0.08, 0, 0), by)
+	dials[HOLD] *= 1.0 - by
+	pulled = maxf(pulled, lerpf(1.0, far, by))
 
 
 # Only the arm, and the chest with it, over whatever the body is doing. With a wall behind, the fist goes up over the

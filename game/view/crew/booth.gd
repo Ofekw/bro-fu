@@ -26,8 +26,8 @@ extends SceneTree
 # --cell WxH, --ppu pixels to a unit, --sky, --ground, --night=1, --flat for solid silhouettes, --side -1
 # --zoom enlarges the finished sheet that many times, pixel by pixel
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
-# --windup from 0 to 1: how far a punch is drawn back, over any act. --throw=N throws the empty gun N
-#          ticks before the picture, the way --fire=N fires a shot.
+# --windup from 0 to 1: how far a punch is drawn back, over any act, and --blow which way it goes if a dash goes another
+#          way. --throw=N throws the empty gun N ticks before the picture, the way --fire=N fires a shot.
 # --air=1 catches a shot off the ground, for the act "catch". --left=SECONDS is how much longer it is held, or how long
 #          ago it left below 0. In a chain it leaves at the end of the act, and "sent" is what comes after.
 # --hail=1 puts an arm up for a Bro-Fu, over any act, and --hum from 0 to 1 is how near it is to going
@@ -212,6 +212,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.gust.x = float(_text("gust", "0"))
 	model.veer = model.gust.x * 0.6
 	model.windup = float(_text("windup", "0"))
+	if _args.has("blow"):
+		model.blow = Vector2.from_angle(-deg_to_rad(float(_args["blow"])))
 	model.hum = float(_text("hum", "0"))
 	model.beam = 1.0 if act == "lunge" and model.hum > 0.0 else 0.0
 	model.arm = float(_text("hail", "0"))

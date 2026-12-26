@@ -66,7 +66,7 @@ func _initialize() -> void:
 		arms.append(_hail(who, problems))
 		_suit_up(who, problems)
 		_carry(who, problems)
-		_duck(who, problems)
+		_cock(who, problems)
 		_climb(who, problems)
 		for style: Wreck.Style in Wreck.Style.values():
 			_rest(who, style, 108 + style, false, problems)
@@ -418,7 +418,7 @@ func _suit_up(who: int, problems: PackedStringArray) -> void:
 
 
 # Whatever a body does, the device on its back stays upright with its face to the camera, off the head and
-# between the floor and the badge.
+# between the floor and the badge, unless it's folding up for a punch.
 func _carry(who: int, problems: PackedStringArray) -> void:
 	var model: Node3D = Model.build(who, 1)
 	var head: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
@@ -437,6 +437,8 @@ func _carry(who: int, problems: PackedStringArray) -> void:
 				for tick: int in ACTS[act][1]:
 					model.perform(act, STEP, model.pace * STEP)
 					var pack: Transform3D = model.limb(Physique.PACK)
+					if pack.basis.x.length() < 0.9 * Suits.HEFT:
+						continue
 					var at := _flat(pack.origin)
 					if pack.basis.z.normalized().z < 0.7 or pack.basis.y.normalized().y < 0.7:
 						problems.append("%s's device turns or tips away in %s at %d degrees, tick %d" % [
@@ -452,22 +454,23 @@ func _carry(who: int, problems: PackedStringArray) -> void:
 		problems.append("%s's device gets into the head, the floor or the badge" % NAMES[who])
 
 
-# With a fist drawn back, the device can't be behind it, in front of it, in the head or in the floor. Whoever stands,
-# runs or is in the air has the fist clear of the head and behind the chest, whichever way the punch goes.
-func _duck(who: int, problems: PackedStringArray) -> void:
-	var limits := {
-		"device to fist": 0.55, "device to head": 0.25, "device to floor": 0.35, "fist to head": 0.45, "fist behind chest": 0.1}
+# With a fist drawn back, the device is folded up until the punch is over. Whoever stands, runs or is in the air has the
+# fist clear of the head and behind the chest, whichever way the punch goes. In a dash it stands out from the line they
+# fly along.
+func _cock(who: int, problems: PackedStringArray) -> void:
+	var limits := {"fist to head": 0.45, "fist behind chest": 0.1, "fist beside dash": 0.6}
 	var least := {}
 	var where := {}
+	var open := 0.0
 	var model: Node3D = Model.build(who, 1)
 	var head: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
 	var ball := 0.25 * (head.size.x + head.size.y) * Actors.SIZE
-	for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH, Act.SLIDE]:
+	for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DASH]:
 		for angle: int in range(0, 360, 30):
-			for wall: float in [1.0, -1.0]:
+			for blow: int in (range(0, 360, 60) if act == Act.DASH else [angle]):
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
+				model.blow = Vector2.from_angle(deg_to_rad(blow))
 				model.pace = _pace(act, model.aim, 1.0)
-				model.wall = wall
 				model.windup = 0.0
 				for tick: int in 20:
 					model.perform(act, STEP, model.pace * STEP)
@@ -476,19 +479,28 @@ func _duck(who: int, problems: PackedStringArray) -> void:
 					model.perform(act, STEP, model.pace * STEP)
 					if tick < 11:
 						continue
-					var at := _flat(model.limb(Physique.PACK).origin)
+					open = maxf(open, model.limb(Physique.PACK).basis.x.length())
+					var ahead := Vector2(model.aim.x, -model.aim.y)
 					var fist := _flat(model.limb(Physique.MITT).origin)
-					var face := _flat(model.limb(Physique.HEAD) * head.get_center())
-					var gaps := {
-						"device to fist": at.distance_to(fist), "device to head": at.distance_to(face) - ball, "device to floor": at.y}
-					if act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL]:
-						gaps["fist to head"] = fist.distance_to(face) - ball
-						gaps["fist behind chest"] = (_flat(model.limb(Physique.CHEST).origin) - fist).dot(
-							Vector2(model.aim.x, -model.aim.y))
+					var gaps := {}
+					if act == Act.DASH:
+						gaps["fist beside dash"] = absf(ahead.cross(fist - MIDDLE))
+					else:
+						gaps["fist to head"] = fist.distance_to(_flat(model.limb(Physique.HEAD) * head.get_center())) - ball
+						gaps["fist behind chest"] = (_flat(model.limb(Physique.CHEST).origin) - fist).dot(ahead)
 					for what: String in gaps:
 						if gaps[what] < least.get(what, INF):
 							least[what] = gaps[what]
-							where[what] = "%s, aiming %d degrees, tick %d" % [Act.keys()[act], angle, tick]
+							where[what] = "%s, aiming %d degrees, punch at %d, tick %d" % [Act.keys()[act], angle, blow, tick]
+	model.windup = 0.0
+	model.pace = _pace(Act.LUNGE, model.aim, 1.0)
+	for tick: int in 7:
+		model.perform(Act.LUNGE, STEP, model.pace * STEP)
+		open = maxf(open, model.limb(Physique.PACK).basis.x.length())
+	for tick: int in 20:
+		model.perform(Act.IDLE, STEP)
+	if open > 0.1 or absf(model.limb(Physique.PACK).basis.x.length() / Suits.HEFT - 1.0) > 0.02:
+		problems.append("%s's device doesn't fold up for a punch and open again" % NAMES[who])
 	model.free()
 	var line := ""
 	for what: String in limits:
