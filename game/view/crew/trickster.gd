@@ -555,7 +555,7 @@ func hurt() -> void:
 func flung() -> void:
 	# Spread out like a starfish, facing you and wheeling over backward. Every arm and leg grabs for something of its own.
 	var beat := clock * 15.0
-	dials[SPIN] = -tumbled * TAU * 1.5
+	wheel(-1.5)
 	hips(0.0, 0.57, 0.0, 1.25)
 	dials[TOES] = 1.2
 	dials[SPLAY] = 0.5
@@ -563,7 +563,7 @@ func flung() -> void:
 	legs(-0.80 + 0.28 * sin(beat), 0.80 + 0.28 * sin(beat * 1.1 + 2.0), Vector2.ONE * 0.66, 0.0)
 	dials[NEAR_PITCH] = 0.0
 	dials[FAR_PITCH] = 0.0
-	sight(0.0, 0.60, 1.25, 1.0, 0.0)
+	sight(0.0, 0.90, 1.25, 1.0, 0.0)
 	head(-0.10, 1.05, 0.25 * sin(clock * 8.5))
 	swing_off(-2.30 + 0.45 * sin(beat * 0.9 + 1.0), -0.15, 0.12)
 

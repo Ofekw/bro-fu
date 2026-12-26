@@ -94,6 +94,7 @@ func _init() -> void:
 	# A hero's gun takes the place of the front half of the cannon.
 	holder = FORE
 	grasp = Vector3(0, 0.25, 0)
+	sleeve = SLEEVE
 	# Slung over the near shoulder, because an arm that size would hide anything behind it, and low
 	# enough to stay clear of the badge over his head.
 	saddle = Vector3(-0.49, -0.06, 0.60)
@@ -992,17 +993,20 @@ func hurt() -> void:
 
 
 func flung() -> void:
-	# Goes over slowly and all in one piece, like a wardrobe down the stairs, with everything he has spread wide and his
-	# screen to the camera. The free arm paddles.
+	# Goes over all in one piece, like a wardrobe down the stairs, with everything he has spread wide and his screen to
+	# the camera. The free arm paddles.
 	var row := clock * 12.0
-	dials[SPIN] = tumbled * TAU * 1.05
+	wheel(1.3, 0.25)
 	hips(0.0, 0.50, 0.0, 1.25)
 	dials[TOES] = 1.2
 	dials[SPLAY] = 0.6
 	legs(-0.85 + 0.20 * sin(row), 0.85 + 0.20 * sin(row * 1.1 + 2.0), Vector2.ONE * 0.59, 0.0)
 	_track(0.0, 1.25, 0.10, 1.0, 0.0)
+	# Any shorter and his own chest would hide it.
+	level(1.0)
 	head(-0.10, 1.10, 0.20 * sin(row * 0.6))
 	swing_off(-2.10 + 0.50 * sin(row), -0.15, 0.10)
+	lengthen(0.10)
 	_stream(Vector2(-4.0, 11.0))
 	_mood = Mood.GASP
 

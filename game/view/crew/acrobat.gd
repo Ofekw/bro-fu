@@ -685,12 +685,12 @@ func hurt() -> void:
 
 func flung() -> void:
 	# Best seat in the house: into the splits and round like a propeller, legs swapping sides, one arm up.
-	var swap := cos(clock * 11.0)
-	dials[SPIN] = -tumbled * TAU * 2.2
+	var swap := clampf(1.6 * cos(clock * 11.0), -1.0, 1.0)
+	wheel(-2.2)
 	dials[TWIRL] = 0.35
 	hips(0.0, 0.48, 0.0)
 	legs(-1.45 * swap, 1.45 * swap, Vector2.ONE * 0.66, 0.9)
-	sight(-0.25, 0.42, 0.30, 0.35, 0.0)
+	sight(-0.25, 0.90, 0.60, 0.35, 0.0)
 	dials[NOD] = -0.45
 	swing_off(-2.90 - 0.25 * swap, -0.10, 0.20)
 	_crest_to = 0.50

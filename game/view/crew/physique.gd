@@ -51,7 +51,6 @@ const LONGEST := 1.85
 const SHORTEST := 0.75
 # And how long one is that sticks out of the ground, or out of a loose head.
 const LONE := 0.62
-# How far the jaw of the undead drops, in radians.
 
 # What the undead show of their insides: the dark in there, bones and burning eyes.
 const HOLLOW := [Color("0a0640"), Color("0a0640"), Color("0a0640")]
@@ -208,6 +207,8 @@ var trigger := 1.0
 var fold := 1.75
 # How far the waiting forearm is cocked up from the line of fire, for a fist held high.
 var guard := 0.0
+# What only this body has on the arm that fires, if anything.
+var sleeve := -1
 # What the gun goes on, and where on that. Then where the device goes, from the chest.
 var holder := HAND
 var grasp := Vector3(0, 0.05, 0)
@@ -1258,6 +1259,22 @@ func hang() -> void:
 # Thrown through the air by a blast that hasn't hurt them: helpless, except for the arm with the gun.
 func flung() -> void:
 	pass
+
+
+# Head over heels "rounds" times a second, backward if that's negative. It whips through upright, where anybody looks as
+# if they'd just jumped, and lingers upside down, the longer the bigger "linger" is.
+func wheel(rounds: float, linger := 0.6) -> void:
+	var turn := tumbled * TAU * rounds
+	dials[SPIN] = turn + linger * sin(turn)
+
+
+# Pulls the whole body longer, from the middle of the hitbox and not from the feet.
+func lengthen(by: float) -> void:
+	var low := 0.5 / (1.0 + dials[STRETCH])
+	dials[STRETCH] += by
+	low -= 0.5 / (1.0 + dials[STRETCH])
+	for dial: int in [HIP_Y, NEAR_Y, FAR_Y]:
+		dials[dial] -= low
 
 
 func win() -> void:

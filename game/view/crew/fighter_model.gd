@@ -72,6 +72,8 @@ const EASE := {
 }
 # How long somebody who was thrown takes to get upright again once they're down.
 const ROLL_OUT := 0.16
+# How far into their tumble they are the moment it begins, in seconds. Nobody may look as if they'd jumped.
+const HEAD_START := 0.10
 
 
 # What is left of a fighter the moment it is knocked out, in the pose it was in. The gore takes it
@@ -198,8 +200,8 @@ var _hand := Transform3D.IDENTITY
 var _gun_hand := Transform3D.IDENTITY
 # The head and what's on it before it swelled for a bite.
 var _crown: Array[Transform3D] = []
-# Whether the open hands were last painted as holding on to something.
-var _grabs := false
+# What was last painted in front of the body: 1 is the open hands, 2 the gun.
+var _grabs := 0.0
 # How far an arm is up for a Bro-Fu, how far down again to point at the other one, and how big the
 # fist is by now.
 var _hailed := 0.0
@@ -272,6 +274,7 @@ func _assemble(who: int, power: int) -> void:
 	paint(&"spark", figure.spark)
 	paint(&"split", figure.split)
 	paint(&"soft", figure.soft)
+	paint(&"sleeve", figure.sleeve * 3)
 	paint(&"gore_ink", Vector3(figure.blood.r, figure.blood.g, figure.blood.b))
 	dress(false)
 	_inner = Node3D.new()
@@ -751,9 +754,11 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	var heat := Vector2(-3.0, boots) if _soled > _balled else Vector2(Physique.MITT, maxf(fist, _hailed * hum))
 	if not _head:
 		_glow(heat)
-	if grabs != _grabs and _material:
-		_grabs = grabs
-		paint(&"grabs", 1.0 if grabs else 0.0)
+	# Whoever tumbles through the air would keep covering the gun.
+	var nearer := 1.0 if grabs else 2.0 if act == Act.FLUNG else 0.0
+	if nearer != _grabs and _material:
+		_grabs = nearer
+		paint(&"grabs", nearer)
 	_wield(stage)
 	_gear(stage, dt)
 	if undead:
@@ -937,7 +942,10 @@ func _play(act: Act) -> void:
 		Act.PERCH: figure.perch()
 		Act.KNEEL: figure.kneel()
 		Act.CATCH: figure.hold()
-		Act.FLUNG: figure.flung()
+		Act.FLUNG:
+			figure.flung()
+			# The bang itself pulls them long.
+			figure.lengthen(0.32 * exp(-figure.since * 9.0))
 	if undead:
 		if act == Act.DASH:
 			figure.pounce()
@@ -980,7 +988,7 @@ func _face(act: Act, dt: float) -> void:
 	figure.gust = gust.rotated(-_tip).x * hand
 	# Off a wall it goes round the other way, but not from one tick to the next.
 	var way := tossed if cos(_tip) >= 0.0 else -tossed
-	_tumbled = 0.0 if act != _act else _tumbled + _reeling * dt
+	_tumbled = HEAD_START * way if act != _act else _tumbled + _reeling * dt
 	_reeling = way if act != _act else move_toward(_reeling, way, dt / 0.08)
 	figure.tumbled = _tumbled * hand
 

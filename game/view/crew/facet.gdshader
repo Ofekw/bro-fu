@@ -29,8 +29,10 @@ uniform vec2 heat = vec2(-1.0, 0.0);
 // How much nearer the eye a white-hot fist or boot is drawn, in units, so that nobody stands in front of what can
 // hit them. It stays where it is in the picture.
 uniform float fore = 0.0;
-// 1 while the open hands hold on to something: then they come forward too.
+// 1 while the open hands hold on to something: then they come forward too. 2 brings the gun forward and the forearm that
+// holds it, with the row in "sleeve".
 uniform float grabs = 0.0;
+uniform int sleeve = -1;
 // The dark line around the silhouette: its colour, its width in pixels on a 720-high screen, and
 // how far behind the feet it stands, which has to be behind the whole body. 0 wide is none.
 uniform vec3 edge_ink = vec3(0.02, 0.02, 0.30);
@@ -106,7 +108,8 @@ void vertex() {
 	}
 	// All of it comes forward, the dark parts too.
 	float nearer = abs(heat.x + 2.0) > 0.5 ? fore * step(0.9, hot) : 0.0;
-	if (grabs > 0.5 && (row == 123 || row == 147)) {
+	bool aimed = row > 14 && row < 24 || row == 132 || row == 135 || row == sleeve;
+	if (grabs > 1.5 ? aimed : grabs > 0.5 && (row == 123 || row == 147)) {
 		nearer = fore;
 	}
 	// Whatever shines by itself keeps its own colour.
