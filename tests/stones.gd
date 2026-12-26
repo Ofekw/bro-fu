@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_check_rolling()
 	_check_hits()
 	_check_beam()
+	_check_going_back()
 	_check_bounce()
 	_check_dash()
 	_check_cpus()
@@ -82,8 +83,8 @@ func _check_rev() -> void:
 			_fail("Shot %d time(s), it's %s off its place, going %d, and leaves %d hp" % [1 + int(late > 0), stone.pos - LIES,
 				stone.way, body.hp])
 		var arrows := stone.arrows()
-		if arrows.size() != Roller.ARROWS:
-			_fail("There are only %d arrows ahead of it" % arrows.size())
+		if arrows.size() != Roller.ARROWS or not stone.lit(Roller.ARROWS - 1):
+			_fail("There are only %d arrows ahead of it, or the last one isn't lit yet" % arrows.size())
 		for tick: int in 40:
 			game.step(STEP)
 			for arrow: Transform2D in arrows.duplicate():
@@ -229,6 +230,36 @@ func _check_beam() -> void:
 		_fail("Whoever sent the stone off can't send it back")
 
 
+# One that's rolling stops and spins before it goes back, and somebody right behind it has that long to get away. If it's hit
+# from there it just goes on, for somebody else.
+func _check_going_back() -> void:
+	for ahead: int in [1, -1]:
+		var game := _match()
+		var arena := game.arena
+		var body := Fighter.new(1, 1, Vector2(100, FLOOR), arena)
+		game.fighters = [Fighter.new(0, 0, Vector2(1200, FLOOR), arena), body]
+		arena.dig(SHOT, 21, Ground.YIELD, 1)
+		for tick: int in REV + 20:
+			game.step(STEP)
+		var stone := arena.rollers[0]
+		var heard := []
+		arena.rolled.connect(func(kind: StringName, _stone: Roller) -> void: heard.append(kind))
+		body.pos.x = stone.pos.x - 60
+		arena.dig(stone.pos + Vector2(44 * ahead, 0), 21, Ground.YIELD, 0)
+		var at := stone.pos.x
+		for tick: int in roundi(Roller.TURN / STEP) - 2:
+			game.step(STEP)
+		if absf(stone.pos.x - at) > (1 if ahead > 0 else 100) or (absf(stone.pos.x - at) < 60 and ahead < 0) or body.hp <= 0:
+			_fail("Hit from %s, it has gone %.0f px by the time it should go, and leaves %d hp behind it" % [
+				"the front" if ahead > 0 else "behind", stone.pos.x - at, body.hp])
+		for tick: int in 14:
+			game.step(STEP)
+		if stone.way != -ahead or stone.digger != 0 or absf(stone.velocity.x) < Roller.SPEED - 1 or (body.hp > 0) != (ahead < 0) \
+				or heard != ([&"rev", &"roll"] if ahead > 0 else [&"roll"]):
+			_fail("Hit from %s, it does %.0f for %d, leaves %d hp behind it and is heard like this: %s" % [
+				"the front" if ahead > 0 else "behind", stone.velocity.x, stone.digger, body.hp, heard])
+
+
 # A match with one that's rolling and somebody with their feet this far from the top of it.
 func _above(off: Vector2) -> Series:
 	var game := _match()
@@ -287,7 +318,7 @@ func _check_dash() -> void:
 		if arena.rollers.size() != 1 or arena.rollers[0].velocity.x <= 0 or arena.rollers[0].digger != 0 or body.hp <= 0:
 			_fail("Dashing into a stone that's %s leaves %d hp and one doing %.0f for %d" % [case[0], body.hp,
 				arena.rollers[0].velocity.x if arena.rollers else 0.0, arena.rollers[0].digger if arena.rollers else -1])
-		elif case[2] < REV and body.pos.x > arena.rollers[0].pos.x:
+		elif body.pos.x > arena.rollers[0].pos.x:
 			_fail("Dashing into a stone that's %s goes right through it" % case[0])
 
 

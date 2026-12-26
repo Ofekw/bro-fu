@@ -1524,6 +1524,11 @@ func _run_over() -> void:
 					digger = other
 			if hit == Fighter.Hit.ABSORB:
 				arena.send(stone, -signf(off.x) if off.x else -stone.way, body.id)
+				if body.dash > 0:
+					# It's too heavy to get through, so they bounce off it.
+					body.dash = 0
+					body.velocity.x = 0
+					body.fling(Vector2(-stone.way * Arena.Roller.SPEED, 0))
 			stone.struck |= 1 << body.id
 			_impact(hit, body, digger, 0, &"roll")
 

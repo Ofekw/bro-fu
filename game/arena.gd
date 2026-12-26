@@ -665,10 +665,11 @@ func shove(middle: Vector2, towards: float, by: int) -> Roller:
 
 ## Send a round stone that somebody has woken up this way.
 func send(stone: Roller, towards: float, by: int) -> void:
-	if stone.rev and towards == stone.way and by == stone.digger:
+	var back := towards != stone.way
+	if stone.rev and not back and by == stone.digger:
 		return
 	_send(stone, towards, by)
-	if stone.rev == Roller.REV:
+	if back:
 		rolled.emit(&"rev", stone)
 	elif not stone.rev:
 		rolled.emit(&"roll", stone)

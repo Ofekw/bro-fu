@@ -1520,8 +1520,8 @@ func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Vector2:
 		return Vector2.INF
 	var ahead := Foresight.new(body, seat, latest)
 	for stone: Arena.Roller in coming:
-		# It does nobody any harm in its place.
-		var time := maxf(ahead.dashing, stone.rev if stone.lies else 0.0)
+		# While it spins on the spot it does nobody any harm.
+		var time := maxf(ahead.dashing, stone.rev if stone.grounded else 0.0)
 		while time < Arena.Roller.FORESEEN:
 			if _run_over(stage.delta(stone.at(time), ahead.at(time))):
 				return stone.pos

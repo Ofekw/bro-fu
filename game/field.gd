@@ -493,15 +493,25 @@ func _round_stone(at: Vector2, turned: float, digger: int) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-# Where a round stone is about to go, in the colour of whoever sent it.
+# Where a round stone is about to go, and a line from whoever sent it. The arrows light up one after another until it goes.
 func _arrows(stone: Arena.Roller) -> void:
 	const SHAPE: PackedVector2Array = [Vector2(-9, -20), Vector2(9, 0), Vector2(-9, 20)]
-	for arrow: Transform2D in stone.arrows():
+	var tint: Color = PAINT[stone.digger] if stone.digger >= 0 else PAPER
+	var arrows := stone.arrows()
+	for nth: int in arrows.size():
+		var arrow := arrows[nth]
 		for at: Vector2 in _images(arrow.origin, 30):
 			draw_set_transform_matrix(Transform2D(arrow.x, arrow.y, at))
 			draw_polyline(SHAPE, INK, 15)
-			draw_polyline(SHAPE, PAINT[stone.digger] if stone.digger >= 0 else PAPER, 8)
+			draw_polyline(SHAPE, tint if stone.lit(nth) else tint.darkened(0.6), 8)
 	draw_set_transform(Vector2.ZERO)
+	for body: Fighter in series.fighters:
+		var way := arena.delta(body.center(), stone.pos)
+		if body.id != stone.digger or body.hp <= 0 or stone.since() > 0.4 or way.length() < 120:
+			continue
+		for at: Vector2 in _images(stone.pos, 30):
+			draw_line(at - way + way.normalized() * 28, at - way.normalized() * 50, INK, 7.5)
+			draw_line(at - way + way.normalized() * 28, at - way.normalized() * 50, tint, 3.5)
 
 
 # Whatever is fixed to the rock. Signs collects the space it takes on screen.

@@ -21,6 +21,10 @@ const LIFT := 5.0
 # The left lens, clockwise from its upper outer corner. Its inner corners come down when it screams.
 const LENS: Array[Vector2] = [Vector2(-29, 9), Vector2(-3, 9), Vector2(-6, -6), Vector2(-22, -7)]
 const GLARE: Array[Vector2] = [Vector2(-31, 9), Vector2(-3, 3), Vector2(-7, -8), Vector2(-22, -8)]
+# How far out a swoosh goes round it and how thick it is, how far round it gets, and how many bends it takes.
+const SWOOSH := Vector2(51, 12)
+const SWEEP := 2.3
+const BENDS := 10
 
 
 ## All of it that keeps its own colours.
@@ -73,6 +77,26 @@ static func lenses(screams: bool) -> ArrayMesh:
 static func rim(wide: float) -> ArrayMesh:
 	var solid := Solid.new()
 	solid.cap(Solid.oval(24, Vector2.ONE * (RADIUS + wide), 0, 0), Color(1, 1, 1, 0))
+	return solid.model()
+
+
+## A swoosh that goes round it clockwise while it spins on the spot, in white and this much bigger all round: thick in front
+## and pointed at the end. Turned over it goes the other way.
+static func swoosh(grown := 0.0) -> ArrayMesh:
+	var solid := Solid.new()
+	var last := []
+	for bend: int in BENDS + 1:
+		var part := float(bend) / BENDS
+		var half := SWOOSH.y * 0.5 * minf(1, part * 5 + 0.3) * (1 - part) + grown
+		var way := Vector2.from_angle(lerpf(-grown, SWOOSH.x * SWEEP + grown * 2, part) / SWOOSH.x)
+		var ends := [way * (SWOOSH.x - half), way * (SWOOSH.x + half)]
+		if last:
+			var corners: Array[Vector3] = []
+			for corner: Vector2 in [last[0], ends[0], ends[1], last[1]]:
+				corners.append(Vector3(corner.x, corner.y, 0))
+			solid.quad(corners[0], corners[1], corners[2], corners[3], Color(1, 1, 1, 0))
+			solid.quad(corners[3], corners[2], corners[1], corners[0], Color(1, 1, 1, 0))
+		last = ends
 	return solid.model()
 
 
