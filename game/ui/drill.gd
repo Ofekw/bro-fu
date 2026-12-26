@@ -43,11 +43,16 @@ const SWINGS := 12.0
 # How long the reader has to be quiet before the page turns to somebody else.
 const QUIET := 1.5
 
+# How somebody who's out gets back in before the next map: not at all, as a head on its way to a teammate, or out of
+# their grave.
+enum Again { NEVER, HOP, CLIMB }
+
 # Whose buttons are shown, or -1 while the guide is shut, whether the Bro-Fu is one of the moves, and whether
 # a dash can go any way.
 var reader := -1
 var bro := false
 var any_way := false
+var again := Again.NEVER
 # The side of the layout the reader uses, or -1 as long as nobody knows.
 var using := -1
 # Whether nobody has pressed anything yet.
@@ -96,10 +101,11 @@ var _dasher := Controls.EMPTY
 var _since_dash := INF
 
 
-func open(controls: Controls, with_bro: bool, with_ways: bool) -> void:
+func open(controls: Controls, with_bro: bool, with_ways: bool, back_in := Again.NEVER) -> void:
 	reader = controls.guide_seat()
 	bro = with_bro
 	any_way = with_ways
+	again = back_in
 	var source := controls.seats[reader].source
 	using = DESK if source == Controls.WASD else PAD if source >= 0 else -1
 	fresh = true

@@ -54,7 +54,9 @@ var twist := 0
 # The rule and its value. A new one starts the act over with a hop.
 var _said := []
 var _arrived := false
+# What the fighter wears, and what the second one does.
 var _wears := 0
+var _both_wear := 0
 var _pair := false
 # How thick the line between two fists is, or 0 without one.
 var _thick := 0.0
@@ -91,7 +93,7 @@ func tick(dt: float, still: bool, settings: Settings) -> void:
 	# There is no room for anybody beside the table of keys.
 	if not table:
 		_act(settings, 0.0 if still else dt)
-	cast.hire(0).model.wear(_wears)
+	_dress()
 	_pillar.tick(dt, still)
 
 
@@ -100,7 +102,7 @@ func rest(dt: float, still: bool) -> void:
 	if _said:
 		_said = []
 		_tidy()
-		cast.hire(0).model.wear(0)
+		_dress()
 	_pillar.tick(dt, still)
 
 
@@ -119,11 +121,18 @@ func _tidy() -> void:
 		settle(cast.hire(id).model)
 	_pair = false
 	_wears = 0
+	_both_wear = 0
 	_thick = 0.0
 	twist = 0
 	_pillar.up = false
 	_shield.visible = false
 	_gift.visible = false
+
+
+func _dress() -> void:
+	cast.hire(0).model.wear(_wears)
+	if cast.hired(2):
+		cast.hire(2).model.wear(_both_wear)
 
 
 func _act(settings: Settings, dt: float) -> void:
@@ -175,6 +184,8 @@ func _act(settings: Settings, dt: float) -> void:
 			_send_back(on)
 		&"zombies":
 			_rise(on, dt)
+		&"poison":
+			_choose(on, draft.forms, dt)
 		&"music_volume":
 			_ask(HOME, SMALL, Act.WIN if on else Act.IDLE)
 		&"effects_volume":
@@ -205,13 +216,20 @@ static func settle(model: FighterModel) -> void:
 	model.arm = 0.0
 	model.hum = 0.0
 	model.beam = 0.0
+	model.rear = 0.0
+	model.undead = false
 	model.figure.armed = 1.0
 	model.figure.climb = 0.0
 
 
-# One suit after another, out of those that are on.
+# The suits that are on.
+static func _pool(mask: int) -> Array:
+	return range(1, Powers.HEROES.size()).filter(func(suit: int) -> bool: return mask & (1 << (suit - 1)) != 0)
+
+
+# One of them after another.
 func _pick(mask: int) -> int:
-	var pool: Array = range(1, Powers.HEROES.size()).filter(func(suit: int) -> bool: return mask & (1 << (suit - 1)) != 0)
+	var pool := _pool(mask)
 	return pool[int(since / 1.6) % pool.size()] if pool else 0
 
 
@@ -386,35 +404,83 @@ func _send_back(on: bool) -> void:
 			bolts.send_back(0, at, -1.0, SMALL / Cast.PIXELS, (beat - MEETS) / (SENDS - MEETS), gone)
 
 
-# One is out, puts a fist up through the floor, bursts out after it and lands on the other, who's out instead.
+# One is out, points out of the grave, climbs out as a zombie and pounces on the other. That one is out instead, and
+# the zombie is itself again.
 func _rise(on: bool, dt: float) -> void:
 	const APART_BY := 2.1
-	const UP := 2.4
-	const OUT := 0.6
-	const RISES := 1.1
-	const LEAPS := 1.8
-	const BITES := 2.15
-	const TURNS := 3.5
-	const LASTS := 4.0
+	const SHORT := 1.0
+	const UP := 1.9
+	const OUT := 0.7
+	const RISES := 1.0
+	const LEAPS := 1.9
+	const LANDS := 2.25
+	const REARS := 2.5
+	const POUNCES := 2.9
+	const BITES := 3.06
+	const TURNS := 4.2
+	const LASTS := 4.7
 	var beat := fposmod(since, LASTS)
 	var here := HOME + Vector3(APART_BY, 0, 0)
 	var there := HOME - Vector3(APART_BY, 0, 0)
+	var short := HOME + Vector3(SHORT, 0, 0)
 	_pair = true
 	if not on or beat < BITES:
 		cast.ask(2, place, there, SMALL, Act.IDLE, 1.0)
 	if not on or beat < OUT:
 		_ask(here, SMALL)
 	elif beat >= RISES and beat < LEAPS:
-		_ask(here - Vector3(0, SMALL / Cast.PIXELS, 0), SMALL).model.arm = beat - RISES
-	elif beat >= LEAPS and beat < BITES:
-		var gone := (beat - LEAPS) / (BITES - LEAPS)
-		_ask(here.lerp(there, gone) + Vector3(0, UP * sin(gone * PI), 0), SMALL, Act.LEAP)
+		# It comes up right there, not from the wings.
+		var hand := _ask(here, SMALL)
+		hand.share = 1.0
+		hand.landed = INF
+		hand.rises = beat - RISES
+		hand.aim = Vector2(-0.7, -0.7)
+	elif beat >= LEAPS and beat < LANDS:
+		var gone := (beat - LEAPS) / (LANDS - LEAPS)
+		_ask(here.lerp(short, gone) + Vector3(0, UP * sin(gone * PI), 0), SMALL, Act.LEAP if gone < 0.5 else Act.FALL)
+	elif beat >= LANDS and beat < POUNCES:
+		_ask(short, SMALL, Act.LAND if beat < LANDS + 0.12 else Act.IDLE).model.rear = clampf((beat - REARS) / 0.22, 0.0, 1.0)
+	elif beat >= POUNCES and beat < BITES:
+		_ask(short.lerp(there, (beat - POUNCES) / (BITES - POUNCES)), SMALL, Act.DASH)
 	elif beat >= BITES and beat < TURNS:
 		_ask(there, SMALL, Act.WIN if beat >= BITES + 0.25 else Act.LAND)
 	elif beat >= TURNS:
 		_ask(there.lerp(here, (beat - TURNS) / (LASTS - TURNS)), SMALL, Act.RUN, 1.0)
+	cast.hire(0).model.undead = on and beat >= LEAPS and beat < BITES
 	if on and (passes(RISES, beat, dt) or passes(LEAPS, beat, dt)):
 		canyon.crumble(Vector3(here.x, 0, 0.4), 2.0, 8, true)
+
+
+# Two of them back to back, one nearer. That one is out, and while it's away it flicks the other from one gun to the next.
+# Then both have that one.
+func _choose(on: bool, mask: int, dt: float) -> void:
+	const APART_BY := 2.3
+	const NEARER := 1.4
+	const FIRES := 0.5
+	const OUT := 1.6
+	const FLICKS := 2.1
+	const EACH := 0.4
+	const BACK := 3.1
+	const LASTS := 3.8
+	var beat := fposmod(since, LASTS)
+	_pair = true
+	var stays := cast.ask(2, place, HOME - Vector3(APART_BY, 0, 0), SMALL, Act.IDLE, -1.0).model
+	if not on or beat < OUT or beat >= BACK:
+		_ask(HOME + Vector3(APART_BY, 0, NEARER), SMALL, Act.IDLE, 1.0)
+	for i: int in 2:
+		if passes(FIRES + i * APART, beat, dt):
+			var star := cast.hire(0).model
+			star.fire()
+			stays.fire()
+			bolts.fire(star.transform * star.muzzle(), 1.0)
+			bolts.fire(stays.transform * stays.muzzle(), -1.0)
+	var pool := _pool(mask)
+	if on and pool:
+		var gun := int(since / LASTS)
+		if beat >= FLICKS:
+			gun += 1 if beat >= BACK else 1 + int((beat - FLICKS) / EACH) % 2
+		_wears = pool[gun % pool.size()]
+		_both_wear = _wears
 
 
 # One arm goes up, then the other, and a beam joins the two, who stand this far to the right and to the left of

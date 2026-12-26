@@ -33,7 +33,7 @@ const TOP := 98.0
 const TALL := 368.0
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
-	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies"],
+	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"charges", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
@@ -55,6 +55,7 @@ const LABELS := {
 	&"bro_fu": ["THE BRO-FU", "TWO AGAINST TWO: BOTH ARMS UP, AND A BEAM JOINS YOU AND YOUR TEAMMATE", Icon.BRO],
 	&"rally": ["RETURN TO SENDER", "DASH STRAIGHT AT A SHOT TO SEND IT BACK", Icon.RETURN],
 	&"zombies": ["NIGHT OF THE LIVING BROS", "ON NIGHT MAPS YOU CLIMB BACK OUT ONCE, AS A ZOMBIE. BITE SOMEONE TO TAKE THEIR PLACE", Icon.HAND],
+	&"poison": ["PICK THE POISON", "WHOEVER IS OUT FIRST CHOOSES EVERYONE'S NEXT GUN", Icon.POISON],
 	&"cache_amount": ["SHOTS PER CRATE", "HOW MANY SHOTS ONE BLUE CRATE GIVES", Icon.CRATE],
 	&"cache_delay": ["CRATE REFILL", "HOW LONG AN EMPTY CRATE TAKES TO FILL UP", Icon.AGAIN],
 	&"special_delay": ["PRIZE REFILL", "HOW LONG THE NEXT PRIZE TAKES TO COME", Icon.PINATA],
@@ -70,7 +71,7 @@ const LABELS := {
 	&"doors": ["DOORS", "PRESS DOWN ON A PURPLE DOOR TO COME OUT OF THE OTHER", Icon.DOOR],
 	&"spikes": ["SPIKES", "GOLD LIGHTS WARN YOU A SECOND BEFORE THEY RISE", Icon.SPIKES],
 	&"rockfall": ["FALLING ROCK", "ROCK THAT'S SHOT LOOSE DROPS ON WHOEVER IS BELOW", Icon.FALL],
-	&"charges": ["DYNAMITE", "SHOOT THE STICKS IN THE ROCK AND THEY BLOW UP", Icon.DYNAMITE],
+	&"charges": ["DYNAMITE", "SHOOT THE STICKS AND THE BANG SENDS EVERYONE FLYING", Icon.DYNAMITE],
 	&"light": ["TIME OF DAY", "MIX IS MOSTLY DAYLIGHT", Icon.SUN],
 	&"dynamic_camera": ["DYNAMIC CAMERA", "FOLLOWS THE FIGHT. OFF: THE PICTURE NEVER MOVES", Icon.CAMERA],
 	&"still": ["STILL SCENERY", "NOTHING MOVES BEHIND THE FIGHT. LIFTS STILL DO", Icon.PAUSE],

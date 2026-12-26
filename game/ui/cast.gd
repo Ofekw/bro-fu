@@ -48,6 +48,8 @@ class Actor extends RefCounted:
 	var aim := Vector2.ZERO
 	# How far into its act it is, for a page that keeps time itself, or -1 for however long it has been at it.
 	var into := -1.0
+	# How long its hand has been up through the floor, or -1 for somebody who isn't in their grave.
+	var rises := -1.0
 	# Freezes it in the middle of its act, and how long it has been like that.
 	var stopped := false
 	var rests := 0.0
@@ -75,6 +77,9 @@ class Actor extends RefCounted:
 		leap(Vector3(WINGS if model.position.x > 0.0 else -WINGS, 0, model.position.z))
 
 	func play(as_act: Act, dt: float, shift: Vector2, pace: Vector2) -> void:
+		if rises >= 0.0:
+			model.point(model.aim, rises, down, dt)
+			return
 		if into >= 0.0 and as_act == act:
 			model.figure.since = into - dt
 		if minf(down, was_down) < 0.0:
@@ -142,7 +147,7 @@ func clear() -> void:
 
 
 # Wants a fighter on a spot, "pixels" tall and facing one side. The page says so every tick for as
-# long as the fighter should stay, and may change its "down", "tempo", "aim", "into" and "stopped" too.
+# long as the fighter should stay, and may change its "down", "tempo", "aim", "into", "rises" and "stopped" too.
 func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, side := 1.0) -> Actor:
 	var actor := hire(id)
 	var hidden := not actor.model.visible
@@ -161,6 +166,7 @@ func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, sid
 	actor.tempo = 1.0
 	actor.aim = Vector2.ZERO
 	actor.into = -1.0
+	actor.rises = -1.0
 	actor.stopped = false
 	actor.asked = true
 	actor.leaving = false
@@ -218,9 +224,9 @@ func _move(actor: Actor, dt: float, still: bool) -> void:
 		pace = model.aim * pace.length()
 	if still:
 		# Let it settle into the pose once, and leave it there.
-		var pose := [act, side, actor.down, actor.aim]
+		var pose := [act, side, actor.down, actor.rises >= 0.0, actor.aim]
 		if pose != actor.pose:
-			var turned := actor.pose and pose.slice(0, 3) == actor.pose.slice(0, 3)
+			var turned := actor.pose and pose.slice(0, 4) == actor.pose.slice(0, 4)
 			actor.pose = pose
 			for i: int in 4 if turned else 24:
 				actor.play(act, 0.03, pace.limit_length(WIND) * 0.03, pace)

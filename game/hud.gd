@@ -122,7 +122,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	if not guide:
 		drill.reader = -1
 	elif drill.reader < 0:
-		drill.open(controls, options.bro_fu, options.dash_ways)
+		drill.open(controls, options.bro_fu, options.dash_ways, _back_in())
 	else:
 		drill.tick(dt)
 	notice = message
@@ -170,6 +170,16 @@ func _draw() -> void:
 		_setup()
 	if series and not paused and notice:
 		_notice()
+
+
+# How somebody who's out gets back in, in this match or in the one the menu would start. Only a team can wait for them,
+# and in the menu nobody knows yet whether there are any.
+func _back_in() -> Drill.Again:
+	if options.return_delay(mode) or (series and series.players.size() < 4):
+		return Drill.Again.NEVER
+	if options.zombies and (series.arena.night if series else options.light != Rules.Light.DAY):
+		return Drill.Again.CLIMB
+	return Drill.Again.HOP if options.hop_home else Drill.Again.NEVER
 
 
 # Whether fighters act out what the page in front of them is about.

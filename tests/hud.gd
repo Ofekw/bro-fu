@@ -57,6 +57,8 @@ func _run() -> void:
 	_shakes()
 	_title_buttons()
 	await _every_move()
+	_ways_back()
+	_acted_out()
 	_where_to()
 	_tried_out_loud()
 	await _block_pages()
@@ -1769,6 +1771,72 @@ func _title_buttons() -> void:
 		for other: Key in reached:
 			if reached[other] != (other == key):
 				_fail("Clicking the title's %s button went to the wrong place" % OS.get_keycode_string(key))
+
+
+# The guide says how to get back in after a knockout, as long as the match it's for has a way.
+func _ways_back() -> void:
+	_fresh_game()
+	for case: Array in [
+			[Series.Mode.LAST, false, Rules.Light.NIGHT, Drill.Again.HOP],
+			[Series.Mode.LAST, true, Rules.Light.MIX, Drill.Again.CLIMB],
+			[Series.Mode.LAST, true, Rules.Light.DAY, Drill.Again.HOP],
+			[Series.Mode.DESK, true, Rules.Light.NIGHT, Drill.Again.NEVER]]:
+		game.rules.mode = case[0]
+		game.rules.zombies = case[1]
+		game.rules.light = case[2]
+		_ticks(1)
+		_key(KEY_H)
+		_ticks(1)
+		if game.hud.drill.again != case[3]:
+			_fail("In mode %d with zombies %s and light %d the guide must say %d, not %d" % [case[0], case[1], case[2], case[3], game.hud.drill.again])
+		_key(KEY_H)
+		_ticks(1)
+	game.rules.mode = Series.Mode.LAST
+	_key(KEY_F)
+	_play()
+	_ticks(68)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_H)
+	_ticks(1)
+	if game.hud.drill.again:
+		_fail("Two on their own have nobody to go back to")
+
+
+# In Settings the zombies' row shows the hand, then the zombie, and the next row has an ordinary fighter again. For the
+# poison both have the same gun once the one who picked it is back.
+func _acted_out() -> void:
+	_fresh_3d()
+	_key(KEY_O)
+	game.settings.page = Settings.Page.MOVES
+	game.settings.index = Settings.ROWS[Settings.Page.MOVES].find(&"zombies")
+	_key(KEY_D)
+	var cast: Variant = game.hud._lobby.cast
+	var hand := false
+	var zombie := false
+	for i: int in 420:
+		_ticks(1)
+		if cast.hired(0):
+			hand = hand or cast.hire(0).rises >= 0.0
+			zombie = zombie or cast.hire(0).model.undead
+	if not hand or not zombie:
+		_fail("The zombies' row must show a hand and a zombie, not %s and %s" % [hand, zombie])
+	_key(KEY_S)
+	_key(KEY_D)
+	_ticks(2)
+	if cast.hire(0).model.undead or cast.hire(0).rises >= 0.0:
+		_fail("On the next row nobody may be a zombie any more")
+	var suits := {}
+	for i: int in 420:
+		_ticks(1)
+		if cast.hired(0) and cast.hired(2) and cast.there(0):
+			var pair := [cast.hire(0).model.figure.suit, cast.hire(2).model.figure.suit]
+			if pair[0] != pair[1]:
+				_fail("Both must have the gun that was picked, not %s" % [pair])
+				break
+			suits[pair[0]] = true
+	if suits.size() < 2:
+		_fail("The gun must change from one match to the next: %s" % [suits.keys()])
 
 
 # In the controls guide every button is there to try: the move lights up, and the fighter of whoever pressed

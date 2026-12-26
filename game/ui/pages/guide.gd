@@ -57,6 +57,17 @@ const GAP := 12.0
 const REACH := 90.0
 const BELOW := 62.0
 const TIPS := 648.0
+# What has no button of its own: a sign and two lines each. How far apart they are, and how near the edge they may come.
+const CRATES := [Icon.CRATE, "CRATES HOLD", "MORE SHOTS"]
+const PRIZES := [[Icon.GONG, "FIRST TO THE GONG", "GETS ITS POWER"], [Icon.PINATA, "BREAK IT OPEN,", "GRAB THE POWER"]]
+const EDGES := [Icon.AROUND, "OUT ON ONE SIDE,", "IN ON THE OTHER"]
+const AGAIN := {
+	Drill.Again.HOP: [Icon.HOP, "KNOCKED OUT? HOP", "TO YOUR TEAMMATE"],
+	Drill.Again.CLIMB: [Icon.HAND, "OUT AT NIGHT? SHOOT", "TO RISE AND BITE"],
+}
+const ASIDE := 120.0
+const MARGIN := 60.0
+const BESIDE := 14.0
 # How far to each side of the middle between two moves the shade of one of them fades, and where the buttons end.
 # What's below them belongs to none of the moves.
 const SOFT := 20.0
@@ -87,12 +98,10 @@ static func draw(on: CanvasItem, drill: Drill, controls: Controls, rules: Rules,
 	for move: int in columns.size():
 		if drill.who[move] != drill.reader:
 			Badge.draw(on, drill.who[move], Vector2(columns[move], 487), 11, drill.glow(move))
-	_tip(on, 260, Icon.CRATE, "CRATES HOLD", "MORE SHOTS")
-	if rules.pinata:
-		_tip(on, 640, Icon.PINATA, "BREAK IT OPEN,", "GRAB THE POWER")
-	else:
-		_tip(on, 640, Icon.GONG, "FIRST TO THE GONG", "GETS ITS POWER")
-	_tip(on, 1020, Icon.AROUND, "LEAVE ON ONE SIDE,", "COME BACK ON THE OTHER")
+	var tips: Array = [CRATES, PRIZES[int(rules.pinata)], EDGES]
+	if drill.again:
+		tips.append(AGAIN[drill.again])
+	_tips(on, tips)
 	_shades(on, drill.shade, columns)
 	var over := Menu.find(BUTTONS, pointer)
 	Menu.back(on, over, "HOLD B", false, drill.leaving)
@@ -355,11 +364,17 @@ static func _row(caps: Array) -> Array[Menu.Cap]:
 	return row
 
 
-# Something worth knowing that has no button.
-static func _tip(on: CanvasItem, x: float, icon: String, first: String, second: String) -> void:
-	var words := maxf(Type.width(first, 15), Type.width(second, 15))
-	var sign_wide := Type.width(icon, 34)
-	var left := x - (words + sign_wide + 14) * 0.5
-	Type.draw(on, icon, Vector2(left, TIPS + 3), 34, Look.PAPER, Type.LEFT, 3.0, Look.INK)
-	Type.draw(on, first, Vector2(left + sign_wide + 14, TIPS), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
-	Type.draw(on, second, Vector2(left + sign_wide + 14, TIPS + 24), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+static func _tips(on: CanvasItem, tips: Array) -> void:
+	var wide: Array[float] = []
+	var all := 0.0
+	for tip: Array in tips:
+		wide.append(Type.width(tip[0], 34) + BESIDE + maxf(Type.width(tip[1], 15), Type.width(tip[2], 15)))
+		all += wide[-1]
+	var apart := minf((1280 - MARGIN * 2 - all) / (tips.size() - 1), ASIDE)
+	var x := 640 - (all + apart * (tips.size() - 1)) * 0.5
+	for i: int in tips.size():
+		var words := x + Type.width(tips[i][0], 34) + BESIDE
+		Type.draw(on, tips[i][0], Vector2(x, TIPS + 3), 34, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+		Type.draw(on, tips[i][1], Vector2(words, TIPS), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+		Type.draw(on, tips[i][2], Vector2(words, TIPS + 24), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+		x += wide[i] + apart
