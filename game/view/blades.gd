@@ -29,7 +29,7 @@ var _flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sparks: Array[Vector3] = []
 # Where something has just blown up: its middle and how far it reaches, whose it was, and how long ago.
 var _blasts: Array[Array] = []
-# Every sword that has been drawn so far, by what's on it and whose it is, and the sign of every power-up.
+# Every sword that has been drawn so far, by what's on it, in which order and whose it is, and the sign of every power-up.
 var _swords: Dictionary[int, ArrayMesh] = {}
 var _signs: Array[ArrayMesh] = []
 var _clock := 0.0
@@ -190,7 +190,7 @@ static func _length(kit: Array) -> float:
 func _sword(kit: Array, id: int, hot := true) -> ArrayMesh:
 	var key := id << 1 | int(hot)
 	for perk: int in kit:
-		key |= 8 << perk
+		key = key << 4 | perk + 1
 	if key not in _swords:
 		_swords[key] = Blade.flat(kit, _color(id), hot)
 	return _swords[key]

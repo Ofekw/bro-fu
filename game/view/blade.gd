@@ -1,10 +1,10 @@
 ## What a beam of light looks like with any power-ups on it: a few lines, each of them wider or narrower on the way. Every
-## power-up changes something else about it, so any three can be told from the outline alone. The fight, the prize on the map
-## and the signs in the interface all draw these.
+## power-up changes something else about it, so any three can be told from the outline alone, and it's still a sword. The
+## fight, the prize on the map and the signs in the interface all draw these.
 ##
-## A line is a list of points. x is how far along the beam it is from the upper end of the hilt, y how far aside, and z half of
-## how thick it is there, all in lengths of an ordinary beam. The hilt lies from -HILT to 0, and what's beyond that comes out of
-## its lower end. An end that's thicker than nothing is round.
+## A line is a list of points, in lengths of an ordinary beam. x is how far along the beam it is from the upper end of the
+## hilt, y how far aside, which is down for somebody who faces right, and z half of how thick it is there. The hilt lies from
+## -HILT to 0, and what's beyond that comes out of its lower end. An end that's thicker than nothing is round.
 extends RefCounted
 
 const Perks = preload("res://game/perks.gd")
@@ -13,19 +13,26 @@ const Perk = Perks.Perk
 ## How thick an ordinary beam is and how long its hilt, next to how long it is.
 const THICK := 0.18
 const HILT := 0.4
-# How much longer and thicker a giant one is, how long each half of a double one is, and how each of three prongs leans and
-# how thick it is.
-const GIANT := Vector2(1.7, 2.5)
+# How much longer and thicker a giant one is, and how long each half of a double one is.
+const GIANT := Vector2(1.7, 2.1)
 const HALF := 0.8
-const LEAN := 0.25
-const PRONG := 0.62
-# How far a curved one bends aside in its middle, and a zigzag to either side.
-const BEND := 0.27
-const JAG := 0.16
-# How big the ball at the tip is, and how long and wide the spearhead.
-const BALL := 0.25
-const HEAD := Vector2(0.52, 0.24)
+# One that splits has two more beams that lean this far to either side, this long and this thick next to the one in the middle.
+# If that has a kink, they're shorter to keep out of its way.
+const LEAN := 0.6
+const PRONG := Vector2(0.5, 0.8)
+const STUB := 0.36
+# How far a curved one has turned at its tip. It leaves the hilt straight and bends back more and more, like a katana.
+const BEND := -1.2
 const STEPS := 14
+# Where the kink of a bolt of lightning begins and ends, and how far aside that is.
+const KINK := Vector2(0.58, 0.52)
+const JAG := 0.15
+# How big the ball at the tip is. A spearhead: how far it begins before the tip, is widest and ends behind it, and how wide.
+const BALL := 0.19
+const HEAD := Vector3(-0.32, -0.17, 0.2)
+const EDGE := 0.17
+# The newest of these four is what you see first. Of the older ones there's only this much left, so that it's still a sword.
+const HINTS := {Perk.RETURN: 0.55, Perk.BOUNCE: 0.55, Perk.PIERCE: 0.7, Perk.BLAST: 0.75}
 # The color round the white of a beam: this wide, and this share of how thick it is more. How far the light round it reaches,
 # how strong that is, and how wide the soft edges are that keep it all from looking jagged.
 const RIM := Vector2(0.018, 0.3)
@@ -33,7 +40,7 @@ const GLOW := 0.2
 const SHINE := 0.42
 const SOFT := 0.03
 # How much thicker the beam on the sign of each power-up is, which is much smaller than a sword.
-const BOLD := [1.4, 1.2, 1.0, 1.15, 1.3, 0.95, 1.3, 1.3]
+const BOLD := [1.4, 1.2, 1.1, 1.3, 1.3, 1.25, 1.3, 1.3]
 # Geometry2D rounds corners off by a quarter of a unit, so it works on shapes that are this much bigger.
 const FINE := 100.0
 # The parts of a hilt, from the back to the front, and half of how thick it is.
@@ -46,8 +53,8 @@ const STEEL := [
 ]
 
 
-## The beam of one sword with these power-ups, as thick as it is or bolder. Whoever has TWIN holds two like this, the one in
-## their left hand turned into its mirror image: two of the same curves crossed would make a pinwheel that nobody wants to see.
+## The beam of one sword with these power-ups, the oldest first, as thick as it is or bolder. Whoever has TWIN holds two like
+## this, the one in their left hand as a mirror image.
 static func strokes(kit: Array, bold := 1.0) -> Array[PackedVector3Array]:
 	var size := Vector2(1, THICK * 0.5 * bold)
 	if Perk.GIANT in kit:
@@ -56,17 +63,15 @@ static func strokes(kit: Array, bold := 1.0) -> Array[PackedVector3Array]:
 		size.x *= HALF
 	var all: Array[PackedVector3Array] = []
 	if Perk.SPLIT in kit:
-		for lean: float in [-LEAN, LEAN, 0.0]:
-			# The ones at the sides are a little shorter, so that it's a fork and not a fan.
-			var prong := Vector2(size.x * (0.9 if lean else 1.0), size.y * PRONG)
-			for line: PackedVector3Array in _beam(kit, prong):
-				all.append(moved(line, Transform2D(lean, Vector2.ZERO)))
-	else:
-		all = _beam(kit, size)
+		for lean: float in [-LEAN, LEAN]:
+			var tip := Vector2.from_angle(lean) * size.x * (STUB if Perk.BOUNCE in kit else PRONG.x)
+			all.append(PackedVector3Array([Vector3(0, 0, size.y * PRONG.y), Vector3(tip.x, tip.y, size.y * PRONG.y)]))
+	all.append_array(_beam(kit, size))
 	if Perk.DOUBLE in kit:
 		for line: PackedVector3Array in all.duplicate():
-			# Turned round the middle of the hilt, not mirrored, so a curved one becomes an S.
-			all.append(moved(line, Transform2D(PI, Vector2(-HILT, 0))))
+			# The mirror image, not the same one turned round: two of those crossed would make a pinwheel that nobody wants to
+			# see. A curved one is a bow.
+			all.append(moved(line, Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(-HILT, 0))))
 	return all
 
 
@@ -201,43 +206,68 @@ static func _round_off(rim: PackedVector2Array, end: Vector3, before: Vector3, s
 		rim.append(_flat(end) + Vector2.from_angle(from - PI * i / 6.0) * (end.z * share + more))
 
 
-# One beam this long and half this thick, straight or not, with whatever is at its tip.
+# How much there is to see of a power-up: all of the newest one, a hint of the others, and nothing of one that isn't there.
+static func _share(kit: Array, perk: Perk) -> float:
+	for i: int in range(kit.size() - 1, -1, -1):
+		if kit[i] == perk:
+			return 1.0
+		if kit[i] in HINTS:
+			return HINTS[perk] if perk in kit else 0.0
+	return 0.0
+
+
+# The beam in the middle, this long and half this thick, with whatever is at its tip.
 static func _beam(kit: Array, size: Vector2) -> Array[PackedVector3Array]:
-	var line := PackedVector3Array([Vector3(0, 0, size.y)])
-	var stops: Array = range(1, STEPS) if Perk.RETURN in kit else []
-	if Perk.BOUNCE in kit:
-		stops = [2, 5, 8, 11]
-	for i: int in stops.size():
-		var along := float(stops[i]) / STEPS
-		var aside := 0.0
-		if Perk.RETURN in kit:
-			aside += 4.0 * BEND * along * (1.0 - along)
-		if Perk.BOUNCE in kit:
-			aside += JAG if i % 2 else -JAG
-		line.append(Vector3(along * size.x, aside * size.x, size.y))
-	line.append(Vector3(size.x, 0, size.y))
-	var all: Array[PackedVector3Array] = [line]
-	var tip := _flat(line[-1])
-	var out := (tip - _flat(line[-2])).normalized()
+	var ball := _share(kit, Perk.BLAST)
+	var head := _share(kit, Perk.PIERCE)
 	# What's at the tip grows less than the beam does, or a giant one would be nothing else.
 	var swell := sqrt(size.y / (THICK * 0.5))
-	if Perk.BLAST in kit:
-		var radius := BALL * swell
-		var ball := PackedVector3Array()
-		for i: int in 9:
-			var turn := PI * i / 8.0
-			var spot := tip + out * radius * (0.6 - cos(turn))
-			ball.append(Vector3(spot.x, spot.y, radius * sin(turn) if i % 8 else 0.0))
-		all.append(ball)
-		tip += out * radius * 1.6
-	if Perk.PIERCE in kit:
-		var head := HEAD * swell
+	# The beam itself ends where that begins. With both, the ball is the last thing before the point.
+	var long := size.x
+	if head:
+		long += HEAD.x * swell * (1.0 if head == 1.0 else 0.4)
+	elif ball:
+		long -= BALL * 0.4 * swell
+	var spine: Array[Transform2D] = [Transform2D.IDENTITY]
+	for i: int in STEPS:
+		var turn := BEND * _share(kit, Perk.RETURN) * pow((i + 0.5) / STEPS, 1.4)
+		spine.append(Transform2D(turn, spine[-1].origin + Vector2.from_angle(turn) * long / STEPS))
+	var line := PackedVector3Array()
+	var jag := JAG * size.x * _share(kit, Perk.BOUNCE)
+	var last := roundi(STEPS * KINK.x) if jag else STEPS
+	for i: int in range(0, last + 1):
+		line.append(_beside(spine, i * (KINK.x if jag else 1.0) / last, jag * i / last, size.y))
+	if jag:
+		for i: int in range(last, -1, -1):
+			line.append(_beside(spine, 1.0 - i * (1.0 - KINK.y) / last, -jag * i / last, size.y))
+	if Perk.RETURN not in kit:
+		# It's straight between the corners.
+		line = PackedVector3Array([line[0], line[last], line[last + 1], line[-1]] if jag else [line[0], line[-1]])
+	var all: Array[PackedVector3Array] = [line]
+	var tip := spine[-1]
+	if ball:
+		var round_one := PackedVector3Array()
+		for i: int in 13:
+			var turn := PI * i / 12.0
+			var spot := tip * Vector2(-cos(turn) * BALL * swell * ball, 0)
+			round_one.append(Vector3(spot.x, spot.y, sin(turn) * BALL * swell * ball if i % 12 else 0.0))
+		all.append(round_one)
+	if head:
 		var point := PackedVector3Array()
-		for corner: Vector2 in [Vector2(-0.03, size.y), Vector2(0.09 * head.x, head.y), Vector2(head.x, 0)]:
-			var spot := tip + out * corner.x
+		for corner: Vector2 in [Vector2(0, size.y), Vector2((HEAD.y - HEAD.x) * swell * head, EDGE * swell * head), Vector2((HEAD.z - HEAD.x) * swell * head, 0)]:
+			var spot := tip * Vector2(corner.x, 0)
 			point.append(Vector3(spot.x, spot.y, corner.y))
 		all.append(point)
 	return all
+
+
+# A spot this far along a line of steps and this far aside.
+static func _beside(spine: Array[Transform2D], along: float, aside: float, half: float) -> Vector3:
+	var step := clampf(along, 0.0, 1.0) * (spine.size() - 1)
+	var before := spine[floori(step)]
+	var after := spine[ceili(step)]
+	var spot := before.origin.lerp(after.origin, step - floorf(step)) + after.y * aside
+	return Vector3(spot.x, spot.y, half)
 
 
 # Triangles in many colors that become one mesh.
