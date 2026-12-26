@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
+const Blast = preload("res://game/blast.gd")
 const BroFu = preload("res://game/bro_fu.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
@@ -57,7 +58,7 @@ var pulses: Array[Cast.Pulse] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
 # What did it, while a hit, a knockout or a block is being sent: shot, throw, rally (a shot that was sent back),
-# punch, stomp, beam, spikes, rock or walls. It's also set while the beam digs.
+# blast (an explosive charge), punch, stomp, beam, spikes, rock or walls. It's also set while the beam digs.
 var how := &""
 # The falling rock behind the event being sent.
 var boulder: Arena.Boulder
@@ -383,6 +384,7 @@ func _wind_down(dt: float) -> void:
 	var pointer_pilot := _run(dt)
 	_heads(dt)
 	_bros(dt)
+	_light_fuses()
 	_fly(dt)
 	if job and job.carrier:
 		job.cash = arena.wrap_point(job.carrier.center())
@@ -517,6 +519,8 @@ func _uproot() -> void:
 		turn.aside.append(arena.let_out(room) if body.hp > 0 or body.head else Vector2.ZERO)
 	for pair: BroFu in bros:
 		pair.lower(fighters)
+	# Charges stay with their side of the rock, so one that's burning goes out.
+	pulses.assign(pulses.filter(func(pulse: Cast.Pulse) -> bool: return pulse is not Blast))
 	if job:
 		job.turn()
 
@@ -865,7 +869,23 @@ func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
 	return null if tied.is_empty() else tied[arena.map_seed % tied.size()]
 
 
+# Whoever set off a charge owns its blast.
+func _light_fuses() -> void:
+	for charge: Arena.Charge in arena.lit:
+		var blast := Blast.new(fighters[players.find(arena.lit[charge])], charge)
+		pulses.append(blast)
+		cause = blast
+		event.emit(&"fuse", blast.caster.id, -1, blast.pos, 0)
+	cause = null
+	arena.lit.clear()
+
+
+func _way_of(pulse: Cast.Pulse) -> StringName:
+	return &"rally" if pulse is Rally else &"blast" if pulse is Blast else &"throw" if pulse.empty_gun else &"shot"
+
+
 func _resolve_pulses(dt: float) -> void:
+	_light_fuses()
 	var returned: Array[Rally] = []
 	for pulse: Cast.Pulse in pulses:
 		cause = pulse
@@ -882,13 +902,17 @@ func _resolve_pulses(dt: float) -> void:
 					break
 				var hit := pulse.contact(target)
 				if hit != Fighter.Hit.NONE:
-					_impact(hit, target, owner, pulse.power, &"rally" if pulse is Rally else &"throw" if pulse.empty_gun else &"shot")
+					# Blowing up yourself, or your own side, is nobody's point.
+					_impact(hit, target, owner if target.side != owner.side else null, pulse.power, _way_of(pulse))
 					if hit == Fighter.Hit.ABSORB and _catches(target, pulse):
 						returned.append(_send_back(target, pulse))
 				elif pulse.slips(target):
 					event.emit(&"dodge", target.id, owner.id, pulse.brush, pulse.power)
 			if pinata and pinata.hanging() and pulse.whacks_prize(pinata.pos, pinata.reach()):
 				_whack(owner, pulse.push(pinata.pos))
+			for charge: Arena.Charge in arena.charges.duplicate():
+				if pulse.sets_off(charge.pos, Arena.Charge.SIZE):
+					arena.set_off(charge, owner.id)
 		if pulse.blocked and not pulse.dead:
 			pulse.dead = true
 			event.emit(&"cover", owner.id, -1, pulse.pos, pulse.power)

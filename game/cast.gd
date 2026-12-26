@@ -325,6 +325,16 @@ class Pulse:
 		whacks.append(caster.id)
 		return whacks.size() == 1
 
+	# Whether it has just run into an explosive charge. Shots that stop at a fighter stop at one of those too, and leave
+	# the rock behind it alone.
+	func sets_off(middle: Vector2, size: float) -> bool:
+		if not live() or not _reaches(middle, size):
+			return false
+		if stops():
+			dead = true
+			crater = Vector2.INF
+		return true
+
 	# Which way it pushes something there. A blast pushes outwards.
 	func push(middle: Vector2) -> Vector2:
 		var sweep := caster.stage.delta(last, pos)

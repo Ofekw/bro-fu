@@ -4,6 +4,7 @@
 extends RefCounted
 
 const Canyon = preload("res://game/canyon.gd")
+const Charge = preload("res://game/charge.gd")
 const Ground = preload("res://game/ground.gd")
 const Paths = preload("res://game/paths.gd")
 const Tipped = preload("res://game/tipped.gd")
@@ -89,6 +90,9 @@ var throws: Array[Vector2] = []
 var landings: Array[Vector3] = []
 var doors: Array[Vector2] = []
 var spikes: Array[Vector2] = []
+## Whether there are any explosive charges here, and where they are.
+var charged := false
+var charges: Array[Charge] = []
 var _spots: Array[Spot] = []
 var _taken: Array[Vector2] = []
 var _size: Vector2
@@ -920,6 +924,8 @@ func _furnish() -> void:
 		_set_sill(point, 10)
 	for point: Vector2 in spikes:
 		_set_sill(point, 8)
+	if charged:
+		await _place_charges()
 	ground.changes.clear()
 
 
@@ -1121,6 +1127,74 @@ func _place_spikes() -> bool:
 					spikes.append(Vector2(wrapf(middle.x + 64 * bed - 32 * (beds - 1), 0, _size.x), middle.y))
 	_taken.append_array(spikes)
 	return not spikes.is_empty()
+
+
+# A few charges on walls and under roofs that can be shot away, where people come past. They're rolled apart from
+# everything else, so a map is the same with them and without.
+func _place_charges() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = _key ^ 0xB1A57
+	var cells := _filled()
+	var found: Array[Charge] = []
+	var scores: Dictionary[Charge, float] = {}
+	for row: int in range(ground.rows / 8, ground.rows - 4):
+		await _rest(60)
+		# Every other cell is close enough.
+		for column: int in range(row % 2, ground.columns, 2):
+			if not cells[row * ground.columns + column]:
+				continue
+			for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]:
+				if cells[(row + way.y) * ground.columns + posmod(column + way.x, ground.columns)]:
+					continue
+				if not _has_face(cells, Vector2i(column, row), way) or not _passed_by(column, row):
+					continue
+				var charge := Charge.new(ground, column, row, way)
+				if _in_the_way(charge.pos):
+					continue
+				found.append(charge)
+				scores[charge] = dice.randf_range(0, 30) + (10 if way.y == 0 else 0)
+	found.sort_custom(func(one: Charge, two: Charge) -> bool: return scores[one] > scores[two])
+	for charge: Charge in found:
+		if charges.size() == (2 if _small else 3):
+			break
+		if charges.all(func(other: Charge) -> bool: return gap(charge.pos, other.pos).length() > APART * _scale):
+			charges.append(charge)
+
+
+# Whether there's a place to stand right there or not far below. Small maps have less room to choose from.
+func _passed_by(column: int, row: int) -> bool:
+	var below := 16 if _small else 12
+	for flat: Flat in flats:
+		if posmod(flat.row - row, ground.rows) <= below and posmod(column - flat.left + 3, ground.columns) <= flat.wide + 6:
+			return true
+	return false
+
+
+# Whether the rock has a level enough face there, with some soft rock behind it and some air in front.
+func _has_face(cells: PackedByteArray, at: Vector2i, way: Vector2i) -> bool:
+	var along := Vector2i(way.y, way.x)
+	for across: int in range(-2, 3):
+		var slack := absi(across) / 2
+		for out: int in range(-2 if _small else -3, 6):
+			if out > -slack and out < 1 + slack:
+				continue
+			var spot := at + along * across + way * out
+			var index := posmod(spot.y, ground.rows) * ground.columns + posmod(spot.x, ground.columns)
+			if out > 0 and cells[index] or out <= 0 and ground.cells[index] not in [Ground.DIRT, Ground.ROCK]:
+				return false
+	return true
+
+
+# Nobody should start a map inside a blast, and nothing should hide a charge.
+func _in_the_way(point: Vector2) -> bool:
+	for start: Vector2 in starts:
+		if gap(point, start - Vector2(0, 16)).length() < (92 if _small else 120):
+			return true
+	var room := 42 if _small else 56
+	for flat: Flat in tour:
+		if gap(point, flat.pos).length() < room:
+			return true
+	return not _clear_of(point, room)
 
 
 func _shuffle(list: Array) -> void:

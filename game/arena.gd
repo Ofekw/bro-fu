@@ -2,6 +2,7 @@ extends RefCounted
 
 const Boulder = preload("res://game/boulder.gd")
 const Canyon = preload("res://game/canyon.gd")
+const Charge = preload("res://game/charge.gd")
 const Ground = preload("res://game/ground.gd")
 const Paths = preload("res://game/paths.gd")
 const Powers = preload("res://game/powers.gd")
@@ -41,7 +42,7 @@ const WAY_OUT := 26.0
 const HANG_ROOM := 120.0
 # Everything fixed to a slice of the rock. The arena's own are always those of the side in play.
 const FIXTURES: Array[StringName] = [&"ground", &"heart", &"platforms", &"circuit", &"spawns", &"reserve_spawns", &"caches",
-	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"_paths", &"_crate_shelter"]
+	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"charges", &"_paths", &"_crate_shelter"]
 
 ## How much of the top of the screen the HUD keeps to itself. In 3D it lies over the map instead.
 static var strip := 0.0
@@ -261,6 +262,7 @@ class Slice:
 	var landings: Array[Vector3] = []
 	var doors: Array[Vector2] = []
 	var spikes: Array[Vector2] = []
+	var charges: Array[Charge] = []
 	## What it costs to get to the middle from each step of its paths.
 	var reach: PackedInt32Array
 	var _paths: Paths
@@ -280,6 +282,7 @@ class Slice:
 		spawns = survey.starts
 		reserve_spawns = survey.reserves
 		caches = [Cache.new(survey.crates[0]), Cache.new(survey.crates[1])]
+		charges = survey.charges
 		reach = survey.reach
 		_paths = survey.paths
 		_crate_shelter = survey.shelter.slice(3)
@@ -338,6 +341,10 @@ var landings: Array[Vector3] = []
 var doors: Array[Vector2] = []
 var spikes: Array[Vector2] = []
 var spikes_in := SPIKE_PERIOD - SPIKE_OUT
+## The explosive charges nobody has lit yet.
+var charges: Array[Charge] = []
+## The ones that have just been lit, by whom, until someone takes them.
+var lit: Dictionary[Charge, int] = {}
 var map_seed: int
 var rules: Rules
 var ground: Ground
@@ -434,6 +441,7 @@ static func chart(key: int, count: int, options: Rules) -> Survey:
 	for kind: Survey.Piece in Survey.Piece.values():
 		if [options.lifts, options.glass, options.pods, options.doors, options.spikes][kind]:
 			survey.kinds.append(kind)
+	survey.charged = options.charges
 	return survey
 
 
@@ -498,6 +506,7 @@ func _signpost() -> void:
 func _explore(effect: Rules.World, all := false) -> void:
 	if not _surveys.has(effect):
 		_surveys[effect] = _plan(effect)
+		_surveys[effect].charged = rules.charges
 	var survey := _surveys[effect]
 	if all:
 		survey.finish()
@@ -558,6 +567,10 @@ func others() -> Array[Slice]:
 ## Blast a hole in the rock, falling or not, and return how many cells went. Whatever that cuts off
 ## is the digger's doing.
 func dig(centre: Vector2, radius: float, shares: Array[float] = Ground.YIELD, digger := -1) -> int:
+	if shares == Ground.YIELD:
+		for charge: Charge in charges.duplicate():
+			if delta(centre, charge.pos).length() <= radius + Charge.SIZE:
+				set_off(charge, digger)
 	var gone := _blast(self, centre, radius, shares)
 	if gone:
 		_digger = digger
@@ -566,6 +579,20 @@ func dig(centre: Vector2, radius: float, shares: Array[float] = Ground.YIELD, di
 		# Until it falls, its cells are the ground's as well.
 		gone += piece.dig(centre, radius, shares) * int(piece.falling)
 	return gone
+
+
+## Light a charge. If that was nobody's doing it doesn't go off, but it's gone all the same.
+func set_off(charge: Charge, digger: int) -> void:
+	charges.erase(charge)
+	if digger >= 0:
+		lit[charge] = digger
+
+
+# A charge whose rock made way for somebody, or went on another side, goes without a bang.
+func _let_fall(side: Variant) -> void:
+	for charge: Charge in side.charges.duplicate():
+		if not side.ground.cells[charge.cell]:
+			side.charges.erase(charge)
 
 
 # The other side of the same rock has to lose this too.
@@ -582,6 +609,7 @@ func _blast(side: Variant, centre: Vector2, radius: float, shares: Array[float])
 	if gone and side._paths:
 		var from := rock.cell_at(centre - Vector2.ONE * radius)
 		side._paths.update(Rect2i(from, rock.cell_at(centre + Vector2.ONE * radius) - from + Vector2i.ONE))
+	_let_fall(side)
 	return gone
 
 
@@ -589,6 +617,7 @@ func _take(side: Variant, piece: PackedInt32Array) -> void:
 	var rock: Ground = side.ground
 	if rock.take(piece) and side._paths:
 		side._paths.update(rock.around(piece))
+	_let_fall(side)
 
 
 # Take the oldest thing a side has yet to lose out of it. Returns whether there was one.
@@ -803,6 +832,7 @@ func _turn_to(side: Rules.World, kind: Rules.World) -> void:
 	for piece: Boulder in boulders:
 		_crumble(piece)
 	boulders.clear()
+	lit.clear()
 	_digger = -1
 	var next := other_side(side)
 	for field: StringName in FIXTURES:
@@ -860,7 +890,9 @@ func _upcoming() -> Array[Rules.World]:
 ## Let whatever has come loose shake, then come down until there's nothing left of it.
 func bring_down(dt: float) -> void:
 	var cracked := ground.count_hits(dt)
-	for cells: PackedInt32Array in ground.cut_loose():
+	var loose := ground.cut_loose()
+	_shake_charges()
+	for cells: PackedInt32Array in loose:
 		var piece := Boulder.new(ground, cells, _digger)
 		boulders.append(piece)
 		if cells.size() >= Boulder.LEAST:
@@ -881,6 +913,18 @@ func bring_down(dt: float) -> void:
 		if not piece.falling or _drop(piece, dt):
 			left.append(piece)
 	boulders = left
+
+
+# A charge is lit when the rock it's on comes loose, and when some comes down on it.
+func _shake_charges() -> void:
+	for charge: Charge in charges.duplicate():
+		if ground.loose[charge.cell]:
+			set_off(charge, _digger)
+			continue
+		for piece: Boulder in boulders:
+			if piece.falling and piece.rock.hits(charge.box()):
+				set_off(charge, piece.digger)
+				break
 
 
 # From here on it isn't part of the ground any more.
