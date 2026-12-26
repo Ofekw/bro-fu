@@ -6,6 +6,7 @@ extends Node
 const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
@@ -285,6 +286,8 @@ const LANDING := 2 * 60.0 / Music.TEMPOS[Music.BY_DAY]
 # The shots a pattern holds back are quieter than its first, and so is a gun that's only being shown off.
 const AGAIN_DB := -3.0
 const DEMO_DB := -2.0
+# So is whatever somebody tries on the page with the controls, where there's no fight to be heard over.
+const GUIDE_DB := -2.0
 # Moving a gun up or down by a fourth or a whole tone keeps it in key with the music.
 const FOURTH := 1.335
 const FIFTH := 1.498
@@ -337,6 +340,8 @@ var _held: Dictionary[AudioStreamPlayer2D, Callable] = {}
 var _creak := 0.0
 var _turn := 0
 var _tense: Dictionary[Fighter, float] = {}
+# What everyone who's trying moves on the page with the controls has done last.
+var _tries: Dictionary[int, StringName] = {}
 # When each side last knocked someone out.
 var _struck: Dictionary[int, float] = {}
 var _pressed := &""
@@ -481,6 +486,27 @@ func stone(at: Vector2, wide: float) -> void:
 		play(&"stone", at, 0.0, clampf(pow(2.2 / wide, 0.3), 0.75, 1.3))
 
 
+## Somebody tries a move on the page with the controls, at a point on the screen, and it sounds as it does in a match. The
+## value of a cast is how many shots are left, of a dash where it goes (-1 is up, 1 down) and of a pickup the suit.
+func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
+	_tries[id] = kind
+	match kind:
+		&"jump", &"flip", &"kick", &"land", &"thud", &"punch", &"throw", &"dodge", &"beam": _soon(kind, at, GUIDE_DB)
+		# These last until that player does the next thing.
+		&"windup", &"dive": _hold(kind, at, func() -> bool: return _tries[id] == kind, GUIDE_DB)
+		&"dash":
+			_soon(kind, at, GUIDE_DB)
+			_soon([&"rush_up", &"rush_level", &"rush_down"][value + 1], at, GUIDE_DB, 1.0, Fighter.LATE_WAY)
+		&"cast":
+			_soon(&"shot_temp", at, GUIDE_DB)
+			if not value:
+				_soon(&"shot_last", at, GUIDE_DB)
+		&"dig": _dig(at, value, GUIDE_DB)
+		&"rally": _send_back(id % 2, 1, at, Moves.SENDS - Moves.CAUGHT, GUIDE_DB)
+		&"pickup": _soon(_named("suit", Powers.Family, value), at, GUIDE_DB)
+		&"offer", &"answer": _soon(_animal(kind, id % 2), at, GUIDE_DB)
+
+
 ## How loud the music and the effects are, each from 0 to 1. They're squared because half the signal hardly
 ## sounds quieter, and a quarter of it sounds about half as loud.
 func set_volumes(music: float, effects: float) -> void:
@@ -607,7 +633,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"dig":
 			# The same shot has just knocked on the rock it's about to go through.
 			_drop("knock")
-			_soon(&"dig", at, log(value / 28.0) / log(2), clampf(28.0 / value, 0.55, 1.1))
+			_dig(at, value)
 
 		&"hit": _soon(&"break", at)
 		&"ko":
@@ -652,17 +678,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var ball := _series.cause as Series.Rally
 			var hangs := -ball.age
 			var nth := mini(value, LONGEST)
-			var higher := _step(nth - 1)
-			var side := _series.side_of(actor)
-			var gear := GEAR[side % GEAR.size()]
-			var harder := HARDER_DB * (mini(nth, EFFORTS.size()) - 1)
-			_soon(gear[0], at, harder, higher)
-			var quick := 1.0 + QUICKER * (nth - 1)
-			_soon(gear[1], at, 0.0, quick, hangs - SWING / quick)
-			_soon(gear[2], at, harder, higher, hangs)
-			var effort: String = EFFORTS[mini(nth, EFFORTS.size()) - 1]
-			var lungs: float = LUNGS[side] * pow(SEMITONE, maxi(nth - EFFORTS.size(), 0))
-			_soon(StringName("%s_%s" % [gear[3], effort]), at, harder, lungs, hangs - LEADS[effort] / lungs)
+			_send_back(_series.side_of(actor), nth, at, hangs)
 			if nth >= WATCHED:
 				# Quiet, please.
 				_warn(&"", hangs + QUIET)
@@ -760,6 +776,7 @@ func _forget() -> void:
 	_flying.clear()
 	_struck.clear()
 	_dashes.clear()
+	_tries.clear()
 	_popped = null
 	_watched = null
 	for voice: AudioStreamPlayer2D in _held:
@@ -811,6 +828,25 @@ func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, 
 		if _series.phase == Series.Phase.READY:
 			lift += DEMO_DB
 	_soon(cue, at, lift, pitch, wait)
+
+
+# A hole in soft rock. The wider it is, the louder and lower.
+func _dig(at: Vector2, wide: int, lift := 0.0) -> void:
+	_soon(&"dig", at, lift + log(wide / 28.0) / log(2), clampf(28.0 / wide, 0.55, 1.1))
+
+
+# A side catches the ball for the nth time, and hits it back once it has hung there for this long.
+func _send_back(side: int, nth: int, at: Vector2, hangs: float, lift := 0.0) -> void:
+	var higher := _step(nth - 1)
+	var gear := GEAR[side % GEAR.size()]
+	var harder := lift + HARDER_DB * (mini(nth, EFFORTS.size()) - 1)
+	_soon(gear[0], at, harder, higher)
+	var quick := 1.0 + QUICKER * (nth - 1)
+	_soon(gear[1], at, lift, quick, hangs - SWING / quick)
+	_soon(gear[2], at, harder, higher, hangs)
+	var effort: String = EFFORTS[mini(nth, EFFORTS.size()) - 1]
+	var lungs: float = LUNGS[side] * pow(SEMITONE, maxi(nth - EFFORTS.size(), 0))
+	_soon(StringName("%s_%s" % [gear[3], effort]), at, harder, lungs, hangs - LEADS[effort] / lungs)
 
 
 # The last word on whoever just died. Whatever gets a zombie, all that's left is a heap of bones.
@@ -872,7 +908,7 @@ func _strain(dt: float) -> void:
 # round is over, but dynamite that's lit still goes off.
 func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
-		if (_series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"]) and _held[voice].call():
+		if (not _series or _series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"]) and _held[voice].call():
 			continue
 		voice.volume_db -= FADE_DB
 		if voice.volume_db < SILENT_DB:
@@ -991,6 +1027,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_watch()
 			_rush(dt)
 			_strain(dt)
+		if series or _tries:
 			_let_go()
 		_land(dt)
 		_blow -= dt

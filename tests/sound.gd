@@ -7,6 +7,7 @@ const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
@@ -53,6 +54,7 @@ func _run() -> void:
 	_zombies()
 	_patterns()
 	_menus()
+	_guide()
 	_stones()
 	_results()
 	_volumes()
@@ -735,6 +737,40 @@ func _menus() -> void:
 		sound.greet(side)
 	sound.tick(STEP, null)
 	sound.free()
+
+
+# Whatever somebody tries on the page with the controls sounds as it does in a match, without there being one. They whistle
+# until they land, and hold an arm back until they punch.
+func _guide() -> void:
+	for id: int in 4:
+		var side := id % 2
+		var sound := _sound()
+		var voices := []
+		for group: Array in sound.get(&"_groups").values():
+			voices += group
+		for one: Array in [
+			[&"jump", 0, "jump"], [&"flip", 0, "flip"], [&"land", 0, "land"], [&"kick", 0, "kick"],
+			[&"dive", 0, "dive"], [&"thud", 0, "thud"],
+			[&"cast", 1, "shot_temp"], [&"dig", 28, "dig"], [&"cast", 0, "shot_last shot_temp"], [&"throw", 0, "throw"],
+			[&"windup", 0, "windup"], [&"punch", 0, "punch"],
+			[&"dash", -1, "dash rush_up"], [&"pickup", Moves.Gift.SUIT, "suit_buzz"], [&"dash", 1, "dash rush_down"],
+			[&"dash", 0, "dash rush_level"], [&"dodge", 0, "dodge"],
+			[&"rally", 0, ["cry_low rally rally_hit swing_strings", "huff_low rally_fry rally_pan swing_pan"][side]],
+			[&"offer", 0, "offer_" + Sound.ANIMALS[side]], [&"answer", 0, "answer_" + Sound.ANIMALS[side]], [&"beam", 0, "beam"],
+		]:
+			sound.act(one[0], id, Vector2(640, 400), one[1])
+			for i: int in 26:
+				sound.tick(STEP, null)
+			var heard := []
+			for group: StringName in sound.get(&"_groups"):
+				heard += _heard(sound, group)
+			heard.sort()
+			if " ".join(heard) != one[2]:
+				_fail("When P%d tries a %s (%d), the guide sounds like %s, not %s" % [id + 1, one[0], one[1], heard, one[2]])
+			for voice: AudioStreamPlayer2D in voices:
+				if not sound.get(&"_held").has(voice):
+					voice.stop()
+		sound.free()
 
 
 # The blocks of a page come up one after the other and each is heard, even while a match is paused. Any that move
