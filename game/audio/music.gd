@@ -35,6 +35,10 @@ const HUSH_BACK := 0.3
 const REST_DB := -60.0
 # A layer opens up this long before the beat it joins in on, so the beat itself is whole.
 const JOIN := 0.04
+# When the canyon falls over, the song slows down with it to this share of its speed. It's silent just before the
+# canyon lands, because it starts to go this long before.
+const RUN_DOWN := 0.2
+const GONE := 0.25
 # The song makes way this long before the next map. A browser can take half a second to build one, and until
 # it's done nothing can fade.
 const LEAVE := 0.15
@@ -111,9 +115,12 @@ static func deciding(series: Series) -> bool:
 	return last or series.scores.max() == series.to_win - 1
 
 
-## A fight has started, or a match is over.
-func go() -> void:
+## A fight has started, a match is over, or the canyon has fallen over or got up. It can start under something so
+## big that it leaves the first beat to that.
+func go(under := false) -> void:
 	_go = true
+	if under and _song:
+		_dip = 60.0 / TEMPOS[_song]
 
 
 ## Makes room for a kill.
@@ -156,18 +163,27 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var over := not series or series.phase == Series.Phase.DONE
 	var menu := over or paused
 	var fight := not menu and series.phase == Series.Phase.PLAY
-	# Nobody can dance in mid-air, or while the ground turns over.
-	var band := fight and series.arena.world != Rules.World.FLOAT and not series.arena.turn
+	# Nobody can dance in mid-air, while the ground turns over or while it lies on its back. As it falls, the band
+	# falls with it.
+	var turn := series.arena.turn if fight else null
+	var falls := turn and series.arena.world == Rules.World.TILT
+	var band := fight and (falls or not turn and series.arena.world not in [Rules.World.FLOAT, Rules.World.TILT])
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
 	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
 		calm = 0.0
+	if turn and turn.kind == Rules.World.TILT and (1.0 - turn.progress) * turn.length < GONE:
+		calm = 0.0
+		band = false
 	if over and (_go or _song != BY_DAY):
 		_start(BY_DAY, HOME * PHRASE if _go else 0)
 	elif _go:
 		_start(_song, roundf(_beat / PHRASE) * PHRASE)
 		_play(calm, 1.0 if band else 0.0)
 	_go = false
-	_set_speed(move_toward(_speed, 1.0 if over else SPEEDS.get(series.arena.world, 1.0), dt))
+	if falls:
+		_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress)))
+	else:
+		_set_speed(move_toward(_speed, 1.0 if over else SPEEDS.get(series.arena.world, 1.0), dt))
 	for voice: AudioStreamPlayer in _sets[1 - _live]:
 		_fade(voice, 0.0, dt / 0.08)
 		if voice.playing and voice.volume_linear == 0.0:

@@ -97,6 +97,7 @@ func _run() -> void:
 	_crowds()
 	_landings()
 	_warnings()
+	_tilts()
 	_rocks()
 	_roofs()
 	_dives()
@@ -157,10 +158,10 @@ func _clips() -> void:
 	for effect: String in Powers.Effect:
 		wanted.append("tag_" + effect)
 	for world: int in Rules.World.values():
-		# Nothing in a match brings Tilt yet.
-		if world and world != Rules.World.TILT:
+		if world:
 			for kind: String in ["omen", "world"]:
 				wanted.append("%s_%s" % [kind, Rules.World.find_key(world)])
+	wanted.append_array(["turned_tilt", "stand_tilt", "stood_tilt"])
 	for mode: int in [Series.Mode.DESK, Series.Mode.RUN, Series.Mode.PAY]:
 		wanted.append("point_%s" % Series.Mode.find_key(mode))
 	for animal: String in Sound.ANIMALS:
@@ -331,6 +332,68 @@ func _warnings() -> void:
 		if not after.is_equal_approx(before):
 			_fail("A block and the music at %s dB come back from %s at %s" % [before, kind, after])
 		sound.free()
+
+
+# The canyon falls onto its back, and the song runs down with it until it lands. That's the first beat of a phrase, and
+# so is standing up again. In between the band stays out.
+func _tilts() -> void:
+	var inputs := Controls.new()
+	for i: int in 4:
+		inputs.seats[i].assign(i)
+	var game := Series.new(inputs, 108, Series.Mode.LAST, Rules.new())
+	var ears := Ears.new()
+	root.add_child(ears)
+	game.event.connect(ears.event)
+	var music: Node = ears.get(&"_music")
+	# Moves on by a tick and returns how loud the calm layer and the band are.
+	var run := func() -> Vector2:
+		ears.now += 1
+		game.step(STEP)
+		inputs.end_tick()
+		ears.tick(STEP, game)
+		var voices: Array = music.get(&"_sets")[music.get(&"_live")]
+		return Vector2(voices[0].volume_linear, voices[1].volume_linear)
+	while game.phase == Series.Phase.READY or music.get(&"_beat") < 2.5:
+		run.call()
+	for there: bool in [true, false]:
+		if there:
+			game._change_world(Rules.World.TILT, game.fighters[0])
+		else:
+			game.arena.world_left = Series.HEADS_UP + STEP * 1.5
+			while not game.arena.turn:
+				run.call()
+		var speeds: Array[float] = []
+		var heard := Vector2.ZERO
+		var before := Vector2.ZERO
+		while game.arena.turn:
+			before = heard
+			heard = run.call()
+			speeds.append(music.get(&"_speed"))
+		var beat := wrapf(music.get(&"_beat"), -Music.PHRASE / 2.0, Music.PHRASE / 2.0)
+		if before != Vector2.ZERO or heard.x == 0.0 or absf(beat) > 0.05 or heard.y != float(not there):
+			_fail("When the canyon %s, the song goes from %s to %s on beat %.2f" % ["lands" if there else "stands", before, heard, beat])
+		var slowest: float = speeds.min()
+		if slowest > 0.3 if there else slowest < 1.0:
+			_fail("While the canyon %s, the song slows down to %.2f" % ["falls" if there else "gets up", slowest])
+		if speeds[-1] != 1.0:
+			_fail("The song goes on at %.2f after a fall" % speeds[-1])
+		# The landing has the first beat to itself.
+		var room := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")) - Music.LEVEL
+		if not is_equal_approx(room, Music.DIP_DB if there else 0.0):
+			_fail("The song makes %.1f dB of room when the canyon %s" % [room, "lands" if there else "stands"])
+		var first := &"world_tilt" if there else &"stand_tilt"
+		var last := &"turned_tilt" if there else &"stood_tilt"
+		var wait := roundi(game.arena.FALL_TIME / STEP)
+		if ears.when(first).size() != 1 or ears.when(last) != [ears.now] or absi(ears.now - ears.when(first)[0] - wait) > 1:
+			_fail("The canyon %s with %s" % ["falls" if there else "gets up", ears.told])
+		for i: int in 90:
+			var now: Vector2 = run.call()
+			if there and now.y > 0.0:
+				_fail("The band plays on while the canyon lies on its back")
+				break
+	if ears.when(&"omen_tilt").size() != 1 or ears.when(&"stand_tilt")[0] - ears.when(&"omen_tilt")[0] != roundi(Series.HEADS_UP / STEP):
+		_fail("The canyon warns that it's about to get up on tick %s, and does on %s" % [ears.when(&"omen_tilt"), ears.when(&"stand_tilt")])
+	ears.free()
 
 
 # How loud a new block and the music are.
@@ -1646,6 +1709,15 @@ func _rumbles() -> void:
 			_fail("Two %s that meet feel like %s" % ["swords" if swords else "fists", felt])
 		if play.call([[&"throw", 0, -1, swords]]).size() != swords:
 			_fail("A %s that's thrown feels like %s" % ["sword" if swords else "gun", felt])
+	# Everyone feels the canyon turn, and most of all when it lands on its back.
+	var hardest := []
+	for world: int in [Rules.World.SWING, Rules.World.TILT]:
+		if play.call([[&"turned", -1, -1, world]]).size() != 2:
+			_fail("Not everyone feels the canyon turn: %s" % felt)
+			return
+		hardest.append(felt[0][0].x)
+	if hardest[0] >= hardest[1]:
+		_fail("The canyon lands on its back as softly as it turns: %s" % [hardest])
 	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"blast", &"double", &"slam", &"smash"]:
 		play.call([[kind, 0, 3]])
 		for pad: int in felt:

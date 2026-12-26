@@ -46,10 +46,13 @@ const MIX := {
 	&"whack_burst": [&"prize", -2.5, 0.0],
 	&"whack_chute": [&"prize", -5.0, 0.0],
 	# The world about to change, changing, and winding back as it ends, all named after Rules.World. A
-	# canyon that turns has to lock into place too.
+	# canyon that turns has to lock into place too, and one that has fallen over gets up with sounds of its own.
 	&"omen": [&"world", -6.0, 0.0],
 	&"world": [&"world", -4.0, 0.0],
 	&"turned": [&"world", -4.0, 0.0],
+	&"turned_tilt": [&"world", -1.0, 0.0],
+	&"stand": [&"world", -6.0, 0.0],
+	&"stood": [&"world", -4.0, 0.0],
 	&"end": [&"world", -9.0, 0.0],
 	&"ammo": [&"ammo", -11.0, 0.0],
 	&"ammo_shell": [&"ammo", -5.0, 0.0],
@@ -798,9 +801,15 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if value:
 				_world = value as Rules.World
 				play(_of_world("world", value))
+			elif _world == Rules.World.TILT:
+				play(_named("stand", Rules.World, _world))
 			elif _turns(_world):
 				play(_of_world("world", _world), CENTRE, 0.0, TURN_BACK)
-		&"turned": play(_named("turned", Rules.World, _world))
+		&"turned":
+			if _world == Rules.World.TILT:
+				# The song ran down while the canyon fell. Landing is its next first beat, and so is standing up again.
+				_music.go(value != 0)
+			play(_named("turned" if value or _world != Rules.World.TILT else "stood", Rules.World, _world))
 		&"cast", &"demo":
 			_late.erase(actor)
 			_shoot(value, at)

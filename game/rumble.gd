@@ -4,6 +4,7 @@ extends RefCounted
 const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 
 # How hard the heavy and the light motor turn, from 0 to 1, and for how many seconds. There are few of these and
@@ -21,6 +22,8 @@ const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8,
 const CLASH := [[0.3, 0.5, 0.05], [0.0, 0.0, Fighter.LOCK_TIME - 0.05], [0.9, 0.6, 0.16]]
 const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
 const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
+# The whole canyon lands on its back.
+const FLAT := [[1.0, 0.8, 0.22]]
 const NOTHING := []
 # What whoever did it feels, then whoever it happened to.
 const FELT := {
@@ -98,6 +101,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_feel(actor, CLASH)
 			_feel(target, CLASH)
 		&"throw" when value: _feel(actor, TAP)
+		&"turned" when value == Rules.World.TILT: _everyone(FLAT)
 		# The whole canyon locks into place, or something goes through it.
 		&"turned", &"blast", &"smash": _everyone(KNOCK)
 		&"beam": _everyone(KICK)
