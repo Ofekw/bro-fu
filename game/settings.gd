@@ -35,7 +35,7 @@ const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
 	Page.MOVES: [&"flow", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
-	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"light", &"dynamic_camera", &"still"],
+	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"charges", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
 }
 # Each rule's name, what it does and its sign.
@@ -68,6 +68,7 @@ const LABELS := {
 	&"doors": ["DOORS", "PRESS DOWN ON A PURPLE DOOR TO COME OUT OF THE OTHER", Icon.DOOR],
 	&"spikes": ["SPIKES", "GOLD LIGHTS WARN YOU A SECOND BEFORE THEY RISE", Icon.SPIKES],
 	&"rockfall": ["FALLING ROCK", "ROCK THAT'S SHOT LOOSE DROPS ON WHOEVER IS BELOW", Icon.FALL],
+	&"charges": ["DYNAMITE", "SHOOT THE STICKS IN THE ROCK AND THEY BLOW UP", Icon.DYNAMITE],
 	&"light": ["TIME OF DAY", "MIX IS MOSTLY DAYLIGHT", Icon.SUN],
 	&"dynamic_camera": ["DYNAMIC CAMERA", "FOLLOWS THE FIGHT. OFF: THE PICTURE NEVER MOVES", Icon.CAMERA],
 	&"still": ["STILL SCENERY", "NOTHING MOVES BEHIND THE FIGHT. LIFTS STILL DO", Icon.PAUSE],
@@ -176,7 +177,7 @@ static func cell_rect(row: int, cell: int) -> Rect2:
 
 # The rows of a short page stand further apart.
 func row_rect(i: int) -> Rect2:
-	var pitch := clampf(TALL / count(), 36.0, 52.0)
+	var pitch := clampf(TALL / count(), 33.0, 52.0)
 	return Rect2(157, TOP + i * pitch, 630, pitch - 4.0)
 
 
