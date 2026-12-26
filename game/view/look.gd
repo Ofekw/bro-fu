@@ -103,6 +103,9 @@ const DAY := {
 	"warm": Color("fcae9c", 0.24),
 	"cool": Color("a486f8", 0.82),
 	"far": Color("b8d4ff", 0.97),
+	# What the last rows of mesas sink into, and how far. After that, how much of its bands rock keeps at any distance.
+	"horizon": Color("98ecf6", 0.95),
+	"traces": 0.6,
 	# The rock far behind the fight: where the light on it comes from, how far a facet has to turn for
 	# none of it and for all of it, and what lit and dark facets turn to on their way into the haze.
 	"sunward": Vector3(0.74, 0.55, 0.38),
@@ -143,6 +146,7 @@ const DAY := {
 			"sky": [Color("52cfd6"), Color("a4dcca"), Color("fbdfb0"), Color("ffd9a6")],
 			"sun_veil": Color("fff0cc", 0.5),
 			"far": Color("ffdcb0", 0.97),
+			"horizon": Color("ffd9a6", 0.95),
 			"fade": Vector2(310, 150),
 			"far_sides": [Color("ffd8b0"), Color("dc9cc0")],
 			"mist": Color("f6b894", 0.68),
@@ -153,6 +157,7 @@ const DAY := {
 		&"shower": {
 			"wind": 1.5,
 			"sky": [Color("34b4dc"), Color("66c8e6"), Color("aee0ee"), Color("def0f2")],
+			"horizon": Color("bce6f0", 0.95),
 			"cloud": Color("eceefc"), "cloud_mid": Color("b6c4f0"), "cloud_shade": Color("7e92e4"),
 			"fall": [Vector2(11, -44), 1.0, Color("e2e9ff")],
 			"bow": true,
@@ -219,6 +224,8 @@ const NIGHT := {
 	"warm": Color("e42c9c", 0.36),
 	"cool": Color("4a22d8", 0.76),
 	"far": Color("9440e8", 0.93),
+	"horizon": Color("ff6a7c"),
+	"traces": 0.85,
 	"sunward": Vector3(0.74, 0.55, 0.38),
 	"relief": Vector2(0.56, 0.78),
 	"far_sides": [Color("e03aa8"), Color("5a22c8")],
@@ -247,12 +254,14 @@ const NIGHT := {
 		&"clear": {},
 		&"aurora": {
 			"sky": [Color("0a0a78"), Color("30129c"), Color("7a1eb6"), Color("e8509c")],
+			"horizon": Color("e8509c"),
 			"cloud": Color("6a3cf0"), "cloud_mid": Color("5420dc"), "cloud_shade": Color("2c14b0"),
 			"curtain": [Color("18f0b0"), Color("9a3cff")],
 		},
 		&"storm": {
 			"wind": 2.0,
 			"sky": [Color("180c90"), Color("400ea0"), Color("a01e94"), Color("e8587c")],
+			"horizon": Color("e8587c"),
 			"cloud": Color("6c22cc"), "cloud_mid": Color("4612a8"), "cloud_shade": Color("260a86"),
 			"stars": 0.15,
 			"fall": [Vector2(14, -46), 1.05, Color("8a68f6")],
@@ -383,11 +392,12 @@ static func apply(next: Dictionary) -> void:
 	for name: String in ["warm", "cool", "far"]:
 		RenderingServer.global_shader_parameter_set("look_air_" + name, hour[name])
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
-	for name: StringName in [&"sunward", &"relief", &"fade", &"veil", &"mist_reach"]:
+	for name: StringName in [&"sunward", &"relief", &"fade", &"veil", &"mist_reach", &"horizon"]:
 		far_rock().set_shader_parameter(name, hour[name])
 	far_rock().set_shader_parameter(&"far_lit", hour.far_sides[0])
 	far_rock().set_shader_parameter(&"far_shade", hour.far_sides[1])
 	far_rock().set_shader_parameter(&"terrace", PackedColorArray(hour.terraces))
+	far_rock().set_shader_parameter(&"traces", Color(_average(hour.far_rock), hour.traces))
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
 	for ink: ShaderMaterial in [shot(), mark(), blow()]:
@@ -405,7 +415,8 @@ static func apply(next: Dictionary) -> void:
 static func weather(to: Dictionary, share: float) -> void:
 	RenderingServer.global_shader_parameter_set("look_air_far", blend("far", to, share))
 	RenderingServer.global_shader_parameter_set("look_mist", blend("mist", to, share))
-	far_rock().set_shader_parameter(&"fade", blend("fade", to, share))
+	for name: String in ["fade", "horizon"]:
+		far_rock().set_shader_parameter(name, blend(name, to, share))
 	var sides: Array = blend("far_sides", to, share)
 	far_rock().set_shader_parameter(&"far_lit", sides[0])
 	far_rock().set_shader_parameter(&"far_shade", sides[1])
@@ -511,6 +522,14 @@ static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: in
 					rock.a = maxf(wash[at].a * CARRY - light[at].a, 0.0)
 					image.set_pixel(at, row, rock + light[at])
 	return image
+
+
+# The colour of all these layers together.
+static func _average(layers: Array) -> Color:
+	var sum := Color(0, 0, 0, 0)
+	for layer: Array in layers:
+		sum += layer[0] * layer[1]
+	return sum / sum.a
 
 
 # How strongly a tube colours the rock this far below it.

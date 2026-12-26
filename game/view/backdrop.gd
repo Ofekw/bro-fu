@@ -100,12 +100,12 @@ func _library() -> void:
 	_add(&"tower", _mesa(34, [Vector2(27, 0), Vector2(19, 14), Vector2(16, 42), Vector2(11, 50), Vector2(9.5, 76),
 		Vector2(6.5, 80), Vector2(5.5, 94)], 12, 5.5), 4)
 	_add(&"peak", _mesa(5, [Vector2(37, 0), Vector2(27, 16), Vector2(23.5, 42), Vector2(16, 52), Vector2(14, 76),
-		Vector2(8.5, 82), Vector2(7.5, 100)], 12, 6.5), 34)
+		Vector2(8.5, 82), Vector2(7.5, 100)], 12, 12.0), 34)
 	_add(&"mesa", _mesa(12, [Vector2(47, 0), Vector2(37, 12), Vector2(33, 34), Vector2(25, 41), Vector2(22.5, 60),
-		Vector2(15, 64), Vector2(13.5, 74)], 12, 6.5), 34)
-	_add(&"crag", _mesa(27, [Vector2(21, 0), Vector2(14, 14), Vector2(12, 46), Vector2(8, 54), Vector2(6.5, 84)], 10, 6.5), 34)
+		Vector2(15, 64), Vector2(13.5, 74)], 12, 12.0), 34)
+	_add(&"crag", _mesa(27, [Vector2(21, 0), Vector2(14, 14), Vector2(12, 46), Vector2(8, 54), Vector2(6.5, 84)], 10, 12.0), 34)
 	_add(&"broad", _mesa(63, [Vector2(70, 0), Vector2(56, 12), Vector2(51, 38), Vector2(38, 46), Vector2(35, 62),
-		Vector2(17, 66), Vector2(15, 82)], 14, 6.5), 34)
+		Vector2(17, 66), Vector2(15, 82)], 14, 12.0), 34)
 	_add(&"spire", _mesa(55, [Vector2(15, 0), Vector2(10.5, 4), Vector2(9, 12.5), Vector2(6, 15), Vector2(5.2, 23),
 		Vector2(3.2, 25), Vector2(2.8, 32)], 12, 2.6), 14)
 	_add(&"stump", _mesa(89, [Vector2(20, 0), Vector2(15.5, 3), Vector2(14, 8.5), Vector2(10.5, 10), Vector2(9.6, 14.5)], 14, 2.6), 12)

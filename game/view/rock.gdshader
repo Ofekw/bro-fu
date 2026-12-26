@@ -19,6 +19,8 @@ const float LAYERS = 19.0;
 // How much of the wind's way the shadows of the clouds go, and how much of the light they take.
 const float CREEP = 0.35;
 const float OVERCAST = 0.45;
+// From where to where the last rows of rock stand.
+const vec2 LAST = vec2(640.0, 1060.0);
 
 uniform sampler2D bands : repeat_enable, filter_linear_mipmap;
 uniform vec3 sunward; // where the light back there comes from: far round to one side, so rocks show a lit flank and a dark one
@@ -26,6 +28,8 @@ uniform vec2 relief; // how far a facet has to turn towards it for none of that 
 uniform vec2 fade; // how far off things start to get lost in the distance, and how slowly
 uniform vec3 far_lit; // what a lit facet fades to
 uniform vec3 far_shade; // and one in the shade
+uniform vec4 horizon; // what the last rows sink into instead, and how much
+uniform vec4 traces; // the colour of all the bands together, and how much of them is left however far off they are
 uniform float veil; // how much of the mist there is over what stands nearest
 uniform vec2 mist_reach; // from what height up the mist gets thinner, and where it ends
 uniform float drift; // how far the wind has gone
@@ -59,17 +63,25 @@ void vertex() {
 	look_shade(lit, depth, own, added);
 	// Distance comes on top of the mist, so far rock is pale down to its foot.
 	float gone = (1.0 - exp(min(fade.x - depth, 0.0) / fade.y)) * look_air_far.a;
-	vec3 far = look_air_far.rgb;
+	float last = smoothstep(LAST.x, LAST.y, depth);
+	vec3 air = mix(look_air_far.rgb, horizon.rgb, horizon.a * last);
+	vec3 far = air;
+	float mist = 0.0;
 	if (row > -1.5 || row < -2.5) {
-		float mist = (1.0 - smoothstep(mist_reach.x, mist_reach.y, high)) * look_mist.a * mix(veil, 1.0, smoothstep(110.0, 300.0, depth));
+		mist = (1.0 - smoothstep(mist_reach.x, mist_reach.y, high)) * look_mist.a * mix(veil, 1.0, smoothstep(110.0, 300.0, depth));
 		own *= 1.0 - mist;
 		added = mix(added, look_mist.rgb + vec3(0.12, 0.05, -0.03) * (lit - 0.4), mist);
 		// The further off it stands, the less its two sides differ.
-		far = mix(mix(far_shade, far_lit, lit), far, gone);
+		far = mix(mix(far_shade, far_lit, lit), air, gone);
 	}
 	gain = own * (1.0 - gone);
 	lift = mix(added, far, gone);
 	clear = 1.0 - gone;
+	if (row > -0.5) {
+		vec3 more = max(traces.a * (1.0 - 0.5 * last) * (1.0 - mist) - gain, 0.0);
+		gain += more;
+		lift -= traces.rgb * more;
+	}
 }
 
 void fragment() {
