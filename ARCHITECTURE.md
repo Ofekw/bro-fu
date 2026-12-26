@@ -45,6 +45,8 @@ Two switches on `Main` change parts of the 3D view, also before it enters the tr
 
 A browser builds a shader the first time something uses it, which can take half a second. `Stage` draws a speck of everything in the scene while the game loads, so have every material in the tree by the end of its `_ready()`.
 
+The engine also builds every 3D material four times over for scenes lit by a sky, before anything is drawn. Nothing here is, so the page (`html/head_include` in `export_presets.cfg`) gives the browser empty programs for those, which halves the wait on a first visit. Never give the 3D view an `Environment` with a sky: on the web everything in it would vanish.
+
 In 3D the game draws at the window's own resolution with 4x MSAA. In 2D it draws a 1280 x 720 picture and scales that up. Mouse positions and the interface count in 1280 x 720 either way.
 
 ## Who owns what
