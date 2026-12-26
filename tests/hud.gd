@@ -529,6 +529,14 @@ func _who_did_it() -> void:
 		var told := _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
 		if told < 25:
 			_fail("P1's color should be beside the skull of P%d (%d pixels)" % [target + 1, told])
+		if out.head:
+			# P3 runs into it.
+			fighters[2].pos = out.head.pos + Vector2(0, 30)
+			for i: int in 12:
+				marks.tick(1.0 / 60)
+			told = _painted(await _picture(), Rect2i(mark.box()), Main.Ui.Look.CREW[0][0])
+			if told < 25 or mark.box().intersects(marks._figure(fighters[2])):
+				_fail("With P3 on top of P2's head, P1's color should still be beside its skull, but not on P3 (%d pixels)" % told)
 	fighters[2].hp = 0
 	var tints: Array[int] = []
 	for how: StringName in [&"shot", &"rally", &"beam", &"rock", &"bite"]:
@@ -687,14 +695,15 @@ func _only_stones(marks: Main.Ui.MatchHud.Marks, shown: Array[int], when: String
 			_fail("%s, P%d's stone should %s (%d pixels)" % [when, mark.id + 1, "stay" if stays else "all but go", pixels])
 
 
-# In 3D, a marker that would cover somebody else draws in to a small stone, so fighters stay visible when they run into
-# each other. A skull gets out of the way of whoever runs into it.
+# In 3D, a marker that would cover somebody else draws in to a small stone beside everyone there, so fighters stay visible
+# when they run into each other. A skull gets out of the way of whoever runs into it.
 func _scrum() -> void:
 	_open_air()
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = false
 	var fighters := game.series.fighters
-	var in_arena := game.series.arena.view.affine_inverse()
+	var arena := game.series.arena
+	var in_arena := arena.view.affine_inverse()
 	var mark := marks._marks[0]
 	var alone := mark.box().size
 	for close: bool in [true, false]:
@@ -706,6 +715,29 @@ func _scrum() -> void:
 			_fail("With P2 in front of P1's shots, only a small stone should be left of P1's marker (%s)" % size)
 		if not close and not size.is_equal_approx(alone):
 			_fail("With P2 gone, all of P1's marker should be back (%s, not %s)" % [size, alone])
+	var sides: Array[float] = []
+	for step: int in [-8, 8]:
+		fighters[1].pos = in_arena * (mark.head + Vector2(step, 0))
+		for i: int in 30:
+			marks.tick(1.0 / 60)
+		sides.append(signf(mark.stone().x - mark.head.x))
+		if mark.box().intersects(marks._figure(fighters[0])) or mark.box().intersects(marks._figure(fighters[1])):
+			_fail("With P2 on P1's head, P1's stone should lie beside both of them (%s)" % mark.box())
+	if sides[0] != sides[1]:
+		_fail("P1's stone should stay on its side when P2 crosses over P1's head")
+	# In a corner with P2 on P1's head, and P3 and P4 around them with an arm up, there's no room beside everyone.
+	for body: Main.Fighter in fighters:
+		body.pos = in_arena * [Vector2(16, 712), Vector2(20, 685), Vector2(80, 712), Vector2(46, 618)][body.id]
+		body.arm = 1.0 if body.id > 1 else 0.0
+	for i: int in 30:
+		marks.tick(1.0 / 60)
+	for body: Main.Fighter in fighters.slice(0, 2):
+		if mark.box().intersects(arena.view * Rect2(body.pos - Vector2(9, 43), Vector2(18, 18))):
+			_fail("With no room beside everyone, P1's stone should still stay off P%d's face (%s)" % [body.id + 1, mark.box()])
+	for body: Main.Fighter in fighters:
+		body.pos = Vector2(250 + 260 * body.id, 400)
+		body.arm = 0.0
+	fighters[1].pos = Vector2(900, 400)
 	fighters[2].hp = 0
 	marks.hear(&"ko", 0, 2, fighters[2].center(), 0)
 	for i: int in 50:
@@ -714,6 +746,17 @@ func _scrum() -> void:
 		marks.tick(1.0 / 60)
 	if marks._marks[2].box().intersects(marks._figure(fighters[3])):
 		_fail("P3's skull should get out of the way when P4 runs into it")
+	# P4's hair stands far out of their head once it's off, and rolls with it.
+	var loose := Series.Head.new(Vector2.ZERO, Vector2.ZERO, 1.0, arena)
+	fighters[3].hp = 0
+	fighters[3].head = loose
+	for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT]:
+		loose.spin = Vector2.UP.angle_to(way)
+		loose.pos = in_arena * (mark.head + mark.hang) - way * 34
+		for i: int in 30:
+			marks.tick(1.0 / 60)
+		if mark.box().intersects(arena.view * Rect2(loose.pos + way * 20 - Vector2(16, 16), Vector2(32, 32))):
+			_fail("P1's stone should stay off the hair of P4's loose head (%s)" % mark.box())
 
 
 # In 3D, no marker covers a raised fist, someone curled up for a dive or the ring where they'll land. That's

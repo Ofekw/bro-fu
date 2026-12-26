@@ -68,6 +68,22 @@ const CALM := 0.15
 # How far ahead it looks for that, and half the width of a fighter without their arms.
 const SOONER := 0.03
 const WAIST := 10.0
+# In a scrum the small stones lie around everyone instead of on them: half the width of a fighter with their elbows, how
+# far a stone goes for that, and what counts against a place as if it were that much farther: the way there from
+# where the stone is now, as a share of it, and being closer to somebody else. Where there's no room for that they
+# only keep off everyone's face, and half of one is this big.
+const ELBOWS := 16.0
+const OUTSIDE := 64.0
+const LOYAL := 0.35
+const STRANGER := 14.0
+const FACE := 12.0
+# The acrobat's hair stands out of a head on its own, and so does an arm for The Bro-Fu. How far the middle of everything
+# up to its tips is from the middle of the head then, and half its size. The same for the fist.
+const ACROBAT := 3
+const HAIR := 13.0
+const LOCKS := 27.0
+const ALONE := 30.0
+const MITT := 13.0
 # How fast a skull gets out of the way of someone still fighting, as a share of the way each second.
 const SLIP := 12.0
 # How long a big stone takes to get back to its usual size.
@@ -140,8 +156,13 @@ class Mark extends Marker:
 	var down := 1
 	var tall := HEAD
 	var head := Vector2.ZERO
-	# From the head to where the marker hangs when nobody else is near. Only this part is eased.
+	# From the head to where the marker hangs when nobody else is near, and how far it has got. Only this part and the
+	# step aside are eased, unless it has to jump.
+	var hang := Vector2.ZERO
 	var home := Vector2.ZERO
+	var jumps := false
+	# How far it is out of the way of everyone else from there: beside a scrum, or as a skull.
+	var aside := Vector2.ZERO
 	# Hanging beyond the feet, because the screen ends over the head.
 	var low := false
 	# Which way is out, away from the fighter: -1 is up the screen.
@@ -162,9 +183,8 @@ class Mark extends Marker:
 	var named := 0.0
 	# Counts down while their kit stays away, because somebody else was in its place.
 	var calm := 0.0
-	# Time since they went down, and where their marker moved to for it.
+	# Time since they went down.
 	var gone := INF
-	var aside := Vector2.ZERO
 	# How far their marker is out of the way of a pose, how tall that is and how much room the others leave for it.
 	var brace := 0.0
 	var peak := RAISED
@@ -501,12 +521,41 @@ static func _pace(body: Fighter) -> Vector2:
 	return body.velocity if body.hp > 0 else body.head.velocity if body.head else Vector2.ZERO
 
 
-# All of them, up to the top of their head.
-func _figure(body: Fighter) -> Rect2:
+# All of them, up to the top of their head and this far to each side.
+func _figure(body: Fighter, side := WAIST) -> Rect2:
+	if body.hp <= 0:
+		return _remains(body)
+	return _patch(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down), Vector2(side, HEAD * 0.5))
+
+
+# All there is to see of a head on its own, or of a hand out of the ground. An arm for The Bro-Fu points up until
+# it's answered, then at the other one.
+func _remains(body: Fighter) -> Rect2:
+	var all := _space(body)
+	var middle := _middle(body)
+	if body.head and body.id == ACROBAT:
+		var way := Vector2(0, -body.head.down).rotated(body.head.spin * body.head.down)
+		all = all.merge(_patch(middle + way * HAIR, Vector2.ONE * LOCKS))
+	var pair := series.bro(body.id)
+	if pair and body.arm > 0.0:
+		var way := Vector2(0, -arena.down)
+		if pair.hum > 0.0:
+			way = arena.delta(middle, _middle(series.teammate(body))).normalized()
+		all = all.merge(_patch(middle + way * ALONE, Vector2.ONE * MITT))
+	return all
+
+
+# Their face, which is all of a head on its own.
+func _face(body: Fighter) -> Rect2:
 	if body.hp <= 0:
 		return _space(body)
-	var half := arena.view.basis_xform(Vector2(WAIST, HEAD * 0.5)).abs()
-	return Rect2(pin(body.pos + Vector2(0, body.settle - HEAD * 0.5 * body.down)) - half, half * 2.0)
+	return _patch(body.pos + Vector2(0, body.settle - (HEAD - FACE) * body.down), Vector2.ONE * FACE)
+
+
+# A piece of the arena on screen, from its middle and half its size.
+func _patch(middle: Vector2, half: Vector2) -> Rect2:
+	var on := arena.view.basis_xform(half).abs()
+	return Rect2(pin(middle) - on, on * 2.0)
 
 
 # Someone about to punch or dive, or doing it, or with an arm up for The Bro-Fu. That pose is all the warning
@@ -845,20 +894,21 @@ func _place(dt: float) -> void:
 			continue
 		_size(mark, dt)
 		var below := mark.low
-		var hang := _hang(mark)
-		_draw_in(body, mark, hang, dt)
+		mark.hang = _hang(mark)
+		_draw_in(body, mark, mark.hang, dt)
 		# To change sides it slides across its fighter, but never across a pose the others have to see. Under
 		# the feet it doesn't move while that pose grows.
-		var jumps := still or not mark.placed or (mark.low and mark.brace > 0.0) or (mark.low != below and _bracing(body))
-		mark.home = mark.home.lerp(hang, 1.0 if jumps else 1.0 - exp(-dt * 22.0))
+		mark.jumps = still or not mark.placed or (mark.low and mark.brace > 0.0) or (mark.low != below and _bracing(body))
+		mark.home = mark.home.lerp(mark.hang, 1.0 if mark.jumps else 1.0 - exp(-dt * 22.0))
 		mark.placed = true
-		mark.at = mark.head + mark.home
+		mark.owner = pin(_middle(body))
 		mark.out = 1 if mark.home.y > 1.0 else -1
 		rows.append(mark)
 		if body.hp > 0 and mark.room > 0.0:
 			rows.append(_reserve(mark.pose, _pose(body), mark.room))
 		if body.hp > 0 and body.diving and _lands(body):
 			rows.append(_reserve(mark.landing, _landing(body), mark.brace))
+	_clear_out(dt)
 	# A button beyond a marker needs room as well, so for now they're one.
 	var more: Array[Vector2] = []
 	for mark: Mark in _marks:
@@ -909,6 +959,102 @@ func _place(dt: float) -> void:
 			if not asks.alone:
 				asks.at = _next_to(mark, asks.half(), BEYOND)
 			asks.whole = move_toward(asks.whole, _room_for(body, asks.box(), blows), dt / BLINK)
+
+
+# Hangs everyone's marker, and those that would lie on somebody in a scrum around all of them. The ones that say who did it
+# choose first, because they need the most room.
+func _clear_out(dt: float) -> void:
+	var bodies: Dictionary[int, Rect2] = {}
+	var places: Dictionary[int, Rect2] = {}
+	var taken: Array[Rect2] = []
+	var faces: Array[Rect2] = []
+	var inside: Array[Mark] = []
+	if _marks.any(func(mark: Mark) -> bool: return mark.calm > 0.0):
+		for body: Fighter in series.fighters:
+			if _in_play(body):
+				var posing := body.hp > 0 and _bracing(body)
+				bodies[body.id] = _pose(body) if posing else _figure(body, ELBOWS)
+				taken.append(bodies[body.id])
+				faces.append(bodies[body.id] if posing else _face(body))
+				if body.hp > 0 and body.diving and _lands(body):
+					taken.append(_landing(body))
+					faces.append(_landing(body))
+		for id: int in bodies:
+			var mark := _marks[id]
+			var half := mark.snug if mark.calm > 0.0 else mark.full
+			places[id] = Rect2(mark.head + mark.hang - half, half * 2.0)
+			if mark.calm > 0.0 and _meets(places[id], bodies.values()):
+				inside.append(mark)
+			else:
+				taken.append(places[id])
+				faces.append(places[id])
+	var steps: Dictionary[int, Vector2] = {}
+	for telling: bool in [true, false]:
+		for mark: Mark in inside:
+			if mark.tells() == telling:
+				var place := places[mark.id]
+				var step := _way_out(mark, place, bodies, taken)
+				if step == Vector2.INF:
+					step = _way_out(mark, place, bodies, faces)
+				steps[mark.id] = step if step != Vector2.INF else Vector2.ZERO
+				place.position += steps[mark.id]
+				taken.append(place)
+				faces.append(place)
+	for body: Fighter in series.fighters:
+		if _in_play(body):
+			var mark := _marks[body.id]
+			mark.aside = mark.aside.lerp(steps.get(mark.id, Vector2.ZERO), 1.0 if mark.jumps else 1.0 - exp(-dt * 22.0))
+			mark.at = mark.head + mark.home + mark.aside
+
+
+# The shortest way from there to a place where a small stone covers nothing of that, or INF if there is none. It would
+# rather stay on the side it's on, and closer to its own fighter than to anyone else.
+func _way_out(mark: Mark, from: Rect2, bodies: Dictionary[int, Rect2], taken: Array[Rect2]) -> Vector2:
+	var most := OUTSIDE + from.size.x * 0.5
+	var across: Array[float] = [0.0]
+	var along: Array[float] = [0.0]
+	for space: Rect2 in taken:
+		for x: float in [space.position.x - Spread.SIDE - from.end.x, space.end.x + Spread.SIDE - from.position.x]:
+			if absf(x) < most:
+				across.append(x)
+		for y: float in [space.position.y - Spread.SIDE - from.end.y, space.end.y + Spread.SIDE - from.position.y]:
+			if absf(y) < most:
+				along.append(y)
+	var best := Vector2.INF
+	var least := INF
+	for x: float in across:
+		for y: float in along:
+			if maxf(absf(x), absf(y)) >= least:
+				continue
+			var step := Vector2(x, y)
+			var far := step.length()
+			var cost := far + step.distance_to(mark.aside) * LOYAL
+			if cost >= least or far > most:
+				continue
+			var place := Rect2(from.position + step, from.size)
+			if not Rect2(Vector2.ZERO, SCREEN).encloses(place) or _meets(place, taken):
+				continue
+			var near := _apart(place, bodies[mark.id])
+			for body: Rect2 in bodies.values():
+				if _apart(place, body) < near:
+					cost += STRANGER
+					break
+			if cost < least:
+				least = cost
+				best = step
+	return best
+
+
+static func _meets(place: Rect2, spaces: Array) -> bool:
+	for space: Rect2 in spaces:
+		if space.intersects(place):
+			return true
+	return false
+
+
+# How much air there is between two parts of the screen.
+static func _apart(one: Rect2, other: Rect2) -> float:
+	return ((one.get_center() - other.get_center()).abs() - (one.size + other.size) * 0.5).max(Vector2.ZERO).length()
 
 
 # A skull gets out of the way of whoever is still fighting: to the side, or away from the ground. Returns whether

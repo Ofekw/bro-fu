@@ -56,6 +56,8 @@ const CAUSE := 19.0
 # The stone of whoever knocked them out has a beak that points at the skull: how long it is, the air in front of it,
 # and how long that stone takes to go.
 const BEAK := 5.0
+# How far the beak of a small stone sticks out.
+const POINTS := 7.0
 const AIR := 5.0
 const LEAVES := 0.2
 # A bar of gold, one unit high: all of it, then its front, its top and its end.
@@ -108,9 +110,13 @@ var hollow := false
 var rim := true
 # How solid the kit is.
 var seen := 1.0
-# How far it has drawn in to just its stone, from 0 to 1, and half the room it would take on screen if it hadn't.
+# How far it has drawn in to just its stone, from 0 to 1, and half the room it takes on screen before and after that.
+# While it says who knocked them out, all of it stays, only smaller.
 var tight := 0.0
 var full := Vector2.ZERO
+var snug := Vector2.ZERO
+# Where its fighter is on screen. The small stone has a beak that points there.
+var owner := Vector2.ZERO
 var spent := 0.0
 var loaded := 0.0
 # Shots before the last refill, so the new ones can pop.
@@ -165,9 +171,12 @@ func measure(dt := INF) -> void:
 	if tells():
 		right = _culprit() + STONE * 1.2 + EDGE
 	var tall := maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL else 0.0)
-	full = Vector2(left + right, tall) * 0.5 * zoom / lerpf(1.0, SNUG, tight)
-	right = lerpf(right, left, tight)
-	half = Vector2(left + right, lerpf(tall, TALL * grow, tight)) * 0.5 * zoom
+	var size := zoom / lerpf(1.0, SNUG, tight)
+	full = Vector2(left + right, tall) * 0.5 * size
+	snug = (full if tells() else Vector2(left, TALL * 0.5 * grow) * size) * SNUG
+	var shut := _shut()
+	right = lerpf(right, left, shut)
+	half = Vector2(left + right, lerpf(tall, TALL * grow, shut)) * 0.5 * zoom
 	var start := (left - right) * 0.5
 	_shift = 0.0 if _still or is_inf(_start) else _shift + _start - start
 	_start = start
@@ -192,6 +201,11 @@ func _width() -> float:
 # Whether it says who knocked them out, and how far that stone is from theirs, from middle to middle.
 func tells() -> bool:
 	return by >= 0 and told > 0.0
+
+
+# How much of everything beside the stone is gone because the tag has drawn in.
+func _shut() -> float:
+	return 0.0 if tells() else tight
 
 
 func _culprit() -> float:
@@ -219,7 +233,7 @@ func gun() -> Vector2:
 
 # "strength" fades all of it, stone included.
 func draw(on: CanvasItem, strength := 1.0) -> void:
-	var open := 1.0 - tight
+	var open := 1.0 - _shut()
 	var light := Color(1, 1, 1, strength * seen * open)
 	var leaves := minf(1.0, told / LEAVES)
 	if hops:
@@ -257,8 +271,19 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 		on.draw_set_transform(gun(), 0.0, Vector2.ONE * zoom * grow * opened * (1.0 + bump))
 		on.draw_mesh(_plate(), null, Transform2D.IDENTITY, light)
 		Type.draw(on, _icon, Vector2(0, -ICON * 0.5), ICON, tint, Type.MID)
+	var points := tight > 0.0
+	if points:
+		# Between the dark edge of the stone and the stone itself, so the two are one shape.
+		var way := (owner - stone()).angle()
+		var long := Vector2(tight, 1.0) * zoom * grow
+		on.draw_set_transform(stone(), way, long)
+		on.draw_mesh(_beak(id, true), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
+		on.draw_set_transform(stone(), 0.0, Vector2.ONE * zoom * grow)
+		on.draw_mesh(_edge(id), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
+		on.draw_set_transform(stone(), way, long)
+		on.draw_mesh(_beak(id, false), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
 	on.draw_set_transform(stone(), 0.0, Vector2.ONE * zoom * grow)
-	on.draw_mesh(_stone(id, rim, hollow), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
+	on.draw_mesh(_stone(id, rim, hollow, points), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
 	if flash > 0.0:
 		var share := flash / FLASH
 		on.draw_mesh(_ring(id), null, Transform2D(0, Vector2.ONE * (1.6 - 0.6 * share), 0, Vector2.ZERO), Color(Look.HOT, share * strength))
@@ -292,12 +317,16 @@ static func _slot(player: int, most: int, shot: int) -> float:
 	return SHOT * Badge.ROOM[player] * 0.5 + minf(STEP, MOST / most) * shot
 
 
-static func _stone(player: int, lit: bool, empty := false) -> ArrayMesh:
-	var key := Vector2i(player, 2 if empty else int(lit))
+# "bare" leaves out the dark edge.
+static func _stone(player: int, lit: bool, empty := false, bare := false) -> ArrayMesh:
+	var key := Vector2i(player, (2 if empty else int(lit)) + 3 * int(bare))
 	if not _stones.has(key):
 		var ring := Badge.ring(player, Vector2.ZERO, STONE)
 		var sheet := Pen.Sheet.new()
-		sheet.fill(ring, [Look.INK], EDGE)
+		if not bare:
+			sheet.fill(ring, [Look.INK], EDGE)
+		elif empty:
+			sheet.fill(ring, [Look.INK], RIM)
 		if empty:
 			sheet.frame(Badge.ring(player, Vector2.ZERO, STONE + RIM), Look.CREW[player][0], SHELL)
 		else:
@@ -315,6 +344,26 @@ static func _ring(player: int) -> ArrayMesh:
 		sheet.frame(Badge.ring(player, Vector2.ZERO, STONE + EDGE), Color.WHITE, 2.4)
 		_rings[player] = sheet.bake()
 	return _rings[player]
+
+
+# The dark edge of a stone, and the beak it has in a scrum: that one's own dark edge, or what's inside.
+static func _edge(player: int) -> ArrayMesh:
+	var key := Vector2i(player, 6)
+	if not _stones.has(key):
+		var sheet := Pen.Sheet.new()
+		sheet.fill(Badge.ring(player, Vector2.ZERO, STONE), [Look.INK], EDGE)
+		_stones[key] = sheet.bake()
+	return _stones[key]
+
+
+static func _beak(player: int, dark: bool) -> ArrayMesh:
+	var key := Vector2i(player, 7 + int(dark))
+	if not _stones.has(key):
+		var sheet := Pen.Sheet.new()
+		var beak := PackedVector2Array([Vector2(STONE * 1.2 + POINTS, 0), Vector2(0, BEAK), Vector2(0, -BEAK)])
+		sheet.fill(beak, [Look.INK if dark else Look.CREW[player][0]], LINE if dark else 0.0)
+		_stones[key] = sheet.bake()
+	return _stones[key]
 
 
 # A player's stone with a beak on its left.
