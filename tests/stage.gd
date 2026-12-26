@@ -22,8 +22,9 @@ static func only(toy: StringName) -> Arena.Rules:
 	return rules
 
 
-## 1280x608 of open air with nothing in it.
+## 1280x608 of open air with nothing in it. It stays the way up it is, in this match and on every map after.
 static func clear(arena: Arena) -> Arena:
+	arena.rules.restless = false
 	arena.set_world(Arena.Rules.World.NORMAL)
 	arena.turn = null
 	arena.width = COLUMNS * Ground.CELL

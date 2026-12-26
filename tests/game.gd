@@ -694,6 +694,7 @@ func _mouse_setup() -> void:
 
 func _default_loadout() -> void:
 	_fresh_game()
+	game.rules.restless = false
 	game.next_seed = 108
 	_key(KEY_F)
 	_pad(3, JOY_BUTTON_A)
@@ -2950,6 +2951,7 @@ func _pause_guard() -> void:
 func _fresh_cpus() -> void:
 	for seed_key: int in [108, 109]:
 		_fresh_game()
+		game.rules.restless = false
 		game.next_seed = seed_key
 		for id: int in 4:
 			_key(KEY_C)

@@ -226,6 +226,7 @@ func _check_landing() -> void:
 func _rules(wide: bool) -> Rules:
 	var rules := Rules.new()
 	rules.wide = wide
+	rules.restless = false
 	return rules
 
 

@@ -553,6 +553,7 @@ func _desk_starts() -> void:
 				rules.lifts = lifts
 				rules.seconds = 15
 				rules.photo_finish = false
+				rules.restless = false
 				var idle := Series.new(inputs, 108, Series.Mode.DESK, rules)
 				_ticks(idle, 3200)
 				if idle.scores.max() or idle.phase != Series.Phase.DONE:
@@ -653,6 +654,7 @@ func _unclaimed_jobs() -> void:
 		var rules := Arena.Rules.new()
 		rules.seconds = 15
 		rules.photo_finish = false
+		rules.restless = false
 		var game := Series.new(inputs, 108, mode, rules)
 		for i: int in 3:
 			for id: int in game.fighters.size():

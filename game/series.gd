@@ -269,6 +269,7 @@ func _open_map() -> void:
 	if arena:
 		arena.close()
 	arena = Arena.new(_seed_of(map), players.size(), rules, _next)
+	arena.wind(timed)
 	_next = null
 	arena.shattered.connect(_glass)
 	arena.rockfall.connect(_rockfall)
@@ -456,6 +457,7 @@ func step(dt: float) -> void:
 		# The match clock stops for a turn, from the tick it starts on.
 		elapsed -= dt
 		return
+	_stir()
 	_hang(dt)
 	if charging and prize.cooldown <= 0:
 		event.emit(&"gong", -1, -1, pinata.pos if pinata else prize.pos, prize.world)
@@ -907,7 +909,7 @@ func _collect() -> void:
 			crate.visitors.append(taker.id)
 			event.emit(&"ammo", taker.id, -1, taker.center(), amount)
 	var pad := arena.special()
-	if not pad or pad.cooldown > 0:
+	if not pad or pad.cooldown > 0 or coming_in > 0:
 		return
 	var winner := _catcher() if rules.pinata else _claimant(pad.pos)
 	if not winner:
@@ -935,6 +937,19 @@ func _collect() -> void:
 	pinata = null
 	if not pad.take():
 		arena.pickups.clear()
+
+
+# Every so often the canyon turns by itself, with the same warning as for a prize. Never while a prize is in the air, and
+# never so late that it would get in the way of the end.
+func _stir() -> void:
+	var left := rules.seconds - PHOTO - elapsed if timed else WARNING - elapsed
+	if coming or left <= HEADS_UP or (pinata and pinata.loose):
+		return
+	coming = arena.stirs(pinata != null and pinata.bands < Pinata.BANDS)
+	if coming:
+		coming_in = HEADS_UP
+		_bringer = null
+		event.emit(&"omen", -1, -1, Vector2.ZERO, coming)
 
 
 # Keeps the prize up, swinging, or flying once it has burst. One that nobody catches goes back up a hit from bursting.
@@ -1224,7 +1239,7 @@ func _change_world(world: Rules.World, taker: Fighter) -> void:
 		body.align_gravity()
 	if arena.turn:
 		_uproot()
-	event.emit(&"world", taker.id, -1, taker.center(), world)
+	event.emit(&"world", taker.id if taker else -1, -1, taker.center() if taker else Vector2.ZERO, world)
 
 
 func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:

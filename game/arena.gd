@@ -41,6 +41,18 @@ const TURN_TIME := 0.7
 const FALL_TIME := 0.9
 ## How long it lies there.
 const LYING := 12.0
+# The turns the canyon makes by itself, with nobody taking a prize for them.
+const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL]
+# How many seconds into a round it warns of one. The first prize has just rung by then, and most rounds are over in about
+# six seconds, so any later and a lot of them would never see a turn.
+const FIRST_STIR := Vector2(1.5, 2.5)
+# How many seconds after it has turned back it warns of the next.
+const NEXT_STIR := Vector2(4.0, 8.0)
+# The same on a map that's played for time: about one every 16 seconds, with the eight it stays turned.
+const FIRST_TIMED_STIR := Vector2(4.0, 7.0)
+const NEXT_TIMED_STIR := Vector2(5.0, 8.0)
+# How much longer it holds back for whoever has begun on the prize. Four out of five need no more than this to burst it.
+const PATIENCE := 2.0
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
 # How long after a round stone gets going its way is worked out for before that, in seconds.
@@ -244,6 +256,11 @@ class Pickup:
 		air = 0
 		moves += 1
 
+	## Ring no sooner than this many seconds from now, and fill up again until then.
+	func wait(time: float) -> void:
+		cooldown = maxf(cooldown, time)
+		charge_time = cooldown
+
 	func pull_in() -> void:
 		_stops = _shelter
 		_put(mini(_next, _stops.size() - 1))
@@ -441,6 +458,12 @@ var _sides: Dictionary[Rules.World, Slice] = {}
 var _surveys: Dictionary[Rules.World, Survey] = {}
 # The turning effect someone has set off, until it hits.
 var _due := Rules.World.NORMAL
+# The one the canyon brings by itself next, how long until it says so, and how long it rests after each. No rest means
+# that nobody has wound its clock.
+var _stir := Rules.World.NORMAL
+var _stir_in := INF
+var _rest := Vector2.ZERO
+var _restless := RandomNumberGenerator.new()
 # Tipped over it's still the same rock, so what goes from one side goes from the other as well. These
 # are the holes, and the cells of whole pieces, that either of the two has yet to lose, oldest first.
 var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [] }
@@ -1030,6 +1053,8 @@ func set_world(effect: Rules.World) -> void:
 	_due = Rules.World.NORMAL
 	world = effect
 	world_left = LYING if effect == Rules.World.TILT else rules.duration if effect else 0.0
+	# Its clock stands still for as long as an effect lasts, whoever brought that.
+	_wind(Vector2.ZERO if effect else _rest)
 	if down != before:
 		# A crate's box stays put, then falls the new way.
 		for crate: Cache in caches:
@@ -1118,7 +1143,7 @@ func work() -> void:
 
 # The effects on their way that turn the rock, soonest first.
 func _upcoming() -> Array[Rules.World]:
-	var line: Array[Rules.World] = [_due]
+	var line: Array[Rules.World] = [_due, _stir]
 	if not pickups.is_empty():
 		line.append_array(pickups[0].line())
 	var soon: Array[Rules.World] = []
@@ -1126,6 +1151,45 @@ func _upcoming() -> Array[Rules.World]:
 		if Rules.turns(effect) and effect not in soon:
 			soon.append(effect)
 	return soon
+
+
+## Start the clock the canyon turns by, with nobody doing anything for it. Its dice are its own, so everything else on
+## the map stays where it is.
+func wind(timed: bool) -> void:
+	_restless.seed = map_seed ^ 0x4D8B7
+	_rest = NEXT_TIMED_STIR if timed else NEXT_STIR
+	_wind(FIRST_TIMED_STIR if timed else FIRST_STIR)
+
+
+# Pick the next turn and when it comes. If the prize will need one of the other sides anyway it's that one, because
+# growing two of them takes longer than many a round.
+func _wind(wait: Vector2) -> void:
+	_stir = Rules.World.NORMAL
+	_stir_in = INF
+	if not rules.restless or not wait:
+		return
+	var off := Rules.ALL_WORLDS & ~rules.worlds
+	var turns := STIRS.filter(func(effect: Rules.World) -> bool: return not off & (1 << (effect - 1)))
+	var wanted := _upcoming().filter(func(effect: Rules.World) -> bool: return effect in turns)
+	if wanted:
+		turns = wanted.slice(0, 1)
+	if turns:
+		_stir_in = _restless.randf_range(wait.x, wait.y)
+		_stir = turns[_restless.randi_range(0, turns.size() - 1)]
+
+
+## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow, and
+## a while for whoever has begun on the prize. One that's still up goes away, and rings again once the rock is back.
+func stirs(begun: bool) -> Rules.World:
+	if _stir_in > (-PATIENCE if begun else 0.0) or _surveys.has(_stir):
+		return Rules.World.NORMAL
+	_stir_in = INF
+	var side := other_side(_stir)
+	way = side.ground.tipped if _stir == Rules.World.ROLL else _restless.randi_range(0, 1) * 2 - 1
+	for pad: Pickup in pickups:
+		# A second's warning, and then as long as it always shows before it rings.
+		pad.wait(1.0 + PRIZE_PREVIEW)
+	return _stir
 
 
 ## Let whatever has come loose shake, then come down until there's nothing left of it.
@@ -1335,6 +1399,7 @@ func advance(dt: float) -> void:
 		if world_left <= 0.00001:
 			set_world(Rules.World.NORMAL)
 		return
+	_stir_in -= dt
 	for pad: Pickup in pickups:
 		pad.cooldown = maxf(0.0, pad.cooldown - dt)
 		settle(pad, dt)

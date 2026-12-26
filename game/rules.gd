@@ -58,6 +58,7 @@ const OPTIONS := {
 	&"first": [First.MIX, First.SUIT, First.WORLD],
 	&"shield": TOGGLE,
 	&"duration": [4, 6, 8, 10, 12, 15],
+	&"restless": TOGGLE,
 	&"lifts": TOGGLE,
 	&"glass": TOGGLE,
 	&"pods": TOGGLE,
@@ -115,6 +116,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var first := First.MIX
 @export var shield := false
 @export var duration := 8
+## The canyon also turns by itself, about once a round.
+@export var restless := true
 @export var lifts := true
 @export var glass := true
 @export var pods := true

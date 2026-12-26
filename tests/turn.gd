@@ -1,6 +1,7 @@
 extends SceneTree
 
-# Swing and Roll: every map has other sides, and the fight carries on from one to another.
+# Swing and Roll: every map has other sides, and the fight carries on from one to another. Whoever takes the prize for it
+# turns the rock, and about once a round it turns by itself.
 
 const Arena = preload("res://game/arena.gd")
 const Blueprint = preload("res://game/blueprint.gd")
@@ -12,6 +13,7 @@ const Framing = preload("res://game/framing.gd")
 const Ground = preload("res://game/ground.gd")
 const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
+const Pinata = preload("res://game/pinata.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 
@@ -19,9 +21,11 @@ const STEP := 1.0 / 60
 const SWING := Rules.World.SWING
 const ROLL := Rules.World.ROLL
 const NORMAL := Rules.World.NORMAL
-# In ticks: how long a turn takes, and how soon after a map opens somebody can take its first prize.
+# In ticks: how long a turn takes, how soon after a map opens somebody can take its first prize, and how long people
+# wait at the least before a map starts.
 const TURN := 42
 const TO_PRIZE := 148
+const WAIT := 44
 
 var _failed := false
 
@@ -42,6 +46,13 @@ func _initialize() -> void:
 	_check_order()
 	_check_camera()
 	_check_leaks()
+	_check_restless(Series.Mode.LAST)
+	_check_restless(Series.Mode.DESK)
+	_check_patience()
+	_check_put_away()
+	_check_switched_off()
+	_check_cut_short()
+	_check_cpus(NORMAL)
 	quit(int(_failed))
 
 
@@ -321,7 +332,7 @@ func _clocks(game: Series) -> Array:
 
 
 # A second's warning each way. The rock swings the way whoever took the prize is facing, then back.
-# It only ever rolls the way it grew.
+# It only ever rolls the way it grew. Meanwhile the canyon doesn't turn by itself as well.
 func _check_timing(effect: Rules.World) -> void:
 	var due := [
 		[0, &"omen", 0, effect], [60, &"world", 0, effect], [102, &"turned", -1, effect],
@@ -330,6 +341,7 @@ func _check_timing(effect: Rules.World) -> void:
 	for facing: int in [-1, 1]:
 		var rules := _rules(true, effect)
 		rules.pinata = false
+		rules.restless = facing > 0
 		var game := _match(6, rules, 2)
 		var arena := game.arena
 		var taker := Fighter.new(0, 0, arena.pickups[0].pos, arena)
@@ -405,21 +417,26 @@ func _check_closing(effect: Rules.World) -> void:
 				_fail("The far side's crate %d stayed out at %s (grown first: %s)" % [i + 1, side.caches[i].pos, grown])
 
 
-# CPUs get going again on the new side, and a match that turns still plays out the same every time.
+# CPUs get going again on the new side, and a match that turns still plays out the same every time. Without an effect
+# to bring, the rock turns by itself.
 func _check_cpus(effect: Rules.World) -> void:
 	var turns := 0
 	var watched := 0
 	var idle := 0
 	var ends := {}
+	# By itself it turns about once a round, so that takes more of them.
+	var ticks := 1700 if effect else 3400
 	for key: int in [0, 1, 2, 0]:
-		var game := _match(key, _rules(key % 2 == 0, effect), 4, Series.Mode.SLAYER, true)
+		var rules := _rules(key % 2 == 0, effect)
+		rules.restless = not effect
+		var game := _match(key, rules, 4, Series.Mode.SLAYER, true)
 		var minds: Array[Cpu] = []
 		for id: int in 4:
 			minds.append(Cpu.new(key, id))
 		# Where everyone was when the last turn ended, until they've left.
 		var spots := {}
 		var since := 0
-		for tick: int in 1700:
+		for tick: int in ticks:
 			for i: int in 4:
 				if game.fighters[i].hp > 0:
 					minds[i].drive(STEP, game, game.fighters[i], game.controls.seats[i])
@@ -443,9 +460,9 @@ func _check_cpus(effect: Rules.World) -> void:
 		var end := [_middles(game), game.scores]
 		if ends.get_or_add(key, end) != end:
 			_fail("Seed %d didn't play out the same way twice" % key)
-	print("%s: CPUs turned it %d times, %d of %d still where they landed after 1.5 s" % [Rules.WORLD_NAMES[effect], turns, idle, watched])
+	print("%s: CPUs turned it %d times, %d of %d still where they landed after 1.5 s" % [Rules.WORLD_NAMES[effect] if effect else "ANY", turns, idle, watched])
 	if turns < 8:
-		_fail("CPUs hardly ever take the prize that turns the rock")
+		_fail("The rock hardly ever turns while CPUs play")
 	if idle * 4 > watched:
 		_fail("CPUs stand about after a turn")
 
@@ -608,10 +625,184 @@ func _leave() -> Dictionary:
 	}
 
 
+# With nobody taking anything, the canyon turns by itself: inside its window, with a full second's warning, to a side that
+# has grown by then. It turns back, and some time later it goes again, but never right before the end.
+func _check_restless(mode: Series.Mode) -> void:
+	var timed := mode == Series.Mode.DESK
+	var first := Arena.FIRST_TIMED_STIR if timed else Arena.FIRST_STIR
+	var later := Arena.NEXT_TIMED_STIR if timed else Arena.NEXT_STIR
+	var kinds := {}
+	var again := 0
+	for key: int in 24:
+		var rules := _rules(key % 2 == 0)
+		rules.restless = true
+		# A sword fight never has a prize for the canyon to go by.
+		rules.swords = key % 5 == 4
+		var game := _match(key, rules, 2 + key % 3, mode)
+		var arena := game.arena
+		for tick: int in WAIT:
+			arena.work()
+		var told := _heard(game, rules.seconds if timed else Series.SHRINK)
+		var last: float = (rules.seconds - Series.PHOTO if timed else Series.WARNING) - Series.HEADS_UP
+		# How long after the one before each of them comes. The match clock stops for a turn.
+		var gaps := [first, Vector2.ONE, Vector2.ZERO, Vector2.ONE * (rules.duration - 1), Vector2.ONE, Vector2.ZERO]
+		var before := 0.0
+		var right := told.size() >= 3
+		for i: int in told.size():
+			var part := i % 6
+			var kind: int = told[i - part][3] if part < 3 else NORMAL
+			var gap: float = told[i][0] - before
+			var window: Vector2 = gaps[part] if part or not i else later
+			before = told[i][0]
+			right = right and told[i].slice(1, 4) == [[&"omen", &"world", &"turned"][part % 3], -1, kind]
+			right = right and gap > window.x - 2 * STEP and gap < window.y + 2 * STEP
+			if not part:
+				kinds[kind] = true
+				again += int(i > 0)
+				right = right and before < last + STEP
+				if kind == ROLL and told[i][4] != arena._sides[ROLL].ground.tipped:
+					_fail("Seed %d: the canyon says it rolls the way it didn't grow" % key)
+				if not told[i][5]:
+					_fail("Seed %d: the side the canyon turns to was still growing when it said so" % key)
+		if not right:
+			_fail("Seed %d: left alone, the canyon did this: %s" % [key, told])
+	if kinds.size() != Arena.STIRS.size() or kinds.has(NORMAL):
+		_fail("Left alone, the canyon only makes these turns: %s" % [kinds.keys()])
+	if not again:
+		_fail("Left alone, the canyon never turns a second time")
+
+
+# Play on until this far into the map, and list what the match says about its world: when, what, who brought it, which,
+# the way the rock goes, and whether that side had grown by then. A round that's over goes on until the next map opens.
+func _heard(game: Series, until: float) -> Array:
+	var told := []
+	var now := [0.0, []]
+	var here := game.arena
+	var listen := func(kind: StringName, actor: int, _b: int, _p: Vector2, data: int) -> void:
+		if kind in [&"omen", &"world", &"turned"]:
+			told.append([now[0], kind, actor, data, here.way, data in now[1]])
+	game.event.connect(listen)
+	while game.arena == here and game.elapsed < until and game.phase != Series.Phase.DONE:
+		now[0] = game.elapsed
+		now[1] = here._sides.keys()
+		_tick(game)
+	game.event.disconnect(listen)
+	return told
+
+
+# It holds back until the other side has grown, a while for whoever has begun on the prize, and for as long as it takes
+# while that's in the air.
+func _check_patience() -> void:
+	var rules := _rules(true)
+	rules.restless = true
+	var twin := _match(6, rules, 2).arena
+	var growing := 0.0
+	while not twin._sides.has(twin._stir):
+		twin.work()
+		growing += STEP
+	var early := _match(6, rules, 2)
+	early.arena._stir_in = 0.0
+	while not early.coming and early.phase == Series.Phase.PLAY:
+		_tick(early)
+	if growing < 0.5 or absf(early.elapsed - growing) > 2 * STEP:
+		_fail("The other side takes %.2f s to grow, and the canyon waited %.2f s for it" % [growing, early.elapsed])
+	for hits: int in Pinata.BANDS + 1:
+		var game := _match(6, rules, 2)
+		_grow(game.arena)
+		while not game.pinata.hanging():
+			_tick(game)
+		for i: int in hits:
+			game._whack(game.fighters[0], Vector2.RIGHT)
+		game.arena._stir_in = 0.0
+		var start := game.elapsed
+		while not game.coming and game.phase == Series.Phase.PLAY:
+			_tick(game)
+		var due: float = Pinata.LIFE if hits == Pinata.BANDS else Arena.PATIENCE if hits else 0.0
+		if absf(game.elapsed - start - due) > 0.1:
+			_fail("After %d hits on the prize the canyon waited %.2f s, not %.2f" % [hits, game.elapsed - start, due])
+
+
+# Nobody gets the prize during that second, not even if it was about to ring with them right there. One that changes the
+# world rings once the rock is back, and the turn it brings winds the canyon's clock again.
+func _check_put_away() -> void:
+	var rules := _rules(true, SWING)
+	rules.restless = true
+	rules.pinata = false
+	var game := _match(6, rules, 2)
+	var pad := game.arena.pickups[0]
+	_grow(game.arena)
+	pad.cooldown = STEP
+	game.arena._stir_in = 0.0
+	var told := []
+	for until: float in [rules.duration + 1.1, rules.duration + 4.0]:
+		# Whatever the turn did to them, somebody's standing there again.
+		game.fighters[0] = Fighter.new(0, 0, pad.pos, game.arena)
+		told.append_array(_heard(game, until))
+	var takers := told.map(func(news: Array) -> int: return news[2])
+	if takers != [-1, -1, -1, -1, -1, -1, 0, 0, -1] or absf(told[6][0] - told[4][0] - Arena.PRIZE_PREVIEW) > 0.05:
+		_fail("With somebody at the prize while the canyon turns by itself: %s" % [told])
+	var due := [game.arena._stir_in]
+	_turn(game, SWING)
+	due.append(game.arena._stir_in)
+	if due[0] != INF or due[1] < Arena.NEXT_STIR.x or due[1] > Arena.NEXT_STIR.y:
+		_fail("During a turn somebody brought and after it, the canyon's own is this far off: %s" % [due])
+
+
+# Without the rule only people turn the rock, and nothing else about the match changes. With only one of the two turns
+# left on it's always that one, and with neither there's none.
+func _check_switched_off() -> void:
+	var played := []
+	for restless: bool in [false, true]:
+		var rules := _rules(true)
+		rules.restless = restless
+		var game := _match(3, rules, 4, Series.Mode.SLAYER, true)
+		var minds := range(4).map(func(id: int) -> Cpu: return Cpu.new(3, id))
+		var told := []
+		game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
+			told.append([kind, actor, target, at, data])
+		)
+		for tick: int in 1700:
+			if restless:
+				# This one has a clock, but it has stopped.
+				game.arena._stir_in = INF
+			for i: int in 4:
+				if game.fighters[i].hp > 0:
+					minds[i].drive(STEP, game, game.fighters[i], game.controls.seats[i])
+			_tick(game)
+		played.append(told)
+	if played[0] != played[1]:
+		_fail("Switching off the canyon's own turns changes more than that")
+	for worlds: int in [0, 1 << (ROLL - 1)]:
+		for key: int in 6:
+			var rules := _rules(true)
+			rules.restless = true
+			rules.worlds = worlds
+			var told := _heard(_match(key, rules, 2), Arena.FIRST_STIR.y + 0.1)
+			if told.is_empty() != (worlds == 0) or (told and told[0][3] != ROLL):
+				_fail("With %d as the worlds left on, the canyon did this by itself: %s" % [worlds, told])
+
+
+# A round that's decided during the warning leaves the rock as it is, and the next map starts afresh.
+func _check_cut_short() -> void:
+	var rules := _rules(true)
+	rules.restless = true
+	var game := _match(6, rules, 2)
+	_grow(game.arena)
+	game.arena._stir_in = 0.0
+	_ticks(game, 30)
+	var said := game.coming
+	game.fighters[1].hp = 0
+	var told := _heard(game, INF)
+	var due := game.arena._stir_in
+	if not said or told or game.coming or due < Arena.FIRST_STIR.x or due > Arena.FIRST_STIR.y:
+		_fail("Warned of %d as the round ended, then %s, and the next map turns in %.2f s" % [said, told, due])
+
+
 # With an effect, that's the only one there is, and the first prize brings it.
 func _rules(wide: bool, effect := NORMAL) -> Rules:
 	var rules := Rules.new()
 	rules.wide = wide
+	rules.restless = false
 	if effect:
 		rules.worlds = 1 << (effect - 1)
 		rules.first = Rules.First.WORLD
@@ -626,6 +817,13 @@ func _match(key: int, rules: Rules, players: int, mode := Series.Mode.LAST, cpus
 	var game := Series.new(controls, key, mode, rules)
 	game.phase = Series.Phase.PLAY
 	return game
+
+
+# Let the side that comes round next finish growing.
+func _grow(arena: Arena) -> void:
+	arena.work()
+	while arena.growing:
+		arena.work()
 
 
 # Start the next turn: out as if for a prize, back because its time is up.
