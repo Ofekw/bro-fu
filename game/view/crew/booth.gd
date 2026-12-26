@@ -27,7 +27,7 @@ extends SceneTree
 # --zoom enlarges the finished sheet that many times, pixel by pixel
 # --gust from -1 to 1: the wind while the world turns, for the act "hang"
 # --windup from 0 to 1: how far a punch is drawn back, over any act, and --blow which way it goes if a dash goes another
-#          way. --throw=N throws the empty gun N ticks before the picture, the way --fire=N fires a shot.
+#          way. In a chain that's drawn back tick by tick before "lunge", as in a match. --throw=N throws the empty gun N ticks before the picture, the way --fire=N fires a shot.
 # --air=1 catches a shot off the ground, for the act "catch". --left=SECONDS is how much longer it is held, or how long
 #          ago it left below 0. In a chain it leaves at the end of the act, and "sent" is what comes after.
 # --hail=1 puts an arm up for a Bro-Fu, over any act, and --hum from 0 to 1 is how near it is to going
@@ -224,7 +224,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	var caught := act in ["catch", "sent"]
 	model.figure.footed = "air" not in _args
 	model.figure.let_go = float(_text("left", "1"))
-	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"] or caught and model.figure.footed
+	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel"] or caught and model.figure.footed or (
+		act == "lunge" and is_zero_approx(model.aim.y))
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
 	if act != "kick" or model.figure.since > 1.0 or model._act != Model.Act.KICK:
@@ -317,6 +318,8 @@ func _chain() -> Image:
 	var cell := _size("cell", "150x190")
 	var sheet := Image.create(cell.x * ceili(float(ticks.size()) / every), cell.y * who.size(), false, Image.FORMAT_RGBA8)
 	_aim_at(cell, float(_text("ppu", "74")), Vector3(0, 0.62, 0))
+	var punch := -1 if "hum" in _args else ticks.find("lunge")
+	var wait := roundi(Fighter.WINDUP_TIME / STEP)
 	for actor: int in who.size():
 		var model := _enter(int(who[actor]), int(_text("power", "0")))
 		_play(model, _text("from", "idle"), 40)
@@ -325,6 +328,8 @@ func _chain() -> Image:
 				_args["left"] = str((ticks.count("catch") + ticks.find("catch") - tick) * STEP)
 			elif ticks[tick] == "sent":
 				_args["left"] = str((ticks.find("sent") - tick) * STEP - 0.0001)
+			if punch >= 0:
+				_args["windup"] = str(clampf(1.0 - float(punch - tick - 1) / wait, 0.0, 1.0) if tick < punch else 0.0)
 			_play(model, ticks[tick], 1)
 			if tick % every == 0:
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * (tick / every), cell.y * actor))

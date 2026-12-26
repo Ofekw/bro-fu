@@ -39,10 +39,12 @@ const CLEAR := 0.25
 const GIVE := 0.32
 const TOW := 0.14
 const FOLD := 0.08
-# How much bigger a fist gets while it can hit, which makes it as wide as what it hits, and how long it takes to
-# shrink back.
+# How much bigger a fist is at the moment it starts to fly, which makes it as wide as what it hits, and for the rest of
+# the way, so that everybody can see the arm. How long it takes to shrink back, and how much thicker that arm gets.
 const SWUNG := 1.8
+const FLIES := 1.35
 const SHRINK := 0.08
+const BRAWN := 1.5
 # How hot a fist or a pair of boots gets on its way. Only what can hit someone burns white.
 const WARM := 0.45
 # How long a punch hangs in the air once it's over, and the acts that let it. A dash is over at once.
@@ -713,7 +715,8 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_hailed = maxf(0.0, _hailed - dt / 0.02)
 		_fist = 1.25 if beam > 0.0 else 1.0
 	_swung = 1.0 if punching and beam <= 0.0 else maxf(0.0, _swung - dt / SHRINK)
-	_fist = maxf(_fist, _balled * lerpf(1.0, SWUNG, _swung))
+	_fist = maxf(_fist, _balled * lerpf(1.0, lerpf(SWUNG, FLIES, smoothstep(0.0, 0.035, figure.since) if punching else 1.0), _swung))
+	figure.brawn = lerpf(1.0, BRAWN, _swung)
 	if act == Act.BOOTS:
 		_soled = 1.0
 	elif act != Act.PERCH:
@@ -721,7 +724,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_soled = clampf(_soled + dt * (8.0 if act == Act.TUCK else -16.0 if act == Act.KNEEL else -8.0), 0.0, 1.0)
 	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
 	figure.tug = move_toward(figure.tug, 1.0, dt * 4.0)
-	figure.pulled = move_toward(figure.pulled, 1.0, dt * 12.0)
+	figure.pulled = move_toward(figure.pulled, 1.0, dt * (4.0 if _follow > 0.0 else 12.0))
 	_play(act)
 	if fresh:
 		_carry_time = EASE[act] if punching else maxf(minf(EASE[act], BRAKE) if dashed else ROLL_OUT if rolled else EASE[act], _follow)
@@ -741,6 +744,12 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		left *= left * (3.0 - 2.0 * left)
 		for i: int in Physique.DIALS:
 			figure.dials[i] += _carry[i] * left
+	if punching:
+		# The fist goes first, and the body after it.
+		figure.reach_out()
+	elif _follow > 0.0:
+		# It's stopped, but the body hasn't.
+		figure.overrun(sin(PI * _follow / FOLLOW))
 	for i: int in Physique.DIALS:
 		_shown[i] = figure.dials[i]
 	# Somebody coming out of a punch is still in the air, whatever they're about to do.
@@ -1099,7 +1108,7 @@ func _shoe() -> void:
 # right-handed on purpose: a mirrored one would show its insides.
 func _clench(stage: Transform3D) -> void:
 	var hand := figure.bones[figure.puncher]
-	var up := hand.basis.y.normalized()
+	var up := figure.inside(Vector3(figure.aim.x, figure.aim.y, 0)) if _act == Act.LUNGE else hand.basis.y.normalized()
 	var across := up.cross(stage.basis.inverse().z).normalized()
 	var size := lerpf(_bare, 1.0, minf(1.0, _fist)) * maxf(1.0, _fist) if _fist > 0.0 else 0.001
 	var from := hand.origin - up * Physique.KNUCKLES * maxf(0.0, size - 1.0)

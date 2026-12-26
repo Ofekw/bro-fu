@@ -432,14 +432,15 @@ func dash() -> void:
 
 
 func lunge() -> void:
-	# A duelist's lunge that forgot the sword, the free hand thrown back for show.
-	hips(0, 0, 0.10, 0.15)
-	torso(-0.12, 0.55, 0.30)
-	head(-1.00, 0.60)
-	var at := thrust()
-	near_foot(at.x - 0.16, at.y - 0.76, 0.05, 1.45)
-	far_foot(at.x + 0.30, at.y - 0.40, -0.05, 0.6)
-	swing_off(-0.55, -0.10, 0.30)
+	# A duelist's lunge that forgot the sword, upright and wide, with the free hand up behind for show.
+	var at := lerpf(-0.50, -0.42, smoothstep(0.0, 0.12, since))
+	hips(at, 0.38, 0.35, 0.1)
+	torso(0.05, 1.15)
+	head(0.05, 0.75)
+	near_foot(at + 0.52, 0.0, 0.05)
+	far_foot(at - 0.60, 0.0, -0.05, 0.2)
+	swing_off(-2.2, 1.0, 0.25)
+	thrust()
 
 
 func tuck() -> void:

@@ -102,7 +102,7 @@ func _init() -> void:
 	# One arm is a cannon, so he hits with the other.
 	puncher = OFF_HAND
 	coil = 0.55
-	sideways = 1.4
+	sideways = Vector2(1.4, 1.5)
 	stretch_back = Vector2(1.05, 1.25)
 	mitt = AZURE
 	var cord := Trail.new(CORD, 5, HEAD, Vector3(-0.120, 0.150, 0), Vector3(-1.0, 0.10, 0), 0.090)
@@ -817,18 +817,18 @@ func dash() -> void:
 
 
 func lunge() -> void:
-	# A wrecking ball with a monitor on it, which stays the right way up and looks at you.
-	var flutter := sin(clock * 40.0) * 0.02
-	hips(0, 0, 0.04, 0.5)
+	# Half a building falling over, shoulder first. The monitor stays the right way up and looks at you.
+	var at := lerpf(-0.50, -0.40, smoothstep(0.0, 0.12, since))
+	hips(at, 0.36, 0.50, -0.2)
 	dials[TOES] = 0.3
 	dials[SPLAY] = 0.3
-	torso(-0.10, 0.55)
-	head(-clampf(PI * 0.5 - aim.angle(), 0.3, 1.5), 1.0)
-	var at := thrust()
-	near_foot(at.x - 0.30 + flutter, at.y - 0.60, 0.14, 1.5)
-	far_foot(at.x + 0.10 - flutter, at.y - 0.46, -0.13, 1.3)
+	torso(0.10, -0.90)
+	head(aim.angle(), 1.0)
+	near_foot(at - 0.50, 0.06, 0.15, 0.9)
+	far_foot(at + 0.34, 0.0, -0.14)
 	# The cannon trails behind, and lets go of the line of fire at once.
-	swing_gun(-0.35, 0.2, 0.3)
+	swing_gun(-1.3, 0.2, 0.3)
+	thrust()
 	_sure = 0.0
 	_stream(Vector2(-20.0, 12.0))
 	_mood = Mood.GRIT

@@ -525,15 +525,15 @@ func dash() -> void:
 
 
 func lunge() -> void:
-	# Not so much a punch as a slap.
-	var flutter := sin(clock * 40.0) * 0.02
-	hips(0, 0, 0.0)
-	torso(-0.05, 0.45, 0.30)
-	head(-1.05, 0.40)
-	var at := thrust()
-	near_foot(at.x - 0.12 + flutter, at.y - 0.74, 0.04, 1.55)
-	far_foot(at.x + 0.05 - flutter, at.y - 0.38, -0.04, 1.2)
-	off(Vector3(-0.20 - flutter, -0.36, 0.10), Vector3(-1, 0.3, 0.2))
+	# Off the floor with it, one knee under his chest and the other leg straight out behind.
+	var at := lerpf(-0.50, -0.42, smoothstep(0.0, 0.12, since))
+	hips(at, 0.40, 0.95)
+	torso(0.0, 1.20)
+	head(0.0, 0.40)
+	near_foot(at + 0.10, 0.10, 0.04, 0.9)
+	far_foot(at - 0.68, 0.34, -0.04, 1.5)
+	swing_off(-1.5, -0.2, 0.30)
+	thrust()
 	_raise_to = 0.03
 	_crest_to = 0.42
 	_fins_to = -1.0

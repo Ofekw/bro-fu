@@ -405,16 +405,16 @@ func pounce() -> void:
 
 
 func lunge() -> void:
-	# Special delivery, with the other hand still on the satchel.
-	var flutter := sin(clock * 40.0) * 0.02
-	hips(0, 0, 0.14)
-	torso(-0.16, 0.50, 0.30)
-	head(-1.05, 0.40)
-	var at := thrust()
-	near_foot(at.x - 0.10 + flutter, at.y - 0.76, 0.05, 1.5)
-	far_foot(at.x + 0.16 - flutter, at.y - 0.34, -0.05, 1.25)
+	# Special delivery: one long stride with all his weight behind it.
+	var at := lerpf(-0.50, -0.42, smoothstep(0.0, 0.12, since))
+	hips(at, 0.34, 0.80)
+	torso(0.10, 1.25)
+	head(0.10, 0.45)
+	near_foot(at + 0.42, 0.0, 0.05)
+	far_foot(at - 0.66, 0.08, -0.05, 1.1)
+	swing_off(-1.75, -0.35, 0.30)
 	_slung = Vector3(-0.14, 0.02, 0.15)
-	grab(BAG, Vector3(0, 0.012, 0), Vector3(-1, -0.25, 0))
+	thrust()
 
 
 func tuck() -> void:

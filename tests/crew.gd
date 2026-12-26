@@ -165,7 +165,7 @@ func _punch(who: int, problems: PackedStringArray) -> void:
 				model.perform(Act.IDLE, STEP)
 			for tick: int in 7:
 				model.perform(Act.LUNGE, STEP)
-			var fist := _flat(model.spot(model.figure.puncher, Vector3(0, Physique.KNUCKLES, 0))) - MIDDLE * down
+			var fist := _flat(model.spot(Physique.MITT, Vector3(0, Physique.KNUCKLES, 0))) - MIDDLE * down
 			var goal := Vector2(way.x, -way.y) * Fighter.FIST_REACH / Model.UNIT
 			if not fist.distance_to(goal) < 0.05:
 				problems.append("%s punches at %d degrees%s and the fist is at %.2v, not %.2v" % [
