@@ -2240,8 +2240,8 @@ func _pays_carrier() -> void:
 
 # In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
 # that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot. Their
-# plate of the score has everyone they can back, and then only whoever they did back, larger and with a golden shot. The score
-# stays big for it.
+# plate of the score has everyone they can back, with a golden shot below it, and then only whoever they did back, larger and with
+# the shot beside them. The score stays big for it.
 func _bets_shown() -> void:
 	_open_air(0, true)
 	var bout := game.series
@@ -2266,6 +2266,12 @@ func _bets_shown() -> void:
 		var golden := _painted(image, Rect2i(board.area()), Main.Ui.Look.GOLD[1])
 		if (golden >= 40) != (step > 0) or board._picks[1] != (2 if step else -1) or not marks.SCORE.encloses(board.area()):
 			_fail("The score should say what P2 can win once they back P3, and stay in its space: %d pixels at step %d, %s" % [golden, step, board.area()])
+		var below := Rect2i(board.area())
+		below.position.y = below.end.y
+		# Only the plus is exactly this color there, because the shot glows until then.
+		var hanging := _painted(image, below, Main.Ui.Look.GOLD[1])
+		if (hanging >= 15) != (step == 0):
+			_fail("What P2 can win should hang under the score until they back somebody: %d pixels at step %d" % [hanging, step])
 		var row := PackedInt32Array()
 		var stone := PackedInt32Array()
 		for body: Main.Fighter in up:

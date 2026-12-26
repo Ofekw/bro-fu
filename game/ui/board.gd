@@ -62,12 +62,14 @@ const DECIDER := "MATCH POINT"
 # While someone who's out can back one of the others, their plate lists those, and then says whom they back. It asks for attention
 # until this long after they've chosen. In the list, half the height of a stone and the step to the next, for two and for three of
 # them, and the length and half the width of the tip on the side to push to. Then how far from their own stone's space the heart,
-# whoever they back, the plus and the extra shot are, and half the height of that.
+# whoever they back, the plus and the extra shot are, and half the height of that. Until they've chosen, the last two are on a tab
+# of this size under their plate.
 const STAKES := 1.0
 const OFFERS: Array[Vector2] = [Vector2(11.5, 30.0), Vector2(9.5, 24.0)]
 const TIP := Vector2(6.5, 5.5)
 const BACKS := [4.0, 28.0, 53.0, 71.0]
 const EXTRA := 12.0
+const TAB := Vector2(58, 28)
 
 var series: Series
 var still := false
@@ -384,11 +386,16 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 	var tones: Array = Look.TEAM[side] if pair else Look.CREW[side]
 	var way := -1.0 if flip else 1.0
 	var won := series.phase == Series.Phase.RESULT and series.round_winner == side and focus > 0.0
-	_plate(sheet, Vector2(x, 0), wide, Look.NAVY)
-	var close := _words == DECIDER and _shown[side] == series.to_win - 1
 	var stake := 0.0 if pair else _stake[side]
 	# The frame lets go at the end.
 	var lure := minf(stake, _stays[side] * 4.0)
+	if stake > 0.0 and _picks[side] < 0:
+		var tab := Vector2(x, (TALL + TAB.y) * 0.5 - 2.0)
+		sheet.fill(Pen.bar(tab, TAB), [Color(Look.NAVY, stake)])
+		sheet.frame(Pen.bar(tab, TAB - Vector2(3, 3)), Color(tones[0], lure), 3.0)
+		_extra(sheet, side, tab, 1.0, stake, lure)
+	_plate(sheet, Vector2(x, 0), wide, Look.NAVY)
+	var close := _words == DECIDER and _shown[side] == series.to_win - 1
 	var framed := maxf(focus if won else 0.0, maxf(_said if close else 0.0, lure))
 	if framed > 0.0:
 		sheet.frame(Pen.bar(Vector2(x, 0), Vector2(wide - 3.0, TALL - 3.0)), Color(tones[0], framed), 3.0)
@@ -466,7 +473,6 @@ func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array, s
 # A bet, beside the stone of whoever makes it: first everyone they can back, then a heart, whoever they do back, and the shot that
 # earns them if they're right.
 func _bet(sheet: Pen.Sheet, id: int, pen: float, way: float, seen: float, lure: float) -> void:
-	var gold: Color = Look.GOLD[1]
 	var tone: Color = Look.CREW[id][0]
 	var pick := _picks[id]
 	if pick < 0:
@@ -474,9 +480,16 @@ func _bet(sheet: Pen.Sheet, id: int, pen: float, way: float, seen: float, lure: 
 		return
 	sheet.type(Icon.HEART, Vector2(pen + way * BACKS[0], -8.0), 16.0, Color(tone, seen), Type.MID)
 	Badge.put(sheet, pick, Vector2(pen + way * BACKS[1], 0), STONE, seen)
-	sheet.type("+", Vector2(pen + way * BACKS[2], -8.0), 16.0, Color(gold, seen), Type.MID)
+	_extra(sheet, id, Vector2(pen + way * (BACKS[2] + BACKS[3]) * 0.5, 0), way, seen, lure)
+
+
+# A plus and the shot that a right guess earns them, around this place.
+func _extra(sheet: Pen.Sheet, id: int, at: Vector2, way: float, seen: float, lure: float) -> void:
+	var gold: Color = Look.GOLD[1]
+	var half := Vector2(way * (BACKS[3] - BACKS[2]) * 0.5, 0)
+	sheet.type("+", at - half - Vector2(0, 8), 16.0, Color(gold, seen), Type.MID)
 	var pulse := _beat() * lure
-	var shot := Badge.shard(id, Vector2(pen + way * BACKS[3], 0), EXTRA * (1.0 + 0.15 * pulse))
+	var shot := Badge.shard(id, at + half, EXTRA * (1.0 + 0.15 * pulse))
 	sheet.glow(shot, Color(gold, 0.7 * seen), 7.0)
 	sheet.fill(shot, [Color(gold.lerp(Look.GOLD[0], pulse), seen)])
 
