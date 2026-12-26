@@ -11,13 +11,17 @@ render_mode unshaded;
 // glows. Row 8 is for edges that hide the layers completely: there UV.y is 1 along a hot line and 0
 // away from it. Below 0 it's the front sheet, with -1 for the first tone row. At -20 it's the sheet at
 // the back of the caves, and from -31 down it's the end of the rock, tone rows again, which shows
-// while the map turns. UV2 is the middle of a ledge, and 0 for everything that isn't one, but on the
-// block behind the fight its y is 1, and x is 1 for what lies in the shade and 0 for lines that light up.
+// while the map turns.
+//
+// UV2 is the middle of a ledge, and 0 for most of the rest. While the block behind the fight turns, all
+// the rock lies bare: broad bands in plain light. Its y is 1 for whatever has something to do with that,
+// plus how far it comes forward. Its x says what becomes of the colour over the layers: at 0 it shows up,
+// at 1 it goes away, and at 2 it only stays where a cave is.
 
 #include "res://game/view/light.gdshaderinc"
 #include "res://game/view/lamps.gdshaderinc"
 
-const float ROWS = 8.0;
+const float ROWS = 9.0; // the last one has the broad bands
 const float PIXELS = 32.0;
 // How far behind the edges the front lies.
 const float FRONT = 0.36;
@@ -39,14 +43,16 @@ uniform vec3 hub; // where the whole side stands, which is nowhere until it turn
 uniform vec4 ends = vec4(-1000000.0, 1000000.0, -1000000.0, 1000000.0); // where the edges stop to either side, then the front and all behind it, in map pixels
 uniform vec4 bounds = vec4(-1000000.0, 1000000.0, 0.0, 0.0); // the first and last row that show, then the stretch in the middle that's left out
 uniform vec3 fold = vec3(0.0, 0.0, 1.0); // ledges between these two are this much of their size
-uniform float bare; // how far the block has come out of the shade
+uniform float bare; // how far the rock has come out into plain light, while the block turns
+uniform vec4 shady; // what bare rock leans towards by its alpha where it's turned away from the light
+uniform vec4 sunny; // and where it's lit
 uniform vec2 upright; // how layers that stand on end change across the map, and what they start from: 0 if they lie flat
 
 varying vec3 spot; // in map pixels, and how far behind the fight
 varying float high; // in the layers, but for what changes across the map
 varying flat float across;
 varying flat vec2 above; // how far to look for the edge over a spot
-varying flat vec3 kind; // tone row, glow, and 0 for edges, 1 for the front, 2 for the back and 3 for the end
+varying flat vec3 kind; // tone row, glow, and 0 for edges, 1 for the front, 2 for the back, 3 for the end and 4 for the block's wall
 varying flat vec4 ray; // how far light travels across the map to get this deep, and a step off the wall
 varying flat vec3 gain;
 varying flat vec3 lift;
@@ -67,7 +73,8 @@ void vertex() {
 		VERTEX = mix(vec3(UV2, 0.0), VERTEX, fold.z);
 	}
 	if (UV2.y > 0.0) {
-		COLOR.a *= abs(UV2.x - bare);
+		COLOR.a *= abs(min(UV2.x, 1.0) - bare);
+		VERTEX.z += (UV2.y - 1.0) * bare;
 	}
 	spot = vec3((VERTEX.x + lap) * PIXELS, -VERTEX.y * PIXELS, -VERTEX.z);
 	kind = vec3(floor(UV.x + 0.001), fract(UV.x + 0.001) * 2.0, 0.0);
@@ -77,6 +84,8 @@ void vertex() {
 		kind = vec3(0.0, 0.0, 2.0);
 	} else if (UV.x < 0.0) {
 		kind = vec3(-1.0 - UV.x, 0.0, 1.0);
+	} else if (UV2.y > 0.0 && UV2.x > 1.5) {
+		kind.z = 4.0;
 	}
 	high = UV.y;
 	across = 0.0;
@@ -98,6 +107,12 @@ void vertex() {
 	bool face = kind.z > 0.5 && kind.z < 1.5;
 	float facing = face ? smoothstep(grain.x, grain.y, dot(facet, look_key) * 0.5 + 0.5) : look_facing(facet);
 	look_shade(facing, -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z, own, added);
+	if (kind.z < 1.5 || kind.z > 2.5) {
+		// Each side of the block keeps to a light of its own, and its facets only stray from that a little.
+		vec4 tint = mix(shady, sunny, look_facing(normalize(facet + turn[2] * (face || kind.z > 3.5 ? 1.5 : 0.0))));
+		own = mix(own, vec3(1.0 - tint.a), bare);
+		added = mix(added, tint.rgb * tint.a, bare);
+	}
 	gain = own;
 	lift = added;
 	lamp = vec4(0.0);
@@ -116,7 +131,8 @@ void fragment() {
 	float grade = 3.0 * cell.g / max(cell.r, 0.001);
 	float border = abs(grade - 2.5) / max(fwidth(grade), 0.0001) * fwidth(spot.y);
 	bool front = kind.z > 0.5 && kind.z < 1.5;
-	bool end = kind.z > 2.5;
+	bool wall = kind.z > 3.5;
+	bool end = kind.z > 2.5 && !wall;
 	// At a corner of the block the edges of both sides stand out from their fronts and meet.
 	vec2 stops = mix(ends.xy, ends.zw, clamp(spot.z / FRONT, 0.0, 1.0));
 	if (spot.x < stops.x || spot.x > stops.y || spot.y < bounds.x || spot.y > bounds.y || (spot.x > bounds.z && spot.x < bounds.w)) {
@@ -128,12 +144,15 @@ void fragment() {
 		if (max(textureLod(cells, at + lean, 0.0).r, textureLod(cells, at - lean, 0.0).r) < 0.5) {
 			discard;
 		}
-	} else if (front ? cell.r < 0.95 : kind.z > 1.5 && cell.r + cell.b < 0.5) {
+	} else if (front ? cell.r < 0.95 : kind.z > 1.5 && !wall && cell.r + cell.b < 0.5) {
 		discard;
 	}
 	float line = floor(level + 0.5);
 	level = mix(level, line + clamp((level - line) / soft, -0.5, 0.5), crisp);
 	vec4 band = textureLod(strata, vec2(level / extent.y, (kind.x + 0.5) / ROWS), 0.0);
+	if (bare > 0.0) {
+		band = mix(band, textureLod(strata, vec2(level / extent.y, 1.0 - 0.5 / ROWS), 0.0), bare);
+	}
 	vec3 base = mix(band.rgb, COLOR.rgb, COLOR.a);
 	float glow = mix(band.a, kind.y, COLOR.a);
 	if (kind.x > 7.5) {
@@ -141,12 +160,19 @@ void fragment() {
 		vec3 less = 1.0 - base;
 		base = mix(base, 1.0 - 0.5 * less * less * less, hot * smoothstep(0.62, 0.74, high));
 	}
+	float hollow = 0.0;
+	if (wall && at.y > 0.0 && at.y < 1.0) {
+		// The wall comes nearer than the backs of the caves, but they stay as dark as they were.
+		hollow = smoothstep(0.4, 0.6, cell.b);
+		base = mix(base, COLOR.rgb, hollow);
+		glow *= 1.0 - hollow;
+	}
 	float cover = 0.0;
 	float dark = 0.0;
 	float warm = 0.0;
 	if (front || end) {
-		float bed = smoothstep(2.4, 2.6, grade);
-		float edge = smoothstep(2.0, 1.0, border);
+		float bed = smoothstep(2.4, 2.6, grade) * (1.0 - bare);
+		float edge = smoothstep(2.0, 1.0, border) * (1.0 - bare);
 		base = mix(mix(base, COLOR.rgb, bed), vein.rgb, edge);
 		glow = mix(glow * (1.0 - bed), clamp(vein.a - 1.0, 0.0, 1.0), edge);
 		cover = 1.0 - textureLod(cells, at + above / extent, 0.0).r;
@@ -159,9 +185,10 @@ void fragment() {
 		// Rock between here and the light throws its shadow on whatever lies behind the front.
 		for (int i = 0; i < 5; i++) {
 			vec2 past = spot.xy + ray.zw + ray.xy * spot.z * (float(i) + 0.5) / 5.0;
-			dark = max(dark, textureLod(cells, (past - origin) / extent, 0.0).r);
+			// The block goes on over the top of the map, where there's nothing else.
+			dark = max(dark, textureLod(cells, (past - origin) / extent, 0.0).r * (wall ? step(origin.y, past.y) : 1.0));
 		}
-		dark = smoothstep(0.35, 0.65, dark) * smoothstep(0.5, 0.9, spot.z) * 0.8;
+		dark = max(smoothstep(0.35, 0.65, dark) * smoothstep(0.5, 0.9, spot.z) * 0.8, hollow);
 	}
 	vec3 lit = mix(base * gain + lift, base * look_deep.a + look_deep.rgb, dark);
 	lit = mix(lit, shade.rgb, cover * shade.a);

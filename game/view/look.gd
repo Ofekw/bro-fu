@@ -189,6 +189,10 @@ const DAY := {
 	"seams": [Color("fdc88a")],
 	"tough_seam": Color("b79bff"),
 	"spill": [],
+	# While a whole block of that rock turns in the light its layers show in broad plain bands, a colour for each pair
+	# of theirs, and its facets lean towards the first of these where they're turned away and the second where they're lit.
+	"broad": [Color("f9a035"), Color("fb2f8c"), Color("fbb04a"), Color("dc2190"), Color("fd7a30"), Color("0ab0c6")],
+	"sides": [Color(0.85, 0.0, 0.75, 0.12), Color(1.0, 0.95, 0.62, 0.24)],
 	# Facets lean towards the first or the second of these by up to its alpha, so neighbours never quite match.
 	"tones": [Color(1.0, 0.93, 0.72, 0.16), Color(0.62, 0.05, 0.62, 0.15)],
 	# How far round the facets of the front have to turn for none of the light, and for all of it.
@@ -300,6 +304,8 @@ const NIGHT := {
 	"tough_seam": NEON_VIOLET,
 	# What each of those does to the rock around it, then what the tough one does. Alpha is how strongly.
 	"spill": [Color("ff1a9c", 0.38), Color("0a7cff", 0.38), Color("ff5a14", 0.38), Color("6a1cff", 0.4)],
+	"broad": [Color("9a1274"), Color("4a0f9c"), Color("a8185e"), Color("2810a0"), Color("84107e"), Color("5c0e94")],
+	"sides": [Color(0.10, 0.0, 0.55, 0.3), Color(1.0, 0.25, 0.75, 0.16)],
 	"tones": [Color("ff4ac0", 0.55), Color("1408b8", 0.6)],
 	"grain": Vector2(0.44, 0.8),
 	"crust": Color("f8761a", 1.9),
@@ -452,13 +458,15 @@ static func blend(name: String, to: Dictionary, share: float) -> Variant:
 
 
 # The layers of one map's own rock, from the top of the map down, one texel to the pixel. Starts
-# says where each of them begins and tough is the one that's hard to dig.
+# says where each of them begins and tough is the one that's hard to dig. Below their tones is one more
+# row, with the broad bands they make while the rock turns.
 static func strata(starts: PackedInt32Array, tough: int, height: int, key: int) -> Image:
 	var random := RandomNumberGenerator.new()
 	random.seed = key ^ 0x57A7A
 	var layers := []
 	var seams := []
 	var pick := random.randi_range(0, hour.strata.size() - 1)
+	var picks := PackedInt32Array()
 	var hue := pick
 	for i: int in starts.size():
 		var thick := float((starts[i + 1] if i + 1 < starts.size() else height) - starts[i])
@@ -476,20 +484,43 @@ static func strata(starts: PackedInt32Array, tough: int, height: int, key: int) 
 				thick -= layers[-1][1]
 		layers.append([pair[0], thick * 0.6])
 		layers.append([pair[1], thick * 0.4])
+		picks.append(pick)
 		pick = (pick + random.randi_range(0, hour.strata.size() / 2 - 1) * 2 + 1) % hour.strata.size()
-	return _cake(layers, seams, height, 32.0, key, hour.tones)
+	var image := _cake(layers, seams, height, 32.0, key, hour.tones)
+	image.crop(height, TONES + 1)
+	image.blit_rect(_broad(starts, picks, height, key), Rect2i(0, 0, height, 1), Vector2i(0, TONES))
+	return image
+
+
+# The same layers two by two, as one row. Each band takes the colour of one of its two layers. Those come from an even
+# and an odd place in the list, so taking them in turn keeps every band apart from the next.
+static func _broad(starts: PackedInt32Array, picks: PackedInt32Array, height: int, key: int) -> Image:
+	var bands := []
+	var seams := []
+	var count := starts.size()
+	for i: int in range(0, count, 2):
+		var odd := i >> 1 & 1
+		var pick := picks[i + odd] if i + odd < count else (picks[i] + 1) % hour.broad.size()
+		# The last one lies on top of the first again.
+		if i + 2 >= count and pick == picks[0]:
+			pick = (pick + 2) % hour.broad.size()
+		if hour.neon and odd:
+			var hue := (i >> 2) % int(hour.seams.size())
+			seams.append([bands.size() - 1, hour.seams[hue], 1.2, hour.spill[hue]])
+		bands.append([hour.broad[pick], float((starts[i + 2] if i + 2 < count else height) - starts[i])])
+	return _cake(bands, seams, height, 32.0, key, [Color.TRANSPARENT, Color.TRANSPARENT], 1)
 
 
 # Paint layers, each a colour and a thickness, along x and their tones along y. Seams are neon tubes:
 # which layer each lies on, its colour, its size in units of so many texels, and perhaps what its light
 # does to the rock around it. Alpha marks what glows by itself.
-static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: int, tones: Array) -> Image:
+static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: int, tones: Array, rows := TONES) -> Image:
 	var random := RandomNumberGenerator.new()
 	random.seed = key
 	var total := 0.0
 	for layer: Array in layers:
 		total += layer[1]
-	var image := Image.create_empty(texels, TONES, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(texels, rows, false, Image.FORMAT_RGBA8)
 	var tops := PackedInt32Array()
 	var height := 0.0
 	for layer: Array in layers:
@@ -526,7 +557,7 @@ static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: in
 			wash[at] += Color(spill.r * free, spill.g * free, spill.b * free, free)
 	for i: int in layers.size():
 		var from := tops[i - 1] if i else 0
-		for row: int in TONES:
+		for row: int in rows:
 			var color: Color = layers[i][0]
 			var tone := random.randf_range(-1.0, 1.0)
 			var other: Color = tones[0 if tone > 0 else 1]

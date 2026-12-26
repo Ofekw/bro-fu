@@ -1,0 +1,58 @@
+{
+ "on": "arm",
+ "minutes": 30,
+ "commands": [
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "game/view/look.gd"
+  ],
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "game/view/block.gd"
+  ],
+  [
+   "godot",
+   "--headless",
+   "--path",
+   ".",
+   "--check-only",
+   "--script",
+   "game/view/terrain.gd"
+  ],
+  [
+   "godot",
+   "--path",
+   ".",
+   "--audio-driver",
+   "Dummy",
+   "--script",
+   "tests/hud.gd"
+  ],
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/turn",
+   "--seed=108,204",
+   "--light=day,night",
+   "--rules=first:2,worlds:32",
+   "--at=world:1+21",
+   "--lead=20",
+   "--cells=6",
+   "--every=8",
+   "--crop=screen",
+   "--view=3d",
+   "--clip=off"
+  ]
+ ],
+ "revs": {}
+}

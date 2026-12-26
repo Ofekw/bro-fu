@@ -1,13 +1,13 @@
 extends Node3D
 ## The block of rock that both sides of a map are carved from. Just before the map turns it comes up
-## behind the fight, column by column, so what swings round is one great mass with a corner to it.
-## Then it sinks out of sight.
+## behind the fight, column by column. While it turns its wall closes up to the rock people fight on, and
+## the same broad bands run over both and round the corner, so what swings past is one great mass with
+## ledges cut into it. Then it sinks out of sight.
 ##
 ## Both sides have the same layers, so one set of columns does for either face. They're made one at
 ## a time, long before anyone needs them.
 
 const Arena = preload("res://game/arena.gd")
-const Ground = preload("res://game/ground.gd")
 const Look = preload("res://game/view/look.gd")
 const Terrain = preload("res://game/view/terrain.gd")
 
@@ -17,17 +17,27 @@ const RISE := 0.45
 const SINK := 0.34
 # The share of that each column takes. They follow one another the way the map is about to turn.
 const EACH := 0.55
-# Columns across one face. The first and last are the corners of the block. They come as far forward
-# as the rock people fight on, and hide the far ends of its caves. The others stay behind it all.
+# Columns across one face. The first and last are the corners of the block, this wide.
 const COLUMNS := 8
 const CORNER := 2.8
+# How far behind the fight it all stands while people fight, give or take: past the deepest caves, but for the corners.
+const REST := Vector2(3.15, 0.35)
+const REST_EDGE := 0.5
+# The same while it turns, for the wall behind the ledges, for the corners and for the foot under the map. Nothing
+# that's fixed to the rock reaches back as far as the wall.
+const WALL := Vector2(1.2, 0.35)
+const EDGE := Vector2(0.32, 0.05)
+const FOOT := Vector2(0.45, 0.1)
+# How far its sides and tops run back.
 const BACK := 5.4
-# How far one column can reach past the next, so their edges don't line up all the way down.
-const OVERLAP := 0.45
-# How far down is out of sight, and how far the block runs on below the map. Its far ends show a
-# long way down while it turns.
-const SUNK := 27.0
+# How far apart the knots of its facets are, up and down, in pixels.
+const PITCH := 104.0
+# How far it stands out over the top of the map, and how far it runs on below. Its far ends show a long way
+# down while it turns.
+const OVER := 1.1
 const ROOTS := 26.0
+# How far down is out of sight.
+const SUNK := 27.0
 # How much of the layers' colour the shade takes away behind the fight, so the rock in play stands out.
 const COVER := 0.66
 # How wide the line is that lights up along the corner while the block turns, on each of its faces.
@@ -37,14 +47,19 @@ const LINE := 0.1
 var up := 0.0
 var _rising := true
 var _arena: Arena
-var _wide := 1.0
-var _key := 0
-# Where the columns start and end, in units from the left of the map.
-var _edges := PackedFloat32Array()
-# The layer where everything steps forward onto the tier it all stands on.
-var _foot := 0
 var _made := 0
 var _faces: Array[Array] = [[], []]
+
+
+# Where facets meet.
+class Knot:
+	# Where it is until the block turns, and how far it comes forward then.
+	var at := Vector3.ZERO
+	var ahead := 0.0
+	# How high in the layers it is, in pixels from the top.
+	var high := 0.0
+	# How far forward the light thinks it is.
+	var bump := 0.0
 
 
 func _init() -> void:
@@ -63,8 +78,6 @@ func show_map(arena: Arena) -> void:
 	_made = 0
 	up = 0.0
 	_hide()
-	if arena:
-		_lay_out()
 
 
 ## Make one more column. False when they're all there.
@@ -118,117 +131,134 @@ func _hide() -> void:
 			column.visible = false
 
 
-func _lay_out() -> void:
-	_key = _arena.map_seed
-	_wide = _arena.width / UNIT
-	# Far enough down to stay off the screen until the map turns.
-	_foot = _arena.strata.size() + 2
-	var inner := COLUMNS - 2
-	_edges = PackedFloat32Array([0.0])
-	for i: int in inner + 1:
-		var stray := Terrain._stray(hash(Vector2i(i, _key)), 0) * 0.35 if i > 0 and i < inner else 0.0
-		_edges.append(CORNER + (_wide - CORNER * 2.0) * (i + stray) / inner)
-	_edges.append(_wide)
+# One of the knots along a line that runs from the top of the block down. Three lines make a column, and it shares the
+# outer two with the columns beside it. The foot counts on from the wall above, so where they meet they only differ in
+# how far they come forward.
+func _knot(line: int, row: int, foot: bool) -> Knot:
+	var last := COLUMNS * 2
+	var wide := _arena.width / UNIT
+	var walls := _rows(false)
+	# Both ends of a face are the same corner, or two faces wouldn't meet there.
+	var roll := hash(Vector3i(line % last, row + (walls if foot else 0), _arena.map_seed))
+	var from_end := mini(line, last - line)
+	var near := FOOT if foot else WALL
+	var rest := REST.x + REST.y * Terrain._stray(roll, 0)
+	var turned := near.x + near.y * Terrain._stray(roll, 8)
+	var x := 0.0
+	if from_end > 1:
+		# What the columns share only strays a little. They'd come up with gaps between them.
+		var stray := Terrain._stray(roll, 16) * (0.3 if line % 2 == 0 else 0.9)
+		x = CORNER + (wide - CORNER * 2.0) * (line - 2) / (last - 4) + stray
+	else:
+		turned = EDGE.x + EDGE.y * Terrain._stray(roll, 8)
+		rest = REST_EDGE
+		x = turned
+		if from_end == 1:
+			x = CORNER * 0.5 + Terrain._stray(roll, 16) * 0.3
+			turned = lerpf(turned, near.x, 0.4)
+			rest = lerpf(rest, REST.x, 0.5)
+		if line > 1:
+			x = wide - x
+	var rows := _rows(foot)
+	var top := Arena.TOP + _arena.height if foot else Arena.TOP - OVER * UNIT
+	var tall := ROOTS * UNIT if foot else _arena.height + OVER * UNIT
+	var y := top + tall * row / rows
+	if row > 0 and row < rows:
+		y += Terrain._stray(roll, 20) * 0.24 * PITCH
+	elif not foot and row == 0:
+		y += Terrain._stray(roll, 20) * 0.3 * UNIT
+	var knot := Knot.new()
+	knot.at = Vector3(x, -y / UNIT, -rest)
+	knot.ahead = rest - turned
+	knot.high = Terrain._height(Vector2(x * UNIT if from_end else 0.0, y), _arena.width) + Terrain._stray(roll, 12) * 4.0
+	knot.bump = Terrain._stray(roll, 4) * 0.8
+	return knot
 
 
-# Where a layer starts, in pixels from the top of the map. They repeat above and below it.
-func _start(layer: int) -> float:
-	var count := _arena.strata.size()
-	return (_arena.strata[posmod(layer, count)] + floori(float(layer) / count) * _arena.ground.rows) * Ground.CELL
+# How many rows of facets there are, from the top down to the foot or below that.
+func _rows(foot: bool) -> int:
+	return roundi((ROOTS * UNIT if foot else _arena.height + OVER * UNIT) / PITCH)
 
 
-# The layers a column's tiers start at, and the one it ends at. Between the corners the top is ragged.
-func _tiers(corner: bool, key: int) -> PackedInt32Array:
-	var layer := -1 if corner else key & 3
-	var tiers := PackedInt32Array([layer])
-	while _start(layer) < _arena.height + ROOTS * UNIT:
-		var next := layer + 2 + hash(Vector2i(layer, key)) % 3
-		layer = mini(next, _foot) if layer < _foot else next
-		tiers.append(layer)
-	return tiers
-
-
-# How far behind the fight a tier stands. Neighbours never stand level where they overlap, and at the
-# foot the corners are in front.
-func _depth(i: int, corner: bool, low: bool, roll: int) -> float:
-	if low:
-		return 0.5 if corner else 0.66 + (roll & 3) * 0.16
-	if corner:
-		return 0.5 + (roll & 1) * 0.42
-	return -Terrain.END + 0.2 + roll % 3 * 0.6 + (i & 1) * 0.3
-
-
-# A stack of tiers with ledges between them. Nobody ever sees the back, so it has none.
+# A piece of the wall and of the foot below it. Nobody ever sees the back, so it has none.
 func _column(i: int) -> ArrayMesh:
 	var hour := Look.hour
 	var last := COLUMNS - 1
-	var corner := i == 0 or i == last
-	# The two corners are alike, so faces always meet.
-	var key := hash(Vector2i(0 if corner else i, _key))
-	var tiers := _tiers(corner, key)
 	var form := Terrain.Form.new()
-	for t: int in tiers.size() - 1:
-		var roll := hash(Vector2i(key, tiers[t]))
-		var bare := corner or tiers[t] >= _foot
-		var deep := _depth(i, corner, tiers[t] >= _foot, roll)
-		var far := CORNER if corner else BACK
-		var from := _edges[i]
-		var to := _edges[i + 1]
-		if not bare:
-			from -= OVERLAP * (roll >> 4 & 15) / 15.0 if i > 1 else 0.0
-			to += OVERLAP * (roll >> 8 & 15) / 15.0 if i < last - 1 else 0.0
-		var high := _start(tiers[t])
-		var low := _start(tiers[t + 1])
-		var top := -(high + Arena.TOP) / UNIT
-		var drop := Vector3(0, (high - low) / UNIT, 0)
-		# At a corner of the block a face stops where the other one, just as deep, takes over.
-		var a := Vector3(deep if i == 0 else from, top, -deep)
-		var b := Vector3(_wide - deep if i == last else to, top, -deep)
-		var far_a := Vector3(far if i == 0 else from, top, -far)
-		var far_b := Vector3(_wide - far if i == last else to, top, -far)
-		var tone := roll & 7
-		var cave: Color = hour.cave[(roll >> 12) % hour.cave.size()]
-		var shade := Color(cave, 0.0 if bare else COVER)
-		if roll & 8:
-			_facet(form, a, b, b + drop, roll, shade, high, high, low)
-			_facet(form, a, b + drop, a + drop, roll >> 9, shade, high, low, low)
+	# Where the wall ends and the foot begins.
+	var step := []
+	for foot: bool in [false, true]:
+		var rows := _rows(foot)
+		var lines := []
+		for line: int in 3:
+			var knots := []
+			for row: int in rows + 1:
+				knots.append(_knot(i * 2 + line, row, foot))
+			lines.append(knots)
+		var tops := lines.map(func(knots: Array) -> Knot: return knots[0])
+		if foot:
+			for half: int in 2:
+				_flat(form, step[half], step[half + 1], tops[half + 1], tops[half], Vector3.UP, hour.top[0], 0)
 		else:
-			_facet(form, a, b, a + drop, roll, shade, high, high, low)
-			_facet(form, b, b + drop, a + drop, roll >> 9, shade, high, low, low)
-		if corner:
-			_tell(form, 1)
-			# Clear of the rock, and past its edge by as much, so the lines of both faces meet.
-			var off := Vector3(0.03 if i == last else -0.03, 0, 0.03)
-			var rim := (b if i == last else a) + off
-			var line := rim - Vector3(signf(off.x) * LINE, 0, 0)
-			var ends := [line, rim] if i == last else [rim, line]
-			form.quad(ends[0], ends[1], ends[1] + drop, ends[0] + drop, Vector3.BACK, Color(hour.crust, 2), tone, high, high, low, low)
-			_tell(form, 0)
-		var ledge: Color = hour.top[0] if corner else hour.top[2].lerp(cave, 0.35)
-		form.quad(far_a, far_b, b, a, Vector3.UP, ledge, tone, high, high, high, high)
-		form.quad(a + drop, b + drop, far_b + drop, far_a + drop, Vector3.DOWN,
-				Color(hour.under, maxf(hour.under.a, shade.a)), tone, low, low, low, low)
-		# The other face would see the inside of a flank that looks at the corner. The corner hides it here.
-		var side: Color = hour.recede if bare else Color(cave.lerp(hour.recede, 0.4), COVER)
-		if i > 1:
-			var back := Vector3(a.x, top, -BACK)
-			form.quad(back, a, a + drop, back + drop, Vector3.LEFT, side, tone, high, high, low, low)
-		if i < last - 1:
-			var back := Vector3(b.x, top, -BACK)
-			form.quad(b, back, back + drop, b + drop, Vector3.RIGHT, side, tone, high, high, low, low)
-	_tell(form, 1)
+			for half: int in 2:
+				_flat(form, _behind(tops[half]), _behind(tops[half + 1]), tops[half + 1], tops[half], Vector3.UP, hour.top[2], 1)
+		step = lines.map(func(knots: Array) -> Knot: return knots[-1])
+		for row: int in rows:
+			for half: int in 2:
+				var roll := hash(Vector4i(i, half, row, _arena.map_seed + int(foot)))
+				_facets(form, lines[half][row], lines[half + 1][row], lines[half + 1][row + 1], lines[half][row + 1], roll)
+			var left: Knot = lines[0][row]
+			var left_low: Knot = lines[0][row + 1]
+			var right: Knot = lines[2][row]
+			var right_low: Knot = lines[2][row + 1]
+			# These show while the column beside it hasn't come up yet. The other face would see the inside of one that
+			# looks at the corner, and there the corner hides it.
+			var side := Color(hour.cave[row % hour.cave.size()].lerp(hour.recede, 0.4), COVER)
+			if i > 1:
+				_flat(form, _behind(left), left, left_low, _behind(left_low), Vector3.LEFT, side, 1)
+			if i < last - 1:
+				_flat(form, right, _behind(right), _behind(right_low), right_low, Vector3.RIGHT, side, 1)
+			var line := Color(hour.crust, 2)
+			if i == 0:
+				_flat(form, _beside(left, -0.03), _beside(left, LINE - 0.03), _beside(left_low, LINE - 0.03), _beside(left_low, -0.03), Vector3.BACK, line, 0)
+			elif i == last:
+				_flat(form, _beside(right, 0.03 - LINE), _beside(right, 0.03), _beside(right_low, 0.03), _beside(right_low, 0.03 - LINE), Vector3.BACK, line, 0)
 	var mesh := ArrayMesh.new()
 	form.finish(mesh)
 	return mesh
 
 
-# Tell the shader what everything added since the last time is: 1 for rock in the shade, 0 for a line of light.
-static func _tell(form: Terrain.Form, shaded: float) -> void:
-	while form.hubs.size() < form.points.size():
-		form.hubs.append(Vector2(shaded, 1))
+# The same place at the back of the block, which stays where it is.
+static func _behind(knot: Knot) -> Knot:
+	var far := Knot.new()
+	far.at = Vector3(knot.at.x, knot.at.y, -BACK)
+	far.high = knot.high
+	return far
 
 
-# Half the front of a tier, tipped a little its own way.
-static func _facet(form: Terrain.Form, a: Vector3, b: Vector3, c: Vector3, roll: int, color: Color, high_a: float, high_b: float, high_c: float) -> void:
-	var normal := Vector3(Terrain._stray(roll, 2) * 0.28, Terrain._stray(roll, 10) * 0.28, 1.0).normalized()
-	form.quad(a, b, c, c, normal, color, roll & 7, high_a, high_b, high_c, high_c)
+# For the line along the corner. It's clear of the rock, and reaches past the edge by as much, so the lines of both
+# faces meet.
+static func _beside(knot: Knot, off: float) -> Knot:
+	var near := Knot.new()
+	near.at = knot.at + Vector3(off, 0, 0.03)
+	near.ahead = knot.ahead
+	near.high = knot.high
+	return near
+
+
+# Two facets of the wall. They're caught by the light as if they were far bumpier than they are, and as if the whole
+# wall stood upright.
+static func _facets(form: Terrain.Form, a: Knot, b: Knot, c: Knot, d: Knot, roll: int) -> void:
+	var caves: Array = Look.hour.cave
+	for three: Array in ([[a, b, c], [a, c, d]] if roll & 1 else [[a, b, d], [b, c, d]]):
+		roll >>= 8
+		var bumps := three.map(func(knot: Knot) -> Vector3: return Vector3(knot.at.x, knot.at.y, knot.bump))
+		var normal: Vector3 = (bumps[2] - bumps[0]).cross(bumps[1] - bumps[0]).normalized()
+		_flat(form, three[0], three[1], three[2], three[2], normal, Color(caves[(roll >> 3) % caves.size()], COVER), 2, roll & 7)
+
+
+# A face between four knots. "shade" is what terrain.gdshader takes in UV2.x.
+static func _flat(form: Terrain.Form, a: Knot, b: Knot, c: Knot, d: Knot, normal: Vector3, color: Color, shade: int, tone := 0) -> void:
+	form.quad(a.at, b.at, c.at, d.at, normal, color, tone, a.high, b.high, c.high, d.high)
+	for knot: Knot in [a, b, c, d]:
+		form.hubs.append(Vector2(shade, 1.0 + knot.ahead))
