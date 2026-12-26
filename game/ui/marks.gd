@@ -323,7 +323,7 @@ var _backed: Dictionary[int, float] = {}
 var _paid: Dictionary[int, float] = {}
 var _sent: Dictionary[int, int] = {}
 var _gifts: Dictionary[int, float] = {}
-# Who took the world prize that's about to hit, and where its sign was hanging.
+# Who took the world prize that's about to hit, or -1 if the canyon turns by itself, and where its sign was hanging.
 var _bringer := 0
 var _brought_from := Vector2.ZERO
 # How far beyond a head a sign hangs, so a marker fits under it.
@@ -413,8 +413,8 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			if prize.shield:
 				_puff(Icon.SHIELD, Look.PAPER, 20.0, at, 0.7, actor)
 		&"omen":
-			# Nobody brings the end of an effect. The board warns of that one.
-			if actor >= 0:
+			# Nobody brings the end of an effect, or a turn the canyon makes by itself. The board warns of those.
+			if value:
 				_bringer = actor
 				_brought_from = _source()
 		&"ko":
@@ -1642,7 +1642,7 @@ func _arched(from: Vector2, to: Vector2, share: float) -> Vector2:
 func _omen() -> void:
 	var since := Series.HEADS_UP - series.coming_in
 	var leap := clampf((since - JUMP - STAY) / LEAP, 0.0, 1.0)
-	if not series.coming or series.phase != Series.Phase.PLAY or leap >= 1.0:
+	if _bringer < 0 or not series.coming or series.phase != Series.Phase.PLAY or leap >= 1.0:
 		return
 	var half := Vector2.ONE * (STONE * CARRIED + 6.0)
 	var at := _next_to(_marks[_bringer], half)
