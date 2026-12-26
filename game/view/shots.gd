@@ -1,9 +1,10 @@
 extends Node3D
 ## Every shot in the air: the round, its trail, the light round it, and a mark where it will land. There's the same
 ## light round a fist or a pair of boots that can hit.
-## Shots are in front of everyone, so nothing ever covers them. The rest lies behind everyone: the light,
-## the marks, and the part of a volley that hasn't left yet.
+## Shots are in front of everyone, so nothing ever covers them but whoever fired them, for as long as they're still on
+## top of each other. The rest lies behind everyone: the light, the marks, and the part of a volley that hasn't left yet.
 
+const Actors = preload("res://game/view/actors.gd")
 const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -21,6 +22,9 @@ const UNIT := 32.0
 # the rock.
 const AHEAD := 6.0
 const BEHIND := 0.3
+# How far behind whoever fired it a shot lies while it's still on top of them, and how near their middle that is.
+const TUCK := 0.6
+const CLEAR := 30.0
 # How much of their depth shapes keep. Without most of it they'd come apart at the edges of the screen.
 const DEPTH := 0.1
 # Shots lie this many pixels apart, so that two in one place don't flicker. Their trails lie behind them all, and the
@@ -101,6 +105,7 @@ class Flash extends RefCounted:
 	var tint: Color
 	var size: float
 	var start: float
+	var id: int
 
 
 var _front := Node3D.new()
@@ -111,6 +116,8 @@ var _flashes: Array[Flash] = []
 # What the shaders need to know of the zones of bursts and waves, and of the bursts still to come.
 var _blasts := PackedVector4Array()
 var _zones := PackedVector4Array()
+# From the front to right behind each fighter.
+var _tucks: Array[Transform3D] = []
 # One wave for each player and way that some are flying.
 var _swells: Array[Cast.Pulse] = []
 # In the order of Family.
@@ -156,8 +163,11 @@ func _part(shape: ArrayMesh, most := MOST, custom := false, home := _front, ink 
 
 # Call it once the camera has moved and "flat" knows how far each shot still is from the barrel.
 func tick(flat: Overlay, eye: Vector3) -> void:
-	_line_up(_front, AHEAD, eye)
-	_line_up(_back, BEHIND, eye)
+	_front.transform = _layer(AHEAD, eye)
+	_back.transform = _layer(BEHIND, eye)
+	_tucks.clear()
+	for id: int in Look.CREW.size():
+		_tucks.append(_front.transform.affine_inverse() * _layer(Actors.AHEAD + id * Actors.APART - TUCK, eye))
 	var paths: Dictionary[Cast.Pulse, Path] = {}
 	_blasts.clear()
 	_zones.clear()
@@ -193,9 +203,9 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 
 
 # Brings a layer nearer to the eye without moving anything in it on screen.
-func _line_up(layer: Node3D, ahead: float, eye: Vector3) -> void:
+static func _layer(ahead: float, eye: Vector3) -> Transform3D:
 	var share := 1.0 - ahead / eye.z
-	layer.transform = Transform3D(Basis.from_scale(Vector3(share, share, share * DEPTH)), eye * (1.0 - share))
+	return Transform3D(Basis.from_scale(Vector3(share, share, share * DEPTH)), eye * (1.0 - share))
 
 
 func _stay_clear(flat: Overlay) -> void:
@@ -238,6 +248,7 @@ func _leave(flat: Overlay, shot: Cast.Pulse) -> void:
 	flash.tint = Color(Look.CREW[shot.caster.id][0], 0.5)
 	flash.size = flat._round_size(shot)
 	flash.start = flat.time
+	flash.id = shot.caster.id
 	_flashes.append(flash)
 
 
@@ -251,7 +262,7 @@ func _flare(flat: Overlay) -> void:
 			continue
 		var turn := _facing(flash.way) * Basis.from_scale(Vector3(1.1 - 0.25 * share, 1.1 * pow(1.0 - share, 0.8), 1))
 		for at: Vector2 in flat._images(flash.at, 90):
-			_stars.put(_at(turn, flash.size, at, FLARE - i % LANES * LANE), Color(flash.tint, 0))
+			_stars.put(_tucks[flash.id] * _at(turn, flash.size, at, FLARE - i % LANES * LANE), Color(flash.tint, 0))
 			_glows.put(_at(Basis.IDENTITY, GLOW * flash.size * (1.0 - 0.5 * share), at), flash.tint)
 
 
@@ -345,13 +356,18 @@ func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
 	var wide := trail * size * (1.0 + BLAZE * maxf(0.0, 1.0 - shot.age / BLAZES))
 	var way := _way_back(flat, shot, path)
 	var end := Vector2(way.z, -way.w)
+	# From the shot to whoever fired it. Nobody should vanish in their own fire.
+	var home := flat.arena.delta(spot, shot.caster.center())
+	var place := _tucks[shot.caster.id] if home.length() < CLEAR + 14 * size else Transform3D.IDENTITY
+	var gap := home.distance_to(Geometry2D.get_closest_point_to_segment(home, Vector2.ZERO, end))
+	var past := _tucks[shot.caster.id] if gap < CLEAR else Transform3D.IDENTITY
 	for at: Vector2 in flat._images(spot, 170):
 		# A gun has colours of its own.
-		part.put(_at(turn, size, at, lift), Color(Color.WHITE, 0) if shot.empty_gun else tint, tint)
+		part.put(place * _at(turn, size, at, lift), Color(Color.WHITE, 0) if shot.empty_gun else tint, tint)
 		if burns:
 			_glows.put(_at(Basis.IDENTITY, glow * size, at), tint)
 		if wide and end.length() > 8:
-			_trails.put(_at(Basis.IDENTITY, wide, at, TRAIL - lift), tint, Color(way.x, way.y, way.z, way.w) / wide)
+			_trails.put(past * _at(Basis.IDENTITY, wide, at, TRAIL - lift), tint, Color(way.x, way.y, way.z, way.w) / wide)
 			if burns:
 				# The light keeps close to the white part.
 				var light := _facing(end) * Basis.from_scale(Vector3(end.length() * 0.62, 20 * wide, 1))
@@ -437,7 +453,10 @@ func _mark(flat: Overlay, shot: Cast.Pulse, tint: Color, size: float, lift: floa
 	for at: Vector2 in flat._images(goal, reach + 14):
 		if _claim(_zones, _back, at, reach, id):
 			_marks.put(_at(Basis.IDENTITY, 1.0, at, lift), Color(tint, 0), Color(reach, thick, id + 1, 0))
-			_fills.put(_at(Basis.IDENTITY, reach * clampf(shot.age / LATE, 0.02, 1), at), Color(tint, 0.18))
+			# The disc is too faint to tell the time by without an edge of its own.
+			var grown := reach * clampf(shot.age / LATE, 0.02, 1)
+			_marks.put(_at(Basis.IDENTITY, 1.0, at, lift), Color(tint, 0), Color(grown, 0.6, 0, 0))
+			_fills.put(_at(Basis.IDENTITY, grown, at), Color(tint, 0.18))
 
 
 # Whether a mark here would vanish behind someone.

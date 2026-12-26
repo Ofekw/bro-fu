@@ -1330,8 +1330,8 @@ func _turning_rock() -> void:
 			_fail("The block should be gone soon after the way %s" % trip)
 
 
-# In 3D, every shot is white-hot and shows over everyone. The marks where one will land never are, and none of
-# their lines cross a fighter or the shots counted over their heads.
+# In 3D, every shot is white-hot and shows over everyone but whoever fired it. The marks where one will land never
+# are, and none of their lines cross a fighter or the shots counted over their heads.
 func _shots_in_flight() -> void:
 	_open_air()
 	var bout := game.series
@@ -1347,6 +1347,12 @@ func _shots_in_flight() -> void:
 	var white := _painted(over, body_box, Color.WHITE) - _painted(empty, body_box, Color.WHITE)
 	if white < 25:
 		_fail("A shot should burn white in front of a fighter (%d pixels)" % white)
+	# The same one lies behind them if it's their own.
+	var own := Series.Cast.Pulse.new(bout.fighters[0], target + Vector2(60, 0), Vector2.LEFT, 0.0, 0)
+	own.advance(60.0 / 838.0, arena)
+	var under := _painted(await _with_shot(own), body_box, Color.WHITE) - _painted(empty, body_box, Color.WHITE)
+	if under * 2 > white:
+		_fail("Nobody should vanish in their own shot (%d white pixels, and %d in somebody else's)" % [under, white])
 	game.stage.actors.visible = false # Their clothes never hang quite still, so no two pictures would match.
 	empty = await _with_shot(null)
 	for one: Array in [["Late Fee", 16, 270.0, 0.2, 71.0], ["Skip Ad", 12, 168.0, 0.16, 36.0]]:
