@@ -11,7 +11,7 @@ const DOWN := [[1.0, 0.6, 0.18], [0.4, 0.6, 0.2]]
 const KICK := [[0.7, 0.4, 0.18]]
 const KNOCK := [[0.5, 0.4, 0.14]]
 const TAP := [[0.2, 0.4, 0.1]]
-# Two short shakes, which nothing else does: look up.
+# Two short shakes, which nothing else does: get out of there.
 const RATTLE := [[0.3, 0.6, 0.1], [0.0, 0.0, 0.07], [0.3, 0.6, 0.1]]
 # The Bro-Fu fills up in both arms until it goes off, and then it's the hardest kick there is.
 const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8, 0.11]]
@@ -44,8 +44,9 @@ const FELT := {
 	&"rally": [KNOCK, TAP],
 	&"swat": [TAP, NOTHING],
 }
-# How far up a rock can hang and still be somebody's problem.
+# How far up a rock can hang and still be somebody's problem, and how far away dynamite can.
 const LOOK_UP := 480.0
+const TOO_CLOSE := 1.5 * Series.Blast.REACH
 # A step that has another behind it runs on this much longer, so a slow computer leaves no gap between them.
 const OVERLAP := 0.05
 
@@ -65,10 +66,10 @@ func _init(controls: Controls) -> void:
 	_controls = controls
 
 
-func event(kind: StringName, actor: int, target: int, _at: Vector2, _value: int) -> void:
+func event(kind: StringName, actor: int, target: int, at: Vector2, _value: int) -> void:
 	match kind:
-		# The whole canyon locks into place, or a beam goes through it.
-		&"turned": _everyone(KNOCK)
+		# The whole canyon locks into place, or something goes through it.
+		&"turned", &"blast": _everyone(KNOCK)
 		&"beam": _everyone(KICK)
 		&"waver":
 			_break_off(actor)
@@ -76,6 +77,11 @@ func event(kind: StringName, actor: int, target: int, _at: Vector2, _value: int)
 		&"loose":
 			for body: Fighter in series.fighters:
 				if body.hp > 0 and _hangs_over(body):
+					_feel(body.id, RATTLE)
+		# Get away from it.
+		&"fuse":
+			for body: Fighter in series.fighters:
+				if body.hp > 0 and series.arena.delta(body.center(), at).length() < TOO_CLOSE:
 					_feel(body.id, RATTLE)
 	if FELT.has(kind):
 		_feel(actor, FELT[kind][0])

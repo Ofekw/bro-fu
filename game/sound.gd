@@ -25,6 +25,7 @@ const MIX := {
 	# How they died, named after Powers.Family, or after Series.how when it wasn't a shot.
 	&"how": [&"how", -9.0, 0.0],
 	&"how_rock": [&"how", -7.0, 0.0],
+	&"how_blast": [&"how", -7.0, 0.0],
 	&"how_beam": [&"how", -6.0, 0.0],
 	&"how_match": [&"how", -6.0, 0.0],
 	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
@@ -97,8 +98,11 @@ const MIX := {
 	&"snub": [&"bro", -6.0, 0.0],
 	&"beam": [&"blast", -2.0, 0.0],
 	&"beam_rock": [&"rock", -4.0, 0.0],
-	# A shot that's sent back and forth. One side has a racket and the other a frying pan, whoever swings cries out, the
-	# crowd gasps once it has lasted a while, and a shot that gets in its way is a fly.
+	# Rock with dynamite in it is about to sneeze.
+	&"fuse": [&"fuse", -1.0, 0.0],
+	&"blast": [&"blast", 0.0, 0.02],
+	# A shot that's sent back and forth. One side has a racket and the other a frying pan, and whoever swings has to put
+	# their back into it. The crowd holds its breath until somebody misses, and a shot that gets in its way is a fly.
 	&"rally": [&"rally", -4.0, 0.0],
 	&"rally_pan": [&"rally", -2.0, 0.0],
 	&"swing": [&"rally", -11.0, 0.0],
@@ -152,7 +156,8 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 2, &"rally": 10, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 3, &"rally": 10, &"call": 3, &"round": 6,
+	&"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -206,10 +211,12 @@ const LAST_WORD := 0.14
 # A head comes off just after the blow, and then the last word waits for it.
 const POP_WAIT := 0.08
 const POP_WORD := 0.5
-# Someone under a rock has to be flat before they can breathe, and the Bro-Fu has more to say than anyone.
-const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45}
-# The beam has shaken the room by the time it gets someone, and the rock it cut comes down once it has passed.
-const BEAM_KO_DB := -2.0
+# Someone under a rock has to be flat before they can breathe, dynamite has to stop ringing before anyone can cough, and
+# the Bro-Fu has more to say than anyone.
+const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8}
+# A beam or a stick of dynamite has shaken the room by the time it gets someone, and the rock a beam cut comes down once
+# it has passed.
+const BANG_KO_DB := -2.0
 const RUBBLE_WAIT := 0.25
 # What a side catches the ball with, what it swings at it, how that sounds as it hits, and what comes out of whoever does
 # it. The more often the ball has been sent back, the more that takes out of them. The third and fourth side share all
@@ -250,7 +257,7 @@ const STRAIN_PITCH := 2.1
 # What a sound that's cut short loses each tick, until there's nothing left of it.
 const FADE_DB := 10.0
 const SILENT_DB := -50.0
-# Two big rocks that break up this close together have to share the room.
+# Big rocks that break up and dynamite that goes off this close together have to share the room.
 const CRASH_TIME := 0.3
 const CRASH_DB := -3.0
 # Two rivals down within this long were one good move, and the clap comes this long after it.
@@ -302,7 +309,7 @@ var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _blow := 0.0
-# How much longer a big rock that breaks up shares the room with the last one.
+# How much longer the next big rock or stick of dynamite shares the room with the last one.
 var _crash := 0.0
 # How many of the shots it held back each fighter's pattern has let go since they last pulled the trigger.
 var _late: Dictionary[int, int] = {}
@@ -510,6 +517,15 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"crash":
 			_soon(kind, at, minf(1.5 * log(value / 40.0) / log(2), 3.0) + (CRASH_DB if _crash > 0 else 0.0), maxf(pow(40.0 / value, 0.25), 0.6))
 			_crash = CRASH_TIME
+		# It draws a breath for every beat of its ring, at half the speed in slow motion. If the canyon turns, it goes out.
+		&"fuse":
+			var stick := _series.cause as Series.Blast
+			_hold(kind, at, func() -> bool: return stick in _series.pulses and not stick.burst, 0.0, 0.5 if _series.arena.world == Rules.World.SLOW else 1.0)
+		&"blast":
+			_step_back(STEP_BACK_DB)
+			_music.dip()
+			_soon(kind, at, CRASH_DB if _crash > 0 else 0.0)
+			_crash = CRASH_TIME
 		&"pickup":
 			_drop("gong")
 			# The number is what the winner holds now. The prize itself is still on show until this is over.
@@ -573,6 +589,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if _cutting:
 				_cutting = false
 				_later(&"beam_rock", RUBBLE_WAIT)
+		&"dig" when _series and _series.cause is Series.Blast: pass # The bang has that in it.
 		&"dig":
 			# The same shot has just knocked on the rock it's about to go through.
 			_drop("knock")
@@ -780,7 +797,8 @@ func _killer() -> StringName:
 		return &""
 	if _series.how == &"rally" and (_series.cause as Series.Rally).count >= MATCH_POINT:
 		return &"how_match"
-	if _series.cause and _series.how != &"rally":
+	# A shot is known by its suit. These two are known for what they are.
+	if _series.cause and _series.how not in [&"rally", &"blast"]:
 		return _named("how", Powers.Family, _series.cause.family)
 	return StringName("how_%s" % _series.how)
 
@@ -824,10 +842,11 @@ func _strain(dt: float) -> void:
 		_hold(&"strain", body.center(), func() -> bool: return body.windup > 0, STRAIN_DB * tight, higher)
 
 
-# Whatever has been let go dies away in a few ticks. Stopping it dead would click.
+# Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
+# round is over, but dynamite that's lit still goes off.
 func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
-		if _series.phase == Series.Phase.PLAY and _held[voice].call():
+		if (_series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"]) and _held[voice].call():
 			continue
 		voice.volume_db -= FADE_DB
 		if voice.volume_db < SILENT_DB:
@@ -869,9 +888,10 @@ func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
 			voice.volume_db += by
 
 
-# Whether a beam is cutting through things right now.
+# Whether a beam is cutting through things right now, or dynamite is going off.
 func _burning() -> bool:
-	return _series and _series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
+	return _series and (_series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
+		or _series.pulses.any(func(one: Series.Cast.Pulse) -> bool: return one is Series.Blast and one.burst))
 
 
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
@@ -880,10 +900,10 @@ func _kill() -> void:
 	var struck := _blow > 0
 	var crowd := log(_kills.size() + int(struck)) / log(2)
 	var burning := _burning()
-	var room := BEAM_KO_DB if burning else 0.0
+	var room := BANG_KO_DB if burning else 0.0
 	if not burning:
-		# A beam that has burnt out is still ringing.
-		_step_back(STEP_BACK_DB, [&"blast"])
+		# A beam that has burnt out is still ringing, and so are dynamite and the last return of a rally.
+		_step_back(STEP_BACK_DB, [&"blast", &"rally"])
 	if not struck:
 		play(&"ko_blow", CENTRE, room + crowd)
 		_blow = BLOW_TIME

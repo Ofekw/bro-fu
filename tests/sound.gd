@@ -49,6 +49,7 @@ func _run() -> void:
 	_bro_fu()
 	_parachutes()
 	_tennis()
+	_dynamite()
 	_patterns()
 	_menus()
 	_stones()
@@ -94,7 +95,7 @@ func _clips() -> void:
 	for side: int in 2:
 		for kind: String in ["offer", "answer", "snub"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match"]:
+	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast"]:
 		wanted.append("how_" + how)
 	wanted.append("crash_small")
 	var cues: Array = sound.get(&"_takes").keys()
@@ -568,6 +569,65 @@ func _send_back(game: Series, sound: Sound, side: int, returns: int) -> Series.R
 	sound.event(&"perfect", side, 1 - side, AT, 0)
 	sound.event(&"rally", side, 1 - side, AT, returns)
 	return ball
+
+
+# Dynamite draws breath for exactly as long as it burns, in slow motion and after the round too, and goes off once, hole
+# and all. If the canyon turns it goes out. Whoever is close to it feels it burn, and everyone feels it go off.
+func _dynamite() -> void:
+	for then: StringName in [&"", &"slow", &"over", &"turn"]:
+		var inputs := Controls.new()
+		for i: int in 2:
+			inputs.seats[i].assign(i)
+		var game := Series.new(inputs, 91, Series.Mode.SLAYER)
+		var arena := Stage.clear(game.arena)
+		Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
+		Stage.rock(arena, Vector2(640, 440), Vector2(736, Stage.FLOOR), Stage.Ground.DIRT)
+		arena.ground.settle()
+		var cell := arena.ground.cell_at(Vector2(644, 604))
+		var charge := Stage.Arena.Charge.new(arena.ground, cell.x, cell.y, Vector2i.LEFT)
+		game.fighters = [Fighter.new(0, 0, Vector2(600, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(200, Stage.FLOOR), arena)]
+		game.phase = Series.Phase.PLAY
+		if then == &"slow":
+			arena.set_world(Rules.World.SLOW)
+		var sound := _sound()
+		sound.tick(STEP, game)
+		game.event.connect(sound.event)
+		var rumble := Rumble.new(inputs)
+		var felt := {}
+		rumble.shake = func(pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt[pad] = true
+		rumble.series = game
+		game.event.connect(rumble.event)
+		arena.set_off(charge, 1)
+		var burns := INF # How long the fuse goes on, going by its clip and by when it goes off.
+		var bang := INF
+		var near := []
+		for i: int in 170 if then == &"slow" else 95: # The next map would come after that.
+			if i == 10 and then == &"over":
+				game.phase = Series.Phase.RESULT
+				game.clock = 0.0
+			if i == 10 and then == &"turn":
+				game.pulses.clear()
+			game.step(STEP)
+			sound.tick(STEP, game)
+			rumble.tick(STEP)
+			if not i:
+				near = felt.keys()
+				for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fuse"]:
+					if voice.playing:
+						burns = voice.stream.get_length() / voice.pitch_scale
+			if is_inf(bang) and _heard(sound, &"blast"):
+				bang = i * STEP
+				if _heard(sound, &"rock"):
+					_fail("Dynamite goes off with %s" % [_heard(sound, &"rock")])
+			if then == &"turn" and i == 20 and _heard(sound, &"fuse"):
+				_fail("Dynamite goes on burning in a canyon that turns")
+		if near != [0]:
+			_fail("Dynamite burns next to P1, and pads %s shake" % [near])
+		var wanted := [[], []] if then == &"turn" else [["blast"], [] if then == &"over" else ["how_blast"]]
+		if [_heard(sound, &"blast"), _heard(sound, &"how")] != wanted or _heard(sound, &"fuse"):
+			_fail("Dynamite (%s) ends with %s, %s and %s" % [then, _heard(sound, &"blast"), _heard(sound, &"how"), _heard(sound, &"fuse")])
+		if then != &"turn" and (absf(burns - bang) > 2 * STEP or felt.size() != 2):
+			_fail("Dynamite (%s) burns for %f s and goes off after %f s, and pads %s feel it" % [then, burns, bang, felt.keys()])
 		sound.free()
 
 
@@ -803,7 +863,7 @@ func _rumbles() -> void:
 			_fail("%s has nothing to do with either pad, but shook %s" % [one, felt])
 	if play.call([[&"ko", -1, 0]]).keys() != [3] or play.call([[&"cast", 3, -1]]).keys() != [0]:
 		_fail("A pad shook for somebody else: %s" % felt)
-	for kind: StringName in Rumble.FELT.keys() + [&"turned"]:
+	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"blast"]:
 		play.call([[kind, 0, 3]])
 		for pad: int in felt:
 			var lasts := 0.0
@@ -852,6 +912,7 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	rules.pinata = true
 	rules.bro_fu = true
 	rules.rally = true
+	rules.charges = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))

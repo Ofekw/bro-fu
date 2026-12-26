@@ -1,6 +1,6 @@
 // How somebody died, in half a second. A kill opens with the same blow and splatter every time, and then
 // whatever did it gets the last word, a moment later and well underneath.
-import { RATE, TAU, add, blank, drive, fall, Filter, fold, make, mix, ring, rise, scale, shape, sum, turning } from "../dsp.mjs";
+import { RATE, TAU, add, blank, drive, fall, Filter, filter, fold, make, mix, ring, rise, scale, shape, sum, turning } from "../dsp.mjs";
 import { clunk, crack, lump, snaps, thump } from "../parts.mjs";
 import { bell, coin, crackle, horn, hubcap, organ, pipe, saucer, throat, wings } from "../voices.mjs";
 
@@ -112,10 +112,25 @@ function rock(random) {
   return out;
 }
 
+/** Dynamite. What's left of them is black from head to foot, and coughs. */
+function blast(random) {
+  const out = blank(0.62);
+  for (const [at, long, high, loud] of [[0, 0.17, 1, 1], [0.24, 0.24, 0.9, 0.8]]) {
+    const burst = make(0.05, t => random.noise() * rise(t, 0.001) * fall(t, 0.012));
+    const voice = throat(random, long, t => 215 * high * (1.25 - 0.5 * t / long), [[780 * high, 4, 1], [1450 * high, 5, 0.8], [2700 * high, 5, 0.5]], {
+      gain: t => rise(t, 0.012) * fall(Math.max(0, t - 0.04), 0.055), width: 0.22, jitter: 0.12, breath: 1.6,
+    });
+    add(out, filter(burst, "band", 1700 * high, 0.6), at, 2.2 * loud);
+    add(out, voice, at + 0.008, 3 * loud);
+  }
+  return drive(out, 1.5);
+}
+
 const clip = (name, build, options = {}) => ({ name: `how_${name}_1`, make: random => [build(random)], ...options });
 
 export default [
   clip("temp", temp), clip("spin", spin, { dull: true }), clip("hype", hype, { dull: true }), clip("comet", comet), clip("skip", skip, { dull: true }),
   clip("buzz", buzz, { dull: true }), clip("cash", cash), clip("orbit", orbit, { dull: true }), clip("lag", lag, { dull: true }),
   clip("spikes", spikes), clip("walls", walls, { dull: true }), clip("rock", rock, { dull: true }),
+  clip("blast", blast, { dull: true }),
 ];
