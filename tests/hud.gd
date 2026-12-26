@@ -1124,6 +1124,8 @@ func _loose_head(alone: bool) -> void:
 	_fresh_3d()
 	game.rules.mode = Series.Mode.LAST
 	game.rules.hop_home = true
+	# Its switch would push the marker about.
+	game.rules.poison = false
 	game.rules.still = true
 	game.rules.spikes = false
 	game.rules.dynamic_camera = false
@@ -2041,7 +2043,7 @@ func _acted_out() -> void:
 	if not hand or not zombie:
 		_fail("The zombies' row must show a hand and a zombie, not %s and %s" % [hand, zombie])
 	_key(KEY_S)
-	_key(KEY_D)
+	game.settings.draft.poison = true
 	_ticks(2)
 	if cast.hire(0).model.undead or cast.hire(0).rises >= 0.0:
 		_fail("On the next row nobody may be a zombie any more")

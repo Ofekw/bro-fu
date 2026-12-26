@@ -886,6 +886,7 @@ func _shared_gun() -> void:
 				inputs.seats[id].assign(id)
 			var rules := Arena.Rules.new()
 			rules.warm_up = warm_up
+			rules.poison = false
 			var game := Series.new(inputs, 110, mode, rules)
 			# P1 takes every map, so a side is halfway to winning from the third.
 			for map: int in range(1, 5):
@@ -1634,7 +1635,8 @@ func _team_trades() -> void:
 			var scorer := (body.id ^ 1) if mode == Series.Mode.SLAYER else -1
 			if body.ko_by != scorer:
 				_fail("Each 2v2 Slayer victim must name the rival who scored, even in a trade")
-		_ticks(game, 90)
+		# Long enough for someone to have picked the next gun, too.
+		_ticks(game, 140)
 		for body: Fighter in game.fighters:
 			if body.ko_by != -1:
 				_fail("The next map must open without KO labels")
