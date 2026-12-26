@@ -157,15 +157,28 @@ function stomp(random, i) {
   return add(out, spurs(random), 0.06, 0.22);
 }
 
-/** One knee and one fist in the dirt. Very heroic, and there was nobody there. */
+/** Nobody there. So it's the floor that breaks, like a thick tile, and what jumps out of it comes down again and bounces. */
 function thud(random, i) {
-  const out = blank(0.46), dirt = new Filter();
-  add(out, thump(0.26, { floor: 60 + 4 * i, drop: 130, sag: 34, hold: 0.012, tau: 0.04, push: 2.6 }), 0, 0.55);
-  add(out, make(0.24, t => dirt.step(random.noise(), 500 + 2400 * fall(t, 0.018), 0.8).low * (fall(t, 0.02) + 0.25 * fall(t, 0.07)) * rise(t, 0.0008)), 0, 2.6);
-  add(out, clunk(random, 330, { tau: 0.016, bright: 0.3 }), 0.004, 1);
-  add(out, snaps(random, { count: 15, spread: 0.24, low: 1100, high: 3900, dry: 0.0025 }), 0.02, 0.6);
-  add(out, spurs(random), 0.03, 0.55);
-  return add(out, spurs(random, 3), 0.2, 0.3);
+  const out = blank(0.7), dirt = new Filter();
+  add(out, thump(0.24, { floor: 60 + 4 * i, drop: 140, sag: 34, hold: 0.01, tau: 0.036, push: 2.6 }), 0, 0.6);
+  add(out, make(0.12, t => dirt.step(random.noise(), 600 + 2400 * fall(t, 0.014), 0.8).low * fall(t, 0.018) * rise(t, 0.0008)), 0, 1.6);
+  // It goes under one heel, then under the other, and then between the two.
+  for (const [at, hz, gain] of [[0, 390, 1], [0.012, 515, 0.8], [0.031, 312, 0.75]]) {
+    add(out, crack(random, { low: 900, high: 5200, tau: 0.003, click: 0.6 }), at, 1.05 * gain);
+    add(out, ring(0.14, [[hz, 0.024, 1, 0], [hz * 2.31, 0.018, 0.8, 1], [hz * 3.87, 0.011, 0.7, 2]]), at, 0.75 * gain);
+  }
+  // Splinters shoot up all round the boots, each one shorter and higher than the last.
+  for (let k = 0, at = 0.035; k < 13; k++, at += random.between(0.004, 0.011)) {
+    const hz = 900 * 3.6 ** (k / 12) * random.between(0.92, 1.08);
+    add(out, ring(0.04, [[hz, 0.006, 1, k], [hz * 1.71, 0.004, 0.6, 2 * k]]), at, 0.17 * random.between(0.6, 1));
+    add(out, crack(random, { low: hz, high: hz * 2.4, tau: 0.0016, click: 0.3 }), at, 0.2);
+  }
+  for (const [at, pitch] of [[0.25, 1500], [0.31, 2200], [0.36, 1200]]) {
+    let t = at + random.between(-0.012, 0.012), gap = random.between(0.055, 0.075), hz = pitch * random.between(0.94, 1.06);
+    for (let k = 0; k < 3; k++, t += gap, gap *= 0.6, hz *= 1.03)
+      add(out, ring(0.05, [[hz, 0.009, 1, 0], [hz * 2.6, 0.005, 0.7, 1]]), t, 0.39 * 0.62 ** k);
+  }
+  return add(out, spurs(random), 0.05, 0.2);
 }
 
 /** A jaw harp. They've just bounced off somebody's head, and that is the noise it makes. */
