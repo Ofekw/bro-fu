@@ -33,7 +33,7 @@ const TOP := 98.0
 const TALL := 368.0
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
-	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison"],
+	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison", &"throw_gold"],
 	Page.SUPPLY: [&"cache_amount", &"cache_delay", &"special_delay", &"shield", &"first", &"duration", &"heads_up", &"pinata"],
 	Page.ROOFS: [&"wide", &"lifts", &"glass", &"pods", &"doors", &"spikes", &"rockfall", &"charges", &"light", &"dynamic_camera", &"still"],
 	Page.SOUND: [&"music_volume", &"effects_volume", &"rumble"],
@@ -56,6 +56,7 @@ const LABELS := {
 	&"rally": ["RETURN TO SENDER", "DASH STRAIGHT AT A SHOT TO SEND IT BACK", Icon.RETURN],
 	&"zombies": ["NIGHT OF THE LIVING BROS", "ON NIGHT MAPS YOU CLIMB BACK OUT ONCE, AS A ZOMBIE. BITE SOMEONE TO TAKE THEIR PLACE", Icon.HAND],
 	&"poison": ["PICK THE POISON", "WHOEVER IS OUT FIRST CHOOSES EVERYONE'S NEXT GUN", Icon.POISON],
+	&"throw_gold": ["THROW THE GOLD", "IN GOLD RUSH, FIRE THROWS IT TO A TEAMMATE OR AT A RIVAL'S HEAD", Icon.GOLD],
 	&"cache_amount": ["SHOTS PER CRATE", "HOW MANY SHOTS ONE BLUE CRATE GIVES", Icon.CRATE],
 	&"cache_delay": ["CRATE REFILL", "HOW LONG AN EMPTY CRATE TAKES TO FILL UP", Icon.AGAIN],
 	&"special_delay": ["PRIZE REFILL", "HOW LONG THE NEXT PRIZE TAKES TO COME", Icon.PINATA],

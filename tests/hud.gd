@@ -2090,6 +2090,16 @@ func _acted_out() -> void:
 			suits[pair[0]] = true
 	if suits.size() < 2 or picked < 0:
 		_fail("The gun must change from one match to the next, by the switch: %s" % [suits.keys()])
+	_key(KEY_S)
+	for on: bool in [true, false]:
+		game.settings.draft.throw_gold = on
+		var had := {}
+		for i: int in 340:
+			_ticks(1)
+			had[demo._keeper] = true
+		had.erase(-1)
+		if had.size() != (2 if on else 1) or not had.has(0):
+			_fail("With the rule %s these had the gold: %s" % ["on" if on else "off", had.keys()])
 
 
 # The controls guide shows one move at a time. Every button is there to try: the page turns to its move, and the fighter

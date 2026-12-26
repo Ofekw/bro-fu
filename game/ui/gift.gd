@@ -28,7 +28,7 @@ func build() -> void:
 	for side: float in [-1.0, 1.0]:
 		var low := Vector2(12 * side, 15)
 		var rope := Vector2(25 * side, HEM) - low
-		var form := Basis(Vector3.BACK, rope.angle()) * Basis.from_scale(Vector3(rope.length(), 2, 1) / Stage.UNIT)
+		var form := Basis(Vector3.BACK, rope.angle()) * Basis.from_scale(Vector3(rope.length(), 2, 1))
 		_put(Models.block(), Look.PAPER, low + rope * 0.5, -4, form)
 	_put(Models.canopy(), Look.INK, Vector2(0, HEM), -3)
 	for k: int in Models.BANDS.size():

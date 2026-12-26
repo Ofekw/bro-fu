@@ -1,6 +1,6 @@
 extends Node3D
-## The fighter beside the settings, who acts out the rule that is chosen. A second one joins in where
-## a rule takes two.
+## The fighter beside the settings, who acts out the rule that is chosen. Others join in where a rule
+## takes more than one.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bolts = preload("res://game/ui/bolts.gd")
@@ -8,6 +8,7 @@ const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Gift = preload("res://game/ui/gift.gd")
+const Ingot = preload("res://game/ui/ingot.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
@@ -62,16 +63,20 @@ var twist := 0
 # The rule and its value. A new one starts the act over with a hop.
 var _said := []
 var _arrived := false
-# What the fighter wears, and what the second one does.
+# What the fighter wears, what the second one does, and who else is there.
 var _wears := 0
 var _both_wear := 0
-var _pair := false
+var _others: Array[int] = []
 # How thick the line between two fists is, or 0 without one.
 var _thick := 0.0
 var _pillar := Lineup.Riser.new()
 var _shield := Node3D.new()
 var _beam: Node3D
 var _gift := Gift.new()
+# The gold, who has it in their arms, or -1 for nobody, and since when.
+var _ingot := Ingot.new()
+var _keeper := -1
+var _kept := 0.0
 # The switch, its two guns, how far it's open and how brightly its key glows.
 var _switch := Switch.new()
 var _guns: Array[int] = []
@@ -84,12 +89,13 @@ var _gifts: Array[Vector2] = []
 
 func _init() -> void:
 	add_child(_gift)
+	add_child(_ingot)
 	_switch.who = 0
 	_switch.letters = 10.0
 
 
 func chores() -> Array[Callable]:
-	var list: Array[Callable] = [_build_pillar, _build_shield, _build_beam, _gift.build]
+	var list: Array[Callable] = [_build_pillar, _build_shield, _build_beam, _gift.build, _ingot.build]
 	return list
 
 
@@ -124,7 +130,7 @@ func rest(dt: float, still: bool) -> void:
 	_pillar.tick(dt, still)
 
 
-# After the cast's tick: the line between the two fists, and the shield round the fighter.
+# After the cast's tick: the line between the two fists, the shield round the fighter and the gold in somebody's arms.
 func follow() -> void:
 	if _beam:
 		join(_beam, cast, 2, 0, _thick)
@@ -132,12 +138,17 @@ func follow() -> void:
 		_shield.position = cast.hire(0).model.position + Vector3(0, SMALL / Cast.PIXELS * 0.5, 1.2)
 		_shield.rotation.z = -since * SPIN
 		_shield.scale = Vector3.ONE * (1.6 - 0.6 * smoothstep(0.0, 0.2, since))
+	if _keeper >= 0:
+		_ingot.hold(_keeper, cast.hire(_keeper).model, _kept)
+	_ingot.finish()
 
 
 func _tidy() -> void:
-	for id: int in ([0, 2] if _pair else [0]):
+	settle(cast.hire(0).model)
+	for id: int in _others:
 		settle(cast.hire(id).model)
-	_pair = false
+	_others.clear()
+	_keeper = -1
 	_wears = 0
 	_both_wear = 0
 	_thick = 0.0
@@ -152,6 +163,8 @@ func _tidy() -> void:
 
 func _dress() -> void:
 	cast.hire(0).model.wear(_wears)
+	if cast.hired(1):
+		cast.hire(1).model.wear(0)
 	if cast.hired(2):
 		cast.hire(2).model.wear(_both_wear)
 
@@ -199,7 +212,7 @@ func _act(settings: Settings, dt: float) -> void:
 		&"hop_home":
 			_come_home(on)
 		&"bro_fu":
-			_pair = true
+			_others = [2]
 			_thick = both_arms(cast, [0, 2], place, HOME, 3.7, TINY, fposmod(since, EMBRACE), on)
 		&"rally":
 			_send_back(on)
@@ -207,6 +220,8 @@ func _act(settings: Settings, dt: float) -> void:
 			_rise(on, dt)
 		&"poison":
 			_choose(on, draft.forms, dt)
+		&"throw_gold":
+			_throw_gold(on, dt)
 		&"music_volume":
 			_ask(HOME, SMALL, Act.WIN if on else Act.IDLE)
 		&"effects_volume":
@@ -384,7 +399,7 @@ func _stomp(on: bool, dt: float) -> void:
 func _come_home(on: bool) -> void:
 	const APART_BY := 1.9
 	var beat := fposmod(since, 4.0)
-	_pair = true
+	_others = [2]
 	var act := Act.IDLE
 	if on and beat >= 1.6:
 		act = Act.KNEEL if beat < 2.5 else Act.WIN
@@ -444,7 +459,7 @@ func _rise(on: bool, dt: float) -> void:
 	var here := HOME + Vector3(APART_BY, 0, 0)
 	var there := HOME - Vector3(APART_BY, 0, 0)
 	var short := HOME + Vector3(SHORT, 0, 0)
-	_pair = true
+	_others = [2]
 	if not on or beat < BITES:
 		cast.ask(2, place, there, SMALL, Act.IDLE, 1.0)
 	if not on or beat < OUT:
@@ -494,7 +509,7 @@ func _choose(on: bool, mask: int, dt: float) -> void:
 	var lap := int(since / LASTS)
 	var here := HOME - Vector3(4.57, 0, 0)
 	var there := HOME + Vector3(3.98, 0, 0)
-	_pair = true
+	_others = [2]
 	cast.ask(2, place, here, TINY, Act.WIN if on and beat >= OUT + 0.1 and beat < CHEERS else Act.IDLE, 1.0)
 	if not on or beat < OUT or beat >= GIVES:
 		_ask(there, TINY)
@@ -535,6 +550,73 @@ func _choose(on: bool, mask: int, dt: float) -> void:
 			_gifts.append((lit + Vector2(way * 25.0, 0)).lerp(chest, share * share) - Vector2(0, 50.0 * sin(share * PI)))
 
 
+# Throws the gold to a teammate, who throws it back, and then at a rival's head. It bounces on past them in a high arc,
+# and whoever threw it has to run for it. Without the rule nobody can do anything with it but hold it.
+func _throw_gold(on: bool, dt: float) -> void:
+	const FLIES := 0.2
+	# When it flies to the teammate and back, when it flies at the rival, and when it comes down again.
+	const PASSES := 1.2
+	const ANSWERS := 2.1
+	const HURLS := 4.1
+	const HITS := HURLS + FLIES
+	const LANDS := HITS + 0.95
+	# When the teammate makes room for the rival, and when they're back.
+	const LEAVES := 2.6
+	const COMES := 2.95
+	const RETURNS := 6.0
+	const LASTS := 6.7
+	# When it's run for, and when it's brought back. Each takes this long.
+	const CHASES := HITS + 0.2
+	const HOMEWARD := LANDS + 0.35
+	const RUNS := 0.7
+	# Who has it in their arms, from when and until when.
+	const ARMS := [[0, -1.0, PASSES], [2, PASSES + FLIES, ANSWERS], [0, ANSWERS + FLIES, HURLS], [0, LANDS, LASTS + 1.0]]
+	# How long it takes to take it back over the head, and how long it stays there.
+	const HEAVES := 0.28
+	const AIMS := 0.08
+	const OUT := 0.6
+	var beat := fposmod(since, LASTS) if on else 0.0
+	var here := HOME - Vector3(3.6, 0, 0)
+	var rival := HOME + Vector3(1.5, 0, 0)
+	var mate := HOME + Vector3(3.3, 0, 0)
+	var far := HOME + Vector3(4.9, 0, 0)
+	_others = [1, 2]
+	if beat < LEAVES or beat >= RETURNS:
+		cast.ask(2, place, mate, TINY, Act.IDLE, -1.0)
+	var gone := maxf(0.0, beat - HITS) / OUT
+	if beat >= COMES and gone < 1.0:
+		cast.ask(1, place, rival + Vector3(10.0 * gone, 2.6 * sin(gone * PI * 0.8), 0), TINY, Act.KO if gone else Act.IDLE, -1.0)
+	var away := clampf((beat - CHASES) / RUNS, 0.0, 1.0)
+	var home := clampf((beat - HOMEWARD) / RUNS, 0.0, 1.0)
+	var runs := fposmod(away, 1.0) > 0.0 or fposmod(home, 1.0) > 0.0
+	_ask(here.lerp(far, away - home), TINY, Act.RUN if runs else Act.IDLE, -1.0 if fposmod(home, 1.0) > 0.0 else 1.0)
+	for arms: Array in ARMS:
+		if beat >= arms[1] and beat < arms[2]:
+			_keeper = arms[0]
+			_kept = beat - arms[1]
+			var model := cast.hire(_keeper).model
+			model.figure.armed = 0.0
+			model.windup = clampf(1.0 - (arms[2] - AIMS - beat) / HEAVES, 0.0, 1.0)
+	if not on:
+		return
+	var bulk := TINY / Cast.PIXELS
+	var head := rival + Vector3(-0.5, 2.6, 0)
+	for throw: Array in [
+		[PASSES, 0, Ingot.hands(here, bulk, Vector2.RIGHT, 1.0), Ingot.hands(mate, bulk, Vector2.LEFT)],
+		[ANSWERS, 2, Ingot.hands(mate, bulk, Vector2.LEFT, 1.0), Ingot.hands(here, bulk, Vector2.RIGHT)],
+		[HURLS, 0, Ingot.hands(here, bulk, Vector2.RIGHT, 1.0), head],
+	]:
+		var flown: float = beat - throw[0]
+		if passes(throw[0], beat, dt):
+			cast.hire(throw[1]).model.throw()
+		if flown >= 0.0 and flown < FLIES + Ingot.TRAILS:
+			_ingot.fly(throw[1], throw[2], throw[3], flown, FLIES, bulk)
+	if beat >= HITS and beat < LANDS:
+		var share := (beat - HITS) / (LANDS - HITS)
+		var at := head.lerp(Ingot.hands(far, bulk, Vector2.RIGHT), share)
+		_ingot.lay(at + Vector3(0, 18.0 * share * (1.0 - share), 0), bulk, Ingot.Gold.TUMBLE * (beat - HITS))
+
+
 # What belongs in front of the scene: the numbers over their heads, the switch with what flicks it, and the chosen gun
 # on its way to both.
 func overlay(on: CanvasItem, key: Menu.Cap) -> void:
@@ -551,6 +633,7 @@ func overlay(on: CanvasItem, key: Menu.Cap) -> void:
 	for at: Vector2 in _gifts:
 		_switch.chip(sheet, at, 34.0)
 	sheet.draw(on)
+
 
 # One arm goes up, then the other, and a beam joins the two, who stand this far to the right and to the left of
 # the spot. Returns how thick the line between their fists is.
