@@ -986,17 +986,20 @@ func _place_stone() -> bool:
 			places.append(best)
 	places.sort_custom(func(one: Vector3, two: Vector3) -> bool: return one.z > two.z)
 	for place: Vector3 in places.slice(0, 4):
-		# The ways to the middle lead over it, and that mustn't cost anyone the race to the prize or cut anything off.
+		# The ways to the middle and back lead over it, and that mustn't cost anyone the race to the prize or cut anything
+		# off.
 		var middle := Vector2(place.x, place.y)
 		var there := ground.stone(middle)
 		for index: int in there:
 			ground.cells[index] = Ground.STONE
 		paths.update(ground.around(there))
-		var ways: PackedInt32Array = await _field(paths.node_at(prizes[0] - Vector2(0, 16)))
+		var goal := paths.node_at(prizes[0] - Vector2(0, 16))
+		var way: PackedInt32Array = await _field(goal)
+		var out: PackedInt32Array = await _field(goal, true)
 		for index: int in there:
 			ground.cells[index] = Ground.AIR
-		if _even(ways):
-			reach = ways
+		if _even(way, out):
+			reach = way
 			stones = [middle]
 			_taken.append(middle)
 			return true
@@ -1004,14 +1007,17 @@ func _place_stone() -> bool:
 	return false
 
 
-# Whether everyone's way to the middle is still about as long, and there's one from everywhere else.
-func _even(ways: PackedInt32Array) -> bool:
-	var costs := func(point: Vector2) -> int: return ways[paths.node_at(point - Vector2(0, 16))]
-	var races := starts.map(costs)
-	var others := (reserves + crates + prizes + shelter).map(costs)
+# Whether everyone's way to the middle is still about as long, and people can still get from there to every place and back.
+func _even(way: PackedInt32Array, out: PackedInt32Array) -> bool:
+	var races := starts.map(func(point: Vector2) -> int: return way[paths.node_at(point - Vector2(0, 16))])
+	if races.max() - races.min() > EVEN:
+		return false
+	var places := starts + reserves + crates + prizes + shelter
 	for flat: Flat in tour:
-		others.append(costs.call(flat.pos))
-	return races.max() - races.min() <= EVEN and races.max() < Paths.NONE and others.max() < Paths.NONE
+		places.append(flat.pos)
+	return places.all(func(point: Vector2) -> bool:
+		var node := paths.node_at(point - Vector2(0, 16))
+		return maxi(way[node], out[node]) < Paths.NONE)
 
 
 func _all_air(cells: PackedByteArray, area: Rect2i) -> bool:
