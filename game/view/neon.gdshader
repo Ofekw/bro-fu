@@ -8,7 +8,8 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
 void vertex() {
 	if (INSTANCE_CUSTOM.x > 0.0) {
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, 0.0);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * (row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, 0.0)
+			+ row_trail(MODEL_MATRIX, VERTEX, CAMERA_POSITION_WORLD));
 	}
 }
 

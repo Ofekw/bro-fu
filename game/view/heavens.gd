@@ -22,8 +22,12 @@ uniform vec3 disc; // where the sun stands on the sky, and how large it is there
 uniform vec4 halo; // what the sky turns to around it, and how much
 uniform float foot; // how much of the sun's foot is lost in the glow of the horizon
 varying vec2 at; // counted from the middle of the sun, with its rim at 1
+#include \"res://game/view/row.gdshaderinc\"
 void vertex() {
 	at = mix(VERTEX.xy, (VERTEX.xy - disc.xy) / disc.z, COLOR.a);
+	if (COLOR.a < 0.5) {
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_trail(MODEL_MATRIX, VERTEX, CAMERA_POSITION_WORLD);
+	}
 }
 void fragment() {
 	vec2 off = (SCREEN_UV - 0.5) * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
@@ -85,8 +89,7 @@ func _ready() -> void:
 func paint(key := 108) -> void:
 	_sun.position = Look.hour.sun_at
 	_sun.mesh = _ball()
-	var further := DOME / -_sun.position.z
-	_air.set_shader_parameter(&"disc", Vector3(_sun.position.x, _sun.position.y, SUN) * further)
+	_place_halo()
 	_air.set_shader_parameter(&"halo", Look.hour.halo)
 	_air.set_shader_parameter(&"foot", Look.hour.sun_foot)
 	_stars.visible = Look.hour.neon > 0.0
@@ -144,6 +147,20 @@ func tip(tilt: float) -> void:
 	rotation.z = tilt
 	# The glow at the horizon would stand right behind the fight, so most of it sinks out of sight.
 	_air.set_shader_parameter(&"down", Vector3(sin(tilt), cos(tilt), 0.5 - 0.2 * absf(sin(tilt))))
+
+
+## Whips past with everything else in the view: so far, for every unit that something is away. No other stars
+## come after these, so for a moment the sky has none.
+func whip(past: float) -> void:
+	_sun.position.x = Look.hour.sun_at.x - past * _sun.position.z
+	_place_halo()
+	for lights: Part in [_falling, _curtain]:
+		lights.position.x = -past * lights.position.z
+	_stars.position.x = -past * _stars.position.z
+
+
+func _place_halo() -> void:
+	_air.set_shader_parameter(&"disc", Vector3(_sun.position.x, _sun.position.y, SUN) * DOME / -_sun.position.z)
 
 
 ## For something see-through in the sky.

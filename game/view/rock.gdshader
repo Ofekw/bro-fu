@@ -41,10 +41,14 @@ varying flat float row;
 
 void vertex() {
 	float high = INSTANCE_CUSTOM.y + VERTEX.y * INSTANCE_CUSTOM.z;
-	if (INSTANCE_CUSTOM.x > 0.0) {
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, drift * INSTANCE_CUSTOM.a);
-	}
 	row = UV.x;
+	if (INSTANCE_CUSTOM.x > 0.0) {
+		vec3 shift = row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, drift * INSTANCE_CUSTOM.a);
+		if (row > -2.5) {
+			shift += row_trail(MODEL_MATRIX, VERTEX, CAMERA_POSITION_WORLD);
+		}
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * shift;
+	}
 	if (row < -2.5) {
 		int ink = int(UV.y);
 		COLOR *= mix(terrace[ink], terrace[min(ink + 1, 8)], fract(UV.y));
@@ -59,9 +63,10 @@ void vertex() {
 	vec3 added;
 	float lit = smoothstep(relief.x, relief.y, dot(normalize(mat3(MODEL_MATRIX) * NORMAL), sunward) * 0.5 + 0.5);
 	float depth = -(MODEL_MATRIX * vec4(VERTEX, 1.0)).z;
-	look_shade(lit, depth, own, added);
+	// Whatever has no row to repeat in broke off the rock people fight on, so it's as clear as that is.
+	look_shade(lit, INSTANCE_CUSTOM.x > 0.0 ? depth : 0.0, own, added);
 	// Distance comes on top of the mist, so far rock is pale down to its foot.
-	float gone = (1.0 - exp(min(fade.x - depth, 0.0) / fade.y)) * look_air_far.a;
+	float gone = (1.0 - 0.5 * min(abs(look_whip) / 0.45, 1.0)) * (1.0 - exp(min(fade.x - depth, 0.0) / fade.y)) * look_air_far.a;
 	float last = smoothstep(sinks.x, sinks.y, depth);
 	vec3 air = mix(look_air_far.rgb, horizon.rgb, horizon.a * last);
 	vec3 far = air;

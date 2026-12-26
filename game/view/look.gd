@@ -140,6 +140,9 @@ const DAY := {
 	# How high its deck is and how far back it stands once the canyon lies on its side.
 	"viaduct_over": Vector2(28, -130),
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
+	# The canyon rushing past while a map swings round.
+	# Every fourth of these streaks is a broad one.
+	"streaks": [Color("9c84fc"), Color("fff0c8"), Color("f0508c"), Color("ff9450"), Color("ffa890"), Color("5cdcea"), Color("fd6a9c"), Color("fff6dc")],
 	# Up to an alpha of 1, balloons are lit from inside. The lower it is, the more.
 	"balloons": [Color("fff2d8", 6.0), Color("ffd884", 6.0), Color("bff2f4", 6.0), Color("f6c8ff", 6.0)],
 	"birds": Color("3a2aa8"),
@@ -259,6 +262,7 @@ const NIGHT := {
 	"viaduct": Color(0.36, 0.16, 0.70),
 	"viaduct_over": Vector2(-20, -190),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
+	"streaks": [Color("4a1ce0"), Color("ff2c9c"), Color("2a8cff"), Color("ff7a44"), Color("c01cb0"), Color("8a3cff"), Color("ff4c8c"), Color("34b4ff")],
 	"balloons": [Color("ff9a5c", 0.7), Color("ff6ab4", 0.7), Color("a878ff", 0.7)],
 	"birds": Color("240a80"),
 	# By night too: "curtain" is an aurora, in its colours at the hem and at the top, "bolt" lightning,

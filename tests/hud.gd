@@ -1340,6 +1340,7 @@ func _turning_rock() -> void:
 			break
 	if world._block._made < world.Block.COLUMNS:
 		_fail("So should the block that both sides are carved from")
+	var canyon: Transform3D = game.stage.land.transform
 	# There and back, then the same again for a player who wants the scenery still.
 	for way: int in 4:
 		var back := way % 2 == 1
@@ -1363,9 +1364,13 @@ func _turning_rock() -> void:
 			_fail("One side should start where the other stops halfway %s" % trip)
 		if (world._block.up > 0.0) == still:
 			_fail("The block should be up halfway %s only if scenery may move" % trip)
+		if world._whirl.visible == still or world.whip.is_zero_approx() != still:
+			_fail("Rock should fly and the canyon rush past halfway %s only if scenery may move" % trip)
 		_ticks(25)
 		if arena.turn or world._far.visible or not world._near.visible or world._near.transform != Transform3D.IDENTITY or world.hush < 1.0:
 			_fail("After the way %s, only the side in play should show, back in its place" % trip)
+		if world._whirl.visible or not game.stage.land.transform.is_equal_approx(canyon):
+			_fail("After the way %s, the canyon should stand where it did, with no rock in the air" % trip)
 		_ticks(30)
 		if world._block.up > 0.0:
 			_fail("The block should be gone soon after the way %s" % trip)
@@ -1735,6 +1740,7 @@ func _lit_rock() -> void:
 func _calm_canyon() -> void:
 	_fresh_game()
 	_fresh_3d()
+	game.stage.weather.choice = 0 # Dust hides the sun as well.
 	_ticks(2)
 	var air := func() -> Array:
 		return [game.hud._lobby.canyon._far[0].get_shader_parameter(&"air").a, game.stage.sky._air.get_shader_parameter(&"veil").a]
@@ -1802,8 +1808,8 @@ func _living_canyon() -> void:
 				_fail("With the scenery still, there should be nothing left of the %s" % kinds[kind])
 
 
-# In 3D, a bang jolts the fight on the screen away from it, and a lot of rock jolts it down. It soon comes to rest, and
-# for a player who wants the picture still it never moves.
+# In 3D, a bang jolts the fight on the screen away from it, and a lot of rock or the end of a turn jolts it down. It soon
+# comes to rest, and for a player who wants the picture still it never moves.
 func _jolts() -> void:
 	_open_air()
 	var bout := game.series
@@ -1815,6 +1821,7 @@ func _jolts() -> void:
 		["A bang on the left", &"blast", 71, true, false, Vector2(6, 0)],
 		["A great rock", &"crash", 400, true, false, Vector2(0, 4)],
 		["A small rock", &"crash", 30, true, false, Vector2.ZERO],
+		["The end of a turn", &"turned", 0, true, false, Vector2(0, 4)],
 		["A bang with Dynamic Camera off", &"blast", 71, false, false, Vector2.ZERO],
 		["A bang with Still Scenery on", &"blast", 71, true, true, Vector2.ZERO],
 	]:

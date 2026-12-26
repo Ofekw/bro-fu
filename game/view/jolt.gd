@@ -1,5 +1,5 @@
 # How the whole picture jumps when something heavy goes off: away from a bang, and the way it was falling
-# when a lot of rock lands. It's one push that swings back.
+# when a lot of rock lands or the world locks into place after a turn. It's one push that swings back.
 extends RefCounted
 
 const Series = preload("res://game/series.gd")
@@ -28,6 +28,8 @@ func event(bout: Series, kind: StringName, at: Vector2, value: int) -> void:
 		_hit((bout.arena.SCREEN * 0.5 - bout.arena.on_screen(at)).normalized() * BANG)
 	elif kind == &"crash" and value > PEBBLE:
 		_hit(Vector2(0, bout.arena.down) * ROCK * minf(log(value / PEBBLE) / log(2.0) / DOUBLINGS, 1.0))
+	elif kind == &"turned":
+		_hit(Vector2(0, bout.arena.down) * ROCK)
 
 
 func tick(dt: float) -> void:

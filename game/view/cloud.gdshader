@@ -25,7 +25,8 @@ varying vec2 seam;
 void vertex() {
 	VERTEX += NORMAL * COLOR.b * boil * sin(drift * 0.05 + INSTANCE_CUSTOM.y + COLOR.g * TAU);
 	if (INSTANCE_CUSTOM.x > 0.0) {
-		VERTEX += inverse(mat3(MODEL_MATRIX)) * row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, drift * INSTANCE_CUSTOM.a);
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * (row_skip(MODEL_MATRIX, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.x, drift * INSTANCE_CUSTOM.a)
+			+ row_trail(MODEL_MATRIX, VERTEX, CAMERA_POSITION_WORLD));
 	}
 	float lit = clamp(look_facing(normalize(mat3(MODEL_MATRIX) * NORMAL)) * 0.8 + COLOR.r * 0.42 - 0.16, 0.0, 1.0);
 	tone = mix(mix(cloud_shade.rgb, cloud_mid.rgb, clamp(lit * 2.0, 0.0, 1.0)), cloud.rgb, clamp(lit * 2.0 - 1.0, 0.0, 1.0));

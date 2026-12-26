@@ -230,18 +230,21 @@ func _line_up(dt := 0.0) -> void:
 		gore.line_up(camera.position)
 
 
-# Everything far behind the fight goes over with the rock, about the middle of the view.
+# Everything far behind the fight goes over with the rock, about the middle of the view. In a Swing it
+# slants instead, so each layer slides past by as much as it's far away.
 func _lay_land(dt: float) -> void:
 	# Level and at rest, as it nearly always is.
-	if not world.tilt and land.basis == Basis.IDENTITY and absf(land.position.y) < 0.01:
+	if not world.tilt and not world.whip and land.basis == Basis.IDENTITY and absf(land.position.y) < 0.01:
 		return
 	var middle := place(Vector2(_seen().get_center().x, _middle().y))
 	var over := land.transform.affine_inverse() * middle
 	over.y = lerpf(middle.y, over.y, exp(-dt * DRIFT))
-	land.basis = Basis(Vector3.BACK, world.tilt)
+	land.basis = Basis(Vector3.RIGHT, Vector3.UP, Vector3(-world.whip.x, 0, 1)) * Basis(Vector3.BACK, world.tilt)
 	land.position = middle - land.basis * over
 	backdrop.swing(minf(absf(world.tilt) / (PI * 0.5), 1.0), over.x - backdrop.position.x)
 	sky.tip(world.tilt)
+	sky.whip(world.whip.x)
+	RenderingServer.global_shader_parameter_set(&"look_whip", world.whip.y)
 
 
 # The middle of the map, or of the screen when there is none.

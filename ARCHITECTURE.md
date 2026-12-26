@@ -67,7 +67,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 ## The 3D view's files
 
 - `stage.gd`: the root. Owns the camera and passes each tick on.
-- `jolt.gd`: one push of the whole picture, up to 6 pixels, that swings back in a quarter of a second: away from a bang of dynamite, or the way a big block of rock fell. `stage.gd` puts it on the camera's `h_offset` and `v_offset`, so aim never notices. Off without Dynamic Camera and under Still Scenery. A test that measures the screen has to tick the stage once first, or the camera isn't in place yet.
+- `jolt.gd`: one push of the whole picture, up to 6 pixels, that swings back in a quarter of a second: away from a bang of dynamite, or down when a big block of rock lands or the world locks into place after a turn. `stage.gd` puts it on the camera's `h_offset` and `v_offset`, so aim never notices. Off without Dynamic Camera and under Still Scenery. A test that measures the screen has to tick the stage once first, or the camera isn't in place yet.
 - `look.gd`: palette, hours and materials. The shaders beside it are what those materials run.
 - `heavens.gd`: sky colour, sun and stars, which ride on the camera. The stars twinkle and fall.
 - `backdrop.gd`: the canyon behind the fight, from the near valley to three rows of mesas out to the horizon. Each map arranges the same shapes afresh, in rows that repeat for ever. However thick the haze, rock keeps a share of its bands (`traces` in `look.gd`), and the last row sinks into the colour of the horizon. A wind takes along the clouds and their shadows on the valley floor.
@@ -76,8 +76,9 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `weather.gd`: the weather over the canyon, which comes and goes during a map: dust storms and sun showers by day, an aurora, thunderstorms and falling stars by night. It only touches what stands behind the fight. Its aurora and its rainbow share `glimmer.gdshader` with the stars.
 - `rocks.gd`: shapes of banded rock. The mesas are all buttresses and gullies, and light from one side splits each into a warm flank and a cool one, however far off it is.
 - `shape.gd`: builds flat-shaded meshes a face at a time.
-- `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them.
-- `block.gd`: the rest of the block of rock both sides are carved from. It comes up behind the fight just before a turn, goes round with it and sinks again.
+- `world.gd`: both sides of the map's rock and everything fixed to them, and the turn that swaps them. In a Swing its `whip` says how far the canyon behind has swept past. `stage.gd` slants the canyon by it, so whatever stands further off goes further, and sets the global `look_whip`, by which `row_trail()` in `row.gdshaderinc` drags out everything in the canyon's rows. Halfway it's too fast to follow, and there it starts over from the other side, so it ends where it was.
+- `block.gd`: the rest of the block of rock both sides are carved from. It comes up behind the fight just before a turn, goes round with it and sinks again. Halfway round, both faces lose the violet that keeps the rock quiet behind a fight (`Terrain.light_up()`, `bare` in `terrain.gdshader`), and the edge between them lights up.
+- `whirl.gd`: lumps of rock and streaks of colour that fly past in a Swing, behind `Stage.BEFORE` and gone when it's over. They come from the map's key and the turn's progress alone.
 - `terrain.gd`: the rock and ledges of one side, a block of the map at a time. A block is rebuilt when a hole touches it.
 - `outline.gd`: turns the ground's cells into the smooth edges that `terrain.gd` builds on, with round holes.
 - `boulders.gd`: rock that has been shot loose, with its cracks, the pulsing line round it and the striped strip where it will land.

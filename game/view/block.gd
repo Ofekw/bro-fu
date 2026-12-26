@@ -30,6 +30,8 @@ const SUNK := 27.0
 const ROOTS := 26.0
 # How much of the layers' colour the shade takes away behind the fight, so the rock in play stands out.
 const COVER := 0.66
+# How wide the line is that lights up along the corner while the block turns, on each of its faces.
+const LINE := 0.1
 
 ## 0 is out of sight and 1 is in place.
 var up := 0.0
@@ -193,6 +195,15 @@ func _column(i: int) -> ArrayMesh:
 		else:
 			_facet(form, a, b, a + drop, roll, shade, high, high, low)
 			_facet(form, b, b + drop, a + drop, roll >> 9, shade, high, low, low)
+		if corner:
+			_tell(form, 1)
+			# Clear of the rock, and past its edge by as much, so the lines of both faces meet.
+			var off := Vector3(0.03 if i == last else -0.03, 0, 0.03)
+			var rim := (b if i == last else a) + off
+			var line := rim - Vector3(signf(off.x) * LINE, 0, 0)
+			var ends := [line, rim] if i == last else [rim, line]
+			form.quad(ends[0], ends[1], ends[1] + drop, ends[0] + drop, Vector3.BACK, Color(hour.crust, 2), tone, high, high, low, low)
+			_tell(form, 0)
 		var ledge: Color = hour.top[0] if corner else hour.top[2].lerp(cave, 0.35)
 		form.quad(far_a, far_b, b, a, Vector3.UP, ledge, tone, high, high, high, high)
 		form.quad(a + drop, b + drop, far_b + drop, far_a + drop, Vector3.DOWN,
@@ -205,9 +216,16 @@ func _column(i: int) -> ArrayMesh:
 		if i < last - 1:
 			var back := Vector3(b.x, top, -BACK)
 			form.quad(b, back, back + drop, b + drop, Vector3.RIGHT, side, tone, high, high, low, low)
+	_tell(form, 1)
 	var mesh := ArrayMesh.new()
 	form.finish(mesh)
 	return mesh
+
+
+# Tell the shader what everything added since the last time is: 1 for rock in the shade, 0 for a line of light.
+static func _tell(form: Terrain.Form, shaded: float) -> void:
+	while form.hubs.size() < form.points.size():
+		form.hubs.append(Vector2(shaded, 1))
 
 
 # Half the front of a tier, tipped a little its own way.

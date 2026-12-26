@@ -80,3 +80,7 @@ look_mist={
 "type": "color",
 "value": Color(0.741, 0.651, 0.973, 0.8)
 }
+look_whip={
+"type": "float",
+"value": 0.0
+}

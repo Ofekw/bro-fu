@@ -11,6 +11,9 @@ const WIDTH := 560.0
 const NEAR := 26.0
 const MEET := 430.0
 const FAR := 1180.0
+# How far off each part has its middle. A part repeats by the place of that, and a Swing slants the canyon.
+const MIDDLE := (NEAR + MEET) * 0.5
+const FAR_MIDDLE := (MEET + FAR) * 0.5
 const ROWS := Vector2i(20, 10)
 const COLUMNS := Vector2i(32, 16)
 # How high a step is, how far its foot stands out from its edge, how much of it is the lip on top and how
@@ -46,14 +49,14 @@ func _init() -> void:
 
 
 func near() -> ArrayMesh:
-	return _build(_corners)
+	return _build(_corners, MIDDLE)
 
 
 func far() -> ArrayMesh:
 	var corners: Array[PackedVector3Array] = []
 	for i: int in ROWS.y + 1:
 		corners.append(_row(i, MEET, FAR, ROWS.y, COLUMNS.y))
-	return _build(corners)
+	return _build(corners, FAR_MIDDLE)
 
 
 ## How high above the water something has to stand there to be in the ground all round, if it reaches that far.
@@ -110,7 +113,7 @@ func _rough(x: float, depth: float, layer: float) -> float:
 	return clampf(1.7 * _noise.get_noise_3d(cos(turn) * WIDTH / TAU, sin(turn) * WIDTH / TAU + layer, 250.0 * log(depth + 50.0)), -1.0, 1.0)
 
 
-func _build(corners: Array[PackedVector3Array]) -> ArrayMesh:
+func _build(corners: Array[PackedVector3Array], middle: float) -> ArrayMesh:
 	_shape = Shape.new()
 	_random.seed = 7
 	for i: int in corners.size() - 1:
@@ -126,6 +129,8 @@ func _build(corners: Array[PackedVector3Array]) -> ArrayMesh:
 			else:
 				_tile(a, b, d)
 				_tile(d, b, c)
+	for i: int in _shape.points.size():
+		_shape.points[i].z += middle
 	return _shape.mesh()
 
 

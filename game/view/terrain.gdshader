@@ -11,7 +11,8 @@ render_mode unshaded;
 // glows. Row 8 is for edges that hide the layers completely: there UV.y is 1 along a hot line and 0
 // away from it. Below 0 it's the front sheet, with -1 for the first tone row. At -20 it's the sheet at
 // the back of the caves, and from -31 down it's the end of the rock, tone rows again, which shows
-// while the map turns. UV2 is the middle of a ledge, and 0 for everything that isn't one.
+// while the map turns. UV2 is the middle of a ledge, and 0 for everything that isn't one, but on the
+// block behind the fight its y is 1, and x is 1 for what lies in the shade and 0 for lines that light up.
 
 #include "res://game/view/light.gdshaderinc"
 #include "res://game/view/lamps.gdshaderinc"
@@ -38,6 +39,7 @@ uniform vec3 hub; // where the whole side stands, which is nowhere until it turn
 uniform vec4 ends = vec4(-1000000.0, 1000000.0, -1000000.0, 1000000.0); // where the edges stop to either side, then the front and all behind it, in map pixels
 uniform vec4 bounds = vec4(-1000000.0, 1000000.0, 0.0, 0.0); // the first and last row that show, then the stretch in the middle that's left out
 uniform vec3 fold = vec3(0.0, 0.0, 1.0); // ledges between these two are this much of their size
+uniform float bare; // how far the block has come out of the shade
 uniform vec2 upright; // how layers that stand on end change across the map, and what they start from: 0 if they lie flat
 
 varying vec3 spot; // in map pixels, and how far behind the fight
@@ -63,6 +65,9 @@ void vertex() {
 	float middle = (UV2.x + lap) * PIXELS;
 	if (UV2.y < 0.0 && middle > fold.x && middle < fold.y) {
 		VERTEX = mix(vec3(UV2, 0.0), VERTEX, fold.z);
+	}
+	if (UV2.y > 0.0) {
+		COLOR.a *= abs(UV2.x - bare);
 	}
 	spot = vec3((VERTEX.x + lap) * PIXELS, -VERTEX.y * PIXELS, -VERTEX.z);
 	kind = vec3(floor(UV.x + 0.001), fract(UV.x + 0.001) * 2.0, 0.0);

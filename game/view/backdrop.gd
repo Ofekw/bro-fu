@@ -243,9 +243,9 @@ func _line(along: float) -> Transform3D:
 # The floor, which leads the river through the gate, and the smaller rocks that stand on it.
 func _valley() -> void:
 	for i: int in 3:
-		_put(&"near", _gate + i * MID_WIDTH, FLOOR, 0, MID_WIDTH * 3)
+		_put(&"near", _gate + i * MID_WIDTH, FLOOR, -Valley.MIDDLE, MID_WIDTH * 3)
 	for i: int in 5:
-		_put(&"far", _gate + i * MID_WIDTH, FLOOR, 0, MID_WIDTH * 5)
+		_put(&"far", _gate + i * MID_WIDTH, FLOOR, -Valley.FAR_MIDDLE, MID_WIDTH * 5)
 	for i: int in 9:
 		_stand(&"spire", (i - 4.5 + _some(-0.4, 0.4)) * MID_WIDTH / 9.0, _some(-280, -130), _some(0.7, 1.15))
 	for i: int in 6:

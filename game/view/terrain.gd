@@ -242,10 +242,16 @@ func cut_loose(left: float, right: float, square: Vector2, hollow: bool, grown: 
 	paint.set_shader_parameter(&"fold", Vector3(square.x, square.y, grown))
 
 
+## How far the block behind this side comes out of the shade.
+func light_up(share: float) -> void:
+	paint.set_shader_parameter(&"bare", share)
+
+
 ## Back to where it always is, with all of it showing.
 func rest() -> void:
 	transform = Transform3D.IDENTITY
 	cut(EVERYWHERE.x, EVERYWHERE.y)
+	light_up(0.0)
 
 
 ## Model a piece of this rock that has come loose, holes and all, and return what to paint it with.
