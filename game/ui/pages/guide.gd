@@ -223,7 +223,7 @@ static func _band(on: CanvasItem, drill: Drill, seat: Controls.Seat, side: int, 
 
 # Lights up what somebody presses, and what the fighter who shows the move presses.
 static func _light(drill: Drill, side: int, move: int, key: Menu.Cap, shown: bool) -> void:
-	key.heat = drill.shows(move, key.toward) if shown else 0.0
+	key.heat = drill.shows(move, key.toward, not key.ways.is_empty()) if shown else 0.0
 	for input: int in key.inputs:
 		key.heat = maxf(key.heat, drill.heat(side, input))
 	if key.ways and shown:

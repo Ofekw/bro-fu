@@ -84,15 +84,14 @@ const PUNCH := [
 	[2.2, Act.RUN, Vector2(-1.8, 0), 1.0],
 	[2.5, Act.IDLE, Vector2(-1.8, 0), 1.0],
 ]
-# Up to the prize and down out of the fall, or just along the ground if a dash can't go any way.
+# Up to the prize and out of the fall down to the left, as far to the side as down, or just along the ground if a
+# dash can't go any way.
 const RISE := [
-	[0.12, Act.IDLE, Vector2(MIDDLE, 0), 1.0],
-	[0.32, Act.DASH, Vector2(MIDDLE, 3.2), 1.0, true],
-	[0.55, Act.FALL, Vector2(MIDDLE, 2.4), 2.0],
-	[0.66, Act.DASH, Vector2(MIDDLE, 0), 1.0, true],
-	[0.78, Act.LAND, Vector2(MIDDLE, 0), 1.0],
-	[0.85, Act.IDLE, Vector2(MIDDLE, 0), 1.0],
-	[1.15, Act.RUN, Vector2(LEFT, 0), 1.0],
+	[0.2, Act.IDLE, Vector2(MIDDLE, 0), 1.0],
+	[0.4, Act.DASH, Vector2(MIDDLE, 3.2), 1.0, true],
+	[0.72, Act.FALL, Vector2(LEFT + 2.0, 2), 2.0],
+	[0.9, Act.DASH, Vector2(LEFT, 0), 1.0, true],
+	[1.02, Act.LAND, Vector2(LEFT, 0), 1.0],
 	[MEETS, Act.IDLE, Vector2(LEFT, 0), 1.0],
 ]
 const LEVEL := [
@@ -172,7 +171,9 @@ const BACK := 5.0
 const ASTERN := -0.35
 const STRIDE := 0.9
 const PACE := 4.5
-# How long the wind trails behind a dash, and how far apart the two of a Bro-Fu stand.
+# How long before a dash they push that way, how long the wind trails behind it, and how far apart the two of a
+# Bro-Fu stand.
+const POINTS := 0.2
 const TRAILS := 0.15
 const APART := 1.6
 
@@ -411,10 +412,11 @@ func _walk(move: int, steps: Array, home: Vector3, fresh: bool, dt: float) -> fl
 	var spot := Vector2(lerpf(from.x, to.x, share), lerpf(from.y, to.y, ease(share, steps[i][3])))
 	_spots[move] = spot
 	var act: Act = steps[i][1]
-	# On the screen, where down is down.
-	var way := Vector2(to.x - from.x, from.y - to.y).normalized() if act == Act.DASH else Vector2.ZERO
+	var way := _way(steps, i, from)
 	if steps[i].size() > 4 and beat - dt < began:
 		drill.press(move, way)
+	elif i + 1 < steps.size() and steps[i + 1].size() > 4 and _way(steps, i + 1, to) and beat > steps[i][0] - POINTS:
+		drill.point(move, _way(steps, i + 1, to))
 	var actor := cast.ask(_ids[move], PLACE + move, home + Vector3(spot.x, spot.y, 0), TALL, act, -1.0 if to.x < from.x - 0.01 else 1.0)
 	if act == Act.DASH:
 		actor.aim = way if way else Vector2.RIGHT
@@ -426,6 +428,13 @@ func _walk(move: int, steps: Array, home: Vector3, fresh: bool, dt: float) -> fl
 		actor.into = beat - (steps[i - 1][0] if i else 0.0)
 	actor.stopped = dt == 0.0
 	return beat
+
+
+# Which way a step that starts here dashes on the screen, where down is down. Zero if it's no dash.
+static func _way(steps: Array, i: int, from: Vector2) -> Vector2:
+	if steps[i][1] != Act.DASH:
+		return Vector2.ZERO
+	return ((steps[i][2] - from) * Vector2(1, -1)).normalized()
 
 
 # Two shots into the rock.
@@ -521,7 +530,7 @@ func _blow(home: Vector3, beat: float, steps: Array) -> void:
 
 # The prize over the one who dashes. On the way up they take it along, and wear what was in it until the end.
 func _offer(model: FighterModel, home: Vector3, beat: float) -> void:
-	var taken := 0.235
+	var taken := 0.315
 	var aim := Vector2.UP
 	if drill.dashes:
 		aim = drill.dashes

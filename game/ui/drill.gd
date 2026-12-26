@@ -22,7 +22,7 @@ const POINTER := 1 << 26
 const COLUMNS: Array[float] = [169, 344, 524, 729, 954, 1164]
 const MORE_COLUMNS: Array[float] = [134, 272, 410, 541, 748, 948, 1142]
 # How far into each move its fighter stops and waits: the moment that says most about it.
-const POSES: Array[float] = [0.0, 0.34, 0.25, 0.0, 0.08, 0.225, 1.6]
+const POSES: Array[float] = [0.0, 0.34, 0.25, 0.0, 0.08, 0.305, 1.6]
 # How long nobody moves before the next one shows a move, and how much later than the one before each of
 # them strikes the first pose.
 const BREAK := 0.35
@@ -80,9 +80,11 @@ var _pause := 0.0
 var _leads: Array[float] = []
 # Where the crosshair is, as an angle.
 var _angle := RESTS
-# How long ago the fighters pressed a button for each move, and which way they were pushing.
+# How long ago the fighters pressed a button for each move, which way they were pushing, and how long ago they
+# last did that before they pressed it.
 var _pressed: Array[float] = []
 var _toward: Array[Vector2] = []
+var _pointed: Array[float] = []
 # How long ago each input was used, by its side of a layout and its code.
 var _lit: Dictionary[Vector2i, float] = {}
 # Where each gamepad's sticks and triggers are, and which of them are still pushed.
@@ -115,7 +117,7 @@ func open(controls: Controls, with_bro: bool, with_ways: bool) -> void:
 	_seats.clear()
 	_dasher = Controls.EMPTY
 	_since_dash = INF
-	for list: Array in [lasts, since, tried, who, extra, shade, _leads, _pressed, _toward]:
+	for list: Array in [lasts, since, tried, who, extra, shade, _leads, _pressed, _toward, _pointed]:
 		list.resize(Move.size())
 	lasts.fill(0.0)
 	who.fill(reader)
@@ -125,6 +127,7 @@ func open(controls: Controls, with_bro: bool, with_ways: bool) -> void:
 	_leads.fill(INF)
 	_pressed.fill(INF)
 	_toward.fill(Vector2.ZERO)
+	_pointed.fill(INF)
 	for move: int in Move.size():
 		since[move] = -RIPPLE * move
 
@@ -136,6 +139,7 @@ func tick(dt: float) -> void:
 		tried[move] += dt
 		_leads[move] += dt
 		_pressed[move] += dt
+		_pointed[move] += dt
 	for input: Vector2i in _lit:
 		_lit[input] += dt
 	if tried[Move.AIM] >= AIMS:
@@ -196,16 +200,24 @@ func press(move: int, toward := Vector2.ZERO) -> void:
 	_toward[move] = toward
 
 
-# How brightly that button is lit, or the one that pushes this way. In the shade nothing lights up.
-func shows(move: int, toward := Vector2.ZERO) -> float:
+# A fighter is about to press it, and already pushes this way.
+func point(move: int, toward: Vector2) -> void:
+	_pointed[move] = 0.0
+	_toward[move] = toward
+
+
+# How brightly that button is lit, or the one that pushes this way, or whatever pushes. In the shade nothing
+# lights up.
+func shows(move: int, toward := Vector2.ZERO, pushes := false) -> float:
 	if toward and toward.dot(_toward[move]) < 0.1:
 		return 0.0
-	return (1.0 - smoothstep(0.1, TAPS, _pressed[move])) * (1.0 - shade[move] / SHADE)
+	var ago := minf(_pressed[move], _pointed[move]) if toward or pushes else _pressed[move]
+	return (1.0 - smoothstep(0.1, TAPS, ago)) * (1.0 - shade[move] / SHADE)
 
 
 # Which way it's pushing right now, or zero.
 func leans(move: int) -> Vector2:
-	return _toward[move] if _pressed[move] < TAPS else Vector2.ZERO
+	return _toward[move] if minf(_pressed[move], _pointed[move]) < TAPS else Vector2.ZERO
 
 
 func adds(move: int) -> bool:
