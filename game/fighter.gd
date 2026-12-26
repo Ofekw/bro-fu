@@ -25,6 +25,8 @@ const DASH_RISE := 240.0
 const DASH_FALL := 470.0
 # Nobody presses a direction and Dash in the very same tick, so this soon after it a direction still counts.
 const LATE_WAY := 0.055
+# On the keyboard Jump is also up. Pressed this shortly before Dash it still means that, even if it has started a jump.
+const FRESH_UP := 0.11
 const WAYS := Controls.LEFT | Controls.RIGHT | Controls.JUMP | Controls.DROP
 # How close to someone in a dash a thing has to be for them to take it along.
 const GRAB := 40.0
@@ -161,6 +163,7 @@ var _ledge_grace := 0.0
 var _queued_jump := 0.0
 var _queued_roof_jump := false
 var _queued_dash := 0.0
+var _fresh_up := 0.0
 # Where they were pointing for this dash, with up as the way a jump goes, and whether it's a jump off a wall too.
 var _pointed := Vector2.ZERO
 var _escaping := false
@@ -621,6 +624,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	_ledge_grace = maxf(0.0, _ledge_grace - dt)
 	_queued_jump = maxf(0.0, _queued_jump - dt)
 	_queued_dash = maxf(0.0, _queued_dash - dt)
+	if dash <= 0.0:
+		_fresh_up = maxf(0.0, _fresh_up - dt)
 	if lunge > 0.0:
 		lunge = maxf(0.0, lunge - dt)
 		if lunge <= 0.0:
@@ -630,6 +635,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if seat.pressed & Controls.JUMP:
 		_queued_jump = 0.12
 		_queued_roof_jump = false
+		_fresh_up = FRESH_UP
 	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.
 	var posed := firing or catching > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0))
 	if ground != null:
@@ -821,6 +827,9 @@ func _pointing(seat: Controls.Seat) -> Vector2:
 	if not stage.rules.dash_ways:
 		return Vector2.ZERO
 	var held := seat.heading()
+	# A key that's only holding up a jump doesn't turn a dash to the side upward.
+	if seat.source == Controls.WASD and held.x and held.y < 0 and _jumping and velocity.y * down < 0 and _fresh_up <= 0.0:
+		held = Vector2(signf(held.x), 0)
 	# Just after a kick they're still pushing against the wall they've left.
 	return Vector2(0, held.y).normalized() if _kick_lock > 0.0 else held
 
