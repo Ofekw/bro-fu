@@ -1,0 +1,1 @@
+[{"name":"last-duel","flags":["--seed=90","--mode=last","--title=2","--seconds=50","--view=2d","--draw=no"]},{"name":"last-duel-music","flags":["--seed=90","--mode=last","--title=2","--seconds=50","--view=2d","--draw=no","--mute=Effects"]},{"name":"slow-duel-music","flags":["--seed=78","--mode=last","--title=2","--seconds=82","--view=2d","--draw=no","--mute=Effects"]}]

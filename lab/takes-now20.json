@@ -1,0 +1,86 @@
+[
+ {
+  "name": "switch-new",
+  "flags": [
+   "--cues=lab/plans/switch-new.json"
+  ]
+ },
+ {
+  "name": "rally-new",
+  "flags": [
+   "--cues=lab/plans/rally-new.json"
+  ]
+ },
+ {
+  "name": "stem-wide-104",
+  "stems": true,
+  "flags": [
+   "--seed=104",
+   "--seconds=70",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=poison:true,charges:true,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-wide-19",
+  "stems": true,
+  "flags": [
+   "--seed=19",
+   "--seconds=70",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=poison:true,charges:true,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-wide-76",
+  "stems": true,
+  "flags": [
+   "--seed=76",
+   "--seconds=70",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=poison:true,charges:true,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-wide-121",
+  "stems": true,
+  "flags": [
+   "--seed=121",
+   "--seconds=70",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=poison:true,charges:true,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-wide-58",
+  "stems": true,
+  "flags": [
+   "--seed=58",
+   "--seconds=70",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=poison:true,charges:true,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-wide-97",
+  "stems": true,
+  "flags": [
+   "--seed=97",
+   "--seconds=70",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=poison:true,charges:true,zombies:true"
+  ]
+ }
+]

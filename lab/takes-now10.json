@@ -1,0 +1,27 @@
+[
+ {
+  "name": "rally-new",
+  "flags": [
+   "--cues=lab/plans/rally-new.json"
+  ]
+ },
+ {
+  "name": "arena-new",
+  "flags": [
+   "--cues=lab/plans/arena-new.json"
+  ]
+ },
+ {
+  "name": "brawl-new",
+  "flags": [
+   "--cues=lab/plans/brawl-new.json"
+  ]
+ },
+ {
+  "name": "arena-old",
+  "flags": [
+   "--cues=lab/plans/arena-old.json"
+  ],
+  "rev": "de38eda"
+ }
+]

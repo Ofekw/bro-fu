@@ -1,0 +1,11 @@
+[
+  {"name": "pickups-new", "flags": ["--cues=lab/plans/pickups-new.json"]},
+  {"name": "shots-new", "flags": ["--cues=lab/plans/shots-new.json"]},
+  {"name": "hits-new", "flags": ["--cues=lab/plans/hits-new.json"]},
+  {"name": "arena-new", "flags": ["--cues=lab/plans/arena-new.json"]},
+  {"name": "jobs-new", "flags": ["--cues=lab/plans/jobs-new.json"]},
+  {"name": "rounds-new", "flags": ["--cues=lab/plans/rounds-new.json"]},
+  {"name": "brawl-new", "flags": ["--cues=lab/plans/brawl-new.json"]},
+  {"name": "heads-new", "flags": ["--cues=lab/plans/heads-new.json"]},
+  {"name": "pinata-new", "flags": ["--cues=lab/plans/pinata-new.json"]}
+]

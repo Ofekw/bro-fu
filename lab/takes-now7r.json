@@ -1,0 +1,38 @@
+[
+ {
+  "name": "stem-rally-98",
+  "stems": true,
+  "flags": [
+   "--seed=98",
+   "--seconds=41",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=rally:true"
+  ]
+ },
+ {
+  "name": "stem-rally-35",
+  "stems": true,
+  "flags": [
+   "--seed=35",
+   "--seconds=58",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=rally:true"
+  ]
+ },
+ {
+  "name": "stem-rally-65",
+  "stems": true,
+  "flags": [
+   "--seed=65",
+   "--seconds=44",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=rally:true"
+  ]
+ }
+]

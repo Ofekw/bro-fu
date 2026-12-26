@@ -1,0 +1,78 @@
+[
+  {
+    "name": "stem-heads-72",
+    "flags": [
+      "--seed=72",
+      "--seconds=60",
+      "--mode=last",
+      "--title=2",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-heads-96",
+    "flags": [
+      "--seed=96",
+      "--seconds=60",
+      "--mode=last",
+      "--title=2",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-heads-17",
+    "flags": [
+      "--seed=17",
+      "--seconds=62",
+      "--mode=last",
+      "--title=2",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-fists-54",
+    "flags": [
+      "--seed=54",
+      "--seconds=70",
+      "--mode=last",
+      "--title=2",
+      "--view=2d",
+      "--draw=no",
+      "--rules=fists:true,boots:true,ammo:1,cache_amount:1,cache_delay:10"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-fists-47",
+    "flags": [
+      "--seed=47",
+      "--seconds=70",
+      "--mode=last",
+      "--title=2",
+      "--view=2d",
+      "--draw=no",
+      "--rules=fists:true,boots:true,ammo:1,cache_amount:1,cache_delay:10"
+    ],
+    "stems": true
+  },
+  {
+    "name": "stem-arms-54",
+    "flags": [
+      "--seed=54",
+      "--seconds=50",
+      "--mode=last",
+      "--title=2",
+      "--view=2d",
+      "--draw=no",
+      "--rules=fists:true,boots:true,ammo:1,cache_amount:1,cache_delay:10",
+      "--hold=1.2"
+    ],
+    "stems": true
+  }
+]

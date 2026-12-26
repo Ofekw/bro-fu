@@ -1,0 +1,135 @@
+[
+ {
+  "name": "rally-new",
+  "flags": [
+   "--cues=lab/plans/rally-new.json"
+  ]
+ },
+ {
+  "name": "dynamite-new",
+  "flags": [
+   "--cues=lab/plans/dynamite-new.json"
+  ]
+ },
+ {
+  "name": "shots-new",
+  "flags": [
+   "--cues=lab/plans/shots-new.json"
+  ]
+ },
+ {
+  "name": "hits-new",
+  "flags": [
+   "--cues=lab/plans/hits-new.json"
+  ]
+ },
+ {
+  "name": "jobs-new",
+  "flags": [
+   "--cues=lab/plans/jobs-new.json"
+  ]
+ },
+ {
+  "name": "dynamite-old",
+  "flags": [
+   "--cues=lab/plans/dynamite-old.json"
+  ],
+  "rev": "cde6c06"
+ },
+ {
+  "name": "stem-now-121",
+  "stems": true,
+  "flags": [
+   "--seed=121",
+   "--seconds=64",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ },
+ {
+  "name": "stem-now-76",
+  "stems": true,
+  "flags": [
+   "--seed=76",
+   "--seconds=84",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ },
+ {
+  "name": "stem-now-19",
+  "stems": true,
+  "flags": [
+   "--seed=19",
+   "--seconds=70",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ },
+ {
+  "name": "stem-now-120",
+  "stems": true,
+  "flags": [
+   "--seed=120",
+   "--seconds=66",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ },
+ {
+  "name": "stem-now-58",
+  "stems": true,
+  "flags": [
+   "--seed=58",
+   "--seconds=61",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ },
+ {
+  "name": "stem-now-104",
+  "stems": true,
+  "flags": [
+   "--seed=104",
+   "--seconds=57",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ },
+ {
+  "name": "stem-now-55",
+  "stems": true,
+  "flags": [
+   "--seed=55",
+   "--seconds=72",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ },
+ {
+  "name": "stem-now-97",
+  "stems": true,
+  "flags": [
+   "--seed=97",
+   "--seconds=55",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=charges:true"
+  ]
+ }
+]

@@ -1,0 +1,8 @@
+[
+  {"name": "stem-fists-39", "stems": true, "flags": ["--seed=39", "--seconds=62", "--mode=last", "--title=2", "--view=2d", "--draw=no", "--rules=fists:true,boots:true,ammo:1,cache_amount:1,cache_delay:10"]},
+  {"name": "stem-heads-72", "stems": true, "flags": ["--seed=72", "--seconds=60", "--mode=last", "--title=2", "--view=2d", "--draw=no"]},
+  {"name": "stem-heads-96", "stems": true, "flags": ["--seed=96", "--seconds=60", "--mode=last", "--title=2", "--view=2d", "--draw=no"]},
+  {"name": "stem-heads-62", "stems": true, "flags": ["--seed=62", "--seconds=62", "--mode=last", "--title=2", "--view=2d", "--draw=no"]},
+  {"name": "stem-pinata-56", "stems": true, "flags": ["--seed=56", "--seconds=68", "--mode=last", "--title=2", "--view=2d", "--draw=no", "--rules=pinata:true"]},
+  {"name": "stem-pinata-12", "stems": true, "flags": ["--seed=12", "--seconds=66", "--mode=last", "--title=2", "--view=2d", "--draw=no", "--rules=pinata:true"]}
+]

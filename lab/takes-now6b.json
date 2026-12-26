@@ -1,0 +1,68 @@
+[
+ {
+  "name": "stem-now-3",
+  "stems": true,
+  "flags": [
+   "--seed=3",
+   "--seconds=88",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-81",
+  "stems": true,
+  "flags": [
+   "--seed=81",
+   "--seconds=74",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-80",
+  "stems": true,
+  "flags": [
+   "--seed=80",
+   "--seconds=57",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-run-72",
+  "stems": true,
+  "flags": [
+   "--seed=72",
+   "--seconds=45",
+   "--mode=run",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-pay-72",
+  "stems": true,
+  "flags": [
+   "--seed=72",
+   "--seconds=45",
+   "--mode=pay",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-desk-72",
+  "stems": true,
+  "flags": [
+   "--seed=72",
+   "--seconds=45",
+   "--mode=desk",
+   "--title=2",
+   "--draw=no"
+  ]
+ }
+]

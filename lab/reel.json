@@ -1,0 +1,13 @@
+[
+ {"number": 1, "name": "THE GIANT STONE HEAD", "seed": 1, "mode": "run", "from": 45.9, "till": 53.4},
+ {"number": 1, "name": "THE GIANT STONE HEAD", "seed": 14, "mode": "last", "rules": "solo:true", "from": 115.6, "till": 118.7},
+ {"number": 2, "name": "THE BRO-FU'S FISTS", "seed": 7, "mode": "last", "from": 26.35, "till": 30.0},
+ {"number": 3, "name": "NIGHT OF THE LIVING BROS", "seed": 5, "mode": "last", "from": 6.95, "till": 12.4},
+ {"number": 4, "name": "DYNAMITE", "seed": 2, "mode": "last", "rules": "solo:true", "from": 37.4, "till": 40.4},
+ {"number": 4, "name": "DYNAMITE", "seed": 8, "mode": "pay", "from": 43.2, "till": 46.0},
+ {"number": 5, "name": "THROWN GOLD", "seed": 15, "mode": "pay", "from": 33.9, "till": 38.2},
+ {"number": 6, "name": "PHOTO FINISH", "seed": 5, "mode": "run", "from": 93.75, "till": 102.8},
+ {"number": 7, "name": "FIRST OUT PICKS THE POISON", "seed": 6, "mode": "last", "rules": "solo:true", "from": 79.7, "till": 82.4},
+ {"number": 7, "name": "FIRST OUT PICKS THE POISON", "seed": 17, "mode": "last", "from": 26.8, "till": 30.4},
+ {"number": 8, "name": "BETS", "seed": 18, "mode": "last", "rules": "solo:true", "from": 69.7, "till": 77.1}
+]

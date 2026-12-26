@@ -1,0 +1,26 @@
+[
+ {
+  "name": "rocks-old",
+  "flags": [
+   "--cues=lab/plans/rocks-old.json"
+  ]
+ },
+ {
+  "name": "rocks-new",
+  "flags": [
+   "--cues=lab/plans/rocks-new.json"
+  ]
+ },
+ {
+  "name": "brofu-old",
+  "flags": [
+   "--cues=lab/plans/brofu-old.json"
+  ]
+ },
+ {
+  "name": "brofu-new",
+  "flags": [
+   "--cues=lab/plans/brofu-new.json"
+  ]
+ }
+]

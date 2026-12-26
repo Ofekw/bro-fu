@@ -1,0 +1,13 @@
+{
+ "on": "windows",
+ "minutes": 40,
+ "commands": [
+  [
+   "python",
+   "lab/reel_there.py",
+   "OUT/new-sounds",
+   "lab/reel.json"
+  ]
+ ],
+ "revs": {}
+}

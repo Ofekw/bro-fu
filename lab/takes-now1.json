@@ -1,0 +1,46 @@
+[
+ {
+  "name": "stem-now-3",
+  "stems": true,
+  "flags": [
+   "--seed=3",
+   "--seconds=62",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-55",
+  "stems": true,
+  "flags": [
+   "--seed=55",
+   "--seconds=64",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-47",
+  "stems": true,
+  "flags": [
+   "--seed=47",
+   "--seconds=50",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-53",
+  "stems": true,
+  "flags": [
+   "--seed=53",
+   "--seconds=60",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ }
+]
