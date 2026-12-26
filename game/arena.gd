@@ -182,6 +182,8 @@ class Pickup:
 	var cooldown := OPENING_CHARGE
 	var charge_time := OPENING_CHARGE
 	var shield := false
+	## It has come along, or is about to, because the canyon turns by itself. On the other side it's in the middle.
+	var along := false
 	## Goes up each time it's put somewhere, even back where it was.
 	var moves := 0
 	var _stops: Array[Vector2]
@@ -252,7 +254,12 @@ class Pickup:
 
 	func _put(stop: int) -> void:
 		_next = stop
-		pos = _stops[stop]
+		# One that came along stays where it is until the rock turns back.
+		if not along:
+			_move(_stops[stop])
+
+	func _move(point: Vector2) -> void:
+		pos = point
 		air = 0
 		moves += 1
 
@@ -260,6 +267,12 @@ class Pickup:
 	func wait(time: float) -> void:
 		cooldown = maxf(cooldown, time)
 		charge_time = cooldown
+
+	## Go along to the middle of the side that has come round, or back to where it was. It shows before it rings there.
+	func follow(middle: Vector2, home: bool) -> void:
+		_move(_stops[_next] if home else middle)
+		along = not home
+		wait(PRIZE_PREVIEW)
 
 	func pull_in() -> void:
 		_stops = _shelter
@@ -275,6 +288,7 @@ class Pickup:
 	func take() -> bool:
 		if _effects.is_empty() and _deck.is_empty() and not _stock:
 			return false
+		along = false
 		_put((_next + 1) % _stops.size())
 		_deal(world == Rules.World.NORMAL)
 		charge_time = _delay
@@ -926,8 +940,9 @@ func close_in(edge: float) -> void:
 		prize.close_in(width * 0.5, width * 0.5 - edge - CRATE)
 
 
+## The prize that's up, or about to be. Other worlds have none, unless it came along.
 func special() -> Pickup:
-	return pickups[0] if world == Rules.World.NORMAL and not pickups.is_empty() else null
+	return pickups[0] if not pickups.is_empty() and (not world or pickups[0].along) else null
 
 
 ## The side of a thin roof that's up.
@@ -1055,6 +1070,9 @@ func set_world(effect: Rules.World) -> void:
 	world_left = LYING if effect == Rules.World.TILT else rules.duration if effect else 0.0
 	# Its clock stands still for as long as an effect lasts, whoever brought that.
 	_wind(Vector2.ZERO if effect else _rest)
+	for pad: Pickup in pickups:
+		if pad.along:
+			pad.follow(heart, not effect)
 	if down != before:
 		# A crate's box stays put, then falls the new way.
 		for crate: Cache in caches:
@@ -1179,7 +1197,7 @@ func _wind(wait: Vector2) -> void:
 
 
 ## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow, and
-## a while for whoever has begun on the prize. One that's still up goes away, and rings again once the rock is back.
+## a while for whoever has begun on the prize. A gun or a shield that's still up comes along to the other side.
 func stirs(begun: bool) -> Rules.World:
 	if _stir_in > (-PATIENCE if begun else 0.0) or _surveys.has(_stir):
 		return Rules.World.NORMAL
@@ -1189,6 +1207,8 @@ func stirs(begun: bool) -> Rules.World:
 	for pad: Pickup in pickups:
 		# A second's warning, and then as long as it always shows before it rings.
 		pad.wait(1.0 + PRIZE_PREVIEW)
+		# One that changes the world waits for the way back, and so do all of them while the canyon lies on its back.
+		pad.along = not pad.world and _sides.has(_stir)
 	return _stir
 
 
@@ -1398,9 +1418,10 @@ func advance(dt: float) -> void:
 		world_left = maxf(0.0, world_left - dt)
 		if world_left <= 0.00001:
 			set_world(Rules.World.NORMAL)
-		return
+			return
 	_stir_in -= dt
-	for pad: Pickup in pickups:
+	var pad := special()
+	if pad:
 		pad.cooldown = maxf(0.0, pad.cooldown - dt)
 		settle(pad, dt)
 

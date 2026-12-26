@@ -40,6 +40,7 @@ var bumped := 0
 var _turn := 0.0
 var _age := 0.0
 var _spot: int
+var _rock: Arena.Ground
 
 
 func _init(inside: Arena.Pickup, arena: Arena, hits := BANDS) -> void:
@@ -47,6 +48,7 @@ func _init(inside: Arena.Pickup, arena: Arena, hits := BANDS) -> void:
 	prize = inside
 	bands = hits
 	_spot = inside.moves
+	_rock = arena.ground
 	# Under a low roof it hangs lower, on a shorter rope.
 	pos.y += arena.ground.reach_y(_space(pos), RADIUS + 1 - HANG)
 	length = -arena.ground.reach_y(_space(pos), -ROPE)
@@ -78,9 +80,9 @@ func catchable() -> bool:
 	return loose and _age >= SLIP and (grounded or floating())
 
 
-## Whether nobody has caught it for so long that it should be hung up again.
+## Whether nobody has caught it for so long that it should be hung up again. It can't wait for the rock to turn round it.
 func lost() -> bool:
-	return loose and _age >= LIFE
+	return loose and (_age >= LIFE or stage.ground != _rock)
 
 
 ## Where it'll be in a moment, if nothing gets in its way.

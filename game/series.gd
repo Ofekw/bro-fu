@@ -954,7 +954,7 @@ func _stir() -> void:
 
 # Keeps the prize up, swinging, or flying once it has burst. One that nobody catches goes back up a hit from bursting.
 func _hang(dt := 0.0) -> void:
-	var pad := arena.special() if rules.pinata and coming_in <= 0 else null
+	var pad := arena.special() if rules.pinata and (coming_in <= 0 or not _bringer) else null
 	if not pad:
 		pinata = null
 		return

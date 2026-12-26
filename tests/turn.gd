@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_check_restless(Series.Mode.DESK)
 	_check_patience()
 	_check_put_away()
+	_check_along()
 	_check_switched_off()
 	_check_cut_short()
 	_check_cpus(NORMAL)
@@ -746,6 +747,57 @@ func _check_put_away() -> void:
 	due.append(game.arena._stir_in)
 	if due[0] != INF or due[1] < Arena.NEXT_STIR.x or due[1] > Arena.NEXT_STIR.y:
 		_fail("During a turn somebody brought and after it, the canyon's own is this far off: %s" % [due])
+
+
+# Any other prize comes along to the middle of the other side, with the hits it has had. It goes home with the rock, even
+# if it has burst by then. Once somebody has it, the next one waits at home.
+func _check_along() -> void:
+	for taken: bool in [false, true]:
+		var rules := _rules(true)
+		rules.restless = true
+		rules.first = Rules.First.SUIT
+		var game := _match(6, rules, 2)
+		var arena := game.arena
+		var pad := arena.pickups[0]
+		var home := pad.pos
+		_grow(arena)
+		while not game.pinata.hanging():
+			_tick(game)
+		game._whack(game.fighters[0], Vector2.RIGHT)
+		arena._stir_in = -Arena.PATIENCE
+		_tick(game)
+		if not game.coming or _bands(game) != 2 or game.pinata.hanging():
+			_fail("The prize has to keep its hits while the canyon warns, and take no more")
+		_ticks(game, 60 + TURN)
+		if taken:
+			# The edges are on their way. It's in the middle already.
+			arena.pull_in()
+		for ready: bool in [false, true]:
+			_tick(game)
+			if arena.special() != pad or pad.pos.distance_to(arena.heart) > 2 or _bands(game) != 2 or game.pinata.hanging() != ready:
+				_fail("On the other side the prize is at %s with %d bands, and it should be ready: %s" % [pad.pos, _bands(game), ready])
+				return
+			_ticks(game, int(Arena.PRIZE_PREVIEW / STEP))
+		for i: int in 2:
+			game._whack(game.fighters[0], Vector2.RIGHT)
+		if taken:
+			game.fighters[1] = Fighter.new(1, 1, pad.pos, arena)
+			game.pinata.pos = game.fighters[1].center()
+			game.pinata.velocity = Vector2.ZERO
+			_ticks(game, 15)
+			if arena.special() or game.pinata or not pad.world:
+				_fail("Somebody has the prize that came along, and there's another one up")
+		_turn(game, arena.world)
+		_ticks(game, TURN + 2)
+		if arena.special() != pad or _bands(game) != (3 if taken else 1) or game.pinata.loose or game.pinata.hanging():
+			_fail("With the prize %s, it came back with %d bands" % ["taken" if taken else "in the air", _bands(game)])
+		if not taken and pad.pos.distance_to(home) > 2:
+			_fail("The prize came back to %s, not %s" % [pad.pos, home])
+
+
+# How many hits the prize still takes, or -1 while there's none up.
+func _bands(game: Series) -> int:
+	return game.pinata.bands if game.pinata else -1
 
 
 # Without the rule only people turn the rock, and nothing else about the match changes. With only one of the two turns
