@@ -31,9 +31,6 @@ void look_shade(float facing, float depth, out vec3 gain, out vec3 lift) {
 	float amount = thick * air.a;
 	gain *= 1.0 - amount;
 	lift = mix(lift, air.rgb, amount);
-	float gone = smoothstep(260.0, 900.0, depth) * look_air_far.a;
-	gain *= 1.0 - gone;
-	lift = mix(lift, look_air_far.rgb, gone);
 }
 
 void look_light(vec3 normal, float depth, out vec3 gain, out vec3 lift) {

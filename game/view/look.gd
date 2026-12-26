@@ -81,10 +81,12 @@ static func along(stops: Array, t: float) -> Color:
 # colours, so a change of hour repaints everything at once. A colour in full light keeps
 # itself times plain. Turned away it becomes itself times a gain plus a lift, and the alpha
 # of deep is how much of itself it keeps in full shade. Each haze is a colour and how thick
-# it gets over lit faces, over shaded ones and at the horizon, and mist is what lies in the
-# valley. Hush is laid over the scenery close behind each player and their shots: by day green and
-# yellow need shade behind them, and red and blue light. Glow is how strong the light round a shot is,
-# and how much of what's behind it hides.
+# it gets over lit faces, over shaded ones and at the horizon. Fade is how far off that last one
+# begins and how slowly it builds up, so every row of rock is paler than the one before it. Mist is
+# what lies in the valley, and veil how much of it there is over the nearest rock. Hush is laid
+# over the scenery close behind each player and their shots: by day green and yellow need shade
+# behind them, and red and blue light. Glow is how strong the light round a shot is, and how much
+# of what's behind it hides.
 #
 # Everything behind the fight keeps to one narrow, calm range: violet by day, deep violet by
 # night, with colour of its own only high up. No fighter wears it, so people, shots and the
@@ -100,7 +102,9 @@ const DAY := {
 	"deep": Color(0.10, 0.12, 0.62, 0.22),
 	"warm": Color("f49cc8", 0.46),
 	"cool": Color("8462f0", 0.80),
-	"far": Color("9ad6fb", 0.92),
+	"far": Color("cfc4ff", 0.92),
+	"fade": Vector2(140, 220),
+	"veil": 0.45,
 	"mist": Color("8c6af2", 0.88),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
 	"glow": Vector2(1.0, 0.6),
@@ -177,7 +181,9 @@ const NIGHT := {
 	"deep": Color(0.03, 0.02, 0.36, 0.22),
 	"warm": Color("8c1cb4", 0.44),
 	"cool": Color("3414b4", 0.72),
-	"far": Color("7a20c4", 0.85),
+	"far": Color("b0389c", 0.85),
+	"fade": Vector2(140, 260),
+	"veil": 0.45,
 	"mist": Color("3a14b4", 0.78),
 	"hush": [Color("4a12d4", 0.55), Color("2c0cb0", 0.6), Color("4a12d4", 0.55), Color("4a12d4", 0.55)],
 	"glow": Vector2(0.65, 0.85),
@@ -200,10 +206,10 @@ const NIGHT := {
 	],
 	"tough": [Color("2418b4"), Color("1c129c")],
 	# Deeper than the neon above, so that nothing on the rock is as light as a shot or the light round it.
-	"seams": [Color("ff38c0", 0.85), Color("1f9cff", 0.85), Color("ff7f1e", 0.85)],
+	"seams": [Color("c02c9e", 0.65), Color("2c68dc", 0.65), Color("c65a2c", 0.65)],
 	"tough_seam": NEON_VIOLET,
 	# What each of those does to the rock around it, then what the tough one does. Alpha is how strongly.
-	"spill": [Color("ff1a9c", 0.7), Color("0a7cff", 0.7), Color("ff5a14", 0.7), Color("6a1cff", 0.65)],
+	"spill": [Color("ff1a9c", 0.38), Color("0a7cff", 0.38), Color("ff5a14", 0.38), Color("6a1cff", 0.4)],
 	"tones": [Color("ff4ac0", 0.55), Color("1408b8", 0.6)],
 	"grain": Vector2(0.44, 0.8),
 	"crust": Color("f8761a", 1.9),
@@ -239,6 +245,8 @@ const TEXELS := 1024
 # A tube colours a strip of rock right below it. Past that its light fades out, this far above and below, in pixels.
 const STRIP := 9.0
 const SPILL := Vector2(10.0, 28.0)
+# How much of that strip's light is its own, which is also what carries the light of shots along it.
+const CARRY := 0.55
 
 # The hour the materials are painted for.
 static var hour := DAY
@@ -301,6 +309,8 @@ static func apply(next: Dictionary) -> void:
 	for name: String in ["warm", "cool", "far"]:
 		RenderingServer.global_shader_parameter_set("look_air_" + name, hour[name])
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
+	far_rock().set_shader_parameter(&"fade", hour.fade)
+	far_rock().set_shader_parameter(&"veil", hour.veil)
 	for name: String in ["cloud", "cloud_mid", "cloud_shade", "cloud_seam"]:
 		cloud().set_shader_parameter(name, hour[name])
 	for ink: ShaderMaterial in [shot(), mark(), blow()]:
@@ -329,7 +339,7 @@ static func strata(starts: PackedInt32Array, tough: int, height: int, key: int) 
 		# The tough layer is marked along both edges, and a share of the others along the top.
 		var marked := i == tough or i == tough + 1
 		var seam: Color = hour.tough_seam if marked else hour.seams[hue % hour.seams.size()]
-		if i > 0 and (random.randf() < (0.8 if hour.neon else 0.4) or marked):
+		if i > 0 and (random.randf() < (0.45 if hour.neon else 0.4) or marked):
 			if hour.neon:
 				seams.append([layers.size() - 1, seam, 1.2, hour.spill[-1 if marked else hue % hour.seams.size()]])
 				# No tube has the colour of the one above it.
@@ -399,8 +409,7 @@ static func _cake(layers: Array, seams: Array, texels: int, unit: float, key: in
 			for at: int in range(from, tops[i]):
 				if light[at].a > 0.0 or wash[at].a > 0.0:
 					var rock := (color * (1.0 - wash[at].a) + wash[at] * (1.0 + tone * 0.25)) * bare[at]
-					# A little of the strip's light is its own, which is also what carries the light of shots.
-					rock.a = maxf(wash[at].a * 0.3 - light[at].a, 0.0)
+					rock.a = maxf(wash[at].a * CARRY - light[at].a, 0.0)
 					image.set_pixel(at, row, rock + light[at])
 	return image
 
