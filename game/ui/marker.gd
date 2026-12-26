@@ -20,9 +20,10 @@ const STONE := 7.5
 const EDGE := 3.2
 const RIM := 1.5
 const TALL := (STONE + EDGE) * 2.0
-# How much of the stone is flat, and how thick the line is that's left of a hollow one.
+# How much of the stone is flat. Of a hollow one only a line is left: how far it reaches past the stone, and how thick it is.
 const FACE := 0.78
-const SHELL := 1.9
+const SWELL := 2.2
+const SHELL := 2.7
 # Air between the stone and its kit, and the dark edge around everything in the kit.
 const GAP := 3.4
 const LINE := 2.2
@@ -50,7 +51,14 @@ const SPARE := 14.0
 const BESIDE := 4.0
 const GOLD := 13.0
 const SKULL := 22.0
-const JAWS := 17.0
+# A mouth full of teeth, and the dark edge around the signs that have to stand out on their own.
+const JAWS := Vector2(26, 20)
+const BOLD := 2.6
+# The cross on the skull of someone who can't come back: how tall it is, where its middle is from the skull's, and how far
+# it sticks out, dark edge and all.
+const CROSS := 13.0
+const CORNER := Vector2(9, 7)
+const OVER := 8.0
 # What knocked them out, beside the skull.
 const CAUSE := 19.0
 # The stone of whoever knocked them out has a beak that points at the skull: how long it is, the air in front of it,
@@ -80,6 +88,7 @@ static var _rows: Dictionary[Vector3i, ArrayMesh] = {}
 static var _slivers: Dictionary[int, ArrayMesh] = {}
 static var _rings: Dictionary[int, ArrayMesh] = {}
 static var _beaks: Dictionary[int, ArrayMesh] = {}
+static var _mouths: Dictionary[int, ArrayMesh] = {}
 static var _dark: ArrayMesh
 static var _none: ArrayMesh
 static var _gold: ArrayMesh
@@ -107,6 +116,8 @@ var told := 0.0
 var cause := ""
 # Their head hops on. Its skull only stays for as long as it says who did that.
 var hops := false
+# Nobody can bring that head home any more, so its skull stays and has a cross on it.
+var ended := false
 # They don't breathe: back as a zombie, or about to be. Their stone is just an outline.
 var hollow := false
 # The light rim goes out while their dash comes back.
@@ -114,7 +125,7 @@ var rim := true
 # How solid the kit is.
 var seen := 1.0
 # How far it has drawn in to just its stone, from 0 to 1, and half the room it takes on screen before and after that.
-# While it says who knocked them out, all of it stays, only smaller.
+# While it says who knocked them out or what they have become, all of it stays, only smaller.
 var tight := 0.0
 var full := Vector2.ZERO
 var snug := Vector2.ZERO
@@ -175,10 +186,10 @@ func measure(dt := INF) -> void:
 	var right := _kit + wide + EDGE if wide > 0.0 or power != "" else left
 	if tells():
 		right = _culprit() + STONE * 1.2 + EDGE
-	var tall := maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL else 0.0)
+	var tall := maxf(TALL * grow, SKULL + EDGE if holds == Holds.SKULL or holds == Holds.JAWS else 0.0)
 	var size := zoom / lerpf(1.0, SNUG, tight)
 	full = Vector2(left + right, tall) * 0.5 * size
-	snug = (full if tells() else Vector2(left, TALL * 0.5 * grow) * size) * SNUG
+	snug = (full if _stays() else Vector2(left, TALL * 0.5 * grow) * size) * SNUG
 	var shut := _shut()
 	right = lerpf(right, left, shut)
 	half = Vector2(left + right, lerpf(tall, TALL * grow, shut)) * 0.5 * zoom
@@ -197,10 +208,15 @@ func _width() -> float:
 		Holds.GOLD:
 			return GOLD * 1.7
 		Holds.JAWS:
-			return Type.width(Icon.JAWS, JAWS)
+			return JAWS.x
 		Holds.SKULL:
-			return Type.width(Icon.SKULL, SKULL) + (BESIDE + Type.width(cause, CAUSE) if cause and tells() else 0.0)
+			return Type.width(Icon.SKULL, SKULL) + (OVER if ended else 0.0) + (BESIDE + _cause() if cause and tells() else 0.0)
 	return 0.0
+
+
+# A bite is the same open mouth that hangs beside a zombie, in the color of whoever bit them.
+func _cause() -> float:
+	return JAWS.x if cause == Icon.JAWS else Type.width(cause, CAUSE)
 
 
 # Whether it says who knocked them out, and how far that stone is from theirs, from middle to middle.
@@ -208,9 +224,19 @@ func tells() -> bool:
 	return by >= 0 and told > 0.0
 
 
+# Whether it says what somebody has become: a zombie, or a head that nobody can bring home.
+func lasts() -> bool:
+	return ended or holds == Holds.JAWS
+
+
+# Whether what's beside the stone is too important to go when the tag draws in.
+func _stays() -> bool:
+	return tells() or lasts()
+
+
 # How much of everything beside the stone is gone because the tag has drawn in.
 func _shut() -> float:
-	return 0.0 if tells() else tight
+	return 0.0 if _stays() else tight
 
 
 func _culprit() -> float:
@@ -264,12 +290,17 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			var glint := pow(maxf(0.0, sin(_time * 3.4)), 6.0)
 			on.draw_mesh(_star(), null, Transform2D(0, Vector2(glint, glint), 0, middle + Vector2(5.0, -5.5)), light)
 		Holds.JAWS:
-			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
-			Type.draw(on, Icon.JAWS, Vector2(-side, -JAWS * 0.5), JAWS, tint, Type.LEFT, LINE, ink)
+			on.draw_mesh(_mouth(id), null, Transform2D(0, Vector2.ONE * (1.0 + bump), 0, middle), light)
 		Holds.SKULL:
-			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump) * leaves)
-			Type.draw(on, Icon.SKULL, Vector2(-side, -SKULL * 0.5), SKULL, tint, Type.LEFT, LINE, ink)
-			if cause and tells():
+			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump) * (1.0 if ended else leaves))
+			Type.draw(on, Icon.SKULL, Vector2(-side, -SKULL * 0.5), SKULL, Color(Look.PAPER, light.a) if ended else tint, Type.LEFT,
+				BOLD if ended else LINE, ink)
+			if ended:
+				var corner := Vector2(Type.width(Icon.SKULL, SKULL) * 0.5 - side, -CROSS * 0.5) + CORNER
+				Type.draw(on, Icon.CROSS, corner, CROSS, tint, Type.MID, BOLD, ink)
+			if tells() and cause == Icon.JAWS:
+				on.draw_mesh(_mouth(by), null, Transform2D(0, Vector2(side - JAWS.x * 0.5, 0)), light)
+			elif tells() and cause:
 				Type.draw(on, cause, Vector2(side, -CAUSE * 0.5), CAUSE, Color(Look.CREW[by][0], light.a), Type.RIGHT, LINE, ink)
 	if opened > 0.2:
 		on.draw_set_transform(gun(), 0.0, Vector2.ONE * zoom * grow * opened * (1.0 + bump))
@@ -293,7 +324,7 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 		var share := flash / FLASH
 		on.draw_mesh(_ring(id), null, Transform2D(0, Vector2.ONE * (1.6 - 0.6 * share), 0, Vector2.ZERO), Color(Look.HOT, share * strength))
 	var tall := STONE * lerpf(NUMBER, LOUD, tight)
-	var number: Color = Look.CREW[id][0] if hollow else Look.INK
+	var number := Look.PAPER if hollow else Look.INK
 	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(number, strength), Type.MID)
 	if tells():
 		tall = STONE * NUMBER
@@ -332,7 +363,7 @@ static func _stone(player: int, lit: bool, empty := false, bare := false) -> Arr
 		elif empty:
 			sheet.fill(ring, [Look.INK], RIM)
 		if empty:
-			sheet.frame(Badge.ring(player, Vector2.ZERO, STONE + RIM), Look.CREW[player][0], SHELL)
+			sheet.frame(Badge.ring(player, Vector2.ZERO, STONE + SWELL), Look.CREW[player][0], SHELL)
 		else:
 			if lit:
 				sheet.fill(ring, [Look.PAPER], RIM)
@@ -340,6 +371,27 @@ static func _stone(player: int, lit: bool, empty := false, bare := false) -> Arr
 			sheet.fill(Transform2D(0, Vector2(FACE, FACE), 0, Vector2.ZERO) * ring, [Look.CREW[player][0]])
 		_stones[key] = sheet.bake()
 	return _stones[key]
+
+
+# Lips in a player's color, wide open, and teeth that bite.
+static func _mouth(player: int) -> ArrayMesh:
+	if not _mouths.has(player):
+		var half := JAWS * 0.5
+		var lips := Transform2D(0, half, 0, Vector2.ZERO) * PackedVector2Array([Vector2(-1, -0.45), Vector2(-0.6, -1), Vector2(0.6, -1),
+			Vector2(1, -0.45), Vector2(1, 0.45), Vector2(0.6, 1), Vector2(-0.6, 1), Vector2(-1, 0.45)])
+		var sheet := Pen.Sheet.new()
+		sheet.fill(lips, [Look.INK], BOLD)
+		sheet.fill(lips, [Look.CREW[player][0]])
+		var inside := Vector2(0.8, 0.72)
+		sheet.fill(Transform2D(0, inside, 0, Vector2.ZERO) * lips, [Look.INK])
+		var gums := half.y * inside.y
+		for tooth: int in 5:
+			# Three from above, and two from below between them.
+			var down := 1.0 if tooth % 2 == 0 else -1.0
+			var root := Vector2((tooth - 2) * 3.2, -gums * down)
+			sheet.fill(PackedVector2Array([root - Vector2(3.1, 0), root + Vector2(0, (7.0 if down > 0.0 else 6.0) * down), root + Vector2(3.1, 0)]), [Look.PAPER])
+		_mouths[player] = sheet.bake()
+	return _mouths[player]
 
 
 static func _ring(player: int) -> ArrayMesh:

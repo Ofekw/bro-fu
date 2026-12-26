@@ -614,8 +614,27 @@ func _climb_out() -> void:
 	ghoul.velocity = Vector2.ZERO
 	_ticks(12)
 	var zombie := await _undead_look(mark)
-	if mark.holds != kinds.JAWS or not zombie.x:
-		_fail("A zombie should have a hollow stone and jaws")
+	var teeth := await _cream(mark)
+	if mark.holds != kinds.JAWS or not zombie.x or teeth < 15:
+		_fail("A zombie should have a hollow stone and jaws (%d pixels of teeth)" % teeth)
+	ghoul.windup = 0.2
+	_ticks(1)
+	if mark.holds != kinds.JAWS:
+		_fail("A zombie should keep its teeth while it rears up")
+	ghoul.windup = 0.0
+	# P4 is right where the zombie's tag hangs. It would bite a rival.
+	var friend := bout.fighters[3]
+	for tick: int in 12:
+		friend.pos = ghoul.pos + Vector2(16, -48)
+		friend.velocity = Vector2.ZERO
+		friend.ground = null
+		_ticks(1)
+	teeth = await _cream(mark)
+	if mark.tight < 0.9 or teeth < 10:
+		_fail("In a scrum a zombie should still show its teeth (%d pixels, drawn in %.1f)" % [teeth, mark.tight])
+	friend.pos = Vector2(1180, Stage.FLOOR)
+	friend.velocity = Vector2.ZERO
+	friend.ground = null
 	ghoul.wake()
 	_ticks(30)
 	var back := await _undead_look(mark)
@@ -632,8 +651,9 @@ func _climb_out() -> void:
 	ghoul.head.lost = true
 	_ticks(20)
 	var lost := await _undead_look(mark)
-	if not lost.x or absf(mark.stone().x - marks.pin(ghoul.head.pos).x) > 40:
-		_fail("A lost head should have a hollow stone over it")
+	var bone := await _cream(mark)
+	if not lost.x or absf(mark.stone().x - marks.pin(ghoul.head.pos).x) > 40 or mark.tells() or bone < 60:
+		_fail("A lost head should have a hollow stone over it, and its skull for good (%d pixels)" % bone)
 	if absi(lost.y - gone.y) > 12 or absi(lost.z - gone.z) > 12:
 		_fail("In the scoreboard, a lost head should count as out: %s, not %s" % [lost, gone])
 
@@ -646,6 +666,11 @@ func _undead_look(mark: Main.Ui.MatchHud.Marks.Mark) -> Vector3i:
 	var area := Rect2i((game.hud._match.board as Main.Ui.MatchHud.Board).area())
 	var tones: Array = Main.Ui.Look.CREW[mark.id]
 	return Vector3i(int(stone.y > stone.x), _painted(image, area, tones[0], 16), _painted(image, area, tones[1], 16))
+
+
+# How many cream pixels there are beside a player's stone.
+func _cream(mark: Main.Ui.MatchHud.Marks.Mark) -> int:
+	return _painted(await _picture(), Rect2i(mark.kit()), Main.Ui.Look.PAPER)
 
 
 # How many pixels of what's pinned to the fight there are in this part of the screen.

@@ -793,10 +793,11 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	var bare := not body.ammo and series.rules.fists
 	if bare and mark.holds == Marker.Holds.SHOTS and not still:
 		mark.bump = 0.6
-	# A raised fist and what's in front of it say the rest.
+	# A raised fist and what's in front of it say the rest. Only a zombie's teeth stay.
 	mark.holds = Marker.Holds.GOLD if series.carrying(body) \
+		else Marker.Holds.JAWS if body.undead \
 		else Marker.Holds.NOTHING if bracing and not body.diving \
-		else Marker.Holds.JAWS if body.undead else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
+		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
 	mark.gun_left = not body.unarmed
 	mark.hollow = body.undead
 	mark.rest = maxf(0.0, mark.rest - dt)
@@ -817,7 +818,7 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 
 
 # A head keeps its owner's marker. First it says who did that, then there's nothing beside it. If nobody can bring it
-# home any more, its stone is as hollow as a zombie's.
+# home any more, its stone is as hollow as a zombie's, and its skull stays.
 func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
 	var head := body.head
 	mark.down = int(head.down)
@@ -827,7 +828,8 @@ func _follow_head(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.tall = lerpf(BALL, HEAD, mark.brace)
 	mark.hops = true
 	mark.hollow = head.lost
-	mark.holds = Marker.Holds.SKULL if mark.tells() else Marker.Holds.NOTHING
+	mark.ended = head.lost
+	mark.holds = Marker.Holds.SKULL if mark.ended or mark.tells() else Marker.Holds.NOTHING
 
 
 # A hand out of the ground has its owner's stone over it, already as hollow as the zombie's will be.
@@ -985,8 +987,8 @@ func _place(dt: float) -> void:
 				_put_down(mark, hang + mark.aside)
 			# Shots don't dim a skull. The one that made it is often still passing.
 			hides = _crowded(mark.box(), mark.id)
-		# In front of a warning only the stone stays.
-		mark.seen = move_toward(mark.seen, minf(least if hides else 1.0, FAINT / FAINT_STONE if warned else 1.0), dt / 0.12)
+		# In front of a warning only the stone stays, and what somebody has become.
+		mark.seen = move_toward(mark.seen, minf(least if hides else 1.0, FAINT / FAINT_STONE if warned and not mark.lasts() else 1.0), dt / 0.12)
 		var asks := _answers[body.id]
 		if asks.open > 0.0:
 			if not asks.alone:
