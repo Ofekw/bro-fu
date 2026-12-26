@@ -79,7 +79,7 @@ const MIX := {
 	# And their boots. The whistle warns whoever is underneath.
 	&"dive": [&"whistle", -7.0, 0.02],
 	&"stomp": [&"fist", -5.0, 0.04],
-	&"thud": [&"fist", -10.0, 0.04],
+	&"thud": [&"fist", -7.0, 0.04],
 	# A head that has been knocked off is a jack-in-the-box on its way home. It hops all the time, so only
 	# just, and coming home is the best news there is.
 	&"pop": [&"head", -5.0, 0.03],
