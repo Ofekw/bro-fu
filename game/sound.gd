@@ -28,6 +28,7 @@ const MIX := {
 	&"how": [&"how", -9.0, 0.0],
 	&"how_rock": [&"how", -7.0, 0.0],
 	&"how_blast": [&"how", -7.0, 0.0],
+	&"how_gold": [&"how", -6.0, 0.0],
 	&"how_bite": [&"how", -7.0, 0.0],
 	&"how_undead": [&"how", -7.0, 0.0],
 	&"how_beam": [&"how", -6.0, 0.0],
@@ -151,9 +152,12 @@ const MIX := {
 	&"teeth": [&"hazard", -5.0, 0.0],
 	&"spikes": [&"hazard", -5.0, 0.02],
 	&"warning": [&"hazard", -4.0, 0.0],
-	# A point, named after Rules.Mode, then the gold and wherever the job has moved to.
+	# A point, named after Rules.Mode, then the gold and wherever the job has moved to. A bar that's thrown can be caught by
+	# a bro or snatched by a rival.
 	&"point": [&"job", -6.0, 0.0],
 	&"carry": [&"job", -6.0, 0.02],
+	&"carry_snatch": [&"job", -4.0, 0.02],
+	&"hurl": [&"job", -4.0, 0.02],
 	&"drop": [&"job", -6.0, 0.02],
 	&"move": [&"job", -9.0, 0.02],
 	# A side's animal, named after ANIMALS: a short call for taking a seat or a prize, a long one for a win.
@@ -232,8 +236,8 @@ const LAST_WORD := 0.14
 const POP_WAIT := 0.08
 const POP_WORD := 0.5
 # Someone under a rock has to be flat before they can breathe, dynamite has to stop ringing before anyone can cough, the
-# Bro-Fu has more to say than anyone, and a zombie has to swallow.
-const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8, &"how_bite": 0.45}
+# Bro-Fu has more to say than anyone, a zombie has to swallow, and a skull only twangs once the splatter is off it.
+const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8, &"how_bite": 0.45, &"how_gold": 0.3}
 # A beam or a stick of dynamite has shaken the room by the time it gets someone, and the rock a beam cut comes down once
 # it has passed.
 const BANG_KO_DB := -2.0
@@ -354,6 +358,8 @@ var _late: Dictionary[int, int] = {}
 var _dashes: Array[int] = []
 # Who is digging along under the floor: where they were a tick ago, and how much of the wait for the next scratch is over.
 var _moles: Dictionary[int, Vector2] = {}
+# Whether a bar of gold is on its way through the air.
+var _hurled := false
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 var _settled := 0.0
@@ -543,7 +549,7 @@ func set_volumes(music: float, effects: float) -> void:
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
-		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"crack", &"glass", &"carry", &"drop", &"move":
+		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"crack", &"glass":
 			_soon(kind, at)
 		&"punch", &"clash", &"throw", &"clonk", &"stomp", &"thud":
 			_soon(kind, at)
@@ -570,6 +576,13 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			for i: int in value:
 				_soon(&"loot", at, 0.0, SCALE[i], LOOT_WAIT + i * LOOT_GAP)
 		&"point": _soon(_named("point", Rules.Mode, _series.mode), at, 0.0, _note(_series.side_of(actor), value))
+		# A bar of gold turns over and over until it gets somewhere.
+		&"hurl":
+			_hurled = true
+			_hold(kind, at, func() -> bool: return _hurled)
+		&"carry", &"drop", &"move":
+			_hurled = false
+			_soon([kind, &"carry_catch", &"carry_snatch"][value], at)
 		# These happen all over the arena, so they play in the middle.
 		&"teeth": _warn(kind)
 		&"spikes", &"warning": play(kind)
@@ -671,6 +684,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_kills.append(at)
 			if _series and _series.how == &"rally":
 				_watched = null # Nobody's sorry about that.
+			if _series and _series.how == &"gold":
+				_hurled = false
 			var word := _killer(target)
 			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
@@ -930,8 +945,8 @@ func _killer(id: int) -> StringName:
 		return &"how_undead"
 	if _series.how == &"rally" and (_series.cause as Series.Rally).count >= MATCH_POINT:
 		return &"how_match"
-	# A shot is known by its suit. These two are known for what they are.
-	if _series.cause and _series.how not in [&"rally", &"blast"]:
+	# A shot is known by its suit. These are known for what they are.
+	if _series.cause and _series.how not in [&"rally", &"blast", &"gold"]:
 		return _named("how", Powers.Family, _series.cause.family)
 	# A house rule can find a new way to die before it has a sound.
 	var word := StringName("how_%s" % _series.how)

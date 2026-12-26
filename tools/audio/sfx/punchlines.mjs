@@ -126,11 +126,21 @@ function blast(random) {
   return drive(out, 1.5);
 }
 
+/** "Doioioioing." A bar of gold meets a hollow head, which twangs like a jaw harp until it has had enough. */
+function gold(random) {
+  const long = 0.9, out = blank(long), skull = turning(), mouth = t => 0.5 + 0.5 * Math.cos(TAU * 8 * t);
+  add(out, drive(make(0.12, t => Math.sin(skull(330 * (1 + 0.5 * fall(t, 0.01)))) * rise(t, 0.0007) * fall(t, 0.022)), 1.8, 0.25), 0, 0.6);
+  add(out, crack(random, { low: 900, high: 6000, tau: 0.003, click: 0.8 }), 0, 0.35);
+  return add(out, drive(throat(random, long, t => 220 * (1 + 0.06 * fall(t, 0.03)), [
+    [t => mix(560, 330, mouth(t)), 4, 0.2], [t => 900 * 3.5 ** mouth(t), 8, 3], [t => mix(2800, 3300, mouth(t)), 7, 1.2],
+  ], { gain: t => rise(t, 0.002) * fall(Math.max(0, t - 0.5), 0.12) * rise(long - t, 0.15), width: 0.03, jitter: 0.001, breath: 0.03 }), 2.4, 0.1), 0.004);
+}
+
 const clip = (name, build, options = {}) => ({ name: `how_${name}_1`, make: random => [build(random)], ...options });
 
 export default [
   clip("temp", temp), clip("spin", spin, { dull: true }), clip("hype", hype, { dull: true }), clip("comet", comet), clip("skip", skip, { dull: true }),
   clip("buzz", buzz, { dull: true }), clip("cash", cash), clip("orbit", orbit, { dull: true }), clip("lag", lag, { dull: true }),
   clip("spikes", spikes), clip("walls", walls, { dull: true }), clip("rock", rock, { dull: true }),
-  clip("blast", blast, { dull: true }),
+  clip("blast", blast, { dull: true }), clip("gold", gold, { dull: true }),
 ];

@@ -1,11 +1,12 @@
 // The modes where a knockout isn't the point. Somebody scores twice a second in two of them, so the
 // points are single notes and the game gives them their tune: it climbs with the score, and each side
 // has its own part of the scale.
-import { TAU, add, blank, fall, Filter, make, mix, ring, rise, shape } from "../dsp.mjs";
-import { clunk, slap, takes } from "../parts.mjs";
-import { shake } from "../voices.mjs";
+import { TAU, add, blank, drive, fall, Filter, make, mix, ring, rise, shape, turning } from "../dsp.mjs";
+import { clunk, crack, slap, takes, thump } from "../parts.mjs";
+import { along, gold, shake, throat } from "../voices.mjs";
 
 const NOTE = 659.26; // E5, for every point.
+const BAR = 440; // What a bar of gold rings at, whatever happens to it.
 
 /** Hot Rock: the stone's hot enough to sing when somebody stands on it, and to sizzle. */
 function hot(random) {
@@ -68,6 +69,59 @@ function spill(random) {
   return out;
 }
 
+/** "HNNN-GUH!" A bar of gold is no snowball. It turns over four times, a fat whup each, and glints when the flat side comes
+ * round. */
+function hurl(random, i) {
+  const out = blank(0.8), low = 1 - 0.06 * i;
+  add(out, drive(throat(random, 0.23, along([[0, 128 * low], [0.05, 215 * low], [0.12, 300 * low], [0.23, 130 * low]]), [
+    [along([[0, 330], [0.06, 420], [0.1, 820], [0.23, 560]]), 4, 1.2], [along([[0, 950], [0.06, 1050], [0.11, 1380], [0.23, 1000]]), 5, 1.1], [2500, 6, 0.8],
+  ], { gain: t => (0.5 + 0.5 * rise(t - 0.06, 0.03)) * rise(t, 0.01) * rise(0.23 - t, 0.08), rough: () => 0.4, width: 0.07, jitter: 0.03, breath: 0.6 }), 2.8, 0.2), 0, 1.1);
+  for (let k = 0, at = 0.17; k < 4; k++) {
+    const long = 0.1 + 0.014 * k, wide = new Filter(), deep = new Filter(), fades = 0.86 ** k;
+    add(out, make(long, t => {
+      const face = Math.sin(Math.PI * t / long) ** 1.5, x = random.noise();
+      return (wide.step(x, mix(500, 1750, face), 1.3).band + 0.8 * deep.step(x, mix(150, 420, face), 1.6).band) * face;
+    }), at, 2.6 * fades);
+    add(out, gold(random, 0.16, 2 * BAR, { long: 0.035 }), at + 0.45 * long, 0.55 * fades);
+    at += long;
+  }
+  return out;
+}
+
+/** Lips and air: one line of a whistle. */
+function lips(random, line, long) {
+  const turn = turning(), air = new Filter();
+  return make(long, t => {
+    const hz = line(t), phase = turn(hz);
+    return (Math.sin(phase) + 0.12 * Math.sin(2 * phase) + 0.5 * air.step(random.noise(), hz, 6).band) * rise(t, 0.018) * rise(long - t, 0.03);
+  });
+}
+
+/** Two hands clap shut round it, and whoever threw it gets a wolf whistle. */
+function caught(random, i) {
+  const out = blank(0.62), up = 1 + 0.07 * i;
+  add(out, slap(random, { low: 200, high: 2600, tau: 0.016 }), 0, 1.1);
+  add(out, thump(0.16, { floor: 96, drop: 150, sag: 20, hold: 0.006, tau: 0.026, push: 2 }), 0, 0.5);
+  add(out, gold(random, 0.22, BAR, { long: 0.06 }), 0.002, 0.6);
+  add(out, lips(random, along([[0, 1050 * up], [0.05, 1250 * up], [0.13, 2350 * up]]), 0.13), 0.07, 0.5);
+  return add(out, lips(random, along([[0, 1150 * up], [0.09, 1950 * up], [0.13, 1900 * up], [0.28, 820 * up]]), 0.28), 0.235, 0.55);
+}
+
+/** "YOINK!" A string is plucked and pulled tight with it. */
+function yoink(random) {
+  const out = blank(0.5), long = 0.21, turn = turning(), pitch = along([[0, 250], [0.05, 285], [0.17, 940], [long, 1010]]);
+  add(out, drive(throat(random, long, pitch, [
+    [along([[0, 290], [0.03, 420], [0.07, 560], [0.14, 640], [0.18, 900], [long, 960]]), 3.5, 1.2], [along([[0, 2150], [0.045, 980], [0.08, 960], [0.15, 2150], [long, 1700]]), 5, 1.3], [2900, 6, 0.8],
+  ], { gain: t => rise(t, 0.008) * rise(long - t, 0.03), width: 0.08, jitter: 0.004, breath: 0.25 }), 2.2, 0.15), 0, 1.2);
+  add(out, make(0.26, t => {
+    const phase = turn(pitch(Math.min(t, long)));
+    return (Math.sin(phase) + 0.6 * Math.sin(2 * phase + 1) + 0.4 * Math.sin(3 * phase) + 0.25 * Math.sin(5 * phase)) * rise(t, 0.001) * fall(t, 0.09) * rise(0.26 - t, 0.02);
+  }), 0, 0.35);
+  add(out, crack(random, { low: 1500, high: 5200, tau: 0.003, click: 0.5 }), long + 0.004, 0.8);
+  add(out, slap(random, { low: 300, high: 3200, tau: 0.01 }), long + 0.004, 0.5);
+  return add(out, gold(random, 0.26, 2 * BAR, { long: 0.09 }), long + 0.012, 0.8);
+}
+
 /** A torch catches: a breath in, a whoomp, and it flickers. */
 function torch(random) {
   const long = 0.6, flame = new Filter(), flicker = shake(random, 17), body = new Filter();
@@ -83,5 +137,6 @@ const dull = true;
 
 export default [
   ...takes("point_desk", 1, hot), ...takes("point_run", 1, bout, { dull }), ...takes("point_pay", 1, flick, { dull }),
-  ...takes("carry", 1, scoop, { dull }), ...takes("drop", 1, spill), ...takes("move", 1, torch, { dull }),
+  ...takes("carry", 1, scoop, { dull }), ...takes("carry_catch", 2, caught, { dull }), ...takes("carry_snatch", 1, yoink), ...takes("hurl", 2, hurl, { dull }),
+  ...takes("drop", 1, spill), ...takes("move", 1, torch, { dull }),
 ];

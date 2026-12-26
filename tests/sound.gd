@@ -55,6 +55,7 @@ func _run() -> void:
 	_dynamite()
 	_zombies()
 	_moles()
+	_gold()
 	_switch()
 	_patterns()
 	_menus()
@@ -104,7 +105,7 @@ func _clips() -> void:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
 		for kind: String in ["rise", "rear", "pounce", "fling"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead"]:
+	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead", "gold"]:
 		wanted.append("how_" + how)
 	wanted.append("crash_small")
 	var cues: Array = sound.get(&"_takes").keys()
@@ -776,6 +777,32 @@ func _moles() -> void:
 		sound.free()
 	if counts[0] < 2 or counts[1] < 2 * counts[0]:
 		_fail("Someone under the floor scratches %d times lying still and %d times on the move" % counts)
+
+
+# A bar of gold turns over in the air until somebody has it, whoever that is, or until it meets a head.
+func _gold() -> void:
+	for then: String in ["carry", "carry_catch", "carry_snatch", "drop", "how_gold"]:
+		var inputs := Controls.new()
+		for i: int in 2:
+			inputs.seats[i].assign(i)
+		var game := Series.new(inputs, 5, Series.Mode.PAY)
+		var sound := _sound()
+		sound.tick(STEP, game)
+		sound.event(&"hurl", 0, -1, Sound.CENTRE, 0)
+		sound.tick(STEP, game)
+		if _heard(sound, &"job") != ["hurl"]:
+			_fail("P1 throws the gold with %s" % [_heard(sound, &"job")])
+		if then == "how_gold":
+			game.how = &"gold"
+			game.cause = Series.Cast.Pulse.new(game.fighters[0], Sound.CENTRE, Vector2.RIGHT)
+			sound.event(&"ko", 0, 1, Sound.CENTRE, 0)
+		else:
+			sound.event(StringName(then.get_slice("_", 0)), 1, -1, Sound.CENTRE, ["carry", "carry_catch", "carry_snatch"].find(then) if "carry" in then else 0)
+		for i: int in 20:
+			sound.tick(STEP, game)
+		if _heard(sound, &"job") + _heard(sound, &"how") != [then]:
+			_fail("The gold gets there, and that's %s and %s, not %s" % [_heard(sound, &"job"), _heard(sound, &"how"), then])
+		sound.free()
 
 
 # Whoever is out first hears and feels the switch arrive, and each gun has a taunt on its own side. Somebody who won't leave
