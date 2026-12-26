@@ -149,7 +149,7 @@ func hear(kind: StringName, value: int) -> void:
 				say(Rules.WORLD_NAMES[value], NAMED)
 		&"result":
 			if series.mode == Series.Mode.LAST and series.round_winner < 0:
-				say("WIPEOUT", Series.INTERMISSION)
+				say("WIPEOUT", series.intermission)
 
 
 # Opens the middle plate on a few words. With a "tone" it lights up in that color, and the words turn dark.
@@ -196,7 +196,7 @@ func tick(dt: float) -> void:
 			_shown[side] = series.scores[side]
 			_pop[side] = POP
 			if series.mode == Series.Mode.LAST and _shown[side] == Series.TO_WIN - 1:
-				say(DECIDER, Series.INTERMISSION)
+				say(DECIDER, series.intermission)
 	_talk(dt)
 	# What it says stays readable over a fighter. The rest of the time the fighter matters more.
 	_clear = move_toward(_clear, 1.0 if not covering or focus > 0.0 else 0.6 if _said > 0.0 else 0.3, dt / 0.15)

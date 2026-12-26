@@ -149,7 +149,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	# Nobody can dance in mid-air, or while the ground turns over.
 	var band := fight and series.arena.world != Rules.World.FLOAT and not series.arena.turn
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
-	if not menu and series.phase == Series.Phase.RESULT and series.clock > Series.INTERMISSION - LEAVE:
+	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
 		calm = 0.0
 	if over and (_go or _song != BY_DAY):
 		_start(BY_DAY, HOME * PHRASE if _go else 0)

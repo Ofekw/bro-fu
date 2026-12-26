@@ -165,6 +165,9 @@ var _spooked := false
 var _nerve := 0.0
 # How far off this leap or pounce goes.
 var _miss := 0.0
+# Whether we're the one choosing the next gun, and how long before we take the other one.
+var _zapper := false
+var _zap_in := INF
 
 
 func _init(key: int, id: int) -> void:
@@ -182,6 +185,7 @@ func reset_intent(map: int) -> void:
 	_arm_left = 0.0
 	_ask_in = INF
 	_asked = 0.0
+	_zapper = false
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
@@ -222,6 +226,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		else:
 			_hop_home(dt, game, body, seat)
 		seat.button(Controls.BRO, _reaches_up(dt, game, body))
+		flick(dt, game, body, seat)
 		return
 	if body.ammo and not _loaded:
 		_line_up = _rng.randf_range(0.2, 0.48)
@@ -381,6 +386,19 @@ func _hop_home(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> v
 	var way := 0.0 if reach and (wind or head.leaping) else goal.x
 	seat.button(Controls.LEFT, way < -6)
 	seat.button(Controls.RIGHT, way > 6)
+
+
+# Out first, so we choose the next gun, during the break too. Half the time it's the one that isn't lit. The dice are
+# its own, so that nothing else we do depends on it.
+func flick(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	var ours := game.picks(body.id)
+	if ours and not _zapper:
+		var dice := RandomNumberGenerator.new()
+		dice.seed = game.arena.map_seed * 31 + body.id
+		_zap_in = dice.randf_range(0.5, 1.2) if dice.randf() < 0.5 else INF
+	_zapper = ours
+	_zap_in -= dt
+	seat.button(Controls.DODGE, ours and _zap_in <= 0.0 and _zap_in > -dt)
 
 
 # Knocked out on a night map: once the hand is out of the ground, point it at someone, wait for a good moment and leap.

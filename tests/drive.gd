@@ -176,6 +176,9 @@ class Ledger:
 	var rallies: Array[Dictionary] = []
 	# Every hand that came out of the ground, and what the zombie it belonged to got up to.
 	var zombies: Array[Dictionary] = []
+	# Who had the choice of the next map's gun when a round was over, for how long, and whether they made one.
+	var picks: Array[Dictionary] = []
+	var _remote: Object
 	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
@@ -273,6 +276,14 @@ class Ledger:
 		if kind in [&"hand", &"rise", &"pounce", &"bite"]:
 			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 		match kind:
+			&"remote":
+				_remote = bout.get(&"remote")
+			&"map":
+				if _remote and _remote.holder >= 0:
+					var seat := bout.controls.seats[_remote.holder]
+					picks.append({"by":_remote.holder, "map":bout.map - 1, "had":_remote.held, "chosen":_remote.chosen,
+						"pick":_remote.pick, "cpu":seat.source == Controls.CPU})
+				_remote = null
 			&"go":
 				_go = frame
 				_rang = -1
@@ -466,7 +477,7 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
+			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "picks":picks, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -847,10 +858,13 @@ func _in_view(arena: Arena, point: Vector2) -> Vector2:
 # The computer at a person's controls, so the screen shows what it shows people.
 func _pilot(body: Fighter, bout: Series) -> void:
 	var seat := game.controls.seats[body.id]
-	if bout.phase != Series.Phase.PLAY:
+	# Older versions have no graves, no Bro-Fu and no choice of guns.
+	var picks: bool = bout.has_method(&"picks") and bout.call(&"picks", body.id)
+	if bout.phase == Series.Phase.RESULT and picks:
+		game._brains[body.id].call(&"flick", STEP, bout, body, seat)
+	elif bout.phase != Series.Phase.PLAY:
 		seat.release()
-	# Older versions have no graves and no Bro-Fu.
-	elif body.hp > 0 or body.head or body.get(&"grave") or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
+	elif body.hp > 0 or body.head or body.get(&"grave") or picks or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
 		game._brains[body.id].drive(STEP, bout, body, seat)
 
 

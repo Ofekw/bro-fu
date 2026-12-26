@@ -13,6 +13,7 @@ const Objective = preload("res://game/objective.gd")
 const Pinata = preload("res://game/pinata.gd")
 const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
+const Remote = preload("res://game/remote.gd")
 const Rules = preload("res://game/rules.gd")
 
 const Mode = Rules.Mode
@@ -32,6 +33,8 @@ const DEMO_POSE := 0.30
 # How steeply it may shoot, and how much of the top of the map the score hides, as a share of the map's width.
 const DEMO_CLIMBS := [0.35, 0.6, 0.1, 0.8]
 const DEMO_SCORE := 57.0 / 1280
+# How much of a shot may be out of sight, in twentieths of a second, for whoever chose the gun to be the one who shows it.
+const DEMO_PICKER := 3.0
 # With Hop Home on: how much further a teammate can reach for a head, and how fast its owner springs up.
 const RESCUE_REACH := 8.0
 const RESCUE_LIFT := 420.0
@@ -76,6 +79,8 @@ var gun := 0
 var pinata: Pinata
 # With The Bro-Fu on and two against two: one for each side.
 var bros: Array[BroFu] = []
+# Which gun everyone starts the next map with, for whoever is out first to choose. Null while there's no choice.
+var remote: Remote
 # The world prize someone has taken, and the seconds until it hits. Without Heads Up most hit at
 # once, but the rock never turns without a warning.
 var coming := Rules.World.NORMAL
@@ -87,6 +92,8 @@ var map_limit: int:
 	get: return JOB_MAPS if job else MAPS
 var phase := Phase.READY
 var clock := 0.0
+# How long the break after this map lasts.
+var intermission := INTERMISSION
 var elapsed := 0.0
 var round_winner := -1
 var winner := -1
@@ -95,6 +102,8 @@ var _next_surge := SHRINK
 var _spiked := 0
 var _bringer: Fighter
 var _demonstrator: Fighter
+# Who chose this map's gun, or -1.
+var _picker := -1
 var _climb := 0.0
 var _least_lost := INF
 var _framing: Framing
@@ -118,9 +127,10 @@ func side_of(id: int) -> int:
 	return id % 2 if players.size() == 4 else id
 
 
-# Until a side is halfway to winning, or for the first half of the maps.
-func early() -> bool:
-	return scores.max() * 2 < TO_WIN if mode == Mode.LAST else map * 2 <= map_limit
+# Until a side is halfway to winning, or for the first half of the maps. "ahead" asks about a later map, as if the
+# leaders won every one until then.
+func early(ahead := 0) -> bool:
+	return (scores.max() + ahead) * 2 < TO_WIN if mode == Mode.LAST else (map + ahead) * 2 <= map_limit
 
 
 func nearest_rival(actor: Fighter) -> Fighter:
@@ -153,6 +163,11 @@ func bro(id: int) -> BroFu:
 	return null
 
 
+# Whether this player is the one choosing the next gun.
+func picks(id: int) -> bool:
+	return remote != null and remote.holder == id
+
+
 # Never the same kind of canyon twice running. Step by a full deck to keep the opening suit.
 func _seed_of(number: int) -> int:
 	var key := posmod(initial_seed + (number - 1) * 104729, 1000000)
@@ -180,7 +195,10 @@ func _open_map() -> void:
 	arena.split.connect(_split)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
-	gun = rules.starting_power(arena.map_seed, early())
+	gun = remote.guns[remote.pick] if remote else rules.starting_power(arena.map_seed, early())
+	_picker = remote.holder if remote else -1
+	remote = _next_remote()
+	intermission = INTERMISSION
 	fighters.clear()
 	pulses.clear()
 	map_kos.fill(0)
@@ -206,6 +224,14 @@ func _open_map() -> void:
 	coming_in = 0.0
 	pinata = null
 	_hang()
+
+
+# Only where being out lasts until the next map, there is one, and the rules leave its gun open.
+func _next_remote() -> Remote:
+	if not rules.poison or timed or rules.start_form != Rules.RANDOM_FORM or (mode != Mode.LAST and map >= map_limit):
+		return null
+	var key := _seed_of(map + 1)
+	return Remote.new(rules.starting_power(key, early(1)), rules.starting_power(key, early(1), true))
 
 
 func _pair_up() -> void:
@@ -255,7 +281,9 @@ func carrying(body: Fighter) -> bool:
 
 func step(dt: float) -> void:
 	clock += dt
-	if phase == Phase.RESULT and clock >= INTERMISSION:
+	if remote:
+		_use_remote(dt)
+	if phase == Phase.RESULT and clock >= intermission:
 		advance_result()
 		return
 	if phase in [Phase.RESULT, Phase.DONE]:
@@ -441,6 +469,8 @@ func _choose_demo(tick: int) -> void:
 	var body := fighters[tick]
 	for climb: float in DEMO_CLIMBS:
 		var lost := _lost(body, _demo_aim(body, climb)) + absf(body.pos.x / arena.width - 0.5)
+		if body.id == _picker:
+			lost -= DEMO_PICKER
 		if lost < _least_lost:
 			_least_lost = lost
 			_demonstrator = body
@@ -1292,6 +1322,56 @@ func _check_survivors() -> void:
 	_end_map(survivor)
 
 
+# During the break it stays with whoever has it.
+func _use_remote(dt: float) -> void:
+	if phase == Phase.PLAY:
+		_pass_remote()
+	if remote.holder < 0:
+		return
+	remote.held += dt
+	if remote.held >= Remote.REFLEX and controls.seats[remote.holder].pressed & Controls.DODGE:
+		remote.swap()
+		event.emit(&"pick", remote.holder, -1, Vector2.ZERO, remote.pick)
+
+
+# It goes to whoever has been out longest, but to a computer only if no player is out.
+func _pass_remote() -> void:
+	var fresh: Array[Fighter] = []
+	for body: Fighter in fighters:
+		if body.hp > 0:
+			remote.out.erase(body.id)
+		elif body.id not in remote.out:
+			fresh.append(body)
+	fresh.sort_custom(_picks_before)
+	for body: Fighter in fresh:
+		remote.out.append(body.id)
+	var holder := -1
+	for id: int in remote.out:
+		if controls.seats[id].source != Controls.CPU:
+			holder = id
+			break
+	if holder < 0 and remote.out:
+		holder = remote.out[0]
+	if holder == remote.holder:
+		return
+	remote.holder = holder
+	remote.held = 0.0
+	remote.pressed = false
+	if holder >= 0:
+		event.emit(&"remote", holder, -1, Vector2.ZERO, remote.pick)
+
+
+# Out on the same tick, the side that's behind goes first.
+func _picks_before(one: Fighter, other: Fighter) -> bool:
+	if scores[one.side] != scores[other.side]:
+		return scores[one.side] < scores[other.side]
+	return posmod(one.id + map, 4) < posmod(other.id + map, 4)
+
+
+func _over() -> bool:
+	return scores.max() >= TO_WIN if mode == Mode.LAST else map >= map_limit
+
+
 func _end_map(side: int) -> void:
 	round_winner = side
 	phase = Phase.RESULT
@@ -1308,6 +1388,13 @@ func _end_map(side: int) -> void:
 	for pair: BroFu in bros:
 		if pair.beam <= 0.0:
 			pair.lower(fighters)
+	if remote and _over():
+		remote = null
+	if remote:
+		# Whoever went down last thing still gets time to choose.
+		_pass_remote()
+		if remote.holder >= 0 and controls.seats[remote.holder].source != Controls.CPU:
+			intermission = maxf(INTERMISSION, Remote.LEAST - remote.held)
 	event.emit(&"result", side, -1, Vector2.ZERO, map)
 
 
@@ -1326,8 +1413,7 @@ func _leader(points: Array[int]) -> int:
 func advance_result() -> void:
 	if phase != Phase.RESULT or clock < RESULT_GUARD:
 		return
-	var over: bool = scores.max() >= TO_WIN if mode == Mode.LAST else map >= map_limit
-	if not over:
+	if not _over():
 		map += 1
 		_open_map()
 		event.emit(&"map", -1, -1, Vector2.ZERO, arena.map_seed)

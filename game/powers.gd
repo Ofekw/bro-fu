@@ -46,6 +46,14 @@ static func effect(power: int) -> int:
 	return floori(maxi(0, power - 1) / float(BAND))
 
 
+# A gun that has nothing in common with this one, always the same one for a key.
+static func unlike(power: int, key: int) -> int:
+	var hero := (family(power) + posmod(key, FAMILIES - 1)) % FAMILIES
+	var cast := (pattern(power) + 1 + posmod(key, PATTERNS.size() - 1)) % PATTERNS.size()
+	var tag := (effect(power) + 1 + posmod(key, EFFECTS.size() - 1)) % EFFECTS.size()
+	return 1 + hero + FAMILIES * cast + BAND * tag
+
+
 static func tempo(power: int) -> float:
 	match effect(power):
 		Effect.FROST: return 0.84

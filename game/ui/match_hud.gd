@@ -1,20 +1,24 @@
 extends Node2D
-## The HUD over a 3D match, in two layers: marks pinned to the fight, and the score, which also does the talking.
+## The HUD over a 3D match: marks pinned to the fight, the score, which also does the talking, and right under that
+## the choice of the next gun.
 
 const Arena = preload("res://game/arena.gd")
 const Board = preload("res://game/ui/board.gd")
+const Choice = preload("res://game/ui/choice.gd")
 const Marks = preload("res://game/ui/marks.gd")
 const Series = preload("res://game/series.gd")
 
 var series: Series
 var marks := Marks.new()
 var board := Board.new()
+var choice := Choice.new()
 var _arena: Arena
 
 
 func _init() -> void:
 	add_child(marks)
 	add_child(board)
+	add_child(choice)
 
 
 # Everything moves in match time, so a pause holds it and a replay repeats it.
@@ -26,6 +30,7 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 		_arena = null
 		marks.show_match(series)
 		board.show_match(series)
+		choice.close()
 		if series:
 			series.event.connect(_hear)
 	visible = series != null and series.phase != Series.Phase.DONE
@@ -33,6 +38,7 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 		return
 	marks.still = still
 	board.still = still
+	choice.still = still
 	if _arena != series.arena:
 		_arena = series.arena
 		marks.open_map()
@@ -41,12 +47,14 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 	board.z_index = int(paused)
 	if paused:
 		board.step_aside()
+		choice.visible = false
 		return
 	marks.tick(dt)
 	# Once it has faded for someone, they have to get well clear before it comes back.
 	board.covering = marks.anyone_in(board.area().grow(14.0 if board.covering else 5.0))
 	board.tick(dt)
 	marks.ring = board.ring_at()
+	choice.tick(dt, series, board, marks.anyone_in(choice.area()))
 	# Nothing covers the markers during a fight. Between maps the board comes down in front of them.
 	move_child(marks, int(board.focus == 0.0))
 

@@ -55,6 +55,8 @@ class Pulse:
 	var hidden := false
 	# It only shows how a gun fires, so rock isn't in its way. Bouncing is what Cashback has to show.
 	var demo := false
+	# How low the floor is for that in a picture of a gun, where there's no map at all.
+	var deck := INF
 	# Someone's empty gun. It drops as it flies, knocks people back a step and leaves no hole.
 	var empty_gun := false
 	# Where this shot has just gone off against rock or in the air. The series digs it, then clears it.
@@ -240,7 +242,14 @@ class Pulse:
 				dead = true
 
 	func _cover(arena: Arena, from: Vector2, travel: Vector2, core := 0.0, moving := false) -> Arena.ShotHit:
-		return Arena.ShotHit.new() if demo and family != Family.CASH else arena.shot_cover(from, travel, core, moving)
+		if not demo or (family == Family.CASH and deck == INF):
+			return arena.shot_cover(from, travel, core, moving)
+		var hit := Arena.ShotHit.new()
+		var gap := deck - core - from.y
+		if travel.y > gap:
+			hit.fraction = maxf(0.0, gap / travel.y)
+			hit.normal_y = -1.0
+		return hit
 
 	func _hit_wall(arena: Arena, wall: Arena.ShotHit) -> void:
 		if family == Family.CASH and not hidden and wall.normal_y == -arena.down:

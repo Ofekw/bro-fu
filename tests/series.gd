@@ -101,6 +101,8 @@ func _initialize() -> void:
 	_rally_aim()
 	_zombies()
 	_shallow_graves()
+	_poison()
+	_no_poison()
 	quit(failures)
 
 
@@ -2924,6 +2926,146 @@ func _haunted(said: Array[String], rival: float, world: Arena.Rules.World) -> Se
 			&"ko", &"hit": said.append("%s %d>%d by %s" % [kind, actor, target, (bout.get_ref() as Series).how])
 			&"bite": said.append("bite %d>%d" % [actor, target])
 			&"hand", &"rise", &"rear", &"pounce", &"absorb", &"pop", &"fizzle", &"result": said.append("%s %d" % [kind, actor])
+	)
+	return game
+
+
+# Whoever is out first chooses the next map's gun, and everybody gets it.
+func _poison() -> void:
+	# What P1 and the others do, and everything that should come of it.
+	var stories := {
+		&"nothing": ["ko 0", "remote 0 0", "ko 2", "result 1"],
+		&"P1 presses": ["ko 0", "remote 0 0", "pick 0 1", "ko 2", "result 1"],
+		&"P1 presses twice": ["ko 0", "remote 0 0", "pick 0 1", "pick 0 0", "ko 2", "result 1"],
+		&"P1 presses at once": ["ko 0", "remote 0 0", "ko 2", "result 1"],
+		&"P1 presses during the break": ["ko 0", "remote 0 0", "ko 2", "result 1", "pick 0 1"],
+		&"P2 presses": ["ko 0", "remote 0 0", "ko 2", "result 1"],
+		&"P1 is brought back": ["ko 0", "remote 0 0", "pick 0 1", "ko 1", "rescue 2", "remote 1 1", "ko 3", "result 0"],
+		&"P1 is a computer": ["ko 0", "remote 0 0", "ko 1", "remote 1 0", "ko 2", "result 1"],
+		&"P1 and P2 go together": ["ko 1", "ko 0", "remote 0 0", "ko 2", "result 1"],
+		&"P1 and P2 go together and P2 is behind": ["ko 1", "ko 0", "remote 1 0", "ko 2", "result 1"],
+	}
+	for story: StringName in stories:
+		var said: Array[String] = []
+		var game := _picking(said, Series.Mode.LAST, func(rules: Arena.Rules) -> void:
+			rules.hop_home = story == &"P1 is brought back")
+		var seats := game.controls.seats
+		var remote := game.remote
+		var together := String(story).begins_with("P1 and P2")
+		if story == &"P1 is a computer":
+			seats[0].source = Controls.CPU
+		if story == &"P1 and P2 go together and P2 is behind":
+			game.scores[0] = 1
+		if together:
+			game.pulses.append(Cast.Pulse.new(game.fighters[2], game.fighters[1].center(), Vector2.RIGHT))
+		_knock_out(game, 0)
+		var pressed: Array = {
+			&"P1 presses": [30], &"P1 presses twice": [30, 40], &"P1 presses at once": [10], &"P1 presses during the break": [80],
+			&"P2 presses": [30], &"P1 is brought back": [30],
+		}.get(story, [])
+		var last := 3 if story == &"P1 is brought back" else 2
+		for tick: int in range(1, 60):
+			seats[1 if story == &"P2 presses" else 0].button(Controls.DODGE, tick in pressed)
+			if story == &"P1 is brought back":
+				if tick == 32:
+					var head := game.fighters[0].head
+					game.fighters[2].center_on(head.pos)
+				if tick == 40:
+					_knock_out(game, 1)
+					continue
+			if story == &"P1 is a computer" and tick == 30:
+				_knock_out(game, 1)
+				continue
+			_ticks(game, 1)
+		_knock_out(game, last)
+		for tick: int in range(61, 200):
+			if game.phase == Series.Phase.READY:
+				break
+			seats[0].button(Controls.DODGE, tick in pressed)
+			_ticks(game, 1)
+		if said != stories[story]:
+			_fail("Choosing the next gun went %s when %s" % [said, story])
+		elif game.map != 2 or game.gun != remote.guns[remote.pick] or game.fighters.any(func(body: Fighter) -> bool: return body.power != game.gun):
+			_fail("Everyone must start map 2 with gun %s, not %d when %s" % [remote.guns, game.gun, story])
+		elif remote.guns[0] != game.rules.starting_power(game.arena.map_seed, game.early()) or remote.guns[0] == remote.guns[1]:
+			_fail("It must be the gun the map would have had or another one, not %s" % [remote.guns])
+		elif game.remote == remote or game.remote.holder >= 0:
+			_fail("Every map needs a choice of its own")
+
+
+# When there's nothing to choose, and how long there is for it otherwise.
+func _no_poison() -> void:
+	for story: StringName in [&"the rule is off", &"KOs are timed", &"everyone has the plain gun", &"it's the last map", &"it decides the match"]:
+		var said: Array[String] = []
+		var last_map := story == &"it's the last map"
+		var timed := story == &"KOs are timed"
+		var game := _picking(said, Series.Mode.SLAYER if last_map or timed else Series.Mode.LAST, func(rules: Arena.Rules) -> void:
+			rules.poison = story != &"the rule is off"
+			rules.respawn = 2 if timed else 0
+			if story == &"everyone has the plain gun":
+				rules.start_form = 0)
+		if last_map:
+			while game.map < game.map_limit:
+				game.phase = Series.Phase.RESULT
+				game.clock = 1
+				game.advance_result()
+			_room(game)
+			_ticks(game, 80)
+		if story == &"it decides the match":
+			game.scores[1] = Series.TO_WIN - 1
+		_knock_out(game, 0)
+		_ticks(game, 5)
+		if story != &"it decides the match" and game.remote:
+			_fail("There's nothing to choose when %s" % story)
+		_knock_out(game, 2)
+		if game.remote:
+			_fail("There's no next gun to choose when %s" % story)
+
+	# Someone who's knocked out last thing gets a little longer, but nobody waits for a computer.
+	for source: int in [0, Controls.CPU]:
+		for early: bool in [false, true]:
+			var said: Array[String] = []
+			var game := _picking(said)
+			game.controls.seats[0].source = source
+			game.controls.seats[2].source = Controls.CPU
+			if not early:
+				game.fighters[2].hp = 0
+				game.remote.out = [2]
+			_knock_out(game, 0)
+			if early:
+				_ticks(game, 90)
+				_knock_out(game, 2)
+			var wait := game.intermission
+			var right := Series.Remote.LEAST if source == 0 and not early else Series.INTERMISSION
+			if game.phase != Series.Phase.RESULT or absf(wait - right) > 0.02:
+				_fail("The break after a KO %s must last %.2f s, not %.2f" % ["early on" if early else "last thing", right, wait])
+
+
+# Four people in the plain room with plain guns, two shots each, and the next gun up for choice. Said gets everything
+# that happens to it.
+func _picking(said: Array[String], mode := Series.Mode.LAST, change := Callable()) -> Series:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.worlds = 0
+	rules.poison = true
+	rules.hop_home = false
+	if change:
+		change.call(rules)
+	var game := Series.new(inputs, 57, mode, rules)
+	var stage := _room(game)
+	_ticks(game, 68)
+	var stands: Array[float] = [540, 1100, 60, 1220]
+	for id: int in 4:
+		var body := Fighter.new(id, game.side_of(id), stage.entry(Vector2(stands[id], Stage.FLOOR)), stage)
+		body.ammo = 2
+		game.fighters[id] = body
+	game.event.connect(func(kind: StringName, actor: int, target: int, _p: Vector2, value: int) -> void:
+		match kind:
+			&"remote", &"pick": said.append("%s %d %d" % [kind, actor, value])
+			&"ko": said.append("ko %d" % target)
+			&"rescue", &"result": said.append("%s %d" % [kind, actor])
 	)
 	return game
 

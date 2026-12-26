@@ -42,6 +42,7 @@ const OPTIONS := {
 	&"bro_fu": TOGGLE,
 	&"rally": TOGGLE,
 	&"zombies": TOGGLE,
+	&"poison": TOGGLE,
 	&"cache_amount": [1, 2, 3, 4, 5],
 	&"cache_delay": [1, 2, 3, 4, 5, 6, 8, 10],
 	&"special_delay": [1, 2, 3, 4, 5, 6, 8, 10],
@@ -82,6 +83,7 @@ const OPTIONS := {
 @export var bro_fu := true
 @export var rally := true
 @export var zombies := false
+@export var poison := false
 @export var cache_amount := 2
 @export var cache_delay := 4
 @export var special_delay := 4
@@ -107,13 +109,15 @@ const OPTIONS := {
 
 
 # What everyone holds at the start of a map. Early in a match, Warm Up keeps the suit and
-# its effect but fires one big shot per press.
-func starting_power(seed_key: int, early := false) -> int:
+# its effect but fires one big shot per press. "other" is the second gun that whoever was out first can choose.
+func starting_power(seed_key: int, early := false, other := false) -> int:
 	if not start_form:
 		return 0
 	var roll := posmod(seed_key + 79, Powers.COUNT)
 	if start_form != RANDOM_FORM:
 		roll += start_form - 1 - roll % Powers.FAMILIES
+	elif other:
+		roll = Powers.unlike(roll + 1, seed_key) - 1
 	if early and warm_up:
 		roll += Powers.FAMILIES * (Powers.Pattern.HEAVY - Powers.pattern(roll + 1))
 	return roll + 1

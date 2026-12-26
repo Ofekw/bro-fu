@@ -126,6 +126,17 @@ def bitten(matches):
     return found
 
 
+def picks(matches):
+    """Every choice of the next map's gun, with whether the side that had it went on to win that map."""
+    found = []
+    for match in matches:
+        winners = {entry["map"]: entry["winner"] for entry in rounds([match])}  # A dictionary, made in one go.
+        for pick in match.get("picks", []):
+            winner = winners.get(pick["map"] + 1, -1)
+            found.append({**pick, "won": winner == match["sides"][pick["by"]] if winner >= 0 else None})
+    return found
+
+
 def tally(matches, kind):
     return sum(match.get("counts", {}).get(kind, 0) for match in matches)
 
@@ -292,6 +303,14 @@ MEASURES = {
         ("... that get put down", "{:.0f}%", lambda m: share(sum("undead" in ko for ko in kos(m)), tally(m, "rise"))),
         ("Rounds at night won by a side that bit someone", "{:.0f}%", lambda m: share(len(bitten(m)), len(nights(m)))),
         ("Length of a round at night in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in nights(m)])),
+    ],
+    "PICKING THE NEXT GUN": [
+        ("Maps whose gun someone could choose", "{:.0f}%", lambda m: share(
+            len(picks(m)), sum(entry["map"] > 1 for entry in rounds(m)))),
+        ("... and did", "{:.0f}%", lambda m: share(sum(pick["chosen"] for pick in picks(m)), len(picks(m)))),
+        ("Seconds they had for it", "{:.1f}", lambda m: middle([pick["had"] for pick in picks(m)])),
+        ("Map won by the side that chose", "{:.0f}%", lambda m: share(
+            sum(pick["won"] is True for pick in picks(m)), sum(pick["won"] is not None for pick in picks(m)))),
     ],
     "DYNAMITE": [
         ("Bundles lit in a match", "{:.1f}", lambda m: tally(m, "fuse") / len(m)),
