@@ -159,6 +159,7 @@ class Pickup:
 	var _stops: Array[Vector2]
 	var _shelter: Array[Vector2]
 	var _deck: Array[int] = []
+	# Every world it can hold, in the order they come round.
 	var _effects: Array[int] = []
 	var _next := 0
 	var _suit := 0
@@ -178,9 +179,17 @@ class Pickup:
 		items.seed = key ^ 0x71BC3
 		var coin := items.randf()
 		var lead := rules.first == Rules.First.WORLD or (rules.first == Rules.First.MIX and coin < 0.25)
+		var turns: Array[int] = []
+		var rest: Array[int] = []
 		for id: int in range(1, Rules.WORLD_NAMES.size()):
 			if rules.worlds & (1 << (id - 1)):
-				_effects.append(id)
+				(turns if Rules.turns(id) else rest).append(id)
+		if turns.is_empty() or rest.is_empty():
+			_effects = turns + rest
+		# Turning the rock changes the most, so every other world does that.
+		for i: int in turns.size() * rest.size():
+			_effects.append(turns[i % turns.size()])
+			_effects.append(rest[i % rest.size()])
 		if not _effects.is_empty():
 			_effect = items.randi_range(0, _effects.size() - 1)
 		if rules.forms:

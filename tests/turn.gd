@@ -37,6 +37,7 @@ func _initialize() -> void:
 		_check_cpus(effect)
 	_check_holes()
 	_check_both()
+	_check_order()
 	_check_camera()
 	_check_leaks()
 	quit(int(_failed))
@@ -247,6 +248,7 @@ func _check_timing(effect: Rules.World) -> void:
 		var arena := game.arena
 		var taker := Fighter.new(0, 0, arena.pickups[0].pos, arena)
 		taker.facing = facing
+		taker.ammo = 0
 		game.fighters[0] = taker
 		arena.pickups[0].cooldown = STEP
 		var clock := [0]
@@ -256,6 +258,8 @@ func _check_timing(effect: Rules.World) -> void:
 				told.append([clock[0], kind, actor, data])
 		)
 		_tick(game)
+		if taker.ammo != rules.ammo:
+			_fail("Whoever takes a prize that turns the rock has all their shots back, not %d" % taker.ammo)
 		if not arena.far:
 			_fail("The far side has to be there as soon as the warning is")
 		var out := arena.far.ground.tipped if effect == ROLL else facing
@@ -439,6 +443,24 @@ func _check_both() -> void:
 			_fail("After turn %d the way back isn't next" % (i + 1))
 		arena.set_world(NORMAL)
 		arena.turn = null
+
+
+# With every world in play, every other one turns the rock, and all of them get their turn.
+func _check_order() -> void:
+	for key: int in 12:
+		var rules := Rules.new()
+		rules.forms = 0
+		var prize := Arena.new(key, 2, rules).pickups[0]
+		var seen := {}
+		for i: int in 10:
+			var before := prize.world
+			seen[before] = true
+			prize.take()
+			if Rules.turns(prize.world) == Rules.turns(before):
+				_fail("Seed %d: %s follows %s" % [key, Rules.WORLD_NAMES[prize.world], Rules.WORLD_NAMES[before]])
+				return
+		if seen.size() != Rules.WORLD_NAMES.size() - 1:
+			_fail("Seed %d: ten prizes bring only %d different worlds" % [key, seen.size()])
 
 
 # The rock tips over about the middle of the map, so by then the camera has glided there.

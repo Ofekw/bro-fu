@@ -710,10 +710,11 @@ func _collect() -> void:
 	var winner := _catcher() if rules.pinata else _claimant(pad.pos)
 	if not winner:
 		return
+	# Three hits can cost three shots, so whoever gets it has them all back, whatever it is.
+	winner.ammo = rules.ammo
 	if pad.power:
 		winner.volley += 1
 		winner.power = pad.power
-		winner.ammo = rules.ammo
 	if pad.shield:
 		winner.shielded = true
 	if pad.world == Rules.World.NORMAL:

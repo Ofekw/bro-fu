@@ -307,7 +307,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var bold := _brawls(game, body, rival)
 	var detour := not bold and (dry or (body.ammo == 1 and body.capacity >= 4 and not prize))
 	var crate := _supply(game, body) if detour else null
-	if crate and prize and pad.power:
+	if crate and prize:
 		if _length(stage, body, stage.face(pad.pos)) <= _length(stage, body, stage.face(crate.pos)) + 120:
 			crate = null
 	var stray := _stray(game, body, rival) if game.rules.hop_home or game.rules.zombies else Vector2.INF
