@@ -1883,7 +1883,8 @@ func _living_canyon() -> void:
 
 
 # In 3D, a bang jolts the fight on the screen away from it, a lot of rock or the end of a turn jolts it down, and the
-# fists of two bros bump it up. It soon comes to rest, and for a player who wants the picture still it never moves.
+# fists of two bros bump it up. A round stone takes it along a little. It soon comes to rest, and for a player who wants
+# the picture still it never moves.
 func _jolts() -> void:
 	_open_air()
 	var bout := game.series
@@ -1891,11 +1892,16 @@ func _jolts() -> void:
 	var shown := func() -> Vector2: return game.stage.camera.unproject_position(Main.Stage.place(left))
 	# The camera takes its place in the new arena.
 	game.stage.tick(1.0 / 60, false)
+	bout.roller = bout.arena.Roller.new(left, bout.arena)
+	bout.roller.wall = left + Vector2(bout.roller.RADIUS, 0)
 	for one: Array in [
 		["A bang on the left", &"blast", 71, true, false, Vector2(6, 0)],
 		["A great rock", &"crash", 400, true, false, Vector2(0, 4)],
 		["A small rock", &"crash", 30, true, false, Vector2.ZERO],
 		["The end of a turn", &"turned", 0, true, false, Vector2(0, 4)],
+		["A round stone that runs into rock", &"ram", 1, true, false, Vector2(2.5, 0)],
+		["A round stone that lands", &"slam", 1, true, false, Vector2(0, 2.5)],
+		["A round stone that bursts on the left", &"smash", 4, true, false, Vector2(6, 0)],
 		["A bang with Dynamic Camera off", &"blast", 71, false, false, Vector2.ZERO],
 		["A bang with Still Scenery on", &"blast", 71, true, true, Vector2.ZERO],
 	]:
@@ -1910,6 +1916,7 @@ func _jolts() -> void:
 			game.stage.tick(1.0 / 60, one[4])
 		if before.distance_to(shown.call()) > 0.1:
 			_fail("%s should have left the picture at rest after half a second, not at %s" % [one[0], shown.call() - before])
+	bout.roller = null
 	bout.rules.dynamic_camera = true
 	var level: Vector2 = shown.call()
 	game.stage._event(&"beam", 0, 2, left, 400)

@@ -1,6 +1,7 @@
 # How the whole picture jumps when something heavy goes off: away from a bang, the way it was falling when a lot of
 # rock lands, the world locks into place after a turn or another second begins that pays double, and up when the
-# fists of two bros meet. It's one push that swings back.
+# fists of two bros meet. It goes along a little with a round stone that runs into something. It's one push that
+# swings back.
 extends RefCounted
 
 const BroFu = preload("res://game/bro_fu.gd")
@@ -9,6 +10,7 @@ const Series = preload("res://game/series.gd")
 # How far a bang pushes it, and how far rock can, in pixels on the screen.
 const BANG := 6.0
 const ROCK := 4.0
+const STONE := 2.5
 # Nobody feels a rock of this many cells. After that every doubling adds as much again, this many times.
 const PEBBLE := 40.0
 const DOUBLINGS := 3.0
@@ -28,8 +30,12 @@ var _bump := -1.0
 func event(bout: Series, kind: StringName, at: Vector2, value: int) -> void:
 	if not bout.rules.dynamic_camera:
 		return
-	if kind == &"blast":
+	if kind in [&"blast", &"smash"]:
 		_hit((bout.arena.SCREEN * 0.5 - bout.arena.on_screen(at)).normalized() * BANG)
+	elif kind == &"ram":
+		_hit(Vector2(signf(bout.arena.delta(bout.roller.pos, bout.roller.wall).x), 0) * STONE)
+	elif kind == &"slam":
+		_hit(Vector2(0, bout.arena.down) * STONE)
 	elif kind == &"crash" and value > PEBBLE:
 		_hit(Vector2(0, bout.arena.down) * ROCK * minf(log(value / PEBBLE) / log(2.0) / DOUBLINGS, 1.0))
 	elif kind in [&"turned", &"double"]:
