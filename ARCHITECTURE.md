@@ -53,7 +53,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 
 | Part | Files |
 |---|---|
-| 3D stage and world | `game/view/` except `crew/`, `game/main.gd`, `game/city.gd`, `project.godot`, `export_presets.cfg`, this file |
+| 3D stage and world | `game/view/` except `crew/`, `game/main.gd`, `game/city.gd`, `project.godot`, `export_presets.cfg`, `.github/`, `licenses/`, this file |
 | Fighters | `game/view/crew/`, `game/crew.gd` |
 | Ground, maps, the 2D camera and the turning powers | `game/ground.gd`, `rock.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `punch_clock.gd`, `rules.gd`, `powers.gd` and their test suites |
 | Title, menus and HUD | `game/hud.gd`, `game/settings.gd`, `game/ui/`, `game/ink.gd` and the on-screen words in `game/main.gd` |

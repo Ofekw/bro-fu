@@ -47,8 +47,8 @@ jobs:
           for ext in html js wasm pck; do
             test -s "dist/web/index.$ext"
           done
-          curl -fsSL --retry 3 "https://raw.githubusercontent.com/godotengine/godot/${GODOT_VERSION}-stable/LICENSE.txt" \
-            -o dist/web/GODOT-LICENSE.txt
+          # Godot's license ships with the game. It's kept here, so a failed download can't stop a release.
+          cp licenses/GODOT-LICENSE.txt dist/web/
 
       - uses: actions/upload-pages-artifact@v5
         with:

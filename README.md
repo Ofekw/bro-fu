@@ -290,7 +290,7 @@ Open http://127.0.0.1:8000/ rather than opening `index.html` directly.
 
 ### Windows
 
-Use the matching Godot 4.8 Windows x86_64 release template. The preset embeds game resources in the executable and excludes the test directory. Keep the [Godot license notice](https://godotengine.org/license/) with redistributed builds.
+Use the matching Godot 4.8 Windows x86_64 release template. The preset embeds game resources in the executable and excludes the test directory. Keep [Godot's license](licenses/GODOT-LICENSE.txt) with redistributed builds.
 
 ```powershell
 New-Item -ItemType Directory -Force .\dist | Out-Null
