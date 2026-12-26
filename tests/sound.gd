@@ -50,6 +50,7 @@ func _run() -> void:
 	_bro_fu()
 	_parachutes()
 	_tennis()
+	_grunts()
 	_dynamite()
 	_zombies()
 	_patterns()
@@ -571,6 +572,36 @@ func _tennis() -> void:
 		if _playing(voices, "breath") or _playing(voices, "pity") != int(watched and not rally[3]):
 			_fail("After %d returns the crowd goes on with %s. The ball got somebody: %s" % [returns, _heard(sound, &"rally"), rally[3]])
 		sound.free()
+
+
+# Whoever hit it last is still grunting as the next one catches it. That's over at once then, but the crowd goes on.
+func _grunts() -> void:
+	var inputs := Controls.new()
+	for i: int in 2:
+		inputs.seats[i].assign(i)
+	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
+	game.phase = Series.Phase.PLAY
+	var sound := _sound()
+	sound.tick(STEP, game)
+	var voices: Array = sound.get(&"_groups")[&"rally"]
+	for returns: int in range(Sound.WATCHED, Sound.LONGEST):
+		var side := returns % 2
+		var grunt: String = Sound.GEAR[side][3]
+		_send_back(game, sound, side, returns)
+		for i: int in 20:
+			sound.tick(STEP, game)
+		var loud := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, grunt)).map(func(voice: AudioStreamPlayer2D) -> float: return voice.volume_db)
+		_send_back(game, sound, 1 - side, returns + 1)
+		for i: int in 3:
+			sound.tick(STEP, game)
+		var left := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, grunt)).map(func(voice: AudioStreamPlayer2D) -> float: return voice.volume_db)
+		if loud.size() != 1 or left.size() != 1 or absf(loud[0] - left[0] - 3 * Sound.FADE_DB) > 0.01 or not _playing(voices, "breath"):
+			_fail("%s number %d is at %s dB, and at %s dB once the next one has caught the ball, with %s" % [grunt, returns, loud, left, _heard(sound, &"rally")])
+		for voice: AudioStreamPlayer2D in voices:
+			if not _plays(voice, "breath"):
+				voice.stop()
+		sound.get(&"_queue").clear()
+	sound.free()
 
 
 # Someone catches a whole fan at once, perfectly, and it's on its way back.

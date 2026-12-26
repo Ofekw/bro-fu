@@ -678,6 +678,11 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var ball := _series.cause as Series.Rally
 			var hangs := -ball.age
 			var nth := mini(value, LONGEST)
+			if nth > 1:
+				# Whoever hit it last is still grunting. Now it's somebody else's turn.
+				for voice: AudioStreamPlayer2D in _groups[&"rally"]:
+					if voice.playing and voice != _breath:
+						_held[voice] = func() -> bool: return false
 			_send_back(_series.side_of(actor), nth, at, hangs)
 			if nth >= WATCHED:
 				# Quiet, please.
