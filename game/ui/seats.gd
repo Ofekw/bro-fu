@@ -71,7 +71,7 @@ static func draw(on: CanvasItem, button: Chip, near: bool, lit := false, warm :=
 
 # What presses a button. In front of each cap stand the stones of everyone who can press it: only the player with
 # the device "caller", or everyone who plays if that's EMPTY.
-static func caps(on: CanvasItem, controls: Controls, key: Key, button: String, caller: int, at: Vector2, named := true) -> void:
+static func caps(on: CanvasItem, controls: Controls, key: Key, button: String, caller: int, at: Vector2, named := true, size := Menu.PROMPT) -> void:
 	var row: Array[Menu.Cap] = []
 	if caller < 0:
 		row.append_array(Menu.presses(key, ""))
@@ -84,14 +84,14 @@ static func caps(on: CanvasItem, controls: Controls, key: Key, button: String, c
 			var source := controls.seats[id].source
 			return named and (source >= 0 if cap.pad else source == Controls.WASD) and caller in [source, Controls.EMPTY])
 		stones.append(whose)
-		wide += _room(whose) + Menu.cap_width(cap, Menu.PROMPT) + GROUPS
+		wide += _room(whose) + Menu.cap_width(cap, size) + GROUPS
 	at.x -= wide * 0.5
 	for i: int in row.size():
 		for k: int in stones[i].size():
 			Badge.draw(on, stones[i][k], at + Vector2(MARK + k * STEP, 0), MARK)
 		at.x += _room(stones[i])
-		var cap := Menu.cap_width(row[i], Menu.PROMPT)
-		Menu.cap(on, row[i], at + Vector2(cap * 0.5, 0), Menu.PROMPT)
+		var cap := Menu.cap_width(row[i], size)
+		Menu.cap(on, row[i], at + Vector2(cap * 0.5, 0), size)
 		at.x += cap + GROUPS
 
 

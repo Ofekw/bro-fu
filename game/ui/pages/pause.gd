@@ -140,7 +140,7 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 		Seats.draw(on, button, button.box.has_point(controls.pointer), waiting and button.key == KEY_F and button.caps, warm)
 	_suit(on, controls, series)
 	Menu.plate(on, Icon.PLAY + " RESUME", Menu.MAIN, 40, true, over == KEY_ENTER, warm)
-	Seats.caps(on, controls, KEY_ENTER, "START", caller, Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
+	Seats.caps(on, controls, KEY_ENTER, "START", caller, Vector2(Menu.MAIN.get_center().x, Menu.CAPS), true, Menu.MAIN_KEY)
 	if table.has(KEY_ESCAPE):
 		Menu.plate(on, Icon.EXIT + " END MATCH", END, 20, false, over == KEY_ESCAPE)
 		Seats.caps(on, controls, KEY_ESCAPE, "BACK", caller, Vector2(END.get_center().x, Menu.CAPS), false)

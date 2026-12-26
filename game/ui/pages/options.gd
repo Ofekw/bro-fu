@@ -69,7 +69,7 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 	if not settings.listening:
 		var editing := settings.editing
 		Menu.plate(on, "CHANGE" if editing else Icon.CHECK + " SAVE", Settings.SAVE, 42, editing or settings.changed(), over == KEY_ENTER, Menu.warmth(time, settings.draft.still))
-		Menu.caps(on, KEY_ENTER, "A", Vector2(Settings.SAVE.get_center().x, Menu.CAPS), Menu.PROMPT)
+		Menu.caps(on, KEY_ENTER, "A", Vector2(Settings.SAVE.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 		var reset := "CLEAR" if editing else "SURE?" if settings.reset_armed else Icon.AGAIN + " RESET"
 		Menu.plate(on, reset, Settings.RESET, 21, false, over == KEY_R)
 		Menu.caps(on, KEY_R, "X", Vector2(Settings.RESET.get_center().x, Menu.CAPS), Menu.PROMPT)

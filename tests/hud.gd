@@ -2320,17 +2320,16 @@ func _line_up() -> void:
 	_seated([-4, -4, -2, -4], "a click on the third stone")
 	_ticks(100)
 	var image := await _picture()
+	var row := Fighters.order(inputs, 2)
 	for slot: int in 4:
-		# The robot is blue, so its shape and the robot itself are measured by how violet they are.
-		var middle := Lineup.PLACES[slot]
-		var violet := 0
-		for y: int in range(200, 320, 2):
-			for x: int in range(int(middle) - 50, int(middle) + 50, 2):
-				var color := image.get_pixel(x, y)
-				violet += int(color.h > 0.66 and color.h < 0.79 and color.s > 0.5 and color.v > 0.4)
-		# On the first stone stands whoever clicked, and on the second the computer player they are up against.
-		if (violet > 1500) != (slot >= 2):
-			_fail("The shape on stone %d must be %s: %d of 3000 samples are violet" % [slot + 1, "there" if slot >= 2 else "gone", violet])
+		# On the first stone stands whoever clicked, and on the second the computer player they are up against. On
+		# the third somebody can join, and its shape has their colour.
+		var box := Rect2i(int(Lineup.PLACES[slot]) - 60, 200, 120, 220)
+		var flat := [_painted(image, box, Lineup.invites(row[slot]), 3), _painted(image, box, Lineup.OPEN, 3)]
+		# The mouse is still on the third one, so that plus is lit.
+		var plus := _painted(image, box, Choose.Look.HOT if slot == 2 else Choose.Look.PAPER)
+		if (flat[0] > 2000) != (slot == 2) or (flat[1] > 2000) != (slot == 3) or (plus > 1000) != (slot >= 2):
+			_fail("Stone %d must show %s: %d pixels in its colour, %d in the open one's and %d of a plus" % [slot + 1, ["a fighter", "a fighter", "who can join", "that it's open"][slot], flat[0], flat[1], plus])
 	for step: Array in [[KEY_D, 1], [KEY_A, 0]]:
 		_key(step[0])
 		if inputs.cursor != step[1]:

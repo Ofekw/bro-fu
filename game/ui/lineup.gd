@@ -1,5 +1,5 @@
 extends Node3D
-## Everyone who is going to fight, in the canyon: a low stone for each of four, the violet shape of
+## Everyone who is going to fight, in the canyon: a low stone for each of four, the flat shape of
 ## who could join on an open one, and a carved "VS" between those who will fight. In a 2v2 the moon
 ## and the sun rise behind the two teams, with their names.
 
@@ -15,22 +15,24 @@ const Plinth = preload("res://game/ui/plinth.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Act = Cast.Act
 
-# In pixels: the middles of the four places and how tall a fighter is.
-const PLACES: Array[float] = [195.0, 465.0, 815.0, 1085.0]
-const TALL := 230.0
+# In pixels: the middles of the four places, which are all as wide, and how tall a fighter is.
+const PLACES: Array[float] = [199.0, 493.0, 787.0, 1081.0]
+const TALL := 215.0
 # In units: a stone, how deep its foot is, and how much deeper it stands until it is chosen.
 const STONE := Vector2(6.2, 2.6)
 const DEEP := 1.55
 const SUNK := 0.68
+# The pixel row that the top of the chosen stone is at.
+const LIFTED := Canyon.ORIGIN.y - (STONE.y * Plinth.GROWN - DEEP) * Stage.UNIT
 # Each "VS": its middle in pixels and its height in units. The last stands between two teams.
-const SIGNS := [[330.0, 2.06], [640.0, 2.06], [950.0, 2.06], [640.0, 2.5]]
+const SIGNS := [[346.0, 2.06], [640.0, 2.06], [934.0, 2.06], [640.0, 2.5]]
 # The moon and the sun: the pixels they are at, how many pixels tall, and how many units back.
-const TEAMS := [Vector2(330, 150), Vector2(950, 150)]
+const TEAMS := [Vector2(346, 150), Vector2(934, 150)]
 const EMBLEM := 300.0
 const BEHIND := 4.0
 # The team's name on each: the pixels its middle is at, how many pixels tall, and how many units it
 # stands out, which has to be more than the rock behind it bulges.
-const NAMES := [Vector2(290, 62), Vector2(990, 62)]
+const NAMES := [Vector2(306, 62), Vector2(974, 62)]
 const NAME := 42.0
 const PROUD := 1.3
 # What the words are carved from, from the top down in shares of their height. The names are bright
@@ -46,6 +48,8 @@ const CHEER := 1.1
 const LATER := 0.35
 const POP := 0.16
 const EVERYONE := 15
+# The shape on an open place is flat, so nobody takes it for a fighter who is there.
+const OPEN := Color("c4a8ff")
 
 
 # Something that rises out of the ledge and sinks back into it.
@@ -85,6 +89,8 @@ var cursor := 0
 var stones: Array[Plinth] = []
 var _blanks: Array[FighterModel] = []
 var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0]
+# How much each shape is the one of whoever joins next.
+var _next: Array[float] = [-1.0, -1.0, -1.0, -1.0]
 # The place each shape was last in, and the one it was last posed in for when nothing moves.
 var _stood: Array[int] = [-1, -1, -1, -1]
 var _posed: Array[int] = [-1, -1, -1, -1]
@@ -230,6 +236,11 @@ func _shapes(dt: float, still: bool) -> void:
 		blank.visible = _seen[id] > 0.0
 		if not blank.visible:
 			continue
+		var next := 1.0 if id == cursor else 0.0
+		if _next[id] != next:
+			_next[id] = next if still or _next[id] < 0.0 else move_toward(_next[id], next, dt / POP)
+			var tone := OPEN.lerp(invites(id), _next[id])
+			blank.paint(&"cutout", Vector4(tone.r, tone.g, tone.b, 1.0))
 		blank.position = stone.top()
 		blank.scale = Vector3.ONE * TALL / Cast.PIXELS * ease(_seen[id], 0.5)
 		blank.aim = Vector2(1.0 if slot < 2 else -1.0, 0)
@@ -240,6 +251,11 @@ func _shapes(dt: float, still: bool) -> void:
 			_posed[id] = slot
 			for i: int in 14:
 				blank.perform(Act.IDLE, 0.05, Vector2.ZERO)
+
+
+# The colour of the shape of whoever joins next.
+static func invites(id: int) -> Color:
+	return Color(Look.CREW[id][0]).lerp(Look.PAPER, 0.3)
 
 
 func _stone(i: int) -> void:
@@ -255,7 +271,6 @@ func _blank(i: int) -> void:
 	var blank: FighterModel = FighterModel.build(i, 0)
 	blank.visible = false
 	add_child(blank)
-	blank.paint(&"cutout", Vector4(Look.VIOLET.r, Look.VIOLET.g, Look.VIOLET.b, 0.82))
 	_blanks.append(blank)
 
 

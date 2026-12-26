@@ -185,7 +185,7 @@ func _setup() -> void:
 func _title() -> void:
 	var over := Menu.find(TITLE, controls.pointer)
 	Menu.plate(self, Icon.PLAY + " PLAY", Menu.MAIN, 46, true, over == KEY_ENTER, Menu.warmth(time, options.still))
-	Menu.caps(self, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.PROMPT)
+	Menu.caps(self, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 	# A game against one computer player is on offer while no more than one person has a seat, and then it's theirs.
 	var people := controls.humans()
 	if controls.lineup() == people and people.size() < 2:

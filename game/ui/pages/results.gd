@@ -78,7 +78,7 @@ static func draw(on: Hud, podium: Podium) -> void:
 		return
 	var over := key_at(on.controls.pointer)
 	Menu.plate(on, Icon.AGAIN + " REMATCH", Menu.MAIN, 36, true, over == KEY_ENTER, Menu.warmth(on.time, on.options.still))
-	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.PROMPT)
+	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 	Menu.plate(on, Icon.EXIT + " MENU", Menu.OTHER, 24, false, over == KEY_ESCAPE)
 	Menu.caps(on, KEY_ESCAPE, "BACK", Vector2(Menu.OTHER.get_center().x, Menu.CAPS), Menu.PROMPT)
 	Menu.corner(on, over)

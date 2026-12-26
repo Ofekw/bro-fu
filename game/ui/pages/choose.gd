@@ -72,7 +72,7 @@ static func draw(on: Hud, row: Row) -> void:
 	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
 	Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	Menu.plate(on, "FIGHT!" if worlds else "NEXT " + Icon.PLAY, Menu.MAIN, 42, true, over == KEY_ENTER, Menu.warmth(on.time, on.options.still))
-	Menu.caps(on, KEY_ENTER, "START" if worlds else "A", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.PROMPT)
+	Menu.caps(on, KEY_ENTER, "START" if worlds else "A", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 	if worlds:
 		var lit := on.options.worlds & (1 << chosen) != 0
 		Menu.plate(on, "TURN OFF" if lit else "TURN ON", Menu.OTHER, 21, false, over == KEY_SPACE)

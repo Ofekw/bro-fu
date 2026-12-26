@@ -24,6 +24,7 @@ const CAPS := 670.0
 const ARROWS := 396.0
 # How big the letters on the caps are: for the buttons at the bottom, and for the rest.
 const PROMPT := 17.0
+const MAIN_KEY := 21.0
 const HINT := 15.0
 # What the caps call keys with long names, and how far apart two of them stand.
 const SHORT := {"ESCAPE": "ESC"}
