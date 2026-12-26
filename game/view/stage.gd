@@ -7,6 +7,7 @@ extends Node3D
 
 const Actors = preload("res://game/view/actors.gd")
 const Backdrop = preload("res://game/view/backdrop.gd")
+const Blasts = preload("res://game/view/blasts.gd")
 const Blows = preload("res://game/view/blows.gd")
 const Calm = preload("res://game/view/calm.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -56,6 +57,7 @@ var lamps := Lamps.new()
 # The marks that shots leave in the air.
 var traces := Traces.new()
 var blows := Blows.new()
+var blasts := Blasts.new()
 var actors := Actors.new()
 var gore: Gore
 var shots := Shots.new()
@@ -89,6 +91,7 @@ func _ready() -> void:
 	world.visible = solid
 	add_child(traces)
 	add_child(blows)
+	add_child(blasts)
 	add_child(actors)
 	if blood_3d:
 		gore = Gore.new()
@@ -164,6 +167,7 @@ func show_match(game: Series) -> void:
 	lamps.show_match(series)
 	traces.show_match(overlay)
 	blows.show_match(overlay)
+	blasts.show_match(overlay)
 	actors.show_match(overlay)
 	if gore:
 		gore.show_match(series)
@@ -198,6 +202,7 @@ func _line_up(dt := 0.0) -> void:
 	_lay_land(dt)
 	traces.tick(dt, camera.position)
 	blows.tick(dt, camera.position)
+	blasts.tick(dt, camera.position)
 	calm.tick(overlay, world.hush)
 	actors.line_up(camera.position)
 	if gore:
