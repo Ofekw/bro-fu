@@ -187,7 +187,12 @@ func _dress(model: Node3D, night: bool) -> void:
 		model.paint(&"cutout", Vector4(0.02, 0.17, 0.85, 1.0))
 	for pair: String in _text("tune", "").split(";", false):
 		var value := pair.get_slice(":", 1).split_floats(",")
-		model.paint(StringName(pair.get_slice(":", 0)), Vector3(value[0], value[1], value[2]) if value.size() == 3 else value[0])
+		var setting: Variant = value[0]
+		if value.size() == 3:
+			setting = Vector3(value[0], value[1], value[2])
+		elif value.size() == 4:
+			setting = Vector4(value[0], value[1], value[2], value[3])
+		model.paint(StringName(pair.get_slice(":", 0)), setting)
 
 
 # Runs a model through an act: a moment at rest first, so the way in shows as well.

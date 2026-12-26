@@ -39,10 +39,13 @@ var _whipping := 0.0
 func _init() -> void:
 	mitt = GLOVE
 	super()
-	by_day = [Color("ff2c58"), Color("e40c48"), Color("b80a4c"), Color("ffc4d0")]
-	by_night = [Color("ff3a68"), Color("e8124e"), Color("b80c4c"), Color("ffc4d0")]
+	# Rock comes in his red, in orange and in pale pink, and so does blood. So he's one bright red all over, with a
+	# bolder dark line and a white one that no rock has.
+	by_day = [Color("ff3360"), Color("f41a4e"), Color("dc1452"), Color("fff0f4")]
+	by_night = [Color("ff3a68"), Color("f0164e"), Color("cc0e50"), Color("ffe0e8")]
+	lines = [Vector2(1.4, 2.6), Vector2(1.0, 2.4)]
 	glow_ink = Color("ff9ab8")
-	glint = Vector4(1.0, 0.67, 0.29, 0.85)
+	glint = Vector4(1.0, 0.72, 0.80, 0.6)
 	spark = 0.70
 	blood = Color("6e0030")
 	# Dark stains all over the red would leave nothing but a dark shape from far away.
