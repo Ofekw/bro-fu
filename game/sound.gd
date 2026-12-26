@@ -547,8 +547,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				word.wait = POP_WORD
 			_soon(kind, at, 0.0, 1.0, POP_WAIT)
 		&"hop", &"leap", &"punt", &"butt": _soon(kind, at)
-		# A head that ran out of time, or on a night with zombies a grave the walls went over.
-		&"fizzle": _soon(&"lid" if _series and _series.rules.zombies and _series.arena.night and not _series.timed else kind, at)
+		# A head that ran out of time, or on a night with zombies a grave the walls went over. After that it's a head again.
+		&"fizzle": _soon(&"lid" if _series and _series.rules.zombies and _series.arena.night and not (_series.timed or _fighter(actor).rescued) else kind, at)
 		&"coil": _hold(kind, at, func() -> bool: return _fighter(actor).head and _fighter(actor).head.windup > 0)
 		&"rescue": _soon(&"rescue_air" if value else kind, at)
 		&"return":

@@ -90,6 +90,11 @@ class Film:
 				film._drawn[before] = true
 		return film
 
+	# The first versions in 3D had only the shared transform.
+	static func on_screen(bout: Series, point: Vector2) -> Vector2:
+		var arena: Variant = bout.arena
+		return arena.on_screen(point) if arena.has_method(&"on_screen") else arena.view * point
+
 	func draws(tick: int) -> bool:
 		return _drawn.has(tick)
 
@@ -116,7 +121,7 @@ class Film:
 					# Knocked out, there may be a loose head or a grave to follow. Older versions have neither.
 					var head: Object = body.get("head")
 					var grave: Object = body.get("grave")
-					middle = bout.arena.on_screen(head.center() if head else grave.pos if grave else body.center())
+					middle = on_screen(bout, head.center() if head else grave.pos if grave else body.center())
 			var corner := (Vector2i(middle) - crop / 2).clamp(Vector2i.ZERO, shot.get_size() - crop)
 			var cell := shot.get_region(Rect2i(corner, crop))
 			var size := Vector2i(sheet.cell[0], sheet.cell[1])
@@ -174,12 +179,14 @@ class Ledger:
 	var _rush := {}
 	# Every shot that was sent back, and how many times that made.
 	var rallies: Array[Dictionary] = []
-	# Every hand that came out of the ground, and what the zombie it belonged to got up to.
+	# Every hand that came out of the ground, what the zombie it belonged to got up to, and whoever was left with a lost
+	# head after that ("pop") and bowled someone over with it ("butt").
 	var zombies: Array[Dictionary] = []
+	var rescues: Array[Dictionary] = []
 	# Who had the choice of the next map's gun when a round was over, for how long, and whether they made one.
 	var picks: Array[Dictionary] = []
 	var _remote: Object
-	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0}
+	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
@@ -223,7 +230,11 @@ class Ledger:
 				time.out += 1
 				# A loose head is still playing, and so is a hand out of the ground. Older versions have neither.
 				var grave: Object = body.get(&"grave")
-				time.head += int(body.get(&"head") != null or (grave != null and grave.out > 0))
+				var acting: bool = body.get(&"head") != null or (grave != null and grave.out > 0)
+				time.head += int(acting)
+				# And whoever is out first may have the next map's gun to choose.
+				var remote: Object = bout.get(&"remote")
+				time.picking += int(not acting and remote != null and remote.holder == body.id)
 				_away[body.id] = _away.get(body.id, 0) + 1
 				continue
 			if _away.has(body.id):
@@ -273,7 +284,7 @@ class Ledger:
 	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 		if kind in ACTIONS:
 			_action = frame
-		if kind in [&"hand", &"rise", &"pounce", &"bite"]:
+		if kind in [&"hand", &"rise", &"pounce", &"bite"] or (kind in [&"pop", &"butt"] and _lost(bout, actor)):
 			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 		match kind:
 			&"remote":
@@ -316,6 +327,7 @@ class Ledger:
 				_take(bout, "ammo", actor)
 			&"rescue":
 				_take(bout, "head", actor)
+				rescues.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 			&"carry":
 				_take(bout, "gold", actor)
 			&"rally":
@@ -387,6 +399,10 @@ class Ledger:
 				for id: int in _away.keys():
 					_end_wait(id)
 				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
+
+	static func _lost(bout: Series, id: int) -> bool:
+		var head: Object = bout.fighters[bout.players.find(id)].get(&"head")
+		return head != null and head.get(&"lost") == true
 
 	# Which way someone is dashing, with up as the way a jump goes.
 	func _way(body: Fighter) -> String:
@@ -477,7 +493,8 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "picks":picks, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
+			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues,
+			"picks":picks, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -748,7 +765,7 @@ func _note_crowd(bout: Series) -> void:
 		count += int(body.hp > 0)
 	if bout.pulses and count > crowd:
 		crowd = count
-		var spot := bout.arena.on_screen(middle)
+		var spot := Film.on_screen(bout, middle)
 		busy = {"frame":frame, "map":bout.map, "screen":[roundi(spot.x), roundi(spot.y)]}
 
 
@@ -758,9 +775,9 @@ func _locate(bout: Series) -> void:
 	var report := {"event":"where", "frame":frame, "map":bout.map, "fighters":[], "shots":[]}
 	for body: Fighter in bout.fighters:
 		if body.hp > 0:
-			report.fighters.append(_spot(body.id, bout.arena.on_screen(body.center()), Fighter.HALF_HEIGHT * 2 * zoom))
+			report.fighters.append(_spot(body.id, Film.on_screen(bout, body.center()), Fighter.HALF_HEIGHT * 2 * zoom))
 	for pulse: Cast.Pulse in bout.pulses:
-		report.shots.append(_spot(pulse.caster.id, bout.arena.on_screen(pulse.pos), pulse.radius * 2 * zoom))
+		report.shots.append(_spot(pulse.caster.id, Film.on_screen(bout, pulse.pos), pulse.radius * 2 * zoom))
 	print(JSON.stringify(report))
 
 
@@ -818,7 +835,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			if how not in [&"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"blast"]:
 				report.form = "GRID" if grid else Powers.title(data)
 		if detail:
-			var spot := match_now.arena.on_screen(at)
+			var spot := Film.on_screen(match_now, at)
 			report.xy = [roundi(at.x), roundi(at.y)]
 			report.screen = [roundi(spot.x), roundi(spot.y)]
 	if match_now.job and kind in [&"go", &"move"]:

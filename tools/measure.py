@@ -126,6 +126,33 @@ def bitten(matches):
     return found
 
 
+def lost(matches, kind="pop"):
+    """The heads nobody could bring home any more, or the rivals that were bowled over by one with kind="butt"."""
+    return [step for match in matches for step in match.get("zombies", []) if step["kind"] == kind]
+
+
+def finished_off(matches):
+    """How many of those rivals were knocked out within a second."""
+    found = 0
+    for match in matches:
+        for step in lost([match], "butt"):
+            # any() stops at the first one that fits, like Any() in LINQ.
+            found += any(ko["on"] == step["on"] and ko["map"] == step["map"] and 0 <= ko["t"] - step["t"] <= 1
+                         for ko in match["kos"])
+    return found
+
+
+def comebacks(matches):
+    """The rounds won by a side that got someone back who'd been knocked out: their head came home, or they bit a rival."""
+    found = []
+    for match in matches:
+        bites = [step for step in match.get("zombies", []) if step["kind"] == "bite"]
+        # Braces without colons make a set, like a HashSet in C#.
+        back = {(step["map"], match["sides"][step["by"]]) for step in match.get("rescues", []) + bites}
+        found += [entry for entry in rounds([match]) if (entry["map"], entry["winner"]) in back]
+    return found
+
+
 def picks(matches):
     """Every choice of the next map's gun, with whether the side that had it went on to win that map."""
     found = []
@@ -242,7 +269,8 @@ MEASURES = {
         ("Player time spent knocked out", "{:.0f}%", lambda m: share(
             total(m, "time", "out"), total(m, "time", "out") + total(m, "time", "alive"))),
         ("Player time spent only watching", "{:.0f}%", lambda m: share(
-            total(m, "time", "out") - sum(match["time"].get("head", 0) for match in m if "time" in match),
+            # get() again: files saved before heads could hop or a gun could be chosen don't have these.
+            total(m, "time", "out") - sum(match["time"].get(what, 0) for match in m for what in ("head", "picking")),
             total(m, "time", "out") + total(m, "time", "alive"))),
         ("Seconds before playing again", "{:.1f}", lambda m: middle(waits(m))),
         ("Waits of 5 seconds or more", "{:.0f}%", lambda m: share(sum(wait >= 5 for wait in waits(m)), len(waits(m)))),
@@ -252,7 +280,8 @@ MEASURES = {
             sum(ko["life"] < 3 for ko in kos(m) if "life" in ko), sum("life" in ko for ko in kos(m)))),
         ("Time knocked out that's spent hopping about", "{:.0f}%", lambda m: share(
             sum(match["time"].get("head", 0) for match in m if "time" in match), total(m, "time", "out"))),
-        ("Loose heads that make it home", "{:.0f}%", lambda m: share(tally(m, "rescue"), tally(m, "pop"))),
+        ("Loose heads that make it home", "{:.0f}%", lambda m: share(tally(m, "rescue"), tally(m, "pop") - len(lost(m)))),
+        ("Rounds won by a side that got someone back", "{:.0f}%", lambda m: share(len(comebacks(m)), len(rounds(m)))),
         ("Heads booted away a minute", "{:.1f}", rate("punt")),
         ("Headbutts a minute", "{:.1f}", rate("butt")),
     ],
@@ -302,6 +331,9 @@ MEASURES = {
         ("... that bite someone", "{:.0f}%", lambda m: share(tally(m, "bite"), tally(m, "rise"))),
         ("... that get put down", "{:.0f}%", lambda m: share(sum("undead" in ko for ko in kos(m)), tally(m, "rise"))),
         ("Rounds at night won by a side that bit someone", "{:.0f}%", lambda m: share(len(bitten(m)), len(nights(m)))),
+        ("Heads lost for good in a round at night", "{:.2f}", lambda m: len(lost(m)) / len(nights(m)) if nights(m) else None),
+        ("Rivals each of those bowls over", "{:.2f}", lambda m: len(lost(m, "butt")) / len(lost(m)) if lost(m) else None),
+        ("... who are knocked out within a second", "{:.0f}%", lambda m: share(finished_off(m), len(lost(m, "butt")))),
         ("Length of a round at night in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in nights(m)])),
     ],
     "PICKING THE NEXT GUN": [

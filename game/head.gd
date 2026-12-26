@@ -1,5 +1,5 @@
 ## A knocked-out fighter's head. Its owner hops it about until a teammate picks it up, which puts them
-## back in the fight, or until its time runs out.
+## back in the fight, or until its time runs out. A lost one can't be picked up. It gets in rivals' way instead.
 extends "res://game/ball.gd"
 
 const Controls = preload("res://game/controls.gd")
@@ -36,6 +36,8 @@ var left := LIFE
 var windup := 0.0
 ## In a fully wound leap. Nobody can boot it then, and it bowls over any rival it hits.
 var leaping := false
+## Nobody can bring it home: its owner is out for good. It lasts as long as the round.
+var lost := false
 # Every rival who has booted it, one bit each.
 var _booted := 0
 
@@ -55,9 +57,15 @@ func booted_by(rival: int) -> bool:
 	return bool(_booted & (1 << rival))
 
 
-## Run into by a rival. Each of them gets to boot it once, and never out of a leap. Returns whether they did.
+## Whether a rival can boot it, which they never can out of a leap. Each of them gets to do it once, or with a lost one
+## whenever it has come to rest from the last time.
+func bootable(rival: int) -> bool:
+	return not leaping and not (tumbling if lost else booted_by(rival))
+
+
+## Run into by a rival. Returns whether they booted it.
 func punt(rival: int, way: float) -> bool:
-	if leaping or booted_by(rival):
+	if not bootable(rival):
 		return false
 	_booted |= 1 << rival
 	_fling(Vector2(way * PUNT_SPEED.x, PUNT_SPEED.y))
@@ -75,18 +83,18 @@ func fling(push: Vector2) -> void:
 		_fling(Vector2(push.x, LOFT * absf(push.x) - minf(0.0, push.y * down)))
 
 
-## One tick, given where the teammate is that a leap should bend towards.
-func advance(dt: float, input: Controls.Seat, mate: Vector2) -> Move:
-	left -= dt
+## One tick, given where whoever a leap should bend towards is.
+func advance(dt: float, input: Controls.Seat, goal: Vector2) -> Move:
+	left = maxf(left - dt, LIFE * 0.5) if lost else left - dt
 	_stay_put()
-	var motion := _act(dt, input, mate)
+	var motion := _act(dt, input, goal)
 	_roll(dt)
 	leaping = leaping and not grounded
 	return motion
 
 
 # Left and right hop it along. Holding jump keeps it still while a leap winds up.
-func _act(dt: float, input: Controls.Seat, mate: Vector2) -> Move:
+func _act(dt: float, input: Controls.Seat, goal: Vector2) -> Move:
 	var axis := input.move_axis()
 	var held := bool((input.held | input.pressed) & Controls.JUMP)
 	if axis:
@@ -95,7 +103,7 @@ func _act(dt: float, input: Controls.Seat, mate: Vector2) -> Move:
 		if not held:
 			windup = 0.0
 		if leaping:
-			velocity.x = move_toward(velocity.x, _heading(axis, mate), BEND * dt)
+			velocity.x = move_toward(velocity.x, _heading(axis, goal), BEND * dt)
 		elif not tumbling:
 			velocity.x = move_toward(velocity.x, axis * HOP_SPEED.x, STEER * dt)
 		return Move.NONE
@@ -111,7 +119,7 @@ func _act(dt: float, input: Controls.Seat, mate: Vector2) -> Move:
 		if not full:
 			return Move.HOP
 		leaping = true
-		velocity.x = _heading(axis, mate)
+		velocity.x = _heading(axis, goal)
 		return Move.LEAP
 	if axis:
 		_lift_off(Vector2(axis * HOP_SPEED.x, HOP_SPEED.y))
@@ -121,9 +129,9 @@ func _act(dt: float, input: Controls.Seat, mate: Vector2) -> Move:
 	return Move.NONE
 
 
-# The sideways speed that brings a leap down on the teammate, unless its owner is steering away from them.
-func _heading(axis: float, mate: Vector2) -> float:
-	var gap := stage.delta(pos, mate) if mate.is_finite() else Vector2.INF
+# The sideways speed that brings a leap down on whoever it's for, unless its owner is steering away from them.
+func _heading(axis: float, goal: Vector2) -> float:
+	var gap := stage.delta(pos, goal) if goal.is_finite() else Vector2.INF
 	if not gap.is_finite() or axis * gap.x < 0.0:
 		return axis * LEAP_SPEED.x
 	return clampf(gap.x / maxf(flight(gap.y, -velocity.y * down), 0.05), -LEAP_SPEED.x, LEAP_SPEED.x)

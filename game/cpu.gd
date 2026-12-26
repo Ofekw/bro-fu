@@ -310,7 +310,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if crate and prize and pad.power:
 		if _length(stage, body, stage.face(pad.pos)) <= _length(stage, body, stage.face(crate.pos)) + 120:
 			crate = null
-	var stray := _stray(game, body, rival) if game.rules.hop_home else Vector2.INF
+	var stray := _stray(game, body, rival) if game.rules.hop_home or game.rules.zombies else Vector2.INF
 	var seeking := prize or crate != null or stray.is_finite()
 	var midpoint := stage.width * 0.5
 	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85 - game.edge
@@ -350,11 +350,11 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_steer(game, body, seat, travel, seeking, fleeing)
 
 
-# Knocked out, but our head's still in play: hop it home to a teammate.
+# Knocked out, but our head's still in play: hop it home to a teammate or, once nobody can bring it home, after a rival.
 func _hop_home(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var head := body.head
-	var mate := game.teammate(body)
-	if not head or not mate:
+	var other := game.heads_for(body) if head else null
+	if not other:
 		seat.release()
 		return
 	_reaction -= dt
@@ -362,11 +362,11 @@ func _hop_home(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> v
 		return
 	_reaction = _rng.randf_range(0.085, 0.19)
 	var stage := game.arena
-	var gap := stage.delta(head.pos, mate.center())
+	var gap := stage.delta(head.pos, other.center())
 	# Go the way a body would from here, looking a few steps ahead.
 	var paths := stage.paths()
 	var here := paths.node_at(head.pos - Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * stage.down))
-	var there := paths.node_at(mate.center())
+	var there := paths.node_at(other.center())
 	var search := paths.ask(here, there, false, mini(paths.apart(here, there) / 4, 4))
 	var goal := gap
 	var gulf := 0
@@ -379,9 +379,10 @@ func _hop_home(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> v
 			node = onto
 			goal = stage.delta(head.pos, paths.point(node))
 			gulf += int(not paths.holds[node] & Paths.FOOT and paths.rise(here, node) >= 0)
-	# A leap steers itself to a teammate within reach. Otherwise it's for what a hop can't get up or over.
+	# A leap steers itself to them within reach. Otherwise it's for what a hop can't get up or over. Close up, a teammate
+	# only has to be touched, but a rival has to be hit.
 	var reach := absf(gap.x) < 340 and -gap.y * stage.down < 220 and stage.shot_cover(head.pos, gap).fraction > 1
-	var wind := gap.length() > 70 and (reach or gulf > 3 or -goal.y * stage.down > 32)
+	var wind := (head.lost or gap.length() > 70) and (reach or gulf > 3 or -goal.y * stage.down > 32)
 	seat.button(Controls.JUMP, head.windup < 1.0 and (wind or head.windup > 0.0))
 	var way := 0.0 if reach and (wind or head.leaping) else goal.x
 	seat.button(Controls.LEFT, way < -6)
@@ -459,12 +460,12 @@ func _arc(stage: Arena, from: Vector2, rival: Fighter, speed: float) -> Vector2:
 func _stray(game: Series, body: Fighter, rival: Fighter) -> Vector2:
 	for other: Fighter in game.fighters:
 		var head := other.head
-		if not head:
+		if not head or (head.lost and other.side == body.side):
 			continue
 		var near := game.arena.delta(body.center(), head.pos).length()
 		var worth := near < 90 or game.arena.delta(body.pos, rival.pos).length() > 240
 		if other.side != body.side:
-			worth = _reach >= 189 and near < 170 and not head.leaping and not head.booted_by(body.id)
+			worth = _reach >= 189 and near < 170 and head.bootable(body.id)
 		if worth:
 			return head.pos + Vector2(0, Head.HALF.y * body.down)
 	return Vector2.INF
@@ -1298,7 +1299,7 @@ func _wanted(game: Series, body: Fighter) -> Array[Vector2]:
 		if body.ammo < 2 and crate.cooldown <= 0 and body.id not in crate.visitors:
 			spots.append(game.arena.face(crate.pos) + Arena.Pickup.CONTACT_OFFSET * body.down)
 	for mate: Fighter in game.fighters:
-		if mate.side == body.side and mate.head and mate.head.loose():
+		if mate.side == body.side and mate.head and mate.head.loose() and not mate.head.lost:
 			spots.append(mate.head.pos)
 	return spots
 

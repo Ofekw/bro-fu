@@ -66,26 +66,28 @@ func tick(dt: float, eye: Vector3) -> void:
 		_arena = _series.arena
 		if _series.phase == Series.Phase.PLAY and not _arena.turn:
 			for body: Fighter in _series.fighters:
-				var mate := _series.teammate(body) if body.head else null
-				if mate:
-					_guide(body.head, mate, Color(Look.CREW[body.id][0], 0))
+				var goal := _series.heads_for(body) if body.head else null
+				if goal:
+					_guide(body.head, goal, Color(Look.CREW[body.id][0], 0))
 		_draw_saves(dt)
 	for part: Part in _parts:
 		part.finish()
 
 
-func _guide(head: Head, mate: Fighter, tint: Color) -> void:
-	# The heart grows while the head comes off. From then on it beats.
-	var size := maxf(0.01, smoothstep(0.0, Head.LOOSE, Head.LIFE - head.left))
-	if not _flat.still:
-		size *= 1.0 + 0.12 * pow(absf(sin(_clock * 5.0)), 8.0)
-	_draw_heart(mate.center() + Vector2(0, mate.settle), size, tint)
+func _guide(head: Head, goal: Fighter, tint: Color) -> void:
+	# Nobody brings a lost one home, so all there is to see is where it leaps.
+	if not head.lost:
+		# The heart grows while the head comes off. From then on it beats.
+		var size := maxf(0.01, smoothstep(0.0, Head.LOOSE, Head.LIFE - head.left))
+		if not _flat.still:
+			size *= 1.0 + 0.12 * pow(absf(sin(_clock * 5.0)), 8.0)
+		_draw_heart(goal.center() + Vector2(0, goal.settle), size, tint)
 	if not head.loose():
 		return
-	var gap := _arena.delta(head.pos, mate.center())
+	var gap := _arena.delta(head.pos, goal.center())
 	if head.leaping or head.windup > 0.0:
 		_draw_leap(head, gap, tint)
-	elif gap.length() > NEAR:
+	elif not head.lost and gap.length() > NEAR:
 		_draw_arrows(head.pos, gap.normalized(), tint)
 
 

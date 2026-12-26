@@ -349,7 +349,7 @@ static func _undead(body: Fighter) -> bool:
 
 # Whether someone is down to a head that a teammate can still catch.
 func _hopping(body: Fighter) -> bool:
-	return body.head != null and series.teammate(body) != null
+	return body.head != null and not body.head.lost and series.teammate(body) != null
 
 
 # How far a player who is out has come towards their return.

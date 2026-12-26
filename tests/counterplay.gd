@@ -53,8 +53,9 @@ func _initialize() -> void:
 		return
 	var hopped := _heads_home(0)
 	var fetched := _heads_home(2)
-	if hopped < 9 or fetched < 9:
-		push_error("A CPU's head should hop home, and a CPU should fetch a teammate's: %d/10 and %d/10" % [hopped, fetched])
+	var bowled := _heads_home(0, true)
+	if hopped < 9 or fetched < 9 or bowled < 9:
+		push_error("A CPU's head should hop home, a CPU should fetch a teammate's, and a lost one should bowl a rival over: %d/10, %d/10 and %d/10" % [hopped, fetched, bowled])
 		quit(1)
 		return
 	var answered := _bro_fus(true, 1100)
@@ -309,8 +310,9 @@ func _bare_kos(how: StringName, gap: Vector2) -> int:
 
 
 # How many of 10 heads get back to a teammate across the shaft in time when only this seat has a CPU
-# and nobody else moves. P1 has lost theirs, and P3 is the teammate.
-func _heads_home(mover: int) -> int:
+# and nobody else moves. P1 has lost theirs, and P3 is the teammate. If it's lost for good, it's after the rivals
+# across the other shaft instead.
+func _heads_home(mover: int, lost := false) -> int:
 	var home := 0
 	for key: int in range(1, 11):
 		var controls := Controls.new()
@@ -318,14 +320,17 @@ func _heads_home(mover: int) -> int:
 			controls.seats[id].assign(Controls.CPU if id == mover else id)
 		var rules := Arena.Rules.new()
 		rules.hop_home = true
+		rules.zombies = lost
 		var game := Series.new(controls, key, Series.Mode.LAST, rules)
 		game.phase = Series.Phase.PLAY
 		Stage.room(game.arena)
+		game.arena.night = lost
 		var stands: Array[float] = [540, 1100, 200, 1220]
 		for id: int in 4:
 			game.fighters[id] = Fighter.new(id, game.side_of(id), Vector2(stands[id], Stage.FLOOR), game.arena)
 		# Nothing to shoot with, so they can't win the round first.
 		game.fighters[2].ammo = 0
+		game.fighters[0].rescued = lost
 		game.pulses.append(Series.Cast.Pulse.new(game.fighters[1], game.fighters[0].center(), Vector2.RIGHT))
 		game.step(STEP)
 		var cpu := Cpu.new(key, mover)
@@ -333,7 +338,7 @@ func _heads_home(mover: int) -> int:
 			cpu.drive(STEP, game, game.fighters[mover], controls.seats[mover])
 			game.step(STEP)
 			controls.end_tick()
-			if game.fighters[0].rescued:
+			if game.fighters.any(func(body: Fighter) -> bool: return body.reel > 0) if lost else game.fighters[0].rescued:
 				home += 1
 				break
 	return home

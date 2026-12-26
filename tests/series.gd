@@ -100,6 +100,7 @@ func _initialize() -> void:
 	_ball_from_anywhere()
 	_rally_aim()
 	_zombies()
+	_lost_head()
 	_shallow_graves()
 	_poison()
 	_no_poison()
@@ -2825,10 +2826,10 @@ func _zombies() -> void:
 	var stories := {
 		&"nothing": ["ko 1>0 by shot", "hand 0", "rise 0"],
 		&"P1 can't wait": ["ko 1>0 by shot", "hand 0", "rise 0"],
-		&"P2 stands there": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 0>1 by bite", "bite 0>1", "hand 1", "rise 1", "ko 1>0 by bite", "bite 1>0"],
+		&"P2 stands there": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 0>1 by bite", "bite 0>1", "hand 1", "rise 1", "ko 1>0 by bite", "pop 0", "bite 1>0"],
 		&"P2 dashes": ["ko 1>0 by shot", "hand 0", "rise 0", "absorb 1"],
 		&"P2 has a shield": ["ko 1>0 by shot", "hand 0", "rise 0", "hit 0>1 by bite"],
-		&"P2 shoots it": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 1>0 by shot"],
+		&"P2 shoots it": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 1>0 by shot", "pop 0"],
 		&"P3 is out as well": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "hand 2", "rise 2"],
 		&"P3 is out before it": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "ko 1>0 by shot", "result 1"],
 		&"only the zombie is left": ["ko 1>0 by shot", "hand 0", "rise 0", "ko 3>2 by shot", "ko 2>1 by shot", "ko 0>3 by shot", "result 0"],
@@ -2892,6 +2893,60 @@ func _zombies() -> void:
 				&"P2 stands there":
 					if ghoul.hp or ghoul.grave or game.fighters[1].undead:
 						_fail("Nobody comes back up twice in a round")
+
+
+# Put down as a zombie, all P1 has left is their head. P3 can't bring it home, but it gets in P2's way for as long as the
+# round lasts.
+func _lost_head() -> void:
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		var said: Array[String] = []
+		var game := _haunted(said, 1100, world)
+		game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+			if kind in [&"rescue", &"punt", &"leap", &"butt"]:
+				said.append("%s %d" % [kind, actor])
+		)
+		var stage := game.arena
+		# Upside down until the end.
+		stage.world_left *= 3.0
+		Stage.rock(stage, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
+		var seat := game.controls.seats[0]
+		var rival := game.fighters[1]
+		var mate := game.fighters[2]
+		var aside := stage.entry(Vector2(1100, Stage.FLOOR))
+		game.fighters[3].hp = 0
+		_knock_out(game, 0)
+		_ticks(game, 165)
+		_knock_out(game, 0)
+		var head := game.fighters[0].head
+		if not head:
+			_fail("A zombie that's put down must leave its head, not %s" % [said])
+			continue
+		_ticks(game, 90)
+		mate.center_on(head.pos)
+		_ticks(game, 5)
+		mate.pos = stage.entry(Vector2(60, Stage.FLOOR))
+		# P2 boots it, but can't again before it has come to rest.
+		for i: int in 2:
+			rival.center_on(head.pos)
+			_ticks(game, 3)
+			rival.pos = aside
+			_ticks(game, 120)
+		seat.button(Controls.JUMP, true)
+		_ticks(game, 30)
+		seat.button(Controls.JUMP, false)
+		_ticks(game, 1)
+		rival.ground = null
+		rival.center_on(head.pos)
+		_ticks(game, 1)
+		if rival.reel <= 0 or not rival.hp:
+			_fail("A lost head must bowl P2 over in world %d, not knock them out" % world)
+		rival.pos = aside
+		_ticks(game, 360)
+		if game.fighters[0].head != head:
+			_fail("A lost head must last as long as the round")
+		_knock_out(game, 2)
+		if said != ["ko 1>0 by shot", "hand 0", "rise 0", "ko 1>0 by shot", "pop 0", "punt 1", "punt 1", "leap 0", "butt 0", "ko 3>2 by shot", "result 1"]:
+			_fail("A lost head went %s in world %d" % [said, world])
 
 
 # Over an open shaft or in rock that has filled up, the hand comes out of the nearest floor instead.

@@ -49,6 +49,8 @@ const JOB_MAPS := 3
 const TO_WIN := 4
 const INTERMISSION := 1.48
 const RESULT_GUARD := 0.38
+# Nobody has won the round yet, and it isn't a draw either.
+const UNDECIDED := -2
 # Rock has to come at someone faster than this to hurt.
 const CRUSH_SPEED := 60.0
 
@@ -153,6 +155,22 @@ func teammate(actor: Fighter) -> Fighter:
 		if other != actor and other.side == actor.side and other.hp > 0:
 			return other
 	return null
+
+
+# Who someone's loose head is on its way to: the teammate who can bring it home or, once nobody can, the nearest rival.
+func heads_for(out: Fighter) -> Fighter:
+	if not out.head.lost:
+		return teammate(out)
+	var nearest: Fighter
+	var best := INF
+	for rival: Fighter in fighters:
+		if rival.side == out.side or rival.hp <= 0:
+			continue
+		var gap := arena.delta(out.head.pos, rival.center()).length_squared()
+		if gap < best:
+			nearest = rival
+			best = gap
+	return nearest
 
 
 # Someone's half of The Bro-Fu, or null when there's none in this match.
@@ -332,7 +350,7 @@ func step(dt: float) -> void:
 	if timed:
 		_returns(dt)
 	var pointer_pilot := _run(dt)
-	if rules.hop_home:
+	if rules.hop_home or rules.zombies:
 		_heads(dt)
 	if rules.zombies:
 		_graves(dt)
@@ -772,13 +790,18 @@ func _catcher() -> Fighter:
 func _pop(out: Fighter, source: int) -> void:
 	if timed or out.rescued or elapsed >= SHRINK or not teammate(out):
 		return
+	_behead(out, source, false)
+
+
+func _behead(out: Fighter, source: int, lost: bool) -> void:
 	# Where their legs were, so it can't start inside rock.
 	var spot := out.center() + Vector2(0, (Fighter.HALF_HEIGHT - Head.HALF.y) * out.down)
 	out.head = Head.new(spot, out.impact, out.facing, arena)
+	out.head.lost = lost
 	var seat := controls.seats[out.id]
 	if seat.source == Controls.CPU:
 		seat.release()
-	event.emit(&"pop", out.id, source, spot, 0)
+	event.emit(&"pop", out.id, source, spot, int(lost))
 
 
 # Heads move after everyone else. A teammate picks theirs up and a rival boots it away.
@@ -789,9 +812,9 @@ func _heads(dt: float) -> void:
 		# It lies still for the beam, like everyone who has an arm up for it.
 		if not head or out.posing or out.firing:
 			continue
-		# Without one, the round has just been lost.
-		var mate := teammate(out)
-		match head.advance(dt, _seat(out.id), mate.center() if mate else Vector2.INF):
+		# Without anyone to go to, the round is over.
+		var goal := heads_for(out)
+		match head.advance(dt, _seat(out.id), goal.center() if goal else Vector2.INF):
 			Head.Move.COIL:
 				event.emit(&"coil", out.id, -1, head.pos, 0)
 			Head.Move.HOP:
@@ -802,8 +825,8 @@ func _heads(dt: float) -> void:
 			out.head = null
 			event.emit(&"fizzle", out.id, -1, head.pos, 0)
 		elif head.loose():
-			if mate and (_meets(head, mate, RESCUE_REACH) or mate.grabs(head.pos)):
-				_rescue(i, mate)
+			if goal and not head.lost and (_meets(head, goal, RESCUE_REACH) or goal.grabs(head.pos)):
+				_rescue(i, goal)
 			else:
 				_scuffle(out)
 
@@ -853,9 +876,14 @@ func _scuffle(out: Fighter) -> void:
 			event.emit(&"punt", rival.id, out.id, head.pos, 0)
 
 
-# Knocked out on a night map: they lie where they fell, and come back up as a zombie, once a round each.
-func _bury(out: Fighter) -> void:
-	if out.rescued or elapsed >= SHRINK:
+# Knocked out on a night map: they lie where they fell, and come back up as a zombie, once a round each. After that all
+# they have left is their head, and nobody can bring it home.
+func _bury(out: Fighter, source: int) -> void:
+	if elapsed >= SHRINK:
+		return
+	if out.rescued:
+		if _survivor() == UNDECIDED:
+			_behead(out, source, true)
 		return
 	out.grave = Grave.new(out.center(), out.aim, out.facing)
 	var seat := controls.seats[out.id]
@@ -1238,7 +1266,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
 			if rules.zombies and arena.night and not timed:
-				_bury(target)
+				_bury(target, source)
 			elif rules.hop_home:
 				_pop(target, source)
 	how = &""
@@ -1314,9 +1342,19 @@ func _standoff(dt: float) -> void:
 				_impact(hit, body, null, 0, &"walls")
 
 
-# A side is beaten once nobody of theirs is up. A zombie counts, and so does a hand that has come up, because a bite can
-# still turn the round. It's over all the same when nobody is left to bite.
 func _check_survivors() -> void:
+	var survivor := _survivor()
+	if survivor == UNDECIDED:
+		return
+	if mode == Mode.LAST and survivor >= 0:
+		scores[survivor] += 1
+	_end_map(survivor)
+
+
+# The side that has won the round, -1 for nobody, or UNDECIDED. A side is beaten once nobody of theirs is up. A zombie
+# counts, and so does a hand that has come up, because a bite can still turn the round. It's over all the same when nobody
+# is left to bite.
+func _survivor() -> int:
 	var survivor := -1
 	var rivals := false
 	var breathing := false
@@ -1326,13 +1364,9 @@ func _check_survivors() -> void:
 		rivals = rivals or (survivor >= 0 and body.side != survivor)
 		breathing = breathing or (body.hp > 0 and not body.undead)
 		survivor = body.side
-	if rivals and breathing:
-		return
-	if rivals:
-		survivor = -1
-	if mode == Mode.LAST and survivor >= 0:
-		scores[survivor] += 1
-	_end_map(survivor)
+	if not rivals:
+		return survivor
+	return UNDECIDED if breathing else -1
 
 
 # During the break it stays with whoever has it.

@@ -500,9 +500,10 @@ func _human(body: Fighter) -> bool:
 	return series.controls.seats[body.id].source != Controls.CPU
 
 
-# Up and fighting, down to a head that somebody can still catch, or about to climb out of the ground.
+# Up and fighting, down to a head that somebody can still catch or that's lost for good, or about to climb out of the
+# ground.
 func _in_play(body: Fighter) -> bool:
-	return body.hp > 0 or (body.head != null and series.teammate(body) != null) or _rising(body)
+	return body.hp > 0 or (body.head != null and (body.head.lost or series.teammate(body) != null)) or _rising(body)
 
 
 # Whether there's a hand out of the ground where they lie.
@@ -550,7 +551,7 @@ func _remains(body: Fighter) -> Rect2:
 	if pair and body.arm > 0.0:
 		var way := Vector2(0, -arena.down)
 		if pair.hum > 0.0:
-			way = arena.delta(middle, _middle(series.teammate(body))).normalized()
+			way = arena.delta(middle, _middle(_body(pair.mate(body.id)))).normalized()
 		all = all.merge(_patch(middle + way * ALONE, Vector2.ONE * MITT))
 	return all
 
@@ -1210,7 +1211,7 @@ func _draw() -> void:
 	for body: Fighter in series.fighters:
 		if not _in_play(body):
 			continue
-		if body.head:
+		if body.head and not body.head.lost:
 			_catch(body)
 		if _human(body):
 			_arrival(body)
