@@ -28,6 +28,7 @@ Bro-Fu is one simulation with a view on top of it. The simulation is plain data 
 - **Day and night.** `arena.night: bool` comes from the map seed and the MIX / DAY / NIGHT house rule. The light never changes during a round.
 - **Turning the world.** Two separate power-ups turn it a quarter turn. *Swing* spins it about its vertical axis, and *Roll* tips it over in the plane of the fight. A map has two sides. `arena.far` is the one not in play and goes by the same names as the arena itself: `ground`, `platforms`, `doors` and so on. The arena swaps the two on the first tick of a turn, then `arena.turn` is set for as long as it lasts, with the side it comes `from`, the side it goes `to`, its `progress` and which `way`. Fighters hang where they are meanwhile.
 - **Fighters.** `game/view/crew/fighter_model.gd` is a `Node3D` with its origin at the feet, +Y up, facing +X. `static func build(player: int, power: int)` makes one and `func pose(body: Fighter, dt: float)` animates it from the simulation, `settle` included. The stage puts it at `Stage.place(body.pos)` and draws it 1.35 times as tall as its hitbox, so it reads from across a room. Each player then moves a unit nearer the eye than the one before and shrinks to match, which changes nothing on screen but stops two who overlap from cutting through each other. Whoever has just come in stands in front of them all. A fist or a pair of boots that can hit someone burns white, in front of everyone, for exactly that long (`fore` and `heat` in `facet.gdshader`). That stays fair because a shot already lands anywhere within 22 px of the body's middle.
+- **Sword power-ups.** `series.perks` is `game/perks.gd`, or null without swords. `kits[id]` lists what a player carries, the oldest first, `prize` is the one on the map and `fuses` are swords about to blow up. `game/view/blade.gd` says what a beam looks like with any of them: `strokes(kit)` for one sword, `sign_of(perk)` for an icon. Everything that draws a sword takes its shape from there.
 
 ## Colour
 
@@ -61,6 +62,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 | Title, menus and HUD | `game/hud.gd`, `game/settings.gd`, `game/ui/`, `game/ink.gd` and the on-screen words in `game/main.gd` |
 | Music, sound effects and rumble | `game/sound.gd`, `game/audio/`, `game/rumble.gd`, `tools/audio/`, the `_sound` and `_rumble` lines in `game/main.gd`, and `[audio]` in `project.godot` |
 | Playtest lab | `tests/drive.gd`, `tools/` |
+| Sword power-ups | `game/perks.gd`, `game/view/blade.gd`, `tests/perks.gd` |
 
 `game/field.gd` is the 2D view. It goes away once 3D takes over; until then, change it only to show something new in play.
 
@@ -84,6 +86,8 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `boulders.gd`: rock that has been shot loose, with its cracks, the pulsing line round it and the striped strip where it will land.
 - `rollers.gd`: the bro-ulder while it spins on the spot or rolls, with its arrows and streaks. `props/heads.gd` builds its face, and `props.gd` draws it while it rests. What it does is in `game/roller.gd`.
 - `props.gd` and `props/`: doors, launch pads, spikes, ammo, the gong, the lift and glass bridges.
+- `blade.gd`: the shape of a sword's beam with any three power-ups, as lines that get wider and narrower.
+- `blades.gd`: stand-in swords drawn flat over the picture, with the prize on the map and the ring and flash of one that blows up.
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out. In a Swing they lie over the turning block.
 - `actors.gd`: the fighters, with their copies across the seams.
 - `crew/suits.gd`: what a hero's power puts on a fighter, a gun and a device on the back.

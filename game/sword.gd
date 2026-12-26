@@ -70,6 +70,8 @@ var aside := Vector2.ZERO
 ## How far a slash gets from the middle of the body, and how far to either side in radians.
 var reach := 52.0
 var arc := 1.2
+## How quickly a slash goes by: at half of it the blade takes twice as long to come round.
+var pace := 1.0
 ## How fast it flies, for how long before it drops, how long it is, how close to a body it has to come, and how big a hole
 ## it makes.
 var speed := 900.0
@@ -101,7 +103,7 @@ func go(next: State) -> void:
 
 
 func tick(dt: float) -> void:
-	age += dt
+	age += dt * (pace if state == State.SLASH else 1.0)
 	rest = maxf(0.0, rest - dt)
 	away = 0.0 if in_hand() else away + dt
 

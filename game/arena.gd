@@ -491,7 +491,8 @@ func _init(key: int, count: int, options := Rules.new(), survey: Survey = null) 
 	_sides[Rules.World.NORMAL] = _near
 	for field: StringName in FIXTURES:
 		set(field, _near.get(field))
-	if rules.shield or rules.forms or rules.worlds:
+	# With swords a prize is always a power-up, and Perks looks after those.
+	if not rules.swords and (rules.shield or rules.forms or rules.worlds):
 		pickups.append(Pickup.new(_hangable(survey.prizes), _hangable(survey.shelter.slice(0, 3)), key, rules))
 	_furnish(survey)
 	advance(0.0)
@@ -1301,7 +1302,7 @@ func advance(dt: float) -> void:
 		bring_down(dt)
 	for crate: Cache in caches:
 		crate.cooldown = maxf(0.0, crate.cooldown - dt)
-		_settle(crate, dt)
+		settle(crate, dt)
 	for side: Slice in others():
 		for crate: Cache in side.caches:
 			crate.cooldown = maxf(0.0, crate.cooldown - dt)
@@ -1312,11 +1313,11 @@ func advance(dt: float) -> void:
 		return
 	for pad: Pickup in pickups:
 		pad.cooldown = maxf(0.0, pad.cooldown - dt)
-		_settle(pad, dt)
+		settle(pad, dt)
 
 
-# Let a crate or a prize fall until something catches it.
-func _settle(item: Drop, dt: float) -> void:
+## Let a crate or a prize fall until something catches it.
+func settle(item: Drop, dt: float) -> void:
 	if not dt:
 		return
 	item.air += dt

@@ -9,6 +9,7 @@ const Cpu = preload("res://game/cpu.gd")
 const Series = preload("res://game/series.gd")
 const Powers = preload("res://game/powers.gd")
 const Hud = preload("res://game/hud.gd")
+const Perks = preload("res://game/perks.gd")
 const STEP := 1.0 / 60.0
 const SCHEMES := ["cpu", "late", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
 const ROBOTS := ["cpu", "late"]
@@ -42,6 +43,8 @@ var cursor := Vector2(640, 404)
 var wall_dash := [-1, -1, -1, -1]
 var captured := false
 var presets := {}
+# The power-ups each seat starts a sword fight with, as in --kits=RETURN+BLAST,,GIANT.
+var kits: Array[Array] = []
 var film: Film
 var ledger: Ledger
 var where := {}
@@ -201,7 +204,8 @@ class Ledger:
 	var _remote: Object
 	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0, "unarmed":0}
 	# How often each of these happened in a sword fight.
-	var blades := {"slash":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0, "whistle":0}
+	var blades := {"slash":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0, "whistle":0,
+		"perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
@@ -323,7 +327,7 @@ class Ledger:
 			_action = frame
 		if blades.has(kind) and bout.rules.get(&"swords"):
 			blades[kind] += 1
-			if kind in [&"slash", &"throw", &"parry"]:
+			if kind in [&"slash", &"throw", &"parry", &"hum"]:
 				_tells[actor] = frame
 		if kind in [&"burrow", &"hand", &"rise", &"pounce", &"bite"] or (kind in [&"pop", &"butt"] and _lost(bout, actor)):
 			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
@@ -440,7 +444,7 @@ class Ledger:
 					elif how == &"roll":
 						told = _sent
 					elif how == &"blast":
-						told = _shots[bout.cause].frame
+						told = _shots[bout.cause].frame if bout.cause else told
 					report.how = str(how)
 					report.dash = _dash.get(target, false)
 					report.warning = frame - told
@@ -624,6 +628,12 @@ func _parse() -> bool:
 						return false
 					presets[entry.get_slice(":", 0)] = str_to_var(entry.get_slice(":", 1))
 			"--moves": steps = value
+			"--kits":
+				for seat: String in value.split(","):
+					var kit: Array = Array(seat.split("+", false)).map(func(perk: String) -> int: return Perks.NAMES.find(perk))
+					if -1 in kit:
+						return false
+					kits.append(kit)
 			"--aim": aims = value
 			"--rules":
 				for entry: String in value.split(","):
@@ -697,7 +707,7 @@ func _takes(_arg: String) -> bool:
 
 func _run() -> void:
 	if not _parse():
-		push_error("Use --seed=0..999999 --mode=last|slayer|desk|run|pay --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
+		push_error("Use --seed=0..999999 --mode=last|slayer|desk|run|pay --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Swords: --kits=RETURN+BLAST,,GIANT. Capture requires graphics and .png." % str(SCHEMES))
 		quit(2)
 		return
 	if film or not capture.is_empty():
@@ -742,6 +752,9 @@ func _run() -> void:
 			game._brains[id] = Late.new(key, id)
 	match_now.event.connect(_event)
 	print(JSON.stringify({"event":"start", "seed":key, "mode":rules, "seats":styles, "mixed":mixed}))
+	for id: int in mini(kits.size(), styles.size()):
+		for perk: int in kits[id]:
+			match_now.perks.give(id, perk)
 	for i: int in duration * 60:
 		frame = i + 1
 		for body: Fighter in match_now.fighters:

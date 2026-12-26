@@ -14,6 +14,19 @@ Four superheroes, one piñata, no manners. Bro-Fu is a single-screen local PvP a
 
 **Sword game (early test):** [play it here](https://ofekw.github.io/bro-fu/?swords=1), or add `?swords=1` to the address. Nobody has a gun; everyone has one sword. **Slash** cuts whoever is right in front of you. **Throw** sends the sword flying until it sticks in something, and only you can take it back, by touching it. Until then your punches and a jump on somebody's head knock them down, but never out. Two swords that meet clash, and nobody gets hurt. A slash at the right moment sends a flying sword back where it came from. Pads: **A** jumps, **B / LB / RB** slash, **Y / LT / RT** throw, **X** dashes, and the left stick also aims. Keyboard and mouse: **Left click** slashes, **Right click** or **E** throws. Hold Down and press Jump to drop through a ledge on a pad.
 
+**Sword power-ups:** the white sword on a dark disc is a prize. Touch it, and from then on yours is like that, until the match is over. You carry up to three, and a fourth pushes out your oldest. All of them work together, so a giant one that comes back and blows up is exactly that.
+
+- **DOUBLE** has a beam at both ends. It hits in front of you and behind you, and spins when you throw it.
+- **TWIN** gives you a second sword. Throw one and you still have the other.
+- **GIANT** gets much further, but swings slowly.
+- **SPLIT** turns one throw into three.
+- **RETURN** comes back to your hand by itself.
+- **BOUNCE** bounces off rock three times before it sticks.
+- **PIERCE** goes straight through rock and leaves a tunnel. Blue rock stops it.
+- **BLAST** blows up a moment after it sticks. The ring shows how far that reaches. Your own only throws you through the air.
+
+The first prize of a round is there right at the start and the second comes later. Both come up where whoever is behind gets to them a little sooner. Nothing comes up any more once somebody is out.
+
 **Setup:** Click **PLAY** or press **Enter / pad Start**. The big glowing button takes you through **Pick a Game → Fighters → Twists** and into the match. **Esc / pad Back** steps back without losing your choices.
 
 **Pick a game:** **A/D** or **D-pad Left/Right** shows each game and its goal. **Tab / pad Y** goes through them here and on Fighters, where a button under the title names the one you picked.
@@ -193,7 +206,7 @@ From the repository root in PowerShell, point `$godot` at the Godot 4.8 console 
 
 Use two to four comma-separated seats. With `--rules=throw_gold:false`, `pay` needs three, or `--set=gold_for_two:true`. `cpu` uses the shipping CPU, including objective play, and `late` is the same CPU with hands 0.2 seconds behind its eyes. `pilot` is the CPU at a person's controls, for whatever the screen only shows to people. `rush`, `guard`, `kite`, `wall` and `sample` use simulated controls to chase the prize, counter, retreat, chain wall kicks into dashes or wait for a transformation before firing. `idle` stands still; `surge` times dodges against the closing grid. The default simulates separate pads. `--mixed` uses keyboard and mouse for P1 unless that seat is a CPU.
 
-Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `solo:true` gives each of four players a side of their own, `bets:false` plays without Back a Winner, and `photo_finish:false` plays three maps of a job for the most points in total. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. `--rules=first:2,worlds:32` starts with Swing World, and `worlds:64` with Roll World. The `forms` and `worlds` bit masks follow menu order; zero disables the pool. `--rules=fists:false,boots:false,hop_home:false,bro_fu:false,rally:false` plays without the extra moves. `hop_home` and `bro_fu` need four seats. `--rules=pinata:false` puts the prize on a gong that you only have to reach. `--rules=swords:true` plays the sword game.
+Runs ignore local settings. Override `game\rules.gd` options with `--rules=ammo:1,wide:false,first:1` (Compact, one shot, suits first). Suit-first seeds 0 through 239 cover the entire deck in order. `solo:true` gives each of four players a side of their own, `bets:false` plays without Back a Winner, and `photo_finish:false` plays three maps of a job for the most points in total. `--rules=first:2,worlds:4,respawn:2,seconds:15` starts with Flip World and enables two-second returns in Slayer. `--rules=first:2,worlds:32` starts with Swing World, and `worlds:64` with Roll World. The `forms` and `worlds` bit masks follow menu order; zero disables the pool. `--rules=fists:false,boots:false,hop_home:false,bro_fu:false,rally:false` plays without the extra moves. `hop_home` and `bro_fu` need four seats. `--rules=pinata:false` puts the prize on a gong that you only have to reach. `--rules=swords:true` plays the sword game. Its `perks` bit mask says which power-ups can come up, in the order above, and `--kits=RETURN+BLAST,,GIANT` gives some to P1 and P3 right away.
 
 For precise inputs, `tape` changes its held buttons at each `--moves=frame:seat:buttons` entry. Frames and seats start at 1. `L R J F D S B` mean left, right, jump, fire, dash, drop and Bro-Fu; an empty button field releases everything. With swords, `F` slashes and `B` throws. `--aim=frame:seat:x:y` sets an absolute 1280 by 720 mouse position for mixed P1, or right-stick components from -1 to 1 for a pad. Positive Y points down. Example: shoot diagonally across the arena with P1 and straight up with P2 on the first playable tick.
 
@@ -321,7 +334,7 @@ Use the matching Godot 4.8 Windows x86_64 release template. The preset embeds ga
 New-Item -ItemType Directory -Force .\dist | Out-Null
 & $godot --headless --path . --import
 & $godot --headless --path . --export-release 'Windows Desktop' .\dist\Bro-Fu.exe
-foreach ($suite in 'ground','terrain','outline','rockfall','charges','stones','routes','turn','tilt','bindings','controls','movement','arenas','powers','counterplay','series','swords','crew','game') {
+foreach ($suite in 'ground','terrain','outline','rockfall','charges','stones','routes','turn','tilt','bindings','controls','movement','arenas','powers','counterplay','series','swords','perks','crew','game') {
     & $godot --headless --path . --script ".\tests\$suite.gd"
     if ($LASTEXITCODE) { throw "$suite failed" }
 }

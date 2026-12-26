@@ -1,0 +1,570 @@
+extends SceneTree
+
+# The power-ups of the sword fight: what each one does, who carries them for how long, how prizes come up, and whether every
+# three of them work together.
+
+const Arena = preload("res://game/arena.gd")
+const Blade = preload("res://game/view/blade.gd")
+const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Perks = preload("res://game/perks.gd")
+const Rules = preload("res://game/rules.gd")
+const Series = preload("res://game/series.gd")
+const Stage = preload("res://tests/stage.gd")
+const Sword = preload("res://game/sword.gd")
+const Perk = Perks.Perk
+
+const STEP := 1.0 / 60
+const AIR := Stage.FLOOR - 200.0
+
+var _game: Series
+# What has happened in the match so far, like "ko 0>1 blast".
+var _said: Array[String] = []
+var _failed := false
+
+
+func _initialize() -> void:
+	_check_lists()
+	_check_double()
+	_check_twin()
+	_check_giant()
+	_check_split()
+	_check_return()
+	_check_bounce()
+	_check_pierce()
+	_check_blast()
+	_check_carrying()
+	_check_prizes()
+	_check_behind()
+	_check_outlines()
+	_check_trios()
+	_game = null
+	quit(int(_failed))
+
+
+func _check_lists() -> void:
+	if Perks.NAMES.size() != Perk.size() or Perks.HINTS.size() != Perk.size() or Rules.ALL_PERKS != (1 << Perk.size()) - 1:
+		_fail("Every power-up needs a name, a hint and a bit in the rules")
+
+
+# --- One at a time -------------------------------------------------------------------------------
+
+
+# It hits behind them too, and in the air it's wider.
+func _check_double() -> void:
+	for kit: Array in [[], [Perk.DOUBLE]]:
+		_pair(50, kit)
+		_aim(0, Vector2.LEFT)
+		_press(0, Controls.ATTACK)
+		_ticks(12)
+		if ("ko 0>1 slash" in _said) != (not kit.is_empty()):
+			_fail("A slash away from somebody with %s: %s" % [_names(kit), _said])
+		_pair(240, kit)
+		_put(1, _game.fighters[1].center() - Vector2(0, 42))
+		_game.fighters[1].velocity = Vector2.ZERO
+		_aim(0, Vector2.RIGHT)
+		_press(0, Controls.THROW)
+		for tick: int in 20:
+			_hold_up(1, Vector2(760, Stage.FLOOR - 16 - 42))
+			_ticks(1)
+		if ("ko 0>1 sword" in _said) != (not kit.is_empty()):
+			_fail("A throw past somebody's feet with %s: %s" % [_names(kit), _said])
+
+
+# There's one in the other hand after a throw, and both can be fetched.
+func _check_twin() -> void:
+	_pair(700, [Perk.TWIN])
+	_wall(800)
+	var body := _game.fighters[0]
+	if _game.swords.size() != 3:
+		_fail("With TWIN there are %d swords, not 3" % _game.swords.size())
+	_throw(0, Vector2.RIGHT)
+	_ticks(2)
+	if not body.sword.in_hand() or body.other.in_hand():
+		_fail("After one throw there's still a sword in the hand")
+	_ticks(20)
+	_throw(0, Vector2.RIGHT)
+	_ticks(40)
+	if body.sword.in_hand() or body.other.in_hand() or _said.count("throw 0") != 2:
+		_fail("After two throws both are gone: %s" % [_said])
+	var spots := [body.sword.pos, body.other.pos]
+	for spot: Vector2 in spots:
+		_put(0, spot - Vector2(10, 0))
+		_ticks(3)
+	if not body.sword.in_hand() or not body.other.in_hand() or _said.count("fetch 0") != 2:
+		_fail("Both can be fetched: %s" % [_said])
+	_pair(40, [Perk.TWIN])
+	_game.knock_down(_game.fighters[0], _game.fighters[1], Vector2.LEFT, &"punch")
+	_ticks(2)
+	if not _game.fighters[0].sword.in_hand():
+		_fail("Whoever is knocked down with two swords only loses one")
+
+
+# It gets further, and that takes longer.
+func _check_giant() -> void:
+	for kit: Array in [[], [Perk.GIANT]]:
+		_pair(84, kit)
+		_aim(0, Vector2.RIGHT)
+		_press(0, Controls.ATTACK)
+		var landed := -1
+		for tick: int in 30:
+			_hold_up(1, Vector2(682, Stage.FLOOR - 16))
+			_hold_up(0, Vector2(598, Stage.FLOOR - 16))
+			_ticks(1)
+			if landed < 0 and "ko 0>1 slash" in _said:
+				landed = tick
+		if kit.is_empty() and landed >= 0:
+			_fail("An ordinary slash gets somebody 84 px away")
+		if kit and (landed < 7 or landed > 14):
+			_fail("A giant slash lands after %d ticks" % landed)
+
+
+# All three can hit, and only one is there to be fetched.
+func _check_split() -> void:
+	_pair(700, [Perk.SPLIT])
+	_wall(800)
+	_throw(0, Vector2.RIGHT)
+	_ticks(2)
+	var hot := _game.swords.filter(func(sword: Sword) -> bool: return sword.hot).size()
+	if hot != 3:
+		_fail("One throw is %d swords, not 3" % hot)
+	_ticks(80)
+	if _game.swords.size() != 2:
+		_fail("Once they've landed, %d swords are left, not one each" % _game.swords.size())
+	for lean: float in [-Perks.SPREAD, 0.0, Perks.SPREAD]:
+		_pair(300, [Perk.SPLIT])
+		var from := _game.fighters[0].center() - Vector2(0, 100)
+		var there := from + Vector2.from_angle(lean) * 300.0
+		_aim(0, Vector2.RIGHT)
+		_put(0, from)
+		_press(0, Controls.THROW)
+		for tick: int in 26:
+			_hold_up(1, there)
+			_ticks(1)
+		if "ko 0>1 sword" not in _said:
+			_fail("Nobody gets hit by the one that leans %.1f: %s" % [lean, _said])
+
+
+# Off a wall, out of the air and past a rival. With rock in the way it waits.
+func _check_return() -> void:
+	_pair(700, [Perk.RETURN])
+	_wall(560)
+	_throw(0, Vector2.RIGHT)
+	_ticks(75)
+	_expect("A throw at a wall with RETURN", ["throw 0", "stick 0", "recall 0", "fetch 0"])
+
+	_pair(900, [Perk.RETURN])
+	_put(0, Vector2(200, AIR))
+	_aim(0, Vector2.RIGHT)
+	_press(0, Controls.THROW)
+	for tick: int in 90:
+		_hold_up(0, Vector2(200, AIR))
+		_ticks(1)
+	_expect("A throw into the air with RETURN", ["throw 0", "recall 0", "fetch 0"])
+
+	_pair(500, [Perk.RETURN])
+	_wall(560)
+	_throw(0, Vector2.RIGHT)
+	_ticks(12)
+	var sword := _game.fighters[0].sword
+	_put(1, sword.pos - Vector2(90, 0))
+	_ticks(60)
+	if "ko 0>1 sword" not in _said or "fetch 0" not in _said:
+		_fail("On its way back it gets whoever is in the way: %s" % [_said])
+
+	_pair(700, [Perk.RETURN])
+	_wall(560)
+	_throw(0, Vector2.RIGHT)
+	_ticks(10)
+	Stage.rock(_game.arena, Vector2(440, Stage.FLOOR - 96), Vector2(456, Stage.FLOOR))
+	_ticks(60)
+	_expect("With a wall in between", ["throw 0", "stick 0"])
+	_put(0, Vector2(480, Stage.FLOOR - 16))
+	_ticks(40)
+	_expect("Once that's no longer in between", ["throw 0", "stick 0", "recall 0", "fetch 0"])
+
+
+func _check_bounce() -> void:
+	_pair(700, [Perk.BOUNCE])
+	# A shaft with bedrock on both sides.
+	_wall(400)
+	_wall(200)
+	_put(0, Vector2(300, Stage.FLOOR - 16))
+	_throw(0, Vector2.RIGHT)
+	for tick: int in 60:
+		_ticks(1)
+		# Out of its way, or they'd catch it.
+		_hold_up(0, Vector2(300, AIR))
+	_expect("BOUNCE", ["throw 0", "ricochet 0", "ricochet 0", "ricochet 0", "stick 0"])
+	if _game.fighters[0].hp <= 0:
+		_fail("Their own sword gets whoever has BOUNCE")
+
+
+# Through dirt and hard rock, and the way it leaves is wide enough to see through. Bedrock stops it.
+func _check_pierce() -> void:
+	for material: int in [Arena.Ground.DIRT, Arena.Ground.ROCK, Arena.Ground.BEDROCK]:
+		_pair(300, [Perk.PIERCE])
+		var stage := _game.arena
+		Stage.rock(stage, Vector2(560, Stage.FLOOR - 96), Vector2(680, Stage.FLOOR), material)
+		_throw(0, Vector2.RIGHT)
+		_ticks(40)
+		var through := "ko 0>1 sword" in _said
+		if through != (material != Arena.Ground.BEDROCK):
+			_fail("PIERCE and 120 px of rock number %d: %s" % [material, _said])
+		if through and stage.ground.reach_x(Rect2(540, Stage.FLOOR - 24, 1, 8), 160) < 160:
+			_fail("There's no hole through rock number %d" % material)
+	_pair(700, [Perk.PIERCE])
+	_throw(0, Vector2.RIGHT)
+	for tick: int in 150:
+		_hold_up(1, Vector2(990, AIR))
+		_ticks(1)
+	if _game.fighters[0].sword.state != Sword.State.STUCK:
+		_fail("PIERCE has to stop somewhere")
+
+
+# Everyone near where it sticks, but not whoever threw it and nobody behind rock.
+func _check_blast() -> void:
+	for case: String in ["near", "far", "behind", "own"]:
+		_pair(700, [Perk.BLAST])
+		_wall(560)
+		var spot := Vector2(560 - 40, Stage.FLOOR - 16)
+		_throw(0, Vector2.RIGHT)
+		_ticks(14)
+		if case == "behind":
+			_put(1, Vector2(560 + 34, Stage.FLOOR - 16))
+		elif case != "own":
+			_put(1, spot - Vector2(0 if case == "near" else 90, 40))
+		else:
+			_put(0, spot)
+		var flew := false
+		for tick: int in 40:
+			_ticks(1)
+			flew = flew or _game.fighters[0].flung
+		if ("ko 0>1 blast" in _said) != (case == "near"):
+			_fail("A blast with somebody %s: %s" % [case, _said])
+		if case == "own" and (_game.fighters[0].hp <= 0 or not flew):
+			_fail("Their own blast only throws them through the air: %s" % [_said])
+		if _said.count("boom 0") != 1:
+			_fail("It blows up %d times" % _said.count("boom 0"))
+
+
+# --- Carrying and prizes -------------------------------------------------------------------------
+
+
+# Three at most, the oldest goes first, and they last into the next round and through a knockout.
+func _check_carrying() -> void:
+	_pair(200, [Perk.DOUBLE, Perk.TWIN, Perk.GIANT])
+	var perks := _game.perks
+	perks.give(0, Perk.SPLIT)
+	if perks.kits[0] != [Perk.TWIN, Perk.GIANT, Perk.SPLIT] or "unperk 0 =%d" % Perk.DOUBLE not in _said:
+		_fail("A fourth one pushes out the oldest: %s, %s" % [_names(perks.kits[0]), _said])
+	perks.give(0, Perk.TWIN)
+	if perks.kits[0] != [Perk.GIANT, Perk.SPLIT, Perk.TWIN]:
+		_fail("One they have already is new again: %s" % _names(perks.kits[0]))
+	perks.give(0, Perk.RETURN)
+	perks.give(0, Perk.BOUNCE)
+	perks.give(0, Perk.PIERCE)
+	var body := _game.fighters[0]
+	if body.other or body.has(Perk.TWIN) or not body.has(Perk.PIERCE):
+		_fail("Losing TWIN takes the second sword away")
+	var plain := Sword.new(0, _game.arena)
+	if body.sword.reach != plain.reach or body.sword.arc != plain.arc or body.sword.pace != plain.pace:
+		_fail("What they've lost still counts")
+	_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
+	for tick: int in 400:
+		_ticks(1)
+		if _game.map == 2 and _game.phase == Series.Phase.PLAY:
+			break
+	if _game.map != 2 or _game.fighters[0].kit != [Perk.RETURN, Perk.BOUNCE, Perk.PIERCE]:
+		_fail("Power-ups last into the next round: %s" % _names(_game.fighters[0].kit))
+
+
+# There's one from the start, the next comes five seconds after it's taken, and none once somebody is out.
+func _check_prizes() -> void:
+	for seed_key: int in [108, 2024, 57]:
+		_match(seed_key, 4)
+		var first := -1
+		for tick: int in 160:
+			_ticks(1)
+			if _game.perks.prize:
+				first = tick
+				break
+		if first < 0 or first > 90:
+			_fail("Seed %d: the first prize comes after %d ticks" % [seed_key, first])
+			continue
+		while _game.phase != Series.Phase.PLAY:
+			_ticks(1)
+		_ticks(30)
+		var perks := _game.perks
+		var stage := _game.arena
+		var prize := perks.prize
+		if stage.ground.hits(Rect2(prize.center() - Vector2.ONE * 6, Vector2.ONE * 12)):
+			_fail("Seed %d: the prize is inside rock" % seed_key)
+		var perk := prize.perk
+		_put(2, prize.center())
+		_ticks(1)
+		if perks.prize or perks.kits[2] != [perk] or "perk 2 =%d" % perk not in _said:
+			_fail("Seed %d: whoever touches it has it: %s, %s" % [seed_key, perks.kits, _said])
+		var wait := 0
+		while not perks.prize and wait < 600 and _game.fighters.all(func(body: Fighter) -> bool: return body.hp > 0):
+			_ticks(1)
+			wait += 1
+		if wait < 295 or wait > 330:
+			_fail("Seed %d: the next one comes after %d ticks" % [seed_key, wait])
+		if perks.prize and perks.prize.perk == perk:
+			_fail("Seed %d: there's only one of each" % seed_key)
+		_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
+		_ticks(2)
+		if perks.prize:
+			_fail("Seed %d: with somebody out there's still a prize" % seed_key)
+		_ticks(400)
+		if perks.prize:
+			_fail("Seed %d: with somebody out another prize comes" % seed_key)
+	# Everyone together can carry more than there are, so then there's a second of each.
+	_match(108, 4)
+	var dealt := {}
+	for i: int in Perk.size():
+		var perk := _game.perks._deal(null)
+		if dealt.has(perk):
+			_fail("%s comes twice before all have been there" % Perks.NAMES[perk])
+		dealt[perk] = true
+	_game.perks._deal(null)
+
+
+# It comes up where whoever is behind gets to it first, by about half a second.
+func _check_behind() -> void:
+	var sooner := 0
+	var tries := 0
+	for key: int in range(100, 112):
+		_match(key, 4)
+		_game.scores[1] = 2
+		_game.scores[2] = 2
+		_game.scores[3] = 3
+		_game.perks.open()
+		var perks := _game.perks
+		for tick: int in 100:
+			_ticks(1)
+			if perks.prize:
+				break
+		if not perks.prize:
+			_fail("Seed %d: no prize" % key)
+			continue
+		var ways := _game.arena.paths()
+		var costs := ways.field(ways.node_at(perks.prize.pos - Vector2(0, 16)))
+		var mine := costs[ways.node_at(_game.fighters[0].center())]
+		var others: Array = _game.fighters.slice(1).map(func(body: Fighter) -> int: return costs[ways.node_at(body.center())])
+		tries += 1
+		sooner += int(mine < others.min())
+	if sooner < tries * 0.75:
+		_fail("Whoever is behind gets there first on only %d of %d maps" % [sooner, tries])
+	print("Whoever is behind gets to the prize first on %d of %d maps" % [sooner, tries])
+
+
+# --- Together ------------------------------------------------------------------------------------
+
+
+# Nobody can take one set of power-ups for another by the outline of the beam.
+func _check_outlines() -> void:
+	var seen := {}
+	for kit: Array in _kits():
+		var key := [Perk.TWIN in kit]
+		for line: PackedVector3Array in Blade.strokes(kit):
+			if line.size() < 2 or Blade.outline(line).size() < 4:
+				_fail("%s has a broken outline" % _names(kit))
+			for point: Vector3 in line:
+				key.append(point.snappedf(0.02))
+		if seen.has(key):
+			_fail("%s looks like %s" % [_names(kit), _names(seen[key])])
+		seen[key] = kit
+		# What's drawn has to be all of it.
+		var box := Rect2()
+		for line: PackedVector3Array in Blade.strokes(kit):
+			if Geometry2D.triangulate_polygon(Blade._filled(line)).is_empty():
+				_fail("%s can't be filled in" % _names(kit))
+			for point: Vector3 in line:
+				box = box.merge(Rect2(point.x, point.y, 0, 0).grow(point.z * 0.95))
+		var drawn := Blade.flat(kit, Color.RED).get_aabb()
+		if not Rect2(drawn.position.x, drawn.position.y, drawn.size.x, drawn.size.y).encloses(box):
+			_fail("%s is drawn as %s but goes from %s to %s" % [_names(kit), drawn, box.position, box.end])
+	for perk: int in Perk.size():
+		var drawn := Blade.sign_of(perk, Color.RED).get_aabb()
+		if maxf(drawn.position.abs()[drawn.position.abs().max_axis_index()], drawn.end.abs()[drawn.end.abs().max_axis_index()]) > 0.5 + Blade.GLOW:
+			_fail("The sign of %s doesn't fit into its circle: %s" % [Perks.NAMES[perk], drawn])
+
+# Every set of up to three, thrown and slashed about among rock of every kind. Nothing may break, and each of them has to
+# change something about what the other two do.
+func _check_trios() -> void:
+	var traces := {}
+	for kit: Array in _kits():
+		traces[_key(kit)] = _play(kit)
+	var same := 0
+	for kit: Array in _kits():
+		for perk: int in kit:
+			var rest := kit.filter(func(other: int) -> bool: return other != perk)
+			if traces[_key(kit)] == traces[_key(rest)]:
+				same += 1
+				_fail("%s adds nothing to %s" % [Perks.NAMES[perk], _names(rest)])
+	print("%d sets of up to three played, %d without any effect" % [traces.size(), same])
+
+
+func _play(kit: Array) -> Array:
+	_pair(700, kit)
+	var stage := _game.arena
+	# Dirt with bedrock behind it on one side, a shaft on the other and a roof over it all.
+	Stage.rock(stage, Vector2(520, Stage.FLOOR - 120), Vector2(560, Stage.FLOOR), Arena.Ground.DIRT)
+	Stage.rock(stage, Vector2(720, Stage.FLOOR - 200), Vector2(744, Stage.FLOOR), Arena.Ground.BEDROCK)
+	_wall(240)
+	var body := _game.fighters[0]
+	var start := body.center()
+	var trace := []
+	var away := 0
+	var most := 0
+	for tick: int in 420:
+		if tick % 60 == 0:
+			_aim(0, Vector2.from_angle(-0.25 * (tick / 60 % 4)))
+			_press(0, Controls.THROW)
+		if tick % 60 == 40:
+			_aim(0, Vector2.RIGHT)
+			_press(0, Controls.ATTACK)
+		_hold_up(1, Vector2(1000, Stage.FLOOR - 16))
+		_ticks(1)
+		if tick % 60 < 54:
+			# Out of the way of one that comes back, or they'd catch it.
+			_hold_up(0, start - Vector2(0, 90))
+		if body.hp <= 0:
+			_fail("%s: their own sword gets them" % _names(kit))
+			return []
+		most = maxi(most, _game.swords.size())
+		away = 0 if body.sword.in_hand() else away + 1
+		if away >= 60 and body.sword.state == Sword.State.STUCK:
+			# They go and get it.
+			_put(0, body.sword.pos - body.sword.way * body.sword.length * 0.5)
+			away = 0
+		elif not _finite(body.sword):
+			_fail("%s: the sword is nowhere, at %s going %s" % [_names(kit), body.sword.pos, body.sword.velocity])
+			return []
+		if tick % 4 == 0:
+			var spots := _game.swords.map(func(sword: Sword) -> Array: return [sword.state, (sword.pos / 8).round(), sword.reach, sword.edge])
+			trace.append([spots, (body.pos / 8).round()])
+	if most > 9:
+		_fail("%s: there are %d swords at once" % [_names(kit), most])
+	return [trace, _said.duplicate()]
+
+
+func _finite(sword: Sword) -> bool:
+	return sword.pos.is_finite() and sword.velocity.is_finite() and sword.way.is_finite()
+
+
+# Every set of none, one, two or three.
+func _kits() -> Array:
+	var all := [[]]
+	for a: int in Perk.size():
+		all.append([a])
+		for b: int in range(a + 1, Perk.size()):
+			all.append([a, b])
+			for c: int in range(b + 1, Perk.size()):
+				all.append([a, b, c])
+	return all
+
+
+func _key(kit: Array) -> int:
+	return kit.reduce(func(bits: int, perk: int) -> int: return bits | 1 << perk, 0)
+
+
+func _names(kit: Array) -> String:
+	return " + ".join(kit.map(func(perk: int) -> String: return Perks.NAMES[perk])) if kit else "nothing"
+
+
+# --- Setting it up -------------------------------------------------------------------------------
+
+
+# Two people on one long floor, this far apart and facing each other. The first one carries these, and no prizes come.
+func _pair(apart: float, kit: Array) -> void:
+	_match(57, 2)
+	var stage := Stage.room(_game.arena)
+	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
+	_ticks(68)
+	_game.perks.prize = null
+	_game.perks._to_come = 0
+	_game.swords.clear()
+	for id: int in 2:
+		var body := Fighter.new(id, _game.side_of(id), Stage.MIDDLE + Vector2((id - 0.5) * apart, 0), stage)
+		_game.fighters[id] = body
+		_game.swords.append(body.sword)
+		_game.perks.outfit(body)
+	for perk: int in kit:
+		_game.perks.give(0, perk)
+	_said.clear()
+
+
+func _match(key: int, people: int) -> void:
+	var inputs := Controls.new()
+	for id: int in people:
+		inputs.seats[id].assign(id)
+	var rules := Rules.new()
+	rules.swords = true
+	rules.worlds = 0
+	rules.solo = true
+	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
+	_said.clear()
+	_game.event.connect(_note)
+
+
+func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) -> void:
+	match kind:
+		&"throw", &"fetch", &"recall", &"ricochet", &"boom", &"stick":
+			_said.append("%s %d" % [kind, actor])
+		&"clash", &"parry":
+			_said.append("%s %d>%d" % [kind, actor, target])
+		&"perk", &"unperk":
+			_said.append("%s %d =%d" % [kind, actor, value])
+		&"ko":
+			_said.append("ko %d>%d %s" % [actor, target, _game.how])
+
+
+# Bedrock from the floor up.
+func _wall(x: float) -> void:
+	Stage.rock(_game.arena, Vector2(x, Stage.FLOOR - 96), Vector2(x + 16, Stage.FLOOR))
+
+
+func _put(id: int, middle: Vector2) -> void:
+	var body := _game.fighters[id]
+	body.center_on(middle)
+	body.velocity = Vector2.ZERO
+	body.ground = null
+
+
+# Keep somebody where they are, whatever is or isn't under them.
+func _hold_up(id: int, middle: Vector2) -> void:
+	if _game.fighters[id].hp > 0:
+		_put(id, middle)
+
+
+func _ticks(count: int) -> void:
+	for tick: int in count:
+		_game.step(STEP)
+		_game.controls.end_tick()
+
+
+func _press(id: int, bit: int) -> void:
+	_game.controls.seats[id].button(bit, true)
+	_game.controls.seats[id].button(bit, false)
+
+
+func _aim(id: int, way: Vector2) -> void:
+	_game.controls.seats[id].aim = way
+
+
+func _throw(id: int, way: Vector2) -> void:
+	_aim(id, way)
+	_press(id, Controls.THROW)
+
+
+func _expect(name: String, said: Array[String]) -> void:
+	if _said != said:
+		_fail("%s: %s, not %s" % [name, _said, said])
+
+
+func _fail(message: String) -> void:
+	_failed = true
+	push_error(message)

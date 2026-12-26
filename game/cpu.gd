@@ -9,6 +9,7 @@ const Foresight = preload("res://game/foresight.gd")
 const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
+const Perks = preload("res://game/perks.gd")
 const Rally = preload("res://game/rally.gd")
 const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
@@ -138,6 +139,11 @@ const TOSS_FAR := 460.0
 const TOSS_ODDS := 0.06
 const TOSS_HELPLESS := 0.25
 const TOSS_ERROR := 0.07
+# How much more often with one that comes back, or with another one in the other hand.
+const TOSS_FREE := 2.5
+# How far to go for a power-up: this far in any case, and this far with a hand free for it.
+const FANCY_NEAR := 110.0
+const FANCY_FAR := 520.0
 # How often to wait for somebody beside the sword they've lost, and how far from it.
 const LURKS := 0.35
 const LURK_GAP := 58.0
@@ -579,7 +585,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var travel: Vector2
 	if fleeing:
 		travel = _trek(stage, body, stage.heart, armed)
-	elif not armed:
+	elif _fancies(game, body):
+		travel = _trek(stage, body, game.perks.prize.pos, armed)
+	elif not armed and not (rival and body.has(Perks.Perk.RETURN)):
 		travel = _trek(stage, body, _hilt(stage, body.sword))
 	elif pad and _seek_prize(game, body, pad):
 		travel = _go_for(game, body, pad)
@@ -589,6 +597,15 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_keeps_clear(stage, body, seat, 0.0)
 		return
 	_steer(game, body, seat, travel, true, fleeing)
+
+
+# Whether to run for the power-up that's on the map. One that's close is worth it even to somebody who'd lose another for it.
+func _fancies(game: Series, body: Fighter) -> bool:
+	var prize := game.perks.prize if game.perks else null
+	if not prize:
+		return false
+	var far := game.arena.delta(body.center(), prize.center(body.down)).length()
+	return far < FANCY_NEAR or (body.kit.size() < Perks.MOST and far < FANCY_FAR)
 
 
 # Whoever is easiest to get: close, dazed or without a sword.
@@ -646,10 +663,14 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	var far := gap.length()
 	if body.sword.state != Sword.State.HAND or far < TOSS_NEAR or far > TOSS_FAR:
 		return false
-	if _rng.randf() > (TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS):
+	var odds := TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS
+	if body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand()):
+		# There's little to lose.
+		odds *= TOSS_FREE
+	if _rng.randf() > odds:
 		return false
 	gap += rival.estimated_travel(far / body.sword.speed, Fighter.SPEED)
-	if stage.shot_cover(body.center(), gap).fraction <= 1:
+	if stage.shot_cover(body.center(), gap).fraction <= 1 and not body.has(Perks.Perk.PIERCE):
 		return false
 	seat.aim = gap.normalized().rotated(_rng.randf_range(-TOSS_ERROR, TOSS_ERROR))
 	seat.button(Controls.THROW, true)

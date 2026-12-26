@@ -185,6 +185,10 @@ var knee := 0.0
 var reel := 0.0
 ## Their sword, wherever it is. Null in a gunfight.
 var sword: Sword
+## The second one of somebody with two, or null. It's always [member sword] that they use.
+var other: Sword
+## The power-ups they carry, the oldest first.
+var kit: Array = []
 ## Seconds left knocked down.
 var daze := 0.0
 ## Seconds left with their sword locked to someone else's.
@@ -266,6 +270,10 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
 	find_footing()
+
+
+func has(perk: int) -> bool:
+	return perk in kit
 
 
 func center() -> Vector2:
@@ -645,13 +653,13 @@ func cuts(at: Vector2, room := 0.0) -> bool:
 
 ## Whether their slash is in the way of someone whose middle is here.
 func fends(at: Vector2) -> bool:
-	return slashing() and _ahead(_nearest_bit(at), Sword.GUARD)
+	return slashing() and _ahead(_nearest_bit(at), maxf(Sword.GUARD, sword.arc))
 
 
 ## Whether their slash hits a sword that's flying at them.
 func parries(other: Sword) -> bool:
 	return slashing() and other.passes(center()).length() <= sword.reach + other.edge \
-		and _ahead(stage.delta(center(), other.last), Sword.GUARD)
+		and _ahead(stage.delta(center(), other.last), maxf(Sword.GUARD, sword.arc))
 
 
 ## Where their slash has just gone into rock, once per slash.

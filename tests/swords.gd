@@ -412,6 +412,7 @@ func _pair(apart: float) -> void:
 	var rules := Arena.Rules.new()
 	rules.swords = true
 	rules.worlds = 0
+	rules.perks = 0
 	_game = Series.new(inputs, 57, Series.Mode.LAST, rules)
 	var stage := Stage.room(_game.arena)
 	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))

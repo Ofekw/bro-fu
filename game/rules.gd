@@ -21,6 +21,8 @@ const WORLD_HINTS := [
 const RANDOM_FORM := Powers.FAMILIES + 1
 const ALL_FORMS := (1 << Powers.FAMILIES) - 1
 const ALL_WORLDS := (1 << World.ROLL) - 1
+## Every power-up there is with swords, one bit each in the order of Perks.Perk.
+const ALL_PERKS := (1 << 8) - 1
 # Files saved before the pool was marked could only hold these five.
 const FIRST_WORLDS := 31
 const TOGGLE := [false, true]
@@ -71,6 +73,8 @@ const OPTIONS := {
 	&"effects_volume": LEVELS,
 	&"rumble": LEVELS,
 }
+# What can come up in a match, one bit for each.
+const POOLS := {&"forms": ALL_FORMS, &"worlds": ALL_WORLDS, &"perks": ALL_PERKS}
 # What a sword fight does without, whatever the settings say.
 const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0, &"shield": false, &"hop_home": false,
 	&"bro_fu": false, &"rally": false, &"zombies": false, &"poison": false, &"throw_gold": false, &"photo_finish": false,
@@ -126,6 +130,7 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var rumble := 7
 @export var forms := ALL_FORMS
 @export var worlds := ALL_WORLDS
+@export var perks := ALL_PERKS
 
 
 ## The same rules without everything that a sword fight does without.
@@ -177,7 +182,7 @@ func save_to(path: String) -> Error:
 	var defaults: Resource = get_script().new()
 	file.set_value("lobby", "mode", mode)
 	file.set_value("lobby", "changes_only", true)
-	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
+	for key: StringName in OPTIONS.keys() + POOLS.keys():
 		if get(key) != defaults.get(key) and key != &"swords":
 			file.set_value("rules", key, get(key))
 	file.set_value("rules", "known_worlds", ALL_WORLDS)
@@ -185,9 +190,8 @@ func save_to(path: String) -> Error:
 
 
 func accepts(key: StringName, value: Variant) -> bool:
-	if key == &"forms" or key == &"worlds":
-		var limit := ALL_FORMS if key == &"forms" else ALL_WORLDS
-		return value is int and value >= 0 and value <= limit
+	if POOLS.has(key):
+		return value is int and value >= 0 and value <= POOLS[key]
 	return OPTIONS.has(key) and typeof(value) == typeof(get(key)) and value in OPTIONS[key]
 
 
@@ -200,11 +204,11 @@ func read_from(path: String) -> Error:
 	var selected: Variant = file.get_value("lobby", "mode", Mode.LAST)
 	if not selected is int or selected not in Mode.values():
 		return ERR_INVALID_DATA
-	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
+	for key: StringName in OPTIONS.keys() + POOLS.keys():
 		if not accepts(key, file.get_value("rules", key, get(key))):
 			return ERR_INVALID_DATA
 	mode = selected
-	for key: StringName in OPTIONS.keys() + [&"forms", &"worlds"]:
+	for key: StringName in OPTIONS.keys() + POOLS.keys():
 		set(key, file.get_value("rules", key, get(key)))
 	# Older files spell out every rule. If the loadout in one is the old default, move it to the new one.
 	if not file.has_section_key("lobby", "changes_only") and shield and not start_form and not start_shield:

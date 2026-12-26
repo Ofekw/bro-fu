@@ -161,6 +161,8 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 	for id: int in players:
 		if side_of(id) not in sides:
 			sides.append(side_of(id))
+	if rules.swords and rules.perks:
+		perks = Perks.new(self)
 	_open_map()
 
 
@@ -297,6 +299,8 @@ func _open_map() -> void:
 	coming_in = 0.0
 	pinata = null
 	_hang()
+	if perks:
+		perks.open()
 
 
 # Which of the map's starts is for this place in the line-up. With four, the first and third are close together, and so
@@ -574,6 +578,8 @@ func _wind_down(dt: float) -> void:
 			sword.tick(dt)
 		_fly_swords(dt, false)
 		_fetch()
+		if perks:
+			perks.step(dt)
 	if _framing:
 		_framing.advance(dt, arena, fighters)
 	if pointer_pilot:
@@ -672,6 +678,8 @@ func _wait(dt: float, ending: bool) -> void:
 		if seat.source == Controls.CPU:
 			_scout(body)
 	arena.work()
+	if perks:
+		perks.wait(dt)
 
 
 # How long until the rock tips over, either way. INF if it isn't about to.
@@ -782,6 +790,8 @@ func _replace(i: int, back: Fighter) -> void:
 			event.emit(&"unlink", out.id, -1, shot.pos, shot.power)
 	if out.sword:
 		swords.erase(out.sword)
+		if out.other:
+			swords.erase(out.other)
 		swords.append(back.sword)
 	var seat := controls.seats[out.id]
 	seat.queued = 0
@@ -789,6 +799,8 @@ func _replace(i: int, back: Fighter) -> void:
 	if seat.source == Controls.CPU:
 		seat.release()
 	fighters[i] = back
+	if perks:
+		perks.outfit(back)
 
 
 func _return_spot(out: Fighter) -> Fighter:
@@ -1413,6 +1425,8 @@ func _fence(dt: float) -> void:
 		cut(hit[0], hit[1], &"slash")
 	_fly_swords(dt, true)
 	_fetch()
+	if perks:
+		perks.step(dt)
 
 
 # Two slashes at each other never kill anyone, whoever started: the swords lock, and then both fly apart.
@@ -1449,13 +1463,14 @@ func _parry(body: Fighter, sword: Sword) -> void:
 	event.emit(&"parry", body.id, sword.owner, sword.pos, sword.returns)
 
 
-## This sword gets this rival. Whoever swung it or threw it last has the credit.
-func cut(sword: Sword, rival: Fighter, means: StringName) -> Fighter.Hit:
+## This sword gets this rival, and knocks them this way unless that's the way it goes itself. Whoever swung it or threw it
+## last has the credit.
+func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -> Fighter.Hit:
 	sword.mark(rival.id)
 	var by := fighters[players.find(sword.by)]
 	if perks and rival.hp > 0 and perks.struck(rival, by, means):
 		return Fighter.Hit.ABSORB
-	var hit := rival.strike(0, by.swing if means == &"slash" else sword.velocity.normalized())
+	var hit := rival.strike(0, way if way else by.swing if means == &"slash" else sword.velocity.normalized())
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
 	if perks and hit == Fighter.Hit.KO:
 		perks.cut(sword, rival)
@@ -1553,7 +1568,7 @@ func _fetch() -> void:
 		if sword.in_hand() or sword.spare or sword.away < Sword.SLIP:
 			continue
 		var body := fighters[players.find(sword.owner)]
-		if body.hp <= 0 or body.daze > 0.0 or body.sword != sword:
+		if body.hp <= 0 or body.daze > 0.0 or sword not in [body.sword, body.other]:
 			continue
 		# One that's coming back at them has to be sent back, dodged or caught in a dash.
 		if sword.hot and side_of(sword.by) != body.side and body.dash <= 0.0:
@@ -1669,8 +1684,9 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
 			# Their sword goes with them, unless it's still on its way to somebody.
-			if target.sword and not target.sword.hot:
-				swords.erase(target.sword)
+			for sword: Sword in [target.sword, target.other]:
+				if sword and not sword.hot:
+					swords.erase(sword)
 			if rules.zombies and arena.night and not timed:
 				_bury(target, source)
 			elif rules.hop_home:
