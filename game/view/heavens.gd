@@ -138,7 +138,7 @@ func _fall(share: float, across: float, up: float) -> void:
 	var size := minf(way.length() / 700.0, 1.35)
 	way = way.normalized()
 	var fades := smoothstep(0.0, 0.2, share) * smoothstep(1.0, 0.55, share)
-	_falling.put(Transform3D(Basis(way, way.cross(Vector3.FORWARD), Vector3.BACK).scaled_local(Vector3(190.0 * minf(share * 3.0, 1.0), 2.6, 1) * size),
+	_falling.put(Transform3D(Basis(way, way.cross(Vector3.FORWARD), Vector3.BACK).scaled_local(Vector3(120.0 * minf(share * 3.0, 1.0), 1.8, 1) * size),
 		from + way * (share - 0.35) * 330.0 * size), Color(1, 1, 1, fades), Color(0, 0, 0, 0))
 
 
@@ -189,11 +189,11 @@ static func _ball() -> ArrayMesh:
 	return shape.mesh()
 
 
-# A star's trail, 1 long. It flies along +X and its head is at 0.
+# A star's trail, 1 long. It flies along +X and its head is at 0. Never white, or it would pass for a shot.
 static func _streak() -> ArrayMesh:
 	var shape := Shape.new()
-	var head := Color("f4ecff")
-	var end := Color("a878ff", 0.0)
+	var head := Color("b48cff")
+	var end := Color("7a3cf0", 0.0)
 	shape.tri(Vector3(-1, 0, 0), Vector3(-0.05, 1, 0), Vector3(-0.05, -1, 0), head)
 	shape.colors[shape.colors.size() - 3] = end
 	shape.quad(Vector3(-0.05, 1, 0), Vector3(-0.012, 0.75, 0), Vector3(-0.012, -0.75, 0), Vector3(-0.05, -1, 0), head)

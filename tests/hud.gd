@@ -1817,8 +1817,11 @@ func _living_canyon() -> void:
 			stage.sky.tick(-0.6)
 			var gone := await _picture()
 			var sky_box := Rect2i(0, 0, 1280, 300)
-			if _changed(fine, came, sky_box) < 2000 or _changed(came, later, sky_box) < 60:
-				_fail("The %s should show and move behind the fight" % kinds[kind])
+			# Falling stars are thin, so a shower of them doesn't cover much of the sky at a time.
+			var shows := _changed(fine, came, sky_box)
+			var moves := _changed(came, later, sky_box)
+			if shows < 200 or moves < 60:
+				_fail("The %s should show and move behind the fight (%d and %d pixels)" % [kinds[kind], shows, moves])
 			if gone.get_data() != fine.get_data():
 				_fail("With the scenery still, there should be nothing left of the %s" % kinds[kind])
 
