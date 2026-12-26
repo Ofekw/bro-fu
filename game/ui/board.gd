@@ -55,12 +55,14 @@ const SWAP := 0.06
 # How long a new world effect shows its name.
 const NAMED := 1.5
 const DECIDER := "MATCH POINT"
-# While someone who's out can back one of the others, and for this long after, their plate says what's in it for them. Then the
-# room for the crown there, half the height of a shot and of the extra one, and the most room for each.
+# While someone who's out can back one of the others, their plate says what's in it for them, and then whom they back. The board
+# gives them the room for it until this long after they've chosen. Then the room for the crown there, half the height of a shot,
+# of the extra one and of the stone of whoever they back, and the most room for each shot.
 const STAKES := 1.0
-const CROWNED := 24.0
-const SHOT := 7.0
-const EXTRA := 10.0
+const CROWNED := 26.0
+const SHOT := 8.0
+const EXTRA := 12.0
+const PICK := 11.0
 const SHOT_STEP := 9.6
 
 var series: Series
@@ -99,8 +101,10 @@ var _ending := false
 # 1 while the sides keep their scores folded away.
 var _fold := 0.0
 var _blackout := false
-# How plainly each player's plate says what they'd get for backing the right one, and how much longer.
+# How plainly each player's plate shows their bet, whom it says they back, which is -1 while they choose, and how much longer it
+# asks for attention.
 var _stake: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _picks: Array[int] = [-1, -1, -1, -1]
 var _stays: Array[float] = [0.0, 0.0, 0.0, 0.0]
 
 
@@ -235,10 +239,8 @@ func tick(dt: float) -> void:
 	_talk(dt)
 	if series.bets:
 		for body: Fighter in series.fighters:
-			_stays[body.id] = STAKES if series.bets.asks(body.id, series.controls.seats[body.id]) else _stays[body.id] - dt
-			var shows := float(_stays[body.id] > 0.0 and series.phase == Series.Phase.PLAY)
-			_stake[body.id] = shows if still else move_toward(_stake[body.id], shows, dt / (SWAP * 2.0))
-	var tempting: bool = _stake.max() > 0.0
+			_follow_bet(body.id, dt)
+	var tempting: bool = _stays.max() > 0.0
 	# What it says stays readable over a fighter. The rest of the time the fighter matters more.
 	_clear = move_toward(_clear, 1.0 if not covering or focus > 0.0 else 0.6 if _said > 0.0 or tempting else 0.3, dt / 0.15)
 	modulate.a = _clear
@@ -252,6 +254,19 @@ func tick(dt: float) -> void:
 	if facts != _drawn:
 		_drawn = facts
 		queue_redraw()
+
+
+# Someone's plate shows what a right guess earns for as long as they can make one, and then whom they back while that one's up.
+func _follow_bet(id: int, dt: float) -> void:
+	var live := series.phase == Series.Phase.PLAY
+	var asks := live and series.bets.asks(id, series.controls.seats[id])
+	var pick := series.bets.pick_of(id) if live else -1
+	var shows := asks or pick >= 0
+	if shows and pick != _picks[id]:
+		_picks[id] = pick
+		_stake[id] = 0.0
+	_stays[id] = STAKES if asks else maxf(0.0, _stays[id] - dt) if live else 0.0
+	_stake[id] = float(shows) if still else move_toward(_stake[id], float(shows), dt / (SWAP * 2.0))
 
 
 # Moves the middle plate towards what it should say.
@@ -293,9 +308,10 @@ func _facts() -> Array:
 	var beat := 0.0
 	if focus > 0.0 or _pop.max() > 0.0 or _blip.max() > 0.0 or _struck > 0.0:
 		beat = time
-	elif _hurry() or _fading() or _stake.max() > 0.0 or (series.to_win and _shown.max() == series.to_win - 1):
+	elif _hurry() or _fading() or _stays.max() > 0.0 or (series.to_win and _shown.max() == series.to_win - 1):
 		beat = snappedf(time, 1.0 / 30.0)
 	var facts := [beat, series.phase, series.round_winner, series.map, _clock(), _shown.duplicate(), _count.duplicate(),
+		_stake.duplicate(), _picks.duplicate(),
 		_world_shown(), _coming(), snappedf(_share(), 0.01),
 		_words, snappedf(_wide, 0.1), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01), snappedf(_fold, 0.01)]
 	for pair: Series.BroFu in series.bros:
@@ -357,7 +373,9 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 	_plate(sheet, Vector2(x, 0), wide, Look.NAVY)
 	var close := _words == DECIDER and _shown[side] == series.to_win - 1
 	var stake := 0.0 if pair else _stake[side]
-	var framed := maxf(focus if won else 0.0, maxf(_said if close else 0.0, stake))
+	# The frame lets go at the end.
+	var lure := minf(stake, _stays[side] * 4.0)
+	var framed := maxf(focus if won else 0.0, maxf(_said if close else 0.0, lure))
 	if framed > 0.0:
 		sheet.frame(Pen.bar(Vector2(x, 0), Vector2(wide - 3.0, TALL - 3.0)), Color(tones[0], framed), 3.0)
 	var pen := x - way * (wide * 0.5 - 12.0)
@@ -387,7 +405,7 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 	if series.to_win:
 		_slots(sheet, side, pen, way, tones, 1.0 - stake)
 		if stake > 0.0:
-			_prospect(sheet, side, pen - (0.0 if way > 0.0 else SLOT_STEP * series.to_win), stake)
+			_bet(sheet, side, pen - (0.0 if way > 0.0 else SLOT_STEP * series.to_win), stake, lure)
 		pen += way * SLOT_STEP * series.to_win * (1.0 - _fold)
 	if series.timed:
 		_points(sheet, side, pen + way * 23.0 * (1.0 - _fold), tones)
@@ -430,21 +448,29 @@ func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array, s
 		sheet.gem(stone, Color((tones[0] as Color).lerp(Color.WHITE, share), seen), Color((tones[1] as Color).lerp(Color.WHITE, share), seen))
 
 
-# What someone gets if the one they back wins, from here to the right: a crown, then all the shots they'd start the next map with.
-# The last of those is the one they don't have yet.
-func _prospect(sheet: Pen.Sheet, id: int, left: float, seen: float) -> void:
+# A bet, from here to the right. While someone chooses it's a crown and all the shots they'd start the next map with, and the last
+# of those is the one they don't have yet. After that it's whoever they back with that crown on, and that shot.
+func _bet(sheet: Pen.Sheet, id: int, left: float, seen: float, lure: float) -> void:
 	var gold: Color = Look.GOLD[1]
-	sheet.type(Icon.CROWN, Vector2(left + 9.0, -9.0), 18.0, Color(gold, seen), Type.MID)
+	var room := SLOT_STEP * series.to_win
 	var many := series.rules.ammo + 1
-	var step := minf(SHOT_STEP, (SLOT_STEP * series.to_win - CROWNED) / many)
-	for i: int in many:
-		var at := Vector2(left + CROWNED + step * (i + 0.5), 0)
-		if i < many - 1:
-			sheet.fill(Badge.shard(id, at, SHOT), [Color(Look.CREW[id][0], seen)])
-			continue
-		var shot := Badge.shard(id, at, EXTRA * (1.0 + 0.15 * _beat()))
-		sheet.glow(shot, Color(gold, 0.7 * seen), 7.0)
-		sheet.fill(shot, [Color(gold.lerp(Look.GOLD[0], _beat()), seen)])
+	var step := minf(SHOT_STEP, (room - CROWNED) / many)
+	var last := Vector2(left + CROWNED + step * (many - 0.5), 0)
+	var pick := _picks[id]
+	if pick < 0:
+		sheet.type(Icon.CROWN, Vector2(left + 10.0, -10.0), 20.0, Color(gold, seen), Type.MID)
+		for i: int in many - 1:
+			sheet.fill(Badge.shard(id, last - Vector2(step * (i + 1), 0), SHOT), [Color(Look.CREW[id][0], seen)])
+	else:
+		last.x = left + room * 0.84
+		var at := Vector2(left + room * 0.22, 5.0)
+		Badge.put(sheet, pick, at, PICK, seen)
+		sheet.type(Icon.CROWN, at - Vector2(0, PICK + 12.0), 13.0, Color(gold, seen), Type.MID)
+		sheet.type("+", Vector2(left + room * 0.57, -8.0), 16.0, Color(gold, seen), Type.MID)
+	var pulse := _beat() * lure
+	var shot := Badge.shard(id, last, EXTRA * (1.0 + 0.15 * pulse))
+	sheet.glow(shot, Color(gold, 0.7 * seen), 7.0)
+	sheet.fill(shot, [Color(gold.lerp(Look.GOLD[0], pulse), seen)])
 
 
 func _points(sheet: Pen.Sheet, side: int, x: float, tones: Array) -> void:

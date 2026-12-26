@@ -25,9 +25,15 @@ var _idle: Dictionary[int, float] = {}
 var _free: Dictionary[int, bool] = {}
 
 
+## Whoever someone backs, or -1 if that one's out too.
+func pick_of(id: int) -> int:
+	var pick: int = backed.get(id, -1)
+	return pick if pick in row else -1
+
+
 ## Whether someone's out and can back one of the others right now.
 func waiting(id: int) -> bool:
-	return id in asked and not row.is_empty() and backed.get(id, -1) not in row
+	return id in asked and not row.is_empty() and pick_of(id) < 0
 
 
 ## The same for someone who has to be told. A computer doesn't.

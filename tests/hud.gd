@@ -2116,8 +2116,8 @@ func _pays_carrier() -> void:
 
 
 # In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
-# that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot. While
-# they choose, the score has a golden crown and shot for them.
+# that one wins, there's more of it. On the next map it goes from there to their own marker, and then their gun gets a shot. Their
+# plate of the score has a golden crown and shot for them, first beside a round's shots and then with whoever they back.
 func _bets_shown() -> void:
 	_open_air(0, true)
 	var bout := game.series
@@ -2139,8 +2139,8 @@ func _bets_shown() -> void:
 		board.tick(1.0)
 		var image := await _picture()
 		var golden := _painted(image, Rect2i(board.area()), Main.Ui.Look.GOLD[1])
-		if (golden >= 40) != (step == 0) or not marks.SCORE.encloses(board.area()):
-			_fail("The score should have a crown only while P2 chooses, and stay in its space: %d pixels at step %d, %s" % [golden, step, board.area()])
+		if golden < 40 or board._picks[1] != (2 if step else -1) or not marks.SCORE.encloses(board.area()):
+			_fail("The score should say what P2 can win, then with whom, and stay in its space: %d pixels at step %d, %s" % [golden, step, board.area()])
 		var row := PackedInt32Array()
 		for body: Main.Fighter in up:
 			row.append(_painted(image, _all_of(marks._marks[body.id]), Main.Ui.Look.CREW[1][0]))
@@ -2163,6 +2163,9 @@ func _bets_shown() -> void:
 	fan.capacity += 1
 	fan.ammo = fan.capacity
 	bout.bets.follow(bout.fighters, bout.arena)
+	board.tick(1.0)
+	if _painted(await _picture(), Rect2i(board.area()), Main.Ui.Look.GOLD[1]) >= 40:
+		_fail("The score still shows P2's bet after the round")
 	marks.open_map()
 	marks.still = false
 	var mine := marks._marks[1]
