@@ -173,17 +173,17 @@ func hear(kind: StringName, value: int) -> void:
 		&"omen":
 			_ending = not value
 			if value:
-				say(Rules.WORLD_NAMES[value], Series.HEADS_UP + 0.5)
+				say(Rules.world_name(value), Series.HEADS_UP + 0.5)
 			else:
 				# One that moves the world says so before it moves back: FLIP WORLD ends with FLIP BACK.
-				var words: String = Rules.WORLD_NAMES[series.arena.world]
+				var words := Rules.world_name(series.arena.world)
 				if words.ends_with(" WORLD"):
 					say(words.trim_suffix("WORLD") + "BACK", Series.HEADS_UP + 0.5)
 		&"world":
 			_ending = false
 			if value:
 				_struck = 1.0
-				say(Rules.WORLD_NAMES[value], NAMED)
+				say(Rules.world_name(value), NAMED)
 		&"overtime":
 			say("NEXT POINT WINS", 1.5)
 		&"result":
