@@ -1966,8 +1966,8 @@ func _pays_carrier() -> void:
 			_fail("With its carrier at %s the ×2 at %s should hang clear of their number at %s" % [spot, sign, number])
 
 
-# In 3D, whoever is out on their own has their stone over everyone they can back, and then only over whoever they did back.
-# If that one wins, it says what they get for it.
+# In 3D, whoever is out on their own has their color at everyone they can back, and then only at whoever they did back. If
+# that one wins, there's more of it, and on the next map it goes from there to their own gun, which gets a shot.
 func _bets_shown() -> void:
 	_open_air(0, true)
 	var bout := game.series
@@ -1988,13 +1988,29 @@ func _bets_shown() -> void:
 		var image := await _picture()
 		var row := PackedInt32Array()
 		for body: Main.Fighter in up:
-			var mark := marks._marks[body.id]
-			row.append(_painted(image, Rect2i(mark.at + Vector2(-40, -mark.half.y - 62), Vector2(80, 60)), Main.Ui.Look.CREW[1][0]))
+			row.append(_painted(image, _all_of(marks._marks[body.id]), Main.Ui.Look.CREW[1][0]))
 		seen.append(row)
 	for i: int in 3:
 		if seen[0][i] < 30 or (seen[1][i] < 30) == (i == 1) or (i == 1 and seen[2][i] <= seen[1][i] + 20):
-			_fail("P2's stone should be over all three, then over P3, then with a shot: %s" % [seen])
+			_fail("P2's color should be at all three, then at P3, then more of it: %s" % [seen])
 			break
+	fan.hp = 1
+	fan.pos.y = up[0].pos.y
+	fan.capacity += 1
+	fan.ammo = fan.capacity
+	bout.bets.follow(bout.fighters, bout.arena)
+	marks.open_map()
+	marks.still = false
+	for wait: float in [0.15, 1.5]:
+		marks.tick(wait)
+		var there := _painted(await _picture(), _all_of(marks._marks[2]), Main.Ui.Look.CREW[1][0])
+		if (there >= 30) != (wait < 1.0) or marks._marks[1].ammo != fan.ammo - int(wait < 1.0):
+			_fail("P2's shot should come from P3: %d pixels there, %d shots" % [there, marks._marks[1].ammo])
+
+
+# The part of the screen around a marker and the fighter it belongs to.
+func _all_of(mark: Main.Ui.MatchHud.Marks.Mark) -> Rect2i:
+	return Rect2i(mark.at + Vector2(-40, -mark.half.y - 62), Vector2(80, 62 + mark.half.y + game.series.arena.view.get_scale().y * 50.0 + 44))
 
 
 # The part of the screen this far around a place in the arena.

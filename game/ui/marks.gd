@@ -148,11 +148,22 @@ const FADE_LOOSE := 0.25
 const NEARBY := Vector2(6, 16)
 const AHEAD := 0.06
 const AGAIN := 0.2
-# Half the size of the stone of whoever backs someone, which way each of them has to push, and how long they're shown the
-# shot they got for it.
+# Half the size of the stone that says which way to push for someone, and what it can say. How tall the heart of whoever backs
+# them is, and how much bigger it gets if they win.
 const BACKER := 11.0
 const PUSH := [Icon.BACK, Icon.UP, Icon.NEXT]
-const GIFT := 1.6
+const HEART := 21.0
+const PAYS := 1.6
+# On the next map, how long that heart stays with whoever won, how long its shot flies to the gun of whoever backed them, how
+# high it goes on the way, and how much of that way its tail lags. Then how much bigger than the others it is when it gets there,
+# and how long it takes to settle.
+const RESTS := 0.25
+const CROSSES := 0.45
+const ARCS := 60.0
+const LAGS := 0.4
+const LINKS := 12
+const POPS := 1.8
+const SETTLES := 0.4
 # The light around a shot, in world pixels. The ring that closes in on whoever comes back opens this far for one.
 const SHINE := 10.0
 
@@ -265,9 +276,11 @@ var _jolt := INF
 # has moved on.
 var _prize_sign := Plate.new()
 var _goal_sign := Plate.new()
-# When everyone who's out backed somebody, when that paid off, and when they got the shot for it.
+# When everyone who's out backed somebody and when that paid off, then who they have to thank for their shot and since when it's
+# on its way.
 var _backed: Dictionary[int, float] = {}
 var _paid: Dictionary[int, float] = {}
+var _sent: Dictionary[int, int] = {}
 var _gifts: Dictionary[int, float] = {}
 # Who took the world prize that's about to hit, and where its sign was hanging.
 var _bringer := 0
@@ -324,6 +337,8 @@ func show_match(game: Series) -> void:
 	arena = game.arena if game else null
 	_puffs.clear()
 	_hits.clear()
+	_paid.clear()
+	_gifts.clear()
 
 
 func open_map() -> void:
@@ -333,12 +348,12 @@ func open_map() -> void:
 	_rung = 0.0
 	_jolt = INF
 	_backed.clear()
-	_paid.clear()
 	_gifts.clear()
 	for body: Fighter in series.fighters:
 		_enter(body, series.queue_opens_at() + 0.3)
-		if body.capacity > series.rules.ammo:
+		if _paid.has(body.id):
 			_gifts[body.id] = time
+	_paid.clear()
 
 
 func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
@@ -396,6 +411,7 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			_backed[actor] = time
 		&"paid":
 			_paid[actor] = time
+			_sent[actor] = target
 		&"gong":
 			_ring_out(at if series.pinata else at - Vector2(0, 28))
 		&"whack":
@@ -822,7 +838,7 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.room = move_toward(mark.room, float(posing), 1.0 if still else dt / (0.06 if posing else 0.2))
 	mark.tall = lerpf(HEAD, mark.peak, mark.brace)
 	mark.capacity = body.capacity
-	mark.take(body.ammo)
+	mark.take(body.ammo - int(_comes(body.id)))
 	var bare := not body.ammo and series.rules.fists
 	if bare and mark.holds == Marker.Holds.SHOTS and not still:
 		mark.bump = 0.6
@@ -1278,6 +1294,9 @@ func _draw() -> void:
 		if _in_play(body):
 			_marks[body.id].draw(self, _shown(_marks[body.id]))
 			_fly(body, _marks[body.id])
+	for body: Fighter in series.fighters:
+		if body.id in _gifts:
+			_gift(body, _marks[body.id])
 	for asks: Answer in _answers:
 		if asks.open > 0.0:
 			asks.draw(self, minf(asks.whole, _hush(asks.box())), still)
@@ -1332,12 +1351,9 @@ func _catch(body: Fighter) -> void:
 	sheet.draw(self)
 
 
-# Whoever is out can back someone who's still up. Their own stone hangs over each of those with the way to push for that
-# one, then only over the one they backed, with a heart on it. If that one wins, it says that they get a shot for it.
+# Whoever is out can back someone who's still up. One stone under the feet of each of those says which way to push, in the
+# colors of everyone who can. Whoever is backed has a heart for it over their marker, and if they win, it holds a shot.
 func _backers(body: Fighter, mark: Mark) -> void:
-	var gift: float = time - _gifts.get(body.id, -INF)
-	if gift < GIFT:
-		_extra(body.id, _next_to(mark, Vector2.ONE * BACKER, 6.0), gift, _shown(mark) * (1.0 - smoothstep(GIFT - 0.3, GIFT, gift)))
 	var bets := series.bets
 	if not bets:
 		return
@@ -1348,42 +1364,139 @@ func _backers(body: Fighter, mark: Mark) -> void:
 			fans.append(other.id)
 		elif body.id in bets.row and bets.waiting(other.id) and _human(other):
 			ask.append(other.id)
-	var all := ask + fans
-	if all.is_empty():
+	# The sign of a world prize hangs there too.
+	var gap := 5.0 + (STONE * CARRIED * 2.0 + 12.0 if series.coming and body.id == _bringer else 0.0)
+	if fans:
+		var tall := HEART
+		if _paid.has(fans[0]):
+			var age := time - _paid[fans[0]]
+			tall *= PAYS if still else lerpf(1.0, PAYS, smoothstep(0.0, 0.1, age)) + 0.6 * sin(minf(age * 9.0, PI)) * exp(-4.0 * age)
+		var row := _hearts(mark, fans.size(), tall, gap)
+		var seen := _shown(mark) * _hush(row)
+		for i: int in fans.size():
+			var beat := 0.0 if still else exp(-12.0 * (time - _backed.get(fans[i], -INF)))
+			_heart(fans[i], _heart_at(row, i, fans.size()), tall * (1.0 + 0.8 * beat), seen, float(_paid.has(fans[i])))
+		gap += tall + 5.0
+	if ask:
+		_ask(ask, _under(mark, Vector2.ONE * BACKER, gap), bets.way_to(body.id), _shown(mark))
+
+
+# Which way to push for someone. The stone of two who can has a half for each.
+func _ask(ids: Array[int], at: Vector2, way: int, seen: float) -> void:
+	seen *= _hush(Rect2(at - Vector2.ONE * BACKER, Vector2.ONE * BACKER * 2.0))
+	if not still:
+		at += Vector2(way, 0.0 if way else -1.0) * (1.0 + 2.0 * sin(time * 8.0))
+	if ids.size() == 1:
+		Badge.draw(self, ids[0], at, BACKER, seen, PUSH[way + 1])
 		return
-	# What they get for it goes beyond their stone, so there has to be room for that too.
-	var more := BACKER + 3.0 if fans.any(func(id: int) -> bool: return _paid.has(id)) else 0.0
-	var half := Vector2(BACKER * all.size() + 2.0 * (all.size() - 1), BACKER + more)
-	var above := STONE * CARRIED * 2.0 + 12.0 if series.coming and body.id == _bringer else 0.0
-	var middle := _next_to(mark, half, 6.0 + above)
-	var beyond := mark.out
-	if middle.y == mark.at.y:
-		beyond = 1.0 if middle.y < SCREEN.y * 0.5 else -1.0
-	else:
-		middle.y -= beyond * more
-	var seen := _shown(mark) * _hush(Rect2(middle - half, half * 2.0))
-	var way := bets.way_to(body.id)
-	var push := Vector2(way, 0.0 if way else -1.0)
-	for i: int in all.size():
-		var at := middle + Vector2((BACKER * 2.0 + 4.0) * (i - 0.5 * (all.size() - 1)), 0)
-		if i < ask.size():
-			Badge.draw(self, all[i], at if still else at + push * (1.0 + 2.0 * sin(time * 8.0)), BACKER, seen, PUSH[way + 1])
-			continue
-		var jump := 0.0 if still else exp(-12.0 * (time - _backed.get(all[i], -INF)))
-		Badge.draw(self, all[i], at, BACKER * (1.0 + 0.8 * jump), seen, Icon.HEART)
-		if _paid.has(all[i]):
-			_extra(all[i], at + Vector2(0, beyond * more * 2.0), time - _paid[all[i]], seen)
-
-
-# A plus and one of their shots, which jumps in.
-func _extra(id: int, at: Vector2, age: float, seen: float) -> void:
-	var size := 1.0 if still else 1.0 + 0.9 * exp(-10.0 * age)
 	var sheet := Pen.Sheet.new(self)
-	var shot := Badge.shard(id, at + Vector2(8.0 * size, 0), 10.0 * size)
-	sheet.fill(shot, [Color(Look.INK, seen)], 2.6)
-	sheet.fill(shot, [Color(Look.CREW[id][0], seen)])
+	var ink := Color(Look.INK, seen)
+	var halves: Array[PackedVector2Array] = []
+	for i: int in 2:
+		var ring := Badge.ring(ids[i], at, BACKER)
+		var side := Transform2D(0, at + Vector2(BACKER * (2 * i - 1), 0)) * PackedVector2Array([
+			Vector2(-BACKER, -BACKER * 2.0), Vector2(BACKER, -BACKER * 2.0), Vector2(BACKER, BACKER * 2.0), Vector2(-BACKER, BACKER * 2.0)])
+		var cut: PackedVector2Array = Geometry2D.intersect_polygons(ring, side)[0]
+		if Geometry2D.is_polygon_clockwise(cut) != Geometry2D.is_polygon_clockwise(ring):
+			cut.reverse()
+		halves.append(cut)
+		sheet.fill(cut, [ink], BACKER * 0.18)
+	for i: int in 2:
+		var tones: Array = Look.CREW[ids[i]]
+		sheet.gem(halves[i], Color(tones[0], seen), Color(tones[1], seen), -0.6)
+	var tall := BACKER * 1.12
+	sheet.type(PUSH[way + 1], at - Vector2(0, tall * 0.5), tall, ink, Type.MID)
 	sheet.draw(self)
-	Type.draw(self, "+", at - Vector2(7.0, 8.0) * size, 16.0 * size, Color(Look.PAPER, seen), Type.MID, 2.4, Color(Look.INK, seen))
+
+
+# Where something this big goes: under someone's feet, or beyond their marker where that hangs there or the screen ends.
+func _under(mark: Mark, half: Vector2, gap: float) -> Vector2:
+	var way := arena.view.basis_xform(Vector2(0, mark.down)).normalized()
+	var at := pin(mark.feet) + way * (LIFT + lerpf(half.y, half.x, absf(way.x)))
+	return _next_to(mark, half, gap) if mark.low or not Rect2(half, SCREEN - half * 2.0).has_point(at) else at
+
+
+# The part of the screen for the hearts of this many who back the same one.
+func _hearts(mark: Mark, count: int, tall: float, gap: float) -> Rect2:
+	var half := Vector2((tall * 1.06 + 5.0) * count - 5.0, tall) * 0.5
+	return Rect2(_next_to(mark, half, gap) - half, half * 2.0)
+
+
+# The middle of one of them.
+func _heart_at(row: Rect2, place: int, count: int) -> Vector2:
+	return row.position + row.size * Vector2((place + 0.5) / count, 0.5)
+
+
+# The heart of whoever backs someone, and how much of the shot it holds is there.
+func _heart(id: int, at: Vector2, tall: float, seen: float, shot := 0.0) -> void:
+	Type.draw(self, Icon.HEART, at - Vector2(0, tall * 0.5), tall, Color(Look.CREW[id][0], seen), Type.MID, maxf(2.4, tall * 0.1), Color(Look.INK, seen))
+	if shot > 0.0:
+		_round(id, at, tall * 0.3 * shot, Look.PAPER, seen)
+
+
+# One of their shots, this far up and down from its middle, with a white core this big.
+func _round(id: int, at: Vector2, half: float, tint: Color, seen: float, core := 0.0) -> void:
+	var sheet := Pen.Sheet.new(self)
+	var ring := Badge.shard(id, at, half)
+	sheet.fill(ring, [Color(Look.INK, seen)], 2.4)
+	sheet.fill(ring, [Color(tint, seen)])
+	if core > 0.0:
+		sheet.fill(Badge.shard(id, at, half * core), [Color(Look.HOT, seen)])
+	sheet.draw(self)
+
+
+# Whether the shot they won is still on its way to them.
+func _comes(id: int) -> bool:
+	return not still and time - _gifts.get(id, -INF) < RESTS + CROSSES
+
+
+# On the next map, that heart still sits with whoever won. Then its shot flies to the one who backed them and drops into their
+# gun.
+func _gift(body: Fighter, mark: Mark) -> void:
+	var age: float = time - _gifts.get(body.id, -INF)
+	if still or age >= RESTS + CROSSES + SETTLES:
+		return
+	var seen := _shown(mark)
+	var tone: Color = Look.CREW[body.id][0]
+	var place := mark.shot(body.capacity - 1)
+	var size := Marker.SHOT * mark.zoom
+	if age >= RESTS + CROSSES:
+		var left := 1.0 - (age - RESTS - CROSSES) / SETTLES
+		var ring := Pen.Sheet.new(self)
+		ring.arc(place, lerpf(40.0, 10.0, left * left * left), 5.0 * left, 1.0, Color(tone.lerp(Look.PAPER, Marker.LIT), seen * left))
+		ring.draw(self)
+		_round(body.id, place, size * (1.0 + POPS * left * left), tone.lerp(Look.PAPER, Marker.LIT).lerp(Look.HOT, left), seen)
+		return
+	var fans: Array[int] = []
+	for other: Fighter in series.fighters:
+		if _gifts.has(other.id) and _sent[other.id] == _sent[body.id]:
+			fans.append(other.id)
+	var tall := HEART * PAYS * smoothstep(0.0, 0.12, age)
+	var from := _heart_at(_hearts(_marks[_sent[body.id]], fans.size(), HEART * PAYS, 5.0), fans.find(body.id), fans.size())
+	var share := maxf(0.0, (age - RESTS) / CROSSES)
+	var loose := smoothstep(0.0, 0.3, share)
+	if loose < 1.0:
+		_heart(body.id, from, tall * (1.0 - loose), seen)
+	var bulk := lerpf(tall * 0.3, lerpf(HEART * PAYS * 0.5, size * (1.0 + POPS), share), loose)
+	if share > 0.0:
+		var path := PackedVector2Array()
+		var wide := PackedFloat32Array()
+		var edge := PackedFloat32Array()
+		for i: int in LINKS + 1:
+			path.append(_arched(from, place, maxf(0.0, share - LAGS * (1.0 - float(i) / LINKS))))
+			wide.append(bulk * 1.1 * i / LINKS)
+			edge.append(wide[i] + 4.0)
+		var sheet := Pen.Sheet.new(self)
+		sheet.line(path, edge, Color(Look.INK, seen))
+		sheet.line(path, wide, Color(tone, seen))
+		sheet.draw(self)
+	_round(body.id, _arched(from, place, share), bulk, Look.PAPER.lerp(tone, loose), seen, 0.55 * loose)
+
+
+# Where something is that has come this share of its way from one place to another in an arc, never over the top of the screen.
+func _arched(from: Vector2, to: Vector2, share: float) -> Vector2:
+	var at := from.lerp(to, smoothstep(0.0, 1.0, share)) - Vector2(0, ARCS * 4.0 * share * (1.0 - share))
+	return Vector2(at.x, maxf(at.y, HEART))
 
 
 # The sign of a world prize that's about to hit. It jumps from the gong to whoever took it, so everyone

@@ -262,6 +262,11 @@ func gun() -> Vector2:
 	return stone() + Vector2((STONE * Badge.ROOM[id] + PLATE * 0.5) * grow + GAP, 0) * zoom
 
 
+# Where one of their shots lies.
+func shot(place: int) -> Vector2:
+	return stone() + Vector2(_kit + _slot(id, capacity, place), 0) * zoom
+
+
 # "strength" fades all of it, stone included.
 func draw(on: CanvasItem, strength := 1.0) -> void:
 	var open := 1.0 - _shut()
