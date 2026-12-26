@@ -36,6 +36,14 @@ const FILL := 0.4
 # How wide the line down to it is, and how near it comes to the feet.
 const DROP := 10.0
 const NEAR := 28.0
+# With no floor in sight there's no plate, and the line only shows where the boots get in this time. The last bit of
+# it, this long, runs out to a point.
+const SOON := 0.3
+const TAPER := 110.0
+# How tall the boot is that comes down beside the line, how far away, and how thick its arm is.
+const BOOT := 28.0
+const BESIDE := PLATE.x + DARK.x + RIM + BOOT * 0.5
+const ARM := 5.0
 
 var _splinters := _part(Models.splinter(), 128)
 var _plates := _part(Models.disc(1.0), 32)
@@ -45,6 +53,11 @@ var _tips := _part(Models.tip(), 16)
 var _tip_backs := _part(Models.tip(3.0), 16)
 var _fists := _part(Models.emblem(Icon.FIST, FIST), 16)
 var _fist_backs := _part(Models.emblem(Icon.FIST, FIST, 3.0), 16)
+var _boots := _part(Models.emblem(Icon.BOOT, BOOT), 16)
+var _boot_backs := _part(Models.emblem(Icon.BOOT, BOOT, 3.0), 16)
+var _tapers := _part(Models.taper(), 16)
+# On which side of the line each diver's boot comes down, or 0 for anyone who isn't diving.
+var _sides: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _prize := Prize.new()
 var _rescue := Rescue.new()
 var _beam := Beam.new()
@@ -379,6 +392,9 @@ func _color(id: int) -> Color:
 # Where a punch or a dive is about to go, in the colour of whoever is about to do it.
 func _warn() -> void:
 	for body: Fighter in _series.fighters:
+		if not body.diving:
+			_sides[body.id] = 0.0
+	for body: Fighter in _series.fighters:
 		if body.diving:
 			# A dive after the last knockout can't hit anyone.
 			if _series.phase == Series.Phase.PLAY:
@@ -411,13 +427,18 @@ func _warn_ahead(body: Fighter) -> void:
 
 
 # A line down to a plate on the floor. The line fills up while they curl, and the plate until the boots are where
-# someone's head would be. Over an open shaft there's only the line, all the way round to their own head.
+# someone's head would be. Over an open shaft there's only a short line that falls with them, even if they'd come
+# round to a floor in the end.
 func _warn_below(body: Fighter) -> void:
 	var tint := Color(_color(body.id), 0)
 	var fall := (body.landing.y - body.pos.y) * body.down
+	var soon := SOON * Fighter.DIVE_SPEED
+	var open := fall > soon and (body.landing.y > _arena.bottom or body.landing.y < Arena.TOP)
+	var filled := 1.0 - body.hang / Fighter.CURL_TIME
 	var last := fall - PLATE.y - DARK.y - DROP * 0.5
-	if fall > _arena.height - 1.0:
-		last = fall - 2.0 * Fighter.HALF_HEIGHT - NEAR
+	if open:
+		last = soon - TAPER
+		_boot(body, tint, NEAR + BOOT * 0.5)
 	else:
 		var left := body.hang + maxf(0.0, fall - Fighter.HALF_HEIGHT - Fighter.BOOTS.y) / Fighter.DIVE_SPEED
 		for shift: Vector2 in _shifts(Rect2(body.landing - PLATE, PLATE * 2.0).grow(10)):
@@ -426,14 +447,56 @@ func _warn_below(body: Fighter) -> void:
 			_plate(at, PLATE + EDGE, 0.1, tint)
 			_plate(at, PLATE, 0.15, Color(Look.INK, 0))
 			_plate(at, PLATE * maxf(0.0, 1.0 - left / FILL), 0.2, tint)
+		_boot(body, tint, fall * filled - BOOT * 0.5)
 	var from := body.landing - Vector2(0, (fall - NEAR) * body.down)
 	var way := Vector2(0, (last - NEAR) * body.down)
 	if last <= NEAR:
 		return
-	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way).grow(20)):
+	for shift: Vector2 in _shifts(Rect2(from, Vector2.ZERO).expand(from + way).grow(TAPER if open else 20.0)):
 		var start := from + shift
 		_bar(start, start + way, DROP + 2.0 * RIM, DEPTH + 0.05, Color(Look.INK, 0))
-		_bar(start, start + way * (1.0 - body.hang / Fighter.CURL_TIME), DROP, DEPTH + 0.1, tint)
+		_bar(start, start + way * filled, DROP, DEPTH + 0.1, tint)
+		if open:
+			_taper(start + way, TAPER, DROP + 2.0 * RIM, DEPTH + 0.05, Color(Look.INK, 0), body.down)
+			if body.hang <= 0.0:
+				_taper(start + way, TAPER * DROP / (DROP + 2.0 * RIM), DROP, DEPTH + 0.1, tint, body.down)
+
+
+# Where a line up or down runs out to a point, from the end of a bar that's just as wide.
+func _taper(from: Vector2, length: float, wide: float, z: float, tint: Color, down: float) -> void:
+	var form := Basis(Vector3.BACK, -PI * 0.5 * down) * Basis.from_scale(Vector3(length, wide, 1) * _shrink(z))
+	_tapers.put(Transform3D(form, _spot(from + Vector2(0, wide * 0.5 * down), z)), tint)
+
+
+# A boot this far below their feet, held out from the line like a flag on its pole. It comes down with the curl and
+# stays by the plate until they land. It's on the left, unless only the right is free.
+func _boot(body: Fighter, tint: Color, below: float) -> void:
+	if not _sides[body.id]:
+		_sides[body.id] = 1.0 if _in_way(body, -1.0) and not _in_way(body, 1.0) else -1.0
+	var pole := Vector2(body.landing.x, body.pos.y + below * body.down)
+	var aside := Vector2(_sides[body.id] * BESIDE, 0)
+	var form := Basis(Vector3.BACK, 0.0 if body.down > 0 else PI)
+	for shift: Vector2 in _shifts(Rect2(pole, Vector2.ZERO).expand(pole + aside).grow(20)):
+		var from := pole + shift
+		_bar(from, from + aside, ARM + 2.0 * RIM, DEPTH + 0.05, Color(Look.INK, 0))
+		_bar(from, from + aside, ARM, DEPTH + 0.1, tint)
+		_boot_backs.put(Transform3D(form, _spot(from + aside, DEPTH + 0.25)), Color(Look.INK, 0))
+		_boots.put(Transform3D(form, _spot(from + aside, DEPTH + 0.3)), tint)
+
+
+# Whether someone else, or their own boot, is where this one would come down.
+func _in_way(body: Fighter, side: float) -> bool:
+	var spot := body.landing + Vector2(side * BESIDE, 0)
+	var fall := absf(body.landing.y - body.pos.y)
+	for other: Fighter in _series.fighters:
+		if other == body or other.hp <= 0:
+			continue
+		var gap := _arena.delta(spot, other.center())
+		if absf(gap.x) < BOOT and (other.diving or absf(gap.y) < fall):
+			return true
+		if absf(_arena.delta(spot, other.landing + Vector2(_sides[other.id] * BESIDE, 0)).x) < BOOT and _sides[other.id]:
+			return true
+	return false
 
 
 func _plate(at: Vector2, half: Vector2, near: float, tint: Color) -> void:

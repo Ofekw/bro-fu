@@ -317,6 +317,11 @@ static func pointer(grow := 0.0) -> ArrayMesh:
 	return _cut(Solid.inset(CHEVRON, -grow))
 
 
+# What a line runs out into, one pixel wide where they meet and one pixel long, for stretching.
+static func taper() -> ArrayMesh:
+	return _cut([Vector2(0, -0.5), Vector2(0, 0.5), Vector2(1, 0)])
+
+
 # The bird that holds a piñata up, seen from the front. It stands on the end of the rope. Its eyes and
 # its feathers move, so they aren't part of it.
 static func bird() -> ArrayMesh:
