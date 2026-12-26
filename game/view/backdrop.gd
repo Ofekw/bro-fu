@@ -24,10 +24,8 @@ const SPANS := 13
 const HEADING := deg_to_rad(70)
 const BEND := deg_to_rad(5) / SPAN
 const DROP := 0.06
-# On its side the canyon shows the viaduct running straight across, so a column of arches stands in
-# the open: how high its deck is then and how far back. There it goes on for ever.
-const TALL := 28.0
-const BACK := -130.0
+# On its side the canyon shows the viaduct running straight across, so a column of arches stands
+# behind the fight. There it goes on for ever.
 const ENDLESS := int(MID_WIDTH / SPAN)
 
 # How wide each layer runs before it repeats. Always wider than the screen at that depth.
@@ -236,7 +234,7 @@ func _bridge() -> void:
 func _line(along: float) -> Transform3D:
 	var heading := HEADING - BEND * along
 	var at := _portal + Vector3((sin(HEADING) - sin(heading)) / BEND, -DROP * along, (cos(heading) - cos(HEADING)) / BEND)
-	at = at.lerp(Vector3(_portal.x + along, TALL, BACK), _across)
+	at = at.lerp(Vector3(_portal.x + along, Look.hour.viaduct_over.x, Look.hour.viaduct_over.y), _across)
 	heading *= 1.0 - _across
 	return Transform3D(Vector3(cos(heading), DROP * (_across - 1.0), sin(heading)), Vector3.UP,
 		Vector3(-sin(heading), 0, cos(heading)), at)

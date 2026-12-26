@@ -105,6 +105,7 @@ const DAY := {
 	"far": Color("b8d4ff", 0.97),
 	# What the last rows of mesas sink into, and how far. After that, how much of its bands rock keeps at any distance.
 	"horizon": Color("98ecf6", 0.95),
+	"sinks": Vector2(640, 1060),
 	"traces": 0.6,
 	# The rock far behind the fight: where the light on it comes from, how far a facet has to turn for
 	# none of it and for all of it, and what lit and dark facets turn to on their way into the haze.
@@ -131,6 +132,8 @@ const DAY := {
 		Color("fff0c8", 0.3), Color("fffaf0", 0.5), Color("fbe0cc", 0.5), Color("fff0c8", 0.5),
 	],
 	"viaduct": Color.WHITE,
+	# How high its deck is and how far back it stands once the canyon lies on its side.
+	"viaduct_over": Vector2(28, -130),
 	"train": [Color("fdd9a0"), Color("b2267c"), Color("9a2a9e")],
 	# Up to an alpha of 1, balloons are lit from inside. The lower it is, the more.
 	"balloons": [Color("fff2d8", 6.0), Color("ffd884", 6.0), Color("bff2f4", 6.0), Color("f6c8ff", 6.0)],
@@ -225,6 +228,7 @@ const NIGHT := {
 	"cool": Color("4a22d8", 0.76),
 	"far": Color("9440e8", 0.93),
 	"horizon": Color("ff6a7c"),
+	"sinks": Vector2(250, 900),
 	"traces": 0.85,
 	"sunward": Vector3(0.74, 0.55, 0.38),
 	"relief": Vector2(0.56, 0.78),
@@ -245,6 +249,7 @@ const NIGHT := {
 		Color("5a24c8", 0.45), Color("e0359e", 0.4), Color("6a30d8", 0.6), Color("d8642c", 0.4),
 	],
 	"viaduct": Color(0.36, 0.16, 0.70),
+	"viaduct_over": Vector2(-20, -190),
 	"train": [Color("ff9a5c"), Color("8a1c9c"), Color("6a16a4")],
 	"balloons": [Color("ff9a5c", 0.7), Color("ff6ab4", 0.7), Color("a878ff", 0.7)],
 	"birds": Color("240a80"),
@@ -392,7 +397,7 @@ static func apply(next: Dictionary) -> void:
 	for name: String in ["warm", "cool", "far"]:
 		RenderingServer.global_shader_parameter_set("look_air_" + name, hour[name])
 	RenderingServer.global_shader_parameter_set("look_mist", hour.mist)
-	for name: StringName in [&"sunward", &"relief", &"fade", &"veil", &"mist_reach", &"horizon"]:
+	for name: StringName in [&"sunward", &"relief", &"fade", &"veil", &"mist_reach", &"horizon", &"sinks"]:
 		far_rock().set_shader_parameter(name, hour[name])
 	far_rock().set_shader_parameter(&"far_lit", hour.far_sides[0])
 	far_rock().set_shader_parameter(&"far_shade", hour.far_sides[1])
