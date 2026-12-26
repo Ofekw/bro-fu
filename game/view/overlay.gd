@@ -233,6 +233,11 @@ func _boulder(piece: Arena.Boulder) -> void:
 		super(piece)
 
 
+func _round_stone(at: Vector2, turned: float, digger: int) -> void:
+	if not solid:
+		super(at, turned, digger)
+
+
 func _soil() -> Callable:
 	return soil if solid else super()
 

@@ -18,6 +18,7 @@ const Jolt = preload("res://game/view/jolt.gd")
 const Lamps = preload("res://game/view/lamps.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
+const Rollers = preload("res://game/view/rollers.gd")
 const Series = preload("res://game/series.gd")
 const Shots = preload("res://game/view/shots.gd")
 const Stakes = preload("res://game/view/stakes.gd")
@@ -64,6 +65,8 @@ var traces := Traces.new()
 var blows := Blows.new()
 var stakes := Stakes.new()
 var blasts := Blasts.new()
+# The round stones on their way through the rock.
+var rollers := Rollers.new()
 var actors := Actors.new()
 var gore: Gore
 var shots := Shots.new()
@@ -104,6 +107,7 @@ func _ready() -> void:
 	add_child(blows)
 	add_child(stakes)
 	add_child(blasts)
+	add_child(rollers)
 	add_child(actors)
 	if blood_3d:
 		gore = Gore.new()
@@ -190,6 +194,7 @@ func show_match(game: Series) -> void:
 	blows.show_match(overlay)
 	stakes.show_match(overlay)
 	blasts.show_match(overlay)
+	rollers.show_match(overlay)
 	actors.show_match(overlay)
 	if gore:
 		gore.show_match(series)
@@ -233,6 +238,7 @@ func _line_up(dt := 0.0) -> void:
 	blows.tick(dt, camera.position)
 	stakes.tick(dt, camera.position)
 	blasts.tick(dt, camera.position)
+	rollers.tick(camera.position)
 	calm.tick(overlay, world.hush, world.close)
 	actors.line_up(camera.position)
 	if gore:

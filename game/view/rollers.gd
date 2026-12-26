@@ -1,0 +1,63 @@
+## The round stones that are rolling: a bro's head that screams its way through the rock. Its sunglasses, its headband and
+## the streaks behind it have the colour of whoever sent it, and its rim is white-hot for as long as it can knock someone out.
+extends "res://game/view/air.gd"
+
+const Heads = preload("res://game/view/props/heads.gd")
+const Roller = preload("res://game/roller.gd")
+
+# How far in front of the fight its middle is. All of it stays behind the fighters.
+const FRONT := 0.3
+const MOST := 8
+# Its white-hot rim and the dark one outside of it.
+const HOT := 3.0
+const DARK := 5.5
+# The streaks behind it at full speed: how far to one side, how long and how wide, and how much the dark rim adds.
+const STREAKS: Array[Vector3] = [Vector3(-23, 50, 8), Vector3(1, 84, 11), Vector3(24, 58, 8)]
+const EDGE := 3.0
+const GAP := 7.0
+
+var _faces := _part(Heads.face(true), MOST)
+var _bands := _part(Heads.band(true), MOST)
+var _glasses := _part(Heads.lenses(true), MOST)
+var _rims := _part(Heads.rim(HOT), MOST)
+var _backs := _part(Heads.rim(DARK), MOST)
+var _streaks := _part(Heads.streak(), MOST * STREAKS.size() * 2)
+
+
+## Once a tick, when the camera has found its place.
+func tick(eye: Vector3) -> void:
+	_eye = eye
+	if _series:
+		_arena = _series.arena
+		for stone: Roller in _arena.rollers:
+			_draw(stone)
+	for part: Part in _parts:
+		part.finish()
+
+
+func _draw(stone: Roller) -> void:
+	var tint := Color(Look.CREW[stone.digger][0] if stone.digger >= 0 else Look.PAPER, 0)
+	var form := Basis(Vector3.BACK, -stone.spin) * Basis.from_scale(Vector3.ONE * _shrink(FRONT))
+	var pace := minf(stone.velocity.length() / Roller.SPEED, 1.2)
+	for shift: Vector2 in _shifts(Rect2(stone.pos, Vector2.ZERO).grow(Roller.RADIUS + STREAKS[1].y)):
+		var at := stone.pos + shift
+		_streak(at, stone.velocity, pace, tint)
+		_backs.put(Transform3D(form, _spot(at, FRONT - 0.12)), Color(Look.INK, 0))
+		_rims.put(Transform3D(form, _spot(at, FRONT - 0.08)), Color(Look.HOT, 0) if stone.deadly() else tint)
+		_faces.put(Transform3D(form, _spot(at, FRONT)), Color.WHITE)
+		_bands.put(Transform3D(form, _spot(at, FRONT)), Color(tint, 1))
+		_glasses.put(Transform3D(form, _spot(at, FRONT)), tint)
+
+
+func _streak(at: Vector2, velocity: Vector2, pace: float, tint: Color) -> void:
+	if pace < 0.3:
+		return
+	var back := -velocity.normalized()
+	var turn := Basis(Vector3.BACK, -back.angle())
+	for line: Vector3 in STREAKS:
+		var out := sqrt(pow(Roller.RADIUS + GAP, 2) - line.x * line.x)
+		var from := at + back * out + back.orthogonal() * line.x
+		for rim: float in [EDGE, 0.0]:
+			var z := FRONT - 0.2 - rim * 0.01
+			var size := Vector3(line.y * pace + rim * 4.0, line.z + rim * 2.0, 1) * _shrink(z)
+			_streaks.put(Transform3D(turn * Basis.from_scale(size), _spot(from - back * rim, z)), Color(Look.INK, 0) if rim else tint)

@@ -12,6 +12,7 @@ const Cast = preload("res://game/cast.gd")
 const Charges = preload("res://game/view/props/charges.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Glass = preload("res://game/view/glass.gdshader")
+const Heads = preload("res://game/view/props/heads.gd")
 const Ink = preload("res://game/ink.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/props/models.gd")
@@ -74,6 +75,9 @@ var _panes := _part(Models.pane(), 64, _glazing())
 var _straps := _part(Charges.strap(), 16)
 var _sticks := _part(Charges.sticks(), 16)
 var _cords := _part(Models.block(), 128)
+var _heads := _part(Heads.face(false), 4)
+var _headbands := _part(Heads.band(false), 4)
+var _shades := _part(Heads.lenses(false), 4)
 
 var _flat: Overlay
 var _eye := Vector3.BACK
@@ -137,6 +141,7 @@ func furnish(side: Variant, base: Transform3D, ends: Vector2, square := Vector2.
 	_doors()
 	_spikes()
 	_charges()
+	_stones()
 	_caches()
 	_gong()
 	_lift()
@@ -255,6 +260,16 @@ func _charge(point: Vector2, way: Vector2i, id: int, burnt: float) -> void:
 		_put(_straps, _foot, form, Color.WHITE)
 		_put(_sticks, _foot, form, tint if lit else Charges.PAPER)
 		_fuse(1.0 - burnt, Vector2(side, 1) * size, lit)
+
+
+# The round stones that nobody has sent rolling yet.
+func _stones() -> void:
+	for middle: Vector2 in _side.stones:
+		for at: Vector2 in _copies(middle, REACH):
+			_stand(at, false)
+			_put(_heads, _foot, Basis.IDENTITY, Color.WHITE)
+			_put(_headbands, _foot, Basis.IDENTITY, Look.TEAL)
+			_put(_shades, _foot, Basis.IDENTITY, Color(Look.PLUM, 0))
 
 
 # How much of it is left, with a spark at the end while it burns.
