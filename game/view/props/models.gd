@@ -158,10 +158,21 @@ static func _energy(heat: float) -> Color:
 	return Color(Look.along([Look.INK, Look.VIOLET, Look.NEON_VIOLET, Look.HOT], heat), 0)
 
 
-# What spikes come out of, with a board on the face of the rock that shows their timer.
+# One of the spikes, 24 px from its root to its point, with a ridge down its front and an outline behind it.
+static func blade() -> ArrayMesh:
+	var solid := Solid.new()
+	var point := Vector3(0, 24, 0)
+	var ridge := Vector3(0.9, 0, 2.5)
+	solid.tri(Vector3(-5.1, 0, 0), point, ridge, Color(1, 1, 1, 0))
+	solid.tri(ridge, point, Vector3(5.1, 0, 0), Color(0.6, 0.52, 0.86, 0))
+	solid.tri(Vector3(-6.9, -1, -1), Vector3(0, 30, -1), Vector3(6.9, -1, -1), Color(Look.INK, 0))
+	return solid.model()
+
+
+# What spikes come out of, with the back of their housing on the face of the rock.
 static func bed() -> ArrayMesh:
 	var solid := Solid.new()
-	solid.plate(_slab(34, 6, 2.5), -1, -26, 2, Look.PLUM, [Look.PLUM], [Look.PLUM])
+	solid.plate(_slab(34, 2, 1), -1, -26, 2, Look.PLUM, [Look.PLUM], [Look.PLUM])
 	solid.plate(BOARD, 3.5, -14, 1.5, Look.INK, [Look.NAVY], [Look.NAVY])
 	return solid.model()
 

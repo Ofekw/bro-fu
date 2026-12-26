@@ -28,9 +28,10 @@ const KICK := 0.22
 const FLASH := 0.24
 # How far a pad's plank leans towards where it throws.
 const LEAN := 0.22
-# How tall spikes are at rest and when they're out.
-const REST := 6.0
-const OUT := 20.0
+# How far spikes stand out of the floor just before they shoot up and once they're out, and how deep their slot is.
+const RISEN := 10.0
+const OUT := 24.0
+const SLOT := 14.0
 
 # Neon cyan halfway to white, because glass is paler than ammo.
 const PANE := Color("9beeff")
@@ -44,8 +45,8 @@ const WAKES := Vector2(150, 70)
 # How often a burning charge beats, and how much nearer than the fight it is, in units.
 const BEATS := 5.0
 const NEARER := 0.65
-# Plum a third of the way to the warning red, for spikes at rest.
-const BLUNT := Color("ab176e")
+# Spikes at rest: sharp, but nowhere near white. White ones always hurt.
+const STEEL := Color("9c88f4", 0)
 # Anything asleep: violet and ink for white parts, and what painted parts keep of their colours.
 const OFF := Color("3720a9")
 const DIM := Color(0.5, 0.42, 0.75)
@@ -64,6 +65,7 @@ var _pad_planks := _part(Models.pad_plank(), 4)
 var _gates := _part(Models.gate(), 4)
 var _swirls := _part(Models.swirl(), 4)
 var _beds := _part(Models.bed(), 4)
+var _blades := _part(Models.blade(), 20)
 var _racks := _part(Models.rack(46), 4)
 var _cells := _part(Models.cell(), 40)
 var _gongs := _part(Models.gong(), 2)
@@ -87,7 +89,7 @@ var _square := Vector2.ZERO
 var _grown := 1.0
 # What moves by itself follows this. It stands still if the player wants the scenery to.
 var _clock := 0.0
-var _rise := REST
+var _rise := 0.0
 var _rounds := 0
 var _rack_wide := 46.0
 var _glass := PANE
@@ -278,25 +280,29 @@ func _cord(middle: Vector2, way: Vector2, tall: float, wide: float, z: float, ti
 	_add(_cords, Transform3D(turn * Basis.from_scale(Vector3(tall, wide, 1)), _spot(middle.x, middle.y, z)), tint)
 
 
-# Crystals that shoot up out of a bed. They're red while they warn and white-hot while they kill.
+# Steel blades that wait in an open housing. They're red while they warn and white-hot while they kill, and a plate
+# with their timer closes the housing for that long.
 func _spikes() -> void:
 	var out := _arena.spikes_in <= 0.0
 	var warned := not out and _arena.spikes_in <= Arena.SPIKE_WARNING
-	var red := Color(Look.WARNING, 0) if out or warned else BLUNT
+	var red := Color(Look.WARNING, 0)
 	for point: Vector2 in _side.spikes:
 		var works := _works(point)
 		for at: Vector2 in _places(point):
 			_stand(at, _hangs(point))
 			_put(_beds, _foot, Basis.IDENTITY, Color.WHITE if works else DIM)
-			_block(_spot(0, 3, 0), Vector3(62, 3, 2.5), red if works else OFF)
 			if not works:
-				_teeth(REST, 0.0, OFF)
+				_teeth(0.0, 0.0, OFF)
 				continue
-			_teeth(_rise, 0.8 if warned else 0.0, Color(Look.HOT, 0) if out else red)
+			_teeth(_rise, 0.8 if warned else 0.0, Color(Look.HOT, 0) if out else red if warned else STEEL)
+			if not out and not warned:
+				continue
+			_block(_spot(0, 3, 0), Vector3(62, 3, 2.5), red)
+			_block(_spot(0, -8, 7), Vector3(65, 13, 5), Color(Look.INK, 0))
 			if out:
-				_bar(-8, 4.5, 60, 1.0 + _arena.spikes_in / Arena.SPIKE_OUT, Look.WARNING)
-			elif warned:
-				_bar(-8, 4.5, 60, 1.0 - _arena.spikes_in / Arena.SPIKE_WARNING, Look.GOLD[1])
+				_bar(-8, 10, 60, 1.0 + _arena.spikes_in / Arena.SPIKE_OUT, Look.WARNING)
+			else:
+				_bar(-8, 10, 60, 1.0 - _arena.spikes_in / Arena.SPIKE_WARNING, Look.GOLD[1])
 				_exclaim(-23)
 				_exclaim(23)
 
@@ -304,14 +310,15 @@ func _spikes() -> void:
 func _height_of_spikes() -> float:
 	if _arena.spikes_in <= 0.0:
 		return OUT
-	return REST + 4.0 * maxf(0.0, 1.0 - _arena.spikes_in / Arena.SPIKE_WARNING)
+	return RISEN * maxf(0.0, 1.0 - _arena.spikes_in / Arena.SPIKE_WARNING)
 
 
+# As long as they're put away, you see them through the front of their slot, cut short by its bottom.
 func _teeth(tall: float, shiver: float, tint: Color) -> void:
+	var long := minf(OUT, tall + SLOT)
 	for i: int in 5:
-		var x := (i - 2) * 12.8 + sin(_clock * 47.0 + i * 2.0) * shiver
-		var form := Basis(Vector3.BACK, (1 - i % 3) * 0.08 * _up) * Basis(Vector3.UP, i * 1.3)
-		_put(_shards, _spot(x, 4, -7.0 - 8.0 * (i % 2)), form * Basis.from_scale(Vector3(1, tall / 24.0, 1)), tint)
+		var x := (i - 2) * 12.4 + sin(_clock * 47.0 + i * 2.0) * shiver
+		_put(_blades, _spot(x, tall - long, 4), Basis.from_scale(Vector3(1, long / OUT, 1)), tint)
 
 
 # An exclamation mark. Its dot is always at the bottom, even when the bed hangs upside down.
@@ -322,8 +329,7 @@ func _exclaim(x: float) -> void:
 	_block(_spot(x, (17.0 if _up > 0.0 else 32.5) + hop, -4), Vector3(8, 5, 7), gold)
 
 
-# A rack whose rounds rise out of it while it charges. When it's ready they light up and hover
-# over a plus sign.
+# A rack whose rounds rise out of it while it charges. When it's ready they light up and hover.
 func _caches() -> void:
 	for crate: Arena.Cache in _side.caches:
 		var ready_now := crate.cooldown <= 0.0
@@ -336,14 +342,6 @@ func _caches() -> void:
 				var x := Ink.cell_span(i + 1) - 5.0 - Ink.cell_span(_rounds) * 0.5
 				var hover := sin(_clock * 4.0 - i) if ready_now else 0.0
 				_put(_cells, _spot(x, 11.0 * charge - 1.0 + hover, -13), Basis.IDENTITY, Color(1, 1, 1, 0) if ready_now else EMPTY)
-			if ready_now:
-				_plus()
-
-
-func _plus() -> void:
-	_board(-11, 24)
-	_block(_spot(0, -11, 4.25), Vector3(16, 5, 2.5), Color(Look.NEON_CYAN, 0))
-	_block(_spot(0, -11, 4.25), Vector3(5, 16, 2.5), Color(Look.NEON_CYAN, 0))
 
 
 # A gong in a small temple gate. When it's worth hitting, it sways in front of a crown of rays.
