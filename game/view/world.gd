@@ -87,7 +87,7 @@ func side(ground: Arena.Ground) -> Terrain:
 
 ## Once a tick, after the camera has moved. "seen" is the part of the map on screen, in pixels.
 func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
-	_props.begin(flat, dt)
+	_props.begin(flat, dt, eye)
 	if _arena:
 		_follow()
 		# Only one lap of the map turns, the one in the middle of the view.

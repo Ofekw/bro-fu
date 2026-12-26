@@ -1,6 +1,7 @@
 extends "res://game/crew.gd"
 
 const Arena = preload("res://game/arena.gd")
+const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
 const City = preload("res://game/city.gd")
 const Controls = preload("res://game/controls.gd")
@@ -475,6 +476,9 @@ func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
 	for trap: Vector2 in side.spikes:
 		for at: Vector2 in _fixed(arena.mount(trap), 66):
 			_teeth(at.round())
+	for charge: Arena.Charge in side.charges:
+		for at: Vector2 in _fixed(charge.pos, 40):
+			_dynamite(at.round(), charge.way, Color("d8163c"), 0.0)
 	for crate: Arena.Cache in side.caches:
 		for at: Vector2 in _fixed(arena.face(crate.pos), 62):
 			signs.append(_ammo_crate(crate, at))
@@ -680,6 +684,28 @@ func _transfer_door(point: Vector2, at: Vector2, other: Vector2) -> void:
 	box(at.x - 3, at.y + 4, 6, 10, PAPER)
 	for i: int in 4:
 		box(at.x - 11 + i * 3, at.y + 10 + i * 2, 22 - i * 6, 3, VIOLET)
+
+
+# Three sticks of dynamite that lean out from the rock, and how much of their fuse is left.
+func _dynamite(at: Vector2, way: Vector2i, color: Color, burnt: float) -> void:
+	const FUSE: Array[Vector2] = [Vector2(0, -12), Vector2(0, -18), Vector2(5, -22), Vector2(11, -21), Vector2(15, -15)]
+	var side := -1.0 if way.x < 0 else 1.0
+	var up := -1.0 if way.y > 0 or arena.down < 0 else 1.0
+	draw_set_transform(at, 0.22 * side * up, Vector2(side, up))
+	for i: int in 3:
+		box(-14 + i * 9, -14 + absi(i - 1) * 3, 11, 30 - absi(i - 1) * 3, INK)
+	for i: int in 3:
+		box(-12 + i * 9, -12 + absi(i - 1) * 3, 7, 26 - absi(i - 1) * 3, color)
+		box(-12 + i * 9, -12 + absi(i - 1) * 3, 7, 4, PAPER)
+	box(-14, 2, 29, 4, INK)
+	var length := (1.0 - burnt) * (FUSE.size() - 1)
+	for i: int in ceili(length):
+		var end := FUSE[i].lerp(FUSE[i + 1], minf(1.0, length - i))
+		draw_line(FUSE[i], end, INK, 5)
+		draw_line(FUSE[i], end, Color("fddb90"), 2.5)
+		if burnt > 0 and i >= length - 1:
+			kite(end, 8, GOLD)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _teeth(at: Vector2) -> void:
@@ -1231,6 +1257,10 @@ func _wake(p: Cast.Pulse, at: Vector2, forecast: Vector2) -> void:
 func _pulse(p: Cast.Pulse, at: Vector2) -> void:
 	var size := _round_size(p)
 	var color: Color = PAINT[p.caster.id]
+	var blast := p as Blast
+	if blast:
+		_dynamite(at, blast.way, color, blast.age / Blast.FUSE)
+		return
 	var accent: Color = FAMILY_INK[p.family]
 	var twist := time * 14 if p.family in [Family.SPIN, Family.ORBIT, Family.COMET] else 0.0
 	if p.family == Family.SKIP:

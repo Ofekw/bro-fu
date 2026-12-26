@@ -7,6 +7,9 @@ extends Node3D
 ## so a turn costs no more to draw than a still map.
 
 const Arena = preload("res://game/arena.gd")
+const Blast = preload("res://game/blast.gd")
+const Cast = preload("res://game/cast.gd")
+const Charges = preload("res://game/view/props/charges.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Glass = preload("res://game/view/glass.gdshader")
 const Ink = preload("res://game/ink.gd")
@@ -38,6 +41,9 @@ const DOOR := Color("d0a5ff")
 const DOZE := Color(0.62, 0.55, 0.78)
 const ASLEEP := Color("8f6cf4")
 const WAKES := Vector2(150, 70)
+# How often a burning charge beats, and how much nearer than the fight it is, in units.
+const BEATS := 5.0
+const NEARER := 0.65
 # Plum a third of the way to the warning red, for spikes at rest.
 const BLUNT := Color("ab176e")
 # Anything asleep: violet and ink for white parts, and what painted parts keep of their colours.
@@ -63,8 +69,12 @@ var _cells := _part(Models.cell(), 40)
 var _gongs := _part(Models.gong(), 2)
 var _hulls := _part(Models.hull(), 2)
 var _panes := _part(Models.pane(), 64, _glazing())
+var _straps := _part(Charges.strap(), 16)
+var _sticks := _part(Charges.sticks(), 16)
+var _cords := _part(Models.block(), 128)
 
 var _flat: Overlay
+var _eye := Vector3.BACK
 var _arena: Arena
 # The side of the map being furnished, which is the arena or an Arena.Slice: they go by the same
 # names. Then whether it's the one in play, where it stands and which stretch of it shows. Props in
@@ -102,8 +112,9 @@ func dress(night: bool) -> void:
 
 
 ## Once a tick: begin, then furnish each side that shows, then finish.
-func begin(flat: Overlay, dt: float) -> void:
+func begin(flat: Overlay, dt: float, eye: Vector3) -> void:
 	_flat = flat
+	_eye = eye
 	_clock = 0.0 if flat.still else flat.time
 	if flat.arena != _arena:
 		_lay_out(flat.arena)
@@ -123,6 +134,7 @@ func furnish(side: Variant, base: Transform3D, ends: Vector2, square := Vector2.
 	_pads()
 	_doors()
 	_spikes()
+	_charges()
 	_caches()
 	_gong()
 	_lift()
@@ -206,6 +218,64 @@ func _press_down(tint: Color) -> void:
 	_board(-12, 36)
 	_block(_spot(0, -9.5, 4.5), Vector3(6, 10, 3), tint)
 	_chevron(_spot(0, -19.5, 3.5), Vector2(0, -1), 0.75, tint)
+
+
+# Dynamite. It's dark and still until somebody lights it, and then it has their colour.
+func _charges() -> void:
+	for charge: Arena.Charge in _side.charges:
+		_charge(charge.pos, charge.way, -1, 0.0)
+	if not _home or not _flat.series:
+		return
+	for charge: Arena.Charge in _arena.lit:
+		_charge(charge.pos, charge.way, _arena.lit[charge], 0.0)
+	for shot: Cast.Pulse in _flat.series.pulses:
+		var blast := shot as Blast
+		if blast and not blast.burst and not blast.dead:
+			_charge(blast.pos, blast.way, blast.caster.id, blast.age / Blast.FUSE)
+
+
+func _charge(point: Vector2, way: Vector2i, id: int, burnt: float) -> void:
+	var lit := id >= 0
+	var tint := Color.WHITE
+	if lit:
+		# It beats faster and faster, and swells just before it goes off.
+		var beat := 0.0 if _flat.still else 0.5 - 0.5 * cos(TAU * BEATS * burnt * burnt)
+		tint = Color(Look.along(Look.CREW[id], 0.6 * beat), 0)
+	var side := -1.0 if way.x < 0 else 1.0
+	var size := 1.0 + 0.3 * smoothstep(0.74, 1.0, burnt)
+	for at: Vector2 in _copies(point, REACH):
+		_stand(at, way.y > 0 or _arena.down < 0.0)
+		if lit:
+			# In front of the disc that fills its ring, but still over the same pixels.
+			var share := 1.0 - NEARER / _eye.z
+			_here = Transform3D(Basis.from_scale(Vector3.ONE * share), _eye * (1.0 - share)) * _here
+		var form := Basis(Vector3.BACK, -Charges.LEAN * side * _up).scaled(Vector3.ONE * size)
+		_put(_straps, _foot, form, Color.WHITE)
+		_put(_sticks, _foot, form, tint if lit else Charges.PAPER)
+		_fuse(1.0 - burnt, Vector2(side, 1) * size, lit)
+
+
+# How much of it is left, with a spark at the end while it burns.
+func _fuse(left: float, size: Vector2, burns: bool) -> void:
+	var length := left * (Charges.FUSE.size() - 1)
+	for i: int in Charges.FUSE.size() - 1:
+		var share := clampf(length - i, 0, 1)
+		if share <= 0.0:
+			return
+		var from := Charges.FUSE[i].rotated(-Charges.LEAN) * size
+		var step := Charges.FUSE[i + 1].rotated(-Charges.LEAN) * size - from
+		_cord(from + step * share * 0.5, step, step.length() * share + 1.5, 2.6, 2, Charges.CORD)
+		if burns and length <= i + 1:
+			var end := from + step * share
+			for k: int in 3:
+				_cord(end, Vector2.from_angle(_clock * 9.0 + TAU * k / 6.0), 13, 2.2, 6, Color(Look.GOLD[1], 0))
+
+
+# One straight stretch, with a dark rim round it.
+func _cord(middle: Vector2, way: Vector2, tall: float, wide: float, z: float, tint: Color) -> void:
+	var turn := Basis(Vector3.BACK, atan2(way.y * _up, way.x))
+	_add(_cords, Transform3D(turn * Basis.from_scale(Vector3(tall + 3.0, wide + 3.0, 1)), _spot(middle.x, middle.y, z - 1.5)), Color(Look.INK, 0))
+	_add(_cords, Transform3D(turn * Basis.from_scale(Vector3(tall, wide, 1)), _spot(middle.x, middle.y, z)), tint)
 
 
 # Crystals that shoot up out of a bed. They're red while they warn and white-hot while they kill.

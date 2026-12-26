@@ -4,6 +4,7 @@ extends Node3D
 ## Shots are in front of everyone, so nothing ever covers them. The rest lies behind everyone: the light,
 ## the marks, and the part of a volley that hasn't left yet.
 
+const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Look = preload("res://game/view/look.gd")
@@ -169,6 +170,9 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 			lane = (lane + 1) % LANES
 			if shot.age < 0:
 				_wait(flat, shot, lane)
+				continue
+			if shot is Blast:
+				_warn(flat, shot, lane * LANE)
 				continue
 			var path: Path = _paths.get(shot)
 			if not path:
@@ -379,6 +383,20 @@ func _wave(flat: Overlay, shot: Cast.Pulse, spot: Vector2, tint: Color, lift: fl
 	for at: Vector2 in flat._images(spot, reach + 14):
 		if _claim(_blasts, _front, at, reach, id):
 			_waves.put(_at(_facing(shot.velocity), 1.0, at, WAVE - lift), tint, Color(reach, thick, id + 1, 0))
+
+
+# Something in the rock that burns, with the same sign as Late Fee's clock. What burns is one of the props.
+func _warn(flat: Overlay, blast: Cast.Pulse, lift: float) -> void:
+	var tint: Color = Look.CREW[blast.caster.id][0]
+	if blast.burst:
+		_burst(flat, blast, tint, lift)
+		return
+	_mark(flat, blast, tint, 1.0, lift)
+	# There's no clock to watch, so the disc gets an edge. It goes off when that meets the ring.
+	var grown := LATE_REACH * clampf(blast.age / LATE, 0.02, 1)
+	for at: Vector2 in flat._images(blast.pos, LATE_REACH + 14):
+		_marks.put(_at(Basis.IDENTITY, 1.0, at, lift), Color(tint, 0), Color(grown, 0.6, 0, 0))
+		_fills.put(_at(Basis.IDENTITY, grown, at), Color(tint, 0.18))
 
 
 # Everything inside the ring gets hit, for as long as it's there. It starts with a flash that fills it.
