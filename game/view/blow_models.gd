@@ -1,7 +1,7 @@
 extends RefCounted
 ## The shapes of a blow: the rays of a knockout, the plates of a guard, the blades of a perfect block, sparks,
-## dust, and what a pair of boots does to the floor. Sizes are in pixels with y up, and everything points the way
-## it flies, to the right. The layers are those of a shot, for blow.gdshader.
+## dust, what a pair of boots does to the floor, and what flies about a loose head. Sizes are in pixels with y up, and
+## everything points the way it flies, to the right. The layers are those of a shot, for blow.gdshader.
 
 const Shape = preload("res://game/view/shape.gd")
 const Shots = preload("res://game/view/shot_models.gd")
@@ -68,6 +68,65 @@ static func plate() -> ArrayMesh:
 	form.tri(_at(out[0]), _at(low[0]), _at(top[0], RIDGE), Layer.OWNER)
 	form.plate([out[0], out[1], out[2], low[2], low[1], low[0]], 1.5, -1.0, Layer.INK)
 	return form.mesh()
+
+
+# A piece of the ribbon behind a flying head, 1 long and 1 to either side, to be stretched to fit.
+static func ribbon() -> ArrayMesh:
+	const RIDGE := 0.4
+	const OUT := 1.28
+	var form := Form.new()
+	form.quad(Vector3(1, 1, 0), Vector3(1, 0, RIDGE), Vector3(0, 0, RIDGE), Vector3(0, 1, 0), Layer.CORE)
+	form.quad(Vector3(1, 0, RIDGE), Vector3(1, -1, 0), Vector3(0, -1, 0), Vector3(0, 0, RIDGE), Layer.OWNER)
+	form.quad(Vector3(1, OUT, -0.12), Vector3(1, -OUT, -0.12), Vector3(0, -OUT, -0.12), Vector3(0, OUT, -0.12), Layer.INK)
+	return form.mesh()
+
+
+# A scrap of confetti, some 10 pixels long.
+static func scrap() -> ArrayMesh:
+	var form := Form.new()
+	form.quad(Vector3(5, 3.2, 0), Vector3(4.2, -3.2, 0), Vector3(-5, -2.8, 0), Vector3(-4.2, 3.4, 0), Layer.OWNER)
+	return form.mesh()
+
+
+# A star with five points, some 18 pixels wide.
+static func star() -> ArrayMesh:
+	var form := Form.new()
+	var rim := PackedVector2Array()
+	for i: int in 10:
+		rim.append(Vector2.from_angle(TAU * i / 10) * (4.2 if i % 2 else 9.0))
+	for i: int in 10:
+		form.tri(_at(Vector2.ZERO, 4), _at(rim[(i + 1) % 10]), _at(rim[i]), Layer.CORE if i % 2 else Layer.OWNER)
+	form.plate(rim, 1.6, -1.0, Layer.INK)
+	return form.mesh()
+
+
+# A heart, some 18 pixels wide. It goes the way its tip doesn't point.
+static func heart() -> ArrayMesh:
+	var form := Form.new()
+	var rim: PackedVector2Array = [Vector2(0, -9), Vector2(8.6, 0.8), Vector2(9, 4.4), Vector2(6.4, 7.6), Vector2(3, 7.4), Vector2(0, 4.4),
+			Vector2(-3, 7.4), Vector2(-6.4, 7.6), Vector2(-9, 4.4), Vector2(-8.6, 0.8)]
+	for i: int in rim.size():
+		form.tri(_at(Vector2(0, 0.5), 5), _at(rim[(i + 1) % rim.size()]), _at(rim[i]), Layer.CORE if i in [6, 7, 8] else Layer.OWNER)
+	form.plate(rim, 1.8, -1.0, Layer.INK)
+	return _laid(form)
+
+
+# What's left of someone who's out for good, some 32 pixels tall. It goes the way its head points.
+static func ghost() -> ArrayMesh:
+	var form := Form.new()
+	# Upright, from its hem on the right over its head to the other side and back along the points of the hem.
+	var rim: PackedVector2Array = [Vector2(11, -15), Vector2(11, 3), Vector2(7, 12), Vector2(0, 16), Vector2(-7, 12), Vector2(-11, 3),
+			Vector2(-11, -15), Vector2(-7.4, -9.5), Vector2(-3.7, -15), Vector2(0, -9.5), Vector2(3.7, -15), Vector2(7.4, -9.5)]
+	var peak := _at(Vector2(-1.5, 4), 7)
+	for i: int in rim.size():
+		form.tri(peak, _at(rim[(i + 1) % rim.size()]), _at(rim[i]), Layer.CORE if i in [3, 4] else Layer.OWNER)
+	form.plate(rim, 2.0, -1.0, Layer.INK)
+	for face: Array in [[Vector2(-4, 5), 2.4], [Vector2(4, 5), 2.4], [Vector2(0, -1.5), 1.8]]:
+		var hole := _round(face[0], face[1], 6)
+		for i: int in hole.size():
+			hole[i].y = face[0].y + (hole[i].y - face[0].y) * 1.5
+		form.sheet(hole, Geometry2D.triangulate_polygon(hole), 8.0, Layer.INK)
+	return _laid(form)
 
 
 # A lump of dust with a radius of 1.
@@ -169,3 +228,12 @@ static func _kite(along: Vector3, half: float, high: float, ink := Vector3.ZERO)
 
 static func _at(point: Vector2, z := 0.0) -> Vector3:
 	return Vector3(point.x, point.y, z)
+
+
+# Something that was built standing up, on its side: it flies the way its head points.
+static func _laid(form: Form) -> ArrayMesh:
+	var side := Basis(Vector3.BACK, -PI * 0.5)
+	for i: int in form.points.size():
+		form.points[i] = side * form.points[i]
+		form.normals[i] = side * form.normals[i]
+	return form.mesh()

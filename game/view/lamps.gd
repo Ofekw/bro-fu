@@ -1,8 +1,8 @@
 extends RefCounted
 ## Whatever burns lights up the canyon around it, in the colour of whoever it's about: a shot in flight, a fist or
-## a pair of boots that can hit and the floor they land on, the flash as a shot leaves, a hole that was just blasted,
-## a blow that was caught, the whole length of a Bro-Fu, and someone going down, whose light runs out through the neon
-## of the rock in a wave.
+## a pair of boots that can hit and the floor they land on, a head on its leap, the flash as a shot leaves, a hole that
+## was just blasted, a blow that was caught, the whole length of a Bro-Fu, and someone going down or coming back, whose
+## light runs out through the neon of the rock in a wave.
 ## lamps.gdshaderinc does the lighting.
 
 const BroFu = preload("res://game/bro_fu.gd")
@@ -26,6 +26,8 @@ const CATCH := 170.0
 const CATCH_TIME := 0.2
 const KNOCKOUT := 640.0
 const KNOCKOUT_TIME := 0.6
+const RESCUE := 420.0
+const RESCUE_TIME := 0.6
 # A hole lights the rock this far past its rim until it has cooled.
 const RIM := 55.0
 const COOLING := 0.6
@@ -99,6 +101,8 @@ func tick(flat: Overlay, dt: float, paints: Array[ShaderMaterial], dark: float) 
 		var limb := flat.strike(body)
 		if limb.is_finite():
 			lit.append(Lamp.new(limb, LIMB, Look.CREW[body.id][0]))
+		if body.head and body.head.leaping:
+			lit.append(Lamp.new(body.head.pos, LIMB, Look.CREW[body.id][0]))
 	for pair: BroFu in _series.bros if _series else []:
 		if pair.hum > 0.0:
 			for i: int in 2:
@@ -142,6 +146,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			wave.bright = 2.0
 			_fading.append(wave)
 			_fading.append(Lamp.new(at, KNOCKOUT * 0.3, Look.CREW[target][0], KNOCKOUT_TIME * 0.5))
+		&"rescue":
+			var wave := Lamp.new(at, RESCUE, Look.CREW[target][0], RESCUE_TIME, RESCUE)
+			wave.bright = 2.0
+			_fading.append(wave)
+			_fading.append(Lamp.new(at, RESCUE * 0.45, Look.CREW[actor][0], RESCUE_TIME * 0.6))
 		&"beam":
 			for pair: BroFu in _series.bros:
 				if pair.caller == actor:

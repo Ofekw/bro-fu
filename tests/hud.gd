@@ -89,6 +89,7 @@ func _run() -> void:
 	await _ring_opens()
 	await _switch_aside()
 	await _blows()
+	await _ribbon_and_confetti()
 	await _fists_and_boots()
 	await _lit_rock()
 	await _lights_out()
@@ -1662,6 +1663,79 @@ func _blows() -> void:
 			var open := _changed(bare, image, _around(middle + Vector2(side * 24, 8), Vector2(12, 14)))
 			if (open > 100) != (out > 0.0):
 				_fail("The floor should open once the hand is up, on either side of it (%d pixels after %.1f s)" % [open, out])
+
+
+# In 3D, a ribbon hangs behind a loose head for as long as it's in the air, so everyone sees whose it is and where it's
+# going, and in a leap it burns like a shot. Whatever happens to it shows as well, but never in white, since none of that
+# hurts.
+func _ribbon_and_confetti() -> void:
+	_open_air()
+	var bout := game.series
+	var blows := game.stage.blows
+	game.stage.actors.visible = false
+	game.stage.gore.visible = false
+	var owner := bout.fighters[1]
+	owner.hp = 0
+	owner.head = Series.Head.new(Vector2(300, 560), Vector2.RIGHT, 1.0, bout.arena)
+	var head := owner.head
+	var fly := func(ticks: int, step := Vector2.ZERO) -> void:
+		for i: int in ticks:
+			head.pos += step
+			blows.tick(1.0 / 60, game.stage.camera.position)
+	var bare := await _with_shot(null)
+	fly.call(10, Vector2(9, 0))
+	var image := await _picture()
+	var behind := _changed(bare, image, _around(head.pos - Vector2(36, 0), Vector2(24, 12)))
+	var ahead := _changed(bare, image, _around(head.pos + Vector2(30, 0), Vector2(24, 24)))
+	if behind < 250 or ahead:
+		_fail("A flying head should pull a ribbon behind it (%d pixels, %d ahead of it)" % [behind, ahead])
+	# It doesn't reach from one end of a door to the other.
+	fly.call(1, Vector2(400, 0))
+	fly.call(3, Vector2(9, 0))
+	var between := _changed(bare, await _picture(), _around(head.pos - Vector2(220, 0), Vector2(160, 20)))
+	head.grounded = true
+	fly.call(14)
+	var left := _changed(bare, await _picture(), _around(head.pos - Vector2(220, 0), Vector2(320, 40)))
+	if between or left:
+		_fail("No ribbon should hang between two doors, or behind a head that has landed (%d and %d pixels)" % [between, left])
+	# In a leap it bowls over whoever it hits, so it burns, and most of all in front.
+	head.grounded = false
+	head.velocity = Vector2(600, 0)
+	for leap: bool in [true, false]:
+		head.leaping = leap
+		head.tumbling = not leap
+		for i: int in 6:
+			head.pos += Vector2(10, 0)
+			game.stage.tick(0.0, true)
+		var white := _painted(await _picture(), _around(head.pos + Vector2(26, 0), Vector2(12, 12)), Color.WHITE)
+		if (white > 80) != leap:
+			_fail("A head should burn in a leap, and only then (%d pixels %s one)" % [white, "in" if leap else "outside"])
+	var rival := bout.fighters[0]
+	rival.impact = Vector2.RIGHT
+	for middle: Vector2 in [Vector2(380, 560), Vector2(3, 560)]:
+		rival.pos += middle + Vector2(24, 0) - rival.center()
+		bare = await _with_shot(null)
+		var places := [_around(middle, Vector2(90, 80))]
+		if middle.x < 90:
+			places.append(_around(middle + Vector2(bout.arena.width, 0), Vector2(90, 80)))
+		for news: Array in [[&"punt", 0, 1], [&"butt", 1, 0], [&"fizzle", 1, -1], [&"rescue", 3, 1]]:
+			bout.event.emit(news[0], news[1], news[2], middle, 1)
+			fly.call(5)
+			image = await _picture()
+			for place: Rect2i in places:
+				var shown := _changed(bare, image, place)
+				var white := _painted(image, place, Color.WHITE) - _painted(bare, place, Color.WHITE)
+				if shown < 400 / places.size() or white > 0:
+					_fail("A %s at %s should show, but not in white (%d and %d pixels)" % [news[0], middle, shown, white])
+				if news[0] == &"rescue":
+					for id: int in [1, 3]:
+						var color: Color = Main.Ui.Look.CREW[id][0]
+						var scraps := _painted(image, place, color, 45) - _painted(bare, place, color, 45)
+						if scraps < 100 / places.size():
+							_fail("There should be confetti in the color of P%d at %s (%d pixels)" % [id + 1, middle, scraps])
+			fly.call(95)
+			if _changed(bare, await _picture(), places[0]):
+				_fail("Nothing of a %s should be left after a second and a half" % news[0])
 
 
 # In 3D, a fist and a pair of boots burn white like a shot, but only while they can hit someone, and then nobody is in

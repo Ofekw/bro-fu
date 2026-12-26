@@ -1,12 +1,13 @@
 extends Node3D
 ## What a blow leaves in the air: the rays of a knockout, the plates of a shield, a dash and a block, the streaks
-## of a punch and a dive, the wake of a dash, the floor that a pair of boots breaks, and the sparks and dust of all
-## the rest. Everything has the colours of whoever it's about and lies behind the fight, just in front of the rock.
-## White-hot means that it hurts, so nothing here is white.
+## of a punch and a dive, the wake of a dash, the floor that a pair of boots breaks, the ribbon behind a loose head and
+## the confetti when it gets home, and the sparks and dust of all the rest. Everything has the colours of whoever it's
+## about and lies behind the fight, just in front of the rock. White-hot means that it hurts, so nothing here is white.
 
 const Arena = preload("res://game/arena.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Head = preload("res://game/head.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/blow_models.gd")
 const Overlay = preload("res://game/view/overlay.gd")
@@ -41,6 +42,11 @@ const LID := 0.95
 # How far someone gets under the floor before it leaves another ridge behind them, and how long those stay.
 const STRIDE := 12.0
 const SINK := 0.7
+# How many ticks of its flight the ribbon behind a head goes back, and how wide it is to either side: of one that was
+# knocked about, and of one in a leap.
+const RIBBON := 13
+const LOOSE := 6.5
+const LEAP := 9.0
 
 
 # Something that flies off. It points the way it goes, unless it tumbles, and shrinks away.
@@ -64,6 +70,10 @@ class Piece extends RefCounted:
 	var weight := 0.0
 	var turn := 0.0
 	var spin := 0.0
+	# How far it swings to and fro and how fast, and whether it turns over as it does, like a scrap of paper.
+	var sway := 0.0
+	var beat := 0.0
+	var flips := false
 
 	func _init(shape: Part, start: Vector2, speed: Vector2, large: Vector2, inks: Array[Color], lasts: float) -> void:
 		part = shape
@@ -77,7 +87,16 @@ class Piece extends RefCounted:
 	func pose() -> Basis:
 		var t := age / life
 		var now := (size + Vector2.ONE * swell * age) * (Vector2.ONE - fade * t * t)
+		if flips:
+			now.y *= maxf(0.2, absf(cos(beat * age)))
 		return Shots._facing(Vector2.from_angle(turn) if spin else velocity) * Basis.from_scale(Vector3(now.x, now.y, now.y))
+
+	func place() -> Vector2:
+		return at + Vector2(sway * sin(beat * age), 0)
+
+	# Its back is in the shade.
+	func color() -> Color:
+		return dark if flips and cos(beat * age) < 0.0 else tint
 
 	func advance(dt: float) -> void:
 		age += dt
@@ -98,6 +117,7 @@ class Wake extends RefCounted:
 var _parts: Array[Part] = []
 # From the rock outwards, in pixels.
 var _wakes := _part(Models.wake(), 48, -4.0)
+var _ribbon := _part(Models.ribbon(), 256, -3.0)
 var _rays := _part(Models.ray(), 192, 0.0)
 var _puffs := _part(Models.puff(), 128, 4.0)
 var _plates := _part(Models.plate(), 384, 8.0)
@@ -108,6 +128,10 @@ var _slabs := _part(Models.slab(), 24, 13.0)
 var _chips := _part(Models.chip(), 512, 14.0)
 var _ridges := _part(Models.ridge(), 128, 15.0)
 var _mounds := _part(Models.mound(), 12, 16.0)
+var _scraps := _part(Models.scrap(), 192, 17.0)
+var _stars := _part(Models.star(), 64, 18.0)
+var _hearts := _part(Models.heart(), 48, 19.0)
+var _ghosts := _part(Models.ghost(), 16, 20.0)
 var _eyes := _part(Models.eye(), 24, 28.0)
 var _flat: Overlay
 var _series: Series
@@ -120,6 +144,8 @@ var _dashes: Dictionary[int, Wake] = {}
 # Where everyone was a tick ago, and where those under the floor last left a ridge.
 var _places: Dictionary[int, Vector2] = {}
 var _heaps: Dictionary[int, Vector2] = {}
+# Where everyone's head has been in its last few ticks, and how wide its ribbon was there.
+var _flights: Dictionary[int, PackedVector3Array] = {}
 var _dice := RandomNumberGenerator.new()
 
 
@@ -158,6 +184,7 @@ func tick(dt: float, eye: Vector3) -> void:
 			_open(body)
 			_stream(body)
 			_trail(body, passed)
+			_pull(body, passed)
 		_fly(passed)
 	for part: Part in _parts:
 		part.finish()
@@ -170,6 +197,7 @@ func _clear() -> void:
 	_dashes.clear()
 	_places.clear()
 	_heaps.clear()
+	_flights.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
@@ -197,7 +225,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"stomp":
 			_skid(at, up, 0.62, _crew(actor, 0.3))
 		&"clash":
-			_clash(at, _body(actor), _body(target))
+			_clash(at, _body(actor).swing, actor, target)
 		&"thud":
 			_dust(at, up, 9, 1.7)
 			_smash(at, up)
@@ -260,6 +288,26 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 				slab.spin = -9.0 * side * up
 			_smash(soles, up)
 			_dust(soles, up, 9, 1.7)
+		&"coil":
+			_dust(at - Vector2(0, Head.HALF.y * up), up, 3, 0.7)
+		&"hop":
+			_dust(at - Vector2(0, Head.HALF.y * up), up, 2, 0.6)
+		&"leap":
+			var soles := at - Vector2(0, Head.HALF.y * up)
+			_skid(soles, up, 0.66, _crew(actor, 0.3))
+			_dust(soles, up, 7, 1.3)
+		&"punt":
+			_boot(at, _body(target).head.velocity.normalized(), actor)
+		&"butt":
+			# Whoever gets bowled over sees stars. The two sides of the burst are the other way round here: a head is
+			# so small that it would get lost in front of its own colour.
+			var rival := _body(target)
+			_clash(at + _arena.delta(at, rival.center()) * 0.4, rival.impact, target, actor)
+			_dazzle(rival.center() + Vector2(0, 14 * up), up)
+		&"rescue":
+			_cheer(at, up, target, actor, value > 0)
+		&"fizzle":
+			_haunt(at, up, actor)
 		&"bite":
 			# Breathing again, so a small sun comes up behind them.
 			for i: int in RAYS:
@@ -280,12 +328,64 @@ func _burst(victim: Fighter, at: Vector2) -> void:
 			_ray(at + way * 12, way.angle(), 0.95 - 0.3 * off, 1.0, 380.0, inks, 0.17)
 
 
-# Two fists meet, and each side of the star has the colour of who it flies back to.
-func _clash(at: Vector2, one: Fighter, other: Fighter) -> void:
+# Two fists meet, or a head and whoever is in its way, and each side of the star has the colour of who it flies back to.
+# "swing" is the way the first of the two came.
+func _clash(at: Vector2, swing: Vector2, one: int, other: int) -> void:
 	for i: int in RAYS:
 		var way := Vector2.from_angle(TAU * (i + 0.5) / RAYS)
-		var near := one if way.dot(one.swing) < 0 else other
-		_ray(at, way.angle(), (0.9 if i % 2 else 0.6) * (0.85 + 0.3 * absf(way.dot(one.swing))), 1.1, 330.0, _crew(near.id, 0.3), 0.28)
+		var near := one if way.dot(swing) < 0 else other
+		_ray(at, way.angle(), (0.9 if i % 2 else 0.6) * (0.85 + 0.3 * absf(way.dot(swing))), 1.1, 330.0, _crew(near, 0.3), 0.28)
+
+
+# A boot sends a head off this way, and the star at its toe has the colour of whoever did it.
+func _boot(at: Vector2, way: Vector2, id: int) -> void:
+	for i: int in 8:
+		var angle := way.angle() + TAU * (i + 0.5) / 8
+		_ray(at - way * 8, angle, 0.72 if i % 2 else 0.5, 1.0, 300.0, _crew(id, 0.3), 0.22)
+
+
+# Gold stars that hop off someone's head to both sides and drop.
+func _dazzle(at: Vector2, up: float) -> void:
+	for i: int in 5:
+		var way := Vector2(0, up).rotated((i - 2) * 0.6)
+		var star := _throw(_stars, at + way * 12, way * _dice.randf_range(280, 400), Vector2.ONE * _dice.randf_range(0.75, 1.15), _gold(1), 0.6)
+		star.drag = 1.5
+		star.weight = 900.0 * _arena.down
+		star.turn = _dice.randf_range(0, TAU)
+		star.spin = _dice.randf_range(5, 10) * (1 if i % 2 else -1)
+
+
+# Someone is back in the fight: a burst of confetti in their colour and their teammate's, which takes its time to come
+# down, while a few hearts go up. There's more of it all if they were caught in mid-air.
+func _cheer(at: Vector2, up: float, back: int, mate: int, caught: bool) -> void:
+	var inks: Array[Array] = [_crew(back, 0), _crew(mate, 0), _gold(0), _crew(back, 0), _crew(mate, 0)]
+	for i: int in 54 if caught else 36:
+		var way := Vector2(0, up).rotated(_dice.randf_range(-1.5, 1.5))
+		var scrap := _throw(_scraps, at + way * 14, way * _dice.randf_range(180, 720), Vector2.ONE * _dice.randf_range(0.7, 1.25),
+				inks[i % inks.size()], _dice.randf_range(0.7, 1.25))
+		scrap.drag = 4.5
+		scrap.weight = 430.0 * _arena.down
+		scrap.turn = _dice.randf_range(0, TAU)
+		scrap.spin = _dice.randf_range(-4, 4)
+		scrap.sway = _dice.randf_range(3, 9)
+		scrap.beat = _dice.randf_range(9, 16)
+		scrap.flips = true
+	var most := 7 if caught else 5
+	for i: int in most:
+		var off := i - (most - 1) * 0.5
+		var heart := _throw(_hearts, at + Vector2(off * 15, 0), Vector2(off * 16, _dice.randf_range(110, 190) * up),
+				Vector2.ONE * _dice.randf_range(0.8, 1.2), _crew(mate if i % 2 else back, 1), _dice.randf_range(0.8, 1.2))
+		heart.sway = _dice.randf_range(2, 6)
+		heart.beat = _dice.randf_range(6, 9)
+		heart.flips = true
+
+
+# Someone is out for good, and their ghost goes up from where they were last.
+func _haunt(at: Vector2, up: float, id: int) -> void:
+	var ghost := _throw(_ghosts, at + Vector2(0, 18 * up), Vector2(0, 105 * up), Vector2.ONE * 1.4, _crew(id, 1), 1.5)
+	ghost.sway = 8.0
+	ghost.beat = 6.0
+	_spray(at, _color(id), 6, 160)
 
 
 # Rays that shoot away along a floor, or the top of a head, to both sides.
@@ -473,9 +573,9 @@ func _throw(part: Part, at: Vector2, velocity: Vector2, size: Vector2, inks: Arr
 func _fly(dt: float) -> void:
 	for piece: Piece in _pieces:
 		var pose := piece.pose()
-		var at := piece.at + (_middle(piece.home) if piece.home else Vector2.ZERO)
+		var at := piece.place() + (_middle(piece.home) if piece.home else Vector2.ZERO)
 		for spot: Vector2 in _flat._images(at, 90):
-			piece.part.put(Shots._at(pose, 1.0, spot), piece.tint, piece.dark)
+			piece.part.put(Shots._at(pose, 1.0, spot), piece.color(), piece.dark)
 		piece.advance(dt)
 	_pieces = _pieces.filter(func(piece: Piece) -> bool: return piece.age < piece.life)
 
@@ -546,6 +646,42 @@ func _trail(body: Fighter, dt: float) -> void:
 	var streak := Shots._facing(-way) * Basis.from_scale(Vector3(long / Models.WAKE, sqrt(left), 1))
 	for spot: Vector2 in _flat._images(wake.to, 130):
 		_wakes.put(Shots._at(streak, 1.0, spot), inks[0], inks[1])
+
+
+# A head in the air pulls a ribbon behind it, so everyone sees whose it is and where it's going. In a leap, when it can
+# bowl someone over, that's wider, and burns for the most part (shots.gd). A head that only hops along has none.
+func _pull(body: Fighter, dt: float) -> void:
+	var head := body.head
+	var flight: PackedVector3Array = _flights.get(body.id, PackedVector3Array())
+	if not head and flight.is_empty():
+		return
+	if dt > 0.0:
+		var at := head.pos if head else Vector2(flight[-1].x, flight[-1].y)
+		var wide := 0.0
+		if head and not head.grounded:
+			wide = LEAP if head.leaping else LOOSE if head.tumbling else 0.0
+		elif head and flight and flight[-1].z == LEAP:
+			# It missed.
+			_dust(at + Vector2(0, Head.HALF.y * head.down), -head.down, 7, 1.3)
+		flight.append(Vector3(at.x, at.y, wide))
+		if flight.size() > RIBBON:
+			flight = flight.slice(-RIBBON)
+		_flights[body.id] = flight
+	var inks := _crew(body.id, 0.3)
+	var shown := false
+	for i: int in range(1, flight.size()):
+		var from := Vector2(flight[i - 1].x, flight[i - 1].y)
+		var way := _arena.delta(from, Vector2(flight[i].x, flight[i].y))
+		var wide := flight[i].z * (1.0 - float(flight.size() - 1 - i) / (RIBBON - 1))
+		shown = shown or flight[i].z > 0.0
+		# It has gone through a door if that's too far for a tick.
+		if wide < 0.5 or way.length() < 0.5 or way.length() > 60:
+			continue
+		var piece := Shots._facing(way) * Basis.from_scale(Vector3(way.length() + 1.5, wide, wide))
+		for spot: Vector2 in _flat._images(from, 60):
+			_ribbon.put(Shots._at(piece, 1.0, spot), inks[0], inks[1])
+	if not head and not shown:
+		_flights.erase(body.id)
 
 
 # The way someone has come on a punch or a dive.

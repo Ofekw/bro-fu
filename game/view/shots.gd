@@ -1,6 +1,6 @@
 extends Node3D
 ## Every shot in the air: the round, its trail, the light round it, and a mark where it will land. There's the same
-## light round a fist or a pair of boots that can hit.
+## light round a fist or a pair of boots that can hit, and a loose head in a leap burns like a shot.
 ## Shots are in front of everyone, so nothing ever covers them but whoever fired them, for as long as they're still on
 ## top of each other. The rest lies behind everyone: the light, the marks, and the part of a volley that hasn't left yet.
 
@@ -50,6 +50,12 @@ const FLASH := 0.1
 const FLARE := -56.0
 # How far the light of a fist or a pair of boots reaches.
 const BLOW := 46.0
+# How many ticks of its leap the tail of a head shows, how far behind its front that lies so that the two become one
+# shape, how far its light reaches and how far the front can turn in a tick.
+const LEAP := 11
+const SEAM := -1.9
+const LEAP_GLOW := 58.0
+const TIP_OVER := 0.35
 # How long the floor burns once a pair of boots has hit it, and how far that lights up.
 const SPARK := 0.08
 const LIT := 66.0
@@ -98,6 +104,12 @@ class Path extends RefCounted:
 			spots.resize(TICKS + 1)
 
 
+# A loose head in a leap: where it has been since it took off, newest first, and the way its front points.
+class Leap extends RefCounted:
+	var spots := PackedVector2Array()
+	var angle: float
+
+
 # A shot has just left from here. The star stays behind when it flies on.
 class Flash extends RefCounted:
 	var at: Vector2
@@ -116,8 +128,10 @@ var _flashes: Array[Flash] = []
 # What the shaders need to know of the zones of bursts and waves, and of the bursts still to come.
 var _blasts := PackedVector4Array()
 var _zones := PackedVector4Array()
-# From the front to right behind each fighter.
+# From the front to right behind each fighter and, last, behind the heads of those who are out.
 var _tucks: Array[Transform3D] = []
+# Every head that's in a leap, by whose it is.
+var _leaps: Dictionary[int, Leap] = {}
 # One wave for each player and way that some are flying.
 var _swells: Array[Cast.Pulse] = []
 # In the order of Family.
@@ -135,6 +149,8 @@ var _sparks := _part(Models.spark(), 16)
 var _waves := _part(Models.ring([0.0], 1.2, 24, Models.WAVE, true), MOST, true)
 var _rings := _part(Models.ring([0.0]), MOST, true)
 var _trails := _part(Models.trail(), MOST, true)
+var _noses := _part(Models.nose(), 24)
+var _tails := _part(Models.trail(Models.LEAP), 24, true)
 var _glows := _part(Models.disc(), MOST * 3, false, _back, Look.glow())
 var _fills := _part(Models.disc(Models.Kind.PATCH), MOST, false, _back, Look.glow())
 var _marks := _part(Models.ring([0.0], PI, 64, Models.WARNING), MOST, true, _back, Look.mark())
@@ -166,7 +182,7 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 	_front.transform = _layer(AHEAD, eye)
 	_back.transform = _layer(BEHIND, eye)
 	_tucks.clear()
-	for id: int in Look.CREW.size():
+	for id: int in Look.CREW.size() + 1:
 		_tucks.append(_front.transform.affine_inverse() * _layer(Actors.AHEAD + id * Actors.APART - TUCK, eye))
 	var paths: Dictionary[Cast.Pulse, Path] = {}
 	_blasts.clear()
@@ -195,6 +211,7 @@ func tick(flat: Overlay, eye: Vector3) -> void:
 			_fly(flat, shot, path, lane)
 		_flare(flat)
 		_strike(flat)
+		_leap(flat)
 		_land(flat)
 		_stay_clear(flat)
 	_paths = paths
@@ -273,6 +290,39 @@ func _strike(flat: Overlay) -> void:
 		if limb.is_finite():
 			for at: Vector2 in flat._images(limb, 60):
 				_glows.put(_at(Basis.IDENTITY, BLOW, at), Color(Look.CREW[body.id][0], 1.0))
+
+
+# A loose head in a leap bowls over any rival it hits, so it burns like a shot. One that somebody kicked doesn't.
+func _leap(flat: Overlay) -> void:
+	for body: Fighter in flat.series.fighters:
+		var head := body.head
+		if not head or not head.leaping:
+			_leaps.erase(body.id)
+			continue
+		if not _leaps.has(body.id):
+			_leaps[body.id] = Leap.new()
+			_leaps[body.id].angle = head.velocity.angle()
+		var leap := _leaps[body.id]
+		# It has gone through a door if that's too far for a tick.
+		if leap.spots and flat.arena.delta(leap.spots[0], head.pos).length() > 60:
+			leap.spots.clear()
+		if leap.spots.is_empty() or leap.spots[0] != head.pos:
+			leap.spots.insert(0, head.pos)
+			if leap.spots.size() > LEAP + 1:
+				leap.spots.resize(LEAP + 1)
+			# At the top of a steep leap it tips over.
+			leap.angle = rotate_toward(leap.angle, head.velocity.angle(), TIP_OVER)
+		var tint := Color(Look.CREW[body.id][0], 1.0)
+		var place := _tucks[Look.CREW.size()]
+		var way := _bend(flat, leap.spots)
+		var end := Vector2(way.z, -way.w)
+		for at: Vector2 in flat._images(head.pos, 200):
+			_noses.put(place * _at(_facing(Vector2.from_angle(leap.angle)), 1.0, at), tint)
+			_glows.put(_at(Basis.IDENTITY, LEAP_GLOW, at), tint)
+			if end.length() > 8:
+				_tails.put(place * _at(Basis.IDENTITY, 1.0, at, SEAM), tint, Color(way.x, way.y, way.z, way.w))
+				var light := _facing(end) * Basis.from_scale(Vector3(end.length() * 0.62, 40, 1))
+				_glows.put(_at(light, 1.0, at + end * 0.3), Color(tint, 0.9))
 
 
 # A dive ends in the floor. All of its heat goes into that at once, right where the boots are and no wider, and then
@@ -376,16 +426,20 @@ func _fly(flat: Overlay, shot: Cast.Pulse, path: Path, lane: int) -> void:
 
 # Where a shot was halfway along its trail and at the end, from where it is now and with y up.
 func _way_back(flat: Overlay, shot: Cast.Pulse, path: Path) -> Vector4:
-	var last := path.spots.size() - 1
-	var end := flat.arena.delta(path.spots[0], path.spots[last])
-	var halfway := (flat.arena.delta(path.spots[0], path.spots[last / 2])
-			+ flat.arena.delta(path.spots[0], path.spots[(last + 1) / 2])) * 0.5
+	var way := _bend(flat, path.spots)
 	# One that has only just left hasn't come far, but it has to show at once which way it's off to. Orbit's go
 	# round their owner first.
-	if last < TICKS and (shot.empty_gun or shot.family != Family.ORBIT):
-		var rest := shot.velocity.normalized() * maxf(0.0, LEAST - end.length())
-		end -= rest
-		halfway -= rest * 0.5
+	if path.spots.size() <= TICKS and (shot.empty_gun or shot.family != Family.ORBIT):
+		var rest := shot.velocity.normalized() * maxf(0.0, LEAST - Vector2(way.z, way.w).length())
+		way -= Vector4(rest.x * 0.5, rest.y * -0.5, rest.x, -rest.y)
+	return way
+
+
+# The same for anything that has been in these places, newest first.
+func _bend(flat: Overlay, spots: PackedVector2Array) -> Vector4:
+	var last := spots.size() - 1
+	var end := flat.arena.delta(spots[0], spots[last])
+	var halfway := (flat.arena.delta(spots[0], spots[last / 2]) + flat.arena.delta(spots[0], spots[(last + 1) / 2])) * 0.5
 	return Vector4(halfway.x, -halfway.y, end.x, -end.y)
 
 

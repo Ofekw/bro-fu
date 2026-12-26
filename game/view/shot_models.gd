@@ -21,6 +21,8 @@ const WARNING := [1.9, 1.9, 1.25, 0.0]
 const TAIL := [0.0, 9.0, 7.6, 5.0]
 const TIP := [0.0, 1.0, 0.95, 0.62]
 const TAPER := [0.0, 1.3, 1.3, 0.9]
+# The same as TAIL for a loose head in a leap, which is far larger than a round.
+const LEAP := [0.0, 21.0, 19.0, 15.6]
 # From the size of a hero's gun to pixels. In the air it's half as large again as in the hand.
 const GUN := 65.0
 
@@ -331,14 +333,14 @@ static func ring(middles: Array[float], half := PI, steps := 64, line := LINE, c
 	return form.mesh()
 
 
-static func trail() -> ArrayMesh:
+static func trail(tail := TAIL) -> ArrayMesh:
 	const STEPS := 8
 	var form := Form.new(Kind.TRAIL)
 	for layer: int in [Layer.INK, Layer.OWNER, Layer.CORE]:
 		var spots: Array[Vector2] = []
 		for i: int in STEPS + 1:
 			var share := float(i) / STEPS
-			spots.append(Vector2(TIP[layer] * share, TAIL[layer] * pow(1.0 - share, TAPER[layer])))
+			spots.append(Vector2(TIP[layer] * share, tail[layer] * pow(1.0 - share, TAPER[layer])))
 		for i: int in STEPS:
 			var a := spots[i]
 			var b := spots[i + 1]
@@ -348,6 +350,19 @@ static func trail() -> ArrayMesh:
 					corners.reverse()
 				for k: int in [0, 1, 2, 0, 2, 3]:
 					form.corner(_at(corners[k], layer * STEP), Vector3(0, side, 1), layer)
+	return form.mesh()
+
+
+# What a loose head in a leap flies in. The head hides the middle of it, so what shows is a white-hot front that comes to
+# a point, and a line all round.
+static func nose() -> ArrayMesh:
+	const SIZE := 1.25
+	var rim := PackedVector2Array()
+	for at: Vector2 in [Vector2(27, 0), Vector2(20, 7), Vector2(10, 11.5), Vector2(0, 12.5), Vector2(-8, 11), Vector2(-14, 6),
+			Vector2(-14, -6), Vector2(-8, -11), Vector2(0, -12.5), Vector2(10, -11.5), Vector2(20, -7)]:
+		rim.append(at * SIZE)
+	var form := Form.new()
+	form.stone(rim, Vector3(0, 0, 6))
 	return form.mesh()
 
 
