@@ -26,10 +26,8 @@ const ASIDE := 118.0
 # How big the word on top is, and where the chosen fighter's suit is explained.
 const TITLE := 64.0
 const SUIT := 432.0
-# The button that ends the match, how big a stone beside a cap is, and the gap between two caps with stones.
+# The button that ends the match.
 const END := Rect2(832, 576, 240, 58)
-const MARK := 13.0
-const GROUPS := 26.0
 
 
 # Where each player's stone stands, by seat.
@@ -142,10 +140,10 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 		Seats.draw(on, button, button.box.has_point(controls.pointer), waiting and button.key == KEY_F and button.caps, warm)
 	_suit(on, controls, series)
 	Menu.plate(on, Icon.PLAY + " RESUME", Menu.MAIN, 40, true, over == KEY_ENTER, warm)
-	_caps(on, controls, KEY_ENTER, "START", caller, Menu.MAIN)
+	Seats.caps(on, controls, KEY_ENTER, "START", caller, Vector2(Menu.MAIN.get_center().x, Menu.CAPS))
 	if table.has(KEY_ESCAPE):
 		Menu.plate(on, Icon.EXIT + " END MATCH", END, 20, false, over == KEY_ESCAPE)
-		_caps(on, controls, KEY_ESCAPE, "BACK", caller, END)
+		Seats.caps(on, controls, KEY_ESCAPE, "BACK", caller, Vector2(END.get_center().x, Menu.CAPS), false)
 	Menu.common(on, over, "Y")
 	if notice:
 		Menu.note(on, notice)
@@ -204,33 +202,3 @@ static func _suit(on: CanvasItem, controls: Controls, series: Series) -> void:
 	Badge.draw(on, body.id, Vector2(632 - Type.width(label, 24) * 0.5, SUIT + 12), 17)
 	Type.draw(on, label, Vector2(662, SUIT), 24, Look.POWER[family] if family else Look.PAPER, Type.MID, 3.5, Look.INK)
 	Type.draw(on, line, Vector2(640, SUIT + 38), 16, Look.PAPER, Type.MID, 3.0, Look.INK)
-
-
-# What presses a button here. In front of what ends the break stand the stones of everyone who can press it: only
-# whoever called it, or all who play once it's open.
-static func _caps(on: CanvasItem, controls: Controls, key: Key, button: String, caller: int, box: Rect2) -> void:
-	var row: Array[Menu.Cap] = []
-	if caller < 0:
-		row.append_array(Menu.presses(key, ""))
-	if caller >= 0 or (caller == Controls.EMPTY and Menu.pads):
-		row.append(Menu.Cap.new(button, true))
-	var stones: Array[Array] = []
-	var wide := -GROUPS
-	for cap: Menu.Cap in row:
-		var whose := places(controls).keys().filter(func(id: int) -> bool:
-			var source := controls.seats[id].source
-			return key == KEY_ENTER and (source >= 0 if cap.pad else source == Controls.WASD) and caller in [source, Controls.EMPTY])
-		stones.append(whose)
-		wide += _room(whose) + Menu.cap_width(cap, Menu.PROMPT) + GROUPS
-	var at := Vector2(box.get_center().x - wide * 0.5, Menu.CAPS)
-	for i: int in row.size():
-		for k: int in stones[i].size():
-			Badge.draw(on, stones[i][k], at + Vector2(MARK + k * 32.0, 0), MARK)
-		at.x += _room(stones[i])
-		var cap := Menu.cap_width(row[i], Menu.PROMPT)
-		Menu.cap(on, row[i], at + Vector2(cap * 0.5, 0), Menu.PROMPT)
-		at.x += cap + GROUPS
-
-
-static func _room(stones: Array) -> float:
-	return stones.size() * 32.0 + (4.0 if stones else 0.0)

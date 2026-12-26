@@ -1,6 +1,8 @@
 extends RefCounted
-## The small buttons at the seats: how each player leaves, and how somebody new gets in.
+## The small buttons at the seats: how each player leaves, and how somebody new gets in. And whose turn it is to
+## press something.
 
+const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Look = preload("res://game/view/look.gd")
@@ -12,6 +14,10 @@ const Type = preload("res://game/ui/type.gd")
 const TALL := 35.0
 const WORD := 17.0
 const PICTURE := 22.0
+# How big a stone beside a cap is, how much room it takes, and the gap between two caps with stones.
+const MARK := 13.0
+const STEP := 32.0
+const GROUPS := 26.0
 
 
 class Chip extends RefCounted:
@@ -62,3 +68,32 @@ static func draw(on: CanvasItem, button: Chip, near: bool, lit := false, warm :=
 	var middle := button.box.get_center().y
 	Type.draw(on, button.label, Vector2(button.box.position.x + 12.0, middle - button.size * 0.5), button.size, Look.INK if lit else Look.LILAC if idle and not near else Look.PAPER)
 	Menu.keys(on, button.caps, Vector2(button.box.end.x - 12.0 - Menu.span(button.caps, Menu.PROMPT) * 0.5, middle), Menu.PROMPT)
+
+# What presses a button. In front of each cap stand the stones of everyone who can press it: only the player with
+# the device "caller", or everyone who plays if that's EMPTY.
+static func caps(on: CanvasItem, controls: Controls, key: Key, button: String, caller: int, at: Vector2, named := true) -> void:
+	var row: Array[Menu.Cap] = []
+	if caller < 0:
+		row.append_array(Menu.presses(key, ""))
+	if caller >= 0 or (caller == Controls.EMPTY and Menu.pads):
+		row.append(Menu.Cap.new(button, true))
+	var stones: Array[Array] = []
+	var wide := -GROUPS
+	for cap: Menu.Cap in row:
+		var whose := controls.card_order().filter(func(id: int) -> bool:
+			var source := controls.seats[id].source
+			return named and (source >= 0 if cap.pad else source == Controls.WASD) and caller in [source, Controls.EMPTY])
+		stones.append(whose)
+		wide += _room(whose) + Menu.cap_width(cap, Menu.PROMPT) + GROUPS
+	at.x -= wide * 0.5
+	for i: int in row.size():
+		for k: int in stones[i].size():
+			Badge.draw(on, stones[i][k], at + Vector2(MARK + k * STEP, 0), MARK)
+		at.x += _room(stones[i])
+		var cap := Menu.cap_width(row[i], Menu.PROMPT)
+		Menu.cap(on, row[i], at + Vector2(cap * 0.5, 0), Menu.PROMPT)
+		at.x += cap + GROUPS
+
+
+static func _room(stones: Array) -> float:
+	return stones.size() * STEP + (4.0 if stones else 0.0)

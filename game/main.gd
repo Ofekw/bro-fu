@@ -174,8 +174,8 @@ func _input(event: InputEvent) -> void:
 		if cue == Controls.Cue.JOIN and controls.humans().size() == people and chosen not in stand_ins:
 			_fill(stand_ins) # The new computer player comes on top of those already standing there.
 		_choose_next()
-	if cue == Controls.Cue.SOLO and not controls.lineup().is_empty():
-		return
+	if cue == Controls.Cue.SOLO and controls.lineup() not in [[], [controls.seat_of(Settings.device_of(event))]]:
+		return # It's for one person, and somebody else has a seat.
 	if series and series.phase == Series.Phase.DONE and series.clock < Series.RESULT_GUARD and cue in [Controls.Cue.START, Controls.Cue.BACK]:
 		return
 	if cue == Controls.Cue.BACK and controls.leave_guard > 0.0:
@@ -489,9 +489,9 @@ func _save_setup() -> void:
 
 
 func _open_settings(device: int) -> void:
-	# The editor opens on the opener's own seat. In the lobby, opening it is a sign of
-	# wanting to play, so an unseated device takes an empty seat for as long as the
-	# editor is open. Saving keeps the seat; cancelling hands it back.
+	# The editor opens on the opener's own seat. Before a match, a device without one
+	# borrows an empty seat for as long as the editor is open. It only keeps that seat by
+	# saving new buttons, because they belong to the seat.
 	notice_time = 0.0
 	var seat := controls.seat_of(device)
 	if seat < 0 and paused:
@@ -514,9 +514,9 @@ func _open_settings(device: int) -> void:
 	_settings_cursor = cursor
 
 
-func _close_settings(saved: bool) -> void:
-	# Cancel also returns a temporary seat if the CPU took over for a lost pad.
-	if not saved and _settings_join >= 0:
+func _close_settings(keep := false) -> void:
+	# A borrowed seat goes back even if the CPU took over for a lost pad.
+	if not keep and _settings_join >= 0:
 		var borrowed := controls.seats[_settings_join]
 		if settings.opener_device in [borrowed.source, borrowed.returning_source]:
 			borrowed.assign(Controls.EMPTY)
@@ -559,7 +559,9 @@ func _settings_input(event: InputEvent) -> void:
 		return
 	_press([Controls.Cue.NONE, Controls.Cue.SELECT, Controls.Cue.START, Controls.Cue.BACK][action])
 	notice_time = 0.0
+	var keep := false
 	if action == Settings.Action.APPLY:
+		keep = _settings_join >= 0 and not controls.seats[_settings_join].layout.matches(settings.layouts[_settings_join])
 		var gap := _unbound_note(settings.layouts)
 		if not _apply_settings():
 			_press(Controls.Cue.NEED_DEVICE)
@@ -567,7 +569,7 @@ func _settings_input(event: InputEvent) -> void:
 			return
 		_note("SETTINGS SAVED" + gap)
 	if action != Settings.Action.EDIT:
-		_close_settings(action == Settings.Action.APPLY)
+		_close_settings(keep)
 
 
 # Sound and full screen work on every page. This is the one an event asks for, as its key.
@@ -691,7 +693,7 @@ func _pad_changed(device: int, connected: bool) -> void:
 	if device == pause_owner:
 		pause_owner = Controls.EMPTY # The owner is gone, so the break opens to everyone.
 	if settings and settings.owner_device == device:
-		_close_settings(false) # Only that pad could close its editor, so close it unsaved.
+		_close_settings() # Only that pad could close its editor, so close it unsaved.
 	if controls.disconnect_pad(device):
 		if series and series.phase != Series.Phase.DONE and not paused:
 			_set_pause(true)

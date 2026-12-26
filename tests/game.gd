@@ -395,12 +395,27 @@ func _title_settings() -> void:
 	_click(Hud.SOLO.get_center())
 	if not game.series or game.controls.seat_of(Controls.WASD) != 0 or game.controls.seats[1].source != Controls.CPU:
 		_fail("Cancelling after a temporary pad disconnect must not leave a CPU blocking Solo")
+	# Whoever saves a rule comes back to the title as it was. Whoever saves new buttons keeps the seat they belong to,
+	# and Solo is theirs then.
 	_boot()
 	_key(KEY_O)
+	_key(KEY_RIGHT)
+	_key(KEY_ENTER)
+	if game.settings or game.page != Controls.Page.TITLE or not game.controls.lineup().is_empty():
+		_fail("Saving a rule from the title must return the temporary seat")
+	_key(KEY_SPACE)
+	if not game.series or game.series.players != [0, 1] or game.controls.seats[0].source != Controls.WASD:
+		_fail("Changing a rule, saving and Space must start Solo")
+	_boot()
+	_key(KEY_O)
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
 	_key(KEY_ENTER)
 	_pad(9, JOY_BUTTON_X)
-	if game.settings or game.series or game.page != Controls.Page.TITLE or game.controls.seat_of(Controls.WASD) != 0:
-		_fail("Saving from the title must keep the opener seated and disable Solo")
+	if game.settings or game.series or game.controls.lineup() != [0] or game.controls.seat_of(Controls.WASD) != 0:
+		_fail("Saving new buttons from the title must keep their owner's seat, and Solo from anyone else")
+	_key(KEY_SPACE)
+	if not game.series or game.series.players != [0, 1] or game.controls.seats[0].source != Controls.WASD or game.controls.seats[1].source != Controls.CPU:
+		_fail("Changing a button, saving and Space must start Solo")
 
 
 func _team_setup() -> void:
@@ -1085,8 +1100,13 @@ func _seat_controls() -> void:
 		_fail("Cancelling must put the selection back where it was")
 	_key(KEY_O)
 	_key(KEY_ENTER)
+	if game.settings or game.controls.seat_of(Controls.WASD) != -1:
+		_fail("Saving must hand that seat back too, as long as its buttons are the same")
+	_key(KEY_O)
+	game.settings.layouts[2].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	_key(KEY_ENTER)
 	if game.settings or game.controls.seat_of(Controls.WASD) != 2:
-		_fail("Saving must keep the player who joined by opening Settings")
+		_fail("Whoever saves new buttons must keep the seat they belong to")
 	_pad(5, JOY_BUTTON_LEFT_SHOULDER)
 	screen = game.settings
 	if not screen or screen.seat != 1 or game.controls.seat_of(5) != 1:

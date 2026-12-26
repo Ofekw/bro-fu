@@ -10,6 +10,7 @@ const MatchHud = preload("res://game/ui/match_hud.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Results = preload("res://game/ui/pages/results.gd")
+const Seats = preload("res://game/ui/seats.gd")
 const Stage = preload("res://game/view/stage.gd")
 
 # Something this many units wide broke through the ledge behind the menus or landed on it, at a point on the screen.
@@ -173,10 +174,12 @@ func _title() -> void:
 	var over := Menu.find(TITLE, controls.pointer)
 	Menu.plate(self, Icon.PLAY + " PLAY", Menu.MAIN, 46, true, over == KEY_ENTER, Menu.warmth(time, options.still))
 	Menu.caps(self, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.PROMPT)
-	# Once someone holds a seat, a game against one computer player is no longer on offer.
-	if controls.lineup().is_empty():
+	# A game against one computer player is on offer while no more than one person has a seat, and then it's theirs.
+	var people := controls.humans()
+	if controls.lineup() == people and people.size() < 2:
+		var whose := controls.seats[people[0]].source if people else Controls.EMPTY
 		Menu.plate(self, Icon.SOLO + " SOLO", Menu.OTHER, 28, false, over == KEY_SPACE)
-		Menu.caps(self, KEY_SPACE, "X", Vector2(Menu.OTHER.get_center().x, Menu.CAPS), Menu.PROMPT)
+		Seats.caps(self, controls, KEY_SPACE, "X", whose, Vector2(Menu.OTHER.get_center().x, Menu.CAPS))
 	Menu.common(self, over)
 	if notice:
 		Menu.note(self, notice)
