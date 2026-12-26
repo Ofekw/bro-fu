@@ -278,9 +278,10 @@ var _blazing := false
 var _eerie := false
 var _leap := Vector2.UP
 var _haze: ShaderMaterial
-# Where its meshes are kept, and how much of the band shows.
+# Where its meshes are kept, how much of the band shows, and what else hangs on a bro's near and far foot.
 var _key := 0
 var _banded := 0.0
+var _shod: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 
 
 static func build(who: int, power: int, which := -1) -> Node3D:
@@ -370,10 +371,17 @@ func _dress_up() -> void:
 	add_child(_inner)
 	if not _extras.has(_key):
 		_extras[_key] = Roster.LIST[bro].body.new().extras()
-	for mesh: Mesh in [_meshes[_key], _extras[_key], Hilts.mesh(Roster.LIST[bro].hilt), null, null]:
+	if not _bared.has(_key):
+		_bared[_key] = Roster.LIST[bro].body.new().bared()
+	for mesh: Mesh in [_meshes[_key], _extras[_key], Hilts.mesh(Roster.LIST[bro].hilt), _bared[_key], null]:
 		_parts.append(_part(mesh))
 		_inner.add_child(_parts[-1])
 	_parts[1].visible = false
+	_parts[3].visible = false
+	var owners := figure.pieces()
+	for bone: int in range(Physique.TRAIL, owners.size()):
+		if owners[bone] in [Physique.CALF, Physique.FAR_CALF]:
+			_shod[0 if owners[bone] == Physique.CALF else 1].append(bone)
 	_light = Hilts.beam(Roster.INKS[player])
 	_inner.add_child(_light)
 	_ready_up()
@@ -654,8 +662,9 @@ func pose(body: Fighter, dt: float) -> void:
 # Hands the body over and starts a new one, ready for its return.
 func _fall(body: Fighter) -> void:
 	if undead:
-		figure.bones[Physique.OFF_FORE] = figure.bones[Physique.BARE]
-		figure.bones[Physique.FORE] = figure.bones[Physique.BARE + 1]
+		if bro < 0:
+			figure.bones[Physique.OFF_FORE] = figure.bones[Physique.BARE]
+			figure.bones[Physique.FORE] = figure.bones[Physique.BARE + 1]
 		for i: int in _crown.size():
 			figure.bones[figure.crown[i]] = _crown[i]
 	if _soled > 0.0:
@@ -674,9 +683,10 @@ func _fall(body: Fighter) -> void:
 	left.figure = figure
 	left.mesh = _meshes[_key]
 	left.kit = _parts[2].mesh if figure.kitted() and not undead else null
-	# What's left of them doesn't glow.
+	# What's left of them doesn't glow. But a bro who was grey stays grey.
+	var grey := _material.duplicate() if bro >= 0 else null
 	_unearth(false)
-	left.material = _material.duplicate()
+	left.material = grey if grey else _material.duplicate()
 	left.material.set_shader_parameter(&"heat", Vector2(-1, 0))
 	left.material.set_shader_parameter(&"grabs", 0.0)
 	left.stance = _inner.transform
@@ -994,6 +1004,10 @@ func _raise_dead(body: Fighter, dt: float) -> void:
 	_greet(dt)
 	_inner.transform = Transform3D.IDENTITY
 	figure.bones.fill(NOWHERE)
+	if bro >= 0:
+		figure.armed = 0.0
+		_unearth(false)
+		_flag()
 	# Its raw end would show in front of the rock.
 	_lone(Vector3(0, 0.08 * _down, 0), true)
 	_upload()
@@ -1010,14 +1024,33 @@ func point(way: Vector2, out: float, down: float, dt: float) -> void:
 	figure.bones.fill(NOWHERE)
 	figure.point(Vector2(way.x, -way.y), out, down)
 	_glow(Vector2(-1, 0))
-	_parts[1].visible = false
-	_unearth(true, figure.bones[Physique.GUN] * Vector3(0, 0.2, 0), 0.7)
+	if bro >= 0:
+		figure.armed = 0.0
+		_flag()
+		_dig_up(true)
+	else:
+		_parts[1].visible = false
+		_unearth(true, figure.bones[Physique.GUN] * Vector3(0, 0.2, 0), 0.7)
 	_upload()
 
 
+# Only the hand that points out of a bro's grave, or everything but that.
+func _dig_up(on: bool) -> void:
+	for i: int in _parts.size():
+		_parts[i].visible = on == (i == 3)
+
+
 # Shows what only the undead have, or only that hand. Both use the bones of the power's gear. And they glow
-# in their own colour, with a light round "middle" that reaches that far and a paler line around them.
+# in their own colour, with a light round "middle" that reaches that far and a paler line around them. A bro doesn't
+# glow. All the colour goes out of him.
 func _unearth(on: bool, middle := Vector3(0, 0.6, 0), reach := 1.0) -> void:
+	if bro >= 0:
+		if _parts[3].visible:
+			_dig_up(false)
+		if on != _eerie:
+			_eerie = on
+			paint(&"dead", 0.86 if on else 0.0)
+		return
 	if on or _eerie:
 		_parts[4].visible = on
 		_parts[3].visible = on
@@ -1040,18 +1073,20 @@ func _unearth(on: bool, middle := Vector3(0, 0.6, 0), reach := 1.0) -> void:
 	_eerie = on
 
 
-# Both arms are down to the bone from the elbow on. And whatever is about to bite gets a head to do it with.
+# Both arms are down to the bone from the elbow on, except on a bro. And whatever is about to bite gets a head to do it
+# with.
 func _bare_bones() -> void:
-	for bone: int in [Physique.GUN, Physique.GUN + 1, Physique.PACK]:
-		figure.bones[bone] = NOWHERE
-	for i: int in 2:
-		var fore: int = [Physique.OFF_FORE, Physique.FORE][i]
-		var palm: int = [Physique.PALM, Physique.OTHER_PALM][i]
-		var limb := figure.bones[fore]
-		figure.bones[Physique.BARE + i] = limb
-		figure.bones[fore] = Transform3D(limb.basis * 0.001, limb.origin)
-		figure.bones[Physique.CLAW + i] = figure.bones[palm]
-		figure.bones[palm] = NOWHERE
+	if bro < 0:
+		for bone: int in [Physique.GUN, Physique.GUN + 1, Physique.PACK]:
+			figure.bones[bone] = NOWHERE
+		for i: int in 2:
+			var fore: int = [Physique.OFF_FORE, Physique.FORE][i]
+			var palm: int = [Physique.PALM, Physique.OTHER_PALM][i]
+			var limb := figure.bones[fore]
+			figure.bones[Physique.BARE + i] = limb
+			figure.bones[fore] = Transform3D(limb.basis * 0.001, limb.origin)
+			figure.bones[Physique.CLAW + i] = figure.bones[palm]
+			figure.bones[palm] = NOWHERE
 	var gape: float = figure.dials[Physique.GAPE]
 	var bite := smoothstep(0.4, 1.0, gape)
 	var by := lerpf(1.0 + 0.2 * (figure.maw - 1.0), figure.maw, bite)
@@ -1064,7 +1099,8 @@ func _bare_bones() -> void:
 		var part := figure.bones[bone]
 		_crown.append(part)
 		figure.bones[bone] = Transform3D(part.basis * by, ahead + (part.origin - neck) * by)
-	figure.bones[Physique.JAW] = figure.bones[Physique.HEAD] * figure.jaw(gape)
+	if bro < 0:
+		figure.bones[Physique.JAW] = figure.bones[Physique.HEAD] * figure.jaw(gape)
 
 
 # How far the arm is up by now.
@@ -1316,6 +1352,8 @@ func _shoe() -> void:
 		for i: int in [1, 2]:
 			bones[hip + i] = Transform3D(bones[hip + i].basis * shrunk, knee)
 		bones[hip + 3] = Transform3D(turn * shrunk, under + turn.y * figure.ankle)
+		for bone: int in _shod[side]:
+			bones[bone] = Transform3D(bones[bone].basis * shrunk, bones[hip + 3].origin)
 
 
 # The fist, around the hand. A bigger one grows backwards, so its knuckles stay where it hits. Its bone is
@@ -1461,8 +1499,11 @@ func _carry_on(head: Head, dt: float) -> void:
 	if head.leaping != _blazing:
 		_blazing = head.leaping
 		dress(_night)
-		if _blazing:
+		if bro >= 0:
+			paint(&"halo", 1.0 if _blazing else _banded)
+		elif _blazing:
 			paint(&"halo", 3.5)
+		if _blazing:
 			paint(&"halo_ink", Vector3(1.0, 0.96, 0.6))
 
 
@@ -1558,8 +1599,12 @@ func _reach(way: Vector3) -> float:
 
 # Folds away every bone that isn't part of the head, and what's too long of its scarf.
 func _strip() -> void:
+	var folded := NOWHERE
+	if bro >= 0:
+		# Skin that ran down into the neck ends there.
+		folded.origin = _whole * figure.bones[Physique.HEAD].origin
 	for bone: int in figure.bones.size():
-		figure.bones[bone] = _whole * figure.bones[bone] if _kept[bone] else NOWHERE
+		figure.bones[bone] = _whole * figure.bones[bone] if _kept[bone] else folded
 	for trail: Physique.Trail in figure.trails:
 		if trail.loose and _kept[trail.first]:
 			var torn := figure.bones[trail.first + SCRAP - 1] * Transform3D(NOWHERE.basis, Vector3(0, trail.link, 0))

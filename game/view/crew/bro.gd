@@ -72,7 +72,7 @@ func _init() -> void:
 	grasp = Vector3(0.004, 0.052, 0)
 	gait = 2.3
 	breeze = Vector2(2.6, 1.0)
-	crown = [HEAD, HAT, FACE]
+	crown = [HEAD, HAT, FACE, BROW, BROW + 1, LID, LID + 1, MOUTH, MOUTH + 1, MOUTH + 2]
 	super()
 	bones.resize(ALL)
 	bones.fill(Transform3D.IDENTITY)
@@ -86,6 +86,14 @@ func mould(serial: int) -> Facet:
 	var kit := super(serial)
 	kit.whole = true
 	return kit
+
+
+# Undead, a bro looks as he always did, only without his colours. The hand that points out of a grave is a different one,
+# and it comes up through the rock.
+func bared() -> ArrayMesh:
+	var kit := mould(4)
+	_grave_hand(kit, Color("f08a4e"))
+	return kit.build()
 
 
 # Everything on the head goes with the head, and what a hand holds goes with the hand.
@@ -323,9 +331,9 @@ func _eyes(kit: Facet, skin: Array, iris: Array, wide := 0.015) -> void:
 		var z := eye_at.z * side
 		var y := eye_at.y
 		kit.paint(TEETH)
-		_mark(kit, FACE, [Vector2(z - wide, y - 0.005), Vector2(z - wide * 0.8, y + 0.007), Vector2(z + wide * 0.8, y + 0.007), Vector2(z + wide, y - 0.005), Vector2(z, y - 0.010)])
+		_mark(kit, HEAD, [Vector2(z - wide, y - 0.005), Vector2(z - wide * 0.8, y + 0.007), Vector2(z + wide * 0.8, y + 0.007), Vector2(z + wide, y - 0.005), Vector2(z, y - 0.010)])
 		kit.paint(iris)
-		_mark(kit, FACE, [Vector2(z - 0.0065, y - 0.007), Vector2(z - 0.0065, y + 0.007), Vector2(z + 0.0065, y + 0.007), Vector2(z + 0.0065, y - 0.007)], 0.0045)
+		_mark(kit, HEAD, [Vector2(z - 0.0065, y - 0.007), Vector2(z - 0.0065, y + 0.007), Vector2(z + 0.0065, y + 0.007), Vector2(z + 0.0065, y - 0.007)], 0.0045)
 		kit.paint(skin)
 		_mark(kit, LID + (0 if side > 0.0 else 1), [Vector2(z - wide * 1.1, y - 0.011), Vector2(z - wide, y + 0.010), Vector2(z + wide, y + 0.010), Vector2(z + wide * 1.1, y - 0.011)], 0.006)
 
@@ -361,12 +369,27 @@ func fuss(dt: float) -> void:
 	_hold_on()
 	_unclench()
 	_make_faces()
+	_straighten()
+
+
+# Nobody makes a face, or shows a palm, for longer than somebody tells them to.
+func _straighten() -> void:
 	mouth = FLAT
 	shown = 0.0
 	brows = Vector2.ZERO
 	scowl = 0.0
 	drowsy = 0.0
 	laid = 0.0
+
+
+# The jaw hangs, and each eye is half shut in its own way.
+func rot() -> void:
+	mouth = YELL
+	drowsy = 0.45 + 0.12 * sin(clock * 1.9)
+	brows = Vector2(0.012, -0.004)
+	scowl = -0.40
+	_make_faces()
+	_straighten()
 
 
 # The fist closes round the handle, with the thumb towards the blade.
@@ -403,7 +426,7 @@ func _unclench() -> void:
 
 
 func _make_faces() -> void:
-	var skull_bone := bones[FACE]
+	var skull_bone := bones[HEAD]
 	for i: int in 2:
 		var side := 1.0 if i == 0 else -1.0
 		var at := Vector3(brow_at.x, brow_at.y + brows[i], brow_at.z * side)

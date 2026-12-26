@@ -48,6 +48,8 @@ const SHUFFLE := [
 var _tails: Array[Trail] = []
 # How far each ear of his slippers is bent back and how fast it's going, and where the slippers were.
 var _flop := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+# How far his glasses have slipped: round his nose, and down.
+var askew := Vector2.ZERO
 var _soles := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 
 
@@ -358,7 +360,7 @@ func _looks(kit: Facet) -> void:
 	kit.on(HEAD)
 	kit.hull([
 		Vector3(0.076, 0.024, 0.018), Vector3(0.076, 0.024, -0.018), Vector3(0.086, 0.020, 0), Vector3(0.050, 0.004, 0.032),
-		Vector3(0.050, 0.004, -0.032), Vector3(0.122, -0.040, 0), Vector3(0.060, -0.016, 0),
+		Vector3(0.050, 0.004, -0.032), Vector3(0.108, -0.032, 0), Vector3(0.060, -0.016, 0),
 	])
 	# The bun, tied high, and the hair that didn't want to be in it.
 	kit.on(HEAD, Vector3(-0.092, 0.200, 0), Vector3(0, 0, 0.6))
@@ -438,12 +440,25 @@ func carry() -> void:
 
 
 func drape(stage: Transform3D) -> void:
+	_sew()
 	for i: int in _tails.size():
 		if i < 3:
 			_keep_off(_tails[i], stage, THIGH)
 		if i > 1:
 			_keep_off(_tails[i], stage, FAR_THIGH)
 	super(stage)
+
+
+# The strips are sewn together, so none of them flies off by itself. Only between the last two is the robe open.
+func _sew() -> void:
+	for i: int in 3:
+		for k: int in range(1, 4):
+			var line := _tails[i + 1].spots[k] - _tails[i].spots[k]
+			var much := line.length() - (0.12 + 0.045 * k)
+			if much > 0.0:
+				var by := line.normalized() * much * 0.5
+				_tails[i].spots[k] += by
+				_tails[i + 1].spots[k] -= by
 
 
 # Cloth lies on a leg and doesn't go through it.
@@ -468,6 +483,28 @@ func fuss(dt: float) -> void:
 	super(dt)
 	breeze = Vector2(2.6, 1.0)
 	_flop_ears(dt)
+	var level := Vector3(0, eye_at.y, 0)
+	var turn := Basis(Vector3.RIGHT, askew.x)
+	bones[FACE] = bones[HEAD] * Transform3D(turn, level - turn * level + Vector3(0.010, -1, 0) * askew.y)
+	askew = Vector2.ZERO
+
+
+# Even dead he's still wearing them.
+func rot() -> void:
+	super()
+	var level := Vector3(0, eye_at.y, 0)
+	var turn := Basis(Vector3.RIGHT, 0.45)
+	bones[FACE] = bones[HEAD] * Transform3D(turn, level - turn * level + Vector3(0.006, -0.022, 0))
+
+
+# A sleeve goes with its arm wherever that turns up.
+func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
+	super(from, stem, way, big)
+	var limb := _punching()
+	var hang := (-0.55 * way + Vector3(0, -0.45, 0)).normalized()
+	var across := hang.cross(Vector3.BACK).normalized()
+	bones[CUFF + (0 if limb == ARM else 1)] = Transform3D(
+		Basis(across, hang, across.cross(hang)) * big, bones[limb + 2] * Vector3(0.106, 0.116, 0))
 
 
 func _flop_ears(dt: float) -> void:

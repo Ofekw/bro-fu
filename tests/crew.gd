@@ -95,6 +95,7 @@ func _initialize() -> void:
 	_throw(problems)
 	for which: int in Roster.LIST.size():
 		_fence(which, problems)
+		_hold_together(which, problems)
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
@@ -658,6 +659,81 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 			problems.append("%s has a bone nowhere" % name)
 			break
 	model.free()
+
+
+# Whatever becomes of a bro, his skin never stretches across the picture: not with the big boots on, undead, as an arm or a
+# hand out of the ground, or as a head on its own. It runs across the joints, and some of those have gone by then.
+func _hold_together(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var body := Fighter.new(1, 0, arena.spawns[1], arena)
+	body.entry = 0.0
+	var model: Node3D = Model.build(1, 0, which)
+	model.pose(body, STEP)
+	var longest := {}
+	for act: Act in [Act.TUCK, Act.BOOTS, Act.PERCH, Act.KNEEL, Act.IDLE]:
+		for tick: int in 16:
+			model.perform(act, STEP)
+			if tick % 3 == 0:
+				longest[Act.keys()[act]] = maxf(longest.get(Act.keys()[act], 0.0), _longest(model))
+	body.undead = true
+	for tick: int in 20:
+		model.pose(body, STEP)
+	longest.undead = _longest(model)
+	if model.figure.armed > 0.0 or model._light.visible:
+		problems.append("%s has a sword undead" % name)
+	model.mate = Vector2(0.9, -0.4)
+	for tick: int in 20:
+		model.point(Vector2(0.6, -0.8), 0.5, 1.0, STEP)
+	longest.pointing = _longest(model)
+	if not model._parts[3].visible or model._parts[0].visible:
+		problems.append("%s shows more than a hand in his grave" % name)
+	body.undead = false
+	body.hp = 0
+	model.pose(body, STEP)
+	model.arm = 1.0
+	for tick: int in 24:
+		model._raise_dead(body, STEP)
+	longest.arm = _longest(model)
+	body.head = Head.new(body.center(), Vector2.RIGHT, 1.0, arena)
+	for tick: int in 24:
+		body.head.advance(STEP, Controls.Seat.new(), Vector2.INF)
+		model.pose(body, STEP)
+	longest.head = _longest(model)
+	body.head = null
+	var back := Fighter.new(1, 0, arena.spawns[1], arena)
+	back.entry = 0.0
+	for tick: int in 20:
+		model.pose(back, STEP)
+	longest.back = _longest(model)
+	if not model._parts[0].visible or model._parts[3].visible or not model._light.visible:
+		problems.append("%s doesn't come back whole" % name)
+	print("%s: his longest facets are %s" % [name, longest])
+	for state: String in longest:
+		if longest[state] > 0.7:
+			problems.append("%s has a facet that is %.2f long in %s" % [name, longest[state], state])
+	Model.fallen.clear()
+	model.free()
+
+
+# The longest edge anybody can see on a model, in units.
+func _longest(model: Node3D) -> float:
+	var most := 0.0
+	var bones: Array[Transform3D] = model.figure.bones
+	for part: MeshInstance3D in model._parts:
+		if not part.visible or not part.mesh:
+			continue
+		var arrays: Array = part.mesh.surface_get_arrays(0)
+		var spots: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var riders: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		for i: int in range(0, spots.size() - 2, 3):
+			var a := bones[roundi(riders[i].x)] * spots[i]
+			var b := bones[roundi(riders[i + 1].x)] * spots[i + 1]
+			var c := bones[roundi(riders[i + 2].x)] * spots[i + 2]
+			most = maxf(most, maxf(a.distance_squared_to(b), maxf(b.distance_squared_to(c), c.distance_squared_to(a))))
+	return sqrt(most)
 
 
 # Throws somebody through the air, to either side and also upside down.

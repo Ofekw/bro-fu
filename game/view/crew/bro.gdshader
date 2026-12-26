@@ -32,8 +32,10 @@ uniform float apart = 0.0;
 // The share of facets that are covered in blood.
 uniform float gore = 0.0;
 uniform vec3 gore_ink = vec3(0.88, 0.03, 0.22);
-// How far a body that stays down has darkened, so nobody takes it for a live one.
+// How far a body that stays down has darkened, so nobody takes it for a live one, and how far the colour has gone out of
+// somebody undead.
 uniform float cold = 0.0;
+uniform float dead = 0.0;
 // Something glowing hot: the bone it's on, -2 for all of them or -3 for both boots, and how hot.
 uniform vec2 heat = vec2(-1.0, 0.0);
 // How much nearer the eye a white-hot fist or boot is drawn, in units, so that nobody stands in front of what can hit
@@ -110,8 +112,9 @@ void vertex() {
 	hot *= 1.0 - COLOR.a;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
 	bool folded = (cut ? abs(kind - 1.0) < 0.1 : kind > 1.5) || outer > 0.5 && halo < 0.01;
-	// A part that has shrunk away would still leave its line behind, as a dot.
-	folded = folded || dot(bones[row].xyz, bones[row].xyz) < 0.00001;
+	// A part that has shrunk away leaves no line behind, not even a dot. It stays where it is all the same: skin runs
+	// across the joints, and the rest of a facet may still be there to see.
+	float left = step(0.00001, dot(bones[row].xyz, bones[row].xyz));
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
 	float tall = length(MODELVIEW_MATRIX[1].xyz);
@@ -135,6 +138,7 @@ void vertex() {
 		aside /= max(length(aside), 0.0001);
 		float push = (1.0 - smoothstep(small, large, unit)) * swell * length(way.xy);
 		push += edging * max(edge, share * unit) + outer * halo * max(band.x, band.y * unit);
+		push *= left;
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
 	}
 	float deep = seen.z;
@@ -168,6 +172,7 @@ void fragment() {
 	tone = 1.0 - (1.0 - tone) * (1.0 - halo_ink * fall * 0.20);
 	tone += rim_ink * rim * pow(1.0 - facing, 3.0) * (1.0 - coarse);
 	tone = mix(tone, COLOR.rgb, COLOR.a);
+	tone = mix(tone, dot(tone, vec3(0.30, 0.59, 0.11)) * vec3(0.84, 0.96, 0.98) + vec3(0.02, 0.05, 0.06), dead);
 	tone = mix(tone, gore_ink * (0.62 + 0.45 * lit.y), step(chance + 0.002, gore));
 	tone *= mix(vec3(1.0), vec3(0.50, 0.40, 0.58), cold);
 	tone = mix(tone, mix(mix(COLOR.rgb, halo_ink, 0.5), vec3(1.0, 1.0, 0.92), mix(0.80, 1.0, lit.y)), hot);

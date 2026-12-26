@@ -1206,6 +1206,20 @@ func extras() -> ArrayMesh:
 # What the undead show of their insides, and the hand that comes up out of a grave. Ask a new body for it.
 func bared() -> ArrayMesh:
 	var kit := mould(4)
+	_grave_hand(kit, by_night[0])
+	# Bone stays white and hollows dark however small they are, or both sink into the colour of the body.
+	kit.loud = [IVORY, HOLLOW, HOT]
+	kit.paint(IVORY, 0.7)
+	for i: int in 2:
+		kit.skin(rows(kit, BARE + i, [Vector4(0.0, 0.066, 0.066, 0.060), Vector4(0.05, 0.036, 0.036, 0.036),
+			Vector4(fore - 0.055, 0.036, 0.036, 0.036), Vector4(fore - 0.005, 0.066, 0.066, 0.060)]))
+		_claw(kit, CLAW + i)
+	grim(kit)
+	return kit.build()
+
+
+# That hand: it points, and it has a crown of shards round its wrist in "ink".
+func _grave_hand(kit: Facet, ink: Color) -> void:
 	var gap := [Color("08083c"), Color("08083c"), Color("08083c")]
 	kit.grain = 0.0
 	# Its +Z flips with its direction, so both sides are the same. +X is the thumb's side.
@@ -1224,22 +1238,13 @@ func bared() -> ArrayMesh:
 	kit.box(Vector3(0.075, 0.20, 0.10))
 	kit.skin(rows(kit, GUN + 1, [Vector4(0.0, 0.085, 0.085, 0.085), Vector4(0.20, 0.080, 0.080, 0.080), Vector4(0.34, 0.095, 0.095, 0.095)]))
 	cuff(kit)
-	# A crown of shards. The camera sees the floor edge on, so a flat crack wouldn't show.
-	kit.paint([by_night[0], by_night[0], by_night[0]], 1.0)
+	# The camera sees the floor edge on, so a flat crack wouldn't show.
+	kit.paint([ink, ink, ink], 1.0)
 	for i: int in 5:
 		var x := -0.22 + 0.11 * i
 		var tall: float = [0.10, 0.14, 0.08, 0.13, 0.09][i]
 		kit.on(PACK, Vector3(x, 0, 0.02 * (i % 2)), Vector3(0, 0, -2.2 * x))
 		kit.spike(kit.ring(0.0, 0.045, 0.045, 0.05, 4), Vector3(0, tall, 0))
-	# Bone stays white and hollows dark however small they are, or both sink into the colour of the body.
-	kit.loud = [IVORY, HOLLOW, HOT]
-	kit.paint(IVORY, 0.7)
-	for i: int in 2:
-		kit.skin(rows(kit, BARE + i, [Vector4(0.0, 0.066, 0.066, 0.060), Vector4(0.05, 0.036, 0.036, 0.036),
-			Vector4(fore - 0.055, 0.036, 0.036, 0.036), Vector4(fore - 0.005, 0.066, 0.066, 0.060)]))
-		_claw(kit, CLAW + i)
-	grim(kit)
-	return kit.build()
 
 
 # A chest you can count the ribs of. "list" are its own cross-sections there, as rows() takes them.
