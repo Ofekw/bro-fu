@@ -76,6 +76,9 @@ enum {
 	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, DIALS,
 }
 
+# What somebody who draws a fist back is standing on, or whether the rest of the body is busy with something else.
+enum Footing { BUSY, STANDING, RUNNING, ALOFT, WALLED }
+
 
 # A chain of points dragged behind a bone: scarves, coat tails, crests, cords. It lives in the
 # figure's own upright space, so a mirrored or tumbling body still trails the right way.
@@ -218,6 +221,10 @@ var porch := Vector3(0.47, 0.34, 0)
 # The hand that punches, how far the chest winds up with it and what colour its glove is.
 var puncher := HAND
 var coil := 1.25
+# The same with the whole body behind it: how far the chest turns away from side-on, and how many times its own length
+# the arm gets, at first and right before the punch.
+var sideways := 0.8
+var stretch_back := Vector2(1.15, 1.45)
 # How many times its own length that arm is, and how far it's up for a Bro-Fu. See hail().
 var long := 1.0
 var hailed := 0.0
@@ -294,6 +301,9 @@ var _lowered := 0.0
 var footed := true
 var let_go := 1.0
 var tug := 1.0
+# How many times as long as usual the arm is that's drawn back, and how many turns a flip had behind it at that moment.
+var pulled := 1.0
+var _turned := Vector2.ZERO
 var thumbs := Vector2.ONE
 var palms: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 # Set for a moment after a new body arrives, so its cloth starts at rest.
@@ -551,10 +561,81 @@ func _ease(dial: int, to: Vector3, pole: Vector3, by: float) -> void:
 		dials[dial + 3 + i] = lerpf(dials[dial + 3 + i], pole[i], by)
 
 
-# Draws the fist back as far behind him as it goes, nearer the camera than anything he's wearing,
-# while the other shoulder and hand point out who it's for. Goes over whatever the body is doing.
-# With a wall behind, it goes up over the head.
-func cock(by: float, strain: float, walled: bool) -> void:
+# Draws a fist back for a punch. "by" is how much of that is in place, and "strain" how much of the wait is over. The
+# whole body leans away from the target, so its shape alone says who is about to hit whom. If the body is busy, only
+# the arm goes back.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	if footing in [Footing.BUSY, Footing.WALLED]:
+		_wind(by, strain, footing == Footing.WALLED)
+		return
+	var was := dials.duplicate()
+	if pulled == 1.0:
+		_turned = (Vector2(was[SPIN], was[TWIRL]) / TAU).round() * TAU
+	was[SPIN] -= _turned.x
+	was[TWIRL] -= _turned.y
+	var far := lerpf(stretch_back.x, stretch_back.y, strain) * (1.0 - 0.25 * maxf(0.0, aim.y))
+	rear_back(strain, footing, far)
+	for i: int in DIALS:
+		dials[i] = lerpf(was[i], dials[i], by)
+	pulled = maxf(pulled, lerpf(1.0, far, by))
+
+
+# All of that pose at once, over whatever the act has the legs and the head do. The fist ends up behind the back, clear
+# of the head and nearer the camera than anything they're wearing, on an arm "far" times as long as usual. The other
+# hand points at the target.
+func rear_back(strain: float, footing: Footing, far: float) -> void:
+	var side := trigger if puncher == HAND else -trigger
+	var angle := aim.angle()
+	var low := maxf(0.0, -aim.y)
+	var high := maxf(0.0, aim.y)
+	var lean := (-0.72 * aim.x - 0.25 * low) * lerpf(0.85, 1.1, strain)
+	if footing == Footing.ALOFT:
+		# One knee up in front and the other leg out behind, all of it tipped back.
+		var nod := dials[NOD]
+		hips(-0.04 * aim.x, 0.58 - 0.05 * high + 0.03 * low, 0.20 * lean)
+		dials[TOES] = 0.0
+		dials[SPIN] = 0.45 * lean
+		dials[BEND] = 0.35 * lean
+		dials[NOD] = nod - dials[SPIN]
+		var angles := Vector2(1.15 - 0.5 * low, -0.35 - 0.1 * low + 0.5 * high)
+		var lengths := Vector2(0.68 + 0.15 * low, 0.93 - 0.25 * high) * (thigh + shin)
+		if puncher == HAND:
+			legs(angles.x, angles.y, lengths)
+		else:
+			legs(angles.y, angles.x, Vector2(lengths.y, lengths.x))
+	else:
+		dials[LEAN] = 0.5 * lean
+		dials[BEND] = 0.5 * lean
+		dials[HIP_Y] = minf(dials[HIP_Y], 0.60) - 0.05 - 0.08 * high
+		dials[YAW] = clampf(dials[YAW], -0.6, 1.2)
+		if footing == Footing.RUNNING:
+			dials[HIP_X] = 0.04 * aim.x
+		else:
+			# All the weight on the back foot.
+			dials[HIP_X] = -0.10 * aim.x
+			if puncher == HAND:
+				near_foot(0.24, 0.0, 0.06)
+				far_foot(-0.40, 0.0, -0.06, 0.45)
+			else:
+				near_foot(-0.42, 0.0, 0.16, 0.4)
+				far_foot(0.26, 0.0, -0.14)
+	dials[TWIST] = sideways * side - dials[YAW] - dials[TWIRL]
+	dials[SIDE] = 0.0
+	dials[HOLD] = 0.0
+	var shake := lerpf(0.02, 0.07, strain) * sin(clock * 55.0)
+	var share := 0.7 if angle > 0.0 else 0.55
+	var held := swing(-1.95 + share * angle + shake, -0.10, 0.35 * (1.0 - low))
+	if puncher == HAND:
+		_ease(GUN_X, inside(held[0]) * far, inside(held[1]), 1.0)
+		off(inside(Vector3(aim.x, aim.y, -0.15 * side).normalized()) * (arm + fore) * 0.94, inside(Vector3(aim.y, -aim.x, 0)))
+	else:
+		level(0.8)
+		off(inside(held[0]) * far, inside(held[1]))
+
+
+# Only the arm, and the chest with it, over whatever the body is doing. With a wall behind, the fist goes up over the
+# head.
+func _wind(by: float, strain: float, walled: bool) -> void:
 	var side := trigger if puncher == HAND else -trigger
 	var shake := 0.05 * strain * sin(clock * 55.0)
 	var held := swing(-3.5 + shake, 0.3, 0.35) if walled else swing(-1.95 + shake, -0.10, 0.35)
@@ -780,11 +861,12 @@ func solve(planted: bool) -> void:
 	var from := at + high * (shoulder * Vector3(1, 1, trigger))
 	var held := from + Vector3(d[GUN_X], d[GUN_Y], d[GUN_Z])
 	var pole := Vector3(d[GUN_PX], d[GUN_PY], d[GUN_PZ])
-	long = 1.0
+	long = pulled * tug if pulled != 1.0 else 1.0
 	if hailed > 0.0 and puncher == HAND:
 		_salute(ARM, from, held, pole)
 	else:
-		_limb(ARM, from, held, pole, arm * tug, fore * tug)
+		var by := tug * (pulled if puncher == HAND else 1.0)
+		_limb(ARM, from, held, pole, arm * by, fore * by)
 	from = at + high * (shoulder * Vector3(1, 1, -trigger))
 	reached = Vector3(d[OFF_X], d[OFF_Y], d[OFF_Z])
 	if d[HOLD] > 0.0:
@@ -794,10 +876,14 @@ func solve(planted: bool) -> void:
 	if hailed > 0.0 and puncher == OFF_HAND:
 		_salute(OFF_ARM, from, from + reached, pole)
 	else:
-		_limb(OFF_ARM, from, from + reached, pole, arm * tug, fore * tug)
+		var by := tug * (pulled if puncher == OFF_HAND else 1.0)
+		_limb(OFF_ARM, from, from + reached, pole, arm * by, fore * by)
 	if tug != 1.0:
 		for bone: int in [ARM, FORE, OFF_ARM, OFF_FORE]:
 			bones[bone].basis.y *= tug
+	if pulled != 1.0 and hailed <= 0.0:
+		for bone: int in [_punching(), _punching() + 2]:
+			bones[bone].basis.y *= pulled
 	var heading := Basis(Vector3.UP, -d[TOES])
 	for leg: int in 2:
 		var side := 1.0 - 2.0 * leg
@@ -861,6 +947,7 @@ func snap() -> void:
 		bones[MITT].origin = bones[_punching() + 3].origin
 	long = 1.0
 	tug = 1.0
+	pulled = 1.0
 
 
 # Two-bone reach. A limb's own +Y runs along it and its +X is the outside of the bend.

@@ -102,6 +102,8 @@ func _init() -> void:
 	# One arm is a cannon, so he hits with the other.
 	puncher = OFF_HAND
 	coil = 0.55
+	sideways = 1.4
+	stretch_back = Vector2(1.05, 1.25)
 	mitt = AZURE
 	var cord := Trail.new(CORD, 5, HEAD, Vector3(-0.120, 0.150, 0), Vector3(-1.0, 0.10, 0), 0.090)
 	cord.stiff = 7.0

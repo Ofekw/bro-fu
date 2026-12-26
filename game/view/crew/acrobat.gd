@@ -737,6 +737,13 @@ func _look() -> void:
 	_crest_to = -0.35 * sin(PI * minf(1.0, now * 3.0))
 
 
+# Whatever knee an act turned out goes back under him, because these legs are for standing on.
+func cock(by: float, strain: float, footing: Footing) -> void:
+	super(by, strain, footing)
+	if footing not in [Footing.BUSY, Footing.WALLED]:
+		_knee_to.fill(Vector3.ZERO)
+
+
 func solve(planted: bool) -> void:
 	# Folded over, the head juts out low in front. Upright, it sits back on the shoulders.
 	var up := smoothstep(0.55, 1.0, cos(dials[LEAN] + dials[BEND]))

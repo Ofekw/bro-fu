@@ -123,8 +123,10 @@ var hanging := false
 var gust := Vector2.ZERO
 var veer := 0.0
 var keel := 0.0
-# How far a punch is wound up, and whether the hand has nothing left to shoot with.
+# How far a punch is wound up, whether that's gold being held up for a throw instead, and whether the hand has nothing
+# left to shoot with.
 var windup := 0.0
+var hefts := false
 var unarmed := false
 # How far back they had the gold a tick ago.
 var _heave := 0.0
@@ -508,6 +510,11 @@ func pose(body: Fighter, dt: float) -> void:
 	# It rears up for a pounce the way others wind up a punch.
 	windup = 0.0 if undead else maxf(body.windup, body.heave)
 	rear = body.windup if undead else 0.0
+	if windup > 0.0:
+		hefts = body.heave > 0.0
+		if not hefts:
+			# Nearly level counts as level on the floor.
+			aim = body.punch_way()
 	if hum > 0.0:
 		aim = mate
 	var bare := body.unarmed or undead
@@ -716,6 +723,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_soled = clampf(_soled + dt * (8.0 if act == Act.TUCK else -16.0 if act == Act.KNEEL else -8.0), 0.0, 1.0)
 	_follow = FOLLOW if punching and beam <= 0.0 else maxf(0.0, _follow - dt) if act in CALM else 0.0
 	figure.tug = move_toward(figure.tug, 1.0, dt * 4.0)
+	figure.pulled = move_toward(figure.pulled, 1.0, dt * 12.0)
 	_play(act)
 	if fresh:
 		_carry_time = EASE[act] if punching else maxf(minf(EASE[act], BRAKE) if dashed else ROLL_OUT if rolled else EASE[act], _follow)
@@ -958,13 +966,26 @@ func _play(act: Act) -> void:
 	if figure.hailed > 0.0 and act != Act.LUNGE:
 		figure.hail(_hailed, _hummed, act == Act.CLING)
 	if _raised > 0.0:
-		figure.cock(_raised, windup, act == Act.CLING)
+		figure.cock(_raised, windup, _footing(act))
 	if _throw_time < THROW and act != Act.CATCH:
 		figure.hurl(smoothstep(0.0, THROW, _throw_time))
 	if _head:
 		figure.alone(_head.windup, _head.leaping, _head.tumbling or not _head.loose())
 	if _frantic:
 		figure.flail()
+
+
+# What the body has left for a fist that's drawn back. Gold is held up with both hands, so the rest stays as it was.
+func _footing(act: Act) -> Physique.Footing:
+	if act == Act.CLING:
+		return Physique.Footing.WALLED
+	if hefts:
+		return Physique.Footing.BUSY
+	match act:
+		Act.IDLE, Act.LAND: return Physique.Footing.STANDING
+		Act.RUN: return Physique.Footing.RUNNING
+		Act.LEAP, Act.FALL, Act.FLIP, Act.DROP, Act.LAUNCH, Act.KICK: return Physique.Footing.ALOFT
+	return Physique.Footing.BUSY
 
 
 # Turns the body to the side it aims at, passing the camera on the way round, and hands the aim
@@ -1160,13 +1181,18 @@ func _gear(stage: Transform3D, dt: float) -> void:
 	under.x = minf(under.x, skull.x - sqrt(maxf(0.0, apart * apart - (skull.y - under.y) * (skull.y - under.y))))
 	at = at.lerp(under, ducked)
 	# Between the camera and the body, and under the head.
-	at = at.lerp(figure.porch, smoothstep(0.0, 1.0, _round)) + Vector3(0, -0.12, 0.35) * sin(PI * _round)
+	var porch := figure.porch
+	var beside := Vector2(porch.x - skull.x, porch.y - skull.y)
+	beside = beside.normalized() * maxf(0.0, apart - 0.05 - beside.length())
+	porch += Vector3(beside.x, beside.y, 0)
+	at = at.lerp(porch, smoothstep(0.0, 1.0, _round)) + Vector3(0, -0.12, 0.35) * sin(PI * _round)
 	var fist := seen * bones[Physique.MITT].origin
 	var gap := Vector2(at.x - fist.x, at.y - fist.y)
 	var past := sqrt(maxf(0.0, ELBOW * ELBOW - gap.x * gap.x))
-	# In a slide and in a dash upward the fist is too near the floor for anything to go under it.
+	# In a slide, in a dash upward and before a punch upward the fist is too near the floor for anything to go under it.
 	var dashing := _act == Act.DASH
-	var low := _act == Act.SLIDE or (dashing and fist.y < LOWEST + ELBOW)
+	var free := _footing(_act) not in [Physique.Footing.BUSY, Physique.Footing.WALLED]
+	var low := _act == Act.SLIDE or (dashing and fist.y < LOWEST + ELBOW) or (free and figure.aim.y > 0.35)
 	_over = move_toward(_over, 1.0 if low else 0.0, dt / (0.03 if dashing else 0.1))
 	if gap.length() < ELBOW:
 		# Still in its way: lower, or over it, or further out from a wall.

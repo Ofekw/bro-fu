@@ -452,15 +452,18 @@ func _carry(who: int, problems: PackedStringArray) -> void:
 		problems.append("%s's device gets into the head, the floor or the badge" % NAMES[who])
 
 
-# With a fist drawn back, the device can't be behind it, in front of it or in the head.
+# With a fist drawn back, the device can't be behind it, in front of it, in the head or in the floor. Whoever stands,
+# runs or is in the air has the fist clear of the head and behind the chest, whichever way the punch goes.
 func _duck(who: int, problems: PackedStringArray) -> void:
+	var limits := {
+		"device to fist": 0.55, "device to head": 0.25, "device to floor": 0.35, "fist to head": 0.45, "fist behind chest": 0.1}
+	var least := {}
+	var where := {}
 	var model: Node3D = Model.build(who, 1)
 	var head: AABB = model.figure.skull(Model._meshes[who].get_meta(&"boxes"))
 	var ball := 0.25 * (head.size.x + head.size.y) * Actors.SIZE
-	var nearest := Vector2.INF
-	var lowest := INF
 	for act: Act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH, Act.SLIDE]:
-		for angle: int in range(0, 360, 60):
+		for angle: int in range(0, 360, 30):
 			for wall: float in [1.0, -1.0]:
 				model.aim = Vector2.from_angle(deg_to_rad(angle))
 				model.pace = _pace(act, model.aim, 1.0)
@@ -471,16 +474,29 @@ func _duck(who: int, problems: PackedStringArray) -> void:
 				for tick: int in 17:
 					model.windup = (tick + 1) / 17.0
 					model.perform(act, STEP, model.pace * STEP)
-					if tick >= 11:
-						var at := _flat(model.limb(Physique.PACK).origin)
-						nearest.x = minf(nearest.x, at.distance_to(_flat(model.limb(Physique.MITT).origin)))
-						nearest.y = minf(nearest.y, at.distance_to(_flat(model.limb(Physique.HEAD) * head.get_center())) - ball)
-						lowest = minf(lowest, at.y)
+					if tick < 11:
+						continue
+					var at := _flat(model.limb(Physique.PACK).origin)
+					var fist := _flat(model.limb(Physique.MITT).origin)
+					var face := _flat(model.limb(Physique.HEAD) * head.get_center())
+					var gaps := {
+						"device to fist": at.distance_to(fist), "device to head": at.distance_to(face) - ball, "device to floor": at.y}
+					if act in [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL]:
+						gaps["fist to head"] = fist.distance_to(face) - ball
+						gaps["fist behind chest"] = (_flat(model.limb(Physique.CHEST).origin) - fist).dot(
+							Vector2(model.aim.x, -model.aim.y))
+					for what: String in gaps:
+						if gaps[what] < least.get(what, INF):
+							least[what] = gaps[what]
+							where[what] = "%s, aiming %d degrees, tick %d" % [Act.keys()[act], angle, tick]
 	model.free()
-	print("%s's device stays %.2f from a drawn-back fist, and then %.2f from the head and %.2f above the feet" % [
-		NAMES[who], nearest.x, nearest.y, lowest])
-	if nearest.x < 0.55 or nearest.y < 0.25 or lowest < 0.35:
-		problems.append("%s's device gets in the way of a drawn-back fist or the head" % NAMES[who])
+	var line := ""
+	for what: String in limits:
+		line += "  %s %.2f (%s)" % [what, least[what], where[what]]
+		if least[what] < limits[what]:
+			problems.append("%s with a fist drawn back, %s: %.2f, less than %.2f (%s)" % [
+				NAMES[who], what, least[what], limits[what], where[what]])
+	print("%s with a fist drawn back:%s" % [NAMES[who], line])
 
 
 # Hangs on a wall on either side, looking either way, on the floor's side of the world and on the ceiling's.
