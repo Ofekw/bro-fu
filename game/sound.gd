@@ -94,7 +94,7 @@ const MIX := {
 	&"answer": [&"bro", -3.0, 0.0],
 	&"waver": [&"bro", -8.0, 0.0],
 	&"snub": [&"bro", -6.0, 0.0],
-	&"beam": [&"bro", -2.0, 0.0],
+	&"beam": [&"blast", -2.0, 0.0],
 	&"beam_rock": [&"rock", -4.0, 0.0],
 	# A shot that's sent back and forth. The racket catches it and hits it, whoever swung grunts, and a shot that gets in
 	# its way is a fly.
@@ -140,9 +140,9 @@ const MIX := {
 }
 # Every group has voices of its own, so a busy fight can't cut a kill short.
 const VOICES := {
-	&"kill": 8, &"chunk": 4, &"how": 2, &"prize": 4, &"world": 3, &"ammo": 4,
+	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 5, &"bro": 5, &"rally": 6, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 2, &"rally": 6, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -767,8 +767,8 @@ func _warn(cue: StringName, seconds := HUSH) -> AudioStreamPlayer2D:
 
 
 # `play` sets a voice's level afresh, so what steps back here stays back only until its voice is used again.
-func _step_back(by: float) -> void:
-	for group: StringName in EVERYDAY:
+func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
+	for group: StringName in groups:
 		for voice: AudioStreamPlayer2D in _groups[group]:
 			voice.volume_db += by
 
@@ -780,6 +780,9 @@ func _kill() -> void:
 	var crowd := log(_kills.size() + int(struck)) / log(2)
 	var burning := _series and _series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
 	var room := BEAM_KO_DB if burning else 0.0
+	if not burning:
+		# A beam that has burnt out is still ringing.
+		_step_back(STEP_BACK_DB, [&"blast"])
 	if not struck:
 		play(&"ko_blow", CENTRE, room + crowd)
 		_blow = BLOW_TIME

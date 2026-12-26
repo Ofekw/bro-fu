@@ -327,10 +327,19 @@ func _bro_fu() -> void:
 		else:
 			play.call(60)
 			var fired := game.bros.filter(func(pair: Series.BroFu) -> bool: return pair.spent).size()
-			var blasts := _playing(groups[&"bro"], "beam")
+			var blasts := _playing(groups[&"blast"], "beam")
 			var crumbles := _playing(groups[&"rock"], "beam_rock")
 			if game.fighters[1].hp > 0 or fired != beams or blasts != 1 or crumbles != 1:
 				_fail("%d of %d beams leave P2 with %d hp and make %d blasts and %d crumbles" % [fired, beams, game.fighters[1].hp, blasts, crumbles])
+			# It's as loud as ever while it gets someone, and makes room for whoever dies while it's still ringing.
+			var blast: AudioStreamPlayer2D = groups[&"blast"][-1]
+			var before := blast.volume_db - Sound.MIX[&"beam"][1] - Sound.PLACED_DB
+			game.how = &"stomp"
+			sound.event(&"ko", 2, 3, Stage.MIDDLE, 0)
+			sound.tick(STEP, game)
+			var after := blast.volume_db - Sound.MIX[&"beam"][1] - Sound.PLACED_DB
+			if not is_zero_approx(before) or not is_equal_approx(after, Sound.STEP_BACK_DB):
+				_fail("A beam steps back %s dB for whoever it gets, and %s for the next knockout" % [before, after])
 		sound.free()
 
 
