@@ -91,7 +91,7 @@ func _clips() -> void:
 	for side: int in 2:
 		for kind: String in ["offer", "answer", "snub"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally"]:
+	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match"]:
 		wanted.append("how_" + how)
 	wanted.append("crash_small")
 	var cues: Array = sound.get(&"_takes").keys()
@@ -413,7 +413,8 @@ func _parachutes() -> void:
 
 
 # Someone catches a shot and sends it back. However long it hangs there, the racket hits it as it leaves, and nobody has
-# blocked anything. Whoever it gets has the crowd against them, whatever suit it was fired from.
+# blocked anything, however perfect it was. The crowd takes notice once it has gone back and forth, and is on its feet if
+# a long one gets somebody, whatever suit it was fired from.
 func _tennis() -> void:
 	const AT := Vector2(640, 400)
 	var inputs := Controls.new()
@@ -421,11 +422,15 @@ func _tennis() -> void:
 		inputs.seats[i].assign(i)
 	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
 	for returns: int in [1, 3, 8]:
-		var hangs := 0.15 + 0.025 * returns
 		var sound := _sound()
 		sound.tick(STEP, game)
-		game.cause = Series.Cast.Pulse.new(game.fighters[0], AT, Vector2.RIGHT, hangs)
-		sound.event(&"absorb", 0, 1, AT, 0)
+		var ball := Series.Rally.new(game.fighters[0], game.fighters[1], returns)
+		var hangs := -ball.age
+		game.cause = ball
+		game.fighters[0].refill_flash = 0.22 if returns == 1 else 0.0
+		for i: int in 3: # A fan is caught all at once.
+			sound.event(&"absorb", 0, 1, AT, 0)
+		sound.event(&"perfect", 0, 1, AT, 0)
 		sound.event(&"rally", 0, 1, AT, returns)
 		var hit := INF
 		for i: int in 30:
@@ -435,14 +440,19 @@ func _tennis() -> void:
 					hit = i * STEP + Sound.SWING / voice.pitch_scale
 		if absf(hit - hangs) > STEP or _heard(sound, &"guard"):
 			_fail("The ball leaves after %f s and the racket hits it after %f s, with %s" % [hangs, hit, _heard(sound, &"guard")])
+		var gasps := _playing(sound.get(&"_groups")[&"rally"], "gasp")
+		if gasps != int(returns >= Sound.WATCHED):
+			_fail("The crowd gasps %d times when a ball is sent back for the %dth time" % [gasps, returns])
+		if _heard(sound, &"ammo") != (["ammo_shell"] if returns == 1 else []):
+			_fail("Return %d puts %s in the gun of whoever caught it" % [returns, _heard(sound, &"ammo")])
 		game.how = &"rally"
 		sound.event(&"ko", 0, 1, AT, 0)
 		game.how = &""
 		game.cause = null
 		for i: int in 30:
 			sound.tick(STEP, game)
-		if _heard(sound, &"how") != ["how_rally"]:
-			_fail("A knockout by a ball that was sent back sounds like %s" % [_heard(sound, &"how")])
+		if _heard(sound, &"how") != ["how_match" if returns >= Sound.MATCH_POINT else "how_rally"]:
+			_fail("A knockout by a ball that was sent back %d times sounds like %s" % [returns, _heard(sound, &"how")])
 		sound.free()
 
 
@@ -706,6 +716,7 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	rules.hop_home = true
 	rules.pinata = true
 	rules.bro_fu = true
+	rules.rally = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))

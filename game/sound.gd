@@ -26,6 +26,7 @@ const MIX := {
 	&"how": [&"how", -9.0, 0.0],
 	&"how_rock": [&"how", -7.0, 0.0],
 	&"how_beam": [&"how", -6.0, 0.0],
+	&"how_match": [&"how", -6.0, 0.0],
 	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
 	&"suit": [&"prize", -3.0, 0.0],
 	&"suit_cash": [&"prize", 0.0, 0.0],
@@ -96,10 +97,11 @@ const MIX := {
 	&"snub": [&"bro", -6.0, 0.0],
 	&"beam": [&"blast", -2.0, 0.0],
 	&"beam_rock": [&"rock", -4.0, 0.0],
-	# A shot that's sent back and forth. The racket catches it and hits it, whoever swung grunts, and a shot that gets in
-	# its way is a fly.
+	# A shot that's sent back and forth. The racket catches it and hits it, whoever swung grunts, the crowd gasps once it
+	# has lasted a while, and a shot that gets in its way is a fly.
 	&"rally": [&"rally", -4.0, 0.0],
 	&"grunt": [&"rally", -6.0, 0.03],
+	&"gasp": [&"rally", -9.0, 0.02],
 	&"swat": [&"rally", -6.0, 0.04],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
@@ -144,7 +146,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 2, &"rally": 6, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 2, &"rally": 8, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -208,6 +210,13 @@ const RUBBLE_WAIT := 0.25
 const SWING := 0.12
 const GRUNTS: Array[StringName] = [&"grunt_low", &"grunt_low", &"grunt_mid", &"grunt_mid", &"grunt_top"]
 const LUNGS := [0.85, 1.2, 0.72, 1.0]
+# From the third time on everybody watches, a little more out of breath each time, and by the eighth nothing can climb
+# any further. A knockout after this many was worth standing up for.
+const WATCHED := 3
+const LONGEST := 8
+const MATCH_POINT := 4
+const GASP_WAIT := 0.06
+const SEMITONE := 1.0595
 # The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
 const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
@@ -554,14 +563,25 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if fresh.size() < 2:
 				_later(kind, 0.0)
 
-		# Someone caught a shot to send it back. It hangs there for a moment, and leaves as the racket hits it.
+		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as the
+		# racket hits it. If they got a shot of their own out of it, that clicks in once the ball has gone.
 		&"rally":
-			_drop("guard")
-			var higher: float = SCALE[mini(value, SCALE.size()) - 1]
+			for block: String in ["guard", "perfect"]:
+				while _newest(block):
+					_drop(block)
+			var nth := mini(value, LONGEST)
+			var higher := _step(nth - 1)
 			var hangs := -_series.cause.age
 			_soon(kind, at, 0.0, higher)
 			_soon(&"rally_hit", at, 0.0, higher, hangs - SWING / higher)
-			_soon(GRUNTS[mini(value, GRUNTS.size()) - 1], at, 0.0, LUNGS[_series.side_of(actor)], hangs)
+			_soon(GRUNTS[mini(nth, GRUNTS.size()) - 1], at, 0.0, LUNGS[_series.side_of(actor)] * pow(SEMITONE, maxi(nth - GRUNTS.size(), 0)), hangs)
+			if nth >= WATCHED:
+				# Quiet, please.
+				_warn(&"", hangs + GASP_WAIT + 0.4)
+				_later(&"gasp", hangs + GASP_WAIT, pow(SEMITONE, nth - WATCHED), nth - WATCHED)
+			var catcher := _fighter(actor)
+			if catcher.refill_flash > 0:
+				_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (catcher.ammo - 1), hangs + SWEET_WAIT)
 		&"swat": _soon(kind, at)
 
 		&"map": _forget()
@@ -618,8 +638,12 @@ func _turns(world: int) -> bool:
 
 # The pitch of a side's next point. It climbs four notes and starts again.
 func _note(side: int, points: int) -> float:
-	var step: int = FIRST_STEP[side] + points % 4
-	return SCALE[posmod(step, SCALE.size())] * pow(2, floorf(step / float(SCALE.size())))
+	return _step(FIRST_STEP[side] + points % 4)
+
+
+# The pitch this many steps up the scale, which goes on in the next octave.
+func _step(steps: int) -> float:
+	return SCALE[posmod(steps, SCALE.size())] * pow(2, floorf(steps / float(SCALE.size())))
 
 
 func _fighter(id: int) -> Fighter:
@@ -638,8 +662,8 @@ func _soon(cue: StringName, at: Vector2, lift := 0.0, pitch := 1.0, wait := 0.0)
 
 
 # Queues a cue for the middle of the screen.
-func _later(cue: StringName, wait: float, pitch := 1.0) -> void:
-	_queue.append(Cue.new(cue, CENTRE, 0.0, pitch, wait))
+func _later(cue: StringName, wait: float, pitch := 1.0, lift := 0.0) -> void:
+	_queue.append(Cue.new(cue, CENTRE, lift, pitch, wait))
 
 
 # Nothing the last map set going may sound in the next one.
@@ -703,6 +727,8 @@ func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, 
 func _killer() -> StringName:
 	if not _series:
 		return &""
+	if _series.how == &"rally" and (_series.cause as Series.Rally).count >= MATCH_POINT:
+		return &"how_match"
 	if _series.cause and _series.how != &"rally":
 		return _named("how", Powers.Family, _series.cause.family)
 	return StringName("how_%s" % _series.how)

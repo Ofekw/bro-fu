@@ -1,6 +1,6 @@
 // Return to Sender: dash at a shot and it goes back to whoever fired it, and from there on it's a game of tennis.
 // A racket, grunts that get worse the longer it lasts, and a crowd that has seen it all until somebody misses.
-import { Filter, TAU, add, blank, clamp, drive, fall, filter, make, mix, ring, rise, scale } from "../dsp.mjs";
+import { Filter, RATE, TAU, add, blank, clamp, drive, fall, filter, make, mix, ring, rise, scale } from "../dsp.mjs";
 import { crack, slap, takes } from "../parts.mjs";
 import { along, throat } from "../voices.mjs";
 
@@ -74,26 +74,80 @@ function swat(random, i) {
   }), 0.05, 0.35);
 }
 
+/** Everyone in the stand, saying the same thing in their own time: `say(random, k)` is what the k-th of them says. */
+function stand(random, seconds, people, say) {
+  const out = blank(seconds);
+  for (let k = 0; k < people; k++) {
+    const small = k % 3 === 2, late = random.between(0, 0.045);
+    const { long, pitch, mouth, gain, ...voice } = say(small ? random.between(260, 330) : random.between(120, 205), small ? 1.14 : random.between(0.94, 1.05), late);
+    add(out, throat(random, long, pitch, mouth, { gain, width: 0.05, jitter: 0.012, breath: 0.5, ...voice }), late, random.between(0.7, 1));
+  }
+  return out;
+}
+
+/** Hands, `often` a second while `keen(t)` is 1. */
+function applause(random, seconds, often, keen = () => 1) {
+  const out = blank(seconds);
+  for (let t = 0; t < seconds - 0.06; t += random.between(0.6, 1.4) / often) {
+    if (random() < keen(t)) add(out, filter(slap(random, { low: 700, high: 4200, tau: 0.006 }), "band", random.between(900, 1900), 1.2), t, random.between(0.9, 1.8));
+  }
+  return out;
+}
+
+/** The ball is still going. The stand holds its breath a little higher every time. */
+function gasp(random) {
+  return drive(scale(stand(random, 0.4, 9, (hz, size, late) => {
+    const long = 0.34 - late, top = random.between(1.25, 1.45);
+    return {
+      long, pitch: along([[0, 0.92 * hz], [0.13, top * hz], [long, 1.04 * top * hz]]),
+      mouth: [[along([[0, 330 * size], [0.13, 420 * size], [long, 360 * size]]), 5, 1.2], [along([[0, 820 * size], [0.13, 960 * size], [long, 800 * size]]), 6, 1], [2400 * size, 6, 0.4]],
+      gain: t => rise(t, 0.09) ** 1.5 * rise(long - t, 0.12), breath: 0.8,
+    };
+  }), 0.4), 1.6, 0.1);
+}
+
 /** Their own shot. The whole stand goes "ohhh!" and claps. */
 function crowd(random) {
-  const out = blank(0.9), claps = blank(0.9);
-  for (let k = 0; k < 9; k++) {
-    const small = k % 3 === 2, hz = small ? random.between(260, 330) : random.between(120, 205), size = small ? 1.14 : random.between(0.94, 1.05);
-    const late = random.between(0, 0.045), long = 0.66 - late, peak = random.between(0.16, 0.24), top = random.between(1.3, 1.53);
-    const pitch = along([[0, hz], [peak, top * hz], [0.5 * long, 0.94 * top * hz], [long, 0.72 * hz]]);
-    const open = row => along([[0, row[0] * size], [peak, row[1] * size], [long, row[2] * size]]);
-    add(out, throat(random, long, pitch, [[open([480, 610, 430]), 5, 1.1], [open([860, 980, 800]), 6, 1], [2500 * size, 6, 0.35]], {
-      gain: t => rise(t, 0.05) * rise(long - t, 0.32), width: 0.05, jitter: 0.012, breath: 0.5,
-    }), late, random.between(0.7, 1));
-  }
+  const out = stand(random, 0.9, 9, (hz, size, late) => {
+    const long = 0.66 - late, peak = random.between(0.16, 0.24), top = random.between(1.3, 1.53), open = row => along([[0, row[0] * size], [peak, row[1] * size], [long, row[2] * size]]);
+    return {
+      long, pitch: along([[0, hz], [peak, top * hz], [0.5 * long, 0.94 * top * hz], [long, 0.72 * hz]]),
+      mouth: [[open([480, 610, 430]), 5, 1.1], [open([860, 980, 800]), 6, 1], [2500 * size, 6, 0.35]], gain: t => rise(t, 0.05) * rise(long - t, 0.32),
+    };
+  });
+  const claps = blank(0.9);
   for (let k = 0; k < 16; k++) {
     add(claps, filter(slap(random, { low: 700, high: 4200, tau: 0.006 }), "band", random.between(900, 1900), 1.2), 0.08 + 0.74 * (k / 16) + random.between(-0.02, 0.02), random.between(0.9, 1.8));
   }
   return add(drive(scale(out, 0.35), 1.6, 0.1), claps);
 }
 
+/** The point of the match. They're on their feet, and somebody up there can whistle with two fingers. */
+function roar(random) {
+  const long = 1.5, out = stand(random, long, 14, (hz, size, late) => {
+    const mine = random.between(1.05, 1.3) - late, top = random.between(1.6, 2.1), open = row => along([[0, row[0] * size], [0.12, row[1] * size], [mine, row[2] * size]]);
+    return {
+      long: mine, pitch: along([[0, 1.1 * hz], [0.14, top * hz], [0.6 * mine, 0.97 * top * hz], [mine, 0.8 * hz]]),
+      mouth: [[open([420, 830, 640]), 5, 1.2], [open([1500, 1380, 1100]), 6, 1.1], [open([2500, 2650, 2400]), 6, 0.7]],
+      gain: t => rise(t, 0.05) * rise(mine - t, 0.55), rough: () => 0.16, breath: 0.7,
+    };
+  });
+  const whistle = (seconds, line) => {
+    let turned = 0;
+    const air = new Filter();
+    return make(seconds, t => {
+      turned += line(t) / RATE;
+      return (Math.sin(TAU * turned) + 0.5 * air.step(random.noise(), line(t), 6).band) * rise(t, 0.02) * rise(seconds - t, 0.05);
+    });
+  };
+  add(out, whistle(0.2, along([[0, 1500], [0.2, 2850]])), 0.3, 0.9);
+  add(out, whistle(0.36, along([[0, 1650], [0.12, 2950], [0.36, 1350]])), 0.55, 0.9);
+  return add(drive(scale(out, 0.3), 1.8, 0.1), scale(applause(random, long, 75, t => rise(t, 0.2) * rise(long - t, 0.7)), 1.5));
+}
+
 export default [
   ...takes("rally", 2, caught, { dull: true }), ...takes("rally_hit", 2, hit),
   ...Object.entries(EFFORTS).flatMap(([name, said]) => takes(`grunt_${name}`, 2, (random, i) => grunt(random, i, said), { dull: true })),
-  ...takes("swat", 2, swat), { name: "how_rally_1", make: random => [crowd(random)], dull: true },
+  ...takes("swat", 2, swat), ...takes("gasp", 2, gasp, { dull: true }),
+  { name: "how_rally_1", make: random => [crowd(random)], dull: true }, { name: "how_match_1", make: random => [roar(random)], dull: true },
 ];
