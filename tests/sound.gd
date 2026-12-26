@@ -976,9 +976,9 @@ func _bets() -> void:
 	play.call(60)
 	for id: int in 2:
 		inputs.seats[id].button(Controls.RIGHT, true)
-	play.call(15)
+	play.call(20)
 	var voice: AudioStreamPlayer2D = sound.get(&"_groups")[&"remote"][-1]
-	if _heard(sound, &"remote") != ["bet"] or voice.pitch_scale < 1.1:
+	if _heard(sound, &"remote") != ["bet_right"] or voice.pitch_scale < 1.1:
 		_fail("Two people back whoever is on the right, which sounds like %s at %.2f" % [_heard(sound, &"remote"), voice.pitch_scale])
 	if _heard(sound, &"call") != ["call_goat"]:
 		_fail("They back P4, and that's the call of %s" % [_heard(sound, &"call")])
@@ -988,7 +988,7 @@ func _bets() -> void:
 			play.call(1)
 	var shells := _heard(sound, &"ammo").size()
 	play.call(roundi(Sound.WIN_WAIT / STEP) - 2)
-	if _heard(sound, &"remote") != ["bet", "paid"] or _heard(sound, &"ammo").slice(shells) != ["ammo_shell", "ammo_shell"]:
+	if _heard(sound, &"remote") != ["bet_right", "paid"] or _heard(sound, &"ammo").slice(shells) != ["ammo_shell", "ammo_shell"]:
 		_fail("Two bets pay, which sounds like %s and %s" % [_heard(sound, &"remote"), _heard(sound, &"ammo")])
 	sound.free()
 

@@ -8,17 +8,17 @@ import { shake } from "../voices.mjs";
 // --- Bets ---
 
 /** A clay chip lands on another one. */
-function chip(random, size = 1, long = 1) {
+function chip(random, size = 1, long = 1, hard = 0.8) {
   const hz = 2350 / size * random.between(0.97, 1.03);
-  const out = ring(0.09, [[hz, 0.013 * long, 1], [hz * 1.52, 0.009 * long, 0.8, 1], [hz * 2.27, 0.006 * long, 0.6, 2], [hz * 0.43, 0.006, 0.7, 3]]);
-  return add(out, make(0.004, t => random.noise() * fall(t, 0.0007)), 0, 0.8);
+  const out = ring(0.16, [[hz, 0.013 * long, 1], [hz * 1.52, 0.009 * long, 0.8, 1], [hz * 2.27, 0.006 * long, 0.6, 2], [hz * 0.43, 0.006, 0.7, 3]]);
+  return add(out, make(0.004, t => random.noise() * fall(t, 0.0007)), 0, hard);
 }
 
-/** Three chips slide out of a hand onto the felt. */
-function bet(random) {
-  const out = blank(0.2);
-  [0, 0.05, 0.088].forEach((at, k) => add(out, chip(random, 1.12 - 0.1 * k, 1 + 0.5 * k), at, 0.75 + 0.15 * k));
-  return add(out, filter(make(0.05, t => random.noise() * rise(t, 0.002) * fall(t, 0.012)), "band", 320, 0.9), 0, 0.8);
+/** One chip after another goes down on the felt, slowly enough to count them. */
+function bet(random, count) {
+  const gap = 0.09, out = blank(0.16 + gap * count);
+  for (let k = 0; k < count; k++) add(out, chip(random, 1.06 - 0.06 * k, k === count - 1 ? 2.6 : 2, 1.2), gap * k, 1);
+  return add(out, filter(make(0.05, t => random.noise() * rise(t, 0.002) * fall(t, 0.012)), "band", 320, 0.9), gap * (count - 1), 0.8);
 }
 
 /** Two stacks are riffled into each other and tapped square. */
@@ -96,7 +96,7 @@ function burst(random) {
 
 const dull = true;
 export default [
-  ...takes("bet", 3, bet, { dull }),
+  ...["left", "middle", "right"].flatMap((side, k) => takes(`bet_${side}`, 1, random => bet(random, k + 1), { dull })),
   ...takes("paid", 1, paid, { dull }),
   ...SECONDS.flatMap((left, gone) => takes(`double_${left}`, 1, random => double(random, gone), { dull })),
   ...takes("overtime", 1, breath, { dull }),

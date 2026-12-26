@@ -288,9 +288,12 @@ const GHOULS := [1.0, 1.0, 0.749, 1.335]
 const SCRATCHES := Vector2(4, 10)
 const FULL_SPEED := Fighter.Grave.CRAWL
 const LURK_DB := -3.0
-# Once somebody has put their chips on a fighter, that one's animal says so, but not as loudly as when it takes a prize.
+# Somebody backs a fighter with one chip if that's the left one, two if it's the middle one and three if it's the right one.
+# They go down this far apart. Then the fighter's animal says who it is, but not as loudly as when it takes a prize.
 # The winnings are counted out after the round is over, and then everyone who was right gets their shell.
-const BACKED_WAIT := 0.13
+const CHIPS: Array[StringName] = [&"bet_left", &"bet_middle", &"bet_right"]
+const CHIP_GAP := 0.09
+const BACKED_WAIT := 0.075
 const BACKED_DB := -2.0
 const PAID_WAIT := 0.05
 const PAID_SHELL := 0.42
@@ -777,10 +780,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(kind, body.head.pos if body.head else body.center())
 			_lean(value, flies)
 		&"pick": _flick(value)
-		# The further right the one they back is standing, the higher the chips.
 		&"bet":
-			_soon(kind, at, 0.0, pow(LEFT_PITCH, -value))
-			_soon(_animal("call", _series.side_of(target)), at, BACKED_DB, 1.0, BACKED_WAIT)
+			_soon(CHIPS[value + 1], at, 0.0, pow(LEFT_PITCH, -value))
+			_soon(_animal("call", _series.side_of(target)), at, BACKED_DB, 1.0, BACKED_WAIT + (value + 1) * CHIP_GAP)
 		&"paid":
 			var others := _queue.filter(func(next: Cue) -> bool: return next.name == kind).size()
 			_later(kind, PAID_WAIT)
