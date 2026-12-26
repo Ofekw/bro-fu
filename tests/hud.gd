@@ -98,6 +98,9 @@ func _run() -> void:
 	await _warning()
 	await _turn_ahead()
 	await _turning_rock()
+	for alone: bool in [false, true]:
+		await _pays_double(alone)
+	await _bets_shown()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -1858,9 +1861,11 @@ func _jolts() -> void:
 
 
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.
-func _open_air(light := 0) -> void:
+func _open_air(light := 0, alone := false) -> void:
 	_fresh_3d()
 	game.rules.light = light
+	game.rules.solo = alone
+	game.rules.bets = alone
 	game.rules.dynamic_camera = false
 	game.rules.spikes = false
 	game.rules.pinata = false
@@ -1877,6 +1882,82 @@ func _open_air(light := 0) -> void:
 	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
 	marks.still = true
 	marks.tick(1.0)
+
+
+# In 3D with Photo Finish on, a golden ×2 hangs over the hot rock for the last seconds. The score counts this map's points,
+# has a slot for each map it takes to win, and says what ends a map that's level.
+func _pays_double(alone: bool) -> void:
+	_fresh_3d()
+	game.rules.solo = alone
+	game.rules.photo_finish = true
+	game.rules.mode = Series.Mode.DESK
+	game.rules.still = true
+	game.rules.dynamic_camera = false
+	game.rules.pinata = false
+	game.next_seed = 108
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	for id: int in 4:
+		_pad(id, JOY_BUTTON_A)
+	_play()
+	_ticks(110)
+	var bout := game.series
+	var board: Main.Ui.MatchHud.Board = game.hud._match.board
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var gold: Array[int] = []
+	for left: float in [5.2, 4.6]:
+		bout.elapsed = game.rules.seconds - left
+		_ticks(1)
+		var over := bout.arena.on_screen(bout.job.target - Vector2(0, 90))
+		gold.append(_painted(await _picture(), Rect2i(over - Vector2(60, 50), Vector2(120, 100)), Main.Ui.Look.GOLD[1], 10))
+	if gold[0] > 60 or gold[1] < 300:
+		_fail("The hot rock should have a golden sign only while it pays double: %s" % [gold])
+	bout.job.points.assign([4, 4, 4, 4])
+	bout.elapsed = game.rules.seconds - 0.01
+	for step: int in 12:
+		_ticks(1)
+		bout.job.points.assign([4, 4, 4, 4])
+		if not marks.SCORE.encloses(board.area()):
+			_fail("The score must stay in the space signs leave it, not %s, whatever it says" % board.area())
+			break
+	if board._words != "NEXT POINT WINS" or board._said < 1.0 or board._wide < board._length or board._count[0] != 4 or board._shown[0]:
+		_fail("A map that's level should say what ends it: \"%s\" at %.1f, %d points and %d maps" % [
+			board._words, board._said, board._count[0], board._shown[0]])
+	bout.job.points[0] = 6
+	_ticks(40)
+	if board._shown[0] != 1 or board._count[0] != 6 or board._words != board.DECIDER:
+		_fail("One map of two is match point, not \"%s\" with %d maps and %d points" % [board._words, board._shown[0], board._count[0]])
+
+
+# In 3D, whoever is out on their own has their stone over everyone they can back, and then only over whoever they did back.
+# If that one wins, it says what they get for it.
+func _bets_shown() -> void:
+	_open_air(0, true)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var fan := bout.fighters[1]
+	fan.hp = 0
+	fan.pos.y = 600.0
+	var up: Array[Main.Fighter] = [bout.fighters[0], bout.fighters[2], bout.fighters[3]]
+	bout.bets.follow(up, bout.arena)
+	bout.bets.asked[1] = 1.0
+	var seen: Array[PackedInt32Array] = []
+	for step: int in 3:
+		if step == 1:
+			bout.bets.backed[1] = 2
+		elif step == 2:
+			marks.hear(&"paid", 1, 2, Vector2.ZERO, 1)
+		marks.tick(1.0)
+		var image := await _picture()
+		var row := PackedInt32Array()
+		for body: Main.Fighter in up:
+			var mark := marks._marks[body.id]
+			row.append(_painted(image, Rect2i(mark.at + Vector2(-40, -mark.half.y - 62), Vector2(80, 60)), Main.Ui.Look.CREW[1][0]))
+		seen.append(row)
+	for i: int in 3:
+		if seen[0][i] < 30 or (seen[1][i] < 30) == (i == 1) or (i == 1 and seen[2][i] <= seen[1][i] + 20):
+			_fail("P2's stone should be over all three, then over P3, then with a shot: %s" % [seen])
+			break
 
 
 # The part of the screen this far around a place in the arena.

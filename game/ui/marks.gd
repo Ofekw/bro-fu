@@ -148,6 +148,11 @@ const FADE_LOOSE := 0.25
 const NEARBY := Vector2(6, 16)
 const AHEAD := 0.06
 const AGAIN := 0.2
+# Half the size of the stone of whoever backs someone, which way each of them has to push, and how long they're shown the
+# shot they got for it.
+const BACKER := 11.0
+const PUSH := [Icon.BACK, Icon.UP, Icon.NEXT]
+const GIFT := 1.6
 # The light around a shot, in world pixels. The ring that closes in on whoever comes back opens this far for one.
 const SHINE := 10.0
 
@@ -260,6 +265,10 @@ var _jolt := INF
 # has moved on.
 var _prize_sign := Plate.new()
 var _goal_sign := Plate.new()
+# When everyone who's out backed somebody, when that paid off, and when they got the shot for it.
+var _backed: Dictionary[int, float] = {}
+var _paid: Dictionary[int, float] = {}
+var _gifts: Dictionary[int, float] = {}
 # Who took the world prize that's about to hit, and where its sign was hanging.
 var _bringer := 0
 var _brought_from := Vector2.ZERO
@@ -323,8 +332,13 @@ func open_map() -> void:
 	_hits.clear()
 	_rung = 0.0
 	_jolt = INF
+	_backed.clear()
+	_paid.clear()
+	_gifts.clear()
 	for body: Fighter in series.fighters:
 		_enter(body, series.queue_opens_at() + 0.3)
+		if body.capacity > series.rules.ammo:
+			_gifts[body.id] = time
 
 
 func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
@@ -377,7 +391,13 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			_fall(_marks[actor], at)
 		&"point":
 			if series.mode == Series.Mode.RUN:
-				_puff("+1", Look.CREW[actor][0], 20.0, at, 0.7)
+				_puff("+%d" % series.pay, Look.CREW[actor][0], 20.0, at, 0.7)
+			elif series.pay > 1:
+				_puff("+%d" % series.pay, Look.CREW[actor][0], 20.0, at, 0.5, actor)
+		&"bet":
+			_backed[actor] = time
+		&"paid":
+			_paid[actor] = time
 		&"gong":
 			_ring_out(at if series.pinata else at - Vector2(0, 28))
 		&"whack":
@@ -1252,6 +1272,9 @@ func _draw() -> void:
 		if not _in_play(body) and mark.gone < DOWN:
 			mark.draw(self, _shown(mark) * (1.0 - smoothstep(0.6, 1.0, mark.gone / DOWN)))
 	_omen()
+	for body: Fighter in series.fighters:
+		if _in_play(body):
+			_backers(body, _marks[body.id])
 	# Last, so nothing ever hides the marker of someone still in the fight.
 	for body: Fighter in series.fighters:
 		if _in_play(body):
@@ -1309,6 +1332,60 @@ func _catch(body: Fighter) -> void:
 	sheet.arc(at, reach, 4.0, 1.0, Color(tint, 0.3 * seen))
 	sheet.arc(at, reach, 4.0, body.head.windup, Color(tint, seen))
 	sheet.draw(self)
+
+
+# Whoever is out can back someone who's still up. Their own stone hangs over each of those with the way to push for that
+# one, then only over the one they backed, with a heart on it. If that one wins, it says that they get a shot for it.
+func _backers(body: Fighter, mark: Mark) -> void:
+	var gift: float = time - _gifts.get(body.id, -INF)
+	if gift < GIFT:
+		_extra(body.id, _next_to(mark, Vector2.ONE * BACKER, 6.0), gift, _shown(mark) * (1.0 - smoothstep(GIFT - 0.3, GIFT, gift)))
+	var bets := series.bets
+	if not bets:
+		return
+	var ask: Array[int] = []
+	var fans: Array[int] = []
+	for other: Fighter in series.fighters:
+		if bets.backed.get(other.id, -1) == body.id:
+			fans.append(other.id)
+		elif body.id in bets.row and bets.waiting(other.id) and _human(other):
+			ask.append(other.id)
+	var all := ask + fans
+	if all.is_empty():
+		return
+	# What they get for it goes beyond their stone, so there has to be room for that too.
+	var more := BACKER + 3.0 if fans.any(func(id: int) -> bool: return _paid.has(id)) else 0.0
+	var half := Vector2(BACKER * all.size() + 2.0 * (all.size() - 1), BACKER + more)
+	var above := STONE * CARRIED * 2.0 + 12.0 if series.coming and body.id == _bringer else 0.0
+	var middle := _next_to(mark, half, 6.0 + above)
+	var beyond := mark.out
+	if middle.y == mark.at.y:
+		beyond = 1.0 if middle.y < SCREEN.y * 0.5 else -1.0
+	else:
+		middle.y -= beyond * more
+	var seen := _shown(mark) * _hush(Rect2(middle - half, half * 2.0))
+	var way := bets.way_to(body.id)
+	var push := Vector2(way, 0.0 if way else -1.0)
+	for i: int in all.size():
+		var at := middle + Vector2((BACKER * 2.0 + 4.0) * (i - 0.5 * (all.size() - 1)), 0)
+		if i < ask.size():
+			Badge.draw(self, all[i], at if still else at + push * (1.0 + 2.0 * sin(time * 8.0)), BACKER, seen, PUSH[way + 1])
+			continue
+		var jump := 0.0 if still else exp(-12.0 * (time - _backed.get(all[i], -INF)))
+		Badge.draw(self, all[i], at, BACKER * (1.0 + 0.8 * jump), seen, Icon.HEART)
+		if _paid.has(all[i]):
+			_extra(all[i], at + Vector2(0, beyond * more * 2.0), time - _paid[all[i]], seen)
+
+
+# A plus and one of their shots, which jumps in.
+func _extra(id: int, at: Vector2, age: float, seen: float) -> void:
+	var size := 1.0 if still else 1.0 + 0.9 * exp(-10.0 * age)
+	var sheet := Pen.Sheet.new(self)
+	var shot := Badge.shard(id, at + Vector2(8.0 * size, 0), 10.0 * size)
+	sheet.fill(shot, [Color(Look.INK, seen)], 2.6)
+	sheet.fill(shot, [Color(Look.CREW[id][0], seen)])
+	sheet.draw(self)
+	Type.draw(self, "+", at - Vector2(7.0, 8.0) * size, 16.0 * size, Color(Look.PAPER, seen), Type.MID, 2.4, Color(Look.INK, seen))
 
 
 # The sign of a world prize that's about to hit. It jumps from the gong to whoever took it, so everyone
@@ -1417,9 +1494,9 @@ func _signs() -> void:
 	match series.mode:
 		Series.Mode.PAY:
 			if not job.carrier and not (job.gold and job.gold.hot):
-				_sign(_goal_sign, job.cash, Icon.GOLD, Look.GOLD[1])
+				_goal(job.cash, Icon.GOLD, Look.GOLD[1])
 		Series.Mode.RUN:
-			_sign(_goal_sign, job.target, Icon.GATE, Look.GOOD)
+			_goal(job.target, Icon.GATE, Look.GOOD)
 			_preview(job.preview, Icon.GATE)
 			for body: Fighter in series.fighters:
 				# Standing in a gate as it opens doesn't count. Tell them to step out.
@@ -1431,9 +1508,15 @@ func _signs() -> void:
 				tint = Look.TEAM[job.owner][0] if series.pairs else Look.CREW[job.owner][0]
 			elif job.owner == Objective.CONTESTED:
 				tint = Look.WARNING
-			_sign(_goal_sign, job.target, Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
+			_goal(job.target, Icon.CLASH if job.owner == Objective.CONTESTED else Icon.ROCK, tint, job.remaining / Objective.CHANGE)
 			if job.remaining <= 1.5:
 				_preview(job.preview, Icon.ROCK)
+
+
+# The sign for what this mode is about. While that pays double, a golden ×2 hangs there behind the fighters instead.
+func _goal(at: Vector2, words: String, tint: Color, share := -1.0) -> void:
+	if series.pay == 1:
+		_sign(_goal_sign, at, words, tint, share)
 
 
 # What the prize is. The sign is up while it charges, small and dark, so everyone can see what is coming

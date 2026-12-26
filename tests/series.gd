@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_solo_match()
 	_bets()
 	_no_bets()
+	_photo_finish()
 	_head_start()
 	_shared_frame()
 	_follow_camera()
@@ -2792,6 +2793,77 @@ func _no_bets() -> void:
 			game.advance_result()
 		if (game.bets == null) == (story == &""):
 			_fail("There must only be bets with everyone on their own and another map to come, not when %s" % story)
+
+
+# With Photo Finish on, the last five seconds of a job pay double, whoever has more points then wins the map, and two maps
+# win the match.
+func _photo_finish() -> void:
+	var said: Array[String] = []
+	var game := _close_desk(said)
+	_ticks(game, 597)
+	_stand(game, 0, 140)
+	_ticks(game, 303)
+	if said != ["double 5", "double 4", "double 3", "double 2", "double 1"] or game.job.points != [20, 0, 0, 0]:
+		_fail("Each of the last five seconds must be called once and pay double: %s, %s" % [said, game.job.points])
+	if game.phase != Series.Phase.RESULT or game.scores != [1, 0, 0, 0]:
+		_fail("A map must be worth one, however many points it took: %s" % [game.scores])
+
+	said.clear()
+	game = _close_desk(said)
+	_ticks(game, 1020)
+	if game.phase != Series.Phase.PLAY or said.count("overtime 0") != 1:
+		_fail("A level map must go on past its time, and say so once: %s" % [said])
+	_stand(game, 1, 640)
+	_ticks(game, 31)
+	if game.phase != Series.Phase.RESULT or game.scores != [0, 1, 0, 0]:
+		_fail("The next point must win a level map: %s" % [game.scores])
+
+	game = _close_desk(said)
+	_ticks(game, 1799)
+	var going := game.phase == Series.Phase.PLAY
+	_ticks(game, 2)
+	if not going or game.phase != Series.Phase.RESULT or game.round_winner != -1 or game.scores.max():
+		_fail("A map that's still level 15 seconds later must go to nobody")
+
+	for solo: bool in [false, true]:
+		for won: Array in [[0, 0], [0, 1, 1], [0, -1, 1], [0, 1, 2, 3, 2] if solo else [1, 0, 0]]:
+			game = _close_desk(said, func(rules: Arena.Rules) -> void: rules.solo = solo)
+			for side: int in won:
+				if game.map > 1:
+					_ticks(game, 68)
+				if side >= 0:
+					game.job.points[side] = 3
+				game.elapsed = game.rules.seconds + (Series.OVERTIME if side < 0 else 0.0) - 0.05
+				_ticks(game, 6)
+				game.clock = Series.INTERMISSION
+				game.advance_result()
+			var last: int = won.back()
+			var over := won != [0, -1, 1] or not solo
+			var level := won == [0, -1, 1]
+			if (game.phase == Series.Phase.DONE) != over or over and game.winner != (-1 if level else last):
+				_fail("Two maps must win a match, on their own=%s: %s ended with %s, winner %d" % [solo, won, game.scores, game.winner])
+
+
+# Two against two and fifteen seconds in the job room, far from its three stops. The last five are for the one at x 140.
+func _close_desk(said: Array[String], change := Callable()) -> Series:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(id)
+	var rules := Arena.Rules.new()
+	rules.photo_finish = true
+	rules.worlds = 0
+	rules.seconds = 15
+	if change:
+		change.call(rules)
+	var game := Series.new(inputs, 108, Series.Mode.DESK, rules)
+	_job_room(game)
+	game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, value: int) -> void:
+		if kind in [&"double", &"overtime"]:
+			said.append("%s %d" % [kind, value]))
+	_ticks(game, 68)
+	for id: int in 4:
+		_stand(game, id, [510, 770, 535, 745][id])
+	return game
 
 
 func _solo(change := Callable(), mode := Series.Mode.LAST) -> Series:

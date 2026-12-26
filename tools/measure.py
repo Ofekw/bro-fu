@@ -275,6 +275,52 @@ def came_back(match):
     return any(score[winner] < max(score) for score in scores)
 
 
+def leader(points):
+    """The side that's ahead, or -1 while nobody is."""
+    best = max(points)
+    return points.index(best) if points.count(best) == 1 else -1
+
+
+def job_maps(matches):
+    """Maps of the three jobs, from files that say who was ahead when."""
+    return [entry for entry in rounds(matches) if "late" in entry and "points" in entry]
+
+
+def held(matches, moment):
+    """How often whoever was ahead at a moment of a map also won it."""
+    ahead = [entry for entry in job_maps(matches) if leader(entry[moment]) >= 0]
+    return share(sum(entry["winner"] == leader(entry[moment]) for entry in ahead), len(ahead))
+
+
+def snatched(matches):
+    """Maps won by a side that wasn't ahead with five seconds to go."""
+    won = [entry for entry in job_maps(matches) if entry["winner"] >= 0]
+    return share(sum(entry["winner"] != leader(entry["late"]) for entry in won), len(won))
+
+
+def settled_early(matches):
+    """Matches that were as good as over before their last map: only one map in ten is won by more than the leader had."""
+    margins = []
+    for entry in job_maps(matches):
+        first, second = sorted(entry["points"], reverse=True)[:2]  # The two highest. Python lists sort as they are.
+        margins.append(first - second)
+    if not margins:
+        return None
+    most = sorted(margins)[int(len(margins) * 0.9)]
+    over = 0
+    played = [rounds([match]) for match in matches]
+    for maps in played:
+        if len(maps) > 1 and maps[-1]["scores"] != maps[-2]["scores"] and max(maps[-1]["scores"]) > len(maps):
+            first, second = sorted(maps[-2]["scores"], reverse=True)[:2]
+            over += first - second > most
+    return share(over, len(played))
+
+
+def second_lives(matches):
+    """How long everyone who came back lasted."""
+    return [ko["life"] for ko in kos(matches) if "life" in ko and ko["life"] < ko["t"] - 0.05]
+
+
 def rival_kos(test, among=lambda ko: "warning" in ko):
     """Builds a measure: the share of KOs that could be seen coming that pass a test."""
     def measure(matches):
@@ -412,10 +458,10 @@ MEASURES = {
     ],
     "BACKING SOMEONE WHILE YOU'RE OUT": [
         ("Seconds the first one out has for it", "{:.1f}", lambda m: middle([bet["had"] for bet in first_bets(m)])),
-        ("Rounds where that's 1.5 seconds or more", "{:.0f}%", lambda m: share(
-            sum(bet["had"] >= 1.5 for bet in first_bets(m)), len(rounds(m)))),
-        ("First ones out who backed someone", "{:.0f}%", lambda m: share(
-            sum(bet["on"] >= 0 for bet in first_bets(m)), len(rounds(m)))),
+        ("Rounds by day where that's 1.5 seconds or more", "{:.0f}%", lambda m: share(
+            sum(bet["had"] >= 1.5 for bet in first_bets(m)), len(rounds(m)) - len(nights(m)))),
+        ("Rounds by day where the first one out backed someone", "{:.0f}%", lambda m: share(  # At night they're a zombie.
+            sum(bet["on"] >= 0 for bet in first_bets(m)), len(rounds(m)) - len(nights(m)))),
         ("Bets that were right", "{:.0f}%", lambda m: share(
             sum(bet["on"] == bet["won"] for bet in bets(m)), sum(bet["on"] >= 0 for bet in bets(m)))),
     ],
@@ -437,6 +483,18 @@ MEASURES = {
         ("Shots sent back by a dash that wasn't level", "{:.0f}%", taken("shot", 2)),
         ("Player time in the top third of the map", "{:.0f}%", lambda m: share(
             sum(match["time"].get("high", 0) for match in m), sum(match["time"]["alive"] for match in m if "high" in match["time"]))),
+    ],
+    "A JOB'S LAST SECONDS": [
+        ("Maps won by whoever was ahead at half-time", "{:.0f}%", lambda m: held(m, "half")),
+        ("Maps won by whoever was ahead with 5 seconds to go", "{:.0f}%", lambda m: held(m, "late")),
+        ("Maps whose winner wasn't ahead with 5 seconds to go", "{:.0f}%", snatched),
+        ("Points that are earned in those 5 seconds", "{:.0f}%", lambda m: share(
+            sum(sum(entry["points"]) - sum(entry["late"]) for entry in job_maps(m)), sum(sum(entry["points"]) for entry in job_maps(m)))),
+        ("Maps that go on past their time", "{:.0f}%", lambda m: share(tally(m, "overtime"), len(job_maps(m)))),
+        ("Maps in a match", "{:.1f}", lambda m: len(job_maps(m)) / len(m)),
+        ("Matches that are as good as over before their last map", "{:.0f}%", settled_early),
+        ("Comebacks that last under 2 seconds", "{:.0f}%", lambda m: share(
+            sum(life < 2 for life in second_lives(m)), len(second_lives(m)))),
     ],
     "GOLD RUSH": [
         ("Times the gold changes hands on a map", "{:.1f}", gold_a_map("swaps")),

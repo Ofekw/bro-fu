@@ -50,6 +50,11 @@ const UNDEAD_FAR := 2.25
 const MAPS := 7
 const JOB_MAPS := 3
 const TO_WIN := 4
+# With Photo Finish on: how many maps win a match of one of the jobs, how many seconds at the end of each pay double, and
+# how long a map that's level can go on for after that.
+const JOB_WIN := 2
+const PHOTO := 5
+const OVERTIME := 15.0
 const SOLO_STARTS := [[0, 2, 1, 3], [0, 1, 2, 3], [0, 1, 3, 2]]
 const INTERMISSION := 1.48
 const RESULT_GUARD := 0.38
@@ -102,8 +107,20 @@ var out_for: int:
 	get: return rules.return_delay(mode, players.size())
 var timed: bool:
 	get: return out_for > 0
+# Whether the jobs are won map by map, rather than by all the points of a match.
+var by_map: bool:
+	get: return job != null and rules.photo_finish
+# How many maps win the match, or 0 where the points do.
+var to_win: int:
+	get: return TO_WIN if mode == Mode.LAST else JOB_WIN if by_map else 0
+# Where nobody can win two maps before the others all have one, there's one more.
 var map_limit: int:
-	get: return JOB_MAPS if job else MAPS
+	get: return sides.size() + 1 if by_map else JOB_MAPS if job else MAPS
+# What a point is worth right now.
+var pay := 1
+# The points that count at the moment: this map's, or the whole match's.
+var tally: Array[int]:
+	get: return job.points if by_map else scores
 var phase := Phase.READY
 var clock := 0.0
 # How long the break after this map lasts.
@@ -248,6 +265,7 @@ func _open_map() -> void:
 			body.ammo += 1
 		fighters.append(body)
 	_paid.clear()
+	pay = 1
 	_pair_up()
 	_framing = Framing.new(arena, fighters) if rules.dynamic_camera else null
 	phase = Phase.READY
@@ -423,28 +441,54 @@ func step(dt: float) -> void:
 	if rules.zombies:
 		_bites()
 	if timed:
+		var before: Arena.Platform = job.stop if job else null
 		if job:
-			var before := job.stop
-			var holder := job.carrier
-			for worker: Fighter in job.advance(dt, fighters):
-				job.points[worker.side] += 1
-				scores[worker.side] += 1
-				event.emit(&"point", worker.id, -1, worker.center(), scores[worker.side])
-			if holder != job.carrier:
-				if holder:
-					event.emit(&"drop", holder.id, -1, job.cash, 0)
-				else:
-					event.emit(&"carry", job.carrier.id, -1, job.cash, job.take)
-			if job.gold and job.gold.hot:
-				_gold_hits()
-			if before != job.stop and elapsed + 0.00001 < rules.seconds:
-				event.emit(&"move", -1, -1, job.target, 0)
-		if elapsed + 0.00001 >= rules.seconds:
+			_work(dt)
+		if _time_up():
 			_end_map(_leader(job.points if job else map_kos))
+			return
+		if job and before != job.stop:
+			event.emit(&"move", -1, -1, job.target, 0)
+		if by_map:
+			_hurry(dt)
 		return
 	_standoff(dt)
 	# Process the entire tick before choosing a winner: the last two can trade.
 	_check_survivors()
+
+
+func _work(dt: float) -> void:
+	var holder := job.carrier
+	for worker: Fighter in job.advance(dt, fighters):
+		job.points[worker.side] += pay
+		if not by_map:
+			scores[worker.side] += pay
+		event.emit(&"point", worker.id, -1, worker.center(), tally[worker.side])
+	if holder != job.carrier:
+		if holder:
+			event.emit(&"drop", holder.id, -1, job.cash, 0)
+		else:
+			event.emit(&"carry", job.carrier.id, -1, job.cash, job.take)
+	if job.gold and job.gold.hot:
+		_gold_hits()
+
+
+# With Photo Finish on, a map that's level goes on until somebody scores, though not for ever.
+func _time_up() -> bool:
+	if elapsed + 0.00001 < rules.seconds:
+		return false
+	return not by_map or _leader(job.points) >= 0 or elapsed + 0.00001 >= rules.seconds + OVERTIME
+
+
+# The last seconds pay double, and each of them shakes the canyon.
+func _hurry(dt: float) -> void:
+	var left := ceili(rules.seconds - elapsed - 0.00001)
+	if left > PHOTO or left < 0:
+		return
+	pay = 2
+	if left == ceili(rules.seconds - elapsed + dt - 0.00001):
+		return
+	event.emit(&"double" if left else &"overtime", -1, -1, job.target, left)
 
 
 # Everyone standing runs, jumps and aims. Returns whoever aims with the mouse, who has to once the camera has moved.
@@ -1537,11 +1581,13 @@ func _picks_before(one: Fighter, other: Fighter) -> bool:
 
 
 func _over() -> bool:
-	return scores.max() >= TO_WIN if mode == Mode.LAST else map >= map_limit
+	return (to_win and scores.max() >= to_win) or (mode != Mode.LAST and map >= map_limit)
 
 
 func _end_map(side: int) -> void:
 	round_winner = side
+	if by_map and side >= 0:
+		scores[side] += 1
 	phase = Phase.RESULT
 	clock = 0.0
 	# Lifts stop, still pointing the way they were going.

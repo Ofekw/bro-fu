@@ -234,6 +234,13 @@ class Ledger:
 			return
 		time.play += 1
 		time.lull += int(frame - _action > LULL)
+		if bout.job:
+			# Who was ahead halfway through a map, and with five seconds to go.
+			var left := bout.rules.seconds - bout.elapsed - 0.00001
+			if left <= bout.rules.seconds * 0.5 and not rounds.back().has("half"):
+				rounds.back().half = bout.job.points.duplicate()
+			if left <= 5.0 and not rounds.back().has("late"):
+				rounds.back().late = bout.job.points.duplicate()
 		var size := Fighter.HALF_HEIGHT * 2 * bout.arena.view.get_scale().y
 		space.size += size
 		space.smallest = minf(space.smallest, size)
@@ -432,6 +439,8 @@ class Ledger:
 				for id: int in _away.keys():
 					_end_wait(id)
 				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
+				if bout.job:
+					rounds.back().points = bout.job.points.duplicate()
 				var booth: Object = bout.get(&"bets")
 				for id: int in booth.asked if booth else {}:
 					bets.append({"map":bout.map, "by":id, "had":booth.asked[id], "on":booth.backed.get(id, -1), "won":actor})
@@ -912,7 +921,7 @@ func _in_view(arena: Arena, point: Vector2) -> Vector2:
 # The computer at a person's controls, so the screen shows what it shows people.
 func _pilot(body: Fighter, bout: Series) -> void:
 	var seat := game.controls.seats[body.id]
-	# Older versions have no graves, no Bro-Fu and no choice of guns.
+	# Older versions have no graves, no Bro-Fu, no choice of guns and no bets.
 	var picks: bool = bout.has_method(&"picks") and bout.call(&"picks", body.id)
 	if bout.phase == Series.Phase.RESULT and picks:
 		game._brains[body.id].call(&"flick", STEP, bout, body, seat)
@@ -920,6 +929,23 @@ func _pilot(body: Fighter, bout: Series) -> void:
 		seat.release()
 	elif body.hp > 0 or body.head or body.get(&"grave") or picks or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
 		game._brains[body.id].drive(STEP, bout, body, seat)
+	elif bout.get(&"bets"):
+		_back(body, bout, seat)
+
+
+# Someone who's out takes about a second, then pushes towards whoever has most shots left.
+func _back(body: Fighter, bout: Series, seat: Controls.Seat) -> void:
+	var bets: Object = bout.get(&"bets")
+	var way := Vector2.ZERO
+	var asked: Dictionary = bets.get(&"asked")
+	if bets.call(&"waiting", body.id) and asked[body.id] > 1.0 + 0.3 * body.id:
+		var best: Fighter
+		for other: Fighter in bout.fighters:
+			if other.id in bets.get(&"row") and (not best or other.ammo > best.ammo):
+				best = other
+		var side: int = bets.call(&"way_to", best.id)
+		way = Vector2(side, 0) if side else Vector2.UP
+	seat.motion(way, false)
 
 
 func _decide(body: Fighter, style: String, bout: Series) -> int:

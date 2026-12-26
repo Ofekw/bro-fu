@@ -141,8 +141,8 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 			_loaded[id] = body.ammo if body.hp else body.capacity
 	for id: int in _card_flash.size():
 		if series and not frozen:
-			_stamp[id] = 0.2 if series.scores[id] != _printed[id] else maxf(0, _stamp[id] - dt)
-			_printed[id] = series.scores[id]
+			_stamp[id] = 0.2 if series.tally[id] != _printed[id] else maxf(0, _stamp[id] - dt)
+			_printed[id] = series.tally[id]
 		if (series and not paused) or controls.seats[id].source in [Controls.CPU, Controls.EMPTY]:
 			_card_flash[id] = 0.0
 		else:
@@ -844,8 +844,8 @@ func _score(x: int, id: int) -> void:
 		text(TEAM[id], x + 47, 15, 2, INK, MID)
 	var paper := PAPER if _stamp[id] > 0 else color
 	var depth := 2 if not options.still and _stamp[id] > 0.13 else 0
-	var size := 4 if pair or series.scores[id] >= 100 else 5
-	text(str(series.scores[id]), x + 47, (54 if pair else 44) - 3.5 * size + depth, size, paper, MID)
+	var size := 4 if pair or series.tally[id] >= 100 else 5
+	text(str(series.tally[id]), x + 47, (54 if pair else 44) - 3.5 * size + depth, size, paper, MID)
 	if _stamp[id] > 0:
 		box(x + 4, 74, 86, 4, PAPER)
 
@@ -956,10 +956,10 @@ func _callouts() -> void:
 			var cue: String = Series.MODE_NAMES[mode] if series.map == 1 else "SQUARE UP"
 			if mode != Series.Mode.LAST and series.map == series.map_limit:
 				cue = "FINAL MAP"
-			elif mode == Series.Mode.LAST and series.scores.max() == Series.TO_WIN - 1:
+			elif series.to_win and series.scores.max() == series.to_win - 1:
 				var leaders := PackedStringArray()
 				for id: int in series.sides:
-					if series.scores[id] == Series.TO_WIN - 1:
+					if series.scores[id] == series.to_win - 1:
 						leaders.append(_side(id))
 				cue = "MATCH POINT  " + " + ".join(leaders)
 			plate(472, 100, 336, 50, PANEL)

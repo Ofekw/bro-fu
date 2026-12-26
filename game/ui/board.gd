@@ -18,10 +18,11 @@ const Type = preload("res://game/ui/type.gd")
 # The middle of its top edge, and where it goes between maps.
 const TOP := Vector2(640, 5)
 const CENTER := Vector2(640, 268)
-# How big it is at the top while it speaks and while it doesn't, then in the middle, and the widest it
-# may get there.
+# How big it is at the top while it speaks and while it doesn't, and the widest it may get there, because signs hang right
+# beside it. Then the same for the middle.
 const SPEAKING := 1.0
 const REST := 0.74
+const SPREAD := 616.0
 const ZOOM := 2.3
 const BROAD := 1160.0
 const TALL := 38.0
@@ -65,6 +66,9 @@ var time := 0.0
 var _shown: Array[int] = [0, 0, 0, 0]
 var _before: Array[int] = [0, 0, 0, 0]
 var _pop: Array[float] = [0.0, 0.0, 0.0, 0.0]
+# This map's points, where it takes maps to win the match.
+var _count: Array[int] = [0, 0, 0, 0]
+var _blip: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _clear := 1.0
 var _size := SPEAKING
 var _drawn := []
@@ -96,6 +100,8 @@ func show_match(game: Series) -> void:
 	_clear = 1.0
 	_size = SPEAKING
 	_pop.fill(0.0)
+	_count.fill(0)
+	_blip.fill(0.0)
 	_drawn = []
 	_hold = 0.0
 	_said = 0.0
@@ -111,6 +117,8 @@ func show_match(game: Series) -> void:
 
 func open_map() -> void:
 	_before.assign(series.scores)
+	_count.fill(0)
+	_blip.fill(0.0)
 	_blackout = false
 	_ending = false
 	_hold = 0.0
@@ -120,11 +128,11 @@ func open_map() -> void:
 		# Nobody has a point yet, so the match's name can have that room.
 		_fold = 1.0
 		say(Icon.MODES[series.mode] + " " + Series.MODE_NAMES[series.mode], ready)
-	elif series.mode != Series.Mode.LAST:
-		if series.map == series.map_limit:
-			say("FINAL MAP", ready)
-	elif series.scores.max() == Series.TO_WIN - 1:
-		say(DECIDER, ready)
+	elif series.to_win:
+		if series.scores.max() == series.to_win - 1:
+			say(DECIDER, ready)
+	elif series.map == series.map_limit:
+		say("FINAL MAP", ready)
 
 
 func hear(kind: StringName, value: int) -> void:
@@ -147,9 +155,13 @@ func hear(kind: StringName, value: int) -> void:
 			if value:
 				_struck = 1.0
 				say(Rules.WORLD_NAMES[value], NAMED)
+		&"overtime":
+			say("NEXT POINT WINS", 1.5)
 		&"result":
-			if series.mode == Series.Mode.LAST and series.round_winner < 0:
-				say("WIPEOUT", series.intermission)
+			if series.timed:
+				_hold = 0.0
+			if series.to_win and series.round_winner < 0:
+				say("DRAW" if series.timed else "WIPEOUT", series.intermission)
 
 
 # Opens the middle plate on a few words. With a "tone" it lights up in that color, and the words turn dark.
@@ -170,8 +182,13 @@ func ring_at() -> Vector2:
 
 # The board's own space on screen, for telling whether it hides anything.
 func area() -> Rect2:
-	var size := Vector2(_span(), TALL + (0.0 if series.mode == Series.Mode.LAST else 12.0)) * _size
+	var size := Vector2(_span(), TALL + (0.0 if series.to_win else 12.0)) * _at_top()
 	return Rect2(TOP - Vector2(size.x * 0.5, 0), size)
+
+
+# How big it is at the top right now.
+func _at_top() -> float:
+	return minf(_size, SPREAD / _span())
 
 
 # Over a paused match it waits at the top, wherever it was. The next tick puts it back.
@@ -191,11 +208,15 @@ func tick(dt: float) -> void:
 	var waiting := series.phase == Series.Phase.RESULT and not (result and landed)
 	for side: int in series.sides:
 		_pop[side] = maxf(0.0, _pop[side] - dt)
-		# A map's last point waits for the board to reach the middle.
-		if _shown[side] != series.scores[side] and not (waiting and series.mode == Series.Mode.LAST):
+		_blip[side] = maxf(0.0, _blip[side] - dt)
+		if series.by_map and _count[side] != series.tally[side]:
+			_count[side] = series.tally[side]
+			_blip[side] = POP
+		# A map someone has won waits for the board to reach the middle.
+		if _shown[side] != series.scores[side] and not (waiting and series.to_win):
 			_shown[side] = series.scores[side]
 			_pop[side] = POP
-			if series.mode == Series.Mode.LAST and _shown[side] == Series.TO_WIN - 1:
+			if series.to_win and _shown[side] == series.to_win - 1:
 				say(DECIDER, series.intermission)
 	_talk(dt)
 	# What it says stays readable over a fighter. The rest of the time the fighter matters more.
@@ -205,8 +226,8 @@ func tick(dt: float) -> void:
 	var quiet := series.phase == Series.Phase.PLAY and _hold <= 0.0 and _said == 0.0 and not _hurry()
 	_size = lerpf(_size, REST if quiet else SPEAKING, 1.0 if still else 1.0 - exp(-dt * 10.0))
 	var ease_in := smoothstep(0.0, 1.0, focus)
-	position = (TOP + Vector2(0, TALL * 0.5 * _size)).lerp(CENTER, ease_in)
-	scale = Vector2.ONE * lerpf(_size, minf(ZOOM, BROAD / _span()), ease_in)
+	position = (TOP + Vector2(0, TALL * 0.5 * _at_top())).lerp(CENTER, ease_in)
+	scale = Vector2.ONE * lerpf(_at_top(), minf(ZOOM, BROAD / _span()), ease_in)
 	var facts := _facts()
 	if facts != _drawn:
 		_drawn = facts
@@ -219,8 +240,8 @@ func _talk(dt: float) -> void:
 		_blackout = true
 		say("SUDDEN DEATH", 1.2)
 	_hold -= dt
-	# Nothing talks over the last seconds of a map.
-	var speaking := _hold > 0.0 and not (series.timed and _hurry())
+	# Nothing talks over the last seconds of a map, until they're over.
+	var speaking := _hold > 0.0 and (_late() or not (series.timed and _hurry()))
 	var world := _world_shown()
 	if world:
 		_effect = world
@@ -250,11 +271,11 @@ func _room(speaking: bool) -> float:
 # Everything the picture shows. Cutting its shapes is slow, so it's only drawn again when one of these changes.
 func _facts() -> Array:
 	var beat := 0.0
-	if focus > 0.0 or _pop.max() > 0.0 or _struck > 0.0:
+	if focus > 0.0 or _pop.max() > 0.0 or _blip.max() > 0.0 or _struck > 0.0:
 		beat = time
-	elif _hurry() or _fading() or (series.mode == Series.Mode.LAST and _shown.max() == Series.TO_WIN - 1):
+	elif _hurry() or _fading() or (series.to_win and _shown.max() == series.to_win - 1):
 		beat = snappedf(time, 1.0 / 30.0)
-	var facts := [beat, series.phase, series.round_winner, series.map, _clock(), _shown.duplicate(),
+	var facts := [beat, series.phase, series.round_winner, series.map, _clock(), _shown.duplicate(), _count.duplicate(),
 		_world_shown(), _coming(), snappedf(_share(), 0.01),
 		_words, snappedf(_wide, 0.1), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01), snappedf(_fold, 0.01)]
 	for pair: Series.BroFu in series.bros:
@@ -278,7 +299,7 @@ func _draw() -> void:
 			pen += _wide + minf(_wide, SEAM)
 		_side(sheet, series.sides[i], pen + wide * 0.5, wide, _before_core() and i >= _before_core())
 		pen += wide + SEAM
-	if series.mode != Series.Mode.LAST:
+	if not series.to_win:
 		_maps(sheet, Vector2(0, TALL * 0.5 + 8.0))
 	sheet.draw(self)
 
@@ -303,7 +324,8 @@ func _crew(side: int) -> Array[int]:
 
 func _side_width() -> float:
 	var badges := BADGE_STEP * (2 if series.pairs else 1)
-	return 26.0 + badges + (LINK if series.bros else 0.0) + (SLOT_STEP * Series.TO_WIN if series.mode == Series.Mode.LAST else 50.0) * (1.0 - _fold)
+	var score := SLOT_STEP * series.to_win + (50.0 if series.timed else 0.0)
+	return 26.0 + badges + (LINK if series.bros else 0.0) + score * (1.0 - _fold)
 
 
 # "flip" mirrors the order, so both sides fill towards the crown between them.
@@ -313,7 +335,7 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 	var way := -1.0 if flip else 1.0
 	var won := series.phase == Series.Phase.RESULT and series.round_winner == side and focus > 0.0
 	_plate(sheet, Vector2(x, 0), wide, Look.NAVY)
-	var close := _words == DECIDER and _shown[side] == Series.TO_WIN - 1
+	var close := _words == DECIDER and _shown[side] == series.to_win - 1
 	var framed := maxf(focus if won else 0.0, _said if close else 0.0)
 	if framed > 0.0:
 		sheet.frame(Pen.bar(Vector2(x, 0), Vector2(wide - 3.0, TALL - 3.0)), Color(tones[0], framed), 3.0)
@@ -341,9 +363,10 @@ func _side(sheet: Pen.Sheet, side: int, x: float, wide: float, flip: bool) -> vo
 		if bros and id == bros.ids[0]:
 			pen += way * LINK
 	pen += way * 5.0
-	if series.mode == Series.Mode.LAST:
+	if series.to_win:
 		_slots(sheet, side, pen, way, tones)
-	else:
+		pen += way * SLOT_STEP * series.to_win * (1.0 - _fold)
+	if series.timed:
 		_points(sheet, side, pen + way * 23.0 * (1.0 - _fold), tones)
 
 
@@ -361,8 +384,8 @@ func _hopping(body: Fighter) -> bool:
 func _back(body: Fighter) -> float:
 	if not series.timed or series.phase != Series.Phase.PLAY or body.return_in <= 0.0:
 		return 0.0
-	# Nobody returns once the map is over.
-	if series.elapsed + body.return_in > series.rules.seconds:
+	# Nobody returns once the map is over, unless it goes on for being level.
+	if not series.by_map and series.elapsed + body.return_in > series.rules.seconds:
 		return 0.0
 	return clampf(1.0 - body.return_in / series.out_for, 0.02, 1.0)
 
@@ -370,10 +393,10 @@ func _back(body: Fighter) -> float:
 func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array) -> void:
 	var score := _shown[side]
 	var room := 1.0 - _fold
-	for i: int in Series.TO_WIN:
+	for i: int in series.to_win:
 		var at := Vector2(pen + way * (SLOT_STEP * i + SLOT.x * 0.5) * room, 0)
 		if i >= score:
-			var last := score == Series.TO_WIN - 1 and i == score
+			var last := score == series.to_win - 1 and i == score
 			sheet.fill(Pen.bar(at, SLOT), [Color(tones[1], 0.55 + 0.3 * _beat()) if last else Color(tones[2], 0.5 * room)])
 			continue
 		var new := i == score - 1 and score > _before[side] and not still
@@ -385,22 +408,30 @@ func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array) -
 
 
 func _points(sheet: Pen.Sheet, side: int, x: float, tones: Array) -> void:
-	var share := _pop[side] / POP if not still else 0.0
+	var by_map := series.by_map
+	var share := 0.0 if still else (_blip if by_map else _pop)[side] / POP
 	var tint := (tones[0] as Color).lerp(Color.WHITE, share)
 	var tall := DIGITS * (1.18 if share > 0.6 else 1.0)
-	sheet.type(str(_shown[side]), Vector2(x, -tall * 0.5), tall, Color(tint, 1.0 - _fold), Type.MID)
-	var gain := series.scores[side] - _before[side]
+	sheet.type(str((_count if by_map else _shown)[side]), Vector2(x, -tall * 0.5), tall, Color(tint, 1.0 - _fold), Type.MID)
+	var gain := 0 if by_map else series.scores[side] - _before[side]
 	if focus > 0.0 and gain > 0:
 		sheet.type("+%d" % gain, Vector2(x, TALL * 0.5 + 9.0), 12.0, Color(tint, focus), Type.MID, 1.6, Color(Look.NAVY, focus))
 
 
 # What the middle counts down. Empty while there's no hurry in LAST MAN STANDING.
 func _clock() -> String:
+	if _late():
+		return Icon.CROWN
 	if series.timed:
 		return str(maxi(0, ceili(series.rules.seconds - series.elapsed - 0.00001)))
 	if series.phase != Series.Phase.PLAY or series.elapsed <= Series.WARNING:
 		return ""
 	return Icon.SKULL if series.elapsed >= Series.BLACKOUT else str(ceili(Series.BLACKOUT - series.elapsed))
+
+
+# Whether a map that's level goes on past its time.
+func _late() -> bool:
+	return series.timed and series.phase == Series.Phase.PLAY and series.elapsed + 0.00001 >= series.rules.seconds
 
 
 func _hurry() -> bool:
