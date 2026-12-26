@@ -72,6 +72,63 @@ func _fixtures(side: Variant, signs: Array[Rect2]) -> void:
 		super(side, signs)
 
 
+# Which way the canyon is about to turn: two slim arrows at the edges of the screen, out of the fight's way, that
+# fill up over the second before it goes. It rolls the way they run down one side and up the other, or its near
+# face swings the way they run along the top and the bottom.
+func _axis() -> void:
+	if not solid:
+		super()
+		return
+	var due := Rules.turns(series.coming)
+	var kind: int = series.coming if due else arena.world
+	var left := series.coming_in if due else arena.world_left
+	if arena.turn or series.phase != Series.Phase.PLAY or not Rules.turns(kind) or left <= 0 or left > Series.HEADS_UP:
+		return
+	var spent := 1.0 - left / Series.HEADS_UP
+	draw_set_transform_matrix(_screen)
+	if kind == World.ROLL:
+		_sweep(Vector2(36, 380), Vector2.RIGHT, 600.0, 480.0 * arena.way, spent)
+		_sweep(Vector2(1244, 380), Vector2.LEFT, 600.0, 480.0 * arena.way, spent)
+	else:
+		_sweep(Vector2(640, 84), Vector2.DOWN, 1100.0, 600.0 * arena.way, spent)
+		_sweep(Vector2(640, 690), Vector2.UP, 1100.0, -600.0 * arena.way, spent)
+	draw_set_transform(Vector2.ZERO)
+
+
+# An arrow with its middle here, bent round a point this far inwards. It's as long as "run", which counts clockwise,
+# and as full as "spent".
+func _sweep(middle: Vector2, inward: Vector2, radius: float, run: float, spent: float) -> void:
+	var whole := _swept(middle, inward, radius, run, 1.0)
+	draw_colored_polygon(whole, Color(INK, 0.85))
+	whole.append(whole[0])
+	draw_polyline(whole, INK, 9)
+	draw_polyline(whole, Look.NEON_CYAN, 3)
+	if spent > 0.02:
+		draw_colored_polygon(_swept(middle, inward, radius, run, spent), Look.NEON_CYAN)
+
+
+# The outline of that arrow, as far as this share of the way from its tail to its tip.
+func _swept(middle: Vector2, inward: Vector2, radius: float, run: float, share: float) -> PackedVector2Array:
+	const NECK := 0.93
+	var hub := middle + inward * radius
+	var facing := (-inward).angle()
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i: int in 18:
+		# Sixteen points along the shaft, then the corners of the head and its tip.
+		var at := minf(share, NECK * minf(1.0, i / 15.0) if i < 17 else 1.0)
+		var half := lerpf(3.0, 6.0, at / NECK) if i < 16 else 17.0 * (1.0 - at) / (1.0 - NECK)
+		var ray := Vector2.from_angle(facing + (at - 0.5) * run / radius)
+		outer.append(hub + ray * (radius + half))
+		if half > 0.01:
+			inner.append(hub + ray * (radius - half))
+		if at >= share:
+			break
+	inner.reverse()
+	outer.append_array(inner)
+	return outer
+
+
 # Stops are fixed to the rock, but loose gold isn't.
 func _objective(signs: Array[Rect2]) -> void:
 	if not solid or not arena.turn or series.job.mode == Series.Mode.PAY:

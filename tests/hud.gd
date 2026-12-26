@@ -78,6 +78,7 @@ func _run() -> void:
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
+	await _turn_ahead()
 	_turning_rock()
 	game.free()
 	await create_timer(0.2).timeout
@@ -1011,6 +1012,35 @@ func _warning() -> void:
 	_ticks(70)
 	if bout.arena.world or board._fading() or board._ring > 0.0:
 		_fail("The ring should leave with its world")
+
+
+# In 3D, arrows at two edges of the screen say which way the rock is about to turn, clear of the fight. They fill
+# up from the tail.
+func _turn_ahead() -> void:
+	_open_air()
+	var bout := game.series
+	var fight := Rect2i(120, 140, 1040, 480)
+	# The two halves of each arrow for a turn to the right, tail first. The near face swings right along both edges,
+	# and the rock rolls up the left side and down the right one.
+	var arrows := {
+		Rules.World.SWING: [[Rect2i(330, 66, 310, 68), Rect2i(640, 66, 310, 68)], [Rect2i(330, 640, 310, 68), Rect2i(640, 640, 310, 68)]],
+		Rules.World.ROLL: [[Rect2i(10, 380, 80, 250), Rect2i(10, 130, 80, 250)], [Rect2i(1190, 130, 80, 250), Rect2i(1190, 380, 80, 250)]],
+	}
+	for kind: int in arrows:
+		bout.arena.other_side(kind)
+		for way: int in [1, -1]:
+			bout.arena.way = way
+			bout.coming = kind
+			bout.coming_in = Series.HEADS_UP * 0.5
+			var ahead := await _with_shot(null)
+			for halves: Array in arrows[kind]:
+				var ink: Array = halves.map(func(half: Rect2i) -> int: return _painted(ahead, half, Main.Ui.Look.NEON_CYAN, 6))
+				if way < 0:
+					ink.reverse()
+				if ink[0] < ink[1] * 1.3:
+					_fail("Half a second before a turn of kind %d, its arrows should be half full, tail first" % kind)
+			if _painted(ahead, fight, Main.Ui.Look.NEON_CYAN, 6) > 60:
+				_fail("The arrows for a turn of kind %d should stay clear of the fight" % kind)
 
 
 # In 3D, a Swing shows both sides of the map while it turns and only the one in play before and after,
