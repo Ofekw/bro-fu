@@ -136,6 +136,11 @@ func led(shot: Cast.Pulse, at: Vector2) -> Vector2:
 	return at + _leads.get(shot, Vector2.ZERO) * (1.0 if shot.family == Family.SKIP else left * left)
 
 
+func _fault(island: Arena.Ground.Island) -> void:
+	if not solid:
+		super(island)
+
+
 func _boulder(piece: Arena.Boulder) -> void:
 	if not solid:
 		super(piece)

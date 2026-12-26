@@ -43,11 +43,23 @@ class Line:
 
 
 var lines: Array[Line] = []
+## The part of the map they're in, in pixels.
+var box: Rect2
+
+
+## The ones in an island that's been hit. They stay as they are for as long as it hangs there.
+static func of(rock: Ground, island: Ground.Island) -> RefCounted:
+	if not island.cracks:
+		island.cracks = new(rock, island.cells, island.hole)
+	return island.cracks
 
 
 ## For these cells of the rock, starting from a hole in it.
-func _init(rock: Ground, piece: PackedInt32Array, hole: Vector2) -> void:
+func _init(rock: Ground = null, piece := PackedInt32Array(), hole := Vector2.ZERO) -> void:
+	if piece.is_empty():
+		return
 	var area := rock.around(piece)
+	box = Rect2(rock.corner(area.position.x, area.position.y), Vector2(area.size) * CELL)
 	var mesh := MESH if piece.size() < LARGE else MESH + 1
 	var wide := ceili(float(area.size.x) / mesh)
 	var tall := ceili(float(area.size.y) / mesh)
@@ -58,14 +70,12 @@ func _init(rock: Ground, piece: PackedInt32Array, hole: Vector2) -> void:
 		full[posmod(index / rock.columns - area.position.y, rock.rows) / mesh * wide + across] += 1
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([piece[0], piece.size()])
-	var corner := rock.corner(area.position.x, area.position.y)
-	var lap := Vector2(rock.columns, rock.rows) * CELL
-	var from := hole - ((hole - corner - Vector2(area.size) * CELL * 0.5) / lap).round() * lap
+	var from := _beside(hole, rock)
 	# Only knots with enough rock round them count. The first is the one nearest to the hole.
 	var knots := PackedVector2Array()
 	var root := -1
 	for knot: int in full.size():
-		var middle := corner + (Vector2(knot % wide, knot / wide) + Vector2(0.5, 0.5)) * mesh * CELL
+		var middle := box.position + (Vector2(knot % wide, knot / wide) + Vector2(0.5, 0.5)) * mesh * CELL
 		var off := Vector2(random.randf_range(-STRAY, STRAY), random.randf_range(-STRAY, STRAY)) * mesh * CELL
 		full[knot] = int(full[knot] * 4 >= mesh * mesh * 3)
 		# If there's no rock on that side of it, there is on the other.
@@ -103,7 +113,7 @@ func _init(rock: Ground, piece: PackedInt32Array, hole: Vector2) -> void:
 	near.resize(full.size())
 	var used := PackedByteArray()
 	used.resize(full.size())
-	var girth := lerpf(GIRTH.x, GIRTH.y, minf(1.0, piece.size() / 400.0))
+	var girth := _girth(piece)
 	var longest := maxi(1, steps[found[-1]])
 	for i: int in range(found.size() - 1, -1, -1):
 		var tip := found[i]
@@ -136,6 +146,71 @@ func _init(rock: Ground, piece: PackedInt32Array, hole: Vector2) -> void:
 		line.girth.insert(0, 0.0)
 		_finish(line, rock)
 		lines.append(line)
+
+
+## The ones that run through a piece that has come out of this rock, but spreading from another hole,
+## with one more to join them to it.
+func again(rock: Ground, piece: PackedInt32Array, hole: Vector2) -> RefCounted:
+	var fresh := new()
+	var area := rock.around(piece)
+	fresh.box = Rect2(rock.corner(area.position.x, area.position.y), Vector2(area.size) * CELL)
+	var from: Vector2 = fresh._beside(hole, rock)
+	# Where the nearest of them is, and half of how wide it is there.
+	var near := Vector2.INF
+	var girth := 0.0
+	for line: Line in lines:
+		var copy := Line.new()
+		copy.sides = line.sides
+		copy.girth = line.girth
+		copy.cells = line.cells
+		var through := false
+		for i: int in line.points.size():
+			copy.points.append(fresh._beside(line.points[i], rock))
+			copy.reach.append(copy.points[i].distance_to(from))
+			if not i or not rock.cells[line.cells[i]] or not rock.cells[line.cells[i - 1]]:
+				continue
+			through = true
+			for end: int in [i - 1, i]:
+				if copy.reach[end] < near.distance_to(from) and rock.at(copy.points[end]):
+					near = copy.points[end]
+					girth = copy.girth[end]
+		if through:
+			fresh.lines.append(copy)
+	if near.is_finite():
+		fresh._join(near, girth, from, piece, rock)
+	return fresh
+
+
+# A crack from the edge of a hole to a point on another one, if there's rock between them.
+func _join(near: Vector2, girth: float, from: Vector2, piece: PackedInt32Array, rock: Ground) -> void:
+	var rim := _edge(rock, near, from, near.distance_to(from))
+	if near.distance_to(rim) < CELL:
+		return
+	var random := RandomNumberGenerator.new()
+	random.seed = hash([piece[0], piece.size()])
+	var line := Line.new()
+	var parts := maxi(2, roundi(near.distance_to(rim) / (MESH * CELL)))
+	for i: int in parts + 1:
+		var point := near.lerp(rim, float(i) / parts)
+		var off := near.direction_to(rim).orthogonal() * random.randf_range(-STRAY, STRAY) * MESH * CELL
+		if i % parts and rock.at(point + off):
+			point += off
+		line.points.append(point)
+		line.reach.append(point.distance_to(from))
+		line.girth.append(lerpf(girth, _girth(piece), float(i) / parts))
+	_finish(line, rock)
+	lines.insert(0, line)
+
+
+# Half of how wide they are where they start.
+func _girth(piece: PackedInt32Array) -> float:
+	return lerpf(GIRTH.x, GIRTH.y, minf(1.0, piece.size() / 400.0))
+
+
+# Where a point is on the lap of the map that they're on.
+func _beside(point: Vector2, rock: Ground) -> Vector2:
+	var lap := Vector2(rock.columns, rock.rows) * CELL
+	return point - ((point - box.get_center()) / lap).round() * lap
 
 
 # Where the rock ends on the way from one point to another, no further than this.

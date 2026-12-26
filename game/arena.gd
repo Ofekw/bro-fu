@@ -316,6 +316,8 @@ signal shattered(panel: Platform)
 ## something with a [code]crash[/code], had some of it [code]grind[/code] away there, or gone to
 ## [code]crumble[/code]s where it was.
 signal rockfall(kind: StringName, piece: Boulder)
+## Someone has cracked an island or the roof of a cave, and the next hit brings it down.
+signal split(island: Ground.Island, digger: int)
 ## Another side has finished growing.
 signal unfolded(side: Slice)
 
@@ -841,11 +843,15 @@ func _upcoming() -> Array[Rules.World]:
 
 ## Let whatever has come loose shake, then come down until there's nothing left of it.
 func bring_down(dt: float) -> void:
+	var cracked := ground.count_hits(dt)
 	for cells: PackedInt32Array in ground.cut_loose():
 		var piece := Boulder.new(ground, cells, _digger)
 		boulders.append(piece)
 		if cells.size() >= Boulder.LEAST:
 			rockfall.emit(&"loose", piece)
+	for island: Ground.Island in cracked:
+		if island.cells:
+			split.emit(island, _digger)
 	var left: Array[Boulder] = []
 	for piece: Boulder in boulders:
 		if piece.cells.size() < Boulder.LEAST:

@@ -266,6 +266,9 @@ func tick(dt: float, quiet := false) -> void:
 		for piece: Arena.Boulder in arena.boulders:
 			if dt and piece.wait > 0:
 				debris.trickle(piece, _soil(), arena)
+		for island: Arena.Ground.Island in arena.ground.islands:
+			if dt and island.cracked:
+				debris.shed(island, _soil(), arena)
 		debris.advance(dt, series.arena, series.phase == Series.Phase.RESULT)
 	queue_redraw()
 
@@ -320,6 +323,9 @@ func _draw() -> void:
 	# The arena, or the side of it that shows while it turns. They go by the same names.
 	var side: Variant = _side if _side else arena
 	_ledges(side)
+	for island: Arena.Ground.Island in arena.ground.islands:
+		if island.cracked and not _side:
+			_fault(island)
 	for piece: Arena.Boulder in arena.boulders:
 		_boulder(piece)
 	_grid()
@@ -407,6 +413,21 @@ func _ledges(side: Variant) -> void:
 	for panel: Arena.Platform in side.platforms:
 		for at: Vector2 in _fixed(panel.pos, panel.width * 0.5 + 24):
 			_platform(panel, at)
+
+
+# The cracks in an island that comes down with the next hit.
+func _fault(island: Arena.Ground.Island) -> void:
+	var ground := arena.ground
+	var cracks: Arena.Boulder.Cracks = Arena.Boulder.Cracks.of(ground, island)
+	var middle := cracks.box.get_center()
+	for at: Vector2 in _images(arena.wrap_point(middle), maxf(cracks.box.size.x, cracks.box.size.y) * 0.5 + 8):
+		draw_set_transform(at - middle)
+		for line: Arena.Boulder.Cracks.Line in cracks.lines:
+			for i: int in range(1, line.points.size()):
+				var wide := line.open(i - 1, island.since * Arena.Boulder.Cracks.SPEED)
+				if wide and ground.cells[line.cells[i - 1]] and ground.cells[line.cells[i]]:
+					draw_line(line.points[i - 1], line.points[i], INK, wide)
+	draw_set_transform(Vector2.ZERO)
 
 
 # A piece of rock that has come loose, row by row, with a dark rim and cracks in the colour of whoever did it.

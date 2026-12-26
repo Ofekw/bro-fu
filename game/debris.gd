@@ -14,7 +14,7 @@ const RIM := Vector2(-5, 9)
 const PART_LIFE := 1.82
 # Which way the light is, across the screen. It's where the 3D rock's own light comes from.
 const LIGHT := Vector2(0.66, -0.75)
-# How long chips rain off a piece of rock when it comes loose, in seconds.
+# How long chips rain off rock when it cracks or comes loose, in seconds.
 const SHOWER := 0.13
 
 enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP, RUBBLE }
@@ -129,9 +129,27 @@ func trickle(piece: Boulder, soil: Callable, arena: Arena) -> void:
 	var edge := piece.soles if arena.down > 0 else piece.crowns
 	var shower := piece.warning - piece.wait < SHOWER
 	for i: int in ceili(edge.size() * 0.08) if shower else int(_rng.randf() < edge.size() * 0.03):
-		var at := _within(piece, edge[_rng.randi_range(0, edge.size() - 1)]) + Vector2(0, CELL * arena.down)
-		var size := _rng.randi_range(4, 7) if shower else _rng.randi_range(3, 4)
-		_stone(arena.wrap_point(at), Vector2(_rng.randf_range(-24, 24), 0), size, _rng.randf_range(0.4, 0.8), _color(at, soil))
+		_shed(_within(piece.rock, edge[_rng.randi_range(0, edge.size() - 1)]), shower, soil, arena)
+
+
+# The same for an island that has only been cracked, with far fewer pebbles, because it can hang there
+# for a while.
+func shed(island: Arena.Ground.Island, soil: Callable, arena: Arena) -> void:
+	var shower := island.since < SHOWER
+	for i: int in ceili(island.cells.size() * 0.01) if shower else int(_rng.randf() < 0.012):
+		var at := _within(arena.ground, island.cells[_rng.randi_range(0, island.cells.size() - 1)])
+		for row: int in arena.ground.rows:
+			if not arena.ground.at(at + Vector2(0, CELL * arena.down)):
+				break
+			at.y += CELL * arena.down
+		_shed(at, shower, soil, arena)
+
+
+# Drop one of those from just below a spot in the lowest rock.
+func _shed(from: Vector2, shower: bool, soil: Callable, arena: Arena) -> void:
+	var at := from + Vector2(0, CELL * arena.down)
+	var size := _rng.randi_range(4, 7) if shower else _rng.randi_range(3, 4)
+	_stone(arena.wrap_point(at), Vector2(_rng.randf_range(-24, 24), 0), size, _rng.randf_range(0.4, 0.8), _color(at, soil))
 
 
 # What a falling piece loses against the ground flies up and out from under it.
@@ -140,7 +158,7 @@ func grind(piece: Boulder, soil: Callable, arena: Arena) -> void:
 	for cell: int in piece.lost:
 		if _rng.randf() > share:
 			continue
-		var at := _within(piece, cell)
+		var at := _within(piece.rock, cell)
 		# It would never get away if it started off inside the ground.
 		for i: int in 3:
 			if arena.ground.at(at):
@@ -152,7 +170,7 @@ func grind(piece: Boulder, soil: Callable, arena: Arena) -> void:
 func break_up(piece: Boulder, soil: Callable, arena: Arena) -> void:
 	var cells := piece.cells.size()
 	for i: int in mini(cells, clampi(cells / 3, 8, 70)):
-		_fly(piece, _within(piece, piece.cells[_rng.randi_range(0, cells - 1)]), Vector2(40, 50), Vector2(-30, 90), soil, arena)
+		_fly(piece, _within(piece.rock, piece.cells[_rng.randi_range(0, cells - 1)]), Vector2(40, 50), Vector2(-30, 90), soil, arena)
 
 
 # Throw a stone out of a loose piece. Sideways that's away from its middle, give or take the second
@@ -165,10 +183,9 @@ func _fly(piece: Boulder, at: Vector2, aside: Vector2, drop: Vector2, soil: Call
 	_stone(arena.wrap_point(at), velocity, size, _rng.randf_range(0.5, 1.1), _color(at - Vector2(0, piece.fallen), soil))
 
 
-# Somewhere in one of the cells of a loose piece, where it has got to.
-func _within(piece: Boulder, cell: int) -> Vector2:
-	var corner := piece.rock.corner(cell % piece.rock.columns, cell / piece.rock.columns)
-	return corner + Vector2(_rng.randf_range(0, CELL), _rng.randf_range(0, CELL))
+# Somewhere in one of the cells of the rock, or of a loose piece where that has got to.
+func _within(rock: Arena.Ground, cell: int) -> Vector2:
+	return rock.corner(cell % rock.columns, cell / rock.columns) + Vector2(_rng.randf_range(0, CELL), _rng.randf_range(0, CELL))
 
 
 func _stone(at: Vector2, velocity: Vector2, size: int, life: float, stone: Color) -> void:

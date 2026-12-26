@@ -11,7 +11,16 @@ const DIRT := 1
 const ROCK := 2
 const BEDROCK := 3
 
-# How big a part of the rock counts as once it turns out to hold on to bedrock.
+## How many hits bring an island down. The one before the last leaves it cracked.
+const HITS := 2
+# An island this big stays up whatever happens to it.
+const _HUGE := 800
+# A hole counts as a hit when it takes at least this many cells out of an island. For this long after
+# that, in seconds, no other does, because shots that leave together are one hit.
+const _BITE := 6
+const _PAUSE := 0.25
+# How big a part of the rock counts as once it turns out to hold on to bedrock, and how many hits
+# something takes that never comes down.
 const _HELD := 1 << 30
 
 ## The share of a blast's radius each material gives up.
@@ -29,6 +38,25 @@ class Hole:
 		at = centre
 		radius = reach
 		shares = gives
+
+
+## A mass of rock that hung in the air before anything was dug: an island in the sky, or the roof of a
+## cave with a gap at either end.
+class Island:
+	## How many more hits it takes to bring it down. With 1 left it's cracked.
+	var hits: int
+	## Where it was hit last, and how many seconds ago.
+	var hole: Vector2
+	var since := INF
+	## Whether the next hit brings it down. Then this is what's still up of it, and how the cracks run,
+	## if anyone has drawn them.
+	var cracked: bool:
+		get: return hits == 1 and not cells.is_empty()
+	var cells: PackedInt32Array
+	var cracks: RefCounted
+
+	func _init(size: int) -> void:
+		hits = HITS if size < _HUGE else _HELD
 
 
 # Rock that hangs together, followed until it's all there or turns out to hold on to bedrock.
@@ -71,9 +99,13 @@ var tipped := 0
 ## How far in from either side the square in the middle starts. It's as wide as the map is tall.
 var wing: int:
 	get: return (columns - rows) / 2
-# Every mass of rock that hung in the air before anything was dug has a number here, and the rest is
-# 0. It's empty until the map has settled.
-var _islands := PackedByteArray()
+## Every mass of rock that hung in the air before anything was dug, once the map has settled.
+var islands: Array[Island] = []
+# Which island each cell belongs to, counting from 1, and 0 for the rest of the rock. It's empty until
+# the map has settled.
+var _homes := PackedByteArray()
+# Where islands have been hit since anyone last counted.
+var _struck: Dictionary[int, Vector2] = {}
 # The rock right beside what has gone since anyone last asked what's loose.
 var _stumps := PackedInt32Array()
 
@@ -134,7 +166,9 @@ func fill(area: Rect2i, material: int) -> void:
 	for row: int in range(area.position.y, area.end.y):
 		for column: int in range(area.position.x, area.end.x):
 			cells[posmod(row, rows) * columns + posmod(column, columns)] = material
-	_islands.clear()
+	islands.clear()
+	_homes.clear()
+	_struck.clear()
 	_stumps.clear()
 	_mark(area)
 
@@ -146,6 +180,9 @@ func temper(area: Rect2i) -> void:
 			var index := posmod(row, rows) * columns + posmod(column, columns)
 			if cells[index]:
 				cells[index] = BEDROCK
+				var island := island_of(index)
+				if island:
+					island.hits = _HELD
 	_mark(area)
 
 
@@ -156,12 +193,16 @@ func dig(centre: Vector2, radius: float, shares: Array[float] = YIELD) -> int:
 	var low := Vector2i((middle - Vector2(reach, reach)).floor())
 	var high := Vector2i((middle + Vector2(reach, reach)).floor())
 	var gone := PackedInt32Array()
+	# How much of that came out of each island. What has come loose from one isn't part of it any more.
+	var bites: Dictionary[int, int] = {}
 	for row: int in range(low.y, high.y + 1):
 		for column: int in range(low.x, high.x + 1):
 			var index := posmod(row, rows) * columns + posmod(column, columns)
 			var give := reach * shares[cells[index]]
 			if give <= 0 or middle.distance_squared_to(Vector2(column + 0.5, row + 0.5)) > give * give:
 				continue
+			if _homes and _homes[index] and not loose[index]:
+				bites[_homes[index]] = bites.get(_homes[index], 0) + 1
 			cells[index] = AIR
 			back[index] = 0
 			scars[index] = 1
@@ -171,12 +212,48 @@ func dig(centre: Vector2, radius: float, shares: Array[float] = YIELD) -> int:
 		_bare(gone)
 		_mark(Rect2i(low, high - low + Vector2i.ONE))
 		holes.append(Hole.new(centre, radius, shares))
+	for home: int in bites:
+		# What's still up gets worked out along with what has come loose.
+		islands[home - 1].cells.clear()
+		if bites[home] >= _BITE and shares == YIELD:
+			_struck[home] = centre
 	return gone.size()
 
 
+## Count the hits islands have taken since the last time anyone asked, which is once a tick. Returns
+## the ones that have cracked, and the next hit brings those down.
+func count_hits(dt: float) -> Array[Island]:
+	var cracked: Array[Island] = []
+	for island: Island in islands:
+		island.since += dt
+	for home: int in _struck:
+		var island := islands[home - 1]
+		if island.since < _PAUSE:
+			continue
+		island.since = 0.0
+		island.hole = _struck[home]
+		island.hits -= 1
+		if island.hits == 1:
+			cracked.append(island)
+	_struck.clear()
+	return cracked
+
+
+## The island a cell is part of, or was before it went, if it was part of any.
+func island_of(index: int) -> Island:
+	return islands[_homes[index] - 1] if _homes and _homes[index] else null
+
+
+## The island a point is in, unless it's coming down already.
+func island_at(point: Vector2) -> Island:
+	var cell := cell_at(point)
+	var index := posmod(cell.y, rows) * columns + posmod(cell.x, columns)
+	return island_of(index) if cells[index] and not loose[index] else null
+
+
 ## The pieces that shots have cut off since the last time anyone asked, as lists of cells. They stay
-## up until someone takes them. Rock that holds on to bedrock never comes loose, and neither does
-## the biggest part of an island, which didn't hold on to anything to begin with.
+## up until someone takes them. Rock that holds on to bedrock never comes loose. The biggest part of
+## an island, which didn't hold on to anything to begin with, only does with the last hit.
 func cut_loose() -> Array[PackedInt32Array]:
 	var pieces: Array[PackedInt32Array] = []
 	if _stumps.is_empty():
@@ -193,8 +270,11 @@ func cut_loose() -> Array[PackedInt32Array]:
 	var stays: Dictionary[int, Part] = {}
 	for part: Part in parts:
 		var biggest: Part = stays.get(part.island)
-		if part.island and (not biggest or part.size > biggest.size):
+		if part.island and islands[part.island - 1].hits > 0 and (not biggest or part.size > biggest.size):
 			stays[part.island] = part
+	for home: int in stays:
+		if islands[home - 1].hits == 1:
+			islands[home - 1].cells = stays[home].cells()
 	for part: Part in parts:
 		if part.size == _HELD or part == stays.get(part.island):
 			continue
@@ -374,10 +454,10 @@ func _solid(left: int, right: int, top: int, base: int) -> bool:
 
 
 func _name_islands() -> void:
-	_islands.resize(cells.size())
-	_islands.fill(0)
+	islands.clear()
+	_homes.resize(cells.size())
+	_homes.fill(0)
 	var owners: Dictionary[int, Part] = {}
-	var count := 0
 	for row: int in rows:
 		var index := row * columns
 		var edge := index + columns
@@ -388,16 +468,17 @@ func _name_islands() -> void:
 			if not owners.has(index):
 				var part := _follow(index, owners)
 				if part.size < _HELD:
-					count = mini(count + 1, 255)
+					if islands.size() < 255:
+						islands.append(Island.new(part.size))
 					for cell: int in part.cells():
-						_islands[cell] = count
+						_homes[cell] = islands.size()
 			index = _stops(index)
 
 
 # Follow the rock that hangs together with the stretch that starts here, one stretch at a time. It
 # looks down first, because that's where the bedrock is.
 func _follow(from: int, owners: Dictionary[int, Part]) -> Part:
-	var part := Part.new(_islands[from])
+	var part := Part.new(_homes[from])
 	var ahead := PackedInt32Array([from])
 	owners[from] = part
 	while ahead:
@@ -467,7 +548,7 @@ func _span(ring: PackedByteArray) -> Vector2i:
 
 # Rock beside cells that have just gone may have lost its hold.
 func _bare(gone: PackedInt32Array) -> void:
-	if _islands.is_empty():
+	if _homes.is_empty():
 		return
 	var whole := cells.size()
 	for index: int in gone:

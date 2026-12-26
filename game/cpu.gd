@@ -40,6 +40,13 @@ const STEAL_RANGE := 330.0
 const LOOK_UP := 340.0
 const NOTICE_ROCK := 0.22
 const STAND_CLEAR := 72.0
+# How far off rock over a rival's head can be to shoot at it, how long it takes to come down on them, and how
+# far it has to reach on either side of there, so they can't just step out from under it.
+const QUARRY_RANGE := 440.0
+const DROP_TIME := 0.8
+const LID := 56.0
+# How long they have to stay under it before it's worth two shots.
+const SETTLED := 0.4
 # How often to put an arm up when a teammate asks for The Bro-Fu, and how long to keep a person waiting for a rival to
 # get between us before doing it anyway.
 const LOYAL := 0.95
@@ -100,6 +107,9 @@ var _smash := false
 var _keen := false
 # The loose rock we've noticed.
 var _wary: Array[Arena.Boulder] = []
+# Floating rock that rivals are under, and since when.
+var _lids: Dictionary[Arena.Ground.Island, float] = {}
+var _clock := 0.0
 # How much longer to hold an arm up for The Bro-Fu, and how long before asking for it again.
 var _arm_left := 0.0
 var _ask_in := INF
@@ -164,6 +174,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_line_up -= dt
 	_haven_left -= dt
 	_fist_age += dt
+	_clock += dt
 	_watch(dt)
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
@@ -209,6 +220,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_square_up(game, body, seat, rival)
 	if game.pinata and game.pinata.hanging() and not game.carrying(body) and not _backstep and not _countering:
 		_eye_up(game, body, seat, rival)
+	if game.arena.ground.islands and not game.carrying(body) and not _backstep and not _countering:
+		_undermine(game, body, seat, rival)
 	if game.mode == Series.Mode.PAY:
 		_chase_pay(game, body, seat, rival)
 		return
@@ -1120,6 +1133,71 @@ func _coming_down(stage: Arena, point: Vector2) -> Arena.Boulder:
 	return null
 
 
+# With no shot at anyone, bring down what's hanging over a rival. One hit is enough if it's cracked.
+# It takes two if it isn't, so then they have to stay there, and we need shots to spare.
+func _undermine(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
+	var stage := game.arena
+	var spots: Dictionary[Arena.Ground.Island, Vector2] = {}
+	var ready := _loaded and _line_up <= 0 and body.cooldown <= 0 and not body.busy and not seat.held & Controls.ATTACK
+	if ready and not (rival and stage.delta(body.pos, rival.pos).length() < _reach + 150 and _sees(stage, body, rival)):
+		for other: Fighter in game.fighters:
+			if other.hp and other.side != body.side and other.entry <= 0 and other.protection <= 0:
+				var travel := _ahead(other)
+				var lid := _lid(stage, other, travel)
+				if lid and lid == _lid(stage, other, travel - LID) and lid == _lid(stage, other, travel + LID):
+					spots[lid] = _overhead_of(stage, other, travel)
+	for lid: Arena.Ground.Island in _lids.keys():
+		if lid not in spots:
+			_lids.erase(lid)
+	for lid: Arena.Ground.Island in spots:
+		_lids[lid] = _lids.get(lid, _clock)
+		if lid.hits > (2 if body.ammo > RESERVE + 1 and _clock - _lids[lid] >= SETTLED else 1):
+			continue
+		var ours := game.fighters.filter(func(other: Fighter) -> bool: return other.hp > 0 and other.side == body.side)
+		if ours.any(func(other: Fighter) -> bool: return lid in [_lid(stage, other, 0), _lid(stage, other, _ahead(other))]):
+			continue
+		for target: Vector2 in [spots[lid], lid.hole] if lid.cracked else [spots[lid]]:
+			var way := stage.delta(body.center(), target).normalized()
+			if stage.ground.island_at(_hits_hanging(stage, body.center(), way * QUARRY_RANGE)) == lid:
+				seat.aim = way
+				seat.button(Controls.ATTACK, true)
+				return
+
+
+# How far to the side they'll be by the time rock is down, if they carry on.
+func _ahead(other: Fighter) -> float:
+	return other.estimated_travel(DROP_TIME, 340).x
+
+
+# The rock that hangs over someone once they've gone this far to the side, or as far as they can.
+func _lid(stage: Arena, other: Fighter, travel: float) -> Arena.Ground.Island:
+	return stage.ground.island_at(_overhead_of(stage, other, travel))
+
+
+# Where that rock is, a little way in, or somewhere in the air if there isn't any.
+func _overhead_of(stage: Arena, other: Fighter, travel: float) -> Vector2:
+	var chest := _chest(other)
+	var from := chest.get_center() + Vector2(stage.ground.reach_x(chest, travel), 0)
+	return _hits_hanging(stage, from, Vector2(0, -LOOK_UP * stage.down))
+
+
+# The same for something that flies this way. Anything else it hits first keeps the rock safe.
+func _hits_hanging(stage: Arena, from: Vector2, way: Vector2) -> Vector2:
+	var hit := stage.ground.sweep(from, way, Vector2.ONE * Cast.Pulse.CORE)
+	if hit.x > 1:
+		return from
+	var spot := from + way * hit.x - Vector2(hit.y, hit.z) * 8
+	if not stage.ground.island_at(spot) or stage.shot_cover(from, way, Cast.Pulse.CORE).fraction < hit.x:
+		return from
+	return spot
+
+
+# Their body from the waist up. Whatever is lower than that can be walked over.
+func _chest(body: Fighter) -> Rect2:
+	var corner := body.center() - Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT if body.down > 0 else 0.0)
+	return Rect2(corner, Vector2(Fighter.HALF_WIDTH * 2, Fighter.HALF_HEIGHT))
+
+
 # Get out from under falling rock by the shortest way that's open, or stop short of it. Returns
 # whether there is any.
 func _steps_aside(stage: Arena, body: Fighter, seat: Controls.Seat, travel: float) -> bool:
@@ -1135,8 +1213,7 @@ func _steps_aside(stage: Arena, body: Fighter, seat: Controls.Seat, travel: floa
 	var off := stage.delta(piece.box().get_center(), here).x
 	var near := signf(off) if off else body.facing
 	var clear := piece.box().size.x * 0.5 + Fighter.HALF_WIDTH + 4
-	# Whatever is lower than the waist can be walked over.
-	var chest := Rect2(here - Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT if body.down > 0 else 0.0), Vector2(Fighter.HALF_WIDTH * 2, Fighter.HALF_HEIGHT))
+	var chest := _chest(body)
 	var way := 0.0
 	for side: float in [near, -near]:
 		var trip := side * clear - off

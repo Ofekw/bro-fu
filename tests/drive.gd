@@ -710,7 +710,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.score = _scores()
 		if kind == &"rescue":
 			report.caught = bool(data)
-		if kind in [&"loose", &"crash"]:
+		if kind in [&"split", &"loose", &"crash"]:
 			report.cells = data
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",
 				&"volley", &"comeback", &"burst", &"bounce"]:

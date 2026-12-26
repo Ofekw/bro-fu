@@ -152,6 +152,7 @@ func _open_map() -> void:
 	arena = Arena.new(key, players.size(), rules)
 	arena.shattered.connect(_glass)
 	arena.rockfall.connect(_rockfall)
+	arena.split.connect(_split)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
 	gun = rules.starting_power(arena.map_seed, early())
@@ -204,6 +205,10 @@ func _rockfall(kind: StringName, piece: Arena.Boulder) -> void:
 	var cells := piece.lost if kind == &"grind" else piece.cells
 	event.emit(kind, piece.digger, -1, arena.wrap_point(piece.box().get_center()), cells.size())
 	boulder = null
+
+
+func _split(island: Arena.Ground.Island, digger: int) -> void:
+	event.emit(&"split", digger, -1, arena.wrap_point(island.hole), island.cells.size())
 
 
 func _ready_duration() -> float:

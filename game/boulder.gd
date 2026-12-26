@@ -22,6 +22,8 @@ var cells: PackedInt32Array
 var whole: int
 ## Whoever shot it loose, or -1.
 var digger: int
+## The cracks it had before that, if it's part of an island that had been hit already.
+var old: Cracks
 ## How much longer it shakes, and how long that was to begin with.
 var wait: float
 var warning: float
@@ -44,7 +46,11 @@ var crowns: PackedInt32Array
 var cracks: Cracks:
 	get:
 		if not cracks:
-			cracks = Cracks.new(rock, cells, _cut())
+			# The same ones light up, so everyone can see what the second hit did.
+			if old:
+				cracks = old.again(rock, cells, _cut())
+			if not cracks or not cracks.lines:
+				cracks = Cracks.new(rock, cells, _cut())
 		return cracks
 
 var falling: bool:
@@ -64,6 +70,9 @@ func _init(ground: Ground, piece: PackedInt32Array, by: int) -> void:
 	cells = piece
 	whole = cells.size()
 	digger = by
+	var island := ground.island_of(piece[0])
+	if island:
+		old = island.cracks
 	# The bigger it is, the longer it takes to make up its mind.
 	warning = clampf(0.36 + whole / 700.0, 0.4, 0.8)
 	wait = warning

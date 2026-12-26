@@ -23,28 +23,32 @@ const ROLL := Rules.World.ROLL
 var failures := 0
 var uncracked := PackedInt32Array()
 var starts := PackedFloat32Array()
+var relit := PackedFloat32Array()
 
 
 func _initialize() -> void:
 	_check_what_falls()
+	_check_islands()
 	_check_rule()
 	_check_drop()
 	_check_ledges()
 	_check_moving_ledge()
 	_check_hits()
 	_check_dodging()
+	_check_undermining()
 	_check_sides()
 	print("Rockfall checks finished with %d failure(s)" % failures)
 	quit(failures)
 
 
 # Random rock and random blasts. A part with nothing left to hold on to has to come loose whole,
-# and nothing else may. Of an island, the biggest part stays.
+# and nothing else may. Of an island, the biggest part stays until its second hit.
 func _check_what_falls() -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 5
 	var held := 0
 	var hung := 0
+	var downed := 0
 	for trial: int in 60:
 		var ground := Ground.new(Vector2(0, 88), 40, 30)
 		for spot: int in 14:
@@ -57,13 +61,26 @@ func _check_what_falls() -> void:
 		homes.resize(ground.cells.size())
 		var firm := 0
 		var masses := _masses(ground)
+		# How many more hits each of them takes. Huge ones never come down.
+		var hits := PackedInt32Array()
 		for i: int in masses.size():
 			for index: int in masses[i]:
 				homes[index] = i
-			if _is_firm(ground, masses[i]):
+			var stays := _is_firm(ground, masses[i])
+			if stays:
 				firm = i
+			hits.append(1000 if stays or masses[i].size() >= 800 else 2)
 		for blast: int in 10:
+			var before := ground.cells.duplicate()
 			ground.dig(Vector2(dice.randf_range(0, 320), dice.randf_range(88, 328)), dice.randf_range(10, 40))
+			ground.count_hits(1.0)
+			var bites := PackedInt32Array()
+			bites.resize(hits.size())
+			for index: int in before.size():
+				if before[index] and not ground.cells[index]:
+					bites[homes[index]] += 1
+			for home: int in hits.size():
+				hits[home] -= int(bites[home] >= 6)
 			masses = _masses(ground)
 			var pieces := ground.cut_loose()
 			var cells := 0
@@ -91,31 +108,58 @@ func _check_what_falls() -> void:
 			var stayed: Dictionary[int, int] = {}
 			for mass: PackedInt32Array in _masses(ground):
 				var home := homes[mass[0]]
-				if not _is_firm(ground, mass) and (home == firm or stayed.has(home)):
+				if not _is_firm(ground, mass) and (home == firm or stayed.has(home) or hits[home] <= 0):
 					_fail("Trial %d: %d cells were left hanging" % [trial, mass.size()])
 					return
 				stayed[home] = mass.size()
+				var island := ground.island_of(mass[0])
+				if home != firm and island.cracked != (hits[home] == 1):
+					_fail("Trial %d: an island that takes %d more hits looks like another" % [trial, hits[home]])
+				elif island and island.cracked:
+					Boulder.Cracks.of(ground, island)
+					island.cells.sort()
+					if island.cells != mass:
+						_fail("Trial %d: %d cells of an island are up, not %d" % [trial, mass.size(), island.cells.size()])
 			for home: int in fell:
-				if home != firm and fell[home] > stayed.get(home, 0):
+				downed += int(hits[home] <= 0 and not stayed.has(home))
+				if home != firm and hits[home] > 0 and fell[home] > stayed.get(home, 0):
 					_fail("Trial %d: the biggest part of an island fell" % trial)
 			if ground.cut_loose() or ground.loose.count(1):
 				_fail("Trial %d: what has fallen is still coming loose" % trial)
-	print("Came loose: %d pieces of the rock on bedrock, %d pieces of islands" % [held, hung])
+	print("Came loose: %d pieces of the rock on bedrock, %d pieces of islands. Down for good: %d islands" % [held, hung, downed])
 	uncracked.sort()
 	starts.sort()
-	print("Cracked: %d pieces, starting %s px from the rim; not cracked: %s" % [starts.size(), starts, uncracked])
-	if held < 20 or hung < 20:
+	relit.sort()
+	if held < 20 or hung < 20 or downed < 20 or starts.size() < 20 or relit.size() < 20:
 		_fail("Too few pieces came loose to prove anything")
+		return
+	print("Cracked: %d pieces, starting %.1f to %.1f px from the rim; not cracked: %s" % [starts.size(), starts[0], starts[-1], uncracked])
+	# Around a corner they can only come close.
+	var most := relit[int(relit.size() * 0.85)]
+	print("Lit up again: %d pieces, most within %.1f px of the rim, the farthest %.1f px from it" % [relit.size(), most, relit[-1]])
+	if most > 12:
+		_fail("Old cracks light up too far away from the new hole")
 
 
 # Its cracks start at the hole that cut it loose, stay inside it, and are all the way through before it drops.
 func _check_cracks(trial: int, ground: Ground, cells: PackedInt32Array) -> void:
 	var piece := Boulder.new(ground, cells, 0)
 	var lines := piece.cracks.lines
+	var hole := ground.holes[-1]
+	if piece.old and piece.old.again(piece.rock, cells, hole.at).lines:
+		# It had these before. They stay where they were, and light up from the new hole.
+		var first := INF
+		for line: Boulder.Cracks.Line in lines:
+			for i: int in range(1, line.points.size()):
+				if piece.rock.cells[line.cells[i]] and piece.rock.cells[line.cells[i - 1]]:
+					first = minf(first, line.reach[i - 1])
+					if not piece.box().grow(Boulder.Cracks.BURST + 8).has_point(line.points[i]):
+						_fail("Trial %d: a crack at %s is outside its piece, %s" % [trial, line.points[i], piece.box()])
+		relit.append(first - hole.radius)
+		return
 	if lines.is_empty():
 		uncracked.append(cells.size())
 		return
-	var hole := ground.holes[-1]
 	var start := lines[0].points[0]
 	var lap := Vector2(ground.columns, ground.rows) * Ground.CELL
 	var off := hole.at - start
@@ -192,6 +236,49 @@ func _shoot(arena: Arena, digger := 0) -> Boulder:
 	return arena.boulders[0]
 
 
+# What counts as a hit on an island and what doesn't. The second one brings all of it down.
+func _check_islands() -> void:
+	const FULL := Ground.YIELD
+	const HIT := Vector2(640, 436)
+	const AGAIN := Vector2(560, 436)
+	for case: Array in [
+		# Every hole: on which tick, where, how big, how much it digs and who by. Then what's heard from
+		# whom, how many cells are still up, and what's different about the island.
+		["one hit", [[0, HIT, 21, FULL, 1]], [[&"split", 1]], 186, &""],
+		["a second hit", [[0, HIT, 21, FULL, 1], [20, AGAIN, 21, FULL, 0]], [[&"split", 1], [&"loose", 0]], 0, &""],
+		["two hits from one shot", [[0, HIT, 21, FULL, 1], [9, AGAIN, 21, FULL, 1]], [[&"split", 1]], 172, &""],
+		["a scratch", [[0, HIT, 10, FULL, 1]], [], 196, &""],
+		["someone making way", [[0, HIT, 21, Ground.MAKE_WAY, 1]], [], 186, &""],
+		["a hit on a chunk that's loose already", [[0, Vector2(700, 420), 30, FULL, 1], [20, Vector2(764, 436), 21, FULL, 0]], [[&"loose", 1], [&"split", 1]], 120, &""],
+		["two hits, with some of it bedrock", [[0, HIT, 21, FULL, 1], [20, AGAIN, 21, FULL, 0]], [], 172, &"firm"],
+		["two hits on a huge one", [[0, HIT, 21, FULL, 1], [20, AGAIN, 21, FULL, 0]], [], 1172, &"huge"],
+	]:
+		var controls := Controls.new()
+		controls.seats[0].assign(0)
+		var game := Series.new(controls, 91, Series.Mode.SLAYER)
+		var arena := _room(game.arena)
+		if case[4] == &"huge":
+			Stage.rock(arena, Vector2(480, 200), Vector2(800, 400), Ground.DIRT)
+			arena.ground.settle()
+		elif case[4] == &"firm":
+			arena.ground.temper(Rect2i(62, 39, 1, 1))
+		game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), arena)]
+		game.phase = Series.Phase.PLAY
+		var heard: Array[Array] = []
+		game.event.connect(func(kind: StringName, actor: int, _target: int, _at: Vector2, _value: int) -> void:
+			if kind in [&"split", &"loose"]:
+				heard.append([kind, actor]))
+		for tick: int in 120:
+			for hole: Array in case[1]:
+				if hole[0] == tick:
+					arena.dig(hole[1], hole[2], hole[3], hole[4])
+			game.step(STEP)
+			controls.end_tick()
+		var up := arena.ground.cells.size() - arena.ground.cells.count(Ground.AIR) - 160 * 3
+		if heard != case[2] or up != case[3]:
+			_fail("After %s, an island has %d cells up and this was heard: %s" % [case[0], up, heard])
+
+
 # A house rule keeps rock up wherever it's shot loose, on every side of the map.
 func _check_rule() -> void:
 	for effect: Rules.World in [NORMAL, SWING, ROLL]:
@@ -207,6 +294,7 @@ func _check_rule() -> void:
 				if effect:
 					arena.set_world(effect)
 				arena.rockfall.connect(func(kind: StringName, _piece: Boulder) -> void: heard.append(kind))
+				arena.split.connect(func(_island: Ground.Island, _digger: int) -> void: heard.append(&"split"))
 				for shot: int in 50:
 					gone += arena.dig(Vector2(dice.randf() * arena.width, dice.randf_range(Arena.TOP, arena.bottom)), dice.randf_range(26, 40))
 					arena.advance(STEP)
@@ -400,6 +488,57 @@ func _check_dodging() -> void:
 		print("Knocked out %s: %d of 40" % [cases[i][0], hits[i]])
 		if hits[i] < cases[i][4] or hits[i] > cases[i][5]:
 			_fail("%d of 40 CPUs are knocked out %s, not %d to %d" % [hits[i], cases[i][0], cases[i][4], cases[i][5]])
+
+
+# They drop rock on others, too. With no shot at a rival who's under some, they bring it down: with one hit if
+# it's cracked, or with two if they have shots to spare.
+func _check_undermining() -> void:
+	const PERCH := Vector2(1000, FLOOR)
+	for case: Array in [
+		# Whether it's cracked, how many shots there are, whether a teammate is under it too, and in how many
+		# of 40 it may come down.
+		["cracked rock", true, 5, false, 36, 40],
+		["whole rock", false, 5, false, 24, 40],
+		["whole rock without shots to spare", false, 3, false, 0, 0],
+		["cracked rock with a teammate under it too", true, 5, true, 0, 0],
+	]:
+		var drops := 0
+		var hits := 0
+		for key: int in 40:
+			var controls := Controls.new()
+			controls.seats[0].assign(0)
+			controls.seats[1].assign(Controls.CPU)
+			controls.seats[3].assign(1)
+			var game := Series.new(controls, key, Series.Mode.SLAYER)
+			var arena := _room(game.arena)
+			Stage.rock(arena, Vector2(864, FLOOR - 64), Vector2(880, FLOOR))
+			arena.ground.settle()
+			if case[1]:
+				arena.dig(Vector2(560, 436), 21)
+			var rival := Fighter.new(0, 0, Vector2(640, FLOOR), arena)
+			var body := Fighter.new(1, 1, PERCH, arena)
+			body.ammo = case[2]
+			game.fighters = [rival, body]
+			if case[3]:
+				game.fighters.append(Fighter.new(3, 1, Vector2(600, FLOOR), arena))
+			game.phase = Series.Phase.PLAY
+			var cpu := Cpu.new(key, 1)
+			var fell := false
+			for tick: int in 420:
+				cpu.drive(STEP, game, body, controls.seats[1])
+				game.step(STEP)
+				controls.end_tick()
+				# Keep it behind the wall.
+				body.pos = PERCH
+				body.velocity = Vector2.ZERO
+				fell = fell or not arena.boulders.is_empty()
+				if rival.hp <= 0:
+					break
+			drops += int(fell)
+			hits += int(rival.ko_how == &"rock")
+		print("CPUs brought down %s: %d of 40, on their rival: %d" % [case[0], drops, hits])
+		if drops < case[4] or drops > case[5] or hits < drops * 0.9:
+			_fail("%d of 40 CPUs bring down %s and %d hit their rival, not %d to %d" % [drops, case[0], hits, case[4], case[5]])
 
 
 # Once it's tipped over it's still the same rock, so what fell on one side is gone from the other.
