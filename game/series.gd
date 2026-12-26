@@ -1486,8 +1486,8 @@ func _crush() -> void:
 			_impact(hit, body, digger, 0, &"rock")
 
 
-# A round stone knocks out whoever it runs over. Coming down on top of it only bounces them off. A dash sends it the other
-# way, and sets one off that lies about.
+# A round stone knocks out whoever it rolls or falls towards. Coming down on top of it only bounces them off. A dash sends
+# it the other way, and sets one off that lies about.
 func _run_over() -> void:
 	for middle: Vector2 in arena.stones.duplicate():
 		for body: Fighter in fighters:
@@ -1504,9 +1504,12 @@ func _run_over() -> void:
 			if body.hp <= 0 or not stone.deadly() or stone.struck & (1 << body.id) or gap > Arena.Roller.RADIUS - 4:
 				continue
 			var off := arena.delta(stone.pos, body.center())
-			if off.y * body.down < -Arena.Roller.RADIUS and (body.velocity.y - stone.velocity.y) * body.down >= 0:
+			var pace := stone.velocity - body.velocity
+			if off.y * body.down < -0.8 * Arena.Roller.RADIUS and pace.y * body.down <= 0:
 				body.spring(Vector2(stone.way * 0.4, -body.down).normalized(), 760.0)
 				event.emit(&"boing", body.id, stone.digger, body.pos, 0)
+				continue
+			if pace.dot(off) <= 0:
 				continue
 			var hit := body.strike(0, Vector2(stone.way, 0))
 			if hit == Fighter.Hit.NONE:
