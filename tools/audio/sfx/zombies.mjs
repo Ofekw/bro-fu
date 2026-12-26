@@ -1,0 +1,135 @@
+// Night of the Living Bros. They don't want brains, they want their bro. "Brrrr-" goes a zombie as it rears up, with its
+// lips as cold as the grave, and "-OOOH!" as it pounces. What's left of its hands is a xylophone. Moon's are big and
+// Sun's are small, as they are in the Bro-Fu.
+import { Filter, add, blank, drive, fall, filter, make, mix, ring, rise, turning } from "../dsp.mjs";
+import { clunk, crack, lump, snaps, takes, thump } from "../parts.mjs";
+import { along, shake, throat } from "../voices.mjs";
+import { bro, say } from "./brofu.mjs";
+
+const REAR = 0.22; // Fighter.REAR_TIME
+const FINGERS = [1318.51, 1567.98, 1864.66, 2217.46, 2637.02]; // E, G, B flat, C sharp, E: every graveyard is in this key.
+
+// How each side says "bro", and what the grave has done to its voice.
+const COLD = {
+  coyote: {
+    size: 1, lips: 0.07, hum: 0.25, curl: 0.05, glide: 0.08, pop: 0.3, push: 2.8, r: [460, 1080, 1480, 0.85], o: [530, 950, 2480], shut: [360, 740],
+    q: [6, 11, 7.5], bright: [0.8, 0.45, 0.45], width: 0.06, breath: 0.6, jitter: 0.035, rough: () => 0.45,
+  },
+  rooster: {
+    size: 1.5, lips: 0.06, hum: 0.25, curl: 0.045, glide: 0.08, pop: 0.3, push: 2.4, r: [540, 1290, 1720, 0.85], o: [640, 1120, 2900], shut: [420, 860],
+    q: [5, 11, 8], bright: [1, 0.6, 0.45], width: 0.06, breath: 0.5, jitter: 0.035, rough: () => 0.4,
+  },
+};
+
+/** One bone hit with another. */
+function bone(random, hz, long = 0.055) {
+  const out = ring(0.34, [[hz, long, 1], [hz * 3.02, long * 0.3, 0.6, 1], [hz * 6.4, long * 0.1, 0.5, 2], [hz * 0.51, long * 0.4, 0.35, 0.6]]);
+  return add(out, make(0.01, t => random.noise() * fall(t, 0.0013)), 0, 0.8);
+}
+
+/** Someone comes up through the ground: turf tears and clods fly. */
+function earth(random, size) {
+  const out = blank(0.55 * size + 0.15), torn = new Filter(), low = new Filter(), rip = shake(random, 60);
+  add(out, thump(0.24 * size, { floor: 84 / size, drop: 190, sag: 34, hold: 0.008 * size, tau: 0.035 * size, push: 3 }), 0, 1);
+  add(out, make(0.4 * size, t => {
+    const x = random.noise();
+    return (low.step(x, 420, 0.8).band + 0.8 * torn.step(x, 2300 - 1200 * rise(t, 0.12), 0.9).band) * (0.6 + 0.6 * Math.abs(rip())) * rise(t, 0.002) * fall(t, 0.05 * size);
+  }), 0, 2);
+  for (let k = 0; k < 5 * size + 2; k++) add(out, lump(random, { low: 240, high: 2600, count: 8, tau: 0.02 }), 0.02 + 0.3 * size * random() ** 1.4, random.between(0.35, 0.7));
+  return out;
+}
+
+/** Up comes a hand, and opens one finger at a time. Then they drum on the ground, because it's been a long wait: Grave.WAIT. */
+function hand(random, i) {
+  const out = add(blank(1), earth(random, 0.8), 0, 0.8), key = 2 ** (i / 6);
+  FINGERS.forEach((hz, k) => add(out, bone(random, hz * key, 0.05), 0.09 + 0.062 * k, 0.8 + 0.1 * k));
+  for (const [at, loud] of [[0.5, 0.8], [0.77, 1]]) {
+    for (let k = 0; k < 4; k++) {
+      const tap = at + 0.043 * k, hard = loud * (0.6 + 0.16 * k);
+      add(out, bone(random, FINGERS[3 - k] * key * 0.75, 0.022), tap, hard);
+      add(out, clunk(random, 420 + 60 * k, { tau: 0.007, bright: 0.9 }), tap, 1.1 * hard);
+    }
+  }
+  return out;
+}
+
+/** "BROOOO!" The ground bursts open, and whoever comes out has been down there too long. */
+function wake(random, i, who) {
+  const long = 0.95, out = add(blank(1.2), earth(random, 1.7), 0, 0.8), sway = shake(random, 7);
+  const pitch = along([[0, 66], [0.12, 92], [0.36, 142], [0.6, 118], [long, 62]]);
+  add(out, bro(random, who, long, t => who.size * pitch(t) * (1 + 0.035 * sway()), t => rise(long - t, 0.3)), 0.02, 1.7);
+  // Whatever flew up with them comes down on the stones around.
+  for (let k = 0; k < 7; k++) add(out, lump(random, { low: 300, high: 2800, count: 6, tau: 0.014 }), 0.5 + 0.09 * k + 0.05 * random(), 0.45 * 0.85 ** k);
+  return out;
+}
+
+/** "Brrrr-" Cold lips flap against each other, faster and faster. */
+function rear(random, i, who) {
+  const flap = turning(), pop = new Filter(), long = REAR, tall = who.size ** 0.4;
+  const voice = throat(random, long, t => who.size * mix(105, 178, t / long) * (1 + 0.05 * i), [[430 * tall, 4, 1], [980 * tall, 5, 0.8], [2400 * tall, 6, 0.6]], { width: 0.1, jitter: 0.02, breath: 0.8 });
+  const lips = make(long, t => pop.step(random.noise(), 1300 * tall, 0.7).band);
+  const open = make(long, t => Math.max(0, Math.sin(flap(mix(23, 34, t / long)))) ** 0.7 * mix(0.6, 1, t / long) * rise(t, 0.004) * rise(long - t, 0.008));
+  return drive(voice.map((x, n) => (2 * x + 0.8 * lips[n]) * (open[n] ?? 0)), 2.2, 0.2);
+}
+
+/** "-OOOH!" and through the air it comes. */
+function pounce(random, i, who) {
+  const long = 0.55, out = blank(long), air = new Filter(), sway = shake(random, 9), pitch = along([[0, 180], [0.07, 300 + 20 * i], [0.2, 262], [long, 112]]), tall = who.size ** 0.4;
+  add(out, say(random, { ...who, rough: () => 0.25, jitter: 0.025 }, long, t => who.size ** 0.8 * pitch(t) * (1 + 0.03 * sway()), t => rise(t, 0.006) * rise(long - t, 0.3), [
+    [0, 330, 720, 2200, 1], [0.035, 600, 1040, 2500, 1], [0.3, 560, 950, 2500, 0.9], [long, 380, 760, 2300, 0.6],
+  ].map(([t, a, b, c, loud]) => [t, a * tall, b * tall, c * tall, loud])), 0, 1.4);
+  return add(out, make(0.42, t => air.step(random.noise(), 2600 * 0.22 ** (t / 0.42), 1.4).band * rise(t, 0.05) * fall(Math.max(0, t - 0.08), 0.11) * rise(0.42 - t, 0.1)), 0, 1.1);
+}
+
+/** CHOMP, chomp. Teeth meet, and what's between them is crisp. */
+function bite(random, i) {
+  const out = blank(0.5);
+  for (const [at, loud] of [[0, 1], [0.17 + 0.01 * i, 0.6]]) {
+    add(out, clunk(random, 1240 - 90 * i, { tau: 0.007, bright: 1 }), at, 1.5 * loud);
+    add(out, crack(random, { low: 1100, high: 6500, tau: 0.005, click: 0.9 }), at, 1.3 * loud);
+    add(out, snaps(random, { count: 30, spread: 0.1, low: 900, high: 5200, dry: 0.006 }), at + 0.004, 2.2 * loud);
+    add(out, filter(make(0.12, t => random.noise() * fall(t, 0.03) * rise(t, 0.002)), "band", 1700, 0.8), at, 1.4 * loud);
+  }
+  return out;
+}
+
+/** Gulp. Excuse me. */
+function burp(random) {
+  const out = blank(0.95), gulp = turning(), long = 0.56, wet = shake(random, 30);
+  add(out, make(0.09, t => Math.sin(gulp(mix(210, 520, (t / 0.09) ** 2))) * rise(t, 0.008) * rise(0.09 - t, 0.02)), 0, 0.9);
+  add(out, clunk(random, 300, { tau: 0.012, bright: 0.3 }), 0.085, 0.6);
+  const pitch = along([[0, 74], [0.08, 104], [0.3, 88], [long, 58]]), mouth = along([[0, 0.5], [0.12, 1.1], [0.4, 1], [long, 0.55]]);
+  const said = throat(random, long, t => pitch(t) * (1 + 0.12 * wet()), [[t => 560 * mouth(t), 4, 1.2], [t => 1080 * mouth(t), 6, 1], [2550, 7, 0.5]], {
+    gain: t => rise(t, 0.012) * (0.75 + 0.35 * wet()) * rise(long - t, 0.09), rough: () => 0.45, width: 0.07, jitter: 0.1, breath: 0.35,
+  });
+  return add(out, drive(said, 3, 0.25), 0.27, 1.3);
+}
+
+/** Without a grudge to hold it together, a skeleton is a heap. The skull is the last to hear about it. */
+function heap(random) {
+  const out = blank(1.1);
+  for (let k = 0; k < 14; k++) add(out, bone(random, 2350 * 2 ** (-k / 7.5 + 0.1 * random.noise()), 0.04), 0.004 + 0.03 * k + 0.008 * random(), random.between(0.7, 1));
+  for (const [k, at] of [0.5, 0.66, 0.76, 0.82, 0.855].entries()) {
+    add(out, bone(random, 640 * (1 + 0.05 * k), 0.05), at, 1.1 * 0.76 ** k);
+    add(out, clunk(random, 330, { tau: 0.014, bright: 0.5 }), at, 0.8 * 0.76 ** k);
+  }
+  return out;
+}
+
+/** The walls went over somebody. The fingers fold up again, and the lid goes back on. */
+function lid(random) {
+  const out = blank(1.25), low = new Filter(), grit = shake(random, 40);
+  FINGERS.toReversed().forEach((hz, k) => add(out, bone(random, hz, 0.05), 0.075 * k, 0.9 * 0.9 ** k));
+  add(out, make(0.42, t => low.step(random.noise(), 340, 0.9).band * Math.max(0, 0.35 + grit()) * rise(t, 0.08) * rise(0.42 - t, 0.02)), 0.3, 2.6);
+  add(out, thump(0.4, { floor: 52, drop: 120, sag: 40, hold: 0.012, tau: 0.075, push: 3 }), 0.72, 1.2);
+  add(out, clunk(random, 190, { tau: 0.03, bright: 0.5 }), 0.72, 1);
+  return add(out, lump(random, { low: 220, high: 1900, count: 16, tau: 0.03 }), 0.725, 0.8);
+}
+
+const dull = true;
+const voices = (name, count, build) => Object.entries(COLD).flatMap(([animal, who]) => takes(`${name}_${animal}`, count, (random, i) => build(random, i, who), { dull }));
+
+export default [
+  ...takes("hand", 2, hand, { dull }), ...voices("rise", 1, wake), ...voices("rear", 2, rear), ...voices("pounce", 2, pounce),
+  ...takes("bite", 2, bite, { dull }), ...takes("how_bite", 1, burp, { dull }), ...takes("how_undead", 1, heap, { dull }), ...takes("lid", 1, lid, { dull }),
+];

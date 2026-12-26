@@ -50,6 +50,7 @@ func _run() -> void:
 	_parachutes()
 	_tennis()
 	_dynamite()
+	_zombies()
 	_patterns()
 	_menus()
 	_stones()
@@ -95,7 +96,9 @@ func _clips() -> void:
 	for side: int in 2:
 		for kind: String in ["offer", "answer", "snub"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast"]:
+		for kind: String in ["rise", "rear", "pounce"]:
+			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
+	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead"]:
 		wanted.append("how_" + how)
 	wanted.append("crash_small")
 	var cues: Array = sound.get(&"_takes").keys()
@@ -643,6 +646,57 @@ func _dynamite() -> void:
 		sound.free()
 
 
+# Whoever dies at night drums their fingers on the ground until they leap out. A bite has a last word of its own, and so
+# has the zombie that gets shot. If the walls get there first, the lid goes on. The third side has no voice of its own.
+func _zombies() -> void:
+	for then: StringName in [&"shot", &"bite", &"walls"]:
+		var inputs := Controls.new()
+		for i: int in 3:
+			inputs.seats[i].assign(i)
+		var rules := Rules.new()
+		rules.zombies = true
+		var game := Series.new(inputs, 107, Series.Mode.LAST, rules)
+		var arena := Stage.clear(game.arena)
+		Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
+		arena.night = true
+		for i: int in 3:
+			game.fighters[i] = Fighter.new(i, i, Vector2([700, 600, 100][i], Stage.FLOOR), arena)
+		game.phase = Series.Phase.PLAY
+		var sound := _sound()
+		sound.tick(STEP, game)
+		game.event.connect(sound.event)
+		var play := func(ticks: int) -> void:
+			for i: int in ticks:
+				game.step(STEP)
+				sound.tick(STEP, game)
+		var shoot := func(at: Vector2) -> void:
+			game.pulses.append(Series.Cast.Pulse.new(game.fighters[0], at, Vector2.RIGHT))
+		shoot.call(game.fighters[2].center())
+		play.call(70)
+		if _heard(sound, &"grave") != ["hand"]:
+			_fail("P3 has a hand out of the ground, and it sounds like %s" % [_heard(sound, &"grave")])
+		if then == &"walls":
+			game.elapsed = (Series.SHRINK + Series.BLACKOUT) / 2
+			play.call(10)
+			if _heard(sound, &"grave") != ["lid"]:
+				_fail("The walls go over P3's grave with %s" % [_heard(sound, &"grave")])
+			sound.free()
+			continue
+		play.call(60)
+		if _heard(sound, &"grave") != ["rise_coyote"]:
+			_fail("P3 is out of the ground, and that sounds like %s" % [_heard(sound, &"grave")])
+		var ghoul := game.fighters[2]
+		if then == &"shot":
+			shoot.call(ghoul.center())
+		else:
+			game.fighters[1] = Fighter.new(1, 1, ghoul.pos + ghoul.velocity * STEP, arena)
+		play.call(40)
+		var word: String = _heard(sound, &"how")[-1]
+		if word != ("how_undead" if then == &"shot" else "how_bite") or ("bite" in _heard(sound, &"grave")) != (then == &"bite"):
+			_fail("A %s ends with %s and %s" % [then, word, _heard(sound, &"grave")])
+		sound.free()
+
+
 # What a pattern holds back can be told by ear from what another one does: the same note again, one that climbs, or one
 # that answers. Everyone counts their own.
 func _patterns() -> void:
@@ -925,6 +979,7 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	rules.bro_fu = true
 	rules.rally = true
 	rules.charges = true
+	rules.zombies = true
 	var game := Series.new(inputs, 108, mode, rules)
 	var story := []
 	game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void: story.append([kind, actor, target, at, value]))
@@ -935,7 +990,7 @@ func _match(mode: Series.Mode, heard: bool) -> Array:
 	for tick: int in LONGEST:
 		if game.phase == Series.Phase.PLAY:
 			for body: Fighter in game.fighters:
-				if body.hp > 0 or body.head:
+				if body.hp > 0 or body.head or body.grave:
 					brains[body.id].drive(STEP, game, body, inputs.seats[body.id])
 		game.step(STEP)
 		inputs.end_tick()

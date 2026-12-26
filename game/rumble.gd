@@ -43,6 +43,8 @@ const FELT := {
 	&"beam": [BLAST, BLAST],
 	&"rally": [KNOCK, TAP],
 	&"swat": [TAP, NOTHING],
+	&"hand": [TAP, NOTHING],
+	&"rise": [KNOCK, NOTHING],
 }
 # How far up a rock can hang and still be somebody's problem, and how far away dynamite can.
 const LOOK_UP := 480.0

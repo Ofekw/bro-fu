@@ -26,6 +26,8 @@ const MIX := {
 	&"how": [&"how", -9.0, 0.0],
 	&"how_rock": [&"how", -7.0, 0.0],
 	&"how_blast": [&"how", -7.0, 0.0],
+	&"how_bite": [&"how", -7.0, 0.0],
+	&"how_undead": [&"how", -7.0, 0.0],
 	&"how_beam": [&"how", -6.0, 0.0],
 	&"how_match": [&"how", -6.0, 0.0],
 	# What a prize was, named after Powers.Family. The gong swells while it charges and rings when it's ready.
@@ -111,6 +113,14 @@ const MIX := {
 	&"breath": [&"rally", -9.0, 0.0],
 	&"pity": [&"rally", -7.0, 0.0],
 	&"swat": [&"rally", -1.0, 0.04],
+	# Whoever dies at night can come back for a bite. What's left of their hands is a xylophone, and all they have to say
+	# is "bro". The lid is for someone who has to stay down there.
+	&"hand": [&"grave", -4.0, 0.0],
+	&"rise": [&"grave", -4.0, 0.02],
+	&"rear": [&"grave", -6.0, 0.02],
+	&"pounce": [&"grave", -6.0, 0.02],
+	&"bite": [&"grave", -3.0, 0.02],
+	&"lid": [&"grave", -4.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
 	&"jump": [&"move", -18.0, 0.04],
 	&"flip": [&"move", -18.0, 0.04],
@@ -156,8 +166,8 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 3, &"rally": 10, &"call": 3, &"round": 6,
-	&"menu": 3, &"stone": 5,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 3, &"rally": 10, &"grave": 6, &"call": 3,
+	&"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -211,9 +221,9 @@ const LAST_WORD := 0.14
 # A head comes off just after the blow, and then the last word waits for it.
 const POP_WAIT := 0.08
 const POP_WORD := 0.5
-# Someone under a rock has to be flat before they can breathe, dynamite has to stop ringing before anyone can cough, and
-# the Bro-Fu has more to say than anyone.
-const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8}
+# Someone under a rock has to be flat before they can breathe, dynamite has to stop ringing before anyone can cough, the
+# Bro-Fu has more to say than anyone, and a zombie has to swallow.
+const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45, &"how_blast": 0.8, &"how_bite": 0.45}
 # A beam or a stick of dynamite has shaken the room by the time it gets someone, and the rock a beam cut comes down once
 # it has passed.
 const BANG_KO_DB := -2.0
@@ -240,6 +250,8 @@ const BREATH_DB := 1.0
 const HARDER_DB := 0.8
 # How long it stays quiet for the ball once it has left. The next one to catch it asks for more.
 const QUIET := 0.9
+# Four sides of zombies share two voices: a big one and a small one, and then one bigger and one smaller than those.
+const GHOULS := [1.0, 1.0, 0.82, 1.2]
 # The shot that cracks a roof goes first. A loose rock shakes for this long at the pitch it was made at.
 const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
@@ -492,7 +504,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if word:
 				word.wait = POP_WORD
 			_soon(kind, at, 0.0, 1.0, POP_WAIT)
-		&"hop", &"leap", &"punt", &"butt", &"fizzle": _soon(kind, at)
+		&"hop", &"leap", &"punt", &"butt": _soon(kind, at)
+		# A head that ran out of time, or on a night with zombies a grave the walls went over.
+		&"fizzle": _soon(&"lid" if _series and _series.rules.zombies and _series.arena.night and not _series.timed else kind, at)
 		&"coil": _hold(kind, at, func() -> bool: return _fighter(actor).head and _fighter(actor).head.windup > 0)
 		&"rescue": _soon(&"rescue_air" if value else kind, at)
 		&"return":
@@ -600,7 +614,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_kills.append(at)
 			if _series and _series.how == &"rally":
 				_watched = null # Nobody's sorry about that.
-			var word := _killer()
+			var word := _killer(target)
 			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
 
@@ -620,6 +634,14 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var fresh := _series.bros.filter(func(pair: Series.BroFu) -> bool: return pair.beam > Series.BroFu.BEAM_TIME - BLOW_TIME)
 			if fresh.size() < 2:
 				_later(kind, 0.0)
+
+		# The fingers drum on the ground until whoever they belong to leaps out after them. Rearing up and pouncing are one
+		# long "Brrrr-OOOH!"
+		&"hand": _hold(kind, at, func() -> bool: return _fighter(actor).grave and _fighter(actor).grave.out > 0)
+		&"rise", &"rear", &"pounce":
+			var side := _series.side_of(actor)
+			_soon(_animal(kind, side % 2), at, 0.0, GHOULS[side])
+		&"bite": _soon(kind, at)
 
 		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as they
 		# hit it. If they got a shot of their own out of it, that clicks in once the ball has gone.
@@ -791,10 +813,12 @@ func _shot(cue: StringName, power: int, at: Vector2, lift := 0.0, pitch := 1.0, 
 	_soon(cue, at, lift, pitch, wait)
 
 
-# The last word on whoever just died.
-func _killer() -> StringName:
+# The last word on whoever just died. Whatever gets a zombie, all that's left is a heap of bones.
+func _killer(id: int) -> StringName:
 	if not _series:
 		return &""
+	if _fighter(id).undead:
+		return &"how_undead"
 	if _series.how == &"rally" and (_series.cause as Series.Rally).count >= MATCH_POINT:
 		return &"how_match"
 	# A shot is known by its suit. These two are known for what they are.

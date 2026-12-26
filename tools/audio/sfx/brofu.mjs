@@ -40,14 +40,14 @@ const SHOUTING = {
 };
 
 /** Moves a mouth through rows of [seconds, first resonance, second, third, how loud] at the pitch `hz`. */
-function say(random, { q, bright, width, breath, jitter, push }, long, hz, gain, rows) {
+export function say(random, { q, bright, width, breath, jitter, push, rough }, long, hz, gain, rows) {
   const line = k => along(rows.map(row => [row[0], row[k]])), level = line(4);
   const mouth = [[line(1), q[0], 1.1], [line(2), q[1], bright[0]], [line(3), q[2], bright[1]], [3450, 10, bright[2]], [4300, 8, 0.6 * bright[2]]];
-  return drive(throat(random, long, hz, mouth, { gain: t => level(t) * gain(t), width, breath, jitter }), push, 0.18);
+  return drive(throat(random, long, hz, mouth, { gain: t => level(t) * gain(t), width, breath, jitter, rough }), push, 0.18);
 }
 
 /** "Bro": lips shut, lips open, a tongue curled back for the r, and an oh that closes on its way out. */
-function bro(random, who, long, hz, gain) {
+export function bro(random, who, long, hz, gain) {
   const { lips, hum, curl, glide, pop, r, o, shut } = who, open = lips + 0.014, back = open + curl, oh = back + glide;
   const said = say(random, who, long, hz, gain, [
     [0, 230, 650, 1900, 0], [0.006, 230, 650, 1890, hum], [lips, 240, 680, 1800, hum], [open, 0.9 * r[0], 0.88 * r[1], 1.02 * r[2], r[3]], [back, ...r],
