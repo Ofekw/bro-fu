@@ -100,6 +100,19 @@ def returns(matches, count):
     return sum(back["count"] == count for match in matches for back in match.get("rallies", []))
 
 
+def ways(matches, *which):
+    """How many dashes went these ways, or how many there were if none is given."""
+    return sum(count for match in matches for way, count in match.get("dashes", {}).items() if not which or way in which)
+
+
+def taken(what, step=1):
+    """Builds a measure: how much of something was taken in a dash, or in one that wasn't level with step=2."""
+    def measure(matches):
+        counts = [match["takes"][what] for match in matches if "takes" in match]
+        return share(sum(count[step] for count in counts), sum(count[0] for count in counts))
+    return measure
+
+
 def tally(matches, kind):
     return sum(match.get("counts", {}).get(kind, 0) for match in matches)
 
@@ -255,6 +268,19 @@ MEASURES = {
         ("... that are sent back again", "{:.0f}%", lambda m: share(returns(m, 2), returns(m, 1))),
         ("Longest rally in a match", "{:.0f}", lambda m: middle(
             [max((back["count"] for back in match["rallies"]), default=0) for match in m if "rallies" in match])),
+    ],
+    "DASHES": [
+        ("Dashes a minute", "{:.0f}", rate("dash")),
+        ("... straight up", "{:.0f}%", lambda m: share(ways(m, "up"), ways(m))),
+        ("... straight down", "{:.0f}%", lambda m: share(ways(m, "down"), ways(m))),
+        ("... diagonally", "{:.0f}%", lambda m: share(ways(m, "rising", "falling"), ways(m))),
+        ("Crates of shots taken in a dash", "{:.0f}%", taken("ammo")),
+        ("Prizes taken in a dash", "{:.0f}%", taken("prize")),
+        ("Teammates' heads picked up in a dash", "{:.0f}%", taken("head")),
+        ("Gold taken in a dash", "{:.0f}%", taken("gold")),
+        ("Shots sent back by a dash that wasn't level", "{:.0f}%", taken("shot", 2)),
+        ("Player time in the top third of the map", "{:.0f}%", lambda m: share(
+            sum(match["time"].get("high", 0) for match in m), sum(match["time"]["alive"] for match in m if "high" in match["time"]))),
     ],
     "CROWDING": [
         ("Pixels to the nearest rival", "{:.0f}", per("space", "gap", "faced")),

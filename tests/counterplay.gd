@@ -64,9 +64,15 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var caught := _catches(false)
+	var raised := _catches(false, Vector2.UP)
 	var returned := _catches(true)
-	if caught < 4 or returned < 10:
-		push_error("A CPU should dare to catch a shot now and then, and send one back that was sent back to it: %d/20 and %d/20" % [caught, returned])
+	if caught < 4 or raised < 4 or returned < 10:
+		push_error("A CPU should dare to catch a shot now and then, also from above, and send one back that was sent back to it: %d/20, %d/20 and %d/20" % [caught, raised, returned])
+		quit(1)
+		return
+	var snatched := _snatches()
+	if snatched < 12:
+		push_error("A CPU without a shot that falls past a crate should dash down at it: %d/20" % snatched)
 		quit(1)
 		return
 	var smashed := _smashes()
@@ -104,8 +110,8 @@ func _initialize() -> void:
 	for gap: int in range(10, 251, 20):
 		if _duel(8, gap, -1, true).x < Fighter.FULL_HP:
 			traps += 1
-	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20; heads home %d/10, fetched %d/10; Bro-Fu answered %d/10, aimed %d/10; piñatas %d/10" %
-		[blink_hits, distinct, displacements, traps, punches, stomps, hopped, fetched, answered, aimed, smashed])
+	print("Skip contacts %d/91; FAN vs STACK different coverage %d/128; push/pull %d/8; retreat zones %d/13; punches %d/20, stomps %d/20; heads home %d/10, fetched %d/10; Bro-Fu answered %d/10, aimed %d/10; caught %d/20, from above %d/20, sent back %d/20; crates %d/20; piñatas %d/10" %
+		[blink_hits, distinct, displacements, traps, punches, stomps, hopped, fetched, answered, aimed, caught, raised, returned, snatched, smashed])
 	if remaining < 0:
 		push_error("One stacked volley killed a shielded player")
 		quit(1)
@@ -369,7 +375,7 @@ func _bro_fus(person: bool, rival: float) -> int:
 
 
 # How many of 20 CPUs dash straight at a shot and send it back: one from a person, or one that person has sent back.
-func _catches(sent_back: bool) -> int:
+func _catches(sent_back: bool, from := Vector2.LEFT) -> int:
 	var caught := 0
 	for key: int in range(1, 21):
 		var controls := Controls.new()
@@ -390,7 +396,7 @@ func _catches(sent_back: bool) -> int:
 		if sent_back:
 			game.pulses.append(Series.Rally.new(shooter, body, 1))
 		else:
-			game.pulses.append(Cast.Pulse.new(shooter, shooter.center() + Vector2.RIGHT * 24, Vector2.RIGHT))
+			game.pulses.append(Cast.Pulse.new(shooter, body.center() + from * 256, -from))
 		for tick: int in 60:
 			brain.drive(STEP, game, body, controls.seats[1])
 			game.step(STEP)
@@ -399,6 +405,31 @@ func _catches(sent_back: bool) -> int:
 				caught += 1
 				break
 	return caught
+
+
+# How many of 20 CPUs dash down at a crate that they'd otherwise fall past.
+func _snatches() -> int:
+	var dashed := 0
+	for key: int in range(1, 21):
+		var controls := Controls.new()
+		controls.seats[0].assign(Controls.CPU)
+		controls.seats[1].assign(1)
+		var game := Series.new(controls, key, Series.Mode.LAST)
+		game.phase = Series.Phase.PLAY
+		Stage.room(game.arena).caches.append(Arena.Cache.new(Stage.MIDDLE))
+		var body := Fighter.new(0, 0, Stage.MIDDLE + Vector2(60, -170), game.arena)
+		game.fighters = [body, Fighter.new(1, 1, Vector2(1220, Stage.FLOOR), game.arena)]
+		body.ammo = 0
+		var brain := Cpu.new(key, 0)
+		brain.reset_intent(game.map)
+		for tick: int in 60:
+			brain.drive(STEP, game, body, controls.seats[0])
+			game.step(STEP)
+			controls.end_tick()
+			if body.dash > 0:
+				dashed += int(body.dash_way.y > 0.5)
+				break
+	return dashed
 
 
 # How many of 10 CPUs bring the piñata down and catch what's inside within 15 seconds, with their rival

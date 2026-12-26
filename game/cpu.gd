@@ -63,6 +63,14 @@ const BRO_ALERT := 0.5
 const BOLD_CATCH := 0.6
 const RALLY_CATCH := 0.9
 const RALLY_REACH := 0.8
+# With a dash that goes any way: how often to dash straight at something worth having at each decision, and how much
+# of a dash to count on for that. It beats running if the thing is this far up or down, or with a rival this close to it.
+const SNATCH := 0.35
+const SNATCH_RANGE := 185.0
+const SNATCH_RISE := 40.0
+const SNATCH_RACE := 200.0
+# How often to dodge a shot by going up or down instead of through it.
+const SIDESTEP := 0.35
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -184,6 +192,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_watch(dt)
 	seat.button(Controls.JUMP, _jump_time > 0)
 	seat.button(Controls.DODGE, false)
+	seat.bearing = Vector2.ZERO
 	seat.button(Controls.DROP, false)
 	seat.button(Controls.BRO, _reaches_up(dt, game, body))
 	if body.diving:
@@ -915,11 +924,15 @@ func _eye_up(game: Series, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	seat.button(Controls.ATTACK, true)
 
 
-# Jump up to the piñata, then dash through it.
+# Dash through the piñata, after a jump up to it if dashes only go sideways.
 func _swat(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if not game.pinata or not game.pinata.hanging() or body.recharge > 0 or body.busy or _ride >= 0:
 		return
 	var gap := game.arena.delta(body.center(), game.pinata.pos)
+	if game.rules.dash_ways:
+		if gap.length() < SNATCH_RANGE and _straight(game.arena, body, game.pinata.pos):
+			_dash_along(body, seat, gap)
+		return
 	var up := -gap.y * body.down
 	if absf(up) < game.pinata.reach() + 8 and absf(gap.x) < 110 and gap.x * body.facing > -6:
 		seat.button(Controls.DODGE, true)
@@ -1106,7 +1119,15 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 		if catch:
 			seat.button(Controls.LEFT, shot.velocity.x > 0)
 			seat.button(Controls.RIGHT, shot.velocity.x < 0)
+		if game.rules.dash_ways and catch:
+			_dash_along(body, seat, -shot.velocity)
+		elif game.rules.dash_ways and shot and _rng.randf() < SIDESTEP:
+			# Up from the ground, and either way in the air.
+			var off := shot.velocity.orthogonal() * (1 if shot.velocity.x * body.down > 0 else -1)
+			_dash_along(body, seat, -off if not body.ground and _rng.randf() < 0.5 else off)
 		seat.button(Controls.DODGE, true)
+	elif game.rules.dash_ways and _snatches(game, body, seat):
+		return
 	elif _ride >= 0:
 		return
 	elif door >= 0 and door == _door:
@@ -1118,6 +1139,46 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 		if blocked or hop:
 			_jump_time = 0.34 if _leg.is_finite() or blocked or travel.y < -82 else _rng.randf_range(0.08, 0.28)
 			seat.button(Controls.JUMP, true)
+
+
+func _dash_along(body: Fighter, seat: Controls.Seat, way: Vector2) -> void:
+	seat.bearing = Vector2(way.x, way.y * body.down).normalized()
+	seat.button(Controls.DODGE, true)
+
+
+# Dash straight at something worth having if that's quicker than running there. Returns whether we do.
+func _snatches(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
+	if body.recharge > 0 or body.busy or body.arm or _ride >= 0 or _fist or _countering or _backstep or game.carrying(body):
+		return false
+	var way := Vector2.ZERO
+	for spot: Vector2 in _wanted(game, body):
+		var gap := game.arena.delta(body.center(), spot)
+		if gap.length() > SNATCH_RANGE or way and gap.length() > way.length() or not _straight(game.arena, body, spot):
+			continue
+		var raced := game.fighters.any(func(other: Fighter) -> bool:
+			return other.hp > 0 and other.side != body.side and game.arena.delta(other.center(), spot).length() < SNATCH_RACE)
+		if raced or absf(gap.y) > SNATCH_RISE:
+			way = gap
+	if not way or _rng.randf() > SNATCH:
+		return false
+	_dash_along(body, seat, way)
+	return true
+
+
+# Where the things are that we'd like to have right now.
+func _wanted(game: Series, body: Fighter) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	if game.pinata and game.pinata.catchable():
+		spots.append(game.pinata.soon(0.1))
+	if game.mode == Series.Mode.PAY and not game.job.carrier:
+		spots.append(game.job.cash)
+	for crate: Arena.Cache in game.arena.caches:
+		if body.ammo < 2 and crate.cooldown <= 0 and body.id not in crate.visitors:
+			spots.append(game.arena.face(crate.pos) + Arena.Pickup.CONTACT_OFFSET * body.down)
+	for mate: Fighter in game.fighters:
+		if mate.side == body.side and mate.head and mate.head.loose():
+			spots.append(mate.head.pos)
+	return spots
 
 
 # Notice loose rock sooner or later, or at once if it's our own doing.

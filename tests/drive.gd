@@ -167,9 +167,13 @@ class Ledger:
 	var waits: Array[Dictionary] = []
 	# Every arm that went up or down for The Bro-Fu, and every beam that came of it.
 	var arms: Array[Dictionary] = []
+	# Which way every dash went, and what was taken: how often, how often in a dash, and in one that wasn't level.
+	var dashes := {"level":0, "up":0, "down":0, "rising":0, "falling":0}
+	var takes := {"ammo":[0, 0, 0], "prize":[0, 0, 0], "head":[0, 0, 0], "gold":[0, 0, 0], "shot":[0, 0, 0]}
+	var _rush := {}
 	# Every shot that was sent back, and how many times that made.
 	var rallies: Array[Dictionary] = []
-	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0}
+	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
@@ -226,6 +230,12 @@ class Ledger:
 				_ways.erase(body.id)
 			time.dry += int(body.ammo == 0)
 			_dash[body.id] = body.recharge <= 0
+			time.high += int((bout.arena.height * 0.5 - body.center().y) * body.down > bout.arena.height / 6.0)
+			if body.dash > 0:
+				_rush[body.id] = _way(body)
+			elif _rush.has(body.id):
+				dashes[_rush[body.id]] += 1
+				_rush.erase(body.id)
 			var gaps: Array[float] = []
 			for rival: Fighter in bout.fighters:
 				if rival.hp > 0 and rival.side != body.side:
@@ -276,7 +286,14 @@ class Ledger:
 				if ways.size() >= 12:
 					var now: Vector2 = bout.fighters[bout.players.find(actor)].swing
 					turns.append(roundi(rad_to_deg(absf(now.angle_to(ways[-12])))))
+			&"ammo":
+				_take(bout, "ammo", actor)
+			&"rescue":
+				_take(bout, "head", actor)
+			&"carry":
+				_take(bout, "gold", actor)
 			&"rally":
+				_take(bout, "shot", actor)
 				_shots[bout.cause] = {"frame":frame, "spots":_spots(bout)}
 				rallies.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0, "count":data})
 			&"loose":
@@ -299,6 +316,7 @@ class Ledger:
 				if actor >= 0 and not (kind == &"world" and data == _warned):
 					var prize: String = form(data) if kind == &"pickup" else Main.Rules.WORLD_NAMES[data]
 					prizes[prize] = prizes.get(prize, 0) + 1
+					_take(bout, "prize", actor)
 					var side := _side(bout, actor)
 					if rounds.back().prize < 0:
 						rounds.back().prize = side
@@ -334,6 +352,22 @@ class Ledger:
 				for id: int in _away.keys():
 					_end_wait(id)
 				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
+
+	# Which way someone is dashing, with up as the way a jump goes.
+	func _way(body: Fighter) -> String:
+		var way: Variant = body.get(&"dash_way") # Older versions only go sideways.
+		if way == null or absf(way.y) < 0.1:
+			return "level"
+		if absf(way.x) < 0.1:
+			return "down" if way.y * body.down > 0 else "up"
+		return "falling" if way.y * body.down > 0 else "rising"
+
+	func _take(bout: Series, what: String, id: int) -> void:
+		var body := bout.fighters[bout.players.find(id)]
+		var dashing := body.dash > 0 or what == "shot" # Only a dash sends a shot back, and the catch ends it.
+		takes[what][0] += 1
+		takes[what][1] += int(dashing)
+		takes[what][2] += int(dashing and _way(body) != "level")
 
 	func _end_wait(id: int) -> void:
 		waits.append({"on":id, "seconds":_away[id] / 60.0})
@@ -407,7 +441,7 @@ class Ledger:
 	func report(bout: Series) -> Dictionary:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "turns":turns, "time":time, "space":space}
+			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "turns":turns, "dashes":dashes, "takes":takes, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -424,13 +458,14 @@ class Late extends Cpu:
 			_queue.clear()
 		_hands.pressed = 0
 		super(dt, bout, body, _hands)
-		_queue.append({"held":_hands.held, "aim":_hands.aim})
+		_queue.append({"held":_hands.held, "aim":_hands.aim, "bearing":_hands.get(&"bearing")})
 		if _queue.size() <= LAG:
 			return
 		var past: Dictionary = _queue.pop_front()
 		for i: int in CODES.length():
 			seat.button(1 << i, bool(past.held & (1 << i)))
 		seat.aim = past.aim
+		seat.set(&"bearing", past.bearing)
 
 
 # Only events from this script reach the game, so a real pad, key or mouse can't join a capture.
