@@ -101,7 +101,7 @@ func _clips() -> void:
 	for side: int in 2:
 		for kind: String in ["offer", "answer", "snub"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-		for kind: String in ["rise", "rear", "pounce"]:
+		for kind: String in ["rise", "rear", "pounce", "fling"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
 	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead"]:
 		wanted.append("how_" + how)
@@ -622,7 +622,8 @@ func _send_back(game: Series, sound: Sound, side: int, returns: int) -> Series.R
 
 
 # Dynamite draws breath for exactly as long as it burns, in slow motion and after the round too, and goes off once, hole
-# and all. If the canyon turns it goes out. Whoever is close to it feels it burn, and everyone feels it go off.
+# and all. If the canyon turns it goes out. Whoever is close to it feels it burn, and everyone feels it go off, P2 the
+# most: it blows them away, and they yodel until they land.
 func _dynamite() -> void:
 	for then: StringName in [&"", &"slow", &"over", &"turn"]:
 		var inputs := Controls.new()
@@ -635,7 +636,7 @@ func _dynamite() -> void:
 		arena.ground.settle()
 		var cell := arena.ground.cell_at(Vector2(644, 604))
 		var charge := Stage.Arena.Charge.new(arena.ground, cell.x, cell.y, Vector2i.LEFT)
-		game.fighters = [Fighter.new(0, 0, Vector2(600, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(200, Stage.FLOOR), arena)]
+		game.fighters = [Fighter.new(0, 0, Vector2(600, Stage.FLOOR), arena), Fighter.new(1, 1, Vector2(500, Stage.FLOOR), arena)]
 		game.phase = Series.Phase.PLAY
 		if then == &"slow":
 			arena.set_world(Rules.World.SLOW)
@@ -644,13 +645,15 @@ func _dynamite() -> void:
 		game.event.connect(sound.event)
 		var rumble := Rumble.new(inputs)
 		var felt := {}
-		rumble.shake = func(pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt[pad] = true
+		rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void: felt[pad] = maxf(heavy, felt.get(pad, 0.0))
 		rumble.series = game
 		game.event.connect(rumble.event)
 		arena.set_off(charge, 1)
 		var burns := INF # How long the fuse goes on, going by its clip and by when it goes off.
 		var bang := INF
 		var near := []
+		var flies := 0
+		var sings := 0
 		for i: int in 170 if then == &"slow" else 95: # The next map would come after that.
 			if i == 10 and then == &"over":
 				game.phase = Series.Phase.RESULT
@@ -660,6 +663,8 @@ func _dynamite() -> void:
 			game.step(STEP)
 			sound.tick(STEP, game)
 			rumble.tick(STEP)
+			flies += int(game.fighters[1].flung)
+			sings += int("fling_rooster" in _heard(sound, &"fuse"))
 			if not i:
 				near = felt.keys()
 				for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"fuse"]:
@@ -678,6 +683,9 @@ func _dynamite() -> void:
 			_fail("Dynamite (%s) ends with %s, %s and %s" % [then, _heard(sound, &"blast"), _heard(sound, &"how"), _heard(sound, &"fuse")])
 		if then != &"turn" and (absf(burns - bang) > 2 * STEP or felt.size() != 2):
 			_fail("Dynamite (%s) burns for %f s and goes off after %f s, and pads %s feel it" % [then, burns, bang, felt.keys()])
+		# The voice takes a few ticks to die away.
+		if then != &"turn" and (flies < 10 or sings < flies or sings > flies + 5 or felt.get(1) != Rumble.KICK[0][0]):
+			_fail("Dynamite (%s) sends P2 flying for %d ticks. They yodel for %d of them and feel %s" % [then, flies, sings, felt])
 		sound.free()
 
 

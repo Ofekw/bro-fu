@@ -102,9 +102,11 @@ const MIX := {
 	&"snub": [&"bro", -6.0, 0.0],
 	&"beam": [&"blast", -2.0, 0.0],
 	&"beam_rock": [&"rock", -4.0, 0.0],
-	# Rock with dynamite in it is about to sneeze.
+	# Rock with dynamite in it is about to sneeze. Whoever that blows away yodels until they land, each side in a voice of
+	# its own named after ANIMALS.
 	&"fuse": [&"fuse", -1.0, 0.0],
 	&"blast": [&"blast", 0.0, 0.02],
+	&"fling": [&"fuse", -5.0, 0.0],
 	# A shot that's sent back and forth. One side has a racket and the other a frying pan, and whoever swings has to put
 	# their back into it. The crowd holds its breath until somebody misses, and a shot that gets in its way is a fly.
 	&"rally": [&"rally", -4.0, 0.0],
@@ -172,7 +174,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 3, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 7, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
 	&"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
@@ -257,8 +259,9 @@ const BREATH_DB := 1.0
 const HARDER_DB := 0.8
 # How long it stays quiet for the ball once it has left. The next one to catch it asks for more.
 const QUIET := 0.9
-# Four sides of zombies share two voices: a big one and a small one, and then one bigger and one smaller than those.
-const GHOULS := [1.0, 1.0, 0.82, 1.2]
+# Four sides of zombies, or of people flying through the air, share two voices: a big one and a small one, and then one
+# bigger and one smaller than those. They're a fourth away, so whoever yodels stays in tune.
+const GHOULS := [1.0, 1.0, 0.749, 1.335]
 # The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
 # won't leave it alone for this long runs out of breath by the third time, and from then on all it does is clack.
 const ASIDE := 480.0
@@ -582,6 +585,10 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_music.dip()
 			_soon(kind, at, CRASH_DB if _crash > 0 else 0.0)
 			_crash = CRASH_TIME
+		&"fling":
+			var body := _fighter(target)
+			var side := _series.side_of(target)
+			_hold(_animal(kind, side % 2), at, func() -> bool: return body.flung and body.hp > 0, 0.0, GHOULS[side])
 		&"pickup":
 			_drop("gong")
 			# The number is what the winner holds now. The prize itself is still on show until this is over.
@@ -961,7 +968,7 @@ func _strain(dt: float) -> void:
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
-# round is over, but dynamite that's lit still goes off.
+# round is over, but dynamite that's lit still goes off, and whoever it throws has to come down.
 func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
 		if (not _series or _series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"]) and _held[voice].call():

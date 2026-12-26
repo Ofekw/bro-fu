@@ -42,6 +42,7 @@ const FELT := {
 	&"offer": [TAP, KNOCK],
 	&"answer": [HUM, HUM],
 	&"beam": [BLAST, BLAST],
+	&"fling": [NOTHING, KICK],
 	&"rally": [KNOCK, TAP],
 	&"swat": [TAP, NOTHING],
 	&"hand": [TAP, NOTHING],
