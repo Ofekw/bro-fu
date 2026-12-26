@@ -1,6 +1,6 @@
 ## The ledges a turn of the rock is about to bring, for its second of warning and until it's done. They
-## start out as broken lines, and by the time the rock goes the gaps have closed. Everyone in the fight
-## gets a mark in their colour where they'd come down, so there's time to jump or dash somewhere better.
+## start out as clear as glass and have filled up by the time the rock goes. Everyone in the fight gets
+## a mark in their colour where they'd come down, so there's time to jump or dash somewhere better.
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
@@ -11,12 +11,19 @@ const Look = preload("res://game/view/look.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 
-# Lines come in pieces this far apart. They start out this long.
-const EVERY := 24.0
-const DASH := 12.0
-# These two are in pixels of the screen, so lines are as easy to see on a big map.
-const THICK := 4.5
+# How deep a ledge goes, and how much of what's behind it hides before and after it has filled up.
+const DEEP := 10.0
+const EMPTY := 0.2
+const FULL := 0.6
+# These two are in pixels of the screen, so edges are as easy to see on a big map.
+const EDGE := 3.5
 const RIM := 2.0
+# Until the rock goes, a ledge nobody would land on is only this clear.
+const REST := 0.5
+# A ledge comes in pieces no longer than this, each as clear as it's close to somebody.
+const EVERY := 24.0
+# How far up or down it can go and still be the one somebody lands on.
+const STEPS := 24.0
 # How much air a ledge needs above it, and how long it has to be, in cells. A fighter is 4 cells tall.
 const ROOM := 4
 const SHORTEST := 2
@@ -33,15 +40,18 @@ const GONE := 280.0
 const DROPS := 3
 const DRIP := 14.0
 
-# The side that's on its way, how well it shows, and how far the gaps in its lines have closed.
+# The side that's on its way, how well it shows, how much of the warning is over, and how clear the
+# ledges are that nobody would land on.
 var _side: Arena.Slice
 var _shade := 0.0
-var _closed := 0.0
+var _full := 0.0
+var _rest := REST
 # Where each ledge in each row starts and stops, in cells.
 var _ledges: Array[PackedInt32Array] = []
 var _row := 0
 var _time := 0.0
 var _people := PackedVector2Array()
+var _landings := PackedVector2Array()
 
 
 func tick(dt: float, series: Series) -> void:
@@ -53,11 +63,13 @@ func tick(dt: float, series: Series) -> void:
 	if next != _side or not _shade:
 		_side = next
 		_shade = 0.0
+		_rest = REST
 		_row = 0
 		_ledges.clear()
 		_ledges.resize(_side.ground.rows)
 	_shade = minf(1.0, _shade + dt / FADE)
-	_closed = 1.0 if series.arena.turn else 1.0 - _left(series) / Series.HEADS_UP
+	_full = 1.0 if series.arena.turn else clampf(1.0 - _left(series) / Series.HEADS_UP, 0.0, 1.0)
+	_rest = minf(1.0, _rest + dt / FADE) if series.arena.turn else REST
 	for i: int in ROWS:
 		_ledges[_row % _ledges.size()] = _read(_side.ground, _row % _ledges.size())
 		_row += 1
@@ -110,17 +122,19 @@ func paint(canvas: Ink, series: Series, shown: Rect2, still: bool) -> void:
 	var arena := series.arena
 	var rock := _side.ground
 	_people.clear()
-	for body: Fighter in series.fighters:
-		if body.hp > 0:
-			_people.append(body.center())
+	_landings.clear()
+	for i: int in series.fighters.size():
+		if series.fighters[i].hp > 0:
+			_people.append(series.fighters[i].center())
+			_landings.append(_landing(series, i))
 	for row: int in _ledges.size():
 		var ends := _ledges[row]
 		for i: int in range(0, ends.size(), 2):
 			if ends[i + 1] - ends[i] >= SLIVER or _goes_on(row, ends[i], ends[i + 1]):
-				_line(canvas, arena, shown, rock.corner(ends[i], row), (ends[i + 1] - ends[i]) * Ground.CELL)
+				_ledge(canvas, arena, shown, rock.corner(ends[i], row), (ends[i + 1] - ends[i]) * Ground.CELL)
 	for panel: Arena.Platform in _side.platforms:
 		if panel.solid:
-			_line(canvas, arena, shown, Vector2(panel.left(), panel.pos.y), panel.width)
+			_ledge(canvas, arena, shown, Vector2(panel.left(), panel.pos.y), panel.width)
 	for i: int in series.fighters.size():
 		if series.fighters[i].hp > 0:
 			_mark(canvas, series, shown, i, still)
@@ -147,37 +161,56 @@ func _laps(arena: Arena, shown: Rect2, left: float, right: float) -> Array[float
 	return laps
 
 
-func _line(canvas: Ink, arena: Arena, shown: Rect2, start: Vector2, length: float) -> void:
+# A bright top with a thin body you can see through, so it looks like ground and not like a shot.
+func _ledge(canvas: Ink, arena: Arena, shown: Rect2, start: Vector2, length: float) -> void:
 	var near := PackedVector2Array()
 	for spot: Vector2 in _people:
 		var away := absf(arena.delta(spot, start).y)
 		if away < GONE:
 			near.append(Vector2(spot.x, away))
-	if not near:
+	var landed := PackedVector2Array()
+	for spot: Vector2 in _landings:
+		if spot.is_finite() and absf(arena.delta(spot, start).y) <= STEPS:
+			landed.append(Vector2(spot.x, 0))
+	if not near and not landed:
 		return
-	var end := start.x + length
-	var half := lerpf(DASH, EVERY, _closed) * 0.5
+	var pieces := ceili(length / EVERY)
+	var step := length / pieces
+	var shades := PackedFloat32Array()
+	for i: int in pieces + 1:
+		var x := start.x + i * step
+		shades.append(_shade * maxf(_rest * _nearness(near, x, arena.width), _nearness(landed, x, arena.width)))
 	var pixel := shown.size.x / 1280.0
-	for lap: float in _laps(arena, shown, start.x, end):
-		var pieces: Array[Rect2] = []
-		var shades := PackedFloat32Array()
-		var middle := floorf(start.x / EVERY) * EVERY + EVERY * 0.5
-		while middle - half < end:
-			var left := maxf(start.x, middle - half)
-			var right := minf(end, middle + half)
-			var shade := _shade * _nearness(near, middle, arena.width) if right > left else 0.0
-			if shade > 0.02 and lap + right > shown.position.x and lap + left < shown.end.x:
-				pieces.append(Rect2(lap + left, start.y - pixel, right - left, THICK * pixel))
-				shades.append(shade)
-			middle += EVERY
-		# All the rims go first, so whole lines have none in between.
-		for i: int in pieces.size():
-			canvas.draw_rect(pieces[i].grow(RIM * pixel), Color(Look.INK, 0.8 * shades[i]))
-		for i: int in pieces.size():
-			canvas.draw_rect(pieces[i], Color(Look.PAPER, shades[i]))
+	var solid := lerpf(EMPTY, FULL, _full)
+	var slant := minf(DEEP * 0.6, length * 0.2)
+	for lap: float in _laps(arena, shown, start.x, start.x + length):
+		for i: int in pieces:
+			var left := start + Vector2(lap + i * step, 0)
+			var right := left + Vector2(step, 0)
+			if maxf(shades[i], shades[i + 1]) < 0.02 or right.x < shown.position.x or left.x > shown.end.x:
+				continue
+			var low_left := left + Vector2(0.0 if i else slant, DEEP)
+			var low_right := right + Vector2(0.0 if i < pieces - 1 else -slant, DEEP)
+			var rim := Vector2(0, RIM * pixel)
+			var edge := Vector2(0, EDGE * pixel)
+			_band(canvas, left, right, low_left, low_right, Look.PAPER, solid * shades[i], solid * shades[i + 1])
+			_band(canvas, low_left, low_right, low_left + rim, low_right + rim, Look.INK, shades[i] * 0.8, shades[i + 1] * 0.8)
+			_band(canvas, left - rim, right - rim, left + edge + rim * 0.5, right + edge + rim * 0.5, Look.INK, shades[i] * 0.8, shades[i + 1] * 0.8)
+			_band(canvas, left, right, left + edge, right + edge, Look.PAPER, shades[i], shades[i + 1])
+			# Both ends are closed, so it's one thing with a shape.
+			for end: int in 2:
+				if i == (pieces - 1) * end:
+					canvas.draw_line([left, right][end], [low_left, low_right][end], Color(Look.INK, shades[i + end] * 0.8), RIM * pixel)
 
 
-# 1 close to somebody, 0 far from everyone. Each of them is a place along the map and how far up or down.
+# One stretch of it between these corners, which fades from its left end to its right.
+func _band(canvas: Ink, left: Vector2, right: Vector2, low_left: Vector2, low_right: Vector2, tint: Color, from: float, to: float) -> void:
+	var a := Color(tint, from)
+	var b := Color(tint, to)
+	canvas.draw_primitive([left, right, low_right, low_left], [a, b, b, a], [])
+
+
+# 1 close to one of these, 0 far from all of them. Each is a place along the map and how far up or down.
 func _nearness(near: PackedVector2Array, x: float, wide: float) -> float:
 	var closest := GONE
 	for spot: Vector2 in near:
@@ -203,6 +236,15 @@ func drop(arena: Arena, from: Vector2) -> float:
 		if panel.solid and absf(arena.delta(from, panel.pos).x) < panel.width * 0.5 + half.x:
 			fall = minf(fall, fposmod(panel.pos.y - from.y - half.y, arena.height))
 	return fall if fall < arena.height else INF
+
+
+# Where a fighter's feet would touch down, and INF if nothing would stop them.
+func _landing(series: Series, index: int) -> Vector2:
+	var from := middle(series, index)
+	var fall := drop(series.arena, from) if from.is_finite() else INF
+	if not is_finite(fall):
+		return Vector2.INF
+	return Vector2(from.x, wrapf(from.y + Fighter.HALF_HEIGHT + fall, Arena.TOP, series.arena.bottom))
 
 
 func _mark(canvas: Ink, series: Series, shown: Rect2, index: int, still: bool) -> void:
