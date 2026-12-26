@@ -191,10 +191,11 @@ class Stain:
 	var thin := 0.0
 	# How many more seconds it has been drying.
 	var older := 0.0
-	# How far down its run had got by then, how far it's on its way to, how far it can get, and how far
-	# there's blood enough for. Where it comes out, along a floor or in from the edge of a wall, and whether
-	# it gets to an edge it can drip off. And how much rock there is from here. See _survey().
+	# How far down its run had got by then, and whether it had run dry. How far it's on its way to, how far it
+	# can get, and how far there's blood enough for. Where it comes out, along a floor or in from the edge of a
+	# wall, and whether it gets to an edge it can drip off. And how much rock there is from here. See _survey().
 	var before := 0.0
+	var dry := false
 	var run := 0.0
 	var most := 0.0
 	var wish := 0.0
@@ -1180,6 +1181,7 @@ func _swell(stain: Stain, wide: float, fat: float, low: float, run: float, late 
 		# It's wet already, so the level rises everywhere at once.
 		late = 0.0
 	stain.before = _ran(stain)
+	stain.dry = _clock - stain.since + stain.older > _drying(stain) + 1.0
 	stain.thin = maxf(_fatness(stain), start)
 	stain.wide = maxf(stain.wide, wide)
 	stain.fat = maxf(stain.fat, fat)
@@ -1194,8 +1196,9 @@ func _swell(stain: Stain, wide: float, fat: float, low: float, run: float, late 
 # From here on it goes on from what it looks like by now, and doesn't get any wetter.
 func _settle(stain: Stain) -> void:
 	stain.before = _ran(stain)
+	stain.dry = false
 	stain.thin = _fatness(stain)
-	stain.older = minf(stain.older + maxf(0.0, _clock - stain.since), 12.0)
+	stain.older = minf(stain.older + maxf(0.0, _clock - stain.since), 14.0)
 	stain.since = _clock
 
 
@@ -1557,12 +1560,17 @@ static func _strung(stain: Stain, n: int) -> float:
 # How far to one side its run has wound its way by there.
 func _wind(stain: Stain, ran: float) -> float:
 	var place := _place(stain)
-	return (0.9 + 0.3 * _girth(stain)) * (sin(ran * 0.17 + place * 1.7) + 0.35 * sin(ran * 0.41 + place * 0.9))
+	return (0.9 + 0.3 * _girth(stain)) * (sin(ran * 0.13 + place * 1.7) + 0.25 * sin(ran * 0.27 + place * 0.9))
+
+
+# How many seconds it takes to run dry.
+static func _drying(stain: Stain) -> float:
+	return lerpf(2.5, 6.0, _chance(stain, 90))
 
 
 # The last step that ends in a drop. By then it has run dry, and old blood soon does.
 func _last(stain: Stain) -> int:
-	return floori(_stepped(stain, lerpf(3.0, 9.5, _chance(stain, 90)) - floorf(stain.older * 8.0) * 0.125 - maxf(0.0, _turned - stain.since)))
+	return floori(_stepped(stain, _drying(stain) - floorf(stain.older * 8.0) * 0.125 - maxf(0.0, _turned - stain.since)))
 
 
 # How many steps it takes to its end. One will do off a ceiling, or if it was as good as there before.
@@ -1611,7 +1619,8 @@ func _write(stain: Stain) -> void:
 	# Glass and lifts are cut straight down, and rock slopes back from its edge.
 	var sheer := stain.ledge != null and stain.ledge.panel.kind in [Arena.Kind.GLASS, Arena.Kind.LIFT]
 	_mess.set_instance_transform(stain.slot, Transform3D(Vector3(stain.facing.x, stain.facing.y, stain.wide),
-		Vector3(stain.since, stain.before, -stain.run if stain.drips else stain.run), Vector3(_place(stain), stain.fat, stain.side + SIDES * floorf(stain.room)),
+		Vector3(stain.since, -stain.before if stain.dry else stain.before, -stain.run if stain.drips else stain.run),
+		Vector3(_place(stain), stain.fat, stain.side + SIDES * floorf(stain.room)),
 		Vector3(at.x, at.y, float(sheer) + 2.0 * floorf(stain.older * 8.0))))
 	_mess.set_instance_custom_data(stain.slot, Color(-stain.low if stain.ragged else stain.low, _girth(stain), stain.thin, stain.aside))
 

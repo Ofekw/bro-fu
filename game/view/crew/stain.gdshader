@@ -7,8 +7,8 @@ render_mode unshaded, cull_disabled, fog_disabled, skip_vertex_transform;
 // Origin: where it is, and 1 if what it's on is cut straight down instead of sloping back, plus twice
 // how much longer it has been drying than its run has been running, in eighths of a second.
 // X: which way the surface faces, and how wide the stain is.
-// Y: when it last grew, which can still be to come, how far its run had got by then and how far it will,
-// below 0 if what breaks off its end is up to gore.gd.
+// Y: when it last grew, which can still be to come, how far its run had got by then, below 0 if that had run
+// dry, and how far it will, below 0 if what breaks off its end is up to gore.gd.
 // Z: how far along the surface it is, how fat it is, and which side of the map it's on, from 0 to 2,
 // plus three times how far the rock goes on from here: down a wall, or in from anything else.
 // And into the custom data: how far it hangs down the face of the rock, below 0 if it's torn into
@@ -106,7 +106,7 @@ float strung(float place, float pace, float n) {
 
 // How far to one side a run has wound its way by there. It always goes the same way.
 float wind(float place, float girth, float ran) {
-	return (0.9 + 0.3 * girth) * (sin(ran * 0.17 + place * 1.7) + 0.35 * sin(ran * 0.41 + place * 0.9));
+	return (0.9 + 0.3 * girth) * (sin(ran * 0.13 + place * 1.7) + 0.25 * sin(ran * 0.27 + place * 0.9));
 }
 
 // No two swellings are alike. For the left (-1) or right side of one, or the ridge down its middle: how far
@@ -165,7 +165,7 @@ void vertex() {
 		glint = VERTEX.z > 1.5;
 		float right = upright ? 1.0 : -facing.x;
 		float x = right * (glint ? 1.0 : VERTEX.x);
-		float before = MODEL_MATRIX[1].x > turned ? MODEL_MATRIX[1].y : 0.0;
+		float before = MODEL_MATRIX[1].x > turned ? abs(MODEL_MATRIX[1].y) : 0.0;
 		float goal = abs(MODEL_MATRIX[1].z);
 		float steps = hang || before > goal - 3.0 ? 1.0 : 2.0 + floor(fract(place * 0.071) * 3.0);
 		float pace = mix(1.5, 3.5, fract(place * 0.137));
@@ -180,13 +180,16 @@ void vertex() {
 			// It was on a floor before gravity turned over, or it would be short already.
 			run = min(run, 8.0);
 		}
-		float half_wide = INSTANCE_CUSTOM.y * sqrt(fat / max(full, 0.01)) * smoothstep(0.0, 6.0, run);
+		// Once it has run dry it gets thin and straight, and its end creeps back up. More blood soon fills it again.
+		float dry = mix(2.5, 6.0, chance(place, 90.0));
+		float spent = max(smoothstep(0.0, 2.2, aged * 0.125 + grew - dry), MODEL_MATRIX[1].y < 0.0 ? exp(-9.0 * grew) : 0.0);
+		run *= mix(1.0, 0.65, spent * smoothstep(6.0, 16.0, run));
+		float half_wide = INSTANCE_CUSTOM.y * sqrt(fat / max(full, 0.01)) * smoothstep(0.0, 6.0, run) * mix(1.0, 0.45, spent);
 		// On a floor it comes out of the lower edge of what hangs over, thins out and ends in a fat drop.
 		float root = upright && !hang ? min(low, run * 0.5) : 0.0;
 		float top = root + min((run - root) * 0.3, 7.0);
-		// How many steps it's through and how far into the next one, until it runs dry. Old blood soon does.
-		float dries = mix(3.0, 9.5, chance(place, 90.0)) - (aged * 0.125 + grew - since);
-		float last = floor(steps_in(place, pace, max(0.0, dries)));
+		// How many steps it's through and how far into the next one, until then.
+		float last = floor(steps_in(place, pace, max(0.0, dry - (aged * 0.125 + grew - since))));
 		float held = min(stepped, last + mix(0.15, 0.55, chance(place, 91.0)));
 		float drops = floor(held);
 		float grown = held - drops;
@@ -331,7 +334,7 @@ void vertex() {
 		// of it there's no dark line either.
 		float wound = mix(ran, min(ran, run), straight);
 		float across = (glint ? 0.45 * out_to : out_to + x * skin * smoothstep(0.0, 1.0, girth))
-			+ wind(place, INSTANCE_CUSTOM.y, wound) * smoothstep(root, root + 14.0, wound);
+			+ wind(place, INSTANCE_CUSTOM.y, wound) * smoothstep(root, root + 14.0, wound) * mix(1.0, 0.45, spent);
 		ran += skin * tail;
 		if (glint) {
 			// What's fat and fresh shines, on the side the light comes from.
