@@ -740,7 +740,7 @@ func _zombies() -> void:
 		sound.free()
 
 
-# Whoever is out first hears and feels the switch arrive, and each gun has a note on its own side. Somebody who won't leave
+# Whoever is out first hears and feels the switch arrive, and each gun has a taunt on its own side. Somebody who won't leave
 # it alone is out of breath by the third time, and it only clacks until they stop. Then it says how that ended.
 func _switch() -> void:
 	var inputs := Controls.new()

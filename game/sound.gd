@@ -125,8 +125,8 @@ const MIX := {
 	&"pounce": [&"grave", -6.0, 0.02],
 	&"bite": [&"grave", -3.0, 0.02],
 	&"lid": [&"grave", -4.0, 0.0],
-	# Whoever is out first chooses the next gun with a switch, and the switch is a kazoo: "ner" for the left gun and "nee"
-	# for the right one.
+	# Whoever is out first chooses the next gun with a switch, and it only knows taunts: a tongue stuck out for the left
+	# gun and "nee" on a kazoo for the right one.
 	&"remote": [&"remote", -6.0, 0.0],
 	&"pick": [&"remote", -6.0, 0.0],
 	# Four people do these all the time, so they stay under everything that matters more.
