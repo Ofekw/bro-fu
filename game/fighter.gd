@@ -20,6 +20,14 @@ const KICK_REACH := 6.0
 const DASH_WINDOW := 0.175
 const DASH_COOLDOWN := 0.82
 const DASH_SPEED := 900.0
+# The most speed a dash up or down leaves them with, so it's no longer than a level one.
+const DASH_RISE := 240.0
+const DASH_FALL := 470.0
+# Nobody presses a direction and Dash in the very same tick, so this soon after it a direction still counts.
+const LATE_WAY := 0.055
+const WAYS := Controls.LEFT | Controls.RIGHT | Controls.JUMP | Controls.DROP
+# How close to someone in a dash a thing has to be for them to take it along.
+const GRAB := 40.0
 # How far against a shot a dash has to go to catch it, where 1 is head on, and how soon after letting go of it they
 # can dash again.
 const HEAD_ON := 0.35
@@ -153,6 +161,9 @@ var _ledge_grace := 0.0
 var _queued_jump := 0.0
 var _queued_roof_jump := false
 var _queued_dash := 0.0
+# Where they were pointing for this dash, with up as the way a jump goes, and whether it's a jump off a wall too.
+var _pointed := Vector2.ZERO
+var _escaping := false
 var _fist_buffer := 0.0
 var _fist_age := 0.0
 var _fist_rest := 0.0
@@ -358,6 +369,20 @@ func _swallows(charge_claims: Array[int]) -> bool:
 			refill_flash = absorbed
 			ammo += 1
 	return true
+
+
+## How far a point is from their body.
+func gap(point: Vector2) -> float:
+	var away := stage.delta(point, center())
+	var half := Vector2(HALF_WIDTH, HALF_HEIGHT)
+	return Vector2.ZERO.clamp(away - half, away + half).length()
+
+
+## Whether they take something here along in a dash. They don't have to hit it, but nothing can be in between.
+func grabs(point: Vector2) -> bool:
+	if dash <= 0.0 or not stage.rules.dash_ways or gap(point) > GRAB:
+		return false
+	return stage.shot_cover(center(), stage.delta(center(), point)).fraction > 1
 
 
 ## Whether they're dashing straight at something that's moving this way.
@@ -583,8 +608,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	settle = move_toward(settle, 0.0, maxf(120.0, absf(settle) * 30.0) * dt)
 	_shove = move_toward(_shove, 0.0, IMPULSE_DECAY * dt)
 	_cast_step = _cast_step.move_toward(Vector2.ZERO, IMPULSE_DECAY * dt)
-	if dash > 0 and dash <= dt and arena.rules.flow and velocity.x:
-		coast = COAST_TIME
+	if dash > 0 and dash <= dt:
+		if arena.rules.flow and velocity.x:
+			coast = COAST_TIME
+		if not _escaping:
+			velocity.y = down * clampf(velocity.y * down, -DASH_RISE, DASH_FALL)
 	dash = maxf(0.0, dash - dt)
 	recharge = maxf(0.0, recharge - dt)
 	catching = maxf(0.0, catching - dt)
@@ -686,13 +714,16 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if (seat.pressed & Controls.DODGE or _queued_dash > 0.0) and recharge <= 0.0 and knee <= 0.0:
 		if _committed and axis:
 			facing = signf(axis)
+		var curled := diving and hang > 0.0
 		# A fist that's drawn back stays back.
 		lunge = 0.0
 		diving = false
 		hang = 0.0
 		_queued_dash = 0.0
-		var wall_chord := _queued_jump > 0.0 and kick != 0.0
-		if wall_chord:
+		_pointed = _pointing(seat)
+		# Straight up along a wall isn't a jump off it.
+		_escaping = _queued_jump > 0.0 and kick != 0.0 and _pointed != Vector2.UP
+		if _escaping:
 			facing = kick
 			_queued_jump = 0.0
 			_wall_grace = 0.0
@@ -702,14 +733,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_jumping = true
 		elif not ground and wall * facing < 0:
 			facing = wall
-		dash_way = Vector2(facing, 0)
-		if wall_chord:
-			dash_way = Vector2(facing * 0.84, -0.52 * down)
-		elif lure and lure.dot(dash_way) > -HEAD_ON:
-			# Straight at the ball, even up or down.
-			dash_way = lure
-			facing = signf(lure.x) if lure.x else facing
-		velocity = dash_way * (DASH_SPEED if arena.rules.flow else 756.0)
+		_dash_to(Vector2(facing * 0.84, -0.52 * down) if _escaping else _dash_heading(_pointed, curled), seat)
 		dash = DASH_WINDOW
 		coast = 0.0
 		gripping = false
@@ -717,6 +741,11 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_shove = 0.0
 		_cast_step = Vector2.ZERO
 		motion = Move.DASH
+	elif dash > DASH_WINDOW - LATE_WAY and not _escaping:
+		var late := _pointing(seat)
+		if late and late.dot(_pointed) < 0.95 and (seat.source >= 0 or seat.pressed & WAYS):
+			_pointed = late
+			_dash_to(_dash_heading(late, false), seat)
 	if dash > 0.0:
 		if seat.pressed & Controls.JUMP and _queued_jump > 0.0:
 			_queued_jump = maxf(_queued_jump, dash + dt)
@@ -724,7 +753,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			_queued_roof_jump = _ledge_grace > 0.0 or (roof_before_flip and not (seat.pressed & Controls.DROP))
 		if shooting:
 			_attack_buffer = maxf(_attack_buffer, minf(dash + dt + 0.11, 0.30))
-		_move(dt, arena)
+		if _move(dt, arena) and motion == Move.NONE:
+			motion = Move.LAND
 		return motion
 
 	if lunge > 0.0:
@@ -784,6 +814,57 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if _move(dt, arena):
 		return Move.LAND
 	return motion
+
+
+# Where they're pointing for a dash, with up as the way a jump goes.
+func _pointing(seat: Controls.Seat) -> Vector2:
+	if not stage.rules.dash_ways:
+		return Vector2.ZERO
+	var held := seat.heading()
+	# Just after a kick they're still pushing against the wall they've left.
+	return Vector2(0, held.y).normalized() if _kick_lock > 0.0 else held
+
+
+# Which way a dash goes: where they're pointing, or else the way they face.
+func _dash_heading(held: Vector2, curled: bool) -> Vector2:
+	var way := Vector2(facing, 0)
+	if not stage.rules.dash_ways:
+		# Straight at the ball, even up or down.
+		return lure if lure and lure.dot(way) > -HEAD_ON else way
+	if held:
+		way = Vector2(held.x, held.y * down)
+	elif curled:
+		# They've only just pressed Down.
+		way = Vector2(0, down)
+	if lure and (not held or lure.dot(way) > HEAD_ON):
+		# Straight at the ball, unless they're pointing somewhere else.
+		return lure
+	if ground and way.y * down > 0 and _on_rock():
+		return Vector2(signf(way.x) if way.x else facing, 0)
+	if not ground and wall * way.x < 0:
+		# Along the wall they're on, or off it.
+		return Vector2(0, signf(way.y)) if way.y else Vector2(wall, 0)
+	return way
+
+
+func _dash_to(way: Vector2, seat: Controls.Seat) -> void:
+	dash_way = way
+	if way.x:
+		facing = signf(way.x)
+	velocity = way * (DASH_SPEED if stage.rules.flow else 756.0)
+	if _escaping:
+		return
+	if way.y * down < 0:
+		ground = null
+		_ledge_grace = 0.0
+	elif ground and way.y * down > 0 and _pointed.y > 0 and not _on_rock():
+		# Through the thin floor they're on.
+		ground = null
+		_ledge_grace = 0.0
+		pos.y += stage.ground.reach_y(box(), 5.0 * down)
+	if _pointed.y < 0 and seat.source == Controls.WASD:
+		# That press was for up, not for a jump.
+		_queued_jump = 0.0
 
 
 func overlaps_x(p: Arena.Platform, offset := 0.0) -> bool:

@@ -11,6 +11,7 @@ func _initialize() -> void:
 	_check_seat_finder()
 	_check_keyboard_and_pads()
 	_check_twin_sticks()
+	_check_heading()
 	_check_swaps()
 	_check_reassigned_pad()
 	_check_custom_bindings()
@@ -380,6 +381,45 @@ func _check_twin_sticks() -> void:
 	inputs.feed(motion, false)
 	if pilot.pressed & Controls.ATTACK:
 		_fail("Focus loss must not turn a held trigger into a new squeeze")
+
+
+# Where they're pointing for a dash. The keyboard's jump key is also its up, a pad's jump button isn't.
+func _check_heading() -> void:
+	var inputs := Controls.new()
+	inputs.feed(_key(KEY_F), true)
+	inputs.feed(_button(3, JOY_BUTTON_A, true), true)
+	inputs.feed(_button(3, JOY_BUTTON_A, false), true)
+	var desk := inputs.seats[0]
+	var pad := inputs.seats[1]
+	for press: Array in [
+		[[], Vector2.ZERO], [[KEY_W], Vector2.UP], [[KEY_S], Vector2.DOWN], [[KEY_A, KEY_D], Vector2.ZERO],
+		[[KEY_D, KEY_W], Vector2(1, -1)], [[KEY_A, KEY_S], Vector2(-1, 1)], [[KEY_A, KEY_W, KEY_S], Vector2.LEFT],
+	]:
+		for code: Key in press[0]:
+			inputs.feed(_key(code), false)
+		if not desk.heading().is_equal_approx(press[1].normalized()):
+			_fail("Keys %s must point %s, not %s" % [press[0], press[1], desk.heading()])
+		for code: Key in press[0]:
+			inputs.feed(_key(code, false), false)
+	for press: Array in [
+		[[JOY_BUTTON_A], Vector2.ZERO], [[JOY_BUTTON_DPAD_UP], Vector2.UP], [[JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT], Vector2(-1, -1)],
+		[[JOY_BUTTON_DPAD_DOWN], Vector2.DOWN],
+	]:
+		for code: JoyButton in press[0]:
+			inputs.feed(_button(3, code, true), false)
+		if not pad.heading().is_equal_approx(press[1].normalized()):
+			_fail("Buttons %s must point %s, not %s" % [press[0], press[1], pad.heading()])
+		for code: JoyButton in press[0]:
+			inputs.feed(_button(3, code, false), false)
+	# A stick that's nearly level or nearly upright is exactly that, and one that has hardly moved points nowhere.
+	for push: Array in [
+		[Vector2(0.3, -0.3), Vector2.ZERO], [Vector2(0.9, -0.2), Vector2.RIGHT], [Vector2(-0.2, -0.9), Vector2.UP],
+		[Vector2(0.6, 0.6), Vector2(1, 1)], [Vector2(-0.8, -0.5), Vector2(-0.8, -0.5)],
+	]:
+		for axis: JoyAxis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+			inputs.feed(_trigger(3, axis, push[0][axis]), false)
+		if not pad.heading().is_equal_approx(push[1].normalized()):
+			_fail("A stick at %s must point %s, not %s" % [push[0], push[1], pad.heading()])
 
 
 func _check_swaps() -> void:

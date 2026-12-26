@@ -204,7 +204,7 @@ func _payday(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 		if not body.hp or body.entry > 0:
 			continue
 		var distance := _arena.delta(body.center(), cash).length()
-		if distance > CLAIM_RADIUS:
+		if distance > CLAIM_RADIUS and not body.grabs(cash):
 			continue
 		if distance < closest - 0.01:
 			closest = distance

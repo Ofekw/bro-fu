@@ -48,6 +48,9 @@ class Seat:
 	signal pilot_changed
 
 	const DROP_PRESS := 0.65
+	# How far a stick has to go to point somewhere, and how little it can be off for straight ahead, up or down.
+	const STEERS := 0.5
+	const LEVEL := 0.38
 
 	var source := EMPTY
 	# This player's bindings. It rides along when the card swaps seats.
@@ -58,6 +61,10 @@ class Seat:
 	var queued := 0
 	var returning_source := EMPTY
 	var aim := Vector2.ZERO
+	## Where a CPU wants its next dash to go, or ZERO for wherever it's facing.
+	var bearing := Vector2.ZERO
+	## Up on the D-pad. No action needs it, but a dash can go there.
+	var raised := false
 	var _stick := Vector2.ZERO
 	var _stick_down := false
 
@@ -75,10 +82,12 @@ class Seat:
 		release_physical()
 		queued = 0
 		aim = Vector2.ZERO
+		bearing = Vector2.ZERO
 
 	func release_physical() -> void:
 		held = 0
 		pressed = 0
+		raised = false
 		_stick = Vector2.ZERO
 		_stick_down = false
 
@@ -93,6 +102,23 @@ class Seat:
 		if held & (LEFT | RIGHT):
 			return float(bool(held & RIGHT)) - float(bool(held & LEFT))
 		return signf(_stick.x) * clampf((absf(_stick.x) - 0.22) / 0.72, 0.0, 1.0)
+
+	## Which way they're pointing for a dash, or ZERO for nowhere. Up is the way a jump goes, and on the keyboard
+	## the key for that is also up.
+	func heading() -> Vector2:
+		if source == CPU:
+			return bearing
+		var up := raised or (source == WASD and bool(held & JUMP))
+		var keys := Vector2(float(bool(held & RIGHT)) - float(bool(held & LEFT)), float(bool(held & DROP)) - float(up))
+		if keys:
+			return keys.normalized()
+		if _stick.length() < STEERS:
+			return Vector2.ZERO
+		# Nearly level or nearly upright is meant to be exactly that.
+		var way := _stick.normalized()
+		if absf(way.y) < LEVEL:
+			return Vector2(signf(way.x), 0)
+		return Vector2(0, signf(way.y)) if absf(way.x) < LEVEL else way
 
 	func motion(raw: Vector2, menu: bool) -> void:
 		_stick = raw
@@ -417,6 +443,8 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				JOY_BUTTON_LEFT_SHOULDER when menu: return Cue.SETTINGS
 				JOY_BUTTON_RIGHT_SHOULDER when menu: return _cpu(lobby)
 				JOY_BUTTON_A when menu: return _route(device, ATTACK, lobby)
+		if event.button_index == JOY_BUTTON_DPAD_UP and seat_of(device) >= 0:
+			seats[seat_of(device)].raised = event.pressed
 		_hold(device, event.button_index, event.pressed, menu)
 		if menu and event.pressed and MENU_PAD.has(event.button_index):
 			return _route(device, MENU_PAD[event.button_index], lobby)

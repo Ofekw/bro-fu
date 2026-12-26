@@ -42,6 +42,10 @@ func _initialize() -> void:
 	_dash_across_gravity_change()
 	_jump_on_flip_expiry()
 	_drop_dash()
+	arena = _stage()
+	_dash_ways()
+	_dash_footing()
+	_dash_reach()
 	quit(failures)
 
 
@@ -507,9 +511,11 @@ func _exit_travel(forward: bool) -> float:
 
 
 func _drop_dash() -> void:
-	# Walls that stop level with the roof, so whoever drops off it can turn round underneath them.
+	# Walls that stop level with the roof, so whoever drops off it can turn round underneath them. They only dash
+	# sideways here, so holding Drop doesn't matter.
 	var rules := Arena.Rules.new()
 	rules.climb = false
+	rules.dash_ways = false
 	arena = _stage(rules)
 	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
 		if world == Arena.Rules.World.FLIP:
@@ -531,6 +537,106 @@ func _drop_dash() -> void:
 				if action != Fighter.Move.DASH or (body.pos.x - start.x) * direction < 10:
 					_fail("Dash must escape the wall until clear, then follow steering: drop +%d from %s" % [delay, start])
 					return
+
+
+# A dash goes where they're pointing, whichever way is down, and up to three ticks late. It's as long as a level one
+# and doesn't throw them on.
+func _dash_ways() -> void:
+	Stage.clear(arena)
+	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
+		for point: Vector2 in [Vector2.ZERO, Vector2(1, -1), Vector2(0, -1), Vector2(-1, -1), Vector2(-1, 0), Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1)]:
+			for late: int in [0, 3, 4]:
+				arena.set_world(world)
+				var start := Vector2(640, 400)
+				body = Fighter.new(0, 0, start, arena)
+				body.facing = 1
+				seat = Controls.Seat.new()
+				seat.source = Controls.WASD
+				for tick: int in 11:
+					if tick == late:
+						seat.button(Controls.LEFT, point.x < 0)
+						seat.button(Controls.RIGHT, point.x > 0)
+						seat.button(Controls.JUMP, point.y < 0)
+						seat.button(Controls.DROP, point.y > 0)
+					seat.button(Controls.DODGE, true)
+					_step(1)
+				var way := point.normalized() * Vector2(1, arena.down) if point and late < 4 else Vector2.RIGHT
+				var made := body.pos - start
+				if made.distance_to(Vector2.RIGHT * 15 * late + way * 15 * (11 - late)) > 1 or body.dash <= 0:
+					_fail("Pointing %s after %d ticks took a dash %s in world %d" % [point, late, made, world])
+				if late == 4:
+					continue
+				seat.release()
+				var top := 0.0
+				for tick: int in 12:
+					_step(1)
+					top = maxf(top, (start.y + made.y - body.pos.y) * arena.down)
+					if tick == 0 and body.velocity.y * arena.down > 510:
+						_fail("A dash down must not end at %.0f px/s" % body.velocity.y)
+				if top > 20:
+					_fail("A dash %s threw them on for another %.0f px in world %d" % [point, top, world])
+
+
+# What's under or beside them when they dash, where they point, a button pressed in the same tick and where that
+# takes them.
+func _dash_footing() -> void:
+	for scenario: Array in [
+		[&"rock", Controls.DROP, Controls.DROP, Vector2(1, 0)],
+		[&"rock", Controls.LEFT | Controls.DROP, 0, Vector2(-1, 0)],
+		[&"ledge", Controls.DROP, Controls.DROP, Vector2(0, 1)],
+		[&"ledge", Controls.DROP, 0, Vector2(0, 1)],
+		[&"ledge", Controls.JUMP, Controls.JUMP, Vector2(0, -1)],
+		[&"wall", Controls.LEFT, 0, Vector2(1, 0)],
+		[&"wall", Controls.LEFT | Controls.JUMP, 0, Vector2(0, -1)],
+		[&"wall", Controls.LEFT | Controls.DROP, 0, Vector2(0, 1)],
+		[&"wall", Controls.JUMP, Controls.JUMP, Vector2(0, -1)],
+		[&"wall", Controls.LEFT | Controls.JUMP, Controls.JUMP, Vector2(0.84, -0.52)],
+		[&"curl", 0, 0, Vector2(0, 1)],
+	]:
+		Stage.clear(arena)
+		var start := Vector2(640, 400)
+		match scenario[0]:
+			&"rock": Stage.rock(arena, Vector2(400, 400), Vector2(880, 424))
+			&"ledge": arena.platforms.append(Arena.Platform.new(640, 400, 300, Arena.Kind.ROOF))
+			&"wall":
+				Stage.rock(arena, Vector2(584, 200), Vector2(632, 600))
+				start.x = 632 + Fighter.HALF_WIDTH
+		body = Fighter.new(0, 0, start, arena)
+		body.facing = 1
+		seat = Controls.Seat.new()
+		seat.source = Controls.WASD
+		if scenario[0] == &"curl":
+			seat.button(Controls.DROP, true)
+			_step(1)
+			seat.button(Controls.DROP, false)
+			_step(2)
+			start = body.pos
+		seat.held = scenario[1]
+		seat.pressed = scenario[2] | Controls.DODGE
+		var action := _step(1)
+		_step(5)
+		var made := body.pos - start
+		# Someone who drops through a ledge starts a little way under it.
+		if action != Fighter.Move.DASH or (made - scenario[3] * 90).length() > 6:
+			_fail("A dash went %s with %s" % [made, scenario])
+
+
+# In a dash they take along whatever comes this close, on any side of them, but not out of rock.
+func _dash_reach() -> void:
+	for angle: int in range(0, 360, 45):
+		Stage.clear(arena)
+		body = Fighter.new(0, 0, Vector2(640, 400), arena)
+		var side := Vector2.from_angle(deg_to_rad(angle)).snappedf(0.0001)
+		var corner := body.center() + side.sign() * Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
+		var near := corner + side * (Fighter.GRAB - 1)
+		var walking := body.grabs(near)
+		body.dash = 0.1
+		if walking or not body.grabs(near) or body.grabs(corner + side * (Fighter.GRAB + 1)):
+			_fail("Wrong reach in a dash at %d degrees" % angle)
+		var cell := (near / 8).floor() * 8
+		Stage.rock(arena, cell - Vector2(8, 8), cell + Vector2(16, 16))
+		if body.grabs(near):
+			_fail("Nobody can take a thing out of rock, at %d degrees" % angle)
 
 
 func _step(ticks: int) -> Fighter.Move:

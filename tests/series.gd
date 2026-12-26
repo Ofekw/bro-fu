@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_retracting_teeth()
 	_cracking_glass()
 	_dash_contacts()
+	_dash_takes()
 	_shot_calls()
 	_shot_cues()
 	_front_guard()
@@ -1674,6 +1675,50 @@ func _dash_contacts() -> void:
 				_fail("Gold feedback must expire after the brief perfect window")
 
 
+# In a dash they take along whatever they brush past. Falling by just as close, they miss it.
+func _dash_takes() -> void:
+	for what: StringName in [&"ammo", &"prize", &"head", &"gold"]:
+		for dash: float in [0.0, 0.1]:
+			var said: Array[String] = []
+			var game: Series
+			var id := 0
+			var spot := Stage.MIDDLE - Vector2(0, 8)
+			match what:
+				&"ammo":
+					game = _quartet(said, 60, 1100)
+					game.arena.caches.append(Arena.Cache.new(Stage.MIDDLE))
+				&"prize":
+					game = _party(said)
+					_burst(game)
+					_ticks(game, 40)
+					spot = game.pinata.pos
+				&"head":
+					game = _quartet(said, 60, 1100)
+					_knock_out(game, 0)
+					_ticks(game, 60)
+					id = 2
+					spot = game.fighters[0].head.pos
+				&"gold":
+					game = _duel(Series.Mode.PAY)
+					_job_room(game)
+					_ticks(game, 68)
+					spot = game.job.cash
+			var body := game.fighters[id]
+			body.ammo = 1
+			body.ground = null
+			body.velocity = Vector2.ZERO
+			body.center_on(spot - Vector2(Fighter.HALF_WIDTH + 25, Fighter.HALF_HEIGHT + 25))
+			body.dash = dash
+			_ticks(game, 1)
+			var taken := body.ammo > 1
+			match what:
+				&"prize": taken = said.back().begins_with("pickup 0")
+				&"head": taken = game.fighters[0].hp > 0
+				&"gold": taken = game.job.carrier == body
+			if taken != (dash > 0):
+				_fail("Passing the %s with %.1f s of dash left, taken: %s" % [what, dash, taken])
+
+
 func _shot_calls() -> void:
 	const SKIP := 4
 	const PIERCING := 2
@@ -2647,14 +2692,20 @@ func _long_rally() -> void:
 			_fail("Return %d must be faster than return %d: %s" % [count + 1, count, paces])
 
 
-# Everyone else dashes level, but whoever a ball is after dashes straight at it wherever it comes from. Facing away
-# from it is still a dash away.
+# Whoever a ball is after dashes straight at it wherever it comes from, unless they're pointing somewhere else. With
+# only sideways dashes, that's for as long as they don't face away from it.
 func _ball_from_anywhere() -> void:
 	for world: Arena.Rules.World in [Arena.Rules.World.NORMAL, Arena.Rules.World.FLIP]:
-		for angle: int in [0, 40, 75, 90, 105, 140, 180]:
+		for scenario: Array in [
+			[0, 0, true, true], [105, 0, true, true], [180, 0, true, true],
+			[40, Controls.RIGHT, true, true], [75, Controls.RIGHT, true, false], [75, Controls.RIGHT | Controls.JUMP, true, true], [180, Controls.RIGHT, true, false],
+			[0, 0, false, true], [75, 0, false, true], [105, 0, false, true], [140, 0, false, false], [180, 0, false, false],
+		]:
+			var angle: int = scenario[0]
 			var said: Array[String] = []
 			var game := _rallying(said, world)
 			game.rules.rally = true
+			game.rules.dash_ways = scenario[2]
 			var thrower := game.fighters[0]
 			var target := game.fighters[1]
 			var way := Vector2.from_angle(deg_to_rad(-angle)) * Vector2(1, game.arena.down)
@@ -2664,11 +2715,15 @@ func _ball_from_anywhere() -> void:
 			var ball := Series.Rally.new(thrower, target, 1)
 			thrower.hold_shot(-ball.age)
 			game.pulses.append(ball)
+			var seat := game.controls.seats[1]
 			for tick: int in 60:
-				game.controls.seats[1].button(Controls.DODGE, ball.in_reach())
+				if ball.in_reach():
+					seat.raised = bool(scenario[1] & Controls.JUMP)
+					seat.button(Controls.RIGHT, bool(scenario[1] & Controls.RIGHT))
+					seat.button(Controls.DODGE, true)
 				_ticks(game, 1)
-			if ("rally 1>0 x2" in said) != (angle < 110):
-				_fail("A dash to the right at a ball from %d degrees went %s in world %d" % [angle, said, world])
+			if ("rally 1>0 x2" in said) != scenario[3]:
+				_fail("A dash at a ball from %d degrees went %s in world %d: %s" % [angle, said, world, scenario])
 	var nothing: Array[String] = []
 	var walled := _rallying(nothing)
 	var close := Series.Rally.new(walled.fighters[0], walled.fighters[1], 1)

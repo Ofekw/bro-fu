@@ -680,7 +680,7 @@ func _hang(dt := 0.0) -> void:
 func _bash() -> void:
 	for body: Fighter in fighters:
 		var bit := 1 << body.id
-		if body.hp <= 0 or not (body.dash > 0 or body.lunge > 0 or body.diving) or _gap(pinata.pos, body) > pinata.reach():
+		if body.hp <= 0 or not (body.dash > 0 or body.lunge > 0 or body.diving) or body.gap(pinata.pos) > pinata.reach():
 			pinata.bumped &= ~bit
 		elif pinata.hanging() and not pinata.bumped & bit:
 			pinata.bumped |= bit
@@ -705,7 +705,7 @@ func _catcher() -> Fighter:
 	for i: int in fighters.size():
 		var body := fighters[(i + arena.map_seed) % fighters.size()]
 		var gap := arena.delta(pinata.pos, body.center()).length()
-		if body.hp > 0 and gap < best and _gap(pinata.pos, body) <= Pinata.CATCH:
+		if body.hp > 0 and gap < best and (body.gap(pinata.pos) <= Pinata.CATCH or body.grabs(pinata.pos)):
 			nearest = body
 			best = gap
 	return nearest
@@ -745,21 +745,14 @@ func _heads(dt: float) -> void:
 			out.head = null
 			event.emit(&"fizzle", out.id, -1, head.pos, 0)
 		elif head.loose():
-			if mate and _meets(head, mate, RESCUE_REACH):
+			if mate and (_meets(head, mate, RESCUE_REACH) or mate.grabs(head.pos)):
 				_rescue(i, mate)
 			else:
 				_scuffle(out)
 
 
 func _meets(head: Head, body: Fighter, extra := 0.0) -> bool:
-	return _gap(head.pos, body) <= Head.RADIUS + extra
-
-
-# How far a point is from someone's body.
-func _gap(point: Vector2, body: Fighter) -> float:
-	var gap := arena.delta(point, body.center())
-	var half := Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
-	return Vector2.ZERO.clamp(gap - half, gap + half).length()
+	return body.gap(head.pos) <= Head.RADIUS + extra
 
 
 # Back in the fight with one shot. Caught in mid-air out of a leap, they each get one more.
@@ -860,8 +853,9 @@ func _claimant(point: Vector2, crate: Arena.Cache = null) -> Fighter:
 	for body: Fighter in fighters:
 		if body.hp == 0 or (crate and (body.ammo >= body.capacity or body.id in crate.visitors)):
 			continue
-		var gap := arena.delta(body.pos, arena.face(point) + Arena.Pickup.CONTACT_OFFSET * body.down).length()
-		if gap > 31:
+		var spot := arena.face(point) + Arena.Pickup.CONTACT_OFFSET * body.down
+		var gap := arena.delta(body.pos, spot).length()
+		if gap > 31 and not body.grabs(spot):
 			continue
 		if gap < closest - 0.01:
 			closest = gap

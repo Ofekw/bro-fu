@@ -34,6 +34,7 @@ const OPTIONS := {
 	&"wide": TOGGLE,
 	&"dynamic_camera": TOGGLE,
 	&"flow": TOGGLE,
+	&"dash_ways": TOGGLE,
 	&"climb": TOGGLE,
 	&"fists": TOGGLE,
 	&"boots": TOGGLE,
@@ -71,6 +72,7 @@ const OPTIONS := {
 @export var wide := true
 @export var dynamic_camera := true
 @export var flow := true
+@export var dash_ways := true
 @export var climb := true
 @export var fists := true
 @export var boots := true
