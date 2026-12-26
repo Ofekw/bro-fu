@@ -190,7 +190,7 @@ func tick(dt: float, still: bool) -> void:
 func _stand(side: Party, best: Party) -> void:
 	var act := Act.IDLE
 	if best and _clock >= STANDS:
-		act = Act.WIN if side.won else Act.KNEEL
+		act = Act.BOAST if side.won else Act.SULK
 	var size := WINNER if side.won or not best else OTHER
 	for k: int in side.ids.size():
 		var x := side.x + (0.0 if side.ids.size() == 1 else (k * 2 - 1) * ASIDE)

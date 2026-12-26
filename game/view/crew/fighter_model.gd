@@ -19,7 +19,7 @@ const BODIES := [
 	preload("res://game/view/crew/acrobat.gd"),
 ]
 
-enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH, FLUNG }
+enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH, FLUNG, BOAST, SULK }
 
 const UNIT := 32.0
 const MIDDLE := 0.5
@@ -68,6 +68,7 @@ const EASE := {
 	Act.KICK: 0.05, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035, Act.FLUNG: 0.05,
+	Act.BOAST: 0.20, Act.SULK: 0.22,
 }
 # How long somebody who was thrown takes to get upright again once they're down.
 const ROLL_OUT := 0.16
@@ -753,7 +754,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	for i: int in Physique.DIALS:
 		_shown[i] = figure.dials[i]
 	# Somebody coming out of a punch is still in the air, whatever they're about to do.
-	figure.solve((catching and figure.footed) or (_follow <= 0.0 and act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN, Act.PERCH, Act.KNEEL]))
+	figure.solve((catching and figure.footed) or (_follow <= 0.0 and act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN, Act.PERCH, Act.KNEEL, Act.BOAST, Act.SULK]))
 	# Remember where the hand really is, not what it held, so the next act eases away from there.
 	_shown[Physique.HOLD] = 0.0
 	for i: int in 3:
@@ -932,6 +933,8 @@ func _play(act: Act) -> void:
 	figure.dials[Physique.GAPE] = 0.0
 	figure.thumbs = Vector2.ONE
 	figure.palms.fill(Vector3.ZERO)
+	figure.downed = false
+	figure.kneeward = 0.0
 	match act:
 		Act.IDLE: figure.idle()
 		Act.RUN: figure.run()
@@ -957,6 +960,8 @@ func _play(act: Act) -> void:
 		Act.BOOTS: figure.boots()
 		Act.PERCH: figure.perch()
 		Act.KNEEL: figure.kneel()
+		Act.BOAST: figure.boast()
+		Act.SULK: figure.sulk()
 		Act.CATCH: figure.hold()
 		Act.FLUNG:
 			figure.flung()
@@ -1163,7 +1168,8 @@ func _gear(stage: Transform3D, dt: float) -> void:
 		return
 	var bones := figure.bones
 	_worn += dt
-	_drawn = minf(figure.armed, _drawn + dt / 0.1)
+	# The match is over, and what they do now takes both hands.
+	_drawn = maxf(0.0, _drawn - dt / 0.1) if _act in [Act.BOAST, Act.SULK] else minf(figure.armed, _drawn + dt / 0.1)
 	var pop := 1.0 - 0.7 * exp(-12.0 * _worn) * cos(20.0 * _worn)
 	# From the body's own space to that of somebody on the same floor who only looks the same way.
 	var hand_side := _side if _turn >= 0.5 else -_side
