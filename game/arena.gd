@@ -420,6 +420,10 @@ var _due := Rules.World.NORMAL
 var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [] }
 # Whoever dug the last hole, or -1.
 var _digger := -1
+# Copies of the round stones that lie about, sent off to either side to see where they'd go, by their middle and which
+# way. They're good until the rock changes again.
+var _trials: Dictionary[Vector3, Roller] = {}
+var _tried := -1
 # The side in play. While it is, only what isn't in FIXTURES stays up to date here.
 var _near: Slice
 var _closed := false
@@ -656,6 +660,25 @@ func shove(middle: Vector2, towards: float, by: int) -> Roller:
 	return _set_rolling(middle, towards, by, Roller.SHOVED)
 
 
+## A copy of a round stone that lies about, sent off this way. Ask it where the stone would be by when.
+func try_roll(middle: Vector2, towards: float) -> Roller:
+	if _tried != ground.edits:
+		_trials.clear()
+		_tried = ground.edits
+	var key := Vector3(middle.x, middle.y, towards)
+	if not _trials.has(key):
+		# From just in front of where it lies, or it would run into itself.
+		_trials[key] = Roller.new(middle + Vector2(towards * Roller.RADIUS * 0.5, 0), self)
+		_trials[key].send(towards, -1)
+	return _trials[key]
+
+
+## Nobody plays here any more. The stones hold on to the arena as much as it does to them, so neither would ever go.
+func close() -> void:
+	rollers.clear()
+	_trials.clear()
+
+
 # A charge whose rock made way for somebody, or went on another side, goes without a bang.
 func _let_fall(side: Variant) -> void:
 	for charge: Charge in side.charges.duplicate():
@@ -888,6 +911,7 @@ func station_at(feet: Vector2, stations: Array[Vector2]) -> int:
 
 func set_world(effect: Rules.World) -> void:
 	var before := down
+	_trials.clear()
 	if world == Rules.World.FLIP or effect == Rules.World.FLIP:
 		spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
 	if Rules.turns(effect):

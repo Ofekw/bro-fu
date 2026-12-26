@@ -238,7 +238,14 @@ func _look_ahead() -> void:
 		_next.work()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and arena:
+		arena.close()
+
+
 func _open_map() -> void:
+	if arena:
+		arena.close()
 	arena = Arena.new(_seed_of(map), players.size(), rules, _next)
 	_next = null
 	arena.shattered.connect(_glass)

@@ -1,0 +1,282 @@
+extends SceneTree
+
+# A round stone lies there until someone sends it off. Then it goes through rock and people until it bursts.
+
+const Arena = preload("res://game/arena.gd")
+const Controls = preload("res://game/controls.gd")
+const Cpu = preload("res://game/cpu.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Rules = preload("res://game/rules.gd")
+const Series = preload("res://game/series.gd")
+const Stage = preload("res://tests/stage.gd")
+const Ground = Arena.Ground
+const Roller = Arena.Roller
+
+const STEP := 1.0 / 60
+const FLOOR := Stage.FLOOR
+# Where the stone lies in here, and where a shot from the left hits it.
+const LIES := Vector2(644, FLOOR - Roller.RADIUS)
+const SHOT := LIES - Vector2(44, 0)
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_check_rolling()
+	_check_hits()
+	_check_bounce()
+	_check_dash()
+	_check_cpus()
+	_check_foresight()
+	_check_maps()
+	_check_letting_go()
+	print("Stone checks finished with %d failure(s)" % failures)
+	quit(failures)
+
+
+# A floor of bedrock all the way round with a stone on it.
+func _room(arena: Arena) -> Arena:
+	Stage.clear(arena)
+	# Nothing here is on the back of anything.
+	arena._sides.erase(Rules.World.ROLL)
+	Stage.rock(arena, Vector2(0, FLOOR), Vector2(1280, FLOOR + 24))
+	arena.ground.settle()
+	arena.ground.lay_stone(LIES)
+	arena.stones = [LIES]
+	return arena
+
+
+func _match(key := 91) -> Series:
+	var controls := Controls.new()
+	controls.seats[0].assign(0)
+	controls.seats[1].assign(1)
+	var game := Series.new(controls, key, Series.Mode.SLAYER)
+	_room(game.arena)
+	game.phase = Series.Phase.PLAY
+	return game
+
+
+func _check_rolling() -> void:
+	for case: Array in [
+		# What stands in its way, what it's made of, and which way the stone is going a second after the shot.
+		["nothing", 0, 1],
+		["dirt", Ground.DIRT, 1],
+		["hard rock", Ground.ROCK, 1],
+		["bedrock", Ground.BEDROCK, -1],
+	]:
+		var arena := _room(Arena.new(7, 2))
+		if case[1]:
+			Stage.rock(arena, Vector2(760, 440), Vector2(840, FLOOR), case[1])
+			arena.ground.settle()
+			arena.ground.lay_stone(LIES)
+		var heard: Dictionary[StringName, int] = {}
+		arena.rolled.connect(func(kind: StringName, _stone: Roller) -> void: heard[kind] = heard.get(kind, 0) + 1)
+		arena.advance(STEP)
+		if arena.rollers or heard:
+			_fail("A stone goes off by itself with %s in its way" % case[0])
+		arena.dig(SHOT, 21, Ground.YIELD, 1)
+		if arena.stones or arena.rollers.size() != 1 or arena.ground.cells.count(Ground.STONE):
+			_fail("A shot leaves %d stones lying and %d rolling" % [arena.stones.size(), arena.rollers.size()])
+			continue
+		var stone := arena.rollers[0]
+		for tick: int in 60:
+			arena.advance(STEP)
+		if stone.way != case[2] or stone.digger != 1:
+			_fail("With %s in its way it goes %d for %d" % [case[0], stone.way, stone.digger])
+		if case[2] > 0 and absf(stone.velocity.x) <= Fighter.SPEED:
+			_fail("With %s in its way it's only doing %.0f" % [case[0], stone.velocity.x])
+		# It leaves a level tunnel, as high as it is itself.
+		for y: int in range(444, int(FLOOR), Ground.CELL):
+			var left := arena.ground.cells[_cell(arena, Vector2(804, y))]
+			var there := int(case[1]) if y < FLOOR - Roller.RADIUS * 2 or case[2] < 0 else 0
+			if left != there:
+				_fail("Going through %s leaves %d at y %d, not %d" % [case[0], left, y, there])
+				break
+		for tick: int in ceili(Roller.LASTS / STEP) - 60:
+			arena.advance(STEP)
+		if arena.rollers or heard.get(&"smash", 0) != 1:
+			_fail("With %s in its way it hasn't burst after %.0f s: %s" % [case[0], Roller.LASTS, heard])
+		if (heard.get(&"plough", 0) > 0) != (case[1] in [Ground.DIRT, Ground.ROCK]) or (heard.get(&"ram", 0) > 0) != (case[1] != 0):
+			_fail("With %s in its way it's heard like this: %s" % [case[0], heard])
+
+
+func _check_hits() -> void:
+	for case: Array in [
+		# Where they are, who sent it, whether they get away with it, and whether they have a shield.
+		["in its way", Vector2(800, FLOOR), 0, false, false],
+		["in the way of their own", Vector2(800, FLOOR), 1, false, false],
+		["in its way with a shield", Vector2(800, FLOOR), 0, true, true],
+		["over its head", Vector2(800, FLOOR - 100), 0, true, false],
+		["behind it", Vector2(560, FLOOR), 0, true, false],
+	]:
+		var game := _match()
+		var arena := game.arena
+		arena.platforms.append(Arena.Platform.new(800, FLOOR - 100, 60, Arena.Kind.ROOF))
+		var body := Fighter.new(1, 1, case[1], arena)
+		body.shielded = case[4]
+		game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), arena), body]
+		arena.dig(SHOT, 21, Ground.YIELD, case[2])
+		for tick: int in 40:
+			game.step(STEP)
+			game.controls.end_tick()
+		var points := int(case[2] == 0 and not case[3])
+		if (body.hp > 0) != case[3] or body.ko_how != (&"" if case[3] else &"roll"):
+			_fail("Someone %s ends up with %d hp, out by '%s'" % [case[0], body.hp, body.ko_how])
+		if game.scores[0] != points or game.scores[1]:
+			_fail("Someone %s makes it %s, not %d-0" % [case[0], game.scores, points])
+		# A shield sends it back, and from then on it's theirs.
+		if case[4] and (body.shielded or arena.rollers[0].way > 0 or arena.rollers[0].digger != 1):
+			_fail("A shield leaves it going %d for %d" % [arena.rollers[0].way, arena.rollers[0].digger])
+
+
+# Coming down on top of one that's rolling throws them off it, up and unhurt.
+func _check_bounce() -> void:
+	var game := _match()
+	var body := Fighter.new(1, 1, Vector2(1100, FLOOR), game.arena)
+	game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), game.arena), body]
+	game.arena.dig(SHOT, 21, Ground.YIELD, 0)
+	for tick: int in 20:
+		game.step(STEP)
+	var stone := game.arena.rollers[0]
+	body.pos = stone.pos - Vector2(0, Roller.RADIUS + 20)
+	body.velocity = Vector2(0, 300)
+	var highest := 0.0
+	for tick: int in 12:
+		game.step(STEP)
+		highest = minf(highest, body.velocity.y)
+	if body.hp <= 0 or highest > -400:
+		_fail("Coming down on a rolling stone leaves %d hp and a speed of %.0f" % [body.hp, highest])
+
+
+# A dash sends one that lies there off, away from whoever did it, and doesn't hurt them.
+func _check_dash() -> void:
+	var game := _match()
+	var body := Fighter.new(0, 0, Vector2(560, FLOOR), game.arena)
+	game.fighters = [body, Fighter.new(1, 1, Vector2(1200, FLOOR), game.arena)]
+	game.controls.seats[0].button(Controls.RIGHT, true)
+	game.controls.seats[0].button(Controls.DODGE, true)
+	for tick: int in 20:
+		game.step(STEP)
+		game.controls.end_tick()
+	if game.arena.rollers.size() != 1 or game.arena.rollers[0].way < 0 or game.arena.rollers[0].digger != 0 or body.hp <= 0:
+		_fail("Dashing into a stone leaves %d rolling and %d hp" % [game.arena.rollers.size(), body.hp])
+
+
+# Few CPUs have time to think when one comes at them, but it has to be worth trying. They send it at a rival on the other
+# side of it whenever they can, and never over themselves.
+func _check_cpus() -> void:
+	var caught := 0
+	var sent := 0
+	var hits := 0
+	var own := 0
+	for key: int in 40:
+		var game := _match(key)
+		game.controls.seats[1].assign(Controls.CPU)
+		var body := Fighter.new(1, 1, Vector2(960, FLOOR), game.arena)
+		game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), game.arena), body]
+		var cpu := Cpu.new(key, 1)
+		game.arena.dig(SHOT, 21, Ground.YIELD, 0)
+		for tick: int in 75:
+			cpu.drive(STEP, game, body, game.controls.seats[1])
+			game.step(STEP)
+			game.controls.end_tick()
+		caught += int(body.ko_how == &"roll")
+
+		game = _match(key)
+		game.controls.seats[1].assign(Controls.CPU)
+		body = Fighter.new(1, 1, Vector2(900, FLOOR), game.arena)
+		var rival := Fighter.new(0, 0, Vector2(480, FLOOR), game.arena)
+		game.fighters = [rival, body]
+		cpu = Cpu.new(key, 1)
+		for tick: int in 90:
+			cpu.drive(STEP, game, body, game.controls.seats[1])
+			game.step(STEP)
+			game.controls.end_tick()
+			# They'd only stand there.
+			rival.velocity = Vector2.ZERO
+			if rival.hp <= 0 or body.hp <= 0:
+				break
+		sent += int(game.arena.stones.is_empty())
+		hits += int(rival.ko_how == &"roll")
+		own += int(body.ko_how == &"roll")
+	print("CPUs run over: %d of 40. They sent one off: %d of 40, over their rival: %d, over themselves: %d" % [caught, sent, hits, own])
+
+
+# What the copies say is where it goes, on real maps, and only as long as the rock stays as it is.
+func _check_foresight() -> void:
+	const AHEAD := 0.7
+	var tried := 0
+	var off := 0
+	for key: int in range(1, 40):
+		var arena := Arena.new(key, 4)
+		for middle: Vector2 in arena.stones.duplicate():
+			var trial := arena.try_roll(middle, 1)
+			if trial != arena.try_roll(middle, 1):
+				_fail("Seed %d: nothing has changed, but it tries again" % key)
+			var there := trial.at(AHEAD)
+			var stone := arena.shove(middle, 1, 0)
+			stone.velocity.x = Roller.START
+			for tick: int in roundi(AHEAD / STEP):
+				arena.advance(STEP)
+			tried += 1
+			off += int(arena.delta(stone.pos, there).length() > Roller.RADIUS)
+	print("Stones that were somewhere else after %.1f s: %d of %d" % [AHEAD, off, tried])
+	if tried < 5 or off > tried * 0.2:
+		_fail("%d of %d stones go somewhere else than expected" % [off, tried])
+
+	var arena := _room(Arena.new(7, 2))
+	Stage.rock(arena, Vector2(720, 440), Vector2(760, FLOOR), Ground.BEDROCK)
+	var before := arena.try_roll(LIES, 1).at(1.0)
+	arena.ground.fill(Rect2i(90, 44, 5, 26), Ground.AIR)
+	var after := arena.try_roll(LIES, 1).at(1.0)
+	if after.x < before.x + 100:
+		_fail("With the wall gone it still turns back at x %.0f, not %.0f" % [before.x, after.x])
+
+
+# They can be turned off. The rest of the time there's one now and then, clear of where people start.
+func _check_maps() -> void:
+	var rules := Rules.new()
+	var found := 0
+	for key: int in range(1, 25):
+		rules.stones = true
+		var arena := Arena.new(key, 4, rules)
+		found += arena.stones.size()
+		if arena.stones.size() > 1:
+			_fail("Seed %d has %d stones" % [key, arena.stones.size()])
+		for middle: Vector2 in arena.stones:
+			for start: Vector2 in arena.spawns:
+				if arena.delta(middle, start).length() < Roller.RADIUS + 40:
+					_fail("Seed %d: someone starts next to the stone at %s" % [key, middle])
+		rules.stones = false
+		if Arena.new(key, 4, rules).stones:
+			_fail("Seed %d has a stone with the rule off" % key)
+	if not found:
+		_fail("No stone on 24 maps")
+
+
+# A stone and its arena hold on to each other. That has to end with the map, and with the match.
+func _check_letting_go() -> void:
+	for last: bool in [false, true]:
+		var game := _match()
+		game.fighters = [Fighter.new(0, 0, Vector2(100, FLOOR), game.arena), Fighter.new(1, 1, Vector2(200, FLOOR), game.arena)]
+		game.arena.try_roll(LIES, 1)
+		game.arena.dig(SHOT, 21, Ground.YIELD, 0)
+		game.step(STEP)
+		var arena: WeakRef = weakref(game.arena)
+		if last:
+			game = null
+		else:
+			game.map += 1
+			game._open_map()
+		if arena.get_ref():
+			_fail("An arena stays around after its %s" % ("match" if last else "map"))
+
+
+func _cell(arena: Arena, point: Vector2) -> int:
+	var cell := arena.ground.cell_at(point)
+	return cell.y * arena.ground.columns + cell.x
+
+
+func _fail(message: String) -> void:
+	failures += 1
+	push_error(message)

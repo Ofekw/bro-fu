@@ -1647,9 +1647,12 @@ func _bowls(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 # Who a round stone runs over first if it's sent off this way, as far as anyone can tell.
 func _first_over(game: Series, body: Fighter, middle: Vector2, side: float) -> Fighter:
 	var stage := game.arena
-	# From just in front of where it lies, or it would run into itself.
-	var stone := Arena.Roller.new(middle + Vector2(side * Arena.Roller.RADIUS * 0.5, 0), stage)
-	stone.send(side, body.id)
+	var stone: Arena.Roller
+	if middle in stage.stones:
+		stone = stage.try_roll(middle, side)
+	else:
+		stone = Arena.Roller.new(middle, stage)
+		stone.send(side, body.id)
 	var time := 0.1
 	while time < BOWL_TIME:
 		var there := stone.at(time)
