@@ -1,7 +1,8 @@
 // With Piñata on, the prize hangs from a rope and has to be hit three times. Each hit is a stick across a
-// hollow paper belly full of sweets, and tears a paper band off it. The last one rips it open: the sweets
-// go everywhere, and somebody has brought a party horn.
-import { TAU, add, blank, clamp, convolve, fall, Filter, make, mix, ring, rise, samples, saw, scale, turning } from "../dsp.mjs";
+// hollow paper belly full of sweets, and tears a paper band off it. The last one rips it open and the sweets go
+// everywhere. What was inside flies up, and at the top its parachute snaps open. Whoever wants it can have it from
+// then on, and the party horn says so.
+import { TAU, add, blank, clamp, convolve, fall, Filter, make, mix, ring, rise, samples, saw, turning } from "../dsp.mjs";
 import { clunk, crack, slap, takes, thump } from "../parts.mjs";
 import { shake } from "../voices.mjs";
 
@@ -55,20 +56,29 @@ function blower(random, seconds = 0.44) {
   return add(out, slap(random, { low: 900, high: 5200, tau: 0.004 }), seconds - 0.02, 0.4);
 }
 
-/** It comes apart. The sweets rain down and bounce, and there's the party horn. */
+/** It comes apart, and the sweets rain down and bounce. */
 function burst(random) {
   const out = blank(1.3);
   add(out, thump(0.24, { floor: 86, drop: 220, sag: 40, hold: 0.008, tau: 0.04 }), 0, 0.8);
   add(out, belly(random, 1.26));
-  add(out, crack(random, { low: 900, high: 6500, tau: 0.004, click: 0.6 }), 0, 1.2);
-  add(out, tear(random, 0.2, { from: 800, to: 420, low: 3000, high: 1100 }), 0.004, 1.5);
+  add(out, crack(random, { low: 900, high: 6500, tau: 0.004, click: 0.6 }), 0, 1.8);
+  add(out, tear(random, 0.34, { from: 2000, to: 900, low: 3200, high: 1300 }), 0.004, 2.6);
   for (let k = 0; k < 46; k++) {
     let at = 0.07 + 0.72 * random() ** 1.25, gap = random.between(0.045, 0.1), loud = random.between(0.45, 1) * mix(1, 0.6, at);
-    for (const one = sweet(random); at < 1.2 && loud > 0.1; at += gap, gap *= 0.62, loud *= 0.5) add(out, one, at, loud * 0.62);
+    for (const one = sweet(random); at < 1.2 && loud > 0.1; at += gap, gap *= 0.62, loud *= 0.5) add(out, one, at, loud * 1.2);
   }
-  return add(out, scale(blower(random), 0.62), 0.24);
+  return out;
+}
+
+/** Up at the top the cloth goes taut, flaps a few times and holds. Come and get it! */
+function chute(random) {
+  const out = blank(0.6);
+  add(out, thump(0.16, { floor: 105, drop: 150, sag: 30, hold: 0.004, tau: 0.035 }), 0, 0.5);
+  add(out, slap(random, { low: 240, high: 2400, tau: 0.022 }), 0, 1.1);
+  for (let k = 0; k < 4; k++) add(out, slap(random, { low: 420, high: 3000, tau: 0.007 }), 0.06 + 0.034 * k, 0.5 * 0.7 ** k);
+  return add(out, blower(random), 0.02);
 }
 
 const dull = true;
 
-export default [...takes("whack", 2, whack, { dull }), ...takes("whack_burst", 1, burst, { dull })];
+export default [...takes("whack", 2, whack, { dull }), ...takes("whack_burst", 1, burst, { dull }), ...takes("whack_chute", 1, chute, { dull })];

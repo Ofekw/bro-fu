@@ -32,9 +32,10 @@ const MIX := {
 	&"shield": [&"prize", -3.0, 0.0],
 	&"swell": [&"prize", -8.0, 0.0],
 	&"gong": [&"prize", -2.0, 0.0],
-	# In a piñata it has to be knocked out of there first.
-	&"whack": [&"prize", -6.0, 0.02],
-	&"whack_burst": [&"prize", -4.0, 0.0],
+	# In a piñata it has to be knocked out of there first, and then its parachute has to open.
+	&"whack": [&"prize", -4.0, 0.02],
+	&"whack_burst": [&"prize", -2.5, 0.0],
+	&"whack_chute": [&"prize", -5.0, 0.0],
 	# The world about to change, changing, and winding back as it ends, all named after Rules.World. A
 	# canyon that turns has to lock into place too.
 	&"omen": [&"world", -6.0, 0.0],
@@ -286,6 +287,8 @@ var _music := Music.new()
 var _hush := 0.0
 # Whether a beam is about to cut into its first rock.
 var _cutting := false
+# What has burst out of the piñata and can't be caught yet.
+var _popped: Series.Pinata
 
 
 func _ready() -> void:
@@ -465,6 +468,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"whack":
 			# Each hit is a step up from the last, and none are left when it bursts.
 			_soon(kind if value else &"whack_burst", at, 0.0, SCALE[1] if value == 1 else 1.0)
+			if _series and not value:
+				_popped = _series.pinata
 			var hitter := _fighter(actor)
 			if hitter and hitter.refill_flash > 0: # It gives nothing to a full gun.
 				_soon(&"ammo_shell", at, 0.0, 1.0 + 0.07 * (hitter.ammo - 1), SWEET_WAIT)
@@ -617,6 +622,7 @@ func _forget() -> void:
 	_queue.clear()
 	_flying.clear()
 	_struck.clear()
+	_popped = null
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
@@ -811,6 +817,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_count()
 			_wind_back()
 			_swell()
+			_unfold()
 			_strain(dt)
 			_let_go()
 		_land(dt)
@@ -884,3 +891,12 @@ func _swell() -> void:
 		if prize.cooldown <= SWELL / pitch and _prize_left > SWELL / pitch:
 			play(&"swell", _spot(prize.pos), 0.0, pitch)
 	_prize_left = prize.cooldown if prize else 0.0
+
+
+# What burst out of the piñata says when its parachute has opened, because from then on anyone can have it.
+func _unfold() -> void:
+	if _popped and _popped.catchable():
+		# Someone may have been waiting for it up there.
+		if _popped == _series.pinata:
+			play(&"whack_chute", _spot(_popped.pos))
+		_popped = null
