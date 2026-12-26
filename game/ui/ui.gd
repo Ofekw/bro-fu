@@ -15,6 +15,8 @@ const Stage = preload("res://game/view/stage.gd")
 
 # Something this many units wide broke through the ledge behind the menus or landed on it, at a point on the screen.
 signal crumbled(at: Vector2, wide: float)
+# A fighter on the controls guide does what a player has just tried: see game/ui/moves.gd.
+signal acted(kind: StringName, id: int, at: Vector2, value: int)
 
 # The pages that stand in the canyon, and what the lobby shows for each.
 const VIEWS := {
@@ -42,6 +44,7 @@ func _init() -> void:
 	_match.show_behind_parent = true
 	add_child(_match)
 	_lobby.canyon.crumbled.connect(crumbled.emit)
+	_lobby.moves.acted.connect(acted.emit)
 	_count_pads()
 	Input.joy_connection_changed.connect(_count_pads.unbind(2))
 

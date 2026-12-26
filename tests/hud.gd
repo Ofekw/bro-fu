@@ -58,6 +58,7 @@ func _run() -> void:
 	_title_buttons()
 	await _every_move()
 	_where_to()
+	_tried_out_loud()
 	await _block_pages()
 	await _line_up()
 	_take_over()
@@ -1925,6 +1926,29 @@ func _where_to() -> void:
 	_key(KEY_SPACE)
 	goes.call("With the rule off, W and Dash", Vector2.ZERO)
 	_press(KEY_W, false)
+
+
+# Whatever somebody tries in the guide can be heard, one sound for each thing their fighter does. The fighters who take
+# turns by themselves are quiet.
+func _tried_out_loud() -> void:
+	_fresh_3d()
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_H]:
+		_key(key)
+	var heard: Array[String] = []
+	game.hud.acted.connect(func(kind: StringName, _id: int, _at: Vector2, _value: int) -> void: heard.append(kind))
+	_ticks(600)
+	if heard:
+		_fail("Nobody has tried anything in the guide yet, but it sounds like %s" % [heard])
+	for one: Array in [
+		[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "land jump dive thud jump land"],
+		[_key.bind(KEY_SPACE), "dash dash rally"], [_key.bind(KEY_E), "offer answer beam"],
+		[_click.bind(Vector2(640, 300)), "cast dig cast dig throw windup punch dig"],
+	]:
+		heard.clear()
+		one[0].call()
+		_ticks(300)
+		if " ".join(heard) != one[1]:
+			_fail("A move in the guide must sound like %s, not %s" % [one[1], heard])
 
 
 # On the pages in the canyon every block is a choice to click, and its sign is lit while it is on.

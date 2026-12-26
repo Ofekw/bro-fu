@@ -20,6 +20,15 @@ const Stage = preload("res://game/view/stage.gd")
 const Act = Cast.Act
 const Move = Drill.Move
 
+# A fighter does what a player has just tried, at a point on the screen. The kinds are those of Series.event. The
+# value of a cast is how many shots are left, that of a dash whether it goes up (-1), level (0) or down (1), and that
+# of a pickup the suit.
+signal acted(kind: StringName, id: int, at: Vector2, value: int)
+
+# What players hear when an act begins. The others are quiet.
+const HEARD := {
+	Act.LEAP: &"jump", Act.FLIP: &"flip", Act.LAND: &"land", Act.TUCK: &"dive", Act.DASH: &"dash", Act.LUNGE: &"punch",
+}
 # How many pixels tall they are, and the two of a Bro-Fu.
 const TALL := 110.0
 const SMALL := 104.0
@@ -154,6 +163,9 @@ const SHELF := 2.1
 # The rock to shoot at.
 const TARGET := 2.5
 const ROCK := Vector2(0.9, 2.7)
+# How big the holes of a shot and a fist are in a match, which is what they sound like here.
+const SHOT_HOLE := 28
+const FIST_HOLE := 22
 # How big a bolt is, how far it reaches ahead and how fast it flies.
 const BOLT := 0.7
 const TIP := 1.2
@@ -194,8 +206,9 @@ var _muzzle := Vector3.ZERO
 # Making a fighter takes a moment, so there's one a tick at most.
 var _made := false
 var _still := false
-# How thick the line between the two fists is, or 0 without one.
+# How thick the line between the two fists is, or 0 without one, and how thick it was a tick ago.
 var _thick := 0.0
+var _thin := 0.0
 var _pillar := Lineup.Riser.new()
 var _plank := Lineup.Riser.new()
 var _rock := Lineup.Riser.new()
@@ -223,6 +236,7 @@ func chores() -> Array[Callable]:
 func tick(dt: float, still: bool) -> void:
 	_made = false
 	_still = still
+	_thin = _thick
 	_thick = 0.0
 	_wind.visible = false
 	_gift.visible = false
@@ -338,13 +352,15 @@ func _act(move: int, home: Vector3, dt: float) -> void:
 			steps = steps + (RETURN if options.rally else THROUGH) + [[2.6, Act.RUN, rest, 1.0], [2.9, Act.IDLE, rest, 1.0]]
 			var beat := _walk(move, steps, home, fresh, dt)
 			drill.extra[move] = beat >= MEETS and beat < LEAVES
-			_catch(home, beat)
+			_catch(home, beat, dt)
 			_blow(home, beat, steps)
 			if options.dash_ways and options.pinata:
-				_offer(model, home, beat)
+				_offer(model, home, beat, dt)
 		Move.BRO:
 			Demo.settle(cast.hire(mate).model)
 			_thick = Demo.both_arms(cast, [id, mate], PLACE + move, home, APART, SMALL, _beat(move, GREETS))
+			if _thick > _thin:
+				_say(move, &"beam" if _thick > 1.0 else &"answer" if _thin else &"offer", home + Vector3(0, WAIST, 0))
 			for one: int in [id, mate]:
 				# They're too close to stretch an arm out to each other, so both fists stay up.
 				var actor := cast.hire(one)
@@ -354,6 +370,12 @@ func _act(move: int, home: Vector3, dt: float) -> void:
 			drill.extra[move] = goes and _thick > 1.0
 			if goes and _thick > 0.0:
 				drill.press(move)
+
+
+# Only what somebody tries makes a sound, and only once. The fighters who show their moves by themselves are quiet.
+func _say(move: int, kind: StringName, at: Vector3, value := 0) -> void:
+	if not _still and drill.tried[move] < drill.lasts[move]:
+		acted.emit(kind, drill.who[move], Canyon.ORIGIN + Vector2(at.x, -at.y) * Stage.UNIT, value)
 
 
 # How far into a move its fighter is, if that takes this long.
@@ -401,6 +423,7 @@ func _walk(move: int, steps: Array, home: Vector3, fresh: bool, dt: float) -> fl
 	elif beat < _beats[move]:
 		# From the top, wherever the fighter is.
 		_from[move] = _spots[move]
+	var was := _beats[move]
 	_beats[move] = beat
 	var i := 0
 	while i < steps.size() - 1 and beat >= steps[i][0]:
@@ -410,6 +433,7 @@ func _walk(move: int, steps: Array, home: Vector3, fresh: bool, dt: float) -> fl
 	var to: Vector2 = steps[i][2]
 	var share: float = (beat - began) / (steps[i][0] - began)
 	var spot := Vector2(lerpf(from.x, to.x, share), lerpf(from.y, to.y, ease(share, steps[i][3])))
+	var high := _spots[move].y
 	_spots[move] = spot
 	var act: Act = steps[i][1]
 	var way := _way(steps, i, from)
@@ -422,6 +446,11 @@ func _walk(move: int, steps: Array, home: Vector3, fresh: bool, dt: float) -> fl
 		actor.aim = way if way else Vector2.RIGHT
 	elif act == Act.LAND:
 		actor.model.figure.thud = 0.5
+	# Whoever was on the ground already only comes to a stop.
+	if dt and (beat < was or was < began) and HEARD.has(act) and (act != Act.LAND or high > 0.0):
+		var before: Act = steps[i - 1][1] if i else Act.IDLE
+		var kind: StringName = &"kick" if before == Act.CLING else &"thud" if before == Act.BOOTS else HEARD[act]
+		_say(move, kind, home + Vector3(spot.x, spot.y + WAIST, 0), roundi(way.y))
 	if act != Act.IDLE and act != Act.RUN:
 		while i and steps[i - 1][1] == act:
 			i -= 1
@@ -444,6 +473,7 @@ func _fire(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 		if Demo.passes(SHOTS[i], beat, dt):
 			model.fire()
 			_muzzle = model.transform * model.muzzle()
+			_say(Move.SHOOT, &"cast", _muzzle, SHOTS.size() - 1 - i)
 		elif _still:
 			_muzzle = model.transform * model.muzzle()
 		var gone: float = (beat - SHOTS[i]) * FAST
@@ -452,6 +482,7 @@ func _fire(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 			bolts.hold(i, _muzzle + Vector3(gone, 0, 0), 1.0, BOLT)
 		elif gone >= way and gone - dt * FAST < way:
 			canyon.crumble(face, 0.1, 3, true)
+			_say(Move.SHOOT, &"dig", face, SHOT_HOLE)
 
 
 # What the marker over a fighter says in a match: how many shots are left, and then that there's a fist.
@@ -485,12 +516,17 @@ func _punch(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 		drill.press(Move.SHOOT)
 	if Demo.passes(THROWS, beat, dt):
 		model.throw()
+		_say(Move.SHOOT, &"throw", home + Vector3(0, WAIST, 0))
+	if Demo.passes(WINDS_UP, beat, dt):
+		_say(Move.SHOOT, &"windup", home + Vector3(0, WAIST, 0))
 	if Demo.passes(PUNCHES + 0.1, beat, dt):
-		canyon.crumble(home + Vector3(TARGET, 1.9, 0.6), 0.3, 8, true)
+		var face := home + Vector3(TARGET, 1.9, 0.6)
+		canyon.crumble(face, 0.3, 8, true)
+		_say(Move.SHOOT, &"dig", face, FIST_HOLE)
 
 
 # The shot that comes for the one who dashes, until it's caught or sent back.
-func _catch(home: Vector3, beat: float) -> void:
+func _catch(home: Vector3, beat: float, dt: float) -> void:
 	var at := home + Vector3(0.25, (Canyon.ORIGIN.y - Drill.CHEST) / Stage.UNIT, 0.4)
 	if options.rally:
 		at = Cast.hands(home + Vector3(CATCHES, 0, 0), TALL, Vector2.RIGHT)
@@ -505,6 +541,8 @@ func _catch(home: Vector3, beat: float) -> void:
 			bolts.send_back(drill.who[Move.DASH], at, 1.0, TALL / Cast.PIXELS * _near(x + gone),
 				(beat - CAUGHT) / (SENDS - CAUGHT), gone)
 	drill.gain = beat - CAUGHT if beat >= CAUGHT and not options.rally else INF
+	if Demo.passes(CAUGHT, beat, dt):
+		_say(Move.DASH, &"rally" if options.rally else &"dodge", at)
 
 
 # The wind that trails behind a dash, whichever way it goes.
@@ -530,7 +568,7 @@ func _blow(home: Vector3, beat: float, steps: Array) -> void:
 
 
 # The prize over the one who dashes. On the way up they take it along, and wear what was in it until the end.
-func _offer(model: FighterModel, home: Vector3, beat: float) -> void:
+func _offer(model: FighterModel, home: Vector3, beat: float, dt: float) -> void:
 	var taken := 0.315
 	var aim := Vector2.UP
 	if drill.dashes:
@@ -539,6 +577,8 @@ func _offer(model: FighterModel, home: Vector3, beat: float) -> void:
 	var spot := _spots[Move.DASH] + Vector2(0, WAIST) + Vector2(aim.x, -aim.y) * ARM
 	var worn := _gift.offer(home + Vector3(MIDDLE, PRIZE, 0.6), home + Vector3(spot.x, spot.y, 0.6), beat - taken, beat - NEXT)
 	model.wear(Gift.SUIT if worn else 0)
+	if Demo.passes(taken, beat, dt):
+		_say(Move.DASH, &"pickup", home + Vector3(spot.x, spot.y, 0), Gift.SUIT)
 
 
 # Shots come out of nowhere at the edge of the column, and that's where they go.
