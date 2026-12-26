@@ -993,12 +993,10 @@ func _place_stone() -> bool:
 		for index: int in there:
 			ground.cells[index] = Ground.STONE
 		paths.update(ground.around(there))
-		var goal := paths.node_at(prizes[0] - Vector2(0, 16))
-		var way: PackedInt32Array = await _field(goal)
-		var out: PackedInt32Array = await _field(goal, true)
+		var way: PackedInt32Array = await _ways_past()
 		for index: int in there:
 			ground.cells[index] = Ground.AIR
-		if _even(way, out):
+		if way:
 			reach = way
 			stones = [middle]
 			_taken.append(middle)
@@ -1007,17 +1005,23 @@ func _place_stone() -> bool:
 	return false
 
 
-# Whether everyone's way to the middle is still about as long, and people can still get from there to every place and back.
-func _even(way: PackedInt32Array, out: PackedInt32Array) -> bool:
+# What it costs to get to the middle from everywhere, or nothing if that isn't about as much for everyone any more, or if
+# there's a place that can't be got to from the middle and back.
+func _ways_past() -> PackedInt32Array:
+	var middle := paths.node_at(prizes[0] - Vector2(0, 16))
+	var way: PackedInt32Array = await _field(middle)
 	var races := starts.map(func(point: Vector2) -> int: return way[paths.node_at(point - Vector2(0, 16))])
 	if races.max() - races.min() > EVEN:
-		return false
+		return PackedInt32Array()
 	var places := starts + reserves + crates + prizes + shelter
 	for flat: Flat in tour:
 		places.append(flat.pos)
-	return places.all(func(point: Vector2) -> bool:
+	for point: Vector2 in places:
 		var node := paths.node_at(point - Vector2(0, 16))
-		return maxi(way[node], out[node]) < Paths.NONE)
+		# In one go: a CPU looks for the whole way there too.
+		if way[node] >= Paths.NONE or not await _finds(node, [middle]):
+			return PackedInt32Array()
+	return way
 
 
 func _all_air(cells: PackedByteArray, area: Rect2i) -> bool:
