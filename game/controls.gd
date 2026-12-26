@@ -18,6 +18,8 @@ const DROP := 32
 const BRO := 64
 ## In a sword fight the same button throws.
 const THROW := BRO
+## Space hops while the canyon lies on its back. It comes together with whatever Space is bound to.
+const HOP := 128
 const WASD := -2
 const CPU := -3
 const EMPTY := -4
@@ -128,6 +130,15 @@ class Seat:
 		if absf(way.y) < LEVEL:
 			return Vector2(signf(way.x), 0)
 		return Vector2(0, signf(way.y)) if absf(way.x) < LEVEL else way
+
+	## Which way they run and how hard while the canyon lies on its back. Up is up the map there.
+	func lean() -> Vector2:
+		var up := raised or (source == WASD and bool(held & JUMP))
+		var keys := Vector2(float(bool(held & RIGHT)) - float(bool(held & LEFT)), float(bool(held & DROP) or lowered) - float(up))
+		if keys:
+			return keys.normalized()
+		var push := _stick.length()
+		return _stick / push * clampf((push - 0.22) / 0.72, 0.0, 1.0) if push > 0.22 else Vector2.ZERO
 
 	func motion(raw: Vector2, menu: bool) -> void:
 		_stick = raw
@@ -731,6 +742,8 @@ func _hold(device: int, input: int, down: bool, menu := false) -> Cue:
 	seat.held = _held_bits(device)
 	if down:
 		seat.pressed |= bits
+		if Bindings.swords and device == WASD and input == KEY_SPACE:
+			seat.pressed |= HOP
 		if not menu:
 			seat.used = true
 	return Cue.NONE

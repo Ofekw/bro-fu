@@ -11,6 +11,7 @@ const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
 const Perks = preload("res://game/perks.gd")
 const Rally = preload("res://game/rally.gd")
+const Rover = preload("res://game/rover.gd")
 const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
 const REPLY_TIME := 0.22
@@ -230,6 +231,8 @@ var _draw_on := INF
 var _sharp := false
 var _lost := false
 var _lurks := false
+# Takes over while the canyon lies on its back.
+var _rover: Rover
 
 
 func _init(key: int, id: int) -> void:
@@ -309,6 +312,11 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	seat.bearing = Vector2.ZERO
 	seat.button(Controls.DROP, false)
 	seat.button(Controls.BRO, _reaches_up(dt, game, body))
+	if game.arena.lies and game.rules.swords:
+		if not _rover:
+			_rover = Rover.new(_rng.randi())
+		_rover.drive(dt, game, body, seat)
+		return
 	if game.rules.swords:
 		_fences(game, body, seat)
 		return

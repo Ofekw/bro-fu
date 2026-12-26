@@ -410,12 +410,14 @@ var way := 1
 ## How high the ground is once the canyon lies on its back. It's all there a second before it falls, and keeps up with
 ## every hole.
 var relief: Relief
+## Whether it lies on its back or is falling onto it. Rock is only high ground then.
+var lies: bool:
+	get: return world == Rules.World.TILT
 ## How far over onto its back it is, at a steady rate: 0 while it stands and 1 while it lies there.
 var tilt: float:
 	get:
-		var lies := float(world == Rules.World.TILT)
 		if not turn or turn.kind != Rules.World.TILT:
-			return lies
+			return float(lies)
 		return turn.progress if lies else 1.0 - turn.progress
 ## How far up the screen something shows for each pixel it's above the lowest ground.
 var rise: Vector2:
@@ -967,9 +969,13 @@ class ShotHit:
 			carry_y = fall * (1.0 - fraction)
 
 
-# Use the image nearest the sweep midpoint, including across a corner seam.
-func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false, fixed_only := false) -> ShotHit:
+# Use the image nearest the sweep midpoint, including across a corner seam. While it lies on its back only cliffs are in the
+# way, and only those higher than this level, or than a hand is at the start.
+func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false, fixed_only := false, level := -INF) -> ShotHit:
 	var best := ShotHit.new()
+	if lies:
+		best.meet(Vector3(_cliff_ahead(start, travel, level), 0, 0))
+		return best
 	var middle := start + travel * 0.5
 	for panel: Platform in platforms:
 		if not panel.solid or panel.kind == Kind.GLASS or (fixed_only and panel.kind == Kind.LIFT):
@@ -991,6 +997,16 @@ func shot_cover(start: Vector2, travel: Vector2, radius := 0.0, moving := false,
 			# A square just inside the circle.
 			best.sweep(delta(middle, stone.pos - shift * 0.5), Vector2.ONE * (Roller.RADIUS - 4 + radius), travel - shift, shift.y)
 	return best
+
+
+func _cliff_ahead(start: Vector2, travel: Vector2, level: float) -> float:
+	if level == -INF:
+		level = relief.cliff(start) + Relief.HAND
+	var steps := maxi(1, ceili(travel.length() / 4.0))
+	for i: int in range(1, steps + 1):
+		if relief.cliff(start + travel * (float(i) / steps)) > level:
+			return float(i) / steps
+	return INF
 
 
 func station_at(feet: Vector2, stations: Array[Vector2]) -> int:
@@ -1069,6 +1085,13 @@ func _lie_down() -> void:
 	_laid.reach = _near.reach
 
 
+## Open the map on its back and leave it there.
+func start_lying() -> void:
+	set_world(Rules.World.TILT)
+	turn = null
+	world_left = INF
+
+
 ## Once a tick, even while nothing moves: the searches, and any side that'll be needed soon.
 func work() -> void:
 	if _paths:
@@ -1107,6 +1130,9 @@ func _upcoming() -> Array[Rules.World]:
 
 ## Let whatever has come loose shake, then come down until there's nothing left of it.
 func bring_down(dt: float) -> void:
+	# What's cut off while it lies there comes down once it stands.
+	if lies:
+		return
 	var cracked := ground.count_hits(dt)
 	var loose := ground.cut_loose()
 	_shake_charges()
@@ -1297,9 +1323,7 @@ func advance(dt: float) -> void:
 				_shatter(p)
 			else:
 				p.solid = true
-	# What's cut off while it lies there comes down once it stands.
-	if world != Rules.World.TILT:
-		bring_down(dt)
+	bring_down(dt)
 	for crate: Cache in caches:
 		crate.cooldown = maxf(0.0, crate.cooldown - dt)
 		settle(crate, dt)

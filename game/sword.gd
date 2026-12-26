@@ -2,6 +2,7 @@
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
+const Slopes = preload("res://game/slopes.gd")
 
 ## In its owner's hand, slashing, in the air, or stuck in something.
 enum State { HAND, SLASH, FLYING, STUCK }
@@ -55,6 +56,15 @@ var pos: Vector2
 var last: Vector2
 var way := Vector2.RIGHT
 var velocity := Vector2.ZERO
+## While the canyon lies on its back: how far above the ground under it it is, how fast that grows, how high a cliff has to
+## be to stop it, and how high up whoever threw it was.
+var over := 16.0
+var rising := 0.0
+var level := 0.0
+var threw_from := 0.0
+## How far above the lowest ground that is.
+var height: float:
+	get: return stage.relief.at(pos) + over if stage.relief else 0.0
 ## In the air and deadly. One that has come loose only falls.
 var hot := false
 ## Who threw it, or sent it back last, and how often that has happened.
@@ -115,8 +125,15 @@ func slash() -> void:
 
 
 ## Fly off this way, from the middle of whoever throws it.
-func fly(from: Vector2, heading: Vector2) -> void:
+## While the canyon lies on its back it counts how high up their feet are.
+func fly(from: Vector2, heading: Vector2, high := -INF) -> void:
 	go(State.FLYING)
+	if stage.lies:
+		var under := stage.relief.at(from)
+		threw_from = maxf(high, under)
+		over = threw_from - under + Slopes.HAND
+		level = threw_from - stage.relief.hill(from) + Slopes.HAND
+		rising = 0.0
 	pos = from
 	last = from
 	way = heading
@@ -144,6 +161,8 @@ func drop(from := pos, push := Vector2.ZERO) -> void:
 	pos = from
 	last = from
 	velocity = push
+	over = maxf(over, Slopes.HAND)
+	rising = 260.0
 	hot = false
 	by = owner
 	_fresh = false
@@ -179,6 +198,8 @@ func point() -> Vector2:
 ## One tick on its own. Returns where its point has just run into something, or INF.
 func advance(dt: float) -> Vector2:
 	last = pos
+	if stage.lies:
+		return Slopes.sail(self, dt)
 	if state == State.STUCK:
 		if _seat:
 			pos = stage.wrap_point(pos + stage.delta(_seat_at, _seat.pos))
@@ -218,7 +239,9 @@ func drive_in(at: Vector2) -> bool:
 	_seat = _slab_at(at)
 	if _seat:
 		_seat_at = _seat.pos
-	pos = stage.wrap_point(pos + way * (hole if hot and not _seat else SINK))
+	# One that has come down onto the ground stays where it is.
+	if not stage.lies or over > 0.0:
+		pos = stage.wrap_point(pos + way * (hole if hot and not _seat else SINK))
 	if not _holds():
 		velocity *= PIERCED
 		return false
@@ -229,6 +252,8 @@ func drive_in(at: Vector2) -> bool:
 
 
 func _holds() -> bool:
+	if stage.lies:
+		return true
 	return _seat.solid if _seat else stage.ground.hits(Rect2(stage.wrap_point(point()), Vector2.ZERO).grow(GRIP))
 
 
@@ -246,8 +271,9 @@ func _slab_at(at: Vector2) -> Arena.Platform:
 func touches(middle: Vector2) -> bool:
 	var to := stage.delta(last, middle)
 	var path := stage.delta(last, pos) + way * length * 0.5
-	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to - SPINE, to + SPINE)
-	return near[0].distance_to(near[1]) <= edge + BODY
+	var spine := Vector2.ZERO if stage.lies else SPINE
+	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to - spine, to + spine)
+	return near[0].distance_to(near[1]) <= edge + (Slopes.GIRTH if stage.lies else BODY)
 
 
 ## Where it comes closest to this point this tick, as seen from there.

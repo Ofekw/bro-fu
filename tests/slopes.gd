@@ -1,0 +1,380 @@
+extends SceneTree
+
+# How people and swords get about while the canyon lies on its back. Most checks make their own ground: rock, which is a
+# cliff all round, and hills, which are no cliff however high they are.
+
+const Bindings = preload("res://game/bindings.gd")
+const Controls = preload("res://game/controls.gd")
+const Cpu = preload("res://game/cpu.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Relief = preload("res://game/relief.gd")
+const Rules = preload("res://game/rules.gd")
+const Series = preload("res://game/series.gd")
+const Slopes = preload("res://game/slopes.gd")
+const Stage = preload("res://tests/stage.gd")
+const Sword = preload("res://game/sword.gd")
+
+const STEP := 1.0 / 60
+const MIDDLE := Vector2(640, 392)
+# The right half of the map as one big rock. Its cliff goes from low to HIGH within 24 px to either side of the middle.
+const PLATEAU := Rect2(640, 88, 640, 608)
+
+var _game: Series
+var _said: Array[StringName] = []
+var _failed := false
+
+
+func _initialize() -> void:
+	Bindings.swords = true
+	_check_running()
+	_check_edges()
+	_check_dash()
+	_check_hop()
+	_check_boots()
+	_check_throws()
+	_check_slash()
+	_check_parry()
+	_check_keys()
+	_check_slide()
+	_check_fall()
+	_check_matches()
+	quit(int(_failed))
+
+
+# As fast in every direction, slower up a slope and faster down it.
+func _check_running() -> void:
+	_pair(Vector2(-300, 0), Vector2(300, 0))
+	var flat := _run(Vector2.RIGHT).length()
+	for side: int in range(1, 8):
+		_pair(Vector2(0, -200), Vector2(0, 200))
+		var way := Vector2.from_angle(side * TAU / 8)
+		var went := _run(way)
+		if went.distance_to(way * flat) > 0.5:
+			_fail("To the right they get %.1f px, but towards %s it's %s" % [flat, way, went])
+	_pair(Vector2(-300, 0), Vector2(300, 0), [], func(at: Vector2) -> float: return 0.3 * at.x)
+	var up := _run(Vector2.RIGHT).length()
+	var down := _run(Vector2.LEFT).length()
+	var along := _run(Vector2.UP).length()
+	if up > flat * 0.9 or down < flat * 1.05 or absf(along - flat) > 1.0:
+		_fail("They run %.0f px on the flat, %.0f uphill, %.0f downhill and %.0f along the slope" % [flat, up, down, along])
+
+
+# How far somebody gets that way in half a second, once they're up to speed. Their feet stay on the ground.
+func _run(way: Vector2) -> Vector2:
+	var body := _game.fighters[0]
+	_steer(0, way)
+	_ticks(10)
+	var went := Vector2.ZERO
+	for tick: int in 30:
+		var from := body.center()
+		_ticks(1)
+		went += _game.arena.delta(from, body.center())
+		if not body.ground or not is_equal_approx(body.height, _game.arena.relief.at(body.center())):
+			_fail("Running towards %s takes them off the ground" % way)
+			break
+	_steer(0, Vector2.ZERO)
+	_ticks(10)
+	return went
+
+
+# Whoever leaves the map comes in again on the other side.
+func _check_edges() -> void:
+	_pair(Vector2(600, 270), Vector2.ZERO)
+	var body := _game.fighters[0]
+	var start := body.center()
+	_steer(0, Vector2(1, 1).normalized())
+	_ticks(30)
+	var off := body.center() - start
+	if off.x > -1000 or off.y > -400 or _game.arena.delta(start, body.center()).length() < 130:
+		_fail("From the bottom right corner they ran to %s" % body.center())
+
+
+# A dash goes straight across a gap between two rocks, over whatever flies through it, and up the side of one.
+func _check_dash() -> void:
+	var gap: Array[Rect2] = [Rect2(480, 88, 128, 608), Rect2(672, 88, 128, 608)]
+	for dashes: bool in [false, true]:
+		_pair(Vector2(-60, 0), Vector2(300, 0), gap)
+		var body := _game.fighters[0]
+		var lowest := body.height
+		var over := false
+		_steer(0, Vector2.RIGHT)
+		if dashes:
+			_press(0, Controls.DODGE)
+		while _game.arena.delta(body.center(), MIDDLE).x > -60 and _game.phase == Series.Phase.PLAY:
+			_ticks(1)
+			lowest = minf(lowest, body.height)
+			over = over or body.aloft()
+		if (lowest > Relief.HIGH - 1) != dashes or over != dashes:
+			_fail("%s across a gap they get as low as %.0f px" % ["Dashing" if dashes else "Running", lowest])
+	_pair(Vector2(-40, 0), Vector2(300, 0), [PLATEAU])
+	_steer(0, Vector2.RIGHT)
+	_press(0, Controls.DODGE)
+	_ticks(9)
+	if absf(_game.fighters[0].height - Relief.HIGH) > 0.5:
+		_fail("A dash up a cliff only gets them %.0f px up" % _game.fighters[0].height)
+
+
+# A hop goes over a slash and over a throw, and not much higher.
+func _check_hop() -> void:
+	for bit: int in [Controls.ATTACK, Controls.THROW]:
+		for hops: bool in [false, true]:
+			_pair(Vector2(-25, 0) if bit == Controls.ATTACK else Vector2(-120, 0), Vector2(25, 0) if bit == Controls.ATTACK else Vector2(120, 0))
+			var body := _game.fighters[1]
+			_aim(0)
+			_press(0, bit)
+			if bit == Controls.THROW:
+				_ticks(8)
+			if hops:
+				_press(1, Controls.JUMP)
+			var top := 0.0
+			for tick: int in 40:
+				_ticks(1)
+				top = maxf(top, body.height)
+			if (body.hp > 0) != hops:
+				_fail("A %s %s them%s" % ["slash" if bit == Controls.ATTACK else "throw", "misses" if body.hp else "gets", " in a hop" if hops else ""])
+			if hops and (top < 40 or top > 60 or not body.ground):
+				_fail("A hop took them %.0f px up" % top)
+
+
+# Whoever comes down on somebody's head leaves them dazed without a sword, and bounces off higher than a hop.
+func _check_boots() -> void:
+	_pair(Vector2(-55, 0), Vector2(55, 0))
+	var body := _game.fighters[0]
+	var rival := _game.fighters[1]
+	_steer(0, Vector2.RIGHT)
+	_ticks(2)
+	_press(0, Controls.JUMP)
+	_ticks(21)
+	_steer(0, Vector2.ZERO)
+	var top := 0.0
+	for tick: int in 20:
+		_ticks(1)
+		top = maxf(top, body.height)
+	if rival.daze <= 0 or rival.sword.in_hand() or rival.hp <= 0:
+		_fail("Boots on their head left them with %.1f s to go and their sword %s" % [rival.daze, "in hand" if rival.sword.in_hand() else "gone"])
+	if top < 80:
+		_fail("Off somebody's head they only get %.0f px up" % top)
+
+
+# What flies level sticks in a cliff that's higher than the hand that threw it. It passes over every hill and hits whoever
+# is further down, and from higher up it's faster.
+func _check_throws() -> void:
+	_pair(Vector2(-150, 0), Vector2(150, 0), [PLATEAU])
+	_throw_at(0, 1)
+	_ticks(30)
+	var sword := _game.fighters[0].sword
+	if sword.state != Sword.State.STUCK or absf(sword.point().x - PLATEAU.position.x) > 20 or _game.fighters[1].hp <= 0:
+		_fail("Thrown at a cliff it's at %s, and whoever stands on top has %d hp" % [sword.point(), _game.fighters[1].hp])
+	if &"dig" not in _said:
+		_fail("Thrown into a cliff it takes no rock out of it")
+	var above := _flight(Vector2(150, 0), Vector2(-150, 0), [PLATEAU])
+	var level := _flight(Vector2(-150, 0), Vector2(150, 0))
+	# Both on a slope that starts right at their feet.
+	var uphill := _flight(Vector2(-150, 0), Vector2(150, 0), [], func(at: Vector2) -> float: return clampf(0.25 * (at.x - 480), 0, 80))
+	if above >= level or level >= uphill or uphill > 40:
+		_fail("Over 300 px a throw takes %d ticks from above, %d on the flat and %d uphill" % [above, level, uphill])
+
+
+# How many ticks a throw takes from here to there, or a lot if it never gets there.
+func _flight(from: Vector2, to: Vector2, rocks: Array[Rect2] = [], hill := Callable()) -> int:
+	_pair(from, to, rocks, hill)
+	_throw_at(0, 1)
+	for tick: int in 60:
+		_ticks(1)
+		if _game.fighters[1].hp <= 0:
+			return tick
+	return 999
+
+
+# From the foot of a cliff a slash doesn't get to the top, but it does the other way round.
+func _check_slash() -> void:
+	for up: bool in [false, true]:
+		_pair(Vector2(-26, 0), Vector2(26, 0), [PLATEAU])
+		_aim(0 if up else 1)
+		_press(0 if up else 1, Controls.ATTACK)
+		_ticks(8)
+		if (_game.fighters[1 if up else 0].hp > 0) != up:
+			_fail("A slash %s a cliff %s" % ["up" if up else "down", "hits nobody" if not up else "gets them"])
+
+
+# A throw that's sent back goes to whoever threw it, however much lower they are.
+func _check_parry() -> void:
+	_pair(Vector2(-110, 40), Vector2(110, -40), [], func(at: Vector2) -> float: return clampf(0.3 * (at.x - 540), 0, 60))
+	_throw_at(0, 1)
+	_ticks(8)
+	_aim(1)
+	_press(1, Controls.ATTACK)
+	_ticks(40)
+	if &"parry" not in _said or _game.fighters[0].hp > 0 or _game.fighters[1].hp <= 0:
+		_fail("Whoever threw a sword that was sent back has %d hp left, and what happened is %s" % [_game.fighters[0].hp, _said])
+
+
+# On the keyboard W runs up the map there, and Space hops instead of dashing.
+func _check_keys() -> void:
+	_pair(Vector2.ZERO, Vector2(300, 0))
+	var body := _game.fighters[0]
+	_game.controls.seats[0].assign(Controls.WASD)
+	_key(KEY_W, true)
+	_ticks(20)
+	if body.center().y > MIDDLE.y - 60 or not body.ground:
+		_fail("With W they get to %s%s" % [body.center(), "" if body.ground else " in a hop"])
+	_key(KEY_SPACE, true)
+	_ticks(3)
+	if body.ground or body.dash > 0:
+		_fail("Space doesn't make them hop")
+	_ticks(40)
+	_key(KEY_SHIFT, true)
+	_ticks(2)
+	if body.dash <= 0:
+		_fail("Shift doesn't make them dash")
+
+
+func _key(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = down
+	_game.controls.feed(event, false)
+
+
+# Moving somebody by hand stops at rock while it stands, and goes over it while it lies there.
+func _check_slide() -> void:
+	for lies: bool in [false, true]:
+		_pair(Vector2(-60, 0), Vector2(300, 0), [PLATEAU], Callable(), lies)
+		var body := _game.fighters[0]
+		var stopped := body.slide(Vector2(100, 0))
+		if stopped == lies or (body.center().x > PLATEAU.position.x) != lies or (body.height > 30) != lies:
+			_fail("%s it slides them to %s" % ["Lying" if lies else "Standing", body.center()])
+
+
+# It drops away under them, they come down on it, and it lifts them all off before it stands again.
+func _check_fall() -> void:
+	for key: int in 4:
+		var rules := Rules.new()
+		rules.swords = true
+		rules.wide = key % 2 == 0
+		_open(key, 4, rules)
+		var arena := _game.arena
+		_ticks(20)
+		_game._change_world(Rules.World.TILT, _game.fighters[0])
+		var places := _game.fighters.map(func(body: Fighter) -> Vector2: return body.center())
+		while arena.turn:
+			_ticks(1)
+		for body: Fighter in _game.fighters:
+			var under := arena.relief.at(body.center())
+			if body.center() != places[body.id] or absf(body.height - under - Slopes.DROP) > 0.01 or body.ground:
+				_fail("Seed %d: once it's down P%d is %.0f px above the ground" % [key, body.id + 1, body.height - under])
+		_ticks(20)
+		for body: Fighter in _game.fighters:
+			if not body.ground or absf(body.height - arena.relief.at(body.center())) > 0.01:
+				_fail("Seed %d: P%d hasn't come down" % [key, body.id + 1])
+		arena.world_left = STEP * 0.5
+		_ticks(20)
+		for body: Fighter in _game.fighters:
+			if absf(body.height - arena.relief.at(body.center()) - Slopes.DROP) > 0.01:
+				_fail("Seed %d: it gets up while P%d still stands on it" % [key, body.id + 1])
+		while arena.turn:
+			_ticks(1)
+		if _game.fighters.any(func(body: Fighter) -> bool: return body.height != 0.0):
+			_fail("Seed %d: somebody still has a height while it stands" % key)
+
+
+# Computers fight whole rounds there. Nobody gets under the ground or stays in one place.
+func _check_matches() -> void:
+	for key: int in 6:
+		var rules := Rules.new()
+		rules.swords = true
+		rules.tilt = true
+		rules.wide = key % 2 == 0
+		_open(key, 4, rules)
+		var brains: Array[Cpu] = []
+		for id: int in 4:
+			_game.controls.seats[id].assign(Controls.CPU)
+			brains.append(Cpu.new(key, id))
+		var spots: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
+		var since := [0, 0, 0, 0]
+		for tick: int in 2400:
+			for body: Fighter in _game.fighters:
+				if body.hp > 0:
+					brains[body.id].drive(STEP, _game, body, _game.controls.seats[body.id])
+			_ticks(1)
+			for body: Fighter in _game.fighters:
+				if body.height < _game.arena.relief.at(body.center()) - 0.01:
+					_fail("Seed %d: P%d is under the ground" % [key, body.id + 1])
+					return
+				if _game.phase != Series.Phase.PLAY or body.hp <= 0 or spots[body.id].distance_to(body.center()) > 24:
+					spots[body.id] = body.center()
+					since[body.id] = tick
+				elif tick - since[body.id] > 300:
+					_fail("Seed %d: P%d has been at %s for 5 s" % [key, body.id + 1, body.center()])
+					return
+		if _said.count(&"result") < 3:
+			_fail("Seed %d: %d rounds in 40 s" % [key, _said.count(&"result")])
+
+
+# Two people at these places, as seen from the middle of a map of our own. The round is on and nothing else happens.
+func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Callable(), lies := true) -> void:
+	var rules := Rules.new()
+	rules.swords = true
+	rules.worlds = 0
+	_open(57, 2, rules)
+	var arena := Stage.clear(_game.arena)
+	for rock: Rect2 in rocks:
+		Stage.rock(arena, rock.position, rock.end, Stage.Ground.DIRT)
+	var relief := Relief.new(arena.ground)
+	relief.finish()
+	for i: int in relief.hills.size():
+		var high: float = hill.call(arena.ground.corner(i % arena.ground.columns, i / arena.ground.columns)) if hill else 0.0
+		relief.heights[i] += high - relief.hills[i]
+		relief.hills[i] = high
+	arena.relief = relief
+	if lies:
+		arena.start_lying()
+	_game.swords.clear()
+	for id: int in 2:
+		var body := Fighter.new(id, _game.side_of(id), Vector2.ZERO, arena)
+		body.center_on(MIDDLE + [one, other][id])
+		body.height = 0.0
+		body.find_footing()
+		_game.fighters[id] = body
+		_game.swords.append(body.sword)
+
+
+func _open(key: int, people: int, rules: Rules) -> void:
+	var inputs := Controls.new()
+	for id: int in people:
+		inputs.seats[id].assign(id)
+	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
+	_game.phase = Series.Phase.PLAY
+	_said.clear()
+	_game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void: _said.append(kind))
+
+
+func _ticks(count: int) -> void:
+	for tick: int in count:
+		_game.step(STEP)
+		_game.controls.end_tick()
+
+
+func _steer(id: int, way: Vector2) -> void:
+	_game.controls.seats[id].motion(way, false)
+
+
+func _press(id: int, bit: int) -> void:
+	_game.controls.seats[id].button(bit, true)
+	_game.controls.seats[id].button(bit, false)
+
+
+func _throw_at(id: int, other: int) -> void:
+	_game.controls.seats[id].aim = Slopes.towards(_game.fighters[id], _game.fighters[other]).normalized()
+	_press(id, Controls.THROW)
+
+
+# At the other one.
+func _aim(id: int) -> void:
+	_game.controls.seats[id].aim = Slopes.towards(_game.fighters[id], _game.fighters[1 - id]).normalized()
+
+
+func _fail(message: String) -> void:
+	_failed = true
+	push_error(message)

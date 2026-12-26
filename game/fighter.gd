@@ -5,6 +5,7 @@ const Controls = preload("res://game/controls.gd")
 const Grave = preload("res://game/grave.gd")
 const Head = preload("res://game/head.gd")
 const Powers = preload("res://game/powers.gd")
+const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 const Paths = Arena.Paths
 
@@ -123,6 +124,11 @@ var facing := 1.0
 var aim := Vector2.RIGHT
 var impact := Vector2.ZERO
 var ground: Arena.Platform
+## While the canyon lies on its back pos and center() are places on the map. This is how far up their feet are then, how
+## fast that grows, and which way they last ran.
+var height := 0.0
+var rising := 0.0
+var heading := Vector2.RIGHT
 var air_jump := true
 var dash := 0.0
 ## Which way their last dash went.
@@ -269,6 +275,7 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 		unarmed = true
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
+	heading = aim
 	find_footing()
 
 
@@ -291,6 +298,9 @@ func _on_rock() -> bool:
 ## Stand on the roof or rock exactly at the feet, if there is any.
 func find_footing() -> void:
 	ground = null
+	if stage.lies:
+		Slopes.stand(self)
+		return
 	for p: Arena.Platform in stage.platforms:
 		if p.solid and pos.y == p.surface(down) and overlaps_x(p):
 			ground = p
@@ -493,6 +503,8 @@ func _swallows(charge_claims: Array[int]) -> bool:
 ## How far a point is from their body.
 func gap(point: Vector2) -> float:
 	var away := stage.delta(point, center())
+	if stage.lies:
+		return maxf(0.0, away.length() - Slopes.GIRTH)
 	var half := Vector2(HALF_WIDTH, HALF_HEIGHT)
 	return Vector2.ZERO.clamp(away - half, away + half).length()
 
@@ -502,6 +514,18 @@ func grabs(point: Vector2) -> bool:
 	if dash <= 0.0 or not stage.rules.dash_ways or gap(point) > GRAB:
 		return false
 	return stage.shot_cover(center(), stage.delta(center(), point)).fraction > 1
+
+
+## Move them by this much, or as far as the rock lets them, and return whether it was in the way. While the canyon lies on
+## its back nothing is: they go up and down with the ground.
+func slide(travel: Vector2) -> bool:
+	if stage.lies:
+		Slopes.carry(self, travel)
+		return false
+	var free := stage.ground.sweep(center(), travel, Vector2(HALF_WIDTH, HALF_HEIGHT) - Vector2.ONE * TOUCH).x
+	center_on(center() + travel * minf(free, 1.0))
+	find_footing()
+	return free <= 1.0
 
 
 ## Whether they're dashing straight at something that's moving this way.
@@ -536,9 +560,15 @@ func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 	lower_arm()
 	reel = time
 	coast = 0.0
-	_shove = way.x * force
-	_cast_step = Vector2.ZERO
-	velocity.y = -146.0 * down
+	if stage.lies:
+		_shove = 0.0
+		_cast_step = way * force
+		velocity = Vector2.ZERO
+		rising = 146.0
+	else:
+		_shove = way.x * force
+		_cast_step = Vector2.ZERO
+		velocity.y = -146.0 * down
 	gripping = false
 	_jumping = false
 	ground = null
@@ -554,7 +584,10 @@ func knock_down(way: Vector2, force: float, time: float) -> Hit:
 		return Hit.NONE
 	impact = way
 	stagger(way, force, time)
-	velocity.y = -KNOCK_LIFT * down if force else 200.0 * down
+	if stage.lies:
+		rising = KNOCK_LIFT if force else 0.0
+	else:
+		velocity.y = -KNOCK_LIFT * down if force else 200.0 * down
 	daze = time
 	_steady = time + STEADY
 	return Hit.CLONK
@@ -576,6 +609,10 @@ func fling(push: Vector2) -> bool:
 		return false
 	calm()
 	lower_arm()
+	if stage.lies:
+		stagger(push.normalized(), push.length(), 0.0)
+		rising = KNOCK_LIFT
+		return true
 	var speed := push.length()
 	var way := push / speed * Vector2(1, down) - Vector2(0, LOFT)
 	# In the air right below the blast, away from it and up cancel out.
@@ -616,7 +653,7 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 	if _throw_buffer > 0.0:
 		spend_fire()
 		_swing_at_aim()
-		sword.fly(center(), aim)
+		sword.fly(center(), aim, height)
 		_fist_rest = THROW_REST
 		return Blade.THROW
 	if _fist_buffer <= 0.0 or sword.rest > 0.0:
@@ -631,6 +668,7 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 func _swing_at_aim() -> void:
 	entry = 0.0
 	swing = aim
+	heading = aim
 	if aim.x:
 		facing = signf(aim.x)
 
@@ -647,8 +685,8 @@ func slashing() -> bool:
 ## Whether their slash gets to someone whose middle is here, or would with this much more reach.
 func cuts(at: Vector2, room := 0.0) -> bool:
 	var bit := _nearest_bit(at)
-	return bit.length() <= sword.reach + room + HALF_WIDTH and _ahead(bit, sword.arc) \
-		and stage.shot_cover(center(), bit).fraction > 1
+	return bit.length() <= sword.reach + room + _girth() and _ahead(bit, sword.arc) \
+		and stage.shot_cover(center(), bit, 0.0, false, false, hand_level()).fraction > 1
 
 
 ## Whether their slash is in the way of someone whose middle is here.
@@ -672,8 +710,27 @@ func carve() -> Vector2:
 # The part of someone whose middle is here that's closest, as seen from their own middle.
 func _nearest_bit(at: Vector2) -> Vector2:
 	var gap := stage.delta(center(), at)
-	var spine := Vector2(0, HALF_HEIGHT - HALF_WIDTH)
+	var spine := _spine()
 	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, gap - spine, gap + spine)
+
+
+# Half of the line down the middle of a body, and how far it is from there to the outside.
+func _spine() -> Vector2:
+	return Vector2.ZERO if stage.lies else Vector2(0, HALF_HEIGHT - HALF_WIDTH)
+
+
+func _girth() -> float:
+	return Slopes.GIRTH if stage.lies else HALF_WIDTH
+
+
+## How high a cliff has to be to stop their hands and what they throw while the canyon lies on its back.
+func hand_level() -> float:
+	return height - stage.relief.hill(center()) + Slopes.HAND if stage.lies else -INF
+
+
+## Whether they're so high up in a hop, or over a hollow, that swords and fists go by under them.
+func aloft() -> bool:
+	return stage.lies and not ground and daze <= 0.0 and height > stage.relief.at(center()) + Slopes.CLEAR
 
 
 # Whether that lies within this angle of the way they slash. Right up close everything does.
@@ -764,7 +821,7 @@ func wake() -> void:
 
 # Which way a punch would go. On the ground a fist stays level unless it's clearly aimed up or down.
 func punch_way() -> Vector2:
-	return Vector2(signf(aim.x), 0) if ground and absf(aim.y) < 0.35 else aim
+	return Vector2(signf(aim.x), 0) if ground and absf(aim.y) < 0.35 and not stage.lies else aim
 
 
 func _lunge() -> void:
@@ -775,7 +832,8 @@ func _lunge() -> void:
 	_smashed = false
 	entry = 0.0
 	swing = punch_way()
-	if swing.y * down < 0:
+	heading = swing
+	if swing.y * down < 0 and not stage.lies:
 		ground = null
 	if swing.x:
 		facing = signf(swing.x)
@@ -793,10 +851,13 @@ func reaches(rival: int, at: Vector2) -> bool:
 		return false
 	if lunge > 0.0:
 		var gap := stage.delta(center(), at)
-		var spine := Vector2(0, HALF_HEIGHT - HALF_WIDTH)
+		var spine := _spine()
 		var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, swing * FIST_REACH, gap - spine, gap + spine)
-		return near[0].distance_to(near[1]) <= FIST_WIDTH and stage.shot_cover(center(), near[1]).fraction > 1
+		return near[0].distance_to(near[1]) <= FIST_WIDTH + _girth() - HALF_WIDTH \
+			and stage.shot_cover(center(), near[1], 0.0, false, false, hand_level()).fraction > 1
 	if treads():
+		if stage.lies:
+			return Slopes.tramples(self, at)
 		var gap := stage.delta(at, pos)
 		# Whoever only drops has to come from above.
 		return absf(gap.x) <= BOOTS.x and absf(gap.y) <= BOOTS.y and (diving or gap.y * down < 0.0)
@@ -808,7 +869,7 @@ func treads() -> bool:
 	if diving:
 		return hang <= 0.0
 	return sword != null and not ground and hang <= 0.0 and dash <= 0.0 and lunge <= 0.0 and daze <= 0.0 \
-		and velocity.y * down > TREAD
+		and (-rising if stage.lies else velocity.y * down) > TREAD
 
 
 func landed_on(rival: int) -> void:
@@ -821,6 +882,10 @@ func smash() -> Vector2:
 
 
 func _smash(travel: Vector2) -> Vector2:
+	if stage.lies:
+		var face := Slopes.face(self, travel)
+		_smashed = face.is_finite()
+		return face
 	var reach := stage.ground.sweep(center(), travel, Vector2.ZERO).x
 	if reach > 1:
 		return Vector2.INF
@@ -834,6 +899,9 @@ func perch(at: Vector2) -> void:
 	calm()
 	hang = PERCH_TIME
 	velocity = Vector2.ZERO
+	if stage.lies:
+		Slopes.perch(self, at)
+		return
 	# A ledge beside them can be higher than their head.
 	crown = stage.ground.reach_y(box(), crown)
 	pos.y = wrapf(center().y + crown, Arena.TOP, stage.bottom) + HALF_HEIGHT * down
@@ -994,7 +1062,8 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		lock = maxf(0.0, lock - dt)
 		if lock <= 0.0:
 			stagger(_recoil, CLASH_PUSH, CLASH_TIME)
-			velocity.y += _recoil.y * CLASH_PUSH * 0.5
+			if not stage.lies:
+				velocity.y += _recoil.y * CLASH_PUSH * 0.5
 	flung = flung and not (ground or gripping or dash > 0.0 or _committed)
 	var axis := seat.move_axis() if knee <= 0.0 and daze <= 0.0 else 0.0
 	var fresh_steer := signf(axis) != _last_axis or bool(seat.pressed & (Controls.LEFT | Controls.RIGHT))
@@ -1019,9 +1088,9 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	_shove = move_toward(_shove, 0.0, (DRAG if flung else IMPULSE_DECAY) * dt)
 	_cast_step = _cast_step.move_toward(Vector2.ZERO, IMPULSE_DECAY * dt)
 	if dash > 0 and dash <= dt:
-		if arena.rules.flow and velocity.x:
+		if arena.rules.flow and (velocity.x or stage.lies):
 			coast = COAST_TIME
-		if not _escaping:
+		if not _escaping and not stage.lies:
 			velocity.y = down * clampf(velocity.y * down, -DASH_RISE, DASH_FALL)
 	dash = maxf(0.0, dash - dt)
 	recharge = maxf(0.0, recharge - dt)
@@ -1039,10 +1108,13 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			velocity = swing * LUNGE_EXIT
 	if door_locked and arena.station_at(pos, arena.doors) < 0:
 		door_locked = false
-	if seat.pressed & Controls.JUMP:
+	# While the canyon lies on its back W is for running up the map, so on the keyboard it's Space that hops.
+	if seat.pressed & (Controls.HOP if stage.lies and seat.source == Controls.WASD else Controls.JUMP):
 		_queued_jump = 0.12
 		_queued_roof_jump = false
 		_fresh_up = FRESH_UP
+	if stage.lies:
+		return Slopes.run(self, dt, seat)
 	# With the beam about to fire they stand or hang still, and only a dash gets them out of it.
 	var posed := firing or catching > 0.0 or lock > 0.0 or (posing and not (seat.pressed & Controls.DODGE and recharge <= 0.0)) \
 		or (undead and windup > 0.0 and ground != null)

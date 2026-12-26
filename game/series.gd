@@ -17,6 +17,7 @@ const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
 const Remote = preload("res://game/remote.gd")
 const Rules = preload("res://game/rules.gd")
+const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 
 const Mode = Rules.Mode
@@ -260,6 +261,8 @@ func _open_map() -> void:
 	arena.rockfall.connect(_rockfall)
 	arena.split.connect(_split)
 	arena.rolled.connect(_rolled)
+	if rules.tilt:
+		arena.start_lying()
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
 	gun = remote.guns[remote.pick] if remote else rules.starting_power(arena.map_seed, early())
@@ -439,9 +442,10 @@ func step(dt: float) -> void:
 	if timed:
 		_returns(dt)
 	var pointer_pilot := _run(dt)
-	if rules.hop_home or rules.zombies:
+	# Heads and graves wait until it stands again.
+	if (rules.hop_home or rules.zombies) and not arena.lies:
 		_heads(dt)
-	if rules.zombies:
+	if rules.zombies and not arena.lies:
 		_graves(dt)
 	_bros(dt)
 	# Only a landing this tick leaves a pane its full time.
@@ -674,7 +678,8 @@ func _wait(dt: float, ending: bool) -> void:
 		if body.tracks_aim(seat):
 			_aim(body, body.center())
 		if ending:
-			seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP | (Controls.THROW if rules.swords else 0))
+			seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP | Controls.HOP
+					| (Controls.THROW if rules.swords else 0))
 		if seat.source == Controls.CPU:
 			_scout(body)
 	arena.work()
@@ -708,6 +713,8 @@ func _uproot() -> void:
 	var falls := arena.world == Rules.World.TILT
 	for body: Fighter in fighters:
 		body.uproot()
+		if turn.kind == Rules.World.TILT:
+			Slopes.let_go(body)
 		var middle := body.center()
 		var room := body.box()
 		if body.head:
@@ -722,6 +729,9 @@ func _uproot() -> void:
 			sword.drop()
 			sword.hung = sword.pos
 			sword.aside = Vector2.ZERO if falls else arena.let_out(Rect2(sword.pos - Vector2(6, 16), Vector2(12, 32)))
+			if falls:
+				sword.over = Slopes.DROP
+				sword.rising = 0.0
 	for pair: BroFu in bros:
 		pair.lower(fighters)
 	# Charges stay with their side of the rock, so one that's burning goes out.
@@ -748,6 +758,12 @@ func _turn(dt: float) -> void:
 		if sword.aside:
 			sword.pos = arena.wrap_point(sword.hung + sword.aside * smoothstep(0.35, 0.85, turn.progress))
 			sword.last = sword.pos
+	if turn.kind == Rules.World.TILT and not arena.lies:
+		# They lift off first, so the wall can come up under them.
+		for body: Fighter in fighters:
+			Slopes.lift(body, dt / turn.length)
+		for sword: Sword in swords:
+			sword.over = minf(Slopes.DROP, sword.over + Slopes.DROP * dt / turn.length / Slopes.LIFT_OFF)
 	_wait(dt, (1.0 - turn.progress) * turn.length <= EARLY)
 	if not over:
 		return
@@ -756,6 +772,8 @@ func _turn(dt: float) -> void:
 		sword.aside = Vector2.ZERO
 	event.emit(&"turned", -1, -1, turn.pivot, arena.world)
 	for body: Fighter in fighters:
+		if not arena.lies:
+			body.height = 0.0
 		if body.hp > 0:
 			body.find_footing()
 	for hole: Vector2 in turn.holes:
@@ -827,18 +845,18 @@ func _return_spot(out: Fighter) -> Fighter:
 
 func _aim(body: Fighter, before: Vector2) -> void:
 	var seat := _seat(body.id)
-	_point(seat, before, body.center())
+	_point(seat, before, body.center(), arena.rise * (body.height + Slopes.HAND) if arena.lies else Vector2.ZERO)
 	if seat.aim:
 		body.aim = seat.aim
 	elif body.sword and seat.source >= 0:
-		body.aim = Vector2(body.facing, 0)
+		body.aim = body.heading if arena.lies else Vector2(body.facing, 0)
 
 
 # Whoever plays with the mouse aims at it from where they are now.
-func _point(seat: Controls.Seat, before: Vector2, now: Vector2) -> void:
+func _point(seat: Controls.Seat, before: Vector2, now: Vector2, lift := Vector2.ZERO) -> void:
 	if seat.source == Controls.WASD and controls.pointer.is_finite():
 		# On a wrap tick the click was aimed from the image still on screen.
-		var ray := controls.click - arena.on_screen(before) if controls.click.is_finite() else controls.pointer - arena.on_screen(now)
+		var ray := (controls.click - arena.on_screen(before) if controls.click.is_finite() else controls.pointer - arena.on_screen(now)) - lift
 		if ray.length_squared() > 1.0:
 			seat.aim = ray.normalized()
 
@@ -1456,7 +1474,7 @@ func _cross_blades() -> void:
 
 func _parry(body: Fighter, sword: Sword) -> void:
 	var sender := fighters[players.find(sword.by)]
-	var way := arena.delta(body.center(), sender.center()).normalized()
+	var way := Slopes.towards(body, sender).normalized()
 	if sender.hp <= 0 or absf(body.swing.angle_to(way)) > 0.7:
 		way = body.swing
 	sword.send_back(way, body.id)
@@ -1466,6 +1484,9 @@ func _parry(body: Fighter, sword: Sword) -> void:
 ## This sword gets this rival, and knocks them this way unless that's the way it goes itself. Whoever swung it or threw it
 ## last has the credit.
 func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -> Fighter.Hit:
+	# It goes by under a hop.
+	if rival.aloft():
+		return Fighter.Hit.NONE
 	sword.mark(rival.id)
 	var by := fighters[players.find(sword.by)]
 	if perks and rival.hp > 0 and perks.struck(rival, by, means):
@@ -1479,9 +1500,11 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 
 ## A punch or a pair of boots knocks them down. It hurts nobody, but they lose hold of their sword.
 func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) -> Fighter.Hit:
+	var boots := means == &"stomp"
+	if rival.aloft() and not boots:
+		return Fighter.Hit.NONE
 	if perks and rival.hp > 0 and perks.struck(rival, by, means):
 		return Fighter.Hit.ABSORB
-	var boots := means == &"stomp"
 	var hit := rival.knock_down(way, 0.0 if boots else Fighter.KNOCK, Fighter.SQUASH_TIME if boots else Fighter.DAZE_TIME)
 	if hit == Fighter.Hit.ABSORB:
 		_impact(hit, rival, by, 0, means)
@@ -1491,7 +1514,7 @@ func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) ->
 	event.emit(&"boop" if boots else &"knock", by.id if by else -1, rival.id, rival.center(), 0)
 	how = &""
 	if rival.sword.in_hand():
-		rival.sword.drop(rival.center(), Vector2(way.x * 260.0, -420.0 * rival.down))
+		rival.sword.drop(rival.center(), way * 260.0 * float(not boots) if arena.lies else Vector2(way.x * 260.0, -420.0 * rival.down))
 	if perks and by:
 		if boots:
 			perks.stomp(by, rival)
@@ -1530,7 +1553,7 @@ func _cross_in_flight(one: Sword, other: Sword) -> bool:
 		return false
 	var middle := arena.wrap_point(one.pos + arena.delta(one.pos, other.pos) * 0.5)
 	for sword: Sword in [one, other]:
-		sword.drop(sword.pos, sword.velocity * -0.3 - Vector2(0, 200.0 * arena.down))
+		sword.drop(sword.pos, sword.velocity * -0.3 - (Vector2.ZERO if arena.lies else Vector2(0, 200.0 * arena.down)))
 	event.emit(&"clash", one.owner, other.owner, middle, 2)
 	return true
 

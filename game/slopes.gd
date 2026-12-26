@@ -1,0 +1,259 @@
+## How people and swords get about while the canyon lies on its back. Nobody runs into anything there: they go up and down
+## with the ground. pos and center() are places on the map, and every height is in pixels above the lowest ground.
+extends RefCounted
+
+const Arena = preload("res://game/arena.gd")
+const Controls = preload("res://game/controls.gd")
+const Fighter = preload("res://game/fighter.gd")
+const Relief = preload("res://game/relief.gd")
+const Sword = preload("res://game/sword.gd")
+
+## How far above the ground everyone hangs when it has just fallen away under them.
+const DROP := 64.0
+const HAND := Relief.HAND
+## Feet this far above the ground are over every slash, throw and punch.
+const CLEAR := 14.0
+## From above everyone is round. This is how far it is from their middle to the outside.
+const GIRTH := 11.0
+const HOP := 460.0
+# Off somebody's head they get higher.
+const SPRING := 1.15
+# What a slope costs on the way up and gives on the way down.
+const UPHILL := 0.9
+const DOWNHILL := 0.35
+# A sword gets this much faster for every pixel the ground under it is lower than whoever threw it, or slower if it's higher.
+const DOWNFALL := 0.004
+const SLOWEST := 0.75
+const FASTEST := 1.3
+# Feet this close to the ground are on it.
+const TOUCH := 2.0
+## How much of getting up has passed when everyone has lifted off.
+const LIFT_OFF := 0.3
+
+
+## One tick of somebody's running, hopping and dashing. Whatever runs out has been counted down already.
+static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
+	var dodge := bool(seat.pressed & Controls.DODGE) and not (seat.pressed & Controls.HOP)
+	var floored := body.knee > 0.0 or body.daze > 0.0
+	var still := body.firing or body.catching > 0.0 or body.lock > 0.0 or (body.posing and not (dodge and body.recharge <= 0.0))
+	if dodge and (floored or still):
+		body._queued_dash = 0.12
+	if still:
+		_stop(body)
+		return Fighter.Move.NONE
+	var motion := Fighter.Move.NONE
+	var steer := Vector2.ZERO if floored else seat.lean()
+	if (dodge or body._queued_dash > 0.0) and body.recharge <= 0.0 and not floored and not body.undead:
+		_stop(body)
+		body.lunge = 0.0
+		body.hang = 0.0
+		body._queued_dash = 0.0
+		body._escaping = false
+		body.dash = Fighter.DASH_WINDOW
+		body.recharge = Fighter.DASH_COOLDOWN
+		_dash_to(body, _dash_way(body, seat, steer))
+		motion = Fighter.Move.DASH
+	elif body.dash > Fighter.DASH_WINDOW - Fighter.LATE_WAY and steer and seat.source != Controls.CPU \
+			and (seat.source >= 0 or seat.pressed & Fighter.WAYS):
+		# Nobody presses a direction and Dash in the very same tick.
+		var late := _dash_way(body, seat, steer)
+		if late.dot(body.dash_way) < 0.95:
+			_dash_to(body, late)
+	if body.dash > 0.0:
+		if body._queued_jump > 0.0:
+			body._queued_jump = maxf(body._queued_jump, body.dash + dt)
+		# Level over a hollow, and up whatever rises in the way.
+		body.rising = 0.0
+		body.ground = null
+		carry(body, body.velocity * dt)
+		stand(body)
+		return motion
+	if body.hang > 0.0:
+		body.hang = maxf(0.0, body.hang - dt)
+		if body.hang <= 0.0:
+			body.rising = HOP * SPRING
+		return motion
+	if body.lunge > 0.0:
+		body.velocity = body.swing * Fighter.LUNGE_SPEED
+	else:
+		_pace(body, dt, steer)
+		if body._queued_jump > 0.0 and not floored and (body.ground or body._ledge_grace > 0.0):
+			body._queued_jump = 0.0
+			body._ledge_grace = 0.0
+			body.ground = null
+			body.rising = HOP
+			motion = Fighter.Move.JUMP
+	carry(body, (body.velocity + Vector2(body._shove, 0) + body._cast_step) * dt)
+	if body.ground:
+		return motion
+	body.rising = maxf(-Sword.FALL_SPEED, body.rising - Fighter.GRAVITY * dt)
+	body.height += body.rising * dt
+	var hard := body.rising < -285.0
+	stand(body)
+	return Fighter.Move.LAND if body.ground and hard else motion
+
+
+# Up to speed the way they're steering. Slopes slow them down or carry them along.
+static func _pace(body: Fighter, dt: float, steer: Vector2) -> void:
+	if steer:
+		body.heading = steer.normalized()
+		if absf(steer.x) > 0.2:
+			body.facing = signf(steer.x)
+		if steer.dot(body.velocity) < 0.0:
+			body.velocity = Vector2.ZERO
+			body.coast = 0.0
+	var grade := body.stage.relief.slope(body.center()).dot(body.heading) if body.ground else 0.0
+	var speed := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) \
+			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else 1.0) \
+			* (1.0 / (1.0 + UPHILL * grade) if grade > 0.0 else 1.0 - DOWNHILL * grade)
+	body.velocity = body.velocity.limit_length(430.0)
+	var accel := 6300.0 if body.ground else 3650.0
+	if steer and grade <= 0.0 and body.velocity.dot(steer) > speed:
+		accel = 620.0
+	body.velocity = body.velocity.move_toward(steer * speed, accel * dt)
+	if body.coast > 0.0:
+		body.coast = maxf(0.0, body.coast - dt)
+		var glide := 470.0 * pow(body.coast / Fighter.COAST_TIME, 1.5)
+		if glide > body.velocity.dot(body.dash_way):
+			body.velocity = body.dash_way * glide
+
+
+static func _stop(body: Fighter) -> void:
+	body.velocity = Vector2.ZERO
+	body._shove = 0.0
+	body._cast_step = Vector2.ZERO
+	body.coast = 0.0
+
+
+static func _dash_way(body: Fighter, seat: Controls.Seat, steer: Vector2) -> Vector2:
+	var way: Vector2 = seat.bearing if seat.source == Controls.CPU and seat.bearing else steer.normalized() if steer else body.heading
+	# Straight at the ball, unless they're pointing somewhere else.
+	return body.lure if body.lure and (not steer or body.lure.dot(way) > Fighter.HEAD_ON) else way
+
+
+static func _dash_to(body: Fighter, way: Vector2) -> void:
+	body.dash_way = way
+	body.heading = way
+	if absf(way.x) > 0.2:
+		body.facing = signf(way.x)
+	body.velocity = way * (Fighter.DASH_SPEED if body.stage.rules.flow else 756.0)
+
+
+## Move them over the ground by this much. Their feet follow it, and in the air they only stay above it.
+static func carry(body: Fighter, travel: Vector2) -> void:
+	body.center_on(body.center() + travel)
+	var under := body.stage.relief.at(body.center())
+	if body.ground:
+		body.height = under
+		body._ledge_grace = 0.095
+		body._perch.pos = body.pos
+	else:
+		body.height = maxf(body.height, under)
+
+
+## Put their feet on the ground once they've come down to it.
+static func stand(body: Fighter) -> void:
+	var under := body.stage.relief.at(body.center())
+	if body.height > under + (0.0 if body.rising > 0.0 else TOUCH):
+		body.ground = null
+		return
+	body.height = under
+	body.rising = 0.0
+	body.air_jump = true
+	body._ledge_grace = 0.095
+	body._perch.pos = body.pos
+	body.ground = body._perch
+
+
+## The canyon falls over or gets up, so they let go of the ground. When it falls it drops away under them.
+static func let_go(body: Fighter) -> void:
+	_stop(body)
+	body.rising = 0.0
+	body.ground = null
+	body.wall = 0.0
+	body.heading = Vector2(body.facing, 0)
+	if body.stage.lies:
+		body.height = body.stage.relief.at(body.center()) + DROP
+
+
+## Lift them off while it gets up. share is how much of that this tick is.
+static func lift(body: Fighter, share: float) -> void:
+	var under := body.stage.relief.at(body.center())
+	body.height = minf(under + DROP, maxf(body.height, under) + DROP * share / LIFT_OFF)
+
+
+## Which way somebody is as it looks on the screen. That's how swords fly, so it's how to aim as well.
+static func towards(body: Fighter, rival: Fighter) -> Vector2:
+	return body.stage.delta(body.center(), rival.center()) - Vector2(0, Relief.RISE * (rival.height - body.height))
+
+
+## Where a blow this way runs into a slope that's higher than they stand, or INF.
+static func face(body: Fighter, travel: Vector2) -> Vector2:
+	var relief := body.stage.relief
+	var own := relief.cliff(body.center()) + 8.0
+	var steps := ceili(travel.length() / 4.0)
+	for i: int in range(1, steps + 1):
+		var spot := body.center() + travel * (float(i) / steps)
+		if relief.cliff(spot) > own:
+			# A little further in, where there's rock to dig.
+			return body.stage.wrap_point(spot + travel.normalized() * 10.0)
+	return Vector2.INF
+
+
+## Whether they've come down on the head of somebody who stands here.
+static func tramples(body: Fighter, at: Vector2) -> bool:
+	return body.stage.delta(body.center(), at).length() <= GIRTH * 2.0 \
+		and absf(body.height - body.stage.relief.at(at) - 2.0 * Fighter.HALF_HEIGHT) <= 14.0
+
+
+static func perch(body: Fighter, at: Vector2) -> void:
+	body.center_on(at)
+	body.height = body.stage.relief.at(at) + 2.0 * Fighter.HALF_HEIGHT
+	body.rising = 0.0
+	body.ground = null
+
+
+## One tick of a sword that's out of its owner's hand. Returns where it has run into a cliff or come down, or INF.
+static func sail(sword: Sword, dt: float) -> Vector2:
+	if sword.state != Sword.State.FLYING:
+		return Vector2.INF
+	var stage := sword.stage
+	var sinks := not sword.hot or sword.age > sword.straight
+	if sinks:
+		sword.rising -= Sword.WEIGHT * dt
+		sword.over += sword.rising * dt
+	else:
+		sword.over = move_toward(sword.over, HAND, 240.0 * dt)
+	var travel := sword.velocity * dt
+	if sword.hot:
+		sword.way = sword.velocity.normalized()
+		travel *= clampf(1.0 + DOWNFALL * (sword.threw_from - stage.relief.at(sword.pos)), SLOWEST, FASTEST)
+		var lead := sword.way * sword.length * 0.5
+		# At first it's all in front of whoever throws it, however close the cliff is.
+		var from := sword.pos if sword._fresh else stage.wrap_point(sword.pos + lead)
+		var sweep := travel + lead if sword._fresh else travel
+		sword._fresh = false
+		var cliff := stage.shot_cover(from, sweep, 2.0, false, true, sword.level)
+		if cliff.fraction <= 1.0:
+			sword.normal = -sword.way
+			var at := from + sweep * cliff.fraction
+			sword.pos = stage.wrap_point(at - lead)
+			return stage.wrap_point(at)
+	else:
+		sword.way = Vector2.from_angle(rotate_toward(sword.way.angle(), PI * 0.5, Sword.TUMBLE * dt))
+	sword.pos = _along(stage, sword.pos, travel)
+	if sinks and sword.over <= 0.0:
+		sword.over = 0.0
+		sword.normal = -sword.way
+		return sword.point()
+	return Vector2.INF
+
+
+# Where something gets to that goes this far on the screen and stays as high above the ground as it was.
+static func _along(stage: Arena, from: Vector2, travel: Vector2) -> Vector2:
+	var relief := stage.relief
+	var line := from.y - Relief.RISE * relief.at(from) + travel.y
+	var to := from + travel
+	for i: int in 3:
+		to.y -= (to.y - Relief.RISE * relief.at(to) - line) / maxf(0.35, 1.0 - Relief.RISE * relief.slope(to).y)
+	return stage.wrap_point(to)

@@ -9,6 +9,8 @@ const Ground = preload("res://game/ground.gd")
 const HIGH := 40.0
 ## How far up the picture something shows for each pixel it's above the lowest ground.
 const RISE := 0.75
+## How far above their feet people hold things and throw them from.
+const HAND := 16.0
 # A corner counts what's in the cells up to this many away. That makes a cliff of every edge, twice as wide as this.
 const _REACH := 3
 const _WIDE := _REACH * 2
@@ -82,10 +84,24 @@ func update(area: Rect2i) -> void:
 
 ## How high the ground is at a place.
 func at(point: Vector2) -> float:
+	return _between(heights, point)
+
+
+## How much of that is hill.
+func hill(point: Vector2) -> float:
+	return _between(hills, point)
+
+
+## How much of it isn't: HIGH up on a rock and nothing out in the open. Whatever goes level only stops at that.
+func cliff(point: Vector2) -> float:
+	return _between(heights, point) - _between(hills, point)
+
+
+func _between(grid: PackedFloat32Array, point: Vector2) -> float:
 	var spot := (point - ground.origin) / Ground.CELL
 	var low := spot.floor()
 	var part := spot - low
-	var near := _corners(Vector2i(low))
+	var near := _corners(grid, Vector2i(low))
 	return lerpf(lerpf(near[0], near[1], part.x), lerpf(near[2], near[3], part.x), part.y)
 
 
@@ -94,17 +110,17 @@ func slope(point: Vector2) -> Vector2:
 	var spot := (point - ground.origin) / Ground.CELL
 	var low := spot.floor()
 	var part := spot - low
-	var near := _corners(Vector2i(low))
+	var near := _corners(heights, Vector2i(low))
 	return Vector2(lerpf(near[1] - near[0], near[3] - near[2], part.y), lerpf(near[2] - near[0], near[3] - near[1], part.x)) / Ground.CELL
 
 
 # How high the four corners of a cell are: top left, top right, bottom left, bottom right.
-func _corners(cell: Vector2i) -> PackedFloat32Array:
+func _corners(grid: PackedFloat32Array, cell: Vector2i) -> PackedFloat32Array:
 	var left := posmod(cell.x, ground.columns)
 	var right := posmod(cell.x + 1, ground.columns)
 	var top := posmod(cell.y, ground.rows) * ground.columns
 	var bottom := posmod(cell.y + 1, ground.rows) * ground.columns
-	return PackedFloat32Array([heights[top + left], heights[top + right], heights[bottom + left], heights[bottom + right]])
+	return PackedFloat32Array([grid[top + left], grid[top + right], grid[bottom + left], grid[bottom + right]])
 
 
 # See how far in every block of rock is, a layer at a time from the outside. Holes don't count.

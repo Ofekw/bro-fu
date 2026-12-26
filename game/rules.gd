@@ -68,6 +68,7 @@ const OPTIONS := {
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
 	&"swords": TOGGLE,
+	&"tilt": TOGGLE,
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
 	&"music_volume": LEVELS,
 	&"effects_volume": LEVELS,
@@ -124,6 +125,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var still := false
 ## Everyone has a sword of light instead of a gun. For now only the page's address turns it on.
 @export var swords := false
+## Every map lies on its back from the start. For now only the page's address turns it on.
+@export var tilt := false
 @export var light := Light.MIX
 @export var music_volume := 10
 @export var effects_volume := 10
@@ -183,7 +186,7 @@ func save_to(path: String) -> Error:
 	file.set_value("lobby", "mode", mode)
 	file.set_value("lobby", "changes_only", true)
 	for key: StringName in OPTIONS.keys() + POOLS.keys():
-		if get(key) != defaults.get(key) and key != &"swords":
+		if get(key) != defaults.get(key) and key not in [&"swords", &"tilt"]:
 			file.set_value("rules", key, get(key))
 	file.set_value("rules", "known_worlds", ALL_WORLDS)
 	return file.save(path)
