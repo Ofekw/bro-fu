@@ -70,14 +70,26 @@ def size(path):
     return f"{width.value}x{height.value}"
 
 
+def step(source):
+    """How rough a JPEG is: the first number in its table of step sizes, which starts five bytes after FF DB.
+    Quality 85 has 5 there, 75 has 8 and 50 has 16."""
+    data = Path(source).read_bytes()
+    return data[data.index(b"\xff\xdb") + 5]
+
+
 def save(pairs):
-    """Writes pictures as JPEGs, given as (source, target) paths. If one of them would be over the limit, all get
-    a little rougher, so that none of them looks worse than another."""
-    if all(source.suffix.lower() == ".jpg" and source.stat().st_size <= MOST for source, _ in pairs):
+    """Writes pictures as JPEGs, given as (source, target) paths. If one of them would be over the limit or is rougher
+    than the others already, all get as rough, so that none of them looks worse than another."""
+    given = [step(source) for source, _ in pairs if source.suffix.lower() == ".jpg"]
+    # A set drops what's in it twice, so this asks whether all of them are JPEGs and equally rough.
+    alike = len(given) == len(pairs) and len(set(given)) == 1
+    if alike and all(source.stat().st_size <= MOST for source, _ in pairs):
         for source, target in pairs:
             shutil.copyfile(source, target)
         return
-    for quality in QUALITIES:
+    roughest = max(given, default=0)
+    # `or` gives the right side if the list on the left is empty, like ?? does for null. [-1:] is a list of the last one.
+    for quality in [q for q in QUALITIES if round((100 - q) * 0.32) >= roughest] or QUALITIES[-1:]:
         for source, target in pairs:
             write(source, target, quality)
         if all(target.stat().st_size <= MOST for _, target in pairs):
