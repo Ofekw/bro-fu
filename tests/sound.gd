@@ -757,7 +757,7 @@ func _zombies() -> void:
 
 
 # Whoever digs along under the floor scratches busily when they're quick and now and then when they lie still, and not once
-# more after their hand has come up.
+# more after their hand has come up. Even the quickest hand has two scratches before it.
 func _moles() -> void:
 	var counts: Array[int] = []
 	for speed: float in [0.0, Sound.FULL_SPEED]:
@@ -782,6 +782,8 @@ func _moles() -> void:
 				count += 1
 				if not _plays(last, "burrow") or absf(last.position.x - game.arena.on_screen(grave.pos).x) > 1:
 					_fail("Someone digs along at %s, and that's %s at %s" % [grave.pos, last.stream.resource_path, last.position])
+			if i == 11 and count < 2:
+				_fail("A hand can come up by now, and there's been %d scratch" % count)
 		counts.append(count)
 		grave.out = STEP
 		for i: int in 6:

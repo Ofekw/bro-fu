@@ -716,7 +716,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if fresh.size() < 2:
 				_later(kind, 0.0)
 
-		&"burrow": _moles[actor] = Vector2(at.x, 1)
+		# A press brings the hand up almost at once, so they begin with two scratches in a row.
+		&"burrow": _moles[actor] = Vector2(at.x, 1.5)
 		# The fingers drum on the ground until whoever they belong to leaps out after them. Rearing up and pouncing are one
 		# long "Brrrr-OOOH!"
 		&"hand": _hold(kind, at, func() -> bool: return _fighter(actor).grave and _fighter(actor).grave.out > 0)
