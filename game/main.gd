@@ -455,7 +455,7 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 			controls.cursor = leaver
 			controls.seats[leaver].assign(Controls.EMPTY)
 			return Controls.Cue.LEAVE
-	var choice := Ui.choice_at(point, page)
+	var choice := Ui.choice_at(point, page, controls)
 	if choice < 0:
 		return Controls.Cue.NONE
 	if page != Page.FIGHTERS:

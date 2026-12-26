@@ -67,7 +67,7 @@ func _run() -> void:
 	await _block_pages()
 	await _line_up()
 	_take_over()
-	_on_their_own()
+	await _on_their_own()
 	_stand_ins()
 	_company()
 	await _break_page()
@@ -2719,7 +2719,8 @@ func _take_over() -> void:
 
 
 # With four in, the button for teams is a switch between two against two and everyone for themselves. The line-up shows
-# which of them it is, and the match goes by it. A newcomer's first press only lets them in.
+# which of them it is, and the match goes by it. A newcomer's first press only lets them in. What nobody can use goes: the
+# arrows with fewer than two places to choose from, and the keys while everyone uses a gamepad.
 func _on_their_own() -> void:
 	_fresh_3d()
 	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
@@ -2730,17 +2731,36 @@ func _on_their_own() -> void:
 	var flip := func() -> void: _click(Fighters.buttons(inputs, 2)[KEY_T].get_center())
 	flip.call()
 	_seated([-2, -3, 5, -3], "F, a gamepad's button and 2V2")
+	if not Fighters.buttons(inputs, 2).has(KEY_A):
+		_fail("Two people can choose which computer player a third one takes over from")
 	# Whether they fight alone, who is on which seat then, and the seats from left to right.
 	for turn: Array in [[true, [-2, -3, 5, -3], [0, 2, 3, 1]], [false, [-2, 5, -3, -3], [0, 2, 1, 3]], [true, [-2, 5, -3, -3], [0, 1, 3, 2]]]:
 		flip.call()
-		_ticks(2)
+		_ticks(20)
 		_seated(turn[1], "a click on the switch")
 		# Three signs between neighbors, or only the big one for two teams, with the moon and the sun.
 		if game.rules.solo != turn[0] or line.order != turn[2] or line._gaps() != (7 if turn[0] else 8) or line._emblems[0].up == turn[0]:
 			_fail("The page must show %s: the rule says %s, seats %s, signs %d" % ["four who fight alone" if turn[0] else "two teams", game.rules.solo, line.order, line._gaps()])
+		var stands := Lineup.Canyon.ORIGIN.x + line.stones[1].position.x * Lineup.Stage.UNIT
+		if absf(stands - Lineup.across(1, not turn[0])) > 0.5:
+			_fail("The second stone must slide to its place, not to %d" % stands)
+		var image := await _picture()
+		for half: int in 2:
+			var light := _painted(image, Rect2i(Fighters.HALVES[half]), Choose.Look.CLOUD)
+			if (light > 3000) != (turn[0] == (half == 1)):
+				_fail("The switch must be lit on the %s, but its half %d has %d light pixels" % ["right" if turn[0] else "left", half + 1, light])
 	_pad(6, JOY_BUTTON_DPAD_UP)
 	if not game.rules.solo or inputs.seat_of(6) < 0:
 		_fail("A new gamepad's first press must only let it in")
+	_ticks(1)
+	if Fighters.buttons(inputs, 2).has(KEY_A) or Menu.presses(KEY_T, Menu.Icon.UP).size() != 2:
+		_fail("With three people in there must be no arrows, and the keys must stay because one of them uses the keyboard")
+	_key(KEY_G)
+	for pad: int in [7, 8]:
+		_pad(pad, JOY_BUTTON_A)
+	_ticks(1)
+	if line.stones.any(func(stone: Lineup.Plinth) -> bool: return stone.chosen) or Menu.presses(KEY_T, Menu.Icon.UP).size() != 1:
+		_fail("With four gamepads in there must be no chosen place and no keys")
 	_play()
 	if not game.series or game.series.pairs or game.series.players.size() != 4:
 		_fail("The match must be everyone for themselves")

@@ -249,6 +249,7 @@ static func passes(at: float, beat: float, dt: float) -> bool:
 # Takes back what an act has done to a fighter.
 static func settle(model: FighterModel) -> void:
 	model.windup = 0.0
+	model.hefts = false
 	model.arm = 0.0
 	model.hum = 0.0
 	model.beam = 0.0
@@ -596,6 +597,7 @@ func _throw_gold(on: bool, dt: float) -> void:
 			_kept = beat - arms[1]
 			var model := cast.hire(_keeper).model
 			model.figure.armed = 0.0
+			model.hefts = true
 			model.windup = clampf(1.0 - (arms[2] - AIMS - beat) / HEAVES, 0.0, 1.0)
 	if not on:
 		return

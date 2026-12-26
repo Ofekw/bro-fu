@@ -479,9 +479,9 @@ func _desk() -> void:
 	_rack()
 	_action(SELECT, "< SEAT >", "LR", "%s/%s" % [_k(KEY_A), _k(KEY_D)], SOCKET)
 	var pilots := controls.humans().size()
-	var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "2V2" if controls.pairs() else "FREE FOR ALL"
+	var action := "VS CPU" if n < 2 else "DUEL" if n == 2 else "2V2" if controls.pairs() else "FREE-FOR-ALL"
 	if mode == Series.Mode.PAY and n < 3 and not gold_for_two:
-		action = "VS 2 CPUS" if n < 2 else "FREE FOR ALL +1 CPU"
+		action = "VS 2 CPUS" if n < 2 else "FREE-FOR-ALL +1 CPU"
 	if n >= 2 and not pilots:
 		action = "WATCH CPUS"
 	var source := controls.seats[controls.cursor].source
@@ -610,7 +610,7 @@ func _pair_key(n: int) -> void:
 		_dpad(hint + Vector2(-20, -28), "UP")
 		text("JOIN P%d" % (joined + 1), hint.x + 66, hint.y - 38, 3, STOCK, MID)
 		if not preview.pairs():
-			text("1V1V1V1", hint.x, hint.y + 10, 3, STOCK, MID)
+			text("FREE-FOR-ALL", hint.x, hint.y + 10, 3, STOCK, MID)
 		elif pilots.size() == 1:
 			_spare_pair(hint, pilots[0], preview)
 		else:
@@ -648,7 +648,7 @@ func _pair_key(n: int) -> void:
 	if next.pairs():
 		_team_icons(at + Vector2(offset, 16), next)
 	else:
-		text("1V1V1V1", at.x + offset, at.y + 6, 3, STOCK, MID)
+		text("FREE-FOR-ALL", at.x + offset, at.y + 10, 2, STOCK, MID)
 
 
 func _team_icons(center: Vector2, preview: Controls) -> void:

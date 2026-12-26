@@ -38,6 +38,8 @@ var stage: Stage:
 		stage.foyer.add_child(_lobby)
 var _lobby := Lobby.new()
 var _match := MatchHud.new()
+# Whether the last thing somebody pressed was a key or a mouse button.
+var _typed := true
 
 
 func _init() -> void:
@@ -60,10 +62,10 @@ static func key_at(point: Vector2, at: Controls.Page, inputs: Controls, least: i
 
 
 # Which of a page's choices is at a point, or -1.
-static func choice_at(point: Vector2, at: Controls.Page) -> int:
+static func choice_at(point: Vector2, at: Controls.Page, inputs: Controls) -> int:
 	match at:
 		Page.TITLE: return -1
-		Page.FIGHTERS: return Fighters.pick(point)
+		Page.FIGHTERS: return Fighters.pick(point, inputs.pairs())
 	return Choose.pick(point, at)
 
 
@@ -74,6 +76,9 @@ func _count_pads() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		Menu.pads = true
+		_typed = false
+	elif (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+		_typed = true
 
 
 # Someone asked which fighter is theirs, so it jumps for joy.
@@ -96,6 +101,7 @@ func standing() -> Array[int]:
 
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
 	super(dt, inputs, game, rules, frozen, message)
+	Menu.keyboard = _typed or inputs.seat_of(Controls.WASD) >= 0
 	_match.refresh(dt, game, frozen, options.still)
 	if guide or settings:
 		_match.visible = false
@@ -135,8 +141,7 @@ func _seat() -> void:
 	var least := Fighters.needed(mode, gold_for_two)
 	lineup.order = Fighters.order(controls, least)
 	lineup.pairs = controls.pairs()
-	var next := Fighters.newcomer(controls)
-	lineup.cursor = next if next >= 0 else controls.cursor
+	lineup.cursor = Fighters.newcomer(controls)
 	lineup.filled = 0
 	for id: int in controls.lineup():
 		lineup.filled |= 1 << id

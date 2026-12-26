@@ -46,7 +46,7 @@ const OPEN_PLUS := 30.0
 # big its words are for joining and for taking over.
 const JOIN := 482.0
 const JOIN_TALL := 50.0
-const ENDS := Vector2(72, 1208)
+const ENDS := Vector2(84, 1196)
 const CALL := 26.0
 const TAKE := 20.0
 # On that sign: half the height of the seat's number, how big a gamepad and the buttons are, how far apart
@@ -56,15 +56,17 @@ const DEVICE := 30.0
 const PRESS := 22.0
 const BETWEEN := 11.0
 const HEM := 12.0
-# The arrows are on the row of the seats' small buttons, clear of everyone's feet.
-const SIDES := 528.0
+# The arrows are below everyone's feet, and over the switch.
+const SIDES := 484.0
 # That row.
 const LIP := 490.0
-# The switch for four: two teams or everyone for themselves, how big these words are, and where each half is.
-const SIDES_SAY: Array[String] = ["2V2", "1V1V1V1"]
-const SIDES_SIZE := 28.0
-const HALVES: Array[Rect2] = [Rect2(832, 576, 124, 58), Rect2(947, 576, 188, 58)]
-const SWITCH := Rect2(832, 576, 303, 58)
+# The switch for four: two teams or everyone for themselves. How big that is written, where the switch and its halves
+# are, and how long it takes to settle once it's there.
+const SIDES_SAY: Array[String] = [Icon.MOON + " 2V2 " + Icon.SUN, "FREE-FOR-ALL"]
+const SIDES_SIZE := 24.0
+const SWITCH := Rect2(822, 570, 434, 70)
+const HALVES: Array[Rect2] = [Rect2(828, 575, 178, 60), Rect2(992, 575, 258, 60)]
+const POPS := 0.3
 
 
 # How many have to fight in a mode.
@@ -131,14 +133,15 @@ static func chips(controls: Controls, least: int) -> Array[Seats.Chip]:
 	var row := order(controls, least)
 	for slot: int in 4:
 		var id := row[slot]
+		var x := Lineup.across(slot, controls.pairs())
 		var source := controls.seats[id].source
 		var change := robot(controls, least) if id == newcomer(controls) else ""
 		if _person(source):
-			made.append(Seats.leave(id, slot, Vector2(Lineup.PLACES[slot], LIP), source))
+			made.append(Seats.leave(id, slot, Vector2(x, LIP), source))
 		elif change:
 			var label := Icon.LESS if change == "-" else Icon.MORE + " " + _plays(source)
 			var chip := Seats.chip(id, slot, Vector2.ZERO, KEY_C, label, CHANGE, Menu.presses(KEY_C, "RB"), CHANGE_KEY)
-			var at := _over(id, slot, Lineup.LIFTED)
+			var at := _over(id, x, Lineup.LIFTED)
 			chip.box.position = at - chip.box.size * 0.5
 			if change == "-":
 				chip.box.position.x = _tag(id, at - _beside(chip), source).end.x + BESIDE
@@ -162,9 +165,9 @@ static func robot(controls: Controls, least: int) -> String:
 	return "" if controls.humans() and controls.lineup().size() <= least else "-"
 
 
-# The middle of what is over someone's head. "top" is the pixel row they stand on.
-static func _over(id: int, slot: int, top: float) -> Vector2:
-	return Vector2(Lineup.PLACES[slot] + HEADS[id].x, maxf(TOP, top + HEADS[id].y))
+# The middle of what is over someone's head. "x" is where they stand, and "top" the pixel row they stand on.
+static func _over(id: int, x: float, top: float) -> Vector2:
+	return Vector2(x + HEADS[id].x, maxf(TOP, top + HEADS[id].y))
 
 
 # The page's buttons, by the key that presses each.
@@ -172,8 +175,11 @@ static func buttons(controls: Controls, least: int) -> Dictionary:
 	var found := {
 		KEY_ENTER: Menu.MAIN, KEY_ESCAPE: Menu.BACK, KEY_TAB: MODE, KEY_O: Menu.GEAR, KEY_H: Menu.HELP,
 		KEY_M: Menu.SOUND, KEY_F11: Menu.FULL, KEY_T: SWITCH if controls.lineup().size() == 4 else Menu.OTHER,
-		KEY_A: Rect2(12, SIDES - 26, 56, 76), KEY_D: Rect2(1212, SIDES - 26, 56, 76),
 	}
+	# One place that is left is nothing to choose from.
+	if controls.humans().size() < 3:
+		found[KEY_A] = Rect2(12, SIDES - 26, 56, 76)
+		found[KEY_D] = Rect2(1212, SIDES - 26, 56, 76)
 	for chip: Seats.Chip in chips(controls, least):
 		if chip.key != KEY_G:
 			found[chip.key] = chip.box
@@ -184,9 +190,9 @@ static func buttons(controls: Controls, least: int) -> Dictionary:
 
 
 # Which place is at a point, or -1.
-static func pick(point: Vector2) -> int:
+static func pick(point: Vector2, teams: bool) -> int:
 	for slot: int in 4:
-		if Rect2(REACH.position + Vector2(Lineup.PLACES[slot], 0), REACH.size).has_point(point):
+		if Rect2(REACH.position + Vector2(Lineup.across(slot, teams), 0), REACH.size).has_point(point):
 			return slot
 	return -1
 
@@ -212,45 +218,60 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 		if lineup.stones[slot].risen < 0.6:
 			continue
 		var id: int = lineup.order[slot]
+		# The stones slide, and a fighter's mark leaps along with them.
+		var x := Canyon.ORIGIN.x + lineup.stones[slot].position.x * Stage.UNIT
 		var top := Canyon.ORIGIN.y - lineup.stones[slot].top().y * Stage.UNIT
 		var next := id == newcomer(controls)
 		if not (lineup.filled | lineup.coming) & (1 << id):
-			var near := (over == KEY_NONE and pick(controls.pointer) == slot) or (next and over == KEY_F)
-			_plus(on, Vector2(Lineup.PLACES[slot], top - PLUS), NEXT_PLUS * (0.93 + 0.07 * warm) if next else OPEN_PLUS, near)
+			var near := (over == KEY_NONE and pick(controls.pointer, controls.pairs()) == slot) or (next and over == KEY_F)
+			_plus(on, Vector2(x, top - PLUS), NEXT_PLUS * (0.93 + 0.07 * warm) if next else OPEN_PLUS, near)
 		else:
-			var at := _over(id, slot, top)
+			var at := _over(id, x, top)
 			for chip: Seats.Chip in small:
 				if chip.id == id and chip.key == KEY_C:
 					at -= _beside(chip)
-			_mark(on, id, at, controls.seats[id].source)
+			var short := lineup.cast.short(id) * Stage.UNIT
+			_mark(on, id, Vector2(at.x + short.x, maxf(TOP, at.y - short.y)), controls.seats[id].source)
 		if next:
 			_invite(on, id, table[KEY_F], takes_over(controls, least), over == KEY_F, warm)
 	for chip: Seats.Chip in small:
 		if lineup.stones.size() > chip.slot and lineup.stones[chip.slot].risen >= 0.6:
 			Seats.draw(on, chip, chip.box.has_point(controls.pointer))
-	Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
-	Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
+	if table.has(KEY_A):
+		Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
+		Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	# Only one thing glows at a time: this one waits until everybody who could join has.
 	Menu.plate(on, "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
 	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
-	_sides(on, over == KEY_T)
-	Menu.caps(on, KEY_T, Icon.UP, Vector2(table[KEY_T].get_center().x, Menu.CAPS), Menu.PROMPT)
+	_sides(on, lineup, over == KEY_T)
+	Menu.caps(on, KEY_T, Icon.UP, Vector2(table[KEY_T].get_center().x, Menu.CAPS), Menu.MAIN_KEY if controls.lineup().size() == 4 else Menu.PROMPT)
 	Menu.common(on, over)
 	Menu.back(on, over, "BACK")
 	if on.notice:
 		Menu.note(on, on.notice, 529)
 
 
-# Who fights whom. Fewer than four get a button that makes them two against two, and four have a switch. The half that
-# is on is lit but doesn't glow, because that says what to press next.
-static func _sides(on: Hud, near: bool) -> void:
+# Who fights whom. Fewer than four get a button that makes them two against two. With the fourth comes a switch, a bit too
+# big at first, so everyone looks. The light on it slides to what is on. It doesn't glow, because that says what to press
+# next.
+static func _sides(on: Hud, lineup: Lineup, near: bool) -> void:
 	if on.controls.lineup().size() < 4:
 		Menu.plate(on, Icon.TEAMS + " 2V2", Menu.OTHER, 30, false, near)
 		return
-	Pen.fill(on, Pen.slab(SWITCH.grow(5)), [Look.INK])
+	var grown := 1.0 + 0.16 * pow(maxf(0.0, 1.0 - lineup.full / POPS), 2.0)
+	on.draw_set_transform(SWITCH.get_center() * (1.0 - grown), 0.0, Vector2.ONE * grown)
+	var ring := Pen.slab(SWITCH)
+	if near:
+		Pen.glow(on, ring, Color(Look.HALO, 0.7), 18)
+	Pen.fill(on, ring, [Look.INK], 4.0)
+	Pen.fill(on, ring, [Look.COBALT])
+	var from := HALVES[0]
+	var to := HALVES[1]
+	Pen.fill(on, Pen.slab(Rect2(from.position.lerp(to.position, lineup.choice), from.size.lerp(to.size, lineup.choice))), [Look.CLOUD])
 	for i: int in 2:
-		var lit := on.controls.solo == (i == 1)
-		Menu.plate(on, SIDES_SAY[i], HALVES[i], SIDES_SIZE, lit, near and not lit, 0.0)
+		var lit := Menu.turned(lineup.choice if i else 1.0 - lineup.choice)
+		Type.draw(on, SIDES_SAY[i], HALVES[i].get_center() - Vector2(0, SIDES_SIZE * 0.5), SIDES_SIZE, Look.INK if lit else Look.PAPER, Type.MID)
+	on.draw_set_transform(Vector2.ZERO)
 
 
 # What will be played, and the keys that change it.
@@ -313,7 +334,7 @@ static func _sign(controls: Controls, id: int, slot: int, over: bool) -> Rect2:
 	var wide: float = HEM * 2.0 + Type.width(_call(over), TAKE if over else CALL) + BETWEEN + NUMBER * Badge.ROOM[id] * 2.0
 	for part: Variant in _ways(controls):
 		wide += BETWEEN + (Type.width(part, DEVICE) - 5.0 if part is String else Menu.cap_width(part, PRESS))
-	return Rect2(clampf(Lineup.PLACES[slot] - wide * 0.5, ENDS.x, ENDS.y - wide), JOIN, wide, JOIN_TALL)
+	return Rect2(clampf(Lineup.across(slot, controls.pairs()) - wide * 0.5, ENDS.x, ENDS.y - wide), JOIN, wide, JOIN_TALL)
 
 
 # Somebody new either joins or gets the fighter of a computer player.

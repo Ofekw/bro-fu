@@ -185,6 +185,13 @@ func there(id: int) -> bool:
 	return _actors.has(id) and _actors[id].share >= 1.0
 
 
+# How far a fighter still is from where it was asked to stand, while it leaps there from another place.
+func short(id: int) -> Vector3:
+	if there(id) or not _actors.has(id) or absf(_actors[id].from.x) >= WINGS:
+		return Vector3.ZERO
+	return _actors[id].model.position - _actors[id].to
+
+
 func tick(dt: float, still: bool) -> void:
 	for actor: Actor in _actors.values():
 		if actor.model.visible:

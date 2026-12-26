@@ -15,8 +15,10 @@ const Plinth = preload("res://game/ui/plinth.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Act = Cast.Act
 
-# In pixels: the middles of the four places, which are all as wide, and how tall a fighter is.
+# In pixels: the middles of the four places, which are all as wide. Two teams stand further apart from each other than
+# the partners do. And how tall a fighter is.
 const PLACES: Array[float] = [199.0, 493.0, 787.0, 1081.0]
+const CAMPS: Array[float] = [185.0, 432.0, 848.0, 1097.0]
 const TALL := 215.0
 # In units: a stone, how deep its foot is, and how much deeper it stands until it is chosen.
 const STONE := Vector2(6.2, 2.6)
@@ -27,12 +29,12 @@ const LIFTED := Canyon.ORIGIN.y - (STONE.y * Plinth.GROWN - DEEP) * Stage.UNIT
 # Each "VS": its middle in pixels and its height in units. The last stands between two teams.
 const SIGNS := [[346.0, 2.06], [640.0, 2.06], [934.0, 2.06], [640.0, 2.3]]
 # The moon and the sun: the pixels they are at, how many pixels tall, and how many units back.
-const TEAMS := [Vector2(346, 150), Vector2(934, 150)]
+const TEAMS := [Vector2(322, 150), Vector2(958, 150)]
 const EMBLEM := 300.0
 const BEHIND := 4.0
 # The team's name on each: the pixels its middle is at, how many pixels tall, and how many units it
 # stands out, which has to be more than the rock behind it bulges.
-const NAMES := [Vector2(300, 60), Vector2(980, 60)]
+const NAMES := [Vector2(276, 60), Vector2(1004, 60)]
 const NAME := 48.0
 const PROUD := 1.3
 # What the words are carved from, from the top down in shares of their height, and how wide the dark edge round
@@ -49,6 +51,9 @@ const APART := 0.05
 const CHEER := 1.1
 const LATER := 0.35
 const POP := 0.16
+# How many units a second a stone slides to another place, and how long the light on the switch takes to cross it.
+const GLIDE := 6.5
+const FLIPS := 0.12
 const EVERYONE := 15
 # The shape on an open place is flat, so nobody takes it for a fighter who is there.
 const OPEN := Color("c4a8ff")
@@ -80,7 +85,7 @@ class Riser extends RefCounted:
 
 # The interface sets these before every refresh: canyon and cast once, then whether the page is up,
 # the seat at each place, a bit for each seat taken, one for each that a computer player will take
-# when the page goes on, the chosen seat, and whether the four who are in fight two against two.
+# when the page goes on, the chosen seat or -1, and whether the four who are in fight two against two.
 var canyon: Canyon
 var cast: Cast
 var up := false
@@ -89,6 +94,9 @@ var filled := 0
 var coming := 0
 var cursor := 0
 var pairs := false
+# For the switch: how long four have been in, and where its light is, from two teams (0) to everyone for themselves (1).
+var full := 0.0
+var choice := 0.0
 var stones: Array[Plinth] = []
 var _blanks: Array[FighterModel] = []
 var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -116,9 +124,15 @@ func chores() -> Array[Callable]:
 	return list
 
 
-# Where the chosen seat stands, from left to right.
-func place() -> int:
-	return maxi(0, order.find(cursor))
+# The middle of a place in pixels.
+static func across(slot: int, teams: bool) -> float:
+	return CAMPS[slot] if teams else PLACES[slot]
+
+
+# Where the chosen seat stands, from left to right. The middle if there is none.
+func place() -> float:
+	var slot := order.find(cursor)
+	return 1.5 if slot < 0 else float(slot)
 
 
 # Whether someone has seen this one come out.
@@ -137,17 +151,22 @@ func cheer(id: int) -> void:
 func tick(dt: float, still: bool) -> void:
 	if _emblems.size() < 2:
 		return
+	var at_once := still or up != _was_up
 	if up != _was_up:
 		_was_up = up
 		_clock = 0.0
 		_known = filled
 		_landed = 0
 	_clock += dt
+	_flip(dt, at_once)
 	for slot: int in 4:
+		var stone := stones[slot]
 		if still or _clock >= (WAIT if up else 0.0) + slot * APART:
-			stones[slot].up = up
-		stones[slot].chosen = up and order[slot] == cursor
-		stones[slot].tick(dt, still)
+			stone.up = up
+		stone.chosen = up and order[slot] == cursor
+		var x := (across(slot, pairs) - Canyon.ORIGIN.x) / Stage.UNIT
+		stone.position.x = x if at_once else move_toward(stone.position.x, x, dt * GLIDE)
+		stone.tick(dt, still)
 	var gaps := _gaps() if up else 0
 	for i: int in 4:
 		_signs[i].up = (gaps & (1 << i)) != 0
@@ -162,6 +181,13 @@ func tick(dt: float, still: bool) -> void:
 		_stand(dt, still)
 	_known = filled
 	_shapes(dt, still)
+
+
+# The switch comes with the fourth who is in, and its light is where it belongs from the start. Later it slides.
+func _flip(dt: float, at_once: bool) -> void:
+	full = 0.0 if filled != EVERYONE else INF if at_once else full + dt
+	var side := 0.0 if pairs else 1.0
+	choice = side if at_once or full <= dt else move_toward(choice, side, dt / FLIPS)
 
 
 # Everyone who is going to fight stands on their stone. Who has just joined celebrates once they land.

@@ -39,9 +39,13 @@ const SMALL_TYPE := 13.0
 const PLUS := 22.0
 # How much bigger than a letter's button a gamepad's cross is, because only one of its arms says something.
 const CROSS := 1.22
+# The arrow on that arm, for up: how many times half an arm's width to the side, and how many times its length down.
+const ARROW := [Vector2(0, -1.08), Vector2(1.75, -0.5), Vector2(0.8, -0.5), Vector2(0.8, 0.11), Vector2(-0.8, 0.11),
+	Vector2(-0.8, -0.5), Vector2(-1.75, -0.5)]
 
-# Whether a gamepad is around. The interface keeps this up to date.
+# Whether a gamepad is around, and whether somebody uses the keyboard or the mouse. The interface keeps these up to date.
 static var pads := false
+static var keyboard := true
 
 
 # A key, or a gamepad's button. A stick and a mouse are pictures of themselves.
@@ -77,10 +81,13 @@ static func find(buttons: Dictionary, point: Vector2) -> Key:
 	return KEY_NONE
 
 
-# What presses something: its key and, once a gamepad is around, the gamepad's button for it.
+# What presses something: its key and, once a gamepad is around, the gamepad's button for it. While everyone uses a
+# gamepad the key is left out, unless there is nothing else.
 static func presses(key: Key, button: String) -> Array[Cap]:
-	var known := Bindings.key_name(key)
-	var row: Array[Cap] = [Cap.new(SHORT.get(known, known))]
+	var row: Array[Cap] = []
+	if keyboard or not pads or not button:
+		var known := Bindings.key_name(key)
+		row.append(Cap.new(SHORT.get(known, known)))
 	if pads and button:
 		row.append(Cap.new(button, true))
 	return row
@@ -136,7 +143,7 @@ static func _small(on: CanvasItem, icon: String, box: Rect2, middle: float, size
 	badge(on, icon, Vector2(x, middle), size, over == key)
 	if middle > 360:
 		caps(on, key, button, Vector2(x, CAPS), PROMPT)
-	else:
+	elif keyboard or not pads:
 		caps(on, key, button, Vector2(x, middle + 42))
 
 
@@ -148,10 +155,10 @@ static func title(on: CanvasItem, line: String, icon := "") -> void:
 		Type.draw(on, icon, Vector2(x - Type.width(line, 30) * 0.5 - 38, 27), 40, Look.GOLD[1], Type.MID, 4.0, Look.INK)
 
 
-# One of the two arrows at the edges of the screen.
+# One of the two arrows at the edges of the screen. Its dark edge keeps it apart from the pale rock.
 static func arrow(on: CanvasItem, letter: String, button: String, box: Rect2, key: Key, over: Key) -> void:
 	var at := box.position + Vector2(28, 26)
-	badge(on, letter, at, 34, over == key)
+	badge(on, letter, at, 34, over == key, 4.0)
 	caps(on, key, button, at + Vector2(0, 37))
 
 
@@ -249,10 +256,10 @@ static func _break(line: String, size: float, wide: float) -> PackedStringArray:
 
 
 # An icon that is a button on its own. "at" is its middle.
-static func badge(on: CanvasItem, icon: String, at: Vector2, size: float, over := false) -> void:
+static func badge(on: CanvasItem, icon: String, at: Vector2, size: float, over := false, edge := 0.0) -> void:
 	if over:
 		size *= 1.14
-	Type.draw(on, icon, at - Vector2(0, size * 0.5), size, Look.HOT if over else Look.PAPER, Type.MID)
+	Type.draw(on, icon, at - Vector2(0, size * 0.5), size, Look.HOT if over else Look.PAPER, Type.MID, edge, Look.INK)
 
 
 # The key or gamepad button that presses something. "at" is its middle. Keys are dark boxes and a gamepad's
@@ -302,7 +309,7 @@ static func outline(box: Rect2, pad: bool) -> PackedVector2Array:
 	return Pen.pill(box) if pad else Pen.chip(box, box.size.y * 0.19)
 
 
-# A gamepad's cross with one or more of its arms pressed.
+# A gamepad's cross, with an arrow on each arm to press. It reaches past the arm, so nobody has to look twice.
 static func _cross(on: CanvasItem, key: Cap, at: Vector2, reach: float) -> void:
 	var half := reach * 0.36
 	var pressed := key.ways
@@ -315,11 +322,12 @@ static func _cross(on: CanvasItem, key: Cap, at: Vector2, reach: float) -> void:
 	_heat(on, ring, key.heat, reach)
 	Pen.fill(on, ring, [Look.INK], 2.0)
 	Pen.fill(on, ring, [SOCKET])
-	for way: Vector2 in pressed:
-		var arm := PackedVector2Array()
-		for corner: Vector2 in [Vector2(-half, -reach), Vector2(half, -reach), Vector2(half, -half), Vector2(-half, -half)]:
-			arm.append(at + corner.rotated(Vector2.UP.angle_to(way)))
-		Pen.fill(on, arm, [_pushed(key, way)])
+	for rim: bool in [true, false]:
+		for way: Vector2 in pressed:
+			var arrow := PackedVector2Array()
+			for corner: Vector2 in ARROW:
+				arrow.append(at + (corner * Vector2(half, reach)).rotated(Vector2.UP.angle_to(way)))
+			Pen.fill(on, arrow, [Look.INK if rim else _pushed(key, way)], 2.0 if rim else 0.0)
 
 
 # A gamepad's stick from above, with its letter on it and arrows for the ways to push it.
