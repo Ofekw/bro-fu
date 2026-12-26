@@ -265,7 +265,7 @@ func hint() -> String:
 		if key == &"seconds" and draft.mode == Rules.Mode.LAST:
 			return "FOR THE OTHER GAMES. LAST MAN STANDING HAS NO CLOCK"
 		if key == &"respawn" and draft.mode >= Rules.Mode.DESK and not draft.respawn:
-			return "2 SECONDS HERE, BUT IN SLAYER YOU STAY OUT"
+			return "1 SEC FOR TWO PLAYERS, 2 FOR MORE. IN SLAYER YOU STAY OUT"
 		if key == &"seconds" and not draft.return_delay(draft.mode):
 			return "SLAYER ONLY HAS A CLOCK WHEN RESPAWNS ARE ON"
 	if page == Page.FORMS:
@@ -295,7 +295,7 @@ func value(row: int) -> String:
 		&"flow": return "GLIDE" if v else "CLASSIC"
 		&"first": return ["MIX", "SUIT", "TWIST"][v]
 		&"light": return ["MIX", "DAY", "NIGHT"][v]
-		&"respawn" when not v and draft.mode >= Rules.Mode.DESK: return "2 SEC AUTO"
+		&"respawn" when not v and draft.mode >= Rules.Mode.DESK: return "AUTO"
 		&"ammo", &"cache_amount", &"music_volume", &"effects_volume", &"rumble" when v: return str(v)
 	if v is bool:
 		return "ON" if v else "OFF"

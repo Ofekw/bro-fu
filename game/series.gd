@@ -91,8 +91,11 @@ var remote: Remote
 var coming := Rules.World.NORMAL
 var coming_in := 0.0
 var map := 1
+# How many seconds someone is out for, or 0 for until the next map.
+var out_for: int:
+	get: return rules.return_delay(mode, players.size())
 var timed: bool:
-	get: return rules.return_delay(mode) > 0
+	get: return out_for > 0
 var map_limit: int:
 	get: return JOB_MAPS if job else MAPS
 var phase := Phase.READY
@@ -1195,7 +1198,7 @@ func _throw_gold(body: Fighter, dt: float) -> void:
 			event.emit(&"hurl", body.id, -1, body.center(), 0)
 
 
-# Thrown gold knocks out the first rival it flies into and bounces off. In a dash they'd have caught it.
+# Thrown gold knocks out the first rival it flies into and bounces far away. In a dash they'd have caught it.
 func _gold_hits() -> void:
 	var gold := job.gold
 	var way := gold.velocity.normalized()
@@ -1204,7 +1207,7 @@ func _gold_hits() -> void:
 			continue
 		var hit := rival.strike(0, way)
 		if hit != Fighter.Hit.NONE:
-			gold.pop(-signf(way.x))
+			gold.bounce()
 			_impact(hit, rival, gold.thrower, 0, &"gold")
 			return
 
@@ -1323,7 +1326,7 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 		Fighter.Hit.KO:
 			target.ko_how = way
 			if timed:
-				target.return_in = rules.return_delay(mode)
+				target.return_in = out_for
 			if attacker and mode == Mode.SLAYER:
 				scores[attacker.side] += 1
 				map_kos[attacker.side] += 1

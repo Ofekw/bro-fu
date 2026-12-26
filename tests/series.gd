@@ -71,6 +71,7 @@ func _initialize() -> void:
 	_cooling_counter()
 	_complete_series()
 	_timed_return()
+	_out_for()
 	_objective_returns()
 	_end_tether()
 	_hot_desk()
@@ -405,6 +406,24 @@ func _timed_return() -> void:
 	_ticks(game, 1)
 	if game.phase != Series.Phase.RESULT or game.scores[0] != 1:
 		_fail("Slayer respawns must never change Last Man Standing")
+
+
+# How long a knockout lasts in the jobs while Respawn Time is on automatic.
+func _out_for() -> void:
+	for crowd: int in [2, 3]:
+		var inputs := Controls.new()
+		for id: int in crowd:
+			inputs.seats[id].assign(id)
+		var game := Series.new(inputs, 24, Series.Mode.PAY, _compact())
+		_job_room(game)
+		_ticks(game, 68)
+		_knock_out(game, 1)
+		var waited := 0
+		while not game.fighters[1].hp and waited < 200:
+			_ticks(game, 1)
+			waited += 1
+		if waited != (60 if crowd == 2 else 120):
+			_fail("With %d players you're back after %d ticks" % [crowd, waited])
 
 
 func _objective_returns() -> void:
@@ -2001,11 +2020,11 @@ func _gold_hands() -> void:
 # P1 picks up gold that can be thrown and lets fly at P2, 260 px to the right. P3 is P1's teammate.
 func _gold_throws() -> void:
 	# What's different, and everything that should come of it. The last number says how they got the gold: 0 off the
-	# floor, 1 out of the air from their own side, 2 from a rival.
+	# floor, 1 out of the air from their own side, 2 from a rival. Off P2's head it bounces on to P3, 300 px behind them.
 	var stories := {
-		&"nothing": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold"],
-		&"P1 is out of shots": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold"],
-		&"P1 holds fire": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold"],
+		&"nothing": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold", "carry 2 x0"],
+		&"P1 is out of shots": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold", "carry 2 x0"],
+		&"P1 holds fire": ["carry 0 x0", "heave 0", "hurl 0", "ko 0>1 by gold", "carry 2 x0"],
 		&"P1 presses too soon": ["carry 0 x0"],
 		&"P1 throws it straight up": ["carry 0 x0", "heave 0", "hurl 0", "carry 0 x1"],
 		&"P2 dashes at it": ["carry 0 x0", "heave 0", "hurl 0", "carry 1 x2"],

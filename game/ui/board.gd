@@ -359,7 +359,7 @@ func _back(body: Fighter) -> float:
 	# Nobody returns once the map is over.
 	if series.elapsed + body.return_in > series.rules.seconds:
 		return 0.0
-	return clampf(1.0 - body.return_in / series.rules.return_delay(series.mode), 0.02, 1.0)
+	return clampf(1.0 - body.return_in / series.out_for, 0.02, 1.0)
 
 
 func _slots(sheet: Pen.Sheet, side: int, pen: float, way: float, tones: Array) -> void:

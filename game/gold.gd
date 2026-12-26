@@ -16,8 +16,10 @@ const REACH := 10.0
 # about before it's back at its stop.
 const SLIP := 0.25
 const LIFE := 6.0
-# How it pops out of someone's hands or off someone's head: to the side, and up. It's too heavy to slide far.
+# How it pops out of someone's hands: to the side, and up. It's too heavy to slide far.
 const HOP := Vector2(160, 300)
+# How it bounces off someone's head: in a high arc to the far side of the map, so whoever threw it has to run for it.
+const BOUNCE := Vector2(380, 760)
 const DRAG := 2600.0
 
 ## Whoever threw it.
@@ -44,10 +46,19 @@ func hurl(from: Fighter) -> void:
 
 ## Knocked loose, a little to this side.
 func pop(way: float) -> void:
+	_come_loose(way, HOP)
+
+
+## Off the head of whoever it hit, and on past them.
+func bounce() -> void:
+	_come_loose(signf(velocity.x) if velocity.x else thrower.facing, BOUNCE)
+
+
+func _come_loose(way: float, speed: Vector2) -> void:
 	home = false
 	hot = false
 	_age = 0.0
-	_fling(Vector2(way * HOP.x, HOP.y))
+	_fling(Vector2(way * speed.x, speed.y))
 
 
 ## Whether someone can take it just now. Out of the air it's for whoever is on the thrower's side, and for a rival only

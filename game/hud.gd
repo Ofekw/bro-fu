@@ -536,7 +536,7 @@ func _goal() -> String:
 
 func _limit() -> String:
 	var limit := "FIRST TO %d" % Series.TO_WIN if mode == Series.Mode.LAST else "%d MAPS" % Series.MAPS
-	var delay := options.return_delay(mode)
+	var delay := options.return_delay(mode, controls.lineup().size())
 	if delay:
 		var maps := Series.MAPS if mode == Series.Mode.SLAYER else Series.JOB_MAPS
 		limit = "%d X %dS   %dS RETURN" % [maps, options.seconds, delay]
@@ -900,7 +900,7 @@ func _knockout(body: Fighter, x: int) -> void:
 	for i: int in 4:
 		box(loop.x - 17 + i * 2, loop.y - 3 + i * 2, 14 - i * 4, 2, GOLD)
 	text(str(ceili(body.return_in - 0.00001)), x + 181, 26, 4, GOLD, MID)
-	box(x + 49, 65, 148 * body.return_in / series.rules.return_delay(mode), 5, GOLD)
+	box(x + 49, 65, 148 * body.return_in / series.out_for, 5, GOLD)
 
 
 func _status(body: Fighter, x: int) -> void:

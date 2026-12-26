@@ -130,10 +130,14 @@ static func turns(effect: int) -> bool:
 	return effect >= World.SWING
 
 
-func return_delay(scoring: Mode) -> int:
+## How many seconds someone is out for, or 0 for until the next map. Left on automatic it's shorter one against one,
+## where there's nobody else to fight meanwhile.
+func return_delay(scoring: Mode, crowd := 4) -> int:
 	if scoring == Mode.LAST:
 		return 0
-	return 2 if not respawn and scoring != Mode.SLAYER else respawn
+	if respawn or scoring == Mode.SLAYER:
+		return respawn
+	return 1 if crowd == 2 else 2
 
 
 # Writes only what differs from the defaults, so a default that changes later still reaches everyone who left it alone.
