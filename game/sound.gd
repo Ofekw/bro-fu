@@ -186,6 +186,16 @@ const MIX := {
 	&"five": [&"round", -6.0, 0.03],
 	&"done": [&"round", -5.0, 0.0],
 	&"columns": [&"round", -7.5, 0.0],
+	# A giant stone head that's rolling through the canyon: what it runs into, and what it has to say about all of it.
+	&"roller": [&"roller", -5.0, 0.02],
+	&"roller_trundle": [&"roller", -12.0, 0.04],
+	&"rev": [&"roller", -2.0, 0.02],
+	&"roll": [&"roller", -2.0, 0.02],
+	&"ram": [&"roller", -4.0, 0.02],
+	&"ram_hard": [&"roller", -2.0, 0.02],
+	&"slam": [&"roller", -3.0, 0.02],
+	&"smash": [&"roller", -3.0, 0.02],
+	&"boing": [&"roller", -3.0, 0.03],
 	# People hear these while they're reading. A page is a dozen stones, one after the other.
 	&"menu": [&"menu", -11.0, 0.02],
 	&"menu_tap": [&"menu", -10.0, 0.04],
@@ -196,7 +206,7 @@ const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
 	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 7, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
-	&"round": 6, &"menu": 3, &"stone": 5,
+	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -236,7 +246,7 @@ const CALL_WAIT := 0.28
 const CALL_DB := 4.0
 # What people do all the time steps back this far when someone dies, so a busy fight can't hide it. So does whoever is
 # already out and plays with the switch.
-const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move", &"remote"]
+const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move", &"remote", &"roller"]
 const STEP_BACK_DB := -6.0
 # Whoever dies this soon after someone else shares the blow. Two of them would peak far higher than one.
 const BLOW_TIME := 0.09
@@ -314,6 +324,15 @@ const SPLIT_WAIT := 0.05
 const SHAKE := 0.5
 # A dash at least this steep sounds like one that goes straight up or down.
 const LEAN := 0.3
+# A stone head that has been hit is numb on that side for this long, and its mouth stays full for this long after its last
+# bite of rock. When it has run somebody over it's lost for words for this long, and then it's sorry.
+const NUMB := 0.4
+const MOUTHFUL := 0.15
+const SPEECHLESS := 0.6
+# It screams a semitone higher every so many seconds, up to this many. Once the round is over that's only a joke.
+const PANIC := 1.5
+const FRANTIC := 4.0
+const JOKE_DB := -6.0
 # The winner of a fist fight goes through the loser's pockets once the bell has rung.
 const LOOT_WAIT := 0.5
 const LOOT_GAP := 0.13
@@ -382,6 +401,21 @@ class Cue:
 		wait = seconds
 
 
+# A stone head that's rolling. Its face goes round with the rest of it.
+class Head:
+	# How far round it was a tick ago, and whether it has been upside down since it last opened its mouth.
+	var spin := 0.0
+	var over := false
+	# How old it is when it'll feel being sent this way or that again.
+	var numb: Dictionary[float, float] = {}
+	# How much longer its mouth is full, and how long until it's sorry, or INF if it isn't.
+	var full := 0.0
+	var sorry := INF
+	# How often it had run into bedrock, and how many things it has said. It can't say two at once.
+	var knocks := 0
+	var words := 0
+
+
 var _rng := RandomNumberGenerator.new()
 # The torn-off pieces the view is throwing about.
 var debris: Debris
@@ -402,6 +436,8 @@ var _dashes: Array[int] = []
 var _moles: Dictionary[int, Vector2] = {}
 # Who has a shot coming that they won, and how long until it's in their gun.
 var _won: Dictionary[int, float] = {}
+# The stone heads that are on the go, and what each of them is up to.
+var _heads: Dictionary[Series.Arena.Roller, Head] = {}
 # How long until somebody blows into the balloon again, or 0 if there isn't one.
 var _puff := 0.0
 # The gold that's on its way through the air, and how fast it was a tick ago if it has come off somebody's head.
@@ -665,6 +701,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_music.dip()
 			_soon(kind, at, CRASH_DB if _crash > 0 else 0.0)
 			_crash = CRASH_TIME
+		&"rev", &"roll", &"ram", &"slam", &"plough", &"smash": _knock(kind, _series.roller)
+		&"boing": _soon(kind, at)
 		&"fling":
 			var body := _fighter(target)
 			var side := _series.side_of(target)
@@ -745,6 +783,10 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_kills.append(at)
 			if _series and _series.how == &"rally":
 				_watched = null # Nobody's sorry about that.
+			for stone: Series.Arena.Roller in _heads:
+				if _series.how == &"roll" and stone.struck & (1 << target):
+					_heads[stone].words += 1
+					_heads[stone].sorry = SPEECHLESS
 			var word := _killer(target)
 			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
@@ -945,6 +987,7 @@ func _forget() -> void:
 	_struck.clear()
 	_dashes.clear()
 	_moles.clear()
+	_heads.clear()
 	_tries.clear()
 	_popped = null
 	_watched = null
@@ -1076,6 +1119,65 @@ func _scratch(dt: float) -> void:
 		_moles[id] = Vector2(grave.pos.x, over)
 
 
+# Somebody or something has hit a stone head, or it has hit something.
+func _knock(kind: StringName, stone: Series.Arena.Roller) -> void:
+	if _series.phase == Series.Phase.DONE:
+		return
+	var head: Head = _heads.get_or_add(stone, Head.new())
+	match kind:
+		&"roll" when stone.away:
+			head.over = false
+			_say(kind, stone)
+		&"rev", &"roll" when stone.age >= head.numb.get(stone.way, 0.0):
+			head.numb[stone.way] = stone.age + NUMB
+			_say(&"roll_again" if stone.age > 0 else kind, stone)
+		&"ram":
+			_say(&"ram_hard" if stone.knocks > head.knocks else kind, stone)
+			head.knocks = stone.knocks
+		&"slam": _say(kind, stone)
+		&"plough": head.full = MOUTHFUL
+		&"smash": _soon(kind, stone.pos)
+
+
+# Whatever a stone head says next puts an end to what it was saying.
+func _say(cue: StringName, stone: Series.Arena.Roller, pitch := 1.0) -> void:
+	var head := _heads[stone]
+	head.words += 1
+	var word := head.words
+	_ride(cue, stone, func() -> bool: return head.words == word, pitch)
+
+
+# Plays something that goes along with a stone head until it bursts.
+func _ride(cue: StringName, stone: Series.Arena.Roller, still: Callable, pitch := 1.0) -> void:
+	_hold(cue, stone.pos, func() -> bool: return stone in _series.arena.rollers and still.call(),
+		JOKE_DB if _series.phase == Series.Phase.RESULT else 0.0, pitch, func() -> Vector2: return stone.pos)
+
+
+# It screams as it goes, and then once a turn, as its mouth comes up out of the dirt. If that's still full of it, it gargles.
+func _tumble(dt: float) -> void:
+	for stone: Series.Arena.Roller in _heads.keys():
+		if stone not in _series.arena.rollers:
+			_heads.erase(stone)
+			continue
+		var head := _heads[stone]
+		head.full -= dt
+		head.sorry -= dt
+		var upright := absf(stone.spin) < PI / 2 and signf(stone.spin) != signf(head.spin)
+		head.spin = stone.spin
+		head.over = head.over or absf(stone.spin) > PI / 2
+		if stone.rev > 0 or not (head.over and upright):
+			continue
+		head.over = false
+		var panic := pow(SEMITONE, minf(stone.age / PANIC, FRANTIC))
+		if stone.grounded and head.full <= 0:
+			_ride(&"roller_trundle", stone, func() -> bool: return true)
+		if head.sorry <= 0:
+			head.sorry = INF
+			_say(&"roller_sorry", stone)
+		elif head.sorry == INF:
+			_say(&"roller_gargle" if head.full > 0 else &"roller_whoa", stone, panic)
+
+
 # How far back an arm is, with nothing but a fist or with the gold in it.
 func _back(body: Fighter) -> float:
 	return maxf(body.windup, body.heave)
@@ -1119,10 +1221,10 @@ func _clank() -> void:
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
-# round is over, but dynamite that's lit still goes off, and whoever it throws has to come down.
+# round is over, but dynamite that's lit still goes off, whoever it throws has to come down, and a stone head rolls on.
 func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
-		if (not _series or _series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"]) and _held[voice].call():
+		if (not _series or _series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"] or voice in _groups[&"roller"]) and _held[voice].call():
 			if voice in _follows:
 				voice.position = _spot(_follows[voice].call())
 			continue
@@ -1130,6 +1232,7 @@ func _let_go() -> void:
 		if voice.volume_db < SILENT_DB:
 			voice.stop()
 			_held.erase(voice)
+			_follows.erase(voice)
 
 
 # A side that knocks out two rivals at once has earned a high five.
@@ -1246,6 +1349,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_watch()
 			_rush(dt)
 			_scratch(dt)
+			_tumble(dt)
 			_strain(dt)
 			_clank()
 		if series or _tries:

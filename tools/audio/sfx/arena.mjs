@@ -201,7 +201,7 @@ function spikes(random, i) {
 const SHAKE = 0.5; // sound.gd plays it faster or slower, so it stops as the rock lets go.
 
 /** Stone against stone: a hard knock with no note to it. */
-const stone = (random, hz, tau) => add(ring(0.12, [
+export const stone = (random, hz, tau, long = 0.12) => add(ring(long, [
   [hz, tau, 1, random() * TAU], [hz * 1.47, tau * 0.75, 0.8, random() * TAU], [hz * 2.09, tau * 0.55, 0.7, random() * TAU],
   [hz * 3.4, tau * 0.3, 0.55, random() * TAU], [hz * 0.41, tau * 1.4, 0.5, random() * TAU],
 ]), make(0.004, t => random.noise() * fall(t, 0.0007)), 0, 0.9);

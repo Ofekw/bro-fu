@@ -53,6 +53,8 @@ const FELT := {
 	&"hand": [TAP, NOTHING],
 	&"rise": [KNOCK, NOTHING],
 	&"pick": [TAP, NOTHING],
+	&"rev": [TAP, NOTHING],
+	&"boing": [KNOCK, NOTHING],
 	&"bet": [TAP, NOTHING],
 	&"paid": [TAP, NOTHING],
 }
@@ -84,10 +86,10 @@ func _init(controls: Controls) -> void:
 func event(kind: StringName, actor: int, target: int, at: Vector2, _value: int) -> void:
 	match kind:
 		# The whole canyon locks into place, or something goes through it.
-		&"turned", &"blast": _everyone(KNOCK)
+		&"turned", &"blast", &"smash": _everyone(KNOCK)
 		&"beam": _everyone(KICK)
-		# The last seconds of a map, which pay double.
-		&"double": _everyone(TAP)
+		# The last seconds of a map, which pay double, and a giant stone head that comes down.
+		&"double", &"slam": _everyone(TAP)
 		&"waver":
 			_break_off(actor)
 			_break_off(target)

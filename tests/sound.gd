@@ -57,6 +57,7 @@ func _run() -> void:
 	_zombies()
 	_moles()
 	_gold()
+	_rollers()
 	_torches()
 	_switch()
 	_bets()
@@ -109,7 +110,7 @@ func _clips() -> void:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
 		for kind: String in ["rise", "rear", "pounce", "fling"]:
 			wanted.append("%s_%s" % [kind, Sound.ANIMALS[side]])
-	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead", "gold"]:
+	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead", "gold", "roll"]:
 		wanted.append("how_" + how)
 	wanted.append_array(["crash_small", "pop_lost"])
 	var cues: Array = sound.get(&"_takes").keys()
@@ -902,6 +903,79 @@ func _gold() -> void:
 		sound.free()
 
 
+# A stone head has only one mouth, and it's wherever the stone is by now. What comes out of it depends on what it runs
+# into and over. If somebody hits it again on the same side right away it has nothing to add. After the round that's all only
+# a joke. Once it has burst, nothing here holds on to it.
+func _rollers() -> void:
+	const LIES := Vector2(644, Stage.FLOOR - 36)
+	const LEDGE := Vector2(100, 488)
+	for way: Array in [
+		# What comes next, what's in its way, when it's hit again and which way that sends it, and everything that makes it say.
+		["nothing", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa", "smash"]],
+		["dirt", Stage.Ground.DIRT, {}, ["rev", "roll", "ram", "roller_gargle", "roller_trundle", "roller_whoa", "smash"]],
+		["bedrock", Stage.Ground.BEDROCK, {}, ["rev", "roll", "ram_hard", "roller_trundle", "roller_whoa", "smash"]],
+		["P2", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa", "how_roll", "roller_sorry"]],
+		["another shot", 0, {12: 1, 60: 1}, ["rev", "roll", "roller_trundle", "roller_whoa", "roll_again", "smash"]],
+		["a shot from the other side", 0, {12: -1}, ["rev", "roll_again", "roll", "roller_trundle", "roller_whoa", "smash"]],
+		["the end of the round", 0, {}, ["rev", "roll", "roller_trundle", "roller_whoa"]],
+	]:
+		var inputs := Controls.new()
+		for i: int in 2:
+			inputs.seats[i].assign(i)
+		var game := Series.new(inputs, 91, Series.Mode.SLAYER)
+		var arena := Stage.clear(game.arena)
+		arena._sides.erase(Rules.World.ROLL) # Nothing here is on the back of anything.
+		Stage.rock(arena, Vector2(0, Stage.FLOOR), Vector2(1280, Stage.FLOOR + 24))
+		Stage.rock(arena, Vector2(40, LEDGE.y), Vector2(264, LEDGE.y + 8))
+		if way[1]:
+			Stage.rock(arena, Vector2(760, 440), Vector2(960, Stage.FLOOR), way[1])
+		arena.ground.settle()
+		arena.ground.lay_stone(LIES)
+		arena.stones = [LIES]
+		arena.spawns.assign([LEDGE, LEDGE + Vector2(100, 0)])
+		arena.reserve_spawns.assign(arena.spawns)
+		game.fighters = [Fighter.new(0, 0, LEDGE, arena), Fighter.new(1, 1, Vector2(800, Stage.FLOOR) if way[0] == "P2" else arena.spawns[1], arena)]
+		game.phase = Series.Phase.PLAY
+		var sound := _sound()
+		sound.tick(STEP, game)
+		game.event.connect(sound.event)
+		arena.dig(LIES - Vector2(44, 0), 21, Stage.Ground.YIELD, 0)
+		var gone: WeakRef = weakref(arena.rollers[0])
+		var voices: Array = sound.get(&"_groups")[&"roller"]
+		var held: Dictionary = sound.get(&"_held")
+		var said: Array[String] = []
+		var astray := 0
+		var late: bool = way[0] == "the end of the round"
+		var level: float = Sound.MIX[&"roller"][1] + Sound.PLACED_DB + (Sound.JOKE_DB if late else 0.0)
+		for i: int in 90 if late else 420:
+			if i == 10 and late:
+				game.phase = Series.Phase.RESULT
+				game.clock = 0.0
+			if i in way[2]:
+				arena.dig(arena.rollers[0].pos - Vector2(44 * way[2][i], 0), 21, Stage.Ground.YIELD, 0)
+			game.step(STEP)
+			inputs.end_tick()
+			sound.tick(STEP, game)
+			for cue: String in _heard(sound, &"roller") + _heard(sound, &"how"):
+				if cue not in said:
+					said.append(cue)
+			var talks := voices.filter(func(voice: AudioStreamPlayer2D) -> bool: return voice in held and held[voice].call() and not _plays(voice, "roller_trundle"))
+			if talks.size() > 1:
+				_fail("On its way to %s a stone head says %d things at once" % [way[0], talks.size()])
+				break
+			for voice: AudioStreamPlayer2D in talks:
+				astray += int(voice.position != sound.call(&"_spot", arena.rollers[0].pos))
+				if _plays(voice, "roller_whoa") and not is_equal_approx(voice.volume_db, level) and way[0] != "P2":
+					_fail("On its way to %s a stone head screams at %.1f dB" % [way[0], voice.volume_db])
+		if said != way[3]:
+			_fail("On its way to %s a stone head is heard like this: %s" % [way[0], said])
+		if astray:
+			_fail("On its way to %s a stone head is somewhere else for %d ticks" % [way[0], astray])
+		if not late and gone.get_ref():
+			_fail("A stone head that has burst on its way to %s is still there" % way[0])
+		sound.free()
+
+
 # In Gate Run the bell for one gate has rung before the torch on the next one catches. If nobody scored, it catches at once.
 func _torches() -> void:
 	for scored: bool in [true, false]:
@@ -1382,7 +1456,7 @@ func _rumbles() -> void:
 			_fail("%s has nothing to do with either pad, but shook %s" % [one, felt])
 	if play.call([[&"ko", -1, 0]]).keys() != [3] or play.call([[&"cast", 3, -1]]).keys() != [0]:
 		_fail("A pad shook for somebody else: %s" % felt)
-	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"blast", &"double"]:
+	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"blast", &"double", &"slam", &"smash"]:
 		play.call([[kind, 0, 3]])
 		for pad: int in felt:
 			var lasts := 0.0
