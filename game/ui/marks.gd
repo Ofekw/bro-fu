@@ -244,6 +244,8 @@ var still := false
 var time := 0.0
 # Where the board shows a world effect.
 var ring := Vector2(SCREEN.x * 0.5, 24)
+# Where the switch between the next map's guns hangs during a fight.
+var panel := Rect2()
 var _marks: Array[Mark] = []
 var _answers: Array[Answer] = []
 var _spread := Spread.new()
@@ -425,7 +427,7 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.out = 1 if hang.y > 1.0 else -1
 	_put_down(mark, hang)
 	var taken := _taken(mark.id)
-	taken.append(SCORE)
+	taken.append_array([SCORE, panel] if panel.has_area() else [SCORE])
 	var box := mark.box()
 	# It can slip past anything in its way to the left, to the right or away from the ground. It only drops on
 	# whoever is out when there's no room anywhere else.
@@ -892,15 +894,16 @@ func _draw_in(body: Fighter, mark: Mark, hang: Vector2, dt: float) -> void:
 	mark.tight = goal if still else move_toward(mark.tight, goal, dt / (DRAW_IN if goal else COME_OUT))
 
 
-# How far from the head a marker hangs when nobody is near: beyond it, or beyond the feet where
-# the screen ends over the head.
+# How far from the head a marker hangs when nobody is near: beyond it, or beyond the feet where the screen ends over the
+# head or the switch hangs there.
 func _hang(mark: Mark) -> Vector2:
 	var way := arena.view.basis_xform(Vector2(0, -mark.down)).normalized()
 	mark.head = pin(mark.feet - Vector2(0, mark.tall * mark.down))
 	var goal := way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x))
 	var tip := mark.head.y + goal.y + signf(way.y) * mark.half.y
 	var edge := Spread.EDGE + (10.0 if mark.low else 0.0)
-	mark.low = tip < edge or tip > SCREEN.y - edge
+	var box := Rect2(mark.head + goal - mark.half, mark.half * 2.0).grow(10.0 if mark.low else 2.0)
+	mark.low = tip < edge or tip > SCREEN.y - edge or (way.y < -0.5 and box.intersects(panel))
 	return pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head if mark.low else goal
 
 
@@ -1000,6 +1003,9 @@ func _clear_out(dt: float) -> void:
 	var faces: Array[Rect2] = []
 	var inside: Array[Mark] = []
 	if _marks.any(func(mark: Mark) -> bool: return mark.calm > 0.0):
+		if panel.has_area():
+			taken.append(panel)
+			faces.append(panel)
 		for body: Fighter in series.fighters:
 			if _in_play(body):
 				var posing := body.hp > 0 and _bracing(body)
@@ -1516,12 +1522,13 @@ func _perch(at: Vector2, top: float, clear: float) -> Vector2:
 	return _off_score(pin(at) + rise * top + rise.normalized() * (clear + STONE + POINT), Vector2.ONE * STONE, 14.0)
 
 
-# Keeps something this big this far from the edges of the screen, and below the score.
+# Keeps something this big this far from the edges of the screen, and below the score and the switch.
 func _off_score(at: Vector2, half: Vector2, edge: float) -> Vector2:
 	var margin := half + Vector2.ONE * edge
 	at = at.clamp(margin, SCREEN - margin)
-	if SCORE.grow_individual(half.x, half.y, half.x, half.y).has_point(at):
-		at.y = SCORE.end.y + half.y + 2.0
+	for space: Rect2 in [SCORE, panel]:
+		if space.grow_individual(half.x, half.y, half.x, half.y).has_point(at):
+			at.y = space.end.y + half.y + 2.0
 	return at
 
 

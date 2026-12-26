@@ -84,6 +84,7 @@ func _run() -> void:
 		await _loose_head(alone)
 	await _shots_in_flight()
 	await _ring_opens()
+	await _switch_aside()
 	await _blows()
 	await _fists_and_boots()
 	await _lit_rock()
@@ -1446,6 +1447,41 @@ func _ring_opens() -> void:
 	var right := [bare, crossed].map(func(image: Image) -> int: return _painted(image, _around(Vector2(ends[1], row), Vector2(8, 8)), tint))
 	if ends[1] - ends[0] < 60 or left[0] < 30 or left[1] > 8 or right[0] < 30 or right[1] != right[0]:
 		_fail("A ring should open for a shot, and only there (%s wide, %s pixels on its side, %s on the other)" % [ends[1] - ends[0], left, right])
+
+
+# The switch between the next map's guns shows whose it is right away. It hangs beside the score on that player's side, where
+# the others' markers make way for it, and comes to the middle once the round is over.
+func _switch_aside() -> void:
+	_open_air()
+	var bout := game.series
+	var hud: Main.Ui.MatchHud = game.hud._match
+	for holder: int in [0, 1]:
+		bout.phase = Series.Phase.PLAY
+		bout.remote = Series.Remote.new(1, 3)
+		bout.remote.holder = holder
+		for i: int in 10:
+			hud.refresh(1.0 / 60, bout, false, false)
+		var area := hud.choice.area()
+		var side := signf(area.get_center().x - 640.0)
+		if side != [-1.0, 1.0][holder] or area.intersects(hud.marks.SCORE) or not Rect2(0, 0, 1280, 720).encloses(area):
+			_fail("P%d's switch should hang on their side of the score %s" % [holder + 1, area])
+		var home := Rect2i(area.get_center() - Vector2(17, 12), Vector2(24, 24))
+		var picture := await _picture()
+		var tint := _painted(picture, home, Main.Ui.Look.CREW[holder][0])
+		if tint < 80 or tint > 480:
+			_fail("P%d's number should be on the switch while the comet is still on its way (%d pixels)" % [holder + 1, tint])
+		var other := bout.fighters[holder + 2]
+		other.pos = Vector2(area.get_center().x, area.end.y + 30)
+		other.velocity = Vector2.ZERO
+		other.ground = null
+		hud.refresh(1.0 / 60, bout, false, true)
+		if hud.marks._marks[other.id].box().intersects(area):
+			_fail("A marker shouldn't go behind the switch %s" % hud.marks._marks[other.id].box())
+		bout.phase = Series.Phase.RESULT
+		hud.refresh(1.0 / 60, bout, false, true)
+		var large := hud.choice.area()
+		if absf(large.get_center().x - 640.0) > 1.0 or large.size.x < area.size.x * 1.5 or large.intersects(hud.board.area()):
+			_fail("After the round the switch should be large, below the score %s" % large)
 
 
 # In 3D, a blow shows in the colours of those it's about, never in white like a shot, and so does a shield.

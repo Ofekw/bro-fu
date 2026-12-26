@@ -472,8 +472,8 @@ func _rise(on: bool, dt: float) -> void:
 		canyon.crumble(Vector3(here.x, 0, 0.4), 2.0, 8, true)
 
 
-# One is out, and its number opens up into the switch between the next two guns. The winner celebrates and waits, and
-# then both get the one that's lit.
+# One is out, and where its number was, the switch between the next two guns opens. The winner celebrates and waits, and then
+# both get the one that's lit.
 func _choose(on: bool, mask: int, dt: float) -> void:
 	const FIRES := 0.5
 	const OUT := 0.65
@@ -512,9 +512,8 @@ func _choose(on: bool, mask: int, dt: float) -> void:
 	_wears = guns[1] if beat >= GIVEN else pool[(lap * 2 - 1) % pool.size()] if lap else 0
 	_both_wear = _wears
 	_stones[2] = Vector2(907, SWITCH.y)
-	var stone := Vector2(1146, SWITCH.y)
 	if beat < OUT or (beat >= GIVEN and cast.there(0)):
-		_stones[0] = stone
+		_stones[0] = Vector2(1146, SWITCH.y)
 	_open = clampf(minf(beat - OUT, GIVEN - beat) / Switch.OPEN, 0.0, 1.0)
 	if _open == 0.0:
 		_switch.side = 0.0
@@ -525,7 +524,7 @@ func _choose(on: bool, mask: int, dt: float) -> void:
 	_switch.tick(dt)
 	var flicks := clampi(floori((beat - FLICKS) / EACH) + 1, 0, MANY)
 	_switch.side = move_toward(_switch.side, flicks % 2, dt / Switch.FLICK)
-	_switch.from = (stone - SWITCH) / SIZE
+	_switch.from = (Canyon.ORIGIN + Vector2(there.x * Cast.PIXELS, TINY * -0.5) - SWITCH) / SIZE
 	_switch.flown = minf(1.0, (beat - OUT) / Switch.FLY)
 	_heat = clampf(1.0 - (beat - FLICKS - (flicks - 1) * EACH) / PRESS, 0.0, 1.0) if flicks else 0.0
 	if beat >= GIVES:

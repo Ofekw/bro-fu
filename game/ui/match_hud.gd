@@ -49,6 +49,7 @@ func refresh(dt: float, game: Series, paused: bool, still: bool) -> void:
 		board.step_aside()
 		choice.visible = false
 		return
+	marks.panel = choice.area() if series.phase == Series.Phase.PLAY else Rect2()
 	marks.tick(dt)
 	# Once it has faded for someone, they have to get well clear before it comes back.
 	board.covering = marks.anyone_in(board.area().grow(14.0 if board.covering else 5.0))

@@ -39,13 +39,17 @@ const TALLER := [1.0, 1.6, 1.0, 1.1, 1.0, 2.2, 6.0, 1.0, 1.0]
 const BLAST := 0.85
 # The tag on a gun that fires twice.
 const TWICE := Vector2(25, 13)
-# It comes and goes within this time, the knob slides over in this, and flies up from where its owner went down in this.
+# It comes and goes within this time, the knob slides over in this, and a comet flies up to it from where its owner went down
+# in this.
 const OPEN := 0.12
 const FLICK := 0.09
 const FLY := 0.45
-# How much of that flight the tail behind it lags, and how wide it gets, against the knob.
+# How much of that flight its tail lags, how wide that gets and how big its head is, against the knob, and how much bigger the
+# knob is for a moment as it comes in.
 const LAGS := 0.5
 const TAIL := 1.3
+const HEAD := 0.8
+const POP := 0.25
 # One frame of the pictures, for when nothing should move.
 const FROZEN := 16
 
@@ -115,7 +119,7 @@ class Plate:
 var who := -1
 # 0 while the first gun is lit and 1 while the second is.
 var side := 0.0
-# Where the knob comes flying from, seen from the middle of the switch, and how far it has got.
+# Where its owner went down, seen from the middle of the switch, and how far the comet from there has got.
 var from := Vector2.ZERO
 var flown := 1.0
 # How much of the time to choose is left.
@@ -176,12 +180,16 @@ func draw(on: CanvasItem) -> void:
 	show_gun(on, _plates[0], Vector2(-step, 0), 1.0 - side)
 	show_gun(on, _plates[1], Vector2(step, 0), side)
 	sheet = Pen.Sheet.new(on)
-	var knob := from.lerp(home, smoothstep(0.0, 1.0, flown))
 	if flown < 1.0:
-		var tail := PackedVector2Array([from.lerp(home, smoothstep(LAGS, 1.0, flown)), knob])
+		var front := from.lerp(home, smoothstep(0.0, 1.0, flown))
+		var tail := PackedVector2Array([from.lerp(home, smoothstep(LAGS, 1.0, flown)), front])
+		var head := Badge.ring(who, front, STONE * HEAD)
 		sheet.line(tail, [EDGE * 2.0, STONE * TAIL + EDGE * 2.0], Look.INK)
+		sheet.fill(head, [Look.INK], EDGE)
 		sheet.line(tail, [0.0, STONE * TAIL], Look.CREW[who][0])
-	Badge.put(sheet, who, knob, STONE)
+		sheet.fill(head, [Look.CREW[who][0]])
+	# The number is there from the start, so nobody has to wait for the comet to see whose switch it is.
+	Badge.put(sheet, who, home, STONE * (1.0 + POP * sin(PI * smoothstep(0.8, 1.0, flown))))
 	if left < 1.0:
 		var line := Vector2(PLATE.x * 2.0 + GAP, 3.0)
 		var y := room().y * 0.5 + 4.0
