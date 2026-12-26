@@ -51,6 +51,7 @@ func _check_maps() -> void:
 		var none := 0
 		for key: int in 10:
 			var plain := Rules.new()
+			plain.charges = false
 			plain.wide = wide
 			var charged := Rules.new()
 			charged.wide = wide
