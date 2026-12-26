@@ -21,6 +21,9 @@ const BITE := 24.0
 ## How often it can hit bedrock, and how long it can go on for.
 const WALLS := 4
 const LASTS := 6.0
+## How long it has to be left alone for before the same fighter can send it off again, in seconds. A beam hits it every
+## tick, and that's still only one push.
+const LULL := 0.06
 ## How far ahead anyone can tell where it's going, in seconds, and how long the steps are.
 const FORESEEN := 0.7
 const BEAT := 0.05
@@ -42,6 +45,7 @@ var step := Vector2.ZERO
 var struck := 0
 var knocks := 0
 var age := 0.0
+var _hit := 0.0
 var _inside := false
 # A copy that runs on ahead, how old this one was when it set off, and where it has been after every beat since.
 var _ghost: Variant
@@ -60,6 +64,13 @@ func send(towards: float, by: int, start := START) -> void:
 	digger = by
 	struck = 0
 	velocity.x = way * maxf(start, absf(velocity.x))
+
+
+## Whether this hit sends it off, or is only more of the last one.
+func pushed(by: int) -> bool:
+	var more := by == digger and age - _hit < LULL
+	_hit = age
+	return not more
 
 
 func deadly() -> bool:

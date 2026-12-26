@@ -24,6 +24,7 @@ var failures := 0
 func _initialize() -> void:
 	_check_rolling()
 	_check_hits()
+	_check_beam()
 	_check_bounce()
 	_check_dash()
 	_check_cpus()
@@ -127,6 +128,26 @@ func _check_hits() -> void:
 		# That's what the shield was for. It doesn't stop the stone.
 		if case[4] and (body.shielded or arena.rollers[0].way < 0):
 			_fail("A shield is still there, or the stone goes %d" % arena.rollers[0].way)
+
+
+# A beam digs all along its way and for several ticks. The stone goes the way it was pushed first, once, and another hit
+# can still send it back later.
+func _check_beam() -> void:
+	var arena := _room(Arena.new(7, 2))
+	var heard := []
+	arena.rolled.connect(func(kind: StringName, _stone: Roller) -> void: heard.append(kind))
+	for tick: int in 18:
+		for along: int in range(-60, 200, 20):
+			arena.dig(LIES + Vector2(along, 0), 21, Ground.YIELD, 2)
+		arena.advance(STEP)
+	if heard.count(&"roll") != 1 or arena.rollers[0].way < 0:
+		_fail("A beam from the left sends the stone off %d times, and in the end it goes %d" % [heard.count(&"roll"),
+			arena.rollers[0].way])
+	for tick: int in 6:
+		arena.advance(STEP)
+	arena.dig(arena.rollers[0].pos + Vector2(44, 0), 21, Ground.YIELD, 2)
+	if arena.rollers[0].way > 0:
+		_fail("Whoever sent the stone off can't send it back")
 
 
 # Coming down on one that's rolling throws them off its front and its top. Off its back they just drop.

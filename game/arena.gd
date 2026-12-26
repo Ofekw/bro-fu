@@ -631,7 +631,7 @@ func set_off(charge: Charge, digger: int) -> void:
 func _kick(centre: Vector2, radius: float, digger: int) -> void:
 	for stone: Roller in rollers:
 		var off := delta(centre, stone.pos)
-		if off.length() <= radius + Roller.RADIUS:
+		if off.length() <= radius + Roller.RADIUS and stone.pushed(digger):
 			stone.send(signf(off.x) if absf(off.x) > 1 else stone.way, digger)
 			rolled.emit(&"roll", stone)
 	for middle: Vector2 in stones.duplicate():
