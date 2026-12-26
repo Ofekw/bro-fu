@@ -30,7 +30,7 @@ const ARROWS := [557, 765]
 const STEP := 18.0
 # The room for a page's rules, from the top of the first one to the end of the last.
 const TOP := 98.0
-const TALL := 368.0
+const TALL := 396.0
 const ROWS := {
 	Page.MATCH: [&"ammo", &"start_form", &"warm_up", &"start_shield", &"respawn", &"seconds"],
 	Page.MOVES: [&"flow", &"dash_ways", &"climb", &"fists", &"boots", &"hop_home", &"bro_fu", &"rally", &"zombies", &"poison", &"throw_gold"],
