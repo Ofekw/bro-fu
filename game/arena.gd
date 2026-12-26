@@ -345,8 +345,9 @@ signal shattered(panel: Platform)
 signal rockfall(kind: StringName, piece: Boulder)
 ## Someone has cracked an island or the roof of a cave, and the next hit brings it down.
 signal split(island: Ground.Island, digger: int)
-## What a round stone has just done: begun to [code]roll[/code] or been sent another way, run into a wall with a
-## [code]ram[/code], come down with a [code]slam[/code], or gone to pieces with a [code]smash[/code].
+## What a round stone has just done: begun to [code]roll[/code] or been sent another way, run into rock with a
+## [code]ram[/code], had to [code]dig[/code] some of it out, come down with a [code]slam[/code], or gone to pieces with a
+## [code]smash[/code].
 signal rolled(kind: StringName, stone: Roller)
 ## Another side has finished growing.
 signal unfolded(side: Slice)
@@ -419,8 +420,6 @@ var _due := Rules.World.NORMAL
 var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [] }
 # Whoever dug the last hole, or -1.
 var _digger := -1
-# The round stone that's biting into a wall just now.
-var _biter: Roller
 # The side in play. While it is, only what isn't in FIXTURES stays up to date here.
 var _near: Slice
 var _closed := false
@@ -628,7 +627,7 @@ func set_off(charge: Charge, digger: int) -> void:
 func _kick(centre: Vector2, radius: float, digger: int) -> void:
 	for stone: Roller in rollers:
 		var off := delta(centre, stone.pos)
-		if stone != _biter and off.length() <= radius + Roller.RADIUS:
+		if off.length() <= radius + Roller.RADIUS:
 			stone.send(signf(off.x) if absf(off.x) > 1 else stone.way, digger)
 			rolled.emit(&"roll", stone)
 	for middle: Vector2 in stones.duplicate():
@@ -644,11 +643,17 @@ func _pick_up(middle: Vector2) -> Roller:
 	return Roller.new(middle, self)
 
 
-func _set_rolling(middle: Vector2, towards: float, digger: int, start := Roller.START) -> void:
+func _set_rolling(middle: Vector2, towards: float, digger: int, start := Roller.START) -> Roller:
 	var stone := _pick_up(middle)
 	stone.send(towards, digger, start)
 	rollers.append(stone)
 	rolled.emit(&"roll", stone)
+	return stone
+
+
+## Push over a round stone that lies about.
+func shove(middle: Vector2, towards: float, by: int) -> Roller:
+	return _set_rolling(middle, towards, by, Roller.SHOVED)
 
 
 # A charge whose rock made way for somebody, or went on another side, goes without a bang.
@@ -710,13 +715,15 @@ func paths() -> Paths:
 ## Make room for somebody the rock has turned onto, dig them a way out if they need one, and return
 ## how far to move them.
 func let_out(box: Rect2) -> Vector2:
-	for middle: Vector2 in stones.duplicate():
-		var off := delta(box.get_center(), middle).abs() - box.size * 0.5
-		if maxf(off.x, off.y) < Roller.RADIUS:
-			rolled.emit(&"smash", _pick_up(middle))
 	var ways := paths()
 	var middle := box.get_center()
 	var aside := clearing(ground, box)
+	if not aside.is_finite():
+		for stone: Vector2 in stones.duplicate():
+			var off := delta(middle, stone).abs() - box.size * 0.5
+			if maxf(off.x, off.y) < Roller.RADIUS:
+				rolled.emit(&"smash", _pick_up(stone))
+				aside = clearing(ground, box)
 	var fits := aside.is_finite()
 	var line := ways.way_out(ways.node_at(middle + aside if fits else middle), _near.reach)
 	if not fits:
@@ -991,8 +998,16 @@ func bring_down(dt: float) -> void:
 	_roll_on(dt)
 
 
-# A round stone goes over as soon as there's too little under it to lie on, towards the side where that's missing.
+# A round stone goes over as soon as there's too little under it to lie on, towards the side where that's missing, and
+# when rock comes down on it.
 func _topple() -> void:
+	for middle: Vector2 in stones.duplicate():
+		var body := Rect2(middle, Vector2.ZERO).grow(Roller.RADIUS + 2)
+		for piece: Boulder in boulders:
+			if piece.falling and piece.rock.hits(body):
+				var off := delta(piece.box().get_center(), middle).x
+				_set_rolling(middle, signf(off) if absf(off) > 1 else float(way), piece.digger)
+				break
 	if down < 0:
 		return
 	for middle: Vector2 in stones.duplicate():
@@ -1007,7 +1022,7 @@ func _topple() -> void:
 			_set_rolling(middle, towards if towards else float(way), _digger, Roller.START * 0.3)
 
 
-# Let the round stones roll. Each bites into whatever stops it, and glass doesn't.
+# Let the round stones roll. Neither rock nor glass stops them, and dynamite goes off when they come by.
 func _roll_on(dt: float) -> void:
 	for stone: Roller in rollers.duplicate():
 		stone.advance(dt)
@@ -1015,16 +1030,34 @@ func _roll_on(dt: float) -> void:
 			if panel.solid and panel.kind == Kind.GLASS and absf(delta(panel.pos, stone.pos).x) < panel.width * 0.5 + Roller.RADIUS \
 					and absf(delta(panel.pos, stone.pos).y) <= Roller.RADIUS + 1:
 				_shatter(panel)
+		for charge: Charge in charges.duplicate():
+			if delta(stone.pos, charge.pos).length() <= Roller.RADIUS + Roller.BITE:
+				set_off(charge, stone.digger)
+		stone.bitten = _plough(stone)
 		if stone.wall.is_finite():
-			_biter = stone
-			stone.bitten = dig(stone.wall, Roller.BITE, Ground.YIELD, stone.digger)
-			_biter = null
 			rolled.emit(&"ram", stone)
 		elif stone.thud:
 			rolled.emit(&"slam", stone)
+		if stone.bitten:
+			rolled.emit(&"dig", stone)
 		if stone.spent():
 			rollers.erase(stone)
 			rolled.emit(&"smash", stone)
+
+
+# Clear a round stone's way through the rock, falling or not, and return how many cells of the ground went. Whatever that
+# cuts off is down to whoever sent it.
+func _plough(stone: Roller) -> int:
+	var gone := ground.carve(stone.cut) if stone.cut.has_area() else PackedInt32Array()
+	if gone:
+		_digger = stone.digger
+		_owe(gone)
+		if _paths:
+			_paths.update(ground.around(gone))
+		_let_fall(self)
+	for piece: Boulder in boulders:
+		piece.carve(stone.cut if stone.cut.has_area() else stone.box())
+	return gone.size()
 
 
 # A charge is lit when the rock it's on comes loose, and when some comes down on it.

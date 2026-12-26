@@ -1,20 +1,24 @@
-## A great round stone once somebody has set it rolling. It's faster than anyone can run, takes steps in its stride, goes
-## off ledges and round the edge of the map, and takes a bite out of whatever it can't get over. That turns it round, and
-## after a few of those it bursts.
+## A great round stone once somebody has set it rolling. It's faster than anyone can run, takes steps in its stride and
+## goes off ledges and round the edge of the map. It drives straight through rock and leaves a tunnel. Only bedrock turns
+## it round, and after a while it bursts.
 extends "res://game/ball.gd"
 
 const RADIUS := 28.0
 # Narrower than it looks, so it doesn't hang in the air past the end of a ledge.
 const HALF := Vector2(22, 28)
 const WEIGHT := 2100.0
-## How fast it gets, how fast it starts, and how quickly it gets from one to the other on the ground.
+## How fast it gets in the open and inside rock, how fast it starts when it's shot or when someone pushes it, and how
+## quickly it gets from one to another on the ground.
 const SPEED := 420.0
+const GRIND := 300.0
 const START := 220.0
+const SHOVED := 300.0
 const PUSH := 1300.0
 ## From this speed on it knocks out whoever it runs over.
 const DEADLY := 260.0
-## How big a hole it leaves in a wall, how many walls it takes, and how long it can go on for.
-const BITE := 26.0
+## How far ahead of itself it cuts, so it doesn't have to every tick.
+const BITE := 24.0
+## How often it can hit bedrock, and how long it can go on for.
 const WALLS := 4
 const LASTS := 6.0
 ## How far ahead anyone can tell where it's going, in seconds, and how long the steps are.
@@ -25,8 +29,10 @@ const BEAT := 0.05
 var digger := -1
 ## Which way it's going: 1 for the right, -1 for the left.
 var way := 1.0
-## Where it has run into a wall this tick, or INF, and how much of that went.
+## Where it has run into rock this tick, or INF. If it goes through, only its first touch counts.
 var wall := Vector2.INF
+## What has to go this tick for it to get through, and how many cells that was.
+var cut := Rect2()
 var bitten := 0
 ## Whether it has come down hard this tick.
 var thud := false
@@ -36,6 +42,7 @@ var step := Vector2.ZERO
 var struck := 0
 var knocks := 0
 var age := 0.0
+var _inside := false
 # A copy that runs on ahead, how old this one was when it set off, and where it has been after every beat since.
 var _ghost: Variant
 var _since := 0.0
@@ -71,6 +78,7 @@ func at(time: float) -> Vector2:
 		_ghost.velocity = velocity
 		_ghost.way = way
 		_ghost.grounded = grounded
+		_ghost._inside = _inside
 		_since = age
 		_track = [pos]
 	return _foreseen(time)
@@ -89,23 +97,55 @@ func advance(dt: float) -> void:
 	var from := pos
 	age += dt
 	_stay_put()
+	# Look past what it has cut out already. The copy that runs on ahead doesn't cut anything.
+	_inside = _inside and stage.ground.hits(box(Vector2(way * (HALF.x * 2 + BITE), 0)))
 	if grounded:
-		velocity.x = move_toward(velocity.x, way * SPEED, PUSH * dt)
+		velocity.x = move_toward(velocity.x, way * (GRIND if _inside else SPEED), PUSH * dt)
 	_roll(dt)
 	step = stage.delta(from, pos)
 
 
-# Nothing slows it down. What it can't get over only turns it round.
+# It goes over whatever is low and through the rest, and landing doesn't slow it down either. Bedrock turns it round.
 func _move(dt: float) -> void:
 	var before := velocity
+	var through := _through(velocity.x * dt)
 	wall = Vector2.INF
+	cut = Rect2()
+	if through.is_finite():
+		pos += through
+		velocity.x = 0
 	super(dt)
 	thud = before.y * down > HARD and velocity.y * down <= 0
-	if not before.x or velocity.x * before.x > 0:
-		velocity.x = before.x
-		return
-	wall = stage.wrap_point(pos + Vector2(way * RADIUS, 0))
-	knocks += 1
-	way = -way
-	velocity.x = -before.x
-	struck = 0
+	var front := stage.wrap_point(pos + Vector2(way * RADIUS, 0))
+	if through.is_finite():
+		cut = box().merge(box(Vector2(way * BITE, 0)))
+		if not _inside:
+			wall = front
+		_inside = true
+	elif before.x and velocity.x * before.x <= 0:
+		wall = front
+		knocks += 1
+		way = -way
+		before.x = -before.x
+		struck = 0
+		_inside = false
+	velocity.x = before.x
+
+
+# The way it takes through the rock ahead, up a step if there's bedrock at the bottom of it. INF if there's nothing to cut
+# through, or no way to.
+func _through(travel: float) -> Vector2:
+	var rock := stage.ground
+	var made := rock.reach_x(box(), travel)
+	if made == travel:
+		return Vector2.INF
+	var steps := [1, 2] if grounded else []
+	for cells: int in steps:
+		var lifted := box(Vector2(made, -cells * rock.CELL * down))
+		if not rock.hits(lifted) and rock.reach_x(lifted, travel - made) == travel - made:
+			return Vector2.INF
+	for cells: int in [0] + steps:
+		var there := Vector2(travel, -cells * rock.CELL * down)
+		if not rock.firm(box(there)):
+			return there
+	return Vector2.INF

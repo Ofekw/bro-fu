@@ -95,6 +95,12 @@ func dig(centre: Vector2, radius: float, shares: Array[float]) -> int:
 	return gone
 
 
+## Cut a box out of it.
+func carve(area: Rect2) -> void:
+	if rock.carve(area):
+		look()
+
+
 ## The box round it, wherever it is now. It can reach past the edges of the map.
 func box() -> Rect2:
 	return Rect2(rock.corner(_area.position.x, _area.position.y), _area.size * CELL)

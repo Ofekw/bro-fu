@@ -74,9 +74,9 @@ const NOTICE_OURS := 0.6
 # The same for a round stone that has started rolling, and how close to us it can come.
 const NOTICE_STONE := 0.3
 const BERTH := Arena.Roller.RADIUS + 6
-# How far from us a round stone can be, and how far beyond it a rival, to send it at them.
+# How far from us a round stone can be to send it at a rival, and how soon it has to get to them.
 const BOWL_RANGE := 380.0
-const LANE := 300.0
+const BOWL_TIME := 1.1
 const RING := Blast.REACH + Cast.Pulse.TARGET_RADIUS + 8
 # What to try to stay out of a blast or a stone's way, best first: stand still, run, jump or dash. A side of 1 is away
 # from its middle, and up is the way a jump goes.
@@ -1617,8 +1617,7 @@ func _lights(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	return false
 
 
-# Shoot a round stone that then rolls at a rival, unless one of us is on that side of it too. Returns whether there was
-# one.
+# Shoot a round stone that then rolls over a rival before it gets to one of us. Returns whether there was one.
 func _bowls(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	var stage := game.arena
 	var middles := stage.stones.duplicate()
@@ -1631,28 +1630,29 @@ func _bowls(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 			continue
 		if stage.shot_cover(body.center(), way * maxf(0.0, 1 - (Arena.Roller.RADIUS + 10) / far), Cast.Pulse.CORE).fraction <= 1:
 			continue
-		var side := signf(way.x)
-		var hits := false
-		for other: Fighter in game.fighters:
-			if not other.hp or other == body:
-				continue
-			var gap := stage.delta(middle, other.center())
-			var along := gap.x * side
-			var there := along > -20 and along < LANE and absf(gap.y) < 70
-			if other.side == body.side:
-				if there:
-					hits = false
-					break
-				continue
-			var later := gap + _drift(other, maxf(0.1, along / Arena.Roller.SPEED))
-			if there and later.x * side > 0 and absf(later.y) < 36 and other.entry <= 0 and other.protection <= 0:
-				var lane := Vector2(later.x - side * Arena.Roller.RADIUS, 0)
-				hits = hits or lane.x * side <= 8 or stage.ground.sweep(middle + Vector2(side * (Arena.Roller.RADIUS + 1), 0), lane, Vector2.ONE * 8).x > 1
-		if hits:
+		var first := _first_over(game, body, middle, signf(way.x))
+		if first and first.side != body.side:
 			seat.aim = way.normalized()
 			seat.button(Controls.ATTACK, true)
 			return true
 	return false
+
+
+# Who a round stone runs over first if it's sent off this way, as far as anyone can tell.
+func _first_over(game: Series, body: Fighter, middle: Vector2, side: float) -> Fighter:
+	var stage := game.arena
+	# From just in front of where it lies, or it would run into itself.
+	var stone := Arena.Roller.new(middle + Vector2(side * Arena.Roller.RADIUS * 0.5, 0), stage)
+	stone.send(side, body.id)
+	var time := 0.1
+	while time < BOWL_TIME:
+		var there := stone.at(time)
+		for other: Fighter in game.fighters:
+			if other.hp and other != body and other.entry <= 0 and other.protection <= 0 \
+					and _run_over(stage.delta(there, other.center() + _drift(other, time))):
+				return other
+		time += Arena.Roller.BEAT * 2
+	return null
 
 
 # How far to the side they'll be by the time rock is down, if they carry on.

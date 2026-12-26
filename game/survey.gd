@@ -24,6 +24,8 @@ const APART := 220.0
 const LIFT_WIDTH := 96.0
 ## How many near sides have a round stone lying about. Every far side has one, if there's a place for it.
 const STONES := 0.35
+## How much longer one start's way to the middle can be than another's.
+const EVEN := 110
 ## How much to do in one bite, counted in steps of a route search.
 const BITE := 400
 ## Up and sideways speeds a launch pad can throw at, gentlest first.
@@ -715,7 +717,7 @@ func _place_starts(players: int) -> bool:
 			var most := 0.0
 			for i: int in range(first + 1, pool.size()):
 				var spot: Spot = pool[i]
-				if spot.cost > near.cost + 110 and not _way:
+				if spot.cost > near.cost + EVEN and not _way:
 					break
 				var closest := INF
 				for other: Spot in picked:
@@ -941,8 +943,8 @@ func _furnish() -> void:
 	ground.changes.clear()
 
 
-# A great round stone on a ledge with room to roll, as high up as there is. It's rolled apart from everything else as
-# well, but it takes the place of one of the moving parts, so a map with one is no fuller.
+# A great round stone on a ledge, as close to the middle as there's room for one. It's rolled apart from everything
+# else as well, but it takes the place of one of the moving parts, so a map with one is no fuller.
 func _place_stone() -> bool:
 	if _way:
 		return false
@@ -953,39 +955,62 @@ func _place_stone() -> bool:
 	var cells := _filled()
 	var across := Ground.STONE_ROWS.max() as int
 	var tall := Ground.STONE_ROWS.size()
-	# Nobody starts right beside it, and it doesn't stand on anything people have to get at.
-	var busy := starts + prizes + shelter
+	# How far it stays from everything people have to get at. Nobody starts right beside it.
+	var busy: Dictionary[Vector2, float] = {}
 	for flat: Flat in tour:
-		busy.append(flat.pos)
-	var best := -INF
+		busy[flat.pos] = 48.0
+	for point: Vector2 in prizes + shelter + crates:
+		busy[point] = 60.0
+	for point: Vector2 in starts:
+		busy[point] = 80.0
+	# The best place on each ledge, and how good it is.
+	var places: Array[Vector3] = []
 	for flat: Flat in flats:
 		# Whoever comes past has to get over it.
-		if flat.indoors or flat.wide < across + 4 or flat.room < tall + 5:
+		if flat.wide < across + 2 or flat.room < tall + HEADROOM:
 			continue
 		await _rest(BITE / 2)
+		var best := Vector3(0, 0, -INF)
 		for left: int in range(flat.left + 1, flat.left + flat.wide - across):
 			var middle := ground.corner(posmod(left + across / 2, ground.columns), flat.row) + Vector2(CELL * 0.5, -tall * CELL * 0.5)
-			if not _clear_of(middle, 52) or busy.any(func(point: Vector2) -> bool: return gap(point, middle).length() < 72) \
+			if busy.keys().any(func(point: Vector2) -> bool: return gap(point, middle).length() < busy[point]) \
 					or not _all_air(cells, Rect2i(left - 1, flat.row - tall - 1, across + 2, tall + 1)):
 				continue
 			# Near an end it's one push away from going over.
 			var brink := mini(left - flat.left, flat.left + flat.wide - across - left)
-			var score := dice.randf_range(0, 24) - 40.0 * posmod(flat.row, ground.rows) / ground.rows - brink
-			if score > best:
-				best = score
-				stones = [middle]
-	if not stones:
-		return false
-	_taken.append_array(stones)
-	# The ways to the middle lead over it.
-	var there := ground.stone(stones[0])
-	for index: int in there:
-		ground.cells[index] = Ground.STONE
-	paths.update(ground.around(there))
-	reach = await _field(paths.node_at(prizes[0] - Vector2(0, 16)))
-	for index: int in there:
-		ground.cells[index] = Ground.AIR
-	return true
+			var score := dice.randf_range(0, 40) - gap(prizes[0], middle).length() * 0.12 - brink
+			if score > best.z:
+				best = Vector3(middle.x, middle.y, score)
+		if is_finite(best.z):
+			places.append(best)
+	places.sort_custom(func(one: Vector3, two: Vector3) -> bool: return one.z > two.z)
+	for place: Vector3 in places.slice(0, 4):
+		# The ways to the middle lead over it, and that mustn't cost anyone the race to the prize or cut anything off.
+		var middle := Vector2(place.x, place.y)
+		var there := ground.stone(middle)
+		for index: int in there:
+			ground.cells[index] = Ground.STONE
+		paths.update(ground.around(there))
+		var ways: PackedInt32Array = await _field(paths.node_at(prizes[0] - Vector2(0, 16)))
+		for index: int in there:
+			ground.cells[index] = Ground.AIR
+		if _even(ways):
+			reach = ways
+			stones = [middle]
+			_taken.append(middle)
+			return true
+		paths.update(ground.around(there))
+	return false
+
+
+# Whether everyone's way to the middle is still about as long, and there's one from everywhere else.
+func _even(ways: PackedInt32Array) -> bool:
+	var costs := func(point: Vector2) -> int: return ways[paths.node_at(point - Vector2(0, 16))]
+	var races := starts.map(costs)
+	var others := (reserves + crates + prizes + shelter).map(costs)
+	for flat: Flat in tour:
+		others.append(costs.call(flat.pos))
+	return races.max() - races.min() <= EVEN and races.max() < Paths.NONE and others.max() < Paths.NONE
 
 
 func _all_air(cells: PackedByteArray, area: Rect2i) -> bool:

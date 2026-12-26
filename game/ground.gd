@@ -218,31 +218,40 @@ func dig(centre: Vector2, radius: float, shares: Array[float] = YIELD) -> int:
 	var low := Vector2i((middle - Vector2(reach, reach)).floor())
 	var high := Vector2i((middle + Vector2(reach, reach)).floor())
 	var gone := PackedInt32Array()
-	# How much of that came out of each island. What has come loose from one isn't part of it any more.
-	var bites: Dictionary[int, int] = {}
 	for row: int in range(low.y, high.y + 1):
 		for column: int in range(low.x, high.x + 1):
 			var index := posmod(row, rows) * columns + posmod(column, columns)
 			var give := reach * shares[cells[index]]
-			if give <= 0 or middle.distance_squared_to(Vector2(column + 0.5, row + 0.5)) > give * give:
-				continue
-			if _homes and _homes[index] and not loose[index]:
-				bites[_homes[index]] = bites.get(_homes[index], 0) + 1
-			cells[index] = AIR
-			back[index] = 0
-			scars[index] = 1
-			loose[index] = 0
-			gone.append(index)
+			if give > 0 and middle.distance_squared_to(Vector2(column + 0.5, row + 0.5)) <= give * give:
+				gone.append(index)
 	if gone:
-		_bare(gone)
-		_mark(Rect2i(low, high - low + Vector2i.ONE))
+		_open(gone, Rect2i(low, high - low + Vector2i.ONE), centre if shares == YIELD else Vector2.INF)
 		holes.append(Hole.new(centre, radius, shares))
-	for home: int in bites:
-		# What's still up gets worked out along with what has come loose.
-		islands[home - 1].cells.clear()
-		if bites[home] >= _BITE and shares == YIELD:
-			_struck[home] = centre
 	return gone.size()
+
+
+## Cut everything out of a box that isn't bedrock or a round stone, however hard it is. Returns the cells that went.
+func carve(box: Rect2) -> PackedInt32Array:
+	var gone := PackedInt32Array()
+	var area := _covered(box)
+	for row: int in range(area.position.y, area.end.y):
+		for column: int in range(area.position.x, area.end.x):
+			var index := posmod(row, rows) * columns + posmod(column, columns)
+			if cells[index] == DIRT or cells[index] == ROCK:
+				gone.append(index)
+	if gone:
+		_open(gone, area, box.get_center())
+	return gone
+
+
+## Whether there's anything in a box that can't be cut out.
+func firm(box: Rect2) -> bool:
+	var area := _covered(box)
+	for row: int in range(area.position.y, area.end.y):
+		for column: int in range(area.position.x, area.end.x):
+			if cells[posmod(row, rows) * columns + posmod(column, columns)] >= BEDROCK:
+				return true
+	return false
 
 
 ## Count the hits islands have taken since the last time anyone asked, which is once a tick. Returns
@@ -365,6 +374,13 @@ func tipped_over(hole: Hole, quarter: int) -> Array[Hole]:
 		if maxf(absf(off.x), absf(off.y)) < tall * 0.5 + hole.radius:
 			found.append(Hole.new(middle + Vector2(-off.y, off.x) * quarter, hole.radius, hole.shares))
 	return found
+
+
+# The cells a box overlaps.
+func _covered(box: Rect2) -> Rect2i:
+	var low := Vector2i(((box.position - origin + Vector2(SKIN, SKIN)) / CELL).floor())
+	var high := Vector2i(((box.end - origin - Vector2(SKIN, SKIN)) / CELL).floor())
+	return Rect2i(low, high - low + Vector2i.ONE)
 
 
 ## Whether any rock overlaps the box.
@@ -571,6 +587,26 @@ func _span(ring: PackedByteArray) -> Vector2i:
 			longest = gap
 			start = (i + 1) % size
 	return Vector2i(start, size - longest)
+
+
+# Dig these cells out. With a place for the hit, that counts as one for every island that lost enough of itself.
+func _open(gone: PackedInt32Array, area: Rect2i, hit: Vector2) -> void:
+	# What has come loose from an island isn't part of it any more.
+	var bites: Dictionary[int, int] = {}
+	for index: int in gone:
+		if _homes and _homes[index] and not loose[index]:
+			bites[_homes[index]] = bites.get(_homes[index], 0) + 1
+		cells[index] = AIR
+		back[index] = 0
+		scars[index] = 1
+		loose[index] = 0
+	_bare(gone)
+	_mark(area)
+	for home: int in bites:
+		# What's still up gets worked out along with what has come loose.
+		islands[home - 1].cells.clear()
+		if bites[home] >= _BITE and hit.is_finite():
+			_struck[home] = hit
 
 
 # Rock beside cells that have just gone may have lost its hold.
