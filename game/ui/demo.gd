@@ -2,6 +2,7 @@ extends Node3D
 ## The fighter beside the settings, who acts out the rule that is chosen. A second one joins in where
 ## a rule takes two.
 
+const Badge = preload("res://game/ui/badge.gd")
 const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
@@ -10,11 +11,14 @@ const Gift = preload("res://game/ui/gift.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
+const Menu = preload("res://game/ui/menu.gd")
+const Pen = preload("res://game/ui/pen.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Settings = preload("res://game/settings.gd")
 const Shape = preload("res://game/view/shape.gd")
+const Switch = preload("res://game/ui/switch.gd")
 const Act = Cast.Act
 
 # Where the fighter stands, how tall it is in pixels, and how tall where an act needs more room.
@@ -42,6 +46,10 @@ const HIGH := 5.6
 # How long a fighter stays between two times out, and how long a Bro-Fu takes with the pause after it.
 const STAYS := 1.8
 const EMBRACE := 3.4
+# Where the switch hangs on screen and how big, and how long its key glows after a press.
+const SWITCH := Vector2(1120, 320)
+const SIZE := 1.12
+const PRESS := 0.3
 
 var canyon: Canyon
 var cast: Cast
@@ -64,10 +72,20 @@ var _pillar := Lineup.Riser.new()
 var _shield := Node3D.new()
 var _beam: Node3D
 var _gift := Gift.new()
+# The switch, its two guns, how far it's open and how brightly its key glows.
+var _switch := Switch.new()
+var _guns: Array[int] = []
+var _open := 0.0
+var _heat := 0.0
+# Where the numbers of the two hang, and a gun on its way to each.
+var _stones: Dictionary[int, Vector2] = {}
+var _gifts: Array[Vector2] = []
 
 
 func _init() -> void:
 	add_child(_gift)
+	_switch.who = 0
+	_switch.letters = 10.0
 
 
 func chores() -> Array[Callable]:
@@ -127,6 +145,9 @@ func _tidy() -> void:
 	_pillar.up = false
 	_shield.visible = false
 	_gift.visible = false
+	_open = 0.0
+	_stones.clear()
+	_gifts.clear()
 
 
 func _dress() -> void:
@@ -451,37 +472,86 @@ func _rise(on: bool, dt: float) -> void:
 		canyon.crumble(Vector3(here.x, 0, 0.4), 2.0, 8, true)
 
 
-# Two of them back to back, one nearer. That one is out, and while it's away it flicks the other from one gun to the next.
-# Then both have that one.
+# One is out, and its number opens up into the switch between the next two guns. The winner celebrates and waits, and
+# then both get the one that's lit.
 func _choose(on: bool, mask: int, dt: float) -> void:
-	const APART_BY := 2.3
-	const NEARER := 1.4
 	const FIRES := 0.5
-	const OUT := 1.6
-	const FLICKS := 2.1
-	const EACH := 0.4
-	const BACK := 3.1
-	const LASTS := 3.8
-	var beat := fposmod(since, LASTS)
-	_pair = true
-	var stays := cast.ask(2, place, HOME - Vector3(APART_BY, 0, 0), SMALL, Act.IDLE, -1.0).model
-	if not on or beat < OUT or beat >= BACK:
-		_ask(HOME + Vector3(APART_BY, 0, NEARER), SMALL, Act.IDLE, 1.0)
-	for i: int in 2:
-		if passes(FIRES + i * APART, beat, dt):
-			var star := cast.hire(0).model
-			star.fire()
-			stays.fire()
-			bolts.fire(star.transform * star.muzzle(), 1.0)
-			bolts.fire(stays.transform * stays.muzzle(), -1.0)
+	const OUT := 0.65
+	const GONE := 1.15
+	const CHEERS := 1.7
+	const FLICKS := 1.9
+	const EACH := 0.5
+	const MANY := 3
+	const GIVES := 3.35
+	const GIVEN := 3.75
+	const LASTS := 5.1
 	var pool := _pool(mask)
-	if on and pool:
-		var gun := int(since / LASTS)
-		if beat >= FLICKS:
-			gun += 1 if beat >= BACK else 1 + int((beat - FLICKS) / EACH) % 2
-		_wears = pool[gun % pool.size()]
-		_both_wear = _wears
+	# Nobody can choose from a single gun, so the plain one joins it.
+	if pool.size() == 1:
+		pool.append(0)
+	on = on and pool
+	var beat := fposmod(since, LASTS)
+	var lap := int(since / LASTS)
+	var here := HOME - Vector3(4.57, 0, 0)
+	var there := HOME + Vector3(3.98, 0, 0)
+	_pair = true
+	cast.ask(2, place, here, TINY, Act.WIN if on and beat >= OUT + 0.1 and beat < CHEERS else Act.IDLE, 1.0)
+	if not on or beat < OUT or beat >= GIVES:
+		_ask(there, TINY)
+	elif beat < GONE:
+		# Right out of the picture.
+		var gone := (beat - OUT) / (GONE - OUT)
+		_ask(there + Vector3(9.0 * gone, 3.0 * sin(gone * PI * 0.8), 0), TINY, Act.KO)
+	if not on:
+		return
+	if passes(FIRES, beat, dt):
+		var star := cast.hire(2).model
+		star.fire()
+		bolts.fire(star.transform * star.muzzle(), 1.0, 1.0, Bolts.SPEED, 4.4)
+	var guns: Array[int] = [pool[lap * 2 % pool.size()], pool[(lap * 2 + 1) % pool.size()]]
+	_wears = guns[1] if beat >= GIVEN else pool[(lap * 2 - 1) % pool.size()] if lap else 0
+	_both_wear = _wears
+	_stones[2] = Vector2(907, SWITCH.y)
+	var stone := Vector2(1146, SWITCH.y)
+	if beat < OUT or (beat >= GIVEN and cast.there(0)):
+		_stones[0] = stone
+	_open = clampf(minf(beat - OUT, GIVEN - beat) / Switch.OPEN, 0.0, 1.0)
+	if _open == 0.0:
+		_switch.side = 0.0
+		return
+	if guns != _guns:
+		_guns = guns
+		_switch.load_guns(guns, dt == 0.0)
+	_switch.tick(dt)
+	var flicks := clampi(floori((beat - FLICKS) / EACH) + 1, 0, MANY)
+	_switch.side = move_toward(_switch.side, flicks % 2, dt / Switch.FLICK)
+	_switch.from = (stone - SWITCH) / SIZE
+	_switch.flown = minf(1.0, (beat - OUT) / Switch.FLY)
+	_heat = clampf(1.0 - (beat - FLICKS - (flicks - 1) * EACH) / PRESS, 0.0, 1.0) if flicks else 0.0
+	if beat >= GIVES:
+		var share := (beat - GIVES) / (GIVEN - GIVES)
+		var lit := SWITCH + Vector2((Switch.PLATE.x + Switch.GAP) * 0.5 * SIZE, 0)
+		for way: int in [-1, 1]:
+			var chest := Canyon.ORIGIN + Vector2((here if way < 0 else there).x * Cast.PIXELS, TINY * -0.55)
+			_gifts.append((lit + Vector2(way * 25.0, 0)).lerp(chest, share * share) - Vector2(0, 50.0 * sin(share * PI)))
 
+
+# What belongs in front of the scene: the numbers over their heads, the switch with what flicks it, and the chosen gun
+# on its way to both.
+func overlay(on: CanvasItem, key: Menu.Cap) -> void:
+	if _open > 0.0:
+		_switch.key = key
+		if key:
+			key.heat = _heat
+		on.draw_set_transform(SWITCH, 0.0, Vector2.ONE * SIZE * _open)
+		_switch.draw(on)
+		on.draw_set_transform(Vector2.ZERO)
+	var sheet := Pen.Sheet.new(on)
+	for id: int in _stones:
+		Badge.put(sheet, id, _stones[id], Switch.STONE * SIZE)
+	for at: Vector2 in _gifts:
+		_switch.chip(sheet, at, 34.0)
+	sheet.draw(on)
 
 # One arm goes up, then the other, and a beam joins the two, who stand this far to the right and to the left of
 # the spot. Returns how thick the line between their fists is.

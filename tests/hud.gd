@@ -1897,7 +1897,7 @@ func _ways_back() -> void:
 
 
 # In Settings the zombies' row shows the hand, then the zombie, and the next row has an ordinary fighter again. For the
-# poison both have the same gun once the one who picked it is back.
+# poison whoever is out gets the switch, and both have the gun it was left on.
 func _acted_out() -> void:
 	_fresh_3d()
 	_key(KEY_O)
@@ -1919,17 +1919,25 @@ func _acted_out() -> void:
 	_ticks(2)
 	if cast.hire(0).model.undead or cast.hire(0).rises >= 0.0:
 		_fail("On the next row nobody may be a zombie any more")
+	var demo: Variant = game.hud._lobby.demo
 	var suits := {}
+	var picked := -1
 	for i: int in 420:
 		_ticks(1)
+		var choosing: bool = demo._open > 0.0
+		if choosing:
+			picked = demo._guns[roundi(demo._switch.side)]
 		if cast.hired(0) and cast.hired(2) and cast.there(0):
 			var pair := [cast.hire(0).model.figure.suit, cast.hire(2).model.figure.suit]
 			if pair[0] != pair[1]:
-				_fail("Both must have the gun that was picked, not %s" % [pair])
+				_fail("Both must have the same gun, not %s" % [pair])
+				break
+			if not choosing and picked >= 0 and pair[0] != picked:
+				_fail("The switch was left on %d, and they have %d" % [picked, pair[0]])
 				break
 			suits[pair[0]] = true
-	if suits.size() < 2:
-		_fail("The gun must change from one match to the next: %s" % [suits.keys()])
+	if suits.size() < 2 or picked < 0:
+		_fail("The gun must change from one match to the next, by the switch: %s" % [suits.keys()])
 
 
 # In the controls guide every button is there to try: the move lights up, and the fighter of whoever pressed

@@ -12,6 +12,7 @@ const Pen = preload("res://game/ui/pen.gd")
 const Results = preload("res://game/ui/pages/results.gd")
 const Seats = preload("res://game/ui/seats.gd")
 const Stage = preload("res://game/view/stage.gd")
+const Switch = preload("res://game/ui/switch.gd")
 
 # Something this many units wide broke through the ledge behind the menus or landed on it, at a point on the screen.
 signal crumbled(at: Vector2, wide: float)
@@ -145,6 +146,11 @@ func _seat() -> void:
 # Over a match there is no canyon, so nobody can act anything out.
 func _staged() -> bool:
 	return _lobby.visible and _lobby.view in [Lobby.View.SETTINGS, Lobby.View.GUIDE]
+
+
+func _act_over() -> void:
+	if _staged():
+		_lobby.demo.overlay(self, Switch.press(controls.seats[settings.seat]))
 
 
 # The match has its own layers for these.

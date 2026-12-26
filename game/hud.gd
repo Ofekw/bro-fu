@@ -158,6 +158,7 @@ func _draw() -> void:
 		return
 	if settings:
 		OptionsPage.draw(self, settings, controls.pointer, notice, time, _staged())
+		_act_over()
 		return
 	if series:
 		if series.phase != Series.Phase.DONE:
@@ -185,6 +186,11 @@ func _back_in() -> Drill.Again:
 # Whether fighters act out what the page in front of them is about.
 func _staged() -> bool:
 	return false
+
+
+# Draws what that needs in front of it.
+func _act_over() -> void:
+	pass
 
 
 func _notice() -> void:
