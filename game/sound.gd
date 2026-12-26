@@ -274,7 +274,7 @@ const GHOULS := [1.0, 1.0, 0.749, 1.335]
 # How many times a second someone under the floor scratches, lying still and at this many pixels a second. Lying still is
 # also this much quieter.
 const SCRATCHES := Vector2(4, 10)
-const FULL_SPEED := 300.0
+const FULL_SPEED := Fighter.Grave.CRAWL
 const LURK_DB := -3.0
 # The switch leans this far to either side of the middle, and it clacks a minor third lower on the left. Somebody who
 # won't leave it alone for this long gets a mumble the second time, runs out of breath by the third, and from then on all
