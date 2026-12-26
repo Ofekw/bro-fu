@@ -28,6 +28,10 @@ const LENS := AWAY * Stage.UNIT
 # The front edge of the ledge, over the cave.
 const LIP := 5.7
 const GRAVITY := 17.0
+# Where there is something to choose, everything behind the ledge steps back: this is what hangs in front of
+# far rock, of the clouds and of the sun. Most loose stones sink out of the way. And how long that takes.
+const AIR := [Color("c4a8ff", 0.52), Color("d8f4f8", 0.4), Color("ffe09a", 0.66)]
+const CALMS := 0.6
 # How many shapes flying chips of rock come in, and how many there are of each.
 const SHAPES := 4
 const COPIES := 18
@@ -39,8 +43,9 @@ render_mode unshaded;
 uniform vec3 glow;
 uniform vec3 hot;
 uniform float power = 1.0;
+uniform vec4 air; // what hangs between it and the camera
 void fragment() {
-	ALBEDO = mix(COLOR.rgb, UV.y > 0.5 ? hot : glow, clamp(UV.x * power, 0.0, 1.0));
+	ALBEDO = mix(mix(COLOR.rgb, UV.y > 0.5 ? hot : glow, clamp(UV.x * power, 0.0, 1.0)), air.rgb, air.a);
 }
 "
 const GLOW_CODE := "
@@ -65,6 +70,9 @@ class Chip extends RefCounted:
 	var age := INF
 
 
+# Whether the view is as bold as it gets, as it is behind the title, and how far it has stepped back, up to 1.
+var bold := true
+var calm := 0.0
 var random := RandomNumberGenerator.new()
 var rock := ShaderMaterial.new()
 # Everything that glows shares this, so a browser only has to build it once.
@@ -72,8 +80,12 @@ var shine := shader(GLOW_CODE)
 var _clouds: Array[MeshInstance3D] = []
 var _chips: Array[Chip] = []
 var _piles: Array[MultiMesh] = []
+# Far rock and clouds, and the stones that sink.
+var _far: Array[ShaderMaterial] = []
+var _loose: MeshInstance3D
 var _next_chip := 0
 var _swing := 0.0
+var _calmed := 0.0
 # Where the eye is from the middle of the screen, in units.
 var _eye := Vector2(0, EYE - (ORIGIN.y - 360.0) / Stage.UNIT)
 var _lean := Vector2.ZERO
@@ -83,6 +95,9 @@ func _ready() -> void:
 	position = Stage.place(ORIGIN)
 	random.seed = 77
 	rock.shader = shader(ROCK_CODE)
+	for i: int in 2:
+		_far.append(ShaderMaterial.new())
+		_far[i].shader = rock.shader
 	rock.set_shader_parameter(&"glow", Look.GLOW)
 	rock.set_shader_parameter(&"hot", Look.HOT)
 	_ledge()
@@ -102,11 +117,21 @@ func tick(dt: float, pull: Vector2, chase := Vector2.ZERO) -> void:
 	_lean = _lean.lerp(drift + chase + pull * Vector2(0.8, -0.35), 1.0 - exp(-dt * 1.6))
 	for cloud: MeshInstance3D in _clouds:
 		cloud.position.x += dt * 0.55
+	_settle(dt / CALMS)
 
 
-# Brings the view back to the middle, for when nothing should move.
+# Brings the view to the middle at once, for when nothing should move.
 func rest() -> void:
 	_lean = Vector2.ZERO
+	_settle(1.0)
+
+
+func _settle(most: float) -> void:
+	_calmed = move_toward(_calmed, 0.0 if bold else 1.0, most)
+	calm = smoothstep(0.0, 1.0, _calmed)
+	for i: int in _far.size():
+		_far[i].set_shader_parameter(&"air", Color(AIR[i], AIR[i].a * calm))
+	_loose.position.y = -1.3 * calm
 
 
 # Points the camera at the scene. The lens shifts instead of the camera turning, so what stands
@@ -332,22 +357,24 @@ func _cave() -> void:
 
 
 func _stones() -> void:
-	var loose := Carve.new(90)
-	loose.bleached = false
-	loose.grain = 0.5
-	for i: int in 60:
-		var r := loose.random.randf_range(0.12, 0.6)
-		loose.top = loose.random.randf_range(0, 4)
-		loose.stone(Vector3(loose.random.randf_range(-19, 19), r * 0.3, loose.random.randf_range(0.6, 5.0)), Vector3(r * 1.25, r, r), 0, 0.3)
-	add(loose.mesh())
+	for many: int in [18, 42]:
+		var loose := Carve.new(90 + many)
+		loose.bleached = false
+		loose.grain = 0.5
+		for i: int in many:
+			var r := loose.random.randf_range(0.12, 0.6)
+			loose.top = loose.random.randf_range(0, 4)
+			loose.stone(Vector3(loose.random.randf_range(-19, 19), r * 0.3, loose.random.randf_range(0.6, 5.0)), Vector3(r * 1.25, r, r), 0, 0.3)
+		_loose = add(loose.mesh())
 
 
 # Mesas pale towards pink in the light and lilac in the shade as they recede. Each is where it
-# stands, how wide and tall it is, how far it fades and its seed.
+# stands, how wide and tall it is, how far it fades and its seed. The three small ones in the middle show
+# between a page's blocks, or they would seem to grow out of them.
 func _mesas() -> void:
-	for spec: Array in [[-30, -34, 7.5, 12.4, 0.4, 4], [-44, -52, 10, 19.0, 0.5, 5], [-15, -62, 6, 11.0, 0.6, 6],
-			[31, -36, 7, 12.8, 0.42, 7], [46, -56, 10, 19.0, 0.52, 8], [17, -74, 6, 10.0, 0.64, 9],
-			[2, -90, 8, 10.0, 0.7, 10], [-66, -76, 12, 19.0, 0.62, 11], [70, -80, 12, 17.0, 0.64, 12]]:
+	for spec: Array in [[-30, -34, 7.5, 12.4, 0.4, 4], [-44, -52, 10, 19.0, 0.5, 5], [-8.3, -62, 6, 11.0, 0.6, 6],
+			[31, -36, 7, 12.8, 0.42, 7], [46, -56, 10, 19.0, 0.52, 8], [32.7, -74, 6, 10.0, 0.64, 9],
+			[9.6, -90, 8, 10.0, 0.7, 10], [-66, -76, 12, 19.0, 0.62, 11], [70, -80, 12, 17.0, 0.64, 12]]:
 		var tower := Carve.new(spec[5])
 		tower.top = spec[3]
 		tower.grain = 1.7
@@ -356,7 +383,7 @@ func _mesas() -> void:
 		tower.haze = Look.HAZE
 		tower.shade = [Look.PLUM.lerp(Look.LILAC, clampf(spec[4] * 2.2, 0, 1)), Look.VIOLET.lerp(Look.LILAC, clampf(spec[4] * 1.8, 0, 1))]
 		tower.mesa(Vector3(spec[0], -0.4, spec[1]), spec[2], spec[3], 4, 9)
-		add(tower.mesh())
+		add(tower.mesh(), Vector3.ZERO, _far[0])
 
 
 # Clouds: the pixel each is at, how many pixels wide it is, its seed and how far away it is.
@@ -386,7 +413,7 @@ func _cloud(pixel: Vector2, across: float, key: int, away: float) -> MeshInstanc
 				corners.append(middle + corner)
 			var normal := (corners[2] - corners[0]).cross(corners[1] - corners[0]).normalized()
 			shape.tri(corners[0], corners[1], corners[2], Look.CLOUD_SHADE.lerp(Look.CLOUD, smoothstep(0.12, 0.62, normal.dot(light))))
-	return add(shape.mesh(), behind(pixel, away))
+	return add(shape.mesh(), behind(pixel, away), _far[1])
 
 
 # Dark stones close to the camera frame the corners: the pixel, the radius in pixels and the seed.

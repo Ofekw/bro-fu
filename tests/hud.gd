@@ -88,6 +88,7 @@ func _run() -> void:
 	await _blows()
 	await _fists_and_boots()
 	await _lit_rock()
+	_calm_canyon()
 	await _living_canyon()
 	_jolts()
 	for seats: int in [3, 4]:
@@ -1726,6 +1727,31 @@ func _lit_rock() -> void:
 	var beyond := _changed(dark, dug, _around(hole + Vector2(110, 0), Vector2(20, 20)))
 	if beside < 60 or beyond:
 		_fail("The rock right around a hole should glow by night (%d pixels, %d further out)" % [beside, beyond])
+
+
+# Behind the menus the canyon steps back. The title gets all of it, and a match its own sun.
+func _calm_canyon() -> void:
+	_fresh_game()
+	_fresh_3d()
+	_ticks(2)
+	var air := func() -> Array:
+		return [game.hud._lobby.canyon._far[0].get_shader_parameter(&"air").a, game.stage.sky._air.get_shader_parameter(&"veil").a]
+	var seen := {"title": air.call()}
+	_key(KEY_ENTER)
+	_ticks(60)
+	seen["menu"] = air.call()
+	_key(KEY_ESCAPE)
+	_ticks(60)
+	seen["title again"] = air.call()
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	_ticks(60)
+	_play()
+	_ticks(1)
+	seen["match"] = [0.0, air.call()[1]]
+	for place: String in seen:
+		if (seen[place].min() > 0.3) != (place == "menu") or (place != "menu" and seen[place].max() > 0.0):
+			_fail("Only behind the menus the canyon may step back, not like this: %s %s" % [place, seen[place]])
 
 
 # Clouds, balloons and birds move behind the fight, and stars after dark. The weather comes and goes. A
