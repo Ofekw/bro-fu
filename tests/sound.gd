@@ -412,41 +412,50 @@ func _parachutes() -> void:
 		sound.free()
 
 
-# Someone catches a shot and sends it back. However long it hangs there, the racket hits it as it leaves, and nobody has
-# blocked anything, however perfect it was. The crowd takes notice once it has gone back and forth, and is on its feet if
-# a long one gets somebody, whatever suit it was fired from.
+# Someone catches a shot and sends it back. However long it hangs there, they hit it as it leaves, and nobody has blocked
+# anything, however perfect it was. Each side has its own way of doing that. The crowd takes notice once it has gone back
+# and forth, and is on its feet if a long one gets somebody, whatever suit it was fired from.
 func _tennis() -> void:
 	const AT := Vector2(640, 400)
 	var inputs := Controls.new()
 	for i: int in 2:
 		inputs.seats[i].assign(i)
 	var game := Series.new(inputs, 57, Series.Mode.SLAYER)
-	for returns: int in [1, 3, 8]:
+	for rally: Array in [[0, 1, ["cry_low"]], [1, 2, ["huff_low"]], [0, 3, ["cry_mid", "gasp"]], [1, 8, ["huff_top", "gasp"]]]:
+		var side: int = rally[0]
+		var returns: int = rally[1]
+		var gear: Array = [["swing_strings", "rally_hit", "rally"], ["swing_pan", "rally_pan", "rally_fry"]][side]
+		var wanted: Array = gear + rally[2]
+		wanted.sort()
 		var sound := _sound()
 		sound.tick(STEP, game)
-		var ball := Series.Rally.new(game.fighters[0], game.fighters[1], returns)
+		var ball := Series.Rally.new(game.fighters[side], game.fighters[1 - side], returns)
 		var hangs := -ball.age
 		game.cause = ball
-		game.fighters[0].refill_flash = 0.22 if returns == 1 else 0.0
+		game.fighters[side].refill_flash = 0.22 if returns == 1 else 0.0
 		for i: int in 3: # A fan is caught all at once.
-			sound.event(&"absorb", 0, 1, AT, 0)
-		sound.event(&"perfect", 0, 1, AT, 0)
-		sound.event(&"rally", 0, 1, AT, returns)
+			sound.event(&"absorb", side, 1 - side, AT, 0)
+		sound.event(&"perfect", side, 1 - side, AT, 0)
+		sound.event(&"rally", side, 1 - side, AT, returns)
+		var swung := INF # When the swing is over.
 		var hit := INF
 		for i: int in 30:
 			sound.tick(STEP, game)
 			for voice: AudioStreamPlayer2D in sound.get(&"_groups")[&"rally"]:
-				if is_inf(hit) and _plays(voice, "rally_hit"):
-					hit = i * STEP + Sound.SWING / voice.pitch_scale
-		if absf(hit - hangs) > STEP or _heard(sound, &"guard"):
-			_fail("The ball leaves after %f s and the racket hits it after %f s, with %s" % [hangs, hit, _heard(sound, &"guard")])
-		var gasps := _playing(sound.get(&"_groups")[&"rally"], "gasp")
-		if gasps != int(returns >= Sound.WATCHED):
-			_fail("The crowd gasps %d times when a ball is sent back for the %dth time" % [gasps, returns])
+				if is_inf(swung) and _plays(voice, gear[0]):
+					swung = i * STEP + voice.stream.get_length() / voice.pitch_scale
+				if is_inf(hit) and _plays(voice, gear[1]):
+					hit = i * STEP
+		if absf(hit - hangs) > STEP or absf(swung - hangs) > 2 * STEP or _heard(sound, &"guard"):
+			_fail("The ball leaves after %f s, the swing ends after %f s and the hit comes after %f s, with %s" % [hangs, swung, hit, _heard(sound, &"guard")])
+		var heard := _heard(sound, &"rally")
+		heard.sort()
+		if heard != wanted:
+			_fail("P%d sends a ball back for the %dth time with %s, not %s" % [side + 1, returns, heard, wanted])
 		if _heard(sound, &"ammo") != (["ammo_shell"] if returns == 1 else []):
 			_fail("Return %d puts %s in the gun of whoever caught it" % [returns, _heard(sound, &"ammo")])
 		game.how = &"rally"
-		sound.event(&"ko", 0, 1, AT, 0)
+		sound.event(&"ko", side, 1 - side, AT, 0)
 		game.how = &""
 		game.cause = null
 		for i: int in 30:

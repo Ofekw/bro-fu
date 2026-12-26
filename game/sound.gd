@@ -97,10 +97,12 @@ const MIX := {
 	&"snub": [&"bro", -6.0, 0.0],
 	&"beam": [&"blast", -2.0, 0.0],
 	&"beam_rock": [&"rock", -4.0, 0.0],
-	# A shot that's sent back and forth. The racket catches it and hits it, whoever swung grunts, the crowd gasps once it
-	# has lasted a while, and a shot that gets in its way is a fly.
+	# A shot that's sent back and forth. One side has a racket and the other a frying pan, whoever swings cries out, the
+	# crowd gasps once it has lasted a while, and a shot that gets in its way is a fly.
 	&"rally": [&"rally", -4.0, 0.0],
-	&"grunt": [&"rally", -6.0, 0.03],
+	&"swing": [&"rally", -6.0, 0.0],
+	&"cry": [&"rally", -6.0, 0.03],
+	&"huff": [&"rally", -6.0, 0.03],
 	&"gasp": [&"rally", -9.0, 0.02],
 	&"swat": [&"rally", -6.0, 0.04],
 	# Four people do these all the time, so they stay under everything that matters more.
@@ -146,7 +148,7 @@ const MIX := {
 const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
-	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 2, &"rally": 8, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
+	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 2, &"rally": 10, &"call": 3, &"round": 6, &"menu": 3, &"stone": 5,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -205,11 +207,14 @@ const LONGER_WORDS := {&"how_rock": 0.3, &"how_beam": 0.45}
 # The beam has shaken the room by the time it gets someone, and the rock it cut comes down once it has passed.
 const BEAM_KO_DB := -2.0
 const RUBBLE_WAIT := 0.25
-# The racket takes this long to come round: SWING in tools/audio/sfx/rally.mjs. The more often the ball has been sent
-# back, the more it takes out of whoever does it, and each side has lungs of its own.
-const SWING := 0.12
-const GRUNTS: Array[StringName] = [&"grunt_low", &"grunt_low", &"grunt_mid", &"grunt_mid", &"grunt_top"]
-const LUNGS := [0.85, 1.2, 0.72, 1.0]
+# What a side catches the ball with, what it swings at it, how that sounds as it hits, and what comes out of whoever does
+# it. The more often the ball has been sent back, the more that takes out of them. The third and fourth side share all
+# of it with the first two, in a voice of their own.
+const GEAR: Array[Array] = [[&"rally", &"swing_strings", &"rally_hit", "cry"], [&"rally_fry", &"swing_pan", &"rally_pan", "huff"]]
+# How long a swing takes at the pitch it was made at. In the game it lasts as long as the ball hangs.
+const SWING := 0.24
+const EFFORTS := ["low", "low", "mid", "mid", "top"]
+const LUNGS := [1.05, 1.0, 0.78, 1.33]
 # From the third time on everybody watches, a little more out of breath each time, and by the eighth nothing can climb
 # any further. A knockout after this many was worth standing up for.
 const WATCHED := 3
@@ -563,8 +568,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if fresh.size() < 2:
 				_later(kind, 0.0)
 
-		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as the
-		# racket hits it. If they got a shot of their own out of it, that clicks in once the ball has gone.
+		# Someone caught a shot, or a whole fan of them, to send it back. It hangs there for a moment, and leaves as they
+		# hit it. If they got a shot of their own out of it, that clicks in once the ball has gone.
 		&"rally":
 			for block: String in ["guard", "perfect"]:
 				while _newest(block):
@@ -572,9 +577,13 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var nth := mini(value, LONGEST)
 			var higher := _step(nth - 1)
 			var hangs := -_series.cause.age
-			_soon(kind, at, 0.0, higher)
-			_soon(&"rally_hit", at, 0.0, higher, hangs - SWING / higher)
-			_soon(GRUNTS[mini(nth, GRUNTS.size()) - 1], at, 0.0, LUNGS[_series.side_of(actor)] * pow(SEMITONE, maxi(nth - GRUNTS.size(), 0)), hangs)
+			var side := _series.side_of(actor)
+			var gear := GEAR[side % GEAR.size()]
+			_soon(gear[0], at, 0.0, higher)
+			_soon(gear[1], at, 0.0, SWING / hangs)
+			_soon(gear[2], at, 0.0, higher, hangs)
+			var cry := StringName("%s_%s" % [gear[3], EFFORTS[mini(nth, EFFORTS.size()) - 1]])
+			_soon(cry, at, 0.0, LUNGS[side] * pow(SEMITONE, maxi(nth - EFFORTS.size(), 0)), hangs)
 			if nth >= WATCHED:
 				# Quiet, please.
 				_warn(&"", hangs + GASP_WAIT + 0.4)
