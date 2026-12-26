@@ -1,0 +1,33 @@
+{
+ "on": "arm",
+ "minutes": 30,
+ "commands": [
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/clip",
+   "--seed=15",
+   "--light=day",
+   "--at=butt:1+4,rescue:1+8,punt:1+4,rescue:2+8,rescue:3+8",
+   "--lead=8",
+   "--every=5",
+   "--cells=8",
+   "--view=3d",
+   "--clip=butt:1-40..rescue:3+70"
+  ],
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/day12",
+   "--seed=12",
+   "--light=day",
+   "--at=rescue:1+8,rescue:2+8",
+   "--lead=8",
+   "--every=5",
+   "--cells=8",
+   "--view=3d",
+   "--clip=off"
+  ]
+ ],
+ "revs": {}
+}
