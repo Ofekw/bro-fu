@@ -8,6 +8,9 @@ const Shots = preload("res://game/view/shot_models.gd")
 const Form = Shots.Form
 const Layer = Shots.Layer
 
+## How long a wake is before anything stretches it.
+const WAKE := 60.0
+
 
 # One of the twelve that burst out of whoever is knocked out. Side by side they make a closed star.
 static func ray() -> ArrayMesh:
@@ -26,6 +29,12 @@ static func blade() -> ArrayMesh:
 		form.points[i] = upright * form.points[i]
 		form.normals[i] = upright * form.normals[i]
 	return form.mesh()
+
+
+# What hangs in the air behind a dash: as wide as whoever left it where they are, then a long point back to where
+# they came from.
+static func wake() -> ArrayMesh:
+	return _kite(Vector3(-9, 7, WAKE), 10.5, 5.0, Vector3(1.2, 1.2, 4)).mesh()
 
 
 # A piece of a ring some 30 pixels round: a roof with a paler side outwards.

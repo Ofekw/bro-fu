@@ -1,8 +1,8 @@
 extends Node3D
 ## What a blow leaves in the air: the rays of a knockout, the plates of a shield, a dash and a block, the streaks
-## of a punch and a dive, the floor that a pair of boots breaks, and the sparks and dust of all the rest. Everything
-## has the colours of whoever it's about and lies behind the fight, just in front of the rock. White-hot means that
-## it hurts, so nothing here is white.
+## of a punch and a dive, the wake of a dash, the floor that a pair of boots breaks, and the sparks and dust of all
+## the rest. Everything has the colours of whoever it's about and lies behind the fight, just in front of the rock.
+## White-hot means that it hurts, so nothing here is white.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -31,6 +31,10 @@ const OPEN := 26.0
 const SPIN := 0.9
 # How long the streaks above a dive get.
 const DROP := 96.0
+# How long the wake of a dash is at least and at most, and how long it stays once the dash is over.
+const BRIEF := 44.0
+const WAKE := 92.0
+const CALM := 0.14
 
 
 # Something that flies off. It points the way it goes, unless it tumbles, and shrinks away.
@@ -76,8 +80,18 @@ class Piece extends RefCounted:
 		turn += spin * dt
 
 
+# The air behind a dash, from where it started to where whoever is in it has got to.
+class Wake extends RefCounted:
+	var from: Vector2
+	var to: Vector2
+	var way: Vector2
+	# Seconds since the dash was over.
+	var age := 0.0
+
+
 var _parts: Array[Part] = []
 # From the rock outwards, in pixels.
+var _wakes := _part(Models.wake(), 48, -4.0)
 var _rays := _part(Models.ray(), 192, 0.0)
 var _puffs := _part(Models.puff(), 128, 4.0)
 var _plates := _part(Models.plate(), 384, 8.0)
@@ -91,6 +105,9 @@ var _pieces: Array[Piece] = []
 # How long everyone has had their shield, and when they last blocked something.
 var _shields: Dictionary[int, float] = {}
 var _blocks: Dictionary[int, float] = {}
+var _dashes: Dictionary[int, Wake] = {}
+# Where everyone was a tick ago.
+var _places: Dictionary[int, Vector2] = {}
 var _dice := RandomNumberGenerator.new()
 
 
@@ -123,10 +140,12 @@ func tick(dt: float, eye: Vector3) -> void:
 	var share := 1.0 - AHEAD / eye.z
 	transform = Transform3D(Basis.from_scale(Vector3(share, share, share * Shots.DEPTH)), eye * (1.0 - share))
 	if _series:
+		var passed := 0.0 if _arena.turn else dt
 		for body: Fighter in _series.fighters:
 			_guard(body, dt)
 			_stream(body)
-		_fly(0.0 if _arena.turn else dt)
+			_trail(body, passed)
+		_fly(passed)
 	for part: Part in _parts:
 		part.finish()
 
@@ -135,6 +154,8 @@ func _clear() -> void:
 	_pieces.clear()
 	_shields.clear()
 	_blocks.clear()
+	_dashes.clear()
+	_places.clear()
 	_dice.seed = _arena.map_seed if _arena else 1
 
 
@@ -173,7 +194,11 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"flip":
 			_spray(at, _color(actor), 4, 125)
 		&"dash":
-			_spray(at + Vector2(0, 16 * up), _color(actor), 5, 244)
+			# There's only something to kick up where they pushed off a floor.
+			var body := _body(actor)
+			var room := body.room_below(24.0)
+			if room < 24.0:
+				_dust(at - Vector2(0, room * up), up, 5, 1.0, -signf(body.dash_way.x))
 		&"launch":
 			for pod: Vector2 in _arena.pods:
 				if absf(_arena.delta(at, pod).x) < 40:
@@ -301,12 +326,12 @@ func _spray(at: Vector2, color: Color, count: int, speed: float) -> void:
 		chip.weight = 280.0 * _arena.down
 
 
-# It rolls away to both sides, this many times as hard as after a jump.
-func _dust(at: Vector2, up: float, count := 5, force := 1.0) -> void:
+# It rolls away to both sides, or only to the one it's blown to, this many times as hard as after a jump.
+func _dust(at: Vector2, up: float, count := 5, force := 1.0, blown := 0.0) -> void:
 	for i: int in count:
 		# Big and slow by the feet, small and fast further out, or it's a string of pearls.
 		var far := _dice.randf()
-		var side := (1.0 if i % 2 else -1.0) * lerpf(0.15, 1.0, far)
+		var side := (blown if blown else 1.0 if i % 2 else -1.0) * lerpf(0.15, 1.0, far)
 		var large := Vector2(1.25, 0.8) * lerpf(4.2, 1.7, far) * sqrt(force)
 		var puff := _throw(_puffs, at + Vector2(side * 12, large.y * up), Vector2(side * 150, _dice.randf_range(4, 44) * up) * force,
 				large, [Look.hour.top[0], Look.hour.top[2]], lerpf(0.36, 0.18, far))
@@ -353,20 +378,50 @@ func _guard(body: Fighter, dt: float) -> void:
 		_rush(body, spots, radius, inks)
 
 
-# A dash guards ahead and behind, and less of both as it runs out.
+# A dash pushes its plates ahead of it, and there are fewer of them as it runs out. Only on that side, or you
+# couldn't tell which way it goes.
 func _rush(body: Fighter, spots: Array[Vector2], radius: float, inks: Array[Color]) -> void:
-	var left := body.dash / Fighter.DASH_WINDOW
-	var way := body.velocity.normalized() if body.velocity else Vector2(body.facing, 0)
-	var span := 0.13 + 1.28 * left
-	for i: int in LINKS:
-		var off := TAU * i / LINKS
-		var away := minf(absf(wrapf(off, -PI, PI)), absf(wrapf(off - PI, -PI, PI)))
-		_link(spots, way.angle() + off, radius, NARROW * clampf((span - away) / 0.3 + 0.5, 0, 1), inks)
-	var long := 14 + 44 * left
-	var streak := Shots._facing(way) * Basis.from_scale(Vector3(long / 12.0, 1.4, 1.4))
-	for side: float in [-13.0, 13.0]:
-		for spot: Vector2 in spots:
-			_chips.put(Shots._at(streak, 1.0, spot - way * (9 + long * 0.5) + way.orthogonal() * side), inks[0], inks[1])
+	var span := 0.48 + 0.92 * body.dash / Fighter.DASH_WINDOW
+	# None straight ahead, where their hand is.
+	for i: int in range(1, LINKS):
+		var off := wrapf(TAU * i / LINKS, -PI, PI)
+		_link(spots, body.dash_way.angle() + off, radius, NARROW * clampf((span - absf(off)) / 0.3 + 0.5, 0, 1), inks)
+
+
+# The way someone has come in a dash: it points back to where it started. Afterwards it stays in the air for a
+# moment and shrinks to where the dash ended.
+func _trail(body: Fighter, dt: float) -> void:
+	var wake: Wake = _dashes.get(body.id)
+	var now := _middle(body)
+	var before: Vector2 = _places.get(body.id, now)
+	_places[body.id] = now
+	if body.dash > 0 and body.hp > 0:
+		if not wake or wake.age > 0:
+			wake = Wake.new()
+			wake.from = before
+			_dashes[body.id] = wake
+		# Through a door.
+		if _arena.delta(before, now).length() > 60:
+			wake.from = now
+		wake.to = now
+		wake.way = body.dash_way
+	elif wake:
+		wake.age += dt
+	if not wake or wake.age >= CALM:
+		_dashes.erase(body.id)
+		return
+	var left := 1.0 - wake.age / CALM
+	var way := wake.way
+	# Someone who dashes against a roof doesn't get anywhere, but it still shows which way they tried, unless
+	# they've just pushed off from rock.
+	var long := BRIEF
+	while long > 0 and _arena.ground.at(wake.to - way * long):
+		long -= 4
+	long = clampf(way.dot(_arena.delta(wake.from, wake.to)), long, WAKE) * left
+	var inks := _crew(body.id, 0.0)
+	var streak := Shots._facing(-way) * Basis.from_scale(Vector3(long / Models.WAKE, sqrt(left), 1))
+	for spot: Vector2 in _flat._images(wake.to, 130):
+		_wakes.put(Shots._at(streak, 1.0, spot), inks[0], inks[1])
 
 
 # The way someone has come on a punch or a dive.

@@ -115,7 +115,7 @@ The page also turns each kind of moving part and hazard on or off: lifts, glass 
 
 **Dash any way you like.** Hold a direction and dash that way: up, down and diagonally too, in the air or off the ground. On the keyboard, your Jump key is also up. With nothing held you go the way you're facing. Every dash is as long as a level one and takes you through ledges, not through rock. On your way you take along whatever you come close to, on any side of you: shots for your gun, a loose prize, your teammate's head or the gold. CPUs do all of this too.
 
-**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. The two curved plates shrink as your guard runs out. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. Below capacity, earn one shot per incoming volley, even if you catch all three pulses of a Fan. A regular block, a ring in your own color, still stops the pulse, even for someone behind you. Glide coasts briefly after the guard ends. Hold forward to run or reverse to brake immediately.
+**Steal a shot with a perfect dash.** Dash through an incoming hit just before contact. The curved plates in front of you shrink as your guard runs out, and the trail behind you shows which way you went. Gold diamonds and a rising chime mark a perfect block. Your dash bar under your number refills sooner. Below capacity, earn one shot per incoming volley, even if you catch all three pulses of a Fan. A regular block, a ring in your own color, still stops the pulse, even for someone behind you. Glide coasts briefly after the guard ends. Hold forward to run or reverse to brake immediately.
 
 ## Winning a match
 

@@ -1282,6 +1282,24 @@ func _blows() -> void:
 		var covered := _changed(bare, image, _around(body.center(), Vector2(14, 14)))
 		if (shown > 200) != shielded or covered:
 			_fail("A shield should show round a fighter only while they have it (%s: %d pixels, %d on them)" % [shielded, shown, covered])
+	# A dash leaves a wake behind it, whichever way it goes, and it's still there for a moment when it's over.
+	for way: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2(1, 1).normalized()]:
+		body.pos = middle
+		bare = await _with_shot(null)
+		body.dash = Main.Fighter.DASH_WINDOW
+		body.dash_way = way
+		for i: int in 6:
+			body.pos += way * 15
+			pass_time.call(1)
+		var seen: Array[int] = []
+		for rest: float in [0.05, 0.0, 0.0]:
+			body.dash = rest
+			pass_time.call(0 if rest else 2 if seen.size() < 3 else 20)
+			var image := await _picture()
+			for off: float in [60.0, -46.0]:
+				seen.append(_changed(bare, image, _around(body.center() + way * off, Vector2(20, 20))))
+		if seen[1] < 250 or seen[3] < 100 or seen[0] + seen[2] + seen[4] + seen[5] > 0:
+			_fail("A dash to %s should leave a wake behind it for a moment and nothing ahead of it: %s" % [way, seen])
 	# Whoever lands from a dive breaks the floor around them. It burns at first, but only right where they are.
 	body.pos = middle
 	bare = await _with_shot(null)
