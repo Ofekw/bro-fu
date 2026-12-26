@@ -5,6 +5,7 @@ extends Node3D
 ## White-hot means that it hurts, so nothing here is white.
 
 const Arena = preload("res://game/arena.gd")
+const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/blow_models.gd")
@@ -330,7 +331,7 @@ func _hinged(soles: Vector2, side: float, way: Vector2) -> Vector2:
 # the second, so this takes it out again.
 func _lip(soles: Vector2, side: float) -> Array[Color]:
 	var crust: Color = Look.hour.chips[0]
-	var stone := _flat.debris._color(soles + Vector2(side * 16, 14 * _arena.down), _flat._soil())
+	var stone := Debris.tint_of(soles + Vector2(side * 16, 14 * _arena.down), _flat._soil())
 	var share: float = 0.05 + 0.3 * Look.hour.neon
 	return [crust, Color((stone - crust * share) / (1.0 - share), 1).clamp()]
 
@@ -344,7 +345,7 @@ func _unearth(at: Vector2, leap: Vector2, count: int, off: Vector2) -> void:
 		var side := _dice.randf_range(off.x, off.y) * (1 if i % 2 else -1)
 		var inks: Array[Color] = [Look.hour.chips[0], Look.hour.chips[1]]
 		if i % 3:
-			var stone := _flat.debris._color(at + Vector2(side * 20, _dice.randf_range(10, 40) * _arena.down), _flat._soil())
+			var stone := Debris.tint_of(at + Vector2(side * 20, _dice.randf_range(10, 40) * _arena.down), _flat._soil())
 			inks = [stone, Color(stone * deep.a + deep, 1)]
 		var clod := _throw(_clods, at + Vector2(side * 20, 0), leap.rotated(side) * lerpf(1.0, 0.5, big),
 				Vector2(1, _dice.randf_range(0.65, 1)) * lerpf(0.4, 0.95, big), inks, _dice.randf_range(0.4, 0.6))

@@ -119,7 +119,7 @@ func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
 		var velocity := out * _rng.randf_range(80, 430) - Vector2(0, 150 * down)
 		var from := at + out * radius * _rng.randf_range(0.1, 0.7)
 		var size := _rng.randi_range(3, 6) if i % 3 else _rng.randi_range(7, 11)
-		_stone(from, velocity, size, _rng.randf_range(0.45, 1.05), _color(from, soil))
+		_stone(from, velocity, size, _rng.randf_range(0.45, 1.05), tint_of(from, soil))
 
 
 # Pebbles drop off the bottom of a piece of rock that has come loose, more the wider it is. First
@@ -149,7 +149,7 @@ func shed(island: Arena.Ground.Island, soil: Callable, arena: Arena) -> void:
 func _shed(from: Vector2, shower: bool, soil: Callable, arena: Arena) -> void:
 	var at := from + Vector2(0, CELL * arena.down)
 	var size := _rng.randi_range(4, 7) if shower else _rng.randi_range(3, 4)
-	_stone(arena.wrap_point(at), Vector2(_rng.randf_range(-24, 24), 0), size, _rng.randf_range(0.4, 0.8), _color(at, soil))
+	_stone(arena.wrap_point(at), Vector2(_rng.randf_range(-24, 24), 0), size, _rng.randf_range(0.4, 0.8), tint_of(at, soil))
 
 
 # What a falling piece loses against the ground flies up and out from under it.
@@ -180,7 +180,7 @@ func _fly(piece: Boulder, at: Vector2, aside: Vector2, drop: Vector2, soil: Call
 	var out := (at.x - box.get_center().x) / box.size.x * 2.0
 	var velocity := Vector2(out * aside.x + _rng.randf_range(-aside.y, aside.y), _rng.randf_range(drop.x, drop.y) * arena.down)
 	var size := _rng.randi_range(4, 7) if _rng.randi() % 3 else _rng.randi_range(9, 13)
-	_stone(arena.wrap_point(at), velocity, size, _rng.randf_range(0.5, 1.1), _color(at - Vector2(0, piece.fallen), soil))
+	_stone(arena.wrap_point(at), velocity, size, _rng.randf_range(0.5, 1.1), tint_of(at - Vector2(0, piece.fallen), soil))
 
 
 # Somewhere in one of the cells of the rock, or of a loose piece where that has got to.
@@ -191,19 +191,19 @@ func _within(rock: Arena.Ground, cell: int) -> Vector2:
 func _stone(at: Vector2, velocity: Vector2, size: int, life: float, stone: Color) -> void:
 	var bit := _emit(Kind.RUBBLE, at, velocity, stone, size, life)
 	bit.turn *= 3.0 / size if size > 5 else 0.6
-	bit.tones = _light(stone)
+	bit.tones = light(stone)
 
 
-# The colour for a stone from here. Only shots are bright. The seams between layers are too, so it
-# takes the darker of two spots.
-func _color(from: Vector2, soil: Callable) -> Color:
+## The colour for a stone from here. Only shots are bright. The seams between layers are too, so it
+## takes the darker of two spots.
+static func tint_of(from: Vector2, soil: Callable) -> Color:
 	var stone: Color = soil.call(from)
 	var below: Color = soil.call(from + Vector2(0, 12))
 	return below if below.get_luminance() < stone.get_luminance() else stone
 
 
-# What the 3D rock's light makes of a colour, as in light.gdshaderinc.
-static func _light(stone: Color) -> Array[PackedColorArray]:
+## What the 3D rock's light makes of a colour in the sun, half in it and out of it, as in light.gdshaderinc.
+static func light(stone: Color) -> Array[PackedColorArray]:
 	var gain: Vector3 = Look.hour.mid_gain
 	var lift: Vector3 = Look.hour.mid_lift
 	var deep: Color = Look.hour.deep

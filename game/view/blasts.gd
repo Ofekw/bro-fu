@@ -1,13 +1,14 @@
 extends Node3D
 ## The bang of a bundle of dynamite. It bursts out white, then fire fills the ring for exactly as long as it hurts:
-## white-hot in the middle, and the colour of whoever lit it all the way out. The moment it's harmless it's smoke, which
-## rises, shrinks and is gone. Splinters of the sticks fly off. A pale wave rolls on past the ring as far as people are
-## thrown, and they trail smoke for as long as they fly. All of it lies behind the fighters, so it never covers anyone.
+## white-hot in the middle, and the colour of whoever lit it all the way out. The moment it's harmless it blows away as
+## smoke, so the hole it made is there to see. The rock out of that hole flies off in lumps, along with splinters of the
+## sticks, and everyone it throws trails smoke for as long as they fly. All of it lies behind the fighters.
 
 const Arena = preload("res://game/arena.gd")
 const Blast = preload("res://game/blast.gd")
 const Blows = preload("res://game/view/blows.gd")
 const Charges = preload("res://game/view/props/charges.gd")
+const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Forms = preload("res://game/view/shot_models.gd")
 const Look = preload("res://game/view/look.gd")
@@ -27,9 +28,9 @@ const FLASH := 0.03
 const GROWS := 0.06
 # How long the smoke takes to go once it has stopped hurting, how far up it gets and how far its puffs are blown
 # apart, next to the ring.
-const COOLS := 0.34
-const RISE := 0.4
-const PARTS := 0.4
+const COOLS := 0.17
+const RISE := 0.25
+const PARTS := 0.6
 # How far the outline sticks out, and how far behind the rest it lies, in pixels.
 const EDGE := 3.0
 const UNDER := -20.0
@@ -39,10 +40,9 @@ const INSIDE := [0.46, 0.34, 0.4]
 const CORE := 0.5
 # Anything smaller than this has fewer facets.
 const SMALL := 0.31
-# How long the wave takes to get as far as it throws people, and how thick its line is at first, next to that of a
-# warning. Nothing about it is white, because it doesn't hurt.
-const WAVE := 0.15
-const THICK := 3.2
+# The lumps of rock, by their size in pixels, and how fast the smallest and the largest fly.
+const LUMPS := [21.0, 17.0, 17.0, 13.0, 13.0, 13.0, 9.0, 9.0, 9.0, 7.0, 7.0, 7.0]
+const SPEED := Vector2(760, 420)
 # How far apart the puffs behind someone who's flying are, how large they start and how long they last.
 const GAP := 9.0
 const PUFF := 6.0
@@ -62,10 +62,8 @@ class Lump extends RefCounted:
 	# The way its facets lie, and what it rolls round.
 	var pose: Basis
 	var axle: Vector3
-	# How much of the smoke's time it lasts, and the smaller puffs it sprouts by then: where they end up and how large,
-	# both next to its own size.
+	# How much of the smoke's time it lasts.
 	var lasts: float
-	var buds: Array[Vector3] = []
 
 
 class Fire extends RefCounted:
@@ -74,6 +72,8 @@ class Fire extends RefCounted:
 	var lumps: Array[Lump] = []
 	# Seconds since it stopped hurting.
 	var cooled := 0.0
+	# Where there was rock inside the ring before it went off.
+	var rock: Array[Vector2] = []
 
 
 var _parts: Array[Part] = []
@@ -87,7 +87,7 @@ var _bursts := _part(_burst(Layer.OWNER), 32, Look.blow())
 var _burst_edges := _part(_burst(Layer.INK), 16, Look.blow())
 var _splinters := _part(Models.shard(), 64, Look.blow(), 44.0)
 var _sparks := _part(Models.chip(), 96, Look.blow(), 46.0)
-var _waves := _part(Forms.ring([0.0], PI, 24, Forms.WARNING), 16, Look.mark(), 2.0 * UNDER)
+var _stones := _part(_stone(3), 64, Look.blow(), 36.0)
 var _trails := _part(Models.puff(), 384, Look.blow())
 var _flat: Overlay
 var _series: Series
@@ -136,6 +136,22 @@ static func _ball(rounds: int, rough: float, layer: int) -> ArrayMesh:
 	return form.mesh()
 
 
+# A lump of rock with a radius of 1. It only ever turns like a wheel, so its outline can be a flat sheet behind it.
+static func _stone(key: int) -> ArrayMesh:
+	var form := Forms.Form.new()
+	var ball := Shape.sphere(0, 0.5, key)
+	var corners := PackedVector2Array()
+	for i: int in range(0, ball.size(), 3):
+		form.tri(ball[i], ball[i + 1], ball[i + 2], Layer.OWNER)
+	for corner: Vector3 in ball:
+		corners.append(Vector2(corner.x, corner.y))
+	var rim := Geometry2D.convex_hull(corners)
+	# It ends where it starts.
+	rim.resize(rim.size() - 1)
+	form.plate(rim, 0.18, -1.0, Layer.INK)
+	return form.mesh()
+
+
 # A flat star with uneven tips, the longest of them 1 from the middle.
 static func _burst(layer: int) -> ArrayMesh:
 	var form := Forms.Form.new()
@@ -181,8 +197,6 @@ func tick(dt: float, eye: Vector3) -> void:
 			_flash(fire)
 		else:
 			_billow(fire, since, maxf(0.01, 1.0 - since / Blast.LASTS))
-		if since < WAVE:
-			_roll_out(fire, since / WAVE)
 	_fires = _fires.filter(func(fire: Fire) -> bool: return fire.cooled < COOLS)
 	for piece: Blows.Piece in _pieces:
 		for spot: Vector2 in _flat._images(piece.at, 40):
@@ -209,6 +223,8 @@ func _event(kind: StringName, _actor: int, target: int, at: Vector2, value: int)
 			_clear()
 		&"blast":
 			_go_off(_series.cause as Blast)
+		&"dig" when _fires and _series.cause == _fires[-1].blast:
+			_break_out(_fires[-1])
 		&"fling":
 			_flyers[_series.fighters[_series.players.find(target)]] = at
 
@@ -231,18 +247,43 @@ func _go_off(blast: Blast) -> void:
 		var lump := _lump(angle, 1.0 - size, size, _dice.randf_range(-7, 7) - 14.0 * size, _dice.randf_range(0.7, 1.0))
 		fire.lumps.append(lump)
 		angle += PI * size / whole
-		var way := _dice.randf_range(0, TAU)
-		for i: int in 3:
-			way += _dice.randf_range(0.7, 1.3) * TAU / 3
-			var bud := Vector2.from_angle(way) * _dice.randf_range(0.7, 0.95)
-			lump.buds.append(Vector3(bud.x, bud.y, _dice.randf_range(0.4, 0.75)))
 	# The middle clears first, so everyone sees at once where they can go again.
 	for size: float in INSIDE:
 		angle += TAU / INSIDE.size()
-		fire.lumps.append(_lump(angle, 0.36, size, 18.0, 0.36))
-	fire.lumps.append(_lump(angle, 0.05, CORE, 28.0, 0.26))
+		fire.lumps.append(_lump(angle, 0.36, size, 18.0, 0.3))
+	fire.lumps.append(_lump(angle, 0.05, CORE, 28.0, 0.2))
+	for i: int in 3 * LUMPS.size():
+		var spot := blast.pos + Vector2.from_angle(i * 2.4 + fire.turn) * Blast.REACH * sqrt((i + 0.5) / (3 * LUMPS.size()))
+		if _arena.ground.at(spot):
+			fire.rock.append(spot)
 	_fires.append(fire)
 	_scatter(blast)
+
+
+# The hole is there now. The rock that's gone flies out of it, each lump in the colour of its layer. They only go
+# where there's air, so none of them comes through a wall.
+func _break_out(fire: Fire) -> void:
+	var blast := fire.blast
+	var left := fire.rock.filter(func(spot: Vector2) -> bool: return not _arena.ground.at(spot))
+	var soil := _flat._soil()
+	for size: float in LUMPS:
+		if not left:
+			break
+		var from: Vector2 = left.pop_at(_dice.randi_range(0, left.size() - 1))
+		var way := Vector2(blast.way).rotated(_dice.randf_range(-0.6, 0.6))
+		for i: int in 6:
+			var other := (from - blast.pos).rotated(_dice.randf_range(-0.9, 0.9)).normalized()
+			if _arena.ground.open(blast.pos, other * 1.6 * Blast.REACH):
+				way = other
+				break
+		var tones := Debris.light(Debris.tint_of(from, soil))
+		var speed := lerpf(SPEED.x, SPEED.y, inverse_lerp(LUMPS[-1], LUMPS[0], size)) * _dice.randf_range(0.7, 1.15)
+		var stone := _throw(_stones, blast.pos + (from - blast.pos) * 0.7, way * speed - Vector2(0, 110 * _arena.down),
+				Vector2(size, size * _dice.randf_range(0.72, 0.95)), [tones[0][0], Color(tones[2][0], 1)], _dice.randf_range(0.6, 0.9))
+		stone.weight = 1500.0 * _arena.down
+		stone.drag = 0.6
+		stone.turn = _dice.randf_range(0, TAU)
+		stone.spin = _dice.randf_range(5, 14) * (1 if _dice.randf() < 0.5 else -1)
 
 
 func _lump(angle: float, out: float, size: float, lift: float, lasts: float) -> Lump:
@@ -290,13 +331,6 @@ func _flash(fire: Fire) -> void:
 		_bursts.put(Shots._at(pose, 0.82 * Blast.REACH, spot, 4.0), Look.HOT, Look.HOT)
 
 
-# The wave gets thinner on its way out, and there's nothing left of it where it no longer throws anyone.
-func _roll_out(fire: Fire, t: float) -> void:
-	var out := lerpf(Blast.REACH, Blast.FLING_REACH, _slows(t))
-	for spot: Vector2 in _flat._images(fire.blast.pos, out + 10):
-		_waves.put(Shots._at(Basis(Vector3.BACK, fire.turn), 1.0, spot), Color(Look.CREAM, 0), Color(out, THICK * (1.0 - t), 0, 0))
-
-
 # The same smoke the fire turns into, hanging in the air along the way they've come. Puffs of one size in a neat row
 # look like beads.
 func _trail() -> void:
@@ -314,7 +348,7 @@ func _trail() -> void:
 			puff.swell = 10.0
 
 
-# The same lumps burn and are then blown apart as smoke. How hot they are goes from 1 at the bang to 0 when it stops
+# The same lumps burn and are then blown away as smoke. How hot they are goes from 1 at the bang to 0 when it stops
 # hurting, and on to -1 when the last is gone. Smoke is round and loses its outline, because anything rough with an
 # outline looks like a rock that's about to fall on someone.
 func _billow(fire: Fire, since: float, heat: float) -> void:
@@ -322,10 +356,9 @@ func _billow(fire: Fire, since: float, heat: float) -> void:
 	var out := lerpf(0.8, 1.0, _slows(minf(1.0, (since - FLASH) / GROWS))) * (1.0 + PARTS * _slows(gone))
 	var roll := 0.0 if _flat.still else since * 3.2
 	var line := EDGE * (1.0 - 6.0 * gone)
-	var sprouts := _slows(minf(1.0, 5.0 * gone))
 	for lump: Lump in fire.lumps:
-		var left := 1.0 - pow(gone / lump.lasts, 1.4)
-		if left <= 0.02:
+		var left := pow(maxf(0.0, 1.0 - gone / lump.lasts), 1.3)
+		if not left:
 			continue
 		var at := lump.at * out - Vector2(0, RISE * (0.6 + lump.size) * _slows(gone) * _arena.down)
 		var size := lump.size * left * Blast.REACH
@@ -335,14 +368,10 @@ func _billow(fire: Fire, since: float, heat: float) -> void:
 		var edge := _chunk_edges if small else _lump_edges
 		var whose := Color(fire.blast.caster.id, 0, 0)
 		# All the outlines lie behind all the lumps, so they run round the whole of it instead of round each.
-		for spot: Vector2 in _flat._images(fire.blast.pos + at * Blast.REACH, 1.7 * size + EDGE):
+		for spot: Vector2 in _flat._images(fire.blast.pos + at * Blast.REACH, size + EDGE):
 			ball.put(Shots._at(pose, size, spot, lump.lift), Color(at.x, -at.y, heat), whose)
 			if line > 0:
 				edge.put(Shots._at(Basis.from_scale(Vector3(1, 1, 0.02)) * pose, size + line, spot, UNDER), Look.INK, Color(Look.INK, 1))
-			if heat <= 0:
-				for bud: Vector3 in lump.buds:
-					var beside := spot + Vector2(bud.x, bud.y) * size * sprouts
-					ball.put(Shots._at(pose, size * bud.z, beside, lump.lift), Color(at.x, -at.y, heat), whose)
 
 
 # Fast at first, and at rest by the end.
