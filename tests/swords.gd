@@ -89,6 +89,7 @@ func _initialize() -> void:
 	_check_throw()
 	_check_draw()
 	_check_leap()
+	_check_buried()
 	_check_freeze()
 	_check_sent_back()
 	_check_throws_meet()
@@ -110,6 +111,8 @@ func _initialize() -> void:
 	_check_mercy()
 	_check_timing()
 	_check_company()
+	_check_walled_in()
+	_check_cave()
 	_check_buttons()
 	Bindings.swords = false
 	_game = null
@@ -257,6 +260,18 @@ func _check_leap() -> void:
 		_ticks(40)
 		if ("fetch 0" in _said) == walled:
 			_fail("A sword 40 px away, %s: %s" % ["behind a wall" if walled else "with nothing in between", _said])
+
+
+# With its handle in the rock it's whatever sticks out that jumps.
+func _check_buried() -> void:
+	_pair(600)
+	var body := _game.fighters[0]
+	Stage.rock(_game.arena, body.pos + Vector2(12, -96), body.pos + Vector2(36, -56))
+	Stage.rock(_game.arena, body.pos + Vector2(36, -96), body.pos + Vector2(52, 0))
+	body.sword._stand(body.pos + Vector2(30, -46), Vector2.DOWN, 0.0)
+	_ticks(40)
+	if "fetch 0" not in _said:
+		_fail("A sword beside them with its handle in the rock: %s, at %s" % [_said, body.sword.pos])
 
 
 # Everything stands still for a moment when somebody is cut, and what they press meanwhile still counts.
@@ -1107,6 +1122,51 @@ func _check_company() -> void:
 			if most[0] * STEP > 3.0 or most[1] * STEP > 0.6:
 				_fail("%s, seed %d: one stays in the same place for %.1f s or runs into a wall for %.1f s" % [
 					Rules.SKILL_NAMES[skill], key, most[0] * STEP, most[1] * STEP])
+
+
+# With rock all round their sword, computers get it out with their fists.
+func _check_walled_in() -> void:
+	for skill: Rules.Skill in [Rules.Skill.CHILLER, Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+		var took: Array[float] = []
+		for key: int in 6:
+			_pair(600)
+			for box: Rect2 in [Rect2(184, 560, 24, 88), Rect2(272, 560, 24, 88), Rect2(184, 536, 112, 24)]:
+				Stage.rock(_game.arena, box.position, box.end, Arena.Ground.DIRT)
+			_game.fighters[0].sword.plant(Vector2(240, Stage.FLOOR))
+			took.append(_fetching(key, skill, 720))
+		took.sort()
+		print("Out of the rock with %s: %s s" % [Rules.SKILL_NAMES[skill], took])
+		if took[-1] >= 12.0:
+			_fail("%s doesn't get at a sword with rock all round it" % Rules.SKILL_NAMES[skill])
+
+
+# On the way down a shaft there's a cave in its wall, and their sword is in there.
+func _check_cave() -> void:
+	for skill: Rules.Skill in [Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+		var most := 3.0 if skill == Rules.Skill.CRACKED else 6.0
+		for key: int in 12:
+			_pair(600)
+			for box: Rect2 in [Rect2(272, 136, 32, 512), Rect2(376, 136, 104, 264), Rect2(376, 448, 104, 200), Rect2(456, 400, 24, 48)]:
+				Stage.rock(_game.arena, box.position, box.end)
+			var body := _game.fighters[0]
+			body.center_on(Vector2(340, 150 + key * 8))
+			body.ground = null
+			body.sword.plant(Vector2(440, 448))
+			if _fetching(key, skill, roundi(most * 60)) >= most:
+				_fail("%s gets its sword out of a cave within %d seconds, seed %d" % [Rules.SKILL_NAMES[skill], most, key])
+
+
+# How long a computer takes to get its sword back, with nobody near.
+func _fetching(key: int, skill: Rules.Skill, most: int) -> float:
+	var body := _game.fighters[0]
+	var brain := Cpu.new(key, 0, skill)
+	_game.controls.seats[0].assign(Controls.CPU)
+	for tick: int in most:
+		_think([body], [brain])
+		_ticks(1)
+		if body.sword.in_hand():
+			return snappedf(tick * STEP, 0.01)
+	return most * STEP
 
 
 # Everything there is to know about everyone but this one.

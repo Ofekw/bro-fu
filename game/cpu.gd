@@ -184,6 +184,22 @@ const STRIDE := 24.0
 # How often to dive at somebody underneath, with a sword and without.
 const DIVES := 0.05
 const DIVES_BARE := 0.4
+# How much closer than this to a sword we needn't get: from there it jumps into our hand.
+const NEARLY := 24.0
+# After this long without our sword, a punch-up with somebody who has lost theirs too can wait.
+const BOUT := 2.5
+# Falling faster than this, a gap in the wall goes by too quickly to steer into. A dash gets there from this far off and ends
+# this far inside.
+const PLUNGE := 260.0
+const DASH_IN := 150.0
+const INSIDE := 24.0
+# How much farther than a blast gets our middle has to be.
+const TO_SPARE := 22.0
+# How long to punch at the same bit of rock before giving up on it.
+const STUBBORN := 4.0
+# How far ahead to look for the end of the floor while wandering about, and how many steps down is no harm.
+const BRINK: Array[int] = [24, 44, 64]
+const KERB := 2
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -281,6 +297,16 @@ var _opens := -1.0
 # How well we fight, and how late we see everyone else.
 var _habits: Habits
 var _eyes: Eyes
+# The swords that hum which we've had a chance to notice, and the ones we have.
+var _heard: Array[Perks.Fuse] = []
+var _humming: Array[Perks.Fuse] = []
+# Whether there's no way on foot to where we're going, and whether that's why we're punching our way to our sword, which was
+# here when we began. The bit of rock we're punching at, and since when.
+var _cut_off := false
+var _digs := false
+var _lies_at := Vector2.INF
+var _punched := Vector2.INF
+var _since := 0.0
 
 
 func _init(key: int, id: int, skill := Rules.Skill.CRACKED) -> void:
@@ -310,6 +336,10 @@ func reset_intent(map: int) -> void:
 	_nimble = false
 	_opens = -1.0
 	_bolt_left = 0.0
+	_digs = false
+	_lies_at = Vector2.INF
+	_heard.clear()
+	_humming.clear()
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
@@ -319,7 +349,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if fences:
 		_habits.watch(dt, game, body)
 	_play(dt, game, body, seat)
-	if (_fuses or _rolling) and body.hp > 0 and not game.arena.turn:
+	if (_fuses or _rolling or (_humming and not game.arena.lies)) and body.hp > 0 and not game.arena.turn:
 		_heed(dt, game, body, seat)
 	else:
 		_bolt_left = 0.0
@@ -646,7 +676,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	if rival and _strikes(stage, body, seat, rival):
 		return
-	if _keen and _overhead(game, body):
+	if not armed and _slips_in(stage, body, seat):
+		return
+	if _keen and _overhead(game, body, not armed):
 		_jump_time = 0.0
 		seat.button(Controls.JUMP, false)
 		seat.button(Controls.DROP, true)
@@ -682,19 +714,20 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	elif _habits.puzzled > 0.0 and not _comes_back(game, body):
 		# Get away from whoever did that until we know where it is, unless we've lost our head too.
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
-		_ambles(game, body, seat, -signf(gap.x) if gap.length() < DUEL and not _habits.panics() else _habits.stroll())
+		_ambles(game, body, seat, -signf(gap.x) if gap.length() < DUEL and not _habits.panics() else _stays_up(stage, body, _habits.stroll()))
 		return
 	elif not armed and not (rival and _comes_back(game, body)):
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
-		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and _sees(stage, body, rival):
+		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and body.sword.away < BOUT and _sees(stage, body, rival):
 			travel = _trek(stage, body, rival.pos)
 		else:
-			travel = _trek(stage, body, _hilt(stage, body.sword))
+			travel = _fetches(stage, body)
 			if rival and not _open(rival) and gap.length() < ESCAPE:
 				# Past them in a dash, or away from them until we can.
 				if body.recharge > 0.0 and travel.x * gap.x > 0.0:
 					travel = Vector2(-signf(gap.x) * 106.0, travel.y)
 					_leg = Vector2.INF
+					_rock = Vector2.INF
 				elif body.recharge <= 0.0 and _rng.randf() < 0.4:
 					_dash_at(body, seat, travel)
 					return
@@ -755,6 +788,53 @@ func _ambles(game: Series, body: Fighter, seat: Controls.Seat, way: float) -> vo
 		_jump_time = 0.1
 		seat.button(Controls.JUMP, true)
 	_steer(game, body, seat, Vector2(way * 106.0, 0), false, false)
+
+
+# Which way to wander without walking off the edge: this way, the other way, or not at all.
+func _stays_up(stage: Arena, body: Fighter, way: float) -> float:
+	if not way or not body.ground:
+		return way
+	var paths := stage.paths()
+	for side: float in [way, -way]:
+		if BRINK.all(func(far: int) -> bool: return paths.height[paths.node_at(body.center() + Vector2(side * far, 0))] <= KERB):
+			return side
+	return 0.0
+
+
+# On the way down there's no time to think: dash in at the gap in the wall that we have to get through, or right to our sword,
+# before we've fallen past it. Returns whether we do.
+func _slips_in(stage: Arena, body: Fighter, seat: Controls.Seat) -> bool:
+	var pace := body.velocity.y * stage.down
+	if pace < PLUNGE or body.ground or body.busy or body.dash > 0.0 or body.recharge > 0.0 or not _habits.brisk or _habits.puzzled > 0.0:
+		return false
+	var middle := body.center()
+	if _led and _bend:
+		var side := signf(_bend)
+		var gap := stage.delta(middle, _mouth)
+		var trip := gap.x + side * INSIDE
+		if absf(gap.y) < 40.0 and trip * side > 0.0 and absf(trip) < DASH_IN and body.wall * side >= 0.0 \
+				and stage.ground.sweep(middle - Vector2(0, 4 * stage.down), Vector2(trip, 0), Vector2(6, 12)).x > 1:
+			_leg = stage.wrap_point(middle + Vector2(trip, 0))
+			_dash_at(body, seat, Vector2(side, 0))
+			return true
+	var sword := body.sword
+	if sword.state != Sword.State.STUCK:
+		return false
+	var off := stage.delta(middle, sword.ends()[0])
+	var below := off.y * stage.down
+	if below < -Sword.LEAP or below > 60.0 or absf(off.x) > DASH_IN or body.wall * off.x < 0.0 or not _straight(stage, body, _just_short(stage, middle, off)):
+		return false
+	if absf(off.x) - Sword.LEAP < Fighter.SPEED * (below + Sword.LEAP) / pace * 0.7:
+		# We'll come past close enough as it is.
+		return false
+	_leg = stage.wrap_point(middle + off)
+	_dash_at(body, seat, off)
+	return true
+
+
+# As far as we have to go to have it jump into our hand.
+func _just_short(stage: Arena, middle: Vector2, off: Vector2) -> Vector2:
+	return stage.wrap_point(middle + off - off.limit_length(NEARLY))
 
 
 # Whether it's worth keeping just out of their reach for now. Whoever can't slash back is worth going in for at once.
@@ -890,11 +970,31 @@ func _throw_way(stage: Arena, body: Fighter, rival: Fighter) -> Vector2:
 	return gap + rival.estimated_travel(flight, Fighter.SPEED)
 
 
-# Where to stand to take it back: its handle is what sticks out of the rock. While it's in the air, that's where it's going.
-func _hilt(stage: Arena, sword: Sword) -> Vector2:
+# Where to stand to take it back, by the end that sticks out of the rock. While it's in the air, that's where it's going.
+func _hilt(stage: Arena, sword: Sword, end := 0) -> Vector2:
 	if sword.state == Sword.State.FLYING:
 		return sword.lands()
-	return stage.wrap_point(sword.pos - sword.way * sword.length * 0.5 + Vector2(0, Fighter.HALF_HEIGHT * stage.down))
+	return stage.wrap_point(sword.ends()[end] + Vector2(0, Fighter.HALF_HEIGHT * stage.down))
+
+
+# Head for our own sword. If there's no way to one end of it, try the others, and if there's none at all, punch one.
+func _fetches(stage: Arena, body: Fighter) -> Vector2:
+	var sword := body.sword
+	if _lies_at != sword.pos:
+		_lies_at = sword.pos
+		_digs = false
+	if sword.state == Sword.State.FLYING:
+		return _trek(stage, body, _hilt(stage, sword))
+	var paths := stage.paths()
+	# In a half-dug tunnel there's no telling whether there's another way, so carry on.
+	if not _digs or not paths.tough[paths.node_at(body.center())]:
+		for end: int in sword.ends().size():
+			var travel := _trek(stage, body, _hilt(stage, sword, end))
+			if not _cut_off:
+				_digs = false
+				return travel
+		_digs = true
+	return _trek(stage, body, _hilt(stage, sword), true)
 
 
 # Right at them, or to where they have to go: the sword they've lost.
@@ -989,6 +1089,7 @@ func _length(stage: Arena, body: Fighter, feet: Vector2) -> float:
 # spare. Works out what the next stretch takes, and returns it.
 func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	_led = true
+	_cut_off = false
 	if _ride >= 0:
 		var landing := Vector2(stage.landings[_ride].x, stage.landings[_ride].y - Fighter.HALF_HEIGHT)
 		var ahead := stage.delta(body.center(), landing)
@@ -1005,11 +1106,15 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 	var there := paths.node_at(goal)
 	# Someone far away can move a few steps before it changes which way to go.
 	var search := paths.ask(here, there, dig, mini(paths.apart(here, there) / 4, 4))
+	if body.sword and search and search.goal != there and search.cost[here] >= Paths.NONE:
+		# That there's no way to a step beside it says nothing about this one.
+		search = paths.ask(here, there, dig)
 	if not search and _last_leg.is_finite():
 		# Carry on the same way until there's an answer.
 		_leg = _last_leg
 		return stage.delta(body.center(), _leg)
 	if not search or search.cost[here] >= Paths.NONE:
+		_cut_off = search != null and not paths.tough[here]
 		return stage.delta(body.pos, feet)
 	if _mark < 0 or search.cost[here] < 30 or (search.knows(_mark) and search.cost[here] + 12 <= search.cost[_mark]):
 		_mark = here
@@ -1424,12 +1529,15 @@ func _clears_line(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	return true
 
 
-# Whether a dive from here would come down on someone's head.
-func _overhead(game: Series, body: Fighter) -> bool:
+# Whether a dive from here would come down on someone's head. Without our sword it's only worth it to get theirs out of their
+# hand.
+func _overhead(game: Series, body: Fighter, bare := false) -> bool:
 	if body.ground or body.busy or body.dash > 0:
 		return false
 	for rival: Fighter in game.fighters:
 		if rival.side == body.side or not rival.hp or rival.entry > 0 or rival.dash > 0 or absf(rival.velocity.x) > DIVE_PACE:
+			continue
+		if bare and not rival.sword.in_hand():
 			continue
 		var gap := game.arena.delta(body.pos, rival.center())
 		var drop := gap.y * body.down
@@ -1755,6 +1863,8 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 		if gap.length() < (body.sword.reach if body.sword else 110.0):
 			seat.aim = gap.normalized()
 			seat.button(Controls.ATTACK, true)
+	elif _rock.is_finite() and body.sword and not body.sword.in_hand() and _punches_through(stage, body, seat):
+		return
 	var gold := _gold_comes(game, body)
 	if gold and body.recharge <= 0 and not body.undead and _rng.randf() < GOLD_CATCH:
 		# In a dash they catch it.
@@ -1794,6 +1904,28 @@ func _steer(game: Series, body: Fighter, seat: Controls.Seat, travel: Vector2, s
 			seat.button(Controls.JUMP, true)
 
 
+# Punch at the nearest bit of the rock that's in our way. Returns whether we do.
+func _punches_through(stage: Arena, body: Fighter, seat: Controls.Seat) -> bool:
+	var best := Vector2.INF
+	for x: int in [-4, 4]:
+		for y: int in [-12, -4, 4, 12]:
+			var at := stage.wrap_point(_rock + Vector2(x, y))
+			var gap := stage.delta(body.center(), at)
+			if stage.ground.at(at) and gap.length() < best.length():
+				best = gap
+	if best.length() > Fighter.FIST_REACH + 8.0:
+		return false
+	if _punched != _rock:
+		_punched = _rock
+		_since = _clock
+	if _clock - _since > STUBBORN:
+		return false
+	_stalled = 0.0
+	seat.aim = best.normalized()
+	seat.button(Controls.ATTACK, body.windup <= 0.0)
+	return true
+
+
 func _dash_along(body: Fighter, seat: Controls.Seat, way: Vector2) -> void:
 	seat.bearing = Vector2(way.x, way.y * body.down).normalized()
 	seat.button(Controls.DODGE, true)
@@ -1822,7 +1954,8 @@ func _snatches(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 func _wanted(game: Series, body: Fighter) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	if body.sword and not body.sword.in_hand() and _habits.puzzled <= 0.0:
-		spots.append(body.sword.pos)
+		var middle := body.center()
+		spots.append(_just_short(game.arena, middle, game.arena.delta(middle, body.sword.ends()[0])))
 	if game.pinata and game.pinata.catchable():
 		spots.append(game.pinata.soon(0.1))
 	if game.mode == Series.Mode.PAY and not game.job.carrier and (not game.job.gold or game.job.gold.catchable(body)):
@@ -1862,6 +1995,16 @@ func _look_out(game: Series, body: Fighter) -> void:
 				_rolling.erase(stone)
 		elif stone.digger == body.id or far < SEE_STONE and _rng.randf() < NOTICE_STONE:
 			_rolling.append(stone)
+	if not game.perks:
+		return
+	if not game.perks.fuses:
+		_heard.clear()
+	for fuse: Perks.Fuse in game.perks.fuses:
+		if fuse in _heard or game.side_of(fuse.sword.by) == body.side:
+			continue
+		_heard.append(fuse)
+		if _habits.hears():
+			_humming.append(fuse)
 
 
 # If what we're about to do would get us caught in a blast or run over, do something else.
@@ -1869,6 +2012,9 @@ func _heed(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	for blast: Blast in _fuses.duplicate():
 		if blast not in game.pulses:
 			_fuses.erase(blast)
+	for fuse: Perks.Fuse in _humming.duplicate():
+		if fuse not in game.perks.fuses:
+			_humming.erase(fuse)
 	var stage := game.arena
 	for stone: Arena.Roller in _rolling.duplicate():
 		if stone not in stage.rollers:
@@ -1926,7 +2072,14 @@ func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Vector2:
 		if stage.delta(stone.pos, body.center()).length() < 460:
 			coming.append(stone)
 			latest = maxf(latest, Arena.Roller.FORESEEN)
-	if not near and not coming:
+	var humming: Array[Perks.Fuse] = []
+	for fuse: Perks.Fuse in _humming:
+		var far := stage.delta(fuse.at, body.center()).length()
+		# Our own goes quiet once we have it, so that's worth a try if there's time.
+		if far < fuse.reach + 160 + 430 * fuse.left and (fuse.sword != body.sword or far > Fighter.SPEED * fuse.left + Sword.LEAP):
+			humming.append(fuse)
+			latest = maxf(latest, fuse.left)
+	if not near and not coming and not humming:
 		return Vector2.INF
 	var ahead := Foresight.new(body, seat, latest)
 	for stone: Arena.Roller in coming:
@@ -1945,6 +2098,11 @@ func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Vector2:
 					break
 				return blast.pos
 			time += Foresight.BEAT
+	for fuse: Perks.Fuse in humming:
+		var middle := stage.wrap_point(fuse.at + (fuse.sword.velocity * fuse.left if fuse.flies else Vector2.ZERO))
+		var off := stage.delta(middle, ahead.at(fuse.left))
+		if off.length() < fuse.reach + TO_SPARE and fuse.left + 0.03 >= ahead.dashing and stage.shot_cover(middle, off).fraction > 1:
+			return middle
 	return Vector2.INF
 
 

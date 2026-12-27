@@ -278,8 +278,17 @@ func point() -> Vector2:
 	return pos + way * length * 0.5
 
 
-func hilt() -> Vector2:
-	return stage.wrap_point(pos - way * length * 0.5)
+## The places to take it by: its handle, its middle and its point, with whatever is buried in the rock last.
+func ends() -> Array[Vector2]:
+	var free: Array[Vector2] = []
+	var buried: Array[Vector2] = []
+	for share: float in [-0.5, 0.0, 0.5]:
+		var spot := stage.wrap_point(pos + way * length * share)
+		if stage.lies or not stage.ground.at(spot):
+			free.append(spot)
+		else:
+			buried.append(spot)
+	return free + buried
 
 
 ## Where it comes down, if nothing gets in its way until then.

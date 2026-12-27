@@ -59,6 +59,8 @@ const TABLE := {
 	&"gaze": [Vector2(0.3, 0.6), Vector2(0.2, 0.45), Vector2.ZERO],
 	# How many seconds they leave a person alone who's off their feet or without a sword.
 	&"mercy": [2.4, 0.0, 0.0],
+	# How often they notice in time that a sword hums and is about to blow up.
+	&"heeds": [0.25, 0.85, 1.0],
 	# Whether they wander about while they wait. Whether they hop when they're happy, and panic when their sword is gone.
 	&"ambles": [true, true, false],
 	&"jolly": [true, false, false],
@@ -86,6 +88,7 @@ var wary: float
 var wits: Vector2
 var gaze: Vector2
 var mercy: float
+var heeds: float
 var ambles: bool
 var jolly: bool
 var answers: Array
@@ -150,6 +153,11 @@ func watch(dt: float, game: Series, body: Fighter) -> void:
 ## Whether they'd rather give somebody a second chance.
 func spares(rival: Fighter) -> bool:
 	return _until.get(rival.id, 0.0) > _clock
+
+
+## Whether they notice that a sword hums.
+func hears() -> bool:
+	return _dice.randf() < heeds
 
 
 ## Whether it's long enough since they last sent a sword back.

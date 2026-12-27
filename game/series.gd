@@ -1920,8 +1920,8 @@ func _take_gold(gold: Sword) -> void:
 
 
 func _leaps(sword: Sword, body: Fighter) -> bool:
-	var hilt := sword.hilt()
-	return body.gap(hilt) <= Sword.LEAP and arena.shot_cover(body.center(), arena.delta(body.center(), hilt)).fraction > 1
+	var end := sword.ends()[0]
+	return body.gap(end) <= Sword.LEAP and arena.shot_cover(body.center(), arena.delta(body.center(), end)).fraction > 1
 
 
 class Blow:

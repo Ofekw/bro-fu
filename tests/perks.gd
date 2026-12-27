@@ -8,6 +8,7 @@ const Bindings = preload("res://game/bindings.gd")
 const Blade = preload("res://game/view/blade.gd")
 const Blades = preload("res://game/view/blades.gd")
 const Controls = preload("res://game/controls.gd")
+const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Perks = preload("res://game/perks.gd")
 const Rules = preload("res://game/rules.gd")
@@ -44,6 +45,7 @@ func _initialize() -> void:
 	_check_pairs()
 	_check_blades()
 	_check_again()
+	_check_heeds()
 	_check_carrying()
 	_check_prizes()
 	_check_gifts()
@@ -536,6 +538,37 @@ func _check_again() -> void:
 					_fail("Throw again with %s: %s" % [_names(kit), _said])
 		if ("fetch 0" in _said) != (Perk.RETURN in kit):
 			_fail("After Throw again with %s: %s" % [_names(kit), _said])
+
+
+# A computer sees a rival whose sword has just been knocked away, and the sword on the way there. If that hums they had better
+# not go near it.
+func _check_heeds() -> void:
+	for left: float in [Perks.FUSE_LOST, Perks.FUSE]:
+		var hit: Array[int] = []
+		for skill: Rules.Skill in [Rules.Skill.CHILLER, Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+			hit.append(0)
+			for key: int in 48:
+				_pair(700, [Perk.BLAST])
+				_game.controls.seats[1].assign(Controls.CPU)
+				var brain := Cpu.new(key, 1, skill)
+				var sword := _game.fighters[0].sword
+				sword.plant(Vector2(640, Stage.FLOOR))
+				_put(1, Vector2(640 + key * 5, Stage.FLOOR - 16))
+				_ticks(1)
+				_game.perks._light(sword, sword.pos, left)
+				for tick: int in 60:
+					_hold_up(0, Vector2(290, Stage.FLOOR - 16))
+					if _game.freeze <= 0.0001:
+						brain.drive(STEP, _game, _game.fighters[1], _game.controls.seats[1])
+					_ticks(1)
+					if "boom 0" in _said:
+						break
+				hit[-1] += int("ko 0>1 blast" in _said)
+		var most := 9 if left == Perks.FUSE_LOST else 12
+		if hit[Rules.Skill.TRY_HARD] > most or hit[Rules.Skill.CRACKED] > 2:
+			_fail("They run from a sword that hums for %.2f s, times caught of 48: %s" % [left, hit])
+		if left == Perks.FUSE_LOST and hit[Rules.Skill.CHILLER] < 2 * hit[Rules.Skill.TRY_HARD]:
+			_fail("CHILLER is slow to run from one: %s" % [hit])
 
 
 # --- Carrying and prizes -------------------------------------------------------------------------
