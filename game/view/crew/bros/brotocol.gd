@@ -1,7 +1,8 @@
 extends "res://game/view/crew/bro.gd"
 
 # Officer Brotocol. What was left of him after his last shift has been bolted into this: a chest like a safe door on a waist
-# like a drainpipe, and the chin, which nothing could dent. He moves in clicks, one part at a time, and his face never does.
+# like a drainpipe, legs like two boilers, a very small helmet on top of it all, and the chin, which nothing could dent. He
+# moves in clicks, one part at a time, and his face never does.
 
 # The red line in his visor is a part of its own, because it can go out.
 const SCAN := 57
@@ -14,7 +15,28 @@ const CLEFT := [Color("c98a68"), Color("a86a50"), Color("74453c")]
 const SLIT := [Color("1c1c38"), Color("101026"), Color("08081a")]
 const RED := [Color("ff6a58"), Color("ff2a3a"), Color("c8102e")]
 const BRASS := [Color("ffe27c"), Color("e9b03c"), Color("a5662a")]
-const BADGE := Vector3(0.184, 0.066, 0.092)
+const BADGE := Vector3(0.206, 0.126, 0.105)
+
+# The door on his chest, cut by cut from the bottom to the top. Each is one half of a rim, from the middle in front round to the
+# middle behind: (forward, up, to the side). It's widest across the top, and in front it arches up over his belly.
+const DOOR := [
+	[Vector3(0.118, 0.044, 0), Vector3(0.126, 0.030, 0.042), Vector3(0.130, -0.026, 0.078), Vector3(0.090, -0.038, 0.106),
+		Vector3(-0.026, -0.038, 0.118), Vector3(-0.084, -0.036, 0.088), Vector3(-0.098, -0.032, 0.036), Vector3(-0.096, -0.032, 0)],
+	[Vector3(0.138, 0.036, 0), Vector3(0.147, 0.020, 0.050), Vector3(0.152, -0.038, 0.092), Vector3(0.106, -0.052, 0.126),
+		Vector3(-0.030, -0.052, 0.140), Vector3(-0.098, -0.048, 0.104), Vector3(-0.114, -0.042, 0.042), Vector3(-0.112, -0.042, 0)],
+	[Vector3(0.166, 0.054, 0), Vector3(0.177, 0.042, 0.060), Vector3(0.184, 0.002, 0.138), Vector3(0.130, -0.010, 0.186),
+		Vector3(-0.036, -0.010, 0.200), Vector3(-0.118, -0.008, 0.146), Vector3(-0.136, -0.006, 0.050), Vector3(-0.132, -0.006, 0)],
+	[Vector3(0.172, 0.076, 0), Vector3(0.188, 0.070, 0.050), Vector3(0.188, 0.066, 0.160), Vector3(0.140, 0.060, 0.210),
+		Vector3(-0.040, 0.056, 0.220), Vector3(-0.126, 0.056, 0.164), Vector3(-0.144, 0.056, 0.050), Vector3(-0.140, 0.056, 0)],
+	[Vector3(0.192, 0.086, 0), Vector3(0.216, 0.080, 0.045), Vector3(0.210, 0.076, 0.165), Vector3(0.156, 0.072, 0.222),
+		Vector3(-0.040, 0.070, 0.232), Vector3(-0.130, 0.070, 0.172), Vector3(-0.148, 0.070, 0.050), Vector3(-0.144, 0.070, 0)],
+	[Vector3(0.182, 0.168, 0), Vector3(0.202, 0.168, 0.050), Vector3(0.192, 0.166, 0.160), Vector3(0.140, 0.162, 0.214),
+		Vector3(-0.040, 0.160, 0.220), Vector3(-0.128, 0.160, 0.166), Vector3(-0.146, 0.162, 0.050), Vector3(-0.142, 0.162, 0)],
+	[Vector3(0.122, 0.206, 0), Vector3(0.132, 0.206, 0.045), Vector3(0.124, 0.204, 0.130), Vector3(0.086, 0.202, 0.168),
+		Vector3(-0.036, 0.200, 0.172), Vector3(-0.102, 0.200, 0.130), Vector3(-0.120, 0.202, 0.045), Vector3(-0.116, 0.202, 0)],
+	[Vector3(0.066, 0.224, 0), Vector3(0.070, 0.224, 0.030), Vector3(0.064, 0.223, 0.070), Vector3(0.044, 0.222, 0.088),
+		Vector3(-0.024, 0.222, 0.092), Vector3(-0.060, 0.222, 0.070), Vector3(-0.072, 0.223, 0.030), Vector3(-0.070, 0.223, 0)],
+]
 
 # (phase, x, y, pitch). A foot is on the ground from 0.30 to -0.30, for 0.30 of a stride.
 const STAMP := [
@@ -35,18 +57,19 @@ func _init() -> void:
 	thigh = 0.36
 	shin = 0.36
 	ankle = 0.075
-	hip = 0.078
-	toe = 0.156
-	heel = 0.084
+	hip = 0.112
+	toe = 0.176
+	heel = 0.094
 	loin = 0.065
-	trunk = 0.125
-	neck = Vector3(0, 0.272, 0)
-	shoulder = Vector3(0, 0.110, 0.232)
-	arm = 0.235
-	fore = 0.205
+	trunk = 0.150
+	neck = Vector3(0, 0.295, 0)
+	shoulder = Vector3(0, 0.112, 0.254)
+	arm = 0.252
+	fore = 0.220
+	head_size = 0.84
 	stands = 0.770
 	leans = 0.0
-	strides = 0.17
+	strides = 0.205
 	gait = 2.0
 	eye_at = Vector3(0.068, 0.084, 0.027)
 	# Narrow at the top and widest at the chin.
@@ -67,6 +90,7 @@ func pieces() -> PackedInt32Array:
 
 func build_mesh() -> ArrayMesh:
 	var kit := mould(1)
+	kit.scales[SCAN] = head_size
 	_bodywork(kit)
 	for far: int in 2:
 		_leg_plates(kit, far)
@@ -74,7 +98,7 @@ func build_mesh() -> ArrayMesh:
 	_open_hand(kit, SPREAD, STEEL, -1.0, 1.4)
 	_open_hand(kit, SPREAD + 1, STEEL, 1.0, 1.4)
 	_looks(kit)
-	stumps(kit, 0.054, 0.066, 0.046, 0.040, 0.060, 0.046)
+	stumps(kit, 0.046, 0.068, 0.050, 0.042, 0.074, 0.050)
 	return kit.build()
 
 
@@ -94,21 +118,13 @@ static func _stroke(kit: Facet, from: Vector3, to: Vector3, out: Vector3, wide: 
 	kit.bare = false
 
 
-# A cut through his chest plate: flat in front, with its corners taken off.
-static func _slab(kit: Facet, y: float, front: float, back: float, side: float) -> Facet.Ring:
-	kit.on(CHEST)
-	return kit.outline(y, _mirrored([
-		Vector2(front * 0.95, 0), Vector2(front, side * 0.14), Vector2(front * 0.96, side * 0.66), Vector2(front * 0.62, side * 0.97),
-		Vector2(-back * 0.35, side), Vector2(-back * 0.90, side * 0.70), Vector2(-back, side * 0.16), Vector2(-back * 0.94, 0)]))
-
-
 func _bodywork(kit: Facet) -> void:
 	# His belly is a rubber bellows.
 	kit.paint(JOINT)
 	var folds := []
 	for cut: Array in [
-		[HIPS, 0.024, 0.060], [HIPS, 0.040, 0.078], [HIPS, 0.054, 0.062], [WAIST, 0.006, 0.076], [WAIST, 0.022, 0.060],
-		[WAIST, 0.040, 0.076], [WAIST, 0.056, 0.060], [WAIST, 0.074, 0.078], [WAIST, 0.090, 0.062], [CHEST, -0.024, 0.090],
+		[HIPS, 0.040, 0.060], [HIPS, 0.060, 0.082], [WAIST, 0.017, 0.064], [WAIST, 0.039, 0.082], [WAIST, 0.061, 0.064],
+		[WAIST, 0.083, 0.082], [CHEST, -0.045, 0.064], [CHEST, -0.023, 0.082], [CHEST, -0.001, 0.064], [CHEST, 0.021, 0.082], [CHEST, 0.050, 0.070],
 	]:
 		var wide: float = cut[2]
 		kit.on(cut[0])
@@ -116,43 +132,63 @@ func _bodywork(kit: Facet) -> void:
 	kit.skin(folds, false, false)
 	kit.paint(NAVY)
 	kit.skin(_cuts(kit, [
-		[HIPS, -0.100, 0.046, 0.046, 0.026], [HIPS, -0.056, 0.084, 0.082, 0.050],
-		[HIPS, -0.004, 0.096, 0.092, 0.104], [HIPS, 0.030, 0.084, 0.082, 0.100],
+		[HIPS, -0.104, 0.044, 0.044, 0.024], [HIPS, -0.060, 0.082, 0.080, 0.056],
+		[HIPS, -0.010, 0.096, 0.092, 0.112], [HIPS, 0.030, 0.090, 0.086, 0.110],
 	]))
-	# The plate, dark under the arms so that they stand out from it.
+	# A belt, and a plate in front and behind.
 	kit.paint(STEEL)
-	kit.around = _twice([STEEL, STEEL, STEEL, JOINT, STEEL, STEEL, STEEL])
-	kit.skin([
-		_slab(kit, -0.054, 0.124, 0.102, 0.146), _slab(kit, -0.036, 0.172, 0.126, 0.198), _slab(kit, 0.044, 0.190, 0.140, 0.214),
-		_slab(kit, 0.112, 0.180, 0.140, 0.214), _slab(kit, 0.146, 0.126, 0.120, 0.178),
-	], true, false)
-	kit.around = []
+	kit.skin(_cuts(kit, [
+		[HIPS, 0.018, 0.100, 0.096, 0.112], [HIPS, 0.028, 0.108, 0.104, 0.122],
+		[HIPS, 0.054, 0.102, 0.098, 0.116], [HIPS, 0.064, 0.084, 0.080, 0.098],
+	]))
+	for way: float in [1.0, -1.0]:
+		var plate := []
+		for side: float in [1.0, -1.0]:
+			for at: Vector3 in [
+				Vector3(0.106, 0.040, 0.052), Vector3(0.118, -0.008, 0.044), Vector3(0.104, -0.056, 0.031), Vector3(0.060, -0.108, 0.014),
+				Vector3(0.030, 0.040, 0.052), Vector3(0.020, -0.096, 0.014),
+			]:
+				plate.append(at * Vector3(way, 1, side))
+		kit.on(HIPS)
+		kit.hull(plate)
+	var cuts := []
+	for half: Array in DOOR:
+		cuts.append(_rim(CHEST, half))
+	# Hollow underneath, and a dark line under the two big plates.
+	kit.on(CHEST)
 	kit.paint(JOINT)
-	kit.skin([_slab(kit, 0.146, 0.126, 0.120, 0.178), _slab(kit, 0.164, 0.074, 0.086, 0.100)], false, true)
+	kit.skin(cuts.slice(0, 2), true, false)
+	kit.skin(cuts.slice(3, 5), false, false)
+	kit.skin(cuts.slice(6, 8), false, true)
+	kit.paint(STEEL)
+	kit.skin(cuts.slice(1, 4), false, false)
+	# They're dark under the arms, so that the arms stand out from them.
+	kit.around = _twice([STEEL, STEEL, STEEL, JOINT, STEEL, STEEL, STEEL])
+	kit.skin(cuts.slice(4, 7), false, false)
+	kit.around = []
 	kit.gloom = 0.0
+	kit.paint(JOINT)
 	for side: float in [1.0, -1.0]:
-		for y: float in [0.048, 0.073, 0.098]:
-			_stroke(kit, Vector3(-0.143, y, 0.036 * side), Vector3(-0.1349, y, 0.098 * side), Vector3.LEFT, 0.012)
-	# Four plates make up the door: a seam down the middle, and one across under what would be his ribs.
+		for y: float in [0.092, 0.116, 0.140]:
+			_stroke(kit, Vector3(-0.1485, y, 0.064 * side), Vector3(-0.1383, y, 0.132 * side), Vector3.LEFT, 0.012)
+	# The seam down the middle.
 	kit.paint(NAVY)
-	_stroke(kit, Vector3(0.1674, -0.034, 0), Vector3(0.1845, 0.044, 0), Vector3.RIGHT, 0.014)
-	_stroke(kit, Vector3(0.1845, 0.044, 0), Vector3(0.1750, 0.112, 0), Vector3.RIGHT, 0.014)
-	for side: float in [1.0, -1.0]:
-		_stroke(kit, Vector3(0.1838, 0.004, 0.028 * side), Vector3(0.1768, 0.004, 0.136 * side), Vector3.RIGHT, 0.012)
+	_stroke(kit, Vector3(0.1970, 0.084, 0), Vector3(0.1870, 0.168, 0), Vector3.RIGHT, 0.013)
+	_stroke(kit, Vector3(0.1870, 0.168, 0), Vector3(0.1255, 0.2095, 0), Vector3(0.55, 0.83, 0), 0.013)
 	# Where the light catches on it.
 	kit.paint(GLEAM, 0.7)
 	for side: float in [1.0, -1.0]:
-		_stroke(kit, Vector3(0.1635, 0.1250, 0.036 * side), Vector3(0.1572, 0.1250, 0.124 * side), Vector3(0.53, 0.85, 0), 0.012)
+		_stroke(kit, Vector3(0.1676, 0.1894, 0.056 * side), Vector3(0.1608, 0.1879, 0.130 * side), Vector3(0.47, 0.88, 0), 0.012)
 	kit.bare = true
-	kit.quad(Vector3(0.1890, 0.050, -0.060), Vector3(0.1875, 0.050, -0.082), Vector3(0.1781, 0.102, -0.112), Vector3(0.1795, 0.102, -0.090))
+	kit.quad(Vector3(0.2158, 0.092, -0.066), Vector3(0.2146, 0.092, -0.088), Vector3(0.2021, 0.150, -0.118), Vector3(0.2039, 0.150, -0.096))
 	kit.bare = false
 	var shield := PackedVector2Array([
 		Vector2(0.026, 0.024), Vector2(0, 0.034), Vector2(-0.026, 0.024), Vector2(-0.023, -0.010), Vector2(0, -0.036), Vector2(0.023, -0.010)])
 	kit.paint(JOINT)
-	kit.on(CHEST, BADGE, Vector3(-0.147, PI / 2, 0), Vector3.ONE * 1.28)
+	kit.on(CHEST, BADGE, Vector3(-0.163, PI / 2, 0), Vector3.ONE * 1.18)
 	kit.plate(shield, 0.006)
 	kit.paint(BRASS, 0.3)
-	kit.on(CHEST, BADGE + Vector3(0.005, 0, 0), Vector3(-0.147, PI / 2, 0))
+	kit.on(CHEST, BADGE + Vector3(0.005, 0, 0), Vector3(-0.163, PI / 2, 0), Vector3.ONE * 0.94)
 	kit.plate(shield, 0.012, 0.72)
 	kit.gloom = 1.0
 
@@ -179,64 +215,64 @@ static func _tread(kit: Facet, y: float, front: float, back: float, side: float)
 		Vector2(-back * 0.50, side * 0.94), Vector2(-back, side * 0.62), Vector2(-back, 0)]))
 
 
-# A leg: steel shells over dark joints, and brighter edges above the knee, down the shin and on the toe. It has to be as light
-# as the rest of him: with dark legs he passes for the one in the long black coat from across a room.
+# A leg: steel shells like boilers over dark joints, and brighter edges above the knee, down the shin and on the toe. It has to
+# be as light as the rest of him: with dark legs he passes for the one in the long black coat from across a room.
 func _leg_plates(kit: Facet, far: int) -> void:
 	var leg := THIGH + 4 * far
 	kit.paint(JOINT)
-	kit.skin(rows(kit, leg, [Vector4(-0.034, 0.036, 0.038, 0.034), Vector4(0.020, 0.062, 0.060, 0.056)], 8, PI / 8), true, false)
-	kit.skin(rows(kit, leg, [Vector4(thigh - 0.110, 0.052, 0.050, 0.050)], 8, PI / 8)
-		+ rows(kit, leg + 1, [Vector4(0, 0.056, 0.048, 0.052)], 8, PI / 8)
-		+ rows(kit, leg + 2, [Vector4(0.085, 0.054, 0.052, 0.052)], 8, PI / 8), false, false)
-	kit.skin(rows(kit, leg + 2, [Vector4(shin - 0.090, 0.046, 0.048, 0.046), Vector4(shin - 0.004, 0.044, 0.046, 0.044)], 8, PI / 8), false, false)
+	kit.skin(rows(kit, leg, [Vector4(-0.038, 0.044, 0.046, 0.042), Vector4(0.024, 0.078, 0.074, 0.070)], 8, PI / 8), true, false)
+	kit.skin(rows(kit, leg, [Vector4(thigh - 0.110, 0.054, 0.052, 0.052)], 8, PI / 8)
+		+ rows(kit, leg + 1, [Vector4(0, 0.060, 0.052, 0.056)], 8, PI / 8)
+		+ rows(kit, leg + 2, [Vector4(0.085, 0.058, 0.056, 0.056)], 8, PI / 8), false, false)
+	kit.skin(rows(kit, leg + 2, [Vector4(shin - 0.090, 0.050, 0.052, 0.050), Vector4(shin - 0.004, 0.048, 0.050, 0.048)], 8, PI / 8), false, false)
 	kit.paint(STEEL)
 	kit.skin(rows(kit, leg, [
-		Vector4(0.006, 0.070, 0.068, 0.056), Vector4(0.056, 0.100, 0.094, 0.080),
-		Vector4(0.170, 0.096, 0.088, 0.078), Vector4(0.244, 0.080, 0.072, 0.068),
+		Vector4(0.004, 0.080, 0.078, 0.068), Vector4(0.046, 0.118, 0.110, 0.098), Vector4(0.122, 0.132, 0.122, 0.112),
+		Vector4(0.206, 0.116, 0.106, 0.098), Vector4(0.258, 0.088, 0.080, 0.075),
 	], 8, PI / 8), true, false)
 	kit.paint(GLEAM)
 	kit.skin(rows(kit, leg, [
-		Vector4(0.240, 0.082, 0.074, 0.070), Vector4(0.248, 0.090, 0.082, 0.078), Vector4(0.284, 0.080, 0.073, 0.070), Vector4(0.292, 0.066, 0.060, 0.058),
+		Vector4(0.252, 0.090, 0.082, 0.078), Vector4(0.262, 0.101, 0.092, 0.088), Vector4(0.300, 0.090, 0.082, 0.079), Vector4(0.310, 0.072, 0.066, 0.064),
 	], 8, PI / 8))
 	if far == 0:
 		_holster(kit, leg)
 	kit.paint(STEEL)
 	kit.skin(rows(kit, leg + 2, [
-		Vector4(0.052, 0.070, 0.060, 0.058), Vector4(0.092, 0.096, 0.086, 0.080),
-		Vector4(0.200, 0.086, 0.086, 0.076), Vector4(0.306, 0.062, 0.068, 0.060),
+		Vector4(0.046, 0.078, 0.068, 0.066), Vector4(0.090, 0.110, 0.098, 0.096),
+		Vector4(0.200, 0.098, 0.098, 0.088), Vector4(0.308, 0.070, 0.076, 0.068),
 	], 8, PI / 8))
 	# The plate down his shin has an edge in the middle: (forward, along) there, and then (forward, along, sideways) beside it.
 	kit.paint(GLEAM)
-	var edge := [Vector3(0.112, 0.084, 0), Vector3(0.100, 0.200, 0), Vector3(0.074, 0.312, 0)]
-	var rim := [Vector3(0.0905, 0.092, 0.032), Vector3(0.0815, 0.200, 0.030), Vector3(0.0595, 0.306, 0.022)]
+	var edge := [Vector3(0.1250, 0.082, 0), Vector3(0.1115, 0.200, 0), Vector3(0.0815, 0.314, 0)]
+	var rim := [Vector3(0.1035, 0.090, 0.0380), Vector3(0.0925, 0.200, 0.0345), Vector3(0.0665, 0.308, 0.0260)]
 	var over := Vector3(1, 1, -1)
 	for i: int in 2:
 		kit.quad(rim[i] * over, rim[i + 1] * over, edge[i + 1], edge[i])
 		kit.quad(edge[i], edge[i + 1], rim[i + 1], rim[i])
 	kit.facet(edge[0], rim[0], rim[0] * over)
-	_disc(kit, leg + 1, Vector3(0.050, 0, -0.012), Vector3(0, 0.6, -PI / 2), 0.046, 0.032)
+	_disc(kit, leg + 1, Vector3(0.056, 0, -0.014), Vector3(0, 0.6, -PI / 2), 0.052, 0.034)
 	kit.on(leg + 3)
 	kit.paint(JOINT)
-	kit.skin([_tread(kit, -0.075, 0.156, 0.084, 0.066), _tread(kit, -0.052, 0.166, 0.090, 0.073)], true, false)
+	kit.skin([_tread(kit, -0.075, 0.176, 0.094, 0.076), _tread(kit, -0.052, 0.188, 0.101, 0.084)], true, false)
 	kit.around = _twice([GLEAM, GLEAM, STEEL, STEEL, STEEL])
-	kit.skin([_tread(kit, -0.052, 0.166, 0.090, 0.073), _tread(kit, -0.022, 0.158, 0.088, 0.071), _tread(kit, 0.006, 0.112, 0.080, 0.064)], false, false)
+	kit.skin([_tread(kit, -0.052, 0.188, 0.101, 0.084), _tread(kit, -0.022, 0.179, 0.099, 0.082), _tread(kit, 0.006, 0.128, 0.090, 0.075)], false, false)
 	kit.around = []
 	kit.paint(STEEL)
-	kit.skin([_tread(kit, 0.006, 0.112, 0.080, 0.064), _tread(kit, 0.046, 0.066, 0.068, 0.056)], false)
+	kit.skin([_tread(kit, 0.006, 0.128, 0.090, 0.075), _tread(kit, 0.046, 0.076, 0.078, 0.066)], false)
 
 
 # Where his sword goes when the shift is over: a dark case on the thigh, with a steel mouth.
 static func _holster(kit: Facet, leg: int) -> void:
 	kit.paint(NAVY)
-	kit.on(leg, Vector3(-0.004, 0.142, -0.094))
-	kit.box(Vector3(0.112, 0.150, 0.046), Vector2(0.80, 0.92))
+	kit.on(leg, Vector3(-0.004, 0.142, -0.126))
+	kit.box(Vector3(0.122, 0.160, 0.050), Vector2(0.80, 0.92))
 	kit.paint(GLEAM)
-	kit.on(leg, Vector3(-0.004, 0.070, -0.098))
-	kit.box(Vector3(0.100, 0.020, 0.054))
+	kit.on(leg, Vector3(-0.004, 0.066, -0.130))
+	kit.box(Vector3(0.110, 0.022, 0.060))
 	kit.bare = true
 	kit.paint(JOINT)
-	kit.on(leg, Vector3(-0.004, 0.150, -0.1155))
-	kit.box(Vector3(0.050, 0.086, 0.008), Vector2(0.80, 1))
+	kit.on(leg, Vector3(-0.004, 0.150, -0.1495))
+	kit.box(Vector3(0.054, 0.092, 0.008), Vector2(0.80, 1))
 	kit.bare = false
 
 
@@ -245,23 +281,24 @@ func _arm_plates(kit: Facet, far: int) -> void:
 	var limb := ARM + 4 * far
 	var out := 1.0 - 2.0 * far
 	kit.paint(JOINT)
-	kit.skin(rows(kit, limb, [Vector4(0.060, 0.050, 0.050, 0.050), Vector4(arm - 0.040, 0.046, 0.046, 0.046)], 8, PI / 8)
-		+ rows(kit, limb + 1, [Vector4(0, 0.052, 0.046, 0.050)], 8, PI / 8)
-		+ rows(kit, limb + 2, [Vector4(0.050, 0.046, 0.046, 0.046)], 8, PI / 8), false, false)
-	kit.skin(rows(kit, limb + 2, [Vector4(0.150, 0.042, 0.042, 0.042), Vector4(fore - 0.001, 0.044, 0.044, 0.044)], 8, PI / 8), false)
+	kit.skin(rows(kit, limb, [Vector4(0.070, 0.054, 0.054, 0.054), Vector4(arm - 0.040, 0.048, 0.048, 0.048)], 8, PI / 8)
+		+ rows(kit, limb + 1, [Vector4(-0.012, 0.048, 0.046, 0.048), Vector4(0.012, 0.048, 0.046, 0.048)], 8, PI / 8)
+		+ rows(kit, limb + 2, [Vector4(0.050, 0.048, 0.048, 0.048)], 8, PI / 8), false, false)
+	kit.skin(rows(kit, limb + 2, [Vector4(0.155, 0.044, 0.044, 0.044), Vector4(fore - 0.001, 0.046, 0.046, 0.046)], 8, PI / 8), false)
+	_disc(kit, limb + 1, Vector3(0.040, 0, 0), Vector3(0, 0, -PI / 2), 0.040, 0.026)
 	kit.paint(STEEL)
 	kit.on(limb)
 	var rings := []
-	for cut: Vector3 in [Vector3(-0.100, 0.050, 0.040), Vector3(-0.072, 0.094, 0.078), Vector3(-0.006, 0.112, 0.092), Vector3(0.066, 0.106, 0.088), Vector3(0.110, 0.078, 0.066)]:
-		rings.append(kit.ring(cut.x, cut.y, cut.y, cut.z, 8, PI / 8, Vector2(0, 0.012 * out)))
+	for cut: Vector3 in [Vector3(-0.108, 0.056, 0.046), Vector3(-0.080, 0.104, 0.086), Vector3(-0.008, 0.124, 0.102), Vector3(0.070, 0.116, 0.096), Vector3(0.118, 0.084, 0.072)]:
+		rings.append(kit.ring(cut.x, cut.y, cut.y, cut.z, 8, PI / 8, Vector2(0, 0.014 * out)))
 	kit.skin(rings)
 	kit.skin(rows(kit, limb + 2, [
-		Vector4(0.024, 0.060, 0.054, 0.056), Vector4(0.056, 0.092, 0.080, 0.084),
-		Vector4(0.112, 0.086, 0.076, 0.080), Vector4(0.158, 0.058, 0.054, 0.056),
+		Vector4(0.020, 0.066, 0.060, 0.062), Vector4(0.056, 0.105, 0.091, 0.095),
+		Vector4(0.116, 0.098, 0.087, 0.091), Vector4(0.168, 0.066, 0.061, 0.063),
 	], 8, PI / 8))
 	kit.on(limb)
 	kit.paint(GLEAM, 0.7)
-	_stroke(kit, Vector3(-0.045, -0.046, 0.0895 * out), Vector3(-0.092, -0.046, 0.0475 * out), Vector3(-0.70, -0.15, 0.70 * out), 0.014)
+	_stroke(kit, Vector3(-0.050, -0.051, 0.0995 * out), Vector3(-0.101, -0.051, 0.0530 * out), Vector3(-0.70, -0.15, 0.70 * out), 0.015)
 	_grasp(kit, limb + 3, STEEL, 1.5, 0.2)
 
 
@@ -280,8 +317,8 @@ func _looks(kit: Facet) -> void:
 	kit.paint(JOINT)
 	var tube := []
 	for cut: Vector2 in [
-		Vector2(0.140, 0.064), Vector2(0.178, 0.062), Vector2(0.183, 0.050), Vector2(0.198, 0.050),
-		Vector2(0.203, 0.059), Vector2(0.222, 0.059), Vector2(0.227, 0.048),
+		Vector2(0.200, 0.064), Vector2(0.236, 0.062), Vector2(0.241, 0.050), Vector2(0.250, 0.050),
+		Vector2(0.255, 0.058), Vector2(0.270, 0.058), Vector2(0.275, 0.046),
 	]:
 		tube.append(Vector4(cut.x, cut.y, cut.y + 0.006, cut.y + 0.004))
 	kit.skin(rows(kit, CHEST, tube, 8, PI / 8) + rows(kit, HEAD, [Vector4(-0.010, 0.047, 0.053, 0.051)], 8, PI / 8), false, false)
@@ -360,7 +397,7 @@ func _turn_out() -> void:
 func _hang_up() -> void:
 	if _stowed <= 0.0 or armed < 0.5:
 		return
-	var way := DOWN.normalized()
+	var way := bones[THIGH].basis.y.normalized()
 	var aside := (Vector3.LEFT - way * way.dot(Vector3.LEFT)).normalized()
 	var there := _tipped(way, aside, 0.0) * Basis.from_scale(Hilts.HEFTY if _giant else Vector3.ONE)
 	bones[GUN] = bones[GUN].interpolate_with(Transform3D(there, bones[THIGH] * HUNG), _stowed)
@@ -377,8 +414,10 @@ func fuss(dt: float) -> void:
 	_splay = move_toward(_splay, _apart, dt / 0.10)
 	_apart = 0.0
 	_dark = false
-	# Whatever he does next, he does with the sword in his hand.
+	# Whatever he does next, he does with the sword in his hand, and lit.
 	_stowed = move_toward(_stowed, 0.0, dt / 0.10)
+	doused = maxf(_out, move_toward(doused, 0.0, dt / 0.10))
+	_out = 0.0
 
 
 # His face doesn't change until he's out cold, and then the red line goes out as well.
@@ -425,7 +464,7 @@ func _attention(yaw: float, low := 0.0) -> void:
 	_apart = 0.45
 	torso(0.0)
 	head(-0.06 - aim.angle() * 0.40, 1.05)
-	arms(Vector3(-0.16, -0.20, 0.14), along(Vector3(-0.08, 1, 0.05), 0.35), Vector3(0.06, -0.36, -0.06), 0.0, Vector3(-0.7, -1, 0.3), Vector3(0.9, -0.8, -0.2))
+	arms(Vector3(-0.16, -0.20, 0.14), along(Vector3(-0.08, 1, 0.05), 0.35), Vector3(0.11, -0.365, -0.05), 0.0, Vector3(-0.7, -1, 0.3), Vector3(0.9, -0.8, -0.2))
 
 
 # He looks round in three clicks: head, chest, hips.
@@ -504,15 +543,18 @@ func land() -> void:
 # --- Once it's over ------------------------------------------------------------------------------
 
 
-# Where the sword hangs on his thigh, and which way its light points from there. Straight down it would go through the floor, so
-# it comes towards the eye as well.
-const HUNG := Vector3(-0.006, 0.100, -0.112)
-const DOWN := Vector3(-0.12, -0.74, 0.66)
+# Where the sword hangs on his thigh, and which way it points on its way there.
+const HUNG := Vector3(-0.004, 0.096, -0.152)
+const DOWN := Vector3(-0.10, -1.0, 0.12)
 # Where a blade that spins goes from upright: ahead and across him. On its way back up it's outside of him.
 const AHEAD := Vector3(0.75, 0.0, 0.66)
 
-# How much of the way to his thigh the sword has gone.
+# Once he's switched off, that's when he first tries again.
+const TRIES := 2.6
+
+# How much of the way to his thigh the sword has gone, and how far its light is to be out.
 var _stowed := 0.0
+var _out := 0.0
 
 
 # A salute, and it stays there. It's the free hand's, because the other one can't let go of the sword.
@@ -520,9 +562,9 @@ func win() -> void:
 	var up := _click(since, 0.30, 0.08)
 	_attention(1.15)
 	head(-0.12, 1.30)
-	arms(Vector3(-0.20, -0.22, 0.14), Vector3(-0.18, 1, 0.08), Vector3(0.06, -0.36, -0.06), up, Vector3(-0.7, -1, 0.3), Vector3(0.9, -0.8, -0.2), 0.0)
+	arms(Vector3(-0.20, -0.22, 0.14), Vector3(-0.18, 1, 0.08), Vector3(0.11, -0.365, -0.05), up, Vector3(-0.7, -1, 0.3), Vector3(0.9, -0.8, -0.2), 0.0)
 	# That's the wrist. The fingers go on from there to the corner of the visor, with the edge of the hand to the front.
-	_fetch(HEAD, Vector3(0.06, 0.02, -0.24), Vector3(1, -0.35, -0.1), up)
+	_fetch(HEAD, Vector3(0.05, 0.02, -0.215), Vector3(1, -0.35, -0.1), up)
 	shown = 2.7
 	_point(Vector3(0.5, 1, -0.2), 1.0, TWIN_X)
 
@@ -552,31 +594,48 @@ func _close_case(t: float) -> void:
 	var blade := (Vector3(-0.08, 1, 0.05) * cos(angle) + AHEAD * sin(angle)).lerp(DOWN, smoothstep(0.57, 0.66, t))
 	var hand := Vector3(-0.16, -0.20, 0.14).lerp(Vector3(-0.07, -0.13, 0.20), up).lerp(Vector3(0.0, -0.24, -0.01), over)
 	hand = hand.lerp(Vector3(0.008, -0.366, -0.035), home).lerp(Vector3(-0.13, -0.345, 0.03), done)
-	var free := Vector3(0.06, -0.36, -0.06).lerp(Vector3(0.13, -0.345, -0.03), done)
+	var free := Vector3(0.11, -0.365, -0.05).lerp(Vector3(0.13, -0.345, -0.03), done)
 	arms(hand, blade.lerp(Vector3(0.4, 0.1, 0.9), done), free, 0.0, Vector3(-0.7, -1, 0.3).lerp(Vector3(-1, -0.2, -0.3), over), Vector3(0.9, -0.8, -0.2), 0.0)
 	_point(Vector3(0.25, 1, -0.1), 1.0, TWIN_X)
 	_stowed = smoothstep(0.66, 0.76, t)
+	# The light goes out before it could go into the floor.
+	_out = clampf((t - 0.50) / 0.09, 0.0, 1.0)
 
 
 # Whoever has won may still hit something, and for that he needs the sword.
 func slash(t: float, by := 1.0) -> void:
 	_stowed *= 1.0 - by
+	_out *= 1.0 - by
 	super(t, by)
 
 
-# Switched off, one part after the other: the sword arm, the head, the back, the knees, and last of all the red line.
+# A straight arm on a shoulder like that would get further than the rules let it.
+func _cut(hand: int, blade: int, side: float, cut: float, on: float, far: float, by: float) -> void:
+	super(hand, blade, side, cut, on, far * (0.92 - 0.14 * maxf(0.0, aim.y)), by)
+
+
+# Switched off, one part after the other: the sword and its arm, the head, and then everything above his waist folds over and
+# hangs there. Every three seconds he starts up again, gets halfway, and that was it.
 func sulk() -> void:
+	var again := fmod(maxf(0.0, since - TRIES), 3.0)
+	var up := _click(again, 0.0, 0.12) - _click(again, 0.62, 0.14)
 	var limp := _click(since, 0.25)
 	var bow := _click(since, 0.50)
-	var stoop := _click(since, 0.80)
-	var sag := _click(since, 1.10)
-	_attention(1.05, 0.05 * sag)
-	torso(0.30 * stoop)
-	head(-0.06 + 0.56 * bow + 0.08 * _click(since, 1.60), lerpf(1.05, 0.90, bow))
-	var hand := Vector3(-0.16, -0.20, 0.14).lerp(Vector3(-0.05, -0.365, 0.04), limp)
-	var blade := Vector3(-0.08, 1, 0.05).lerp(Vector3(-0.75, -0.62, 0.25), limp)
-	arms(hand, blade, Vector3(0.06, -0.36, -0.06), 0.0, Vector3(-1, -0.3, 0.3), Vector3(1, -0.3, -0.3), 0.0)
-	_dark = since > 1.60 or (since > 1.22 and fmod(since, 0.13) < 0.06)
+	var fold := _click(since, 0.80, 0.14) - 0.55 * up
+	_attention(0.55, 0.05 * _click(since, 1.10))
+	dials[HIP_X] -= 0.07 * fold
+	torso(1.45 * fold)
+	head(lerpf(-0.06 + 0.56 * bow, 2.35, fold) - 0.95 * up, lerpf(lerpf(1.05, 0.50, bow), 0.95, up))
+	# Whenever he has just come down, his arms go on swinging for a while.
+	var fell := since - 0.80 if since < TRIES + 0.62 else fmod(since - TRIES - 0.62, 3.0)
+	var sway := 0.13 * sin(fell * 7.5) * exp(-fell * 1.4) if fell > 0.0 else 0.0
+	var hand := Vector3(-0.16, -0.20, 0.14).lerp(Vector3(sway, -0.455, 0.04), limp)
+	var free := Vector3(0.11, -0.365, -0.05).lerp(Vector3(sway * 1.3, -0.455, -0.04), bow)
+	arms(hand, Vector3(-0.08, 1, 0.05).lerp(Vector3(0.62, -0.70, 0.20), limp), free, 0.0, Vector3(-1, -0.3, 0.3), Vector3(1, -0.3, -0.3), 0.0)
+	var starting := up > 0.4 and fmod(since, 0.17) > 0.05
+	_dark = not starting if since > 1.60 else since > 1.22 and fmod(since, 0.13) < 0.06
+	# Half a blade is all that comes out, and not for long.
+	_out = 0.55 if starting else clampf(limp, 0.0, 1.0)
 
 
 # As soon as he has his feet under him he's at attention again, with an empty hand, as if nothing had happened. Only his head
@@ -591,7 +650,8 @@ func robbed(t: float, push: float, to: Vector2) -> void:
 	var by := _click(t, 0.16) * (1.0 - smoothstep(0.50, 0.60, t))
 	if by <= 0.0:
 		return
-	var look := _click(t, 0.30, 0.05) - _click(t, 0.46, 0.05)
+	# Back again only when he asks where it is, together with everything else.
+	var look := _click(t, 0.34, 0.05)
 	var way := to.normalized()
 	for dial: int in [BEND, TWIST, SIDE]:
 		dials[dial] = lerpf(dials[dial], 0.0, by)

@@ -1065,14 +1065,16 @@ func _flag() -> void:
 	if goal != _banded:
 		_banded = goal
 		paint(&"halo", goal)
-	paint(&"beam_on", 1.0 if lit else 0.0)
-	_lights[0].visible = lit
-	_lights[1].visible = lit and _two
-	if lit:
-		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind()))
+	paint(&"beam_on", 1.0 - figure.doused if lit else 0.0)
+	_lights[0].visible = lit and figure.doused < 1.0
+	_lights[1].visible = _lights[0].visible and _two
+	if _lights[0].visible:
+		# It goes back into the hilt.
+		var left := Transform3D(Basis.from_scale(Vector3(1.0 - figure.doused, 1, 1)), Vector3.ZERO)
+		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind())) * left
 		_lights[0].transform = grip
 		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
-		_lights[1].transform = _straight(figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())) * Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO)
+		_lights[1].transform = _straight(figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())) * left * Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO)
 		paint(&"beam_from", grip * _beam_end(true) if Perk.DOUBLE in _kit else grip.origin)
 		paint(&"beam_to", grip * _beam_end())
 

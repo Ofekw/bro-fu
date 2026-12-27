@@ -24,6 +24,8 @@ const PUPIL := [Color("1a1226"), Color("120c1e"), Color("0a0716")]
 
 # How far a wrist bends. A blade that wants to go further tips inside the fist.
 const WRIST := 0.85
+# Shoulders this far from the middle need some help to get both hands on one hilt.
+const BROAD := 0.2
 # How high the hips of somebody with ordinary legs are.
 const USUAL := 0.662
 # Nothing, for a part that isn't there right now.
@@ -457,6 +459,8 @@ static func _closed(limb: Basis, line: Vector3, most := WRIST) -> Basis:
 # The free hand takes the same hilt: as far below the other one as it should be, or wherever on it the arm can reach. If it
 # can't reach any of it, it lets go.
 func _help() -> void:
+	if shoulder.z > BROAD:
+		_bring()
 	var way := bones[GUN].basis.x.normalized()
 	var from := bones[CHEST] * (shoulder * Vector3(1, 1, -trigger))
 	var pole := Vector3(dials[OFF_PX], dials[OFF_PY], dials[OFF_PZ])
@@ -476,6 +480,19 @@ func _help() -> void:
 		held = held.slerp(_closed(bones[OFF_HAND].basis.orthonormalized(), way), 1.0 if i == 0 else 0.5)
 	_limb(OFF_ARM, from, was.lerp(at - held * grasp, by), pole, arm * longer, fore * longer)
 	bones[OFF_HAND].basis = bones[OFF_HAND].basis.orthonormalized().slerp(held, by)
+
+
+# With shoulders that far apart, one hand can hold a big sword where the other can't follow. Then it brings it closer.
+func _bring() -> void:
+	var way := bones[GUN].basis.x.normalized()
+	for i: int in 3:
+		var out := bones[GUN].origin - bones[OFF_ARM].origin
+		var short := out - way * clampf(out.dot(way), 0.085, maxf(0.085, _below))
+		var lack := short.length() - (arm + fore)
+		if lack <= 0.0:
+			return
+		_limb(ARM, bones[ARM].origin, bones[HAND].origin - short.normalized() * lack, Vector3(dials[GUN_PX], dials[GUN_PY], dials[GUN_PZ]), arm, fore)
+		_clutch(HAND, GUN, Vector3(dials[BLADE_X], dials[BLADE_Y], dials[BLADE_Z]))
 
 
 static func _tipped(ahead: Vector3, up: Vector3, by: float) -> Basis:
@@ -712,6 +729,9 @@ func _cut(hand: int, blade: int, side: float, cut: float, on: float, far: float,
 	var ahead := flat.angle() + side * (lerpf(1.75, -1.20, cut) - 0.30 * on)
 	var swept := flat.angle() + side * (lerpf(1.30, -0.75, cut) - 0.15 * on)
 	_ease(hand, pictured(Vector3(cos(swept), sin(swept), 0.24 * side).normalized() * far), pictured(Vector3(-sin(swept) * side, -0.6, 0.8 * side)), by)
+	if _giant and not _pair and shoulder.z > BROAD:
+		# A sword for both hands swings round the middle of a broad chest, or the other hand couldn't follow.
+		_ease(hand, _from_chest(Vector3(0, 0.04, 0)) + pictured(Vector3(cos(swept), sin(swept), 0.24).normalized() * far * 0.9), pictured(Vector3(-sin(swept), -0.6, 0.8)), by)
 	_point(pictured(Vector3(cos(ahead), sin(ahead), lerpf(0.30, 0.16 if _giant else -0.10, cut) * side)), by, blade)
 
 

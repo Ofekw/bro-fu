@@ -287,6 +287,8 @@ var bearing := 0.0
 var flat := Vector2.RIGHT
 var jolt := 0.0
 var armed := 1.0
+# How far the sword in his hand has gone out: 0 while it's lit, and at 1 there's only the hilt.
+var doused := 0.0
 var thud := 0.0
 # The hero whose power it has, or 0. See suits.gd.
 var suit := 0

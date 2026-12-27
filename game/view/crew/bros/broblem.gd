@@ -1375,28 +1375,6 @@ func sulk() -> void:
 # --- What the sword makes him do -----------------------------------------------------------------
 
 
-# A sword for both hands swings round the middle of his chest, or the other hand couldn't follow.
-func _cut(hand: int, blade: int, side: float, cut: float, on: float, far: float, by: float) -> void:
-	super(hand, blade, side, cut, on, far, by)
-	if _giant and not _pair:
-		var swept := flat.angle() + lerpf(1.30, -0.75, cut) - 0.15 * on
-		_ease(hand, _from_chest(Vector3(0, 0.04, 0)) + pictured(Vector3(cos(swept), sin(swept), 0.24).normalized() * far * 0.9), pictured(Vector3(-sin(swept), -0.6, 0.8)), by)
-
-
-# His shoulders are so far apart that one hand can hold a big sword where the other can't follow. Then it brings it closer.
-func _help() -> void:
-	var way := bones[GUN].basis.x.normalized()
-	for i: int in 3:
-		var out := bones[GUN].origin - bones[OFF_ARM].origin
-		var short := out - way * clampf(out.dot(way), 0.085, maxf(0.085, _below))
-		var lack := short.length() - (arm + fore)
-		if lack <= 0.0:
-			break
-		_limb(ARM, bones[ARM].origin, bones[HAND].origin - short.normalized() * lack, Vector3(dials[GUN_PX], dials[GUN_PY], dials[GUN_PZ]), arm, fore)
-		_clutch(HAND, GUN, Vector3(dials[BLADE_X], dials[BLADE_Y], dials[BLADE_Z]))
-	super()
-
-
 # Take his sword and you've hurt him, and the whole jungle gets to hear that.
 func robbed(t: float, push: float, to: Vector2) -> void:
 	super(t, push, to)
