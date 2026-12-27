@@ -87,7 +87,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `props.gd` and `props/`: doors, launch pads, spikes, the gong, the lift and glass bridges.
 - `blade.gd`: the shape of a sword's beam with any three power-ups, as lines that get wider and narrower.
 - `blades.gd`: stand-in swords drawn flat over the picture, with the prize on the map and the ring and flash of one that blows up. A prize for a sword is a round disc. One that turns the canyon is a square card.
-- `card.gd`: the sign on that card. A toy canyon with a sky and a sun swings, rolls or falls onto its back the way the real one will. It's flat faces seen in 3D that can be drawn on any `CanvasItem`, so the menus can show it too.
+- `card.gd`: the sign on that card. A toy canyon in a square frame swings, rolls or falls onto its back the way the real one will. It's flat faces seen in 3D that can be drawn on any `CanvasItem`, so the menus can show it too. Each step of a turn is one mesh, cut when it's first needed and then kept.
 - `verdict.gd`: who did it, from far away. For a blink after a throw knocks somebody out, the whole way it came burns in the colour of whoever threw it, off every wall. Nothing else may leave that light. Over the fight, `ui/marker.gd` leaves a big skull in the colour of whoever is out, beside the stone of whoever did it.
 - `beacons.gd`: the pool of light round every sword nobody holds. Nothing else in the canyon breathes.
 - `calm.gd`: soft patches that quieten the scenery behind every fighter and knockout, so the fight stands out. In a Swing they lie over the turning block.

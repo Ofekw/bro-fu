@@ -1539,8 +1539,8 @@ func _see_through_the_blast() -> void:
 		_fail("Four frames into a blast its wave should show but not hide who's in it: %d pixels, %d of %d on them" % [wave, hidden, body.get_area()])
 
 
-# A prize that turns the canyon doesn't look like one for a sword: it's a square card with a toy canyon under a sky in the tone of the
-# big words, and that turns the way the real one will. If that lies on its back already, the toy lies at first and stands up.
+# A prize that turns the canyon doesn't look like one for a sword: it's a square card with a toy canyon under a light sky, and that
+# turns the way the real one will. If that lies on its back already, the toy lies at first and stands up.
 func _turning_card() -> void:
 	const Card := Main.Blades.Card
 	_open_air()
@@ -1574,7 +1574,7 @@ func _turning_card() -> void:
 		for i: int in 90:
 			size.x += int(_changed(shown, bare, Rect2i(box.position + Vector2i(i, 0), Vector2i(1, 90))) > 0)
 			size.y += int(_changed(shown, bare, Rect2i(box.position + Vector2i(0, i), Vector2i(90, 1))) > 0)
-		if skies[0] < 200 or size.x < 48 or absi(size.x - size.y) > 8 or suns[0].x < 3 or suns[0].y > -3:
+		if skies[0] < 150 or size.x < 48 or absi(size.x - size.y) > 8 or suns[0].x < 3 or suns[0].y > -3:
 			_fail("A prize that brings %s should be a square card with the sun at its upper right: %s %s %s" % [Rules.world_name(world), size, skies, suns])
 		if world == Rules.World.TILT and (skies[1] * 2 > skies[0] or suns[1].x < 3):
 			_fail("The card of TILT should fall onto its back: %s %s" % [skies, suns])

@@ -30,8 +30,7 @@ const RUNS := 0.45
 const LATER := 0.16
 const RINGS := Vector2(14, 64)
 const EDGE := Vector2(18, 18)
-# How far it is from the middle of a card that turns the canyon to each of its sides.
-const CARD := 20.0
+
 # The golden sword stands in for a fifth player. How much bigger it is on its own, and the light all round it.
 const GOLD := 4
 const GOLDEN := Color("ffe996")
@@ -214,7 +213,7 @@ func _show_card(stage: Arena, prize: Perks.Prize, middle: Vector2, size: float) 
 		share = 1.0 - share
 	# It can only roll the way its other side has grown.
 	var grown := stage.ground.tipped if stage.ground.tipped or not stage.far else stage.far.ground.tipped
-	Card.paint(self, prize.world, middle, CARD * size, share, grown if grown else stage.way)
+	Card.paint(self, prize.world, middle, Card.HALF * size, share, grown if grown else stage.way)
 
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.
