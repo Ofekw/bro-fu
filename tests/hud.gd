@@ -3267,7 +3267,7 @@ func _line_up() -> void:
 
 
 # Nobody's mark hangs in front of a face: for each bro on any stone, whoever plays them, it's over their hair and under the
-# button with the game on it.
+# button with the game on it. That goes for all they do while they stand there: Major Broblem only raises his head after 4 s.
 func _faces() -> void:
 	for who: int in Roster.LIST.size():
 		Lineup.FighterModel.cast.assign([who, who, who, who])
@@ -3277,7 +3277,9 @@ func _faces() -> void:
 		for pad: int in 4:
 			_pad(pad, JOY_BUTTON_A)
 		_ticks(150)
-		_clear_faces(who, "four people")
+		for look: int in 20:
+			_ticks(21)
+			_clear_faces(who, "four people")
 		await _picture()
 		_fresh_3d()
 		for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_T]:
@@ -3285,7 +3287,9 @@ func _faces() -> void:
 		for i: int in 3:
 			_key(KEY_D)
 			_ticks(150)
-			_clear_faces(who, "computer player %d chosen" % (i + 1))
+			for look: int in 7:
+				_ticks(21)
+				_clear_faces(who, "computer player %d chosen" % (i + 1))
 			await _picture()
 	Lineup.FighterModel.cast.clear()
 
@@ -3299,6 +3303,10 @@ func _clear_faces(who: int, when: String) -> void:
 		var model: Lineup.FighterModel = lineup.cast.hire(id).model
 		var boxes: Array = model._parts[0].mesh.get_meta(&"boxes")
 		var owners := model.figure.pieces()
+		# The ends of a headband aren't his face.
+		for trail: Lineup.Physique.Trail in model.figure.trails:
+			for link: int in trail.spots.size() - 1:
+				owners[trail.first + link] = -1
 		var head := Rect2()
 		for bone: int in mini(boxes.size(), owners.size()):
 			var box: AABB = boxes[bone]

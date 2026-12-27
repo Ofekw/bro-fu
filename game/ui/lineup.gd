@@ -62,6 +62,10 @@ const FLIPS := 0.12
 const CALM := 0.78
 const CALMS := 0.2
 const EVERYONE := 15
+# How many seconds of standing around it takes to know how high somebody's head gets, and in what steps to go through them. For
+# most, that's their whole round: some look at their arms first and only raise their head later.
+const ROUND := 7
+const GLANCE := 0.1
 # The shape on an open place is flat, so nobody takes it for a fighter who is there.
 const OPEN := Color("c4a8ff")
 
@@ -139,6 +143,8 @@ func chores() -> Array[Callable]:
 	var list: Array[Callable] = []
 	for i: int in 4:
 		list.append_array([_stone.bind(i), _blank.bind(i), _versus.bind(i)])
+		for second: int in ROUND:
+			list.append(_watch.bind(i))
 	list.append_array([_emblem.bind(0), _emblem.bind(1), _name.bind(0), _name.bind(1)])
 	return list
 
@@ -343,13 +349,28 @@ func _blank(i: int) -> void:
 	if blank.bro >= 0:
 		for step: int in 14:
 			blank.perform(Act.IDLE, 0.05, Vector2.ZERO)
-		heads[i] = _crown(blank) * TALL / Cast.PIXELS * Stage.UNIT
 
 
-# How high the head of somebody who just stands there reaches, in their own units.
+# One more second of somebody standing around, to see how high their head gets.
+func _watch(i: int) -> void:
+	var blank := _blanks[i]
+	if blank.bro < 0:
+		return
+	var high: float = heads.get(i, 0.0)
+	for step: int in roundi(1.0 / GLANCE):
+		blank.perform(Act.IDLE, GLANCE, Vector2.ZERO)
+		high = maxf(high, _crown(blank) * TALL / Cast.PIXELS * Stage.UNIT)
+	heads[i] = high
+
+
+# How high the head of somebody reaches right now, in their own units. What swings from it doesn't count: the ends of a headband
+# may well wave behind a mark.
 static func _crown(who: FighterModel) -> float:
 	var boxes: Array = who._parts[0].mesh.get_meta(&"boxes")
 	var owners := who.figure.pieces()
+	for trail: Physique.Trail in who.figure.trails:
+		for link: int in trail.spots.size() - 1:
+			owners[trail.first + link] = Physique.LOOSE
 	var high := 0.0
 	for bone: int in mini(boxes.size(), owners.size()):
 		var box: AABB = boxes[bone]
