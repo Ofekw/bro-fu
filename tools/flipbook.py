@@ -3,9 +3,12 @@
     python tools\\flipbook.py OUT --seed=204 --light=day
     python tools\\flipbook.py OUT --seed=77 --light=night --seats=guest,cpu,guest,cpu --rules=tilt:1
 
-Every round is in it from GO until a second after its end, so nobody has picked the good moments: two and a half pictures a
-second, twelve to a sheet, each with its time. story.txt beside them tells what happened when, in the same times (tale.py).
---rounds=3-5 makes a shorter book.
+Every round is in it from GO until a second after its end, so nobody has picked the good moments: two pictures a second,
+twelve to a sheet, each with its round and its time. story.txt beside them tells what happened when, in the same times
+(tale.py). --rounds=3-5 makes a shorter book.
+
+An agent only sees the last 50 pictures or so that it has opened. After that it goes by the story, whatever it says. So give
+nobody more than 40 sheets, and ask for something that's only in the pictures.
 
 A match is thousands of pictures, so run it on GitHub:
 
@@ -23,7 +26,7 @@ import tale
 
 GAME = Path(__file__).resolve().parent.parent
 LIGHTS = {"day": "light:1", "night": "light:2"}
-EVERY = 24  # Ticks between two pictures; there are 60 in a second.
+EVERY = 30  # Ticks between two pictures; there are 60 in a second.
 AFTER = 60  # How long a round goes on once it's over.
 WARM = 8  # Ticks drawn before each picture, so that trails and signs are where they belong.
 COLUMNS, ROWS = 3, 4
@@ -50,8 +53,9 @@ def spans(rounds):
         yield go, list(range(go, end + AFTER, EVERY))
 
 
-def bind(number, go, pages, out):
-    """Puts the pictures of one round on sheets, twelve at a time, and returns how many sheets that made."""
+def bind(pages, out):
+    """Puts all the pictures on sheets, one round after the other, and returns how many sheets that made. Each page is a
+    round, its time in seconds and its picture."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.load_default(17)
     count = COLUMNS * ROWS
@@ -60,15 +64,17 @@ def bind(number, go, pages, out):
         rows = -(-len(some) // COLUMNS)  # Rounded up: // always rounds down, also below zero.
         sheet = Image.new("RGB", (COLUMNS * (CELL[0] + GAP) - GAP, rows * (CELL[1] + GAP) - GAP), "#20242c")
         draw = ImageDraw.Draw(sheet)
-        for i, (tick, path) in enumerate(some):
+        for i, (number, time, path) in enumerate(some):
             row, column = divmod(i, COLUMNS)
             x, y = column * (CELL[0] + GAP), row * (CELL[1] + GAP)
             with Image.open(path) as picture:  # Like using: it's closed at the end of the block.
                 sheet.paste(picture.convert("RGB").resize(CELL, Image.LANCZOS), (x, y))
-            words = f"{(tick - go) / 60:.1f} s"
-            draw.rectangle((x, y + CELL[1] - 24, x + 16 + draw.textlength(words, font), y + CELL[1]), "#20242c")
-            draw.text((x + 8, y + CELL[1] - 22), words, "white", font)
-        sheet.save(out / f"round-{number:02}-{part}.jpg", quality=87)
+            words = f"Round {number}  {time:.1f} s"
+            # The first picture of a round is marked, because it's in the middle of a sheet.
+            back, front = ("#ffd23c", "#20242c") if not time else ("#20242c", "white")
+            draw.rectangle((x, y + CELL[1] - 24, x + 16 + draw.textlength(words, font), y + CELL[1]), back)
+            draw.text((x + 8, y + CELL[1] - 22), words, front, font)
+        sheet.save(out / f"sheet-{part:02}.jpg", quality=84)
     return len(sheets)
 
 
@@ -105,12 +111,10 @@ def main():
                  and row["frame"] <= max(stills)] for lines in (drawn, log.read_text(encoding="utf-8").splitlines())]
         if wins[0] != wins[1]:
             sys.exit("The match went differently when it was drawn, so the story doesn't fit the pictures.")
-        sheets = {number: bind(number, go, [(tick, stills[tick]) for tick in ticks], given.out)
-                  for number, (go, ticks) in book.items()}
-    for number, count in sheets.items():
-        go, ticks = book[number]
-        print(f"Round {number}: {len(ticks) * EVERY / 60:5.1f} s on {count} sheets")
-    print(f"{sum(sheets.values())} sheets in {given.out}")
+        sheets = bind([(number, (tick - go) / 60, stills[tick]) for number, (go, ticks) in book.items() for tick in ticks], given.out)
+    for number, (_, ticks) in book.items():
+        print(f"Round {number}: {len(ticks) * EVERY / 60:5.1f} s")
+    print(f"{sheets} sheets in {given.out}")
 
 
 if __name__ == "__main__":
