@@ -100,6 +100,7 @@ func build_mesh() -> ArrayMesh:
 		_arm_plates(kit, far)
 	_open_hand(kit, SPREAD, STEEL, -1.0, 1.4)
 	_open_hand(kit, SPREAD + 1, STEEL, 1.0, 1.4)
+	_fanned_hand(kit, STEEL, -1.0, 1.38, 1.12)
 	_looks(kit)
 	stumps(kit, 0.046, 0.068, 0.050, 0.042, 0.074, 0.050)
 	return kit.build()
@@ -676,6 +677,43 @@ func sulk() -> void:
 	_dark = not starting if since > 1.60 else since > 1.22 and fmod(since, 0.13) < 0.06
 	# Half a blade is all that comes out, and not for long.
 	_out = 0.55 if starting else clampf(limp, 0.0, 1.0)
+
+
+# There's a program for that too. Click, the arm is up. Click, it's out. Click, the hand is open. The rest of him is at attention.
+func summon(t: float, by: float, to: Vector2, strain: float, free: float, footing: Footing) -> void:
+	super(t, by, to, strain, free, footing)
+	var side := -1.0 if armed > 0.5 else 1.0
+	var way := to.normalized()
+	var out := onward(Vector3(way.x, way.y, 0.22 * side)).normalized()
+	var up := out * arm + Vector3(-0.10, 1, 0).normalized() * fore
+	var spot := up.lerp(out * (arm + fore) * 0.995, _click(t, 0.07, 0.04))
+	_ease(OFF_X if side < 0.0 else GUN_X, inside(spot), inside(Vector3(way.y * 0.5 - 0.3, -0.8, 0.8 * side)), clampf(_click(t, 0.0, 0.05), 0.0, 1.0) * by)
+	var hand := clampf(_click(t, 0.12, 0.03), 0.0, 1.0) * by
+	if side < 0.0:
+		dials[OPEN] = hand
+	else:
+		palm = hand
+	if by > 0.5:
+		mouth = FLAT
+
+
+func hold_out(_way: Vector2, _strain: float, jolt: float) -> void:
+	_attention(-0.10, 0.04 * jolt)
+	if armed < 0.5:
+		dials[OPEN] = 0.0
+
+
+# It turns him a quarter round, all of a piece, and he turns back.
+func seize(t: float, to: Vector2, footing: Footing) -> void:
+	super(t, to, footing)
+	if footing == Footing.STANDING:
+		dials[YAW] += 0.60 * _click(t, 0.0, 0.05) * (1.0 - clampf(_click(t, 0.24, 0.06), 0.0, 1.0))
+	mouth = FLAT
+	brows = Vector2.ZERO
+
+
+func stagger(_way: Vector2, _back: float) -> void:
+	_attention(0.75)
 
 
 # As soon as he has his feet under him he's at attention again, with an empty hand, as if nothing had happened. Only his head

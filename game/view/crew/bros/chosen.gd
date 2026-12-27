@@ -121,6 +121,8 @@ func _init() -> void:
 	stoops = 0.140
 	clears = 0.04
 	leans = -0.10
+	# Nothing of him is wide enough to cover his face.
+	averts = 0.35
 	crouches = 0.760
 	gait = 2.60
 	eye_at = Vector3(0.055, 0.079, 0.021)
@@ -172,6 +174,7 @@ func build_mesh() -> ArrayMesh:
 	_sleeve(kit, OFF_ARM, CUFF + 1)
 	_long_hand(kit, SPREAD, -1.0)
 	_long_hand(kit, SPREAD + 1, 1.0)
+	_fanned_hand(kit, SKIN, -1.0, 1.32, 0.84, 1.16)
 	_looks(kit)
 	stumps(kit, 0.030, 0.064, 0.044, 0.034, 0.044, 0.030)
 	return kit.build()
@@ -626,6 +629,51 @@ func poise(footing: Footing) -> void:
 		near_foot(-0.10, 0, 0.05)
 		far_foot(0.26, 0.46, -0.06, 0.6)
 		torso(-0.10 - sway, 0.0)
+
+
+# He doesn't pull. He holds out a hand, as if somebody were bringing him his coat, and isn't even standing on the ground for it.
+# His other hand waits behind his back.
+func summon(t: float, by: float, to: Vector2, strain: float, free: float, footing: Footing) -> void:
+	super(t, by, to, 0.0, free, footing)
+	if footing == Footing.ALOFT and armed < 0.5:
+		_ease(OFF_X, Vector3(-0.30, -0.16, -0.20), Vector3(-1, -0.3, -0.6), by)
+		dials[OPEN] *= 1.0 - by
+	_hangs = by
+	_hung = FAN
+	if by > 0.5:
+		mouth = FLAT
+		scowl = 0.0
+
+
+func hold_out(way: Vector2, _strain: float, jolt: float) -> void:
+	hips(-0.02 - 0.03 * jolt, 0.858 + 0.075 + 0.010 * sin(clock * 5.0), -0.10 - 0.05 * jolt, 0.80)
+	near_foot(-0.15, 0.040, 0.080, 0.75)
+	far_foot(0.10, 0.110, -0.045, 0.75)
+	dials[TOES] = 0.95
+	torso(-0.05, 0.05)
+	if armed < 0.5:
+		_ease(OFF_X, Vector3(-0.18, -0.26, -0.10), Vector3(-1, 0.1, -0.8), 1.0)
+		dials[OPEN] = 0.0
+
+
+# It has gone all the way round his hand before he takes hold of it, and he isn't looking at it any more.
+func seize(t: float, to: Vector2, footing: Footing) -> void:
+	super(t, to, footing)
+	var by := 1.0 - smoothstep(0.30, 0.40, t)
+	var way := to.normalized()
+	var from := atan2(way.y, way.x)
+	var turn := lerpf(from + TAU, 1.95, smoothstep(0.05, 0.31, t))
+	_point(inside(onward(Vector3(cos(turn), sin(turn), 0.10))), by, TWIN_X if _pair else BLADE_X)
+	dials[NOD] = lerpf(dials[NOD], -0.20, by)
+	dials[GAZE] = lerpf(dials[GAZE], 1.05, by)
+	_hangs = by
+	_hung = FAN
+	mouth = FLAT
+	brows = Vector2.ZERO
+
+
+func stagger(way: Vector2, back: float) -> void:
+	hold_out(way, 0.0, back)
 
 
 # He bends away from it, a lot farther than a back can, and both of his boots stay where they are. For once something does

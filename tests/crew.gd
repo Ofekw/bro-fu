@@ -105,6 +105,7 @@ func _initialize() -> void:
 		_strike(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
+		_call_back(which, problems)
 		_lie(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
@@ -934,12 +935,91 @@ func _rob(which: int, problems: PackedStringArray) -> void:
 				model.pose(body, STEP)
 			if model._robbed < Model.ROBBED:
 				problems.append("%s: still misses his sword %.2f s after losing it" % [title, model._robbed])
+			if model._begs > 0.0:
+				problems.append("%s: reaches for a sword that was knocked away, and that doesn't come" % title)
 			lost.state = Sword.State.HAND
 			body.protection = 0.0
 		for bone: Transform3D in model.figure.bones:
 			if not bone.is_finite():
 				problems.append("%s has a bone nowhere after losing a sword" % title)
 				break
+		model.free()
+
+
+# A bro who calls his sword holds a hand out at it straight from his shoulder, wide open and bigger than the other, wherever it
+# comes from and whichever way up he stands. It lands in that very hand, on the line it flew. He has a slash to spare meanwhile if he
+# has another sword.
+func _call_back(which: int, problems: PackedStringArray) -> void:
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	for pair: bool in [false, true]:
+		var title: String = Roster.LIST[which].name + (" with two swords" if pair else "")
+		var model: Node3D = Model.build(1, 0, which)
+		arena.world = Rules.World.NORMAL
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		if pair:
+			body.kit = [Perk.TWIN]
+			body.other = Sword.new(1, arena)
+			for sword: Sword in [body.sword, body.other]:
+				perks._fit(sword, body.kit)
+		var lost: Sword = body.other if pair else body.sword
+		var shoulder := Physique.OFF_ARM if pair or model.figure.magnet else Physique.ARM
+		var long: float = (model.figure.arm + model.figure.fore) * Actors.SIZE
+		var off := 0.0
+		var near := INF
+		var jump := 0.0
+		var bent := 0.0
+		var pushed := 0.0
+		# The right way up, upside down, and on the canyon's back, where the camera sees him from above. There he may have won before
+		# it's back, with the very cut that it makes on its way.
+		for stance: int in 3:
+			var lies := minf(stance, 1.0)
+			arena.world = Rules.World.TILT if lies else Rules.World.NORMAL
+			model.winner = stance == 2
+			for turn: int in 12 if lies else 24:
+				var down := -1.0 if turn >= 12 else 1.0
+				body.down = down
+				var way := Vector2.from_angle(TAU * turn / 12)
+				for tick: int in 40:
+					model.pose(body, STEP)
+				lost.call_home(true)
+				lost.pos = arena.wrap_point(body.center() + way * 200.0 - Vector2(0, Model.SHOULDERS * down) * (1.0 - lies))
+				for tick: int in 12:
+					model.pose(body, STEP)
+				var seen := Basis(Vector3.RIGHT, Actors.LEAN * lies)
+				var palm := _flat(seen * model.palm())
+				var from := _flat(seen * model.spot(shoulder))
+				var reach := palm - from
+				off = maxf(off, absf(Vector2(reach.x, -reach.y).angle_to(way)))
+				# Straight at the camera or away from it he can't look any longer than that.
+				near = minf(near, reach.length() / (1.0 - 0.15 * lies))
+				lost.home()
+				model.pose(body, STEP)
+				var hilt: Transform3D = model.hilts()[-1]
+				jump = maxf(jump, palm.distance_to(_flat(seen * hilt.origin)))
+				bent = maxf(bent, absf(_flat(seen * hilt.basis.x).angle_to(Vector2(way.x, -way.y))))
+				pushed = maxf(pushed, _flat(seen * model.spot(shoulder)).distance_to(from))
+		print("%s: calling his sword his arm is at most %.2f off and at least %.2f of %.2f long, it lands %.2f from his palm and %.2f off its line and pushes him %.2f in a moment" % [
+			title, off, near, long, jump, bent, pushed])
+		if off > 0.25 or near < 0.85 * long:
+			problems.append("%s: calls his sword with an arm that's %.2f off and %.2f of %.2f long" % [title, off, near, long])
+		# He who calls with one hand and takes it with the other has it a bit farther to go, but no farther than it flies in two ticks.
+		if jump > (1.1 if model.figure.magnet and not pair else 0.4) or bent > 0.2:
+			problems.append("%s: his sword lands %.2f from the hand he called it with and %.2f off its line" % [title, jump, bent])
+		if pushed > 0.2:
+			problems.append("%s: jumps %.2f when his sword lands in his hand" % [title, pushed])
+		model.winner = false
+		if pair:
+			lost.call_home(true)
+			for tick: int in 12:
+				model.pose(body, STEP)
+			body.sword.slash()
+			model.pose(body, STEP)
+			if model.swipe < 0.0 or model._begs > 0.0:
+				problems.append("%s: can't slash with one sword while he calls the other" % title)
 		model.free()
 
 

@@ -39,8 +39,11 @@ extends SceneTree
 # --undead=1 is somebody back from the grave, over any act. Their "dash" is the pounce, and --rear from 0 to 1 is how
 #          far they have reared up for it.
 # --robbed=N,W a blade knocks his sword away N ticks into the pictures, and him that way: -1 is left. With --from, like --slash.
+# --call=N,X,Y he calls his sword N ticks into the pictures, which is X, Y pixels from his middle, with y down. It comes as in a
+#          match and lands in his hand. With --kit=TWIN he has the other one. With --from, like --slash.
 # --lain=1 is the canyon on its back, seen from above. They run where they aim there, unless --pace says otherwise.
-# --bro=N puts a bro from roster.gd into the player's place and --unarmed=1 takes his sword away.
+# --bro=N puts a bro from roster.gd into the player's place, --bros=N,M one into each of theirs, and --unarmed=1 takes his
+# sword away.
 #          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
 #          throw with --windup, and --aim says where.
 #          --kit=GIANT+SPLIT gives him power-ups (see perks.gd). --shot=kits is all of them: one row per act, one column
@@ -98,6 +101,7 @@ var _wall: MeshInstance3D
 var _ball: MeshInstance3D
 var _left_wall := 0.0
 var _beats := 0
+var _stray: Node3D
 
 
 func _initialize() -> void:
@@ -204,8 +208,10 @@ func _snap() -> Image:
 	return shot
 
 
-func _enter(who: int, power := 0, bro := int(_text("bro", "-1"))) -> Node3D:
-	var model: Node3D = Model.build(who, power, bro)
+func _enter(who: int, power := 0, bro := -2) -> Node3D:
+	var bros := _numbers("bros", _text("bro", "-1"))
+	var place := maxi(0, _numbers("who", "0,1,2,3").find(float(who)))
+	var model: Node3D = Model.build(who, power, int(bros[place % bros.size()]) if bro < -1 else bro)
 	_view.add_child(model)
 	_beats = 0
 	_dress(model, "night" in _args)
@@ -291,6 +297,10 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 			var hit := _numbers("robbed", "0,-1")
 			_rob(model, (_beats - hit[0]) * STEP, hit[1])
 			_beats += 1
+		if "call" in _args:
+			var wish := _numbers("call", "0,200,-40")
+			_call_in(model, _beats - wish[0] if act != _text("from", "idle") else -1.0, Vector2(wish[1], wish[2]))
+			_beats += 1 if act != _text("from", "idle") else 0
 		model.perform(Model.Act.CATCH if caught else Model.Act[act.to_upper()], STEP, pace * STEP)
 	# Like in the game, a caught shot is in front of the body and behind the hands.
 	_ball.visible = caught and model.figure.let_go > 0.0
@@ -315,6 +325,41 @@ func _rob(model: Node3D, t: float, push: float) -> void:
 		model._robbed = t
 		model._shoved = Vector2(push, 0)
 		model._gone = Vector2(-push * 280.0, 1000.0 * t - 720.0) * t + Vector2(0, -14)
+
+
+# "tick" is how long he has been calling a sword that was "from" there. It shakes, comes flying, and stops where he has it.
+func _call_in(model: Node3D, tick: float, from: Vector2) -> void:
+	var twin := "TWIN" in _text("kit", "")
+	var way := from.normalized()
+	var far := from.length() - 48.0
+	# It sets out at 450 px/s and gets to 1100 within 0.197 s.
+	var needs := 0.15 + ((sqrt(202500.0 + 6600.0 * far) - 450.0) / 3300.0 if far < 152.7 else 0.197 + (far - 152.7) / 1100.0)
+	var there := ceilf(needs / STEP)
+	var got := tick >= there
+	model.figure.armed = 1.0 if twin or got else 0.0
+	var kit := Array(_text("kit", "").split("+", false)).map(func(perk: String) -> int: return Perks.Perk[perk])
+	model.equip(kit, twin and got)
+	if _stray == null or _stray.get_meta("player") != model.player:
+		if _stray:
+			_stray.queue_free()
+		_stray = _sword(Roster.LIST[maxi(model.bro, 0)].hilt, Roster.INKS[model.player])
+		_stray.set_meta("player", model.player)
+	_stray.visible = not got
+	var free := tick * STEP - 0.15
+	var went := 0.0 if free < 0.0 else (450.0 + 1650.0 * free) * free if free < 0.197 else 152.7 + 1100.0 * (free - 0.197)
+	var left := way * (far + 48.0 - went)
+	var shaken := clampf(tick * STEP / 0.15, 0.0, 1.0) if free < 0.0 else 0.0
+	var point := Basis(Vector3.BACK, atan2(-way.y, way.x) + 0.12 * shaken * sin(tick * 1.2))
+	var rise := 28.0 * (1.0 - smoothstep(48.0, 160.0, left.length()))
+	var spot := Vector3(left.x, rise - left.y, 0) / 43.2 + Vector3(0, 0.37, 0)
+	if "lain" in _args:
+		spot = Vector3(left.x, -left.y, 43.2) / 43.2 * Gore.Actors.TALLER + Vector3(0, 0.55, 0)
+	_stray.transform = Transform3D(point, model.position + spot - point.x * 0.21)
+	if got:
+		model.seize((tick - there) * STEP, from)
+	elif tick >= 0.0:
+		model.beckon(tick * STEP, way * maxf(left.length(), 120.0) + Vector2(0, 28), shaken, maxf(free, -1.0) if free >= 0.0 else -1.0)
+		model.aim = way
 
 
 func _grid() -> Image:

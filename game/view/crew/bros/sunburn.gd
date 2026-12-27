@@ -98,6 +98,7 @@ func _init() -> void:
 	stands = 0.775
 	leans = -0.02
 	strides = 0.235
+	magnet = true
 	stoops = 0.155
 	clears = 0.217
 	thigh = 0.372
@@ -662,6 +663,7 @@ func _machine(kit: Facet) -> void:
 	_segment(kit, OFF_FORE, [Vector2(lower - 0.052, 0.060), Vector2(lower - 0.046, 0.084), Vector2(lower - 0.024, 0.084), Vector2(lower - 0.022, 0.078), Vector2(lower - 0.004, 0.074), Vector2(lower, 0.050)], [STEEL, CHROME, IRON, IRON, IRON], 8)
 	_gauntlet(kit)
 	_steel_hand(kit)
+	_steel_fan(kit)
 	kit.grain = 0.05
 	kit.gloom = 1.0
 
@@ -730,6 +732,30 @@ func _steel_hand(kit: Facet) -> void:
 	_bar(kit, hand, base * big, bent * big, 0.0115 * big, 0.0098 * big, 5)
 	kit.paint(STEEL)
 	_bar(kit, hand, bent * big, (bent + Vector3(0.012, 0.030, 0.006)) * big, 0.0098 * big, 0.0056 * big, 5)
+
+
+# And with its fingers fanned out, for calling his sword.
+func _steel_fan(kit: Facet) -> void:
+	var big := 1.56
+	var full := Vector3.ONE * big
+	kit.on(FANNED, Vector3.ZERO, Vector3.ZERO, full)
+	kit.paint(STEEL)
+	kit.skin([kit.ring(-0.004, 0.020, 0.020, 0.026, 6), kit.ring(0.014, 0.018, 0.020, 0.034, 6)], false, false)
+	kit.on(FANNED, Vector3(0, 0.036, 0) * big, Vector3.ZERO, full)
+	kit.box(Vector3(0.030, 0.058, 0.070), Vector2(0.9, 1.16))
+	for i: int in 5:
+		var ends := _finger(i, 1.0, 1.06)
+		var middle := ends[0].lerp(ends[1], 0.5)
+		kit.paint(GAP)
+		kit.on(FANNED, ends[0] * big, Vector3.ZERO, full)
+		kit.box(Vector3(0.022, 0.014, 0.020))
+		kit.paint(CHROME)
+		_bar(kit, FANNED, ends[0] * big, middle * big, 0.0122 * big, 0.0104 * big, 5)
+		kit.paint(GAP)
+		kit.on(FANNED, middle * big, Vector3.ZERO, full)
+		kit.box(Vector3(0.024, 0.012, 0.023))
+		kit.paint(STEEL)
+		_bar(kit, FANNED, middle * big, (ends[1] + Vector3(0.012, 0, 0)) * big, 0.0112 * big, 0.0066 * big, 5)
 
 
 # What's left of the other sleeve, and of the arm that was in it: leather, then skin, both burnt off in shreds. It's gone in
@@ -1210,6 +1236,38 @@ func sulk() -> void:
 	dials[GUN_Z] += 0.17 * off_by
 	_droop = 0.62 * off_by
 	_dark = (1.0 if fmod(t, 3.0) > 0.12 or t < 3.0 else 0.4) * off_by
+
+
+# He doesn't ask for it, he's waiting for it: a hand with its palm up, and an eye that burns. Nothing else on him has moved.
+func summon(t: float, by: float, to: Vector2, strain: float, free: float, footing: Footing) -> void:
+	super(t, by, to, strain, free, footing)
+	_flare = by
+	mouth = FLAT
+	brows = Vector2.ZERO
+	scowl = 0.0
+
+
+func hold_out(_way: Vector2, _strain: float, _jolt: float) -> void:
+	_stand(0.02, 0.04)
+	if armed < 0.5:
+		_ease(GUN_X, Vector3(-0.050, -0.474, 0.060), Vector3(-0.8, 0.0, 0.6), 1.0)
+		palm = 0.0
+
+
+# The arm gives a little. He doesn't.
+func seize(t: float, to: Vector2, footing: Footing) -> void:
+	super(t, to, footing)
+	if not _pair:
+		var reach := onward(Vector3(to.x, to.y, -0.22 * to.length())).normalized() * (arm + fore)
+		_ease(OFF_X, reach.lerp(Vector3(0.050, -0.474, 0.060), 1.0 - exp(-14.0 * t)), Vector3(0.8, 0.0, -0.6), 1.0 - smoothstep(0.20, 0.40, t))
+		dials[OPEN] = 1.0 - smoothstep(0.10, 0.25, t)
+	_flare = exp(-6.0 * t)
+	mouth = FLAT
+	brows = Vector2.ZERO
+
+
+func stagger(way: Vector2, _back: float) -> void:
+	hold_out(way, 0.0, 0.0)
 
 
 # It takes the sword out of his hand and the arm goes up with it. The rest of him hasn't noticed: he doesn't budge and doesn't

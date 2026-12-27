@@ -49,6 +49,20 @@ const IN_FRONT := 0.35
 const PARTED := 0.40
 const REGAINED := 0.42
 const ROBBED := 0.60
+# How long the arm takes to go out for a sword that he calls and to come down again, and how long that sword throws him back once
+# it's in his hand. It's the same for everybody.
+const BECKONS := 0.07
+const DROPS := 0.12
+const SEIZED := 0.40
+# How hard the air that comes with it pulls everything loose on him along, past him, and how far that swings on when the sword
+# has pushed him back.
+const DRAWS := 15.0
+const BLOWS := 26.0
+# How many pixels his shoulder is above his middle, and from how near he holds still for what's coming.
+const SHOULDERS := 28.0
+const NEARLY := 120.0
+# How much of the way up or down the picture that is on the canyon's back: (1 - sin LEAN) / cos LEAN, see Actors.
+const LOWERS := 0.625
 # The last bit of a knockdown, in which they get up again.
 const RISE := 0.24
 # From where to where the middle of the device can be, up from the feet, so that it stays out of the floor and of
@@ -74,11 +88,13 @@ const WARM := 0.45
 const FOLLOW := 0.20
 const BRAKE := 0.08
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
-# What the undead do in their own way. One that wins still dances.
 # Seen from above, what goes straight along its own way is as flat as the map, and so is whoever lies on it. Everybody else stands
 # there and turns to where they're going, this many radians a second.
 const FLAT := [Act.DASH, Act.LUNGE, Act.FLUNG, Act.DAZE, Act.SQUASH, Act.TUCK, Act.BOOTS, Act.PERCH, Act.WIN]
 const TURNS := 21.0
+# And in these his hands are too busy to reach for a sword.
+const BUSY := [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH, Act.FLUNG, Act.HANG, Act.HURT, Act.PERCH, Act.BOOTS]
+# What the undead do in their own way. One that wins still dances.
 const LIMP := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DROP, Act.SLIDE, Act.LAND]
 # How long both hands stay out after a shot they have sent back, and how hard one blows until then.
 const SENT := 0.09
@@ -269,6 +285,14 @@ var _robbed := 1.0
 var _lost: Sword
 var _shoved := Vector2.ZERO
 var _gone := Vector2.UP
+# How long he has been calling his sword, how far his arm is out for it, how far it has shaken loose and how long ago it came
+# loose, and how long ago it landed in his hand. And where it is or came from, with y down.
+var _calls := 0.0
+var _begs := 0.0
+var _strain := 0.0
+var _free := -1.0
+var _seized := SEIZED
+var _there := Vector2.RIGHT
 # Where he looks while something else than the stick decides that: a slash, or being knocked down.
 var _facing := Vector2.RIGHT
 # How long they're still down, whether that was a jump on the head, and how far they've got up.
@@ -671,6 +695,9 @@ func pose(body: Fighter, dt: float) -> void:
 		_spent = 0.0
 		_parted = PARTED
 		_robbed = ROBBED
+		_seized = SEIZED
+		_begs = 0.0
+		_free = -1.0
 		_dazed = 0.0
 		# Everybody shows their sword when they come in.
 		_regained = 0.0
@@ -731,6 +758,7 @@ func pose(body: Fighter, dt: float) -> void:
 		if body.sword:
 			gild(body.sword.golden)
 	_robbed += dt
+	_seized += dt
 	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05:
 		_rob(body)
 	elif (bare and not unarmed or not bare and had and not _two and body.other) and body.daze <= 0.0:
@@ -738,6 +766,10 @@ func pose(body: Fighter, dt: float) -> void:
 	elif body.sword and not bare and (unarmed or known and _two and not had):
 		_regained = 0.0
 		_throw_time = 1.0
+		if _free >= 0.0:
+			# It came flying, so he didn't have to pick it up.
+			_seized = 0.0
+			_regained = REGAINED
 	elif _heave > 0.9 and body.heave <= 0.0:
 		_throw_time = 0.0
 	_heave = body.heave
@@ -965,6 +997,8 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_spent = 0.0
 	if swipe >= 0.0 or _spent > 0.0:
 		aim = _facing
+	if bro >= 0:
+		_beckon(body, act, dt)
 	if _robbed < ROBBED:
 		_shoved = body.impact
 		if _lost:
@@ -972,6 +1006,44 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		if windup > 0.0 or act in [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH]:
 			# His hands have something better to do.
 			_robbed = ROBBED
+
+
+# His sword comes back for as long as he holds the button, or for the bell. He turns to it and reaches for it whatever his legs
+# do, unless his hands have something better to do.
+func _beckon(body: Fighter, act: Act, dt: float) -> void:
+	var blade := _astray(body)
+	_calls = body.calling
+	var busy := swipe >= 0.0 or _spent > 0.0 or windup > 0.0 or act in BUSY
+	if act in BUSY:
+		_seized = SEIZED
+	if blade == null or _calls <= 0.0 and not blade.called:
+		_strain = 0.0
+		_free = -1.0
+		_begs = maxf(0.0, _begs - dt / DROPS)
+	else:
+		# He reaches out from his shoulder. The last bit of the way it comes up to his hand by itself.
+		var there: Vector2 = blade.stage.delta(body.center(), blade.pos)
+		if _free < 0.0 or there.length() > NEARLY:
+			_there = there + Vector2(0, SHOULDERS * body.down) * (1.0 - lain)
+		_strain = blade.tug
+		_free = maxf(_free, 0.0) + dt if blade.called else -1.0
+		if not busy and _seized >= SEIZED:
+			_begs = minf(1.0, _begs + dt / BECKONS)
+			_throw_time = 1.0
+			aim = _there.normalized()
+	if busy:
+		_begs = 0.0
+	if _seized < SEIZED * 0.5 and not busy:
+		aim = _there.normalized()
+
+
+# Which of his swords he can call: the one that's coming already, or the first that he has thrown.
+static func _astray(body: Fighter) -> Sword:
+	var astray: Sword
+	for blade: Sword in [body.sword, body.other]:
+		if blade and not blade.in_hand() and (blade.thrown or blade.called) and (astray == null or blade.called and not astray.called):
+			astray = blade
+	return astray
 
 
 # How old his slash is, and less than nothing without one. The cut that ends a map makes the rules put every sword away in that very
@@ -1094,6 +1166,22 @@ func regain(since: float) -> void:
 	_regained = since
 
 
+# The same for one that he calls: how long he has been doing that, where it is, how far it has shaken loose, and how long it has
+# been on its way or less than nothing. And how long ago it landed in his hand and where it came from.
+func beckon(since: float, to: Vector2, strain := 0.0, free := -1.0) -> void:
+	_calls = since
+	_begs = clampf(since / BECKONS, 0.0, 1.0)
+	_there = to
+	_strain = strain
+	_free = free
+
+
+func seize(since: float, from: Vector2) -> void:
+	_begs = 0.0
+	_seized = since
+	_there = from
+
+
 # Puts the golden sword in his hand, or his own again.
 func gild(golden: bool) -> void:
 	if golden != _gilt:
@@ -1168,6 +1256,9 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_carry_left = 0.0
 		_on_line = 1.0
 	_carry_left = maxf(0.0, _carry_left - dt)
+	if _seized <= 0.0:
+		# The palm is where the sword comes in.
+		_carry_left = 0.0
 	if _robbed <= 0.0:
 		# The game stands still on this very moment, so he has to be all the way there.
 		_carry_left = 0.0
@@ -1336,6 +1427,11 @@ func hilts() -> Array[Transform3D]:
 		if _two:
 			held.append(_straight(_inner.transform * figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())))
 	return held
+
+
+# The middle of the hand that a bro calls his sword with, in this node's space.
+func palm() -> Vector3:
+	return _inner.transform * figure.called_to()
 
 
 # Which of the hilts in hilts.gd is his, or -1 for somebody with a gun.
@@ -1580,6 +1676,10 @@ func _play(act: Act) -> void:
 		figure.slash(1.0, smoothstep(0.0, 1.0, _spent))
 	elif _parted < PARTED:
 		figure.recoil(_parted)
+	elif _seized < SEIZED:
+		figure.seize(_seized, _ahead(_there), _footing(act))
+	elif _begs > 0.0:
+		figure.summon(_calls, _begs, _ahead(_there), _strain, _free, _footing(act))
 	elif _robbed < ROBBED:
 		figure.robbed(_robbed, _ahead(_shoved).x, _ahead(_gone))
 	elif _regained < REGAINED:
@@ -1627,12 +1727,14 @@ func _face(act: Act, dt: float) -> void:
 	figure.flat = Vector2(upright.x * hand, upright.y).normalized()
 	figure.aim = figure.flat
 	figure.bearing = 0.0
+	figure.swerve = 0.0
 	if lain > 0.0:
 		# He turns as far as he has to, and the little that everybody turns to the camera anyway is gone by the time he faces it.
 		var turned := lain * _upright
 		var front := Vector2.from_angle(_front)
 		var round := atan2(front.y, front.x * hand)
-		figure.bearing = (round - _cheat * (1.0 - cos(round))) * turned
+		figure.swerve = _cheat * (1.0 - cos(round)) * turned
+		figure.bearing = round * turned - figure.swerve
 		figure.aim = Vector2.RIGHT.rotated(figure.flat.angle() * (1.0 - turned))
 	figure.blow = _seen(blow).normalized() if blow else figure.aim
 	var going := Vector2(pace.x, -pace.y).rotated(-_tip)
@@ -1659,7 +1761,7 @@ func _turn_to(act: Act, dt: float) -> void:
 	var flat := act in FLAT
 	_upright = clampf(_upright + (-dt / 0.03 if flat else dt / 0.06), 0.0, 1.0)
 	_cheat = lerpf(_cheat, _shown[Physique.YAW], 1.0 - exp(-dt / 0.12))
-	var struck := swipe >= 0.0 or _spent > 0.0 or _throw_time < HURL and bro >= 0
+	var struck := swipe >= 0.0 or _spent > 0.0 or _begs > 0.5 or _seized < SEIZED * 0.5 or _throw_time < HURL and bro >= 0
 	var goal := aim if flat or struck or windup > 0.0 or pace.length() * UNIT < 45.0 else pace
 	if flat or struck:
 		_front = goal.angle()
@@ -1673,9 +1775,11 @@ func _turn_to(act: Act, dt: float) -> void:
 		_side = -_side
 
 
-# Where something is for somebody who has turned to face it: how far ahead of them, and always a little above.
+# Where something is for somebody who has turned to face it: how far ahead of them, and how far up. On the canyon's back the
+# camera sees them from above, so what's nearer to it is lower in the picture without their pointing at it. The rest they do
+# themselves, and so their arm is in line with it.
 func _ahead(way: Vector2) -> Vector2:
-	return _seen(way).lerp(Vector2(way.dot(Vector2.from_angle(_front)), 0.35 * way.length()), lain)
+	return _seen(way).lerp(Vector2(way.dot(Vector2.from_angle(_front)), -LOWERS * way.y), lain * _upright)
 
 
 # A direction in the picture, y down like in the rules, as the figure sees it once _face() has turned it.
@@ -1706,6 +1810,9 @@ func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
 	var breeze := Vector3(back.x * figure.breeze.x * (1.0 - absf(gust.x)) + gust.x * 15.0, figure.breeze.y * (1.0 - absf(gust.y)) + gust.y * 15.0, back.y * figure.breeze.x)
 	if _act == Act.CATCH and figure.let_go > 0.0:
 		breeze += Vector3(-aim.x, aim.y, 0) * BLAST
+	if _begs > 0.0 or _seized < SEIZED:
+		var to := _there.normalized()
+		breeze += Vector3(to.x, -to.y * (1.0 - lain), to.y * lain) * (-DRAWS * _begs if _begs > 0.0 else BLOWS * exp(-12.0 * _seized))
 	var flare := figure.dials[Physique.FLARE]
 	for trail: Physique.Trail in figure.trails:
 		var bone := stage * figure.bones[trail.root]

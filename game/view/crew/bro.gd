@@ -5,15 +5,16 @@ extends "res://game/view/crew/physique.gd"
 # does his own way. His colours are his own. Only the sword, and the band round somebody who has lost it, belong to the
 # player.
 
-# Bones on top of the ones everybody has: two brows, two eyelids, the mouths he can make and two open hands. The ones
-# behind FREE, and those between TRAIL and MITT, are for whatever each of them has that swings. FREE itself is the hilt in the
-# other hand.
+# Bones on top of the ones everybody has: two brows, two eyelids, the mouths he can make, two open hands and the one he calls
+# his sword with. The ones behind that, and those between TRAIL and MITT, are for whatever each of them has that swings. FREE is
+# the hilt in the other hand.
 const Hilts := preload("res://game/view/crew/hilts.gd")
 const BROW := 45
 const LID := 47
 const MOUTH := 50
 const SPREAD := 53
 const FREE := 55
+const FANNED := 56
 const ALL := 64
 enum { FLAT, GRIN, YELL }
 
@@ -33,6 +34,8 @@ const SWEEP := Vector2(0.26, 0.82)
 const USUAL := 0.662
 # How far somebody throws himself at whoever he has hit when his arm alone doesn't get there.
 const LUNGES := 0.36
+# How much bigger than usual the open hand gets that he holds out for his sword.
+const BEGS := 0.60
 # Nothing, for a part that isn't there right now.
 const GONE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0.6, 0))
 
@@ -73,6 +76,13 @@ var sole := Vector3(0.12, 0.055, 0.12)
 var shown := 0.0
 # How open his sword hand is. Only one that has lost its sword can be.
 var palm := 0.0
+# How far an open hand has grown that he holds out for his sword.
+var begs := 0.0
+# Which way his chest looks meanwhile, if it's the near arm: away from us, so that the shoulder is ahead of his chin and not
+# in front of his face.
+var averts := -0.85
+# Whether it's always the far arm that does it, and the near hand only takes what that has caught.
+var magnet := false
 # How surely he has his sword.
 var _has := 1.0
 # What kind it is: one with a beam at both ends, one that's too big for one hand, or one for each hand.
@@ -150,6 +160,7 @@ func pieces() -> PackedInt32Array:
 	owners[SPREAD] = owners[HAND]
 	owners[SPREAD + 1] = owners[OFF_HAND]
 	owners[FREE] = owners[OFF_HAND]
+	owners[FANNED] = owners[OFF_HAND if magnet else HAND]
 	var next := LOOSE
 	for trail: Trail in trails:
 		for i: int in trail.spots.size() - 1:
@@ -287,6 +298,34 @@ func _open_hand(kit: Facet, bone: int, skin: Array, side: float, size := 1.0) ->
 	kit.on(bone, Vector3(0.006, 0.050, side * 0.056) * size, Vector3(side * 0.75, 0, 0), big)
 	kit.box(Vector3(0.021, 0.064, 0.022), Vector2(0.8, 0.72))
 	kit.gloom = 1.0
+
+
+# The hand he calls with: every finger as far from the next as it goes, because at play size an ordinary open hand closes up into
+# a fist. The rest is as in _open_hand.
+func _fanned_hand(kit: Facet, skin: Array, side: float, size: float, thick := 1.0, long := 1.0) -> void:
+	var big := Vector3.ONE * size
+	kit.paint(skin, 0.6)
+	kit.gloom = 0.0
+	kit.on(FANNED, Vector3(0, 0.034, 0) * size, Vector3.ZERO, big)
+	kit.box(Vector3(0.030, 0.072, 0.066), Vector2(0.9, 1.20))
+	for i: int in 5:
+		var ends := _finger(i, side, long)
+		var way := ends[1] - ends[0]
+		kit.on(FANNED, (ends[0] + ends[1]) * 0.5 * size, Vector3(atan2(way.z, way.y), 0, 0), big)
+		kit.box(Vector3(0.021 * thick, way.length(), (0.0195 if i < 4 else 0.024) * thick), Vector2(0.86, 0.76))
+	kit.gloom = 1.0
+
+
+# Where a finger of that hand begins and ends, from the little one to the thumb.
+static func _finger(i: int, side: float, long: float) -> PackedVector3Array:
+	var at := (float(i) - 1.5) * side
+	var root := Vector3(0, 0.062, at * 0.019)
+	var turn := at * 0.36
+	if i == 4:
+		root = Vector3(0.004, 0.026, side * 0.028)
+		turn = side * 1.25
+	var length: float = [0.078, 0.094, 0.096, 0.084, 0.074][i]
+	return PackedVector3Array([root, root + Vector3(0, cos(turn), sin(turn)) * length * long])
 
 
 # --- The head ------------------------------------------------------------------------------------
@@ -443,6 +482,7 @@ func _straighten() -> void:
 	mouth = FLAT
 	shown = 0.0
 	palm = 0.0
+	begs = 0.0
 	brows = Vector2.ZERO
 	scowl = 0.0
 	drowsy = 0.0
@@ -536,17 +576,35 @@ static func _tipped(ahead: Vector3, up: Vector3, by: float) -> Basis:
 
 # An open hand takes the place of a fist, which gets smaller while the open one grows. A hand with a sword in it never opens.
 func _unclench() -> void:
-	_spread(SPREAD, HAND, 0.0 if armed > 0.5 else palm)
-	_spread(SPREAD + 1, OFF_HAND, 0.0 if _pair and armed > 0.5 else clampf(dials[OPEN], 0.0, 1.0) * (1.0 - _grips))
+	var grown := 1.0 + BEGS * begs
+	var far := armed > 0.5 or magnet
+	_spread(SPREAD, HAND, 0.0 if armed > 0.5 else palm, 1.0 if far else grown)
+	_spread(SPREAD + 1, OFF_HAND, 0.0 if _pair and armed > 0.5 else clampf(dials[OPEN], 0.0, 1.0) * (1.0 - _grips), grown if far else 1.0)
+	bones[FANNED] = GONE
+	if begs > 0.0 and (magnet or not far):
+		_hold_open(SPREAD + (1 if magnet else 0))
 
 
-func _spread(hand: int, closed: int, open: float) -> void:
+func _spread(hand: int, closed: int, open: float, grown := 1.0) -> void:
 	var fist := bones[closed]
 	if open <= 0.12:
 		bones[hand] = GONE
 		return
-	bones[hand] = Transform3D(fist.basis.orthonormalized() * Basis(Vector3.UP, -shown) * smoothstep(0.1, 0.7, open), fist.origin)
+	bones[hand] = Transform3D(fist.basis.orthonormalized() * Basis(Vector3.UP, -shown) * smoothstep(0.1, 0.7, open) * grown, fist.origin)
 	bones[closed].basis = fist.basis * maxf(0.001, 1.0 - smoothstep(0.1, 0.5, open))
+
+
+# The hand he calls with turns its palm to whoever is watching, wherever the arm points, and the pull bends it back a little.
+func _hold_open(usual: int) -> void:
+	var along := bones[usual].basis.y
+	var big := along.length()
+	if big < 0.05:
+		return
+	var y := along / big
+	var us := Vector3(0.25, 0, 1)
+	var x := (us - y * us.dot(y)).normalized()
+	bones[FANNED] = Transform3D(Basis(x, y, x.cross(y)) * Basis(Vector3.RIGHT, 0.30 * y.x) * big, bones[usual].origin)
+	bones[usual] = GONE
 
 
 func _make_faces() -> void:
@@ -1084,6 +1142,120 @@ func regain(t: float) -> void:
 	dials[BEND] -= 0.10 * by
 	if by > 0.4:
 		mouth = GRIN
+
+
+# His sword comes back when he calls it. "t" is how many seconds he has been calling and "by" how far that has got, "to" is where
+# it is from there. "strain" is how far it has shaken loose, and "free" how many seconds it has been on its way, less than 0 if it
+# isn't. The arm goes straight out at it with the hand wide open, bigger than a hand can be, so that everybody sees who's calling
+# and where it will come from, whatever his legs are doing. Of two swords it's the far hand's that's gone.
+func summon(_t: float, by: float, to: Vector2, strain: float, free: float, footing: Footing) -> void:
+	var out := smoothstep(0.0, 1.0, by)
+	var way := to.normalized()
+	var jolt := exp(-14.0 * free) if free >= 0.0 else 0.0
+	if footing == Footing.STANDING:
+		var was := dials.duplicate()
+		hold_out(way, strain, jolt)
+		for i: int in DIALS:
+			dials[i] = lerpf(was[i], dials[i], out)
+	else:
+		dials[LEAN] -= (0.10 * strain + 0.14 * jolt) * way.x * out
+	_beckon(way, out, strain)
+	if out > 0.5:
+		mouth = GRIN
+		scowl = 0.5
+
+
+# The arm, the hand and the eyes of that.
+func _beckon(way: Vector2, by: float, strain: float) -> void:
+	var side := -1.0 if armed > 0.5 or magnet else 1.0
+	var shake := Vector3(sin(clock * 71.0), sin(clock * 83.0), 0) * 0.014 * strain
+	_ease(OFF_X if side < 0.0 else GUN_X, inside(onward(Vector3(way.x, way.y, 0.22 * side)).normalized()) * (arm + fore) * 0.995 + shake, inside(Vector3(way.y * 0.5 - 0.3, -0.8, 0.8 * side)), by)
+	dials[NOD] = lerpf(dials[NOD], -0.75 * atan2(way.y, absf(way.x)), by)
+	dials[GAZE] = lerpf(dials[GAZE], (0.70 if way.x > -0.2 else 1.35) + (swerve if bearing < 0.0 else 0.0), by)
+	dials[TWIST] = lerpf(dials[TWIST], clampf((_averted(way) if side > 0.0 else 1.5) + swerve - dials[YAW], -1.3, 1.3), by)
+	if side < 0.0:
+		# Whatever that hand was busy with has to wait.
+		dials[HOLD] *= 1.0 - by
+		dials[OPEN] = maxf(dials[OPEN], by)
+	else:
+		palm = maxf(palm, by)
+	shown = 1.2
+	begs = by
+	_wants = 0.0
+
+
+# Which way his chest looks while the near arm calls. Straight up it's always away from us, or that arm would hide his face.
+func _averted(way: Vector2) -> float:
+	return lerpf(averts, minf(averts, -0.85), smoothstep(0.4, 0.9, way.y))
+
+
+# How he holds out against it when he stands still: away from the sword, with a heel in the ground and the other fist behind
+# him. "jolt" is 1 when it comes loose all at once.
+func hold_out(way: Vector2, strain: float, jolt: float) -> void:
+	var level := maxf(0.0, way.x)
+	hips(-0.15 * level - 0.07 * jolt + 0.010 * strain * sin(clock * 47.0), _by_leg(0.585 + 0.06 * maxf(0.0, way.y)), -0.28 * level - 0.16 * jolt, -0.10)
+	near_foot(-0.30, 0, 0.10, 0.10)
+	far_foot(0.36, 0.02, -0.06, -0.45)
+	torso(-0.08 - 0.14 * jolt)
+	if armed < 0.5:
+		_ease(OFF_X, Vector3(-0.28, -0.20, -0.16), Vector3(-1, -0.3, -0.6), 1.0)
+		dials[OPEN] = 0.0
+
+
+# And there it is. "t" is how many seconds ago it hit his palm, and "to" where it came from. It comes so hard that it drives his
+# arm in to the shoulder, still on the line it flew, and knocks him back. Then it carries the hand on over his head and behind him,
+# and the blade swings up and round to where he always has it.
+func seize(t: float, to: Vector2, footing: Footing) -> void:
+	var by := 1.0 - smoothstep(0.23, 0.40, t)
+	var driven := 1.0 - exp(-45.0 * t)
+	var back := smoothstep(0.05, 0.15, t)
+	var way := to.normalized()
+	var side := -1.0 if _pair else 1.0
+	if footing == Footing.STANDING:
+		# That starts from how he stood there and called it.
+		var was := dials.duplicate()
+		hold_out(way, 1.0, 0.0)
+		var held := dials.duplicate()
+		stagger(way, driven)
+		var still := exp(-20.0 * t)
+		for i: int in DIALS:
+			dials[i] = lerpf(was[i], lerpf(dials[i], held[i], still), by)
+	else:
+		dials[LEAN] -= (0.10 + 0.14 * driven) * way.x * by
+	if _pair:
+		dials[HOLD] *= 1.0 - by
+	var out := onward(Vector3(way.x, way.y, 0.22 * side)).normalized() * (arm + fore)
+	var past := Vector3(-0.30 * lerpf(way.x, 1.0, absf(way.y)) - 0.06, 0.10 - 0.24 * way.y, 0.26 * side)
+	# Straight through there the blade would cut across his face, so the hand goes over his head.
+	var over := Vector3(0, 0.34 * sin(PI * back), 0)
+	_ease(OFF_X if _pair else GUN_X, inside((out * (1.0 - 0.55 * driven)).lerp(past, back) + over), inside(Vector3(-0.6, -0.5, 0.8 * side)), by)
+	var from := atan2(way.y, way.x)
+	var turn := lerpf(from + TAU if from < -PI * 0.5 else from, 1.95, smoothstep(0.05, 0.16, t))
+	_point(inside(onward(Vector3(cos(turn), sin(turn), 0.10))), by, TWIN_X if _pair else BLADE_X)
+	var chest := lerpf((1.5 if _pair or magnet else _averted(way)) + swerve, 0.3 if _pair else 1.1, 0.35 * driven + 0.65 * back)
+	dials[TWIST] = lerpf(dials[TWIST], clampf(chest - dials[YAW], -1.3, 1.3), by)
+	dials[NOD] = lerpf(dials[NOD], -0.40 * atan2(way.y, absf(way.x)), by)
+	dials[GAZE] = lerpf(dials[GAZE], 0.55, by)
+	_wants = 0.0
+	if by > 0.4:
+		mouth = GRIN
+		brows = Vector2.ONE * 0.008
+
+
+# How it knocks him back when he stands still.
+func stagger(way: Vector2, back: float) -> void:
+	var level := maxf(0.0, way.x)
+	hips(-0.05 - 0.12 * level * back, _by_leg(0.61 - 0.05 * back), -0.32 * level * back, 0.45)
+	near_foot(-0.36, 0, 0.10, 0.20)
+	far_foot(0.24, 0.07 * back, -0.06, -0.35 * back)
+	torso(-0.16 * back)
+
+
+# The middle of the hand that calls.
+func called_to() -> Vector3:
+	var far := armed > 0.5 or magnet
+	var open := FANNED if magnet or not far else SPREAD + 1
+	return bones[open if begs > 0.3 else OFF_HAND if far else HAND] * grasp
 
 
 # Flat on his back and seeing stars. Now and then a leg twitches. The sword, if he still has it, lies on the ground above his

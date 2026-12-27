@@ -286,6 +286,9 @@ var aim := Vector2.RIGHT
 # along the picture and more towards the eye, which is down the map. The aim is level then, straight ahead of them, and where it
 # goes in the picture is "flat". Anywhere else the two are the same.
 var bearing := 0.0
+# Whichever way they go they show the camera a little more of themselves than that, and "swerve" is how much. It's how much farther
+# round something is that's straight ahead of them.
+var swerve := 0.0
 var flat := Vector2.RIGHT
 var jolt := 0.0
 var armed := 1.0
@@ -564,6 +567,12 @@ func inside(way: Vector3) -> Vector3:
 # that's where it cuts.
 func pictured(way: Vector3) -> Vector3:
 	return Basis(Vector3.UP, bearing) * inside(way)
+
+
+# The way to something that's ahead of him, for an arm that has to be in line with it in the picture. What it goes aside so that it
+# doesn't cover him, it only does as long as he's seen from the side.
+func onward(way: Vector3) -> Vector3:
+	return Basis(Vector3.UP, -swerve) * Vector3(way.x, way.y, way.z * pow(cos(bearing + swerve), 2))
 
 
 # The free arm, given in the picture however the body is turned.
@@ -1627,6 +1636,18 @@ func recoil(_t: float) -> void:
 
 func regain(_t: float) -> void:
 	pass
+
+
+func summon(_t: float, _by: float, _to: Vector2, _strain: float, _free: float, _footing: Footing) -> void:
+	pass
+
+
+func seize(_t: float, _to: Vector2, _footing: Footing) -> void:
+	pass
+
+
+func called_to() -> Vector3:
+	return Vector3.ZERO
 
 
 func pull(_t: float) -> void:

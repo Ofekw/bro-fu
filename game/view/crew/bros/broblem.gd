@@ -129,6 +129,7 @@ func _init() -> void:
 	stands = 0.727
 	leans = -0.05
 	strides = 0.275
+	averts = -1.0
 	rushes = 0.46
 	crouches = 0.670
 	stoops = 0.140
@@ -211,6 +212,7 @@ func build_mesh() -> ArrayMesh:
 		_mighty_arm(kit, ARM + i * 4, PEAK + i, 1.42 + 0.10 * i)
 	_open_hand(kit, SPREAD, SKIN, -1.0, 1.70)
 	_open_hand(kit, SPREAD + 1, SKIN, 1.0, 1.70)
+	_fanned_hand(kit, SKIN, -1.0, 1.48, 1.12)
 	_trunk(kit)
 	_belt(kit)
 	_bandolier(kit, 1.0)
@@ -1390,6 +1392,46 @@ func sulk() -> void:
 
 
 # --- What the sword makes him do -----------------------------------------------------------------
+
+
+# He doesn't call it, he yells for it, and drags at it with everything he has. When it comes he goes back a whole step, and yells
+# at it once more because it took so long.
+func summon(t: float, by: float, to: Vector2, strain: float, free: float, footing: Footing) -> void:
+	super(t, by, to, strain * 1.8, free, footing)
+	_flex = Vector2.ONE * by
+	dials[NOD] -= 0.22 * by
+	dials[GAZE] = lerpf(dials[GAZE], 0.95, by)
+	if by > 0.5:
+		mouth = YELL
+		brows = Vector2.ZERO
+		scowl = 1.0
+
+
+func hold_out(way: Vector2, strain: float, jolt: float) -> void:
+	super(way, strain, jolt)
+	var level := maxf(0.0, way.x)
+	dials[HIP_X] -= 0.05 * level
+	dials[LEAN] -= 0.14 * level
+	_plant(0.06)
+	dials[TOES] = 0.80
+	dials[FAR_X + 3] = -0.45 * level
+
+
+func seize(t: float, to: Vector2, footing: Footing) -> void:
+	super(t, to, footing)
+	_flex = Vector2.ONE * (1.0 - smoothstep(0.20, 0.40, t))
+	if t < 0.32:
+		mouth = YELL
+		scowl = 1.0
+
+
+func stagger(way: Vector2, back: float) -> void:
+	super(way, back)
+	var level := maxf(0.0, way.x)
+	dials[HIP_X] -= 0.17 * level * back
+	dials[LEAN] -= 0.22 * level * back
+	dials[FAR_Y] = 0.20 * level * back
+	dials[FAR_X + 3] = -0.70 * level * back
 
 
 # Take his sword and you've hurt him, and the whole jungle gets to hear that.
