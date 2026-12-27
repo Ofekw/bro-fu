@@ -14,8 +14,10 @@ const STEP := 1.0 / 60
 const NORMAL := Rules.World.NORMAL
 const ROLL := Rules.World.ROLL
 const TILT := Rules.World.TILT
-# How many ticks it takes to fall over or get up again.
-const FALL := 54
+# How many ticks it takes to fall over or get up again, and after how many of them it hits the ground or locks upright.
+const FALL := 66
+const HITS := 34
+const LOCKS := 60
 
 var _failed := false
 
@@ -181,14 +183,26 @@ func _check_turn() -> void:
 
 
 func _check_way(game: Series, from: float, to: float) -> void:
+	var now := [0]
+	var bangs := []
+	var listen := func(kind: StringName, actor: int, _target: int, at: Vector2, value: int) -> void:
+		if kind == &"bang":
+			bangs.append([now[0], actor, at, value])
+	game.event.connect(listen)
+	var pivot := game.arena.turn.pivot
 	for tick: int in FALL:
 		var share := lerpf(from, to, float(tick) / FALL)
 		if not game.arena.turn or absf(game.arena.tilt - share) > 0.001:
 			_fail("After %d ticks it's %f over instead of %f" % [tick, game.arena.tilt, share])
 			return
+		now[0] = tick + 1
 		_tick(game)
+	game.event.disconnect(listen)
 	if game.arena.turn or game.arena.tilt != to:
 		_fail("It isn't done falling after %d ticks" % FALL)
+	var when := HITS if to else LOCKS
+	if bangs != [[when, -1, pivot, game.arena.world]]:
+		_fail("It should hit something once, after %d ticks, but %s" % [when, bangs])
 
 
 func _fixtures(side: Object) -> Array:

@@ -948,7 +948,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 					report.aim = [snappedf(body.aim.x, 0.001), snappedf(body.aim.y, 0.001)]
 		if target >= 0:
 			report.target = target + 1
-		if kind in [&"world", &"omen"]:
+		if kind in [&"world", &"omen", &"bang"]:
 			report.world = Main.Rules.world_name(data)
 		if kind == &"point":
 			report.score = _scores()

@@ -796,8 +796,12 @@ func _uproot() -> void:
 # of it on the way.
 func _turn(dt: float) -> void:
 	var turn := arena.turn
-	turn.progress = minf(1.0, turn.progress + dt / turn.length)
+	var before := turn.progress
+	turn.progress = minf(1.0, before + dt / turn.length)
 	var over := turn.progress > 0.9999
+	var hits := Arena.SLAM if arena.lies else Arena.STANDS
+	if turn.kind == Rules.World.TILT and before < hits and turn.progress >= hits:
+		event.emit(&"bang", -1, -1, turn.pivot, arena.world)
 	for i: int in fighters.size():
 		if not turn.aside[i]:
 			continue

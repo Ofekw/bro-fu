@@ -38,7 +38,10 @@ const SPIKE_OUT := 0.8
 const SPIKE_PERIOD := 4.6
 ## How long the rock takes to turn a quarter of the way round, and how long to fall onto its back or get up again.
 const TURN_TIME := 0.7
-const FALL_TIME := 0.9
+const FALL_TIME := 1.1
+## When it hits the ground, and when it locks upright again, as shares of that. The rest is dust and settling.
+const SLAM := 0.5
+const STANDS := 0.9
 ## How long it lies there.
 const LYING := 12.0
 # The turns the canyon makes by itself, with nobody taking a prize for them.
