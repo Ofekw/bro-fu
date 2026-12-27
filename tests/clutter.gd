@@ -255,6 +255,7 @@ func _locate(bout: Series) -> void:
 		var blade: Variant = body.get(&"sword")
 		if blade:
 			one.armed = blade.in_hand()
+			one.golden = one.armed and blade.get(&"golden") == true
 			one.dazed = body.get(&"daze") > 0.0
 		report.fighters.append(one)
 	for shot: Cast.Pulse in bout.pulses:
@@ -265,7 +266,7 @@ func _locate(bout: Series) -> void:
 		for sword: Variant in bout.get(&"swords"):
 			if not sword.in_hand():
 				report.swords.append({"player":sword.owner + 1, "at":_places(arena, sword.pos + _lift(arena, sword)), "hot":sword.hot,
-					"spare":sword.get(&"spare")})
+					"spare":sword.get(&"spare"), "golden":sword.get(&"golden") == true})
 	if bout.pinata:
 		report.prize = _places(arena, bout.pinata.pos)
 		report.burst = bout.pinata.loose

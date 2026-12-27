@@ -185,6 +185,8 @@ def lost(state):
     them out there, or throw three at once. Those extra ones are gone as soon as they land, so on their own they don't count."""
     places, real = {}, set()
     for one in state.get("swords", []):
+        if one.get("golden"):
+            continue  # Anybody can take that one, so it isn't lost.
         places.setdefault(one["player"], []).extend(one["at"])  # setdefault returns what's there already, or puts [] there first.
         if one["at"] and not one.get("spare"):
             real.add(one["player"])
@@ -212,10 +214,23 @@ def truth(match, last):
     def pairs(kind):
         return [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"] for event in window if event["event"] == kind]
 
-    return {"places": places, "knockouts": pairs("ko"), "disarms": pairs("disarm"),
+    def disarms():
+        """A cut knocks a sword away, and so does whatever knocks them down while they hold it."""
+        def armed(name, tick):
+            return any(one.get("armed") and f"P{one['player']}" == name for one in match["states"].get(tick, end)["fighters"])
+        fallen = []
+        for kind in ("knock", "boop"):
+            for by, name in pairs(kind):
+                at = [event["frame"] for event in window if event["event"] == kind and f"P{event['target']}" == name][0]
+                if armed(name, at // WATCH * WATCH) and not armed(name, at // WATCH * WATCH + WATCH):
+                    fallen.append([by, name])
+        return pairs("disarm") + fallen
+
+    return {"places": places, "knockouts": pairs("ko"), "disarms": disarms(),
             "unarmed": [f"P{one['player']}" for one in end["fighters"]
                         if one["up"] and not one.get("armed", one["ammo"]) and not one["undead"]],
             "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
+            "gold": [f"P{one['player']}" for one in end["fighters"] if one.get("golden")],
             "shots": sorted({f"P{shot['player']}" for shot in end["shots"] if shot["at"] and not shot["gun"]}),
             "changes": sorted(changes)}
 
@@ -1016,8 +1031,20 @@ never out."""
                "swords": {"P3": [12, 80], "P4": "lost"}, "changes": ["rock"]}
 
 
+class Golden(Swords):
+    """And about the golden sword, in the mode that's all about it."""
+    WHO = Swords.WHO + """ There's also one golden sword, and anybody can take it. Whoever does leaves
+their own standing in its place, and scores for as long as they hold the golden one."""
+    ASKS = {**Swords.ASKS, "swords": Swords.ASKS["swords"] + " Leave out the golden one.",
+            "gold": "Who holds the golden sword in picture 6? One name in a list, or an empty list while nobody has it."}
+    EXAMPLE = {**Swords.EXAMPLE, "gold": ["P1"]}
+
+
+GAMES = {game.__name__: game for game in (Guns, Swords, Golden)}
+
+
 def game_of(chosen):
-    return Swords if "swords:true" in chosen["rules"] else Guns
+    return Guns if "swords:true" not in chosen["rules"] else Golden if chosen["mode"] == "pay" else Swords
 
 
 def run_pack(arguments):
@@ -1090,7 +1117,7 @@ def grade(key, said, names):
 
     found = {"now": statistics.mean(placed(said.get(name, {}).get("now", {}).get(player, "lost"), spot)
                                     for name in names for player, spot in truth[name]["places"].items() if player != truth[name].get("you"))}
-    for ask in {"Guns": Guns, "Swords": Swords}[key.get("game", "Guns")].ASKS:
+    for ask in GAMES[key.get("game", "Guns")].ASKS:
         if ask == "swords":
             found[ask] = pointed([(said.get(name, {}).get(ask, {}), truth[name][ask]) for name in names])
         elif ask == "disarms":
