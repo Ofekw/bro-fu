@@ -95,6 +95,7 @@ func _run() -> void:
 	await _next_cut()
 	await _who_took_it()
 	await _to_their_sword()
+	await _one_hit()
 	_over_their_heads()
 	_under_their_feet()
 	for alone: bool in [false, true]:
@@ -1316,6 +1317,80 @@ func _to_their_sword() -> void:
 	if absf((mark.dart - middle).angle()) > 0.05:
 		_fail("With their sword back in their hand, P2's arrow should show where they aim")
 
+
+# In sudden death even a first cut is the end, and people look at the fight, not at the score. So from the bell on, everybody has a
+# small white skull beside their stone, even in a crowd or without their sword. For a moment all markers are bigger, and the score
+# shouts ONE HIT. Where every cut is the end anyway, nothing of that shows.
+func _one_hit() -> void:
+	const STEP := 1.0 / 60
+	for disarms: bool in [false, true]:
+		_open_air(0, false, true)
+		var bout := game.series
+		bout.rules.disarms = disarms
+		var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+		var board: Main.Ui.MatchHud.Board = game.hud._match.board
+		var mark := marks._marks[0]
+		var usual := mark.zoom
+		if mark.holds != mark.Holds.NOTHING or board._said:
+			_fail("Nothing should say that one hit is the end before it is")
+		bout.elapsed = bout.sudden - STEP * 0.5
+		_ticks(1)
+		if not disarms:
+			if mark.holds != mark.Holds.NOTHING or mark.news or board._words != "SUDDEN DEATH" or board._loud:
+				_fail("Where every cut is the end, sudden death should only have its name on the score")
+			continue
+		var image := await _picture()
+		for body: Main.Fighter in bout.fighters:
+			var theirs := marks._marks[body.id]
+			var skull := _painted(image, Rect2i(theirs.kit()), Main.Ui.Look.PAPER)
+			if theirs.holds != theirs.Holds.DOOM or skull < 100:
+				_fail("P%d should have a white skull beside their stone as the bell rings (%d pixels)" % [body.id + 1, skull])
+		for i: int in 20:
+			marks.tick(STEP)
+			board.tick(STEP)
+		var plate := board.area()
+		var word := _painted(await _picture(), Rect2i(plate), Main.Ui.Look.PAPER, 8)
+		if board._words != "ONE HIT " + Main.Ui.Icon.SKULL or board._said < 1.0 or board._big < 1.5 or plate.size.y < 50.0 or word < 3000:
+			_fail("The score should shout ONE HIT: \"%s\", %.2f times as big, on a plate of %s (%d pixels)" % [board._words, board._big, plate.size, word])
+		if board._wide < board._length * board._big + board.PAD or board._fold < 0.95 or not marks.SCORE.encloses(plate):
+			_fail("What the score shouts should fit on its plate, and all of it in the space signs leave it: %.0f, %s" % [board._wide, plate])
+		if mark.zoom < usual * 1.4:
+			_fail("The bell should make all markers bigger, not %.2f times as big" % (mark.zoom / usual))
+		# The bell calls every lost sword home, and later somebody may throw theirs.
+		var holder := bout.fighters[0]
+		holder.sword.drop(holder.center())
+		for since: float in [0.0, marks.TOLLS]:
+			bout.elapsed = bout.sudden + since
+			marks.tick(STEP)
+			if mark.holds != mark.Holds.DOOM:
+				_fail("P1 should keep the skull while their sword is gone, %.1f s after the bell too" % since)
+		holder.sword.home()
+		marks.tick(STEP)
+		for i: int in 100:
+			marks.tick(STEP)
+			board.tick(STEP)
+		if board._said or board._fold > 0.05 or board._big > 1.05 or board._wide > board._length or absf(mark.zoom - usual) > 0.02:
+			_fail("A moment later the scores should be back and everything at its usual size: %.2f, %.2f" % [board._big, mark.zoom / usual])
+		for body: Main.Fighter in bout.fighters:
+			body.pos = bout.arena.view.affine_inverse() * [Vector2(640, 400), Vector2(648, 354), Vector2(606, 370), Vector2(682, 370)][body.id]
+		for i: int in 40:
+			marks.tick(STEP)
+		await _picture()
+		for body: Main.Fighter in bout.fighters:
+			var room := marks._marks[body.id].box()
+			if marks._marks[body.id].holds != mark.Holds.DOOM or room.size.x < room.size.y * 1.2:
+				_fail("In a crowd, the skull should stay beside P%d's stone (%s)" % [body.id + 1, room.size])
+		# A round that ends right away doesn't go on shouting.
+		board.open_map()
+		board.tick(STEP)
+		bout.phase = Series.Phase.RESULT
+		bout.round_winner = 0
+		board.hear(&"result", 0)
+		for i: int in 10:
+			marks.tick(STEP)
+			board.tick(STEP)
+		if mark.holds != mark.Holds.NOTHING or board._said:
+			_fail("Nobody should have a skull any more once the round is over, and the score shouldn't say anything about it")
 
 # The bros of the sword game are taller than the robots. Their stones hang over all of that, and over the empty hand that
 # goes up after a sword somebody has just knocked out of it.

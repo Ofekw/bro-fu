@@ -4,7 +4,7 @@ extends "res://game/ui/spread.gd".Row
 ## The stone says who: their color, their outline and their number. Beside it is their kit: the
 ## gun when it isn't the one everyone has, then a sliver for each shot, a red cross or a fist for
 ## none, the gold, or a skull once they're out. The stone of whoever did that points at the skull, and what
-## did it from far away stands between them.
+## did it from far away stands between them. In sudden death everybody has a small white skull there: one hit is the end.
 
 const Badge = preload("res://game/ui/badge.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -13,7 +13,7 @@ const Look = preload("res://game/view/look.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Type = preload("res://game/ui/type.gd")
 
-enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL, JAWS, SWORD }
+enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL, JAWS, SWORD, DOOM }
 
 # All in screen pixels at full size. Half the stone's height, then the dark edge around it and
 # the light rim inside that.
@@ -51,6 +51,8 @@ const FIST := 15.0
 const SPARE := 14.0
 # The fist of somebody whose sword is gone. It's bigger, because it says that the next cut kills them.
 const EXPOSED := 18.0
+# The skull beside everybody in sudden death. It's white and next to their stone, so nobody takes them for out.
+const DOOM := 18.0
 const BESIDE := 4.0
 const GOLD := 13.0
 # The golden sword, for whoever has it. It's as tall as a skull, because everyone is after them.
@@ -243,6 +245,8 @@ func _width() -> float:
 			return SWORD
 		Holds.JAWS:
 			return JAWS.x
+		Holds.DOOM:
+			return Type.width(Icon.SKULL, DOOM)
 		Holds.SKULL:
 			return Type.width(Icon.SKULL, SKULL) + (OVER if ended else 0.0) + (BESIDE + _cause() if cause and tells() else 0.0)
 	return 0.0
@@ -264,7 +268,7 @@ func tells() -> bool:
 
 # Whether it says what somebody has become: a zombie, a head that nobody can bring home, or somebody the next cut kills.
 func lasts() -> bool:
-	return ended or holds == Holds.JAWS or (exposed and holds == Holds.FISTS)
+	return ended or holds == Holds.JAWS or holds == Holds.DOOM or (exposed and holds == Holds.FISTS)
 
 
 # Whether what's beside the stone is too important to go when the tag draws in.
@@ -355,6 +359,9 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			on.draw_mesh(_star(), null, Transform2D(0, Vector2(glint, glint), 0, middle + Vector2(5.0, -5.5)), light)
 		Holds.JAWS:
 			on.draw_mesh(_mouth(id), null, Transform2D(0, Vector2.ONE * (1.0 + bump), 0, middle), light)
+		Holds.DOOM:
+			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
+			Type.draw(on, Icon.SKULL, Vector2(-side, -DOOM * 0.5), DOOM, Color(Look.PAPER, light.a), Type.LEFT, BOLD, ink)
 		Holds.SKULL:
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump) * (1.0 if ended else leaves))
 			Type.draw(on, Icon.SKULL, Vector2(-side, -SKULL * 0.5), SKULL, Color(Look.PAPER, light.a) if ended else tint, Type.LEFT,

@@ -46,6 +46,8 @@ const LAND := 0.26
 # Space around the words on the middle plate, and the narrowest that plate is drawn.
 const PAD := 15.0
 const SLIM := 12.0
+# How much bigger words are that it shouts. The plate keeps its edge around them and just fits the space that signs leave it.
+const SHOUTS := 1.65
 # The ring around a world effect's icon, and the room it takes beside other words.
 const RING := 15.0
 const RING_ROOM := 34.0
@@ -93,6 +95,9 @@ var _length := 0.0
 var _hold := 0.0
 # The color the plate takes meanwhile, if it has one.
 var _tone := Color.TRANSPARENT
+# Whether it shouts them, and how big they are.
+var _loud := false
+var _big := 1.0
 # How plainly the plate shows those words, or the clock or crown it carries the rest of the time.
 var _said := 0.0
 var _idle := 1.0
@@ -132,6 +137,8 @@ func show_match(game: Series) -> void:
 	_said = 0.0
 	_idle = 1.0
 	_wide = 0.0
+	_loud = false
+	_big = 1.0
 	_ring = 0.0
 	_struck = 0.0
 	_fold = 0.0
@@ -181,16 +188,18 @@ func hear(kind: StringName, value: int) -> void:
 		&"overtime":
 			say("NEXT POINT WINS", 1.5)
 		&"result":
-			if series.timed:
+			if series.timed or _loud:
 				_hold = 0.0
 			if series.to_win and series.round_winner < 0:
 				say("DRAW" if series.timed else "WIPEOUT", series.intermission)
 
 
-# Opens the middle plate on a few words. With a "tone" it lights up in that color, and the words turn dark.
-func say(words: String, hold: float, tone := Color.TRANSPARENT) -> void:
+# Opens the middle plate on a few words. With a "tone" it lights up in that color, and the words turn dark. The scores fold away
+# for words it shouts.
+func say(words: String, hold: float, tone := Color.TRANSPARENT, loud := false) -> void:
 	_hold = hold
 	_tone = tone
+	_loud = loud
 	if words != _words:
 		_words = words
 		_length = Type.width(words, DIGITS)
@@ -199,8 +208,13 @@ func say(words: String, hold: float, tone := Color.TRANSPARENT) -> void:
 
 # The board's own space on screen, for telling whether it hides anything.
 func area() -> Rect2:
-	var size := Vector2(_span(), TALL + (0.0 if series.to_win else 12.0)) * _at_top()
+	var size := Vector2(_span(), _tall() + (0.0 if series.to_win else 12.0)) * _at_top()
 	return Rect2(TOP - Vector2(size.x * 0.5, 0), size)
+
+
+# How tall the middle plate is.
+func _tall() -> float:
+	return TALL + DIGITS * (_big - 1.0)
 
 
 # How big it is at the top right now.
@@ -277,7 +291,11 @@ func _follow_bet(id: int, dt: float) -> void:
 func _talk(dt: float) -> void:
 	if not _sudden and not series.timed and series.phase == Series.Phase.PLAY and series.elapsed >= series.sudden:
 		_sudden = true
-		say("SUDDEN DEATH", 1.2)
+		if series.rules.swords and series.rules.disarms:
+			# Until now a first cut only took a sword. Everyone's marker says that this is over, and this says what that means.
+			say("ONE HIT " + Icon.SKULL, 1.8, Color.TRANSPARENT, true)
+		else:
+			say("SUDDEN DEATH", 1.2)
 	_hold -= dt
 	# Nothing talks over the last seconds of a map, until they're over.
 	var speaking := _hold > 0.0 and (_late() or not (series.timed and _hurry()))
@@ -292,7 +310,9 @@ func _talk(dt: float) -> void:
 	if speaking or _said == 0.0:
 		var step := 1.0 if still else 1.0 - exp(-OPEN * dt)
 		_wide = lerpf(_wide, goal, step)
-		_fold = lerpf(_fold, 1.0 if speaking and series.map == 1 and series.phase == Series.Phase.READY else 0.0, step)
+		_big = lerpf(_big, SHOUTS if speaking and _loud else 1.0, step)
+		var folds := _loud or (series.map == 1 and series.phase == Series.Phase.READY)
+		_fold = lerpf(_fold, 1.0 if speaking and folds else 0.0, step)
 	_said = move_toward(_said, 1.0 if speaking and _wide > goal - PAD * 2.0 else 0.0, dt / SWAP)
 	_idle = move_toward(_idle, 0.0 if speaking or _said > 0.0 else 1.0, dt / SWAP)
 
@@ -301,7 +321,7 @@ func _talk(dt: float) -> void:
 func _room(speaking: bool) -> float:
 	var ring := RING_ROOM if _world_shown() else 0.0
 	if speaking:
-		return _length + PAD * 2.0 + ring
+		return _length * (SHOUTS if _loud else 1.0) + PAD * 2.0 + ring
 	if series.timed:
 		return 62.0 + ring
 	if _clock():
@@ -319,7 +339,8 @@ func _facts() -> Array:
 	var facts := [beat, series.phase, series.round_winner, series.map, _clock(), _shown.duplicate(), _count.duplicate(),
 		_stake.duplicate(), _picks.duplicate(),
 		_world_shown(), _way, _coming(), snappedf(_share(), 0.01),
-		_words, snappedf(_wide, 0.1), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01), snappedf(_fold, 0.01)]
+		_words, snappedf(_wide, 0.1), snappedf(_big, 0.01), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01),
+		snappedf(_fold, 0.01)]
 	for pair: Series.BroFu in series.bros:
 		facts.append(pair.spent)
 	for body: Fighter in series.fighters:
@@ -537,20 +558,23 @@ func _hurry() -> bool:
 
 func _core(sheet: Pen.Sheet, x: float) -> void:
 	var tint := Look.WARNING if _hurry() else Look.NAVY
-	_plate(sheet, Vector2(x, 0), _wide, tint.lerp(Color(_tone, 1.0), _tone.a * _said))
+	# There's no room above it, so it grows downwards.
+	var low := (_tall() - TALL) * 0.5
+	_plate(sheet, Vector2(x, low), _wide, tint.lerp(Color(_tone, 1.0), _tone.a * _said), _tall())
 	if _ring > 0.0:
-		_world(sheet, Vector2(x - _wide * 0.5 + RING + 11.0, 0))
+		_world(sheet, Vector2(x - _wide * 0.5 + RING + 11.0, low))
 	var middle := x + RING_ROOM * 0.5 * _ring
 	if _said > 0.0:
-		sheet.type(_words, Vector2(middle, -DIGITS * 0.5), DIGITS, Color(Look.INK if _tone.a else Look.PAPER, _said), Type.MID)
+		var size := DIGITS * _big
+		sheet.type(_words, Vector2(middle, low - size * 0.5), size, Color(Look.INK if _tone.a else Look.PAPER, _said), Type.MID)
 	if _idle == 0.0:
 		return
 	var clock := _clock()
 	if clock:
 		var tall := DIGITS + (2.0 * snappedf(_beat(), 0.25) if _hurry() else 0.0)
-		sheet.type(clock, Vector2(middle, -tall * 0.5), tall, Color(Look.PAPER, _idle), Type.MID)
+		sheet.type(clock, Vector2(middle, low - tall * 0.5), tall, Color(Look.PAPER, _idle), Type.MID)
 	elif _ring < 1.0 and series.sides.size() != 3:
-		sheet.type(Icon.CROWN, Vector2(x, -9.5), 19.0, Color(Look.BUTTER, _idle * (1.0 - _ring)), Type.MID)
+		sheet.type(Icon.CROWN, Vector2(x, low - 9.5), 19.0, Color(Look.BUTTER, _idle * (1.0 - _ring)), Type.MID)
 
 
 # A world effect's icon in its ring. It lights up as the effect hits, and blinks before it wears off.
@@ -599,8 +623,8 @@ func _maps(sheet: Pen.Sheet, at: Vector2) -> void:
 
 
 # The fight shows through a little while the board is at the top.
-func _plate(sheet: Pen.Sheet, at: Vector2, wide: float, tint: Color) -> void:
-	sheet.fill(Pen.bar(at, Vector2(wide, TALL)), [Color(tint, lerpf(0.86, 1.0, focus))])
+func _plate(sheet: Pen.Sheet, at: Vector2, wide: float, tint: Color, tall := TALL) -> void:
+	sheet.fill(Pen.bar(at, Vector2(wide, tall)), [Color(tint, lerpf(0.86, 1.0, focus))])
 
 
 # A steady pulse for things that are about to end.
