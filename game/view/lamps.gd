@@ -143,10 +143,12 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		&"absorb":
 			_fading.append(Lamp.new(at, CATCH, Look.CREW[actor][0], CATCH_TIME))
 		&"ko":
-			var wave := Lamp.new(at, KNOCKOUT, Look.CREW[target][0], KNOCKOUT_TIME, KNOCKOUT)
+			# With swords it says who did it (see verdict.gd).
+			var ink: Color = Look.CREW[actor if _series.rules.swords and actor >= 0 else target][0]
+			var wave := Lamp.new(at, KNOCKOUT, ink, KNOCKOUT_TIME, KNOCKOUT)
 			wave.bright = 2.0
 			_fading.append(wave)
-			_fading.append(Lamp.new(at, KNOCKOUT * 0.3, Look.CREW[target][0], KNOCKOUT_TIME * 0.5))
+			_fading.append(Lamp.new(at, KNOCKOUT * 0.3, ink, KNOCKOUT_TIME * 0.5))
 		&"rescue":
 			var wave := Lamp.new(at, RESCUE, Look.CREW[target][0], RESCUE_TIME, RESCUE)
 			wave.bright = 2.0

@@ -12,6 +12,7 @@ const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Slam = preload("res://game/view/slam.gd")
 const Slopes = preload("res://game/slopes.gd")
+const Sword = preload("res://game/sword.gd")
 const Upland = preload("res://game/view/upland.gd")
 
 const UNIT := 32.0
@@ -161,6 +162,11 @@ static func leant(arena: Arena) -> float:
 ## Everybody stands right on their place then, and whoever is higher up shows higher.
 static func shift(body: Fighter) -> Vector2:
 	return Vector2(0, -(Fighter.HALF_HEIGHT * body.down + Relief.RISE * body.height) * leant(body.stage))
+
+
+## Where a sword that's out of everyone's hands shows.
+static func seen(sword: Sword) -> Vector2:
+	return sword.pos - Vector2(0, Relief.RISE * sword.height * leant(sword.stage))
 
 
 ## The same for something that has just happened: it shows where whoever it's about does, or on the ground there.

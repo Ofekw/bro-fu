@@ -502,6 +502,7 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.feet = middle + Vector2(0, 16 * mark.down)
 	mark.tall = minf(mark.tall, HEAD)
 	mark.holds = Marker.Holds.SKULL
+	mark.lone = series.rules.swords
 	mark.hops = false
 	mark.gone = 0.0
 	mark.power = ""

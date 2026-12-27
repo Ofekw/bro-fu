@@ -53,6 +53,14 @@ const EXPOSED := 18.0
 const BESIDE := 4.0
 const GOLD := 13.0
 const SKULL := 22.0
+# With swords there's only this one, so big that nobody can miss it from the couch, with their number on its forehead: how
+# tall that is, and how far below the top. On its left is the stone of whoever did it, this much bigger than usual, so it
+# reads like a sentence. How far each of them is from the middle, and half the room they take together.
+const LONE := 42.0
+const BROW := Vector2(11.0, 3.0)
+const LARGE := 1.5
+const APART := Vector2(-25.0, 17.0)
+const PAIR := Vector2(44.0, 24.0)
 # A mouth full of teeth, and the dark edge around the signs that have to stand out on their own.
 const JAWS := Vector2(26, 20)
 const BOLD := 2.6
@@ -121,6 +129,8 @@ var told := 0.0
 var cause := ""
 # Their head hops on. Its skull only stays for as long as it says who did that.
 var hops := false
+# Nothing is left of the marker but a big skull, and whoever did it.
+var lone := false
 # Nobody can bring that head home any more, so its skull stays and has a cross on it.
 var ended := false
 # They don't breathe: back as a zombie, or about to be. Their stone is just an outline.
@@ -184,6 +194,12 @@ func tick(dt: float, still := false) -> void:
 # Works out how much room it takes. The stone and the shots that are left stay where they were
 # when the kit changes, then slide until the whole tag is back over the middle.
 func measure(dt := INF) -> void:
+	if lone:
+		var room := PAIR if by >= 0 else Vector2(Type.width(Icon.SKULL, LONE), LONE) * 0.5 + Vector2.ONE * BOLD
+		half = room * (1.0 + bump) * zoom
+		full = half
+		snug = half
+		return
 	opened = lerpf(opened, float(power != ""), 1.0 if _still else 1.0 - exp(-dt * 25.0))
 	var left := (STONE * 1.2 + EDGE) * grow
 	_kit = STONE * Badge.ROOM[id] * grow + GAP + (PLATE * grow + SPLIT) * opened
@@ -278,6 +294,21 @@ func shot(place: int) -> Vector2:
 
 # "strength" fades all of it, stone included.
 func draw(on: CanvasItem, strength := 1.0) -> void:
+	if lone:
+		var size := zoom * (1.0 + bump)
+		var dark := Color(Look.INK, strength * seen)
+		var middle := at
+		if by >= 0:
+			var tall := STONE * NUMBER
+			middle.x += APART.y * size
+			on.draw_set_transform(at + Vector2(APART.x * size, 0), 0.0, Vector2.ONE * size * LARGE)
+			on.draw_mesh(_beaked(by, 1.0), null, Transform2D.IDENTITY, Color(1, 1, 1, strength * seen))
+			Type.draw(on, str(by + 1), Vector2(0, STONE * Badge.MIDDLE[by] - tall * 0.5), tall, dark, Type.MID)
+		on.draw_set_transform(middle, 0.0, Vector2.ONE * size)
+		Type.draw(on, Icon.SKULL, Vector2(0, -LONE * 0.5), LONE, Color(Look.CREW[id][0], strength * seen), Type.MID, BOLD, dark)
+		Type.draw(on, str(id + 1), Vector2(0, BROW.y - LONE * 0.5), BROW.x, dark, Type.MID)
+		on.draw_set_transform_matrix(Transform2D.IDENTITY)
+		return
 	var open := 1.0 - _shut()
 	var light := Color(1, 1, 1, strength * seen * open)
 	# Who did it can be read until the very end. Then it shrinks away and leaves the stone of a head that's still in it.
@@ -440,20 +471,22 @@ static func _beak(player: int, dark: bool) -> ArrayMesh:
 	return _stones[key]
 
 
-# A player's stone with a beak on its left.
-static func _beaked(player: int) -> ArrayMesh:
-	if not _beaks.has(player):
+# A player's stone with a beak on its left, or on its right if "side" is 1.
+static func _beaked(player: int, side := -1.0) -> ArrayMesh:
+	var key := player if side < 0.0 else player + Look.CREW.size()
+	if not _beaks.has(key):
 		var ring := Badge.ring(player, Vector2.ZERO, STONE)
-		var root := -STONE * 0.5
-		var beak := PackedVector2Array([Vector2(-STONE * Badge.ROOM[player] - BEAK, 0), Vector2(root, -BEAK), Vector2(root, BEAK)])
+		var root := side * STONE * 0.5
+		# Clockwise, as the stones are.
+		var beak := PackedVector2Array([Vector2(side * (STONE * Badge.ROOM[player] + BEAK), 0), Vector2(root, side * BEAK), Vector2(root, -side * BEAK)])
 		var sheet := Pen.Sheet.new()
 		sheet.fill(beak, [Look.INK], LINE)
 		sheet.fill(ring, [Look.INK], EDGE)
 		sheet.fill(beak, [Look.CREW[player][0]])
 		sheet.gem(ring, Look.CREW[player][0], Look.CREW[player][1])
 		sheet.fill(Transform2D(0, Vector2(FACE, FACE), 0, Vector2.ZERO) * ring, [Look.CREW[player][0]])
-		_beaks[player] = sheet.bake()
-	return _beaks[player]
+		_beaks[key] = sheet.bake()
+	return _beaks[key]
 
 
 static func _sliver(player: int) -> ArrayMesh:

@@ -79,6 +79,7 @@ func _run() -> void:
 	await _markers()
 	await _prize_and_skull()
 	await _who_did_it()
+	await _blade_light()
 	_sent_off()
 	await _climb_out()
 	await _quiet()
@@ -2288,12 +2289,105 @@ func _jolts() -> void:
 			_fail("Two fists should bump the picture up when they meet, on tick 12, not by %s on tick %d" % [moved, i])
 
 
+# In the game with swords, whoever is out leaves a big skull in their own color, with the stone of whoever did it on its
+# left. If they only lost their sword, there's none. A throw that knocks somebody out lights up the whole way it came,
+# in the color of whoever threw it, even by way of the floor. One that gets nobody leaves nothing like that, but it lies in
+# a pool of its own light.
+func _blade_light() -> void:
+	_open_air(1, false, true)
+	var bout := game.series
+	bout.perks.prize = null
+	bout.perks._to_come = 0
+	var stage: Main.Stage = game.stage
+	Stage.rock(bout.arena, Vector2(0, 432), Vector2(1280, 456))
+	for body: Main.Fighter in bout.fighters:
+		body.pos = Vector2(150 + 300 * body.id, 432)
+	# P3 slashes at P4, and then throws at P2, who's far away, so that it bounces off the floor halfway.
+	var hunter := bout.fighters[2]
+	var near := bout.fighters[3]
+	var far := bout.fighters[1]
+	hunter.pos = near.pos - Vector2(36, 0)
+	hunter.swing = Vector2.RIGHT
+	hunter.sword.slash()
+	bout.cut(hunter.sword, near, &"slash")
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var mark := marks._marks[near.id]
+	if near.sword.in_hand() or not near.hp or mark.lone:
+		_fail("P3 should only cut the sword out of P4's hand, and leave no skull for that")
+	near.protection = 0.0
+	bout.cut(hunter.sword, near, &"slash")
+	_ticks(9)
+	var room := Rect2i(mark.box()).grow(2) # For its soft edge.
+	var shown := await _picture()
+	mark.whole = 0.0
+	mark.news = 0.0
+	marks.queue_redraw()
+	var bare := await _picture()
+	var bone := _painted(shown, room, Main.Ui.Look.CREW[near.id][0])
+	var left := Rect2i(room.position, Vector2i(room.size.x / 3, room.size.y))
+	var stone := _painted(shown, left, Main.Ui.Look.CREW[hunter.id][0]) - _painted(bare, left, Main.Ui.Look.CREW[hunter.id][0])
+	var outside := _changed(shown, bare, Rect2i(0, 0, 1280, 720)) - _changed(shown, bare, room)
+	if bone < 600 or stone < 150 or outside:
+		_fail("P4 should leave a yellow skull with P3's blue stone on its left, all in its room (%d and %d pixels, %d outside)" \
+			% [bone, stone, outside])
+	bout.rules.disarms = false
+	bout.perks.give(hunter.id, Main.Series.Perks.Perk.BOUNCE)
+	hunter.pos = Vector2(1000, 250)
+	hunter.sword.home()
+	hunter.sword.fly(hunter.center(), Vector2(-275, 184).normalized())
+	for i: int in 60:
+		far.pos = Vector2(450, 250)
+		_ticks(1)
+		if far.hp <= 0:
+			break
+	for share: float in [0.25, 0.5, 0.75]:
+		var at := Vector2(lerpf(450.0, 1000.0, share), 332.0 if share != 0.5 else 415.0)
+		var way := await _shine_of(stage.verdict, at, Vector2(20, 20))
+		if far.hp or way.w < 200 or way.z < way.x + 0.1:
+			_fail("The whole way from P3 to P2 should light up in blue (%d pixels at %s, %s)" % [way.w, at, way])
+	if (await _shine_of(stage.verdict, Vector2(725, 234), Vector2(60, 60))).w:
+		_fail("There should be no light where the sword hasn't been")
+	stage.tick(0.5, false)
+	if (await _shine_of(stage.verdict, Vector2(640, 360), Vector2(640, 360))).w:
+		_fail("The light of a throw should be gone half a second later")
+	# P1 throws at the floor in front of them.
+	var other := bout.fighters[0]
+	other.sword.fly(other.center(), Vector2(0.995, 0.1))
+	_ticks(30)
+	var wasted := await _shine_of(stage.verdict, other.center(), Vector2(150, 150))
+	var pool := await _shine_of(stage.beacons, other.sword.pos - Vector2(0, 20), Vector2(20, 10))
+	if other.sword.in_hand() or wasted.w or pool.w < 120 or pool.y < pool.x + 0.1:
+		_fail("A sword that sticks in the floor should lie in green light and nothing else (%d and %d pixels, %s)" % [pool.w, wasted.w, pool])
+	Main.Bindings.swords = false
+
+
+# How many pixels this puts into a part of the screen (w), and how much redder, greener and bluer they get on average.
+func _shine_of(what: Node3D, at: Vector2, half: Vector2) -> Vector4:
+	var box := _around(at, half).intersection(Rect2i(0, 0, 1280, 720))
+	var shown := await _picture()
+	what.visible = false
+	var bare := await _picture()
+	what.visible = true
+	var sum := Vector4.ZERO
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			var one := shown.get_pixel(x, y)
+			var other := bare.get_pixel(x, y)
+			var more := Vector4(one.r - other.r, one.g - other.g, one.b - other.b, 0.0)
+			if more.length() > 0.06:
+				sum += more + Vector4(0, 0, 0, 1)
+	var count := maxf(sum.w, 1.0)
+	return Vector4(sum.x / count, sum.y / count, sum.z / count, sum.w)
+
+
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.
 func _open_air(light := 0, alone := false, swords := false) -> void:
 	_fresh_3d()
 	game.rules.swords = swords
 	game.rules.tilt = Main.Rules.Tilt.NEVER
 	game.rules.light = light
+	game.rules.swords = swords
+	Main.Bindings.swords = swords
 	game.rules.solo = alone
 	game.rules.bets = alone
 	game.rules.dynamic_camera = false
