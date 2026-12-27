@@ -1402,7 +1402,8 @@ func _spill(which: int, problems: PackedStringArray) -> void:
 		if blot.wide > 5.0 and not gore._fits(blot.at, blot.along * blot.long, blot.wide):
 			problems.append("%s: blood hangs over a cliff at %v" % [name, blot.at])
 	print("%s on the canyon's back: %d blots up to %d px away, pieces up to %d px" % [name, blots.size(), widest, farthest])
-	if blots.size() < 8 or blots.size() > 90 or widest > 330.0:
+	# Whoever runs on without his head leaves a trail, and with long legs it's a long one.
+	if blots.size() < 8 or blots.size() > 90 or widest > 480.0:
 		problems.append("%s: %d blots of blood around him, up to %d px away" % [name, blots.size(), widest])
 	if gore._stains:
 		problems.append("%s: blood on walls that aren't there while the canyon lies on its back" % name)

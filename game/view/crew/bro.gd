@@ -67,6 +67,8 @@ var _giant := false
 var _pair := false
 # How surely the free hand is on the same hilt, whether it should be, and how far below the other one.
 var _grips := 0.0
+# How many times as long as the other one his free arm is.
+var longer := 1.0
 var _wants := 0.0
 var _below := 0.0
 
@@ -460,16 +462,19 @@ func _help() -> void:
 	var pole := Vector3(dials[OFF_PX], dials[OFF_PY], dials[OFF_PZ])
 	var was := bones[OFF_HAND].origin
 	var out := bones[GUN].origin - from
-	var most := (arm + fore) * 0.98 + grasp.y * 0.6
+	var most := (arm + fore) * longer * 0.98 + grasp.y * 0.6
 	var middle := out.dot(way)
 	var room := sqrt(maxf(0.0, middle * middle - out.length_squared() + most * most))
 	var down := clampf(clampf(_below, middle - room, middle + room), 0.085, maxf(0.085, _below))
 	var at := bones[GUN].origin - way * down
 	var by := _grips * (1.0 - smoothstep(0.02, 0.10, at.distance_to(from) - most))
 	var held := bones[OFF_HAND].basis.orthonormalized()
-	for i: int in 2:
-		_limb(OFF_ARM, from, was.lerp(at - held * grasp, by), pole, arm, fore)
-		held = _closed(bones[OFF_HAND].basis.orthonormalized(), way)
+	# Where the wrist has to be depends on how the fist is turned, and that on where the wrist is. Going only half of the way
+	# to the next guess keeps a big fist from flipping back and forth.
+	for i: int in 5:
+		_limb(OFF_ARM, from, was.lerp(at - held * grasp, by), pole, arm * longer, fore * longer)
+		held = held.slerp(_closed(bones[OFF_HAND].basis.orthonormalized(), way), 1.0 if i == 0 else 0.5)
+	_limb(OFF_ARM, from, was.lerp(at - held * grasp, by), pole, arm * longer, fore * longer)
 	bones[OFF_HAND].basis = bones[OFF_HAND].basis.orthonormalized().slerp(held, by)
 
 
@@ -526,6 +531,17 @@ func arms(hand: Vector3, blade: Vector3, free: Vector3, open := 0.0, elbow := Ve
 func _point(blade: Vector3, by := 1.0, dial := BLADE_X) -> void:
 	for i: int in 3:
 		dials[dial + i] = lerpf(dials[dial + i], blade[i], by)
+
+
+# The free hand on its way from where arms() has put it to a point of another bone.
+func _fetch(bone: int, at: Vector3, pole: Vector3, by: float) -> void:
+	if by <= 0.0:
+		return
+	var from := Vector3(dials[OFF_X], dials[OFF_Y], dials[OFF_Z])
+	var bend := Vector3(dials[OFF_PX], dials[OFF_PY], dials[OFF_PZ])
+	grab(bone, at)
+	off(from, bend.lerp(pole, by))
+	dials[HOLD] = by
 
 
 # A direction that follows the aim up and down, but not all the way. Whoever runs towards the eye or away from it holds his
@@ -676,8 +692,8 @@ func slash(t: float, by := 1.0) -> void:
 	elif _double:
 		_propel(t, by)
 	elif _giant:
-		# As far out as the other hand can follow.
-		_cut(GUN_X, BLADE_X, 1.0, cut, on, far * 0.82, by)
+		# As far out as the other hand can follow, which isn't as far for broad shoulders.
+		_cut(GUN_X, BLADE_X, 1.0, cut, on, far * (0.82 - maxf(0.0, shoulder.z - 0.14)), by)
 		_ease(OFF_X, _from_chest(Vector3(0.20, 0, 0.05), -1.0), Vector3(0.6, -0.8, 0.2), by)
 		_wants = 1.0
 		_below = _width()
@@ -1220,6 +1236,10 @@ func hang() -> void:
 	torso(-0.04, 0.12)
 	head(-0.05 - aim.angle() * 0.40, 0.45)
 	arms(Vector3(0.17, -0.12, 0.10), along(Vector3(0.35, 1, 0.05)), Vector3(0.12, -0.14, -0.20), 1.0)
+
+
+# Once the columns stand, the winner boasts for this long before he says his one word (sound.gd: LANDING + PROUD_WAIT).
+const SPEECH := 0.79
 
 
 func win() -> void:
