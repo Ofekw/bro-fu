@@ -247,6 +247,21 @@ func rebind(next: Array[Bindings]) -> void:
 		if seat.source != CPU:
 			seat.held = 0
 			seat.pressed = 0
+		if seat.source >= 0:
+			seat.motion(_stick_of(seat, false), true)
+
+
+# The stick a player moves with, or the one they aim with.
+func _stick_of(seat: Seat, aims: bool) -> Vector2:
+	var sticks := _sticks if seat.layout.swapped == aims else _right_sticks
+	return sticks.get(seat.source, Vector2.ZERO)
+
+
+# Hands a stick on to whoever moves with it. In menus it's always the left one that does something.
+func _steer(device: int, right: bool, menu: bool) -> void:
+	for seat: Seat in seats:
+		if seat.source == device and seat.layout.swapped == right:
+			seat.motion(_stick_of(seat, false), menu)
 
 
 func claim_open(device: int) -> int:
@@ -796,14 +811,13 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 					_leans[device] = int(signf(stick.x))
 				elif absf(stick.x) < LETS_GO:
 					_leans.erase(device)
-				for seat: Seat in seats:
-					if seat.source == device:
-						seat.motion(stick, menu)
+				_steer(device, false, menu)
 			JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y:
 				var aim: Vector2 = _right_sticks.get(device, Vector2.ZERO)
 				aim[event.axis - JOY_AXIS_RIGHT_X] = event.axis_value
 				_right_sticks[device] = aim
 				_heard[Vector2i(device, event.axis)] = true
+				_steer(device, true, menu)
 			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
 				# Latch even in menus. Crossing the pull threshold again without
 				# releasing the trigger is still the same squeeze.
@@ -916,7 +930,7 @@ func _route(device: int, bit: int, lobby: bool) -> Cue:
 			if device >= 0:
 				seats[cursor].pad_number = _next_pad_number()
 				var stick: Vector2 = _sticks.get(device, Vector2.ZERO)
-				seats[cursor].motion(stick, true)
+				seats[cursor].motion(_stick_of(seats[cursor], false), true)
 				if absf(stick.x) >= LETS_GO:
 					# The push that lets them in doesn't change who they are.
 					_leans[device] = int(signf(stick.x))
@@ -1009,7 +1023,7 @@ func sample_sticks() -> void:
 	for seat: Seat in seats:
 		seat.sample_stick()
 		if seat.source >= 0:
-			var stick: Vector2 = _right_sticks.get(seat.source, Vector2.ZERO)
+			var stick := _stick_of(seat, true)
 			if stick.length_squared() >= 0.25 * 0.25:
 				seat.aim = stick.normalized()
 			elif Bindings.swords:

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
+const GuidePage = preload("res://game/ui/pages/guide.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
@@ -76,7 +77,8 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 	# Until the next key is in, nothing here can be pressed.
 	if not settings.listening:
 		var editing := settings.editing
-		Menu.plate(on, "CHANGE" if editing else Icon.CHECK + " SAVE", Settings.SAVE, 42, editing or settings.changed(), over == KEY_ENTER, Menu.warmth(time, settings.draft.still))
+		var change := "SWAP" if settings.on_sticks(settings.index) else "CHANGE"
+		Menu.plate(on, change if editing else Icon.CHECK + " SAVE", Settings.SAVE, 42, editing or settings.changed(), over == KEY_ENTER, Menu.warmth(time, settings.draft.still))
 		Menu.caps(on, KEY_ENTER, "A", Vector2(Settings.SAVE.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 		var reset := "CLEAR" if editing else "SURE?" if settings.reset_armed else Icon.AGAIN + " RESET"
 		Menu.plate(on, reset, Settings.RESET, 21, false, over == KEY_R)
@@ -193,8 +195,44 @@ static func _table(on: CanvasItem, settings: Settings, pointer: Vector2, time: f
 			Pen.fill(on, Pen.slab(Rect2(157, y - 18, 194, 36)), [Look.CLOUD])
 		Type.draw(on, settings.icon(row), Vector2(SIGN, y - 11), 22, Look.INK if chosen else Look.LILAC, Type.MID)
 		Type.draw(on, settings.label(row), Vector2(NAME, y - 9), 18, Look.INK if chosen else Look.PAPER)
+		if settings.on_sticks(row):
+			_sticks(on, settings, row, pointer)
+			continue
 		for cell: int in Settings.COLUMNS:
 			_slot(on, settings, row, cell, pointer, time)
+
+
+# What the two sticks do. They stay where they are on a gamepad, so it's the words that change places.
+static func _sticks(on: CanvasItem, settings: Settings, row: int, pointer: Vector2) -> void:
+	var box := Settings.sticks_rect(row)
+	var ring := Pen.chip(box, 9)
+	var active := settings.editing and row == settings.index
+	if active:
+		Pen.glow(on, ring, Color(Look.GLOW, 0.5), 12)
+	Pen.fill(on, ring, [Look.COBALT])
+	if active or box.has_point(pointer):
+		Pen.frame(on, ring, Look.CLOUD if active else Look.HOT, 2.0)
+	var middle := box.get_center()
+	for right: bool in [false, true]:
+		var moves: bool = settings.bindings.swapped == right
+		var stick := Menu.Cap.new("R" if right else "L", true)
+		stick.art = &"stick"
+		if moves:
+			stick.ways = [Vector2.LEFT, Vector2.RIGHT]
+		_does(on, stick, "MOVES" if moves else "AIMS", Vector2(middle.x + box.size.x * (0.25 if right else -0.25), middle.y), Look.PAPER)
+	Type.draw(on, Icon.SWAP, middle - Vector2(0, 11), 22, Look.GOLD[1], Type.MID)
+	# With a mouse there's nothing to choose.
+	var mouse := Menu.Cap.new("")
+	mouse.art = &"mouse"
+	_does(on, mouse, "AIMS", Settings.cell_rect(row, 0).merge(Settings.cell_rect(row, Bindings.SLOTS[0] - 1)).get_center(), Look.LILAC)
+
+
+# A stick or a mouse and what it does. "at" is the middle of both.
+static func _does(on: CanvasItem, cap: Menu.Cap, word: String, at: Vector2, tint: Color) -> void:
+	var wide := Menu.cap_width(cap, 19) + 8.0
+	var x := at.x - (wide + Type.width(word, 17)) * 0.5
+	Menu.cap(on, cap, Vector2(x + (wide - 8.0) * 0.5, at.y), 19)
+	Type.draw(on, word, Vector2(x + wide, at.y - 8.5), 17, tint)
 
 
 static func _slot(on: CanvasItem, settings: Settings, row: int, cell: int, pointer: Vector2, time: float) -> void:
@@ -209,7 +247,12 @@ static func _slot(on: CanvasItem, settings: Settings, row: int, cell: int, point
 	Pen.fill(on, ring, [body])
 	if box.has_point(pointer) and not active:
 		Pen.frame(on, ring, Look.HOT, 2.0)
-	var line := "" if input == Bindings.NONE else Bindings.fit(Bindings.describe(Settings.side_of(cell), input), Settings.CELL_LETTERS)
+	var side := Settings.side_of(cell)
+	if side == Bindings.Side.PAD and GuidePage.ARROWS.has(input) and not (active and settings.listening):
+		# One arm of the cross says more than its name.
+		Menu.cap(on, Menu.Cap.new(GuidePage.ARROWS[input], true), box.get_center(), 13)
+		return
+	var line := "" if input == Bindings.NONE else Bindings.fit(Bindings.describe(side, input), Settings.CELL_LETTERS)
 	if active and settings.listening:
 		line = "PRESS..."
 	elif not line and (active or box.has_point(pointer)):

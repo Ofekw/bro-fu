@@ -389,7 +389,10 @@ func _lean(event: InputEventJoypadMotion, device: int, controls: Controls) -> bo
 	var pushed: Vector2 = _leans.get(which, Vector2.ZERO)
 	pushed[event.axis & 1] = event.axis_value
 	_leans[which] = pushed
-	if which.y == 0:
+	if which.y > 1:
+		return not _reaches(Vector3i(device, event.axis, 0), event.axis_value, Bindings.PULL, Controls.TRIGGER_RELEASE)
+	# The one that moves them is the right one for somebody who has swapped them.
+	if which.y == int(_layout(device, controls).swapped):
 		_seats[device].motion(pushed, false)
 		var turns := _turns(device)
 		for toward: int in [-1, 1]:
@@ -398,11 +401,8 @@ func _lean(event: InputEventJoypadMotion, device: int, controls: Controls) -> bo
 				way = toward
 		if _reaches(Vector3i(device, 1, 1), pushed.y if pushed.y > absf(pushed.x) + 0.05 else 0.0, 0.65, 0.4) and not turns and not Bindings.swords:
 			_try(Move.DROP, PAD, STICK_DOWN, _reads(device, controls))
-	elif which.y == 1:
-		if pushed.length() > 0.4 and not Bindings.swords:
-			_look(pushed, PAD, STICK_ROUND, _reads(device, controls))
-	else:
-		return not _reaches(Vector3i(device, event.axis, 0), event.axis_value, Bindings.PULL, Controls.TRIGGER_RELEASE)
+	elif pushed.length() > 0.4 and not Bindings.swords:
+		_look(pushed, PAD, STICK_ROUND, _reads(device, controls))
 	return true
 
 

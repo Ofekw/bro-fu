@@ -82,12 +82,15 @@ const PAD_NAMES := {
 # Saved as user://controls.cfg, apart from the house rules, one section per seat.
 const VERSION := 2
 const SECTIONS := ["p1", "p2", "p3", "p4"]
+const STICKS := "sticks_swapped"
 
 ## Whether everyone fights with swords. That has buttons and a file of its own.
 static var swords := false
 
 # table[side][row] holds SLOTS[side] codes, NONE for an empty slot.
 var table: Array = []
+## Whether the right stick moves and the left one aims.
+var swapped := false
 # Entries the last read had to drop or replace.
 var repairs := 0
 var _lookup: Array[Dictionary] = [{}, {}]
@@ -98,6 +101,7 @@ func _init() -> void:
 
 
 func reset() -> void:
+	swapped = false
 	table = []
 	for side: int in SLOTS.size():
 		var rows := []
@@ -116,12 +120,13 @@ func reset() -> void:
 func copy() -> RefCounted:
 	var twin: RefCounted = get_script().new()
 	twin.table = table.duplicate(true)
+	twin.swapped = swapped
 	twin._index()
 	return twin
 
 
 func matches(other: RefCounted) -> bool:
-	return table == other.table
+	return table == other.table and swapped == other.swapped
 
 
 func missing() -> String:
@@ -178,6 +183,7 @@ func write(file: ConfigFile, section: String) -> void:
 	for side: int in SLOTS.size():
 		for row: int in IDS.size():
 			file.set_value(section, _entry(side, row), table[side][row])
+	file.set_value(section, STICKS, swapped)
 
 
 func read(file: ConfigFile, section: String) -> void:
@@ -188,6 +194,9 @@ func read(file: ConfigFile, section: String) -> void:
 	if not file.has_section(section):
 		reset()
 		return
+	var sticks: Variant = file.get_value(section, STICKS, false)
+	swapped = sticks is bool and sticks
+	repairs += int(not sticks is bool)
 	var loaded := []
 	for side: int in SLOTS.size():
 		var seen := {}

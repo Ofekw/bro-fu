@@ -240,7 +240,12 @@ static func tab_rect(i: int) -> Rect2:
 
 
 static func cell_rect(row: int, cell: int) -> Rect2:
-	return Rect2(CELL_X[cell], 151 + row * 44, CELL_W, 40)
+	return Rect2(CELL_X[cell], 151 + row * 42, CELL_W, 38)
+
+
+# The sticks have one wide cell between them, on the gamepad's side.
+static func sticks_rect(row: int) -> Rect2:
+	return cell_rect(row, Bindings.SLOTS[0]).merge(cell_rect(row, COLUMNS - 1))
 
 
 # The rows of a short page stand further apart.
@@ -280,8 +285,14 @@ func count() -> int:
 		return Perks.NAMES.size() + 1
 	if page == Page.CONTROLS:
 		# The last button is the Bro-Fu's, and there's nothing for it to do while the rule is off. With swords it throws.
-		return Bindings.NAMES.size() - int(not draft.bro_fu and not draft.swords)
+		# One more row is for the sticks.
+		return Bindings.NAMES.size() - int(not draft.bro_fu and not draft.swords) + 1
 	return rows().size()
+
+
+# Whether this is the row below the buttons, where the sticks are swapped.
+func on_sticks(row: int) -> bool:
+	return page == Page.CONTROLS and row == count() - 1
 
 
 func label(row: int) -> String:
@@ -291,6 +302,8 @@ func label(row: int) -> String:
 		return Rules.WORLD_NAMES[row] if row else "ALL TWISTS"
 	if page == Page.PERKS:
 		return Perks.NAMES[row - 1] if row else "ALL POWER-UPS"
+	if on_sticks(row):
+		return "STICKS"
 	if page == Page.CONTROLS:
 		# These two do more under some house rules, and always with swords.
 		var extra := " " + Icon.BOOT if row == 3 and (draft.boots or draft.swords) \
@@ -307,6 +320,8 @@ func icon(row: int) -> String:
 		return Icon.world(row) if row else Icon.prize(draft.pinata)
 	if page == Page.PERKS:
 		return Icon.perk(row - 1) if row else Icon.SWORD
+	if on_sticks(row):
+		return Icon.PAD
 	if page == Page.CONTROLS:
 		return SWORD_ICONS[row] if draft.swords and row in SWORD_ICONS else ACTION_ICONS[row]
 	var key: StringName = rows()[row]
@@ -472,6 +487,8 @@ func feed(event: InputEvent) -> Action:
 			_pick_seat(1 if key in [KEY_RIGHT, KEY_D] else -1)
 		KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D:
 			_adjust(1 if key in [KEY_RIGHT, KEY_D] else -1)
+		KEY_SPACE when on_sticks(index):
+			_swap(not bindings.swapped)
 		KEY_SPACE when page == Page.CONTROLS:
 			editing = true
 		_: return Action.NONE
@@ -518,6 +535,10 @@ func _edit(key: Key) -> Action:
 	if _navigate(key):
 		return Action.EDIT
 	match key:
+		KEY_ENTER, KEY_KP_ENTER when on_sticks(index):
+			_swap(not bindings.swapped)
+		KEY_R, KEY_BACKSPACE, KEY_DELETE when on_sticks(index):
+			_swap(false)
 		KEY_ENTER, KEY_KP_ENTER:
 			listening = true
 		KEY_ESCAPE, KEY_SPACE:
@@ -531,8 +552,16 @@ func _edit(key: Key) -> Action:
 	return Action.EDIT
 
 
+func _swap(swapped: bool) -> void:
+	bindings.swapped = swapped
+	message = "RIGHT STICK MOVES, LEFT STICK AIMS" if swapped else "LEFT STICK MOVES, RIGHT STICK AIMS"
+
+
 func _cell_at(point: Vector2) -> Vector2i:
-	for row: int in count():
+	var last := count() - 1
+	if sticks_rect(last).has_point(point):
+		return Vector2i(last, Bindings.SLOTS[0])
+	for row: int in last:
 		for cell: int in COLUMNS:
 			if cell_rect(row, cell).has_point(point):
 				return Vector2i(row, cell)
@@ -545,6 +574,12 @@ func _listen_at(point: Vector2) -> Action:
 		return Action.NONE
 	index = hit.x
 	column = hit.y
+	if on_sticks(index):
+		# One click is all it takes, so there's nothing to wait for.
+		_stop_listening()
+		editing = false
+		_swap(not bindings.swapped)
+		return Action.EDIT
 	editing = true
 	listening = true
 	clicked = true
@@ -559,8 +594,11 @@ func _clear_at(point: Vector2) -> Action:
 		return Action.NONE
 	index = hit.x
 	column = hit.y
-	editing = true
 	reset_armed = false
+	if on_sticks(index):
+		_swap(false)
+		return Action.EDIT
+	editing = true
 	bindings.clear(side_of(column), index, slot_of(column))
 	message = "%s SLOT CLEARED" % Bindings.name_of(index)
 	return Action.EDIT
@@ -632,9 +670,12 @@ func _controls_hint() -> String:
 			return "PRESS A KEY FOR %s, OR CLICK THE SAME CELL. ESC CANCELS" % Bindings.name_of(index)
 		return "PRESS A KEY OR MOUSE BUTTON FOR %s. ESC CANCELS" % Bindings.name_of(index)
 	if editing:
-		return "PRESS ENTER%s, THEN THE NEW KEY OR BUTTON" % (" OR A" if Menu.pads else "")
+		var press := "PRESS ENTER OR A" if Menu.pads else "PRESS ENTER"
+		return press + (" TO SWAP THE STICKS" if on_sticks(index) else ", THEN THE NEW KEY OR BUTTON")
 	if reset_armed:
 		return "PRESS AGAIN TO RESET THE CONTROLS OF PLAYER %d" % (seat + 1)
+	if on_sticks(index):
+		return "TO SWAP THE STICKS, CLICK THEM OR PRESS SPACE" + (" OR Y" if Menu.pads else "")
 	return "TO CHANGE A BUTTON, CLICK ITS CELL OR PRESS SPACE" + (" OR Y" if Menu.pads else "")
 
 

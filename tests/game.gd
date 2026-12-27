@@ -100,6 +100,7 @@ func _run() -> void:
 	_sword_settings()
 	_rows_that_count()
 	_custom_controls()
+	_swapped_sticks()
 	_pause_controls()
 	_controls_storage()
 	_seat_controls()
@@ -1043,7 +1044,7 @@ func _sword_settings() -> void:
 	_key(KEY_Q)
 	screen = game.settings
 	if screen.page != Settings.Page.CONTROLS or not screen.label(4).begins_with("SLASH") or not screen.label(6).begins_with("THROW") \
-			or screen.count() != 7 or screen.binding(4, 5) != JOY_BUTTON_RIGHT_SHOULDER:
+			or screen.count() != 8 or screen.binding(4, 5) != JOY_BUTTON_RIGHT_SHOULDER:
 		_fail("The controls page must show the buttons of the sword game")
 	_click(Settings.cell_rect(4, 5).get_center())
 	if not screen.listening or screen.column != 5:
@@ -1328,6 +1329,83 @@ func _custom_controls() -> void:
 		_fail("Resetting P1's controls must leave P2's layout alone")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove test controls")
+
+
+# The last row of the controls page has both sticks. One press or one click swaps them, for this player only.
+func _swapped_sticks() -> void:
+	var path := "user://test-sticks-%d.cfg" % OS.get_process_id()
+	for keeps: bool in [false, true]:
+		_fresh_game(path)
+		_key(KEY_F)
+		_pad(4, JOY_BUTTON_A)
+		_pad(4, JOY_BUTTON_LEFT_SHOULDER)
+		_pad(4, JOY_BUTTON_LEFT_SHOULDER) # Controls, the last tab
+		var page := game.settings
+		if not page or page.seat != 1 or page.page != Settings.Page.CONTROLS:
+			_fail("A gamepad must open its own player's controls")
+			return
+		_pad(4, JOY_BUTTON_DPAD_UP)
+		if not page.on_sticks(page.index) or page.label(page.index) != "STICKS":
+			_fail("The sticks must have the last row")
+		_pad(4, JOY_BUTTON_Y)
+		if not page.bindings.swapped or page.editing or page.listening or not page.changed():
+			_fail("Y on that row must swap the sticks at once")
+		_pad(4, JOY_BUTTON_A if keeps else JOY_BUTTON_B)
+		if game.settings or game.controls.seats[1].layout.swapped != keeps or game.controls.seats[0].layout.swapped:
+			_fail("P2's sticks must be %s after leaving with %s, and nobody else's" % ["swapped" if keeps else "as before", "A" if keeps else "B"])
+	_fresh_game(path)
+	if not game.controls.seats[1].layout.swapped or game.controls.seats[0].layout.swapped:
+		_fail("Swapped sticks must still be swapped after a restart")
+	game.next_seed = 108
+	_key(KEY_F)
+	_pad(4, JOY_BUTTON_A)
+	_play()
+	_ticks(68)
+	_axis(4, JOY_AXIS_RIGHT_X, 1.0)
+	_ticks(2)
+	if game.series.fighters[1].velocity.x <= 0.0:
+		_fail("The right stick must move P2 now")
+	_axis(4, JOY_AXIS_RIGHT_X, 0.0)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+	# The same with keys and with the mouse.
+	_fresh_game()
+	_key(KEY_O)
+	_key(KEY_Q)
+	var screen := game.settings
+	_key(KEY_UP)
+	_key(KEY_SPACE)
+	if not screen.bindings.swapped or screen.editing:
+		_fail("Space on that row must swap the sticks at once")
+	_key(KEY_UP)
+	_key(KEY_SPACE) # Edit mode
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	if screen.bindings.swapped or screen.listening or not screen.editing:
+		_fail("In edit mode Enter must swap them back without waiting for a button")
+	_key(KEY_ENTER)
+	_key(KEY_R)
+	if screen.bindings.swapped:
+		_fail("Clearing that row must put the sticks back")
+	_key(KEY_ESCAPE)
+	var last := screen.count() - 1
+	var both := Settings.sticks_rect(last).get_center()
+	_click(both)
+	if not screen.bindings.swapped or screen.editing or screen.listening:
+		_fail("One click must swap the sticks")
+	_click(both, MOUSE_BUTTON_RIGHT)
+	if screen.bindings.swapped or screen.editing:
+		_fail("Right-clicking the sticks must put them back")
+	_click(Settings.cell_rect(last, 1).get_center())
+	if screen.bindings.swapped or screen.editing or screen.listening:
+		_fail("There's nothing to choose for the mouse in that row")
+	_click(both)
+	_key(KEY_R)
+	_key(KEY_R)
+	if screen.bindings.swapped or screen.changed():
+		_fail("Resetting the controls must put the sticks back")
+	_key(KEY_ESCAPE)
 
 
 func _pause_controls() -> void:

@@ -11,6 +11,7 @@ func _initialize() -> void:
 	_check_seat_finder()
 	_check_keyboard_and_pads()
 	_check_twin_sticks()
+	_check_swapped_sticks()
 	_check_heading()
 	_check_swaps()
 	_check_reassigned_pad()
@@ -483,6 +484,58 @@ func _check_twin_sticks() -> void:
 	inputs.feed(motion, false)
 	if pilot.pressed & Controls.ATTACK:
 		_fail("Focus loss must not turn a held trigger into a new squeeze")
+
+
+# Somebody can have their sticks the other way round. In menus the left one goes on doing what it always did.
+func _check_swapped_sticks() -> void:
+	Bindings.swords = true
+	var inputs := Controls.new()
+	inputs.seats[1].layout.swapped = true
+	var push := func(device: int, axis: JoyAxis, value: float, lobby := false) -> void:
+		var motion := InputEventJoypadMotion.new()
+		motion.device = device
+		motion.axis = axis
+		motion.axis_value = value
+		inputs.feed(motion, lobby)
+	inputs.feed(_button(3, JOY_BUTTON_A, true), true)
+	# They come in with the right stick already pushed.
+	push.call(4, JOY_AXIS_RIGHT_X, 0.9, true)
+	inputs.feed(_button(4, JOY_BUTTON_A, true), true)
+	var usual := inputs.seats[0]
+	var other := inputs.seats[1]
+	if usual.source != 3 or other.source != 4 or other.move_axis() < 0.9:
+		_fail("Whoever joins with their moving stick pushed must run at once, not %.2f" % other.move_axis())
+	inputs.end_tick()
+	push.call(4, JOY_AXIS_LEFT_Y, -0.9)
+	push.call(3, JOY_AXIS_LEFT_X, -0.9)
+	push.call(3, JOY_AXIS_RIGHT_Y, 0.9)
+	inputs.sample_sticks()
+	if usual.move_axis() > -0.9 or usual.aim != Vector2.DOWN:
+		_fail("Nobody else's sticks may be swapped along: %.2f, %s" % [usual.move_axis(), usual.aim])
+	if other.move_axis() < 0.9 or other.heading() != Vector2.RIGHT or other.aim != Vector2.UP:
+		_fail("Swapped, the right stick must move and the left one aim: %.2f, %s, %s" % [other.move_axis(), other.heading(), other.aim])
+	# Without the aiming stick they aim where they go, and Jump drops them while they point down.
+	push.call(4, JOY_AXIS_LEFT_Y, 0.0)
+	push.call(4, JOY_AXIS_RIGHT_X, 0.0)
+	push.call(4, JOY_AXIS_RIGHT_Y, 0.95)
+	inputs.feed(_button(4, JOY_BUTTON_A, true), false)
+	inputs.sample_sticks()
+	if other.aim != Vector2.DOWN or not other.pressed & Controls.DROP:
+		_fail("Down on the stick that moves them must aim there and let them drop with Jump")
+	inputs.end_tick()
+	# Swapping them in mid-push takes hold at once.
+	var next: Array[Bindings] = []
+	for seat: Controls.Seat in inputs.seats:
+		next.append(seat.layout.copy())
+	next[0].swapped = true
+	next[1].swapped = false
+	inputs.rebind(next)
+	inputs.sample_sticks()
+	if usual.move_axis() or usual.heading() != Vector2.DOWN or usual.aim != Vector2.LEFT:
+		_fail("Sticks swapped in mid-push must do their new jobs right away: %.2f, %s, %s" % [usual.move_axis(), usual.heading(), usual.aim])
+	if other.move_axis() or other.heading() or other.aim != Vector2.DOWN:
+		_fail("Swapped back, the right stick must only aim again")
+	Bindings.swords = false
 
 
 # Where they're pointing for a dash. The keyboard's jump key is also its up, a pad's jump button isn't.

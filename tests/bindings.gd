@@ -83,6 +83,16 @@ func _check_guide() -> void:
 		DESK: ["mouse", "mouse", "mouse", "W", "cluster plus SPACE", "S", "A D"],
 		PAD: ["B", "Y", "B", "A", "stick plus X", "stick plus A", "stick"],
 	}, fencing)
+	# Whichever stick moves is the one to push.
+	var layout := Bindings.new()
+	for swapped: bool in [false, true]:
+		layout.swapped = swapped
+		for move: int in [Drill.Move.MOVE, Drill.Move.DROP, Drill.Move.DASH, Drill.Move.AIM]:
+			var wanted := "R" if swapped != (move == Drill.Move.AIM) else "L"
+			for row: Array in GuidePage.ways(layout, PAD, move, true):
+				for cap: GuidePage.Menu.Cap in row:
+					if cap.art == &"stick" and cap.label != wanted:
+						_fail("Move %d needs stick %s when swapped is %s, not %s" % [move, wanted, swapped, cap.label])
 	Bindings.swords = false
 	var level: PackedStringArray = _guide_cells(Bindings.new(), GuidePage.KEYED, false)[DESK][Drill.Move.DASH]
 	if level[0] != "SPACE":
@@ -188,6 +198,14 @@ func _check_moves() -> void:
 	twin.bind(DESK, 0, 0, KEY_J)
 	if table.bits(DESK, KEY_J) or not twin.bits(DESK, KEY_J) or table.matches(twin):
 		_fail("A copy must be independent of its source")
+	var usual := Bindings.new()
+	usual.swapped = true
+	var other := usual.copy() as Bindings
+	if not other.swapped or not other.matches(usual) or other.matches(Bindings.new()):
+		_fail("A copy must have its sticks the same way round, and that must count as a change")
+	other.reset()
+	if other.swapped or not usual.swapped:
+		_fail("A reset must put the sticks back, but only its own")
 	twin.reset()
 	if not twin.matches(Bindings.new()):
 		_fail("Reset must restore every default")
@@ -270,6 +288,7 @@ func _check_round_trip() -> void:
 	saved[0].bind(DESK, 2, 0, KEY_UP)
 	saved[1].bind(DESK, 4, 1, Bindings.MOUSE | MOUSE_BUTTON_RIGHT)
 	saved[2].bind(PAD, 5, 0, LT)
+	saved[2].swapped = true
 	saved[3].clear(PAD, 4, 1)
 	if Controls.save_layouts(path, saved) != OK:
 		_fail("Could not save test bindings")
@@ -283,6 +302,8 @@ func _check_round_trip() -> void:
 				_fail("P%d's layout must survive a save and load untouched" % (i + 1))
 		if loaded[3].bits(PAD, RT) or not loaded[0].bits(PAD, RT):
 			_fail("A cleared slot belongs to its own player only")
+		if not loaded[2].swapped or loaded[0].swapped:
+			_fail("Swapped sticks belong to their own player only")
 	var rules := Rules.new()
 	rules.save_to(path)
 	var preset := ConfigFile.new()
@@ -309,6 +330,8 @@ func _check_repairs() -> void:
 		"a stray value is dropped": ["left_keys", ["A", KEY_J, none], 0, DESK, [none, KEY_J, none], 1],
 		"a file is from before The Bro-Fu": ["bro_keys", null, 6, DESK, [Bindings.MOUSE | MOUSE_BUTTON_RIGHT, KEY_E, none], 0],
 		"The Bro-Fu's row is broken": ["bro_pad", 3, 6, PAD, [JOY_BUTTON_LEFT_SHOULDER, LT, none], 1],
+		"a file is from before the sticks could be swapped": [Bindings.STICKS, null, 0, PAD, [JOY_BUTTON_DPAD_LEFT, none, none], 0],
+		"it makes no sense which stick moves": [Bindings.STICKS, 3, 0, PAD, [JOY_BUTTON_DPAD_LEFT, none, none], 1],
 	}
 	var path := "user://test-repair-bindings-%d.cfg" % OS.get_process_id()
 	for reason: String in cases:
@@ -324,6 +347,8 @@ func _check_repairs() -> void:
 			slots.append(p2.code(side, entry[2], slot))
 		if slots != entry[4] or p2.repairs != entry[5]:
 			_fail("Expected %s: got %s with %d repairs" % [reason, slots, p2.repairs])
+		if p2.swapped:
+			_fail("The left stick must move unless the file clearly says otherwise when %s" % reason)
 		if p2.code(DESK, 1, 0) != KEY_D or p2.code(PAD, 5, 0) != JOY_BUTTON_B:
 			_fail("Repairing one entry must keep the rest of the file when %s" % reason)
 		if loaded[0].repairs or loaded[0].code(DESK, 2, 0) != KEY_UP:

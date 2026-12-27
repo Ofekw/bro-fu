@@ -434,12 +434,13 @@ static func ways(layout: Bindings, side: int, move: int, any_way := false) -> Ar
 	var found: Array[Array] = []
 	var pad := side == Bindings.Side.PAD
 	var round_about: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
+	var steers := "R" if layout.swapped else "L"
 	if move == Move.AIM:
-		found.append(_row([_push(&"stick" if pad else &"mouse", "R", Drill.STICK_ROUND if pad else Drill.POINTER, round_about)]))
+		found.append(_row([_push(&"stick" if pad else &"mouse", "L" if layout.swapped else "R", Drill.STICK_ROUND if pad else Drill.POINTER, round_about)]))
 	elif move == Move.MOVE:
 		var sides: Array[Vector2] = [Vector2.LEFT, Vector2.RIGHT]
 		if pad:
-			found.append(_row([_push(&"stick", "L", Drill.STICK_OVER, sides)]))
+			found.append(_row([_push(&"stick", steers, Drill.STICK_OVER, sides)]))
 		var left := _codes(layout, side, 0)
 		var right := _codes(layout, side, 1)
 		for i: int in mini(left.size(), right.size()):
@@ -458,7 +459,7 @@ static func ways(layout: Bindings, side: int, move: int, any_way := false) -> Ar
 			found.append(_row([_cap(side, code)]))
 		if pad and move == Move.DROP:
 			var down: Array[Vector2] = [Vector2.DOWN]
-			var caps := [_push(&"stick", "L", Drill.STICK_DOWN, down)]
+			var caps := [_push(&"stick", steers, Drill.STICK_DOWN, down)]
 			var jumps := _codes(layout, side, Drill.ROWS.find(Move.JUMP))
 			if Bindings.swords and jumps:
 				# There down only says where to.
@@ -466,7 +467,7 @@ static func ways(layout: Bindings, side: int, move: int, any_way := false) -> Ar
 			found.append(_row(caps))
 		if move == Move.DASH and any_way and found:
 			found.resize(1)
-			found[0] = _row([_push(&"stick", "L", Bindings.NONE, round_about) if pad else _cluster(layout), _plus(pad), found[0][0]])
+			found[0] = _row([_push(&"stick", steers, Bindings.NONE, round_about) if pad else _cluster(layout), _plus(pad), found[0][0]])
 	return found
 
 
