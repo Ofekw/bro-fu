@@ -1273,6 +1273,9 @@ func _pilot(body: Fighter, bout: Series) -> void:
 			for key: int in [Controls.LEFT, Controls.RIGHT]:
 				seat.button(key, false)
 			seat.motion(seat.bearing, false)
+		if seat.source >= 0 and bout.rules.get(&"swords"):
+			# It points with the right stick. Without that it would only ever slash the way it runs.
+			_aim(body.id, seat.aim)
 	if bout.phase == Series.Phase.PLAY and bout.get(&"bets") and body.id in bout.get(&"bets").asked:
 		_back(body, bout, seat)
 
