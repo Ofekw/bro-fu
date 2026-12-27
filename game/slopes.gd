@@ -227,10 +227,8 @@ static func stalk(body: Fighter, steer: Vector2, others: Array[Fighter]) -> void
 		if rival.hp <= 0 or rival.side == body.side:
 			continue
 		var low := body.stage.relief.under(rival.center())
-		var time := _until(body, low + HEAD)
-		if time <= 0.0 or Fighter.GRAVITY * time - body.rising < Fighter.HOP_TREAD:
-			continue
-		if maxf(rival.entry, maxf(rival.protection, rival._steady)) > time or (not rival.ground and _until(rival, low) > time):
+		var time := _onto(body, body.rising, rival)
+		if time < 0.0:
 			continue
 		var gap := body.stage.delta(body.center(), rival.center()) + rival.velocity * time
 		var far := gap.length()
@@ -249,10 +247,36 @@ static func stalk(body: Fighter, steer: Vector2, others: Array[Fighter]) -> void
 			body.swoop = gap / time
 
 
+## Whether a hop right now would come down on somebody's head, if they went on like that and it was drawn in by no more than
+## this share of what's possible.
+static func gets(body: Fighter, rival: Fighter, share: float) -> bool:
+	var time := _onto(body, HOP, rival)
+	if time < 0.0:
+		return false
+	var gap := body.stage.delta(body.center(), rival.center()) + rival.velocity * time
+	return gap.length() - Fighter.SPEED * time < share * (HOMES + HOMES_HIGH * maxf(0.0, body.height - rival.height))
+
+
+# Seconds until boots come down on somebody's head at this speed, or -1 if that's too high up for them or nobody can hit
+# them there by then.
+static func _onto(body: Fighter, rising: float, rival: Fighter) -> float:
+	var low := body.stage.relief.under(rival.center())
+	var time := _falls(rising, body.height - low - HEAD)
+	if time <= 0.0 or Fighter.GRAVITY * time - rising < Fighter.HOP_TREAD \
+			or maxf(rival.entry, maxf(rival.protection, rival._steady)) > time or (not rival.ground and _until(rival, low) > time):
+		return -1.0
+	return time
+
+
 # Seconds until their feet come down to this height, or -1 if they never get up there.
 static func _until(body: Fighter, high: float) -> float:
-	var pace := body.rising - LAG
-	var root := pace * pace + 2.0 * Fighter.GRAVITY * (body.height - high)
+	return _falls(body.rising, body.height - high)
+
+
+# Seconds until somebody who goes up at this speed is this far down, or -1 if they never get up there.
+static func _falls(rising: float, far: float) -> float:
+	var pace := rising - LAG
+	var root := pace * pace + 2.0 * Fighter.GRAVITY * far
 	return (pace + sqrt(root)) / Fighter.GRAVITY if root >= 0.0 else -1.0
 
 

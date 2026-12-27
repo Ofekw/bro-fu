@@ -5,6 +5,7 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Series = preload("res://game/series.gd")
+const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 const TICK := 1.0 / 60
 # How much higher or lower the ground can be a few steps on for somebody who runs.
@@ -207,8 +208,12 @@ func _carry_on(who: Fighter, wait: float) -> void:
 		return
 	var feet := Vector2(0, Fighter.HALF_HEIGHT * who.down)
 	if stage.lies:
-		var spot := stage.wrap_point(who.center() + way)
-		var under := stage.relief.at(spot)
+		var spot := who.center() + way
+		if who.ground and not Slopes.sunk(who):
+			# Nobody means to run into a pit.
+			spot = stage.relief.beside(spot, Slopes.LIP)
+		spot = stage.wrap_point(spot)
+		var under := stage.relief.under(spot)
 		var high := who.height + (who.rising - 0.5 * Fighter.GRAVITY * wait) * wait
 		if who.ground or high <= under:
 			who.height = under
