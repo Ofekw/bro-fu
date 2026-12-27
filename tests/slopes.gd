@@ -289,8 +289,7 @@ func _check_lost() -> void:
 			took[hops] += 1
 	if took[0] < 23 or took[1] > 17:
 		_fail("A sword overhead is back in their hand after %d ticks, or %d if they hop for it" % took)
-	var soonest := INF
-	var latest := 0.0
+	var backs := PackedFloat64Array()
 	for key: int in 12:
 		_pair(Vector2(-40, 0), Vector2(40, 0))
 		_game.elapsed = 5.0
@@ -305,11 +304,10 @@ func _check_lost() -> void:
 			brain.drive(STEP, _game, body, _game.controls.seats[1])
 			_ticks(1)
 			gone += STEP
-			if body.dash > 0.0:
-				soonest = minf(soonest, gone)
-		latest = maxf(latest, gone)
-	if soonest < 0.19 or latest > 2.5:
-		_fail("Computers dash for a sword they've just lost after %.2f s, and have it back after %.1f s at the latest" % [soonest, latest])
+		backs.append(gone)
+	backs.sort()
+	if backs[5] < 0.45 or backs[11] > 2.5:
+		_fail("Half of the computers have a sword they've just lost back after %.2f s, and all of them after %.1f s" % [backs[5], backs[11]])
 
 
 # On the keyboard W runs up the map there, and Space hops instead of dashing.
