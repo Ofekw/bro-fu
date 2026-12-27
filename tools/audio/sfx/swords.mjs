@@ -130,6 +130,19 @@ const here = blade => random => {
   return add(add(out, call), filter(call, "low", 2600), 0.23, 0.3);
 };
 
+/** Whoever is out can only whisper, and so can the sword they're pointing at: "psst, psst!" It's all breath, and a little of the blade. */
+const ping = blade => random => {
+  const out = blank(0.44);
+  for (const at of [0, 0.16]) { // As far apart as the two rings that run away from it. See Blades.
+    const lips = new Filter(), teeth = new Filter();
+    add(out, make(0.012, t => lips.step(random.noise(), 1100, 0.9).band * fall(t, 0.0025)), at, 1.6);
+    add(out, make(0.09, t => teeth.step(random.noise(), mix(5200, 7400, t / 0.09), 1.5).band * rise(t, 0.012) * rise(0.075 - t, 0.006)), at + 0.004, 0.9);
+    add(out, crack(random, { low: 3600, high: 9000, tau: 0.0016, click: 0.2 }), at + 0.088, 0.35);
+    add(out, shape(blade(random, 0.26, { up: 2, long: 0.4 }), t => rise(t, 0.025)), at, 0.5);
+  }
+  return out;
+};
+
 const DRAWN = 0.08; // Between the hand closing round it and the light coming out.
 
 /** The hand has it, and it's out again. `climb` is what the light sings on its way out. */
@@ -254,6 +267,7 @@ export default [
   ...takes("stick_deep", 1, stick(deep, { rock: 330, shiver: 17, long: 1.3 }), { dull }), ...takes("stick_glass", 1, stick(glass, { rock: 520, shiver: 13, loud: 0.8 })),
   ...takes("stick_steel", 1, stick(steel, { rock: 440, shiver: 25 })), ...takes("stick_hot", 1, stick(hot, { rock: 380, shiver: 9, long: 2.2 })),
   ...takes("here_deep", 1, here(deep), { dull }), ...takes("here_glass", 1, here(glass)), ...takes("here_steel", 1, here(steel)), ...takes("here_hot", 1, here(hot)),
+  ...takes("ping_deep", 1, ping(deep)), ...takes("ping_glass", 1, ping(glass)), ...takes("ping_steel", 1, ping(steel)), ...takes("ping_hot", 1, ping(hot)),
   ...takes("fetch_deep", 1, fetch(deep, [1, 1.5, 2], { long: 1.7 }), { dull }), ...takes("fetch_glass", 1, fetch(glass, [0.75, 1, 1.5])),
   ...takes("fetch_steel", 1, fetch(steel, [1, 1.5, 2])), ...takes("fetch_hot", 1, fetch(hot, [1, 1.5, 2], { long: 1.6 })),
   ...takes("lost_deep", 1, lost(deep, [2, 1.5, 1, 0.75], { long: 1.7 }), { dull }), ...takes("lost_glass", 1, lost(glass, [1.5, 1, 0.75, 0.5])),

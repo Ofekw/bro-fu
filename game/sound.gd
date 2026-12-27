@@ -102,6 +102,7 @@ const MIX := {
 	&"stick": [&"sword", -9.0, 0.005],
 	&"fetch": [&"sword", -6.0, 0.0],
 	&"here": [&"sword", -11.0, 0.0],
+	&"ping": [&"sword", -13.0, 0.0],
 	&"fly": [&"flight", -16.0, 0.0],
 	# A blade that goes through somebody, one that only gets their sword, which whirls away, two that meet, and one that's
 	# sent back.
@@ -1174,6 +1175,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if _series.elapsed - _answered.get(actor, -INF) > ANSWER_GAP:
 				_answered[actor] = _series.elapsed
 				_soon(_blade("here", _fighter(actor).own), at, 0.0, _size(actor))
+		&"ping": _soon(_blade(kind, _fighter(target).own), at, 0.0, _size(target)) # Whoever is out can only whisper.
 		&"prize": _soon(&"gleam", at)
 		# In the countdown there's nothing yet that has to make room for it, and there are several, one after the other.
 		&"perk" when _series.phase == Series.Phase.READY: _soon(_named(kind, Perks.Perk, value), at)

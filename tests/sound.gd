@@ -208,7 +208,7 @@ func _clips() -> void:
 	for perk: String in Perks.Perk:
 		wanted.append("perk_" + perk)
 	for blade: String in Sound.BLADES:
-		for kind: String in ["slash", "fly", "stick", "here", "fetch", "lost"]:
+		for kind: String in ["slash", "fly", "stick", "here", "ping", "fetch", "lost"]:
 			wanted.append("%s_%s" % [kind, blade])
 	wanted.append_array(["slash_gold", "fly_gold", "stick_gold", "here_gold", "lost_gold", "take_gold"])
 	for bro: Dictionary in Roster.LIST:
@@ -786,7 +786,8 @@ func _rest(sound: Sound) -> float:
 	return loudest
 
 
-# A sword can be heard on its way out, on the way back and once it's home. It only answers now and then.
+# A sword can be heard on its way out, on the way back and once it's home. It only answers now and then, and it whispers when
+# somebody's partner points at it.
 func _blade() -> void:
 	var duel := Duel.new(root, 600)
 	var ears := duel.ears
@@ -813,6 +814,11 @@ func _blade() -> void:
 	duel.run(1)
 	if ears.when(&"here_deep").size() != 1 or ears.when(&"fetch_deep") != [ears.now]:
 		_fail("Someone calls their sword twice and has it back on tick %d: %s" % [ears.now, ears.told])
+	# Whoever is out shows their partner where theirs is.
+	ears.event(&"ping", 0, 1, Stage.MIDDLE, 0)
+	ears.tick(STEP, duel.game)
+	if ears.when(&"ping_glass") != [ears.now] or ears.when(&"ping_deep"):
+		_fail("The sword somebody's partner has lost sounds like %s" % ears.told)
 	ears.free()
 
 	var back := []
