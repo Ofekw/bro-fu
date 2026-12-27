@@ -89,6 +89,8 @@ func tick(flat: Overlay, dt: float) -> void:
 			stand = lerpf(stand, middle.y - Relief.RISE * body.height - lowers, _lain)
 		# Whoever is high up shows further up as well, so they're over an edge sooner.
 		var places := flat._images(middle, REACH + Relief.RISE * body.height)
+		# While the canyon lies on its back the camera goes round the map this way too.
+		stand += series.arena.nearest(middle).y - middle.y
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)
 		model.bond(pair, body.id)
@@ -113,7 +115,7 @@ static func ahead(body: Fighter, everyone: Array[Fighter], above := false) -> fl
 		for other: Fighter in everyone:
 			var newer := int(body.entry > 0) - int(other.entry > 0)
 			if above and not newer:
-				newer = int(signf(body.center().y - other.center().y))
+				newer = int(signf(body.stage.nearest(body.center()).y - other.stage.nearest(other.center()).y))
 			behind += int(newer > 0 or newer == 0 and body.id > other.id)
 	return AHEAD + behind * APART
 

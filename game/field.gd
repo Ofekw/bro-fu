@@ -561,10 +561,11 @@ func _across(point: Vector2, reach: float) -> Array[Vector2]:
 # The same, and over the top and bottom too.
 func _images(point: Vector2, reach: float) -> Array[Vector2]:
 	var copies := _across(point, reach)
+	var y := copies[0].y - arena.slid
 	for i: int in copies.size():
-		if point.y < Arena.TOP + reach:
+		if y < Arena.TOP + reach:
 			copies.append(copies[i] + Vector2(0, arena.height))
-		if point.y > arena.bottom - reach:
+		if y > arena.bottom - reach:
 			copies.append(copies[i] - Vector2(0, arena.height))
 	return copies
 
@@ -794,13 +795,17 @@ func _grid() -> void:
 		return
 	var limit := minf(arena.width * 0.5, series.edge)
 	var opacity := 0.12 + sin(series.elapsed * 10.3) * 0.035
+	var top := Arena.TOP + arena.slid
 	# It closes in from where the map meets itself, so it carries on past both sides.
 	for seam: Vector2 in _across(Vector2.ZERO, limit):
-		box(seam.x - limit, Arena.TOP, limit * 2, arena.height, Color(1, 0.12, 0.24, opacity))
+		box(seam.x - limit, top, limit * 2, arena.height, Color(1, 0.12, 0.24, opacity))
 	for side: float in [limit, arena.width - limit]:
 		for at: Vector2 in _across(Vector2(side, 0), 2):
 			for y: int in range(90, int(arena.bottom), 24):
-				box(at.x - 2, y, 4, 16, ROSE)
+				var shown := top + fposmod(y - top, arena.height)
+				box(at.x - 2, shown, 4, 16, ROSE)
+				if shown > top + arena.height - 16:
+					box(at.x - 2, shown - arena.height, 4, 16, ROSE)
 
 
 # For the second before the rock turns: the line it turns round, and which way its near face goes.

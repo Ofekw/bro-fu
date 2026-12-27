@@ -316,7 +316,7 @@ func _open_map() -> void:
 	_paid.clear()
 	pay = 1
 	_pair_up()
-	_framing = Framing.new(arena, fighters) if rules.dynamic_camera else null
+	_framing = Framing.new(arena, fighters, controls) if rules.dynamic_camera else null
 	phase = Phase.READY
 	round_winner = -1
 	clock = 0.0

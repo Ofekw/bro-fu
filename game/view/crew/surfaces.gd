@@ -78,7 +78,7 @@ func _init(world: Arena) -> void:
 
 # The middle of the picture. The world wraps, so everything is drawn where it's nearest to this.
 func middle() -> Vector2:
-	return Vector2((arena.view.affine_inverse() * (Arena.SCREEN * 0.5)).x, (Arena.TOP + arena.bottom) * 0.5)
+	return Vector2((arena.view.affine_inverse() * (Arena.SCREEN * 0.5)).x, (Arena.TOP + arena.bottom) * 0.5 + arena.slid)
 
 
 func update() -> void:

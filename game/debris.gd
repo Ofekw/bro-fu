@@ -420,10 +420,11 @@ func paint(canvas: Ink, arena: Arena, shown: Rect2, side: Arena.Slice = null, ca
 		if b.kind == Kind.HELMET:
 			helmets.append(b)
 			continue
-		var p := b.pos.round() + Vector2(lap, 0)
+		var p := b.pos.round() + Vector2(lap, arena.nearest(b.pos).y - b.pos.y)
 		_paint_bit(canvas, b, p)
 		var across := arena.width if p.x < early else -arena.width if p.x > late else 0.0
-		var over := arena.height if p.y < Arena.TOP + WRAP_REACH else -arena.height if p.y > arena.bottom - WRAP_REACH else 0.0
+		var y := p.y - arena.slid
+		var over := arena.height if y < Arena.TOP + WRAP_REACH else -arena.height if y > arena.bottom - WRAP_REACH else 0.0
 		if across:
 			_paint_bit(canvas, b, p + Vector2(across, 0))
 		if over:

@@ -1,15 +1,27 @@
 extends RefCounted
-## The camera that follows the fight round the map's left and right edges. It never zooms and never
-## moves up or down, because the map's full height always shows.
+## The camera that follows the fight round the edges of the map. It never zooms. While the canyon stands it only slides from
+## side to side, because the map's full height always shows. On its back there's no up and down any more, so there the
+## camera follows the fight past the top and the bottom as well.
 
 const Arena = preload("res://game/arena.gd")
+const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Relief = preload("res://game/relief.gd")
 
 # In screen pixels: how far the fight can drift before the camera follows, how near the sides of the
 # picture people get before it hurries, and how near before it goes flat out.
 const REST := 160.0
 const MARGIN := 180.0
 const EDGE := 50.0
+# The same for the top and the bottom of the picture, which are nearer to each other.
+const REST_DOWN := 90.0
+const MARGIN_DOWN := 100.0
+const EDGE_DOWN := 40.0
+# How near the edge somebody at the controls gets before the camera stays with them whatever the others do, in screen
+# pixels. Whoever is the only one there never gets nearer than this many map pixels, because then the camera goes as fast
+# as they do. So they never leave the picture at one edge to turn up at the other.
+const DEAR := 90.0
+const BRINK := 26.0
 # In seconds: how far ahead it looks, how long it takes to believe that someone has turned round, and
 # how long it takes to get going and to stop.
 const LEAD := 0.30
@@ -22,27 +34,167 @@ const HURRY := 4.0
 const TOP_SPEED := 660.0
 # Someone a pixel too close to the side is as bad as this many pixels of sliding.
 const SQUEEZE := 3.0
+# How long before the canyon gets up the camera starts to go back to where it stood.
+const RETURN := 1.0
 
-# These count on as it goes round and round, so nothing behind the fight ever jumps.
-var _focus: float
-var _goal: float
-var _speed := 0.0
 var _zoom: float
-# How far in front of each fighter it's looking.
-var _ahead: Array[float] = []
-# The middle of the map it's heading for, while the rock is about to tip over.
-var _pivot := INF
+var _across: Track
+var _down: Track
+# Tells who's at the controls. Without it, everybody counts the same.
+var _controls: Controls
 
 
-func _init(arena: Arena, fighters: Array[Fighter]) -> void:
-	_zoom = (Arena.SCREEN.y - Arena.strip) / arena.height
-	_ahead.resize(fighters.size())
-	_ahead.fill(0.0)
+# One way over the map, from side to side or from top to bottom. The map repeats, so it's a ring.
+class Track:
+	var axis: int
+	# Where the middle of the map is, how long the map is, and how much of it shows either side of the camera.
+	var home: float
+	var span: float
+	var reach: float
+	var zoom: float
+	var rest: float
+	var margin: float
+	var edge: float
+	# These count on as it goes round and round, so nothing behind the fight ever jumps.
+	var focus: float
+	var goal: float
+	var speed := 0.0
+	# How far in front of each fighter it's looking.
+	var ahead: Array[float] = []
+	# The middle of the map it's heading for, while the canyon is about to turn.
+	var pivot := INF
+	# How much too near the edge the only one at the controls may still be. Where they already were when the camera turned
+	# to them, it doesn't jump there.
+	var slack := INF
+
+	func _init(way: int, middle: float, length: float, shown: float, scale: float) -> void:
+		axis = way
+		home = middle
+		span = length
+		reach = shown
+		zoom = scale
+		focus = home
+		goal = home
+
+	func look(i: int, going: float, dt: float) -> void:
+		var lead := clampf(going, -Fighter.SPEED, Fighter.SPEED) * LEAD
+		ahead[i] = lerpf(ahead[i], lead, 1.0 - exp(-dt / NOTICE))
+
 	# Open as close to the middle of the map as shows everyone.
-	_goal = arena.width * 0.5
-	var layout := _layout(arena.width, fighters)
-	_goal += signf(layout.x) * _overshoot(layout, REST)
-	_focus = _goal
+	func open(spots: Array[Vector2], dear: Array[Vector2]) -> void:
+		var layout := lay_out(spots, margin)
+		goal += signf(layout.x) * overshoot(layout, rest)
+		_stay_with(dear)
+		focus = goal
+
+	# "Dear" are the ones among them who are at the controls. "Only" is where the one is that it mustn't lose, if there's
+	# just one.
+	func follow(dt: float, spots: Array[Vector2], dear: Array[Vector2], only := INF) -> void:
+		pivot = INF
+		var layout := lay_out(spots, margin)
+		var hurry := minf(1.0, overshoot(layout, INF) * zoom / (margin - edge))
+		var left := overshoot(layout, rest)
+		goal += signf(layout.x) * minf(left * lerpf(STROLL, HURRY, hurry), TOP_SPEED / zoom) * dt
+		_stay_with(dear)
+
+		# A spring that never overshoots takes the corners off.
+		var stiff := 2.0 / EASE
+		var x := stiff * dt
+		var fade := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+		var before := focus
+		var off := focus - goal
+		var push := (speed + stiff * off) * dt
+		speed = (speed - stiff * push) * fade
+		focus = goal + (off + push) * fade
+		if only == INF:
+			slack = INF
+			return
+		var away := wrapf(only - focus, -span * 0.5, span * 0.5)
+		var past := maxf(0.0, absf(away) - (reach - BRINK))
+		slack = minf(slack, past)
+		if past > slack:
+			focus += signf(away) * (past - slack)
+			speed = clampf((focus - before) / dt, -Fighter.DASH_SPEED, Fighter.DASH_SPEED)
+
+	# Glide to the nearest middle of the map and come to rest on it just in time. The canyon turns before the camera moves
+	# that tick, so it has to be there on the one before.
+	func centre(dt: float, left: float) -> void:
+		if pivot == INF:
+			pivot = roundf((focus - home) / span) * span + home
+		if left <= dt * 1.5:
+			focus = pivot
+			speed = 0.0
+		else:
+			var push := (6.0 * (pivot - focus) / left - 4.0 * speed) / left
+			focus += (speed + push * dt * 0.5) * dt
+			speed += push * dt
+		goal = focus
+
+	# Be in the middle of the map and stay there. Its repeats look the same, so that never shows.
+	func settle() -> void:
+		focus = home
+		goal = home
+		speed = 0.0
+		ahead.fill(0.0)
+		pivot = INF
+		slack = INF
+
+	# Go back by a whole map as soon as it's that far away. That doesn't show either.
+	func unwind() -> void:
+		var laps := truncf((focus - home) / span) * span
+		focus -= laps
+		goal -= laps
+		pivot -= laps
+
+	# The ring can be laid out flat by cutting it wherever nobody is. This picks the cut that takes the
+	# least sliding to show everyone and leaves the most empty map at the sides. Gives how far away the
+	# middle of that is, and how far off the middle still shows everyone comfortably.
+	func lay_out(spots: Array[Vector2], keep: float) -> Vector2:
+		var line: Array[float] = []
+		for i: int in spots.size():
+			if spots[i] != Vector2.INF:
+				line.append(fposmod(spots[i][axis] + ahead[i], span))
+		line.sort()
+		var best := INF
+		var chosen := Vector2.ZERO
+		for i: int in line.size():
+			var gap := line[i] - line[i - 1] if i else line[0] - line[-1] + span
+			var spread := (span - gap) * 0.5
+			var layout := Vector2(wrapf(line[i] + spread - goal, -span * 0.5, span * 0.5), reach - spread - keep / zoom)
+			var squeezed := maxf(0.0, spread + edge / zoom - reach)
+			var cost := overshoot(layout, INF) + squeezed * SQUEEZE - gap
+			if cost < best:
+				best = cost
+				chosen = layout
+		return chosen
+
+	# How much too far away a layout is, if being off its middle by this many screen pixels is fine.
+	func overshoot(layout: Vector2, slip: float) -> float:
+		return maxf(0.0, absf(layout.x) - clampf(layout.y, 0.0, slip / zoom))
+
+	func _stay_with(dear: Array[Vector2]) -> void:
+		var layout := lay_out(dear, DEAR)
+		goal += signf(layout.x) * overshoot(layout, INF)
+
+
+func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) -> void:
+	_controls = controls
+	_zoom = (Arena.SCREEN.y - Arena.strip) / arena.height
+	_across = Track.new(Vector2.AXIS_X, arena.width * 0.5, arena.width, minf(Arena.SCREEN.x / _zoom, arena.width) * 0.5, _zoom)
+	_across.rest = REST
+	_across.margin = MARGIN
+	_across.edge = EDGE
+	_down = Track.new(Vector2.AXIS_Y, Arena.TOP + arena.height * 0.5, arena.height, arena.height * 0.5, _zoom)
+	_down.rest = REST_DOWN
+	_down.margin = MARGIN_DOWN
+	_down.edge = EDGE_DOWN
+	for track: Track in [_across, _down]:
+		track.ahead.resize(fighters.size())
+		track.ahead.fill(0.0)
+	var spots := _spots(arena, fighters)
+	_across.open(spots, [])
+	if _lies(arena):
+		_down.open(spots, _dear(fighters, spots))
 	_show(arena)
 
 
@@ -51,78 +203,63 @@ func _init(arena: Arena, fighters: Array[Fighter]) -> void:
 func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) -> void:
 	for i: int in fighters.size():
 		var body := fighters[i]
-		var speed := body.velocity.x if body.hp > 0 else body.head.velocity.x if body.head else 0.0
-		var lead := clampf(speed, -Fighter.SPEED, Fighter.SPEED) * LEAD
-		_ahead[i] = lerpf(_ahead[i], lead, 1.0 - exp(-dt / NOTICE))
+		var going := body.velocity if body.hp > 0 else body.head.velocity if body.head else Vector2.ZERO
+		_across.look(i, going.x, dt)
+		_down.look(i, going.y, dt)
+	var spots := _spots(arena, fighters)
 	if tips_in < INF:
-		_centre(dt, arena.width, tips_in)
-		_show(arena)
-		return
-	_pivot = INF
-	var layout := _layout(arena.width, fighters)
-	var hurry := minf(1.0, _overshoot(layout, INF) * _zoom / (MARGIN - EDGE))
-	var left := _overshoot(layout, REST)
-	_goal += signf(layout.x) * minf(left * lerpf(STROLL, HURRY, hurry), TOP_SPEED / _zoom) * dt
-
-	# A spring that never overshoots takes the corners off.
-	var stiff := 2.0 / EASE
-	var x := stiff * dt
-	var fade := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
-	var off := _focus - _goal
-	var push := (_speed + stiff * off) * dt
-	_speed = (_speed - stiff * push) * fade
-	_focus = _goal + (off + push) * fade
+		_across.centre(dt, tips_in)
+	else:
+		_across.follow(dt, spots, [])
+	if not _lies(arena):
+		_down.settle()
+	elif arena.world_left <= RETURN:
+		_down.centre(dt, arena.world_left)
+	else:
+		var dear := _dear(fighters, spots)
+		var only := INF
+		if dear.count(Vector2.INF) == dear.size() - 1:
+			for i: int in dear.size():
+				if dear[i] != Vector2.INF:
+					# A hop takes them nearer to the top.
+					only = dear[i].y if fighters[i].hp <= 0 else fighters[i].center().y - Relief.RISE * fighters[i].height
+		_down.follow(dt, spots, dear, only)
+		_down.unwind()
 	_show(arena)
 
 
-# Glide to the nearest middle of the map and come to rest on it just in time.
-func _centre(dt: float, width: float, left: float) -> void:
-	if _pivot == INF:
-		_pivot = (roundf(_focus / width - 0.5) + 0.5) * width
-	if left <= dt:
-		_focus = _pivot
-		_speed = 0.0
-	else:
-		var push := (6.0 * (_pivot - _focus) / left - 4.0 * _speed) / left
-		_focus += (_speed + push * dt * 0.5) * dt
-		_speed += push * dt
-	_goal = _focus
+# It falls and gets up about the lower edge of the map, so all of that has to happen right at the bottom of the picture.
+func _lies(arena: Arena) -> bool:
+	return arena.lies and not arena.turn
 
 
-# The ring can be laid out flat by cutting it wherever nobody is. This picks the cut that takes the
-# least sliding to show everyone and leaves the most empty map at the sides. Gives how far away the
-# middle of that is, and how far off the middle still shows everyone comfortably.
-func _layout(width: float, fighters: Array[Fighter]) -> Vector2:
-	var spots: Array[float] = []
-	for i: int in fighters.size():
-		var body := fighters[i]
+# Where everybody in the fight shows on the map, and INF for whoever isn't in it.
+func _spots(arena: Arena, fighters: Array[Fighter]) -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for body: Fighter in fighters:
 		# A loose head is still in the fight, and so is whoever is about to come up out of the ground.
 		var raised := body.grave != null and body.grave.seen()
-		if body.hp > 0 or body.head or body.arm > 0.0 or raised:
-			var spot := body.head.pos if body.head else body.grave.pos if raised else body.pos
-			spots.append(fposmod(spot.x + _ahead[i], width))
-	spots.sort()
-	var reach := minf(Arena.SCREEN.x / _zoom, width) * 0.5
-	var best := INF
-	var chosen := Vector2.ZERO
-	for i: int in spots.size():
-		var gap := spots[i] - spots[i - 1] if i else spots[0] - spots[-1] + width
-		var spread := (width - gap) * 0.5
-		var layout := Vector2(wrapf(spots[i] + spread - _goal, -width * 0.5, width * 0.5), reach - spread - MARGIN / _zoom)
-		var squeezed := maxf(0.0, spread + EDGE / _zoom - reach)
-		var cost := _overshoot(layout, INF) + squeezed * SQUEEZE - gap
-		if cost < best:
-			best = cost
-			chosen = layout
-	return chosen
+		if body.hp <= 0 and not body.head and body.arm <= 0.0 and not raised:
+			spots.append(Vector2.INF)
+			continue
+		var spot := body.head.pos if body.head else body.grave.pos if raised else body.center()
+		if _lies(arena):
+			# Whoever stands higher shows further up. Hops don't count, or the whole picture would hop along.
+			spot.y -= Relief.RISE * arena.relief.at(spot)
+		spots.append(spot)
+	return spots
 
 
-# How much too far away a layout is, if being off its middle by this many screen pixels is fine.
-func _overshoot(layout: Vector2, rest: float) -> float:
-	return maxf(0.0, absf(layout.x) - clampf(layout.y, 0.0, rest / _zoom))
+# The same, with only those who are at the controls.
+func _dear(fighters: Array[Fighter], spots: Array[Vector2]) -> Array[Vector2]:
+	var dear: Array[Vector2] = []
+	for i: int in fighters.size():
+		dear.append(spots[i] if _controls and _controls.seats[fighters[i].id].source != Controls.CPU else Vector2.INF)
+	return dear
 
 
 func _show(arena: Arena) -> void:
 	var window := Arena.SCREEN - Vector2(0, Arena.strip)
-	var middle := Vector2(_focus, Arena.TOP + arena.height * 0.5)
+	var middle := Vector2(_across.focus, _down.focus)
+	arena.slid = _down.focus - _down.home
 	arena.view = Transform2D(0, Vector2.ONE * _zoom, 0, Vector2(0, Arena.strip) + window * 0.5 - middle * _zoom)

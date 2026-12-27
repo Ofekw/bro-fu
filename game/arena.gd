@@ -86,6 +86,9 @@ var width := WIDTH
 var height := HEIGHT
 var bottom := BOTTOM
 var view := Transform2D.IDENTITY
+## How far down the map the view has slid from where it shows all of it, from top to bottom. It only does while the canyon
+## lies on its back, because there's no up and down then: it's 0 while that stands, and all the while it turns.
+var slid := 0.0
 
 
 func wrap_point(point: Vector2) -> Vector2:
@@ -106,7 +109,11 @@ func delta(start: Vector2, end: Vector2) -> Vector2:
 ## once it has crossed an edge, it carries on into the next copy.
 func nearest(point: Vector2) -> Vector2:
 	var middle := (view.affine_inverse() * (SCREEN * 0.5)).x
-	return Vector2(point.x + width * ceilf((middle - point.x) / width - 0.5), point.y)
+	var copy := Vector2(point.x + width * ceilf((middle - point.x) / width - 0.5), point.y)
+	# What's just above a canyon that stands isn't at its lower edge.
+	if slid:
+		copy.y += height * ceilf((TOP + height * 0.5 + slid - point.y) / height - 0.5)
+	return copy
 
 
 ## Where that copy shows on the screen.
@@ -117,7 +124,7 @@ func on_screen(point: Vector2) -> Vector2:
 ## The part of the screen that shows the map once over.
 func frame() -> Rect2:
 	var size := Vector2(minf(width * view.x.x, SCREEN.x), height * view.y.y)
-	return Rect2(Vector2((SCREEN.x - size.x) * 0.5, (view * Vector2(0, TOP)).y), size)
+	return Rect2(Vector2((SCREEN.x - size.x) * 0.5, (view * Vector2(0, TOP + slid)).y), size)
 
 
 ## Where the copy of the map in the middle of the view starts: 0 until the view crosses an edge.
