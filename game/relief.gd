@@ -29,20 +29,54 @@ const _GENTLE := 8.5
 const _HILL := 42.0
 const _SPREAD := 32
 const _TRIES := 80
+## How far it is from the middle of a pit to its edge, and how deep it is below the lowest place on that.
+const PIT := 44.0
+const DEEP := 40.0
+# There's a pit for every so many columns. They're this far apart, and this far from any rock.
+const _SHARE := 48
+const _APART := 200.0
+const _FOOT := 52.0
+# With so many cells of rock gone from a square of this many each way, whoever cut them away gets a pit right there.
+const _WORN := 14
+const _SQUARE := 9
+# How far from there it can be, and how many of the last cuts to look through.
+const _BESIDE := 96
+const _CUTS := 60
+# The most there are at a time, and how far from the others a new one is.
+const _MOST := 5
+const _NEXT := 110.0
+# Those that weren't cut by anyone are this far inside the picture.
+const _INSIDE := 70.0
 
 static var _plain := PackedInt32Array(range(256))
+
+
+## A round hole in the ground. Swords and blows go over it, but whoever gets there on foot falls in.
+class Pit:
+	var at: Vector2
+	var radius: float
+	## How high its floor is. That's below 0 wherever it isn't on high ground.
+	var bottom := -DEEP
+
+	func _init(middle: Vector2, size: float) -> void:
+		at = middle
+		radius = size
+
 
 var ground: Ground
 ## How high each corner of the grid is, row by row like the cells. Each goes with the cell it's the top left corner of.
 var heights := PackedFloat32Array()
 ## How much of that is hill. Digging never changes it. The rest is HIGH times the share of rock round there.
 var hills := PackedFloat32Array()
-## The areas, in cells, where corners have changed.
+## The areas, in cells, where corners have changed or a pit has opened.
 var changes: Array[Rect2i] = []
+## The pits. Heights and everything that goes by them know nothing of these: only [method under] does.
+var pits: Array[Pit] = []
 ## Whether every corner has been worked out.
 var done: bool:
 	get: return _next >= ground.rows
 var _next := 0
+var _sunk := false
 var _dice := RandomNumberGenerator.new()
 # How far in from the edge of the rock every block is, in blocks. Open air is at 0.
 var _depths := PackedInt32Array()
@@ -63,6 +97,9 @@ func work() -> void:
 		return
 	if not _depths:
 		_go_in()
+	elif not _sunk:
+		_sink_pits()
+		_sunk = true
 	elif not _lumps:
 		_raise_hills()
 	else:
@@ -72,6 +109,9 @@ func work() -> void:
 			hills[_next * ground.columns + i] = sums[i] / float(_WIDE * _WIDE)
 		_measure(area)
 		_next += _BITE
+		if done:
+			for pit: Pit in pits:
+				_plumb(pit)
 
 
 func finish() -> void:
@@ -87,6 +127,42 @@ func update(area: Rect2i) -> void:
 ## How high the ground is at a place.
 func at(point: Vector2) -> float:
 	return _between(heights, point)
+
+
+## How high it is there for whoever stands on it: the same, or the floor of a pit.
+func under(point: Vector2) -> float:
+	var pit := pit_at(point)
+	return pit.bottom if pit else at(point)
+
+
+## The pit at a place, or within this much of its edge, or null.
+func pit_at(point: Vector2, room := 0.0) -> Pit:
+	for pit: Pit in pits:
+		if _off(pit, point).length() < pit.radius + room:
+			return pit
+	return null
+
+
+## The nearest place to this one that's at least so far from the edge of a pit.
+func beside(point: Vector2, room := 0.0) -> Vector2:
+	var pit := pit_at(point, room)
+	if not pit:
+		return point
+	var off := _off(pit, point)
+	return point - off + (off.normalized() if off else Vector2.DOWN) * (pit.radius + room + 1.0)
+
+
+## A blast has torn the ground open here. Returns the pit that leaves, or null if there's no room for one.
+func tear(point: Vector2) -> Pit:
+	if pits.size() >= _MOST or not _has_room(point, _FOOT, _NEXT):
+		return null
+	var pit := Pit.new(point, PIT)
+	pits.append(pit)
+	_plumb(pit)
+	var reach := Vector2.ONE * (PIT + 2 * Ground.CELL)
+	var from := Vector2i(((point - ground.origin - reach) / Ground.CELL).floor())
+	_mark(Rect2i(from, Vector2i((reach * 2.0 / Ground.CELL).ceil())))
+	return pit
 
 
 ## How much of that is hill.
@@ -170,6 +246,84 @@ func _go_in() -> void:
 		within = further
 
 
+# Which way and how far a place is from the middle of a pit, whichever way round the map is shorter.
+func _off(pit: Pit, point: Vector2) -> Vector2:
+	var size := Vector2(ground.columns, ground.rows) * Ground.CELL
+	return (point - pit.at + size * 0.5).posmodv(size) - size * 0.5
+
+
+# How deep a pit goes. It's cut out of whatever is round it, so none on high ground is a shaft down to the lowest.
+func _plumb(pit: Pit) -> void:
+	var lowest := INF
+	for i: int in 16:
+		lowest = minf(lowest, at(pit.at + Vector2.from_angle(i * TAU / 16) * pit.radius))
+	pit.bottom = lowest - DEEP
+
+
+# Where the pits are. What people have cut away comes back to them, so those places are first, the most worn before all
+# others. The rest lie about in the open.
+func _sink_pits() -> void:
+	var wanted := roundi(ground.columns / float(_SHARE))
+	var cuts: Array[Vector2] = []
+	var worn: Array[int] = []
+	for i: int in range(maxi(0, ground.holes.size() - _CUTS), ground.holes.size()):
+		var many := _worn_at(ground.holes[i].at)
+		if many >= _WORN:
+			cuts.append(ground.holes[i].at)
+			worn.append(many)
+	while cuts and pits.size() < wanted:
+		var most := worn.find(worn.max())
+		_sink_near(cuts[most])
+		cuts.remove_at(most)
+		worn.remove_at(most)
+	# With dice of its own, so that the hills are where they'd be without any pits.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(_dice.seed)
+	var size := Vector2(ground.columns, ground.rows) * Ground.CELL - Vector2.ONE * 2 * _INSIDE
+	for i: int in _TRIES:
+		if pits.size() >= wanted:
+			return
+		var spot := ground.origin + Vector2.ONE * _INSIDE + Vector2(dice.randf(), dice.randf()) * size
+		# Out in the open at first, and further on right below a cliff as well.
+		if _has_room(spot, _FOOT + (16.0 if i < _TRIES / 2 else 0.0), _APART):
+			pits.append(Pit.new(spot, PIT))
+
+
+# How many cells of rock people have cut away round a place.
+func _worn_at(point: Vector2) -> int:
+	var from := Vector2i(((point - ground.origin) / Ground.CELL).floor()) - Vector2i.ONE * (_SQUARE / 2)
+	var many := 0
+	for y: int in _SQUARE:
+		var line := posmod(from.y + y, ground.rows) * ground.columns
+		for x: int in _SQUARE:
+			many += ground.scars[line + posmod(from.x + x, ground.columns)]
+	return many
+
+
+# Put a pit as near to this place as there's room for one. Rock that's been cut is at the edge mostly, so that's in front.
+func _sink_near(point: Vector2) -> void:
+	for far: int in range(0, _BESIDE + 1, 16):
+		for i: int in 12 if far else 1:
+			var spot := point + Vector2.from_angle(i * TAU / 12) * far
+			if _has_room(spot, _FOOT, _APART):
+				pits.append(Pit.new(spot, PIT))
+				return
+
+
+# Whether there's no rock within this much of a place, and no pit whose middle is within that much.
+func _has_room(point: Vector2, foot: float, apart: float) -> bool:
+	for pit: Pit in pits:
+		if _off(pit, point).length() < apart:
+			return false
+	var spot := (point - ground.origin) / Ground.CELL
+	for i: int in 25:
+		var reach := foot * (1.0 if i > 8 else 0.5 if i else 0.0) / Ground.CELL
+		var cell := Vector2i((spot + Vector2.from_angle(i * TAU / (16 if i > 8 else 8)) * reach).floor())
+		if _HOLDS[ground.cells[posmod(cell.y, ground.rows) * ground.columns + posmod(cell.x, ground.columns)]]:
+			return false
+	return true
+
+
 # How high the hills are: up the rocks, and here and there in the open.
 func _raise_hills() -> void:
 	_lumps.resize(ground.cells.size())
@@ -183,7 +337,7 @@ func _raise_hills() -> void:
 		var long := _dice.randf_range(5.5, 9)
 		var reach := Vector2(long, long * _dice.randf_range(0.6, 1))
 		var lean := _dice.randf_range(0, PI)
-		if not wanted or not _is_open(middle, reach * 0.7, lean):
+		if not wanted or not _is_open(middle, reach * 0.7, lean) or _is_dug(middle, reach, lean):
 			continue
 		wanted -= 1
 		for y: int in range(-9, 10):
@@ -201,6 +355,16 @@ func _is_open(middle: Vector2i, reach: Vector2, lean: float) -> bool:
 		if _depths[row * (ground.columns / _BLOCK) + column] or _lumps[(row * ground.columns + column) * _BLOCK]:
 			return false
 	return true
+
+
+# Whether there's a pit in this oval or right beside it.
+func _is_dug(middle: Vector2i, reach: Vector2, lean: float) -> bool:
+	var side := float(_BLOCK * Ground.CELL)
+	for pit: Pit in pits:
+		var off := _off(pit, ground.origin + (Vector2(middle) + Vector2.ONE * 0.5) * side) / side
+		if (off.rotated(-lean) / (reach + Vector2.ONE * (pit.radius + 24.0) / side)).length() < 1.0:
+			return true
+	return false
 
 
 # Make a block at least this high.
