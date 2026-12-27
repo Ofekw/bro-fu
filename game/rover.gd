@@ -100,11 +100,11 @@ const LANDING := Vector2(0.3, 0.7)
 # How long it takes to slash at somebody who has come close, and how far ahead it looks for that.
 const DRAW := Vector2(0.04, 0.2)
 const LEAD := 0.08
-# How close somebody has to be for a punch, which it runs at them with but no closer than this, and how far its fist takes it
-# once that comes out.
-const FIST := 90.0
+# How close somebody has to be for a punch, which it runs at them with but no closer than this, and how long it leaves it at
+# that before it tries again.
+const FIST := 65.0
 const HALT := 45.0
-const LUNGE := 80.0
+const BREATH := 0.5
 # For how long it sticks to its answer to a sword or somebody coming at it.
 const AGAIN := 0.4
 # How much further away somebody seems to be whom it leaves alone for now.
@@ -135,6 +135,7 @@ var _deft := false
 var _move := Move.NONE
 var _left := 0.0
 var _draw := INF
+var _breath := 0.0
 # Whether it means to throw at whoever has just lost their sword.
 var _spear := false
 # Until when nobody makes a move, and when it was last here.
@@ -169,6 +170,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if game.elapsed < _seen or game.elapsed > _seen + 0.5:
 		_calm = game.elapsed + (_among(OPENING) * _habits.opening if game.elapsed < 1.0 else _among(LANDING))
 	_seen = game.elapsed
+	_breath -= dt
 	_goal = _find_goal(game, body)
 	if _move == Move.LEAP and body.hang > 0.0:
 		# That's their head.
@@ -479,6 +481,7 @@ func _pounces(dt: float, body: Fighter, odds := 0.0) -> bool:
 
 
 # Whoever has come close gets slashed at, though not at once: nobody's that quick. In a hop it's after their head first.
+# Without a sword it only punches whoever would lose theirs, or fall into a pit.
 func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 	var rival := game.nearest_rival(body)
 	var gap := game.arena.delta(body.center(), rival.center())
@@ -490,8 +493,12 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	# A fist takes a moment to come out, and until then they run on.
 	var then := gap if armed else gap + rival.velocity * Fighter.JAB_TIME
 	var soon := Habits.meets(then, speed, 0.0, reach) if times else 0.0 if (then + speed * lead).length() <= reach else INF
-	if soon == INF or rival.aloft() or _habits.spares(rival) or (not armed and Slopes.sunk(rival)) \
-			or rival.protection > lead + (Habits.AHEAD if times else 0.0) or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
+	if not armed and soon < INF:
+		_rival = rival
+		_trap = _find_trap(rival)
+		if _breath > 0.0 or Slopes.sunk(rival) or (not rival.sword.in_hand() and _sends(body.center()) <= 0.0):
+			soon = INF
+	if soon == INF or rival.aloft() or _habits.spares(rival) or rival.protection > lead + (Habits.AHEAD if times else 0.0) or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
 			or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
 		_draw = INF
 		soon = INF
@@ -510,7 +517,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	_move = Move.NONE
 	_nerve = _among(NERVE) * _habits.patience
 	if not armed:
-		_rival = rival
+		_breath = BREATH
 	seat.aim = gap.normalized()
 	seat.button(Controls.ATTACK, true)
 	return true
@@ -520,13 +527,10 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 # punch would send them into a pit.
 func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
 	var gap := body.stage.delta(body.center(), _rival.center())
-	var ahead := gap + _rival.velocity * Fighter.DASH_WINDOW
 	if body.windup > 0.0:
-		# On at them until its fist comes out, though not past them. If they're further off, that's at the end of a dash.
+		# On at them until its fist comes out, though not past them.
 		seat.aim = gap.normalized()
 		_way = seat.aim * clampf((gap.length() - HALT) / 30.0, -0.5, 1.0)
-		if body.recharge <= 0.0 and ahead.length() > SPAN:
-			_dashes(body, seat, ahead.normalized())
 		return true
 	if _habits.puzzled > 0.0 or _habits.spares(_rival) or _rival.daze > 0.0 or _rival.protection > 0.0 or Slopes.sunk(_rival):
 		return false
@@ -534,7 +538,7 @@ func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
 		_left -= dt
 		if _left <= 0.0 or not _sends(body.center()):
 			return false
-	elif _sends(body.center()) > LIKELY and gap.length() < SHOVE and _dice.randf() < SHOVES * _habits.snatch * dt:
+	elif _breath <= 0.0 and _sends(body.center()) > LIKELY and gap.length() < SHOVE and _dice.randf() < SHOVES * _habits.snatch * dt:
 		_move = Move.SHOVE
 		_left = SHOVE_TIME
 	elif _pounces(dt, body, DIVES):
@@ -544,10 +548,6 @@ func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
 	else:
 		return false
 	_way = _charge(gap, AIR * 0.5)
-	if body.recharge <= 0.0 and ahead.length() > SPAN and ahead.length() < SPAN + LUNGE and _gets_over(body, ahead.normalized()):
-		# Nobody can hit it in a dash, so it pulls its fist back first and dashes right after.
-		seat.aim = ahead.normalized()
-		seat.button(Controls.ATTACK, true)
 	return true
 
 

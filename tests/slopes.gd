@@ -373,7 +373,7 @@ func _check_lost() -> void:
 		_fail("A sword overhead is back in their hand after %d ticks, or %d if they hop for it" % took)
 	var backs := PackedFloat64Array()
 	for key: int in 12:
-		_pair(Vector2(-40, 0), Vector2(40, 0))
+		_pair(Vector2(240, 0), Vector2(40, 0))
 		_game.elapsed = 5.0
 		_game.controls.seats[1].assign(Controls.CPU)
 		var brain := Cpu.new(key, 1, Rules.Skill.TRY_HARD)
@@ -818,22 +818,23 @@ func _check_detour() -> void:
 			_fail("Computer %d %s on the way to its sword" % [key, "falls into a pit" if &"tumble" in _said else "gets stuck"])
 
 
-# Without its sword a computer jumps on the head of somebody close by, or punches them into a pit that's behind them.
+# Without its sword a computer goes at whoever is in its way, with its boots or its fists. And if there's a pit behind them,
+# that's where they end up.
 func _check_bare() -> void:
 	for pit: bool in [false, true]:
 		var many := 0
 		for key: int in 12:
-			_pair(Vector2(-70, 0), Vector2.ZERO)
+			_pair(Vector2(-150, 0), Vector2.ZERO)
 			if pit:
 				_dig_pit(Vector2(70, 0))
-			_game.fighters[0].sword.drop(MIDDLE + Vector2(-400, 200))
+			_game.fighters[0].sword.drop(MIDDLE + Vector2(300, 60))
 			var brain := Cpu.new(key, 0)
 			for tick: int in 120:
 				brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
 				_ticks(1)
-			many += int((&"tumble" if pit else &"boop") in _said)
-		if many < 6:
-			_fail("Without a sword only %d of 12 computers %s somebody close by" % [many, "send" if pit else "jump on"])
+			many += int(&"tumble" in _said if pit else &"boop" in _said or &"knock" in _said)
+		if many < 8:
+			_fail("Without a sword only %d of 12 computers %s" % [many, "send somebody into the pit behind them" if pit else "get at somebody in their way"])
 
 
 # If its throw only just misses somebody, a computer makes the sword blow up or turn round right there. While one comes home
