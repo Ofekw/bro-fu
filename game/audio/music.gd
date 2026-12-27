@@ -2,8 +2,9 @@ extends Node
 # Plays the soundtrack: one song for menus and maps by day, one for maps by night, and one for any map that
 # could settle the match. A song loops in layers that stay in step. The calm one plays alone in menus and
 # between fights, the band joins in for the fight, and a closing one when it's nearly over. A canyon that falls onto its
-# back buries the band, and they play on under the rock. Every fight starts a phrase of its song, so "go" is always a
-# downbeat, and so is the end of a match.
+# back buries the band, and they play on under the rock. In a sword fight they all fall silent while a clock counts down to
+# sudden death, and its bell brings them back. Every fight starts a phrase of its song, so "go" is always a downbeat, and so
+# is the end of a match.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -82,6 +83,8 @@ var _go := false
 var _dip := 0.0
 var _hush := 0.0
 var _rest := 0.0
+# How long it is until everybody is back, in seconds.
+var _stop := 0.0
 # When the last tick was.
 var _then := 0
 var _hidden: JavaScriptObject
@@ -150,6 +153,11 @@ func rest(seconds: float) -> void:
 	_rest = maxf(_rest, seconds)
 
 
+## Everybody stops, and this many seconds later they're all back at once, at the start of a phrase.
+func stop(seconds: float) -> void:
+	_stop = seconds
+
+
 func tick(dt: float, series: Series, paused: bool) -> void:
 	var passed := _passed(dt)
 	_dip = maxf(0.0, _dip - passed)
@@ -174,6 +182,14 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var over := not series or series.phase == Series.Phase.DONE
 	var menu := over or paused
 	var fight := not menu and series.phase == Series.Phase.PLAY
+	if fight and _stop > 0.0:
+		_stop -= passed
+		if _stop <= 0.0:
+			# A kill that has only just happened keeps the first beat for itself, and nobody stays under the rock.
+			go(_dip > 0.0)
+			_dug = DIG
+	elif not paused:
+		_stop = 0.0
 	# Nobody can dance in mid-air or while the ground turns over. As it falls, the band falls with it. Once it has hit
 	# the ground or stands, the song goes on, even if the rest of it takes longer.
 	var turn := series.arena.turn if fight else null
@@ -196,14 +212,15 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
 	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
 		calm = 0.0
-	if turn and hits < GONE:
+	if turn and hits < GONE or fight and (_stop > 0.0 or _holds()):
 		calm = 0.0
 		band = false
+		knocks = false
 	if over and (_go or _song != BY_DAY):
 		_start(BY_DAY, HOME * PHRASE if _go else 0)
 	elif _go:
 		_start(_song, roundf(_beat / PHRASE) * PHRASE)
-		_play([calm, float(band), 0.0, float(knocks)])
+		_play([calm, float(band), db_to_linear(CLOSE_DB) if band and _closing() else 0.0, float(knocks)])
 	_go = false
 	if falls:
 		_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress / Arena.SLAM)))
@@ -241,6 +258,11 @@ func _closing() -> bool:
 		return _series.elapsed >= _series.rules.seconds - LAST_SECONDS
 	var standing := _series.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0).size()
 	return _series.elapsed >= Series.WARNING or (standing == 2 and _series.fighters.size() > 2)
+
+
+# Whether there's nothing to hear but the clock that counts down to sudden death.
+func _holds() -> bool:
+	return _series.rules.swords and not _series.timed and _series.elapsed >= Series.WARNING and _series.elapsed < _series.sudden
 
 
 # How much of the song has gone by since the last tick, in seconds.

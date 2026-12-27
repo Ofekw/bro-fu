@@ -121,8 +121,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_banged = true
 			_everyone(FLAT if value else KNOCK)
 		&"turned" when _banged: pass
-		# The whole canyon locks into place, or something goes through it.
-		&"turned", &"blast", &"smash": _everyone(KNOCK)
+		# The whole canyon locks into place, something goes through it, or the bell strikes for sudden death.
+		&"turned", &"blast", &"smash", &"sudden": _everyone(KNOCK)
 		&"beam": _everyone(KICK)
 		# The last seconds of a map, which pay double, and a giant stone head that comes down.
 		&"double", &"slam": _everyone(TAP)

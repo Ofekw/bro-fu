@@ -127,6 +127,8 @@ const MIX := {
 	&"fan": [&"sword", -12.0, 0.0],
 	&"ricochet": [&"sword", -9.0, 0.0],
 	&"recall": [&"flight", -12.0, 0.0],
+	# When sudden death starts, every sword that's lying about flies home at once.
+	&"home": [&"flight", -8.0, 0.01],
 	&"bore": [&"rock", -10.0, 0.04],
 	&"hum": [&"fuse", -10.0, 0.0],
 	&"boom": [&"blast", -4.0, 0.03],
@@ -224,6 +226,9 @@ const MIX := {
 	# How a map starts and ends.
 	&"count": [&"round", -9.0, 0.0],
 	&"clack": [&"round", -9.0, 0.02],
+	# In a sword fight it's the clock on the town hall that counts down to sudden death, and then its bell strikes.
+	&"tock": [&"round", -8.0, 0.0],
+	&"toll": [&"round", -3.0, 0.0],
 	# Where the last seconds pay double, there are twice as many drums in each as in the one before. If it's level after
 	# that, somebody blows up a balloon until a point bursts it.
 	&"double": [&"round", -4.0, 0.0],
@@ -242,6 +247,8 @@ const MIX := {
 	&"slam": [&"roller", -3.0, 0.02],
 	&"smash": [&"roller", -3.0, 0.02],
 	&"boing": [&"roller", -3.0, 0.03],
+	# The ropes around the last ring throw people back too.
+	&"rope": [&"roller", -6.0, 0.02],
 	# People hear these while they're reading. A page is a dozen stones, one after the other.
 	&"menu": [&"menu", -11.0, 0.02],
 	&"menu_tap": [&"menu", -10.0, 0.04],
@@ -342,6 +349,8 @@ const ANSWER_GAP := 0.8
 # Who has got which power-up matters more than the fight around it, for this long. The one it pushes out drops after that.
 const NEWS := 0.7
 const SHED_WAIT := 0.6
+# The bell for sudden death rings alone for as long as the clock takes from one tick to the next.
+const NOON := 1.0
 # A sword on its way through rock growls this often. If one starts to hum this soon after another, nobody needs to hear both.
 # An extra one that sticks or bounces is hardly worth a sound.
 const BORE_GAP := 0.16
@@ -1155,13 +1164,23 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"ricochet":
 			var sword := _sword_at(at)
 			_soon(kind, at, SPARE_DB if sword and sword.spare else 0.0, _step(value - 1) * _size(actor))
-		# Only the one that's really theirs, or there would be three. If it was stuck, it's in the air again now.
+		# Only the one that's really theirs, or there would be three. If it was stuck, it's in the air again now. However many
+		# sudden death calls home, that's one sound.
 		&"recall":
 			var sword := _sword_at(at)
-			if sword and not sword.spare:
+			if sword and sword.called:
+				_soon(&"home", at)
+			elif sword and not sword.spare:
 				_trail(kind, sword)
 				if sword.age <= 0.0:
 					_fly(sword)
+		# The clock has been saying so for three seconds: see _count.
+		&"warning": pass
+		&"sudden":
+			_warn(&"toll", NEWS)
+			_awe = AWE
+			_music.stop(NOON)
+		&"boing" when value == 1: _soon(&"rope", at)
 		&"hum":
 			var fuses := _series.perks.fuses
 			var fuse: Perks.Fuse = fuses[-1]
@@ -1923,8 +1942,8 @@ func _play_due(dt: float) -> void:
 		play(cue, middle, loudest.lift + more / log(2), loudest.pitch)
 
 
-# Wooden blocks count a map in, and the last seconds of a timed one out. Without a clock, the horn goes
-# again for sudden death.
+# Wooden blocks count a map in, and the last seconds of a timed one out. Without that, a clock ticks away the last seconds
+# before sudden death in a sword fight, and with guns the horn goes again for it.
 func _count() -> void:
 	match _series.phase:
 		Series.Phase.READY:
@@ -1933,10 +1952,12 @@ func _count() -> void:
 				var blocks := play(&"count_last" if Music.deciding(_series) else &"count")
 				if blocks:
 					_safe[blocks] = INF # Everyone goes by them, whatever people are given meanwhile.
-		Series.Phase.PLAY when _series.timed:
+		Series.Phase.PLAY when _series.timed or _series.rules.swords:
 			var left := _seconds_left(_series.elapsed)
 			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
-				play(&"clack")
+				var second := play(&"clack" if _series.timed else &"tock_low" if left == 2 else &"tock_high")
+				if second:
+					_safe[second] = INF
 		Series.Phase.PLAY:
 			if _elapsed < _series.sudden and _series.elapsed >= _series.sudden:
 				play(&"warning", CENTRE, 0.0, SCALE[2])
@@ -1967,9 +1988,9 @@ func _pay_out(dt: float) -> void:
 				play(&"ammo_shell", _spot(body.center()), 0.0, 1.0 + 0.07 * (body.ammo - 1))
 
 
-# As the board shows it.
+# As the board shows it: until the map is over, or until sudden death.
 func _seconds_left(elapsed: float) -> int:
-	return ceili(_series.rules.seconds - elapsed - 0.00001)
+	return ceili((float(_series.rules.seconds) if _series.timed else _series.sudden) - elapsed - 0.00001)
 
 
 # The world's own sound runs backwards as its time runs out. A new map just drops the world, without a sound.

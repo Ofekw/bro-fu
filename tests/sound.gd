@@ -131,6 +131,7 @@ func _run() -> void:
 	_boops()
 	_calm()
 	_words()
+	_noon()
 	_perks()
 	_parachutes()
 	_tennis()
@@ -187,7 +188,7 @@ func _clips() -> void:
 		if world:
 			for kind: String in ["omen", "world"]:
 				wanted.append("%s_%s" % [kind, Rules.World.find_key(world)])
-	wanted.append_array(["turned_tilt", "stand_tilt", "stood_tilt"])
+	wanted.append_array(["turned_tilt", "stand_tilt", "stood_tilt", "tock_high", "tock_low"])
 	for mode: int in [Series.Mode.DESK, Series.Mode.RUN, Series.Mode.PAY]:
 		wanted.append("point_%s" % Series.Mode.find_key(mode))
 	for animal: String in Sound.ANIMALS:
@@ -1180,6 +1181,97 @@ func _words() -> void:
 		if ears.pitches.get(hello) != [Sound.SECOND_BRO if swords else 1.0] or ears.told.size() != 1:
 			_fail("Somebody sits down with %s in their hands and says %s" % ["a sword" if swords else "a gun", ears.pitches])
 		ears.free()
+
+
+# Before sudden death in a sword fight the music stops, and a clock ticks away the last three seconds. With guns the horn
+# goes again instead, and a map with a time limit ends on wooden blocks.
+func _noon() -> void:
+	var duel: Duel
+	var ears: Ears
+	for mode: Series.Mode in [Series.Mode.LAST, Series.Mode.SLAYER]:
+		for swords: bool in [true, false]:
+			duel = Duel.new(root, 600, [], mode)
+			ears = duel.ears
+			var game := duel.game
+			var music: Node = ears.get(&"_music")
+			game.rules.swords = swords
+			game.rules.respawn = 2 # So a deathmatch has a time limit, here just after sudden death would have come.
+			game.rules.seconds = 24
+			var end := float(game.rules.seconds) if game.timed else game.sudden
+			var songs := []
+			for i: int in 250:
+				ears.now = i
+				game.elapsed = end - 4.0 + (i + 0.5) * STEP
+				ears.tick(STEP, game)
+				if i in [55, 170]:
+					songs.append(_layers(music) != Vector4.ZERO)
+			var due := {&"clack": [60, 120, 180]} if game.timed else {&"tock_high": [60, 180], &"tock_low": [120]} if swords else {&"warning": [240]}
+			if ears.told != due or songs != [true, game.timed or not swords]:
+				_fail("The last seconds with %s and %s sound like %s, and the music plays: %s" % [
+					"swords" if swords else "guns", "a time limit" if game.timed else "none", ears.told, songs])
+			ears.free()
+
+	# Then its bell strikes, and every sword that's lying about flies home as one. No bang hides the clock.
+	duel = Duel.new(root, 600)
+	ears = duel.ears
+	for i: int in 2:
+		duel.game.fighters[i].sword.drop(Vector2(500 + 280 * i, Stage.FLOOR - 40))
+	duel.game.elapsed = Series.WARNING - 0.5
+	duel.run(40)
+	var clock: AudioStreamPlayer2D = ears.get(&"_groups")[&"round"][-1]
+	var level := clock.volume_db
+	ears.play(&"clash_bang")
+	if not _plays(clock, "tock_high") or clock.volume_db != level:
+		_fail("A bang takes the clock from %.1f to %.1f dB" % [level, clock.volume_db])
+	duel.run(200)
+	if ears.when(&"toll").size() != 1 or ears.when(&"home") != ears.when(&"toll") or ears.when(&"recall") or ears.when(&"warning"):
+		_fail("Sudden death starts with %s" % ears.told)
+	for value: int in 2:
+		ears.event(&"boing", 0, -1, Stage.MIDDLE, value)
+		duel.run(1)
+	if ears.when(&"boing") != [ears.now - 1] or ears.when(&"rope") != [ears.now]:
+		_fail("A stone and then the ropes throw somebody back with %s" % ears.told)
+	ears.free()
+
+	# As long after that as between two ticks everybody is back at once, on the first beat of a phrase and on top of the rock.
+	# If the round is over by then, only the calm layer plays, and the next one doesn't have to wait for anything.
+	for story: String in ["nothing", "a pause", "a fall", "the end"]:
+		duel = Duel.new(root, 600)
+		ears = duel.ears
+		var music: Node = ears.get(&"_music")
+		if story == "a fall":
+			duel.game.arena.world = Rules.World.TILT
+		duel.game.elapsed = Series.SHRINK - 1.0
+		for i: int in 60:
+			ears.tick(STEP, duel.game)
+		duel.game.elapsed = Series.SHRINK
+		ears.event(&"sudden", -1, -1, Vector2.ZERO, 0)
+		var heard: Array[Vector4] = []
+		var beats: Array[float] = []
+		for i: int in 90:
+			if i == 10 and story == "a pause":
+				for k: int in 20:
+					ears.tick(STEP, duel.game, true)
+			elif i in [10, 40] and story == "the end":
+				duel.game.phase = Series.Phase.RESULT if i == 10 else Series.Phase.PLAY
+			ears.tick(STEP, duel.game)
+			heard.append(_layers(music))
+			beats.append(fmod(music.get(&"_beat"), Music.PHRASE))
+		var back := heard.find_custom(func(one: Vector4) -> bool: return one.y > 0.0)
+		if story == "the end":
+			if back not in range(40, 80) or not heard[39].is_equal_approx(Vector4(1, 0, 0, 0)):
+				_fail("A round that ends right after the bell has the layers at %s, and in the next one the band is there on tick %d" % [heard[39], back - 40])
+		elif absi(back - roundi(Sound.NOON / STEP)) > 1 or heard.slice(30, back).any(func(one: Vector4) -> bool: return one != Vector4.ZERO):
+			_fail("After the bell and %s the band is back on tick %d, and before that they're at %s" % [story, back, heard[maxi(back, 1) - 1]])
+		elif beats[back] != 0.0 or not heard[back].is_equal_approx(Vector4(1, 1, db_to_linear(Music.CLOSE_DB), 0)):
+			_fail("After the bell and %s they come back at %s on beat %.2f" % [story, heard[back], beats[back]])
+		ears.free()
+
+
+# How loud the calm layer, the band, the closing layer and the one from under the rock are.
+func _layers(music: Node) -> Vector4:
+	var voices: Array = music.get(&"_sets")[music.get(&"_live")]
+	return Vector4(voices[0].volume_linear, voices[1].volume_linear, voices[2].volume_linear, voices[3].volume_linear)
 
 
 # A power-up says what it is when somebody gets it, and from then on their sword sounds like it.
@@ -2304,7 +2396,9 @@ func _rumbles() -> void:
 			_fail("A canyon that has landed lands again in %s" % felt)
 	if hardest[1] <= maxf(hardest[0], hardest[2]):
 		_fail("The canyon lands on its back as softly as it turns: %s" % [hardest])
-	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"bang", &"blast", &"double", &"slam", &"smash"]:
+	if play.call([[&"sudden", -1, -1]]).size() != 2:
+		_fail("Not everyone feels the bell for sudden death: %s" % felt)
+	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"bang", &"blast", &"double", &"slam", &"smash", &"sudden"]:
 		play.call([[kind, 0, 3]])
 		for pad: int in felt:
 			var lasts := 0.0
