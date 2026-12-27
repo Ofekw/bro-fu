@@ -726,8 +726,8 @@ func _check_watch() -> void:
 				out, starts, told, walls])
 
 
-# Whoever is out shows their partner the sword they've lost, with either button, at most once a second and not with the presses
-# they went down with. It's nothing for computers, and nothing to see while the partner has their sword.
+# Whoever is out shows their partner the sword they've lost, with either button, twice at the most and not with the presses they
+# went down with. It's nothing for computers, and nothing to see while the partner has their sword.
 func _check_ping() -> void:
 	_company(5, Rules.Skill.CRACKED)
 	_ticks(80)
@@ -747,6 +747,7 @@ func _check_ping() -> void:
 	for spot: Vector2 in _game.arena.spawns:
 		if _game.arena.delta(partner.pos, spot).length() > _game.arena.delta(partner.pos, far).length():
 			far = spot
+	var home := partner.center()
 	partner.sword.drop(far - Vector2(0, 40))
 	_ticks(30)
 	if press.call(Controls.ATTACK):
@@ -758,21 +759,28 @@ func _check_ping() -> void:
 	_ticks(30)
 	if press.call(Controls.ATTACK) != 1 or pings[0] != [0, 2, partner.sword.pos]:
 		_fail("Slash should point out the partner's sword at %s, not %s" % [partner.sword.pos, pings])
-	_ticks(20)
+	_ticks(100)
 	if press.call(Controls.THROW):
-		_fail("It's pointed out twice in a second")
-	_ticks(60)
+		_fail("It's pointed out twice in two seconds")
+	_ticks(30)
 	if press.call(Controls.THROW) != 1:
 		_fail("Throw doesn't point out the partner's sword")
-	_ticks(70)
-	_game.controls.seats[0].assign(Controls.CPU)
+	_ticks(130)
 	if press.call(Controls.ATTACK):
-		_fail("A computer points out its partner's sword")
-	_game.controls.seats[0].assign(0)
+		_fail("The same lost sword is pointed out three times")
 	partner.center_on(partner.sword.pos)
 	_ticks(3)
 	if not partner.sword.in_hand() or press.call(Controls.ATTACK):
 		_fail("A sword that's in its owner's hand is pointed out")
+	partner.center_on(home)
+	partner.sword.drop(far - Vector2(0, 40))
+	_ticks(30)
+	if press.call(Controls.ATTACK) != 1:
+		_fail("The next time it's lost, it can't be pointed out")
+	_ticks(130)
+	_game.controls.seats[0].assign(Controls.CPU)
+	if press.call(Controls.ATTACK):
+		_fail("A computer points out its partner's sword")
 
 
 # Until they've closed the walls throw people back in. Only somebody who can't get back in is squashed.

@@ -45,9 +45,10 @@ const WAY_FREE := 40.0
 # This long before the ropes come it's too late to set off round the outside of the map.
 const LAST_WAY_ROUND := 1.5
 # How long somebody who's out has to wait until they can point out their partner's sword, because they're often still hammering
-# the button they went down with, and then until they can do it again.
+# the button they went down with. Then how long until they can do it again, and how often until their partner has it back.
 const HUSH := 0.5
-const PING := 1.0
+const PING := 2.0
+const PINGS := 2
 # Nobody who's out has to watch for long: in a sword fight sudden death comes this many seconds after the first of them at
 # the latest, but never this early in a round.
 const WATCH := 10.0
@@ -189,8 +190,9 @@ var sudden: float:
 var blackout: float:
 	get: return walls_from + (BLACKOUT - SHRINK) + (STAND_OFF if rules.swords else 0.0)
 var _next_surge := SHRINK
-# How much longer everyone's pings stay off, by the number of the player.
+# How much longer everyone's pings stay off, and how often they've pointed out the sword that's lost now, by the number of the player.
 var _hush: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _pings: Array[int] = [0, 0, 0, 0]
 var _spiked := 0
 var _bringer: Fighter
 var _demonstrator: Fighter
@@ -661,13 +663,16 @@ func _point_out(out: Fighter, dt: float) -> void:
 	seat.queued = 0
 	_hush[out.id] -= dt
 	var partner := teammate(out)
-	if not pressed or _hush[out.id] > 0.0 or not partner or seat.source == Controls.CPU:
-		return
-	for sword: Sword in [partner.sword, partner.other]:
+	var lost: Sword
+	for sword: Sword in [partner.other, partner.sword] if partner else []:
 		if sword and not sword.in_hand():
-			_hush[out.id] = PING
-			event.emit(&"ping", out.id, partner.id, sword.pos, 0)
-			return
+			lost = sword
+	if not lost:
+		_pings[out.id] = 0
+	elif pressed and _hush[out.id] <= 0.0 and _pings[out.id] < PINGS and seat.source != Controls.CPU:
+		_hush[out.id] = PING
+		_pings[out.id] += 1
+		event.emit(&"ping", out.id, partner.id, lost.pos, 0)
 
 
 # After the match, whatever people press is for the menu.
