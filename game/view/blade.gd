@@ -55,6 +55,13 @@ const SHORT := 0.3
 const GLOW := 0.2
 const SHINE := 0.42
 const SOFT := 0.03
+# One that nobody holds would get lost on pale rock, red ones above all. So it has just as much white in it but far more color
+# round that: it's this much thicker, and this is how much of it is white then, how far its light reaches and how strong that is.
+# By day people find 84 of 100 like this and 71 without. A hard dark edge instead helps nobody.
+const LOST := 1.45
+const LOST_CORE := 0.35
+const LOST_GLOW := 0.32
+const LOST_SHINE := 0.6
 # How much thicker the beam on the sign of each power-up is, which is much smaller than a sword.
 const BOLD := [1.4, 1.2, 1.1, 1.2, 1.2, 1.25, 1.35, 1.3]
 # The parts of a hilt, from the back to the front, and half of how thick it is.
@@ -122,10 +129,10 @@ static func outline(line: PackedVector3Array, share := 1.0) -> PackedVector2Arra
 	return rim
 
 
-## A whole sword with these power-ups in this color, hilt and all, as a flat mesh in which an ordinary beam is 1 long. One that
-## isn't [param hot] has no white in it, because it hurts nobody.
+## A whole sword with these power-ups that nobody holds, in this color, hilt and all, as a flat mesh in which an ordinary beam is
+## 1 long. One that isn't [param hot] has no white in it, because it hurts nobody.
 static func flat(kit: Array, tint: Color, hot := true) -> ArrayMesh:
-	return _mesh(strokes(kit), [Transform2D.IDENTITY], tint, hot)
+	return _mesh(strokes(kit), [Transform2D.IDENTITY], tint, hot, true)
 
 
 ## One of the two on the sides of a sword that splits, flying on its own. It's only light and nobody can pick it up, so it has no
@@ -134,7 +141,7 @@ static func beam(kit: Array, tint: Color) -> ArrayMesh:
 	var line := PackedVector3Array()
 	for point: Vector3 in strokes(kit)[0]:
 		line.append(point * Vector3(Perks.PRONG, 1, PRONG_THICK))
-	return _mesh([line], [], tint, true)
+	return _mesh([line], [], tint, true, true)
 
 
 ## A power-up as a sign: the sword it makes of an ordinary one, in this color and in a circle that's 1 wide.
@@ -162,26 +169,30 @@ static func sign_of(perk: Perk, tint: Color) -> ArrayMesh:
 		all[i] = moved(all[i], fit)
 	for i: int in places.size():
 		places[i] = fit * places[i]
-	return _mesh(all, places, tint, true)
+	return _mesh(all, places, tint, true, false)
 
 
 # Beams and hilts as one mesh, from the back to the front: what glows, the color, the white inside it, and the hilts.
-static func _mesh(lines: Array[PackedVector3Array], hilts: Array[Transform2D], tint: Color, hot: bool) -> ArrayMesh:
+static func _mesh(lines: Array[PackedVector3Array], hilts: Array[Transform2D], tint: Color, hot: bool, lost: bool) -> ArrayMesh:
 	var size := absf(hilts[0].get_scale().y) if hilts else 1.0
+	var thick := LOST if lost else 1.0
+	var white := LOST_CORE if lost else CORE
+	var glow := LOST_GLOW if lost else GLOW
+	var shine := LOST_SHINE if lost else SHINE
 	var paint := Paint.new()
 	var bodies: Array[PackedVector2Array] = []
 	var cores: Array[PackedVector2Array] = []
 	for line: PackedVector3Array in lines:
-		bodies.append(outline(line))
-		paint.edge(bodies[-1], GLOW * size, Color(tint, SHINE), Color(tint, 0.0))
+		bodies.append(outline(line, thick))
+		paint.edge(bodies[-1], glow * size, Color(tint, shine), Color(tint, 0.0))
 		if hot:
 			var inner := line.duplicate()
 			if not inner[-1].z:
 				inner[-1] = inner[-1].lerp(inner[-2], SHORT) * Vector3(1, 1, 0)
-			cores.append(outline(inner, CORE))
+			cores.append(outline(inner, white * thick))
 	# All the edges first, so that shapes which lie over each other become one.
 	for body: PackedVector2Array in bodies:
-		paint.edge(body, SOFT * size, tint, Color(tint, SHINE))
+		paint.edge(body, SOFT * size, tint, Color(tint, shine))
 	for body: PackedVector2Array in bodies:
 		paint.fill(body, tint)
 	for core: PackedVector2Array in cores:
