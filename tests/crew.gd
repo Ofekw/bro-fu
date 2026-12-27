@@ -10,8 +10,10 @@ extends SceneTree
 # far on everybody. Somebody undead is as easy to hit as before, and the hand out of a grave points where they'll leap.
 # Whoever a blast throws turns over in the air, still with the gun on the target, and is upright again once they're down.
 # And a sword leaves two halves of a hero, with a gap between them that's there before the picture moves again. His blood isn't.
+# Neither half has noticed yet, so each goes on for a while, where it's on something or up in the air, and then it lies there too.
 
 const Arena = preload("res://game/arena.gd")
+const Bro = preload("res://game/view/crew/bro.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -111,6 +113,7 @@ func _initialize() -> void:
 		_lie(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
+		_go_on(which, problems)
 		_hold_back(which, problems)
 		_unhead(which, problems)
 		_litter(which, which, problems)
@@ -1284,6 +1287,103 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 		problems.append("%s, cut in two, has a facet that is %.2f long" % [name, longest])
 
 
+# How far his trunk is over what half of somebody lies on, in pixels. A box's corners stick out further than what's in it.
+func _hover(wreck: Wreck, half: Wreck.Piece) -> float:
+	var low := -INF
+	for bone: int in half.bones:
+		var box := wreck._boxes[bone]
+		if bone not in wreck._trunk or not box.has_volume():
+			continue
+		for corner: int in 8:
+			var point := half.still[bone] * box.get_center().lerp(box.get_endpoint(corner), 0.8)
+			point -= half.inward * minf(0.0, half.inward.dot(point - half.cut))
+			low = maxf(low, -(half.turn * (point - half.home)).y)
+	return half.reach(Vector3.DOWN) - low * wreck._ppu * half.size
+
+
+# Cuts a bro in two where he stands, facing either way, and watches what his halves do before they notice. The upper one stands on
+# its cut, or stays up in the air over the legs, or crawls off the way he was facing. The legs stay where they are or march off.
+# All of that has to be over in time, with both halves lying there.
+func _go_on(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var who := posmod(which + 1, 4)
+	var seen := PackedStringArray()
+	for lying: bool in [false, true]:
+		for side: float in [1.0, -1.0]:
+			var where := "%s, cut in two on %s and facing %s" % [name, "the canyon's back" if lying else "his feet", "right" if side > 0.0 else "left"]
+			var arena := Arena.new(108 + who, 4)
+			if lying:
+				arena.start_lying()
+			var model := _knock_out(who, arena, false, 0, which, &"slash", Vector2(-side, 0), side)
+			var surfaces := Surfaces.new(arena)
+			surfaces.update()
+			var dice := RandomNumberGenerator.new()
+			dice.seed = 7
+			var wreck := Wreck.new(Model.fallen.pop_back(), Actors.SIZE * (Actors.TALLER if lying else 1.0), surfaces, dice, Wreck.Style.CUT)
+			var top := wreck.pieces[0]
+			var legs := wreck.pieces[1]
+			var bro: Bro = wreck._encore._bro
+			# How long each of them is at it, how upright the upper one sits, how high its cut is over what it's on, and how far they
+			# get, ahead of him and up.
+			var busy := Vector2.ZERO
+			var upright := 1.0
+			var props := 0.0
+			var hovers := 0.0
+			var from := Vector2.INF
+			var to := Vector2.ZERO
+			var stood := legs.at
+			var went := 0.0
+			var above := INF
+			for tick: int in 300:
+				wreck.tick(STEP)
+				if legs.acts:
+					busy.y += STEP
+					went = arena.delta(stood, legs.at).x * side
+				if top.acts and bro.cue > 0.0:
+					busy.x += STEP
+					if from == Vector2.INF:
+						from = top.at
+					to = arena.delta(from, top.at)
+					above = minf(above, (legs.at.y - top.at.y) if top.hangs > 0.0 else INF)
+					if bro.finale == Bro.Finale.CRAWLS and not lying:
+						hovers = maxf(hovers, _hover(wreck, top))
+					if bro.cue > 0.5:
+						var spine := top.turn * (top.still[Physique.HEAD].origin - top.still[Physique.WAIST].origin).normalized()
+						upright = minf(upright, minf(spine.y, (top.turn * top.flush).y))
+						props = maxf(props, top.reach(Vector3.DOWN) + (top.turn * (top.cut - top.home)).y * wreck._ppu * top.size)
+			seen.append("%.1f s, %.0v px, %.2f upright and %.0f px up, legs %.1f s, %.0f px" % [busy.x, to * Vector2(side, 1), upright, props, busy.y, went])
+			var walks := absf(went) > 20.0
+			if busy.x < bro.lasts.x - 0.05 or busy.y < bro.lasts.y - 0.05:
+				problems.append("%s: his halves are at it for %.2v s" % [where, busy])
+			if walks != bro.marches or bro.marches and went < 40.0:
+				problems.append("%s: his legs get %.0f px ahead" % [where, went])
+			match bro.finale:
+				Bro.Finale.STANDS:
+					# Unless he has slid off an edge.
+					if upright < 0.93 or absf(to.x) > 24.0 and to.y > -24.0:
+						problems.append("%s: his upper half sits only %.2f upright and moves %.0v px" % [where, upright, to])
+					if props > 11.0:
+						problems.append("%s: he stands on a hand, with his cut %.0f px in the air" % [where, props])
+				Bro.Finale.CRAWLS:
+					if to.x * side < 40.0:
+						problems.append("%s: his upper half crawls %.0v px" % [where, to])
+					if hovers > 15.0:
+						problems.append("%s: his upper half crawls %.0f px over the ground" % [where, hovers])
+					# Flat on his face, so there's nothing for him to roll over to.
+					var rolls := top.turn.get_rotation_quaternion().get_angle()
+					if rolls > 0.5 and not lying:
+						problems.append("%s: his upper half turns by %.2f once it's done" % [where, rolls])
+				Bro.Finale.HANGS:
+					if above < 40.0:
+						problems.append("%s: his upper half is only %.0f px over his legs" % [where, above])
+			for piece: Wreck.Piece in wreck.pieces:
+				if piece.acts or not piece.flat and not piece.gone:
+					problems.append("%s: the half from part %d never notices" % [where, piece.part])
+			wreck.free()
+			model.free()
+	print("%s goes on in two halves: %s" % [name, ", ".join(seen)])
+
+
 # While the picture stands still for a cut, for as long as it does, there has to be nothing to see but how he comes apart. Then his
 # blood and his things have to be there at once, and what he already had on him has to stay.
 func _hold_back(which: int, problems: PackedStringArray) -> void:
@@ -1417,10 +1517,16 @@ func _longest_left(mesh: Mesh, half: Wreck.Piece) -> float:
 
 
 # Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
-func _knock_out(who: int, arena: Arena, headless := false, power := 0, which := -1, how := &"", way := Vector2.RIGHT) -> Node3D:
+func _knock_out(who: int, arena: Arena, headless := false, power := 0, which := -1, how := &"", way := Vector2.RIGHT, side := 1.0) -> Node3D:
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
 	body.entry = 0.0
+	body.facing = side
+	body.aim = Vector2(side, 0)
 	body.power = power
+	if arena.lies:
+		# Not up in the air over a hollow.
+		body.height = arena.relief.under(body.center())
+		body.find_footing()
 	var model: Node3D = Model.build(who, power, which)
 	model.position = Vector3(body.pos.x, -body.pos.y, 0) / Model.UNIT
 	model.pose(body, STEP)

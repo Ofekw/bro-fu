@@ -29,7 +29,7 @@ const BODIES := [
 	preload("res://game/view/crew/acrobat.gd"),
 ]
 
-enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH, FLUNG, BOAST, SULK, PULL, DAZE, SQUASH }
+enum Act { IDLE, RUN, LEAP, FALL, FLIP, CLING, KICK, DASH, SLIDE, DROP, LAUNCH, LAND, HURT, HANG, WIN, KO, LUNGE, TUCK, BOOTS, PERCH, KNEEL, CATCH, FLUNG, BOAST, SULK, PULL, DAZE, SQUASH, ENCORE }
 
 const UNIT := 32.0
 const MIDDLE := 0.5
@@ -91,7 +91,7 @@ const BRAKE := 0.08
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
 # Seen from above, what goes straight along its own way is as flat as the map, and so is whoever lies on it. Everybody else stands
 # there and turns to where they're going, this many radians a second.
-const FLAT := [Act.DASH, Act.LUNGE, Act.FLUNG, Act.DAZE, Act.SQUASH, Act.TUCK, Act.BOOTS, Act.PERCH, Act.WIN]
+const FLAT := [Act.DASH, Act.LUNGE, Act.FLUNG, Act.DAZE, Act.SQUASH, Act.TUCK, Act.BOOTS, Act.PERCH, Act.WIN, Act.ENCORE]
 const TURNS := 21.0
 # And in these his hands are too busy to reach for a sword.
 const BUSY := [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH, Act.FLUNG, Act.HANG, Act.HURT, Act.PERCH, Act.BOOTS]
@@ -112,7 +112,7 @@ const EASE := {
 	Act.KICK: 0.05, Act.DASH: 0.03, Act.SLIDE: 0.09, Act.DROP: 0.07, Act.LAUNCH: 0.07,
 	Act.LAND: 0.05, Act.HURT: 0.04, Act.HANG: 0.14, Act.WIN: 0.20, Act.KO: 0.01, Act.LUNGE: 0.03,
 	Act.TUCK: 0.05, Act.BOOTS: 0.04, Act.PERCH: 0.0, Act.KNEEL: 0.0, Act.CATCH: 0.035, Act.FLUNG: 0.05,
-	Act.BOAST: 0.20, Act.SULK: 0.22, Act.PULL: 0.08, Act.DAZE: 0.06, Act.SQUASH: 0.02,
+	Act.BOAST: 0.20, Act.SULK: 0.22, Act.PULL: 0.08, Act.DAZE: 0.06, Act.SQUASH: 0.02, Act.ENCORE: 0.12,
 }
 # How long somebody who was thrown takes to get upright again once they're down.
 const ROLL_OUT := 0.16
@@ -1289,7 +1289,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	for i: int in Physique.DIALS:
 		_shown[i] = figure.dials[i]
 	# Somebody coming out of a punch is still in the air, whatever they're about to do.
-	figure.solve((catching and figure.footed) or (_follow <= 0.0 and act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN, Act.PERCH, Act.KNEEL, Act.BOAST, Act.SULK, Act.PULL, Act.DAZE, Act.SQUASH]))
+	figure.solve((catching and figure.footed) or (_follow <= 0.0 and act in [Act.IDLE, Act.RUN, Act.SLIDE, Act.LAND, Act.WIN, Act.PERCH, Act.KNEEL, Act.BOAST, Act.SULK, Act.PULL, Act.DAZE, Act.SQUASH, Act.ENCORE]))
 	# Remember where the hand really is, not what it held, so the next act eases away from there.
 	_shown[Physique.HOLD] = 0.0
 	for i: int in 3:
@@ -1638,6 +1638,7 @@ func _play(act: Act) -> void:
 		Act.HURT: figure.hurt()
 		Act.HANG: figure.hang()
 		Act.WIN: figure.win()
+		Act.ENCORE: figure.encore()
 		Act.KO: figure.hurt()
 		Act.LUNGE:
 			figure.lunge()

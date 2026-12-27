@@ -118,6 +118,9 @@ func _init() -> void:
 	head_size = 0.88
 	shoulder = Vector3(0, 0.135, 0.112)
 	stands = 0.840
+	finale = Finale.HANGS
+	lasts = Vector2(0.72, 1.1)
+	startled = Vector2(1.45, 1.45)
 	stoops = 0.140
 	clears = 0.04
 	leans = -0.10
@@ -812,3 +815,23 @@ func win() -> void:
 	head(-0.12 + 0.55 * bow, 0.60)
 	arms(Vector3(-0.09, -0.17, 0.14), Vector3(-0.10, 1, 0.08), Vector3(0.29, 0.03, 0.02).lerp(Vector3(0.10, -0.16, 0.12), bow), 1.0, Vector3(-0.8, -0.8, 0.5), Vector3(0.3, -1, -0.3), 0.0)
 	shown = 1.3
+
+
+# He stops in the air with his coat spread, as if that were up to him. Then he looks down, sees his legs, and drops like a stone.
+func encore() -> void:
+	var looks := smoothstep(0.24, 0.40, cue)
+	var falls := smoothstep(lasts.x - 0.04, lasts.x + 0.06, cue)
+	hips(0.0, stands, leans, 0.55)
+	near_foot(-0.17, 0, 0.080)
+	far_foot(0.22, 0, -0.070)
+	dials[TOES] = 0.60
+	torso(-0.12 + 0.30 * looks, 0.10)
+	head(-0.10 + looks, 0.60)
+	arms(Vector3(-0.28, 0.04, 0.17), Vector3(-0.3, 1, 0.1), Vector3(0.36, 0.04, -0.06), 1.0, Vector3(-0.5, -0.8, 0.8), Vector3(0.2, -1, -0.4), 0.0)
+	palm = 1.0
+	shown = 1.3
+	_hangs = 1.0 - falls
+	_hung = FAN
+	brows = Vector2(0.010, 0.010) * looks
+	if falls > 0.5:
+		mouth = YELL

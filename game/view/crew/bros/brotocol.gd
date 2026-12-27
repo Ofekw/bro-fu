@@ -69,6 +69,9 @@ func _init() -> void:
 	fore = 0.220
 	head_size = 0.70
 	stands = 0.770
+	lasts = Vector2(1.1, 1.2)
+	marches = true
+	startled = Vector2(2.0, 2.0)
 	clears = 0.194
 	stoops = 0.095
 	leans = 0.0
@@ -603,6 +606,21 @@ func win() -> void:
 	_fetch(HEAD, Vector3(0.05, 0.02, -0.144 - 0.085 * head_size), Vector3(1, -0.35, -0.1), up)
 	shown = 2.7
 	_point(Vector3(0.5, 1, -0.2), 1.0, TWIN_X)
+
+
+# Orders are orders: his legs march off, and what's left of him salutes them.
+func encore() -> void:
+	var up := _click(maxf(0.0, cue), 0.10, 0.08)
+	hips(-0.01, 0.705, 0.05, 0.38)
+	pace(STAMP, 1.9 * since, 0.075, -0.075, 0.9)
+	torso(0.03, 0.62)
+	head(-0.12, 1.00)
+	# The other hand is behind his back, elbow and all. The blade went through him right under his arms: whatever hung down
+	# would prop him up, and an arm beside him makes him look as if he were lying down.
+	arms(Vector3(0.12, 0.07, -0.39), Vector3(-0.18, 1, 0.08), Vector3(0.20, -0.10, 0.04), 1.0, Vector3(-1, 0.3, -0.3), Vector3(0.5, -1, -0.5), 0.0)
+	_fetch(HEAD, Vector3(0.05, 0.02, -0.144 - 0.085 * head_size), Vector3(1, -0.35, -0.1), up)
+	shown = 2.7
+	tread = 1.75
 
 
 # On the podium he does what goes with his line: a turn of the wrist, another one, another one, the holster, and then "Bro."

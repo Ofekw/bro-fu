@@ -1310,6 +1310,21 @@ func win() -> void:
 	_roar(roar)
 
 
+# His upper half comes down on its cut like a bust on a shelf, and flexes. His legs are planted just as wide.
+func encore() -> void:
+	var t := maxf(0.0, cue)
+	hips(0.0, stands - 0.015, -0.04, 0.95)
+	_plant(0.02)
+	torso(-0.08, 0.54)
+	head(-0.06, 1.20)
+	arms(Vector3.ZERO, Vector3(-0.10, 1, 0.05), Vector3.ZERO, 0.0, Vector3(-1, 0, 0), Vector3(1, 0, 0), 0.0)
+	_guns(1.0, 1.0, 0.5 - 0.5 * cos(t * 11.0))
+	_bow = 0.18
+	_breath = 0.6
+	_pop = Vector2.ONE * absf(sin(t * 9.0))
+	mouth = YELL if t < 0.25 else GRIN
+
+
 # First his line. Then the whole programme: broad, tall, and the one where everything trembles.
 func boast() -> void:
 	var line := since - SPEECH
