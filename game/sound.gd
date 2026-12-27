@@ -1152,7 +1152,9 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"fan", at)
 		# Everybody wants to know who has the golden sword, when nobody has it any more and where it is then. Nobody has to hear
 		# what it earns twice a second.
-		&"fetch" when value == 1: _warn(&"take_gold", NEWS, _spot(at))
+		&"fetch" when value == 1:
+			_warn(&"take_gold", NEWS, _spot(at))
+			_music.dip() # Then the band is out, on a beat.
 		&"drop":
 			if not _series.job.sword.hot: # Or it has been thrown, and everybody can hear it fly.
 				_soon(&"lost_gold", at, -_soft, 1.0, TICK)

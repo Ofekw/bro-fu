@@ -3,9 +3,9 @@ extends Node
 # could settle the match. A song loops in layers that stay in step. The calm one plays alone in menus and
 # between fights, the band joins in for the fight, and a closing one when it's nearly over. A canyon that falls onto its
 # back buries the band, and they play on under the rock. In a sword fight they all fall silent while a clock counts down to
-# sudden death, and its bell brings them back. They only play for whoever has the golden sword, and without anybody
-# holding it there's silence. Every fight starts a phrase of its song, so "go" is always a downbeat, and so is the end of a
-# match.
+# sudden death, and its bell brings them back. The golden sword is like a cork: as long as nobody has it, they sound as if
+# they were stuck in the rock below it, and whoever pulls it out lets them out. Every fight starts a phrase of its song, so
+# "go" is always a downbeat, and so is the end of a match.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -24,11 +24,6 @@ const PHRASES := 4
 # dig themselves out for the end of a round, but not before their third bar.
 const KNOCK := 3.5
 const DIG := 7.5
-# When nobody has the golden sword, everybody stops dead. It gets knocked about a lot, so they play on until the first beat
-# after it's been lying there for LOOSE seconds. TAKEN is how long after somebody has pulled it out they're all back: on
-# the last bell of "take_gold", see tools/audio/sfx/swords.mjs.
-const LOOSE := 0.6
-const TAKEN := 0.37
 # The menu song's phrase that opens on an E, under the fanfare for a match.
 const HOME := 1
 # A clip opens with this much of its own ending and loops to just after it: see tools/audio/music/play.mjs.
@@ -37,6 +32,8 @@ const LEVEL := -8.8
 # The calm layer alone is quieter than the band, so it comes up when it has to manage without.
 const MENU_DB := 5.0
 const FLOAT_DB := 3.0
+# Under the golden sword the band plays on its own, and from further down than under a fallen canyon.
+const STUCK_DB := -6.0
 # The closing layer says by its rhythm that it's nearly over. It doesn't have to be loud.
 const CLOSE_DB := -3.0
 # A kill pushes the music down for at least DIP_TIME, until a beat brings it back.
@@ -80,8 +77,6 @@ var _waiting := false
 # How many beats the band has been under the rock for, and whether it fell on them or lay there from the start.
 var _dug := 0.0
 var _fell := false
-# How long it is until they stop because nobody has the golden sword, in seconds.
-var _plays_on := 0.0
 var _speed := 1.0
 # The phrase each song goes on from when it's needed again.
 var _next := {}
@@ -190,12 +185,6 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var over := not series or series.phase == Series.Phase.DONE
 	var menu := over or paused
 	var fight := not menu and series.phase == Series.Phase.PLAY
-	if fight and series.job and series.job.sword:
-		_plays_on = _until_beat(LOOSE) if series.job.carrier else _plays_on - passed
-		if not series.job.carrier and (_plays_on < LEAVE or _stop > 0.0):
-			_stop = TAKEN
-	elif not paused:
-		_plays_on = 0.0
 	if fight and _stop > 0.0:
 		_stop -= passed
 		if _stop <= 0.0:
@@ -220,11 +209,14 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	elif not paused:
 		_dug = 0.0
 		_fell = falls
-	var under := lies and not (_dug >= DIG and _closing())
-	var knocks := under and not (_fell and _dug < KNOCK)
+	var gold := fight and series.job != null and series.job.sword != null
+	var stuck := gold and series.job.carrier == null
+	var under := stuck or lies and not (_dug >= DIG and (gold or _closing()))
+	var knocks := stuck or under and not (_fell and _dug < KNOCK)
+	var below := db_to_linear(STUCK_DB) if stuck else 1.0
 	var band := fight and not under and (falls or not turn and series.arena.world != Rules.World.FLOAT)
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
-	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
+	if stuck or not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
 		calm = 0.0
 	if turn and hits < GONE or fight and (_stop > 0.0 or _holds()):
 		calm = 0.0
@@ -234,7 +226,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_start(BY_DAY, HOME * PHRASE if _go else 0)
 	elif _go:
 		_start(_song, roundf(_beat / PHRASE) * PHRASE)
-		_play([calm, float(band), db_to_linear(CLOSE_DB) if band and _closing() else 0.0, float(knocks)])
+		_play([calm, float(band), db_to_linear(CLOSE_DB) if band and _closing() else 0.0, below if knocks else 0.0])
 	_go = false
 	if falls:
 		_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress / Arena.SLAM)))
@@ -253,7 +245,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		var near := maxf(_until_beat(0.0), _dip) <= maxf(JOIN, passed)
 		_let_in(1, band, near, dt)
 		_let_in(2, band and _closing(), near, dt, db_to_linear(CLOSE_DB))
-		_let_in(3, knocks, near, dt)
+		_let_in(3, knocks, near or stuck, dt, below)
 
 
 # Each map's song starts on the end of a phrase, so that "go" falls on the next one.
