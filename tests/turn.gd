@@ -888,7 +888,8 @@ func _check_plans() -> void:
 
 
 # It warns of a fall a few seconds in, or right after the first one goes down, once it knows how high everything will be.
-# Before the walls come it stands again. If the round is over sooner, it falls on the next map.
+# Before the walls come it stands again, and that was it for this round, however much time is left. If the round is over
+# sooner, it falls on the next map.
 func _check_falls() -> void:
 	var out := 0.5
 	var seen := 0
@@ -903,8 +904,9 @@ func _check_falls() -> void:
 			game.fighters[3].hp = 0
 			window = Vector2.ONE * (out + Arena.AFTERSHOCK)
 		var told := _heard(game, Series.WARNING)
-		# Once it stands again it may just have time for a turn.
-		var story := told.slice(0, 6).map(func(part: Array) -> Array: return part.slice(1, 4))
+		game.elapsed = 2.0
+		told.append_array(_heard(game, Series.WARNING))
+		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
 		if story != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT], [&"omen", -1, NORMAL], [&"world", -1, NORMAL], [&"turned", -1, NORMAL]]:
 			_fail("Seed %d: it should fall over and get up again, but %s" % [key, told])
 			continue

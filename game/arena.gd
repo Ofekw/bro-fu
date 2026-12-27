@@ -1064,6 +1064,7 @@ func station_at(feet: Vector2, stations: Array[Vector2]) -> int:
 
 func set_world(effect: Rules.World) -> void:
 	var before := down
+	var fell := world == Rules.World.TILT
 	_trials.clear()
 	if world == Rules.World.FLIP or effect == Rules.World.FLIP:
 		spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
@@ -1075,8 +1076,9 @@ func set_world(effect: Rules.World) -> void:
 	_due = Rules.World.NORMAL
 	world = effect
 	world_left = LYING if effect == Rules.World.TILT else rules.duration if effect else 0.0
-	# Its clock stands still for as long as an effect lasts, whoever brought that.
-	_wind(Vector2.ZERO if effect else _rest)
+	# Its clock stands still for as long as an effect lasts, whoever brought that. One fall is enough for a round, so after
+	# that it never starts again.
+	_wind(Vector2.ZERO if effect or fell else _rest)
 	for pad: Pickup in pickups:
 		if pad.along:
 			pad.follow(heart, not effect)
