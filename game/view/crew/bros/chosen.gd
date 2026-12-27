@@ -14,7 +14,7 @@ const STRAND := [Color("3a3554"), Color("1f1a35"), Color("110e22")]
 const COAT := [Color("5c5a7c"), Color("353453"), Color("1e1d36")]
 const FOLD := [Color("4b4969"), Color("2b2a46"), Color("19182f")]
 const LAPEL := [Color("716f98"), Color("474570"), Color("2b2a4b")]
-const LINING := [Color("d3d2f0"), Color("a09fd2"), Color("605e9c")]
+const LINING := [Color("6a4f9e"), Color("46327a"), Color("2c1d58")]
 const SHIRT := [Color("4a4868"), Color("292843"), Color("18172c")]
 const CLOTH := [Color("504e71"), Color("2e2d4a"), Color("1b1a32")]
 const LEATHER := [Color("474561"), Color("232139"), Color("131226")]
@@ -722,18 +722,22 @@ func slide() -> void:
 	brows = Vector2.ONE * 0.005
 
 
-# Nobody keeps him down here. The sword stands beside him like a candle, well clear of his face.
+# Nobody keeps him down here. He's in no hurry with his line: first he sits down on thin air, slowly enough for everybody to see
+# it, and then a nod goes with the word. The sword stands beside him like a candle, well clear of his face.
 func boast() -> void:
-	var float_by := 0.022 * sin(clock * 1.9)
-	hips(-0.02, 0.61 + float_by, -0.04, 0.80)
-	near_foot(0.13, 0.35 + float_by, 0.050, 0.30)
-	far_foot(0.02, 0.35 + float_by, 0.130, 0.30)
-	dials[SPLAY] = 1.0
-	dials[TOES] = 0.60
+	var line := since - SPEECH
+	var up := smoothstep(0.05, 1.15, line)
+	var said := _during(line, 1.38, 1.54, 1.75, 2.15)
+	var float_by := 0.022 * sin(clock * 1.9) * up
+	hips(-0.02, lerpf(0.858, 0.61, up) + float_by, lerpf(-0.08, -0.04, up), 0.80)
+	near_foot(lerpf(-0.20, 0.13, up), 0.35 * up + float_by, lerpf(0.085, 0.050, up), 0.30 * up)
+	far_foot(lerpf(0.25, 0.02, up), 0.35 * up + float_by, lerpf(-0.035, 0.130, up), 0.30 * up)
+	dials[SPLAY] = up
+	dials[TOES] = lerpf(1.15, 0.60, up)
 	torso(0.0, 0.10)
-	head(-0.10, 0.62)
-	arms(Vector3(-0.08, -0.10, 0.31), Vector3(-0.16, 1, 0.10), Vector3(0.14, -0.18, -0.16), 1.0, Vector3(-0.3, -0.9, 0.3), Vector3(-0.4, -0.6, -1), 0.0)
-	drowsy = 0.75
+	head(-0.10 + 0.24 * said, 0.62)
+	arms(Vector3(-0.08, -0.10, 0.31), Vector3(-0.16, 1, 0.10), Vector3(0.10, -0.36, -0.10).lerp(Vector3(0.14, -0.18, -0.16), up), up, Vector3(-0.3, -0.9, 0.3), Vector3(-0.4, -0.6, -1), 0.0)
+	drowsy = 0.75 * up
 
 
 # A bow that says it was never close, and then the palm once more.
