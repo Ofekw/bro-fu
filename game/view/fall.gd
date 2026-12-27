@@ -20,9 +20,9 @@ const QUARTER := PI * 0.5
 # When the eye sets off, as a share of the fall, how far it has come when the rock lands, and how long it stops there with it.
 const CLIMB := 0.3
 const HALFWAY := deg_to_rad(16.0)
-const STOP := 0.08
+const STOP := 0.1
 # How far the rock jumps back up as it lands and then once more, and how long each takes.
-const HOPS := [Vector2(0.05, 0.085), Vector2(0.014, 0.05)]
+const HOPS := [Vector2(0.09, 0.1), Vector2(0.025, 0.055)]
 # For getting up: by when the eye is down again, and from when the rock goes up.
 const SUNK := 0.6
 const HEAVE := 0.45
