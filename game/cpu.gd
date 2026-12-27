@@ -148,9 +148,6 @@ const TOSS_FREE := 2.5
 # From how far off one that comes back is home again before they get here, and how often to throw one through rock.
 const TOSS_SAFE := 180.0
 const TOSS_BLIND := 0.35
-# How often to press Throw again for one that can blow up or turn round, once it has just missed somebody, and up to how far.
-const DEFT := 0.6
-const JUST_MISSED := 110.0
 # How far to go for a power-up: this far in any case, and this far with a hand free for it.
 const FANCY_NEAR := 110.0
 const FANCY_FAR := 520.0
@@ -624,7 +621,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			seat.aim = _throw_way(stage, body, rival).normalized().rotated(_askew)
 		return
 	# None of this can wait for the next decision.
-	if not armed and _deft and _just_missed(game, body):
+	if not armed and _deft and Habits.just_missed(game, body):
 		_deft = false
 		seat.button(Controls.THROW, true)
 	var blade := _blade_comes(game, body)
@@ -860,24 +857,8 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	_askew = _rng.randf_range(-TOSS_ERROR, TOSS_ERROR) * _habits.wild
 	seat.aim = gap.normalized().rotated(_askew)
 	seat.button(Controls.THROW, true)
-	_deft = _rng.randf() < DEFT * _habits.sharp
+	_deft = _rng.randf() < Habits.DEFT * _habits.sharp
 	return true
-
-
-# Whether a sword of ours has just gone past somebody who'd still get it if it blew up or turned round right now.
-func _just_missed(game: Series, body: Fighter) -> bool:
-	if not body.has(Perks.Perk.BLAST) and not body.has(Perks.Perk.RETURN):
-		return false
-	var near := Perks.BLAST * 0.85 if body.has(Perks.Perk.BLAST) else JUST_MISSED
-	for sword: Sword in game.swords:
-		if sword.owner != body.id or sword.by != body.id or not sword.hot:
-			continue
-		for rival: Fighter in game.fighters:
-			var gap := game.arena.delta(sword.pos, rival.center())
-			if rival.hp > 0 and rival.side != body.side and gap.length() < near and gap.dot(sword.velocity) < 0.0 \
-					and game.arena.shot_cover(sword.pos, gap).fraction > 1:
-				return true
-	return false
 
 
 # To where they'll be when it gets there, if they carry on like this.

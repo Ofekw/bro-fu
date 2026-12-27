@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_check_fall()
 	_check_computers()
 	_check_hunt()
+	_check_calls()
 	_check_matches()
 	quit(int(_failed))
 
@@ -508,6 +509,44 @@ func _check_hunt() -> void:
 		caught += int(_game.fighters.any(func(body: Fighter) -> bool: return body.ko_how == &"walls"))
 	if caught > 1:
 		_fail("The walls get somebody in %d of 12 duels" % caught)
+
+
+# If its throw only just misses somebody, a computer makes the sword blow up or turn round right there. While one comes home
+# by itself, it stays away from everybody who still has theirs.
+func _check_calls() -> void:
+	for call: Array in [[Perks.Perk.BLAST, true, &"boom"], [Perks.Perk.RETURN, true, &"recall"], [Perks.Perk.RETURN, false, &"recall"]]:
+		_pair(Vector2(-110, 0), Vector2(110, 0))
+		_equip(0, call[0])
+		_game.elapsed = 5.0
+		var body := _game.fighters[0]
+		var rival := _game.fighters[1]
+		var seat := _game.controls.seats[0]
+		seat.assign(Controls.CPU)
+		var brain := Cpu.new(3, 0)
+		brain.drive(STEP, _game, body, seat)
+		brain._rover._deft = call[1]
+		brain._rover._aim = Vector2.from_angle(0.2)
+		seat.aim = brain._rover._aim
+		_press(0, Controls.THROW)
+		var after := INF
+		var near := INF
+		for tick: int in 120:
+			_ticks(1)
+			if after == INF and call[2] in _said:
+				after = tick * STEP
+			if after < INF and (call[1] or body.sword.in_hand()):
+				break
+			if rival.hp > 0:
+				near = minf(near, _game.arena.delta(body.center(), rival.center()).length())
+			brain.drive(STEP, _game, body, seat)
+		var what := "With %s a computer that %s Throw again" % [Perks.NAMES[call[0]], "means to press" if call[1] else "doesn't press"]
+		# By itself it only turns round once it has flown on for a while.
+		if after == INF or (after < Fighter.DRAW_TIME + Perks.OUT - 0.05) != call[1]:
+			_fail("%s has a sword that comes back or blows up after %.2f s" % [what, after])
+		if call[0] == Perks.Perk.BLAST and rival.hp > 0:
+			_fail("%s doesn't get whoever it just missed" % what)
+		if not call[1] and near < 90:
+			_fail("%s runs past somebody with a sword, %.0f px away from them, though its own comes back by itself" % [what, near])
 
 
 # Everybody's a computer from here on.
