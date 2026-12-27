@@ -71,13 +71,12 @@ func spots(point: Vector2, reach: float) -> Array[Vector2]:
 	return super._images(point, reach)
 
 
-# On the canyon's back everything shows as high up as the ground there.
+# On the canyon's back everything shows as high up as the ground there, and so it's over the top edge sooner.
 func _images(point: Vector2, reach: float) -> Array[Vector2]:
-	var all := super(point, reach)
-	if arena.tilt >= 1.0 and arena.relief:
-		var high := Vector2(0, Relief.RISE * arena.relief.at(point))
-		for i: int in all.size():
-			all[i] -= high
+	var high := Relief.RISE * arena.relief.at(point) if arena.tilt >= 1.0 and arena.relief else 0.0
+	var all := super(point, reach + high)
+	for i: int in all.size():
+		all[i].y -= high
 	return all
 
 

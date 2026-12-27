@@ -14,6 +14,8 @@ const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Stage = preload("res://tests/stage.gd")
 const Sword = preload("res://game/sword.gd")
+const Actors = preload("res://game/view/actors.gd")
+const Overlay = preload("res://game/view/overlay.gd")
 
 const STEP := 1.0 / 60
 # How many ticks after the press a throw leaves the hand.
@@ -42,6 +44,7 @@ func _initialize() -> void:
 	_check_disarm()
 	_check_keys()
 	_check_slide()
+	_check_copies()
 	_check_fall()
 	_check_computers()
 	_check_matches()
@@ -306,6 +309,32 @@ func _check_slide() -> void:
 		var stopped := body.slide(Vector2(100, 0))
 		if stopped == lies or (body.center().x > PLATEAU.position.x) != lies or (body.height > 30) != lies:
 			_fail("%s it slides them to %s" % ["Lying" if lies else "Standing", body.center()])
+
+
+# Whoever is close to the top shows at the bottom as well, just one map further on. Leaning back mustn't change that, and
+# the higher up they are the sooner it begins.
+func _check_copies() -> void:
+	var eye := Vector3(20, -12, 40)
+	var flat := Overlay.new()
+	var crew := Actors.new()
+	for case: Array in [[false, 0.0, -290.0], [true, 0.0, -290.0], [true, 110.0, -170.0]]:
+		_pair(Vector2(0, case[2]), Vector2(200, 0), [], Callable(), case[0])
+		_game.fighters[0].height = case[1]
+		flat.series = _game
+		flat.arena = _game.arena
+		crew.show_match(flat)
+		crew.line_up(eye)
+		var model := crew._models[0]
+		var spots: Array[Vector2] = []
+		for one: Node3D in [model._inner] + model._echoes:
+			if one.visible:
+				var at := model.transform * one.transform.origin
+				at = eye.lerp(at, eye.z / (eye.z - at.z))
+				spots.append(Vector2(at.x, -at.y) * Actors.FighterModel.UNIT)
+		if spots.size() != 2 or (spots[1] - spots[0]).distance_to(Vector2(0, _game.arena.height)) > 0.5:
+			_fail("Close to the top, lying %s and %.0f px up, somebody shows at %s" % [case[0], case[1], spots])
+	crew.free()
+	flat.free()
 
 
 # It drops away under them, they come down on it, and it lifts them all off before it stands again.

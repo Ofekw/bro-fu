@@ -87,15 +87,18 @@ func tick(flat: Overlay, dt: float) -> void:
 			# It leans back there, so what it lowers itself by looks a little shorter.
 			var lowers := body.settle * SIZE * lerpf(1.0, TALLER, _lain) * cos(LEAN * _lain) if body.hp > 0 else 0.0
 			stand = lerpf(stand, middle.y - Relief.RISE * body.height - lowers, _lain)
-		var places := flat._images(middle, REACH)
+		# Whoever is high up shows further up as well, so they're over an edge sooner.
+		var places := flat._images(middle, REACH + Relief.RISE * body.height)
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT
 		model.whirl(series.arena.turn)
 		model.bond(pair, body.id)
 		model.pose(body, dt)
+		# They're placed in the model's own space, which leans back with it and is as much larger.
+		var own := Basis(Vector3.RIGHT, -LEAN * _lain) / (FighterModel.UNIT * SIZE * lerpf(1.0, TALLER, _lain))
 		var copies := PackedVector3Array()
 		for at: Vector2 in places.slice(1):
-			var away := (at - places[0]) / (FighterModel.UNIT * SIZE)
-			copies.append(Vector3(away.x, -away.y, 0))
+			var away := at - places[0]
+			copies.append(own * Vector3(away.x, -away.y, 0))
 		model.echo(copies)
 		model.paint(&"wash", _wash(body) if body.hp > 0 else Color(1, 1, 1, 0))
 
