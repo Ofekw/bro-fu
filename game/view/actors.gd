@@ -102,7 +102,7 @@ func tick(flat: Overlay, dt: float) -> void:
 			var away := at - places[0]
 			copies.append(own * Vector3(away.x, -away.y, 0))
 		model.echo(copies)
-		model.paint(&"wash", _wash(body) if body.hp > 0 else Color(1, 1, 1, 0))
+		model.paint(&"wash", _wash(body, model.bro >= 0) if body.hp > 0 else Color(1, 1, 1, 0))
 
 
 # How far in front of the fight somebody stands. Whoever has just come in is in front of the others for a moment, so that
@@ -141,7 +141,10 @@ func muzzle(id: int, eye: Vector3) -> Vector2:
 
 
 # The colour that floods a body for a moment, and how much of it.
-func _wash(body: Fighter) -> Color:
+func _wash(body: Fighter, bro: bool) -> Color:
+	# A bro's pose tells what has just happened to him, so that has to stay clear.
+	if bro and (body.entry > 0 or body.protection > 0):
+		return Color(Look.CREW[body.id][0], 0.1 + 0.05 * sin(_clock * 34.0))
 	if body.protection > 0 and not body.sword:
 		return Color(_bright(body), 0.9 * body.protection / Fighter.SHIELD_FLASH)
 	# Not while they hold a shot they've caught, or the hands and the face would drown in it.
