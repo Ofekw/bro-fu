@@ -238,6 +238,8 @@ var hailed := 0.0
 var mitt: Array = [Color.WHITE, Color.WHITE, Color.WHITE]
 # Ground covered by one full stride of both legs.
 var gait := 2.8
+# How much longer a landing takes when it was a deep fall, in seconds.
+var lands := 0.14
 # The air that keeps loose cloth alive: how fast it blows back, and up.
 var breeze := Vector2(2.6, 1.2)
 var trails: Array[Trail] = []

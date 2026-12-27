@@ -881,7 +881,7 @@ func _read(body: Fighter, dt: float) -> Act:
 		return Act.RUN
 	if winner:
 		return Act.WIN
-	return Act.LAND if _land_time < 0.10 + 0.14 * figure.thud else Act.IDLE
+	return Act.LAND if _land_time < 0.10 + figure.lands * figure.thud else Act.IDLE
 
 
 # On its back the canyon has a floor everywhere, and nobody falls down the picture.

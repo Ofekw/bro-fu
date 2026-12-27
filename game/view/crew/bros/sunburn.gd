@@ -63,6 +63,9 @@ const PISTON := [
 
 # Where his head stops when he looks round, one after the other.
 const SCAN: Array[float] = [1.45, 1.05, 1.45, 1.85]
+# How deep a fall takes him down on a knee (a jump on the spot doesn't), and how high his hips are then.
+const DEEP := 0.92
+const KNEELS := 0.43
 
 # Cuts through him and his jacket, from the hem up: a bone, a height on it, how far his shirt goes forward and sideways,
 # where the jacket begins on this side and on the other, and how far that goes forward, back and sideways.
@@ -110,6 +113,7 @@ func _init() -> void:
 	head_size = 0.74
 	sole = Vector3(0.202, 0.108, shin - 0.225)
 	gait = 1.9
+	lands = 0.36
 	longer = LONGER
 	eye_at = Vector3(0.0794, 0.1276, 0.0368)
 	brow_at = Vector3(0.0954, 0.1472, 0.0368)
@@ -1011,12 +1015,18 @@ func _dangle() -> void:
 	shown = 0.9
 
 
+# Nothing moves but his head. Once in a while it stops at whoever is watching, and he lets them know what he thinks of them:
+# one thumb.
 func idle() -> void:
+	var t := fmod(since, 8.0)
+	var at_us := _during(t, 4.2, 4.4, 7.0, 7.2)
 	_stand()
-	head(-aim.angle() * 0.40, _scan())
+	head(-aim.angle() * 0.40 * (1.0 - at_us), lerpf(_scan(), 1.35, at_us))
 	_dangle()
 	if _has < 0.9:
 		_empty_hand(_alone)
+	elif not (_pair or _double or _giant):
+		_approve(_during(t, 4.7, 5.1, 6.7, 7.2), _during(t, 5.05, 5.20, 6.6, 6.75))
 
 
 # Something was in there a moment ago. He looks at the hand, tries it out, and looks up again.
@@ -1033,7 +1043,10 @@ func _empty_hand(t: float) -> void:
 
 # With one hand on the sword, the steel arm goes up behind his head like a fencer's, or straight back when he cuts upwards.
 func slash(t: float, by := 1.0) -> void:
+	var low := dials[HIP_Y]
 	super(t, by)
+	# On his knee there's nothing left to go down for.
+	dials[HIP_Y] = maxf(dials[HIP_Y], minf(low, KNEELS))
 	if _pair or _double or _giant:
 		return
 	var back := Vector3(-0.34, 0.36 - 0.62 * maxf(0.0, aim.y), 0.05).normalized() * lerpf(0.34, 0.47, smoothstep(0.0, 0.4, t))
@@ -1083,8 +1096,11 @@ func fall() -> void:
 	shown = 0.9
 
 
-# The ground gives before he does.
+# The ground gives before he does. After a deep fall that takes a knee and the steel fist.
 func land() -> void:
+	if thud > DEEP:
+		_arrive(smoothstep(0.14, 0.25, since))
+		return
 	var press := exp(-since * 9.0) * thud
 	_stand(0.090 * press, 0.05 * press)
 	dials[LEAN] += 0.10 * press
@@ -1092,6 +1108,24 @@ func land() -> void:
 	head(0.10 * press - aim.angle() * 0.40, 1.30)
 	_dangle()
 	dials[OPEN] = 1.0 - press
+
+
+# How he arrives: on one knee, with the steel fist in the ground and the sword held out behind him. "up" is how far he has
+# raised his face to whoever is watching.
+func _arrive(up: float) -> void:
+	var dip := 0.05 * exp(-since * 16.0)
+	hips(-0.08, KNEELS - dip, 0.14, 0.95)
+	near_foot(-0.46, 0.0, 0.120, 1.20)
+	far_foot(0.15, 0.0, -0.110, 0.0)
+	torso(0.52, 0.10)
+	head(0.62 - 0.70 * up, 1.05)
+	arms(Vector3(-0.36, 0.10, 0.08), along(Vector3(-0.70, 0.75, 0.15), 0.0), Vector3(0.22, -0.43 + dip / LONGER, 0.08), 0.0, Vector3(-0.3, -1.0, 0.3), Vector3(0.9, 0.1, -0.3), 0.0)
+	_flare = up
+
+
+# After a stomp that hit nobody he stays down there a little longer, and says nothing about it.
+func kneel() -> void:
+	_arrive(0.0)
 
 
 # Like a crate on an axle.
