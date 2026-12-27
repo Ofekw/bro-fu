@@ -50,6 +50,36 @@ jobs:
           # Godot's license ships with the game. It's kept here, so a failed download can't stop a release.
           cp licenses/GODOT-LICENSE.txt dist/web/
 
+      # The game with guns stays at /guns/ the way it was on its last day. Its tag never moves, so it's exported once and comes out of
+      # the cache from then on. This has to wait until the export above is done, or that would take the old game's pictures along.
+      - name: Look for the game with guns
+        id: guns
+        uses: actions/cache@v6
+        with:
+          path: dist/web/guns
+          key: gun-game-${{ env.GODOT_VERSION }}-${{ hashFiles('.github/guns.js') }}
+
+      - name: Get the game with guns
+        if: steps.guns.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: gun-game
+          path: gun-game
+          persist-credentials: false
+
+      - name: Export the game with guns
+        if: steps.guns.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p dist/web/guns
+          "$RUNNER_TEMP/godot" --headless --path gun-game --import
+          "$RUNNER_TEMP/godot" --headless --path gun-game --export-release Web "$PWD/dist/web/guns/index.html"
+          for ext in html js wasm pck; do
+            test -s "dist/web/guns/index.$ext"
+          done
+          cp gun-game/licenses/GODOT-LICENSE.txt .github/guns.js dist/web/guns/
+          sed -i 's|<head>|<head><script src="guns.js"></script>|' dist/web/guns/index.html
+          grep -q 'src="guns.js"' dist/web/guns/index.html
+
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/web

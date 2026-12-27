@@ -341,6 +341,8 @@ python tools\measure.py show C:\shots\before.json C:\shots\after.json
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. Check the site's visibility before publishing: Pages can be public even when the repository is private. Every push to `main` runs **Publish web game**. To republish, run that workflow manually on `main`.
 
+The game with guns that this one grew out of stays [at `/guns/`](https://ofekw.github.io/bro-fu/guns/) the way it was on its last day, and `?guns=1` leads there. The workflow exports it once from the tag `gun-game` and then keeps it in a cache. Both games are at one address, so `.github/guns.js` gives the old one a store of its own in the browser. Neither can overwrite the other's settings and controls.
+
 The `Web` preset runs without threads because Pages doesn't supply cross-origin isolation headers. To preview locally with the matching Godot export templates installed:
 
 ```powershell
