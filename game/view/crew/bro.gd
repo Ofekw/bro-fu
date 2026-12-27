@@ -29,7 +29,7 @@ const WRIST := 0.85
 const BROAD := 0.2
 # When the blade of a slash comes round, as a share of the time that one takes. It passes whoever he aims at just as it begins
 # to kill, so you can see it coming, and what it hits is where it is.
-const SWEEP := Vector2(0.26, 0.82)
+const SWEEP := Vector2(0.04, 0.60)
 # How high the hips of somebody with ordinary legs are.
 const USUAL := 0.662
 # How far somebody throws himself at whoever he has hit when his arm alone doesn't get there.
@@ -860,7 +860,7 @@ func _cut(hand: int, blade: int, side: float, t: float, by: float) -> void:
 # Where that puts the fist, from his shoulder, then the way the elbow points and the way the blade does.
 func _sweep(t: float, side: float) -> Array[Vector3]:
 	var cut := smoothstep(SWEEP.x, SWEEP.y, t)
-	var on := smoothstep(0.7, 1.0, t)
+	var on := smoothstep(0.48, 1.0, t)
 	var ahead := flat.angle() + side * (lerpf(1.75, -1.20, cut) - 0.30 * on)
 	var swept := flat.angle() + side * (lerpf(1.30, -0.75, cut) - 0.15 * on)
 	var far := _outstretched(cut)
@@ -905,9 +905,11 @@ func _propel(t: float, by: float) -> void:
 	_below = _width()
 
 
-# Which way the propeller's upper end points in the picture, and where its middle is from the one of his chest.
+# Which way the propeller's upper end points in the picture, and where its middle is from the one of his chest. It goes round
+# evenly enough that you can follow it from one picture to the next.
 func _spun(t: float) -> Vector3:
-	var turned := flat.angle() + PI * (1.0 - 2.0 * smoothstep(0.14, 0.94, t))
+	var gone := clampf(t / 0.7, 0.0, 1.0)
+	var turned := flat.angle() + PI * (1.0 - gone - smoothstep(0.0, 1.0, gone))
 	return Vector3(cos(turned), sin(turned), 0.06).normalized()
 
 

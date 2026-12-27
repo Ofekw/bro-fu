@@ -93,9 +93,10 @@ const LOWER := 20.0
 # Nobody makes a move this early in a round, or this soon after the canyon has come down.
 const OPENING := Vector2(1.2, 2.2)
 const LANDING := Vector2(0.3, 0.7)
-# How long it takes to slash at somebody who has come close, and how far ahead it looks for that.
+# How long it takes to slash at somebody who has come close, and how far ahead it looks for that and for a punch.
 const DRAW := Vector2(0.04, 0.2)
-const LEAD := 0.08
+const LEAD := 0.05
+const PUNCH_LEAD := 0.08
 # How close somebody has to be for a punch, which it runs at them with but no closer than this, and how long it leaves it at
 # that before it tries again.
 const FIST := 65.0
@@ -495,7 +496,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	var gap := game.arena.delta(body.center(), rival.center())
 	var armed := body.sword.in_hand()
 	var reach := body.sword.reach + Slopes.GIRTH if armed else FIST
-	var lead := LEAD / body.sword.pace if armed else LEAD
+	var lead := LEAD / body.sword.pace if armed else PUNCH_LEAD
 	var speed := rival.velocity - body.velocity
 	var times := _habits.timing > 0.0
 	# A fist takes a moment to come out, and until then they run on.

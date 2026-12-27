@@ -1131,6 +1131,7 @@ func tick(dt: float) -> void:
 	if _leaving > LEAVES:
 		_close_guide()
 	var frozen := series != null and series.freeze > 0.0001
+	var held := series != null and series.holds()
 	if series and not paused:
 		controls.sample_sticks()
 		if frozen:
@@ -1148,6 +1149,9 @@ func tick(dt: float) -> void:
 				if series.picks(body.id) and seat.source == Controls.CPU:
 					_brains[body.id].flick(dt, series, body, seat)
 		series.step(dt)
+		if held and not series.holds() and series.freeze > 0.0001:
+			# The slash that everything stood still for has killed them. Everybody has to see that before it moves on.
+			frozen = false
 	controls.end_tick()
 	if field:
 		if not paused and not frozen:
