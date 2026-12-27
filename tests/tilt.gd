@@ -141,7 +141,7 @@ func _check_pits() -> void:
 		for change: Rect2i in relief.changes:
 			_check_inside(rock, change)
 		var hole := Vector2.INF
-		while hole == Vector2.INF or not _is_rock(rock, hole):
+		while hole == Vector2.INF or rock.at(hole) in [Ground.AIR, Ground.STONE]:
 			hole = rock.origin + Vector2(dice.randf(), dice.randf()) * Vector2(rock.columns, rock.rows) * Ground.CELL
 		arena.dig(hole, 47)
 		relief = Relief.new(rock, arena.map_seed)
@@ -159,7 +159,7 @@ func _check_places(relief: Relief, name: String, apart := 200.0) -> void:
 		for i: int in 32:
 			lowest = minf(lowest, relief.at(pit.at + Vector2.from_angle(i * TAU / 32) * pit.radius))
 			for far: float in [0.4, 0.8, 1.1]:
-				if _is_rock(rock, pit.at + Vector2.from_angle(i * TAU / 32) * pit.radius * far):
+				if rock.at(pit.at + Vector2.from_angle(i * TAU / 32) * pit.radius * far) not in [Ground.AIR, Ground.STONE]:
 					_fail("%s: there's rock in or right beside the pit at %s" % [name, pit.at])
 					return
 		if absf(lowest - pit.bottom - Relief.DEEP) > 1.0 or relief.under(pit.at) != pit.bottom:
@@ -168,10 +168,6 @@ func _check_places(relief: Relief, name: String, apart := 200.0) -> void:
 			if other != pit and relief.off(pit, other.at).length() < apart:
 				_fail("%s: two pits are %.0f px apart" % [name, relief.off(pit, other.at).length()])
 
-
-func _is_rock(rock: Ground, point: Vector2) -> bool:
-	var cell := Vector2i(((point - rock.origin) / Ground.CELL).floor())
-	return rock.value(cell.x, cell.y) not in [Ground.AIR, Ground.STONE]
 
 
 func _check_inside(rock: Ground, area: Rect2i) -> void:

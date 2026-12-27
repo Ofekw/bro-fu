@@ -140,6 +140,11 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_move = Move.NONE
 		seat.motion(Vector2.ZERO, false)
 		return
+	if Slopes.sunk(body):
+		# Out of that pit first of all.
+		_move = Move.NONE
+		seat.motion(_way if _way else body.heading, false)
+		return
 	seat.aim = _aim if body.drawn > 0.0 else Slopes.towards(body, _rival).normalized()
 	if _deft and not body.sword.in_hand() and Habits.just_missed(game, body):
 		# Now it blows up or turns round.
