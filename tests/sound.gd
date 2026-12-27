@@ -135,6 +135,7 @@ func _run() -> void:
 	_perks()
 	_fuses()
 	_golden()
+	_musical_swords()
 	_parachutes()
 	_tennis()
 	_grunts()
@@ -1539,6 +1540,48 @@ func _golden() -> void:
 	if ears.lifts != {&"take_gold": [0.0], &"lost_gold": [0.0], &"stick_gold": [0.0], &"here_gold": [0.0]}:
 		_fail("A computer takes the golden sword and loses it, this much louder than usual: %s" % ears.lifts)
 	ears.free()
+
+
+# The band plays for whoever has the golden sword. They don't stop while it only changes hands, but once it's been lying
+# there for a while they do, on a beat, and only the calm layer is left until the first beat with somebody holding it again.
+func _musical_swords() -> void:
+	var duel := Duel.new(root, 600, [], Series.Mode.PAY)
+	var music: Node = duel.ears.get(&"_music")
+	var alone := Vector4(db_to_linear(Music.FLOAT_DB), 0, 0, 0)
+	var heard: Array[Vector4] = []
+	var beats: Array[float] = []
+	for i: int in 500:
+		var free := i < 100 or i in range(200, 222) or i in range(310, 440)
+		duel.game.job.carrier = null if free else duel.game.fighters[0]
+		duel.ears.tick(STEP, duel.game)
+		heard.append(_layers(music))
+		beats.append(fmod(music.get(&"_beat"), 1.0))
+	var starts := []
+	var stops := []
+	for i: int in range(50, heard.size()):
+		if heard[i].y > 0.0 and heard[i - 1].y == 0.0:
+			starts.append(i)
+		elif heard[i].y == 0.0 and heard[i - 1].y > 0.0:
+			stops.append(i)
+	var beat := roundi(60.0 / Music.TEMPOS[music.get(&"_song")] / STEP)
+	var off := (starts + stops).filter(func(i: int) -> bool: return beats[i] < 0.9)
+	if starts.size() != 2 or stops.size() != 1 or off:
+		_fail("The band starts on %s and stops on %s, and these aren't on a beat: %s" % [starts, stops, off])
+	elif starts[0] - 100 not in range(beat) or starts[1] - 440 not in range(beat) or stops[0] - 310 - roundi(Music.LOOSE / STEP) not in range(-3, beat):
+		_fail("Somebody has the golden sword from 100 to 310 and from 440 on, and the band plays from %s and stops on %s" % [starts, stops])
+	elif not heard[90].is_equal_approx(alone) or not heard[430].is_equal_approx(alone) or not heard[290].is_equal_approx(Vector4(1, 1, 0, 0)):
+		_fail("Without the golden sword they're at %s and %s, and with it at %s" % [heard[90], heard[430], heard[290]])
+	# However a map ends, the next one starts without them.
+	duel.game.phase = Series.Phase.RESULT
+	for i: int in 60:
+		if i == 20:
+			duel.game.phase = Series.Phase.PLAY
+			duel.game.job.carrier = null
+		duel.ears.tick(STEP, duel.game)
+		if i > 20 and _layers(music).y > 0.0:
+			_fail("The band already plays %d ticks into the next map" % (i - 20))
+			break
+	duel.ears.free()
 
 
 # Two people this far apart, and the first one has the golden sword.

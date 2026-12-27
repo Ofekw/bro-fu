@@ -3,8 +3,8 @@ extends Node
 # could settle the match. A song loops in layers that stay in step. The calm one plays alone in menus and
 # between fights, the band joins in for the fight, and a closing one when it's nearly over. A canyon that falls onto its
 # back buries the band, and they play on under the rock. In a sword fight they all fall silent while a clock counts down to
-# sudden death, and its bell brings them back. Every fight starts a phrase of its song, so "go" is always a downbeat, and so
-# is the end of a match.
+# sudden death, and its bell brings them back. A golden sword has the band playing for whoever has it. Every fight starts a
+# phrase of its song, so "go" is always a downbeat, and so is the end of a match.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -23,6 +23,9 @@ const PHRASES := 4
 # dig themselves out for the end of a round, but not before their third bar.
 const KNOCK := 3.5
 const DIG := 7.5
+# The band stops when nobody has the golden sword. It gets knocked about a lot, so they play on until the first beat after
+# it's been lying there for this many seconds.
+const LOOSE := 0.6
 # The menu song's phrase that opens on an E, under the fanfare for a match.
 const HOME := 1
 # A clip opens with this much of its own ending and loops to just after it: see tools/audio/music/play.mjs.
@@ -74,6 +77,8 @@ var _waiting := false
 # How many beats the band has been under the rock for, and whether it fell on them or lay there from the start.
 var _dug := 0.0
 var _fell := false
+# How long it is until the band stops because nobody has the golden sword, in seconds.
+var _plays_on := 0.0
 var _speed := 1.0
 # The phrase each song goes on from when it's needed again.
 var _next := {}
@@ -209,6 +214,13 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var under := lies and not (_dug >= DIG and _closing())
 	var knocks := under and not (_fell and _dug < KNOCK)
 	var band := fight and not under and (falls or not turn and series.arena.world != Rules.World.FLOAT)
+	if fight and series.job and series.job.sword:
+		_plays_on = _until_beat(LOOSE) if series.job.carrier else _plays_on - passed
+		if _plays_on < LEAVE:
+			band = false
+			knocks = false
+	elif not paused:
+		_plays_on = 0.0
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
 	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
 		calm = 0.0
