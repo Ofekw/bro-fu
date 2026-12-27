@@ -81,9 +81,9 @@ const ROUND := 50.0
 # at any other time if it has no sword.
 const POUNCES := 3.0
 const DIVES := 1.0
-# How often a second it runs at somebody with its fists who has a pit behind them, from this close and for so long.
+# How often a second it goes at somebody with its fists who has a pit behind them, from this close and for so long.
 const SHOVES := 4.0
-const SHOVE := 120.0
+const SHOVE := 205.0
 const SHOVE_TIME := 0.7
 # How much closer somebody who's down in a pit seems to be, and how close to its edge it waits for them.
 const TRAPPED := 0.4
@@ -100,7 +100,9 @@ const LANDING := Vector2(0.3, 0.7)
 # How long it takes to slash at somebody who has come close, and how far ahead it looks for that.
 const DRAW := Vector2(0.04, 0.2)
 const LEAD := 0.08
-const FIST := 46.0
+# How close somebody has to be for a punch, which it runs at them with, and how far its fist takes it once that comes out.
+const FIST := 90.0
+const LUNGE := 80.0
 # For how long it sticks to its answer to a sword or somebody coming at it.
 const AGAIN := 0.4
 # How much further away somebody seems to be whom it leaves alone for now.
@@ -171,7 +173,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_move = Move.NONE
 	var leaps := _move == Move.LEAP and not body.ground
 	_look -= dt
-	if (_look <= 0.0 and not leaps) or _rival not in game.fighters or _rival.hp <= 0:
+	if (_look <= 0.0 and not leaps and body.windup <= 0.0) or _rival not in game.fighters or _rival.hp <= 0:
 		_look = _dice.randf_range(0.08, 0.2)
 		_rival = _victim(game, body)
 		if _dice.randf() < 0.08:
@@ -397,11 +399,16 @@ func _charge(gap: Vector2, later: float) -> Vector2:
 
 # A dash that way, unless it would end in a pit.
 func _dashes(body: Fighter, seat: Controls.Seat, way: Vector2) -> bool:
-	if body.stage.relief.pit_at(body.center() + way * SPAN, Slopes.LIP):
+	if not _gets_over(body, way):
 		return false
 	seat.bearing = way
 	seat.button(Controls.DODGE, true)
 	return true
+
+
+# Whether a dash that way has solid ground at the end of it.
+func _gets_over(body: Fighter, way: Vector2) -> bool:
+	return not body.stage.relief.pit_at(body.center() + way * SPAN, Slopes.LIP)
 
 
 # Throw at where they'll be this much later.
@@ -478,7 +485,9 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	var lead := LEAD / body.sword.pace if armed else LEAD
 	var speed := rival.velocity - body.velocity
 	var times := _habits.timing > 0.0
-	var soon := Habits.meets(gap, speed, 0.0, reach) if times else 0.0 if (gap + speed * lead).length() <= reach else INF
+	# A fist takes a moment to come out, and until then they run on.
+	var then := gap if armed else gap + rival.velocity * Fighter.JAB_TIME
+	var soon := Habits.meets(then, speed, 0.0, reach) if times else 0.0 if (then + speed * lead).length() <= reach else INF
 	if soon == INF or rival.aloft() or _habits.spares(rival) \
 			or rival.protection > lead + (Habits.AHEAD if times else 0.0) or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
 			or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
@@ -498,6 +507,8 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 		_draw = INF
 	_move = Move.NONE
 	_nerve = _among(NERVE) * _habits.patience
+	if not armed:
+		_rival = rival
 	seat.aim = gap.normalized()
 	seat.button(Controls.ATTACK, true)
 	return true
@@ -506,10 +517,17 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 # Without a sword it still has boots and fists. It hops at somebody's head if it'd come down on it, and runs at them if a
 # punch would send them into a pit.
 func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
-	if _habits.puzzled > 0.0 or _habits.spares(_rival) or _rival.daze > 0.0 or _rival.protection > 0.0 or Slopes.sunk(_rival) \
-			or body.windup > 0.0:
-		return false
 	var gap := body.stage.delta(body.center(), _rival.center())
+	var ahead := gap + _rival.velocity * Fighter.DASH_WINDOW
+	if body.windup > 0.0:
+		# On at them until its fist comes out. If they're further off, that's at the end of a dash.
+		_way = (gap + _rival.velocity * Fighter.LUNGE_TIME).normalized()
+		seat.aim = _way
+		if body.recharge <= 0.0 and ahead.length() > SPAN:
+			_dashes(body, seat, ahead.normalized())
+		return true
+	if _habits.puzzled > 0.0 or _habits.spares(_rival) or _rival.daze > 0.0 or _rival.protection > 0.0 or Slopes.sunk(_rival):
+		return false
 	if _move == Move.SHOVE:
 		_left -= dt
 		if _left <= 0.0 or not _sends(body.center()):
@@ -524,6 +542,10 @@ func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
 	else:
 		return false
 	_way = _charge(gap, AIR * 0.5)
+	if body.recharge <= 0.0 and ahead.length() > SPAN and ahead.length() < SPAN + LUNGE and _gets_over(body, ahead.normalized()):
+		# Nobody can hit it in a dash, so it pulls its fist back first and dashes right after.
+		seat.aim = ahead.normalized()
+		seat.button(Controls.ATTACK, true)
 	return true
 
 

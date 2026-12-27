@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_check_fall()
 	_check_computers()
 	_check_hunt()
+	_check_detour()
 	_check_bare()
 	_check_calls()
 	_check_matches()
@@ -780,6 +781,20 @@ func _check_hunt() -> void:
 		caught += int(_game.fighters.any(func(body: Fighter) -> bool: return body.ko_how == &"walls"))
 	if caught > 1:
 		_fail("The walls get somebody in %d of 12 duels" % caught)
+
+
+# On the way to its sword a computer goes round a pit or hops over it.
+func _check_detour() -> void:
+	for key: int in 12:
+		_pair(Vector2(-150, 0), Vector2(-150, -190))
+		_dig_pit(Vector2.ZERO)
+		_game.fighters[0].sword.plant(MIDDLE + Vector2(150, 0))
+		var brain := Cpu.new(key, 0)
+		for tick: int in 120:
+			brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+			_ticks(1)
+		if &"tumble" in _said or not _game.fighters[0].sword.in_hand():
+			_fail("Computer %d %s on the way to its sword" % [key, "falls into a pit" if &"tumble" in _said else "gets stuck"])
 
 
 # Without its sword a computer jumps on the head of somebody close by, or punches them into a pit that's behind them.
