@@ -152,6 +152,7 @@ const MIX := {
 	# A pit in a canyon that's lying down is one huge clay pot. It answers whoever comes down in it, and a new one is only
 	# just finished.
 	&"tumble": [&"duel", -5.0, 0.03],
+	&"kip": [&"duel", -7.0, 0.03],
 	&"pit": [&"blast", -10.0, 0.03],
 	# A head that has been knocked off is a jack-in-the-box on its way home. It hops all the time, so only
 	# just, and coming home is the best news there is.
@@ -1307,6 +1308,13 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"tumble":
 			_drop("flop")
 			_soon(kind, at, -_soft)
+		# It spits them right out again, so its answer breaks off, and nobody has to get up any more.
+		&"kip":
+			_down.erase(actor)
+			for voice: AudioStreamPlayer2D in _groups[&"duel"]:
+				if voice.playing and voice.stream.resource_path.get_file().begins_with("tumble"):
+					_held[voice] = func() -> bool: return false
+			_soon(kind, at)
 		&"pit": _soon(kind, at, 0.0, 1.0, SLIDE)
 		# The bang has its hole in it.
 		&"dig" when _boom > 0 or at == _bulb: pass

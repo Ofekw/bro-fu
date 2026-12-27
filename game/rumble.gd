@@ -29,6 +29,8 @@ const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Serie
 const GAIN := [[0.1, 0.4, 0.06], [0.0, 0.0, 0.04], [0.2, 0.7, 0.06], [0.0, 0.0, 0.04], [0.4, 1.0, 0.09]]
 const LOSS := [[0.8, 0.9, 0.08], [0.0, 0.0, 0.04], [0.4, 0.6, 0.06], [0.0, 0.0, 0.04], [0.1, 0.4, 0.06]]
 const SQUASH := [[0.5, 0.4, 0.12], [0.0, 0.0, Fighter.SQUASH_TIME - 0.2], [0.1, 0.6, 0.08]]
+# Whoever springs out of a pit has only just come down in it. It goes still, so that the snap can be felt on its own.
+const SNAP := [[0.0, 0.0, 0.03], [0.5, 1.0, 0.06]]
 # The whole canyon lands on its back.
 const FLAT := [[1.0, 0.8, 0.22]]
 const NOTHING := []
@@ -46,6 +48,7 @@ const FELT := {
 	&"knock": [TAP, KICK],
 	&"boop": [TAP, SQUASH],
 	&"tumble": [KNOCK, NOTHING],
+	&"kip": [SNAP, NOTHING],
 	&"butt": [KNOCK, KNOCK],
 	&"clonk": [TAP, KNOCK],
 	&"punt": [TAP, KNOCK],

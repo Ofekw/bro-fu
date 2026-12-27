@@ -4,7 +4,7 @@
 import {
   RATE, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing, turning,
 } from "../dsp.mjs";
-import { clunk, crack, lump, outdoors, snaps, takes, thump } from "../parts.mjs";
+import { clunk, crack, lump, outdoors, slap, snaps, takes, thump } from "../parts.mjs";
 import { WARNING, closer, pebbles } from "./worlds.mjs";
 
 const HITS = 0.55; // Arena.FALL_TIME * Arena.SLAM
@@ -142,6 +142,21 @@ function tumble(random, take) {
   return out;
 }
 
+/** Whoever presses Jump at the right moment is spat right out again. Both feet slap its floor, the air goes up with them,
+ * and at the rim it pops. */
+function kip(random, take) {
+  const rim = 0.1, out = blank(0.42), hz = [262, 294][take] * random.between(0.99, 1.01), turn = turning(), hollow = new Filter();
+  add(out, slap(random, { low: 420, high: 6000, tau: 0.007 }), 0, 0.8);
+  add(out, clunk(random, hz * 2, { tau: 0.012, bright: 0.8 }), 0.001, 0.8);
+  const pitch = t => hz * 2 ** (1.75 * (Math.min(t, rim) / rim) ** 1.6), swell = t => rise(t, 0.008) * mix(0.3, 1, (t / rim) ** 1.5) * rise(rim - t, 0.004);
+  add(out, drive(make(rim, t => Math.sin(turn(pitch(t))) * swell(t)), 2.4, 0.5), 0.004, 0.75);
+  add(out, make(rim, t => hollow.step(random.noise(), 2.4 * pitch(t), 5).band * swell(t)), 0.004, 1.7);
+  const lips = turning(), top = pitch(rim);
+  add(out, make(0.09, t => Math.sin(lips(top * (1 + 6 * t))) * fall(t, 0.016) * rise(0.09 - t, 0.02)), rim, 1.7);
+  add(out, crack(random, { low: 1800, high: 8000, tau: 0.0018, click: 0.8 }), rim, 1);
+  return add(out, ring(0.3, [[top * 1.5, 0.085, 1], [top * 1.5 * 2.76, 0.035, 0.5, 1]]), rim + 0.002, 0.6);
+}
+
 /** A blast has torn one open: the rock slides in, deeper and deeper, until the pot has a floor to knock on. */
 function pit(random) {
   const full = 0.6, out = blank(full + 0.55), grit = pink(random), slope = new Filter();
@@ -157,5 +172,6 @@ const clip = (name, make) => ({ name: `${name}_1`, make, dull: true });
 
 export default [
   clip("omen_tilt", coming), clip("world_tilt", falling), clip("turned_tilt", landing), ...takes("plop", 3, plop, { dull: true }),
-  clip("stand_tilt", standing), clip("stood_tilt", latched), ...takes("tumble", 3, tumble, { dull: true }), ...takes("pit", 2, pit, { dull: true }),
+  clip("stand_tilt", standing), clip("stood_tilt", latched), ...takes("tumble", 3, tumble, { dull: true }), ...takes("kip", 2, kip, { dull: true }),
+  ...takes("pit", 2, pit, { dull: true }),
 ];

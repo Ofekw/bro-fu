@@ -980,22 +980,35 @@ func _boops() -> void:
 
 
 # A pit in a canyon that's lying down answers whoever comes down in it, instead of their backside if they've been punched,
-# and as loud for a computer far away as for anybody. A new one can be heard after its bang, but not that it was dug.
+# and as loud for a computer far away as for anybody. If they spring right out again, that cuts it short, and it's all there
+# is to hear of them getting up. A new one can be heard after its bang, but not that it was dug.
 func _pits() -> void:
 	for punched: bool in [false, true]:
 		var duel := Duel.new(root, 600)
 		var ears := duel.ears
 		duel.game.controls.seats[1].source = Controls.CPU
-		if punched:
-			ears.event(&"knock", 0, 1, Stage.MIDDLE, 0)
 		for i: int in 30:
 			ears.tick(STEP, duel.game)
+		if punched:
+			duel.game.fighters[1].daze = 1.0
+			ears.event(&"knock", 0, 1, Stage.MIDDLE, 0)
+			for i: int in 30:
+				ears.tick(STEP, duel.game)
 		ears.event(&"land", 1, -1, Stage.MIDDLE, 0)
 		ears.event(&"tumble", 1, -1, Stage.MIDDLE, 0)
 		ears.now += 1
 		ears.tick(STEP, duel.game)
 		if ears.when(&"tumble") != [ears.now] or ears.lifts[&"tumble"] != [0.0] or ears.when(&"flop"):
 			_fail("Somebody who %s comes down in a pit with %s, this much louder: %s" % ["was punched" if punched else "jumped", ears.told, ears.lifts])
+		var answers: Array = ears.get(&"_groups")[&"duel"].filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, "tumble"))
+		ears.event(&"kip", 1, -1, Stage.MIDDLE, 0)
+		duel.game.fighters[1].daze = 0.0
+		for i: int in 8:
+			ears.now += 1
+			ears.tick(STEP, duel.game)
+		if ears.when(&"kip") != [2] or ears.when(&"up") or answers.size() != 1 or answers[0].playing:
+			_fail("Somebody who %s springs out of a pit with %s, and its answer %s" % ["was punched" if punched else "jumped", ears.told,
+				"goes on" if answers.any(func(voice: AudioStreamPlayer2D) -> bool: return voice.playing) else "is over"])
 		ears.free()
 
 	var duel := Duel.new(root, 600)
@@ -2735,6 +2748,12 @@ func _rumbles() -> void:
 		arms.append(felt.get(0, []).reduce(func(most: float, step: Vector3) -> float: return maxf(most, step.x), 0.0))
 	if arms[0] > 0.0 or arms[1] <= 0.0 or arms[3] <= arms[2]:
 		_fail("A sword that comes by itself, one that's called and what they do in a hand are this hard: %s" % [arms])
+	# Somebody comes down in a pit and springs right out again. That goes still first, then it snaps.
+	rumble.event(&"tumble", 3, -1, Vector2.ZERO, 0)
+	rumble.tick(STEP)
+	var moment: Array = play.call([[&"kip", 3, -1]]).get(0, [])
+	if moment.size() != 2 or moment[0].x + moment[0].y > 0.0 or moment[1].x <= 0.0:
+		_fail("Whoever springs out of a pit they've just come down in feels %s" % [moment])
 	# Whether somebody has lost their sword, been punched or been jumped on, they can count in their own hands.
 	var shakes := []
 	for kind: StringName in [&"disarm", &"knock", &"boop"]:
