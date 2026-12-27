@@ -1658,7 +1658,7 @@ func daze(_t: float, _up := 0.0) -> void:
 	hurt()
 
 
-func squash(_t: float) -> void:
+func squash(_t: float, _up := 0.0) -> void:
 	land()
 
 

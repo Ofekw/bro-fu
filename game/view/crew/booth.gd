@@ -271,6 +271,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 		var kit := Array(_text("kit", "").split("+", false)).map(func(perk: String) -> int: return Perks.Perk[perk])
 		model.equip(kit, Perks.Perk.TWIN in kit and model.figure.armed > 0.0)
 	var caught := act in ["catch", "sent"]
+	if act == "squash" and model._act == Model.Act.SQUASH:
+		model._rising = clampf(1.0 - (Fighter.SQUASH_TIME - model.figure.since) / Model.POPS, 0.0, 1.0)
 	model.figure.footed = "air" not in _args
 	model.figure.let_go = float(_text("left", "1"))
 	_floor.visible = "lain" not in _args and act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk", "pull", "daze", "squash"] or caught and model.figure.footed or (

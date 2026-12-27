@@ -106,6 +106,7 @@ func _initialize() -> void:
 		_empower(which, problems)
 		_rob(which, problems)
 		_call_back(which, problems)
+		_flattened(which, problems)
 		_lie(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
@@ -1020,6 +1021,32 @@ func _call_back(which: int, problems: PackedStringArray) -> void:
 			model.pose(body, STEP)
 			if model.swipe < 0.0 or model._begs > 0.0:
 				problems.append("%s: can't slash with one sword while he calls the other" % title)
+		model.free()
+
+
+# Whoever is jumped on is flat for as long as he can't move, however long that is, and up again when he can.
+func _flattened(which: int, problems: PackedStringArray) -> void:
+	var arena := Arena.new(110, 4, Rules.new())
+	for long: float in [Fighter.SQUASH_TIME, Fighter.SQUASH_TIME + 0.2]:
+		var model: Node3D = Model.build(1, 0, which)
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		for tick: int in 30:
+			model.pose(body, STEP)
+		var tall: float = model.spot(Physique.HEAD).y
+		var low := 0.0
+		body.daze = long
+		while body.daze > 0.0:
+			if body.daze > 0.1 and body.daze < long - 0.1:
+				low = maxf(low, model.spot(Physique.HEAD).y / tall)
+			model.pose(body, STEP)
+			body.daze -= STEP
+		var up: float = model.spot(Physique.HEAD).y / tall
+		print("%s: jumped on for %.2f s he's at most %.2f as tall until just before he can move, and %.2f then" % [
+			Roster.LIST[which].name, long, low, up])
+		if low > 0.7 or up < 0.85:
+			problems.append("%s: jumped on for %.2f s he's %.2f as tall while he can't move and %.2f when he can" % [
+				Roster.LIST[which].name, long, low, up])
 		model.free()
 
 

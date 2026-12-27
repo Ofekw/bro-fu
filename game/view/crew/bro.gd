@@ -1291,11 +1291,10 @@ func daze(t: float, up := 0.0) -> void:
 		dials[i] = lerpf(flat[i], dials[i], smoothstep(0.0, 1.0, up))
 
 
-# Jumped on: flat as an accordion until he can move again, and then he pops up with a wobble. As long as he's down the sword
-# droops, so nobody takes him for somebody to be afraid of.
-func squash(t: float) -> void:
-	var under := 1.0 - smoothstep(0.42, 0.52, t)
-	var up := maxf(0.0, t - 0.46)
+# Jumped on: flat as an accordion until just before he can move again, and then he pops up. "up" is how far he has done that. As
+# long as he's down the sword droops, so nobody takes him for somebody to be afraid of.
+func squash(t: float, up := 0.0) -> void:
+	var under := 1.0 - smoothstep(0.0, 0.8, up)
 	stomp(0.0)
 	hips(-0.03, stands - 0.10 - 0.05 * under, 0.0, 0.7)
 	near_foot(0.30 * under + 0.12 * (1.0 - under), 0, 0.20)
@@ -1306,7 +1305,7 @@ func squash(t: float) -> void:
 	off(Vector3(0.12, -0.10, -0.32), Vector3(0, -0.6, -1))
 	_point(Vector3(0.9, lerpf(0.35, -0.25, under), 0.3))
 	dials[OPEN] = 1.0
-	dials[STRETCH] = -under * smoothstep(0.0, 0.05, t) * (0.60 + 0.07 * sin(t * 26.0)) + 0.30 * exp(-9.0 * up) * sin(up * 22.0)
+	dials[STRETCH] = -under * smoothstep(0.0, 0.05, t) * (0.60 + 0.07 * sin(t * 26.0)) + 0.20 * smoothstep(0.6, 1.0, up)
 	brows = Vector2.ONE * 0.010
 	mouth = YELL if under > 0.0 else FLAT
 

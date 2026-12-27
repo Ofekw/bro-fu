@@ -63,8 +63,9 @@ const SHOULDERS := 28.0
 const NEARLY := 120.0
 # How much of the way up or down the picture that is on the canyon's back: (1 - sin LEAN) / cos LEAN, see Actors.
 const LOWERS := 0.625
-# The last bit of a knockdown, in which they get up again.
+# The last bit of a knockdown, in which they get up again, and the last bit of being flat, in which they pop up.
 const RISE := 0.24
+const POPS := 0.08
 # From where to where the middle of the device can be, up from the feet, so that it stays out of the floor and of
 # the badge over the head, and how far up and down the back it swings while the body leans. It also keeps this far
 # from the head, and goes up to that much further back for it. At full speed it trails as much as the next one. And
@@ -965,7 +966,7 @@ func _floor(body: Fighter) -> Act:
 		tossed = signf(body.impact.x) if body.impact.x else -_side
 		_facing = Vector2(-tossed if not _booped else _side, 0)
 	_dazed = body.daze
-	_rising = clampf(1.0 - body.daze / RISE, 0.0, 1.0)
+	_rising = clampf(1.0 - body.daze / (POPS if _booped else RISE), 0.0, 1.0)
 	aim = _facing
 	if _booped:
 		return Act.SQUASH
@@ -1644,7 +1645,7 @@ func _play(act: Act) -> void:
 		Act.SULK: figure.sulk()
 		Act.PULL: figure.pull(figure.since)
 		Act.DAZE: figure.daze(figure.since, _rising)
-		Act.SQUASH: figure.squash(figure.since)
+		Act.SQUASH: figure.squash(figure.since, _rising)
 		Act.CATCH: figure.hold()
 		Act.FLUNG:
 			if figure.airtime >= 0.0:

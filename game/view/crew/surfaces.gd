@@ -315,7 +315,7 @@ func flush(at: Vector2, facing: Vector2) -> Vector2:
 
 # How high the ground is at a place on its map.
 func floor_at(at: Vector2) -> float:
-	return arena.relief.at(arena.wrap_point(at))
+	return arena.relief.under(arena.wrap_point(at))
 
 
 # Where the ground at that place shows: what's high up shows further up.
