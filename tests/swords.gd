@@ -821,6 +821,44 @@ func _check_ropes() -> void:
 					_fail("Between a wall and %s %.0f px from it they've got to %s after %.1f s, and %d are dead" % [
 						hole[0], off, body.pos, after * STEP, _dead()])
 
+	# However thick it is, that takes them no longer than flying through it, whatever they do. The floor stays as it was.
+	for held: int in [0, Controls.LEFT, Controls.LEFT | Controls.JUMP]:
+		var body := _by_the_wall()
+		var stage := _game.arena
+		var far := line + 320
+		Stage.rock(stage, Vector2(line + 16, Stage.FLOOR - 320), Vector2(far, Stage.FLOOR), Arena.Ground.ROCK)
+		_game.fighters[1].center_on(Vector2(far + 60, Stage.FLOOR - 16))
+		body.center_on(body.center() - Vector2(20, 0))
+		_said.clear()
+		_hold(0, held)
+		var after := 0
+		while after < 240 and not _dead() and body.pos.x < far + 20:
+			_ticks(1)
+			after += 1
+		var holes := _said.count("dig 0 =%d" % Arena.WAY_OUT)
+		if after > 70 or _dead() or holes < 8 or holes > 30:
+			_fail("Through 300 px of rock beside a wall they've got to %s after %.1f s and %d holes, and %d are dead" % [
+				body.pos, after * STEP, holes, _dead()])
+		_game.controls.seats[0].button(held, false)
+		_ticks(60)
+		if not body.ground or body.ramming:
+			_fail("Out of the rock they don't get back on their feet: %s" % body.pos)
+		for x: float in range(int(line) + 24, int(far), 8):
+			if stage.ground.at(Vector2(x, Stage.FLOOR + 4)) == Arena.Ground.AIR:
+				_fail("Being sent through the rock makes a hole in the floor at %.0f" % x)
+				break
+
+	# Nobody is sent out through the other rope when the two are nearly shut.
+	_pair(40)
+	_game.elapsed = Series.SHRINK + Series.STAND_OFF + 10.2
+	_hold(0, Controls.LEFT)
+	for tick: int in 44:
+		_ticks(1)
+		var body := _game.fighters[0]
+		if body.ramming or absf(body.pos.x - Stage.MIDDLE.x) > 45:
+			_fail("Between two walls that are nearly shut they've got to %.0f after %d ticks" % [body.pos.x, tick + 1])
+			break
+
 
 # Two people once the walls have stopped, the first one 10 px away from the left one.
 func _by_the_wall() -> Fighter:

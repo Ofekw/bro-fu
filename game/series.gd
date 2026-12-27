@@ -40,6 +40,8 @@ const CENTRE := 3.0
 # by some rock.
 const CLEAR := 24.0
 const HELD_UP := 0.2
+# Whoever is sent through the rock is out of it once it's open that far ahead of them, and behind them up to the rope.
+const WAY_FREE := 40.0
 # How long somebody who's out has to wait until they can point out their partner's sword, because they're often still hammering
 # the button they went down with, and then until they can do it again.
 const HUSH := 0.5
@@ -2203,9 +2205,11 @@ func _walls_at(time: float) -> float:
 
 
 # Whoever runs or gets knocked into one of the ropes comes flying back. If there's rock right in the way, they bounce to and
-# fro, and then they go through it.
+# fro, and then they go through it in one go, however much there is of it.
 func _throw_back(dt: float) -> void:
 	for body: Fighter in fighters:
+		if body.ramming and _breaks_through(body):
+			continue
 		var way := signf(arena.width * 0.5 - body.pos.x)
 		if body.hp <= 0 or not _walled_in(body.pos.x - way * CLEAR):
 			body.cornered = 0.0
@@ -2215,14 +2219,43 @@ func _throw_back(dt: float) -> void:
 		if behind and body.lock <= 0.0 and body.bounce(way):
 			if not body.cornered:
 				event.emit(&"boing", body.id, -1, body.center(), 1)
-			elif body.cornered > HELD_UP and not arena.lies:
-				# From their soles up, so the floor stays as it is.
-				var hole := body.center() + Vector2(way * 20.0, (Fighter.HALF_HEIGHT - Arena.WAY_OUT) * arena.down)
-				if arena.dig(hole, Arena.WAY_OUT, Arena.Ground.MAKE_WAY, body.id):
-					event.emit(&"dig", body.id, -1, hole, roundi(Arena.WAY_OUT))
+			elif body.cornered > HELD_UP and not arena.lies and _blocked(body, way):
+				body.ram(way)
+				if _breaks_through(body):
+					event.emit(&"boing", body.id, -1, body.center(), 1)
 		# The way to rock that throws them straight back counts too.
 		if behind or (body.cornered and body.flung):
 			body.cornered += dt
+
+
+# Another step through the rock. Returns false once they're out of it, or if what's left is too hard.
+func _breaks_through(body: Fighter) -> bool:
+	var way := body.ramming
+	var rope := edge if way > 0.0 else arena.width - edge
+	var going := body.hp > 0 and body.lock <= 0.0 and (_blocked(body, way) or (body.pos.x - rope) * way < WAY_FREE)
+	# From the other rope they'd only come straight back.
+	going = going and (arena.width - rope - body.pos.x) * way > 0.0
+	if going and arena.ground.hits(body.box(Vector2(way * Fighter.HALF_WIDTH * 2, 0))):
+		# From their soles up, so the floor stays as it is. A round hole leaves corners down there, which they'd trip over.
+		var hole := body.center() + Vector2(way * 20.0, (Fighter.HALF_HEIGHT - Arena.WAY_OUT) * body.down)
+		going = arena.dig(hole, Arena.WAY_OUT, Arena.Ground.MAKE_WAY, body.id) > 0
+		if arena.ground.carve(body.box().merge(body.box(Vector2(way * WAY_FREE, 0)))):
+			going = true
+		if going:
+			event.emit(&"dig", body.id, -1, hole, roundi(Arena.WAY_OUT))
+	if not going:
+		body.ram(0.0)
+	return going
+
+
+# Whether there's rock in their way that they couldn't just step over.
+func _blocked(body: Fighter, way: float) -> bool:
+	var ahead := body.box().merge(body.box(Vector2(way * WAY_FREE, 0)))
+	var step := Fighter.STEP if body.ground else Fighter.LIP
+	ahead.size.y -= step
+	if body.down < 0.0:
+		ahead.position.y += step
+	return arena.ground.hits(ahead)
 
 
 # Whoever is behind the walls is out. In a sword fight that's only somebody who has been stuck there for a while, or anybody

@@ -183,6 +183,8 @@ var frost := 0.0
 var thrown := false
 ## Blown off their feet by a blast, and still in the air.
 var flung := false
+## Which way the rope is sending them right through the rock, 1 or -1, until they're out on the other side.
+var ramming := 0.0
 ## Pressed fire with nothing in the gun this tick.
 var dry := false
 ## Threw the gun away, so the hand is empty until there are shots again.
@@ -709,6 +711,17 @@ func bounce(way: float) -> bool:
 	air_jump = true
 	ground = null
 	return true
+
+
+## With rock in the way it sends them right through that instead, straight and level, and nothing they do changes that. In the
+## open they're let go with 0, and fly on from there like anybody else it throws.
+func ram(way: float) -> void:
+	if ramming and not way:
+		velocity = Vector2.ZERO
+		_shove = 0.0
+		bounce(ramming)
+	dash = 0.0
+	ramming = way
 
 
 ## How fast a blast still pushes them sideways, on top of their own speed.
@@ -1255,6 +1268,14 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		_cast_step = Vector2.ZERO
 		if seat.pressed & Controls.DODGE:
 			_queued_dash = 0.12
+		return motion
+	if ramming:
+		velocity = Vector2(ramming * BOUNCE, 0)
+		_shove = 0.0
+		_cast_step = Vector2.ZERO
+		_move(dt, arena)
+		ground = null
+		flung = true
 		return motion
 	wall = rail_normal(arena) if not ground else 0.0
 	if wall:
