@@ -69,6 +69,7 @@ func _run() -> void:
 	await _who_did_it()
 	await _blade_light()
 	await _see_through_the_blast()
+	await _turning_card()
 	_sent_off()
 	await _climb_out()
 	await _quiet()
@@ -104,6 +105,7 @@ func _run() -> void:
 	_brought_along()
 	await _turn_ahead()
 	_falls_over()
+	_gets_up()
 	_makes_way()
 	await _beside_their_number()
 	_which_way()
@@ -1708,6 +1710,41 @@ func _falls_over() -> void:
 		_fail("Every letter of TILT should have been cut before it comes, not %d of them on the way" % (herald._shapes.size() - cut))
 
 
+# When the canyon is about to stand again it says TILT UP, next to the stone of whoever did it. That gets up from its back like the
+# canyon will, and with motion off it stands from the start. All of its letters have been cut by then as well.
+func _gets_up() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
+	for i: int in 240:
+		herald.tick(1.0 / 60, game.stage.camera.position)
+	var cut := herald._shapes.size()
+	bout.arena.world = Rules.World.TILT
+	for still: bool in [false, true]:
+		game.stage.overlay.still = still
+		bout.arena.world_left = Series.HEADS_UP
+		herald.clear()
+		herald.hear(&"omen", 1, bout.fighters[1].center(), Rules.World.NORMAL)
+		for i: int in 40:
+			herald.tick(1.0 / 60, game.stage.camera.position)
+		var pieces := herald._cuts.map(func(piece: Herald.Cut) -> String: return piece.what)
+		if herald.word != "TILT UP" or pieces != [herald._stone_of(1), "T", "I", "L", "T", "U", "P"]:
+			_fail("It should say TILT UP next to the stone of P2, not \"%s\" %s" % [herald.word, pieces])
+			break
+		var talls: Array[float] = []
+		for left: float in [1.0, 0.75, 0.5, 0.25, 0.0]:
+			bout.arena.world_left = Series.HEADS_UP * left
+			herald.tick(1.0 / 60, game.stage.camera.position)
+			talls.append(snappedf(herald._boxes()[1].size.y, 0.1))
+		for i: int in range(1, talls.size()):
+			if (talls[i] != talls[0]) if still else (talls[i] <= talls[i - 1]):
+				_fail("TILT UP should %s: %s" % ["stand all the time with motion off" if still else "keep getting up", talls])
+				break
+	if herald._shapes.size() != cut:
+		_fail("Every letter of TILT UP should have been cut before it comes, not %d of them on the way" % (herald._shapes.size() - cut))
+	Main.Bindings.swords = false
+
+
 # The part of the screen the big words take up right now.
 func _taken(herald: Main.Ui.MatchHud.Herald) -> Rect2:
 	var from := Vector2.INF
@@ -1844,7 +1881,7 @@ func _which_way() -> void:
 		arena._stir = kind
 		arena._stir_in = 0.0
 		for back: bool in [false, true]:
-			var trip := "%s%s" % [Herald.words_for(kind), " BACK" if back else ""]
+			var trip := Herald.words_for(kind, back)
 			if back:
 				arena.world_left = Series.HEADS_UP + 0.05
 			for i: int in 30:
@@ -2744,6 +2781,56 @@ func _see_through_the_blast() -> void:
 	var wave := _changed(shown, bare, _around(victim.center(), Vector2(100, 100)))
 	if wave < 400 or hidden * 4 > body.get_area():
 		_fail("Four frames into a blast its wave should show but not hide who's in it: %d pixels, %d of %d on them" % [wave, hidden, body.get_area()])
+	Main.Bindings.swords = false
+
+
+# A prize that turns the canyon doesn't look like one for a sword: it's a card in the tone of the big words, and it turns the way the
+# canyon will. If that lies on its back already, the card lies at first and stands up.
+func _turning_card() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var blades := Main.Blades.new()
+	blades.in_3d = true
+	game.add_child(blades)
+	blades.set_process(false) # Only works once it's in the tree.
+	blades.show_match(bout)
+	var ages := [Main.Blades.WAITS * 0.9, Main.Blades.WAITS + Main.Blades.TURNS + Main.Blades.HOLDS * 0.5]
+	for world: Rules.World in [Rules.World.NORMAL, Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
+		var prize := Series.Perks.Prize.new(Vector2(640, 250), Series.Perks.Perk.GIANT, world)
+		bout.perks.prize = prize
+		# How much of the card shows, and how wide and tall that is, before it turns and after.
+		var many: Array[int] = []
+		var sizes: Array[Vector2i] = []
+		for age: float in ages:
+			prize.age = age
+			blades.queue_redraw()
+			var shown := await _picture()
+			var box := _around(prize.center(), Vector2(40, 40))
+			many.append(_painted(shown, box, Main.Blades.CARD_TONE, 3))
+			var all := Rect2i()
+			for y: int in range(box.position.y, box.end.y):
+				for x: int in range(box.position.x, box.end.x):
+					if _painted(shown, Rect2i(x, y, 1, 1), Main.Blades.CARD_TONE, 3):
+						all = all.merge(Rect2i(x, y, 1, 1)) if all.size else Rect2i(x, y, 1, 1)
+			sizes.append(all.size)
+		if world == Rules.World.NORMAL:
+			if many.max() > 0:
+				_fail("A prize for a sword should have nothing of the tone of those for the canyon: %s" % [many])
+			continue
+		if many.min() < 500 or absi(sizes[0].x - sizes[0].y) > 3:
+			_fail("A prize that brings %s should be a square card that shows well: %s %s" % [Rules.world_name(world), many, sizes])
+		var flat := sizes[1].y < sizes[1].x * 0.7
+		if flat != (world == Rules.World.TILT):
+			_fail("Only the card of TILT should lie down, not that of %s: %s" % [Rules.world_name(world), sizes])
+	bout.arena.world = Rules.World.TILT
+	var lies: Array[int] = []
+	for age: float in ages:
+		bout.perks.prize.age = age
+		blades.queue_redraw()
+		lies.append(_painted(await _picture(), _around(bout.perks.prize.center(), Vector2(40, 40)), Main.Blades.CARD_TONE, 3))
+	if lies[0] * 1.3 > lies[1]:
+		_fail("While the canyon lies on its back, the card should lie at first and then stand: %s" % [lies])
+	blades.free()
 	Main.Bindings.swords = false
 
 

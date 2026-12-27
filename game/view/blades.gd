@@ -30,18 +30,20 @@ const RUNS := 0.45
 const LATER := 0.16
 const RINGS := Vector2(14, 64)
 const EDGE := Vector2(18, 18)
-# A prize for the canyon is a square card with a small mesa on it. How far it is from its middle to each side, and its tone, the one
-# of the big words. The mesa stands there, turns as the canyon will, stays that way and goes back, and that takes this long. Then
-# from how far away that's seen, in halves of the card, how many degrees over it is on its back, and what it's made of.
-const CARD := 21.0
+# A prize for the canyon is a square card with a small mesa on it, and all of it turns the way the canyon will. How far it is from its
+# middle to each side, how wide its rim is, and its tone, the one of the big words. It stands there, turns, stays that way and goes
+# back, and that takes this long. Then from how far away that's seen, in halves of the card, how many degrees over it is on its back,
+# and what the mesa is made of.
+const CARD := 22.0
+const RIM := 4.0
 const CARD_TONE := Color("b7a2ff")
 const WAITS := 0.7
 const TURNS := 0.6
 const HOLDS := 0.8
 const RETURNS := 0.35
-const VIEW := 3.2
-const LYING := 66.0
-const MESA: Array[Rect2] = [Rect2(-0.72, 0.1, 0.5, 0.58), Rect2(0.2, 0.1, 0.5, 0.58), Rect2(-0.5, -0.3, 1.02, 0.44), Rect2(-0.18, -0.66, 0.5, 0.4)]
+const VIEW := 3.0
+const LYING := 56.0
+const MESA: Array[Rect2] = [Rect2(-0.76, 0.08, 0.5, 0.7), Rect2(0.24, 0.08, 0.5, 0.7), Rect2(-0.54, -0.34, 1.08, 0.48), Rect2(-0.2, -0.72, 0.54, 0.44)]
 # The golden sword stands in for a fifth player. How much bigger it is on its own, and the light all round it.
 const GOLD := 4
 const GOLDEN := Color("ffe996")
@@ -202,7 +204,7 @@ func _offer(stage: Arena, prize: Perks.Prize) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-# The mesa on it does what the canyon is about to do. If that has turned already, it turns back.
+# The card does what the canyon is about to do. If that has turned already, it turns back.
 func _show_card(stage: Arena, prize: Perks.Prize, middle: Vector2, size: float) -> void:
 	var stays := WAITS + TURNS + HOLDS
 	var now := fmod(prize.age, stays + RETURNS)
@@ -212,17 +214,20 @@ func _show_card(stage: Arena, prize: Perks.Prize, middle: Vector2, size: float) 
 	# It can only roll the way its other side has grown.
 	var grown := stage.ground.tipped if stage.ground.tipped or not stage.far else stage.far.ground.tipped
 	var way := grown if grown else stage.way
-	draw_rect(Rect2(middle - Vector2.ONE * (CARD + 3.0) * size, Vector2.ONE * (CARD + 3.0) * 2.0 * size), Look.INK)
-	draw_rect(Rect2(middle - Vector2.ONE * CARD * size, Vector2.ONE * CARD * 2.0 * size), CARD_TONE)
-	for rock: Rect2 in MESA:
+	var rim := PackedVector2Array()
+	for part: Rect2 in [Rect2(-1, -1, 2, 2)] + MESA:
 		var corners := PackedVector2Array()
-		for corner: Vector2 in [rock.position, Vector2(rock.end.x, rock.position.y), rock.end, Vector2(rock.position.x, rock.end.y)]:
+		for corner: Vector2 in [part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)]:
 			corners.append(middle + _turned(corner, prize.world, share, way) * CARD * size)
-		draw_primitive(corners, [Look.INK, Look.INK, Look.INK, Look.INK], [])
+		var tone := Look.INK if rim else CARD_TONE
+		draw_primitive(corners, [tone, tone, tone, tone], [])
+		if not rim:
+			rim = corners + corners.slice(0, 1)
+	draw_polyline(rim, Look.INK, RIM * size, true)
 
 
-# Where a corner of the mesa shows once it has turned this much. A swing turns it like a door, a roll tips it over that way, and
-# TILT lays it on its back, away from whoever looks at it.
+# Where a point of the card shows once it has turned this much. A swing turns it like a door, a roll tips it over that way, and TILT
+# lays it on its back, away from whoever looks at it.
 static func _turned(spot: Vector2, effect: Rules.World, share: float, way: int) -> Vector2:
 	match effect:
 		Rules.World.SWING:
@@ -232,9 +237,7 @@ static func _turned(spot: Vector2, effect: Rules.World, share: float, way: int) 
 			return spot.rotated(PI * 0.5 * share * way)
 		_:
 			var over := deg_to_rad(LYING) * share
-			var up := 0.68 - spot.y
-			var near := VIEW / (VIEW + up * sin(over))
-			return Vector2(spot.x * near, 0.68 - up * cos(over) * near)
+			return Vector2(spot.x, spot.y * cos(over)) * VIEW / (VIEW - spot.y * sin(over))
 
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.
