@@ -25,7 +25,9 @@ void vertex() {
 	float light = abs(dot(normalize(turn * NORMAL), normalize(vec3(0.35, 0.75, 0.55))));
 	tone = COLOR.rgb;
 	if (COLOR.a > 0.5) {
-		tone *= light < 0.5 ? vec3(0.62, 0.60, 0.86) : vec3(1.0);
+		// The things that a bro loses come after the feathers. They're only dark once they've nearly turned away from you, or a gold
+		// star would be brown half of the time.
+		tone *= light < (UV.x > 5.5 ? 0.3 : 0.5) ? vec3(0.62, 0.60, 0.86) : vec3(1.0);
 		tone = mix(tone, vec3(1.0), light > 0.955 ? 0.45 : 0.0);
 	}
 	float dice = INSTANCE_CUSTOM.y;

@@ -113,8 +113,10 @@ const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.
 const FAN := 0.35
 const SOONER := 0.05
 # A blade makes a spray and no jet, all of it away from whoever swung it. For each of its waves: when it leaves, how many ropes
-# next to each other, how fast the one in the middle is, how wide they are and how fast they rise. And how far to either side.
-const SPRAYS := [[0.0, 9, 1700.0, 9.0, 90.0], [0.04, 6, 950.0, 10.0, 200.0]]
+# next to each other, how fast the one in the middle is, about how wide they are and how fast they rise. On the lying canyon,
+# where everybody is seen from above, they're finer, or they'd cover somebody. And how far to either side.
+const SPRAYS := [[0.0, 7, 1650.0, 12.0, 90.0], [0.04, 5, 950.0, 12.0, 200.0]]
+const FINER := [[0.0, 8, 1700.0, 10.0, 90.0], [0.04, 6, 950.0, 9.5, 200.0]]
 const FANNED := 0.22
 
 
@@ -615,9 +617,9 @@ func tick(dt: float, quiet := false) -> void:
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
 		var alive := wreck.tick(dt)
-		if wreck.laden and not wreck.ways and not wreck.parting() and not _lay:
+		if wreck.laden and not wreck.ways and not wreck.parting():
 			# Not before his blood, and not while he's still coming apart.
-			_scraps.shed(wreck.bro, wreck.crown(), wreck.gash(), wreck.along.x * 30.0, surfaces.down)
+			_scraps.shed(wreck.bro, wreck.crown(), wreck.gash(), wreck.along.x * 30.0, surfaces.down, wreck.over if _lay else NAN)
 			wreck.shed()
 		for burst: Array in wreck.bursts:
 			_spray(wreck, burst[0], burst[1], burst[2], quiet, burst[3])
@@ -859,7 +861,8 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 			_now = _clock - SOONER
 			for i: int in 5:
 				var go := shot * _dice.randf_range(1300, 1900) * fast
-				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), 10.0 if cut and i == 0 else _dice.randf_range(4, 6), 0.055 if neck else 0.02, 0.24, 8.0)
+				var wide := _dice.randf_range(4, 6) if _lay or not cut else _dice.randf_range(6, 9)
+				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), (10.0 if _lay else 13.0) if cut and i == 0 else wide, 0.055 if neck else 0.02, 0.24, 8.0)
 			_now = _clock
 		if cut:
 			# He has been in two for a while, so none of it takes its time.
@@ -920,6 +923,7 @@ func _gush() -> void:
 	for gush: Gush in _gushes:
 		gush.step += 1
 		_over = gush.over
+		var fine := gush.cut and _lay
 		for jet: Jet in gush.jets:
 			_now = gush.born + jet.late
 			if gush.step == 1:
@@ -933,19 +937,19 @@ func _gush() -> void:
 			if gush.step == 2:
 				# Threads that get ahead of the jet.
 				for i: int in roundi(5 * jet.share):
-					var go := jet.way.rotated(_dice.randf_range(-0.3, 0.3) * gush.wild) * _dice.randf_range(700, 1500) * jet.fast
-					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10), LIFE, 0.0, go.y, gush.cut)
+					var go := jet.way.rotated(_dice.randf_range(-0.3, 0.3) * gush.wild) * _dice.randf_range(700, 1500) * jet.fast * (1.25 if fine else 1.0)
+					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(4, 6.5) if fine else _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10), LIFE, 0.0, go.y, gush.cut)
 			else:
 				# A plume, which leans the same way. It's low, or it would hang in front of everybody.
 				for i: int in roundi(5 * jet.share):
 					var go := jet.way * jet.fast * _dice.randf_range(250, 650)
 					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)) * gush.wild, _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12), LIFE, 0.0, go.y, gush.cut)
 			# And half of a mist of small ones.
-			for i: int in int(26 * jet.share):
+			for i: int in int((40 if fine else 26) * jet.share):
 				var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 260)
 				if i % 8 or gush.wild < 1.0:
 					go = jet.way.rotated(_dice.randf_range(-0.35, 0.35) * (0.8 if gush.cut else gush.wild)) * _dice.randf_range(200, 1300) * jet.fast
-				_drop(jet.at, Vector2(go.x, go.y + up * 120.0), _wide(2.2, 6.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
+				_drop(jet.at, Vector2(go.x, go.y + up * 120.0), _wide(1.6, 5.0) if fine else _wide(2.2, 6.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0), _dice.randf() + float(gush.cut))
 	_now = _clock
 	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 3)
 
@@ -973,27 +977,28 @@ func _jet(jet: Jet, wild: float) -> void:
 		_fall(jet.at, Vector3(go.x, go.y, go.y - lift.y), _dice.randf_range(8, 14))
 
 
-# What comes out of a cut: ropes that fan out, those in the middle first, and soon break into drops, and heavy drops that hardly
-# get away from him.
+# What comes out of a cut: ropes that fan out, those in the middle first, and soon break into drops of all sizes, and a few that
+# hardly get away from him. None is so fat that it would land like a jet.
 func _fan(jet: Jet) -> void:
 	var side := jet.way.orthogonal()
 	var lift := Vector2(0, -surfaces.down)
 	var start := _now
-	for wave: Array in SPRAYS:
+	for wave: Array in FINER if _lay else SPRAYS:
 		_now = start + wave[0]
 		var count := maxi(2, roundi(wave[1] * jet.share * (0.7 if _lay else 1.0)))
 		for i: int in count:
 			var aside := (i + _dice.randf_range(0.2, 0.8)) / count * 2.0 - 1.0
 			var go: Vector2 = jet.way.rotated(aside * FANNED) * wave[2] * jet.fast * (1.0 - 0.5 * absf(aside)) * _dice.randf_range(0.6, 1.05)
-			_rope(jet.at + side * aside * 5.0, go + lift * wave[4], wave[3] * _dice.randf_range(0.7, 1.25), 0.06, LIFE, 0.0, go.y, true)
+			var wide := minf(THICK - 0.5, wave[3] * lerpf(0.45, 1.6, pow(_dice.randf(), 1.6)))
+			_rope(jet.at + side * aside * 5.0, go + lift * wave[4], wide, 0.06, LIFE, 0.0, go.y, true)
 	_now = start
-	for i: int in roundi(8 * jet.share):
+	for i: int in roundi((5 if _lay else 7) * jet.share):
 		var go := jet.way.rotated(_dice.randf_range(-1.6, 1.6) * FANNED) * _dice.randf_range(260, 900) * jet.fast
-		_fall(jet.at, Vector3(go.x, go.y + lift.y * _dice.randf_range(60, 260), go.y), _dice.randf_range(8, 15))
+		_fall(jet.at, Vector3(go.x, go.y + lift.y * _dice.randf_range(60, 260), go.y), _wide(5.0, 14.0) if _lay else _wide(7.5, 15.0), true, true)
 
 
 # A string of blood. See blood.gdshader, which flies it. With no drag its beads come down and leave
-# marks. Otherwise it's gone after "life" seconds. A hasty one breaks into drops much sooner.
+# marks. Otherwise it's gone after "life" seconds. A hasty one is out of a cut, and breaks into long drops much sooner.
 func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0, south := 0.0, hasty := false) -> void:
 	var slot := _ropes.take(_now, life)
 	var dice := _dice.randf()
@@ -1015,7 +1020,9 @@ func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, dr
 		flight.south = south * (1.0 - LAG * back)
 		flight.go = (go * (1.0 - LAG * back)).rotated(LAG * 0.14 * sin(back * 5.0 + dice * 40.0))
 		flight.born = _now + back * delay
-		flight.wide = wide * (1.0 if bead == 0 else (0.87 if wide > THICK else 0.72) * lerpf(0.38, 1.3, _roll(dice, bead)))
+		var luck := _roll(dice, bead)
+		flight.wide = wide * (1.0 if bead == 0 else (0.87 if wide > THICK else 0.72) * (lerpf(0.35, 1.35, pow(luck, 1.3)) if hasty else lerpf(0.38, 1.3, luck)))
+		flight.dice = dice + float(hasty)
 		_seek(flight)
 
 
@@ -1100,10 +1107,10 @@ func _drop(at: Vector2, go: Vector2, wide: float, life: float, drag := 0.0, dice
 	return slot
 
 
-# The same, for a drop that lasts until it comes down, and leaves a mark there unless it's too fine.
-func _fall(at: Vector2, go: Vector3, wide: float, marks := true) -> void:
+# The same, for a drop that lasts until it comes down, and leaves a mark there unless it's too fine. A quick one is out of a cut.
+func _fall(at: Vector2, go: Vector3, wide: float, marks := true, quick := false) -> void:
 	var flight := Surfaces.Flight.new()
-	flight.dice = _dice.randf()
+	flight.dice = _dice.randf() + float(quick)
 	flight.marks = marks
 	flight.slot = _drop(at, Vector2(go.x, go.y), wide, LIFE, 0.0, flight.dice)
 	flight.from = at
@@ -1151,9 +1158,11 @@ func _land() -> void:
 # It's down.
 func _touch(flight: Surfaces.Flight) -> void:
 	var landing := flight.landing
+	var quick := flight.dice >= 1.0
 	if landing.flat:
-		if flight.wide >= 8.5 or _dice.randf() < 0.25:
-			_stamp(landing.at, flight.wide * 0.7, Vector2(flight.go.x, flight.south))
+		if flight.wide >= (5.0 if quick else 8.5) or _dice.randf() < 0.25:
+			# Out of a cut they're thin and long, or so many of them would paint the ground red.
+			_stamp(landing.at, flight.wide * (0.45 if quick else 0.7), Vector2(flight.go.x, flight.south))
 		if flight.wide >= THICK:
 			# Some of it bounces.
 			_over = landing.at.y
@@ -1163,9 +1172,12 @@ func _touch(flight: Surfaces.Flight) -> void:
 		return
 	if landing.ledge and not landing.ledge.panel.solid or not landing.ledge and not surfaces.backed(landing.at, landing.facing):
 		# What it was about to hit is gone, so it falls on.
-		_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pour * landing.after, 0), flight.wide)
+		_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pour * landing.after, 0), flight.wide, true, quick)
 		return
 	var go := flight.go + Vector2(0, surfaces.pour * landing.after)
+	if quick:
+		_fleck(landing, flight.wide, go)
+		return
 	var heavy := flight.wide >= THICK
 	var lies := landing.facing.y * surfaces.down < 0.0
 	var puddle: Stain = _stains.get(_patch(landing.at, landing.facing, landing.ledge)) if lies else null
@@ -1230,7 +1242,7 @@ func _stamp(at: Vector2, wide: float, way: Vector2) -> void:
 	blot.at = at
 	blot.along = way.normalized() if way.length() > 60.0 else Vector2.from_angle(_dice.randf() * TAU)
 	blot.wide = wide
-	blot.long = minf(LARGEST, wide * (1.0 + minf(1.6, way.length() / 500.0)))
+	blot.long = minf(LARGEST, wide * (1.0 + minf(2.6, way.length() / 300.0)))
 	while not _fits(at, blot.along * blot.long, blot.wide):
 		blot.long *= 0.6
 		blot.wide *= 0.6
@@ -1248,8 +1260,8 @@ func _stamp(at: Vector2, wide: float, way: Vector2) -> void:
 func _splash(jet: Jet, cut := false) -> void:
 	var from := Vector2(jet.at.x, _over)
 	var high := surfaces.floor_at(from)
-	# Few enough after a cut to lie apart, or they'd look like one red stripe.
-	var count := roundi((7 if cut else 11) * jet.share)
+	# Fine enough after a cut to lie apart, or they'd look like one red stripe.
+	var count := roundi((12 if cut else 11) * jet.share)
 	for i: int in count:
 		var share := (i + _dice.randf()) / count
 		var way := jet.way.rotated(_dice.randf_range(-0.32, 0.32) * (0.3 + share))
@@ -1257,7 +1269,8 @@ func _splash(jet: Jet, cut := false) -> void:
 		if absf(surfaces.floor_at(at) - high) > 16.0:
 			break
 		high = surfaces.floor_at(at)
-		_strokes.append([_now + 0.02 + share * 0.12, at, lerpf(13.0, 4.5, share) * _dice.randf_range(0.75, 1.2), way * lerpf(150.0, 850.0, share)])
+		var wide := lerpf(6.5, 2.5, share) * _dice.randf_range(0.6, 1.35) if cut else lerpf(13.0, 4.5, share) * _dice.randf_range(0.75, 1.2)
+		_strokes.append([_now + 0.02 + share * 0.12, at, wide, way * lerpf(150.0, 850.0, share)])
 
 
 func _brush() -> void:
@@ -1351,7 +1364,7 @@ func _turn_over() -> void:
 		var age := maxf(0.0, _clock - flight.born)
 		var at := flight.from + flight.go * age + Vector2(0, 0.5 * before * age * age)
 		if not surfaces.buried(at):
-			_fall(at, Vector3(flight.go.x, flight.go.y + before * age, 0), flight.wide, flight.marks)
+			_fall(at, Vector3(flight.go.x, flight.go.y + before * age, 0), flight.wide, flight.marks, flight.dice >= 1.0)
 
 
 # Takes a drop out of the air, or the whole rope that it's part of.
@@ -1390,6 +1403,7 @@ func _start_over() -> void:
 	_prints.clear()
 	_empty_air()
 	_dry_up()
+	_scraps.clear()
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		if not wrecks[i].stays():
 			wrecks[i].queue_free()
@@ -1562,9 +1576,39 @@ func _settle(stain: Stain) -> void:
 	stain.since = _clock
 
 
+# A drop out of a cut comes down. The finest leave nothing, and fine ones a thin line, the longer the flatter they came in, where
+# there's no blood yet. Any other goes flat and splashes on the way it was going, fat where it hit and thinner from there on. A
+# few of those run, some of them a long way. So no two stretches of a floor end up alike.
+func _fleck(landing: Surfaces.Landing, wide: float, go: Vector2) -> void:
+	var facing := landing.facing
+	var steep := maxf(absf(go.dot(facing)) / maxf(go.length(), 1.0), 0.38)
+	if wide < 3.0:
+		return
+	if wide < 6.5:
+		var old: Stain = _stains.get(_patch(landing.at, facing, landing.ledge))
+		if not old or old.fat < 1.0:
+			_splat(landing.at, facing, landing.ledge, wide / steep, 0.0, 0.0, wide * 0.3)
+		return
+	var along := go.slide(facing)
+	var slant := along.length() / maxf(go.length(), 1.0)
+	var luck := _dice.randf()
+	_splat(landing.at, facing, landing.ledge, wide * 1.8, wide * lerpf(0.4, 11.0, luck * luck * luck), wide * _dice.randf_range(0.55, 0.85))
+	var spot := landing.at
+	for i: int in roundi(slant * 3.0):
+		spot += along.normalized() * wide * _dice.randf_range(0.8, 1.3)
+		var next := spot if landing.ledge else surfaces.flush(spot, facing)
+		if not next.is_finite() or landing.ledge and (next.x < landing.ledge.left or next.x > landing.ledge.right):
+			break
+		_splat(next, facing, landing.ledge, wide * (1.1 - 0.25 * i), 0.0, 0.0, wide * (0.42 - 0.1 * i))
+	# And some of it leaps on.
+	for i: int in 2 + int(wide > 9.0) + int(slant > 0.6):
+		var hop := along * _dice.randf_range(0.2, 0.65) + facing.rotated(_dice.randf_range(-1.0, 1.0)) * _dice.randf_range(80, 230)
+		_drop(landing.at + facing * 3.0, hop, _wide(2.4, 6.5), _dice.randf_range(0.15, 0.32))
+
+
 # Blood hits a surface. Where there already is some, it spreads and runs further. "splash" is how far it
-# reaches over the face of the rock if there's so much that it tears into spikes.
-func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, run: float, splash := 0.0) -> void:
+# reaches over the face of the rock if there's so much that it tears into spikes, and "thin" how fat a mere spot is.
+func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, run: float, splash := 0.0, thin := 0.0) -> void:
 	if not splash:
 		wide = minf(wide, 24.0)
 	if ledge:
@@ -1573,8 +1617,8 @@ func _splat(at: Vector2, facing: Vector2, ledge: Surfaces.Ledge, wide: float, ru
 	elif not surfaces.backed(at, facing):
 		return
 	var stain := _spot(at, facing, ledge)
-	wide = maxf(5.0, _fit(_where(stain), facing, ledge, wide, splash > 0.0))
-	var fat := minf(2.6 + wide * 0.12, 7.0)
+	wide = maxf(3.0 if thin else 5.0, _fit(_where(stain), facing, ledge, wide, splash > 0.0))
+	var fat := thin if thin else minf(2.6 + wide * 0.12, 7.0)
 	if splash:
 		stain.ragged = true
 		if facing.x:

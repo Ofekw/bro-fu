@@ -68,8 +68,8 @@ const DRAINS := 0.25
 const FLESH := [Vector3(1.0, 0.93, 0.80), Vector3(0.58, 0.02, 0.10), Vector3(0.88, 0.10, 0.16)]
 const STEEL := [Vector3(0.95, 0.99, 1.0), Vector3(0.40, 0.46, 0.58), Vector3(0.80, 0.05, 0.14)]
 const MACHINES := [1, 3]
-# What flies out of a bro and was on his face until then, by his number: the glasses and the red eye. See scraps.gd.
-const SHED := {0: Physique.FACE, 3: Machine.LAMP}
+# What flies off a bro and was on his face until then, by his number: the glasses. See scraps.gd.
+const SHED := {0: Physique.FACE}
 # Where the limbs are that went with the other half.
 const AWAY := Transform3D(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001), Vector3(0, -900, 0))
 

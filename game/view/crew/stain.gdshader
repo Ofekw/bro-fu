@@ -52,7 +52,7 @@ float hash(float n) {
 // How thick the coat is, from 0 to 1. It only depends on the place, so that neighbours run into each
 // other.
 float swell(float place) {
-	return 0.5 + 0.30 * sin(place * 0.15 + 1.3) + 0.20 * sin(place * 0.37 + 4.1);
+	return 0.5 + 0.26 * sin(place * 0.13 + 1.3) + 0.16 * sin(place * 0.31 + 4.1) + 0.08 * sin(place * 0.67 + 0.6);
 }
 
 // How far in front of the edge a spot on the face of the rock is, by how far it is from any edge.
@@ -152,8 +152,8 @@ void vertex() {
 		float far = VERTEX.x * wide * 0.5;
 		float bow = sqrt(max(0.0, 1.0 - VERTEX.x * VERTEX.x));
 		float deep = swell(place + far * (along.x + along.y));
-		float lip = (0.45 + 0.4 * deep) * fat * bow * (hang ? 0.35 : 0.6);
-		float belly = low * bow * (INSTANCE_CUSTOM.x < 0.0 ? 0.3 + 1.1 * hash(floor(place) + VERTEX.x * 3.0) : 0.7 + 0.6 * deep);
+		float lip = (0.25 + 0.8 * deep) * fat * bow * (hang ? 0.35 : 0.6);
+		float belly = low * bow * (INSTANCE_CUSTOM.x < 0.0 ? 0.3 + 1.1 * hash(floor(place) + VERTEX.x * 3.0) : 0.35 + 1.3 * deep);
 		float y = VERTEX.y < 0.5 ? lip + skin : VERTEX.y < 1.5 ? 0.0 : -(belly + skin);
 		off = along * (far + VERTEX.x * skin * 1.5) + facing * y;
 		depth = VERTEX.y < 0.5 ? -LEAN * lip : VERTEX.y < 1.5 ? 0.0 : face(upright ? min(-y, thick + y) : -y, sheer);

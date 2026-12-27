@@ -1213,14 +1213,16 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 			gaps.append(gap)
 			if gap.x > 1.0 or gap.y < 12.0:
 				problems.append("%s, cut on %s: the halves are %.1f px apart at first and %.1f px when the picture moves again" % [name, where, gap.x, gap.y])
-			var things := Vector2i(gore._scraps.all.size(), 0)
+			var things := Vector3i(gore._scraps.all.size(), 0, 0)
+			for tick: int in 260:
+				gore.tick(STEP)
+				var down := gore._scraps.all.filter(func(thing: Scraps.Scrap) -> bool: return thing.lying)
+				things = things.max(Vector3i(0, gore._scraps.all.size(), down.size()))
 			if not lying:
-				for tick: int in 260:
-					gore.tick(STEP)
-					things.y = maxi(things.y, gore._scraps.all.size())
 				_settled(who, wreck, arena, false, where, problems)
-				if things != Vector2i(0, Scraps.OWN[which].size()):
-					problems.append("%s, cut on %s: %d of his things fly before he's in two, and %d after that" % [name, where, things.x, things.y])
+			var owns: int = Scraps.OWN[which].size()
+			if things != Vector3i(0, owns, owns):
+				problems.append("%s, cut on %s: %d of his things fly before he's in two, %d after that, and %d come down" % [name, where, things.x, things.y, things.z])
 			model.free()
 		gore.free()
 	print("%s, cut in two: gaps of %s px, and his longest facet is %.2f" % [name, gaps, longest])
@@ -1629,6 +1631,8 @@ func _litter(who: int, which: int, problems: PackedStringArray) -> void:
 		scraps.stare(from, 1.0)
 	else:
 		scraps.shed(which, from - Vector2(0, 16), from, 0.0, 1.0)
+		if scraps.all.is_empty() and Scraps.OWN[which].is_empty():
+			return
 		if scraps.all.size() > 8:
 			problems.append("%s: nobody can make out %d things at once" % [name, scraps.all.size()])
 	var lost := ""

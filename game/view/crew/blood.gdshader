@@ -7,7 +7,8 @@ render_mode unshaded, cull_back, fog_disabled, skip_vertex_transform;
 // nothing has to move it each frame.
 // Origin: where it starts. X: the speed of its front. Y: when it was born, how long it lasts (less
 // than 0 if it ends by landing, so that it doesn't shrink first) and how wide it is.
-// Z: a dice roll (and one more if it's a hasty rope), how much the air slows it, and how long after its front its tail sets off.
+// Z: a dice roll (and one more if a blade cut it loose: then it tears apart sooner, into long thin drops), how much the air
+// slows it, and how long after its front its tail sets off.
 // Colour: when each of a rope's first four beads lands, in seconds from its birth. The rest of the
 // tail is too fine to come down.
 uniform float beads = 1.0;
@@ -114,12 +115,14 @@ void vertex() {
 		float speed = length(way);
 		vec3 ahead = way / max(speed, 1.0);
 		// All of a rope is smooth at first. The nearer its beads are to parting, the more they differ.
-		float bulge = k < 0.5 ? (traits.y > 0.0 ? 1.0 : 1.25) : mix(1.0, mix(0.38, 1.3, roll(dice, k)), smoothstep(0.0, held_for, age));
+		bool quick = traits.x >= 1.0;
+		float size = quick ? mix(0.35, 1.35, pow(roll(dice, k), 1.3)) : mix(0.38, 1.3, roll(dice, k));
+		float bulge = k < 0.5 ? (traits.y > 0.0 || quick ? 1.0 : 1.25) : mix(1.0, size, smoothstep(0.0, held_for, age));
 		float thick = wide * (beads < 1.5 ? 0.5 : girth(s, traits, wide) * bulge);
 		float front = wide * neck(k - 1.0, traits, age, wide);
 		float back = wide * neck(k, traits, age, wide);
 		// While its necks hold, a bead lies along the rope. Then it draws itself together.
-		float loose = beads < 1.5 ? 1.0 : smoothstep(0.0, 0.10, age - held_for);
+		float loose = beads < 1.5 ? 1.0 : smoothstep(0.0, quick ? 0.05 : 0.10, age - held_for);
 		// Past the top of its arc it falls back along the rope, so what was its tail goes first.
 		float turned = beads > 1.5 && dot(a - b, way) < 0.0 ? -1.0 : 1.0;
 		float v = turned < 0.0 ? 1.0 - u : u;
@@ -127,11 +130,16 @@ void vertex() {
 		// with a long thin tail that grows with speed, though not much on a fat one.
 		float sort = fract(dice * 91.7 + k * 0.382);
 		float tail = thick * (1.0 + sort * (0.6 + 1.7 * min(speed / 260.0, mix(3.2, 0.6, smoothstep(5.0, 12.0, thick)))));
+		if (quick) {
+			// Out of a cut each is round and heavy in front and up to two and a half times as long as it's wide, the faster the
+			// longer. None reaches back past the wound.
+			tail = min(thick * mix(1.5, 2.4 + 1.8 * min(speed / 1200.0, 1.0), sort), thick + length(c - start));
+		}
 		// How far along, how wide, and how much the surface faces forward.
 		vec3 lump = v < 0.1 ? vec3(0.95 * thick, 0.0, 1.0)
 			: v < 0.3 ? vec3(0.62 * thick, 0.74 * thick, 0.9)
 			: v < 0.6 ? vec3(-0.1 * thick, thick, 0.0)
-			: v < 0.9 ? vec3(-mix(0.6, 0.42, sort) * tail, mix(0.78, 0.2, sort) * thick, mix(-0.7, -0.2, sort))
+			: v < 0.9 ? vec3(-mix(0.6, 0.42, sort) * tail, (quick ? mix(0.7, 0.4, sort) : mix(0.78, 0.2, sort)) * thick, mix(-0.7, -0.2, sort))
 			: vec3(-tail, 0.0, mix(-1.0, -0.3, sort));
 		float apart = beads < 1.5 ? age : max(0.0, age - held_for);
 		float quiver = 1.0 + 0.35 * (1.0 - sort) * exp(-2.5 * apart) * cos(34.0 * apart + dice);
@@ -162,7 +170,7 @@ void vertex() {
 		vec3 off = out_from * wider + (wider > 0.05 ? normalize(out_from + up * lean) : up * sign(lean) * 1.4) * skin;
 		round = normalize(out_from + up * lean);
 		hue = fract(dice * 31.7);
-		hewn = step(9.0, wide);
+		hewn = quick ? 0.0 : step(9.0, wide);
 		dim = 0.0;
 		for (int i = 0; i < watched; i++) {
 			vec2 gap = mod(c.xy - seen[i].xy + map * 0.5, map) - map * 0.5;

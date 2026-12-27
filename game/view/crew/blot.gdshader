@@ -55,6 +55,9 @@ void vertex() {
 		float angle = TAU * (corner + 0.4 * (hash(dice + corner * 3.0) - 0.5)) / CORNERS;
 		float out_to = 0.98 + 0.10 * sin(2.0 * angle + dice) + 0.09 * sin(3.0 * angle + dice * 1.7) + 0.10 * (hash(dice + corner * 7.0) - 0.5);
 		p = VERTEX.y * out_to * vec2(cos(angle), sin(angle));
+		// The faster it came the longer it is, and that draws its front out to a point.
+		float drawn = smoothstep(1.3, 2.6, length(along.xy) / max(length(across.xy), 0.01));
+		p.y *= 1.0 - 0.8 * drawn * smoothstep(-0.6, 1.0, p.x);
 		if (kind > 2.5) {
 			p = vec2(0.0);
 			depth = 1.8;
