@@ -15,7 +15,6 @@ const FRAYED := [Color("f0b07e"), Color("cd8452"), Color("8e4c36")]
 const CHAR := [Color("a0582e"), Color("6e3520"), Color("3a1a18")]
 const CHROME := [Color("ffffff"), Color("b9cbe0"), Color("546894")]
 const STEEL := [Color("c9dcea"), Color("7f9dbb"), Color("3f5680")]
-const BRASS := [Color("ffd36a"), Color("d0923a"), Color("7c4c22")]
 const IRON := [Color("6f83a6"), Color("4a5a80"), Color("2c3658")]
 const GAP := [Color("1c2238"), Color("141829"), Color("0c0f1e")]
 const LEATHER := [Color("50577a"), Color("1f2235"), Color("0e101d")]
@@ -51,15 +50,15 @@ const SLIM := 0.84
 # Cuts through a leg of his trousers, for the thigh, the knee and the shin: how far down, then how far it reaches forward,
 # back and sideways.
 const TROUSERS := [
-	[Vector4(-0.040, 0.082, 0.088, 0.084), Vector4(0.045, 0.114, 0.114, 0.106), Vector4(0.130, 0.110, 0.110, 0.104), Vector4(0.225, 0.096, 0.094, 0.096)],
-	[Vector4(-0.020, 0.096, 0.090, 0.096), Vector4(0.020, 0.102, 0.094, 0.100)],
-	[Vector4(0.036, 0.116, 0.112, 0.112), Vector4(0.082, 0.122, 0.122, 0.118), Vector4(0.112, 0.112, 0.114, 0.110), Vector4(0.128, 0.080, 0.084, 0.080)],
+	[Vector4(-0.040, 0.080, 0.088, 0.082), Vector4(0.052, 0.114, 0.115, 0.108), Vector4(0.168, 0.110, 0.111, 0.106), Vector4(0.317, 0.094, 0.092, 0.094)],
+	[Vector4(-0.020, 0.092, 0.090, 0.094), Vector4(0.020, 0.098, 0.092, 0.098)],
+	[Vector4(0.045, 0.104, 0.102, 0.100), Vector4(0.146, 0.122, 0.120, 0.118), Vector4(0.196, 0.121, 0.121, 0.117), Vector4(0.223, 0.080, 0.084, 0.080)],
 ]
 
 # One stride of his run: the moment in it, how far ahead and how high a foot is, and how far its toe points down.
 const PISTON := [
-	Vector4(0, 0.34, 0.02, -0.25), Vector4(0.12, 0.10, 0, 0), Vector4(0.32, -0.30, 0.02, 0.65),
-	Vector4(0.45, -0.36, 0.19, 1.20), Vector4(0.64, 0.02, 0.31, 0.60), Vector4(0.82, 0.34, 0.26, -0.05),
+	Vector4(0, 0.42, 0.02, -0.25), Vector4(0.12, 0.12, 0, 0), Vector4(0.32, -0.37, 0.02, 0.65),
+	Vector4(0.45, -0.45, 0.25, 1.20), Vector4(0.64, 0.02, 0.41, 0.60), Vector4(0.82, 0.42, 0.34, -0.05),
 ]
 
 # Where his head stops when he looks round, one after the other.
@@ -68,11 +67,11 @@ const SCAN: Array[float] = [1.45, 1.05, 1.45, 1.85]
 # Cuts through him and his jacket, from the hem up: a bone, a height on it, how far his shirt goes forward and sideways,
 # where the jacket begins on this side and on the other, and how far that goes forward, back and sideways.
 var _trunk := [
-	[HIPS, 0.000, 0.088, 0.110, 0.086, 0.076, 0.154, 0.144, 0.236],
-	[HIPS, 0.052, 0.098, 0.114, 0.084, 0.074, 0.156, 0.144, 0.240],
-	[WAIST, 0.060, 0.106, 0.126, 0.082, 0.072, 0.160, 0.144, 0.244],
-	[CHEST, -0.045, 0.120, 0.150, 0.080, 0.070, 0.166, 0.144, 0.252],
-	[CHEST, 0.030, 0.136, 0.170, 0.078, 0.068, 0.170, 0.146, 0.258],
+	[HIPS, 0.000, 0.088, 0.104, 0.084, 0.074, 0.146, 0.138, 0.204],
+	[HIPS, 0.044, 0.098, 0.112, 0.083, 0.073, 0.152, 0.140, 0.214],
+	[WAIST, 0.030, 0.106, 0.126, 0.082, 0.072, 0.160, 0.142, 0.228],
+	[CHEST, -0.045, 0.120, 0.150, 0.080, 0.070, 0.166, 0.144, 0.242],
+	[CHEST, 0.030, 0.136, 0.170, 0.078, 0.068, 0.170, 0.146, 0.254],
 	[CHEST, 0.115, 0.132, 0.178, 0.074, 0.066, 0.170, 0.148, 0.264],
 	[CHEST, 0.195, 0.094, 0.150, 0.066, 0.060, 0.156, 0.146, 0.268],
 	[CHEST, 0.254, 0.058, 0.100, 0.056, 0.052, 0.120, 0.132, 0.266],
@@ -93,20 +92,23 @@ var _alone := 0.0
 func _init() -> void:
 	mitt = STEEL
 	super()
-	stands = 0.560
+	stands = 0.775
 	leans = -0.02
-	strides = 0.20
-	thigh = 0.265
-	shin = 0.265
-	hip = 0.115
-	trunk = 0.21
+	strides = 0.235
+	stoops = 0.155
+	thigh = 0.372
+	shin = 0.372
+	hip = 0.098
+	loin = 0.055
+	trunk = 0.115
 	shoulder = Vector3(0, 0.190, 0.305)
 	arm = 0.26
 	fore = 0.235
 	neck = Vector3(0.012, 0.300, 0)
 	toe = 0.170
 	heel = 0.088
-	sole = Vector3(0.202, 0.108, 0.040)
+	head_size = 0.74
+	sole = Vector3(0.202, 0.108, shin - 0.225)
 	gait = 1.9
 	longer = LONGER
 	eye_at = Vector3(0.0794, 0.1276, 0.0368)
@@ -159,12 +161,13 @@ func solve(planted: bool) -> void:
 	super(planted)
 
 
-# His legs are shorter than everybody else's. Whatever he does on the ground, his hips come down until his boots are on it.
+# He's heavy. Whatever he does on the ground, his hips come down until his boots are on it.
 func _settle() -> void:
 	var whole := (thigh + shin) * 0.995
+	var across := hip * sin(dials[YAW])
 	for dial: int in [NEAR_X, FAR_X]:
 		if dials[dial + 1] < 0.01:
-			var out := dials[dial] - dials[HIP_X]
+			var out := dials[dial] - dials[HIP_X] + (across if dial == NEAR_X else -across)
 			dials[HIP_Y] = minf(dials[HIP_Y], dials[dial + 1] + ankle + sqrt(maxf(0.0, whole * whole - out * out)))
 
 
@@ -438,8 +441,8 @@ func _shoulders(kit: Facet) -> void:
 		kit.paint(ZIP, 0.3)
 		kit.on(CHEST, Vector3(0.010, 0.279, 0.130 * side), Vector3(0.10 * side, 0, 0))
 		kit.skin([kit.ring(0, 0.011, 0.011, 0.011)], false, true)
-		for stud: Vector2 in [Vector2(0.104, 0.024), Vector2(0.176, 0.024)]:
-			kit.on(HIPS, Vector3(0.1515, stud.y, stud.x * side), Vector3(0, 0, -PI / 2))
+		for stud: Vector2 in [Vector2(0.104, 0.022), Vector2(0.160, 0.022)]:
+			kit.on(HIPS, Vector3(0.1455, stud.y, stud.x * side), Vector3(0, 0, -PI / 2))
 			kit.skin([kit.ring(0, 0.0095, 0.0095, 0.0095)], false, true)
 		kit.bare = false
 
@@ -490,8 +493,8 @@ func _lapels(kit: Facet) -> void:
 static func _waistband(by: float) -> PackedVector2Array:
 	var rim := PackedVector2Array()
 	for spot: Vector2 in [
-		Vector2(0.118, 0.072), Vector2(0.084, 0.176), Vector2(-0.072, 0.180), Vector2(-0.116, 0.080),
-		Vector2(-0.116, -0.080), Vector2(-0.072, -0.180), Vector2(0.084, -0.176), Vector2(0.118, -0.072),
+		Vector2(0.114, 0.066), Vector2(0.082, 0.154), Vector2(-0.070, 0.158), Vector2(-0.112, 0.074),
+		Vector2(-0.112, -0.074), Vector2(-0.070, -0.158), Vector2(0.082, -0.154), Vector2(0.114, -0.066),
 	]:
 		rim.append(spot + spot.normalized() * by)
 	return rim
@@ -501,15 +504,15 @@ static func _waistband(by: float) -> PackedVector2Array:
 func _belted(kit: Facet) -> void:
 	kit.paint(CLOTH)
 	kit.on(HIPS)
-	kit.skin([kit.ring(-0.120, 0.070, 0.074, 0.070, 8, PI / 8), kit.outline(-0.062, _waistband(-0.004)), kit.outline(0.030, _waistband(0.0))])
+	kit.skin([kit.ring(-0.104, 0.070, 0.074, 0.070, 8, PI / 8), kit.outline(-0.062, _waistband(-0.004)), kit.outline(0.030, _waistband(0.0))])
 	kit.paint(BLACK)
 	kit.skin([kit.outline(-0.042, _waistband(0.010)), kit.outline(0.006, _waistband(0.010))], false, false)
 	kit.paint(CHROME, 0.10)
-	kit.on(HIPS, Vector3(0.127, -0.018, 0), Vector3(0, 0, -PI / 2))
+	kit.on(HIPS, Vector3(0.123, -0.018, 0), Vector3(0, 0, -PI / 2))
 	_block(kit, Vector3(0.070, 0.016, 0.086), 0.88)
 	kit.bare = true
 	kit.paint(BLACK)
-	kit.on(HIPS, Vector3(0.1435, -0.018, 0))
+	kit.on(HIPS, Vector3(0.1395, -0.018, 0))
 	kit.quad(Vector3(0, -0.017, 0.024), Vector3(0, -0.017, -0.024), Vector3(0, 0.017, -0.024), Vector3(0, 0.017, 0.024))
 	kit.paint(CHROME, 0.10)
 	kit.quad(Vector3(0.001, -0.005, 0.026), Vector3(0.001, -0.005, 0.0), Vector3(0.001, 0.005, 0.0), Vector3(0.001, 0.005, 0.026))
@@ -552,7 +555,7 @@ func _stomper(kit: Facet, limb: int) -> void:
 		kit.outline(0.084, _last(0.084, 0.088, 0.077)),
 	], false, false)
 	kit.skin(rows(kit, below, [
-		Vector4(0.106, 0.098, 0.106, 0.098), Vector4(0.146, 0.097, 0.105, 0.097), Vector4(0.150, 0.084, 0.092, 0.084), Vector4(0.246, 0.080, 0.088, 0.078),
+		Vector4(shin - 0.159, 0.098, 0.106, 0.098), Vector4(shin - 0.119, 0.097, 0.105, 0.097), Vector4(shin - 0.115, 0.084, 0.092, 0.084), Vector4(shin - 0.019, 0.080, 0.088, 0.078),
 	], 8, PI / 8), true, false, [BLACK, PLEAT, BLACK])
 	kit.bare = true
 	kit.paint(LACE, 0.2)
@@ -563,14 +566,14 @@ func _stomper(kit: Facet, limb: int) -> void:
 		kit.quad(low + Vector3(0, 0, 0.038), low - Vector3(0, 0, 0.038), high - Vector3(0, 0, 0.038), high + Vector3(0, 0, 0.038))
 	kit.on(below)
 	for i: int in 3:
-		var down := 0.168 + 0.024 * i
-		var out := 0.081 - 0.04 * (down - 0.15)
+		var down := shin - 0.097 + 0.024 * i
+		var out := 0.080 - 0.001 * i
 		kit.quad(Vector3(out, down + 0.005, -0.030), Vector3(out, down + 0.005, 0.030), Vector3(out, down - 0.005, 0.030), Vector3(out, down - 0.005, -0.030))
 	kit.bare = false
 	# The buckles are on the outside.
 	var way := -45.0 if limb == THIGH else 45.0
 	kit.paint(ZIP, 0.2)
-	kit.on(below, _spot(way, 0.094, 0.126), Vector3(0, -deg_to_rad(way), -PI / 2))
+	kit.on(below, _spot(way, 0.094, shin - 0.139), Vector3(0, -deg_to_rad(way), -PI / 2))
 	_block(kit, Vector3(0.024, 0.010, 0.032), 0.80)
 
 
@@ -578,7 +581,7 @@ func _stomper(kit: Facet, limb: int) -> void:
 func _footwear(kit: Facet, limb: int) -> void:
 	_stomper(kit, limb)
 	var rings := rows(kit, limb + 2, [
-		Vector4(0.040, 0.096, 0.094, 0.094), Vector4(0.066, 0.120, 0.118, 0.116), Vector4(0.096, 0.114, 0.116, 0.112), Vector4(0.116, 0.084, 0.088, 0.084),
+		Vector4(shin - 0.225, 0.096, 0.094, 0.094), Vector4(shin - 0.199, 0.120, 0.118, 0.116), Vector4(shin - 0.169, 0.114, 0.116, 0.112), Vector4(shin - 0.149, 0.084, 0.088, 0.084),
 	], 8, PI / 8)
 	for i: int in range(1, 3):
 		_crumple(rings[i], i, 0.006)
@@ -644,7 +647,7 @@ func _machine(kit: Facet) -> void:
 		_piston(kit, OFF_ARM, _spot(way, 0.066, 0.078), _spot(way, 0.058, upper - 0.030), 0.047)
 	# His elbow is an axle with a brass wheel on either end.
 	kit.on(OFF_ELBOW, Vector3(0, 0, -0.112), Vector3(PI / 2, 0, 0))
-	for part: Array in [[0.0, 0.030, 0.072, CHROME], [0.030, 0.062, 0.088, BRASS], [0.062, 0.162, 0.070, STEEL], [0.162, 0.194, 0.088, BRASS], [0.194, 0.224, 0.072, CHROME]]:
+	for part: Array in [[0.0, 0.030, 0.072, CHROME], [0.030, 0.062, 0.088, IRON], [0.062, 0.162, 0.070, STEEL], [0.162, 0.194, 0.088, IRON], [0.194, 0.224, 0.072, CHROME]]:
 		var wide: float = part[2]
 		kit.paint(part[3])
 		kit.skin([kit.ring(part[0], wide, wide, wide, 8), kit.ring(part[1], wide, wide, wide, 8)])
@@ -792,8 +795,8 @@ static func _strip(kit: Facet, trail: Trail) -> void:
 func _throat(kit: Facet) -> void:
 	kit.grain = 0.05
 	for part: Array in [
-		[rows(kit, CHEST, [Vector4(0.205, 0.078, 0.070, 0.088), Vector4(0.268, 0.070, 0.070, 0.076)], 8, PI / 8), [SKIN, NAPE, NAPE, NAPE, GAP, STEEL, GAP, SKIN]],
-		[rows(kit, CHEST, [Vector4(0.268, 0.070, 0.070, 0.076)], 8, PI / 8) + rows(kit, HEAD, [Vector4(0.032, 0.062, 0.062, 0.066)], 8, PI / 8), [NAPE, NAPE, NAPE, NAPE, GAP, STEEL, GAP, NAPE]],
+		[rows(kit, CHEST, [Vector4(0.205, 0.086, 0.076, 0.098), Vector4(0.268, 0.076, 0.074, 0.084)], 8, PI / 8), [SKIN, NAPE, NAPE, NAPE, GAP, STEEL, GAP, SKIN]],
+		[rows(kit, CHEST, [Vector4(0.268, 0.076, 0.074, 0.084)], 8, PI / 8) + rows(kit, HEAD, [Vector4(0.032, 0.080, 0.082, 0.088)], 8, PI / 8), [NAPE, NAPE, NAPE, NAPE, GAP, STEEL, GAP, NAPE]],
 	]:
 		kit.around = part[1]
 		kit.paint(NAPE)
@@ -959,7 +962,7 @@ func fuss(dt: float) -> void:
 	bones[FAR_FOOT].basis = Basis(Vector3.UP, out) * bones[FAR_FOOT].basis
 	_thumbs_up(smoothstep(0.0, 0.5, _thumb), 1.0 + 0.25 * smoothstep(0.5, 1.0, _thumb))
 	var lit := (1.0 - _dark) * (1.0 + 0.40 * _flare)
-	var at := Vector3(_brink(eye_at.y, eye_at.z), eye_at.y, -eye_at.z)
+	var at := Vector3(_brink(eye_at.y, eye_at.z), eye_at.y, -eye_at.z) * head_size
 	bones[LAMP] = bones[HEAD] * Transform3D(Basis.from_scale(Vector3.ONE * lit), at - at * lit) if lit > 0.05 else GONE
 	_thumb = 0.0
 	_dark = 0.0
@@ -1001,11 +1004,6 @@ func _scan() -> float:
 	return lerpf(SCAN[(i + SCAN.size() - 1) % SCAN.size()], SCAN[i], smoothstep(0.0, 0.16, fmod(at, 1.0)))
 
 
-# A blade that's up leans forward when he aims low, but never back when he aims high, since his face is there.
-func _upright(calm: Vector3) -> Vector3:
-	return along(calm, 0.4 if aim.y < 0.0 else 0.0)
-
-
 # Both arms hang down. The steel one is a load to carry: it pulls straight at the ground, in front of his leg, with its claw
 # open as if a throat were missing in it.
 func _dangle() -> void:
@@ -1043,16 +1041,17 @@ func slash(t: float, by := 1.0) -> void:
 	dials[OPEN] = lerpf(dials[OPEN], 0.0, by)
 
 
-# A freight train. Nothing above the belt knows about it, except for the arms.
+# A freight train. Nothing above the belt knows about it, except for the arms. He keeps his chest to us and the steel arm in
+# front of it, so it's never lost behind the jacket.
 func run() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	var beat := cos(TAU * stride * way)
-	hips(0.0, 0.535, 0.10 * way, 0.48 - 0.08 * beat)
+	hips(0.0, 0.732, 0.10 * way, 0.48 - 0.08 * beat)
 	pace(PISTON, stride * way, 0.095, -0.095, 0.86 if way > 0.0 else 0.70)
-	torso(0.02, 0.10 * beat)
+	torso(0.02, 0.36 + 0.10 * beat)
 	head(-aim.angle() * 0.40, 0.95)
 	var near := swing(-0.25 - 0.45 * beat, 1.25, 0.16, 0.06)
-	var far := swing(0.05 + 0.60 * beat, 1.10, -0.14, -0.04)
+	var far := swing(0.42 + 0.34 * beat, 1.35, -0.02, -0.10)
 	gun(near[0], near[1])
 	off(far[0], far[1])
 	_point(along(Vector3(0.62, 0.78, 0.10), 0.3))
@@ -1062,8 +1061,8 @@ func run() -> void:
 
 # Straight up, like a lift.
 func leap() -> void:
-	hips(0.0, 0.560, 0.0, 0.80)
-	near_foot(-0.060, -0.020, 0.100, 0.90)
+	hips(0.0, stands, 0.0, 0.80)
+	near_foot(-0.060, -0.015, 0.100, 0.90)
 	far_foot(0.060, 0.000, -0.090, 0.90)
 	torso(0.0, 0.10)
 	head(-0.08 - aim.angle() * 0.40, 1.0)
@@ -1071,16 +1070,16 @@ func leap() -> void:
 	shown = 0.9
 
 
-# He waits until it's over.
+# He waits until it's over, with the blade beside him, clear of his face.
 func fall() -> void:
-	hips(0.0, 0.560, -0.02, 0.90)
+	hips(0.0, stands, -0.02, 0.90)
 	near_foot(-0.13, 0.0, 0.105)
 	far_foot(0.13, 0.0, -0.095)
 	dials[TOES] = 0.90
 	dials[SPLAY] = 0.35
 	torso(0.02, 0.10)
 	head(0.10 - aim.angle() * 0.40, 1.05)
-	arms(Vector3(-0.17, -0.36, 0.12), _upright(Vector3(0.35, 1, 0.10)), Vector3(0.25, -0.38, 0.02), 1.0, Vector3(-0.6, -0.3, -0.6), Vector3(0.7, 0.2, -0.7), 0.0)
+	arms(Vector3(-0.17, -0.36, 0.12), Vector3(-0.22, 1, 0.10), Vector3(0.25, -0.38, 0.02), 1.0, Vector3(-0.6, -0.3, -0.6), Vector3(0.7, 0.2, -0.7), 0.0)
 	shown = 0.9
 
 
@@ -1099,7 +1098,7 @@ func land() -> void:
 func flip() -> void:
 	var t := clampf(since / 0.34, 0, 1)
 	dials[SPIN] = TAU * smoothstep(0.0, 1.0, t)
-	hips(0.0, 0.560, 0.0, 0.60)
+	hips(0.0, stands, 0.0, 0.60)
 	near_foot(-0.030, 0.020, 0.090, 0.20)
 	far_foot(0.030, 0.030, -0.090, 0.20)
 	torso(0.0, 0.10)
@@ -1110,9 +1109,9 @@ func flip() -> void:
 # On one knee, with the steel hand dragging behind.
 func slide() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
-	hips(-0.04 * way, 0.330, -0.18 * way, 0.70)
-	near_foot(-0.34 * way, 0.0, 0.110, 1.10 * way)
-	far_foot(0.40 * way, 0.0, -0.090, -0.15 * way)
+	hips(-0.04 * way, 0.440, -0.18 * way, 0.70)
+	near_foot(-0.44 * way, 0.0, 0.110, 1.10 * way)
+	far_foot(0.50 * way, 0.0, -0.090, -0.15 * way)
 	torso(0.16 * way, 0.10)
 	head(-0.05 - aim.angle() * 0.40, 1.0)
 	arms(Vector3(0.24 * way, -0.10, 0.12), along(Vector3(0.45 * way, 1, 0.1), 0.35), Vector3(-0.30 * way, -0.20, -0.10), 1.0, Vector3(-0.2 * way, -1, 0.4), Vector3(-0.8 * way, 0, -0.8), 0.0)
@@ -1121,7 +1120,6 @@ func slide() -> void:
 # Steel fingers go into rock like into butter.
 func cling() -> void:
 	super()
-	dials[HIP_Y] = minf(dials[HIP_Y], 0.52)
 	dials[GAZE] = 1.0
 	dials[NOD] = -aim.angle() * 0.40
 	if grip < 0:
@@ -1171,7 +1169,8 @@ func sulk() -> void:
 	torso(0.42 * off_by, 0.10)
 	head(0.30 * off_by, lerpf(1.35, 1.15, off_by))
 	_dangle()
-	dials[GUN_X] += 0.10 * off_by
+	dials[GUN_X] += 0.02 * off_by
+	dials[GUN_Z] += 0.17 * off_by
 	_droop = 0.62 * off_by
 	_dark = (1.0 if fmod(t, 3.0) > 0.12 or t < 3.0 else 0.4) * off_by
 
