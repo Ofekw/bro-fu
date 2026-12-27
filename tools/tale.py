@@ -65,7 +65,8 @@ def tell(events):
         kind, who, whom = row["event"], row.get("player"), row.get("target")
         means = MEANS.get(row.get("how"), "")
         text = ""
-        if over and kind != "done":
+        # Between two rounds only gifts are news: they're for the next one.
+        if over and kind not in ("done", "perk"):
             continue
         if kind == "go":
             text = "GO" + (", and the canyon lies on its back" if row.get("lies") else "")
@@ -103,7 +104,7 @@ def tell(events):
         elif kind == "prize":
             text = f"a power-up is up for grabs: {row['perk']}"
         elif kind == "perk":
-            text = f"{name(who)} gets the power-up {row['perk']}"
+            text = f"{name(who)} gets the power-up {row['perk']}" + (" for the next round" if over else "")
         elif kind == "recall":
             text = f"{name(who)}'s sword turns round in the air"
         elif kind == "ricochet":

@@ -25,6 +25,9 @@ const HINTS: Array[String] = [
 	"NOTHING STOPS IT BUT BLUE ROCK.",
 	"BLOWS UP WHERE IT STICKS. THROW AGAIN TO SET IT OFF.",
 ]
+## The button that shows what each of them does, as its row in Bindings.ACTIONS: 4 is for slashing and 6 for throwing. Two
+## swords speak for themselves.
+const BUTTONS: Array[int] = [4, -1, 4, 6, 6, 6, 6, 6]
 ## How many somebody can carry. One more pushes out the oldest.
 const MOST := 3
 
@@ -76,11 +79,14 @@ const CRATER := 0.65
 # How fast that throws whoever it doesn't hurt.
 const FLING := 820.0
 
-# The first prize is there when a round starts. The next one comes this long after somebody has taken it, and there are only
-# this many, unless people come back in.
+# The first prize comes up right after GO, once all the free ones are out. The next one comes this long after somebody has
+# taken it, and there are only this many, unless people come back in.
 const PRIZES := 2
 const NEXT := 5.0
-const FIRST := 0.3
+const FIRST := 1.0
+# From the second round on, some get one for free while everybody waits for GO. How long after the map has opened each of them
+# does: with the wooden blocks that count down, see game/sound.gd.
+const GIFTS: Array[float] = [0.15, 0.36, 0.51, 0.69]
 ## How far above the floor a prize hangs, how close somebody has to come, and how long everybody can see it first.
 const HOVER := 24.0
 const TAKE := 20.0
@@ -88,6 +94,8 @@ const SHOWN := 0.4
 # How much sooner than anyone else whoever is behind gets to a prize, in the tenths of a step that paths are measured in.
 # A second is about 200 of those. And how close to somebody and how far from everybody it shouldn't come up.
 const LEAD := 100.0
+# How much more that is for every power-up that somebody else has more than they do.
+const SHARE := 100.0
 const NEAR := 160.0
 const FAR := 420.0
 # How long before it comes up the search for its place begins, how many steps of everybody's ways it works out in a tick, how
@@ -159,6 +167,9 @@ var _dice := RandomNumberGenerator.new()
 var _deck: Array[int] = []
 var _trips: Dictionary[Sword, Trip] = {}
 var _to_come := 0
+# Who gets one for free this round, and how many of them have theirs already.
+var _gifts: Array[int] = []
+var _given := 0
 var _next_in := 0.0
 # The search for the next prize's place: whether it has begun, everybody's ways from where they are, the steps of the map that
 # haven't been weighed yet, and the best so far.
@@ -200,6 +211,10 @@ func open() -> void:
 	_put_back()
 	_to_come = PRIZES
 	_next_in = FIRST
+	_gifts.clear()
+	_given = 0
+	if bout.map > 1:
+		_gifts = _poorest()
 	_world = bout.arena.world
 	_searching = false
 	for body: Fighter in bout.fighters:
@@ -641,6 +656,10 @@ func _offer(dt: float) -> void:
 	var bout := _bout()
 	if not bout.rules.perks or bout.arena.turn:
 		return
+	if _given < _gifts.size() and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
+		var lucky := _gifts[_given]
+		_given += 1
+		give(lucky, _deal(_body(lucky)))
 	if not bout.timed and bout.fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
 		# Whoever is out must not miss anything.
 		_put_back()
@@ -720,8 +739,27 @@ func _deal(needy: Fighter) -> Perk:
 	return chosen as Perk
 
 
-# Whoever has won least, and of those whoever carries least. Someone with a full kit has nothing to gain, so they only count if
-# everybody's is. Nobody if two are level.
+# Everybody who has nothing. If everybody has something, one of those who have the fewest, and of those who have won least.
+func _poorest() -> Array[int]:
+	var bout := _bout()
+	var poor: Array[int] = []
+	var least := [0, 0]
+	for body: Fighter in bout.fighters:
+		var rank := [kits[body.id].size(), 0 if not kits[body.id] else bout.scores[body.side]]
+		if not poor or rank < least:
+			poor.clear()
+			least = rank
+		if rank == least:
+			poor.append(body.id)
+	if not least[0]:
+		return poor
+	if least[0] >= MOST or poor.size() == bout.fighters.size():
+		return []
+	return [poor[_dice.randi_range(0, poor.size() - 1)]]
+
+
+# Whoever carries least, and of those whoever has won least, so that nobody goes a whole match with an ordinary sword. Someone
+# with a full kit has nothing to gain, so they only count if everybody's is. Nobody if two are level.
 func _neediest() -> Fighter:
 	var bout := _bout()
 	var least: Fighter
@@ -730,9 +768,9 @@ func _neediest() -> Fighter:
 	for body: Fighter in bout.fighters:
 		if body.hp <= 0 or (hungry and kits[body.id].size() >= MOST):
 			continue
-		var gap := 0 if not least else bout.scores[body.side] - bout.scores[least.side]
+		var gap := 0 if not least else kits[body.id].size() - kits[least.id].size()
 		if least and not gap:
-			gap = kits[body.id].size() - kits[least.id].size()
+			gap = bout.scores[body.side] - bout.scores[least.side]
 		if not least or gap < 0:
 			least = body
 			level = false
@@ -803,6 +841,15 @@ static func _open_floor(ways: Paths, node: int) -> bool:
 	return true
 
 
+# How much sooner they should get to it than anybody else.
+func _lead_of(needy: Fighter) -> float:
+	var most := 0
+	for body: Fighter in _bout().fighters:
+		if body.hp > 0:
+			most = maxi(most, kits[body.id].size())
+	return LEAD + SHARE * (most - kits[needy.id].size())
+
+
 # The best place is where whoever is behind gets there just a little before anyone else. If nobody is behind, everyone
 # should be there at about the same time.
 func _weigh(place: Vector2, costs: Dictionary[int, float], needy: Fighter) -> void:
@@ -820,7 +867,7 @@ func _weigh(place: Vector2, costs: Dictionary[int, float], needy: Fighter) -> vo
 	if others.is_empty():
 		return
 	var closest := minf(mine, others[0])
-	var off := absf(others[0] - mine - LEAD) if needy else others[mini(1, others.size() - 1)] - others[0]
+	var off := absf(others[0] - mine - _lead_of(needy)) if needy else others[mini(1, others.size() - 1)] - others[0]
 	# Any of the good ones will do, so it isn't always the same.
 	var worth := -off - maxf(0.0, NEAR - closest) * 2.0 - maxf(0.0, closest - FAR) - _dice.randf() * 60.0
 	if closest < Paths.NONE and worth > _best:

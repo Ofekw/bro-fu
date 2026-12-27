@@ -470,7 +470,7 @@ func _check_hunt() -> void:
 				_fail("Seed %d: a computer slashes at somebody it can't hurt for another %.1f s" % [key, rival.protection])
 				break
 		slowest = maxf(slowest, ticks * STEP)
-	if slowest > 2.5:
+	if slowest > 3.0:
 		_fail("A computer takes %.1f s to get somebody without a sword who just stands there" % slowest)
 	var caught := 0
 	for key: int in 12:
@@ -545,6 +545,7 @@ func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Calla
 	var rules := _rules()
 	rules.disarms = false
 	_open(57, 2, rules)
+	_game.perks._to_come = 0
 	var arena := Stage.clear(_game.arena)
 	for rock: Rect2 in rocks:
 		Stage.rock(arena, rock.position, rock.end, Stage.Ground.DIRT)

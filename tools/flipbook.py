@@ -1,7 +1,7 @@
 """Turns whole matches of the sword game into picture books, for testers who can't watch a film.
 
     python tools\\flipbook.py OUT --seed=204 --light=day
-    python tools\\flipbook.py OUT --seed=77 --light=night --seats=person,cpu,person,cpu --rules=tilt:1
+    python tools\\flipbook.py OUT --seed=77 --light=night --seats=guest,cpu,guest,cpu --rules=tilt:1
 
 Every round is in it from GO until a second after its end, so nobody has picked the good moments: two and a half pictures a
 second, twelve to a sheet, each with its time. story.txt beside them tells what happened when, in the same times (tale.py).
@@ -77,7 +77,7 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--seed", default="204")
     parser.add_argument("--light", choices=LIGHTS, default="day")
-    parser.add_argument("--seats", default="person,cpu,person,cpu", help="who plays, as in tests\\drive.gd")
+    parser.add_argument("--seats", default="guest,cpu,guest,cpu", help="who plays, as in tests\\drive.gd")
     parser.add_argument("--rules", default="", help="more house rules, as in tests\\drive.gd")
     parser.add_argument("--rounds", default="", help="only these, such as 3-5")
     parser.add_argument("--drive", action="append", default=[], help="any other flag of tests\\drive.gd")

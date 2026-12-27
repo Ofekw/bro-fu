@@ -4,6 +4,7 @@ extends SceneTree
 # three of them work together.
 
 const Arena = preload("res://game/arena.gd")
+const Bindings = preload("res://game/bindings.gd")
 const Blade = preload("res://game/view/blade.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -43,6 +44,7 @@ func _initialize() -> void:
 	_check_again()
 	_check_carrying()
 	_check_prizes()
+	_check_gifts()
 	_check_behind()
 	_check_outlines()
 	_check_trios()
@@ -51,8 +53,12 @@ func _initialize() -> void:
 
 
 func _check_lists() -> void:
-	if Perks.NAMES.size() != Perk.size() or Perks.HINTS.size() != Perk.size() or Rules.ALL_PERKS != (1 << Perk.size()) - 1:
-		_fail("Every power-up needs a name, a hint and a bit in the rules")
+	var lists := [Perks.NAMES, Perks.HINTS, Perks.BUTTONS]
+	if lists.any(func(list: Array) -> bool: return list.size() != Perk.size()) or Rules.ALL_PERKS != (1 << Perk.size()) - 1:
+		_fail("Every power-up needs a name, a hint, a button and a bit in the rules")
+	for row: int in Perks.BUTTONS:
+		if row >= 0 and Bindings.ACTIONS[row] not in [Controls.ATTACK, Controls.THROW]:
+			_fail("Row %d of the buttons neither slashes nor throws" % row)
 
 
 # --- One at a time -------------------------------------------------------------------------------
@@ -455,12 +461,12 @@ func _check_prizes() -> void:
 	for seed_key: int in [108, 2024, 57]:
 		_match(seed_key, 4)
 		var first := -1
-		for tick: int in 160:
+		for tick: int in 220:
 			_ticks(1)
 			if _game.perks.prize:
 				first = tick
 				break
-		if first < 0 or first > 90:
+		if first < 40 or first > 100:
 			_fail("Seed %d: the first prize comes after %d ticks" % [seed_key, first])
 			continue
 		while _game.phase != Series.Phase.PLAY:
@@ -503,8 +509,42 @@ func _check_prizes() -> void:
 	_game.perks._deal(null)
 
 
-# It comes up where whoever is behind gets to it first, by about half a second.
+# From the second round on, everybody who has nothing gets one before it starts. If everybody has something, one of those who
+# have the fewest does.
+func _check_gifts() -> void:
+	for case: Array in [
+		[1, [0, 0, 0, 0], [0, 0, 0, 0]],
+		[2, [0, 1, 0, 2], [1, 1, 1, 2]],
+		[2, [1, 1, 2, 3], [-1, -1, 2, 3]],
+		[3, [2, 2, 2, 2], [2, 2, 2, 2]],
+		[3, [3, 3, 3, 3], [3, 3, 3, 3]],
+	]:
+		_match(57, 4)
+		var perks := _game.perks
+		_game.map = case[0]
+		for id: int in 4:
+			for perk: int in case[1][id]:
+				perks.give(id, (perk * 3 + id) % Perk.size() as Perk)
+		perks.open()
+		_said.clear()
+		while _game.phase == Series.Phase.READY:
+			_ticks(1)
+		var have := [0, 1, 2, 3].map(func(id: int) -> int: return perks.kits[id].size())
+		var extra: int = have.reduce(func(sum: int, one: int) -> int: return sum + one, 0) - case[1].reduce(func(sum: int, one: int) -> int: return sum + one, 0)
+		for id: int in 4:
+			if case[2][id] >= 0 and have[id] != case[2][id] or have[id] < case[1][id]:
+				_fail("Round %d with %s each starts with %s" % [case[0], case[1], have])
+		if -1 in case[2] and extra != 1:
+			_fail("Round %d with %s each hands out %d, not one" % [case[0], case[1], extra])
+
+
+# It comes up where whoever has the fewest gets to it first, and of those whoever has won least.
 func _check_behind() -> void:
+	for poor: bool in [false, true]:
+		_check_first(poor)
+
+
+func _check_first(poor: bool) -> void:
 	var sooner := 0
 	var tries := 0
 	for key: int in range(100, 112):
@@ -512,9 +552,14 @@ func _check_behind() -> void:
 		_game.scores[1] = 2
 		_game.scores[2] = 2
 		_game.scores[3] = 3
+		if poor:
+			# They've won most, but everybody else has something by now.
+			_game.scores[0] = 3
+			for id: int in range(1, 4):
+				_game.perks.give(id, id as Perk)
 		_game.perks.open()
 		var perks := _game.perks
-		for tick: int in 100:
+		for tick: int in 200:
 			_ticks(1)
 			if perks.prize:
 				break
@@ -527,9 +572,10 @@ func _check_behind() -> void:
 		var others: Array = _game.fighters.slice(1).map(func(body: Fighter) -> int: return costs[ways.node_at(body.center())])
 		tries += 1
 		sooner += int(mine < others.min())
+	var who := "has the fewest" if poor else "is behind"
 	if sooner < tries * 0.75:
-		_fail("Whoever is behind gets there first on only %d of %d maps" % [sooner, tries])
-	print("Whoever is behind gets to the prize first on %d of %d maps" % [sooner, tries])
+		_fail("Whoever %s gets there first on only %d of %d maps" % [who, sooner, tries])
+	print("Whoever %s gets to the prize first on %d of %d maps" % [who, sooner, tries])
 
 
 # --- Together ------------------------------------------------------------------------------------

@@ -552,7 +552,8 @@ func _hand_over(dt: float) -> void:
 
 
 func _fights(id: int) -> bool:
-	return _series.phase == Series.Phase.PLAY and _body(id).hp > 0
+	# Before GO there are free ones.
+	return _series.phase in [Series.Phase.READY, Series.Phase.PLAY] and _body(id).hp > 0
 
 
 func _body(id: int) -> Fighter:

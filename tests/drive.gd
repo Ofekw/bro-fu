@@ -11,7 +11,7 @@ const Powers = preload("res://game/powers.gd")
 const Hud = preload("res://game/hud.gd")
 const Perks = preload("res://game/perks.gd")
 const STEP := 1.0 / 60.0
-const SCHEMES := ["cpu", "late", "person", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const SCHEMES := ["cpu", "late", "person", "guest", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
 const ROBOTS := ["cpu", "late", "person"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN,
@@ -1017,7 +1017,7 @@ func _run() -> void:
 	for id: int in styles.size():
 		match styles[id]:
 			"late": game._brains[id] = Late.new(key, id)
-			"person": game._brains[id] = Person.new(key, id)
+			"person", "guest": game._brains[id] = Person.new(key, id)
 		# Computers go easy on people, so tell them who stands in for one.
 		match_now.controls.seats[id].set(&"used", styles[id] != "cpu")
 	match_now.event.connect(_event)
@@ -1031,7 +1031,7 @@ func _run() -> void:
 			var id := body.id
 			if styles[id] in ROBOTS:
 				continue
-			if styles[id] == "pilot":
+			if styles[id] in ["pilot", "guest"]:
 				_pilot(body, match_now)
 				continue
 			var next := 0
@@ -1247,6 +1247,11 @@ func _pilot(body: Fighter, bout: Series) -> void:
 		seat.release()
 	elif body.hp > 0 or body.head or body.get(&"grave") or picks or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
 		game._brains[body.id].drive(STEP, bout, body, seat)
+		if styles[body.id] == "guest" and seat.pressed & Controls.DODGE and seat.bearing:
+			# A pad dashes the way it's pushed. Only a computer can say where to without that.
+			for key: int in [Controls.LEFT, Controls.RIGHT]:
+				seat.button(key, false)
+			seat.motion(seat.bearing, false)
 	if bout.phase == Series.Phase.PLAY and bout.get(&"bets") and body.id in bout.get(&"bets").asked:
 		_back(body, bout, seat)
 
