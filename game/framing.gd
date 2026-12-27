@@ -8,20 +8,23 @@ const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Relief = preload("res://game/relief.gd")
 
-# In screen pixels: how far the fight can drift before the camera follows, how near the sides of the
-# picture people get before it hurries, and how near before it goes flat out.
-const REST := 160.0
+# In screen pixels: how near the sides of the picture somebody gets before the camera sets off, how much room it then
+# makes beside everybody, and how far off the middle of the picture the fight can still be when it comes to rest.
+const EDGE := 60.0
 const MARGIN := 180.0
-const EDGE := 50.0
+const REST := 320.0
 # The same for the top and the bottom of the picture, which are nearer to each other.
-const REST_DOWN := 90.0
+const EDGE_DOWN := 100.0
 const MARGIN_DOWN := 100.0
-const EDGE_DOWN := 40.0
+const REST_DOWN := 170.0
+# It's there once it's this near, in screen pixels.
+const THERE := 4.0
 # How near the edge somebody at the controls gets before the camera stays with them whatever the others do, in screen
 # pixels. Whoever is the only one there never gets nearer than this many map pixels, because then the camera goes as fast
-# as they do. So they never leave the picture at one edge to turn up at the other.
+# as they do. So they never leave the picture at one edge to turn up at the other. Coming down on a head takes them up to
+# 39 pixels further at once, after the camera has moved that tick, so it has to be more than that.
 const DEAR := 90.0
-const BRINK := 26.0
+const BRINK := 40.0
 # With more of them than this, staying with everybody would keep the picture running to and fro. So it doesn't try, and
 # goes neither up nor down.
 const FEW := 2
@@ -30,9 +33,7 @@ const FEW := 2
 const LEAD := 0.30
 const NOTICE := 0.25
 const EASE := 0.24
-# How much of the way it goes in a second, strolling and hurrying, and its top speed in screen pixels
-# a second.
-const STROLL := 0.8
+# How much of the way it goes in a second, and its top speed in screen pixels a second.
 const HURRY := 4.0
 const TOP_SPEED := 660.0
 # Someone a pixel too close to the side is as bad as this many pixels of sliding.
@@ -62,6 +63,7 @@ class Track:
 	var focus: float
 	var goal: float
 	var speed := 0.0
+	var gliding := false
 	# How far in front of each fighter it's looking.
 	var ahead: Array[float] = []
 	# The middle of the map it's heading for, while the canyon is about to turn.
@@ -90,14 +92,16 @@ class Track:
 		_stay_with(dear)
 		focus = goal
 
+	# The picture rests until somebody gets near its edge. Then it glides all the way, so it needn't set off again soon.
 	# "Dear" are the ones among them who are at the controls. "Only" is where the one is that it mustn't lose, if there's
 	# just one.
 	func follow(dt: float, spots: Array[Vector2], dear: Array[Vector2], only := INF) -> void:
 		pivot = INF
 		var layout := lay_out(spots, margin)
-		var hurry := minf(1.0, overshoot(layout, INF) * zoom / (margin - edge))
 		var left := overshoot(layout, rest)
-		goal += signf(layout.x) * minf(left * lerpf(STROLL, HURRY, hurry), TOP_SPEED / zoom) * dt
+		gliding = left * zoom > THERE and (gliding or _crowded(spots))
+		if gliding:
+			goal += signf(layout.x) * minf(left * HURRY, TOP_SPEED / zoom) * dt
 		_stay_with(dear)
 
 		# A spring that never overshoots takes the corners off.
@@ -174,6 +178,13 @@ class Track:
 	# How much too far away a layout is, if being off its middle by this many screen pixels is fine.
 	func overshoot(layout: Vector2, slip: float) -> float:
 		return maxf(0.0, absf(layout.x) - clampf(layout.y, 0.0, slip / zoom))
+
+	# Whether somebody is near an edge of the picture, or soon will be.
+	func _crowded(spots: Array[Vector2]) -> bool:
+		for i: int in spots.size():
+			if spots[i] != Vector2.INF and absf(wrapf(spots[i][axis] + ahead[i] - goal, -span * 0.5, span * 0.5)) > reach - edge / zoom:
+				return true
+		return false
 
 	func _stay_with(dear: Array[Vector2]) -> void:
 		var layout := lay_out(dear, DEAR)

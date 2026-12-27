@@ -46,6 +46,7 @@ func _initialize() -> void:
 	_check_lost()
 	_check_keys()
 	_check_slide()
+	_check_rim()
 	_check_copies()
 	_check_fall()
 	_check_computers()
@@ -375,6 +376,31 @@ func _check_copies() -> void:
 	flat.free()
 
 
+# Boots take somebody a good way further at once when they come down on a head, and the camera has already moved that tick.
+# Even at the very edge of the picture that doesn't bring the only one at the controls up at the other end.
+func _check_rim() -> void:
+	for way: int in [-1, 1]:
+		_pair(Vector2.ZERO, Vector2(0, 27 * way))
+		_game.controls.seats[1].assign(Controls.CPU)
+		var body := _game.fighters[0]
+		# From higher up it takes them further down the picture, from lower down further up.
+		body.height = 50.0 if way > 0 else 26.0
+		body.rising = -300.0
+		body.ground = null
+		var track := _game._framing._down
+		track.focus = body.center().y - Relief.RISE * body.height - (track.reach - Series.Framing.BRINK) * way
+		track.goal = track.focus
+		track.slack = 0.0
+		_game._framing._show(_game.arena)
+		for tick: int in 30:
+			_ticks(1)
+			if (_shown(body).y - Arena.SCREEN.y * 0.5) * way < 0:
+				_fail("Coming down on a head at the edge brings P1 up at %s" % _shown(body))
+				break
+		if &"boop" not in _said:
+			_fail("P1 misses the head at the edge")
+
+
 # It drops away under them, they come down on it, and it lifts them all off before it stands again. In between the camera
 # goes round the map with the only one at the controls. With four of them, it goes neither up nor down.
 func _check_fall() -> void:
@@ -520,8 +546,7 @@ func _check_matches() -> void:
 			var before := shown
 			shown = Vector2.INF
 			if _game.phase == Series.Phase.PLAY and first.hp > 0:
-				var at := _game.arena.view * first.center() + _game.arena.rise * first.height
-				shown = at.posmodv(Arena.SCREEN)
+				shown = _shown(first)
 				var moved := ((shown - before) / Arena.SCREEN).abs()
 				if before != Vector2.INF and maxf(moved.x, moved.y) > 0.5:
 					_fail("Seed %d: P1 leaves the picture at %s and turns up at %s" % [key, before, shown])
@@ -538,6 +563,11 @@ func _check_matches() -> void:
 					return
 		if _said.count(&"result") < 2:
 			_fail("Seed %d: %d rounds in 60 s" % [key, _said.count(&"result")])
+
+
+# Where somebody is in the picture, which shows the whole map exactly once.
+func _shown(body: Fighter) -> Vector2:
+	return (_game.arena.view * body.center() + _game.arena.rise * body.height).posmodv(Arena.SCREEN)
 
 
 # Two people at these places, as seen from the middle of a map of our own. The round is on and nothing else happens.
@@ -599,7 +629,7 @@ func _ticks(count: int) -> void:
 		if arena.turn and arena.slid:
 			_fail("The canyon turns while the camera is %.1f px off" % arena.slid)
 		slid = wrapf(arena.slid - slid, -arena.height * 0.5, arena.height * 0.5)
-		if absf(slid) > 32:
+		if absf(slid) > 40:
 			_fail("The picture jumps by %.0f px" % slid)
 
 
