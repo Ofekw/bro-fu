@@ -22,6 +22,8 @@ const EDGE_DOWN := 40.0
 # as they do. So they never leave the picture at one edge to turn up at the other.
 const DEAR := 90.0
 const BRINK := 26.0
+# With more of them than this, staying with everybody would keep the picture running to and fro, so it doesn't try.
+const FEW := 2
 # In seconds: how far ahead it looks, how long it takes to believe that someone has turned round, and
 # how long it takes to get going and to stop.
 const LEAD := 0.30
@@ -118,6 +120,7 @@ class Track:
 
 	# Glide to the nearest middle of the map and come to rest on it just in time.
 	func centre(dt: float, left: float) -> void:
+		slack = INF
 		if pivot == INF:
 			pivot = roundf((focus - home) / span) * span + home
 		if left <= dt:
@@ -191,9 +194,10 @@ func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) ->
 		track.ahead.resize(fighters.size())
 		track.ahead.fill(0.0)
 	var spots := _spots(arena, fighters)
-	_across.open(spots, [])
+	var dear := _dear(fighters, spots)
+	_across.open(spots, dear)
 	if _lies(arena):
-		_down.open(spots, _dear(fighters, spots))
+		_down.open(spots, dear)
 	_show(arena)
 
 
@@ -206,24 +210,19 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) 
 		_across.look(i, going.x, dt)
 		_down.look(i, going.y, dt)
 	var spots := _spots(arena, fighters)
+	var dear := _dear(fighters, spots)
+	var only := _only(fighters, dear)
 	if tips_in < INF:
 		_across.centre(dt, tips_in)
 	else:
-		_across.follow(dt, spots, [])
+		_across.follow(dt, spots, dear, only.x)
 	if not _lies(arena):
 		_down.settle()
 	elif arena.world_left <= RETURN:
 		# The canyon starts to get up before the camera moves that tick, so it has to be there on the one before.
 		_down.centre(dt, arena.world_left - dt * 0.5)
 	else:
-		var dear := _dear(fighters, spots)
-		var only := INF
-		if dear.count(Vector2.INF) == dear.size() - 1:
-			for i: int in dear.size():
-				if dear[i] != Vector2.INF:
-					# A hop takes them nearer to the top.
-					only = dear[i].y if fighters[i].hp <= 0 else fighters[i].center().y - Relief.RISE * fighters[i].height
-		_down.follow(dt, spots, dear, only)
+		_down.follow(dt, spots, dear, only.y)
 	_down.unwind()
 	_show(arena)
 
@@ -250,12 +249,27 @@ func _spots(arena: Arena, fighters: Array[Fighter]) -> Array[Vector2]:
 	return spots
 
 
-# The same, with only those who are at the controls.
+# The same, with only those who are at the controls, or nobody if they're too many to stay with.
 func _dear(fighters: Array[Fighter], spots: Array[Vector2]) -> Array[Vector2]:
 	var dear: Array[Vector2] = []
 	for i: int in fighters.size():
 		dear.append(spots[i] if _controls and _controls.seats[fighters[i].id].source != Controls.CPU else Vector2.INF)
+	if dear.size() - dear.count(Vector2.INF) > FEW:
+		dear.fill(Vector2.INF)
 	return dear
+
+
+# Where the only one of them shows this very moment, and INF if it isn't just one.
+func _only(fighters: Array[Fighter], dear: Array[Vector2]) -> Vector2:
+	if dear.count(Vector2.INF) != dear.size() - 1:
+		return Vector2.INF
+	for i: int in dear.size():
+		if dear[i] != Vector2.INF and fighters[i].hp > 0:
+			# A hop takes them nearer to the top.
+			return fighters[i].center() - Vector2(0, Relief.RISE * fighters[i].height)
+		if dear[i] != Vector2.INF:
+			return dear[i]
+	return Vector2.INF
 
 
 func _show(arena: Arena) -> void:

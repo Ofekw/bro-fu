@@ -497,7 +497,7 @@ func _think(brains: Array[Cpu]) -> void:
 
 
 # Computers fight whole rounds there. Nobody gets under the ground or stays in one place, and whoever is the only one at the
-# controls never leaves the picture at the top to turn up at the bottom.
+# controls never leaves the picture at one edge to turn up at the other.
 func _check_matches() -> void:
 	for key: int in 6:
 		var rules := _rules()
@@ -507,19 +507,20 @@ func _check_matches() -> void:
 		var brains := _brains(key)
 		# A computer still plays for them, but the camera can't tell.
 		_game.controls.seats[0].assign(0)
-		var shown := INF
+		var shown := Vector2.INF
 		var spots: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
 		var since := [0, 0, 0, 0]
 		for tick: int in 3600:
 			_think(brains)
 			var first := _game.fighters[0]
 			var before := shown
-			shown = INF
+			shown = Vector2.INF
 			if _game.phase == Series.Phase.PLAY and first.hp > 0:
 				var at := _game.arena.view * first.center() + _game.arena.rise * first.height
-				shown = fposmod(at.y, Arena.SCREEN.y)
-				if before < INF and absf(shown - before) > Arena.SCREEN.y * 0.5:
-					_fail("Seed %d: P1 leaves the picture at %.0f and turns up at %.0f" % [key, before, shown])
+				shown = at.posmodv(Arena.SCREEN)
+				var moved := ((shown - before) / Arena.SCREEN).abs()
+				if before != Vector2.INF and maxf(moved.x, moved.y) > 0.5:
+					_fail("Seed %d: P1 leaves the picture at %s and turns up at %s" % [key, before, shown])
 					return
 			for body: Fighter in _game.fighters:
 				if body.height < _game.arena.relief.at(body.center()) - 0.01:

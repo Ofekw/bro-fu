@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_head_start()
 	_shared_frame()
 	_follow_camera()
+	_stay_with_you()
 	_reserve_return()
 	_rotating_starts()
 	_shared_gun()
@@ -227,6 +228,27 @@ func _follow_camera() -> void:
 			break
 	if absf(stage.on_screen(rival.center()).x - 640) > 640 - Series.Framing.EDGE:
 		_fail("The camera should be back with the fight after a second and a half")
+
+
+# P1 is the only one at the controls and runs once round the map, while the others stand together. The camera goes along, so
+# P1 never leaves the picture at one side to turn up at the other.
+func _stay_with_you() -> void:
+	var inputs := Controls.new()
+	for id: int in 4:
+		inputs.seats[id].assign(Controls.CPU if id else 0)
+	var game := Series.new(inputs, 57, Series.Mode.LAST, _compact())
+	var stage := _room(game)
+	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
+	for id: int in 4:
+		game.fighters[id] = Fighter.new(id, id % 2, Vector2(580 + id * 40, Stage.FLOOR), stage)
+	game._framing = Series.Framing.new(stage, game.fighters, inputs)
+	_ticks(game, 68)
+	inputs.seats[0].button(Controls.RIGHT, true)
+	for tick: int in 300:
+		_ticks(game, 1)
+		if absf(stage.on_screen(game.fighters[0].center()).x - 640) > 640 - Series.Framing.BRINK:
+			_fail("The camera lost P1 on tick %d" % tick)
+			break
 
 
 # How far the picture slides in a tick, in screen pixels.
