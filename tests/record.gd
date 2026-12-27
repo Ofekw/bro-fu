@@ -123,7 +123,7 @@ func _run() -> void:
 		quit(1)
 		return
 	game.series.event.connect(_event)
-	var kits := flags.kits.split(",")
+	var kits: PackedStringArray = flags.kits.split(",")
 	for id: int in kits.size():
 		for perk: String in kits[id].split("+", false):
 			game.series.perks.give(id, Perks.NAMES.find(perk))
