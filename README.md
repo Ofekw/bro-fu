@@ -279,15 +279,15 @@ python tools\standout.py C:\shots\before C:\shots\after --sheet=C:\shots\cuts.jp
 
 A score counts the other places in the picture that catch the eye at least as much, so lower is better. It picked the same winner as the blind judges in all five comparisons it was checked against. It also names the pictures where someone is hardest to find, and `--sheet` saves cut-outs of every fighter, easiest first.
 
-To find out whether four people on a couch can still follow a fight, let the couch test look at the busiest moments of two dozen matches:
+Before you change what anything looks like in the sword game, find out whether four people on a couch can still follow the fight. The couch test finds the busiest moments of two dozen matches, draws them from your working tree and from the version of `main` you started from, and ends with PASSES or DOES NOT PASS:
 
 ```powershell
-python tools\clutter.py draw C:\shots\old --swords --rev=origin/main
-python tools\clutter.py draw C:\shots\new --swords --like=C:\shots\old
-python tools\clutter.py show C:\shots\old C:\shots\new
+python tools\clutter.py gate C:\shots\gate
 ```
 
-It gives you the eyes of each player in turn: sharp on their own fighter, and more and more blurred away from there. FOUND is how many of the others, and of the swords that lie about, somebody still finds that way. It finds the same ones as six blind judges did in 9 cases out of 10. LOUD is how much of whatever catches the eye belongs to the fight. `--each` leaves one thing after another out of the picture, to see what hides people the most, and `--hide=score,sun` tries out a picture without some of them. Leave out `--swords` for the gun game. `pack` turns the pictures into questions for a judge, such as who knocked out whom, and `mark` marks the answers. It needs numpy and Pillow, and it draws for a quarter of an hour, so it's best run on GitHub.
+It gives you the eyes of each player in turn: sharp on their own fighter, and more and more blurred away from there. FOUND is how many of the others, and of the swords that lie about, somebody still finds that way. It finds the same ones as six blind judges did in 9 cases out of 10. LOUD is how much of whatever catches the eye belongs to the fight. `gate.jpg` shows where your version did worst, next to the old one. It needs numpy and Pillow, and it draws for a quarter of an hour, so it's best run on GitHub.
+
+To find out more, use its parts. `draw OUT --swords` makes one set, `--like=OLD` the same moments as in another, and `show OLD NEW` compares them. `--each` leaves one thing after another out of the picture, to see what hides people the most, and `--hide=score,sun` tries out a picture without some of them. Leave out `--swords` for the gun game. `pack` turns the pictures into questions for a judge, such as who knocked out whom, and `mark` marks the answers.
 
 Run any other graphical script out of sight with `python tools\quiet.py --audio-driver Dummy --path . --script tests\hud.gd`.
 

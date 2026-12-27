@@ -3,6 +3,8 @@ extends "drive.gd"
 ## out. tools\clutter.py runs it and compares the pictures: whatever goes when something is left out was its doing.
 ##
 ## --watch=6 prints where everyone and everything is, every so many ticks. That works without a screen too.
+## --bros=0,0,0,0 says which bro from roster.gd each player is, and --band=always, unarmed or never when they have a line
+## round them in their player's color.
 ## --plan=FILE says what to draw. Besides what tools\capture.py puts in one it has "draws", a list of
 ## {"tick":900, "without":["spray", "tags"], "raw":FILE, "still":FILE}. "raw" gets the picture at half size as plain
 ## RGB bytes and "still" gets all of it as a PNG.
@@ -14,7 +16,8 @@ const SCREEN := Vector2(1280, 720)
 const THINGS := {
 	"fighters": ["stage.actors"],
 	"shots": ["stage.shots"],
-	"swords": ["_blades", "stage.blades", "stage.swords"],
+	"swords": ["_blades", "stage.blades", "stage.swords", "stage.beacons"],
+	"verdict": ["stage.verdict"],
 	"prize": ["stage.traces._prize"],
 	"gold": ["stage.traces._gold"],
 	# What's left of the fallen.
@@ -57,6 +60,8 @@ const THINGS := {
 	"stars": ["stage.sky._stars", "stage.sky._falling"],
 	"canyon": ["stage.backdrop"],
 	"score": ["hud._match.board", "hud._match.choice"],
+	# What somebody has picked up, and how the map is about to change.
+	"words": ["hud._match.herald"],
 	"hud": ["hud"],
 }
 
@@ -65,13 +70,21 @@ var _draws := {}
 
 
 func _takes(arg: String) -> bool:
-	if not arg.begins_with("--watch="):
-		return false
-	var step := arg.trim_prefix("--watch=").to_int()
-	if step < 1:
-		return false
-	for tick: int in range(step, 900 * 60 + 1, step):
-		where[tick] = true
+	var value := arg.get_slice("=", 1)
+	# Versions without bros have no such variables, so nothing here may count on them.
+	var model: Script = load("res://game/view/crew/fighter_model.gd")
+	match arg.get_slice("=", 0):
+		"--watch" when value.to_int() > 0:
+			for tick: int in range(value.to_int(), 900 * 60 + 1, value.to_int()):
+				where[tick] = true
+		"--bros":
+			var cast: Array[int] = []
+			cast.assign(Array(value.split(",")).map(func(who: String) -> int: return who.to_int()))
+			model.set(&"cast", cast)
+		"--band" when value in ["always", "unarmed", "never"]:
+			model.set(&"band", ["always", "unarmed", "never"].find(value))
+		_:
+			return false
 	return true
 
 
@@ -223,7 +236,7 @@ func _locate(bout: Series) -> void:
 	var report := {"event":"state", "frame":frame, "map":bout.map, "live":bout.phase == Series.Phase.PLAY,
 		"night":arena.night, "turning":arena.turn != null, "world":arena.world, "fighters":[], "shots":[]}
 	for body: Fighter in bout.fighters:
-		var one := {"player":body.id + 1, "up":body.hp > 0, "at":_places(arena, body.center()), "ammo":body.ammo,
+		var one := {"player":body.id + 1, "up":body.hp > 0, "at":_places(arena, body.center() + _lift(arena, body, 16.0)), "ammo":body.ammo,
 			"undead":body.undead, "shield":body.shielded}
 		if body.hp <= 0 and body.head:
 			one.head = _places(arena, body.head.pos)
@@ -242,11 +255,18 @@ func _locate(bout: Series) -> void:
 		report.swords = []
 		for sword: Variant in bout.get(&"swords"):
 			if not sword.in_hand():
-				report.swords.append({"player":sword.owner + 1, "at":_places(arena, sword.pos), "hot":sword.hot})
+				report.swords.append({"player":sword.owner + 1, "at":_places(arena, sword.pos + _lift(arena, sword)), "hot":sword.hot,
+					"spare":sword.get(&"spare")})
 	if bout.pinata:
 		report.prize = _places(arena, bout.pinata.pos)
 		report.burst = bout.pinata.loose
 	print(JSON.stringify(report))
+
+
+# How far from its place on the map something shows while the canyon lies on its back. Older versions never do that.
+func _lift(arena: Arena, what: Object, half := 0.0) -> Vector2:
+	var tilt: Variant = arena.get(&"tilt")
+	return Vector2(0, -half - 0.75 * what.get(&"height")) * smoothstep(0.1, 0.75, tilt) if tilt else Vector2.ZERO
 
 
 # Everywhere a point of the map shows on the screen, first where it's nearest the middle.

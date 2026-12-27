@@ -1,5 +1,6 @@
 """Measures how easy a busy fight between four players is to follow from the couch.
 
+    python tools\\clutter.py gate OUT                                  does your working tree pass, next to main?
     python tools\\clutter.py draw OUT --swords                         the busiest moments of your working tree
     python tools\\clutter.py draw OUT --swords --rev=origin/main       the same for another version
     python tools\\clutter.py draw NEW --swords --like=OLD              the very same moments as in another set
@@ -20,10 +21,13 @@ by night. Then it draws them over and over and tells you three things:
 
 --each leaves things out one at a time, from the blood to the clouds, to find out what hides people the most.
 
-It draws thousands of pictures, so run it on GitHub, both versions in one go:
+`gate` draws the same moments of the sword game from your working tree and from the version of main that you started from, so
+only your own changes count. It says in one line whether yours is as easy to follow, and saves the two moments that got worse
+the most side by side as gate.jpg.
 
-    python bench.py arm C:\\shots\\mine --minutes=45 "python tools\\clutter.py draw OUT\\old --swords --rev=origin/main"
-        "python tools\\clutter.py draw OUT\\new --swords --like=OUT\\old"
+It draws thousands of pictures, so run it on GitHub:
+
+    python bench.py arm C:\\shots\\mine --minutes=45 "python tools\\clutter.py gate OUT"
 """
 import argparse
 import collections
@@ -56,15 +60,15 @@ SEEDS = "108,204,12,77,31,5,8,41,3,16,22,27,9,14,19,33,2,11,24,7,6,10,15,28"
 LIGHTS = {"day": 1, "night": 2}
 
 # What the fight is about. The rest of the picture is there to look good and stay out of the way.
-MATTERS = ["fighters", "shots", "swords", "beams", "prize", "gold"]
+MATTERS = ["fighters", "shots", "swords", "verdict", "beams", "prize", "gold"]
 # What can be left out one at a time, by the names in clutter.gd.
-THINGS = ["fighters", "shots", "swords", "prize", "tags", "darts", "signs", "score", "spray", "stains", "bodies", "keepsakes", "rubble",
+THINGS = ["fighters", "shots", "swords", "prize", "tags", "darts", "signs", "words", "score", "spray", "stains", "bodies", "keepsakes", "rubble",
           "dust", "sparks", "bursts", "guards", "wakes", "splinters", "confetti", "blasts", "trails", "flashes", "glow", "lamps",
           "targets", "ways", "calls", "beams", "arrows", "loose", "stones", "props", "rock", "calm", "shake", "weather", "clouds",
           "balloons", "train", "viaduct", "valley", "sun", "stars", "canyon", "hud"]
 # How busy a moment is: what each thing that happens adds. Anything new counts as 1.
 WEIGHT = collections.defaultdict(lambda: 1.0, {
-    "ko": 8, "blast": 4, "beam": 4, "world": 3, "roll": 2, "smash": 2, "fall": 2, "crash": 2, "hit": 2, "absorb": 2, "rally": 2,
+    "ko": 8, "disarm": 5, "blast": 4, "beam": 4, "world": 3, "roll": 2, "smash": 2, "fall": 2, "crash": 2, "hit": 2, "absorb": 2, "rally": 2,
     "clash": 2, "stomp": 2, "bite": 2, "rise": 2, "rescue": 2, "pickup": 2, "parry": 2, "knock": 2, "boop": 2, "split": 1.5,
     "loose": 1.5, "dig": 0.7, "throw": 0.7, "slash": 0.5, "fetch": 0.3, "dash": 0.3, "stick": 0.2, "whistle": 0.2,
     **dict.fromkeys(["jump", "land", "flip", "kick", "coil", "hop", "dodge", "miss", "grind", "plough", "volley", "bounce", "empty",
@@ -76,7 +80,7 @@ CHANGES = {
     "dynamite": "a bundle of dynamite went off",
     "stone": "the giant round stone head started to spin or rolled",
     "turn": "the whole canyon turned round or tipped over",
-    "rule": "a new rule began for everyone, such as low gravity (its sign shows at the top)",
+    "rule": "a new rule began for everyone, such as low gravity (its name hangs in the canyon in big letters)",
     "prize": "the hanging prize was burst open, or somebody caught what was in it",
     "glass": "a glass bridge broke",
 }
@@ -126,6 +130,7 @@ def play(project, seed, light, chosen, engine=("--headless",), more=(), limit=28
              f"--rules={rules}", "--detail", f"--watch={WATCH}", *more]
     if chosen["set"]:
         flags.append(f"--set={chosen['set']}")
+    flags += chosen.get("drive", [])
     code, text = quiet.godot([*engine, "--path", project, "--script", DRIVER, "--", *flags], limit)
     lines = [json.loads(line) for line in text.splitlines() if line.startswith("{")]
     if code or not lines or lines[-1]["event"] != "summary":
@@ -162,6 +167,17 @@ def seen(one):
     return places[0] if places else None
 
 
+def lost(state):
+    """Everywhere the swords show that nobody holds, by the number of whose they are. With power-ups somebody can have two of
+    them out there, or throw three at once. Those extra ones are gone as soon as they land, so on their own they don't count."""
+    places, real = {}, set()
+    for one in state.get("swords", []):
+        places.setdefault(one["player"], []).extend(one["at"])  # setdefault returns what's there already, or puts [] there first.
+        if one["at"] and not one.get("spare"):
+            real.add(one["player"])
+    return {player: at for player, at in places.items() if player in real}
+
+
 def truth(match, last):
     """The answers to every question about the two seconds that end at this tick."""
     end = match["states"][last]
@@ -179,12 +195,14 @@ def truth(match, last):
     places = {}
     for one in end["fighters"]:
         places[f"P{one['player']}"] = {"at": one["at"] if one["up"] else one.get("head", []), "in": one["up"]}
-    return {"places": places,
-            "knockouts": [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"]
-                          for event in window if event["event"] == "ko"],
+
+    def pairs(kind):
+        return [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"] for event in window if event["event"] == kind]
+
+    return {"places": places, "knockouts": pairs("ko"), "disarms": pairs("disarm"),
             "unarmed": [f"P{one['player']}" for one in end["fighters"]
                         if one["up"] and not one.get("armed", one["ammo"]) and not one["undead"]],
-            "swords": {f"P{one['player']}": {"at": one["at"], "in": True} for one in end.get("swords", []) if one["at"]},
+            "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
             "shots": sorted({f"P{shot['player']}" for shot in end["shots"] if shot["at"] and not shot["gun"]}),
             "changes": sorted(changes)}
 
@@ -383,6 +401,9 @@ def part(numbers, name, kind=None):
 
 # Somebody counts as found if at most this many other places look more like them. Judges find the same ones.
 RIVALS = 8
+# A change passes unless it costs more points than this, or than one and a half times as much as the number may be off, and
+# unless everything that's just there to look good gets this many times as loud.
+LEAST, MOST_LOUD = 2.0, 1.1
 # How far from where somebody was two looks ago it's still likely that they are, in pixels of the tiny picture.
 ROAMS = 130.0
 # Half of how much of the picture somebody covers there, and how far apart two places have to be to count as two.
@@ -401,7 +422,7 @@ def shrink(rgb):
 def whereabouts(state):
     """Everyone who's still in the fight and every sword that lies about or flies, with every place where they show."""
     found = {f"P{one['player']}": one["at"] for one in state["fighters"] if one["up"] and one["at"]}
-    found.update({f"S{one['player']}": one["at"] for one in state.get("swords", []) if one["at"]})
+    found.update({f"S{player}": at for player, at in lost(state).items()})
     return {name: [(x * TINY[0] // SCREEN[0], y * TINY[1] // SCREEN[1]) for x, y in places] for name, places in found.items()}
 
 
@@ -455,14 +476,17 @@ class Glance:
         for name in self.others:
             if name not in likely:
                 continue
-            # How much more a spot looks like them than like anybody and anything else.
-            score = likely[name] - np.logaddexp.reduce([other for key, other in likely.items() if key != name])
+            # How much more a spot looks like them than like anybody and anything else. The light of a sword is one of the places
+            # that can be taken for a fighter. It's no reason to doubt the fighter's own place, and judges didn't.
+            doubts = [other for key, other in likely.items() if key != name and (name[0] == "S" or key[0] != "S")]
+            score = likely[name] - np.logaddexp.reduce(doubts)
             score = score.reshape(TINY[1], TINY[0])
             if self.before.get(name):
-                x, y = self.before[name][0]
-                across, down = np.abs(xs - x), np.abs(ys - y)
-                # Whoever leaves on one side comes back on the other.
-                away = np.minimum(across, TINY[0] - across) ** 2 + np.minimum(down, TINY[1] - down) ** 2
+                away = np.full(score.shape, np.inf)
+                for x, y in self.before[name]:
+                    across, down = np.abs(xs - x), np.abs(ys - y)
+                    # Whoever leaves on one side comes back on the other.
+                    away = np.minimum(away, np.minimum(across, TINY[0] - across) ** 2 + np.minimum(down, TINY[1] - down) ** 2)
                 score = score - away / (2 * ROAMS ** 2)
             there = max(float(score[around(spot, (4, 5))].max()) for spot in self.places[name])
             for spot in self.places[name]:
@@ -562,14 +586,15 @@ def run_draw(arguments):
         raise Problem(f"{out} is inside a copy of the game, so Godot would import the pictures. Save them somewhere else.")
     out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    chosen = {name: getattr(arguments, name) for name in ("mode", "seats", "rules", "set", "seconds")}
+    chosen = {name: getattr(arguments, name) for name in ("mode", "seats", "rules", "set", "seconds", "drive")}
     if arguments.swords:
         chosen["rules"] = ",".join(filter(None, ["swords:true", chosen["rules"]]))  # filter(None, ...) drops empty texts.
     chosen["hide"] = [thing for thing in arguments.hide.split(",") if thing]
     like = read(Path(arguments.like)) if arguments.like and ":" not in arguments.like[2:] else None
     if like:
         # ** copies the entries in, and later ones win.
-        chosen = {**like["chosen"], **{name: chosen[name] or like["chosen"][name] for name in ("rules", "set")}, "hide": chosen["hide"]}
+        chosen = {**like["chosen"], **{name: chosen[name] or like["chosen"][name] for name in ("rules", "set")},
+                  "hide": chosen["hide"], "drive": chosen["drive"]}
     project = capture.revision(arguments.rev) if arguments.rev else HERE.parent
     if not (project / ".godot").exists():
         capture.import_assets(project)
@@ -582,16 +607,20 @@ def run_draw(arguments):
     else:
         picked = choose(project, arguments, chosen)
         print(f"Found the busiest moments in {time.monotonic() - started:.0f} s.", flush=True)
-    moments, watching, pictures = [], [], {}
-    for number, (busy, last, seed, light) in enumerate(picked, 1):
+    pictures = {}
+
+    def shoot(job):
+        """Draws and measures one moment. Returns what's to keep of it, and everyone who looks round in it."""
+        number, (busy, last, seed, light) = job
+        ticks = [last - SPAN + i * STEP for i in range(FRAMES)]
         with tempfile.TemporaryDirectory(prefix="bro-fu-") as scratch:
             folder = Path(scratch)
             began = time.monotonic()
             match, count = draw(project, seed, light, last, things, chosen, folder)
             drawn = time.monotonic()
             numbers, keep = measure(folder, last, things)
-            ticks = [last - SPAN + i * STEP for i in range(FRAMES)]
             there = [whereabouts(match["states"][tick]) for tick in ticks]
+            watching = []
             for i in PICTURES:
                 for thing in ("", *things):
                     pictures[number, i, thing] = shrink(load(folder / f"{ticks[i]}-{thing}.rgb"))
@@ -602,7 +631,7 @@ def run_draw(arguments):
             you = staying[number % len(staying)]
             looks = glances(folder, last, you, paths)
             sheet(folder, last, looks, out / f"{number:02}.jpg")
-            tick = last - SPAN + 3 * STEP
+            tick = ticks[3]
             glare(keep[tick], folder, tick, out / f"{number:02}-glare.jpg")
             Image.open(folder / "still.png").convert("RGB").save(out / f"{number:02}-still.jpg", quality=90)
             strip = np.concatenate([load(folder / f"{at}-.rgb") for at in ticks])
@@ -611,17 +640,21 @@ def run_draw(arguments):
                 for name in ("", "rest", *things):
                     for at in (tick - WATCH, tick):
                         Image.fromarray(load(folder / f"{at}-{name}.rgb")).save(out / f"{number:02}-raw-{name or 'all'}-{at - tick}.webp", lossless=True)
-        moments.append({"name": f"{number:02}", "seed": seed, "light": light, "tick": last, "busy": round(busy, 1),
-                        "you": you, "looks": looks, "truth": truth(match, last), "paths": paths, "numbers": numbers})
-        if like and moments[-1]["truth"] != like["moments"][number - 1]["truth"]:
+        moment = {"name": f"{number:02}", "seed": seed, "light": light, "tick": last, "busy": round(busy, 1),
+                  "you": you, "looks": looks, "truth": truth(match, last), "paths": paths, "numbers": numbers}
+        if like and moment["truth"] != like["moments"][number - 1]["truth"]:
             print(f"{number:02}: the fight goes differently here than in {arguments.like}, so this isn't quite the same moment.")
         print(f"{number:02}: seed {seed} by {light}, tick {last}, busy {busy:.0f}, what matters has {part(numbers, 'what matters'):.0f}% "
               f"({count} pictures in {drawn - began:.0f} s, measured in {time.monotonic() - drawn:.0f} s)", flush=True)
+        return moment, watching
+
+    with ThreadPoolExecutor(3) as pool:  # Most of the time goes into playing up to there, which takes one core each.
+        moments, watching = zip(*pool.map(shoot, enumerate(picked, 1)))  # zip(*pairs) turns pairs into two lists.
     began = time.monotonic()
-    cases = seek(watching, pictures, things)
+    cases = seek([one for group in watching for one in group], pictures, things)
     for number, moment in enumerate(moments, 1):
         moment["numbers"]["found"] = {thing or "whole": cases[thing].get(number, []) for thing in cases}
-    print(f"Looked for everybody {len(watching)} times in {time.monotonic() - began:.0f} s.", flush=True)
+    print(f"Looked for everybody {sum(map(len, watching))} times in {time.monotonic() - began:.0f} s.", flush=True)
     source = arguments.rev or capture.version(project)
     (out / "clutter.json").write_text(json.dumps({"source": source, "chosen": chosen, "moments": moments}, indent=1), encoding="utf-8")
     print(f"\nSaved to {out} in {time.monotonic() - started:.0f} s. The same moments again: --like="
@@ -662,6 +695,19 @@ def spread(values):
     return statistics.stdev(values) / len(values) ** 0.5 if len(values) > 1 else float("nan")
 
 
+def difference(old, new, kind):
+    """How many more people ("P") or swords ("S") somebody finds in the new set, in points, and how far off that may be."""
+    before, after = (shares(entry, wanted=lambda case, light: case[2][0] == kind) for entry in (old, new))
+    # Moment by moment, because how hard one is to follow varies much more than what a change does to it.
+    both = [after[key] - before[key] for key in before if key in after]
+    if 2 * len(both) > len(before):
+        return statistics.mean(both), spread(both), len(both)
+    if not before or not after:
+        return None
+    doubt = (spread(list(before.values())) ** 2 + spread(list(after.values())) ** 2) ** 0.5
+    return statistics.mean(after.values()) - statistics.mean(before.values()), doubt, 0
+
+
 def show(folders):
     """Prints the numbers of one or more sets side by side."""
     sets = [read(folder) for folder in folders]
@@ -693,11 +739,10 @@ def show(folders):
     look("  their own", lambda case, light: case[2][0] == "S" and case[2][1] == case[0][1])
     for i in range(1, len(sets)):
         for title, kind in (("fighters", "P"), ("swords", "S")):
-            # Moment by moment, because how hard one is to follow varies much more than what a change does to it.
-            old, new = (shares(entry, wanted=lambda case, light: case[2][0] == kind) for entry in (sets[0], sets[i]))
-            both = [new[key] - old[key] for key in old if key in new]
-            if both:
-                print(f"\n{names[i]} against {names[0]}, {title} in the same {len(both)} moments: {statistics.mean(both):+.0f} +-{spread(both):.0f}")
+            found = difference(sets[0], sets[i], kind)
+            if found:
+                where = f"in the same {found[2]} moments" if found[2] else "in other moments"
+                print(f"\n{names[i]} against {names[0]}, {title} {where}: {found[0]:+.0f} +-{found[1]:.0f}")
 
     print("\nLOUD: how much of the loudest 1% of the screen is fighters, their shots and swords, and the prize. More is better.\n")
     line("ALL", lambda numbers: part(numbers, "what matters"))
@@ -727,6 +772,71 @@ def show(folders):
         cells += [mean(sets[0], lambda numbers: part(numbers, thing), light) for light in LIGHTS]
         print(f"  {thing:<18}{f'{statistics.mean(hidden[thing]):+.1f} +-{spread(hidden[thing]):.1f}':>12}"
               + "".join(f"{cell:>{room}.1f}" for cell, room in zip(cells, (8, 8, 8, 12, 8, 8))))
+
+
+def origin():
+    """The version of main that the working tree was built on. bench.py pushes a copy of it to GitHub on top of just that one,
+    and there's no branch called main there."""
+    import capture
+    try:
+        return capture.git("merge-base", "HEAD", "origin/main").decode().strip()
+    except capture.Problem:
+        return "HEAD^"
+
+
+def run_gate(arguments):
+    """Draws the same moments from two versions and says whether the newer one is as easy to follow."""
+    out = arguments.out.resolve()
+    rev = arguments.rev or origin()
+    game = [] if arguments.guns else ["--swords"]
+    more = [f"--drive={flag}" for flag in arguments.drive] + [f"--moments={arguments.moments}"]
+
+    def make(name, *flags):
+        run_draw(options().parse_args(["draw", str(out / name), *game, *more, *flags]))
+        return read(out / name)
+
+    old = make("main", f"--rev={rev}")
+    try:
+        new = make("mine", f"--like={out / 'main'}")
+    except Problem as problem:
+        # New rules can end a match before it gets to that moment.
+        print(f"\nThe same moments don't exist any more, so yours gets its own.\n{problem}\n", flush=True)
+        new = make("mine")
+    print()
+    show([out / "main", out / "mine"])
+    wrong, notes, same = [], [], False
+    for title, kind in (("people", "P"), ("swords nobody holds", "S")):
+        found = difference(old, new, kind)
+        if found:
+            change, doubt, count = found
+            same = same or count > 0
+            notes.append(f"{title} {change:+.0f} +-{doubt:.0f}")
+            if change < -max(LEAST, 1.5 * doubt):
+                wrong.append(f"{title} are harder to find ({change:+.0f} points)")
+    # How loud it gets depends on the fight, so that only counts between two pictures of the same one.
+    for kind in FAINT if same else []:
+        before, after = (statistics.mean(moment["numbers"]["rest"][kind] for moment in entry["moments"]) for entry in (old, new))
+        if after > before * MOST_LOUD:
+            wrong.append(f"everything else {kind} more ({100 * after / before:.0f}%)")
+    Image.fromarray(worst(out, old, new)).save(out / "gate.jpg", quality=90)
+    print(f"\n{'DOES NOT PASS: ' + ', '.join(wrong) if wrong else 'PASSES'}. Found, next to {rev[:10]}: {', '.join(notes)}"
+          f"{'' if same else ', but not in the same fights, so only big differences count'}.\n"
+          f"Look at {out / 'gate.jpg'}: the old version on the left and yours on the right, where yours did worst.")
+    sys.exit(bool(wrong))  # True counts as 1, which says that it failed.
+
+
+def worst(out, old, new):
+    """The two moments in which the new version lost the most, next to the old one."""
+    before, after = shares(old), shares(new)
+    keys = [(moment["seed"], moment["light"], moment["tick"]) for moment in new["moments"]]
+    order = sorted(range(len(keys)), key=lambda i: after.get(keys[i], 0) - before.get(keys[i], 0))[:2]
+    return np.concatenate([np.concatenate([load_still(out / name / f"{i + 1:02}-still.jpg") for name in ("main", "mine")], axis=1)
+                           for i in order])
+
+
+def load_still(path):
+    """A saved picture as an array, or a gray one if there's none."""
+    return np.asarray(Image.open(path)) if path.exists() else np.full((SCREEN[1], SCREEN[0], 3), 90, np.uint8)
 
 
 BRIEF = """# What can you follow from the couch?
@@ -797,15 +907,19 @@ class Swords:
     """The same about the sword game."""
     WHO = """Everyone has one sword of light in that color and nothing
 else. They slash with it or throw it. A thrown sword sticks where it lands and stays there until its owner comes and picks
-it up. Until then its owner can only punch, which knocks others down for a moment but never out."""
+it up. Whoever gets cut while they hold their sword only loses it: it whirls out of their hand and they stagger back.
+Whoever gets cut without it is out. Without a sword all you can do is punch, which knocks others down for a moment but
+never out."""
     ASKS = {
         "now": NOW, "knockouts": KNOCKOUTS,
+        "disarms": "Who cut whose sword out of their hand, from picture 1 to picture 6, so that they lost it but were still in the "
+                   "fight? Give pairs again, the one who did it first, or an empty list.",
         "unarmed": "Who of those still in the fight is without their sword in picture 6?",
         "swords": "Where are the swords that nobody holds in picture 6, whether they fly, stick somewhere or lie about? Give a place "
                   "for each by whose it is, or \"lost\" if you know it's gone but not where to.",
         "changes": CHANGED + "; ".join(f'"{name}": {CHANGES[name]}' for name in ("rock", "turn", "rule", "glass")) + ".",
     }
-    EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "unarmed": ["P3", "P4"],
+    EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "disarms": [["P2", "P3"]], "unarmed": ["P3", "P4"],
                "swords": {"P3": [12, 80], "P4": "lost"}, "changes": ["rock"]}
 
 
@@ -892,7 +1006,8 @@ def run_mark(arguments):
             if ask == "swords":
                 found[ask] = pointed([(answers.get(name, {}).get(ask, {}), key["truth"][name][ask]) for name in names])
             elif ask != "now":
-                found[ask] = overlap([(answers.get(name, {}).get(ask, []), key["truth"][name][ask]) for name in names])
+                # A test from before a question was added has no answer to it.
+                found[ask] = overlap([(answers.get(name, {}).get(ask, []), key["truth"][name].get(ask, [])) for name in names])
         return {**found, "ALL": statistics.mean(mark for mark in found.values() if mark is not None)}  # ** copies the entries in.
 
     if arguments.answers:
@@ -909,9 +1024,16 @@ def run_mark(arguments):
     print(f"\nWhat it blamed: {answers.get('why', '-')}")
 
 
-def main():
+def options():
     parser = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
-    commands = parser.add_subparsers(required=True, metavar="draw|show|pack|mark")
+    commands = parser.add_subparsers(required=True, metavar="gate|draw|show|pack|mark")
+    gate = commands.add_parser("gate", help="does the working tree pass, next to another version?")
+    gate.add_argument("out", type=Path, help="folder for both sets and gate.jpg")
+    gate.add_argument("--rev", help="measure it against this commit or branch instead of the version of main it's built on")
+    gate.add_argument("--guns", action="store_true", help="the gun game instead of the sword game")
+    gate.add_argument("--moments", type=int, default=16, help="how many to look at, as many by day as by night (default 16)")
+    gate.add_argument("--drive", action="append", default=[], metavar="FLAG", help="the same as for draw")
+    gate.set_defaults(run=run_gate)
     make = commands.add_parser("draw", help="draw and measure the busiest moments")
     make.add_argument("out", type=Path, help="folder for the sheets and the numbers")
     make.add_argument("--rev", help="measure this commit or branch instead of the working tree")
@@ -923,6 +1045,8 @@ def main():
     make.add_argument("--seats", default="pilot,pilot,pilot,pilot", help="who plays, as in tests\\drive.gd (default: four people)")
     make.add_argument("--rules", default="", help="house rules, as in tests\\drive.gd")
     make.add_argument("--set", default="", help="variables to set on Main first")
+    make.add_argument("--drive", action="append", default=[], metavar="FLAG",
+                      help="any other flag of tests\\clutter.gd or tests\\drive.gd, such as --drive=--band=never; repeatable")
     make.add_argument("--seconds", type=int, default=80, help="how much of each match to look at")
     make.add_argument("--like", help="the very same moments as in this set, or these: 108:day:1260,204:night:900. It doesn't look for the busiest then")
     make.add_argument("--hide", default="", metavar="THINGS", help="leave these out of every picture, to try out something calmer")
@@ -942,7 +1066,11 @@ def main():
     score.add_argument("pack", type=Path)
     score.add_argument("--answers", action="store_true", help="show every answer beside the truth")
     score.set_defaults(run=run_mark)
-    chosen = parser.parse_args()
+    return parser
+
+
+def main():
+    chosen = options().parse_args()
     chosen.run(chosen)
 
 
