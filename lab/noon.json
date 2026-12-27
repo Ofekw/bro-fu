@@ -1,0 +1,19 @@
+[
+ {
+  "name": "noon",
+  "script": "voiceplay.gd",
+  "start": "go",
+  "nth": 0,
+  "skip": 16.2,
+  "long": 16.9,
+  "flags": [
+   "--seed=76",
+   "--seconds=37",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,solo:true",
+   "--person=0123",
+   "--title=2"
+  ]
+ }
+]

@@ -1,0 +1,162 @@
+[
+ {
+  "name": "silent-perk",
+  "file": "game/sound.gd",
+  "old": "&\"perk\": _warn(_named(kind, Perks.Perk, value), NEWS, _spot(at))",
+  "new": "&\"perk\": pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "silent-shed",
+  "file": "game/sound.gd",
+  "old": "&\"unperk\": _soon(&\"shed\", at, 0.0, 1.0, SHED_WAIT)",
+  "new": "&\"unperk\": pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "silent-gleam",
+  "file": "game/sound.gd",
+  "old": "&\"prize\": _soon(&\"gleam\", at)",
+  "new": "&\"prize\": pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "giant-not-lower",
+  "file": "game/sound.gd",
+  "old": "return 1.0 / FOURTH if _has(id, Perks.Perk.GIANT) else 1.0",
+  "new": "return 1.0",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "twins-alike",
+  "file": "game/sound.gd",
+  "old": "_second[actor] = _both(actor) and not _second.get(actor, true)",
+  "new": "_second[actor] = false",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "pair-not-complete",
+  "file": "game/sound.gd",
+  "old": "_size(actor) * (FOURTH if _both(actor) else 1.0))",
+  "new": "_size(actor))",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "no-whirl-thrown",
+  "file": "game/sound.gd",
+  "old": "_fly(_fighter(actor).sword)\n\t\t\tif not _soft and _has(actor, Perks.Perk.DOUBLE):",
+  "new": "_fly(_fighter(actor).sword)\n\t\t\tif false:",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "no-fan",
+  "file": "game/sound.gd",
+  "old": "if not _soft and _has(actor, Perks.Perk.SPLIT):",
+  "new": "if false:",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "spares-come-home",
+  "file": "game/sound.gd",
+  "old": "if sword and not sword.spare:",
+  "new": "if sword:",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "silent-on-its-way-home",
+  "file": "game/sound.gd",
+  "old": "if sword.age <= 0.0:",
+  "new": "if false:",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "bounces-dont-climb",
+  "file": "game/sound.gd",
+  "old": "if sword and sword.spare else 0.0, _step(value - 1) * _size(actor))",
+  "new": "if sword and sword.spare else 0.0, _size(actor))",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "bores-all-the-time",
+  "file": "game/sound.gd",
+  "old": "and _series.elapsed - _bored.get(actor, -INF) > BORE_GAP:",
+  "new": ":",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "silent-bore",
+  "file": "game/sound.gd",
+  "old": "_soon(&\"bore\", at, 0.0, _size(sword.owner))",
+  "new": "pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "thrown-ones-dig",
+  "file": "game/sound.gd",
+  "old": "if not sword or not sword.hot:",
+  "new": "if true:",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "three-hums",
+  "file": "game/sound.gd",
+  "old": "if fuses.size() < 2 or fuses[-2].left < Perks.FUSE - SAME_HUM:",
+  "new": "if true:",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "hole-in-the-bang",
+  "file": "game/sound.gd",
+  "old": "&\"dig\" when _boom > 0: pass",
+  "new": "&\"dig\" when false: pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "silent-boom",
+  "file": "game/sound.gd",
+  "old": "_soon(kind, at, CRASH_DB if _boom > 0 else 0.0, minf(Perks.BLAST / value, 1.0))",
+  "new": "pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "no-room-for-the-bang",
+  "file": "game/sound.gd",
+  "old": "return _boom > 0 or _series and",
+  "new": "return _series and",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "hum-not-felt",
+  "file": "game/rumble.gd",
+  "old": "&\"hum\": _around(at, 1.5 * value, RATTLE)",
+  "new": "&\"hum\": pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "hum-felt-by-all",
+  "file": "game/rumble.gd",
+  "old": "&\"hum\": _around(at, 1.5 * value, RATTLE)",
+  "new": "&\"hum\": _everyone(RATTLE)",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ }
+]

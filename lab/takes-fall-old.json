@@ -1,0 +1,58 @@
+[
+ {
+  "name": "stem-fall-21",
+  "stems": true,
+  "flags": [
+   "--seed=21",
+   "--seconds=50",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,tilt:3",
+   "--draw=no",
+   "--person=0"
+  ],
+  "rev": "00a14d6e"
+ },
+ {
+  "name": "stem-fall-29",
+  "stems": true,
+  "flags": [
+   "--seed=29",
+   "--seconds=50",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,tilt:3",
+   "--draw=no",
+   "--person=0"
+  ],
+  "rev": "00a14d6e"
+ },
+ {
+  "name": "stem-fall-3",
+  "stems": true,
+  "flags": [
+   "--seed=3",
+   "--seconds=56",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,tilt:3",
+   "--draw=no",
+   "--person=0"
+  ],
+  "rev": "00a14d6e"
+ },
+ {
+  "name": "stem-fall-12",
+  "stems": true,
+  "flags": [
+   "--seed=12",
+   "--seconds=50",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,tilt:3",
+   "--draw=no",
+   "--person=0"
+  ],
+  "rev": "00a14d6e"
+ }
+]

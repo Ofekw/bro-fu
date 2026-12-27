@@ -1,0 +1,69 @@
+[
+ {
+  "name": "stem-desk-47",
+  "stems": true,
+  "flags": [
+   "--seed=47",
+   "--seconds=70",
+   "--mode=desk",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-desk-32",
+  "stems": true,
+  "flags": [
+   "--seed=32",
+   "--seconds=45",
+   "--mode=desk",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-run-26",
+  "stems": true,
+  "flags": [
+   "--seed=26",
+   "--seconds=76",
+   "--mode=run",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-pay-30",
+  "stems": true,
+  "flags": [
+   "--seed=30",
+   "--seconds=50",
+   "--mode=pay",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-solo-18",
+  "stems": true,
+  "flags": [
+   "--seed=18",
+   "--seconds=80",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=solo:true"
+  ]
+ },
+ {
+  "name": "stem-run-56",
+  "stems": true,
+  "flags": [
+   "--seed=56",
+   "--seconds=70",
+   "--mode=run",
+   "--title=2",
+   "--draw=no"
+  ]
+ }
+]

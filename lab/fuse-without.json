@@ -1,0 +1,7 @@
+[
+ {"name": "every hum is the same", "file": "game/sound.gd", "old": "&\"hum_out\" if fuse.whole < Perks.FUSE else &\"hum_lost\" if fuse.whole > Perks.FUSE else kind", "new": "kind", "suite": "sound", "script": "lab/fusedebug.gd"},
+ {"name": "a long hum drowns the next one", "file": "game/sound.gd", "old": "fuses[-2].whole - fuses[-2].left > SAME_HUM", "new": "fuses[-2].left < Perks.FUSE - SAME_HUM", "suite": "sound", "script": "lab/fusedebug.gd"},
+ {"name": "beams make the big bang", "file": "game/sound.gd", "old": "&\"boom\" when value < Perks.BLAST:", "new": "&\"boom\" when value < 1:", "suite": "sound", "script": "lab/fusedebug.gd"},
+ {"name": "beams dig too", "file": "game/sound.gd", "old": "_boom > 0 or at == _bulb: pass", "new": "_boom > 0: pass", "suite": "sound", "script": "lab/fusedebug.gd"},
+ {"name": "a hum goes on after it's been picked up", "file": "game/sound.gd", "old": "func() -> bool: return fuse in fuses, 0.0", "new": "func() -> bool: return true, 0.0", "suite": "sound", "script": "lab/fusedebug.gd"}
+]

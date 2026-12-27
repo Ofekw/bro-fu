@@ -1,0 +1,140 @@
+[
+  {
+    "flags": [
+      "--seed=90",
+      "--mode=last",
+      "--title=2",
+      "--seconds=50",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-last",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=78",
+      "--mode=last",
+      "--title=2",
+      "--seconds=82",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-arc",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=57",
+      "--mode=last",
+      "--rules=light:2,hop_home:true",
+      "--title=1",
+      "--seconds=45",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-heads",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=31",
+      "--mode=last",
+      "--rules=light:1,fists:true,boots:true,cache_amount:1",
+      "--title=1",
+      "--seconds=45",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-fists",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=12",
+      "--mode=last",
+      "--rules=light:1,worlds:32,first:2,special_delay:1",
+      "--title=1",
+      "--seconds=45",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-swing",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=31",
+      "--mode=slayer",
+      "--rules=light:2,shield:true,seconds:15",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-slayer",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=57",
+      "--mode=desk",
+      "--rules=light:1,seconds:15,first:2",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-desk",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=12",
+      "--mode=run",
+      "--rules=light:2,seconds:15,special_delay:1",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-run",
+    "stems": true
+  },
+  {
+    "flags": [
+      "--seed=77",
+      "--mode=pay",
+      "--rules=light:1,shield:true,seconds:15,duration:4",
+      "--title=1",
+      "--seconds=36",
+      "--view=2d",
+      "--draw=no"
+    ],
+    "name": "stem-pay",
+    "stems": true
+  },
+  {
+    "name": "last-mix",
+    "flags": [
+      "--seed=90",
+      "--mode=last",
+      "--title=2",
+      "--seconds=50",
+      "--view=2d",
+      "--draw=no"
+    ]
+  },
+  {
+    "name": "last-mix-music",
+    "flags": [
+      "--seed=90",
+      "--mode=last",
+      "--title=2",
+      "--seconds=50",
+      "--view=2d",
+      "--draw=no",
+      "--mute=Effects"
+    ]
+  }
+]

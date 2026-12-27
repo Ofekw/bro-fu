@@ -1,0 +1,9 @@
+[
+ {
+  "name": "rally-old",
+  "rev": "de38eda",
+  "flags": [
+   "--cues=lab/plans/rally-old.json"
+  ]
+ }
+]

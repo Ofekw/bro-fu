@@ -1,0 +1,34 @@
+[
+ {
+  "name": "a gift is a warning in the countdown too",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"perk\" when _series.phase == Series.Phase.READY: _soon(_named(kind, Perks.Perk, value), at)\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "the blocks step back for a gift",
+  "file": "game/sound.gd",
+  "old": "_safe[blocks] = INF",
+  "new": "pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "no gift is a warning",
+  "file": "game/sound.gd",
+  "old": "&\"perk\": _warn(_named(kind, Perks.Perk, value), NEWS, _spot(at))",
+  "new": "&\"perk\": _soon(_named(kind, Perks.Perk, value), at)",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ },
+ {
+  "name": "gifts in the countdown are silent",
+  "file": "game/sound.gd",
+  "old": "&\"perk\" when _series.phase == Series.Phase.READY: _soon(_named(kind, Perks.Perk, value), at)",
+  "new": "&\"perk\" when _series.phase == Series.Phase.READY: pass",
+  "suite": "sound",
+  "script": "lab/perkdebug.gd"
+ }
+]

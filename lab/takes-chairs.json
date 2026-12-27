@@ -1,0 +1,36 @@
+[
+ {
+  "name": "pay-5-band",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=5",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=2"
+  ]
+ },
+ {
+  "name": "pay-12-band",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=12",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ }
+]

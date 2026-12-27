@@ -1,0 +1,4 @@
+[
+ {"name": "noon-116", "stems": true, "limit": 1200, "fps": 60, "size": "64x36", "flags": ["--seed=116", "--seconds=136", "--mode=last", "--seats=4", "--title=2", "--rules=swords:true,solo:true", "--draw=no", "--person=0"]},
+ {"name": "noon-29", "stems": true, "limit": 1200, "fps": 60, "size": "64x36", "flags": ["--seed=29", "--seconds=129", "--mode=last", "--seats=4", "--title=2", "--rules=swords:true,solo:true", "--draw=no", "--person=0"]}
+]

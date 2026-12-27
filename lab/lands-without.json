@@ -1,0 +1,18 @@
+[
+ {
+  "name": "gold-lands-like-any-sword",
+  "file": "game/sound.gd",
+  "old": "&\"stick_gold\": [&\"prize\", -8.0, 0.0]",
+  "new": "&\"stick_gold\": [&\"sword\", -8.0, 0.0]",
+  "suite": "sound",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "gold-moves-like-any-sword",
+  "file": "game/sound.gd",
+  "old": "&\"here_gold\": [&\"prize\", -9.0, 0.0]",
+  "new": "&\"here_gold\": [&\"sword\", -9.0, 0.0]",
+  "suite": "sound",
+  "script": "lab/calmdebug.gd"
+ }
+]

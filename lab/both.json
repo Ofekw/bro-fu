@@ -1,0 +1,33 @@
+[
+ {
+  "name": "tour",
+  "script": "powertour.gd",
+  "start": "turn",
+  "skip": 0,
+  "till": "end",
+  "flags": [
+   "--mode=slayer",
+   "--seats=2",
+   "--seconds=80",
+   "--rules=swords:true,restless:false,tilt:0,dynamic_camera:false,respawn:1,warm_up:false,music_volume:6,light:1"
+  ]
+ },
+ {
+  "name": "night",
+  "script": "powerplay.gd",
+  "start": "go",
+  "nth": 4,
+  "skip": -1.3,
+  "long": 23.6,
+  "flags": [
+   "--seed=47",
+   "--seconds=112",
+   "--mode=last",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true",
+   "--kits=GIANT+DOUBLE,TWIN+SPLIT,RETURN+BOUNCE,PIERCE+BLAST",
+   "--list=5"
+  ]
+ }
+]

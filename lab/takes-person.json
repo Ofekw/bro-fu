@@ -1,0 +1,58 @@
+[
+ {
+  "name": "stem-sword-21",
+  "stems": true,
+  "flags": [
+   "--seed=21",
+   "--seconds=50",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true",
+   "--title=2",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "stem-sword-29",
+  "stems": true,
+  "flags": [
+   "--seed=29",
+   "--seconds=58",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true",
+   "--title=2",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "stem-sword-25",
+  "stems": true,
+  "flags": [
+   "--seed=25",
+   "--seconds=58",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true",
+   "--title=2",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "stem-sword-3",
+  "stems": true,
+  "flags": [
+   "--seed=3",
+   "--seconds=68",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true",
+   "--title=2",
+   "--draw=no",
+   "--person=0"
+  ]
+ }
+]

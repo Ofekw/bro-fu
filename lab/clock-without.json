@@ -1,0 +1,114 @@
+[
+ {
+  "name": "the clock pushes only what's old",
+  "file": "game/sound.gd",
+  "old": "_push(loud - NEWER, strikes)",
+  "new": "_push(loud - NEWER)",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "the clock pushes kills too",
+  "file": "game/sound.gd",
+  "old": "if voice.playing and (group != &\"kill\" if strikes else",
+  "new": "if voice.playing and (true if strikes else",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "nothing is softer after the clock",
+  "file": "game/sound.gd",
+  "old": "loud = minf(loud, plan[1] + lift + PLACED_DB + CLEAR_DB)",
+  "new": "pass",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "a cut is softer after the clock",
+  "file": "game/sound.gd",
+  "old": " and cue != &\"cut\":",
+  "new": ":",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "a kill is softer after the clock",
+  "file": "game/sound.gd",
+  "old": " and plan[0] != &\"kill\" and cue",
+  "new": " and cue",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "everything stays softer",
+  "file": "game/sound.gd",
+  "old": "\t\t_clear -= dt\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "the bell alone isn't louder",
+  "file": "game/sound.gd",
+  "old": ", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)",
+  "new": ", NEWS)",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "the bell is always louder",
+  "file": "game/sound.gd",
+  "old": "0.0 if _music.waits() else LONE_DB",
+  "new": "LONE_DB",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "the tick alone isn't louder",
+  "file": "game/sound.gd",
+  "old": ", CENTRE, 0.0 if waits else LONE_DB)",
+  "new": ")",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "every tick is louder",
+  "file": "game/sound.gd",
+  "old": "0.0 if waits else LONE_DB)",
+  "new": "LONE_DB)",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "somebody complains while it counts",
+  "file": "game/sound.gd",
+  "old": " and not counts and target",
+  "new": " and target",
+  "suite": "sound",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "nobody complains at all",
+  "file": "game/sound.gd",
+  "old": "var counts := _seconds_left(_series.elapsed) in [1, 2, 3]",
+  "new": "var counts := _seconds_left(_series.elapsed) > 0",
+  "suite": "sound",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "the bell isn't one of them",
+  "file": "game/sound.gd",
+  "old": "&\"tock_high\", &\"toll\"]",
+  "new": "&\"tock_high\"]",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "asks after the bell",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_warn(&\"toll\", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)\n\t\t\t_awe = AWE\n\t\t\t_music.toll(NOON)\n",
+  "new": "\t\t\t_music.toll(NOON)\n\t\t\t_warn(&\"toll\", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)\n\t\t\t_awe = AWE\n",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ }
+]

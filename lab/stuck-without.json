@@ -1,0 +1,74 @@
+[
+ {
+  "name": "silence-instead",
+  "file": "game/audio/music.gd",
+  "old": "var below := db_to_linear(STUCK_DB) if stuck else 1.0",
+  "new": "var below := 0.0 if stuck else 1.0",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "as-loud-as-under-the-canyon",
+  "file": "game/audio/music.gd",
+  "old": "var below := db_to_linear(STUCK_DB) if stuck else 1.0",
+  "new": "var below := 1.0",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "calm-goes-on",
+  "file": "game/audio/music.gd",
+  "old": "if stuck or not menu and series.phase",
+  "new": "if not menu and series.phase",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "waits-to-get-stuck",
+  "file": "game/audio/music.gd",
+  "old": "near or stuck, dt, below",
+  "new": "near, dt, below",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "out-before-it-pops",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_music.dip(POPS) # Then the band is out, on a beat.\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "under-the-canyon-for-good",
+  "file": "game/audio/music.gd",
+  "old": "(gold or _closing())",
+  "new": "_closing()",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "out-of-the-canyon-at-once",
+  "file": "game/audio/music.gd",
+  "old": "not (_dug >= DIG and (gold or _closing()))",
+  "new": "not (gold or _dug >= DIG and _closing())",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "never-stuck",
+  "file": "game/audio/music.gd",
+  "old": "var stuck := gold and series.job.carrier == null",
+  "new": "var stuck := false",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "out-late",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_music.dip(POPS) # Then the band is out, on a beat.\n",
+  "new": "\t\t\t_music.dip() # Then the band is out, on a beat.\n",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ }
+]

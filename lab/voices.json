@@ -1,0 +1,23 @@
+[
+ {
+  "name": "cards",
+  "cards": "lab/cards.json",
+  "clips": "clips"
+ },
+ {
+  "name": "match",
+  "script": "voiceplay.gd",
+  "start": "go",
+  "nth": 5,
+  "skip": -0.4,
+  "long": 31.5,
+  "flags": [
+   "--seed=5",
+   "--seconds=140",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true",
+   "--person=0"
+  ]
+ }
+]

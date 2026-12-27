@@ -1,0 +1,50 @@
+[
+ {
+  "name": "a fist makes it whirl away",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_soon(&\"sock\", at)\n",
+  "new": "\t\t\t_soon(&\"sock\", at)\n\t\t\t_lose(target, at)\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "boots make it whirl away",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"boop\": _soon(kind, at)\n",
+  "new": "\t\t&\"boop\":\n\t\t\t_soon(kind, at)\n\t\t\t_lose(target, at)\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "a cut only lets it drop",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_lose(target, at)\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "a lost sword feels like a fist",
+  "file": "game/rumble.gd",
+  "old": "&\"disarm\": [KNOCK, LOSS]",
+  "new": "&\"disarm\": [KNOCK, KICK]",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "boots feel like a fist",
+  "file": "game/rumble.gd",
+  "old": "&\"boop\": [TAP, SQUASH]",
+  "new": "&\"boop\": [TAP, KICK]",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "boots-get-up",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"boop\": _soon(kind, at)\n",
+  "new": "\t\t&\"boop\":\n\t\t\t_soon(kind, at)\n\t\t\t_down[target] = false\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ }
+]

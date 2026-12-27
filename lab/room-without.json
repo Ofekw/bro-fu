@@ -1,0 +1,34 @@
+[
+ {
+  "name": "no-room-for-fists",
+  "file": "game/sound.gd",
+  "suite": "sound",
+  "script": "lab/calmdebug.gd",
+  "old": "\t\t\t_make_way()\n\t\t\t_soon(&\"sock\", at)",
+  "new": "\t\t\t_soon(&\"sock\", at)"
+ },
+ {
+  "name": "no-room-for-boots",
+  "file": "game/sound.gd",
+  "suite": "sound",
+  "script": "lab/calmdebug.gd",
+  "old": "\t\t&\"boop\":\n\t\t\t_make_way()\n",
+  "new": "\t\t&\"boop\":\n"
+ },
+ {
+  "name": "fists-step-back",
+  "file": "game/sound.gd",
+  "suite": "sound",
+  "script": "lab/calmdebug.gd",
+  "old": "&\"sock\": [&\"duel\"",
+  "new": "&\"sock\": [&\"silly\""
+ },
+ {
+  "name": "boots-step-back",
+  "file": "game/sound.gd",
+  "suite": "sound",
+  "script": "lab/calmdebug.gd",
+  "old": "&\"boop\": [&\"duel\"",
+  "new": "&\"boop\": [&\"silly\""
+ }
+]

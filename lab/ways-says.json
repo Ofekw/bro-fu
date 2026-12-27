@@ -1,0 +1,20 @@
+[
+ {
+  "name": "winners",
+  "file": "game/sound.gd",
+  "old": "\treturn not _among_computers(actor, target, at) and _quip(actor, \"ko\", SAYS_WAIT, _spot(_fighter(actor).center()))",
+  "new": "\treturn false"
+ },
+ {
+  "name": "winners",
+  "file": "game/sound.gd",
+  "old": "if _talked <= 0.0 and target in _series.controls.humans():",
+  "new": "if false:"
+ },
+ {
+  "name": "nobody",
+  "file": "game/sound.gd",
+  "old": "\treturn StringName(\"says_%s_%s\" % [voice, about]) if voice else &\"\"",
+  "new": "\treturn &\"\""
+ }
+]

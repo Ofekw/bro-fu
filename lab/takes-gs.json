@@ -1,0 +1,58 @@
+[
+ {
+  "name": "gs-pay-5",
+  "stems": true,
+  "flags": [
+   "--seed=5",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "gs-pay-12",
+  "stems": true,
+  "flags": [
+   "--seed=12",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "gs-slayer-5",
+  "stems": true,
+  "flags": [
+   "--seed=5",
+   "--seconds=75",
+   "--mode=slayer",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "gs-slayer-12",
+  "stems": true,
+  "flags": [
+   "--seed=12",
+   "--seconds=75",
+   "--mode=slayer",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ }
+]

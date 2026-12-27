@@ -1,0 +1,146 @@
+[
+ {
+  "name": "animals",
+  "ask": "Which animal is this?",
+  "choices": {
+   "rooster": "a rooster",
+   "goat": "a goat",
+   "donkey": "a donkey",
+   "coyote": "a coyote",
+   "cow": "a cow",
+   "cat": "a cat"
+  },
+  "clips": {
+   "call_rooster_1": "rooster",
+   "call_rooster_2": "rooster",
+   "call_goat_1": "goat",
+   "call_goat_2": "goat",
+   "call_donkey_1": "donkey",
+   "call_donkey_2": "donkey",
+   "call_coyote_1": "coyote",
+   "call_coyote_2": "coyote"
+  }
+ },
+ {
+  "name": "things",
+  "ask": "What is this sound?",
+  "choices": {
+   "ball": "a ping-pong ball bouncing",
+   "drill": "a drill",
+   "knives": "a knife being sharpened",
+   "burp": "a burp",
+   "cough": "a cough",
+   "gong": "a gong",
+   "siren": "a siren",
+   "blow": "something heavy hitting the ground"
+  },
+  "clips": {
+   "perk_bounce_1": "ball",
+   "perk_pierce_1": "drill",
+   "perk_twin_1": "knives",
+   "how_bite_1": "burp",
+   "how_blast_1": "cough",
+   "gong_suit_1": "gong",
+   "warning_1": "siren",
+   "turned_tilt_1": "blow"
+  }
+ },
+ {
+  "name": "bros",
+  "ask": "One of these four characters is speaking. Which one is it?",
+  "choices": {
+   "broblem": "a muscle-bound jungle soldier who overdoes everything and roars",
+   "chosen": "a cool man in a long black coat who stays perfectly calm, whatever happens",
+   "brotocol": "a police robot who talks through a radio, with clicks and whirring joints",
+   "bro800": "a killer android with a deep, flat voice and no emotion at all"
+  },
+  "clips": {
+   "says_broblem_ko_1": "broblem",
+   "says_broblem_ko_2": "broblem",
+   "says_broblem_ko_3": "broblem",
+   "says_broblem_robbed_1": "broblem",
+   "says_broblem_robbed_2": "broblem",
+   "says_broblem_win_1": "broblem",
+   "says_chosen_ko_1": "chosen",
+   "says_chosen_ko_2": "chosen",
+   "says_chosen_ko_3": "chosen",
+   "says_chosen_robbed_1": "chosen",
+   "says_chosen_robbed_2": "chosen",
+   "says_chosen_win_1": "chosen",
+   "says_brotocol_ko_1": "brotocol",
+   "says_brotocol_ko_2": "brotocol",
+   "says_brotocol_ko_3": "brotocol",
+   "says_brotocol_robbed_1": "brotocol",
+   "says_brotocol_robbed_2": "brotocol",
+   "says_brotocol_win_1": "brotocol",
+   "says_bro800_ko_1": "bro800",
+   "says_bro800_ko_2": "bro800",
+   "says_bro800_robbed_1": "bro800",
+   "says_bro800_win_1": "bro800"
+  }
+ },
+ {
+  "name": "effort",
+  "ask": "How is this voice speaking?",
+  "choices": {
+   "roar": "roaring or shouting as loud as possible",
+   "normal": "speaking at a normal level",
+   "soft": "speaking softly and calmly",
+   "sob": "crying or sobbing",
+   "flat": "speaking like a machine, on one note"
+  },
+  "clips": {
+   "says_broblem_ko_1": "",
+   "says_broblem_ko_2": "",
+   "says_broblem_ko_3": "",
+   "says_broblem_robbed_1": "",
+   "says_broblem_robbed_2": "",
+   "says_broblem_win_1": "",
+   "says_chosen_ko_1": "",
+   "says_chosen_ko_2": "",
+   "says_chosen_ko_3": "",
+   "says_chosen_robbed_1": "",
+   "says_chosen_robbed_2": "",
+   "says_chosen_win_1": "",
+   "says_brotocol_ko_1": "",
+   "says_brotocol_ko_2": "",
+   "says_brotocol_ko_3": "",
+   "says_brotocol_robbed_1": "",
+   "says_brotocol_robbed_2": "",
+   "says_brotocol_win_1": "",
+   "says_bro800_ko_1": "",
+   "says_bro800_ko_2": "",
+   "says_bro800_robbed_1": "",
+   "says_bro800_win_1": ""
+  }
+ },
+ {
+  "name": "words",
+  "ask": "Describe this sound in one short sentence: who or what makes it, and in which mood.",
+  "tokens": 48,
+  "clips": [
+   "call_rooster_1",
+   "call_goat_1",
+   "call_donkey_1",
+   "call_coyote_1",
+   "perk_bounce_1",
+   "perk_pierce_1",
+   "how_bite_1",
+   "how_blast_1",
+   "gong_suit_1",
+   "warning_1",
+   "says_broblem_ko_1",
+   "says_broblem_robbed_1",
+   "says_broblem_win_1",
+   "says_chosen_ko_1",
+   "says_chosen_robbed_1",
+   "says_chosen_win_1",
+   "says_brotocol_ko_1",
+   "says_brotocol_robbed_1",
+   "says_brotocol_win_1",
+   "says_bro800_ko_1",
+   "says_bro800_robbed_1",
+   "says_bro800_win_1"
+  ]
+ }
+]

@@ -1,0 +1,103 @@
+[
+ {
+  "name": "stem-busy-150",
+  "stems": true,
+  "flags": [
+   "--seed=150",
+   "--seconds=45",
+   "--mode=slayer",
+   "--title=2",
+   "--draw=no",
+   "--rules=first:2,respawn:2"
+  ]
+ },
+ {
+  "name": "stem-busy-120",
+  "stems": true,
+  "flags": [
+   "--seed=120",
+   "--seconds=45",
+   "--mode=slayer",
+   "--title=2",
+   "--draw=no",
+   "--rules=first:2,respawn:2"
+  ]
+ },
+ {
+  "name": "stem-now-100",
+  "stems": true,
+  "flags": [
+   "--seed=100",
+   "--seconds=79",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "rocks-old",
+  "flags": [
+   "--cues=lab/plans/rocks-old.json"
+  ]
+ },
+ {
+  "name": "rocks-new",
+  "flags": [
+   "--cues=lab/plans/rocks-new.json"
+  ]
+ },
+ {
+  "name": "brofu-old",
+  "flags": [
+   "--cues=lab/plans/brofu-old.json"
+  ]
+ },
+ {
+  "name": "brofu-new",
+  "flags": [
+   "--cues=lab/plans/brofu-new.json"
+  ]
+ },
+ {
+  "name": "shots-new",
+  "flags": [
+   "--cues=lab/plans/shots-new.json"
+  ]
+ },
+ {
+  "name": "hits-new",
+  "flags": [
+   "--cues=lab/plans/hits-new.json"
+  ]
+ },
+ {
+  "name": "arena-new",
+  "flags": [
+   "--cues=lab/plans/arena-new.json"
+  ]
+ },
+ {
+  "name": "jobs-new",
+  "flags": [
+   "--cues=lab/plans/jobs-new.json"
+  ]
+ },
+ {
+  "name": "brawl-new",
+  "flags": [
+   "--cues=lab/plans/brawl-new.json"
+  ]
+ },
+ {
+  "name": "heads-new",
+  "flags": [
+   "--cues=lab/plans/heads-new.json"
+  ]
+ },
+ {
+  "name": "pinata-new",
+  "flags": [
+   "--cues=lab/plans/pinata-new.json"
+  ]
+ }
+]

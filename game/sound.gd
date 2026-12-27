@@ -357,6 +357,14 @@ const NEWS := 0.7
 const SHED_WAIT := 0.6
 # The bell for sudden death rings alone for as long as the clock takes from one tick to the next.
 const NOON := 1.0
+# Everybody goes by the clock and its bell, so only a kill may come close to them. Everything else steps back, even if it has
+# only just begun, and what starts up to this long after them is softer. They're louder when the band plays on behind them.
+const CLOCK: Array[StringName] = [&"clack", &"tock_low", &"tock_high", &"toll"]
+const CLEAR := 0.2
+const CLEAR_DB := -6.0
+const LONE_DB := 3.0
+# How long it takes to pull the golden sword out of the rock.
+const POPS := 0.15
 # A sword on its way through rock growls this often. If one starts to hum this soon after another, nobody needs to hear both.
 # An extra one that sticks or bounces is hardly worth a sound.
 const BORE_GAP := 0.16
@@ -562,6 +570,8 @@ var _blow := 0.0
 var _lock := 0.0
 var _awe := 0.0
 var _quiet := false
+# How much longer the clock has the word.
+var _clear := 0.0
 # How loud the loudest of what has just been played still is, and how much softer whatever is happening right now is.
 var _top := SILENT_DB
 var _soft := 0.0
@@ -724,11 +734,16 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	var plan := _plan(cue)
 	var loud := _level(plan, lift)
 	if _series and _series.rules.swords:
+		var strikes := cue in CLOCK
+		if _clear > 0.0 and not strikes and plan[0] != &"kill" and cue != &"cut":
+			loud = minf(loud, plan[1] + lift + PLACED_DB + CLEAR_DB)
 		if (plan[0] in LITTLE or plan[0] in SMALL) and loud < _top - DROWNS:
 			return null
 		_top = maxf(_top, loud)
 		if plan[0] not in LITTLE and loud >= SPEAKS:
-			_push(loud - NEWER)
+			_push(loud - NEWER, strikes)
+		if strikes:
+			_clear = CLEAR
 	var group: Array = _groups[plan[0]]
 	# Voices queue up in the order they were last used. The first idle one gets it, or the oldest if they're all busy.
 	var idle := group.filter(func(one: AudioStreamPlayer2D) -> bool: return not one.playing)
@@ -1154,7 +1169,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# what it earns twice a second.
 		&"fetch" when value == 1:
 			_warn(&"take_gold", NEWS, _spot(at))
-			_music.dip() # Then the band is out, on a beat.
+			_music.dip(POPS) # Then the band is out, on a beat.
 		&"drop":
 			if not _series.job.sword.hot: # Or it has been thrown, and everybody can hear it fly.
 				_soon(&"lost_gold", at, -_soft, 1.0, TICK)
@@ -1199,9 +1214,9 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# The clock has been saying so for three seconds: see _count.
 		&"warning": pass
 		&"sudden":
-			_warn(&"toll", NEWS)
+			_warn(&"toll", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)
 			_awe = AWE
-			_music.stop(NOON)
+			_music.toll(NOON)
 		&"boing" when value == 1: _soon(&"rope", at)
 		&"hum":
 			var fuses := _series.perks.fuses
@@ -1226,7 +1241,9 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_make_way()
 			_soon(kind, at)
 			_lose(target, at)
-			if _talked <= 0.0 and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
+			# Nobody has a word to say about it while the clock counts.
+			var counts := _seconds_left(_series.elapsed) in [1, 2, 3]
+			if _talked <= 0.0 and not counts and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
 				_talked = SULKS
 		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
@@ -1790,12 +1807,12 @@ func _reload(body: Fighter, at: Vector2, shots: int) -> void:
 
 
 # Everyone has to hear this, so everything else makes room for it. The place is one on screen.
-func _warn(cue: StringName, seconds := HUSH, at := CENTRE) -> AudioStreamPlayer2D:
+func _warn(cue: StringName, seconds := HUSH, at := CENTRE, lift := 0.0) -> AudioStreamPlayer2D:
 	if _hush <= 0.0:
 		_step_back(Music.HUSH_DB)
 	_hush = maxf(_hush, seconds)
 	_music.hush(_hush)
-	var voice := play(cue, at)
+	var voice := play(cue, at, lift)
 	if voice:
 		_safe[voice] = INF
 	return voice
@@ -1809,11 +1826,11 @@ func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
 
 
 # Whatever is still ringing steps back until it's no louder than this, unless it has only just begun or has to be heard to
-# its end.
-func _push(most: float) -> void:
+# its end. For the clock everything does, except a kill.
+func _push(most: float, strikes := false) -> void:
 	for group: StringName in _groups:
 		for voice: AudioStreamPlayer2D in _groups[group]:
-			if voice.playing and _safe.get(voice, 0.0) < _now:
+			if voice.playing and (group != &"kill" if strikes else _safe.get(voice, 0.0) < _now):
 				_sink(voice, minf(0.0, most - _frozen.get(voice, voice.volume_db)))
 
 
@@ -1930,6 +1947,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_lock -= moved
 		_aloft -= moved
 		_awe -= dt
+		_clear -= dt
 		_talked -= moved
 		_top -= FADES * dt
 		_now += dt
@@ -1967,7 +1985,8 @@ func _play_due(dt: float) -> void:
 
 
 # Wooden blocks count a map in, and the last seconds of a timed one out. Without that, a clock ticks away the last seconds
-# before sudden death in a sword fight, and with guns the horn goes again for it.
+# before sudden death in a sword fight, or only the very last one if the band doesn't stop for it. With guns the horn goes
+# again.
 func _count() -> void:
 	match _series.phase:
 		Series.Phase.READY:
@@ -1978,10 +1997,13 @@ func _count() -> void:
 					_safe[blocks] = INF # Everyone goes by them, whatever people are given meanwhile.
 		Series.Phase.PLAY when _series.timed or _series.rules.swords:
 			var left := _seconds_left(_series.elapsed)
-			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
-				var second := play(&"clack" if _series.timed else &"tock_low" if left == 2 else &"tock_high")
+			var waits := _series.timed or _music.waits()
+			if left < _seconds_left(_elapsed) and left in ([1, 2, 3] if waits else [1]):
+				var second := play(&"clack" if _series.timed else &"tock_low" if left == 2 else &"tock_high", CENTRE, 0.0 if waits else LONE_DB)
 				if second:
 					_safe[second] = INF
+				if not waits:
+					_music.dip(1.0 + NOON)
 		Series.Phase.PLAY:
 			if _elapsed < _series.sudden and _series.elapsed >= _series.sudden:
 				play(&"warning", CENTRE, 0.0, SCALE[2])

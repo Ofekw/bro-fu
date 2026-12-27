@@ -1,0 +1,30 @@
+[
+ {
+  "name": "no-stick",
+  "file": "game/sound.gd",
+  "old": "&\"stick\": _soon(_blade(kind, actor), at, 0.0 if value < 2 else FELL_DB)",
+  "new": "&\"stick\": pass",
+  "suite": "sound"
+ },
+ {
+  "name": "no-breath",
+  "file": "game/sound.gd",
+  "old": "if group not in LOCKED:",
+  "new": "if false:",
+  "suite": "sound"
+ },
+ {
+  "name": "no-get-up",
+  "file": "game/sound.gd",
+  "old": "if body.hp > 0 and body.daze > WAKE:",
+  "new": "if body.hp > 0:",
+  "suite": "sound"
+ },
+ {
+  "name": "no-cut-first",
+  "file": "game/sound.gd",
+  "old": "_cut = CUT_TIME",
+  "new": "_cut = 0.0",
+  "suite": "sound"
+ }
+]

@@ -1,0 +1,11 @@
+[
+  {"name": "rocks-old", "flags": ["--cues=lab/plans/rocks-old.json"]},
+  {"name": "rocks-new", "flags": ["--cues=lab/plans/rocks-new.json"]},
+  {"name": "brofu-old", "flags": ["--cues=lab/plans/brofu-old.json"]},
+  {"name": "brofu-new", "flags": ["--cues=lab/plans/brofu-new.json"]},
+  {"name": "stem-bro-3", "stems": true, "flags": ["--seed=3", "--seconds=62", "--mode=last", "--title=2", "--draw=no", "--rules=bro_fu:true"]},
+  {"name": "stem-bro-55", "stems": true, "flags": ["--seed=55", "--seconds=64", "--mode=last", "--title=2", "--draw=no", "--rules=bro_fu:true"]},
+  {"name": "stem-bro-47", "stems": true, "flags": ["--seed=47", "--seconds=50", "--mode=last", "--title=2", "--draw=no", "--rules=bro_fu:true"]},
+  {"name": "stem-rock-77", "stems": true, "flags": ["--seed=77", "--seconds=70", "--mode=last", "--title=2", "--draw=no"]},
+  {"name": "stem-rock-43", "stems": true, "flags": ["--seed=43", "--seconds=58", "--mode=last", "--title=2", "--draw=no"]}
+]

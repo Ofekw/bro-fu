@@ -1,0 +1,258 @@
+[
+ {
+  "name": "no clock",
+  "file": "game/sound.gd",
+  "old": "Series.Phase.PLAY when _series.timed or _series.rules.swords:",
+  "new": "Series.Phase.PLAY when _series.timed:",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "no clock with a limit",
+  "file": "game/sound.gd",
+  "old": "Series.Phase.PLAY when _series.timed or _series.rules.swords:",
+  "new": "Series.Phase.PLAY when _series.rules.swords:",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "tock tick tock",
+  "file": "game/sound.gd",
+  "old": "&\"tock_low\" if left == 2 else &\"tock_high\", CENTRE",
+  "new": "&\"tock_high\" if left == 2 else &\"tock_low\", CENTRE",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "blocks for sudden death",
+  "file": "game/sound.gd",
+  "old": "&\"clack\" if _series.timed else &\"tock_low\" if left == 2 else &\"tock_high\", CENTRE",
+  "new": "&\"clack\", CENTRE",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "clock for a limit",
+  "file": "game/sound.gd",
+  "old": "&\"clack\" if _series.timed else &\"tock_low\" if left == 2 else &\"tock_high\", CENTRE",
+  "new": "&\"tock_low\" if left == 2 else &\"tock_high\", CENTRE",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "wrong end",
+  "file": "game/sound.gd",
+  "old": "(float(_series.rules.seconds) if _series.timed else _series.sudden) - elapsed",
+  "new": "float(_series.rules.seconds) - elapsed",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "clock hidden",
+  "file": "game/sound.gd",
+  "old": "\t\t\t\tif second:\n\t\t\t\t\t_safe[second] = INF\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "horn as well",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"warning\": pass\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "no bell",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_warn(&\"toll\", NEWS, CENTRE, 0.0 if _music.waits() else LONE_DB)\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "band back too soon",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_music.toll(NOON)\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "no homecoming",
+  "file": "game/sound.gd",
+  "old": "\t\t\tif sword and sword.called:\n\t\t\t\t_soon(&\"home\", at)\n\t\t\telif sword",
+  "new": "\t\t\tif sword",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "ropes like stones",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"boing\" when value == 1: _soon(&\"rope\", at)\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "stones like ropes",
+  "file": "game/sound.gd",
+  "old": "&\"boing\" when value == 1: _soon(&\"rope\", at)",
+  "new": "&\"boing\": _soon(&\"rope\", at)",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "no silence before",
+  "file": "game/audio/music.gd",
+  "old": " or fight and (_stop > 0.0 or _holds()):",
+  "new": " or fight and _stop > 0.0:",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "no silence after",
+  "file": "game/audio/music.gd",
+  "old": " or fight and (_stop > 0.0 or _holds()):",
+  "new": " or fight and _holds():",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "silence with guns",
+  "file": "game/audio/music.gd",
+  "old": "\treturn counts and _series.rules.swords and not _series.timed and waits()",
+  "new": "\treturn counts and not _series.timed and waits()",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "silence with a limit",
+  "file": "game/audio/music.gd",
+  "old": "\treturn counts and _series.rules.swords and not _series.timed and waits()",
+  "new": "\treturn counts and _series.rules.swords and waits()",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "knocks in the silence",
+  "file": "game/audio/music.gd",
+  "old": "\t\tband = false\n\t\tknocks = false\n",
+  "new": "\t\tband = false\n",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "pause loses them",
+  "file": "game/audio/music.gd",
+  "old": "\telif not paused:\n\t\t_stop = 0.0\n",
+  "new": "\telse:\n\t\t_stop = 0.0\n",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "never over",
+  "file": "game/audio/music.gd",
+  "old": "\telif not paused:\n\t\t_stop = 0.0\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "they stay buried",
+  "file": "game/audio/music.gd",
+  "old": "\t\t\tgo(_dip > 0.0)\n\t\t\t_dug = DIG\n",
+  "new": "\t\t\tgo(_dip > 0.0)\n",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "no new phrase",
+  "file": "game/audio/music.gd",
+  "old": "\t\t\tgo(_dip > 0.0)\n\t\t\t_dug = DIG\n",
+  "new": "\t\t\t_dug = DIG\n",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "closing layer late",
+  "file": "game/audio/music.gd",
+  "old": "db_to_linear(CLOSE_DB) if band and _closing() else 0.0, below if knocks else 0.0])",
+  "new": "0.0, below if knocks else 0.0])",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "bell not felt",
+  "file": "game/rumble.gd",
+  "old": "&\"smash\", &\"sudden\": _everyone(KNOCK)",
+  "new": "&\"smash\": _everyone(KNOCK)",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "always the long one",
+  "file": "game/audio/music.gd",
+  "old": "\treturn not _struck or deciding(_series)",
+  "new": "\treturn true",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "short at match point",
+  "file": "game/audio/music.gd",
+  "old": "\treturn not _struck or deciding(_series)",
+  "new": "\treturn not _struck",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "short in every match but the first",
+  "file": "game/audio/music.gd",
+  "old": "\t\t_struck = false\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "three ticks for the short one",
+  "file": "game/sound.gd",
+  "old": "([1, 2, 3] if waits else [1])",
+  "new": "[1, 2, 3]",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "steps back only at the bell",
+  "file": "game/sound.gd",
+  "old": "\t\t\t\t\t_music.dip(1.0 + NOON)\n",
+  "new": "\t\t\t\t\tpass\n",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "back before the bell",
+  "file": "game/sound.gd",
+  "old": "_music.dip(1.0 + NOON)",
+  "new": "_music.dip()",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "short one leaves them buried",
+  "file": "game/audio/music.gd",
+  "old": "\t\tdip(seconds)\n\t\t_dug = DIG\n",
+  "new": "\t\tdip(seconds)\n",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ },
+ {
+  "name": "closing layer before the bell",
+  "file": "game/audio/music.gd",
+  "old": "_series.sudden if _series.rules.swords else _series.countdown",
+  "new": "_series.countdown",
+  "suite": "sound",
+  "script": "lab/noondebug.gd"
+ }
+]

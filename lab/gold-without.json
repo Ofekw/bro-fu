@@ -1,0 +1,82 @@
+[
+ {
+  "name": "nobody hears who takes it",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"fetch\" when value == 1: _warn(&\"take_gold\", NEWS, _spot(at))\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "it's softer between computers",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"fetch\" when value == 1: _warn(&\"take_gold\", NEWS, _spot(at))\n",
+  "new": "\t\t&\"fetch\" when value == 1: _soon(&\"take_gold\", at)\n",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "its loss is softer between computers",
+  "file": "game/sound.gd",
+  "old": "_soon(&\"lost_gold\", at, -_soft, 1.0, TICK)",
+  "new": "_soon(&\"lost_gold\", at, 0.0, 1.0, TICK)",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "a throw sounds like a loss too",
+  "file": "game/sound.gd",
+  "old": "\t\t\tif not _series.job.sword.hot: # Or it has been thrown, and everybody can hear it fly.\n\t\t\t\t_soon(&\"lost_gold\"",
+  "new": "\t\t\tif true:\n\t\t\t\t_soon(&\"lost_gold\"",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "their own sword whirls away as well",
+  "file": "game/sound.gd",
+  "old": "\tif not _soft and not sword.golden:\n",
+  "new": "\tif not _soft:\n",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "it's heard before the picture moves on",
+  "file": "game/sound.gd",
+  "old": "_soon(&\"lost_gold\", at, -_soft, 1.0, TICK)",
+  "new": "_soon(&\"lost_gold\", at, -_soft)",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "it sticks like any other, but softer",
+  "file": "game/sound.gd",
+  "old": "\t\t\tif sword and sword.golden:\n\t\t\t\t_soon(_blade(kind, sword), at, -_soft)",
+  "new": "\t\t\tif sword and sword.golden:\n\t\t\t\t_soon(_blade(kind, sword), at, FELL_DB)",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "the blade of whoever holds it",
+  "file": "game/sound.gd",
+  "old": "\"gold\" if sword.golden else BLADES",
+  "new": "BLADES",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "the old sounds of the gold",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"carry\", &\"point\": pass\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "nobody hears where it stands next",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"move\": _soon(&\"here_gold\", at)\n",
+  "new": "\t\t&\"move\": pass\n",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ }
+]

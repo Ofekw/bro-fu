@@ -1,0 +1,18 @@
+[
+ {
+  "name": "nobody-hears-a-ping",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"ping\": _soon(_blade(kind, _fighter(target).own), at, 0.0, _size(target)) # Whoever is out can only whisper.\n",
+  "new": "",
+  "suite": "cutdebug",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "it-whispers-in-the-wrong-blade",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"ping\": _soon(_blade(kind, _fighter(target).own), at, 0.0, _size(target)) # Whoever is out can only whisper.\n",
+  "new": "\t\t&\"ping\": _soon(_blade(kind, _fighter(actor).own), at, 0.0, _size(target)) # Whoever is out can only whisper.\n",
+  "suite": "cutdebug",
+  "script": "lab/cutdebug.gd"
+ }
+]

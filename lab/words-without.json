@@ -1,0 +1,226 @@
+[
+ {
+  "name": "too early",
+  "file": "game/sound.gd",
+  "old": "_quip(actor, \"ko\", SAYS_WAIT,",
+  "new": "_quip(actor, \"ko\", 0.2,",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "everybody talks at once",
+  "file": "game/sound.gd",
+  "old": "\t_drop(\"says\")\n\t_queue.append(Cue.new(line",
+  "new": "\t_queue.append(Cue.new(line",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "the dead keep talking",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_cut_short(target)\n",
+  "new": "",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "only what's to come is cut short",
+  "file": "game/sound.gd",
+  "old": "\t\t_step_back(SILENT_DB, [&\"says\"])\n",
+  "new": "",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "only what's ringing is cut short",
+  "file": "game/sound.gd",
+  "old": "\tif id == _speaker:\n\t\t_drop(\"says\")\n",
+  "new": "\tif id == _speaker:\n",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "anybody's death shuts everybody up",
+  "file": "game/sound.gd",
+  "old": "\tif id == _speaker:\n",
+  "new": "\tif true:\n",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "the dead gloat",
+  "file": "game/sound.gd",
+  "old": "actor < 0 or _fighter(actor).hp <= 0:",
+  "new": "actor < 0:",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "computers gloat to nobody",
+  "file": "game/sound.gd",
+  "old": "return not _among_computers(actor, target, at) and _quip(",
+  "new": "return _quip(",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "computers are no heroes",
+  "file": "game/sound.gd",
+  "old": "\t_champion = actor\n\treturn not",
+  "new": "\tif _among_computers(actor, target, at):\n\t\treturn false\n\t_champion = actor\n\treturn not",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "anybody speaks for a side",
+  "file": "game/sound.gd",
+  "old": "return _champion if _champion in standing else",
+  "new": "return",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "a dead hero speaks",
+  "file": "game/sound.gd",
+  "old": "_champion if _champion in standing else",
+  "new": "_champion if _champion in team else",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "the first one speaks, dead or not",
+  "file": "game/sound.gd",
+  "old": "else (standing + team)[0]",
+  "new": "else team[0]",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "nobody's left to speak",
+  "file": "game/sound.gd",
+  "old": "else (standing + team)[0]",
+  "new": "else (standing + [-1])[0]",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "computers complain",
+  "file": "game/sound.gd",
+  "old": " and target in _series.controls.humans() and _quip(target, \"robbed\"",
+  "new": " and _quip(target, \"robbed\"",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "complaints over talk",
+  "file": "game/sound.gd",
+  "old": "if _talked <= 0.0 and not counts",
+  "new": "if not counts",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "one complaint a match",
+  "file": "game/sound.gd",
+  "old": "\t\t_talked -= moved\n",
+  "new": "",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "complaints come at once",
+  "file": "game/sound.gd",
+  "old": "\"robbed\", ROBBED_WAIT,",
+  "new": "\"robbed\", 0.1,",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "the animals win as well",
+  "file": "game/sound.gd",
+  "old": "if _quip(_hero(actor), \"ko\", WIN_WAIT):\n\t\t\t\treturn\n",
+  "new": "_quip(_hero(actor), \"ko\", WIN_WAIT)\n",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "the animals celebrate as well",
+  "file": "game/sound.gd",
+  "old": "if _quip(_hero(actor), \"win\", LANDING + PROUD_WAIT):\n\t\t\t\treturn\n",
+  "new": "_quip(_hero(actor), \"win\", LANDING + PROUD_WAIT)\n",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "over the fanfare",
+  "file": "game/sound.gd",
+  "old": "\"win\", LANDING + PROUD_WAIT",
+  "new": "\"win\", LANDING",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "nothing special about the last one",
+  "file": "game/sound.gd",
+  "old": "_quip(_hero(actor), \"win\", LANDING",
+  "new": "_quip(_hero(actor), \"ko\", LANDING",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "twins sound the same",
+  "file": "game/sound.gd",
+  "old": "return pow(SECOND_BRO, twins.size())",
+  "new": "return 1.0",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "a bang drowns the word",
+  "file": "game/sound.gd",
+  "old": "INF if plan[0] == &\"says\" else _now + SAME",
+  "new": "_now + SAME",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "talk while the picture stands still",
+  "file": "game/sound.gd",
+  "old": "\t\t_play_due(moved)\n",
+  "new": "\t\t_play_due(dt)\n",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "animals say hello",
+  "file": "game/sound.gd",
+  "old": "\tif hello:\n\t\t_hellos",
+  "new": "\tif false:\n\t\t_hellos",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "everybody says hello like the first one",
+  "file": "game/sound.gd",
+  "old": "_hellos[hello] = _tone(id)",
+  "new": "_hellos[hello] = 1.0",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "complaints all the time",
+  "file": "game/sound.gd",
+  "old": "\t\t\t\t_talked = SULKS\n",
+  "new": "\t\t\t\tpass\n",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ },
+ {
+  "name": "a word ends the sulking",
+  "file": "game/sound.gd",
+  "old": "maxf(_talked, wait + QUIET_FOR)",
+  "new": "wait + QUIET_FOR",
+  "suite": "words",
+  "script": "lab/wordsdebug.gd"
+ }
+]

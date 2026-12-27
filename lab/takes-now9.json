@@ -1,0 +1,78 @@
+[
+ {
+  "name": "rally-new",
+  "flags": [
+   "--cues=lab/plans/rally-new.json"
+  ]
+ },
+ {
+  "name": "brawl-new",
+  "flags": [
+   "--cues=lab/plans/brawl-new.json"
+  ]
+ },
+ {
+  "name": "shots-new",
+  "flags": [
+   "--cues=lab/plans/shots-new.json"
+  ]
+ },
+ {
+  "name": "hits-new",
+  "flags": [
+   "--cues=lab/plans/hits-new.json"
+  ]
+ },
+ {
+  "name": "arena-new",
+  "flags": [
+   "--cues=lab/plans/arena-new.json"
+  ]
+ },
+ {
+  "name": "jobs-new",
+  "flags": [
+   "--cues=lab/plans/jobs-new.json"
+  ]
+ },
+ {
+  "name": "shots-old",
+  "flags": [
+   "--cues=lab/plans/shots-old.json"
+  ],
+  "rev": "de38eda"
+ },
+ {
+  "name": "stem-now-109",
+  "stems": true,
+  "flags": [
+   "--seed=109",
+   "--seconds=65",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-120",
+  "stems": true,
+  "flags": [
+   "--seed=120",
+   "--seconds=55",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-35",
+  "stems": true,
+  "flags": [
+   "--seed=35",
+   "--seconds=60",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ }
+]

@@ -1,0 +1,19 @@
+[
+ {
+  "name": "bros",
+  "script": "voiceplay.gd",
+  "start": "go",
+  "nth": 5,
+  "skip": -0.4,
+  "long": 30.0,
+  "flags": [
+   "--seed=1",
+   "--seconds=134",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,solo:true",
+   "--person=0123",
+   "--title=2"
+  ]
+ }
+]

@@ -1,0 +1,107 @@
+[
+ {
+  "name": "pay-5-new",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=5",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=2"
+  ]
+ },
+ {
+  "name": "pay-5-old",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=5",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=2"
+  ],
+  "rev": "df89723885"
+ },
+ {
+  "name": "pay-12-new",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=12",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "pay-12-old",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=12",
+   "--seconds=112",
+   "--mode=pay",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ],
+  "rev": "df89723885"
+ },
+ {
+  "name": "last-91-new",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=91",
+   "--seconds=158",
+   "--mode=last",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=2"
+  ]
+ },
+ {
+  "name": "last-91-old",
+  "stems": true,
+  "limit": 1200,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=91",
+   "--seconds=158",
+   "--mode=last",
+   "--seats=4",
+   "--title=2",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=2"
+  ],
+  "rev": "df89723885"
+ }
+]

@@ -1,0 +1,98 @@
+[
+ {
+  "name": "burst-at-once",
+  "file": "game/sound.gd",
+  "old": "\t\tif _kills and moved:\n",
+  "new": "\t\tif _kills:\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "no-silence",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_silence(series.freeze)\n",
+  "new": "\t\t\tpass\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "queue-runs-on",
+  "file": "game/sound.gd",
+  "old": "\t\t_play_due(moved)\n",
+  "new": "\t\t_play_due(dt)\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "silent-draw",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"draw\": _soon(kind, at)\n",
+  "new": "\t\t&\"draw\": pass\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "old-disarm",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_soon(kind, at)\n\t\t\t_lose(target, at)\n",
+  "new": "\t\t\t_soon(&\"clash_bang\", at)\n\t\t\t_lose(target, at)\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "no-whirl",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_soon(kind, at)\n\t\t\t_lose(target, at)\n",
+  "new": "\t\t\t_soon(kind, at)\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "bang-silenced",
+  "file": "game/sound.gd",
+  "old": "\t\telif _kills and not _quiet and not _burning():\n",
+  "new": "\t\telif _kills and not _quiet:\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "never-back",
+  "file": "game/sound.gd",
+  "old": "\t\t_quiet = _quiet and not moved\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "music-plays-on",
+  "file": "game/sound.gd",
+  "old": "\t_music.rest(seconds)\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "blow-in-the-pads-at-once",
+  "file": "game/rumble.gd",
+  "old": "\t\t\t_cuts.append(Vector2i(actor, target))\n\t\t\treturn\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "no-blow-in-the-pads",
+  "file": "game/rumble.gd",
+  "old": "\t\t\t_feel(cut.y, FELT[&\"ko\"][1])\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ },
+ {
+  "name": "boots-get-up",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"boop\": _soon(kind, at)\n",
+  "new": "\t\t&\"boop\":\n\t\t\t_soon(kind, at)\n\t\t\t_down[target] = false\n",
+  "suite": "sound",
+  "script": "lab/cutdebug.gd"
+ }
+]

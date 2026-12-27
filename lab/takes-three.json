@@ -1,0 +1,43 @@
+[
+ {
+  "stems": true,
+  "limit": 900,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=23",
+   "--seconds=86",
+   "--mode=last",
+   "--seats=4",
+   "--title=2",
+   "--draw=no",
+   "--mute=Music",
+   "--rules=swords:true,solo:true,tilt:0,restless:false",
+   "--person=0123",
+   "--scenes=disarm,punch,boop,kill,disarm,punch,boop,kill,disarm,punch,boop,kill,punch_bare,disarm_thrown,kill_thrown,clash,throw,fetch,slash_glass,dig"
+  ],
+  "name": "three",
+  "script": "cards.gd"
+ },
+ {
+  "stems": true,
+  "limit": 900,
+  "fps": 60,
+  "size": "64x36",
+  "flags": [
+   "--seed=23",
+   "--seconds=86",
+   "--mode=last",
+   "--seats=4",
+   "--title=2",
+   "--draw=no",
+   "--mute=Music",
+   "--rules=swords:true,solo:true,tilt:0,restless:false",
+   "--person=0123",
+   "--scenes=disarm,punch,boop,kill,disarm,punch,boop,kill,disarm,punch,boop,kill,punch_bare,disarm_thrown,kill_thrown,clash,throw,fetch,slash_glass,dig"
+  ],
+  "name": "three-old",
+  "script": "cards.gd",
+  "rev": "df89723885"
+ }
+]

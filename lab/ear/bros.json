@@ -1,0 +1,27 @@
+{
+ "loud": [
+  "a man roaring at the top of his lungs",
+  "a man shouting",
+  "a man speaking loudly",
+  "a man speaking calmly",
+  "a man speaking softly with a breathy voice",
+  "a man whispering"
+ ],
+ "who": [
+  "a muscular soldier roaring in triumph",
+  "a cool man who is never impressed, speaking quietly",
+  "a policeman talking over a radio",
+  "a robot with a deep flat voice",
+  "a man sobbing",
+  "a monster growling",
+  "an announcer"
+ ],
+ "mood": [
+  "an angry voice",
+  "a relaxed voice",
+  "a sad voice",
+  "a voice without any emotion",
+  "a surprised voice",
+  "a tired voice"
+ ]
+}

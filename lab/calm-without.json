@@ -1,0 +1,346 @@
+[
+ {
+  "name": "feet under a bang",
+  "file": "game/sound.gd",
+  "old": "if (plan[0] in LITTLE or plan[0] in SMALL) and",
+  "new": "if plan[0] in SMALL and",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "silent feet in a gunfight",
+  "file": "game/sound.gd",
+  "old": "\tif _series and _series.rules.swords:\n\t\tvar strikes := cue in CLOCK\n",
+  "new": "\tif _series:\n\t\tvar strikes := cue in CLOCK\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a bang that never fades",
+  "file": "game/sound.gd",
+  "old": "\t\t_top -= FADES * dt\n",
+  "new": "",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "no end of splats",
+  "file": "game/sound.gd",
+  "old": "_series.rules.swords and _pieces <= 0",
+  "new": "_series.rules.swords and false",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "few splats in a gunfight",
+  "file": "game/sound.gd",
+  "old": "var enough := _series and _series.rules.swords and _pieces <= 0",
+  "new": "var enough := _pieces <= 0",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "splats only for the first body",
+  "file": "game/sound.gd",
+  "old": "\t_pieces = PIECES\n\tif debris:",
+  "new": "\tif debris:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "nothing steps back",
+  "file": "game/sound.gd",
+  "old": "\t\t\t_push(loud - NEWER, strikes)\n",
+  "new": "\t\t\tpass\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "what belongs together steps back",
+  "file": "game/sound.gd",
+  "old": "_safe[voice] = INF if plan[0] == &\"says\" else _now + SAME",
+  "new": "_safe[voice] = INF if plan[0] == &\"says\" else 0.0",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "something quiet pushes",
+  "file": "game/sound.gd",
+  "old": " and loud >= SPEAKS:",
+  "new": ":",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "rock pushes",
+  "file": "game/sound.gd",
+  "old": "if plan[0] not in LITTLE and loud >= SPEAKS:",
+  "new": "if loud >= SPEAKS:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a gunfight that pushes",
+  "file": "game/sound.gd",
+  "old": "\tvar group: Array = _groups[plan[0]]\n\t# Voices queue",
+  "new": "\tif not (_series and _series.rules.swords) and loud >= SPEAKS:\n\t\t_push(loud - NEWER)\n\tvar group: Array = _groups[plan[0]]\n\t# Voices queue",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a flying sword steps back",
+  "file": "game/sound.gd",
+  "old": "\t\t_safe[voice] = INF\n\t\t_held[voice] = still\n",
+  "new": "\t\t_held[voice] = still\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a warning steps back",
+  "file": "game/sound.gd",
+  "old": "\tif voice:\n\t\t_safe[voice] = INF\n\treturn voice\n",
+  "new": "\treturn voice\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "what stands still doesn't step back",
+  "file": "game/sound.gd",
+  "old": "most - _frozen.get(voice, voice.volume_db)",
+  "new": "most - voice.volume_db",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a clash that leaves everything as it is",
+  "file": "game/sound.gd",
+  "old": "\t\t_silence(_lock)\n\t_make_way()\n",
+  "new": "\t\t_silence(_lock)\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a clash in the air that leaves everything as it is",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"clash\" when value == 2:\n\t\t\t_make_way()\n",
+  "new": "\t\t&\"clash\" when value == 2:\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a parry that leaves everything as it is",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"parry\":\n\t\t\t_make_way()\n",
+  "new": "\t\t&\"parry\":\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a lost sword that leaves everything as it is",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"disarm\":\n\t\t\t_make_way()\n",
+  "new": "\t\t&\"disarm\":\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "an explosion that leaves everything as it is",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"boom\":\n\t\t\t_make_way()\n",
+  "new": "\t\t&\"boom\":\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a kill that leaves everything as it is",
+  "file": "game/sound.gd",
+  "old": "\t\t_awe = AWE\n\telse:\n\t\t_step_back(STEP_BACK_DB)",
+  "new": "\t\tpass\n\telse:\n\t\t_step_back(STEP_BACK_DB)",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers as loud as people",
+  "file": "game/sound.gd",
+  "old": "_soft = AMONG_DB if soft else 0.0",
+  "new": "_soft = 0.0",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers softer right beside somebody",
+  "file": "game/sound.gd",
+  "old": "at).length() < BESIDE)",
+  "new": "at).length() < 0.0)",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers softer against people",
+  "file": "game/sound.gd",
+  "old": "if actor in people or target in people:",
+  "new": "if actor in people:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "people softer",
+  "file": "game/sound.gd",
+  "old": "if actor in people or target in people:",
+  "new": "if target in people:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers softer for the dead",
+  "file": "game/sound.gd",
+  "old": "return body.hp > 0 and body.id in people)",
+  "new": "return body.id in people)",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers that can be heard running",
+  "file": "game/sound.gd",
+  "old": "if not soft or kind not in UNSEEN:",
+  "new": "if true:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a computer that lands silently",
+  "file": "game/sound.gd",
+  "old": " and not _down.has(actor) and",
+  "new": " and",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers that drop softly",
+  "file": "game/sound.gd",
+  "old": " and _aloft <= 0.0 and",
+  "new": " and",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers that whirl",
+  "file": "game/sound.gd",
+  "old": "\t\t\tif not _soft and _has(actor, Perks.Perk.DOUBLE):\n\t\t\t\t_soon(&\"whirl\", at)\n\t\t\tif not _soft and _has(actor, Perks.Perk.GIANT):",
+  "new": "\t\t\tif _has(actor, Perks.Perk.DOUBLE):\n\t\t\t\t_soon(&\"whirl\", at)\n\t\t\tif not _soft and _has(actor, Perks.Perk.GIANT):",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers that heave",
+  "file": "game/sound.gd",
+  "old": "if not _soft and _has(actor, Perks.Perk.GIANT):",
+  "new": "if _has(actor, Perks.Perk.GIANT):",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers that fan",
+  "file": "game/sound.gd",
+  "old": "if not _soft and _has(actor, Perks.Perk.SPLIT):",
+  "new": "if _has(actor, Perks.Perk.SPLIT):",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers that lose their swords aloud",
+  "file": "game/sound.gd",
+  "old": "\tif not _soft and not sword.golden:\n",
+  "new": "\tif not sword.golden:\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "everybody waits for computers",
+  "file": "game/sound.gd",
+  "old": "\tif not _soft:\n\t\t_lock = Fighter.LOCK_TIME\n",
+  "new": "\tif true:\n\t\t_lock = Fighter.LOCK_TIME\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "everything makes way for computers",
+  "file": "game/sound.gd",
+  "old": "\tif not _soft:\n\t\t_awe = AWE\n",
+  "new": "\tif true:\n\t\t_awe = AWE\n",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a kill that's softer among computers",
+  "file": "game/sound.gd",
+  "old": "var soft := kind != &\"ko\" and ",
+  "new": "var soft := ",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a dive everybody hears",
+  "file": "game/sound.gd",
+  "old": "\t\t\tif _looms(_fighter(actor)):",
+  "new": "\t\t\tif true:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a dive nobody hears",
+  "file": "game/sound.gd",
+  "old": "\t\t\tif _looms(_fighter(actor)):",
+  "new": "\t\t\tif false:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a dive heard from below",
+  "file": "game/sound.gd",
+  "old": "absf(way.x) < UNDER and way.y * body.down > 0.0:",
+  "new": "absf(way.x) < UNDER:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a computer that dives on somebody silently",
+  "file": "game/sound.gd",
+  "old": " or _soft and rival.id not in _series.controls.humans():",
+  "new": " or _soft:",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "computers that dive on each other aloud",
+  "file": "game/sound.gd",
+  "old": " or _soft and rival.id not in _series.controls.humans():",
+  "new": ":",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a swing as loud as a fall",
+  "file": "game/sound.gd",
+  "old": "\treturn TURN_DB if _series and",
+  "new": "\treturn 0.0 if _series and",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a fall as soft as a swing",
+  "file": "game/sound.gd",
+  "old": "_series.rules.swords and _world != Rules.World.TILT else 0.0",
+  "new": "_series.rules.swords else 0.0",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ },
+ {
+  "name": "a swing that locks back into place",
+  "file": "game/sound.gd",
+  "old": "&\"turned\" when value or not _turn_db():",
+  "new": "&\"turned\":",
+  "suite": "calm",
+  "script": "lab/calmdebug.gd"
+ }
+]

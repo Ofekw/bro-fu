@@ -1,0 +1,58 @@
+[
+ {
+  "name": "never-stops",
+  "file": "game/audio/music.gd",
+  "old": "_plays_on < LEAVE or _stop > 0.0",
+  "new": "_plays_on < -99.0 or _stop > 0.0",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "stops-at-once",
+  "file": "game/audio/music.gd",
+  "old": "const LOOSE := 0.6\n",
+  "new": "const LOOSE := 0.1\n",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "off-the-beat",
+  "file": "game/audio/music.gd",
+  "old": "_until_beat(LOOSE) if series.job.carrier",
+  "new": "LOOSE + 0.3 if series.job.carrier",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "starts-for-a-moment",
+  "file": "game/audio/music.gd",
+  "old": "(_plays_on < LEAVE or _stop > 0.0)",
+  "new": "_plays_on < LEAVE",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "starts-too-late",
+  "file": "game/audio/music.gd",
+  "old": "const TAKEN := 0.37\n",
+  "new": "const TAKEN := 0.6\n",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "calm-goes-on",
+  "file": "game/audio/music.gd",
+  "old": "or fight and (_stop > 0.0 or _holds()):\n\t\tcalm = 0.0\n",
+  "new": "or fight and (_stop > 0.0 or _holds()):\n\t\tcalm = 0.0 if not series.job else 1.0\n",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ },
+ {
+  "name": "music-into-the-next-map",
+  "file": "game/audio/music.gd",
+  "old": "\telif not paused:\n\t\t_plays_on = 0.0\n",
+  "new": "",
+  "suite": "sound",
+  "script": "lab/golddebug.gd"
+ }
+]

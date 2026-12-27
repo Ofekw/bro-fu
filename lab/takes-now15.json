@@ -1,0 +1,98 @@
+[
+ {
+  "name": "stem-bones-120",
+  "stems": true,
+  "flags": [
+   "--seed=120",
+   "--seconds=66",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-bones-50",
+  "stems": true,
+  "flags": [
+   "--seed=50",
+   "--seconds=50",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-bones-34",
+  "stems": true,
+  "flags": [
+   "--seed=34",
+   "--seconds=59",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-bones-135",
+  "stems": true,
+  "flags": [
+   "--seed=135",
+   "--seconds=54",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-bones-188",
+  "stems": true,
+  "flags": [
+   "--seed=188",
+   "--seconds=48",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-bones-41",
+  "stems": true,
+  "flags": [
+   "--seed=41",
+   "--seconds=66",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-bones-92",
+  "stems": true,
+  "flags": [
+   "--seed=92",
+   "--seconds=64",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ },
+ {
+  "name": "stem-bones-154",
+  "stems": true,
+  "flags": [
+   "--seed=154",
+   "--seconds=53",
+   "--mode=last",
+   "--title=2",
+   "--draw=no",
+   "--rules=light:2,zombies:true"
+  ]
+ }
+]

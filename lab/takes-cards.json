@@ -1,0 +1,21 @@
+[
+  {
+    "stems": true,
+    "limit": 900,
+    "fps": 60,
+    "size": "64x36",
+    "flags": [
+      "--seed=23",
+      "--seconds=170",
+      "--mode=last",
+      "--seats=4",
+      "--title=2",
+      "--draw=no",
+      "--mute=Music",
+      "--rules=swords:true,solo:true,tilt:0,restless:false",
+      "--person=0123"
+    ],
+    "name": "cards",
+    "script": "cards.gd"
+  }
+]

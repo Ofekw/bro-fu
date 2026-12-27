@@ -1,0 +1,122 @@
+[
+ {
+  "name": "no boom when the rock hits",
+  "file": "game/sound.gd",
+  "old": "\t\t&\"bang\":\n\t\t\t# The song",
+  "new": "\t\t&\"bang\" when false:\n\t\t\t# The song",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "a second boom at the end of the turn",
+  "file": "game/sound.gd",
+  "old": "&\"turned\" when _world == Rules.World.TILT:",
+  "new": "&\"turned\" when _world == Rules.World.TILT and value < 0:",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "a latch that lands like a canyon",
+  "file": "game/sound.gd",
+  "old": "play(&\"turned_tilt\" if value else &\"stood_tilt\")",
+  "new": "play(&\"turned_tilt\")",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the latch takes the first beat away",
+  "file": "game/sound.gd",
+  "old": "_music.go(value != 0)",
+  "new": "_music.go(true)",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "everyone drops at once",
+  "file": "game/sound.gd",
+  "old": "actor * PLOP_GAP)",
+  "new": "0.0)",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "nobody's drop is heard",
+  "file": "game/sound.gd",
+  "old": "_aloft = DROP_TIME if value else 0.0",
+  "new": "_aloft = 0.0",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "they drop when it stands up too",
+  "file": "game/sound.gd",
+  "old": "_aloft = DROP_TIME if value else 0.0",
+  "new": "_aloft = DROP_TIME",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the song waits for the end of the turn",
+  "file": "game/audio/music.gd",
+  "old": "if hits <= 0.0:",
+  "new": "if hits < -100.0:",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the song is a tick early",
+  "file": "game/audio/music.gd",
+  "old": "if hits <= 0.0:",
+  "new": "if hits < 0.0001:",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the song hasn't run down when the rock hits",
+  "file": "game/audio/music.gd",
+  "old": "turn.progress / Arena.SLAM",
+  "new": "0.5 * turn.progress",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the song never makes way for the hit",
+  "file": "game/audio/music.gd",
+  "old": "if turn and hits < GONE:",
+  "new": "if turn and hits < 0.0:",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the band plays while the canyon lies",
+  "file": "game/audio/music.gd",
+  "old": "var under := lies and not (_dug >= DIG and _closing())",
+  "new": "var under := false",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the pads shake again at the end of the turn",
+  "file": "game/rumble.gd",
+  "old": "&\"turned\" when _banged: pass",
+  "new": "&\"turned\" when false: pass",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the pads feel a soft landing",
+  "file": "game/rumble.gd",
+  "old": "_everyone(FLAT if value else KNOCK)",
+  "new": "_everyone(KNOCK)",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ },
+ {
+  "name": "the next turn shakes nobody",
+  "file": "game/rumble.gd",
+  "old": "&\"world\": _banged = false",
+  "new": "&\"world\": pass",
+  "suite": "bang",
+  "script": "lab/bangdebug.gd"
+ }
+]

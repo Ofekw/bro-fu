@@ -1,0 +1,6 @@
+{
+ "hit": ["a tennis racket hitting a ball", "a tennis ball being hit back and forth", "a ping pong ball being hit", "a baseball bat hitting a ball", "someone knocking on a door", "a drum hit"],
+ "grunt": ["a tennis player grunting as they hit the ball", "a man grunting with effort", "a woman screaming with effort", "a karate shout, hiyah", "someone in pain", "a goat bleating", "a dog barking"],
+ "swat": ["a fly swatter hitting a fly", "a slap", "a fly buzzing", "a whip cracking"],
+ "crowd": ["a crowd going ohhh in amazement", "an audience gasping", "a group of people saying oooh", "a crowd cheering", "people applauding", "a choir singing", "a cow mooing", "a car engine"]
+}

@@ -1,0 +1,59 @@
+[
+ {
+  "name": "stem-now-77",
+  "stems": true,
+  "flags": [
+   "--seed=77",
+   "--seconds=57",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-14",
+  "stems": true,
+  "flags": [
+   "--seed=14",
+   "--seconds=59",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-2",
+  "stems": true,
+  "flags": [
+   "--seed=2",
+   "--seconds=61",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "stem-now-76",
+  "stems": true,
+  "flags": [
+   "--seed=76",
+   "--seconds=65",
+   "--mode=last",
+   "--title=2",
+   "--draw=no"
+  ]
+ },
+ {
+  "name": "pinata-old",
+  "rev": "715c75c",
+  "flags": [
+   "--cues=lab/plans/pinata-old.json"
+  ]
+ },
+ {
+  "name": "pinata-new",
+  "flags": [
+   "--cues=lab/plans/pinata-new.json"
+  ]
+ }
+]

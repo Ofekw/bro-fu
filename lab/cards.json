@@ -1,0 +1,25 @@
+{
+ "picture": "pictures/bros.jpg",
+ "db": -4,
+ "who": {
+  "chosen": [300, 640, "THE CHOSEN BRO"],
+  "brotocol": [588, 905, "OFFICER BROTOCOL"],
+  "broblem": [-40, 372, "MAJOR BROBLEM"],
+  "bro800": [905, 1320, "THE BRO-800"]
+ },
+ "turns": [
+  [null, "Four bros. Each one only ever says one word.", null, 1.6],
+  ["broblem", "knocks somebody out", ["says_broblem_ko_1", "says_broblem_ko_3"], 0.2],
+  ["broblem", "loses his sword", ["says_broblem_robbed_1"], 0.2],
+  ["broblem", "wins the match", ["says_broblem_win_1"], 0.3],
+  ["chosen", "knocks somebody out", ["says_chosen_ko_1", "says_chosen_ko_3"], 0.3],
+  ["chosen", "loses his sword", ["says_chosen_robbed_1"], 0.4],
+  ["chosen", "wins the match", ["says_chosen_win_1"], 0.4],
+  ["brotocol", "knocks somebody out", ["says_brotocol_ko_1", "says_brotocol_ko_2"], 0.3],
+  ["brotocol", "loses his sword", ["says_brotocol_robbed_1"], 0.3],
+  ["brotocol", "wins the match", ["says_brotocol_win_1"], 0.4],
+  ["bro800", "knocks somebody out", ["says_bro800_ko_1", "says_bro800_ko_2"], 0.3],
+  ["bro800", "loses his sword", ["says_bro800_robbed_1"], 0.5],
+  ["bro800", "wins the match", ["says_bro800_win_1"], 0.5]
+ ]
+}

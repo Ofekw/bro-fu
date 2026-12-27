@@ -1,0 +1,130 @@
+[
+ {
+  "name": "the band is never buried",
+  "file": "game/audio/music.gd",
+  "old": "var under := lies and not (_dug >= DIG and _closing())",
+  "new": "var under := false",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "it digs itself out at once",
+  "file": "game/audio/music.gd",
+  "old": "not (_dug >= DIG and _closing())",
+  "new": "not _closing()",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "it never digs itself out",
+  "file": "game/audio/music.gd",
+  "old": "lies and not (_dug >= DIG and _closing())",
+  "new": "lies",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "it comes back in the middle of a kill's dip",
+  "file": "game/audio/music.gd",
+  "old": "maxf(_until_beat(0.0), _dip) <= maxf(JOIN, passed)",
+  "new": "_until_beat(0.0) <= maxf(JOIN, passed)",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "a pause puts it back under the rock",
+  "file": "game/audio/music.gd",
+  "old": "\telif not paused:\n\t\t_dug = 0.0",
+  "new": "\telse:\n\t\t_dug = 0.0",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "it comes out a beat late",
+  "file": "game/audio/music.gd",
+  "old": "const DIG := 7.5",
+  "new": "const DIG := 8.5",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "it comes out a beat early",
+  "file": "game/audio/music.gd",
+  "old": "const DIG := 7.5",
+  "new": "const DIG := 6.5",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "the landing starts without it",
+  "file": "game/audio/music.gd",
+  "old": "0.0, float(knocks)]",
+  "new": "0.0, 0.0]",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "the closing layer stays under the rock",
+  "file": "game/audio/music.gd",
+  "old": "_let_in(2, band and _closing(), near,",
+  "new": "_let_in(2, band and _closing() and not lies, near,",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "both bands play at once",
+  "file": "game/audio/music.gd",
+  "old": "var band := fight and not under and (falls",
+  "new": "var band := fight and (falls",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "they knock at once after a fall",
+  "old": "not (_fell and _dug < KNOCK)",
+  "new": "true",
+  "file": "game/audio/music.gd",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "nobody knocks at the start of a map that lies there",
+  "old": "not (_fell and _dug < KNOCK)",
+  "new": "_dug >= KNOCK",
+  "file": "game/audio/music.gd",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "they knock a beat late",
+  "old": "const KNOCK := 3.5",
+  "new": "const KNOCK := 4.5",
+  "file": "game/audio/music.gd",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "they knock a beat early",
+  "old": "const KNOCK := 3.5",
+  "new": "const KNOCK := 2.5",
+  "file": "game/audio/music.gd",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "the closing layer is as loud as the band",
+  "old": ", db_to_linear(CLOSE_DB))",
+  "new": ")",
+  "file": "game/audio/music.gd",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ },
+ {
+  "name": "a fall is never over",
+  "old": "\t\t_fell = falls\n",
+  "new": "\t\t_fell = _fell or falls\n",
+  "file": "game/audio/music.gd",
+  "suite": "under",
+  "script": "lab/underdebug.gd"
+ }
+]

@@ -1,0 +1,58 @@
+[
+ {
+  "name": "song never starts again",
+  "file": "game/sound.gd",
+  "old": "\t\t\t\t_music.go(value != 0)\n",
+  "new": "\t\t\t\tpass\n",
+  "suite": "sound"
+ },
+ {
+  "name": "no first beat for the landing",
+  "file": "game/sound.gd",
+  "old": "_music.go(value != 0)",
+  "new": "_music.go()",
+  "suite": "sound"
+ },
+ {
+  "name": "song keeps its speed",
+  "file": "game/audio/music.gd",
+  "old": "_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress)))",
+  "new": "_set_speed(1.0)",
+  "suite": "sound"
+ },
+ {
+  "name": "no silence before the landing",
+  "file": "game/audio/music.gd",
+  "old": "if turn and turn.kind == Rules.World.TILT and (1.0 - turn.progress) * turn.length < GONE:",
+  "new": "if false:",
+  "suite": "sound"
+ },
+ {
+  "name": "band plays while it lies",
+  "file": "game/audio/music.gd",
+  "old": "not turn and series.arena.world not in [Rules.World.FLOAT, Rules.World.TILT]",
+  "new": "not turn and series.arena.world not in [Rules.World.FLOAT]",
+  "suite": "sound"
+ },
+ {
+  "name": "falls again to get up",
+  "file": "game/sound.gd",
+  "old": "play(_named(\"stand\", Rules.World, _world))",
+  "new": "play(_of_world(\"world\", _world))",
+  "suite": "sound"
+ },
+ {
+  "name": "stands up with a whump",
+  "file": "game/sound.gd",
+  "old": "\"turned\" if value or _world != Rules.World.TILT else \"stood\"",
+  "new": "\"turned\"",
+  "suite": "sound"
+ },
+ {
+  "name": "lands like any turn",
+  "file": "game/rumble.gd",
+  "old": "_everyone(FLAT)",
+  "new": "_everyone(KNOCK)",
+  "suite": "sound"
+ }
+]

@@ -1,0 +1,72 @@
+[
+ {
+  "name": "stem-noon-76",
+  "stems": true,
+  "rev": "a8d1b43a",
+  "flags": [
+   "--seed=76",
+   "--seconds=37",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "stem-noon-34",
+  "stems": true,
+  "rev": "a8d1b43a",
+  "flags": [
+   "--seed=34",
+   "--seconds=29",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "stem-noon-14",
+  "stems": true,
+  "rev": "a8d1b43a",
+  "flags": [
+   "--seed=14",
+   "--seconds=30",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "stem-noon-64",
+  "stems": true,
+  "rev": "a8d1b43a",
+  "flags": [
+   "--seed=64",
+   "--seconds=29",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ },
+ {
+  "name": "stem-noon-24",
+  "stems": true,
+  "rev": "a8d1b43a",
+  "flags": [
+   "--seed=24",
+   "--seconds=27",
+   "--mode=last",
+   "--seats=4",
+   "--rules=swords:true,solo:true",
+   "--draw=no",
+   "--person=0"
+  ]
+ }
+]
