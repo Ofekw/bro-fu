@@ -61,9 +61,18 @@ def tell(events):
     """The story of one round."""
     lines = []
     over, turned, sudden = False, "", False
+    # Whoever has called their sword and doesn't have it yet. Until then it cuts people on its way home. A set() is like a HashSet,
+    # and discard() doesn't mind if somebody isn't in there.
+    called = set()
     for i, row in enumerate(events):
         kind, who, whom = row["event"], row.get("player"), row.get("target")
         means = MEANS.get(row.get("how"), "")
+        if row.get("called"):
+            called.add(who)
+        elif kind == "fetch":
+            called.discard(who)
+        elif row.get("how") == "sword" and who in called:
+            means = "with the sword they've called back"
         text = ""
         # Between two rounds only gifts are news: they're for the next one.
         if over and kind not in ("done", "perk"):
