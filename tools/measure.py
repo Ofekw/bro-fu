@@ -294,6 +294,27 @@ def came_back(match):
     return any(score[winner] < max(score) for score in scores)
 
 
+def reigns(matches):
+    """Every time somebody had the golden sword."""
+    return [time for match in matches for time in match.get("reigns", [])]
+
+
+def swaps(matches):
+    """Every time it went to somebody who wasn't the last one to have it, on the same map."""
+    # zip(times, times[1:]) pairs each one with the next.
+    return [after for match in matches for before, after in zip(reigns([match]), reigns([match])[1:])
+            if before["map"] == after["map"] and before["by"] != after["by"]]
+
+
+def nobody(matches):
+    """Ticks of play in which nobody had it."""
+    return total(matches, "time", "play") - sum(time["ticks"] for time in reigns(matches))
+
+
+def per_map(matches, count):
+    return count / len(rounds(matches)) if reigns(matches) else None
+
+
 def leader(points):
     """The side that's ahead, or -1 while nobody is."""
     best = max(points)
@@ -568,6 +589,14 @@ MEASURES = {
         ("... that knocks a rival out", "{:.0f}%", lambda m: share(len(kos(m, "gold")), gold(m, "hurl"))),
         ("... that a teammate catches", "{:.0f}%", lambda m: share(gold(m, "caught"), gold(m, "hurl"))),
         ("... that a rival snatches out of the air", "{:.0f}%", lambda m: share(gold(m, "snatched"), gold(m, "hurl"))),
+    ],
+    "GOLDEN SWORD": [
+        ("Times it changes hands on a map", "{:.1f}", lambda m: per_map(m, len(swaps(m)))),
+        ("Seconds somebody keeps it", "{:.1f}", lambda m: middle([time["ticks"] / 60 for time in reigns(m)])),
+        ("... the longest in a match", "{:.1f}", lambda m: middle([max(time["ticks"] for time in reigns([match])) / 60
+            for match in m if reigns([match])])),
+        ("Time nobody has it", "{:.0f}%", lambda m: share(nobody(m), total(m, "time", "play")) if reigns(m) else None),
+        ("Times it's thrown on a map", "{:.1f}", lambda m: per_map(m, gold(m, "hurl"))),
     ],
     "CROWDING": [
         ("Pixels to the nearest rival", "{:.0f}", per("space", "gap", "faced")),

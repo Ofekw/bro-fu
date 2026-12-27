@@ -1297,7 +1297,7 @@ func _sword_at(at: Vector2) -> Sword:
 
 
 func _has(id: int, perk: Perks.Perk) -> bool:
-	return _fighter(id).has(perk)
+	return id >= 0 and _fighter(id).has(perk)
 
 
 # Whether they have a sword in each hand right now.

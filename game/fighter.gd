@@ -207,8 +207,10 @@ var landing: Vector2
 var knee := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
 var reel := 0.0
-## Their sword, wherever it is. Null in a gunfight.
+## The sword they fight with, wherever it is. Null in a gunfight.
 var sword: Sword
+## The one that's really theirs. It's another one only for whoever has the golden sword.
+var own: Sword
 ## The second one of somebody with two, or null. It's always [member sword] that they use.
 var other: Sword
 ## The power-ups they carry, the oldest first.
@@ -295,7 +297,8 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	ammo = capacity
 	shielded = arena.rules.start_shield
 	if arena.rules.swords:
-		sword = Sword.new(index, arena)
+		own = Sword.new(index, arena)
+		sword = own
 		unarmed = true
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)

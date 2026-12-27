@@ -2,6 +2,7 @@ extends RefCounted
 ## What lies flat over a row of carved blocks: the page where the mode is picked, and the one where
 ## modifiers are switched on and off.
 
+const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Hud = preload("res://game/hud.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -29,8 +30,13 @@ static func _layout(page: Controls.Page) -> Dictionary:
 	return Row.WORLDS if page == Controls.Page.MODIFIERS else Row.MODES
 
 
+# The games there are to pick from, one a block.
+static func _games() -> Array[Rules.Mode]:
+	return Rules.modes(Bindings.swords)
+
+
 static func _count(page: Controls.Page) -> int:
-	return Rules.WORLD_NAMES.size() - 1 if page == Controls.Page.MODIFIERS else Series.Mode.size()
+	return Rules.WORLD_NAMES.size() - 1 if page == Controls.Page.MODIFIERS else _games().size()
 
 
 # The page's buttons, by the key that presses each.
@@ -59,7 +65,7 @@ static func pick(point: Vector2, page: Controls.Page) -> int:
 
 static func draw(on: Hud, row: Row) -> void:
 	var worlds := on.page == Controls.Page.MODIFIERS
-	var chosen: int = on.modifier if worlds else int(on.mode)
+	var chosen: int = on.modifier if worlds else _games().find(on.mode)
 	var table := buttons(on.page)
 	var over := Menu.find(table, on.controls.pointer)
 	# A twist is a prize, so the sign of what those come in goes in front.
@@ -85,7 +91,8 @@ static func draw(on: Hud, row: Row) -> void:
 
 # What a choice means, on one line or two.
 static func meaning(page: Controls.Page, chosen: int) -> PackedStringArray:
-	return Menu.wrap(Settings.twist_hint(chosen + 1) if page == Controls.Page.MODIFIERS else Settings.GOALS[chosen], WORDS, LINE)
+	var words := Settings.twist_hint(chosen + 1) if page == Controls.Page.MODIFIERS else Settings.goal(_games()[chosen], Bindings.swords)
+	return Menu.wrap(words, WORDS, LINE)
 
 
 # The bubble those words are in. It opens towards the middle of the screen.
@@ -131,9 +138,9 @@ static func _name(on: Hud, i: int, chosen: bool, risen: float) -> void:
 	var seen := smoothstep(0.4, 1.0, risen)
 	if seen <= 0.0:
 		return
-	var label: String = Rules.WORLD_NAMES[i + 1].trim_suffix(" WORLD") if worlds else Series.MODE_NAMES[i]
+	var label: String = Rules.WORLD_NAMES[i + 1].trim_suffix(" WORLD") if worlds else on.options.mode_name(_games()[i])
 	var lit := on.options.worlds & (1 << i) != 0 if worlds else true
-	if not worlds and i == Series.Mode.PAY and on.controls.lineup().size() == 2 and not on.gold_for_two:
+	if not worlds and _games()[i] == Series.Mode.PAY and on.controls.lineup().size() == 2 and not on.gold_for_two:
 		label = Icon.LOCK + " 3+ PLAYERS"
 		lit = false
 	var size := 12.0 if worlds else 15.0

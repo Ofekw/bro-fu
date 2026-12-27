@@ -51,7 +51,7 @@ func tick(dt: float, eye: Vector3) -> void:
 		_arena = _series.arena
 		_clock += dt
 		var job: Objective = _series.job
-		if job and job.mode == Series.Mode.PAY:
+		if job and job.mode == Series.Mode.PAY and not job.sword:
 			_draw_gold(dt, job)
 	for part: Part in _parts:
 		part.finish()

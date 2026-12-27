@@ -129,7 +129,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 		_lobby.settings = settings
 		_lobby.moves.drill = drill
 		_lobby.moves.options = options
-		_lobby.chosen = modifier if page == Page.MODIFIERS else int(mode)
+		_lobby.chosen = modifier if page == Page.MODIFIERS else Rules.modes(options.swords).find(mode)
 		_lobby.worlds = options.worlds
 		if _lobby.view == Lobby.View.FIGHTERS:
 			_seat()

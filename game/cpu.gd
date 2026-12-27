@@ -162,6 +162,8 @@ const DUEL := 190.0
 const DUEL_GAP := Vector2(80, 104)
 const PATIENT := Vector2(0.6, 2.0)
 const BACK_OFF := Vector2(0.35, 0.8)
+# How much sooner to dare it with somebody who has the golden sword.
+const HUNT := 0.4
 # How often daring means a dash right through them, and how often to dash through a flying sword.
 const THROUGH := 0.3
 const NIMBLE := 0.25
@@ -307,6 +309,7 @@ func reset_intent(map: int) -> void:
 	_back_until = 0.0
 	_nimble = false
 	_opens = -1.0
+	_bolt_left = 0.0
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
@@ -672,6 +675,8 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var travel: Vector2
 	if fleeing:
 		travel = _trek(stage, body, stage.heart, armed)
+	elif _habits.puzzled <= 0.0 and Habits.covets(game, body):
+		travel = _trek(stage, body, _hilt(stage, game.job.sword), armed)
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
 	elif _habits.puzzled > 0.0 and not _comes_back(game, body):
@@ -709,6 +714,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			travel = Vector2(side * 106.0, 0)
 		_steer(game, body, seat, travel, false, false)
 		return
+	elif body.sword.golden:
+		# Every second with it counts, so the best place is far away from everyone.
+		travel = _trek(stage, body, _pick_haven(game, body), true)
 	elif rival and early and stage.delta(body.center(), rival.center()).length() > DUEL:
 		_ambles(game, body, seat, _habits.stroll())
 		return
@@ -758,7 +766,7 @@ func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
 	if _clock < _back_until:
 		return true
 	if _dare_at == INF:
-		_dare_at = _clock + _rng.randf_range(PATIENT.x, PATIENT.y) * _habits.patience
+		_dare_at = _clock + _rng.randf_range(PATIENT.x, PATIENT.y) * _habits.patience * (HUNT if rival.sword.golden else 1.0)
 		_through = _rng.randf() < THROUGH * _habits.through
 	return _clock < _dare_at
 
@@ -788,6 +796,8 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 			far *= 0.75
 		if _habits.spares(other):
 			far *= SPARED
+		if other.sword.golden:
+			far *= 0.5
 		for third: Fighter in game.fighters:
 			if third != body and third.hp > 0 and third.side != other.side \
 					and game.arena.delta(third.center(), other.center()).length() < PUNCHES:
@@ -837,7 +847,7 @@ func _strikes(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) 
 	return true
 
 
-# How soon they'll be close enough for that, and we'll be able to. INF if it's too early to say.
+# How soon they'll be close enough for that, we'll be able to, and it can hurt them. INF if it's too early to say.
 func _meets(stage: Arena, body: Fighter, rival: Fighter, gap: Vector2) -> float:
 	var armed := body.sword.in_hand()
 	if _habits.spares(rival) or body.windup > 0.0 or (armed and body.sword.rest > 0.0):
@@ -853,6 +863,9 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	var gap := stage.delta(body.center(), rival.center())
 	var far := gap.length()
 	if body.sword.state != Sword.State.HAND or far < TOSS_NEAR or far > TOSS_FAR or _habits.spares(rival):
+		return false
+	if body.sword.golden and not _open(rival):
+		# They'd only give it away.
 		return false
 	var odds := TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS
 	if (body.has(Perks.Perk.RETURN) and far > TOSS_SAFE) or (body.other and body.other.in_hand()):

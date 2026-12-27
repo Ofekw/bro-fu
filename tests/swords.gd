@@ -102,6 +102,10 @@ func _initialize() -> void:
 	_check_last_duel()
 	_check_watch()
 	_check_ropes()
+	_check_gold()
+	_check_gold_lost()
+	_check_gold_thrown()
+	_check_gold_matches()
 	_check_eyes()
 	_check_mercy()
 	_check_timing()
@@ -761,6 +765,160 @@ func _by_the_wall() -> Fighter:
 	return _game.fighters[0]
 
 
+# Whoever comes close to the golden sword has it, though not at once. Their own stays standing in its place, and they earn
+# two points a second. It's nobody's in a dead heat, and where nobody wants it it doesn't stay.
+func _check_gold() -> void:
+	var gold := _gold(400.0, 30.0)
+	var body := _game.fighters[0]
+	var own := body.sword
+	var spot := gold.pos
+	_ticks(12)
+	if _said:
+		_fail("Somebody has the golden sword %.2f s after it got there: %s" % [12 * STEP, _said])
+	_ticks(8)
+	if body.sword != gold or gold.owner != 0 or body.own != own:
+		_fail("Somebody next to the golden sword doesn't have it: %s" % [_said])
+	_ticks(120)
+	_expect("Standing there with the golden sword", ["fetch 0"])
+	if own.state != Sword.State.STUCK or own.pos.distance_to(spot) > 1.0:
+		_fail("Their own sword is in state %d at %s, not where the golden one stood, at %s" % [own.state, own.pos, spot])
+	if _game.job.points != [4, 0, 0, 0]:
+		_fail("Two seconds with the golden sword are worth %s" % [_game.job.points])
+
+	_gold(60.0, 30.0)
+	_ticks(40)
+	if _said:
+		_fail("Two who are equally close to the golden sword: %s" % [_said])
+	body = _game.fighters[1]
+	body.center_on(body.center() - Vector2(4, 0))
+	_ticks(2)
+	_expect("Closer to the golden sword than the other one", ["fetch 1"])
+
+	gold = _gold(1000.0, 400.0)
+	var stops: Array[Arena.Platform] = []
+	for x: float in [540.0, 740.0]:
+		stops.append(Arena.Platform.new(x, Stage.FLOOR, 60, Arena.Kind.ROCK))
+	_game.job._stops = stops
+	_ticks(530)
+	if gold.pos.x != 540.0:
+		_fail("The golden sword is at %s and not where it stood, after less than nine seconds" % gold.pos)
+	_ticks(20)
+	if gold.pos.x != 740.0 or gold.state != Sword.State.STUCK or _said:
+		_fail("Nobody has taken the golden sword for nine seconds, and it's at %s: %s" % [gold.pos, _said])
+
+
+# However they lose it, it's nobody's until somebody takes it, and until then nobody earns anything. What counts for them
+# is their own sword again.
+func _check_gold_lost() -> void:
+	for way: String in ["disarm 1>0", "ko 1>0 slash", "knock 1>0", "throw 0"]:
+		_disarms = way == "disarm 1>0"
+		var gold := _gold(400.0, 0.0)
+		_disarms = false
+		var body := _game.fighters[0]
+		var rival := _game.fighters[1]
+		var own := body.sword
+		if way == "knock 1>0":
+			rival.sword.drop(Vector2(1000, Stage.FLOOR - 40))
+		# Until they've taken it and it no longer holds against everything.
+		_ticks(60)
+		if body.sword != gold:
+			_fail("Before \"%s\" they don't have the golden sword" % way)
+		# Away from their own.
+		body.center_on(rival.center() - Vector2(50, 0))
+		if way == "throw 0":
+			Stage.rock(_game.arena, Vector2(560, Stage.FLOOR - 80), Vector2(576, Stage.FLOOR))
+			_game.controls.seats[0].aim = Vector2.LEFT
+			_press(0, Controls.THROW)
+		else:
+			_slash_at(1)
+		for tick: int in 40:
+			if way in _said:
+				break
+			_ticks(1)
+		var points := _game.job.points.duplicate()
+		for tick: int in 90:
+			if gold.state == Sword.State.STUCK:
+				break
+			_ticks(1)
+		if way not in _said or body.sword != own or gold.state != Sword.State.STUCK or gold.owner != -1:
+			_fail("After \"%s\" the golden sword is P%d's, in state %d. %s" % [way, gold.owner + 1, gold.state, _said])
+		if _game.job.points != points:
+			_fail("After \"%s\" somebody still earns points: %s, then %s" % [way, points, _game.job.points])
+
+
+# Thrown at somebody it's a sword like any other, but whoever dashes into it has it.
+func _check_gold_thrown() -> void:
+	for dashes: bool in [false, true]:
+		var gold := _gold(340.0, 0.0)
+		_ticks(20)
+		_throw_at(0)
+		for tick: int in 40:
+			if dashes and tick == 16:
+				_press(1, Controls.DODGE)
+			_ticks(1)
+		if dashes and ("fetch 1" not in _said or _game.fighters[1].sword != gold or _dead()):
+			_fail("A dash into the golden sword: %s" % [_said])
+		elif not dashes and "ko 0>1 sword" not in _said:
+			_fail("The golden sword, thrown at somebody: %s" % [_said])
+
+	# Against a sword that's just been caught it bounces off, and one that's just been taken holds as well.
+	_disarms = true
+	var thrown := _gold(340.0, 0.0)
+	_ticks(20)
+	_throw_at(0)
+	for tick: int in 40:
+		if "clash 1>0" in _said:
+			break
+		_game.fighters[1].firm = Fighter.FIRM
+		_ticks(1)
+	if "clash 1>0" not in _said or thrown.owner != -1 or not _game.fighters[1].sword.in_hand():
+		_fail("The golden sword, thrown at a sword that's just been caught: %s" % [_said])
+	var taken := _gold(50.0, 0.0)
+	for tick: int in 40:
+		if "fetch 0" in _said:
+			break
+		_ticks(1)
+	_slash_at(1)
+	_ticks(9)
+	if "clash 1>0" not in _said or _game.fighters[0].sword != taken or not taken.in_hand():
+		_fail("A slash at whoever has just taken the golden sword: %s" % [_said])
+	_disarms = false
+
+
+# Whole matches between computers, standing and lying. Whatever happens, there's one golden sword, at most one of them has
+# it, and everyone's own is somewhere for them.
+func _check_gold_matches() -> void:
+	for lies: bool in [false, true]:
+		var brains := _company(7, Rules.Skill.TRY_HARD, Series.Mode.PAY, lies)
+		var ticks := 0
+		while _game.phase != Series.Phase.DONE and ticks < 9000:
+			_think(_game.fighters, brains)
+			_ticks(1)
+			ticks += 1
+			var gold := _game.swords.filter(func(sword: Sword) -> bool: return sword.golden)
+			var up := _game.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0)
+			var have := up.filter(func(body: Fighter) -> bool: return body.sword.golden)
+			var bare := up.filter(func(body: Fighter) -> bool: return body.own.golden or body.own not in _game.swords)
+			var stray: bool = _game.job.sword.hot and _game.job.sword.owner < 0
+			if gold != [_game.job.sword] or have.size() > 1 or bare or stray:
+				_fail("Tick %d: %d golden swords, %d people have one, %d have none of their own%s" % [
+					ticks, gold.size(), have.size(), bare.size(), ", and nobody's sword can kill" if stray else ""])
+				return
+		print("Golden Sword, %s: %s points after %.0f s" % ["lying" if lies else "standing", _game.scores, ticks * STEP])
+		if _game.phase != Series.Phase.DONE or _game.scores.filter(func(score: int) -> bool: return score > 0).size() < 2:
+			_fail("Four computers end a Golden Sword match with %s, in phase %d" % [_game.scores, _game.phase])
+
+
+# Two people this far apart, and the golden sword stands this far from the first one.
+func _gold(apart: float, off: float) -> Sword:
+	_pair(apart, Series.Mode.PAY)
+	var gold := _game.job.sword
+	gold.owner = -1
+	gold.plant(_game.fighters[0].pos + Vector2(off, 0))
+	_game.swords.append(gold)
+	return gold
+
+
 # The buttons the user chose: A jumps, B and both bumpers slash, X dashes, Y and both triggers throw. The left stick moves
 # and aims. Down only aims, and with Jump it drops.
 func _check_buttons() -> void:
@@ -966,18 +1124,18 @@ func _others(body: Fighter) -> Array:
 	return known
 
 
-# Four computers on a map of the game's own that stays the way up it is.
-func _company(key: int, skill: Rules.Skill) -> Array[Cpu]:
+# Four computers on a map of the game's own. For Last Man Standing it stays the way up it is.
+func _company(key: int, skill: Rules.Skill, mode := Series.Mode.LAST, lies := false) -> Array[Cpu]:
 	var inputs := Controls.new()
 	var rules := Rules.new()
 	rules.swords = true
-	rules.restless = false
-	rules.tilt = Rules.Tilt.NEVER
+	rules.restless = mode != Series.Mode.LAST
+	rules.tilt = Rules.Tilt.ALWAYS if lies else Rules.Tilt.NEVER
 	var brains: Array[Cpu] = []
 	for id: int in 4:
 		inputs.seats[id].assign(Controls.CPU)
 		brains.append(Cpu.new(key, id, skill))
-	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
+	_game = Series.new(inputs, key, mode, rules)
 	return brains
 
 
@@ -989,7 +1147,7 @@ func _think(who: Array[Fighter], brains: Array[Cpu]) -> void:
 
 
 # Two people on one long floor, this far apart and facing each other. The round is on and nothing else happens.
-func _pair(apart: float) -> void:
+func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 	var inputs := Controls.new()
 	for id: int in 2:
 		inputs.seats[id].assign(id)
@@ -999,7 +1157,7 @@ func _pair(apart: float) -> void:
 	rules.worlds = 0
 	rules.tilt = Arena.Rules.Tilt.NEVER
 	rules.perks = 0
-	_game = Series.new(inputs, 57, Series.Mode.LAST, rules)
+	_game = Series.new(inputs, 57, mode, rules)
 	var stage := Stage.room(_game.arena)
 	Stage.rock(stage, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
 	_ticks(68)

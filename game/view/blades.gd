@@ -22,6 +22,11 @@ const SPIN := 22.0
 const FLASH := 0.16
 const PLATE := 21.0
 const SIGN := 39.0
+# The golden sword stands in for a fifth player. How much bigger it is on its own, and the light all round it.
+const GOLD := 4
+const GOLDEN := Color("ffe996")
+const SHINE := Color("ffb01c")
+const GRAND := 1.25
 
 var series: Series
 var in_3d := false
@@ -180,7 +185,7 @@ func _hold(stage: Arena, body: Fighter) -> void:
 	var now := from + 2.0 * arc * side * done
 	if done > 0.1:
 		var middle := _show(stage, body.center(), body.height)
-		var fade := Color(_color(body.id), 0.45 * clampf(1.0 - sword.age / Sword.SLASH_TIME, 0.0, 1.0))
+		var fade := Color(_color(GOLD if sword.golden else body.id), 0.45 * clampf(1.0 - sword.age / Sword.SLASH_TIME, 0.0, 1.0))
 		var inner := sword.reach * 0.45
 		for i: int in 12:
 			var one := Vector2.from_angle(lerpf(from, now, i / 12.0))
@@ -197,12 +202,12 @@ func _hold(stage: Arena, body: Fighter) -> void:
 func _carry(stage: Arena, body: Fighter, grip: Vector2, way: Vector2, side := 1.0) -> void:
 	var place := Transform2D(way.angle(), Vector2(1, side * body.facing * body.down) * LIGHT * stage.view.get_scale().y, 0,
 		_show(stage, grip, body.height))
-	draw_mesh(_sword(body.kit, body.id), null, place)
+	draw_mesh(_sword(body.kit, GOLD if body.sword.golden else body.id), null, place)
 
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.
 func _loose(stage: Arena, sword: Sword) -> void:
-	var kit: Array = series.perks.looks(sword) if series.perks else []
+	var kit: Array = series.perks.looks(sword) if series.perks and sword.owner >= 0 else []
 	var zoom := stage.view.get_scale().y
 	if sword.spare:
 		var tail := _show(stage, sword.pos, sword.height) - sword.way * _length(kit) * Perks.PRONG * 0.5 * LIGHT * zoom
@@ -210,11 +215,26 @@ func _loose(stage: Arena, sword: Sword) -> void:
 		return
 	var spins := sword.hot and Perk.DOUBLE in kit
 	var way := sword.way.rotated(sword.age * SPIN) if spins else sword.way
-	var size := LIGHT * zoom * (1.0 + _flash[sword.owner])
+	var size := LIGHT * zoom * (GRAND if sword.golden else 1.0 + _flash[sword.owner])
 	# Its middle is halfway along everything there is of it.
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5
-	draw_mesh(_sword(kit, sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
+	if sword.golden:
+		_shine(_show(stage, sword.pos, sword.height), zoom)
+	draw_mesh(_sword(kit, GOLD if sword.golden else sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
 		Transform2D(way.angle(), Vector2.ONE * size, 0, _show(stage, sword.pos, sword.height) - way * from * size))
+
+
+# Everybody has to see where the golden one is: it glows, and rays turn slowly round it.
+func _shine(middle: Vector2, zoom: float) -> void:
+	var swell := 1.0 + 0.12 * sin(_clock * 5.0)
+	for far: float in [34.0, 25.0, 17.0]:
+		draw_circle(middle, far * swell * zoom, Color(SHINE, 0.2))
+	for i: int in 8:
+		var way := Vector2.from_angle(_clock * 0.7 + TAU * i / 8.0)
+		var far := (44.0 if i % 2 else 34.0) * swell * zoom
+		var side := way.orthogonal() * 4.0 * zoom
+		draw_primitive(PackedVector2Array([middle + side, middle + way * far, middle - side]),
+			[Color(GOLDEN, 0.7), Color(GOLDEN, 0.0), Color(GOLDEN, 0.7)], [])
 
 
 static func _length(kit: Array) -> float:
@@ -249,4 +269,4 @@ func _outline(stage: Arena, body: Fighter) -> void:
 
 
 func _color(id: int) -> Color:
-	return Look.CREW[id][0]
+	return GOLDEN if id == GOLD else Look.CREW[id][0]

@@ -463,7 +463,7 @@ static func _game(on: Hud, near: bool) -> void:
 	Pen.fill(on, ring, [Color(Look.INK, 0.75)])
 	if near:
 		Pen.frame(on, ring, Look.HOT, 2.0)
-	var label: String = Icon.MODES[on.mode] + " " + Series.MODE_NAMES[on.mode]
+	var label := Icon.mode(on.mode, on.options.swords) + " " + on.options.mode_name(on.mode)
 	var keys := Menu.presses(KEY_TAB, "Y")
 	var room := Menu.span(keys, Menu.PROMPT)
 	var at := MODE.get_center() - Vector2((Type.width(label, 17) + 14.0 + room) * 0.5, 0)

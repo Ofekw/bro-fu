@@ -336,6 +336,7 @@ var _stone_edge: ArrayMesh
 var _stone_rim: ArrayMesh
 var _stone_lit: ArrayMesh
 var _bar: ArrayMesh
+var _blade: ArrayMesh
 
 
 func _init() -> void:
@@ -360,6 +361,9 @@ func _init() -> void:
 	var gold := Pen.Sheet.new()
 	Marker.put_gold(gold, 13.5)
 	_bar = gold.bake()
+	var blade := Pen.Sheet.new()
+	Marker.put_blade(blade, STONE * 1.25)
+	_blade = blade.bake()
 
 
 # A shape with a dark edge around it. A clear shape is all edge.
@@ -991,7 +995,8 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	var bare := not body.ammo and series.rules.fists
 	var was := mark.holds
 	# A raised fist and what's in front of it say the rest. A zombie's teeth stay, and the fist of whoever the next cut kills.
-	mark.holds = Marker.Holds.GOLD if series.carrying(body) \
+	mark.holds = Marker.Holds.SWORD if body.sword and body.sword.golden \
+		else Marker.Holds.GOLD if series.carrying(body) \
 		else Marker.Holds.JAWS if body.undead \
 		else Marker.Holds.NOTHING if (bracing and not body.diving and not mark.exposed) or (body.sword and body.sword.in_hand()) \
 		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
@@ -1759,8 +1764,8 @@ func _signs() -> void:
 		return
 	match series.mode:
 		Series.Mode.PAY:
-			if not job.carrier and not (job.gold and job.gold.hot):
-				_goal(job.cash, Icon.GOLD, Look.GOLD[1])
+			if not job.carrier and not (job.gold and job.gold.hot) and not (job.sword and job.sword.hot):
+				_goal(job.cash, Icon.SWORD if job.sword else Icon.GOLD, Look.GOLD[1])
 		Series.Mode.RUN:
 			_goal(job.target, Icon.GATE, Look.GOOD)
 			_preview(job.preview, Icon.GATE)
@@ -1836,7 +1841,7 @@ func _over_prize() -> Vector2:
 func _over_job() -> Vector2:
 	var job := series.job
 	match series.mode:
-		Series.Mode.PAY: return _perch(job.cash, 14.0, 5.0)
+		Series.Mode.PAY: return _perch(job.cash, 44.0 if job.sword else 14.0, 5.0)
 		Series.Mode.RUN: return _perch(job.target, Objective.GATE_HEIGHT, 5.0)
 	return _perch(job.target, HEAD, _room)
 
@@ -1924,8 +1929,8 @@ func _stone_at(at: Vector2, way: Vector2, words: String, tint: Color, seen := 1.
 			var from := float(k) / pieces
 			sheet.arc(Vector2.ZERO, STONE * 1.02, 3.4, clampf(share - from, 0.0, 1.0 / pieces) - gap, Color(rim, seen), from + gap * 0.5)
 		sheet.draw(self)
-	if words == Icon.GOLD:
-		draw_mesh(_bar, null, Transform2D.IDENTITY, plain)
+	if words in [Icon.GOLD, Icon.SWORD]:
+		draw_mesh(_bar if words == Icon.GOLD else _blade, null, Transform2D.IDENTITY, plain)
 	else:
 		Type.draw(self, words, Vector2(0, -STONE * 0.49), STONE * 0.98, Color(Look.INK, seen) if lit else strong, Type.MID)
 	draw_set_transform_matrix(Transform2D.IDENTITY)

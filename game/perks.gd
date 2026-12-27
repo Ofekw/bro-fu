@@ -364,8 +364,8 @@ func fly(sword: Sword, dt: float) -> void:
 	if Perk.RETURN not in kit:
 		return
 	var body := _body(sword.owner)
-	if sword.by != sword.owner or body.hp <= 0:
-		# Somebody has sent it back, or there's nobody to come back to. So it flies like any other.
+	if sword.by != sword.owner or body.hp <= 0 or body.sword.golden:
+		# Somebody has sent it back, or there's nobody to come back to, or they have no hand free. So it flies like any other.
 		if trip.homing:
 			trip.homing = false
 			_fit(sword, kit)
@@ -425,6 +425,17 @@ func rebound(sword: Sword, rival: Fighter) -> bool:
 
 ## A sword has stuck in something.
 func land(sword: Sword) -> void:
+	if sword.owner >= 0:
+		_arrive(sword)
+	if sword.golden:
+		# It's anyone's from here on, so nobody's power-ups stay on it. Its point stays where it is.
+		var size := sword.length
+		_trips.erase(sword)
+		_fit(sword, [])
+		sword.pos = sword.stage.wrap_point(sword.pos + sword.way * (size - sword.length) * 0.5)
+
+
+func _arrive(sword: Sword) -> void:
 	var trip := _trip(sword)
 	if trip.homing:
 		# Something was in its way home. It starts again as soon as nothing is.
@@ -448,8 +459,8 @@ func cut(_sword: Sword, _rival: Fighter) -> void:
 
 ## This sword of somebody's has just been knocked out of their hand, instead of them.
 func disarm(body: Fighter, sword: Sword, by: Fighter) -> void:
-	# Careful whom you disarm: what one of these does when it's thrown, it does now as well.
-	if not body.has(Perk.BLAST) and not body.has(Perk.BOUNCE):
+	# Careful whom you disarm: what one of these does when it's thrown, it does now as well. The golden one is nobody's by now.
+	if sword.golden or (not body.has(Perk.BLAST) and not body.has(Perk.BOUNCE)):
 		return
 	_set_out(sword)
 	_trip(sword).lost = true
@@ -626,9 +637,11 @@ func _seek(sword: Sword, may_return: bool) -> Vector2:
 	return best
 
 
-# Whether it has somebody to come back to. One that somebody has sent back belongs to them until it sticks.
+# Whether it has somebody to come back to, with a hand free for it. One that somebody has sent back belongs to them until it
+# sticks.
 func _comes_back(sword: Sword) -> bool:
-	return Perk.RETURN in kits[sword.owner] and sword.by == sword.owner and _body(sword.owner).hp > 0
+	var body := _body(sword.owner)
+	return Perk.RETURN in kits[sword.owner] and sword.by == sword.owner and body.hp > 0 and not body.sword.golden
 
 
 func _turn_home(sword: Sword, at_once := false) -> void:
@@ -644,9 +657,11 @@ func _turn_home(sword: Sword, at_once := false) -> void:
 func _come_home() -> void:
 	var bout := _bout()
 	for sword: Sword in bout.swords.duplicate():
-		if sword.in_hand() or sword.spare or Perk.RETURN not in kits[sword.owner]:
+		if sword.owner < 0 or sword.in_hand() or sword.spare or Perk.RETURN not in kits[sword.owner]:
 			continue
 		var body := _body(sword.owner)
+		if body.sword.golden:
+			continue
 		if sword.state != Sword.State.STUCK or sword.age < (LOST_PAUSE if _trip(sword).lost else PAUSE) or body.hp <= 0 or body.daze > 0.0 or _hums(sword):
 			continue
 		var from := sword.stage.wrap_point(sword.pos - sword.way * sword.length * 0.5)

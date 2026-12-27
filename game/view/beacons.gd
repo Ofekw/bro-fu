@@ -19,6 +19,8 @@ const BREATH := 0.9
 const SWELL := 0.22
 const RISES := 0.18
 const PATIENCE := 0.5
+# The golden sword's light.
+const GOLDEN := Color("ffb01c")
 
 var _front := Node3D.new()
 var _glows := Part.new(Forms.disc(), 32, Look.glow())
@@ -52,11 +54,11 @@ func tick(dt: float, eye: Vector3) -> void:
 
 func _shine(sword: Sword, since: float) -> void:
 	var perks := _series.perks
-	if perks and Perks.Perk.RETURN in perks.kits[sword.owner]:
+	if perks and not sword.golden and Perks.Perk.RETURN in perks.kits[sword.owner]:
 		since -= PATIENCE
 	if since <= 0.0 or (perks and perks.fuses.any(func(fuse: Perks.Fuse) -> bool: return fuse.sword == sword)):
 		return
 	var swell := 1.0 if _flat.still else 1.0 + SWELL * sin(_clock * TAU / BREATH)
 	var size := REACH * swell * smoothstep(0.0, RISES, since)
 	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 1.5):
-		_glows.put(Shots._at(Basis.IDENTITY, size, at), Color(Roster.INKS[sword.owner], 1.0))
+		_glows.put(Shots._at(Basis.IDENTITY, size, at), Color(GOLDEN if sword.golden else Roster.INKS[sword.owner], 1.0))

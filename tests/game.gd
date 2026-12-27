@@ -17,12 +17,13 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
-func _boot(path := "") -> void:
+func _boot(path := "", swords := false) -> void:
 	if game:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
+	game.rules.swords = swords
 	game.settings_path = path
-	game.controls_path = _controls_file(path)
+	game.controls_path = "" if swords else _controls_file(path) # With swords it would be the player's own file.
 	game.stage_3d = false # The pixel checks in hud.gd read the flat picture.
 	root.add_child(game)
 	game.controls.pads.clear() # Nobody plays with the ones plugged into this computer.
@@ -78,6 +79,7 @@ func _run() -> void:
 	_house_rules()
 	_mode_recall()
 	_gold_takes_three()
+	_sword_modes()
 	_custom_controls()
 	_pause_controls()
 	_controls_storage()
@@ -832,6 +834,42 @@ func _gold_takes_three() -> void:
 			_play()
 		if not game.series or game.series.mode != Series.Mode.PAY or game.series.players.size() != 3 or game.controls.humans() != ([0] if solo else [0, 1]):
 			_fail("Gold Rush picked before anyone sat down must start with CPUs making up three")
+
+
+# With swords there are only three modes to pick from, and two are enough for the Golden Sword.
+func _sword_modes() -> void:
+	var path := "user://test-sword-mode-%d.cfg" % OS.get_process_id()
+	var saved := ConfigFile.new()
+	saved.set_value("rules", "mode", Series.Mode.DESK)
+	if saved.save(path) != OK:
+		_fail("Could not create a preset with a mode the sword game hasn't got")
+		return
+	_boot(path, true)
+	if game.mode != Series.Mode.LAST:
+		_fail("With swords, a saved Hot Rock has to start as Last Man Standing, not as %d" % game.mode)
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	_key(KEY_F)
+	_pad(7, JOY_BUTTON_A)
+	var picked: Array[int] = []
+	for step: int in 3:
+		_key(KEY_TAB)
+		picked.append(game.mode)
+	if picked != [Series.Mode.PAY, Series.Mode.SLAYER, Series.Mode.LAST]:
+		_fail("With swords, Tab has to go through three modes and back round, not %s" % [picked])
+	_key(KEY_ESCAPE)
+	_click(Hud.choice_rect(2, 3).get_center())
+	if game.mode != Series.Mode.PAY:
+		_fail("The third card of three has to pick the Golden Sword, not %d" % game.mode)
+	_key(KEY_ENTER)
+	_play()
+	if not game.series or game.series.mode != Series.Mode.PAY or game.series.players.size() != 2 or not game.series.job.sword:
+		_fail("Two have to be able to fight for the Golden Sword")
+	_boot()
+	if Bindings.swords:
+		_fail("Without swords the buttons are the old ones again")
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+		_fail("Could not remove the preset with a mode the sword game hasn't got")
 
 
 func _custom_controls() -> void:

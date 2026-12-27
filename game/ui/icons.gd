@@ -96,9 +96,12 @@ const TILT := "\ue0a9"
 const CHILLER := "\ue0aa"
 const TRY_HARD := "\ue0ab"
 const CRACKED := "\ue0ac"
+# A beam of light on a hilt, leaning like one in a hand.
+const SWORD := "\ue0af"
 
-# One per mode, in the order of Rules.Mode.
+# One per mode, in the order of Rules.Mode, and the same with swords.
 const MODES := [CROWN, SKULL, ROCK, GATE, GOLD]
+const SWORD_MODES := [CROWN, SKULL, ROCK, GATE, SWORD]
 # One per world effect, in the order of Rules.World. Those the rules don't deal yet go last.
 const WORLDS := ["", BALLOON, WEIGHT, FLIP, WIND, HAZE, SWING, ROLL, TILT]
 # One per level of the computer players, in the order of Rules.Skill.
@@ -199,6 +202,7 @@ const CUTS := {
 	BOULDER: "70,0 106,0 130,24 134,54 122,84 98,100 74,100 52,86 42,56 48,22|50,34 126,34 124,48 114,60 100,60 90,46 84,46 74,60 60,60 51,48|74,74 104,74 101,83 77,83;14,14 38,14 32,26 14,26;0,42 30,42 30,54 0,54;14,72 36,72 41,84 14,84",
 	FINISH: "4,0 16,0 16,100 4,100;16,4 40,2 40,24 16,26;64,0 88,3 88,25 64,22;40,24 64,22 64,44 40,46;88,25 112,30 112,52 88,47;16,48 40,46 40,68 16,70;64,44 88,47 88,69 64,66;40,2 64,0 64,5 40,7;88,3 112,8 112,13 88,8;107,8 112,8 112,74 107,74;40,63 64,61 64,66 40,68;88,64 112,69 112,74 88,69",
 	DYNAMITE: "2,71 11,62 38,89 29,98;15,58 39,34 66,61 42,85;43,30 52,21 79,48 70,57;65,29 72,18 72,4 79,3 81,21 71,35;89,-10 93,1 104,5 93,9 89,20 85,9 74,5 85,1",
+	SWORD: "0,86 6,80 8,82 26,64 20,58 27,51 49,73 42,80 36,74 18,92 20,94 14,100;35,51 83,3 93,1 99,7 97,17 49,65",
 	WAYS: "50,-6 74,21 61,21 61,39 79,39 79,26 106,50 79,74 79,61 61,61 61,79 74,79 50,106 26,79 39,79 39,61 21,61 21,74 -6,50 21,26 21,39 39,39 39,21 26,21",
 }
 
@@ -207,6 +211,11 @@ const CUTS := {
 static func world(effect: int, way := 1) -> String:
 	var icon: String = WORLDS[effect] if effect < WORLDS.size() else TURN
 	return LEFT.get(icon, icon) if way < 0 else icon
+
+
+# What stands for a game, by Rules.Mode.
+static func mode(kind: int, swords: bool) -> String:
+	return (SWORD_MODES if swords else MODES)[kind]
 
 
 # What the prize comes in: a piñata, or a gong while that rule is off.

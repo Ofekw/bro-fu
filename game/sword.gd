@@ -83,6 +83,8 @@ var by: int
 var returns := 0
 ## One that isn't really theirs: it can't be picked up, and it's gone as soon as it lands.
 var spare := false
+## The golden one, which anyone can take. Its owner is whoever has it or has just thrown it, and -1 while it's nobody's.
+var golden := false
 ## The way out of the wall it has just run into.
 var normal := Vector2.ZERO
 ## Where it hangs while the rock turns, and how far it has to move to be clear of it.
@@ -183,7 +185,13 @@ func drop(from := pos, push := Vector2.ZERO) -> void:
 	rising = 260.0
 	whirl = -1.0 if push.x < 0.0 else float(push != Vector2.ZERO)
 	hot = false
-	by = owner
+	if golden:
+		# It's nobody's now, and for a moment nobody can take it, least of all whoever it has just hit. Whoever had it
+		# last still has the credit.
+		owner = -1
+		away = 0.0
+	else:
+		by = owner
 	_fresh = false
 	_seat = null
 
@@ -212,6 +220,32 @@ func come(to: Vector2, dt: float) -> void:
 		return
 	way = Vector2.from_angle(rotate_toward(way.angle(), (-gap).angle(), TUMBLE * 1.5 * dt))
 	pos = stage.wrap_point(pos + gap.limit_length(velocity.length() * dt))
+
+
+## Stand here with its point in the ground, for anyone to take.
+func plant(at: Vector2) -> void:
+	_stand(stage.wrap_point(at - Vector2(0, stage.down) * (length * 0.5 - SINK * 2.0)), Vector2(0, stage.down), 0.0)
+	_seat = _slab_at(at)
+	if _seat:
+		_seat_at = _seat.pos
+
+
+## Stand where this one does.
+func take_place(other: RefCounted) -> void:
+	_stand(other.pos, other.way, other.over)
+	_seat = other._seat
+	_seat_at = other._seat_at
+
+
+func _stand(at: Vector2, heading: Vector2, high: float) -> void:
+	go(State.STUCK)
+	pos = at
+	last = at
+	way = heading
+	over = high
+	velocity = Vector2.ZERO
+	hot = false
+	away = 0.0
 
 
 func home() -> void:

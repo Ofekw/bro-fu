@@ -111,7 +111,8 @@ func _run() -> void:
 		_mute(flags.mute)
 	await create_timer(maxf(0.05, flags.title.to_float())).timeout
 	_tap(KEY_ENTER)
-	for i: int in MODES.find(flags.mode):
+	var games := Main.Rules.modes(game.rules.swords)
+	for i: int in posmod(games.find(MODES.find(flags.mode)) - games.find(game.mode), games.size()):
 		_tap(KEY_TAB)
 	_tap(KEY_ENTER)
 	for i: int in flags.seats.to_int():

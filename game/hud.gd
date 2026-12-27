@@ -395,19 +395,20 @@ func _title() -> void:
 
 func _choices() -> void:
 	var worlds := page == Page.MODIFIERS
-	var selected := modifier if worlds else int(mode)
+	var games := Rules.modes(options.swords)
+	var selected := modifier if worlds else games.find(mode)
 	_action(BROWSE, "< PICK >", "LR", "%s/%s" % [_k(KEY_A), _k(KEY_D)], SOCKET)
 	if worlds:
 		PunchClock.paint(self, Vector2(432, 199), VIOLET, 1.0, 0.0 if options.still else time, 2)
 		text("POSSIBLE WORLD PICKUPS", 656, 187, 3, VIOLET, MID)
 	else:
 		text("PICK A GAME", 640, 188, 3, MINT, MID)
-	var count := Rules.WORLD_NAMES.size() - 1 if worlds else Series.Mode.size()
+	var count := Rules.WORLD_NAMES.size() - 1 if worlds else games.size()
 	for i: int in count:
 		var rect := choice_rect(i, count)
 		var x := rect.get_center().x
 		var active := i == selected
-		var trio := not worlds and i == Series.Mode.PAY and not gold_for_two
+		var trio := not worlds and games[i] == Series.Mode.PAY and not gold_for_two
 		var shut := trio and not active and controls.lineup().size() == 2
 		var color := GOLD if active else PAPER if rect.has_point(controls.pointer) and not shut else RIM
 		plate(rect.position.x, rect.position.y, rect.size.x, rect.size.y, color, 12)
@@ -426,10 +427,10 @@ func _choices() -> void:
 			plate(x - 42, 368, 84, 30, MINT if enabled else STEEL)
 			text("ON" if enabled else "OFF", x, 376, 2, INK if enabled else PAPER, MID)
 		else:
-			_mode_icon(i, icon + Vector2(0, 7) if trio else icon)
+			_mode_icon(games[i], icon + Vector2(0, 7) if trio else icon)
 			if trio:
 				text("3+ PLAYERS", x, 257, 2, GOLD if shut else MUTED, MID)
-			var lines: PackedStringArray = Series.MODE_NAMES[i].rsplit(" ", true, 1)
+			var lines: PackedStringArray = options.mode_name(games[i]).rsplit(" ", true, 1)
 			for line: int in lines.size():
 				text(lines[line], x, 347 + line * 27 + (14 if lines.size() == 1 else 0), 3, GOLD if active else RIM if shut else PAPER, MID)
 		if active:
@@ -463,6 +464,8 @@ func _mode_icon(i: int, at: Vector2) -> void:
 		worker(at + Vector2(-26, 36), 1, 0, 1, Pose.CAST, 4)
 		kite(at + Vector2(45, 4), 12, ROSE)
 		kite(at + Vector2(45, 4), 5, PAPER)
+	elif i == Series.Mode.PAY and options.swords:
+		Type.draw(self, Icon.SWORD, at - Vector2(0, 34), 68, GOLD, Type.MID)
 	elif i == Series.Mode.PAY:
 		envelope(at, 4)
 	else:
@@ -473,7 +476,7 @@ func _mode_icon(i: int, at: Vector2) -> void:
 
 func _desk() -> void:
 	var n := controls.lineup().size()
-	text(Series.MODE_NAMES[mode], 640, 187, 3, MINT, MID)
+	text(options.mode_name(mode), 640, 187, 3, MINT, MID)
 	_action(KEYPAD[KEY_TAB], "MODE", "Y", "TAB", SOCKET)
 	_terms()
 	_rack()
@@ -532,6 +535,8 @@ func _terms() -> void:
 
 # What scores in this mode.
 func _goal() -> String:
+	if mode == Series.Mode.PAY and options.swords:
+		return "GOLDEN SWORD +2/S. TAKE IT FROM THEM"
 	return "GOLD +2/S. FIRE THROWS IT" if mode == Series.Mode.PAY and options.throw_gold else GOALS[mode]
 
 
@@ -960,7 +965,7 @@ func _side(id: int) -> String:
 func _callouts() -> void:
 	match series.phase:
 		Series.Phase.READY:
-			var cue: String = Series.MODE_NAMES[mode] if series.map == 1 else "SQUARE UP"
+			var cue := options.mode_name(mode) if series.map == 1 else "SQUARE UP"
 			if mode != Series.Mode.LAST and series.map == series.map_limit:
 				cue = "FINAL MAP"
 			elif series.to_win and series.scores.max() == series.to_win - 1:
@@ -1025,7 +1030,7 @@ func _shift_over() -> void:
 	var top := 272
 	var color: Color = GOLD if tied else PAINT[win]
 	var title := "DRAW" if tied else _side(win) + " WINS"
-	var units := "%s  /  %d MAPS" % [Series.MODE_NAMES[mode], series.map]
+	var units := "%s  /  %d MAPS" % [options.mode_name(mode), series.map]
 	var pay := "SETTLE IT WITH A REMATCH" if tied else "BRAGGING RIGHTS SECURED"
 	if tied:
 		PunchClock.paint(self, Vector2(640, 204), GOLD, 1.0, 0.0 if options.still else time, 6)

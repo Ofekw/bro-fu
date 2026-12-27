@@ -8,11 +8,12 @@ extends "res://game/ui/spread.gd".Row
 
 const Badge = preload("res://game/ui/badge.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Type = preload("res://game/ui/type.gd")
 
-enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL, JAWS }
+enum Holds { NOTHING, SHOTS, FISTS, GOLD, SKULL, JAWS, SWORD }
 
 # All in screen pixels at full size. Half the stone's height, then the dark edge around it and
 # the light rim inside that.
@@ -52,6 +53,8 @@ const SPARE := 14.0
 const EXPOSED := 18.0
 const BESIDE := 4.0
 const GOLD := 13.0
+# The golden sword, for whoever has it. It's as tall as a skull, because everyone is after them.
+const SWORD := 24.0
 const SKULL := 22.0
 # With swords there's only this one, so big that nobody can miss it from the couch, with their number on its forehead: how
 # tall that is, and how far below the top. On its left is the stone of whoever did it, this much bigger than usual, so it
@@ -103,6 +106,7 @@ static var _mouths: Dictionary[int, ArrayMesh] = {}
 static var _dark: ArrayMesh
 static var _none: ArrayMesh
 static var _gold: ArrayMesh
+static var _golden: ArrayMesh
 static var _glint: ArrayMesh
 
 var id := 0
@@ -235,6 +239,8 @@ func _width() -> float:
 			return Type.width(Icon.FIST, _fist()) + (BESIDE + Type.width(Icon.GUN, SPARE) if gun_left else 0.0)
 		Holds.GOLD:
 			return GOLD * 1.7
+		Holds.SWORD:
+			return SWORD
 		Holds.JAWS:
 			return JAWS.x
 		Holds.SKULL:
@@ -342,9 +348,9 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 			Type.draw(on, Icon.FIST, Vector2(-side, -fist * 0.5), fist, tint, Type.LEFT, BOLD if exposed else LINE, ink)
 			if gun_left:
 				Type.draw(on, Icon.GUN, Vector2(side, -SPARE * 0.5), SPARE, Color(Look.WARNING, light.a), Type.RIGHT, LINE, ink)
-		Holds.GOLD:
+		Holds.GOLD, Holds.SWORD:
 			middle.y = 1.2 * sin(_time * 5.0)
-			on.draw_mesh(_bar(), null, Transform2D(0, middle), light)
+			on.draw_mesh(_bar() if holds == Holds.GOLD else _blade(), null, Transform2D(0, middle), light)
 			var glint := pow(maxf(0.0, sin(_time * 3.4)), 6.0)
 			on.draw_mesh(_star(), null, Transform2D(0, Vector2(glint, glint), 0, middle + Vector2(5.0, -5.5)), light)
 		Holds.JAWS:
@@ -556,6 +562,14 @@ static func _bar() -> ArrayMesh:
 	return _gold
 
 
+static func _blade() -> ArrayMesh:
+	if not _golden:
+		var sheet := Pen.Sheet.new()
+		put_blade(sheet, SWORD, 2.4)
+		_golden = sheet.bake()
+	return _golden
+
+
 static func _star() -> ArrayMesh:
 	if not _glint:
 		var ring := PackedVector2Array()
@@ -565,6 +579,18 @@ static func _star() -> ArrayMesh:
 		sheet.fill(ring, [Look.HOT])
 		_glint = sheet.bake()
 	return _glint
+
+
+# The golden sword this high around the middle of a sheet: its hilt, its beam and the white inside that.
+static func put_blade(sheet: Pen.Sheet, tall: float, edge := 0.0) -> void:
+	var cut := Letters.glyph(Icon.SWORD)
+	var size := Transform2D(0, Vector2.ONE * tall * 0.01, 0, Vector2.ONE * tall * -0.5)
+	if edge:
+		for piece: Letters.Piece in cut.pieces:
+			sheet.fill(size * piece.rings[0], [Look.INK], edge)
+	for i: int in cut.pieces.size():
+		sheet.fill(size * cut.pieces[i].rings[0], [Look.GOLD[2 - i]])
+	sheet.line(size * PackedVector2Array([Vector2(46, 54), Vector2(91, 9)]), [tall * 0.08], Look.GOLD[0])
 
 
 # A bar of gold this high around the middle of a sheet.

@@ -188,6 +188,9 @@ class Ledger:
 	# often whoever got it wasn't the last one to have it.
 	var gold := {"hurl":0, "found":0, "caught":0, "snatched":0, "swaps":0}
 	var _bearer := -1
+	# Every time somebody had it, and for how many ticks.
+	var reigns: Array[Dictionary] = []
+	var _reign := {}
 	# Where everyone was when it was last thrown.
 	var _lob := {}
 	# Every shot that was sent back, and how many times that made.
@@ -249,6 +252,12 @@ class Ledger:
 		return "/".join([Powers.HEROES[Powers.family(power)], Powers.PATTERNS[Powers.pattern(power)],
 			Powers.EFFECTS[Powers.effect(power)]])
 
+	func _gets_gold(bout: Series, actor: int, how: int) -> void:
+		_take(bout, "gold", actor)
+		gold[["found", "caught", "snatched"][how]] += 1
+		gold.swaps += int(_bearer not in [-1, actor])
+		_bearer = actor
+
 	func tick(frame: int, bout: Series) -> void:
 		if bout.phase != Series.Phase.PLAY:
 			return
@@ -261,6 +270,13 @@ class Ledger:
 				rounds.back().half = bout.job.points.duplicate()
 			if left <= 5.0 and not rounds.back().has("late"):
 				rounds.back().late = bout.job.points.duplicate()
+			if bout.job.sword:
+				var has_it: int = bout.job.carrier.id if bout.job.carrier else -1
+				if _reign.get("by") != has_it or _reign.map != bout.map:
+					_reign = {"by":has_it, "map":bout.map, "ticks":0}
+					if has_it >= 0:
+						reigns.append(_reign)
+				_reign.ticks += 1
 		var size := Fighter.HALF_HEIGHT * 2 * bout.arena.view.get_scale().y
 		space.size += size
 		space.smallest = minf(space.smallest, size)
@@ -425,10 +441,13 @@ class Ledger:
 				_lob = _spots(bout)
 				gold.hurl += 1
 			&"carry":
-				_take(bout, "gold", actor)
-				gold[["found", "caught", "snatched"][data]] += 1
-				gold.swaps += int(_bearer not in [-1, actor])
-				_bearer = actor
+				_gets_gold(bout, actor, data)
+			&"throw", &"fetch":
+				if bout.job and bout.job.sword and bout.fighters[bout.players.find(actor)].sword == bout.job.sword:
+					if kind == &"throw":
+						gold.hurl += 1
+					elif data == 1:
+						_gets_gold(bout, actor, bout.job.take)
 			&"rally":
 				_take(bout, "shot", actor)
 				_shots[bout.cause] = {"frame":frame, "spots":_spots(bout)}
@@ -635,7 +654,7 @@ class Ledger:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
 			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues, "butts":butts,
-			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "blades":blades, "strays":strays, "time":time, "space":space}
+			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "reigns":reigns, "blades":blades, "strays":strays, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -998,7 +1017,9 @@ func _run() -> void:
 	game.set_physics_process(false)
 	game.next_seed = key
 	_tap(KEY_ENTER)
-	for i: int in MODES.find(rules):
+	# Every Tab is one game further in the menu, which has fewer of them with swords.
+	var games := Main.Rules.modes(options.swords)
+	for i: int in posmod(games.find(MODES.find(rules)) - games.find(game.mode), games.size()):
 		_tap(KEY_TAB)
 	_tap(KEY_ENTER)
 	for id: int in styles.size():

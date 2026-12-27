@@ -49,6 +49,9 @@ const SPEAR_NEAR := 70.0
 # How much closer somebody without a sword seems to be, and in how many steps it looks for a place to catch them.
 const EASY := 0.45
 const STEPS := 6
+# How much closer whoever has the golden sword seems to be, and how much more of a distance it keeps while it has that itself.
+const RICH := 0.5
+const HOARD := 1.6
 # A hop comes down on a head this far on and this much later.
 const LEAP := 113.0
 const LEAP_TIME := 0.35
@@ -181,6 +184,8 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 			far *= EASY
 		if _habits.spares(other):
 			far *= SPARED
+		if other.sword.golden:
+			far *= RICH
 		if other == _rival:
 			far *= 0.8
 		if far < least:
@@ -189,9 +194,11 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 	return best
 
 
-# Its sword, if that's somewhere else and doesn't come back by itself. Otherwise a power-up it can use, or the other one of
-# its two swords.
+# The golden sword or its own, if that's somewhere else and doesn't come back by itself. Otherwise a power-up it can use, or
+# the other one of its two swords.
 func _find_goal(game: Series, body: Fighter) -> Vector2:
+	if _habits.puzzled <= 0.0 and Habits.covets(game, body):
+		return game.job.sword.pos
 	if not body.sword.in_hand():
 		return body.sword.pos if _habits.puzzled <= 0.0 and not _comes_back(game, body) else Vector2.INF
 	var prize := game.perks.prize if game.perks else null
@@ -246,7 +253,7 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 		worth -= maxf(0.0, clear * _habits.wary - _room(game, at)) / 12.0
 	if _goal != Vector2.INF:
 		return worth - arena.delta(at, _goal).length() / 40.0
-	return worth - absf(arena.delta(at, _rival.center()).length() - _keep) / 50.0 \
+	return worth - absf(arena.delta(at, _rival.center()).length() - _keep * (HOARD if body.sword.golden else 1.0)) / 50.0 \
 		+ clampf(arena.relief.at(at) - _rival.height, -50.0, 50.0) * _climb
 
 
@@ -265,7 +272,7 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 			return
 		var open := _rival.daze > 0.0 or _rival.sword.rest > 0.1
 		var above := body.height - _rival.height
-		_nerve -= dt * (EAGER if open else TIMID if above < -LOWER else 1.0)
+		_nerve -= dt * (EAGER if open or _rival.sword.golden else TIMID if above < -LOWER else 1.0)
 		if _nerve > 0.0:
 			return
 		_nerve = _among(NERVE) * _habits.patience
@@ -273,7 +280,8 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		var odds := _throws + 0.008 * maxf(0.0, above)
 		if (body.has(Perks.Perk.RETURN) and far > SAFE) or (body.other and body.other.in_hand()):
 			odds += CAREFREE
-		if far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses \
+		# With the golden one it would only give it away.
+		if far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses and not body.sword.golden \
 				and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
 			_tosses(body, seat, far / body.sword.speed + Fighter.DRAW_TIME)
 			return
@@ -383,18 +391,18 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	return true
 
 
-# Home to its sword, the last stretch in a dash: nobody can hit it in one. If that comes back by itself, it only has to keep
-# out of everyone's way until then.
+# Off to a sword, the last stretch in a dash: nobody can hit it in one. If its own comes back by itself and there's nothing
+# else to get, it only has to keep out of everyone's way until then.
 func _fetches(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_move = Move.NONE
-	if _comes_back(game, body):
+	if _goal == Vector2.INF and _comes_back(game, body):
 		return
 	if _habits.puzzled > 0.0:
 		seat.button(Controls.JUMP, _habits.hops(body))
 		if _habits.panics() and (game.edge <= 0.0 or _room(game, body.center()) > WALLS):
 			_way = Vector2.from_angle(game.elapsed * PANIC * _round)
 		return
-	var home := game.arena.delta(body.center(), body.sword.pos)
+	var home := game.arena.delta(body.center(), _goal)
 	if _habits.brisk and body.recharge <= 0.0 and home.length() > 50.0 and home.length() < 180.0:
 		_way = home.normalized()
 		seat.bearing = _way

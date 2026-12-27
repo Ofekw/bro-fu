@@ -230,5 +230,17 @@ func hops(body: Fighter) -> bool:
 	return true
 
 
+## Whether to run for the golden sword. Whoever is nearest to it on each side does, unless they have to fetch their own first.
+static func covets(game: Series, body: Fighter) -> bool:
+	var gold: Sword = game.job.sword if game.job else null
+	if not gold or gold.in_hand() or (gold.hot and game.side_of(gold.by) != body.side):
+		return false
+	var far := game.arena.delta(body.center(), gold.pos).length()
+	if not body.sword.in_hand() and game.arena.delta(body.center(), body.sword.pos).length() < far:
+		return false
+	return not game.fighters.any(func(mate: Fighter) -> bool:
+		return mate != body and mate.side == body.side and mate.hp > 0 and game.arena.delta(mate.center(), gold.pos).length() < far)
+
+
 func _among(span: Vector2) -> float:
 	return _dice.randf_range(span.x, span.y)

@@ -13,6 +13,9 @@ enum Skill { CHILLER, TRY_HARD, CRACKED }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
 const SKILL_NAMES := ["CHILLER", "TRY-HARD", "CRACKED"]
+const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT ROCK", "GATE RUN", "GOLD RUSH"]
+# What some of those are called with swords.
+const SWORD_MODES := {Mode.SLAYER: "DEATHMATCH", Mode.PAY: "GOLDEN SWORD"}
 const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD", "ROLL WORLD"]
 const WORLD_HINTS := [
 	"NO WORLD EFFECT.",
@@ -185,12 +188,24 @@ static func world_name(effect: int) -> String:
 	return "TILT WORLD" if effect == World.TILT else WORLD_NAMES[effect]
 
 
+## What a way to play is called on screen.
+func mode_name(kind: Mode) -> String:
+	return SWORD_MODES[kind] if swords and kind in SWORD_MODES else MODE_NAMES[kind]
+
+
+## What can be played, in the order of the menu. With swords it's three to start with.
+static func modes(with_swords: bool) -> Array[Mode]:
+	if with_swords:
+		return [Mode.SLAYER, Mode.LAST, Mode.PAY]
+	return [Mode.LAST, Mode.SLAYER, Mode.DESK, Mode.RUN, Mode.PAY]
+
+
 ## How many seconds someone is out for, or 0 for until the next map. Left on automatic it's shorter one against one,
 ## where there's nobody else to fight meanwhile.
 func return_delay(scoring: Mode, crowd := 4) -> int:
 	if scoring == Mode.LAST:
 		return 0
-	if respawn or scoring == Mode.SLAYER:
+	if respawn or (scoring == Mode.SLAYER and not swords):
 		return respawn
 	return 1 if crowd == 2 else 2
 

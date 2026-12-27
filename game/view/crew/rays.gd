@@ -31,6 +31,8 @@ const BEHIND := -0.2
 const FIST := 0.24
 const BETWEEN := 4
 const BANDS := [[0.0, 0.42, 0.55, 1.0], [0.42, 1.0, 0.10, 0.45]]
+# The golden sword, whoever has it: what glows, the colour and the white. It's much paler than the yellow player's.
+const GILT := [Color(1.0, 0.6, 0.08, 0.9), Color("ffe996"), Color.WHITE]
 # After this many seconds it has its own colour.
 const COOLS := 0.045
 
@@ -79,7 +81,7 @@ static func mesh(kit: Array, gap: float) -> ArrayMesh:
 # The three of them, from the back to the front.
 static func build(ink: Color, kit: Array, gap: float) -> Node3D:
 	var made := Node3D.new()
-	var inks := [Color(ink, 0.85), _deep(ink), Color.WHITE.lerp(ink, 0.06)]
+	var inks := _inks(ink)
 	for i: int in LAYERS.size():
 		var part := MeshInstance3D.new()
 		part.material_override = paint(inks[i], LAYERS[i], i)
@@ -87,6 +89,19 @@ static func build(ink: Color, kit: Array, gap: float) -> Node3D:
 		made.add_child(part)
 	dress(made, kit, gap)
 	return made
+
+
+static func _inks(ink: Color) -> Array:
+	return [Color(ink, 0.85), _deep(ink), Color.WHITE.lerp(ink, 0.06)]
+
+
+# Makes a light or what a slash leaves in the air golden, or gives it back this colour.
+static func gild(light: Node3D, golden: bool, ink: Color) -> void:
+	var inks: Array = GILT if golden else _inks(ink)
+	if light is MeshInstance3D:
+		((light as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[1])
+	for i: int in light.get_child_count():
+		((light.get_child(i) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter(&"ink", inks[i])
 
 
 # A deeper shade of the player's colour, because pale green gets lost against the sky.

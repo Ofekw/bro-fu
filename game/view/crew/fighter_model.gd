@@ -255,6 +255,8 @@ var _lights: Array[Node3D] = []
 var _kit: Array = []
 var _look := -1
 var _two := false
+# Whether the one in his hand is the golden one.
+var _gilt := false
 # Where the ends of the lights were in the last moment: the upper and the lower one of his sword, then of the other one.
 var _arcs: Array[Array] = [[], [], [], []]
 # How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
@@ -691,6 +693,8 @@ func pose(body: Fighter, dt: float) -> void:
 	var known := _look >= 0
 	if bro >= 0:
 		equip(body.kit, not bare and body.other != null and body.other.in_hand())
+		if body.sword:
+			gild(body.sword.golden)
 	_robbed += dt
 	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05:
 		_rob(body)
@@ -933,6 +937,20 @@ func _heading(body: Fighter) -> Vector2:
 	if body.ground and way.y * body.down > 0.0 and not _lies(body):
 		way.y = 0.0
 	return way.normalized() if way.length() > 0.1 else Vector2.ZERO
+
+
+# A slash without a simulation behind it, over any act: how long ago it began.
+func swing(since: float) -> void:
+	swipe = since / Sword.SLASH_TIME if since < Sword.SLASH_TIME else -1.0
+	_spent = clampf(1.0 - (since - Sword.SLASH_TIME) / SPENT, 0.0, 1.0)
+
+
+# Puts the golden sword in his hand, or his own again.
+func gild(golden: bool) -> void:
+	if golden != _gilt:
+		_gilt = golden
+		for light: Node3D in _lights:
+			Rays.gild(light, golden, Roster.INKS[player])
 
 
 # Plays an act without a simulation behind it. Menus use this directly.

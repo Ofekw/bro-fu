@@ -74,6 +74,7 @@ class Actor extends RefCounted:
 
 	func leave() -> void:
 		leaving = true
+		model.swing(INF)
 		leap(Vector3(WINGS if model.position.x > 0.0 else -WINGS, 0, model.position.z))
 
 	func play(as_act: Act, dt: float, shift: Vector2, pace: Vector2) -> void:
@@ -147,7 +148,8 @@ func clear() -> void:
 
 
 # Wants a fighter on a spot, "pixels" tall and facing one side. The page says so every tick for as
-# long as the fighter should stay, and may change its "down", "tempo", "aim", "into", "rises" and "stopped" too.
+# long as the fighter should stay, and may change its "down", "tempo", "aim", "into", "rises" and "stopped" too, or have
+# the model swing its sword.
 func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, side := 1.0) -> Actor:
 	var actor := hire(id)
 	var hidden := not actor.model.visible
@@ -168,6 +170,7 @@ func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, sid
 	actor.into = -1.0
 	actor.rises = -1.0
 	actor.stopped = false
+	actor.model.swing(INF)
 	actor.asked = true
 	actor.leaving = false
 	return actor

@@ -3,13 +3,16 @@ extends RefCounted
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
+const Blade = preload("res://game/view/blade.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Perks = preload("res://game/perks.gd")
 const Powers = preload("res://game/powers.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Seats = preload("res://game/ui/seats.gd")
 const Series = preload("res://game/series.gd")
@@ -35,8 +38,17 @@ const LEVEL := Vector2(88, 17)
 # How big the word on top is, and where the chosen fighter's suit is explained.
 const TITLE := 64.0
 const SUIT := 432.0
+# With swords their power-ups stand there, one below the other: how far apart, how big the sign of each is, how far right of
+# its middle the name starts, and how much room there is between the longest name and what they do.
+const PERK := 40.0
+const SIGN := 44.0
+const NAMED := 32.0
+const TELLS := 18.0
 # The button that ends the match.
 const END := Rect2(832, 576, 240, 58)
+
+# The signs of the power-ups, by kind and player. Drawing a mesh doesn't keep it alive, so we do.
+static var _signs: Dictionary[Vector2i, ArrayMesh] = {}
 
 
 # Where each player's stone stands, by seat.
@@ -126,9 +138,9 @@ static func draw(on: CanvasItem, controls: Controls, series: Series, caller: int
 	if still:
 		since = 9.0
 	on.draw_rect(Rect2(0, 0, 1280, 720), Color(Look.INK, 0.7 * smoothstep(0.0, 0.12, since)))
-	Type.draw(on, Icon.MODES[series.mode] + " " + Series.MODE_NAMES[series.mode], Vector2(28, 26), 20, Look.PAPER,
+	Type.draw(on, Icon.mode(series.mode, series.rules.swords) + " " + series.rules.mode_name(series.mode), Vector2(28, 26), 20, Look.PAPER,
 			Type.LEFT, 3.0, Look.INK)
-	Type.draw(on, Settings.GOALS[series.mode], Vector2(28, 56), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+	Type.draw(on, Settings.goal(series.mode, series.rules.swords), Vector2(28, 56), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
 	_title(on, controls, caller)
 	var table := buttons(controls)
 	var over := Menu.find(table, controls.pointer)
@@ -207,9 +219,12 @@ static func _device(source: int) -> String:
 	return Icon.KEYS if source == Controls.WASD else Icon.PAD
 
 
-# What the chosen fighter wears, and what it does.
+# What the chosen fighter's sword can do, or with guns what they wear and what that does.
 static func _suit(on: CanvasItem, controls: Controls, series: Series) -> void:
 	var body := series.fighters[series.players.find(controls.cursor)]
+	if series.perks:
+		_kit(on, body.id, series)
+		return
 	var family := Powers.family(body.power)
 	var label: String = Icon.GUN + " NO SUIT"
 	var line := "ONE STRAIGHT SHOT PER PRESS"
@@ -219,3 +234,31 @@ static func _suit(on: CanvasItem, controls: Controls, series: Series) -> void:
 	Badge.draw(on, body.id, Vector2(632 - Type.width(label, 24) * 0.5, SUIT + 12), 17)
 	Type.draw(on, label, Vector2(662, SUIT), 24, Look.POWER[family] if family else Look.PAPER, Type.MID, 3.5, Look.INK)
 	Type.draw(on, line, Vector2(640, SUIT + 38), 16, Look.PAPER, Type.MID, 3.0, Look.INK)
+
+
+# The power-ups on somebody's sword, or how to win with a plain one.
+static func _kit(on: CanvasItem, id: int, series: Series) -> void:
+	var kit: Array = series.perks.kits.get(id, [])
+	if not kit:
+		var label := Icon.SWORD + " NO POWER-UPS"
+		Badge.draw(on, id, Vector2(632 - Type.width(label, 24) * 0.5, SUIT + 12), 17)
+		Type.draw(on, label, Vector2(662, SUIT), 24, Look.PAPER, Type.MID, 3.5, Look.INK)
+		Type.draw(on, "THE FIRST CUT TAKES YOUR SWORD, THE NEXT ONE YOUR HEAD" if series.rules.disarms else "ONE CUT IS ENOUGH",
+				Vector2(640, SUIT + 38), 16, Look.PAPER, Type.MID, 3.0, Look.INK)
+		return
+	var tells := 0.0
+	var wide := 0.0
+	for perk: int in kit:
+		tells = maxf(tells, NAMED + Type.width(Perks.NAMES[perk], 22) + TELLS)
+		wide = maxf(wide, Type.width(Perks.HINTS[perk], 15))
+	var x := 640.0 - (tells + wide - SIGN) * 0.5
+	Badge.draw(on, id, Vector2(x - SIGN, SUIT + PERK * (kit.size() - 1) * 0.5 + 11), 17)
+	for i: int in kit.size():
+		var perk: int = kit[i]
+		var y := SUIT + PERK * i
+		var key := Vector2i(perk, id)
+		if key not in _signs:
+			_signs[key] = Blade.sign_of(perk as Perks.Perk, Roster.INKS[id])
+		on.draw_mesh(_signs[key], null, Transform2D(0, Vector2.ONE * SIGN, 0, Vector2(x, y + 11)))
+		Type.draw(on, Perks.NAMES[perk], Vector2(x + NAMED, y), 22, Look.PAPER, Type.LEFT, 3.5, Look.INK)
+		Type.draw(on, Perks.HINTS[perk], Vector2(x + tells, y + 4), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)

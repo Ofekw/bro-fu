@@ -21,7 +21,7 @@ const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 
 const Mode = Rules.Mode
-const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT ROCK", "GATE RUN", "GOLD RUSH"]
+const MODE_NAMES := Rules.MODE_NAMES
 enum Phase { READY, PLAY, RESULT, DONE }
 # What the canyon does on a map: it stands, falls onto its back in the middle of the fight, or lies on it from the start.
 enum Plan { STAND, FALL, LIE }
@@ -209,6 +209,9 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 	for id: int in players:
 		if side_of(id) not in sides:
 			sides.append(side_of(id))
+	if rules.swords and mode == Mode.PAY:
+		# Whoever has the golden sword has no hand free for a second one.
+		rules.perks &= ~(1 << Perks.Perk.TWIN)
 	if rules.swords and rules.perks:
 		perks = Perks.new(self)
 	_dice.seed = key ^ 0x7117
@@ -339,6 +342,8 @@ func _open_map() -> void:
 		fighters.append(body)
 		if body.sword:
 			swords.append(body.sword)
+	if job and job.sword:
+		swords.append(job.sword)
 	_paid.clear()
 	pay = 1
 	_pair_up()
@@ -449,7 +454,7 @@ func shot_ready(body: Fighter) -> bool:
 
 
 func carrying(body: Fighter) -> bool:
-	return job and job.carrier == body
+	return job and not job.sword and job.carrier == body
 
 
 ## Whether fire would take the gold back that they have in their arms, to throw it.
@@ -1540,6 +1545,7 @@ func _handle(body: Fighter, dt: float) -> void:
 			if perks:
 				perks.throw(body.sword)
 			event.emit(&"throw", body.id, -1, body.center(), 1)
+			_let_go(body)
 
 
 # A stick is hard to aim with, so a throw that's nearly right gets there.
@@ -1583,6 +1589,8 @@ func _fence(dt: float) -> void:
 		cut(hit[0], hit[1], &"slash")
 	_fly_swords(dt, true)
 	_fetch()
+	if job and job.sword:
+		_take_gold(job.sword)
 	if perks:
 		perks.step(dt)
 
@@ -1626,8 +1634,9 @@ func _parry(body: Fighter, sword: Sword) -> void:
 	var way := Slopes.towards(body, sender).normalized()
 	var gap := arena.delta(body.center(), sender.center())
 	if sender.hp > 0 and gap.length() < PARRY_ROOM:
+		var whose := sword.owner
 		_knock_away(sword, sword.pos, -gap.normalized(), LOSS)
-		event.emit(&"clash", body.id, sword.owner, sword.pos, 2)
+		event.emit(&"clash", body.id, whose, sword.pos, 2)
 		return
 	if sender.hp <= 0 or absf(body.swing.angle_to(way)) > 0.7:
 		way = body.swing
@@ -1675,9 +1684,11 @@ func _holds_on(sword: Sword, rival: Fighter, by: Fighter, means: StringName) -> 
 	if means == &"slash":
 		_lock(by, rival)
 		return true
+	# A golden one belongs to nobody once it's dropped, so ask first whose it is.
+	var whose := sword.owner
 	if not (perks and perks.rebound(sword, rival)):
 		_bounce(sword)
-	event.emit(&"clash", rival.id, sword.owner, sword.pos, 2)
+	event.emit(&"clash", rival.id, whose, sword.pos, 2)
 	return true
 
 
@@ -1696,6 +1707,7 @@ func _disarm(sword: Sword, rival: Fighter, by: Fighter, means: StringName, way: 
 	event.emit(&"disarm", by.id, rival.id, rival.center(), [&"slash", &"sword", &"blast"].find(means))
 	if perks:
 		perks.disarm(rival, lost, by)
+	_let_go(rival)
 	return hit
 
 
@@ -1709,6 +1721,12 @@ func _lose_sword(body: Fighter, by: Fighter, way: Vector2, push := LOSS) -> void
 		body.sword.over = Slopes.HAND + LOOSE.y
 	body.sword.way = out.orthogonal().normalized() * signf(out.x if out.x else 1.0) * arena.down
 	_knock_away(body.sword, arena.wrap_point(body.center() + out * clampf(rock.fraction - 0.1, 0.0, 1.0)), back, push)
+
+
+# Without the golden sword it's their own again that counts, wherever that is.
+func _let_go(body: Fighter) -> void:
+	if body.sword.golden:
+		body.sword = body.own
 
 
 # It goes to that side and up. While the canyon lies on its back it goes any way along the ground, and not as high.
@@ -1742,6 +1760,7 @@ func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) ->
 	how = &""
 	if rival.sword.in_hand():
 		_lose_sword(rival, by, way)
+		_let_go(rival)
 	if perks and by:
 		if means == &"stomp":
 			perks.stomp(by, rival)
@@ -1785,10 +1804,12 @@ func _cross_in_flight(one: Sword, other: Sword) -> bool:
 		return false
 	var middle := arena.wrap_point(one.pos + arena.delta(one.pos, other.pos) * 0.5)
 	var strong: Sword = perks.stronger(one, other) if perks else null
+	# A golden one belongs to nobody once it's dropped, so ask first whose they are.
+	var whose := [one.owner, other.owner]
 	for sword: Sword in [one, other]:
 		if sword != strong:
 			_bounce(sword)
-	event.emit(&"clash", one.owner, other.owner, middle, 2)
+	event.emit(&"clash", whose[0], whose[1], middle, 2)
 	return true
 
 
@@ -1796,8 +1817,8 @@ func _run_through(sword: Sword) -> void:
 	for rival: Fighter in fighters:
 		if rival.hp <= 0 or rival.side == side_of(sword.by) or sword.has_cut(rival.id) or not sword.touches(rival.center()):
 			continue
-		# Whoever dashes into their own takes it back.
-		if rival.id == sword.owner and rival.dash > 0.0:
+		# Whoever dashes into their own takes it back, and anyone who dashes into the golden one has it.
+		if (sword.golden or rival.id == sword.owner) and rival.dash > 0.0:
 			continue
 		cut(sword, rival, &"sword")
 		if not sword.hot:
@@ -1814,17 +1835,20 @@ func _run_into(sword: Sword, at: Vector2) -> void:
 			return
 	if not sword.drive_in(at):
 		return
-	event.emit(&"stick", sword.owner, -1, sword.point(), int(hard or sword.on_slab()) + 2 * int(not was))
+	var whose := sword.owner if sword.owner >= 0 else sword.by
+	event.emit(&"stick", whose, -1, sword.point(), int(hard or sword.on_slab()) + 2 * int(not was))
 	if perks:
 		perks.land(sword)
-	if sword.spare or fighters[players.find(sword.owner)].hp <= 0:
+	if sword.golden:
+		sword.owner = -1
+	elif sword.spare or fighters[players.find(sword.owner)].hp <= 0:
 		swords.erase(sword)
 
 
 # Whoever touches their own sword has it back. From close by it jumps into their hand.
 func _fetch() -> void:
 	for sword: Sword in swords:
-		if sword.in_hand() or sword.spare or sword.away < Sword.SLIP:
+		if sword.in_hand() or sword.spare or sword.golden or sword.away < Sword.SLIP:
 			continue
 		var body := fighters[players.find(sword.owner)]
 		if body.hp <= 0 or body.daze > 0.0 or sword not in [body.sword, body.other]:
@@ -1844,6 +1868,55 @@ func _fetch() -> void:
 		if perks:
 			perks.fetch(body, sword)
 		event.emit(&"fetch", body.id, -1, from, 0)
+
+
+# Anyone can take the golden sword. If they have their own in their hand, that one stays standing in its place.
+func _take_gold(gold: Sword) -> void:
+	if gold.in_hand() or gold.away < Sword.SLIP:
+		return
+	var taker: Fighter
+	var best := INF
+	for body: Fighter in fighters:
+		if body.hp <= 0 or body.entry > 0.0 or body.daze > 0.0:
+			continue
+		# Whatever they're doing with their own comes first.
+		if body.slashing() or body.drawn > 0.0:
+			continue
+		# One that a rival has thrown has to be sent back, dodged or caught in a dash.
+		if gold.hot and side_of(gold.by) != body.side and body.dash <= 0.0:
+			continue
+		if gold.distance(body.gap) > Sword.FETCH and not body.grabs(gold.pos) and not _leaps(gold, body):
+			continue
+		if arena.lies and Slopes.overhead(gold, body):
+			continue
+		var far := arena.delta(body.center(), gold.pos).length()
+		if absf(far - best) <= 0.01:
+			# Nobody gets it in a dead heat.
+			taker = null
+		elif far < best:
+			taker = body
+		best = minf(best, far)
+	if not taker:
+		return
+	job.take = Objective.Take.FOUND
+	if gold.hot:
+		job.take = Objective.Take.CAUGHT if side_of(gold.by) == taker.side else Objective.Take.SNATCHED
+	var from := gold.pos
+	if taker.own.in_hand():
+		if gold.state == Sword.State.STUCK:
+			taker.own.take_place(gold)
+		else:
+			_knock_away(taker.own, taker.center(), Vector2(-taker.facing, 0), LOSS)
+	gold.owner = taker.id
+	gold.home()
+	taker.sword = gold
+	taker.firm = Fighter.FIRM
+	taker.windup = 0.0
+	taker.drawn = 0.0
+	taker.spend_fire()
+	if perks:
+		perks.fetch(taker, gold)
+	event.emit(&"fetch", taker.id, -1, from, 1)
 
 
 func _leaps(sword: Sword, body: Fighter) -> bool:
@@ -1951,6 +2024,9 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 				if pairs:
 					target.ko_by = source
 			event.emit(&"ko", source, target.id, target.center(), power)
+			if target.sword and target.sword.golden:
+				_lose_sword(target, attacker, target.impact)
+				_let_go(target)
 			# Their sword goes with them, unless it's still on its way to somebody.
 			for sword: Sword in [target.sword, target.other]:
 				if sword and not sword.hot:

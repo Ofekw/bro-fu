@@ -3,6 +3,7 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Gold = preload("res://game/gold.gd")
+const Sword = preload("res://game/sword.gd")
 const Mode = Arena.Rules.Mode
 const CHANGE := 5.0
 const PAY_PERIOD := 0.5
@@ -12,6 +13,8 @@ const GRIP := 0.2
 const CONTESTED := -2
 const GATE_WIDTH := 88.0
 const GATE_HEIGHT := 74.0
+## How long the golden sword stands somewhere before it turns up at the next stop.
+const LEFT := 9.0
 
 ## How whoever has the gold got it: picked up, or out of the air from a teammate or a rival.
 enum Take { FOUND, CAUGHT, SNATCHED }
@@ -43,6 +46,8 @@ var carrier: Fighter
 var cash := Vector2.ZERO
 ## With Throw the Gold on: the gold while nobody has it. Without, it stays wherever it was dropped.
 var gold: Gold
+## In a sword fight: the golden sword, wherever it is.
+var sword: Sword
 ## How long the carrier has had it, and how they got it.
 var held := 0.0
 var take := Take.FOUND
@@ -83,6 +88,10 @@ func _init(arena: Arena, scoring: Mode) -> void:
 	_stops = _learn(arena)
 	arena.ground.changes.clear()
 	_put_back()
+	if mode == Mode.PAY and arena.rules.swords:
+		sword = Sword.new(-1, arena)
+		sword.golden = true
+		_plant()
 	for side: Arena.Slice in arena.others():
 		_unfold(side)
 	arena.unfolded.connect(_unfold)
@@ -124,7 +133,7 @@ func _temper(side: Variant, roof: Arena.Platform) -> void:
 func turn() -> void:
 	_tours[_arena.turn.from] = _stops
 	_stops = _tours[_arena.turn.to]
-	if mode != Mode.PAY or carrier:
+	if mode != Mode.PAY or carrier or sword:
 		return
 	if not _arena.in_reach(cash) or (gold and (gold.home or _arena.ground.hits(gold.box()))):
 		_put_back()
@@ -151,6 +160,8 @@ func hurl() -> void:
 func drift(dt: float) -> void:
 	if carrier:
 		cash = _arena.wrap_point(carrier.center())
+	elif sword:
+		cash = sword.pos
 	elif gold:
 		gold.advance(dt)
 		cash = gold.pos
@@ -230,6 +241,8 @@ func _hold(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 
 
 func _payday(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
+	if sword:
+		return _reign(dt, fighters)
 	var earners: Array[Fighter] = []
 	if carrier:
 		cash = _arena.wrap_point(carrier.center())
@@ -266,6 +279,31 @@ func _payday(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
 		if gold and gold.hot:
 			take = Take.CAUGHT if gold.thrower.side == carrier.side else Take.SNATCHED
 		gold = null
+	return earners
+
+
+func _plant() -> void:
+	sword.plant(_marker(stop))
+	cash = sword.pos
+
+
+# In a sword fight it's whoever has the golden one in their hand.
+func _reign(dt: float, fighters: Array[Fighter]) -> Array[Fighter]:
+	var earners: Array[Fighter] = []
+	var before := carrier
+	carrier = null
+	for body: Fighter in fighters:
+		if body.hp > 0 and body.sword == sword and sword.in_hand():
+			carrier = body
+	if carrier:
+		cash = _arena.wrap_point(carrier.center())
+		held = held + dt if carrier == before else 0.0
+		_earn(carrier, dt, earners)
+		return earners
+	if sword.state == Sword.State.STUCK and sword.away > LEFT:
+		_index = (_index + 1) % _stops.size()
+		_plant()
+	cash = sword.pos
 	return earners
 
 

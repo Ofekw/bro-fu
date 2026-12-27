@@ -2,6 +2,7 @@ extends Node3D
 ## The 3D side of the title and the menus: one canyon where things rise out of the ledge and
 ## sink back into it from page to page.
 
+const Bindings = preload("res://game/bindings.gd")
 const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
@@ -28,6 +29,8 @@ const STAR := 150.0
 const CEILING := 11.9
 # How far into its act a fighter is shown when nothing may move.
 const POSED := 1.3
+# When a fighter with a sword slashes, in seconds after turning round.
+const SLASHES := [0.25, 0.65]
 
 # What to show. The interface sets these before every refresh.
 var view := View.NONE
@@ -49,6 +52,8 @@ var moves := Moves.new()
 var _bolts := Bolts.new()
 var _heap := Heap.new()
 var _gold := Node3D.new()
+# The game on each block.
+var _games := Rules.modes(Bindings.swords)
 # What is left to make. Behind the title it is one thing a tick, so the game opens without a wait,
 # and all of it at once as soon as a page needs it.
 var _chores: Array[Callable] = []
@@ -65,7 +70,7 @@ func _ready() -> void:
 	add_child(canyon)
 	title.canyon = canyon
 	canyon.add_child(title)
-	modes.setup(canyon, Icon.MODES, Row.MODES)
+	modes.setup(canyon, _games.map(func(kind: Rules.Mode) -> String: return Icon.mode(kind, Bindings.swords)), Row.MODES)
 	modifiers.setup(canyon, range(1, Rules.WORLD_NAMES.size()).map(Icon.world), Row.WORLDS)
 	for row: Row in [modes, modifiers]:
 		canyon.add_child(row)
@@ -158,6 +163,8 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 	podium.tick(dt, still)
 	var chase := title.chase()
 	_gold.visible = false
+	if Bindings.swords and cast.hired(0):
+		cast.hire(0).model.gild(view == View.MODES and _games[chosen] == Rules.Mode.PAY)
 	if blocks:
 		var place := int(view) * 100 + chosen
 		_since = POSED if still else _since + dt if place == _place and cast.there(0) else 0.0
@@ -212,13 +219,18 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 
 # What the fighter does on each mode's block.
 func _act_mode(spot: Vector3, dt: float) -> void:
-	match chosen:
+	match _games[chosen]:
 		Rules.Mode.SLAYER:
-			# Three shots one way, then three the other.
+			# Three shots one way, then three the other. Or two slashes, for those who have a sword.
 			var round_ := fposmod(_since, 2.6)
 			var side := -1.0 if round_ < 1.3 else 1.0
 			var star := cast.ask(0, _place, spot, STAR, Act.IDLE, side)
 			var beat := fposmod(round_, 1.3)
+			if Bindings.swords:
+				for at: float in SLASHES:
+					if beat >= at:
+						star.model.swing(beat - at)
+				return
 			for at: float in [0.3, 0.55, 0.8]:
 				if beat >= at and beat - dt < at and _since > dt:
 					star.model.fire()
@@ -227,6 +239,8 @@ func _act_mode(spot: Vector3, dt: float) -> void:
 			cast.ask(0, _place, spot, STAR)
 		Rules.Mode.RUN:
 			cast.ask(0, _place, spot, STAR, Act.RUN)
+		Rules.Mode.PAY when Bindings.swords:
+			cast.ask(0, _place, spot, STAR, Act.WIN)
 		Rules.Mode.PAY:
 			# A little smaller, or a hop would take the gold out of the picture.
 			cast.ask(0, _place, spot, STAR * 0.84, Act.WIN)

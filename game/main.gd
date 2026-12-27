@@ -89,6 +89,8 @@ func _ready() -> void:
 	for i: int in Rules.SKILL_NAMES.size():
 		if _asked_for("skill=%d" % i):
 			rules.skill = i as Rules.Skill
+	if rules.mode not in Rules.modes(rules.swords):
+		rules.mode = Rules.Mode.LAST
 	if rules.swords != Bindings.swords:
 		Bindings.swords = rules.swords
 		for seat: Controls.Seat in controls.seats:
@@ -263,9 +265,7 @@ func _input(event: InputEvent) -> void:
 			if page == Page.MODIFIERS:
 				modifier = posmod(modifier + step, Rules.WORLD_NAMES.size() - 1)
 			else:
-				rules.mode = posmod(mode + step, Series.Mode.size()) as Series.Mode
-				if _needs_third(mode):
-					rules.mode = posmod(mode + step, Series.Mode.size()) as Series.Mode
+				rules.mode = _next_mode(step)
 				_save_setup()
 		Controls.Cue.TOGGLE:
 			rules.worlds ^= 1 << modifier
@@ -561,7 +561,7 @@ func _menu_click(point: Vector2) -> Controls.Cue:
 			return Controls.Cue.PREVIOUS if point.x < Hud.BROWSE.get_center().x else Controls.Cue.NEXT
 		if page == Page.MODIFIERS and Hud.TOGGLE.has_point(point):
 			return Controls.Cue.TOGGLE
-		var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Series.Mode.size()
+		var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Rules.modes(rules.swords).size()
 		for i: int in count:
 			if Hud.choice_rect(i, count).has_point(point):
 				return _choose(i)
@@ -682,14 +682,24 @@ func _choose(i: int) -> Controls.Cue:
 	if page == Page.MODIFIERS:
 		modifier = i
 		return Controls.Cue.TOGGLE
-	if _needs_third(i as Series.Mode):
+	var kind := Rules.modes(rules.swords)[i]
+	if _needs_third(kind):
 		_press(Controls.Cue.NEED_DEVICE)
 		_note("GOLD RUSH TAKES 3 PLAYERS")
 	else:
-		rules.mode = i as Series.Mode
+		rules.mode = kind
 		_save_setup()
 		_press(Controls.Cue.MODE)
 	return Controls.Cue.NONE
+
+
+# The mode this many places on in the menu, or the one after that if it takes more people.
+func _next_mode(step: int) -> Series.Mode:
+	var row := Rules.modes(rules.swords)
+	var place := row.find(mode) + step
+	if _needs_third(row[posmod(place, row.size())]):
+		place += step
+	return row[posmod(place, row.size())]
 
 
 func _needs_third(kind: Series.Mode) -> bool:
@@ -697,7 +707,7 @@ func _needs_third(kind: Series.Mode) -> bool:
 
 
 func _gold_for_two() -> bool:
-	return gold_for_two or rules.throw_gold
+	return gold_for_two or rules.throw_gold or rules.swords
 
 
 # How many have to fight in this mode.

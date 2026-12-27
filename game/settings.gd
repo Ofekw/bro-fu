@@ -88,6 +88,8 @@ const GOALS := [
 	"BE THE LAST ONE ALIVE", "GET THE MOST KNOCKOUTS", "STAND ON THE GLOWING ROCK",
 	"RUN THROUGH THE LIT GATE", "GRAB THE GOLD AND KEEP IT",
 ]
+# The same for those that are different with swords.
+const SWORD_GOALS := {Rules.Mode.PAY: "GRAB THE GOLDEN SWORD AND KEEP IT"}
 const SUIT_HINTS := [
 	"WHICH SUITS CAN BE THE PRIZE. THE STARTING SUIT IS SET UNDER MATCH",
 	"A SAW THAT COMES BACK. CATCH IT TO SHOOT AGAIN SOONER",
@@ -268,8 +270,8 @@ func hint() -> String:
 			return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
 		if key == &"seconds" and draft.mode == Rules.Mode.LAST:
 			return "FOR THE OTHER GAMES. LAST MAN STANDING HAS NO CLOCK"
-		if key == &"respawn" and draft.mode >= Rules.Mode.DESK and not draft.respawn:
-			return "1 SEC FOR TWO PLAYERS, 2 FOR MORE. IN SLAYER YOU STAY OUT"
+		if key == &"respawn" and not draft.respawn and draft.return_delay(draft.mode):
+			return "1 SEC FOR TWO PLAYERS, 2 FOR MORE" + ("" if draft.swords else ". IN SLAYER YOU STAY OUT")
 		if key == &"seconds" and not draft.return_delay(draft.mode):
 			return "SLAYER ONLY HAS A CLOCK WHEN RESPAWNS ARE ON"
 		if key == &"photo_finish" and draft.mode < Rules.Mode.DESK:
@@ -281,6 +283,11 @@ func hint() -> String:
 	if page == Page.WORLDS:
 		return twist_hint(index)
 	return LABELS[ROWS[page][index]][1]
+
+
+## What to do in a game.
+static func goal(kind: Rules.Mode, swords: bool) -> String:
+	return SWORD_GOALS[kind] if swords and kind in SWORD_GOALS else GOALS[kind]
 
 
 static func twist_hint(i: int) -> String:
@@ -303,7 +310,7 @@ func value(row: int) -> String:
 		&"flow": return "GLIDE" if v else "CLASSIC"
 		&"first": return ["MIX", "SUIT", "TWIST"][v]
 		&"light": return ["MIX", "DAY", "NIGHT"][v]
-		&"respawn" when not v and draft.mode >= Rules.Mode.DESK: return "AUTO"
+		&"respawn" when not v and draft.return_delay(draft.mode): return "AUTO"
 		&"ammo", &"cache_amount", &"music_volume", &"effects_volume", &"rumble" when v: return str(v)
 	if v is bool:
 		return "ON" if v else "OFF"
