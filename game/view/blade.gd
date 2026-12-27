@@ -20,10 +20,13 @@ const HALF := 0.8
 # next to the one in the middle.
 const ASIDE := 0.14
 const LEAN := 0.2
-const PRONG := Vector2(0.54, 0.67)
-# How far a curved one has turned at its tip. It leaves the hilt straight and bends back more and more, like a katana.
+const PRONG := Vector2(0.44, 0.67)
+# How far a curved one has turned at its tip. It leaves the hilt straight and bends back more and more, like a katana, and
+# from here on it gets thinner, down to this at the tip.
 const BEND := -1.2
 const STEPS := 14
+const THINS := 0.55
+const TIP := 0.4
 # Where the kink of a bolt of lightning is, how much of the length it goes back, and how far aside. With a beam on either side
 # it's further up, beyond those.
 const KINK := 0.55
@@ -36,14 +39,13 @@ const HINT := 0.55
 const NEEDLE := 1.3
 const ROOT := 1.25
 const FINE := 0.34
-# One that blows up is coming apart: from its middle on, rays break out of it. Where along it each of them does, which way and
-# how far, and half how thick it is there. They're all different, because a neat star on a stick is a magic wand. The blade
-# itself starts to narrow there and ends there in a point.
-const RAYS := [Vector3(0.5, 1.2, 0.18), Vector3(0.6, -1.0, 0.22), Vector3(0.72, 0.9, 0.27), Vector3(0.82, -1.2, 0.3),
-	Vector3(0.93, 0.8, 0.3), Vector3(0.98, -0.7, 0.2)]
-const RAY := 0.07
-const NARROWS := 0.9
-const POINT := 1.25
+# One that blows up ends earlier, and beyond a gap a pointed charge of light hangs in front of it: this long, half this wide
+# and widest after this share of its length. It's slimmer on a needle. Nothing round, or it would be a wand or worse.
+const CUT := 0.62
+const GAP := 0.055
+const CHARGE := Vector2(0.46, 0.165)
+const WIDEST := 0.38
+const SLIM := 0.8
 # How much of a beam is white, and how far before a point that ends. How far the light round it reaches, how strong that is,
 # and how wide the soft edges are that keep it all from looking jagged.
 const CORE := 0.5
@@ -52,7 +54,7 @@ const GLOW := 0.2
 const SHINE := 0.42
 const SOFT := 0.03
 # How much thicker the beam on the sign of each power-up is, which is much smaller than a sword.
-const BOLD := [1.4, 1.2, 1.1, 1.2, 1.3, 1.25, 1.35, 1.2]
+const BOLD := [1.4, 1.2, 1.1, 1.2, 1.2, 1.25, 1.35, 1.3]
 # The parts of a hilt, from the back to the front, and half of how thick it is.
 const GRIP := 0.11
 const STEEL := [
@@ -194,57 +196,62 @@ static func _round_off(rim: PackedVector2Array, end: Vector3, before: Vector3, s
 		rim.append(_flat(end) + Vector2.from_angle(from - PI * i / 9.0) * end.z * share)
 
 
-# The beam in the middle, this long and half this thick, and whatever breaks out of it.
+# The beam in the middle, this long and half this thick, and the charge at its tip if there is one.
 static func _beam(kit: Array, size: Vector2) -> Array[PackedVector3Array]:
 	var needle := Perk.PIERCE in kit
-	var spark := Perk.BLAST in kit
-	var long := size.x * (NEEDLE if needle else POINT if spark else 1.0)
+	var long := size.x * (NEEDLE if needle else 1.0)
 	# Its middle, bent or not, in steps.
 	var bend := BEND * (HINT if kit.rfind(Perk.BOUNCE) > kit.find(Perk.RETURN) else 1.0) if Perk.RETURN in kit else 0.0
 	var spine: Array[Transform2D] = [Transform2D.IDENTITY]
 	for i: int in STEPS:
 		var turn := bend * pow((i + 0.5) / STEPS, 1.4)
 		spine.append(Transform2D(turn, spine[-1].origin + Vector2.from_angle(turn) * long / STEPS))
-	# Where along it something changes: its direction, how thick it is, or the side it's on.
+	# Where along it something changes: its direction or how thick it is.
 	var stops: Array[float] = [0.0, 1.0]
 	if needle:
 		stops.append(0.9)
-	elif spark:
-		stops.append(NARROWS / POINT)
 	if bend:
 		for i: int in range(1, STEPS):
 			stops.append(float(i) / STEPS)
+	var end := 1.0
+	if Perk.BLAST in kit:
+		end = CUT
+		stops.append(end)
+		stops = stops.filter(func(along: float) -> bool: return along <= end)
 	stops.sort()
 	var jag := JAG * size.x * (HINT if kit.rfind(Perk.RETURN) > kit.find(Perk.BOUNCE) else 1.0) if Perk.BOUNCE in kit else 0.0
 	var kink := (HIGH_KINK if Perk.SPLIT in kit else KINK) * size.x / long
+	if end < 1.0:
+		kink = minf(kink, end * 0.62)
 	var line := PackedVector3Array()
 	for along: float in stops:
 		if not jag or along < kink:
-			line.append(_spot(spine, along, jag * along / (kink + BACK), size.y * _width(along, needle, spark)))
+			line.append(_spot(spine, along, jag * along / (kink + BACK), size.y * _width(along, needle, bend != 0.0)))
 	if jag:
-		line.append(_spot(spine, kink + BACK, jag, size.y * _width(kink, needle, spark)))
-		line.append(_spot(spine, kink - BACK, -jag, size.y * _width(kink, needle, spark)))
+		line.append(_spot(spine, kink + BACK, jag, size.y * _width(kink, needle, bend != 0.0)))
+		line.append(_spot(spine, kink - BACK, -jag, size.y * _width(kink, needle, bend != 0.0)))
 		for along: float in stops:
 			if along >= kink:
-				line.append(_spot(spine, along, jag * (along - 1.0) / (1.0 - kink + BACK), size.y * _width(along, needle, spark)))
+				line.append(_spot(spine, along, jag * (along - 1.0) / (1.0 - kink + BACK), size.y * _width(along, needle, bend != 0.0)))
 	var all: Array[PackedVector3Array] = [line]
-	if spark:
-		# They grow less than the beam does, or a giant one would be nothing else.
+	if end < 1.0:
+		# It grows less than the beam does, or a giant one would be nothing else.
 		var swell := sqrt(size.y / (THICK * 0.5))
-		for ray: Vector3 in RAYS:
-			var along := ray.x * size.x / long
-			var root := _spot(spine, along, jag * (along / (kink + BACK) if along < kink else (along - 1.0) / (1.0 - kink + BACK)), RAY * swell)
-			var tip := _flat(root) + spine[roundi(along * STEPS)].x.rotated(ray.y) * ray.z * swell
-			all.append(PackedVector3Array([root, Vector3(tip.x, tip.y, 0.0)]))
+		var way := (_flat(line[-1]) - _flat(line[-2])).normalized()
+		var near := _flat(line[-1]) + way * (line[-1].z + GAP * swell)
+		var charge := PackedVector3Array()
+		for corner: Vector2 in [Vector2.ZERO, Vector2(WIDEST, CHARGE.y * (SLIM if needle else 1.0)), Vector2(1, 0)]:
+			var spot := near + way * corner.x * CHARGE.x * swell
+			charge.append(Vector3(spot.x, spot.y, corner.y * swell))
+		all.append(charge)
 	return all
 
 
 # How thick it is after this share of its length, next to an ordinary one.
-static func _width(along: float, needle: bool, spark: bool) -> float:
-	if needle:
-		return remap(along, 0.0, 0.9, ROOT, FINE) if along <= 0.9 else remap(along, 0.9, 1.0, FINE, 0.0)
-	return minf(1.0, remap(along, NARROWS / POINT, 1.0, 1.0, 0.0)) if spark else 1.0
-
+static func _width(along: float, needle: bool, curved: bool) -> float:
+	if not needle:
+		return remap(maxf(along, THINS), THINS, 1.0, 1.0, TIP) if curved else 1.0
+	return remap(along, 0.0, 0.9, ROOT, FINE) if along <= 0.9 else remap(along, 0.9, 1.0, FINE, 0.0)
 
 # A spot this far along a line of steps and this far aside.
 static func _spot(spine: Array[Transform2D], along: float, aside: float, half: float) -> Vector3:

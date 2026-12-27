@@ -20,10 +20,12 @@ Four superheroes, one piñata, no manners. Bro-Fu is a single-screen local PvP a
 - **TWIN** gives you a second sword. Throw one and you still have the other.
 - **GIANT** gets much further, but swings slowly.
 - **SPLIT** turns one throw into three.
-- **RETURN** comes back to your hand by itself.
-- **BOUNCE** bounces off rock three times before it sticks.
-- **PIERCE** goes straight through rock and leaves a tunnel. Blue rock stops it.
-- **BLAST** blows up a moment after it sticks. The ring shows how far that reaches. Your own only throws you through the air.
+- **RETURN** comes back to your hand by itself, at once if it has hit somebody. Press **Throw** again to turn it round early.
+- **BOUNCE** bounces three times, off rock and off people. It turns towards somebody it can see, or back to you.
+- **PIERCE** reaches a little further, and nothing stops it but blue rock: not walls, not people, not another sword.
+- **BLAST** blows up a moment after it sticks. The ring shows how far that reaches. Press **Throw** again to set it off in mid-air. Your own only throws you through the air.
+
+Careful whom you disarm: a sword with BOUNCE or BLAST does its thing when it's knocked away, too.
 
 The first prize of a round is there right at the start and the second comes later. Both come up where whoever is behind gets to them a little sooner. Nothing comes up any more once somebody is out.
 

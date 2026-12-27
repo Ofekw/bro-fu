@@ -142,6 +142,12 @@ const TOSS_HELPLESS := 0.12
 const TOSS_ERROR := 0.07
 # How much more often with one that comes back, or with another one in the other hand.
 const TOSS_FREE := 2.5
+# From how far off one that comes back is home again before they get here, and how often to throw one through rock.
+const TOSS_SAFE := 180.0
+const TOSS_BLIND := 0.35
+# How often to press Throw again for one that can blow up or turn round, once it has just missed somebody, and up to how far.
+const DEFT := 0.6
+const JUST_MISSED := 110.0
 # How far to go for a power-up: this far in any case, and this far with a hand free for it.
 const FANCY_NEAR := 110.0
 const FANCY_FAR := 520.0
@@ -259,6 +265,8 @@ var _dare_at := INF
 var _through := false
 var _back_until := 0.0
 var _nimble := false
+# Whether we'd press Throw again if the sword we've thrown misses.
+var _deft := false
 # When we've looked around for long enough, or less than zero before we've thought about it.
 var _opens := -1.0
 
@@ -596,6 +604,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			seat.aim = _throw_way(stage, body, rival).normalized().rotated(_askew)
 		return
 	# None of this can wait for the next decision.
+	if not armed and _deft and _just_missed(game, body):
+		_deft = false
+		seat.button(Controls.THROW, true)
 	var blade := _blade_comes(game, body)
 	if blade and _sharp:
 		if armed:
@@ -641,7 +652,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel = _trek(stage, body, stage.heart, armed)
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
-	elif not armed and not (rival and body.has(Perks.Perk.RETURN)):
+	elif not armed and not (rival and game.perks and game.perks.brings_back(body)):
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
 		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and _sees(stage, body, rival):
 			travel = _trek(stage, body, rival.pos)
@@ -779,18 +790,35 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 	if body.sword.state != Sword.State.HAND or far < TOSS_NEAR or far > TOSS_FAR:
 		return false
 	var odds := TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS
-	if body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand()):
+	if (body.has(Perks.Perk.RETURN) and far > TOSS_SAFE) or (body.other and body.other.in_hand()):
 		# There's little to lose.
 		odds *= TOSS_FREE
 	if _rng.randf() > odds:
 		return false
 	gap = _throw_way(stage, body, rival)
-	if stage.shot_cover(body.center(), gap).fraction <= 1 and not body.has(Perks.Perk.PIERCE):
+	if stage.shot_cover(body.center(), gap).fraction <= 1 and not (body.has(Perks.Perk.PIERCE) and _rng.randf() < TOSS_BLIND):
 		return false
 	_askew = _rng.randf_range(-TOSS_ERROR, TOSS_ERROR)
 	seat.aim = gap.normalized().rotated(_askew)
 	seat.button(Controls.THROW, true)
+	_deft = _rng.randf() < DEFT
 	return true
+
+
+# Whether a sword of ours has just gone past somebody who'd still get it if it blew up or turned round right now.
+func _just_missed(game: Series, body: Fighter) -> bool:
+	if not body.has(Perks.Perk.BLAST) and not body.has(Perks.Perk.RETURN):
+		return false
+	var near := Perks.BLAST * 0.85 if body.has(Perks.Perk.BLAST) else JUST_MISSED
+	for sword: Sword in game.swords:
+		if sword.owner != body.id or sword.by != body.id or not sword.hot:
+			continue
+		for rival: Fighter in game.fighters:
+			var gap := game.arena.delta(sword.pos, rival.center())
+			if rival.hp > 0 and rival.side != body.side and gap.length() < near and gap.dot(sword.velocity) < 0.0 \
+					and game.arena.shot_cover(sword.pos, gap).fraction > 1:
+				return true
+	return false
 
 
 # To where they'll be when it gets there, if they carry on like this.

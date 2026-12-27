@@ -92,6 +92,29 @@ def ranking(title, shares, least=1):
     return lines
 
 
+def habits(rounds):
+    """What each power-up makes people do, and what is done to them. Everything per ten seconds that they're alive."""
+    sums = collections.defaultdict(collections.Counter)
+    for one in rounds:
+        for player, kit in enumerate(one["kits"]):
+            for name in [NAMES[perk] for perk in kit] or ["NOTHING"]:  # An empty list counts as false.
+                mine = sums[name]
+                mine["alive"] += one["alive"][player]
+                mine["bare"] += one["bare"][player]
+                mine["throws"] += one["throws"][player]
+                for ko in one["kos"]:
+                    lost = "disarm" if ko["how"].startswith("disarm") else "ko"
+                    mine[lost + " done"] += ko["by"] == player and ko["on"] != player
+                    mine[lost + " taken"] += ko["on"] == player
+    lines = ["\nPer ten seconds alive" + "".join(f"{name:>14}" for name in (
+        "no sword", "throws", "disarms", "is disarmed", "kills", "is killed"))]
+    for name, mine in sorted(sums.items(), key=lambda item: item[1]["bare"] / item[1]["alive"]):
+        tens = mine["alive"] / 600
+        lines.append(f"  {name:19}{mine['bare'] / mine['alive']:14.0%}" + "".join(f"{mine[what] / tens:14.2f}" for what in (
+            "throws", "disarm done", "disarm taken", "ko done", "ko taken")))
+    return lines
+
+
 def tell(rounds, given):
     """The whole result as text."""
     sets, pairs, singles, sizes = add_up(rounds)
@@ -108,6 +131,7 @@ def tell(rounds, given):
     if len(sizes) > 1:
         lines += ["\nBy how many they carry"] + [f"  {size:28} {share}" for size, share in sorted(sizes.items())]
     lines += ranking("One by one", singles)
+    lines += habits(rounds)
     lines += ranking("Two together", pairs, 20)
     lines += ranking("The whole set", {kit: share for kit, share in sets.items() if len(kit) > 2}, 20)
     return "\n".join(lines)

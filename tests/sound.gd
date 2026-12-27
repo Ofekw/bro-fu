@@ -927,6 +927,8 @@ func _perks() -> void:
 	duel = Duel.new(root, 600, [Perks.Perk.BOUNCE])
 	for x: int in [200, 400]:
 		Stage.rock(duel.game.arena, Vector2(x, Stage.FLOOR - 96), Vector2(x + 16, Stage.FLOOR))
+	# With a lid on, or it'd see its owner and come back.
+	Stage.rock(duel.game.arena, Vector2(200, Stage.FLOOR - 128), Vector2(416, Stage.FLOOR - 112))
 	duel.hold(0, Vector2(300, Stage.FLOOR - 16))
 	duel.press(0, Controls.THROW)
 	for i: int in 60:

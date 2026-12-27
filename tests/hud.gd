@@ -2354,6 +2354,9 @@ func _blade_light() -> void:
 	var other := bout.fighters[0]
 	other.sword.fly(other.center(), Vector2(0.995, 0.1))
 	_ticks(30)
+	# The light breathes, so look at it when it's widest.
+	stage.beacons._clock = stage.beacons.BREATH * 0.25
+	stage.tick(1.0 / 60, false)
 	var wasted := await _shine_of(stage.verdict, other.center(), Vector2(150, 150))
 	var pool := await _shine_of(stage.beacons, other.sword.pos - Vector2(0, 20), Vector2(20, 10))
 	if other.sword.in_hand() or wasted.w or pool.w < 120 or pool.y < pool.x + 0.1:

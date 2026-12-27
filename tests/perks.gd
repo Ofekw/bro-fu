@@ -38,6 +38,9 @@ func _initialize() -> void:
 	_check_pierce()
 	_check_blast()
 	_check_armed()
+	_check_rebound()
+	_check_blades()
+	_check_again()
 	_check_carrying()
 	_check_prizes()
 	_check_behind()
@@ -136,6 +139,17 @@ func _check_split() -> void:
 	_ticks(80)
 	if _game.swords.size() != 2:
 		_fail("Once they've landed, %d swords are left, not one each" % _game.swords.size())
+	# An extra one that somebody has sent back is theirs, so it doesn't come back to whoever threw it.
+	_pair(700, [Perk.SPLIT, Perk.RETURN])
+	_wall(800)
+	_throw(0, Vector2.RIGHT)
+	_ticks(2)
+	for sword: Sword in _game.swords:
+		if sword.spare:
+			sword.send_back(Vector2.RIGHT, 1)
+	_ticks(60)
+	if _said.count("recall 0") > 1 or _game.swords.size() != 2:
+		_fail("Extra swords that were sent back: %s, %d are left" % [_said, _game.swords.size()])
 	for lean: float in [-Perks.SPREAD, 0.0, Perks.SPREAD]:
 		_pair(300, [Perk.SPLIT])
 		var from := _game.fighters[0].center() - Vector2(0, 100)
@@ -192,19 +206,40 @@ func _check_return() -> void:
 
 
 func _check_bounce() -> void:
-	_pair(700, [Perk.BOUNCE])
-	# A shaft with bedrock on both sides.
-	_wall(400)
-	_wall(200)
-	_put(0, Vector2(300, Stage.FLOOR - 16))
-	_throw(0, Vector2.RIGHT)
-	for tick: int in 60:
-		_ticks(1)
-		# Out of its way, or they'd catch it.
-		_hold_up(0, Vector2(300, AIR))
-	_expect("BOUNCE", ["throw 0", "ricochet 0", "ricochet 0", "ricochet 0", "stick 0"])
-	if _game.fighters[0].hp <= 0:
-		_fail("Their own sword gets whoever has BOUNCE")
+	# In a shaft with bedrock on both sides. If it sees nobody it comes back to whoever threw it.
+	for hidden: bool in [true, false]:
+		_pair(700, [Perk.BOUNCE])
+		_wall(400)
+		_wall(200)
+		if hidden:
+			Stage.rock(_game.arena, Vector2(200, Stage.FLOOR - 128), Vector2(416, Stage.FLOOR - 112))
+		_put(0, Vector2(300, Stage.FLOOR - 16))
+		_throw(0, Vector2.RIGHT)
+		for tick: int in 60:
+			_ticks(1)
+			_hold_up(0, Vector2(300, Stage.FLOOR - 200))
+		if hidden:
+			_expect("BOUNCE", ["throw 0", "ricochet 0", "ricochet 0", "ricochet 0", "stick 0"])
+		else:
+			_expect("BOUNCE with its owner in sight", ["throw 0", "ricochet 0", "fetch 0"])
+		if _game.fighters[0].hp <= 0:
+			_fail("Their own sword gets whoever has BOUNCE")
+
+	# Off the wall it would go straight back. It turns to somebody above that, unless they're out of its sight.
+	for hidden: bool in [false, true]:
+		_pair(700, [Perk.BOUNCE])
+		_wall(496)
+		_put(0, Vector2(400, Stage.FLOOR - 16))
+		var there := Vector2(486, Stage.FLOOR - 16) + Vector2(-160, 0).rotated(0.5)
+		if hidden:
+			Stage.rock(_game.arena, Vector2(368, Stage.FLOOR - 136), Vector2(384, Stage.FLOOR - 32))
+		_throw(0, Vector2.RIGHT)
+		for tick: int in 30:
+			_hold_up(1, there)
+			_ticks(1)
+			_hold_up(0, Vector2(300, AIR))
+		if ("ko 0>1 sword" in _said) == hidden:
+			_fail("BOUNCE and somebody up to the side, hidden: %s, %s" % [hidden, _said])
 
 
 # Through dirt and hard rock, and the way it leaves is wide enough to see through. Bedrock stops it.
@@ -220,6 +255,15 @@ func _check_pierce() -> void:
 			_fail("PIERCE and 120 px of rock number %d: %s" % [material, _said])
 		if through and stage.ground.reach_x(Rect2(540, Stage.FLOOR - 24, 1, 8), 160) < 160:
 			_fail("There's no hole through rock number %d" % material)
+	# Bedrock turns it back at once, whichever way it comes.
+	for lean: float in [-0.25, -0.5, 0.1]:
+		_pair(700, [Perk.PIERCE, Perk.BOUNCE])
+		Stage.rock(_game.arena, Vector2(560, Stage.FLOOR - 240), Vector2(584, Stage.FLOOR))
+		_put(0, Vector2(440, Stage.FLOOR - 60))
+		_throw(0, Vector2.from_angle(lean))
+		_ticks(12)
+		if "ricochet 0" not in _said:
+			_fail("One with PIERCE and BOUNCE hangs at bedrock, thrown %.2f rad up: %s" % [-lean, _said])
 	_pair(700, [Perk.PIERCE])
 	_throw(0, Vector2.RIGHT)
 	for tick: int in 150:
@@ -279,6 +323,102 @@ func _check_armed() -> void:
 	_disarms = false
 
 
+# When one that's thrown knocks another sword away, it drops, unless something makes more of it.
+func _check_rebound() -> void:
+	_disarms = true
+	for kit: Array in [[], [Perk.PIERCE], [Perk.BOUNCE], [Perk.RETURN], [Perk.RETURN, Perk.BOUNCE]]:
+		_pair(200, kit)
+		_throw(0, Vector2.RIGHT)
+		var sword: Sword
+		for thing: Sword in _game.swords:
+			if thing.owner == 0:
+				sword = thing
+		for tick: int in 30:
+			_ticks(1)
+			if "disarm 0>1" in _said:
+				break
+		if "disarm 0>1" not in _said:
+			_fail("A throw at somebody with a sword: %s" % [_said])
+			continue
+		_ticks(2)
+		var goes := sword.velocity.normalized().x if sword.hot else 0.0
+		var wanted := 1.0 if Perk.PIERCE in kit else -1.0 if kit else 0.0
+		if absf(goes - wanted) > 0.3:
+			_fail("After a hit one with %s goes %.1f, not %.1f" % [_names(kit), goes, wanted])
+		if Perk.RETURN in kit:
+			_ticks(40)
+			if not sword.in_hand() or "stick 0" in _said:
+				_fail("After a hit one with %s comes home at once: %s" % [_names(kit), _said])
+	_disarms = false
+
+
+# Blade against blade: a needle goes right through, and one that bounces or blows up does so when it's knocked away as well.
+func _check_blades() -> void:
+	_disarms = true
+	for kit: Array in [[], [Perk.PIERCE]]:
+		_pair(46, kit)
+		for id: int in 2:
+			_aim(id, Vector2(1 - 2 * id, 0))
+			_press(id, Controls.ATTACK)
+		_ticks(12)
+		if ("disarm 0>1" in _said) == kit.is_empty() or ("clash 0>1" in _said) != kit.is_empty() or not _game.fighters[0].sword.in_hand():
+			_fail("Two slashes at each other, one with %s: %s" % [_names(kit), _said])
+
+		_pair(300, kit)
+		_throw(0, Vector2.RIGHT)
+		_ticks(11)
+		_aim(1, Vector2.LEFT)
+		_press(1, Controls.ATTACK)
+		_ticks(12)
+		if ("disarm 0>1" in _said) == kit.is_empty() or _said.any(func(what: String) -> bool: return what.begins_with("parry") or what.begins_with("clash")) != kit.is_empty():
+			_fail("A slash at a flying sword with %s: %s" % [_names(kit), _said])
+
+	for perk: int in [Perk.BOUNCE, Perk.BLAST, Perk.RETURN]:
+		_pair(46, [perk])
+		Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 320), Vector2(880, Stage.FLOOR - 304))
+		_game.cut(_game.fighters[1].sword, _game.fighters[0], &"slash")
+		var sword: Sword
+		for thing: Sword in _game.swords:
+			if thing.owner == 0:
+				sword = thing
+		var landed := -1
+		var back := -1
+		for tick: int in 210:
+			_hold_up(1, Vector2(1000, Stage.FLOOR - 16))
+			_hold_up(0, Vector2(280, Stage.FLOOR - 16))
+			_ticks(1)
+			if landed < 0 and "stick 0" in _said:
+				landed = tick
+			if back < 0 and "recall 0" in _said:
+				back = tick
+		var wanted: String = {Perk.BOUNCE: "ricochet 0", Perk.BLAST: "boom 0", Perk.RETURN: "recall 0"}[perk]
+		if "disarm 1>0" not in _said or wanted not in _said:
+			_fail("One with %s that's knocked away: %s" % [Perks.NAMES[perk], _said])
+		if perk == Perk.RETURN and (back - landed) * STEP < Perks.LOST_PAUSE - 0.1:
+			_fail("One that's knocked away comes back %d ticks after it has landed" % (back - landed))
+	_disarms = false
+
+
+# Throw again while it's away: one blows up in mid-air, the other turns round. An ordinary one takes no notice.
+func _check_again() -> void:
+	for kit: Array in [[], [Perk.BLAST], [Perk.RETURN], [Perk.BLAST, Perk.RETURN]]:
+		_pair(300, kit)
+		var there := _game.fighters[1].center() - Vector2(0, 50)
+		_throw(0, Vector2.RIGHT)
+		for tick: int in 50:
+			_hold_up(1, there)
+			if tick == 20:
+				# It has just gone by underneath.
+				_press(0, Controls.THROW)
+				_said.clear()
+			_ticks(1)
+			if tick == 20:
+				if ("ko 0>1 blast" in _said) != (Perk.BLAST in kit) or ("recall 0" in _said) != (Perk.RETURN in kit):
+					_fail("Throw again with %s: %s" % [_names(kit), _said])
+		if ("fetch 0" in _said) != (Perk.RETURN in kit):
+			_fail("After Throw again with %s: %s" % [_names(kit), _said])
+
+
 # --- Carrying and prizes -------------------------------------------------------------------------
 
 
@@ -299,7 +439,7 @@ func _check_carrying() -> void:
 	if body.other or body.has(Perk.TWIN) or not body.has(Perk.PIERCE):
 		_fail("Losing TWIN takes the second sword away")
 	var plain := Sword.new(0, _game.arena)
-	if body.sword.reach != plain.reach or body.sword.arc != plain.arc or body.sword.pace != plain.pace:
+	if not is_equal_approx(body.sword.reach, plain.reach * Perks.NEEDLE_REACH) or body.sword.arc != plain.arc or body.sword.pace != plain.pace:
 		_fail("What they've lost still counts")
 	_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
 	for tick: int in 400:
@@ -446,6 +586,10 @@ func _play(kit: Array) -> Array:
 	Stage.rock(stage, Vector2(520, Stage.FLOOR - 120), Vector2(560, Stage.FLOOR), Arena.Ground.DIRT)
 	Stage.rock(stage, Vector2(664, Stage.FLOOR - 200), Vector2(688, Stage.FLOOR), Arena.Ground.BEDROCK)
 	_wall(240)
+	# Where nothing finds the other one, or the round would be over.
+	_wall(968)
+	_wall(1024)
+	Stage.rock(stage, Vector2(968, Stage.FLOOR - 112), Vector2(1040, Stage.FLOOR - 96))
 	var body := _game.fighters[0]
 	var start := body.center()
 	var trace := []

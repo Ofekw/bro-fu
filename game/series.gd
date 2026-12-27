@@ -1526,7 +1526,7 @@ func _fence(dt: float) -> void:
 		if body.hp <= 0 or not body.slashing():
 			continue
 		for sword: Sword in swords:
-			if sword.hot and side_of(sword.by) != body.side and body.parries(sword):
+			if sword.hot and side_of(sword.by) != body.side and body.parries(sword) and not (perks and perks.stronger(sword, body.sword) == sword):
 				_parry(body, sword)
 		if body.sword.age < Sword.LANDS:
 			continue
@@ -1562,6 +1562,11 @@ func _cross_blades() -> void:
 	for pair: Array in meetings:
 		var one: Fighter = pair[0]
 		var other: Fighter = pair[1]
+		var strong: Sword = perks.stronger(one.sword, other.sword) if perks and rules.disarms else null
+		if strong:
+			# It goes right through the other one and knocks it out of their hand.
+			cut(strong, other if strong == one.sword else one, &"slash")
+			continue
 		var apart := arena.delta(one.center(), other.center())
 		var away := apart.normalized() if apart.length_squared() > 1.0 else Vector2(one.facing, 0)
 		one.lock_blades(-away)
@@ -1615,7 +1620,7 @@ func _disarm(sword: Sword, rival: Fighter, by: Fighter, means: StringName, way: 
 		return hit
 	var lost := rival.sword
 	_lose_sword(rival, by, way, DISARM_LOSS)
-	if means == &"sword":
+	if means == &"sword" and not (perks and perks.rebound(sword, rival)):
 		_bounce(sword)
 	freeze = DISARM_FREEZE
 	event.emit(&"disarm", by.id, rival.id, rival.center(), [&"slash", &"sword", &"blast"].find(means))
@@ -1706,8 +1711,10 @@ func _cross_in_flight(one: Sword, other: Sword) -> bool:
 	if not one.hot or not other.hot or side_of(one.by) == side_of(other.by) or not one.crosses(other):
 		return false
 	var middle := arena.wrap_point(one.pos + arena.delta(one.pos, other.pos) * 0.5)
+	var strong: Sword = perks.stronger(one, other) if perks else null
 	for sword: Sword in [one, other]:
-		_bounce(sword)
+		if sword != strong:
+			_bounce(sword)
 	event.emit(&"clash", one.owner, other.owner, middle, 2)
 	return true
 

@@ -25,6 +25,10 @@ var rules := Rules.new()
 var _dice := RandomNumberGenerator.new()
 var _kos: Array[Dictionary] = []
 var _counts := {}
+# How many ticks each of them was alive in, how many of those without a sword, and how often they threw one.
+var _alive := [0, 0, 0, 0]
+var _bare := [0, 0, 0, 0]
+var _throws := [0, 0, 0, 0]
 var _match: Series
 
 
@@ -73,17 +77,21 @@ func _play(some: int) -> int:
 		var kits := _hand_out(i)
 		_kos.clear()
 		_counts.clear()
+		for list: Array in [_alive, _bare, _throws]:
+			list.fill(0)
 		var ticks := 0
 		while _match.phase in [Series.Phase.READY, Series.Phase.PLAY] and ticks < PATIENCE / STEP:
 			if _match.phase == Series.Phase.PLAY:
 				ticks += 1
 				for body: Series.Fighter in _match.fighters:
 					if body.hp > 0:
+						_alive[body.id] += 1
+						_bare[body.id] += int(not body.sword.in_hand())
 						minds[body.id].drive(STEP, _match, body, inputs.seats[body.id])
 			_match.step(STEP)
 			inputs.end_tick()
 		print(JSON.stringify({"match": start, "round": i, "world": _match.arena.world, "kits": kits, "winner": _match.round_winner,
-			"seconds": snappedf(ticks * STEP, 0.01), "kos": _kos, "counts": _counts}))
+			"seconds": snappedf(ticks * STEP, 0.01), "kos": _kos, "counts": _counts, "alive": _alive, "bare": _bare, "throws": _throws}))
 		if ticks >= PATIENCE / STEP:
 			return i + 1
 		# Nobody ever wins the match, and nobody waits for the next map.
@@ -120,6 +128,8 @@ func _hand_out(turn: int) -> Array[Array]:
 
 func _event(kind: StringName, actor: int, target: int, _at: Vector2, value: int) -> void:
 	_counts[kind] = _counts.get(kind, 0) + 1
+	if kind == &"throw":
+		_throws[actor] += 1
 	if kind == &"ko":
 		_kos.append({"by": actor, "on": target, "how": str(_match.how), "seconds": snappedf(_match.elapsed, 0.01)})
 	elif kind == &"disarm":
