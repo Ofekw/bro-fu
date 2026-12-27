@@ -43,8 +43,8 @@ const _INWARD := 0.3
 # With so many cells of rock gone from a square of this many each way, whoever cut them away gets a pit right there.
 const _WORN := 14
 const _SQUARE := 9
-# How far a hill in the open stays clear of a pit's edge.
-const _CLEAR := 24.0
+# How far a hill in the open can reach over the edge of a pit. It's low out there.
+const _OVERLAP := 20.0
 # How far from there it can be, and how many of the last cuts to look through.
 const _BESIDE := 96
 const _CUTS := 60
@@ -373,12 +373,12 @@ func _is_open(middle: Vector2i, reach: Vector2, lean: float) -> bool:
 	return true
 
 
-# Whether there's a pit in this oval or right beside it.
+# Whether there's a pit in this oval.
 func _is_dug(middle: Vector2i, reach: Vector2, lean: float) -> bool:
 	var side := float(_BLOCK * Ground.CELL)
 	for pit: Pit in pits:
 		var way := off(pit, ground.origin + (Vector2(middle) + Vector2.ONE * 0.5) * side) / side
-		if (way.rotated(-lean) / (reach + Vector2.ONE * (pit.radius + _CLEAR) / side)).length() < 1.0:
+		if (way.rotated(-lean) / (reach + Vector2.ONE * (pit.radius - _OVERLAP) / side)).length() < 1.0:
 			return true
 	return false
 
