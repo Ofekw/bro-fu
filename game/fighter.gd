@@ -787,10 +787,15 @@ func _sword_pace() -> float:
 
 func _swing_at_aim() -> void:
 	entry = 0.0
-	swing = aim
-	heading = aim
-	if aim.x:
-		facing = signf(aim.x)
+	turn_to(aim)
+
+
+## The way their slash or punch goes from now on. They look that way as well.
+func turn_to(way: Vector2) -> void:
+	swing = way
+	heading = way
+	if way.x:
+		facing = signf(way.x)
 
 
 ## Take a step the way they slash.
@@ -951,12 +956,9 @@ func _lunge() -> void:
 	_struck = 0
 	_smashed = false
 	entry = 0.0
-	swing = punch_way()
-	heading = swing
+	turn_to(punch_way())
 	if swing.y * down < 0 and not stage.lies:
 		ground = null
-	if swing.x:
-		facing = signf(swing.x)
 	coast = 0.0
 	_shove = 0.0
 	_cast_step = Vector2.ZERO
@@ -966,11 +968,13 @@ func _lunge() -> void:
 
 
 # Whether this punch or dive has got to someone it hasn't hit yet, whose middle is here. While the canyon lies on its back
-# their feet are this high up.
+# their feet are this high up. No fist gets down into a pit.
 func reaches(rival: int, at: Vector2, high := 0.0) -> bool:
 	if (lunge > 0.0 or diving) and _struck & (1 << rival):
 		return false
 	if lunge > 0.0:
+		if stage.lies and high < stage.relief.at(at) - Slopes.STEP:
+			return false
 		var gap := stage.delta(center(), at)
 		var spine := _spine()
 		var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, swing * FIST_REACH, gap - spine, gap + spine)

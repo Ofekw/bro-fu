@@ -100,8 +100,10 @@ const LANDING := Vector2(0.3, 0.7)
 # How long it takes to slash at somebody who has come close, and how far ahead it looks for that.
 const DRAW := Vector2(0.04, 0.2)
 const LEAD := 0.08
-# How close somebody has to be for a punch, which it runs at them with, and how far its fist takes it once that comes out.
+# How close somebody has to be for a punch, which it runs at them with but no closer than this, and how far its fist takes it
+# once that comes out.
 const FIST := 90.0
+const HALT := 45.0
 const LUNGE := 80.0
 # For how long it sticks to its answer to a sword or somebody coming at it.
 const AGAIN := 0.4
@@ -488,7 +490,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	# A fist takes a moment to come out, and until then they run on.
 	var then := gap if armed else gap + rival.velocity * Fighter.JAB_TIME
 	var soon := Habits.meets(then, speed, 0.0, reach) if times else 0.0 if (then + speed * lead).length() <= reach else INF
-	if soon == INF or rival.aloft() or _habits.spares(rival) \
+	if soon == INF or rival.aloft() or _habits.spares(rival) or (not armed and Slopes.sunk(rival)) \
 			or rival.protection > lead + (Habits.AHEAD if times else 0.0) or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
 			or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
 		_draw = INF
@@ -520,9 +522,9 @@ func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
 	var gap := body.stage.delta(body.center(), _rival.center())
 	var ahead := gap + _rival.velocity * Fighter.DASH_WINDOW
 	if body.windup > 0.0:
-		# On at them until its fist comes out. If they're further off, that's at the end of a dash.
-		_way = (gap + _rival.velocity * Fighter.LUNGE_TIME).normalized()
-		seat.aim = _way
+		# On at them until its fist comes out, though not past them. If they're further off, that's at the end of a dash.
+		seat.aim = gap.normalized()
+		_way = seat.aim * clampf((gap.length() - HALT) / 30.0, -0.5, 1.0)
 		if body.recharge <= 0.0 and ahead.length() > SPAN:
 			_dashes(body, seat, ahead.normalized())
 		return true

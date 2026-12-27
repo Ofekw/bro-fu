@@ -1565,6 +1565,8 @@ func _empty_hands(dt: float) -> void:
 				Cast.toss(body, pulses)
 				event.emit(&"throw", body.id, -1, body.center(), 0)
 			Fighter.Fist.PUNCH:
+				if arena.lies:
+					body.turn_to(Slopes.punch(body, fighters))
 				event.emit(&"punch", body.id, -1, body.center(), 0)
 			_:
 				if body.dry and body.windup <= 0.0 and not body.sword:

@@ -82,6 +82,9 @@ const CAUGHT := 0.3
 const SLIP := 20.0
 ## A blow sends people into a pit if its middle is no further off the way they're thrown than this, in radians.
 const STRAY := 1.0
+# A punch turns this far towards whoever it can get to, and it gets this far from where they stand when it comes out.
+const TURNS := 0.7
+const FIST := Fighter.LUNGE_SPEED * Fighter.LUNGE_TIME + Fighter.FIST_REACH + Fighter.FIST_WIDTH + GIRTH
 # How far past its edge a jump out of a pit goes up, and how fast a dash takes them up its side.
 const OVER := 10.0
 const CLIMB := 1400.0
@@ -205,6 +208,23 @@ static func _catch(body: Fighter, dt: float) -> void:
 	body._shove = move_toward(body._shove, 0.0, HOLD * dt)
 
 
+## The way a punch goes: at whoever it can get, if they're roughly where it's aimed. Right up close it gets them anyway.
+static func punch(body: Fighter, others: Array[Fighter]) -> Vector2:
+	var best := body.aim
+	var least := TURNS
+	for rival: Fighter in others:
+		if rival.hp <= 0 or rival.side == body.side or rival.aloft() or sunk(rival) or _safe_for(rival) > 0.0:
+			continue
+		var gap := body.stage.delta(body.center(), rival.center())
+		gap += rival.velocity * clampf((gap.length() - Fighter.FIST_REACH) / Fighter.LUNGE_SPEED, 0.0, Fighter.LUNGE_TIME)
+		var turn := absf(body.aim.angle_to(gap)) if gap.length() > Sword.CLOSE else 0.0
+		if gap and turn < least and gap.length() < FIST \
+				and body.stage.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction > 1:
+			least = turn
+			best = gap.normalized()
+	return best
+
+
 ## The way a blow throws somebody it sends off this fast. If there's a pit roughly there and it's not too far, they go into it.
 static func thrown(body: Fighter, way: Vector2, speed: float) -> Vector2:
 	var far := speed * speed / (2.0 * Fighter.IMPULSE_DECAY)
@@ -291,9 +311,14 @@ static func _onto(body: Fighter, rising: float, rival: Fighter) -> float:
 	var low := body.stage.relief.under(rival.center())
 	var time := _falls(rising, body.height - low - HEAD)
 	if time <= 0.0 or Fighter.GRAVITY * time - rising < Fighter.HOP_TREAD \
-			or maxf(rival.entry, maxf(rival.protection, rival._steady)) > time or (not rival.ground and _until(rival, low) > time):
+			or _safe_for(rival) > time or (not rival.ground and _until(rival, low) > time):
 		return -1.0
 	return time
+
+
+# Seconds until boots and fists do anything to them again.
+static func _safe_for(body: Fighter) -> float:
+	return maxf(body.entry, maxf(body.protection, body._steady))
 
 
 # Seconds until their feet come down to this height, or -1 if they never get up there.

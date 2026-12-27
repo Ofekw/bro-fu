@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_check_ropes()
 	_check_keys()
 	_check_slide()
+	_check_fists()
 	_check_pits()
 	_check_pit_swords()
 	_check_rim()
@@ -404,6 +405,26 @@ func _check_called() -> void:
 	if not body.sword.in_hand():
 		_fail("A lost sword is still %.0f px away from them, a second after the walls have started" % (
 			_game.arena.delta(body.center(), body.sword.pos).length()))
+
+
+# A punch goes at whoever it can get, if they're roughly where it's aimed or right up close. A dash or a hop gets them out of
+# its way, and down in a pit it doesn't get anybody.
+func _check_fists() -> void:
+	for case: Array in [["35° off", 90, 35, 0, true], ["60° off", 90, 60, 0, false], ["right behind them", 14, 180, 0, true],
+			["who dashes off", 90, 0, Controls.DODGE, false], ["who hops", 90, 0, Controls.JUMP, false], ["down in a pit", 60, 0, -1, false]]:
+		_pair(Vector2.ZERO, Vector2(case[1], 0))
+		_game.fighters[0].sword.drop(MIDDLE + Vector2(-300, 200))
+		if case[3] < 0:
+			_dig_pit(Vector2(case[1], 0))
+		_game.controls.seats[0].aim = Vector2.from_angle(deg_to_rad(case[2]))
+		_press(0, Controls.ATTACK)
+		_ticks(4)
+		if case[3] > 0:
+			_steer(1, Vector2.DOWN)
+			_press(1, case[3])
+		_ticks(20)
+		if (&"knock" in _said) != case[4]:
+			_fail("A punch %s somebody %s" % ["misses" if case[4] else "gets", case[0]])
 
 
 # Whoever runs, is punched or is cut into a pit drops to its floor and gets out again when they steer. So does anybody a wall
