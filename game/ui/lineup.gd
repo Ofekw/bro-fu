@@ -13,6 +13,7 @@ const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
 const Stage = preload("res://game/view/stage.gd")
+const Physique = Cast.Physique
 const Act = Cast.Act
 
 # In pixels: the middles of the four places, which are all as wide. Two teams stand further apart from each other than
@@ -20,6 +21,9 @@ const Act = Cast.Act
 const PLACES: Array[float] = [199.0, 493.0, 787.0, 1081.0]
 const CAMPS: Array[float] = [185.0, 432.0, 848.0, 1097.0]
 const TALL := 215.0
+# How high over the chosen stone a head may reach, so that the mark of who plays them still fits between their hair and the
+# game's button.
+const HEADROOM := 267.0
 # In units: a stone, how deep its foot is, and how much deeper it stands until it is chosen.
 const STONE := Vector2(6.2, 2.6)
 const DEEP := 1.55
@@ -62,6 +66,8 @@ const EVERYONE := 15
 const OPEN := Color("c4a8ff")
 
 static var _sun: Letters.Glyph
+# How high the head of the bro on each seat reaches, hair and all, for one who is TALL. Nothing hangs in front of a face.
+static var heads: Dictionary[int, float] = {}
 
 
 # Something that rises out of the ledge and sinks back into it.
@@ -217,7 +223,7 @@ func _stand(dt: float, still: bool) -> void:
 			continue
 		var stone := stones[slot]
 		var glad := _glad[id] > 0.0 and _landed & bit != 0 and not still
-		cast.ask(id, 1000 + slot, stone.top(), TALL, Act.WIN if glad else Act.IDLE, _side(slot, still))
+		cast.ask(id, 1000 + slot, stone.top(), stature(), Act.WIN if glad else Act.IDLE, _side(slot, still))
 		if not still and not cast.there(id):
 			_landed &= ~bit
 		elif not _landed & bit:
@@ -282,7 +288,7 @@ func _shapes(dt: float, still: bool) -> void:
 			var tone := OPEN.lerp(invites(id), _next[id])
 			blank.paint(&"cutout", Vector4(tone.r, tone.g, tone.b, 1.0))
 		blank.position = stone.top()
-		blank.scale = Vector3.ONE * TALL / Cast.PIXELS * ease(_seen[id], 0.5)
+		blank.scale = Vector3.ONE * stature() / Cast.PIXELS * ease(_seen[id], 0.5)
 		blank.aim = Vector2(1.0 if slot < 2 else -1.0, 0)
 		if not still:
 			_posed[id] = -1
@@ -296,6 +302,14 @@ func _shapes(dt: float, still: bool) -> void:
 # The colour of the shape of whoever joins next.
 static func invites(id: int) -> Color:
 	return Color(Look.CREW[id][0]).lerp(Look.PAPER, 0.3)
+
+
+# How tall everybody stands: a bit less when one of them would reach too high.
+static func stature() -> float:
+	var highest := HEADROOM
+	for head: float in heads.values():
+		highest = maxf(highest, head)
+	return TALL * HEADROOM / highest
 
 
 func _stone(i: int) -> void:
@@ -312,6 +326,24 @@ func _blank(i: int) -> void:
 	blank.visible = false
 	add_child(blank)
 	_blanks.append(blank)
+	heads.erase(i)
+	if blank.bro >= 0:
+		for step: int in 14:
+			blank.perform(Act.IDLE, 0.05, Vector2.ZERO)
+		heads[i] = _crown(blank) * TALL / Cast.PIXELS * Stage.UNIT
+
+
+# How high the head of somebody who just stands there reaches, in their own units.
+static func _crown(who: FighterModel) -> float:
+	var boxes: Array = who._parts[0].mesh.get_meta(&"boxes")
+	var owners := who.figure.pieces()
+	var high := 0.0
+	for bone: int in mini(boxes.size(), owners.size()):
+		var box: AABB = boxes[bone]
+		if owners[bone] == Physique.SKULL and box.has_volume():
+			for corner: int in 8:
+				high = maxf(high, who.spot(bone, box.get_endpoint(corner)).y)
+	return high
 
 
 func _versus(i: int) -> void:

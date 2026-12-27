@@ -56,8 +56,6 @@ const SWAP := 0.06
 # within this time, and comes back once the world stands still.
 const ABOVE := 64.0
 const LEAVES := 0.15
-# How long a new world effect shows its name.
-const NAMED := 1.5
 const DECIDER := "MATCH POINT"
 # While someone who's out can back one of the others, their plate lists those, and then says whom they back. It asks for attention
 # until this long after they've chosen. In the list, half the height of a stone and the step to the next, for two and for three of
@@ -104,7 +102,7 @@ var _ring := 0.0
 var _effect := Rules.World.NORMAL
 # 1 as an effect hits, then back to 0, for the jolt that gives its ring.
 var _struck := 0.0
-# Set once the running effect has said it's about to wear off.
+# Set once the running effect is about to wear off.
 var _ending := false
 # 1 while the sides keep their scores folded away.
 var _fold := 0.0
@@ -157,6 +155,8 @@ func open_map() -> void:
 		# Nobody has a point yet, so the match's name can have that room.
 		_fold = 1.0
 		say(Icon.MODES[series.mode] + " " + Series.MODE_NAMES[series.mode], ready)
+	elif series.arena.lies:
+		say(Rules.world_name(Rules.World.TILT), ready)
 	elif series.to_win:
 		if series.scores.max() == series.to_win - 1:
 			say(DECIDER, ready)
@@ -172,18 +172,10 @@ func hear(kind: StringName, value: int) -> void:
 			say("LAST STAND", 1.0)
 		&"omen":
 			_ending = not value
-			if value:
-				say(Rules.world_name(value), Series.HEADS_UP + 0.5)
-			else:
-				# One that moves the world says so before it moves back: FLIP WORLD ends with FLIP BACK.
-				var words := Rules.world_name(series.arena.world)
-				if words.ends_with(" WORLD"):
-					say(words.trim_suffix("WORLD") + "BACK", Series.HEADS_UP + 0.5)
 		&"world":
 			_ending = false
 			if value:
 				_struck = 1.0
-				say(Rules.world_name(value), NAMED)
 		&"overtime":
 			say("NEXT POINT WINS", 1.5)
 		&"result":
@@ -201,12 +193,6 @@ func say(words: String, hold: float, tone := Color.TRANSPARENT) -> void:
 		_words = words
 		_length = Type.width(words, DIGITS)
 		_said = 0.0
-
-
-# Where the ring for a world effect is on screen.
-func ring_at() -> Vector2:
-	var plate := -_span() * 0.5 + (_side_width() + SEAM) * _before_core()
-	return position + Vector2(plate + RING + 11.0, 0) * scale
 
 
 # The board's own space on screen, for telling whether it hides anything.
@@ -577,7 +563,8 @@ func _world(sheet: Pen.Sheet, at: Vector2) -> void:
 
 # How full that ring is. It fills until the effect hits, then runs out with it.
 func _share() -> float:
-	return clampf(1.0 - series.coming_in / Series.HEADS_UP if _coming() else series.arena.world_left / series.rules.duration, 0.0, 1.0)
+	var lasts: float = Series.Arena.LYING if series.arena.world == Rules.World.TILT else series.rules.duration
+	return clampf(1.0 - series.coming_in / Series.HEADS_UP if _coming() else series.arena.world_left / lasts, 0.0, 1.0)
 
 
 func _world_shown() -> Rules.World:

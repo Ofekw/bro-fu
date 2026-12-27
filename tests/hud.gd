@@ -12,6 +12,7 @@ const Moves = preload("res://game/ui/moves.gd")
 const Pause = preload("res://game/ui/pages/pause.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Results = preload("res://game/ui/pages/results.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
 
@@ -66,6 +67,7 @@ func _run() -> void:
 	_tried_out_loud()
 	await _block_pages()
 	await _line_up()
+	await _faces()
 	_take_over()
 	await _kept_places()
 	_late_comer()
@@ -86,6 +88,7 @@ func _run() -> void:
 	await _sign_makes_way()
 	await _hanging_prize()
 	await _empty_hands()
+	await _next_cut()
 	for alone: bool in [false, true]:
 		await _loose_head(alone)
 	await _shots_in_flight()
@@ -102,6 +105,7 @@ func _run() -> void:
 	for seats: int in [3, 4]:
 		_announcer(seats)
 	await _warning()
+	await _big_words()
 	await _turn_ahead()
 	await _turning_rock()
 	for alone: bool in [false, true]:
@@ -588,16 +592,13 @@ func _who_did_it() -> void:
 	var bar := _painted(calm, box, Main.Ui.Look.GOLD[1])
 	if bar < 60 or marks._marks[2].zoom < marks._marks[0].zoom * 1.5:
 		_fail("Beside the skull of someone the gold hit should be that gold, and all of it should stay big (%d pixels)" % bar)
-	marks._bringer = 0
-	bout.coming = Rules.World.RUSH
-	bout.coming_in = Series.HEADS_UP - marks.JUMP - marks.STAY
-	marks.queue_redraw()
-	var warned := await _picture()
-	var over := _changed(calm, warned, box)
-	var beside := _changed(calm, warned, box.grow(80)) - over
-	if over or beside < 500:
-		_fail("The sign of the world P1 brings should hang beside the skull over them, not on it (%d and %d pixels)" % [beside, over])
-	bout.coming = Rules.World.NORMAL
+	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
+	herald.hear(&"perk", 0, fighters[0].center(), Series.Perks.Perk.BOUNCE)
+	herald.tick(1.0 / 60, game.stage.camera.position)
+	var sign := herald.gifts[0].box()
+	if not sign.has_area() or sign.intersects(marks._marks[2].box()):
+		_fail("What P1 picks up should be named clear of the skull over them (%s)" % sign)
+	herald.clear()
 	marks.hear(&"ko", -1, 2, fighters[2].center(), 0)
 	if marks._marks[2].tells():
 		_fail("Nobody's stone should be on the skull of someone who ran into spikes")
@@ -1096,16 +1097,16 @@ func _hanging_prize() -> void:
 	prize.cooldown = 0.0
 	hung.bands = 1
 	bout._whack(taker, Vector2.RIGHT)
-	var before := Vector2.ZERO
 	for tick: int in 30:
 		if bout.pinata != hung:
 			break
 		hung.pos = taker.center()
 		hung.velocity = Vector2.ZERO
-		before = bout.arena.on_screen(hung.pos)
 		_ticks(1)
-	if taker.power != 9 or marks._marks[0].held > 0.1 or marks._marks[0].held_from.distance_to(before) > 12.0:
-		_fail("The prize should go to P1 from where they caught it, at %s, not from %s" % [before, marks._marks[0].held_from])
+	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
+	var says: String = Series.Powers.HEROES[Series.Powers.family(9)]
+	if taker.power != 9 or herald.gifts.size() != 1 or herald.gifts[0].id != 0 or herald.gifts[0].words != says:
+		_fail("The prize should go to P1, who caught it, and big letters should say that it's a %s" % says)
 	_ticks(1)
 	hung = bout.pinata
 	prize.power = 11
@@ -1126,6 +1127,8 @@ func _hanging_prize() -> void:
 			var seen := _painted(image, Rect2i(middle - Vector2(40, 40), Vector2(80, 80)), Models.BANDS[piece], 8)
 			if (seen > 100) != (piece < left):
 				_fail("With %d hits to go, the piñata has %d pixels of ring %d" % [left, seen, piece + 1])
+	if herald.gifts or not marks._marks[0].power:
+		_fail("Two seconds after P1 caught the prize, only its small icon should be left beside their stone")
 
 
 # In 3D, a marker shows the shots that are left and nothing in place of the others. With Fists on, an empty
@@ -1169,6 +1172,50 @@ func _empty_hands() -> void:
 			var gun := _painted(image, kit, Main.Ui.Look.WARNING)
 			if fist < 30 or (gun < 15) != thrown:
 				_fail("With no shots, P%d should show a fist, and the empty gun until it's thrown (thrown: %s, %d and %d pixels)" % [mark.id + 1, thrown, fist, gun])
+
+
+# With swords, a fist beside the stone says that the next cut kills. It's there on the very tick the sword leaves the hand,
+# and stays in a crowd, during a punch and next to a knockout.
+func _next_cut() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = false
+	var victim := bout.fighters[0]
+	var mark := marks._marks[0]
+	var in_arena := bout.arena.view.affine_inverse()
+	for place: String in ["alone", "in a crowd", "as they punch", "next to a knockout"]:
+		victim.sword.home()
+		victim.lunge = 0.0
+		for body: Main.Fighter in bout.fighters:
+			body.pos = Vector2(250 + 260 * body.id, 400)
+		if place == "in a crowd":
+			for body: Main.Fighter in bout.fighters:
+				body.pos = in_arena * [Vector2(640, 400), Vector2(648, 354), Vector2(606, 370), Vector2(682, 370)][body.id]
+		for i: int in 30:
+			marks.tick(1.0 / 60)
+		if mark.holds != mark.Holds.NOTHING:
+			_fail("Nothing should be beside P1's stone as long as they hold their sword (%s)" % place)
+		if place == "as they punch":
+			victim.lunge = Main.Fighter.LUNGE_TIME
+			victim.swing = Vector2.RIGHT
+		elif place == "next to a knockout":
+			bout.fighters[2].hp = 0
+			marks.hear(&"ko", 1, 2, victim.center() + Vector2(50, 0), 0)
+		victim.sword.drop(victim.center())
+		marks.tick(1.0 / 60)
+		var fist := _painted(await _picture(), Rect2i(mark.kit()), Main.Ui.Look.CREW[0][0])
+		if mark.holds != mark.Holds.FISTS or fist < 30:
+			_fail("The fist should be beside P1's stone on the tick they lose their sword (%s, %d pixels)" % [place, fist])
+		for i: int in 20:
+			marks.tick(1.0 / 60)
+			if mark.box().size.x < mark.box().size.y * 1.2 or minf(marks._shown(mark), mark.seen) < 1.0:
+				_fail("The fist should stay beside P1's stone (%s, tick %d, %s)" % [place, i, mark.box().size])
+				break
+		if place == "in a crowd":
+			for body: Main.Fighter in bout.fighters:
+				if mark.box().intersects(marks._figure(body)):
+					_fail("In a crowd, P1's stone and fist should cover nobody, not P%d" % (body.id + 1))
 
 
 # How many separate shots the row beside a stone crosses, going by their color. The count stops at the last
@@ -1293,20 +1340,26 @@ func _announcer(seats: int) -> void:
 			_ticks(1)
 		if (board.modulate.a < 0.7) != behind:
 			_fail("The score should fade for someone behind it, and only then: %.2f" % board.modulate.a)
-	board.hear(&"world", Main.Rules.World.FLOAT)
+	board.hear(&"overtime", 0)
 	_ticks(10)
-	if board._said < 1.0 or board._words != "LOW GRAVITY":
-		_fail("A change of world should be named on the plate")
+	if board._said < 1.0 or board._words != "NEXT POINT WINS":
+		_fail("What decides a level map should be on the plate")
 	# In a mode with a clock, the last five seconds belong to the clock.
 	game.series.mode = Series.Mode.DESK
 	game.series.elapsed = game.rules.seconds - 4.0
 	board.tick(0.2)
 	if board._said > 0.0 or board._idle < 1.0:
 		_fail("The last seconds of a map must stay readable, whatever happens in them")
+	game.series.mode = Series.Mode.LAST
+	game.series.map = 2
+	game.series.arena.start_lying()
+	board.open_map()
+	if board._words != "TILT WORLD":
+		_fail("A canyon that has fallen over before the round starts should be named, not \"%s\"" % board._words)
 
 
-# In 3D, a world prize gives its name on the score, fills a ring there and hangs its sign over whoever took it,
-# all before anything changes. The end of one gets a warning too.
+# In 3D, a world prize fills a ring on the score, and its name springs out of whoever took it: big letters behind the fight
+# that light up one after the other, all before anything changes. The end of one gets a warning too.
 func _warning() -> void:
 	_fresh_3d()
 	game.rules.pinata = false
@@ -1319,7 +1372,7 @@ func _warning() -> void:
 	_ticks(110) # GO! has left the plate.
 	var bout := game.series
 	var board: Main.Ui.MatchHud.Board = game.hud._match.board
-	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
 	var taker := bout.fighters[0]
 	var prize := bout.arena.special()
 	prize.world = Main.Rules.World.FLIP
@@ -1328,35 +1381,155 @@ func _warning() -> void:
 	prize.cooldown = 0.0
 	taker.ground = null
 	taker.pos = bout.arena.face(prize.pos) + Arena.Pickup.CONTACT_OFFSET
-	_ticks(13)
-	var mark := marks._marks[0]
-	var over := func() -> Rect2i:
-		var spot := mark.at + Vector2(0, mark.out * (mark.half.y + marks.STONE * marks.CARRIED + 6.0))
-		return Rect2i(spot - Vector2(24, 24), Vector2(48, 48))
-	var rim := _painted(await _picture(), over.call(), Main.Ui.Look.PAPER)
-	if rim < 150:
-		_fail("The sign of a world prize on its way should hang over whoever took it (%d pixels of its rim)" % rim)
-	_ticks(5)
+	_ticks(18)
+	if bout.arena.world or not bout.coming or board._ring < 1.0 or herald.word != "FLIP":
+		_fail("A world prize on its way should show its ring and its name before anything changes, not \"%s\"" % herald.word)
+		return
 	var early := board._share()
-	if bout.arena.world or not bout.coming or board._ring < 1.0 or board._said < 1.0 or board._words != "FLIP WORLD":
-		_fail("A world prize on its way should show its name and its ring before anything changes")
-	_ticks(15)
-	rim = _painted(await _picture(), over.call(), Main.Ui.Look.PAPER)
-	if rim > 40:
-		_fail("The sign of a world prize shouldn't stay over whoever took it (%d pixels of its rim)" % rim)
-	_ticks(10)
-	if board._share() <= early:
-		_fail("The ring should fill until the world changes")
+	var box := Rect2i(herald.box())
+	var image := await _picture()
+	var stone := _painted(image, box, Main.Ui.Look.CREW[0][0], 8)
+	var lit := _painted(image, box, Main.Ui.Look.PAPER, 8)
+	if stone < 1000:
+		_fail("The stone of whoever took it should stand before the name (%d pixels)" % stone)
+	var climber := bout.fighters[1]
+	climber.pos = bout.arena.view.affine_inverse() * Vector2(box.get_center())
+	climber.velocity = Vector2.ZERO
+	climber.ground = null
+	_ticks(1)
+	image = await _picture()
+	herald.visible = false
+	var bare := await _picture()
+	var hidden := _changed(image, bare, _around(climber.center(), Vector2(5, 8)))
+	var shown := _changed(image, bare, box)
+	if hidden or shown < 4000:
+		_fail("The name should be big, but behind whoever is there (%d pixels, %d of them on P2)" % [shown, hidden])
+	_ticks(24)
+	var more := _painted(await _picture(), box, Main.Ui.Look.PAPER, 8) - lit
+	if board._share() <= early or more < 900:
+		_fail("The ring should fill and more letters light up until the world changes (%d pixels)" % more)
 	_ticks(35)
-	if bout.arena.world != Main.Rules.World.FLIP or board._share() < 0.9 or board._said < 1.0:
-		_fail("Once the world has changed, its ring should be full and its name still up")
+	if bout.arena.world != Main.Rules.World.FLIP or board._share() < 0.9 or herald._gone < 0.0:
+		_fail("Once the world has changed, its ring should be full and its name on the way out")
+	_ticks(20)
+	if herald.word:
+		_fail("The name shouldn't stay for long once the world has changed")
 	bout.arena.world_left = Series.HEADS_UP + 0.05
 	_ticks(20)
-	if not board._fading() or board._said < 1.0 or board._words != "FLIP BACK":
-		_fail("A world about to turn back should say so")
-	_ticks(70)
-	if bout.arena.world or board._fading() or board._ring > 0.0:
-		_fail("The ring should leave with its world")
+	if not board._fading() or herald.word != "FLIP BACK":
+		_fail("A world about to turn back should say so, not \"%s\"" % herald.word)
+	_ticks(80)
+	if bout.arena.world or board._fading() or board._ring > 0.0 or herald.word:
+		_fail("The ring and the name should leave with their world")
+
+
+# Whichever way the big letters go once the world has changed, they stay between the rock and everyone who fights. They hang
+# where nobody is, clear of the score, and they're gone before turning rock gets to them. With motion off, nothing of them moves.
+# What somebody has picked up hangs near them, just as clear of everyone, and waits there while they run on.
+func _big_words() -> void:
+	const WORDS := ["LOW GRAVITY", "HIGH GRAVITY", "FLIP", "TAILWIND", "HEAT HAZE", "SWING", "ROLL", "TILT"]
+	const STEP := 1.0 / 60
+	_open_air()
+	var bout := game.series
+	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var eye: Vector3 = game.stage.camera.position
+	var from := Vector2(640, 500)
+	for still: bool in [false, true]:
+		game.stage.overlay.still = still
+		for effect: int in range(1, WORDS.size() + 1):
+			bout.coming = effect as Rules.World
+			bout.coming_in = Series.HEADS_UP
+			herald.hear(&"omen", 1, from, effect)
+			var says := herald.word
+			var box := Rect2()
+			var reach := Vector2(INF, -INF)
+			var spots: Array[Transform3D] = []
+			var moved := false
+			var ticks := 0
+			while herald.word and ticks < 180:
+				if ticks == 60:
+					bout.coming = Rules.World.NORMAL
+					herald.hear(&"world", 1, from, effect)
+				bout.coming_in = maxf(0.0, bout.coming_in - STEP)
+				herald.tick(STEP, eye)
+				if not ticks:
+					box = herald.box()
+				ticks += 1
+				var now: Array[Transform3D] = []
+				for part: MultiMeshInstance3D in herald._parts:
+					for i: int in part.multimesh.visible_instance_count:
+						var spot := part.multimesh.get_instance_transform(i)
+						var room := spot * part.multimesh.mesh.get_aabb()
+						reach = Vector2(minf(reach.x, room.position.z), maxf(reach.y, room.end.z))
+						now.append(spot)
+				moved = moved or (spots and now and now != spots)
+				spots = now
+			var after := ticks - 60
+			var most := 26 if still else 15
+			if says != WORDS[effect - 1] or after < 1 or after > most:
+				_fail("%s should stay until the world has changed and %d ticks at most after that, not %d (\"%s\")" \
+					% [WORDS[effect - 1], most, after, says])
+			if reach.x < 0.3 or reach.y > 0.8:
+				_fail("%s should hang between the rock and the fighters the whole time, not from %.2f to %.2f" % [says, reach.x, reach.y])
+			if not box.has_area() or box.intersects(marks.SCORE) or not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(box):
+				_fail("%s should fit under the score: %s" % [says, box])
+			if moved == still:
+				_fail("%s should %s" % [says, "stay where it is with motion off" if still else "move"])
+	for crowd: Vector2 in [Vector2(640, 360), Vector2(300, 220), Vector2(980, 540)]:
+		for body: Main.Fighter in bout.fighters:
+			body.pos = bout.arena.view.affine_inverse() * (crowd + Vector2(70 * body.id - 105, 0))
+		for words: bool in [true, false]:
+			herald.clear()
+			if words:
+				herald.hear(&"omen", 1, from, Rules.World.HEAVY)
+			else:
+				herald.hear(&"perk", 1, from, Series.Perks.Perk.BOUNCE)
+			herald.tick(STEP, eye)
+			var box := herald.box() if words else herald.gifts[0].box()
+			for body: Main.Fighter in bout.fighters:
+				if box.intersects(marks._figure(body)):
+					_fail("With everyone at %s, %s shouldn't hang behind P%d: %s" % [crowd, "the word" if words else "P2's sign", body.id + 1, box])
+		var sign := herald.gifts[0].box()
+		if not sign.has_area() or sign.intersects(marks.SCORE) or sign.get_center().distance_to(crowd - Vector2(35, 0)) > 320.0:
+			_fail("What P2 picks up at %s should hang near them and off the score: %s" % [crowd, sign])
+		bout.fighters[1].pos += Vector2(90, 0)
+		herald.tick(STEP, eye)
+		if herald.gifts[0].box() != sign:
+			_fail("What P2 has picked up should stay where it is while they run on")
+	herald.clear()
+	for perk: int in Series.Perks.NAMES.size():
+		herald.hear(&"perk", 1, from, perk)
+		herald.tick(0.5, eye)
+		if herald.gifts.size() != 1 or herald.gifts[0].words != Series.Perks.NAMES[perk] or herald._shapes["S%d" % perk].multimesh.visible_instance_count != 1:
+			_fail("Whoever picks up %s should see its sign and its name" % Series.Perks.NAMES[perk])
+	game.stage.tick(0.0, true)
+	herald.tick(0.0, game.stage.camera.position)
+	var given := _painted(await _picture(), Rect2i(herald.gifts[0].box()), Main.Ui.Look.CREW[1][0], 8)
+	if given < 700:
+		_fail("What P2 has picked up should be in P2's color (%d pixels)" % given)
+	# Nobody can run through rock, so in front of that is the best place there is.
+	Stage.rock(bout.arena, Vector2(296, 440), Vector2(984, 640), Arena.Ground.DIRT)
+	for body: Main.Fighter in bout.fighters:
+		body.pos = Vector2(535 + 70 * body.id, 360)
+	for words: bool in [false, true]:
+		herald.clear()
+		if words:
+			herald.hear(&"omen", 1, from, Rules.World.HEAVY)
+		else:
+			herald.hear(&"perk", 1, from, Series.Perks.Perk.BOUNCE)
+		herald.tick(STEP, eye)
+		var box := herald.box() if words else herald.gifts[0].box()
+		if herald._open(box) > 0.0:
+			_fail("With rock under everyone, %s should hang in front of that, not at %s" % ["the word" if words else "P2's sign", box])
+	herald.hear(&"omen", -1, Vector2.ZERO, Rules.World.TILT)
+	if herald.word != "TILT":
+		_fail("What nobody brought should be named as well, not \"%s\"" % herald.word)
+	bout.phase = Series.Phase.RESULT
+	for i: int in 26:
+		herald.tick(STEP, eye)
+	if herald.word:
+		_fail("Once a round is decided, the big letters should go")
 
 
 # In 3D, arrows at two edges of the screen say which way the rock is about to turn, clear of the fight. They fill
@@ -2116,8 +2289,10 @@ func _jolts() -> void:
 
 
 # Four fighters in a row in an empty arena in 3D, with their markers at rest.
-func _open_air(light := 0, alone := false) -> void:
+func _open_air(light := 0, alone := false, swords := false) -> void:
 	_fresh_3d()
+	game.rules.swords = swords
+	game.rules.tilt = Main.Rules.Tilt.NEVER
 	game.rules.light = light
 	game.rules.solo = alone
 	game.rules.bets = alone
@@ -2926,6 +3101,57 @@ func _line_up() -> void:
 	press.call(KEY_ESCAPE)
 	if game.page != Controls.Page.MODE:
 		_fail("The fighters page's arrow must lead back to the modes")
+
+
+# Nobody's mark hangs in front of a face: for each bro on any stone, whoever plays them, it's over their hair and under the
+# button with the game on it.
+func _faces() -> void:
+	for who: int in Roster.LIST.size():
+		Lineup.FighterModel.cast.assign([who, who, who, who])
+		_fresh_3d()
+		for i: int in 2:
+			_key(KEY_ENTER)
+		for pad: int in 4:
+			_pad(pad, JOY_BUTTON_A)
+		_ticks(150)
+		_clear_faces(who, "four people")
+		await _picture()
+		_fresh_3d()
+		for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_T]:
+			_key(key)
+		for i: int in 3:
+			_key(KEY_D)
+			_ticks(150)
+			_clear_faces(who, "computer player %d chosen" % (i + 1))
+			await _picture()
+	Lineup.FighterModel.cast.clear()
+
+
+func _clear_faces(who: int, when: String) -> void:
+	var lineup: Lineup = game.hud._lobby.lineup
+	var small := Fighters.chips(game.controls, 2)
+	var camera: Camera3D = game.stage.camera
+	for slot: int in 4:
+		var id: int = lineup.order[slot]
+		var model: Lineup.FighterModel = lineup.cast.hire(id).model
+		var boxes: Array = model._parts[0].mesh.get_meta(&"boxes")
+		var owners := model.figure.pieces()
+		var head := Rect2()
+		for bone: int in mini(boxes.size(), owners.size()):
+			var box: AABB = boxes[bone]
+			if owners[bone] == Lineup.Physique.SKULL and box.has_volume():
+				for corner: int in 8:
+					var at := camera.unproject_position(model.global_transform * model.spot(bone, box.get_endpoint(corner)))
+					head = head.expand(at) if head.position else Rect2(at, Vector2.ZERO)
+		var source := Fighters._who(game.controls, id)
+		var middle := Fighters._place(lineup, slot, small)
+		var tag := Fighters._tag(id, middle, source)
+		var tall := Fighters.STONES[int(Fighters._person(source))]
+		var mark := Rect2(tag.position.x, middle.y - tall, tag.size.x, tall * 2.0)
+		var hair := model.figure and head.size.y > 40.0 and lineup.cast.there(id)
+		if not hair or mark.intersects(head) or mark.intersects(Fighters.MODE):
+			_fail("With %s, %s on stone %d (seat %d) should have nothing before his face: his mark is at %s, his head at %s" \
+				% [when, Roster.LIST[who].name, slot + 1, id + 1, mark, head])
 
 
 func _seated(expected: Array, after: String) -> void:

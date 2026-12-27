@@ -36,6 +36,7 @@ var stage: Stage:
 	set(value):
 		stage = value
 		stage.foyer.add_child(_lobby)
+		_match.enter(stage, stage.overlay, stage.camera)
 var _lobby := Lobby.new()
 var _match := MatchHud.new()
 # Whether the last thing somebody pressed was a key or a mouse button.
@@ -106,7 +107,7 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	Menu.keyboard = _typed or inputs.seat_of(Controls.WASD) >= 0
 	_match.refresh(dt, game, frozen, options.still)
 	if guide or settings:
-		_match.visible = false
+		_match.hide_all()
 	var over := game != null and game.phase == Series.Phase.DONE
 	if over and stage.series:
 		# The canyon takes the place of the map.

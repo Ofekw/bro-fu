@@ -89,11 +89,13 @@ const SWAP := "\ue0a6"
 # A round head of stone with sunglasses on, rolling at you.
 const BOULDER := "\ue0a7"
 const FINISH := "\ue0a8"
+# The canyon on its back, seen from the front: that's where it falls.
+const TILT := "\ue0a9"
 
 # One per mode, in the order of Rules.Mode.
 const MODES := [CROWN, SKULL, ROCK, GATE, GOLD]
 # One per world effect, in the order of Rules.World. Those the rules don't deal yet go last.
-const WORLDS := ["", BALLOON, WEIGHT, FLIP, WIND, HAZE, SWING, ROLL]
+const WORLDS := ["", BALLOON, WEIGHT, FLIP, WIND, HAZE, SWING, ROLL, TILT]
 # One per power family, in the order of Powers.Family. Each shows how its shots move, and has to
 # read at the size of a fighter's marker.
 const POWERS := ["", SPIN, HYPE, COMET, SKIP, BUZZ, CASH, ORBIT, LAG]
@@ -143,6 +145,7 @@ const CUTS := {
 	HAZE: "14,0 30,0 20,26 32,50 20,76 28,100 12,100 2,76 14,50 2,26;50,0 66,0 56,26 68,50 56,76 64,100 48,100 38,76 50,50 38,26;86,0 102,0 92,26 104,50 92,76 100,100 84,100 74,76 86,50 74,26",
 	TURN: "0,100 0,46 12,18 40,4 66,4 66,-10 102,18 66,46 66,30 46,30 32,38 26,54 26,100",
 	SWING: "37,34 37,8 45,0 83,0 91,8 91,34 64,36;28,10 14,15 4,22 0,30 1,39 7,46 19,53 34,58 51,60 70,61 88,59 104,55 117,49 125,41 128,33 139,33 119,-1 99,33 110,33 108,36 102,39 93,41 81,43 68,44 55,44 42,43 31,41 23,38 19,35 18,32 21,29 28,26 38,24;37,66 64,69 91,66 91,100 37,100",
+	TILT: "24,6 96,6 120,78 0,78|60,15 86,43 70,43 74,70 46,70 50,43 34,43;0,85 120,85 120,101 0,101",
 	ROLL: "44,25 54,23 94,46 96,55 73,95 64,97 24,74 21,65;0,41 8,24 21,11 37,2 55,-2 73,0 91,7 105,18 115,34 120,51 135,49 117,88 89,56 104,54 100,41 92,30 82,21 70,16 56,15 43,18 31,24 22,34 16,46",
 	SPIN: "50,-4 59,14 70,12 88,12 82,31 91,37 104,50 86,59 88,70 88,88 69,82 63,91 50,104 41,86 30,88 12,88 18,69 9,63 -4,50 14,41 12,30 12,12 31,18 37,9|64,44 56,36 44,36 36,44 36,56 44,64 56,64 64,56",
 	HYPE: "19,28 25,39 27,50 25,61 19,72 5,60 7,55 8,50 7,45 5,40;46,10 56,29 60,50 56,71 46,90 33,80 40,66 43,50 40,34 33,20;76,-4 87,16 92,38 92,62 87,84 76,104 62,94 71,78 75,60 75,40 71,22 62,6",

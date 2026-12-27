@@ -29,6 +29,8 @@ const REACH := Rect2(-140, 160, 280, 314)
 # would touch the game's button.
 const HEADS: Array[Vector2] = [Vector2(38, -267), Vector2(0, -312), Vector2(0, -307), Vector2(0, -297)]
 const TOP := 136.0
+# A bro's mark is over the middle of them, with this much air between it and their hair.
+const CLEAR := 4.0
 # On that mark, for a computer player and for a person: how big what they play with is, and half the height of
 # their stone.
 const PLAYS: Array[float] = [20.0, 27.0]
@@ -201,7 +203,23 @@ static func _chooses(controls: Controls) -> bool:
 
 # The middle of what is over someone's head. "x" is where they stand, and "top" the pixel row they stand on.
 static func _over(id: int, x: float, top: float) -> Vector2:
-	return Vector2(x + HEADS[id].x, maxf(TOP, top + HEADS[id].y))
+	var grown := Lineup.stature() / Lineup.TALL
+	if Lineup.heads.has(id):
+		return Vector2(x, maxf(TOP, top - Lineup.heads[id] * grown - CLEAR - STONES[1]))
+	return Vector2(x + HEADS[id].x, maxf(TOP, top + HEADS[id].y * grown))
+
+
+# The middle of the mark at one of the places. It goes along when the stone slides and whoever is on it leaps, and it steps
+# aside for a button.
+static func _place(lineup: Lineup, slot: int, small: Array[Seats.Chip]) -> Vector2:
+	var id: int = lineup.order[slot]
+	var stone := lineup.stones[slot]
+	var at := _over(id, Canyon.ORIGIN.x + stone.position.x * Stage.UNIT, Canyon.ORIGIN.y - stone.top().y * Stage.UNIT)
+	for chip: Seats.Chip in small:
+		if chip.id == id and chip.key == KEY_C:
+			at -= _beside(chip)
+	var short := lineup.cast.short(id) * Stage.UNIT
+	return Vector2(at.x + short.x, maxf(TOP, at.y - short.y))
 
 
 # The page's buttons, by the key that presses each.
@@ -251,7 +269,6 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 		if lineup.stones[slot].risen < 0.6:
 			continue
 		var id: int = lineup.order[slot]
-		# The stones slide, and a fighter's mark leaps along with them.
 		var x := Canyon.ORIGIN.x + lineup.stones[slot].position.x * Stage.UNIT
 		var top := Canyon.ORIGIN.y - lineup.stones[slot].top().y * Stage.UNIT
 		var next := id == newcomer(controls)
@@ -259,12 +276,7 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 			var near := (over == KEY_NONE and pick(controls.pointer, controls.pairs()) == slot) or (next and over == KEY_F)
 			_plus(on, Vector2(x, top - PLUS), NEXT_PLUS * (0.93 + 0.07 * warm) if next else OPEN_PLUS, near)
 		else:
-			var at := _over(id, x, top)
-			for chip: Seats.Chip in small:
-				if chip.id == id and chip.key == KEY_C:
-					at -= _beside(chip)
-			var short := lineup.cast.short(id) * Stage.UNIT
-			_mark(on, id, Vector2(at.x + short.x, maxf(TOP, at.y - short.y)), _who(controls, id))
+			_mark(on, id, _place(lineup, slot, small), _who(controls, id))
 		if next:
 			_invite(on, id, table[KEY_F], takes_over(controls, least), over == KEY_F, warm)
 	for chip: Seats.Chip in small:

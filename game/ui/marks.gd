@@ -134,15 +134,8 @@ const ARM := 24.0
 const REACH := 30.0
 const AROUND := 9.0
 const RECOIL := 10.0
-# How long a power takes from the gong to its new holder.
-const FLIGHT := 0.24
-const FLIER := 18.0
-# A world prize that's about to hit. How long its sign takes to reach whoever took it, how long it stays
-# there, how long it takes on to its ring on the board, and how big it is over their head.
-const JUMP := 0.16
-const STAY := 0.08
-const LEAP := 0.26
-const CARRIED := 1.4
+# How long a sign says what somebody has just picked up, until its icon lands beside their stone: see game/ui/herald.gd.
+const FLIGHT := 1.28
 # How far the ring around someone who can catch a hopping head is from their middle, in world pixels.
 const CATCH := 34.0
 # Signs, how long the gong rings, how far over the piñata its sign hangs and how big the sign is once the
@@ -242,9 +235,8 @@ class Mark extends Marker:
 	var dart := Vector2.ZERO
 	var past := 0.0
 	var dart_seen := 1.0
-	# Time since they took their power, and where on screen they took it from.
+	# Time since they took their power.
 	var held := INF
-	var held_from := Vector2.ZERO
 	# Counts down while their stone is big.
 	var named := 0.0
 	# Counts down while their kit stays away, because somebody else was in its place.
@@ -299,8 +291,6 @@ var series: Series
 var arena: Arena
 var still := false
 var time := 0.0
-# Where the board shows a world effect.
-var ring := Vector2(SCREEN.x * 0.5, 24)
 # Where the switch between the next map's guns hangs during a fight.
 var panel := Rect2()
 var _marks: Array[Mark] = []
@@ -312,8 +302,7 @@ var _hits: Array[Hit] = []
 var _rung := 0.0
 var _rung_at := Vector2.ZERO
 var _jolt := INF
-# The signs for the prize and for what this mode is about. By the time anyone hears who took the prize, its sign
-# has moved on.
+# The signs for the prize and for what this mode is about.
 var _prize_sign := Plate.new()
 var _goal_sign := Plate.new()
 # How far the arrows of everyone who can back somebody are there. When they did and when that paid off, then who they have to
@@ -323,9 +312,6 @@ var _backed: Dictionary[int, float] = {}
 var _paid: Dictionary[int, float] = {}
 var _sent: Dictionary[int, int] = {}
 var _gifts: Dictionary[int, float] = {}
-# Who took the world prize that's about to hit, or -1 if the canyon turns by itself, and where its sign was hanging.
-var _bringer := 0
-var _brought_from := Vector2.ZERO
 # How far beyond a head a sign hangs, so a marker fits under it.
 var _room := 0.0
 var _darts: Array[ArrayMesh] = []
@@ -405,18 +391,14 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 		&"cast":
 			_marks[actor].reload = maxf(_body(actor).cooldown, 0.05)
 		&"pickup":
-			# The gong still holds what they're taking. It's cleared right after this.
+			# Big words say what they have. Their stone stays big for as long, and the one of whoever is about to change the map.
 			var prize := arena.special()
-			if prize.power:
+			if prize and prize.power:
 				_marks[actor].held = 0.0
-				_marks[actor].held_from = _source()
-			if prize.shield:
-				_puff(Icon.SHIELD, Look.PAPER, 20.0, at, 0.7, actor)
-		&"omen":
-			# Nobody brings the end of an effect, or a turn the canyon makes by itself. The board warns of those.
-			if value:
-				_bringer = actor
-				_brought_from = _source()
+			_marks[actor].named = FLIGHT
+		&"omen" when actor >= 0:
+			_marks[actor].flash = Marker.FLASH
+			_marks[actor].named = Series.HEADS_UP
 		&"ko":
 			_hits.append(Hit.new(target, at, HUSH))
 			_hold_back(_marks[target], actor)
@@ -468,9 +450,18 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 				_ring_out(at)
 
 
-# Where on screen a prize comes from: out of its piñata, or from the sign over its gong.
-func _source() -> Vector2:
-	return pin(series.pinata.pos) if series.pinata else _prize_sign.held
+## Where the small icon of what someone has is.
+func slot(id: int) -> Vector2:
+	return _marks[id].gun()
+
+
+## Where the skulls are of whoever has just been knocked out.
+func skulls() -> Array[Rect2]:
+	var fresh: Array[Rect2] = []
+	for mark: Mark in _marks:
+		if mark.news > 0.0:
+			fresh.append(mark.box())
+	return fresh
 
 
 # Somebody has taken over this fighter in the middle of a match: their marker flashes, its stone is big for a moment, and
@@ -848,9 +839,9 @@ func _hush(area: Rect2, but := -1) -> float:
 	return most
 
 
-# Nothing keeps the news quiet, so two who go down together both get theirs.
+# Nothing keeps the news quiet, so two who go down together both get theirs. Nor whose sword is gone.
 func _shown(mark: Mark) -> float:
-	return mark.whole if mark.news > 0.0 else minf(mark.whole, _hush(mark.box(), mark.id))
+	return mark.whole if mark.news > 0.0 or mark.exposed else minf(mark.whole, _hush(mark.box(), mark.id))
 
 
 # Whether a shot that's out is in this part of the screen. A bomb that waits counts, because everyone has to
@@ -903,6 +894,7 @@ func tick(dt: float) -> void:
 				# It lands like a stamp.
 				mark.fresh = -0.3
 				mark.bump = 0.6
+		mark.exposed = body.hp > 0 and body.sword != null and not body.sword.in_hand()
 		if body.hp > 0:
 			_follow(body, mark, dt)
 		elif _rising(body):
@@ -955,13 +947,14 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.capacity = body.capacity
 	mark.take(body.ammo - int(_comes(body.id)))
 	var bare := not body.ammo and series.rules.fists
-	if bare and mark.holds == Marker.Holds.SHOTS and not still:
-		mark.bump = 0.6
-	# A raised fist and what's in front of it say the rest. Only a zombie's teeth stay.
+	var was := mark.holds
+	# A raised fist and what's in front of it say the rest. A zombie's teeth stay, and the fist of whoever the next cut kills.
 	mark.holds = Marker.Holds.GOLD if series.carrying(body) \
 		else Marker.Holds.JAWS if body.undead \
-		else Marker.Holds.NOTHING if (bracing and not body.diving) or (body.sword and body.sword.in_hand()) \
+		else Marker.Holds.NOTHING if (bracing and not body.diving and not mark.exposed) or (body.sword and body.sword.in_hand()) \
 		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
+	if mark.holds == Marker.Holds.FISTS and (was == Marker.Holds.SHOTS or (mark.exposed and was != Marker.Holds.FISTS)) and not still:
+		mark.bump = 0.6
 	mark.gun_left = not body.unarmed
 	mark.hollow = body.undead
 	mark.rest = maxf(0.0, mark.rest - dt)
@@ -1129,11 +1122,11 @@ func _place(dt: float) -> void:
 		var least := HIDDEN if body.hp > 0 else GHOST
 		if mark.tight > 0.0:
 			mark.near = _way_to(body, mark)
-		var whole := 0.0 if mark.late else _room_for(body, mark.box(), blows)
+		var whole := 0.0 if mark.late else 1.0 if mark.exposed else _room_for(body, mark.box(), blows)
 		var warned := whole == FAINT
 		if warned:
 			whole = FAINT_STONE
-		mark.whole = move_toward(mark.whole, whole, dt / BLINK)
+		mark.whole = whole if mark.exposed else move_toward(mark.whole, whole, dt / BLINK)
 		if body.hp > 0 or _rising(body):
 			# Only the kit gets out of the way of a shot in flight. The shots everyone fires before the
 			# controls open hurt nobody.
@@ -1157,7 +1150,8 @@ func _place(dt: float) -> void:
 			# Shots don't dim a skull, because the one that made it is often still passing. Neither do markers, which lie on top.
 			hides = hides or series.fighters.any(func(other: Fighter) -> bool: return _hides_warning(other, mark.box()))
 		# In front of a warning only the stone stays, and what somebody has become.
-		mark.seen = move_toward(mark.seen, minf(least if hides else 1.0, FAINT / FAINT_STONE if warned and not mark.lasts() else 1.0), dt / 0.12)
+		var seen := minf(least if hides else 1.0, FAINT / FAINT_STONE if warned and not mark.lasts() else 1.0)
+		mark.seen = 1.0 if mark.exposed else move_toward(mark.seen, seen, dt / 0.12)
 		var asks := _answers[body.id]
 		if asks.open > 0.0:
 			if not asks.alone:
@@ -1166,7 +1160,7 @@ func _place(dt: float) -> void:
 
 
 # Hangs everyone's marker, and those that would lie on somebody in a scrum around all of them. The ones that say who did it
-# choose first, because they need the most room.
+# and those of whoever the next cut kills choose first, because they need the most room.
 func _clear_out(dt: float) -> void:
 	var bodies: Dictionary[int, Rect2] = {}
 	var places: Dictionary[int, Rect2] = {}
@@ -1203,7 +1197,7 @@ func _clear_out(dt: float) -> void:
 	var steps: Dictionary[int, Vector2] = {}
 	for telling: bool in [true, false]:
 		for mark: Mark in inside:
-			if mark.tells() == telling:
+			if (mark.tells() or mark.exposed) == telling:
 				var place := places[mark.id]
 				var step := _way_out(mark, place, bodies, taken, stones)
 				if step == Vector2.INF:
@@ -1383,8 +1377,8 @@ func _aim(body: Fighter, mark: Mark, dt: float) -> Vector2:
 	return (middle + way * away).clamp(Vector2(12, 12), SCREEN - Vector2(12, 12))
 
 
-# A power's color, lifted where it's too deep to read over dark rock.
-static func _tint(family: int) -> Color:
+## A power's color, lifted where it's too deep to read over dark rock.
+static func tint_of(family: int) -> Color:
 	var deep: Color = Look.POWER[family]
 	return deep.lerp(Look.PAPER, maxf(0.0, 0.62 - deep.get_luminance()) * 1.7)
 
@@ -1404,7 +1398,6 @@ func _draw() -> void:
 				_dart(body, _marks[body.id])
 	for puff: Puff in _puffs:
 		_float(puff)
-	_omen()
 	for body: Fighter in series.fighters:
 		var mark := _marks[body.id]
 		if not _in_play(body) and mark.gone < DOWN:
@@ -1416,7 +1409,6 @@ func _draw() -> void:
 	for body: Fighter in series.fighters:
 		if _in_play(body):
 			_marks[body.id].draw(self, _shown(_marks[body.id]))
-			_fly(body, _marks[body.id])
 	for body: Fighter in series.fighters:
 		if body.id in _gifts and _in_play(body):
 			_gift(body, _marks[body.id])
@@ -1441,18 +1433,6 @@ func _float(puff: Puff) -> void:
 	draw_set_transform_matrix(Transform2D(Vector2(zoom, 0), Vector2(-Pen.LEAN * zoom, zoom), at))
 	Type.draw(self, puff.words, Vector2(0, -puff.size * 0.5), puff.size, Color(puff.tint, seen), Type.MID,
 		maxf(2.2, puff.size * 0.12), Color(Look.INK, seen))
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-
-
-# A power on its way from the gong to its place beside the stone of whoever took it.
-func _fly(body: Fighter, mark: Mark) -> void:
-	if still or mark.held >= FLIGHT or not body.power:
-		return
-	var share := mark.held / FLIGHT
-	var zoom := 1.0 + 0.5 * sin(PI * share)
-	draw_set_transform(mark.held_from.lerp(mark.gun(), share * share * (3.0 - 2.0 * share)), 0.0, Vector2(zoom, zoom))
-	var family := Powers.family(body.power)
-	Type.draw(self, Icon.POWERS[family], Vector2(0, -FLIER * 0.5), FLIER, _tint(family), Type.MID, 2.2, Look.INK)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -1494,10 +1474,8 @@ func _gather(body: Fighter, mark: Mark, dt: float) -> void:
 		half.y = POINTER
 	if _pays(fans):
 		half.y = BACKER + PLUS.y + 1.0
-	# The sign of a world prize hangs over the marker too.
-	var gap := 5.0 + (STONE * CARRIED * 2.0 + 12.0 if series.coming and body.id == _bringer else 0.0)
 	var places: Array[Rect2] = []
-	for at: Vector2 in [_under(mark, half, gap), _next_to(mark, half, gap)]:
+	for at: Vector2 in [_under(mark, half, 5.0), _next_to(mark, half, 5.0)]:
 		places.append(Rect2(at.clamp(half, SCREEN - half) - half, half * 2.0))
 	var taken := _crowded(places[int(fans.above)], body.id)
 	var moves := taken and not _crowded(places[int(not fans.above)], body.id)
@@ -1620,14 +1598,14 @@ func _gift(body: Fighter, mark: Mark) -> void:
 	elif age < HANGS:
 		_extra(body.id, over, 1.0 + 0.7 * exp(-9.0 * crossed), seen)
 	else:
-		var slot := mark.shot(body.capacity - 1)
+		var place := mark.shot(body.capacity - 1)
 		var share := (age - HANGS) / DROPS
 		if share < 1.0:
-			_round(body.id, (over + Vector2(8, 0)).lerp(slot, share * share), lerpf(EXTRA, Marker.SHOT * mark.zoom, share), tone, seen)
+			_round(body.id, (over + Vector2(8, 0)).lerp(place, share * share), lerpf(EXTRA, Marker.SHOT * mark.zoom, share), tone, seen)
 		elif age < HANGS + DROPS + SETTLES:
 			var left := 1.0 - (age - HANGS - DROPS) / SETTLES
 			var sheet := Pen.Sheet.new(self)
-			sheet.arc(slot, lerpf(34.0, 9.0, left * left * left), 5.0 * left, 1.0, Color(tone.lerp(Look.PAPER, Marker.LIT), seen * left))
+			sheet.arc(place, lerpf(34.0, 9.0, left * left * left), 5.0 * left, 1.0, Color(tone.lerp(Look.PAPER, Marker.LIT), seen * left))
 			sheet.draw(self)
 
 
@@ -1635,27 +1613,6 @@ func _gift(body: Fighter, mark: Mark) -> void:
 func _arched(from: Vector2, to: Vector2, share: float) -> Vector2:
 	var at := from.lerp(to, smoothstep(0.0, 1.0, share)) - Vector2(0, ARCS * 4.0 * share * (1.0 - share))
 	return Vector2(at.x, maxf(at.y, PLUS.y))
-
-
-# The sign of a world prize that's about to hit. It jumps from the gong to whoever took it, so everyone
-# sees who and what, then flies into its ring on the board. That ring fills until the world changes.
-func _omen() -> void:
-	var since := Series.HEADS_UP - series.coming_in
-	var leap := clampf((since - JUMP - STAY) / LEAP, 0.0, 1.0)
-	if _bringer < 0 or not series.coming or series.phase != Series.Phase.PLAY or leap >= 1.0:
-		return
-	var half := Vector2.ONE * (STONE * CARRIED + 6.0)
-	var at := _next_to(_marks[_bringer], half)
-	# Whoever was just knocked out keeps their place, and this goes beyond them.
-	for mark: Mark in _marks:
-		if mark.news > 0.0 and mark.box().intersects(Rect2(at - half, half * 2.0)):
-			at = _next_to(mark, half, 4.0)
-	var zoom := CARRIED
-	if not still:
-		var jump := smoothstep(0.0, JUMP, since)
-		at = _brought_from.lerp(at, jump).lerp(ring, leap * leap)
-		zoom = lerpf(lerpf(1.0, CARRIED, jump), 1.1, leap * leap)
-	_stone_at(at, Vector2.ZERO, Icon.world(series.coming), Look.NEON_PINK, 1.0, -1.0, zoom, true)
 
 
 # Which way the next shot goes. White at its heart means the gun is ready.
@@ -1739,7 +1696,7 @@ func _beside_shots(ring: PackedVector2Array) -> PackedFloat32Array:
 
 func _signs() -> void:
 	var prize := arena.special()
-	# Until a world prize hits, the sign to watch is the one with whoever took it.
+	# Whoever has taken the prize for the map keeps it out of sight until that changes.
 	if prize and not series.coming:
 		_prize(prize)
 	var job := series.job
@@ -1778,7 +1735,7 @@ func _goal(at: Vector2, words: String, tint: Color, share := -1.0) -> void:
 # rim is in pieces, one for each hit it takes, and once it has burst the sign flies along with the prize.
 func _prize(prize: Arena.Pickup) -> void:
 	var family := Powers.family(prize.power)
-	var tint: Color = Look.NEON_PINK if prize.world else _tint(family) if prize.power else Look.PAPER
+	var tint: Color = Look.NEON_PINK if prize.world else tint_of(family) if prize.power else Look.PAPER
 	var words: String = Icon.world(prize.world) if prize.world else Icon.POWERS[family] if prize.power else Icon.SHIELD
 	var hung := series.pinata
 	var at := hung.pos if hung else prize.pos
