@@ -94,7 +94,7 @@ const MIX := {
 	&"loot": [&"ammo", -11.0, 0.0],
 	# A sword fight. Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
 	# flying and where it has ended up. Having it back is worth a little fanfare.
-	&"slash": [&"sword", -15.0, 0.008],
+	&"slash": [&"sword", -10.0, 0.008],
 	&"draw": [&"sword", -18.0, 0.04],
 	&"sling": [&"sword", -14.0, 0.04],
 	&"stick": [&"sword", -9.0, 0.005],
@@ -111,8 +111,8 @@ const MIX := {
 	&"parry": [&"duel", -7.0, 0.0],
 	# Nobody dies of a fist or a pair of boots, so these are rubber, a horn with a bulb, somebody who lands on their
 	# backside and somebody who gets up again.
-	&"sock": [&"silly", -6.0, 0.03],
-	&"boop": [&"silly", -6.0, 0.03],
+	&"sock": [&"silly", -3.0, 0.03],
+	&"boop": [&"silly", -5.0, 0.03],
 	&"flop": [&"silly", -14.0, 0.04],
 	&"up": [&"silly", -12.0, 0.03],
 	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
@@ -291,23 +291,46 @@ const CALL_DB := 4.0
 # What people do all the time steps back this far when someone dies, so a busy fight can't hide it. So does whoever is
 # already out and plays with the switch.
 const EVERYDAY: Array[StringName] = [&"shot", &"tag", &"burst", &"guard", &"rock", &"ammo", &"pad", &"move", &"remote", &"roller",
-	&"sword", &"flight", &"silly"]
+	&"sword", &"silly"]
 const STEP_BACK_DB := -6.0
-# In a sword fight it stays back for this long after a kill or a clash, and feet are quieter all the time.
+# In a sword fight how loud something is says how much it matters. Whatever starts leaves everything before it this much
+# quieter than itself, so the busier it gets, the shorter things ring. What began up to this long ago belongs with it, and
+# what's quieter than this pushes nothing.
+const NEWER := 9.0
+const SAME := 0.09
+const SPEAKS := -8.5
+# After a kill, or whatever else blades do to each other, what people do all the time is hardly heard for this long. Their
+# feet never are.
 const AWE := 0.5
 const AWE_DB := -7.0
 const FEET_DB := -5.0
+# These push nothing either. Nobody misses them, or the ones after them, while something is ringing that's this much louder.
+# It fades by so many dB a second.
+const LITTLE: Array[StringName] = [&"move", &"rock", &"chunk"]
+const SMALL: Array[StringName] = [&"sword", &"silly", &"fist"]
+const DROWNS := 8.0
+const FADES := 40.0
+# What computers do is this much softer there for as long as somebody who's playing is alive, unless it happens this close
+# to them, and some of it isn't heard at all.
+const AMONG_DB := -8.0
+const BESIDE := 260.0
+const UNSEEN: Array[StringName] = [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig"]
 # Whoever dies this soon after someone else shares the blow. Two of them would peak far higher than one.
 const BLOW_TIME := 0.09
 # While two blades are locked, or somebody has been cut and hasn't burst yet, only these can be heard.
 const LOCKED: Array[StringName] = [&"duel", &"kill", &"menu"]
 # A slash that only gets dirt, a fist that only gets air, a sword that only fell down, one that a fist or boots knock away,
-# and two that meet in the air.
+# two that meet in the air, somebody who dives, how they come down, and a canyon that turns without falling over.
 const DIRT_DB := -4.0
-const AIR_DB := -5.0
+const AIR_DB := -2.0
 const FELL_DB := -8.0
 const DROPPED_DB := -4.0
 const MIDAIR_DB := -3.0
+const DIVE_DB := -4.0
+const THUD_DB := -3.0
+const TURN_DB := -6.0
+# A dive is a warning, so only those hear it who have somebody coming down on them, or this close beside them.
+const UNDER := 80.0
 # Somebody who's down shakes their head this long before they're up. A sword that's called doesn't answer more often than
 # this.
 const WAKE := 0.3
@@ -332,6 +355,8 @@ const ITS_DOING := 48.0
 const PIECE_WAIT := 0.11
 const PIECE_GAP := 0.08
 const PIECE_SPLAT := 480.0
+# In a sword fight this many are enough.
+const PIECES := 3
 # It steps back a little, and so does the music, while something is about to happen to the whole arena: until the
 # spikes are out, or the world has changed.
 const HUSH := 1.3
@@ -508,6 +533,12 @@ var _blow := 0.0
 var _lock := 0.0
 var _awe := 0.0
 var _quiet := false
+# How loud the loudest of what has just been played still is, and how much softer whatever is happening right now is.
+var _top := SILENT_DB
+var _soft := 0.0
+# How long this has been going on, and until when nothing pushes a voice back.
+var _now := 0.0
+var _safe: Dictionary[AudioStreamPlayer2D, float] = {}
 # What goes on once they breathe again, and how loud it was.
 var _frozen: Dictionary[AudioStreamPlayer2D, float] = {}
 # Who's down, and whether they've landed on their backside yet. When everyone's sword last answered.
@@ -536,6 +567,8 @@ var _thrown: Series.Objective.Gold
 var _speed := Vector2.ZERO
 var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
+# How many more pieces of whoever died last anyone gets to hear.
+var _pieces := 0
 var _settled := 0.0
 var _queue: Array[Cue] = []
 # The sounds that last only as long as somebody keeps doing something, and how to tell whether they still are.
@@ -653,6 +686,13 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	if not cue or AudioServer.is_bus_mute(0):
 		return null
 	var plan := _plan(cue)
+	var loud := _level(plan, lift)
+	if _series and _series.rules.swords:
+		if (plan[0] in LITTLE or plan[0] in SMALL) and loud < _top - DROWNS:
+			return null
+		_top = maxf(_top, loud)
+		if plan[0] not in LITTLE and loud >= SPEAKS:
+			_push(loud - NEWER)
 	var group: Array = _groups[plan[0]]
 	# Voices queue up in the order they were last used. The first idle one gets it, or the oldest if they're all busy.
 	var idle := group.filter(func(one: AudioStreamPlayer2D) -> bool: return not one.playing)
@@ -663,15 +703,10 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	_held.erase(voice)
 	_follows.erase(voice)
 	_frozen.erase(voice)
+	_safe[voice] = _now + SAME
 	voice.stream = _deal(cue)
 	voice.position = at
-	voice.volume_db = plan[1] + lift + PLACED_DB
-	if _hush > 0.0 and plan[0] in EVERYDAY:
-		voice.volume_db += Music.HUSH_DB
-	if _awe > 0.0 and plan[0] in EVERYDAY:
-		voice.volume_db += AWE_DB
-	if plan[0] == &"move" and _series and _series.rules.swords:
-		voice.volume_db += FEET_DB
+	voice.volume_db = loud
 	if (_lock > 0.0 or _quiet) and plan[0] not in LOCKED:
 		_freeze(voice)
 	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[2], 1.0 + plan[2])
@@ -682,6 +717,18 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 # A cue's line in MIX.
 func _plan(cue: StringName) -> Array:
 	return MIX[cue] if MIX.has(cue) else MIX[StringName(cue.get_slice("_", 0))]
+
+
+# How loud a cue with this line is right now.
+func _level(plan: Array, lift: float) -> float:
+	var loud: float = plan[1] + lift + PLACED_DB
+	if _hush > 0.0 and plan[0] in EVERYDAY:
+		loud += Music.HUSH_DB
+	if _awe > 0.0 and plan[0] in EVERYDAY:
+		loud += AWE_DB
+	if plan[0] == &"move" and _series and _series.rules.swords:
+		loud += FEET_DB
+	return loud
 
 
 ## Someone pressed something in a menu. Several in one frame make one sound, and the last of them picks it.
@@ -737,6 +784,26 @@ func set_volumes(music: float, effects: float) -> void:
 
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
+	# Whoever could be heard being knocked down can be heard landing, and after a canyon that falls over everybody can.
+	var soft := kind != &"ko" and _aloft <= 0.0 and not _down.has(actor) and _among_computers(actor, target, at)
+	_soft = AMONG_DB if soft else 0.0
+	if not soft or kind not in UNSEEN:
+		_tell(kind, actor, target, at, value)
+	_soft = 0.0
+
+
+# Whether this is only between computers, while somebody who's playing is busy elsewhere.
+func _among_computers(actor: int, target: int, at: Vector2) -> bool:
+	if not _series or not _series.rules.swords or actor < 0:
+		return false
+	var people := _series.controls.humans()
+	if actor in people or target in people:
+		return false
+	var alive := _series.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0 and body.id in people)
+	return alive and not alive.any(func(body: Fighter) -> bool: return _series.arena.delta(body.center(), at).length() < BESIDE)
+
+
+func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	if _thrown and _series.how == &"gold":
 		_speed = _thrown.velocity
 	if _series and _series.rules.swords and _duel(kind, actor, target, at, value):
@@ -843,11 +910,11 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_drop("bump") # That puts a beam out before its fists can meet.
 			if value:
 				_world = value as Rules.World
-				play(_of_world("world", value))
+				play(_of_world("world", value), CENTRE, _turn_db())
 			elif _world == Rules.World.TILT:
 				play(_named("stand", Rules.World, _world))
 			elif _turns(_world):
-				play(_of_world("world", _world), CENTRE, 0.0, TURN_BACK)
+				play(_of_world("world", _world), CENTRE, _turn_db(), TURN_BACK)
 		&"bang":
 			# The song ran down while the canyon fell. Its next first beat is when the rock hits the ground, and so is
 			# when it locks upright again.
@@ -856,7 +923,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"turned" when _world == Rules.World.TILT:
 			# The bang has been, but it left everyone hanging in the air.
 			_aloft = DROP_TIME if value else 0.0
-		&"turned": play(_named("turned", Rules.World, _world))
+		# When it has only swung, nobody has to hear that it's back the way it was.
+		&"turned" when value or not _turn_db(): play(_named("turned", Rules.World, _world), CENTRE, _turn_db())
 		&"cast", &"demo":
 			_late.erase(actor)
 			_shoot(value, at)
@@ -1026,22 +1094,23 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			# With one in each hand they take turns, and the second is a little higher.
 			_second[actor] = _both(actor) and not _second.get(actor, true)
 			_soon(_blade(kind, actor), at, 0.0, _size(actor) * (FOURTH if _second[actor] else 1.0))
-			if _has(actor, Perks.Perk.DOUBLE):
+			if not _soft and _has(actor, Perks.Perk.DOUBLE):
 				_soon(&"whirl", at)
-			if _has(actor, Perks.Perk.GIANT):
+			if not _soft and _has(actor, Perks.Perk.GIANT):
 				_soon(&"heft", at)
 		&"draw": _soon(kind, at)
 		&"throw":
 			_soon(&"sling", at, 0.0, _size(actor))
 			_fly(_fighter(actor).sword)
-			if _has(actor, Perks.Perk.DOUBLE):
+			if not _soft and _has(actor, Perks.Perk.DOUBLE):
 				_soon(&"whirl", at)
-			if _has(actor, Perks.Perk.SPLIT):
+			if not _soft and _has(actor, Perks.Perk.SPLIT):
 				_soon(&"fan", at)
 		# Of two, it's the second one that makes it complete.
 		&"fetch": _soon(_blade(kind, actor), at, 0.0, _size(actor) * (FOURTH if _both(actor) else 1.0))
 		# The higher, the more often it has been sent back.
 		&"parry":
+			_make_way()
 			_soon(kind, at, 0.0, _step(value - 1))
 			_fly(_sword_at(at))
 		&"stick":
@@ -1070,24 +1139,28 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if fuses.size() < 2 or fuses[-2].left < Perks.FUSE - SAME_HUM:
 				_hold(kind, at, func() -> bool: return fuse in fuses)
 		&"boom":
-			_step_back(STEP_BACK_DB)
-			_music.dip()
+			_make_way()
 			_soon(kind, at, CRASH_DB if _boom > 0 else 0.0, minf(Perks.BLAST / value, 1.0))
 			_boom = CRASH_TIME
 		&"clash" when value == 1: _lock_blades(at)
-		&"clash" when value == 2: _soon(&"clash_bang", at, MIDAIR_DB)
+		&"clash" when value == 2:
+			_make_way()
+			_soon(&"clash_bang", at, MIDAIR_DB)
 		&"disarm":
-			_awe = AWE
-			_step_back(STEP_BACK_DB)
-			_music.dip()
+			_make_way()
 			_soon(kind, at)
 			_lose(target, at)
 		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
+		&"dive":
+			if _looms(_fighter(actor)):
+				_hold(kind, at, func() -> bool: return _fighter(actor).diving, DIVE_DB)
+		&"thud": _soon(kind, at, THUD_DB)
 		&"knock":
 			_soon(&"sock", at)
 			_drop_sword(target, at)
-			_down[target] = false
+			if not _soft:
+				_down[target] = false
 		# The horn gets its shape back at the same time as they do.
 		&"boop":
 			_soon(kind, at)
@@ -1119,7 +1192,20 @@ func _blade(kind: String, id: int) -> StringName:
 
 # Their sword whirls away, as soon as the picture moves on.
 func _lose(id: int, at: Vector2, lift := 0.0) -> void:
-	_soon(_blade("lost", id), at, lift, _size(id), TICK)
+	if not _soft:
+		_soon(_blade("lost", id), at, lift, _size(id), TICK)
+
+
+# Whether a rival is right under them. In a canyon that's lying down, that's right beside them. Among computers only somebody
+# who's playing counts.
+func _looms(body: Fighter) -> bool:
+	for rival: Fighter in _series.fighters:
+		if rival.hp <= 0 or rival.side == body.side or _soft and rival.id not in _series.controls.humans():
+			continue
+		var way := _series.arena.delta(body.center(), rival.center())
+		if way.length() < UNDER if _series.arena.lies else absf(way.x) < UNDER and way.y * body.down > 0.0:
+			return true
+	return false
 
 
 # Whoever is knocked down lets go of theirs, if they've still got it.
@@ -1170,10 +1256,17 @@ func _size(id: int) -> float:
 func _lock_blades(at: Vector2) -> void:
 	_soon(&"clash_touch", at)
 	_soon(&"clash_bang", at, 0.0, 1.0, Fighter.LOCK_TIME)
-	_lock = Fighter.LOCK_TIME
-	_awe = AWE
-	_silence(_lock)
-	_music.dip()
+	if not _soft:
+		_lock = Fighter.LOCK_TIME
+		_silence(_lock)
+	_make_way()
+
+
+# What people do all the time is hardly heard for a moment, and the music dips.
+func _make_way() -> void:
+	if not _soft:
+		_awe = AWE
+		_music.dip()
 
 
 # There's nothing to hear but blades until _thaw, and no music for this many seconds.
@@ -1229,6 +1322,11 @@ func _turns(world: int) -> bool:
 	return _named("turned", Rules.World, world) != &""
 
 
+# In a sword fight it swings or rolls by itself in every round, so that's nothing to shout about.
+func _turn_db() -> float:
+	return TURN_DB if _series and _series.rules.swords and _world != Rules.World.TILT else 0.0
+
+
 # The pitch of a side's next point. It climbs four notes and starts again.
 func _note(side: int, points: int) -> float:
 	return _step(FIRST_STEP[side] + points % 4)
@@ -1274,7 +1372,7 @@ func _spot(at: Vector2) -> Vector2:
 # Queues a cue at a point in the world. It keeps the place on screen it has now.
 func _soon(cue: StringName, at: Vector2, lift := 0.0, pitch := 1.0, wait := 0.0) -> void:
 	if cue:
-		_queue.append(Cue.new(cue, _spot(at), lift, pitch, wait))
+		_queue.append(Cue.new(cue, _spot(at), lift + _soft, pitch, wait))
 
 
 # Queues a cue for the middle of the screen.
@@ -1298,6 +1396,8 @@ func _forget() -> void:
 	_lock = 0.0
 	_awe = 0.0
 	_quiet = false
+	_top = SILENT_DB
+	_pieces = 0
 	_boom = 0.0
 	_thaw()
 	_down.clear()
@@ -1399,6 +1499,7 @@ func _killer(id: int) -> StringName:
 func _hold(cue: StringName, at: Vector2, still: Callable, lift := 0.0, pitch := 1.0, from := Callable()) -> void:
 	var voice := play(cue, _spot(at), lift, pitch)
 	if voice:
+		_safe[voice] = INF
 		_held[voice] = still
 		if from:
 			_follows[voice] = from
@@ -1571,17 +1672,33 @@ func _warn(cue: StringName, seconds := HUSH, at := CENTRE) -> AudioStreamPlayer2
 		_step_back(Music.HUSH_DB)
 	_hush = maxf(_hush, seconds)
 	_music.hush(_hush)
-	return play(cue, at)
+	var voice := play(cue, at)
+	if voice:
+		_safe[voice] = INF
+	return voice
 
 
 # `play` sets a voice's level afresh, so what steps back here stays back only until its voice is used again.
 func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
 	for group: StringName in groups:
 		for voice: AudioStreamPlayer2D in _groups[group]:
-			if _frozen.has(voice):
-				_frozen[voice] += by
-			else:
-				voice.volume_db += by
+			_sink(voice, by)
+
+
+# Whatever is still ringing steps back until it's no louder than this, unless it has only just begun or has to be heard to
+# its end.
+func _push(most: float) -> void:
+	for group: StringName in _groups:
+		for voice: AudioStreamPlayer2D in _groups[group]:
+			if voice.playing and _safe.get(voice, 0.0) < _now:
+				_sink(voice, minf(0.0, most - _frozen.get(voice, voice.volume_db)))
+
+
+func _sink(voice: AudioStreamPlayer2D, by: float) -> void:
+	if _frozen.has(voice):
+		_frozen[voice] += by
+	else:
+		voice.volume_db += by
 
 
 # Whether a beam is cutting through things right now, or dynamite or a sword is going off.
@@ -1592,9 +1709,10 @@ func _burning() -> bool:
 
 # Everyone who dies on the same tick shares one blow, and each bursts where they stood.
 func _kill() -> void:
-	_step_back(STEP_BACK_DB)
 	if _series and _series.rules.swords:
 		_awe = AWE
+	else:
+		_step_back(STEP_BACK_DB)
 	var struck := _blow > 0
 	var crowd := log(_kills.size() + int(struck)) / log(2)
 	var burning := _burning()
@@ -1610,6 +1728,7 @@ func _kill() -> void:
 	_music.dip()
 	_kills.clear()
 	_landed = PIECE_WAIT
+	_pieces = PIECES
 	if debris:
 		for bit: Debris.Bit in debris.bits:
 			if bit.kind in PARTS and not bit.bounced and bit not in _flying:
@@ -1629,9 +1748,12 @@ func _land(dt: float) -> void:
 
 # How hard is how fast it came down, in pixels a second. The 3D view calls this itself.
 func slap(at: Vector2, hard: float, head: bool) -> void:
-	if _kills or _landed > 0 and not head:
+	var enough := _series and _series.rules.swords and _pieces <= 0
+	if _kills or not head and (_landed > 0 or enough):
 		return
 	_landed = PIECE_GAP
+	if not head:
+		_pieces -= 1
 	var soft := hard < PIECE_SPLAT and not head
 	var weight := hard / (PIECE_SPLAT if soft else 850.0)
 	play(&"ko_head" if head else &"ko_scrap" if soft else &"ko_chunk", _spot(at), linear_to_db(clampf(weight, 0.5, 1.0)))
@@ -1685,6 +1807,8 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_lock -= moved
 		_aloft -= moved
 		_awe -= dt
+		_top -= FADES * dt
+		_now += dt
 		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
 		if _kills and moved:
 			_kill()

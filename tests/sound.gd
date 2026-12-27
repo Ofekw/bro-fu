@@ -125,6 +125,7 @@ func _run() -> void:
 	_blade()
 	_cuts()
 	_boops()
+	_calm()
 	_perks()
 	_parachutes()
 	_tennis()
@@ -679,7 +680,7 @@ func _fists() -> void:
 		sound.free()
 
 
-# Two blades lock, everything else holds its breath, and the bang comes as they fly apart.
+# Two blades lock, everything else holds its breath, and the bang comes as they fly apart. It has the room to itself.
 func _clash() -> void:
 	var duel := Duel.new(root, 50)
 	var body := duel.game.fighters[0]
@@ -698,7 +699,7 @@ func _clash() -> void:
 			_fail("%d ticks into a clash that ended on %d, the rest is at %.1f dB" % [i, apart, _rest(duel.ears)])
 			break
 	if not apart or duel.ears.when(&"clash_bang") != [apart] or not is_equal_approx(flying.volume_db, level):
-		_fail("Two swords fly apart on tick %d, with a bang on %s, and what was at %.1f dB is at %.1f" % [apart, duel.ears.when(&"clash_bang"), level, flying.volume_db])
+		_fail("Two swords fly apart on tick %d, with a bang on %s, and the rest goes on at %.1f dB instead of %.1f" % [apart, duel.ears.when(&"clash_bang"), flying.volume_db, level])
 	duel.ears.free()
 
 
@@ -752,13 +753,13 @@ func _blade() -> void:
 			duel.run(1)
 			if duel.ears.when(&"parry"):
 				duel.run(6)
-				back = duel.ears.get(&"_held").keys().map(func(one: AudioStreamPlayer2D) -> float: return one.pitch_scale)
+				back = duel.ears.get(&"_held").keys().map(func(one: AudioStreamPlayer2D) -> Vector2: return Vector2(one.pitch_scale, one.volume_db))
 				break
-		var higher: float = duel.ears.call(&"_step", 1)
+		var there := Vector2(duel.ears.call(&"_step", 1), Sound.MIX[&"fly"][1] + Sound.PLACED_DB)
 		duel.ears.free()
 		if back:
-			if back.size() != 1 or not is_equal_approx(back[0], higher):
-				_fail("A sword that's sent back flies at %s, not at %f" % [back, higher])
+			if back.size() != 1 or not there.is_equal_approx(back[0]):
+				_fail("A sword that's sent back flies with this pitch and level: %s, not %s" % [back, there])
 			break
 	if not back:
 		_fail("Nobody can be heard sending a sword back")
@@ -849,6 +850,164 @@ func _boops() -> void:
 		if ears.when(&"ko_blow") or ears.when(&"cut") or ears.when(&"windup"):
 			_fail("Nobody has died, but it sounds like it: %s" % ears.told)
 		ears.free()
+
+
+# In a sword fight whatever matters most wins. Something small isn't heard under a bang, whatever starts pushes back what's
+# still ringing, and for what blades do to each other everything else steps back. A body is worth a few splats, a dive is a
+# warning for whoever is under it, and there's less to hear of what only computers do.
+func _calm() -> void:
+	for swords: bool in [true, false]:
+		var duel := Duel.new(root, 600)
+		var ears := duel.ears
+		var wait := func(ticks: int) -> void:
+			for i: int in ticks:
+				ears.tick(STEP, duel.game)
+		duel.game.rules.swords = swords
+		ears.play(&"clash_bang")
+		var drowned := not ears.play(&"land")
+		wait.call(60)
+		if drowned != swords or not ears.play(&"land"):
+			_fail("Somebody who lands during a bang %s heard %s swords" % ["isn't" if drowned else "is", "with" if swords else "without"])
+		for i: int in 2:
+			ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
+			for piece: int in 5:
+				wait.call(20)
+				ears.slap(Stage.MIDDLE, 900.0, false)
+			ears.slap(Stage.MIDDLE, 900.0, true)
+		if ears.when(&"ko_chunk").size() != 2 * (Sound.PIECES if swords else 5) or ears.when(&"ko_head").size() != 2:
+			_fail("Two bodies come down %s swords with %s" % ["with" if swords else "without", ears.told])
+		ears.free()
+
+	# What starts how many ticks after something else, whether with swords, and whether that has to step back for it. It
+	# doesn't if they belong together, for something quiet or for rock. A sword that's on its way never does.
+	for start: Array in [
+		[&"slash_glass", 10, true, true], [&"slash_glass", 3, true, false], [&"sling", 10, true, false], [&"dig_big", 10, true, false],
+		[&"slash_glass", 10, false, false],
+	]:
+		var duel := Duel.new(root, 600)
+		var ears := duel.ears
+		duel.game.rules.swords = start[2]
+		var old := ears.play(&"fetch_deep")
+		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
+		var flying: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
+		var level := Vector2(old.volume_db, flying.volume_db)
+		for i: int in start[1]:
+			ears.tick(STEP, duel.game)
+		var newer := ears.play(start[0])
+		if start[3]:
+			level.x = newer.volume_db - Sound.NEWER
+		if not Vector2(old.volume_db, flying.volume_db).is_equal_approx(level):
+			_fail("%s leaves what was there at %s dB, not %s" % [start, Vector2(old.volume_db, flying.volume_db), level])
+		ears.free()
+
+	# What had to stop for two blades has stepped back for them when it goes on. A warning hasn't.
+	var duel := Duel.new(root, 600)
+	var ears := duel.ears
+	var warning: AudioStreamPlayer2D = ears.call(&"_warn", &"omen_swing")
+	var old := ears.play(&"fetch_deep")
+	var loud := warning.volume_db
+	for i: int in 20:
+		if i == 10:
+			ears.event(&"clash", 0, 1, Stage.MIDDLE, 1)
+		ears.tick(STEP, duel.game)
+	var level: float = Sound.MIX[&"clash_touch"][1] + Sound.PLACED_DB - Sound.NEWER
+	if not is_equal_approx(warning.volume_db, loud) or not is_equal_approx(old.volume_db, level):
+		_fail("After a clash a warning goes on at %.1f dB instead of %.1f, and the rest at %.1f instead of %.1f" % [warning.volume_db, loud, old.volume_db, level])
+	ears.free()
+
+	for deed: Array in [[&"clash", 1], [&"clash", 2], [&"parry", 1], [&"disarm", 0], [&"boom", Perks.BLAST], [&"ko", 0]]:
+		duel = Duel.new(root, 600)
+		ears = duel.ears
+		duel.game.swords[1].drop(Stage.MIDDLE) # For the parry.
+		var before := ears.play(&"sling").volume_db
+		ears.event(deed[0], 0, 1, Stage.MIDDLE, deed[1])
+		for i: int in 25:
+			ears.tick(STEP, duel.game)
+		var by := ears.play(&"sling").volume_db - before
+		if not is_equal_approx(by, Sound.AWE_DB):
+			_fail("After %s, what people do all the time is this much louder: %.1f" % [deed, by])
+		ears.free()
+
+	# Who slashes halfway between the two, how far apart they are, at whom, whether the other one, who is always played by
+	# somebody, is still alive, and how much softer it is. What the other one does is never softer.
+	for slash: Array in [
+		[Controls.CPU, 600.0, -1, true, Sound.AMONG_DB], [Controls.CPU, 200.0, -1, true, 0.0], [Controls.CPU, 600.0, 1, true, 0.0],
+		[Controls.CPU, 600.0, -1, false, 0.0], [Controls.WASD, 600.0, -1, true, 0.0],
+	]:
+		duel = Duel.new(root, slash[1])
+		duel.game.controls.seats[0].source = slash[0]
+		if not slash[3]:
+			duel.game.fighters[1].hp = 0
+		duel.ears.event(&"slash", 0, slash[2], Stage.MIDDLE, 0)
+		duel.ears.event(&"slash", 1, -1, Stage.MIDDLE, 0)
+		duel.ears.tick(STEP, duel.game)
+		if duel.ears.lifts.get(&"slash_deep") != [slash[4]] or duel.ears.lifts.get(&"slash_glass") != [0.0]:
+			_fail("A slash like %s is this much louder: %s" % [slash, duel.ears.lifts])
+		duel.ears.free()
+
+	# Everything a computer can do to itself, far from whoever is playing and close to them. From afar there's only the
+	# sword and what it hits, and nobody holds their breath for that.
+	for near: bool in [false, true]:
+		duel = Duel.new(root, 200 if near else 600, [Perks.Perk.DOUBLE, Perks.Perk.GIANT, Perks.Perk.SPLIT])
+		ears = duel.ears
+		duel.game.controls.seats[0].source = Controls.CPU
+		for kind: StringName in Sound.UNSEEN + ([&"slash", &"throw", &"disarm", &"knock", &"clash"] as Array[StringName]):
+			ears.event(kind, 0, 0, Stage.MIDDLE, 1)
+		var held := [ears.get(&"_lock") > 0.0, ears.get(&"_awe") > 0.0]
+		for i: int in 8:
+			ears.tick(STEP, duel.game)
+		var due := [&"slash_deep", &"sling", &"fly_deep", &"disarm", &"sock", &"clash_touch", &"clash_bang"]
+		if near:
+			due += [&"draw", &"jump", &"flip", &"kick", &"land", &"dash", &"thud", &"dig_small", &"whirl", &"heft", &"fan", &"lost_deep"]
+		if held != [near, near] or not ears.told.has_all(due) or not near and ears.told.size() != due.size():
+			_fail("What a computer does %s somebody holds things up: %s. It sounds like %s" % ["next to" if near else "far from", held, ears.told])
+		# They hear all about every kill and whoever they knock down themselves, and everybody drops after the canyon.
+		ears.event(&"knock", 1, 0, Stage.MIDDLE, 0)
+		ears.event(&"land", 0, -1, Stage.MIDDLE, 0)
+		ears.tick(STEP, duel.game)
+		duel.game.how = &"slash"
+		ears.event(&"ko", 0, 0, Stage.MIDDLE, 0)
+		ears.tick(STEP, duel.game)
+		ears.set(&"_aloft", Sound.DROP_TIME)
+		ears.event(&"land", 0, -1, Stage.MIDDLE, 0)
+		ears.tick(STEP, duel.game)
+		for cue: StringName in [&"flop", &"cut", &"plop"]:
+			if ears.lifts.get(cue) != [0.0]:
+				_fail("The %s of a computer %s somebody isn't as loud as anybody's: %s" % [cue, "next to" if near else "far from", ears.lifts])
+		ears.free()
+
+	# Who plays the one who dives and a rival, where from, and whether that's heard. Somebody else is alive far away.
+	for dive: Array in [
+		[0, 1, Vector2(0, -200), true], [0, 1, Vector2(200, -200), false], [0, 1, Vector2(0, 200), false],
+		[Controls.CPU, 1, Vector2(0, -300), true], [Controls.CPU, Controls.CPU, Vector2(0, -300), false],
+	]:
+		duel = Duel.new(root, 600)
+		var rival := duel.game.fighters[1]
+		duel.game.fighters.append(Fighter.new(2, 2, rival.pos - Vector2(500, 0), duel.game.arena))
+		duel.game.controls.seats[2].assign(2)
+		for i: int in 2:
+			duel.game.controls.seats[i].source = dive[i]
+		duel.hold(0, rival.center() + dive[2])
+		duel.ears.event(&"dive", 0, -1, rival.center() + dive[2], 0)
+		if duel.ears.when(&"dive").is_empty() == dive[3]:
+			_fail("A dive like %s sounds like %s" % [dive, duel.ears.told])
+		duel.ears.free()
+
+	# The canyon turns there and back. When it only swings, just the warning is as loud as ever, and nobody hears that it's
+	# back the way it was.
+	for turn: Array in [
+		[Rules.World.SWING, true, {&"omen_swing": [0.0, 0.0], &"world_swing": [Sound.TURN_DB, Sound.TURN_DB], &"turned_swing": [Sound.TURN_DB]}],
+		[Rules.World.SWING, false, {&"omen_swing": [0.0, 0.0], &"world_swing": [0.0, 0.0], &"turned_swing": [0.0, 0.0]}],
+		[Rules.World.TILT, true, {&"omen_tilt": [0.0, 0.0], &"world_tilt": [0.0], &"stand_tilt": [0.0]}],
+	]:
+		duel = Duel.new(root, 600)
+		duel.game.rules.swords = turn[1]
+		for value: int in [turn[0], 0]:
+			for kind: StringName in [&"omen", &"world", &"turned"]:
+				duel.ears.event(kind, -1, -1, Vector2.ZERO, value)
+		if duel.ears.lifts != turn[2]:
+			_fail("The canyon turns there and back %s swords, this much louder: %s" % ["with" if turn[1] else "without", duel.ears.lifts])
+		duel.ears.free()
 
 
 # A power-up says what it is when somebody gets it, and from then on their sword sounds like it.
