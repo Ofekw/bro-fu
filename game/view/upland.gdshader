@@ -48,13 +48,25 @@ uniform vec4 warm : source_color; // and what slopes in the light turn to, and o
 uniform vec4 cool : source_color;
 uniform float gentle; // how much of that the hills on the low ground get
 uniform vec4 dusk[7]; // the layers that the sides of the rocks show out of the light, again from the lowest up
+uniform vec4 chasm[4]; // the layers of the side of a pit from its edge down. a is how far down each one goes, as a share
+uniform vec3 abyss : source_color; // its floor
+uniform vec4 brink : source_color; // the line round it. a is how wide that is, in pixels
+uniform vec3 gloom; // what's left in there where the sun doesn't reach
+uniform vec4 wells[2]; // pits that have only just opened, until the ground is built anew: where, how wide they are by now, and how much wider the line round them is than it will be
+uniform vec4 marks[4]; // where people are about to land: where, how wide the ring is, less than 0 for one down in a pit, and how much of it shows
+uniform float stands[4]; // how high the ground is there
+uniform vec4 inks[4]; // and the colour of each. a is half as wide as its line, in pixels
 
 const vec3 WARMTH = vec3(0.39825, 0.41816, 0.81642); // where the light comes from for 1
+const vec2 LAMP = vec2(0.68, -0.73); // the same across the map, for the pits
+const float ASIDE = 64.0;
+const float WIDE = 44.0; // how far it is from the middle of a pit to its edge, and how deep it is
+const float DEEP = 40.0;
 
 varying vec3 place;
 varying vec3 slant;
-varying vec4 own; // a number of its own, how much of its height is cliff, 1 for a cliff and 2 more if it was dug, and how high that cliff is, or less than 0 if there's no level ground on top. For level ground it's how far down the map its middle is
-varying vec4 kind; // how much it's turned to the viewer and away, how high the cliff is in its middle, and how high the floor of the hole is, both as a share of 96. For 2 it starts with how much its side is turned to the light, 0.5 if it isn't, and how high the hill is there
+varying vec4 own; // a number of its own, how much of its height is cliff, 1 for a cliff and 2 more if it was dug, and how high that cliff is, or less than 0 if there's no level ground on top. For level ground it's how far down the map its middle is. Inside a pit the third is 4, or 8 if it has only just opened, and the last how far down it is, from 0 to 1
+varying vec4 kind; // how much it's turned to the viewer and away, how high the cliff is in its middle, and how high the floor of the hole is, both as a share of 96. For 2 it starts with how much its side is turned to the light, 0.5 if it isn't, and how high the hill is there. Where there's no hole, the last is how far the edge of a pit is, as a share of 64. Inside one it's where that is, 0.5 for the middle and 128 pixels for 1, and how much its side is turned to the light
 varying vec2 away; // how far up the maps this is, and how far from the eye
 varying float slope; // how much light level ground gets while the jolt goes through it, from -1 to 1
 varying float leap; // how far the ground has jumped up around a cliff
@@ -150,17 +162,35 @@ void vertex() {
 }
 
 void fragment() {
-	if (away.x > reach || crumbs > 0.0 && (own.z > 0.5 || kind.b * 96.0 > 5.0 || crumbs > own.x * 0.55 + 0.45)) {
+	int what = int(own.z + 0.5);
+	bool sunken = what > 3;
+	// A pit that has only just opened is a hole in the ground as it was. This is where that would be for whatever shows through it.
+	vec2 seen = place.xy + vec2(0.0, what > 7 ? rise * own.w * DEEP : 0.0);
+	float gap = ASIDE;
+	float rim = ASIDE;
+	for (int i = 0; i < 2; i++) {
+		if (wells[i].z > 0.0) {
+			vec2 off = seen - wells[i].xy;
+			off -= extent * floor(off / extent + 0.5);
+			// The ground reaches in a little further than that. The side has corners, and nothing may show between the two.
+			float past = length(off) - wells[i].z + (what > 7 ? 0.0 : 1.7);
+			gap = min(gap, past);
+			rim = min(rim, past - wells[i].w);
+		}
+	}
+	// Its side goes on up past the edge. That only shows from the inside, and nowhere but in the hole.
+	bool hides = what > 7 ? own.w < 0.15 && gap > 0.0 || slant.z < rise * slant.y : !sunken && gap < 0.0;
+	if (hides || away.x > reach || crumbs > 0.0 && (own.z > 0.5 || kind.b * 96.0 > 5.0 || crumbs > own.x * 0.55 + 0.45)) {
 		discard;
 	}
 	float tone = own.x - 0.5;
 	float tall = own.y;
 	float hill = (place.z - tall) * swell;
-	int what = int(own.z + 0.5);
 	float cliff = float(what & 1);
-	float dug = float(what > 1);
+	float dug = float((what >> 1) & 1);
+	vec4 about = sunken ? vec4(0.5, 0.0, 0.0, 1.0) : kind;
 	float soft = fwidth(tall) * 0.7 + 0.001;
-	vec3 level = mix(low, top, smoothstep(5.0, 29.0, kind.b * 96.0));
+	vec3 level = mix(low, top, smoothstep(5.0, 29.0, about.b * 96.0));
 	level = mix(level, crown, clamp(hill / 60.0, 0.0, 1.0) * 0.5);
 	float high = tall + hill;
 	float fine = soft;
@@ -170,7 +200,7 @@ void fragment() {
 		// The sides of the rocks have bands that aren't quite level. On open ground every facet has one colour.
 		high += (spots(place.xy, 200.0) - 0.5) * 6.0 * smoothstep(1.0, 8.0, high);
 		fine = fwidth(high) * 0.7 + 0.001;
-		level = cliff * (1.0 - dug) > 0.5 ? wave(high, fine) : wave((kind.b + kind.g * swell) * 96.0, 5.0);
+		level = cliff * (1.0 - dug) > 0.5 ? wave(high, fine) : wave((about.b + about.g * swell) * 96.0, 5.0);
 	}
 	// Anybody can run up the side of a rock, and these two show it. Only the wall of a hole looks like a wall.
 	float ramp = hills > 0 ? cliff * (1.0 - dug) : 0.0;
@@ -189,7 +219,7 @@ void fragment() {
 
 	float river = textureLod(banks, place.xy / extent + 0.5 / vec2(textureSize(banks, 0)), 0.0).r;
 	float edge = fwidth(river) * 0.7 + 0.001;
-	float dry = max(smoothstep(9.0, 12.0, tall), smoothstep(18.0, 24.0, place.z));
+	float dry = sunken ? 1.0 : max(smoothstep(9.0, 12.0, tall), smoothstep(18.0, 24.0, place.z));
 	level *= mix(0.9, 1.0, max(smoothstep(1.32 - edge, 1.32 + edge, river), dry));
 	float flood = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, river)) * (1.0 - dry);
 	vec3 wet = water;
@@ -214,12 +244,12 @@ void fragment() {
 	level = mix(mix(level, bed, dug) * (1.0 + tone * 0.05), wet, flood);
 
 	float crest = own.w > 0.0 ? max(own.w, 14.0) : 40.0;
-	float front = kind.r;
-	vec3 rock = mix(mix(side, far, kind.g), layer(tall, soft), front);
+	float front = about.r;
+	vec3 rock = mix(mix(side, far, about.g), layer(tall, soft), front);
 	rock = mix(rock, lip.rgb, smoothstep(-soft, soft, tall - own.w + lip.a) * front * step(0.0, own.w));
 	// The walls of a hole look the same all round.
-	float deep = max(crest - kind.a * 96.0, 1.0);
-	rock = mix(rock, pit((tall - kind.a * 96.0) / deep, soft / deep), dug);
+	float deep = max(crest - about.a * 96.0, 1.0);
+	rock = mix(rock, pit((tall - about.a * 96.0) / deep, soft / deep), dug);
 	if (hills == 1) {
 		incline = mix(dull, bright, smoothstep(-0.12, 0.12, dot(slant, WARMTH) - WARMTH.z * 0.86));
 	}
@@ -239,13 +269,13 @@ void fragment() {
 		// Every facet is as light as it's turned. Which colours it has goes by how much its whole side is in the light.
 		float glow = clamp(dot(turns.xy, vec2(1.84, -0.76)), -1.0, 1.0);
 		light = mix(vec3(1.0), glow > 0.0 ? gleam : dim, abs(glow));
-		float shine = kind.r * 2.0 - 1.0;
+		float shine = about.r * 2.0 - 1.0;
 		if (ramp > 0.5) {
 			color = mix(color, shaded(high, fine) * (1.0 + tone * 0.1), 1.0 - smoothstep(-0.15, 0.1, shine));
 			tint = vec4(warm.rgb, warm.a * smoothstep(0.1, 0.5, shine));
 		} else {
-			tint = mix(vec4(mix(cool.rgb, dusk[6].rgb, smoothstep(24.0, 50.0, (kind.b + kind.g) * 96.0)), cool.a), warm, smoothstep(-0.4, 0.4, shine));
-			tint.a *= smoothstep(0.05, 0.2, length(slant.xy)) * mix(gentle, 1.0, smoothstep(10.0, 30.0, kind.b * 96.0)) * smoothstep(2.0, 16.0, (kind.b + kind.g) * 96.0);
+			tint = mix(vec4(mix(cool.rgb, dusk[6].rgb, smoothstep(24.0, 50.0, (about.b + about.g) * 96.0)), cool.a), warm, smoothstep(-0.4, 0.4, shine));
+			tint.a *= smoothstep(0.05, 0.2, length(slant.xy)) * mix(gentle, 1.0, smoothstep(10.0, 30.0, about.b * 96.0)) * smoothstep(2.0, 16.0, (about.b + about.g) * 96.0);
 		}
 	}
 	float open = (hills == 2 ? 1.0 - cliff * dug : 1.0 - cliff) * (1.0 - flood) * swell;
@@ -253,7 +283,7 @@ void fragment() {
 	float facing = mix(1.0, smoothstep(0.05, 0.75, sun), cliff * (1.0 - ramp));
 	// Whatever cliff is higher than the way to the light is in it.
 	float hidden = -8.0;
-	if (hills != 2 || dug > 0.5) {
+	if (!sunken && (hills != 2 || dug > 0.5)) {
 		for (int i = 1; i <= 7; i++) {
 			float ahead = float(i) * 13.0;
 			hidden = max(hidden, height_at(place.xy + shady.xy * ahead) - tall - ahead * shady.z);
@@ -261,7 +291,22 @@ void fragment() {
 	}
 	// The floor of a hole would be all dark.
 	facing *= mix(1.0, mix(0.36, 0.7, dug * (1.0 - cliff)), smoothstep(2.0, 4.0, hidden));
+	float brim = sunken || cliff * dug > 0.5 ? ASIDE : min(about.a * ASIDE, rim);
+	float hard = fwidth(brim) * 0.7 + 0.001;
+	color = mix(color, brink.rgb, (1.0 - smoothstep(brink.a - hard, brink.a + hard, brim)) * smoothstep(0.2, 0.7, swell));
 	vec3 lit = color * mix(shade, vec3(1.0), facing) + lift * (1.0 - facing);
+	float sharp = fwidth(own.w) * 0.7 + 0.001;
+	if (sunken) {
+		vec3 wall = chasm[0].rgb;
+		for (int i = 1; i < 4; i++) {
+			wall = mix(wall, chasm[i].rgb, smoothstep(-sharp, sharp, own.w - chasm[i - 1].a));
+		}
+		wall = mix(wall, abyss, step(0.999, own.w)) * (1.0 + tone * 0.1);
+		// The sun comes in at an angle, so the edge throws a round shadow down the side and across the floor.
+		vec2 spot = (kind.rg - 0.5) * 128.0 + LAMP * own.w * DEEP;
+		wall *= mix(gloom, vec3(1.0), smoothstep(-blur, blur, WIDE - length(spot))) * (0.85 + 0.3 * kind.b);
+		lit = mix(lit, wall, smoothstep(0.1, 0.5, swell));
+	}
 
 	float under = 0.0;
 	for (int i = 0; i < 12; i++) {
@@ -272,5 +317,19 @@ void fragment() {
 			under = max(under, shades[i].w * (1.0 - smoothstep(shades[i].z * 0.72, shades[i].z, length(off))));
 		}
 	}
-	ALBEDO = mix(lit * mix(vec3(1.0), shadow, under), haze, smoothstep(45.0, 150.0, away.y) * 0.85);
+	vec3 shown = lit * mix(vec3(1.0), shadow, under);
+	for (int i = 0; i < 4; i++) {
+		if (marks[i].w > 0.0 && (marks[i].z > 0.0 || sunken)) {
+			// Whoever looks here would see this place if all the ground were level and as high as there. So a ring is round for them,
+			// however steep the ground really is.
+			vec2 past = VERTEX.xy / away.y * nearer;
+			vec2 off = place.xy + (tall + hill - stands[i]) * vec2(past.x, -past.y - rise) - marks[i].xy;
+			off -= extent * floor(off / extent + 0.5);
+			float line = abs(length(off) - abs(marks[i].z));
+			// The dark on both sides keeps it apart from ground in much the same colour.
+			shown = mix(shown, shown * shadow, marks[i].w * 0.7 * (1.0 - smoothstep(inks[i].a + 1.4 - blur, inks[i].a + 1.4 + blur, line)));
+			shown = mix(shown, inks[i].rgb, marks[i].w * (1.0 - smoothstep(inks[i].a - blur, inks[i].a + blur, line)));
+		}
+	}
+	ALBEDO = mix(shown, haze, smoothstep(45.0, 150.0, away.y) * 0.85);
 }

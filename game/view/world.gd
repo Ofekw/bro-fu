@@ -104,6 +104,11 @@ func side(ground: Arena.Ground) -> Terrain:
 	return null
 
 
+## Something that has just happened in the game.
+func event(kind: StringName, at: Vector2) -> void:
+	_fall.event(kind, at)
+
+
 ## Once a tick, after the camera has moved. "seen" is the part of the map on screen, in pixels.
 func tick(flat: Overlay, dt: float, seen: Rect2, eye: Vector3) -> void:
 	whip = Vector2.ZERO

@@ -159,7 +159,9 @@ func _draw() -> void:
 		draw_arc(middle, size, 0, TAU, 48, Color(_color(blast[1]), fade), (2.0 + 10.0 * fade) * zoom, true)
 		draw_arc(middle, size, 0, TAU, 48, Color(1, 1, 1, fade), (0.8 + 5.0 * fade) * zoom, true)
 	for spark: Vector3 in _sparks:
-		draw_circle(_put(stage, Vector2(spark.x, spark.y), Slopes.HAND), (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
+		var at := Vector2(spark.x, spark.y)
+		var place := _show(stage, at, stage.relief.under(at) + Slopes.HAND) if stage.tilt > 0.0 else stage.on_screen(at)
+		draw_circle(place, (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
 	for ring: Vector4 in _rings:
 		# Hollow and small, because nobody is hurt.
 		draw_arc(_show(stage, Vector2(ring.x, ring.y), ring.z), (8.0 + (SPARK - ring.w) * 90.0) * zoom, 0, TAU, 32,
@@ -171,9 +173,9 @@ func _show(stage: Arena, at: Vector2, height: float) -> Vector2:
 	return stage.on_screen(at) + stage.rise * height * stage.leant
 
 
-# The same for something on the ground there, or this far above it.
-func _put(stage: Arena, at: Vector2, over := 0.0) -> Vector2:
-	return _show(stage, at, stage.relief.at(at) + over) if stage.tilt > 0.0 else stage.on_screen(at)
+# The same for something on the ground there. A pit doesn't count: a blast stays where it was when it tears one open.
+func _put(stage: Arena, at: Vector2) -> Vector2:
+	return _show(stage, at, stage.relief.at(at)) if stage.tilt > 0.0 else stage.on_screen(at)
 
 
 # A prize is the very sword it makes of yours, in nobody's color, on a dark plate that sways a little.

@@ -88,8 +88,8 @@ func tick(flat: Overlay, dt: float) -> void:
 			# It leans back there, so what it lowers itself by looks a little shorter.
 			var lowers := body.settle * SIZE * lerpf(1.0, TALLER, _lain) * cos(LEAN * _lain) if body.hp > 0 else 0.0
 			stand = lerpf(stand, middle.y - Relief.RISE * high - lowers, _lain)
-		# Whoever is high up shows further up as well, so they're over an edge sooner.
-		var places := flat._images(middle, REACH + Relief.RISE * high)
+		# Whoever is high up shows further up as well, and whoever is in a pit further down, so they're over an edge sooner.
+		var places := flat._images(middle, REACH + absf(Relief.RISE * high))
 		# While the canyon lies on its back the camera goes round the map this way too.
 		stand += series.arena.nearest(middle).y - middle.y
 		model.position = Vector3(places[0].x, -stand, 0) / FighterModel.UNIT

@@ -361,6 +361,9 @@ func _bowl(flat: Overlay) -> void:
 # A dive ends in the floor. All of its heat goes into that at once, right where the boots are and no wider, and then
 # there's only what it broke (blows.gd).
 func _land(flat: Overlay) -> void:
+	# Nobody dives while the canyon lies on its back. Whoever is down on one knee there has fallen into a pit.
+	if flat.arena.tilt > 0.0:
+		return
 	for body: Fighter in flat.series.fighters:
 		var left := 1.0 - (Fighter.KNEE_TIME - body.knee) / SPARK
 		if body.hp <= 0 or body.knee <= 0 or left <= 0:

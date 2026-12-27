@@ -307,6 +307,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 		_dress()
 	if kind == &"butt":
 		shots.crash(overlay, actor, series.fighters[series.players.find(target)], at)
+	world.event(kind, at)
 	# When the canyon falls onto its back it has landed long before that's over.
 	if kind != &"turned" or not world.falls:
 		jolt.event(series, kind, at, value)

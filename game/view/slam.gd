@@ -28,6 +28,9 @@ const LENGTH := Vector2(8, 110)
 const FLAT := Vector3(2.4, 1.0, 1.2)
 # Seconds from one trickle to the next while it creaks.
 const CREAK := 0.08
+# The dust that somebody's feet throw up to either side at the bottom of a pit: how far out every lump of it starts and how far
+# out it ends up, how big it is, all in pixels, and how long it lasts. It goes up by as much as it goes out.
+const THUD: Array[Vector4] = [Vector4(5, 12, 5.5, 0.26), Vector4(8, 19, 8.0, 0.34), Vector4(12, 26, 5.0, 0.3)]
 
 
 class Piece:
@@ -43,6 +46,9 @@ class Piece:
 	# How a heap of dust differs from the others.
 	var own := 0.0
 	var inks: Array
+	# How low a lump can get, and which share of its life it takes to shrink.
+	var low := 0.0
+	var goes := 0.17
 
 
 var _pieces: Array[Piece] = []
@@ -131,6 +137,21 @@ func splash(at: Vector2) -> void:
 		drop.pull.z = -1000.0
 
 
+## Somebody has come down at the bottom of a pit, which is this high.
+func thud(at: Vector2, low: float) -> void:
+	var wall: Color = Look.hour.lying.chasm[0]
+	for side: int in [-1, 1]:
+		for one: Vector4 in THUD:
+			var way := 2.0 * (one.y - one.x) / one.w
+			var lump := _piece(_drops, at + Vector2(one.x * side, 3.0), Vector3(way * side, 0, way), one.z * _dice.randf_range(0.85, 1.15), one.w)
+			# They shoot out and slow down until they're there.
+			lump.pull = -lump.speed / one.w
+			lump.low = low
+			lump.at.z = low + lump.size * 0.6
+			lump.goes = 0.7
+			lump.inks = [Color(wall.lerp(Look.hour.lying.brink, 0.35), 1.0), Color(wall, 1.0)]
+
+
 ## Once a tick. "frame" is how the canyon leans, and "rise" and "nearer" are how far a pixel of height shows up the map
 ## and towards the eye.
 func tick(dt: float, frame: Transform3D, rise := 0.0, nearer := 1.0) -> void:
@@ -148,10 +169,10 @@ func tick(dt: float, frame: Transform3D, rise := 0.0, nearer := 1.0) -> void:
 			var along := frame.basis * Vector3.DOWN * clampf(piece.speed.y * POUR, LENGTH.x, LENGTH.y) / UNIT
 			var across := Vector3.RIGHT * piece.size * minf(1.0, (1.0 - share) * 3.0) / UNIT
 			_sand.put(Transform3D(Basis(along, across, along.cross(across).normalized()), place), piece.inks[0], piece.inks[1])
-		elif piece.at.z < 0.0:
+		elif piece.at.z < piece.low:
 			piece.age = piece.life
 		else:
-			var size := piece.size * minf(1.0, (1.0 - share) * 6.0) / UNIT
+			var size := piece.size * minf(1.0, (1.0 - share) / piece.goes) / UNIT
 			_drops.put(Transform3D(Basis.from_scale(Vector3.ONE * size), place), piece.inks[0], piece.inks[1])
 	_pieces = _pieces.filter(func(piece: Piece) -> bool: return piece.age < piece.life)
 	_finish()

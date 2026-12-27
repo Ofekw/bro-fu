@@ -5,7 +5,9 @@ extends Node3D
 ## it in stage.gd.
 
 const Arena = preload("res://game/arena.gd")
+const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
@@ -52,6 +54,12 @@ const HEADROOM := 84.0
 const CLEARS := 66.0
 # How far it is from one splash to the next for somebody who runs through the river.
 const STEP := 34.0
+# How wide the ring is round the place where somebody is about to land, and round the feet of whoever they land on, and half as
+# wide as its line, all in pixels. The first has a paler colour as well. Then how many seconds it takes one to come or go.
+const AIM := Vector2(21.0, 1.0)
+const PREY := Vector2(26.0, 1.7)
+const PALER := 0.25
+const BLINK := 0.08
 
 ## Whether the canyon is falling or getting up right now, and whether the lying ground has taken the
 ## place of the rock.
@@ -75,6 +83,8 @@ var _was := 1.0
 var _down := false
 # Where everybody in the river splashed last.
 var _steps: Dictionary[int, Vector2] = {}
+# The ring of everybody who's about to land: where, how wide and how much of it shows, by the number of the player.
+var _aims: Dictionary[int, Vector4] = {}
 # How far a pixel of height shows up the map and towards the eye.
 var _rise := 0.0
 # How much of that extra height everybody gets, by the number of the player.
@@ -106,6 +116,7 @@ func tick(flat: Overlay, dt: float) -> void:
 	var turn := _arena.turn
 	var down := _arena.world == Rules.World.TILT
 	var due := series.coming_in if series.coming == Rules.World.TILT else 0.0
+	_upland.sag(dt)
 	_upland.work(maxi(1, int(due * 60.0) - 6) if due > 0.0 else 0)
 	_stand()
 	goes = turn != null and turn.kind == Rules.World.TILT
@@ -117,6 +128,7 @@ func tick(flat: Overlay, dt: float) -> void:
 		tremble = Vector3(sin(due * 171.0), sin(due * 233.0), 0) * TREMBLE * soon / UNIT
 	if not goes and not down:
 		_upland.visible = false
+		_aims.clear()
 		_was = 1.0
 		_down = false
 		_slam.tick(dt, Transform3D.IDENTITY)
@@ -182,11 +194,23 @@ func tick(flat: Overlay, dt: float) -> void:
 	if _upland.visible:
 		# Once it lies there's no end to it, wherever the camera goes.
 		_lay(laps if goes else 1000.0, crumbs, series.fighters)
+		_aim(flat, dt)
 		_upland.jolt(Arena.TOP + _arena.height - JOLT * since if since >= 0.0 else 1.0e6, since)
 		if lies and not flat.still:
 			_wade(series.fighters)
 			_upland.flow(dt)
 	_slam.tick(dt, _upland.transform if lies else leaning(), _rise, _nearer)
+
+
+## Something that has just happened: somebody came down in a pit, or a new one opened.
+func event(kind: StringName, at: Vector2) -> void:
+	var pit: Relief.Pit = _arena.relief.pit_at(at, 1.0) if _upland.visible and kind in [&"tumble", &"pit"] else null
+	if not pit:
+		return
+	if kind == &"pit":
+		_upland.cave(pit)
+	else:
+		_slam.thud(_arena.nearest(at), pit.bottom)
 
 
 ## How the rock stands by now, as the eye sees it: leaning back about the lower edge of the map.
@@ -227,9 +251,9 @@ static func moved(series: Series, kind: StringName, actor: int, target: int, at:
 	var arena := series.arena
 	if arena.tilt <= 0.0 or not arena.relief:
 		return at
-	var who := target if kind in [&"ko", &"hit"] else -1 if kind in [&"dig", &"boom"] else actor
+	var who := target if kind in [&"ko", &"hit"] else -1 if kind in [&"dig", &"boom", &"pit"] else actor
 	var place := series.players.find(who)
-	return at + (shift(series.fighters[place]) if place >= 0 else Vector2(0, -Relief.RISE * arena.relief.at(at) * arena.leant))
+	return at + (shift(series.fighters[place]) if place >= 0 else Vector2(0, -Relief.RISE * arena.relief.under(at) * arena.leant))
 
 
 # How high the slam is going to throw each of them. Whoever shows further up flies higher, so that they only ever get
@@ -299,11 +323,45 @@ func _lay(laps: float, crumbs: float, everyone: Array[Fighter]) -> void:
 	_upland.lean(_rise, _nearer, _open(angle), Arena.TOP + _arena.height * (1.0 - laps), angle != 0.0, maxf(crumbs, 0.0))
 
 
+# Where people are going to come down there's a thin ring in their colour on the ground. If they come down on somebody it goes
+# round that one's feet instead and shows more, and computers have one as well then.
+func _aim(flat: Overlay, dt: float) -> void:
+	var series := flat.series
+	var relief := _arena.relief
+	var rings := PackedVector4Array()
+	var highs := PackedFloat32Array()
+	var colors: Array[Color] = []
+	for body: Fighter in series.fighters:
+		var ring: Vector4 = _aims.get(body.id, Vector4.ZERO)
+		var prey := series.players.find(body.prey)
+		var shows := 0.0
+		# While the canyon turns, and until they're down after that, they have an arrow for it. See landing.gd.
+		if body.hp > 0 and not _arena.turn and body.id not in flat._landing.marks:
+			if prey >= 0:
+				var under := series.fighters[prey].center()
+				ring = Vector4(under.x, under.y, -PREY.x if relief.pit_at(under) else PREY.x, ring.w)
+				shows = 1.0
+			elif body.landing.is_finite() and series.controls.seats[body.id].source != Controls.CPU:
+				# Wherever somebody falls into a pit, they end up near its middle.
+				var pit := relief.pit_at(body.landing)
+				var at := pit.at if pit else body.landing
+				ring = Vector4(at.x, at.y, -AIM.x if pit else AIM.x, ring.w)
+				shows = 1.0
+		ring.w = move_toward(ring.w, shows, dt / BLINK)
+		_aims[body.id] = ring
+		if ring.w > 0.0:
+			var ink: Color = Look.CREW[body.id][0]
+			rings.append(ring)
+			highs.append(relief.under(Vector2(ring.x, ring.y)))
+			colors.append(Color(ink, PREY.y) if absf(ring.z) == PREY.x else Color(ink.lerp(Color.WHITE, PALER), AIM.y))
+	_upland.mark(rings, highs, colors)
+
+
 # Water splashes up around whoever runs through it or lands in it.
 func _wade(everyone: Array[Fighter]) -> void:
 	for body: Fighter in everyone:
 		var at := body.center()
-		if body.hp <= 0 or body.height > _arena.relief.at(at) + 4.0 or not _upland.is_wet(at):
+		if body.hp <= 0 or body.height > _arena.relief.under(at) + 4.0 or not _upland.is_wet(at):
 			_steps.erase(body.id)
 		elif body.id not in _steps or _arena.delta(_steps[body.id], at).length() > STEP:
 			_steps[body.id] = at
@@ -318,6 +376,6 @@ func _shadows(everyone: Array[Fighter]) -> PackedVector4Array:
 		if body.hp <= 0:
 			continue
 		var at := body.center()
-		var high := clampf((body.height - _arena.relief.at(at)) / Slopes.DROP, 0.0, 1.0)
+		var high := clampf((body.height - _arena.relief.under(at)) / Slopes.DROP, 0.0, 1.0)
 		all.append(Vector4(at.x, at.y, lerpf(21.0, 13.0, high), lerpf(0.85, 0.4, high)))
 	return all

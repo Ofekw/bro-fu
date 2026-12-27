@@ -237,7 +237,8 @@ const DAY := {
 	# right or left, far one that faces away, and lip the edge at the top of one, with how far that goes down. Sunny and
 	# shady are where the light comes from, for the ground and for the shadows of the hills. Shade is what's left of a
 	# colour out of the light and lift what the sky adds to it. Shadow is what's left of one below somebody, and glint the
-	# ripples on the water.
+	# ripples on the water. Chasm is the side of a pit from its edge down, with how far down each layer goes as a share,
+	# abyss its floor, gloom what's left there out of the sun, and brink the line round it, with how wide that is in pixels.
 	"lying": {
 		"low": Color("f5ae7c"),
 		"top": Color("fee7b6"),
@@ -248,6 +249,10 @@ const DAY := {
 		"lip": Color("fd8426", 5.0),
 		"bands": [Color("6a1fa8", 6.0), Color("f08468", 7.4), Color("a8329c", 17.0), Color("f7ab64", 18.4), Color("e2407a", 99.0)],
 		"pits": [Color("7a3a9c", 0.3), Color("b8507e", 0.6), Color("e07a58", 0.86), Color("fd8426", 1.0)],
+		"chasm": [Color("c2527a", 0.22), Color("96388a", 0.55), Color("6a2a90", 1.0), Color("6a2a90", 1.0)],
+		"abyss": Color("52288a"),
+		"gloom": Vector3(0.62, 0.5, 0.8),
+		"brink": Color("fbd3a2", 3.0),
 		"sunny": Vector3(0.55, 0.16, 0.82),
 		"shady": Vector3(0.97, -0.24, 0.55),
 		"shade": Color(0.52, 0.32, 0.6),
@@ -417,6 +422,10 @@ const NIGHT := {
 		"lip": Color("a84cc0", 4.0),
 		"bands": [Color("1c0f8c", 6.0), Color("4a3fc8", 7.6), Color("3a12a0", 17.0), Color("8a2a9c", 18.6), Color("8c1478", 99.0)],
 		"pits": [Color("0a0a5c", 0.34), Color("2a10a0", 0.66), Color("5c0e94", 0.88), Color("a84cc0", 1.0)],
+		"chasm": [Color("7a2cac", 0.22), Color("4a1890", 0.55), Color("2a0c60", 1.0), Color("2a0c60", 1.0)],
+		"abyss": Color("1c0a54"),
+		"gloom": Vector3(0.6, 0.55, 0.8),
+		"brink": Color("a450c0", 3.0),
 		"sunny": Vector3(0.55, 0.16, 0.82),
 		"shady": Vector3(0.97, -0.24, 0.55),
 		"shade": Color(0.42, 0.36, 0.66),
