@@ -117,6 +117,9 @@ const GUESSES := 60
 # How many prizes are for a sword before the first one that turns the canyon, and how many between two of those.
 const FIRST_TURN := Vector2i(2, 3)
 const NEXT_TURN := Vector2i(2, 4)
+# How long after the map has opened that one comes up if it's the first prize there: once people have found their feet, so that
+# they see it coming.
+const FIRST_CARD := 2.5
 # How long the canyon has to have been as it is before one of those comes up, so that people get to fight there, and how much
 # time there has to be left then. One that nobody has taken goes away again once there's less than the last of these.
 const STEADY := 7.0
@@ -257,6 +260,8 @@ func open() -> void:
 	_world = bout.arena.world
 	_steady = STEADY
 	_plan_next(FIRST)
+	if _turning:
+		_next_in = FIRST_CARD
 	for body: Fighter in bout.fighters:
 		outfit(body)
 
