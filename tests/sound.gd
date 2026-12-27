@@ -988,7 +988,9 @@ func _calm() -> void:
 		_fail("After a clash a warning goes on at %.1f dB instead of %.1f, and the rest at %.1f instead of %.1f" % [warning.volume_db, loud, old.volume_db, level])
 	ears.free()
 
-	for deed: Array in [[&"clash", 1], [&"clash", 2], [&"parry", 1], [&"disarm", 0], [&"boom", Perks.BLAST], [&"ko", 0]]:
+	for deed: Array in [
+		[&"clash", 1], [&"clash", 2], [&"parry", 1], [&"disarm", 0], [&"knock", 0], [&"boop", 0], [&"boom", Perks.BLAST], [&"ko", 0],
+	]:
 		duel = Duel.new(root, 600)
 		ears = duel.ears
 		duel.game.swords[1].drop(Stage.MIDDLE) # For the parry.
@@ -999,6 +1001,10 @@ func _calm() -> void:
 		var by := ears.play(&"sling").volume_db - before
 		if not is_equal_approx(by, Sound.AWE_DB):
 			_fail("After %s, what people do all the time is this much louder: %.1f" % [deed, by])
+		for hit: StringName in [&"disarm", &"sock", &"boop"]:
+			var voice := ears.play(hit)
+			if not voice or not is_equal_approx(voice.volume_db, Sound.MIX[hit][1] + Sound.PLACED_DB):
+				_fail("After %s, the %s that costs somebody their sword isn't as loud as ever" % [deed, hit])
 		ears.free()
 
 	# Who slashes halfway between the two, how far apart they are, at whom, whether the other one, who is always played by

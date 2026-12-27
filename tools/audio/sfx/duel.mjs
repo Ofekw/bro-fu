@@ -5,7 +5,7 @@
 // - The blade gets their sword first. That's metal: one dead clank, all at once. In swords.mjs it flies off, and nothing
 //   else ever sounds like that.
 // - Two blades clash. A tick, a breath of nothing, and a bang that throws both of them back. Everybody lives.
-// - A fist is leather. It smacks, and there's no note in it anywhere.
+// - A fist is leather, and the head it meets is hollow. It smacks, it knocks, and there's no note in it that lasts.
 // - A boot on the head is brass. It's one note, and a silly one. Fists and boots only make people look silly: they'll be
 //   back on their feet in a second, and it sounds like it.
 import {
@@ -88,17 +88,20 @@ function rubber(random, seconds, { high = 460, low = 165, ask = 350, soft = 0.08
   }), 2.4, 0.35);
 }
 
-/** "Paff!" A glove the size of a pillow meets a cheek, and the cheek goes on for a bit. */
+/** "Paff-tock!" A glove the size of a pillow meets a head, and there's nothing in it. */
 function sock(random, i) {
-  const out = blank(0.42), up = [1, 1.14, 0.88][i], glove = new Filter();
+  const out = blank(0.3), up = [1, 1.14, 0.88][i], glove = new Filter(), skull = turning(), brow = turning();
   add(out, slap(random, { low: 620 * up, high: 5600, tau: 0.016 }), 0, 3.4);
   add(out, crack(random, { low: 1100, high: 4800, tau: 0.0032, click: 0.4 }), 0, 1.2);
   // All the air goes out of the glove.
   add(out, make(0.2, t => glove.step(random.noise(), up * mix(420, 2400, fall(t, 0.022)), 0.8).band * rise(t, 0.0012) * fall(t, 0.034)), 0, 3.2);
   add(out, thump(0.16, { floor: 96 * up, drop: 140, sag: 20, hold: 0.008, tau: 0.026, push: 2.6 }), 0, 0.6);
-  // Lips, still flapping.
-  const lips = throat(random, 0.26, along([[0, 34], [0.26, 24]]), [[620 * up, 2.4, 1], [1450 * up, 3, 0.8]], { width: 0.11, jitter: 0.06, breath: 0.8, gain: t => rise(t, 0.02) * fall(t, 0.09) });
-  return add(out, lips, 0.055, 0.8);
+  // The head nods back. Nobody has moved anything in there for years.
+  const hollow = t => {
+    const hz = up * mix(220, 350, fall(t, 0.016));
+    return (Math.sin(skull(hz)) + 0.55 * Math.sin(brow(hz * 2.76)) * fall(t, 0.012)) * rise(t, 0.0014) * fall(Math.max(0, t - 0.012), 0.015);
+  };
+  return add(out, drive(make(0.12, hollow), 2, 0.3), 0.085, 0.62);
 }
 
 /** They land on their backside, which has a bounce left in it: "bup, bup". */
@@ -133,9 +136,10 @@ const SQUASHED = 0.45; // How long they're flat. See Fighter.SQUASH_TIME.
 function boop(random, i) {
   const out = blank(0.6), note = [466, 523, 415][i];
   add(out, slap(random, { low: 500, high: 3800, tau: 0.004 }), 0, 0.3);
-  const reed = (seconds, hz, options) => filter(horn(random, seconds, [hz], { width: 0.075, air: 0.25, scoop: 1.6, sag: 5, ...options }), "low", 5200);
-  add(out, reed(0.155, note), 0.004, 0.55);
-  return add(out, reed(0.12, note * 1.5, { air: 1.2, sag: -4 }), SQUASHED - 0.12, 0.26);
+  const reed = (seconds, hz, bright, options) => filter(horn(random, seconds, [hz], { width: 0.075, air: 0.25, scoop: 1.6, sag: 5, ...options }), "low", bright);
+  add(out, reed(0.155, note, 5200), 0.004, 0.55);
+  // The second one is only for whoever is listening: the joke is over by then.
+  return add(out, reed(0.12, note * 1.5, 2400, { air: 1.2, sag: -4 }), SQUASHED - 0.12, 0.19);
 }
 
 const dull = true;

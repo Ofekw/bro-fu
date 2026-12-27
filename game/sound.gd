@@ -111,10 +111,11 @@ const MIX := {
 	&"clash_touch": [&"duel", -8.0, 0.02],
 	&"clash_bang": [&"duel", -2.5, 0.02],
 	&"parry": [&"duel", -7.0, 0.0],
-	# Nobody dies of a fist or a pair of boots, so these are rubber, a horn with a bulb, somebody who lands on their
-	# backside and somebody who gets up again.
-	&"sock": [&"silly", -3.0, 0.03],
-	&"boop": [&"silly", -5.0, 0.03],
+	# Nobody dies of a fist or a pair of boots, so these are a hollow head and a horn with a bulb. They do cost somebody
+	# their sword, so everything makes room for them the way it does for a blade. Then somebody lands on their backside and
+	# gets up again.
+	&"sock": [&"duel", -3.0, 0.03],
+	&"boop": [&"duel", -5.0, 0.03],
 	&"flop": [&"silly", -14.0, 0.04],
 	&"up": [&"silly", -12.0, 0.03],
 	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
@@ -261,7 +262,7 @@ const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
 	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 7, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
-	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8, &"duel": 5, &"silly": 6, &"says": 1,
+	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8, &"duel": 7, &"silly": 4, &"says": 1,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -1227,11 +1228,14 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_hold(kind, at, func() -> bool: return _fighter(actor).diving, DIVE_DB)
 		&"thud": _soon(kind, at, THUD_DB)
 		&"knock":
+			_make_way()
 			_soon(&"sock", at)
 			if not _soft:
 				_down[target] = false
 		# The horn gets its shape back at the same time as they do.
-		&"boop": _soon(kind, at)
+		&"boop":
+			_make_way()
+			_soon(kind, at)
 		&"land" when _down.get(actor, true) == false:
 			_down[actor] = true
 			_soon(&"flop", at)
