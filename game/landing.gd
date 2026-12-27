@@ -1,5 +1,6 @@
-## Where a turn of the rock puts everybody who's at the controls: an arrow in their own colour onto a ring on the ground, from the
-## warning until they're down. Computers know anyway.
+## What a turn of the rock means for everybody who's at the controls, in their own colour. A ring on the ground is where it puts them,
+## from the warning until they're down. During the warning an arrow beside them goes the way the canyon is about to, and once that turns,
+## another one points down at their ring. Computers know anyway.
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
@@ -18,21 +19,38 @@ const FADE := 0.12
 # How long it stays for somebody who doesn't come down once the rock has turned.
 const LINGERS := 0.8
 # How far apart two of them stay that come down in the same place.
-const APART := 34.0
-# How far the ring reaches to either side, and how flat it looks from the front.
+const APART := 46.0
+# How far the ring reaches to either side, how flat it looks from the front, and how thick it is.
 const REACH := 21.0
-const FLAT := 0.34
+const FLAT := 0.4
+const THICK := 6.5
 # How far the arrow stays above the ring, how far it bobs, and how far below somebody's feet it is if nothing stops them.
 const ABOVE := 9.0
 const BOB := 5.0
 const FALLS := 44.0
 const RIM := 4.0
+# From where to where an arrow goes round somebody, in radians, and how far from their middle. For a Roll it tips over beside them,
+# clear of their body and their number. For a Swing it goes round in front of their feet.
+const TIPS := Vector2(0.3, 1.5)
+const TIPPED := 46.0
+const TURNS := Vector2(-1.15, 1.15)
+const TURNED := Vector2(34, 14)
+# How often it sets off again in a second, and how far it goes each time.
+const SWEEPS := 2.0
+const SWEEP := 0.35
+# How wide it is, how far its tip reaches to either side, and where along its line that begins.
+const BAND := 3.8
+const WING := 11.5
+const NECK := 14
+const POINTS := 20
 
 
 ## One person's.
 class Mark:
 	var id: int
 	var at: Vector2
+	## The middle of the fighter it belongs to.
+	var whose: Vector2
 	## How far to the side it stands, to make room for another one.
 	var aside := 0.0
 	## Whether anything stops them. If not, it's only the way they go.
@@ -46,6 +64,10 @@ class Mark:
 var marks: Dictionary[int, Mark] = {}
 var _side: Arena.Slice
 var _time := 0.0
+# The turn that's about to come, which way it goes, and how plainly that shows.
+var _kind := Rules.World.NORMAL
+var _way := 1
+var _warns := 0.0
 
 
 func tick(dt: float, series: Series) -> void:
@@ -53,6 +75,11 @@ func tick(dt: float, series: Series) -> void:
 	var next := Blueprint.coming(series)
 	if next:
 		_side = next
+	var due := next != null and series.arena.turn == null
+	if due:
+		_kind = series.coming
+		_way = series.arena.way
+	_warns = move_toward(_warns, float(due), dt / FADE)
 	for i: int in series.fighters.size():
 		var id := series.fighters[i].id
 		var mark := _place(series, i, next, dt)
@@ -86,6 +113,7 @@ func _place(series: Series, i: int, next: Arena.Slice, dt: float) -> Mark:
 	else:
 		mark.late += dt
 	mark.lies = arena.lies
+	mark.whose = body.center()
 	if mark.lies:
 		mark.at = arena.wrap_point(arena.turn.hung[i] + arena.turn.aside[i] if thrown else body.center())
 		return mark
@@ -116,6 +144,7 @@ func _make_room(arena: Arena, dt: float) -> void:
 ## "spots" gives every place where a point of the map shows.
 func paint(canvas: Ink, arena: Arena, spots: Callable, still: bool) -> void:
 	var bob := 0.0 if still else BOB * (1.0 + sin(_time * 14.0))
+	var gone := 0.5 if still else 1.0 - pow(1.0 - fmod(_time * SWEEPS, 1.0), 3.0)
 	for mark: Mark in marks.values():
 		var tint := Color(Ink.PAINT[mark.id], mark.shade)
 		var rim := Color(Look.INK, mark.shade)
@@ -123,16 +152,51 @@ func paint(canvas: Ink, arena: Arena, spots: Callable, still: bool) -> void:
 		for at: Vector2 in spots.call(mark.at + Vector2(mark.aside, -high), REACH * 3.0):
 			if mark.lands:
 				_ring(canvas, at, tint, rim, 1.0 if mark.lies else FLAT)
-			_arrow(canvas, at - Vector2(0, ABOVE + bob), tint, rim)
+			# During the warning there's an arrow already.
+			var seen := 1.0 - _warns if mark.lands else 1.0
+			if seen > 0.0:
+				_arrow(canvas, at - Vector2(0, ABOVE + bob), Color(tint, tint.a * seen), Color(rim, rim.a * seen))
+		if _warns > 0.0:
+			for at: Vector2 in spots.call(mark.whose, TIPPED * 1.5):
+				_round(canvas, at, (gone - 0.5) * SWEEP, Color(tint, tint.a * _warns), Color(rim, rim.a * _warns))
 
+
+# An arrow the way the canyon is about to go. It gets plainer towards its tip, so it moves even in a still picture.
+func _round(canvas: Ink, at: Vector2, push: float, tint: Color, rim: Color) -> void:
+	var line := PackedVector2Array()
+	var rolls := _kind == Rules.World.ROLL
+	var turns := TIPS if rolls else TURNS
+	for i: int in POINTS + 1:
+		var turned := lerpf(turns.x, turns.y, float(i) / POINTS) + push
+		if rolls:
+			line.append(at + Vector2(sin(turned) * _way, -cos(turned)) * TIPPED)
+		else:
+			line.append(at + Vector2(0, Fighter.HALF_HEIGHT) + Vector2(sin(turned) * _way, cos(turned)) * TURNED)
+	for out: float in [RIM, 0.0]:
+		var ink := rim if out else tint
+		var edge := PackedVector2Array()
+		var shades := PackedColorArray()
+		for i: int in NECK + 1:
+			var way := (line[i + 1] - line[maxi(i - 1, 0)]).normalized()
+			var spot := line[i] - (way * out if i == 0 else Vector2.ZERO)
+			edge.append(spot + way.orthogonal() * (BAND + out))
+			edge.append(spot - way.orthogonal() * (BAND + out))
+			shades.append(Color(ink, ink.a * smoothstep(-0.25, 0.6, float(i) / NECK)))
+		for i: int in NECK:
+			canvas.draw_primitive([edge[i * 2], edge[i * 2 + 2], edge[i * 2 + 3], edge[i * 2 + 1]],
+				[shades[i], shades[i + 1], shades[i + 1], shades[i]], [])
+		var on := (line[-1] - line[NECK]).normalized()
+		var base := line[NECK] - on * out
+		var side := on.orthogonal() * (WING + out * 1.8)
+		canvas.draw_colored_polygon([base + side, line[-1] + on * out * 1.8, base - side], ink)
 
 func _ring(canvas: Ink, middle: Vector2, tint: Color, rim: Color, flat: float) -> void:
 	var edge := PackedVector2Array()
 	for i: int in 33:
 		edge.append(middle + Vector2.from_angle(TAU * i / 32.0) * Vector2(REACH, REACH * flat))
-	canvas.draw_colored_polygon(edge.slice(1), Color(tint, tint.a * 0.35))
-	canvas.draw_polyline(edge, rim, RIM * 2.0, true)
-	canvas.draw_polyline(edge, tint, RIM, true)
+	canvas.draw_colored_polygon(edge.slice(1), Color(rim, rim.a * 0.55))
+	canvas.draw_polyline(edge, rim, THICK + RIM * 1.5, true)
+	canvas.draw_polyline(edge, tint, THICK, true)
 
 
 func _arrow(canvas: Ink, tip: Vector2, tint: Color, rim: Color) -> void:

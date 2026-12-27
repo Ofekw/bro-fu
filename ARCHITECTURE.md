@@ -111,4 +111,5 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `stakes.gd`: the big golden ×2 over the hot rock, the gate or the gold in the last five seconds of a job, when points count double. It stays in front of the rock, behind the fighters, and hides while the rock turns.
 - `dusk.gd`: where it gets dark round two who charge up and fire, and how dark, so that nothing beside them outshines them. It sets the globals `look_lines` and `look_dark`. `look_gloom()` in `light.gdshaderinc` works out the rest for everything that file lights, for the sky and for the calm patches. What burns stays as bright as it is. `dusk` in `look.gd` is what's left of all other colours.
 - `../blueprint.gd`: the ledges a turn is about to bring, and a mark for where everyone would land, drawn on the overlay.
-- `../landing.gd`: the sword game only shows the people at the controls where they'll land: an arrow each, on a ring.
+- `../landing.gd`: the sword game only shows the people at the controls which way the canyon turns and where they'll land: an arrow beside each
+  of them and a ring.
