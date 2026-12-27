@@ -42,6 +42,8 @@ var brash := []
 var around := []
 # Parts with no line around them.
 var bare := false
+# Decoration so small that it's left away on somebody at play size, where it would only be specks. Bros only.
+var petty := false
 # Which piece of the body each bone goes with. Facets between two pieces let go when it comes apart.
 var pieces := PackedInt32Array()
 # Where the bones are when the body stands at ease. It tells which way is out across a joint.
@@ -105,6 +107,8 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 		spans += 32.0
 	elif ink in pale:
 		spans += 40.0
+	if petty:
+		spans += 8.0
 	var chance := _dice.randi_range(0, 255)
 	var tone := 1.0 + _dice.randf_range(-grain, grain)
 	var lit: Color = ink[0]

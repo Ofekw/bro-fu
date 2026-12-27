@@ -44,6 +44,14 @@ const SHUFFLE := [
 	Vector4(0, 0.29, 0, -0.25), Vector4(0.15, -0.02, 0, 0), Vector4(0.30, -0.33, 0.02, 0.75),
 	Vector4(0.45, -0.38, 0.22, 1.30), Vector4(0.65, -0.02, 0.25, 0.70), Vector4(0.85, 0.31, 0.15, -0.15),
 ]
+# Running away from us, on the canyon that lies, his robe would hide both feet. So each heel kicks up high, and the robe
+# hangs shorter by this much and swings this far to the other side.
+const KICKS := [
+	Vector4(0, 0.29, 0, -0.25), Vector4(0.15, -0.02, 0, 0), Vector4(0.30, -0.35, 0.04, 0.85),
+	Vector4(0.45, -0.42, 0.36, 1.75), Vector4(0.65, -0.04, 0.32, 1.00), Vector4(0.85, 0.30, 0.16, -0.15),
+]
+const HITCH := 0.26
+const SWAY := 0.50
 
 var _tails: Array[Trail] = []
 # How far each ear of his slippers is bent back and how fast it's going, and where the slippers were.
@@ -270,6 +278,7 @@ func _duck(kit: Facet, bone: int, down: float, way: float, out: float, tilt: flo
 	var ahead := Vector3(-sin(way), 0, cos(way))
 	var away := Vector3(cos(way), 0, sin(way))
 	kit.bare = true
+	kit.petty = true
 	for part: Array in [
 		[DUCK, 0.003, [Vector2(-0.016, -0.014), Vector2(0.010, -0.016), Vector2(0.021, -0.004), Vector2(0.010, 0.006), Vector2(-0.010, 0.002), Vector2(-0.026, 0.007)]],
 		[DUCK, 0.004, [Vector2(0.004, 0.003), Vector2(0.020, 0.001), Vector2(0.023, 0.018), Vector2(0.008, 0.021)]],
@@ -284,6 +293,7 @@ func _duck(kit: Facet, bone: int, down: float, way: float, out: float, tilt: flo
 		for i: int in range(1, spots.size() - 1):
 			kit.tri(spots[0], spots[i], spots[i + 1], bone, bone, bone)
 	kit.bare = false
+	kit.petty = false
 
 
 # They were a present. The ears have a life of their own.
@@ -423,19 +433,28 @@ func _combed(kit: Facet) -> void:
 # --- What moves by itself ------------------------------------------------------------------------
 
 
+# How much of his back he shows us.
+func _away() -> float:
+	return maxf(0.0, -sin(bearing))
+
+
 # The skirt follows the hips and makes room for a thigh that comes up. In a hurry all of it flies behind him.
 func carry() -> void:
 	var back := bones[HIPS].basis.inverse()
 	var near := (back * bones[THIGH].basis.y).normalized()
 	var far := (back * bones[FAR_THIGH].basis.y).normalized()
 	var rush := clampf(absf(speed) / 5.0 + absf(rise) / 8.0, 0.0, 1.0)
+	var away := rush * _away()
+	var sway := SWAY * away * cos(TAU * stride * signf(speed))
 	for i: int in _tails.size():
+		_tails[i].link = 0.170 * (1.0 - HITCH * away)
 		_tails[i].face = deg_to_rad(AROUND[i]) + dials[YAW] + TURNED[i] * (1.0 - rush)
 		var knee := near if i < 2 else far
 		if i == 2:
 			knee = near if near.x < far.x else far
 		var ahead := knee.x if i != 2 else -knee.x
 		var calm := CALM[i].lerp(Vector3(-0.30, -1, CALM[i].z * 0.6), rush).lerp(SPREAD_OUT[i], laid)
+		calm.z += sway
 		_tails[i].rest = calm.normalized().lerp(knee, 0.6 * clampf(ahead, 0.0, 1.0) * (1.0 - laid)).normalized()
 		_tails[i].arc = 0.0 if i < 3 else 1.2 * (1.0 - laid)
 
@@ -579,7 +598,13 @@ func run() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	var beat := cos(TAU * stride * way)
 	hips(-0.03, 0.622 + 0.014 * cos(2.0 * TAU * (stride * way - 0.44)), -0.20 if way > 0.0 else 0.02, 0.42 - 0.08 * beat)
-	pace(SHUFFLE, stride * way, 0.062, -0.062, 1.0 if way > 0.0 else 0.75)
+	var away := _away()
+	var steps := SHUFFLE
+	if away > 0.01:
+		steps = []
+		for i: int in KICKS.size():
+			steps.append(SHUFFLE[i].lerp(KICKS[i], away))
+	pace(steps, stride * way, 0.062 + 0.030 * away, -0.062 - 0.030 * away, 1.0 if way > 0.0 else 0.75)
 	torso(-0.02, 0.05 * beat)
 	head(-0.06 - aim.angle() * 0.40, 0.42)
 	_stop(Vector3(-0.13, -0.15 + 0.01 * beat, 0.13), along(Vector3(-0.50, 1, 0.10), 0.3), Vector3(0.25, 0.03 + 0.01 * beat, -0.05))
