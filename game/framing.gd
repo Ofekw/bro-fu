@@ -1,7 +1,7 @@
 extends RefCounted
 ## The camera that follows the fight round the edges of the map. It never zooms. While the canyon stands it only slides from
-## side to side, because the map's full height always shows. On its back there's no up and down any more, so there the
-## camera follows the fight past the top and the bottom as well.
+## side to side, because the map's full height always shows. On its back people run past the top and the bottom all the
+## time, so there it goes up and down as well, but only with whoever is at the controls.
 
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
@@ -22,7 +22,8 @@ const EDGE_DOWN := 40.0
 # as they do. So they never leave the picture at one edge to turn up at the other.
 const DEAR := 90.0
 const BRINK := 26.0
-# With more of them than this, staying with everybody would keep the picture running to and fro, so it doesn't try.
+# With more of them than this, staying with everybody would keep the picture running to and fro. So it doesn't try, and
+# goes neither up nor down.
 const FEW := 2
 # In seconds: how far ahead it looks, how long it takes to believe that someone has turned round, and
 # how long it takes to get going and to stop.
@@ -197,7 +198,7 @@ func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) ->
 	var dear := _dear(fighters, spots)
 	_across.open(spots, dear)
 	if _lies(arena):
-		_down.open(spots, dear)
+		_down.open(dear, dear)
 	_show(arena)
 
 
@@ -222,7 +223,7 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) 
 		# The canyon starts to get up before the camera moves that tick, so it has to be there on the one before.
 		_down.centre(dt, arena.world_left - dt * 0.5)
 	else:
-		_down.follow(dt, spots, dear, only.y)
+		_down.follow(dt, dear, dear, only.y)
 	_down.unwind()
 	_show(arena)
 

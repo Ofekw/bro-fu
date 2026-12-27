@@ -376,12 +376,16 @@ func _check_copies() -> void:
 
 
 # It drops away under them, they come down on it, and it lifts them all off before it stands again. In between the camera
-# goes round the map with them.
+# goes round the map with the only one at the controls. With four of them, it goes neither up nor down.
 func _check_fall() -> void:
 	for key: int in 4:
 		var rules := _rules()
 		rules.wide = key % 2 == 0
 		_open(key, 4, rules)
+		var alone := key < 3
+		for id: int in range(1, 4):
+			if alone:
+				_game.controls.seats[id].assign(Controls.CPU)
 		var arena := _game.arena
 		_ticks(20)
 		_game._change_world(Rules.World.TILT, _game.fighters[0])
@@ -398,13 +402,13 @@ func _check_fall() -> void:
 				_fail("Seed %d: P%d hasn't come down" % [key, body.id + 1])
 		for id: int in 4:
 			_steer(id, Vector2.DOWN)
-		arena.world_left = 2.2
+		arena.world_left = 3.2
 		var farthest := 0.0
 		while not arena.turn:
 			_ticks(1)
 			farthest = maxf(farthest, absf(arena.slid))
-		if farthest < 150:
-			_fail("Seed %d: everybody runs down the map, and the camera only goes %.0f px" % [key, farthest])
+		if farthest < 150 if alone else farthest > 0:
+			_fail("Seed %d: everybody runs down the map, and the camera goes %.0f px" % [key, farthest])
 		for id: int in 4:
 			_steer(id, Vector2.ZERO)
 		while arena.turn.progress < Slopes.LIFT_OFF:
