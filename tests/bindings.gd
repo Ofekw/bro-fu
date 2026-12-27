@@ -14,6 +14,10 @@ const RT := Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT
 const LT := Bindings.TRIGGER | JOY_AXIS_TRIGGER_LEFT
 # The guide has its buttons below the stage, or in a row of the sheet over a paused match.
 const PLACES := [GuidePage.PRESSED.size.x, GuidePage.KEYED]
+# The moves of a fight with guns, by their numbers.
+const GUNS := [
+	Drill.Move.MOVE, Drill.Move.JUMP, Drill.Move.DROP, Drill.Move.AIM, Drill.Move.SHOOT, Drill.Move.DASH, Drill.Move.BRO,
+]
 
 var failures := 0
 
@@ -68,16 +72,18 @@ func _check_labels() -> void:
 
 func _check_guide() -> void:
 	# What comes first for each move, as long as nobody has changed anything.
-	var first := {
+	_shown_first({
 		DESK: ["A D", "W", "S", "mouse", "mouse", "cluster plus SPACE", "mouse"],
 		PAD: ["stick", "A", Icon.DOWN, "stick", "RT", "stick plus B", "LT"],
-	}
-	for wide: float in PLACES:
-		var cells := _guide_cells(Bindings.new(), wide)
-		for side: int in first:
-			for move: int in first[side].size():
-				if cells[side][move][0] != first[side][move]:
-					_fail("On %.0f pixels the guide should show '%s' for move %d, not %s" % [wide, first[side][move], move, cells[side][move]])
+	}, GUNS)
+	# With swords a punch is a slash without one, and on a gamepad a drop takes two at once.
+	Bindings.swords = true
+	var fencing := Drill.new().stops()
+	_shown_first({
+		DESK: ["mouse", "mouse", "mouse", "W", "cluster plus SPACE", "S", "A D"],
+		PAD: ["B", "Y", "B", "A", "stick plus X", "stick plus A", "stick"],
+	}, fencing)
+	Bindings.swords = false
 	var level: PackedStringArray = _guide_cells(Bindings.new(), GuidePage.KEYED, false)[DESK][Drill.Move.DASH]
 	if level[0] != "SPACE":
 		_fail("If a dash only goes sideways, the guide should just show 'SPACE', not %s" % [level])
@@ -93,6 +99,9 @@ func _check_guide() -> void:
 	crowded.bind(PAD, 2, 0, JOY_BUTTON_TOUCHPAD)
 	for wide: float in PLACES:
 		_guide_cells(crowded, wide)
+		Bindings.swords = true
+		_guide_cells(crowded, wide, true, fencing)
+		Bindings.swords = false
 	# MOVE always shows a key for each side, so a second left key can't blur the pair.
 	var extra := Bindings.new()
 	extra.bind(DESK, 0, 1, KEY_SCROLLLOCK)
@@ -101,11 +110,20 @@ func _check_guide() -> void:
 		_fail("Keyboard move should read 'A D', not %s" % [pairs])
 
 
-# What the guide shows for each move on both sides of a layout, in a box this wide. It has to fit in there. Sticks and
-# mice go by their names.
-func _guide_cells(layout: Bindings, wide: float, any_way := true) -> Dictionary[int, Array]:
+func _shown_first(first: Dictionary, moves: Array) -> void:
+	for wide: float in PLACES:
+		var cells := _guide_cells(Bindings.new(), wide, true, moves)
+		for side: int in first:
+			for i: int in moves.size():
+				if cells[side][i][0] != first[side][i]:
+					_fail("On %.0f pixels the guide should show '%s' for move %d, not %s" % [wide, first[side][i], moves[i], cells[side][i]])
+
+
+# What the guide shows for each of these moves on both sides of a layout, in a box this wide. It has to fit in there. Sticks
+# and mice go by their names.
+func _guide_cells(layout: Bindings, wide: float, any_way := true, moves: Array = GUNS) -> Dictionary[int, Array]:
 	var cells: Dictionary[int, Array] = {DESK: [], PAD: []}
-	for move: int in Drill.Move.BACK:
+	for move: int in moves:
 		var both: Array[Array] = [GuidePage.ways(layout, DESK, move, any_way), GuidePage.ways(layout, PAD, move, any_way)]
 		var space := GuidePage.room(wide)
 		var size := GuidePage.fit(both, wide)

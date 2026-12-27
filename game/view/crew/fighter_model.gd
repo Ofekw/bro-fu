@@ -1082,6 +1082,18 @@ func swing(since: float) -> void:
 	_spent = clampf(1.0 - (since - Sword.SLASH_TIME) / SPENT, 0.0, 1.0)
 
 
+# His sword leaves his hand without a simulation behind it: how long ago, and with y down which way that pushed him and where
+# the sword has got to. And how long ago one came back.
+func rob(since: float, push := Vector2.ZERO, to := Vector2.UP) -> void:
+	_robbed = since
+	_shoved = push
+	_gone = to
+
+
+func regain(since: float) -> void:
+	_regained = since
+
+
 # Puts the golden sword in his hand, or his own again.
 func gild(golden: bool) -> void:
 	if golden != _gilt:

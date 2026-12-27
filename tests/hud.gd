@@ -74,6 +74,8 @@ func _run() -> void:
 	await _where_to()
 	_signs()
 	_tried_out_loud()
+	await _sword_moves()
+	_sword_scenes()
 	await _block_pages()
 	await _line_up()
 	await _faces()
@@ -3576,29 +3578,186 @@ func _where_to() -> void:
 # Whatever somebody tries in the guide can be heard, one sound for each thing their fighter does. The fighters who take
 # turns by themselves are quiet.
 func _tried_out_loud() -> void:
-	_fresh_3d()
-	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_H]:
+	var slashes := _click.bind(Vector2(640, 300))
+	for swords: bool in [false, true]:
+		_fresh_3d(swords)
+		for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_H]:
+			_key(key)
+		var heard: Array[String] = []
+		game.hud.acted.connect(func(kind: StringName, _id: int, _at: Vector2, _value: int) -> void: heard.append(kind))
+		var turns := {}
+		for i: int in 600:
+			_ticks(1)
+			turns[game.hud.drill.who] = true
+		if heard:
+			_fail("Nobody has tried anything in the guide yet, but it sounds like %s" % [heard])
+		if turns.size() < 3:
+			_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
+		for one: Array in [
+			[_key.bind(KEY_E), "sling stick fetch"], [slashes, "slash slash disarm lost stick slash cut"],
+			[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive boop stick land"],
+			[_key.bind(KEY_SPACE), "dash land sling dash dodge"],
+			[_click.bind(_sign_of(Drill.Move.PUNCH).get_center()), "punch sock stick fetch"],
+		] if swords else [
+			[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive thud"],
+			[_key.bind(KEY_SPACE), "dash dash pickup dash land dash rally"], [_key.bind(KEY_E), "offer answer beam"],
+			[slashes, "cast dig cast throw windup punch"],
+		]:
+			heard.clear()
+			one[0].call()
+			_ticks(330)
+			if " ".join(heard) != one[1]:
+				_fail("A move in the guide %s swords must sound like %s, not %s" % ["with" if swords else "without", one[1], " ".join(heard)])
+		if not swords:
+			continue
+		# Whoever hammers a button gets to see all of it, too: no head comes off before the sword, and nobody throws again before
+		# they have it back.
+		for one: Array in [
+			[Drill.Move.SHOOT, slashes, ["disarm", "cut"]], [Drill.Move.BRO, _key.bind(KEY_E), ["sling", "fetch"]],
+			[Drill.Move.PUNCH, slashes, ["sock"]],
+		]:
+			heard.clear()
+			_click(_sign_of(one[0]).get_center())
+			for i: int in 30:
+				one[1].call()
+				_ticks(7)
+			var told := heard.filter(func(kind: String) -> bool: return kind in one[2])
+			var turned := range(told.size()).all(func(i: int) -> bool: return told[i] == one[2][i % one[2].size()])
+			if told.size() < one[2].size() or not turned:
+				_fail("Hammering the button of move %d must show %s in turn, not %s" % [one[0], one[2], told])
+
+
+# In the sword game the guide is about swords: it begins with a slash, and whatever a player presses shows what it does there. A
+# slash without a sword is a punch, and down only says where a jump goes.
+func _sword_moves() -> void:
+	_fresh_3d(true)
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
 		_key(key)
-	var heard: Array[String] = []
-	game.hud.acted.connect(func(kind: StringName, _id: int, _at: Vector2, _value: int) -> void: heard.append(kind))
-	var turns := {}
-	for i: int in 600:
-		_ticks(1)
-		turns[game.hud.drill.who] = true
-	if heard:
-		_fail("Nobody has tried anything in the guide yet, but it sounds like %s" % [heard])
-	if turns.size() < 3:
-		_fail("Until somebody presses a button everybody must get a turn, not just %s" % [turns.keys()])
-	for one: Array in [
-		[_key.bind(KEY_W), "jump flip land jump kick land"], [_key.bind(KEY_S), "jump land land jump dive thud"],
-		[_key.bind(KEY_SPACE), "dash dash pickup dash land dash rally"], [_key.bind(KEY_E), "offer answer beam"],
-		[_click.bind(Vector2(640, 300)), "cast dig cast throw windup punch"],
-	]:
-		heard.clear()
-		one[0].call()
-		_ticks(300)
-		if " ".join(heard) != one[1]:
-			_fail("A move in the guide must sound like %s, not %s" % [one[1], heard])
+	_pad(5, JOY_BUTTON_A)
+	_key(KEY_H)
+	_ticks(60)
+	var drill: Drill = game.hud.drill
+	var page := Main.Hud.GuidePage
+	var second := game.controls.seat_of(5)
+	if drill.at != Drill.Move.SHOOT:
+		_fail("With swords the guide must begin with a slash, not with move %d" % drill.at)
+	for cuts: bool in [true, false]:
+		game.rules.disarms = cuts
+		for move: int in drill.stops():
+			drill.pick(move)
+			for tip: Array in page.tips(drill, game.rules):
+				for word: String in ["SHOT", "SHOOT", "GUN", "AIM", "CRATE"]:
+					if word in tip[1] or word in page.named(move):
+						_fail("Nobody has a gun, but move %d says %s: %s" % [move, page.named(move), tip[1]])
+	var shows := func(what: String, move: int, id: int) -> void:
+		if drill.at != move or drill.who != id:
+			_fail("%s must show move %d by P%d, not move %d by P%d" % [what, move, id + 1, drill.at, drill.who + 1])
+	for press: Array in [
+			["E", _key.bind(KEY_E), Drill.Move.BRO, 0], ["A click", _click.bind(Vector2(640, 300)), Drill.Move.SHOOT, 0],
+			["W", _key.bind(KEY_W), Drill.Move.JUMP, 0], ["Space", _key.bind(KEY_SPACE), Drill.Move.DASH, 0],
+			["Y", _pad.bind(5, JOY_BUTTON_Y), Drill.Move.BRO, second], ["B", _pad.bind(5, JOY_BUTTON_B), Drill.Move.SHOOT, second],
+			["A", _pad.bind(5, JOY_BUTTON_A), Drill.Move.JUMP, second], ["X", _pad.bind(5, JOY_BUTTON_X), Drill.Move.DASH, second]]:
+		_ticks(100)
+		press[1].call()
+		shows.callv([press[0]] + press.slice(2))
+		if drill.at == Drill.Move.BRO:
+			var says: String = page.tips(drill, game.rules)[0][1]
+			if ("POINT" if press[3] == 0 else "STEER") not in says:
+				_fail("P%d must read how they aim a throw themselves, not %s" % [press[3] + 1, says])
+	# Right after a dash they would still turn that.
+	_ticks(100)
+	var turn := drill.turn
+	_axis(5, JOY_AXIS_RIGHT_X, 1.0)
+	_axis(5, JOY_AXIS_LEFT_Y, 1.0)
+	_pad_press(5, JOY_BUTTON_DPAD_DOWN, true)
+	if drill.turn != turn:
+		_fail("The right stick and down alone do nothing in a match, but here they show move %d" % drill.at)
+	_pad(5, JOY_BUTTON_A)
+	shows.call("Down and A", Drill.Move.DROP, second)
+	_axis(5, JOY_AXIS_LEFT_Y, 0.0)
+	_key(KEY_W)
+	_ticks(100)
+	_pad(5, JOY_BUTTON_A)
+	shows.call("Down on the D-pad and A", Drill.Move.DROP, second)
+	_pad_press(5, JOY_BUTTON_DPAD_DOWN, false)
+	_pad(5, JOY_BUTTON_A)
+	shows.call("A alone", Drill.Move.JUMP, second)
+	_click(_sign_of(Drill.Move.PUNCH).get_center())
+	_pad(5, JOY_BUTTON_B)
+	shows.call("B while the punch is on show", Drill.Move.PUNCH, second)
+	_key(KEY_H)
+	game.rules.disarms = true
+	_play()
+	_ticks(110)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_H)
+	_ticks(2)
+	# Over a paused match every move has a row, and what to know about them is below.
+	var row := Rect2i(Rect2(page.SHEET + Vector2(0, drill.stops().find(Drill.Move.JUMP) * page.NEXT_ROW), page.ROW))
+	var dark := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
+	_key(KEY_W)
+	_ticks(1)
+	var bright := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
+	if not game.guide or bright < dark + 10000:
+		_fail("Over a paused match the row of a jump must light up: %d, then %d bright pixels" % [dark, bright])
+
+
+# Whichever bro acts all of that out, nothing is in the way of a face: no tag, no sword in front of it, and not the signs above when
+# somebody jumps. Everybody has a sword to lose, whoever tries a move has theirs back at the end, and nothing stays once the guide
+# is closed.
+func _sword_scenes() -> void:
+	for who: int in Roster.LIST.size():
+		Lineup.FighterModel.cast.assign([who, who, who, who])
+		_fresh_3d(true)
+		_key(KEY_H)
+		_ticks(60)
+		var drill: Drill = game.hud.drill
+		var cast: Variant = game.hud._lobby.cast
+		var swords: Array = game.hud._lobby.moves._swords
+		var signs := _sign_of(Drill.Move.MOVE).end.y
+		var bro: String = Roster.LIST[who].name
+		for press: Callable in [
+				_click.bind(Vector2(640, 300)), _key.bind(KEY_E), _click.bind(_sign_of(Drill.Move.PUNCH).get_center()), _key.bind(KEY_W),
+				_key.bind(KEY_SPACE), _key.bind(KEY_S)]:
+			press.call()
+			var had := {}
+			for look: int in 200:
+				_ticks(3)
+				var when := "%.2f s into move %d as %s" % [drill.played, drill.at, bro]
+				for id: int in 4:
+					var actor: Variant = cast.hire(id)
+					if not cast.there(id) or not actor.model.visible or actor.act == Lineup.Act.KO:
+						continue
+					had[id] = had.get(id, false) or actor.model.figure.armed > 0.5
+					var head := _head(actor.model).grow(-3)
+					if head.position.y < signs:
+						_fail("%s, the head at %s is behind the signs" % [when, head])
+					if drill.tagged > 0.0 and drill.tag.box().intersects(head):
+						_fail("%s, the tag at %s is over the head at %s" % [when, drill.tag.box(), head])
+					if actor.act == Lineup.Act.FLUNG:
+						# Upside down for a moment.
+						continue
+					for sword: Node3D in swords:
+						if not sword or not sword.visible or sword.global_position.z < actor.model.global_position.z:
+							continue
+						for part: int in 9:
+							var spot := sword.global_transform * Vector3(part * 0.1, 0, 0)
+							if head.has_point(game.stage.camera.unproject_position(spot)):
+								_fail("%s, a loose sword is in front of the head at %s" % [when, head])
+								break
+				if drill.lasts > 0.0 and drill.played >= drill.lasts:
+					break
+			if cast.hire(drill.who).model.figure.armed < 1.0:
+				_fail("Whoever has tried move %d as %s must have a sword at the end" % [drill.at, bro])
+			if false in had.values():
+				_fail("Everybody in move %d as %s must have a sword at some point, but only these do: %s" % [drill.at, bro, had])
+		_key(KEY_H)
+		_ticks(120)
+		for id: int in 4:
+			if (swords[id] and swords[id].visible) or cast.hire(id).model.figure.armed < 1.0:
+				_fail("Once the guide is closed everybody must have their sword in their hand, but P%d doesn't as %s" % [id + 1, bro])
+	Lineup.FighterModel.cast.clear()
 
 
 # On the pages in the canyon every block is a choice to click, and its sign is lit while it is on.

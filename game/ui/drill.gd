@@ -9,8 +9,9 @@ const Marker = preload("res://game/ui/marker.gd")
 const DESK := Bindings.Side.DESK
 const PAD := Bindings.Side.PAD
 
-# The last one is how somebody who is out gets back in, which has no button of its own.
-enum Move { MOVE, JUMP, DROP, AIM, SHOOT, DASH, BRO, BACK }
+# BACK is how somebody who is out gets back in, which has no button of its own. With swords SHOOT is a slash, BRO a throw, and
+# PUNCH what a slash is without a sword.
+enum Move { MOVE, JUMP, DROP, AIM, SHOOT, DASH, BRO, BACK, PUNCH }
 
 # The move that each action of a layout makes.
 const ROWS := [Move.MOVE, Move.MOVE, Move.JUMP, Move.DROP, Move.SHOOT, Move.DASH, Move.BRO]
@@ -20,7 +21,7 @@ const STICK_DOWN := 1 << 17
 const STICK_ROUND := 1 << 18
 const POINTER := 1 << 26
 # The moment that says most about each move, for when nothing may move.
-const POSES: Array[float] = [0.05, 0.4, 0.6, 0.0, 0.1, 0.86, 2.1, 2.1]
+const POSES: Array[float] = [0.05, 0.4, 0.6, 0.0, 0.1, 0.86, 2.1, 2.1, 0.0]
 # How long a move is shown at least, how long before it the page has turned to it, how long nobody moves before the next
 # one, and how long if somebody asked for this one or nothing may move.
 const STAYS := 3.6
@@ -140,7 +141,7 @@ func open(controls: Controls, with_bro: bool, with_ways: bool, back_in := Again.
 	tried.fill(INF)
 	known.resize(Move.size())
 	known.fill(-1)
-	show(Move.MOVE, reader, LEADS)
+	show(stops()[0], reader, LEADS)
 
 
 func tick(dt: float, calm := false) -> void:
@@ -180,6 +181,8 @@ func _following() -> int:
 
 # What there is to see, in this order.
 func stops() -> Array[int]:
+	if Bindings.swords:
+		return [Move.SHOOT, Move.BRO, Move.PUNCH, Move.JUMP, Move.DASH, Move.DROP, Move.MOVE]
 	var list: Array[int] = [Move.MOVE, Move.JUMP, Move.DROP, Move.AIM, Move.SHOOT, Move.DASH]
 	if bro:
 		list.append(Move.BRO)
@@ -292,12 +295,19 @@ func feed(event: InputEvent, device: int, controls: Controls) -> void:
 		return
 	var id := _reads(device, controls)
 	var row := Bindings.ACTIONS.find(_layout(device, controls).bits(side, code))
-	if row < 0 or (ROWS[row] == Move.BRO and not bro):
+	if row < 0 or ROWS[row] not in stops():
 		return
 	if row < 4 and _turns(device):
 		_lit[Vector2i(side, code)] = 0.0
 		return
 	var move: int = ROWS[row]
+	if Bindings.swords:
+		if move == Move.JUMP and side == PAD and seat.heading().y > 0.9:
+			# Down alone only says where to, as in a match.
+			move = Move.DROP
+			_lit[Vector2i(side, STICK_DOWN)] = 0.0
+		elif move == Move.SHOOT and at == Move.PUNCH:
+			move = Move.PUNCH
 	if at == Move.BACK and (move == Move.JUMP or move == Move.SHOOT):
 		_try(Move.BACK, side, code, id)
 		if again == Again.CLIMB:
@@ -343,6 +353,8 @@ func _hold(event: InputEvent, device: int, side: int, controls: Controls) -> Con
 		code = event.button_index
 		if code == JOY_BUTTON_DPAD_UP:
 			seat.raised = event.is_pressed()
+		elif code == JOY_BUTTON_DPAD_DOWN:
+			seat.lowered = event.is_pressed() and Bindings.swords
 	elif event is InputEventJoypadMotion and event.axis >= JOY_AXIS_TRIGGER_LEFT:
 		code = Bindings.TRIGGER | event.axis
 	if code != Bindings.NONE:
@@ -384,10 +396,10 @@ func _lean(event: InputEventJoypadMotion, device: int, controls: Controls) -> bo
 			if _reaches(Vector3i(device, 0, toward), pushed.x * toward, 0.5, 0.3) and not turns:
 				_try(Move.MOVE, PAD, STICK_OVER, _reads(device, controls))
 				way = toward
-		if _reaches(Vector3i(device, 1, 1), pushed.y if pushed.y > absf(pushed.x) + 0.05 else 0.0, 0.65, 0.4) and not turns:
+		if _reaches(Vector3i(device, 1, 1), pushed.y if pushed.y > absf(pushed.x) + 0.05 else 0.0, 0.65, 0.4) and not turns and not Bindings.swords:
 			_try(Move.DROP, PAD, STICK_DOWN, _reads(device, controls))
 	elif which.y == 1:
-		if pushed.length() > 0.4:
+		if pushed.length() > 0.4 and not Bindings.swords:
 			_look(pushed, PAD, STICK_ROUND, _reads(device, controls))
 	else:
 		return not _reaches(Vector3i(device, event.axis, 0), event.axis_value, Bindings.PULL, Controls.TRIGGER_RELEASE)

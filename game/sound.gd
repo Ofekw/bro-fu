@@ -812,6 +812,8 @@ func act(kind: StringName, id: int, at: Vector2, value: int) -> void:
 		&"rally": _send_back(id % 2, 1, at, Moves.SENDS - Moves.CAUGHT, GUIDE_DB)
 		&"pickup": _soon(_named("suit", Powers.Family, value), at, GUIDE_DB)
 		&"offer", &"answer": _soon(_animal(kind, id % 2), at, GUIDE_DB)
+		&"slash", &"stick", &"fetch", &"lost": _soon(StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]]), at, GUIDE_DB)
+		&"sling", &"disarm", &"cut", &"sock", &"boop": _soon(kind, at, GUIDE_DB)
 
 
 ## How loud the music and the effects are, each from 0 to 1. They're squared because half the signal hardly

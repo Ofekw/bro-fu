@@ -30,7 +30,7 @@ const HEARD := {
 	Act.LEAP: &"jump", Act.FLIP: &"flip", Act.LAND: &"land", Act.TUCK: &"dive", Act.DASH: &"dash", Act.LUNGE: &"punch",
 }
 # How many pixels tall the fighters are in each move, and in the numbers below. Those grow along with them.
-const TALL: Array[float] = [220.0, 215.0, 170.0, 195.0, 215.0, 180.0, 200.0, 180.0]
+const TALL: Array[float] = [220.0, 215.0, 170.0, 195.0, 215.0, 180.0, 200.0, 180.0, 215.0]
 const ONCE := 110.0
 const DEPTH := -0.6
 # One number for all of it in the cast, so that nobody leaps from one move to the next.
@@ -246,6 +246,10 @@ var haze: Color = Canyon.AIR[2]
 var _id := -1
 var _tall := ONCE
 var _k := 1.0
+# How tall they are in each move. Bodies that take up more room are shown this much smaller, so everything still happens where
+# the tables say.
+var _sizes: Array[float] = TALL.duplicate()
+var _grows := 1.0
 var _base := 0.0
 var _turn := -1
 var _last := -1
@@ -287,7 +291,7 @@ var _gift := Gift.new()
 
 
 func _init() -> void:
-	_gift.bulk = BULK * TALL[Move.DASH] / ONCE
+	_gift.bulk = BULK * _sizes[Move.DASH] / ONCE
 	add_child(_gift)
 	# The first shot is there right away.
 	_rock.takes = 0.18
@@ -295,7 +299,7 @@ func _init() -> void:
 
 func chores() -> Array[Callable]:
 	var list: Array[Callable] = [
-		_stand_up.bind(_pillar, PILLAR * TALL[Move.JUMP] / ONCE, 431), _stand_up.bind(_rock, ROCK * TALL[Move.SHOOT] / ONCE, 433),
+		_stand_up.bind(_pillar, PILLAR * _sizes[Move.JUMP] / ONCE, 431), _stand_up.bind(_rock, ROCK * _sizes[Move.SHOOT] / ONCE, 433),
 		_build_plank, _build_lines, _gift.build,
 	]
 	return list
@@ -315,8 +319,8 @@ func tick(dt: float, still: bool) -> void:
 	drill.next = INF
 	drill.prize = Vector2.ZERO
 	var move := drill.at
-	_tall = TALL[move]
-	_k = _tall / ONCE
+	_k = _sizes[move] / ONCE
+	_tall = _sizes[move] * _grows
 	var turned := drill.turn != _turn
 	var rushed := turned and drill.played >= 0.0
 	if _id >= 0:
@@ -341,7 +345,7 @@ func tick(dt: float, still: bool) -> void:
 		# While it waits for somebody to try, it says again how it works.
 		drill.extra = 0
 	if move != Move.DASH and _prize < LINGERS:
-		var at := _at(Vector2(_prize_x, PRIZE * TALL[Move.DASH] / ONCE), 0.6)
+		var at := _at(Vector2(_prize_x, PRIZE * _sizes[Move.DASH] / ONCE), 0.6)
 		_gift.offer(at, at, maxf(0.0, _prize - (LINGERS - Gift.FETCHES if move == Move.JUMP else 0.0)), -1.0)
 	var model := cast.hire(_id).model
 	model.wear(_worn)
@@ -468,7 +472,7 @@ func _settle(dt: float, still: bool) -> void:
 
 
 # Nobody keeps anything from the move before.
-static func _tidy(model: FighterModel) -> void:
+func _tidy(model: FighterModel) -> void:
 	Demo.settle(model)
 	model.rear = 0.0
 	model.figure.armed = 0.0
@@ -497,7 +501,7 @@ func _wait(dt: float) -> void:
 			_meet(since, dt)
 
 
-static func _begins(move: int) -> float:
+func _begins(move: int) -> float:
 	return APART if move == Move.BRO else HERE if move == Move.BACK else 0.0
 
 
@@ -570,16 +574,17 @@ func _act(move: int, dt: float) -> void:
 				_hop_home(dt)
 
 
-# Only what somebody asks for makes a sound. While the page goes through the moves by itself it's quiet.
-func _say(kind: StringName, at: Vector3, value := 0) -> void:
+# Only what somebody asks for makes a sound. While the page goes through the moves by itself it's quiet. "step" is who does it, counted
+# from whoever is trying the move.
+func _say(kind: StringName, at: Vector3, value := 0, step := 0) -> void:
 	if not _still and drill.asked:
-		acted.emit(kind, _id, canyon.on_screen(at), value)
+		acted.emit(kind, (_id + step) % 4, canyon.on_screen(at), value)
 
 
 # How far into the move the fighter is, if it takes this long.
 func _beat(lasts: float) -> float:
 	# A dash that somebody tries is over sooner than the one that's shown.
-	var beat: float = 0.14 if drill.dashes else Drill.POSES[drill.at]
+	var beat: float = 0.14 if drill.dashes else _pose(drill.at)
 	if not _still:
 		drill.lasts = lasts
 		beat = drill.beat()
@@ -588,6 +593,11 @@ func _beat(lasts: float) -> float:
 			_from = _spot
 	_was = beat
 	return beat
+
+
+# How far into a move they are shown when nothing may move.
+func _pose(move: int) -> float:
+	return Drill.POSES[move]
 
 
 # Out on one side and in on the other, first the way somebody pushed, and then all the way back.
@@ -790,7 +800,7 @@ func _fire(beat: float, dt: float) -> void:
 		var fires := Demo.passes(SHOTS[i], beat, dt)
 		if fires or _still:
 			_muzzles[i] = model.transform * model.muzzle()
-			_flown[i] = beat - SHOTS[i] if beat >= SHOTS[i] else INF
+			_flown[i] = maxf(0.0, beat - SHOTS[i]) if fires or beat >= SHOTS[i] else INF
 		elif _flown[i] < INF:
 			_flown[i] += dt
 		if fires:
@@ -916,7 +926,7 @@ func _blow(beat: float, steps: Array) -> void:
 # along, and wear what was in it until the end.
 func _offer(beat: float, dt: float, drops: float, taken: float, up: Vector2) -> void:
 	var at := _at(_put(0, PRIZE), 0.6)
-	if beat < taken:
+	if beat < taken - 0.0001:
 		var hangs := INF if _hangs else beat - drops
 		_gift.offer(at, at, 1.0, hangs)
 		if hangs >= Gift.DROPS and not _still:
@@ -1042,7 +1052,7 @@ func _stand_up(riser: Lineup.Riser, size: Vector2, key: int) -> void:
 
 
 func _build_plank() -> void:
-	var k := TALL[Move.DROP] / ONCE
+	var k := _sizes[Move.DROP] / ONCE
 	var wide := PLANK.x / PLANK.y * 100.0
 	var outline := Letters.piece(PackedVector2Array([Vector2(0, 20), Vector2(18, 0), Vector2(wide - 22, 0), Vector2(wide, 24),
 		Vector2(wide - 10, 64), Vector2(wide - 46, 100), Vector2(38, 100), Vector2(8, 60)]))

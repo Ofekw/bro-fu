@@ -248,9 +248,9 @@ func _move(actor: Actor, dt: float, still: bool) -> void:
 		pace = model.aim * pace.length()
 	if still:
 		# Let it settle into the pose once, and leave it there.
-		var pose := [act, side, actor.down, actor.rises >= 0.0, actor.aim]
+		var pose := [act, side, actor.down, actor.rises >= 0.0, model.figure.armed, model.swipe, actor.aim]
 		if pose != actor.pose:
-			var turned := actor.pose and pose.slice(0, 4) == actor.pose.slice(0, 4)
+			var turned := actor.pose and pose.slice(0, -1) == actor.pose.slice(0, -1)
 			actor.pose = pose
 			for i: int in 4 if turned else 24:
 				actor.play(act, 0.03, pace.limit_length(WIND) * 0.03, pace)

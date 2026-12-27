@@ -241,9 +241,9 @@ func _ask(spot: Vector3, tall: float, act := Act.IDLE, side := -1.0) -> Cast.Act
 	return cast.ask(0, place, spot, tall, act, side)
 
 
-# Whether a loop has just got to this moment.
+# Whether a loop has just got to this moment. It counts a hair early, or a moment that falls right on a tick could come twice.
 static func passes(at: float, beat: float, dt: float) -> bool:
-	return beat >= at and beat - dt < at
+	return beat > at - 0.0001 and beat - dt <= at - 0.0001
 
 
 # Takes back what an act has done to a fighter.
