@@ -5,11 +5,11 @@ extends Node2D
 
 const Arena = preload("res://game/arena.gd")
 const Blade = preload("res://game/view/blade.gd")
+const Card = preload("res://game/view/card.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Perks = preload("res://game/perks.gd")
-const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
@@ -30,20 +30,8 @@ const RUNS := 0.45
 const LATER := 0.16
 const RINGS := Vector2(14, 64)
 const EDGE := Vector2(18, 18)
-# A prize for the canyon is a square card with a small mesa on it, and all of it turns the way the canyon will. How far it is from its
-# middle to each side, how wide its rim is, and its tone, the one of the big words. It stands there, turns, stays that way and goes
-# back, and that takes this long. Then from how far away that's seen, in halves of the card, how many degrees over it is on its back,
-# and what the mesa is made of.
-const CARD := 22.0
-const RIM := 4.0
-const CARD_TONE := Color("b7a2ff")
-const WAITS := 0.7
-const TURNS := 0.6
-const HOLDS := 0.8
-const RETURNS := 0.35
-const VIEW := 3.0
-const LYING := 56.0
-const MESA: Array[Rect2] = [Rect2(-0.76, 0.08, 0.5, 0.7), Rect2(0.24, 0.08, 0.5, 0.7), Rect2(-0.54, -0.34, 1.08, 0.48), Rect2(-0.2, -0.72, 0.54, 0.44)]
+# How far it is from the middle of a card that turns the canyon to each of its sides.
+const CARD := 20.0
 # The golden sword stands in for a fifth player. How much bigger it is on its own, and the light all round it.
 const GOLD := 4
 const GOLDEN := Color("ffe996")
@@ -221,38 +209,12 @@ func _offer(stage: Arena, prize: Perks.Prize) -> void:
 
 # The card does what the canyon is about to do. If that has turned already, it turns back.
 func _show_card(stage: Arena, prize: Perks.Prize, middle: Vector2, size: float) -> void:
-	var stays := WAITS + TURNS + HOLDS
-	var now := fmod(prize.age, stays + RETURNS)
-	var share := smoothstep(WAITS, WAITS + TURNS, now) - smoothstep(stays, stays + RETURNS, now)
+	var share := Card.share(prize.age)
 	if stage.world == prize.world:
 		share = 1.0 - share
 	# It can only roll the way its other side has grown.
 	var grown := stage.ground.tipped if stage.ground.tipped or not stage.far else stage.far.ground.tipped
-	var way := grown if grown else stage.way
-	var rim := PackedVector2Array()
-	for part: Rect2 in [Rect2(-1, -1, 2, 2)] + MESA:
-		var corners := PackedVector2Array()
-		for corner: Vector2 in [part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)]:
-			corners.append(middle + _turned(corner, prize.world, share, way) * CARD * size)
-		var tone := Look.INK if rim else CARD_TONE
-		draw_primitive(corners, [tone, tone, tone, tone], [])
-		if not rim:
-			rim = corners + corners.slice(0, 1)
-	draw_polyline(rim, Look.INK, RIM * size, true)
-
-
-# Where a point of the card shows once it has turned this much. A swing turns it like a door, a roll tips it over that way, and TILT
-# lays it on its back, away from whoever looks at it.
-static func _turned(spot: Vector2, effect: Rules.World, share: float, way: int) -> Vector2:
-	match effect:
-		Rules.World.SWING:
-			var over := PI * share
-			return Vector2(spot.x * cos(over), spot.y) * VIEW / (VIEW + spot.x * sin(over) * way)
-		Rules.World.ROLL:
-			return spot.rotated(PI * 0.5 * share * way)
-		_:
-			var over := deg_to_rad(LYING) * share
-			return Vector2(spot.x, spot.y * cos(over)) * VIEW / (VIEW - spot.y * sin(over))
+	Card.paint(self, prize.world, middle, CARD * size, share, grown if grown else stage.way)
 
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.

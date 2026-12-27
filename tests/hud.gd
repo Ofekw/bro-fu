@@ -1539,49 +1539,55 @@ func _see_through_the_blast() -> void:
 		_fail("Four frames into a blast its wave should show but not hide who's in it: %d pixels, %d of %d on them" % [wave, hidden, body.get_area()])
 
 
-# A prize that turns the canyon doesn't look like one for a sword: it's a card in the tone of the big words, and it turns the way the
-# canyon will. If that lies on its back already, the card lies at first and stands up.
+# A prize that turns the canyon doesn't look like one for a sword: it's a square card with a toy canyon under a sky in the tone of the
+# big words, and that turns the way the real one will. If that lies on its back already, the toy lies at first and stands up.
 func _turning_card() -> void:
+	const Card := Main.Blades.Card
 	_open_air()
 	var bout := game.series
 	var blades := game._blades
 	blades.set_process(false)
-	var ages := [Main.Blades.WAITS * 0.9, Main.Blades.WAITS + Main.Blades.TURNS + Main.Blades.HOLDS * 0.5]
+	var ages := [Card.WAITS * 0.9, Card.WAITS + Card.TURNS + Card.HOLDS * 0.5]
 	for world: Rules.World in [Rules.World.NORMAL, Rules.World.SWING, Rules.World.ROLL, Rules.World.TILT]:
 		var prize := Series.Perks.Prize.new(Vector2(640, 250), Series.Perks.Perk.GIANT, world)
 		bout.perks.prize = prize
-		# How much of the card shows, and how wide and tall that is, before it turns and after.
-		var many: Array[int] = []
-		var sizes: Array[Vector2i] = []
+		var box := _around(prize.center(), Vector2(45, 45))
+		# How much of the sky shows and where the sun is, before the card turns and after.
+		var skies: Array[int] = []
+		var suns: Array[Vector2] = []
+		var shown: Image
 		for age: float in ages:
 			prize.age = age
 			blades.queue_redraw()
-			var shown := await _picture()
-			var box := _around(prize.center(), Vector2(40, 40))
-			many.append(_painted(shown, box, Main.Blades.CARD_TONE, 3))
-			var all := Rect2i()
-			for y: int in range(box.position.y, box.end.y):
-				for x: int in range(box.position.x, box.end.x):
-					if _painted(shown, Rect2i(x, y, 1, 1), Main.Blades.CARD_TONE, 3):
-						all = all.merge(Rect2i(x, y, 1, 1)) if all.size else Rect2i(x, y, 1, 1)
-			sizes.append(all.size)
+			var picture := await _picture()
+			skies.append(_painted(picture, box, Card.SKY, 3))
+			suns.append(_middle_of(picture, box, Card.SUN) - Vector2(45, 45))
+			shown = shown if shown else picture
 		if world == Rules.World.NORMAL:
-			if many.max() > 0:
-				_fail("A prize for a sword should have nothing of the tone of those for the canyon: %s" % [many])
+			if skies.max() > 0:
+				_fail("A prize for a sword should have nothing of the tone of those for the canyon: %s" % [skies])
 			continue
-		if many.min() < 350 or absi(sizes[0].x - sizes[0].y) > 3:
-			_fail("A prize that brings %s should be a square card that shows well: %s %s" % [Rules.world_name(world), many, sizes])
-		var flat := sizes[1].y < sizes[1].x * 0.7
-		if flat != (world == Rules.World.TILT):
-			_fail("Only the card of TILT should lie down, not that of %s: %s" % [Rules.world_name(world), sizes])
+		blades.visible = false
+		var bare := await _picture()
+		blades.visible = true
+		var size := Vector2i.ZERO
+		for i: int in 90:
+			size.x += int(_changed(shown, bare, Rect2i(box.position + Vector2i(i, 0), Vector2i(1, 90))) > 0)
+			size.y += int(_changed(shown, bare, Rect2i(box.position + Vector2i(0, i), Vector2i(90, 1))) > 0)
+		if skies[0] < 200 or size.x < 48 or absi(size.x - size.y) > 8 or suns[0].x < 3 or suns[0].y > -3:
+			_fail("A prize that brings %s should be a square card with the sun at its upper right: %s %s %s" % [Rules.world_name(world), size, skies, suns])
+		if world == Rules.World.TILT and (skies[1] * 2 > skies[0] or suns[1].x < 3):
+			_fail("The card of TILT should fall onto its back: %s %s" % [skies, suns])
+		if world != Rules.World.TILT and (skies[1] * 2 < skies[0] or suns[1].x * suns[1].y < 9):
+			_fail("The card of %s should turn over to its side: %s %s" % [Rules.world_name(world), skies, suns])
 	bout.arena.start_lying()
 	var there := Vector2i(blades._put(bout.arena, bout.perks.prize.center(bout.arena.down)))
 	var lies: Array[int] = []
 	for age: float in ages:
 		bout.perks.prize.age = age
 		blades.queue_redraw()
-		lies.append(_painted(await _picture(), Rect2i(there - Vector2i(45, 45), Vector2i(90, 90)), Main.Blades.CARD_TONE, 3))
-	if lies[0] * 1.3 > lies[1]:
+		lies.append(_painted(await _picture(), Rect2i(there - Vector2i(45, 45), Vector2i(90, 90)), Card.SKY, 3))
+	if lies[0] * 2 > lies[1]:
 		_fail("While the canyon lies on its back, the card should lie at first and then stand: %s" % [lies])
 
 
@@ -1658,6 +1664,16 @@ func _painted(image: Image, box: Rect2i, color: Color, slack := 0) -> int:
 			var pixel := image.get_pixel(x, y)
 			count += int(maxi(maxi(absi(pixel.r8 - color.r8), absi(pixel.g8 - color.g8)), absi(pixel.b8 - color.b8)) <= slack)
 	return count
+
+
+# The middle of everything in this part of the screen that's this color, from its upper left corner.
+func _middle_of(image: Image, box: Rect2i, color: Color) -> Vector2:
+	var sum := Vector3.ZERO
+	for y: int in box.size.y:
+		for x: int in box.size.x:
+			if _painted(image, Rect2i(box.position + Vector2i(x, y), Vector2i.ONE), color, 3):
+				sum += Vector3(x, y, 1)
+	return Vector2(sum.x, sum.y) / maxf(sum.z, 1.0)
 
 
 # New rules keep coming, and every page of them has to fit in its panel.
