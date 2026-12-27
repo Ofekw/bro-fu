@@ -105,6 +105,9 @@ const PERCH_TIME := 0.08
 const SPRING := 0.9
 const KNEE_TIME := 0.25
 const REEL_TIME := 0.25
+# How long somebody who's dragged along can't do anything after each tick of that, and how high a step they still get over.
+const HAUL_TIME := 0.05
+const BUMP := 14.0
 # A blast throws people up as well as away. Whoever would be pressed into the floor by it skims along that instead.
 # Nobody goes up faster than this, not even by jumping just before it.
 const LOFT := 1.0
@@ -577,6 +580,27 @@ func slide(travel: Vector2) -> bool:
 	return free <= 1.0
 
 
+## Dragged along by this much, on somebody's hook, for one tick. They bump along over whatever isn't much taller than a step, and
+## all they can do about it is dash, unless they've gone limp. Returns how far they got.
+func haul(travel: Vector2) -> float:
+	var from := center()
+	reel = maxf(reel, HAUL_TIME)
+	coast = 0.0
+	velocity = Vector2.ZERO
+	_shove = 0.0
+	_cast_step = Vector2.ZERO
+	gripping = false
+	_jumping = false
+	if slide(travel):
+		var rest := travel - stage.delta(from, center())
+		var up := center().y
+		slide(Vector2(0, -BUMP * down))
+		up -= center().y
+		slide(Vector2(rest.x, 0))
+		slide(Vector2(0, up + rest.y))
+	return stage.delta(from, center()).length()
+
+
 ## Whether they're dashing straight at something that's moving this way.
 func meets(way: Vector2) -> bool:
 	return dash > 0.0 and way.dot(dash_way) < -HEAD_ON
@@ -641,6 +665,14 @@ func knock_down(way: Vector2, force: float, time: float) -> Hit:
 	_steady = time + STEADY
 	protection = 0.0 if force else SQUASH_MERCY
 	return Hit.CLONK
+
+
+## Off their feet as if from a punch, but this way and only as far as somebody drags them.
+func go_limp(way: Vector2) -> void:
+	impact = way
+	stagger(way, 0.0, DAZE_TIME)
+	daze = DAZE_TIME
+	_steady = DAZE_TIME + STEADY
 
 
 ## Cut while they hold their sword. It takes the hit for them, and they're thrown back without it.

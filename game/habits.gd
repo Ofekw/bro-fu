@@ -20,10 +20,10 @@ const OVER := 0.05
 # How soon they think again about somebody they've let go by, and about somebody who has turned back.
 const AGAIN := 0.4
 const FOOLED := 0.2
-## How often CRACKED presses Throw again when a sword that can blow up or turn round only just misses, and how near to
-## somebody it has to be to get them on its way back.
+## How often CRACKED taps Throw when a sword that can blow up only just misses.
 const DEFT := 0.6
-const JUST_MISSED := 110.0
+# How often anybody with a hook calls their sword back at least, because that's what they have it for.
+const FISHES := 0.7
 
 # One habit a line, for CHILLER, TRY-HARD and CRACKED. Unless it says otherwise, that's how much of it they do compared with
 # CRACKED.
@@ -147,7 +147,8 @@ func watch(dt: float, game: Series, body: Fighter) -> void:
 	elif _armed:
 		puzzled = _among(gaze if body.sword.hot else wits)
 		brisk = snatch >= 1.0 or _dice.randf() < snatch
-		_calls = body.sword.thrown and (recalls >= 1.0 or _dice.randf() < recalls)
+		var keen := maxf(recalls, FISHES) if body.has(Perks.Perk.HOOK) else recalls
+		_calls = body.sword.thrown and (keen >= 1.0 or _dice.randf() < keen)
 		_turn_at = 0.0
 	else:
 		puzzled -= dt
@@ -222,17 +223,16 @@ func swings(soon: float) -> bool:
 	return false
 
 
-## Whether a sword of theirs has just gone past somebody who'd still get it if it blew up or turned round right now.
+## Whether a sword of theirs has just gone past somebody who'd still get it if it blew up right now.
 static func just_missed(game: Series, body: Fighter) -> bool:
-	if not body.has(Perks.Perk.BLAST) and not body.has(Perks.Perk.RETURN):
+	if not body.has(Perks.Perk.BLAST):
 		return false
-	var near := Perks.BLAST * 0.85 if body.has(Perks.Perk.BLAST) else JUST_MISSED
 	for sword: Sword in game.swords:
 		if sword.owner != body.id or sword.by != body.id or not sword.hot:
 			continue
 		for rival: Fighter in game.fighters:
 			var gap := game.arena.delta(sword.pos, rival.center())
-			if rival.hp > 0 and rival.side != body.side and gap.length() < near and gap.dot(sword.velocity) < 0.0 \
+			if rival.hp > 0 and rival.side != body.side and gap.length() < Perks.BLAST * 0.85 and gap.dot(sword.velocity) < 0.0 \
 					and game.arena.shot_cover(sword.pos, gap).fraction > 1:
 				return true
 	return false

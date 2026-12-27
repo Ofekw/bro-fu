@@ -156,7 +156,8 @@ func open(game: Series, body: Fighter) -> void:
 		return
 	var kept: Dictionary[RefCounted, Array] = {}
 	for who: Fighter in game.fighters:
-		if who != body and who.hp > 0 and _look_back(who, kept):
+		# Whoever hangs on their own hook is no surprise, and they keep an eye on them for as long after that as they're late otherwise.
+		if who != body and who.hp > 0 and not (game.perks and game.perks.reels(body, who)) and _look_back(who, kept):
 			_carry_on(who, _wait)
 	for sword: Sword in game.swords:
 		if sword.owner != body.id and _look_back(sword, kept):

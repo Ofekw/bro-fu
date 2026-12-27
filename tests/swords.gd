@@ -80,7 +80,7 @@ class Spy extends "res://game/perks.gd":
 	func called(_sword: Sword) -> void:
 		calls.append(&"called")
 
-	func struck(_body: Fighter, _by: Fighter, how: StringName) -> bool:
+	func struck(_body: Fighter, _by: Fighter, how: StringName, _sword: Sword = null) -> bool:
 		calls.append(StringName("struck by " + how))
 		return saves
 

@@ -21,21 +21,19 @@ const ASIDE := 0.14
 const LEAN := 0.2
 const PRONG := Vector2(0.44, 0.67)
 const PRONG_THICK := 0.85
-# How far a curved one has turned at its tip. It leaves the hilt straight and bends back more and more, like a katana, and
-# from here on it gets thinner, down to this at the tip.
-const BEND := -1.2
-const STEPS := 14
-const THINS := 0.55
-const TIP := 0.4
+# One that drags people along curls back at its tip like a fishhook, so that the point of that looks home: from its middle to the
+# beam, how far it turns, in how many steps, how long its point is, and how thick it all is, next to the beam.
+const BOW := 0.19
+const CURLS := 3.3
+const BENDS := 9
+const POINT := 0.24
+const HOOKED := 0.85
 # Where the kink of a bolt of lightning is, how much of the length it goes back, and how far aside. With a beam on either side
 # it's further up, beyond those.
 const KINK := 0.55
 const HIGH_KINK := 0.68
 const BACK := 0.03
 const JAG := 0.08
-# When it's both curved and kinked, there's only this much to see of the curve or of the kink, whichever is older.
-const HINT := 0.55
-const KINK_HINT := 0.9
 # A piercing one is a needle: how long it is, and how thick at its root and right before its point.
 const NEEDLE := 1.3
 const ROOT := 1.25
@@ -180,41 +178,49 @@ static func _round_off(rim: PackedVector2Array, end: Vector3, before: Vector3, s
 static func _beam(kit: Array, size: Vector2) -> Array[PackedVector3Array]:
 	var needle := Perk.PIERCE in kit
 	var long := size.x * (NEEDLE if needle else 1.0)
-	# Its middle, bent or not, in steps.
-	var bend := BEND * (HINT if kit.rfind(Perk.BOUNCE) > kit.find(Perk.RETURN) else 1.0) if Perk.RETURN in kit else 0.0
-	var spine: Array[Transform2D] = [Transform2D.IDENTITY]
-	for i: int in STEPS:
-		var turn := bend * pow((i + 0.5) / STEPS, 1.4)
-		spine.append(Transform2D(turn, spine[-1].origin + Vector2.from_angle(turn) * long / STEPS))
+	var hooked := Perk.HOOK in kit
+	var charged := Perk.BLAST in kit
 	# Where along it something changes: its direction or how thick it is.
 	var stops: Array[float] = [0.0, 1.0]
 	if needle:
 		stops.append(0.9)
-	if bend:
-		for i: int in range(1, STEPS):
-			stops.append(float(i) / STEPS)
-	var end := 1.0
-	if Perk.BLAST in kit:
-		end = CUT
+	var end := CUT if charged else 1.0
+	if hooked:
+		# As long as any other, hook and all. A charge hangs on that, like bait.
+		end = 1.0 - BOW * size.x / long
+	if end < 1.0:
 		stops.append(end)
 		stops = stops.filter(func(along: float) -> bool: return along <= end)
 	stops.sort()
-	var jag := JAG * size.x * (KINK_HINT if kit.rfind(Perk.RETURN) > kit.find(Perk.BOUNCE) else 1.0) if Perk.BOUNCE in kit else 0.0
+	var jag := JAG * size.x if Perk.BOUNCE in kit else 0.0
 	var kink := (HIGH_KINK if Perk.SPLIT in kit else KINK) * size.x / long
 	if end < 1.0:
-		kink = minf(kink, end * 0.62)
+		kink = minf(kink, end * (0.62 if charged and not hooked else 0.7))
 	var line := PackedVector3Array()
 	for along: float in stops:
 		if not jag or along < kink:
-			line.append(_spot(spine, along, jag * along / (kink + BACK), size.y * _width(along, needle, bend != 0.0)))
+			line.append(Vector3(along * long, jag * along / (kink + BACK), size.y * _width(along, needle)))
 	if jag:
-		line.append(_spot(spine, kink + BACK, jag, size.y * _width(kink, needle, bend != 0.0)))
-		line.append(_spot(spine, kink - BACK, -jag, size.y * _width(kink, needle, bend != 0.0)))
+		line.append(Vector3((kink + BACK) * long, jag, size.y * _width(kink, needle)))
+		line.append(Vector3((kink - BACK) * long, -jag, size.y * _width(kink, needle)))
 		for along: float in stops:
 			if along >= kink:
-				line.append(_spot(spine, along, jag * (along - 1.0) / (1.0 - kink + BACK), size.y * _width(along, needle, bend != 0.0)))
+				line.append(Vector3(along * long, jag * (along - 1.0) / (1.0 - kink + BACK), size.y * _width(along, needle)))
+	if hooked:
+		var from := _flat(line[-1])
+		var on := (from - _flat(line[-2])).normalized() * BOW * size.x
+		var up := on.orthogonal()
+		var thick := line[-1].z * HOOKED
+		for i: int in range(1, BENDS + 1):
+			var turned := (PI if charged else CURLS) * i / BENDS
+			var spot := from + up + on * sin(turned) - up * cos(turned)
+			line.append(Vector3(spot.x, spot.y, thick))
+		if not charged:
+			var last := _flat(line[-1])
+			var tip := last + (last - _flat(line[-2])).normalized() * POINT * size.x
+			line.append(Vector3(tip.x, tip.y, 0))
 	var all: Array[PackedVector3Array] = [line]
-	if end < 1.0:
+	if charged:
 		# It grows less than the beam does, or a giant one would be nothing else.
 		var swell := sqrt(size.y / (THICK * 0.5))
 		var way := (_flat(line[-1]) - _flat(line[-2])).normalized()
@@ -228,18 +234,10 @@ static func _beam(kit: Array, size: Vector2) -> Array[PackedVector3Array]:
 
 
 # How thick it is after this share of its length, next to an ordinary one.
-static func _width(along: float, needle: bool, curved: bool) -> float:
+static func _width(along: float, needle: bool) -> float:
 	if not needle:
-		return remap(maxf(along, THINS), THINS, 1.0, 1.0, TIP) if curved else 1.0
+		return 1.0
 	return remap(along, 0.0, 0.9, ROOT, FINE) if along <= 0.9 else remap(along, 0.9, 1.0, FINE, 0.0)
-
-# A spot this far along a line of steps and this far aside.
-static func _spot(spine: Array[Transform2D], along: float, aside: float, half: float) -> Vector3:
-	var step := clampf(along, 0.0, 1.0) * (spine.size() - 1)
-	var before := spine[floori(step)]
-	var after := spine[ceili(step)]
-	var spot := before.origin.lerp(after.origin, step - floorf(step)) + after.y * aside
-	return Vector3(spot.x, spot.y, half)
 
 
 # Triangles in many colors that become one mesh.

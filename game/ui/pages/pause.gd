@@ -251,7 +251,7 @@ static func _kit(on: CanvasItem, seat: Controls.Seat, id: int, series: Series) -
 	for perk: int in kit:
 		var key := _button(seat, perk)
 		tells = maxf(tells, NAMED + Type.width(Perks.NAMES[perk], 22) + TELLS + (8.0 + Menu.cap_width(key, PRESS) if key else 0.0))
-		wide = maxf(wide, Type.width(Perks.hint(perk, kit), 15))
+		wide = maxf(wide, Type.width(Perks.HINTS[perk], 15))
 	var x := 640.0 - (tells + wide - BESIDE) * 0.5
 	Badge.draw(on, id, Vector2(x - BESIDE, SUIT + PERK * (kit.size() - 1) * 0.5 + 11), 17)
 	for i: int in kit.size():
@@ -265,7 +265,7 @@ static func _kit(on: CanvasItem, seat: Controls.Seat, id: int, series: Series) -
 		var button := _button(seat, perk)
 		if button:
 			Menu.cap(on, button, Vector2(x + NAMED + Type.width(Perks.NAMES[perk], 22) + 8.0 + Menu.cap_width(button, PRESS) * 0.5, y + 11), PRESS)
-		Type.draw(on, Perks.hint(perk, kit), Vector2(x + tells, y + 4), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+		Type.draw(on, Perks.HINTS[perk], Vector2(x + tells, y + 4), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
 
 
 # The first button somebody has for what a power-up works with, or null if it works by itself or they're a computer.

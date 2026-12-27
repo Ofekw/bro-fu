@@ -46,7 +46,7 @@ var wall_dash := [-1, -1, -1, -1]
 var _watched := {}
 var captured := false
 var presets := {}
-# The power-ups each seat starts a sword fight with, as in --kits=RETURN+BLAST,,GIANT.
+# The power-ups each seat starts a sword fight with, as in --kits=HOOK+BLAST,,GIANT.
 var kits: Array[Array] = []
 var film: Film
 var ledger: Ledger
@@ -1036,7 +1036,7 @@ func _takes(_arg: String) -> bool:
 
 func _run() -> void:
 	if not _parse():
-		push_error("Use --seed=0..999999 --mode=last|slayer|desk|run|pay --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Swords: --kits=RETURN+BLAST,,GIANT. Capture requires graphics and .png." % str(SCHEMES))
+		push_error("Use --seed=0..999999 --mode=last|slayer|desk|run|pay --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Swords: --kits=HOOK+BLAST,,GIANT. Capture requires graphics and .png." % str(SCHEMES))
 		quit(2)
 		return
 	if film or not capture.is_empty():
@@ -1255,6 +1255,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.how = [&"slash", &"sword", &"blast"][data]
 		if kind == &"recall":
 			report.called = data == 1
+		if kind == &"unhook":
+			report.arrived = data == 1
 		if kind == &"clash":
 			report.how = [&"punch", &"slash", &"sword"][data]
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",

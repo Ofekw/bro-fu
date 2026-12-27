@@ -424,7 +424,7 @@ func _strip() -> Image:
 
 func _kits() -> Image:
 	var acts := _text("acts", "idle,run,leap,idle:1,idle:3,idle:5,idle:8").split(",")
-	var kits := _text("kits", ",DOUBLE,TWIN,GIANT,SPLIT,RETURN,BOUNCE,PIERCE,BLAST").split(",")
+	var kits := _text("kits", ",DOUBLE,TWIN,GIANT,SPLIT,HOOK,BOUNCE,PIERCE,BLAST").split(",")
 	var cell := _size("cell", "260x260")
 	var sheet := Image.create(cell.x * kits.size(), cell.y * acts.size(), false, Image.FORMAT_RGBA8)
 	_aim_at(cell, float(_text("ppu", "100")), Vector3(0, 0.80, 0))

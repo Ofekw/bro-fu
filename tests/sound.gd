@@ -1676,18 +1676,16 @@ func _perks() -> void:
 			_fail("A throw that is three sounds like %s" % duel.ears.told)
 	duel.ears.free()
 
-	# Whoever threw it can hear it turn round. If it was stuck, it's in the air again.
-	for case: int in 4:
-		var wall := case % 2 == 1
-		duel = Duel.new(root, 600, [Perks.Perk.RETURN, Perks.Perk.SPLIT] if case > 1 else [Perks.Perk.RETURN])
-		if wall:
-			Stage.rock(duel.game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(576, Stage.FLOOR))
-		duel.press(0, Controls.THROW)
-		while not duel.ears.when(&"fetch_deep") and duel.ears.now < 150:
-			duel.run(1)
-		if duel.ears.when(&"recall").size() != 1 or duel.ears.when(&"fly_deep").size() != 1 + int(wall) or not duel.ears.when(&"fetch_deep"):
-			_fail("%d swords that come home by themselves %s sound like %s" % [3 if case > 1 else 1, "from a wall" if wall else "out of the air", duel.ears.told])
-		duel.ears.free()
+	# Three that come back together are one sound, too.
+	duel = Duel.new(root, 600, [Perks.Perk.HOOK, Perks.Perk.SPLIT])
+	duel.press(0, Controls.THROW)
+	duel.run(16)
+	duel.game.controls.seats[0].button(Controls.THROW, true)
+	while not duel.ears.when(&"palm_deep") and duel.ears.now < 150:
+		duel.run(1)
+	if duel.ears.when(&"tug").size() != 1 or duel.ears.when(&"come_deep").size() != 1 or duel.ears.when(&"palm_deep").size() != 1:
+		_fail("Three swords that are called back sound like %s" % duel.ears.told)
+	duel.ears.free()
 
 	duel = Duel.new(root, 600, [Perks.Perk.BOUNCE])
 	for x: int in [200, 400]:
@@ -1754,7 +1752,7 @@ func _perks() -> void:
 
 func _fuses() -> void:
 	# However long it has, its hum is all the way up when it's over. If its owner is quicker, that's all there is to hear.
-	for left: float in [Perks.FUSE_OUT, Perks.FUSE, Perks.FUSE_LOST]:
+	for left: float in [Perks.FUSE, Perks.FUSE_LOST]:
 		var lost := Duel.new(root, 600)
 		var fuses := lost.game.perks.fuses
 		var fuse := Perks.Fuse.new(lost.game.fighters[0].sword, Stage.MIDDLE, Perks.BLAST)

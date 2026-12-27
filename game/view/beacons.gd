@@ -13,13 +13,12 @@ const Sword = preload("res://game/sword.gd")
 # Behind everybody, in front of the rock.
 const AHEAD := 0.6
 # How far the light reaches, how much further along the blade than across it, how long one breath takes, how much further it gets
-# then, and how long it takes to come up. A sword that comes back by itself gets this long to do so first.
+# then, and how long it takes to come up.
 const REACH := 36.0
 const LIES := Vector3(1.8, 0.75, 1.0)
 const BREATH := 0.9
 const SWELL := 0.22
 const RISES := 0.18
-const PATIENCE := 0.5
 # The golden sword's light, and how far that reaches round whoever has it.
 const GOLDEN := Color("ffb01c")
 const GILDS := 64.0
@@ -66,8 +65,6 @@ func _gild(body: Fighter) -> void:
 
 func _shine(sword: Sword, since: float) -> void:
 	var perks := _series.perks
-	if perks and not sword.golden and Perks.Perk.RETURN in perks.kits[sword.owner]:
-		since -= PATIENCE
 	if since <= 0.0 or (perks and perks.fuses.any(func(fuse: Perks.Fuse) -> bool: return fuse.sword == sword)):
 		return
 	var swell := 1.0 if _flat.still else 1.0 + SWELL * sin(_clock * TAU / BREATH)

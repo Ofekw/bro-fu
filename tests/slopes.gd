@@ -66,6 +66,7 @@ func _initialize() -> void:
 	_check_detour()
 	_check_bare()
 	_check_calls()
+	_check_hook()
 	_check_matches()
 	quit(int(_failed))
 
@@ -975,42 +976,52 @@ func _check_bare() -> void:
 			_fail("Without a sword only %d of 12 computers %s" % [many, "send somebody into the pit behind them" if pit else "get at somebody in their way"])
 
 
-# If its throw only just misses somebody, a computer makes the sword blow up or turn round right there. While one comes home
-# by itself, it stays away from everybody who still has theirs.
+# If its throw only just misses somebody, a computer makes the sword blow up right there.
 func _check_calls() -> void:
-	for call: Array in [[Perks.Perk.BLAST, true, &"boom"], [Perks.Perk.RETURN, true, &"recall"], [Perks.Perk.RETURN, false, &"recall"]]:
-		_pair(Vector2(-110, 0), Vector2(110, 0))
-		_equip(0, call[0])
-		_game.elapsed = 5.0
-		var body := _game.fighters[0]
-		var rival := _game.fighters[1]
-		var seat := _game.controls.seats[0]
-		seat.assign(Controls.CPU)
-		var brain := Cpu.new(3, 0)
+	_pair(Vector2(-110, 0), Vector2(110, 0))
+	_equip(0, Perks.Perk.BLAST)
+	_game.elapsed = 5.0
+	var body := _game.fighters[0]
+	var seat := _game.controls.seats[0]
+	seat.assign(Controls.CPU)
+	var brain := Cpu.new(3, 0)
+	brain.drive(STEP, _game, body, seat)
+	brain._rover._deft = true
+	brain._rover._aim = Vector2.from_angle(0.2)
+	seat.aim = brain._rover._aim
+	_press(0, Controls.THROW)
+	for tick: int in 120:
+		_ticks(1)
+		if &"boom" in _said:
+			break
 		brain.drive(STEP, _game, body, seat)
-		brain._rover._deft = call[1]
-		brain._rover._aim = Vector2.from_angle(0.2)
-		seat.aim = brain._rover._aim
-		_press(0, Controls.THROW)
-		var after := INF
-		var near := INF
-		for tick: int in 120:
-			_ticks(1)
-			if after == INF and call[2] in _said:
-				after = tick * STEP
-			if after < INF and (call[1] or body.sword.in_hand()):
-				break
-			if rival.hp > 0:
-				near = minf(near, _game.arena.delta(body.center(), rival.center()).length())
-			brain.drive(STEP, _game, body, seat)
-		var what := "With %s a computer that %s Throw again" % [Perks.NAMES[call[0]], "means to press" if call[1] else "doesn't press"]
-		# By itself it only turns round once it has flown on for a while.
-		if after == INF or (after < Fighter.DRAW_TIME + Perks.OUT - 0.05) != call[1]:
-			_fail("%s has a sword that comes back or blows up after %.2f s" % [what, after])
-		if call[0] == Perks.Perk.BLAST and rival.hp > 0:
-			_fail("%s doesn't get whoever it just missed" % what)
-		if not call[1] and near < 90:
-			_fail("%s runs past somebody with a sword, %.0f px away from them, though its own comes back by itself" % [what, near])
+	if &"boom" not in _said or _game.fighters[1].hp > 0:
+		_fail("A computer with BLAST doesn't get whoever it just missed: %s" % [_said])
+
+
+# On a canyon that lies on its back a hook drags people along as well, up hill and down, to whoever calls it.
+func _check_hook() -> void:
+	for kit: Array in [[], [Perks.Perk.HOOK]]:
+		for back: bool in [false, true]:
+			_pair(Vector2(-250, 0), Vector2(150, 90) if back else Vector2(-60, 0), [PLATEAU])
+			_game.rules.disarms = true
+			for perk: int in kit:
+				_equip(0, perk)
+			var body := _game.fighters[0]
+			var rival := _game.fighters[1]
+			_game.controls.seats[0].aim = Vector2.RIGHT
+			_press(0, Controls.THROW)
+			_ticks(50)
+			if back:
+				rival.center_on(MIDDLE + Vector2(-60, 0))
+				_game.controls.seats[0].button(Controls.THROW, true)
+			for tick: int in 80:
+				if &"recall" in _said:
+					_game.controls.seats[0].button(Controls.THROW, false)
+				_ticks(1)
+			var gap := _game.arena.delta(body.center(), rival.center()).length()
+			if &"disarm" not in _said or body.sword.in_hand() == (kit.is_empty() and not back) or rival.hp <= 0 or (gap < 60.0) == kit.is_empty():
+				_fail("With %s somebody in the way %s ends up %.0f px away: %s" % ["a hook" if kit else "nothing", "back" if back else "out", gap, _said])
 
 
 # Everybody's a computer from here on.

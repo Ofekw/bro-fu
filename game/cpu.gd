@@ -143,10 +143,8 @@ const TOSS_FAR := 460.0
 const TOSS_ODDS := 0.03
 const TOSS_HELPLESS := 0.12
 const TOSS_ERROR := 0.07
-# How much more often with one that comes back, or with another one in the other hand.
+# How much more often with another one in the other hand, and how often to throw one through rock.
 const TOSS_FREE := 2.5
-# From how far off one that comes back is home again before they get here, and how often to throw one through rock.
-const TOSS_SAFE := 180.0
 const TOSS_BLIND := 0.35
 # How far to go for a power-up: this far in any case, and this far with a hand free for it.
 const FANCY_NEAR := 110.0
@@ -713,12 +711,12 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		travel = _trek(stage, body, _hilt(stage, game.job.sword), armed)
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
-	elif _habits.puzzled > 0.0 and not _comes_back(game, body):
+	elif _habits.puzzled > 0.0 and not _comes_back(body):
 		# Get away from whoever did that until we know where it is, unless we've lost our head too.
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
 		_ambles(game, body, seat, -signf(gap.x) if gap.length() < DUEL and not _habits.panics() else _stays_up(stage, body, _habits.stroll()))
 		return
-	elif not armed and not (rival and _comes_back(game, body)):
+	elif not armed and not (rival and _comes_back(body)):
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
 		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and body.sword.away < BOUT and _sees(stage, body, rival):
 			travel = _trek(stage, body, rival.pos)
@@ -769,8 +767,8 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 
 
 # Whether our sword is on its way back, or about to be.
-func _comes_back(game: Series, body: Fighter) -> bool:
-	return body.sword.called or body.calling > 0.0 or (game.perks and game.perks.brings_back(body))
+func _comes_back(body: Fighter) -> bool:
+	return body.sword.called or body.calling > 0.0
 
 
 # Whether to run for the power-up that's on the map. One that's close is worth it even to somebody who'd lose another for it.
@@ -956,7 +954,7 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 		# They'd only give it away.
 		return false
 	var odds := TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS
-	if (body.has(Perks.Perk.RETURN) and far > TOSS_SAFE) or (body.other and body.other.in_hand()):
+	if body.other and body.other.in_hand():
 		# There's little to lose.
 		odds *= TOSS_FREE
 	if _rng.randf() > odds * _habits.tosses:
@@ -2115,10 +2113,9 @@ func _caught(stage: Arena, body: Fighter, seat: Controls.Seat) -> Vector2:
 				return blast.pos
 			time += Foresight.BEAT
 	for fuse: Perks.Fuse in humming:
-		var middle := stage.wrap_point(fuse.at + (fuse.sword.velocity * fuse.left if fuse.flies else Vector2.ZERO))
-		var off := stage.delta(middle, ahead.at(fuse.left))
-		if off.length() < fuse.reach + TO_SPARE and fuse.left + 0.03 >= ahead.dashing and stage.shot_cover(middle, off).fraction > 1:
-			return middle
+		var off := stage.delta(fuse.at, ahead.at(fuse.left))
+		if off.length() < fuse.reach + TO_SPARE and fuse.left + 0.03 >= ahead.dashing and stage.shot_cover(fuse.at, off).fraction > 1:
+			return fuse.at
 	return Vector2.INF
 
 

@@ -2,7 +2,7 @@
 
     python tools\\odds.py OUT                             everyone gets three random ones, for 3000 rounds
     python tools\\odds.py OUT --carry=0,0,0,3             one player with three against three with none
-    python tools\\odds.py OUT --only=GIANT+TWIN+RETURN    these against random ones
+    python tools\\odds.py OUT --only=GIANT+TWIN+HOOK      these against random ones
     python tools\\odds.py OUT --rules=perks:0             without any, to compare how long a round takes
 
 Four computer players fight every round (tests/odds.gd), each for himself, so somebody ordinary wins a quarter of them. It
@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 GAME = Path(__file__).resolve().parent.parent
-NAMES = ["DOUBLE", "TWIN", "GIANT", "SPLIT", "RETURN", "BOUNCE", "PIERCE", "BLAST"]  # In the order of Perks.Perk.
+NAMES = ["DOUBLE", "TWIN", "GIANT", "SPLIT", "HOOK", "BOUNCE", "PIERCE", "BLAST"]  # In the order of Perks.Perk.
 CHUNK = 100  # Rounds for one Godot. Small ones keep every core busy until the end.
 
 
