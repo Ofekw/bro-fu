@@ -55,13 +55,13 @@ const CLEARS := 66.0
 # How far it is from one splash to the next for somebody who runs through the river.
 const STEP := 34.0
 # How wide the ring is round the place where somebody is about to land, and round the feet of whoever they land on, and half as
-# wide as its line, all in pixels. The first has a paler colour as well. Then how many seconds it takes one to come or go, and
-# how long the one in a pit stays lit once they're down there.
+# wide as its line, all in pixels. The first has a paler colour as well. Then how wide the one in a pit is while it's lit, and
+# how many seconds it takes one to come or go.
 const AIM := Vector2(21.0, 1.0)
 const PREY := Vector2(28.0, 1.8)
 const PALER := 0.25
+const LIT := 26.0
 const BLINK := 0.08
-const GLOWS := 0.15
 # Whoever is this much faster upwards than a tick ago has jumped off anew, in pixels a second.
 const LEAPS := 60.0
 
@@ -86,12 +86,12 @@ var slams := false
 class Aim:
 	var at := Vector2.ZERO
 	var pit: Relief.Pit
-	## How much of it shows, how much of the way down is behind them, whether it's on somebody's head, and how brightly it's lit,
-	## all from 0 to 1.
+	## How much of it shows, how much of the way down is behind them, and whether it's on somebody's head, all from 0 to 1. And
+	## whether it's lit.
 	var shows := 0.0
 	var full := 0.0
 	var prey := 0.0
-	var glow := 0.0
+	var lit := false
 	## How many seconds they've been in the air since they jumped off, and how fast they went up a tick ago.
 	var aloft := 0.0
 	var rising := 0.0
@@ -346,7 +346,7 @@ func _lay(laps: float, crumbs: float, everyone: Array[Fighter]) -> void:
 
 # Where people are going to come down there's a thin ring in their colour on the ground, and it fills up until they're there. If
 # they come down on somebody it goes round that one's feet instead, much bolder and with four wedges that point at it. Computers have
-# that one too when it's a person they come down on. In a pit it lights up as they land.
+# that one too when it's a person they come down on. In a pit it's lit for just as long as Jump springs them straight out of it.
 func _aim(flat: Overlay, dt: float) -> void:
 	var series := flat.series
 	var relief := _arena.relief
@@ -357,6 +357,7 @@ func _aim(flat: Overlay, dt: float) -> void:
 		if body.id not in _aims:
 			_aims[body.id] = Aim.new()
 		var aim := _aims[body.id]
+		var person := series.controls.seats[body.id].source != Controls.CPU
 		# On the ground, or on somebody's head.
 		var down := body.ground != null or body.hang > 0.0
 		var lands := down and aim.aloft > 0.0
@@ -365,37 +366,37 @@ func _aim(flat: Overlay, dt: float) -> void:
 		var prey := series.players.find(body.prey)
 		# How high it is where their boots stop.
 		var low := INF
+		var was_lit := aim.lit
+		aim.lit = false
 		# While the canyon turns, and until they're down after that, they have an arrow for it. See landing.gd.
-		if body.hp > 0 and not down and not _arena.turn and body.id not in flat._landing.marks:
-			var person := series.controls.seats[body.id].source != Controls.CPU
-			if prey >= 0 and (person or series.controls.seats[body.prey].source != Controls.CPU):
+		if body.hp > 0 and not _arena.turn and body.id not in flat._landing.marks:
+			if down:
+				pass
+			elif prey >= 0 and (person or series.controls.seats[body.prey].source != Controls.CPU):
 				aim.at = series.fighters[prey].center()
 				aim.pit = relief.pit_at(aim.at)
 				low = relief.under(aim.at) + Slopes.HEAD
-			elif person:
-				# Wherever somebody falls into a pit, they end up near its middle, even if they've just been thrown in and can't do
-				# anything about it.
-				var dazed := body.daze > 0.0
-				var spot := body.center() if dazed else body.landing
-				aim.pit = relief.pit_at(spot) if spot.is_finite() else null
-				if aim.pit or spot.is_finite() and not dazed:
-					aim.at = aim.pit.at if aim.pit else spot
-					low = relief.under(aim.at)
-		if is_finite(low):
+			elif person and body.landing.is_finite():
+				# Wherever somebody falls into a pit, they end up near its middle.
+				aim.pit = relief.pit_at(body.landing)
+				aim.at = aim.pit.at if aim.pit else body.landing
+				low = relief.under(aim.at)
+			aim.lit = person and prey < 0 and aim.pit != null and Slopes.ripe(body)
+		if aim.lit:
+			aim.full = 1.0
+			aim.prey = 0.0
+		elif is_finite(low):
 			aim.full = aim.aloft / maxf(aim.aloft + maxf(Slopes._until(body, low), 0.0), 0.001)
-			aim.glow = 0.0
 			aim.prey = minf(aim.prey + dt / BLINK, 1.0) if prey >= 0 else 0.0
 		elif lands:
 			aim.full = 1.0
-			aim.glow = float(aim.shows > 0.0 and body.ground and Slopes.sunk(body))
-		else:
-			aim.glow = move_toward(aim.glow, 0.0, dt / GLOWS) if body.ground else 0.0
-		aim.shows = move_toward(aim.shows, float(is_finite(low) or aim.glow > 0.0), dt / BLINK)
+		# The light comes and goes at once, because it says when to press.
+		aim.shows = move_toward(1.0 if aim.lit else 0.0 if was_lit else aim.shows, float(aim.lit or is_finite(low)), dt / BLINK)
 		if aim.shows > 0.0:
 			var ink: Color = Look.CREW[body.id][0]
-			var wide := lerpf(AIM.x, PREY.x, aim.prey)
+			var wide := LIT if aim.lit else lerpf(AIM.x, PREY.x, aim.prey)
 			rings.append(Vector4(aim.at.x, aim.at.y, -wide if aim.pit else wide, aim.shows))
-			fills.append(Vector4(relief.under(aim.at), aim.full, aim.prey, aim.glow))
+			fills.append(Vector4(relief.under(aim.at), aim.full, aim.prey, float(aim.lit)))
 			colors.append(Color(ink.lerp(Color.WHITE, PALER * (1.0 - aim.prey)), lerpf(AIM.y, PREY.y, aim.prey)))
 		else:
 			aim.prey = 0.0

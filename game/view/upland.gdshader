@@ -54,7 +54,7 @@ uniform vec4 brink : source_color; // the line round it. a is how wide that is, 
 uniform vec3 gloom; // what's left in there where the sun doesn't reach
 uniform vec4 wells[2]; // pits that have only just opened, until the ground is built anew: where, how wide they are by now, and how much wider the line round them is than it will be
 uniform vec4 marks[4]; // where people are about to land: where, how wide the ring is, less than 0 for one down in a pit, and how much of it shows
-uniform vec4 fills[4]; // how high the ground is there, how full the ring is, how much of the wedges round it shows and how brightly it's lit
+uniform vec4 fills[4]; // how high the ground is there, how full the ring is, how much of the wedges round it shows and whether it's lit
 uniform vec4 inks[4]; // and the colour of each. a is half as wide as its line, in pixels
 
 const vec3 WARMTH = vec3(0.39825, 0.41816, 0.81642); // where the light comes from for 1
@@ -65,6 +65,7 @@ const float DEEP = 40.0;
 const float POOL = 0.6; // how dark it is inside a ring
 const vec2 FILL = vec2(0.6, 0.8); // and how much of their colour comes into it, on open ground and round somebody's feet
 const float WEDGE = 14.0; // how long the wedges round it are, in pixels
+const float SHINE = 0.5; // how much of the light in a pit is left where its floor meets its side
 
 varying vec3 place;
 varying vec3 slant;
@@ -330,9 +331,14 @@ void fragment() {
 			off -= extent * floor(off / extent + 0.5);
 			float from = length(off);
 			float wide = abs(marks[i].z);
+			float bright = fills[i].w;
+			vec3 ink = mix(inks[i].rgb, vec3(1.0), bright);
+			// The light in a pit comes up its side as well, and it's brightest in the middle of the floor.
+			shown = mix(shown, ink, marks[i].w * bright * SHINE * own.w * own.w);
 			// Their colour grows from the middle of the dark until it's as wide as the ring, and that's when they land.
-			shown = mix(shown, shown * shadow, marks[i].w * POOL * smoothstep(-blur, blur, wide - from));
-			shown = mix(shown, inks[i].rgb, marks[i].w * mix(FILL.x, FILL.y, fills[i].z) * smoothstep(-blur, blur, wide * fills[i].y - from));
+			shown = mix(shown, shown * shadow, marks[i].w * (1.0 - bright) * POOL * smoothstep(-blur, blur, wide - from));
+			float much = mix(mix(FILL.x, FILL.y, fills[i].z), 1.0 - SHINE * from / wide, bright);
+			shown = mix(shown, ink, marks[i].w * much * smoothstep(-blur, blur, wide * fills[i].y - from));
 			float line = abs(from - wide) - inks[i].a;
 			if (fills[i].z > 0.0) {
 				// A wedge from each corner with its tip in the ring: how far out this is that way, and how far to the side of it.
@@ -340,8 +346,8 @@ void fragment() {
 				line = min(line, max((nook.y - nook.x * 0.6) * 0.86, nook.x - WEDGE) + (1.0 - fills[i].z) * 9.0);
 			}
 			// The dark on both sides keeps it apart from ground in much the same colour.
-			shown = mix(shown, shown * shadow, marks[i].w * 0.7 * (1.0 - smoothstep(-blur, blur, line - 1.4)));
-			shown = mix(shown, mix(inks[i].rgb, vec3(1.0), fills[i].w), marks[i].w * (1.0 - smoothstep(-blur, blur, line)));
+			shown = mix(shown, shown * shadow, marks[i].w * (1.0 - bright) * 0.7 * (1.0 - smoothstep(-blur, blur, line - 1.4)));
+			shown = mix(shown, ink, marks[i].w * (1.0 - smoothstep(-blur, blur, line)));
 		}
 	}
 	ALBEDO = mix(shown, haze, smoothstep(45.0, 150.0, away.y) * 0.85);
