@@ -1170,6 +1170,17 @@ func _words() -> void:
 			_fail("Somebody is knocked out and their rival has something to say on %s, not %d" % [duel.ears.when(line + "ko"), due])
 		duel.ears.free()
 
+	# Nobody complains while the clock counts down to sudden death.
+	for left: float in [3.5, 2.5]:
+		var duel := Duel.new(root, 600)
+		duel.game.elapsed = duel.game.sudden - left
+		duel.ears.event(&"disarm", 0, 1, Stage.MIDDLE, 0)
+		for i: int in 40:
+			duel.ears.tick(STEP, duel.game)
+		if duel.ears.when(line + "robbed").is_empty() != (left < 3.0):
+			_fail("Somebody loses their sword %.1f seconds before sudden death and says %s" % [left, duel.ears.told])
+		duel.ears.free()
+
 	# Once somebody has started they finish the word, whatever goes off meanwhile, unless they're knocked out themselves.
 	for gone: bool in [false, true]:
 		var duel := Duel.new(root, 600)
@@ -1251,6 +1262,30 @@ func _noon() -> void:
 		_fail("A stone and then the ropes throw somebody back with %s" % ears.told)
 	ears.free()
 
+	# Only what matters more comes close to either. Everything else steps back at once, even if nothing else could make it, and
+	# is softer for a moment.
+	for strike: StringName in [&"clack", &"tock_low", &"tock_high", &"toll"]:
+		duel = Duel.new(root, 600)
+		ears = duel.ears
+		var kill := ears.play(&"ko_burst")
+		var perk := ears.play(&"perk_twin")
+		var fetch := ears.play(&"fetch_deep")
+		ears.call(&"_hold", &"dive", Stage.MIDDLE, func() -> bool: return true)
+		var dive: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
+		var before := [kill.volume_db, perk.volume_db]
+		var most := ears.play(strike).volume_db - Sound.NEWER
+		if [kill.volume_db, perk.volume_db] != before or not is_equal_approx(fetch.volume_db, most) or dive.volume_db > most + 0.01:
+			_fail("When %s strikes, a kill and a power-up go from %s dB to %.1f and %.1f, and what should be at %.1f is at %.1f and %.1f" % [
+				strike, before, kill.volume_db, perk.volume_db, most, fetch.volume_db, dive.volume_db])
+		for later: bool in [false, true]:
+			for news: StringName in [&"cut", &"ko_blow", &"perk_giant", &"home", &"disarm"]:
+				var by: float = ears.play(news).volume_db - ears.call(&"_plan", news)[1] - Sound.PLACED_DB
+				if not is_equal_approx(by, 0.0 if later or news != &"disarm" else Sound.CLEAR_DB):
+					_fail("%s after %s, %s is this much louder: %.1f" % ["Some time" if later else "Right", strike, news, by])
+			for i: int in ceili(Sound.CLEAR / STEP) + 1:
+				ears.tick(STEP, duel.game)
+		ears.free()
+
 	# As long after that as between two ticks everybody is back at once, on the first beat of a phrase and on top of the rock.
 	# If the round is over by then, only the calm layer plays, and the next one doesn't have to wait for anything.
 	for story: String in ["nothing", "a pause", "a fall", "the end"]:
@@ -1286,7 +1321,8 @@ func _noon() -> void:
 		ears.free()
 
 	# All that is for a match's first sudden death and for any that could settle it. For the others the band only takes a step
-	# back at the last tick. After the bell it's in front again on a beat, with the closing layer and on top of the rock.
+	# back at the last tick, and that and the bell are louder. After the bell it's in front again on a beat, with the closing
+	# layer and on top of the rock.
 	for story: String in ["the next one", "a fall", "match point", "a new match", "one that never came"]:
 		duel = Duel.new(root, 600)
 		ears = duel.ears
@@ -1301,6 +1337,7 @@ func _noon() -> void:
 			elif again and story == "match point":
 				game.scores[0] = game.to_win - 1
 			ears.told.clear()
+			ears.lifts.clear()
 			heard.clear()
 			dips.clear()
 			for i: int in 340:
@@ -1314,7 +1351,10 @@ func _noon() -> void:
 				heard.append(_layers(music))
 				dips.append(music.get(&"_dip"))
 		var all := Vector4(1, 1, 0, 0)
-		if story not in ["the next one", "a fall"]:
+		var lone := story in ["the next one", "a fall"]
+		if ears.lifts != ({&"tock_high": [Sound.LONE_DB], &"toll": [Sound.LONE_DB]} if lone else {&"tock_high": [0.0, 0.0], &"tock_low": [0.0], &"toll": [0.0]}):
+			_fail("Sudden death again, with %s: the clock and the bell are this much louder: %s" % [story, ears.lifts])
+		if not lone:
 			if ears.told != {&"tock_high": [60, 180], &"tock_low": [120], &"toll": [240]} or heard.slice(80, 295).any(func(one: Vector4) -> bool: return one != Vector4.ZERO):
 				_fail("After %s nobody stops for sudden death: %s, %s" % [story, ears.told, heard[170]])
 		else:
