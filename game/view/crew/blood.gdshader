@@ -7,7 +7,7 @@ render_mode unshaded, cull_back, fog_disabled, skip_vertex_transform;
 // nothing has to move it each frame.
 // Origin: where it starts. X: the speed of its front. Y: when it was born, how long it lasts (less
 // than 0 if it ends by landing, so that it doesn't shrink first) and how wide it is.
-// Z: a dice roll, how much the air slows it, and how long after its front its tail sets off.
+// Z: a dice roll (and one more if it's a hasty rope), how much the air slows it, and how long after its front its tail sets off.
 // Colour: when each of a rope's first four beads lands, in seconds from its birth. The rest of the
 // tail is too fine to come down.
 uniform float beads = 1.0;
@@ -15,6 +15,8 @@ uniform float beads = 1.0;
 uniform float lag = 0.0;
 // Roughly how long a rope holds together.
 uniform float snap = 0.2;
+// And how much of that a hasty one does.
+uniform float hasty = 0.42;
 uniform float clock;
 uniform float pull;
 // The middle of the picture and the size of the map. The world wraps, so draw whichever copy is
@@ -64,6 +66,7 @@ vec3 fly(float s, float age, vec3 start, vec3 go, vec3 traits, out vec3 way) {
 float holds(float k, vec3 traits) {
 	float back = k / max(beads - 2.0, 1.0);
 	float share = traits.y > 0.0 ? mix(0.3, 0.7, back) : mix(1.0, 0.35, back);
+	share *= traits.x >= 1.0 ? hasty : 1.0;
 	return k < -0.5 || k > beads - 1.5 ? 0.0 : snap * share * mix(0.6, 1.3, roll(fract(traits.x), k + 17.0));
 }
 

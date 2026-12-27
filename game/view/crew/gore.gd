@@ -112,6 +112,10 @@ const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.
 # once, as if it had left this many seconds ago.
 const FAN := 0.35
 const SOONER := 0.05
+# A blade makes a spray and no jet, all of it away from whoever swung it. For each of its waves: when it leaves, how many ropes
+# next to each other, how fast the one in the middle is, how wide they are and how fast they rise. And how far to either side.
+const SPRAYS := [[0.0, 9, 1700.0, 9.0, 90.0], [0.04, 6, 950.0, 10.0, 200.0]]
+const FANNED := 0.22
 
 
 # A stream as thick as an arm: where it starts, which way it goes, how much it has of a whole body's
@@ -142,6 +146,7 @@ class Gush:
 	var step := 0
 	# How far all of it strays from the jets.
 	var wild := 1.0
+	var cut := false
 	var jets: Array[Jet] = []
 
 
@@ -853,12 +858,12 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 			# A thin sheet of it is out already, because the jets only get going on the next tick.
 			_now = _clock - SOONER
 			for i: int in 5:
-				var go := (shot * -0.6 if cut and i > 2 else shot) * _dice.randf_range(1300, 1900) * fast
-				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), _dice.randf_range(4, 6), 0.055 if neck else 0.02, 0.24, 8.0)
+				var go := shot * _dice.randf_range(1300, 1900) * fast
+				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), 10.0 if cut and i == 0 else _dice.randf_range(4, 6), 0.055 if neck else 0.02, 0.24, 8.0)
 			_now = _clock
 		if cut:
-			# And a little where the blade went in. He has been in two for a while, so none of it takes its time.
-			gush.jets.append(Jet.new(at - shot * 6.0, -shot, share * 0.3, fast * 0.7))
+			# He has been in two for a while, so none of it takes its time.
+			gush.cut = true
 			gush.born = _clock - SOONER
 	_gushes.append(gush)
 	if not _lay and wreck.bro < 0:
@@ -876,14 +881,14 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 			var near := 1.0 - there.length() / reach
 			if body.hp > 0 and near > 0.0:
 				Model.soaked[body.id] = minf(SOAKED, Model.soaked.get(body.id, 0.0) + SOAKED * near * share)
-	# Tongues round the root of each jet, which the air stops short, and a little that splashes back.
+	# Tongues round the root of each jet, which the air stops short, and a little that splashes back, but never at a blade.
 	for i: int in roundi(6 * share):
 		var jet := gush.jets[i % gush.jets.size()]
-		var way := jet.way.rotated(_dice.randf_range(-0.25, 0.25) * gush.wild)
+		var way := jet.way.rotated(_dice.randf_range(-FANNED, FANNED) if gush.cut else _dice.randf_range(-0.25, 0.25) * gush.wild)
 		_now = _clock + jet.late
-		_rope(jet.at, way * 1500.0 * jet.fast * _dice.randf_range(0.4, 1.0), _dice.randf_range(10, 15), 0.03, _dice.randf_range(0.16, 0.28), 8.0)
+		_rope(jet.at, way * 1500.0 * jet.fast * _dice.randf_range(0.4, 1.0), _dice.randf_range(10, 15) * (0.65 if gush.cut else 1.0), 0.03, _dice.randf_range(0.16, 0.28), 8.0)
 	_now = _clock
-	if neck:
+	if neck or gush.cut:
 		return
 	for i: int in roundi(3 * share):
 		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7) * gush.wild)
@@ -918,25 +923,28 @@ func _gush() -> void:
 		for jet: Jet in gush.jets:
 			_now = gush.born + jet.late
 			if gush.step == 1:
-				_jet(jet, gush.wild)
+				if gush.cut:
+					_fan(jet)
+				else:
+					_jet(jet, gush.wild)
 				if _lay:
-					_splash(jet)
+					_splash(jet, gush.cut)
 				continue
 			if gush.step == 2:
 				# Threads that get ahead of the jet.
 				for i: int in roundi(5 * jet.share):
 					var go := jet.way.rotated(_dice.randf_range(-0.3, 0.3) * gush.wild) * _dice.randf_range(700, 1500) * jet.fast
-					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10), LIFE, 0.0, go.y)
+					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10), LIFE, 0.0, go.y, gush.cut)
 			else:
 				# A plume, which leans the same way. It's low, or it would hang in front of everybody.
 				for i: int in roundi(5 * jet.share):
 					var go := jet.way * jet.fast * _dice.randf_range(250, 650)
-					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)) * gush.wild, _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12), LIFE, 0.0, go.y)
+					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)) * gush.wild, _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12), LIFE, 0.0, go.y, gush.cut)
 			# And half of a mist of small ones.
 			for i: int in int(26 * jet.share):
 				var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 260)
 				if i % 8 or gush.wild < 1.0:
-					go = jet.way.rotated(_dice.randf_range(-0.35, 0.35) * gush.wild) * _dice.randf_range(200, 1300) * jet.fast
+					go = jet.way.rotated(_dice.randf_range(-0.35, 0.35) * (0.8 if gush.cut else gush.wild)) * _dice.randf_range(200, 1300) * jet.fast
 				_drop(jet.at, Vector2(go.x, go.y + up * 120.0), _wide(2.2, 6.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
 	_now = _clock
 	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 3)
@@ -965,13 +973,32 @@ func _jet(jet: Jet, wild: float) -> void:
 		_fall(jet.at, Vector3(go.x, go.y, go.y - lift.y), _dice.randf_range(8, 14))
 
 
+# What comes out of a cut: ropes that fan out, those in the middle first, and soon break into drops, and heavy drops that hardly
+# get away from him.
+func _fan(jet: Jet) -> void:
+	var side := jet.way.orthogonal()
+	var lift := Vector2(0, -surfaces.down)
+	var start := _now
+	for wave: Array in SPRAYS:
+		_now = start + wave[0]
+		var count := maxi(2, roundi(wave[1] * jet.share * (0.7 if _lay else 1.0)))
+		for i: int in count:
+			var aside := (i + _dice.randf_range(0.2, 0.8)) / count * 2.0 - 1.0
+			var go: Vector2 = jet.way.rotated(aside * FANNED) * wave[2] * jet.fast * (1.0 - 0.5 * absf(aside)) * _dice.randf_range(0.6, 1.05)
+			_rope(jet.at + side * aside * 5.0, go + lift * wave[4], wave[3] * _dice.randf_range(0.7, 1.25), 0.06, LIFE, 0.0, go.y, true)
+	_now = start
+	for i: int in roundi(8 * jet.share):
+		var go := jet.way.rotated(_dice.randf_range(-1.6, 1.6) * FANNED) * _dice.randf_range(260, 900) * jet.fast
+		_fall(jet.at, Vector3(go.x, go.y + lift.y * _dice.randf_range(60, 260), go.y), _dice.randf_range(8, 15))
+
+
 # A string of blood. See blood.gdshader, which flies it. With no drag its beads come down and leave
-# marks. Otherwise it's gone after "life" seconds.
-func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0, south := 0.0) -> void:
+# marks. Otherwise it's gone after "life" seconds. A hasty one breaks into drops much sooner.
+func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0, south := 0.0, hasty := false) -> void:
 	var slot := _ropes.take(_now, life)
 	var dice := _dice.randf()
 	_ropes.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, _dice.randf_range(-12, 12)),
-		Vector3(_now, life, wide), Vector3(dice, drag, delay), Vector3(at.x, at.y, 0)))
+		Vector3(_now, life, wide), Vector3(dice + float(hasty), drag, delay), Vector3(at.x, at.y, 0)))
 	for bead: int in FALLS:
 		_ends[slot * FALLS + bead] = NEVER
 	_mark(slot)
@@ -1218,10 +1245,11 @@ func _stamp(at: Vector2, wide: float, way: Vector2) -> void:
 
 
 # On the canyon's back there's ground to paint: one long splash the way the blow went, up to the first cliff.
-func _splash(jet: Jet) -> void:
+func _splash(jet: Jet, cut := false) -> void:
 	var from := Vector2(jet.at.x, _over)
 	var high := surfaces.floor_at(from)
-	var count := roundi(11 * jet.share)
+	# Few enough after a cut to lie apart, or they'd look like one red stripe.
+	var count := roundi((7 if cut else 11) * jet.share)
 	for i: int in count:
 		var share := (i + _dice.randf()) / count
 		var way := jet.way.rotated(_dice.randf_range(-0.32, 0.32) * (0.3 + share))

@@ -1,0 +1,35 @@
+{
+ "on": "arm",
+ "minutes": 20,
+ "commands": [
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/two/day",
+   "--seed=103",
+   "--light=day",
+   "--view=3d",
+   "--clip=off",
+   "--crop=screen",
+   "--at=go:1+30,slash:2@1,go:1+200",
+   "--lead=0",
+   "--every=1",
+   "--cells=1"
+  ],
+  [
+   "python",
+   "tools/capture.py",
+   "OUT/two/night",
+   "--seed=106",
+   "--light=night",
+   "--view=3d",
+   "--clip=off",
+   "--crop=screen",
+   "--at=go:1+30,slash:2@1,go:1+200",
+   "--lead=0",
+   "--every=1",
+   "--cells=1"
+  ]
+ ],
+ "revs": {}
+}
