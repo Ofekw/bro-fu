@@ -880,16 +880,20 @@ func _check_plans() -> void:
 
 # It warns of a fall a few seconds in, or right after the first one goes down, once it knows how high everything will be.
 # There it lies until the round is over, however long that takes. If the round is over sooner, it falls on the next map.
+# In a duel it comes sooner.
 func _check_falls() -> void:
 	var out := 0.5
 	var seen := 0
+	var duels := 0
 	for key: int in 24:
-		var game := _match(key, _tilting(key % 4 < 2), 4)
+		var duel := key % 3 == 0
+		var game := _match(key, _tilting(key % 4 < 2), 2 if duel else 4)
 		if game._plan != Series.Plan.FALL:
 			continue
 		seen += 1
-		var window := Arena.FIRST_FALL
-		if seen % 2:
+		duels += int(duel)
+		var window := Arena.DUEL_FALL if duel else Arena.FIRST_FALL
+		if seen % 2 and not duel:
 			_ticks(game, roundi(out / STEP))
 			game.fighters[3].hp = 0
 			window = Vector2.ONE * (out + Arena.AFTERSHOCK)
@@ -907,8 +911,8 @@ func _check_falls() -> void:
 			_fail("Seed %d: warned of the fall after %.2f s, not %s, with the heights done: %s" % [key, told[0][0], window, told[0][5]])
 		if absf(told[1][0] - told[0][0] - Series.HEADS_UP) > 2 * STEP:
 			_fail("Seed %d: it falls %.2f s after the warning" % [key, told[1][0] - told[0][0]])
-	if seen < 6:
-		_fail("Only %d of 24 matches begin with a map it falls over on" % seen)
+	if seen < 6 or not duels:
+		_fail("Only %d of 24 matches begin with a map it falls over on, and %d of those are duels" % [seen, duels])
 	for warned: bool in [false, true]:
 		var key := 0
 		var game := _match(key, _tilting(), 2)

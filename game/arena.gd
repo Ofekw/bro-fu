@@ -63,6 +63,8 @@ const PATIENCE := 2.0
 # that comes earlier. They've crossed swords by then, and there are still three or four of them.
 const FIRST_FALL := Vector2(2.5, 5.0)
 const AFTERSHOCK := 0.3
+# In a duel the first one out ends the round, and one in five would be over by then.
+const DUEL_FALL := Vector2(1.2, 2.5)
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
 # How long after a round stone gets going its way is worked out for before that, in seconds.
@@ -1202,8 +1204,9 @@ func wind(timed: bool, fall := false) -> void:
 	_restless.seed = map_seed ^ 0x4D8B7
 	_rest = NEXT_TIMED_STIR if timed else NEXT_STIR
 	if fall:
+		var wait := DUEL_FALL if _players == 2 else FIRST_FALL
 		_stir = Rules.World.TILT
-		_stir_in = _restless.randf_range(FIRST_FALL.x, FIRST_FALL.y)
+		_stir_in = _restless.randf_range(wait.x, wait.y)
 	else:
 		_wind(FIRST_TIMED_STIR if timed else FIRST_STIR)
 
