@@ -33,6 +33,8 @@ const PACES := {
 	Act.RUN: Vector2(10.1, 0), Act.LEAP: Vector2(8, -16), Act.FALL: Vector2(6, 14), Act.FLIP: Vector2(8, -14),
 	Act.DASH: Vector2(28, 0), Act.DROP: Vector2(0, 14),
 }
+# The same for the legs of somebody who really runs somewhere. That's faster than they get anywhere, or it would be a stroll.
+const JOG := 6.0
 
 
 class Actor extends RefCounted:
@@ -54,6 +56,8 @@ class Actor extends RefCounted:
 	var into := -1.0
 	# How long its hand has been up through the floor, or -1 for somebody who isn't in their grave.
 	var rises := -1.0
+	# How far the canyon lies on its back under it, up to 1. Then it turns to where it goes, and not only left and right.
+	var lain := 0.0
 	# Freezes it in the middle of its act, and how long it has been like that.
 	var stopped := false
 	var rests := 0.0
@@ -164,7 +168,7 @@ func clear() -> void:
 
 
 # Wants a fighter on a spot, "pixels" tall and facing one side. The page says so every tick for as
-# long as the fighter should stay, and may change its "down", "tempo", "aim", "into", "rises" and "stopped" too, or have
+# long as the fighter should stay, and may change its "down", "tempo", "aim", "into", "rises", "lain" and "stopped" too, or have
 # the model swing its sword.
 func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, side := 1.0) -> Actor:
 	var actor := hire(id)
@@ -185,6 +189,7 @@ func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, sid
 	actor.aim = Vector2.ZERO
 	actor.into = -1.0
 	actor.rises = -1.0
+	actor.lain = 0.0
 	actor.stopped = false
 	actor.model.swing(INF)
 	actor.asked = true
@@ -264,12 +269,16 @@ func _move(actor: Actor, dt: float, still: bool) -> void:
 	var size := actor.size if still else move_toward(model.scale.x, actor.size, dt * 12.0)
 	model.scale = Vector3.ONE * size
 	model.aim = actor.aim if actor.aim and actor.share >= 1.0 else Vector2(side, 0)
+	if actor.lain > 0.0 and model.lain <= 0.0:
+		# It turns from wherever it's looking now.
+		model._front = model.aim.angle()
+	model.lain = actor.lain
 	var pace: Vector2 = PACES.get(act, Vector2.ZERO) * Vector2(side, 1)
 	if act == Act.DASH:
 		pace = model.aim * pace.length()
 	if still:
 		# Let it settle into the pose once, and leave it there.
-		var pose := [act, side, actor.down, actor.rises >= 0.0, model.figure.armed, model.swipe, actor.aim]
+		var pose := [act, side, actor.down, actor.rises >= 0.0, model.figure.armed, model.swipe, actor.lain, actor.aim]
 		if pose != actor.pose:
 			var turned := actor.pose and pose.slice(0, -1) == actor.pose.slice(0, -1)
 			actor.pose = pose
@@ -286,7 +295,17 @@ func _move(actor: Actor, dt: float, still: bool) -> void:
 	dt *= actor.tempo
 	var moved := (model.position - before) / size
 	var shift := Vector2(moved.x, -moved.y)
-	if actor.share < 1.0:
+	if actor.lain > 0.0:
+		# There a pace goes over the ground, with down towards us.
+		shift = Vector2(moved.x, moved.z)
+		pace = shift / dt
+		if act == Act.RUN and shift:
+			pace = pace.normalized() * JOG
+			shift = pace * dt
+			model.aim = pace.normalized()
+		model.risen = moved.y
+		model.rises = moved.y / dt
+	elif actor.share < 1.0:
 		pace = shift / dt
 	elif act == Act.RUN or act == Act.DASH:
 		# It runs on the spot, so its loose clothes have to be told how fast it goes.

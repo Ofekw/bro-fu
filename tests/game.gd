@@ -975,8 +975,8 @@ func _sword_settings() -> void:
 	_key(KEY_O)
 	var screen := game.settings
 	var titles: Array[String] = []
-	if not screen.hint().contains("2.5D"):
-		_fail("The first thing in the settings must say that it's about 2.5D, not '%s'" % screen.hint())
+	if not screen.label(0).contains("2.5D"):
+		_fail("The first thing in the settings must say that it's about 2.5D, not '%s'" % screen.label(0))
 	for each: Settings.Page in screen.pages():
 		titles.append(screen.title(screen.page))
 		if each != screen.page:

@@ -55,7 +55,7 @@ const LABELS := {
 	&"start_form": ["STARTING SUIT", "EVERYONE GETS THE SAME ONE. RANDOM PICKS A NEW ONE FOR EACH MAP", Icon.MASK],
 	&"warm_up": ["WARM UP", "THE FIRST ROUNDS ARE EASY: ONE BIG SHOT PER PRESS", Icon.FLAME],
 	&"start_shield": ["STARTING SHIELD", "EVERYONE SURVIVES THE FIRST HIT", Icon.SHIELD],
-	&"tilt": ["TILT WORLD", "", Icon.TILT],
+	&"tilt": ["TILT WORLD (2.5D)", "", Icon.TILT],
 	&"restless": ["RESTLESS CANYON", "THE CANYON TURNS BY ITSELF, ABOUT ONCE A ROUND", Icon.TURN],
 	&"disarms": ["EVERY CUT KILLS", "", Icon.SKULL],
 	&"respawn": ["RESPAWN TIME", "HOW LONG YOU'RE OUT. OFF: UNTIL THE NEXT MAP", Icon.AGAIN],
@@ -99,10 +99,10 @@ const LABELS := {
 }
 # What TILT WORLD does, by what it's set to.
 const TILT_HINTS := {
-	Rules.Tilt.NEVER: "2.5D IS OFF: THE CANYON NEVER FALLS ONTO ITS BACK",
-	Rules.Tilt.SOMETIMES: "2.5D NOW AND THEN: THE CANYON FALLS ONTO ITS BACK",
-	Rules.Tilt.FALLS: "2.5D EVERY ROUND: THE CANYON FALLS ONTO ITS BACK",
-	Rules.Tilt.ALWAYS: "ALWAYS 2.5D: THE CANYON LIES ON ITS BACK FROM THE START",
+	Rules.Tilt.NEVER: "THE CANYON NEVER FALLS ONTO ITS BACK",
+	Rules.Tilt.SOMETIMES: "NOW AND THEN THE CANYON FALLS ONTO ITS BACK",
+	Rules.Tilt.FALLS: "EVERY ROUND THE CANYON FALLS ONTO ITS BACK",
+	Rules.Tilt.ALWAYS: "THE CANYON LIES ON ITS BACK FROM THE START",
 }
 # What to do in each game, in the order of Rules.Mode.
 const GOALS := [
@@ -358,11 +358,9 @@ func hint() -> String:
 # What a rule does in a sword fight, where that's something else than with guns or depends on what it's set to.
 func _sword_hint(key: StringName) -> String:
 	match key:
-		&"tilt":
-			var line: String = TILT_HINTS[draft.tilt]
-			if draft.mode == Rules.Mode.PAY and draft.tilt in [Rules.Tilt.SOMETIMES, Rules.Tilt.FALLS]:
-				return line.get_slice(":", 0) + ", BUT NOT IN GOLDEN SWORD"
-			return line
+		&"tilt" when draft.mode == Rules.Mode.PAY and draft.tilt in [Rules.Tilt.SOMETIMES, Rules.Tilt.FALLS]:
+			return "NOT IN GOLDEN SWORD. THERE THE CANYON STAYS UP"
+		&"tilt": return TILT_HINTS[draft.tilt]
 		&"disarms": return "LOSE YOUR SWORD, THEN LOSE YOUR HEAD" if draft.disarms else "ONE CUT AND YOU'RE OUT, EVEN WITH A SWORD IN YOUR HAND"
 		&"respawn" when draft.mode == Rules.Mode.LAST: return "FOR THE OTHER GAMES. IN LAST MAN STANDING YOU STAY OUT"
 		&"respawn": return "HOW LONG YOU'RE OUT" if draft.respawn else "1 SEC FOR TWO PLAYERS, 2 FOR MORE"

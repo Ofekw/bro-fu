@@ -72,6 +72,7 @@ func _run() -> void:
 	_dug_out()
 	_acted_out()
 	_fenced_out()
+	_tipped_over()
 	await _where_to()
 	_signs()
 	_tried_out_loud()
@@ -3479,6 +3480,73 @@ func _fenced_out() -> void:
 			_fail("With one cut %s, somebody with a sword must go through this: %s" % ["enough" if at_once else "too few", acts])
 		if demo._kit:
 			_fail("Only the page of the power-ups may put any on the sword, but it still has %s" % [demo._kit])
+
+
+# TILT WORLD shows what it does: the canyon falls onto its back, he runs into the picture and back, and it gets up again, unless
+# it always lies there. He turns to where he runs and has a shadow for as long as it isn't up. It's back up on any other row and
+# once the settings are closed.
+func _tipped_over() -> void:
+	const LIES := 13.0
+	_fresh_3d(true)
+	_key(KEY_O)
+	var screen := game.settings
+	var canyon: Variant = game.hud._lobby.canyon
+	var demo: Variant = game.hud._lobby.demo
+	var star: Variant = game.hud._lobby.cast.hire(0).model
+	screen.page = Settings.Page.MATCH
+	var row: int = Settings.SWORD_ROWS[Settings.Page.MATCH].find(&"tilt")
+	for tilt: Rules.Tilt in [Rules.Tilt.NEVER, Rules.Tilt.SOMETIMES, Rules.Tilt.FALLS, Rules.Tilt.ALWAYS]:
+		screen.index = row + 1
+		_ticks(60)
+		screen.index = row
+		screen.draft.tilt = tilt
+		var went: Array[bool] = []
+		var deepest := 0.0
+		var off := 0.0
+		var most := -1.0
+		var least := 1.0
+		var unlike := 0
+		for i: int in 480:
+			_ticks(1)
+			if demo.since > demo.TIPS:
+				break
+			unlike += int(demo._shade.visible != (canyon.rise > 0.0))
+			if canyon.rise > LIES or is_zero_approx(canyon.rise):
+				var lies: bool = canyon.rise > LIES
+				if not went or went.back() != lies:
+					went.append(lies)
+			if canyon.rise > LIES:
+				deepest = minf(deepest, star.position.z)
+				most = maxf(most, sin(star._front))
+				least = minf(least, sin(star._front))
+				# The eye sways a little.
+				var drawn := game.stage.camera.unproject_position(star.global_position)
+				off = maxf(off, drawn.distance_to(canyon.on_screen(star.position)))
+		var name_ := screen.value(row)
+		var wanted: Array = {Rules.Tilt.NEVER: [false], Rules.Tilt.ALWAYS: [false, true]}.get(tilt, [false, true, false])
+		if went != wanted:
+			_fail("With %s the canyon must lie on its back like this: %s, not %s" % [name_, wanted, went])
+		if tilt and (deepest > -12.0 or least > -0.9 or most < 0.9):
+			_fail("With %s he must run into the picture and back out, looking where he goes, not to %.1f with a look from %.1f to %.1f" % [name_, deepest, least, most])
+		if off > 12.0:
+			_fail("While the canyon lies there, he's %.1f pixels away from where he's said to be" % off)
+		if unlike:
+			_fail("With %s his shadow was there without the canyon on its back, or the other way round, for %d ticks" % [name_, unlike])
+	_key(KEY_S)
+	_ticks(40)
+	if canyon.rise:
+		_fail("On the next row the canyon must be back up, not %.1f high" % canyon.rise)
+	_key(KEY_W)
+	screen.draft.still = true
+	_ticks(2)
+	var stands: Transform3D = star.global_transform
+	_ticks(60)
+	if canyon.rise < LIES or star.global_transform != stands or not demo._shade.visible:
+		_fail("Without motion the canyon must just lie there, and he must just stand there with his shadow")
+	_key(KEY_ESCAPE)
+	_ticks(40)
+	if game.settings or canyon.rise or demo._shade.visible:
+		_fail("Once the settings are closed, the canyon must be back up and the shadow gone")
 
 
 # The controls guide shows one move at a time. Every button is there to try: the page turns to its move, and the fighter

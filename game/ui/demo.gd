@@ -58,15 +58,38 @@ const SHOWN := 2.5
 const SWITCH := Vector2(1120, 320)
 const SIZE := 1.12
 const PRESS := 0.3
+# How high the eye climbs when the canyon falls onto its back, how long it is until it falls again, how long it takes to run
+# round on it, and how wide and how deep half of that round is.
+const RISE := 14.0
+const TIPS := 6.1
+const LAP := 3.2
+const ROUND := Vector2(2.3, 7.0)
+# How wide half of a fighter's shadow is there, how high it lies, so that no tile of the ledge sticks out of it, and how high up
+# they are when it's as small and faint as it gets.
+const SHADE := 2.3
+const OVER := 0.13
+const ALOFT := 3.0
+
+# A shadow like the ones in a match. Its own alpha is how far in from the edge a point is.
+const SHADE_CODE := "
+shader_type spatial;
+render_mode unshaded, blend_mul, cull_disabled, depth_draw_never;
+uniform vec3 shade : source_color; // what it leaves of a colour
+uniform float power = 1.0;
+void fragment() {
+	ALBEDO = mix(vec3(1.0), shade, power * smoothstep(0.0, 0.28, COLOR.a));
+}
+"
 
 var canyon: Canyon
 var cast: Cast
 var bolts: Bolts
 # How long this act has been going on, its number for the cast, and the twist the lobby has to act
-# out, or 0.
+# out, or 0. And how high the lobby has to put the eye.
 var since := 0.0
 var place := 10000
 var twist := 0
+var rise := 0.0
 # The rule and its value. A new one starts the act over with a hop.
 var _said := []
 var _arrived := false
@@ -83,6 +106,7 @@ var _thick := 0.0
 var _pillar := Lineup.Riser.new()
 var _shield := Node3D.new()
 var _beam: Node3D
+var _shade: MeshInstance3D
 var _gift := Gift.new()
 # The gold, who has it in their arms, or -1 for nobody, and since when.
 var _ingot := Ingot.new()
@@ -106,7 +130,7 @@ func _init() -> void:
 
 
 func chores() -> Array[Callable]:
-	var list: Array[Callable] = [_build_pillar, _build_shield, _build_beam, _gift.build, _ingot.build]
+	var list: Array[Callable] = [_build_pillar, _build_shield, _build_beam, _build_shade, _gift.build, _ingot.build]
 	return list
 
 
@@ -141,10 +165,13 @@ func rest(dt: float, still: bool) -> void:
 	_pillar.tick(dt, still)
 
 
-# After the cast's tick: the line between the two fists, the shield round the fighter and the gold in somebody's arms.
+# After the cast's tick: the line between the two fists, the shield round the fighter, the shadow under them and the gold in
+# somebody's arms.
 func follow() -> void:
 	if _beam:
 		join(_beam, cast, 2, 0, _thick)
+	if _shade:
+		_cast_shade()
 	if _shield.visible:
 		_shield.position = cast.hire(0).model.position + Vector3(0, SMALL / Cast.PIXELS * 0.5, 1.2)
 		_shield.rotation.z = -since * SPIN
@@ -167,6 +194,7 @@ func _tidy() -> void:
 		_lost.visible = false
 	_thick = 0.0
 	twist = 0
+	rise = 0.0
 	_pillar.up = false
 	_shield.visible = false
 	_gift.visible = false
@@ -195,7 +223,9 @@ func _act(settings: Settings, dt: float) -> void:
 		_shoot(1 if on else 0, dt)
 		return
 	if settings.page == Settings.Page.WORLDS:
-		if i and on:
+		if i == Rules.World.TILT and on:
+			_tip(false, dt)
+		elif i and on:
 			twist = i
 		else:
 			_stand()
@@ -205,7 +235,7 @@ func _act(settings: Settings, dt: float) -> void:
 		return
 	match settings.rows()[i]:
 		&"tilt" when draft.tilt:
-			twist = Rules.World.TILT
+			_tip(draft.tilt == Rules.Tilt.ALWAYS, dt)
 		&"restless" when on:
 			twist = Rules.World.SWING
 		&"disarms":
@@ -266,7 +296,14 @@ func _stand() -> void:
 
 # The fighter looks at the settings unless it's told to turn round.
 func _ask(spot: Vector3, tall: float, act := Act.IDLE, side := -1.0) -> Cast.Actor:
-	return cast.ask(0, place, spot, tall, act, side)
+	var star := cast.ask(0, place, spot, tall, act, side)
+	star.lain = _lies()
+	return star
+
+
+# How far the canyon lies on its back right now, up to 1.
+func _lies() -> float:
+	return clampf(canyon.rise / RISE, 0.0, 1.0)
 
 
 # Whether a loop has just got to this moment. It counts a hair early, or a moment that falls right on a tick could come twice.
@@ -327,6 +364,41 @@ func _show_off(mask: int, i: int, on: bool) -> void:
 	elif not i and pool:
 		_kit = [pool[int(since / SHOWN) % pool.size()]]
 	_slash()
+
+
+# The canyon falls onto its back and throws him into the air. What was a wall is now a floor, and he runs into the picture and
+# back out. Then it gets up again, unless it's always meant to lie there. He sets out the way he was looking and comes back
+# looking at the settings again.
+func _tip(always: bool, dt: float) -> void:
+	const GOES := 0.5
+	const LANDS := 1.15
+	const STANDS := 1.65
+	const UP := 5.55
+	const HIGH := 2.2
+	const BOUNCE := 0.8
+	rise = RISE
+	if not dt:
+		_stand()
+		return
+	var beat := since if always else fposmod(since, TIPS)
+	# Slowly at first and then faster and faster, like anything that falls over.
+	var fallen := clampf((beat - GOES) / (LANDS - GOES), 0.0, 1.0)
+	rise *= (cosh(3.0 * fallen) - 1.0) / (cosh(3.0) - 1.0)
+	rise -= BOUNCE * sin(PI * clampf((beat - LANDS) / 0.12, 0.0, 1.0))
+	if passes(LANDS, beat, dt):
+		canyon.crumble(Vector3(HOME.x, 0, 0.4), 3.0, 10, true)
+	var thrown := (beat - LANDS) / (STANDS - LANDS)
+	var turn := TAU * (beat - STANDS) / LAP
+	if thrown >= 0.0 and thrown < 1.0:
+		# He only turns over once there's room for his head.
+		_ask(HOME + Vector3(0, HIGH * 4.0 * thrown * (1.0 - thrown), 0), SMALL,
+			Act.LEAP if thrown < 0.2 else Act.FLIP if thrown < 0.9 else Act.FALL)
+	elif turn >= 0.0 and (always or turn < TAU):
+		_ask(HOME + Vector3(-sin(turn) * ROUND.x, 0, (cos(turn) - 1.0) * ROUND.y), SMALL, Act.RUN)
+	else:
+		_stand()
+		if not always:
+			rise *= 1.0 - smoothstep(STANDS + LAP, UP, beat)
 
 
 # Somebody gets cut. That costs them their sword first and their life the next time, or their life right away.
@@ -823,6 +895,27 @@ static func _in_ring(spot: Vector2, high: float) -> Vector3:
 func _build_beam() -> void:
 	_beam = line(canyon)
 	add_child(_beam)
+
+
+func _build_shade() -> void:
+	var soft := ShaderMaterial.new()
+	soft.shader = Canyon.shader(SHADE_CODE)
+	soft.set_shader_parameter(&"shade", Look.DAY.lying.shadow)
+	_shade = canyon.add(Canyon.flare(1.0, Color.WHITE, 1.0), Vector3.ZERO, soft, self)
+	_shade.rotation.x = -PI / 2
+	_shade.visible = false
+
+
+# On a canyon that lies on its back a shadow is all that says he stands on it, and not in front of a wall.
+func _cast_shade() -> void:
+	var lies := _lies()
+	_shade.visible = lies > 0.0 and cast.hire(0).model.visible
+	if _shade.visible:
+		var at := cast.hire(0).model.position
+		var high := clampf(at.y / ALOFT, 0.0, 1.0)
+		_shade.position = Vector3(at.x, OVER, at.z)
+		_shade.scale = Vector3.ONE * SHADE * lerpf(1.0, 0.62, high)
+		(_shade.material_override as ShaderMaterial).set_shader_parameter(&"power", lies * lerpf(0.85, 0.4, high))
 
 
 # A line one unit long and thick, for between two fists.

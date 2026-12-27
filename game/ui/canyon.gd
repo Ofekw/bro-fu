@@ -35,6 +35,8 @@ const CALMS := 0.6
 # How far the ledge sinks for the controls guide, as if the camera rose, and how long that takes.
 const DIP := 2.3
 const DIPS := 0.35
+# How far from the camera the dark stones in the corners are.
+const CLOSE := 16.0
 # How many shapes flying chips of rock come in, and how many there are of each.
 const SHAPES := 4
 const COPIES := 18
@@ -79,6 +81,9 @@ var calm := 0.0
 # Whether the ledge sinks to make room for somebody bigger, and how far it has, up to 1.
 var deep := false
 var sunk := 0.0
+# How much higher than usual the eye is, in units, for a canyon that has fallen onto its back. Whoever stands at z = 0 stays
+# where he is on the screen, and the ledge opens up behind him.
+var rise := 0.0
 var random := RandomNumberGenerator.new()
 var rock := ShaderMaterial.new()
 # Everything that glows shares this, so a browser only has to build it once.
@@ -144,22 +149,22 @@ func _settle(dt: float) -> void:
 	_dipped = move_toward(_dipped, float(deep), dt / DIPS)
 	sunk = smoothstep(0.0, 1.0, _dipped)
 	position.y = Stage.place(ORIGIN).y - DIP * sunk
-	_near.position.y = DIP * sunk
+	_near.position.y = DIP * sunk + rise * (1.0 - CLOSE / AWAY)
 
 
 # Points the camera at the scene. The lens shifts instead of the camera turning, so what stands
 # at z = 0 stays put while everything nearer or farther slides past it.
 func frame(camera: Camera3D) -> void:
-	var eye := _eye + _lean
+	var eye := _eye + _lean + Vector2(0, rise)
 	var near := Stage.NEAR / AWAY
 	camera.set_frustum(Stage.SCREEN.y / Stage.UNIT * near, -eye * near, Stage.NEAR, Stage.FAR)
 	camera.position = Stage.place(Stage.SCREEN * 0.5, AWAY) + Vector3(eye.x, eye.y, 0)
 
 
-# Where on the screen a point of the scene is, however far the ledge has sunk.
+# Where on the screen a point of the scene is, however far the ledge has sunk or the eye has risen.
 func on_screen(at: Vector3) -> Vector2:
 	var near := LENS / (AWAY - at.z)
-	return Vector2(ORIGIN.x + at.x * near, HORIZON + (EYE + DIP * sunk - at.y) * near)
+	return Vector2(ORIGIN.x + at.x * near, HORIZON - rise * Stage.UNIT + (EYE + rise + DIP * sunk - at.y) * near)
 
 
 # Throws a chip of rock, between the two sizes and most often near the smaller one.
@@ -438,10 +443,9 @@ func _cloud(pixel: Vector2, across: float, key: int, away: float) -> MeshInstanc
 # Dark stones close to the camera frame the corners: the pixel, the radius in pixels and the seed.
 func _boulders() -> void:
 	var shape := Shape.new()
-	var away := 16.0
 	for spec: Array in [[Vector2(-27, 40), 153, 2], [Vector2(1307, 27), 150, 4], [Vector2(-40, 673), 200, 3], [Vector2(1327, 687), 207, 6]]:
-		var middle := behind(spec[0], away)
-		var r: float = spec[1] * away / LENS
+		var middle := behind(spec[0], CLOSE)
+		var r: float = spec[1] * CLOSE / LENS
 		var faces := Carve.ball(1, 0.34, spec[2])
 		for i: int in range(0, faces.size(), 3):
 			var normal := (faces[i + 2] - faces[i]).cross(faces[i + 1] - faces[i]).normalized()

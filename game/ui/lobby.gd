@@ -30,6 +30,9 @@ const STAR := 150.0
 const CEILING := 11.9
 # How far into its act a fighter is shown when nothing may move.
 const POSED := 1.3
+# How fast the eye climbs at most when the canyon falls onto its back, and how fast it comes down again, in units a second.
+const CLIMBS := 75.0
+const SINKS := 30.0
 # When a fighter with a sword slashes, in seconds after turning round.
 const SLASHES := [0.25, 0.65]
 
@@ -133,6 +136,7 @@ func clear() -> void:
 	_heap.finish()
 	canyon.bold = true
 	canyon.deep = false
+	canyon.rise = 0.0
 	canyon.rest()
 
 
@@ -193,11 +197,9 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 			_act_world(demo.twist, Demo.HOME, Demo.SMALL, Demo.CEILING, -1.0, dt)
 		if demo.twist == Rules.World.SWING:
 			chase.x += sin(_since * 1.7) * 3.0
-		elif demo.twist == Rules.World.TILT:
-			# Up, to where the ledge can be seen from above, and down again.
-			chase.y += (1.0 - cos(_since * 1.7)) * 2.0
 	else:
 		demo.rest(dt, still)
+	canyon.rise = demo.rise if still else move_toward(canyon.rise, demo.rise, dt * (CLIMBS if demo.rise > canyon.rise else SINKS))
 	if view == View.GUIDE:
 		moves.tick(dt, still)
 	else:
