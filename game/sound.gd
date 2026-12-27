@@ -332,12 +332,11 @@ const UNSEEN: Array[StringName] = [&"draw", &"jump", &"flip", &"kick", &"land", 
 const BLOW_TIME := 0.09
 # While two blades are locked, or somebody has been cut and hasn't burst yet, only these can be heard.
 const LOCKED: Array[StringName] = [&"duel", &"kill", &"menu"]
-# A slash that only gets dirt, a fist that only gets air, a sword that only fell down, one that a fist or boots knock away,
-# two that meet in the air, somebody who dives, how they come down, and a canyon that turns without falling over.
+# A slash that only gets dirt, a fist that only gets air, a sword that only fell down, two that meet in the air, somebody
+# who dives, how they come down, and a canyon that turns without falling over.
 const DIRT_DB := -4.0
 const AIR_DB := -2.0
 const FELL_DB := -8.0
-const DROPPED_DB := -4.0
 const MIDAIR_DB := -3.0
 const DIVE_DB := -4.0
 const THUD_DB := -3.0
@@ -1229,13 +1228,10 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"thud": _soon(kind, at, THUD_DB)
 		&"knock":
 			_soon(&"sock", at)
-			_drop_sword(target, at)
 			if not _soft:
 				_down[target] = false
 		# The horn gets its shape back at the same time as they do.
-		&"boop":
-			_soon(kind, at)
-			_drop_sword(target, at)
+		&"boop": _soon(kind, at)
 		&"land" when _down.get(actor, true) == false:
 			_down[actor] = true
 			_soon(&"flop", at)
@@ -1261,11 +1257,12 @@ func _blade(kind: String, sword: Sword) -> StringName:
 	return StringName("%s_%s" % [kind, "gold" if sword.golden else BLADES[sword.owner % BLADES.size()]])
 
 
-# Their sword whirls away, as soon as the picture moves on. The golden one says so itself.
-func _lose(id: int, at: Vector2, lift := 0.0) -> void:
+# Their sword whirls away, as soon as the picture moves on. Only a blade does that to it, so everybody knows what has just
+# happened to them: after a fist or boots theirs only drops. The golden one says so itself.
+func _lose(id: int, at: Vector2) -> void:
 	var sword := _fighter(id).sword
 	if not _soft and not sword.golden:
-		_soon(_blade("lost", sword), at, lift, _size(id), TICK)
+		_soon(_blade("lost", sword), at, 0.0, _size(id), TICK)
 
 
 # Whether a rival is right under them. In a canyon that's lying down, that's right beside them. Among computers only somebody
@@ -1278,12 +1275,6 @@ func _looms(body: Fighter) -> bool:
 		if way.length() < UNDER if _series.arena.lies else absf(way.x) < UNDER and way.y * body.down > 0.0:
 			return true
 	return false
-
-
-# Whoever is knocked down lets go of theirs, if they've still got it.
-func _drop_sword(id: int, at: Vector2) -> void:
-	if _fighter(id).sword.in_hand():
-		_lose(id, at, DROPPED_DB)
 
 
 # It can be heard flying until it gets somewhere or somebody sends it back, and then it goes on a little higher.

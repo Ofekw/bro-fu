@@ -887,8 +887,8 @@ func _cuts() -> void:
 	duel.ears.free()
 
 
-# Whoever is punched can be heard to get up again, and the horn does that for boots. If they've still got their sword, they
-# drop it. Nothing about it sounds like a kill.
+# Whoever is punched can be heard to get up again, and the horn does that for boots. If they've still got their sword, it only
+# drops, because one that whirls away has been cut out of a hand. Nothing about it sounds like a kill.
 func _boops() -> void:
 	for case: int in 4:
 		var boots := case % 2 == 1
@@ -914,10 +914,11 @@ func _boops() -> void:
 		var up := ears.when(&"up")
 		if ears.when(&"boop" if boots else &"sock") != [down] or ears.when(&"flop").size() != int(not boots) or up.size() != int(not boots):
 			_fail("Somebody is down on tick %d and up on %d with %s" % [down, ears.now, ears.told])
-		elif ears.when(&"lost_glass") != ([down + 1] if armed else []):
-			_fail("Somebody %s a sword goes down on tick %d with %s" % ["with" if armed else "without", down, ears.told])
 		elif up and absi(ears.now - up[0] - roundi(Sound.WAKE / STEP)) > 1:
 			_fail("Somebody is up on tick %d, but shakes their head on %s" % [ears.now, up])
+		duel.run(60)
+		if ears.when(&"lost_glass") or ears.when(&"stick_glass").size() != 1:
+			_fail("The sword of somebody who goes down %s one on tick %d: %s" % ["with" if armed else "without", down, ears.told])
 		if ears.when(&"ko_blow") or ears.when(&"cut") or ears.when(&"windup"):
 			_fail("Nobody has died, but it sounds like it: %s" % ears.told)
 		ears.free()
@@ -2499,6 +2500,13 @@ func _rumbles() -> void:
 			_fail("Two %s that meet feel like %s" % ["swords" if swords else "fists", felt])
 		if play.call([[&"throw", 0, -1, swords]]).size() != swords:
 			_fail("A %s that's thrown feels like %s" % ["sword" if swords else "gun", felt])
+	# Whether somebody has lost their sword, been punched or been jumped on, they can count in their own hands.
+	var shakes := []
+	for kind: StringName in [&"disarm", &"knock", &"boop"]:
+		play.call([[kind, 3, 0]])
+		shakes.append(felt[3].filter(func(step: Vector3) -> bool: return step.length() > step.z).size())
+	if shakes != [3, 1, 2]:
+		_fail("A lost sword, a fist and boots are felt this many times: %s" % [shakes])
 	# Everyone feels the canyon turn, and most of all when it lands on its back. Then that was it, and the end of the turn
 	# adds nothing.
 	var hardest := []

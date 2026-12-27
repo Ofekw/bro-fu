@@ -22,8 +22,11 @@ const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8,
 const CLASH := [[0.3, 0.5, 0.05], [0.0, 0.0, Fighter.LOCK_TIME - 0.05], [0.9, 0.6, 0.16]]
 const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
 const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
-# A power-up is three steps up.
+# A power-up is three steps up, and a sword that's knocked out of their hand is three steps down. If somebody jumps on their
+# head, they're squashed, and then they pop up again.
 const GAIN := [[0.1, 0.4, 0.06], [0.0, 0.0, 0.04], [0.2, 0.7, 0.06], [0.0, 0.0, 0.04], [0.4, 1.0, 0.09]]
+const LOSS := [[0.8, 0.9, 0.08], [0.0, 0.0, 0.04], [0.4, 0.6, 0.06], [0.0, 0.0, 0.04], [0.1, 0.4, 0.06]]
+const SQUASH := [[0.5, 0.4, 0.12], [0.0, 0.0, Fighter.SQUASH_TIME - 0.2], [0.1, 0.6, 0.08]]
 # The whole canyon lands on its back.
 const FLAT := [[1.0, 0.8, 0.22]]
 const NOTHING := []
@@ -35,10 +38,10 @@ const FELT := {
 	&"clash": [KNOCK, KNOCK],
 	&"slash": [TAP, NOTHING],
 	&"parry": [KNOCK, TAP],
-	&"disarm": [KNOCK, KICK],
+	&"disarm": [KNOCK, LOSS],
 	&"fetch": [CLICK, NOTHING],
 	&"knock": [TAP, KICK],
-	&"boop": [TAP, KNOCK],
+	&"boop": [TAP, SQUASH],
 	&"butt": [KNOCK, KNOCK],
 	&"clonk": [TAP, KNOCK],
 	&"punt": [TAP, KNOCK],
