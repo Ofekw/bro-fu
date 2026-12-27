@@ -4,7 +4,7 @@ extends RefCounted
 # Each seat keeps its own, used by whichever device pilots it.
 # Menu commands keep fixed keys, so a rebind can never strand anyone in the lobby.
 
-const Ink = preload("res://game/ink.gd")
+const Letters = preload("res://game/ui/letters.gd")
 
 enum Side { DESK, PAD }
 
@@ -323,9 +323,9 @@ static func _key_word(code: int) -> String:
 
 
 static func drawable(name: String) -> bool:
-	# The pixel font has capitals, digits and a few marks; anything else draws blank.
+	# The game's letters are capitals, digits and a few marks; anything else draws blank.
 	for letter: String in name:
-		if letter != " " and Ink.GLYPHS.find(letter) < 0:
+		if letter != " " and not Letters.CUTS.has(letter):
 			return false
 	return true
 

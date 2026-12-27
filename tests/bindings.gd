@@ -35,7 +35,7 @@ func _initialize() -> void:
 
 
 func _check_labels() -> void:
-	# Every input the editor accepts must get a name that the pixel font can draw
+	# Every input the editor accepts must get a name that the game's letters can draw
 	# and that fits a binding cell without being cut.
 	var codes := {DESK: [], PAD: []}
 	for code: int in range(1, 0x7F) + range(KEY_SPECIAL, KEY_SPECIAL + 0x200):

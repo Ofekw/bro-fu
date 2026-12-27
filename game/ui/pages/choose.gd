@@ -4,7 +4,6 @@ extends RefCounted
 
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
-const Hud = preload("res://game/hud.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
@@ -15,6 +14,7 @@ const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
+const Ui = preload("res://game/ui/ui.gd")
 
 # How far the arrows stand from the last block's edge.
 const ARROW := 56.0
@@ -63,7 +63,7 @@ static func pick(point: Vector2, page: Controls.Page) -> int:
 	return -1
 
 
-static func draw(on: Hud, row: Row) -> void:
+static func draw(on: Ui, row: Row) -> void:
 	var worlds := on.page == Controls.Page.MODIFIERS
 	var chosen: int = on.modifier if worlds else _games().find(on.mode)
 	var table := buttons(on.page)
@@ -107,7 +107,7 @@ static func bubble(page: Controls.Page, chosen: int) -> Rect2:
 
 
 # The bubble comes with the block, from 0 to 1.
-static func _say(on: Hud, chosen: int, lift: float) -> void:
+static func _say(on: Ui, chosen: int, lift: float) -> void:
 	var seen := smoothstep(0.6, 1.0, lift)
 	if seen <= 0.0:
 		return
@@ -124,14 +124,14 @@ static func _say(on: Hud, chosen: int, lift: float) -> void:
 
 
 # Whether a modifier can turn up, on the corner of its sign.
-static func _tick(on: Hud, block: Plinth, lit: bool) -> void:
+static func _tick(on: Ui, block: Plinth, lit: bool) -> void:
 	var seen := smoothstep(0.7, 1.0, block.risen)
 	if seen > 0.0:
 		Menu.tick(on, lit, block.corner(), lerpf(16.0, 18.0, block.lift), seen)
 
 
 # The name under a block. The chosen one's is lit, and one that is switched off is dim.
-static func _name(on: Hud, i: int, chosen: bool, risen: float) -> void:
+static func _name(on: Ui, i: int, chosen: bool, risen: float) -> void:
 	var worlds := on.page == Controls.Page.MODIFIERS
 	var layout := _layout(on.page)
 	var count := _count(on.page)

@@ -1,18 +1,30 @@
-extends "res://game/hud.gd"
-## The interface over the 3D view. The pages that stand in the canyon and the match are new. The
-## others still draw the old way.
+extends Node2D
+## Everything drawn over the game: the pages that stand in the canyon, the settings, the controls guide, the break, and what a
+## match needs until its result.
 
+const Bindings = preload("res://game/bindings.gd")
 const Choose = preload("res://game/ui/pages/choose.gd")
+const Controls = preload("res://game/controls.gd")
+const Drill = preload("res://game/ui/drill.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
+const GuidePage = preload("res://game/ui/pages/guide.gd")
+const Icon = preload("res://game/ui/icons.gd")
 const Lobby = preload("res://game/ui/lobby.gd")
 const Look = preload("res://game/view/look.gd")
 const MatchHud = preload("res://game/ui/match_hud.gd")
 const Menu = preload("res://game/ui/menu.gd")
+const OptionsPage = preload("res://game/ui/pages/options.gd")
+const PausePage = preload("res://game/ui/pages/pause.gd")
 const Pen = preload("res://game/ui/pen.gd")
 const Results = preload("res://game/ui/pages/results.gd")
+const Rules = preload("res://game/rules.gd")
 const Seats = preload("res://game/ui/seats.gd")
+const Series = preload("res://game/series.gd")
+const Settings = preload("res://game/settings.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Switch = preload("res://game/ui/switch.gd")
+const Type = preload("res://game/ui/type.gd")
+const Page = Controls.Page
 
 # Something this many units wide broke through the ledge behind the menus or landed on it, at a point on the screen.
 signal crumbled(at: Vector2, wide: float)
@@ -37,6 +49,26 @@ var stage: Stage:
 		stage = value
 		stage.foyer.add_child(_lobby)
 		_match.enter(stage, stage.overlay, stage.camera)
+var controls: Controls
+var page := Page.TITLE
+var modifier := 0
+var settings: Settings
+var guide := false
+# What people try out in the guide.
+var drill := Drill.new()
+var options: Rules
+var gold_for_two := false
+# The device that called the current break, or Controls.EMPTY when it is open.
+var break_owner := Controls.EMPTY
+var series: Series
+var paused := false
+var mode: Series.Mode
+var notice := ""
+var time := 0.0
+# How long the match has been paused.
+var _held := 0.0
+# How long each player's badge still lights up, because they asked which one is theirs.
+var _card_flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _lobby := Lobby.new()
 var _match := MatchHud.new()
 # Whether the last thing somebody pressed was a key or a mouse button.
@@ -84,7 +116,7 @@ func _input(event: InputEvent) -> void:
 
 # Someone asked which fighter is theirs, so it jumps for joy.
 func identify(id: int) -> void:
-	super(id)
+	_card_flash[id] = 0.75
 	if not series:
 		_lobby.lineup.cheer(id)
 	elif id in series.players and series.phase != Series.Phase.DONE:
@@ -103,7 +135,25 @@ func standing() -> Array[int]:
 
 
 func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, frozen: bool, message: String) -> void:
-	super(dt, inputs, game, rules, frozen, message)
+	time += dt
+	controls = inputs
+	series = game
+	mode = rules
+	paused = frozen
+	_held = _held + dt if frozen else 0.0
+	notice = message
+	if not guide:
+		drill.reader = -1
+	elif drill.reader < 0:
+		drill.open(controls, options.bro_fu, options.dash_ways, _back_in())
+	else:
+		drill.tick(dt, options.still)
+	for id: int in _card_flash.size():
+		if (series and not paused) or controls.seats[id].source in [Controls.CPU, Controls.EMPTY]:
+			_card_flash[id] = 0.0
+		else:
+			_card_flash[id] = maxf(0.0, _card_flash[id] - dt)
+	queue_redraw()
 	Menu.keyboard = _typed or inputs.seat_of(Controls.WASD) >= 0
 	_match.refresh(dt, game, frozen, options.still)
 	if guide or settings:
@@ -138,11 +188,23 @@ func refresh(dt: float, inputs: Controls, game: Series, rules: Series.Mode, froz
 	stage.sky.position = _lobby.podium.sky
 
 
+# How somebody who's out gets back in, in this match or in the one the menu would start. It takes others to go on
+# without them, and a head takes a teammate too. In the menu nobody knows yet how many there will be.
+func _back_in() -> Drill.Again:
+	var players := series.players.size() if series else 4
+	if options.return_delay(mode) or players < 3:
+		return Drill.Again.NEVER
+	if options.zombies and (series.arena.night if series else options.light != Rules.Light.DAY):
+		return Drill.Again.CLIMB
+	var paired := series.pairs if series else not options.solo
+	return Drill.Again.HOP if options.hop_home and paired else Drill.Again.NEVER
+
+
 # Tells the line-up who is in, and which computer players make up the number.
 func _seat() -> void:
 	var lineup := _lobby.lineup
 	var least := Fighters.needed(mode, gold_for_two)
-	Fighters.level = options.skill if Fighters.Bindings.swords else -1
+	Fighters.level = options.skill if Bindings.swords else -1
 	lineup.level = Fighters.level if Fighters.leveled(controls, least) else -1
 	lineup.order = Fighters.order(controls, least)
 	lineup.pairs = controls.pairs()
@@ -155,24 +217,29 @@ func _seat() -> void:
 		lineup.coming |= 1 << id
 
 
-# Over a match there is no canyon, so nobody can act anything out.
+# Whether fighters act out what the page in front of them is about. Over a match there is no canyon, so nobody can.
 func _staged() -> bool:
 	return _lobby.visible and _lobby.view in [Lobby.View.SETTINGS, Lobby.View.GUIDE]
 
 
-func _act_over() -> void:
-	if _staged():
-		_lobby.demo.overlay(self, Switch.press(controls.seats[settings.seat]))
-
-
-# The match has its own layers for these.
-func _scoreboard() -> void:
-	pass
-
-
-func _callouts() -> void:
-	if series.phase == Series.Phase.DONE:
-		Results.draw(self, _lobby.podium)
+func _draw() -> void:
+	if not controls:
+		return
+	if guide:
+		GuidePage.draw(self, drill, controls, options, controls.pointer, notice, _staged())
+	elif settings:
+		OptionsPage.draw(self, settings, controls.pointer, notice, time, _staged())
+		if _staged():
+			_lobby.demo.overlay(self, Switch.press(controls.seats[settings.seat]))
+	elif paused:
+		PausePage.draw(self, controls, series, break_owner, _card_flash, notice, time, _held, options.still)
+	elif not series:
+		_setup()
+	else:
+		if series.phase == Series.Phase.DONE:
+			Results.draw(self, _lobby.podium)
+		if notice:
+			_notice()
 
 
 func _notice() -> void:

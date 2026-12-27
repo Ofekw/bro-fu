@@ -9,7 +9,7 @@ const Cpu = preload("res://game/cpu.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Powers = preload("res://game/powers.gd")
-const Hud = preload("res://game/hud.gd")
+const Lineup = preload("res://game/ui/lineup.gd")
 const Perks = preload("res://game/perks.gd")
 const STEP := 1.0 / 60.0
 const SCHEMES := ["cpu", "late", "person", "guest", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
@@ -1297,7 +1297,7 @@ func _scores() -> Dictionary:
 func _side(id: int) -> String:
 	if id < 0:
 		return "-"
-	return Hud.TEAM[id] if styles.size() == 4 and game.series.sides.size() == 2 else "P%d" % (id + 1)
+	return Lineup.SIDES[id] if styles.size() == 4 and game.series.sides.size() == 2 else "P%d" % (id + 1)
 
 
 # The copy of a spot that's in the picture. Older versions never moved the picture, so they have just the one.

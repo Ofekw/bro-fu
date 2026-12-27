@@ -9,7 +9,6 @@ const Carve = preload("res://game/ui/carve.gd")
 const Cast = preload("res://game/ui/cast.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Icon = preload("res://game/ui/icons.gd")
-const Ink = preload("res://game/ink.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
@@ -37,6 +36,7 @@ const LOWERED := Canyon.ORIGIN.y - (STONE.y - DEEP - SUNK) * Stage.UNIT
 const SIGNS := [[346.0, 2.06], [640.0, 2.06], [934.0, 2.06], [640.0, 2.3]]
 # The moon and the sun: the pixels they are at, how many pixels tall, and how many units back.
 const TEAMS := [Vector2(322, 150), Vector2(958, 150)]
+const SIDES := ["MOON", "SUN"]
 const EMBLEM := 300.0
 const BEHIND := 4.0
 # The team's name on each: the pixels its middle is at, how many pixels tall, and how many units it
@@ -451,7 +451,7 @@ func _name(team: int) -> void:
 	var size := Stage.UNIT * Canyon.AWAY / (Canyon.AWAY + BEHIND - PROUD)
 	var spot := Canyon.behind(NAMES[team], Canyon.AWAY + BEHIND - PROUD) - _emblems[team].stands
 	var tall := NAME / size
-	_word(Ink.TEAM[team], tall, spot - Vector3(0, tall * 0.5, 0), CHALK, 390 + team * 5, _emblems[team].node, BOLD_RIM)
+	_word(SIDES[team], tall, spot - Vector3(0, tall * 0.5, 0), CHALK, 390 + team * 5, _emblems[team].node, BOLD_RIM)
 
 
 func _emblem(team: int) -> void:

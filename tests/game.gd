@@ -5,10 +5,10 @@ const Series = preload("res://game/series.gd")
 const Controls = preload("res://game/controls.gd")
 const Settings = preload("res://game/settings.gd")
 const Bindings = preload("res://game/bindings.gd")
-const Hud = preload("res://game/hud.gd")
 const Perks = preload("res://game/perks.gd")
 const Rules = preload("res://game/rules.gd")
 const Stage = preload("res://tests/stage.gd")
+const Ui = preload("res://game/ui/ui.gd")
 const Arena = Series.Arena
 
 var game: Main
@@ -26,21 +26,19 @@ func _boot(path := "", swords := false) -> void:
 	game.swords = swords
 	game.settings_path = path
 	game.controls_path = "" if swords else _controls_file(path) # With swords it would be the player's own file.
-	game.stage_3d = false # The pixel checks in hud.gd read the flat picture.
 	root.add_child(game)
 	game.controls.pads.clear() # Nobody plays with the ones plugged into this computer.
 	game.set_physics_process(false)
 
 
 # The game as people get it, with their files in this folder and these options in the page's address.
-func _opened(folder: String, options: Array, in_3d := false) -> void:
+func _opened(folder: String, options: Array) -> void:
 	if game:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
 	game.asked = PackedStringArray(options)
 	game.settings_path = folder.path_join("house-rules.cfg")
 	game.controls_path = folder.path_join("controls.cfg")
-	game.stage_3d = in_3d
 	root.add_child(game)
 	game.controls.pads.clear()
 	game.set_physics_process(false)
@@ -63,6 +61,31 @@ func _play(device := Controls.WASD) -> void:
 func _ticks(count: int) -> void:
 	for i: int in count:
 		game.tick(1.0 / 60)
+
+
+# Clicks the button on the page in front that this key presses too.
+func _click_on(key: Key) -> void:
+	var table: Dictionary = Ui.TITLE
+	if game.paused:
+		table = Ui.PausePage.buttons(game.controls)
+	elif game.series:
+		table = Ui.Results.BUTTONS
+	elif game.page == Controls.Page.FIGHTERS:
+		table = Ui.Fighters.buttons(game.controls, game._needed())
+	elif game.page != Controls.Page.TITLE:
+		table = Ui.Choose.buttons(game.page)
+	if key in table:
+		_click((table[key] as Rect2).get_center())
+	else:
+		_fail("There's no button for %s to click on" % OS.get_keycode_string(key))
+
+
+# Clicks a place in the line-up, or one of the blocks a page has to choose from.
+func _click_choice(i: int) -> void:
+	if game.page == Controls.Page.FIGHTERS:
+		_click(Vector2(Ui.Fighters.Lineup.PLACES[i], 300))
+	else:
+		_click(Ui.Choose.Row.box(i, Ui.Choose._count(game.page), Ui.Choose._layout(game.page)).get_center())
 
 
 # Move the match into the shared room, shown a little smaller so clicks have to go through the view.
@@ -210,7 +233,7 @@ func _setup_pages() -> void:
 	_boot()
 	_key(KEY_F)
 	_pad(3, JOY_BUTTON_DPAD_UP)
-	_click(Vector2(1012, 544)) # Team key on Fighters, empty space on the title
+	_click(Vector2(Ui.Fighters.Lineup.PLACES[0], 300)) # A seat on Fighters, empty space on the title
 	_key(KEY_TAB)
 	if game.series or not game.controls.lineup().is_empty() or game.mode != Series.Mode.LAST:
 		_fail("Title inputs must not operate the roster or change mode")
@@ -249,7 +272,7 @@ func _setup_pages() -> void:
 	_fresh_game()
 	for press: int in 2:
 		_pad(8, JOY_BUTTON_START)
-	_click(Vector2(220, 190)) # Back from Modifiers
+	_click_on(KEY_ESCAPE) # Back from Modifiers
 	if game.page != Controls.Page.FIGHTERS or game.controls.seats[0].source != 8 or game.controls.seats[1].source != Controls.CPU:
 		_fail("Back must show the quick duel dealt to the requesting pad")
 	_key(KEY_ENTER)
@@ -363,7 +386,7 @@ func _quick_start() -> void:
 		match input:
 			"keyboard": _key(KEY_SPACE)
 			"pad": _pad(9, JOY_BUTTON_X)
-			"mouse": _click(Vector2(640, 578))
+			"mouse": _click_on(KEY_SPACE)
 		var device := 9 if input == "pad" else Controls.WASD
 		if not game.series or game.series.players != [0, 1] or game.controls.seats[0].source != device or game.controls.seats[1].source != Controls.CPU:
 			_fail("Title shortcut must deal a duel on the requesting %s" % input)
@@ -378,7 +401,7 @@ func _quick_start() -> void:
 	_key(KEY_ESCAPE)
 	_key(KEY_SPACE)
 	_pad(9, JOY_BUTTON_X)
-	_click(Vector2(640, 578))
+	_click_on(KEY_SPACE)
 	if game.series or game.page != Controls.Page.TITLE or game.controls.lineup() != [0] or game.controls.seats[0].source != 8:
 		_fail("Backing up with even one seat must disable every solo shortcut")
 	for pad: bool in [false, true]:
@@ -432,7 +455,7 @@ func _title_settings() -> void:
 	_pad(9, JOY_BUTTON_LEFT_SHOULDER)
 	Input.joy_connection_changed.emit(9, false)
 	_key(KEY_ESCAPE)
-	_click(Hud.SOLO.get_center())
+	_click_on(KEY_SPACE)
 	if not game.series or game.controls.seat_of(Controls.WASD) != 0 or game.controls.seats[1].source != Controls.CPU:
 		_fail("Cancelling after a temporary pad disconnect must not leave a CPU blocking Solo")
 	# Whoever saves a rule comes back to the title as it was. Whoever saves new buttons keeps the seat they belong to,
@@ -632,9 +655,9 @@ func _lobby_guide() -> void:
 	_key(KEY_H)
 	_key(KEY_G)
 	_key(KEY_ESCAPE)
-	_click(Vector2(1010, 638))
-	_click(Vector2(250, 348))
-	_click(Vector2(52, 50))
+	_click_on(KEY_H)
+	_click_choice(0) # The guide is in front, so nobody gets seated or greeted
+	_click(Ui.GuidePage.BUTTONS[KEY_ESCAPE].get_center())
 	_pad(7, JOY_BUTTON_DPAD_UP)
 	_play(7)
 	if not game.series or game.controls.humans() != [0, 2] or game.controls.seats[2].source != 7:
@@ -672,12 +695,12 @@ func _arrow(row: int, side: int) -> Vector2:
 
 func _mouse_setup() -> void:
 	_boot()
-	_click(Vector2(640, 470)) # Play
-	_click(Vector2(848, 324)) # Punch Run
-	_click(Vector2(640, 602)) # Fighters
-	_click(Vector2(247, 348)) # First empty slot
-	_click(Vector2(833, 444)) # CPU
-	_click(Vector2(215, 642)) # Settings
+	_click_on(KEY_ENTER) # Play
+	_click_choice(Series.Mode.RUN)
+	_click_on(KEY_ENTER) # On to the fighters
+	_click_choice(0)
+	_click_on(KEY_C)
+	_click_on(KEY_O)
 	if not game.settings or game.mode != Series.Mode.RUN or game.controls.lineup() != [0, 1]:
 		_fail("Mouse controls must select a mode, join, add a CPU and open the editor")
 		return
@@ -689,30 +712,30 @@ func _mouse_setup() -> void:
 	if game.settings or game.rules.ammo != 4 or game.rules.worlds or game.series:
 		_fail("Clicks on tabs, arrows and Save must edit the draft without starting play")
 		return
-	_click(Vector2(215, 642))
+	_click_on(KEY_O)
 	_click(_arrow(0, 1))
 	_click(Settings.CANCEL.get_center())
-	_click(Vector2(640, 642))
-	_click(Vector2(640, 642))
+	_click_on(KEY_ENTER)
+	_click_on(KEY_ENTER)
 	_ticks(69)
 	if not game.series or game.series.mode != Series.Mode.RUN or game.series.fighters[0].ammo != 4 or game.series.pulses:
 		_fail("Cancel must discard the last edit; Start must not leak a click into combat")
 		return
 	_key(KEY_ESCAPE)
-	_click(Vector2(640, 642))
+	_click_on(KEY_ENTER)
 	_ticks(1)
 	if game.paused or game.series.fighters[0].ammo != 4:
 		_fail("A mouse resume cannot also fire a shot")
 	var first := game.series
 	_ticks(5940)
-	_click(Vector2(636, 548))
+	_click_on(KEY_ENTER)
 	if game.series == first or game.series.mode != Series.Mode.RUN or game.series.map != 1:
 		_fail("Clicking Rematch must start a new series with the same selection")
 		return
 	_ticks(5940)
-	_click(Vector2(636, 599))
+	_click_on(KEY_ESCAPE)
 	if game.series or game.controls.lineup() != [0, 1]:
-		_fail("Clicking Lobby must return to the original cards")
+		_fail("Clicking Back must return to the fighters who were there")
 
 
 func _default_loadout() -> void:
@@ -760,7 +783,7 @@ func _mode_recall() -> void:
 		_pad(5, JOY_BUTTON_Y)
 	_key(KEY_ENTER)
 	var last := Main.Rules.WORLD_NAMES.size() - 2
-	_click(Hud.choice_rect(last, last + 1).get_center())
+	_click_choice(last)
 	_pad(5, JOY_BUTTON_DPAD_RIGHT) # Wrap to Low Gravity
 	_key(KEY_SPACE)
 	_fresh_game(path)
@@ -828,7 +851,7 @@ func _gold_takes_three() -> void:
 		_fail("With two seated, the mode button must step over Gold Rush")
 	_key(KEY_ESCAPE)
 	_pad(7, JOY_BUTTON_DPAD_LEFT)
-	_click(Hud.choice_rect(Series.Mode.PAY).get_center())
+	_click_choice(Series.Mode.PAY)
 	if game.mode != Series.Mode.RUN or game.notice_time <= 0.0:
 		_fail("With two seated, neither browsing back nor a click may pick Gold Rush")
 	_fresh_game()
@@ -879,7 +902,7 @@ func _sword_modes() -> void:
 	if picked != [Series.Mode.PAY, Series.Mode.SLAYER, Series.Mode.LAST]:
 		_fail("With swords, Tab has to go through three modes and back round, not %s" % [picked])
 	_key(KEY_ESCAPE)
-	_click(Hud.choice_rect(2, 3).get_center())
+	_click_choice(2)
 	if game.mode != Series.Mode.PAY:
 		_fail("The third card of three has to pick the Golden Sword, not %d" % game.mode)
 	_key(KEY_ENTER)
@@ -1449,7 +1472,7 @@ func _pause_controls() -> void:
 		_fail("Controls saved from pause must apply and persist")
 	if FileAccess.file_exists(path):
 		_fail("A save from pause must not write the house rules")
-	_click(Hud.PausePage.buttons(game.controls)[KEY_O].get_center())
+	_click_on(KEY_O)
 	if not game.settings or not game.settings.locked:
 		_fail("Clicking the pause Controls key must open the editor")
 	_key(KEY_ESCAPE)
@@ -1755,8 +1778,8 @@ func _break_ownership() -> void:
 	_key(KEY_ESCAPE)
 	if not game.paused or not game.series or game.notice != "ONLY P2 CAN END THE MATCH":
 		_fail("Only the player who paused may end the shift")
-	_click(Hud.PausePage.buttons(game.controls)[KEY_ENTER].get_center())
-	_click(Hud.PausePage.buttons(game.controls)[KEY_ESCAPE].get_center())
+	_click_on(KEY_ENTER)
+	_click_on(KEY_ESCAPE)
 	if not game.paused or not game.series:
 		_fail("Clicks are the keyboard player's, so they can't run P2's break either")
 	_key(KEY_O)
@@ -1897,17 +1920,16 @@ func _keycap_clicks_hold_nothing() -> void:
 	# A click on an on-screen key never sends a release, so it must not hold a binding.
 	_fresh_game()
 	game.next_seed = 108
-	game.controls.rebind(_layouts_with(Bindings.Side.DESK, 0, KEY_G)) # G is Move Left
-	_click(Hud.KEYPAD[KEY_G].get_center()) # Unseated: nothing to leave
-	_key(KEY_F)
+	game.controls.rebind(_layouts_with(Bindings.Side.DESK, 0, KEY_F)) # F is Move Left
+	_click_on(KEY_F)
 	if game.controls.seats[0].source != Controls.WASD or game.controls.seats[0].held:
-		_fail("A clicked G keycap must not carry G as held movement into a seat")
+		_fail("Clicking the sign to join must not carry its F as held movement into the seat")
 	_key(KEY_C)
 	_play()
 	_ticks(68)
 	_key(KEY_ESCAPE)
-	var under := Vector2(Hud.PausePage.places(game.controls)[0], Hud.PausePage.LIP)
-	_click(Hud.PausePage.Seats.leave(0, 0, under, Controls.WASD).box.get_center()) # Hidden during the guard
+	var under := Vector2(Ui.PausePage.places(game.controls)[0], Ui.PausePage.LIP)
+	_click(Ui.PausePage.Seats.leave(0, 0, under, Controls.WASD).box.get_center()) # Hidden during the guard
 	if game.controls.seats[0].source != Controls.WASD:
 		_fail("A hidden button to leave must not take a click")
 	_ticks(30)
@@ -2256,8 +2278,8 @@ func _fixed_view() -> void:
 	_play()
 	var bout := game.series
 	var overview := bout.arena.view
-	var shown := overview * Rect2(0, 88, bout.arena.width, bout.arena.height)
-	if not Rect2(0, 88, 1280, 632).grow(0.01).encloses(shown) or absf(shown.size.y - 632) > 0.01:
+	var shown := overview * Rect2(0, Arena.TOP, bout.arena.width, bout.arena.height)
+	if not Rect2(Vector2.ZERO, Arena.SCREEN).grow(0.01).encloses(shown) or absf(shown.size.y - Arena.SCREEN.y) > 0.01:
 		_fail("Wide must open with the whole map in view: %s" % shown)
 	_ticks(150)
 	var ray := Vector2(102, -57)

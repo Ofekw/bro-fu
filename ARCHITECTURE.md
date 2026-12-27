@@ -38,17 +38,17 @@ An hour of the day is one dictionary in `look.gd`, and `Look.apply()` repaints e
 
 The Compatibility renderer passes colours straight through, so shaders work in sRGB and a palette colour comes out exactly as written.
 
-## The flat view
+## Switches
 
-Matches are drawn in 3D. The old flat view is still there with `?view=2d` on the web build, `-- --view=2d` on the desktop, or by turning `stage_3d` off on `Main` before it enters the tree. It goes away once nothing in 3D borrows its drawing. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule. `stage_weather` (`?weather=1`, `--weather=1`) keeps one of the hour's kinds of weather for good, counted from 0 in the order of `weathers` in `look.gd`.
+`Main` has a few switches for its look. Set them before it enters the tree, in the page's address or on the command line. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule. `stage_weather` (`?weather=1`, `--weather=1`) keeps one of the hour's kinds of weather for good, counted from 0 in the order of `weathers` in `look.gd`.
 
-Two switches on `Main` change parts of the 3D view, also before it enters the tree. With `rock_3d` off (`?rock=flat`, `--rock=flat`) the rock and everything fixed to it, such as ledges, doors and crates, are drawn flat. `blood_3d` takes the fallen apart in 3D, and off (`?blood=flat`, `--blood=flat`) goes back to the flat picture's blood.
+Two more bring back parts of the old flat look. With `rock_3d` off (`?rock=flat`, `--rock=flat`) the rock and everything fixed to it, such as ledges, doors and crates, are drawn flat. `blood_3d` takes the fallen apart in 3D, and off (`?blood=flat`, `--blood=flat`) goes back to its blood.
 
 A browser builds a shader the first time something uses it, which can take half a second. `Stage` draws a speck of everything in the scene while the game loads, so have every material in the tree by the end of its `_ready()`.
 
 The engine also builds every 3D material four times over for scenes lit by a sky, before anything is drawn. Nothing here is, so the page (`html/head_include` in `export_presets.cfg`) gives the browser empty programs for those, which halves the wait on a first visit. Never give the 3D view an `Environment` with a sky: on the web everything in it would vanish.
 
-In 3D the game draws at the window's own resolution with 4x MSAA. In 2D it draws a 1280 x 720 picture and scales that up. Mouse positions and the interface count in 1280 x 720 either way.
+The game draws at the window's own resolution with 4x MSAA. Mouse positions and the interface count in 1280 x 720 whatever its size.
 
 ## Who owns what
 
@@ -59,7 +59,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 | 3D stage and world | `game/view/` except `crew/`, `game/main.gd`, `game/city.gd`, `project.godot`, `export_presets.cfg`, `.github/`, `licenses/`, this file |
 | Fighters | `game/view/crew/`, `game/crew.gd` |
 | Ground, maps, the 2D camera and the turning powers | `game/ground.gd`, `rock.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `punch_clock.gd`, `rules.gd`, `powers.gd` and their test suites |
-| Title, menus and HUD | `game/hud.gd`, `game/settings.gd`, `game/ui/`, `game/ink.gd` and the on-screen words in `game/main.gd` |
+| Title, menus and HUD | `game/settings.gd`, `game/ui/`, `game/ink.gd` and the on-screen words in `game/main.gd` |
 | Music, sound effects and rumble | `game/sound.gd`, `game/audio/`, `game/rumble.gd`, `tools/audio/`, the `_sound` and `_rumble` lines in `game/main.gd`, and `[audio]` in `project.godot` |
 | Playtest lab | `tests/drive.gd`, `tools/` |
 | Sword power-ups | `game/perks.gd`, `game/view/blade.gd`, `tests/perks.gd` |

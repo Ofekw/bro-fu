@@ -1,6 +1,5 @@
 extends Node2D
 
-const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Blades = preload("res://game/view/blades.gd")
 const Controls = preload("res://game/controls.gd")
@@ -8,7 +7,6 @@ const Cpu = preload("res://game/cpu.gd")
 const Field = preload("res://game/field.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
-const Hud = preload("res://game/hud.gd")
 const Look = preload("res://game/view/look.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
@@ -38,10 +36,7 @@ static var _cast: Array[int] = []
 var swords := true
 # What the page's address or the command line asks for, such as "guns=1". Tests put their own in before that, too.
 var asked := _options()
-# Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
-# ask with ?view=2d on the web and "-- --view=2d" on the desktop.
-var stage_3d := true
-# Draws the rock and everything fixed to it in 3D too. ?rock=flat or --rock=flat goes back to flat.
+# Draws the rock and everything fixed to it in 3D. ?rock=flat or --rock=flat goes back to flat.
 var rock_3d := true
 # -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
 var stage_night := -1
@@ -80,7 +75,7 @@ var notice := ""
 var notice_time := 0.0
 var _brains: Array[Cpu] = []
 var field: Field
-var hud: Hud
+var hud: Ui
 var _sound: Sound
 var _rumble: Rumble
 var _blades: Blades
@@ -151,49 +146,38 @@ func _ready() -> void:
 	controls.pads.assign(Input.get_connected_joypads())
 	for seat: Controls.Seat in controls.seats:
 		seat.pilot_changed.connect(_pilot_changed.bind(seat))
-	if _asked_for("view=2d"):
-		stage_3d = false
-	# The flat HUD needs a strip of its own.
-	Arena.strip = 0.0 if stage_3d else 88.0
 	if DisplayServer.get_name() != "headless":
-		if stage_3d:
-			if stage_night < 0:
-				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
-			for i: int in Look.HILLS.size():
-				if _asked_for("hills=" + Look.HILLS[i]):
-					Look.hills = i
-			stage = Stage.new()
-			stage.night_choice = stage_night
-			for i: int in 4:
-				if stage_weather < 0 and _asked_for("weather=%d" % i):
-					stage_weather = i
-			stage.weather.choice = stage_weather
-			stage.blood_3d = blood_3d and not _asked_for("blood=flat")
-			stage.solid = rock_3d and not _asked_for("rock=flat")
-			# The menus stand in the stage, so they join it before it gets everything ready to draw.
-			var ui := Ui.new()
-			ui.stage = stage
-			hud = ui
-			add_child(stage)
-			field = stage.overlay
-		else:
-			field = Field.new()
-			add_child(field)
-			hud = Hud.new()
+		if stage_night < 0:
+			stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
+		for i: int in Look.HILLS.size():
+			if _asked_for("hills=" + Look.HILLS[i]):
+				Look.hills = i
+		stage = Stage.new()
+		stage.night_choice = stage_night
+		for i: int in 4:
+			if stage_weather < 0 and _asked_for("weather=%d" % i):
+				stage_weather = i
+		stage.weather.choice = stage_weather
+		stage.blood_3d = blood_3d and not _asked_for("blood=flat")
+		stage.solid = rock_3d and not _asked_for("rock=flat")
+		# The menus stand in the stage, so they join it before it gets everything ready to draw.
+		hud = Ui.new()
+		hud.stage = stage
+		add_child(stage)
+		field = stage.overlay
 		if rules.swords:
 			_blades = Blades.new()
-			_blades.in_3d = stage_3d
+			_blades.in_3d = true
 			add_child(_blades)
 		_show_match()
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
 		_sound.debris = field.debris
-		if stage and stage.gore:
+		if stage.gore:
 			stage.gore.slapped.connect(_sound.slap)
-		if hud is Ui:
-			(hud as Ui).crumbled.connect(_sound.stone)
-			(hud as Ui).acted.connect(_sound.act)
+		hud.crumbled.connect(_sound.stone)
+		hud.acted.connect(_sound.act)
 		add_child(_sound)
 		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id, id % 2 if controls.pairs() else id))
 		_rumble = Rumble.new(controls)
@@ -232,8 +216,6 @@ func _owned(given: Rules) -> Rules:
 func _show_match() -> void:
 	if stage:
 		stage.show_match(series)
-	elif field:
-		field.show_match(series)
 	if _blades:
 		_blades.show_match(series)
 
@@ -261,7 +243,7 @@ func _input(event: InputEvent) -> void:
 	var stand_ins: Array[int] = []
 	controls.spare = -1
 	if seating:
-		stand_ins = (hud as Ui).standing()
+		stand_ins = hud.standing()
 		var next := Ui.Fighters.newcomer(controls)
 		if next >= 0:
 			controls.cursor = next # Whoever joins comes in where the sign is.
@@ -427,7 +409,7 @@ func _lets_in(event: InputEvent, device: int) -> bool:
 			return false
 		goes_on = button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_Y]
 		if id < 0:
-			id = Hud.PausePage.newcomer(controls)
+			id = Ui.PausePage.newcomer(controls)
 	elif series:
 		if button == JOY_BUTTON_BACK:
 			controls.wake(device)
@@ -572,7 +554,7 @@ func _guide_input(event: InputEvent) -> void:
 			JOY_BUTTON_Y when paused: key = KEY_ESCAPE
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		controls.pointer = event.position
-		key = Ui.Menu.find(Hud.GuidePage.BUTTONS, event.position)
+		key = Ui.Menu.find(Ui.GuidePage.BUTTONS, event.position)
 	match key:
 		KEY_H, KEY_ESCAPE: _close_guide()
 		KEY_M: _mute()
@@ -585,7 +567,7 @@ func _turns_page(event: InputEvent) -> bool:
 		return false
 	var move := -1
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		move = Hud.GuidePage.tile(hud.drill, event.position)
+		move = Ui.GuidePage.tile(hud.drill, event.position)
 		if move < 0:
 			return false
 	elif not (event is InputEventKey and Bindings.key_of(event) in [KEY_ENTER, KEY_KP_ENTER]) and not (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START):
@@ -605,60 +587,24 @@ func _close_guide() -> void:
 func _menu_click(point: Vector2) -> Controls.Cue:
 	if paused:
 		return _pause_click(point)
-	if series:
-		if stage:
-			var button := Ui.Results.key_at(point)
-			return Controls.Cue.NONE if button == KEY_NONE else controls.key_down(button, false, false, false)
-		if Hud.REMATCH.has_point(point):
-			return Controls.Cue.START
-		return Controls.Cue.BACK if Hud.LOBBY.has_point(point) else Controls.Cue.NONE
-	if stage and Ui.VIEWS.has(page):
+	if not series:
 		return _canyon_click(point)
-	for key: Key in Hud.COMMON:
-		if Hud.COMMON[key].has_point(point):
-			return controls.key_down(key, true, false, false)
-	if page == Page.TITLE:
-		if Hud.SOLO.has_point(point):
-			return Controls.Cue.SOLO
-		return Controls.Cue.START if Hud.PLAY.has_point(point) else Controls.Cue.NONE
-	if Hud.BACK.has_point(point):
-		return Controls.Cue.BACK
-	if page != Page.FIGHTERS:
-		if Hud.ADVANCE.has_point(point):
-			return Controls.Cue.START
-		if Hud.BROWSE.has_point(point):
-			return Controls.Cue.PREVIOUS if point.x < Hud.BROWSE.get_center().x else Controls.Cue.NEXT
-		if page == Page.MODIFIERS and Hud.TOGGLE.has_point(point):
-			return Controls.Cue.TOGGLE
-		var count := Rules.WORLD_NAMES.size() - 1 if page == Page.MODIFIERS else Rules.modes(rules.swords).size()
-		for i: int in count:
-			if Hud.choice_rect(i, count).has_point(point):
-				return _choose(i)
-		return Controls.Cue.NONE
-	for i: int in 4:
-		if Hud.card_rect(i).has_point(point):
-			return controls.select_card(i, true)
-	if Hud.SELECT.has_point(point):
-		return controls.select_next(-1 if point.x < Hud.SELECT.get_center().x else 1, true)
-	for key: Key in Hud.KEYPAD:
-		if Hud.KEYPAD[key].has_point(point):
-			# A click has no release, so it must never hold the key as a binding.
-			return controls.key_down(key, true, false, false)
-	return Controls.Cue.NONE
+	var button := Ui.Results.key_at(point)
+	return Controls.Cue.NONE if button == KEY_NONE else controls.key_down(button, false, false, false)
 
 
 # A click over a paused match.
 func _pause_click(point: Vector2) -> Controls.Cue:
-	var leaver := Hud.PausePage.leaver(point, controls)
+	var leaver := Ui.PausePage.leaver(point, controls)
 	if leaver >= 0:
 		controls.leave(leaver, false)
 		return Controls.Cue.LEAVE
-	var robot := Hud.PausePage.robot(point, controls)
+	var robot := Ui.PausePage.robot(point, controls)
 	if robot >= 0:
 		return _take_over(robot)
-	var button := Ui.Menu.find(Hud.PausePage.buttons(controls), point)
+	var button := Ui.Menu.find(Ui.PausePage.buttons(controls), point)
 	if button == KEY_NONE:
-		var chosen := Hud.PausePage.pick(point, controls)
+		var chosen := Ui.PausePage.pick(point, controls)
 		return Controls.Cue.NONE if chosen < 0 else controls.select_card(controls.card_order().find(chosen), false)
 	return controls.key_down(button, false, true, false)
 
@@ -676,7 +622,7 @@ func _take_over(robot: int) -> Controls.Cue:
 
 # Someone new gets the computer player the sign is at, wherever the choice was.
 func _offer(device: int) -> void:
-	var next := Hud.PausePage.newcomer(controls)
+	var next := Ui.PausePage.newcomer(controls)
 	if next >= 0 and controls.seat_of(device) < 0:
 		controls.cursor = next
 
@@ -699,6 +645,7 @@ func _canyon_click(point: Vector2) -> Controls.Cue:
 		KEY_A: return _walk(controls.cursor, -1) if page == Page.FIGHTERS else Controls.Cue.PREVIOUS
 		KEY_D: return _walk(controls.cursor, 1) if page == Page.FIGHTERS else Controls.Cue.NEXT
 		KEY_V: return _grade(point)
+	# A click has no release, so it must never hold the key as a binding.
 	return controls.key_down(button, true, false, false)
 
 
@@ -1151,11 +1098,7 @@ func tick(dt: float) -> void:
 	controls.end_tick()
 	if field:
 		if not paused and not frozen:
-			var still := settings.draft.still if settings else rules.still
-			if stage:
-				stage.tick(dt, still)
-			else:
-				field.tick(dt, still)
+			stage.tick(dt, settings.draft.still if settings else rules.still)
 		if _blades:
 			# The results have swords of their own, and nothing of the fight in front of them.
 			_blades.visible = series != null and series.phase != Series.Phase.DONE

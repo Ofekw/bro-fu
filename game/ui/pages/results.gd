@@ -2,7 +2,6 @@ extends RefCounted
 ## What lies flat over the columns once a match is over: who won, each side's score, and what to do next.
 
 const Badge = preload("res://game/ui/badge.gd")
-const Hud = preload("res://game/hud.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
@@ -10,6 +9,7 @@ const Pen = preload("res://game/ui/pen.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Series = preload("res://game/series.gd")
 const Type = preload("res://game/ui/type.gd")
+const Ui = preload("res://game/ui/ui.gd")
 
 # The buttons, by the key that presses each.
 const BUTTONS := {KEY_ENTER: Menu.MAIN, KEY_ESCAPE: Menu.OTHER, KEY_M: Menu.SOUND, KEY_F11: Menu.FULL}
@@ -67,7 +67,7 @@ static func key_at(point: Vector2) -> Key:
 	return Menu.find(BUTTONS, point)
 
 
-static func draw(on: Hud, podium: Podium) -> void:
+static func draw(on: Ui, podium: Podium) -> void:
 	var played := Icon.mode(on.mode, on.options.swords) + " " + on.options.mode_name(on.mode)
 	Type.draw(on, played, Vector2(28, 26), 20, Look.PAPER, Type.LEFT, 3.0, Look.INK)
 	_scores(on, podium)
@@ -102,7 +102,7 @@ static func slabs(podium: Podium) -> Array[Rect2]:
 
 # The best slab has its side's colour, and in a draw both of them do. As on the board during a match, two
 # scores meet in the middle and the players are outside.
-static func _scores(on: Hud, podium: Podium) -> void:
+static func _scores(on: Ui, podium: Podium) -> void:
 	var boxes := slabs(podium)
 	for i: int in boxes.size():
 		var side := podium.sides[i]
@@ -132,7 +132,7 @@ static func _scores(on: Hud, podium: Podium) -> void:
 
 
 # The winner's sign beside the word: their number, or their team's moon or sun.
-static func _crest(on: Hud, side: Podium.Party, at: Vector2) -> void:
+static func _crest(on: Ui, side: Podium.Party, at: Vector2) -> void:
 	if side.team < 0:
 		Badge.draw(on, side.ids[0], at, Podium.CREST * 0.5)
 		return

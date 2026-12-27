@@ -18,7 +18,6 @@ const Results = preload("res://game/ui/pages/results.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Row = preload("res://game/ui/row.gd")
 
-const FIRST_RACK := Rect2i(80, 51, 134, 23)
 # Who can sit on the four seats of the fighters page: people with the keyboard (-2) or a gamepad, a computer player (-3), nobody (-4),
 # or a computer player only until somebody touches the gamepad it stands in for (-5). In two against two, the first and the third are
 # on the left.
@@ -35,34 +34,6 @@ func _run() -> void:
 		return
 	root.unfocusable = true
 	await process_frame
-	for capacity: int in range(1, 10):
-		_fresh_game()
-		game.rules.ammo = capacity
-		game.rules.start_shield = true
-		game.rules.wide = capacity % 2 == 1
-		game.next_seed = 108
-		_key(KEY_F)
-		for device: int in 3:
-			_pad(device, JOY_BUTTON_A)
-		_play()
-		_ticks(69)
-		_click(_screen(game.series.fighters[0].center()) + Vector2.UP * 50)
-		_ticks(1)
-		await RenderingServer.frame_post_draw
-		var image := root.get_texture().get_image()
-		for x: int in [12, 222, 854, 1064]:
-			var count := _rack(image, x)
-			if count != Vector2i(capacity, capacity - int(x == 12)):
-				_fail("A volley must punch one visible cell on P1 only. Capacity %d, pass at %d: %s" % [capacity, x, count])
-		if capacity == 9:
-			await _spend_refill(image.get_region(FIRST_RACK).get_data())
-	await _counter_sight()
-	await _inverted_tags()
-	for wide: bool in [false, true]:
-		await _dropped_gold(wide)
-	await _forecast_cover()
-	await _wall_trade()
-	await _seam_contact()
 	_house_pages()
 	_volumes()
 	_shakes()
@@ -147,240 +118,11 @@ func _run() -> void:
 	quit(failures)
 
 
-func _first_pass() -> Image:
-	await RenderingServer.frame_post_draw
-	return root.get_texture().get_image().get_region(FIRST_RACK)
-
-
-func _spend_refill(spent: PackedByteArray) -> void:
-	var pilot := game.series.fighters[0]
-	_ticks(50)
-	pilot.ground = null
-	pilot.pos = game.series.arena.caches[0].pos
-	_ticks(1)
-	var fresh := await _first_pass()
-	# Ninth cell: four gold corners around a dark plus, not just an ordinary full rack.
-	var stamp := Vector2i(125, 11)
-	for dx: int in [-3, 0, 3]:
-		for dy: int in [-3, 0, 3]:
-			var ink := fresh.get_pixelv(stamp + Vector2i(dx, dy))
-			if not dx or not dy:
-				if ink.v > 0.2:
-					_fail("The last refill should have a plus punched through it")
-			elif ink.r < 0.9 or ink.g < 0.7 or ink.b > 0.6:
-				_fail("The last refill should light gold around the plus")
-	_click(_screen(pilot.center()) + Vector2.UP * 50)
-	_ticks(1)
-	if (await _first_pass()).get_data() != spent:
-		_fail("Spending the fresh cell should restore the old rack, not stamp a refill on the next shot")
-	_ticks(50)
-	_click(_screen(pilot.center()) + Vector2.UP * 50)
-	_ticks(50)
-	pilot.ground = null
-	pilot.pos = game.series.arena.caches[1].pos
-	_click(_screen(pilot.center()) + Vector2.UP * 50)
-	_ticks(1)
-	if (await _first_pass()).get_data() != spent or pilot.ammo != 8:
-		_fail("Collecting two and shooting on the very same tick should spend the stamp too")
-
-
-func _counter_sight() -> void:
-	# This close, sending the shot back would end the round before they can counter.
-	_close_fan(false)
-	var guard := game.series.fighters[1]
-	var sight := _screen(guard.center() + guard.aim * 68).round()
-	await RenderingServer.frame_post_draw
-	var center := root.get_texture().get_image().get_pixelv(Vector2i(sight))
-	if not game.series.shot_ready(guard) or center.get_luminance() < 0.85:
-		_fail("A perfect dash refill must leave the white ready center visible for the counter")
-
-
-func _inverted_tags() -> void:
-	_fresh_game()
-	game.rules.wide = true
-	game.rules.start_shield = true
-	game.next_seed = 108
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(69)
-	var arena := _room()
-	arena.set_world(Main.Rules.World.FLIP)
-	var mint := game.series.fighters[0]
-	var pink := game.series.fighters[1]
-	for pilot in [mint, pink]:
-		pilot.align_gravity()
-		pilot.ground = arena.platforms[0]
-		pilot.pos = Vector2(arena.width / 2, pilot.ground.surface(arena.down))
-		pilot.aim = Vector2.RIGHT
-	pink.pos.x += 1
-	# A vertical sight blocks the overhead slot on landing, then clears.
-	mint.aim = Vector2.UP
-	await RenderingServer.frame_post_draw
-	mint.aim = Vector2.RIGHT
-	for crossed: bool in [false, true]:
-		if crossed:
-			mint.shielded = false
-			mint.pos.x = pink.pos.x + 1
-		game.field.queue_redraw()
-		await RenderingServer.frame_post_draw
-		var image := root.get_texture().get_image()
-		var center := Vector2i(_screen(pink.center()).round())
-		for side: int in [-1, 1]:
-			var id := 0 if (side < 0) != crossed else 1
-			var pixels := 0
-			for x: int in range(1, 64):
-				for y: int in range(24, 60):
-					if image.get_pixel(center.x + side * x, center.y - y) == game.field.PAINT[id]:
-						pixels += 1
-			if pixels < 150:
-				_fail("P%d's number must stay over its visible visor on the inverted roof (crossed: %s)" % [id + 1, crossed])
-
-
-func _dropped_gold(wide: bool) -> void:
-	_fresh_game()
-	game.rules.mode = Series.Mode.PAY
-	game.rules.wide = wide
-	game.next_seed = 108
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(69)
-	var bout := game.series
-	var pilot := bout.fighters[0]
-	pilot.ground = null
-	pilot.pos = bout.job.stop.pos
-	_ticks(1)
-	pilot.ground = null
-	pilot.pos = bout.arena.caches[0].pos
-	bout.fighters[1].power = 0
-	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[1], pilot.center(), Vector2.RIGHT))
-	_ticks(1)
-	if pilot.hp or bout.job.carrier or bout.job.cash.distance_to(pilot.center()) > 1:
-		_fail("The carrier must drop the gold at the cache")
-		return
-	await RenderingServer.frame_post_draw
-	var image := root.get_texture().get_image()
-	for dx: int in [-10, 10]:
-		var point := _screen(bout.job.cash + Vector2(dx, 8))
-		var seal := image.get_pixelv(Vector2i(point))
-		if seal.r < 0.7 or seal.b > 0.6:
-			_fail("A cache hid the gold at %s (Wide: %s)" % [point, wide])
-
-
-func _forecast_cover() -> void:
-	_fresh_game()
-	game.rules.wide = false
-	game.next_seed = 108
-	for id: int in 2:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(69)
-	var bout := game.series
-	var stage: Arena = Stage.clear(bout.arena)
-	game.field.tick(0)
-	# Across the seam, only the edge of the five-pixel core clips the roof.
-	var far_side := Rect2i(26, 270, 294, 180)
-	for kind: Series.Arena.Kind in [Series.Arena.Kind.ROOF, Series.Arena.Kind.GLASS]:
-		stage.platforms.assign([Series.Arena.Platform.new(48, 364, 96, kind)])
-		for power: int in [4, 8]:
-			var source := bout.fighters[0]
-			source.power = power
-			var shot := Series.Cast.Pulse.new(source, Vector2(1240, 360), Vector2.RIGHT)
-			shot.advance(1.0 / 60, stage)
-			var visible := await _forecast_visible(shot, far_side)
-			if visible != (kind == Series.Arena.Kind.GLASS):
-				_fail("Only glass should pass a wrapped forecast: power %d, kind %d" % [power, kind])
-
-
-func _forecast_visible(shot: Series.Cast.Pulse, far_side: Rect2i) -> bool:
-	game.field.queue_redraw()
-	await RenderingServer.frame_post_draw
-	var empty := root.get_texture().get_image().get_region(far_side).get_data()
-	game.series.pulses.append(shot)
-	game.field.queue_redraw()
-	await RenderingServer.frame_post_draw
-	var visible := root.get_texture().get_image().get_region(far_side).get_data() != empty
-	game.series.pulses.pop_back()
-	return visible
-
-
-func _wall_trade() -> void:
-	for trade: bool in [false, true]:
-		_fresh_game()
-		game.rules.wide = false
-		game.rules.dynamic_camera = false
-		game.rules.mode = Series.Mode.SLAYER
-		game.next_seed = 0
-		for id: int in 2:
-			_pad(id, JOY_BUTTON_A)
-		_play()
-		_ticks(69)
-		var bout := game.series
-		var wall := Vector2(640, 408)
-		Stage.rock(Stage.clear(bout.arena), wall - Vector2(0, 80), wall + Vector2(16, 0))
-		# P1 dies either way. Only the nearer rival takes P1's shot before the wall.
-		bout.fighters[0].pos = wall - Vector2(17, 0)
-		bout.fighters[1].pos = wall - Vector2(7 if trade else 52, 0)
-		for id: int in 2:
-			bout.fighters[id].ground = null
-			bout.fighters[id].power = 0
-			_axis(id, JOY_AXIS_RIGHT_X, -1 if trade and id == 1 else 1)
-			_pad(id, JOY_BUTTON_X)
-		_ticks(1)
-		await RenderingServer.frame_post_draw
-		_ticks(4)
-		await RenderingServer.frame_post_draw
-		var image := root.get_texture().get_image()
-		var cuff := Vector2i(wall) - Vector2i(30, 8)
-		var visible := image.get_pixelv(cuff) == game.field.PAINT[0]
-		if bout.fighters[0].hp or bool(bout.fighters[1].hp) == trade or visible != trade:
-			_fail("Show P1's cuff for a resolved trade, not cover alone (trade: %s)" % trade)
-
-
-func _seam_contact() -> void:
-	_fresh_game()
-	game.rules.wide = false
-	game.rules.dynamic_camera = false
-	game.rules.start_shield = false
-	game.next_seed = 108
-	for id: int in 4:
-		_pad(id, JOY_BUTTON_A)
-	_play()
-	_ticks(69)
-	var bout := game.series
-	Stage.clear(bout.arena)
-	var target := bout.fighters[1]
-	target.ground = null
-	target.pos = Vector2(2, 346)
-	bout.fighters[0].power = 0
-	var mark := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
-	mark.fill(Color.MAGENTA)
-	game.field._impacts[game.field.PAINT[0]] = ImageTexture.create_from_image(mark)
-	# A native physics redraw can run before process_frame. Manual ticks miss that ordering.
-	await physics_frame
-	bout.pulses.append(Series.Cast.Pulse.new(bout.fighters[0], target.center(), Vector2.RIGHT))
-	game.set_physics_process(true)
-	for presentation: int in 2:
-		await RenderingServer.frame_post_draw
-		game.set_physics_process(false)
-		var image := root.get_texture().get_image()
-		for x: int in [26, 1252]:
-			var found := false
-			for y: int in range(298, 362):
-				if image.get_pixel(x, y) == Color.MAGENTA:
-					found = true
-					break
-			if found != (presentation == 0):
-				_fail("A wrapped KO must show once at x=%d, even if physics stops (frame %d)" % [x, presentation])
-
-
 func _fresh_3d(swords := false) -> void:
 	game.free()
 	game = preload("res://game/main.tscn").instantiate()
 	game.settings_path = ""
 	game.controls_path = _controls_file("")
-	game.stage_3d = true
 	game.swords = swords
 	root.add_child(game)
 	game.controls.pads.clear()
@@ -389,13 +131,13 @@ func _fresh_3d(swords := false) -> void:
 
 # The links to night and to other hills still do what they say.
 func _links() -> void:
-	_opened("user://test-links", ["swords=1", "night=1", "hills=wave"], true)
+	_opened("user://test-links", ["swords=1", "night=1", "hills=wave"])
 	if game.stage.night_choice != 1 or Main.Ui.Look.hills != Main.Ui.Look.HILLS.find("wave"):
 		_fail("?night=1 and ?hills=wave must bring night and those hills")
 	Main.Ui.Look.hills = 0
 
 
-# In 3D, each fighter's marker and what's around it, their shots or the gold, hang over their head.
+# Each fighter's marker and what's around it, their shots or the gold, hang over their head.
 func _markers() -> void:
 	_fresh_3d()
 	game.rules.mode = Series.Mode.PAY
@@ -2683,7 +2425,7 @@ func _lit_rock() -> void:
 	var bout := game.series
 	var arena := bout.arena
 	for side: Vector2 in [Vector2(0, 240), Vector2(480, 800), Vector2(1040, 1280)]:
-		Stage.rock(arena, Vector2(side.x, 520), Vector2(side.y, 680), Main.Arena.Ground.DIRT)
+		Stage.rock(arena, Vector2(side.x, 520), Vector2(side.y, 680), Arena.Ground.DIRT)
 	for node: Node3D in [game.stage.actors, game.stage.gore, game.stage.blows, game.stage.shots]:
 		node.visible = false
 	game.hud.visible = false
@@ -3706,7 +3448,7 @@ func _every_move() -> void:
 	if not game.guide or game.hud._staged():
 		_fail("Over a paused match the guide must do without fighters")
 	# There every move has a row of its own, which lights up.
-	var row := Rect2i(Rect2(Main.Hud.GuidePage.SHEET + Vector2(0, Main.Hud.GuidePage.ROW.y + 14), Main.Hud.GuidePage.ROW))
+	var row := Rect2i(Rect2(Ui.GuidePage.SHEET + Vector2(0, Ui.GuidePage.ROW.y + 14), Ui.GuidePage.ROW))
 	var dark := _painted(await _picture(), row, Main.Ui.Look.CLOUD)
 	_key(KEY_W)
 	_ticks(1)
@@ -3718,7 +3460,7 @@ func _every_move() -> void:
 # Where the guide has the sign of a move.
 func _sign_of(move: int) -> Rect2:
 	var list: Array[int] = game.hud.drill.stops()
-	return Main.Hud.GuidePage._box(list.find(move), list.size())
+	return Ui.GuidePage._box(list.find(move), list.size())
 
 
 # A click on a sign turns the guide to its move, and Enter or Start to the next one. That's no try at anything.
@@ -3865,7 +3607,7 @@ func _sword_moves() -> void:
 	_key(KEY_H)
 	_ticks(60)
 	var drill: Drill = game.hud.drill
-	var page := Main.Hud.GuidePage
+	var page := Ui.GuidePage
 	var second := game.controls.seat_of(5)
 	if drill.at != Drill.Move.SHOOT:
 		_fail("With swords the guide must begin with a slash, not with move %d" % drill.at)
@@ -4731,24 +4473,3 @@ func _put_away() -> void:
 	seen.append(game._blades.visible)
 	if bout.phase != Series.Phase.DONE or game.series == bout or seen != [true, false, true]:
 		_fail("A fight's swords must show in it, not over its results, and in the rematch: %s" % [seen])
-
-
-# Read separate silhouettes on the bottom of a pass, not the fighter's ammo field.
-func _rack(image: Image, x: int) -> Vector2i:
-	var count := Vector2i.ZERO
-	var socket := false
-	var lit := false
-	for col: int in range(x + 68, x + 202):
-		var peak := 0.0
-		var bright := 0
-		for row: int in range(51, 74):
-			var light := image.get_pixel(col, row).v
-			peak = maxf(peak, light)
-			bright += int(light > 0.75)
-		if peak > 0.42 and not socket:
-			count.x += 1
-		if bright >= 6 and not lit:
-			count.y += 1
-		socket = peak > 0.42
-		lit = bright >= 6
-	return count

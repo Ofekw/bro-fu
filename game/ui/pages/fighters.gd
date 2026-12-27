@@ -13,7 +13,6 @@ const Bindings = preload("res://game/bindings.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Controls = preload("res://game/controls.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
-const Hud = preload("res://game/hud.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
@@ -26,6 +25,7 @@ const Seats = preload("res://game/ui/seats.gd")
 const Series = preload("res://game/series.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Type = preload("res://game/ui/type.gd")
+const Ui = preload("res://game/ui/ui.gd")
 
 # The button that changes the game, under the title.
 const MODE := Rect2(428, 72, 424, 36)
@@ -402,7 +402,7 @@ static func leaver(point: Vector2, controls: Controls, least: int) -> int:
 	return -1
 
 
-static func draw(on: Hud, lineup: Lineup) -> void:
+static func draw(on: Ui, lineup: Lineup) -> void:
 	var controls := on.controls
 	var least := needed(on.mode, on.gold_for_two)
 	var table := buttons(controls, least)
@@ -452,7 +452,7 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 # Who fights whom. Fewer than four get a button that makes them two against two. With the fourth comes a switch, a bit too
 # big at first, so everyone looks. The light on it slides to what is on. It doesn't glow, because that says what to press
 # next.
-static func _sides(on: Hud, lineup: Lineup, near: bool) -> void:
+static func _sides(on: Ui, lineup: Lineup, near: bool) -> void:
 	if on.controls.lineup().size() < 4:
 		Menu.plate(on, Icon.TEAMS + " 2V2", Menu.OTHER, 30, false, near)
 		Menu.caps(on, KEY_T, Icon.UP, Vector2(Menu.OTHER.get_center().x, Menu.CAPS), Menu.PROMPT)
@@ -479,7 +479,7 @@ static func _sides(on: Hud, lineup: Lineup, near: bool) -> void:
 
 # How good the computer players are: three faces from cool to hot, the light on the one that's on, and its name on top. One
 # press goes on to the next. It counts for all of them, and that's written there, too.
-static func _levels(on: Hud, lineup: Lineup, near: bool) -> void:
+static func _levels(on: Ui, lineup: Lineup, near: bool) -> void:
 	if lineup.level < 0:
 		return
 	var whole := _about(LEVEL.get_center(), 1.0 + 0.16 * pow(maxf(0.0, 1.0 - lineup.graded / POPS), 2.0))
@@ -507,7 +507,7 @@ static func _levels(on: Hud, lineup: Lineup, near: bool) -> void:
 
 
 # One of those faces. What is cut out of it stays dark, on the light as well as beside it.
-static func _face(on: Hud, which: int, at: Vector2, tint: Color) -> void:
+static func _face(on: Ui, which: int, at: Vector2, tint: Color) -> void:
 	var icon: String = Icon.SKILLS[which]
 	var corner := at - Vector2.ONE * FACE * 0.5
 	for piece: Letters.Piece in Letters.glyph(icon).pieces:
@@ -525,7 +525,7 @@ static func _about(at: Vector2, size: float) -> Transform2D:
 
 # What flips a switch, on a tab of its own, so nobody has to look for it. "heat" is how brightly it's lit, because
 # somebody just did.
-static func _tab(on: Hud, key: Key, button: String, middle: float, heat: float) -> void:
+static func _tab(on: Ui, key: Key, button: String, middle: float, heat: float) -> void:
 	var row := Menu.presses(key, button)
 	var wide := Type.width(Icon.SWAP, SWAPS)
 	var tall := 0.0
@@ -547,7 +547,7 @@ static func _tab(on: Hud, key: Key, button: String, middle: float, heat: float) 
 
 
 # The sign of a team, the same as behind the team itself. "at" is its middle, and "alone" is how far it has lost its color.
-static func _crest(on: Hud, team: int, at: Vector2, alone: float) -> void:
+static func _crest(on: Ui, team: int, at: Vector2, alone: float) -> void:
 	var glyph := Lineup.crest(team)
 	var ring := PackedVector2Array()
 	var tints := PackedColorArray()
@@ -561,7 +561,7 @@ static func _crest(on: Hud, team: int, at: Vector2, alone: float) -> void:
 
 # What will be played, and the keys that change it. This was chosen on the page before, so it stays quiet, like the
 # ways out.
-static func _game(on: Hud, near: bool) -> void:
+static func _game(on: Ui, near: bool) -> void:
 	var ring := Pen.slab(MODE)
 	Pen.fill(on, ring, [Color(Look.INK, 0.75)])
 	if near:
@@ -577,7 +577,7 @@ static func _game(on: Hud, near: bool) -> void:
 # Who fights here, over their head: their number and what they play with, on a light plate, or that a computer does, on
 # a smaller dark one. Those of all computer players grow for a moment once somebody has changed how good they are, "since"
 # seconds ago, so it's clear who that is for.
-static func _mark(on: Hud, id: int, at: Vector2, source: int, since: float) -> void:
+static func _mark(on: Ui, id: int, at: Vector2, source: int, since: float) -> void:
 	var person := _person(source)
 	if source in [Controls.CPU, Controls.EMPTY]:
 		on.draw_set_transform_matrix(_about(at, 1.0 + 0.2 * pow(maxf(0.0, 1.0 - since / POPS), 2.0)))
@@ -614,7 +614,7 @@ static func _plays(source: int) -> String:
 
 # The gamepads we know about, each with the stone of its player. Nobody has touched the pale ones. A browser hides a gamepad
 # until somebody presses a button on it, so this says what to do about one that's missing.
-static func _pads(on: Hud) -> void:
+static func _pads(on: Ui) -> void:
 	var controls := on.controls
 	var words := "MISSING ONE? PRESS ANY BUTTON ON IT" if controls.pads else "GAMEPAD? PRESS ANY BUTTON ON IT"
 	if controls.pads.size() >= 4:
@@ -646,7 +646,7 @@ static func _player(controls: Controls, device: int) -> int:
 
 
 # An open place: somebody can stand here.
-static func _plus(on: Hud, at: Vector2, half: float, near: bool) -> void:
+static func _plus(on: Ui, at: Vector2, half: float, near: bool) -> void:
 	if near:
 		half *= 1.12
 	var thin := half * 0.3
@@ -694,7 +694,7 @@ static func _sign(controls: Controls, least: int) -> Invite:
 
 # The sign on the place that is next: what to press, and who you will be. It glows while somebody could. "over" is the button the
 # pointer is on.
-static func _invite(on: Hud, what: Invite, over: Key, warm: float) -> void:
+static func _invite(on: Ui, what: Invite, over: Key, warm: float) -> void:
 	var near := over == KEY_F
 	var box := what.box
 	var ring := Pen.slab(box.grow(4) if near else box, 0.1)
@@ -725,7 +725,7 @@ static func _invite(on: Hud, what: Invite, over: Key, warm: float) -> void:
 
 # The name of somebody's bro, between two arrows. What comes before the last word is small and in their color, so the word people
 # call him by can be big. A new name comes in from the side he was on.
-static func _name(on: Hud, lineup: Lineup, id: int, box: Rect2) -> void:
+static func _name(on: Ui, lineup: Lineup, id: int, box: Rect2) -> void:
 	var controls := on.controls
 	var whole: String = Roster.LIST[FighterModel.bro_of(id)].name.to_upper()
 	var cut := whole.rfind(" ")
@@ -751,7 +751,7 @@ static func _name(on: Hud, lineup: Lineup, id: int, box: Rect2) -> void:
 
 
 # One of the two arrows beside something that left and right change.
-static func _turn(on: Hud, at: Vector2, way: int, tint: Color) -> void:
+static func _turn(on: Ui, at: Vector2, way: int, tint: Color) -> void:
 	var back := Vector2(-TURNS.x * way, TURNS.y)
 	Pen.fill(on, PackedVector2Array([at + Vector2(TURNS.x * way, 0), at + back, at + Vector2(back.x, -back.y)]), [tint])
 
