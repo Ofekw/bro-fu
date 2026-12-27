@@ -9,8 +9,8 @@ import { bro } from "./brofu.mjs";
 // Their mouths. A search found the numbers, as it did for the Bro-Fu's (see brofu.mjs, which says what they mean).
 export const MOUTHS = {
   chosen: {
-    hz: 86.2, pop: 0.121, push: 1.1, lips: 0.0383, hum: 0.0992, curl: 0.0455, glide: 0.0607,
-    r: [396, 1320, 1680, 0.735], o: [514, 1130, 2650], shut: [500, 785], q: [7.31, 14, 8.78], bright: [1.37, 0.404, 0.0942], width: 0.0527, breath: 0.695, jitter: 0.012,
+    hz: 116, pop: 0.273, push: 1.59, lips: 0.0467, hum: 0.158, curl: 0.0522, glide: 0.0843,
+    r: [381, 1110, 1330, 0.9], o: [495, 914, 2190], shut: [440, 826], q: [5.02, 13, 5.66], bright: [1.4, 0.336, 0.229], width: 0.0781, breath: 0.549, jitter: 0.003,
   },
   brotocol: {
     hz: 140, pop: 0.282, push: 1.23, lips: 0.0163, hum: 0.03, curl: 0.015, glide: 0.101,
@@ -30,17 +30,27 @@ const even = (sound, to = 0.7) => scale(sound, to / Math.max(1e-9, peak(sound)))
 
 // --- The Chosen Bro ---
 
-/** Somebody has just come apart in front of him. "...Bro." */
-export function shrug(random, who, k = 0) {
-  const [long, from, to] = [[0.56, 1.08, 0.64], [0.48, 0.95, 0.78], [0.66, 1.08, 0.78]][k];
-  const pitch = along([[0, 0.95 * from], [0.13, 1.06 * from], [0.45 * long, 0.96 * from], [long, to]]);
-  return bro(random, who, long, t => who.hz * pitch(t), t => mix(1, 0.7, t / long) * rise(long - t, 0.2));
+/** Nothing makes him raise his voice. He lets the word go, and the last of his breath goes after it. */
+function easy(random, who, long, hz) {
+  const left = 0.18, out = blank(long + left), low = new Filter(), high = new Filter();
+  add(out, even(bro(random, who, long, hz, t => mix(1, 0.6, t / long) * rise(long - t, 0.2)), 1));
+  // It leaves between the same lips, so it's his breath and not the wind.
+  return add(out, make(long + left, t => {
+    const x = random.noise();
+    return (low.step(x, who.shut[0], 2.5).band + 0.6 * high.step(x, who.o[1], 2.5).band) * rise(t - 0.5 * long, 0.3 * long) * rise(long + left - t, left) ** 1.5;
+  }), 0, 0.5);
 }
 
-/** His sword's gone. So it goes. "Bro." */
+/** Somebody has just come apart in front of him. "Bro." */
+export function shrug(random, who, k = 0) {
+  const [long, from, to] = [[0.5, 1.06, 0.78], [0.44, 1, 0.8], [0.6, 1.02, 0.74]][k], pitch = along([[0, from], [0.4 * long, 0.95 * from], [long, to]]);
+  return easy(random, who, long, t => who.hz * pitch(t));
+}
+
+/** They got his sword. Not bad. "Brooo." */
 export function accepts(random, who, k = 0) {
-  const [long, from, to] = [[0.5, 1, 0.86], [0.46, 1.06, 0.8]][k], pitch = along([[0, 0.95 * from], [0.13, 1.06 * from], [0.45 * long, 0.96 * from], [long, to]]);
-  return bro(random, who, long, t => who.hz * pitch(t), t => mix(1, 0.7, t / long) * rise(long - t, 0.2));
+  const [long, top, curl] = [[0.72, 1.28, who.curl], [0.62, 1.2, 0.065]][k], pitch = along([[0, 0.9], [0.14, 0.98], [0.5 * long, top], [long, 0.84]]);
+  return easy(random, { ...who, curl }, long, t => who.hz * pitch(t));
 }
 
 /** He has won, and time slows down for him, voice and all: "Brooooo..." Then it lets go again. "Bro." */
@@ -48,7 +58,7 @@ export function slows(random, who) {
   const long = 1.25, speed = along([[0, 1], [0.34, 1], [0.74, 0.62], [long, 0.42]]), out = blank(long + 0.24 + 0.5), beat = turning(), air = new Filter();
   let heard = 0; // How much of the word fits into that time.
   for (let t = 0; t < long; t += 0.01) heard += 0.01 * speed(t);
-  const word = bro(random, { ...who, curl: 1.6 * who.curl, glide: 1.3 * who.glide }, heard + 0.02, t => 1.35 * who.hz * (1 + 0.08 * Math.exp(-(((t - 0.13) / 0.07) ** 2))), () => 1);
+  const word = bro(random, { ...who, curl: 1.6 * who.curl, glide: 1.3 * who.glide }, heard + 0.02, t => 1.05 * who.hz * (1 + 0.08 * Math.exp(-(((t - 0.13) / 0.07) ** 2))), () => 1);
   add(out, even(shape(tape(word, speed, long), t => mix(1, 0.8, t / long) * rise(long - t, 0.12))));
   // The air goes past him in slower and slower strokes.
   add(out, make(long, t => air.step(random.noise(), 260 + 1500 * speed(t) ** 2, 1.2).band * (0.5 - 0.5 * Math.cos(beat(1.5 + 8 * (speed(t) - 0.42) / 0.58))) ** 1.6 * rise(t - 0.34, 0.2) * rise(long - t, 0.08)), 0, 0.35);
@@ -213,7 +223,7 @@ export default [
   ...takes("says_brotocol_ko", 3, (random, k) => notes(random, brotocol, k)),
   ...takes("says_brotocol_robbed", 2, (random, k) => looks(random, brotocol, k)),
   ...takes("says_brotocol_win", 1, random => closes(random, brotocol)),
-  ...takes("says_broblem_ko", 3, (random, k) => echoed(roar(random, broblem, k))),
+  ...takes("says_broblem_ko", 3, (random, k) => echoed(roar(random, broblem, k), 0.36, 1)),
   ...takes("says_broblem_robbed", 2, (random, k) => sobs(random, broblem, k)),
   ...takes("says_broblem_win", 1, random => echoed(pounds(random, broblem))),
   ...takes("says_bro800_ko", 2, (random, k) => works(random, bro800, [[0.12, 0.1, 190], [0.16, 0.07, 170]][k])),
