@@ -67,6 +67,8 @@ func _init() -> void:
 
 ## It's all gone at once.
 func clear() -> void:
+	# So that a match looks the same every time it's played again.
+	_dice.seed = 7
 	_pieces.clear()
 	_finish()
 
