@@ -18,7 +18,9 @@ const LAYERS := ["calm", "band", "close", "under"]
 # In beats. Four phrases make a song's loop, and the closing layer lasts for one.
 const PHRASE := 16
 const PHRASES := 4
-# In beats. A buried band digs itself out for the end of a round, but not before its third bar.
+# In beats. A canyon that has just fallen is left in peace for a bar, and then the band starts to knock from below. They
+# dig themselves out for the end of a round, but not before their third bar.
+const KNOCK := 3.5
 const DIG := 7.5
 # The menu song's phrase that opens on an E, under the fanfare for a match.
 const HOME := 1
@@ -28,6 +30,8 @@ const LEVEL := -8.8
 # The calm layer alone is quieter than the band, so it comes up when it has to manage without.
 const MENU_DB := 5.0
 const FLOAT_DB := 3.0
+# The closing layer says by its rhythm that it's nearly over. It doesn't have to be loud.
+const CLOSE_DB := -3.0
 # A kill pushes the music down for at least DIP_TIME, until a beat brings it back.
 const DIP_DB := -9.0
 const DIP_TIME := 0.3
@@ -66,8 +70,9 @@ var _song := &""
 # Where the song has got to. A new start keeps count but stays silent until the old song is gone.
 var _beat := 0.0
 var _waiting := false
-# How many beats the band has been under the rock for.
+# How many beats the band has been under the rock for, and whether it fell on them or lay there from the start.
 var _dug := 0.0
+var _fell := false
 var _speed := 1.0
 # The phrase each song goes on from when it's needed again.
 var _next := {}
@@ -184,7 +189,9 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_dug += beats
 	elif not paused:
 		_dug = 0.0
+		_fell = falls
 	var under := lies and not (_dug >= DIG and _closing())
+	var knocks := under and not (_fell and _dug < KNOCK)
 	var band := fight and not under and (falls or not turn and series.arena.world != Rules.World.FLOAT)
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
 	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
@@ -196,7 +203,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_start(BY_DAY, HOME * PHRASE if _go else 0)
 	elif _go:
 		_start(_song, roundf(_beat / PHRASE) * PHRASE)
-		_play([calm, float(band), 0.0, float(under)])
+		_play([calm, float(band), 0.0, float(knocks)])
 	_go = false
 	if falls:
 		_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress / Arena.SLAM)))
@@ -214,8 +221,8 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		# kill waits for the beat that ends the dip.
 		var near := maxf(_until_beat(0.0), _dip) <= maxf(JOIN, passed)
 		_let_in(1, band, near, dt)
-		_let_in(2, band and _closing(), near, dt)
-		_let_in(3, under, near, dt)
+		_let_in(2, band and _closing(), near, dt, db_to_linear(CLOSE_DB))
+		_let_in(3, knocks, near, dt)
 
 
 # Each map's song starts on the end of a phrase, so that "go" falls on the next one.
@@ -261,17 +268,21 @@ func _set_speed(speed: float) -> void:
 	AudioServer.unlock()
 
 
+# Whatever stays as loud as it is gets left alone, because every change makes work for the audio thread.
 func _fade(voice: AudioStreamPlayer, to: float, step: float) -> void:
-	voice.volume_linear = move_toward(voice.volume_linear, to, step)
+	var before := voice.volume_linear
+	var loud := move_toward(before, to, step)
+	if loud != before and (loud == 0.0 or not is_equal_approx(loud, before)):
+		voice.volume_linear = loud
 
 
 # A layer can drop out at any time, but it joins in on a beat.
-func _let_in(layer: int, wanted: bool, near: bool, dt: float) -> void:
+func _let_in(layer: int, wanted: bool, near: bool, dt: float, full := 1.0) -> void:
 	var voice: AudioStreamPlayer = _sets[_live][layer]
 	if not wanted:
 		_fade(voice, 0.0, dt / 0.12)
 	elif voice.volume_linear > 0.0 or near:
-		_fade(voice, 1.0, dt / JOIN)
+		_fade(voice, full, dt / JOIN)
 
 
 # Browsers unpack a whole clip before it can play, which takes about a tenth of a second for each of these.
