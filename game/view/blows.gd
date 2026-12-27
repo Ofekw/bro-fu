@@ -266,6 +266,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_clash(at, _body(actor).swing, actor, target)
 		&"disarm":
 			_loosen(_body(target))
+		&"boom":
+			_bang(at, value, actor)
 		&"thud":
 			_dust(at, up, 9, 1.7)
 			_smash(at, up)
@@ -388,6 +390,16 @@ func _loosen(loser: Fighter) -> void:
 	var way := loser.sword.velocity.normalized()
 	for i: int in 3:
 		_ray(Fall.seen(loser.sword) - way * 28, way.angle() + (i - 1) * 0.5, 0.52 if i == 1 else 0.36, 0.9, 420.0, _crew(loser.id, 0.3), 0.2)
+
+
+# A sword blows up, with a star that stays inside of how far it reaches, in the colour of whoever threw it, and sparks.
+func _bang(at: Vector2, reach: float, id: int) -> void:
+	var size := reach / 80.0
+	for i: int in 14:
+		var way := Vector2.from_angle(TAU * (i + _dice.randf_range(-0.25, 0.25)) / 14)
+		var long := size * (0.74 if i % 2 else 0.5) * _dice.randf_range(0.9, 1.05)
+		_ray(at + way * 14 * size, way.angle(), long, 1.9 * size, 330.0, _crew(id, 0.3), 0.17)
+	_spray(at, _color(id), 12, 380)
 
 
 # A boot sends a head off this way. The star of that has the colour of whoever did it, and none of it is hot.

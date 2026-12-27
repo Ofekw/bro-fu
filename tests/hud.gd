@@ -93,6 +93,7 @@ func _run() -> void:
 	await _prize_and_skull()
 	await _who_did_it()
 	await _blade_light()
+	await _see_through_the_blast()
 	_sent_off()
 	await _climb_out()
 	await _quiet()
@@ -2864,6 +2865,32 @@ func _blade_light() -> void:
 		var light := await _shine_of(stage.beacons, hunter.center(), Vector2(60, 60))
 		if (light.w > 2000) != golden or (golden and light.x < light.z + 0.1):
 			_fail("P3 should stand in golden light only with the golden sword (%s: %s)" % [golden, light])
+	Main.Bindings.swords = false
+
+
+# A sword that blows up flings people about, so nobody in the middle of that may be out of sight for more than a moment.
+func _see_through_the_blast() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var victim := bout.fighters[1]
+	var blades := Main.Blades.new()
+	blades.in_3d = true
+	game.add_child(blades)
+	blades.set_process(false) # Only works once it's in the tree.
+	blades.show_match(bout)
+	bout.event.emit(&"boom", 2, -1, victim.center(), 80)
+	for i: int in 4:
+		blades._process(1.0 / 60)
+		game.stage.tick(1.0 / 60, false)
+	var shown := await _picture()
+	blades.visible = false
+	var bare := await _picture()
+	blades.free()
+	var body := _around(victim.center(), Vector2(12, 20))
+	var hidden := _changed(shown, bare, body, 0.2)
+	var wave := _changed(shown, bare, _around(victim.center(), Vector2(100, 100)))
+	if wave < 400 or hidden * 4 > body.get_area():
+		_fail("Four frames into a blast its wave should show but not hide who's in it: %d pixels, %d of %d on them" % [wave, hidden, body.get_area()])
 	Main.Bindings.swords = false
 
 

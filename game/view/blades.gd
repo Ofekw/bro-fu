@@ -150,11 +150,14 @@ func _draw() -> void:
 		if not sword.in_hand():
 			_loose(stage, sword)
 	for blast: Array in _blasts:
+		# A ring right where it ends, from the first frame on. The bang itself is in blows.gd, behind everybody, because it
+		# flings people about and nobody may lose sight of them.
 		var size: float = blast[0].z * zoom
 		var fade := 1.0 - float(blast[2]) / FLASH
 		var middle := _put(stage, Vector2(blast[0].x, blast[0].y))
-		draw_circle(middle, size, Color(_color(blast[1]), 0.6 * fade))
-		draw_circle(middle, size * (0.55 + 0.35 * fade), Color(1, 1, 1, fade))
+		draw_circle(middle, size * 0.55, Color(1, 1, 1, pow(fade, 6.0)))
+		draw_arc(middle, size, 0, TAU, 48, Color(_color(blast[1]), fade), (2.0 + 10.0 * fade) * zoom, true)
+		draw_arc(middle, size, 0, TAU, 48, Color(1, 1, 1, fade), (0.8 + 5.0 * fade) * zoom, true)
 	for spark: Vector3 in _sparks:
 		draw_circle(_put(stage, Vector2(spark.x, spark.y), Slopes.HAND), (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
 	for ring: Vector4 in _rings:
