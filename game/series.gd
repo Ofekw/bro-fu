@@ -644,6 +644,7 @@ func _run(dt: float) -> Fighter:
 			body.heave = 0.0
 		body.lure = _lure(body)
 		if arena.lies:
+			Slopes.budge(body, fighters)
 			Slopes.stalk(body, seat.lean(), fighters)
 		var motion := body.advance(dt, seat, arena)
 		if arena.lies:

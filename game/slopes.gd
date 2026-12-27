@@ -73,8 +73,10 @@ const HARD := -285.0
 ## Seconds on one knee at the bottom of a pit after the fall, once they can do anything at all. Only then they get out
 ## again. Whatever hits them down there doesn't start that all over.
 const FOOTING := 0.35
-# The deeper down, the closer to the middle they are. At the bottom it's this much at most, or the edge would hide them.
-const BED := 16.0
+# The deeper down, the closer they are to one place, so that all of them shows. At the bottom they're this far from it at most,
+# and it's as far up the map from the middle, because everything down there shows further down. Two of them lie this far apart.
+const BED := Vector2(12.0, 6.0)
+const ELBOWS := 20.0
 # How fast a throw that takes somebody over a pit wears off there. They stop in the air and drop, for so long at least. This
 # close to its edge they slide in.
 const HOLD := 9000.0
@@ -381,9 +383,10 @@ static func carry(body: Fighter, travel: Vector2) -> void:
 	body.center_on(body.center() + travel)
 	if pit and sunk(body):
 		var spot := body.center()
-		var off := relief.off(pit, spot)
-		var share := (relief.at(spot) - body.height - STEP) / (Relief.DEEP - STEP)
-		body.center_on(spot - off + off.limit_length(lerpf(pit.radius, BED, clampf(share, 0.0, 1.0))))
+		var share := clampf((relief.at(spot) - body.height - STEP) / (Relief.DEEP - STEP), 0.0, 1.0)
+		var room := (Vector2.ONE * pit.radius).lerp(BED, share)
+		var off := relief.off(pit, spot) + Vector2(0, BED.y * share)
+		body.center_on(spot - off + (off / room).limit_length() * room)
 	var under := relief.under(body.center())
 	if body.ground and under < body.height - STEP:
 		body.ground = null
@@ -393,6 +396,16 @@ static func carry(body: Fighter, travel: Vector2) -> void:
 		body._perch.pos = body.pos
 	else:
 		body.height = maxf(body.height, under)
+
+
+## Whoever is at the bottom of a pit makes room for anybody else who is.
+static func budge(body: Fighter, fighters: Array[Fighter]) -> void:
+	if not body.ground or not sunk(body):
+		return
+	for other: Fighter in fighters:
+		var gap := body.stage.delta(other.center(), body.center())
+		if other != body and other.hp > 0 and other.ground and sunk(other) and gap.length() < ELBOWS:
+			carry(body, Vector2(signf(gap.x) if gap.x else signf(body.id - other.id), 0.0))
 
 
 ## Whether they're down in a pit. All they can do there is get out, and whoever is up at its edge gets at them.

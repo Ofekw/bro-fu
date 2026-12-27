@@ -481,6 +481,13 @@ func _check_pits() -> void:
 		_ticks(60)
 		if (&"tumble" in _said) != (turn < 57):
 			_fail("A punch that goes %d degrees past the middle of a pit %s them in" % [turn, "sends" if &"tumble" in _said else "doesn't send"])
+	# Two in the same one lie side by side, where the near edge doesn't hide them.
+	_pair(Vector2(0, 20), Vector2(0, 30))
+	_dig_pit(Vector2.ZERO)
+	_ticks(30)
+	var spots: Array = _game.fighters.map(func(body: Fighter) -> Vector2: return _game.arena.delta(MIDDLE, body.center()))
+	if spots[0].distance_to(spots[1]) < Slopes.ELBOWS - 1.0 or maxf(spots[0].y, spots[1].y) > 0.1:
+		_fail("Two who are in the same pit lie at %s" % [spots])
 	# Nobody starts in one.
 	var newcomer := Fighter.new(1, 1, MIDDLE + Vector2(20, 5), _game.arena)
 	if _game.arena.relief.pit_at(newcomer.center()) or newcomer.height != 0.0:
@@ -490,8 +497,8 @@ func _check_pits() -> void:
 # From down in a pit nobody can slash, throw or get hold of their sword. Whoever is up at its edge gets at them, and so does
 # a throw. A sword that comes down over one ends up beside it, and one that blows up tears the ground open.
 func _check_pit_swords() -> void:
-	for how: String in ["slash", "throw", "slash from below", "throw from below"]:
-		_pair(Vector2(-51 if "slash" in how else -200, 0), Vector2.ZERO)
+	for how: String in ["slash", "slash up", "throw", "slash from below", "throw from below"]:
+		_pair(Vector2(0, 51) if "up" in how else Vector2(-51 if "slash" in how else -200, 0), Vector2(0, -30))
 		_dig_pit(Vector2.ZERO)
 		var body := _game.fighters[1]
 		var who := int("below" in how)
