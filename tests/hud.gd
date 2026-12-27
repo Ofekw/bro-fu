@@ -92,6 +92,8 @@ func _run() -> void:
 	await _hanging_prize()
 	await _empty_hands()
 	await _next_cut()
+	_over_their_heads()
+	_under_their_feet()
 	for alone: bool in [false, true]:
 		await _loose_head(alone)
 	await _shots_in_flight()
@@ -1207,6 +1209,7 @@ func _next_cut() -> void:
 			bout.fighters[2].hp = 0
 			marks.hear(&"ko", 1, 2, victim.center() + Vector2(50, 0), 0)
 		victim.sword.drop(victim.center())
+		marks.hear(&"disarm", 1, 0, victim.center(), 0)
 		marks.tick(1.0 / 60)
 		var fist := _painted(await _picture(), Rect2i(mark.kit()), Main.Ui.Look.CREW[0][0])
 		if mark.holds != mark.Holds.FISTS or fist < 30:
@@ -1220,6 +1223,66 @@ func _next_cut() -> void:
 			for body: Main.Fighter in bout.fighters:
 				if mark.box().intersects(marks._figure(body)):
 					_fail("In a crowd, P1's stone and fist should cover nobody, not P%d" % (body.id + 1))
+
+
+# The bros of the sword game are taller than the robots. Their stones hang over all of that, and over the empty hand that
+# goes up after a sword somebody has just knocked out of it.
+func _over_their_heads() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = false
+	var victim := bout.fighters[0]
+	var mark := marks._marks[0]
+	# How far P1's stone is over the ground they stand on.
+	var over := func() -> float:
+		return victim.center().y + 16.0 - (bout.arena.view.affine_inverse() * mark.box().end).y
+	for i: int in 30:
+		marks.tick(1.0 / 60)
+	if over.call() < 62.0:
+		_fail("P1's stone should hang over the tallest bro there is, not %.0f px over the ground" % over.call())
+	victim.sword.drop(victim.center())
+	marks.hear(&"disarm", 1, 0, victim.center(), 0)
+	for i: int in 6:
+		marks.tick(1.0 / 60)
+	if over.call() < 75.0 or mark.holds != mark.Holds.FISTS:
+		_fail("P1's stone and fist should make way for the empty hand that goes up, not stay %.0f px over the ground" % over.call())
+	for i: int in 60:
+		marks.tick(1.0 / 60)
+	if over.call() > 72.0:
+		_fail("P1's stone should come down again with their hand, not stay %.0f px over the ground" % over.call())
+
+
+# Where the screen ends over somebody's head, their stone hangs under their feet. It's never on them on its way to the other side,
+# however slowly they come down from up there, and it doesn't go to and fro.
+func _under_their_feet() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var body := bout.fighters[0]
+	var mark := marks._marks[0]
+	var in_arena := bout.arena.view.affine_inverse()
+	for still: bool in [false, true]:
+		marks.still = still
+		for step: float in [0.5, 4.0]:
+			body.pos = in_arena * Vector2(400, 200)
+			for i: int in 30:
+				marks.tick(1.0 / 60)
+			var sides := [mark.low]
+			var pops := 0
+			for y: float in range(ceili(200 / step)) + range(ceili(200 / step), -1, -1):
+				# Up over the edge and down again.
+				body.pos = in_arena * Vector2(400, 200 - y * step)
+				var fresh := mark.fresh
+				marks.tick(1.0 / 60)
+				pops += int(mark.fresh > fresh)
+				if mark.low != sides[-1]:
+					sides.append(mark.low)
+				if mark.box().intersects(marks._figure(body)):
+					_fail("P1's stone should never be on them, not even on its way to the other side (%.1f px a tick, feet at %.0f)" % [step, 200 - y * step])
+					return
+			if sides != [false, true, false] or pops != (0 if still else 2):
+				_fail("P1's stone should go under their feet once and back once, not %s, %d pops (%.1f px a tick)" % [sides, pops, step])
 
 
 # How many separate shots the row beside a stone crosses, going by their color. The count stops at the last

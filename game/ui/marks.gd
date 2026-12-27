@@ -34,11 +34,16 @@ const HEAD := 46.0
 const BALL := 26.0
 const HEAP := 24.0
 const HAND := 48.0
+# The bros of the sword game are taller than the robots, and none of them is taller than this.
+const BRO := 62.0
 # The same while someone winds up or dives, because their fist or their arms go up, or with an arm up for The
 # Bro-Fu, and half the room they need from side to side.
 const RAISED := 70.0
 const SALUTE := 82.0
 const BROAD := 24.0
+# How far up a bro's arm gets, and how long it stays there after the sword that somebody has just knocked out of his hand.
+const GRASP := 76.0
+const ROBBED := 0.6
 # Half the room for the line of a punch or a dive.
 const ARROW := 15.0
 # How much taller they show from above, while the canyon lies on its back.
@@ -245,6 +250,8 @@ class Mark extends Marker:
 	var calm := 0.0
 	# Time since they went down.
 	var gone := INF
+	# Counts down while their empty hand is still up after the sword they have just lost.
+	var robbed := 0.0
 	# How far their marker is out of the way of a pose, how tall that is and how much room the others leave for it.
 	var brace := 0.0
 	var peak := RAISED
@@ -295,6 +302,8 @@ var still := false
 var time := 0.0
 # Where the switch between the next map's guns hangs during a fight.
 var panel := Rect2()
+# How tall everyone is, from their feet to just over their head.
+var _tall := HEAD
 var _marks: Array[Mark] = []
 var _answers: Array[Answer] = []
 var _spread := Spread.new()
@@ -373,6 +382,7 @@ func show_match(game: Series) -> void:
 
 func open_map() -> void:
 	arena = series.arena
+	_tall = BRO if series.rules.swords else HEAD
 	_puffs.clear()
 	_hits.clear()
 	_rung = 0.0
@@ -438,6 +448,8 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			_marks[actor].rest = Fighter.POUNCE_REST
 		&"hit":
 			_hits.append(Hit.new(target, at, HUSH_SHIELD))
+		&"disarm":
+			_marks[target].robbed = ROBBED
 		&"fizzle":
 			_fall(_marks[actor], at)
 		&"point":
@@ -489,6 +501,7 @@ func _ring_out(at: Vector2) -> void:
 func _enter(body: Fighter, big: float) -> void:
 	var mark := Mark.new(body.id)
 	mark.named = big
+	mark.tall = _tall
 	_marks[body.id] = mark
 
 
@@ -506,7 +519,7 @@ func _hold_back(mark: Mark, by: int) -> void:
 # Whoever goes down leaves their marker behind for a moment, with a skull in place of their shots.
 func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.feet = middle + Vector2(0, 16 * mark.down)
-	mark.tall = minf(mark.tall, HEAD)
+	mark.tall = minf(mark.tall, _tall)
 	mark.holds = Marker.Holds.SKULL
 	mark.lone = series.rules.swords
 	mark.hops = false
@@ -650,12 +663,16 @@ static func _feet(body: Fighter) -> Vector2:
 	return body.pos + Vector2(0, body.settle) + Fall.shift(body)
 
 
-# How much of the screen that covers. A hand stands as tall as a fighter, on the ground they lie in.
+# How much of the screen that covers, from just under their feet to their eyes. A hand stands as tall as a fighter, on the
+# ground they lie in.
 func _space(body: Fighter) -> Rect2:
 	if _rising(body):
 		var half := _sprout(body) * 0.5
 		return _patch(body.grave.pos + Vector2(0, (Fighter.HALF_HEIGHT - half) * arena.down), Vector2(13, half))
-	return _patch(_middle(body), Vector2(13, 20 if body.hp > 0 else 13))
+	if body.hp <= 0:
+		return _patch(_middle(body), Vector2(13, 13))
+	var more := (_tall - HEAD) * 0.5
+	return _patch(_middle(body) - Vector2(0, more * body.down), Vector2(13, 20 + more))
 
 
 static func _pace(body: Fighter) -> Vector2:
@@ -671,7 +688,7 @@ func _drift(body: Fighter, time: float) -> Vector2:
 func _figure(body: Fighter, side := WAIST) -> Rect2:
 	if body.hp <= 0:
 		return _remains(body)
-	return _patch(_feet(body) - Vector2(0, HEAD * 0.5 * body.down), Vector2(side, HEAD * 0.5))
+	return _patch(_feet(body) - Vector2(0, _tall * 0.5 * body.down), Vector2(side, _tall * 0.5))
 
 
 # All there is to see of a head on its own, or of a hand out of the ground. An arm for The Bro-Fu points up until
@@ -699,19 +716,19 @@ static func _flat(body: Fighter) -> bool:
 func _stretch(body: Fighter) -> Rect2:
 	var way := body.dash_way.abs()
 	var half := Vector2(way.x * LONG + way.y * FLAT, way.y * LONG + way.x * FLAT)
-	return _patch(_feet(body) - Vector2(0, HEAD * 0.5 * body.down), half)
+	return _patch(_feet(body) - Vector2(0, _tall * 0.5 * body.down), half)
 
 
 # All the room they take, elbows and all: up to a raised fist, or along their dash.
 func _reach(body: Fighter) -> Rect2:
-	return _pose(body) if body.hp > 0 and _bracing(body) else _stretch(body) if _flat(body) else _figure(body, ELBOWS)
+	return _pose(body) if _raises(body) else _stretch(body) if _flat(body) else _figure(body, ELBOWS)
 
 
 # Their face, which is all of a head on its own.
 func _face(body: Fighter) -> Rect2:
 	if body.hp <= 0:
 		return _space(body)
-	return _patch(_feet(body) - Vector2(0, (HEAD - FACE) * body.down), Vector2.ONE * FACE)
+	return _patch(_feet(body) - Vector2(0, (_tall - FACE) * body.down), Vector2.ONE * FACE)
 
 
 # A piece of the arena on screen, from its middle and half its size.
@@ -726,9 +743,14 @@ static func _bracing(body: Fighter) -> bool:
 	return body.windup > 0.0 or body.lunge > 0.0 or body.diving or body.arm > 0.0 or body.heave > 0.0
 
 
+# Or with an empty hand still up, because somebody has just knocked the sword out of it.
+func _raises(body: Fighter) -> bool:
+	return body.hp > 0 and (_bracing(body) or _marks[body.id].robbed > 0.0)
+
+
 # How tall that makes them.
-static func _peak(body: Fighter) -> float:
-	return SALUTE if body.arm > 0.0 else RAISED
+func _peak(body: Fighter) -> float:
+	return GRASP if series.rules.swords else SALUTE if body.arm > 0.0 else RAISED
 
 
 # The room they take on screen, from their feet to a raised fist, and the plate where their dive ends.
@@ -943,14 +965,17 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	var waiting := _waiting()
 	mark.feet = _feet(body)
 	mark.down = body.down
-	# It goes up faster than it comes back. A dive itself is too fast for the others to make way.
+	# It goes up faster than it comes back. A dive itself is too fast for the others to make way. An empty hand comes down as
+	# soon as they do something else with it, or somebody knocks them over.
 	var bracing := _bracing(body)
-	var posing := bracing and not (body.diving and body.hang <= 0.0)
-	if bracing:
+	mark.robbed = 0.0 if bracing or body.dash > 0.0 or body.daze > 0.0 or body.knee > 0.0 else maxf(0.0, mark.robbed - dt)
+	var raised := bracing or mark.robbed > 0.0
+	var posing := raised and not (body.diving and body.hang <= 0.0)
+	if raised:
 		mark.peak = _peak(body)
-	mark.brace = move_toward(mark.brace, float(bracing), 1.0 if still else dt / (0.06 if bracing else 0.2))
+	mark.brace = move_toward(mark.brace, float(raised), 1.0 if still else dt / (0.06 if raised else 0.2))
 	mark.room = move_toward(mark.room, float(posing), 1.0 if still else dt / (0.06 if posing else 0.2))
-	mark.tall = lerpf(HEAD, mark.peak, mark.brace) * lerpf(1.0, NEARER, arena.leant)
+	mark.tall = lerpf(_tall, mark.peak, mark.brace) * lerpf(1.0, NEARER, arena.leant)
 	mark.capacity = body.capacity
 	mark.take(body.ammo - int(_comes(body.id)))
 	var bare := not body.ammo and series.rules.fists
@@ -1036,10 +1061,15 @@ func _near() -> float:
 
 
 func _size(mark: Mark, dt := INF) -> void:
-	mark.zoom = lerpf(FAR, 1.0, _near()) * (1.0 - 0.6 * mark.fresh) * lerpf(1.0, Marker.SNUG, mark.tight) \
+	mark.zoom = lerpf(FAR, 1.0, _near()) * _popped(mark) * lerpf(1.0, Marker.SNUG, mark.tight) \
 		* lerpf(1.0, RICH if mark.cause == Icon.GOLD else NEWS, smoothstep(0.0, SHRINK, mark.news))
 	mark.grow = lerpf(1.0, BIG, smoothstep(0.0, SHRINK, mark.named))
 	mark.measure(dt)
+
+
+# How much of its size a marker has that just came up somewhere else.
+static func _popped(mark: Mark) -> float:
+	return 1.0 - 0.6 * mark.fresh
 
 
 # Where someone else is in the place of a marker, or about to be, only a small stone is left of it.
@@ -1063,16 +1093,19 @@ func _draw_in(body: Fighter, mark: Mark, hang: Vector2, dt: float) -> void:
 
 
 # How far from the head a marker hangs when nobody is near: beyond it, or beyond the feet where the screen ends over the
-# head or the switch hangs there.
+# head or the switch hangs there. It takes the side where it'll fit once it has its whole size, or it would have to go back.
 func _hang(mark: Mark) -> Vector2:
 	var way := arena.view.basis_xform(Vector2(0, -mark.down)).normalized()
 	mark.head = pin(mark.feet - Vector2(0, mark.tall * mark.down))
-	var goal := way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x))
-	var tip := mark.head.y + goal.y + signf(way.y) * mark.half.y
+	var whole := mark.half / _popped(mark)
+	var beyond := way * lerpf(LIFT + whole.y, whole.x + 8.0, absf(way.x))
+	var tip := mark.head.y + beyond.y + signf(way.y) * whole.y
 	var edge := Spread.EDGE + (10.0 if mark.low else 0.0)
-	var box := Rect2(mark.head + goal - mark.half, mark.half * 2.0).grow(10.0 if mark.low else 2.0)
+	var box := Rect2(mark.head + beyond - whole, whole * 2.0).grow(10.0 if mark.low else 2.0)
 	mark.low = tip < edge or tip > SCREEN.y - edge or (way.y < -0.5 and box.intersects(panel))
-	return pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head if mark.low else goal
+	if mark.low:
+		return pin(mark.feet) - way * (LIFT + mark.half.y) - mark.head
+	return way * lerpf(LIFT + mark.half.y, mark.half.x + 8.0, absf(way.x))
 
 
 # Hangs the marker of everyone still in the fight beyond their head, then keeps those off each other. The
@@ -1092,10 +1125,15 @@ func _place(dt: float) -> void:
 		_size(mark, dt)
 		var below := mark.low
 		mark.hang = _hang(mark)
+		var swaps := mark.placed and mark.low != below
+		if swaps and not still:
+			# On its way to the other side it would cross their face, so it goes and pops up there.
+			mark.fresh = 1.0
+			_size(mark, 0.0)
+			mark.hang = _hang(mark)
 		_draw_in(body, mark, mark.hang, dt)
-		# To change sides it slides across its fighter, but never across a pose the others have to see. Under
-		# the feet it doesn't move while that pose grows.
-		mark.jumps = still or not mark.placed or (mark.low and mark.brace > 0.0) or (mark.low != below and _bracing(body))
+		# Under the feet it doesn't move while they put an arm up.
+		mark.jumps = still or not mark.placed or swaps or (mark.low and mark.brace > 0.0)
 		mark.home = mark.home.lerp(mark.hang, 1.0 if mark.jumps else 1.0 - exp(-dt * 22.0))
 		mark.placed = true
 		mark.owner = pin(_middle(body))
@@ -1180,7 +1218,7 @@ func _clear_out(dt: float) -> void:
 			faces.append(panel)
 		for body: Fighter in series.fighters:
 			if _in_play(body):
-				var posing := body.hp > 0 and _bracing(body)
+				var posing := _raises(body)
 				bodies[body.id] = _reach(body)
 				taken.append(bodies[body.id])
 				faces.append(bodies[body.id] if posing else _face(body))
