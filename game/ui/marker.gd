@@ -48,8 +48,6 @@ const EMPTY := Vector2(17, 9)
 # A fist, the empty gun beside it for as long as they have one to throw, and the air between them.
 const FIST := 15.0
 const SPARE := 14.0
-# The fist of somebody whose sword is gone. It's bigger, because it says that the next cut kills them.
-const EXPOSED := 18.0
 const BESIDE := 4.0
 const GOLD := 13.0
 const SKULL := 22.0
@@ -114,8 +112,6 @@ var ammo := 0
 var capacity := 1
 # Whether someone down to their fists still has the empty gun.
 var gun_left := false
-# Whether their sword is out of their hand, so the next cut kills them. Nothing may hide that.
-var exposed := false
 # The icon of their gun, when it's worth showing. The last one stays while its place closes.
 var power := "":
 	set(value):
@@ -225,7 +221,7 @@ func _width() -> float:
 		Holds.SHOTS:
 			return _slot(id, capacity, ammo - 1) + SHOT * Badge.ROOM[id] * 0.5 if ammo else EMPTY.x
 		Holds.FISTS:
-			return Type.width(Icon.FIST, _fist()) + (BESIDE + Type.width(Icon.GUN, SPARE) if gun_left else 0.0)
+			return Type.width(Icon.FIST, FIST) + (BESIDE + Type.width(Icon.GUN, SPARE) if gun_left else 0.0)
 		Holds.GOLD:
 			return GOLD * 1.7
 		Holds.JAWS:
@@ -233,10 +229,6 @@ func _width() -> float:
 		Holds.SKULL:
 			return Type.width(Icon.SKULL, SKULL) + (OVER if ended else 0.0) + (BESIDE + _cause() if cause and tells() else 0.0)
 	return 0.0
-
-
-func _fist() -> float:
-	return EXPOSED if exposed else FIST
 
 
 # A bite is the same open mouth that hangs beside a zombie, in the color of whoever bit them, and the gold is the bar itself.
@@ -249,9 +241,9 @@ func tells() -> bool:
 	return by >= 0 and told > 0.0
 
 
-# Whether it says what somebody has become: a zombie, a head that nobody can bring home, or somebody the next cut kills.
+# Whether it says what somebody has become: a zombie, or a head that nobody can bring home.
 func lasts() -> bool:
-	return ended or holds == Holds.JAWS or (exposed and holds == Holds.FISTS)
+	return ended or holds == Holds.JAWS
 
 
 # Whether what's beside the stone is too important to go when the tag draws in.
@@ -325,9 +317,8 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 		Holds.SHOTS:
 			_shots(on, middle, light)
 		Holds.FISTS:
-			var fist := _fist()
 			on.draw_set_transform(stone() + middle * zoom, 0.0, Vector2.ONE * zoom * (1.0 + bump))
-			Type.draw(on, Icon.FIST, Vector2(-side, -fist * 0.5), fist, tint, Type.LEFT, BOLD if exposed else LINE, ink)
+			Type.draw(on, Icon.FIST, Vector2(-side, -FIST * 0.5), FIST, tint, Type.LEFT, LINE, ink)
 			if gun_left:
 				Type.draw(on, Icon.GUN, Vector2(side, -SPARE * 0.5), SPARE, Color(Look.WARNING, light.a), Type.RIGHT, LINE, ink)
 		Holds.GOLD:

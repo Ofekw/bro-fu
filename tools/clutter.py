@@ -425,8 +425,9 @@ LEAST, MOST_LOUD = 2.0, 1.1
 ROAMS = 130.0
 # Half of how much of the picture somebody covers there, and how far apart two places have to be to count as two.
 REACH, APART = (14, 14), (12, 12)
-# How far over somebody's middle their number usually floats there, and how much it can count against a place at most.
-FLOATS, WORST = 10, -4.0
+# How far over somebody's middle their number floats there on a large map, and how much it can count against a place at most.
+# On a small map everybody is larger. How far their numbers float says by how much.
+FLOATS, WORST = 12, -4.0
 # How exact eyes are: with less difference than this between two places, they look the same.
 NOISE = [2e-4, 2e-4, 2e-4, 1e-4, 1e-4, 1e-4, 1e-4]
 PICTURES = range(1, FRAMES, 2)  # Pictures 2, 4 and 6, counted from 0.
@@ -483,6 +484,8 @@ class Glance:
         self.eye = places[viewer][0]
         self.others = [name for name in places if name != viewer]
         self.tags = tags
+        gaps = [min(abs(y - top - high / 2) for _, y in places[name]) for name, (_, top, _, high) in tags.items() if name in places]
+        self.size = min(max(statistics.median(gaps) / FLOATS, 0.8), 1.6) if gaps else 1.0
 
     def study(self, rgb):
         """Samples of what everybody looks like from here, and of what everything else does."""
@@ -492,10 +495,10 @@ class Glance:
         samples = {}
         for name, places in self.places.items():
             for x, y in places:
-                free[around((x, y), (11, 11))] = False
+                free[around((x, y), (round(11 * self.size), round(11 * self.size)))] = False
                 if name != self.viewer:
-                    rows = np.clip([y - 3, y, y + 3], 0, TINY[1] - 1)
-                    columns = np.clip([x - 2, x, x + 2], 0, TINY[0] - 1)
+                    rows = np.clip([y - round(3 * self.size), y, y + round(3 * self.size)], 0, TINY[1] - 1)
+                    columns = np.clip([x - round(2 * self.size), x, x + round(2 * self.size)], 0, TINY[0] - 1)
                     samples.setdefault(name, []).append(view[np.ix_(rows, columns)].reshape(-1, view.shape[2]))
         for name, (left, top, wide, high) in self.tags.items():
             free[around((int(left + wide / 2), int(top + high / 2)), (int(wide / 2) + 2, int(high / 2) + 2))] = False
@@ -528,7 +531,8 @@ class Glance:
                 number = likely[mark] - np.logaddexp.reduce([likely[key] for key in likely if key != mark and key[0] in "Tr"])
                 number = number.reshape(score.shape)
                 near = np.maximum.reduce([shifted(number, across, down) for across in (-3, 0, 3) for down in (-3, 0, 3)])
-                score = score + np.maximum(np.maximum(shifted(near, 0, -FLOATS), shifted(near, 0, FLOATS)), WORST)
+                floats = round(FLOATS * self.size)
+                score = score + np.maximum(np.maximum(shifted(near, 0, -floats), shifted(near, 0, floats)), WORST)
             if self.before.get(name):
                 away = np.full(score.shape, np.inf)
                 for x, y in self.before[name]:
@@ -536,16 +540,16 @@ class Glance:
                     # Whoever leaves on one side comes back on the other.
                     away = np.minimum(away, np.minimum(across, TINY[0] - across) ** 2 + np.minimum(down, TINY[1] - down) ** 2)
                 score = score - away / (2 * ROAMS ** 2)
-            there = max(float(score[around(spot, (4, 5))].max()) for spot in self.places[name])
+            there = max(float(score[around(spot, (round(4 * self.size), round(5 * self.size)))].max()) for spot in self.places[name])
             for spot in self.places[name]:
-                score[around(spot, REACH)] = -np.inf
+                score[around(spot, (round(REACH[0] * self.size), round(REACH[1] * self.size)))] = -np.inf
             rivals = 0
             while rivals <= 2 * RIVALS:
                 y, x = np.unravel_index(int(score.argmax()), score.shape)  # argmax counts through all rows.
                 if score[y, x] < there:
                     break
                 rivals += 1
-                score[around((int(x), int(y)), APART)] = -np.inf
+                score[around((int(x), int(y)), (round(APART[0] * self.size), round(APART[1] * self.size)))] = -np.inf
             found[name] = rivals
         return found
 

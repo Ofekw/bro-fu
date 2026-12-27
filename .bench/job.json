@@ -1,0 +1,29 @@
+{
+ "on": "arm",
+ "minutes": 45,
+ "commands": [
+  [
+   "python",
+   "tools\\clutter.py",
+   "draw",
+   "OUT\\bros",
+   "--rev=a43ee3e9",
+   "--swords",
+   "--moments=24"
+  ],
+  [
+   "python",
+   "tools\\clutter.py",
+   "draw",
+   "OUT\\robots",
+   "--rev=a43ee3e9",
+   "--swords",
+   "--like=OUT\\bros",
+   "--moments=24",
+   "--drive=--bros=-1,-1,-1,-1"
+  ]
+ ],
+ "revs": {
+  "a43ee3e9": "a43ee3e93f69a9fcb94e907eeef1806cd67f71b4"
+ }
+}

@@ -36,6 +36,9 @@ var _blasts: Array[Array] = []
 var _swords: Dictionary[int, ArrayMesh] = {}
 var _signs: Array[ArrayMesh] = []
 var _clock := 0.0
+# Which way every sword points that has been knocked away and hasn't stuck yet. It whirls all the way down, so nobody takes it
+# for one that was thrown.
+var _turned: Dictionary[Sword, float] = {}
 
 
 func _init() -> void:
@@ -73,6 +76,11 @@ func _process(dt: float) -> void:
 	if not series:
 		return
 	_clock += dt
+	var turned: Dictionary[Sword, float] = {}
+	for sword: Sword in series.swords:
+		if sword.state == Sword.State.FLYING and not sword.hot and sword.whirl:
+			turned[sword] = _turned.get(sword, sword.way.angle()) + sword.whirl * Sword.WHIRL * dt
+	_turned = turned
 	for i: int in _flash.size():
 		_flash[i] = maxf(0.0, _flash[i] - dt)
 	for i: int in range(_sparks.size() - 1, -1, -1):
@@ -203,7 +211,7 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	var kit: Array = series.perks.kits[sword.owner] if series.perks else []
 	var zoom := stage.view.get_scale().y
 	var spins := sword.hot and Perk.DOUBLE in kit
-	var way := sword.way.rotated(sword.age * SPIN) if spins else sword.way
+	var way := Vector2.from_angle(_turned.get(sword, sword.way.angle() + (sword.age * SPIN if spins else 0.0)))
 	var size := LIGHT * zoom * (1.0 + _flash[sword.owner])
 	# Its middle is halfway along everything there is of it.
 	var from := -Blade.HILT * 0.5 if Perk.DOUBLE in kit else (_length(kit) - Blade.HILT) * 0.5

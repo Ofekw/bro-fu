@@ -241,6 +241,8 @@ class Mark extends Marker:
 	var held := INF
 	# Counts down while their stone is big.
 	var named := 0.0
+	# Whether their sword is out of their hand, so the next cut kills them. Their stone never fades then.
+	var exposed := false
 	# Counts down while their kit stays away, because somebody else was in its place.
 	var calm := 0.0
 	# Time since they went down.
@@ -846,7 +848,7 @@ func _hush(area: Rect2, but := -1) -> float:
 	return most
 
 
-# Nothing keeps the news quiet, so two who go down together both get theirs. Nor whose sword is gone.
+# Nothing keeps the news quiet, so two who go down together both get theirs. Nor the stone of whoever is without their sword.
 func _shown(mark: Mark) -> float:
 	return mark.whole if mark.news > 0.0 or mark.exposed else minf(mark.whole, _hush(mark.box(), mark.id))
 
@@ -955,10 +957,11 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	mark.take(body.ammo - int(_comes(body.id)))
 	var bare := not body.ammo and series.rules.fists
 	var was := mark.holds
-	# A raised fist and what's in front of it say the rest. A zombie's teeth stay, and the fist of whoever the next cut kills.
+	# A raised fist and what's in front of it say the rest. With swords there's nothing beside a stone: an outline shows who has
+	# lost theirs, and in a scrum a fist for each of them would only hide people.
 	mark.holds = Marker.Holds.GOLD if series.carrying(body) \
 		else Marker.Holds.JAWS if body.undead \
-		else Marker.Holds.NOTHING if (bracing and not body.diving and not mark.exposed) or (body.sword and body.sword.in_hand()) \
+		else Marker.Holds.NOTHING if (bracing and not body.diving and not mark.exposed) or (body.sword and (body.sword.in_hand() or not ProjectSettings.get_setting("try/fold", false))) \
 		else Marker.Holds.FISTS if bare else Marker.Holds.SHOTS
 	if mark.holds == Marker.Holds.FISTS and (was == Marker.Holds.SHOTS or (mark.exposed and was != Marker.Holds.FISTS)) and not still:
 		mark.bump = 0.6

@@ -82,6 +82,7 @@ func _run() -> void:
 	await _prize_and_skull()
 	await _who_did_it()
 	await _blade_light()
+	await _loose_line()
 	_sent_off()
 	await _climb_out()
 	await _quiet()
@@ -1178,8 +1179,8 @@ func _empty_hands() -> void:
 				_fail("With no shots, P%d should show a fist, and the empty gun until it's thrown (thrown: %s, %d and %d pixels)" % [mark.id + 1, thrown, fist, gun])
 
 
-# With swords, a fist beside the stone says that the next cut kills. It's there on the very tick the sword leaves the hand,
-# and stays in a crowd, during a punch and next to a knockout.
+# With swords there's nothing beside a stone. That of somebody who has lost theirs never fades, though: not in a crowd, not
+# during a punch and not next to a knockout.
 func _next_cut() -> void:
 	_open_air(0, false, true)
 	var bout := game.series
@@ -1198,8 +1199,6 @@ func _next_cut() -> void:
 				body.pos = in_arena * [Vector2(640, 400), Vector2(648, 354), Vector2(606, 370), Vector2(682, 370)][body.id]
 		for i: int in 30:
 			marks.tick(1.0 / 60)
-		if mark.holds != mark.Holds.NOTHING:
-			_fail("Nothing should be beside P1's stone as long as they hold their sword (%s)" % place)
 		if place == "as they punch":
 			victim.lunge = Main.Fighter.LUNGE_TIME
 			victim.swing = Vector2.RIGHT
@@ -1207,19 +1206,15 @@ func _next_cut() -> void:
 			bout.fighters[2].hp = 0
 			marks.hear(&"ko", 1, 2, victim.center() + Vector2(50, 0), 0)
 		victim.sword.drop(victim.center())
-		marks.tick(1.0 / 60)
-		var fist := _painted(await _picture(), Rect2i(mark.kit()), Main.Ui.Look.CREW[0][0])
-		if mark.holds != mark.Holds.FISTS or fist < 30:
-			_fail("The fist should be beside P1's stone on the tick they lose their sword (%s, %d pixels)" % [place, fist])
 		for i: int in 20:
 			marks.tick(1.0 / 60)
-			if mark.box().size.x < mark.box().size.y * 1.2 or minf(marks._shown(mark), mark.seen) < 1.0:
-				_fail("The fist should stay beside P1's stone (%s, tick %d, %s)" % [place, i, mark.box().size])
+			if mark.holds != mark.Holds.NOTHING or minf(marks._shown(mark), mark.seen) < 1.0:
+				_fail("P1 has lost their sword, so their stone should stay, with nothing beside it (%s, tick %d)" % [place, i])
 				break
 		if place == "in a crowd":
 			for body: Main.Fighter in bout.fighters:
 				if mark.box().intersects(marks._figure(body)):
-					_fail("In a crowd, P1's stone and fist should cover nobody, not P%d" % (body.id + 1))
+					_fail("In a crowd, P1's stone should cover nobody, not P%d" % (body.id + 1))
 
 
 # How many separate shots the row beside a stone crosses, going by their color. The count stops at the last
@@ -2364,6 +2359,37 @@ func _blade_light() -> void:
 	var pool := await _shine_of(stage.beacons, other.sword.pos - Vector2(0, 20), Vector2(20, 10))
 	if other.sword.in_hand() or wasted.w or pool.w < 120 or pool.y < pool.x + 0.1:
 		_fail("A sword that sticks in the floor should lie in green light and nothing else (%d and %d pixels, %s)" % [pool.w, wasted.w, pool])
+	Main.Bindings.swords = false
+
+
+# A sword that gets knocked out of a hand draws a line behind it, in the color of whoever has lost it. Once it sticks, the
+# line runs in after it. One that was thrown never has one.
+func _loose_line() -> void:
+	_open_air(1, false, true)
+	var bout := game.series
+	bout.perks.prize = null
+	bout.perks._to_come = 0
+	Stage.rock(bout.arena, Vector2(0, 432), Vector2(1280, 456))
+	for body: Main.Fighter in bout.fighters:
+		body.pos = Vector2(150 + 300 * body.id, 432)
+	var lines: Node3D = game.stage.beacons._lines
+	var middle := Vector2(640, 360)
+	var loser := bout.fighters[3]
+	bout.fighters[2].swing = Vector2.LEFT
+	bout.cut(bout.fighters[2].sword, loser, &"slash")
+	var hand := loser.sword.pos
+	_ticks(12)
+	var flown := loser.sword.pos
+	var line := await _shine_of(lines, (hand + flown) * 0.5, Vector2(30, 30))
+	if line.w < 60 or line.x < line.z + 0.1 or line.y < line.z + 0.1:
+		_fail("P4's sword should draw a yellow line from their hand (%d pixels from %s to %s, %s)" % [line.w, hand, flown, line])
+	_ticks(120)
+	if loser.sword.state != Main.Series.Sword.State.STUCK or (await _shine_of(lines, middle, middle)).w:
+		_fail("The line should be gone soon after P4's sword has stuck")
+	bout.fighters[0].sword.fly(bout.fighters[0].center(), Vector2(0.6, -0.8))
+	_ticks(12)
+	if bout.fighters[0].sword.in_hand() or (await _shine_of(lines, middle, middle)).w:
+		_fail("A sword that was thrown should draw no line")
 	Main.Bindings.swords = false
 
 

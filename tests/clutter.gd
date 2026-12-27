@@ -81,6 +81,9 @@ func _takes(arg: String) -> bool:
 			var cast: Array[int] = []
 			cast.assign(Array(value.split(",")).map(func(who: String) -> int: return who.to_int()))
 			model.set(&"cast", cast)
+		"--try":
+			for what: String in value.split(","):
+				ProjectSettings.set_setting("try/" + what, true)
 		"--band" when value in ["always", "unarmed", "never"]:
 			model.set(&"band", ["always", "unarmed", "never"].find(value))
 		_:

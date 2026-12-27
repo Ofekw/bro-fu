@@ -92,7 +92,7 @@ Several people and agents work on this at once. Edit only your own part and ask 
 - `blade.gd`: the shape of a sword's beam with any three power-ups, as lines that get wider and narrower.
 - `blades.gd`: stand-in swords drawn flat over the picture, with the prize on the map and the ring and flash of one that blows up.
 - `verdict.gd`: who did it, from far away. For a blink after a throw knocks somebody out, the whole way it came burns in the colour of whoever threw it, off every wall. Nothing else may leave that light. Over the fight, `ui/marker.gd` leaves a big skull in the colour of whoever is out, beside the stone of whoever did it.
-- `beacons.gd`: the pool of light round every sword nobody holds. Nothing else in the canyon breathes.
+- `beacons.gd`: the pool of light round every sword nobody holds. Nothing else in the canyon breathes. One that has been knocked out of a hand also draws a line behind it until it sticks, and a thrown one never does.
 - `calm.gd`: soft patches that quieten the scenery behind every fighter, shot and knockout, so the fight stands out. In a Swing they lie over the turning block.
 - `actors.gd`: the fighters, with their copies across the seams.
 - `crew/suits.gd`: what a hero's power puts on a fighter, a gun and a device on the back.
