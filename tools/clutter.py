@@ -90,6 +90,8 @@ EVENTS = {"loose": "rock", "fall": "rock", "crash": "rock", "blast": "dynamite",
 TURNS = ("SWING WORLD", "ROLL WORLD", "TILT WORLD")
 # An answer is right this far from the truth, in pixels on the screen: about as far as a fighter is tall.
 NEAR = 56
+# A knockout that's younger than this many ticks in the last picture hasn't got its skull yet, so it counts neither way.
+FRESH = 24
 
 np = Image = None  # Only drawing and measuring need these two. See gear(), which fills them in.
 ERRORS = set()  # What the game's scripts have tripped over so far, so that each of those is only printed once.
@@ -211,8 +213,9 @@ def truth(match, last):
     for one in end["fighters"]:
         places[f"P{one['player']}"] = {"at": one["at"] if one["up"] else one.get("head", []), "in": one["up"]}
 
-    def pairs(kind):
-        return [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"] for event in window if event["event"] == kind]
+    def pairs(kind, since=last - SPAN):
+        return [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"]
+                for event in window if event["event"] == kind and event["frame"] > since]
 
     def disarms():
         """A cut knocks a sword away, and so does whatever knocks them down while they hold it."""
@@ -226,7 +229,7 @@ def truth(match, last):
                     fallen.append([by, name])
         return pairs("disarm") + fallen
 
-    return {"places": places, "knockouts": pairs("ko"), "disarms": disarms(),
+    return {"places": places, "knockouts": pairs("ko"), "fresh": pairs("ko", last - FRESH), "disarms": disarms(),
             "unarmed": [f"P{one['player']}" for one in end["fighters"]
                         if one["up"] and not one.get("armed", one["ammo"]) and not one["undead"]],
             "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
@@ -1115,11 +1118,16 @@ def grade(key, said, names):
         # A test from before a question was added has no answer to it.
         return overlap([(pick(said.get(name, {}).get(ask, [])), pick(truth[name].get(ask, []))) for name in names])
 
+    def settled(name, pairs):
+        return [pair for pair in pairs if pair not in truth[name].get("fresh", [])]
+
     found = {"now": statistics.mean(placed(said.get(name, {}).get("now", {}).get(player, "lost"), spot)
                                     for name in names for player, spot in truth[name]["places"].items() if player != truth[name].get("you"))}
     for ask in GAMES[key.get("game", "Guns")].ASKS:
         if ask == "swords":
             found[ask] = pointed([(said.get(name, {}).get(ask, {}), truth[name][ask]) for name in names])
+        elif ask == "knockouts":
+            found[ask] = overlap([(settled(name, said.get(name, {}).get(ask, [])), settled(name, truth[name][ask])) for name in names])
         elif ask == "disarms":
             # Whose sword it was is easier to see than who did it, so that gets a mark of its own.
             found["disarmed"] = lists(ask, lambda given: [pair[1] for pair in given])
