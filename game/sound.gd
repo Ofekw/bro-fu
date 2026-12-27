@@ -132,7 +132,6 @@ const MIX := {
 	&"heft": [&"sword", -8.0, 0.03],
 	&"fan": [&"sword", -12.0, 0.0],
 	&"ricochet": [&"sword", -9.0, 0.0],
-	&"recall": [&"flight", -12.0, 0.0],
 	# When sudden death starts, every sword that's lying about flies home at once.
 	&"home": [&"flight", -8.0, 0.01],
 	# Its owner can call it back too. They strain at it until it tears loose, it rolls home, and it smacks into their palm.
@@ -140,6 +139,11 @@ const MIX := {
 	&"tug": [&"sword", -7.0, 0.02],
 	&"come": [&"flight", -15.0, 0.0],
 	&"palm": [&"sword", -4.0, 0.02],
+	# If there's a hook on it, whoever it hits comes along, until they lie at somebody's feet or the line snaps.
+	&"hook": [&"duel", -9.0, 0.02],
+	&"reel": [&"flight", -9.0, 0.0],
+	&"hook_home": [&"duel", -11.0, 0.03],
+	&"hook_lost": [&"duel", -11.0, 0.03],
 	&"bore": [&"rock", -10.0, 0.04],
 	&"hum": [&"fuse", -10.0, 0.0],
 	&"boom": [&"blast", -4.0, 0.03],
@@ -620,6 +624,8 @@ var _safe: Dictionary[AudioStreamPlayer2D, float] = {}
 var _frozen: Dictionary[AudioStreamPlayer2D, float] = {}
 # Who's down, and how. When everyone's sword last answered.
 var _down: Dictionary[int, Down] = {}
+# Which sword each player was last caught on.
+var _lines: Dictionary[int, Sword] = {}
 var _answered: Dictionary[int, float] = {}
 # How much longer the next big rock or stick of dynamite shares the room with the last one, and the next sword that blows up.
 var _crash := 0.0
@@ -1270,20 +1276,25 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"ricochet":
 			var sword := _sword_at(at)
 			_soon(kind, at, SPARE_DB if sword and sword.spare else 0.0, _step(value - 1) * _size(actor))
+		&"recall" when value == 2: pass # Nobody has called it, but there's somebody on it. See hook.
 		&"recall" when value:
 			_drop(_blade("here", _fighter(actor).own))
 			_soon(&"tug", at, 0.0, _size(actor))
 			_come(_sword_at(at))
-		# Only the one that's really theirs, or there would be three. If it was stuck, it's in the air again now. However many
-		# sudden death calls home, that's one sound.
-		&"recall":
-			var sword := _sword_at(at)
-			if sword and sword.called:
-				_soon(&"home", at)
-			elif sword and not sword.spare:
-				_trail(kind, sword)
-				if sword.age <= 0.0:
-					_fly(sword)
+		&"recall": _soon(&"home", at) # However many sudden death calls, that's one sound.
+		# The line goes tight as soon as the picture moves on, and what comes nearer from then on is the reel. Once somebody has
+		# got off, the sword rolls on without them. Whoever had none to lose arrives flat on their back.
+		&"hook":
+			var hooked := _series.perks.hooked
+			_lines[target] = hooked[target]
+			_soon(kind, at, 0.0, 1.0, TICK)
+			_hold(&"reel", at, func() -> bool: return hooked.has(target), _soft, 1.0, _fighter(target).center)
+			if _fighter(target).daze > 0.0 and not _soft:
+				_down[target] = Down.SITS
+		&"unhook":
+			_soon(&"hook_home" if value else &"hook_lost", at)
+			if _lines.get(target) == _fighter(actor).sword:
+				_come(_fighter(actor).sword)
 		# The clock has been saying so for three seconds: see _count.
 		&"warning": pass
 		&"sudden":
@@ -1296,7 +1307,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			var fuse: Perks.Fuse = fuses[-1]
 			if fuses.size() < 2 or fuses[-2].whole - fuses[-2].left > SAME_HUM:
 				# It has to be all the way up by the time it blows up, however long that takes.
-				var cue := &"hum_out" if fuse.whole < Perks.FUSE else &"hum_lost" if fuse.whole > Perks.FUSE else kind
+				var cue := &"hum_lost" if fuse.whole > Perks.FUSE else kind
 				_hold(cue, at, func() -> bool: return fuse in fuses, 0.0, 1.0, func() -> Vector2: return fuse.at)
 		# The beams beside a sword only pop, or there would be three big bangs in a row.
 		&"boom" when value < Perks.BLAST:
@@ -1409,22 +1420,18 @@ func _looms(body: Fighter) -> bool:
 
 # It can be heard flying until it gets somewhere or somebody sends it back, and then it goes on a little higher.
 func _fly(sword: Sword) -> void:
-	_trail(_blade("fly", sword), sword, _step(sword.returns))
-
-
-func _trail(cue: StringName, sword: Sword, pitch := 1.0) -> void:
 	var nth := sword.returns
 	var flies := func() -> bool:
 		return _series.phase == Series.Phase.PLAY and sword.hot and not sword.called and sword.returns == nth
-	_hold(cue, sword.pos, flies, 0.0, pitch * _size(sword.owner), func() -> Vector2: return sword.pos)
+	_hold(_blade("fly", sword), sword.pos, flies, 0.0, _step(nth) * _size(sword.owner), func() -> Vector2: return sword.pos)
 
 
 # The nearer it gets to whoever has called it, the higher and the louder it rolls, so people can duck without looking.
 func _come(sword: Sword) -> void:
-	if not sword:
+	if not sword or not _rolls(sword):
 		return
 	var near := _nearness(sword)
-	var voice := _hold(_blade("come", sword), sword.pos, func() -> bool: return sword.called and sword.hot, COMES_DB * near,
+	var voice := _hold(_blade("come", sword), sword.pos, _rolls.bind(sword), COMES_DB * near,
 		_step(near - 3) * _size(sword.owner))
 	if voice:
 		_follows[voice] = func() -> Vector2:
@@ -1433,6 +1440,11 @@ func _come(sword: Sword) -> void:
 				voice.pitch_scale *= climbs
 				voice.volume_db += COMES_DB * SCALE.size() * log(climbs) / log(2.0)
 			return sword.pos
+
+
+# Whether it's on its way to whoever has called it, with nobody on its hook.
+func _rolls(sword: Sword) -> bool:
+	return sword.called and sword.hot and sword not in _series.perks.hooked.values()
 
 
 func _nearness(sword: Sword) -> int:
@@ -1691,6 +1703,7 @@ func _forget() -> void:
 	_boom = 0.0
 	_thaw()
 	_down.clear()
+	_lines.clear()
 	_answered.clear()
 	_second.clear()
 	_bored.clear()

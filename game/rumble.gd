@@ -51,6 +51,7 @@ const FELT := {
 	&"boop": [TAP, SQUASH],
 	&"tumble": [KNOCK, NOTHING],
 	&"kip": [SNAP, NOTHING],
+	&"unhook": [NOTHING, KNOCK],
 	&"butt": [KNOCK, KNOCK],
 	&"clonk": [TAP, KNOCK],
 	&"punt": [TAP, KNOCK],

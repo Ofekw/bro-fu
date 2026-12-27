@@ -1,6 +1,6 @@
 // What the power-ups do to a sword. Nobody has time to read in a fight, so you hear what you've picked up: the disc pops
 // open, and then the sound does in small what your sword is about to do. It twirls, it gets sharpened, it swells, it breaks
-// in three, it flies away and comes back, it bounces, it drills, or it charges up until it goes off.
+// in three, it bounces, it drills, or it charges up until it goes off. The one with the hook is in hook.mjs.
 //
 // Each is something everybody knows with their eyes shut, and no two are made of the same stuff or keep the same time.
 // Out in the fight the sword uses the same voice again, only shorter.
@@ -12,11 +12,11 @@ import { shake } from "../voices.mjs";
 import { air } from "./swords.mjs";
 import { pebbles } from "./worlds.mjs";
 
-const POP = 0.06; // The disc is open, and it's the power-up's turn.
+export const POP = 0.06; // The disc is open, and it's the power-up's turn.
 const FOURTH = 2 ** (5 / 12); // How far the second of two swords is above the first.
 
 /** The disc it was on pops open like a bottle. All eight begin with this, so everybody knows somebody has got something. */
-function opened(random, seconds) {
+export function opened(random, seconds) {
   const out = pair(seconds);
   place(out, crack(random, { low: 1800, high: 9000, tau: 0.0018, click: 0.9 }), 0, 0.9);
   place(out, ring(0.11, [[1865, 0.015, 1], [2960, 0.011, 0.8, 1], [5010, 0.006, 0.6, 2]]), 0.001, 0.6);
@@ -147,36 +147,6 @@ function fan(random, i) {
   return out;
 }
 
-// --- Hook: it comes back ---
-
-/** Half a turn of a boomerang. The further off it is, the less there is of it. */
-function flap(random, off, up) {
-  const out = blank(0.11);
-  add(out, air(random, { low: 260 * up, high: mix(3100, 800, off) * up, q: 1.3, fast: 0.02, after: 0.01 }), 0, 1.4);
-  return add(out, ring(0.08, [[392 * up, 0.013, 1], [831 * up, 0.008, 0.7, 1], [1490 * up, 0.004, 0.4 * (1 - off), 2]]), 0.014, 0.5);
-}
-
-const ROUND = 0.8; // Out and back.
-
-/** Out it goes to the right, round the far end of the canyon, and from the left it smacks into your hand. */
-function back(random) {
-  const out = opened(random, 1.15);
-  for (let at = 0; at < ROUND - 0.02; at += 0.0575) {
-    const s = at / ROUND, off = Math.sin(Math.PI * s) ** 0.7;
-    place(out, flap(random, off, s < 0.5 ? 0.92 : 1.12), POP + at, mix(1.15, 0.13, off), 0.95 * Math.sin(TAU * s));
-  }
-  place(out, slap(random, { low: 480, high: 5200, tau: 0.009 }), POP + ROUND, 1.5);
-  place(out, clunk(random, 640, { tau: 0.02 }), POP + ROUND, 1);
-  return place(out, thump(0.12, { floor: 105, drop: 170, sag: 20, hold: 0.004, tau: 0.02 }), POP + ROUND, 0.5);
-}
-
-/** It has turned round, and it's in a hurry. */
-function recall(random) {
-  const out = blank(0.5);
-  for (let at = 0, n = 0; at < 0.4; at += 0.0575 * 0.93 ** n, n++) add(out, flap(random, 0.6 * (1 - at / 0.4), 0.9 + at * 0.7), at, 0.35 + 1.6 * at);
-  return out;
-}
-
 // --- Bounce: a ping-pong ball ---
 
 const pock = (random, up = 1) => add(ring(0.09, [[1240 * up, 0.0095, 1], [2010 * up, 0.007, 0.6, 1], [3390 * up, 0.0045, 0.8, 2], [6150 * up, 0.0022, 0.6, 3]]), crack(random, { low: 2200, high: 9000, tau: 0.0009, click: 0.2 }), 0, 0.5);
@@ -287,8 +257,8 @@ function bulb(random, i) {
   return out;
 }
 
-/** Get away from it. One that has only been knocked out of a hand gives you longer, and one in the air hardly any time. */
-const HUMS = { hum: 0.35, hum_lost: 0.8, hum_out: 0.2 };
+/** Get away from it. One that has only been knocked out of a hand gives you longer. */
+const HUMS = { hum: 0.35, hum_lost: 0.8 };
 
 // --- The prize itself ---
 
@@ -317,9 +287,9 @@ const perk = (name, build, options = {}) => ({ name: `perk_${name}_1`, make: ran
 
 export default [
   perk("double", double, { dull }), perk("twin", twin), perk("giant", giant, { dull }), perk("split", split, { dull }),
-  perk("hook", back, { dull }), perk("bounce", bounce, { dull }), perk("pierce", pierce, { dull }), perk("blast", blast, { dull }),
+  perk("bounce", bounce, { dull }), perk("pierce", pierce, { dull }), perk("blast", blast, { dull }),
   ...[0, 1].map(i => ({ name: `whirl_${i + 1}`, make: random => whirl(random, i), dull })), ...takes("heft", 2, heft, { dull }), ...takes("fan", 2, fan, { dull }),
-  ...takes("recall", 1, recall, { dull }), ...takes("ricochet", 2, ricochet, { dull }), ...takes("bore", 2, bore, { dull }),
+  ...takes("ricochet", 2, ricochet, { dull }), ...takes("bore", 2, bore, { dull }),
   ...Object.entries(HUMS).flatMap(([name, seconds]) => takes(name, 1, () => charge(seconds), { dull })),
   ...[0, 1].map(i => ({ name: `bulb_${i + 1}`, make: random => bulb(random, i) })), ...[1, 2].map(n => ({ name: `boom_${n}`, make: random => burst(random, { big: 1 }), dull })),
   ...takes("gleam", 1, gleam), ...takes("shed", 1, shed, { dull }),
