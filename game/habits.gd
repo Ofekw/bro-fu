@@ -68,6 +68,8 @@ const TABLE := {
 	&"answers": [[0.7, 0.15, 0.1, 0.05], [0.4, 0.2, 0.2, 0.2], [0.2, 0.25, 0.25, 0.3]],
 	# And whether they do any of that about somebody's boots over their head.
 	&"looks_up": [false, false, true],
+	# How often they call a sword they've thrown back instead of running for it.
+	&"recalls": [0.05, 0.4, 1.0],
 }
 
 var late: int
@@ -95,6 +97,7 @@ var ambles: bool
 var jolly: bool
 var answers: Array
 var looks_up: bool
+var recalls: float
 
 ## How much longer they don't know where their own sword is.
 var puzzled := 0.0
@@ -106,6 +109,8 @@ var _dice := RandomNumberGenerator.new()
 var _clock := 0.0
 var _body: Fighter
 var _armed := true
+# Whether they mean to call back the sword they've just thrown.
+var _calls := false
 # Until when they leave somebody alone, and from when they'd send a sword back again.
 var _until: Dictionary[int, float] = {}
 var _fresh_at := 0.0
@@ -139,6 +144,7 @@ func watch(dt: float, game: Series, body: Fighter) -> void:
 	elif _armed:
 		puzzled = _among(gaze if body.sword.hot else wits)
 		brisk = snatch >= 1.0 or _dice.randf() < snatch
+		_calls = body.sword.thrown and (recalls >= 1.0 or _dice.randf() < recalls)
 		_turn_at = 0.0
 	else:
 		puzzled -= dt
@@ -170,6 +176,17 @@ func fresh() -> bool:
 
 func tire() -> void:
 	_fresh_at = _clock + rest
+
+
+## Whether to hold Throw now, so that the sword they've thrown comes back. Not while it may still hit somebody or is about to
+## blow up.
+func calls(game: Series, body: Fighter) -> bool:
+	var sword := body.sword
+	if not _calls or puzzled > 0.0 or not sword.thrown or sword.in_hand():
+		return false
+	if sword.called:
+		return true
+	return not sword.hot and not (game.perks and game.perks.hums(sword))
 
 
 ## How many seconds it is until somebody this far away is within [param reach], if we both carry on like this, or INF if that

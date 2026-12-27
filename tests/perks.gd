@@ -46,6 +46,7 @@ func _initialize() -> void:
 	_check_pairs()
 	_check_blades()
 	_check_again()
+	_check_call()
 	_check_heeds()
 	_check_carrying()
 	_check_prizes()
@@ -541,6 +542,33 @@ func _check_again() -> void:
 			_fail("After Throw again with %s: %s" % [_names(kit), _said])
 
 
+# Holding Throw calls back whatever they've thrown. A BLAST doesn't go off then, in the air or stuck and humming, and with TWIN
+# both of them come.
+func _check_call() -> void:
+	for wait: int in [10, 25]:
+		_pair(700, [Perk.BLAST])
+		_wall(640)
+		_throw(0, Vector2.RIGHT)
+		_ticks(wait)
+		_said.clear()
+		_hold(0, Controls.THROW)
+		_ticks(60)
+		if "boom 0" in _said or _said.count("recall 0") != 1 or _said.count("fetch 0") != 1:
+			_fail("Holding Throw for a BLAST %d ticks after the throw: %s" % [wait, _said])
+
+	_pair(700, [Perk.TWIN])
+	_wall(800)
+	for i: int in 2:
+		_throw(0, Vector2.RIGHT)
+		_ticks(40)
+	_said.clear()
+	_hold(0, Controls.THROW)
+	_ticks(60)
+	var body := _game.fighters[0]
+	if _said.count("recall 0") != 2 or _said.count("fetch 0") != 2 or not body.sword.in_hand() or not body.other.in_hand():
+		_fail("Holding Throw for both of their swords: %s" % [_said])
+
+
 # A computer sees a rival whose sword has just been knocked away, and the sword on the way there. If that hums they had better
 # not go near it.
 func _check_heeds() -> void:
@@ -938,6 +966,10 @@ func _ticks(count: int) -> void:
 func _press(id: int, bit: int) -> void:
 	_game.controls.seats[id].button(bit, true)
 	_game.controls.seats[id].button(bit, false)
+
+
+func _hold(id: int, bit: int) -> void:
+	_game.controls.seats[id].button(bit, true)
 
 
 func _aim(id: int, way: Vector2) -> void:

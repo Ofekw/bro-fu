@@ -705,6 +705,9 @@ func _wind_down(dt: float) -> void:
 	if rules.swords:
 		for sword: Sword in swords:
 			sword.tick(dt)
+		for body: Fighter in fighters:
+			if body.hp > 0 and not body.sword.in_hand():
+				_call_back(body, dt)
 		_fly_swords(dt, false)
 		_fetch()
 		if perks:
@@ -1554,10 +1557,13 @@ func _empty_hands(dt: float) -> void:
 			body.windup = 0.0
 			continue
 		if body.sword and body.sword.in_hand():
+			body.calling = 0.0
+			if body.other:
+				body.other.tug = 0.0
 			_handle(body, dt)
 			continue
-		if body.sword and controls.seats[body.id].pressed & Controls.THROW and not (perks and perks.whistle(body)):
-			event.emit(&"whistle", body.id, -1, body.sword.pos, 0)
+		if body.sword:
+			_call_back(body, dt)
 		var move := body.brawl(dt, controls.seats[body.id]) if rules.fists else Fighter.Fist.NONE
 		match move:
 			Fighter.Fist.WINDUP:
@@ -1574,6 +1580,54 @@ func _empty_hands(dt: float) -> void:
 					event.emit(&"empty", body.id, -1, body.center(), 0)
 
 
+# Holding Throw calls back whatever they've thrown: it comes loose, flies straight to their hand and cuts whoever is in its
+# way. That works from anywhere, down in a pit as well. A tap is only for what a power-up does with a sword that's away.
+func _call_back(body: Fighter, dt: float) -> void:
+	var seat := _seat(body.id)
+	var out: Array[Sword] = []
+	for sword: Sword in [body.sword, body.other]:
+		if sword and sword.thrown and not sword.in_hand():
+			out.append(sword)
+	if body.daze > 0.0:
+		# Knocked down, they lose their hold on it.
+		body.calling = 0.0
+		for sword: Sword in out:
+			sword.tug = 0.0
+			if sword.called and sword.hot:
+				sword.drop()
+		return
+	var pressed := bool(seat.pressed & Controls.THROW)
+	if not out:
+		body.calling = 0.0
+		if pressed and not (perks and perks.whistle(body)):
+			event.emit(&"whistle", body.id, -1, body.sword.pos, 0)
+		return
+	var held := bool(seat.held & Controls.THROW)
+	if body.calling <= 0.0:
+		if not pressed and not held:
+			return
+		event.emit(&"whistle", body.id, -1, out[0].pos, 1)
+	if not held and not out.any(func(sword: Sword) -> bool: return sword.called):
+		if body.calling < Fighter.CALL_TIME and perks:
+			perks.whistle(body)
+		body.calling = 0.0
+		for sword: Sword in out:
+			sword.tug = 0.0
+		return
+	body.calling += dt
+	for sword: Sword in out:
+		# One that a rival has sent back is theirs until it sticks.
+		if sword.called or (sword.hot and sword.by != body.id):
+			continue
+		sword.tug = minf(1.0, sword.tug + dt / Fighter.CALL_TIME) if held else 0.0
+		if sword.tug < 0.9999:
+			continue
+		if perks:
+			perks.called(sword)
+		sword.call_home(true)
+		event.emit(&"recall", body.id, -1, sword.pos, 1)
+
+
 func _handle(body: Fighter, dt: float) -> void:
 	match body.wield(dt, controls.seats[body.id]):
 		Fighter.Blade.SLASH:
@@ -1587,6 +1641,7 @@ func _handle(body: Fighter, dt: float) -> void:
 			event.emit(&"draw", body.id, -1, body.center(), 0)
 		Fighter.Blade.THROW:
 			_help_throw(body)
+			body.sword.thrown = not body.sword.golden
 			if perks:
 				perks.throw(body.sword)
 			event.emit(&"throw", body.id, -1, body.center(), 1)
@@ -1731,13 +1786,14 @@ func _holds_on(sword: Sword, rival: Fighter, by: Fighter, means: StringName) -> 
 		return true
 	# A golden one belongs to nobody once it's dropped, so ask first whose it is.
 	var whose := sword.owner
-	if not (perks and perks.rebound(sword, rival)):
+	if not sword.called and not (perks and perks.rebound(sword, rival)):
 		_bounce(sword)
 	event.emit(&"clash", rival.id, whose, sword.pos, 2)
 	return true
 
 
-# Their sword takes the hit for them and flies off, over whoever did it. One that was thrown at them bounces off.
+# Their sword takes the hit for them and flies off, over whoever did it. One that was thrown at them bounces off, but one
+# that's on its way to whoever has called it flies on.
 func _disarm(sword: Sword, rival: Fighter, by: Fighter, means: StringName, way: Vector2) -> Fighter.Hit:
 	var hit := rival.disarm(way)
 	if hit == Fighter.Hit.ABSORB:
@@ -1746,12 +1802,13 @@ func _disarm(sword: Sword, rival: Fighter, by: Fighter, means: StringName, way: 
 		return hit
 	var lost := rival.sword
 	_lose_sword(rival, by, way, DISARM_LOSS)
-	if means == &"sword" and not (perks and perks.rebound(sword, rival)):
+	if means == &"sword" and not sword.called and not (perks and perks.rebound(sword, rival)):
 		_bounce(sword)
 	freeze = DISARM_FREEZE
 	event.emit(&"disarm", by.id, rival.id, rival.center(), [&"slash", &"sword", &"blast"].find(means))
 	if perks:
 		perks.disarm(rival, lost, by)
+		perks.cut(sword, rival)
 	_let_go(rival)
 	return hit
 
@@ -1776,6 +1833,7 @@ func _let_go(body: Fighter) -> void:
 
 # It goes to that side and up. While the canyon lies on its back it goes any way along the ground, and not as high.
 func _knock_away(sword: Sword, from: Vector2, way: Vector2, push: Vector2) -> void:
+	sword.thrown = false
 	if arena.lies:
 		sword.drop(from, way * push.x)
 		sword.rising = push.y * 0.6
@@ -1826,11 +1884,15 @@ func _fly_swords(dt: float, live: bool) -> void:
 	for sword: Sword in swords.duplicate():
 		if sword.in_hand() or sword not in swords:
 			continue
-		if sword.called:
-			sword.come(fighters[players.find(sword.owner)].center(), dt)
-			continue
 		if perks and sword.state == Sword.State.FLYING:
 			perks.fly(sword, dt)
+		if sword.called:
+			sword.come(fighters[players.find(sword.owner)].center(), dt)
+			if sword.hot:
+				# No rock stops it, but people and other swords can be in its way.
+				out.append(sword)
+				ends.append(Vector2.INF)
+			continue
 		out.append(sword)
 		ends.append(sword.advance(dt))
 	# Before any of them gets to anyone, so two people who throw at each other from close by don't both go down.
@@ -1895,7 +1957,7 @@ func _run_into(sword: Sword, at: Vector2) -> void:
 		swords.erase(sword)
 
 
-# Whoever touches their own sword has it back. From close by it jumps into their hand.
+# Whoever touches their own sword has it back. From close by it jumps into their hand, and one they've called comes all the way.
 func _fetch() -> void:
 	for sword: Sword in swords:
 		if sword.in_hand() or sword.spare or sword.golden or sword.away < Sword.SLIP:
@@ -1906,18 +1968,32 @@ func _fetch() -> void:
 		# One that's coming back at them has to be sent back, dodged or caught in a dash.
 		if sword.hot and side_of(sword.by) != body.side and body.dash <= 0.0:
 			continue
-		if sword.distance(body.gap) > Sword.FETCH and not body.grabs(sword.pos) and not _leaps(sword, body):
-			continue
-		if arena.lies and (Slopes.overhead(sword, body) or Slopes.sunk(body)):
+		var called := sword.called and sword.hot
+		if not (_lands_in_hand(sword, body) if called else _reaches(sword, body)):
 			continue
 		var from := sword.pos
 		sword.home()
 		body.firm = Fighter.FIRM
 		body.windup = 0.0
+		body.calling = 0.0
 		body.spend_fire()
 		if perks:
 			perks.fetch(body, sword)
-		event.emit(&"fetch", body.id, -1, from, 0)
+		event.emit(&"fetch", body.id, -1, from, 2 if called else 0)
+
+
+# Whether they get hold of a sword from where they are.
+func _reaches(sword: Sword, body: Fighter) -> bool:
+	if sword.distance(body.gap) > Sword.FETCH and not body.grabs(sword.pos) and not _leaps(sword, body):
+		return false
+	return not (arena.lies and (Slopes.overhead(sword, body) or Slopes.sunk(body)))
+
+
+# One they've called is there once its handle is as close as their palm. By then it has cut whoever was in its way.
+func _lands_in_hand(sword: Sword, body: Fighter) -> bool:
+	var handle := arena.wrap_point(sword.pos - sword.way * sword.length * 0.5)
+	return body.grabs(sword.pos) \
+			or minf(arena.delta(body.center(), handle).length(), arena.delta(body.center(), sword.pos).length()) <= Sword.PALM
 
 
 # Anyone can take the golden sword. If they have their own in their hand, that one stays standing in its place.
@@ -1935,9 +2011,7 @@ func _take_gold(gold: Sword) -> void:
 		# One that a rival has thrown has to be sent back, dodged or caught in a dash.
 		if gold.hot and side_of(gold.by) != body.side and body.dash <= 0.0:
 			continue
-		if gold.distance(body.gap) > Sword.FETCH and not body.grabs(gold.pos) and not _leaps(gold, body):
-			continue
-		if arena.lies and (Slopes.overhead(gold, body) or Slopes.sunk(body)):
+		if not _reaches(gold, body):
 			continue
 		var far := arena.delta(body.center(), gold.pos).length()
 		if absf(far - best) <= 0.01:
@@ -1957,6 +2031,9 @@ func _take_gold(gold: Sword) -> void:
 			taker.own.take_place(gold)
 		else:
 			_knock_away(taker.own, taker.center(), Vector2(-taker.facing, 0), LOSS)
+	elif taker.own.called:
+		# On its way to a hand that's full now.
+		taker.own.drop()
 	gold.owner = taker.id
 	gold.home()
 	taker.sword = gold
@@ -2078,9 +2155,9 @@ func _impact(hit: Fighter.Hit, target: Fighter, attacker: Fighter, power: int, w
 			if target.sword and target.sword.golden:
 				_lose_sword(target, attacker, target.impact)
 				_let_go(target)
-			# Their sword goes with them, unless it's still on its way to somebody.
+			# Their sword goes with them, unless it's still on its way to somebody else.
 			for sword: Sword in [target.sword, target.other]:
-				if sword and not sword.hot:
+				if sword and (not sword.hot or sword.called):
 					swords.erase(sword)
 			if rules.zombies and arena.night and not timed:
 				_bury(target, source)

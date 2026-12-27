@@ -89,6 +89,8 @@ const STEP_ROOM := 38.0
 const DRAW_TIME := 0.1
 const DRAWN_PACE := 0.7
 const BARE_PACE := 1.18
+# How long they hold Throw before the sword they've thrown sets out for them.
+const CALL_TIME := 0.15
 # How fast they have to come down on a head to squash it. That takes a fall of about 40 px, or a hop while the canyon lies.
 const TREAD := 420.0
 const HOP_TREAD := 240.0
@@ -223,6 +225,8 @@ var other: Sword
 var kit: Array = []
 ## How far back their arm is to throw it, 0 to 1.
 var drawn := 0.0
+## How long they've been calling the sword they've thrown, until it's back in their hand. 0 while they aren't.
+var calling := 0.0
 ## Seconds left knocked down.
 var daze := 0.0
 ## Seconds left with their sword locked to someone else's.
@@ -396,6 +400,7 @@ func clear_buffered_input() -> void:
 	_queued_roof_jump = false
 	_queued_dash = 0.0
 	drawn = 0.0
+	calling = 0.0
 	_fist_buffer = 0.0
 	_throw_buffer = 0.0
 	windup = 0.0

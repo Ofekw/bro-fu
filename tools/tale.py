@@ -108,7 +108,8 @@ def tell(events):
         elif kind == "perk":
             text = f"{name(who)} gets the power-up {row['perk']}" + (" for the next round" if over else "")
         elif kind == "recall":
-            text = f"{name(who)}'s sword " + ("flies home to them" if sudden else "turns round in the air")
+            text = f"{name(who)} calls their sword back" if row.get("called") else \
+                f"{name(who)}'s sword " + ("flies home to them" if sudden else "turns round in the air")
         elif kind == "boing" and sudden:
             text = f"a wall throws {name(who)} back into the ring"
         elif kind == "ricochet":

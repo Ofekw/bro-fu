@@ -1249,6 +1249,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.perk = Perks.NAMES[data]
 		if kind == &"disarm":
 			report.how = [&"slash", &"sword", &"blast"][data]
+		if kind == &"recall":
+			report.called = data == 1
 		if kind == &"clash":
 			report.how = [&"punch", &"slash", &"sword"][data]
 		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",

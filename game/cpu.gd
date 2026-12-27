@@ -647,6 +647,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var stage := game.arena
 	var armed := body.sword.in_hand()
 	seat.button(Controls.ATTACK, false)
+	seat.button(Controls.THROW, not armed and _habits.calls(game, body))
 	if _opens < 0.0:
 		_opens = _clock + _rng.randf_range(OPENING.x, OPENING.y) * _habits.opening
 	if body.diving or body.daze > 0.0:
@@ -767,9 +768,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_steer(game, body, seat, travel, true, fleeing)
 
 
-# Whether our sword is on its way back by itself.
+# Whether our sword is on its way back, or about to be.
 func _comes_back(game: Series, body: Fighter) -> bool:
-	return body.sword.called or (game.perks and game.perks.brings_back(body))
+	return body.sword.called or body.calling > 0.0 or (game.perks and game.perks.brings_back(body))
 
 
 # Whether to run for the power-up that's on the map. One that's close is worth it even to somebody who'd lose another for it.

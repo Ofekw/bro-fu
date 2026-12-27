@@ -36,8 +36,11 @@ const GRIP := 8.0
 const FETCH := 16.0
 const LEAP := 40.0
 const SLIP := 0.25
-# How fast one flies that has been called home.
+# How far from the middle of whoever has called it its handle gets to their hand.
+const PALM := 26.0
+# How fast one flies that has been called home, and how fast it sets out if its owner calls it.
 const CALLED := 1100.0
+const SETS_OUT := 450.0
 # How far apart the steps are when working out where it comes down.
 const LOOK := 0.08
 # After this long in the air it drifts to the side, so nothing falls down an open shaft for ever.
@@ -74,8 +77,12 @@ var height: float:
 	get: return stage.relief.at(pos) + over if stage.relief else 0.0
 ## In the air and deadly. One that has come loose only falls.
 var hot := false
-## On its way home by itself, through rock and all. It hurts nobody.
+## On its way home, through rock and all. By itself it hurts nobody, but one that its owner calls is hot as well.
 var called := false
+## Its owner has thrown it, and nobody has knocked it away since. Only then can they call it back.
+var thrown := false
+## How far it has come loose while its owner calls it, 0 to 1. At 1 it sets out.
+var tug := 0.0
 ## Which way round it whirls once it has been knocked away.
 var whirl := 0.0
 ## Who threw it, or sent it back last, and how often that has happened.
@@ -155,6 +162,7 @@ func fly(from: Vector2, heading: Vector2, high := -INF) -> void:
 	hot = true
 	by = owner
 	returns = 0
+	tug = 0.0
 	_cut = 0
 	_fresh = true
 	_seat = null
@@ -172,6 +180,7 @@ func send_back(heading: Vector2, who: int) -> void:
 	returns += 1
 	way = heading
 	velocity = heading * speed * pow(RETURN, returns)
+	tug = 0.0
 	_cut = 0
 
 
@@ -185,6 +194,7 @@ func drop(from := pos, push := Vector2.ZERO) -> void:
 	rising = 260.0
 	whirl = -1.0 if push.x < 0.0 else float(push != Vector2.ZERO)
 	hot = false
+	tug = 0.0
 	if golden:
 		# It's nobody's now, and for a moment nobody can take it, least of all whoever it has just hit. Whoever had it
 		# last still has the credit.
@@ -196,14 +206,18 @@ func drop(from := pos, push := Vector2.ZERO) -> void:
 	_seat = null
 
 
-## Come back to its owner by itself. It hurts nobody on the way.
-func call_home() -> void:
+## Come back to its owner. By itself it hurts nobody on the way, but one they call cuts like a throw.
+func call_home(deadly := false) -> void:
 	go(State.FLYING)
 	called = true
-	hot = false
+	hot = deadly
 	by = owner
+	returns = 0
 	whirl = 0.0
-	velocity = Vector2.ZERO
+	tug = 0.0
+	# Only how fast that is counts. come() says where to.
+	velocity = -way * SETS_OUT if deadly else Vector2.ZERO
+	_cut = 0
 	_fresh = false
 	_seat = null
 
@@ -245,6 +259,8 @@ func _stand(at: Vector2, heading: Vector2, high: float) -> void:
 	over = high
 	velocity = Vector2.ZERO
 	hot = false
+	thrown = false
+	tug = 0.0
 	away = 0.0
 
 
@@ -253,6 +269,8 @@ func home() -> void:
 	hot = false
 	by = owner
 	returns = 0
+	thrown = false
+	tug = 0.0
 	aside = Vector2.ZERO
 	_seat = null
 
@@ -384,10 +402,15 @@ func _slab_at(at: Vector2) -> Arena.Platform:
 	return null
 
 
+# From its middle to the end that's ahead: its point, or its handle while it flies home.
+func _front() -> Vector2:
+	return way * length * (-0.5 if called and way.dot(velocity) < 0.0 else 0.5)
+
+
 ## Whether it has got to somebody this tick, whose middle is here.
 func touches(middle: Vector2) -> bool:
 	var to := stage.delta(last, middle)
-	var path := stage.delta(last, pos) + way * length * 0.5
+	var path := stage.delta(last, pos) + _front()
 	var spine := Vector2.ZERO if stage.lies else SPINE
 	var near := Geometry2D.get_closest_points_between_segments(Vector2.ZERO, path, to - spine, to + spine)
 	return near[0].distance_to(near[1]) <= edge + (Slopes.GIRTH if stage.lies else BODY)
@@ -396,7 +419,7 @@ func touches(middle: Vector2) -> bool:
 ## Where it comes closest to this point this tick, as seen from there.
 func passes(middle: Vector2) -> Vector2:
 	var from := stage.delta(middle, last)
-	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, from, from + stage.delta(last, pos) + way * length * 0.5)
+	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, from, from + stage.delta(last, pos) + _front())
 
 
 ## Whether two of them have met in the air this tick.

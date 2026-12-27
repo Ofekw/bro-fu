@@ -361,7 +361,7 @@ func looks(sword: Sword) -> Array:
 
 ## A sword in the air is about to move.
 func fly(sword: Sword, dt: float) -> void:
-	if not sword.hot or sword.spare:
+	if not sword.hot or sword.spare or sword.called:
 		return
 	var kit := kits[sword.owner]
 	var trip := _trip(sword)
@@ -459,7 +459,7 @@ func _arrive(sword: Sword) -> void:
 		_light(sword, at, FUSE_LOST if trip.lost else FUSE)
 
 
-## A sword has knocked somebody out, with a slash or in the air.
+## A sword has knocked somebody out or taken theirs from them, with a slash or in the air.
 func cut(_sword: Sword, _rival: Fighter) -> void:
 	pass
 
@@ -515,14 +515,14 @@ func punch(_body_: Fighter, _rival: Fighter) -> void:
 	pass
 
 
-## Someone has pressed Throw while their sword is away. Return true if that did something.
+## Someone has pressed Throw while their sword is away, and let go of it again. Return true if that did something.
 func whistle(body: Fighter) -> bool:
 	var did := false
 	for sword: Sword in _bout().swords.duplicate():
 		if sword.owner != body.id or sword.by != body.id or sword.spare or not sword.hot:
 			continue
 		var trip := _trip(sword)
-		if body.has(Perk.BLAST) and (trip.loaded or _hums(sword)):
+		if body.has(Perk.BLAST) and (trip.loaded or hums(sword)):
 			# Right where it is.
 			trip.loaded = false
 			_put_out(sword)
@@ -534,6 +534,13 @@ func whistle(body: Fighter) -> bool:
 			_turn_home(sword, true)
 			did = true
 	return did
+
+
+## Somebody has called the sword they've thrown, and it's about to set out for them. Whatever it was up to is over.
+func called(sword: Sword) -> void:
+	_trip(sword).homing = false
+	_put_out(sword)
+	_fit(sword, kits[sword.owner])
 
 
 ## A sword, a fist or a pair of boots is about to get somebody. [param _how] is slash, sword, blast, punch or stomp. Return
@@ -669,7 +676,7 @@ func _come_home() -> void:
 		var body := _body(sword.owner)
 		if body.sword.golden:
 			continue
-		if sword.state != Sword.State.STUCK or sword.age < (LOST_PAUSE if _trip(sword).lost else PAUSE) or body.hp <= 0 or body.daze > 0.0 or _hums(sword):
+		if sword.state != Sword.State.STUCK or sword.age < (LOST_PAUSE if _trip(sword).lost else PAUSE) or body.hp <= 0 or body.daze > 0.0 or hums(sword):
 			continue
 		var from := sword.stage.wrap_point(sword.pos - sword.way * sword.length * 0.5)
 		var gap := sword.stage.delta(from, body.center())
@@ -698,7 +705,8 @@ func _put_out(sword: Sword) -> void:
 	fuses.assign(fuses.filter(func(fuse: Fuse) -> bool: return fuse.sword != sword))
 
 
-func _hums(sword: Sword) -> bool:
+## Whether it's about to blow up.
+func hums(sword: Sword) -> bool:
 	return fuses.any(func(fuse: Fuse) -> bool: return fuse.sword == sword)
 
 

@@ -77,6 +77,9 @@ class Spy extends "res://game/perks.gd":
 		calls.append(&"whistle")
 		return true
 
+	func called(_sword: Sword) -> void:
+		calls.append(&"called")
+
 	func struck(_body: Fighter, _by: Fighter, how: StringName) -> bool:
 		calls.append(StringName("struck by " + how))
 		return saves
@@ -90,6 +93,12 @@ func _initialize() -> void:
 	_check_draw()
 	_check_leap()
 	_check_buried()
+	_check_call()
+	_check_call_cuts()
+	_check_call_lost()
+	_check_call_parried()
+	_check_call_broken()
+	_check_call_gold()
 	_check_freeze()
 	_check_sent_back()
 	_check_throws_meet()
@@ -217,11 +226,11 @@ func _check_throw() -> void:
 	_ticks(20)
 	_press(0, Controls.THROW)
 	_ticks(1)
-	_expect("Someone else at a stuck sword, then a call for it", ["throw 0", "stick 0 =1", "whistle 0"])
+	_expect("Someone else at a stuck sword, then a call for it", ["throw 0", "stick 0 =1", "whistle 0 =1"])
 	rival.center_on(Vector2(1100, body.center().y))
 	body.center_on(sword.pos - Vector2(8, 0))
 	_ticks(2)
-	_expect("Its owner at a stuck sword", ["throw 0", "stick 0 =1", "whistle 0", "fetch 0"])
+	_expect("Its owner at a stuck sword", ["throw 0", "stick 0 =1", "whistle 0 =1", "fetch 0"])
 	if not sword.in_hand():
 		_fail("A sword that has been fetched isn't in the hand")
 
@@ -274,6 +283,166 @@ func _check_buried() -> void:
 	_ticks(40)
 	if "fetch 0" not in _said:
 		_fail("A sword beside them with its handle in the rock: %s, at %s" % [_said, body.sword.pos])
+
+
+# Holding Throw brings back whatever they've thrown, through rock and all, until its handle is in their palm. A tap doesn't, and
+# whoever holds on after that doesn't throw it again.
+func _check_call() -> void:
+	for walled: bool in [false, true]:
+		var body := _stuck()
+		if walled:
+			Stage.rock(_game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(576, Stage.FLOOR))
+		_press(0, Controls.THROW)
+		_ticks(20)
+		_expect("A tap of Throw while their sword is away", ["whistle 0 =1"])
+		if body.sword.state != Sword.State.STUCK or body.calling:
+			_fail("After a tap of Throw their sword is in state %d" % body.sword.state)
+		_said.clear()
+		_hold(0, Controls.THROW)
+		var left := 0.0
+		var ticks := 0
+		while not body.sword.in_hand() and ticks < 60:
+			left = _game.arena.delta(body.center(), body.sword.pos - body.sword.way * body.sword.length * 0.5).length()
+			_ticks(1)
+			ticks += 1
+		_expect("Holding Throw%s" % (" with rock in between" if walled else ""), ["whistle 0 =1", "recall 0", "fetch 0 home"])
+		if ticks > 40 or left <= Sword.PALM or left > Sword.PALM + 20.0:
+			_fail("A sword they call is there after %d ticks, and a tick earlier its handle was %.0f px from them" % [ticks, left])
+		_ticks(20)
+		_release(0, Controls.THROW)
+		_ticks(20)
+		if not body.sword.in_hand() or body.drawn or "throw 0" in _said:
+			_fail("Holding on after they've caught it throws it again: %s" % [_said])
+		_press(0, Controls.THROW)
+		_ticks(10)
+		if "throw 0" not in _said:
+			_fail("After they've called it back they can't throw it: %s" % [_said])
+
+
+# It cuts whoever is in its way, like a throw, and flies on. Letting go doesn't stop it any more.
+func _check_call_cuts() -> void:
+	for disarms: bool in [false, true]:
+		var body := _stuck(disarms)
+		_game.fighters[1].center_on(Vector2(560, body.center().y))
+		_hold(0, Controls.THROW)
+		for tick: int in 90:
+			if "recall 0" in _said:
+				_release(0, Controls.THROW)
+			_ticks(1)
+		var told := _said.filter(func(line: String) -> bool: return not line.begins_with("stick"))
+		var wanted := ["whistle 0 =1", "recall 0", "disarm 0>1" if disarms else "ko 0>1 sword", "fetch 0 home"]
+		if told != wanted:
+			_fail("Somebody in the way of a sword that's called: %s, not %s" % [told, wanted])
+
+
+# One that somebody has knocked out of their hand doesn't come. That they have to fetch.
+func _check_call_lost() -> void:
+	_pair(600)
+	var body := _game.fighters[0]
+	_game._lose_sword(body, _game.fighters[1], Vector2.LEFT)
+	_ticks(90)
+	_said.clear()
+	_hold(0, Controls.THROW)
+	_ticks(40)
+	_expect("Holding Throw for a sword that was knocked away", ["whistle 0 =0"])
+	if body.sword.state != Sword.State.STUCK or body.calling:
+		_fail("Holding Throw moves a sword that was knocked away: it's in state %d" % body.sword.state)
+
+
+# Whoever is in its way can send it back where it came from.
+func _check_call_parried() -> void:
+	var good := 0
+	for late: int in 24:
+		var body := _stuck()
+		_game.fighters[1].center_on(Vector2(560, body.center().y))
+		_game.controls.seats[1].aim = Vector2.RIGHT
+		_hold(0, Controls.THROW)
+		for tick: int in 90:
+			if tick == late:
+				_press(1, Controls.ATTACK)
+			if "recall 0" in _said:
+				_release(0, Controls.THROW)
+			_ticks(1)
+		if "parry 1>0" in _said:
+			good += 1
+			if _dead() or body.sword.state != Sword.State.STUCK:
+				_fail("A called sword that's sent back by a slash %d ticks after the press: %s" % [late, _said])
+		elif "ko 0>1 sword" not in _said:
+			_fail("A slash %d ticks after they call it neither sends it back nor dies: %s" % [late, _said])
+	print("Ticks on which a slash sends a called sword back: %d" % good)
+	if good < 5 or good > 16:
+		_fail("A called sword can be sent back on %d different ticks" % good)
+
+
+# Whoever is knocked down loses their hold on it, and if they still hold Throw once they're up it sets out again. Without them
+# it's gone.
+func _check_call_broken() -> void:
+	var body := _stuck()
+	_hold(0, Controls.THROW)
+	_ticks(16)
+	_game.knock_down(body, _game.fighters[1], Vector2.RIGHT, &"punch")
+	_ticks(10)
+	if body.sword.hot or body.sword.called or body.sword.in_hand() or body.calling:
+		_fail("Somebody who's knocked down still calls their sword: %s" % [_said])
+	_ticks(90)
+	if _said.count("recall 0") != 2 or not body.sword.in_hand():
+		_fail("Still holding Throw once they're up again: %s" % [_said])
+
+	body = _stuck()
+	_game.fighters[1].center_on(body.center() - Vector2(40, 0))
+	_hold(0, Controls.THROW)
+	_ticks(12)
+	_slash_at(1)
+	_ticks(12)
+	if _dead() != 1 or body.sword in _game.swords:
+		_fail("The sword of somebody who dies while they call it: %s" % [_said])
+
+
+# The golden sword comes to nobody who calls it. Whoever takes it while their own is on its way drops that.
+func _check_call_gold() -> void:
+	var gold := _gold(400.0, 0.0)
+	var body := _game.fighters[0]
+	_ticks(60)
+	# Away from their own, which stands where the golden one was.
+	body.center_on(body.center() + Vector2(120, 0))
+	Stage.rock(_game.arena, Vector2(704, Stage.FLOOR - 96), Vector2(720, Stage.FLOOR))
+	_throw_at(0)
+	_ticks(40)
+	_said.clear()
+	_hold(0, Controls.THROW)
+	_ticks(60)
+	_expect("Holding Throw for the golden sword", ["whistle 0 =0"])
+	if gold.state != Sword.State.STUCK:
+		_fail("The golden sword comes to whoever calls it: it's in state %d" % gold.state)
+
+	gold = _gold(600.0, -60.0)
+	Stage.rock(_game.arena, Vector2(800, Stage.FLOOR - 96), Vector2(832, Stage.FLOOR))
+	body = _game.fighters[0]
+	_throw_at(0)
+	_ticks(48)
+	_hold(0, Controls.THROW)
+	_ticks(14)
+	if not body.sword.called:
+		_fail("Their own sword doesn't come while the golden one stands there: %s" % [_said])
+	body.center_on(gold.pos)
+	_ticks(60)
+	if body.sword != gold or body.own.called or body.own.hot:
+		_fail("They take the golden sword while their own is on its way: %s" % [_said])
+
+
+# The first of two people 600 px apart has thrown their sword at the other one, and it's stuck in a wall in between.
+func _stuck(disarms := false) -> Fighter:
+	_disarms = disarms
+	_pair(600)
+	_disarms = false
+	Stage.rock(_game.arena, Vector2(800, Stage.FLOOR - 96), Vector2(832, Stage.FLOOR))
+	_throw_at(0)
+	_ticks(48)
+	var body := _game.fighters[0]
+	if body.sword.state != Sword.State.STUCK:
+		_fail("Their sword isn't stuck in the wall, it's in state %d" % body.sword.state)
+	_said.clear()
+	return body
 
 
 # Everything stands still for a moment when somebody is cut, and what they press meanwhile still counts.
@@ -454,7 +623,7 @@ func _check_perks() -> void:
 	_game.perks = spy
 	_slash_at(0)
 	_ticks(10)
-	_heard(spy, "A slash at somebody with a sword", [&"slash", &"struck by slash", &"disarm"])
+	_heard(spy, "A slash at somebody with a sword", [&"slash", &"struck by slash", &"disarm", &"cut"])
 
 	for bounces: bool in [true, false]:
 		_pair(600)
@@ -471,9 +640,12 @@ func _check_perks() -> void:
 	var body := _game.fighters[0]
 	_press(0, Controls.THROW)
 	_ticks(1)
-	_heard(spy, "A call for a sword that's away", [&"whistle"])
-	if "whistle 0" in _said:
-		_fail("The sword still answers after a power-up has used the press")
+	_heard(spy, "A tap of Throw while their sword is away", [&"whistle"])
+	_hold(0, Controls.THROW)
+	_ticks(12)
+	if &"whistle" in spy.calls:
+		_fail("Holding Throw also counts as a tap: %s" % [spy.calls])
+	_heard(spy, "Holding it", [&"called"])
 	body.center_on(body.sword.pos)
 	_ticks(3)
 	_heard(spy, "Fetching it", [&"fetch"])
@@ -1357,11 +1529,13 @@ func _pair(apart: float, mode := Series.Mode.LAST) -> void:
 
 func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) -> void:
 	match kind:
-		&"slash", &"throw", &"fetch", &"whistle", &"recall":
+		&"slash", &"throw", &"recall":
 			_said.append("%s %d" % [kind, actor])
+		&"fetch":
+			_said.append("fetch %d%s" % [actor, " home" if value == 2 else ""])
 		&"clash", &"parry", &"knock", &"boop", &"disarm":
 			_said.append("%s %d>%d" % [kind, actor, target])
-		&"stick", &"dig":
+		&"stick", &"dig", &"whistle":
 			_said.append("%s %d =%d" % [kind, actor, value])
 		&"ko":
 			_said.append("ko %d>%d %s" % [actor, target, _game.how])
@@ -1380,6 +1554,10 @@ func _press(id: int, bit: int) -> void:
 
 func _hold(id: int, bit: int) -> void:
 	_game.controls.seats[id].button(bit, true)
+
+
+func _release(id: int, bit: int) -> void:
+	_game.controls.seats[id].button(bit, false)
 
 
 func _slash_at(id: int) -> void:

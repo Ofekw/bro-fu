@@ -164,8 +164,9 @@ func _init(key := 0, habits: Habits = null) -> void:
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
-	for bit: int in [Controls.JUMP, Controls.DODGE, Controls.DROP, Controls.ATTACK, Controls.THROW]:
+	for bit: int in [Controls.JUMP, Controls.DODGE, Controls.DROP, Controls.ATTACK]:
 		seat.button(bit, false)
+	seat.button(Controls.THROW, _habits.calls(game, body))
 	seat.bearing = Vector2.ZERO
 	if game.elapsed < _seen or game.elapsed > _seen + 0.5:
 		_calm = game.elapsed + (_among(OPENING) * _habits.opening if game.elapsed < 1.0 else _among(LANDING))
@@ -273,7 +274,7 @@ func _find_goal(game: Series, body: Fighter) -> Vector2:
 
 
 func _comes_back(game: Series, body: Fighter) -> bool:
-	return body.sword.called \
+	return body.sword.called or body.calling > 0.0 \
 			or (game.perks and game.perks.brings_back(body) and (body.sword.state == Sword.State.FLYING or body.sword.age < WAIT))
 
 

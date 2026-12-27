@@ -35,6 +35,12 @@ const GOLD := 4
 const GOLDEN := Color("ffe996")
 const SHINE := Color("ffb01c")
 const GRAND := 1.25
+# One that its owner calls shakes this fast and this far before it sets out. At the end of its way it comes up this much to
+# their hand, which is higher than their middle, over this many pixels.
+const SHAKES := 90.0
+const SHAKE := 3.0
+const UP := 28.0
+const RISES := 112.0
 
 var series: Series
 var in_3d := false
@@ -246,7 +252,17 @@ func _loose(stage: Arena, sword: Sword) -> void:
 	if sword.golden:
 		_shine(_show(stage, sword.pos, sword.height), zoom)
 	draw_mesh(_sword(kit, GOLD if sword.golden else sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
-		Transform2D(way.angle(), Vector2.ONE * size, 0, _show(stage, sword.pos, sword.height) - way * from * size))
+		Transform2D(way.angle(), Vector2.ONE * size, 0, _show(stage, _place(stage, sword), sword.height) - way * from * size))
+
+
+# Where one that's out of their hand shows on the map, if its owner is calling it.
+func _place(stage: Arena, sword: Sword) -> Vector2:
+	var at := sword.pos + sword.way.orthogonal() * sin(_clock * SHAKES) * SHAKE * sword.tug
+	if sword.called and sword.hot:
+		var body := series.fighters[series.players.find(sword.owner)]
+		var left := stage.delta(sword.pos, body.center()).length() - sword.length * 0.5 - Sword.PALM
+		at.y -= UP * body.down * (1.0 - stage.leant) * (1.0 - smoothstep(0.0, RISES, left))
+	return at
 
 
 # Its rings are at the edge of the picture if it's further out on that side.

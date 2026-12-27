@@ -46,6 +46,7 @@ func _initialize() -> void:
 	_check_disarm()
 	_check_lost()
 	_check_called()
+	_check_called_back()
 	_check_ropes()
 	_check_keys()
 	_check_slide()
@@ -405,6 +406,28 @@ func _check_called() -> void:
 	if not body.sword.in_hand():
 		_fail("A lost sword is still %.0f px away from them, a second after the walls have started" % (
 			_game.arena.delta(body.center(), body.sword.pos).length()))
+
+
+# Whoever holds Throw has the sword they've thrown back there too, from below a cliff and from down in a pit. It cuts whoever is
+# in between, so nobody stands over a pit for long.
+func _check_called_back() -> void:
+	for sunk: bool in [false, true]:
+		var rocks: Array[Rect2] = []
+		if not sunk:
+			rocks.append(PLATEAU)
+		_pair(Vector2.ZERO if sunk else Vector2(-150, 0), Vector2(60, 0), rocks)
+		if sunk:
+			_dig_pit(Vector2.ZERO)
+		var body := _game.fighters[0]
+		body.sword.drop(MIDDLE + Vector2(250, 0))
+		body.sword.thrown = true
+		_ticks(30)
+		_said.clear()
+		_game.controls.seats[0].button(Controls.THROW, true)
+		_ticks(70)
+		var told := _said.filter(func(kind: StringName) -> bool: return kind in [&"whistle", &"recall", &"ko", &"fetch"])
+		if told != [&"whistle", &"recall", &"ko", &"fetch"] or Slopes.sunk(body) != sunk:
+			_fail("Somebody %s calls the sword they've thrown: %s" % ["down in a pit" if sunk else "below a cliff", told])
 
 
 # A punch goes at whoever it can get, if they're roughly where it's aimed or right up close. A dash or a hop gets them out of
