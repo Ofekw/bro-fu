@@ -2,8 +2,11 @@ extends "res://game/view/air.gd"
 ## What nobody may miss: how the map is about to change and who did that, and what somebody has just picked up. The words
 ## are solid letters that hang in front of the rock and behind everyone who fights, so they can be big and still hide nobody.
 ##
-## The word about the map comes a second before it changes, where there's the least going on. Its letters light up one after
-## the other until then, and it goes with a hint of what the world does now.
+## The word about the map comes a second before it changes, where there's the least going on. In the sword game that's at the
+## bottom edge: it comes up there below the crowd, and makes way for whoever runs in front of it. Its letters light up one after the
+## other until then, and it goes with a hint of what the world does now. If the rock is about to turn, the word does that first: it
+## turns like a door, tips over or falls onto its back. SWING and ROLL have a sign, at the end the rock goes to. TILT has none, because
+## an arrow for "back" always looks like one for "up".
 
 const Badge = preload("res://game/ui/badge.gd")
 const Blade = preload("res://game/view/blade.gd")
@@ -19,15 +22,18 @@ const Solid = preload("res://game/view/props/solid.gd")
 const World = Rules.World
 
 # The word about the map, in pixels of the screen: how tall and how wide it is at most, the room it has between the score and
-# the arrows along the edges, and how far it stays below the choice of guns.
+# the arrows along the edges, and the room in the sword game. That's just far enough up for a word that tips over while its letters
+# jump. Then how far it stays below the choice of guns.
 const TALL := 64.0
 const BROAD := 560.0
 const ROOM := Rect2(96, 126, 1088, 506)
+const EDGE := Rect2(96, 610, 1088, 64)
 const BELOW := 14.0
-# It looks at this many places. It likes to be this far from everyone who fights, where they are now and where they'll be this
-# soon. Then what it costs to hide a whole floor, to hang where there's no rock, because anybody can run through it there, and
-# to be at the edge, if touching somebody costs 2.
+# It looks at this many places, or at this many along the edge. It likes to be this far from everyone who fights, where they are now
+# and where they'll be this soon. Then what it costs to hide a whole floor, to hang where there's no rock, because anybody can run
+# through it there, and to be half a screen off, if touching somebody costs 2.
 const PLACES := Vector2i(5, 8)
+const ALONG := Vector2i(9, 1)
 const REACH := 140.0
 const SOON := 0.3
 const HIDES := 1.0
@@ -37,10 +43,18 @@ const FAR := 0.5
 # it looks at to know how much rock there is.
 const GRAIN := Vector2(64, 16)
 const PROBES := Vector2i(6, 3)
+# At the bottom edge it makes way once this much of somebody is in front of it, or will be this soon, until this much of the warning
+# is over. Then how long that takes.
+const TOUCHES := 0.1
+const AHEAD := 0.15
+const LATEST := 0.8
+const GLIDES := 0.2
 # The gap on either side of the icon. This and everything else about the letters is in hundredths of their height.
 const APART := 24.0
-# How long it takes to get there from whoever took the prize, and how much too big it gets on the way.
+# How long it takes to get there from whoever took the prize, or from this far below the bottom edge of the room, and how much too
+# big it gets on the way.
 const FLIES := 0.25
+const RISES := 120.0
 const SWELLS := 0.2
 # When the first and the last letter light up, as a share of the warning, how much each one jumps then and how fast that dies
 # away.
@@ -48,6 +62,21 @@ const STARTS := 0.2
 const ENDS := 0.95
 const JUMPS := 0.3
 const CALMS := 12.0
+# How many degrees over the word is by the time the rock turns, and what share of that while nothing on the screen may move. Then
+# from how far away that's seen: the nearer, the smaller its far end.
+const LEANS := {World.SWING: 42.0, World.ROLL: 7.0, World.TILT: 50.0}
+const HELD := 0.6
+const VIEWS := {World.SWING: 600.0, World.TILT: 150.0}
+# In the sword game nothing else says where the rock goes, so the sign is this much taller than the letters it stands beside.
+const POINTS := 1.6
+# TILT has nothing but its letters to say it with. So it's this much taller than the others, it leans back a little from the start,
+# and its letters are this deep, because the side they stand on comes into view. That changes their shape, so there are this many
+# pictures of each. It falls slowly at first and then faster and faster, as the rock does: the more of this, the later.
+const TALLER := 1.5
+const BEGINS := 0.3
+const FALLS := 3.0
+const DEEP := 22.0
+const PAGES := 8
 # How long the word for a change without a warning stays up, and how long any of them does after its change while nothing on the
 # screen may move.
 const SHOWN := 0.9
@@ -107,11 +136,12 @@ const MOST := 12
 static var _meshes: Dictionary[String, ArrayMesh] = {}
 
 
-# One piece of the word about the map: what it is, how far its middle is from the middle of the word, its color, and for a letter
-# how long it has been lit, or less than 0 before that.
+# One piece of the word about the map: what it is, how far its middle is from the middle of the word, how much taller it is than
+# the letters, its color, and for a letter how long it has been lit, or less than 0 before that.
 class Cut extends RefCounted:
 	var what := ""
 	var at := 0.0
+	var tall := 1.0
 	var tone := Color.WHITE
 	var letter := false
 	var lit := -1.0
@@ -152,15 +182,23 @@ var _wanted: Array[String] = []
 var _cuts: Array[Cut] = []
 var _wide := 0.0
 var _tall := TALL
-# Where the middle of the word goes, once it has looked for a place.
+# Where the middle of the word goes, once it has looked for a place. If it's making way: where it was, and since when.
 var _place := Vector2.INF
+var _was := Vector2.ZERO
+var _glides := 0.0
 var _effect: int = World.NORMAL
-# Whether the map only changes back. Who changes it, or -1 if nobody does, and where they took the prize.
+# Which way the rock is about to turn, -1 for left, or 0 if it doesn't. Then the sign that goes with the word, if there is one.
+var _way := 0
+var _icon := ""
+# Whether the map only changes back, and whether nothing comes of it any more. Who changes it, or -1 if nobody does, and where
+# they took the prize.
 var _back := false
+var _off := false
 var _who := -1
 var _from := Vector2.ZERO
 var _age := 0.0
-# How much longer a change without a warning stays up.
+# How much of the warning was over a moment ago, and how much longer a change without one stays up.
+var _told := 0.0
 var _waits := 0.0
 # How long ago the map changed, or less than 0 before that.
 var _gone := -1.0
@@ -177,9 +215,15 @@ func show_match(flat: Overlay) -> void:
 	clear()
 	if not _series:
 		return
-	for effect: int in range(1, World.size()):
-		_want(words_for(effect) + Icon.world(effect))
+	for effect: int in range(1, World.TILT):
+		_want(words_for(effect) + Icon.world(effect) + Icon.world(effect, -1))
 	_want("BACK")
+	if _series.rules.swords:
+		var falls := words_for(World.TILT)
+		var pens := Letters.layout(falls)
+		for i: int in falls.length():
+			for page: int in PAGES:
+				_need(_fallen(falls[i], pens[i] + _width(falls[i]) * 0.5 - pens[-1] * 0.5, page))
 	for id: int in 4:
 		_need(_stone_of(id))
 	if _series.perks:
@@ -246,8 +290,23 @@ func give(id: int, icon: String, words: String, tone: Color, kept := true) -> vo
 
 ## Where the word about the map is on the screen, once it has found a place.
 func box() -> Rect2:
-	var half := Vector2(_wide, 100.0) * _tall / 200.0
-	return Rect2(_place - half, half * 2.0) if word and _place.is_finite() else Rect2()
+	var all := Rect2()
+	for piece: Rect2 in _boxes():
+		all = all.merge(piece) if all.has_area() else piece
+	return all
+
+
+# The same for each piece of it. All of them stand on the same line.
+func _boxes() -> Array[Rect2]:
+	var boxes: Array[Rect2] = []
+	if not word or not _place.is_finite():
+		return boxes
+	# A word that falls onto its back gets lower on the way.
+	var shows := _laid_back(Vector2(0, 100), _over()).y if _effect == World.TILT else 100.0
+	for cut: Cut in _cuts:
+		var size := Vector2(_width(cut.what), shows) * cut.tall
+		boxes.append(Rect2(_place + Vector2(cut.at - size.x * 0.5, 50.0 - size.y) * _tall / 100.0, size * _tall / 100.0))
+	return boxes
 
 
 ## Once a tick, when the camera and the markers have found their places.
@@ -271,42 +330,58 @@ func tick(dt: float, eye: Vector3) -> void:
 func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 	_effect = effect
 	_back = back
+	_off = false
 	_who = who
+	_way = _heading() if effect in [World.SWING, World.ROLL] else 0
+	_icon = "" if effect == World.TILT else Icon.world(effect, _way)
 	_from = Fall.moved(_series, &"omen", who, -1, at)
 	_age = 0.0
+	_told = 0.0
 	_waits = 0.0
 	_gone = -1.0
 	_place = Vector2.INF
 	word = words_for(effect) + (" BACK" if back else "")
 	_cuts.clear()
 	var pen := 0.0
+	var tall := POINTS if _way and _series.rules.swords else 1.0
 	if who >= 0:
 		pen = _add(_stone_of(who), 100.0 * Badge.ROOM[who], pen, Look.CREW[who][0]) + APART
-	var icon := Icon.world(effect)
-	pen = _add(icon, _width(icon), pen, Look.NEON_PINK) + APART
+	# As on a road sign, it's at the end it points to.
+	if _icon and _way <= 0:
+		pen = _add(_icon, _width(_icon), pen, Look.NEON_PINK, tall) + APART
 	var pens := Letters.layout(word)
 	for i: int in word.length():
 		if word[i] != " ":
 			_add(word[i], _width(word[i]), pen + pens[i], UNLIT)
 			_cuts[-1].letter = true
 	_wide = pen + pens[-1]
+	if _way > 0:
+		_wide = _add(_icon, _width(_icon), _wide + APART, Look.NEON_PINK, tall)
 	for cut: Cut in _cuts:
 		cut.at -= _wide * 0.5
-	_tall = minf(TALL, BROAD * 100.0 / _wide)
+	_tall = minf(TALL * (TALLER if effect == World.TILT else 1.0), BROAD * 100.0 / _wide)
 
 
-# Adds a piece to the word and tells where it ends.
-func _add(what: String, wide: float, from: float, tone: Color) -> float:
+# Adds a piece to the word, this wide if it's as tall as the letters, and tells where it ends.
+func _add(what: String, wide: float, from: float, tone: Color, tall := 1.0) -> float:
 	var cut := Cut.new()
 	cut.what = what
-	cut.at = from + wide * 0.5
+	cut.at = from + wide * tall * 0.5
+	cut.tall = tall
 	cut.tone = tone
 	_cuts.append(cut)
-	return from + wide
+	return from + wide * tall
 
 
-# How much of the warning is over.
+# Which way the rock turns, or is about to.
+func _heading() -> int:
+	return _arena.turn.way if _arena.turn else _arena.way
+
+
+# How much of the warning is over. It stops there if nothing comes of it.
 func _share() -> float:
+	if _off:
+		return _told
 	if _gone >= 0.0 or _waits > 0.0:
 		return 1.0
 	var left := _arena.world_left if _back else _series.coming_in
@@ -314,28 +389,37 @@ func _share() -> float:
 
 
 # Where something this big is furthest from everyone who fights, and hides as little as it can of what they stand on. What a
-# player has picked up stays near them, and the word about the map near the middle.
+# player has picked up stays near them, and the word about the map near the middle, or near where it is if it's making way.
 func _emptiest(half: Vector2, id := -1) -> Vector2:
 	var others := _others()
 	var room := ROOM
 	var near := Rect2(Arena.SCREEN * 0.5, Vector2.ZERO)
 	var pull := FAR / (Arena.SCREEN.x * 0.5)
+	var edge := id < 0 and _series.rules.swords
+	var places := ALONG if edge else PLACES
 	if id >= 0:
 		near = _figure(_body(id))
 		room = Rect2((near.get_center() - AROUND * 0.5).clamp(SPACE.position, SPACE.end - AROUND), AROUND)
 		near = near.grow_individual(half.x, half.y, half.x, half.y)
 		pull = 1.0 / REACH
 		others.append(panel)
+	elif edge:
+		# There's hardly anything to hide down there. So all it has to mind is who's there. Every word stands at the same height.
+		room = EDGE.grow_side(SIDE_TOP, half.y * 2.0 - EDGE.size.y)
+		near = Rect2(_place if _place.is_finite() else Vector2(_crowd(), room.get_center().y), Vector2.ZERO)
 	elif panel.has_area():
 		room = room.grow_side(SIDE_TOP, minf(0.0, room.position.y - panel.end.y - BELOW))
-	var floors := _floors(room)
+	var floors := PackedVector2Array() if edge else _floors(room)
 	room = room.grow_individual(-half.x, -half.y, -half.x, -half.y)
 	var best := room.get_center()
 	var least := INF
-	for row: int in PLACES.y:
-		for column: int in PLACES.x:
-			var at := room.position + room.size * Vector2(column, row) / Vector2(PLACES - Vector2i.ONE)
-			var cost := pull * _apart(Rect2(at, Vector2.ZERO), near) + _cost(Rect2(at - half, half * 2.0), others, floors)
+	for row: int in places.y:
+		for column: int in places.x:
+			var at := room.position + room.size * Vector2(column, row) / Vector2((places - Vector2i.ONE).max(Vector2i.ONE))
+			var space := Rect2(at - half, half * 2.0)
+			var cost := pull * _apart(Rect2(at, Vector2.ZERO), near) + _cost(space, others, floors)
+			if not edge:
+				cost += OPEN * _open(space)
 			if cost < least:
 				least = cost
 				best = at
@@ -348,7 +432,6 @@ func _cost(space: Rect2, others: Array[Rect2], floors: PackedVector2Array) -> fl
 	for other: Rect2 in others:
 		if other.has_area():
 			cost += pow(maxf(0.0, 1.0 - _apart(space, other) / REACH), 2.0) + space.intersection(other).get_area() / other.get_area()
-	cost += OPEN * _open(space)
 	for spot: Vector2 in floors:
 		if space.has_point(spot):
 			cost += HIDES * GRAIN.x / space.size.x
@@ -400,11 +483,23 @@ func _others() -> Array[Rect2]:
 func _figure(body: Fighter, late := 0.0) -> Rect2:
 	var half := Vector2(16, 24) * _arena.view.get_scale().y
 	var over := SIDE_TOP if _arena.down > 0.0 else SIDE_BOTTOM
-	return Rect2(_middle(body, late) - half, half * 2.0).grow(8.0).grow_side(over, 34.0)
+	# The bros of the sword game are taller, and so is what's over them.
+	return Rect2(_middle(body, late) - half, half * 2.0).grow(8.0).grow_side(over, 50.0 if _series.rules.swords else 34.0)
 
 
 func _middle(body: Fighter, late := 0.0) -> Vector2:
 	return _arena.on_screen(body.center() + Fall.shift(body) + body.velocity * late)
+
+
+# Where the middle of everyone who fights is, from the left edge of the screen.
+func _crowd() -> float:
+	var sum := 0.0
+	var many := 0
+	for body: Fighter in _series.fighters:
+		if body.hp > 0:
+			sum += _middle(body).x
+			many += 1
+	return sum / maxi(1, many)
 
 
 # Points along everything there is to stand on, in this part of the screen. While the canyon lies on its back, that's anywhere.
@@ -433,8 +528,7 @@ func _change(dt: float) -> void:
 	if _gone >= 0.0:
 		_gone += dt
 	elif _series.phase != Series.Phase.PLAY:
-		# Nothing comes of it any more.
-		_effect = World.NORMAL
+		_off = true
 		_gone = 0.0
 	elif _waits > 0.0:
 		_waits -= dt
@@ -444,31 +538,129 @@ func _change(dt: float) -> void:
 		word = ""
 		_cuts.clear()
 		return
-	var share := _share()
+	_told = _share()
 	var letters := _cuts.filter(func(cut: Cut) -> bool: return cut.letter)
 	for k: int in letters.size():
-		var cut: Cut = letters[k]
+		# The light goes the way the rock does.
+		var cut: Cut = letters[k if _way >= 0 else letters.size() - 1 - k]
 		if cut.lit >= 0.0:
 			cut.lit += dt
-		elif share >= lerpf(STARTS, ENDS, float(k) / maxi(1, letters.size() - 1)):
+		elif _told >= lerpf(STARTS, ENDS, float(k) / maxi(1, letters.size() - 1)):
 			cut.lit = 0.0
+	_glides += dt
+	var half := Vector2(_wide, 100.0) * _tall / 200.0
 	if not _place.is_finite() or (panel.has_area() and panel.intersects(box())):
 		_place = Vector2.INF
-		_place = _emptiest(Vector2(_wide, 100.0) * _tall / 200.0)
+		_place = _emptiest(half)
+		_was = _place
+	elif _series.rules.swords and _glides >= GLIDES and _gone < 0.0 and _told < LATEST and _in_front():
+		_was = _place
+		_place = _emptiest(half)
+		_glides = 0.0
 	var flown := 1.0 if still else minf(1.0, _age / FLIES)
 	var eased := 1.0 - pow(1.0 - flown, 3.0)
-	var middle := _place
-	if _who >= 0:
-		middle = _arena.on_screen(_from).lerp(middle, eased)
-	var size := _tall / 100.0 * eased * (1.0 + SWELLS * sin(PI * flown))
+	var middle := _was.lerp(_place, 1.0 if still else 1.0 - pow(maxf(0.0, 1.0 - _glides / GLIDES), 3.0))
+	var size := _tall / 100.0
+	if _who < 0 and _series.rules.swords:
+		middle.y += RISES * (1.0 - eased)
+	else:
+		size *= eased * (1.0 + SWELLS * sin(PI * flown))
+		if _who >= 0:
+			middle = _arena.on_screen(_from).lerp(middle, eased)
+	var over := _over()
 	for i: int in _cuts.size():
 		var cut := _cuts[i]
-		var at := middle + Vector2(cut.at * size, 0)
+		var what := cut.what
+		var form := _leant(cut, over)
+		if cut.letter and _effect == World.TILT:
+			what = _fallen(what, cut.at, _page(over))
+		var at := middle + form.origin * Vector2(size, -size)
 		_pose(i, at)
+		_turn *= Basis(Vector3(form.x.x, form.x.y, 0), Vector3(form.y.x, form.y.y, 0), Vector3.BACK)
+		if what == Icon.world(World.ROLL, _way) and not still:
+			# This is the rock itself, so it goes all the way.
+			_turn *= Basis(Vector3.BACK, -PI * 0.5 * _way * smoothstep(0.0, 1.0, _told))
+		# When a letter jumps, its foot stays where it is. In a fall, nothing goes up.
 		var lit := cut.lit >= 0.0
-		var jump := JUMPS * exp(-CALMS * cut.lit) if lit and not still else 0.0
-		at = middle.lerp(at, _left) + _aside - Vector2(0, 30.0 * jump)
-		_hang(cut.what, at, _grown * size * _left * (1.0 + jump), _turn, LIT if lit else cut.tone)
+		var jump := JUMPS * exp(-CALMS * cut.lit) if lit and not still and _effect != World.TILT else 0.0
+		at = middle.lerp(at, _left) + _aside - Vector2(0, 50.0 * size * jump)
+		_hang(what, at, _grown * size * _left * (1.0 + jump), _turn, LIT if lit else cut.tone)
+
+
+# Whether anybody is in front of the word, or about to be.
+func _in_front() -> bool:
+	var zoom := _arena.view.get_scale().y
+	var boxes := _boxes()
+	for body: Fighter in _series.fighters:
+		if body.hp <= 0:
+			continue
+		for late: float in [0.0, AHEAD]:
+			var them := Rect2(_middle(body, late) - Vector2(16, 46) * zoom, Vector2(32, 62) * zoom)
+			var touches := 0.0
+			for piece: Rect2 in boxes:
+				touches += piece.intersection(them).get_area()
+			if touches > TOUCHES * them.get_area():
+				return true
+	return false
+
+
+# How far over the word is, the way the rock is about to turn. Then it goes along with that. What the rock does in a roll is up to
+# _pose.
+func _over() -> float:
+	var most: float = LEANS.get(_effect, 0.0)
+	if _flat.still:
+		return deg_to_rad(most * HELD)
+	var fallen := lerpf(BEGINS, 1.0, (cosh(FALLS * _told) - 1.0) / (cosh(FALLS) - 1.0))
+	var over := most * (fallen if _effect == World.TILT else smoothstep(0.0, 1.0, _told))
+	if _gone > 0.0 and not _off and _effect in [World.SWING, World.TILT]:
+		over = lerpf(over, 90.0, _gone / LEAVES)
+	return deg_to_rad(over)
+
+
+# The shape a piece of the word has when that is this far over, and where its middle is from the middle of the word. Up is up, and
+# everything is in hundredths of its height.
+func _leant(cut: Cut, over: float) -> Transform2D:
+	if cut.letter and _effect == World.TILT:
+		# Its pictures already look that way. Between two of them it only gets flatter.
+		var flat := _laid_back(Vector2(0, 100), over).y / _laid_back(Vector2(0, 100), _over_on(_page(over))).y
+		return Transform2D(Vector2.RIGHT, Vector2(0, flat), Vector2(cut.at, 50.0 * (flat - 1.0)))
+	var wide := _width(cut.what)
+	var side := Vector2(wide * cut.tall * 0.5, 0)
+	var foot := Vector2(cut.at, -50)
+	var top := foot + Vector2(0, 100.0 * cut.tall)
+	var middle := (foot + top) * 0.5
+	var up := _seen(top, over) - _seen(foot, over)
+	return Transform2D((_seen(middle + side, over) - _seen(middle - side, over)) / wide, up / 100.0, _seen(foot, over) + up * 0.5)
+
+
+# Where a point of the word shows then. For a swing it turns like a door, with the end first that the rock goes to. For a roll it
+# tips over that way. For a fall it leans back, and its foot stays where it is.
+func _seen(spot: Vector2, over: float) -> Vector2:
+	var view: float = VIEWS.get(_effect, 1.0)
+	match _effect:
+		World.SWING:
+			return Vector2(spot.x * cos(over), spot.y) * view / (view + spot.x * sin(over) * _way)
+		World.ROLL:
+			return spot.rotated(-over * _way)
+		World.TILT:
+			return _laid_back(spot + Vector2(0, 50), over) - Vector2(0, 50)
+	return spot
+
+
+# Where a point this far above the foot of a word shows once that has fallen back this far, if it's this deep behind its face.
+static func _laid_back(spot: Vector2, over: float, deep := 0.0) -> Vector2:
+	var view: float = VIEWS[World.TILT]
+	var away := spot.y * sin(over) + deep * cos(over)
+	return Vector2(spot.x, spot.y * cos(over) - deep * sin(over)) * view / (view + away)
+
+
+# Which picture of a letter that falls comes nearest to that, and how far over it is on one of them.
+static func _page(over: float) -> int:
+	return clampi(roundi((over / deg_to_rad(LEANS[World.TILT]) - BEGINS) / (1.0 - BEGINS) * (PAGES - 1)), 0, PAGES - 1)
+
+
+static func _over_on(page: int) -> float:
+	return deg_to_rad(LEANS[World.TILT]) * lerpf(BEGINS, 1.0, page / (PAGES - 1.0))
 
 
 # How a piece of the word at this point has moved since the map changed: a hint of what the world does now.
@@ -480,8 +672,10 @@ func _pose(i: int, at: Vector2) -> void:
 	if _gone < 0.0 or _flat.still:
 		return
 	var share := _gone / LEAVES
-	var way := _arena.turn.way if _arena.turn else _arena.way
+	var way := _heading()
 	_left = 1.0 - smoothstep(0.5, 1.0, share)
+	if _off:
+		return
 	match _effect:
 		World.FLOAT:
 			# Every letter drifts its own way.
@@ -498,7 +692,6 @@ func _pose(i: int, at: Vector2) -> void:
 			_grown = Vector2(1.0 - 0.15 * share, 1.0 + 0.5 * share)
 		World.SWING:
 			_aside.x = 200.0 * share * share * way
-			_turn = Basis(Vector3.UP, PI * 0.5 * share * way)
 		World.ROLL:
 			var from := at - Arena.SCREEN * 0.5
 			var over := PI * 0.2 * share * way
@@ -506,7 +699,8 @@ func _pose(i: int, at: Vector2) -> void:
 			_turn = Basis(Vector3.BACK, -over)
 			_left = 1.0 - share
 		World.TILT:
-			_turn = Basis(Vector3.RIGHT, -PI * 0.5 * share)
+			# Nothing of it shows any more once it's flat on its back.
+			_left = 1.0
 
 
 # What somebody has picked up: its icon bursts out of them and flies to the nearest place where nobody is, and their stone and its
@@ -596,17 +790,25 @@ static func _sign_of(perk: int) -> String:
 	return "S%d" % perk
 
 
+# One picture of a letter in a word that falls onto its back. Its top goes towards the middle of the word, so it matters how far
+# from there it is.
+static func _fallen(letter: String, at: float, page: int) -> String:
+	return "%s/%d/%d" % [letter, page, roundi(at)]
+
+
 # In hundredths of its height. Stones and signs have two letters.
 static func _width(what: String) -> float:
 	return 100.0 if what.length() > 1 else Letters.glyph(what).width
 
 
-# A letter, an icon, a player's stone or the sign of a power-up for the sword.
+# A letter, one that falls, an icon, a player's stone or the sign of a power-up for the sword.
 static func _mesh(what: String) -> ArrayMesh:
 	if what not in _meshes:
 		var solid := Solid.new()
 		if what == RING:
 			_carve(solid, _disc(), 100.0)
+		elif "/" in what:
+			_carve_fallen(solid, what.get_slice("/", 0), float(what.get_slice("/", 2)), _over_on(int(what.get_slice("/", 1))))
 		elif what.begins_with("P") and what.length() > 1:
 			_carve_stone(solid, int(what[1]) - 1)
 		elif what.length() > 1:
@@ -631,6 +833,29 @@ static func _carve_stone(solid: Solid, id: int) -> void:
 			for corner: Vector3 in _moved(piece, ring, number.width, 0.0, 2.2):
 				corners.append(Vector3(corner.x * NUMBER, corner.y * NUMBER - 50.0 * Badge.MIDDLE[id], corner.z))
 		_fill(solid, corners, piece.faces, Look.INK)
+
+
+# A letter whose word has fallen back this far, if this is how far its middle is from the middle of that.
+static func _carve_fallen(solid: Solid, letter: String, at: float, over: float) -> void:
+	var glyph := Letters.glyph(letter)
+	for piece: Letters.Piece in glyph.pieces:
+		var face := _seen_back(piece, glyph.width, at, over, -SLOPE, 0.0)
+		var rear := _seen_back(piece, glyph.width, at, over, 0.0, DEEP)
+		_carve(solid, _seen_back(piece, glyph.width, at, over, 0.0, 0.0), 0.0, face, rear)
+
+
+# A piece of such a letter the way it shows then, moved out by this much, this deep behind its face.
+static func _seen_back(piece: Letters.Piece, wide: float, at: float, over: float, by: float, deep: float) -> Letters.Piece:
+	var seen := Letters.Piece.new()
+	for ring: int in piece.rings.size():
+		var corners := PackedVector2Array()
+		for corner: Vector3 in _moved(piece, ring, wide, by, 0.0):
+			var spot := _laid_back(Vector2(at + corner.x, 50.0 + corner.y), over, deep)
+			corners.append(Vector2(spot.x - at, 100.0 - spot.y))
+		seen.rings.append(corners)
+		seen.miters.append(Letters.miters(corners))
+	seen.faces = piece.faces
+	return seen
 
 
 static func _disc() -> Letters.Piece:
@@ -671,20 +896,28 @@ static func _carve_sign(solid: Solid, perk: Perks.Perk) -> void:
 
 
 # Something solid with a flat face, a slope all around that, sides that show below it, and dark around everything. Its tint
-# hardly shows on the dark.
-static func _carve(solid: Solid, piece: Letters.Piece, wide: float) -> void:
+# hardly shows on the dark. Something that doesn't stand up brings its own face, and what its rear looks like.
+static func _carve(solid: Solid, piece: Letters.Piece, wide: float, top: Letters.Piece = null, rear: Letters.Piece = null) -> void:
 	var board := PackedVector3Array()
 	var face := PackedVector3Array()
 	for ring: int in piece.rings.size():
 		var dark := _moved(piece, ring, wide, RIM, 1.0)
 		var edge := _moved(piece, ring, wide, 0.0, 2.0)
-		var inner := _moved(piece, ring, wide, -SLOPE, 2.0)
+		var inner := _moved(top, ring, wide, 0.0, 2.0) if top else _moved(piece, ring, wide, -SLOPE, 2.0)
+		# How far its sides go from each corner.
+		var sides := PackedVector3Array()
+		for k: int in edge.size():
+			sides.append(Vector3(0, -DROP, 0))
+		if rear:
+			sides = _moved(rear, ring, wide, 0.0, 2.0)
+			for k: int in edge.size():
+				sides[k] -= edge[k]
 		for k: int in edge.size():
 			var next := (k + 1) % edge.size()
 			var along := edge[next] - edge[k]
 			var lit := 0.5 + 0.5 * Vector2(-along.y, along.x).normalized().dot(LIGHT)
-			_side(solid, dark[k], dark[next], 1.0, Look.INK)
-			_side(solid, edge[k], edge[next], 0.9, SIDES[1].lerp(SIDES[0], lit))
+			_side(solid, dark[k], dark[next], sides[k], sides[next], 1.0, Look.INK)
+			_side(solid, edge[k], edge[next], sides[k], sides[next], 0.9, SIDES[1].lerp(SIDES[0], lit))
 			solid.quad(edge[k], edge[next], inner[next], inner[k], SLOPES[1].lerp(SLOPES[0], lit))
 		board.append_array(dark)
 		face.append_array(inner)
@@ -701,10 +934,10 @@ static func _moved(piece: Letters.Piece, ring: int, wide: float, by: float, z: f
 	return moved
 
 
-# The side of an edge, which goes back and down.
-static func _side(solid: Solid, a: Vector3, b: Vector3, deep: float, tone: Color) -> void:
-	var back := Vector3(0, -DROP, -deep)
-	solid.quad(a, a + back, b + back, b, tone)
+# The side of an edge. It goes this far from the two ends of that, and back.
+static func _side(solid: Solid, a: Vector3, b: Vector3, from_a: Vector3, from_b: Vector3, deep: float, tone: Color) -> void:
+	var back := Vector3(0, 0, -deep)
+	solid.quad(a, a + from_a + back, b + from_b + back, b, tone)
 
 
 static func _fill(solid: Solid, corners: PackedVector3Array, faces: PackedInt32Array, tone: Color) -> void:

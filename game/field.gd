@@ -294,7 +294,8 @@ func tick(dt: float, quiet := false) -> void:
 	city.tick(dt, focus, still)
 	_face()
 	if series:
-		_blueprint.tick(dt, series)
+		if not series.rules.swords:
+			_blueprint.tick(dt, series)
 		if arena.turn:
 			dt = 0.0
 		for piece: Arena.Boulder in arena.boulders:
@@ -371,8 +372,10 @@ func _draw() -> void:
 			_round_stone(at, stone.spin, stone.digger)
 		_arrows(stone)
 	_grid()
-	_axis()
-	_blueprint.paint(self, series, _shown, still)
+	# With swords the word in the air says which way the rock is about to turn, and that's enough.
+	if not series.rules.swords:
+		_axis()
+		_blueprint.paint(self, series, _shown, still)
 	for strike: Strike in _strikes:
 		if not strike.launch:
 			for at: Vector2 in _images(strike.origin, 108):

@@ -100,6 +100,8 @@ var _wide := 0.0
 # How plainly it shows a world effect, and the last one there was.
 var _ring := 0.0
 var _effect := Rules.World.NORMAL
+# Which way the rock turns with it, -1 for left.
+var _way := 1
 # 1 as an effect hits, then back to 0, for the jolt that gives its ring.
 var _struck := 0.0
 # Set once the running effect is about to wear off.
@@ -282,6 +284,8 @@ func _talk(dt: float) -> void:
 	var world := _world_shown()
 	if world:
 		_effect = world
+		if _coming() or _ending:
+			_way = series.arena.way
 	_ring = move_toward(_ring, 1.0 if world else 0.0, dt / SWAP)
 	# The plate opens before the words come, and they leave before it closes.
 	var goal := _room(speaking)
@@ -314,7 +318,7 @@ func _facts() -> Array:
 		beat = snappedf(time, 1.0 / 30.0)
 	var facts := [beat, series.phase, series.round_winner, series.map, _clock(), _shown.duplicate(), _count.duplicate(),
 		_stake.duplicate(), _picks.duplicate(),
-		_world_shown(), _coming(), snappedf(_share(), 0.01),
+		_world_shown(), _way, _coming(), snappedf(_share(), 0.01),
 		_words, snappedf(_wide, 0.1), snappedf(_said, 0.01), snappedf(_idle, 0.01), snappedf(_ring, 0.01), snappedf(_fold, 0.01)]
 	for pair: Series.BroFu in series.bros:
 		facts.append(pair.spent)
@@ -558,7 +562,7 @@ func _world(sheet: Pen.Sheet, at: Vector2) -> void:
 	var reach := RING * (1.0 + 0.5 * _struck * _struck)
 	sheet.arc(at, reach, 3.0, 1.0, Color(tint, 0.25 * seen))
 	sheet.arc(at, reach, 3.0, _share(), Color(tint, seen))
-	sheet.type(Icon.world(_effect), at - Vector2(0, 7.5), 15.0, Color(tint if _coming() else Look.PAPER, seen), Type.MID)
+	sheet.type(Icon.world(_effect, _way), at - Vector2(0, 7.5), 15.0, Color(tint if _coming() else Look.PAPER, seen), Type.MID)
 
 
 # How full that ring is. It fills until the effect hits, then runs out with it.
@@ -566,8 +570,11 @@ func _share() -> float:
 	return clampf(1.0 - series.coming_in / Series.HEADS_UP if _coming() else series.arena.world_left / series.rules.duration, 0.0, 1.0)
 
 
-# One that stays until the round is over has nothing to count down, so its ring goes as soon as it has hit.
+# One that stays until the round is over has nothing to count down, so its ring goes as soon as it has hit. In the sword game that's
+# all of them, so there the big word is enough.
 func _world_shown() -> Rules.World:
+	if series.rules.swords:
+		return Rules.World.NORMAL
 	if _coming():
 		return series.coming
 	return series.arena.world if series.arena.world_left < INF else Rules.World.NORMAL

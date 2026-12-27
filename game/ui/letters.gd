@@ -99,7 +99,10 @@ static func glyph(letter: String) -> Glyph:
 		return _glyphs[letter]
 	var made := Glyph.new()
 	_glyphs[letter] = made
-	var cuts: String = CUTS.get(letter, Icon.CUTS.get(letter, ""))
+	# Some signs are others in a mirror.
+	var twin: String = Icon.LEFT.find_key(letter) if letter in Icon.LEFT.values() else ""
+	var across := glyph(twin).width if twin else 0.0
+	var cuts: String = CUTS.get(letter, Icon.CUTS.get(twin if twin else letter, ""))
 	if not cuts:
 		made.width = SPACE
 		return made
@@ -109,6 +112,8 @@ static func glyph(letter: String) -> Glyph:
 			var ring := PackedVector2Array()
 			for pair: String in contour.split(" ", false):
 				var at := Vector2(pair.get_slice(",", 0).to_float(), pair.get_slice(",", 1).to_float())
+				if twin:
+					at.x = across - at.x
 				ring.append(at)
 				made.width = maxf(made.width, at.x)
 			# Godot tests this with y up. Outlines run clockwise on screen and holes the other way.
