@@ -391,15 +391,25 @@ const SPARE_DB := -8.0
 const DROP_TIME := 0.5
 const PLOP_GAP := 0.035
 const PLOPS := [1.0, 1.12, 0.89, 1.26]
-# All a bro ever says is "bro", each of them in his own way. He lets the splatter die away first, or his sword whirl away.
-# Nobody complains about that unless they've all been quiet for this long, and then nobody does again for a good while, or
-# it stops being funny. Whoever wins the match lets the fanfare finish. Two people can be the same bro, and then the second
-# one sounds this much higher.
+# All a bro ever says is "bro", each of them in his own way. Whoever wins a round always does, and makes more of the second
+# and the third one. While a round goes on it takes this many knocked out in a row, and he lets the splatter die away first.
+# It would stop being funny if they said more, so before that they've all been quiet for this long.
 const SAYS_WAIT := 0.45
+const WINS: Dictionary[int, String] = {2: "two", 3: "three"}
+const STREAK := 2
+const BRAGS := 8.0
+# But nobody goes through a whole match without a word. Whoever still hasn't had one after this long takes their next chance.
+const PATIENCE := 12.0
+# Whoever loses their sword lets it whirl away before they complain, if it has been quiet for this long. Then nobody does again
+# for a good while.
 const ROBBED_WAIT := 0.5
 const QUIET_FOR := 2.5
 const SULKS := 30.0
+# Whoever wins the match lets the fanfare finish. This long after him whoever went down last answers, if they were only one
+# round behind.
 const PROUD_WAIT := 0.7
+const ANSWER_WAIT := 2.4
+# Two people can be the same bro, and then the second one sounds this much higher.
 const SECOND_BRO := 1.12
 # How close to a sword something has to happen to be its doing, in pixels.
 const ITS_DOING := 48.0
@@ -652,10 +662,19 @@ var _struck: Dictionary[int, float] = {}
 var _pressed := &""
 # Who says hello, and at what pitch.
 var _hellos: Dictionary[StringName, float] = {}
-# Who said something last or is about to, how long until somebody may complain, and who knocked somebody out last.
+# Who said something last or is about to, how long ago that was, and how long until somebody may complain again.
 var _speaker := -1
-var _talked := 0.0
+var _said := INF
+var _sulk := 0.0
+# How many times everybody has had a word in this match, and how long it has been going on.
+var _heard: Dictionary[int, int] = {}
+var _played := 0.0
+# Who knocked somebody out last, how many everybody has since they were knocked out themselves, who went down last, and how many
+# rounds each side has won.
 var _champion := -1
+var _streaks: Dictionary[int, int] = {}
+var _beaten := -1
+var _wins: Dictionary[int, int] = {}
 var _paused := false
 var _series: Series
 # How far into its phase and its map the match was a tick ago.
@@ -1149,7 +1168,15 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if actor < 0:
 				_later(&"win_none", WIN_WAIT)
 				return
-			if _quip(_hero(actor), "ko", WIN_WAIT):
+			var hero := _hero(actor)
+			if _line(hero, "ko"):
+				# Whatever anybody was about to say, this is what counts now. What he has to say to the match can wait until the
+				# results are up.
+				_hold_back()
+				_wins[actor] = _wins.get(actor, 0) + 1
+				var over: bool = _series.scores.max() >= _series.to_win if _series.to_win else _series.map >= _series.map_limit
+				if not over:
+					_quip(hero, WINS.get(_wins[actor], "ko"), WIN_WAIT)
 				return
 			_later(_animal("win", actor), WIN_WAIT)
 			if _queue.any(func(next: Cue) -> bool: return next.name == &"five"):
@@ -1168,6 +1195,9 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			play(&"done")
 			_music.go()
 			if _quip(_hero(actor), "win", LANDING + PROUD_WAIT):
+				var rival := _series.side_of(_beaten) if _beaten >= 0 else actor
+				if rival != actor and _wins.get(rival, 0) + 1 >= _wins.get(actor, 0):
+					_quip(_beaten, "robbed", LANDING + PROUD_WAIT + ANSWER_WAIT)
 				return
 			for i: int in 3:
 				_later(_animal("win", actor), LANDING + [0.0, 0.18, 0.33][i], [1.0, SCALE[2], 0.84][i])
@@ -1282,10 +1312,9 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_make_way()
 			_soon(kind, at)
 			_lose(target, at)
-			# Nobody has a word to say about it while the clock counts.
-			var counts := _seconds_left(_series.elapsed) in [1, 2, 3]
-			if _talked <= 0.0 and not counts and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
-				_talked = SULKS
+			var complains := (_sulk <= 0.0 or _itches(target)) and _silent_for(QUIET_FOR)
+			if complains and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
+				_sulk = SULKS
 		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
 		&"dive":
@@ -1479,31 +1508,56 @@ func _tone(id: int) -> float:
 	return pow(SECOND_BRO, twins.size())
 
 
-# Lets somebody's bro say something, whatever anybody else was about to. Says whether he has anything to say.
+# Lets somebody's bro say something. Says whether he has anything to say.
 func _quip(id: int, about: String, wait: float, at := CENTRE) -> bool:
 	var line := _line(id, about)
 	if not line:
 		return false
-	_drop("says")
 	_queue.append(Cue.new(line, at, 0.0, _tone(id), wait))
 	_speaker = id
-	_talked = maxf(_talked, wait + QUIET_FOR)
+	_said = -wait
+	_heard[id] = _heard.get(id, 0) + 1
 	return true
 
 
-# Whoever knocks somebody out has something to say about it, if they're still there and there's anybody to hear it. Says
-# whether they do.
+# Whoever knocks somebody out could say something about it, if they're still there and there's anybody to hear it, but
+# usually they keep it to themselves. Says whether they could.
 func _gloat(actor: int, target: int, at: Vector2) -> bool:
+	_beaten = target
+	_streaks.erase(target)
 	if not _series or actor < 0 or _fighter(actor).hp <= 0:
 		return false
 	_champion = actor
-	return not _among_computers(actor, target, at) and _quip(actor, "ko", SAYS_WAIT, _spot(_fighter(actor).center()))
+	_streaks[actor] = _streaks.get(actor, 0) + 1
+	if _among_computers(actor, target, at) or not _line(actor, "ko"):
+		return false
+	if _streaks[actor] >= STREAK and _silent_for(BRAGS) or _itches(actor) and _silent_for(QUIET_FOR):
+		_quip(actor, "ko", SAYS_WAIT, _spot(_fighter(actor).center()))
+	return true
+
+
+# Whether somebody who's playing hasn't said a word for so long that the next chance is theirs.
+func _itches(id: int) -> bool:
+	return not _heard.get(id, 0) and _played >= PATIENCE and id in _series.controls.humans()
+
+
+# Whether everybody has been quiet for this long. A word takes a second, and it would fall into the three the clock counts.
+func _silent_for(seconds: float) -> bool:
+	return _said >= seconds and _seconds_left(_series.elapsed) not in [1, 2, 3, 4]
+
+
+# Whoever is about to say something doesn't after all, so that one doesn't count.
+func _hold_back() -> void:
+	var line := _newest("says")
+	if line:
+		_queue.erase(line)
+		_heard[_speaker] -= 1
 
 
 # Whoever is knocked out never gets to finish what they were saying.
 func _cut_short(id: int) -> void:
 	if id == _speaker:
-		_drop("says")
+		_hold_back()
 		_step_back(SILENT_DB, [&"says"])
 
 
@@ -1619,6 +1673,7 @@ func _forget() -> void:
 	_answered.clear()
 	_second.clear()
 	_bored.clear()
+	_streaks.clear()
 	_aloft = 0.0
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
@@ -2000,6 +2055,10 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_series = series
 			_forget()
 			_won.clear()
+			_wins.clear()
+			_beaten = -1
+			_heard.clear()
+			_played = 0.0
 		_play_due(moved)
 		if series:
 			_count()
@@ -2026,7 +2085,9 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_aloft -= moved
 		_awe -= dt
 		_clear -= dt
-		_talked -= moved
+		_said += moved
+		_sulk -= moved
+		_played += moved
 		_top -= FADES * dt
 		_now += dt
 		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.

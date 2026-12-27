@@ -54,15 +54,21 @@ export function accepts(random, who, k = 0) {
   return easy(random, { ...who, curl }, long, t => who.hz * pitch(t));
 }
 
-/** He has won, and time slows down for him, voice and all: "Brooooo..." Then it lets go again. "Bro." */
-export function slows(random, who) {
-  const long = 1.25, speed = along([[0, 1], [0.34, 1], [0.74, 0.62], [long, 0.42]]), out = blank(long + 0.24 + 0.5), beat = turning(), air = new Filter();
+/** Time waits for him, voice and all, and the more he's won the longer: "Brooooo..." By the end it only goes this `slow`. */
+export function waits(random, who, long, slow) {
+  const from = 0.272 * long, speed = along([[0, 1], [from, 1], [0.592 * long, mix(1, slow, 0.655)], [long, slow]]), out = blank(long), beat = turning(), air = new Filter();
   let heard = 0; // How much of the word fits into that time.
   for (let t = 0; t < long; t += 0.01) heard += 0.01 * speed(t);
   const word = bro(random, { ...who, curl: 1.6 * who.curl, glide: 1.3 * who.glide }, heard + 0.02, t => 1.05 * who.hz * (1 + 0.08 * Math.exp(-(((t - 0.13) / 0.07) ** 2))), () => 1);
   add(out, even(shape(tape(word, speed, long), t => mix(1, 0.8, t / long) * rise(long - t, 0.12))));
   // The air goes past him in slower and slower strokes.
-  add(out, make(long, t => air.step(random.noise(), 260 + 1500 * speed(t) ** 2, 1.2).band * (0.5 - 0.5 * Math.cos(beat(1.5 + 8 * (speed(t) - 0.42) / 0.58))) ** 1.6 * rise(t - 0.34, 0.2) * rise(long - t, 0.08)), 0, 0.35);
+  return add(out, make(long, t => air.step(random.noise(), 260 + 1500 * speed(t) ** 2, 1.2).band * (0.5 - 0.5 * Math.cos(beat(1.5 + 8 * (speed(t) - slow) / (1 - slow)))) ** 1.6 * rise(t - from, 0.2) * rise(long - t, 0.08)), 0, 0.35);
+}
+
+/** He's won the match, and time nearly stands still. Then it lets go again. "Bro." */
+function wins(random, who) {
+  const long = 1.25, out = blank(long + 0.24 + 0.5);
+  add(out, waits(random, who, long, 0.42));
   return add(out, even(shrug(random, who, 1)), long + 0.24);
 }
 
@@ -107,6 +113,24 @@ function notes(random, who, k) {
   add(out, servo(random, move, [760, 690, 840][k], [1.25, 0.8, 1.15][k]), 0, 1.5);
   add(out, word, from);
   return add(out, squelch(random, 0.085, 1700), said + 0.14, 0.3);
+}
+
+/** He keeps count of the rounds he's won, for the record and on his steel fingers: "Bro? Bro? Bro." */
+export function counts(random, who, times) {
+  const words = Array.from({ length: times }, (_, i) => {
+    const done = i === times - 1, long = done ? 0.32 : 0.23, pitch = done ? along([[0, 1.02], [0.5 * long, 0.98], [long, 0.8]]) : along([[0, 0.98], [0.4 * long, 1.02], [long, 1.16]]);
+    return radio(bro(random, who, long, t => who.hz * pitch(t), t => rise(long - t, 0.03)));
+  });
+  const starts = [];
+  let at = 0.19;
+  for (const word of words) at = starts[starts.push(at) - 1] + word.length / RATE + 0.17;
+  const out = blank(at + 0.03);
+  add(out, squelch(random, 0.07), 0, 0.4);
+  for (const [i, word] of words.entries()) {
+    add(out, clunk(random, 1300 * 1.12 ** i, { tau: 0.004, bright: 0.8 }), starts[i] - 0.085, 0.75);
+    add(out, word, starts[i]);
+  }
+  return add(out, squelch(random, 0.085, 1700), at - 0.07, 0.3);
 }
 
 /** There's police property missing. "Bro?" */
@@ -161,6 +185,35 @@ export function echoed(word, after = 0.36, times = 2) {
   return out;
 }
 
+/** He takes a breath for it that the whole canyon can hear. */
+export function inhales(random, seconds) {
+  const low = new Filter(), high = new Filter(), top = new Filter();
+  return make(seconds, t => {
+    const x = random.noise(), s = t / seconds;
+    return (low.step(x, mix(480, 900, s), 3).band + 0.8 * high.step(x, mix(1200, 2300, s), 3).band + 0.35 * top.step(x, mix(3000, 4200, s), 2).band) * rise(t, 0.3 * seconds) * mix(0.35, 1, s) * rise(seconds - t, 0.03);
+  });
+}
+
+/** One breath, and then all of it at once. "Hhh... BROOOOOOO!" */
+function bellows(random, who) {
+  const breath = 0.3, long = 0.92, pitch = along([[0, 0.78], [0.1, 1], [0.3, 1.16], [0.62, 1.26], [0.78, 1.18], [long, 0.72]]), out = blank(breath + 0.05 + long);
+  add(out, even(inhales(random, breath)), 0, 0.42);
+  return add(out, even(bro(random, rasp(who), long, t => who.hz * pitch(t) * (1 + 0.02 * Math.sin(38 * t) * rise(t - 0.3, 0.2)), t => rise(long - t, 0.16))), breath + 0.05);
+}
+
+/** He overdoes it so much that his voice breaks. He clears his throat, and says it again like a man: "BROOO-EEK! ... Hrm. Bro." */
+export function breaks(random, who) {
+  const snap = 0.52, long = 0.72, out = blank(1.72), low = 0.36;
+  const pitch = along([[0, 0.8], [0.1, 1], [0.3, 1.24], [snap, 1.52], [snap + 0.012, 2.7], [0.62, 2.95], [long, 2.3]]);
+  const shout = bro(random, { ...who, rough: t => who.rough * rise(t - 0.07, 0.12) * rise(snap - t, 0.02) }, long, t => who.hz * pitch(t), t => (t < snap ? 1 : 0.62) * rise(long - t, 0.05));
+  add(out, even(shout));
+  // The canyon heard that, too.
+  add(out, filter(filter(shape(even(shout), t => rise(t - snap + 0.04, 0.03)), "low", 2100), "high", 300), 0.3, 0.2);
+  const hrm = throat(random, 0.3, t => 92 - 40 * Math.abs(t - 0.14), [[260, 2.5, 1], [820, 4, 0.3], [2300, 6, 0.12]], { gain: t => fall(Math.abs(t - 0.05), 0.022) + 1.1 * fall(Math.abs(t - 0.17), 0.045), width: 0.12, breath: 0.6, jitter: 0.03, rough: () => 0.55 });
+  add(out, even(hrm), 0.98, 0.5);
+  return add(out, even(bro(random, { ...who, rough: undefined }, low, t => 0.6 * who.hz * (1.04 - 0.2 * t / low), t => rise(low - t, 0.1))), 1.32, 0.8);
+}
+
 /** They have taken his sword, and his heart with it. "Bro! Ho-ho-hooo!" No echo here: nobody answers. */
 export function sobs(random, who, k = 0) {
   const [high, rate, count] = [[1.5, 0.17, 3], [1.7, 0.21, 2]][k], word = 0.42, starts = Array.from({ length: count }, (_, i) => word + 0.05 + i * rate), long = word + 0.05 + count * rate + 0.3;
@@ -210,7 +263,7 @@ export function piston(random, seconds, hz = 190) {
   return add(out, thump(0.14, { floor: 70, drop: 130, sag: 15, hold: 0.004, tau: 0.03, push: 2 }), seconds, 0.6);
 }
 
-/** Whatever happens, he says the very same thing: every clip starts with this one. Only his arm knows how it went. */
+/** Whatever happens, he says the very same thing: every clip starts with this one. Only his arm knows how it went, and counts along. */
 function works(random, who, ...moves) {
   const word = reports(seeded("says_bro800"), who), said = word.length / RATE, out = blank(said + moves.reduce((last, [at, long]) => Math.max(last, at + long), 0) + 0.2);
   add(out, word);
@@ -222,14 +275,22 @@ const { chosen, brotocol, broblem, bro800 } = MOUTHS;
 export default [
   ...takes("says_chosen_ko", 3, (random, k) => shrug(random, chosen, k)),
   ...takes("says_chosen_robbed", 2, (random, k) => accepts(random, chosen, k)),
-  ...takes("says_chosen_win", 1, random => slows(random, chosen)),
+  ...takes("says_chosen_two", 1, random => waits(random, chosen, 0.85, 0.7)),
+  ...takes("says_chosen_three", 1, random => waits(random, chosen, 1.15, 0.54)),
+  ...takes("says_chosen_win", 1, random => wins(random, chosen)),
   ...takes("says_brotocol_ko", 3, (random, k) => notes(random, brotocol, k)),
   ...takes("says_brotocol_robbed", 2, (random, k) => looks(random, brotocol, k)),
+  ...takes("says_brotocol_two", 1, random => counts(random, brotocol, 2)),
+  ...takes("says_brotocol_three", 1, random => counts(random, brotocol, 3)),
   ...takes("says_brotocol_win", 1, random => closes(random, brotocol)),
   ...takes("says_broblem_ko", 3, (random, k) => echoed(roar(random, broblem, k), 0.46, 1)),
   ...takes("says_broblem_robbed", 2, (random, k) => sobs(random, broblem, k)),
+  ...takes("says_broblem_two", 1, random => echoed(bellows(random, broblem), 0.46, 1)),
+  ...takes("says_broblem_three", 1, random => breaks(random, broblem)),
   ...takes("says_broblem_win", 1, random => echoed(pounds(random, broblem))),
   ...takes("says_bro800_ko", 2, (random, k) => works(random, bro800, [[0.12, 0.1, 190], [0.16, 0.07, 170]][k])),
   ...takes("says_bro800_robbed", 1, random => works(random, bro800)),
+  ...takes("says_bro800_two", 1, random => works(random, bro800, [0.12, 0.1, 190], [0.36, 0.1, 190])),
+  ...takes("says_bro800_three", 1, random => works(random, bro800, [0.12, 0.1, 190], [0.36, 0.1, 190], [0.6, 0.1, 190])),
   ...takes("says_bro800_win", 1, random => works(random, bro800, [0.12, 0.12, 190], [0.55, 0.6, 140])),
 ];

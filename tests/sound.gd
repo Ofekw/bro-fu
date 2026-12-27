@@ -214,7 +214,7 @@ func _clips() -> void:
 			wanted.append("%s_%s" % [kind, blade])
 	wanted.append_array(["slash_gold", "fly_gold", "stick_gold", "here_gold", "lost_gold", "take_gold", "come_gold", "palm_gold"])
 	for bro: Dictionary in Roster.LIST:
-		for about: String in ["ko", "robbed", "win"] if bro.has("voice") else []:
+		for about: String in ["ko", "two", "three", "robbed", "win"] if bro.has("voice") else []:
 			wanted.append("says_%s_%s" % [bro.voice, about])
 	var cues: Array = sound.get(&"_takes").keys()
 	for name: String in wanted:
@@ -1196,33 +1196,96 @@ func _words() -> void:
 	var line: String = "says_%s_" % Roster.LIST[bro].voice
 	Model.cast.assign([bro, bro, bro])
 	var after := func(wait: float) -> int: return ceili((wait - 0.001) / STEP)
-	var again: int = after.call(Sound.SAYS_WAIT + Sound.QUIET_FOR)
+	var again: int = 11 + after.call(Sound.SAYS_WAIT + Sound.QUIET_FOR)
+	var brags: int = 11 + after.call(Sound.SAYS_WAIT + Sound.BRAGS)
 	var sulks: int = 1 + after.call(Sound.SULKS)
+	var itches: int = 1 + after.call(Sound.PATIENCE)
+	var later: int = itches + 2 + after.call(Sound.SAYS_WAIT + Sound.QUIET_FOR)
 	var proud := Sound.LANDING + Sound.PROUD_WAIT
+	# Rounds in quick succession, so nobody gets a word in, and then the results.
+	var rounds := func(winners: Array) -> Array:
+		return range(winners.size()).map(func(i: int) -> Array: return [2 + i, &"result", winners[i], -1]) + [[101, &"done", winners[-1], -1]]
 	# Who plays the three of them, what happens on which tick, and who then says what, how long after which tick. The first
 	# and the last are on one side and close to each other, far from the second one.
 	for story: Array in [
-		[[0, 1, 2], [[1, &"ko", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 1]]],
-		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 2, 1]], [[11, "ko", Sound.SAYS_WAIT, 2]]],
-		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", -1, 2]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
-		[[0, 1, 2], [[1, &"ko", -1, 0]], []],
-		[[Controls.CPU, Controls.CPU, 2], [[1, &"ko", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 1]]],
-		[[Controls.CPU, 1, 2], [[1, &"ko", 0, 1]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
+		# One knockout speaks for itself. Two in a row are something to talk about, unless the first was in another round or they
+		# have been knocked out since.
+		[[0, 1, 2], [[1, &"ko", 1, 0]], []],
+		[[0, 1, 2], [[1, &"ko", 1, 0], [11, &"ko", 1, 2]], [[11, "ko", Sound.SAYS_WAIT, 1]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 2, 1]], []],
+		[[0, 1, 2], [[1, &"ko", -1, 0], [11, &"ko", -1, 2]], []],
+		[[0, 1, 2], [[1, &"ko", 1, 0], [6, &"map", -1, -1], [11, &"ko", 1, 2]], []],
+		[[0, 1, 2], [[1, &"ko", 1, 0], [2, &"ko", 0, 1], [3, &"back", 1, -1], [11, &"ko", 1, 2]], []],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [2, &"ko", 1, 0], [11, &"ko", 1, 2]], []],
+		# Whoever goes down first never gets to say it. Somebody else going down doesn't change a thing.
+		[[0, 1, 2], [[1, &"ko", 1, 0], [11, &"ko", 1, 2], [15, &"ko", 0, 1]], []],
+		[[0, 1, 2], [[1, &"ko", 1, 0], [11, &"ko", 1, 2], [15, &"ko", -1, 2]], [[11, "ko", Sound.SAYS_WAIT, 1]]],
+		# They don't go on about it either.
+		[[0, 1, 2], [[1, &"ko", 1, 0], [11, &"ko", 1, 2], [brags - 2, &"ko", 1, 0]], [[11, "ko", Sound.SAYS_WAIT, 1]]],
+		[
+			[0, 1, 2], [[1, &"ko", 1, 0], [11, &"ko", 1, 2], [brags + 2, &"ko", 1, 0]],
+			[[11, "ko", Sound.SAYS_WAIT, 1], [brags + 2, "ko", Sound.SAYS_WAIT, 1]],
+		],
+		[[Controls.CPU, Controls.CPU, 2], [[1, &"ko", 1, 0], [11, &"ko", 1, 0]], [[11, "ko", Sound.SAYS_WAIT, 1]]],
+		[[Controls.CPU, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 0, 1]], [[11, "ko", Sound.SAYS_WAIT, 0]]],
+		[[0, Controls.CPU, Controls.CPU], [[1, &"ko", 2, 1], [11, &"ko", 2, 1]], []],
+		# Whoever hasn't had a word for a good part of the match gets it for a single one, once it's quiet. Computers can wait.
+		[[0, 1, 2], [[itches - 2, &"ko", 1, 0]], []],
+		[[0, 1, 2], [[itches + 2, &"ko", 1, 0], [later - 2, &"ko", 2, 0]], [[itches + 2, "ko", Sound.SAYS_WAIT, 1]]],
+		[
+			[0, 1, 2], [[itches + 2, &"ko", 1, 0], [later + 2, &"ko", 2, 0], [later + 600, &"map", -1, -1], [later + 601, &"ko", 1, 0]],
+			[[itches + 2, "ko", Sound.SAYS_WAIT, 1], [later + 2, "ko", Sound.SAYS_WAIT, 2]],
+		],
+		[[Controls.CPU, 1, 2], [[itches + 2, &"ko", 0, 1]], []],
+		# It doesn't count if they never got to say it, but what they've said before does.
+		[
+			[0, 1, 2], [[itches + 2, &"ko", 1, 0], [itches + 6, &"ko", 2, 1], [itches + 7, &"back", 1, -1], [later + 2, &"ko", 1, 0]],
+			[[later + 2, "ko", Sound.SAYS_WAIT, 1]],
+		],
+		[
+			[0, 1, 2], [
+				[1, &"ko", 1, 0], [11, &"ko", 1, 2], [brags + 2, &"ko", 1, 0], [brags + 6, &"ko", 2, 1], [brags + 7, &"back", 1, -1],
+				[later + 2, &"ko", 1, 0],
+			],
+			[[11, "ko", Sound.SAYS_WAIT, 1]],
+		],
 		# Losing a sword is only worth a word if nobody has just said one, and only once in a while.
 		[[0, 1, 2], [[1, &"disarm", 0, 1], [11, &"disarm", 1, 0]], [[1, "robbed", Sound.ROBBED_WAIT, 1]]],
-		[[0, 1, 2], [[1, &"ko", 0, 1], [again - 1, &"disarm", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
-		[[0, 1, 2], [[1, &"ko", 0, 1], [again + 3, &"disarm", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 0], [again + 3, "robbed", Sound.ROBBED_WAIT, 0]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"disarm", 1, 2]], [[11, "robbed", Sound.ROBBED_WAIT, 2]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 0, 1], [again - 2, &"disarm", 1, 0]], [[11, "ko", Sound.SAYS_WAIT, 0]]],
 		[
-			[0, 1, 2], [[1, &"disarm", 0, 1], [101, &"ko", 2, 1], [sulks - 1, &"disarm", 2, 0], [sulks + 3, &"disarm", 2, 0]],
-			[[1, "robbed", Sound.ROBBED_WAIT, 1], [101, "ko", Sound.SAYS_WAIT, 2], [sulks + 3, "robbed", Sound.ROBBED_WAIT, 0]],
+			[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 0, 1], [again + 2, &"disarm", 1, 0]],
+			[[11, "ko", Sound.SAYS_WAIT, 0], [again + 2, "robbed", Sound.ROBBED_WAIT, 0]],
+		],
+		[
+			[0, 1, 2], [[1, &"disarm", 0, 1], [591, &"ko", 2, 0], [601, &"ko", 2, 0], [sulks - 1, &"disarm", 2, 1], [sulks + 3, &"disarm", 2, 1]],
+			[[1, "robbed", Sound.ROBBED_WAIT, 1], [601, "ko", Sound.SAYS_WAIT, 2], [sulks + 3, "robbed", Sound.ROBBED_WAIT, 1]],
+		],
+		[
+			[0, 1, 2], [[1, &"disarm", 0, 1], [itches - 2, &"disarm", 1, 0], [itches + 2, &"disarm", 1, 0]],
+			[[1, "robbed", Sound.ROBBED_WAIT, 1], [itches + 2, "robbed", Sound.ROBBED_WAIT, 0]],
 		],
 		[[0, Controls.CPU, 2], [[1, &"disarm", 0, 1]], []],
-		# Whoever knocked somebody out last speaks for their side, or somebody else who's still standing.
-		[[0, 1, 2], [[1, &"ko", 2, 1], [1, &"result", 0, -1], [120, &"done", 0, -1]], [[1, "ko", Sound.WIN_WAIT, 2], [120, "win", proud, 2]]],
+		# Whoever knocked somebody out last speaks for their side when it wins a round, or somebody else who's still standing.
+		[[0, 1, 2], [[1, &"ko", 2, 1], [1, &"result", 0, -1]], [[1, "ko", Sound.WIN_WAIT, 2]]],
 		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 1, 0], [40, &"result", 0, -1]], [[40, "ko", Sound.WIN_WAIT, 2]]],
 		[[0, Controls.CPU, Controls.CPU], [[1, &"ko", 2, 1], [40, &"result", 0, -1]], [[40, "ko", Sound.WIN_WAIT, 2]]],
-		[[0, 1, 2], [[1, &"ko", -1, 0], [1, &"ko", -1, 1], [1, &"ko", -1, 2], [1, &"done", 1, -1]], [[1, "win", proud, 1]]],
 		[[0, 1, 2], [[1, &"result", -1, -1]], []],
+		# They make more of the second and the third. After the fourth they wait for the results. If it was close, whoever went
+		# down last has something to say to that, unless he has won as well.
+		[
+			[0, 1, 2], [[1, &"ko", 2, 1], [1, &"result", 0, -1], [101, &"result", 0, -1], [201, &"result", 0, -1], [301, &"result", 0, -1], [401, &"done", 0, -1]],
+			[[1, "ko", Sound.WIN_WAIT, 2], [101, "two", Sound.WIN_WAIT, 2], [201, "three", Sound.WIN_WAIT, 2], [401, "win", proud, 2]],
+		],
+		[[0, 1, 2], [[1, &"ko", 2, 1]] + rounds.call([1, 1, 0, 0, 0, 0]), [[101, "win", proud, 2]]],
+		[[0, 1, 2], [[1, &"ko", 2, 1]] + rounds.call([1, 1, 1, 0, 0, 0, 0]), [[101, "win", proud, 2], [101, "robbed", proud + Sound.ANSWER_WAIT, 1]]],
+		[
+			[0, 1, 2], [[1, &"result", 0, -1], [2, &"result", 1, -1], [3, &"result", 0, -1], [4, &"result", 0, -1], [601, &"ko", 0, 1], [611, &"ko", 0, 1], [611, &"result", 0, -1]],
+			[[4, "three", Sound.WIN_WAIT, 0]],
+		],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", -1, 2], [11, &"done", 0, -1]], [[11, "win", proud, 0]]],
+		[[0, 1, 2], [[1, &"done", 1, -1]], [[1, "win", proud, 1]]],
+		[[0, 1, 2], [[1, &"ko", -1, 1], [1, &"ko", -1, 0], [1, &"done", 1, -1]], [[1, "win", proud, 1], [1, "robbed", proud + Sound.ANSWER_WAIT, 0]]],
 	]:
 		var duel := Duel.new(root, 600)
 		var ears := duel.ears
@@ -1232,12 +1295,17 @@ func _words() -> void:
 		bodies.append(Fighter.new(2, 0, bodies[0].pos + Vector2(100, 0), duel.game.arena))
 		for i: int in 3:
 			duel.game.controls.seats[i].source = story[0][i]
-		for now: int in range(1, story[1][-1][0] + 200):
+		for now: int in range(1, story[1][-1][0] + 300):
 			ears.now = now
 			for deed: Array in story[1]:
 				if deed[0] == now:
 					if deed[1] == &"ko":
 						bodies[deed[3]].hp = 0
+					elif deed[1] == &"back":
+						bodies[deed[2]].hp = 1
+						continue
+					elif deed[1] == &"result" and deed[2] >= 0:
+						duel.game.scores[deed[2]] += 1
 					ears.event(deed[1], deed[2], deed[3], bodies[maxi(deed[3], 0)].center(), 0)
 			ears.tick(STEP, duel.game)
 		var said := {}
@@ -1252,33 +1320,78 @@ func _words() -> void:
 			_fail("After %s they say %s, not %s" % [story, heard, said])
 		ears.free()
 
-	# Whoever wins the round has the last word, and only one. Nothing is said while everybody waits for the blow.
+	# Whoever wins the round has the last word. In a deathmatch it goes on. Nothing is said while everybody waits for the blow.
 	for mode: Series.Mode in [Series.Mode.SLAYER, Series.Mode.LAST]:
 		var duel := Duel.new(root, 50, [], mode)
 		duel.game.rules.respawn = 2 # So a deathmatch goes on.
 		duel.press(0, Controls.ATTACK)
 		duel.run(75)
-		var due: int = duel.ears.when(&"ko_blow")[0] + after.call(Sound.WIN_WAIT if mode == Series.Mode.LAST else Sound.SAYS_WAIT)
-		if duel.ears.when(line + "ko") != [due]:
-			_fail("Somebody is knocked out and their rival has something to say on %s, not %d" % [duel.ears.when(line + "ko"), due])
+		var due := [duel.ears.when(&"ko_blow")[0] + after.call(Sound.WIN_WAIT)] if mode == Series.Mode.LAST else []
+		if duel.ears.when(line + "ko") != due:
+			_fail("Somebody is knocked out and their rival has something to say on %s, not %s" % [duel.ears.when(line + "ko"), due])
 		duel.ears.free()
 
-	# Nobody complains while the clock counts down to sudden death.
-	for left: float in [3.5, 2.5]:
-		var duel := Duel.new(root, 600)
-		duel.game.elapsed = duel.game.sudden - left
-		duel.ears.event(&"disarm", 0, 1, Stage.MIDDLE, 0)
-		for i: int in 40:
+	# Where the clock ends a round, it's still only the ones they've won that count, and the last one waits for the results.
+	for last: bool in [false, true]:
+		var duel := Duel.new(root, 600, [], Series.Mode.SLAYER)
+		duel.game.map = duel.game.map_limit if last else 3
+		duel.ears.event(&"result", 0, -1, Vector2.ZERO, duel.game.map)
+		for i: int in 60:
 			duel.ears.tick(STEP, duel.game)
-		if duel.ears.when(line + "robbed").is_empty() != (left < 3.0):
-			_fail("Somebody loses their sword %.1f seconds before sudden death and says %s" % [left, duel.ears.told])
+		if duel.ears.when(line + "ko").is_empty() != last:
+			_fail("Somebody wins map %d of %d and says %s" % [duel.game.map, duel.game.map_limit, duel.ears.told])
 		duel.ears.free()
+
+	# The next match starts from nothing.
+	var before := Duel.new(root, 600)
+	var after_that := Duel.new(root, 600)
+	before.ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
+	before.ears.event(&"result", 0, -1, Vector2.ZERO, 1)
+	before.ears.tick(STEP, after_that.game)
+	for kind: StringName in [&"result", &"done"]:
+		before.ears.event(kind, 0, -1, Vector2.ZERO, 1)
+		for i: int in 300:
+			before.ears.tick(STEP, after_that.game)
+	if before.ears.when(line + "ko").size() != 1 or before.ears.when(line + "win").size() != 1 or before.ears.told.has(StringName(line + "robbed")):
+		_fail("In the next match somebody wins a round, and then all of it, and what they say is %s" % before.ears.told)
+	before.ears.free()
+	after_that.ears.free()
+
+	# What anybody has said in the last one doesn't count there, and neither does how long that took.
+	var long := Duel.new(root, 600)
+	var fresh := Duel.new(root, 600)
+	for turn: Array in [[itches + 2, long.game, 0, true], [1, fresh.game, 1, false], [itches + 2, fresh.game, 0, true]]:
+		for i: int in turn[0]:
+			long.ears.tick(STEP, turn[1])
+		var words := long.ears.when(line + "ko").size()
+		long.ears.event(&"ko", turn[2], 1 - turn[2], Stage.MIDDLE, 0)
+		for i: int in 240:
+			long.ears.tick(STEP, turn[1])
+		if (long.ears.when(line + "ko").size() > words) != turn[3]:
+			_fail("%d s into %s match player %d knocks somebody out, and they %s" % [
+					turn[0] * STEP, "a" if turn[1] == long.game else "the next", turn[2], "say nothing" if turn[3] else "say something"])
+	long.ears.free()
+	fresh.ears.free()
+
+	# Nobody has a word to say while the clock counts down to sudden death, or right before that.
+	for left: float in [4.5, 3.5]:
+		for kind: StringName in [&"disarm", &"ko"]:
+			var duel := Duel.new(root, 600)
+			duel.game.elapsed = duel.game.sudden - left
+			for i: int in Sound.STREAK:
+				duel.ears.event(kind, 0, 1, Stage.MIDDLE, 0)
+			for i: int in 40:
+				duel.ears.tick(STEP, duel.game)
+			if duel.ears.when(line + ("ko" if kind == &"ko" else "robbed")).is_empty() != (left < 4.0):
+				_fail("There's a %s %.1f seconds before sudden death, and they say %s" % [kind, left, duel.ears.told])
+			duel.ears.free()
 
 	# Once somebody has started they finish the word, whatever goes off meanwhile, unless they're knocked out themselves.
 	for gone: bool in [false, true]:
 		var duel := Duel.new(root, 600)
 		duel.game.fighters[1].hp = 0
-		duel.ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
+		for i: int in Sound.STREAK:
+			duel.ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
 		for i: int in 40:
 			duel.ears.tick(STEP, duel.game)
 		var voice: AudioStreamPlayer2D = duel.ears.get(&"_groups")[&"says"][0]
