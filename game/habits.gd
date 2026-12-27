@@ -23,11 +23,11 @@ const FOOLED := 0.2
 # CRACKED.
 const TABLE := {
 	# How many ticks late they see everyone else, and how much of that they make up for by guessing.
-	&"late": [18, 14, 0],
+	&"late": [18, 16, 0],
 	&"guess": [0.5, 1.0, 1.0],
 	# How often they send a flying sword back or press Throw again at the right moment, how many seconds they need before they
 	# could send back another, and how often they dash through one.
-	&"sharp": [0.16, 0.6, 1.0],
+	&"sharp": [0.16, 0.3, 1.0],
 	&"rest": [5.0, 2.5, 0.0],
 	&"nimble": [0.2, 0.8, 1.0],
 	# How often they slash at somebody who's about to be close enough, and by how many seconds they get the moment wrong.
@@ -38,7 +38,7 @@ const TABLE := {
 	&"patience": [0.5, 0.8, 1.0],
 	# How often they throw, and how far beside.
 	&"tosses": [0.7, 1.0, 1.0],
-	&"wild": [4.0, 1.4, 1.0],
+	&"wild": [4.0, 2.6, 1.0],
 	# Waiting beside a lost sword, diving onto heads, dashing for things and dashing right through people.
 	&"lurks": [0.0, 1.0, 1.0],
 	&"dives": [0.3, 1.0, 1.0],
@@ -49,8 +49,8 @@ const TABLE := {
 	# How far they keep from the walls that close in at the end.
 	&"wary": [0.4, 1.0, 1.0],
 	# How many seconds it takes them to see where their sword is once it's knocked away, and once they've thrown it.
-	&"wits": [Vector2(0.7, 1.3), Vector2(0.3, 0.55), Vector2.ZERO],
-	&"gaze": [Vector2(0.3, 0.6), Vector2.ZERO, Vector2.ZERO],
+	&"wits": [Vector2(0.7, 1.3), Vector2(0.6, 1.1), Vector2.ZERO],
+	&"gaze": [Vector2(0.3, 0.6), Vector2(0.2, 0.45), Vector2.ZERO],
 	# How many seconds they leave a person alone who's off their feet or without a sword.
 	&"mercy": [2.4, 0.0, 0.0],
 	# Whether they wander about while they wait. Whether they hop when they're happy, and panic when their sword is gone.
