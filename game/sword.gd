@@ -236,6 +236,10 @@ func mark(id: int) -> void:
 	_cut |= 1 << id
 
 
+func unmark(id: int) -> void:
+	_cut &= ~(1 << id)
+
+
 func point() -> Vector2:
 	return pos + way * length * 0.5
 

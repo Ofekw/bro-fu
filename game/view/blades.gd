@@ -35,6 +35,8 @@ var _blasts: Array[Array] = []
 # Every sword that has been drawn so far, by what's on it, in which order and whose it is, and the sign of every power-up.
 var _swords: Dictionary[int, ArrayMesh] = {}
 var _signs: Array[ArrayMesh] = []
+# What flies beside one that splits, by whose it is and whether it's giant.
+var _beams: Dictionary[int, ArrayMesh] = {}
 var _clock := 0.0
 
 
@@ -102,7 +104,7 @@ func _draw() -> void:
 			var tint := _color(fuse.sword.by)
 			var middle := _show(stage, fuse.at, fuse.sword.height)
 			draw_arc(middle, fuse.reach * zoom, 0, TAU, 48, Color(tint, 0.9), 2.0 * zoom, true)
-			draw_circle(middle, fuse.reach * zoom * (1.0 - fuse.left / Perks.FUSE), Color(tint, 0.35))
+			draw_circle(middle, fuse.reach * zoom * (1.0 - fuse.left / fuse.whole), Color(tint, 0.35))
 	for body: Fighter in series.fighters:
 		if body.hp <= 0:
 			continue
@@ -200,8 +202,12 @@ func _carry(stage: Arena, body: Fighter, grip: Vector2, way: Vector2, side := 1.
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.
 func _loose(stage: Arena, sword: Sword) -> void:
-	var kit: Array = series.perks.kits[sword.owner] if series.perks else []
+	var kit: Array = series.perks.looks(sword) if series.perks else []
 	var zoom := stage.view.get_scale().y
+	if sword.spare:
+		var tail := _show(stage, sword.pos, sword.height) - sword.way * _length(kit) * Perks.PRONG * 0.5 * LIGHT * zoom
+		draw_mesh(_beam(kit, sword.owner), null, Transform2D(sword.way.angle(), Vector2.ONE * LIGHT * zoom, 0, tail))
+		return
 	var spins := sword.hot and Perk.DOUBLE in kit
 	var way := sword.way.rotated(sword.age * SPIN) if spins else sword.way
 	var size := LIGHT * zoom * (1.0 + _flash[sword.owner])
@@ -223,6 +229,13 @@ func _sword(kit: Array, id: int, hot := true) -> ArrayMesh:
 	if key not in _swords:
 		_swords[key] = Blade.flat(kit, _color(id), hot)
 	return _swords[key]
+
+
+func _beam(kit: Array, id: int) -> ArrayMesh:
+	var key := id << 1 | int(not kit.is_empty())
+	if key not in _beams:
+		_beams[key] = Blade.beam(kit, _color(id))
+	return _beams[key]
 
 
 # Whoever is without theirs can be seen from afar.

@@ -40,11 +40,11 @@ const GIANT_SIZE := 1.7
 const GIANT_PACE := 0.55
 const GIANT_REST := 1.6
 const GIANT_SPEED := 0.85
-# With a sword in each hand the next slash comes sooner.
-const TWIN_REST := 0.85
-# How far apart three fly, and how much wider all of them slash.
-const SPREAD := 0.2
-const FORK_ARC := 1.25
+# How far apart three fly, and how much wider and further all of them slash. The two on the sides are this short.
+const SPREAD := 0.16
+const FORK_ARC := 1.45
+const FORK_REACH := 1.15
+const PRONG := 0.6
 # How long one flies out before it turns round in the air, how long it sticks before it starts for home, how hard it's
 # pulled there, and how much faster than on its way out it gets.
 const OUT := 0.36
@@ -54,8 +54,6 @@ const HOME := 1.15
 # One that somebody has knocked out of their hand lies there for this long before it comes back. Whoever runs for it is faster.
 const LOST_PAUSE := 1.7
 const BOUNCES := 3
-# An extra one only bounces once, or the air would be full of them.
-const SPARE_BOUNCES := 1
 # It gets this much faster with each of them, unless it skips over the ground.
 const BOUNCY := 1.12
 # How far each of them turns it towards somebody it can see from there, and how far away they may be.
@@ -63,18 +61,28 @@ const SEEK := 0.9
 const SIGHT := 520.0
 # If there's nobody, it comes back to its owner from up to this far aside, like a ball off a wall.
 const HOMEWARD := 1.4
-# A needle is faster, and longer than an ordinary beam.
+# A needle is faster, and longer than an ordinary beam. Nothing stops it, so it drops this much sooner, or it would be too
+# far away to fetch.
 const NEEDLE_SPEED := 1.2
 const NEEDLE_REACH := 1.25
+const NEEDLE_DROPS := 0.7
 # How much bigger a hole it makes on its way through rock, and how far that's ahead of its point. A roof has no holes, so it
 # comes out on the other side.
 const BORE := 1.6
 const AHEAD := 8.0
 const ROOF := 28.0
-## How long it hums before it blows up, and how far that reaches. A giant one gets further.
+# Once it hasn't met any rock for this far it's through, and one that also bounces turns to somebody it can see from there.
+const THROUGH := 40.0
+## How long it hums before it blows up, and how far that reaches. One that comes back blows up where it turns round, and hums
+## for this long on its way there. One that somebody has lost hums for longer, so that whoever knocked it away can get out of
+## there.
 const FUSE := 0.35
-const BLAST := 72.0
+const FUSE_OUT := 0.2
+const FUSE_LOST := 0.8
+const BLAST := 80.0
 const GIANT_BLAST := 1.3
+# The two on the sides of one that splits make a small one each.
+const POP := 40.0
 const CRATER := 0.65
 # How fast that throws whoever it doesn't hurt.
 const FLING := 820.0
@@ -130,18 +138,24 @@ class Trip:
 	var homing := false
 	# It hasn't blown up yet since it was thrown.
 	var loaded := false
-	# Nobody has thrown it: it was knocked out of their hand.
+	# Nobody has thrown it: it was knocked out of their hand, by somebody it doesn't touch before it has bounced.
 	var lost := true
-	# Where rock was last in its way.
+	var spares := -1
+	# The beams on its sides have flown off.
+	var split := false
+	# Where rock was last in its way, and whether it has gone through some since it last turned.
 	var met := Vector2.INF
+	var dug := false
 
 
-## A sword that's about to blow up where it has stuck.
+## A sword that's about to blow up, where it has stuck or wherever it has got to by then.
 class Fuse:
 	var sword: Sword
 	var at: Vector2
 	var left := FUSE
+	var whole := FUSE
 	var reach: float
+	var flies := false
 
 	func _init(what: Sword, where: Vector2, how_far: float) -> void:
 		sword = what
@@ -214,7 +228,7 @@ func open() -> void:
 	_gifts.clear()
 	_given = 0
 	if bout.map > 1:
-		_gifts = _poorest()
+		_gifts = _empty_handed()
 	_world = bout.arena.world
 	_searching = false
 	for body: Fighter in bout.fighters:
@@ -276,6 +290,7 @@ func _fit(sword: Sword, kit: Array) -> void:
 		sword.speed *= SPIN_SPEED
 	if Perk.SPLIT in kit:
 		sword.arc *= FORK_ARC
+		sword.reach *= FORK_REACH
 	if Perk.GIANT in kit:
 		sword.reach *= GIANT_REACH
 		sword.length *= GIANT_SIZE
@@ -286,6 +301,7 @@ func _fit(sword: Sword, kit: Array) -> void:
 	if Perk.PIERCE in kit:
 		sword.hole *= BORE
 		sword.speed *= NEEDLE_SPEED
+		sword.straight *= NEEDLE_DROPS
 		sword.reach *= NEEDLE_REACH
 
 
@@ -302,38 +318,61 @@ func _swap(body: Fighter) -> void:
 func slash(body: Fighter) -> void:
 	if body.has(Perk.GIANT):
 		body.sword.rest *= GIANT_REST
-	if body.other and body.other.in_hand():
-		body.sword.rest *= TWIN_REST
 
 
 ## A sword has just left its owner's hand, and hasn't moved yet.
 func throw(sword: Sword) -> void:
 	var bout := _bout()
 	_set_out(sword)
-	if Perk.SPLIT not in kits[sword.owner]:
+	var kit := kits[sword.owner]
+	if Perk.SPLIT not in kit:
 		return
-	for lean: float in [-SPREAD, SPREAD]:
+	_trip(sword).split = true
+	# A double one has them at both ends.
+	for lean: float in [-SPREAD, SPREAD] + ([PI - SPREAD, PI + SPREAD] if Perk.DOUBLE in kit else []):
+		# These are only light. They cut, and that's all, or the air would be full of things that bounce, turn round and blow up.
 		var extra := Sword.new(sword.owner, bout.arena)
 		extra.spare = true
-		_fit(extra, kits[sword.owner])
+		_fit(extra, [Perk.GIANT] if Perk.GIANT in kit else [])
+		extra.speed = sword.speed
+		extra.length *= PRONG
+		extra.hole *= PRONG
 		extra.fly(sword.pos, sword.way.rotated(lean), sword.threw_from)
 		bout.swords.append(extra)
-		_set_out(extra)
+
+
+## What a sword that's out of its owner's hand looks like, as a kit for Blade: once it has been thrown, one that splits is only
+## what's left in the middle.
+func looks(sword: Sword) -> Array:
+	var kit := kits[sword.owner]
+	if sword.spare:
+		return [Perk.GIANT] if Perk.GIANT in kit else []
+	if _trips.has(sword) and _trips[sword].split:
+		return kit.filter(func(perk: int) -> bool: return perk != Perk.SPLIT)
+	return kit
 
 
 ## A sword in the air is about to move.
 func fly(sword: Sword, dt: float) -> void:
-	if not sword.hot or Perk.RETURN not in kits[sword.owner]:
+	if not sword.hot or sword.spare:
 		return
+	var kit := kits[sword.owner]
 	var trip := _trip(sword)
+	if trip.dug and sword.stage.delta(trip.met, sword.pos).length() > THROUGH:
+		trip.dug = false
+		_hunt(sword)
+	if Perk.RETURN not in kit:
+		return
 	var body := _body(sword.owner)
 	if sword.by != sword.owner or body.hp <= 0:
 		# Somebody has sent it back, or there's nobody to come back to. So it flies like any other.
 		if trip.homing:
 			trip.homing = false
-			_fit(sword, kits[sword.owner])
+			_fit(sword, kit)
 		return
 	if not trip.homing:
+		if trip.loaded and Perk.BLAST in kit and sword.age >= OUT - FUSE_OUT:
+			_light(sword, sword.pos, FUSE_OUT)
 		if sword.age < OUT:
 			return
 		_turn_home(sword)
@@ -344,6 +383,8 @@ func fly(sword: Sword, dt: float) -> void:
 ## A deadly sword has run into something here, and [param normal] is the way out of it, or nothing if it has come down onto
 ## a canyon that lies on its back. Return true if it flies on.
 func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
+	if sword.spare:
+		return false
 	var kit := kits[sword.owner]
 	var trip := _trip(sword)
 	var stage := sword.stage
@@ -356,20 +397,20 @@ func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 			_bout().event.emit(&"dig", sword.by, -1, ahead, roundi(sword.hole))
 		elif not stage.ground.hits(Rect2(ahead, Vector2.ZERO).grow(AHEAD)):
 			sword.pos = stage.wrap_point(sword.pos + sword.way * ROOF)
+		trip.dug = true
 		return true
 	if _bounces(sword):
 		_ricochet(sword, at, normal)
-		return true
-	if sword.spare and _comes_back(sword) and not trip.homing:
-		# An extra one would be gone if it stuck, so it turns round right there.
-		_turn_home(sword, true)
 		return true
 	return false
 
 
 ## A sword in the air has knocked another one out of somebody's hand. Return true if it flies on instead of dropping there.
 func rebound(sword: Sword, rival: Fighter) -> bool:
+	if sword.spare:
+		return false
 	if Perk.PIERCE in kits[sword.owner]:
+		_hunt(sword)
 		return true
 	if _bounces(sword):
 		var normal := sword.stage.delta(rival.center(), sword.pos).normalized()
@@ -389,11 +430,15 @@ func land(sword: Sword) -> void:
 		# Something was in its way home. It starts again as soon as nothing is.
 		trip.homing = false
 		_fit(sword, kits[sword.owner])
-	if trip.loaded and Perk.BLAST in kits[sword.owner]:
-		trip.loaded = false
-		# In front of what it's stuck in, or the rock would swallow it all.
-		fuses.append(Fuse.new(sword, sword.stage.wrap_point(sword.point() - sword.way * (sword.hole + 6.0)), _reach_of_blast(sword)))
-		_bout().event.emit(&"hum", sword.by, -1, fuses[-1].at, roundi(fuses[-1].reach))
+	if Perk.BLAST not in kits[sword.owner]:
+		return
+	# In front of what it's stuck in, or the rock would swallow it all.
+	var at := sword.stage.wrap_point(sword.point() - sword.way * (sword.hole + 6.0))
+	if sword.spare:
+		# At once, because three rings would be two too many.
+		_blow_up(Fuse.new(sword, at, POP))
+	elif trip.loaded:
+		_light(sword, at, FUSE_LOST if trip.lost else FUSE)
 
 
 ## A sword has knocked somebody out, with a slash or in the air.
@@ -402,7 +447,7 @@ func cut(_sword: Sword, _rival: Fighter) -> void:
 
 
 ## This sword of somebody's has just been knocked out of their hand, instead of them.
-func disarm(body: Fighter, sword: Sword, _by: Fighter) -> void:
+func disarm(body: Fighter, sword: Sword, by: Fighter) -> void:
 	# Careful whom you disarm: what one of these does when it's thrown, it does now as well.
 	if not body.has(Perk.BLAST) and not body.has(Perk.BOUNCE):
 		return
@@ -414,6 +459,10 @@ func disarm(body: Fighter, sword: Sword, _by: Fighter) -> void:
 			# Past whoever did it. Otherwise it flies up and over them.
 			way = way.rotated(1.0 if body.id % 2 else -1.0)
 		sword.fly(sword.pos, way)
+		if by:
+			# They get to see it coming.
+			_trip(sword).spares = by.id
+			sword.mark(by.id)
 
 
 ## Which of two swords that meet goes right through the other one, or null if they stop each other.
@@ -424,9 +473,10 @@ func stronger(one: Sword, other: Sword) -> Sword:
 	return one if first else other
 
 
-## Someone has their sword back.
+## Someone has their sword back. If it was about to blow up, it doesn't any more.
 func fetch(_body_: Fighter, sword: Sword) -> void:
 	_trips.erase(sword)
+	_put_out(sword)
 	_fit(sword, kits[sword.owner])
 
 
@@ -451,12 +501,13 @@ func punch(_body_: Fighter, _rival: Fighter) -> void:
 func whistle(body: Fighter) -> bool:
 	var did := false
 	for sword: Sword in _bout().swords.duplicate():
-		if sword.owner != body.id or sword.by != body.id or not sword.hot:
+		if sword.owner != body.id or sword.by != body.id or sword.spare or not sword.hot:
 			continue
 		var trip := _trip(sword)
-		if body.has(Perk.BLAST) and trip.loaded:
+		if body.has(Perk.BLAST) and (trip.loaded or _hums(sword)):
 			# Right where it is.
 			trip.loaded = false
+			_put_out(sword)
 			_blow_up(Fuse.new(sword, sword.pos, _reach_of_blast(sword)))
 			did = true
 			if not body.has(Perk.RETURN):
@@ -515,12 +566,15 @@ static func _is_bedrock(stage: Arena, at: Vector2, way: Vector2) -> bool:
 # Whether it bounces off whatever it hits next.
 func _bounces(sword: Sword) -> bool:
 	var trip := _trip(sword)
-	return Perk.BOUNCE in kits[sword.owner] and trip.bounces < (SPARE_BOUNCES if sword.spare else BOUNCES) and not trip.homing
+	return Perk.BOUNCE in kits[sword.owner] and trip.bounces < BOUNCES and not trip.homing
 
 
 func _ricochet(sword: Sword, at: Vector2, normal: Vector2) -> void:
 	var trip := _trip(sword)
 	trip.bounces += 1
+	if trip.spares >= 0:
+		sword.unmark(trip.spares)
+		trip.spares = -1
 	if normal:
 		sword.velocity = sword.velocity.bounce(normal)
 		sword.pos = sword.stage.wrap_point(sword.pos + normal * 2.0)
@@ -529,8 +583,26 @@ func _ricochet(sword: Sword, at: Vector2, normal: Vector2) -> void:
 		sword.speed *= BOUNCY
 	else:
 		Slopes.skip(sword, trip.bounces)
+	var alone := _seek(sword, false) == sword.velocity.normalized()
 	sword.steer(_seek(sword, normal != Vector2.ZERO))
 	_bout().event.emit(&"ricochet", sword.owner, -1, at, trip.bounces)
+	if alone and _comes_back(sword):
+		_turn_home(sword, true)
+
+
+# One that goes through things can't bounce off them. Behind them it turns to somebody it can see from there instead.
+func _hunt(sword: Sword) -> void:
+	if not _bounces(sword):
+		return
+	var next := _seek(sword, false)
+	if next == sword.velocity.normalized():
+		return
+	var trip := _trip(sword)
+	trip.bounces += 1
+	sword.go(Sword.State.FLYING)
+	sword.speed *= BOUNCY
+	sword.steer(next)
+	_bout().event.emit(&"ricochet", sword.owner, -1, sword.pos, trip.bounces)
 
 
 # Which way it goes from here: on, or a little to the side if there's somebody it can see. If not, it may come back.
@@ -547,7 +619,7 @@ func _seek(sword: Sword, may_return: bool) -> Vector2:
 		if off < least and gap.length() < SIGHT and sword.stage.shot_cover(sword.pos, gap, 3.0).fraction > 1:
 			least = off
 			best = gap.normalized()
-	if best == way and may_return and sword.by == sword.owner and not sword.spare and _body(sword.owner).hp > 0:
+	if best == way and may_return and sword.by == sword.owner and _body(sword.owner).hp > 0:
 		var gap := sword.stage.delta(sword.pos, _body(sword.owner).center())
 		if absf(way.angle_to(gap)) < HOMEWARD and gap.length() < SIGHT and sword.stage.shot_cover(sword.pos, gap, 3.0).fraction > 1:
 			best = gap.normalized()
@@ -568,17 +640,13 @@ func _turn_home(sword: Sword, at_once := false) -> void:
 	_bout().event.emit(&"recall", sword.owner, -1, sword.pos, 0)
 
 
-# A sword that's stuck starts for its owner as soon as nothing is in the way. Extra ones that get there are gone.
+# A sword that's stuck starts for its owner as soon as nothing is in the way.
 func _come_home() -> void:
 	var bout := _bout()
 	for sword: Sword in bout.swords.duplicate():
-		if sword.in_hand() or Perk.RETURN not in kits[sword.owner]:
+		if sword.in_hand() or sword.spare or Perk.RETURN not in kits[sword.owner]:
 			continue
 		var body := _body(sword.owner)
-		if sword.spare:
-			if _trip(sword).homing and sword.distance(body.gap) <= Sword.FETCH:
-				bout.swords.erase(sword)
-			continue
 		if sword.state != Sword.State.STUCK or sword.age < (LOST_PAUSE if _trip(sword).lost else PAUSE) or body.hp <= 0 or body.daze > 0.0 or _hums(sword):
 			continue
 		var from := sword.stage.wrap_point(sword.pos - sword.way * sword.length * 0.5)
@@ -593,6 +661,21 @@ func _reach_of_blast(sword: Sword) -> float:
 	return BLAST * (GIANT_BLAST if Perk.GIANT in kits[sword.owner] else 1.0)
 
 
+# From now on it hums, and this soon it blows up. In the air that goes along with it.
+func _light(sword: Sword, at: Vector2, left := FUSE) -> void:
+	_trip(sword).loaded = false
+	var fuse := Fuse.new(sword, at, _reach_of_blast(sword))
+	fuse.left = left
+	fuse.whole = left
+	fuse.flies = sword.hot
+	fuses.append(fuse)
+	_bout().event.emit(&"hum", sword.by, -1, at, roundi(fuse.reach))
+
+
+func _put_out(sword: Sword) -> void:
+	fuses.assign(fuses.filter(func(fuse: Fuse) -> bool: return fuse.sword != sword))
+
+
 func _hums(sword: Sword) -> bool:
 	return fuses.any(func(fuse: Fuse) -> bool: return fuse.sword == sword)
 
@@ -600,6 +683,9 @@ func _hums(sword: Sword) -> bool:
 func _burn_down(dt: float) -> void:
 	for fuse: Fuse in fuses.duplicate():
 		fuse.left -= dt
+		fuse.flies = fuse.flies and fuse.sword.hot
+		if fuse.flies:
+			fuse.at = fuse.sword.pos
 		if fuse.left <= 0.0:
 			fuses.erase(fuse)
 			_blow_up(fuse)
@@ -627,6 +713,8 @@ func _blow_up(fuse: Fuse) -> void:
 
 func _tidy() -> void:
 	var bout := _bout()
+	# One that's only light doesn't fall down once it has hit something.
+	bout.swords.assign(bout.swords.filter(func(sword: Sword) -> bool: return sword.hot or not sword.spare))
 	for sword: Sword in _trips.keys():
 		if sword not in bout.swords:
 			_trips.erase(sword)
@@ -739,23 +827,13 @@ func _deal(needy: Fighter) -> Perk:
 	return chosen as Perk
 
 
-# Everybody who has nothing. If everybody has something, one of those who have the fewest, and of those who have won least.
-func _poorest() -> Array[int]:
-	var bout := _bout()
+# Everybody who has nothing.
+func _empty_handed() -> Array[int]:
 	var poor: Array[int] = []
-	var least := [0, 0]
-	for body: Fighter in bout.fighters:
-		var rank := [kits[body.id].size(), 0 if not kits[body.id] else bout.scores[body.side]]
-		if not poor or rank < least:
-			poor.clear()
-			least = rank
-		if rank == least:
+	for body: Fighter in _bout().fighters:
+		if not kits[body.id]:
 			poor.append(body.id)
-	if not least[0]:
-		return poor
-	if least[0] >= MOST or poor.size() == bout.fighters.size():
-		return []
-	return [poor[_dice.randi_range(0, poor.size() - 1)]]
+	return poor
 
 
 # Whoever carries least, and of those whoever has won least, so that nobody goes a whole match with an ordinary sword. Someone

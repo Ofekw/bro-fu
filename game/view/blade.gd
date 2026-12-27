@@ -21,6 +21,7 @@ const HALF := 0.8
 const ASIDE := 0.14
 const LEAN := 0.2
 const PRONG := Vector2(0.44, 0.67)
+const PRONG_THICK := 0.85
 # How far a curved one has turned at its tip. It leaves the hilt straight and bends back more and more, like a katana, and
 # from here on it gets thinner, down to this at the tip.
 const BEND := -1.2
@@ -126,6 +127,15 @@ static func flat(kit: Array, tint: Color, hot := true) -> ArrayMesh:
 	return _mesh(strokes(kit), [Transform2D.IDENTITY], tint, hot)
 
 
+## One of the two on the sides of a sword that splits, flying on its own. It's only light and nobody can pick it up, so it has no
+## hilt.
+static func beam(kit: Array, tint: Color) -> ArrayMesh:
+	var line := PackedVector3Array()
+	for point: Vector3 in strokes(kit)[0]:
+		line.append(point * Vector3(Perks.PRONG, 1, PRONG_THICK))
+	return _mesh([line], [], tint, true)
+
+
 ## A power-up as a sign: the sword it makes of an ordinary one, in this color and in a circle that's 1 wide.
 static func sign_of(perk: Perk, tint: Color) -> ArrayMesh:
 	var places: Array[Transform2D] = [Transform2D.IDENTITY]
@@ -156,7 +166,7 @@ static func sign_of(perk: Perk, tint: Color) -> ArrayMesh:
 
 # Beams and hilts as one mesh, from the back to the front: what glows, the color, the white inside it, and the hilts.
 static func _mesh(lines: Array[PackedVector3Array], hilts: Array[Transform2D], tint: Color, hot: bool) -> ArrayMesh:
-	var size := absf(hilts[0].get_scale().y)
+	var size := absf(hilts[0].get_scale().y) if hilts else 1.0
 	var paint := Paint.new()
 	var bodies: Array[PackedVector2Array] = []
 	var cores: Array[PackedVector2Array] = []
