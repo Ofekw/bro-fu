@@ -102,6 +102,7 @@ func _initialize() -> void:
 	_check_firm()
 	_check_last_duel()
 	_check_watch()
+	_check_ping()
 	_check_ropes()
 	_check_gold()
 	_check_gold_lost()
@@ -722,6 +723,55 @@ func _check_watch() -> void:
 		if told != {&"warning":[starts - 3.0], &"sudden":[starts], &"recall":[starts]} or absf(walls - starts) > 0.1:
 			_fail("With somebody out after %.1f s sudden death should come after %.0f s, not like this: %s, walls after %.1f s" % [
 				out, starts, told, walls])
+
+
+# Whoever is out shows their partner the sword they've lost, with either button, at most once a second and not with the presses
+# they went down with. It's nothing for computers, and nothing to see while the partner has their sword.
+func _check_ping() -> void:
+	_company(5, Rules.Skill.CRACKED)
+	_ticks(80)
+	for id: int in [0, 2]:
+		_game.controls.seats[id].assign(id)
+	var pings: Array[Array] = []
+	_game.event.connect(func(kind: StringName, actor: int, target: int, at: Vector2, _value: int) -> void:
+		if kind == &"ping":
+			pings.append([actor, target, at]))
+	var press := func(bit: int) -> int:
+		pings.clear()
+		_press(0, bit)
+		_ticks(1)
+		return pings.size()
+	var partner := _game.fighters[2]
+	var far := _game.arena.spawns[0]
+	for spot: Vector2 in _game.arena.spawns:
+		if _game.arena.delta(partner.pos, spot).length() > _game.arena.delta(partner.pos, far).length():
+			far = spot
+	partner.sword.drop(far - Vector2(0, 40))
+	_ticks(30)
+	if press.call(Controls.ATTACK):
+		_fail("Somebody who's still in points out their partner's sword")
+	_game.fighters[0].hp = 0
+	_ticks(10)
+	if press.call(Controls.ATTACK):
+		_fail("The last presses of somebody who has just gone down point out their partner's sword")
+	_ticks(30)
+	if press.call(Controls.ATTACK) != 1 or pings[0] != [0, 2, partner.sword.pos]:
+		_fail("Slash should point out the partner's sword at %s, not %s" % [partner.sword.pos, pings])
+	_ticks(20)
+	if press.call(Controls.THROW):
+		_fail("It's pointed out twice in a second")
+	_ticks(60)
+	if press.call(Controls.THROW) != 1:
+		_fail("Throw doesn't point out the partner's sword")
+	_ticks(70)
+	_game.controls.seats[0].assign(Controls.CPU)
+	if press.call(Controls.ATTACK):
+		_fail("A computer points out its partner's sword")
+	_game.controls.seats[0].assign(0)
+	partner.center_on(partner.sword.pos)
+	_ticks(3)
+	if not partner.sword.in_hand() or press.call(Controls.ATTACK):
+		_fail("A sword that's in its owner's hand is pointed out")
 
 
 # Until they've closed the walls throw people back in. Only somebody who can't get back in is squashed.

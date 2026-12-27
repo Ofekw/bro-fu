@@ -41,6 +41,8 @@ var tape := {}
 var headings: Dictionary[Vector2i, Vector2] = {}
 var cursor := Vector2(640, 404)
 var wall_dash := [-1, -1, -1, -1]
+# How long each guest who's out has been watching their partner without a sword.
+var _watched := {}
 var captured := false
 var presets := {}
 # The power-ups each seat starts a sword fight with, as in --kits=RETURN+BLAST,,GIANT.
@@ -212,7 +214,7 @@ class Ledger:
 	var _posts := {}
 	# How often each of these happened in a sword fight.
 	var blades := {"slash":0, "draw":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0,
-		"disarm":0, "whistle":0, "perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0}
+		"disarm":0, "whistle":0, "ping":0, "perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0}
 	# Every time someone was without their sword: for how long, and whether they fetched it, went down or the round was over.
 	var strays: Array[Dictionary] = []
 	var _bare := {}
@@ -1276,8 +1278,23 @@ func _pilot(body: Fighter, bout: Series) -> void:
 		if seat.source >= 0 and bout.rules.get(&"swords"):
 			# It points with the right stick. Without that it would only ever slash the way it runs.
 			_aim(body.id, seat.aim)
+	elif styles[body.id] == "guest":
+		_point_out(body, bout, seat)
 	if bout.phase == Series.Phase.PLAY and bout.get(&"bets") and body.id in bout.get(&"bets").asked:
 		_back(body, bout, seat)
+
+
+# Someone who's out lets go of everything. When their partner's sword has been gone for a moment, they show them where it is, and
+# again a little later.
+func _point_out(body: Fighter, bout: Series, seat: Controls.Seat) -> void:
+	seat.release()
+	var partner := bout.teammate(body)
+	var gone: bool = partner != null and partner.get(&"sword") != null and not partner.sword.in_hand()
+	_watched[body.id] = _watched.get(body.id, 0.0) + STEP if gone else 0.0
+	if _watched[body.id] > 0.7:
+		_watched[body.id] = -1.1
+		seat.button(Controls.ATTACK, true)
+		seat.button(Controls.ATTACK, false)
 
 
 # Someone who's out lets go of the keys they ran with, then after about a second pushes towards whoever has most

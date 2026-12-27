@@ -40,6 +40,10 @@ const CENTRE := 3.0
 # by some rock.
 const CLEAR := 24.0
 const HELD_UP := 0.2
+# How long somebody who's out has to wait until they can point out their partner's sword, because they're often still hammering
+# the button they went down with, and then until they can do it again.
+const HUSH := 0.5
+const PING := 1.0
 # Nobody who's out has to watch for long: in a sword fight sudden death comes this many seconds after the first of them at
 # the latest, but never this early in a round.
 const WATCH := 10.0
@@ -181,6 +185,8 @@ var sudden: float:
 var blackout: float:
 	get: return walls_from + (BLACKOUT - SHRINK) + (STAND_OFF if rules.swords else 0.0)
 var _next_surge := SHRINK
+# How much longer everyone's pings stay off, by the number of the player.
+var _hush: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _spiked := 0
 var _bringer: Fighter
 var _demonstrator: Fighter
@@ -616,7 +622,10 @@ func _run(dt: float) -> Fighter:
 	var pointer_pilot: Fighter
 	for body: Fighter in fighters:
 		if body.hp <= 0:
+			if rules.swords and phase == Phase.PLAY:
+				_point_out(body, dt)
 			continue
+		_hush[body.id] = HUSH
 		var seat := _seat(body.id)
 		var track_aim := body.tracks_aim(seat)
 		seat.pressed |= seat.queued
@@ -639,6 +648,22 @@ func _run(dt: float) -> Fighter:
 			elif perks and motion in [Fighter.Move.JUMP, Fighter.Move.FLIP, Fighter.Move.KICK]:
 				perks.jump(body)
 	return pointer_pilot
+
+
+# With Slash or Throw, whoever is out shows their partner where the sword is that they've lost. It changes nothing about the fight.
+func _point_out(out: Fighter, dt: float) -> void:
+	var seat := controls.seats[out.id]
+	var pressed := (seat.pressed | seat.queued) & (Controls.ATTACK | Controls.THROW)
+	seat.queued = 0
+	_hush[out.id] -= dt
+	var partner := teammate(out)
+	if not pressed or _hush[out.id] > 0.0 or not partner or seat.source == Controls.CPU:
+		return
+	for sword: Sword in [partner.sword, partner.other]:
+		if sword and not sword.in_hand():
+			_hush[out.id] = PING
+			event.emit(&"ping", out.id, partner.id, sword.pos, 0)
+			return
 
 
 # After the match, whatever people press is for the menu.

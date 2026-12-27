@@ -81,6 +81,8 @@ def tell(events):
             text = f"{name(who)}'s sword sticks in the rock"
         elif kind == "fetch":
             text = f"{name(who)} has their sword again"
+        elif kind == "ping":
+            text = f"{name(who)}, who is out, makes {name(whom)}'s lost sword flash"
         elif kind == "clash":
             what = {"punch": "fists", "sword": "flying swords"}.get(row.get("how"), "swords")
             text = f"the {what} of {name(who)} and {name(whom)} clash"

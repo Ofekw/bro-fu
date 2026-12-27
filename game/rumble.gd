@@ -40,6 +40,7 @@ const FELT := {
 	&"parry": [KNOCK, TAP],
 	&"disarm": [KNOCK, LOSS],
 	&"fetch": [CLICK, NOTHING],
+	&"ping": [NOTHING, TAP],
 	&"knock": [TAP, KICK],
 	&"boop": [TAP, SQUASH],
 	&"butt": [KNOCK, KNOCK],

@@ -22,6 +22,12 @@ const SPIN := 22.0
 const FLASH := 0.16
 const PLATE := 21.0
 const SIGN := 39.0
+# How long each of the two rings takes that run outwards from a sword somebody has pointed out, how much later the second one starts,
+# how far they get, and how close to the edge of the picture they stay.
+const RUNS := 0.45
+const LATER := 0.16
+const RINGS := Vector2(14, 64)
+const EDGE := Vector2(18, 18)
 # The golden sword stands in for a fifth player. How much bigger it is on its own, and the light all round it.
 const GOLD := 4
 const GOLDEN := Color("ffe996")
@@ -37,6 +43,8 @@ var _sparks: Array[Vector3] = []
 var _rings: Array[Vector4] = []
 # Where something has just blown up: its middle and how far it reaches, whose it was, and how long ago.
 var _blasts: Array[Array] = []
+# The swords somebody has just pointed out to their partner, and how long ago.
+var _pings: Dictionary[Sword, float] = {}
 # Every sword that has been drawn so far, by what's on it, in which order and whose it is, and the sign of every power-up.
 var _swords: Dictionary[int, ArrayMesh] = {}
 var _signs: Array[ArrayMesh] = []
@@ -56,6 +64,7 @@ func show_match(bout: Series) -> void:
 	_sparks.clear()
 	_rings.clear()
 	_blasts.clear()
+	_pings.clear()
 	if series and not series.event.is_connected(_event):
 		series.event.connect(_event)
 	queue_redraw()
@@ -72,8 +81,15 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_rings.append(Vector4(lost.pos.x, lost.pos.y, lost.height, SPARK))
 		&"boom":
 			_blasts.append([Vector3(at.x, at.y, value), actor, 0.0])
+		&"ping":
+			_flash[target] = 0.5
+			var partner := series.fighters[series.players.find(target)]
+			for sword: Sword in [partner.sword, partner.other]:
+				if sword and not sword.in_hand():
+					_pings[sword] = 0.0
 		&"map":
 			_blasts.clear()
+			_pings.clear()
 
 
 func _process(dt: float) -> void:
@@ -94,6 +110,10 @@ func _process(dt: float) -> void:
 		_blasts[i][2] += dt
 		if _blasts[i][2] >= FLASH:
 			_blasts.remove_at(i)
+	for sword: Sword in _pings.keys():
+		_pings[sword] += dt
+		if _pings[sword] >= RUNS + LATER or sword.in_hand():
+			_pings.erase(sword)
 	queue_redraw()
 
 
@@ -124,6 +144,8 @@ func _draw() -> void:
 				var turn := body.daze * 9.0 + TAU * i / 3.0
 				var star := body.center() + Vector2(cos(turn) * 11.0, -24.0 * body.down + sin(turn) * 3.0)
 				draw_circle(_show(stage, star, body.height), 2.5 * zoom, Color.WHITE)
+	for sword: Sword in _pings:
+		_point_out(stage, sword, _pings[sword])
 	for sword: Sword in series.swords:
 		if not sword.in_hand():
 			_loose(stage, sword)
@@ -222,6 +244,19 @@ func _loose(stage: Arena, sword: Sword) -> void:
 		_shine(_show(stage, sword.pos, sword.height), zoom)
 	draw_mesh(_sword(kit, GOLD if sword.golden else sword.owner, sword.hot or sword.state != Sword.State.FLYING), null,
 		Transform2D(way.angle(), Vector2.ONE * size, 0, _show(stage, sword.pos, sword.height) - way * from * size))
+
+
+# Its rings are at the edge of the picture if it's further out on that side.
+func _point_out(stage: Arena, sword: Sword, since: float) -> void:
+	var zoom := stage.view.get_scale().y
+	var middle := _show(stage, sword.pos, sword.height).clamp(EDGE, Arena.SCREEN - EDGE)
+	for late: float in [0.0, LATER]:
+		var share := (since - late) / RUNS
+		if share <= 0.0 or share >= 1.0:
+			continue
+		var left := (1.0 - share) * (1.0 - share)
+		for layer: Array in [[Look.INK, 10.0], [_color(sword.owner), 5.0]]:
+			draw_arc(middle, lerpf(RINGS.y, RINGS.x, left) * zoom, 0, TAU, 40, Color(layer[0], sqrt(left)), layer[1] * lerpf(0.4, 1.0, left) * zoom, true)
 
 
 # Everybody has to see where the golden one is: it glows, and rays turn slowly round it.
