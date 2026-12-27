@@ -1146,6 +1146,8 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_answered[actor] = _series.elapsed
 				_soon(_blade("here", actor), at, 0.0, _size(actor))
 		&"prize": _soon(&"gleam", at)
+		# In the countdown there's nothing yet that has to make room for it, and there are several, one after the other.
+		&"perk" when _series.phase == Series.Phase.READY: _soon(_named(kind, Perks.Perk, value), at)
 		&"perk": _warn(_named(kind, Perks.Perk, value), NEWS, _spot(at))
 		&"unperk": _soon(&"shed", at, 0.0, 1.0, SHED_WAIT)
 		&"ricochet":
@@ -1926,7 +1928,9 @@ func _count() -> void:
 		Series.Phase.READY:
 			var start := _series.queue_opens_at() - COUNT_IN
 			if _clock < start and _series.clock >= start:
-				play(&"count_last" if Music.deciding(_series) else &"count")
+				var blocks := play(&"count_last" if Music.deciding(_series) else &"count")
+				if blocks:
+					_safe[blocks] = INF # Everyone goes by them, whatever people are given meanwhile.
 		Series.Phase.PLAY when _series.timed:
 			var left := _seconds_left(_series.elapsed)
 			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:

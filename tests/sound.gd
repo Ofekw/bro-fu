@@ -1190,6 +1190,31 @@ func _perks() -> void:
 		_fail("One comes up on tick %d with %s" % [ears.now, ears.when(&"gleam")])
 	ears.free()
 
+	# Two of them during a countdown, a while after its blocks have started. The second one makes the first step back, unless
+	# it's only a computer's. The blocks and the music stay as they are.
+	for source: int in [1, Controls.CPU]:
+		duel = Duel.new(root, 600)
+		ears = duel.ears
+		duel.game.controls.seats[1].source = source
+		duel.game.phase = Series.Phase.READY
+		duel.game.clock = 0.0
+		while not ears.when(&"count"):
+			duel.run(1)
+		var voices: Array[AudioStreamPlayer2D] = [ears.get(&"_groups")[&"round"][-1]]
+		var levels := [voices[0].volume_db]
+		for id: int in 2:
+			duel.run(12)
+			duel.game.perks.give(id, id)
+			duel.run(1)
+			voices.append(ears.get(&"_groups")[&"prize"][-1])
+			levels.append(voices[-1].volume_db)
+		var ringing := voices.map(func(voice: AudioStreamPlayer2D) -> float: return voice.volume_db)
+		var softer := Sound.AMONG_DB if source == Controls.CPU else 0.0
+		var due := [levels[0], levels[1] if softer else levels[2] - Sound.NEWER, levels[1] + softer]
+		if range(3).any(func(i: int) -> bool: return absf(ringing[i] - due[i]) > 0.01) or ears.get(&"_hush") > 0.0:
+			_fail("Two power-ups in a countdown, the second one %s: %s dB, not %s, with %s" % ["a computer's" if softer else "somebody's", ringing, due, ears.told])
+		ears.free()
+
 	# A giant's sword is lower, and with one in each hand they take turns.
 	for kit: Array in [[], [Perks.Perk.DOUBLE], [Perks.Perk.TWIN], [Perks.Perk.GIANT]]:
 		duel = Duel.new(root, 600, kit)
