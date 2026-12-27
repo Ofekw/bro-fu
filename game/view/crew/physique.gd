@@ -280,6 +280,11 @@ var stride := 0.0
 var speed := 0.0
 var rise := 0.0
 var aim := Vector2.RIGHT
+# On the canyon's back they turn all of themselves to where they're going, about their own middle: "bearing" is how far, nothing
+# along the picture and more towards the eye, which is down the map. The aim is level then, straight ahead of them, and where it
+# goes in the picture is "flat". Anywhere else the two are the same.
+var bearing := 0.0
+var flat := Vector2.RIGHT
 var jolt := 0.0
 var armed := 1.0
 var thud := 0.0
@@ -543,6 +548,12 @@ func grab(bone: int, at: Vector3, pole := Vector3(-1, 0.1, 0)) -> void:
 # A direction in the picture, as seen from inside a body that is tumbling and twirling.
 func inside(way: Vector3) -> Vector3:
 	return Basis(Vector3.UP, dials[TWIRL]) * Basis(Vector3.BACK, dials[SPIN]) * way
+
+
+# The same for a body that has turned to where it's going as well. What a blade does is flat in the picture everywhere, because
+# that's where it cuts.
+func pictured(way: Vector3) -> Vector3:
+	return Basis(Vector3.UP, bearing) * inside(way)
 
 
 # The free arm, given in the picture however the body is turned.

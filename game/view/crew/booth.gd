@@ -38,6 +38,7 @@ extends SceneTree
 # --undead=1 is somebody back from the grave, over any act. Their "dash" is the pounce, and --rear from 0 to 1 is how
 #          far they have reared up for it.
 # --robbed=N,W a blade knocks his sword away N ticks into the pictures, and him that way: -1 is left. With --from, like --slash.
+# --lain=1 is the canyon on its back, seen from above. They run where they aim there, unless --pace says otherwise.
 # --bro=N puts a bro from roster.gd into the player's place and --unarmed=1 takes his sword away.
 #          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
 #          throw with --windup, and --aim says where.
@@ -217,7 +218,9 @@ func _dress(model: Node3D, night: bool) -> void:
 	for pair: String in _text("tune", "").split(";", false):
 		var value := pair.get_slice(":", 1).split_floats(",")
 		var setting: Variant = value[0]
-		if value.size() == 3:
+		if value.size() == 2:
+			setting = Vector2(value[0], value[1])
+		elif value.size() == 3:
 			setting = Vector3(value[0], value[1], value[2])
 		elif value.size() == 4:
 			setting = Vector4(value[0], value[1], value[2], value[3])
@@ -236,6 +239,13 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 		pace = Vector2(given[0], given[1])
 	if act == "flung" and model._act == Model.Act.FLUNG:
 		pace.y += model.figure.since * 60.0
+	if "lain" in _args:
+		model.lain = 1.0
+		model.rises = -pace.y if "pace" not in _args else 0.0
+		model.risen = model.rises * STEP
+		pace = pace if "pace" in _args else model.aim * absf(pace.x)
+		model.rotation.x = Gore.Actors.LEAN
+		model.scale = Vector3.ONE * Gore.Actors.TALLER
 	model.pace = pace
 	model.tossed = 1.0 if pace.x >= 0.0 else -1.0
 	model.gust.x = float(_text("gust", "0"))
@@ -256,8 +266,8 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	var caught := act in ["catch", "sent"]
 	model.figure.footed = "air" not in _args
 	model.figure.let_go = float(_text("left", "1"))
-	_floor.visible = act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk", "pull", "daze", "squash"] or caught and model.figure.footed or (
-		act == "lunge" and is_zero_approx(model.aim.y))
+	_floor.visible = "lain" not in _args and act in ["idle", "run", "slide", "land", "win", "perch", "kneel", "boast", "sulk", "pull", "daze", "squash"] or caught and model.figure.footed or (
+		"lain" not in _args and act == "lunge" and is_zero_approx(model.aim.y))
 	# Half a hitbox and half a block away, on the side the fighter holds or has just left.
 	_wall.visible = act in ["cling", "kick"]
 	if act != "kick" or model.figure.since > 1.0 or model._act != Model.Act.KICK:
@@ -572,6 +582,7 @@ func _aims() -> Image:
 			for column: int in angles.size():
 				_args["aim"] = str(angles[column])
 				_play(model, "idle", 30)
+				_beats = 0
 				_play(model, acts[line], int(_text("ticks", "24")))
 				var at := Vector2i(cell.x * column, cell.y * (actor * acts.size() + line))
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)

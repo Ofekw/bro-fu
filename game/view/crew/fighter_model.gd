@@ -70,6 +70,10 @@ const FOLLOW := 0.20
 const BRAKE := 0.08
 const CALM := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.SLIDE, Act.LAND]
 # What the undead do in their own way. One that wins still dances.
+# Seen from above, what goes straight along its own way is as flat as the map, and so is whoever lies on it. Everybody else stands
+# there and turns to where they're going, this many radians a second.
+const FLAT := [Act.DASH, Act.LUNGE, Act.FLUNG, Act.DAZE, Act.SQUASH, Act.TUCK, Act.BOOTS, Act.PERCH, Act.WIN]
+const TURNS := 21.0
 const LIMP := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.DROP, Act.SLIDE, Act.LAND]
 # How long both hands stay out after a shot they have sent back, and how hard one blows until then.
 const SENT := 0.09
@@ -169,6 +173,11 @@ var mate := Vector2.RIGHT
 # The simulation's aim and speed: y down, in units a second. Menus may set them by hand.
 var aim := Vector2.RIGHT
 var pace := Vector2.ZERO
+# How far the canyon lies on its back, as far as anybody can see: 0 to 1. "rises" is how fast they go up from the ground there, and
+# "risen" how much of that was in this tick.
+var lain := 0.0
+var rises := 0.0
+var risen := 0.0
 # Which way a blast has thrown it: 1 right, -1 left.
 var tossed := 1.0
 # The side the gripped wall is on: 1 right, -1 left.
@@ -191,6 +200,11 @@ var _carry_time := 0.1
 var _carry_left := 0.0
 var _side := 1.0
 var _turn := 1.0
+# Which way on the map they face, how much of a turn that is for what they're doing, and how far they turn to the camera anyway.
+var _front := 0.0
+var _upright := 1.0
+var _cheat := 0.0
+var _was_height := 0.0
 var _down := 1.0
 var _tip := 0.0
 var _lift := 0.0
@@ -613,6 +627,9 @@ func pose(body: Fighter, dt: float) -> void:
 		_dazed = 0.0
 		# Everybody shows their sword when they come in.
 		_regained = 0.0
+		_was_height = body.height
+		_front = body.aim.angle()
+		_cheat = 0.0
 		undead = body.undead
 		unarmed = _bare_handed(body)
 		_down = body.down
@@ -636,6 +653,11 @@ func pose(body: Fighter, dt: float) -> void:
 		soaked[body.id] = wet
 		paint(&"gore", wet)
 	_down = body.down
+	# The same as Fall.leant() for the stage, which would bring all of the view along with it.
+	lain = smoothstep(0.1, 0.75, body.stage.tilt) if body.stage else 0.0
+	risen = (body.height - _was_height) / UNIT
+	_was_height = body.height
+	rises = body.rising / UNIT
 	aim = body.aim
 	pace = (body.velocity + Vector2(body.gust(), 0)) / UNIT
 	wall = -body.wall if body.wall else wall
@@ -701,7 +723,7 @@ func pose(body: Fighter, dt: float) -> void:
 	_was_jump = body.air_jump
 	_was_cooldown = body.cooldown
 	_was_protection = body.protection
-	_was_fall = body.velocity.y * body.down
+	_was_fall = _falling(body)
 
 
 # Hands the body over and starts a new one, ready for its return.
@@ -757,7 +779,7 @@ func _fall(body: Fighter) -> void:
 
 
 func _read(body: Fighter, dt: float) -> Act:
-	var fall := body.velocity.y * body.down
+	var fall := _falling(body)
 	var grounded := body.ground != null
 	if body.cooldown > _was_cooldown + 0.05:
 		_shot_time = 0.0
@@ -817,13 +839,23 @@ func _read(body: Fighter, dt: float) -> Act:
 		if _air == Act.LAUNCH and fall < -260:
 			return _air
 		return Act.LEAP if fall < 90 else Act.FALL
-	if body.coast > 0 and absf(body.velocity.x) > 180:
+	var fast := body.velocity.length() if _lies(body) else absf(body.velocity.x)
+	if body.coast > 0 and fast > 180:
 		return Act.SLIDE
-	if absf(body.velocity.x) > 45:
+	if fast > 45:
 		return Act.RUN
 	if winner:
 		return Act.WIN
 	return Act.LAND if _land_time < 0.10 + 0.14 * figure.thud else Act.IDLE
+
+
+# On its back the canyon has a floor everywhere, and nobody falls down the picture.
+static func _lies(body: Fighter) -> bool:
+	return body.stage != null and body.stage.lies
+
+
+static func _falling(body: Fighter) -> float:
+	return -body.rising if _lies(body) else body.velocity.y * body.down
 
 
 # Off their feet: wheeling through the air from a fist, then flat on their back until they get up. A jump on the head only
@@ -858,7 +890,7 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_facing = body.swing
 		_spent = 0.0
 		_parted = 0.0
-	elif act in [Act.DAZE, Act.SQUASH, Act.FLUNG, Act.LUNGE, Act.DASH] or _facing.x * aim.x < 0.0:
+	elif act in [Act.DAZE, Act.SQUASH, Act.FLUNG, Act.LUNGE, Act.DASH] or (_facing.dot(aim) if lain > 0.0 else _facing.x * aim.x) < 0.0:
 		_spent = 0.0
 	if swipe >= 0.0 or _spent > 0.0:
 		aim = _facing
@@ -874,7 +906,7 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 # Which way a dash goes, y down: along the floor once it has landed, and nowhere if it came straight down.
 func _heading(body: Fighter) -> Vector2:
 	var way := body.dash_way
-	if body.ground and way.y * body.down > 0.0:
+	if body.ground and way.y * body.down > 0.0 and not _lies(body):
 		way.y = 0.0
 	return way.normalized() if way.length() > 0.1 else Vector2.ZERO
 
@@ -974,7 +1006,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	for i: int in 3:
 		_shown[Physique.OFF_X + i] = figure.reached[i]
 	var stage := _balance() if _head else _stand()
-	_trail(stage, Vector3(shift.x, -shift.y, 0), dt)
+	_trail(stage, Vector3(shift.x, -shift.y, 0).lerp(Vector3(shift.x, risen, shift.y), lain), dt)
 	figure.fuss(dt)
 	if undead:
 		figure.rot()
@@ -1337,7 +1369,7 @@ func _play(act: Act) -> void:
 	elif _parted < PARTED:
 		figure.recoil(_parted)
 	elif _robbed < ROBBED:
-		figure.robbed(_robbed, _seen(_shoved).x, _seen(_gone))
+		figure.robbed(_robbed, _ahead(_shoved).x, _ahead(_gone))
 	elif _regained < REGAINED:
 		figure.regain(_regained / REGAINED)
 	if bro >= 0:
@@ -1370,19 +1402,34 @@ func _footing(act: Act) -> Physique.Footing:
 # and speed to the figure in its own mirrored space.
 func _face(act: Act, dt: float) -> void:
 	var upright := Vector2(aim.x, -aim.y).rotated(-_tip)
-	if upright.x * _side < -0.12:
+	if lain > 0.0:
+		_turn_to(act, dt)
+	elif upright.x * _side < -0.12:
 		_side = -_side
 		_turn = 1.0 - _turn
-	_turn = 1.0 if swipe >= 0.0 or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
+	_turn = 1.0 if lain > 0.0 or swipe >= 0.0 or act in [Act.LUNGE, Act.DASH, Act.CATCH] else minf(1.0, _turn + dt / TURN_TIME)
 	var goal := 0.0 if _down > 0 else PI
 	_tip = move_toward(_tip, goal, dt * PI / 0.2)
 	var hand := _side if _turn >= 0.5 else -_side
 	upright = upright.rotated(-keel)
-	figure.aim = Vector2(upright.x * hand, upright.y).normalized()
+	figure.flat = Vector2(upright.x * hand, upright.y).normalized()
+	figure.aim = figure.flat
+	figure.bearing = 0.0
+	if lain > 0.0:
+		# He turns as far as he has to, and the little that everybody turns to the camera anyway is gone by the time he faces it.
+		var turned := lain * _upright
+		var front := Vector2.from_angle(_front)
+		var round := atan2(front.y, front.x * hand)
+		figure.bearing = (round - _cheat * (1.0 - cos(round))) * turned
+		figure.aim = Vector2.RIGHT.rotated(figure.flat.angle() * (1.0 - turned))
 	figure.blow = _seen(blow).normalized() if blow else figure.aim
 	var going := Vector2(pace.x, -pace.y).rotated(-_tip)
 	figure.speed = going.x * hand
 	figure.rise = going.y
+	if lain > 0.0:
+		var back := pace.dot(Vector2.from_angle(_front)) < -0.3 * pace.length()
+		figure.speed = lerpf(figure.speed, -pace.length() if back else pace.length(), lain)
+		figure.rise = lerpf(figure.rise, rises, lain)
 	# Upside down, what's on the right of the picture is on the left of the body.
 	figure.grip = wall * hand * (1.0 if cos(_tip) >= 0.0 else -1.0)
 	figure.gust = gust.rotated(-_tip).x * hand
@@ -1391,6 +1438,31 @@ func _face(act: Act, dt: float) -> void:
 	_tumbled = HEAD_START * way if act != _act else _tumbled + _reeling * dt
 	_reeling = way if act != _act else move_toward(_reeling, way, dt / 0.08)
 	figure.tumbled = _tumbled * hand
+
+
+# On the canyon's back there's more than left and right. They turn to where they run, and to whoever they're fighting as soon as
+# they do. Half way round they come past the camera. They change hands a little late, or they'd do it all the time on the way
+# straight up or down.
+func _turn_to(act: Act, dt: float) -> void:
+	var flat := act in FLAT
+	_upright = clampf(_upright + (-dt / 0.03 if flat else dt / 0.06), 0.0, 1.0)
+	_cheat = lerpf(_cheat, _shown[Physique.YAW], 1.0 - exp(-dt / 0.12))
+	var struck := swipe >= 0.0 or _spent > 0.0 or _throw_time < HURL and bro >= 0
+	var goal := aim if flat or struck or windup > 0.0 or pace.length() * UNIT < 45.0 else pace
+	if flat or struck:
+		_front = goal.angle()
+	else:
+		var off := wrapf(goal.angle() - _front, -PI, PI)
+		if absf(off) > 2.6:
+			off = PI if cos(_front) >= 0.0 else -PI
+		_front = wrapf(_front + clampf(off, -TURNS * dt, TURNS * dt), -PI, PI)
+	if cos(_front) * _side < (-0.12 if flat else -0.35):
+		_side = -_side
+
+
+# Where something is for somebody who has turned to face it: how far ahead of them, and always a little above.
+func _ahead(way: Vector2) -> Vector2:
+	return _seen(way).lerp(Vector2(way.dot(Vector2.from_angle(_front)), 0.35 * way.length()), lain)
 
 
 # A direction in the picture, y down like in the rules, as the figure sees it once _face() has turned it.
@@ -1403,7 +1475,7 @@ func _seen(way: Vector2) -> Vector2:
 func _stand() -> Transform3D:
 	var d := figure.dials
 	var hand := _side if _turn >= 0.5 else -_side
-	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn) + d[Physique.TWIRL] - veer * cos(_tip) * hand
+	var yaw := PI * (_turn if _turn < 0.5 else 1.0 - _turn) + d[Physique.TWIRL] + figure.bearing - veer * cos(_tip) * hand
 	var tall := 1.0 + d[Physique.STRETCH]
 	var wide := 1.0 / sqrt(maxf(0.3, tall))
 	var turn := Basis(Vector3.BACK, _tip + keel) * Basis.from_scale(Vector3(hand, 1, 1))
@@ -1416,7 +1488,9 @@ func _stand() -> Transform3D:
 
 
 func _trail(stage: Transform3D, shift: Vector3, dt: float) -> void:
-	var breeze := Vector3(-_side * figure.breeze.x * (1.0 - absf(gust.x)) + gust.x * 15.0, figure.breeze.y * (1.0 - absf(gust.y)) + gust.y * 15.0, 0)
+	# It hangs behind them, wherever that is.
+	var back := Vector2(-_side, 0).lerp(-Vector2.from_angle(_front), lain)
+	var breeze := Vector3(back.x * figure.breeze.x * (1.0 - absf(gust.x)) + gust.x * 15.0, figure.breeze.y * (1.0 - absf(gust.y)) + gust.y * 15.0, back.y * figure.breeze.x)
 	if _act == Act.CATCH and figure.let_go > 0.0:
 		breeze += Vector3(-aim.x, aim.y, 0) * BLAST
 	var flare := figure.dials[Physique.FLARE]

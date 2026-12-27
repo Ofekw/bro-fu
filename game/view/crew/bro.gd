@@ -519,9 +519,11 @@ func _point(blade: Vector3, by := 1.0, dial := BLADE_X) -> void:
 		dials[dial + i] = lerpf(dials[dial + i], blade[i], by)
 
 
-# A direction that follows the aim up and down, but not all the way.
+# A direction that follows the aim up and down, but not all the way. Whoever runs towards the eye or away from it holds his
+# blade up, because pointed at us there would be nothing left of it to see.
 func along(calm: Vector3, follow := 0.5) -> Vector3:
-	return calm.rotated(Vector3.BACK, aim.angle() * follow)
+	var way := calm.rotated(Vector3.BACK, aim.angle() * follow)
+	return way.lerp(Vector3(0, way.length(), 0.4 * signf(calm.z)), 0.65 * absf(sin(bearing)))
 
 
 # From a shoulder to a place in front of his chest: ahead of it, up and across, however he's turned right now.
@@ -589,7 +591,7 @@ func _staff(footing: Footing, by: float) -> void:
 func _lug(footing: Footing, by: float) -> void:
 	match footing:
 		Footing.RUNNING:
-			_both_on(Vector3(0.10, -0.16, 0.10), Vector3(-0.95, 0.28, 0.08), by)
+			_both_on(Vector3(0.10, -0.16, 0.10), along(Vector3(-0.95, 0.28, 0.08), 0.0), by)
 		Footing.ALOFT:
 			_both_on(Vector3(0.12, 0.34, 0.02), along(Vector3(-0.55, 0.83, 0.05), 0.35), by)
 		_:
@@ -676,22 +678,22 @@ func slash(t: float, by := 1.0) -> void:
 # One arm's share of it. "side" is 1 for the sword hand, which comes down from behind the head, and -1 for the other one, which
 # comes up from below.
 func _cut(hand: int, blade: int, side: float, cut: float, on: float, far: float, by: float) -> void:
-	var ahead := aim.angle() + side * (lerpf(1.75, -1.20, cut) - 0.30 * on)
-	var swept := aim.angle() + side * (lerpf(1.30, -0.75, cut) - 0.15 * on)
-	_ease(hand, inside(Vector3(cos(swept), sin(swept), 0.24 * side).normalized() * far), inside(Vector3(-sin(swept) * side, -0.6, 0.8 * side)), by)
-	_point(inside(Vector3(cos(ahead), sin(ahead), lerpf(0.30, 0.16 if _giant else -0.10, cut) * side)), by, blade)
+	var ahead := flat.angle() + side * (lerpf(1.75, -1.20, cut) - 0.30 * on)
+	var swept := flat.angle() + side * (lerpf(1.30, -0.75, cut) - 0.15 * on)
+	_ease(hand, pictured(Vector3(cos(swept), sin(swept), 0.24 * side).normalized() * far), pictured(Vector3(-sin(swept) * side, -0.6, 0.8 * side)), by)
+	_point(pictured(Vector3(cos(ahead), sin(ahead), lerpf(0.30, 0.16 if _giant else -0.10, cut) * side)), by, blade)
 
 
 # With a beam at both ends it's a propeller: once all the way round, and both hands stay on it. It goes round him and not only
 # round itself, so that one end of it gets as far as it cuts.
 func _propel(t: float, by: float) -> void:
-	var turned := aim.angle() + PI * (1.0 - 2.0 * smoothstep(0.0, 0.8, t))
+	var turned := flat.angle() + PI * (1.0 - 2.0 * smoothstep(0.0, 0.8, t))
 	var blade := Vector3(cos(turned), sin(turned), 0.06).normalized()
 	var middle := Vector3(blade.x * 0.24, blade.y * 0.12 - 0.12, 0.20)
 	var half := blade * _width() * 0.5
-	_ease(GUN_X, _from_chest(Vector3.ZERO) + inside(middle + half), inside(Vector3(-0.8, -0.6, 0.5)), by)
-	_ease(OFF_X, _from_chest(Vector3.ZERO, -1.0) + inside(middle - half), inside(Vector3(0.8, -0.6, 0.2)), by)
-	_point(inside(blade), by)
+	_ease(GUN_X, _from_chest(Vector3.ZERO) + pictured(middle + half), pictured(Vector3(-0.8, -0.6, 0.5)), by)
+	_ease(OFF_X, _from_chest(Vector3.ZERO, -1.0) + pictured(middle - half), pictured(Vector3(0.8, -0.6, 0.2)), by)
+	_point(pictured(blade), by)
 	_wants = 1.0
 	_below = _width()
 
@@ -703,9 +705,9 @@ func hurl(t: float) -> void:
 	var by := 1.0 - smoothstep(0.55, 1.0, t)
 	var on := smoothstep(0.08, 0.60, t)
 	var side := -1.0 if armed > 0.5 else 1.0
-	var swept := aim.angle() - 1.25 * on
+	var swept := flat.angle() - 1.25 * on
 	var far := (arm + fore) * lerpf(0.99, 0.80, on)
-	_ease(OFF_X if side < 0.0 else GUN_X, inside(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * on) * side).normalized() * far), inside(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
+	_ease(OFF_X if side < 0.0 else GUN_X, pictured(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * on) * side).normalized() * far), pictured(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
 	if side < 0.0:
 		_ease(GUN_X, Vector3(-0.25, 0.04, 0.14), Vector3(-0.5, -1, 0.4), by)
 		_point(Vector3(-0.75, 0.66, 0.10), by)
@@ -732,10 +734,11 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 	poise(footing)
 	for i: int in DIALS:
 		dials[i] = lerpf(was[i], dials[i], by)
-	var fly := inside(Vector3(aim.x, aim.y, 0))
-	var over := inside(Vector3(-aim.y, aim.x, 0))
+	var fly := pictured(Vector3(flat.x, flat.y, 0))
 	var shake := 0.010 * sin(clock * 60.0) * strain
 	var side := -1.0 if _pair else 1.0
+	# Seen from in front or from behind, over his head would be across his face, so there it's beside him.
+	var over := (pictured(Vector3(-flat.y, flat.x, 0)) * pow(cos(bearing), 2) + Vector3(0, 0, side) * absf(sin(bearing))).normalized()
 	var back := (over - fly * lerpf(0.35, 0.60, strain)).normalized() * (arm + fore) * 0.98
 	_ease(OFF_X if _pair else GUN_X, back + over * shake + Vector3(0, 0, 0.05 * side), over * 0.3 - fly + Vector3(0, 0, 0.9 * side), by)
 	_ease(GUN_X if _pair else OFF_X, fly * (arm + fore) * 0.97, Vector3(0, -1, -0.3 * side), by)

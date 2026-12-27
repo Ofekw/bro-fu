@@ -99,6 +99,7 @@ func _initialize() -> void:
 		_fence(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
+		_lie(which, problems)
 		_hold_together(which, problems)
 	for problem: String in problems:
 		push_error(problem)
@@ -1282,6 +1283,66 @@ func _loose(who: int, problems: PackedStringArray) -> void:
 	if not model._inner.visible or (_flat(model.spot(Physique.HIPS)) - MIDDLE).length() > REACH:
 		problems.append("%s doesn't come back whole" % NAMES[who])
 	Model.fallen.clear()
+	model.free()
+
+
+# On the canyon's back he turns to where he runs, but his blade is still where the rules have it: a slash ends as far round on the
+# map as anywhere else, and he's about to throw along the line it's going to fly. Up and down is a hop there, not a fall.
+func _lie(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var body := Fighter.new(1, 0, arena.spawns[1], arena)
+	arena.world = Rules.World.TILT
+	body.entry = 0.0
+	body.ground = arena.platforms[0]
+	var model: Node3D = Model.build(1, 0, which)
+	var astray := 0.0
+	var off := 0.0
+	var aside := 0.0
+	for angle: int in range(0, 360, 30):
+		var way := Vector2.from_angle(deg_to_rad(angle))
+		body.sword.state = Sword.State.HAND
+		body.aim = way
+		body.velocity = way * 300.0
+		for tick: int in 30:
+			model.pose(body, STEP)
+		if model._act != Model.Act.RUN:
+			problems.append("%s doesn't run at %d degrees on the canyon's back" % [name, angle])
+		var front: Vector3 = model.spot(Physique.HIPS, Vector3.RIGHT) - model.spot(Physique.HIPS, Vector3.ZERO)
+		astray = maxf(astray, absf(Vector2(front.x, front.z).angle_to(way)))
+		body.drawn = 1.0
+		for tick: int in 12:
+			model.pose(body, STEP)
+		body.drawn = 0.0
+		var line := _flat(model.hilts()[0].basis.x)
+		aside = maxf(aside, absf(Vector2(line.x, -line.y).angle_to(way)))
+		# And at somebody who's beside him.
+		var swing := way.orthogonal()
+		body.sword.state = Sword.State.SLASH
+		body.swing = swing
+		for tick: int in 6:
+			body.sword.age = tick * STEP
+			model.pose(body, STEP)
+		line = _flat(model.hilts()[0].basis.x)
+		off = maxf(off, absf(Vector2(line.x, -line.y).angle_to(swing.rotated(body.sword.arc * model._side))))
+	print("%s on the canyon's back: %.2f from where he runs at most, %.2f from where he throws and %.2f from where he cuts" % [name, astray, aside, off])
+	if astray > 0.6 or aside > 0.35 or off > 0.5:
+		problems.append("%s on the canyon's back: %.2f from where he runs, %.2f from where he throws, %.2f from where he cuts" % [name, astray, aside, off])
+	body.sword.state = Sword.State.HAND
+	body.velocity = Vector2.DOWN * 300.0
+	body.ground = null
+	for rising: float in [460.0, -200.0]:
+		body.rising = rising
+		for tick: int in 10:
+			model.pose(body, STEP)
+		if model._act != (Model.Act.LEAP if rising > 0.0 else Model.Act.FALL):
+			problems.append("%s: act %d at %d px/s up on the canyon's back" % [name, model._act, rising])
+	for bone: Transform3D in model.figure.bones:
+		if not bone.is_finite():
+			problems.append("%s has a bone nowhere on the canyon's back" % name)
+			break
 	model.free()
 
 
