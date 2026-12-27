@@ -259,6 +259,28 @@ const DAY := {
 		"shadow": Color(0.62, 0.45, 0.58),
 		"haze": Color("f9c9b0"),
 	},
+	# What the other two looks of its hills change about that. Bright and dull are the slopes of the rocks in the light and
+	# out of it. Waves are bands along the height lines, from the lowest ground up, with how high each one goes in pixels.
+	# The rest is for the rock while it falls over, and the last of its bands is what it passes through on the way there.
+	"hills": [{}, {
+		"gleam": Vector3(1.02, 1.06, 1.08),
+		"dim": Vector3(0.97, 0.82, 0.92),
+		"bright": Color("fdd9a4"),
+		"dull": Color("f0a087"),
+		"lip": Color("f0a087", 0.0),
+		"bands": [Color("f0a087", 99.0), Color("f0a087", 99.0), Color("f0a087", 99.0), Color("f0a087", 99.0), Color("e2407a", 99.0)],
+	}, {
+		"gleam": Vector3(1.04, 1.08, 1.08),
+		"dim": Vector3(0.95, 0.76, 0.86),
+		"waves": [
+			Color("ec8858", 9.0), Color("f3a476", 21.0), Color("f9bd90", 33.0), Color("fdd6ac", 46.0), Color("fee7c4", 64.0),
+			Color("fff4d8", 82.0), Color("fff9ec", 999.0),
+		],
+		"low": Color("ec8858"),
+		"top": Color("fdd6ac"),
+		"lip": Color("fdd6ac", 0.0),
+		"bands": [Color("ec8858", 9.0), Color("f3a476", 21.0), Color("f9bd90", 33.0), Color("fdd6ac", 99.0), Color("e2407a", 99.0)],
+	}],
 	# The dust that flies up as it lands and gets up, from the light down into the shade. Burst is for the crown in front
 	# and then for the one behind it.
 	"slam": {
@@ -394,6 +416,25 @@ const NIGHT := {
 		"shadow": Color(0.36, 0.3, 0.6),
 		"haze": Color("4a1694"),
 	},
+	"hills": [{}, {
+		"gleam": Vector3(1.24, 1.24, 1.16),
+		"dim": Vector3(0.66, 0.62, 0.86),
+		"bright": Color("8a38b8"),
+		"dull": Color("4a1a94"),
+		"lip": Color("4a1a94", 0.0),
+		"bands": [Color("4a1a94", 99.0), Color("4a1a94", 99.0), Color("4a1a94", 99.0), Color("4a1a94", 99.0), Color("8c1478", 99.0)],
+	}, {
+		"gleam": Vector3(1.26, 1.26, 1.18),
+		"dim": Vector3(0.6, 0.56, 0.84),
+		"waves": [
+			Color("1f1082", 9.0), Color("33189a", 21.0), Color("5424a8", 33.0), Color("7734b6", 46.0), Color("9444c6", 64.0),
+			Color("ae5cd4", 82.0), Color("c87ae0", 999.0),
+		],
+		"low": Color("1f1082"),
+		"top": Color("7734b6"),
+		"lip": Color("7734b6", 0.0),
+		"bands": [Color("1f1082", 9.0), Color("33189a", 21.0), Color("5424a8", 33.0), Color("7734b6", 99.0), Color("8c1478", 99.0)],
+	}],
 	"slam": {
 		"dust": [Color("8f6fd8"), Color("5a37b4"), Color("2e1a88")],
 		"burst": [Color("f0b4ff"), Color("d67cf4"), Color("a040d8"), Color("b050ea"), Color("8a34cc"), Color("5c20a8")],
@@ -409,6 +450,8 @@ const TONES := 8
 # How many units of height the bands of a rock texture cover before they repeat.
 const LAYERS := 19.0
 const TEXELS := 1024
+# What the looks of the lying canyon's hills are called: as they are, soft slopes, and bands like those of The Wave in Arizona.
+const HILLS: Array[String] = ["today", "soft", "wave"]
 # A tube colours a strip of rock right below it. Past that its light fades out, this far above and below, in pixels.
 const STRIP := 9.0
 const SPILL := Vector2(10.0, 28.0)
@@ -417,6 +460,8 @@ const CARRY := 0.55
 
 # The hour the materials are painted for.
 static var hour := DAY
+# Which of the three looks the hills of the lying canyon have, as a place in HILLS, until one of them is picked for good.
+static var hills := 0
 static var _materials := {}
 
 
@@ -544,9 +589,10 @@ static func blend(name: String, to: Dictionary, share: float) -> Variant:
 
 # The colours of the lying canyon the way shaders take them, by name.
 static func lying() -> Dictionary[StringName, Variant]:
-	var all: Dictionary[StringName, Variant] = {}
-	for name: StringName in hour.lying:
-		var value: Variant = hour.lying[name]
+	var all: Dictionary[StringName, Variant] = {&"hills": hills}
+	var colors: Dictionary = hour.lying.merged(hour.hills[hills], true)
+	for name: StringName in colors:
+		var value: Variant = colors[name]
 		all[name] = _layers(value) if value is Array else value
 	all[&"sunny"] = (hour.lying.sunny as Vector3).normalized()
 	return all

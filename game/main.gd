@@ -8,6 +8,7 @@ const Cpu = preload("res://game/cpu.gd")
 const Field = preload("res://game/field.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Hud = preload("res://game/hud.gd")
+const Look = preload("res://game/view/look.gd")
 const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
 const Series = preload("res://game/series.gd")
@@ -120,6 +121,9 @@ func _ready() -> void:
 		if stage_3d:
 			if stage_night < 0:
 				stage_night = 1 if _asked_for("night=1") else 0 if _asked_for("night=0") else -1
+			for i: int in Look.HILLS.size():
+				if _asked_for("hills=" + Look.HILLS[i]):
+					Look.hills = i
 			stage = Stage.new()
 			stage.night_choice = stage_night
 			for i: int in 4:

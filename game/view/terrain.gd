@@ -54,7 +54,7 @@ const EVERYWHERE := Vector2(-1000000, 1000000)
 # The same for its rows, then the stretch in the middle that's left out.
 const WHOLE := Vector4(-1000000, 1000000, 0, 0)
 # What it takes from the colours of the lying canyon.
-const LYING: Array[StringName] = [&"low", &"top", &"side", &"far", &"lip", &"bands", &"pits", &"sunny", &"shady", &"shade", &"lift"]
+const LYING: Array[StringName] = [&"low", &"top", &"side", &"far", &"lip", &"bands", &"pits", &"sunny", &"shady", &"shade", &"lift", &"hills"]
 
 static var _faces: Dictionary[Vector3, ArrayMesh] = {}
 

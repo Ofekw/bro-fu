@@ -38,6 +38,14 @@ uniform float crumbs; // how much of the low ground has dropped away under the r
 uniform float jolt = -1000000.0; // how far up the maps the jolt has come that goes through the low ground when the rock hits it
 uniform float since = -1.0; // how many seconds ago that was
 uniform float buckle = 28.0; // how far the ground jumps up at the foot of a cliff then, in pixels
+// Which look the hills have, until one of the three is picked: 0 as they were, 1 with soft slopes in two tones, and 2 in bands
+// along the height lines, like the sandstone of The Wave.
+uniform int hills;
+uniform vec3 bright : source_color; // for 1, the slopes of the rocks in the light and out of it
+uniform vec3 dull : source_color;
+uniform vec4 waves[7]; // for 2, the ground from the lowest up. a is how high each colour goes, in pixels
+
+const vec3 WARMTH = vec3(0.39825, 0.41816, 0.81642); // where the light comes from for 1
 
 varying vec3 place;
 varying vec3 slant;
@@ -63,6 +71,14 @@ vec3 pit(float share, float soft) {
 	vec3 color = pits[0].rgb;
 	for (int i = 1; i < 4; i++) {
 		color = mix(color, pits[i].rgb, smoothstep(-soft, soft, share - pits[i - 1].a));
+	}
+	return color;
+}
+
+vec3 wave(float high, float soft) {
+	vec3 color = waves[0].rgb;
+	for (int i = 1; i < 7; i++) {
+		color = mix(color, waves[i].rgb, smoothstep(-soft, soft, high - waves[i - 1].a));
 	}
 	return color;
 }
@@ -133,6 +149,17 @@ void fragment() {
 	float soft = fwidth(tall) * 0.7 + 0.001;
 	vec3 level = mix(low, top, smoothstep(5.0, 29.0, kind.b * 96.0));
 	level = mix(level, crown, clamp(hill / 60.0, 0.0, 1.0) * 0.5);
+	float high = tall + hill;
+	if (hills == 1) {
+		level = mix(mix(low, top, smoothstep(0.0, 40.0, high)), crown, smoothstep(40.0, 95.0, high));
+	} else if (hills == 2) {
+		// The bands aren't quite level.
+		high += (spots(place.xy, 200.0) - 0.5) * 6.0 * smoothstep(1.0, 8.0, high);
+		level = wave(high, fwidth(high) * 0.7 + 0.001);
+	}
+	// Anybody can run up the side of a rock, and these two show it. Only the wall of a hole looks like a wall.
+	float ramp = hills > 0 ? cliff * (1.0 - dug) : 0.0;
+	vec3 incline = level;
 	float push = slope;
 	if (since >= 0.0) {
 		// The sides that go down to the viewer and to the right are in the light.
@@ -178,15 +205,27 @@ void fragment() {
 	// The walls of a hole look the same all round.
 	float deep = max(crest - kind.a * 96.0, 1.0);
 	rock = mix(rock, pit((tall - kind.a * 96.0) / deep, soft / deep), dug);
+	if (hills == 1) {
+		incline = mix(dull, bright, smoothstep(-0.12, 0.12, dot(slant, WARMTH) - WARMTH.z * 0.86));
+	}
+	rock = mix(rock, incline, ramp);
 	vec3 color = mix(level, rock * (1.0 + tone * 0.1), cliff);
 
-	vec3 cut = vec3(fract(own.x * 7.3) - 0.5, fract(own.x * 13.7) - 0.5, 0.0) * mix(0.1, mix(0.34, 0.14, dug), cliff);
-	float sun = dot(normalize(slant + cut), sunny);
+	vec3 cut = vec3(fract(own.x * 7.3) - 0.5, fract(own.x * 13.7) - 0.5, 0.0) * mix(hills > 0 ? 0.04 : 0.1, mix(0.34, 0.14, dug), cliff);
+	vec3 turns = normalize(slant + cut);
+	float sun = dot(turns, hills == 1 && cliff < 0.5 ? WARMTH : sunny);
 	// The sides of a hill are all in the sun, but some more than others.
 	float turned = sun - sunny.z;
 	vec3 light = turned > 0.0 ? mix(vec3(1.0), gleam, min(turned / 0.14, 1.0)) : mix(vec3(1.0), dim, min(turned / -0.3, 1.0));
-	color *= mix(vec3(1.0), light, (1.0 - cliff) * (1.0 - flood) * swell);
-	float facing = mix(1.0, smoothstep(0.05, 0.75, sun), cliff);
+	if (hills == 1) {
+		light = turned > 0.0 ? mix(vec3(1.0), gleam, smoothstep(0.02, 0.09, turned)) : mix(dim, vec3(1.0), smoothstep(-0.13, -0.03, turned));
+	} else if (hills == 2) {
+		// From the right, and a little from the viewer's side.
+		float shine = clamp(dot(turns.xy, vec2(1.84, -0.76)), -1.0, 1.0);
+		light = mix(vec3(1.0), shine > 0.0 ? gleam : dim, abs(shine));
+	}
+	color *= mix(vec3(1.0), light, (hills == 2 ? 1.0 - cliff * dug : 1.0 - cliff) * (1.0 - flood) * swell);
+	float facing = mix(1.0, smoothstep(0.05, 0.75, sun), cliff * (1.0 - ramp));
 	// Whatever cliff is higher than the way to the light is in it.
 	float hidden = -8.0;
 	for (int i = 1; i <= 7; i++) {
@@ -194,7 +233,7 @@ void fragment() {
 		hidden = max(hidden, height_at(place.xy + shady.xy * ahead) - tall - ahead * shady.z);
 	}
 	// The floor of a hole would be all dark.
-	facing *= mix(1.0, mix(0.36, 0.7, dug * (1.0 - cliff)), smoothstep(2.0, 4.0, hidden));
+	facing *= mix(1.0, mix(0.36, 0.7, dug * (1.0 - cliff)), smoothstep(2.0, 4.0, hidden) * (hills == 2 ? dug : 1.0));
 	vec3 lit = color * mix(shade, vec3(1.0), facing) + lift * (1.0 - facing);
 
 	float under = 0.0;

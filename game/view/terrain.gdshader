@@ -63,6 +63,7 @@ uniform vec3 lying_sunny;
 uniform vec3 lying_shady;
 uniform vec3 lying_shade : source_color;
 uniform vec3 lying_lift : source_color;
+uniform int lying_hills; // which of the three looks those have there
 
 varying vec3 spot; // in map pixels, and how far behind the fight
 varying float high; // in the layers, but for what changes across the map
@@ -107,13 +108,15 @@ vec3 lying(vec3 at, vec3 way, vec3 what, float tall, float soft) {
 	if (what.z < 0.5) {
 		way.xy = normalize(way.xy + 0.0001);
 		float front = smoothstep(0.3, 0.42, -way.y);
-		color = mix(mix(lying_side, lying_far, smoothstep(0.42, 0.54, way.y)), lying_layer(tall, soft), front);
+		color = mix(mix(lying_side, lying_far, smoothstep(0.42, 0.54, way.y)), lying_layer(tall, soft), lying_hills > 0 ? 1.0 : front);
 		color = mix(color, lying_lip.rgb, smoothstep(-soft, soft, tall - TALL + lying_lip.a) * front);
 		if (what.x > 7.5) {
 			color = lying_pit(tall / TALL, soft / TALL);
 		}
 		color *= 1.0 + tone * 0.1;
-		facing = smoothstep(0.05, 0.75, dot(normalize(vec3(way.xy, 0.55)), lying_sunny) + tone * 0.2);
+		if (lying_hills == 0 || what.x > 7.5) {
+			facing = smoothstep(0.05, 0.75, dot(normalize(vec3(way.xy, 0.55)), lying_sunny) + tone * 0.2);
+		}
 	}
 	// Whatever cliff is higher than the way to the light is in it. They start a little inside the edge of the rock.
 	float hidden = -8.0;
@@ -122,7 +125,7 @@ vec3 lying(vec3 at, vec3 way, vec3 what, float tall, float soft) {
 		float rock = textureLod(cells, (at.xy + lying_shady.xy * ahead - origin) / extent, 0.0).r;
 		hidden = max(hidden, TALL * rock - tall - (ahead + 24.0) * lying_shady.z);
 	}
-	facing *= mix(1.0, 0.36, smoothstep(2.0, 4.0, hidden));
+	facing *= mix(1.0, lying_hills == 2 ? 1.0 : 0.36, smoothstep(2.0, 4.0, hidden));
 	return color * mix(lying_shade, vec3(1.0), facing) + lying_lift * (1.0 - facing);
 }
 
