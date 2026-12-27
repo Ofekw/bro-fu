@@ -42,6 +42,7 @@ class FighterLook extends Look:
 	var daze: float
 	var protection: float
 	var dash: float
+	var recharge: float
 	var windup: float
 	var lunge: float
 	var hang: float
@@ -60,6 +61,7 @@ class FighterLook extends Look:
 		daze = who.daze
 		protection = who.protection
 		dash = who.dash
+		recharge = who.recharge
 		windup = who.windup
 		lunge = who.lunge
 		hang = who.hang
@@ -78,6 +80,7 @@ class FighterLook extends Look:
 		who.daze = daze
 		who.protection = protection
 		who.dash = dash
+		who.recharge = recharge
 		who.windup = windup
 		who.lunge = lunge
 		who.hang = hang
@@ -199,6 +202,7 @@ func _carry_on(who: Fighter, wait: float) -> void:
 	var speed := who.velocity.limit_length(Fighter.SPEED) if fast > 0.0 else who.velocity
 	var way := who.velocity * fast + speed * slow + _fades(Vector2(who._shove, 0), wait) + _fades(who._cast_step, wait)
 	who.dash -= fast
+	who.recharge = maxf(0.0, who.recharge - wait)
 	who.daze = maxf(0.0, who.daze - wait)
 	who.protection = maxf(0.0, who.protection - wait)
 	who._shove = move_toward(who._shove, 0.0, Fighter.IMPULSE_DECAY * wait)

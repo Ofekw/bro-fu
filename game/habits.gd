@@ -66,6 +66,8 @@ const TABLE := {
 	&"jolly": [true, false, false],
 	# While the canyon lies on its back: the odds of doing nothing, hopping, dashing or hitting back at what comes at them.
 	&"answers": [[0.7, 0.15, 0.1, 0.05], [0.4, 0.2, 0.2, 0.2], [0.2, 0.25, 0.25, 0.3]],
+	# And whether they do any of that about somebody's boots over their head.
+	&"looks_up": [false, false, true],
 }
 
 var late: int
@@ -92,6 +94,7 @@ var heeds: float
 var ambles: bool
 var jolly: bool
 var answers: Array
+var looks_up: bool
 
 ## How much longer they don't know where their own sword is.
 var puzzled := 0.0
