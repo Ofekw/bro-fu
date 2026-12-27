@@ -1278,7 +1278,7 @@ func _noon() -> void:
 	ears = duel.ears
 	for i: int in 2:
 		duel.game.fighters[i].sword.drop(Vector2(500 + 280 * i, Stage.FLOOR - 40))
-	duel.game.elapsed = Series.WARNING - 0.5
+	duel.game.elapsed = duel.game.countdown - 0.5
 	duel.run(40)
 	var clock: AudioStreamPlayer2D = ears.get(&"_groups")[&"round"][-1]
 	var level := clock.volume_db
@@ -1334,10 +1334,10 @@ func _noon() -> void:
 		var music: Node = ears.get(&"_music")
 		if story == "a fall":
 			duel.game.arena.world = Rules.World.TILT
-		duel.game.elapsed = Series.SHRINK - 1.0
+		duel.game.elapsed = duel.game.sudden - 1.0
 		for i: int in 60:
 			ears.tick(STEP, duel.game)
-		duel.game.elapsed = Series.SHRINK
+		duel.game.elapsed = duel.game.sudden
 		ears.event(&"sudden", -1, -1, Vector2.ZERO, 0)
 		var heard: Array[Vector4] = []
 		var beats: Array[float] = []

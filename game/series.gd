@@ -53,6 +53,8 @@ const PINGS := 2
 # the latest, but never this early in a round.
 const WATCH := 10.0
 const TOO_SOON := 12.0
+# When it comes in a duel, where it's the same two chasing each other all the time.
+const DUEL_ENDS := 18.0
 const HEADS_UP := 1.0
 # How long before a wait is over a press already counts.
 const EARLY := 0.10
@@ -366,8 +368,8 @@ func _open_map() -> void:
 	elapsed = 0.0
 	edge = 0.0
 	closing = false
-	walls_from = SHRINK
-	_next_surge = SHRINK
+	walls_from = DUEL_ENDS if rules.swords and players.size() == 2 else SHRINK
+	_next_surge = walls_from
 	_spiked = 0
 	coming = Rules.World.NORMAL
 	coming_in = 0.0

@@ -321,7 +321,7 @@ func _check_called() -> void:
 	_pair(Vector2(-150, 0), Vector2(60, 0), [PLATEAU])
 	var body := _game.fighters[0]
 	body.sword.drop(MIDDLE + Vector2(300, 100))
-	_game.elapsed = Series.SHRINK - 0.5
+	_game.elapsed = _game.walls_from - 0.5
 	_ticks(25)
 	if body.sword.state != Sword.State.STUCK:
 		_fail("A sword they've dropped is in state %d" % body.sword.state)
@@ -337,7 +337,7 @@ func _check_ropes() -> void:
 	for dashes: bool in [false, true]:
 		_pair(Vector2(-Series.RING + 10, 0), Vector2(150, 0))
 		var body := _game.fighters[0]
-		_game.elapsed = Series.SHRINK + 9.0
+		_game.elapsed = _game.walls_from + 9.0
 		_steer(0, Vector2.LEFT)
 		if dashes:
 			_press(0, Controls.DODGE)

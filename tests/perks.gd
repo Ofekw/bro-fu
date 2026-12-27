@@ -458,7 +458,7 @@ func _check_blades() -> void:
 
 		# In sudden death that would be the end of them, and nobody dies in a clash.
 		_pair(46, kit)
-		_game.elapsed = Series.SHRINK
+		_game.elapsed = _game.sudden
 		for id: int in 2:
 			_aim(id, Vector2(1 - 2 * id, 0))
 			_press(id, Controls.ATTACK)

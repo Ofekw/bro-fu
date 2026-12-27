@@ -699,7 +699,7 @@ func _check_restless(mode: Series.Mode) -> void:
 		var arena := game.arena
 		for tick: int in WAIT:
 			arena.work()
-		var told := _heard(game, rules.seconds if timed else Series.SHRINK)
+		var told := _heard(game, rules.seconds if timed else game.walls_from)
 		var kind: int = told[0][3] if told else NORMAL
 		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
 		if story != [[&"omen", -1, kind], [&"world", -1, kind], [&"turned", -1, kind]] or arena.world != kind or arena.world_left != INF:
@@ -952,9 +952,9 @@ func _check_falls() -> void:
 			_ticks(game, roundi(out / STEP))
 			game.fighters[3].hp = 0
 			window = Vector2.ONE * (out + Arena.AFTERSHOCK)
-		var told := _heard(game, Series.WARNING)
+		var told := _heard(game, game.countdown)
 		game.elapsed = 2.0
-		told.append_array(_heard(game, Series.WARNING))
+		told.append_array(_heard(game, game.countdown))
 		var arena := game.arena
 		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
 		if story != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT]] or not arena.lies or arena.world_left != INF:

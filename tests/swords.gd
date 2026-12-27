@@ -604,7 +604,7 @@ func _check_last_duel() -> void:
 		_pair(300)
 		var body := _game.fighters[0]
 		body.sword.drop(Vector2(300, Stage.FLOOR - 40))
-		_game.elapsed = Series.SHRINK - 0.5
+		_game.elapsed = _game.walls_from - 0.5
 		_ticks(25)
 		if "recall 0" in _said:
 			_fail("A lost sword flies home before the walls move: %s" % [_said])
@@ -624,7 +624,7 @@ func _check_last_duel() -> void:
 	for late: bool in [false, true]:
 		for both: bool in [false, true]:
 			_pair(50)
-			_game.elapsed = Series.SHRINK + (0.1 if late else -1.0)
+			_game.elapsed = _game.walls_from + (0.1 if late else -1.0)
 			_slash_at(0)
 			if both:
 				_slash_at(1)
@@ -632,18 +632,18 @@ func _check_last_duel() -> void:
 			var wanted := "clash 0>1" if both else "ko 0>1 slash" if late else "disarm 0>1"
 			if _said[-1] != wanted or _dead() != int(late and not both):
 				_fail("%.1f s before the walls start, a slash%s: %s" % [
-					Series.SHRINK - _game.elapsed, " at a slash" if both else "", _said])
+					_game.walls_from - _game.elapsed, " at a slash" if both else "", _said])
 	_disarms = false
 
 	_pair(300)
 	var middle := _game.arena.width * 0.5
 	for wait: float in [9.0, Series.STAND_OFF - 0.5]:
-		_game.elapsed = Series.SHRINK + wait
+		_game.elapsed = _game.walls_from + wait
 		_ticks(2)
 		if not is_equal_approx(_game.edge, middle - Series.RING) or _game.closing or _dead():
 			_fail("%.1f s after they've started, the walls are %.0f px from the middle and %d are dead" % [
 				wait, middle - _game.edge, _dead()])
-	_game.elapsed = Series.SHRINK + Series.STAND_OFF + 8.0
+	_game.elapsed = _game.walls_from + Series.STAND_OFF + 8.0
 	_ticks(2)
 	if _game.edge < middle - Series.RING + 10 or not _game.closing:
 		_fail("The walls never move on")
@@ -657,7 +657,7 @@ func _check_last_duel() -> void:
 	# Only swords that end up behind the walls come home by themselves after that.
 	for x: float in [300.0, 600.0]:
 		_pair(300)
-		_game.elapsed = Series.SHRINK + 9.0
+		_game.elapsed = _game.walls_from + 9.0
 		_ticks(2)
 		_game.fighters[1].sword.drop(Vector2(x, Stage.FLOOR - 40))
 		_said.clear()
@@ -677,7 +677,7 @@ func _check_last_duel() -> void:
 		var shown := func(x: float) -> float:
 			var focus := (_game.arena.view.affine_inverse() * (Arena.SCREEN * 0.5)).x
 			return wrapf(x - focus, -width * 0.5, width * 0.5)
-		_game.elapsed = Series.SHRINK - STEP
+		_game.elapsed = _game.walls_from - STEP
 		var off: float = shown.call(middle)
 		var spot: float = shown.call(_game.fighters[0].pos.x)
 		for tick: int in ceili((Series.CENTRE + 0.1) / STEP):
@@ -692,11 +692,11 @@ func _check_last_duel() -> void:
 				off, shown.call(middle)])
 
 
-# Whoever is out first waits 10 s for sudden death at the most, though it never comes before 12 s. The countdown, the walls
-# and the swords that fly home all come with it.
+# Whoever is out first waits 10 s for sudden death at the most, though it never comes before 12 s, and in a duel it always
+# comes after 18 s. The countdown, the walls and the swords that fly home all come with it.
 func _check_watch() -> void:
-	for wait: Array in [[1.0, 12.0], [6.0, 16.0], [15.0, 22.0], [INF, 22.0]]:
-		_company(5, Rules.Skill.CRACKED)
+	for wait: Array in [[1.0, 12.0, 4], [6.0, 16.0, 4], [15.0, 22.0, 4], [INF, 22.0, 4], [INF, 22.0, 3], [INF, 18.0, 2]]:
+		_company(5, Rules.Skill.CRACKED, Series.Mode.LAST, false, wait[2])
 		_ticks(80)
 		var out: float = wait[0]
 		var starts: float = wait[1]
@@ -713,7 +713,7 @@ func _check_watch() -> void:
 			_game.elapsed = out - STEP
 			_game.fighters[3].hp = 0
 		else:
-			_game.elapsed = 15.0
+			_game.elapsed = starts - 4.0
 		var walls := INF
 		while _game.elapsed < starts + 0.5:
 			if _game.edge > 0.0:
@@ -722,8 +722,8 @@ func _check_watch() -> void:
 				body.sword.drop(far - Vector2(0, 40))
 			_ticks(1)
 		if told != {&"warning":[starts - 3.0], &"sudden":[starts], &"recall":[starts]} or absf(walls - starts) > 0.1:
-			_fail("With somebody out after %.1f s sudden death should come after %.0f s, not like this: %s, walls after %.1f s" % [
-				out, starts, told, walls])
+			_fail("With %d people and one out after %.1f s sudden death should come after %.0f s, not like this: %s, walls after %.1f s" % [
+				wait[2], out, starts, told, walls])
 
 
 # Whoever is out shows their partner the sword they've lost, with either button, twice at the most and not with the presses they
@@ -859,7 +859,7 @@ func _check_ropes() -> void:
 
 	# Nobody is sent out through the other rope when the two are nearly shut.
 	_pair(40)
-	_game.elapsed = Series.SHRINK + Series.STAND_OFF + 10.2
+	_game.elapsed = _game.walls_from + Series.STAND_OFF + 10.2
 	_hold(0, Controls.LEFT)
 	for tick: int in 44:
 		_ticks(1)
@@ -878,7 +878,7 @@ func _check_way_round() -> void:
 				var bumps := [0]
 				for key: int in 4:
 					_pair(800)
-					_game.elapsed = Series.SHRINK + late
+					_game.elapsed = _game.walls_from + late
 					_ticks(2)
 					_game.event.connect(func(kind: StringName, actor: int, _target: int, _at: Vector2, _value: int) -> void:
 						bumps[0] += int(kind == &"boing" and actor == 0))
@@ -898,7 +898,7 @@ func _check_way_round() -> void:
 # Two people once the walls have stopped, the first one 10 px away from the left one.
 func _by_the_wall() -> Fighter:
 	_pair(2 * Series.RING - 20)
-	_game.elapsed = Series.SHRINK + 9.0
+	_game.elapsed = _game.walls_from + 9.0
 	_ticks(2)
 	return _game.fighters[0]
 
@@ -1307,15 +1307,15 @@ func _others(body: Fighter) -> Array:
 	return known
 
 
-# Four computers on a map of the game's own. For Last Man Standing it stays the way up it is.
-func _company(key: int, skill: Rules.Skill, mode := Series.Mode.LAST, lies := false) -> Array[Cpu]:
+# Computers on a map of the game's own. For Last Man Standing it stays the way up it is.
+func _company(key: int, skill: Rules.Skill, mode := Series.Mode.LAST, lies := false, many := 4) -> Array[Cpu]:
 	var inputs := Controls.new()
 	var rules := Rules.new()
 	rules.swords = true
 	rules.restless = mode != Series.Mode.LAST
 	rules.tilt = Rules.Tilt.ALWAYS if lies else Rules.Tilt.NEVER
 	var brains: Array[Cpu] = []
-	for id: int in 4:
+	for id: int in many:
 		inputs.seats[id].assign(Controls.CPU)
 		brains.append(Cpu.new(key, id, skill))
 	_game = Series.new(inputs, key, mode, rules)
