@@ -262,8 +262,10 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 				_ray(at + back * 8, back.angle() + (i - 2) * 0.42, 0.56 - 0.1 * absi(i - 2), 0.8, 240.0, _crew(actor, 0.3), 0.2)
 		&"stomp":
 			_skid(at, up, 0.62, _crew(actor, 0.3))
-		&"clash", &"disarm":
+		&"clash":
 			_clash(at, _body(actor).swing, actor, target)
+		&"disarm":
+			_loosen(_body(target))
 		&"thud":
 			_dust(at, up, 9, 1.7)
 			_smash(at, up)
@@ -378,6 +380,14 @@ func _clash(at: Vector2, swing: Vector2, one: int, other: int) -> void:
 		var way := Vector2.from_angle(TAU * (i + 0.5) / RAYS)
 		var near := one if way.dot(swing) < 0 else other
 		_ray(at, way.angle(), (0.9 if i % 2 else 0.6) * (0.85 + 0.3 * absf(way.dot(swing))), 1.1, 330.0, _crew(near, 0.3), 0.28)
+
+
+# A sword flies out of a hand, with three short rays behind it in the colour of whoever has lost it. They're still on
+# their feet, so nothing bursts out of them as it does in a knockout.
+func _loosen(loser: Fighter) -> void:
+	var way := loser.sword.velocity.normalized()
+	for i: int in 3:
+		_ray(Fall.seen(loser.sword) - way * 28, way.angle() + (i - 1) * 0.5, 0.52 if i == 1 else 0.36, 0.9, 420.0, _crew(loser.id, 0.3), 0.2)
 
 
 # A boot sends a head off this way. The star of that has the colour of whoever did it, and none of it is hot.

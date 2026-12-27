@@ -28,6 +28,8 @@ var in_3d := false
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
 var _flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sparks: Array[Vector3] = []
+# The same for a blade that has knocked another out of a hand, and how high up that was.
+var _rings: Array[Vector4] = []
 # Where something has just blown up: its middle and how far it reaches, whose it was, and how long ago.
 var _blasts: Array[Array] = []
 # Every sword that has been drawn so far, by what's on it, in which order and whose it is, and the sign of every power-up.
@@ -45,18 +47,22 @@ func show_match(bout: Series) -> void:
 	series = bout
 	_flash.fill(0.0)
 	_sparks.clear()
+	_rings.clear()
 	_blasts.clear()
 	if series and not series.event.is_connected(_event):
 		series.event.connect(_event)
 	queue_redraw()
 
 
-func _event(kind: StringName, actor: int, _target: int, at: Vector2, value: int) -> void:
+func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	match kind:
 		&"whistle":
 			_flash[actor] = 0.5
-		&"clash", &"parry", &"disarm":
+		&"clash", &"parry":
 			_sparks.append(Vector3(at.x, at.y, SPARK))
+		&"disarm":
+			var lost := series.fighters[series.players.find(target)].sword
+			_rings.append(Vector4(lost.pos.x, lost.pos.y, lost.height, SPARK))
 		&"boom":
 			_blasts.append([Vector3(at.x, at.y, value), actor, 0.0])
 		&"map":
@@ -73,6 +79,10 @@ func _process(dt: float) -> void:
 		_sparks[i].z -= dt
 		if _sparks[i].z <= 0.0:
 			_sparks.remove_at(i)
+	for i: int in range(_rings.size() - 1, -1, -1):
+		_rings[i].w -= dt
+		if _rings[i].w <= 0.0:
+			_rings.remove_at(i)
 	for i: int in range(_blasts.size() - 1, -1, -1):
 		_blasts[i][2] += dt
 		if _blasts[i][2] >= FLASH:
@@ -118,6 +128,10 @@ func _draw() -> void:
 		draw_circle(middle, size * (0.55 + 0.35 * fade), Color(1, 1, 1, fade))
 	for spark: Vector3 in _sparks:
 		draw_circle(_put(stage, Vector2(spark.x, spark.y), Slopes.HAND), (6.0 + (SPARK - spark.z) * 160.0) * zoom, Color(1, 1, 1, spark.z / SPARK))
+	for ring: Vector4 in _rings:
+		# Hollow and small, because nobody is hurt.
+		draw_arc(_show(stage, Vector2(ring.x, ring.y), ring.z), (8.0 + (SPARK - ring.w) * 90.0) * zoom, 0, TAU, 32,
+				Color(1, 1, 1, ring.w / SPARK), 2.5 * zoom, true)
 
 
 # Where this place on the map shows. A canyon on its back lifts whatever is this many pixels above its lowest ground.
