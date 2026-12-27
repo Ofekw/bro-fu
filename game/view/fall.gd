@@ -251,7 +251,7 @@ func _wade(everyone: Array[Fighter]) -> void:
 		elif body.id not in _steps or _arena.delta(_steps[body.id], at).length() > STEP:
 			_steps[body.id] = at
 			_upland.splash(at)
-			_slam.splash(at)
+			_slam.splash(_arena.nearest(at))
 
 
 # Where everybody's shadow is. It's small and faint while they're high above the ground.
