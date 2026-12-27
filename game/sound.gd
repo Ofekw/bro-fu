@@ -357,6 +357,8 @@ const NEWS := 0.7
 const SHED_WAIT := 0.6
 # The bell for sudden death rings alone for as long as the clock takes from one tick to the next.
 const NOON := 1.0
+# How long it takes to pull the golden sword out of the rock.
+const POPS := 0.15
 # A sword on its way through rock growls this often. If one starts to hum this soon after another, nobody needs to hear both.
 # An extra one that sticks or bounces is hardly worth a sound.
 const BORE_GAP := 0.16
@@ -1156,7 +1158,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# what it earns twice a second.
 		&"fetch" when value == 1:
 			_warn(&"take_gold", NEWS, _spot(at))
-			_music.dip() # Then the band is out, on a beat.
+			_music.dip(POPS) # Then the band is out, on a beat.
 		&"drop":
 			if not _series.job.sword.hot: # Or it has been thrown, and everybody can hear it fly.
 				_soon(&"lost_gold", at, -_soft, 1.0, TICK)

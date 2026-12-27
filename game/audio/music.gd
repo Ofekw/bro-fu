@@ -34,7 +34,7 @@ const LEVEL := -8.8
 const MENU_DB := 5.0
 const FLOAT_DB := 3.0
 # Under the golden sword the band plays on its own, and from further down than under a fallen canyon.
-const STUCK_DB := -6.0
+const STUCK_DB := -3.0
 # The closing layer says by its rhythm that it's nearly over. It doesn't have to be loud.
 const CLOSE_DB := -3.0
 # A kill pushes the music down for at least DIP_TIME, until a beat brings it back.

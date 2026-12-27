@@ -1599,8 +1599,8 @@ func _golden() -> void:
 
 
 # The golden sword is like a cork. As long as nobody has it, the band is stuck in the rock below it, from the start and as soon
-# as somebody loses it. Whoever pulls it out lets them out on a beat, after the first bells of the fanfare for that, and they
-# never lose count. If the canyon lies on them too, they need some time to dig first.
+# as somebody loses it. Whoever pulls it out lets them out on the first beat after it pops, and they never lose count. If the
+# canyon lies on them too, they need some time to dig first.
 func _corked() -> void:
 	var stuck := Vector4(0, 0, 0, db_to_linear(Music.STUCK_DB))
 	for there: bool in [false, true]:
@@ -1612,23 +1612,27 @@ func _corked() -> void:
 		var heard: Array[Vector4] = []
 		var beats: Array[float] = []
 		for i: int in 600:
-			var free := i < 100 or i in range(200, 205) or i in range(310, 400) or i in range(404, 480)
+			var free := i < 95 or i in range(200, 205) or i in range(310, 400) or i in range(404, 470)
 			if not free and not duel.game.job.carrier:
 				duel.ears.event(&"fetch", 0, -1, Stage.MIDDLE, 1)
 			duel.game.job.carrier = null if free else duel.game.fighters[0]
 			duel.ears.tick(STEP, duel.game)
 			heard.append(_layers(music))
 			beats.append(music.get(&"_beat"))
-		var songs := {90: stuck, 190: buried if there else all, 300: all, 320: stuck, 390: stuck, 415: stuck, 470: stuck, 590: all}
+		var songs := {90: stuck, 190: buried if there else all, 300: all, 320: stuck, 390: stuck, 415: stuck, 465: stuck, 590: all}
 		for i: int in songs:
 			if not heard[i].is_equal_approx(songs[i]):
-				_fail("Nobody has the golden sword until 100, from 200 to 205, 310 to 400 and 404 to 480, and on tick %d%s it sounds like %s" % [i, " of a map on its back" if there else "", heard[i]])
-		var out := 480
-		while out < 590 and heard[out].y == 0.0:
-			out += 1
+				_fail("Nobody has the golden sword until 95, from 200 to 205, 310 to 400 and 404 to 470, and on tick %d%s it sounds like %s" % [i, " of a map on its back" if there else "", heard[i]])
 		var beat: float = 60.0 / Music.TEMPOS[music.get(&"_song")] / STEP
-		if out - 480 < 16 or out - 480 > 20 + beat or absf(fposmod(beats[out] + 0.5, 1.0) - 0.5) > 0.1 or not there and heard.slice(205, 300).any(func(layers: Vector4) -> bool: return layers.y == 0.0):
-			_fail("Somebody has the golden sword again from 480 on, and the band is out on tick %d and beat %.2f" % [out, beats[out]])
+		# The first time, the next beat comes too early for them, the second time just in time.
+		for pull: int in ([470] if there else [95, 470]):
+			var out := pull
+			while out < pull + 90 and heard[out].y == 0.0:
+				out += 1
+			if absf(beats[out] - ceilf(beats[pull - 1] + Sound.POPS / STEP / beat)) > 0.1:
+				_fail("Somebody pulls out the golden sword on tick %d and beat %.2f, and the band is out on beat %.2f" % [pull, beats[pull], beats[out]])
+		if not there and heard.slice(205, 300).any(func(layers: Vector4) -> bool: return layers.y == 0.0):
+			_fail("Nobody has the golden sword for five ticks, and the band is gone for longer")
 		for i: int in range(20, beats.size()):
 			if absf(wrapf(beats[i] - beats[i - 1], -1.0, 1.0) - 1.0 / beat) > 0.001:
 				_fail("The band loses count on tick %d, between beat %.2f and %.2f" % [i, beats[i - 1], beats[i]])
