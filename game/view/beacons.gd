@@ -19,8 +19,9 @@ const BREATH := 0.9
 const SWELL := 0.22
 const RISES := 0.18
 const PATIENCE := 0.5
-# The golden sword's light.
+# The golden sword's light, and how far that reaches round whoever has it.
 const GOLDEN := Color("ffb01c")
+const GILDS := 64.0
 
 var _front := Node3D.new()
 var _glows := Part.new(Forms.disc(), 32, Look.glow())
@@ -48,8 +49,18 @@ func tick(dt: float, eye: Vector3) -> void:
 				lost[sword] = _lost.get(sword, 0.0) + dt
 				_shine(sword, lost[sword])
 		_lost = lost
+		for body: Fighter in _series.fighters:
+			if body.hp > 0 and body.sword and body.sword.golden and body.sword.in_hand():
+				_gild(body)
 	for part: Part in _parts:
 		part.finish()
+
+
+# Whoever has the golden sword stands in its light, because everybody is after them.
+func _gild(body: Fighter) -> void:
+	var size := GILDS * (1.0 if _flat.still else 1.0 + SWELL * 0.6 * sin(_clock * TAU / BREATH))
+	for at: Vector2 in _flat.spots(body.center() - Vector2(0, 8 * body.down) + Fall.shift(body), size):
+		_glows.put(Shots._at(Basis.IDENTITY, size, at), Color(GOLDEN, 1.0))
 
 
 func _shine(sword: Sword, since: float) -> void:

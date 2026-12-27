@@ -2856,6 +2856,14 @@ func _blade_light() -> void:
 	var pool := await _shine_of(stage.beacons, other.sword.pos - Vector2(0, 20), Vector2(20, 10))
 	if other.sword.in_hand() or wasted.w or pool.w < 120 or pool.y < pool.x + 0.1:
 		_fail("A sword that sticks in the floor should lie in green light and nothing else (%d and %d pixels, %s)" % [pool.w, wasted.w, pool])
+	# Whoever has the golden sword stands in its light.
+	for golden: bool in [false, true]:
+		hunter.sword = Main.Fighter.Sword.new(hunter.id, bout.arena)
+		hunter.sword.golden = golden
+		stage.tick(1.0 / 60, false)
+		var light := await _shine_of(stage.beacons, hunter.center(), Vector2(60, 60))
+		if (light.w > 2000) != golden or (golden and light.x < light.z + 0.1):
+			_fail("P3 should stand in golden light only with the golden sword (%s: %s)" % [golden, light])
 	Main.Bindings.swords = false
 
 
