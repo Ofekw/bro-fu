@@ -671,7 +671,8 @@ func _bites(sword: Sword) -> bool:
 func _turn_back(sword: Sword, body: Fighter) -> void:
 	sword.call_home(true)
 	sword.mark(body.id)
-	_bout().event.emit(&"recall", sword.owner, -1, sword.pos, 1)
+	# Nobody has called it.
+	_bout().event.emit(&"recall", sword.owner, -1, sword.pos, 2)
 
 
 func _catch(sword: Sword, body: Fighter) -> void:

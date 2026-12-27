@@ -215,8 +215,8 @@ class Ledger:
 	var _posts := {}
 	# How often each of these happened in a sword fight.
 	var blades := {"slash":0, "draw":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0,
-		"disarm":0, "whistle":0, "ping":0, "perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0, "pit":0,
-		"tumble":0, "kip":0}
+		"disarm":0, "whistle":0, "ping":0, "perk":0, "unperk":0, "prize":0, "recall":0, "hook":0, "unhook":0, "ricochet":0, "hum":0,
+		"boom":0, "pit":0, "tumble":0, "kip":0}
 	# Every time someone was without their sword: for how long, and whether they fetched it, went down or the round was over.
 	var strays: Array[Dictionary] = []
 	var _bare := {}
