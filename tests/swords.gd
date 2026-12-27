@@ -15,7 +15,7 @@ const Sword = preload("res://game/sword.gd")
 
 const STEP := 1.0 / 60
 # How many ticks after the press a slash kills.
-const LANDS := 5
+const LANDS := 3
 # How far two people who dash at each other get, with both dashes together.
 const DASHED := 300.0
 
@@ -89,6 +89,7 @@ func _initialize() -> void:
 	Bindings.swords = true
 	_check_slashes_meet()
 	_check_slash()
+	_check_slash_help()
 	_check_throw()
 	_check_draw()
 	_check_leap()
@@ -202,6 +203,37 @@ func _check_slash() -> void:
 	_expect("A second slash that's pressed too early", ["slash 0"])
 	_ticks(8)
 	_expect("A second slash that's pressed too early, later on", ["slash 0", "slash 0"])
+
+
+# From a gamepad it turns to somebody right beside them if it would go past, even if they're a step too far away. But not all the
+# way round, not through rock, and not away from a sword that's flying at them. A mouse is good enough without that.
+func _check_slash_help() -> void:
+	for apart: float in [50.0, 78.0]:
+		for off: float in [-2.0, -1.4, 1.4, 2.0]:
+			_pair(apart)
+			_slash_beside(0, off)
+			_ticks(12)
+			_expect("A slash %.1f beside somebody %d px away" % [off, apart], ["slash 0", "ko 0>1 slash"])
+	for why: String in ["with a mouse", "with rock in between", "who's behind them", "who's in its way as it is"]:
+		_pair(50)
+		var off := 3.0 if why == "who's behind them" else 1.0 if why == "who's in its way as it is" else 2.0
+		if why == "with a mouse":
+			_game.controls.seats[0].assign(Controls.WASD)
+		if why == "with rock in between":
+			Stage.rock(_game.arena, Vector2(632, Stage.FLOOR - 64), Vector2(648, Stage.FLOOR))
+		_slash_beside(0, off)
+		var way := _game.controls.seats[0].aim
+		_ticks(1)
+		if _game.fighters[0].swing.distance_to(way) > 0.01:
+			_fail("A slash %.1f beside somebody %s turns from %v to %v" % [off, why, way, _game.fighters[0].swing])
+
+	_pair(50)
+	var body := _game.fighters[0]
+	_game.fighters[1].sword.fly(body.center() + Vector2(-130, 0), Vector2.RIGHT, 0.0)
+	_slash_beside(0, 2.1)
+	_ticks(12)
+	if body.hp <= 0 or "clash 0>1" not in _said:
+		_fail("With somebody beside them a slash doesn't meet the sword that's flying at them: %s" % [_said])
 
 
 # It flies straight, gets whoever it hits, sticks where it lands, and only its owner can have it back.
@@ -1562,6 +1594,14 @@ func _release(id: int, bit: int) -> void:
 
 func _slash_at(id: int) -> void:
 	_aim(id)
+	_press(id, Controls.ATTACK)
+
+
+# This far past them, in radians.
+func _slash_beside(id: int, off: float) -> void:
+	_aim(id)
+	var seat := _game.controls.seats[id]
+	seat.aim = seat.aim.rotated(-off)
 	_press(id, Controls.ATTACK)
 
 

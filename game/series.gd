@@ -103,8 +103,9 @@ const LOSS := Vector2(280, 460)
 const DISARM_LOSS := Vector2(280, 720)
 # It starts this far from their middle: towards whoever did it, and up.
 const LOOSE := Vector2(24, 26)
-# A throw from a gamepad turns this far towards a rival, in radians.
+# A throw from a gamepad turns this far towards a rival, in radians, and a slash this much further than it cuts anyway.
 const THROW_HELP := 0.2
+const SLASH_HELP := 1.05
 
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
 
@@ -1631,7 +1632,9 @@ func _call_back(body: Fighter, dt: float) -> void:
 func _handle(body: Fighter, dt: float) -> void:
 	match body.wield(dt, controls.seats[body.id]):
 		Fighter.Blade.SLASH:
-			var rival := nearest_rival(body)
+			var rival := _help_slash(body)
+			if not rival:
+				rival = nearest_rival(body)
 			if rival and body.cuts(rival.center(), Fighter.STEP_ROOM) and not body.cuts(rival.center()):
 				body.step_in()
 			if perks:
@@ -1646,6 +1649,43 @@ func _handle(body: Fighter, dt: float) -> void:
 				perks.throw(body.sword)
 			event.emit(&"throw", body.id, -1, body.center(), 1)
 			_let_go(body)
+
+
+# The way they run is also the way they slash, and that's hard to get right with a stick when somebody's right beside them. So
+# a slash that would go past everyone turns to whoever it misses by the least. Returns who that is.
+func _help_slash(body: Fighter) -> Fighter:
+	if controls.seats[body.id].source < 0 or _sends_back(body):
+		return null
+	var best := body.sword.arc + SLASH_HELP
+	var way := Vector2.ZERO
+	var whom: Fighter
+	for rival: Fighter in fighters:
+		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0 or rival.aloft():
+			continue
+		if body.cuts(rival.center()):
+			return null
+		var bit := body.in_reach(rival.center(), Fighter.STEP_ROOM)
+		if not bit.is_finite():
+			continue
+		var off := absf(body.swing.angle_to(bit))
+		if off < best:
+			best = off
+			way = bit
+			whom = rival
+	if whom:
+		body.turn_to(way.normalized())
+	return whom
+
+
+# Whether the slash they've just begun is about to meet a sword that's flying at them.
+func _sends_back(body: Fighter) -> bool:
+	for sword: Sword in swords:
+		var gap := arena.delta(sword.pos, body.center())
+		if sword.hot and side_of(sword.by) != body.side and sword.velocity.dot(gap) > 0.0 \
+				and gap.length() <= body.sword.reach + sword.velocity.length() * Sword.SLASH_TIME \
+				and absf(body.swing.angle_to(-gap)) <= Sword.GUARD:
+			return true
+	return false
 
 
 # A stick is hard to aim with, so a throw that's nearly right gets there.

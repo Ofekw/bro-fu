@@ -133,7 +133,7 @@ const BLADE_SOON := 0.11
 const SHARP := 0.5
 # How far ahead to look before a slash, how much further than it reaches to start one, how close to jab, and how long
 # it takes to make up our mind.
-const SLASH_LEAD := 0.08
+const SLASH_LEAD := 0.05
 const SLASH_ROOM := 14.0
 const JAB_RANGE := 70.0
 const DRAW_TIME := Vector2(0.05, 0.3)
@@ -676,6 +676,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	if rival and _strikes(stage, body, seat, rival):
 		return
+	if rival and body.slashing():
+		_sees_through(stage, body, seat, rival)
+		return
 	if not armed and _slips_in(stage, body, seat):
 		return
 	if _keen and _overhead(game, body, not armed):
@@ -906,6 +909,14 @@ func _blade_comes(game: Series, body: Fighter) -> Sword:
 	return null
 
 
+# Stay with a slash until the blade has come round: no turning away, no dash, and no running past them either.
+func _sees_through(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -> void:
+	var gap := stage.delta(body.center(), rival.center())
+	var side := signf(gap.x) if absf(gap.x) > body.sword.reach * 0.5 else 0.0
+	seat.button(Controls.LEFT, side < 0.0)
+	seat.button(Controls.RIGHT, side > 0.0)
+
+
 # Slash or jab at them once they're close enough, though not at once: nobody's that quick.
 func _strikes(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -> bool:
 	var armed := body.sword.in_hand()
@@ -927,7 +938,7 @@ func _strikes(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) 
 		_draw_on = INF
 	_dare_at = INF
 	if armed:
-		_back_until = _clock + _rng.randf_range(BACK_OFF.x, BACK_OFF.y) * _habits.back_off
+		_back_until = _clock + Sword.SLASH_TIME / body.sword.pace + _rng.randf_range(BACK_OFF.x, BACK_OFF.y) * _habits.back_off
 	seat.aim = gap.normalized()
 	seat.button(Controls.ATTACK, true)
 	return true

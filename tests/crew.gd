@@ -716,7 +716,7 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 				body.facing = signf(way.x)
 			# When it hits them, how far away they are, how far beside where he aims, and whether that was the last hit of the map,
 			# because then the rules put every sword away in the same moment.
-			for hit: Vector4 in [Vector4(5, 50, 0, 0), Vector4(5, 24, 0.9, 0), Vector4(7, 50, -0.9, 1), Vector4(9, 24, 0, 0), Vector4(9, 50, 0.9, 0)]:
+			for hit: Vector4 in [Vector4(3, 50, 0, 0), Vector4(3, 24, 0.9, 0), Vector4(6, 50, -0.9, 1), Vector4(9, 24, 0, 0), Vector4(9, 50, 0.9, 0)]:
 				turn += 1
 				var far := hit.y * (1.5 if Perk.GIANT in kit else 1.0)
 				arena.world = Rules.World.NORMAL

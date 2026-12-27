@@ -700,6 +700,8 @@ class Person extends Late:
 	# How often it slashes at somebody who comes close, and by how many seconds it gets the moment wrong.
 	const EAGER := 0.9
 	const TIMING := 0.08
+	# How many seconds until it slashes again.
+	const PAUSE := Vector2(0.4, 0.9)
 	# How often it presses Jump at the right moment when it falls into a pit.
 	const KIPS := 0.5
 
@@ -711,6 +713,7 @@ class Person extends Late:
 		super(key, id)
 		_habits.eager = EAGER
 		_habits.timing = TIMING
+		_habits.set(&"pause", PAUSE) # capture.py plays older versions with this file too, and they don't have it.
 		_habits.kips = KIPS
 
 

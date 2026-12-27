@@ -989,7 +989,7 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_regained = REGAINED
 	elif body.lock > 0.0:
 		# Blade to blade, straight in front, and both of them push.
-		swipe = (0.40 if Perk.DOUBLE in _kit and not _two else 0.53) + 0.02 * sin(body.lock * 200.0)
+		swipe = (0.21 if Perk.DOUBLE in _kit and not _two else 0.31) + 0.02 * sin(body.lock * 200.0)
 		_slip = 0.0
 		_facing = body.swing
 		_spent = 0.0

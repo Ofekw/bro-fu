@@ -851,9 +851,18 @@ func slashing() -> bool:
 
 ## Whether their slash gets to someone whose middle is here, or would with this much more reach.
 func cuts(at: Vector2, room := 0.0) -> bool:
+	var bit := in_reach(at, room)
+	return bit.is_finite() and _ahead(bit, sword.arc)
+
+
+## Where the closest part of someone is whose middle is here, as seen from their own middle, if a slash that way would get to
+## it with this much more reach. INF if not.
+func in_reach(at: Vector2, room := 0.0) -> Vector2:
 	var bit := _nearest_bit(at)
-	return bit.length() <= sword.reach + room + _girth() and _ahead(bit, sword.arc) \
-		and stage.shot_cover(center(), bit, 0.0, false, false, hand_level()).fraction > 1
+	if bit.length() > sword.reach + room + _girth() \
+			or stage.shot_cover(center(), bit, 0.0, false, false, hand_level()).fraction <= 1:
+		return Vector2.INF
+	return bit
 
 
 ## Whether their slash is in the way of someone whose middle is here.

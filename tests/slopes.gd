@@ -394,7 +394,7 @@ func _check_lost() -> void:
 			gone += STEP
 		backs.append(gone)
 	backs.sort()
-	if backs[5] < 0.45 or backs[11] > 3.5:
+	if backs[5] < 0.45 or backs[11] > 4.0:
 		_fail("Half of the computers have a sword they've just lost back after %.2f s, and all of them after %.1f s" % [backs[5], backs[11]])
 
 

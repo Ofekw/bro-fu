@@ -25,7 +25,7 @@ These are the defaults. Every player can change their own in **Settings → Cont
 
 **Your sword is your armor.** A cut knocks it out of your hand, and without it the next cut is the end. Only you can take yours back, by touching it. While it's far away, the small arrow in front of you points to it. Until you have it again you fight with your hands: a punch or a jump on somebody's head knocks them down and costs them their sword, but never their head. One you've only just caught holds once, so nobody loses theirs twice in a row. Your ears and your pad tell you which it was: a lost sword clanks and whirls away, a fist only smacks, and boots honk.
 
-**Slash** cuts whoever is right in front of you and takes a bite out of the rock. Two swords that meet clash, and nobody gets hurt. A slash at the right moment sends a flying sword back where it came from.
+**Slash** cuts whoever is right in front of you and takes a bite out of the rock. On a pad it also turns to somebody right beside you when you point past them. Two swords that meet clash, and nobody gets hurt. A slash at the right moment sends a flying sword back where it came from.
 
 **Throw** takes your arm back and lets the sword fly when you let go, until it sticks in something. Hold **Throw** again and it flies back to your hand, straight through the rock, and cuts whoever is in its way. One that was knocked out of your hand doesn't come: that one you have to fetch.
 

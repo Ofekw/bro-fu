@@ -1081,7 +1081,7 @@ func slash(t: float, by := 1.0) -> void:
 		return
 	var out := pictured(Vector3(flat.x, flat.y, 0)) * 0.46
 	var back := Vector3(-0.36, -0.20, -0.12).normalized() * 0.48
-	_ease(OFF_X, out.lerp(back, smoothstep(0.30, 0.65, t)), Vector3(-0.2, -1.0, 0.3), by)
+	_ease(OFF_X, out.lerp(back, smoothstep(0.08, 0.43, t)), Vector3(-0.2, -1.0, 0.3), by)
 	dials[OPEN] = lerpf(dials[OPEN], 0.0, by)
 
 
