@@ -1,9 +1,9 @@
 """Measures how easy a busy fight between four players is to follow from the couch.
 
     python tools\\clutter.py gate OUT                                  does your working tree pass, next to main?
-    python tools\\clutter.py draw OUT --swords                         the busiest moments of your working tree
-    python tools\\clutter.py draw OUT --swords --rev=origin/main       the same for another version
-    python tools\\clutter.py draw NEW --swords --like=OLD              the very same moments as in another set
+    python tools\\clutter.py draw OUT                                  the busiest moments of your working tree
+    python tools\\clutter.py draw OUT --rev=origin/main                the same for another version
+    python tools\\clutter.py draw NEW --like=OLD                       the very same moments as in another set
     python tools\\clutter.py show OLD NEW                              the numbers of some sets, side by side
     python tools\\clutter.py pack OUT                                  turns the pictures into a test for a judge
     python tools\\clutter.py mark PACK                                 marks what the judge wrote
@@ -671,10 +671,10 @@ def run_draw(arguments):
     out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     chosen = {name: getattr(arguments, name) for name in ("mode", "seats", "rules", "set", "seconds", "drive")}
-    if arguments.swords:
-        chosen["rules"] = ",".join(filter(None, ["swords:true", chosen["rules"]]))  # filter(None, ...) drops empty texts.
     chosen["hide"] = [thing for thing in arguments.hide.split(",") if thing]
     like = read(Path(arguments.like)) if arguments.like and ":" not in arguments.like[2:] else None
+    if not arguments.guns and (chosen["rules"] or not like):  # Left alone, it plays by the rules of the set it's like.
+        chosen["rules"] = ",".join(filter(None, ["swords:true", chosen["rules"]]))  # filter(None, ...) drops empty texts.
     if like:
         # ** copies the entries in, and later ones win.
         chosen = {**like["chosen"], **{name: chosen[name] or like["chosen"][name] for name in ("rules", "set")},
@@ -877,7 +877,7 @@ def run_gate(arguments):
     """Draws the same moments from two versions and says whether the newer one is as easy to follow."""
     out = arguments.out.resolve()
     rev = arguments.rev or origin()
-    game = [] if arguments.guns else ["--swords"]
+    game = ["--guns"] if arguments.guns else []
     more = [f"--drive={flag}" for flag in arguments.drive] + [f"--moments={arguments.moments}", f"--rules={arguments.rules}"]
 
     def make(name, *flags):
@@ -1174,7 +1174,8 @@ def options():
     make = commands.add_parser("draw", help="draw and measure the busiest moments")
     make.add_argument("out", type=Path, help="folder for the sheets and the numbers")
     make.add_argument("--rev", help="measure this commit or branch instead of the working tree")
-    make.add_argument("--swords", action="store_true", help="the sword game, the same as --rules=swords:true")
+    make.add_argument("--guns", action="store_true", help="the gun game instead of the sword game")
+    make.add_argument("--swords", action="store_true", help="the sword game, which it is anyway")
     make.add_argument("--moments", type=int, default=16, help="how many to keep, as many by day as by night (default 16)")
     make.add_argument("--seeds", default=SEEDS, help="the matches to look for them in")
     make.add_argument("--light", default="day,night")
