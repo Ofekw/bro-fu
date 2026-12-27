@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_check_fall()
 	_check_computers()
 	_check_hunt()
+	_check_bare()
 	_check_calls()
 	_check_matches()
 	quit(int(_failed))
@@ -448,6 +449,16 @@ func _check_pits() -> void:
 		if under > 75 or Slopes.sunk(body) or relief.pit_at(body.center()) or not body.ground:
 			_fail("With a %s into a pit they're down there for %.2f s, and then %.0f px high at %s" % [how, under * STEP, body.height,
 				_game.arena.delta(MIDDLE, body.center())])
+	# A blow that's only roughly at one sends them in as well.
+	for turn: int in [0, 50, 75]:
+		_pair(Vector2(-47, 0), Vector2.ZERO)
+		_dig_pit(Vector2.from_angle(deg_to_rad(turn)) * 90.0)
+		_game.fighters[0].sword.drop(MIDDLE + Vector2(-300, 200))
+		_aim(0)
+		_press(0, Controls.ATTACK)
+		_ticks(60)
+		if (&"tumble" in _said) != (turn < 57):
+			_fail("A punch that goes %d degrees past the middle of a pit %s them in" % [turn, "sends" if &"tumble" in _said else "doesn't send"])
 	# Nobody starts in one.
 	var newcomer := Fighter.new(1, 1, MIDDLE + Vector2(20, 5), _game.arena)
 	if _game.arena.relief.pit_at(newcomer.center()) or newcomer.height != 0.0:
@@ -487,6 +498,9 @@ func _check_pit_swords() -> void:
 			break
 	if Slopes.sunk(climber) or not climber.sword.in_hand():
 		_fail("They get out of a pit past their sword and don't have it")
+	climber.sword.plant(MIDDLE + Vector2(5, 3))
+	if _game.arena.relief.pit_at(climber.sword.pos):
+		_fail("A sword that's put up over a pit stands in it")
 	_pair(Vector2(-200, 0), Vector2(300, 200))
 	_equip(0, Perks.Perk.BLAST)
 	_game.controls.seats[0].aim = Vector2(5, -1).normalized()
@@ -766,6 +780,24 @@ func _check_hunt() -> void:
 		caught += int(_game.fighters.any(func(body: Fighter) -> bool: return body.ko_how == &"walls"))
 	if caught > 1:
 		_fail("The walls get somebody in %d of 12 duels" % caught)
+
+
+# Without its sword a computer jumps on the head of somebody close by, or punches them into a pit that's behind them.
+func _check_bare() -> void:
+	for pit: bool in [false, true]:
+		var many := 0
+		for key: int in 12:
+			_pair(Vector2(-70, 0), Vector2.ZERO)
+			if pit:
+				_dig_pit(Vector2(70, 0))
+			_game.fighters[0].sword.drop(MIDDLE + Vector2(-400, 200))
+			var brain := Cpu.new(key, 0)
+			for tick: int in 120:
+				brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+				_ticks(1)
+			many += int((&"tumble" if pit else &"boop") in _said)
+		if many < 6:
+			_fail("Without a sword only %d of 12 computers %s somebody close by" % [many, "send" if pit else "jump on"])
 
 
 # If its throw only just misses somebody, a computer makes the sword blow up or turn round right there. While one comes home

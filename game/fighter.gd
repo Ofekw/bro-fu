@@ -601,7 +601,7 @@ func stagger(way: Vector2, force := 330.0, time := REEL_TIME) -> void:
 	coast = 0.0
 	if stage.lies:
 		_shove = 0.0
-		_cast_step = way * force
+		_cast_step = Slopes.thrown(self, way, force) * force
 		velocity = Vector2.ZERO
 		rising = 146.0
 	else:

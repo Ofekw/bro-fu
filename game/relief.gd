@@ -33,12 +33,18 @@ const _TRIES := 80
 const PIT := 44.0
 const DEEP := 40.0
 # There's a pit for every so many columns. They're this far apart, and this far from any rock.
-const _SHARE := 48
+const _SHARE := 40
 const _APART := 200.0
 const _FOOT := 52.0
+# The last two fight it out in the middle, so there's one with its edge this close to that if there's room. It takes this
+# share of the way out from there at most.
+const _CENTRAL := 110.0
+const _INWARD := 0.3
 # With so many cells of rock gone from a square of this many each way, whoever cut them away gets a pit right there.
 const _WORN := 14
 const _SQUARE := 9
+# How far a hill in the open stays clear of a pit's edge.
+const _CLEAR := 24.0
 # How far from there it can be, and how many of the last cuts to look through.
 const _BESIDE := 96
 const _CUTS := 60
@@ -279,14 +285,17 @@ func _sink_pits() -> void:
 	# With dice of its own, so that the hills are where they'd be without any pits.
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(_dice.seed)
-	var size := Vector2(ground.columns, ground.rows) * Ground.CELL - Vector2.ONE * 2 * _INSIDE
+	var size := Vector2(ground.columns, ground.rows) * Ground.CELL
+	var middle := ground.origin + size * 0.5
 	for i: int in _TRIES:
 		if pits.size() >= wanted:
 			return
-		var spot := ground.origin + Vector2.ONE * _INSIDE + Vector2(dice.randf(), dice.randf()) * size
-		# Out in the open at first, and further on right below a cliff as well.
-		if _has_room(spot, _FOOT + (16.0 if i < _TRIES / 2 else 0.0), _APART):
-			pits.append(Pit.new(spot, PIT))
+		var way := (Vector2(dice.randf(), dice.randf()) - Vector2.ONE * 0.5) * (size - Vector2.ONE * 2 * _INSIDE)
+		if i < _TRIES / 2 and not pit_at(middle, _CENTRAL):
+			way *= _INWARD
+		# Out in the open at first, and then right below a cliff as well.
+		if _has_room(middle + way, _FOOT + (16.0 if i % (_TRIES / 2) < _TRIES / 4 else 0.0), _APART):
+			pits.append(Pit.new(middle + way, PIT))
 
 
 # How many cells of rock people have cut away round a place.
@@ -369,7 +378,7 @@ func _is_dug(middle: Vector2i, reach: Vector2, lean: float) -> bool:
 	var side := float(_BLOCK * Ground.CELL)
 	for pit: Pit in pits:
 		var way := off(pit, ground.origin + (Vector2(middle) + Vector2.ONE * 0.5) * side) / side
-		if (way.rotated(-lean) / (reach + Vector2.ONE * (pit.radius + 24.0) / side)).length() < 1.0:
+		if (way.rotated(-lean) / (reach + Vector2.ONE * (pit.radius + _CLEAR) / side)).length() < 1.0:
 			return true
 	return false
 

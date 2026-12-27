@@ -20,9 +20,10 @@ const GRASP := 44.0
 const GIRTH := 11.0
 ## How close to somebody's middle boots have to come down to land on their head.
 const TREAD := 28.0
-# Whoever hops at somebody comes down on their head if they'd have missed it by no more than this, and by this much more for
-# every pixel they jump off from higher up.
-const HOMES := 46.0
+# Whoever hops at somebody comes down on their head if they'd have missed it by no more than this, or this if they don't
+# steer, and by this much more for every pixel they jump off from higher up.
+const HOMES := 60.0
+const HOMES_IDLE := 46.0
 const HOMES_HIGH := 0.4
 # How hard they can turn in the air for that, and how fast they get.
 const PULL := 2200.0
@@ -74,9 +75,13 @@ const HARD := -285.0
 const FOOTING := 0.35
 # The deeper down, the closer to the middle they are. At the bottom it's this much at most, or the edge would hide them.
 const BED := 16.0
-# How fast a throw that takes somebody over a pit wears off there. They stop in the air and drop, for so long at least.
+# How fast a throw that takes somebody over a pit wears off there. They stop in the air and drop, for so long at least. This
+# close to its edge they slide in.
 const HOLD := 9000.0
 const CAUGHT := 0.3
+const SLIP := 20.0
+## A blow sends people into a pit if its middle is no further off the way they're thrown than this, in radians.
+const STRAY := 1.0
 # How far past its edge a jump out of a pit goes up, and how fast a dash takes them up its side.
 const OVER := 10.0
 const CLIMB := 1400.0
@@ -144,6 +149,8 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 			motion = Fighter.Move.JUMP
 	if pit:
 		_catch(body, dt)
+	elif body.daze > 0.0 or body.reel > 0.0:
+		_slip(body)
 	var travel := (body.velocity + Vector2(body._shove, 0) + body._cast_step) * dt
 	if body.ground and not pit and (body.lunge > 0.0 or body.slashing()):
 		# A slash or a punch of their own doesn't take anybody into a pit. It takes them along its edge.
@@ -198,6 +205,27 @@ static func _catch(body: Fighter, dt: float) -> void:
 	body._shove = move_toward(body._shove, 0.0, HOLD * dt)
 
 
+## The way a blow throws somebody it sends off this fast. If there's a pit roughly there and it's not too far, they go into it.
+static func thrown(body: Fighter, way: Vector2, speed: float) -> Vector2:
+	var far := speed * speed / (2.0 * Fighter.IMPULSE_DECAY)
+	for pit: Relief.Pit in body.stage.relief.pits:
+		var gap := -body.stage.relief.off(pit, body.center())
+		var turn := gap.angle_to(way)
+		if absf(turn) < STRAY and gap.length() < pit.radius + far:
+			var wide := asin(minf(1.0, (pit.radius - GIRTH) / gap.length()))
+			return gap.normalized().rotated(clampf(turn, -wide, wide))
+	return way
+
+
+# Whoever is thrown right past the edge of a pit goes in as well. Where they stand or lie still, it does nothing.
+static func _slip(body: Fighter) -> void:
+	var push := body._cast_step + Vector2(body._shove, 0)
+	var pit := body.stage.relief.pit_at(body.center(), SLIP) if push and not body.flung else null
+	if pit:
+		body._shove = 0.0
+		body._cast_step = -body.stage.relief.off(pit, body.center()).normalized() * maxf(push.length(), SLIDE)
+
+
 # Off the floor of a pit the way they're heading. Returns how fast they have to go up to get out on that side.
 static func _way_up(body: Fighter, pit: Relief.Pit) -> float:
 	var relief := body.stage.relief
@@ -237,7 +265,7 @@ static func stalk(body: Fighter, steer: Vector2, others: Array[Fighter]) -> void
 		# How far they'd miss by if they did the best they can without letting go of the stick.
 		var way := steer * maxf(Fighter.SPEED, body.velocity.length()) * time
 		var miss := gap.distance_to(Geometry2D.get_closest_point_to_segment(gap, Vector2.ZERO, way))
-		miss /= minf(HOMES + HOMES_HIGH * above(body, low), 20.0 + 0.5 * PULL * time * time)
+		miss /= minf((HOMES if steer else HOMES_IDLE) + HOMES_HIGH * above(body, low), 20.0 + 0.5 * PULL * time * time)
 		# They don't change their mind for a few pixels.
 		if rival.id == last:
 			miss *= 0.7
