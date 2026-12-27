@@ -229,7 +229,7 @@ const MIX := {
 	&"clack": [&"round", -9.0, 0.02],
 	# In a sword fight it's the clock on the town hall that counts down to sudden death, and then its bell strikes.
 	&"tock": [&"round", -8.0, 0.0],
-	&"toll": [&"round", -3.0, 0.0],
+	&"toll": [&"round", -7.0, 0.0],
 	# Where the last seconds pay double, there are twice as many drums in each as in the one before. If it's level after
 	# that, somebody blows up a balloon until a point bursts it.
 	&"double": [&"round", -4.0, 0.0],
