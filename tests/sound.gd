@@ -57,14 +57,14 @@ class Duel:
 	var game: Series
 	var ears := Ears.new()
 
-	func _init(root: Node, apart: float, kit: Array = []) -> void:
+	func _init(root: Node, apart: float, kit: Array = [], mode := Series.Mode.LAST) -> void:
 		var inputs := Controls.new()
 		for i: int in 2:
 			inputs.seats[i].assign(i)
 		var rules := Rules.new()
 		rules.swords = true
 		rules.disarms = false
-		game = Series.new(inputs, 57, Series.Mode.LAST, rules)
+		game = Series.new(inputs, 57, mode, rules)
 		game.perks._to_come = 0 # No prizes.
 		var arena := Stage.room(game.arena)
 		Stage.rock(arena, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
@@ -122,6 +122,7 @@ func _run() -> void:
 	_fists()
 	_clash()
 	_blade()
+	_cuts()
 	_boops()
 	_perks()
 	_parachutes()
@@ -193,7 +194,7 @@ func _clips() -> void:
 	for perk: String in Perks.Perk:
 		wanted.append("perk_" + perk)
 	for blade: String in Sound.BLADES:
-		for kind: String in ["slash", "fly", "stick", "here", "fetch"]:
+		for kind: String in ["slash", "fly", "stick", "here", "fetch", "lost"]:
 			wanted.append("%s_%s" % [kind, blade])
 	var cues: Array = sound.get(&"_takes").keys()
 	for name: String in wanted:
@@ -679,22 +680,26 @@ func _clash() -> void:
 		duel.run(1)
 		if locked and body.lock <= 0.0:
 			apart = duel.ears.now
-		var loudest := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music"))
-		var groups: Dictionary = duel.ears.get(&"_groups")
-		for group: StringName in groups:
-			for voice: AudioStreamPlayer2D in groups[group] if group not in Sound.LOCKED else []:
-				if voice.playing:
-					loudest = maxf(loudest, voice.volume_db)
-		if (body.lock > 0.0) != (loudest <= Sound.SILENT_DB):
-			_fail("%d ticks into a clash that ended on %d, the rest is at %.1f dB" % [i, apart, loudest])
+		if (body.lock > 0.0) != (_rest(duel.ears) <= Sound.SILENT_DB):
+			_fail("%d ticks into a clash that ended on %d, the rest is at %.1f dB" % [i, apart, _rest(duel.ears)])
 			break
 	if not apart or duel.ears.when(&"clash_bang") != [apart] or not is_equal_approx(flying.volume_db, level):
 		_fail("Two swords fly apart on tick %d, with a bang on %s, and what was at %.1f dB is at %.1f" % [apart, duel.ears.when(&"clash_bang"), level, flying.volume_db])
 	duel.ears.free()
 
 
-# A sword can be heard on its way out, on the way back and once it's home. It only answers now and then, and it goes through
-# somebody a moment before they burst.
+# How loud the loudest of everything is that isn't a blade or a kill, music included.
+func _rest(sound: Sound) -> float:
+	var loudest := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music"))
+	var groups: Dictionary = sound.get(&"_groups")
+	for group: StringName in groups:
+		for voice: AudioStreamPlayer2D in groups[group] if group not in Sound.LOCKED else []:
+			if voice.playing:
+				loudest = maxf(loudest, voice.volume_db)
+	return loudest
+
+
+# A sword can be heard on its way out, on the way back and once it's home. It only answers now and then.
 func _blade() -> void:
 	var duel := Duel.new(root, 600)
 	var ears := duel.ears
@@ -706,6 +711,8 @@ func _blade() -> void:
 	var voice: AudioStreamPlayer2D = (ears.get(&"_held").keys() + [null])[0]
 	if not voice or not _plays(voice, "fly_deep") or not voice.position.is_equal_approx(ears.call(&"_spot", body.sword.pos)):
 		_fail("A sword at %s flies with %s" % [body.sword.pos, ears.told])
+	if ears.when(&"draw") != [1] or ears.when(&"sling").size() != 1 or ears.when(&"sling")[0] < 2:
+		_fail("Somebody draws their arm back and throws with %s" % ears.told)
 	while body.sword.state == Sword.State.FLYING and ears.now < 120:
 		duel.run(1)
 	var stuck := ears.now
@@ -742,23 +749,71 @@ func _blade() -> void:
 	if not back:
 		_fail("Nobody can be heard sending a sword back")
 
+# A cut stops the picture, and until that moves on there's nothing else to hear or feel. Then comes the blow. If they only
+# lose their sword, that whirls away and nothing about it sounds like a kill.
+func _cuts() -> void:
+	var duel: Duel
+	for mode: Series.Mode in [Series.Mode.SLAYER, Series.Mode.LAST]:
+		duel = Duel.new(root, 50, [], mode)
+		duel.game.rules.respawn = 2 # So a deathmatch goes on.
+		var ears := duel.ears
+		var rumble := Rumble.new(duel.game.controls)
+		var felt := [{}, {}]
+		rumble.series = duel.game
+		rumble.shake = func(pad: int, heavy: float, _light: float, _seconds: float) -> void: felt[pad][ears.now] = heavy
+		duel.game.event.connect(rumble.event)
+		ears.call(&"_hold", &"fly_steel", Stage.MIDDLE, func() -> bool: return true)
+		var flying: AudioStreamPlayer2D = ears.get(&"_held").keys()[0]
+		duel.press(0, Controls.ATTACK)
+		var stopped := []
+		var silent := []
+		for i: int in 40:
+			duel.run(1)
+			rumble.tick(STEP)
+			if duel.game.freeze > 0.0001:
+				stopped.append(ears.now)
+			if _rest(ears) <= Sound.SILENT_DB:
+				silent.append(ears.now)
+		var over := mode == Series.Mode.LAST
+		if stopped.size() != roundi((Series.LAST_FREEZE if over else Series.CUT_FREEZE) / STEP) or silent != stopped:
+			_fail("Everything stops on %s and is silent on %s" % [stopped, silent])
+			continue
+		if not over and (not flying.playing or flying.volume_db <= Sound.SILENT_DB):
+			_fail("A sword that's still in the air is never heard again after a cut")
+		var blow: int = stopped[-1] + 1
+		if ears.when(&"cut") != [stopped[0]] or ears.when(&"ko_blow") != [blow] or ears.when(&"ko_burst") != [blow]:
+			_fail("Somebody is cut on tick %d and bursts on %d with %s" % [stopped[0], blow, ears.told])
+		for pad: int in 2:
+			if felt[pad].find_key(felt[pad].values().max()) != blow:
+				_fail("The blow comes on tick %d, but pad %d feels %s" % [blow, pad, felt[pad]])
+		ears.free()
+
 	duel = Duel.new(root, 50)
+	duel.game.rules.disarms = true
 	duel.press(0, Controls.ATTACK)
 	duel.run(20)
-	var cut := duel.ears.when(&"cut")
-	if cut.size() != 1 or duel.ears.when(&"ko_blow") != [cut[0] + 3] or duel.ears.when(&"ko_burst") != [cut[0] + 3]:
-		_fail("A slash gets someone with %s" % duel.ears.told)
+	var hit := duel.ears.when(&"disarm")
+	if hit.size() != 1 or duel.ears.when(&"lost_glass") != [hit[0] + roundi(Series.DISARM_FREEZE / STEP) + 1]:
+		_fail("Somebody's sword whirls away with %s" % duel.ears.told)
+	for cue: StringName in [&"cut", &"ko_blow", &"clash_touch", &"clash_bang"]:
+		if duel.ears.when(cue):
+			_fail("Somebody has only lost their sword, but it sounds like %s" % cue)
 	duel.ears.free()
 
 
-# Whoever is knocked down can be heard to get up again, and nothing about it sounds like a kill.
+# Whoever is punched can be heard to get up again, and the horn does that for boots. If they've still got their sword, they
+# drop it. Nothing about it sounds like a kill.
 func _boops() -> void:
-	for boots: bool in [false, true]:
+	for case: int in 4:
+		var boots := case % 2 == 1
+		var armed := case > 1
 		var duel := Duel.new(root, 36)
 		var ears := duel.ears
 		var body := duel.game.fighters[0]
 		var rival := duel.game.fighters[1]
 		body.sword.drop(Vector2(300, Stage.FLOOR - 40))
+		if not armed:
+			rival.sword.drop(Vector2(900, Stage.FLOOR - 40))
 		duel.run(30)
 		if boots:
 			body.center_on(rival.center() - Vector2(0, 130))
@@ -771,9 +826,11 @@ func _boops() -> void:
 		while rival.daze > 0.0 and ears.now < 200:
 			duel.run(1)
 		var up := ears.when(&"up")
-		if ears.when(&"boop" if boots else &"sock") != [down] or ears.when(&"flop").size() != int(not boots) or up.size() != 1:
+		if ears.when(&"boop" if boots else &"sock") != [down] or ears.when(&"flop").size() != int(not boots) or up.size() != int(not boots):
 			_fail("Somebody is down on tick %d and up on %d with %s" % [down, ears.now, ears.told])
-		elif absi(ears.now - up[0] - roundi(Sound.WAKE / STEP)) > 1:
+		elif ears.when(&"lost_glass") != ([down + 1] if armed else []):
+			_fail("Somebody %s a sword goes down on tick %d with %s" % ["with" if armed else "without", down, ears.told])
+		elif up and absi(ears.now - up[0] - roundi(Sound.WAKE / STEP)) > 1:
 			_fail("Somebody is up on tick %d, but shakes their head on %s" % [ears.now, up])
 		if ears.when(&"ko_blow") or ears.when(&"cut") or ears.when(&"windup"):
 			_fail("Nobody has died, but it sounds like it: %s" % ears.told)
@@ -891,14 +948,19 @@ func _perks() -> void:
 		duel.hold(1, Vector2(520, Stage.FLOOR - 66)) # Over it, and just within reach.
 		duel.run(1)
 		rumble.tick(STEP)
+	# The bang goes on while the picture stands still, and they burst after that.
+	var bang := ears.now
+	var rest := _rest(ears)
+	duel.run(20)
 	var hums := ears.when(&"hum")
-	if hums != ears.when(&"stick_deep") or hums.size() != 1 or ears.when(&"boom").size() != 1 or ears.when(&"ko_blow") != ears.when(&"boom"):
-		_fail("A sword blows somebody up with %s" % ears.told)
+	if hums != ears.when(&"stick_deep").slice(0, 1) or ears.when(&"boom") != [bang] or rest <= Sound.SILENT_DB:
+		_fail("A sword blows somebody up with %s, and the rest is at %.1f dB" % [ears.told, rest])
+	elif ears.when(&"ko_blow") != [bang + roundi(Series.LAST_FREEZE / STEP)]:
+		_fail("A sword blows up on tick %d, and somebody bursts on %s" % [bang, ears.when(&"ko_blow")])
 	elif hums[0] not in felt.get(1, []) or hums[0] in felt.get(0, []):
 		_fail("A sword starts to hum on tick %d, and that can be felt on %s" % [hums[0], felt])
 	elif ears.lifts[&"ko_blow"] != [Sound.BANG_KO_DB]:
 		_fail("Somebody a sword blows up doesn't make room for the bang: %s" % [ears.lifts[&"ko_blow"]])
-	duel.run(5)
 	if ears.when(&"cut") or ears.told.keys().any(func(cue: String) -> bool: return cue.begins_with("dig")):
 		_fail("A sword blows somebody up with %s" % ears.told)
 	for i: int in 3:

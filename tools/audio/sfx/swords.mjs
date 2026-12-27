@@ -4,7 +4,7 @@
 //
 // They all speak the same way. A slash is air that gets sharper until the blade is through it, and then the blade rings. In
 // flight each has a beat of its own. Stuck in rock it trembles, and when you call it, it rings twice. Having it back is two
-// beats on the way up, and the second is the brightest thing a sword ever says.
+// beats on the way up, and the second is the brightest thing a sword ever says. Losing it goes down the same stairs.
 import {
   RATE, TAU, add, blank, drive, fall, filter, Filter, hertz, make, mix, peak, ring, rise, scale, shape, tilt, turning,
 } from "../dsp.mjs";
@@ -126,6 +126,19 @@ const fetch = (blade, climb, { long = 1 } = {}) => random => {
   return out;
 };
 
+const HALF = Math.PI / 28; // Half a turn of one that has been knocked away. See Sword.WHIRL.
+
+/** End over end and out of reach, once for every time the blade comes round. */
+const lost = (blade, down, { long = 1 } = {}) => random => {
+  const out = blank(0.9);
+  down.forEach((up, n) => {
+    const at = HALF * (n + 0.5);
+    add(out, air(random, { low: 460, high: 3900 - 600 * n, q: 0.9, fast: FAST, after: 0.02 }), at - FAST, 1.3 * 0.86 ** n);
+    add(out, blade(random, 0.3, { up, long: 0.42 * long }), at, 0.9 * 0.86 ** n);
+  });
+  return out;
+};
+
 // --- In flight ---
 
 const AWAY = 2.4; // Longer than any of them flies.
@@ -165,6 +178,13 @@ function fly_hot(random) {
   return hot(random, AWAY, { rate: t => 60 + 190 * Math.max(0, gust(t)) ** 1.5 + 240 * fall(t, 0.05) });
 }
 
+/** An arm goes back, and it means it: leather pulls tight, and a thumb settles on the grip. */
+function draw(random, i) {
+  const pull = new Filter(), rub = shake(random, 60);
+  return add(make(0.12, t => pull.step(random.noise(), mix(700, [2900, 3300][i], (t / 0.12) ** 1.4), 2.2).band * (0.6 + 0.4 * rub(t)) * rise(t, 0.05) * rise(0.12 - t, 0.012)),
+    crack(random, { low: 1500, high: 5200, tau: 0.0012, click: 0.4 }), 0.102, 0.35);
+}
+
 /** An arm goes all the way round, and lets go. */
 function sling(random, i) {
   const out = blank(0.42), gone = new Filter();
@@ -180,11 +200,13 @@ export default [
   ...takes("slash_glass", 3, slash(glass, { low: 1900, high: 7600, wind: 0.9, weight: 0.3, loud: 1, long: 0.5 })),
   ...takes("slash_steel", 3, slash(steel, { low: 700, high: 3900, wind: 1.9, weight: 0.6, loud: 0.8, long: 0.4 })),
   ...takes("slash_hot", 3, slash(hot, { low: 700, high: 4000, weight: 0.6, loud: 0.95, long: 0.8 })),
-  ...takes("sling", 2, sling, { dull }),
+  ...takes("draw", 2, draw, { dull }), ...takes("sling", 2, sling, { dull }),
   ...takes("fly_deep", 1, fly_deep, { dull }), ...takes("fly_glass", 1, fly_glass, { dull }), ...takes("fly_steel", 1, fly_steel), ...takes("fly_hot", 1, fly_hot),
   ...takes("stick_deep", 1, stick(deep, { rock: 330, shiver: 17, long: 1.3 }), { dull }), ...takes("stick_glass", 1, stick(glass, { rock: 520, shiver: 13, loud: 0.8 })),
   ...takes("stick_steel", 1, stick(steel, { rock: 440, shiver: 25 })), ...takes("stick_hot", 1, stick(hot, { rock: 380, shiver: 9, long: 2.2 })),
   ...takes("here_deep", 1, here(deep), { dull }), ...takes("here_glass", 1, here(glass)), ...takes("here_steel", 1, here(steel)), ...takes("here_hot", 1, here(hot)),
   ...takes("fetch_deep", 1, fetch(deep, [1, 1.5, 2], { long: 1.7 }), { dull }), ...takes("fetch_glass", 1, fetch(glass, [0.75, 1, 1.5])),
   ...takes("fetch_steel", 1, fetch(steel, [1, 1.5, 2])), ...takes("fetch_hot", 1, fetch(hot, [1, 1.5, 2], { long: 1.6 })),
+  ...takes("lost_deep", 1, lost(deep, [2, 1.5, 1, 0.75], { long: 1.7 }), { dull }), ...takes("lost_glass", 1, lost(glass, [1.5, 1, 0.75, 0.5])),
+  ...takes("lost_steel", 1, lost(steel, [2, 1.5, 1, 0.75])), ...takes("lost_hot", 1, lost(hot, [2, 1.5, 1, 0.75], { long: 1.6 })),
 ];

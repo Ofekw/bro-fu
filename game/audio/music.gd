@@ -144,7 +144,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	_dip = maxf(0.0, _dip - passed)
 	_hush = maxf(0.0, _hush - passed)
 	var room := DIP_DB * smoothstep(0.0, DIP_BACK, _dip) + HUSH_DB * smoothstep(0.0, HUSH_BACK, _hush)
-	if _rest > 0.0:
+	if _rest > 0.0001:
 		room = REST_DB
 		_rest -= passed
 	AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(&"Music"), volume * db_to_linear(LEVEL + room))

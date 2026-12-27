@@ -89,6 +89,8 @@ var _controls: Controls
 var _due := {}
 # Per pad, the steps left of its jolt, the running one first, and how long that one still runs.
 var _running := {}
+# Who has cut whom. The blow comes once the picture moves on.
+var _cuts: Array[Vector2i] = []
 # Who gets the switch for the next gun, and how long until it's there.
 var _next := -1
 var _flies := 0.0
@@ -105,6 +107,11 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_feel(actor, CLASH)
 			_feel(target, CLASH)
 		&"throw" when value: _feel(actor, TAP)
+		&"ko" when series and series.how in [&"slash", &"sword"]:
+			_feel(actor, TAP)
+			_feel(target, TAP)
+			_cuts.append(Vector2i(actor, target))
+			return
 		&"turned" when value == Rules.World.TILT: _everyone(FLAT)
 		# The whole canyon locks into place, or something goes through it.
 		&"turned", &"blast", &"smash": _everyone(KNOCK)
@@ -146,6 +153,11 @@ func tick(dt: float) -> void:
 		_flies -= dt
 		if _flies <= 0.0:
 			_feel(_next, TAP)
+	if _cuts and series.freeze <= 0.0001:
+		for cut: Vector2i in _cuts:
+			_feel(cut.x, FELT[&"ko"][0])
+			_feel(cut.y, FELT[&"ko"][1])
+		_cuts.clear()
 	for pad: int in _running.keys():
 		_running[pad][1] -= dt
 		if _running[pad][1] > 0.001:

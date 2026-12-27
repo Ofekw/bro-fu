@@ -95,13 +95,17 @@ const MIX := {
 	# A sword fight. Every sword has a voice of its own, named after BLADES, so people can hear whose it is, where it's
 	# flying and where it has ended up. Having it back is worth a little fanfare.
 	&"slash": [&"sword", -15.0, 0.008],
+	&"draw": [&"sword", -18.0, 0.04],
 	&"sling": [&"sword", -14.0, 0.04],
 	&"stick": [&"sword", -9.0, 0.005],
 	&"fetch": [&"sword", -6.0, 0.0],
 	&"here": [&"sword", -11.0, 0.0],
 	&"fly": [&"flight", -16.0, 0.0],
-	# A blade that goes through somebody, two that meet, and one that's sent back.
+	# A blade that goes through somebody, one that only gets their sword, which whirls away, two that meet, and one that's
+	# sent back.
 	&"cut": [&"duel", -6.0, 0.03],
+	&"disarm": [&"duel", -4.0, 0.03],
+	&"lost": [&"duel", -8.5, 0.0],
 	&"clash_touch": [&"duel", -8.0, 0.02],
 	&"clash_bang": [&"duel", -2.5, 0.02],
 	&"parry": [&"duel", -7.0, 0.0],
@@ -294,13 +298,14 @@ const AWE_DB := -7.0
 const FEET_DB := -5.0
 # Whoever dies this soon after someone else shares the blow. Two of them would peak far higher than one.
 const BLOW_TIME := 0.09
-# A blade goes through them this long before they burst. While two blades are locked nothing else makes a sound.
-const CUT_TIME := 0.045
-const LOCKED: Array[StringName] = [&"duel", &"kill"]
-# A slash that only gets dirt, a fist that only gets air, a sword that only fell down, and two that meet in the air.
+# While two blades are locked, or somebody has been cut and hasn't burst yet, only these can be heard.
+const LOCKED: Array[StringName] = [&"duel", &"kill", &"menu"]
+# A slash that only gets dirt, a fist that only gets air, a sword that only fell down, one that a fist or boots knock away,
+# and two that meet in the air.
 const DIRT_DB := -4.0
 const AIR_DB := -5.0
 const FELL_DB := -8.0
+const DROPPED_DB := -4.0
 const MIDAIR_DB := -3.0
 # Somebody who's down shakes their head this long before they're up. A sword that's called doesn't answer more often than
 # this.
@@ -492,11 +497,12 @@ var _cold: Array[StringName] = []
 var _packs: Dictionary[StringName, Array] = {}
 var _kills: Array[Vector2] = []
 var _blow := 0.0
-# How much longer a blade takes to go through somebody, two of them stay locked, and everything else stays back.
-var _cut := 0.0
+# How much longer two blades stay locked and everything else stays back, and whether somebody has been cut and everybody
+# waits for the blow.
 var _lock := 0.0
 var _awe := 0.0
-# What goes on once the blades have come apart, and how loud it was.
+var _quiet := false
+# What goes on once they breathe again, and how loud it was.
 var _frozen: Dictionary[AudioStreamPlayer2D, float] = {}
 # Who's down, and whether they've landed on their backside yet. When everyone's sword last answered.
 var _down: Dictionary[int, bool] = {}
@@ -658,7 +664,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 		voice.volume_db += AWE_DB
 	if plan[0] == &"move" and _series and _series.rules.swords:
 		voice.volume_db += FEET_DB
-	if _lock > 0.0 and plan[0] not in LOCKED:
+	if (_lock > 0.0 or _quiet) and plan[0] not in LOCKED:
 		_freeze(voice)
 	voice.pitch_scale = pitch * _rng.randf_range(1.0 - plan[2], 1.0 + plan[2])
 	voice.play()
@@ -1011,6 +1017,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"whirl", at)
 			if _has(actor, Perks.Perk.GIANT):
 				_soon(&"heft", at)
+		&"draw": _soon(kind, at)
 		&"throw":
 			_soon(&"sling", at, 0.0, _size(actor))
 			_fly(_fighter(actor).sword)
@@ -1056,15 +1063,22 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_boom = CRASH_TIME
 		&"clash" when value == 1: _lock_blades(at)
 		&"clash" when value == 2: _soon(&"clash_bang", at, MIDAIR_DB)
-		&"disarm": _soon(&"clash_bang", at, MIDAIR_DB)
+		&"disarm":
+			_awe = AWE
+			_step_back(STEP_BACK_DB)
+			_music.dip()
+			_soon(kind, at)
+			_lose(target, at)
 		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
 		&"knock":
 			_soon(&"sock", at)
+			_drop_sword(target, at)
 			_down[target] = false
+		# The horn gets its shape back at the same time as they do.
 		&"boop":
 			_soon(kind, at)
-			_down[target] = true
+			_drop_sword(target, at)
 		&"land" when _down.get(actor, true) == false:
 			_down[actor] = true
 			_soon(&"flop", at)
@@ -1081,8 +1095,6 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"bore", at, 0.0, _size(sword.owner))
 		&"ko" when _series.how in [&"slash", &"sword"]:
 			_soon(&"cut", at)
-			if not _kills:
-				_cut = CUT_TIME
 			return false
 		_: return false
 	return true
@@ -1090,6 +1102,17 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 
 func _blade(kind: String, id: int) -> StringName:
 	return StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]])
+
+
+# Their sword whirls away, as soon as the picture moves on.
+func _lose(id: int, at: Vector2, lift := 0.0) -> void:
+	_soon(_blade("lost", id), at, lift, _size(id), TICK)
+
+
+# Whoever is knocked down lets go of theirs, if they've still got it.
+func _drop_sword(id: int, at: Vector2) -> void:
+	if _fighter(id).sword.in_hand():
+		_lose(id, at, DROPPED_DB)
 
 
 # It can be heard flying until it gets somewhere or somebody sends it back, and then it goes on a little higher.
@@ -1136,8 +1159,13 @@ func _lock_blades(at: Vector2) -> void:
 	_soon(&"clash_bang", at, 0.0, 1.0, Fighter.LOCK_TIME)
 	_lock = Fighter.LOCK_TIME
 	_awe = AWE
-	_music.rest(_lock)
+	_silence(_lock)
 	_music.dip()
+
+
+# There's nothing to hear but blades until _thaw, and no music for this many seconds.
+func _silence(seconds: float) -> void:
+	_music.rest(seconds)
 	for group: StringName in _groups:
 		if group not in LOCKED:
 			for voice: AudioStreamPlayer2D in _groups[group]:
@@ -1156,7 +1184,7 @@ func _thaw() -> void:
 	_frozen.clear()
 
 
-# Everybody should hear that whoever was knocked down gets up again.
+# Everybody should hear that whoever was punched gets up again.
 func _get_up() -> void:
 	for id: int in _down.keys():
 		var body := _fighter(id)
@@ -1254,9 +1282,9 @@ func _forget() -> void:
 	_watched = null
 	_thrown = null
 	_puff = 0.0
-	_cut = 0.0
 	_lock = 0.0
 	_awe = 0.0
+	_quiet = false
 	_boom = 0.0
 	_thaw()
 	_down.clear()
@@ -1536,7 +1564,10 @@ func _warn(cue: StringName, seconds := HUSH, at := CENTRE) -> AudioStreamPlayer2
 func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
 	for group: StringName in groups:
 		for voice: AudioStreamPlayer2D in _groups[group]:
-			voice.volume_db += by
+			if _frozen.has(voice):
+				_frozen[voice] += by
+			else:
+				voice.volume_db += by
 
 
 # Whether a beam is cutting through things right now, or dynamite or a sword is going off.
@@ -1605,14 +1636,17 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		play(hello)
 	_hellos.clear()
 	if not paused:
+		# What's still to come waits for as long as the picture stands still.
+		var moved := 0.0 if series and series.freeze > 0.0001 else dt
+		_quiet = _quiet and not moved
 		_hush = maxf(0.0, _hush - dt)
-		if _lock <= 0.0:
+		if _lock <= 0.0 and not _quiet:
 			_thaw()
 		if series != _series:
 			_series = series
 			_forget()
 			_won.clear()
-		_play_due(dt)
+		_play_due(moved)
 		if series:
 			_count()
 			_inflate(dt)
@@ -1634,11 +1668,14 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_crash -= dt
 		_boom -= dt
 		_restless -= dt
-		_lock -= dt
+		_lock -= moved
 		_awe -= dt
-		if _kills and _cut <= 0.0:
+		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
+		if _kills and moved:
 			_kill()
-		_cut -= dt
+		elif _kills and not _quiet and not _burning():
+			_quiet = true
+			_silence(series.freeze)
 	_music.tick(dt, series, paused)
 
 

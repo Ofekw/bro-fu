@@ -1,6 +1,7 @@
-// What two people with swords do to each other. There are three kinds of hit, and nobody may ever mix them up:
+// What two people with swords do to each other. There are four kinds of hit, and nobody may ever mix them up:
 //
 // - The blade kills. One clean cut, a breath of nothing, and then the blow and the burst in ko.mjs.
+// - The blade gets their sword first. One dead clank, all at once, and nothing about it is wet. In swords.mjs it flies off.
 // - Two blades clash. A tick, a breath of nothing, and a bang that throws both of them back. Everybody lives.
 // - Fists and boots only make people look silly. That's all rubber and brass, dry as a bone, and it ends on the way up,
 //   like a question. They'll be back on their feet in a second, and it sounds like it.
@@ -60,6 +61,18 @@ function parry(random, i) {
   return add(out, make(0.3, t => away.step(random.noise(), mix(1500, 6800, rise(t, 0.13)), 1.5).band * rise(t, 0.05) * fall(Math.max(0, t - 0.05), 0.04)), 0.02, 1.2);
 }
 
+/** "Klank!" It's out of their hand. There's nobody to hold it any more, so whatever could have rung is dead before it starts. */
+function disarm(random, i) {
+  const out = blank(0.3), up = [1, 1.08, 0.93][i];
+  const pipe = [[523, 0.034, 1], [1237, 0.03, 0.95], [1986, 0.024, 0.9], [3120, 0.016, 0.8], [4630, 0.01, 0.6]].map(([hz, ...rest], k) => [hz * up, ...rest, k]);
+  // The blow, and then the handle rattles past the fingers that wanted to keep it.
+  for (const [at, gain, pitch] of [[0, 1, 1], [0.036, 0.4, 1.26], [0.061, 0.22, 1.12]]) {
+    add(out, crack(random, { low: 1500 * pitch, high: 8000, tau: 0.003, click: 0.9 }), at, 1.6 * gain);
+    add(out, drive(ring(0.17, pipe.map(([hz, ...rest]) => [hz * pitch, ...rest])), 1.6), at, 0.75 * gain);
+  }
+  return add(out, thump(0.24, { floor: 92, drop: 300, sag: 45, hold: 0.008, tau: 0.034, push: 4.5, lean: 0.5 }), 0, 0.8);
+}
+
 // --- Fists ---
 
 /** Something round and rubber gets it: down, and up again. `ask` is how far up the question goes. */
@@ -109,13 +122,15 @@ function up(random, i) {
 
 // --- Boots ---
 
-/** "Honk!" Somebody jumps on somebody's head, and it turns out to be a horn. It breathes in again as it gets its shape back. */
+const SQUASHED = 0.45; // How long they're flat. See Fighter.SQUASH_TIME.
+
+/** "Honk!" Somebody jumps on somebody's head, and it turns out to be a horn. It breathes in again as they get their shape back. */
 function boop(random, i) {
-  const out = blank(0.5), note = [311, 349, 277][i];
+  const out = blank(0.6), note = [311, 349, 277][i];
   add(out, slap(random, { low: 500, high: 3800, tau: 0.006 }), 0, 0.5);
   const reed = (seconds, hz, options) => filter(horn(random, seconds, [hz], { width: 0.075, air: 0.25, scoop: 1.6, sag: 5, ...options }), "low", 5200);
   add(out, reed(0.155, note), 0.004, 0.55);
-  add(out, reed(0.12, note * 1.5, { air: 1.2, sag: -4 }), 0.2, 0.26);
+  add(out, reed(0.12, note * 1.5, { air: 1.2, sag: -4 }), SQUASHED - 0.12, 0.26);
   return add(out, rubber(random, 0.2, { high: 300, low: 150, ask: 520, soft: 0.06, turn: 0.03 }), 0.004, 0.35);
 }
 
@@ -124,7 +139,7 @@ const dull = true;
 export default [
   ...takes("cut", 3, cut),
   ...takes("clash_touch", 2, clash_touch), ...[0, 1, 2].map(i => ({ name: `clash_bang_${i + 1}`, make: random => clash_bang(random, i) })),
-  ...takes("parry", 3, parry),
+  ...takes("parry", 3, parry), ...takes("disarm", 3, disarm),
   ...takes("sock", 3, sock, { dull }), ...takes("flop", 2, flop, { dull }), ...takes("up", 2, up, { dull }),
   ...takes("boop", 3, boop, { dull }),
 ];
