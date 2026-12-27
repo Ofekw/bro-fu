@@ -14,13 +14,13 @@ import {
 import { crack, slap, snaps, takes, thump } from "../parts.mjs";
 import { shake } from "../voices.mjs";
 
-const even = sound => scale(sound, 1 / peak(sound));
+export const even = sound => scale(sound, 1 / peak(sound));
 
 // --- The blades ---
 // Each is struck once. `up` is how far above its own note, and `long` is how long it rings.
 
 /** Strings as thick as a thumb: a root, its fifth and its octave, pushed until they growl. */
-function deep(random, seconds, { up = 1, long = 1 } = {}) {
+export function deep(random, seconds, { up = 1, long = 1 } = {}) {
   const root = hertz(52) * up, modes = [];
   for (const [note, loud] of [[root, 1], [root * 1.5, 0.75], [root * 2, 0.6]]) {
     for (let k = 1; k * note < 5200; k++) modes.push([k * note * (1 + 0.0002 * k * k), long * 0.2 / (1 + 0.3 * k), loud * k ** -0.75, random() * TAU]);
@@ -29,7 +29,7 @@ function deep(random, seconds, { up = 1, long = 1 } = {}) {
 }
 
 /** A wet finger on the rim of a glass. It takes a moment to speak, and nothing in it rubs. */
-function glass(random, seconds, { up = 1, long = 1 } = {}) {
+export function glass(random, seconds, { up = 1, long = 1 } = {}) {
   const root = hertz(83) * up;
   return even(shape(ring(seconds, [
     [0.5, 0.16, 0.4], [1, 0.3, 1], [1.0035, 0.3, 0.55, 1], [1.5, 0.22, 0.4, 2], [2, 0.2, 0.5, 1], [3, 0.13, 0.3, 3], [4.01, 0.1, 0.25, 2], [6, 0.05, 0.15],
@@ -37,14 +37,14 @@ function glass(random, seconds, { up = 1, long = 1 } = {}) {
 }
 
 /** A long bar of good steel. Its overtones don't fit each other, and every one of them is a pair that can't agree. */
-function steel(random, seconds, { up = 1, long = 1 } = {}) {
+export function steel(random, seconds, { up = 1, long = 1 } = {}) {
   const root = hertz(66) * up;
   return even(ring(seconds, [[1, 0.1, 0.6, 5], [2.756, 0.2, 0.8, 11], [5.404, 0.24, 1, 17], [8.933, 0.2, 0.9, 23], [13.345, 0.13, 0.7, 31], [18.64, 0.07, 0.5, 37]]
     .flatMap(([ratio, tau, gain, beat], k) => [[root * ratio, tau * long, gain, k], [root * ratio + beat, tau * long * 0.9, gain * 0.8, 2 * k + 1]])));
 }
 
 /** A shower of sparks off a grindstone, and each of them is a note out of one chord. `rate` is how many a second. */
-function hot(random, seconds, { up = 1, long = 1, rate = t => 520 * fall(t, 0.07 * long) + 25 } = {}) {
+export function hot(random, seconds, { up = 1, long = 1, rate = t => 520 * fall(t, 0.07 * long) + 25 } = {}) {
   const out = blank(seconds), sizzle = new Filter();
   for (let at = 0.0005; at < seconds; at += random.wait(1 / rate(at))) {
     const hz = hertz(69 + random.pick([0, 4, 7, 12, 12, 16, 19, 24])) * up, tau = random.between(0.004, 0.015);
@@ -68,7 +68,7 @@ function tine(random, seconds, hz, long) {
 }
 
 /** All four notes, one right after the other. `order` is how a hand goes over them, `gap` seconds apart. */
-function gold(random, seconds, { up = 1, long = 1, order = [0, 1, 2, 3], gap = 0.014 } = {}) {
+export function gold(random, seconds, { up = 1, long = 1, order = [0, 1, 2, 3], gap = 0.014 } = {}) {
   const out = blank(seconds);
   order.forEach((note, n) => add(out, tine(random, seconds, FOUR[note] * up, long), n * gap, [1, 0.9, 0.85, 0.8][note]));
   return even(out);

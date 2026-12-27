@@ -21,6 +21,8 @@ const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8,
 # Two blades lock, and a moment later they fly apart. A sword that's back in its owner's hand clicks into place.
 const CLASH := [[0.3, 0.5, 0.05], [0.0, 0.0, Fighter.LOCK_TIME - 0.05], [0.9, 0.6, 0.16]]
 const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
+# One they call tears loose and pulls harder and harder on their arm, until it knocks into their palm.
+const PULL := [[0.45, 0.2, 0.06], [0.1, 0.25, 0.12], [0.15, 0.35, 0.12], [0.2, 0.5, 0.12]]
 const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
 # A power-up is three steps up, and a sword that's knocked out of their hand is three steps down. If somebody jumps on their
 # head, they're squashed, and then they pop up again.
@@ -114,6 +116,8 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_feel(actor, CLASH)
 			_feel(target, CLASH)
 		&"throw" when value: _feel(actor, TAP)
+		&"recall" when value: _feel(actor, PULL)
+		&"fetch" when value == 2: _feel(actor, KNOCK)
 		&"ko" when series and series.how in [&"slash", &"sword"]:
 			_feel(actor, TAP)
 			_feel(target, TAP)

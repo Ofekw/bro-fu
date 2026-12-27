@@ -135,6 +135,11 @@ const MIX := {
 	&"recall": [&"flight", -12.0, 0.0],
 	# When sudden death starts, every sword that's lying about flies home at once.
 	&"home": [&"flight", -8.0, 0.01],
+	# Its owner can call it back too. They strain at it until it tears loose, it rolls home, and it smacks into their palm.
+	&"pull": [&"flight", -15.0, 0.02],
+	&"tug": [&"sword", -7.0, 0.02],
+	&"come": [&"flight", -15.0, 0.0],
+	&"palm": [&"sword", -4.0, 0.02],
 	&"bore": [&"rock", -10.0, 0.04],
 	&"hum": [&"fuse", -10.0, 0.0],
 	&"boom": [&"blast", -4.0, 0.03],
@@ -367,6 +372,8 @@ const NOON := 1.0
 # the last one and the bell are louder.
 const CLOCK: Array[StringName] = [&"clack", &"tock_low", &"tock_high", &"toll"]
 const BIG: Array[StringName] = [&"kill", &"says", &"prize", &"world", &"flight"]
+# What goes on when a round is over.
+const LASTING: Array[StringName] = [&"fuse", &"roller", &"flight"]
 const CLEAR := 0.2
 const CLEAR_DB := -6.0
 const LONE_DB := 3.0
@@ -395,6 +402,13 @@ const PROUD_WAIT := 0.7
 const SECOND_BRO := 1.12
 # How close to a sword something has to happen to be its doing, in pixels.
 const ITS_DOING := 48.0
+# A sword somebody calls jumps into their hand when it's this close to the middle of them. On its way across the whole map it
+# climbs this many steps, and each one is this much louder. The last ones are the shortest: one starts this far from there, the
+# one before it four times as far, the one before that nine times.
+const CAUGHT := 50.0
+const COMES := 8
+const COMES_DB := 1.4
+const COMES_LAST := 8.0
 # How long after the blow the first piece may be heard landing, how long after one the next may, and how fast it has to
 # be, in pixels a second, to splat. A head is always heard.
 const PIECE_WAIT := 0.11
@@ -1188,7 +1202,9 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"move": _soon(&"here_gold", at)
 		&"carry", &"point": pass
 		# Of two, it's the second one that makes it complete.
-		&"fetch": _soon(_blade(kind, _fighter(actor).own), at, 0.0, _size(actor) * (FOURTH if _both(actor) else 1.0))
+		&"fetch":
+			var cue := _blade("palm", _fighter(actor).sword) if value == 2 else _blade(kind, _fighter(actor).own)
+			_soon(cue, at, 0.0, _size(actor) * (FOURTH if _both(actor) else 1.0))
 		# The higher, the more often it has been sent back.
 		&"parry":
 			_make_way()
@@ -1200,10 +1216,17 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(_blade(kind, sword), at, -_soft)
 			else:
 				_soon(_blade(kind, _fighter(actor).own), at, SPARE_DB if sword and sword.spare else 0.0 if value < 2 else FELL_DB, _size(actor))
+		# One they threw themselves comes if they keep calling, and it only answers if they don't. They strain at it until it
+		# sets out.
 		&"whistle":
+			var body := _fighter(actor)
+			if value:
+				var strains := func() -> bool:
+					return body.calling > 0.0 and not body.sword.called and not (body.other and body.other.called)
+				_hold(&"pull", body.center(), strains, _soft, _size(actor), body.center)
 			if _series.elapsed - _answered.get(actor, -INF) > ANSWER_GAP:
 				_answered[actor] = _series.elapsed
-				_soon(_blade("here", _fighter(actor).own), at, 0.0, _size(actor))
+				_soon(_blade("here", body.own), at, 0.0, _size(actor), Fighter.CALL_TIME + TICK if value else 0.0)
 		&"ping": _soon(_blade(kind, _fighter(target).own), at, 0.0, _size(target)) # Whoever is out can only whisper.
 		&"prize": _soon(&"gleam", at)
 		# In the countdown there's nothing yet that has to make room for it, and there are several, one after the other.
@@ -1213,6 +1236,10 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"ricochet":
 			var sword := _sword_at(at)
 			_soon(kind, at, SPARE_DB if sword and sword.spare else 0.0, _step(value - 1) * _size(actor))
+		&"recall" when value:
+			_drop(_blade("here", _fighter(actor).own))
+			_soon(&"tug", at, 0.0, _size(actor))
+			_come(_sword_at(at))
 		# Only the one that's really theirs, or there would be three. If it was stuck, it's in the air again now. However many
 		# sudden death calls home, that's one sound.
 		&"recall":
@@ -1243,6 +1270,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_soon(&"bulb", at)
 		&"boom":
 			_make_way()
+			_drop(_blade("here", _fighter(actor).own)) # If they've asked for it, that's the answer.
 			_soon(kind, at, CRASH_DB if _boom > 0 else 0.0, minf(Perks.BLAST / value, 1.0))
 			_boom = CRASH_TIME
 		&"clash" when value == 1: _lock_blades(at)
@@ -1329,8 +1357,30 @@ func _fly(sword: Sword) -> void:
 
 func _trail(cue: StringName, sword: Sword, pitch := 1.0) -> void:
 	var nth := sword.returns
-	_hold(cue, sword.pos, func() -> bool: return (sword.hot or sword.called) and sword.returns == nth, 0.0, pitch * _size(sword.owner),
-		func() -> Vector2: return sword.pos)
+	var flies := func() -> bool:
+		return _series.phase == Series.Phase.PLAY and sword.hot and not sword.called and sword.returns == nth
+	_hold(cue, sword.pos, flies, 0.0, pitch * _size(sword.owner), func() -> Vector2: return sword.pos)
+
+
+# The nearer it gets to whoever has called it, the higher and the louder it rolls, so people can duck without looking.
+func _come(sword: Sword) -> void:
+	if not sword:
+		return
+	var near := _nearness(sword)
+	var voice := _hold(_blade("come", sword), sword.pos, func() -> bool: return sword.called and sword.hot, COMES_DB * near,
+		_step(near - 3) * _size(sword.owner))
+	if voice:
+		_follows[voice] = func() -> Vector2:
+			var climbs := _step(_nearness(sword) - 3) * _size(sword.owner) / voice.pitch_scale
+			if climbs > 1.01 and not _frozen.has(voice):
+				voice.pitch_scale *= climbs
+				voice.volume_db += COMES_DB * SCALE.size() * log(climbs) / log(2.0)
+			return sword.pos
+
+
+func _nearness(sword: Sword) -> int:
+	var left := sword.stage.delta(sword.pos, _fighter(sword.owner).center()).length() - CAUGHT
+	return maxi(COMES - int(sqrt(maxf(left, 0.0) / COMES_LAST)), 0)
 
 
 # The sword nobody is holding that something has just happened to here.
@@ -1653,13 +1703,14 @@ func _killer(id: int) -> StringName:
 
 
 # Plays something that lasts only as long as `still` says it does, and that moves if `from` says where it is by now.
-func _hold(cue: StringName, at: Vector2, still: Callable, lift := 0.0, pitch := 1.0, from := Callable()) -> void:
+func _hold(cue: StringName, at: Vector2, still: Callable, lift := 0.0, pitch := 1.0, from := Callable()) -> AudioStreamPlayer2D:
 	var voice := play(cue, _spot(at), lift, pitch)
 	if voice:
 		_safe[voice] = INF
 		_held[voice] = still
 		if from:
 			_follows[voice] = from
+	return voice
 
 
 # The air somebody dashes through rises and falls with them. It starts when it's too late to change the way.
@@ -1791,10 +1842,12 @@ func _clank() -> void:
 
 
 # Whatever has been let go dies away in a few ticks. Stopping it dead would click. Nobody holds on to anything once a
-# round is over, but dynamite that's lit still goes off, whoever it throws has to come down, and a stone head rolls on.
+# round is over, but dynamite that's lit still goes off, whoever it throws has to come down, a stone head rolls on, and the
+# winner can still call their sword.
 func _let_go() -> void:
 	for voice: AudioStreamPlayer2D in _held.keys():
-		if (not _series or _series.phase == Series.Phase.PLAY or voice in _groups[&"fuse"] or voice in _groups[&"roller"]) and _held[voice].call():
+		var lasts := LASTING.any(func(group: StringName) -> bool: return voice in _groups[group])
+		if (lasts or not _series or _series.phase == Series.Phase.PLAY) and _held[voice].call():
 			if voice in _follows:
 				voice.position = _spot(_follows[voice].call())
 			continue

@@ -127,6 +127,7 @@ func _run() -> void:
 	_fists()
 	_clash()
 	_blade()
+	_calls()
 	_cuts()
 	_boops()
 	_pits()
@@ -209,9 +210,9 @@ func _clips() -> void:
 	for perk: String in Perks.Perk:
 		wanted.append("perk_" + perk)
 	for blade: String in Sound.BLADES:
-		for kind: String in ["slash", "fly", "stick", "here", "ping", "fetch", "lost"]:
+		for kind: String in ["slash", "fly", "stick", "here", "ping", "fetch", "lost", "come", "palm"]:
 			wanted.append("%s_%s" % [kind, blade])
-	wanted.append_array(["slash_gold", "fly_gold", "stick_gold", "here_gold", "lost_gold", "take_gold"])
+	wanted.append_array(["slash_gold", "fly_gold", "stick_gold", "here_gold", "lost_gold", "take_gold", "come_gold", "palm_gold"])
 	for bro: Dictionary in Roster.LIST:
 		for about: String in ["ko", "robbed", "win"] if bro.has("voice") else []:
 			wanted.append("says_%s_%s" % [bro.voice, about])
@@ -810,7 +811,7 @@ func _blade() -> void:
 		_fail("A sword sticks on tick %d, but sounds like %s" % [stuck, ears.told])
 	for i: int in 2:
 		duel.press(0, Controls.THROW)
-		duel.run(4)
+		duel.run(6)
 	body.center_on(body.sword.pos)
 	duel.run(1)
 	if ears.when(&"here_deep").size() != 1 or ears.when(&"fetch_deep") != [ears.now]:
@@ -842,6 +843,52 @@ func _blade() -> void:
 			break
 	if not back:
 		_fail("Nobody can be heard sending a sword back")
+
+
+# Somebody keeps calling the sword they've thrown, whether it's stuck or still flies, and even once they've won. They strain at
+# it until it tears loose, it rolls home, higher and louder all the way, and it smacks into their palm. If they let go at once,
+# it only answers, and one that can blow up does that instead.
+func _calls() -> void:
+	for deed: Array in [[60, 80, false, []], [12, 80, false, []], [60, 80, true, []], [60, 3, false, []], [12, 3, false, [Perks.Perk.BLAST]]]:
+		var patient: bool = deed[1] > 60 * Fighter.CALL_TIME
+		var duel := Duel.new(root, 600, deed[3])
+		var ears := duel.ears
+		var seat: Controls.Seat = duel.game.controls.seats[0]
+		var sword := duel.game.fighters[0].sword
+		Stage.rock(duel.game.arena, Vector2(800, Stage.FLOOR - 96), Vector2(816, Stage.FLOOR))
+		duel.press(0, Controls.THROW)
+		duel.run(deed[0])
+		ears.told.clear()
+		var way: Array[Vector2] = []
+		var lingers := {&"fly_deep": 0, &"pull": 0}
+		if deed[2]:
+			duel.game.phase = Series.Phase.RESULT
+			duel.game.clock = 0.0
+		seat.button(Controls.THROW, true)
+		for i: int in 80:
+			if i == deed[1]:
+				seat.button(Controls.THROW, false)
+			duel.run(1)
+			for voice: AudioStreamPlayer2D in ears.get(&"_held"):
+				var now := Vector2(voice.pitch_scale, voice.volume_db)
+				for cue: StringName in lingers:
+					lingers[cue] += int(sword.called and _plays(voice, cue))
+				if sword.called and _plays(voice, "come_deep") and (not way or not now.is_equal_approx(way[-1])):
+					way.append(now)
+		seat.button(Controls.THROW, false)
+		var heard := ears.told.keys().filter(func(cue: StringName) -> bool: return cue.get_slice("_", 0) in ["pull", "tug", "come", "palm", "here", "home", "fetch", "fly", "boom"])
+		var wanted: Array = [&"pull", &"come_deep", &"tug", &"palm_deep"] if patient else [&"pull", &"boom" if deed[3] else &"here_deep"]
+		if heard != wanted or heard.any(func(cue: StringName) -> bool: return ears.when(cue).size() != 1) or ears.get(&"_held"):
+			_fail("Somebody who %s their sword hears %s" % ["keeps calling" if patient else "only asks for", ears.told])
+		for i: int in range(1, way.size()):
+			if way[i].x <= way[i - 1].x or way[i].y <= way[i - 1].y:
+				_fail("A sword that comes nearer goes from %s to %s" % [way[i - 1], way[i]])
+		if patient and way.size() < 4:
+			_fail("Nobody can hear a sword come nearer: %s" % [way])
+		if lingers.values().max() > 5:
+			_fail("A sword that's on its way home still flies away from them or won't come loose for %s ticks" % lingers)
+		ears.free()
+
 
 # A cut stops the picture, and until that moves on there's nothing else to hear or feel. Then comes the blow. If they only
 # lose their sword, that whirls away and nothing about it sounds like a kill.
@@ -2681,6 +2728,13 @@ func _rumbles() -> void:
 			_fail("Two %s that meet feel like %s" % ["swords" if swords else "fists", felt])
 		if play.call([[&"throw", 0, -1, swords]]).size() != swords:
 			_fail("A %s that's thrown feels like %s" % ["sword" if swords else "gun", felt])
+	# A sword somebody calls pulls on their arm and knocks into their palm. One that comes by itself does neither.
+	var arms := []
+	for one: Array in [[&"recall", 0], [&"recall", 1], [&"fetch", 0], [&"fetch", 2]]:
+		play.call([[one[0], 3, -1, one[1]]])
+		arms.append(felt.get(0, []).reduce(func(most: float, step: Vector3) -> float: return maxf(most, step.x), 0.0))
+	if arms[0] > 0.0 or arms[1] <= 0.0 or arms[3] <= arms[2]:
+		_fail("A sword that comes by itself, one that's called and what they do in a hand are this hard: %s" % [arms])
 	# Whether somebody has lost their sword, been punched or been jumped on, they can count in their own hands.
 	var shakes := []
 	for kind: StringName in [&"disarm", &"knock", &"boop"]:
