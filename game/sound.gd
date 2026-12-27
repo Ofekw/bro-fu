@@ -120,6 +120,7 @@ const MIX := {
 	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
 	# only glints, and the one that's one too many rolls away.
 	&"perk": [&"prize", -4.0, 0.0],
+	&"take": [&"prize", -4.0, 0.0], # Somebody has the golden sword.
 	&"gleam": [&"prize", -12.0, 0.0],
 	&"shed": [&"prize", -12.0, 0.03],
 	&"whirl": [&"sword", -14.0, 0.03],
@@ -1132,7 +1133,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"slash":
 			# With one in each hand they take turns, and the second is a little higher.
 			_second[actor] = _both(actor) and not _second.get(actor, true)
-			_soon(_blade(kind, actor), at, 0.0, _size(actor) * (FOURTH if _second[actor] else 1.0))
+			_soon(_blade(kind, _fighter(actor).sword), at, 0.0, _size(actor) * (FOURTH if _second[actor] else 1.0))
 			if not _soft and _has(actor, Perks.Perk.DOUBLE):
 				_soon(&"whirl", at)
 			if not _soft and _has(actor, Perks.Perk.GIANT):
@@ -1145,8 +1146,16 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_soon(&"whirl", at)
 			if not _soft and _has(actor, Perks.Perk.SPLIT):
 				_soon(&"fan", at)
+		# Everybody wants to know who has the golden sword, when nobody has it any more and where it is then. Nobody has to hear
+		# what it earns twice a second.
+		&"fetch" when value == 1: _warn(&"take_gold", NEWS, _spot(at))
+		&"drop":
+			if not _series.job.sword.hot: # Or it has been thrown, and everybody can hear it fly.
+				_soon(&"lost_gold", at, -_soft, 1.0, TICK)
+		&"move": _soon(&"here_gold", at)
+		&"carry", &"point": pass
 		# Of two, it's the second one that makes it complete.
-		&"fetch": _soon(_blade(kind, actor), at, 0.0, _size(actor) * (FOURTH if _both(actor) else 1.0))
+		&"fetch": _soon(_blade(kind, _fighter(actor).own), at, 0.0, _size(actor) * (FOURTH if _both(actor) else 1.0))
 		# The higher, the more often it has been sent back.
 		&"parry":
 			_make_way()
@@ -1154,11 +1163,14 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_fly(_sword_at(at))
 		&"stick":
 			var sword := _sword_at(at)
-			_soon(_blade(kind, actor), at, SPARE_DB if sword and sword.spare else 0.0 if value < 2 else FELL_DB, _size(actor))
+			if sword and sword.golden:
+				_soon(_blade(kind, sword), at, -_soft)
+			else:
+				_soon(_blade(kind, _fighter(actor).own), at, SPARE_DB if sword and sword.spare else 0.0 if value < 2 else FELL_DB, _size(actor))
 		&"whistle":
 			if _series.elapsed - _answered.get(actor, -INF) > ANSWER_GAP:
 				_answered[actor] = _series.elapsed
-				_soon(_blade("here", actor), at, 0.0, _size(actor))
+				_soon(_blade("here", _fighter(actor).own), at, 0.0, _size(actor))
 		&"prize": _soon(&"gleam", at)
 		# In the countdown there's nothing yet that has to make room for it, and there are several, one after the other.
 		&"perk" when _series.phase == Series.Phase.READY: _soon(_named(kind, Perks.Perk, value), at)
@@ -1245,14 +1257,15 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 	return true
 
 
-func _blade(kind: String, id: int) -> StringName:
-	return StringName("%s_%s" % [kind, BLADES[id % BLADES.size()]])
+func _blade(kind: String, sword: Sword) -> StringName:
+	return StringName("%s_%s" % [kind, "gold" if sword.golden else BLADES[sword.owner % BLADES.size()]])
 
 
-# Their sword whirls away, as soon as the picture moves on.
+# Their sword whirls away, as soon as the picture moves on. The golden one says so itself.
 func _lose(id: int, at: Vector2, lift := 0.0) -> void:
-	if not _soft:
-		_soon(_blade("lost", id), at, lift, _size(id), TICK)
+	var sword := _fighter(id).sword
+	if not _soft and not sword.golden:
+		_soon(_blade("lost", sword), at, lift, _size(id), TICK)
 
 
 # Whether a rival is right under them. In a canyon that's lying down, that's right beside them. Among computers only somebody
@@ -1275,7 +1288,7 @@ func _drop_sword(id: int, at: Vector2) -> void:
 
 # It can be heard flying until it gets somewhere or somebody sends it back, and then it goes on a little higher.
 func _fly(sword: Sword) -> void:
-	_trail(_blade("fly", sword.owner), sword, _step(sword.returns))
+	_trail(_blade("fly", sword), sword, _step(sword.returns))
 
 
 func _trail(cue: StringName, sword: Sword, pitch := 1.0) -> void:

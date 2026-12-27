@@ -134,6 +134,7 @@ func _run() -> void:
 	_noon()
 	_perks()
 	_fuses()
+	_golden()
 	_parachutes()
 	_tennis()
 	_grunts()
@@ -160,8 +161,9 @@ func _run() -> void:
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
 	Bindings.swords = true # So it's bros who fight.
-	if _match(Series.Mode.LAST, true, true) != _match(Series.Mode.LAST, false, true):
-		_fail("A sword fight came out differently with the sound on")
+	for mode: Series.Mode in Rules.modes(true):
+		if _match(mode, true, true) != _match(mode, false, true):
+			_fail("%s came out differently with swords and the sound on" % Series.MODE_NAMES[mode])
 	Bindings.swords = false
 	if errors.last:
 		_fail(errors.last)
@@ -207,6 +209,7 @@ func _clips() -> void:
 	for blade: String in Sound.BLADES:
 		for kind: String in ["slash", "fly", "stick", "here", "fetch", "lost"]:
 			wanted.append("%s_%s" % [kind, blade])
+	wanted.append_array(["slash_gold", "fly_gold", "stick_gold", "here_gold", "lost_gold", "take_gold"])
 	for bro: Dictionary in Roster.LIST:
 		for about: String in ["ko", "robbed", "win"] if bro.has("voice") else []:
 			wanted.append("says_%s_%s" % [bro.voice, about])
@@ -1478,6 +1481,76 @@ func _fuses() -> void:
 	ears.free()
 
 
+# Everybody can hear who has the golden sword, when nobody has it any more and where it is then. In anybody's hand it sounds
+# like gold, and after that they hear their own sword again. What it earns makes no sound.
+func _golden() -> void:
+	var duel := _with_gold(400)
+	var ears := duel.ears
+	Stage.rock(duel.game.arena, Vector2(800, Stage.FLOOR - 96), Vector2(816, Stage.FLOOR))
+	for bit: int in [Controls.ATTACK, Controls.THROW]:
+		duel.press(0, bit)
+		duel.run(60)
+	# Their own is still where they took the golden one, and leaps into their hand.
+	duel.press(0, Controls.ATTACK)
+	duel.run(30)
+	var once: Array[StringName] = [&"take_gold", &"slash_gold", &"fly_gold", &"stick_gold", &"fetch_deep", &"slash_deep"]
+	if once.any(func(cue: StringName) -> bool: return ears.when(cue).size() != 1) or ears.when(&"lost_gold"):
+		_fail("Somebody takes the golden sword, slashes, throws it and slashes with their own: %s" % ears.told)
+	ears.free()
+
+	# However they lose it, that's heard once the picture moves on, and their own is still where it was.
+	for way: StringName in [&"disarm", &"ko", &"knock", &"boop"]:
+		duel = _with_gold(50)
+		ears = duel.ears
+		var body := duel.game.fighters[0]
+		var rival := duel.game.fighters[1]
+		var lost := []
+		duel.game.rules.disarms = way == &"disarm"
+		duel.game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
+			if kind == way:
+				lost.append(ears.now))
+		if way == &"knock":
+			rival.sword.drop(Vector2(1000, Stage.FLOOR - 40))
+		if way == &"boop":
+			rival.center_on(body.center() - Vector2(0, 130))
+			rival.ground = null
+		else:
+			duel.press(1, Controls.ATTACK)
+		var still := 0
+		while ears.now < 200 and not ears.when(&"stick_gold"):
+			duel.run(1)
+			still += int(duel.game.freeze > 0.0001 and not ears.when(&"lost_gold"))
+		if lost.size() != 1 or ears.when(&"lost_gold") != [lost[0] + still + 1] or ears.lifts[&"lost_gold"] != [0.0] or ears.when(&"lost_deep") or ears.when(&"stick_gold").size() != 1:
+			_fail("Somebody loses the golden sword with %s on %s, and after %d ticks it moves on: %s, %s" % [way, lost, still, ears.told, ears.lifts])
+		ears.free()
+
+	# None of it is softer when it's only between computers. If nobody wants it, it can be heard where it stands next.
+	duel = _with_gold(600)
+	ears = duel.ears
+	ears.told.clear()
+	ears.lifts.clear()
+	duel.game.controls.seats[0].source = Controls.CPU
+	var gold := duel.game.job.sword
+	gold.plant(Stage.MIDDLE)
+	for deed: Array in [[&"fetch", 0, 1], [&"carry", 0, 1], [&"point", 0, 2], [&"drop", 0, 0], [&"stick", 0, 2], [&"move", -1, 0]]:
+		ears.event(deed[0], deed[1], -1, gold.pos, deed[2])
+		ears.tick(STEP, duel.game)
+	if ears.lifts != {&"take_gold": [0.0], &"lost_gold": [0.0], &"stick_gold": [0.0], &"here_gold": [0.0]}:
+		_fail("A computer takes the golden sword and loses it, this much louder than usual: %s" % ears.lifts)
+	ears.free()
+
+
+# Two people this far apart, and the first one has the golden sword.
+func _with_gold(apart: float) -> Duel:
+	var duel := Duel.new(root, apart, [], Series.Mode.PAY)
+	var gold := duel.game.job.sword
+	gold.owner = -1
+	gold.plant(duel.game.fighters[0].pos)
+	duel.game.swords.append(gold)
+	duel.run(60) # It holds against everything for a moment.
+	return duel
+
+
 # What bursts out of the piñata says when anyone can have it, once. If someone was waiting for it up there, it's gone.
 func _parachutes() -> void:
 	for waiting: bool in [false, true]:
@@ -2526,7 +2599,7 @@ func _match(mode: Series.Mode, heard: bool, swords := false) -> Array:
 		for i: int in 180:
 			sound.tick(STEP, game)
 		var groups: Dictionary = sound.get(&"_groups")
-		for group: StringName in [&"shot", &"tag", &"ammo", &"arm"] if swords else [&"sword", &"flight", &"duel", &"silly"]:
+		for group: StringName in [&"shot", &"tag", &"ammo", &"arm", &"job"] if swords else [&"sword", &"flight", &"duel", &"silly"]:
 			if groups[group].any(func(voice: AudioStreamPlayer2D) -> bool: return voice.stream != null):
 				_fail("%s can be heard in a %s" % [group, "sword fight" if swords else "gunfight"])
 		sound.free()

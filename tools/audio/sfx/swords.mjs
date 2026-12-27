@@ -5,6 +5,9 @@
 // They all speak the same way. A slash is air that gets sharper until the blade is through it, and then the blade rings. In
 // flight each has a beat of its own. Stuck in rock it trembles, and when you call it, it rings twice. Having it back is two
 // beats on the way up, and the second is the brightest thing a sword ever says. Losing it goes down the same stairs.
+//
+// One on top of the other, their four notes are nothing but fifths, and that's what the golden sword is made of: it rings
+// like all of theirs at once.
 import {
   RATE, TAU, add, blank, drive, fall, filter, Filter, hertz, make, mix, peak, ring, rise, scale, shape, tilt, turning,
 } from "../dsp.mjs";
@@ -54,6 +57,21 @@ function hot(random, seconds, { up = 1, long = 1, rate = t => 520 * fall(t, 0.07
     return sizzle.step(random.noise(), 6400, 0.7).band * glow;
   }), 0, 1.1);
   return even(drive(even(out), 2.2));
+}
+
+const FOUR = [57, 64, 71, 78].map(hertz); // A, E, B and F sharp.
+
+/** A tine of gold. It's struck like a bell, and what's left of it shimmers. */
+function tine(random, seconds, hz, long) {
+  return ring(seconds, [[1, 0.3, 1], [2, 0.22, 0.7], [3.01, 0.15, 0.55], [4.2, 0.09, 0.5], [6.3, 0.045, 0.5], [9.6, 0.015, 0.4]].flatMap(
+    ([ratio, tau, gain]) => [[hz * ratio, tau * long, gain, random() * TAU], [hz * ratio * 1.0035, tau * long * 0.9, gain * 0.7, random() * TAU]]));
+}
+
+/** All four notes, one right after the other. `order` is how a hand goes over them, `gap` seconds apart. */
+function gold(random, seconds, { up = 1, long = 1, order = [0, 1, 2, 3], gap = 0.014 } = {}) {
+  const out = blank(seconds);
+  order.forEach((note, n) => add(out, tine(random, seconds, FOUR[note] * up, long), n * gap, [1, 0.9, 0.85, 0.8][note]));
+  return even(out);
 }
 
 // --- What they do to the rest of the world ---
@@ -126,6 +144,7 @@ const fetch = (blade, climb, { long = 1 } = {}) => random => {
   return out;
 };
 
+const FREE = 0.15; // How long the rock holds on to the golden one.
 const HALF = Math.PI / 28; // Half a turn of one that has been knocked away. See Sword.WHIRL.
 
 /** End over end and out of reach, once for every time the blade comes round. */
@@ -193,6 +212,36 @@ function sling(random, i) {
   return add(out, make(0.34, t => gone.step(random.noise(), mix(3600, 900, rise(t, 0.3)), 1.4).band * rise(t, 0.02) * fall(t, 0.075)), 0.03, 1.1);
 }
 
+/** Four notes in one stroke, and every slash goes over them another way: up, down, and from the inside out. */
+const slash_gold = (random, i) => slash((random, seconds, how) => gold(random, seconds, { ...how, up: 2, order: [[0, 1, 2, 3], [3, 2, 1, 0], [1, 0, 2, 3]][i], gap: 0.03 }),
+  { low: 900, high: 5000, wind: 1.3, weight: 0.65, loud: 1.1, long: 0.8 })(random, i);
+
+/** Up the four notes, over and over. */
+const fly_gold = random => add(strokes(random, 11, n => tine(random, 0.3, FOUR[n % 4] * (n % 8 < 4 ? 1 : 2), 0.4)), past(random, 1500, 4200), 0, 0.2);
+
+/** End over end, and every turn takes one of its notes away. */
+const lost_gold = random => lost((random, seconds, { up, long }) => even(tine(random, seconds, FOUR[up], long)), [3, 2, 1, 0], { long: 1.6 })(random);
+
+/** The rock doesn't want to let go of it, and then it does: all four notes, from the bottom up, and they stay. */
+function take_gold(random) {
+  const out = blank(1.5), grit = new Filter(), edge = new Filter();
+  add(out, slap(random, { low: 420, high: 4200, tau: 0.008 }), 0, 0.8);
+  add(out, thump(0.12, { floor: 96, drop: 170, sag: 20, hold: 0.004, tau: 0.022 }), 0, 0.6);
+  // Rock on steel, and the further out it gets, the higher.
+  let catches = 0;
+  add(out, make(FREE + 0.03, t => {
+    if (random() < 260 / RATE) catches = random.between(0.5, 1.3);
+    catches *= 0.9965;
+    const out = t / FREE, x = random.noise();
+    return (grit.step(x, mix(900, 2600, out), 2.4).band * 0.8 + edge.step(x, mix(3200, 6800, out), 5).band) * (0.3 + catches) * rise(t, 0.012) * rise(FREE + 0.03 - t, 0.028);
+  }), 0.01, 1.2);
+  add(out, snaps(random, { count: 9, spread: 0.16, low: 700, high: 3200, dry: 0.003 }), 0.03, 0.5);
+  add(out, crack(random, { low: 2400, high: 9000, tau: 0.002, click: 0.4 }), FREE, 0.8);
+  add(out, thump(0.2, { floor: 73, drop: 220, sag: 30, hold: 0.008, tau: 0.045, push: 2.6 }), FREE, 0.7);
+  [0, 1, 2, 3].forEach(n => add(out, tine(random, 1.2, FOUR[n], 1.5), FREE + n * 0.055, 0.34));
+  return add(out, tine(random, 1.1, FOUR[1] * 4, 1.2), FREE + 4 * 0.055, 0.22);
+}
+
 const dull = true;
 
 export default [
@@ -209,4 +258,7 @@ export default [
   ...takes("fetch_steel", 1, fetch(steel, [1, 1.5, 2])), ...takes("fetch_hot", 1, fetch(hot, [1, 1.5, 2], { long: 1.6 })),
   ...takes("lost_deep", 1, lost(deep, [2, 1.5, 1, 0.75], { long: 1.7 }), { dull }), ...takes("lost_glass", 1, lost(glass, [1.5, 1, 0.75, 0.5])),
   ...takes("lost_steel", 1, lost(steel, [2, 1.5, 1, 0.75])), ...takes("lost_hot", 1, lost(hot, [2, 1.5, 1, 0.75], { long: 1.6 })),
+  ...takes("slash_gold", 3, slash_gold), ...takes("fly_gold", 1, fly_gold),
+  ...takes("stick_gold", 1, stick(gold, { rock: 470, shiver: 11, long: 1.2 })), ...takes("here_gold", 1, here(gold)),
+  ...takes("lost_gold", 1, lost_gold), ...takes("take_gold", 1, take_gold),
 ];
