@@ -865,11 +865,12 @@ func _check_turns() -> void:
 
 
 # Of three or four prizes one is for the canyon, never two in a row, never soon after it has turned and never close to the end. Once
-# somebody has taken one, it doesn't turn by itself any more.
+# somebody has taken one, it doesn't turn by itself any more. None hides anything else that stands about on the map.
 func _check_share() -> void:
 	var gaps: Array[int] = []
 	var turns := 0
 	var swords := 0
+	var beside := 0
 	for key: int in range(40, 60):
 		_deathmatch(key, 4, Rules.Tilt.SOMETIMES)
 		var since := 0
@@ -886,6 +887,11 @@ func _check_share() -> void:
 			var prize := _game.perks.prize
 			if prize and prize != before:
 				shown = 0.0
+				if _game.arena.world != Rules.World.TILT:
+					for toy: Vector2 in _game.arena.stones + _game.arena.pods + _game.arena.doors:
+						beside += 1
+						if _game.arena.delta(toy, prize.center(_game.arena.down)).length() < Perks.APART:
+							_fail("Seed %d: a prize comes up at %s, right beside what's at %s" % [key, prize.pos, toy])
 				if prize.world:
 					turns += 1
 					gaps.append(since)
@@ -900,8 +906,8 @@ func _check_share() -> void:
 			if prize and shown > 1.5:
 				brought = brought or prize.world != Rules.World.NORMAL
 				_put(int(_game.elapsed) % 4, prize.center(_game.arena.down))
-	print("%d prizes are for a sword and %d for the canyon" % [swords, turns])
-	if not turns or gaps.min() < 2 or gaps.max() > 5 or swords < 2 * turns or swords > 5 * turns:
+	print("%d prizes are for a sword and %d for the canyon, and there were %d other things on their maps" % [swords, turns, beside])
+	if not beside or not turns or gaps.min() < 2 or gaps.max() > 5 or swords < 2 * turns or swords > 5 * turns:
 		_fail("%d prizes are for a sword and %d for the canyon, after %s" % [swords, turns, gaps])
 	# Whoever doesn't want 2.5D only gets the other two, and in Golden Sword it only falls if it's on its back anyway.
 	for case: Array in [[Rules.Tilt.NEVER, Series.Mode.SLAYER], [Rules.Tilt.SOMETIMES, Series.Mode.PAY]]:

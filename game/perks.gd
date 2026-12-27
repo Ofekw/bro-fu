@@ -106,6 +106,8 @@ const LEAD := 100.0
 const SHARE := 100.0
 const NEAR := 160.0
 const FAR := 420.0
+# How far it keeps from the round stones, the launch pads and whatever else stands about, so that neither hides the other.
+const APART := 64.0
 # How long before it comes up the search for its place begins, how many steps of everybody's ways it works out in a tick, how
 # many places it weighs in one, and how many it tries where no paths lead.
 const LOOK := 1.0
@@ -197,10 +199,11 @@ var _gifts: Array[int] = []
 var _given := 0
 var _next_in := 0.0
 # The search for the next prize's place: whether it has begun, everybody's ways from where they are, the steps of the map that
-# haven't been weighed yet, and the best so far.
+# haven't been weighed yet, what stands about there, and the best so far.
 var _searching := false
 var _walks: Dictionary[int, Walk] = {}
 var _spots := PackedInt32Array()
+var _toys: Array[Vector2] = []
 var _place: Vector2
 var _best := -INF
 var _world := Rules.World.NORMAL
@@ -1033,7 +1036,11 @@ func _look_for_place() -> void:
 	_best = -INF
 	_place = stage.heart
 	if stage.world == Rules.World.TILT:
+		_toys = []
 		return
+	_toys = stage.stones + stage.pods + stage.doors
+	for charge: Arena.Charge in stage.charges:
+		_toys.append(charge.pos)
 	var ways := stage.paths()
 	for body: Fighter in _bout().fighters:
 		if body.hp > 0:
@@ -1123,6 +1130,12 @@ func _weigh(place: Vector2, costs: Dictionary[int, float], needy: Fighter) -> vo
 	var off := absf(others[0] - mine - _lead_of(needy)) if needy else others[mini(1, others.size() - 1)] - others[0]
 	# Any of the good ones will do, so it isn't always the same.
 	var worth := -off - maxf(0.0, NEAR - closest) * 2.0 - maxf(0.0, closest - FAR) - _dice.randf() * 60.0
-	if closest < Paths.NONE and worth > _best:
+	if closest < Paths.NONE and worth > _best and _stands_clear(place):
 		_best = worth
 		_place = place
+
+
+func _stands_clear(place: Vector2) -> bool:
+	var stage := _bout().arena
+	var middle := place - Vector2(0, HOVER * stage.down)
+	return _toys.all(func(toy: Vector2) -> bool: return stage.delta(toy, middle).length() >= APART)
