@@ -1798,7 +1798,8 @@ func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) ->
 	if boots and arena.lies and by:
 		# From up on a rock they come down harder.
 		time *= Slopes.weight(by, rival)
-	var hit := rival.knock_down(way, 0.0 if boots else Fighter.KNOCK, time)
+	var force := 0.0 if boots else Slopes.KNOCK if arena.lies else Fighter.KNOCK
+	var hit := rival.knock_down(way, force, time)
 	if hit == Fighter.Hit.ABSORB:
 		_impact(hit, rival, by, 0, means)
 	if hit != Fighter.Hit.CLONK:

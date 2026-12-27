@@ -80,6 +80,8 @@ const BED := 16.0
 const HOLD := 9000.0
 const CAUGHT := 0.3
 const SLIP := 20.0
+## A punch throws people further here than in the standing canyon, so that more often there's a pit in their way.
+const KNOCK := 700.0
 ## A blow sends people into a pit if its middle is no further off the way they're thrown than this, in radians.
 const STRAY := 1.0
 # A punch turns this far towards whoever it can get to, and it gets this far from where they stand when it comes out.
