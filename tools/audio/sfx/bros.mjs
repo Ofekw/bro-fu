@@ -125,11 +125,13 @@ function looks(random, who, k) {
   return out;
 }
 
-/** Three quick turns of the wrist, the sword goes back where it belongs, and the case is closed. "Bro." */
+/** Three quick turns of the wrist, the sword goes into its holster, click by click, and the case is closed. "Bro." */
 function closes(random, who) {
   const word = radio(states(random, who, 2)), at = 1.12, said = at + word.length / RATE, out = blank(said + 0.36);
   for (const [i, t] of [0, 0.15, 0.3].entries()) add(out, servo(random, 0.085, 700 * 1.12 ** i, 1.3), t);
-  add(out, servo(random, 0.17, 520, 0.7), 0.52);
+  // Nothing slides down in pitch here: that would be a siren, or a blade going out.
+  add(out, clunk(random, 980, { tau: 0.007, bright: 0.9 }), 0.52, 0.7);
+  for (let i = 0; i < 6; i++) add(out, clunk(random, random.between(1450, 1650), { tau: 0.003, bright: 1 }), 0.575 + 0.018 * i, 0.3 + 0.04 * i);
   add(out, clunk(random, 420, { tau: 0.012, bright: 0.7 }), 0.69, 0.9);
   add(out, clunk(random, 235, { tau: 0.03, bright: 0.5 }), 0.76, 1.1);
   add(out, thump(0.16, { floor: 75, drop: 110, sag: 20, hold: 0.006, tau: 0.035, push: 2 }), 0.76, 0.6);
