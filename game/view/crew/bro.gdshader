@@ -74,6 +74,9 @@ uniform float specks = 72.0;
 uniform float swell = 0.8;
 uniform float small = 50.0;
 uniform float large = 110.0;
+// And a hilt that small is drawn this many times as thick, thicker by this much on top, and with this many times as much
+// of its pommel out behind the fist: the metal is what makes it a sword and not a stick of light.
+uniform vec3 stout = vec3(1.3, 0.012, 1.5);
 // How tall the picture is in those pixels. Only a view smaller than the screen needs another.
 uniform float screen = 720.0;
 // 1 paints the whole figure one flat colour, to judge its outline.
@@ -95,7 +98,18 @@ varying flat float big;
 
 void vertex() {
 	int row = int(UV.x + 0.5) * 3;
+	float tall = length(MODELVIEW_MATRIX[1].xyz);
+	vec4 feet = PROJECTION_MATRIX * vec4(0.0, 0.0, MODELVIEW_MATRIX[3].z, 1.0);
+	float size = tall * abs(PROJECTION_MATRIX[1][1]) / feet.w * 0.5;
+	float unit = size * screen;
+	big = smoothstep(small + 20.0, large, unit);
 	vec4 p = vec4(VERTEX, 1.0);
+	if (row == 132 || row == 165) {
+		vec3 more = mix(stout, vec3(1.0, 0.0, 1.0), big);
+		p.yz *= more.x + more.y / max(length(p.yz), 0.001);
+		// One with light at both ends has another hilt behind it instead: see hilts.gd.
+		p.x *= p.x < 0.0 && fract(UV.x) < 0.1 ? more.z : 1.0;
+	}
 	VERTEX = vec3(dot(bones[row], p), dot(bones[row + 1], p), dot(bones[row + 2], p));
 	middle = CUSTOM0.rgb;
 	gloom = CUSTOM0.a;
@@ -135,12 +149,7 @@ void vertex() {
 	float left = step(0.00001, dot(bones[row].xyz, bones[row].xyz));
 	vec3 seen = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	POSITION = PROJECTION_MATRIX * vec4(seen, 1.0);
-	float tall = length(MODELVIEW_MATRIX[1].xyz);
-	vec4 feet = PROJECTION_MATRIX * vec4(0.0, 0.0, MODELVIEW_MATRIX[3].z, 1.0);
-	float size = tall * abs(PROJECTION_MATRIX[1][1]) / feet.w * 0.5;
-	float unit = size * screen;
 	coarse = 1.0 - smoothstep(planed.x, planed.y, size * VIEWPORT_SIZE.y);
-	big = smoothstep(small + 20.0, large, unit);
 	folded = folded || speck > 0.5 && kind < 0.5 && unit < specks;
 	vec3 face = CUSTOM2.xyz * 255.0 - 128.0;
 	face = vec3(dot(bones[row].xyz, face), dot(bones[row + 1].xyz, face), dot(bones[row + 2].xyz, face));
@@ -153,6 +162,10 @@ void vertex() {
 	int bone = row / 3;
 	if (bone == 3 || bone == 20 || bone == 21 || bone > 44 && bone < 53) {
 		close *= mix(0.4, 0.3, big);
+	}
+	// Metal in the color of its own light is no metal any more once it is only a few pixels long.
+	if (bone == 44 || bone == 55) {
+		close *= mix(0.25, 1.0, big);
 	}
 	ray = (MODEL_MATRIX * vec4(across, 0.0)).xyz;
 	if (folded) {

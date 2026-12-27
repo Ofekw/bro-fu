@@ -30,6 +30,7 @@ const LACQUERED := [Color("5c5a78"), Color("221f33"), Color("100d1e")]
 const OLIVE := [Color("9aa860"), Color("66753c"), Color("3c4a3a")]
 const WRAP := [Color("55555a"), Color("2f2e3a"), Color("171522")]
 const WORN := [Color("6e6c6a"), Color("413f48"), Color("22202d")]
+const BARE := [Color("ffffff"), Color("b6bab0"), Color("5e6258")]
 const WHITE := [Color("ffffff"), Color("d6dcf0"), Color("8f9ad0")]
 const NAVY := [Color("4a6ad8"), Color("2746a8"), Color("1a2a78")]
 const GOLD := [Color("ffe07a"), Color("e8a83a"), Color("a8642e")]
@@ -84,7 +85,8 @@ static func _several(kit: Facet, double: bool, pair: bool) -> ArrayMesh:
 				Mesh.ARRAY_NORMAL:
 					part = Transform3D(place.basis, Vector3.ZERO) * part
 				Mesh.ARRAY_TEX_UV:
-					part = Transform2D(0, Vector2(bone - BONE, 0)) * part
+					# The fraction tells the shader that there's light at both ends.
+					part = Transform2D(0, Vector2(bone - BONE + (0.25 if double else 0.0), 0)) * part
 				Mesh.ARRAY_CUSTOM2:
 					# Where its planes face, in bytes round 128. Half a turn leaves only the middle one as it is.
 					if place != Transform3D.IDENTITY:
@@ -171,9 +173,8 @@ static func _switch(kit: Facet, swatch: Array, along: float, out: float, size: V
 
 # Long and slim, black lacquer with rings of silver.
 static func _lacquer(kit: Facet) -> void:
-	_tube(kit, SILVER, [Vector2(-0.150, 0.013), Vector2(-0.144, 0.019), Vector2(-0.122, 0.019)])
-	_tube(kit, LACQUERED, [Vector2(-0.122, 0.0165), Vector2(0.070, 0.0165)])
-	_band(kit, SILVER, -0.112, -0.105, 0.0195)
+	_tube(kit, SILVER, [Vector2(-0.150, 0.013), Vector2(-0.144, 0.019), Vector2(-0.112, 0.019)])
+	_tube(kit, LACQUERED, [Vector2(-0.112, 0.0165), Vector2(0.070, 0.0165)])
 	_band(kit, SILVER, -0.096, -0.089, 0.0195)
 	_switch(kit, SILVER, 0.055, 0.0165, Vector2(0.016, 0.009))
 	_tube(kit, SILVER, [Vector2(0.070, 0.021), Vector2(0.094, 0.021)])
@@ -183,9 +184,10 @@ static func _lacquer(kit: Facet) -> void:
 	_band(kit, SILVER, 0.138, 0.150, 0.0235)
 
 
-# Olive and black, made for mud, with a grip that's been wrapped by hand: each turn of it lies a little askew.
+# Olive and black, made for mud, with a grip that's been wrapped by hand: each turn of it lies a little askew. He opens
+# bottles with the other end, so there's no paint left on that.
 static func _jungle(kit: Facet) -> void:
-	_tube(kit, OLIVE, [Vector2(-0.150, 0.018), Vector2(-0.142, 0.026), Vector2(-0.116, 0.026)])
+	_tube(kit, BARE, [Vector2(-0.150, 0.018), Vector2(-0.142, 0.026), Vector2(-0.112, 0.026)])
 	for i: int in 6:
 		_tube(kit, WORN if i % 2 else WRAP, [Vector2(-0.016, 0.017), Vector2(-0.009, 0.0225), Vector2(0.009, 0.0225), Vector2(0.016, 0.017)], 8, Vector3(-0.102 + 0.029 * i, 0, 0), 0.17)
 	_tube(kit, OLIVE, [Vector2(0.056, 0.024), Vector2(0.066, 0.031), Vector2(0.086, 0.031)])
@@ -194,12 +196,11 @@ static func _jungle(kit: Facet) -> void:
 	_tube(kit, OLIVE, [Vector2(0.118, 0.028), Vector2(0.143, 0.031), Vector2(0.150, 0.026)])
 
 
-# As chunky as his armour: white, with rings of dark blue and a little gold.
+# As chunky as his armour: white with a grip of dark blue, and a little gold.
 static func _patrol(kit: Facet) -> void:
-	_tube(kit, NAVY, [Vector2(-0.150, 0.024), Vector2(-0.143, 0.031), Vector2(-0.122, 0.031)])
-	_band(kit, GOLD, -0.122, -0.113, 0.030)
-	_tube(kit, WHITE, [Vector2(-0.113, 0.026), Vector2(0.056, 0.026)])
-	_band(kit, NAVY, -0.092, -0.080, 0.0285)
+	_tube(kit, WHITE, [Vector2(-0.150, 0.024), Vector2(-0.143, 0.031), Vector2(-0.112, 0.031)])
+	_band(kit, GOLD, -0.112, -0.102, 0.030)
+	_tube(kit, NAVY, [Vector2(-0.102, 0.026), Vector2(0.056, 0.026)])
 	_tube(kit, GOLD, [Vector2(0.056, 0.032), Vector2(0.068, 0.032)])
 	_tube(kit, WHITE, [Vector2(0.068, 0.028), Vector2(0.112, 0.028)])
 	_band(kit, NAVY, 0.084, 0.097, 0.0305)
@@ -209,12 +210,12 @@ static func _patrol(kit: Facet) -> void:
 
 # Off a motorbike: raw chrome with cooling ribs, brass, and four pistons round its neck.
 static func _engine(kit: Facet) -> void:
-	_tube(kit, CHROME, [Vector2(-0.150, 0.020), Vector2(-0.141, 0.030), Vector2(-0.112, 0.030)], 6)
-	_band(kit, BRASS, -0.112, -0.101, 0.027)
-	_tube(kit, STEEL, [Vector2(-0.101, 0.018), Vector2(0.056, 0.018)])
+	_tube(kit, CHROME, [Vector2(-0.150, 0.020), Vector2(-0.141, 0.030), Vector2(-0.108, 0.030)], 6)
+	_band(kit, BRASS, -0.108, -0.098, 0.027)
+	_tube(kit, STEEL, [Vector2(-0.098, 0.018), Vector2(0.056, 0.018)])
 	for i: int in 5:
 		var from := -0.098 + 0.031 * i
-		_tube(kit, CHROME, [Vector2(from, 0.025), Vector2(from + 0.019, 0.025)])
+		_tube(kit, WORN, [Vector2(from, 0.025), Vector2(from + 0.019, 0.025)])
 	_tube(kit, BRASS, [Vector2(0.056, 0.030), Vector2(0.062, 0.034), Vector2(0.088, 0.034)], 6)
 	_tube(kit, STEEL, [Vector2(0.088, 0.015), Vector2(0.126, 0.015)])
 	for i: int in 4:
