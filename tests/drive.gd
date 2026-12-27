@@ -11,8 +11,8 @@ const Powers = preload("res://game/powers.gd")
 const Hud = preload("res://game/hud.gd")
 const Perks = preload("res://game/perks.gd")
 const STEP := 1.0 / 60.0
-const SCHEMES := ["cpu", "late", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
-const ROBOTS := ["cpu", "late"]
+const SCHEMES := ["cpu", "late", "person", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const ROBOTS := ["cpu", "late", "person"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN,
 	JOY_BUTTON_LEFT_SHOULDER]
@@ -624,8 +624,8 @@ class Late extends Cpu:
 			_hands.release()
 			_queue.clear()
 		_hands.pressed = 0
-		super(dt, bout, body, _hands)
-		_queue.append({"held":_hands.held, "aim":_hands.aim, "bearing":_hands.get(&"bearing")})
+		_decides(dt, bout, body, seat)
+		_queue.append({"held":_hands.held, "aim":_hands.aim, "bearing":_hands.get(&"bearing"), "stick":_hands._stick})
 		if _queue.size() <= LAG:
 			return
 		var past: Dictionary = _queue.pop_front()
@@ -633,6 +633,191 @@ class Late extends Cpu:
 			seat.button(1 << i, bool(past.held & (1 << i)))
 		seat.aim = past.aim
 		seat.set(&"bearing", past.bearing)
+		seat.motion(past.stick, false)
+
+
+	func _decides(dt: float, bout: Series, body: Fighter, _seat: Controls.Seat) -> void:
+		super.drive(dt, bout, body, _hands)
+
+
+# The same hands, on somebody who's used to them. In a sword fight it plays for where everyone will be once its hands do what
+# it wants, if they all carry on as they are. That's how people do it: nobody slashes at where a rival was a moment ago.
+class Person extends Late:
+	const DRAWN := 6
+
+	# What was changed to show it that, as [whose, which variable, what it was].
+	var _real: Array[Array] = []
+
+	func _decides(dt: float, bout: Series, body: Fighter, seat: Controls.Seat) -> void:
+		if not bout.rules.swords or _pilot != body or _queue.size() < LAG or body.hp <= 0 or bout.phase != Series.Phase.PLAY:
+			super(dt, bout, body, seat)
+			return
+		var drawn := _draws(body, seat)
+		if drawn >= DRAWN:
+			# By then it's on its way, so there's nothing to do but watch.
+			_hands.button(Controls.ATTACK, false)
+			return
+		if drawn > 0:
+			_pretend(body, &"drawn", drawn / float(DRAWN))
+		var wait := LAG * STEP
+		for who: Fighter in bout.fighters:
+			if who.hp <= 0:
+				continue
+			if who == body and not who.stage.lies:
+				_plays_on(who, seat)
+			else:
+				_carries_on(who, wait)
+				_pretend(who, &"recharge", maxf(0.0, who.recharge - wait))
+				_pretend(who.sword, &"rest", maxf(0.0, who.sword.rest - wait))
+			for clock: StringName in [&"daze", &"protection", &"dash", &"lock", &"knee", &"reel"]:
+				_pretend(who, clock, maxf(0.0, float(who.get(clock)) - wait))
+		for sword: Sword in bout.swords:
+			if sword.hot and bout.side_of(sword.by) != body.side:
+				var way := sword.velocity * wait
+				way *= minf(1.0, body.stage.shot_cover(sword.pos, way, 2.0).fraction)
+				_pretend(sword, &"pos", body.stage.wrap_point(sword.pos + way))
+		super(dt, bout, body, seat)
+		while _real:
+			var was: Array = _real.pop_back()
+			was[0].set(was[1], was[2])
+
+
+	func _pretend(what: Object, which: StringName, value: Variant) -> void:
+		_real.append([what, which, what.get(which)])
+		what.set(which, value)
+
+
+	# For how many ticks it will have had its arm back to throw, or 0.
+	func _draws(body: Fighter, seat: Controls.Seat) -> int:
+		if not body.sword.in_hand():
+			return 0
+		var ticks := DRAWN if body.drawn > 0.0 else 0
+		var before := seat.held
+		for i: int in LAG:
+			if _queue[i].held & ~before & Controls.THROW:
+				ticks = LAG - i
+			before = _queue[i].held
+		return ticks
+
+
+	# Everybody else keeps going, with whatever is left of a dash or a push.
+	func _carries_on(who: Fighter, wait: float) -> void:
+		var fast := minf(who.dash, wait)
+		var slow := wait - fast
+		var speed := who.velocity
+		var way := speed * fast
+		if fast > 0.0:
+			speed = speed.limit_length(Fighter.SPEED)
+		way += speed * slow
+		var stands := who.ground != null
+		if not who.stage.lies and not stands and not who.gripping:
+			var pull := Fighter.GRAVITY * who.stage.gravity * who.down
+			way.y += 0.5 * pull * slow * slow
+			speed.y += pull * slow
+		_put(who, way, speed, stands, wait)
+
+
+	# It knows what its own hands are about to do.
+	func _plays_on(who: Fighter, seat: Controls.Seat) -> void:
+		var up := -who.down
+		var pull := Fighter.GRAVITY * who.stage.gravity * STEP
+		var top := Fighter.SPEED * who._sword_pace()
+		var way := Vector2.ZERO
+		var speed := who.velocity
+		var stands := who.ground != null
+		var grace := who._ledge_grace
+		var flips := who.air_jump
+		var dash := who.dash
+		var recharge := who.recharge
+		var rest := who.sword.rest
+		var numb := maxf(who.daze, maxf(who.lock, who.knee))
+		var before := seat.held
+		for past: Dictionary in _queue:
+			var pressed: int = past.held & ~before
+			before = past.held
+			numb = maxf(0.0, numb - STEP)
+			rest = maxf(0.0, rest - STEP)
+			recharge = maxf(0.0, recharge - STEP)
+			if dash > 0.0 and dash <= STEP:
+				speed.y = -up * clampf(-speed.y * up, -Fighter.DASH_RISE, Fighter.DASH_FALL)
+			dash = maxf(0.0, dash - STEP)
+			grace = 0.095 if stands else maxf(0.0, grace - STEP)
+			if numb <= 0.0 and rest <= 0.0 and pressed & Controls.ATTACK:
+				rest = Sword.REST
+			if numb <= 0.0 and recharge <= 0.0 and pressed & Controls.DODGE:
+				var heading: Vector2 = past.bearing if past.bearing else Vector2(who.facing, 0)
+				speed = Vector2(heading.x, -heading.y * up) * Fighter.DASH_SPEED
+				dash = Fighter.DASH_WINDOW
+				recharge = Fighter.DASH_COOLDOWN
+				stands = stands and speed.y * up <= 0.0
+			if dash > 0.0:
+				way += speed * STEP
+				continue
+			var axis := 0.0
+			if numb <= 0.0:
+				axis = float(bool(before & Controls.RIGHT)) - float(bool(before & Controls.LEFT))
+				if pressed & Controls.JUMP and (grace > 0.0 or flips):
+					flips = flips and grace > 0.0
+					speed.y = Fighter.JUMP_SPEED * up * (1.0 if grace > 0.0 else 0.88)
+					stands = false
+					grace = 0.0
+			if speed.x * axis < 0.0:
+				speed.x = 0.0
+			speed.x = move_toward(clampf(speed.x, -430.0, 430.0), axis * top, (6300.0 if stands else 3650.0) * STEP)
+			if not before & Controls.JUMP and speed.y * up > 340.0:
+				speed.y = 340.0 * up
+			speed.y = 0.0 if stands else -up * minf(920.0, pull - speed.y * up)
+			way += speed * STEP
+		_pretend(who, &"air_jump", flips)
+		_pretend(who, &"recharge", recharge)
+		_pretend(who.sword, &"rest", rest)
+		_put(who, way, speed, stands, LAG * STEP)
+
+
+	# Show it somebody this far from where they are, on whatever they come down on until then.
+	func _put(who: Fighter, way: Vector2, speed: Vector2, stands: bool, wait: float) -> void:
+		var stage := who.stage
+		way += _slides(Vector2(who._shove, 0), wait) + _slides(who._cast_step, wait)
+		if stage.lies:
+			var spot := stage.wrap_point(who.center() + way)
+			_pretend(who, &"pos", spot + Vector2(0, Fighter.HALF_HEIGHT * who.down))
+			if stands:
+				_pretend(who, &"height", stage.relief.at(spot))
+			return
+		var down := who.down
+		# Running, they step up onto whatever isn't much higher.
+		var rise := 0.0
+		if stands:
+			way.y = 0.0
+			for step: float in [24.0, 8.0]:
+				if not stage.ground.hits(who.box(Vector2(0, -step * down)).grow(-1.0)):
+					rise = step
+					break
+		way.x = stage.ground.reach_x(who.box(Vector2(0, -rise * down)), way.x)
+		var fall := way.y * down
+		if stands:
+			var room := who.room_below(rise + 24.0, Vector2(way.x, -rise * down))
+			stands = room < rise + 24.0
+			fall = room - rise if stands else 0.0
+		elif fall > 0.0:
+			var room := who.room_below(fall, Vector2(way.x, 0))
+			stands = room < fall
+			fall = room
+		else:
+			fall = -absf(stage.ground.reach_y(who.box(Vector2(way.x, 0)), way.y))
+		if stands:
+			speed.y = 0.0
+			_pretend(who, &"air_jump", true)
+		if stands != (who.ground != null):
+			_pretend(who, &"ground", who._perch if stands else null)
+		_pretend(who, &"velocity", speed)
+		_pretend(who, &"pos", stage.wrap_point(who.center() + Vector2(way.x, fall * down)) + Vector2(0, Fighter.HALF_HEIGHT * down))
+
+
+	# How far a push takes somebody that fades the way they all do.
+	func _slides(push: Vector2, wait: float) -> Vector2:
+		var time := minf(wait, push.length() / Fighter.IMPULSE_DECAY)
+		return push.normalized() * (push.length() - 0.5 * Fighter.IMPULSE_DECAY * time) * time
 
 
 # Only events from this script reach the game, so a real pad, key or mouse can't join a capture.
@@ -794,8 +979,9 @@ func _run() -> void:
 		return
 	var match_now := game.series
 	for id: int in styles.size():
-		if styles[id] == "late":
-			game._brains[id] = Late.new(key, id)
+		match styles[id]:
+			"late": game._brains[id] = Late.new(key, id)
+			"person": game._brains[id] = Person.new(key, id)
 	match_now.event.connect(_event)
 	print(JSON.stringify({"event":"start", "seed":key, "mode":rules, "seats":styles, "mixed":mixed}))
 	for id: int in mini(kits.size(), styles.size()):

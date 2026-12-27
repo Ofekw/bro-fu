@@ -261,10 +261,10 @@ def dashed_through(matches):
 
 
 def quicker_wins(matches):
-    """How often a side of `cpu` players beats a side of `late` ones, who see the same but react 0.2 s later."""
+    """How often a side of `cpu` players beats a side of `late` or `person` ones, whose hands need 0.2 s."""
     won = []
     for match in matches:
-        slow = {side for side, style in zip(match["sides"], match["seats"].split(",")) if style == "late"}
+        slow = {side for side, style in zip(match["sides"], match["seats"].split(",")) if style in ("late", "person")}
         if slow and slow != set(match["sides"]):
             won += [entry["winner"] not in slow for entry in rounds([match]) if entry["winner"] >= 0]
     return share(sum(won), len(won))  # True counts as 1.
