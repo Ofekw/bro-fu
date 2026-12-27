@@ -130,7 +130,7 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 	if body.ground and not pit and (body.lunge > 0.0 or body.slashing()):
 		# A slash or a punch of their own doesn't take anybody into a pit. It takes them along its edge.
 		var spot := body.center() + travel
-		travel += relief.beside(spot) - spot
+		travel += relief.beside(spot, LIP) - spot
 	carry(body, travel)
 	if body.ground:
 		return motion
@@ -345,8 +345,10 @@ static func lift(body: Fighter, share: float) -> void:
 ## Which way somebody is as it looks on the screen. That's how swords fly, so it's how to aim as well. They go straight over
 ## a pit, and still hit whoever is in it.
 static func towards(body: Fighter, rival: Fighter) -> Vector2:
-	var high := maxf(rival.height, body.stage.relief.at(rival.center())) - body.height
-	return body.stage.delta(body.center(), rival.center()) - Vector2(0, Relief.RISE * high)
+	var gap := body.stage.delta(body.center(), rival.center())
+	if body.stage.lies:
+		gap.y -= Relief.RISE * (maxf(rival.height, body.stage.relief.at(rival.center())) - body.height)
+	return gap
 
 
 ## Whether a sword would get to somebody if they threw it from here, or a cliff would stop it.

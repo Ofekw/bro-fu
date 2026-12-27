@@ -337,10 +337,10 @@ func _check_called() -> void:
 # comes for. A hop and a dash go over it, and nobody gets in by a blow of their own.
 func _check_pits() -> void:
 	for how: String in ["run", "hop", "dash", "punch", "cut", "wall"]:
-		_pair(Vector2(-75, 0) if how in ["punch", "cut"] else Vector2(-200, 100), Vector2(-120 if how in ["run", "hop", "dash"] else -28, 0))
+		_pair(Vector2(-75, 0), Vector2({"punch": -28, "cut": -28, "wall": 35}.get(how, -120), 0))
 		_game.rules.disarms = true
+		_dig_pit(Vector2(30, 0))
 		var relief := _game.arena.relief
-		relief.pits.append(Relief.Pit.new(MIDDLE + Vector2(30, 0), Relief.PIT))
 		var other := _game.fighters[0]
 		var body := _game.fighters[1]
 		match how:
@@ -348,25 +348,21 @@ func _check_pits() -> void:
 				if how == "punch":
 					other.sword.drop(MIDDLE + Vector2(-300, 200))
 				_aim(0)
-				_steer(0, Vector2.RIGHT)
 				_press(0, Controls.ATTACK)
 			"wall":
-				body.center_on(MIDDLE + Vector2(35, 0))
-				body.find_footing()
 				body.bounce(-1.0)
 			_:
+				other.center_on(MIDDLE + Vector2(-200, 100))
 				_steer(1, Vector2.RIGHT)
 		var lowest := INF
 		var under := 0
 		for tick: int in 110:
-			if tick == 10 and how in ["hop", "dash"]:
+			if tick == 16 and how in ["hop", "dash"]:
 				_press(1, Controls.JUMP if how == "hop" else Controls.DODGE)
-			_ticks(1)
 			lowest = minf(lowest, body.height)
+			_ticks(1)
 			under += int(Slopes.sunk(body))
 			if body.reel > 0.0 or body.daze > 0.0:
-				# It has thrown them. By now whoever did it has let go of the stick.
-				_steer(0, Vector2.ZERO)
 				_steer(1, Vector2.RIGHT)
 			if other.height < 0.0:
 				_fail("With a %s they get into a pit themselves" % how)
@@ -376,6 +372,8 @@ func _check_pits() -> void:
 		var clears := how in ["hop", "dash"]
 		if (lowest > -1.0) != clears or (not clears and lowest != -Relief.DEEP):
 			_fail("With a %s over a pit they get as low as %.0f px" % [how, lowest])
+		if _said.count(&"tumble") != int(how in ["run", "punch", "cut"]):
+			_fail("With a %s they fall into a pit %d times" % [how, _said.count(&"tumble")])
 		if under > 75 or Slopes.sunk(body) or relief.pit_at(body.center()) or not body.ground:
 			_fail("With a %s into a pit they're down there for %.2f s, and then %.0f px high at %s" % [how, under * STEP, body.height,
 				_game.arena.delta(MIDDLE, body.center())])
@@ -390,9 +388,8 @@ func _check_pits() -> void:
 func _check_pit_swords() -> void:
 	for how: String in ["slash", "throw", "slash from below", "throw from below"]:
 		_pair(Vector2(-51 if "slash" in how else -200, 0), Vector2.ZERO)
-		_game.arena.relief.pits.append(Relief.Pit.new(MIDDLE, Relief.PIT))
+		_dig_pit(Vector2.ZERO)
 		var body := _game.fighters[1]
-		body.find_footing()
 		var who := int("below" in how)
 		if "throw" in how:
 			_throw_at(who, 1 - who)
@@ -405,9 +402,8 @@ func _check_pit_swords() -> void:
 		if not who and body.hp > 0:
 			_fail("A %s doesn't get whoever is in a pit" % how)
 	_pair(Vector2(-300, 0), Vector2.ZERO)
-	_game.arena.relief.pits.append(Relief.Pit.new(MIDDLE, Relief.PIT))
+	_dig_pit(Vector2.ZERO)
 	var climber := _game.fighters[1]
-	climber.find_footing()
 	climber.sword.drop(MIDDLE + Vector2(10, 0))
 	_ticks(40)
 	var far := _game.arena.delta(MIDDLE, climber.sword.pos).length()
@@ -832,6 +828,16 @@ func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Calla
 		body.find_footing()
 		_game.fighters[id] = body
 		_game.swords.append(body.sword)
+
+
+# A pit here. Whoever is over it is down on its floor at once.
+func _dig_pit(at: Vector2) -> void:
+	var relief := _game.arena.relief
+	relief.pits.append(Relief.Pit.new(MIDDLE + at, Relief.PIT))
+	for body: Fighter in _game.fighters:
+		if relief.pit_at(body.center()):
+			body.height = relief.under(body.center())
+			body.find_footing()
 
 
 # A sword fight in which the canyon does nothing by itself.

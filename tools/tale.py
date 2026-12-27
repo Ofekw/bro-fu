@@ -115,6 +115,10 @@ def tell(events):
             text = f"{name(who)}'s sword bounces off"
         elif kind == "boom":
             text = f"{name(who)}'s sword blows up"
+        elif kind == "pit":
+            text = "that leaves a pit in the ground"
+        elif kind == "tumble":
+            text = f"{name(who)} falls into a pit"
         elif kind == "world":
             if row["world"] in WORLDS:
                 turned = row["world"]

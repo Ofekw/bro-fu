@@ -651,6 +651,8 @@ func _run(dt: float) -> Fighter:
 				_aim(body, before)
 		if motion != Fighter.Move.NONE:
 			event.emit(MOVES[motion], body.id, -1, body.pos, 0)
+			if arena.lies and motion == Fighter.Move.LAND and Slopes.sunk(body):
+				event.emit(&"tumble", body.id, -1, body.center(), 0)
 			if perks and motion == Fighter.Move.DASH:
 				perks.dash(body)
 			elif perks and motion in [Fighter.Move.JUMP, Fighter.Move.FLIP, Fighter.Move.KICK]:

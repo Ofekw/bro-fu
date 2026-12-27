@@ -140,8 +140,9 @@ func _check_pits() -> void:
 			_fail("Seed %d: a pit opens and nobody is told" % key)
 		for change: Rect2i in relief.changes:
 			_check_inside(rock, change)
+		# At the edge of the rock, where people get to it.
 		var hole := Vector2.INF
-		while hole == Vector2.INF or rock.at(hole) in [Ground.AIR, Ground.STONE]:
+		while hole == Vector2.INF or rock.at(hole) in [Ground.AIR, Ground.STONE] or relief.cliff(hole) > 26:
 			hole = rock.origin + Vector2(dice.randf(), dice.randf()) * Vector2(rock.columns, rock.rows) * Ground.CELL
 		arena.dig(hole, 47)
 		relief = Relief.new(rock, arena.map_seed)

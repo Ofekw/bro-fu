@@ -252,7 +252,6 @@ func _go_in() -> void:
 		within = further
 
 
-
 # How deep a pit goes. It's cut out of whatever is round it, so none on high ground is a shaft down to the lowest.
 func _plumb(pit: Pit) -> void:
 	var lowest := INF
