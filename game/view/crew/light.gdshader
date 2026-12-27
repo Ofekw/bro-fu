@@ -13,12 +13,19 @@ uniform vec2 more = vec2(0.0);
 // 720 high.
 uniform float small = 50.0;
 uniform float large = 110.0;
+// The share of the way to the eye it's drawn nearer by, for a moment in which nothing may hide it. It stays where it is in
+// the picture.
+uniform float fore = 0.0;
 
 void vertex() {
 	vec4 middle = PROJECTION_MATRIX * vec4(0.0, 0.0, MODELVIEW_MATRIX[3].z, 1.0);
 	float unit = length(MODELVIEW_MATRIX[1].xyz) * abs(PROJECTION_MATRIX[1][1]) / middle.w * 360.0;
 	float thick = max(CUSTOM0.w * wide.x, CUSTOM0.w * wide.y + wide.z);
 	VERTEX += CUSTOM0.xyz * (thick + more.x + more.y * (1.0 - smoothstep(small, large, unit)));
+	vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vec4 front = PROJECTION_MATRIX * vec4(seen.xy, seen.z * (1.0 - fore), 1.0);
+	POSITION = PROJECTION_MATRIX * seen;
+	POSITION.z = front.z / front.w * POSITION.w;
 }
 
 void fragment() {

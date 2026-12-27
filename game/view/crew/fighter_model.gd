@@ -42,6 +42,10 @@ const THROW := 0.18
 # met throw the hands up, and how long a sword is held up high once it's back.
 const HURL := 0.36
 const SPENT := 0.12
+# How long the blade takes after a hit to be where the rules have it again, and how much of the way to the eye it's in front of
+# everything else while the game stands still for it.
+const SLIPS := 0.05
+const IN_FRONT := 0.35
 const PARTED := 0.40
 const REGAINED := 0.42
 const ROBBED := 0.60
@@ -144,6 +148,10 @@ static var fallen: Array[Remains] = []
 # Somebody else's blood, by fighter id: the share of their facets that wears it. The gore sprays it
 # on, and it wears off.
 static var soaked := {}
+# Where the light stands in whoever a slash has just hit, by their number: two points of the picture, seen from their feet.
+static var wounds := {}
+# Whose model is whose, so that a blade finds whoever it has hit.
+static var _crowd := {}
 static var _meshes := {}
 static var _extras := {}
 static var _bared := {}
@@ -234,6 +242,18 @@ var _throw_time := 1.0
 var swipe := -1.0
 # What's left of one afterwards, from 1 to 0, and how long ago two blades met and a lost sword came back.
 var _spent := 0.0
+# Whoever this slash has only just hit and where their feet are from here, everybody it has hit so far, and how old it was in
+# the last moment. Then how far the blade is ahead of the rules because it has shown the last hit, and how far it was at first.
+var _struck: Array[Array] = []
+var _cut := 0
+var _aged := INF
+# Whether he was slashing a moment ago, and whether he still is although the rules have stopped him.
+var _slashes := false
+var _goes_on := false
+var _slip := 0.0
+var _slipped := 0.0
+var _fore := 0.0
+var _swept := -1.0
 var _parted := 1.0
 var _regained := 1.0
 # How long ago somebody's blade knocked his sword away, which one that was, and in the picture with y down which way it
@@ -613,6 +633,7 @@ func pose(body: Fighter, dt: float) -> void:
 		if _head:
 			_regrow()
 		_body = body
+		_join(body)
 		soaked.erase(body.id)
 		if body.undead:
 			soaked[body.id] = figure.stained
@@ -914,14 +935,18 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 	_parted += dt
 	_regained += dt
 	_spent = maxf(0.0, _spent - dt / SPENT)
-	if body.slashing():
-		swipe = clampf(body.sword.age / Sword.SLASH_TIME, 0.0, 1.0)
+	_struck.clear()
+	var age := _slash_age(body, dt)
+	if age >= 0.0:
+		swipe = clampf(age / Sword.SLASH_TIME, 0.0, 1.0)
+		_find_struck(body, age, dt)
 		_facing = body.swing
 		_spent = 1.0
 		_regained = REGAINED
 	elif body.lock > 0.0:
 		# Blade to blade, straight in front, and both of them push.
-		swipe = 0.24 + 0.02 * sin(body.lock * 200.0)
+		swipe = (0.40 if Perk.DOUBLE in _kit and not _two else 0.53) + 0.02 * sin(body.lock * 200.0)
+		_slip = 0.0
 		_facing = body.swing
 		_spent = 0.0
 		_parted = 0.0
@@ -936,6 +961,85 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		if windup > 0.0 or act in [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH]:
 			# His hands have something better to do.
 			_robbed = ROBBED
+
+
+# How old his slash is, and less than nothing without one. The cut that ends a map makes the rules put every sword away in that very
+# moment, which is the one that everybody gets to look at the longest. So here the slash goes on to its end, and it also does that
+# when the blade is still behind the rules because it has shown a late hit.
+func _slash_age(body: Fighter, dt: float) -> float:
+	var age := -1.0
+	if body.slashing():
+		age = body.sword.age
+		_goes_on = false
+	elif _slashes and body.sword.in_hand() and body.dash <= 0.0 and body.daze <= 0.0:
+		if not _goes_on:
+			_goes_on = _slip != 0.0 or _crowd.keys().any(func(rival: Fighter) -> bool: return _strikes(body, rival))
+		if _goes_on:
+			age = _aged + dt * body.sword.pace
+	_slashes = age >= 0.0 and (age <= Sword.SLASH_TIME + 0.001 or _slip != 0.0)
+	return age if _slashes else -1.0
+
+
+# Whether his slash has hit this one since the last moment.
+func _strikes(body: Fighter, rival: Fighter) -> bool:
+	return not _cut & 1 << rival.id and body.sword.has_cut(rival.id) and rival.stage == body.stage and is_instance_valid(_crowd[rival])
+
+
+func _join(body: Fighter) -> void:
+	for other: Fighter in _crowd.keys():
+		if not is_instance_valid(_crowd[other]) or _crowd[other] == self:
+			_crowd.erase(other)
+	_crowd[body] = self
+
+
+# Everybody this slash has hit since the last moment. The rules have the blade everywhere in front of him at once.
+func _find_struck(body: Fighter, age: float, dt: float) -> void:
+	if age <= _aged:
+		_cut = 0
+		_slip = 0.0
+	_aged = age
+	_slip = move_toward(_slip, 0.0, _slipped * dt / SLIPS)
+	for rival: Fighter in _crowd:
+		if not _strikes(body, rival):
+			continue
+		_cut |= 1 << rival.id
+		var way := body.stage.delta(body.center(), rival.center())
+		if body.stage.lies:
+			way.y -= Relief.RISE * (rival.height - body.height)
+		_struck.append([rival, Vector2(way.x, -way.y) / UNIT])
+
+
+# The game stands still when a slash has hit somebody, and everybody looks. So that's where the blade is, right across their belly,
+# and from there it catches up with the rules again.
+func _meet() -> void:
+	# Somebody turning over in the air isn't where he was a moment ago.
+	_stand()
+	var other: Node3D = _crowd[_struck[0][0]]
+	var belly: Vector3 = other.transform.basis * other.spot(Physique.CHEST)
+	var at := figure.meets(swipe, Vector2(belly.x, belly.y) + _struck[0][1], Transform3D(transform.basis, Vector3.ZERO) * _inner.transform)
+	_slip = at - swipe
+	_slipped = absf(_slip)
+
+
+# Nothing hides his light while everybody looks at what it has just done.
+func _bring_forward(share: float) -> void:
+	if share == _fore:
+		return
+	_fore = share
+	for light: Node3D in [_lights[0], _lights[1]]:
+		for layer: MeshInstance3D in light.get_children():
+			(layer.material_override as ShaderMaterial).set_shader_parameter(&"fore", share)
+
+
+# Where his light goes through whoever it has hit: that's where they come apart.
+func _wound() -> void:
+	if not _lights[0].visible:
+		return
+	var grip := Transform3D(transform.basis, Vector3.ZERO) * _inner.transform * _lights[0].transform
+	var from := grip * _beam_end(true) if Perk.DOUBLE in _kit else grip.origin
+	var to := grip * _beam_end()
+	for one: Array in _struck:
+		wounds[one[0].id] = PackedVector2Array([Vector2(from.x, from.y) - one[1], Vector2(to.x, to.y) - one[1]])
 
 
 # Which way a dash goes, y down: along the floor once it has landed, and nowhere if it came straight down.
@@ -1075,6 +1179,9 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	if bro >= 0:
 		_flag()
 		_swoosh(dt)
+		_bring_forward(IN_FRONT if _struck else 0.0)
+		if _struck:
+			_wound()
 	if undead:
 		_bare_bones()
 	if _head:
@@ -1118,6 +1225,11 @@ func _swoosh(dt: float) -> void:
 	var long := SWOOSH * (1.4 if Perk.GIANT in _kit else 1.0) * (0.45 if Perk.DOUBLE in _kit else 1.0)
 	# Two blades that push against each other don't leave anything.
 	var cuts := swipe >= 0.0 and _parted > 0.0 and _lights[0].visible
+	if cuts and (_swept < 0.0 or swipe < _swept):
+		# Another slash, and that doesn't begin where the last one ended.
+		for arc: Array in _arcs:
+			arc.clear()
+	_swept = swipe if cuts else -1.0
 	var seen := false
 	for i: int in _arcs.size():
 		var arc: Array = _arcs[i]
@@ -1134,6 +1246,10 @@ func _swoosh(dt: float) -> void:
 			var angle := atan2(out.y, out.x)
 			if arc:
 				angle = arc[-1][2] + wrapf(angle - arc[-1][2], -PI, PI)
+			if _struck:
+				# The blade has gone back to whoever it hit, so it hasn't been any further yet.
+				while arc.size() > 1 and (arc[-1][2] - arc[0][2]) * (arc[-1][2] - angle) > 0.0:
+					arc.pop_back()
 			arc.append([0.0, fist, angle, far, out.z / far])
 		seen = seen or arc.size() > 1
 	_lights[2].visible = seen
@@ -1145,7 +1261,7 @@ func _swoosh(dt: float) -> void:
 # What his power-ups make of his sword, and whether he has one in either hand.
 func equip(kit: Array, both := false) -> void:
 	_two = both
-	figure.wield(Perk.DOUBLE in kit, Perk.GIANT in kit, both)
+	figure.wield(Perk.DOUBLE in kit, Perk.GIANT in kit, both, Rays.tip(kit))
 	var look := Rays.key(kit) * 2 + int(Perk.TWIN in kit)
 	if look == _look:
 		return
@@ -1419,7 +1535,9 @@ func _play(act: Act) -> void:
 	if _raised > 0.0:
 		figure.cock(_raised, windup, _footing(act))
 	if swipe >= 0.0:
-		figure.slash(swipe)
+		if _struck:
+			_meet()
+		figure.slash(clampf(swipe + _slip, 0.0, 1.0))
 	elif _spent > 0.0:
 		figure.slash(1.0, smoothstep(0.0, 1.0, _spent))
 	elif _parted < PARTED:

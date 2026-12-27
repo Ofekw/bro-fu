@@ -119,6 +119,7 @@ func _init() -> void:
 	shoulder = Vector3(0, 0.135, 0.112)
 	stands = 0.840
 	stoops = 0.140
+	clears = 0.04
 	leans = -0.10
 	crouches = 0.760
 	gait = 2.60

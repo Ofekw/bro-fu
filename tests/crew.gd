@@ -51,6 +51,8 @@ const ACTS := {
 }
 # How far from the middle of the hitbox a dash holds its open hand, in pixels.
 const GRASP := 26.0
+# How far in px the light in a bro's hand may be off the middle of the belly it has hit.
+const MISS := 9.0
 # What anybody can do with a fist drawn back.
 const WOUND := [Act.IDLE, Act.RUN, Act.LEAP, Act.FALL, Act.CLING, Act.DASH]
 const NAMES := ["P1", "P2", "P3", "P4"]
@@ -98,6 +100,7 @@ func _initialize() -> void:
 	_throw(problems)
 	for which: int in Roster.LIST.size():
 		_fence(which, problems)
+		_strike(which, problems)
 		_empower(which, problems)
 		_rob(which, problems)
 		_lie(which, problems)
@@ -623,7 +626,7 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 			body.swing = way
 			if absf(way.x) > 0.1:
 				body.facing = signf(way.x)
-			for tick: int in 6:
+			for tick: int in 10:
 				body.sword.age = tick * STEP
 				model.pose(body, STEP)
 			var blades: Array = model.hilts()
@@ -640,7 +643,7 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 	print("%s: at the end of a slash the tip is %.0f to %.0f px from his middle and at most %.2f off" % [name, near, far, off])
 	if off > 0.5:
 		problems.append("%s: the blade ends a slash %.2f away from where the rules have it" % [name, off])
-	if near < body.sword.reach * 0.5 or far > body.sword.reach * 1.4:
+	if near < body.sword.reach * 0.45 or far > body.sword.reach * 1.4:
 		problems.append("%s: the tip is %.0f to %.0f px away at the end of a slash" % [name, near, far])
 	body.down = 1.0
 	body.sword.state = Sword.State.FLYING
@@ -666,6 +669,76 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 		if not bone.is_finite():
 			problems.append("%s has a bone nowhere" % name)
 			break
+	model.free()
+
+
+# When a slash hits somebody, the game stands still. In that picture the light goes right across their belly, whatever his
+# power-ups make of his sword, wherever they are and however far the slash has come, and that's also where they'll come apart. A
+# moment later the blade is where the rules have it again.
+func _strike(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	var model: Node3D = Model.build(1, 0, which)
+	var rival: Node3D = Model.build(2, 0, 0)
+	model.scale = Vector3.ONE * Actors.SIZE
+	rival.scale = model.scale
+	var said := PackedStringArray()
+	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.TWIN], [Perk.RETURN], [Perk.TWIN, Perk.RETURN, Perk.GIANT]]:
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		body.kit = kit
+		perks._fit(body.sword, kit)
+		if Perk.TWIN in kit:
+			body.other = Sword.new(1, arena)
+			perks._fit(body.other, kit)
+		model.equip(kit, body.other != null)
+		var worst := 0.0
+		var where := ""
+		for angle: int in range(0, 360, 45):
+			var way := Vector2.from_angle(deg_to_rad(angle))
+			if absf(way.x) > 0.1:
+				body.facing = signf(way.x)
+			# When it hits them, how far away they are, how far beside where he aims, and whether that was the last hit of the map,
+			# because then the rules put every sword away in the same moment.
+			for hit: Vector4 in [Vector4(5, 50, 0, 0), Vector4(5, 24, 0.9, 0), Vector4(7, 50, -0.9, 1), Vector4(9, 24, 0, 0), Vector4(9, 50, 0.9, 0)]:
+				var far := hit.y * (1.5 if Perk.GIANT in kit else 1.0)
+				var other := Fighter.new(2, 0, body.pos + way.rotated(hit.z) * far, arena)
+				other.entry = 0.0
+				rival.pose(other, STEP)
+				body.sword.state = Sword.State.HAND
+				body.aim = way
+				body.swing = way
+				for tick: int in 12:
+					model.pose(body, STEP)
+				body.sword.slash()
+				for tick: int in int(hit.x) + 1:
+					body.sword.age = tick * STEP
+					if tick == int(hit.x):
+						body.sword.mark(2)
+						Model.wounds.clear()
+						if hit.w > 0.0:
+							body.sword.go(Sword.State.HAND)
+					model.pose(body, STEP)
+				var belly: Vector3 = rival.transform.basis * rival.spot(Physique.CHEST)
+				var line: PackedVector2Array = Model.wounds.get(2, PackedVector2Array([Vector2.ZERO, Vector2.ZERO]))
+				var off := Geometry2D.get_closest_point_to_segment(Vector2(belly.x, belly.y), line[0], line[1]).distance_to(Vector2(belly.x, belly.y))
+				if off > worst:
+					worst = off
+					where = "at tick %d, aiming at %d degrees and hitting %.1f beside that, %d px away" % [hit.x, angle, hit.z, far]
+				for tick: int in 3:
+					body.sword.age += STEP
+					model.pose(body, STEP)
+				if absf(model._slip) > 0.001 or model.figure.nearer.length() > 0.05:
+					problems.append("%s with %s: the blade stays %.2f of a slash away from where the rules have it, and he %v" % [name, kit, model._slip, model.figure.nearer])
+		said.append("%.0f" % (worst * Model.UNIT))
+		# A staff is held in the middle, and with a sword in each hand he can't turn his shoulder into it. They don't get that far.
+		if worst * Model.UNIT > (2.0 * MISS if Perk.DOUBLE in kit or Perk.TWIN in kit else MISS):
+			problems.append("%s with %s: the light misses whoever it has hit by %.0f px, %s" % [name, kit, worst * Model.UNIT, where])
+	print("%s: with one sword, a double, a giant, two of them, a bent one and two huge bent ones the light is at most %s px off the belly it hits" % [name, ", ".join(said)])
+	rival.free()
 	model.free()
 
 
@@ -1325,7 +1398,7 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 		var swing := way.orthogonal()
 		body.sword.state = Sword.State.SLASH
 		body.swing = swing
-		for tick: int in 6:
+		for tick: int in 10:
 			body.sword.age = tick * STEP
 			model.pose(body, STEP)
 		line = _flat(model.hilts()[0].basis.x)

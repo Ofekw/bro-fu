@@ -99,6 +99,7 @@ func _init() -> void:
 	leans = -0.02
 	strides = 0.235
 	stoops = 0.155
+	clears = 0.217
 	thigh = 0.372
 	shin = 0.372
 	hip = 0.098
@@ -1041,7 +1042,7 @@ func _empty_hand(t: float) -> void:
 	_flare = 1.0 if t > 2.6 and t < 2.9 else 0.0
 
 
-# With one hand on the sword, the steel arm goes up behind his head like a fencer's, or straight back when he cuts upwards.
+# With one hand on the sword, the steel one points at whoever is in for it, and as the blade comes round it's yanked back.
 func slash(t: float, by := 1.0) -> void:
 	var low := dials[HIP_Y]
 	super(t, by)
@@ -1049,8 +1050,9 @@ func slash(t: float, by := 1.0) -> void:
 	dials[HIP_Y] = maxf(dials[HIP_Y], minf(low, KNEELS))
 	if _pair or _double or _giant:
 		return
-	var back := Vector3(-0.34, 0.36 - 0.62 * maxf(0.0, aim.y), 0.05).normalized() * lerpf(0.34, 0.47, smoothstep(0.0, 0.4, t))
-	_ease(OFF_X, back, Vector3(-0.2, -1.0, 0.3), by)
+	var out := pictured(Vector3(flat.x, flat.y, 0)) * 0.46
+	var back := Vector3(-0.36, -0.20, -0.12).normalized() * 0.48
+	_ease(OFF_X, out.lerp(back, smoothstep(0.30, 0.65, t)), Vector3(-0.2, -1.0, 0.3), by)
 	dials[OPEN] = lerpf(dials[OPEN], 0.0, by)
 
 

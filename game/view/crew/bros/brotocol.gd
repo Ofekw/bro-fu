@@ -69,6 +69,8 @@ func _init() -> void:
 	fore = 0.220
 	head_size = 0.84
 	stands = 0.770
+	clears = 0.194
+	stoops = 0.095
 	leans = 0.0
 	strides = 0.205
 	gait = 2.0
@@ -631,8 +633,8 @@ func slash(t: float, by := 1.0) -> void:
 
 
 # A straight arm on a shoulder like that would get further than the rules let it.
-func _cut(hand: int, blade: int, side: float, cut: float, on: float, far: float, by: float) -> void:
-	super(hand, blade, side, cut, on, far * (0.92 - 0.14 * maxf(0.0, aim.y)), by)
+func _outstretched(cut: float) -> float:
+	return super(cut) * (0.92 - 0.17 * maxf(0.0, aim.y))
 
 
 # Switched off, one part after the other: the sword and its arm, the head, and then everything above his waist folds over and

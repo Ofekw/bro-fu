@@ -1613,6 +1613,11 @@ func slash(t: float, _by := 1.0) -> void:
 	hurl(t)
 
 
+# When the blade is in this spot of the picture, for those who have one.
+func meets(t: float, _spot: Vector2, _seen: Transform3D) -> float:
+	return t
+
+
 func recoil(_t: float) -> void:
 	pass
 
@@ -1633,8 +1638,9 @@ func squash(_t: float) -> void:
 	land()
 
 
-# What kind of sword it is: one with a beam at both ends, one that's too big for one hand, or one for each hand.
-func wield(_double_ended: bool, _huge: bool, _both: bool) -> void:
+# What kind of sword it is: one with a beam at both ends, one that's too big for one hand, or one for each hand. Then where its
+# light ends, from where it starts.
+func wield(_double_ended: bool, _huge: bool, _both: bool, _light: Vector3) -> void:
 	pass
 
 
