@@ -102,7 +102,7 @@ export default {
   hall: { seconds: 3.4, dark: 4000, before: 0.04 },
   echo: { beats: 2 / 3, back: 0.36, dark: 2600 },
   master: { loud: -15, low: -0.5, air: 0.8 },
-  loops: [{ beats: [[GALLOP, HOME]], loud: -18, layers: { calm: ["twang", "choir"], band: ["drums", "bass", "strum", "whistle"] } }, close],
+  loops: [{ beats: [[GALLOP, HOME]], loud: -18, hop: 1 / 3, layers: { calm: ["twang", "choir"], band: ["drums", "bass", "strum", "whistle"] } }, close],
   parts: {
     drums: {
       notes: drums, level: -20.5, hall: -16,

@@ -22,7 +22,7 @@ const scratch = flags.wav ?? mkdtempSync(join(tmpdir(), "bro-fu-music-"));
 mkdirSync(scratch, { recursive: true });
 try {
   for (const part of song.loops) {
-    const wanted = Object.keys(part.layers).filter(layer => !only || only.includes(layer));
+    const wanted = [...Object.keys(part.layers), ...part.hop ? ["under"] : []].filter(layer => !only || only.includes(layer));
     if (!wanted.length) continue;
     const layers = loop(song, part, { kept: flags.kept });
     for (const layer of wanted) {
@@ -32,7 +32,7 @@ try {
       if (status !== 0) throw error ?? new Error(`${id} was not encoded. See the note at the top of this file.`);
       console.log(`${id}: ${(sound[0].length / RATE).toFixed(3)} s, ${report(sound)}, ${(statSync(to).size / 1e6).toFixed(2)} MB`);
     }
-    if (wanted.length > 1) console.log(`together: ${report([0, 1].map(side => sum(...Object.values(layers).map(layer => layer[side]))))}`);
+    if (wanted.length > 1) console.log(`together: ${report([0, 1].map(side => sum(...Object.keys(part.layers).map(layer => layers[layer][side]))))}`);
   }
 } finally {
   if (!flags.wav) rmSync(scratch, { recursive: true });

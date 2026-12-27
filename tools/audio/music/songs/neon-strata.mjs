@@ -103,7 +103,7 @@ export default {
   hall: { seconds: 3.6, dark: 3900 },
   echo: { beats: 0.75, back: 0.5, dark: 3000 },
   master: { loud: -15, low: -1.5, air: 0.8 },
-  loops: [{ beats: [[DRIVE, HUSH], [LIFT, END]], loud: -18, layers: { calm: ["arp", "pad", "glints"], band: ["drums", "bass", "stab", "lead"] } }, close],
+  loops: [{ beats: [[DRIVE, HUSH], [LIFT, END]], loud: -18, hop: 1 / 4, layers: { calm: ["arp", "pad", "glints"], band: ["drums", "bass", "stab", "lead"] } }, close],
   parts: {
     drums: {
       notes: drums, level: -20.5, hall: -22, eq: [[51, -3.5, 1.3]],

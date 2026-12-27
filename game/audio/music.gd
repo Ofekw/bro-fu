@@ -1,8 +1,9 @@
 extends Node
 # Plays the soundtrack: one song for menus and maps by day, one for maps by night, and one for any map that
 # could settle the match. A song loops in layers that stay in step. The calm one plays alone in menus and
-# between fights, the band joins in for the fight, and a closing one when it's nearly over. Every fight starts
-# a phrase of its song, so "go" is always a downbeat, and so is the end of a match.
+# between fights, the band joins in for the fight, and a closing one when it's nearly over. A canyon that falls onto its
+# back buries the band, and they play on under the rock. Every fight starts a phrase of its song, so "go" is always a
+# downbeat, and so is the end of a match.
 
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
@@ -13,10 +14,12 @@ const TEMPOS := {&"first_light": 105.0, &"neon_strata": 122.0, &"canyon_run": 13
 const BY_DAY := &"first_light"
 const BY_NIGHT := &"neon_strata"
 const DECIDER := &"canyon_run"
-const LAYERS := ["calm", "band", "close"]
+const LAYERS := ["calm", "band", "close", "under"]
 # In beats. Four phrases make a song's loop, and the closing layer lasts for one.
 const PHRASE := 16
 const PHRASES := 4
+# In beats. A buried band digs itself out for the end of a round, but not before its third bar.
+const DIG := 7.5
 # The menu song's phrase that opens on an E, under the fanfare for a match.
 const HOME := 1
 # A clip opens with this much of its own ending and loops to just after it: see tools/audio/music/play.mjs.
@@ -63,6 +66,8 @@ var _song := &""
 # Where the song has got to. A new start keeps count but stays silent until the old song is gone.
 var _beat := 0.0
 var _waiting := false
+# How many beats the band has been under the rock for.
+var _dug := 0.0
 var _speed := 1.0
 # The phrase each song goes on from when it's needed again.
 var _next := {}
@@ -118,9 +123,9 @@ static func deciding(series: Series) -> bool:
 
 ## A fight has started, a match is over, or the canyon has fallen over or got up. It can start under something so
 ## big that it leaves the first beat to that.
-func go(under := false) -> void:
+func go(makes_way := false) -> void:
 	_go = true
-	if under and _song:
+	if makes_way and _song:
 		_dip = 60.0 / TEMPOS[_song]
 
 
@@ -153,8 +158,8 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_clip(_cold.pop_front())
 		if _clips.size() < LAYERS.size():
 			return
-	if _song:
-		_beat = fposmod(_beat + passed * _speed * TEMPOS[_song] / 60.0, PHRASE * PHRASES)
+	var beats: float = passed * _speed * TEMPOS.get(_song, 0.0) / 60.0
+	_beat = fposmod(_beat + beats, PHRASE * PHRASES)
 	if series != _series:
 		_series = series
 		_map = 0
@@ -164,8 +169,8 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var over := not series or series.phase == Series.Phase.DONE
 	var menu := over or paused
 	var fight := not menu and series.phase == Series.Phase.PLAY
-	# Nobody can dance in mid-air, while the ground turns over or while it lies on its back. As it falls, the band
-	# falls with it. Once it has hit the ground or stands, the song goes on, even if the rest of it takes longer.
+	# Nobody can dance in mid-air or while the ground turns over. As it falls, the band falls with it. Once it has hit
+	# the ground or stands, the song goes on, even if the rest of it takes longer.
 	var turn := series.arena.turn if fight else null
 	var falls := turn and series.arena.world == Rules.World.TILT
 	var hits := INF
@@ -174,7 +179,13 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		if hits <= 0.0:
 			turn = null
 			falls = false
-	var band := fight and (falls or not turn and series.arena.world not in [Rules.World.FLOAT, Rules.World.TILT])
+	var lies := fight and not turn and series.arena.world == Rules.World.TILT
+	if lies:
+		_dug += beats
+	elif not paused:
+		_dug = 0.0
+	var under := lies and not (_dug >= DIG and _closing())
+	var band := fight and not under and (falls or not turn and series.arena.world != Rules.World.FLOAT)
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
 	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
 		calm = 0.0
@@ -185,7 +196,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_start(BY_DAY, HOME * PHRASE if _go else 0)
 	elif _go:
 		_start(_song, roundf(_beat / PHRASE) * PHRASE)
-		_play(calm, 1.0 if band else 0.0)
+		_play([calm, float(band), 0.0, float(under)])
 	_go = false
 	if falls:
 		_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress / Arena.SLAM)))
@@ -199,10 +210,12 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_play()
 	if not _waiting:
 		_fade(_sets[_live][0], calm, dt / 0.15)
-		# A slow frame can last longer than JOIN, and then the beat comes before the next one.
-		var near := _until_beat(0.0) <= maxf(JOIN, passed)
+		# A slow frame can last longer than JOIN, and then the beat comes before the next one. Whoever joins in after a
+		# kill waits for the beat that ends the dip.
+		var near := maxf(_until_beat(0.0), _dip) <= maxf(JOIN, passed)
 		_let_in(1, band, near, dt)
 		_let_in(2, band and _closing(), near, dt)
+		_let_in(3, under, near, dt)
 
 
 # Each map's song starts on the end of a phrase, so that "go" falls on the next one.
@@ -282,12 +295,12 @@ func _start(song: StringName, beat: float) -> void:
 
 
 # Every layer plays from here on, whether it can be heard yet or not.
-func _play(calm := 0.0, band := 0.0) -> void:
+func _play(loud: Array[float] = [0.0, 0.0, 0.0, 0.0]) -> void:
 	_waiting = false
 	for layer: int in LAYERS.size():
 		var voice: AudioStreamPlayer = _sets[_live][layer]
 		voice.stream = _clip("%s_%s" % [_song, LAYERS[layer]])
-		voice.volume_linear = [calm, band, 0.0][layer]
+		voice.volume_linear = loud[layer]
 		voice.pitch_scale = 1.0
 	AudioServer.lock() # So that every layer starts on the same sample.
 	for layer: int in LAYERS.size():

@@ -117,6 +117,7 @@ func _run() -> void:
 	_landings()
 	_warnings()
 	_tilts()
+	_digs()
 	_rocks()
 	_roofs()
 	_dives()
@@ -365,8 +366,8 @@ func _warnings() -> void:
 
 
 # The canyon falls onto its back, and the song runs down with it until it hits the ground. That's the first beat of a
-# phrase, and so is when it stands again. In between the band stays out. What's left of the turn after that changes nothing,
-# but then everyone drops after the canyon, one by one.
+# phrase, and so is when it stands again. In between the band plays on under the rock. What's left of the turn after that
+# changes nothing, but then everyone drops after the canyon, one by one.
 func _tilts() -> void:
 	var inputs := Controls.new()
 	for i: int in 4:
@@ -378,14 +379,14 @@ func _tilts() -> void:
 	root.add_child(ears)
 	game.event.connect(ears.event)
 	var music: Node = ears.get(&"_music")
-	# Moves on by a tick and returns how loud the calm layer and the band are.
-	var run := func() -> Vector2:
+	# Moves on by a tick and returns how loud the calm layer, the band and the one from under the rock are.
+	var run := func() -> Vector3:
 		ears.now += 1
 		game.step(STEP)
 		inputs.end_tick()
 		ears.tick(STEP, game)
 		var voices: Array = music.get(&"_sets")[music.get(&"_live")]
-		return Vector2(voices[0].volume_linear, voices[1].volume_linear)
+		return Vector3(voices[0].volume_linear, voices[1].volume_linear, voices[3].volume_linear)
 	while game.phase == Series.Phase.READY or music.get(&"_beat") < 2.5:
 		run.call()
 	for there: bool in [true, false]:
@@ -398,14 +399,15 @@ func _tilts() -> void:
 		var first := &"world_tilt" if there else &"stand_tilt"
 		var last := &"turned_tilt" if there else &"stood_tilt"
 		var speeds: Array[float] = []
-		var heard := Vector2.ZERO
-		var before := Vector2.ZERO
+		var band := Vector2(float(not there), float(there))
+		var heard := Vector3.ZERO
+		var before := Vector3.ZERO
 		while game.arena.turn and not ears.when(last):
 			before = heard
 			heard = run.call()
 			speeds.append(music.get(&"_speed"))
 		var beat := wrapf(music.get(&"_beat"), -Music.PHRASE / 2.0, Music.PHRASE / 2.0)
-		if before != Vector2.ZERO or heard.x == 0.0 or absf(beat) > 0.05 or heard.y != float(not there):
+		if before != Vector3.ZERO or heard.x == 0.0 or absf(beat) > 0.05 or Vector2(heard.y, heard.z) != band:
 			_fail("When the canyon %s, the song goes from %s to %s on beat %.2f" % ["lands" if there else "stands", before, heard, beat])
 		var slowest: float = speeds.min()
 		if slowest > 0.3 if there else slowest < 1.0:
@@ -421,12 +423,12 @@ func _tilts() -> void:
 			_fail("The canyon %s with %s" % ["falls" if there else "gets up", ears.told])
 		var over := 0
 		for i: int in 90:
-			var now: Vector2 = run.call()
+			var now: Vector3 = run.call()
 			if game.arena.turn:
 				over = ears.now + 1
 			elif ears.now == over and not there:
 				ears.event(&"land", 0, -1, Vector2(640, 400), 0) # That's only somebody who jumped.
-			if now.x == 0.0 or now.y != float(not there) or music.get(&"_speed") != 1.0:
+			if now.x == 0.0 or Vector2(now.y, now.z) != band or music.get(&"_speed") != 1.0:
 				_fail("%d ticks after the canyon %s, the song is at %s and %.2f" % [i + 1, "lands" if there else "stands", now, music.get(&"_speed")])
 				break
 		if ears.when(last).size() != 1:
@@ -437,6 +439,55 @@ func _tilts() -> void:
 	if ears.when(&"omen_tilt").size() != 1 or ears.when(&"stand_tilt")[0] - ears.when(&"omen_tilt")[0] != roundi(Series.HEADS_UP / STEP):
 		_fail("The canyon warns that it's about to get up on tick %s, and does on %s" % [ears.when(&"omen_tilt"), ears.when(&"stand_tilt")])
 	ears.free()
+
+
+# A band under the rock digs itself out for the last two, together with the closing layer. They wait for the beat that
+# ends the dip after a kill, and for their third bar. A pause doesn't bury them again.
+func _digs() -> void:
+	for story: Array in [[2.0, 8.0], [9.3, 10.0], [11.8, 13.0]]: # The beat of the kill and the one they're back on.
+		var inputs := Controls.new()
+		for i: int in 3:
+			inputs.seats[i].assign(i)
+		var rules := Rules.new()
+		rules.restless = false
+		rules.tilt = Rules.Tilt.ALWAYS
+		var game := Series.new(inputs, 108, Series.Mode.LAST, rules)
+		var sound := _sound()
+		game.event.connect(sound.event)
+		var music: Node = sound.get(&"_music")
+		# Moves on by a tick and returns how loud the band, the closing layer and what's under the rock are.
+		var run := func(paused: bool) -> Vector3:
+			if not paused:
+				game.step(STEP)
+				inputs.end_tick()
+			sound.tick(STEP, game, paused)
+			var voices: Array = music.get(&"_sets")[music.get(&"_live")]
+			return Vector3(voices[1].volume_linear, voices[2].volume_linear, voices[3].volume_linear)
+		while game.phase == Series.Phase.READY:
+			run.call(false)
+		while music.get(&"_beat") < story[0]:
+			var heard: Vector3 = run.call(false)
+			if heard != Vector3(0, 0, 1):
+				_fail("On beat %.2f of a map that lies on its back, the band is at %s" % [music.get(&"_beat"), heard])
+				break
+		game.fighters[2].hp = 0
+		sound.event(&"ko", 0, 2, Vector2(640, 400), 0)
+		while music.get(&"_beat") < 14.0:
+			var heard: Vector3 = run.call(false)
+			var late: float = music.get(&"_beat") - story[1]
+			if heard.x != heard.y or heard.x > 0.0 and late < -0.1 or heard.x < 1.0 and late > 0.1 or heard.z > 0.0 and late > -0.1:
+				_fail("With two left on beat %.1f, the band is at %s on beat %.2f" % [story[0], heard, music.get(&"_beat")])
+				break
+		for i: int in 20:
+			run.call(true)
+		var after := Vector3.ZERO
+		for i: int in 60:
+			after = run.call(false)
+			if after.z > 0.0:
+				break
+		if after != Vector3(1, 1, 0):
+			_fail("A pause leaves a band that had dug itself out at %s" % after)
+		sound.free()
 
 
 # How loud a new block and the music are.

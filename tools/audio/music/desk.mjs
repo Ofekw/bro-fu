@@ -1,5 +1,5 @@
 // The mixing desk: the rooms, echoes and machines a song is sent through. Sounds here are stereo.
-import { Filter, RATE, TAU, add, blank, clamp, convolve, drive, fall, filter, level, loudness, make, mix, peak, read, rise, samples, scale, sum, tilt } from "../dsp.mjs";
+import { Filter, RATE, TAU, add, blank, clamp, convolve, drive, fall, filter, level, loudness, make, mix, peak, place, read, ring, rise, samples, scale, sum, tilt } from "../dsp.mjs";
 
 export const pair = seconds => [blank(seconds), blank(seconds)];
 export const both = sound => [sound, sound];
@@ -170,6 +170,25 @@ export function masters(layers, { loud = -15, warm = 1.15, low = 0.8, air = 1.2 
 
 /** The last machine for a whole song, which also keeps it from clipping. */
 export const master = (channels, { ceiling = 0.9, hold = limiter, ...settings } = {}) => hold(masters([channels], settings)[0], ceiling);
+
+/**
+ * A band with a canyon on top of it: they play on, and this is what gets through the rock. The pebbles up here hop on
+ * every kick and come down again a `hop` later, so you can hear the beat where you can't hear the bass.
+ */
+export function buried(random, band, { kicks, hop, through = -3, pebbles = -12 }) {
+  const under = band.map(side => tilt(filter(filter(side, "low", 460, 0.8), "low", 1000, 0.6), "peak", 230, 4, 0.8));
+  const over = band.map(side => new Float64Array(side.length));
+  for (const kick of kicks) {
+    for (let i = 0; i < 5; i++) {
+      const hz = random.octaves(1500, 3800), where = random.between(-0.8, 0.8), late = random.between(0, 0.012);
+      const stone = ring(0.03, [[hz, 0.0035, 1], [hz * 1.62, 0.002, 0.5]]);
+      place(over, stone, kick + late, random.between(0.4, 1), where);
+      place(over, stone, kick + hop + late * 2, random.between(0.2, 0.55), where);
+    }
+  }
+  const rock = level(through), stones = level(overall(under) + through + pebbles - overall(over));
+  return under.map((side, i) => add(scale(side, rock), over[i], 0, stones));
+}
 
 const rms = channels => Math.sqrt(channels.reduce((sum, c) => sum + c.reduce((a, x) => a + x * x, 0) / c.length, 0) / channels.length);
 

@@ -118,7 +118,7 @@ export default {
   hall: { seconds: 3.3, dark: 4400 },
   echo: { beats: 0.75, back: 0.42, dark: 2900 },
   master: { loud: -15, low: -0.8, air: 0.6 },
-  loops: [{ beats: [[SING, HOME]], loud: -18, layers: { calm: ["chime", "shimmer", "pad"], band: ["drums", "bass", "chug", "lead"] } }, close],
+  loops: [{ beats: [[SING, HOME]], loud: -18, hop: 1 / 4, layers: { calm: ["chime", "shimmer", "pad"], band: ["drums", "bass", "chug", "lead"] } }, close],
   parts: {
     drums: {
       notes: drums, level: -20.5, hall: -21,

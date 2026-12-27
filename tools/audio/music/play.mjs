@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RATE, add, level, mix, samples, seeded, tilt, wav } from "../dsp.mjs";
-import { echo, hall, master, masters, overall, pair, pump, report, send } from "./desk.mjs";
+import { buried, echo, hall, master, masters, overall, pair, pump, report, send } from "./desk.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
@@ -103,10 +103,12 @@ function origin(at, beats) {
  * bring `parts` of its own, which aren't in the song. Every time round is the same performance, so the last
  * notes ring on into the first bar just as they do in the song.
  *
+ * With a `hop`, in beats, there's one more layer, "under": the band from under a canyon, for when it has fallen on them.
+ *
  * Each layer starts with RUN_IN seconds of its own ending, and the loop goes back to just after that.
  * A browser gets each file with two silent samples in front, which would click if the loop held them.
  */
-export function loop(song, { beats, loud, layers, parts }, { kept } = {}) {
+export function loop(song, { beats, loud, layers, parts, hop }, { kept } = {}) {
   if (parts) song = { ...song, parts };
   const beat = 60 / song.tempo, count = beats.reduce((sum, [from, to]) => sum + to - from, 0);
   const length = Math.round(count * beat * RATE), round = length / RATE, runIn = samples(RUN_IN);
@@ -123,13 +125,17 @@ export function loop(song, { beats, loud, layers, parts }, { kept } = {}) {
   const mixes = Object.values(layers).map(names => mixed(song, names, seconds, {
     sound: heard, ducks, beat: t => origin((((t - SETTLE) % round + round) % round) / beat, beats),
   }));
-  const start = samples(SETTLE), blend = samples(0.05);
-  const finished = masters(mixes, { ...song.master, loud }).map(layer => layer.map(side => {
+  const start = samples(SETTLE), blend = samples(0.05), names = Object.keys(layers), mastered = masters(mixes, { ...song.master, loud });
+  if (hop) {
+    names.push("under");
+    mastered.push(buried(seeded(`${song.title} under`), mastered[names.indexOf("band")], { kicks: ducks, hop: hop * beat }));
+  }
+  const finished = mastered.map(layer => layer.map(side => {
     const once = side.slice(start, start + length); // The hall is never still, so the end eases into the start.
     for (let i = 0; i < blend; i++) once[i] = mix(side[start + length + i], once[i], i / blend);
     return Float64Array.from({ length: runIn + length }, (_, i) => once[(i - runIn + length) % length]);
   }));
-  return Object.fromEntries(Object.keys(layers).map((name, i) => [name, finished[i]]));
+  return Object.fromEntries(names.map((name, i) => [name, finished[i]]));
 }
 
 export const load = async name => (await import(pathToFileURL(join(HERE, "songs", `${name}.mjs`)))).default;
