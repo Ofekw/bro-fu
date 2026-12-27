@@ -3,6 +3,7 @@ extends SceneTree
 # How people and swords get about while the canyon lies on its back. Most checks make their own ground: rock, which is a
 # cliff all round, and hills, which are no cliff however high they are.
 
+const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
@@ -374,7 +375,8 @@ func _check_copies() -> void:
 	flat.free()
 
 
-# It drops away under them, they come down on it, and it lifts them all off before it stands again.
+# It drops away under them, they come down on it, and it lifts them all off before it stands again. In between the camera
+# goes round the map with them.
 func _check_fall() -> void:
 	for key: int in 4:
 		var rules := _rules()
@@ -394,8 +396,17 @@ func _check_fall() -> void:
 		for body: Fighter in _game.fighters:
 			if not body.ground or absf(body.height - arena.relief.at(body.center())) > 0.01:
 				_fail("Seed %d: P%d hasn't come down" % [key, body.id + 1])
-		arena.world_left = STEP * 0.5
-		_ticks(1)
+		for id: int in 4:
+			_steer(id, Vector2.DOWN)
+		arena.world_left = 2.2
+		var farthest := 0.0
+		while not arena.turn:
+			_ticks(1)
+			farthest = maxf(farthest, absf(arena.slid))
+		if farthest < 150:
+			_fail("Seed %d: everybody runs down the map, and the camera only goes %.0f px" % [key, farthest])
+		for id: int in 4:
+			_steer(id, Vector2.ZERO)
 		while arena.turn.progress < Slopes.LIFT_OFF:
 			_ticks(1)
 		for body: Fighter in _game.fighters:
@@ -485,7 +496,8 @@ func _think(brains: Array[Cpu]) -> void:
 	_ticks(1)
 
 
-# Computers fight whole rounds there. Nobody gets under the ground or stays in one place.
+# Computers fight whole rounds there. Nobody gets under the ground or stays in one place, and whoever is the only one at the
+# controls never leaves the picture at the top to turn up at the bottom.
 func _check_matches() -> void:
 	for key: int in 6:
 		var rules := _rules()
@@ -493,10 +505,22 @@ func _check_matches() -> void:
 		rules.wide = key % 2 == 0
 		_open(key, 4, rules)
 		var brains := _brains(key)
+		# A computer still plays for them, but the camera can't tell.
+		_game.controls.seats[0].assign(0)
+		var shown := INF
 		var spots: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
 		var since := [0, 0, 0, 0]
 		for tick: int in 3600:
 			_think(brains)
+			var first := _game.fighters[0]
+			var before := shown
+			shown = INF
+			if _game.phase == Series.Phase.PLAY and first.hp > 0:
+				var at := _game.arena.view * first.center() + _game.arena.rise * first.height
+				shown = fposmod(at.y, Arena.SCREEN.y)
+				if before < INF and absf(shown - before) > Arena.SCREEN.y * 0.5:
+					_fail("Seed %d: P1 leaves the picture at %.0f and turns up at %.0f" % [key, before, shown])
+					return
 			for body: Fighter in _game.fighters:
 				if body.height < _game.arena.relief.at(body.center()) - 0.01:
 					_fail("Seed %d: P%d is under the ground" % [key, body.id + 1])
@@ -526,6 +550,7 @@ func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Calla
 		relief.heights[i] += high - relief.hills[i]
 		relief.hills[i] = high
 	arena.relief = relief
+	_game._framing = Series.Framing.new(arena, _game.fighters, _game.controls)
 	if lies:
 		arena.start_lying()
 	_game.swords.clear()
@@ -557,10 +582,19 @@ func _open(key: int, people: int, rules: Rules) -> void:
 	_game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void: _said.append(kind))
 
 
+# The canyon turns about the lower edge of the picture, so the camera has to be in its place for all of that. It never jumps,
+# but one whole map further on everything looks the same.
 func _ticks(count: int) -> void:
 	for tick: int in count:
+		var arena := _game.arena
+		var slid := arena.slid
 		_game.step(STEP)
 		_game.controls.end_tick()
+		if arena.turn and arena.slid:
+			_fail("The canyon turns while the camera is %.1f px off" % arena.slid)
+		slid = wrapf(arena.slid - slid, -arena.height * 0.5, arena.height * 0.5)
+		if absf(slid) > 32:
+			_fail("The picture jumps by %.0f px" % slid)
 
 
 func _steer(id: int, way: Vector2) -> void:

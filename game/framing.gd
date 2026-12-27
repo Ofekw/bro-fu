@@ -116,12 +116,11 @@ class Track:
 			focus += signf(away) * (past - slack)
 			speed = clampf((focus - before) / dt, -Fighter.DASH_SPEED, Fighter.DASH_SPEED)
 
-	# Glide to the nearest middle of the map and come to rest on it just in time. The canyon turns before the camera moves
-	# that tick, so it has to be there on the one before.
+	# Glide to the nearest middle of the map and come to rest on it just in time.
 	func centre(dt: float, left: float) -> void:
 		if pivot == INF:
 			pivot = roundf((focus - home) / span) * span + home
-		if left <= dt * 1.5:
+		if left <= dt:
 			focus = pivot
 			speed = 0.0
 		else:
@@ -141,7 +140,7 @@ class Track:
 
 	# Go back by a whole map as soon as it's that far away. That doesn't show either.
 	func unwind() -> void:
-		var laps := truncf((focus - home) / span) * span
+		var laps := int((focus - home) / span) * span
 		focus -= laps
 		goal -= laps
 		pivot -= laps
@@ -214,7 +213,8 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) 
 	if not _lies(arena):
 		_down.settle()
 	elif arena.world_left <= RETURN:
-		_down.centre(dt, arena.world_left)
+		# The canyon starts to get up before the camera moves that tick, so it has to be there on the one before.
+		_down.centre(dt, arena.world_left - dt * 0.5)
 	else:
 		var dear := _dear(fighters, spots)
 		var only := INF
@@ -224,7 +224,7 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) 
 					# A hop takes them nearer to the top.
 					only = dear[i].y if fighters[i].hp <= 0 else fighters[i].center().y - Relief.RISE * fighters[i].height
 		_down.follow(dt, spots, dear, only)
-		_down.unwind()
+	_down.unwind()
 	_show(arena)
 
 
