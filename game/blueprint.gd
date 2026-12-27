@@ -58,7 +58,7 @@ var _landings := PackedVector2Array()
 
 func tick(dt: float, series: Series) -> void:
 	_time += dt
-	var next := _coming(series)
+	var next := coming(series)
 	if not next:
 		_shade = maxf(0.0, _shade - dt / FADE)
 		return
@@ -78,13 +78,14 @@ func tick(dt: float, series: Series) -> void:
 
 
 # How long it is until the rock turns, there or back, or INF if it isn't going to.
-func _left(series: Series) -> float:
+static func _left(series: Series) -> float:
 	if Rules.turns(series.coming):
 		return series.coming_in
 	return series.arena.world_left if Rules.turns(series.arena.world) else INF
 
 
-func _coming(series: Series) -> Arena.Slice:
+## The side of the rock that's on its way, from the warning until the turn is over, or null.
+static func coming(series: Series) -> Arena.Slice:
 	if series.phase != Series.Phase.PLAY:
 		return null
 	var turn := series.arena.turn
@@ -132,7 +133,7 @@ func paint(canvas: Ink, series: Series, shown: Rect2, still: bool) -> void:
 	for i: int in series.fighters.size():
 		if series.fighters[i].hp > 0:
 			_people.append(series.fighters[i].center())
-			_landings.append(_landing(series, i))
+			_landings.append(landing(_side, series, i))
 	for row: int in _ledges.size():
 		var ends := _ledges[row]
 		for i: int in range(0, ends.size(), 2):
@@ -243,30 +244,30 @@ func _nearness(near: PackedVector2Array, x: float, wide: float) -> float:
 	return 1.0 - smoothstep(CLEAR, GONE, closest)
 
 
-## The middle of a fighter once the rock has turned, if they stay as they are. INF is in the middle of
+## The middle of a fighter once the rock has turned to this side, if they stay as they are. INF is in the middle of
 ## it, where it makes way for them.
-func middle(series: Series, index: int) -> Vector2:
+static func middle(side: Arena.Slice, series: Series, index: int) -> Vector2:
 	var turn := series.arena.turn
 	if turn:
 		return turn.hung[index] + turn.aside[index]
 	var box := series.fighters[index].box()
-	return box.get_center() + Arena.clearing(_side.ground, box)
+	return box.get_center() + Arena.clearing(side.ground, box)
 
 
 ## How far they fall from there, and INF if nothing ever stops them.
-func drop(arena: Arena, from: Vector2) -> float:
+static func drop(side: Arena.Slice, arena: Arena, from: Vector2) -> float:
 	var half := Vector2(Fighter.HALF_WIDTH, Fighter.HALF_HEIGHT)
-	var fall := _side.ground.reach_y(Rect2(from - half, half * 2), arena.height)
-	for panel: Arena.Platform in _side.platforms:
+	var fall := side.ground.reach_y(Rect2(from - half, half * 2), arena.height)
+	for panel: Arena.Platform in side.platforms:
 		if panel.solid and absf(arena.delta(from, panel.pos).x) < panel.width * 0.5 + half.x:
 			fall = minf(fall, fposmod(panel.pos.y - from.y - half.y, arena.height))
 	return fall if fall < arena.height else INF
 
 
-# Where a fighter's feet would touch down, and INF if nothing would stop them.
-func _landing(series: Series, index: int) -> Vector2:
-	var from := middle(series, index)
-	var fall := drop(series.arena, from) if from.is_finite() else INF
+## Where a fighter's feet would touch down, and INF if nothing would stop them.
+static func landing(side: Arena.Slice, series: Series, index: int) -> Vector2:
+	var from := middle(side, series, index)
+	var fall := drop(side, series.arena, from) if from.is_finite() else INF
 	if not is_finite(fall):
 		return Vector2.INF
 	return Vector2(from.x, wrapf(from.y + Fighter.HALF_HEIGHT + fall, Arena.TOP, series.arena.bottom))
@@ -277,7 +278,7 @@ func _mark(canvas: Ink, series: Series, shown: Rect2, index: int, still: bool) -
 	var body := series.fighters[index]
 	var tint := Color(Ink.PAINT[body.id], _shade)
 	var rim := Color(Look.INK, 0.75 * _shade)
-	var from := middle(series, index)
+	var from := middle(_side, series, index)
 	if not from.is_finite():
 		# It opens up round them.
 		var centre := body.center()
@@ -288,7 +289,7 @@ func _mark(canvas: Ink, series: Series, shown: Rect2, index: int, still: bool) -
 				canvas.draw_line(at - way.orthogonal() * 5.5, at + way.orthogonal() * 5.5, rim, 6)
 				canvas.draw_line(at - way.orthogonal() * 4, at + way.orthogonal() * 4, tint, 3)
 		return
-	var fall := drop(arena, from)
+	var fall := drop(_side, arena, from)
 	var feet := from.y + Fighter.HALF_HEIGHT
 	# A few drops fall into the cradle they'd land in. Without a floor they trail off below the feet.
 	var lands := is_finite(fall)

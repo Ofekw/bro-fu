@@ -12,6 +12,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Framing = preload("res://game/framing.gd")
 const Ground = preload("res://game/ground.gd")
 const Head = preload("res://game/head.gd")
+const Landing = preload("res://game/landing.gd")
 const Paths = preload("res://game/paths.gd")
 const Pinata = preload("res://game/pinata.gd")
 const Rules = preload("res://game/rules.gd")
@@ -37,6 +38,7 @@ func _initialize() -> void:
 		_check_handover(effect)
 		_check_landing(effect)
 		_check_blueprint(effect)
+		_check_marks(effect)
 		_check_freeze(effect)
 		_check_timing(effect)
 		_check_jobs(effect)
@@ -246,7 +248,7 @@ func _check_blueprint(effect: Rules.World) -> void:
 				preview.tick(STEP, game)
 			var middles := []
 			for j: int in 4:
-				middles.append(preview.middle(game, j))
+				middles.append(Blueprint.middle(preview._side, game, j))
 			_tick(game)
 			if not arena.turn:
 				_fail("Seed %d: the rock didn't turn" % key)
@@ -263,7 +265,7 @@ func _check_blueprint(effect: Rules.World) -> void:
 					return not middles[k].is_finite() and arena.delta(turn.hung[k], spot).length() < 130)
 				if not beside and middles[j].is_finite() and not middles[j].is_equal_approx(spot):
 					_fail("Seed %d: P%d is put at %s, not at %s" % [key, j + 1, spot, middles[j]])
-				var fall := preview.drop(arena, spot)
+				var fall := Blueprint.drop(preview._side, arena, spot)
 				feet.append(spot + Vector2(0, Fighter.HALF_HEIGHT + fall) if is_finite(fall) else Vector2.INF)
 			for row: int in arena.ground.rows:
 				var ends := preview._ledges[row]
@@ -289,6 +291,59 @@ func _check_blueprint(effect: Rules.World) -> void:
 	print("%s: %d ledges, %d marks" % [Rules.WORLD_NAMES[effect], ledges, marks])
 	if marks < 200:
 		_fail("Too few people came down on a mark")
+
+
+# In the sword game each person sees where they'll be, and nobody else gets a mark. Whoever does nothing comes down right on
+# theirs, and then it goes.
+func _check_marks(effect: Rules.World) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 12
+	var landed := 0
+	for key: int in 12:
+		var rules := _rules(key % 2 == 0)
+		rules.swords = true
+		for part: StringName in [&"spikes", &"pods", &"lifts", &"glass", &"doors", &"rockfall"]:
+			rules.set(part, false)
+		var game := _match(key, rules, 4)
+		var arena := game.arena
+		for id: int in [1, 3]:
+			game.controls.seats[id].assign(Controls.CPU)
+		var paths := arena.paths()
+		for body: Fighter in game.fighters:
+			var node := dice.randi_range(0, paths.tough.size() - 1)
+			while paths.tough[node]:
+				node = dice.randi_range(0, paths.tough.size() - 1)
+			body.center_on(paths.point(node))
+			body.ground = null
+		arena.other_side(effect)
+		game.coming = effect
+		game.coming_in = Series.HEADS_UP
+		var preview := Landing.new()
+		var down := {}
+		for tick: int in 60 + TURN + 45:
+			_tick(game)
+			preview.tick(STEP, game)
+			var there := preview.marks.keys()
+			there.sort()
+			if tick in [20, 60 + TURN / 2] and there != [0, 2]:
+				_fail("Seed %d: %d ticks after the warning the marks are those of %s" % [key, tick, there])
+				return
+			for body: Fighter in game.fighters:
+				if tick < 60 + TURN or not body.ground or body.id in down or body.id not in preview.marks:
+					continue
+				down[body.id] = true
+				landed += 1
+				var mark: Landing.Mark = preview.marks[body.id]
+				if mark.lands and arena.delta(mark.at, body.pos).length() > 3.0:
+					_fail("Seed %d: P%d comes down at %s, and their mark is at %s" % [key, body.id + 1, body.pos, mark.at])
+		for tick: int in 60:
+			_tick(game)
+			preview.tick(STEP, game)
+		if preview.marks:
+			_fail("Seed %d: a second later there are still marks: %s" % [key, preview.marks.keys()])
+	print("%s: %d people came down on their mark" % [Rules.WORLD_NAMES[effect], landed])
+	if landed < 12:
+		_fail("Too few people came down on their mark")
 
 
 # Whatever is left of a fighter: their loose head, or all of them.

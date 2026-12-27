@@ -8,6 +8,7 @@ const City = preload("res://game/city.gd")
 const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Landing = preload("res://game/landing.gd")
 const Look = preload("res://game/view/look.gd")
 const Objective = preload("res://game/objective.gd")
 const PunchClock = preload("res://game/punch_clock.gd")
@@ -126,6 +127,7 @@ var _frame := Rect2()
 var _side: Arena.Slice
 var _card := Transform2D.IDENTITY
 var _blueprint := Blueprint.new()
+var _landing := Landing.new()
 
 
 func _ready() -> void:
@@ -294,7 +296,9 @@ func tick(dt: float, quiet := false) -> void:
 	city.tick(dt, focus, still)
 	_face()
 	if series:
-		if not series.rules.swords:
+		if series.rules.swords:
+			_landing.tick(dt, series)
+		else:
 			_blueprint.tick(dt, series)
 		if arena.turn:
 			dt = 0.0
@@ -372,8 +376,10 @@ func _draw() -> void:
 			_round_stone(at, stone.spin, stone.digger)
 		_arrows(stone)
 	_grid()
-	# With swords the word in the air says which way the rock is about to turn, and that's enough.
-	if not series.rules.swords:
+	# With swords the word in the air says which way the rock is about to turn, and everybody only needs their own place.
+	if series.rules.swords:
+		_landing.paint(self, arena, spots, still)
+	else:
 		_axis()
 		_blueprint.paint(self, series, _shown, still)
 	for strike: Strike in _strikes:
@@ -591,6 +597,11 @@ func _images(point: Vector2, reach: float) -> Array[Vector2]:
 		if y > arena.bottom - reach:
 			copies.append(copies[i] - Vector2(0, arena.height))
 	return copies
+
+
+# The same for something that's as high up as it should be already. Only the 3D view tells the two apart.
+func spots(point: Vector2, reach: float) -> Array[Vector2]:
+	return _images(point, reach)
 
 
 # Keep the HUD's strip clear, and dim what's past the sides: that's the far end of the map again.

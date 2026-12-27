@@ -6,6 +6,7 @@ const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Ground = preload("res://game/ground.gd")
+const Landing = preload("res://game/landing.gd")
 const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -27,6 +28,7 @@ func _initialize() -> void:
 	_check_holes()
 	_check_turn()
 	_check_landing()
+	_check_marks()
 	quit(int(_failed))
 
 
@@ -235,6 +237,38 @@ func _check_landing() -> void:
 				if body.hp > 0 and arena.ground.hits(body.box()):
 					_fail("Seed %d: P%d is inside the rock at %s" % [key, body.id + 1, body.center()])
 					return
+
+
+# From the moment it hits the ground, each person sees where they've been thrown to. Two of them never share a place.
+func _check_marks() -> void:
+	for key: int in 6:
+		var rules := _rules(key % 2 == 0)
+		rules.swords = true
+		var game := _match(key, rules)
+		var arena := game.arena
+		game.controls.seats[1].assign(Controls.CPU)
+		for body: Fighter in game.fighters:
+			body.center_on(arena.heart - Vector2(body.id * 9.0, 60))
+		game._change_world(TILT, game.fighters[0])
+		var preview := Landing.new()
+		var down := {}
+		for tick: int in FALL + 60:
+			_tick(game)
+			preview.tick(STEP, game)
+			var there := preview.marks.keys()
+			there.sort()
+			if tick < HITS - 3 and there or tick == HITS + 4 and there != [0, 2, 3]:
+				_fail("Seed %d: after %d ticks of the fall the marks are those of %s" % [key, tick + 1, there])
+				return
+			for body: Fighter in game.fighters:
+				if tick < FALL or not body.ground or body.id in down or body.id not in preview.marks:
+					continue
+				down[body.id] = true
+				if arena.delta(preview.marks[body.id].at, body.center()).length() > 3.0:
+					_fail("Seed %d: P%d comes down at %s, and their mark is at %s" % [
+						key, body.id + 1, body.center(), preview.marks[body.id].at])
+		if down.size() != 3 or preview.marks:
+			_fail("Seed %d: %s are down, and there are still marks for %s" % [key, down.keys(), preview.marks.keys()])
 
 
 func _rules(wide: bool) -> Rules:
