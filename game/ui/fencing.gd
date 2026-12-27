@@ -3,7 +3,6 @@ extends "res://game/ui/moves.gd"
 ## was thrown has to be fetched, and whoever has none still has their fists.
 
 const Hilts = preload("res://game/view/crew/hilts.gd")
-const Roster = preload("res://game/view/crew/roster.gd")
 const Sword = preload("res://game/sword.gd")
 
 # When they slash or punch. The first time is there right away for whoever has just pressed the button, and only meets air if
@@ -465,12 +464,7 @@ func _whirl(step: int, from: Vector2, side: float, x: float, gone: float, dt: fl
 
 # Puts somebody's loose sword there. The angle has y up, like the rest of the stage.
 func _lay(id: int, middle: Vector2, angle: float, near: float) -> void:
-	var big := _tall / Cast.PIXELS
-	var sword := _blade(id)
-	sword.visible = true
-	sword.position = _at(middle - Vector2.from_angle(angle) * Hilts.MIDDLE * big, near)
-	sword.rotation.z = angle
-	sword.scale = Vector3.ONE * big
+	Cast.lay(_blade(id), _at(middle, near), angle, _tall)
 
 
 func _blade(id: int) -> Node3D:
@@ -479,10 +473,7 @@ func _blade(id: int) -> Node3D:
 		if _swords[id]:
 			_swords[id].queue_free()
 		_kinds[id] = bro
-		_swords[id] = Hilts.build(Roster.LIST[bro].hilt)
-		var light := Hilts.beam(Roster.INKS[id])
-		light.transform = Hilts.mouth()
-		_swords[id].add_child(light)
+		_swords[id] = Cast.loose(id)
 		_swords[id].visible = false
 		add_child(_swords[id])
 	return _swords[id]

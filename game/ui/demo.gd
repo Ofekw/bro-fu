@@ -3,6 +3,7 @@ extends Node3D
 ## takes more than one.
 
 const Badge = preload("res://game/ui/badge.gd")
+const Bindings = preload("res://game/bindings.gd")
 const Bolts = preload("res://game/ui/bolts.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Cast = preload("res://game/ui/cast.gd")
@@ -14,17 +15,19 @@ const Lineup = preload("res://game/ui/lineup.gd")
 const Look = preload("res://game/view/look.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Pen = preload("res://game/ui/pen.gd")
+const Perks = preload("res://game/perks.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
 const Settings = preload("res://game/settings.gd")
 const Shape = preload("res://game/view/shape.gd")
 const Switch = preload("res://game/ui/switch.gd")
+const Sword = preload("res://game/sword.gd")
 const Act = Cast.Act
 
-# Where the fighter stands, how tall it is in pixels, and how tall where an act needs more room.
+# Where the fighter stands, how tall it is in pixels, so that what it says fits above its head, and how tall where an act needs
+# more room.
 const HOME := Vector3(12.8, 0, -0.6)
-const TALL := 170.0
 const SMALL := 130.0
 const TINY := 105.0
 # How high anything may reach, in units. The words begin above that.
@@ -47,6 +50,10 @@ const HIGH := 5.6
 # How long a fighter stays between two times out, and how long a Bro-Fu takes with the pause after it.
 const STAYS := 1.8
 const EMBRACE := 3.4
+# When the slashes come, how often, and how long each power-up is on show. When nothing may move, it's in the middle of one.
+const SLASHES := [0.0, 0.4]
+const SWINGS := 1.25
+const SHOWN := 2.5
 # Where the switch hangs on screen and how big, and how long its key glows after a press.
 const SWITCH := Vector2(1120, 320)
 const SIZE := 1.12
@@ -67,6 +74,10 @@ var _arrived := false
 var _wears := 0
 var _both_wear := 0
 var _others: Array[int] = []
+# The power-ups on its sword, and the sword that somebody else has just lost, with the bro it belongs to.
+var _kit := []
+var _lost: Node3D
+var _whose := -1
 # How thick the line between two fists is, or 0 without one.
 var _thick := 0.0
 var _pillar := Lineup.Riser.new()
@@ -151,6 +162,9 @@ func _tidy() -> void:
 	_keeper = -1
 	_wears = 0
 	_both_wear = 0
+	_kit = []
+	if _lost:
+		_lost.visible = false
 	_thick = 0.0
 	twist = 0
 	_pillar.up = false
@@ -162,7 +176,10 @@ func _tidy() -> void:
 
 
 func _dress() -> void:
-	cast.hire(0).model.wear(_wears)
+	var star := cast.hire(0).model
+	star.wear(_wears)
+	if Bindings.swords:
+		star.equip(_kit, Perks.Perk.TWIN in _kit)
 	if cast.hired(1):
 		cast.hire(1).model.wear(0)
 	if cast.hired(2):
@@ -183,7 +200,16 @@ func _act(settings: Settings, dt: float) -> void:
 		else:
 			_stand()
 		return
-	match Settings.ROWS[settings.page][i]:
+	if settings.page == Settings.Page.PERKS:
+		_show_off(draft.perks, i, on)
+		return
+	match settings.rows()[i]:
+		&"tilt" when draft.tilt:
+			twist = Rules.World.TILT
+		&"restless" when on:
+			twist = Rules.World.SWING
+		&"disarms":
+			_cut_down(on, dt)
 		&"ammo":
 			_shoot(draft.ammo, dt)
 		&"start_form":
@@ -196,7 +222,7 @@ func _act(settings: Settings, dt: float) -> void:
 			_shield.visible = on
 		&"respawn":
 			# Out, and back after as long as it's set to.
-			var out := float(draft.respawn if draft.respawn else draft.return_delay(draft.mode))
+			var out := float(draft.respawn if draft.respawn else draft.return_delay(Rules.Mode.SLAYER if draft.swords else draft.mode))
 			if fposmod(since, (out if out > 0.0 else 8.0) + STAYS) < STAYS:
 				_stand()
 		&"flow":
@@ -224,16 +250,18 @@ func _act(settings: Settings, dt: float) -> void:
 			_throw_gold(on, dt)
 		&"music_volume", &"bets":
 			_ask(HOME, SMALL, Act.WIN if on else Act.IDLE)
-		&"effects_volume":
+		&"effects_volume" when draft.swords and on:
+			_slash()
+		&"effects_volume" when not draft.swords:
 			_shoot(1 if on else 0, dt)
 		&"rumble":
-			_ask(HOME + Vector3(0.012 * draft.rumble * sin(since * 90.0), 0, 0), TALL)
+			_ask(HOME + Vector3(0.012 * draft.rumble * sin(since * 90.0), 0, 0), SMALL)
 		_:
 			_stand()
 
 
 func _stand() -> void:
-	_ask(HOME, TALL)
+	_ask(HOME, SMALL)
 
 
 # The fighter looks at the settings unless it's told to turn round.
@@ -257,6 +285,9 @@ static func settle(model: FighterModel) -> void:
 	model.undead = false
 	model.figure.armed = 1.0
 	model.figure.climb = 0.0
+	model.swing(INF)
+	model.rob(INF)
+	model.regain(INF)
 
 
 # The suits that are on.
@@ -271,12 +302,80 @@ func _pick(mask: int) -> int:
 
 
 func _shoot(many: int, dt: float, size := 1.0) -> void:
-	var star := _ask(HOME, TALL).model
+	var star := _ask(HOME, SMALL).model
 	var beat := fposmod(since, 1.4 + many * APART)
 	for i: int in many:
 		if passes(0.3 + i * APART, beat, dt):
 			star.fire()
 			bolts.fire(star.transform * star.muzzle(), -1.0, size)
+
+
+# Two slashes, again and again.
+func _slash() -> void:
+	var star := _ask(HOME, SMALL).model
+	var beat := fposmod(since, SWINGS)
+	for at: float in SLASHES:
+		if beat >= at:
+			star.swing(beat - at)
+
+
+# Slashes with a power-up. On the row for all of them it's one after another, as long as any is left.
+func _show_off(mask: int, i: int, on: bool) -> void:
+	var pool := range(Perks.NAMES.size()).filter(func(perk: int) -> bool: return mask & (1 << perk) != 0)
+	if i and on:
+		_kit = [i - 1]
+	elif not i and pool:
+		_kit = [pool[int(since / SHOWN) % pool.size()]]
+	_slash()
+
+
+# Somebody gets cut. That costs them their sword first and their life the next time, or their life right away.
+func _cut_down(at_once: bool, dt: float) -> void:
+	const CUTS := [0.9, 1.9]
+	const LOOP := 4.0
+	const FALLS := 0.6
+	const ASIDE := Vector3(2.2, 0, 0)
+	var beat := fposmod(since, LOOP)
+	var star := _ask(HOME - ASIDE, SMALL, Act.IDLE, 1.0).model
+	var cuts := CUTS.slice(0, 1) if at_once else CUTS
+	for cut: float in cuts:
+		if beat >= cut:
+			star.swing(beat - cut)
+	_others = [2]
+	var robbed: float = beat - CUTS[0] - Sword.LANDS
+	var gone: float = (beat - cuts[-1] - Sword.LANDS) / FALLS
+	if robbed >= 0.0 and not at_once:
+		_lose(2, HOME + ASIDE, robbed, dt)
+	if gone >= 1.0:
+		return
+	var spot := HOME + ASIDE
+	if gone >= 0.0:
+		# Right out of the picture.
+		spot += Vector3(9.0 * gone, 3.0 * sin(gone * PI * 0.8), 0)
+	var rival := cast.ask(2, place, spot, SMALL, Act.KO if gone >= 0.0 else Act.IDLE, -1.0).model
+	if robbed >= 0.0 and not at_once:
+		rival.figure.armed = 0.0
+		rival.rob(robbed, Vector2.RIGHT, Vector2(0.6, -0.8))
+
+
+# Somebody's sword whirls out of their hand and sticks in the ground behind them.
+func _lose(id: int, from: Vector3, gone: float, dt: float) -> void:
+	const WHIRLS := 0.6
+	const HIGH := 2.4
+	const LANDS := Vector3(2.7, 1.7, -0.8)
+	const STICKS := -PI * 0.5 + 0.3
+	var bro := maxi(0, FighterModel.bro_of(id))
+	if bro != _whose:
+		if _lost:
+			_lost.queue_free()
+		_whose = bro
+		_lost = Cast.loose(id)
+		add_child(_lost)
+	var share := clampf(gone / WHIRLS, 0.0, 1.0)
+	var middle := Cast.hands(from, SMALL, Vector2.LEFT).lerp(from + LANDS, share) + Vector3(0, HIGH * 4.0 * share * (1.0 - share), 0)
+	Cast.lay(_lost, middle, lerpf(PI * 0.5 - 0.6, STICKS - TAU, share), SMALL)
+	if passes(WHIRLS, gone, dt):
+		canyon.crumble(Vector3(from.x + LANDS.x, 0, 0.4), 0.6, 4, true)
 
 
 func _dash(glide: bool) -> void:
@@ -326,7 +425,10 @@ func _dash_up(any_way: bool) -> void:
 	# The hand that gets it is as far up as it is to the left.
 	var hand := HOME + Vector3(spot.x - 1.47, spot.y + 3.2, 0.6)
 	if _gift.offer(HOME + Vector3(-0.9, 5.3, 0.6), hand, beat - TAKES if any_way else -1.0, beat - NEXT):
-		_wears = Gift.SUIT
+		if Bindings.swords:
+			_kit = [Gift.PERK]
+		else:
+			_wears = Gift.SUIT
 
 
 # Jumps at a wall. With the rule it holds on, climbs a bit and slides, and without it it kicks off.
@@ -355,15 +457,15 @@ func _punch(on: bool, dt: float) -> void:
 	const FAR := 1.5
 	var beat := fposmod(since, 2.7)
 	if not on or beat < 1.0 or beat >= 2.3:
-		_ask(HOME, TALL)
+		_ask(HOME, SMALL)
 	elif beat < 1.28:
-		_ask(HOME, TALL).model.windup = (beat - 1.0) / 0.28
+		_ask(HOME, SMALL).model.windup = (beat - 1.0) / 0.28
 	elif beat < 1.4:
-		_ask(HOME - Vector3(FAR * (beat - 1.28) / 0.12, 0, 0), TALL, Act.LUNGE)
+		_ask(HOME - Vector3(FAR * (beat - 1.28) / 0.12, 0, 0), SMALL, Act.LUNGE)
 	elif beat < 2.0:
-		_ask(HOME - Vector3(FAR, 0, 0), TALL)
+		_ask(HOME - Vector3(FAR, 0, 0), SMALL)
 	else:
-		_ask(HOME - Vector3(FAR * (2.3 - beat) / 0.3, 0, 0), TALL, Act.RUN, 1.0)
+		_ask(HOME - Vector3(FAR * (2.3 - beat) / 0.3, 0, 0), SMALL, Act.RUN, 1.0)
 	if on:
 		var model := cast.hire(0).model
 		if passes(0.4, beat, dt):

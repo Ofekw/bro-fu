@@ -103,6 +103,7 @@ func _run() -> void:
 	for entry: String in flags.rules.split(",", false):
 		var value := entry.get_slice(":", 1)
 		game.rules.set(StringName(entry.get_slice(":", 0)), value.to_int() if value.is_valid_int() else value == "true")
+	game.swords = game.rules.swords
 	root.add_child(game)
 	root.add_child(Gate.new())
 	game.next_seed = flags.seed.to_int()

@@ -23,10 +23,21 @@ const Page = Controls.Page
 const LEAVES := 0.45
 # How many seconds of a match somebody has to touch the keyboard, if a gamepad is waiting for a fighter.
 const LATE := 5.0
+# Rules that the page's address or the command line can ask for, and with what. A later one wins.
+const ASKED := {
+	"tilt=0": [&"tilt", Rules.Tilt.NEVER], "tilt=1": [&"tilt", Rules.Tilt.ALWAYS], "fall=1": [&"tilt", Rules.Tilt.FALLS],
+	"onecut=1": [&"disarms", false],
+	"skill=0": [&"skill", Rules.Skill.CHILLER], "skill=1": [&"skill", Rules.Skill.TRY_HARD], "skill=2": [&"skill", Rules.Skill.CRACKED],
+}
 
 # Who the four are, as a game has last said it. The next one in the same process still knows it by that.
 static var _cast: Array[int] = []
 
+# Which game people get who don't ask for one: with swords, or with guns as it was before. ?guns=1 and --guns=1 always bring
+# the one with guns. Tests that mean a certain one say so before the node enters the tree.
+var swords := true
+# What the page's address or the command line asks for, such as "guns=1". Tests put their own in before that, too.
+var asked := _options()
 # Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
 # ask with ?view=2d on the web and "-- --view=2d" on the desktop.
 var stage_3d := true
@@ -47,6 +58,9 @@ var modifier := 0
 var settings_path := "user://house-rules.cfg"
 var controls_path := "user://controls.cfg"
 var rules := Rules.new()
+# The rules that aren't the player's own choice, for example because the address asks for them: what they are now and what
+# they were before.
+var _lent: Dictionary[StringName, Array] = {}
 var settings: Settings
 var guide := false
 # The gamepad that is holding B there, and for how long already.
@@ -89,22 +103,24 @@ func _ready() -> void:
 			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
-	rules.swords = rules.swords or _asked_for("swords=1")
-	rules.tilt = Rules.Tilt.ALWAYS if _asked_for("tilt=1") else Rules.Tilt.NEVER if _asked_for("tilt=0") else rules.tilt
-	rules.tilt = Rules.Tilt.FALLS if _asked_for("fall=1") else rules.tilt
-	rules.disarms = rules.disarms and not _asked_for("onecut=1")
-	for i: int in Rules.SKILL_NAMES.size():
-		if _asked_for("skill=%d" % i):
-			rules.skill = i as Rules.Skill
+	rules.swords = rules.swords or _asked_for("swords=1") or (swords and not _asked_for("guns=1"))
+	for option: String in ASKED:
+		if _asked_for(option):
+			_lend(ASKED[option][0], ASKED[option][1])
+	if rules.swords:
+		# Which ways the canyon may turn is only up to the settings in the game with guns.
+		_lend(&"worlds", Rules.ALL_WORLDS)
 	if rules.mode not in Rules.modes(rules.swords):
 		rules.mode = Rules.Mode.LAST
 	if rules.swords != Bindings.swords:
 		Bindings.swords = rules.swords
 		for seat: Controls.Seat in controls.seats:
 			seat.layout.reset()
+	var with_guns := ""
 	if rules.swords and not controls_path.is_empty():
 		# Other buttons, so they're saved in a file of their own.
-		controls_path = "user://sword-controls.cfg"
+		with_guns = controls_path
+		controls_path = controls_path.get_base_dir().path_join("sword-controls.cfg")
 	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
 		var loaded := Controls.load_layouts(controls_path)
 		if loaded.is_empty():
@@ -117,6 +133,11 @@ func _ready() -> void:
 			if loaded.any(func(layout: Bindings) -> bool: return layout.repairs > 0):
 				_note("BAD SETTINGS FILE / SOME CONTROLS REPAIRED" if _preset_rejected
 					else "SOME CONTROLS REPAIRED")
+	elif not with_guns.is_empty() and FileAccess.file_exists(with_guns):
+		# Until there's one, everybody has the keys they chose for the game with guns. A gamepad's buttons are new to all.
+		var known := Controls.load_layouts(with_guns)
+		for id: int in known.size():
+			controls.seats[id].layout.take_keys(known[id])
 	if rules.swords:
 		controls.choices = Roster.LIST.size()
 		controls.usual.assign(Roster.SEATS)
@@ -179,11 +200,32 @@ func _ready() -> void:
 		controls.seat_identified.connect(_rumble.greet)
 
 
-# Whether the page address or the command line carries this option.
-static func _asked_for(option: String) -> bool:
+static func _options() -> PackedStringArray:
 	if OS.has_feature("web"):
-		return option in str(JavaScriptBridge.eval("location.search", true)).trim_prefix("?").split("&")
-	return "--" + option in OS.get_cmdline_user_args()
+		return str(JavaScriptBridge.eval("location.search", true)).trim_prefix("?").split("&")
+	var options := PackedStringArray()
+	for argument: String in OS.get_cmdline_user_args():
+		options.append(argument.trim_prefix("--"))
+	return options
+
+
+func _asked_for(option: String) -> bool:
+	return option in asked
+
+
+# Plays with a rule that the page's address asks for. That counts until somebody changes it, and it's never saved.
+func _lend(key: StringName, value: Variant) -> void:
+	_lent[key] = [value, _lent[key][1] if key in _lent else rules.get(key)]
+	rules.set(key, value)
+
+
+# These rules as they belong in the file, so without what's only lent.
+func _owned(given: Rules) -> Rules:
+	var kept := given.duplicate() as Rules
+	for key: StringName in _lent:
+		if kept.get(key) == _lent[key][0]:
+			kept.set(key, _lent[key][1])
+	return kept
 
 
 # Without a series, the view shows the backdrop for the title and lobby.
@@ -301,7 +343,7 @@ func _input(event: InputEvent) -> void:
 				if controls.lineup().size() < 2 and not seating:
 					controls.complete_duel(device)
 				_fill(Ui.Fighters.stand_ins(controls, _needed()))
-			if not series and page != Page.MODIFIERS and cue != Controls.Cue.SOLO:
+			if not series and page != _last_page() and cue != Controls.Cue.SOLO:
 				page = (page + 1) as Page
 				notice_time = 0.0
 				_gather(device)
@@ -353,6 +395,11 @@ func _input(event: InputEvent) -> void:
 			notice_time = 0.0
 			if cue != Controls.Cue.SELECT:
 				_gather() # Somebody may be waiting for a place.
+
+
+# The page the match starts from. A sword fight has no twists to pick, so nothing comes after its fighters.
+func _last_page() -> Page:
+	return Page.FIGHTERS if rules.swords else Page.MODIFIERS
 
 
 # Whether a fight is going on, or about to.
@@ -774,7 +821,7 @@ func _save_setup() -> void:
 		_note("BAD FILE / SAVE SETTINGS TO REPLACE")
 		return
 	if not settings_path.is_empty():
-		var error := rules.save_to(settings_path)
+		var error := _owned(rules).save_to(settings_path)
 		if error != OK:
 			push_warning("Could not remember setup: " + error_string(error))
 			_note("SETUP CHANGED / NOT SAVED")
@@ -935,7 +982,7 @@ func _apply_settings() -> bool:
 			push_warning("Could not save controls: " + error_string(error))
 			return false
 	if save_rules:
-		var error := settings.draft.save_to(settings_path)
+		var error := _owned(settings.draft).save_to(settings_path)
 		if error != OK:
 			push_warning("Could not save house rules: " + error_string(error))
 			# Put the old controls back on disk too, unless that file was unreadable.

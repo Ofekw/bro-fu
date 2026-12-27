@@ -193,6 +193,9 @@ func refresh(dt: float, still: bool, pull: Vector2, camera: Camera3D) -> void:
 			_act_world(demo.twist, Demo.HOME, Demo.SMALL, Demo.CEILING, -1.0, dt)
 		if demo.twist == Rules.World.SWING:
 			chase.x += sin(_since * 1.7) * 3.0
+		elif demo.twist == Rules.World.TILT:
+			# Up, to where the ledge can be seen from above, and down again.
+			chase.y += (1.0 - cos(_since * 1.7)) * 2.0
 	else:
 		demo.rest(dt, still)
 	if view == View.GUIDE:

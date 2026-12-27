@@ -6,6 +6,8 @@ const Controls = preload("res://game/controls.gd")
 const Settings = preload("res://game/settings.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Hud = preload("res://game/hud.gd")
+const Perks = preload("res://game/perks.gd")
+const Rules = preload("res://game/rules.gd")
 const Stage = preload("res://tests/stage.gd")
 const Arena = Series.Arena
 
@@ -21,12 +23,26 @@ func _boot(path := "", swords := false) -> void:
 	if game:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
-	game.rules.swords = swords
+	game.swords = swords
 	game.settings_path = path
 	game.controls_path = "" if swords else _controls_file(path) # With swords it would be the player's own file.
 	game.stage_3d = false # The pixel checks in hud.gd read the flat picture.
 	root.add_child(game)
 	game.controls.pads.clear() # Nobody plays with the ones plugged into this computer.
+	game.set_physics_process(false)
+
+
+# The game as people get it, with their files in this folder and these options in the page's address.
+func _opened(folder: String, options: Array, in_3d := false) -> void:
+	if game:
+		game.free()
+	game = preload("res://game/main.tscn").instantiate()
+	game.asked = PackedStringArray(options)
+	game.settings_path = folder.path_join("house-rules.cfg")
+	game.controls_path = folder.path_join("controls.cfg")
+	game.stage_3d = in_3d
+	root.add_child(game)
+	game.controls.pads.clear()
 	game.set_physics_process(false)
 
 
@@ -80,6 +96,9 @@ func _run() -> void:
 	_mode_recall()
 	_gold_takes_three()
 	_sword_modes()
+	_swords_for_all()
+	_sword_settings()
+	_rows_that_count()
 	_custom_controls()
 	_pause_controls()
 	_controls_storage()
@@ -871,6 +890,271 @@ func _sword_modes() -> void:
 		_fail("Without swords the buttons are the old ones again")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove the preset with a mode the sword game hasn't got")
+
+
+# Whoever opens the page gets the game with swords, also if they've saved something in the one with guns. Their volume and the keys
+# they chose count in both, a gamepad has the new buttons, and nothing they saved for the guns is lost. ?guns=1 is the way back.
+func _swords_for_all() -> void:
+	var folder := "user://test-both-games-%d" % OS.get_process_id()
+	DirAccess.make_dir_absolute(folder)
+	var old := Main.Rules.new()
+	for rule: Array in [[&"mode", Series.Mode.DESK], [&"ammo", 3], [&"music_volume", 4], [&"still", true]]:
+		old.set(rule[0], rule[1])
+	Bindings.swords = false
+	var layouts: Array[Bindings] = []
+	for id: int in 4:
+		layouts.append(Bindings.new())
+	layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	layouts[0].bind(Bindings.Side.PAD, 5, 0, JOY_BUTTON_LEFT_SHOULDER)
+	# With guns nobody needs a key for The Bro-Fu. With swords that's the throw.
+	layouts[1].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	for slot: int in Bindings.SLOTS[Bindings.Side.DESK]:
+		layouts[1].clear(Bindings.Side.DESK, 6, slot)
+	var file := folder.path_join("controls.cfg")
+	if old.save_to(folder.path_join("house-rules.cfg")) != OK or Controls.save_layouts(file, layouts) != OK:
+		_fail("Could not save what somebody has from the game with guns")
+		return
+	var before := FileAccess.get_file_as_bytes(file)
+
+	_opened(folder, [])
+	var usual := Bindings.new()
+	var first := game.controls.seats[0].layout
+	if not game.rules.swords or game.mode != Series.Mode.LAST or game.rules.music_volume != 4 or not game.rules.still \
+			or not game.notice.is_empty():
+		_fail("Rules saved with guns must bring the sword game, its own mode, their volume and no complaint, not %s, %d, %d, %s and '%s'" \
+			% [game.rules.swords, game.mode, game.rules.music_volume, game.rules.still, game.notice])
+	if first.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or first.table[Bindings.Side.PAD] != usual.table[Bindings.Side.PAD]:
+		_fail("The keys somebody chose with guns must work with swords too, and their gamepad must have the buttons for swords")
+	if not game.controls.seats[1].layout.matches(usual):
+		_fail("Keys with none to throw must not be taken over")
+	_key(KEY_O)
+	game.settings.draft.music_volume = 6
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 1, KEY_I)
+	_key(KEY_ENTER)
+	_opened(folder, ["swords=1"])
+	first = game.controls.seats[0].layout
+	if game.rules.music_volume != 6 or not first.bits(Bindings.Side.DESK, KEY_UP) or not first.bits(Bindings.Side.DESK, KEY_I):
+		_fail("What somebody changes with swords must be there next time, together with the keys they had")
+	_opened(folder, ["guns=1"])
+	if game.rules.swords or Bindings.swords or game.rules.ammo != 3 or game.rules.music_volume != 6:
+		_fail("?guns=1 must bring the game with guns, with its own rules and the volume from both")
+	if not game.controls.seats[0].layout.matches(layouts[0]) or not game.controls.seats[1].layout.matches(layouts[1]) \
+			or FileAccess.get_file_as_bytes(file) != before:
+		_fail("The sword game must leave the buttons for the game with guns alone")
+
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	for case: Array in [
+			[[], {}], [["swords=1"], {}], [["guns=1"], {&"swords": false}],
+			[["swords=1", "tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}], [["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER}],
+			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}], [["fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
+			[["onecut=1"], {&"disarms": false}], [["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
+		_opened(folder, case[0])
+		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": true, &"skill": Main.Rules.Skill.TRY_HARD}
+		expected.merge(case[1], true)
+		for rule: StringName in expected:
+			if game.rules.get(rule) != expected[rule]:
+				_fail("With %s in the address, %s must be %s and not %s" % [case[0], rule, expected[rule], game.rules.get(rule)])
+	_boot()
+	if DirAccess.remove_absolute(folder) != OK:
+		_fail("Opening the page must not leave any files behind")
+
+
+# The sword game has five short pages of settings. Whatever is changed there is still there next time, and nothing else is touched.
+func _sword_settings() -> void:
+	var folder := "user://test-sword-settings-%d" % OS.get_process_id()
+	DirAccess.make_dir_absolute(folder)
+	var file := folder.path_join("house-rules.cfg")
+	var old := Rules.new()
+	for rule: Array in [[&"ammo", 3], [&"worlds", 1], [&"forms", 6], [&"skill", Rules.Skill.CRACKED]]:
+		old.set(rule[0], rule[1])
+	if old.save_to(file) != OK:
+		_fail("Could not save what somebody has from the game with guns")
+		return
+	_opened(folder, [])
+	_key(KEY_O)
+	var screen := game.settings
+	var titles: Array[String] = []
+	if not screen.hint().contains("2.5D"):
+		_fail("The first thing in the settings must say that it's about 2.5D, not '%s'" % screen.hint())
+	for each: Settings.Page in screen.pages():
+		titles.append(screen.title(screen.page))
+		if each != screen.page:
+			_fail("Tab must open the pages in the order of their tabs, not %s after %s" % [screen.page, each])
+		if each != Settings.Page.CONTROLS:
+			if screen.row_rect(screen.count() - 1).end.y > Settings.TOP + Settings.TALL:
+				_fail("The rows of %s don't fit on the page" % titles.back())
+			for row: int in screen.count():
+				var before := screen.value(row)
+				_key(KEY_LEFT if each == Settings.Page.SOUND else KEY_RIGHT)
+				if screen.value(row) == before or screen.hint().is_empty() or screen.label(row).is_empty():
+					_fail("%s under %s must change from %s and say what it does" % [screen.label(row), titles.back(), before])
+				_key(KEY_DOWN)
+		_key(KEY_TAB)
+	if titles != ["RULES", "POWER-UPS", "TERRAIN", "SOUND", "CONTROLS"]:
+		_fail("The settings of the sword game have other pages: %s" % [titles])
+	_key(KEY_TAB)
+	for perk: int in [Perks.Perk.TWIN, Perks.Perk.BLAST]:
+		_click(Vector2(Settings.ARROWS[1], screen.row_rect(perk + 1).get_center().y))
+		if screen.value(perk + 1) != "OFF" or screen.value(0) != "CUSTOM" or screen.label(perk + 1) != Perks.NAMES[perk]:
+			_fail("A click has to switch %s off" % Perks.NAMES[perk])
+	var wanted := screen.draft.duplicate() as Rules
+	_key(KEY_ENTER)
+	_opened(folder, [])
+	for key: StringName in Rules.OPTIONS.keys() + [&"perks"]:
+		if game.rules.get(key) != wanted.get(key):
+			_fail("%s must be %s next time as well, not %s" % [key, wanted.get(key), game.rules.get(key)])
+	if game.rules.perks != Rules.ALL_PERKS & ~(1 << Perks.Perk.TWIN) & ~(1 << Perks.Perk.BLAST):
+		_fail("Two power-ups are switched off, not %s" % String.num_int64(game.rules.perks, 2))
+
+	# What only the address asks for is never saved, unless it's what they choose themselves.
+	_opened(folder, ["tilt=1", "onecut=1", "skill=0"])
+	_key(KEY_O)
+	game.settings.draft.lifts = not game.settings.draft.lifts
+	_key(KEY_ENTER)
+	_opened(folder, ["tilt=1"])
+	_key(KEY_O)
+	game.settings.draft.tilt = Rules.Tilt.NEVER
+	_key(KEY_ENTER)
+	_opened(folder, [])
+	if game.rules.lifts == wanted.lifts or game.rules.disarms != wanted.disarms or game.rules.skill != Rules.Skill.CRACKED \
+			or game.rules.tilt != Rules.Tilt.NEVER:
+		_fail("Only what somebody changed may be saved, not what the address asked for: %s, %s, %s, %s" \
+			% [game.rules.lifts, game.rules.disarms, game.rules.skill, game.rules.tilt])
+
+	# Reset only counts for what the pages show.
+	_key(KEY_O)
+	_key(KEY_R)
+	_key(KEY_R)
+	_key(KEY_ENTER)
+	var saved := Rules.new()
+	var usual := Rules.new()
+	if saved.read_from(file) != OK:
+		_fail("The settings can't be read any more")
+	for page: Settings.Page in Settings.SWORD_ROWS:
+		for key: StringName in Settings.SWORD_ROWS[page]:
+			if saved.get(key) != usual.get(key):
+				_fail("Resetting must bring back %s" % key)
+	if saved.perks != usual.perks or saved.ammo != 3 or saved.worlds != 1 or saved.forms != 6 or saved.skill != Rules.Skill.CRACKED:
+		_fail("Resetting must bring back every power-up and leave the game with guns and the computer players alone")
+
+	# The buttons have other names, and a gamepad has three for a slash.
+	_key(KEY_O)
+	_key(KEY_Q)
+	screen = game.settings
+	if screen.page != Settings.Page.CONTROLS or not screen.label(4).begins_with("SLASH") or not screen.label(6).begins_with("THROW") \
+			or screen.count() != 7 or screen.binding(4, 5) != JOY_BUTTON_RIGHT_SHOULDER:
+		_fail("The controls page must show the buttons of the sword game")
+	_click(Settings.cell_rect(4, 5).get_center())
+	if not screen.listening or screen.column != 5:
+		_fail("The third button of a gamepad must be there to change")
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+
+	# There are no twists to pick, so the fight starts from the fighters.
+	_opened(folder, [])
+	for press: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_ENTER]:
+		_key(press)
+	if not game.series or game.page != Controls.Page.FIGHTERS:
+		_fail("With swords, Enter on the fighters must start the match")
+	_ticks(90)
+	_key(KEY_ESCAPE)
+	_ticks(30)
+	_key(KEY_ESCAPE)
+	if game.series or game.page != Controls.Page.FIGHTERS:
+		_fail("Leaving a sword fight must lead back to the fighters")
+	_opened(folder, [])
+	_pad(7, JOY_BUTTON_START)
+	_pad(7, JOY_BUTTON_START)
+	_pad(7, JOY_BUTTON_START)
+	_pad(7, JOY_BUTTON_START)
+	if not game.series or 0 not in game.controls.humans() or game.controls.seats[0].source != 7:
+		_fail("Start has to lead a gamepad from the title into a sword fight, with a fighter of its own")
+	_boot()
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	DirAccess.remove_absolute(folder)
+
+
+# A row in the settings that does nothing is worse than none. So the sword game mustn't decide that rule by itself, and a fight
+# with its first choice has to go differently from the same one with its last. What no fight shows, somebody has to read at least.
+func _rows_that_count() -> void:
+	var code := _code("res://game")
+	for page: Settings.Page in Settings.SWORD_ROWS:
+		for key: StringName in Settings.SWORD_ROWS[page]:
+			if key in Rules.BARE:
+				_fail("The sword game decides %s by itself, so it can't be in the settings" % key)
+			elif key in [&"still", &"music_volume", &"effects_volume", &"rumble"]:
+				if not code.contains(".%s" % key):
+					_fail("Nobody reads %s, so it can't be in the settings" % key)
+			elif not _tells_apart(key, 12 if page == Settings.Page.ROOFS else 0, 3000):
+				_fail("%s does nothing in a sword fight, so it can't be in the settings" % key)
+	if _tells_apart(&"ammo", 0, 600):
+		_fail("Shots don't count with swords, so a fight mustn't go differently with more of them")
+	for perk: int in Perks.NAMES.size():
+		var rules := Rules.new()
+		rules.swords = true
+		rules.perks = 1 << perk
+		if Fight.new(7, rules).series.perks._deck != [perk]:
+			_fail("Only %s is left, so nothing else can come up" % Perks.NAMES[perk])
+
+
+# Everything the game is made of but its menus and the rules themselves, as text.
+func _code(folder: String) -> String:
+	var text := ""
+	for name: String in DirAccess.get_files_at(folder):
+		if name.ends_with(".gd") and name not in ["settings.gd", "rules.gd"]:
+			text += FileAccess.get_file_as_string(folder.path_join(name))
+	for name: String in DirAccess.get_directories_at(folder):
+		if name != "ui":
+			text += _code(folder.path_join(name))
+	return text
+
+
+# Whether a sword fight goes differently with the first choice for a rule than with the last. What only changes the terrain shows
+# as soon as the right map opens. For the others it takes some fighting, up to this many ticks in each of three fights.
+func _tells_apart(key: StringName, maps: int, longest: int) -> bool:
+	var choices: Array = Rules.OPTIONS[key]
+	for start: int in maps + 3:
+		var pair: Array[Fight] = []
+		for choice: Variant in [choices.front(), choices.back()]:
+			var rules := Rules.new()
+			rules.swords = true
+			rules.set(key, choice)
+			pair.append(Fight.new(100 + start, rules))
+		for tick: int in longest if start >= maps else 1:
+			if pair[0].tick() != pair[1].tick():
+				return true
+	return false
+
+
+# Four computer players with swords, each for themselves, with a time limit so that people come back.
+class Fight:
+	var series: Series
+	var _inputs := Controls.new()
+	var _minds: Array[Main.Cpu] = []
+
+	func _init(key: int, rules: Rules) -> void:
+		_inputs.solo = true
+		rules.solo = true
+		for id: int in 4:
+			_inputs.seats[id].assign(Controls.CPU)
+			_minds.append(Main.Cpu.new(key, id, rules.skill))
+		series = Series.new(_inputs, key, Series.Mode.SLAYER, rules)
+
+	## Goes on by a tick, and tells what there is to see then.
+	func tick() -> Array:
+		var stage := series.arena
+		var seen := [series.phase, series.map, stage.night, stage.world, stage.view, stage.width, stage.platforms.size(), stage.pods, stage.doors]
+		for body: Series.Fighter in series.fighters:
+			seen.append_array([body.pos, body.hp])
+			if series.phase == Series.Phase.PLAY and body.hp > 0:
+				_minds[body.id].drive(1.0 / 60, series, body, _inputs.seats[body.id])
+		series.step(1.0 / 60)
+		_inputs.end_tick()
+		return seen
 
 
 func _custom_controls() -> void:

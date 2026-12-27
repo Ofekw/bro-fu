@@ -3,7 +3,9 @@ extends Node3D
 ## and they get there by leaping. Anyone the page no longer asks for leaps out of the picture.
 
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
+const Hilts = preload("res://game/view/crew/hilts.gd")
 const Physique = preload("res://game/view/crew/physique.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Act = FighterModel.Act
 
 # How many pixels tall a fighter is at a scale of 1.
@@ -195,6 +197,25 @@ func ask(id: int, place: int, spot: Vector3, pixels: float, act := Act.IDLE, sid
 static func hands(spot: Vector3, pixels: float, way: Vector2) -> Vector3:
 	var middle := Vector3(way.x, -way.y, 0) * Physique.CAUGHT + Vector3(0, WAIST, 0)
 	return spot + middle * pixels / PIXELS + Vector3(0, 0, BEFORE)
+
+
+# Somebody's sword without anybody holding it. It points along its own x.
+static func loose(id: int) -> Node3D:
+	var sword := Hilts.build(Roster.LIST[maxi(0, FighterModel.bro_of(id))].hilt)
+	var light := Hilts.beam(Roster.INKS[id])
+	light.transform = Hilts.mouth()
+	sword.add_child(light)
+	return sword
+
+
+# Puts one there by its middle, for somebody this many pixels tall. The angle has y up, like the rest of the stage.
+static func lay(sword: Node3D, middle: Vector3, angle: float, pixels: float) -> void:
+	var big := pixels / PIXELS
+	var along := Vector2.from_angle(angle) * Hilts.MIDDLE * big
+	sword.visible = true
+	sword.position = middle - Vector3(along.x, along.y, 0)
+	sword.rotation.z = angle
+	sword.scale = Vector3.ONE * big
 
 
 # Whether a fighter has arrived where it was asked to stand.

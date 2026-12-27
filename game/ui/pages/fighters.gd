@@ -438,7 +438,7 @@ static func draw(on: Hud, lineup: Lineup) -> void:
 		Menu.arrow(on, "<", Icon.BACK, table[KEY_A], KEY_A, over)
 		Menu.arrow(on, ">", Icon.NEXT, table[KEY_D], KEY_D, over)
 	# Only one thing glows at a time: this one waits until everybody who could join has.
-	Menu.plate(on, "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
+	Menu.plate(on, "FIGHT!" if Bindings.swords else "NEXT " + Icon.PLAY, Menu.MAIN, 42, not controls.lineup().is_empty(), over == KEY_ENTER, 0.0 if Seats.waiting(controls) else warm)
 	Menu.caps(on, KEY_ENTER, "START", Vector2(Menu.MAIN.get_center().x, Menu.CAPS), Menu.MAIN_KEY)
 	_sides(on, lineup, over == KEY_T)
 	_levels(on, lineup, over == KEY_V)

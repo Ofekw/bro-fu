@@ -12,8 +12,8 @@ const Rules = preload("res://game/rules.gd")
 const Settings = preload("res://game/settings.gd")
 const Type = preload("res://game/ui/type.gd")
 
-# One per page, in the order of the tabs.
-const SIGNS := [Icon.CROWN, Icon.FIST, Icon.CRATE, Icon.MASK, Icon.BALLOON, Icon.LAND, Icon.SOUND, Icon.KEYS]
+# One for each of Settings.Page.
+const SIGNS := [Icon.CROWN, Icon.FIST, Icon.CRATE, Icon.MASK, Icon.BALLOON, Icon.LAND, Icon.SOUND, Icon.KEYS, Icon.SWORD]
 const BUTTONS := {
 	KEY_ENTER: Settings.SAVE, KEY_R: Settings.RESET, KEY_ESCAPE: Settings.CANCEL,
 	KEY_M: Menu.SOUND, KEY_F11: Menu.FULL,
@@ -26,10 +26,16 @@ const WIDER := 1012.0
 # Where a row's sign is centred and where its name starts.
 const SIGN := 188.0
 const NAME := 216.0
-# The fighter beside the panel says what the chosen rule does. Its bubble grows upwards from here.
+# How big the dark disc behind a power-up's sign is in its row, and how tall the sign on it.
+const DISC := 32.0
+const PERK := 24.0
+# The fighter beside the panel says what the chosen rule does. Its bubble grows upwards from here. A sword needs that room, and so
+# does a dash up a wall, so with swords it grows downwards from below their feet, with longer lines to stay clear of the buttons.
 const SPEAKER := Vector2(1046, 236)
+const BELOW := 498.0
 const WORDS := 17.0
 const LINE := 336.0
+const LONGER := 400.0
 
 
 # "staged" is whether they stand in the canyon, where a fighter acts out the chosen rule and says what
@@ -42,7 +48,7 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 	var end := Settings.cell_rect(last, 0).end.y + 16 if table else settings.row_rect(last).end.y + 12
 	var top := Settings.tab_rect(0).end.y
 	var panel := Rect2(LEFT, top, WIDER if table else WIDE, end - top)
-	var shelf := maxf(Settings.tab_rect(Settings.TABS.size() - 1).end.x - 14, panel.end.x)
+	var shelf := maxf(Settings.tab_rect(settings.pages().size() - 1).end.x - 14, panel.end.x)
 	Pen.fill(on, [panel.position, Vector2(shelf, top), Vector2(shelf, top + SHELF), Vector2(panel.end.x, top + SHELF),
 		panel.end - Vector2(0, 16), panel.end - Vector2(16, 0), Vector2(LEFT + 16, end), Vector2(LEFT, end - 16)], [Color(Look.INK, 0.94)])
 	_tabs(on, settings, pointer)
@@ -52,7 +58,9 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 		for i: int in settings.count():
 			_rule(on, settings, i, pointer)
 	if staged and not table:
-		_say(on, settings.hint())
+		# Below their feet there's only room for one of the two.
+		if not notice or not settings.draft.swords:
+			_say(on, settings.hint(), settings.draft.swords)
 		if notice:
 			Menu.note(on, notice)
 	elif notice:
@@ -78,22 +86,23 @@ static func draw(on: CanvasItem, settings: Settings, pointer: Vector2, notice: S
 
 
 static func _tabs(on: CanvasItem, settings: Settings, pointer: Vector2) -> void:
-	var shown: Array = Settings.LIVE if settings.locked else range(Settings.TABS.size())
-	for i: int in shown:
-		var box := Settings.tab_rect(i)
+	var shown := settings.open_pages()
+	var tabs := settings.pages()
+	for page: Settings.Page in shown:
+		var box := Settings.tab_rect(tabs.find(page))
 		var ring := Pen.slab(box)
-		var open: bool = i == settings.page
+		var open: bool = page == settings.page
 		var over := box.has_point(pointer)
 		Pen.fill(on, ring, [Color(Look.INK, 0.94) if open else Look.COBALT])
 		if over and not open:
 			Pen.frame(on, ring, Look.HOT, 2.0)
 		var tint := Look.CLOUD if open else Look.HOT if over else Look.LILAC
 		# The tab leans, and so do its sign and its name.
-		Type.draw(on, SIGNS[i], box.get_center() + Vector2(3, -23), 24, tint, Type.MID)
-		Type.draw(on, Settings.TABS[i], box.get_center() + Vector2(-3, 9), 14, tint, Type.MID)
+		Type.draw(on, SIGNS[page], box.get_center() + Vector2(3, -23), 24, tint, Type.MID)
+		Type.draw(on, settings.title(page), box.get_center() + Vector2(-3, 9), 14, tint, Type.MID)
 	# What turns the pages, at both ends of the tabs.
-	_turn(on, KEY_Q, "LB", Settings.tab_rect(shown[0]).position.x - 19)
-	_turn(on, KEY_E, "RB", Settings.tab_rect(shown[-1]).end.x + 23)
+	_turn(on, KEY_Q, "LB", Settings.tab_rect(tabs.find(shown[0])).position.x - 19)
+	_turn(on, KEY_E, "RB", Settings.tab_rect(tabs.find(shown[-1])).end.x + 23)
 
 
 static func _turn(on: CanvasItem, key: Key, button: String, x: float) -> void:
@@ -117,7 +126,13 @@ static func _rule(on: CanvasItem, settings: Settings, i: int, pointer: Vector2) 
 	var tint := Look.LILAC
 	if settings.page == Settings.Page.FORMS and i:
 		tint = Look.POWER[i]
-	Type.draw(on, settings.icon(i), Vector2(SIGN, middle - size * 0.5 - 2), size + 4, Look.INK if chosen else tint, Type.MID)
+	if settings.page == Settings.Page.PERKS and i:
+		# As it hangs in a match.
+		on.draw_circle(Vector2(SIGN, middle), DISC * 0.5 + 2.0, Look.PAPER, true, -1.0, true)
+		on.draw_circle(Vector2(SIGN, middle), DISC * 0.5, Look.INK, true, -1.0, true)
+		Type.draw(on, settings.icon(i), Vector2(SIGN, middle - PERK * 0.5), PERK, Look.PAPER, Type.MID)
+	else:
+		Type.draw(on, settings.icon(i), Vector2(SIGN, middle - size * 0.5 - 2), size + 4, Look.INK if chosen else tint, Type.MID)
 	var small := _fit(settings.label(i), size, Settings.ARROWS[0] - NAME - 18)
 	Type.draw(on, settings.label(i), Vector2(NAME, middle - small * 0.5), small, Look.INK if chosen else Look.PAPER)
 	_value(on, settings, i, Vector2(Settings.NEXT_X, middle), size, chosen, pointer if over else -Vector2.ONE)
@@ -139,8 +154,8 @@ static func _value(on: CanvasItem, settings: Settings, i: int, at: Vector2, size
 			var body := Look.HOT if cell + 1 == under else dim if cell >= said.to_int() else Look.INK if chosen else Look.CLOUD
 			Pen.fill(on, Pen.slab(Rect2(left, at.y - 9, Settings.STEP - 6, 18)), [body])
 		return
-	var pool := settings.page in [Settings.Page.FORMS, Settings.Page.WORLDS]
-	var held: Variant = null if pool else settings.draft.get(Settings.ROWS[settings.page][i])
+	var pool := settings.page in Settings.POOL
+	var held: Variant = null if pool else settings.draft.get(settings.rows()[i])
 	var half := clampf(size * 0.75, 13, 15)
 	if said == "CUSTOM":
 		Menu.mark(on, "-", Look.GOLD[1], Look.INK, at, half)
@@ -150,7 +165,7 @@ static func _value(on: CanvasItem, settings: Settings, i: int, at: Vector2, size
 		if said == "OFF":
 			Type.draw(on, said, at - Vector2(0, size * 0.5), size, Color(Look.INK, 0.6) if chosen else Look.LILAC, Type.MID)
 			return
-		match Settings.ROWS[settings.page][i]:
+		match settings.rows()[i]:
 			&"start_form" when held and held != Rules.RANDOM_FORM: said = Icon.POWERS[held] + " " + said
 			&"light" when held: said = (Icon.SUN if held == Rules.Light.DAY else Icon.MOON) + " " + said
 			&"first" when held: said = (Icon.MASK if held == Rules.First.SUIT else Icon.BALLOON) + " " + said
@@ -168,7 +183,7 @@ static func _table(on: CanvasItem, settings: Settings, pointer: Vector2, time: f
 			var near := picker.has_point(pointer) and (pointer.x >= middle.x) == (side == 1)
 			var tall := 24.0 if near else 20.0
 			Type.draw(on, "<>"[side], Vector2(middle.x + side * 90 - 45, middle.y - tall * 0.5), tall, Look.HOT if near else Look.CLOUD, Type.MID)
-	for part: Array in [[Icon.KEYS, 0, 2], [Icon.PAD, 3, 4]]:
+	for part: Array in [[Icon.KEYS, 0, 2], [Icon.PAD, 3, 5]]:
 		var x := (Settings.cell_rect(0, part[1]).position.x + Settings.cell_rect(0, part[2]).end.x) * 0.5
 		Type.draw(on, part[0], Vector2(x, middle.y - 14), 28, Look.LILAC, Type.MID)
 	for row: int in settings.count():
@@ -204,13 +219,14 @@ static func _slot(on: CanvasItem, settings: Settings, row: int, cell: int, point
 		Type.draw(on, line, box.get_center() - Vector2(0, size * 0.5), size, Look.INK if active else Look.PAPER, Type.MID)
 
 
-static func _say(on: CanvasItem, line: String) -> void:
-	var lines := Menu.wrap(line, WORDS, LINE)
+static func _say(on: CanvasItem, line: String, below: bool) -> void:
+	var lines := Menu.wrap(line, WORDS, LONGER if below else LINE)
 	var size := Vector2(Menu.widest(lines, WORDS) + 44, lines.size() * (WORDS + 8) + 18)
 	var x := SPEAKER.x
-	var foot := SPEAKER.y
-	var tip := PackedVector2Array([Vector2(x - 16, foot - 3), Vector2(x + 16, foot - 3), Vector2(x + 6, foot + 20)])
-	Menu.speech(on, lines, Rect2(x - size.x * 0.5, foot - size.y, size.x, size.y), tip, WORDS)
+	var edge := BELOW if below else SPEAKER.y
+	var away := -1.0 if below else 1.0
+	var tip := PackedVector2Array([Vector2(x - 16 * away, edge - 3 * away), Vector2(x + 16 * away, edge - 3 * away), Vector2(x + 6, edge + 20 * away)])
+	Menu.speech(on, lines, Rect2(x - size.x * 0.5, edge - (0.0 if below else size.y), size.x, size.y), tip, WORDS)
 
 
 # The size at which a line fits, up to the one it should have.

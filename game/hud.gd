@@ -346,8 +346,9 @@ func _setup() -> void:
 		_machine(162)
 		var heading: String = ["", "CHOOSE MODE", "FIGHTERS", "MODIFIERS"][page]
 		text(heading, 640, 64, 7, PAPER, MID)
-		for step: int in range(1, 4):
-			box(640 + (step - 2) * 58 - 24, 133, 48, 6, GOLD if step == page else MINT if step < page else RIM)
+		var steps := 2 if options.swords else 3
+		for step: int in range(1, steps + 1):
+			box(640 + (step * 2 - steps - 1) * 29 - 24, 133, 48, 6, GOLD if step == page else MINT if step < page else RIM)
 		_action(BACK, "BACK", "BACK", "ESC", SOCKET)
 		if page == Page.FIGHTERS:
 			_desk()
@@ -508,7 +509,7 @@ func _desk() -> void:
 	elif n == 4:
 		join = "FIND ME"
 	_action(KEYPAD[KEY_F], join, "A", _k(KEY_F), MINT)
-	_action(KEYPAD[KEY_ENTER], "MODIFIERS", "START", "ENTER", GOLD)
+	_action(KEYPAD[KEY_ENTER], "PLAY" if options.swords else "MODIFIERS", "START", "ENTER", GOLD)
 	text(action, 640, 625, 2, INK, MID)
 	_pair_key(n)
 

@@ -1,6 +1,7 @@
 extends "game.gd"
 
 const Bolts = preload("res://game/ui/bolts.gd")
+const Cast = preload("res://game/ui/cast.gd")
 const Choose = preload("res://game/ui/pages/choose.gd")
 const Drill = preload("res://game/ui/drill.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
@@ -10,13 +11,12 @@ const Lineup = preload("res://game/ui/lineup.gd")
 const Menu = preload("res://game/ui/menu.gd")
 const Models = preload("res://game/view/props/models.gd")
 const Moves = preload("res://game/ui/moves.gd")
+const Options = preload("res://game/ui/pages/options.gd")
 const Pause = preload("res://game/ui/pages/pause.gd")
-const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Results = preload("res://game/ui/pages/results.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
 const Row = preload("res://game/ui/row.gd")
-const Rules = preload("res://game/rules.gd")
 
 const FIRST_RACK := Rect2i(80, 51, 134, 23)
 # Who can sit on the four seats of the fighters page: people with the keyboard (-2) or a gamepad, a computer player (-3), nobody (-4),
@@ -71,6 +71,7 @@ func _run() -> void:
 	_ways_back()
 	_dug_out()
 	_acted_out()
+	_fenced_out()
 	await _where_to()
 	_signs()
 	_tried_out_loud()
@@ -138,6 +139,7 @@ func _run() -> void:
 		await _pays_double(alone)
 	_pays_carrier()
 	await _bets_shown()
+	_links()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -377,10 +379,18 @@ func _fresh_3d(swords := false) -> void:
 	game.settings_path = ""
 	game.controls_path = _controls_file("")
 	game.stage_3d = true
-	game.rules.swords = swords
+	game.swords = swords
 	root.add_child(game)
 	game.controls.pads.clear()
 	game.set_physics_process(false)
+
+
+# The links to night and to other hills still do what they say.
+func _links() -> void:
+	_opened("user://test-links", ["swords=1", "night=1", "hills=wave"], true)
+	if game.stage.night_choice != 1 or Main.Ui.Look.hills != Main.Ui.Look.HILLS.find("wave"):
+		_fail("?night=1 and ?hills=wave must bring night and those hills")
+	Main.Ui.Look.hills = 0
 
 
 # In 3D, each fighter's marker and what's around it, their shots or the gold, hang over their head.
@@ -3418,6 +3428,57 @@ func _acted_out() -> void:
 		had.erase(-1)
 		if had.size() != (2 if on else 1) or not had.has(0):
 			_fail("With the rule %s these had the gold: %s" % ["on" if on else "off", had.keys()])
+
+
+# With swords somebody loses theirs at the first cut and their head at the next, or their head right away. Every power-up is on
+# the sword while its row is chosen, and gone after that. Nobody who acts out a rule hides behind the tabs, and what he says
+# fits between his feet and the buttons.
+func _fenced_out() -> void:
+	_fresh_3d(true)
+	_key(KEY_O)
+	var screen := game.settings
+	var cast: Variant = game.hud._lobby.cast
+	var demo: Variant = game.hud._lobby.demo
+	var tabs := Settings.tab_rect(0).end.y
+	for page: Settings.Page in [Settings.Page.MATCH, Settings.Page.PERKS, Settings.Page.ROOFS, Settings.Page.SOUND]:
+		screen.page = page
+		for row: int in screen.count():
+			screen.index = row
+			var highest := INF
+			for i: int in 150:
+				_ticks(1)
+				if cast.there(0) and cast.hire(0).model.visible and not demo.twist:
+					highest = minf(highest, _head(cast.hire(0).model).position.y)
+			if highest < tabs + 10:
+				_fail("%s under %s: his head goes up to %d, behind the tabs, which end at %d" % [screen.label(row), screen.title(page), highest, tabs])
+			if page == Settings.Page.PERKS and row and demo._kit != [row - 1]:
+				_fail("%s must be on the sword, not %s" % [screen.label(row), demo._kit])
+			var before := screen.draft
+			screen.draft = before.duplicate() as Rules
+			for mode: Rules.Mode in Rules.modes(true):
+				screen.draft.mode = mode
+				for i: int in 11:
+					_key(KEY_RIGHT)
+					var lines := Menu.wrap(screen.hint(), Options.WORDS, Options.LONGER)
+					if Options.BELOW + lines.size() * (Options.WORDS + 8) + 18 > Settings.RESET.position.y:
+						_fail("There's no room above the buttons for '%s'" % screen.hint())
+			screen.draft = before
+	screen.page = Settings.Page.MATCH
+	screen.index = Settings.SWORD_ROWS[Settings.Page.MATCH].find(&"disarms")
+	for at_once: bool in [false, true]:
+		screen.draft.disarms = not at_once
+		var acts: Array[Array] = []
+		for i: int in 200:
+			_ticks(1)
+			if cast.hired(2) and cast.there(2):
+				var rival: Variant = cast.hire(2)
+				var now := [rival.model.figure.armed > 0.0, rival.act == Cast.Act.KO]
+				if not acts or acts.back() != now:
+					acts.append(now)
+		if not acts.slice(0, 3) in ([[[true, false], [true, true]]] if at_once else [[[true, false], [false, false], [false, true]]]):
+			_fail("With one cut %s, somebody with a sword must go through this: %s" % ["enough" if at_once else "too few", acts])
+		if demo._kit:
+			_fail("Only the page of the power-ups may put any on the sword, but it still has %s" % [demo._kit])
 
 
 # The controls guide shows one move at a time. Every button is there to try: the page turns to its move, and the fighter

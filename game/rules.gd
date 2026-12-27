@@ -78,7 +78,7 @@ const OPTIONS := {
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
 	&"swords": TOGGLE,
-	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.ALWAYS, Tilt.FALLS],
+	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.FALLS, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
 	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
@@ -137,10 +137,9 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var charges := true
 @export var stones := true
 @export var still := false
-## Everyone has a sword of light instead of a gun. For now only the page's address turns it on.
+## Everyone has a sword of light instead of a gun. Main says so, it's never saved.
 @export var swords := false
-## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another. For
-## now only the page's address changes that.
+## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another.
 @export var tilt := Tilt.SOMETIMES
 ## Whoever is cut with their sword in hand only loses hold of it. Without it, one cut is the end.
 @export var disarms := true
@@ -217,7 +216,7 @@ func save_to(path: String) -> Error:
 	file.set_value("lobby", "mode", mode)
 	file.set_value("lobby", "changes_only", true)
 	for key: StringName in OPTIONS.keys() + POOLS.keys():
-		if get(key) != defaults.get(key) and key not in [&"swords", &"tilt", &"disarms"]:
+		if get(key) != defaults.get(key) and key != &"swords":
 			file.set_value("rules", key, get(key))
 	file.set_value("rules", "known_worlds", ALL_WORLDS)
 	return file.save(path)
