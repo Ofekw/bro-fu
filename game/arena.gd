@@ -390,7 +390,8 @@ class Turn:
 	## How long it takes, in seconds, and how much of it is over: from 0 to 1 at a steady rate.
 	var length := TURN_TIME
 	var progress := 0.0
-	## The middle of each fighter as it started, and how far each has to move to be clear of the rock.
+	## The middle of each fighter as it started, and how far each has to move to be clear of the rock. When it falls onto its
+	## back, that's how far the landing throws them.
 	var hung: Array[Vector2] = []
 	var aside: Array[Vector2] = []
 	## The middles of the holes it took to make room for them, all [constant WAY_OUT] in radius.
@@ -475,8 +476,10 @@ var leant: float:
 	get:
 		if not turn or turn.kind != Rules.World.TILT or not lies:
 			return smoothstep(0.1, 0.75, tilt)
-		var since := (tilt - SLAM) * turn.length
-		return AFLOAT * smoothstep(0.1, SLAM, tilt) if since < 0.0 else 1.0 - (1.0 - AFLOAT) * exp(-THROW * since)
+		return AFLOAT * smoothstep(0.1, SLAM, tilt) if tilt < SLAM else lerpf(AFLOAT, 1.0, thrown)
+## How far the landing has thrown everybody by now: 0 to 1.
+var thrown: float:
+	get: return 1.0 - exp(-THROW * maxf(0.0, tilt - SLAM) * FALL_TIME)
 ## How far up the screen something shows for each pixel it's above the lowest ground.
 var rise: Vector2:
 	get: return view.basis_xform(Vector2(0, -Relief.RISE))

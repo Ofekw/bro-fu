@@ -38,6 +38,15 @@ const SKIP := 0.65
 const TOUCH := 2.0
 ## How much of getting up has passed when everyone has lifted off.
 const LIFT_OFF := 0.3
+# The least the landing leaves between two people: nobody's in reach of anybody else then. And the least that shows between
+# them, because whoever is higher up shows further up as well.
+const APART := 72.0
+const ABREAST := 48.0
+# How far inside the picture a place has to be for somebody who hangs above it to show from head to foot, and for them to
+# get going without leaving it at once.
+const OVERHEAD := 112.0
+const UNDERFOOT := 56.0
+const BESIDE := 44.0
 
 
 ## One tick of somebody's running, hopping and dashing. Whatever runs out has been counted down already.
@@ -187,7 +196,67 @@ static func let_go(body: Fighter) -> void:
 	body.wall = 0.0
 	body.heading = Vector2(body.facing, 0)
 	if body.stage.lies:
-		body.height = body.stage.relief.at(body.center()) + DROP
+		hang(body)
+
+
+## As high above the ground under them as it has dropped away.
+static func hang(body: Fighter) -> void:
+	body.height = body.stage.relief.at(body.center()) + DROP
+
+
+## How far the landing throws everybody from where they were when it began to fall. They all come down where the picture
+## shows them whole and nobody can reach them, so each of them finds themselves again at once.
+static func scatter(bodies: Array[Fighter]) -> Array[Vector2]:
+	var stage := bodies[0].stage
+	var from: Array[Vector2] = []
+	for body: Fighter in bodies:
+		from.append(stage.nearest(body.center()))
+	var to: Array[Vector2] = from.duplicate()
+	# All of them in one corner need the most goes.
+	for again: int in 24:
+		var before: Array[Vector2] = to.duplicate()
+		for i: int in bodies.size():
+			for j: int in i:
+				if bodies[i].hp > 0 and bodies[j].hp > 0:
+					var push := _part(stage, to[j], to[i])
+					to[i] += push
+					to[j] -= push
+		for i: int in bodies.size():
+			if bodies[i].hp > 0:
+				to[i] += into_sight(stage, to[i])
+		if to == before:
+			break
+	var ways: Array[Vector2] = []
+	for i: int in bodies.size():
+		ways.append(to[i] - from[i])
+	return ways
+
+
+# How far the second of two people who are too close has to go. The first goes just as far the other way.
+static func _part(stage: Arena, one: Vector2, other: Vector2) -> Vector2:
+	var way := stage.delta(one, other)
+	if way.length() < APART:
+		return (way.normalized() if way else Vector2.RIGHT) * (APART - way.length()) * 0.5
+	way.y -= Relief.RISE * (stage.relief.at(other) - stage.relief.at(one))
+	if way.length() < ABREAST:
+		return Vector2((sqrt(ABREAST * ABREAST - way.y * way.y) - absf(way.x)) * (0.5 if way.x >= 0.0 else -0.5), 0)
+	return Vector2.ZERO
+
+
+## How far it is from this place in the picture to the next one where whoever hangs above it shows from head to foot. From
+## the top of the picture that's down the map, onto the rock they stood on.
+static func into_sight(stage: Arena, place: Vector2) -> Vector2:
+	var frame := stage.view.affine_inverse() * stage.frame()
+	var spot := Vector2(clampf(place.x, frame.position.x + BESIDE, frame.end.x - BESIDE), place.y)
+	for i: int in int(stage.height / 8.0):
+		var feet := spot.y - Relief.RISE * stage.relief.at(spot)
+		if feet < frame.position.y + OVERHEAD:
+			spot.y += 8.0
+		elif feet > frame.end.y - UNDERFOOT:
+			spot.y -= 8.0
+		else:
+			break
+	return spot - place
 
 
 ## Lift them off while it gets up. share is how much of that this tick is.

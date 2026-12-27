@@ -761,7 +761,7 @@ func _scout(body: Fighter) -> void:
 
 
 # The rock has begun to turn. Nobody's holding on to it now, and there has to be room for everyone
-# on its other side. While it lies on its back there's room everywhere.
+# on its other side. While it lies on its back there's room everywhere, but not all of that is in the picture.
 func _uproot() -> void:
 	var turn := arena.turn
 	var falls := arena.world == Rules.World.TILT
@@ -782,10 +782,14 @@ func _uproot() -> void:
 		if not sword.in_hand():
 			sword.drop()
 			sword.hung = sword.pos
-			sword.aside = Vector2.ZERO if falls else arena.let_out(Rect2(sword.pos - Vector2(6, 16), Vector2(12, 32)))
 			if falls:
+				sword.aside = Slopes.into_sight(arena, arena.nearest(sword.pos))
 				sword.over = Slopes.DROP
 				sword.rising = 0.0
+			else:
+				sword.aside = arena.let_out(Rect2(sword.pos - Vector2(6, 16), Vector2(12, 32)))
+	if falls:
+		turn.aside = Slopes.scatter(fighters)
 	for pair: BroFu in bros:
 		pair.lower(fighters)
 	# Charges stay with their side of the rock, so one that's burning goes out.
@@ -795,7 +799,7 @@ func _uproot() -> void:
 
 
 # Everyone hangs where they are while the rock goes round. Anyone it would land on is moved clear
-# of it on the way.
+# of it on the way. When it falls onto its back, the landing throws them.
 func _turn(dt: float) -> void:
 	var turn := arena.turn
 	var before := turn.progress
@@ -804,17 +808,21 @@ func _turn(dt: float) -> void:
 	var hits := Arena.SLAM if arena.lies else Arena.STANDS
 	if turn.kind == Rules.World.TILT and before < hits and turn.progress >= hits:
 		event.emit(&"bang", -1, -1, turn.pivot, arena.world)
+	var falls := arena.world == Rules.World.TILT
+	var share := arena.thrown if falls else smoothstep(0.35, 0.85, turn.progress)
 	for i: int in fighters.size():
 		if not turn.aside[i]:
 			continue
-		var spot := turn.hung[i] + turn.aside[i] * smoothstep(0.35, 0.85, turn.progress)
+		var spot := turn.hung[i] + turn.aside[i] * share
 		if fighters[i].head:
 			fighters[i].head.center_on(spot)
 		else:
 			fighters[i].center_on(spot)
+			if falls:
+				Slopes.hang(fighters[i])
 	for sword: Sword in swords:
 		if sword.aside:
-			sword.pos = arena.wrap_point(sword.hung + sword.aside * smoothstep(0.35, 0.85, turn.progress))
+			sword.pos = arena.wrap_point(sword.hung + sword.aside * share)
 			sword.last = sword.pos
 	if turn.kind == Rules.World.TILT and not arena.lies:
 		# They lift off first, so the wall can come up under them.

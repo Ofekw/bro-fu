@@ -183,6 +183,8 @@ const SETTLES := 0.35
 # how big that is.
 const GREETS := 1.5
 const GREETING := 26.0
+# How long everybody's stone is big once the landing canyon has thrown them, so they find themselves before they're down.
+const THROWN := 1.3
 # The light around a shot, in world pixels. The ring that closes in on whoever comes back opens this far for one.
 const SHINE := 10.0
 
@@ -399,6 +401,10 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 		&"omen" when actor >= 0:
 			_marks[actor].flash = Marker.FLASH
 			_marks[actor].named = Series.HEADS_UP
+		&"bang" when arena.lies:
+			for body: Fighter in series.fighters:
+				if body.hp > 0:
+					_marks[body.id].named = THROWN
 		&"ko":
 			_hits.append(Hit.new(target, at, HUSH))
 			_hold_back(_marks[target], actor)

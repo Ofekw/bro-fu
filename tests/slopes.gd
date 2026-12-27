@@ -402,8 +402,9 @@ func _check_rim() -> void:
 			_fail("P1 misses the head at the edge")
 
 
-# It drops away under them, they come down on it, and it lifts them all off before it stands again. In between the camera
-# goes round the map with the only one at the controls. With four of them, it goes neither up nor down.
+# It drops away under them, its landing throws them where they all show and nobody's in reach of anybody, they come down
+# there, and it lifts them all off before it stands again. In between the camera goes round the map with the only one at the
+# controls. With four of them, it goes neither up nor down.
 func _check_fall() -> void:
 	for key: int in 4:
 		var rules := _rules()
@@ -415,14 +416,36 @@ func _check_fall() -> void:
 				_game.controls.seats[id].assign(Controls.CPU)
 		var arena := _game.arena
 		_ticks(20)
+		if key in [1, 2]:
+			# All of them in one place in a corner of the picture, and a sword there as well.
+			var corner := arena.view.affine_inverse() * Vector2(Arena.SCREEN.x - 9, 9)
+			for body: Fighter in _game.fighters:
+				body.center_on(corner)
+			_game.swords[3].drop(arena.wrap_point(corner))
 		_game._change_world(Rules.World.TILT, _game.fighters[0])
-		var places := _game.fighters.map(func(body: Fighter) -> Vector2: return body.center())
+		var zoom := arena.view.x.x
 		while arena.turn:
 			_ticks(1)
+			if arena.tilt < Arena.SLAM and _game.fighters.any(func(body: Fighter) -> bool: return body.center() != arena.turn.hung[body.id]):
+				_fail("Seed %d: they fly off before it has landed" % key)
+				break
 		for body: Fighter in _game.fighters:
 			var under := arena.relief.at(body.center())
-			if body.center() != places[body.id] or absf(body.height - under - Slopes.DROP) > 0.01 or body.ground:
+			if absf(body.height - under - Slopes.DROP) > 0.01 or body.ground:
 				_fail("Seed %d: once it's down P%d is %.0f px above the ground" % [key, body.id + 1, body.height - under])
+			# From above they show 54 px tall and 24 wide.
+			var feet := _shown(body)
+			if not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(Rect2(feet - Vector2(12, 54) * zoom, Vector2(24, 54) * zoom)):
+				_fail("Seed %d: once it's down the edge of the picture cuts P%d in two at %s" % [key, body.id + 1, feet])
+			for other: Fighter in _game.fighters.slice(0, body.id):
+				var way := arena.delta(other.center(), body.center())
+				var shown := way - Vector2(0, Relief.RISE * (body.height - other.height))
+				if way.length() < 64 or shown.length() < 44:
+					_fail("Seed %d: once it's down P%d is %.0f px from P%d and shows %.0f px away" % [key, body.id + 1, way.length(), other.id + 1, shown.length()])
+		for sword: Sword in _game.swords:
+			var at := (arena.view * sword.pos + arena.rise * sword.height).posmodv(Arena.SCREEN)
+			if not sword.in_hand() and not Rect2(Vector2.ZERO, Arena.SCREEN).grow(-16).has_point(at):
+				_fail("Seed %d: a lost sword is at %s once it's down" % [key, at])
 		_ticks(20)
 		for body: Fighter in _game.fighters:
 			if not body.ground or absf(body.height - arena.relief.at(body.center())) > 0.01:
@@ -604,7 +627,7 @@ func _check_matches() -> void:
 			_fail("Seed %d: %d rounds in 60 s" % [key, _said.count(&"result")])
 
 
-# Where somebody is in the picture, which shows the whole map exactly once.
+# Where somebody's feet are in the picture, which shows the whole map exactly once.
 func _shown(body: Fighter) -> Vector2:
 	return (_game.arena.view * body.center() + _game.arena.rise * body.height).posmodv(Arena.SCREEN)
 
