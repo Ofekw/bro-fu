@@ -9,6 +9,7 @@ extends SceneTree
 # both hands. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
 # far on everybody. Somebody undead is as easy to hit as before, and the hand out of a grave points where they'll leap.
 # Whoever a blast throws turns over in the air, still with the gun on the target, and is upright again once they're down.
+# And a sword leaves two halves of a hero, with a gap between them that's there before the picture moves again.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -105,6 +106,7 @@ func _initialize() -> void:
 		_rob(which, problems)
 		_lie(which, problems)
 		_hold_together(which, problems)
+		_sever(which, problems)
 	for which: int in range(-1, Roster.LIST.size()):
 		_spill(which, problems)
 	for problem: String in problems:
@@ -1036,8 +1038,93 @@ func _tilt(model: Node3D, down: float) -> float:
 	return absf(back.angle_to(Vector2(0, down)))
 
 
+# A sword goes right through him. He has to come apart at once, with every limb on one half of him, and farther while the picture
+# still stands still. Neither half's skin may stretch after the limbs that went with the other one.
+func _sever(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var who := posmod(which + 1, 4)
+	var limbs := [
+		[Physique.HEAD, Physique.ARM, Physique.FORE, Physique.OFF_ARM, Physique.OFF_FORE],
+		[Physique.THIGH, Physique.SHIN, Physique.FAR_THIGH, Physique.FAR_SHIN],
+	]
+	var longest := 0.0
+	var gaps := PackedVector2Array()
+	for lying: bool in [false, true]:
+		var arena := Arena.new(108 + who, 4)
+		if lying:
+			arena.start_lying()
+		var gore := Gore.new()
+		for blow: Array in [[&"slash", Vector2.RIGHT], [&"slash", Vector2.LEFT], [&"sword", Vector2.DOWN]]:
+			var where := "%s with a %s going %v" % ["the canyon's back" if lying else "his feet", blow[0], blow[1]]
+			gore.reset(arena)
+			var model := _knock_out(who, arena, false, 0, which, blow[0], blow[1])
+			gore.tick(STEP)
+			var wreck: Wreck = gore.wrecks[0]
+			if wreck.style != Wreck.Style.CUT or wreck.pieces.size() != 2:
+				problems.append("%s, cut on %s, goes by %s in %d pieces" % [name, where, Wreck.Style.keys()[wreck.style], wreck.pieces.size()])
+				model.free()
+				continue
+			for half: int in 2:
+				var rows := wreck.pieces[half].rows
+				for bone: int in limbs[0] + limbs[1]:
+					if (_bone(rows, bone).basis.y.length() > 0.1) != (bone in limbs[half]):
+						problems.append("%s, cut on %s: bone %d is on the wrong half" % [name, where, bone])
+				longest = maxf(longest, _longest_left(wreck._bodies[0].mesh, wreck.pieces[half]))
+			var gap := Vector2(_apart(wreck, arena), 0)
+			for tick: int in 6:
+				wreck.slide(STEP)
+			gap.y = _apart(wreck, arena)
+			gaps.append(gap)
+			if gap.x < 10.0 or gap.y < gap.x + 3.0:
+				problems.append("%s, cut on %s: the halves are %d px apart at first and %d px when the picture moves again" % [name, where, gap.x, gap.y])
+			if not lying:
+				for tick: int in 260:
+					gore.tick(STEP)
+				_settled(who, wreck, arena, false, where, problems)
+			model.free()
+		gore.free()
+	print("%s, cut in two: gaps of %s px, and his longest facet is %.2f" % [name, gaps, longest])
+	if longest > 0.7:
+		problems.append("%s, cut in two, has a facet that is %.2f long" % [name, longest])
+
+
+# How far the halves of somebody are from where they'd be on somebody whole, in pixels.
+func _apart(wreck: Wreck, arena: Arena) -> float:
+	var top := wreck.pieces[0]
+	var legs := wreck.pieces[1]
+	var spine := (top.home - legs.home) * wreck._ppu
+	return (arena.delta(legs.at, top.at) - Vector2(spine.x, -spine.y)).length()
+
+
+func _bone(rows: PackedVector4Array, bone: int) -> Transform3D:
+	var x := rows[bone * 3]
+	var y := rows[bone * 3 + 1]
+	var z := rows[bone * 3 + 2]
+	return Transform3D(Vector3(x.x, y.x, z.x), Vector3(x.y, y.y, z.y), Vector3(x.z, y.z, z.z), Vector3(x.w, y.w, z.w))
+
+
+# The longest edge on half of somebody, in units, without what the shader folds away: the skin over a joint that's gone, and the
+# raw end under one that isn't.
+func _longest_left(mesh: Mesh, half: Wreck.Piece) -> float:
+	var most := 0.0
+	var severed: int = half.ink.get_shader_parameter(&"severed")
+	var arrays: Array = mesh.surface_get_arrays(0)
+	var spots: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var riders: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	for i: int in range(0, spots.size() - 2, 3):
+		var mark := roundi(riders[i].y)
+		if mark & 16 or mark & 3 == (1 if severed >> (mark >> 6) & 1 else 2):
+			continue
+		var corners := PackedVector3Array()
+		for k: int in 3:
+			corners.append(_bone(half.rows, roundi(riders[i + k].x)) * spots[i + k])
+		for k: int in 3:
+			most = maxf(most, corners[k].distance_to(corners[(k + 1) % 3]))
+	return most
+
+
 # Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
-func _knock_out(who: int, arena: Arena, headless := false, power := 0, which := -1) -> Node3D:
+func _knock_out(who: int, arena: Arena, headless := false, power := 0, which := -1, how := &"", way := Vector2.RIGHT) -> Node3D:
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
 	body.entry = 0.0
 	body.power = power
@@ -1045,7 +1132,8 @@ func _knock_out(who: int, arena: Arena, headless := false, power := 0, which := 
 	model.position = Vector3(body.pos.x, -body.pos.y, 0) / Model.UNIT
 	model.pose(body, STEP)
 	body.hp = 0
-	body.impact = Vector2.RIGHT
+	body.ko_how = how
+	body.impact = way
 	if headless:
 		body.head = Head.new(body.center(), body.impact, 1.0, arena)
 	model.pose(body, STEP)
@@ -1433,7 +1521,7 @@ func _spill(which: int, problems: PackedStringArray) -> void:
 	var surfaces := Surfaces.new(arena)
 	var farthest := 0.0
 	# Nobody gets stomped flat or knocked across the map there.
-	for style: Wreck.Style in [Wreck.Style.BURST, Wreck.Style.HEADLESS, Wreck.Style.HALVED, Wreck.Style.BEAM]:
+	for style: Wreck.Style in [Wreck.Style.BURST, Wreck.Style.HEADLESS, Wreck.Style.HALVED, Wreck.Style.BEAM, Wreck.Style.CUT]:
 		var model := _knock_out(who, arena, false, 0, which)
 		var dice := RandomNumberGenerator.new()
 		dice.seed = who * 10 + style
@@ -1442,13 +1530,10 @@ func _spill(which: int, problems: PackedStringArray) -> void:
 		var inside := {}
 		for tick: int in 170:
 			wreck.tick(STEP)
-			for bone: int in wreck._still.size():
-				var row := bone * 3
-				var x := wreck._rows[row]
-				var y := wreck._rows[row + 1]
-				var z := wreck._rows[row + 2]
-				if Vector3(x.x, x.y, x.z).cross(Vector3(y.x, y.y, y.z)).dot(Vector3(z.x, z.y, z.z)) < -1e-6:
-					inside[bone] = tick
+			for rows: PackedVector4Array in [wreck._rows, wreck.pieces[-1].rows]:
+				for bone: int in rows.size() / 3:
+					if _bone(rows, bone).basis.determinant() < -1e-6:
+						inside[bone] = tick
 		if inside:
 			problems.append("%s, %s on the canyon's back: bones %s show their inside" % [name, Wreck.Style.keys()[style], inside])
 		for piece: Wreck.Piece in wreck.pieces:

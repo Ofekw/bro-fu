@@ -11,9 +11,10 @@ extends SceneTree
 #          aims: one row per act and fighter, one column per angle in --aims.
 #          ko: a knockout in a real arena (--seed), one row per fighter and one column per moment in
 #          --times (seconds after the hit). --shot-at is the direction of the shot in degrees, and
-#          --style names the way each of them goes (burst, headless, halved, stomp, punch). --power takes
-#          one hero for each of them as well. --shift=x,y moves the picture: 20,55 looks at the rock
-#          under their feet.
+#          --style names the way each of them goes (burst, headless, halved, stomp, punch, cut). --power takes
+#          one hero for each of them as well, and --bros one bro. --how is what hit them (slash, sword),
+#          --side which way they face, and --high how many pixels above the ground they are. --shift=x,y
+#          moves the picture: 20,55 looks at the rock under their feet.
 #          head: a loose head, one row per fighter and one column per moment (see HEADS).
 #          arm: the arm of somebody who's out, one row per fighter: out of the ground, waiting, humming
 #          and with the beam on, then the same three out of a loose head. --aim says where the other is.
@@ -203,8 +204,8 @@ func _snap() -> Image:
 	return shot
 
 
-func _enter(who: int, power := 0) -> Node3D:
-	var model: Node3D = Model.build(who, power, int(_text("bro", "-1")))
+func _enter(who: int, power := 0, bro := int(_text("bro", "-1"))) -> Node3D:
+	var model: Node3D = Model.build(who, power, bro)
 	_view.add_child(model)
 	_beats = 0
 	_dress(model, "night" in _args)
@@ -649,6 +650,8 @@ func _ko() -> Image:
 	var night := "night" in _args
 	var styles := _text("style", "").to_upper().split(",", false)
 	var heroes := _numbers("power", "0")
+	var bros := _numbers("bros", _text("bro", "-1"))
+	var high := float(_text("high", "0"))
 	var sheet := Image.create(cell.x * times.size(), cell.y * who.size(), false, Image.FORMAT_RGBA8)
 	_floor.visible = false
 	_wall.visible = false
@@ -663,10 +666,13 @@ func _ko() -> Image:
 		for panel: Arena.Platform in arena.platforms:
 			_block(scenery, Rect2(panel.left(), panel.pos.y, panel.width, maxf(4.0, panel.depth)))
 		_rock(scenery, arena, Rect2(stand, Vector2.ZERO).grow_individual(cell.x, cell.y, cell.x, cell.y))
-		var body := Fighter.new(int(who[actor]), 0, stand, arena)
+		var body := Fighter.new(int(who[actor]), 0, stand - Vector2(0, high), arena)
 		body.entry = 0.0
 		body.protection = 0.0
 		body.power = int(heroes[actor % heroes.size()])
+		body.facing = float(_text("side", "1"))
+		body.aim = Vector2(body.facing, 0)
+		body.ground = null if high > 0.0 else body._perch
 		var zoom := ppu / 32.0
 		var aside := _numbers("shift", "40,-30")
 		var middle := body.center() + Vector2(aside[0], aside[1] if aside.size() > 1 else -30.0)
@@ -675,7 +681,7 @@ func _ko() -> Image:
 		# The stage hangs its platforms two units behind the fight, sized to match.
 		scenery.scale = Vector3.ONE * (1.0 + 2.0 / _camera.position.z)
 		scenery.position = _camera.position * (1.0 - scenery.scale.x)
-		var model := _enter(int(who[actor]), body.power)
+		var model := _enter(int(who[actor]), body.power, int(bros[actor % bros.size()]))
 		model.paint(&"screen", float(cell.y))
 		var gore := Gore.new()
 		_view.add_child(gore)
@@ -690,6 +696,7 @@ func _ko() -> Image:
 			while ticks < roundi(times[column] * 60.0):
 				if ticks == 0:
 					body.hp = 0
+					body.ko_how = StringName(_text("how", ""))
 					body.impact = Vector2.DOWN if gore.forced == Gore.Wreck.Style.STOMP else Vector2(cos(angle), -sin(angle))
 				model.scale = Vector3.ONE * Gore.Actors.SIZE
 				model.position = Vector3(body.pos.x, -body.pos.y, 0) / 32.0

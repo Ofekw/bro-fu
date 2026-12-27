@@ -108,6 +108,8 @@ const HEAD_START := 0.10
 class Remains:
 	var id := 0
 	var player := 0
+	# Which bro from roster.gd it was, or -1.
+	var bro := -1
 	var figure: Physique
 	var mesh: ArrayMesh
 	# Its gun and its device, or null.
@@ -788,6 +790,7 @@ func _fall(body: Fighter) -> void:
 	var left := Remains.new()
 	left.id = body.id
 	left.player = player
+	left.bro = bro
 	left.figure = figure
 	left.mesh = _meshes[_key]
 	left.kit = _parts[2].mesh if figure.kitted() and not undead else null

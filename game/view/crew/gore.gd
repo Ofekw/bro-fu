@@ -53,6 +53,8 @@ const AIR := 0.08
 const LITTER := 0.3
 const FALLEN := 0.3
 const ASIDE := 0.25
+# And how far those are who have just been cut in two: in front of everybody alive.
+const SHOWN := 4.6
 # The same over the lying canyon, whose ground comes up towards the eye.
 const OVER := 0.6
 # Blood on a surface: how many columns its coat has, how light the top of that is, and how light each
@@ -104,7 +106,9 @@ const PRINTS := 9
 # How many drops come down at most when a canyon has tipped over.
 const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
-const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8}
+const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8, Wreck.Style.CUT: 0.95}
+# A blade lets it out in a fan this narrow, against what comes out of any other wound.
+const FAN := 0.35
 
 
 # A stream as thick as an arm: where it starts, which way it goes, how much it has of a whole body's
@@ -133,6 +137,8 @@ class Gush:
 	var share: float
 	var born: float
 	var step := 0
+	# How far all of it strays from the jets.
+	var wild := 1.0
 	var jets: Array[Jet] = []
 
 
@@ -325,13 +331,14 @@ func _init() -> void:
 	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true, true), _dice)
 	_ends.resize(ROPES * FALLS)
 	_slots.resize(STAINS)
-	# The stage warms up every shader it finds while the game loads. No fighter is there yet to show it this one.
-	var light := MeshInstance3D.new()
-	var ink := ShaderMaterial.new()
-	ink.shader = Model.HAZE
-	light.material_override = ink
-	light.visible = false
-	add_child(light)
+	# The stage warms up every shader it finds while the game loads. Nobody is there yet to show it these.
+	for shader: Shader in [Model.HAZE, Wreck.HALF]:
+		var light := MeshInstance3D.new()
+		var ink := ShaderMaterial.new()
+		ink.shader = shader
+		light.material_override = ink
+		light.visible = false
+		add_child(light)
 
 
 # Two draws of the same instances: the second shows whatever the wrapped world repeats at the sides.
@@ -680,7 +687,7 @@ func line_up(eye: Vector3) -> void:
 	for ink: ShaderMaterial in _scrap_inks:
 		ink.set_shader_parameter(&"share", 1.0 - LITTER / eye.z)
 	for wreck: Wreck in wrecks:
-		wreck.lane(eye, FALLEN, ASIDE)
+		_rank(wreck)
 	var sides := PackedVector4Array()
 	sides.resize(SIDES * 4)
 	for i: int in mini(SIDES, _grounds.size()):
@@ -711,21 +718,36 @@ func line_up(eye: Vector3) -> void:
 func _burst(left: Model.Remains, quiet: bool) -> void:
 	var wreck := Wreck.new(left, Actors.SIZE * (Actors.TALLER if left.lies else 1.0), surfaces, _dice, _style(left))
 	add_child(wreck)
-	wreck.lane(_eye, FALLEN, ASIDE)
+	_rank(wreck)
 	wrecks.append(wreck)
 	if wrecks.size() > WRECKS:
 		wrecks[0].queue_free()
 		wrecks.remove_at(0)
-	_spray(wreck, wreck.gash(), left.impact.normalized(), SHARES[wreck.style], quiet)
+	_spray(wreck, wreck.gash(), wreck.along if wreck.along else left.impact.normalized(), SHARES[wreck.style], quiet)
 	if wreck.style == Wreck.Style.BEAM:
 		# Out of the other side as well.
 		_spray(wreck, wreck.gash(), -left.impact.normalized(), SHARES[wreck.style], quiet)
+
+
+# The dead lie behind the living. But whoever was cut in two is in front until that has been seen, though never right before
+# the eye.
+func _rank(wreck: Wreck) -> void:
+	wreck.lane(_eye, minf(SHOWN, _eye.z * 0.25) if wreck.parting() else FALLEN, ASIDE)
+
+
+# While the picture stands still because somebody died, only the halves of a body move. Nothing ticks then.
+func _process(dt: float) -> void:
+	if _series and _series.freeze > 0.0001:
+		for wreck: Wreck in wrecks:
+			wreck.slide(dt)
 
 
 # How a body goes: by what hit it, and by luck.
 func _style(left: Model.Remains) -> Wreck.Style:
 	if forced >= 0:
 		return forced as Wreck.Style
+	if left.bro >= 0 and left.how in [&"slash", &"sword"]:
+		return Wreck.Style.CUT
 	if left.lies and left.how in [&"stomp", &"rock", &"roll", &"punch"]:
 		return Wreck.Style.BURST
 	match left.how:
@@ -780,6 +802,16 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 		gush.jets.append(Jet.new(at + shot * 6.0, shot, share * (0.6 if behind else 1.0), fast))
 		if behind:
 			_split(gush, behind.at + behind.facing * 8.0, behind.facing, shot, share * 0.5, behind.after)
+		if wreck.style == Wreck.Style.CUT:
+			# And a little where the blade went in.
+			gush.wild = FAN
+			gush.jets.append(Jet.new(at - shot * 6.0, -shot, share * 0.3, fast * 0.7))
+			# A thin sheet of it is out already. The picture is about to stand still, and nothing else would show in there.
+			_now = _clock - 0.05
+			for i: int in 5:
+				var go := (shot if i < 3 else shot * -0.6) * _dice.randf_range(1300, 1900) * fast
+				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), _dice.randf_range(4, 6), 0.02, 0.24, 8.0)
+			_now = _clock
 	_gushes.append(gush)
 	if not _lay:
 		_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
@@ -799,12 +831,12 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 	# Tongues round the root of each jet, which the air stops short, and a little that splashes back.
 	for i: int in roundi(6 * share):
 		var jet := gush.jets[i % gush.jets.size()]
-		var way := jet.way.rotated(_dice.randf_range(-0.25, 0.25))
+		var way := jet.way.rotated(_dice.randf_range(-0.25, 0.25) * gush.wild)
 		_now = _clock + jet.late
 		_rope(jet.at, way * 1500.0 * jet.fast * _dice.randf_range(0.4, 1.0), _dice.randf_range(10, 15), 0.03, _dice.randf_range(0.16, 0.28), 8.0)
 	_now = _clock
 	for i: int in roundi(3 * share):
-		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7))
+		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7) * gush.wild)
 		_rope(at + way * 4.0, way * 1500.0 * _dice.randf_range(0.18, 0.32), _dice.randf_range(9, 13), 0.03, _dice.randf_range(0.14, 0.22), 8.0)
 
 
@@ -836,32 +868,32 @@ func _gush() -> void:
 		for jet: Jet in gush.jets:
 			_now = gush.born + jet.late
 			if gush.step == 1:
-				_jet(jet)
+				_jet(jet, gush.wild)
 				if _lay:
 					_splash(jet)
 				continue
 			if gush.step == 2:
 				# Threads that get ahead of the jet.
 				for i: int in roundi(5 * jet.share):
-					var go := jet.way.rotated(_dice.randf_range(-0.3, 0.3)) * _dice.randf_range(700, 1500) * jet.fast
+					var go := jet.way.rotated(_dice.randf_range(-0.3, 0.3) * gush.wild) * _dice.randf_range(700, 1500) * jet.fast
 					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10), LIFE, 0.0, go.y)
 			else:
 				# A plume, which leans the same way. It's low, or it would hang in front of everybody.
 				for i: int in roundi(5 * jet.share):
 					var go := jet.way * jet.fast * _dice.randf_range(250, 650)
-					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)), _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12), LIFE, 0.0, go.y)
+					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)) * gush.wild, _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12), LIFE, 0.0, go.y)
 			# And half of a mist of small ones.
 			for i: int in int(26 * jet.share):
 				var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 260)
-				if i % 8:
-					go = jet.way.rotated(_dice.randf_range(-0.35, 0.35)) * _dice.randf_range(200, 1300) * jet.fast
+				if i % 8 or gush.wild < 1.0:
+					go = jet.way.rotated(_dice.randf_range(-0.35, 0.35) * gush.wild) * _dice.randf_range(200, 1300) * jet.fast
 				_drop(jet.at, Vector2(go.x, go.y + up * 120.0), _wide(2.2, 6.5), _dice.randf_range(0.2, 0.45), _dice.randf_range(2.5, 7.0))
 	_now = _clock
 	_gushes = _gushes.filter(func(gush: Gush) -> bool: return gush.step < 3)
 
 
 # The jet itself: thick ropes, ragged edges, and fat drops that get ahead of it.
-func _jet(jet: Jet) -> void:
+func _jet(jet: Jet, wild: float) -> void:
 	var side := jet.way.orthogonal()
 	var lift := Vector2(0, -90.0 * surfaces.down)
 	var start := _now
@@ -871,15 +903,15 @@ func _jet(jet: Jet) -> void:
 		var count := maxi(1, roundi(wave.y * jet.share * (0.6 if _lay else 1.0)))
 		for i: int in count:
 			var aside := i - (count - 1) * 0.5
-			var go := jet.way.rotated(aside * 0.10 + _dice.randf_range(-0.05, 0.05)) * wave.z * jet.fast * _dice.randf_range(0.86, 1.08)
+			var go := jet.way.rotated((aside * 0.10 + _dice.randf_range(-0.05, 0.05)) * wild) * wave.z * jet.fast * _dice.randf_range(0.86, 1.08)
 			_rope(jet.at + side * aside * 5.0, go + lift, wave.w * thick * (1.0 - 0.16 * absf(aside)), 0.07, LIFE, 0.0, go.y)
 	_now = start
 	for i: int in roundi(4 * jet.share):
-		var aside := _dice.randf_range(0.10, 0.22) * (1.0 if i % 2 else -1.0)
+		var aside := _dice.randf_range(0.10, 0.22) * (1.0 if i % 2 else -1.0) * wild
 		var go := jet.way.rotated(aside) * _dice.randf_range(600, 950) * jet.fast
 		_rope(jet.at, go + lift, _dice.randf_range(11, 15), _dice.randf_range(0.04, 0.08), LIFE, 0.0, go.y)
 	for i: int in roundi(7 * jet.share):
-		var go := jet.way.rotated(_dice.randf_range(-0.22, 0.22)) * _dice.randf_range(900, 1450) * jet.fast + lift
+		var go := jet.way.rotated(_dice.randf_range(-0.22, 0.22) * wild) * _dice.randf_range(900, 1450) * jet.fast + lift
 		_fall(jet.at, Vector3(go.x, go.y, go.y - lift.y), _dice.randf_range(8, 14))
 
 
@@ -944,6 +976,8 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 			_drop(at + up * 3.0, go, _wide(3.5, 7.0), _dice.randf_range(0.18, 0.4))
 	for spout: Wreck.Spout in wreck.spouts:
 		var age := wreck.clock - spout.born
+		if age < 0.0:
+			continue
 		# The neck and the waist gush. An arm or a leg only drips.
 		var trunk := spout.joint <= Physique.SKULL
 		var flow := maxf(0.0, 1.0 - age / 0.75)
