@@ -18,6 +18,7 @@ const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
 const Scraps := preload("res://game/view/crew/scraps.gd")
 const Series := preload("res://game/series.gd")
+const Sword := preload("res://game/sword.gd")
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
 const Terrain := preload("res://game/view/terrain.gd")
 const Wreck := preload("res://game/view/crew/wreck.gd")
@@ -529,6 +530,7 @@ func _clear() -> void:
 	_causes.clear()
 	_prints.clear()
 	Model.fallen.clear()
+	Model.wounds.clear()
 	Model.soaked.clear()
 	_clock = 0.0
 	_now = 0.0
@@ -636,14 +638,35 @@ func tick(dt: float, quiet := false) -> void:
 # moves again.
 func _take(quiet: bool) -> void:
 	for left: Model.Remains in Model.fallen:
+		left.wound = _wound(left)
 		_burst(left)
 	Model.fallen.clear()
+	Model.wounds.clear()
 	if _series and _series.freeze > 0.0001:
 		return
 	for wreck: Wreck in wrecks:
 		for way: Vector2 in wreck.ways:
 			_spray(wreck, wreck.gash(), way, SHARES[wreck.style], quiet)
 		wreck.ways.clear()
+
+
+# Where the blade went through him. Whoever holds it knows, and one that was thrown is still on its way.
+func _wound(left: Model.Remains) -> PackedVector2Array:
+	if left.how != &"sword" or not _series:
+		return Model.wounds.get(left.id, PackedVector2Array())
+	for body: Fighter in _series.fighters:
+		if body.id != left.id:
+			continue
+		for sword: Sword in _series.swords:
+			if sword.state == Sword.State.FLYING and sword.has_cut(left.id):
+				var to := _series.arena.delta(body.center(), sword.pos)
+				to.y += -Relief.RISE * (sword.height - body.height) if left.lies else 0.0
+				var at := Vector2(to.x, -to.y) / Model.UNIT
+				if not left.lies:
+					at.y += 0.5 * left.down
+				var along := Vector2(sword.way.x, -sword.way.y)
+				return PackedVector2Array([at - along, at + along])
+	return PackedVector2Array()
 
 
 func _light() -> void:

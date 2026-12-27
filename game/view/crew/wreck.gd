@@ -53,6 +53,9 @@ const POISED := 0.07
 const WAISTLINE := [0.36, 0.5, 0.36, 0.36]
 # How steep it gets at most, and how far each side of it is turned to whoever watches. Seen edge on, it would only be a line.
 const STEEPEST := 0.6
+# How low and how high up his trunk that can be, from his hips to his head. Higher up his arms would be in the way.
+const LOWEST := 0.2
+const HIGHEST := 0.62
 const TURNED := 0.6
 # How long its edge glows, and how long legs that stood stay on their feet, in seconds.
 const COOLS := 0.55
@@ -618,11 +621,25 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 	var across := up.cross(Vector3.BACK).normalized()
 	if not across:
 		across = Vector3.RIGHT
+	var middle: Vector3 = hips + spine * WAISTLINE[left.bro]
 	# A slash comes down as it goes, and a sword that was thrown flies nearly straight.
 	var droop := 0.25 if left.how == &"sword" else 0.8
 	var way := Vector3(_shove.x, -_shove.y - droop * _down, 0)
 	if _lies:
 		way = Vector3(_shove.x, 0, 0) + Surfaces.SOUTH * _shove.y - Surfaces.SKY * droop
+	if left.wound:
+		# Everybody has just seen where the light went through him.
+		var from := left.wound[0] / _size
+		var line := (left.wound[1] / _size - from).normalized()
+		if line.dot(Vector2(_shove.x, -_shove.y)) < 0.0:
+			line = -line
+		way = Vector3(line.x, line.y, 0)
+		var back := Vector2(spine.x, spine.y)
+		var crossed := line.cross(back)
+		var low := Vector2(hips.x, hips.y)
+		var share := (line.cross(from - low) / crossed if absf(crossed) > 0.4 * back.length()
+			else ((from + left.wound[1] / _size) * 0.5 - low).dot(back) / back.length_squared())
+		middle = hips + spine * clampf(share, LOWEST, HIGHEST)
 	var aside := way.dot(across)
 	var steep := clampf(way.dot(up) / maxf(absf(aside), 0.4), -STEEPEST, STEEPEST)
 	var blade := (across * (1.0 if aside >= 0.0 else -1.0) + up * steep).normalized()
@@ -648,7 +665,6 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 	for bone: int in whole.bones:
 		if bone <= Physique.CHEST or bone > Physique.HEAD and _owners[bone] == Physique.RIBS and bone not in soft:
 			trunk.append(bone)
-	var middle: Vector3 = hips + spine * WAISTLINE[left.bro]
 	var wide := 0.0
 	for bone: int in [Physique.HIPS, Physique.WAIST, Physique.CHEST]:
 		var box := _boxes[bone]

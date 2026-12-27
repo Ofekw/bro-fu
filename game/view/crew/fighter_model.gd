@@ -125,6 +125,8 @@ class Remains:
 	var headless := false
 	# What did it, in the rules' words: a shot, a punch, a stomp, spikes or the closing walls.
 	var how := &"shot"
+	# Two spots on the blade that went through him, in the picture: from his feet, y up. Empty when there wasn't any.
+	var wound := PackedVector2Array()
 	# What it was doing, for a body that carries on without its head.
 	var act := Act.IDLE
 	var dials: PackedFloat32Array
