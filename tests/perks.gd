@@ -411,7 +411,7 @@ func _check_outlines() -> void:
 		# What's drawn has to be all of it.
 		var box := Rect2()
 		for line: PackedVector3Array in Blade.strokes(kit):
-			if Geometry2D.triangulate_polygon(Blade._filled(line)).is_empty():
+			if Geometry2D.triangulate_polygon(Blade.outline(line)).is_empty():
 				_fail("%s can't be filled in" % _names(kit))
 			for point: Vector3 in line:
 				box = box.merge(Rect2(point.x, point.y, 0, 0).grow(point.z * 0.95))

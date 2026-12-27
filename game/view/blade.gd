@@ -16,33 +16,43 @@ const HILT := 0.4
 # How much longer and thicker a giant one is, and how long each half of a double one is.
 const GIANT := Vector2(1.7, 2.1)
 const HALF := 0.8
-# One that splits has two more beams that lean this far to either side, this long and this thick next to the one in the middle.
-# If that has a kink, they're shorter to keep out of its way.
-const LEAN := 0.6
-const PRONG := Vector2(0.5, 0.8)
-const STUB := 0.36
+# One that splits has a beam more on either side. They start this far aside, lean this much, and are this long and this thick
+# next to the one in the middle.
+const ASIDE := 0.14
+const LEAN := 0.2
+const PRONG := Vector2(0.54, 0.67)
 # How far a curved one has turned at its tip. It leaves the hilt straight and bends back more and more, like a katana.
 const BEND := -1.2
 const STEPS := 14
-# Where the kink of a bolt of lightning begins and ends, and how far aside that is.
-const KINK := Vector2(0.58, 0.52)
+# Where the kink of a bolt of lightning is, how much of the length it goes back, and how far aside. With a beam on either side
+# it's further up, beyond those.
+const KINK := 0.55
+const HIGH_KINK := 0.68
+const BACK := 0.03
 const JAG := 0.15
-# How big the ball at the tip is. A spearhead: how far it begins before the tip, is widest and ends behind it, and how wide.
-const BALL := 0.19
-const HEAD := Vector3(-0.32, -0.17, 0.2)
-const EDGE := 0.17
-# The newest of these four is what you see first. Of the older ones there's only this much left, so that it's still a sword.
-const HINTS := {Perk.RETURN: 0.55, Perk.BOUNCE: 0.55, Perk.PIERCE: 0.7, Perk.BLAST: 0.75}
-# The color round the white of a beam: this wide, and this share of how thick it is more. How far the light round it reaches,
-# how strong that is, and how wide the soft edges are that keep it all from looking jagged.
-const RIM := Vector2(0.018, 0.3)
+# When it's both curved and kinked, there's only this much to see of the older one.
+const HINT := 0.55
+# A piercing one is a needle: how long it is, and how thick at its root and right before its point.
+const NEEDLE := 1.3
+const ROOT := 1.25
+const FINE := 0.34
+# One that blows up is coming apart: from its middle on, rays break out of it. Where along it each of them does, which way and
+# how far, and half how thick it is there. They're all different, because a neat star on a stick is a magic wand. The blade
+# itself starts to narrow there and ends there in a point.
+const RAYS := [Vector3(0.5, 1.2, 0.18), Vector3(0.6, -1.0, 0.22), Vector3(0.72, 0.9, 0.27), Vector3(0.82, -1.2, 0.3),
+	Vector3(0.93, 0.8, 0.3), Vector3(0.98, -0.7, 0.2)]
+const RAY := 0.07
+const NARROWS := 0.9
+const POINT := 1.25
+# How much of a beam is white, and how far before a point that ends. How far the light round it reaches, how strong that is,
+# and how wide the soft edges are that keep it all from looking jagged.
+const CORE := 0.5
+const SHORT := 0.3
 const GLOW := 0.2
 const SHINE := 0.42
 const SOFT := 0.03
 # How much thicker the beam on the sign of each power-up is, which is much smaller than a sword.
-const BOLD := [1.4, 1.2, 1.1, 1.3, 1.3, 1.25, 1.3, 1.3]
-# Geometry2D rounds corners off by a quarter of a unit, so it works on shapes that are this much bigger.
-const FINE := 100.0
+const BOLD := [1.4, 1.2, 1.1, 1.2, 1.3, 1.25, 1.35, 1.2]
 # The parts of a hilt, from the back to the front, and half of how thick it is.
 const GRIP := 0.11
 const STEEL := [
@@ -61,12 +71,12 @@ static func strokes(kit: Array, bold := 1.0) -> Array[PackedVector3Array]:
 		size *= GIANT
 	if Perk.DOUBLE in kit:
 		size.x *= HALF
-	var all: Array[PackedVector3Array] = []
+	var all := _beam(kit, size)
 	if Perk.SPLIT in kit:
-		for lean: float in [-LEAN, LEAN]:
-			var tip := Vector2.from_angle(lean) * size.x * (STUB if Perk.BOUNCE in kit else PRONG.x)
-			all.append(PackedVector3Array([Vector3(0, 0, size.y * PRONG.y), Vector3(tip.x, tip.y, size.y * PRONG.y)]))
-	all.append_array(_beam(kit, size))
+		for side: float in [-1.0, 1.0]:
+			var root := Vector2(0, side * ASIDE * lerpf(1.0, size.y / (THICK * 0.5), 0.5))
+			var tip := root + Vector2.from_angle(side * LEAN) * size.x * PRONG.x
+			all.push_front(PackedVector3Array([Vector3(root.x, root.y, size.y * PRONG.y), Vector3(tip.x, tip.y, size.y * PRONG.y)]))
 	if Perk.DOUBLE in kit:
 		for line: PackedVector3Array in all.duplicate():
 			# The mirror image, not the same one turned round: two of those crossed would make a pinwheel that nobody wants to
@@ -86,21 +96,25 @@ static func moved(line: PackedVector3Array, place: Transform2D) -> PackedVector3
 	return there
 
 
-## The outline of a line in one piece, this much of how thick it is and that much more.
-static func outline(line: PackedVector3Array, share := 1.0, more := 0.0) -> PackedVector2Array:
+## The outline of a line in one piece, this much of how thick it is.
+static func outline(line: PackedVector3Array, share := 1.0) -> PackedVector2Array:
 	var rim := PackedVector2Array()
 	var other := PackedVector2Array()
 	var last := line.size() - 1
 	for i: int in line.size():
 		var spot := _flat(line[i])
-		var side := (_flat(line[mini(i + 1, last)]) - _flat(line[maxi(i - 1, 0)])).normalized().orthogonal() * (line[i].z * share + more)
+		var before := (spot - _flat(line[maxi(i - 1, 0)])).normalized()
+		var after := (_flat(line[mini(i + 1, last)]) - spot).normalized()
+		var way := (before + after).normalized()
+		# A corner sticks out further, so that it's as thick on both sides of it.
+		var side := way.orthogonal() * line[i].z * share / maxf(0.5, way.dot(after if after else before))
 		rim.append(spot - side)
 		if side:
 			other.append(spot + side)
-	_round_off(rim, line[last], line[last - 1], share, more)
+	_round_off(rim, line[last], line[last - 1], share)
 	other.reverse()
 	rim.append_array(other)
-	_round_off(rim, line[0], line[1], share, more)
+	_round_off(rim, line[0], line[1], share)
 	return rim
 
 
@@ -143,16 +157,15 @@ static func _mesh(lines: Array[PackedVector3Array], hilts: Array[Transform2D], t
 	var size := absf(hilts[0].get_scale().y)
 	var paint := Paint.new()
 	var bodies: Array[PackedVector2Array] = []
-	for line: PackedVector3Array in lines:
-		bodies.append(_filled(line))
-		paint.edge(bodies[-1], GLOW * size, Color(tint, SHINE), Color(tint, 0.0))
 	var cores: Array[PackedVector2Array] = []
-	for i: int in lines.size() if hot else 0:
-		var widest := 0.0
-		for point: Vector3 in lines[i]:
-			widest = maxf(widest, point.z)
-		cores.append_array(_resized(Geometry2D.offset_polygon(_scaled(bodies[i], FINE), FINE * (-RIM.x * size - RIM.y * widest),
-			Geometry2D.JOIN_MITER), size))
+	for line: PackedVector3Array in lines:
+		bodies.append(outline(line))
+		paint.edge(bodies[-1], GLOW * size, Color(tint, SHINE), Color(tint, 0.0))
+		if hot:
+			var inner := line.duplicate()
+			if not inner[-1].z:
+				inner[-1] = inner[-1].lerp(inner[-2], SHORT) * Vector3(1, 1, 0)
+			cores.append(outline(inner, CORE))
 	# All the edges first, so that shapes which lie over each other become one.
 	for body: PackedVector2Array in bodies:
 		paint.edge(body, SOFT * size, tint, Color(tint, SHINE))
@@ -169,100 +182,72 @@ static func _mesh(lines: Array[PackedVector3Array], hilts: Array[Transform2D], t
 	return paint.done()
 
 
-# Everything that's inside a line.
-static func _filled(line: PackedVector3Array) -> PackedVector2Array:
-	var path := PackedVector2Array()
-	for point: Vector3 in line:
-		if not is_equal_approx(point.z, line[0].z):
-			return outline(line)
-		path.append(_flat(point))
-	return _resized(Geometry2D.offset_polyline(_scaled(path, FINE), line[0].z * FINE, Geometry2D.JOIN_MITER, Geometry2D.END_ROUND), line[0].z / THICK)[0]
-
-
-static func _scaled(shape: PackedVector2Array, by: float) -> PackedVector2Array:
-	return Transform2D.IDENTITY.scaled(Vector2.ONE * by) * shape
-
-
-# What Geometry2D has made, as big as it was, without the points that are too close together to be seen.
-static func _resized(shapes: Array[PackedVector2Array], size: float) -> Array[PackedVector2Array]:
-	var all: Array[PackedVector2Array] = []
-	for shape: PackedVector2Array in shapes:
-		var fewer := PackedVector2Array()
-		for point: Vector2 in _scaled(shape, 1.0 / FINE):
-			if fewer.is_empty() or fewer[-1].distance_to(point) > SOFT * 0.4 * size:
-				fewer.append(point)
-		all.append(fewer)
-	return all
-
 static func _flat(point: Vector3) -> Vector2:
 	return Vector2(point.x, point.y)
 
 
-static func _round_off(rim: PackedVector2Array, end: Vector3, before: Vector3, share: float, more: float) -> void:
+static func _round_off(rim: PackedVector2Array, end: Vector3, before: Vector3, share: float) -> void:
 	if not end.z:
 		return
 	var from := (_flat(end) - _flat(before)).angle() + PI * 0.5
-	for i: int in range(1, 6):
-		rim.append(_flat(end) + Vector2.from_angle(from - PI * i / 6.0) * (end.z * share + more))
+	for i: int in range(1, 9):
+		rim.append(_flat(end) + Vector2.from_angle(from - PI * i / 9.0) * end.z * share)
 
 
-# How much there is to see of a power-up: all of the newest one, a hint of the others, and nothing of one that isn't there.
-static func _share(kit: Array, perk: Perk) -> float:
-	for i: int in range(kit.size() - 1, -1, -1):
-		if kit[i] == perk:
-			return 1.0
-		if kit[i] in HINTS:
-			return HINTS[perk] if perk in kit else 0.0
-	return 0.0
-
-
-# The beam in the middle, this long and half this thick, with whatever is at its tip.
+# The beam in the middle, this long and half this thick, and whatever breaks out of it.
 static func _beam(kit: Array, size: Vector2) -> Array[PackedVector3Array]:
-	var ball := _share(kit, Perk.BLAST)
-	var head := _share(kit, Perk.PIERCE)
-	# What's at the tip grows less than the beam does, or a giant one would be nothing else.
-	var swell := sqrt(size.y / (THICK * 0.5))
-	# The beam itself ends where that begins. With both, the ball is the last thing before the point.
-	var long := size.x
-	if head:
-		long += HEAD.x * swell * (1.0 if head == 1.0 else 0.4)
-	elif ball:
-		long -= BALL * 0.4 * swell
+	var needle := Perk.PIERCE in kit
+	var spark := Perk.BLAST in kit
+	var long := size.x * (NEEDLE if needle else POINT if spark else 1.0)
+	# Its middle, bent or not, in steps.
+	var bend := BEND * (HINT if kit.rfind(Perk.BOUNCE) > kit.find(Perk.RETURN) else 1.0) if Perk.RETURN in kit else 0.0
 	var spine: Array[Transform2D] = [Transform2D.IDENTITY]
 	for i: int in STEPS:
-		var turn := BEND * _share(kit, Perk.RETURN) * pow((i + 0.5) / STEPS, 1.4)
+		var turn := bend * pow((i + 0.5) / STEPS, 1.4)
 		spine.append(Transform2D(turn, spine[-1].origin + Vector2.from_angle(turn) * long / STEPS))
+	# Where along it something changes: its direction, how thick it is, or the side it's on.
+	var stops: Array[float] = [0.0, 1.0]
+	if needle:
+		stops.append(0.9)
+	elif spark:
+		stops.append(NARROWS / POINT)
+	if bend:
+		for i: int in range(1, STEPS):
+			stops.append(float(i) / STEPS)
+	stops.sort()
+	var jag := JAG * size.x * (HINT if kit.rfind(Perk.RETURN) > kit.find(Perk.BOUNCE) else 1.0) if Perk.BOUNCE in kit else 0.0
+	var kink := (HIGH_KINK if Perk.SPLIT in kit else KINK) * size.x / long
 	var line := PackedVector3Array()
-	var jag := JAG * size.x * _share(kit, Perk.BOUNCE)
-	var last := roundi(STEPS * KINK.x) if jag else STEPS
-	for i: int in range(0, last + 1):
-		line.append(_beside(spine, i * (KINK.x if jag else 1.0) / last, jag * i / last, size.y))
+	for along: float in stops:
+		if not jag or along < kink:
+			line.append(_spot(spine, along, jag * along / (kink + BACK), size.y * _width(along, needle, spark)))
 	if jag:
-		for i: int in range(last, -1, -1):
-			line.append(_beside(spine, 1.0 - i * (1.0 - KINK.y) / last, -jag * i / last, size.y))
-	if Perk.RETURN not in kit:
-		# It's straight between the corners.
-		line = PackedVector3Array([line[0], line[last], line[last + 1], line[-1]] if jag else [line[0], line[-1]])
+		line.append(_spot(spine, kink + BACK, jag, size.y * _width(kink, needle, spark)))
+		line.append(_spot(spine, kink - BACK, -jag, size.y * _width(kink, needle, spark)))
+		for along: float in stops:
+			if along >= kink:
+				line.append(_spot(spine, along, jag * (along - 1.0) / (1.0 - kink + BACK), size.y * _width(along, needle, spark)))
 	var all: Array[PackedVector3Array] = [line]
-	var tip := spine[-1]
-	if ball:
-		var round_one := PackedVector3Array()
-		for i: int in 13:
-			var turn := PI * i / 12.0
-			var spot := tip * Vector2(-cos(turn) * BALL * swell * ball, 0)
-			round_one.append(Vector3(spot.x, spot.y, sin(turn) * BALL * swell * ball if i % 12 else 0.0))
-		all.append(round_one)
-	if head:
-		var point := PackedVector3Array()
-		for corner: Vector2 in [Vector2(0, size.y), Vector2((HEAD.y - HEAD.x) * swell * head, EDGE * swell * head), Vector2((HEAD.z - HEAD.x) * swell * head, 0)]:
-			var spot := tip * Vector2(corner.x, 0)
-			point.append(Vector3(spot.x, spot.y, corner.y))
-		all.append(point)
+	if spark:
+		# They grow less than the beam does, or a giant one would be nothing else.
+		var swell := sqrt(size.y / (THICK * 0.5))
+		for ray: Vector3 in RAYS:
+			var along := ray.x * size.x / long
+			var root := _spot(spine, along, jag * (along / (kink + BACK) if along < kink else (along - 1.0) / (1.0 - kink + BACK)), RAY * swell)
+			var tip := _flat(root) + spine[roundi(along * STEPS)].x.rotated(ray.y) * ray.z * swell
+			all.append(PackedVector3Array([root, Vector3(tip.x, tip.y, 0.0)]))
 	return all
 
 
+# How thick it is after this share of its length, next to an ordinary one.
+static func _width(along: float, needle: bool, spark: bool) -> float:
+	if needle:
+		return remap(along, 0.0, 0.9, ROOT, FINE) if along <= 0.9 else remap(along, 0.9, 1.0, FINE, 0.0)
+	return minf(1.0, remap(along, NARROWS / POINT, 1.0, 1.0, 0.0)) if spark else 1.0
+
+
 # A spot this far along a line of steps and this far aside.
-static func _beside(spine: Array[Transform2D], along: float, aside: float, half: float) -> Vector3:
+static func _spot(spine: Array[Transform2D], along: float, aside: float, half: float) -> Vector3:
 	var step := clampf(along, 0.0, 1.0) * (spine.size() - 1)
 	var before := spine[floori(step)]
 	var after := spine[ceili(step)]
@@ -296,10 +281,11 @@ class Paint:
 			var after := (shape[(i + 1) % all] - shape[i]).normalized().orthogonal() * signf(area)
 			var before := (shape[i] - shape[i - 1]).normalized().orthogonal() * signf(area)
 			var out := (before + after).normalized()
+			# A corner sticks out further, so the band is as wide on both sides of it. A point would throw a long ray.
+			var lean := out.dot(after)
 			_points.append(shape[i])
 			_colors.append(near)
-			# A corner sticks out further, so the band is as wide on both sides of it.
-			_points.append(shape[i] + out * width / maxf(0.6, out.dot(after)))
+			_points.append(shape[i] + out * width / (lean if lean > 0.6 else 1.0))
 			_colors.append(far)
 			var here := first + i * 2
 			var next := first + (i + 1) % all * 2
