@@ -604,6 +604,10 @@ func tick(dt: float, quiet := false) -> void:
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
 		var alive := wreck.tick(dt)
+		if wreck.laden and not wreck.parting() and not _lay:
+			# Not before he's in two. While the picture stands still there's nothing to see but that.
+			_scraps.shed(wreck.bro, wreck.crown(), wreck.gash(), wreck.along.x * 30.0, surfaces.down)
+			wreck.shed()
 		for burst: Array in wreck.bursts:
 			_spray(wreck, burst[0], burst[1], burst[2], quiet, burst[3])
 		for slap: Array in wreck.slaps:
@@ -813,7 +817,7 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), _dice.randf_range(4, 6), 0.02, 0.24, 8.0)
 			_now = _clock
 	_gushes.append(gush)
-	if not _lay:
+	if not _lay and wreck.bro < 0:
 		_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
 	if wreck.face.is_finite() and not _lay:
 		_scraps.stare(wreck.face, surfaces.down)

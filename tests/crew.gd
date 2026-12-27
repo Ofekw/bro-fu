@@ -84,7 +84,7 @@ func _initialize() -> void:
 		_turn(who, problems)
 		_tip(who, problems)
 		_flood(who, problems)
-		_litter(who, problems)
+		_litter(who, -1, problems)
 		_loose(who, problems)
 	var low: Vector2 = sits[0]
 	var high: Vector2 = sits[0]
@@ -107,6 +107,7 @@ func _initialize() -> void:
 		_lie(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
+		_litter(which, which, problems)
 	for which: int in range(-1, Roster.LIST.size()):
 		_spill(which, problems)
 	for problem: String in problems:
@@ -1077,10 +1078,14 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 			gaps.append(gap)
 			if gap.x < 10.0 or gap.y < gap.x + 3.0:
 				problems.append("%s, cut on %s: the halves are %d px apart at first and %d px when the picture moves again" % [name, where, gap.x, gap.y])
+			var things := Vector2i(gore._scraps.all.size(), 0)
 			if not lying:
 				for tick: int in 260:
 					gore.tick(STEP)
+					things.y = maxi(things.y, gore._scraps.all.size())
 				_settled(who, wreck, arena, false, where, problems)
+				if things != Vector2i(0, Scraps.OWN[which].size()):
+					problems.append("%s, cut on %s: %d of his things fly before he's in two, and %d after that" % [name, where, things.x, things.y])
 			model.free()
 		gore.free()
 	print("%s, cut in two: gaps of %s px, and his longest facet is %.2f" % [name, gaps, longest])
@@ -1372,8 +1377,8 @@ func _middle_floor(arena: Arena) -> Vector2:
 	return arena.heart
 
 
-# Spills what somebody is full of on a real map and watches it until it has gone.
-func _litter(who: int, problems: PackedStringArray) -> void:
+# Spills what somebody is full of on a real map and watches it until it has gone. A bro has only a few things.
+func _litter(who: int, which: int, problems: PackedStringArray) -> void:
 	var arena := Arena.new(108 + who, 4)
 	var surfaces := Surfaces.new(arena)
 	var swarm := MultiMesh.new()
@@ -1386,8 +1391,14 @@ func _litter(who: int, problems: PackedStringArray) -> void:
 	dice.seed = 108 + who
 	var scraps := Scraps.new(swarm, dice)
 	var from := arena.spawns[who] - Vector2(0, 24)
-	scraps.burst(who, from, [Vector2.RIGHT], 1.0, 1.0)
-	scraps.stare(from, 1.0)
+	var name: String = NAMES[who] if which < 0 else Roster.LIST[which].name
+	if which < 0:
+		scraps.burst(who, from, [Vector2.RIGHT], 1.0, 1.0)
+		scraps.stare(from, 1.0)
+	else:
+		scraps.shed(which, from - Vector2(0, 16), from, 0.0, 1.0)
+		if scraps.all.size() > 8:
+			problems.append("%s: nobody can make out %d things at once" % [name, scraps.all.size()])
 	var lost := ""
 	var landed := 0
 	for tick: int in 240:
@@ -1404,7 +1415,7 @@ func _litter(who: int, problems: PackedStringArray) -> void:
 	elif not landed:
 		lost = "never land"
 	if lost:
-		problems.append("%s: the scraps %s" % [NAMES[who], lost])
+		problems.append("%s: the scraps %s" % [name, lost])
 
 
 # Knocks somebody's head off and lets it settle. It has to sit on the floor in the middle of its ball,

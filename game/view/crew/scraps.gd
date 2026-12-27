@@ -1,26 +1,65 @@
 extends RefCounted
 
 # What spills out of the fallen: letters from the courier, cards from the trickster, keys and
-# springs from the computer, feathers from the acrobat. They flutter or bounce in the simulation's
+# springs from the computer, feathers from the acrobat. A bro loses a few things of his own instead,
+# larger than life, so that everybody can see whose they are. They flutter or bounce in the simulation's
 # pixels, y down, and shrink away soon after they land, so nobody mistakes the litter for a fighter.
 
 const Surfaces := preload("res://game/view/crew/surfaces.gd")
 
-enum Kind { LETTER, CARD, EYE, KEY, SPRING, FEATHER }
+enum Kind {
+	LETTER, CARD, EYE, KEY, SPRING, FEATHER,
+	GLASSES, RED_PILL, BLUE_PILL,
+	VISOR, BADGE, BOLT,
+	HEADBAND, TAGS, CARTRIDGE,
+	SHADES, LAMP, GEAR, PISTON,
+}
 
 const MOST := 96
 # What each player is full of.
 const SORTS := [Kind.LETTER, Kind.CARD, Kind.KEY, Kind.FEATHER]
+# What each bro has on him, by his number. The first of it flies highest.
+const OWN := [
+	[Kind.GLASSES, Kind.RED_PILL, Kind.BLUE_PILL],
+	[Kind.VISOR, Kind.BADGE, Kind.BOLT, Kind.BOLT, Kind.BOLT],
+	[Kind.HEADBAND, Kind.TAGS, Kind.CARTRIDGE, Kind.CARTRIDGE, Kind.CARTRIDGE, Kind.CARTRIDGE],
+	[Kind.LAMP, Kind.SHADES, Kind.GEAR, Kind.PISTON, Kind.GEAR],
+]
+# What of it comes off his head, and what's round and lies on its side.
+const WORN := [Kind.GLASSES, Kind.VISOR, Kind.HEADBAND, Kind.SHADES, Kind.LAMP]
+const ROUND := [Kind.RED_PILL, Kind.BLUE_PILL, Kind.BOLT, Kind.CARTRIDGE, Kind.PISTON]
 # By kind: how hard the air holds it back, how high it bounces, and how far its middle is from the
 # floor once it lies there.
-const DRAG := [8.0, 8.0, 0.0, 0.0, 0.0, 14.0]
-const BOUNCE := [0.0, 0.0, 0.5, 0.42, 0.55, 0.0]
-const REST := [2.4, 3.2, 2.5, 2.6, 2.2, 2.2]
-# How many seconds something lasts at most, and how many it lies there.
+const DRAG := [
+	8.0, 8.0, 0.0, 0.0, 0.0, 14.0,
+	0.0, 0.0, 0.0,
+	0.0, 0.0, 0.0,
+	5.0, 0.0, 0.0,
+	0.0, 0.0, 0.0, 0.0,
+]
+const BOUNCE := [
+	0.0, 0.0, 0.5, 0.42, 0.55, 0.0,
+	0.3, 0.5, 0.5,
+	0.3, 0.4, 0.5,
+	0.0, 0.2, 0.5,
+	0.3, 0.45, 0.4, 0.3,
+]
+const REST := [
+	2.4, 3.2, 2.5, 2.6, 2.2, 2.2,
+	3.2, 3.0, 3.0,
+	3.2, 5.2, 3.5,
+	4.0, 6.3, 3.1,
+	3.6, 4.0, 5.3, 3.0,
+]
+# How many seconds something lasts at most, and how many it lies there. There's less of what a bro loses, and more to see
+# in it.
 const LIFE := Vector2(2.2, 3.0)
 const LIES := 0.6
+const STAYS := 1.0
 # The dark rim. See scrap.gdshader for the missing alpha.
 const EDGE := Color("05054d", 0.0)
+# What's left of a red light that's out.
+const OUT := Color(0.34, 0.22, 0.40)
 
 
 class Scrap:
@@ -55,17 +94,20 @@ class Cutter:
 	var _ways := PackedVector3Array()
 	var _inks := PackedColorArray()
 	var _marks := PackedVector2Array()
+	var _order := PackedInt32Array()
 
 	# One flat face, with its corners anticlockwise as seen from outside.
 	func face(corners: Array, ink: Color) -> void:
 		var a: Vector3 = corners[0]
 		var way := (corners[1] - a as Vector3).cross(corners[2] - a as Vector3).normalized()
+		var first := _points.size()
+		for corner: Vector3 in corners:
+			_points.append(corner / 32.0)
+			_ways.append(way)
+			_inks.append(ink)
+			_marks.append(Vector2(kind, 0))
 		for i: int in range(1, corners.size() - 1):
-			for corner: Vector3 in [a, corners[i + 1], corners[i]]:
-				_points.append(corner / 32.0)
-				_ways.append(way)
-				_inks.append(ink)
-				_marks.append(Vector2(kind, 0))
+			_order.append_array(PackedInt32Array([first, first + i + 1, first + i]))
 
 	# A flat shape so far in front of the middle, or behind it and seen from there.
 	func patch(shape: Array, ink: Color, high: float) -> void:
@@ -85,8 +127,41 @@ class Cutter:
 		patch(shape, back, -0.6)
 
 	func strip(a: Vector2, b: Vector2, thick: float, ink: Color, high: float) -> void:
+		patch(bar(a, b, thick), ink, high)
+
+	# Something painted on both sides of a sheet.
+	func mark(shape: Array, ink: Color, high := 0.9) -> void:
+		patch(shape, ink, high)
+		patch(shape, ink, -high)
+
+	# Something round, turned on a lathe that only knows six sides, with a dark rim: its outline from the bottom to the top as
+	# (radius, height), and the ink of each stretch of that.
+	func lathe(outline: Array, inks: Array) -> void:
+		for inside_out: bool in [false, true]:
+			var spots := grown(outline, 1.1) if inside_out else outline
+			for i: int in inks.size():
+				for side: int in 6:
+					var corners := []
+					for corner: Vector2i in [Vector2i(i, side), Vector2i(i, side + 1), Vector2i(i + 1, side + 1), Vector2i(i + 1, side)]:
+						var spot: Vector2 = spots[corner.x]
+						var angle := corner.y * TAU / 6.0
+						var point := Vector3(sin(angle), 0, cos(angle)) * maxf(0.0, spot.x) + Vector3.UP * spot.y
+						if not corners or not point.is_equal_approx(corners[-1]) and not point.is_equal_approx(corners[0]):
+							corners.append(point)
+					if inside_out:
+						corners.reverse()
+					face(corners, EDGE if inside_out else inks[i])
+
+	static func bar(a: Vector2, b: Vector2, thick: float) -> Array:
 		var side := (b - a).normalized().orthogonal() * thick * 0.5
-		patch([a + side, b + side, b - side, a - side], ink, high)
+		return [a + side, b + side, b - side, a - side]
+
+	static func disc(radius: float, sides: int, at := Vector2.ZERO) -> Array:
+		return range(sides).map(func(i: int) -> Vector2: return at + Vector2.from_angle((i + 0.5) * TAU / sides) * radius)
+
+	# The same shape, turned round its middle and put somewhere else.
+	static func put(shape: Array, angle: float, at: Vector2) -> Array:
+		return shape.map(func(spot: Vector2) -> Vector2: return spot.rotated(angle) + at)
 
 	static func box(wide: float, high: float, at := Vector2.ZERO) -> Array:
 		var x := wide * 0.5
@@ -113,6 +188,7 @@ class Cutter:
 		arrays[Mesh.ARRAY_NORMAL] = _ways
 		arrays[Mesh.ARRAY_COLOR] = _inks
 		arrays[Mesh.ARRAY_TEX_UV] = _marks
+		arrays[Mesh.ARRAY_INDEX] = _order
 		var made := ArrayMesh.new()
 		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		return made
@@ -188,7 +264,128 @@ static func mesh() -> ArrayMesh:
 		cut.patch(right, Color("ffd21c"), 0.6 * front)
 		cut.patch(left, Color("f89a14"), 0.6 * front)
 		cut.strip(Vector2(0, -9.0), Vector2(0, 4.6), 0.9, Color("fff3c0"), 0.9 * front)
+	_chosen(cut)
+	_officer(cut)
+	_major(cut)
+	_machine(cut)
 	return cut.mesh()
+
+
+# The Chosen Bro's narrow glasses, broken in the middle, and both of the pills. Black glass alone would be a black blot at
+# this size, so it has a wire rim here and shines.
+static func _chosen(cut: Cutter) -> void:
+	var wire := Color("c3d0ee")
+	cut.kind = Kind.GLASSES
+	cut.sheet(Cutter.bar(Vector2(8.6, 1.2), Vector2(12.6, -1.0), 1.2), wire, wire)
+	cut.sheet(Cutter.bar(Vector2(3.0, 1.6), Vector2(-0.6, 2.8), 1.2), wire, wire)
+	for half: Array in [[-0.08, Vector2(5.6, 0.7)], [0.45, Vector2(-5.2, -0.9)]]:
+		var lens := [Vector2(-3.3, 0.3), Vector2(-2.5, -1.7), Vector2(2.4, -1.7), Vector2(3.4, 0.1), Vector2(2.8, 1.7), Vector2(-2.8, 1.7)]
+		cut.sheet(Cutter.put(Cutter.grown(lens, 0.8), half[0], half[1]), wire, wire)
+		cut.mark(Cutter.put(lens, half[0], half[1]), Color("15172c"))
+		cut.mark(Cutter.put([Vector2(-1.7, -1.7), Vector2(-0.1, -1.7), Vector2(1.5, 1.7), Vector2(-0.1, 1.7)], half[0], half[1]), Color("f4f8ff"), 1.2)
+	for pill: Array in [[Kind.RED_PILL, Color("e0121c"), Color("ffb9ae")], [Kind.BLUE_PILL, Color("1f49f0"), Color("b4caff")]]:
+		cut.kind = pill[0]
+		var outline := [Vector2(0, -5.8), Vector2(1.7, -5.4), Vector2(2.9, -3.6), Vector2(2.9, 0), Vector2(2.9, 3.6), Vector2(1.7, 5.4), Vector2(0, 5.8)]
+		cut.lathe(outline, [pill[1], pill[1], pill[1], pill[2], pill[2], pill[2]])
+
+
+# Officer Brotocol's badge, a piece of his visor with the red light still in it, and what he's bolted together with.
+static func _officer(cut: Cutter) -> void:
+	cut.kind = Kind.VISOR
+	var glass := Color("20223f")
+	# Straight above and below, and all splinters where it broke.
+	for part: Array in [
+		[Vector2(-4.4, -3.4), Vector2(3.4, -3.4), Vector2(3.4, 3.4), Vector2(-4.4, 3.4)],
+		[Vector2(3.0, -3.4), Vector2(5.4, -2.6), Vector2(3.0, 0.4)],
+		[Vector2(3.0, -0.6), Vector2(9.0, 2.4), Vector2(3.0, 3.4)],
+		[Vector2(-4.0, 3.4), Vector2(-6.2, 2.6), Vector2(-4.0, 0.8)],
+		[Vector2(-4.0, 1.4), Vector2(-9.4, -1.8), Vector2(-4.0, -3.4)],
+	]:
+		cut.sheet(part, glass, glass)
+	cut.mark(Cutter.box(10.2, 1.7, Vector2(-0.9, -0.8)), Color("ff2a3a"))
+	cut.mark(Cutter.box(8.6, 1.0, Vector2(0.2, 1.9)), Color("a9c0f4"))
+
+	cut.kind = Kind.BADGE
+	var shield := [Vector2(0, 6.4), Vector2(-5.4, 4.4), Vector2(-4.9, -1.8), Vector2(0, -6.6), Vector2(4.9, -1.8), Vector2(5.4, 4.4)]
+	cut.sheet(shield, Color("e8a42a"), Color("e8a42a"))
+	cut.mark(Cutter.grown(shield, -1.3), Color("ffe27c"))
+	for i: int in 5:
+		var way := PI / 2 + i * TAU / 5
+		var point := [Vector2.ZERO, Vector2.from_angle(way - PI / 5) * 1.4, Vector2.from_angle(way) * 3.5, Vector2.from_angle(way + PI / 5) * 1.4]
+		cut.mark(Cutter.put(point, 0, Vector2(0, 0.4)), Color("8a4a12"), 1.2)
+
+	cut.kind = Kind.BOLT
+	var steel := Color("a2c0dd")
+	var shade := Color("546894")
+	cut.lathe([Vector2(0, -5.2), Vector2(1.6, -5.2), Vector2(1.6, 0.8), Vector2(3.5, 0.8), Vector2(3.5, 4.0), Vector2(0, 4.0)], [shade, steel, shade, Color("e6f4fd"), Color.WHITE])
+
+
+# What's left of Major Broblem's headband, his two tags on their chain, and rounds from his belt.
+static func _major(cut: Cutter) -> void:
+	cut.kind = Kind.HEADBAND
+	var red := Color("ee2f2c")
+	var fold := Color("c01f2a")
+	# Torn at one end, and the knot with two loose ends at the other.
+	cut.sheet([Vector2(-7.4, -2.4), Vector2(-3.0, -1.2), Vector2(-3.0, 2.6), Vector2(-7.4, 1.4)], fold, fold)
+	cut.sheet([Vector2(-3.0, -1.2), Vector2(2.4, -2.2), Vector2(2.4, 1.6), Vector2(-3.0, 2.6)], red, red)
+	cut.sheet([Vector2(-7.4, -2.4), Vector2(-7.4, -0.5), Vector2(-9.6, -2.2)], fold, fold)
+	cut.sheet([Vector2(-7.4, -0.3), Vector2(-7.4, 1.4), Vector2(-9.8, 1.2)], fold, fold)
+	cut.sheet([Vector2(3.2, -0.8), Vector2(9.8, 1.2), Vector2(9.0, 4.4), Vector2(3.2, 1.2)], red, red)
+	cut.sheet([Vector2(3.0, -1.8), Vector2(6.4, -6.2), Vector2(9.0, -4.8), Vector2(4.4, -0.8)], fold, fold)
+	cut.mark(Cutter.diamond(5.0, 5.6, Vector2(2.8, -0.3)), Color("ff6a58"))
+
+	cut.kind = Kind.TAGS
+	var plate := [Vector2(-2.5, -2.6), Vector2(-1.3, -3.9), Vector2(1.3, -3.9), Vector2(2.5, -2.6), Vector2(2.5, 2.6), Vector2(1.3, 3.9), Vector2(-1.3, 3.9), Vector2(-2.5, 2.6)]
+	var chain := [Vector2(-1.6, -0.6), Vector2(-3.7, 3.2), Vector2(-3.2, 6.4), Vector2(0, 8.0), Vector2(3.2, 6.4), Vector2(3.7, 3.2), Vector2(1.6, -0.6)]
+	for i: int in chain.size() - 1:
+		cut.sheet(Cutter.bar(chain[i], chain[i + 1], 1.1), Color("c4ccda"), Color("c4ccda"))
+	for side: float in [-1.0, 1.0]:
+		var spot := Vector2(3.0 * side, -3.4)
+		cut.sheet(Cutter.put(plate, 0.3 * side, spot), Color("f2f5f8"), Color("f2f5f8"))
+		for row: float in [0.9, -0.9]:
+			cut.mark(Cutter.put(Cutter.box(3.2, 0.9, Vector2(0, row)), 0.3 * side, spot), Color("7c86a0"))
+
+	# Short, thick and round in front, or it's a pencil.
+	cut.kind = Kind.CARTRIDGE
+	var copper := Color("c4562c")
+	var outline := [Vector2(0, -5.8), Vector2(2.9, -5.8), Vector2(2.9, -4.7), Vector2(2.9, -3.8), Vector2(2.9, 1.0), Vector2(2.3, 1.4), Vector2(2.1, 3.6), Vector2(1.3, 5.3), Vector2(0, 5.8)]
+	cut.lathe(outline, [Color("a86a1a"), Color("f6c04a"), Color("7c4a16"), Color("f6c04a"), Color("7c4a16"), copper, Color("d9683a"), Color("d9683a")])
+
+
+# What the Bro-800 has in him: an eye that goes out, wheels and a rod. And what was left of his glasses.
+static func _machine(cut: Cutter) -> void:
+	var steel := Color("c9dcea")
+	var shade := Color("7f9dbb")
+	# One loose wire: with two of them it's a rosette.
+	cut.kind = Kind.LAMP
+	var wire := [Vector2(-3.4, 2.4), Vector2(-7.0, 3.2), Vector2(-8.4, 6.4), Vector2(-11.6, 6.0)]
+	for i: int in wire.size() - 1:
+		cut.sheet(Cutter.bar(wire[i], wire[i + 1], 1.2), Color("c3d0ee"), Color("c3d0ee"))
+	cut.sheet(Cutter.disc(5.0, 8), Color("5b6688"), Color("5b6688"))
+	cut.mark(Cutter.disc(3.9, 8), Color("ff1a26"))
+	cut.mark(Cutter.disc(1.7, 6), Color("ffd2c2"), 1.2)
+
+	cut.kind = Kind.SHADES
+	var black := Color("1b1d36")
+	cut.sheet([Vector2(-9.6, 1.6), Vector2(9.6, 1.6), Vector2(9.2, 3.6), Vector2(-9.2, 3.6)], black, black)
+	cut.sheet([Vector2(-8.8, 1.8), Vector2(-7.9, -2.6), Vector2(-6.4, -3.8), Vector2(-3.8, -3.8), Vector2(-2.5, -2.4), Vector2(-2.1, 1.8)], black, black)
+	# There's a corner missing from the other one.
+	cut.sheet([Vector2(2.1, 1.8), Vector2(2.5, -2.4), Vector2(3.8, -3.8), Vector2(4.6, -1.2), Vector2(6.2, -2.6), Vector2(6.4, -0.2), Vector2(8.6, -1.0), Vector2(8.8, 1.8)], black, black)
+	cut.mark(Cutter.box(17.4, 0.9, Vector2(0, 2.8)), Color("a9c0f4"))
+	cut.mark([Vector2(-7.0, -2.6), Vector2(-4.9, -3.4), Vector2(-3.4, 1.4), Vector2(-5.6, 1.4)], Color("f4f8ff"))
+	cut.mark([Vector2(3.0, -2.2), Vector2(3.9, -2.8), Vector2(5.4, 1.4), Vector2(4.2, 1.4)], Color("f4f8ff"))
+
+	cut.kind = Kind.GEAR
+	for i: int in 3:
+		cut.sheet(Cutter.put(Cutter.box(13.4, 3.2), i * TAU / 6, Vector2.ZERO), shade, shade)
+	cut.sheet(Cutter.disc(5.0, 12), shade, shade)
+	cut.mark(Cutter.disc(4.2, 12), steel)
+	cut.mark(Cutter.disc(1.9, 6), EDGE, 1.2)
+
+	cut.kind = Kind.PISTON
+	cut.lathe([Vector2(0, -8.0), Vector2(2.8, -8.0), Vector2(2.8, -0.6), Vector2(1.3, -0.6), Vector2(1.3, 5.4), Vector2(0, 5.4)], [Color("546894"), shade, Color("546894"), Color.WHITE, Color.WHITE])
+	cut.sheet(Cutter.disc(2.8, 8, Vector2(0, 7.2)), steel, steel)
+	cut.mark(Cutter.disc(1.2, 6, Vector2(0, 7.2)), EDGE)
 
 
 # A keycap from "low" to "high", so wide at the bottom and at the top. Its top, sides and bottom.
@@ -239,12 +436,31 @@ func stare(face: Vector2, down: float) -> void:
 		one.rate = -side * down * _dice.randf_range(4, 9)
 
 
+# What a bro had on him goes up like a fountain and comes down on both sides of him, each thing at its own distance. "crown"
+# is where his head is, or Vector2.INF if that came off before he died, together with what was on it. "drift" is how fast all
+# of it goes to the side.
+func shed(bro: int, crown: Vector2, heart: Vector2, drift: float, down: float) -> void:
+	var lean := 0.0
+	for kind: Kind in OWN[bro]:
+		if kind in WORN and not crown.is_finite():
+			continue
+		var one := _add(kind, crown if kind in WORN else heart)
+		one.go = Vector3(drift + 62.0 * lean, -down * (460.0 - 34.0 * absf(lean)), 0) * _dice.randf_range(0.94, 1.06)
+		# It turns in the picture for the most part, or one would only see its edge.
+		one.axis = Vector3(_dice.randf_range(-0.3, 0.3), _dice.randf_range(-0.3, 0.3), 1).normalized()
+		one.rate = _dice.randf_range(5, 9) * (-down if one.go.x > 0.0 else down)
+		one.turn = Quaternion(Vector3.BACK, _dice.randf_range(-0.6, 0.6)) * _upright(1.0, down)
+		one.size = _dice.randf_range(1.0, 1.1)
+		# The next one goes to the other side, and farther.
+		lean = -lean if lean > 0.0 else 1.0 - lean
+
+
 func _add(kind: Kind, at: Vector2) -> Scrap:
 	var one := Scrap.new()
 	one.kind = kind
 	one.at = at
-	# A low roll has blood on it, and eyes stay clean.
-	one.dice = _dice.randf_range(0.5 if kind == Kind.EYE else 0.0, 1.0)
+	# A low roll has blood on it. Eyes stay clean, and so does what has to be made out.
+	one.dice = _dice.randf_range(0.5 if kind == Kind.EYE or kind > Kind.FEATHER else 0.0, 1.0)
 	one.beat = _dice.randf_range(5.0, 7.0)
 	one.life = _dice.randf_range(LIFE.x, LIFE.y)
 	var slot := all.size()
@@ -280,7 +496,7 @@ func tick(dt: float, surfaces: Surfaces) -> void:
 			moved = _lie(one, dt)
 		elif one.age > one.wait:
 			_fly(one, dt, surfaces)
-		if moved or one.kind == Kind.EYE or one.life - one.age < 0.5:
+		if moved or one.kind in [Kind.EYE, Kind.LAMP] or one.life - one.age < 0.5:
 			_write(i)
 
 
@@ -296,6 +512,7 @@ func _remove(i: int) -> void:
 
 func _mark(i: int) -> void:
 	_swarm.set_instance_custom_data(i, Color(all[i].kind, all[i].dice, 0, 0))
+	_swarm.set_instance_color(i, Color.WHITE)
 
 
 func _write(i: int) -> void:
@@ -303,6 +520,9 @@ func _write(i: int) -> void:
 	var axes := Basis(one.turn) * (one.size * minf(1.0, 0.4 + one.age * 6.0) * minf(1.0, (one.life - one.age) * 2.0))
 	if one.kind == Kind.EYE and fposmod(one.age - 0.26, 1.5) < 0.08:
 		axes.y *= 0.12
+	if one.kind == Kind.LAMP and one.lying:
+		# It flickers, and then it goes out for good.
+		_swarm.set_instance_color(i, Color.WHITE if fposmod(one.age * 5.0, 1.0) < 0.6 and one.life - one.age > 0.4 else OUT)
 	_swarm.set_instance_transform(i, Transform3D(axes, Vector3(one.at.x, one.at.y, one.depth)))
 
 
@@ -345,10 +565,19 @@ func _fly(one: Scrap, dt: float, surfaces: Surfaces) -> void:
 
 func _settle(one: Scrap, ledge: Surfaces.Ledge) -> void:
 	one.lying = true
-	one.life = minf(one.life, one.age + LIES)
+	one.life = minf(one.life, one.age + (STAYS if one.kind > Kind.FEATHER else LIES))
 	one.flat = false
 	one.ledge = ledge
 	one.go = Vector3.ZERO
+	if one.kind in ROUND:
+		var end := signf((one.turn * Vector3.UP).x)
+		one.goal = Quaternion(Vector3.UP, _dice.randf_range(-0.5, 0.5)) * Quaternion(Vector3.BACK, -PI / 2.0 * (end if end else 1.0))
+		return
+	if one.kind > Kind.FEATHER:
+		# The right way up, and its front to you.
+		var tilt := Quaternion(Vector3.BACK, _dice.randf_range(-0.25, 0.25)) * Quaternion(Vector3.RIGHT, -0.7 * _down)
+		one.goal = (tilt * _upright(1.0, _down)).normalized()
+		return
 	if one.kind == Kind.EYE:
 		# It goes on looking at you.
 		var lean := Quaternion(Vector3.BACK, _dice.randf_range(-0.3, 0.3)) * Quaternion(Vector3.RIGHT, -0.25 * _down)

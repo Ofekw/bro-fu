@@ -63,6 +63,8 @@ const SLIPS := 2
 const FLESH := [Vector3(1.0, 0.93, 0.80), Vector3(0.58, 0.02, 0.10), Vector3(0.88, 0.10, 0.16)]
 const STEEL := [Vector3(0.95, 0.99, 1.0), Vector3(0.40, 0.46, 0.58), Vector3(0.80, 0.05, 0.14)]
 const MACHINES := [1, 3]
+# What flies out of a bro and was on his face until then, by his number: the glasses and the red eye. See scraps.gd.
+const SHED := {0: Physique.FACE, 3: Machine.LAMP}
 # Where the limbs are that went with the other half.
 const AWAY := Transform3D(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001), Vector3(0, -900, 0))
 
@@ -183,6 +185,9 @@ var face := Vector2.INF
 var over := 0.0
 # The way the blood goes that a blade let out, in the picture and y down, or zero if none did.
 var along := Vector2.ZERO
+# Which bro it was, or -1, and whether he still has on him what's going to fly out.
+var bro := -1
+var laden := false
 
 var _id := 0
 var _place: Vector3
@@ -260,6 +265,8 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	over = left.over
 	_leant = Transform3D(Basis(Vector3.RIGHT, left.lean))
 	_bro = left.material.shader == Model.NATURAL
+	bro = left.bro
+	laden = bro >= 0
 	_stance = left.stance
 	_back = _stance.affine_inverse()
 	_hand = signf(_stance.basis.determinant())
@@ -1663,6 +1670,21 @@ func skull() -> Vector2:
 			var at := _spot(piece, _still[Physique.HEAD] * _boxes[Physique.HEAD].get_center())
 			return Vector2(at.x, at.y)
 	return Vector2.INF
+
+
+# Where his head is, on him or not, or Vector2.INF if that came off before he died.
+func crown() -> Vector2:
+	if _headless:
+		return Vector2.INF
+	var at := _spot(_of[Physique.HEAD], _still[Physique.HEAD] * _boxes[Physique.HEAD].get_center())
+	return Vector2(at.x, at.y)
+
+
+# His things fly about now, so they aren't on his face any more.
+func shed() -> void:
+	laden = false
+	if bro in SHED:
+		_still[SHED[bro]].basis *= 0.001
 
 
 # Where the body came apart, or its chest if it didn't.
