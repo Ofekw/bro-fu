@@ -1033,6 +1033,16 @@ func _empty_hand(t: float) -> void:
 	_flare = 1.0 if t > 2.6 and t < 2.9 else 0.0
 
 
+# With one hand on the sword, the steel arm goes up behind his head like a fencer's, or straight back when he cuts upwards.
+func slash(t: float, by := 1.0) -> void:
+	super(t, by)
+	if _pair or _double or _giant:
+		return
+	var back := Vector3(-0.34, 0.36 - 0.62 * maxf(0.0, aim.y), 0.05).normalized() * lerpf(0.34, 0.47, smoothstep(0.0, 0.4, t))
+	_ease(OFF_X, back, Vector3(-0.2, -1.0, 0.3), by)
+	dials[OPEN] = lerpf(dials[OPEN], 0.0, by)
+
+
 # A freight train. Nothing above the belt knows about it, except for the arms.
 func run() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
