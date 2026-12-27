@@ -24,12 +24,14 @@ const PUPIL := [Color("1a1226"), Color("120c1e"), Color("0a0716")]
 
 # How far a wrist bends. A blade that wants to go further tips inside the fist.
 const WRIST := 0.85
+# How high the hips of somebody with ordinary legs are.
+const USUAL := 0.662
 # Nothing, for a part that isn't there right now.
 const GONE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0.6, 0))
 
 # How he stands: how high his hips are, how far he leans and how far apart his feet are. And how far he leans when he
 # runs, and how low he gets for it.
-var stands := 0.662
+var stands := USUAL
 var leans := 0.02
 var strides := 0.17
 var rushes := 0.34
@@ -533,6 +535,12 @@ func along(calm: Vector3, follow := 0.5) -> Vector3:
 	return way.lerp(Vector3(0, way.length(), 0.4 * signf(calm.z)), 0.65 * absf(sin(bearing)))
 
 
+# How high his hips are when somebody with ordinary legs has them at "height". Otherwise long legs would fold like a
+# grasshopper's.
+func _by_leg(height: float) -> float:
+	return height * stands / USUAL
+
+
 # From a shoulder to a place in front of his chest: ahead of it, up and across, however he's turned right now.
 func _from_chest(at: Vector3, side := 1.0) -> Vector3:
 	return _bend(1.0) * (at - shoulder * Vector3(1, 1, side))
@@ -765,7 +773,7 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 func poise(footing: Footing) -> void:
 	match footing:
 		Footing.STANDING:
-			hips(-0.12, 0.585, -0.24, 0.40)
+			hips(-0.12, _by_leg(0.585), -0.24, 0.40)
 			near_foot(-0.32, 0, 0.10, 0.25)
 			far_foot(0.32, 0.03, -0.06, -0.40)
 			torso(-0.14, 0.0)
@@ -786,7 +794,7 @@ func pull(t: float) -> void:
 	var tug := sin(clock * 40.0) * 0.012 * (1.0 - out)
 	var deep := clampf(-aim.y * 1.3, 0.0, 1.0)
 	var fly := Vector3(aim.x, aim.y, 0)
-	hips(lerpf(-0.20, -0.12, deep) - 0.06 * out + tug, lerpf(0.60, 0.54, deep) + 0.06 * out, lerpf(-0.34, -0.12, deep) - 0.14 * t - 0.12 * out, 0.30)
+	hips(lerpf(-0.20, -0.12, deep) - 0.06 * out + tug, _by_leg(lerpf(0.60, 0.54, deep) + 0.06 * out), lerpf(-0.34, -0.12, deep) - 0.14 * t - 0.12 * out, 0.30)
 	near_foot(lerpf(0.06, -0.26, deep), 0, 0.10, lerpf(-0.35, 0.1, deep))
 	far_foot(lerpf(0.26, 0.24, deep), 0.16 * out, -0.08, -0.35 - 0.4 * out)
 	torso(lerpf(0.10, 0.26, deep) - 0.30 * out, 0.12)
@@ -838,7 +846,7 @@ func robbed(t: float, push: float, to: Vector2) -> void:
 	var was := dials.duplicate()
 	if push < 0.1:
 		dials[SPIN] = 0.0
-		hips(-0.10, 0.70, -0.20, 0.40)
+		hips(-0.10, _by_leg(0.70), -0.20, 0.40)
 		near_foot(-0.02, 0.12, 0.09, 0.6)
 		far_foot(0.42, 0.40, -0.06, -0.1)
 		torso(-0.16, 0.55 * side)
@@ -848,7 +856,7 @@ func robbed(t: float, push: float, to: Vector2) -> void:
 	else:
 		# From behind it's belly first, and everything else trails.
 		dials[SPIN] = 0.0
-		hips(0.12, 0.70, 0.20, 0.35)
+		hips(0.12, _by_leg(0.70), 0.20, 0.35)
 		near_foot(-0.20, 0.14, 0.09, 1.0)
 		far_foot(-0.34, 0.42, -0.06, 1.3)
 		torso(-0.50, 0.35 * side)
@@ -907,7 +915,7 @@ func daze(t: float, up := 0.0) -> void:
 	if up <= 0.0:
 		return
 	var flat := dials.duplicate()
-	hips(-0.06, 0.40, 0.30, 0.45)
+	hips(-0.06, _by_leg(0.40), 0.30, 0.45)
 	near_foot(0.20, 0, 0.10)
 	far_foot(-0.12, 0, -0.08, 0.5)
 	torso(0.30, 0.12)
@@ -974,7 +982,7 @@ func run() -> void:
 
 func leap() -> void:
 	var up := clampf(rise / 22.0, 0, 1)
-	hips(0.0, 0.615, 0.12, 0.32)
+	hips(0.0, _by_leg(0.615), 0.12, 0.32)
 	near_foot(0.18, lerpf(0.26, 0.37, up), 0.080, 0.35)
 	far_foot(-0.22, lerpf(0.02, 0.08, up), -0.070, 1.10)
 	torso(-0.08, 0.18)
@@ -985,7 +993,7 @@ func leap() -> void:
 
 func fall() -> void:
 	var step := sin(clock * 9.0) * 0.04
-	hips(0.0, 0.640, -0.04, 0.38)
+	hips(0.0, _by_leg(0.640), -0.04, 0.38)
 	near_foot(-0.15, 0.05 + step, 0.080, 0.95)
 	far_foot(0.20, 0.22 - step, -0.070, 0.55)
 	torso(0.02, 0.15)
@@ -998,7 +1006,7 @@ func flip() -> void:
 	var t := clampf(since / 0.34, 0, 1)
 	var ball := smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.75, 1.0, t))
 	dials[SPIN] = TAU * smoothstep(0.0, 1.0, t)
-	hips(-0.06 * ball, lerpf(0.62, 0.52, ball), 0.10 + 0.50 * ball, 0.25)
+	hips(-0.06 * ball, _by_leg(lerpf(0.62, 0.52, ball)), 0.10 + 0.50 * ball, 0.25)
 	near_foot(0.12, lerpf(0.20, 0.33, ball), 0.070, 0.7)
 	far_foot(0.02, lerpf(0.10, 0.27, ball), -0.070, 1.0)
 	torso(0.30 * ball, 0.12)
@@ -1011,7 +1019,7 @@ func cling() -> void:
 	var step := sin(climb * 34.0) if climb < 0.28 else 0.0
 	var wall := (0.1875 - ankle) * grip
 	if grip > 0:
-		hips(-0.11, 0.575, -0.12, 0.30)
+		hips(-0.11, _by_leg(0.575), -0.12, 0.30)
 		near_foot(wall, 0.05 + 0.10 * step, 0.075, -PI / 2)
 		far_foot(wall, 0.34 - 0.10 * step, -0.070, -PI / 2)
 		torso(0.10, 0.25)
@@ -1019,7 +1027,7 @@ func cling() -> void:
 		arms(Vector3(-0.14, -0.20, 0.14), along(Vector3(-0.7, 0.8, 0.2), 0.3), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.8, -0.4, 0.6), Vector3(-0.5, -1, -0.4), 0.0)
 		grab(-1, Vector3(0.160, 1.10 - 0.10 * step, -0.11), Vector3(-0.5, -0.8, -0.4))
 	else:
-		hips(0.045, 0.610, -0.08, 0.50)
+		hips(0.045, _by_leg(0.610), -0.08, 0.50)
 		near_foot(wall, 0.26 + 0.08 * step, 0.075, PI / 2)
 		far_foot(0.17, -0.04 + 0.05 * step, -0.060, 0.6)
 		torso(0.02, 0.15)
@@ -1029,7 +1037,7 @@ func cling() -> void:
 
 func kick() -> void:
 	var t := clampf(since / 0.22, 0, 1)
-	hips(0.02, 0.610, 0.50, 0.20)
+	hips(0.02, _by_leg(0.610), 0.50, 0.20)
 	near_foot(lerpf(-0.64, -0.50, t), lerpf(0.22, 0.12, t), 0.060, 1.35)
 	far_foot(0.24, 0.40, -0.050, 1.0)
 	torso(-0.05, 0.10)
@@ -1046,8 +1054,8 @@ func dash() -> void:
 	torso(-0.10, -0.15, 0.10)
 	head(-1.05, 0.50)
 	var at := soar()
-	near_foot(at.x - 0.14 + flutter, at.y - 0.80, 0.060, 1.45)
-	far_foot(at.x + 0.10 - flutter, at.y - 0.62, -0.055, 1.30)
+	near_foot(at.x - 0.14 + flutter, at.y - _by_leg(0.80), 0.060, 1.45)
+	far_foot(at.x + 0.10 - flutter, at.y - _by_leg(0.62), -0.055, 1.30)
 	swing_gun(-0.60, -0.10, 0.22)
 	_point(Vector3(-0.35, -1.0, 0.10))
 	mouth = YELL
@@ -1055,7 +1063,7 @@ func dash() -> void:
 
 func lunge() -> void:
 	var at := lerpf(-0.50, -0.40, smoothstep(0.0, 0.12, since))
-	hips(at, 0.44, 0.34, 0.10)
+	hips(at, _by_leg(0.44), 0.34, 0.10)
 	torso(0.08, 0.75)
 	head(0.02, 0.50)
 	near_foot(at - 0.58, 0.0, 0.070, 0.35)
@@ -1068,7 +1076,7 @@ func lunge() -> void:
 
 
 func tuck() -> void:
-	hips(-0.06, 0.52, 0.30, 0.35)
+	hips(-0.06, _by_leg(0.52), 0.30, 0.35)
 	stomp(-0.02)
 	duck()
 	torso(0.28, 0.15)
@@ -1078,7 +1086,7 @@ func tuck() -> void:
 
 func boots() -> void:
 	var shake := sin(clock * 38.0) * 0.012
-	hips(0, 0.68, 0, 0.50)
+	hips(0, _by_leg(0.68), 0, 0.50)
 	stomp(-0.09, shake)
 	torso(-0.04, 0.30)
 	head(0.32, 0.55)
@@ -1088,7 +1096,7 @@ func boots() -> void:
 
 func perch() -> void:
 	var up := bounce()
-	hips(-0.05, lerpf(0.42, 0.60, up), lerpf(0.45, -0.04, up), 0.45)
+	hips(-0.05, _by_leg(lerpf(0.42, 0.60, up)), lerpf(0.45, -0.04, up), 0.45)
 	torso(lerpf(0.40, -0.12, up), 0.25)
 	head(lerpf(0.40, -0.18, up), 0.55)
 	arms(Vector3(lerpf(0.10, -0.05, up), lerpf(-0.10, 0.31, up), 0.14), Vector3(-0.15, 1, 0.1), Vector3(0.12, lerpf(-0.10, 0.27, up), -0.18), 1.0, Vector3(-0.6, -0.2, 1), Vector3(-0.2, -0.2, -1), 0.0)
@@ -1097,7 +1105,7 @@ func perch() -> void:
 
 func kneel() -> void:
 	var alas := smoothstep(0.08, 0.20, since)
-	hips(-0.06, 0.37, 0.12, 0.35)
+	hips(-0.06, _by_leg(0.37), 0.12, 0.35)
 	near_foot(-0.50, 0, 0.09, 1.35)
 	far_foot(0.28, 0, -0.08, 0)
 	slump()
@@ -1108,13 +1116,13 @@ func kneel() -> void:
 
 
 func hold() -> void:
-	hips(-0.16, 0.38, -0.30)
+	hips(-0.16, _by_leg(0.38), -0.30)
 	torso(0.05, -0.20)
 	head(-0.30, 0.55)
 	near_foot(-0.40, 0, 0.09, 0.3)
 	far_foot(0.45, 0.04, -0.08, -0.3)
 	var driven := dials.duplicate()
-	hips(-0.30, 0.48, 0.60)
+	hips(-0.30, _by_leg(0.48), 0.60)
 	torso(-0.05, -0.20)
 	head(-0.05, 0.55)
 	near_foot(-0.75, 0, 0.08, 0.7)
@@ -1139,7 +1147,7 @@ func slide() -> void:
 
 
 func drop() -> void:
-	hips(0.0, 0.665, 0.02, 0.35)
+	hips(0.0, _by_leg(0.665), 0.02, 0.35)
 	near_foot(-0.04, -0.03, 0.050, 1.30)
 	far_foot(0.05, 0.02, -0.050, 1.20)
 	torso(0.0, 0.12)
@@ -1149,7 +1157,7 @@ func drop() -> void:
 
 
 func launch() -> void:
-	hips(0.0, 0.600, 0.02, 0.35)
+	hips(0.0, _by_leg(0.600), 0.02, 0.35)
 	near_foot(-0.08, -0.15, 0.060, 1.5)
 	far_foot(0.15, 0.26, -0.060, 1.1)
 	torso(-0.10, 0.12)
@@ -1161,7 +1169,7 @@ func launch() -> void:
 
 func land() -> void:
 	var press := exp(-since * 10.0) * thud
-	hips(-0.02, lerpf(stands - 0.03, 0.42, press), leans + 0.24 * press, 0.45)
+	hips(-0.02, lerpf(stands - 0.03, _by_leg(0.42), press), leans + 0.24 * press, 0.45)
 	near_foot(-strides - 0.08 * press, 0.0, 0.100, 0.15 * press)
 	far_foot(strides + 0.06 * press, 0.0, -0.085)
 	dials[TOES] = 0.35
@@ -1171,7 +1179,7 @@ func land() -> void:
 
 
 func hurt() -> void:
-	hips(-0.05, 0.600, -0.45, 0.35)
+	hips(-0.05, _by_leg(0.600), -0.45, 0.35)
 	near_foot(0.10, 0.06, 0.070, 0.4)
 	far_foot(0.38, 0.26, -0.060, -0.2)
 	torso(0.45, 0.35)
@@ -1191,7 +1199,7 @@ func flung() -> void:
 	dials[TOES] = 1.0
 	dials[SPLAY] = 0.5
 	dials[FLARE] = 0.7
-	legs(-0.70 + 0.28 * sin(beat), 0.70 + 0.28 * sin(beat * 1.1 + 2.0), Vector2.ONE * 0.68, 0.0)
+	legs(-0.70 + 0.28 * sin(beat), 0.70 + 0.28 * sin(beat * 1.1 + 2.0), Vector2.ONE * _by_leg(0.68), 0.0)
 	dials[NEAR_PITCH] = 0.0
 	dials[FAR_PITCH] = 0.0
 	torso(0.0, 0.1)
@@ -1206,7 +1214,7 @@ func flung() -> void:
 
 func hang() -> void:
 	var drift := sin(clock * 2.2)
-	hips(0.0, 0.62 + 0.02 * drift, 0.10, 0.45)
+	hips(0.0, _by_leg(0.62) + 0.02 * drift, 0.10, 0.45)
 	near_foot(-0.14, 0.04 + 0.02 * drift, 0.080, 1.1)
 	far_foot(0.14, 0.18 - 0.02 * drift, -0.070, 0.8)
 	torso(-0.04, 0.12)

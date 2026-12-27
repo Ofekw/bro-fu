@@ -140,10 +140,11 @@ void vertex() {
 	vec3 beam = beam_to - beam_from;
 	vec3 across = beam_from + beam * clamp(dot(VERTEX - beam_from, beam) / max(dot(beam, beam), 0.0001), 0.0, 1.0) - VERTEX;
 	close = 1.0 - smoothstep(0.05, mix(beam_far, beam_near, big), length(across));
-	// Up close a face has to stay a face. The head, his hat and all of his face: see physique.gd and bro.gd.
+	// A face has to stay a face, and from across the room most of all. The head, his hat and all of his face: see
+	// physique.gd and bro.gd.
 	int bone = row / 3;
 	if (bone == 3 || bone == 20 || bone == 21 || bone > 44 && bone < 53) {
-		close *= 1.0 - 0.7 * big;
+		close *= mix(0.4, 0.3, big);
 	}
 	ray = (MODEL_MATRIX * vec4(across, 0.0)).xyz;
 	if (folded) {

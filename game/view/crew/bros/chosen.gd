@@ -14,13 +14,15 @@ const STRAND := [Color("3a3554"), Color("1f1a35"), Color("110e22")]
 const COAT := [Color("5c5a7c"), Color("353453"), Color("1e1d36")]
 const FOLD := [Color("4b4969"), Color("2b2a46"), Color("19182f")]
 const LAPEL := [Color("716f98"), Color("474570"), Color("2b2a4b")]
-const LINING := [Color("585a94"), Color("38396b"), Color("232447")]
+const LINING := [Color("d3d2f0"), Color("a09fd2"), Color("605e9c")]
 const SHIRT := [Color("4a4868"), Color("292843"), Color("18172c")]
 const CLOTH := [Color("504e71"), Color("2e2d4a"), Color("1b1a32")]
 const LEATHER := [Color("474561"), Color("232139"), Color("131226")]
 const SOLE := [Color("a3a1c2"), Color("6c6a92"), Color("434168")]
 const STEEL := [Color("ffffff"), Color("c7d0ee"), Color("7d8abf")]
 const GLASS := [Color("3f3858"), Color("120e24"), Color("0a0818")]
+# What the glasses are from across the room, whatever light falls on them.
+const SHADES := [Color("17122a"), Color("120e24"), Color("0a0818")]
 const GLINT := [Color("dbe8ff"), Color("93adea"), Color("6076b8")]
 
 # How far round from straight ahead each strip hangs, towards the camera. The first three are the wing on this side, the
@@ -30,7 +32,7 @@ const WIDE: Array[float] = [0.028, 0.050, 0.072, 0.092]
 const FALLS: Array[float] = [0.008, 0.012, 0.016, 0.020]
 # How much lower than the rest each corner of the hem is, from the front edge of a wing to the slit.
 const HEM: Array[float] = [0.034, -0.006, 0.012, -0.018, 0.028, -0.014, 0.008, -0.020, 0.030]
-const LINK := 0.190
+const LINK := 0.216
 # Which way they hang: while he stands still, when he comes down through the air, and when he's flat on his back.
 const CALM: Array[Vector3] = [
 	Vector3(0.34, -1, 0.72), Vector3(-0.06, -1, 0.86), Vector3(-0.42, -1, 0.24),
@@ -43,6 +45,22 @@ const FLYING: Array[Vector3] = [
 const SPREAD_OUT: Array[Vector3] = [
 	Vector3(0.10, -1, 0.60), Vector3(-0.08, -1, 0.45), Vector3(-0.14, -1, 0.15),
 	Vector3(-0.14, -1, -0.15), Vector3(-0.08, -1, -0.45), Vector3(0.10, -1, -0.70),
+]
+# And in a run: two wings behind him. The one on our side is the lower one, over it we see the lining of the other.
+const FAN: Array[Vector3] = [
+	Vector3(-0.67, -0.74, 0.30), Vector3(-0.91, -0.41, 0.24), Vector3(-1.00, -0.05, 0.16),
+	Vector3(-0.87, 0.50, -0.10), Vector3(-0.98, 0.18, -0.18), Vector3(-0.98, -0.17, -0.24),
+]
+
+# And when he bends over backwards: down behind his legs, clear of his face and of both hands.
+const HUNG: Array[Vector3] = [
+	Vector3(-0.52, -1, 0.28), Vector3(-0.72, -1, 0.22), Vector3(-0.96, -1, 0.12),
+	Vector3(-1.50, -0.85, -0.10), Vector3(-1.25, -0.95, -0.22), Vector3(-1.05, -1, -0.30),
+]
+# When he dives they can't keep up with him, and stand over his shoulders on both sides.
+const RISEN: Array[Vector3] = [
+	Vector3(-0.95, 0.42, 0.20), Vector3(-0.68, 0.76, 0.22), Vector3(-0.36, 1.00, 0.18),
+	Vector3(0.36, 1.00, -0.18), Vector3(0.68, 0.76, -0.22), Vector3(0.95, 0.42, -0.20),
 ]
 
 # How far each strip turns the cloth's inside to the front while he stands still, in degrees.
@@ -71,10 +89,15 @@ const SHELL := [
 	[HIPS, 0.036, 0.080, 0.076, 0.102, 0.078, 0.0], [WAIST, 0.006, 0.080, 0.074, 0.102, 0.076, 0.0],
 	[WAIST, 0.052, 0.086, 0.078, 0.116, 0.080, 0.0], [CHEST, 0.036, 0.092, 0.084, 0.132, 0.080, 0.0],
 	[CHEST, 0.092, 0.090, 0.086, 0.136, 0.074, 0.0], [CHEST, 0.134, 0.066, 0.078, 0.108, 0.060, 0.0],
-	[CHEST, 0.158, 0.044, 0.056, 0.062, 0.046, 0.0], [CHEST, 0.218, 0.060, 0.074, 0.094, 0.090, 0.036],
+	[CHEST, 0.158, 0.042, 0.054, 0.058, 0.044, 0.0], [CHEST, 0.206, 0.060, 0.074, 0.092, 0.088, 0.036],
 ]
 
 var _tails: Array[Trail] = []
+# How far they stand out as wings.
+var _spreads := 0.0
+# How far a pose wants them somewhere else, and where.
+var _hangs := 0.0
+var _hung := HUNG
 # How far his glasses have slipped: round his nose, and down.
 var askew := Vector2.ZERO
 
@@ -82,27 +105,30 @@ var askew := Vector2.ZERO
 func _init() -> void:
 	mitt = SKIN
 	super()
-	thigh = 0.382
-	shin = 0.382
-	loin = 0.060
-	trunk = 0.085
-	hip = 0.056
+	# Three fifths of him are legs.
+	thigh = 0.432
+	shin = 0.432
+	loin = 0.050
+	trunk = 0.070
+	hip = 0.054
+	toe = 0.112
+	heel = 0.052
 	neck.y = 0.284
-	head_size = 0.86
+	head_size = 0.88
 	shoulder = Vector3(0, 0.135, 0.112)
-	stands = 0.775
-	stoops = 0.105
+	stands = 0.840
+	stoops = 0.140
 	leans = -0.10
-	crouches = 0.685
-	gait = 2.35
+	crouches = 0.760
+	gait = 2.60
 	eye_at = Vector3(0.055, 0.079, 0.021)
 	brow_at = Vector3(0.065, 0.098, 0.022)
-	# A long, narrow face with a lot of chin.
+	# A long, narrow face: a lot of chin, hollow cheeks and cheekbones to cut yourself on.
 	skull_cuts = [
 		[0.000, [Vector2(0.060, 0), Vector2(0.055, 0.015), Vector2(0.030, 0.027), Vector2(0.000, 0.032), Vector2(-0.024, 0.028), Vector2(-0.038, 0.014), Vector2(-0.040, 0)]],
 		[0.015, [Vector2(0.067, 0), Vector2(0.061, 0.019), Vector2(0.035, 0.034), Vector2(0.000, 0.041), Vector2(-0.032, 0.036), Vector2(-0.050, 0.018), Vector2(-0.054, 0)]],
-		[0.037, [Vector2(0.061, 0), Vector2(0.056, 0.021), Vector2(0.036, 0.037), Vector2(0.000, 0.045), Vector2(-0.036, 0.041), Vector2(-0.060, 0.022), Vector2(-0.066, 0)]],
-		[0.062, [Vector2(0.060, 0), Vector2(0.056, 0.024), Vector2(0.040, 0.042), Vector2(0.002, 0.049), Vector2(-0.040, 0.046), Vector2(-0.068, 0.026), Vector2(-0.074, 0)]],
+		[0.037, [Vector2(0.061, 0), Vector2(0.055, 0.019), Vector2(0.034, 0.031), Vector2(0.000, 0.042), Vector2(-0.036, 0.041), Vector2(-0.060, 0.022), Vector2(-0.066, 0)]],
+		[0.056, [Vector2(0.061, 0), Vector2(0.058, 0.025), Vector2(0.046, 0.045), Vector2(0.006, 0.052), Vector2(-0.040, 0.046), Vector2(-0.068, 0.026), Vector2(-0.074, 0)]],
 		[0.080, [Vector2(0.055, 0), Vector2(0.051, 0.025), Vector2(0.038, 0.043), Vector2(0.002, 0.050), Vector2(-0.042, 0.048), Vector2(-0.072, 0.028), Vector2(-0.078, 0)]],
 		[0.097, [Vector2(0.062, 0), Vector2(0.057, 0.025), Vector2(0.040, 0.043), Vector2(0.000, 0.050), Vector2(-0.042, 0.048), Vector2(-0.072, 0.028), Vector2(-0.078, 0)]],
 		[0.128, [Vector2(0.053, 0), Vector2(0.048, 0.023), Vector2(0.032, 0.038), Vector2(-0.004, 0.046), Vector2(-0.042, 0.043), Vector2(-0.066, 0.025), Vector2(-0.072, 0)]],
@@ -145,7 +171,7 @@ func build_mesh() -> ArrayMesh:
 	_long_hand(kit, SPREAD, -1.0)
 	_long_hand(kit, SPREAD + 1, 1.0)
 	_looks(kit)
-	stumps(kit, 0.034, 0.064, 0.044, 0.034, 0.050, 0.036)
+	stumps(kit, 0.030, 0.064, 0.044, 0.034, 0.044, 0.030)
 	return kit.build()
 
 
@@ -161,8 +187,8 @@ func _cloth(kit: Facet, a: Array, b: Array, c: Array, outside := COAT, inside :=
 func _shirt(kit: Facet) -> void:
 	kit.paint(SHIRT)
 	kit.skin(_cuts(kit, [
-		[HIPS, 0.020, 0.054, 0.056, 0.078], [WAIST, 0.000, 0.052, 0.054, 0.074], [WAIST, 0.050, 0.060, 0.060, 0.086],
-		[CHEST, 0.030, 0.074, 0.066, 0.104], [CHEST, 0.085, 0.070, 0.070, 0.110], [CHEST, 0.128, 0.048, 0.058, 0.084],
+		[HIPS, 0.020, 0.056, 0.056, 0.078], [WAIST, 0.000, 0.058, 0.056, 0.080], [WAIST, 0.050, 0.061, 0.060, 0.090],
+		[CHEST, 0.030, 0.067, 0.064, 0.102], [CHEST, 0.085, 0.066, 0.068, 0.108], [CHEST, 0.128, 0.048, 0.058, 0.084],
 		[CHEST, 0.156, 0.038, 0.044, 0.042],
 	], 0.96))
 	kit.paint(LEATHER)
@@ -173,10 +199,7 @@ func _shirt(kit: Facet) -> void:
 	kit.box(Vector3(0.012, 0.048, 0.056))
 	kit.paint(LEATHER)
 	kit.on(HIPS, Vector3(0.0715, 0.035, 0))
-	kit.box(Vector3(0.004, 0.026, 0.034))
-	kit.paint(STEEL, 0.3)
-	kit.on(HIPS, Vector3(0.0735, 0.035, 0.008))
-	kit.box(Vector3(0.004, 0.007, 0.030))
+	kit.box(Vector3(0.004, 0.028, 0.036))
 
 
 # Where the coat runs on one of those cuts: from its front edge on this side round the back to the other one.
@@ -318,13 +341,13 @@ func _long_hand(kit: Facet, bone: int, side: float) -> void:
 # Black trousers on legs like two strokes of a pen.
 func _trousers(kit: Facet) -> void:
 	kit.paint(CLOTH)
-	kit.skin(_cuts(kit, [[HIPS, -0.062, 0.044, 0.054, 0.058], [HIPS, -0.012, 0.054, 0.062, 0.080], [HIPS, 0.036, 0.056, 0.060, 0.082]], 0.96))
+	kit.skin(_cuts(kit, [[HIPS, -0.062, 0.042, 0.052, 0.056], [HIPS, -0.012, 0.052, 0.060, 0.078], [HIPS, 0.036, 0.056, 0.060, 0.082]], 0.96))
 	for limb: int in [THIGH, FAR_THIGH]:
 		kit.skin(rows(kit, limb, [
-			Vector4(-0.030, 0.044, 0.048, 0.044), Vector4(0.050, 0.052, 0.056, 0.050), Vector4(0.180, 0.045, 0.047, 0.044),
-			Vector4(0.320, 0.038, 0.038, 0.037),
-		], 8, PI / 8) + rows(kit, limb + 1, [Vector4(0, 0.041, 0.036, 0.038)], 8, PI / 8) + rows(kit, limb + 2, [
-			Vector4(0.045, 0.037, 0.040, 0.036), Vector4(0.150, 0.034, 0.041, 0.035), Vector4(0.230, 0.035, 0.041, 0.035),
+			Vector4(-0.030, 0.042, 0.046, 0.042), Vector4(0.050, 0.046, 0.050, 0.045), Vector4(0.200, 0.037, 0.039, 0.036),
+			Vector4(0.365, 0.031, 0.031, 0.030),
+		], 8, PI / 8) + rows(kit, limb + 1, [Vector4(0, 0.034, 0.030, 0.031)], 8, PI / 8) + rows(kit, limb + 2, [
+			Vector4(0.050, 0.030, 0.033, 0.029), Vector4(0.180, 0.027, 0.033, 0.028), Vector4(0.300, 0.028, 0.033, 0.028),
 		], 8, PI / 8), true, false)
 
 
@@ -341,35 +364,40 @@ func _buckled(kit: Facet, limb: int) -> void:
 	kit.on(limb + 3)
 	kit.paint(SOLE)
 	kit.skin([
-		kit.outline(-0.055, _tread(0.140, 0.062, 0.044)), kit.outline(-0.032, _tread(0.146, 0.066, 0.048)), kit.outline(-0.028, _tread(0.136, 0.060, 0.043)),
-		kit.outline(-0.002, _tread(0.131, 0.060, 0.045)), kit.outline(0.026, _tread(0.090, 0.057, 0.043)), kit.outline(0.060, _tread(0.055, 0.053, 0.043)),
+		kit.outline(-0.055, _tread(0.112, 0.052, 0.036)), kit.outline(-0.036, _tread(0.116, 0.055, 0.039)), kit.outline(-0.032, _tread(0.108, 0.050, 0.035)),
+		kit.outline(-0.006, _tread(0.104, 0.050, 0.036)), kit.outline(0.022, _tread(0.072, 0.047, 0.035)), kit.outline(0.056, _tread(0.045, 0.044, 0.035)),
 	], true, false, [SOLE, SOLE, LEATHER])
 	kit.skin(rows(kit, limb + 2, [
-		Vector4(0.176, 0.054, 0.058, 0.052), Vector4(0.240, 0.051, 0.055, 0.049), Vector4(shin - 0.014, 0.048, 0.053, 0.046),
+		Vector4(0.262, 0.042, 0.046, 0.041), Vector4(0.320, 0.040, 0.044, 0.039), Vector4(shin - 0.014, 0.039, 0.043, 0.037),
 	], 8, PI / 8), true, false)
 	var out := -1.0 if limb == THIGH else 1.0
 	for i: int in 3:
-		var y := 0.200 + 0.042 * i
+		var y := 0.284 + 0.038 * i
 		kit.paint(LAPEL)
 		kit.bare = true
-		kit.skin(rows(kit, limb + 2, [Vector4(y - 0.009, 0.056, 0.060, 0.054), Vector4(y + 0.009, 0.055, 0.059, 0.053)], 8, PI / 8), false, false)
+		kit.skin(rows(kit, limb + 2, [Vector4(y - 0.008, 0.045, 0.049, 0.043), Vector4(y + 0.008, 0.044, 0.048, 0.042)], 8, PI / 8), false, false)
 		kit.paint(STEEL, 0.2)
-		kit.on(limb + 2, Vector3(0.046, y, 0.034 * out), Vector3(0, -0.70 * out, 0))
-		kit.box(Vector3(0.010, 0.026, 0.024))
+		kit.on(limb + 2, Vector3(0.037, y, 0.028 * out), Vector3(0, -0.70 * out, 0))
+		kit.box(Vector3(0.009, 0.022, 0.020))
 		kit.bare = false
 	kit.paint(LAPEL)
 	kit.on(limb + 3)
 	kit.bare = true
-	kit.skin([kit.outline(0.018, _tread(0.103, 0.061, 0.047)), kit.outline(0.038, _tread(0.082, 0.059, 0.046))], false, false)
+	kit.skin([kit.outline(0.014, _tread(0.084, 0.051, 0.038)), kit.outline(0.032, _tread(0.066, 0.049, 0.037))], false, false)
 	kit.paint(STEEL, 0.2)
-	kit.on(limb + 3, Vector3(0.062, 0.030, 0.040 * out), Vector3(0, -0.95 * out, 0.4))
-	kit.box(Vector3(0.010, 0.026, 0.024))
+	kit.on(limb + 3, Vector3(0.050, 0.024, 0.032 * out), Vector3(0, -0.95 * out, 0.4))
+	kit.box(Vector3(0.009, 0.022, 0.020))
 	kit.bare = false
 
 
 # A small head on a very long neck, everything on it combed and nothing on it moved.
 func _looks(kit: Facet) -> void:
-	_neck(kit, SKIN, 0.034)
+	kit.paint(SKIN)
+	# It has its own throat to swallow with.
+	kit.skin(rows(kit, CHEST, [
+		Vector4(0.118, 0.036, 0.042, 0.040), Vector4(0.160, 0.027, 0.031, 0.029), Vector4(0.226, 0.026, 0.028, 0.026), Vector4(0.244, 0.033, 0.028, 0.026),
+		Vector4(0.262, 0.025, 0.028, 0.026),
+	], 8, PI / 8) + rows(kit, HEAD, [Vector4(0.022, 0.028, 0.032, 0.030)], 8, PI / 8), false, false)
 	_head_skin(kit, [[SKIN, SKIN, SKIN, SKIN, SKIN, HAIR]])
 	kit.paint(SKIN)
 	for side: float in [1.0, -1.0]:
@@ -383,14 +411,14 @@ func _looks(kit: Facet) -> void:
 	# Narrow black glasses, as wide as his face. They ride it, so that he can lose them. Between them and the hair there's enough
 	# forehead for a black bar across a face from across the room.
 	for side: float in [1.0, -1.0]:
-		var spot := Vector3(0.066, eye_at.y - 0.001, 0.0255 * side)
+		var spot := Vector3(0.066, eye_at.y - 0.001, 0.0250 * side)
 		var turn := Vector3(-0.12 * side, -0.32 * side, 0)
-		kit.paint(GLASS)
+		kit.paint(SHADES, 0.95)
 		kit.on(FACE, spot, turn)
-		kit.box(Vector3(0.011, 0.029, 0.045), Vector2(1, 1.10))
+		kit.box(Vector3(0.010, 0.023, 0.047), Vector2(1, 1.2))
 		kit.bare = true
 		kit.paint(GLINT)
-		kit.quad(Vector3(0.0066, -0.007, 0.008), Vector3(0.0066, -0.007, 0.001), Vector3(0.0066, 0.008, -0.008), Vector3(0.0066, 0.008, -0.001))
+		kit.quad(Vector3(0.0066, -0.006, 0.008), Vector3(0.0066, -0.006, 0.001), Vector3(0.0066, 0.007, -0.008), Vector3(0.0066, 0.007, -0.001))
 		kit.bare = false
 		kit.paint(GLASS)
 		kit.on(FACE, Vector3(0.026, eye_at.y + 0.006, 0.0515 * side), Vector3(0, 0.16 * side, 0))
@@ -446,27 +474,40 @@ func _away() -> float:
 	return maxf(0.0, -sin(bearing))
 
 
-# Each wing goes with the leg on its side and makes room for a thigh that comes up. In a hurry they fly out behind him, the
-# far one higher, so that its lining shows between his legs. When he comes down through the air they open.
+# Each wing goes with the leg on its side and makes room for a thigh that comes up. In a hurry the coat stands out behind
+# him like a pair of wings and beats with his steps. When he comes down through the air it opens.
 func carry() -> void:
 	var back := bones[HIPS].basis.inverse()
 	var near := (back * bones[THIGH].basis.y).normalized()
 	var far := (back * bones[FAR_THIGH].basis.y).normalized()
+	var way := 1.0 if speed >= 0.0 else -1.0
 	var rush := clampf(absf(speed) / 5.0, 0.0, 1.0)
 	var falling := clampf(-rise / 9.0, 0.0, 1.0)
+	var rising := clampf(rise / 22.0, 0.0, 1.0)
 	var away := rush * _away()
-	var sway := SWAY * away * cos(TAU * stride * signf(speed))
+	var sway := SWAY * away * cos(TAU * stride * way)
+	# For somebody who runs away from us or towards us there's no side to fly out to.
+	_spreads = rush * pow(cos(bearing), 2.0) * (1.0 - laid) * (1.0 if way > 0.0 else 0.6)
+	_spreads *= 1.0 - _hangs
+	var held := maxf(_spreads, _hangs)
 	for i: int in _tails.size():
 		var tail := _tails[i]
 		tail.link = LINK * (1.0 - HITCH * away)
-		tail.face = deg_to_rad(AROUND[i] + TURNED[i] * (1.0 - 0.8 * rush)) + dials[YAW]
+		var face := deg_to_rad(AROUND[i] + TURNED[i] * (1.0 - 0.8 * rush)) + dials[YAW]
+		tail.face = lerpf(face, PI / 2.0 if i < 3 else PI * 1.5, 0.85 * held)
 		var knee := near if i < 3 else far
 		var ahead := -knee.x if i == 2 or i == 3 else knee.x
 		var calm := CALM[i].lerp(FLYING[i], falling)
 		calm = calm.lerp(Vector3(-0.34, -1.0 + 0.3 * falling, calm.z * 0.7), rush).lerp(SPREAD_OUT[i], laid)
 		calm.z += sway
-		tail.rest = calm.normalized().lerp(knee, 0.6 * clampf(ahead, 0.0, 1.0) * (1.0 - laid)).normalized()
-		tail.arc = 1.2 * rush * (1.0 - laid) if i > 2 else 0.0
+		calm = calm.normalized().lerp(knee, 0.6 * clampf(ahead, 0.0, 1.0) * (1.0 - laid)).normalized()
+		var flown := FAN[i] if way > 0.0 else FAN[(2 if i < 3 else 8) - i]
+		flown.x *= way
+		flown.y += 0.15 * sin(TAU * stride * way - 0.5 * i) + 0.35 * falling - 0.40 * rising
+		tail.rest = calm.lerp(back * flown.normalized(), _spreads).lerp(back * _hung[i].normalized(), _hangs).normalized()
+		tail.stiff = lerpf(lerpf(9.0 if i == 2 or i == 3 else 16.0, 22.0, _spreads), 40.0, _hangs)
+		tail.arc = 0.5 * rush * (1.0 - laid) * (1.0 - _hangs)
+	_hangs = 0.0
 
 
 func drape(stage: Transform3D) -> void:
@@ -481,7 +522,7 @@ func _sew() -> void:
 	for i: int in [0, 1, 3, 4]:
 		for k: int in range(1, 4):
 			var line := _tails[i + 1].spots[k] - _tails[i].spots[k]
-			var much := line.length() - (0.09 + 0.045 * k)
+			var much := line.length() - (0.09 + (0.045 + 0.035 * _spreads) * k)
 			if much > 0.0:
 				var by := line.normalized() * much * 0.5
 				_tails[i].spots[k] += by
@@ -500,7 +541,7 @@ func _keep_off(tail: Trail, stage: Transform3D, leg: int) -> void:
 			var line := (knee if part == 0 else to) - a
 			var on := a + line * clampf((spot - a).dot(line) / maxf(0.0001, line.length_squared()), 0.0, 1.0)
 			var gap := (spot - on).length()
-			var least := 0.086 if part == 0 else 0.074
+			var least := 0.078 if part == 0 else 0.066
 			if gap < least and gap > 0.0001:
 				spot = on + (spot - on) * (least / gap)
 		tail.spots[i] = spot
@@ -540,9 +581,9 @@ func lone(from: Vector3, stem: Vector3, way: Vector3, big: float) -> void:
 func idle() -> void:
 	var breath := sin(clock * 1.7)
 	var low := 1.0 - _has
-	hips(-0.03 + 0.04 * low, 0.788 + 0.005 * breath - 0.045 * low, -0.08, 1.0)
-	near_foot(-0.10 - 0.10 * low, 0, 0.085)
-	far_foot(0.17 + 0.08 * low, 0, -0.035)
+	hips(-0.01 + 0.03 * low, 0.858 + 0.005 * breath - 0.045 * low, -0.08, 1.0)
+	near_foot(-0.20 - 0.04 * low, 0, 0.085)
+	far_foot(0.25 + 0.04 * low, 0, -0.035)
 	dials[TOES] = 1.15
 	torso(-0.04, 0.05)
 	head(-0.20 - aim.angle() * 0.40, 0.85)
@@ -572,9 +613,9 @@ func poise(footing: Footing) -> void:
 	super(footing)
 	if footing == Footing.STANDING:
 		var sway := 0.03 * sin(clock * 5.0)
-		hips(-0.08 + sway, 0.775, -0.14 + sway, 0.45)
+		hips(-0.08 + sway, 0.860, -0.14 + sway, 0.45)
 		near_foot(-0.10, 0, 0.05)
-		far_foot(0.24, 0.40, -0.06, 0.6)
+		far_foot(0.26, 0.46, -0.06, 0.6)
 		torso(-0.10 - sway, 0.0)
 
 
@@ -587,12 +628,14 @@ func robbed(t: float, push: float, to: Vector2) -> void:
 		var was := dials.duplicate()
 		var side := -1.0 if armed > 0.5 else 1.0
 		var length := arm + fore
-		hips(0.10, 0.620, -0.70, 0.45)
-		near_foot(0.02, 0, 0.100)
-		far_foot(0.26, 0, -0.070)
+		hips(0.11, 0.700, -0.70, 0.45)
+		near_foot(0.01, 0, 0.100)
+		far_foot(0.29, 0, -0.070)
 		dials[TOES] = 0.60
 		torso(-0.70, 0.15 * side)
 		head(0.12, 0.70)
+		_hangs = bent
+		_hung = HUNG
 		_ease(OFF_X if side < 0.0 else GUN_X, inside(Vector3(-0.24, 0.95, 0.30 * side)).normalized() * length, inside(Vector3(-0.8, -0.1, 0.6 * side)), 1.0)
 		_ease(GUN_X if side < 0.0 else OFF_X, inside(Vector3(-0.45, -0.72, -0.55 * side)).normalized() * length * 0.97, inside(Vector3(-0.3, -1, -0.5 * side)), 1.0)
 		for i: int in DIALS:
@@ -605,14 +648,14 @@ func robbed(t: float, push: float, to: Vector2) -> void:
 func run() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	var beat := cos(TAU * stride * way)
-	hips(-0.03, 0.720 + 0.016 * cos(2.0 * TAU * (stride * way - 0.44)), -0.22 if way > 0.0 else 0.02, 0.42 - 0.08 * beat)
+	hips(-0.03, 0.795 + 0.018 * cos(2.0 * TAU * (stride * way - 0.44)), -0.22 if way > 0.0 else 0.02, 0.42 - 0.08 * beat)
 	var away := _away()
 	var steps := STEPS
 	if away > 0.01:
 		steps = []
 		for i: int in KICKS.size():
 			steps.append(STEPS[i].lerp(KICKS[i], away))
-	pace(steps, stride * way, 0.060 + 0.030 * away, -0.060 - 0.030 * away, 1.0 if way > 0.0 else 0.75)
+	pace(steps, stride * way, 0.060 + 0.030 * away, -0.060 - 0.030 * away, 1.12 if way > 0.0 else 0.84)
 	torso(-0.04, 0.05 * beat)
 	head(-0.06 - aim.angle() * 0.40, 0.42)
 	_stop(Vector3(-0.13, -0.15 + 0.01 * beat, 0.13), along(Vector3(-0.50, 1, 0.10), 0.3), Vector3(0.32, 0.04 + 0.01 * beat, -0.05))
@@ -621,8 +664,8 @@ func run() -> void:
 # Straight up with one knee at his chest, as if the floor had let go of him.
 func leap() -> void:
 	var up := clampf(rise / 22.0, 0, 1)
-	hips(0.0, 0.725, -0.12, 0.50)
-	near_foot(0.12, lerpf(0.34, 0.42, up), 0.080, 0.85)
+	hips(0.0, 0.800, -0.12, 0.50)
+	near_foot(0.13, lerpf(0.38, 0.48, up), 0.080, 0.85)
 	far_foot(-0.08, lerpf(0.02, -0.03, up), -0.065, 1.15)
 	torso(-0.06, 0.12)
 	head(-0.10 - aim.angle() * 0.40, 0.45)
@@ -630,16 +673,25 @@ func leap() -> void:
 	shown = 1.2
 
 
-# He isn't falling. The floor's coming to him, and his coat opens like wings.
+# He isn't falling. He leans back as if something were flying past him, the floor's coming to him, and his coat opens.
 func fall() -> void:
 	var sway := 0.015 * sin(clock * 5.0)
-	hips(0.0, 0.725, -0.10, 0.55)
-	near_foot(-0.05, 0.03, 0.078, 0.80)
-	far_foot(0.15, 0.17, -0.065, 0.55)
-	torso(-0.02, 0.10)
-	head(0.10 - aim.angle() * 0.40, 0.50)
-	arms(Vector3(-0.19, 0.10 + sway, 0.18), along(Vector3(-0.30, 1, 0.1), 0.35), Vector3(0.28, 0.00 - sway, -0.17), 1.0, Vector3(-0.5, -0.8, 0.8), Vector3(0.1, -1, -0.6), 0.0)
+	hips(0.10, 0.790, -0.30, 0.55)
+	near_foot(0.14, 0.04, 0.078, 0.45)
+	far_foot(0.36, 0.24, -0.065, 0.20)
+	torso(-0.30, 0.10)
+	head(0.26 - aim.angle() * 0.40, 0.55)
+	arms(Vector3(-0.21, 0.10 + sway, 0.18), along(Vector3(-0.30, 1, 0.1), 0.35), Vector3(0.30, 0.04 - sway, -0.17), 1.0, Vector3(-0.5, -0.8, 0.8), Vector3(0.1, -1, -0.6), 0.0)
 	shown = 1.2
+
+
+# Straight down, as calm as in a lift.
+func drop() -> void:
+	super()
+	head(0.10 - aim.angle() * 0.30, 0.50)
+	mouth = FLAT
+	_hangs = 1.0
+	_hung = RISEN
 
 
 # Over backwards, stretched out, because it looks better.
@@ -647,7 +699,7 @@ func flip() -> void:
 	var t := clampf(since / 0.34, 0, 1)
 	var arch := sin(PI * t)
 	dials[SPIN] = -TAU * smoothstep(0.0, 1.0, t)
-	hips(0.0, 0.69, -0.10 - 0.22 * arch, 0.35)
+	hips(0.0, 0.76, -0.10 - 0.22 * arch, 0.35)
 	near_foot(-0.08 - 0.12 * arch, 0.05 + 0.10 * arch, 0.062, 1.2)
 	far_foot(0.02 - 0.12 * arch, 0.14 + 0.08 * arch, -0.062, 1.2)
 	torso(-0.24 * arch, 0.10)
@@ -659,23 +711,23 @@ func flip() -> void:
 func slide() -> void:
 	var way := 1.0 if speed >= 0.0 else -1.0
 	var shake := 0.01 * sin(clock * 30.0)
-	hips(-0.08 * way, 0.370, -1.06 * way, 0.35)
+	hips(-0.10 * way, 0.380, -1.06 * way, 0.35)
 	if way < 0:
 		dials[TOES] = PI
-	near_foot(0.20 * way, 0.0, 0.110)
-	far_foot(0.46 * way, 0.0, -0.090, -0.10 * way)
+	near_foot(0.22 * way, 0.0, 0.110)
+	far_foot(0.54 * way, 0.0, -0.090, -0.10 * way)
 	torso(-0.18 * way, 0.10)
 	head(-0.55 * way - aim.angle() * 0.30, 0.55)
-	arms(Vector3(-0.02 * way, 0.33 + shake, 0.12), along(Vector3(way, 0.04, 0.1), 0.3), Vector3(-0.20 * way, -0.10 - shake, -0.24), 1.0, Vector3(-0.8 * way, 0.2, 1), Vector3(-0.4, 0.4, -1), 0.0)
+	arms(Vector3(0.12 * way, 0.30 + shake, 0.12), along(Vector3(way, 0.04, 0.1), 0.3), Vector3(-0.20 * way, -0.10 - shake, -0.24), 1.0, Vector3(0.7 * way, -0.3, 1), Vector3(-0.4, 0.4, -1), 0.0)
 	brows = Vector2.ONE * 0.005
 
 
 # Nobody keeps him down here. The sword stands beside him like a candle, well clear of his face.
 func boast() -> void:
 	var float_by := 0.022 * sin(clock * 1.9)
-	hips(-0.02, 0.60 + float_by, -0.04, 0.80)
-	near_foot(0.12, 0.36 + float_by, 0.050, 0.30)
-	far_foot(0.02, 0.36 + float_by, 0.130, 0.30)
+	hips(-0.02, 0.61 + float_by, -0.04, 0.80)
+	near_foot(0.13, 0.35 + float_by, 0.050, 0.30)
+	far_foot(0.02, 0.35 + float_by, 0.130, 0.30)
 	dials[SPLAY] = 1.0
 	dials[TOES] = 0.60
 	torso(0.0, 0.10)
@@ -689,8 +741,8 @@ func win() -> void:
 	var t := fmod(clock, 3.2)
 	var bow := smoothstep(0.2, 0.7, t) * (1.0 - smoothstep(1.3, 1.9, t))
 	hips(0.02 - 0.05 * bow, stands, leans + 0.55 * bow, 0.70)
-	near_foot(-0.09, 0, 0.080)
-	far_foot(0.13, 0, -0.070)
+	near_foot(-0.17, 0, 0.080)
+	far_foot(0.22, 0, -0.070)
 	dials[TOES] = 0.60
 	torso(-0.05 + 0.35 * bow, 0.10)
 	head(-0.12 + 0.55 * bow, 0.60)
