@@ -5,11 +5,13 @@ extends Node3D
 ##
 ## The facets are those of the rock as if nobody had ever cut into it. Their corners are picked once for a map, along the
 ## edges of level ground first of all, which takes many ticks, a little at a time. Only a pit that opens later changes those
-## around it. What has been cut away is in a small picture for the shader, which follows the line of sight on down into the
-## rock from there, until it meets the wall or the floor of the hole. So every hole shows at once.
+## around it. What has been cut away is in two small pictures for the shader: how high the cliffs still are, and where the
+## edges of all the holes are. It follows the line of sight on down into the rock from there, until it meets the wall or the
+## floor of the hole. So every hole shows at once.
 
 const Arena = preload("res://game/arena.gd")
 const Ground = preload("res://game/ground.gd")
+const Hollows = preload("res://game/view/hollows.gd")
 const Look = preload("res://game/view/look.gd")
 const Relief = preload("res://game/relief.gd")
 
@@ -33,25 +35,11 @@ const SETTLES := 0.75
 enum { GENTLE, STEEP, THIN, PIT }
 # What a corner is: any, one at the edge of level ground, or one on the edge or at the bottom of a pit.
 enum { ANY, EDGE, BRINK, BOTTOM }
-# The picture of what has been cut away knows three things about every cell. The first is how far it is from its middle to the
-# edge of the cut, in eighths of a pixel, with less than this for one that's gone.
-const RIM := 128
-# These are for a cell with no cut anywhere near it, for one that's gone and nobody knows yet how, for one that had to make
-# way for something square, and for one right beside that.
-const FAR := 255
-const BARE_ROCK := 125
-const SQUARE := 96
-const BESIDE := 160
-# The others are how high the cliff is there by now, and how high it was before that. This is what a pixel of those counts.
+# The picture of how high the cliffs are knows two things about every cell: how high the cliff is there by now, and how high it
+# was before anybody cut into it. This is what a pixel of those counts.
 const FINE := 6.0
-# A place in front of the rock goes by the rock behind it, up to so many cells away. Those have none, or it isn't known yet.
-const BEHIND := 5.5
-const NOWHERE := 254
-const UNKNOWN := 255
-# Nothing knows how far away a cut is if it's further than this, in cells.
-const NEARBY := 2.0
 # How many holes to look at in one go.
-const HOLES := 4
+const HOLES := 2
 # So far round a pit the ground is as it really is, in pixels, because its edge can't go through rock that's no longer there.
 const REAL := 60.0
 # A cliff ends where it's no higher than this.
@@ -134,8 +122,6 @@ class Fresh:
 # The repeats of the map: first the one in the middle and those around it, then more of them towards the horizon.
 const NEAR_LAPS := 9
 static var _laps := _order_laps()
-# The ways from a cell to those around it, the nearest first.
-static var _steps := _order_steps()
 
 ## Whether there's a river between the hills.
 var river := true
@@ -150,15 +136,12 @@ var _grid := Vector2i.ONE
 var _size := Vector2.ONE
 var _origin := Vector2.ZERO
 var _state := PackedByteArray()
-# Which cells are rock, or were before somebody cut them away. Then the picture of what's gone, three bytes for every cell, and
-# which of the steps leads from each to the rock it goes by, and how far that really is.
-var _whole := PackedByteArray()
+# Everything that has been cut away, and how high the cliffs are, two bytes for every cell.
+var _hollows: Hollows
 var _cuts := PackedByteArray()
-var _homes := PackedByteArray()
-var _ways := PackedVector2Array()
 var _lids: ImageTexture
-# How many of the holes are in there by now, and how many of the pits the ground has.
-var _holed := 0
+var _edges: ImageTexture
+# How many of the pits the ground has by now.
 var _pitted := 0
 # Where the ground is being built anew.
 var _mended: Array[Rect2i] = []
@@ -366,13 +349,10 @@ func _start() -> void:
 	_origin = ground.origin
 	_state.resize(_grid.x * _grid.y)
 	_cliffs.resize(_grid.x * _grid.y)
-	_whole.resize(_grid.x * _grid.y)
-	_cuts.resize(_grid.x * _grid.y * 3)
-	_homes.resize(_grid.x * _grid.y)
-	_homes.fill(UNKNOWN)
-	_ways.resize(_grid.x * _grid.y)
+	_cuts.resize(_grid.x * _grid.y * 2)
+	_hollows = Hollows.new(ground)
 	_lids = null
-	_holed = 0
+	_edges = null
 	_pitted = relief.pits.size()
 	_mended.clear()
 	_keen.clear()
@@ -392,10 +372,10 @@ func _start() -> void:
 		_pieces.append(_make_piece())
 	for i: int in _pieces.size():
 		_pieces[i].visible = i < pieces
-	for todo: Callable in [_fill, _split, _level, _keep, _square, _sort, _narrow, _seek]:
-		if todo == _square:
+	for todo: Callable in [_hollows.fill, _split, _level, _keep, _hollows.mop, _sort, _narrow, _seek]:
+		if todo == _hollows.mop:
 			for i: int in ceili(ground.holes.size() / float(HOLES)):
-				_jobs.append(_cut_next)
+				_jobs.append(_hollows.cut_next.bind(HOLES))
 		elif todo == _seek:
 			_jobs.append(_sink.bind(Rect2(-_size, _size * 3.0)))
 			if Look.hills == 2:
@@ -436,16 +416,6 @@ func _start() -> void:
 	_jobs.append(_show)
 
 
-# Which cells are rock or were once, and which of them are gone.
-func _fill(area: Rect2i) -> void:
-	var cells := relief.ground.cells
-	var scars := relief.ground.scars
-	for i: int in range(area.position.y * _grid.x, area.end.y * _grid.x):
-		var holds := Relief._HOLDS[cells[i]]
-		_whole[i] = holds | scars[i]
-		_cuts[3 * i] = BARE_ROCK if scars[i] and not holds else FAR
-
-
 # How high the cliffs really are in an area of cells. It may reach over the seams, like all the areas here.
 func _level(area: Rect2i) -> void:
 	var heights := relief.heights
@@ -456,7 +426,7 @@ func _level(area: Rect2i) -> void:
 		for column: int in range(area.position.x, area.end.x):
 			var here := line + posmod(column, _grid.x)
 			var across := below + posmod(column + 1, _grid.x)
-			_cuts[3 * here + 1] = roundi((heights[here] - hills[here] + heights[across] - hills[across]) * 0.5 * FINE)
+			_cuts[2 * here] = roundi((heights[here] - hills[here] + heights[across] - hills[across]) * 0.5 * FINE)
 
 
 # And how high they are for the facets.
@@ -466,142 +436,31 @@ func _keep(area: Rect2i) -> void:
 		var below := posmod(row + 1, _grid.y) * _grid.x
 		for column: int in range(area.position.x, area.end.x):
 			var here := line + posmod(column, _grid.x)
-			_cuts[3 * here + 2] = roundi((_cliffs[here] + _cliffs[below + posmod(column + 1, _grid.x)]) * 0.5 * FINE)
+			_cuts[2 * here + 1] = roundi((_cliffs[here] + _cliffs[below + posmod(column + 1, _grid.x)]) * 0.5 * FINE)
 
 
-func _cut_next() -> void:
-	for i: int in mini(HOLES, relief.ground.holes.size() - _holed):
-		_cut(relief.ground.holes[_holed])
-		_holed += 1
-
-
-# Every cell round a hole gets to know how far its edge is. One in front of the rock goes by the rock behind it, so a bite out
-# of the edge of a rock is open all the way down.
-func _cut(hole: Ground.Hole) -> void:
-	var cells := relief.ground.cells
-	var radius := hole.radius / CELL
-	var tough := radius * hole.shares[Ground.ROCK]
-	# From here on every cell is where its middle is.
-	var at := (hole.at - _origin) / CELL - Vector2.ONE * 0.5
-	var reach := Vector2.ONE * (radius + BEHIND)
-	var from := Vector2i((at - reach).ceil())
-	var to := Vector2i((at + reach).floor())
-	for y: int in range(from.y, to.y + 1):
-		var row := posmod(y, _grid.y)
-		for x: int in range(from.x, to.x + 1):
-			var column := posmod(x, _grid.x)
-			var cell := row * _grid.x + column
-			var off := Vector2(x, y) - at
-			var step := _homes[cell]
-			if step == UNKNOWN:
-				# Out in the open there's no use in looking for any rock.
-				var ahead := Vector2i((Vector2(x, y) - off.limit_length(3.0)).round())
-				if not (_whole[cell] or _cliffs[cell] > 0.0 or _cliffs[posmod(ahead.y, _grid.y) * _grid.x + posmod(ahead.x, _grid.x)] > 0.0):
-					continue
-				step = _find_home(column, row)
-			if step == NOWHERE:
-				continue
-			var home := cell
-			if step:
-				var way := _steps[step]
-				off += _ways[cell]
-				home = posmod(row + way.y, _grid.y) * _grid.x + posmod(column + way.x, _grid.x)
-			var away := off.length()
-			if away > radius + NEARBY:
-				continue
-			var past := 0.0
-			if Relief._HOLDS[cells[home]]:
-				# Rock that can't be cut stops right where it is.
-				var share := hole.shares[cells[home]]
-				past = maxf((away - radius * share) * CELL, 0.5) if share else maxf((away - radius) * CELL, CELL * 0.5)
-			elif away > radius:
-				continue
-			else:
-				# Hard rock gives up less, and it was that if there's still some right behind it.
-				var next := Vector2i((at + off * (1.0 + 1.0 / maxf(away, 0.1))).round())
-				var hard := away <= tough and cells[posmod(next.y, _grid.y) * _grid.x + posmod(next.x, _grid.x)] == Ground.ROCK
-				past = minf((away - (tough if hard else radius)) * CELL, -0.5)
-			_cuts[3 * cell] = mini(_cuts[3 * cell], clampi(roundi(past * 8.0) + RIM, 0, FAR))
-
-
-# Rock that has gone without a hole had to make way for something, and its edge runs right along the cells.
-func _square(area: Rect2i) -> void:
-	for row: int in range(area.position.y, area.end.y):
-		for column: int in range(area.position.x, area.end.x):
-			var cell := row * _grid.x + column
-			if _cuts[3 * cell] != BARE_ROCK:
-				continue
-			_cuts[3 * cell] = SQUARE
-			for way: Vector2i in _steps:
-				var across := posmod(column + way.x, _grid.x)
-				var down := posmod(row + way.y, _grid.y)
-				var near := down * _grid.x + across
-				if _whole[near]:
-					if Relief._HOLDS[relief.ground.cells[near]] and maxi(absi(way.x), absi(way.y)) == 1:
-						_cuts[3 * near] = mini(_cuts[3 * near], BESIDE)
-					continue
-				var step := _homes[near]
-				if step == UNKNOWN:
-					step = _find_home(across, down)
-				if step != NOWHERE and _steps[step] == -way:
-					_cuts[3 * near] = mini(_cuts[3 * near], SQUARE)
-
-
-# Which of the steps leads from a cell to the rock it goes by. That's itself, or the nearest if it's in front of the rock. What's
-# about as near counts for how far that is, so it goes straight ahead even where the edge of the rock runs at an angle.
-func _find_home(column: int, row: int) -> int:
-	var cell := row * _grid.x + column
-	var step := NOWHERE
-	if _whole[cell]:
-		step = 0
-	else:
-		var least := INF
-		var sum := Vector2.ZERO
-		var all := 0.0
-		for i: int in range(1, _steps.size()):
-			var way := _steps[i]
-			var span := way.length()
-			if span >= least + 1.0:
-				break
-			if _whole[posmod(row + way.y, _grid.y) * _grid.x + posmod(column + way.x, _grid.x)]:
-				if step == NOWHERE:
-					step = i
-					least = span
-				var share := least + 1.0 - span
-				sum += way * share
-				all += share
-		if all:
-			_ways[cell] = sum / all
-	_homes[cell] = step
-	return step
-
-
-# Some rock has gone, and it shows at once. Whatever isn't scarred has fallen out of the rock as a whole, so nothing right
-# beside it had to make way.
+# Some rock has gone, and it shows at once.
 func _dig() -> void:
-	var ground := relief.ground
 	for area: Rect2i in relief.changes:
 		_level(area.grow(1))
-		for row: int in range(area.position.y, area.end.y):
-			for column: int in range(area.position.x, area.end.x):
-				var cell := row * _grid.x + column
-				if _whole[cell] and not Relief._HOLDS[ground.cells[cell]] and _cuts[3 * cell] >= RIM:
-					_cuts[3 * cell] = BARE_ROCK if ground.scars[cell] else SQUARE
-	while _holed < ground.holes.size():
-		_cut_next()
+		_hollows.note(area)
 	for area: Rect2i in relief.changes:
-		_square(area)
+		_hollows.mop(area)
 	relief.changes.clear()
 	_print()
 
 
 func _print() -> void:
-	var image := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGB8, _cuts)
+	var image := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RG8, _cuts)
+	var other := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGBAH, _hollows.rims)
 	if _lids:
 		_lids.update(image)
+		_edges.update(other)
 	else:
 		_lids = ImageTexture.create_from_image(image)
+		_edges = ImageTexture.create_from_image(other)
 		_ink.set_shader_parameter(&"cuts", _lids)
+		_ink.set_shader_parameter(&"rims", _edges)
 
 
 # A pit has opened, so the ground round it has to be built anew.
@@ -667,7 +526,7 @@ func _rebuild() -> void:
 
 # How high the cliffs in an area would be if nobody had ever cut into them.
 func _split(area: Rect2i) -> void:
-	var sums := relief._add_up(_whole, Relief._plain, area)
+	var sums := relief._add_up(_hollows.whole, Relief._plain, area)
 	var index := 0
 	for row: int in range(area.position.y, area.end.y):
 		var line := posmod(row, _grid.y) * _grid.x
@@ -1197,17 +1056,6 @@ static func _order_laps() -> Array[Vector2i]:
 			(near if absi(x) < 2 and y > -2 else far).append(Vector2i(x, y))
 	near.append_array(far)
 	return near
-
-
-static func _order_steps() -> Array[Vector2i]:
-	var steps: Array[Vector2i] = []
-	var most := int(BEHIND)
-	for y: int in range(-most, most + 1):
-		for x: int in range(-most, most + 1):
-			if Vector2(x, y).length() < BEHIND:
-				steps.append(Vector2i(x, y))
-	steps.sort_custom(func(one: Vector2i, other: Vector2i) -> bool: return one.length_squared() < other.length_squared())
-	return steps
 
 
 # Where a river could go: over low ground, away from the hills if there's room, and never straight for long. It runs across

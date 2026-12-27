@@ -239,6 +239,7 @@ const DAY := {
 	# colour out of the light and lift what the sky adds to it. Shadow is what's left of one below somebody, and glint the
 	# ripples on the water. Chasm is the side of a pit from its edge down, with how far down each layer goes as a share,
 	# abyss its floor, gloom what's left there out of the sun, and brink the line round it, with how wide that is in pixels.
+	# Hem is how much of the light on the front edge of a hole goes on all the way round it.
 	"lying": {
 		"low": Color("f5ae7c"),
 		"top": Color("fee7b6"),
@@ -252,6 +253,7 @@ const DAY := {
 		"abyss": Color("52288a"),
 		"gloom": Vector3(0.62, 0.5, 0.8),
 		"brink": Color("fbd3a2", 3.0),
+		"hem": 0.0,
 		"sunny": Vector3(0.55, 0.16, 0.82),
 		"shady": Vector3(0.97, -0.24, 0.55),
 		"shade": Color(0.52, 0.32, 0.6),
@@ -424,6 +426,7 @@ const NIGHT := {
 		"abyss": Color("1c0a54"),
 		"gloom": Vector3(0.6, 0.55, 0.8),
 		"brink": Color("a450c0", 3.0),
+		"hem": 1.0,
 		"sunny": Vector3(0.55, 0.16, 0.82),
 		"shady": Vector3(0.97, -0.24, 0.55),
 		"shade": Color(0.42, 0.36, 0.66),
