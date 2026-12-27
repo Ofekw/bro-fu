@@ -1,0 +1,14 @@
+{
+ "on": "linux",
+ "minutes": 40,
+ "commands": [
+  [
+   "python",
+   "tools\\odds.py",
+   "OUT",
+   "--rounds=3000",
+   "--seed=101"
+  ]
+ ],
+ "revs": {}
+}

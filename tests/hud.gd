@@ -4412,11 +4412,11 @@ func _kit_buttons() -> void:
 	_open_air(0, false, true)
 	var labels := []
 	game.controls.seats[0].layout.reset()
-	for perk: Perks.Perk in [Perks.Perk.GIANT, Perks.Perk.RETURN, Perks.Perk.TWIN]:
+	for perk: Perks.Perk in [Perks.Perk.GIANT, Perks.Perk.HOOK, Perks.Perk.TWIN]:
 		var button := Pause._button(game.controls.seats[0], perk)
 		labels.append(button.label if button else "")
 	if labels != ["B", "Y", ""]:
-		_fail("GIANT works with B, RETURN with Y and TWIN by itself, not with %s" % [labels])
+		_fail("GIANT works with B, HOOK with Y and TWIN by itself, not with %s" % [labels])
 	game.controls.seats[0].assign(Controls.CPU)
 	if Pause._button(game.controls.seats[0], Perks.Perk.GIANT):
 		_fail("A computer needs no button")

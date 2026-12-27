@@ -12,21 +12,19 @@ const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 
-enum Perk { DOUBLE, TWIN, GIANT, SPLIT, RETURN, BOUNCE, PIERCE, BLAST }
+enum Perk { DOUBLE, TWIN, GIANT, SPLIT, HOOK, BOUNCE, PIERCE, BLAST }
 
-const NAMES: Array[String] = ["DOUBLE", "TWIN", "GIANT", "SPLIT", "RETURN", "BOUNCE", "PIERCE", "BLAST"]
+const NAMES: Array[String] = ["DOUBLE", "TWIN", "GIANT", "SPLIT", "HOOK", "BOUNCE", "PIERCE", "BLAST"]
 const HINTS: Array[String] = [
 	"HITS IN FRONT AND BEHIND. SPINS WHEN THROWN.",
 	"TWO SWORDS. THROW ONE, KEEP ONE.",
 	"HUGE. HITS FROM FAR AWAY, SWINGS SLOWLY.",
 	"ONE THROW IS THREE.",
-	"COMES BACK BY ITSELF. THROW AGAIN TO CALL IT.",
+	"DRAGS WHOEVER IT HITS TO YOUR FEET.",
 	"BOUNCES THREE TIMES, TOWARDS SOMEBODY.",
 	"NOTHING STOPS IT BUT BLUE ROCK.",
-	"BLOWS UP WHERE IT STICKS. THROW AGAIN TO SET IT OFF.",
+	"BLOWS UP WHERE IT STICKS. TAP THROW TO SET IT OFF.",
 ]
-# Together these two do more than what the lines above say.
-const HINT_BOTH := "BLOWS UP WHERE IT TURNS ROUND. THROW AGAIN FOR BOTH AT ONCE."
 ## The button that shows what each of them does, as its row in Bindings.ACTIONS: 4 is for slashing and 6 for throwing. Two
 ## swords speak for themselves.
 const BUTTONS: Array[int] = [4, -1, 4, 6, 6, 6, 6, 6]
@@ -47,21 +45,22 @@ const SPREAD := 0.16
 const FORK_ARC := 1.45
 const FORK_REACH := 1.15
 const PRONG := 0.6
-# How long one flies out before it turns round in the air, how long it sticks before it starts for home, how hard it's
-# pulled there, and how much faster than on its way out it gets.
-const OUT := 0.36
-const PAUSE := 0.16
-const PULL := 6500.0
-const HOME := 1.15
-# One that somebody has knocked out of their hand lies there for this long before it comes back. Whoever runs for it is faster.
-const LOST_PAUSE := 1.7
+# How far aside of its way home a hook still goes for somebody. Whoever hangs on it comes off if they fall this far behind. Its
+# owner has it back a little before they're there, so they go on at this speed until they're this close. How long nothing can hurt
+# them then, so that both have to be quick, and how wide a tunnel a piercing one makes for them.
+const FISHES := 90.0
+const LINE := 60.0
+const REELS := 1100.0
+const FEET := 34.0
+const GRACE := 0.14
+const TUNNEL := 24.0
 const BOUNCES := 3
 # It gets this much faster with each of them, unless it skips over the ground.
 const BOUNCY := 1.12
 # How far each of them turns it towards somebody it can see from there, and how far away they may be.
 const SEEK := 0.9
 const SIGHT := 520.0
-# If there's nobody, it comes back to its owner from up to this far aside, like a ball off a wall.
+# If there's nobody, it goes for its owner from up to this far aside, like a ball off a wall.
 const HOMEWARD := 1.4
 # A needle is faster, and longer than an ordinary beam. Nothing stops it, so it drops this much sooner, or it would be too
 # far away to fetch.
@@ -75,11 +74,9 @@ const AHEAD := 8.0
 const ROOF := 28.0
 # Once it hasn't met any rock for this far it's through, and one that also bounces turns to somebody it can see from there.
 const THROUGH := 40.0
-## How long it hums before it blows up, and how far that reaches. One that comes back blows up where it turns round, and hums
-## for this long on its way there. One that somebody has lost hums for longer, so that whoever knocked it away can get out of
-## there.
+## How long it hums before it blows up, and how far that reaches. One that somebody has lost hums for longer, so that whoever
+## knocked it away can get out of there.
 const FUSE := 0.35
-const FUSE_OUT := 0.2
 const FUSE_LOST := 0.8
 const BLAST := 80.0
 const GIANT_BLAST := 1.3
@@ -137,7 +134,6 @@ class Prize:
 # What a sword that has left its owner's hand has been through.
 class Trip:
 	var bounces := 0
-	var homing := false
 	# It hasn't blown up yet since it was thrown.
 	var loaded := false
 	# Nobody has thrown it: it was knocked out of their hand, by somebody it doesn't touch before it has bounced.
@@ -145,19 +141,19 @@ class Trip:
 	var spares := -1
 	# The beams on its sides have flown off.
 	var split := false
+
 	# Where rock was last in its way, and whether it has gone through some since it last turned.
 	var met := Vector2.INF
 	var dug := false
 
 
-## A sword that's about to blow up, where it has stuck or wherever it has got to by then.
+## A sword that's about to blow up, where it has stuck.
 class Fuse:
 	var sword: Sword
 	var at: Vector2
 	var left := FUSE
 	var whole := FUSE
 	var reach: float
-	var flies := false
 
 	func _init(what: Sword, where: Vector2, how_far: float) -> void:
 		sword = what
@@ -176,6 +172,8 @@ class Walk:
 var kits: Dictionary[int, Array] = {}
 var prize: Prize
 var fuses: Array[Fuse] = []
+## Who hangs on a hook, by player, and on which sword.
+var hooked: Dictionary[int, Sword] = {}
 # The match holds on to this, so this can't hold on to the match.
 var _match: WeakRef
 var _dice := RandomNumberGenerator.new()
@@ -197,9 +195,10 @@ var _best := -INF
 var _world := Rules.World.NORMAL
 
 
-## What a power-up does for somebody who carries these.
-static func hint(perk: int, kit: Array) -> String:
-	return HINT_BOTH if perk == Perk.BLAST and Perk.RETURN in kit else HINTS[perk]
+
+## What a power-up does.
+static func hint(perk: int, _kit: Array = []) -> String:
+	return HINTS[perk]
 
 
 func _init(bout: Series = null) -> void:
@@ -229,6 +228,7 @@ func open() -> void:
 	var bout := _bout()
 	_trips.clear()
 	fuses.clear()
+	hooked.clear()
 	_put_back()
 	_to_come = PRIZES
 	_next_in = FIRST
@@ -241,10 +241,6 @@ func open() -> void:
 	for body: Fighter in bout.fighters:
 		outfit(body)
 
-
-## Whether somebody's sword will be back in a moment without them doing anything.
-func brings_back(body: Fighter) -> bool:
-	return body.has(Perk.RETURN) and _trips.has(body.sword) and not _trips[body.sword].lost
 
 
 ## Give somebody a power-up. One they have already counts as new again.
@@ -359,32 +355,38 @@ func looks(sword: Sword) -> Array:
 	return kit
 
 
+
 ## A sword in the air is about to move.
-func fly(sword: Sword, dt: float) -> void:
-	if not sword.hot or sword.spare or sword.called:
+func fly(sword: Sword, _dt: float) -> void:
+	if not sword.hot or sword.spare:
 		return
-	var kit := kits[sword.owner]
+	if sword.called:
+		if Perk.PIERCE in kits[sword.owner]:
+			_tunnel(sword, sword.pos, sword.velocity.normalized(), sword.hole)
+		return
 	var trip := _trip(sword)
 	if trip.dug and sword.stage.delta(trip.met, sword.pos).length() > THROUGH:
 		trip.dug = false
 		_hunt(sword)
-	if Perk.RETURN not in kit:
-		return
-	var body := _body(sword.owner)
-	if sword.by != sword.owner or body.hp <= 0 or body.sword.golden:
-		# Somebody has sent it back, or there's nobody to come back to, or they have no hand free. So it flies like any other.
-		if trip.homing:
-			trip.homing = false
-			_fit(sword, kit)
-		return
-	if not trip.homing:
-		if trip.loaded and Perk.BLAST in kit and sword.age >= OUT - FUSE_OUT:
-			_light(sword, sword.pos, FUSE_OUT)
-		if sword.age < OUT:
-			return
-		_turn_home(sword)
-	var way := sword.stage.delta(sword.pos, body.center()).normalized()
-	sword.velocity = sword.velocity.move_toward(way * sword.speed * HOME, PULL * dt)
+
+
+## Where a sword that's been called goes next, if its owner is here. A hook goes fishing: it takes everybody along who still has a
+## sword and is roughly in between, one after the other. For anybody else it doesn't go out of its way, because a cut is the end of them.
+func goes(sword: Sword, home: Vector2) -> Vector2:
+	if not sword.hot or not _hooks(sword) or not _bout().only_disarms():
+		return home
+	var bout := _bout()
+	var way := sword.stage.delta(sword.pos, home)
+	var least := way.length()
+	var next := home
+	for body: Fighter in bout.fighters:
+		if body.hp <= 0 or body.side == bout.side_of(sword.owner) or sword.has_cut(body.id) or not body.sword.in_hand():
+			continue
+		var gap := sword.stage.delta(sword.pos, body.center())
+		if gap.dot(way) > 0.0 and gap.length() < least and absf(gap.cross(way.normalized())) < FISHES:
+			least = gap.length()
+			next = body.center()
+	return next
 
 
 ## A deadly sword has run into something here, and [param normal] is the way out of it, or nothing if it has come down onto
@@ -414,6 +416,9 @@ func rock(sword: Sword, at: Vector2, normal: Vector2) -> bool:
 
 ## A sword in the air has knocked another one out of somebody's hand. Return true if it flies on instead of dropping there.
 func rebound(sword: Sword, rival: Fighter) -> bool:
+	if _bites(sword):
+		_turn_back(sword, rival)
+		return true
 	if sword.spare:
 		return false
 	if Perk.PIERCE in kits[sword.owner]:
@@ -422,10 +427,6 @@ func rebound(sword: Sword, rival: Fighter) -> bool:
 	if _bounces(sword):
 		var normal := sword.stage.delta(rival.center(), sword.pos).normalized()
 		_ricochet(sword, sword.pos, normal if normal.dot(sword.velocity) < 0.0 else -sword.velocity.normalized())
-		return true
-	if _comes_back(sword):
-		if not _trip(sword).homing:
-			_turn_home(sword, true)
 		return true
 	return false
 
@@ -444,10 +445,6 @@ func land(sword: Sword) -> void:
 
 func _arrive(sword: Sword) -> void:
 	var trip := _trip(sword)
-	if trip.homing:
-		# Something was in its way home. It starts again as soon as nothing is.
-		trip.homing = false
-		_fit(sword, kits[sword.owner])
 	if Perk.BLAST not in kits[sword.owner]:
 		return
 	# In front of what it's stuck in, or the rock would swallow it all.
@@ -460,8 +457,9 @@ func _arrive(sword: Sword) -> void:
 
 
 ## A sword has knocked somebody out or taken theirs from them, with a slash or in the air.
-func cut(_sword: Sword, _rival: Fighter) -> void:
-	pass
+func cut(sword: Sword, rival: Fighter) -> void:
+	if sword.called and rival.hp > 0 and _hooks(sword):
+		_catch(sword, rival)
 
 
 ## This sword of somebody's has just been knocked out of their hand, instead of them.
@@ -517,30 +515,33 @@ func punch(_body_: Fighter, _rival: Fighter) -> void:
 
 ## Someone has pressed Throw while their sword is away, and let go of it again. Return true if that did something.
 func whistle(body: Fighter) -> bool:
+	if not body.has(Perk.BLAST):
+		return false
 	var did := false
 	for sword: Sword in _bout().swords.duplicate():
 		if sword.owner != body.id or sword.by != body.id or sword.spare or not sword.hot:
 			continue
 		var trip := _trip(sword)
-		if body.has(Perk.BLAST) and (trip.loaded or hums(sword)):
+		if trip.loaded or hums(sword):
 			# Right where it is.
 			trip.loaded = false
 			_put_out(sword)
 			_blow_up(Fuse.new(sword, sword.pos, _reach_of_blast(sword)))
-			did = true
-			if not body.has(Perk.RETURN):
-				sword.drop()
-		if body.has(Perk.RETURN) and not trip.homing and not trip.lost:
-			_turn_home(sword, true)
+			sword.drop()
 			did = true
 	return did
 
 
 ## Somebody has called the sword they've thrown, and it's about to set out for them. Whatever it was up to is over.
 func called(sword: Sword) -> void:
-	_trip(sword).homing = false
 	_put_out(sword)
 	_fit(sword, kits[sword.owner])
+	if not _hooks(sword):
+		return
+	# The beams on its sides can catch somebody as well, as long as they're still in the air.
+	for extra: Sword in _bout().swords:
+		if extra.spare and extra.owner == sword.owner and extra.by == sword.owner and extra.hot and not extra.called:
+			extra.call_home(true)
 
 
 ## A sword, a fist or a pair of boots is about to get somebody. [param _how] is slash, sword, blast, punch or stomp. Return
@@ -557,7 +558,7 @@ func step(dt: float) -> void:
 	if not _match:
 		return
 	_burn_down(dt)
-	_come_home()
+	_reel_in(dt)
 	_tidy()
 	if _bout().phase == Series.Phase.PLAY:
 		_offer(dt)
@@ -590,8 +591,7 @@ static func _is_bedrock(stage: Arena, at: Vector2, way: Vector2) -> bool:
 
 # Whether it bounces off whatever it hits next.
 func _bounces(sword: Sword) -> bool:
-	var trip := _trip(sword)
-	return Perk.BOUNCE in kits[sword.owner] and trip.bounces < BOUNCES and not trip.homing
+	return Perk.BOUNCE in kits[sword.owner] and _trip(sword).bounces < BOUNCES
 
 
 func _ricochet(sword: Sword, at: Vector2, normal: Vector2) -> void:
@@ -608,11 +608,8 @@ func _ricochet(sword: Sword, at: Vector2, normal: Vector2) -> void:
 		sword.speed *= BOUNCY
 	else:
 		Slopes.skip(sword, trip.bounces)
-	var alone := _seek(sword, false) == sword.velocity.normalized()
 	sword.steer(_seek(sword, normal != Vector2.ZERO))
 	_bout().event.emit(&"ricochet", sword.owner, -1, at, trip.bounces)
-	if alone and _comes_back(sword):
-		_turn_home(sword, true)
 
 
 # One that goes through things can't bounce off them. Behind them it turns to somebody it can see from there instead.
@@ -651,52 +648,82 @@ func _seek(sword: Sword, may_return: bool) -> Vector2:
 	return best
 
 
-# Whether it has somebody to come back to, with a hand free for it. One that somebody has sent back belongs to them until it
-# sticks.
-func _comes_back(sword: Sword) -> bool:
-	var body := _body(sword.owner)
-	return Perk.RETURN in kits[sword.owner] and sword.by == sword.owner and body.hp > 0 and not body.sword.golden
+## Whether they're bringing in this rival right now.
+func reels(body: Fighter, rival: Fighter) -> bool:
+	return hooked.has(rival.id) and hooked[rival.id].owner == body.id
 
 
-func _turn_home(sword: Sword, at_once := false) -> void:
-	_trip(sword).homing = true
-	# Nothing pulls it down on its way.
-	sword.straight = INF
-	if at_once:
-		sword.velocity = sword.stage.delta(sword.pos, _body(sword.owner).center()).normalized() * sword.speed
-	_bout().event.emit(&"recall", sword.owner, -1, sword.pos, 0)
+func _hooks(sword: Sword) -> bool:
+	return Perk.HOOK in kits.get(sword.owner, [])
 
 
-# A sword that's stuck starts for its owner as soon as nothing is in the way.
-func _come_home() -> void:
+# Whether it's a hook on its way out, that takes whoever loses their sword to it home with it. The golden one doesn't, and neither
+# does one that a rival has sent back.
+func _bites(sword: Sword) -> bool:
+	return _hooks(sword) and sword.hot and not sword.called and sword.by == sword.owner and (sword.thrown or sword.spare) \
+			and _body(sword.owner).hp > 0
+
+
+# It has got somebody, so there's nothing left to do out there.
+func _turn_back(sword: Sword, body: Fighter) -> void:
+	sword.call_home(true)
+	sword.mark(body.id)
+	_bout().event.emit(&"recall", sword.owner, -1, sword.pos, 1)
+
+
+func _catch(sword: Sword, body: Fighter) -> void:
+	hooked[body.id] = sword
+	_bout().event.emit(&"hook", sword.owner, body.id, body.center(), 0)
+
+
+# Whoever hangs on a hook goes where it goes, until they're at its owner's feet. A dash gets them off it, and so does rock that holds
+# them back, unless the sword goes through that.
+func _reel_in(dt: float) -> void:
 	var bout := _bout()
-	for sword: Sword in bout.swords.duplicate():
-		if sword.owner < 0 or sword.in_hand() or sword.spare or Perk.RETURN not in kits[sword.owner]:
-			continue
-		var body := _body(sword.owner)
-		if body.sword.golden:
-			continue
-		if sword.state != Sword.State.STUCK or sword.age < (LOST_PAUSE if _trip(sword).lost else PAUSE) or body.hp <= 0 or body.daze > 0.0 or hums(sword):
-			continue
-		var from := sword.stage.wrap_point(sword.pos - sword.way * sword.length * 0.5)
-		var gap := sword.stage.delta(from, body.center())
-		if Perk.PIERCE not in kits[sword.owner] and sword.stage.shot_cover(from, gap, 3.0).fraction <= 1:
-			continue
-		sword.fly(from, gap.normalized())
-		_turn_home(sword)
+	for id: int in hooked.keys():
+		var body := _body(id)
+		var sword := hooked[id]
+		var whose := _body(sword.owner)
+		var stage := sword.stage
+		var home := sword.in_hand() or sword not in bout.swords
+		# It comes hilt first, so the hook gets to them last.
+		var gap := stage.delta(body.center(), sword.point())
+		if home:
+			gap = stage.delta(body.center(), whose.center())
+			gap = gap.normalized() * maxf(0.0, gap.length() - FEET)
+		var there := home and gap.length() <= REELS * dt
+		var off := body.hp <= 0 or body.dash > 0.0 or whose.hp <= 0 or gap.length() > LINE + sword.length or not (home or sword.called)
+		if not off:
+			var travel := gap.limit_length(REELS * dt) if home else gap if gap.dot(sword.velocity) > 0.0 else Vector2.ZERO
+			if Perk.PIERCE in kits[sword.owner]:
+				_tunnel(sword, body.center(), travel.normalized(), TUNNEL)
+			off = body.haul(travel) < minf(1.0, travel.length()) and home
+		if there or off:
+			hooked.erase(id)
+			body.reel = 0.0
+			if not off:
+				# However much was left of it from the cut that took their sword.
+				body.protection = GRACE
+			bout.event.emit(&"unhook", sword.owner, id, body.center(), int(not off))
+
+
+# Rock makes way for whatever comes along here on its way back.
+func _tunnel(sword: Sword, at: Vector2, way: Vector2, wide: float) -> void:
+	var ahead := sword.stage.wrap_point(at + way * AHEAD)
+	if sword.stage.dig(ahead, wide, Arena.Ground.MAKE_WAY, sword.by):
+		_bout().event.emit(&"dig", sword.by, -1, ahead, roundi(wide))
 
 
 func _reach_of_blast(sword: Sword) -> float:
 	return BLAST * (GIANT_BLAST if Perk.GIANT in kits[sword.owner] else 1.0)
 
 
-# From now on it hums, and this soon it blows up. In the air that goes along with it.
+# From now on it hums, and this soon it blows up.
 func _light(sword: Sword, at: Vector2, left := FUSE) -> void:
 	_trip(sword).loaded = false
 	var fuse := Fuse.new(sword, at, _reach_of_blast(sword))
 	fuse.left = left
 	fuse.whole = left
-	fuse.flies = sword.hot
 	fuses.append(fuse)
 	_bout().event.emit(&"hum", sword.by, -1, at, roundi(fuse.reach))
 
@@ -713,9 +740,6 @@ func hums(sword: Sword) -> bool:
 func _burn_down(dt: float) -> void:
 	for fuse: Fuse in fuses.duplicate():
 		fuse.left -= dt
-		fuse.flies = fuse.flies and fuse.sword.hot
-		if fuse.flies:
-			fuse.at = fuse.sword.pos
 		if fuse.left <= 0.0:
 			fuses.erase(fuse)
 			_blow_up(fuse)
@@ -758,8 +782,8 @@ func _open_pit(fuse: Fuse) -> void:
 
 func _tidy() -> void:
 	var bout := _bout()
-	# One that's only light doesn't fall down once it has hit something.
-	bout.swords.assign(bout.swords.filter(func(sword: Sword) -> bool: return sword.hot or not sword.spare))
+	# One that's only light doesn't fall down once it has hit something, and nobody has a hand for it when it comes back.
+	bout.swords.assign(bout.swords.filter(func(sword: Sword) -> bool: return not sword.spare or (sword.hot and not _is_back(sword))))
 	for sword: Sword in _trips.keys():
 		if sword not in bout.swords:
 			_trips.erase(sword)
@@ -767,6 +791,10 @@ func _tidy() -> void:
 		# It's always the one in their hand that they use.
 		if body.other and body.other.in_hand() and not body.sword.in_hand():
 			_swap(body)
+
+
+func _is_back(sword: Sword) -> bool:
+	return sword.called and _body(sword.owner).gap(sword.pos) < Sword.FETCH
 
 
 # --- The prize -----------------------------------------------------------------------------------

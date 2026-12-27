@@ -99,13 +99,13 @@ const CRACKED := "\ue0ac"
 # A beam of light on a hilt, leaning like one in a hand, and the same one after somebody has thrown it.
 const SWORD := "\ue0af"
 const THROWN := "\ue0b0"
-# What the power-ups do to a sword: a blade at both ends, two of them, a huge one beside an ordinary one, one that becomes three, one
-# that comes back, off the walls, through them, and a bang.
+# What the power-ups do to a sword: a blade at both ends, two of them, a huge one beside an ordinary one, one that becomes three, a
+# hook for people, off the walls, through them, and a bang.
 const BOTH_WAYS := "\ue0c0"
 const PAIR := "\ue0c1"
 const HUGE := "\ue0c2"
 const FORK := "\ue0c3"
-const COMES_BACK := "\ue0c4"
+const HOOK := "\ue0c4"
 const RICOCHET := "\ue0c5"
 const THROUGH := "\ue0c6"
 const BANG := "\ue0c7"
@@ -116,7 +116,7 @@ const SWORD_MODES := [CROWN, SKULL, ROCK, GATE, SWORD]
 # One per world effect, in the order of Rules.World. Those the rules don't deal yet go last.
 const WORLDS := ["", BALLOON, WEIGHT, FLIP, WIND, HAZE, SWING, ROLL, TILT]
 # One per power-up of the sword game, in the order of Perks.Perk. Side by side in a fight, eight little swords all look the same.
-const PERKS := [BOTH_WAYS, PAIR, HUGE, FORK, COMES_BACK, RICOCHET, THROUGH, BANG]
+const PERKS := [BOTH_WAYS, PAIR, HUGE, FORK, HOOK, RICOCHET, THROUGH, BANG]
 # One per level of the computer players, in the order of Rules.Skill.
 const SKILLS := [CHILLER, TRY_HARD, CRACKED]
 # The same signs for rock that turns to the left. They're the others in a mirror, each with a letter of its own.
@@ -220,7 +220,7 @@ const CUTS := {
 	PAIR: "21,55 59,15 73,11 70,25 32,66 38,71 30,79 24,73 9,89 0,80 15,64 8,58 16,50;40,68 43,70 40,73 45,79 52,73 67,89 76,80 61,64 67,58 60,50 54,55 51,52 41,63 43,66;3,11 5,25 24,45 35,34 16,15",
 	HUGE: "34,67 34,26 54,0 74,26 74,67 84,67 84,78 63,78 63,100 44,100 44,78 24,78 24,67;5,81 5,56 10,49 15,56 15,81 20,81 20,86 13,86 13,96 7,96 7,86 0,86 0,81",
 	FORK: "77,11 50,15 56,20 31,43 0,43 0,57 31,57 56,80 50,85 77,89 71,63 66,69 53,57 76,57 76,65 98,50 76,35 76,43 53,43 66,31 71,37",
-	COMES_BACK: "42,23 52,22 62,26 68,34 69,44 66,53 59,60 48,63 32,63 32,47 0,70 32,93 32,77 50,77 66,73 79,62 85,45 82,28 71,14 55,7 38,8 23,18 15,32 28,39 34,28",
+	HOOK: "69,15 69,6 62,-1 53,-1 47,6 47,15 50,18 50,67 49,75 45,80 39,84 33,85 26,84 20,80 17,75 15,67 15,60 30,60 4,28 0,54 0,69 2,81 9,91 20,98 33,101 45,98 56,91 63,81 65,69 65,18|60,15 56,15 53,12 53,8 56,6 60,6 62,8 62,12",
 	RICOCHET: "80,43 81,9 48,19 58,27 37,53 12,17 0,25 37,79 70,36;77,81 77,91 10,91 10,81",
 	THROUGH: "0,43 0,57 66,57 66,73 97,50 66,27 66,43;44,65 44,98 25,98 25,65;44,2 44,35 25,35 25,2",
 	BANG: "44,1 52,31 73,17 63,41 95,43 66,55 83,74 58,68 62,99 44,74 29,94 30,68 0,77 23,55 0,44 25,41 12,12 37,31",

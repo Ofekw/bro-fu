@@ -39,8 +39,6 @@ const NEAR := 120.0
 const FAR := 440.0
 const CAREFREE := 0.3
 const SAFE := 180.0
-# One that comes back by itself never sticks anywhere for longer than this, unless there's a cliff in its way.
-const WAIT := 0.5
 # How close it has to be to run at somebody, how long it keeps that up, and where the dash comes in.
 const RUSH := 240.0
 const RUSH_TIME := 1.1
@@ -278,16 +276,15 @@ func _find_goal(game: Series, body: Fighter) -> Vector2:
 	if _habits.puzzled <= 0.0 and Habits.covets(game, body):
 		return game.job.sword.pos
 	if not body.sword.in_hand():
-		return body.sword.pos if _habits.puzzled <= 0.0 and not _comes_back(game, body) else Vector2.INF
+		return body.sword.pos if _habits.puzzled <= 0.0 and not _comes_back(body) else Vector2.INF
 	var prize := game.perks.prize if game.perks else null
 	if prize and (body.kit.size() < Perks.MOST or game.arena.delta(body.center(), prize.center()).length() < TREAT):
 		return prize.center()
 	return body.other.pos if body.other and not body.other.in_hand() else Vector2.INF
 
 
-func _comes_back(game: Series, body: Fighter) -> bool:
-	return body.sword.called or body.calling > 0.0 \
-			or (game.perks and game.perks.brings_back(body) and (body.sword.state == Sword.State.FLYING or body.sword.age < WAIT))
+func _comes_back(body: Fighter) -> bool:
+	return body.sword.called or body.calling > 0.0
 
 
 # Which way it's best to run, by what it's like a moment from now and a little later.
@@ -385,7 +382,7 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		_nerve = _among(NERVE) * _habits.patience
 		# From higher up a throw is faster and not so easy to stop.
 		var odds := _throws + 0.008 * maxf(0.0, above)
-		if (body.has(Perks.Perk.RETURN) and far > SAFE) or (body.other and body.other.in_hand()):
+		if body.other and body.other.in_hand():
 			odds += CAREFREE
 		# With the golden one it would only give it away.
 		if far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses and not body.sword.golden \
@@ -433,14 +430,14 @@ func _tosses(body: Fighter, seat: Controls.Seat, later: float) -> void:
 	_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05 * _habits.wild))
 	seat.aim = _aim
 	seat.button(Controls.THROW, true)
-	_deft = (body.has(Perks.Perk.BLAST) or body.has(Perks.Perk.RETURN)) and _dice.randf() < Habits.DEFT * _habits.sharp
+	_deft = body.has(Perks.Perk.BLAST) and _dice.randf() < Habits.DEFT * _habits.sharp
 
 
 # One cut is all it takes now, so there's no waiting. It throws if nothing's in the way, or gets between them and their sword.
 func _hunts(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _move != Move.HUNT:
 		_move = Move.HUNT
-		var carefree := body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand())
+		var carefree := body.other != null and body.other.in_hand()
 		_spear = _dice.randf() < _habits.tosses * (SPEAR + (CAREFREE if carefree else 0.0))
 	var arena := game.arena
 	var gap := arena.delta(body.center(), _rival.center())
@@ -568,7 +565,7 @@ func _dares(dt: float, body: Fighter, seat: Controls.Seat) -> bool:
 # else to get, it only has to keep out of everyone's way until then.
 func _fetches(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_move = Move.NONE
-	if _goal == Vector2.INF and _comes_back(game, body):
+	if _goal == Vector2.INF and _comes_back(body):
 		return
 	if _habits.puzzled > 0.0:
 		seat.button(Controls.JUMP, _habits.hops(body))

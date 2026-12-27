@@ -1713,7 +1713,7 @@ func _cross_blades() -> void:
 	for pair: Array in meetings:
 		var one: Fighter = pair[0]
 		var other: Fighter = pair[1]
-		var strong: Sword = perks.stronger(one.sword, other.sword) if perks and _only_disarms() else null
+		var strong: Sword = perks.stronger(one.sword, other.sword) if perks and only_disarms() else null
 		if strong:
 			# It goes right through the other one and knocks it out of their hand.
 			cut(strong, other if strong == one.sword else one, &"slash")
@@ -1745,7 +1745,7 @@ func _parry(body: Fighter, sword: Sword) -> void:
 
 
 # Whether a cut takes the sword out of a hand that holds one, and no more than that.
-func _only_disarms() -> bool:
+func only_disarms() -> bool:
 	return rules.disarms and (timed or elapsed < sudden)
 
 
@@ -1761,7 +1761,7 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 		return Fighter.Hit.ABSORB
 	if not way:
 		way = by.swing if means == &"slash" else sword.velocity.normalized()
-	if _only_disarms() and rival.hp > 0 and rival.sword.in_hand():
+	if only_disarms() and rival.hp > 0 and rival.sword.in_hand():
 		if _holds_on(sword, rival, by, means):
 			return Fighter.Hit.CLONK
 		return _disarm(sword, rival, by, means, way)
@@ -1887,7 +1887,8 @@ func _fly_swords(dt: float, live: bool) -> void:
 		if perks and sword.state == Sword.State.FLYING:
 			perks.fly(sword, dt)
 		if sword.called:
-			sword.come(fighters[players.find(sword.owner)].center(), dt)
+			var home := fighters[players.find(sword.owner)].center()
+			sword.come(perks.goes(sword, home) if perks else home, dt)
 			if sword.hot:
 				# No rock stops it, but people and other swords can be in its way.
 				out.append(sword)
@@ -1904,7 +1905,8 @@ func _fly_swords(dt: float, live: bool) -> void:
 	for i: int in out.size():
 		if live and out[i].hot:
 			_run_through(out[i])
-			if not out[i].hot:
+			# A hook that has just got somebody turns round, even right in front of a wall.
+			if not out[i].hot or out[i].called:
 				continue
 		if ends[i].is_finite():
 			_run_into(out[i], ends[i])

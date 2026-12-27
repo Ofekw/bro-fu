@@ -147,7 +147,7 @@ function fan(random, i) {
   return out;
 }
 
-// --- Return: a boomerang ---
+// --- Hook: it comes back ---
 
 /** Half a turn of a boomerang. The further off it is, the less there is of it. */
 function flap(random, off, up) {
@@ -317,7 +317,7 @@ const perk = (name, build, options = {}) => ({ name: `perk_${name}_1`, make: ran
 
 export default [
   perk("double", double, { dull }), perk("twin", twin), perk("giant", giant, { dull }), perk("split", split, { dull }),
-  perk("return", back, { dull }), perk("bounce", bounce, { dull }), perk("pierce", pierce, { dull }), perk("blast", blast, { dull }),
+  perk("hook", back, { dull }), perk("bounce", bounce, { dull }), perk("pierce", pierce, { dull }), perk("blast", blast, { dull }),
   ...[0, 1].map(i => ({ name: `whirl_${i + 1}`, make: random => whirl(random, i), dull })), ...takes("heft", 2, heft, { dull }), ...takes("fan", 2, fan, { dull }),
   ...takes("recall", 1, recall, { dull }), ...takes("ricochet", 2, ricochet, { dull }), ...takes("bore", 2, bore, { dull }),
   ...Object.entries(HUMS).flatMap(([name, seconds]) => takes(name, 1, () => charge(seconds), { dull })),

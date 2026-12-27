@@ -694,7 +694,7 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 	rival.scale = model.scale
 	var said := PackedStringArray()
 	var turn := 0
-	for bout: Array in [[[], 0], [[Perk.DOUBLE], 0], [[Perk.GIANT], 0], [[Perk.TWIN], 0], [[Perk.RETURN], 0], [[Perk.TWIN, Perk.RETURN, Perk.GIANT], 0], [[], 50]]:
+	for bout: Array in [[[], 0], [[Perk.DOUBLE], 0], [[Perk.GIANT], 0], [[Perk.TWIN], 0], [[Perk.HOOK], 0], [[Perk.TWIN, Perk.HOOK, Perk.GIANT], 0], [[], 50]]:
 		var kit: Array = bout[0]
 		# How high a jump goes there.
 		var high: float = bout[1]
@@ -785,7 +785,7 @@ func _empower(which: int, problems: PackedStringArray) -> void:
 	var model: Node3D = Model.build(1, 0, which)
 	print("%s: how far his light gets at the end of a slash to the right, down right, down and so on, in px from his middle" % name)
 	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.GIANT, Perk.DOUBLE], [Perk.TWIN], [Perk.TWIN, Perk.DOUBLE, Perk.GIANT],
-			[Perk.SPLIT, Perk.RETURN, Perk.BLAST]]:
+			[Perk.SPLIT, Perk.HOOK, Perk.BLAST]]:
 		var title := "%s with %s" % [name, "+".join(kit.map(func(perk: int) -> String: return Perk.keys()[perk]))]
 		var both := Perk.TWIN not in kit and (Perk.DOUBLE in kit or Perk.GIANT in kit)
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
