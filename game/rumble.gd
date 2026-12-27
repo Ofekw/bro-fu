@@ -91,6 +91,8 @@ var _due := {}
 var _running := {}
 # Who has cut whom. The blow comes once the picture moves on.
 var _cuts: Array[Vector2i] = []
+# Whether the canyon has hit something since it began to turn.
+var _banged := false
 # Who gets the switch for the next gun, and how long until it's there.
 var _next := -1
 var _flies := 0.0
@@ -112,7 +114,13 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_feel(target, TAP)
 			_cuts.append(Vector2i(actor, target))
 			return
-		&"turned" when value == Rules.World.TILT: _everyone(FLAT)
+		&"world": _banged = false
+		# When the whole canyon falls over, it hits the ground before it has finished turning, and it locks upright before
+		# that too.
+		&"bang":
+			_banged = true
+			_everyone(FLAT if value else KNOCK)
+		&"turned" when _banged: pass
 		# The whole canyon locks into place, or something goes through it.
 		&"turned", &"blast", &"smash": _everyone(KNOCK)
 		&"beam": _everyone(KICK)

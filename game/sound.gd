@@ -132,6 +132,7 @@ const MIX := {
 	&"dive": [&"whistle", -7.0, 0.02],
 	&"stomp": [&"fist", -5.0, 0.04],
 	&"thud": [&"fist", -7.0, 0.04],
+	&"plop": [&"fist", -8.0, 0.04],
 	# A head that has been knocked off is a jack-in-the-box on its way home. It hops all the time, so only
 	# just, and coming home is the best news there is.
 	&"pop": [&"head", -5.0, 0.03],
@@ -319,6 +320,11 @@ const SHED_WAIT := 0.6
 const BORE_GAP := 0.16
 const SAME_HUM := 0.1
 const SPARE_DB := -8.0
+# Once the canyon has fallen, everyone drops after it at the same time, within this long. They're heard one after the other,
+# each at a pitch of their own.
+const DROP_TIME := 0.5
+const PLOP_GAP := 0.035
+const PLOPS := [1.0, 1.12, 0.89, 1.26]
 # How close to a sword something has to happen to be its doing, in pixels.
 const ITS_DOING := 48.0
 # How long after the blow the first piece may be heard landing, how long after one the next may, and how fast it has to
@@ -553,6 +559,8 @@ var _clock := 0.0
 var _elapsed := 0.0
 # The last world there was, and how long it and the next prize had left a tick ago.
 var _world := Rules.World.NORMAL
+# How much longer whoever lands is coming down after the canyon.
+var _aloft := 0.0
 var _world_left := 0.0
 var _prize_left := 0.0
 var _music := Music.new()
@@ -734,6 +742,7 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 	if _series and _series.rules.swords and _duel(kind, actor, target, at, value):
 		return
 	match kind:
+		&"land" when _aloft > 0.0: _soon(&"plop", at, 0.0, PLOPS[actor % PLOPS.size()], actor * PLOP_GAP)
 		&"jump", &"flip", &"kick", &"land", &"launch", &"warp", &"crack", &"glass":
 			_soon(kind, at)
 		&"punch", &"clash", &"throw", &"clonk", &"stomp", &"thud":
@@ -839,11 +848,15 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				play(_named("stand", Rules.World, _world))
 			elif _turns(_world):
 				play(_of_world("world", _world), CENTRE, 0.0, TURN_BACK)
-		&"turned":
-			if _world == Rules.World.TILT:
-				# The song ran down while the canyon fell. Landing is its next first beat, and so is standing up again.
-				_music.go(value != 0)
-			play(_named("turned" if value or _world != Rules.World.TILT else "stood", Rules.World, _world))
+		&"bang":
+			# The song ran down while the canyon fell. Its next first beat is when the rock hits the ground, and so is
+			# when it locks upright again.
+			_music.go(value != 0)
+			play(&"turned_tilt" if value else &"stood_tilt")
+		&"turned" when _world == Rules.World.TILT:
+			# The bang has been, but it left everyone hanging in the air.
+			_aloft = DROP_TIME if value else 0.0
+		&"turned": play(_named("turned", Rules.World, _world))
 		&"cast", &"demo":
 			_late.erase(actor)
 			_shoot(value, at)
@@ -1291,6 +1304,7 @@ func _forget() -> void:
 	_answered.clear()
 	_second.clear()
 	_bored.clear()
+	_aloft = 0.0
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
@@ -1669,6 +1683,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_boom -= dt
 		_restless -= dt
 		_lock -= moved
+		_aloft -= moved
 		_awe -= dt
 		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
 		if _kills and moved:

@@ -4,6 +4,7 @@ extends Node
 # between fights, the band joins in for the fight, and a closing one when it's nearly over. Every fight starts
 # a phrase of its song, so "go" is always a downbeat, and so is the end of a match.
 
+const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -164,14 +165,20 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 	var menu := over or paused
 	var fight := not menu and series.phase == Series.Phase.PLAY
 	# Nobody can dance in mid-air, while the ground turns over or while it lies on its back. As it falls, the band
-	# falls with it.
+	# falls with it. Once it has hit the ground or stands, the song goes on, even if the rest of it takes longer.
 	var turn := series.arena.turn if fight else null
 	var falls := turn and series.arena.world == Rules.World.TILT
+	var hits := INF
+	if turn and turn.kind == Rules.World.TILT:
+		hits = ((Arena.SLAM if falls else Arena.STANDS) - turn.progress) * turn.length
+		if hits <= 0.0:
+			turn = null
+			falls = false
 	var band := fight and (falls or not turn and series.arena.world not in [Rules.World.FLOAT, Rules.World.TILT])
 	var calm := db_to_linear(MENU_DB if menu else FLOAT_DB if fight and not band else 0.0)
 	if not menu and series.phase == Series.Phase.RESULT and series.clock > series.intermission - LEAVE:
 		calm = 0.0
-	if turn and turn.kind == Rules.World.TILT and (1.0 - turn.progress) * turn.length < GONE:
+	if turn and hits < GONE:
 		calm = 0.0
 		band = false
 	if over and (_go or _song != BY_DAY):
@@ -181,7 +188,7 @@ func tick(dt: float, series: Series, paused: bool) -> void:
 		_play(calm, 1.0 if band else 0.0)
 	_go = false
 	if falls:
-		_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress)))
+		_set_speed(minf(_speed, lerpf(1.0, RUN_DOWN, turn.progress / Arena.SLAM)))
 	else:
 		_set_speed(move_toward(_speed, 1.0 if over else SPEEDS.get(series.arena.world, 1.0), dt))
 	for voice: AudioStreamPlayer in _sets[1 - _live]:

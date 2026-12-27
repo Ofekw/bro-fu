@@ -3,6 +3,7 @@ extends SceneTree
 # through it without a screen: every name needs its clip, nothing may break, and no match may come out
 # differently for being heard.
 
+const Arena = preload("res://game/arena.gd")
 const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
@@ -353,13 +354,16 @@ func _warnings() -> void:
 		sound.free()
 
 
-# The canyon falls onto its back, and the song runs down with it until it lands. That's the first beat of a phrase, and
-# so is standing up again. In between the band stays out.
+# The canyon falls onto its back, and the song runs down with it until it hits the ground. That's the first beat of a
+# phrase, and so is when it stands again. In between the band stays out. What's left of the turn after that changes nothing,
+# but then everyone drops after the canyon, one by one.
 func _tilts() -> void:
 	var inputs := Controls.new()
 	for i: int in 4:
 		inputs.seats[i].assign(i)
-	var game := Series.new(inputs, 108, Series.Mode.LAST, Rules.new())
+	var rules := Rules.new()
+	rules.restless = false
+	var game := Series.new(inputs, 108, Series.Mode.LAST, rules)
 	var ears := Ears.new()
 	root.add_child(ears)
 	game.event.connect(ears.event)
@@ -381,10 +385,12 @@ func _tilts() -> void:
 			game.arena.world_left = Series.HEADS_UP + STEP * 1.5
 			while not game.arena.turn:
 				run.call()
+		var first := &"world_tilt" if there else &"stand_tilt"
+		var last := &"turned_tilt" if there else &"stood_tilt"
 		var speeds: Array[float] = []
 		var heard := Vector2.ZERO
 		var before := Vector2.ZERO
-		while game.arena.turn:
+		while game.arena.turn and not ears.when(last):
 			before = heard
 			heard = run.call()
 			speeds.append(music.get(&"_speed"))
@@ -400,16 +406,24 @@ func _tilts() -> void:
 		var room := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music")) - Music.LEVEL
 		if not is_equal_approx(room, Music.DIP_DB if there else 0.0):
 			_fail("The song makes %.1f dB of room when the canyon %s" % [room, "lands" if there else "stands"])
-		var first := &"world_tilt" if there else &"stand_tilt"
-		var last := &"turned_tilt" if there else &"stood_tilt"
-		var wait := roundi(game.arena.FALL_TIME / STEP)
+		var wait := roundi(Arena.FALL_TIME * (Arena.SLAM if there else Arena.STANDS) / STEP)
 		if ears.when(first).size() != 1 or ears.when(last) != [ears.now] or absi(ears.now - ears.when(first)[0] - wait) > 1:
 			_fail("The canyon %s with %s" % ["falls" if there else "gets up", ears.told])
+		var over := 0
 		for i: int in 90:
 			var now: Vector2 = run.call()
-			if there and now.y > 0.0:
-				_fail("The band plays on while the canyon lies on its back")
+			if game.arena.turn:
+				over = ears.now + 1
+			elif ears.now == over and not there:
+				ears.event(&"land", 0, -1, Vector2(640, 400), 0) # That's only somebody who jumped.
+			if now.x == 0.0 or now.y != float(not there) or music.get(&"_speed") != 1.0:
+				_fail("%d ticks after the canyon %s, the song is at %s and %.2f" % [i + 1, "lands" if there else "stands", now, music.get(&"_speed")])
 				break
+		if ears.when(last).size() != 1:
+			_fail("The canyon %s more than once, on ticks %s" % ["lands" if there else "stands", ears.when(last)])
+		var drops: Array = ears.when(&"plop")
+		if drops.size() != 4 or drops[0] <= over and there or drops[-1] - drops[0] < 6 or drops[-1] - drops[0] > 9:
+			_fail("After the canyon has fallen by tick %d, everyone drops on ticks %s" % [over, drops])
 	if ears.when(&"omen_tilt").size() != 1 or ears.when(&"stand_tilt")[0] - ears.when(&"omen_tilt")[0] != roundi(Series.HEADS_UP / STEP):
 		_fail("The canyon warns that it's about to get up on tick %s, and does on %s" % [ears.when(&"omen_tilt"), ears.when(&"stand_tilt")])
 	ears.free()
@@ -1919,16 +1933,20 @@ func _rumbles() -> void:
 			_fail("Two %s that meet feel like %s" % ["swords" if swords else "fists", felt])
 		if play.call([[&"throw", 0, -1, swords]]).size() != swords:
 			_fail("A %s that's thrown feels like %s" % ["sword" if swords else "gun", felt])
-	# Everyone feels the canyon turn, and most of all when it lands on its back.
+	# Everyone feels the canyon turn, and most of all when it lands on its back. Then that was it, and the end of the turn
+	# adds nothing.
 	var hardest := []
-	for world: int in [Rules.World.SWING, Rules.World.TILT]:
-		if play.call([[&"turned", -1, -1, world]]).size() != 2:
+	for one: Array in [[&"turned", Rules.World.SWING], [&"bang", Rules.World.TILT], [&"bang", 0], [&"turned", Rules.World.SWING]]:
+		rumble.event(&"world", -1, -1, Vector2.ZERO, one[1])
+		if play.call([[one[0], -1, -1, one[1]]]).size() != 2:
 			_fail("Not everyone feels the canyon turn: %s" % felt)
 			return
 		hardest.append(felt[0][0].x)
-	if hardest[0] >= hardest[1]:
+		if one[0] == &"bang" and play.call([[&"turned", -1, -1, one[1]]]):
+			_fail("A canyon that has landed lands again in %s" % felt)
+	if hardest[1] <= maxf(hardest[0], hardest[2]):
 		_fail("The canyon lands on its back as softly as it turns: %s" % [hardest])
-	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"blast", &"double", &"slam", &"smash"]:
+	for kind: StringName in Rumble.FELT.keys() + [&"turned", &"bang", &"blast", &"double", &"slam", &"smash"]:
 		play.call([[kind, 0, 3]])
 		for pad: int in felt:
 			var lasts := 0.0

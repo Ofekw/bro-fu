@@ -2,10 +2,11 @@
 // cliff: a chain that takes the strain, runs out and drops it flat, and a winch that hauls it up until the latch
 // catches. Everyone hangs in the air meanwhile and nothing else can happen, so there's room for all of it.
 import { RATE, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing } from "../dsp.mjs";
-import { clunk, crack, lump, outdoors, snaps, thump } from "../parts.mjs";
+import { clunk, crack, lump, outdoors, snaps, takes, thump } from "../parts.mjs";
 import { WARNING, closer, pebbles } from "./worlds.mjs";
 
-const FALL = 0.9; // Arena.FALL_TIME
+const HITS = 0.55; // Arena.FALL_TIME * Arena.SLAM
+const STANDS = 0.99; // Arena.FALL_TIME * Arena.STANDS
 
 // Forged iron, so nothing in it is in tune with anything else.
 const FORGED = [[1, 1, 1], [1.63, 0.8, 0.95], [2.49, 0.72, 0.95], [3.84, 0.5, 0.75], [5.62, 0.36, 0.55], [8.1, 0.24, 0.4]];
@@ -39,19 +40,20 @@ function coming(random) {
 
 /** The chain runs out, faster and faster, and the wind comes up past everyone. Then not a sound, just before it lands. */
 function falling(random) {
-  const out = pair(FALL), end = 0.8, low = new Filter(), high = new Filter();
+  const out = pair(HITS), end = HITS - 0.09, low = new Filter(), high = new Filter();
   const rush = t => rise(end - t, 0.025);
   for (let at = 0, i = 0; at < end - 0.02; i++) {
     const near = at / end;
     place(out, link(random, mix(250, 560, near ** 1.2) * random.between(0.93, 1.07), mix(0.03, 0.012, near)), at, mix(0.75, 0.6, near) * random.between(0.75, 1), i % 2 ? 0.5 : -0.5);
-    at += random.between(0.86, 1.14) / mix(13, 62, near ** 0.8);
+    at += random.between(0.86, 1.14) / mix(18, 72, near ** 0.8);
   }
-  const wind = make(FALL, t => (low.step(random.noise(), mix(170, 620, (t / end) ** 1.6), 0.9).band * 1.2 + high.step(random.noise(), mix(500, 2300, (t / end) ** 1.5), 1.2).band * 0.55) * (t / end) ** 1.5);
+  const wind = make(HITS, t => (low.step(random.noise(), mix(170, 620, (t / end) ** 1.6), 0.9).band * 1.2 + high.step(random.noise(), mix(500, 2300, (t / end) ** 1.5), 1.2).band * 0.55) * (t / end) ** 1.5);
   blend(out, swing(wind, t => 0.5 * Math.sin(5 * t)), 0, 1.7);
   return out.map(side => shape(side, rush));
 }
 
-/** The biggest thing there is lies down flat: the ground, all the air under it, and what was left of the chain. */
+/** The biggest thing there is lies down flat: the ground, all the air under it, and what was left of the chain. Everyone
+ * still hangs in the air while it dies away. */
 function landing(random) {
   const out = pair(1.7);
   // Three of them, an octave apart. Small speakers can't play the lowest at all.
@@ -74,22 +76,32 @@ function landing(random) {
   return all;
 }
 
+/** Then they drop: first the feet, then everything else, like a sack of flour. */
+function plop(random) {
+  const out = blank(0.4), sit = 0.07 * random.between(0.9, 1.1), flour = new Filter();
+  add(out, thump(0.12, { floor: 165, drop: 190, sag: 30, hold: 0.004, tau: 0.018, push: 2.2, lean: 0.2 }), 0, 0.42);
+  add(out, clunk(random, 240, { tau: 0.008, bright: 0.25 }), 0, 0.25);
+  add(out, thump(0.26, { floor: 88, drop: 95, sag: 22, hold: 0.014, tau: 0.05, push: 3.4, lean: 0.4 }), sit, 0.9);
+  // All the air goes out of it.
+  return add(out, make(0.3, t => flour.step(random.noise(), 420 + 900 * fall(t, 0.07), 1.1).band * rise(t, 0.02) * fall(t - 0.02, 0.07) * rise(0.3 - t, 0.06)), sit, 1.5);
+}
+
 /** The winch hauls it up again, one tooth at a time, each quicker and higher than the last, and sand runs off it. */
 function standing(random) {
-  const out = pair(FALL), sand = new Filter();
-  for (let at = 0, i = 0; at < FALL - 0.03; i++) {
-    const near = at / FALL, tooth = blank(0.12), hz = mix(300, 640, near);
+  const out = pair(STANDS), sand = new Filter();
+  for (let at = 0, i = 0; at < STANDS - 0.03; i++) {
+    const near = at / STANDS, tooth = blank(0.12), hz = mix(300, 640, near);
     add(tooth, crack(random, { low: 1500, high: 6500, tau: 0.002, click: 0.6 }), 0, 0.9);
     add(tooth, clunk(random, hz, { tau: 0.016, bright: 0.9 }), 0, 0.9);
     add(tooth, link(random, hz * 0.55, 0.016), 0.004, 0.6);
     place(out, tooth, at, mix(0.6, 1, near), i % 2 ? 0.2 : -0.2);
     at += 1 / mix(11, 30, near);
   }
-  const strain = blank(FALL);
-  for (let at = 0; at < FALL - 0.02; at += random.between(0.93, 1.07) / mix(46, 118, (at / FALL) ** 1.3)) add(strain, make(0.003, t => random.noise() * fall(t, 0.0008)), at, random.between(0.6, 1));
-  place(out, shape(drive(scale(convolve(strain, ring(0.16, [[118, 0.02, 1], [236, 0.018, 1], [415, 0.014, 0.9], [790, 0.009, 0.7], [1430, 0.006, 0.5]])), 0.5), 2, 0.2), t => rise(t, 0.05) * mix(0.5, 1, t / FALL) * rise(FALL - t, 0.015)), 0, 0.7);
-  const runs = make(FALL, t => sand.step(random.noise(), 4200 - 1500 * t, 0.7).band * rise(t, 0.12) * rise(FALL - t, 0.2));
-  blend(out, swing(runs, t => mix(-0.5, 0.5, t / FALL)), 0, 0.28);
+  const strain = blank(STANDS);
+  for (let at = 0; at < STANDS - 0.02; at += random.between(0.93, 1.07) / mix(46, 118, (at / STANDS) ** 1.3)) add(strain, make(0.003, t => random.noise() * fall(t, 0.0008)), at, random.between(0.6, 1));
+  place(out, shape(drive(scale(convolve(strain, ring(0.16, [[118, 0.02, 1], [236, 0.018, 1], [415, 0.014, 0.9], [790, 0.009, 0.7], [1430, 0.006, 0.5]])), 0.5), 2, 0.2), t => rise(t, 0.05) * mix(0.5, 1, t / STANDS) * rise(STANDS - t, 0.015)), 0, 0.7);
+  const runs = make(STANDS, t => sand.step(random.noise(), 4200 - 1500 * t, 0.7).band * rise(t, 0.12) * rise(STANDS - t, 0.2));
+  blend(out, swing(runs, t => mix(-0.5, 0.5, t / STANDS)), 0, 0.28);
   return out;
 }
 
@@ -107,4 +119,7 @@ function latched(random) {
 
 const clip = (name, make) => ({ name: `${name}_1`, make, dull: true });
 
-export default [clip("omen_tilt", coming), clip("world_tilt", falling), clip("turned_tilt", landing), clip("stand_tilt", standing), clip("stood_tilt", latched)];
+export default [
+  clip("omen_tilt", coming), clip("world_tilt", falling), clip("turned_tilt", landing), ...takes("plop", 3, plop, { dull: true }),
+  clip("stand_tilt", standing), clip("stood_tilt", latched),
+];
