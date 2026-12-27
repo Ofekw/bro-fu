@@ -7,21 +7,23 @@ const Arena = preload("res://game/arena.gd")
 const Blade = preload("res://game/view/blade.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
+const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Perks = preload("res://game/perks.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
+const Type = preload("res://game/ui/type.gd")
 const Perk = Perks.Perk
 const SPARK := 0.2
 # How long an ordinary beam is, in pixels.
 const LIGHT := 34.0
 # How fast a double one turns in the air.
 const SPIN := 22.0
-# How long the light of a blast is there, and how big the plate behind a prize is and the sign on it.
+# How long the light of a blast is there, how big the plate behind a prize is, and how tall the sign on it.
 const FLASH := 0.16
 const PLATE := 21.0
-const SIGN := 39.0
+const SIGN := 31.0
 # How long each of the two rings takes that run outwards from a sword somebody has pointed out, how much later the second one starts,
 # how far they get, and how close to the edge of the picture they stay.
 const RUNS := 0.45
@@ -45,17 +47,11 @@ var _rings: Array[Vector4] = []
 var _blasts: Array[Array] = []
 # The swords somebody has just pointed out to their partner, and how long ago.
 var _pings: Dictionary[Sword, float] = {}
-# Every sword that has been drawn so far, by what's on it, in which order and whose it is, and the sign of every power-up.
+# Every sword that has been drawn so far, by what's on it, in which order and whose it is.
 var _swords: Dictionary[int, ArrayMesh] = {}
-var _signs: Array[ArrayMesh] = []
 # What flies beside one that splits, by whose it is and whether it's giant.
 var _beams: Dictionary[int, ArrayMesh] = {}
 var _clock := 0.0
-
-
-func _init() -> void:
-	for perk: int in Perk.size():
-		_signs.append(Blade.sign_of(perk as Perk, Look.PAPER))
 
 
 func show_match(bout: Series) -> void:
@@ -178,7 +174,7 @@ func _put(stage: Arena, at: Vector2) -> Vector2:
 	return _show(stage, at, stage.relief.at(at)) if stage.tilt > 0.0 else stage.on_screen(at)
 
 
-# A prize is the very sword it makes of yours, in nobody's color, on a dark plate that sways a little.
+# A prize is the sign for what it does to your sword, on a dark plate that sways a little.
 func _offer(stage: Arena, prize: Perks.Prize) -> void:
 	if not prize or stage.turn:
 		return
@@ -189,7 +185,9 @@ func _offer(stage: Arena, prize: Perks.Prize) -> void:
 	var size := zoom * pop * lerpf(0.4, 1.0, grown)
 	draw_circle(middle, (PLATE + 2.5) * size, Look.PAPER)
 	draw_circle(middle, PLATE * size, Look.INK)
-	draw_mesh(_signs[prize.perk], null, Transform2D(0, Vector2.ONE * SIGN * size, 0, middle))
+	draw_set_transform(middle, 0, Vector2.ONE * size)
+	Type.draw(self, Icon.perk(prize.perk), Vector2(0, -SIGN * 0.5), SIGN, Look.PAPER, Type.MID)
+	draw_set_transform(Vector2.ZERO)
 
 
 # The one in their right hand, and the other one behind them in their left.

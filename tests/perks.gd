@@ -10,6 +10,7 @@ const Blades = preload("res://game/view/blades.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Herald = preload("res://game/ui/herald.gd")
 const Perks = preload("res://game/perks.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -746,10 +747,15 @@ func _check_outlines() -> void:
 		var drawn := Blade.flat(kit, Color.RED).get_aabb()
 		if not Rect2(drawn.position.x, drawn.position.y, drawn.size.x, drawn.size.y).encloses(box):
 			_fail("%s is drawn as %s but goes from %s to %s" % [_names(kit), drawn, box.position, box.end])
+	# On its disc beside a player's number, a sign has less room than anywhere else.
 	for perk: int in Perk.size():
-		var drawn := Blade.sign_of(perk, Color.RED).get_aabb()
-		if maxf(drawn.position.abs()[drawn.position.abs().max_axis_index()], drawn.end.abs()[drawn.end.abs().max_axis_index()]) > 0.5 + Blade.GLOW:
-			_fail("The sign of %s doesn't fit into its circle: %s" % [Perks.NAMES[perk], drawn])
+		var glyph := Herald.Letters.glyph(Herald.Icon.perk(perk))
+		var far := 0.0
+		for piece: Herald.Letters.Piece in glyph.pieces:
+			for corner: Vector2 in piece.rings[0]:
+				far = maxf(far, corner.distance_to(Vector2(glyph.width, 100) * 0.5))
+		if not far or far * Herald.DRAWN > Herald.DARK * 0.5 - 1.0:
+			_fail("The sign of %s doesn't fit onto its disc: %.1f from the middle" % [Perks.NAMES[perk], far * Herald.DRAWN])
 
 
 # A sword that nobody holds is in its owner's colour, whatever's on it.

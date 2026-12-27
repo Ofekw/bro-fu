@@ -1,6 +1,6 @@
 ## Where the swords are that nobody holds. Each of them lies in a pool of its own light, wide and soft enough to find from the
 ## corner of the eye, and it breathes, because nothing else in the canyon does. A tall shaft of light over it helped nobody,
-## and a much smaller pool finds only half as many.
+## and a much smaller pool finds only half as many. It lies along the blade, or that would look like a line through a ball.
 extends "res://game/view/air.gd"
 
 const Fall = preload("res://game/view/fall.gd")
@@ -12,9 +12,10 @@ const Sword = preload("res://game/sword.gd")
 
 # Behind everybody, in front of the rock.
 const AHEAD := 0.6
-# How far the light reaches, how long one breath takes, how much further it gets then, and how long it takes to come up. A
-# sword that comes back by itself gets this long to do so first.
+# How far the light reaches, how much further along the blade than across it, how long one breath takes, how much further it gets
+# then, and how long it takes to come up. A sword that comes back by itself gets this long to do so first.
 const REACH := 36.0
+const LIES := Vector3(1.8, 0.75, 1.0)
 const BREATH := 0.9
 const SWELL := 0.22
 const RISES := 0.18
@@ -71,5 +72,6 @@ func _shine(sword: Sword, since: float) -> void:
 		return
 	var swell := 1.0 if _flat.still else 1.0 + SWELL * sin(_clock * TAU / BREATH)
 	var size := REACH * swell * smoothstep(0.0, RISES, since)
-	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 1.5):
-		_glows.put(Shots._at(Basis.IDENTITY, size, at), Color(GOLDEN if sword.golden else Roster.INKS[sword.owner], 1.0))
+	var along := Basis(Vector3.BACK, -sword.way.angle()) * Basis.from_scale(LIES)
+	for at: Vector2 in _flat.spots(Fall.seen(sword), REACH * 2.0):
+		_glows.put(Shots._at(along, size, at), Color(GOLDEN if sword.golden else Roster.INKS[sword.owner], 1.0))

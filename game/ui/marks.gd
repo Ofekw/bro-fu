@@ -500,6 +500,11 @@ func slot(id: int) -> Vector2:
 	return _marks[id].gun()
 
 
+## Where someone's marker is, with all that belongs to it right now.
+func tag(id: int) -> Rect2:
+	return _marks[id].box()
+
+
 ## Where the skulls are of whoever has just been knocked out.
 func skulls() -> Array[Rect2]:
 	var fresh: Array[Rect2] = []

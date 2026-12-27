@@ -131,6 +131,7 @@ func _run() -> void:
 	await _turn_ahead()
 	_falls_over()
 	_makes_way()
+	await _beside_their_number()
 	_which_way()
 	await _turning_rock()
 	for alone: bool in [false, true]:
@@ -619,7 +620,7 @@ func _who_did_it() -> void:
 	if bar < 60 or marks._marks[2].zoom < marks._marks[0].zoom * 1.5:
 		_fail("Beside the skull of someone the gold hit should be that gold, and all of it should stay big (%d pixels)" % bar)
 	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
-	herald.hear(&"perk", 0, fighters[0].center(), Series.Perks.Perk.BOUNCE)
+	_picks_up(herald, 0)
 	herald.tick(1.0 / 60, game.stage.camera.position)
 	var sign := herald.gifts[0].box()
 	if not sign.has_area() or sign.intersects(marks._marks[2].box()):
@@ -1731,7 +1732,7 @@ func _big_words() -> void:
 			if words:
 				herald.hear(&"omen", 1, from, Rules.World.HEAVY)
 			else:
-				herald.hear(&"perk", 1, from, Series.Perks.Perk.BOUNCE)
+				_picks_up(herald, 1)
 			herald.tick(STEP, eye)
 			var box := herald.box() if words else herald.gifts[0].box()
 			for body: Main.Fighter in bout.fighters:
@@ -1745,11 +1746,8 @@ func _big_words() -> void:
 		if herald.gifts[0].box() != sign:
 			_fail("What P2 has picked up should stay where it is while they run on")
 	herald.clear()
-	for perk: int in Series.Perks.NAMES.size():
-		herald.hear(&"perk", 1, from, perk)
-		herald.tick(0.5, eye)
-		if herald.gifts.size() != 1 or herald.gifts[0].words != Series.Perks.NAMES[perk] or herald._shapes["S%d" % perk].multimesh.visible_instance_count != 1:
-			_fail("Whoever picks up %s should see its sign and its name" % Series.Perks.NAMES[perk])
+	_picks_up(herald, 1)
+	herald.tick(0.5, eye)
 	game.stage.tick(0.0, true)
 	herald.tick(0.0, game.stage.camera.position)
 	var given := _painted(await _picture(), Rect2i(herald.gifts[0].box()), Main.Ui.Look.CREW[1][0], 8)
@@ -1764,7 +1762,7 @@ func _big_words() -> void:
 		if words:
 			herald.hear(&"omen", 1, from, Rules.World.HEAVY)
 		else:
-			herald.hear(&"perk", 1, from, Series.Perks.Perk.BOUNCE)
+			_picks_up(herald, 1)
 		herald.tick(STEP, eye)
 		var box := herald.box() if words else herald.gifts[0].box()
 		if herald._open(box) > 0.0:
@@ -1924,6 +1922,60 @@ func _taken(herald: Main.Ui.MatchHud.Herald) -> Rect2:
 				from = from.min(spot)
 				to = to.max(spot)
 	return Rect2(from, to - from)
+
+
+# Somebody has got hold of the prize of the gun game.
+func _picks_up(herald: Main.Ui.MatchHud.Herald, id: int) -> void:
+	herald.give(id, herald.Icon.POWERS[1], Series.Powers.HEROES[1], Main.Ui.Look.PAPER)
+
+
+# In the sword game the icon of what somebody has picked up and its name are in one row with the number over their head, with or
+# without a fist there, and go along with it. There's no second number, and a second later they're gone.
+func _beside_their_number() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	var eye: Vector3 = game.stage.camera.position
+	var body := bout.fighters[1]
+	for perk: int in Series.Perks.NAMES.size():
+		herald.hear(&"perk", 1, body.center(), perk)
+		herald.tick(0.5, eye)
+		var seen := func(what: String) -> int: return herald._shapes[what].multimesh.visible_instance_count if what in herald._shapes else 0
+		if herald.gifts.size() != 1 or seen.call("S%d" % perk) != 1 or seen.call(Series.Perks.NAMES[perk][0]) < 1 or seen.call("P2"):
+			_fail("Whoever picks up %s should see its icon and its name, and not their number once more" % Series.Perks.NAMES[perk])
+	game.stage.tick(0.0, true)
+	herald.tick(0.0, game.stage.camera.position)
+	if _painted(await _picture(), Rect2i(herald.gifts[0].box()), Main.Ui.Look.CREW[1][0], 8) < 30:
+		_fail("The icon of what P2 has picked up should have a rim in P2's color")
+	for armed: bool in [true, false]:
+		if not armed:
+			body.sword.fly(Vector2(640, 100), Vector2.RIGHT)
+		for x: float in [500.0, 1262.0]:
+			body.pos = bout.arena.view.affine_inverse() * Vector2(x, 420)
+			marks.tick(1.0)
+			herald.clear()
+			herald.hear(&"perk", 1, body.center(), Series.Perks.Perk.GIANT)
+			var ticks := 0
+			while herald.gifts and ticks < 90:
+				body.pos.x -= 2.0
+				marks.tick(1.0 / 60)
+				herald.tick(1.0 / 60, eye)
+				ticks += 1
+				if ticks != 20:
+					continue
+				var tag := marks._marks[1].box()
+				var sign := herald.gifts[0].box()
+				var gap := (tag.get_center() - sign.get_center()).abs() - (tag.size + sign.size) * 0.5
+				if tag.intersects(sign) or maxf(gap.x, gap.y) > 8.0 or sign.end.x > 1280.0:
+					_fail("What P2 picks up should be right beside their number at %s: %s" % [tag, sign])
+				var spots := ["S%d" % Series.Perks.Perk.GIANT, "G"].map(
+						func(what: String) -> float: return herald._shapes[what].multimesh.get_instance_transform(0).origin.x)
+				if (spots[1] > spots[0]) != (sign.get_center().x > tag.get_center().x):
+					_fail("The icon should be nearer to P2's number than its name, on both sides of it: %s" % [spots])
+			if ticks < 40 or ticks > 75:
+				_fail("What P2 has picked up should be gone after about a second and not after %d ticks" % ticks)
+	Main.Bindings.swords = false
 
 
 # In the sword game the word about the map comes up at the bottom edge, where people rarely are, in the middle below the crowd. If

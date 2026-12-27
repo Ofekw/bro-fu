@@ -9,7 +9,6 @@ extends "res://game/view/air.gd"
 ## because an arrow for "back" always looks like one for "up".
 
 const Badge = preload("res://game/ui/badge.gd")
-const Blade = preload("res://game/view/blade.gd")
 const Fall = preload("res://game/view/fall.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Letters = preload("res://game/ui/letters.gd")
@@ -93,6 +92,10 @@ const LONG := 330.0
 const SPACE := Rect2(24, 70, 1232, 626)
 const AROUND := Vector2(660, 440)
 const STAYS := 1.0
+# In the sword game it's in one row with the number over their head, from the first moment on, and doesn't need a stone of its own.
+# So its name is only this tall, and this is the gap between the two.
+const SMALL := 20.0
+const CLOSE := 4.0
 const FOLDS := 0.12
 const LANDS := 0.16
 const SLOT := 13.0
@@ -117,12 +120,12 @@ const LIGHT := Vector2(-0.35, 0.94)
 # How tall a player's number is on their stone.
 const NUMBER := 0.56
 # The plate a power-up for the sword is on. Its rim is a piece of its own, because that gets the color of whoever has it now.
-# How many corners it has, how wide the dark in it is, and how wide the sign on that. Then how far in front of each other the
-# colors of a sign are.
+# How many corners it has, how wide the dark in it is, how much of its size the sign on that has, and how far in front of each other
+# they are.
 const RING := "RING"
 const CORNERS := 24
 const DARK := 86.0
-const DRAWN := 80.0
+const DRAWN := 0.7
 const LAYER := 0.15
 # A letter before and after it has lit up. Then the slopes and the sides of all of them, in the light and away from it.
 const UNLIT := Color("b7a2ff")
@@ -155,19 +158,24 @@ class Gift extends RefCounted:
 	var tone := Color.WHITE
 	var kept := true
 	var age := 0.0
-	# How wide it is, in hundredths of the height of its name, and how many pixels one of those takes.
+	# How wide it is, in hundredths of the height of its name, how much of that their stone takes, and how many pixels a hundredth
+	# is.
 	var wide := 0.0
+	var own := 0.0
 	var size := 0.0
-	# Where its middle is on the screen, once it has looked for a place.
+	# Where its middle is on the screen, once it has looked for a place, and on which side of their number if it's beside that.
 	var at := Vector2.INF
+	var side := 1.0
 
 	func box() -> Rect2:
 		var half := Vector2(wide, 100.0 * ICON) * size * 0.5
 		return Rect2(at - half, half * 2.0) if at.is_finite() else Rect2()
 
 
-## Where the small icon of what a player has is on the screen, and where the skulls of everyone are who has just been knocked out.
+## Where the small icon of what a player has is on the screen, where the number over their head is with all that belongs to it, and
+## where the skulls of everyone are who has just been knocked out.
 var slot: Callable
+var tag: Callable
 var skulls: Callable
 ## The choice of guns under the score, while there is one.
 var panel := Rect2()
@@ -274,8 +282,8 @@ func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
 			give(actor, _sign_of(value), Perks.NAMES[value], Look.PAPER, false)
 
 
-## Somebody has picked something up. That hangs near them for a moment, with their stone and in their color. Then its icon goes to
-## its place beside the stone over their head, or into them if it isn't kept there.
+## Somebody has picked something up. That hangs near them for a moment, with their stone and in their color, or in the sword game
+## beside the stone over their head. Then its icon goes to its place there, or into them if it isn't kept.
 func give(id: int, icon: String, words: String, tone: Color, kept := true) -> void:
 	gifts.assign(gifts.filter(func(old: Gift) -> bool: return old.id != id))
 	var gift := Gift.new()
@@ -284,8 +292,9 @@ func give(id: int, icon: String, words: String, tone: Color, kept := true) -> vo
 	gift.words = words
 	gift.tone = tone
 	gift.kept = kept
-	gift.wide = 100.0 * Badge.ROOM[id] * OWNER + _width(icon) * ICON + Letters.width(words, 100.0) + APART * 2.0
-	gift.size = minf(SIGN, LONG * 100.0 / gift.wide) / 100.0
+	gift.own = 0.0 if _series.perks else 100.0 * Badge.ROOM[id] * OWNER + APART
+	gift.wide = gift.own + _width(icon) * ICON + APART + Letters.width(words, 100.0)
+	gift.size = (SMALL if _series.perks else minf(SIGN, LONG * 100.0 / gift.wide)) / 100.0
 	gifts.append(gift)
 
 
@@ -725,29 +734,38 @@ func _hand_over(dt: float) -> void:
 		if over >= (0.0 if still else FOLDS + LANDS) or not _fights(gift.id):
 			gifts.erase(gift)
 			continue
-		if not gift.at.is_finite():
+		if _series.perks:
+			# It only changes sides where the screen ends.
+			var beside: Rect2 = tag.call(gift.id)
+			var room := gift.wide * gift.size + CLOSE
+			var fits := beside.end.x + room < Arena.SCREEN.x if gift.side > 0.0 else beside.position.x > room
+			if not fits:
+				gift.side = -gift.side
+			gift.at = Vector2((beside.end.x if gift.side > 0.0 else beside.position.x) + gift.side * (room + CLOSE) * 0.5, beside.get_center().y)
+		elif not gift.at.is_finite():
 			gift.at = _emptiest(Vector2(gift.wide, 100.0 * ICON) * gift.size * 0.5, gift.id)
 		var color: Color = Look.CREW[gift.id][0]
 		var holder := _middle(_body(gift.id))
 		var come := 1.0 if still else 1.0 - pow(1.0 - minf(1.0, gift.age / COMES), 3.0)
-		var folded := smoothstep(0.0, FOLDS, over)
+		var folded := smoothstep(0.0, FOLDS, over) if gift.own or over < 0.0 else 1.0
 		var gone := pow(clampf((over - FOLDS) / LANDS, 0.0, 1.0), 2.0)
-		# From left to right: their stone, the icon, the name.
+		# From left to right: their stone, the icon, the name. On the left of their number the name comes first, so the icon is always
+		# right beside that.
 		var left := gift.at - Vector2(gift.wide * 0.5 * gift.size, 0)
-		var own: float = 100.0 * Badge.ROOM[gift.id] * OWNER
 		var wide := _width(gift.icon) * ICON
-		var middle := left + Vector2((own + APART + wide * 0.5) * gift.size, 0)
+		var says := gift.own + wide + APART if gift.side > 0.0 else 0.0
+		var middle := left + Vector2((gift.own if gift.side > 0.0 else gift.wide - wide) + wide * 0.5, 0) * gift.size
 		var pens := Letters.layout(gift.words)
-		for i: int in range(-1, gift.words.length()):
+		for i: int in range(-1 if gift.own else 0, gift.words.length()):
 			var what := gift.words[i] if i >= 0 else _stone_of(gift.id)
 			var popped := 1.0 if still else clampf((gift.age - OPENS - (i + 1) * NEXT) / POPS, 0.0, 1.0)
 			if what == " " or not popped or folded == 1.0:
 				continue
-			var from: float = own + wide + APART * 2.0 + pens[i] + _width(what) * 0.5 if i >= 0 else own * 0.5
+			var from: float = says + pens[i] + _width(what) * 0.5 if i >= 0 else (gift.own - APART) * 0.5
 			var at := left + Vector2(from * gift.size, 0)
 			var grown := smoothstep(0.0, 1.0, popped) * (1.0 + 0.5 * sin(PI * popped)) * (1.0 - folded) * (1.0 if i >= 0 else OWNER)
 			_hang(what, at.lerp(middle, folded), Vector2.ONE * gift.size * grown, Basis.IDENTITY, color)
-		var icon := holder.lerp(middle, come)
+		var icon := holder.lerp(middle, come) if gift.own else middle
 		var home: Vector2 = slot.call(gift.id) if gift.kept else holder
 		var tall := gift.size * ICON * lerpf(BURSTS, 1.0, come) * (1.0 + SWELLS * sin(PI * folded))
 		var form := Vector2.ONE * lerpf(tall, SLOT / 100.0, gone)
@@ -824,7 +842,7 @@ static func _mesh(what: String) -> ArrayMesh:
 		elif what.begins_with("P") and what.length() > 1:
 			_carve_stone(solid, int(what[1]) - 1)
 		elif what.length() > 1:
-			_carve_sign(solid, int(what[1]) as Perks.Perk)
+			_carve_sign(solid, int(what[1]))
 		else:
 			var glyph := Letters.glyph(what)
 			for piece: Letters.Piece in glyph.pieces:
@@ -838,13 +856,7 @@ static func _carve_stone(solid: Solid, id: int) -> void:
 	for k: int in range(2, stone.rings[0].size()):
 		stone.faces.append_array(PackedInt32Array([0, k - 1, k]))
 	_carve(solid, stone, 100.0)
-	var number := Letters.glyph(str(id + 1))
-	for piece: Letters.Piece in number.pieces:
-		var corners := PackedVector3Array()
-		for ring: int in piece.rings.size():
-			for corner: Vector3 in _moved(piece, ring, number.width, 0.0, 2.2):
-				corners.append(Vector3(corner.x * NUMBER, corner.y * NUMBER - 50.0 * Badge.MIDDLE[id], corner.z))
-		_fill(solid, corners, piece.faces, Look.INK)
+	_inlay(solid, str(id + 1), NUMBER, -50.0 * Badge.MIDDLE[id], 2.2, Look.INK)
 
 
 # A letter whose word has fallen back this far, if this is how far its middle is from the middle of that.
@@ -881,30 +893,21 @@ static func _disc() -> Letters.Piece:
 
 
 # The same sign it had on its plate, without the rim.
-static func _carve_sign(solid: Solid, perk: Perks.Perk) -> void:
+static func _carve_sign(solid: Solid, perk: int) -> void:
 	var disc := _disc()
-	var layer := 2.0 + LAYER
-	_fill(solid, _moved(disc, 0, 100.0, DARK * 0.5 - 50.0, layer), disc.faces, Look.INK)
-	var drawn := Blade.sign_of(perk, Look.PAPER).surface_get_arrays(0)
-	var points: PackedVector2Array = drawn[Mesh.ARRAY_VERTEX]
-	var tones: PackedColorArray = drawn[Mesh.ARRAY_COLOR]
-	var corners: PackedInt32Array = drawn[Mesh.ARRAY_INDEX]
-	var last := Color.TRANSPARENT
-	for i: int in range(0, corners.size(), 3):
-		var flat := PackedVector3Array()
-		for k: int in 3:
-			# What glows around it is see-through, which nothing here can be.
-			if tones[corners[i + k]].a > 0.9:
-				flat.append(Vector3(points[corners[i + k]].x, -points[corners[i + k]].y, 0) * DRAWN)
-		if flat.size() < 3:
-			continue
-		var tone := tones[corners[i]]
-		if tone != last:
-			layer += LAYER
-			last = tone
-		for k: int in 3:
-			flat[k].z = layer
-		_fill(solid, flat, PackedInt32Array([0, 1, 2]), tone)
+	_fill(solid, _moved(disc, 0, 100.0, DARK * 0.5 - 50.0, 2.0 + LAYER), disc.faces, Look.INK)
+	_inlay(solid, Icon.perk(perk), DRAWN, 0.0, 2.0 + LAYER * 2.0, Look.PAPER)
+
+
+# A letter flat on top of something, this much of its size, this far up and this far in front.
+static func _inlay(solid: Solid, letter: String, size: float, up: float, z: float, tone: Color) -> void:
+	var glyph := Letters.glyph(letter)
+	for piece: Letters.Piece in glyph.pieces:
+		var corners := PackedVector3Array()
+		for ring: int in piece.rings.size():
+			for corner: Vector3 in _moved(piece, ring, glyph.width, 0.0, z):
+				corners.append(Vector3(corner.x * size, corner.y * size + up, z))
+		_fill(solid, corners, piece.faces, tone)
 
 
 # Something solid with a flat face, a slope all around that, sides that show below it, and dark around everything. Its tint

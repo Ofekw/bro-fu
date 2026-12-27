@@ -29,6 +29,7 @@ func _init() -> void:
 func enter(world: Node3D, flat: Herald.Overlay, camera: Camera3D) -> void:
 	herald = Herald.new()
 	herald.slot = marks.slot
+	herald.tag = marks.tag
 	herald.skulls = marks.skulls
 	world.add_child(herald)
 	_flat = flat

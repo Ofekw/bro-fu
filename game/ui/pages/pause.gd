@@ -3,7 +3,6 @@ extends RefCounted
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
-const Blade = preload("res://game/view/blade.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighters = preload("res://game/ui/pages/fighters.gd")
 const Icon = preload("res://game/ui/icons.gd")
@@ -38,19 +37,18 @@ const LEVEL := Vector2(88, 17)
 # How big the word on top is, and where the chosen fighter's suit is explained.
 const TITLE := 64.0
 const SUIT := 432.0
-# With swords their power-ups stand there, one below the other: how far apart, how big the sign of each is, how far right of
-# its middle the name starts, and how much room there is between the longest name and what they do. Right behind the name is the
-# button it works with.
+# With swords their power-ups stand there, one below the other: how far apart, how big the disc of each is and how tall the sign on
+# that, how far left of its middle the stone is and how far right of it the name starts, and how much room there is between the
+# longest name and what they do. Right behind the name is the button it works with.
 const PERK := 40.0
-const SIGN := 44.0
+const DISC := 34.0
+const SIGN := 26.0
+const BESIDE := 44.0
 const NAMED := 32.0
 const TELLS := 18.0
 const PRESS := 15.0
 # The button that ends the match.
 const END := Rect2(832, 576, 240, 58)
-
-# The signs of the power-ups, by kind and player. Drawing a mesh doesn't keep it alive, so we do.
-static var _signs: Dictionary[Vector2i, ArrayMesh] = {}
 
 
 # Where each player's stone stands, by seat.
@@ -254,15 +252,15 @@ static func _kit(on: CanvasItem, seat: Controls.Seat, id: int, series: Series) -
 		var key := _button(seat, perk)
 		tells = maxf(tells, NAMED + Type.width(Perks.NAMES[perk], 22) + TELLS + (8.0 + Menu.cap_width(key, PRESS) if key else 0.0))
 		wide = maxf(wide, Type.width(Perks.hint(perk, kit), 15))
-	var x := 640.0 - (tells + wide - SIGN) * 0.5
-	Badge.draw(on, id, Vector2(x - SIGN, SUIT + PERK * (kit.size() - 1) * 0.5 + 11), 17)
+	var x := 640.0 - (tells + wide - BESIDE) * 0.5
+	Badge.draw(on, id, Vector2(x - BESIDE, SUIT + PERK * (kit.size() - 1) * 0.5 + 11), 17)
 	for i: int in kit.size():
 		var perk: int = kit[i]
 		var y := SUIT + PERK * i
-		var key := Vector2i(perk, id)
-		if key not in _signs:
-			_signs[key] = Blade.sign_of(perk as Perks.Perk, Roster.INKS[id])
-		on.draw_mesh(_signs[key], null, Transform2D(0, Vector2.ONE * SIGN, 0, Vector2(x, y + 11)))
+		var middle := Vector2(x, y + 11)
+		for ring: Array in [[2.5, Look.INK], [1.0, Roster.INKS[id]], [-1.5, Look.INK]]:
+			on.draw_circle(middle, DISC * 0.5 + ring[0], ring[1], true, -1.0, true)
+		Type.draw(on, Icon.perk(perk), middle - Vector2(0, SIGN * 0.5), SIGN, Look.PAPER, Type.MID)
 		Type.draw(on, Perks.NAMES[perk], Vector2(x + NAMED, y), 22, Look.PAPER, Type.LEFT, 3.5, Look.INK)
 		var button := _button(seat, perk)
 		if button:

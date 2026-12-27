@@ -1,6 +1,5 @@
 ## What a beam of light looks like with any power-ups on it: a few lines, each of them wider or narrower on the way. Every
-## power-up changes something else about it, so any three can be told from the outline alone, and it's still a sword. The
-## fight, the prize on the map and the signs in the interface all draw these.
+## power-up changes something else about it, so any three can be told from the outline alone, and it's still a sword.
 ##
 ## A line is a list of points, in lengths of an ordinary beam. x is how far along the beam it is from the upper end of the
 ## hilt, y how far aside, which is down for somebody who faces right, and z half of how thick it is there. The hilt lies from
@@ -48,24 +47,17 @@ const GAP := 0.055
 const CHARGE := Vector2(0.46, 0.165)
 const WIDEST := 0.38
 const SLIM := 0.8
-# How much of a beam is white, and how far before a point that ends. How far the light round it reaches, how strong that is,
-# and how wide the soft edges are that keep it all from looking jagged.
-const CORE := 0.5
-const SHORT := 0.3
-const GLOW := 0.2
-const SHINE := 0.42
-const SOFT := 0.03
-# One that nobody holds would get lost on pale rock, red ones above all. So it has just as much white in it but far more color
-# round that: it's this much thicker, and this is how much of it is white then, how far its light reaches and how strong that is.
-# By day people find 84 of 100 like this and 71 without. A hard dark edge instead helps nobody.
+# One that nobody holds would get lost on pale rock, red ones above all. So it's this much thicker, and all of that is color: this
+# much of an ordinary one is white, and that ends this far before a point. By day people find 84 of 100 like this and 71 without. A
+# hard dark edge instead helps nobody.
 const LOST := 1.45
-const LOST_CORE := 0.35
-const LOST_GLOW := 0.32
-const LOST_SHINE := 0.6
-# How much thicker the beam on the sign of each power-up is, which is much smaller than a sword.
-const BOLD := [1.4, 1.2, 1.1, 1.2, 1.2, 1.25, 1.35, 1.3]
-# The parts of a hilt, from the back to the front, and half of how thick it is.
-const GRIP := 0.11
+const CORE := 0.51
+const SHORT := 0.3
+# How far the light round it reaches, how strong that is, and how wide the soft edges are that keep it all from looking jagged.
+const GLOW := 0.32
+const SHINE := 0.6
+const SOFT := 0.03
+# The parts of a hilt, from the back to the front.
 const STEEL := [
 	[Rect2(-0.4, -0.085, 0.4, 0.17), Color("6a78c8")],
 	[Rect2(-0.4, -0.05, 0.4, 0.045), Color("b9c4f4")],
@@ -74,10 +66,10 @@ const STEEL := [
 ]
 
 
-## The beam of one sword with these power-ups, the oldest first, as thick as it is or bolder. Whoever has TWIN holds two like
-## this, the one in their left hand as a mirror image.
-static func strokes(kit: Array, bold := 1.0) -> Array[PackedVector3Array]:
-	var size := Vector2(1, THICK * 0.5 * bold)
+## The beam of one sword with these power-ups, the oldest first. Whoever has TWIN holds two like this, the one in their left
+## hand as a mirror image.
+static func strokes(kit: Array) -> Array[PackedVector3Array]:
+	var size := Vector2(1, THICK * 0.5)
 	if Perk.GIANT in kit:
 		size *= GIANT
 	if Perk.DOUBLE in kit:
@@ -132,7 +124,7 @@ static func outline(line: PackedVector3Array, share := 1.0) -> PackedVector2Arra
 ## A whole sword with these power-ups that nobody holds, in this color, hilt and all, as a flat mesh in which an ordinary beam is
 ## 1 long. One that isn't [param hot] has no white in it, because it hurts nobody.
 static func flat(kit: Array, tint: Color, hot := true) -> ArrayMesh:
-	return _mesh(strokes(kit), [Transform2D.IDENTITY], tint, hot, true)
+	return _mesh(strokes(kit), true, tint, hot)
 
 
 ## One of the two on the sides of a sword that splits, flying on its own. It's only light and nobody can pick it up, so it has no
@@ -141,68 +133,34 @@ static func beam(kit: Array, tint: Color) -> ArrayMesh:
 	var line := PackedVector3Array()
 	for point: Vector3 in strokes(kit)[0]:
 		line.append(point * Vector3(Perks.PRONG, 1, PRONG_THICK))
-	return _mesh([line], [], tint, true, true)
+	return _mesh([line], false, tint, true)
 
 
-## A power-up as a sign: the sword it makes of an ordinary one, in this color and in a circle that's 1 wide.
-static func sign_of(perk: Perk, tint: Color) -> ArrayMesh:
-	var places: Array[Transform2D] = [Transform2D.IDENTITY]
-	if perk == Perk.TWIN:
-		places = [Transform2D(0.42, Vector2(-0.1, -0.16)), Transform2D(-0.42, Vector2(1, -1), 0, Vector2(-0.1, 0.16))]
-	var all: Array[PackedVector3Array] = []
-	var ends := PackedVector3Array()
-	for place: Transform2D in places:
-		var butt := place * Vector2(-HILT, 0)
-		ends.append(Vector3(butt.x, butt.y, GRIP))
-		for line: PackedVector3Array in strokes([perk], BOLD[perk]):
-			all.append(moved(line, place))
-			ends.append_array(all[-1])
-	var box := Rect2(_flat(ends[0]), Vector2.ZERO)
-	for point: Vector3 in ends:
-		box = box.merge(Rect2(_flat(point), Vector2.ZERO).grow(point.z))
-	var far := 0.0
-	for point: Vector3 in ends:
-		far = maxf(far, _flat(point).distance_to(box.get_center()) + point.z)
-	# It leans up to the right, like a sword in a hand.
-	var fit := Transform2D(-PI * 0.25, Vector2.ZERO).scaled(Vector2.ONE * 0.5 / far) * Transform2D(0, -box.get_center())
-	for i: int in all.size():
-		all[i] = moved(all[i], fit)
-	for i: int in places.size():
-		places[i] = fit * places[i]
-	return _mesh(all, places, tint, true, false)
-
-
-# Beams and hilts as one mesh, from the back to the front: what glows, the color, the white inside it, and the hilts.
-static func _mesh(lines: Array[PackedVector3Array], hilts: Array[Transform2D], tint: Color, hot: bool, lost: bool) -> ArrayMesh:
-	var size := absf(hilts[0].get_scale().y) if hilts else 1.0
-	var thick := LOST if lost else 1.0
-	var white := LOST_CORE if lost else CORE
-	var glow := LOST_GLOW if lost else GLOW
-	var shine := LOST_SHINE if lost else SHINE
+# Beams and maybe a hilt as one mesh, from the back to the front: what glows, the color, the white inside it, and the hilt.
+static func _mesh(lines: Array[PackedVector3Array], hilt: bool, tint: Color, hot: bool) -> ArrayMesh:
 	var paint := Paint.new()
 	var bodies: Array[PackedVector2Array] = []
 	var cores: Array[PackedVector2Array] = []
 	for line: PackedVector3Array in lines:
-		bodies.append(outline(line, thick))
-		paint.edge(bodies[-1], glow * size, Color(tint, shine), Color(tint, 0.0))
+		bodies.append(outline(line, LOST))
+		paint.edge(bodies[-1], GLOW, Color(tint, SHINE), Color(tint, 0.0))
 		if hot:
 			var inner := line.duplicate()
 			if not inner[-1].z:
 				inner[-1] = inner[-1].lerp(inner[-2], SHORT) * Vector3(1, 1, 0)
-			cores.append(outline(inner, white * thick))
+			cores.append(outline(inner, CORE))
 	# All the edges first, so that shapes which lie over each other become one.
 	for body: PackedVector2Array in bodies:
-		paint.edge(body, SOFT * size, tint, Color(tint, shine))
+		paint.edge(body, SOFT, tint, Color(tint, SHINE))
 	for body: PackedVector2Array in bodies:
 		paint.fill(body, tint)
 	for core: PackedVector2Array in cores:
-		paint.edge(core, SOFT * size, Color.WHITE, tint)
+		paint.edge(core, SOFT, Color.WHITE, tint)
 	for core: PackedVector2Array in cores:
 		paint.fill(core, Color.WHITE)
-	for place: Transform2D in hilts:
-		for part: Array in STEEL:
-			paint.fill(place * PackedVector2Array([part[0].position, Vector2(part[0].end.x, part[0].position.y), part[0].end,
-				Vector2(part[0].position.x, part[0].end.y)]), part[1])
+	for part: Array in STEEL if hilt else []:
+		var box: Rect2 = part[0]
+		paint.fill([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)], part[1])
 	return paint.done()
 
 

@@ -99,12 +99,24 @@ const CRACKED := "\ue0ac"
 # A beam of light on a hilt, leaning like one in a hand, and the same one after somebody has thrown it.
 const SWORD := "\ue0af"
 const THROWN := "\ue0b0"
+# What the power-ups do to a sword: a blade at both ends, two of them, a huge one beside an ordinary one, one that becomes three, one
+# that comes back, off the walls, through them, and a bang.
+const BOTH_WAYS := "\ue0c0"
+const PAIR := "\ue0c1"
+const HUGE := "\ue0c2"
+const FORK := "\ue0c3"
+const COMES_BACK := "\ue0c4"
+const RICOCHET := "\ue0c5"
+const THROUGH := "\ue0c6"
+const BANG := "\ue0c7"
 
 # One per mode, in the order of Rules.Mode, and the same with swords.
 const MODES := [CROWN, SKULL, ROCK, GATE, GOLD]
 const SWORD_MODES := [CROWN, SKULL, ROCK, GATE, SWORD]
 # One per world effect, in the order of Rules.World. Those the rules don't deal yet go last.
 const WORLDS := ["", BALLOON, WEIGHT, FLIP, WIND, HAZE, SWING, ROLL, TILT]
+# One per power-up of the sword game, in the order of Perks.Perk. Side by side in a fight, eight little swords all look the same.
+const PERKS := [BOTH_WAYS, PAIR, HUGE, FORK, COMES_BACK, RICOCHET, THROUGH, BANG]
 # One per level of the computer players, in the order of Rules.Skill.
 const SKILLS := [CHILLER, TRY_HARD, CRACKED]
 # The same signs for rock that turns to the left. They're the others in a mirror, each with a letter of its own.
@@ -204,6 +216,14 @@ const CUTS := {
 	FINISH: "4,0 16,0 16,100 4,100;16,4 40,2 40,24 16,26;64,0 88,3 88,25 64,22;40,24 64,22 64,44 40,46;88,25 112,30 112,52 88,47;16,48 40,46 40,68 16,70;64,44 88,47 88,69 64,66;40,2 64,0 64,5 40,7;88,3 112,8 112,13 88,8;107,8 112,8 112,74 107,74;40,63 64,61 64,66 40,68;88,64 112,69 112,74 88,69",
 	DYNAMITE: "2,71 11,62 38,89 29,98;15,58 39,34 66,61 42,85;43,30 52,21 79,48 70,57;65,29 72,18 72,4 79,3 81,21 71,35;89,-10 93,1 104,5 93,9 89,20 85,9 74,5 85,1",
 	SWORD: "0,86 6,80 8,82 26,64 20,58 27,51 49,73 42,80 36,74 18,92 20,94 14,100;35,51 83,3 93,1 99,7 97,17 49,65",
+	BOTH_WAYS: "6,49 0,87 38,81 27,70 57,40 68,51 74,13 35,19 46,30 17,60",
+	PAIR: "21,55 59,15 73,11 70,25 32,66 38,71 30,79 24,73 9,89 0,80 15,64 8,58 16,50;40,68 43,70 40,73 45,79 52,73 67,89 76,80 61,64 67,58 60,50 54,55 51,52 41,63 43,66;3,11 5,25 24,45 35,34 16,15",
+	HUGE: "34,67 34,26 54,0 74,26 74,67 84,67 84,78 63,78 63,100 44,100 44,78 24,78 24,67;5,81 5,56 10,49 15,56 15,81 20,81 20,86 13,86 13,96 7,96 7,86 0,86 0,81",
+	FORK: "77,11 50,15 56,20 31,43 0,43 0,57 31,57 56,80 50,85 77,89 71,63 66,69 53,57 76,57 76,65 98,50 76,35 76,43 53,43 66,31 71,37",
+	COMES_BACK: "42,23 52,22 62,26 68,34 69,44 66,53 59,60 48,63 32,63 32,47 0,70 32,93 32,77 50,77 66,73 79,62 85,45 82,28 71,14 55,7 38,8 23,18 15,32 28,39 34,28",
+	RICOCHET: "80,43 81,9 48,19 58,27 37,53 12,17 0,25 37,79 70,36;77,81 77,91 10,91 10,81",
+	THROUGH: "0,43 0,57 66,57 66,73 97,50 66,27 66,43;44,65 44,98 25,98 25,65;44,2 44,35 25,35 25,2",
+	BANG: "44,1 52,31 73,17 63,41 95,43 66,55 83,74 58,68 62,99 44,74 29,94 30,68 0,77 23,55 0,44 25,41 12,12 37,31",
 	THROWN: "18,41 36,41 36,59 18,59;36,29 47,29 47,71 36,71;53,37 104,37 119,50 104,63 53,63;6,10 64,10 57,22 -1,22;-1,78 57,78 64,90 6,90",
 	WAYS: "50,-6 74,21 61,21 61,39 79,39 79,26 106,50 79,74 79,61 61,61 61,79 74,79 50,106 26,79 39,79 39,61 21,61 21,74 -6,50 21,26 21,39 39,39 39,21 26,21",
 }
@@ -218,6 +238,11 @@ static func world(effect: int, way := 1) -> String:
 # What stands for a game, by Rules.Mode.
 static func mode(kind: int, swords: bool) -> String:
 	return (SWORD_MODES if swords else MODES)[kind]
+
+
+# What a power-up does to a sword, by Perks.Perk.
+static func perk(kind: int) -> String:
+	return PERKS[kind]
 
 
 # What the prize comes in: a piñata, or a gong while that rule is off.
