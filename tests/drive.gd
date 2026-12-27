@@ -724,7 +724,8 @@ func _parse() -> bool:
 					var option: Variant = raw.to_int() if raw.is_valid_int() else raw == "true"
 					if options.get(setting) is int:
 						option = int(option)
-					if not options.accepts(setting, option):
+					# Only the page's address asks for that one, so it isn't on the list of rules somebody can save.
+					if setting != &"all_turns" and not options.accepts(setting, option):
 						return false
 					options.set(setting, option)
 			"--seed", "--seconds", "--frame":
