@@ -11,6 +11,7 @@ const Menu = preload("res://game/ui/menu.gd")
 const Models = preload("res://game/view/props/models.gd")
 const Moves = preload("res://game/ui/moves.gd")
 const Pause = preload("res://game/ui/pages/pause.gd")
+const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Results = preload("res://game/ui/pages/results.gd")
 const Roster = preload("res://game/view/crew/roster.gd")
@@ -77,6 +78,7 @@ func _run() -> void:
 	_company()
 	await _how_good()
 	await _break_page()
+	_kit_buttons()
 	await _results()
 	_put_away()
 	await _markers()
@@ -3997,6 +3999,22 @@ func _break_page() -> void:
 	_click(Pause.buttons(inputs)[KEY_ENTER].get_center())
 	if game.paused:
 		_fail("A click on RESUME must end an open break")
+
+
+# The paused page says which button each power-up works with, unless it works by itself or a computer has it.
+func _kit_buttons() -> void:
+	_open_air(0, false, true)
+	var labels := []
+	game.controls.seats[0].layout.reset()
+	for perk: Perks.Perk in [Perks.Perk.GIANT, Perks.Perk.RETURN, Perks.Perk.TWIN]:
+		var button := Pause._button(game.controls.seats[0], perk)
+		labels.append(button.label if button else "")
+	if labels != ["B", "Y", ""]:
+		_fail("GIANT works with B, RETURN with Y and TWIN by itself, not with %s" % [labels])
+	game.controls.seats[0].assign(Controls.CPU)
+	if Pause._button(game.controls.seats[0], Perks.Perk.GIANT):
+		_fail("A computer needs no button")
+	Main.Bindings.swords = false
 
 
 # The page shows which computer players make up the number, so NEXT has to add just those. They don't move

@@ -20,7 +20,7 @@ Four superheroes, one piñata, no manners. Bro-Fu is a single-screen local PvP a
 - **Deathmatch** brings you back two seconds after a knockout, or one if it's a duel. There's no sudden death. The most knockouts in seven maps of 30 seconds win.
 - **Golden Sword:** one golden sword is stuck in the rock, and anybody can take it. You leave your own standing in its place, fight with the golden one and score two points a second for as long as it's in your hand. Throw it, lose it to a cut or get knocked down, and it's nobody's again: run for your own, or grab the gold once more. If it's left alone for nine seconds, it moves somewhere else. It rings like all the other swords at once: up when somebody takes it, down when it's free again. The band only plays while somebody has it, so when they stop, grab it. The most points in three maps of 30 seconds win.
 
-**Sword power-ups:** the white sword on a dark disc is a prize. Touch it, and from then on yours is like that, until the match is over. You carry up to three, and a fourth pushes out your oldest. All of them work together, so a giant one that comes back and blows up is exactly that: it goes off where it turns round.
+**Sword power-ups:** the white sword on a dark disc is a prize. Touch it, and from then on yours is like that, until the match is over. You carry up to three, and a fourth pushes out your oldest. All of them work together, so a giant one that comes back and blows up is exactly that: it goes off where it turns round. To read what they do and which button they work with, pause and choose a fighter.
 
 - **DOUBLE** has a beam at both ends. It hits in front of you and behind you, and spins when you throw it.
 - **TWIN** gives you a second sword. Throw one and you still have the other.

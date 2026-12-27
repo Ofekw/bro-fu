@@ -39,11 +39,13 @@ const LEVEL := Vector2(88, 17)
 const TITLE := 64.0
 const SUIT := 432.0
 # With swords their power-ups stand there, one below the other: how far apart, how big the sign of each is, how far right of
-# its middle the name starts, and how much room there is between the longest name and what they do.
+# its middle the name starts, and how much room there is between the longest name and what they do. Right behind the name is the
+# button it works with.
 const PERK := 40.0
 const SIGN := 44.0
 const NAMED := 32.0
 const TELLS := 18.0
+const PRESS := 15.0
 # The button that ends the match.
 const END := Rect2(832, 576, 240, 58)
 
@@ -222,8 +224,8 @@ static func _device(source: int) -> String:
 # What the chosen fighter's sword can do, or with guns what they wear and what that does.
 static func _suit(on: CanvasItem, controls: Controls, series: Series) -> void:
 	var body := series.fighters[series.players.find(controls.cursor)]
-	if series.perks:
-		_kit(on, body.id, series)
+	if series.rules.swords:
+		_kit(on, controls.seats[body.id], body.id, series)
 		return
 	var family := Powers.family(body.power)
 	var label: String = Icon.GUN + " NO SUIT"
@@ -237,8 +239,8 @@ static func _suit(on: CanvasItem, controls: Controls, series: Series) -> void:
 
 
 # The power-ups on somebody's sword, or how to win with a plain one.
-static func _kit(on: CanvasItem, id: int, series: Series) -> void:
-	var kit: Array = series.perks.kits.get(id, [])
+static func _kit(on: CanvasItem, seat: Controls.Seat, id: int, series: Series) -> void:
+	var kit: Array = series.perks.kits.get(id, []) if series.perks else []
 	if not kit:
 		var label := Icon.SWORD + " NO POWER-UPS"
 		Badge.draw(on, id, Vector2(632 - Type.width(label, 24) * 0.5, SUIT + 12), 17)
@@ -249,8 +251,9 @@ static func _kit(on: CanvasItem, id: int, series: Series) -> void:
 	var tells := 0.0
 	var wide := 0.0
 	for perk: int in kit:
-		tells = maxf(tells, NAMED + Type.width(Perks.NAMES[perk], 22) + TELLS)
-		wide = maxf(wide, Type.width(Perks.HINTS[perk], 15))
+		var key := _button(seat, perk)
+		tells = maxf(tells, NAMED + Type.width(Perks.NAMES[perk], 22) + TELLS + (8.0 + Menu.cap_width(key, PRESS) if key else 0.0))
+		wide = maxf(wide, Type.width(Perks.hint(perk, kit), 15))
 	var x := 640.0 - (tells + wide - SIGN) * 0.5
 	Badge.draw(on, id, Vector2(x - SIGN, SUIT + PERK * (kit.size() - 1) * 0.5 + 11), 17)
 	for i: int in kit.size():
@@ -261,4 +264,20 @@ static func _kit(on: CanvasItem, id: int, series: Series) -> void:
 			_signs[key] = Blade.sign_of(perk as Perks.Perk, Roster.INKS[id])
 		on.draw_mesh(_signs[key], null, Transform2D(0, Vector2.ONE * SIGN, 0, Vector2(x, y + 11)))
 		Type.draw(on, Perks.NAMES[perk], Vector2(x + NAMED, y), 22, Look.PAPER, Type.LEFT, 3.5, Look.INK)
-		Type.draw(on, Perks.HINTS[perk], Vector2(x + tells, y + 4), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+		var button := _button(seat, perk)
+		if button:
+			Menu.cap(on, button, Vector2(x + NAMED + Type.width(Perks.NAMES[perk], 22) + 8.0 + Menu.cap_width(button, PRESS) * 0.5, y + 11), PRESS)
+		Type.draw(on, Perks.hint(perk, kit), Vector2(x + tells, y + 4), 15, Look.PAPER, Type.LEFT, 3.0, Look.INK)
+
+
+# The first button somebody has for what a power-up works with, or null if it works by itself or they're a computer.
+static func _button(seat: Controls.Seat, perk: int) -> Menu.Cap:
+	var row: int = Perks.BUTTONS[perk]
+	if row < 0 or seat.source in [Controls.CPU, Controls.EMPTY]:
+		return null
+	var side := Bindings.Side.DESK if seat.source == Controls.WASD else Bindings.Side.PAD
+	for slot: int in Bindings.SLOTS[side]:
+		var code := seat.layout.code(side, row, slot)
+		if code != Bindings.NONE:
+			return Menu.Cap.new(Bindings.describe(side, code), side == Bindings.Side.PAD)
+	return null

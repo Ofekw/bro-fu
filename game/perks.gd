@@ -25,6 +25,8 @@ const HINTS: Array[String] = [
 	"NOTHING STOPS IT BUT BLUE ROCK.",
 	"BLOWS UP WHERE IT STICKS. THROW AGAIN TO SET IT OFF.",
 ]
+# Together these two do more than what the lines above say.
+const HINT_BOTH := "BLOWS UP WHERE IT TURNS ROUND. THROW AGAIN FOR BOTH AT ONCE."
 ## The button that shows what each of them does, as its row in Bindings.ACTIONS: 4 is for slashing and 6 for throwing. Two
 ## swords speak for themselves.
 const BUTTONS: Array[int] = [4, -1, 4, 6, 6, 6, 6, 6]
@@ -193,6 +195,11 @@ var _spots := PackedInt32Array()
 var _place: Vector2
 var _best := -INF
 var _world := Rules.World.NORMAL
+
+
+## What a power-up does for somebody who carries these.
+static func hint(perk: int, kit: Array) -> String:
+	return HINT_BOTH if perk == Perk.BLAST and Perk.RETURN in kit else HINTS[perk]
 
 
 func _init(bout: Series = null) -> void:
