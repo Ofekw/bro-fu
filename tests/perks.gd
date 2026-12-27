@@ -500,7 +500,7 @@ func _check_pairs() -> void:
 			_fail("%s and somebody up behind the rock: %s" % [_names(kit), _said])
 
 
-# Blade against blade: a needle goes right through, and one that bounces or blows up does so when it's knocked away as well.
+# Blade against blade: a needle goes right through, and one that blows up does so when it's knocked away as well.
 func _check_blades() -> void:
 	_disarms = true
 	for kit: Array in [[], [Perk.PIERCE]]:
@@ -531,43 +531,27 @@ func _check_blades() -> void:
 		if ("disarm 0>1" in _said) == kit.is_empty() or _said.any(func(what: String) -> bool: return what.begins_with("parry") or what.begins_with("clash")) != kit.is_empty():
 			_fail("A slash at a flying sword with %s: %s" % [_names(kit), _said])
 
+	# One that bounces just drops, and hurts nobody on its way down, not even somebody who stands right in it.
 	for perk: int in [Perk.BOUNCE, Perk.BLAST]:
 		_pair(46, [perk])
 		Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 320), Vector2(880, Stage.FLOOR - 304))
 		_game.cut(_game.fighters[1].sword, _game.fighters[0], &"slash")
-		var sword: Sword
-		for thing: Sword in _game.swords:
-			if thing.owner == 0:
-				sword = thing
+		var loose: Sword = _game.swords.filter(func(thing: Sword) -> bool: return thing.owner == 0)[0]
 		var landed := -1
 		var boom := -1
 		for tick: int in 210:
-			_hold_up(1, Vector2(1000, Stage.FLOOR - 16))
+			_hold_up(1, loose.pos if perk == Perk.BOUNCE else Vector2(1000, Stage.FLOOR - 16))
 			_hold_up(0, Vector2(280, Stage.FLOOR - 16))
 			_ticks(1)
 			if landed < 0 and "stick 0" in _said:
 				landed = tick
 			if boom < 0 and "boom 0" in _said:
 				boom = tick
-		var wanted := "ricochet 0" if perk == Perk.BOUNCE else "boom 0"
-		if "disarm 1>0" not in _said or wanted not in _said:
+		if (_said != ["disarm 1>0", "stick 0"]) if perk == Perk.BOUNCE else ("disarm 1>0" not in _said or "boom 0" not in _said):
 			_fail("One with %s that's knocked away: %s" % [Perks.NAMES[perk], _said])
 		if perk == Perk.BLAST and absf((boom - landed) * STEP - Perks.FUSE_LOST) > 0.1:
 			_fail("One that's knocked away blows up %d ticks after it has landed" % (boom - landed))
 
-	# Whoever knocks one with BOUNCE away gets to see it coming: it doesn't touch them before it has bounced.
-	_pair(46, [Perk.BOUNCE])
-	Stage.rock(_game.arena, Vector2(400, Stage.FLOOR - 320), Vector2(880, Stage.FLOOR - 304))
-	_game.cut(_game.fighters[1].sword, _game.fighters[0], &"slash")
-	var loose: Sword = _game.swords.filter(func(thing: Sword) -> bool: return thing.owner == 0)[0]
-	for tick: int in 150:
-		_hold_up(0, Vector2(280, Stage.FLOOR - 16))
-		_hold_up(1, loose.pos + loose.way * 30.0)
-		_ticks(1)
-		if "disarm 0>1" in _said:
-			break
-	if "ricochet 0" not in _said or _said.find("disarm 0>1") < _said.find("ricochet 0"):
-		_fail("Somebody in the way of one with BOUNCE that they've knocked away: %s" % [_said])
 	_disarms = false
 
 

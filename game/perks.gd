@@ -153,9 +153,8 @@ class Trip:
 	var bounces := 0
 	# It hasn't blown up yet since it was thrown.
 	var loaded := false
-	# Nobody has thrown it: it was knocked out of their hand, by somebody it doesn't touch before it has bounced.
+	# Nobody has thrown it: it was knocked out of their hand.
 	var lost := true
-	var spares := -1
 	# The beams on its sides have flown off.
 	var split := false
 	# Where rock was last in its way, and whether it has gone through some since it last turned.
@@ -487,22 +486,12 @@ func cut(sword: Sword, rival: Fighter) -> void:
 
 
 ## This sword of somebody's has just been knocked out of their hand, instead of them.
-func disarm(body: Fighter, sword: Sword, by: Fighter) -> void:
-	# Careful whom you disarm: what one of these does when it's thrown, it does now as well. The golden one is nobody's by now.
-	if sword.golden or (not body.has(Perk.BLAST) and not body.has(Perk.BOUNCE)):
+func disarm(body: Fighter, sword: Sword, _by: Fighter) -> void:
+	# Careful whom you disarm: one that blows up still does. The golden one is nobody's by now.
+	if sword.golden or not body.has(Perk.BLAST):
 		return
 	_set_out(sword)
 	_trip(sword).lost = true
-	if body.has(Perk.BOUNCE):
-		var way := sword.velocity.normalized()
-		if sword.stage.lies:
-			# Past whoever did it. Otherwise it flies up and over them.
-			way = way.rotated(1.0 if body.id % 2 else -1.0)
-		sword.fly(sword.pos, way)
-		if by:
-			# They get to see it coming.
-			_trip(sword).spares = by.id
-			sword.mark(by.id)
 
 
 ## Which of two swords that meet goes right through the other one, or null if they stop each other.
@@ -630,9 +619,6 @@ func _bounces(sword: Sword) -> bool:
 func _ricochet(sword: Sword, at: Vector2, normal: Vector2) -> void:
 	var trip := _trip(sword)
 	trip.bounces += 1
-	if trip.spares >= 0:
-		sword.unmark(trip.spares)
-		trip.spares = -1
 	if normal:
 		sword.velocity = sword.velocity.bounce(normal)
 		sword.pos = sword.stage.wrap_point(sword.pos + normal * 2.0)

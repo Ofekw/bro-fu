@@ -62,7 +62,7 @@ The white sign on a dark disc is a prize, and it shows what that does to a sword
 - **PIERCE** reaches a little further and flies through walls, people and other swords in the air. Only blue rock stops it, or a slash.
 - **BLAST** blows up a moment after it sticks. The ring shows how far that reaches. Tap **Throw** again to set it off in mid-air. Get to it in time or call it back, and it goes out. Your own only throws you through the air.
 
-With **First Cut Disarms** on, be careful whom you disarm: a sword with BOUNCE or BLAST does its thing when it's knocked away, too. One with BOUNCE can get you as soon as it has bounced, and one with BLAST gives you just enough time to run.
+With **First Cut Disarms** on, a sword that's knocked out of a hand just drops and hurts nobody, whatever is on it. Only one with BLAST still blows up a little later, and gives you just enough time to run.
 
 From the second round on, everybody without a power-up gets one for free during the countdown. You race for all the others: the first comes up right after GO, where whoever has the fewest gets to it a little sooner, and the second comes later. Nothing comes up any more once somebody is out. About one in four is a violet square card instead: it's not for your sword, it [turns the canyon](#the-canyon-moves).
 
