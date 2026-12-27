@@ -40,6 +40,10 @@ const TOP_SPEED := 660.0
 const SQUEEZE := 3.0
 # How long before the canyon gets up the camera starts to go back to where it stood.
 const RETURN := 1.0
+# How far from the top of the picture everybody walks while up and down have changed places, in screen pixels, and how long
+# it takes the camera to get up there. The scores lie over what's above that.
+const CEILING := 84.0
+const CLIMB := 0.8
 
 var _zoom: float
 var _across: Track
@@ -254,6 +258,8 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF, 
 		_across.follow(dt, spots, dear, only.x)
 	if not _lies(arena):
 		_down.settle()
+		if arena.down < 0.0:
+			_down.focus -= CEILING / _zoom * smoothstep(0.0, CLIMB, arena.flipped)
 	elif arena.world_left <= RETURN and gets_up:
 		# The canyon starts to get up before the camera moves that tick, so it has to be there on the one before.
 		_down.centre(dt, arena.world_left - dt * 0.5, dear)

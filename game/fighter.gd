@@ -22,6 +22,8 @@ const HALF_HEIGHT := 16.0
 const HALF_WIDTH := 6.0
 const SPEED := 324.0
 const GRAVITY := 2100.0
+## How fast everybody drifts off the ground when up and down have changed places, until they fall.
+const UPDRAFT := 120.0
 const JUMP_SPEED := 830.0
 const KICK_REACH := 6.0
 const DASH_WINDOW := 0.175
@@ -380,6 +382,8 @@ func align_gravity() -> void:
 	pos.y += HALF_HEIGHT * (stage.down - down)
 	down = stage.down
 	_drop_hold()
+	if dash <= 0.0:
+		velocity.y = down * UPDRAFT
 
 
 ## The rock is turning, so whatever they were holding on to or about to do is gone. They keep
@@ -1542,7 +1546,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		grip_time += dt
 		velocity.y = down * (-192.0 if grip_time <= CLIMB_TIME else 0.0 if grip_time <= HANG_TIME else 54.0)
 	else:
-		velocity.y = down * minf(920.0, velocity.y * down + GRAVITY * arena.gravity * dt)
+		velocity.y = down * minf(920.0, velocity.y * down + GRAVITY * arena.gravity * arena.weight * dt)
 	if _move(dt, arena):
 		return Move.LAND
 	return motion

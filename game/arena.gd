@@ -47,8 +47,12 @@ const STANDS := 0.9
 const AFLOAT := 0.12
 const THROW := 14.0
 # The turns the canyon makes by itself, with nobody taking a prize for them. Those are for good: it stays that way until the
-# round is over.
-const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL]
+# round is over. In a flip the rock stays where it is, and everybody on it falls up.
+const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL, Rules.World.FLIP]
+# How long everybody hangs in the air after a flip before they fall the other way, and how long it takes after that until
+# they have all of their weight again.
+const WEIGHTLESS := 0.25
+const GATHER := 0.35
 # How many seconds into a round it warns of one. The first prize has just rung by then, and most rounds are over in about
 # six seconds, so any later and a lot of them would never see a turn.
 const FIRST_STIR := Vector2(1.5, 2.5)
@@ -89,7 +93,8 @@ var height := HEIGHT
 var bottom := BOTTOM
 var view := Transform2D.IDENTITY
 ## How far down the map the view has slid from where it shows all of it, from top to bottom. It only does while the canyon
-## lies on its back, because there's no up and down then: it's 0 while that stands, and all the while it turns.
+## lies on its back, because there's no up and down then, and a little the other way when everybody walks on the ceiling.
+## Otherwise it's 0 while that stands, and all the while it turns.
 var slid := 0.0
 
 
@@ -488,6 +493,10 @@ var down: float:
 	get: return -1.0 if world == Rules.World.FLIP else 1.0
 var gravity: float:
 	get: return 0.60 if world == Rules.World.FLOAT else 1.38 if world == Rules.World.HEAVY else 1.0
+## How long ago up and down last changed places, and how much of their weight everybody has got back since then.
+var flipped := INF
+var weight: float:
+	get: return clampf((flipped - WEIGHTLESS) / GATHER, 0.0, 1.0)
 var route: Route
 var _rng := RandomNumberGenerator.new()
 var _canyon: Canyon
@@ -1112,6 +1121,7 @@ func set_world(effect: Rules.World, for_good := false) -> void:
 		if pad.along and not pad.follow(heart):
 			pickups.erase(pad)
 	if down != before:
+		flipped = 0.0
 		# A crate's box stays put, then falls the new way.
 		for crate: Cache in caches:
 			crate.pos = wrap_point(crate.pos + Vector2(0, (UNDERSIDE + CRATE) * down))
@@ -1253,6 +1263,8 @@ func stirs(begun: bool, someone_out := false) -> Rules.World:
 	if _prized or _stir_in > (-PATIENCE if begun else 0.0) or _surveys.has(_stir):
 		return Rules.World.NORMAL
 	_stir_in = INF
+	if not Rules.turns(_stir):
+		return _stir
 	var side := other_side(_stir)
 	if _stir != Rules.World.TILT:
 		way = side.ground.tipped if _stir == Rules.World.ROLL else _restless.randi_range(0, 1) * 2 - 1
@@ -1473,6 +1485,7 @@ func _shatter(pane: Platform) -> void:
 
 func advance(dt: float) -> void:
 	work()
+	flipped += dt
 	if spikes:
 		spikes_in -= dt
 		if spikes_in <= -SPIKE_OUT:

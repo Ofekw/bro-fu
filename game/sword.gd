@@ -607,7 +607,7 @@ func advance(dt: float) -> Vector2:
 		# In the heat it takes twice as long for the same arc.
 		velocity.y += stage.down * PULL * stage.gravity * dt * slow
 	elif not hot or age > straight:
-		velocity.y = stage.down * minf(FALL_SPEED, velocity.y * stage.down + WEIGHT * stage.gravity * dt)
+		velocity.y = stage.down * minf(FALL_SPEED, velocity.y * stage.down + WEIGHT * stage.gravity * stage.weight * dt)
 		was = velocity
 	if age > STRAY:
 		velocity.x = move_toward(velocity.x, -DRIFT if velocity.x < 0.0 else DRIFT, DRIFT * 4.0 * dt)
@@ -620,8 +620,9 @@ func advance(dt: float) -> Vector2:
 	else:
 		way = Vector2.from_angle(rotate_toward(way.angle(), PI * 0.5 * stage.down, TUMBLE * dt))
 	var travel := (was + velocity) * 0.5 * dt * slow
-	# Only the middle of one that whirls can run into something, and then it goes in point first.
-	var lead := Vector2.ZERO if whirls else way * length * 0.5
+	# Only the middle of one that whirls, or that still points up, can run into something. Then it goes in point first.
+	var tumbles := whirls or (not hot and way.y * stage.down < 0.0)
+	var lead := Vector2.ZERO if tumbles else way * length * 0.5
 	# At first it's all in front of whoever throws it, however close the wall is. After that its point goes from where it was to
 	# where it is now, because that also turns down on the way.
 	if not hot:
@@ -637,7 +638,7 @@ func advance(dt: float) -> Vector2:
 		return Vector2.INF
 	normal = Vector2(0, wall.normal_y) if wall.normal_y else Vector2(-signf(sweep.x), 0)
 	var at := start + sweep * wall.fraction
-	if whirls:
+	if tumbles:
 		way = velocity.normalized()
 		lead = way * length * 0.5
 	pos = stage.wrap_point(at - lead)

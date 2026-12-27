@@ -717,6 +717,8 @@ func _seat(id: int) -> Controls.Seat:
 func _wind_down(dt: float) -> void:
 	if phase == Phase.RESULT:
 		_look_ahead()
+	# Anyone still hanging in the air after a flip comes down, too.
+	arena.flipped += dt
 	arena.bring_down(dt)
 	var pointer_pilot := _run(dt)
 	_heads(dt)
@@ -1402,10 +1404,16 @@ func _change_world(world: Rules.World, taker: Fighter) -> void:
 	coming_in = 0.0
 	if world == Rules.World.TILT:
 		_plan = Plan.STAND
+	var before := arena.down
 	# What nobody brought is there to stay, and so is every turn in a sword fight. Any other prize wears off.
 	arena.set_world(world, not taker or rules.swords)
 	for body: Fighter in fighters:
 		body.align_gravity()
+	for sword: Sword in swords:
+		# Whatever stood in the ground hangs from it now, and falls out.
+		if arena.down != before and sword.state == Sword.State.STUCK and sword.way.y * arena.down < -0.3:
+			sword.drop()
+			sword.velocity.y = arena.down * Fighter.UPDRAFT
 	if arena.turn:
 		_uproot()
 	event.emit(&"world", taker.id if taker else -1, -1, taker.center() if taker else Vector2.ZERO, world)
