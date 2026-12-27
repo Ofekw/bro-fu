@@ -345,7 +345,7 @@ func _lay(laps: float, crumbs: float, everyone: Array[Fighter]) -> void:
 
 
 # Where people are going to come down there's a thin ring in their colour on the ground, and it fills up until they're there. If
-# they come down on somebody it goes round that one's feet instead, much bolder, and four wedges close in on it. Computers have
+# they come down on somebody it goes round that one's feet instead, much bolder and with four wedges that point at it. Computers have
 # that one too when it's a person they come down on. In a pit it lights up as they land.
 func _aim(flat: Overlay, dt: float) -> void:
 	var series := flat.series

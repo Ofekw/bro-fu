@@ -57,7 +57,6 @@ uniform vec4 marks[4]; // where people are about to land: where, how wide the ri
 uniform vec4 fills[4]; // how high the ground is there, how full the ring is, how much of the wedges round it shows and how brightly it's lit
 uniform vec4 inks[4]; // and the colour of each. a is half as wide as its line, in pixels
 
-
 const vec3 WARMTH = vec3(0.39825, 0.41816, 0.81642); // where the light comes from for 1
 const vec2 LAMP = vec2(0.68, -0.73); // the same across the map, for the pits
 const float ASIDE = 64.0;
@@ -65,7 +64,7 @@ const float WIDE = 44.0; // how far it is from the middle of a pit to its edge, 
 const float DEEP = 40.0;
 const float POOL = 0.6; // how dark it is inside a ring
 const vec2 FILL = vec2(0.6, 0.8); // and how much of their colour comes into it, on open ground and round somebody's feet
-const vec3 WEDGE = vec3(4.0, 32.0, 11.0); // how far the wedges are from a ring when it's full and when it's empty, and how long they are, in pixels
+const float WEDGE = 14.0; // how long the wedges round it are, in pixels
 
 varying vec3 place;
 varying vec3 slant;
@@ -336,9 +335,9 @@ void fragment() {
 			shown = mix(shown, inks[i].rgb, marks[i].w * mix(FILL.x, FILL.y, fills[i].z) * smoothstep(-blur, blur, wide * fills[i].y - from));
 			float line = abs(from - wide) - inks[i].a;
 			if (fills[i].z > 0.0) {
-				// A wedge from each corner: how far out this is that way, and how far to the side of it.
-				vec2 nook = vec2(abs(off.x) + abs(off.y), abs(abs(off.x) - abs(off.y))) * 0.7071 - vec2(wide + mix(WEDGE.y, WEDGE.x, fills[i].y), 0.0);
-				line = min(line, max((nook.y - nook.x * 0.6) * 0.86, nook.x - WEDGE.z) + (1.0 - fills[i].z) * 9.0);
+				// A wedge from each corner with its tip in the ring: how far out this is that way, and how far to the side of it.
+				vec2 nook = vec2(abs(off.x) + abs(off.y), abs(abs(off.x) - abs(off.y))) * 0.7071 - vec2(wide - 2.0, 0.0);
+				line = min(line, max((nook.y - nook.x * 0.6) * 0.86, nook.x - WEDGE) + (1.0 - fills[i].z) * 9.0);
 			}
 			// The dark on both sides keeps it apart from ground in much the same colour.
 			shown = mix(shown, shown * shadow, marks[i].w * 0.7 * (1.0 - smoothstep(-blur, blur, line - 1.4)));
