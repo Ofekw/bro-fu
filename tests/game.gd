@@ -109,6 +109,7 @@ func _run() -> void:
 	_left_out()
 	_next_match()
 	_kept_seats()
+	_kept_bros()
 	_fresh_game()
 	_key(KEY_F)
 	_pad(9, JOY_BUTTON_A)
@@ -181,7 +182,7 @@ func _controls_file(path: String) -> String:
 
 func _remove_controls_files() -> void:
 	for name: String in DirAccess.get_files_at("user://"):
-		if name.begins_with("test-") and name.ends_with("-controls.cfg"):
+		if name.begins_with("test-") and (name.ends_with("-controls.cfg") or name.ends_with("-bros.cfg")):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + name))
 
 
@@ -2357,6 +2358,46 @@ func _kept_seats() -> void:
 	_key(KEY_H)
 	if game.controls.seat_of(6) != 1:
 		_fail("Once the guide closes, whoever pressed something there must have a fighter")
+
+
+# In the sword game, whoever somebody chose to be is there next time, and only who was chosen. In a match everybody stays who they
+# are, also when somebody new takes over. Guns know no bros, and what a tool has said counts.
+func _kept_bros() -> void:
+	var path := "user://test-bros-%d-controls.cfg" % OS.get_process_id()
+	var cast: Array[int] = Main.FighterModel.cast
+	_boot("", true)
+	game.controls_path = path
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_D]:
+		_key(key)
+	_pad(5, JOY_BUTTON_A)
+	_boot("", true)
+	game.controls_path = path
+	game._load_bros()
+	if game.controls.picks() != [3, -1, -1, -1]:
+		_fail("The Bro-800, whom P1 chose, must be remembered, and P2 never chose: %s" % [game.controls.picks()])
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_C]:
+		_key(key)
+	_pad(5, JOY_BUTTON_A)
+	_play()
+	var before := cast.duplicate()
+	_key(KEY_D)
+	_ticks(100)
+	_key(KEY_ESCAPE)
+	_pad(6, JOY_BUTTON_A)
+	_key(KEY_ENTER)
+	_ticks(30)
+	if before != [3, 0, 1, 2] or game.controls.humans().size() != 3 or cast != before:
+		_fail("In a match with a third person taking over, the four must stay %s, not %s" % [before, cast])
+	_boot()
+	_ticks(1)
+	if cast:
+		_fail("After the sword game, the fighters with guns must be the robots again, not %s" % [cast])
+	cast.assign([1, 1, 1, 1])
+	_boot("", true)
+	_ticks(1)
+	if cast != [1, 1, 1, 1]:
+		_fail("Whom a tool has put on the page must stay there, not %s" % [cast])
+	cast.clear()
 
 
 func _mixed_seats() -> void:

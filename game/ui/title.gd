@@ -61,14 +61,13 @@ func _ready() -> void:
 	_spark.shader = canyon.shine
 	add_child(_shot)
 	_name()
-	runner = FighterModel.build(0, 0)
-	runner.scale = Vector3.ONE * RUNNER
-	runner.position = Vector3(FROM, LINE, -0.5)
-	runner.aim = Vector2.RIGHT
-	add_child(runner)
+	_hire()
 
 
 func tick(dt: float, still: bool) -> void:
+	if up and runner.bro != FighterModel.bro_of(0):
+		_hire()
+		_posed = false
 	_sink(dt, still)
 	if still:
 		# With the name down there is nothing to pose until it stands again.
@@ -80,6 +79,19 @@ func tick(dt: float, still: bool) -> void:
 		return
 	_posed = false
 	_advance(dt)
+
+
+# Whoever runs along the letters is the bro of the first player, whichever one that is right now.
+func _hire() -> void:
+	var old := runner
+	runner = FighterModel.build(0, 0)
+	runner.scale = Vector3.ONE * RUNNER
+	runner.position = old.position if old else Vector3(FROM, LINE, -0.5)
+	runner.aim = Vector2.RIGHT
+	add_child(runner)
+	if old:
+		runner.visible = old.visible
+		old.queue_free()
 
 
 # How far the view leans after the runner.

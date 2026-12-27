@@ -12,6 +12,8 @@ const PIXELS := 30.4
 const WINGS := 24.0
 # How long a landing shows.
 const LANDING := 0.15
+# How big somebody is at first who takes the place of another, before they grow.
+const FRESH := 0.6
 # How long somebody who is told to freeze still settles into the pose. Not out of a dash, because everything
 # loose would fly on ahead.
 const SETTLING := 0.12
@@ -94,16 +96,28 @@ class Actor extends RefCounted:
 var _actors: Dictionary[int, Actor] = {}
 
 
-# Gets a fighter ready behind the scenes. Numbers past 3 are doubles of the same four.
+# Gets a fighter ready behind the scenes. Numbers past 3 are doubles of the same four. Whoever has become another bro is that one
+# at once, a bit smaller at first, so he pops up.
 func hire(id: int) -> Actor:
 	if not _actors.has(id):
-		var actor := Actor.new()
-		actor.model = FighterModel.build(id % 4, 0)
-		actor.model.paint(&"fore", FORE)
-		actor.model.visible = false
-		add_child(actor.model)
-		_actors[id] = actor
-	return _actors[id]
+		_actors[id] = Actor.new()
+	var actor := _actors[id]
+	var old := actor.model
+	if old and old.bro == FighterModel.bro_of(id % 4):
+		return actor
+	actor.model = FighterModel.build(id % 4, 0)
+	actor.model.paint(&"fore", FORE)
+	actor.model.visible = false
+	add_child(actor.model)
+	if old:
+		actor.model.visible = old.visible
+		actor.model.position = old.position
+		actor.model.scale = old.scale * FRESH
+		actor.model.aim = old.aim
+		actor.pose = []
+		old.visible = false
+		old.queue_free()
+	return actor
 
 
 # Puts a fighter somewhere at once, so that its next leap starts there.

@@ -3,6 +3,7 @@ extends Node3D
 ## who could join on an open one, and a carved "VS" between those who will fight. In a 2v2 there is only a big one
 ## between the two teams, and the moon and the sun rise behind them, with their names.
 
+const Bindings = preload("res://game/bindings.gd")
 const Canyon = preload("res://game/ui/canyon.gd")
 const Carve = preload("res://game/ui/carve.gd")
 const Cast = preload("res://game/ui/cast.gd")
@@ -12,6 +13,7 @@ const Ink = preload("res://game/ink.gd")
 const Letters = preload("res://game/ui/letters.gd")
 const Look = preload("res://game/view/look.gd")
 const Plinth = preload("res://game/ui/plinth.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Stage = preload("res://game/view/stage.gd")
 const Physique = Cast.Physique
 const Act = Cast.Act
@@ -28,8 +30,9 @@ const HEADROOM := 267.0
 const STONE := Vector2(6.2, 2.6)
 const DEEP := 1.55
 const SUNK := 0.68
-# The pixel row that the top of the chosen stone is at.
+# The pixel rows that the top of the chosen stone and those of the others are at.
 const LIFTED := Canyon.ORIGIN.y - (STONE.y * Plinth.GROWN - DEEP) * Stage.UNIT
+const LOWERED := Canyon.ORIGIN.y - (STONE.y - DEEP - SUNK) * Stage.UNIT
 # Each "VS": its middle in pixels and its height in units. The last stands between two teams.
 const SIGNS := [[346.0, 2.06], [640.0, 2.06], [934.0, 2.06], [640.0, 2.3]]
 # The moon and the sun: the pixels they are at, how many pixels tall, and how many units back.
@@ -70,7 +73,7 @@ const GLANCE := 0.1
 const OPEN := Color("c4a8ff")
 
 static var _sun: Letters.Glyph
-# How high the head of the bro on each seat reaches, hair and all, for one who is TALL. Nothing hangs in front of a face.
+# How high the head of each bro reaches, hair and all, for one who is TALL. Nothing hangs in front of a face.
 static var heads: Dictionary[int, float] = {}
 
 
@@ -119,8 +122,14 @@ var graded := 0.0
 var light := 0.0
 var since := INF
 var _level := -1
+# How long ago each of the four became somebody else, and which way along the list that was: 1 or -1.
+var changed: Array[float] = [INF, INF, INF, INF]
+var ways: Array[int] = [1, 1, 1, 1]
+var _were: Array[int] = [-1, -1, -1, -1]
 var stones: Array[Plinth] = []
 var _blanks: Array[FighterModel] = []
+# Whoever is standing around to be measured.
+var _sitter: FighterModel
 var _seen: Array[float] = [0.0, 0.0, 0.0, 0.0]
 # How much each shape is the one of whoever joins next.
 var _next: Array[float] = [-1.0, -1.0, -1.0, -1.0]
@@ -141,10 +150,13 @@ var _was_up := false
 # What has to be made, in steps small enough for one tick each.
 func chores() -> Array[Callable]:
 	var list: Array[Callable] = []
+	heads.clear()
 	for i: int in 4:
 		list.append_array([_stone.bind(i), _blank.bind(i), _versus.bind(i)])
-		for second: int in ROUND:
-			list.append(_watch.bind(i))
+	if Bindings.swords:
+		for bro: int in Roster.LIST.size():
+			for second: int in ROUND:
+				list.append(_watch.bind(bro, second))
 	list.append_array([_emblem.bind(0), _emblem.bind(1), _name.bind(0), _name.bind(1)])
 	return list
 
@@ -184,6 +196,7 @@ func tick(dt: float, still: bool) -> void:
 		_landed = 0
 	_clock += dt
 	_flip(dt, at_once)
+	_change(dt, at_once)
 	for slot: int in 4:
 		var stone := stones[slot]
 		if still or _clock >= (WAIT if up else 0.0) + slot * APART:
@@ -223,6 +236,18 @@ func _flip(dt: float, at_once: bool) -> void:
 	since = INF if fresh else 0.0 if level != _level else since + dt
 	light = float(level) if fresh else move_toward(light, level, dt / FLIPS)
 	_level = level
+
+
+# Who has just become somebody else. He lands in a bit of dust.
+func _change(dt: float, at_once: bool) -> void:
+	for slot: int in 4:
+		var id: int = order[slot]
+		var bro := FighterModel.bro_of(id)
+		changed[id] = INF if at_once else 0.0 if bro != _were[id] else changed[id] + dt
+		ways[id] = ways[id] if bro == _were[id] else -1 if posmod(bro - _were[id], Roster.LIST.size()) == Roster.LIST.size() - 1 else 1
+		_were[id] = bro
+		if changed[id] == 0.0 and _landed & (1 << id):
+			canyon.crumble(Vector3(stones[slot].position.x, stones[slot].top().y, 0.2), 2.0, 5)
 
 
 # Everyone who is going to fight stands on their stone. Who has just joined celebrates once they land.
@@ -290,6 +315,13 @@ func _shapes(dt: float, still: bool) -> void:
 		var open := not (filled | coming) & bit
 		var stone := stones[slot]
 		var blank := _blanks[id]
+		if blank.bro != FighterModel.bro_of(id):
+			blank.visible = false
+			blank.queue_free()
+			blank = _shape(id)
+			_blanks[id] = blank
+			_next[id] = -1.0
+			_posed[id] = -1
 		if _stood[id] != slot:
 			_stood[id] = slot
 			_seen[id] = 0.0
@@ -341,26 +373,32 @@ func _stone(i: int) -> void:
 
 
 func _blank(i: int) -> void:
-	var blank: FighterModel = FighterModel.build(i, 0)
-	blank.visible = false
-	add_child(blank)
-	_blanks.append(blank)
-	heads.erase(i)
-	if blank.bro >= 0:
+	_blanks.append(_shape(i))
+
+
+# The shape of whoever stands on an open place for now.
+func _shape(id: int) -> FighterModel:
+	var shape: FighterModel = FighterModel.build(id, 0)
+	shape.visible = false
+	add_child(shape)
+	return shape
+
+
+# One more second of a bro standing around, to see how high his head gets.
+func _watch(bro: int, second: int) -> void:
+	if second == 0:
+		_sitter = FighterModel.build(0, 0, bro)
+		_sitter.visible = false
+		add_child(_sitter)
+		heads[bro] = 0.0
 		for step: int in 14:
-			blank.perform(Act.IDLE, 0.05, Vector2.ZERO)
-
-
-# One more second of somebody standing around, to see how high their head gets.
-func _watch(i: int) -> void:
-	var blank := _blanks[i]
-	if blank.bro < 0:
-		return
-	var high: float = heads.get(i, 0.0)
+			_sitter.perform(Act.IDLE, 0.05, Vector2.ZERO)
 	for step: int in roundi(1.0 / GLANCE):
-		blank.perform(Act.IDLE, GLANCE, Vector2.ZERO)
-		high = maxf(high, _crown(blank) * TALL / Cast.PIXELS * Stage.UNIT)
-	heads[i] = high
+		_sitter.perform(Act.IDLE, GLANCE, Vector2.ZERO)
+		heads[bro] = maxf(heads[bro], _crown(_sitter) * TALL / Cast.PIXELS * Stage.UNIT)
+	if second == ROUND - 1:
+		_sitter.queue_free()
+		_sitter = null
 
 
 # How high the head of somebody reaches right now, in their own units. What swings from it doesn't count: the ends of a headband

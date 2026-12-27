@@ -19,6 +19,13 @@ const Row = preload("res://game/ui/row.gd")
 const Rules = preload("res://game/rules.gd")
 
 const FIRST_RACK := Rect2i(80, 51, 134, 23)
+# Who can sit on the four seats of the fighters page: people with the keyboard (-2) or a gamepad, a computer player (-3), nobody (-4),
+# or a computer player only until somebody touches the gamepad it stands in for (-5). In two against two, the first and the third are
+# on the left.
+const SEATED := [
+	[-4, -4, -4, -4], [-2, -4, -4, -4], [5, -2, -4, -4], [5, -5, -4, -4], [5, 6, -3, -4], [-2, -3, -3, -3], [5, -3, 6, -3], [-3, 5, 6, -3],
+	[5, -3, -3, 6], [-5, 5, 6, -3], [5, -5, 6, -3], [5, -5, -5, 6], [-3, 5, 6, -2], [5, -3, 6, -2], [5, 6, 7, -3], [5, 6, 7, -2],
+]
 
 
 func _run() -> void:
@@ -70,6 +77,7 @@ func _run() -> void:
 	await _block_pages()
 	await _line_up()
 	await _faces()
+	await _who_they_are()
 	_take_over()
 	await _kept_places()
 	_late_comer()
@@ -3687,63 +3695,152 @@ func _line_up() -> void:
 		_fail("The fighters page's arrow must lead back to the modes")
 
 
-# Nobody's mark hangs in front of a face: for each bro on any stone, whoever plays them, it's over their hair and under the
-# button with the game on it. That goes for all they do while they stand there: Major Broblem only raises his head after 4 s.
+# On the fighters page of the sword game, nothing is in the way of anything else, least of all of a face. That goes for each bro on
+# any stone, whoever plays them and wherever somebody new goes, and for all they do while they stand there: Major Broblem only
+# raises his head after 4 s.
 func _faces() -> void:
 	for who: int in Roster.LIST.size():
 		Lineup.FighterModel.cast.assign([who, who, who, who])
-		_fresh_3d()
+		_fresh_3d(true)
 		for i: int in 2:
 			_key(KEY_ENTER)
-		for pad: int in 4:
-			_pad(pad, JOY_BUTTON_A)
-		_ticks(150)
+		var bro: String = Roster.LIST[who].name
+		for sources: Array in SEATED:
+			var free := range(4).filter(func(id: int) -> bool: return sources[id] in [Controls.CPU, Controls.EMPTY, Fighters.KEPT])
+			game.controls.pads.clear()
+			for id: int in 4:
+				var seat: Controls.Seat = game.controls.seats[id]
+				var kept: bool = sources[id] == Fighters.KEPT
+				seat.assign(Controls.CPU if kept else sources[id])
+				seat.returning_source = 40 + id if kept else Controls.EMPTY
+				if kept or sources[id] >= 0:
+					game.controls.pads.append(40 + id if kept else sources[id])
+			for alone: bool in [false, true]:
+				if alone and Controls.EMPTY in sources:
+					break
+				game.rules.solo = alone
+				_ticks(60)
+				for chosen: int in free if free else [0]:
+					game.controls.cursor = chosen
+					_ticks(30)
+					_clear_page("%s as everybody, seats %s%s and seat %d next" % [bro, sources, " who fight alone" if alone else "", chosen + 1])
 		for look: int in 20:
 			_ticks(21)
-			_clear_faces(who, "four people")
+			_clear_page("%s as everybody, %.1f s later" % [bro, (look + 1) * 0.35])
 		await _picture()
-		_fresh_3d()
-		for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F, KEY_T]:
-			_key(key)
-		for i: int in 3:
-			_key(KEY_D)
-			_ticks(150)
-			for look: int in 7:
-				_ticks(21)
-				_clear_faces(who, "computer player %d chosen" % (i + 1))
-			await _picture()
 	Lineup.FighterModel.cast.clear()
 
 
-func _clear_faces(who: int, when: String) -> void:
+func _clear_page(when: String) -> void:
+	var inputs: Controls = game.controls
 	var lineup: Lineup = game.hud._lobby.lineup
-	var small := Fighters.chips(game.controls, 2)
-	var camera: Camera3D = game.stage.camera
+	var small := Fighters.chips(inputs, 2)
+	var table := Fighters.buttons(inputs, 2)
+	var found := {}
+	for key: Key in table:
+		# The arrows are on the sign that F is for, and C is one of the small ones.
+		if key not in [KEY_A, KEY_D, KEY_C]:
+			found["the button for " + OS.get_keycode_string(key)] = table[key]
+	for chip: Fighters.Seats.Chip in small:
+		found["P%d's own button" % (chip.id + 1)] = chip.box
+	var names := Fighters._bills(inputs, 2)
+	for id: int in names:
+		found["P%d's name" % (id + 1)] = names[id]
 	for slot: int in 4:
 		var id: int = lineup.order[slot]
-		var model: Lineup.FighterModel = lineup.cast.hire(id).model
-		var boxes: Array = model._parts[0].mesh.get_meta(&"boxes")
-		var owners := model.figure.pieces()
-		# The ends of a headband aren't his face.
-		for trail: Lineup.Physique.Trail in model.figure.trails:
-			for link: int in trail.spots.size() - 1:
-				owners[trail.first + link] = -1
-		var head := Rect2()
-		for bone: int in mini(boxes.size(), owners.size()):
-			var box: AABB = boxes[bone]
-			if owners[bone] == Lineup.Physique.SKULL and box.has_volume():
-				for corner: int in 8:
-					var at := camera.unproject_position(model.global_transform * model.spot(bone, box.get_endpoint(corner)))
-					head = head.expand(at) if head.position else Rect2(at, Vector2.ZERO)
-		var source := Fighters._who(game.controls, id)
+		var source := Fighters._who(inputs, id)
+		if source == Controls.EMPTY and id not in Fighters.stand_ins(inputs, 2):
+			continue
 		var middle := Fighters._place(lineup, slot, small)
 		var tag := Fighters._tag(id, middle, source)
 		var tall := Fighters.STONES[int(Fighters._person(source))]
-		var mark := Rect2(tag.position.x, middle.y - tall, tag.size.x, tall * 2.0)
-		var hair := model.figure and head.size.y > 40.0 and lineup.cast.there(id)
-		if not hair or mark.intersects(head) or mark.intersects(Fighters.MODE):
-			_fail("With %s, %s on stone %d (seat %d) should have nothing before his face: his mark is at %s, his head at %s" \
-				% [when, Roster.LIST[who].name, slot + 1, id + 1, mark, head])
+		found["P%d's mark" % (id + 1)] = Rect2(tag.position.x, middle.y - tall, tag.size.x, tall * 2.0)
+		var model := lineup.cast.hire(id).model
+		var head := _head(model)
+		if head.size.y < 30.0 or not lineup.cast.there(id):
+			_fail("With %s, P%d must stand on stone %d, with a head at %s" % [when, id + 1, slot + 1, head])
+		# Whoever turns round comes past the camera for a tenth of a second, and his hair may touch his mark then.
+		if model._turn >= 1.0:
+			found["P%d's head" % (id + 1)] = head
+	var things := found.keys()
+	for i: int in things.size():
+		var own: Rect2 = found[things[i]]
+		if not Rect2(0, 0, 1280, 720).encloses(own):
+			_fail("With %s, %s at %s should be on the screen" % [when, things[i], own])
+		for k: int in i:
+			if own.intersects(found[things[k]]):
+				_fail("With %s, %s at %s should be clear of %s at %s" % [when, things[i], own, things[k], found[things[k]]])
+
+
+# Where the head of somebody in the menus is on the screen. The ends of a headband aren't his face, and a mouth that he isn't
+# using right now lies somewhere inside him.
+func _head(model: Lineup.FighterModel) -> Rect2:
+	var boxes: Array = model._parts[0].mesh.get_meta(&"boxes")
+	var owners := model.figure.pieces()
+	for trail: Lineup.Physique.Trail in model.figure.trails:
+		for link: int in trail.spots.size() - 1:
+			owners[trail.first + link] = -1
+	var head := Rect2()
+	for bone: int in mini(boxes.size(), owners.size()):
+		var box: AABB = boxes[bone]
+		var used := not is_zero_approx(model.figure.bones[bone].basis.determinant())
+		if owners[bone] == Lineup.Physique.SKULL and box.has_volume() and used:
+			for corner: int in 8:
+				var at: Vector2 = game.stage.camera.unproject_position(model.global_transform * model.spot(bone, box.get_endpoint(corner)))
+				head = head.expand(at) if head.position else Rect2(at, Vector2.ZERO)
+	return head
+
+
+# In the sword game, left and right make whoever is in somebody else, and so does the mouse, on the arrows beside his name or on
+# himself. He stands there at once, and soon as big as before. Where somebody new goes is still to choose, with the arrows at the
+# ends of their sign, and the robot's button fills every place before it takes anybody out.
+func _who_they_are() -> void:
+	_fresh_3d(true)
+	for key: Key in [KEY_ENTER, KEY_ENTER, KEY_F]:
+		_key(key)
+	_ticks(100)
+	var inputs: Controls = game.controls
+	var line: Lineup = game.hud._lobby.lineup
+	var box: Rect2 = Fighters._bills(inputs, 2)[0]
+	var tall: float = line.cast.hire(0).model.scale.y
+	var arrow := Vector2(box.size.x * 0.5 - Fighters.TURN, 0)
+	for step: Array in [
+			["D", _key.bind(KEY_D), 1], ["a click on the arrow on the left", _click.bind(box.get_center() - arrow), -1],
+			["a click on the arrow on the right", _click.bind(box.get_center() + arrow), 1],
+			["a click on him", _click.bind(Vector2(Lineup.PLACES[0], 330)), 1]]:
+		var expected := posmod(inputs.bros[0] + step[2], Roster.LIST.size())
+		var chosen := inputs.cursor
+		step[1].call()
+		_ticks(1)
+		var shown: int = line.cast.hire(0).model.bro
+		var fresh: float = line.cast.hire(0).model.scale.y
+		_ticks(30)
+		var grown: float = line.cast.hire(0).model.scale.y
+		if [inputs.bros[0], shown, inputs.cursor] != [expected, expected, chosen] or fresh < tall * 0.5 or absf(grown - tall) > 0.01:
+			_fail("After %s P1 must be bro %d and the place that's next still %d, not %d (on the stone %d) and %d, and %.2f tall, not %.2f and then %.2f" \
+				% [step[0], expected, chosen, inputs.bros[0], shown, inputs.cursor, tall, fresh, grown])
+	var everybody := inputs.bros.duplicate()
+	everybody.sort()
+	if everybody != [0, 1, 2, 3]:
+		_fail("While one person chooses, the other three must make way, so that each bro is there once: %s" % [inputs.bros])
+	var image := await _picture()
+	if _painted(image, Rect2i(box), Choose.Look.PAPER) < 150:
+		_fail("The name of P1's bro must be below his feet, at %s" % box)
+	var before := inputs.bros.duplicate()
+	var places := [Fighters.newcomer(inputs)]
+	for way: int in [1, -1]:
+		var call: Rect2 = Fighters.buttons(inputs, 2)[KEY_F]
+		_click(call.get_center() + Vector2(call.size.x * 0.5 - Fighters.TURN, 0) * way)
+		places.append(Fighters.newcomer(inputs))
+	if places[1] == places[0] or places[2] != places[0] or inputs.bros != before:
+		_fail("The arrows on the sign must lead to another place and back, not to %s, and change nobody: %s, then %s" % [places, before, inputs.bros])
+	_pad(5, JOY_BUTTON_A)
+	var many: Array[int] = []
+	for press: int in 5:
+		_pad(5, JOY_BUTTON_RIGHT_SHOULDER)
+		many.append(inputs.lineup().size())
+	if many != [3, 4, 3, 2, 3]:
+		_fail("With two people in, RB must fill the table and then empty it again, so that 3, 4, 3, 2 and 3 are in, not %s" % [many])
 
 
 func _seated(expected: Array, after: String) -> void:

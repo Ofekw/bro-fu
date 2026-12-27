@@ -2,7 +2,7 @@ extends RefCounted
 
 const Bindings = preload("res://game/bindings.gd")
 
-enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS, GUIDE, PREVIOUS, NEXT, TOGGLE, SOLO, SKILL }
+enum Cue { NONE, JOIN, LEAVE, SELECT, MODE, START, BACK, FULLSCREEN, SOUND, NEED_DEVICE, OCCUPIED, SETTINGS, GUIDE, PREVIOUS, NEXT, TOGGLE, SOLO, SKILL, CAST }
 enum Page { TITLE, MODE, FIGHTERS, MODIFIERS }
 
 signal seat_identified(id: int)
@@ -26,8 +26,9 @@ const EMPTY := -4
 const SOLO_ORDER := [0, 1, 2, 3]
 const TEAM_ORDER := [0, 2, 1, 3]
 # Lobby and pause commands stay on these inputs whatever the gameplay bindings say:
-# select a card, Join or Find (ATTACK) and Leave or Yield (DODGE).
-const MENU_KEYS := {KEY_A: LEFT, KEY_D: RIGHT, KEY_G: DODGE}
+# select a card, Join or Find (ATTACK) and Leave or Yield (DODGE). With swords, the first of them changes who a player is once
+# they're in.
+const MENU_KEYS := {KEY_A: LEFT, KEY_D: RIGHT, KEY_LEFT: LEFT, KEY_RIGHT: RIGHT, KEY_G: DODGE}
 const MENU_PAD := {
 	JOY_BUTTON_DPAD_LEFT: LEFT, JOY_BUTTON_DPAD_RIGHT: RIGHT, JOY_BUTTON_X: ATTACK, JOY_BUTTON_B: DODGE,
 }
@@ -52,6 +53,9 @@ const SKILL_INPUTS := [KEY_V, Bindings.TRIGGER | JOY_AXIS_TRIGGER_RIGHT]
 const TRIGGER_RELEASE := 0.28
 # How far a stick has to go before somebody is using the gamepad. A worn one can rest a little off its middle.
 const PUSHED := 0.5
+# How far to the side a stick has to go to change who somebody plays as, and how far back before it can do that again.
+const FLICK := 0.6
+const LETS_GO := 0.3
 
 class Seat:
 	signal pilot_changed
@@ -71,6 +75,10 @@ class Seat:
 	var returning_source := EMPTY
 	## Whether somebody has pressed anything for this fighter since the match began.
 	var used := false
+	## Which bro they are, or -1 while nobody has come for this fighter yet, and whether somebody chose him. Both stay when they
+	## leave, for whoever plays this fighter next.
+	var bro := -1
+	var picked := false
 	var aim := Vector2.ZERO
 	## Where a CPU wants its next dash to go, or ZERO for wherever it's facing.
 	var bearing := Vector2.ZERO
@@ -180,12 +188,24 @@ var click := Vector2.INF
 var pads: Array[int] = []
 ## Whether the keyboard only has a fighter because somebody had to play, and not because anyone asked for one.
 var dealt := false
+## How many bros there are to play as. With guns there's nobody to choose from.
+var choices := 0
+## Who each player is as long as nobody chooses.
+var usual: Array[int] = []
+## Who each of the four is right now.
+var bros: Array[int] = []
+## Whether the button for computer players takes them out for now, instead of bringing more, and which one goes next, or -1. The
+## page says so before every press.
+var thins := false
+var spare := -1
 # The gamepads without a fighter that somebody has touched.
 var _woken: Dictionary[int, bool] = {}
 # The gamepads that are without a fighter on purpose, and whether their own player left. Whoever did has to ask to come
 # back. A computer player who kept the place can also be taken out, and then any button is enough.
 var _out: Dictionary[int, bool] = {}
 var _sticks: Dictionary[int, Vector2] = {}
+# The side each left stick was pushed to last, -1 or 1, until it comes back.
+var _leans: Dictionary[int, int] = {}
 var _right_sticks: Dictionary[int, Vector2] = {}
 # The axes of the right sticks that have said something.
 var _heard: Dictionary[Vector2i, bool] = {}
@@ -501,6 +521,69 @@ func select_card(slot: int, lobby: bool) -> Cue:
 	return Cue.SELECT
 
 
+# Works out who each of the four is. People are whoever they chose, or whoever stood there when they came, and two of them can be
+# the same. Everyone else makes way for them and otherwise stays who they were.
+func settle() -> void:
+	if not choices:
+		return
+	var before: Array[int] = []
+	before.assign(bros)
+	bros.assign([-1, -1, -1, -1])
+	var order := humans()
+	for id: int in order:
+		bros[id] = seats[id].bro
+	for source: int in [CPU, EMPTY]:
+		for id: int in seats.size():
+			if seats[id].source == source:
+				order.append(id)
+	# One wish at a time for all of them, so that whoever can stay who they were does.
+	for wishes: Array[int] in [before, picks(), usual]:
+		for id: int in order:
+			if wishes and bros[id] < 0 and wishes[id] >= 0 and wishes[id] not in bros:
+				bros[id] = wishes[id]
+	for id: int in order:
+		if bros[id] < 0:
+			bros[id] = _free(usual[id])
+	for id: int in humans():
+		seats[id].bro = bros[id]
+
+
+# The next one nobody is, counting on from here.
+func _free(from: int) -> int:
+	for offset: int in choices:
+		if (from + offset) % choices not in bros:
+			return (from + offset) % choices
+	return from
+
+
+# The next bro along the list for somebody, or the one before.
+func pick(id: int, step: int) -> Cue:
+	settle()
+	seats[id].bro = posmod(bros[id] + step, choices)
+	seats[id].picked = true
+	settle()
+	seat_identified.emit(id)
+	return Cue.CAST
+
+
+# Who people have chosen, to remember it for next time. -1 for whoever never has.
+func picks() -> Array[int]:
+	var found: Array[int] = []
+	for seat: Seat in seats:
+		found.append(seat.bro if seat.picked else -1)
+	return found
+
+
+# Somebody new is who they chose last time, or else whoever stands there. In a match nobody changes any more.
+func _dress(id: int, lobby: bool) -> void:
+	if not choices:
+		return
+	if not seats[id].picked:
+		seats[id].bro = bros[id] if bros else -1
+	if lobby:
+		settle()
+
+
 func _next_pad_number() -> int:
 	var used := 0
 	for seat: Seat in seats:
@@ -517,6 +600,10 @@ func _swap(first: int, second: int) -> void:
 	var pilot := seats[first]
 	seats[first] = seats[second]
 	seats[second] = pilot
+	if bros:
+		var bro := bros[first]
+		bros[first] = bros[second]
+		bros[second] = bro
 	if not pilot.layout.matches(seats[first].layout):
 		layouts_moved.emit()
 
@@ -607,8 +694,14 @@ func note_press(device: int) -> void:
 func setup_input(event: InputEvent, page: Page) -> Cue:
 	# Only Fighters accepts seat commands. Releases, axes and mouse holds stay live throughout setup.
 	if page == Page.FIGHTERS or not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed():
+		var before: int = _leans.get(event.device, 0)
 		var cue := feed(event, true)
-		return cue if page == Page.FIGHTERS else Cue.NONE
+		if page != Page.FIGHTERS:
+			return Cue.NONE
+		var side: int = _leans.get(event.device, 0)
+		if event is InputEventJoypadMotion and side and side != before and choices > 1 and seat_of(event.device) >= 0:
+			return _route(event.device, RIGHT if side > 0 else LEFT, true)
+		return cue
 	if event.is_echo():
 		return Cue.NONE
 	var device := event.device if event is InputEventJoypadButton else WASD
@@ -699,6 +792,10 @@ func _feed(event: InputEvent, lobby: bool, paused := false) -> Cue:
 				var stick: Vector2 = _sticks.get(device, Vector2.ZERO)
 				stick[event.axis] = event.axis_value
 				_sticks[device] = stick
+				if absf(stick.x) >= FLICK:
+					_leans[device] = int(signf(stick.x))
+				elif absf(stick.x) < LETS_GO:
+					_leans.erase(device)
 				for seat: Seat in seats:
 					if seat.source == device:
 						seat.motion(stick, menu)
@@ -780,9 +877,11 @@ static func _side(device: int) -> int:
 
 
 func _route(device: int, bit: int, lobby: bool) -> Cue:
-	# A fixed menu command: select a card, Join or Find, or Leave.
+	# A fixed menu command: select a card or a bro, Join or Find, or Leave.
 	if bit == LEFT or bit == RIGHT:
-		return select_next(1 if bit == RIGHT else -1, lobby)
+		var step := 1 if bit == RIGHT else -1
+		var own := seat_of(device)
+		return pick(own, step) if lobby and choices > 1 and own >= 0 else select_next(step, lobby)
 	for i: int in seats.size():
 		var seat := seats[i]
 		if seat.source == device:
@@ -816,7 +915,12 @@ func _route(device: int, bit: int, lobby: bool) -> Cue:
 			seats[cursor].held = _held_bits(device)
 			if device >= 0:
 				seats[cursor].pad_number = _next_pad_number()
-				seats[cursor].motion(_sticks.get(device, Vector2.ZERO), true)
+				var stick: Vector2 = _sticks.get(device, Vector2.ZERO)
+				seats[cursor].motion(stick, true)
+				if absf(stick.x) >= LETS_GO:
+					# The push that lets them in doesn't change who they are.
+					_leans[device] = int(signf(stick.x))
+			_dress(cursor, lobby)
 			seat_identified.emit(cursor)
 			if lobby:
 				_find_open()
@@ -834,6 +938,9 @@ func _find_open() -> void:
 
 
 func _cpu(lobby: bool) -> Cue:
+	if lobby and spare >= 0:
+		leave(spare, true)
+		return Cue.LEAVE
 	if seats[cursor].source == CPU:
 		if not lobby:
 			return Cue.NEED_DEVICE
@@ -854,6 +961,7 @@ func disconnect_pad(device: int) -> bool:
 	_woken.erase(device)
 	_out.erase(device)
 	_sticks.erase(device)
+	_leans.erase(device)
 	_right_sticks.erase(device)
 	_heard.erase(Vector2i(device, JOY_AXIS_RIGHT_X))
 	_heard.erase(Vector2i(device, JOY_AXIS_RIGHT_Y))
@@ -872,6 +980,7 @@ func disconnect_pad(device: int) -> bool:
 func release_devices() -> void:
 	# A squeezed trigger stays latched until physical release or disconnection.
 	_sticks.clear()
+	_leans.clear()
 	_right_sticks.clear()
 	_heard.clear()
 	_down.clear()

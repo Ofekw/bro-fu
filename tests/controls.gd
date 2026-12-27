@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_check_menu_roles()
 	_check_touches()
 	_check_places()
+	_check_bros()
 	quit(failures)
 
 
@@ -70,6 +71,59 @@ func _check_places() -> void:
 		found.append(inputs.seat_for(20, Controls.SOLO_ORDER))
 	if found != [2, 3, 2, 0, -1]:
 		_fail("Somebody new must go to seats 2, 3, 2, 0 and nowhere, not %s" % [found])
+
+
+# Who plays whom in the sword game. Two people can be the same bro, and the others make way for them. Each step is what somebody
+# does on the fighters page, and who everybody is afterwards.
+func _check_bros() -> void:
+	var inputs := Controls.new()
+	inputs.choices = 4
+	inputs.usual.assign([2, 0, 1, 3])
+	inputs.settle()
+	for step: Array in [
+		# Whoever comes in is who stands there. Left and right change him, around the ends of the list.
+		[_button(5, JOY_BUTTON_A, true), [2, 0, 1, 3]], [_button(5, JOY_BUTTON_DPAD_RIGHT, true), [3, 0, 1, 2]],
+		[_button(6, JOY_BUTTON_A, true), [3, 0, 1, 2]], [_button(6, JOY_BUTTON_DPAD_LEFT, true), [3, 3, 1, 2]],
+		[_key(KEY_F), [3, 3, 1, 2]], [_key(KEY_D), [3, 3, 2, 0]], [_key(KEY_LEFT), [3, 3, 1, 0]],
+		[_key(KEY_RIGHT), [3, 3, 2, 0]], [_key(KEY_A), [3, 3, 1, 0]],
+		# A push of the stick is one step, however many values it sends, and the next one counts once it has come back.
+		[_trigger(5, JOY_AXIS_LEFT_X, 0.3), [3, 3, 1, 0]], [_trigger(5, JOY_AXIS_LEFT_X, 0.7), [0, 3, 1, 2]],
+		[_trigger(5, JOY_AXIS_LEFT_X, 0.9), [0, 3, 1, 2]], [_trigger(5, JOY_AXIS_LEFT_X, 0.4), [0, 3, 1, 2]],
+		[_trigger(5, JOY_AXIS_LEFT_X, 0.8), [0, 3, 1, 2]], [_trigger(5, JOY_AXIS_LEFT_X, 0.2), [0, 3, 1, 2]],
+		[_trigger(5, JOY_AXIS_LEFT_X, 0.8), [1, 3, 1, 2]], [_trigger(5, JOY_AXIS_LEFT_X, -0.7), [0, 3, 1, 2]],
+		# One that's pushed already while they come in changes nobody.
+		[_trigger(7, JOY_AXIS_LEFT_X, 0.9), [0, 3, 1, 2]], [_button(7, JOY_BUTTON_A, true), [0, 3, 1, 2]],
+		[_trigger(7, JOY_AXIS_LEFT_X, 0.95), [0, 3, 1, 2]], [_trigger(7, JOY_AXIS_LEFT_X, 0.0), [0, 3, 1, 2]],
+		[_trigger(7, JOY_AXIS_LEFT_X, 0.9), [0, 3, 1, 3]],
+		# Whoever leaves makes way like the others, and is who they chose once they're back.
+		[_button(7, JOY_BUTTON_B, true), [0, 3, 1, 2]], [_button(7, JOY_BUTTON_A, true), [0, 3, 1, 3]],
+	]:
+		var chosen := inputs.cursor
+		var cue := inputs.setup_input(step[0], Controls.Page.FIGHTERS)
+		if not step[0] is InputEventJoypadMotion:
+			var release: InputEvent = step[0].duplicate()
+			release.set(&"pressed", false)
+			inputs.setup_input(release, Controls.Page.FIGHTERS)
+		inputs.settle()
+		if inputs.bros != step[1] or (cue == Controls.Cue.CAST and inputs.cursor != chosen):
+			_fail("After \"%s\" by device %d the bros must be %s, not %s, and the place somebody chose must stay (%d, now %d)" \
+				% [step[0].as_text(), step[0].device, step[1], inputs.bros, chosen, inputs.cursor])
+	if inputs.picks() != [0, 3, 1, 3]:
+		_fail("All four have chosen by now, but what's remembered is %s" % [inputs.picks()])
+	inputs.feed(_button(5, JOY_BUTTON_DPAD_RIGHT, true), false)
+	inputs.feed(_button(6, JOY_BUTTON_DPAD_RIGHT, true), false, true)
+	inputs.settle()
+	if inputs.bros != [0, 3, 1, 3]:
+		_fail("In a match, and while it's paused, nobody may become somebody else")
+	var whose := {}
+	for id: int in 4:
+		whose[inputs.seats[id].source] = inputs.bros[id]
+	for turn: int in 2:
+		inputs.teams(5)
+	inputs.settle()
+	for id: int in 4:
+		if inputs.seats[1].source == 6 or inputs.bros[id] != whose[inputs.seats[id].source]:
+			_fail("Mixed teams must leave everybody the bro they are: %s" % [inputs.bros])
 
 
 func _check_carry_from_mouse_and_trigger() -> void:

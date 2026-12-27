@@ -7,8 +7,10 @@ const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Field = preload("res://game/field.gd")
 const Fighter = preload("res://game/fighter.gd")
+const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Hud = preload("res://game/hud.gd")
 const Look = preload("res://game/view/look.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
 const Series = preload("res://game/series.gd")
@@ -21,6 +23,9 @@ const Page = Controls.Page
 const LEAVES := 0.45
 # How many seconds of a match somebody has to touch the keyboard, if a gamepad is waiting for a fighter.
 const LATE := 5.0
+
+# Who the four are, as a game has last said it. The next one in the same process still knows it by that.
+static var _cast: Array[int] = []
 
 # Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
 # ask with ?view=2d on the web and "-- --view=2d" on the desktop.
@@ -70,6 +75,8 @@ var _preset_rejected := false
 # Like the preset: only a Settings save may replace a controls file that failed to load.
 var _controls_rejected := false
 var _layouts_moved := false
+# Who people had chosen to be when that was last saved.
+var _chosen: Array[int] = []
 # The seat an unseated device took by opening Settings, given back on cancel.
 var _settings_join := -1
 var _settings_cursor := 0
@@ -110,6 +117,14 @@ func _ready() -> void:
 			if loaded.any(func(layout: Bindings) -> bool: return layout.repairs > 0):
 				_note("BAD SETTINGS FILE / SOME CONTROLS REPAIRED" if _preset_rejected
 					else "SOME CONTROLS REPAIRED")
+	if rules.swords:
+		controls.choices = Roster.LIST.size()
+		controls.usual.assign(Roster.SEATS)
+		_load_bros()
+	_chosen = controls.picks()
+	_recast()
+	# Before anybody shows them or lets them speak.
+	controls.seat_identified.connect(func(_id: int) -> void: _recast())
 	controls.layouts_moved.connect(func() -> void: _layouts_moved = true)
 	Input.joy_connection_changed.connect(_pad_changed)
 	controls.pads.assign(Input.get_connected_joypads())
@@ -202,11 +217,14 @@ func _input(event: InputEvent) -> void:
 	var menu := not series or paused or series.phase == Series.Phase.DONE
 	var seating := stage != null and not series and page == Page.FIGHTERS and event.is_pressed()
 	var stand_ins: Array[int] = []
+	controls.spare = -1
 	if seating:
 		stand_ins = (hud as Ui).standing()
 		var next := Ui.Fighters.newcomer(controls)
 		if next >= 0:
 			controls.cursor = next # Whoever joins comes in where the sign is.
+		if controls.choices:
+			controls.spare = Ui.Fighters.spare(controls, _needed())
 	var chosen := controls.cursor
 	var people := controls.humans().size()
 	if menu and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -228,6 +246,8 @@ func _input(event: InputEvent) -> void:
 		_save_setup()
 	if _layouts_moved:
 		_save_moved_layouts()
+	if controls.picks() != _chosen:
+		_save_bros()
 	if seating and cue in [Controls.Cue.JOIN, Controls.Cue.LEAVE]:
 		if cue == Controls.Cue.JOIN and controls.humans().size() == people and chosen not in stand_ins:
 			_fill(stand_ins) # The new computer player comes on top of those already standing there.
@@ -319,6 +339,8 @@ func _input(event: InputEvent) -> void:
 		Controls.Cue.NEED_DEVICE:
 			var ways := "PAD A" if controls.seat_of(Controls.WASD) >= 0 else "%s OR PAD A" % Bindings.key_name(KEY_F)
 			_note("A NEW PLAYER TAKES OVER WITH " + ways)
+		Controls.Cue.CAST:
+			notice_time = 0.0
 		Controls.Cue.OCCUPIED:
 			var occupied := controls.lineup().size()
 			if not paused and occupied < 4:
@@ -640,6 +662,9 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 		if leaver >= 0:
 			controls.leave(leaver, true)
 			return Controls.Cue.LEAVE
+		var turn := Ui.Fighters.turner(point, controls, _needed())
+		if turn.y:
+			return controls.pick(turn.x, turn.y)
 	var choice := Ui.choice_at(point, page, controls)
 	if choice < 0:
 		return Controls.Cue.NONE
@@ -647,6 +672,8 @@ func _canyon_choice(point: Vector2) -> Controls.Cue:
 		return _choose(choice)
 	var id := Ui.Fighters.order(controls, _needed())[choice]
 	if id in controls.humans():
+		if controls.choices > 1:
+			return controls.pick(id, 1)
 		controls.seat_identified.emit(id)
 		return Controls.Cue.NONE
 	return controls.select_card(controls.card_order().find(id), true)
@@ -725,6 +752,9 @@ func _fill(ids: Array[int]) -> void:
 # Moves on to the seat for whoever joins next: the first open one, or a computer player's when all are taken. Those that
 # are kept for somebody's gamepad come last.
 func _choose_next() -> void:
+	# With four in, the button for computer players takes them out, one by one, until only as many are left as it takes.
+	var count := controls.lineup().size()
+	controls.thins = count == 4 or (controls.thins and count > _needed())
 	var stand_ins := Ui.Fighters.stand_ins(controls, _needed())
 	for id: int in 4:
 		if controls.seats[id].source == Controls.EMPTY and id not in stand_ins:
@@ -787,6 +817,46 @@ func _close_settings(keep := false) -> void:
 	_settings_join = -1
 	settings = null
 	_gather()
+
+
+# Who the four are, for everything that builds them or speaks for them. Once a match begins they stay who they are until it's over.
+# If anybody else has said it, like a tool that takes pictures, that's what counts.
+func _recast(starts := false) -> void:
+	if (series and not starts) or (FighterModel.cast and FighterModel.cast != _cast):
+		return
+	controls.settle()
+	_cast.assign(controls.bros)
+	FighterModel.cast.assign(_cast)
+
+
+# People's bros are remembered beside their buttons, by their names, so that the list can grow.
+func _bros_path() -> String:
+	return "" if controls_path.is_empty() else controls_path.get_basename() + "-bros.cfg"
+
+
+func _load_bros() -> void:
+	var file := ConfigFile.new()
+	if _bros_path().is_empty() or not FileAccess.file_exists(_bros_path()) or file.load(_bros_path()) != OK:
+		return
+	for id: int in controls.seats.size():
+		var chosen := str(file.get_value("bros", "p%d" % (id + 1), ""))
+		for bro: int in Roster.LIST.size():
+			if Roster.LIST[bro].voice == chosen:
+				controls.seats[id].bro = bro
+				controls.seats[id].picked = true
+
+
+func _save_bros() -> void:
+	_chosen = controls.picks()
+	if _bros_path().is_empty():
+		return
+	var file := ConfigFile.new()
+	for id: int in _chosen.size():
+		if _chosen[id] >= 0:
+			file.set_value("bros", "p%d" % (id + 1), Roster.LIST[_chosen[id]].voice)
+	var error := file.save(_bros_path())
+	if error != OK:
+		push_warning("Could not remember who plays whom: " + error_string(error))
 
 
 func _save_moved_layouts() -> void:
@@ -889,6 +959,7 @@ func _start() -> void:
 	controls.forget()
 	_played = 0.0
 	controls.clear_actions()
+	_recast(true)
 	series = Series.new(controls, next_seed, mode, rules)
 	if field:
 		_show_match()
@@ -1004,6 +1075,7 @@ func _physics_process(dt: float) -> void:
 
 
 func tick(dt: float) -> void:
+	_recast()
 	_start_guard = maxf(0.0, _start_guard - dt)
 	controls.leave_guard = maxf(0.0, controls.leave_guard - dt)
 	controls.solo = rules.solo
