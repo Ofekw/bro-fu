@@ -519,7 +519,7 @@ func _clock() -> String:
 		return Icon.CROWN
 	if series.timed:
 		return str(maxi(0, ceili(series.rules.seconds - series.elapsed - 0.00001)))
-	if series.phase != Series.Phase.PLAY or series.elapsed <= Series.WARNING:
+	if series.phase != Series.Phase.PLAY or series.elapsed <= series.countdown:
 		return ""
 	return Icon.SKULL if series.elapsed >= series.sudden else str(ceili(series.sudden - series.elapsed))
 

@@ -241,7 +241,7 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 		for fuse: Perks.Fuse in game.perks.fuses:
 			if game.side_of(fuse.sword.by) != body.side:
 				worth -= maxf(0.0, fuse.reach + SHELTER - arena.delta(at, fuse.at).length()) / 15.0
-	if game.elapsed > Series.SHRINK - LEAVE:
+	if game.elapsed > game.walls_from - LEAVE:
 		var clear := WALLS if game.closing or game.edge <= 0.0 else STANDING
 		worth -= maxf(0.0, clear * _habits.wary - _room(game, at)) / 12.0
 	if _goal != Vector2.INF:

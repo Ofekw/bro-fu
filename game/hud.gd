@@ -979,7 +979,7 @@ func _callouts() -> void:
 				text("EXIT AND RE-ENTER", 640, 701, 2, GOLD, MID)
 			elif mode == Series.Mode.DESK and series.job.owner == Series.Objective.CONTESTED:
 				text("CONTESTED", 640, 701, 2, PAPER, MID)
-			elif not series.timed and series.elapsed > Series.WARNING:
+			elif not series.timed and series.elapsed > series.countdown:
 				if series.elapsed >= series.sudden:
 					plate(462, 696, 356, 24, ROSE)
 					text("SUDDEN DEATH: " + ("ONE CUT ENDS IT" if series.rules.swords else "GRID BEATS DASH"), 640, 701, 2, INK, MID)

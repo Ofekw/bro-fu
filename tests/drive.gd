@@ -498,7 +498,7 @@ class Ledger:
 					if how == &"gold" and _lob.has_all([actor, target]):
 						report.away = roundi(bout.arena.delta(_lob[actor], _lob[target]).length())
 				elif actor < 0:
-					report.how = "grid" if not bout.timed and bout.elapsed >= Series.SHRINK else "spikes"
+					report.how = "grid" if bout.edge > 0.0 else "spikes"
 				else:
 					report.how = "rally" if how == &"rally" else "shot"
 					if report.how == "shot":

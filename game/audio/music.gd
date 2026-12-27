@@ -257,12 +257,12 @@ func _closing() -> bool:
 	if _series.timed:
 		return _series.elapsed >= _series.rules.seconds - LAST_SECONDS
 	var standing := _series.fighters.filter(func(body: Fighter) -> bool: return body.hp > 0).size()
-	return _series.elapsed >= Series.WARNING or (standing == 2 and _series.fighters.size() > 2)
+	return _series.elapsed >= _series.countdown or (standing == 2 and _series.fighters.size() > 2)
 
 
 # Whether there's nothing to hear but the clock that counts down to sudden death.
 func _holds() -> bool:
-	return _series.rules.swords and not _series.timed and _series.elapsed >= Series.WARNING and _series.elapsed < _series.sudden
+	return _series.rules.swords and not _series.timed and _series.elapsed >= _series.countdown and _series.elapsed < _series.sudden
 
 
 # How much of the song has gone by since the last tick, in seconds.

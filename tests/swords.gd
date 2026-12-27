@@ -100,6 +100,7 @@ func _initialize() -> void:
 	_check_loose()
 	_check_firm()
 	_check_last_duel()
+	_check_watch()
 	_check_ropes()
 	_check_eyes()
 	_check_mercy()
@@ -668,6 +669,40 @@ func _check_last_duel() -> void:
 		if absf(off) < 100 or absf(shown.call(middle)) > 1:
 			_fail("The ring is %.0f px off the middle of the picture when it starts, and %.0f once they've had time" % [
 				off, shown.call(middle)])
+
+
+# Whoever is out first waits 10 s for sudden death at the most, though it never comes before 12 s. The countdown, the walls
+# and the swords that fly home all come with it.
+func _check_watch() -> void:
+	for wait: Array in [[1.0, 12.0], [6.0, 16.0], [15.0, 22.0], [INF, 22.0]]:
+		_company(5, Rules.Skill.CRACKED)
+		_ticks(80)
+		var out: float = wait[0]
+		var starts: float = wait[1]
+		var body := _game.fighters[0]
+		var far := _game.arena.spawns[0]
+		for spot: Vector2 in _game.arena.spawns:
+			if _game.arena.delta(body.pos, spot).length() > _game.arena.delta(body.pos, far).length():
+				far = spot
+		var told := {}
+		_game.event.connect(func(kind: StringName, _actor: int, _target: int, _at: Vector2, _value: int) -> void:
+			if kind in [&"warning", &"sudden", &"recall"]:
+				told[kind] = told.get(kind, []) + [snappedf(_game.elapsed, 0.1)])
+		if is_finite(out):
+			_game.elapsed = out - STEP
+			_game.fighters[3].hp = 0
+		else:
+			_game.elapsed = 15.0
+		var walls := INF
+		while _game.elapsed < starts + 0.5:
+			if _game.edge > 0.0:
+				walls = minf(walls, _game.elapsed)
+			elif body.sword.in_hand() and _game.elapsed > starts - 1.0:
+				body.sword.drop(far - Vector2(0, 40))
+			_ticks(1)
+		if told != {&"warning":[starts - 3.0], &"sudden":[starts], &"recall":[starts]} or absf(walls - starts) > 0.1:
+			_fail("With somebody out after %.1f s sudden death should come after %.0f s, not like this: %s, walls after %.1f s" % [
+				out, starts, told, walls])
 
 
 # Until they've closed the walls throw people back in. Only somebody who can't get back in is squashed.

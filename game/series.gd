@@ -40,6 +40,10 @@ const CENTRE := 3.0
 # by some rock.
 const CLEAR := 24.0
 const HELD_UP := 0.2
+# Nobody who's out has to watch for long: in a sword fight sudden death comes this many seconds after the first of them at
+# the latest, but never this early in a round.
+const WATCH := 10.0
+const TOO_SOON := 12.0
 const HEADS_UP := 1.0
 # How long before a wait is over a press already counts.
 const EARLY := 0.10
@@ -166,12 +170,16 @@ var winner := -1
 var edge := 0.0
 ## Whether the walls are on the move.
 var closing := false
+## When they start, and when the countdown to that does.
+var walls_from := SHRINK
+var countdown: float:
+	get: return walls_from - (SHRINK - WARNING)
 ## When sudden death begins. In a sword fight that's as soon as the walls start, and from then on any cut is the end.
 var sudden: float:
-	get: return SHRINK if rules.swords else BLACKOUT
+	get: return walls_from if rules.swords else BLACKOUT
 ## When they've closed for good, and not even a dash helps.
 var blackout: float:
-	get: return BLACKOUT + (STAND_OFF if rules.swords else 0.0)
+	get: return walls_from + (BLACKOUT - SHRINK) + (STAND_OFF if rules.swords else 0.0)
 var _next_surge := SHRINK
 var _spiked := 0
 var _bringer: Fighter
@@ -341,6 +349,7 @@ func _open_map() -> void:
 	elapsed = 0.0
 	edge = 0.0
 	closing = false
+	walls_from = SHRINK
 	_next_surge = SHRINK
 	_spiked = 0
 	coming = Rules.World.NORMAL
@@ -763,7 +772,7 @@ func _keep_press(seat: Controls.Seat) -> void:
 # How long the camera has until it must be on the middle of the map: that's where the rock tips over, and where the last of a
 # sword fight have their ring. INF if there's no hurry.
 func _middle_in() -> float:
-	return maxf(0.0, SHRINK + CENTRE - elapsed) if rules.swords and not timed and elapsed >= SHRINK else _tips_in()
+	return maxf(0.0, walls_from + CENTRE - elapsed) if rules.swords and not timed and elapsed >= walls_from else _tips_in()
 
 
 # How long until the rock tips over, either way. INF if it isn't about to.
@@ -1006,7 +1015,7 @@ func _collect() -> void:
 # About once a round the canyon turns by itself, with the same warning as for a prize, and stays like that. Never while a
 # prize is in the air, and never so late that it would get in the way of the end.
 func _stir() -> void:
-	var left := rules.seconds - PHOTO - elapsed if timed else WARNING - elapsed
+	var left := rules.seconds - PHOTO - elapsed if timed else countdown - elapsed
 	if coming or left <= HEADS_UP or (pinata and pinata.loose):
 		return
 	coming = arena.stirs(pinata != null and pinata.bands < Pinata.BANDS,
@@ -1071,7 +1080,7 @@ func _catcher() -> Fighter:
 
 # Knocked out with a teammate left to save them: their head comes off and hops on, once a round each.
 func _pop(out: Fighter, source: int) -> void:
-	if timed or out.rescued or elapsed >= SHRINK or not teammate(out):
+	if timed or out.rescued or elapsed >= walls_from or not teammate(out):
 		return
 	_behead(out, source, false)
 
@@ -1162,7 +1171,7 @@ func _scuffle(out: Fighter) -> void:
 # Knocked out on a night map: they lie where they fell, and come back up as a zombie, once a round each. After that all
 # they have left is their head, and nobody can bring it home.
 func _bury(out: Fighter, source: int) -> void:
-	if elapsed >= SHRINK:
+	if elapsed >= walls_from:
 		return
 	if out.rescued:
 		if _survivor() == UNDECIDED:
@@ -2062,11 +2071,15 @@ func _run_over() -> void:
 
 
 func _standoff(dt: float) -> void:
-	if elapsed >= WARNING and elapsed - dt < WARNING:
+	if rules.swords and walls_from == SHRINK and elapsed < SHRINK - WATCH \
+			and fighters.any(func(body: Fighter) -> bool: return body.hp <= 0):
+		walls_from = maxf(elapsed + WATCH, TOO_SOON)
+		_next_surge = walls_from
+	if elapsed >= countdown and elapsed - dt < countdown:
 		event.emit(&"warning", -1, -1, Vector2.ZERO, 0)
-	if elapsed < SHRINK:
+	if elapsed < walls_from:
 		return
-	if elapsed - dt < SHRINK:
+	if elapsed - dt < walls_from:
 		if rules.swords:
 			event.emit(&"sudden", -1, -1, Vector2.ZERO, 0)
 		arena.pull_in()
@@ -2085,7 +2098,7 @@ func _standoff(dt: float) -> void:
 
 # How far in the walls are by then, if nothing stops them.
 func _walls_at(time: float) -> float:
-	return (arena.width * 0.5 + 10) * clampf((time - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
+	return (arena.width * 0.5 + 10) * clampf((time - walls_from) / (BLACKOUT - SHRINK), 0.0, 1.0)
 
 
 # Whoever runs or gets knocked into one of the ropes comes flying back. If there's rock right in the way, they bounce to and
@@ -2137,7 +2150,7 @@ func _call_swords() -> void:
 		if sword.in_hand() or sword.called or sword.spare or sword.hot or sword.away < Sword.SLIP \
 				or fighters[players.find(sword.owner)].hp <= 0:
 			continue
-		var lay := sword.away >= elapsed - SHRINK
+		var lay := sword.away >= elapsed - walls_from
 		if lay or (_walled_in(sword.pos.x) and (sword.state == Sword.State.STUCK or sword.age > 1.0)):
 			sword.call_home()
 			event.emit(&"recall", sword.owner, -1, sword.pos, 0)
