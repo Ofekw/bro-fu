@@ -245,6 +245,9 @@ var _clock := 0.0
 var _now := 0.0
 # And the line of the map it was over then, while the canyon lies on its back.
 var _over := 0.0
+# When somebody last came apart there, and where.
+var _apart := -INF
+var _there := Vector2.ZERO
 var _dice := RandomNumberGenerator.new()
 var _ropes: Pool
 var _drops: Pool
@@ -518,6 +521,7 @@ func _clear() -> void:
 	Model.soaked.clear()
 	_clock = 0.0
 	_now = 0.0
+	_apart = -INF
 	_swept = 0
 	_gushes.clear()
 	_empty_air()
@@ -749,6 +753,12 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 	var up := -surfaces.down
 	if quiet:
 		share *= 0.45
+	if _lay:
+		# Two whole bodies' worth from one spot would stand there like a wall.
+		if _clock - _apart < 0.5 and surfaces.arena.delta(_there, at).length() < 100.0:
+			share *= 0.5
+		_apart = _clock
+		_there = at
 	if shot == Vector2.ZERO:
 		shot = Vector2(0, up)
 	if wreck.style == Wreck.Style.STOMP:
@@ -855,7 +865,7 @@ func _jet(jet: Jet) -> void:
 	var side := jet.way.orthogonal()
 	var lift := Vector2(0, -90.0 * surfaces.down)
 	var start := _now
-	var thick := minf(1.0, 0.6 + 0.4 * jet.share)
+	var thick := minf(1.0, 0.6 + 0.4 * jet.share) * (0.8 if _lay else 1.0)
 	for wave: Vector4 in WAVES:
 		_now = start + wave.x
 		var count := maxi(1, roundi(wave.y * jet.share * (0.6 if _lay else 1.0)))
