@@ -1042,7 +1042,7 @@ func _think(brains: Array[Cpu]) -> void:
 
 # Computers fight whole rounds there. Nobody gets under the ground, stays in one place or takes long to get out of a pit, and
 # whoever is the only one at the controls never leaves the picture at one edge to turn up at the other. That can only happen once
-# the canyon is about to stand up, because the camera has to be back in the middle by then.
+# the canyon is about to stand up or the last of them get their ring, because the camera has to be back in the middle by then.
 func _check_matches() -> void:
 	for key: int in 6:
 		var rules := _rules()
@@ -1062,7 +1062,8 @@ func _check_matches() -> void:
 			var before := shown
 			shown = Vector2.INF
 			var stage := _game.arena
-			if _game.phase == Series.Phase.PLAY and first.hp > 0 and stage.lies and not stage.turn and stage.world_left > Series.Framing.RETURN:
+			var free := stage.lies and not stage.turn and stage.world_left > Series.Framing.RETURN and _game._middle_in() == INF
+			if _game.phase == Series.Phase.PLAY and first.hp > 0 and free:
 				shown = _shown(first)
 				var moved := ((shown - before) / Arena.SCREEN).abs()
 				if before != Vector2.INF and maxf(moved.x, moved.y) > 0.5:

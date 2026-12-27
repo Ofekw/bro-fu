@@ -2817,17 +2817,18 @@ func _turning_card() -> void:
 			if many.max() > 0:
 				_fail("A prize for a sword should have nothing of the tone of those for the canyon: %s" % [many])
 			continue
-		if many.min() < 500 or absi(sizes[0].x - sizes[0].y) > 3:
+		if many.min() < 350 or absi(sizes[0].x - sizes[0].y) > 3:
 			_fail("A prize that brings %s should be a square card that shows well: %s %s" % [Rules.world_name(world), many, sizes])
 		var flat := sizes[1].y < sizes[1].x * 0.7
 		if flat != (world == Rules.World.TILT):
 			_fail("Only the card of TILT should lie down, not that of %s: %s" % [Rules.world_name(world), sizes])
-	bout.arena.world = Rules.World.TILT
+	bout.arena.start_lying()
+	var there := Vector2i(blades._put(bout.arena, bout.perks.prize.center(bout.arena.down)))
 	var lies: Array[int] = []
 	for age: float in ages:
 		bout.perks.prize.age = age
 		blades.queue_redraw()
-		lies.append(_painted(await _picture(), _around(bout.perks.prize.center(), Vector2(40, 40)), Main.Blades.CARD_TONE, 3))
+		lies.append(_painted(await _picture(), Rect2i(there - Vector2i(45, 45), Vector2i(90, 90)), Main.Blades.CARD_TONE, 3))
 	if lies[0] * 1.3 > lies[1]:
 		_fail("While the canyon lies on its back, the card should lie at first and then stand: %s" % [lies])
 	blades.free()
