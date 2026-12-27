@@ -1,0 +1,27 @@
+{
+ "on": "arm",
+ "minutes": 45,
+ "commands": [
+  [
+   "python",
+   "tools\\flipbook.py",
+   "OUT\\new",
+   "--seed=501",
+   "--light=day",
+   "--rounds=1-4",
+   "--seats=guest,cpu,guest,cpu",
+   "--rules=tilt:0,restless:false"
+  ],
+  [
+   "python",
+   "tools\\flipbook.py",
+   "OUT\\old",
+   "--seed=501",
+   "--light=day",
+   "--rounds=1-4",
+   "--seats=guest,cpu,guest,cpu",
+   "--rules=tilt:0,restless:false,disarms:false"
+  ]
+ ],
+ "revs": {}
+}
