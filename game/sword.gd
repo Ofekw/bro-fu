@@ -239,8 +239,8 @@ func take_place(other: RefCounted) -> void:
 
 func _stand(at: Vector2, heading: Vector2, high: float) -> void:
 	go(State.STUCK)
-	pos = at
-	last = at
+	pos = stage.wrap_point(stage.relief.beside(at, Slopes.LIP)) if stage.lies else at
+	last = pos
 	way = heading
 	over = high
 	velocity = Vector2.ZERO

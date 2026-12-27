@@ -1925,7 +1925,7 @@ func _take_gold(gold: Sword) -> void:
 			continue
 		if gold.distance(body.gap) > Sword.FETCH and not body.grabs(gold.pos) and not _leaps(gold, body):
 			continue
-		if arena.lies and Slopes.overhead(gold, body):
+		if arena.lies and (Slopes.overhead(gold, body) or Slopes.sunk(body)):
 			continue
 		var far := arena.delta(body.center(), gold.pos).length()
 		if absf(far - best) <= 0.01:
