@@ -40,6 +40,10 @@ var totals := {}
 var held := [0, 0, 0, 0]
 var tape := {}
 var headings: Dictionary[Vector2i, Vector2] = {}
+# What everyone pressed on each tick, for --record and --replay.
+var record := ""
+var replay := {}
+var _pressed := {}
 var cursor := Vector2(640, 404)
 var wall_dash := [-1, -1, -1, -1]
 # How long each guest who's out has been watching their partner without a sword.
@@ -921,6 +925,43 @@ class Person extends Late:
 		return push.normalized() * (push.length() - 0.5 * Fighter.IMPULSE_DECAY * time) * time
 
 
+# Writes down what a brain makes its seat do, or makes the seat do it again. On another version of the game, that shows what the
+# same presses lead to there.
+class Recording extends Cpu:
+	static var tick := 0
+
+	var _who: int
+	var _notes: Dictionary
+	var _brain: Cpu
+
+	func _init(who: int, notes: Dictionary, brain: Cpu = null) -> void:
+		super(0, who)
+		_who = who
+		_notes = notes
+		_brain = brain
+
+
+	func drive(dt: float, bout: Series, body: Fighter, seat: Controls.Seat) -> void:
+		var when := Vector2i(tick, _who)
+		if _brain:
+			_brain.drive(dt, bout, body, seat)
+			_notes[when] = [seat.held, seat.pressed, seat.aim, seat.bearing, seat._stick]
+		elif when in _notes:
+			var note: Array = _notes[when]
+			seat.held = note[0]
+			seat.pressed |= note[1]
+			seat.aim = note[2]
+			seat.bearing = note[3]
+			seat.motion(note[4], false)
+		else:
+			seat.release()
+
+
+	func reset_intent(map: int) -> void:
+		if _brain:
+			_brain.reset_intent(map)
+
+
 # Only events from this script reach the game, so a real pad, key or mouse can't join a capture.
 class Gate extends Node:
 	func _input(event: InputEvent) -> void:
@@ -965,6 +1006,12 @@ func _parse() -> bool:
 						return false
 					kits.append(kit)
 			"--aim": aims = value
+			"--record": record = arg.trim_prefix("--record=")
+			"--replay":
+				var file := FileAccess.open_compressed(arg.trim_prefix("--replay="), FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+				if not file:
+					return false
+				replay = file.get_var()
 			"--rules":
 				for entry: String in value.split(","):
 					var setting := StringName(entry.get_slice(":", 0))
@@ -1086,6 +1133,10 @@ func _run() -> void:
 		match styles[id]:
 			"late": game._brains[id] = Late.new(key, id)
 			"person", "guest": game._brains[id] = Person.new(key, id)
+		if replay:
+			game._brains[id] = Recording.new(id, replay)
+		elif record:
+			game._brains[id] = Recording.new(id, _pressed, game._brains[id])
 		# Computers go easy on people, so tell them who stands in for one.
 		match_now.controls.seats[id].set(&"used", styles[id] != "cpu")
 	match_now.event.connect(_event)
@@ -1095,6 +1146,7 @@ func _run() -> void:
 			match_now.perks.give(id, perk)
 	for i: int in duration * 60:
 		frame = i + 1
+		Recording.tick = frame
 		for body: Fighter in match_now.fighters:
 			var id := body.id
 			if styles[id] in ROBOTS:
@@ -1141,6 +1193,14 @@ func _run() -> void:
 				print(JSON.stringify({"event":"capture", "frame":frame, "map":match_now.map}))
 		if match_now.phase == Series.Phase.DONE:
 			break
+	if record:
+		var file := FileAccess.open_compressed(record, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+		if not file:
+			push_error("Could not write %s: %s" % [record, error_string(FileAccess.get_open_error())])
+			quit(1)
+			return
+		file.store_var(_pressed)
+		file.close()
 	if ledger:
 		print(JSON.stringify(ledger.report(match_now)))
 	var summary := {"event":"summary", "complete":match_now.phase == Series.Phase.DONE,
