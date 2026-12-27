@@ -222,6 +222,14 @@ Output is a stream of JSON lines after Godot's startup banner. `frame` is absolu
 & $godot --audio-driver Dummy --path . --script .\tests\drive.gd -- --seed=108 --mode=slayer --seats=cpu,cpu,cpu,cpu --frame=230 "--capture=$PWD\action.jpg"
 ```
 
+To see how much the sword power-ups are worth, let four computer players fight thousands of rounds with random ones. It lists how often each set of three wins, where an average one wins a quarter, and how long a round takes. The same seeds play the same rounds.
+
+```powershell
+$env:GODOT = $godot
+python tools\odds.py C:\shots\odds
+python tools\odds.py C:\shots\lead --carry=0,0,0,3
+python tools\odds.py C:\shots\one --only=GIANT+TWIN+RETURN --rounds=1000
+```
 To exercise an extracted Windows build, keep the matching revision's test scripts outside the package and load the embedded game as the main pack:
 
 ```powershell
