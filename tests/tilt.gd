@@ -26,6 +26,7 @@ var _failed := false
 func _initialize() -> void:
 	_check_heights()
 	_check_holes()
+	_check_pits()
 	_check_turn()
 	_check_landing()
 	_check_marks()
@@ -93,9 +94,7 @@ func _check_holes() -> void:
 		for tick: int in 60:
 			arena.work()
 		_compare(arena.relief, "Seed %d after some holes" % key)
-		var late := Relief.new(arena.relief.ground, arena.map_seed)
-		late.finish()
-		if arena.relief.hills != hills or late.hills != hills:
+		if arena.relief.hills != hills:
 			_fail("Seed %d: digging moved the hills" % key)
 		var told := PackedByteArray()
 		told.resize(before.size())
@@ -114,6 +113,65 @@ func _check_holes() -> void:
 				return
 		if changed < 200:
 			_fail("Seed %d: only %d corners changed" % [key, changed])
+
+
+# A few pits lie about in the open, away from all rock and from each other. Where people have blown a hole into the rock,
+# there's one right beside it. A blast on low ground opens one if there's room.
+func _check_pits() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 9
+	var fewest := 9
+	var beside := 0
+	for key: int in 12:
+		var arena := Arena.new(key, 4, _rules(key % 2 == 0))
+		var rock := arena.ground
+		var relief := Relief.new(rock, arena.map_seed)
+		relief.finish()
+		fewest = mini(fewest, relief.pits.size())
+		_check_places(relief, "Seed %d" % key)
+		var opened := false
+		relief.changes.clear()
+		for i: int in 40:
+			var spot := rock.origin + Vector2(dice.randf(), dice.randf()) * Vector2(rock.columns, rock.rows) * Ground.CELL
+			if relief.tear(spot):
+				opened = true
+				_check_places(relief, "Seed %d after a blast" % key, 110.0)
+		if opened == relief.changes.is_empty():
+			_fail("Seed %d: a pit opens and nobody is told" % key)
+		for change: Rect2i in relief.changes:
+			_check_inside(rock, change)
+		var hole := Vector2.INF
+		while hole == Vector2.INF or not _is_rock(rock, hole):
+			hole = rock.origin + Vector2(dice.randf(), dice.randf()) * Vector2(rock.columns, rock.rows) * Ground.CELL
+		arena.dig(hole, 47)
+		relief = Relief.new(rock, arena.map_seed)
+		relief.finish()
+		_check_places(relief, "Seed %d with a hole" % key)
+		beside += int(relief.pits.any(func(pit: Relief.Pit) -> bool: return relief.off(pit, hole).length() < 130))
+	if fewest < 1 or beside < 8:
+		_fail("The map with the fewest pits has %d, and %d of 12 have one beside a hole that was blown into the rock" % [fewest, beside])
+
+
+func _check_places(relief: Relief, name: String, apart := 200.0) -> void:
+	var rock := relief.ground
+	for pit: Relief.Pit in relief.pits:
+		var lowest := INF
+		for i: int in 32:
+			lowest = minf(lowest, relief.at(pit.at + Vector2.from_angle(i * TAU / 32) * pit.radius))
+			for far: float in [0.4, 0.8, 1.1]:
+				if _is_rock(rock, pit.at + Vector2.from_angle(i * TAU / 32) * pit.radius * far):
+					_fail("%s: there's rock in or right beside the pit at %s" % [name, pit.at])
+					return
+		if absf(lowest - pit.bottom - Relief.DEEP) > 1.0 or relief.under(pit.at) != pit.bottom:
+			_fail("%s: the floor of the pit at %s is at %f, and its edge at %f" % [name, pit.at, relief.under(pit.at), lowest])
+		for other: Relief.Pit in relief.pits:
+			if other != pit and relief.off(pit, other.at).length() < apart:
+				_fail("%s: two pits are %.0f px apart" % [name, relief.off(pit, other.at).length()])
+
+
+func _is_rock(rock: Ground, point: Vector2) -> bool:
+	var cell := Vector2i(((point - rock.origin) / Ground.CELL).floor())
+	return rock.value(cell.x, cell.y) not in [Ground.AIR, Ground.STONE]
 
 
 func _check_inside(rock: Ground, area: Rect2i) -> void:

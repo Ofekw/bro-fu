@@ -1894,7 +1894,7 @@ func _fetch() -> void:
 			continue
 		if sword.distance(body.gap) > Sword.FETCH and not body.grabs(sword.pos) and not _leaps(sword, body):
 			continue
-		if arena.lies and Slopes.overhead(sword, body):
+		if arena.lies and (Slopes.overhead(sword, body) or Slopes.sunk(body)):
 			continue
 		var from := sword.pos
 		sword.home()

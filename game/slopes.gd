@@ -126,7 +126,12 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 			motion = Fighter.Move.JUMP
 	if pit:
 		_catch(body, dt)
-	carry(body, (body.velocity + Vector2(body._shove, 0) + body._cast_step) * dt)
+	var travel := (body.velocity + Vector2(body._shove, 0) + body._cast_step) * dt
+	if body.ground and not pit and (body.lunge > 0.0 or body.slashing()):
+		# A slash or a punch of their own doesn't take anybody into a pit. It takes them along its edge.
+		var spot := body.center() + travel
+		travel += relief.beside(spot) - spot
+	carry(body, travel)
 	if body.ground:
 		return motion
 	body.rising = maxf(-Sword.FALL_SPEED, body.rising - Fighter.GRAVITY * dt)
@@ -161,8 +166,10 @@ static func _pace(body: Fighter, dt: float, steer: Vector2) -> void:
 			body.velocity = body.dash_way * glide
 
 
-# A pit catches whoever is thrown over it, wherever they'd have come down.
+# A pit catches whoever is thrown over it, wherever they'd have come down. Only what the walls throw back in gets across.
 static func _catch(body: Fighter, dt: float) -> void:
+	if body.flung:
+		return
 	if (body.reel > 0.0 or body.daze > 0.0) and not body.ground:
 		body.daze = maxf(body.daze, CAUGHT if body._cast_step else 0.0)
 	body._cast_step = body._cast_step.move_toward(Vector2.ZERO, HOLD * dt)
@@ -175,6 +182,15 @@ static func _way_up(body: Fighter, pit: Relief.Pit) -> float:
 	body.velocity = body.heading * Fighter.SPEED
 	var edge := maxf(relief.at(body.center()), relief.at(pit.at + body.heading * (pit.radius + GIRTH)))
 	return sqrt(2.0 * Fighter.GRAVITY * (edge + OVER - body.height))
+
+
+## A wall throws them up and back in, this way. That gets them out of a pit as well.
+static func bounce(body: Fighter, way: float) -> void:
+	body.rising = maxf(body.rising, Fighter.BOUNCE_LIFT)
+	if sunk(body):
+		body.heading = Vector2(way, 0)
+		body.rising = maxf(body.rising, _way_up(body, body.stage.relief.pit_at(body.center())))
+		body.knee = 0.0
 
 
 static func _stop(body: Fighter) -> void:
@@ -221,7 +237,7 @@ static func carry(body: Fighter, travel: Vector2) -> void:
 		body.height = maxf(body.height, under)
 
 
-## Whether they're down in a pit. From there nobody gets at anyone, and whoever is up at its edge gets at them.
+## Whether they're down in a pit. All they can do there is get out, and whoever is up at its edge gets at them.
 static func sunk(body: Fighter) -> bool:
 	return body.height < body.stage.relief.at(body.center()) - STEP
 

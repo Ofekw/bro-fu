@@ -731,6 +731,21 @@ func _blow_up(fuse: Fuse) -> void:
 	var hole := fuse.reach * CRATER
 	if stage.dig(fuse.at, hole, Arena.Ground.YIELD, sword.by):
 		bout.event.emit(&"dig", sword.by, -1, fuse.at, roundi(hole))
+	if stage.lies:
+		_open_pit(fuse)
+
+
+# While the canyon lies on its back it leaves a pit in the low ground. What was stuck there comes loose.
+func _open_pit(fuse: Fuse) -> void:
+	var bout := _bout()
+	var relief := bout.arena.relief
+	var pit := relief.tear(fuse.at)
+	if not pit:
+		return
+	bout.event.emit(&"pit", fuse.sword.by, -1, pit.at, roundi(pit.radius))
+	for sword: Sword in bout.swords:
+		if sword.state == Sword.State.STUCK and relief.off(pit, sword.pos).length() < pit.radius + Slopes.LIP:
+			sword.drop()
 
 
 func _tidy() -> void:
@@ -784,6 +799,8 @@ func _offer(dt: float) -> void:
 				_next_in = FIRST
 			_put_back()
 			_searching = false
+		elif prize and bout.arena.lies:
+			prize.pos += _off_pits(prize.center()) - prize.center()
 	if prize:
 		_hold_out(dt)
 		return
@@ -906,7 +923,7 @@ func _scout() -> bool:
 	if stage.world == Rules.World.TILT:
 		# There's nothing in anybody's way, so any place will do and the straight line counts.
 		for i: int in GUESSES:
-			var place := Vector2(_dice.randf() * stage.width, Arena.TOP + _dice.randf() * stage.height)
+			var place := _off_pits(Vector2(_dice.randf() * stage.width, Arena.TOP + _dice.randf() * stage.height))
 			var costs: Dictionary[int, float] = {}
 			for body: Fighter in bout.fighters:
 				if body.hp > 0:
@@ -928,6 +945,12 @@ func _scout() -> bool:
 			costs[id] = _walks[id].cost[node]
 		_weigh(ways.point(node) + Vector2(0, Paths.STEP * 0.5 * stage.down), costs, needy)
 	return _spots.is_empty()
+
+
+# The nearest place to this one where a prize doesn't hang over a pit.
+func _off_pits(point: Vector2) -> Vector2:
+	var stage := _bout().arena
+	return stage.wrap_point(stage.relief.beside(point, HOVER))
 
 
 # Whether there's level ground at a step and on both sides of it, with room over it for a prize to hang.

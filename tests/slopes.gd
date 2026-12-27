@@ -48,6 +48,8 @@ func _initialize() -> void:
 	_check_ropes()
 	_check_keys()
 	_check_slide()
+	_check_pits()
+	_check_pit_swords()
 	_check_rim()
 	_check_left_alone()
 	_check_copies()
@@ -331,6 +333,114 @@ func _check_called() -> void:
 			_game.arena.delta(body.center(), body.sword.pos).length()))
 
 
+# Whoever runs, is punched or is cut into a pit drops to its floor and gets out again when they steer. So does anybody a wall
+# comes for. A hop and a dash go over it, and nobody gets in by a blow of their own.
+func _check_pits() -> void:
+	for how: String in ["run", "hop", "dash", "punch", "cut", "wall"]:
+		_pair(Vector2(-75, 0) if how in ["punch", "cut"] else Vector2(-200, 100), Vector2(-120 if how in ["run", "hop", "dash"] else -28, 0))
+		_game.rules.disarms = true
+		var relief := _game.arena.relief
+		relief.pits.append(Relief.Pit.new(MIDDLE + Vector2(30, 0), Relief.PIT))
+		var other := _game.fighters[0]
+		var body := _game.fighters[1]
+		match how:
+			"punch", "cut":
+				if how == "punch":
+					other.sword.drop(MIDDLE + Vector2(-300, 200))
+				_aim(0)
+				_steer(0, Vector2.RIGHT)
+				_press(0, Controls.ATTACK)
+			"wall":
+				body.center_on(MIDDLE + Vector2(35, 0))
+				body.find_footing()
+				body.bounce(-1.0)
+			_:
+				_steer(1, Vector2.RIGHT)
+		var lowest := INF
+		var under := 0
+		for tick: int in 110:
+			if tick == 10 and how in ["hop", "dash"]:
+				_press(1, Controls.JUMP if how == "hop" else Controls.DODGE)
+			_ticks(1)
+			lowest = minf(lowest, body.height)
+			under += int(Slopes.sunk(body))
+			if body.reel > 0.0 or body.daze > 0.0:
+				# It has thrown them. By now whoever did it has let go of the stick.
+				_steer(0, Vector2.ZERO)
+				_steer(1, Vector2.RIGHT)
+			if other.height < 0.0:
+				_fail("With a %s they get into a pit themselves" % how)
+				break
+			if under and not Slopes.sunk(body) and body.ground:
+				break
+		var clears := how in ["hop", "dash"]
+		if (lowest > -1.0) != clears or (not clears and lowest != -Relief.DEEP):
+			_fail("With a %s over a pit they get as low as %.0f px" % [how, lowest])
+		if under > 75 or Slopes.sunk(body) or relief.pit_at(body.center()) or not body.ground:
+			_fail("With a %s into a pit they're down there for %.2f s, and then %.0f px high at %s" % [how, under * STEP, body.height,
+				_game.arena.delta(MIDDLE, body.center())])
+	# Nobody starts in one.
+	var newcomer := Fighter.new(1, 1, MIDDLE + Vector2(20, 5), _game.arena)
+	if _game.arena.relief.pit_at(newcomer.center()) or newcomer.height != 0.0:
+		_fail("Somebody starts in a pit, at %s" % _game.arena.delta(MIDDLE, newcomer.center()))
+
+
+# From down in a pit nobody can slash, throw or get hold of their sword. Whoever is up at its edge gets at them, and so does
+# a throw. A sword that comes down over one ends up beside it, and one that blows up tears the ground open.
+func _check_pit_swords() -> void:
+	for how: String in ["slash", "throw", "slash from below", "throw from below"]:
+		_pair(Vector2(-51 if "slash" in how else -200, 0), Vector2.ZERO)
+		_game.arena.relief.pits.append(Relief.Pit.new(MIDDLE, Relief.PIT))
+		var body := _game.fighters[1]
+		body.find_footing()
+		var who := int("below" in how)
+		if "throw" in how:
+			_throw_at(who, 1 - who)
+		else:
+			_aim(who)
+			_press(who, Controls.ATTACK)
+		_ticks(30)
+		if who and (_game.fighters[0].hp <= 0 or &"slash" in _said or &"throw" in _said or not body.sword.in_hand()):
+			_fail("With a %s they do something out of a pit: %s" % [how, _said])
+		if not who and body.hp > 0:
+			_fail("A %s doesn't get whoever is in a pit" % how)
+	_pair(Vector2(-300, 0), Vector2.ZERO)
+	_game.arena.relief.pits.append(Relief.Pit.new(MIDDLE, Relief.PIT))
+	var climber := _game.fighters[1]
+	climber.find_footing()
+	climber.sword.drop(MIDDLE + Vector2(10, 0))
+	_ticks(40)
+	var far := _game.arena.delta(MIDDLE, climber.sword.pos).length()
+	if climber.sword.state != Sword.State.STUCK or far < Relief.PIT or far > Relief.PIT + 40.0:
+		_fail("A sword that comes down over a pit is in state %d, %.0f px from its middle" % [climber.sword.state, far])
+	_steer(1, _game.arena.delta(climber.center(), climber.sword.pos).normalized())
+	for tick: int in 40:
+		_ticks(1)
+		if climber.sword.in_hand():
+			break
+	if Slopes.sunk(climber) or not climber.sword.in_hand():
+		_fail("They get out of a pit past their sword and don't have it")
+	_pair(Vector2(-200, 0), Vector2(300, 200))
+	_equip(0, Perks.Perk.BLAST)
+	_game.controls.seats[0].aim = Vector2(5, -1).normalized()
+	_press(0, Controls.THROW)
+	for tick: int in 180:
+		_ticks(1)
+		if &"boom" in _said:
+			break
+	_ticks(60)
+	var pits := _game.arena.relief.pits
+	if pits.size() != 1 or _said.count(&"pit") != 1 or pits[0].bottom != -Relief.DEEP or not _game.arena.relief.changes:
+		_fail("A sword that blows up in the open leaves %d pits" % pits.size())
+	elif _game.arena.relief.pit_at(_game.fighters[0].sword.pos):
+		_fail("The sword that tore it open is still over the pit")
+	_game.perks.prize = Perks.Prize.new(pits[0].at if pits else MIDDLE, Perks.Perk.GIANT)
+	_game.perks._world = Rules.World.NORMAL
+	_ticks(1)
+	if _game.arena.relief.pit_at(_game.perks.prize.center(), 20.0):
+		_fail("A power-up that was there before it fell hangs over a pit")
+
+
 # The walls throw people back in there too.
 func _check_ropes() -> void:
 	var line := MIDDLE.x - Series.RING
@@ -503,8 +613,10 @@ func _check_fall() -> void:
 				_fail("Seed %d: a lost sword is at %s once it's down" % [key, at])
 		_ticks(20)
 		for body: Fighter in _game.fighters:
-			if not body.ground or absf(body.height - arena.relief.at(body.center())) > 0.01:
+			if not body.ground or absf(body.height - arena.relief.under(body.center())) > 0.01:
 				_fail("Seed %d: P%d hasn't come down" % [key, body.id + 1])
+			if arena.relief.pit_at(body.center()):
+				_fail("Seed %d: P%d has come down in a pit" % [key, body.id + 1])
 		for id: int in 4:
 			_steer(id, Vector2.DOWN)
 		arena.world_left = 3.2
@@ -643,8 +755,8 @@ func _think(brains: Array[Cpu]) -> void:
 	_ticks(1)
 
 
-# Computers fight whole rounds there. Nobody gets under the ground or stays in one place, and whoever is the only one at the
-# controls never leaves the picture at one edge to turn up at the other.
+# Computers fight whole rounds there. Nobody gets under the ground, stays in one place or takes long to get out of a pit, and
+# whoever is the only one at the controls never leaves the picture at one edge to turn up at the other.
 func _check_matches() -> void:
 	for key: int in 6:
 		var rules := _rules()
@@ -657,6 +769,7 @@ func _check_matches() -> void:
 		var shown := Vector2.INF
 		var spots: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
 		var since := [0, 0, 0, 0]
+		var down := [0, 0, 0, 0]
 		for tick: int in 3600:
 			_think(brains)
 			var first := _game.fighters[0]
@@ -669,8 +782,12 @@ func _check_matches() -> void:
 					_fail("Seed %d: P1 leaves the picture at %s and turns up at %s" % [key, before, shown])
 					return
 			for body: Fighter in _game.fighters:
-				if body.height < _game.arena.relief.at(body.center()) - 0.01:
+				if body.height < _game.arena.relief.under(body.center()) - 0.01:
 					_fail("Seed %d: P%d is under the ground" % [key, body.id + 1])
+					return
+				down[body.id] = down[body.id] + 1 if body.hp > 0 and Slopes.sunk(body) else 0
+				if down[body.id] > 90:
+					_fail("Seed %d: P%d has been in a pit for 1.5 s" % [key, body.id + 1])
 					return
 				if _game.phase != Series.Phase.PLAY or body.hp <= 0 or spots[body.id].distance_to(body.center()) > 24:
 					spots[body.id] = body.center()
@@ -698,6 +815,7 @@ func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Calla
 		Stage.rock(arena, rock.position, rock.end, Stage.Ground.DIRT)
 	var relief := Relief.new(arena.ground)
 	relief.finish()
+	relief.pits.clear()
 	for i: int in relief.hills.size():
 		var high: float = hill.call(arena.ground.corner(i % arena.ground.columns, i / arena.ground.columns)) if hill else 0.0
 		relief.heights[i] += high - relief.hills[i]

@@ -247,7 +247,8 @@ var firing := false
 var catching := 0.0
 ## Can't shoot, throw a punch or dive just now.
 var busy: bool:
-	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0 or daze > 0.0 or lock > 0.0
+	get: return _committed or knee > 0.0 or reel > 0.0 or arm > 0.0 or catching > 0.0 or daze > 0.0 or lock > 0.0 \
+			or (stage.lies and Slopes.sunk(self))
 # Draw the body this far from its true height, so running over steps looks smooth.
 var settle := 0.0
 var _perch := Arena.Platform.new(0, 0, 2 * HALF_WIDTH, Arena.Kind.ROCK)
@@ -305,6 +306,9 @@ func _init(index: int, team: int, point: Vector2, arena: Arena) -> void:
 	facing = 1.0 if point.x < arena.width * 0.5 else -1.0
 	aim = Vector2(facing, 0)
 	heading = aim
+	if arena.lies:
+		# Nobody starts in a pit.
+		center_on(arena.relief.beside(center(), Slopes.GIRTH))
 	find_footing()
 
 
@@ -700,7 +704,7 @@ func bounce(way: float) -> bool:
 	_cast_step = Vector2.ZERO
 	flung = true
 	if stage.lies:
-		rising = maxf(rising, BOUNCE_LIFT)
+		Slopes.bounce(self, way)
 	else:
 		# It shoves whoever is up against a rock up that.
 		velocity.y = -maxf(BOUNCE_LIFT, -velocity.y * down) * down

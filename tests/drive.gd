@@ -214,7 +214,7 @@ class Ledger:
 	var _posts := {}
 	# How often each of these happened in a sword fight.
 	var blades := {"slash":0, "draw":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0,
-		"disarm":0, "whistle":0, "ping":0, "perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0}
+		"disarm":0, "whistle":0, "ping":0, "perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0, "pit":0}
 	# Every time someone was without their sword: for how long, and whether they fetched it, went down or the round was over.
 	var strays: Array[Dictionary] = []
 	var _bare := {}
@@ -839,7 +839,7 @@ class Person extends Late:
 			var spot := stage.wrap_point(who.center() + way)
 			_pretend(who, &"pos", spot + Vector2(0, Fighter.HALF_HEIGHT * who.down))
 			if stands:
-				_pretend(who, &"height", stage.relief.at(spot))
+				_pretend(who, &"height", stage.relief.under(spot))
 			return
 		var down := who.down
 		# Running, they step up onto whatever isn't much higher.
