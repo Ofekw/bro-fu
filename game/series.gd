@@ -96,6 +96,9 @@ const CRUSH_SPEED := 60.0
 const CUT_FREEZE := 0.1
 const LAST_FREEZE := 0.25
 const DISARM_FREEZE := 0.05
+# A slash that gets to somebody stands still there for this long, and only then does it do anything. So everybody sees who has
+# met whom, and whoever slashes back by then has met the sword after all. It's a part of the time above, not on top of it.
+const LAST_MOMENT := 0.05
 ## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
 const PARRY_ROOM := 110.0
 # How fast a sword flies out of somebody's hand: past whoever did it, and up.
@@ -103,8 +106,9 @@ const LOSS := Vector2(280, 460)
 const DISARM_LOSS := Vector2(280, 720)
 # It starts this far from their middle: towards whoever did it, and up.
 const LOOSE := Vector2(24, 26)
-# A throw from a gamepad turns this far towards a rival, in radians.
+# A throw from a gamepad turns this far towards a rival, in radians, and a slash this much further than it cuts anyway.
 const THROW_HELP := 0.2
+const SLASH_HELP := 1.05
 
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
 
@@ -122,6 +126,8 @@ var swords: Array[Sword] = []
 var perks: Perks
 ## How much longer everything stands still.
 var freeze := 0.0
+# The slashes that have just got to somebody: whose sword, whom, and whether it's going to kill them.
+var _touches: Array[Array] = []
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
 # What did it, while a hit, a knockout or a block is being sent: slash, sword (thrown), shot, throw, rally (a shot that was sent back),
@@ -341,6 +347,7 @@ func _open_map() -> void:
 	fighters.clear()
 	pulses.clear()
 	swords.clear()
+	_touches.clear()
 	freeze = 0.0
 	map_kos.fill(0)
 	for i: int in players.size():
@@ -476,12 +483,19 @@ func throw_ready(body: Fighter) -> bool:
 	return phase == Phase.PLAY and body.laden and job.held >= Objective.GRIP and not body.busy
 
 
+## Whether a slash has just got to somebody, and everything stands still until it's clear what comes of that.
+func holds() -> bool:
+	return not _touches.is_empty()
+
+
 func step(dt: float) -> void:
 	if freeze > 0.0001:
 		freeze -= dt
 		for body: Fighter in fighters:
 			if body.hp > 0:
 				_keep_press(controls.seats[body.id])
+		if _touches and freeze <= 0.0001:
+			_settle()
 		return
 	clock += dt
 	if remote:
@@ -1631,7 +1645,9 @@ func _call_back(body: Fighter, dt: float) -> void:
 func _handle(body: Fighter, dt: float) -> void:
 	match body.wield(dt, controls.seats[body.id]):
 		Fighter.Blade.SLASH:
-			var rival := nearest_rival(body)
+			var rival := _help_slash(body)
+			if not rival:
+				rival = nearest_rival(body)
 			if rival and body.cuts(rival.center(), Fighter.STEP_ROOM) and not body.cuts(rival.center()):
 				body.step_in()
 			if perks:
@@ -1646,6 +1662,43 @@ func _handle(body: Fighter, dt: float) -> void:
 				perks.throw(body.sword)
 			event.emit(&"throw", body.id, -1, body.center(), 1)
 			_let_go(body)
+
+
+# The way they run is also the way they slash, and that's hard to get right with a stick when somebody's right beside them. So
+# a slash that would go past everyone turns to whoever it misses by the least. Returns who that is.
+func _help_slash(body: Fighter) -> Fighter:
+	if controls.seats[body.id].source < 0 or _sends_back(body):
+		return null
+	var best := body.sword.arc + SLASH_HELP
+	var way := Vector2.ZERO
+	var whom: Fighter
+	for rival: Fighter in fighters:
+		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0 or rival.aloft():
+			continue
+		if body.cuts(rival.center()):
+			return null
+		var bit := body.in_reach(rival.center(), Fighter.STEP_ROOM)
+		if not bit.is_finite():
+			continue
+		var off := absf(body.swing.angle_to(bit))
+		if off < best:
+			best = off
+			way = bit
+			whom = rival
+	if whom:
+		body.turn_to(way.normalized())
+	return whom
+
+
+# Whether the slash they've just begun is about to meet a sword that's flying at them.
+func _sends_back(body: Fighter) -> bool:
+	for sword: Sword in swords:
+		var gap := arena.delta(sword.pos, body.center())
+		if sword.hot and side_of(sword.by) != body.side and sword.velocity.dot(gap) > 0.0 \
+				and gap.length() <= body.sword.reach + sword.velocity.length() * Sword.SLASH_TIME \
+				and absf(body.swing.angle_to(-gap)) <= Sword.GUARD:
+			return true
+	return false
 
 
 # A stick is hard to aim with, so a throw that's nearly right gets there.
@@ -1686,13 +1739,59 @@ func _fence(dt: float) -> void:
 		if rock.is_finite() and arena.dig(rock, Sword.BITE, Arena.Ground.YIELD, body.id):
 			event.emit(&"dig", body.id, -1, rock, roundi(Sword.BITE))
 	for hit: Array in hits:
-		cut(hit[0], hit[1], &"slash")
+		var sword: Sword = hit[0]
+		var rival: Fighter = hit[1]
+		if rival.aloft() or rival.guards() or rival.entry > 0.0 or rival.protection > 0.0:
+			cut(sword, rival, &"slash")
+			continue
+		sword.mark(rival.id)
+		var kills := not _only_disarms() or not rival.sword.in_hand()
+		_touches.append([sword, rival, kills])
+		freeze = LAST_MOMENT
+		event.emit(&"touch", sword.by, rival.id, rival.center(), int(kills))
 	_fly_swords(dt, true)
 	_fetch()
 	if job and job.sword:
 		_take_gold(job.sword)
 	if perks:
 		perks.step(dt)
+
+
+# What becomes of the slashes that have got to somebody, now that everything has stood still for a moment.
+func _settle() -> void:
+	var touches := _touches
+	_touches = []
+	# Something else may have ended the round on that very tick.
+	if phase != Phase.PLAY:
+		return
+	for hit: Array in touches:
+		var sword: Sword = hit[0]
+		var rival: Fighter = hit[1]
+		var by := fighters[players.find(sword.by)]
+		# Something else may also have got them on that very tick. Nobody who still had their sword then dies of this one.
+		if rival.hp <= 0 or (not hit[2] and not rival.sword.in_hand()):
+			continue
+		if not _slashes_back(rival, by):
+			cut(sword, rival, &"slash")
+			continue
+		controls.seats[rival.id].queued &= ~Controls.ATTACK
+		rival.turn_to(Slopes.towards(rival, by).normalized())
+		rival.sword.slash()
+		event.emit(&"slash", rival.id, -1, rival.center(), 0)
+		if by.id < rival.id:
+			_lock(by, rival)
+		else:
+			_lock(rival, by)
+	if not timed:
+		_check_survivors()
+	freeze = maxf(0.0, freeze - LAST_MOMENT)
+
+
+# Whether they've pressed Slash since this one's sword has got to them, and have one that can stop it.
+func _slashes_back(body: Fighter, rival: Fighter) -> bool:
+	return bool(controls.seats[body.id].queued & Controls.ATTACK) and rival.hp > 0 and rival.slashing() \
+		and body.hp > 0 and not body.busy and body.sword.in_hand() and body.sword.rest <= 0.0 \
+		and not (perks and perks.stronger(rival.sword, body.sword) == rival.sword)
 
 
 # Two slashes at each other never kill anyone, whoever started: the swords lock, and then both fly apart.

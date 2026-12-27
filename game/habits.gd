@@ -9,11 +9,10 @@ const Sword = preload("res://game/sword.gd")
 # How long they wander one way before they turn round, and the same in a panic.
 const STROLL := Vector2(0.4, 0.9)
 const PANIC := Vector2(0.15, 0.3)
-# How far ahead they see that somebody will be close enough for a slash, and in how many looks. How long before that it has
-# to start, and from when on there's no stopping it.
+# How far ahead they see that somebody will be close enough for a slash, in how many looks, and from when on there's no
+# stopping it.
 const AHEAD := 0.35
 const LOOKS := 7
-const SWING := 0.03
 const SURE := 0.15
 # How long after its moment a slash still comes, if something else was more important right then.
 const OVER := 0.05
@@ -37,9 +36,11 @@ const TABLE := {
 	&"rest": [5.0, 2.5, 0.0],
 	&"nimble": [0.2, 0.8, 1.0],
 	# How often they slash at somebody who's about to be close enough, and by how many seconds they get the moment wrong.
-	# CRACKED only slashes once somebody's there. How long they keep back after it, and how long before they go in again.
+	# CRACKED only slashes once somebody's there. How many seconds it takes them to slash again, how long they keep back after
+	# it, and how long before they go in again.
 	&"eager": [0.5, 0.8, 0.0],
 	&"timing": [0.2, 0.1, 0.0],
+	&"pause": [Vector2(0.4, 0.9), Vector2(0.4, 0.9), Vector2.ZERO],
 	&"back_off": [0.5, 1.2, 1.0],
 	&"patience": [0.5, 0.8, 1.0],
 	# How often they throw, and how far beside.
@@ -81,6 +82,7 @@ var rest: float
 var nimble: float
 var eager: float
 var timing: float
+var pause: Vector2
 var back_off: float
 var patience: float
 var tosses: float
@@ -210,7 +212,7 @@ func swings(soon: float) -> bool:
 		_swing_at = INF
 	if _clock >= _swing_at:
 		_swing_at = INF
-		_decided = _clock
+		_decided = _clock + _among(pause)
 		return true
 	if _swing_at < INF:
 		if soon == INF and _swing_at - _clock > SURE:
@@ -219,7 +221,7 @@ func swings(soon: float) -> bool:
 	elif soon < INF and _clock >= _decided:
 		_decided = _clock + soon + AGAIN
 		if _dice.randf() < eager:
-			_swing_at = maxf(_clock, _clock + soon - SWING + _dice.randfn(0.0, timing))
+			_swing_at = maxf(_clock, _clock + soon + _dice.randfn(0.0, timing))
 	return false
 
 

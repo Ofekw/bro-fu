@@ -15,7 +15,7 @@ const Sword = preload("res://game/sword.gd")
 
 const STEP := 1.0 / 60
 # How many ticks after the press a slash kills.
-const LANDS := 5
+const LANDS := 3
 # How far two people who dash at each other get, with both dashes together.
 const DASHED := 300.0
 
@@ -89,6 +89,7 @@ func _initialize() -> void:
 	Bindings.swords = true
 	_check_slashes_meet()
 	_check_slash()
+	_check_slash_help()
 	_check_throw()
 	_check_draw()
 	_check_leap()
@@ -100,6 +101,7 @@ func _initialize() -> void:
 	_check_call_broken()
 	_check_call_gold()
 	_check_freeze()
+	_check_last_moment()
 	_check_sent_back()
 	_check_throws_meet()
 	_check_fists_and_boots()
@@ -161,7 +163,7 @@ func _check_slashes_meet() -> void:
 						_fail("Slashing at each other, %s: they clash %d times" % [told, clashes])
 					elif clashes and _dead():
 						_fail("Slashing at each other, %s: they clash and somebody dies. %s" % [told, _said])
-					elif way == "standing" and late <= LANDS and not clashes:
+					elif way == "standing" and late <= LANDS + 3 and not clashes:
 						_fail("Slashing at each other, %s: there's no clash. %s" % [told, _said])
 					elif clashes and way == "standing" and _apart() < apart + 40:
 						_fail("Slashing at each other, %s: the clash leaves them %d px apart" % [told, _apart()])
@@ -172,7 +174,7 @@ func _check_slash() -> void:
 	_slash_at(0)
 	_ticks(LANDS)
 	_expect("A slash before it lands", ["slash 0"])
-	_ticks(3)
+	_ticks(6)
 	_expect("A slash", ["slash 0", "ko 0>1 slash"])
 
 	_pair(50)
@@ -202,6 +204,37 @@ func _check_slash() -> void:
 	_expect("A second slash that's pressed too early", ["slash 0"])
 	_ticks(8)
 	_expect("A second slash that's pressed too early, later on", ["slash 0", "slash 0"])
+
+
+# From a gamepad it turns to somebody right beside them if it would go past, even if they're a step too far away. But not all the
+# way round, not through rock, and not away from a sword that's flying at them. A mouse is good enough without that.
+func _check_slash_help() -> void:
+	for apart: float in [50.0, 78.0]:
+		for off: float in [-2.0, -1.4, 1.4, 2.0]:
+			_pair(apart)
+			_slash_beside(0, off)
+			_ticks(12)
+			_expect("A slash %.1f beside somebody %d px away" % [off, apart], ["slash 0", "ko 0>1 slash"])
+	for why: String in ["with a mouse", "with rock in between", "who's behind them", "who's in its way as it is"]:
+		_pair(50)
+		var off := 3.0 if why == "who's behind them" else 1.0 if why == "who's in its way as it is" else 2.0
+		if why == "with a mouse":
+			_game.controls.seats[0].assign(Controls.WASD)
+		if why == "with rock in between":
+			Stage.rock(_game.arena, Vector2(632, Stage.FLOOR - 64), Vector2(648, Stage.FLOOR))
+		_slash_beside(0, off)
+		var way := _game.controls.seats[0].aim
+		_ticks(1)
+		if _game.fighters[0].swing.distance_to(way) > 0.01:
+			_fail("A slash %.1f beside somebody %s turns from %v to %v" % [off, why, way, _game.fighters[0].swing])
+
+	_pair(50)
+	var body := _game.fighters[0]
+	_game.fighters[1].sword.fly(body.center() + Vector2(-130, 0), Vector2.RIGHT, 0.0)
+	_slash_beside(0, 2.1)
+	_ticks(12)
+	if body.hp <= 0 or "clash 0>1" not in _said:
+		_fail("With somebody beside them a slash doesn't meet the sword that's flying at them: %s" % [_said])
 
 
 # It flies straight, gets whoever it hits, sticks where it lands, and only its owner can have it back.
@@ -465,6 +498,70 @@ func _check_freeze() -> void:
 	_ticks(6)
 	if body.velocity.y * body.down >= 0:
 		_fail("A jump pressed while everything stands still never comes")
+
+
+# A slash that gets to somebody makes everything stand still first, and only then does it take their sword or their life. If they
+# slash back in that moment, it's still a clash, unless their own sword has only just come to rest or has gone.
+func _check_last_moment() -> void:
+	var hold := roundi(Series.LAST_MOMENT / STEP)
+	for disarms: bool in [true, false]:
+		var worst := "disarm 0>1" if disarms else "ko 0>1 slash"
+		for late: int in hold + 1:
+			_disarms = disarms
+			_pair(50)
+			_slash_at(0)
+			_ticks(LANDS + 1)
+			if not _game.holds():
+				_fail("A slash gets to somebody and nothing stands still")
+			_ticks(late)
+			_expect("A slash that got to somebody %d ticks ago" % late, ["slash 0", worst] if late == hold else ["slash 0"])
+			_slash_at(1)
+			_ticks(24)
+			if late == hold:
+				if "clash 0>1" in _said:
+					_fail("Slashing back %d ticks after a slash has got to them is still a clash: %s" % [late, _said])
+				continue
+			_expect("Slashing back %d ticks after a slash has got to them" % late, ["slash 0", "slash 1", "clash 0>1"])
+			if _dead() or not _game.fighters[1].sword.in_hand():
+				_fail("Slashing back %d ticks after a slash has got to them is a clash, but it still costs them something" % late)
+
+	for why: String in ["has only just slashed", "has no sword", "loses it to somebody else just then"]:
+		_disarms = true
+		_pair(50)
+		var rival := _game.fighters[1]
+		if why == "has only just slashed":
+			_game.controls.seats[1].aim = Vector2.RIGHT
+			_press(1, Controls.ATTACK)
+			_ticks(8)
+		elif why == "has no sword":
+			rival.sword.drop(Vector2(900, Stage.FLOOR - 40))
+		_said.clear()
+		_slash_at(0)
+		_ticks(LANDS + 1)
+		if why == "loses it to somebody else just then":
+			rival.sword.drop(Vector2(900, Stage.FLOOR - 40))
+		_slash_at(1)
+		_ticks(hold)
+		var said: Array[String] = ["slash 0"]
+		if why == "has only just slashed":
+			said.append("disarm 0>1")
+		elif why == "has no sword":
+			said.append("ko 0>1 slash")
+		_expect("Pressing Slash when a slash gets to somebody who %s" % why, said)
+
+	# That's part of how long it stands still anyway, and there's nothing to wait for if they can't be hurt.
+	for long: float in [0.0, Series.DISARM_FREEZE, Series.CUT_FREEZE, Series.LAST_FREEZE]:
+		_disarms = long == Series.DISARM_FREEZE
+		_pair(50, Series.Mode.LAST if long == Series.LAST_FREEZE else Series.Mode.SLAYER)
+		_game.fighters[1].protection = 1.0 if long == 0.0 else 0.0
+		_slash_at(0)
+		var still := 0
+		for tick: int in 30:
+			_ticks(1)
+			still += int(_game.freeze > 0.0001)
+		if still != roundi(long / STEP):
+			_fail("A slash stops everything for %d ticks, not for %.2f s: %s" % [still, long, _said])
+	_disarms = false
 
 
 # There's a comfortable moment for it, and it goes back to whoever threw it, every time.
@@ -1562,6 +1659,14 @@ func _release(id: int, bit: int) -> void:
 
 func _slash_at(id: int) -> void:
 	_aim(id)
+	_press(id, Controls.ATTACK)
+
+
+# This far past them, in radians.
+func _slash_beside(id: int, off: float) -> void:
+	_aim(id)
+	var seat := _game.controls.seats[id]
+	seat.aim = seat.aim.rotated(-off)
 	_press(id, Controls.ATTACK)
 
 

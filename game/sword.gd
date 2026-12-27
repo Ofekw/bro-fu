@@ -10,7 +10,7 @@ enum State { HAND, SLASH, FLYING, STUCK }
 ## How long a slash takes. The blade has come round after LANDS and kills from then on, so whoever slashes back before
 ## that turns it into a clash.
 const SLASH_TIME := 0.15
-const LANDS := 0.075
+const LANDS := 0.045
 ## From the start of one slash to the next.
 const REST := 0.3
 ## How far to either side of a slash it still blocks another one or a flying sword, in radians. Right up close it blocks
