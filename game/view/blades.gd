@@ -136,7 +136,7 @@ func _draw() -> void:
 
 # Where this place on the map shows. A canyon on its back lifts whatever is this many pixels above its lowest ground.
 func _show(stage: Arena, at: Vector2, height: float) -> Vector2:
-	return stage.on_screen(at) + stage.rise * height * smoothstep(0.1, 0.75, stage.tilt)
+	return stage.on_screen(at) + stage.rise * height * stage.leant
 
 
 # The same for something on the ground there, or this far above it.

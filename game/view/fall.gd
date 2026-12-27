@@ -182,20 +182,15 @@ func leaning(angle := over - climb) -> Transform3D:
 	return hinge * Transform3D(Basis(Vector3.RIGHT, -angle), Vector3.ZERO) * hinge.affine_inverse()
 
 
-## How far everybody has gone from standing on the rock to standing on the ground below, as it shows.
-static func leant(arena: Arena) -> float:
-	return smoothstep(0.1, 0.75, arena.tilt)
-
-
 ## How far from their feet on the rock somebody shows while the canyon lies on its back, as a way across the map.
 ## Everybody stands right on their place then, and whoever is higher up shows higher.
 static func shift(body: Fighter) -> Vector2:
-	return Vector2(0, -(Fighter.HALF_HEIGHT * body.down + Relief.RISE * body.height) * leant(body.stage))
+	return Vector2(0, -(Fighter.HALF_HEIGHT * body.down + Relief.RISE * body.height) * body.stage.leant)
 
 
 ## Where a sword that's out of everyone's hands shows.
 static func seen(sword: Sword) -> Vector2:
-	return sword.pos - Vector2(0, Relief.RISE * sword.height * leant(sword.stage))
+	return sword.pos - Vector2(0, Relief.RISE * sword.height * sword.stage.leant)
 
 
 ## The same for something that has just happened: it shows where whoever it's about does, or on the ground there.
@@ -205,7 +200,7 @@ static func moved(series: Series, kind: StringName, actor: int, target: int, at:
 		return at
 	var who := target if kind in [&"ko", &"hit"] else -1 if kind == &"dig" else actor
 	var place := series.players.find(who)
-	return at + (shift(series.fighters[place]) if place >= 0 else Vector2(0, -Relief.RISE * arena.relief.at(at) * leant(arena)))
+	return at + (shift(series.fighters[place]) if place >= 0 else Vector2(0, -Relief.RISE * arena.relief.at(at) * arena.leant))
 
 
 func _stand() -> void:

@@ -42,6 +42,10 @@ const FALL_TIME := 1.1
 ## When it hits the ground, and when it locks upright again, as shares of that. The rest is dust and settling.
 const SLAM := 0.5
 const STANDS := 0.9
+# How far everybody floats off while it falls, as a share of the way to their place on the ground, and how fast the
+# landing throws them there after that.
+const AFLOAT := 0.12
+const THROW := 14.0
 ## How long it lies there.
 const LYING := 12.0
 # The turns the canyon makes by itself, with nobody taking a prize for them.
@@ -464,6 +468,14 @@ var tilt: float:
 		if not turn or turn.kind != Rules.World.TILT:
 			return float(lies)
 		return turn.progress if lies else 1.0 - turn.progress
+## How far everybody has gone from the rock they were on to the ground below it, as it shows: 0 to 1. They hardly leave
+## their place while it falls, and then its landing throws them up.
+var leant: float:
+	get:
+		if not turn or turn.kind != Rules.World.TILT or not lies:
+			return smoothstep(0.1, 0.75, tilt)
+		var since := (tilt - SLAM) * turn.length
+		return AFLOAT * smoothstep(0.1, SLAM, tilt) if since < 0.0 else 1.0 - (1.0 - AFLOAT) * exp(-THROW * since)
 ## How far up the screen something shows for each pixel it's above the lowest ground.
 var rise: Vector2:
 	get: return view.basis_xform(Vector2(0, -Relief.RISE))

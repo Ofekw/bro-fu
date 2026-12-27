@@ -944,7 +944,7 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 		mark.peak = _peak(body)
 	mark.brace = move_toward(mark.brace, float(bracing), 1.0 if still else dt / (0.06 if bracing else 0.2))
 	mark.room = move_toward(mark.room, float(posing), 1.0 if still else dt / (0.06 if posing else 0.2))
-	mark.tall = lerpf(HEAD, mark.peak, mark.brace) * lerpf(1.0, NEARER, Fall.leant(arena))
+	mark.tall = lerpf(HEAD, mark.peak, mark.brace) * lerpf(1.0, NEARER, arena.leant)
 	mark.capacity = body.capacity
 	mark.take(body.ammo - int(_comes(body.id)))
 	var bare := not body.ammo and series.rules.fists

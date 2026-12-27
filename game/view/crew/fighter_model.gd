@@ -663,8 +663,7 @@ func pose(body: Fighter, dt: float) -> void:
 		soaked[body.id] = wet
 		paint(&"gore", wet)
 	_down = body.down
-	# The same as Fall.leant() for the stage, which would bring all of the view along with it.
-	lain = smoothstep(0.1, 0.75, body.stage.tilt) if body.stage else 0.0
+	lain = body.stage.leant if body.stage else 0.0
 	risen = (body.height - _was_height) / UNIT
 	_was_height = body.height
 	rises = body.rising / UNIT
@@ -819,7 +818,12 @@ func _read(body: Fighter, dt: float) -> Act:
 			_air = Act.LAUNCH if _act == Act.PERCH else Act.KICK
 			_air_time = 0.0
 	if hanging:
-		return Act.HANG
+		if not _lies(body) or body.stage.tilt < body.stage.SLAM:
+			return Act.HANG
+		# The canyon has just landed on its back, and that throws everybody up.
+		if _act != Act.FLUNG:
+			tossed = -_side
+		return Act.FLUNG
 	if body.daze > 0.0:
 		return _floor(body)
 	_dazed = 0.0

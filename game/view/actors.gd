@@ -1,7 +1,6 @@
 extends Node3D
 ## The fighters on the stage, as models.
 
-const Fall = preload("res://game/view/fall.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
@@ -57,7 +56,7 @@ func tick(flat: Overlay, dt: float) -> void:
 	if not series:
 		return
 	_clock += dt
-	_lain = Fall.leant(series.arena)
+	_lain = series.arena.leant
 	var victor := -1
 	if series.phase == Series.Phase.RESULT:
 		victor = series.round_winner
