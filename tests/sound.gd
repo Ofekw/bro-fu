@@ -941,6 +941,23 @@ func _cuts() -> void:
 			_fail("Somebody has only lost their sword, but it sounds like %s" % cue)
 	duel.ears.free()
 
+	# Slashing back at the last moment breaks off what it sounded like until then.
+	for disarms: bool in [true, false]:
+		duel = Duel.new(root, 50)
+		duel.game.rules.disarms = disarms
+		duel.press(0, Controls.ATTACK)
+		while not duel.game.holds() and duel.ears.now < 20:
+			duel.run(1)
+		var cue := "disarm" if disarms else "cut"
+		var started: Array = duel.ears.get(&"_groups")[&"duel"].filter(func(voice: AudioStreamPlayer2D) -> bool: return _plays(voice, cue))
+		duel.press(1, Controls.ATTACK)
+		duel.run(12)
+		if started.size() != 1 or _plays(started[0], cue) or duel.ears.when(&"clash_touch").size() != 1 or duel.ears.when(&"clash_bang").size() != 1:
+			_fail("Somebody slashes back at the last moment, and it sounds like %s" % duel.ears.told)
+		if duel.ears.when(&"lost_glass") or duel.ears.when(&"ko_blow") or _rest(duel.ears) <= Sound.SILENT_DB:
+			_fail("Slashing back at the last moment sounds like it was too late: %s" % duel.ears.told)
+		duel.ears.free()
+
 
 # Whoever is punched can be heard to get up again, and so can whoever is jumped on, as the picture pops them up, however long
 # they're flat. If they've still got their sword, it only drops, because one that whirls away has been cut out of a hand.
@@ -1833,8 +1850,9 @@ func _golden() -> void:
 		var still := 0
 		while ears.now < 200 and not ears.when(&"stick_gold"):
 			duel.run(1)
-			still += int(duel.game.freeze > 0.0001 and not ears.when(&"lost_gold"))
-		if lost.size() != 1 or ears.when(&"lost_gold") != [lost[0] + still + 1] or ears.lifts[&"lost_gold"] != [0.0] or ears.when(&"lost_deep") or ears.when(&"stick_gold").size() != 1:
+			still += int(duel.game.freeze > 0.0001 and lost and not ears.when(&"lost_gold"))
+		var heard := ears.when(&"lost_gold")
+		if lost.size() != 1 or heard.size() != 1 or heard[0] - lost[0] - still not in [1, 2] or ears.lifts[&"lost_gold"] != [0.0] or ears.when(&"lost_deep") or ears.when(&"stick_gold").size() != 1:
 			_fail("Somebody loses the golden sword with %s on %s, and after %d ticks it moves on: %s, %s" % [way, lost, still, ears.told, ears.lifts])
 		ears.free()
 

@@ -1166,6 +1166,11 @@ func _run() -> void:
 				if (held[id] ^ next) & (1 << bit):
 					_send(id, bit, bool(next & (1 << bit)))
 			held[id] = next
+		if replay and match_now.phase == Series.Phase.PLAY and match_now.freeze > 0.0001:
+			# The game doesn't ask computers for anything while the picture stands still, and on the other version it may not have.
+			for body: Fighter in match_now.fighters:
+				if body.hp > 0 and match_now.controls.seats[body.id].source == Controls.CPU:
+					game._brains[body.id].drive(STEP, match_now, body, match_now.controls.seats[body.id])
 		game.tick(STEP)
 		if match_now.phase == Series.Phase.PLAY:
 			peak = maxi(peak, match_now.pulses.size())
@@ -1314,6 +1319,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.cells = data
 		if kind in [&"prize", &"perk", &"unperk"]:
 			report.perk = Perks.NAMES[data]
+		if kind == &"touch":
+			report.kills = bool(data)
 		if kind == &"disarm":
 			report.how = [&"slash", &"sword", &"blast"][data]
 		if kind == &"recall":

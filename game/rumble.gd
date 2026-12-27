@@ -42,6 +42,7 @@ const FELT := {
 	&"rescue": [KICK, KICK],
 	&"clash": [KNOCK, KNOCK],
 	&"slash": [TAP, NOTHING],
+	&"touch": [TAP, TAP],
 	&"parry": [KNOCK, TAP],
 	&"disarm": [KNOCK, LOSS],
 	&"fetch": [CLICK, NOTHING],
@@ -126,8 +127,10 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"boop" when series: _flat.append(target)
 		&"fetch" when value == 2: _feel(actor, KNOCK)
 		&"ko" when series and series.how in [&"slash", &"sword"]:
-			_feel(actor, TAP)
-			_feel(target, TAP)
+			# They've felt a slash already, when it got to them.
+			if series.how == &"sword":
+				_feel(actor, TAP)
+				_feel(target, TAP)
 			_cuts.append(Vector2i(actor, target))
 			return
 		&"world": _banged = false

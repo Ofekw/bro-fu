@@ -101,6 +101,7 @@ func _initialize() -> void:
 	_check_call_broken()
 	_check_call_gold()
 	_check_freeze()
+	_check_last_moment()
 	_check_sent_back()
 	_check_throws_meet()
 	_check_fists_and_boots()
@@ -162,7 +163,7 @@ func _check_slashes_meet() -> void:
 						_fail("Slashing at each other, %s: they clash %d times" % [told, clashes])
 					elif clashes and _dead():
 						_fail("Slashing at each other, %s: they clash and somebody dies. %s" % [told, _said])
-					elif way == "standing" and late <= LANDS and not clashes:
+					elif way == "standing" and late <= LANDS + 3 and not clashes:
 						_fail("Slashing at each other, %s: there's no clash. %s" % [told, _said])
 					elif clashes and way == "standing" and _apart() < apart + 40:
 						_fail("Slashing at each other, %s: the clash leaves them %d px apart" % [told, _apart()])
@@ -173,7 +174,7 @@ func _check_slash() -> void:
 	_slash_at(0)
 	_ticks(LANDS)
 	_expect("A slash before it lands", ["slash 0"])
-	_ticks(3)
+	_ticks(6)
 	_expect("A slash", ["slash 0", "ko 0>1 slash"])
 
 	_pair(50)
@@ -486,17 +487,84 @@ func _check_freeze() -> void:
 		_ticks(1)
 		if _dead():
 			break
-	if not is_equal_approx(_game.freeze, Series.LAST_FREEZE):
-		_fail("The cut that decides a round stops everything for %.2f s" % _game.freeze)
+	if not is_equal_approx(_game.freeze, Series.LAST_FREEZE - Series.LAST_MOMENT):
+		_fail("The cut that decides a round stops everything for another %.2f s" % _game.freeze)
 	var at := body.pos
 	_ticks(5)
 	_press(0, Controls.JUMP)
-	_ticks(9)
+	_ticks(6)
 	if body.pos != at:
 		_fail("Someone moves %s while everything stands still" % (body.pos - at))
 	_ticks(6)
 	if body.velocity.y * body.down >= 0:
 		_fail("A jump pressed while everything stands still never comes")
+
+
+# A slash that gets to somebody makes everything stand still first, and only then does it take their sword or their life. If they
+# slash back in that moment, it's still a clash, unless their own sword has only just come to rest or has gone.
+func _check_last_moment() -> void:
+	var hold := roundi(Series.LAST_MOMENT / STEP)
+	for disarms: bool in [true, false]:
+		var worst := "disarm 0>1" if disarms else "ko 0>1 slash"
+		for late: int in hold + 1:
+			_disarms = disarms
+			_pair(50)
+			_slash_at(0)
+			_ticks(LANDS + 1)
+			if not _game.holds():
+				_fail("A slash gets to somebody and nothing stands still")
+			_ticks(late)
+			var so_far: Array[String] = ["slash 0"]
+			if late == hold:
+				so_far.append(worst)
+			_expect("A slash that got to somebody %d ticks ago" % late, so_far)
+			_slash_at(1)
+			_ticks(24)
+			if late == hold:
+				if "clash 0>1" in _said:
+					_fail("Slashing back %d ticks after a slash has got to them is still a clash: %s" % [late, _said])
+				continue
+			_expect("Slashing back %d ticks after a slash has got to them" % late, ["slash 0", "slash 1", "clash 0>1"])
+			if _dead() or not _game.fighters[1].sword.in_hand():
+				_fail("Slashing back %d ticks after a slash has got to them is a clash, but it still costs them something" % late)
+
+	for why: String in ["has only just slashed", "has no sword", "loses it to somebody else just then"]:
+		_disarms = true
+		_pair(50)
+		var rival := _game.fighters[1]
+		if why == "has only just slashed":
+			_game.controls.seats[1].aim = Vector2.RIGHT
+			_press(1, Controls.ATTACK)
+			_ticks(8)
+		elif why == "has no sword":
+			rival.sword.drop(Vector2(900, Stage.FLOOR - 40))
+		_said.clear()
+		_slash_at(0)
+		_ticks(LANDS + 1)
+		if why == "loses it to somebody else just then":
+			rival.sword.drop(Vector2(900, Stage.FLOOR - 40))
+		_slash_at(1)
+		_ticks(hold)
+		var said: Array[String] = ["slash 0"]
+		if why == "has only just slashed":
+			said.append("disarm 0>1")
+		elif why == "has no sword":
+			said.append("ko 0>1 slash")
+		_expect("Pressing Slash when a slash gets to somebody who %s" % why, said)
+
+	# That's part of how long it stands still anyway, and there's nothing to wait for if they can't be hurt.
+	for long: float in [0.0, Series.DISARM_FREEZE, Series.CUT_FREEZE, Series.LAST_FREEZE]:
+		_disarms = long == Series.DISARM_FREEZE
+		_pair(50, Series.Mode.LAST if long == Series.LAST_FREEZE else Series.Mode.SLAYER)
+		_game.fighters[1].protection = 1.0 if long == 0.0 else 0.0
+		_slash_at(0)
+		var still := 0
+		for tick: int in 30:
+			_ticks(1)
+			still += int(_game.freeze > 0.0001)
+		if still != roundi(long / STEP):
+			_fail("A slash stops everything for %d ticks, not for %.2f s: %s" % [still, long, _said])
+	_disarms = false
 
 
 # There's a comfortable moment for it, and it goes back to whoever threw it, every time.

@@ -86,6 +86,8 @@ var magnet := false
 var lent := false
 # How surely he has his sword.
 var _has := 1.0
+# How far he had thrown himself at somebody the last time his bones moved.
+var _went := Vector3.ZERO
 # What kind it is: one with a beam at both ends, one that's too big for one hand, or one for each hand.
 var _double := false
 var _giant := false
@@ -463,6 +465,7 @@ func _mouths(kit: Facet, y: float, wide := 1.0) -> void:
 
 func fuss(dt: float) -> void:
 	tight = move_toward(tight, 1.0, dt / 0.06)
+	_went = nearer
 	nearer = nearer.move_toward(Vector3.ZERO, 6.5 * dt)
 	_has = move_toward(_has, armed, dt / 0.12)
 	_grips = move_toward(_grips, _wants if armed > 0.5 and not _pair else 0.0, dt / 0.08)
@@ -955,7 +958,8 @@ func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 			miss = spot - near
 	dials[BEND] = bent
 	dials[TWIST] = turned
-	nearer = (nearer + seen.basis.inverse() * Vector3(miss.x, miss.y, 0)).limit_length(LUNGES + high)
+	# That's on top of how far he had gone when his bones got where they are.
+	nearer = (_went + seen.basis.inverse() * Vector3(miss.x, miss.y, 0)).limit_length(LUNGES + high)
 	return best
 
 

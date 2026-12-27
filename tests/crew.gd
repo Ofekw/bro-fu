@@ -740,7 +740,10 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 				for tick: int in int(hit.x) + 1:
 					body.sword.age = tick * STEP
 					if tick == int(hit.x):
+						# It gets to them first, and everything stands still.
 						body.sword.mark(2)
+						model.pose(body, STEP)
+						rival.pose(other, STEP)
 						other.hp = 0
 						other.ko_how = &"slash"
 						Model.wounds.clear()
