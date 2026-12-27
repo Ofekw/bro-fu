@@ -44,6 +44,8 @@ const BROAD := 24.0
 # How far up a bro's arm gets, and how long it stays there after the sword that somebody has just knocked out of his hand.
 const GRASP := 76.0
 const ROBBED := 0.6
+# How long it says who did that. The whole marker is bigger for that long.
+const TAKEN := 0.9
 # Half the room for the line of a punch or a dive.
 const ARROW := 15.0
 # How much taller they show from above, while the canyon lies on its back.
@@ -450,6 +452,9 @@ func hear(kind: StringName, actor: int, target: int, at: Vector2, value: int) ->
 			_hits.append(Hit.new(target, at, HUSH_SHIELD))
 		&"disarm":
 			_marks[target].robbed = ROBBED
+			_marks[target].thief = actor
+			_marks[target].taken = TAKEN
+			_marks[target].news = TAKEN
 		&"fizzle":
 			_fall(_marks[actor], at)
 		&"point":
@@ -522,6 +527,7 @@ func _fall(mark: Mark, middle: Vector2) -> void:
 	mark.tall = minf(mark.tall, _tall)
 	mark.holds = Marker.Holds.SKULL
 	mark.lone = series.rules.swords
+	mark.taken = 0.0
 	mark.hops = false
 	mark.gone = 0.0
 	mark.power = ""
@@ -968,6 +974,10 @@ func _follow(body: Fighter, mark: Mark, dt: float) -> void:
 	# It goes up faster than it comes back. A dive itself is too fast for the others to make way. An empty hand comes down as
 	# soon as they do something else with it, or somebody knocks them over.
 	var bracing := _bracing(body)
+	if body.sword and body.sword.in_hand():
+		# They have it back already, so it's no news any more.
+		mark.news = minf(mark.news, SHRINK)
+		mark.taken = minf(mark.taken, Marker.LEAVES)
 	mark.robbed = 0.0 if bracing or body.dash > 0.0 or body.daze > 0.0 or body.knee > 0.0 else maxf(0.0, mark.robbed - dt)
 	var raised := bracing or mark.robbed > 0.0
 	var posing := raised and not (body.diving and body.hang <= 0.0)

@@ -93,6 +93,7 @@ func _run() -> void:
 	await _hanging_prize()
 	await _empty_hands()
 	await _next_cut()
+	await _who_took_it()
 	_over_their_heads()
 	_under_their_feet()
 	for alone: bool in [false, true]:
@@ -1227,6 +1228,43 @@ func _next_cut() -> void:
 			for body: Main.Fighter in bout.fighters:
 				if mark.box().intersects(marks._figure(body)):
 					_fail("In a crowd, P1's stone and fist should cover nobody, not P%d" % (body.id + 1))
+
+
+# When a sword is knocked out of a hand, the stone of whoever did it stands on the left of the loser's for a moment and
+# points at it. Then only the fist is left. It's gone at once when they have their sword back.
+func _who_took_it() -> void:
+	_open_air(0, false, true)
+	var bout := game.series
+	var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+	marks.still = false
+	var thief := bout.fighters[1]
+	var loser := bout.fighters[3]
+	var mark := marks._marks[loser.id]
+	thief.swing = Vector2.RIGHT
+	bout.cut(thief.sword, loser, &"slash")
+	for i: int in 15:
+		marks.tick(1.0 / 60)
+	var room := Rect2i(mark.box())
+	var left := Rect2i(room.position, Vector2i(int(mark.stone().x) - room.position.x, room.size.y))
+	var shown := await _picture()
+	mark.taken = 0.0
+	marks.queue_redraw()
+	var bare := await _picture()
+	var red: Color = Main.Ui.Look.CREW[thief.id][0]
+	var stone := _painted(shown, left, red) - _painted(bare, left, red)
+	if loser.sword.in_hand() or stone < 100 or _changed(shown, bare, Rect2i(0, 0, 1280, 720)) != _changed(shown, bare, room.grow(2)):
+		_fail("P2's red stone should stand on the left of P4's, all in its room (%d pixels)" % stone)
+	marks.hear(&"disarm", thief.id, loser.id, loser.center(), 0)
+	for i: int in 60:
+		marks.tick(1.0 / 60)
+	if mark.taken or mark.news or mark.holds != mark.Holds.FISTS:
+		_fail("A second later only the fist should be left beside P4's stone")
+	marks.hear(&"disarm", thief.id, loser.id, loser.center(), 0)
+	loser.sword.home()
+	for i: int in 12:
+		marks.tick(1.0 / 60)
+	if mark.taken or mark.holds != mark.Holds.NOTHING:
+		_fail("Nothing should be left of that once P4 has their sword back")
 
 
 # The bros of the sword game are taller than the robots. Their stones hang over all of that, and over the empty hand that

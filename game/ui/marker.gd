@@ -116,6 +116,10 @@ var capacity := 1
 var gun_left := false
 # Whether their sword is out of their hand, so the next cut kills them. Nothing may hide that.
 var exposed := false
+# Who has just knocked it out of there, and how much longer that's news. Their stone is on the left of this one and points at it,
+# so it reads the same way as beside a skull.
+var thief := -1
+var taken := 0.0
 # The icon of their gun, when it's worth showing. The last one stays while its place closes.
 var power := "":
 	set(value):
@@ -188,6 +192,7 @@ func tick(dt: float, still := false) -> void:
 	flash = 0.0 if still else maxf(0.0, flash - dt)
 	bump = 0.0 if still else bump * exp(-dt * 14.0)
 	told = maxf(0.0, told - dt)
+	taken = maxf(0.0, taken - dt)
 	_shift *= exp(-dt * 25.0)
 
 
@@ -202,6 +207,8 @@ func measure(dt := INF) -> void:
 		return
 	opened = lerpf(opened, float(power != ""), 1.0 if _still else 1.0 - exp(-dt * 25.0))
 	var left := (STONE * 1.2 + EDGE) * grow
+	if taken > 0.0:
+		left = _robber() + STONE * 1.2 + EDGE
 	_kit = STONE * Badge.ROOM[id] * grow + GAP + (PLATE * grow + SPLIT) * opened
 	var wide := _width()
 	var right := _kit + wide + EDGE if wide > 0.0 or power != "" else left
@@ -256,12 +263,17 @@ func lasts() -> bool:
 
 # Whether what's beside the stone is too important to go when the tag draws in.
 func _stays() -> bool:
-	return tells() or lasts()
+	return tells() or lasts() or taken > 0.0
 
 
 # How much of everything beside the stone is gone because the tag has drawn in.
 func _shut() -> float:
 	return 0.0 if _stays() else tight
+
+
+# How far from this stone the one is of whoever knocked their sword away, from middle to middle.
+func _robber() -> float:
+	return STONE * Badge.ROOM[id] * grow + AIR + BEAK + STONE * Badge.ROOM[thief]
 
 
 func _culprit() -> float:
@@ -375,11 +387,18 @@ func draw(on: CanvasItem, strength := 1.0) -> void:
 	var number := Look.PAPER if hollow else Look.INK
 	Type.draw(on, str(id + 1), Vector2(0, STONE * Badge.MIDDLE[id] - tall * 0.5), tall, Color(number, strength), Type.MID)
 	if tells():
-		tall = STONE * NUMBER
-		on.draw_set_transform(stone() + Vector2(_culprit() * zoom, 0), 0.0, Vector2.ONE * zoom * leaves)
-		on.draw_mesh(_beaked(by), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
-		Type.draw(on, str(by + 1), Vector2(0, STONE * Badge.MIDDLE[by] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
+		_draw_other(on, by, _culprit(), -1.0, leaves, strength)
+	if taken > 0.0:
+		_draw_other(on, thief, -_robber(), 1.0, minf(1.0, taken / LEAVES), strength)
 	on.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+# The stone of somebody else this far to the right of this one, with a beak to that side, this much of its size.
+func _draw_other(on: CanvasItem, who: int, away: float, side: float, size: float, strength: float) -> void:
+	var tall := STONE * NUMBER
+	on.draw_set_transform(stone() + Vector2(away * zoom, 0), 0.0, Vector2.ONE * zoom * size)
+	on.draw_mesh(_beaked(who, side), null, Transform2D.IDENTITY, Color(1, 1, 1, strength))
+	Type.draw(on, str(who + 1), Vector2(0, STONE * Badge.MIDDLE[who] - tall * 0.5), tall, Color(Look.INK, strength), Type.MID)
 
 
 func _shots(on: CanvasItem, middle: Vector2, light: Color) -> void:
