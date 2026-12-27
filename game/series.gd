@@ -232,7 +232,7 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 	if rules.swords and mode == Mode.PAY:
 		# Whoever has the golden sword has no hand free for a second one.
 		rules.perks &= ~(1 << Perks.Perk.TWIN)
-	if rules.swords and rules.perks:
+	if rules.swords and (rules.perks or rules.all_turns):
 		perks = Perks.new(self)
 	_dice.seed = key ^ 0x7117
 	_open_map()
@@ -1091,6 +1091,24 @@ func _stir() -> void:
 		event.emit(&"omen", -1, -1, Vector2.ZERO, coming)
 
 
+## Somebody has taken a prize that turns the canyon to this, or back if it's like that already. After the usual warning it does,
+## and it stays that way.
+func turn_over(taker: Fighter, world: Rules.World) -> void:
+	_bringer = taker
+	arena.settle_down()
+	if arena.world == world:
+		# Exactly that much, so its clock doesn't warn a second time.
+		arena.world_left = HEADS_UP
+		event.emit(&"omen", taker.id, -1, taker.center(), Rules.World.NORMAL)
+		return
+	var side := arena.other_side(world)
+	if world != Rules.World.TILT:
+		arena.way = side.ground.tipped if side.ground.tipped else int(taker.facing)
+	coming = world
+	coming_in = HEADS_UP
+	event.emit(&"omen", taker.id, -1, taker.center(), coming)
+
+
 # Keeps the prize up, swinging, or flying once it has burst. One that nobody catches goes back up a hit from bursting.
 func _hang(dt := 0.0) -> void:
 	var pad := arena.special() if rules.pinata and (coming_in <= 0 or not _bringer) else null
@@ -1375,8 +1393,8 @@ func _change_world(world: Rules.World, taker: Fighter) -> void:
 	coming_in = 0.0
 	if world == Rules.World.TILT:
 		_plan = Plan.STAND
-	# What nobody brought is there to stay. A prize wears off.
-	arena.set_world(world, not taker)
+	# What nobody brought is there to stay, and so is every turn in a sword fight. Any other prize wears off.
+	arena.set_world(world, not taker or rules.swords)
 	for body: Fighter in fighters:
 		body.align_gravity()
 	if arena.turn:

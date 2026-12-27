@@ -500,6 +500,8 @@ var _sides: Dictionary[Rules.World, Slice] = {}
 var _surveys: Dictionary[Rules.World, Survey] = {}
 # The turning effect someone has set off, until it hits.
 var _due := Rules.World.NORMAL
+# The one that a prize brings which is about to come up or is there already.
+var _prized := Rules.World.NORMAL
 # The one the canyon brings by itself next, how long until it says so, and how long it rests after each. No rest means
 # that nobody has wound its clock.
 var _stir := Rules.World.NORMAL
@@ -1101,6 +1103,7 @@ func set_world(effect: Rules.World, for_good := false) -> void:
 	elif Rules.turns(world):
 		_turn_to(Rules.World.NORMAL, world)
 	_due = Rules.World.NORMAL
+	_prized = Rules.World.NORMAL
 	world = effect
 	world_left = INF if for_good else rules.duration if effect else 0.0
 	# Its clock stands still for as long as an effect lasts, whoever brought that.
@@ -1195,7 +1198,7 @@ func work() -> void:
 
 # The effects on their way that turn the rock, soonest first.
 func _upcoming() -> Array[Rules.World]:
-	var line: Array[Rules.World] = [_due, _stir]
+	var line: Array[Rules.World] = [_due, _prized, _stir]
 	if not pickups.is_empty():
 		line.append_array(pickups[0].line())
 	var soon: Array[Rules.World] = []
@@ -1242,7 +1245,7 @@ func _wind(wait: Vector2) -> void:
 func stirs(begun: bool, someone_out := false) -> Rules.World:
 	if someone_out and _stir == Rules.World.TILT:
 		_stir_in = minf(_stir_in, AFTERSHOCK)
-	if _stir_in > (-PATIENCE if begun else 0.0) or _surveys.has(_stir):
+	if _prized or _stir_in > (-PATIENCE if begun else 0.0) or _surveys.has(_stir):
 		return Rules.World.NORMAL
 	_stir_in = INF
 	var side := other_side(_stir)
@@ -1254,6 +1257,34 @@ func stirs(begun: bool, someone_out := false) -> Rules.World:
 		# There are none while the canyon lies on its back.
 		pad.along = _sides.has(_stir)
 	return _stir
+
+
+## A prize is on its way that turns the rock to this, or back from it, so from now on that side grows. Until the prize is gone
+## nothing turns by itself. NORMAL if it's gone without anybody taking it.
+func expect(effect: Rules.World) -> void:
+	_prized = effect
+
+
+## Whether the rock could turn to this right now, or back from it.
+func primed(effect: Rules.World) -> bool:
+	if effect == world:
+		return true
+	return relief != null and relief.done if effect == Rules.World.TILT else _sides.has(effect)
+
+
+## The quarter turn that's ready first because its side has grown already or is about to. NORMAL if there's none.
+func handy_turn() -> Rules.World:
+	for effect: Rules.World in [_stir] + _sides.keys() + _surveys.keys():
+		if effect in STIRS:
+			return effect
+	return Rules.World.NORMAL
+
+
+## Somebody has turned the rock, so on this map it doesn't do that by itself any more.
+func settle_down() -> void:
+	_stir = Rules.World.NORMAL
+	_stir_in = INF
+	_rest = Vector2.ZERO
 
 
 ## Let whatever has come loose shake, then come down until there's nothing left of it.

@@ -269,15 +269,15 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 	return best
 
 
-# The golden sword or its own, if that's somewhere else and doesn't come back by itself. Otherwise a power-up it can use, or
-# the other one of its two swords.
+# The golden sword or its own, if that's somewhere else and doesn't come back by itself. Otherwise a prize it can use, or the
+# other one of its two swords.
 func _find_goal(game: Series, body: Fighter) -> Vector2:
 	if _habits.puzzled <= 0.0 and Habits.covets(game, body):
 		return game.job.sword.pos
 	if not body.sword.in_hand():
 		return body.sword.pos if _habits.puzzled <= 0.0 and not _comes_back(body) else Vector2.INF
 	var prize := game.perks.prize if game.perks else null
-	if prize and (body.kit.size() < Perks.MOST or game.arena.delta(body.center(), prize.center()).length() < TREAT):
+	if prize and (prize.world or body.kit.size() < Perks.MOST or game.arena.delta(body.center(), prize.center()).length() < TREAT):
 		return prize.center()
 	return body.other.pos if body.other and not body.other.in_hand() else Vector2.INF
 

@@ -774,13 +774,13 @@ func _comes_back(body: Fighter) -> bool:
 	return body.sword.called or body.calling > 0.0
 
 
-# Whether to run for the power-up that's on the map. One that's close is worth it even to somebody who'd lose another for it.
+# Whether to run for the prize that's on the map. A power-up that's close is worth it even to somebody who'd lose another for it.
 func _fancies(game: Series, body: Fighter) -> bool:
 	var prize := game.perks.prize if game.perks else null
 	if not prize:
 		return false
 	var far := game.arena.delta(body.center(), prize.center(body.down)).length()
-	return far < FANCY_NEAR or (body.kit.size() < Perks.MOST and far < FANCY_FAR)
+	return far < FANCY_NEAR or ((prize.world or body.kit.size() < Perks.MOST) and far < FANCY_FAR)
 
 
 # Wander this way while there's something to wait for, or the other way if that's into a wall or a rope.

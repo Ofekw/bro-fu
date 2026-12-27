@@ -1007,7 +1007,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 		if kind in [&"split", &"loose", &"crash"]:
 			report.cells = data
 		if kind in [&"prize", &"perk", &"unperk"]:
-			report.perk = Perks.NAMES[data]
+			report.perk = Perks.NAMES[data] if data >= 0 else Main.Rules.world_name(-data)
 		if kind == &"touch":
 			report.kills = bool(data)
 		if kind == &"disarm":

@@ -112,18 +112,29 @@ const LOOK := 1.0
 const BITE := 400
 const CHECKS := 400
 const GUESSES := 60
+# How many prizes are for a sword before the first one that turns the canyon, and how many between two of those.
+const FIRST_TURN := Vector2i(2, 3)
+const NEXT_TURN := Vector2i(2, 4)
+# How long the canyon has to have been as it is before one of those comes up, so that people get to fight there, and how much
+# time there has to be left then. One that nobody has taken goes away again once there's less than the last of these.
+const STEADY := 7.0
+const WORTH_IT := 10.0
+const TOO_LATE := 5.0
 
 
-## Something for whoever gets there first.
+## Something for whoever gets there first: a power-up for their sword, or a turn of the canyon for everybody.
 class Prize:
 	extends Arena.Drop
 
 	var perk: Perk
+	## What it turns the canyon to, or back from. Then the power-up doesn't count. NORMAL if it's for a sword.
+	var world: Rules.World
 	var age := 0.0
 
-	func _init(point: Vector2, inside: Perk) -> void:
+	func _init(point: Vector2, inside: Perk, turning := Rules.World.NORMAL) -> void:
 		pos = point
 		perk = inside
+		world = turning
 
 	func center(down := 1.0) -> Vector2:
 		return pos - Vector2(0, HOVER * down)
@@ -193,6 +204,14 @@ var _spots := PackedInt32Array()
 var _place: Vector2
 var _best := -INF
 var _world := Rules.World.NORMAL
+# How long the canyon has been like that.
+var _steady := STEADY
+# What the next prize turns it to, how many have to be for a sword before one may, and whether that will be TILT or a quarter
+# turn: they take turns. This has dice of its own, so it changes nothing about the others.
+var _turning := Rules.World.NORMAL
+var _swords_first := 0
+var _tilts := true
+var _whims := RandomNumberGenerator.new()
 
 
 func _init(bout: Series = null) -> void:
@@ -200,6 +219,9 @@ func _init(bout: Series = null) -> void:
 		return
 	_match = weakref(bout)
 	_dice.seed = bout.initial_seed ^ 0x51AB3
+	_whims.seed = bout.initial_seed ^ 0x7C09D
+	_swords_first = _whims.randi_range(FIRST_TURN.x, FIRST_TURN.y)
+	_tilts = bout.rules.all_turns or _whims.randf() < 0.5
 	for id: int in bout.players:
 		kits[id] = []
 	_shuffle(bout.rules.perks)
@@ -225,13 +247,13 @@ func open() -> void:
 	hooked.clear()
 	_put_back()
 	_to_come = PRIZES
-	_next_in = FIRST
 	_gifts.clear()
 	_given = 0
 	if bout.map > 1:
 		_gifts = _empty_handed()
 	_world = bout.arena.world
-	_searching = false
+	_steady = STEADY
+	_plan_next(FIRST)
 	for body: Fighter in bout.fighters:
 		outfit(body)
 
@@ -812,16 +834,55 @@ func _shuffle(pool: int) -> void:
 
 # Nobody has taken it, so it's the next to come up again.
 func _put_back() -> void:
-	if prize:
+	if prize and prize.world:
+		_swords_first = 0
+	elif prize:
 		_deck.push_front(prize.perk)
 	prize = null
+	_searching = false
+	_bout().arena.expect(Rules.World.NORMAL)
+
+
+# When the next one comes up, and whether it's for a sword or for the canyon. That's settled this early because the canyon's
+# other side has to grow first. How it lies on its back is worked out in no time, so that waits until just before it comes up:
+# then there are pits wherever people have dug by then.
+func _plan_next(pause: float) -> void:
+	_next_in = pause
+	_searching = false
+	_turning = _next_turn()
+	_bout().arena.expect(Rules.World.NORMAL if _turning == Rules.World.TILT else _turning)
+
+
+# What the next one turns the canyon to, or NORMAL if it's for a sword. Once the canyon has turned, it only goes back.
+func _next_turn() -> Rules.World:
+	var bout := _bout()
+	var stage := bout.arena
+	var pause := maxf(0.0, _next_in)
+	if not bout.rules.all_turns and (_to_come <= 0 or _swords_first > 0 or _steady + pause < STEADY):
+		return Rules.World.NORMAL
+	if bout.coming or _time_left() - pause < WORTH_IT:
+		return Rules.World.NORMAL
+	if Rules.turns(stage.world):
+		return stage.world
+	if _tilts and bout.rules.tilt != Rules.Tilt.NEVER and bout.mode != Series.Mode.PAY:
+		return Rules.World.TILT
+	var handy := stage.handy_turn()
+	return handy if handy else Arena.STIRS[_whims.randi_range(0, Arena.STIRS.size() - 1)]
+
+
+# How long until the round is over, or until sudden death.
+func _time_left() -> float:
+	var bout := _bout()
+	return (bout.rules.seconds if bout.timed else bout.walls_from) - bout.elapsed
 
 
 func _offer(dt: float) -> void:
 	var bout := _bout()
-	if not bout.rules.perks or bout.arena.turn:
+	var stage := bout.arena
+	var only_turns: bool = bout.rules.all_turns
+	if not (bout.rules.perks or only_turns) or stage.turn:
 		return
-	if _given < _gifts.size() and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
+	if bout.rules.perks and _given < _gifts.size() and (bout.phase != Series.Phase.READY or bout.clock >= GIFTS[_given]):
 		var lucky := _gifts[_given]
 		_given += 1
 		give(lucky, _deal(_body(lucky)))
@@ -829,35 +890,51 @@ func _offer(dt: float) -> void:
 		# Whoever is out must not miss anything.
 		_put_back()
 		return
-	if _world != bout.arena.world:
-		# There's other ground here now. On its back it's still the same.
-		var stays := Rules.World.TILT in [_world, bout.arena.world] and Rules.World.NORMAL in [_world, bout.arena.world]
-		_world = bout.arena.world
-		if not stays:
+	_steady += dt
+	if _world != stage.world:
+		# There's other ground here now. If it has only fallen over, that's still the same.
+		var same := _world == Rules.World.NORMAL and stage.lies
+		_world = stage.world
+		_steady = 0.0
+		if prize and same:
+			prize.pos += _off_pits(prize.center()) - prize.center()
+		else:
 			if prize:
 				_to_come += 1
 				_next_in = FIRST
 			_put_back()
-			_searching = false
-		elif prize and bout.arena.lies:
-			prize.pos += _off_pits(prize.center()) - prize.center()
+			_plan_next(_next_in)
 	if prize:
 		_hold_out(dt)
 		return
-	if _to_come <= 0:
+	if _turning and (bout.coming or _time_left() < WORTH_IT):
+		# The canyon is about to turn by itself, or its other side took too long to grow.
+		_plan_next(_next_in)
+	if not _turning and (only_turns or _to_come <= 0):
 		return
 	_next_in -= dt
 	if _next_in > LOOK:
+		return
+	stage.expect(_turning)
+	if not stage.primed(_turning):
 		return
 	if not _searching:
 		_look_for_place()
 	if not _scout() or _next_in > 0.0:
 		return
 	_searching = false
-	prize = Prize.new(_place, _deal(_neediest()))
+	var what: int
+	if _turning:
+		prize = Prize.new(_place, Perk.DOUBLE, _turning)
+		what = -_turning
+		_swords_first = _whims.randi_range(NEXT_TURN.x, NEXT_TURN.y)
+	else:
+		prize = Prize.new(_place, _deal(_neediest()))
+		what = prize.perk
+		_swords_first = maxi(0, _swords_first - 1)
 	if not bout.timed:
 		_to_come -= 1
-	bout.event.emit(&"prize", -1, -1, prize.center(bout.arena.down), prize.perk)
+	bout.event.emit(&"prize", -1, -1, prize.center(stage.down), what)
 
 
 func _hold_out(dt: float) -> void:
@@ -869,13 +946,25 @@ func _hold_out(dt: float) -> void:
 	if bout.edge > 0 and (prize.pos.x <= bout.edge + HOVER or prize.pos.x >= stage.width - bout.edge - HOVER):
 		_put_back()
 		return
+	if prize.world and _time_left() < TOO_LATE:
+		# Nobody would get to fight on the other side any more, so one for a sword comes instead.
+		_put_back()
+		_to_come += 1
+		_plan_next(LOOK)
+		return
 	var taker := _taker()
 	if not taker or bout.phase != Series.Phase.PLAY:
 		return
-	var perk := prize.perk
+	var found := prize
 	prize = null
-	_next_in = NEXT
-	give(taker.id, perk)
+	if found.world:
+		if found.world != stage.world:
+			_tilts = found.world != Rules.World.TILT
+		_steady = 0.0
+		bout.turn_over(taker, found.world)
+	else:
+		give(taker.id, found.perk)
+	_plan_next(NEXT)
 
 
 # Whoever is closest. A seeded order keeps a tie fair. Nobody can be knocked into it.
@@ -959,7 +1048,8 @@ func _look_for_place() -> void:
 func _scout() -> bool:
 	var bout := _bout()
 	var stage := bout.arena
-	var needy := _neediest()
+	# A turn is for everybody.
+	var needy: Fighter = null if _turning else _neediest()
 	if stage.world == Rules.World.TILT:
 		# There's nothing in anybody's way, so any place will do and the straight line counts.
 		for i: int in GUESSES:
