@@ -30,9 +30,10 @@ const CRUMBLES := 0.16
 # How far the lying ground sinks in at first, so that its high ground is where the front of the rock was.
 const SINK := Relief.HIGH / UNIT + 0.36
 # From how far up, in degrees, the eye sees that the ground goes on behind the map, and how many more maps of it there are
-# for every degree after that. The line where it ends goes up the screen at an even pace that way.
-const BEYOND := 22.5
-const PACE := 0.037
+# for every degree after that, as it falls and as it gets up. The line where it ends goes up the screen at an even pace
+# that way. It goes slower after a fall, with the wave of dust standing on it.
+const BEYOND := Vector2(12.7, 22.5)
+const PACE := Vector2(0.0067, 0.037)
 # How fast the jolt of it landing goes up the map through the low ground, in pixels a second.
 const JOLT := 2400.0
 # How much nearer to the eye high ground is than low ground, as a share of its height.
@@ -111,7 +112,7 @@ func tick(flat: Overlay, dt: float) -> void:
 	if not _upland.shown:
 		_upland.finish()
 	var share := turn.progress if goes else 1.0
-	# How much of the dust along the line where the ground ends has come up, and how much of it has settled. It hides how
+	# How much of the dust along the line where the ground ends has come up, and how much of it has settled. It hides that
 	# the ground goes on behind it.
 	var up := 0.0
 	var gone := 1.0
@@ -127,7 +128,7 @@ func tick(flat: Overlay, dt: float) -> void:
 		if lies:
 			over -= BOUNCE * sin(PI * minf((share - Arena.SLAM) / SETTLES, 1.0))
 		grown = smoothstep(0.7 * Arena.SLAM, 0.15 * Arena.SLAM, share)
-		up = clampf((share - Arena.SLAM) / 0.07, 0.0, 1.0)
+		up = float(lies)
 		gone = smoothstep(0.72, 0.86, share)
 	else:
 		climb = QUARTER * (1.0 - smoothstep(0.0, SUNK, share))
@@ -139,18 +140,23 @@ func tick(flat: Overlay, dt: float) -> void:
 		up = smoothstep(HEAVE - 0.26, HEAVE - 0.18, share)
 		gone = smoothstep(HEAVE, HEAVE + 0.14, share)
 	hush = 1.0 - smoothstep(0.0, 0.15, _arena.tilt)
-	var laps := 1.0 + PACE * maxf(rad_to_deg(climb) - BEYOND, 0.0)
+	var laps := 1.0 + (PACE.x * maxf(rad_to_deg(climb) - BEYOND.x, 0.0) if down else PACE.y * maxf(rad_to_deg(climb) - BEYOND.y, 0.0))
+	# How many seconds ago it landed.
+	var since := (share - Arena.SLAM) * turn.length if goes and down and not flat.still else -1.0
 	if not flat.still:
 		if goes and down and lies and not _down:
 			slams = true
-			_slam.land(_arena)
 		elif _down and not lies:
 			_slam.shed(_arena)
 		elif not down and _was < Arena.STANDS and share >= Arena.STANDS:
 			slams = true
 			_slam.lock(_arena)
 		if up > 0.0 and gone < 1.0:
-			_slam.bank(_arena, _flat(QUARTER - climb), laps, up, gone)
+			var ground := _flat((over if lies else QUARTER) - climb)
+			if down:
+				_slam.wave(_arena, ground, laps, since, gone)
+			else:
+				_slam.bank(_arena, ground, laps, up, gone)
 	_was = share
 	_down = lies
 	var crumbs := 0.0 if down or lies or flat.still else (share - HEAVE) / CRUMBLES
@@ -160,7 +166,7 @@ func tick(flat: Overlay, dt: float) -> void:
 	if _upland.visible:
 		# Once it lies there's no end to it, wherever the camera goes.
 		_lay(laps if goes else 1000.0, crumbs, series.fighters)
-		_upland.jolt(Arena.TOP + _arena.height - JOLT * (share - Arena.SLAM) * turn.length if goes and down and not flat.still else 1.0e6)
+		_upland.jolt(Arena.TOP + _arena.height - JOLT * since if since >= 0.0 else 1.0e6, since)
 		if lies and not flat.still:
 			_wade(series.fighters)
 			_upland.flow(dt)

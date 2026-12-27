@@ -39,6 +39,8 @@ const DEEP := 1.1
 const DENT := 16.0
 # A wall that's lower than this in the end has no rim.
 const LOW := 22.0
+# A cliff ends where it's no higher than this.
+const LOWEST := 6.0
 # From how much a cliff goes up over two cells it counts as steep, squared. A facet is level as long as its normal goes up
 # by at least so much, which is about the same.
 const LIMIT := 0.16 * 256.0
@@ -60,6 +62,8 @@ const PIECE := 220.0
 const PAST := 112.0
 # How many rows of cells to look at in one go.
 const BITE := 16
+# How far around the cliffs the low ground buckles when they hit it, in pixels.
+const BUCKLES := 96.0
 const AROUND: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]
 # How much a hill bends over three cells each way, in pixels, for its top or its foot to need a corner there, and how far
 # those are apart.
@@ -97,7 +101,8 @@ var _cliffs := PackedFloat32Array()
 # where the ground isn't level on either side. First those in a bend.
 var _keen := PackedVector4Array()
 var _plain := PackedVector4Array()
-# The corners, box by box: where, how high the cliff is, and what it is.
+# The corners, box by box: where, how high the cliff is, and what it is. Half of how near the next cliff is goes on top of
+# that for one on low ground.
 var _boxes: Array[PackedVector4Array] = []
 var _box_count := Vector2i.ONE
 var _box := Vector2.ONE
@@ -189,9 +194,11 @@ func lean(rise: float, nearer: float, swell: float, line: float, far: bool, crum
 		piece.multimesh.visible_instance_count = _laps.size() if far else NEAR_LAPS
 
 
-## The rock has just hit the ground, and a jolt goes up the map through everything low. It has come as far as this line.
-func jolt(line: float) -> void:
+## The rock has hit the ground so many seconds ago. Everything low buckles around it, and a jolt goes up the map. It has come
+## as far as this line.
+func jolt(line: float, since: float) -> void:
 	_ink.set_shader_parameter(&"jolt", _origin.y + _lap.y * _size.y - line)
+	_ink.set_shader_parameter(&"since", since)
 
 
 ## Whether there's water at a place on the map.
@@ -278,6 +285,8 @@ func _start() -> void:
 	var whole := Rect2(Vector2.ZERO, _size)
 	_jobs.append(_spread.bind(whole, OPEN, GENTLE))
 	_jobs.append(_spread.bind(whole, SLOPE, STEEP))
+	for i: int in 3:
+		_jobs.append(_measure.bind(i, 3))
 	for i: int in pieces:
 		_jobs.append(_build.bind(i))
 	_way = []
@@ -609,6 +618,28 @@ func _free(at: Vector2, height: float, room: float, least: float) -> bool:
 	return true
 
 
+# How near every corner on low ground is to the foot of a cliff: a share of the boxes at a time.
+func _measure(part: int, parts: int) -> void:
+	for index: int in range(_boxes.size() * part / parts, _boxes.size() * (part + 1) / parts):
+		var box := _boxes[index]
+		for i: int in box.size():
+			var one := box[i]
+			if roundi(one.w) != ANY or one.z >= LOWEST:
+				continue
+			var least := BUCKLES * BUCKLES
+			var row := index / _box_count.x
+			var column := index % _box_count.x
+			for y: int in range(row - 2, row + 3):
+				for x: int in range(column - 2, column + 3):
+					var shift := Vector2(floorf(float(x) / _box_count.x), floorf(float(y) / _box_count.y)) * _size - Vector2(one.x, one.y)
+					for point: Vector4 in _boxes[posmod(y, _box_count.y) * _box_count.x + posmod(x, _box_count.x)]:
+						if point.z < LOWEST and roundi(point.w) == EDGE:
+							least = minf(least, (Vector2(point.x, point.y) + shift).length_squared())
+			one.w = ANY + 0.49 * (1.0 - sqrt(least) / BUCKLES)
+			box[i] = one
+		_boxes[index] = box
+
+
 func _add(at: Vector2, height: float, kind: int) -> void:
 	var index := mini(int(at.y / _box.y), _box_count.y - 1) * _box_count.x + mini(int(at.x / _box.x), _box_count.x - 1)
 	var box := _boxes[index]
@@ -623,13 +654,16 @@ func _build(index: int) -> void:
 	var spots := PackedVector2Array()
 	var more := PackedVector2Array()
 	var hills := PackedFloat32Array()
+	var nearby := PackedFloat32Array()
 	for y: int in range(floori(near.position.y / _box.y), ceili(near.end.y / _box.y)):
 		for x: int in range(floori(near.position.x / _box.x), ceili(near.end.x / _box.x)):
 			var shift := Vector2(floorf(float(x) / _box_count.x), floorf(float(y) / _box_count.y)) * _size
 			for point: Vector4 in _boxes[posmod(y, _box_count.y) * _box_count.x + posmod(x, _box_count.x)]:
 				spots.append(Vector2(point.x, point.y) + shift)
-				more.append(Vector2(point.z, point.w))
+				var what := roundi(point.w)
+				more.append(Vector2(point.z, what))
 				hills.append(_even(relief.hills, Vector2(point.x, point.y)))
+				nearby.append(0.49 if what == EDGE and point.z < LOWEST else maxf(point.w - what, 0.0))
 	var order := Geometry2D.triangulate_delaunay(spots)
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -674,7 +708,7 @@ func _build(index: int) -> void:
 		normals.append_array([normal, normal, normal])
 		for corner: int in [a, b, c]:
 			tones.append(Vector2(tone, more[corner].x))
-		edges.append_array([edge, edge, edge])
+			edges.append(Vector2(edge.x + nearby[corner], edge.y))
 		kinds.append_array([kind, kind, kind])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

@@ -259,10 +259,11 @@ const DAY := {
 		"shadow": Color(0.62, 0.45, 0.58),
 		"haze": Color("f9c9b0"),
 	},
-	# What flies up as it lands: dust from the light down into the shade, and stones, each with the colour of its dark side.
+	# The dust that flies up as it lands and gets up, from the light down into the shade. Burst is for the crown in front
+	# and then for the one behind it.
 	"slam": {
 		"dust": [Color("ffebc8"), Color("fcc797"), Color("bd7cbc")],
-		"stones": [[Color("e2407a"), Color("9c1c74")], [Color("fd8426"), Color("c4443c")], [Color("a8329c"), Color("5c1c84")]],
+		"burst": [Color("fff3d6"), Color("ffd6a0"), Color("f7a274"), Color("ffc084"), Color("fa9a68"), Color("e66f7c")],
 	},
 }
 const NIGHT := {
@@ -395,7 +396,7 @@ const NIGHT := {
 	},
 	"slam": {
 		"dust": [Color("8f6fd8"), Color("5a37b4"), Color("2e1a88")],
-		"stones": [[Color("8c1478"), Color("4a0c64")], [Color("4a3fc8"), Color("241c8c")], [Color("a84cc0"), Color("5c1c94")]],
+		"burst": [Color("f0b4ff"), Color("d67cf4"), Color("a040d8"), Color("b050ea"), Color("8a34cc"), Color("5c20a8")],
 	},
 }
 
@@ -468,6 +469,11 @@ static func puffs() -> ShaderMaterial:
 	return _material(&"puffs", "res://game/view/puffs.gdshader")
 
 
+# The same for dust that shoots out as the canyon lands.
+static func burst() -> ShaderMaterial:
+	return _material(&"burst", "res://game/view/burst.gdshader")
+
+
 # The light round a shot.
 static func glow() -> ShaderMaterial:
 	return _material(&"glow", "res://game/view/glow.gdshader")
@@ -505,6 +511,7 @@ static func apply(next: Dictionary) -> void:
 		ink.set_shader_parameter(&"neon", hour.neon)
 	for i: int in 3:
 		puffs().set_shader_parameter([&"pale", &"plain", &"deep"][i], hour.slam.dust[i])
+	burst().set_shader_parameter(&"inks", _layers(hour.slam.burst))
 	glow().set_shader_parameter(&"halo", HALO)
 	glow().set_shader_parameter(&"glow", hour.glow)
 	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11, DAY.tones)

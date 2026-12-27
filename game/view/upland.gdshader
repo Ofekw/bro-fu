@@ -36,6 +36,8 @@ uniform vec3 shadow : source_color; // what that leaves of a colour
 uniform vec3 haze : source_color; // what ground far off turns to
 uniform float crumbs; // how much of the low ground has dropped away under the rock that went up. Everything else is gone then
 uniform float jolt = -1000000.0; // how far up the maps the jolt has come that goes through the low ground when the rock hits it
+uniform float since = -1.0; // how many seconds ago that was
+uniform float buckle = 28.0; // how far the ground jumps up at the foot of a cliff then, in pixels
 
 varying vec3 place;
 varying vec3 slant;
@@ -43,6 +45,7 @@ varying vec4 own; // a number of its own, how much of its height is cliff, 1 for
 varying vec4 kind; // how much it's turned to the viewer and away, how high the cliff is in its middle, and how high the floor of the hole is, both as a share of 96
 varying vec2 away; // how far up the maps this is, and how far from the eye
 varying float slope; // how much light level ground gets while the jolt goes through it, from -1 to 1
+varying float leap; // how far the ground has jumped up around a cliff
 
 float height_at(vec2 spot) {
 	return textureLod(heights, spot / extent + 0.5 / vec2(textureSize(heights, 0)), 0.0).r;
@@ -92,15 +95,24 @@ vec2 ridge(float past) {
 	return vec2(high * 22.0, high * (1.0 - 2.0 * share) * 2.6);
 }
 
+// When the rock hits it, the low ground jumps up at the foot of every cliff first and then further out, every corner in its
+// own way. "near" is how near the cliff is, from 0 to 1.
+float buckled(vec2 spot, float near) {
+	float age = clamp((since - (1.0 - near) * 0.09) / 0.17, 0.0, 1.0);
+	float least = 0.5 + 0.5 * sin(dot(spot / extent, floor(extent / vec2(7.3, 9.1))) * 6.2832);
+	return buckle * mix(0.3, 1.0, least) * smoothstep(0.0, 0.3, near) * 6.75 * age * (1.0 - age) * (1.0 - age);
+}
+
 void vertex() {
 	place = VERTEX;
 	slant = NORMAL;
-	own = vec4(UV, UV2);
+	own = vec4(UV, floor(UV2.x), UV2.y);
 	kind = COLOR;
 	float high = own.y + (place.z - own.y) * swell;
 	float lap = INSTANCE_CUSTOM.x * extent.y;
-	high += ridge(jolt - lap + place.y).x * (1.0 - smoothstep(0.0, 10.0, own.y));
-	slope = own.z < 0.5 ? ridge(jolt - lap + own.w).y * (1.0 - smoothstep(5.0, 29.0, kind.b * 96.0)) : 0.0;
+	leap = buckled(place.xy, fract(UV2.x) / 0.49);
+	high += max(ridge(jolt - lap + place.y).x * (1.0 - smoothstep(0.0, 10.0, own.y)), leap);
+	slope = own.z < 0.5 ? ridge(jolt - lap + own.w + (own.x - 0.5) * 70.0).y * (1.0 - smoothstep(5.0, 29.0, kind.b * 96.0)) : 0.0;
 	// Every facet goes at a moment of its own.
 	float gone = max(crumbs - own.x * 0.55, 0.0);
 	high -= 300.0 * gone * gone;
@@ -121,7 +133,17 @@ void fragment() {
 	float soft = fwidth(tall) * 0.7 + 0.001;
 	vec3 level = mix(low, top, smoothstep(5.0, 29.0, kind.b * 96.0));
 	level = mix(level, crown, clamp(hill / 60.0, 0.0, 1.0) * 0.5);
-	level = mix(level, top, max(slope, 0.0) * 0.6) * mix(vec3(1.0), dim * dim, max(-slope, 0.0));
+	float push = slope;
+	if (since >= 0.0) {
+		// The sides that go down to the viewer and to the right are in the light.
+		vec2 across = dFdx(place.xy);
+		vec2 down = dFdy(place.xy);
+		float turn = across.x * down.y - across.y * down.x;
+		vec2 up = vec2(dFdx(leap) * down.y - dFdy(leap) * across.y, across.x * dFdy(leap) - down.x * dFdx(leap)) / (turn == 0.0 ? 1.0 : turn);
+		push = clamp(slope - dot(up, vec2(1.4, 1.1)), -1.0, 1.0);
+		level = mix(level, crown, clamp(leap / 24.0, 0.0, 1.0) * 0.7);
+	}
+	level = mix(level, top, max(push, 0.0) * 0.6) * mix(vec3(1.0), dim * dim, max(-push, 0.0));
 
 	float river = textureLod(banks, place.xy / extent + 0.5 / vec2(textureSize(banks, 0)), 0.0).r;
 	float edge = fwidth(river) * 0.7 + 0.001;
@@ -144,7 +166,7 @@ void fragment() {
 				light = max(light, rings[i].w * smoothstep(-blur, blur, 1.4 - abs(length(off) - rings[i].z)));
 			}
 		}
-		wet = mix(wet, glint, max(light * smoothstep(0.98, 0.86, river), slope * 0.5));
+		wet = mix(wet, glint, max(light * (1.0 - smoothstep(0.86, 0.98, river)), push * 0.5));
 	}
 	// Water is flat, so no facet shows in it.
 	level = mix(mix(level, bed, dug) * (1.0 + tone * 0.05), wet, flood);
