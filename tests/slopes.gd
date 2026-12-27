@@ -358,7 +358,9 @@ func _check_fall() -> void:
 			if not body.ground or absf(body.height - arena.relief.at(body.center())) > 0.01:
 				_fail("Seed %d: P%d hasn't come down" % [key, body.id + 1])
 		arena.world_left = STEP * 0.5
-		_ticks(20)
+		_ticks(1)
+		while arena.turn.progress < Slopes.LIFT_OFF:
+			_ticks(1)
 		for body: Fighter in _game.fighters:
 			if absf(body.height - arena.relief.at(body.center()) - Slopes.DROP) > 0.01:
 				_fail("Seed %d: it gets up while P%d still stands on it" % [key, body.id + 1])

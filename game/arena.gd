@@ -57,8 +57,8 @@ const NEXT_TIMED_STIR := Vector2(5.0, 8.0)
 # How much longer it holds back for whoever has begun on the prize. Four out of five need no more than this to burst it.
 const PATIENCE := 2.0
 # How many seconds into a round it warns that it's about to fall onto its back, or how soon after the first knockout if
-# that comes earlier. A sword fight is often over in four seconds, so any later and hardly anybody would see it.
-const FIRST_FALL := Vector2(1.0, 2.5)
+# that comes earlier. They've crossed swords by then, and there are still three or four of them.
+const FIRST_FALL := Vector2(2.5, 5.0)
 const AFTERSHOCK := 0.3
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
