@@ -41,11 +41,13 @@ const CORE := [Color("ffc8b0"), Color("ffa890"), Color("ff7868")]
 const HUNG := Vector3(-0.20, -0.66, 0.68)
 # How far round the wrist the fingers of his steel fist are, in degrees, and how big it is.
 const TURNED := 155.0
-const OVERSIZE := 2.0
+const OVERSIZE := 1.8
 # That arm was built for something bigger: it's this many times as long as the one he was given to look human.
-const LONGER := 1.36
+const LONGER := 1.14
+# It doesn't fit under the jacket either, so it starts this much further out.
+const APART := 0.030
 # His jacket is this much narrower on that side, or it would hide where the steel begins.
-const SLIM := 0.88
+const SLIM := 0.84
 # Cuts through a leg of his trousers, for the thigh, the knee and the shin: how far down, then how far it reaches forward,
 # back and sideways.
 const TROUSERS := [
@@ -118,13 +120,13 @@ func _init() -> void:
 		[0.1518, [Vector2(0.0954, 0), Vector2(0.0885, 0.0379), Vector2(0.0655, 0.0667), Vector2(0.0023, 0.0759), Vector2(-0.0471, 0.0713), Vector2(-0.077, 0.0414), Vector2(-0.0839, 0)]],
 		[0.2093, [Vector2(0.0885, 0), Vector2(0.0816, 0.0379), Vector2(0.0586, 0.0644), Vector2(0.0011, 0.0747), Vector2(-0.0471, 0.0701), Vector2(-0.0747, 0.0414), Vector2(-0.0816, 0)]],
 	]
-	_loose_end(SHRED, 118.0)
-	_loose_end(SHRED + 2, 262.0)
+	_loose_end(SHRED, 145.0)
+	_loose_end(SHRED + 2, 335.0)
 
 
 # A shred of the torn sleeve that still hangs on, this far round the arm. It's leather, so it takes a run to lift it.
 func _loose_end(first: int, way: float) -> void:
-	var made := Trail.new(first, 2, OFF_ARM, _spot(way, 0.116, 0.030), _spot(way, 0.22, 1.0), 0.056)
+	var made := Trail.new(first, 2, OFF_ARM, _spot(way, 0.126, 0.004), _spot(way, 0.22, 1.0), 0.056)
 	made.weight = 26.0
 	made.drag = 6.0
 	made.flutter = 0.35
@@ -192,7 +194,7 @@ func _lengthen() -> void:
 
 
 func _reach_for(out: Vector3, long_by: float) -> void:
-	var from := bones[OFF_ARM].origin
+	var from := bones[OFF_ARM].origin - bones[CHEST].basis.z * APART
 	_limb(OFF_ARM, from, from + out, Vector3(dials[OFF_PX], dials[OFF_PY], dials[OFF_PZ]), arm * long_by, fore * long_by)
 
 
@@ -261,6 +263,17 @@ static func _bar(kit: Facet, bone: int, from: Vector3, to: Vector3, thick: float
 	var line := to - from
 	kit.on(bone, from, Basis(Quaternion(Vector3.UP, line.normalized())).get_euler())
 	kit.skin([kit.ring(0, thick, thick, thick, sides), kit.ring(line.length(), end, end, end, sides)])
+
+
+# A piston from one spot on a bone to another: a thick barrel, a dark collar and the rod that comes out of it.
+static func _piston(kit: Facet, bone: int, from: Vector3, to: Vector3, wide: float, barrel := 0.60) -> void:
+	var line := to - from
+	kit.on(bone, from, Basis(Quaternion(Vector3.UP, line.normalized())).get_euler())
+	var rings := []
+	for cut: Vector2 in [Vector2(0, 1), Vector2(barrel, 1), Vector2(barrel, 1.18), Vector2(barrel + 0.13, 1.18), Vector2(barrel + 0.13, 0.54), Vector2(1, 0.54)]:
+		var thick := cut.y * wide
+		rings.append(kit.ring(cut.x * line.length(), thick, thick, thick, 6, PI / 6))
+	kit.skin(rings, true, false, [CHROME, IRON, IRON, IRON, STEEL])
 
 
 # A band round a limb, or round this spot beside it, open at both ends. Each cut is how far down it is and how thick, and
@@ -602,40 +615,30 @@ static func _tube(kit: Facet, bone: int, cuts: Array, at := Vector3.ZERO, streak
 	kit.around = []
 
 
-# The arm he came with. It was made for somebody bigger.
+# The arm he came with, made for somebody bigger and never meant to be seen: a ball for a shoulder, three pistons down to an
+# axle, and four more from there to the wrist.
 func _machine(kit: Facet) -> void:
 	var upper := arm * LONGER
 	var lower := fore * LONGER
 	kit.gloom = 0.0
 	kit.grain = 0.05
-	# A dark shaft all the way down, for everything else to lie on.
+	# A dark shaft all the way down, so that there's a gap between any two of them.
 	kit.paint(GAP)
-	_bar(kit, OFF_ARM, Vector3(0, 0.02, 0), Vector3(0, upper - 0.02, 0), 0.054, 0.048)
-	_bar(kit, OFF_FORE, Vector3(0, 0.02, 0), Vector3(0, lower - 0.01, 0), 0.050, 0.044)
-	# The joint in his shoulder, and what does the work of his biceps.
-	_tube(kit, OFF_ARM, [Vector2(0.010, 0.080), Vector2(0.030, 0.104), Vector2(0.074, 0.098), Vector2(0.090, 0.066)])
-	_tube(kit, OFF_ARM, [Vector2(0.102, 0.072), Vector2(0.112, 0.090), Vector2(0.222, 0.084), Vector2(0.232, 0.062)], Vector3(-0.010, 0, 0))
-	_segment(kit, OFF_ARM, [Vector2(0.236, 0.056), Vector2(0.240, 0.071), Vector2(0.264, 0.071), Vector2(0.268, 0.056)], [IRON, IRON, IRON], 8)
-	for piston: Array in [[322.0, 0.094], [36.0, 0.096], [140.0, 0.092]]:
-		var beside := _spot(piston[0], piston[1], 0.0)
-		kit.paint(BRASS)
-		_bar(kit, OFF_ARM, beside + Vector3(0, 0.092, 0), beside + Vector3(0, 0.166, 0), 0.028, 0.028)
-		kit.paint(CHROME)
-		_bar(kit, OFF_ARM, beside + Vector3(0, 0.166, 0), beside * 0.74 + Vector3(0, upper - 0.030, 0), 0.016, 0.016, 5)
+	_bar(kit, OFF_ARM, Vector3(0, 0.02, 0), Vector3(0, upper - 0.02, 0), 0.058, 0.050)
+	_bar(kit, OFF_FORE, Vector3(0, 0.02, 0), Vector3(0, lower - 0.01, 0), 0.052, 0.044)
+	_tube(kit, OFF_ARM, [Vector2(-0.070, 0.074), Vector2(-0.030, 0.104), Vector2(0.024, 0.110), Vector2(0.066, 0.100), Vector2(0.088, 0.072)])
+	for way: float in [245.0, 5.0, 125.0]:
+		_piston(kit, OFF_ARM, _spot(way, 0.066, 0.078), _spot(way, 0.058, upper - 0.030), 0.047)
 	# His elbow is an axle with a brass wheel on either end.
-	kit.on(OFF_ELBOW, Vector3(0, 0, -0.104), Vector3(PI / 2, 0, 0))
-	for part: Array in [[0.0, 0.034, 0.072, CHROME], [0.034, 0.062, 0.082, BRASS], [0.062, 0.146, 0.064, STEEL], [0.146, 0.174, 0.082, BRASS], [0.174, 0.208, 0.072, CHROME]]:
+	kit.on(OFF_ELBOW, Vector3(0, 0, -0.112), Vector3(PI / 2, 0, 0))
+	for part: Array in [[0.0, 0.030, 0.072, CHROME], [0.030, 0.062, 0.088, BRASS], [0.062, 0.162, 0.070, STEEL], [0.162, 0.194, 0.088, BRASS], [0.194, 0.224, 0.072, CHROME]]:
 		var wide: float = part[2]
 		kit.paint(part[3])
 		kit.skin([kit.ring(part[0], wide, wide, wide, 8), kit.ring(part[1], wide, wide, wide, 8)])
-	# Two shells and an iron ring between them, a rod down either side, and a ring round the wrist.
-	_tube(kit, OFF_FORE, [Vector2(0.050, 0.070), Vector2(0.062, 0.102), Vector2(0.122, 0.108), Vector2(0.132, 0.080)])
-	_segment(kit, OFF_FORE, [Vector2(0.130, 0.080), Vector2(0.135, 0.096), Vector2(0.154, 0.095), Vector2(0.159, 0.080)], [IRON, IRON, IRON], 8)
-	_tube(kit, OFF_FORE, [Vector2(0.158, 0.078), Vector2(0.168, 0.101), Vector2(0.252, 0.080), Vector2(0.262, 0.056)])
-	kit.paint(CHROME)
-	for way: float in [90.0, 270.0]:
-		_bar(kit, OFF_FORE, _spot(way, 0.106, 0.076), _spot(way, 0.082, lower - 0.034), 0.018, 0.015, 5)
-	_segment(kit, OFF_FORE, [Vector2(0.264, 0.052), Vector2(0.270, 0.076), Vector2(0.298, 0.074), Vector2(0.304, 0.050)], [IRON, IRON, IRON], 8)
+	for way: float in [245.0, 335.0, 65.0, 155.0]:
+		_piston(kit, OFF_FORE, _spot(way, 0.070, 0.052), _spot(way, 0.052, lower - 0.024), 0.038, 0.56)
+	# A heavy cuff holds them together at the wrist.
+	_segment(kit, OFF_FORE, [Vector2(lower - 0.052, 0.060), Vector2(lower - 0.046, 0.084), Vector2(lower - 0.024, 0.084), Vector2(lower - 0.022, 0.078), Vector2(lower - 0.004, 0.074), Vector2(lower, 0.050)], [STEEL, CHROME, IRON, IRON, IRON], 8)
 	_gauntlet(kit)
 	_steel_hand(kit)
 	kit.grain = 0.05
@@ -673,10 +676,10 @@ func _gauntlet(kit: Facet) -> void:
 	kit.skin([kit.ring(-0.006, 0.018, 0.018, 0.018, 4, PI / 4), kit.ring(0.030, 0.0185, 0.0185, 0.0185, 4, PI / 4), kit.ring(0.060, 0.013, 0.013, 0.013, 4, PI / 4)], false, true)
 
 
-# The same hand open: long steel fingers in three pieces, with a brass knuckle under each.
+# The same hand open: long steel fingers in three pieces, with a dark knuckle under each.
 func _steel_hand(kit: Facet) -> void:
 	var hand := SPREAD + 1
-	var big := 2.05
+	var big := 1.80
 	kit.on(hand, Vector3.ZERO, Vector3.ZERO, Vector3.ONE * big)
 	kit.paint(STEEL)
 	kit.skin([kit.ring(-0.004, 0.020, 0.020, 0.026, 6), kit.ring(0.014, 0.018, 0.020, 0.034, 6)], false, false)
@@ -688,9 +691,9 @@ func _steel_hand(kit: Facet) -> void:
 		var size: float = [0.066, 0.078, 0.080, 0.070][i]
 		var root := Vector3(0, 0.070, at * 0.0205)
 		var way := Vector3(0.16, 1.0, at * 0.24).normalized()
-		var curl := Vector3(0.78, 1.0, at * 0.14).normalized()
+		var curl := Vector3(0.95, 1.0, at * 0.10).normalized()
 		var middle := root + way * size * 0.52
-		kit.paint(BRASS)
+		kit.paint(GAP)
 		kit.on(hand, root * big, Vector3.ZERO, Vector3.ONE * big)
 		kit.box(Vector3(0.020, 0.010, 0.017))
 		kit.paint(CHROME)
@@ -708,33 +711,36 @@ func _steel_hand(kit: Facet) -> void:
 	_bar(kit, hand, bent * big, (bent + Vector3(0.012, 0.030, 0.006)) * big, 0.0098 * big, 0.0056 * big, 5)
 
 
-# What's left of the other sleeve, and of the arm that was in it: leather, then skin, both burnt off in shreds.
+# What's left of the other sleeve, and of the arm that was in it: leather, then skin, both burnt off in shreds. It's gone in
+# front, where everybody can see what was under it, and hangs down further at the back.
 func _ripped(kit: Facet) -> void:
 	kit.gloom = 0.2
 	kit.on(OFF_ARM)
 	var cap := []
-	for cut: Array in [[-0.106, 0.096], [-0.088, 0.114], [-0.020, 0.121], [0.020, 0.121], [0.010, 0.106], [0.066, 0.096]]:
+	for cut: Array in [[-0.106, 0.096], [-0.088, 0.116], [-0.052, 0.128], [-0.008, 0.130], [-0.014, 0.119], [0.010, 0.121]]:
 		var wide: float = cut[1]
-		cap.append(kit.ring(cut[0], wide, wide, wide, 8, 0.0, Vector2.ZERO, 0.62))
+		var rim: Facet.Ring = kit.ring(cut[0], wide, wide, wide, 8, 0.0, Vector2.ZERO, 0.62)
+		if cap.size() > 2:
+			for i: int in rim.at.size():
+				rim.at[i].y += 0.036 * sin(deg_to_rad(45.0 * i + 20.0))
+		cap.append(rim)
 	kit.paint(LAPEL)
 	kit.skin([cap[0], cap[1], cap[2], cap[3]], true, false, [LAPEL, LEATHER, LEATHER])
 	kit.paint(CHAR)
 	kit.skin([cap[3]], false, true)
-	# The skin goes on for a hand's breadth. That's all there is of it.
+	# The skin goes on for a finger's breadth. That's all there is of it.
 	kit.paint(FRAYED)
 	kit.skin([cap[4], cap[5]], false, false)
-	kit.paint(CHAR)
-	kit.skin([cap[5]], false, true)
 	for i: int in 8:
 		var from := (cap[5] as Facet.Ring).at[i]
 		var to := (cap[5] as Facet.Ring).at[(i + 1) % 8]
-		var deep: float = [0.052, 0.030, 0.066, 0.036, 0.058, 0.026, 0.070, 0.040][i]
+		var deep: float = [0.040, 0.026, 0.050, 0.030, 0.044, 0.020, 0.032, 0.024][i]
 		_shard(kit, OFF_ARM, from, from.lerp(to, 0.55) + Vector3(0, deep, 0), to, FRAYED, CHAR, 0.10)
 	var hem: Facet.Ring = cap[3]
 	for i: int in 8:
 		var from := hem.at[i]
 		var to := hem.at[(i + 1) % 8]
-		var deep: float = [0.040, 0.026, 0.050, 0.024, 0.044, 0.022, 0.052, 0.030][i]
+		var deep: float = [0.044, 0.030, 0.056, 0.030, 0.050, 0.016, 0.030, 0.022][i]
 		var out := Vector3(1.05, 1, 1.05)
 		_shard(kit, OFF_ARM, from * out - Vector3(0, 0.012, 0), from.lerp(to, 0.4) * out + Vector3(0, deep, 0), to * out - Vector3(0, 0.012, 0), LEATHER, CHAR)
 	kit.gloom = 0.0
@@ -987,9 +993,10 @@ func _upright(calm: Vector3) -> Vector3:
 	return along(calm, 0.4 if aim.y < 0.0 else 0.0)
 
 
-# His own arm hangs straight down. The steel one is bent and has its claw open, as if a throat were missing in it.
+# Both arms hang down. The steel one is a load to carry: it pulls straight at the ground, in front of his leg, with its claw
+# open as if a throat were missing in it.
 func _dangle() -> void:
-	arms(Vector3(-0.060, -0.455, 0.010), along(HUNG, 0.3), Vector3(0.155, -0.385, -0.090), 1.0, Vector3(-0.3, 0.0, -1.0), Vector3(-0.8, -0.1, -0.8), 0.0)
+	arms(Vector3(-0.060, -0.455, 0.010), along(HUNG, 0.3), Vector3(0.050, -0.474, 0.060), 1.0, Vector3(-0.3, 0.0, -1.0), Vector3(0.8, 0.0, -0.6), 0.0)
 	shown = 0.9
 
 
@@ -1037,7 +1044,7 @@ func leap() -> void:
 	far_foot(0.060, 0.000, -0.090, 0.90)
 	torso(0.0, 0.10)
 	head(-0.08 - aim.angle() * 0.40, 1.0)
-	arms(Vector3(-0.10, -0.44, 0.09), along(Vector3(-0.25, -1, 0.40), 0.35), Vector3(0.10, -0.43, -0.06), 1.0, Vector3(-1, 0, 0.3), Vector3(-1, 0, -0.3), 0.0)
+	arms(Vector3(-0.10, -0.44, 0.09), along(Vector3(-0.25, -1, 0.40), 0.35), Vector3(0.13, -0.44, 0.03), 1.0, Vector3(-1, 0, 0.3), Vector3(0.8, 0, -0.6), 0.0)
 	shown = 0.9
 
 
@@ -1050,7 +1057,7 @@ func fall() -> void:
 	dials[SPLAY] = 0.35
 	torso(0.02, 0.10)
 	head(0.10 - aim.angle() * 0.40, 1.05)
-	arms(Vector3(-0.17, -0.36, 0.12), _upright(Vector3(0.35, 1, 0.10)), Vector3(0.22, -0.34, -0.04), 1.0, Vector3(-0.6, -0.3, -0.6), Vector3(0.2, -0.5, -1.0), 0.0)
+	arms(Vector3(-0.17, -0.36, 0.12), _upright(Vector3(0.35, 1, 0.10)), Vector3(0.25, -0.38, 0.02), 1.0, Vector3(-0.6, -0.3, -0.6), Vector3(0.7, 0.2, -0.7), 0.0)
 	shown = 0.9
 
 
