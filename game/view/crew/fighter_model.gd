@@ -53,7 +53,7 @@ const ROBBED := 0.60
 # it's in his hand. It's the same for everybody.
 const BECKONS := 0.07
 const DROPS := 0.12
-const SEIZED := 0.40
+const SEIZED := 0.30
 # How hard the air that comes with it pulls everything loose on him along, past him, and how far that swings on when the sword
 # has pushed him back.
 const DRAWS := 15.0

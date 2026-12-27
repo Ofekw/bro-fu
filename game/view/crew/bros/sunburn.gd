@@ -63,6 +63,8 @@ const PISTON := [
 
 # Where his head stops when he looks round, one after the other.
 const SCAN: Array[float] = [1.45, 1.05, 1.45, 1.85]
+# How long the steel hand keeps a sword that it has caught.
+const PASSES := 0.17
 # How deep a fall takes him down on a knee (a jump on the spot doesn't), and how high his hips are then.
 const DEEP := 0.92
 const KNEELS := 0.43
@@ -1254,13 +1256,30 @@ func hold_out(_way: Vector2, _strain: float, _jolt: float) -> void:
 		palm = 0.0
 
 
-# The arm gives a little. He doesn't.
+# The steel hand catches it, and its arm gives as far as the shoulder. He doesn't. Then it hands the sword over to the other one, in
+# front of his chest.
 func seize(t: float, to: Vector2, footing: Footing) -> void:
+	var hand := Vector3(dials[GUN_X], dials[GUN_X + 1], dials[GUN_X + 2])
+	if footing == Footing.STANDING:
+		hand = Vector3(-0.050, -0.474, 0.060)
 	super(t, to, footing)
 	if not _pair:
-		var reach := onward(Vector3(to.x, to.y, -0.22 * to.length())).normalized() * (arm + fore)
-		_ease(OFF_X, reach.lerp(Vector3(0.050, -0.474, 0.060), 1.0 - exp(-14.0 * t)), Vector3(0.8, 0.0, -0.6), 1.0 - smoothstep(0.20, 0.40, t))
-		dials[OPEN] = 1.0 - smoothstep(0.10, 0.25, t)
+		var way := to.normalized()
+		var by := 1.0 - smoothstep(PASSES, 0.30, t)
+		var driven := 1.0 - exp(-40.0 * t)
+		var over := smoothstep(0.08, PASSES, t)
+		dials[TWIST] = lerpf(dials[TWIST], clampf(lerpf(1.5 + swerve, 1.2, driven) - dials[YAW], -1.3, 1.3), by)
+		var chest := dials[YAW] + dials[TWIST]
+		var ahead := Vector3(cos(chest), 0, sin(chest))
+		var aside := Vector3(-ahead.z, 0, ahead.x) * shoulder.z
+		var middle := ahead * 0.24 + Vector3(0, -0.20, 0)
+		var out := onward(Vector3(way.x, way.y, -0.22)).normalized() * (arm + fore)
+		var home := (onward(Vector3(way.x, way.y, 0)) + ahead) * 0.10
+		_ease(OFF_X, inside(out.lerp(home, driven).lerp(middle + aside, over)), inside(Vector3(-0.4 * way.x, -1.0, 0.3)), by)
+		_ease(GUN_X, hand.lerp(inside(middle - aside), smoothstep(0.02, PASSES, t)), inside(Vector3(-0.8, -0.5, 0.3)), by)
+		lent = t < PASSES
+		if lent:
+			dials[OPEN] = 0.0
 	_flare = exp(-6.0 * t)
 	mouth = FLAT
 	brows = Vector2.ZERO

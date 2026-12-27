@@ -1419,8 +1419,8 @@ func hold_out(way: Vector2, strain: float, jolt: float) -> void:
 
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)
-	_flex = Vector2.ONE * (1.0 - smoothstep(0.20, 0.40, t))
-	if t < 0.32:
+	_flex = Vector2.ONE * (1.0 - smoothstep(0.15, 0.30, t))
+	if t < 0.24:
 		mouth = YELL
 		scowl = 1.0
 

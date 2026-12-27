@@ -81,8 +81,9 @@ var begs := 0.0
 # Which way his chest looks meanwhile, if it's the near arm: away from us, so that the shoulder is ahead of his chin and not
 # in front of his face.
 var averts := -0.85
-# Whether it's always the far arm that does it, and the near hand only takes what that has caught.
+# Whether it's always the far arm that does it, and whether that hand still has the sword it has caught for the near one.
 var magnet := false
+var lent := false
 # How surely he has his sword.
 var _has := 1.0
 # What kind it is: one with a beam at both ends, one that's too big for one hand, or one for each hand.
@@ -483,6 +484,7 @@ func _straighten() -> void:
 	shown = 0.0
 	palm = 0.0
 	begs = 0.0
+	lent = false
 	brows = Vector2.ZERO
 	scowl = 0.0
 	drowsy = 0.0
@@ -505,7 +507,7 @@ func _hold_on() -> void:
 	bones[FREE] = GONE
 	if armed < 0.5:
 		return
-	_clutch(HAND, GUN, Vector3(dials[BLADE_X], dials[BLADE_Y], dials[BLADE_Z]))
+	_clutch(OFF_HAND if lent else HAND, GUN, Vector3(dials[BLADE_X], dials[BLADE_Y], dials[BLADE_Z]))
 	if _pair:
 		var other := Vector3(dials[TWIN_X], dials[TWIN_Y], dials[TWIN_Z])
 		# Whoever doesn't say where the second one points fans it out from the first.
@@ -1202,37 +1204,34 @@ func hold_out(way: Vector2, strain: float, jolt: float) -> void:
 		dials[OPEN] = 0.0
 
 
-# And there it is. "t" is how many seconds ago it hit his palm, and "to" where it came from. It comes so hard that it drives his
-# arm in to the shoulder, still on the line it flew, and knocks him back. Then it carries the hand on over his head and behind him,
-# and the blade swings up and round to where he always has it.
+# And there it is. "t" is how many seconds ago it hit his palm, and "to" where it came from. It comes so hard that it drives the
+# hand back to his shoulder and the elbow out behind him, still on the line it flew, and throws him back. That's how he stays for a
+# moment, and then he has it.
 func seize(t: float, to: Vector2, footing: Footing) -> void:
-	var by := 1.0 - smoothstep(0.23, 0.40, t)
-	var driven := 1.0 - exp(-45.0 * t)
-	var back := smoothstep(0.05, 0.15, t)
+	var by := 1.0 - smoothstep(0.13, 0.30, t)
+	var driven := 1.0 - exp(-50.0 * t)
 	var way := to.normalized()
-	var side := -1.0 if _pair else 1.0
+	var side := -1.0 if _pair or magnet else 1.0
 	if footing == Footing.STANDING:
 		# That starts from how he stood there and called it.
 		var was := dials.duplicate()
 		hold_out(way, 1.0, 0.0)
 		var held := dials.duplicate()
 		stagger(way, driven)
-		var still := exp(-20.0 * t)
+		var still := exp(-25.0 * t)
 		for i: int in DIALS:
 			dials[i] = lerpf(was[i], lerpf(dials[i], held[i], still), by)
 	else:
-		dials[LEAN] -= (0.10 + 0.14 * driven) * way.x * by
+		dials[LEAN] -= (0.10 + 0.26 * driven) * way.x * by
 	if _pair:
 		dials[HOLD] *= 1.0 - by
 	var out := onward(Vector3(way.x, way.y, 0.22 * side)).normalized() * (arm + fore)
-	var past := Vector3(-0.30 * lerpf(way.x, 1.0, absf(way.y)) - 0.06, 0.10 - 0.24 * way.y, 0.26 * side)
-	# Straight through there the blade would cut across his face, so the hand goes over his head.
-	var over := Vector3(0, 0.34 * sin(PI * back), 0)
-	_ease(OFF_X if _pair else GUN_X, inside((out * (1.0 - 0.55 * driven)).lerp(past, back) + over), inside(Vector3(-0.6, -0.5, 0.8 * side)), by)
-	var from := atan2(way.y, way.x)
-	var turn := lerpf(from + TAU if from < -PI * 0.5 else from, 1.95, smoothstep(0.05, 0.16, t))
-	_point(inside(onward(Vector3(cos(turn), sin(turn), 0.10))), by, TWIN_X if _pair else BLADE_X)
-	var chest := lerpf((1.5 if _pair or magnet else _averted(way)) + swerve, 0.3 if _pair else 1.1, 0.35 * driven + 0.65 * back)
+	# So near the shoulder the hand leaves the elbow nowhere to go but straight back.
+	var home := onward(Vector3(way.x, way.y, 0)) * 0.08 + Vector3(0, -0.09 * absf(way.x), 0.10 * side)
+	var behind := onward(Vector3(-way.x, -way.y, 0)) + Vector3(0, -0.25, 0.25 * side)
+	_ease(OFF_X if side < 0.0 else GUN_X, inside(out.lerp(home, driven)), inside(behind), by)
+	_point(inside(onward(Vector3(way.x, way.y, 0.10))), by, TWIN_X if _pair else BLADE_X)
+	var chest := lerpf((1.5 if side < 0.0 else _averted(way)) + swerve, 0.4 if side < 0.0 else 1.1, driven)
 	dials[TWIST] = lerpf(dials[TWIST], clampf(chest - dials[YAW], -1.3, 1.3), by)
 	dials[NOD] = lerpf(dials[NOD], -0.40 * atan2(way.y, absf(way.x)), by)
 	dials[GAZE] = lerpf(dials[GAZE], 0.55, by)

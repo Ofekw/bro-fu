@@ -1007,8 +1007,7 @@ func _call_back(which: int, problems: PackedStringArray) -> void:
 			title, off, near, long, jump, bent, pushed])
 		if off > 0.25 or near < 0.85 * long:
 			problems.append("%s: calls his sword with an arm that's %.2f off and %.2f of %.2f long" % [title, off, near, long])
-		# He who calls with one hand and takes it with the other has it a bit farther to go, but no farther than it flies in two ticks.
-		if jump > (1.1 if model.figure.magnet and not pair else 0.4) or bent > 0.2:
+		if jump > 0.4 or bent > 0.2:
 			problems.append("%s: his sword lands %.2f from the hand he called it with and %.2f off its line" % [title, jump, bent])
 		if pushed > 0.2:
 			problems.append("%s: jumps %.2f when his sword lands in his hand" % [title, pushed])

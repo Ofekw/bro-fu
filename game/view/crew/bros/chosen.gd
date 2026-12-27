@@ -656,14 +656,10 @@ func hold_out(way: Vector2, _strain: float, jolt: float) -> void:
 		dials[OPEN] = 0.0
 
 
-# It has gone all the way round his hand before he takes hold of it, and he isn't looking at it any more.
+# He isn't even looking at it any more.
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)
-	var by := 1.0 - smoothstep(0.30, 0.40, t)
-	var way := to.normalized()
-	var from := atan2(way.y, way.x)
-	var turn := lerpf(from + TAU, 1.95, smoothstep(0.05, 0.31, t))
-	_point(inside(onward(Vector3(cos(turn), sin(turn), 0.10))), by, TWIN_X if _pair else BLADE_X)
+	var by := 1.0 - smoothstep(0.15, 0.30, t)
 	dials[NOD] = lerpf(dials[NOD], -0.20, by)
 	dials[GAZE] = lerpf(dials[GAZE], 1.05, by)
 	_hangs = by
@@ -672,8 +668,15 @@ func seize(t: float, to: Vector2, footing: Footing) -> void:
 	brows = Vector2.ZERO
 
 
+# It bends him back as far as only he can bend, and he comes up again as if that had been the plan.
 func stagger(way: Vector2, back: float) -> void:
 	hold_out(way, 0.0, back)
+	var level := maxf(0.35, way.x) * back
+	dials[HIP_X] += 0.08 * level
+	dials[LEAN] -= 0.55 * level
+	dials[BEND] -= 0.45 * level
+	dials[NEAR_X] += 0.12 * level
+	dials[FAR_X] += 0.18 * level
 
 
 # He bends away from it, a lot farther than a back can, and both of his boots stay where they are. For once something does

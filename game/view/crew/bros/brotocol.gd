@@ -707,7 +707,7 @@ func hold_out(_way: Vector2, _strain: float, jolt: float) -> void:
 func seize(t: float, to: Vector2, footing: Footing) -> void:
 	super(t, to, footing)
 	if footing == Footing.STANDING:
-		dials[YAW] += 0.60 * _click(t, 0.0, 0.05) * (1.0 - clampf(_click(t, 0.24, 0.06), 0.0, 1.0))
+		dials[YAW] += 0.60 * _click(t, 0.0, 0.05) * (1.0 - clampf(_click(t, 0.18, 0.06), 0.0, 1.0))
 	mouth = FLAT
 	brows = Vector2.ZERO
 
