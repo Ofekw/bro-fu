@@ -23,6 +23,8 @@ const Sword = preload("res://game/sword.gd")
 const Mode = Rules.Mode
 const MODE_NAMES := ["LAST MAN STANDING", "SLAYER", "HOT ROCK", "GATE RUN", "GOLD RUSH"]
 enum Phase { READY, PLAY, RESULT, DONE }
+# What the canyon does on a map: it stands, falls onto its back in the middle of the fight, or lies on it from the start.
+enum Plan { STAND, FALL, LIE }
 const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp", &"dive", &"thud"]
 const WARNING := 19.0
 const SHRINK := 22.0
@@ -163,6 +165,10 @@ var _least_lost := INF
 var _framing: Framing
 # The next map, growing a bite a tick while this one is played, so that it opens without a stutter.
 var _next: Arena.Survey
+# What the canyon still has to do on this map, and what it does on the ones after it. Those have dice of their own.
+var _plan := Plan.STAND
+var _plans: Array[Plan] = []
+var _dice := RandomNumberGenerator.new()
 
 
 func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) -> void:
@@ -177,6 +183,7 @@ func _init(inputs: Controls, key: int, scoring: Mode, options := Rules.new()) ->
 			sides.append(side_of(id))
 	if rules.swords and rules.perks:
 		perks = Perks.new(self)
+	_dice.seed = key ^ 0x7117
 	_open_map()
 
 
@@ -269,14 +276,16 @@ func _open_map() -> void:
 	if arena:
 		arena.close()
 	arena = Arena.new(_seed_of(map), players.size(), rules, _next)
-	arena.wind(timed)
 	_next = null
 	arena.shattered.connect(_glass)
 	arena.rockfall.connect(_rockfall)
 	arena.split.connect(_split)
 	arena.rolled.connect(_rolled)
-	if rules.tilt:
+	_plan = _next_plan()
+	if _plan == Plan.LIE:
 		arena.start_lying()
+	else:
+		arena.wind(timed, _plan == Plan.FALL)
 	if mode in [Mode.DESK, Mode.RUN, Mode.PAY]:
 		job = Objective.new(arena, mode)
 	gun = remote.guns[remote.pick] if remote else rules.starting_power(arena.map_seed, early())
@@ -319,6 +328,22 @@ func _open_map() -> void:
 	_hang()
 	if perks:
 		perks.open()
+
+
+# Of every four maps the canyon falls over on one of the first two, and lies there on one of the others. Nobody can tell
+# which. Where the round was over before it fell, it does so on the next one instead.
+func _next_plan() -> Plan:
+	if rules.tilt == Rules.Tilt.ALWAYS:
+		return Plan.LIE
+	if rules.tilt == Rules.Tilt.NEVER or not rules.swords or mode not in [Mode.LAST, Mode.SLAYER]:
+		return Plan.STAND
+	if _plan == Plan.FALL:
+		return _plan
+	if _plans.is_empty():
+		for special: Plan in [Plan.FALL, Plan.LIE]:
+			_plans.append(special)
+			_plans.insert(_plans.size() - _dice.randi_range(0, 1), Plan.STAND)
+	return _plans.pop_front()
 
 
 # Which of the map's starts is for this place in the line-up. With four, the first and third are close together, and so
@@ -945,7 +970,8 @@ func _stir() -> void:
 	var left := rules.seconds - PHOTO - elapsed if timed else WARNING - elapsed
 	if coming or left <= HEADS_UP or (pinata and pinata.loose):
 		return
-	coming = arena.stirs(pinata != null and pinata.bands < Pinata.BANDS)
+	coming = arena.stirs(pinata != null and pinata.bands < Pinata.BANDS,
+		fighters.any(func(body: Fighter) -> bool: return body.hp <= 0))
 	if coming:
 		coming_in = HEADS_UP
 		_bringer = null
@@ -1234,6 +1260,8 @@ func _shunt(speed: float, gap: float, facing: float) -> float:
 func _change_world(world: Rules.World, taker: Fighter) -> void:
 	coming = Rules.World.NORMAL
 	coming_in = 0.0
+	if world == Rules.World.TILT:
+		_plan = Plan.STAND
 	arena.set_world(world)
 	for body: Fighter in fighters:
 		body.align_gravity()

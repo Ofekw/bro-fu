@@ -686,6 +686,8 @@ func _parse() -> bool:
 					if entry.count(":") != 1 or (not raw.is_valid_int() and raw not in ["true", "false"]):
 						return false
 					var option: Variant = raw.to_int() if raw.is_valid_int() else raw == "true"
+					if options.get(setting) is int:
+						option = int(option)
 					if not options.accepts(setting, option):
 						return false
 					options.set(setting, option)

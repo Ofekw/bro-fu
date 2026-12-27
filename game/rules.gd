@@ -5,6 +5,8 @@ const Powers = preload("res://game/powers.gd")
 # No prize brings TILT, so it isn't in the lists of effects below.
 enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING, ROLL, TILT }
 enum First { MIX, SUIT, WORLD }
+## When a sword fight has the canyon lie on its back: never, always, or now and then.
+enum Tilt { NEVER, ALWAYS, SOMETIMES }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
 const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD", "ROLL WORLD"]
@@ -69,7 +71,7 @@ const OPTIONS := {
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
 	&"swords": TOGGLE,
-	&"tilt": TOGGLE,
+	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
 	&"music_volume": LEVELS,
@@ -129,8 +131,9 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var still := false
 ## Everyone has a sword of light instead of a gun. For now only the page's address turns it on.
 @export var swords := false
-## Every map lies on its back from the start. For now only the page's address turns it on.
-@export var tilt := false
+## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another. For
+## now only the page's address changes that.
+@export var tilt := Tilt.SOMETIMES
 ## Whoever is cut with their sword in hand only loses hold of it. Without it, one cut is the end.
 @export var disarms := true
 @export var light := Light.MIX

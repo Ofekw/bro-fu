@@ -82,7 +82,7 @@ func _ready() -> void:
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
 	rules.swords = rules.swords or _asked_for("swords=1")
-	rules.tilt = rules.tilt or _asked_for("tilt=1")
+	rules.tilt = Rules.Tilt.ALWAYS if _asked_for("tilt=1") else Rules.Tilt.NEVER if _asked_for("tilt=0") else rules.tilt
 	rules.disarms = rules.disarms and not _asked_for("onecut=1")
 	if rules.swords != Bindings.swords:
 		Bindings.swords = rules.swords

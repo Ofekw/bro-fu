@@ -53,6 +53,10 @@ const FIRST_TIMED_STIR := Vector2(4.0, 7.0)
 const NEXT_TIMED_STIR := Vector2(5.0, 8.0)
 # How much longer it holds back for whoever has begun on the prize. Four out of five need no more than this to burst it.
 const PATIENCE := 2.0
+# How many seconds into a round it warns that it's about to fall onto its back, or how soon after the first knockout if
+# that comes earlier.
+const FIRST_FALL := Vector2(2.0, 4.5)
+const AFTERSHOCK := 0.3
 ## How big a hole it takes to let a fighter out of the rock.
 const WAY_OUT := 26.0
 # How long after a round stone gets going its way is worked out for before that, in seconds.
@@ -1171,12 +1175,16 @@ func _upcoming() -> Array[Rules.World]:
 	return soon
 
 
-## Start the clock the canyon turns by, with nobody doing anything for it. Its dice are its own, so everything else on
-## the map stays where it is.
-func wind(timed: bool) -> void:
+## Start the clock the canyon turns by, with nobody doing anything for it. On some maps the first thing it does is "fall"
+## onto its back. Its dice are its own, so everything else on the map stays where it is.
+func wind(timed: bool, fall := false) -> void:
 	_restless.seed = map_seed ^ 0x4D8B7
 	_rest = NEXT_TIMED_STIR if timed else NEXT_STIR
-	_wind(FIRST_TIMED_STIR if timed else FIRST_STIR)
+	if fall:
+		_stir = Rules.World.TILT
+		_stir_in = _restless.randf_range(FIRST_FALL.x, FIRST_FALL.y)
+	else:
+		_wind(FIRST_TIMED_STIR if timed else FIRST_STIR)
 
 
 # Pick the next turn and when it comes. If the prize will need one of the other sides anyway it's that one, because
@@ -1197,13 +1205,17 @@ func _wind(wait: Vector2) -> void:
 
 
 ## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow, and
-## a while for whoever has begun on the prize. A gun or a shield that's still up comes along to the other side.
-func stirs(begun: bool) -> Rules.World:
+## a while for whoever has begun on the prize. If this is a map it falls over on, the first one out sets that off. A gun or
+## a shield that's still up comes along to the other side.
+func stirs(begun: bool, someone_out := false) -> Rules.World:
+	if someone_out and _stir == Rules.World.TILT:
+		_stir_in = minf(_stir_in, AFTERSHOCK)
 	if _stir_in > (-PATIENCE if begun else 0.0) or _surveys.has(_stir):
 		return Rules.World.NORMAL
 	_stir_in = INF
 	var side := other_side(_stir)
-	way = side.ground.tipped if _stir == Rules.World.ROLL else _restless.randi_range(0, 1) * 2 - 1
+	if _stir != Rules.World.TILT:
+		way = side.ground.tipped if _stir == Rules.World.ROLL else _restless.randi_range(0, 1) * 2 - 1
 	for pad: Pickup in pickups:
 		# A second's warning, and then as long as it always shows before it rings.
 		pad.wait(1.0 + PRIZE_PREVIEW)
