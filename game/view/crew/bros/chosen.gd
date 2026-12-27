@@ -113,6 +113,7 @@ func build_mesh() -> ArrayMesh:
 	_belt(kit)
 	_sleeve(kit, ARM, CUFF)
 	_sleeve(kit, OFF_ARM, CUFF + 1)
+	_open_hand(kit, SPREAD, SKIN, -1.0, 1.20)
 	_open_hand(kit, SPREAD + 1, SKIN, 1.0, 1.20)
 	_looks(kit)
 	stumps(kit, 0.044, 0.070, 0.046, 0.036, 0.062, 0.046)
@@ -553,6 +554,24 @@ func _stop(hand: Vector3, blade: Vector3, palm: Vector3) -> void:
 	off(palm.lerp(Vector3(0.33 - beckon, 0.01 + beckon * 0.6, 0.00), low), Vector3(0.3, -1, -0.3))
 	dials[OPEN] = 1.0
 	shown = 1.3
+
+
+# He throws like a crane: one knee up, and for as long as he waits he stands on the other leg, not quite steady.
+func poise(footing: Footing) -> void:
+	super(footing)
+	if footing == Footing.STANDING:
+		var sway := 0.03 * sin(clock * 5.0)
+		hips(-0.08 + sway, 0.672, -0.14 + sway, 0.45)
+		near_foot(-0.10, 0, 0.05)
+		far_foot(0.22, 0.34, -0.06, 0.6)
+		torso(-0.10 - sway, 0.0)
+
+
+# For once something does surprise him, and his glasses jump. There are eyes behind them after all.
+func robbed(t: float, push: float, to: Vector2) -> void:
+	super(t, push, to)
+	var up := (0.050 + 0.045 * sin(PI * minf(1.0, t / 0.4))) * (1.0 - smoothstep(0.34, 0.44, t))
+	askew = Vector2(0.40 * (1.0 - smoothstep(0.50, 0.60, t)), -up)
 
 
 # From the belt up he's leaning on a bar somewhere. From the belt down there's a fire.

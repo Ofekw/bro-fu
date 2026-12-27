@@ -98,6 +98,7 @@ func _initialize() -> void:
 	for which: int in Roster.LIST.size():
 		_fence(which, problems)
 		_empower(which, problems)
+		_rob(which, problems)
 		_hold_together(which, problems)
 	for problem: String in problems:
 		push_error(problem)
@@ -759,6 +760,79 @@ func _empower(which: int, problems: PackedStringArray) -> void:
 				problems.append("%s has a bone nowhere" % title)
 				break
 	model.free()
+
+
+# A bro who's about to throw holds his sword behind his head along the line it's going to fly, and that goes for every aim. One
+# whose sword is knocked away has that arm up over his head from the very first tick, because the game stands still on it. He
+# hasn't thrown it, he keeps the other one of a pair, and he's over it before the sword is back.
+func _rob(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	for pair: bool in [false, true]:
+		var title := name + (" with two swords" if pair else "")
+		var model: Node3D = Model.build(1, 0, which)
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		if pair:
+			body.kit = [Perk.TWIN]
+			body.other = Sword.new(1, arena)
+			for sword: Sword in [body.sword, body.other]:
+				perks._fit(sword, body.kit)
+		var off := 0.0
+		var ahead := -INF
+		for turn: int in 12:
+			var way := Vector2.from_angle(TAU * turn / 12)
+			body.aim = way
+			body.drawn = 0.0
+			for tick: int in 20:
+				model.pose(body, STEP)
+			body.drawn = 1.0
+			for tick: int in 12:
+				model.pose(body, STEP)
+			var blade: Transform3D = model.hilts()[-1]
+			var line := _flat(blade.basis.x)
+			off = maxf(off, absf(Vector2(line.x, -line.y).angle_to(way)))
+			var hand := _flat(model.spot(Physique.OFF_HAND if pair else Physique.HAND, Vector3.ZERO) - model.spot(Physique.CHEST, Vector3.ZERO))
+			ahead = maxf(ahead, Vector2(hand.x, -hand.y).dot(way) * Model.UNIT)
+		print("%s: about to throw his sword is at most %.2f off and his hand %.0f px or more behind his chest" % [title, off, -ahead])
+		if off > 0.35 or ahead > 0.0:
+			problems.append("%s: about to throw his sword is %.2f off and his hand %.0f px ahead of his chest" % [title, off, ahead])
+		body.drawn = 0.0
+		for push: float in [-1.0, 1.0]:
+			body.aim = Vector2.RIGHT
+			body.facing = 1.0
+			body.velocity = Vector2.ZERO
+			for tick: int in 30:
+				model.pose(body, STEP)
+			body.disarm(Vector2(push, 0))
+			var lost: Sword = body.other if pair else body.sword
+			lost.state = Sword.State.FLYING
+			lost.pos = body.center() - Vector2(push * 5.0, 12)
+			model.pose(body, STEP)
+			var hand: Vector3 = model.spot(Physique.OFF_HAND if pair else Physique.HAND, Vector3.ZERO)
+			var top: float = model.spot(Physique.HEAD, Vector3(0, 0.1, 0)).y
+			if hand.y < top:
+				problems.append("%s: his empty hand is at %.2f and his head at %.2f when his sword is knocked away" % [title, hand.y, top])
+			if model.hilts().size() != (1 if pair else 0):
+				problems.append("%s: %d beams when a sword is knocked away" % [title, model.hilts().size()])
+			if model._throw_time < Model.HURL:
+				problems.append("%s: throws a sword that is knocked away" % title)
+			body.reel = 0.0
+			for tick: int in ceili(Model.ROBBED / STEP):
+				body.protection = maxf(0.0, body.protection - STEP)
+				model.pose(body, STEP)
+			if model._robbed < Model.ROBBED:
+				problems.append("%s: still misses his sword %.2f s after losing it" % [title, model._robbed])
+			lost.state = Sword.State.HAND
+			body.protection = 0.0
+		for bone: Transform3D in model.figure.bones:
+			if not bone.is_finite():
+				problems.append("%s has a bone nowhere after losing a sword" % title)
+				break
+		model.free()
 
 
 # How far the middle of somebody's free fist is from the middle of the hilt in his other one.

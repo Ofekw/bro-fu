@@ -43,6 +43,7 @@ const HURL := 0.36
 const SPENT := 0.12
 const PARTED := 0.40
 const REGAINED := 0.42
+const ROBBED := 0.60
 # The last bit of a knockdown, in which they get up again.
 const RISE := 0.24
 # From where to where the middle of the device can be, up from the feet, so that it stays out of the floor and of
@@ -214,6 +215,12 @@ var swipe := -1.0
 var _spent := 0.0
 var _parted := 1.0
 var _regained := 1.0
+# How long ago somebody's blade knocked his sword away, which one that was, and in the picture with y down which way it
+# pushed him and where the sword has got to.
+var _robbed := 1.0
+var _lost: Sword
+var _shoved := Vector2.ZERO
+var _gone := Vector2.UP
 # Where he looks while something else than the stick decides that: a slash, or being knocked down.
 var _facing := Vector2.RIGHT
 # How long they're still down, whether that was a jump on the head, and how far they've got up.
@@ -533,6 +540,17 @@ func throw() -> void:
 		fire()
 
 
+# The sword is gone, but he didn't let go of it himself. Whatever he was doing with it is over.
+func _rob(body: Fighter) -> void:
+	_robbed = 0.0
+	_lost = body.other if body.sword.in_hand() else body.sword
+	_throw_time = 1.0
+	_raised = 0.0
+	_spent = 0.0
+	_parted = PARTED
+	_regained = REGAINED
+
+
 static func _bare_handed(body: Fighter) -> bool:
 	return body.undead or (not body.sword.in_hand() if body.sword else body.unarmed)
 
@@ -591,6 +609,7 @@ func pose(body: Fighter, dt: float) -> void:
 		_held = 0.0
 		_spent = 0.0
 		_parted = PARTED
+		_robbed = ROBBED
 		_dazed = 0.0
 		# Everybody shows their sword when they come in.
 		_regained = 0.0
@@ -630,6 +649,10 @@ func pose(body: Fighter, dt: float) -> void:
 			# Nearly level counts as level on the floor.
 			aim = body.punch_way()
 			blow = aim
+	elif bro >= 0 and body.sword and not undead:
+		# A sword that's drawn back goes where he aims.
+		hefts = false
+		windup = body.drawn
 	if hum > 0.0:
 		aim = mate
 	var bare := _bare_handed(body)
@@ -637,7 +660,10 @@ func pose(body: Fighter, dt: float) -> void:
 	var known := _look >= 0
 	if bro >= 0:
 		equip(body.kit, not bare and body.other != null and body.other.in_hand())
-	if (bare and not unarmed or not bare and had and not _two and body.other) and body.daze <= 0.0:
+	_robbed += dt
+	if bro >= 0 and body.sword and body.reel > 0.0 and body.daze <= 0.0 and body.protection > _was_protection + 0.05:
+		_rob(body)
+	elif (bare and not unarmed or not bare and had and not _two and body.other) and body.daze <= 0.0:
 		throw()
 	elif body.sword and not bare and (unarmed or known and _two and not had):
 		_regained = 0.0
@@ -836,6 +862,13 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_spent = 0.0
 	if swipe >= 0.0 or _spent > 0.0:
 		aim = _facing
+	if _robbed < ROBBED:
+		_shoved = body.impact
+		if _lost:
+			_gone = _lost.stage.delta(body.center(), _lost.pos)
+		if windup > 0.0 or act in [Act.LUNGE, Act.DASH, Act.DAZE, Act.SQUASH]:
+			# His hands have something better to do.
+			_robbed = ROBBED
 
 
 # Which way a dash goes, y down: along the floor once it has landed, and nowhere if it came straight down.
@@ -912,6 +945,9 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 		_carry_left = 0.0
 		_on_line = 1.0
 	_carry_left = maxf(0.0, _carry_left - dt)
+	if _robbed <= 0.0:
+		# The game stands still on this very moment, so he has to be all the way there.
+		_carry_left = 0.0
 	if swipe >= 0.0:
 		# The blade is where it cuts, whatever he was doing a moment ago.
 		for i: int in range(Physique.GUN_X, Physique.OFF_X + (6 if _two else 0)):
@@ -1300,6 +1336,8 @@ func _play(act: Act) -> void:
 		figure.slash(1.0, smoothstep(0.0, 1.0, _spent))
 	elif _parted < PARTED:
 		figure.recoil(_parted)
+	elif _robbed < ROBBED:
+		figure.robbed(_robbed, _seen(_shoved).x, _seen(_gone))
 	elif _regained < REGAINED:
 		figure.regain(_regained / REGAINED)
 	if bro >= 0:
@@ -1341,8 +1379,7 @@ func _face(act: Act, dt: float) -> void:
 	var hand := _side if _turn >= 0.5 else -_side
 	upright = upright.rotated(-keel)
 	figure.aim = Vector2(upright.x * hand, upright.y).normalized()
-	var fist := Vector2(blow.x, -blow.y).rotated(-_tip - keel)
-	figure.blow = Vector2(fist.x * hand, fist.y).normalized() if blow else figure.aim
+	figure.blow = _seen(blow).normalized() if blow else figure.aim
 	var going := Vector2(pace.x, -pace.y).rotated(-_tip)
 	figure.speed = going.x * hand
 	figure.rise = going.y
@@ -1354,6 +1391,12 @@ func _face(act: Act, dt: float) -> void:
 	_tumbled = HEAD_START * way if act != _act else _tumbled + _reeling * dt
 	_reeling = way if act != _act else move_toward(_reeling, way, dt / 0.08)
 	figure.tumbled = _tumbled * hand
+
+
+# A direction in the picture, y down like in the rules, as the figure sees it once _face() has turned it.
+func _seen(way: Vector2) -> Vector2:
+	var upright := Vector2(way.x, -way.y).rotated(-_tip - keel)
+	return Vector2(upright.x * (_side if _turn >= 0.5 else -_side), upright.y)
 
 
 # Where the body stands around the middle of its hitbox: the one point a gravity flip leaves alone.

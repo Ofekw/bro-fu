@@ -37,6 +37,7 @@ extends SceneTree
 #          off, with the other one where --aim points. With the act "lunge" the beam is out.
 # --undead=1 is somebody back from the grave, over any act. Their "dash" is the pounce, and --rear from 0 to 1 is how
 #          far they have reared up for it.
+# --robbed=N,W a blade knocks his sword away N ticks into the pictures, and him that way: -1 is left. With --from, like --slash.
 # --bro=N puts a bro from roster.gd into the player's place and --unarmed=1 takes his sword away.
 #          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
 #          throw with --windup, and --aim says where.
@@ -275,6 +276,10 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 			var cut := _numbers("slash", "0,10")
 			_slash(model, _beats - cut[0], cut[1])
 			_beats += 1
+		if "robbed" in _args and act != _text("from", "idle"):
+			var hit := _numbers("robbed", "0,-1")
+			_rob(model, (_beats - hit[0]) * STEP, hit[1])
+			_beats += 1
 		model.perform(Model.Act.CATCH if caught else Model.Act[act.to_upper()], STEP, pace * STEP)
 	# Like in the game, a caught shot is in front of the body and behind the hands.
 	_ball.visible = caught and model.figure.let_go > 0.0
@@ -290,6 +295,15 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 func _slash(model: Node3D, tick: float, ticks: float) -> void:
 	model.swipe = tick / ticks if tick >= 0.0 and tick <= ticks else -1.0
 	model._spent = maxf(0.0, 1.0 - (tick - ticks) * STEP / Model.SPENT) if tick > ticks else 0.0
+
+
+# "t" is how many seconds ago that was. The sword flies off over whoever did it, about like in a match.
+func _rob(model: Node3D, t: float, push: float) -> void:
+	if t >= 0.0:
+		model.figure.armed = 0.0
+		model._robbed = t
+		model._shoved = Vector2(push, 0)
+		model._gone = Vector2(-push * 280.0, 1000.0 * t - 720.0) * t + Vector2(0, -14)
 
 
 func _grid() -> Image:
@@ -340,6 +354,7 @@ func _strip() -> Image:
 		var model := _enter(int(who[actor]), int(_text("power", "0")))
 		for line: int in acts.size():
 			_play(model, _text("from", "idle"), 40)
+			_beats = 0
 			_play(model, acts[line], int(_text("ticks", "1")))
 			for moment: int in count:
 				var at := Vector2i(cell.x * moment, cell.y * (actor * acts.size() + line))
