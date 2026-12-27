@@ -5,8 +5,8 @@ extends "res://game/view/air.gd"
 ## The word about the map comes a second before it changes, where there's the least going on. In the sword game that's at the
 ## bottom edge: it comes up there below the crowd, and makes way for whoever runs in front of it. Its letters light up one after the
 ## other until then, and it goes with a hint of what the world does now. If the rock is about to turn, the word does that first: it
-## turns like a door, tips over or falls onto its back. SWING and ROLL have a sign, at the end the rock goes to. TILT has none, because
-## an arrow for "back" always looks like one for "up".
+## turns like a door, tips over or falls onto its back. SWING and ROLL have a curved arrow, at the end the rock goes to. TILT has none,
+## because an arrow for "back" always looks like one for "up".
 
 const Badge = preload("res://game/ui/badge.gd")
 const Blade = preload("res://game/view/blade.gd")
@@ -67,7 +67,7 @@ const CALMS := 12.0
 const LEANS := {World.SWING: 42.0, World.ROLL: 7.0, World.TILT: 50.0}
 const HELD := 0.6
 const VIEWS := {World.SWING: 600.0, World.TILT: 150.0}
-# In the sword game nothing else says where the rock goes, so the sign is this much taller than the letters it stands beside.
+# In the sword game nothing else says where the rock goes, so the arrow is this much taller than the letters it stands beside.
 const POINTS := 1.6
 # TILT has nothing but its letters to say it with. So it's this much taller than the others, it leans back a little from the start,
 # and its letters are this deep, because the side they stand on comes into view. That changes their shape, so there are this many
@@ -187,7 +187,8 @@ var _place := Vector2.INF
 var _was := Vector2.ZERO
 var _glides := 0.0
 var _effect: int = World.NORMAL
-# Which way the rock is about to turn, -1 for left, or 0 if it doesn't. Then the sign that goes with the word, if there is one.
+# Which way the rock is about to turn, -1 for left, or 0 if it doesn't. Then the sign that goes with the word, if there is one: an
+# arrow if the rock turns.
 var _way := 0
 var _icon := ""
 # Whether the map only changes back, and whether nothing comes of it any more. Who changes it, or -1 if nobody does, and where
@@ -344,11 +345,12 @@ func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 	_cuts.clear()
 	var pen := 0.0
 	var tall := POINTS if _way and _series.rules.swords else 1.0
+	var tone := LIT if _way else Look.NEON_PINK
 	if who >= 0:
 		pen = _add(_stone_of(who), 100.0 * Badge.ROOM[who], pen, Look.CREW[who][0]) + APART
 	# As on a road sign, it's at the end it points to.
 	if _icon and _way <= 0:
-		pen = _add(_icon, _width(_icon), pen, Look.NEON_PINK, tall) + APART
+		pen = _add(_icon, _width(_icon), pen, tone, tall) + APART
 	var pens := Letters.layout(word)
 	for i: int in word.length():
 		if word[i] != " ":
@@ -356,7 +358,7 @@ func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 			_cuts[-1].letter = true
 	_wide = pen + pens[-1]
 	if _way > 0:
-		_wide = _add(_icon, _width(_icon), _wide + APART, Look.NEON_PINK, tall)
+		_wide = _add(_icon, _width(_icon), _wide + APART, tone, tall)
 	for cut: Cut in _cuts:
 		cut.at -= _wide * 0.5
 	_tall = minf(TALL * (TALLER if effect == World.TILT else 1.0), BROAD * 100.0 / _wide)
@@ -578,8 +580,9 @@ func _change(dt: float) -> void:
 		_pose(i, at)
 		_turn *= Basis(Vector3(form.x.x, form.x.y, 0), Vector3(form.y.x, form.y.y, 0), Vector3.BACK)
 		if what == Icon.world(World.ROLL, _way) and not still:
-			# This is the rock itself, so it goes all the way.
-			_turn *= Basis(Vector3.BACK, -PI * 0.5 * _way * smoothstep(0.0, 1.0, _told))
+			# The arrow goes round as the rock will, until its tip is on the side that goes down, and gets bigger on the way.
+			var short := 1.0 - smoothstep(0.0, 1.0, _told)
+			_turn *= Basis(Vector3.BACK, PI / 3.0 * _way * short) * (1.0 - 0.2 * short)
 		# When a letter jumps, its foot stays where it is. In a fall, nothing goes up.
 		var lit := cut.lit >= 0.0
 		var jump := JUMPS * exp(-CALMS * cut.lit) if lit and not still and _effect != World.TILT else 0.0
@@ -626,11 +629,20 @@ func _leant(cut: Cut, over: float) -> Transform2D:
 		return Transform2D(Vector2.RIGHT, Vector2(0, flat), Vector2(cut.at, 50.0 * (flat - 1.0)))
 	var wide := _width(cut.what)
 	var side := Vector2(wide * cut.tall * 0.5, 0)
+	var top := Vector2(0, 100.0 * cut.tall)
+	var foot := _shown(cut, Vector2.ZERO, over)
+	var up := _shown(cut, top, over) - foot
+	return Transform2D((_shown(cut, top * 0.5 + side, over) - _shown(cut, top * 0.5 - side, over)) / wide, up / 100.0, foot + up * 0.5)
+
+
+# Where a point of a piece shows then, if it's this far from the middle of its foot. When SWING turns, the end with the arrow gets
+# further away, and the arrow has to stay as big as it is.
+func _shown(cut: Cut, spot: Vector2, over: float) -> Vector2:
 	var foot := Vector2(cut.at, -50)
-	var top := foot + Vector2(0, 100.0 * cut.tall)
-	var middle := (foot + top) * 0.5
-	var up := _seen(top, over) - _seen(foot, over)
-	return Transform2D((_seen(middle + side, over) - _seen(middle - side, over)) / wide, up / 100.0, _seen(foot, over) + up * 0.5)
+	if _effect != World.SWING or cut.what != _icon:
+		return _seen(foot + spot, over)
+	var near := foot - Vector2(_width(cut.what) * cut.tall * 0.5 * _way, 0)
+	return foot + spot + Vector2(_seen(near, over).x - near.x, 0)
 
 
 # Where a point of the word shows then. For a swing it turns like a door, with the end first that the rock goes to. For a roll it

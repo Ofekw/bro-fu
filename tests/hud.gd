@@ -1971,7 +1971,7 @@ func _makes_way() -> void:
 				_fail("Once it has made way, %s should stay there: %s and %s" % [says, stands[2], stands[3]])
 
 
-# SWING turns like a door and ROLL tips over, the way the rock is about to, there and back. The sign is at the end the rock goes
+# SWING turns like a door and ROLL tips over, the way the rock is about to, there and back. An arrow is at the end the rock goes
 # to, and the lights run there. And that has to be the way the rock then goes. All of it is at the bottom edge, out of the fight, and
 # the score stays where it is until the rock turns.
 func _which_way() -> void:
@@ -2004,14 +2004,14 @@ func _which_way() -> void:
 			_ticks(20)
 			var way := herald._way
 			if herald.word != trip or absi(way) != 1:
-				_fail("%s should be on its way with a sign that says where to, not \"%s\" (%d)" % [trip, herald.word, way])
+				_fail("%s should be on its way with an arrow that says where to, not \"%s\" (%d)" % [trip, herald.word, way])
 				break
 			if herald.box().end.y < 650.0 or board.away:
 				_fail("%s should be at the bottom edge, and the score where it was: %s" % [trip, herald.box()])
 			var sign: Herald.Cut = herald._cuts[-1 if way > 0 else 0]
 			var letters := herald._cuts.filter(func(cut: Herald.Cut) -> bool: return cut.letter)
 			if sign.what != Herald.Icon.world(kind, way):
-				_fail("The sign should be at the end of %s it points to (%d)" % [trip, way])
+				_fail("The arrow should be at the end of %s it points to (%d)" % [trip, way])
 				break
 			if letters[0 if way > 0 else -1].lit < 0.0 or letters[-1 if way > 0 else 0].lit >= 0.0:
 				_fail("The letters of %s should light up the way it goes (%d)" % [trip, way])
@@ -2031,10 +2031,12 @@ func _which_way() -> void:
 			if (wide[1] > wide[0] * 0.8) if kind == Rules.World.SWING else (ends[1].origin.y > ends[0].origin.y - 0.15):
 				_fail("%s should move like the rock will (%d, %s, %s)" % [trip, way, wide, ends])
 			if spots[1].basis.y.length() < ends[1].basis.y.length() * 1.3:
-				_fail("The sign beside %s should be a good deal taller than the letters, so that nobody has to look for it" % trip)
+				_fail("The arrow beside %s should be a good deal taller than the letters, so that nobody has to look for it" % trip)
+			if kind == Rules.World.SWING and spots[1].basis.x.length() < spots[0].basis.x.length() * 0.98:
+				_fail("The arrow beside %s should stay as big as it is while the word turns away" % trip)
 			var tips := spots[0].basis.x.angle_to(spots[1].basis.x) * signf(spots[0].basis.x.cross(spots[1].basis.x).z)
 			if kind == Rules.World.ROLL and tips * way > -0.3:
-				_fail("The block beside %s should tip over like the rock will (%d, %.2f)" % [trip, way, tips])
+				_fail("The arrow beside %s should go round like the rock will (%d, %.2f)" % [trip, way, tips])
 			var low := 0.0
 			for i: int in 30:
 				if arena.turn:
@@ -2045,7 +2047,7 @@ func _which_way() -> void:
 			if low > 720.0 and not back:
 				_fail("All of %s should be on the screen until the rock turns, not %.1f px below it" % [trip, low - 720.0])
 			if not arena.turn or arena.turn.way != way:
-				_fail("After %s, the rock should turn the way the sign says (%d)" % [trip, way])
+				_fail("After %s, the rock should turn the way the arrow says (%d)" % [trip, way])
 				break
 			for i: int in 90:
 				if not arena.turn:
