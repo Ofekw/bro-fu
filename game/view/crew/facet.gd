@@ -31,6 +31,8 @@ var glow := 0.0
 var grain := 0.05
 # How far a part darkens on the far side of the body: 1 for a leg, 0 for one that must stay bright.
 var gloom := 1.0
+# How big whatever's on a bone gets, next to how it was drawn, where that isn't as big.
+var scales := {}
 # At play size the body turns into one colour. The first of these swatches hold their own instead, the
 # next turn into its shade and the last into its palest tint.
 var loud := []
@@ -117,6 +119,10 @@ func tri(a: Vector3, b: Vector3, c: Vector3, ride_a := -1, ride_b := -1, ride_c 
 	lit = Color(minf(1, lit.r * tone), minf(1, lit.g * tone), minf(1, lit.b * tone), glow)
 	middle = Color(minf(1, middle.r * tone), minf(1, middle.g * tone), minf(1, middle.b * tone))
 	_lineless.append(int(bare))
+	if scales:
+		a *= float(scales.get(ride_a, 1.0))
+		b *= float(scales.get(ride_b, 1.0))
+		c *= float(scales.get(ride_c, 1.0))
 	_at.append_array([a, c, b])
 	_rides.append_array([Vector2(ride_a, spans), Vector2(ride_c, spans), Vector2(ride_b, spans)])
 	for corner in 3:

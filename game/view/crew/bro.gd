@@ -34,9 +34,13 @@ var leans := 0.02
 var strides := 0.17
 var rushes := 0.34
 var crouches := 0.61
+# How far he goes down into a slash when he stands. The longer the legs, the farther, or he'd cut over everybody.
+var stoops := 0.075
 # Half profiles of his head, chin at 0: a height and seven corners on the side of the camera, from the middle of the face
 # to the middle of the back.
 var skull_cuts := []
+# How big his head is with everything on it, next to how it was drawn.
+var head_size := 1.0
 # Where the brows and the eyes are, on the camera's side.
 var brow_at := Vector3(0.079, 0.110, 0.027)
 var eye_at := Vector3(0.068, 0.092, 0.027)
@@ -97,6 +101,9 @@ func kitted() -> bool:
 func mould(serial: int) -> Facet:
 	var kit := super(serial)
 	kit.whole = true
+	if head_size != 1.0:
+		for bone: int in crown:
+			kit.scales[bone] = head_size
 	return kit
 
 
@@ -490,9 +497,9 @@ func _make_faces() -> void:
 	for i: int in 2:
 		var side := 1.0 if i == 0 else -1.0
 		var at := Vector3(brow_at.x, brow_at.y + brows[i], brow_at.z * side)
-		bones[BROW + i] = skull_bone * Transform3D(Basis(Vector3.RIGHT, side * scowl), at)
+		bones[BROW + i] = skull_bone * Transform3D(Basis(Vector3.RIGHT, side * scowl), at * head_size)
 		var shut := maxf(drowsy, 1.0 if fmod(clock + 0.02 * i, 3.4) < 0.10 else 0.0)
-		var eye := Vector3(0, eye_at.y + 0.010, 0)
+		var eye := Vector3(0, eye_at.y + 0.010, 0) * head_size
 		bones[LID + i] = skull_bone * Transform3D(Basis.from_scale(Vector3(1, shut, 1)), eye - eye * shut) if shut > 0.05 else GONE
 	for i: int in 3:
 		bones[MOUTH + i] = skull_bone if i == mouth else GONE
@@ -650,7 +657,7 @@ func slash(t: float, by := 1.0) -> void:
 	dials[NOD] += (0.30 * under - 0.30 * up) * by
 	if footed and absf(speed) < 1.5:
 		# Standing, he puts all of himself behind it.
-		dials[HIP_Y] -= 0.075 * by
+		dials[HIP_Y] -= stoops * (1.0 + up) * by
 		dials[HIP_X] += 0.05 * cut * by
 		dials[NEAR_X] -= 0.12 * by
 		dials[FAR_X] += 0.16 * by
