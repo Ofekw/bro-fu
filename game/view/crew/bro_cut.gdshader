@@ -34,9 +34,10 @@ uniform float large = 110.0;
 uniform float screen = 720.0;
 uniform vec4 cutout = vec4(0.0, 0.0, 0.0, 0.0);
 // The cut, in the body's own space: which way is into this half, and how far that is from the middle. The bones that end
-// at it, one bit each, and those of cloth, which ends there as well but isn't filled with anything. Whether the body was
-// mirrored, which turns its triangles inside out.
+// at it, one bit each, and those of cloth, which ends at a plane of its own and isn't filled with anything. Whether the
+// body was mirrored, which turns its triangles inside out.
 uniform vec4 slit = vec4(0.0, 1.0, 0.0, 0.0);
+uniform vec4 hem = vec4(0.0, 1.0, 0.0, 0.0);
 uniform ivec2 trunk = ivec2(7, 0);
 uniform ivec2 cloth = ivec2(0);
 uniform float mirrored = 0.0;
@@ -80,9 +81,9 @@ void vertex() {
 	shade = CUSTOM1.rgb;
 	chance = CUSTOM1.a;
 	depth = VERTEX.z;
-	within = dot(slit, vec4(VERTEX, 1.0));
 	cuts.x = float((bone < 32 ? trunk.x >> bone : trunk.y >> (bone - 32)) & 1);
 	cuts.y = float((bone < 32 ? cloth.x >> bone : cloth.y >> (bone - 32)) & 1);
+	within = dot(cuts.y > 0.5 ? hem : slit, vec4(VERTEX, 1.0));
 	centre = (MODELVIEW_MATRIX * vec4(core, 1.0)).xyz;
 	eye_side = -dot(slit.xyz, inverse(mat3(MODELVIEW_MATRIX)) * centre);
 	// What folds away, and what is a line, a speck or a raw end: see bro.gdshader. The band always does.

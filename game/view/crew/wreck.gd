@@ -137,12 +137,13 @@ class Piece:
 	var rising := 0.0
 	# Half of somebody has its own material and bones, and so has a bro's head: only its bones are kept here. A half ends at a
 	# plane: a point of that, and the way from there into this half, as they were when it came off. As long as the other half is
-	# still on it, that way is "flush" with the other's.
+	# still on it, that way is "flush" with the other's. Cloth ends at the "hem", a plane that we see edge on.
 	var ink: ShaderMaterial
 	var rows: PackedVector4Array
 	var cut: Vector3
 	var inward: Vector3
 	var flush: Vector3
+	var hem: Vector3
 	# What it looks like from the side, around its middle and in pixels, y up, and which way those sides of it face that it
 	# can lie on. Two legs in a box would lie on nothing but air.
 	var outline: PackedVector2Array
@@ -607,8 +608,8 @@ func _tumble(piece: Piece, twist: float) -> void:
 # --- Cut in two ---------------------------------------------------------------------------------
 
 
-# A sword went right through him. Each half is the whole mesh again with the other's limbs put away, and the trunk is in
-# both: the shader ends it at the cut. That goes across him, tilted the way of the blade.
+# A sword went right through him. Each half is the whole mesh again with the other's limbs put away. The trunk is in both, and
+# so is a coat that hangs from it: the shader ends them at the cut. That goes across him, tilted the way of the blade.
 func _slice(whole: Piece, left: Model.Remains) -> void:
 	_shove = _shove if _shove else Vector2.RIGHT
 	var hips := _still[Physique.HIPS].origin
@@ -656,7 +657,7 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 			wide = maxf(wide, maxf(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z)))
 	var insides: Array = STEEL if left.bro in MACHINES else FLESH
 	paint(&"trunk", _bits(trunk))
-	# A coat that flies up from his hips would fill the gap from behind.
+	# A coat stands out behind him, where it would fill the gap. So it's cut along the line that we see, not square to him.
 	paint(&"cloth", _bits(coat))
 	paint(&"mirrored", 1.0 if _hand < 0.0 else 0.0)
 	paint(&"girth", clampf(wide * 1.25, 0.12, 0.45))
@@ -676,10 +677,11 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 		var turned := clampf(TURNED + side * asin(clampf(out.z, -1.0, 1.0)), 0.0, 0.8)
 		one.inward = out * side * cos(turned) - near * sin(turned)
 		one.flush = out * side
+		one.hem = Vector3(out.x, out.y, 0).normalized() * side
 		var gone := 0
 		for bone: int in whole.bones:
 			var part := _owners[bone]
-			if bone in trunk or _hangs(part, Physique.RIBS) == (side > 0.0) and not (_headless and _hangs(part, Physique.SKULL)):
+			if bone in trunk or bone in coat or _hangs(part, Physique.RIBS) == (side > 0.0) and not (_headless and _hangs(part, Physique.SKULL)):
 				one.bones.append(bone)
 				_of[bone] = one
 				continue
@@ -1837,11 +1839,16 @@ func _pose() -> void:
 func _pose_half(one: Piece, lay: Transform3D, at: Vector3) -> void:
 	for bone: int in one.bones:
 		_ride(bone, lay * _still[bone], one.rows)
-	var way := one.turn * one.flush.lerp(one.inward, _opened()).normalized()
-	var into := _stance.basis.transposed() * way
-	one.ink.set_shader_parameter(&"slit", Vector4(into.x, into.y, into.z, way.dot(_stance.origin - at)))
+	one.ink.set_shader_parameter(&"slit", _plane(one.turn * one.flush.lerp(one.inward, _opened()).normalized(), at))
+	one.ink.set_shader_parameter(&"hem", _plane(one.turn * one.hem, at))
 	one.ink.set_shader_parameter(&"core", _back * at)
 	one.ink.set_shader_parameter(&"bones", one.rows)
+
+
+# The plane through a point, as the shader wants it: in the body's own space, and which way is into what stays.
+func _plane(way: Vector3, at: Vector3) -> Vector4:
+	var into := _stance.basis.transposed() * way
+	return Vector4(into.x, into.y, into.z, way.dot(_stance.origin - at))
 
 
 # When all of it lies still, nothing changes until the picture has slid so far that some other copy of a
