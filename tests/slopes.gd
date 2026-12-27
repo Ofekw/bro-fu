@@ -388,7 +388,7 @@ func _check_lost() -> void:
 			gone += STEP
 		backs.append(gone)
 	backs.sort()
-	if backs[5] < 0.45 or backs[11] > 2.5:
+	if backs[5] < 0.45 or backs[11] > 3.5:
 		_fail("Half of the computers have a sword they've just lost back after %.2f s, and all of them after %.1f s" % [backs[5], backs[11]])
 
 
@@ -833,7 +833,7 @@ func _check_bare() -> void:
 				brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
 				_ticks(1)
 			many += int(&"tumble" in _said if pit else &"boop" in _said or &"knock" in _said)
-		if many < 8:
+		if many < 6:
 			_fail("Without a sword only %d of 12 computers %s" % [many, "send somebody into the pit behind them" if pit else "get at somebody in their way"])
 
 

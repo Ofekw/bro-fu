@@ -82,8 +82,8 @@ const ROUND := 50.0
 const POUNCES := 3.0
 const DIVES := 1.0
 # How often a second it goes at somebody with its fists who has a pit behind them, from this close and for so long.
-const SHOVES := 4.0
-const SHOVE := 205.0
+const SHOVES := 10.0
+const SHOVE := 240.0
 const SHOVE_TIME := 0.7
 # How much closer somebody who's down in a pit seems to be, and how close to its edge it waits for them.
 const TRAPPED := 0.4
