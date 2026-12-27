@@ -1001,10 +1001,10 @@ func _calm() -> void:
 		var by := ears.play(&"sling").volume_db - before
 		if not is_equal_approx(by, Sound.AWE_DB):
 			_fail("After %s, what people do all the time is this much louder: %.1f" % [deed, by])
-		for hit: StringName in [&"disarm", &"sock", &"boop"]:
-			var voice := ears.play(hit)
-			if not voice or not is_equal_approx(voice.volume_db, Sound.MIX[hit][1] + Sound.PLACED_DB):
-				_fail("After %s, the %s that costs somebody their sword isn't as loud as ever" % [deed, hit])
+		for news: StringName in [&"disarm", &"sock", &"boop", &"stick_gold", &"here_gold"]:
+			var voice := ears.play(news)
+			if not voice or not is_equal_approx(voice.volume_db, Sound.MIX[news][1] + Sound.PLACED_DB):
+				_fail("After %s, %s isn't as loud as ever, and everybody has to know about that" % [deed, news])
 		ears.free()
 
 	# Who slashes halfway between the two, how far apart they are, at whom, whether the other one, who is always played by
@@ -1548,35 +1548,38 @@ func _golden() -> void:
 	ears.free()
 
 
-# The band plays for whoever has the golden sword. They don't stop while it only changes hands, but once it's been lying
-# there for a while they do, on a beat, and only the calm layer is left until the first beat with somebody holding it again.
+# The music plays for whoever has the golden sword. It doesn't stop while that only changes hands, but once it's been lying
+# there for a while there's silence from a beat on. Whoever takes it brings everybody back, all at once, on the last bell of
+# the fanfare for that and at the start of a phrase. Having it for a moment isn't enough.
 func _musical_swords() -> void:
 	var duel := Duel.new(root, 600, [], Series.Mode.PAY)
 	var music: Node = duel.ears.get(&"_music")
-	var alone := Vector4(db_to_linear(Music.FLOAT_DB), 0, 0, 0)
 	var heard: Array[Vector4] = []
 	var beats: Array[float] = []
 	for i: int in 500:
-		var free := i < 100 or i in range(200, 222) or i in range(310, 440)
+		var free := i < 100 or i in range(200, 222) or i in range(310, 400) or i in range(410, 440)
 		duel.game.job.carrier = null if free else duel.game.fighters[0]
 		duel.ears.tick(STEP, duel.game)
 		heard.append(_layers(music))
-		beats.append(fmod(music.get(&"_beat"), 1.0))
+		beats.append(music.get(&"_beat"))
 	var starts := []
 	var stops := []
 	for i: int in range(50, heard.size()):
-		if heard[i].y > 0.0 and heard[i - 1].y == 0.0:
+		if heard[i] and not heard[i - 1]:
 			starts.append(i)
-		elif heard[i].y == 0.0 and heard[i - 1].y > 0.0:
+		elif heard[i - 1] and not heard[i]:
 			stops.append(i)
 	var beat := roundi(60.0 / Music.TEMPOS[music.get(&"_song")] / STEP)
-	var off := (starts + stops).filter(func(i: int) -> bool: return beats[i] < 0.9)
-	if starts.size() != 2 or stops.size() != 1 or off:
-		_fail("The band starts on %s and stops on %s, and these aren't on a beat: %s" % [starts, stops, off])
-	elif starts[0] - 100 not in range(beat) or starts[1] - 440 not in range(beat) or stops[0] - 310 - roundi(Music.LOOSE / STEP) not in range(-3, beat):
-		_fail("Somebody has the golden sword from 100 to 310 and from 440 on, and the band plays from %s and stops on %s" % [starts, stops])
-	elif not heard[90].is_equal_approx(alone) or not heard[430].is_equal_approx(alone) or not heard[290].is_equal_approx(Vector4(1, 1, 0, 0)):
-		_fail("Without the golden sword they're at %s and %s, and with it at %s" % [heard[90], heard[430], heard[290]])
+	var wait := roundi(Music.TAKEN / STEP)
+	var all := Vector4(1, 1, 0, 0)
+	if starts.size() != 2 or stops.size() != 1:
+		_fail("There's music from %s on, and it stops on %s" % [starts, stops])
+	elif absi(starts[0] - 100 - wait) > 1 or absi(starts[1] - 440 - wait) > 1 or stops[0] - 310 - roundi(Music.LOOSE / STEP) not in range(-3, beat):
+		_fail("Somebody has the golden sword from 100 to 310 and from 440 on, and there's music from %s on until %s" % [starts, stops])
+	elif not heard[starts[0]].is_equal_approx(all) or not heard[290].is_equal_approx(all) or not heard[starts[1]].is_equal_approx(all):
+		_fail("With the golden sword they start at %s and %s, and between them they're at %s" % [heard[starts[0]], heard[starts[1]], heard[290]])
+	elif absf(fposmod(beats[stops[0]] + 0.5, 1.0) - 0.5) > 0.1 or fmod(beats[starts[0]], Music.PHRASE) > 0.1 or fmod(beats[starts[1]], Music.PHRASE) > 0.1:
+		_fail("They stop on beat %.2f and start on %.2f and %.2f" % [beats[stops[0]], beats[starts[0]], beats[starts[1]]])
 	# However a map ends, the next one starts without them.
 	duel.game.phase = Series.Phase.RESULT
 	for i: int in 60:
@@ -1584,8 +1587,8 @@ func _musical_swords() -> void:
 			duel.game.phase = Series.Phase.PLAY
 			duel.game.job.carrier = null
 		duel.ears.tick(STEP, duel.game)
-		if i > 20 and _layers(music).y > 0.0:
-			_fail("The band already plays %d ticks into the next map" % (i - 20))
+		if i > 30 and _layers(music):
+			_fail("There's still music %d ticks into the next map" % (i - 20))
 			break
 	duel.ears.free()
 
