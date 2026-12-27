@@ -177,14 +177,21 @@ func lift(rise: float) -> void:
 
 ## While the canyon falls or gets up: how far high ground shows up the screen and towards the eye for every pixel of
 ## height, how much of the hills has come up, and which line of the map the ground reaches by now. "far" is whether it
-## can be seen all the way to the horizon.
-func lean(rise: float, nearer: float, swell: float, line: float, far: bool) -> void:
+## can be seen all the way to the horizon. "crumbs" is how much of the low ground has dropped away since the rock went up
+## and left it behind.
+func lean(rise: float, nearer: float, swell: float, line: float, far: bool, crumbs: float) -> void:
 	lift(rise)
 	_ink.set_shader_parameter(&"nearer", nearer)
 	_ink.set_shader_parameter(&"swell", swell)
 	_ink.set_shader_parameter(&"reach", _origin.y + _lap.y * _size.y - line)
+	_ink.set_shader_parameter(&"crumbs", crumbs)
 	for piece: MultiMeshInstance3D in _pieces:
 		piece.multimesh.visible_instance_count = _laps.size() if far else NEAR_LAPS
+
+
+## The rock has just hit the ground, and a jolt goes up the map through everything low. It has come as far as this line.
+func jolt(line: float) -> void:
+	_ink.set_shader_parameter(&"jolt", _origin.y + _lap.y * _size.y - line)
 
 
 ## Whether there's water at a place on the map.
@@ -657,7 +664,8 @@ func _build(index: int) -> void:
 			rimmed = rimmed or roundi(more[corner].y) == RIM
 		var dug := bottom < TALL and (side and rimmed or _is_dug(middle))
 		var level := roundi(more[highest].y) == EDGE or roundi(more[highest].y) == RIM
-		var edge := Vector2(float(side) + 2.0 * float(dug), more[highest].x if level else -1.0)
+		# Level ground has no edge, and gives its place down the map instead.
+		var edge := Vector2(float(side) + 2.0 * float(dug), middle.y if not side else more[highest].x if level else -1.0)
 		var way := _downhill(middle, cliff)
 		var kind := Color(smoothstep(0.3, 0.42, way.y), smoothstep(0.42, 0.54, -way.y), (more[a].x + more[b].x + more[c].x) / (3.0 * TALL), bottom / TALL)
 		# Up the map is north.

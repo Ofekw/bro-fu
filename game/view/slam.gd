@@ -1,7 +1,7 @@
 extends Node3D
-## What flies up as the canyon lands on its back: a curtain of dust along its far edge, flat jets of it from under the
-## cliffs, and loose stones. And what comes off it as it gets up again. Every piece has a place on the map and a height
-## above it, so it goes along with the canyon however that leans.
+## What flies up as the canyon lands on its back: a bank of dust along the line where the ground ends for now, and loose
+## stones. And what comes off it as it gets up again. Every piece has a place on the map and a height above it, so it goes
+## along with the canyon however that leans.
 
 const Arena = preload("res://game/arena.gd")
 const Look = preload("res://game/view/look.gd")
@@ -10,23 +10,29 @@ const Part = preload("res://game/view/props/part.gd")
 
 const UNIT := 32.0
 const SCREEN := Vector2(1280, 720)
-# Dust comes out from under a cliff once for this many square pixels of the map, and never closer together than this.
+# The heaps of the bank, one row behind the other: how many there are, how far they go to either side, how high they are at
+# least and at most, and how much paler they are. The second to the fourth are shares of how tall the map is.
+const ROWS := [[11, 0.22, 0.14, 0.2, 0.0], [15, 0.15, 0.06, 0.1, 0.22]]
+# How far the bank goes to either side, as the same kind of share, and how much larger it gets for every map it's further
+# away, so that it stays as large on the screen.
+const BROAD := 1.5
+const GROWS := 0.22
+# A stone comes loose from under a cliff for this many square pixels of the map, and never closer together than this.
 const ROOM := 42000.0
 const APART := 96.0
 # How steep the ground is at the foot of a cliff, at least.
 const STEEP := 0.5
-# How far to either side the far edge shows as it lands, and how far apart the plumes along it are.
-const BROAD := 990.0
-const GAP := 70.0
-# By which share of its life a plume is as long as it gets.
-const BURST := 0.22
-# How far it reaches to either side, as a share of how long it is.
-const GIRTH := 0.32
 # How far towards the eye it gets, in units. People are further forward.
 const FRONT := 1.2
-# How much faster a stone falls after a second, in pixels.
+# How much faster a stone falls after a second, in pixels, and sand.
 const WEIGHT := 2400.0
-# Seconds from one puff to the next while it creaks.
+const SLIDE := 900.0
+# How long running sand is for every pixel it goes in a second, and at least and at most.
+const POUR := 0.1
+const LENGTH := Vector2(8, 110)
+# How wide and how thick a small heap is next to how high it is.
+const FLAT := Vector3(2.4, 1.0, 1.2)
+# Seconds from one trickle to the next while it creaks.
 const CREAK := 0.05
 
 
@@ -40,26 +46,23 @@ class Piece:
 	var life: float
 	# Less than 0 until it sets off.
 	var age: float
+	var axis := Vector3.BACK
 	var turn := 0.0
-	# Where a plume points, and how wide and how thick it is next to one that's round.
-	var way: Vector3
-	var wide := 1.0
-	var thick := 1.0
-	# For stones and drops.
 	var spin := 0.0
 	var inks: Array
 
 
 var _pieces: Array[Piece] = []
-var _dust := Part.new(Models.plume(), 160, Look.puffs(), true)
-var _stones := Part.new(Models.clod(), 60, Look.blow(), true)
+var _dust := Part.new(Models.heap(), 40, Look.puffs(), true)
+var _stones := Part.new(Models.chunk(), 60, Look.blow(), true)
+var _sand := Part.new(Models.stream(), 120, Look.blow(), true)
 var _drops := Part.new(Models.puff(), 100, Look.blow(), true)
 var _dice := RandomNumberGenerator.new()
 var _next := 0.0
 
 
 func _init() -> void:
-	for part: Part in [_dust, _stones, _drops]:
+	for part: Part in [_dust, _stones, _sand, _drops]:
 		add_child(part)
 
 
@@ -72,48 +75,54 @@ func clear() -> void:
 ## The canyon is about to go. "soon" goes from 0 to 1.
 func creak(arena: Arena, soon: float, dt: float) -> void:
 	_next -= dt * soon
-	if _next > 0.0:
-		return
-	_next += CREAK
-	var box := _map(arena)
-	var foot := Vector2(box.position.x + box.size.x * _dice.randf(), box.end.y)
-	_burst(foot, Vector3(_dice.randf_range(-0.8, 0.8), -1, 0.2), _dice.randf_range(18, 44), _dice.randf_range(0.3, 0.5))
-	_trickle(arena, box)
+	if _next <= 0.0:
+		_next += CREAK
+		_trickle(arena, _map(arena))
 
 
 ## The canyon has landed on its back.
 func land(arena: Arena) -> void:
 	var box := _map(arena)
 	for edge: Vector4 in _edges(arena, box):
-		var foot := Vector2(edge.x, edge.y)
-		var out := Vector2(edge.z, edge.w)
-		for side: int in [-1, 0, 1]:
-			_jet(foot, out.rotated(side * 0.44 + _dice.randf_range(-0.12, 0.12)), _dice.randf_range(50, 96) * (1.0 if side else 1.2))
-		if _dice.randf() < 0.6:
-			_stone(foot, Vector3(out.x * 190, out.y * 190, _dice.randf_range(320, 700)), _dice.randf_range(0.5, 1.1), 0.7).pull.z = -WEIGHT
-	# The far edge came down from the highest, so most of it bursts up from there.
-	var middle := box.get_center().x
-	var count := int(2.0 * BROAD / GAP)
-	for i: int in count:
-		var side := (i + _dice.randf()) / count * 2.0 - 1.0
-		var edge := Vector2(middle + side * BROAD, box.position.y)
-		_burst(edge - Vector2(0, _dice.randf_range(0, 40)), Vector3(side * 0.55 + _dice.randf_range(-0.2, 0.2), _dice.randf_range(-0.6, -0.2), 1),
-				lerpf(110, 300, pow(_dice.randf(), 1.5)), _dice.randf_range(0.5, 0.68), _dice.randf_range(0.0, 0.03))
-		if i % 2:
-			_burst(edge, Vector3(side * 1.4, -0.2, 0.6), _dice.randf_range(60, 90), _dice.randf_range(0.4, 0.55)).wide = 1.4
-		if i % 3 == 0:
-			_stone(edge, Vector3(side * 260 + _dice.randf_range(-160, 160), _dice.randf_range(-200, 90), _dice.randf_range(500, 1050)),
-					_dice.randf_range(0.8, 2.0), 0.9).pull.z = -WEIGHT
+		for i: int in _dice.randi_range(1, 2):
+			var out := Vector2(edge.z, edge.w) * _dice.randf_range(120, 220)
+			_stone(Vector2(edge.x, edge.y), Vector3(out.x, out.y, _dice.randf_range(320, 700)), _dice.randf_range(0.5, 1.1), 0.7).pull.z = -WEIGHT
+	# The far edge came down from the highest.
+	for i: int in 12:
+		var side := (i + _dice.randf()) / 6.0 - 1.0
+		_stone(Vector2(box.get_center().x + side * BROAD * box.size.y, box.position.y),
+				Vector3(side * 260 + _dice.randf_range(-160, 160), _dice.randf_range(-200, 90), _dice.randf_range(500, 1050)),
+				_dice.randf_range(0.8, 2.0), 0.9).pull.z = -WEIGHT
+
+
+## Once a tick while there's a bank of dust where the ground ends, so many maps from the near edge. "frame" is how the ground
+## lies there, "up" how much of the bank has come up, and "gone" how much of it has settled.
+func bank(arena: Arena, frame: Transform3D, laps: float, up: float, gone: float) -> void:
+	var box := _map(arena)
+	var grown := box.size.y * (1.0 + GROWS * (laps - 1.0))
+	# The same heaps every time.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	for row: Array in ROWS:
+		var count: int = row[0]
+		for i: int in count:
+			var side := (i + dice.randf_range(0.2, 0.8)) / count * 2.0 - 1.0
+			var wide: float = row[1] * dice.randf_range(0.85, 1.2) * grown
+			var high := dice.randf_range(row[2], row[3]) * lerpf(1.25, 0.7, absf(side)) * grown
+			var own := dice.randf()
+			var come := 1.0 - pow(1.0 - clampf(up * 1.4 - own * 0.4, 0.0, 1.0), 3.0)
+			# They stand upright right behind the edge, whichever way the ground leans.
+			var foot := frame * (Vector3(box.get_center().x + side * BROAD * grown, box.size.y * laps - box.end.y, 0) / UNIT)
+			foot += Vector3(0, -0.08 * high, -0.36 * wide) / UNIT
+			_dust.put(Transform3D(Basis.from_scale(Vector3(wide, high, wide * 0.5) / UNIT), foot), Color.WHITE,
+					Color(gone, come, row[4], own + laps * 0.35))
 
 
 ## It starts to get up, and everything loose slides off.
 func shed(arena: Arena) -> void:
 	var box := _map(arena)
-	for i: int in 24:
-		var slide := _burst(box.position + box.size * Vector2(_dice.randf(), _dice.randf()), Vector3(_dice.randf_range(-0.3, 0.3), 1, 0.15),
-				lerpf(18, 70, pow(_dice.randf(), 2.0)), _dice.randf_range(0.36, 0.6), _dice.randf_range(0.0, 0.3))
-		slide.speed.y = 160.0
-		slide.pull.y = 1500.0
+	for i: int in 22:
+		_trickle(arena, box, _dice.randf_range(0.0, 0.35))
 	for i: int in 12:
 		_stone(box.position + box.size * Vector2(_dice.randf(), _dice.randf()), Vector3(_dice.randf_range(-70, 70), 60, 40),
 				_dice.randf_range(0.4, 1.0), 0.6, _dice.randf_range(0.0, 0.3)).pull.y = WEIGHT * 0.7
@@ -122,11 +131,10 @@ func shed(arena: Arena) -> void:
 ## It stands again.
 func lock(arena: Arena) -> void:
 	var box := _map(arena)
-	for i: int in 7:
-		var foot := Vector2(box.position.x + box.size.x * (i + _dice.randf()) / 7.0, box.end.y)
-		for side: float in [-1.5, 0.0, 1.5]:
-			_burst(foot, Vector3(side + _dice.randf_range(-0.4, 0.4), -1, 0.4), _dice.randf_range(36, 100), _dice.randf_range(0.36, 0.52))
-	for i: int in 14:
+	for i: int in 9:
+		var foot := Vector2(box.position.x + box.size.x * (i + _dice.randf()) / 9.0, box.end.y)
+		_piece(_dust, foot, Vector3.ZERO, _dice.randf_range(14, 38), _dice.randf_range(0.4, 0.5)).turn = _dice.randf()
+	for i: int in 16:
 		_trickle(arena, box)
 
 
@@ -142,8 +150,6 @@ func splash(at: Vector2) -> void:
 ## Once a tick. "frame" is how the canyon leans, and "rise" and "nearer" are how far a pixel of height shows up the map
 ## and towards the eye.
 func tick(dt: float, frame: Transform3D, rise := 0.0, nearer := 1.0) -> void:
-	if not _pieces:
-		return
 	for piece: Piece in _pieces:
 		piece.age += dt
 		if piece.age <= 0.0 or piece.age >= piece.life:
@@ -154,34 +160,24 @@ func tick(dt: float, frame: Transform3D, rise := 0.0, nearer := 1.0) -> void:
 		var share := piece.age / piece.life
 		var place := frame * (Vector3(piece.at.x, rise * piece.at.z - piece.at.y, nearer * piece.at.z) / UNIT)
 		if piece.part == _dust:
-			var ahead := Vector3(piece.way.x, rise * piece.way.z - piece.way.y, nearer * piece.way.z)
-			var shape := frame.basis * _shape(piece, share, ahead)
-			place.z = minf(place.z, FRONT - maxf(shape.x.z, 0.0) - GIRTH * (absf(shape.y.z) + absf(shape.z.z)))
-			_dust.put(Transform3D(shape, place), Color.WHITE, Color(share, 0, 0, 0))
+			_dust.put(Transform3D(Basis.from_scale(FLAT * piece.size / UNIT), place), Color.WHITE, Color(share, smoothstep(0.0, 0.25, share), 0.1, piece.turn))
+		elif piece.part == _sand:
+			var along := frame.basis * Vector3.DOWN * clampf(piece.speed.y * POUR, LENGTH.x, LENGTH.y) / UNIT
+			var across := Vector3.RIGHT * piece.size * minf(1.0, (1.0 - share) * 3.0) / UNIT
+			_sand.put(Transform3D(Basis(along, across, along.cross(across).normalized()), place), piece.inks[0], piece.inks[1])
 		elif piece.at.z < 0.0:
 			piece.age = piece.life
 		else:
 			var size := piece.size * minf(1.0, (1.0 - share) * 6.0) / UNIT
 			place.z = minf(place.z, FRONT)
-			piece.part.put(Transform3D(Basis(Vector3.BACK, piece.turn).scaled(Vector3.ONE * size), place), piece.inks[0], piece.inks[1])
+			piece.part.put(Transform3D(Basis(piece.axis, piece.turn).scaled(Vector3.ONE * size), place), piece.inks[0], piece.inks[1])
 	_pieces = _pieces.filter(func(piece: Piece) -> bool: return piece.age < piece.life)
 	_finish()
 
 
 func _finish() -> void:
-	for part: Part in [_dust, _stones, _drops]:
+	for part: Part in [_dust, _stones, _sand, _drops]:
 		part.finish()
-
-
-# A plume shoots out at once and then hardly gets any longer. Its lumps go one by one, which is up to the shader.
-static func _shape(piece: Piece, share: float, ahead: Vector3) -> Basis:
-	var reach := 1.0 - pow(1.0 - minf(share / BURST, 1.0), 3.0)
-	var long := piece.size * lerpf(0.3, 1.0, reach) * (1.0 + 0.15 * share) * ahead.length() / UNIT
-	var width := piece.size * piece.wide * (0.55 + 0.45 * reach + 0.35 * share) / UNIT
-	ahead = ahead.normalized()
-	var across := Vector3.BACK.cross(ahead)
-	across = across.normalized() if across.length() > 0.05 else Vector3.RIGHT
-	return Basis(ahead * long, across * width, ahead.cross(across) * width * piece.thick) * Basis(Vector3.RIGHT, piece.turn)
 
 
 # Places in the open right at the foot of a cliff, and the way out from under it.
@@ -210,36 +206,27 @@ func _map(arena: Arena) -> Rect2:
 	return Rect2(middle.x - arena.width * 0.5, Arena.TOP, arena.width, arena.height)
 
 
-# A little of it comes down from under a ledge.
-func _trickle(arena: Arena, box: Rect2) -> void:
+# A little sand runs down from under a ledge, in one stream or a few that aren't alike.
+func _trickle(arena: Arena, box: Rect2, late := 0.0) -> void:
 	for i: int in 12:
 		var at := box.position + box.size * Vector2(_dice.randf(), _dice.randf())
-		if arena.ground.at(at) != Arena.Ground.AIR and arena.ground.at(at + Vector2(0, 16)) == Arena.Ground.AIR:
-			var trickle := _burst(at + Vector2(0, 12), Vector3(_dice.randf_range(-0.2, 0.2), 1, 0.1), _dice.randf_range(12, 28), _dice.randf_range(0.3, 0.55))
-			trickle.pull.y = 700.0
-			return
-
-
-# A round plume that bursts out of its foot at a place on the map.
-func _burst(at: Vector2, way: Vector3, long: float, life: float, late := 0.0) -> Piece:
-	way = way.normalized()
-	var piece := _piece(_dust, at, way * long * 0.3, long, life, late)
-	piece.way = way
-	piece.turn = _dice.randf_range(0.0, TAU)
-	return piece
-
-
-# A flat one that shoots out along the ground.
-func _jet(at: Vector2, way: Vector2, long: float) -> void:
-	var piece := _burst(at, Vector3(way.x, way.y, 0.06), long, _dice.randf_range(0.35, 0.45))
-	piece.thick = 0.3
-	piece.turn = PI * _dice.randi_range(0, 1)
+		if arena.ground.at(at) == Arena.Ground.AIR or arena.ground.at(at + Vector2(0, 16)) != Arena.Ground.AIR:
+			continue
+		var aside := 0.0
+		for k: int in _dice.randi_range(1, 3):
+			var stream := _piece(_sand, at + Vector2(aside, _dice.randf_range(6, 14)), Vector3(0, _dice.randf_range(20, 150), 0),
+					_dice.randf_range(1.6, 5.4), _dice.randf_range(0.25, 0.6), late + _dice.randf_range(0.0, 0.14))
+			aside = _dice.randf_range(4, 13) * (1 if k else -1)
+			stream.at.z = 3.0
+			stream.pull.y = SLIDE
+			stream.inks = [Look.hour.slam.dust[0].lerp(Look.hour.slam.dust[1], 0.6), Look.hour.slam.dust[1]]
+		return
 
 
 func _stone(at: Vector2, speed: Vector3, size: float, life: float, late := 0.0) -> Piece:
 	var piece := _piece(_stones, at, speed, size, life, late)
-	var inks: Array = Look.hour.slam.stones
-	piece.inks = inks[_dice.randi() % inks.size()]
+	piece.inks = Look.hour.slam.stones[_dice.randi() % Look.hour.slam.stones.size()]
+	piece.axis = Vector3(_dice.randf_range(-1, 1), _dice.randf_range(-1, 1), _dice.randf_range(0.2, 1)).normalized()
 	piece.turn = _dice.randf_range(0.0, TAU)
 	piece.spin = _dice.randf_range(-14, 14)
 	return piece

@@ -17,20 +17,24 @@ const Upland = preload("res://game/view/upland.gd")
 
 const UNIT := 32.0
 const QUARTER := PI * 0.5
-# When the rock lands and when the eye sets off, as shares of the fall.
-const SLAM := 0.5
+# When the eye sets off, as a share of the fall.
 const CLIMB := 0.3
-# How far it jumps back up as it lands, and how long that takes.
+# How far the rock jumps back up as it lands, and how long that takes.
 const BOUNCE := 0.024
 const SETTLES := 0.13
-# For getting up: by when the eye is down again, and from when to when the rock goes up.
+# For getting up: by when the eye is down again, and from when the rock goes up.
 const SUNK := 0.6
 const HEAVE := 0.45
-const STANDS := 0.9
+# How long it takes then until all of the low ground has dropped away under it.
+const CRUMBLES := 0.16
 # How far the lying ground sinks in at first, so that its high ground is where the front of the rock was.
 const SINK := Relief.HIGH / UNIT + 0.36
-# How many maps deep the ground is while it's seen at an angle.
-const FAR := 5.0
+# From how far up, in degrees, the eye sees that the ground goes on behind the map, and how many more maps of it there are
+# for every degree after that. The line where it ends goes up the screen at an even pace that way.
+const BEYOND := 22.5
+const PACE := 0.037
+# How fast the jolt of it landing goes up the map through the low ground, in pixels a second.
+const JOLT := 2400.0
 # How much nearer to the eye high ground is than low ground, as a share of its height.
 const NEARER := 0.15
 # How far the canyon shakes by the time it goes, in pixels.
@@ -107,56 +111,66 @@ func tick(flat: Overlay, dt: float) -> void:
 	if not _upland.shown:
 		_upland.finish()
 	var share := turn.progress if goes else 1.0
-	var laps := FAR
+	# How much of the dust along the line where the ground ends has come up, and how much of it has settled. It hides how
+	# the ground goes on behind it.
+	var up := 0.0
+	var gone := 1.0
 	if flat.still:
 		lies = down == (share >= 0.5)
 		over = QUARTER if lies else 0.0
 		climb = over
 	elif down:
 		# It starts to lean slowly and then goes faster and faster, like anything that falls over.
-		over = QUARTER * (cosh(3.0 * minf(share / SLAM, 1.0)) - 1.0) / (cosh(3.0) - 1.0)
+		over = QUARTER * (cosh(3.0 * minf(share / Arena.SLAM, 1.0)) - 1.0) / (cosh(3.0) - 1.0)
 		climb = QUARTER * smoothstep(CLIMB, 1.0, share)
-		lies = share >= SLAM
+		lies = share >= Arena.SLAM
 		if lies:
-			over -= BOUNCE * sin(PI * minf((share - SLAM) / SETTLES, 1.0))
-		grown = smoothstep(0.7 * SLAM, 0.15 * SLAM, share)
-		# The dust along its far edge hides how the ground goes on behind it.
-		laps = lerpf(1.0, FAR, smoothstep(SLAM + 0.04, SLAM + 0.25, share))
+			over -= BOUNCE * sin(PI * minf((share - Arena.SLAM) / SETTLES, 1.0))
+		grown = smoothstep(0.7 * Arena.SLAM, 0.15 * Arena.SLAM, share)
+		up = clampf((share - Arena.SLAM) / 0.07, 0.0, 1.0)
+		gone = smoothstep(0.72, 0.86, share)
 	else:
 		climb = QUARTER * (1.0 - smoothstep(0.0, SUNK, share))
 		lies = share < HEAVE
-		var up := clampf((share - HEAVE) / (STANDS - HEAVE), 0.0, 1.0)
+		var raised := clampf((share - HEAVE) / (Arena.STANDS - HEAVE), 0.0, 1.0)
 		# It goes a little too far and settles.
-		over = QUARTER * (1.0 - up * up) if share < STANDS else -0.03 * sin(PI * (share - STANDS) / (1.0 - STANDS))
+		over = QUARTER * (1.0 - raised * raised) if share < Arena.STANDS else -0.03 * sin(PI * (share - Arena.STANDS) / (1.0 - Arena.STANDS))
 		grown = smoothstep(0.75, 1.0, share)
-		laps = lerpf(1.0, FAR, smoothstep(HEAVE, HEAVE - 0.2, share))
+		up = smoothstep(HEAVE - 0.26, HEAVE - 0.18, share)
+		gone = smoothstep(HEAVE, HEAVE + 0.14, share)
 	hush = 1.0 - smoothstep(0.0, 0.15, _arena.tilt)
+	var laps := 1.0 + PACE * maxf(rad_to_deg(climb) - BEYOND, 0.0)
 	if not flat.still:
 		if goes and down and lies and not _down:
 			slams = true
 			_slam.land(_arena)
 		elif _down and not lies:
 			_slam.shed(_arena)
-		elif not down and _was < STANDS and share >= STANDS:
+		elif not down and _was < Arena.STANDS and share >= Arena.STANDS:
 			slams = true
 			_slam.lock(_arena)
+		if up > 0.0 and gone < 1.0:
+			_slam.bank(_arena, _flat(QUARTER - climb), laps, up, gone)
 	_was = share
 	_down = lies
-	_upland.visible = lies
+	var crumbs := 0.0 if down or lies or flat.still else (share - HEAVE) / CRUMBLES
+	_upland.visible = lies or crumbs > 0.0 and crumbs < 1.0
 	_rise = 0.0
 	_nearer = 1.0
-	if lies:
-		_lay(laps, series.fighters)
-		if not flat.still:
+	if _upland.visible:
+		# Once it lies there's no end to it, wherever the camera goes.
+		_lay(laps if goes else 1000.0, crumbs, series.fighters)
+		_upland.jolt(Arena.TOP + _arena.height - JOLT * (share - Arena.SLAM) * turn.length if goes and down and not flat.still else 1.0e6)
+		if lies and not flat.still:
 			_wade(series.fighters)
 			_upland.flow(dt)
 	_slam.tick(dt, _upland.transform if lies else leaning(), _rise, _nearer)
 
 
 ## How the rock stands by now, as the eye sees it: leaning back about the lower edge of the map.
-func leaning() -> Transform3D:
+func leaning(angle := over - climb) -> Transform3D:
 	var hinge := Transform3D(Basis.IDENTITY, Vector3(0, -(Arena.TOP + _arena.height) / UNIT, 0))
-	return hinge * Transform3D(Basis(Vector3.RIGHT, climb - over), Vector3.ZERO) * hinge.affine_inverse()
+	return hinge * Transform3D(Basis(Vector3.RIGHT, -angle), Vector3.ZERO) * hinge.affine_inverse()
 
 
 ## How far everybody has gone from standing on the rock to standing on the ground below, as it shows.
@@ -197,12 +211,21 @@ func _stand() -> void:
 	slams = false
 
 
-# Puts the lying ground where the rock came down. Heights stand up on it as they really would, until it's
-# seen from so far above that they show as they do from then on.
-func _lay(laps: float, everyone: Array[Fighter]) -> void:
-	var angle := over - climb
-	var open := smoothstep(deg_to_rad(70.0), deg_to_rad(15.0), angle)
-	_upland.transform = leaning().translated_local(Vector3(0, 0, -SINK * (1.0 - open)))
+# How far the lying ground has come up into its place while it leans away from the eye by so much.
+static func _open(angle: float) -> float:
+	return smoothstep(deg_to_rad(70.0), deg_to_rad(15.0), angle)
+
+
+# Where it is then.
+func _flat(angle: float) -> Transform3D:
+	return leaning(angle).translated_local(Vector3(0, 0, -SINK * (1.0 - _open(angle))))
+
+
+# Puts the lying ground where the rock came down, and leaves what's left of it there when that goes up again. Heights
+# stand up on it as they really would, until it's seen from so far above that they show as they do from then on.
+func _lay(laps: float, crumbs: float, everyone: Array[Fighter]) -> void:
+	var angle := (over if lies else QUARTER) - climb
+	_upland.transform = _flat(angle)
 	var steep := asin(Relief.RISE)
 	var up := maxf(sin(angle), Relief.RISE)
 	var toward := cos(angle) if angle >= steep else lerpf(NEARER, cos(steep), maxf(angle, 0.0) / steep)
@@ -210,7 +233,7 @@ func _lay(laps: float, everyone: Array[Fighter]) -> void:
 	_nearer = up * sin(angle) + toward * cos(angle)
 	_upland.position += tremble
 	_upland.place(_arena.view, _shadows(everyone))
-	_upland.lean(_rise, _nearer, open, Arena.TOP + _arena.height * (1.0 - laps), angle != 0.0)
+	_upland.lean(_rise, _nearer, _open(angle), Arena.TOP + _arena.height * (1.0 - laps), angle != 0.0, maxf(crumbs, 0.0))
 
 
 # Water splashes up around whoever runs through it or lands in it.

@@ -261,7 +261,7 @@ const DAY := {
 	},
 	# What flies up as it lands: dust from the light down into the shade, and stones, each with the colour of its dark side.
 	"slam": {
-		"dust": [Color("fff4dc"), Color("fbc79a"), Color("bf7fbe")],
+		"dust": [Color("ffebc8"), Color("fcc797"), Color("bd7cbc")],
 		"stones": [[Color("e2407a"), Color("9c1c74")], [Color("fd8426"), Color("c4443c")], [Color("a8329c"), Color("5c1c84")]],
 	},
 }
@@ -394,7 +394,7 @@ const NIGHT := {
 		"haze": Color("4a1694"),
 	},
 	"slam": {
-		"dust": [Color("a98aec"), Color("6f48c8"), Color("341d96")],
+		"dust": [Color("8f6fd8"), Color("5a37b4"), Color("2e1a88")],
 		"stones": [[Color("8c1478"), Color("4a0c64")], [Color("4a3fc8"), Color("241c8c")], [Color("a84cc0"), Color("5c1c94")]],
 	},
 }
@@ -540,13 +540,15 @@ static func lying() -> Dictionary[StringName, Variant]:
 	var all: Dictionary[StringName, Variant] = {}
 	for name: StringName in hour.lying:
 		var value: Variant = hour.lying[name]
-		if value is Array:
-			var layers := PackedVector4Array()
-			for layer: Color in value:
-				layers.append(Vector4(layer.r, layer.g, layer.b, layer.a))
-			value = layers
-		all[name] = value
+		all[name] = _layers(value) if value is Array else value
 	all[&"sunny"] = (hour.lying.sunny as Vector3).normalized()
+	return all
+
+
+static func _layers(colors: Array) -> PackedVector4Array:
+	var all := PackedVector4Array()
+	for color: Color in colors:
+		all.append(Vector4(color.r, color.g, color.b, color.a))
 	return all
 
 
