@@ -95,7 +95,7 @@ const stop = (sound, seconds, over) => {
   return sound.map((x, i) => i < from ? x : x * Math.exp(-(i - from) / span * 3.2));
 };
 
-const human = (random, spread) => random.between(-spread, spread) * 0.6 + random.between(-spread, spread) * 0.4;
+export const human = (random, spread) => random.between(-spread, spread) * 0.6 + random.between(-spread, spread) * 0.4;
 
 /** An electric guitar, before its amplifier. `loose` is how far a pick lands from the beat, in seconds. */
 export function guitar(random, notes, seconds, { at = 0.14, pickup = 0.21, long = 2, high = 0.2, loose = 0.005, strum = 0.011, detune = 1.5 } = {}) {
@@ -116,7 +116,7 @@ export function guitar(random, notes, seconds, { at = 0.14, pickup = 0.21, long 
 }
 
 /** Sets how hard a part hits its amplifier, from its usual level while it's playing. */
-function gauge(sound, want) {
+export function gauge(sound, want) {
   const span = samples(0.05), powers = [];
   for (let i = 0; i + span <= sound.length; i += span) {
     let power = 0;
@@ -175,7 +175,7 @@ export class Ladder {
 }
 
 /** Slow, aimless drift, like the pitch of an old oscillator. Swings about -1 to 1. */
-function drift(random, hz = 0.5) {
+export function drift(random, hz = 0.5) {
   let from = random.noise(), to = random.noise(), at = random();
   return () => {
     at += hz / RATE;

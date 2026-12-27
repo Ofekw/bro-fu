@@ -15,7 +15,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 /** Note times from beats to seconds. */
 export const timed = (notes, beat) => notes.map(note => ({ ...note, at: note.at * beat, long: note.long * beat }));
 
-const source = ["../dsp.mjs", "band.mjs", "desk.mjs"].map(file => readFileSync(join(HERE, file))).join("");
+const source = ["../dsp.mjs", "band.mjs", "desk.mjs", "electro.mjs"].map(file => readFileSync(join(HERE, file))).join("");
 
 function played(song, name, seconds, kept, score = song.parts[name].notes) {
   const part = song.parts[name], notes = timed(score, 60 / song.tempo);
