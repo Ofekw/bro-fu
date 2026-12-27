@@ -4,16 +4,19 @@ extends SceneTree
 # differently for being heard.
 
 const Arena = preload("res://game/arena.gd")
+const Bindings = preload("res://game/bindings.gd")
 const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Model = preload("res://game/view/crew/fighter_model.gd")
 const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
 const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Rumble = preload("res://game/rumble.gd")
 const Series = preload("res://game/series.gd")
@@ -126,6 +129,7 @@ func _run() -> void:
 	_cuts()
 	_boops()
 	_calm()
+	_words()
 	_perks()
 	_parachutes()
 	_tennis()
@@ -152,8 +156,10 @@ func _run() -> void:
 	for mode: Series.Mode in Series.Mode.values():
 		if _match(mode, true) != _match(mode, false):
 			_fail("%s came out differently with the sound on" % Series.MODE_NAMES[mode])
+	Bindings.swords = true # So it's bros who fight.
 	if _match(Series.Mode.LAST, true, true) != _match(Series.Mode.LAST, false, true):
 		_fail("A sword fight came out differently with the sound on")
+	Bindings.swords = false
 	if errors.last:
 		_fail(errors.last)
 	OS.remove_logger(errors)
@@ -198,6 +204,9 @@ func _clips() -> void:
 	for blade: String in Sound.BLADES:
 		for kind: String in ["slash", "fly", "stick", "here", "fetch", "lost"]:
 			wanted.append("%s_%s" % [kind, blade])
+	for bro: Dictionary in Roster.LIST:
+		for about: String in ["ko", "robbed", "win"] if bro.has("voice") else []:
+			wanted.append("says_%s_%s" % [bro.voice, about])
 	var cues: Array = sound.get(&"_takes").keys()
 	for name: String in wanted:
 		if StringName(name.to_lower()) not in cues:
@@ -1008,6 +1017,107 @@ func _calm() -> void:
 		if duel.ears.lifts != turn[2]:
 			_fail("The canyon turns there and back %s swords, this much louder: %s" % ["with" if turn[1] else "without", duel.ears.lifts])
 		duel.ears.free()
+
+
+# In a sword fight it's the bros who talk, each with his own voice, and all any of them ever says is one word. One of them
+# speaks at a time, about whatever happened last, and only if there's somebody to hear it.
+func _words() -> void:
+	Bindings.swords = true
+	var bro := Roster.LIST.find_custom(func(one: Dictionary) -> bool: return one.has("voice"))
+	var line: String = "says_%s_" % Roster.LIST[bro].voice
+	Model.cast.assign([bro, bro, bro])
+	var after := func(wait: float) -> int: return ceili((wait - 0.001) / STEP)
+	var again: int = after.call(Sound.SAYS_WAIT + Sound.QUIET_FOR)
+	var proud := Sound.LANDING + Sound.PROUD_WAIT
+	# Who plays the three of them, what happens on which tick, and who then says what, how long after which tick. The first
+	# and the last are on one side and close to each other, far from the second one.
+	for story: Array in [
+		[[0, 1, 2], [[1, &"ko", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 1]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 2, 1]], [[11, "ko", Sound.SAYS_WAIT, 2]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", -1, 2]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
+		[[0, 1, 2], [[1, &"ko", -1, 0]], []],
+		[[Controls.CPU, Controls.CPU, 2], [[1, &"ko", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 1]]],
+		[[Controls.CPU, 1, 2], [[1, &"ko", 0, 1]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
+		# Losing a sword is only worth a word if nobody has just said one.
+		[[0, 1, 2], [[1, &"disarm", 0, 1], [11, &"disarm", 1, 0]], [[1, "robbed", Sound.ROBBED_WAIT, 1]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [again - 1, &"disarm", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 0]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [again + 3, &"disarm", 1, 0]], [[1, "ko", Sound.SAYS_WAIT, 0], [again + 3, "robbed", Sound.ROBBED_WAIT, 0]]],
+		[[0, Controls.CPU, 2], [[1, &"disarm", 0, 1]], []],
+		# Whoever knocked somebody out last speaks for their side, or somebody else who's still standing.
+		[[0, 1, 2], [[1, &"ko", 2, 1], [1, &"result", 0, -1], [120, &"done", 0, -1]], [[1, "ko", Sound.WIN_WAIT, 2], [120, "win", proud, 2]]],
+		[[0, 1, 2], [[1, &"ko", 0, 1], [11, &"ko", 1, 0], [40, &"result", 0, -1]], [[40, "ko", Sound.WIN_WAIT, 2]]],
+		[[0, Controls.CPU, Controls.CPU], [[1, &"ko", 2, 1], [40, &"result", 0, -1]], [[40, "ko", Sound.WIN_WAIT, 2]]],
+		[[0, 1, 2], [[1, &"ko", -1, 0], [1, &"ko", -1, 1], [1, &"ko", -1, 2], [1, &"done", 1, -1]], [[1, "win", proud, 1]]],
+		[[0, 1, 2], [[1, &"result", -1, -1]], []],
+	]:
+		var duel := Duel.new(root, 600)
+		var ears := duel.ears
+		var bodies := duel.game.fighters
+		duel.game.pairs = true
+		duel.game.players.append(2)
+		bodies.append(Fighter.new(2, 0, bodies[0].pos + Vector2(100, 0), duel.game.arena))
+		for i: int in 3:
+			duel.game.controls.seats[i].source = story[0][i]
+		for now: int in range(1, 320):
+			ears.now = now
+			for deed: Array in story[1]:
+				if deed[0] == now:
+					if deed[1] == &"ko":
+						bodies[deed[3]].hp = 0
+					ears.event(deed[1], deed[2], deed[3], bodies[maxi(deed[3], 0)].center(), 0)
+			ears.tick(STEP, duel.game)
+		var said := {}
+		for one: Array in story[2]:
+			said[one[0] + after.call(one[2])] = [line + one[1], pow(Sound.SECOND_BRO, one[3])]
+		var heard := {}
+		for cue: StringName in ears.told:
+			if cue.begins_with("says") or cue.begins_with("win") and cue != &"win_none":
+				for i: int in ears.told[cue].size():
+					heard[ears.told[cue][i]] = [String(cue), ears.pitches[cue][i]]
+		if heard != said:
+			_fail("After %s they say %s, not %s" % [story, heard, said])
+		ears.free()
+
+	# Whoever wins the round has the last word, and only one. Nothing is said while everybody waits for the blow.
+	for mode: Series.Mode in [Series.Mode.SLAYER, Series.Mode.LAST]:
+		var duel := Duel.new(root, 50, [], mode)
+		duel.game.rules.respawn = 2 # So a deathmatch goes on.
+		duel.press(0, Controls.ATTACK)
+		duel.run(75)
+		var due: int = duel.ears.when(&"ko_blow")[0] + after.call(Sound.WIN_WAIT if mode == Series.Mode.LAST else Sound.SAYS_WAIT)
+		if duel.ears.when(line + "ko") != [due]:
+			_fail("Somebody is knocked out and their rival has something to say on %s, not %d" % [duel.ears.when(line + "ko"), due])
+		duel.ears.free()
+
+	# Once somebody has started they finish the word, whatever goes off meanwhile, unless they're knocked out themselves.
+	for gone: bool in [false, true]:
+		var duel := Duel.new(root, 600)
+		duel.game.fighters[1].hp = 0
+		duel.ears.event(&"ko", 0, 1, Stage.MIDDLE, 0)
+		for i: int in 40:
+			duel.ears.tick(STEP, duel.game)
+		var voice: AudioStreamPlayer2D = duel.ears.get(&"_groups")[&"says"][0]
+		var level := voice.volume_db
+		if gone:
+			duel.ears.event(&"ko", 1, 0, Stage.MIDDLE, 0)
+		else:
+			duel.ears.play(&"clash_bang")
+		if not voice.playing or not is_equal_approx(voice.volume_db, level + (Sound.SILENT_DB if gone else 0.0)):
+			_fail("Somebody who's talking %s, and their voice goes from %.1f to %.1f dB" % ["is knocked out" if gone else "hears a bang", level, voice.volume_db])
+		duel.ears.free()
+
+	# They say hello as well. With guns that's still their animal.
+	for swords: bool in [true, false]:
+		Bindings.swords = swords
+		var ears := Ears.new()
+		root.add_child(ears)
+		Model.cast.assign([bro, bro] if swords else [])
+		ears.greet(1, 1)
+		ears.tick(STEP, null)
+		var hello := StringName(line + "ko" if swords else "call_" + Sound.ANIMALS[1])
+		if ears.pitches.get(hello) != [Sound.SECOND_BRO if swords else 1.0] or ears.told.size() != 1:
+			_fail("Somebody sits down with %s in their hands and says %s" % ["a sword" if swords else "a gun", ears.pitches])
+		ears.free()
 
 
 # A power-up says what it is when somebody gets it, and from then on their sword sounds like it.
@@ -1852,7 +1962,7 @@ func _menus() -> void:
 		sound.menu(press)
 		sound.tick(STEP, null)
 	for side: int in Sound.ANIMALS.size():
-		sound.greet(side)
+		sound.greet(side, side)
 	sound.tick(STEP, null)
 	sound.free()
 

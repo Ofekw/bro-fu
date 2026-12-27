@@ -153,7 +153,7 @@ func _ready() -> void:
 			(hud as Ui).crumbled.connect(_sound.stone)
 			(hud as Ui).acted.connect(_sound.act)
 		add_child(_sound)
-		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id % 2 if controls.pairs() else id))
+		controls.seat_identified.connect(func(id: int) -> void: _sound.greet(id, id % 2 if controls.pairs() else id))
 		_rumble = Rumble.new(controls)
 		controls.seat_identified.connect(_rumble.greet)
 

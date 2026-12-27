@@ -8,11 +8,13 @@ const Controls = preload("res://game/controls.gd")
 const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Marks = preload("res://game/ui/marks.gd")
+const Model = preload("res://game/view/crew/fighter_model.gd")
 const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
 const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
+const Roster = preload("res://game/view/crew/roster.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
@@ -217,6 +219,8 @@ const MIX := {
 	# Half of a bleat is gaps, so it takes a louder goat to be heard as well as the others.
 	&"call_goat": [&"call", -8.0, 0.03],
 	&"win": [&"round", -7.0, 0.0],
+	# What the bros have to say in a sword fight instead.
+	&"says": [&"says", -6.0, 0.02],
 	# How a map starts and ends.
 	&"count": [&"round", -9.0, 0.0],
 	&"clack": [&"round", -9.0, 0.02],
@@ -248,7 +252,7 @@ const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
 	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 7, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
-	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8, &"duel": 5, &"silly": 6,
+	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8, &"duel": 5, &"silly": 6, &"says": 1,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -348,6 +352,14 @@ const SPARE_DB := -8.0
 const DROP_TIME := 0.5
 const PLOP_GAP := 0.035
 const PLOPS := [1.0, 1.12, 0.89, 1.26]
+# All a bro ever says is "bro", each of them in his own way. He lets the splatter die away first, or his sword whirl away.
+# Nobody complains about that unless they've all been quiet for this long, and whoever wins the match lets the fanfare
+# finish. Two people can be the same bro, and then the second one sounds this much higher.
+const SAYS_WAIT := 0.45
+const ROBBED_WAIT := 0.5
+const QUIET_FOR := 2.5
+const PROUD_WAIT := 0.7
+const SECOND_BRO := 1.12
 # How close to a sword something has to happen to be its doing, in pixels.
 const ITS_DOING := 48.0
 # How long after the blow the first piece may be heard landing, how long after one the next may, and how fast it has to
@@ -584,7 +596,12 @@ var _tries: Dictionary[int, StringName] = {}
 # When each side last knocked someone out.
 var _struck: Dictionary[int, float] = {}
 var _pressed := &""
-var _hellos: Array[StringName] = []
+# Who says hello, and at what pitch.
+var _hellos: Dictionary[StringName, float] = {}
+# Who said something last or is about to, how long until somebody may complain, and who knocked somebody out last.
+var _speaker := -1
+var _talked := 0.0
+var _champion := -1
 var _paused := false
 var _series: Series
 # How far into its phase and its map the match was a tick ago.
@@ -703,7 +720,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	_held.erase(voice)
 	_follows.erase(voice)
 	_frozen.erase(voice)
-	_safe[voice] = _now + SAME
+	_safe[voice] = INF if plan[0] == &"says" else _now + SAME
 	voice.stream = _deal(cue)
 	voice.position = at
 	voice.volume_db = loud
@@ -737,11 +754,13 @@ func menu(cue: Controls.Cue) -> void:
 		_pressed = PRESSES.get(cue, &"menu_tap")
 
 
-## Someone sat down, and their side's animal says hello.
-func greet(side: int) -> void:
-	var hello := _animal("call", side)
-	if hello not in _hellos:
-		_hellos.append(hello)
+## Someone sat down, and their bro says hello, or their side's animal.
+func greet(id: int, side: int) -> void:
+	var hello := _line(id, "ko")
+	if hello:
+		_hellos[hello] = _tone(id)
+	else:
+		_hellos[_animal("call", side)] = 1.0
 
 
 ## Part of the wall behind the menus moves or locks, or somebody lands on it, at a point on the screen. The wider
@@ -968,8 +987,10 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				if _series.how == &"roll" and stone.struck & (1 << target):
 					_heads[stone].words += 1
 					_heads[stone].sorry = SPEECHLESS
-			var word := _killer(target)
-			_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
+			_cut_short(target)
+			if not _gloat(actor, target, at):
+				var word := _killer(target)
+				_soon(word, at, 0.0, 1.0, LONGER_WORDS.get(word, LAST_WORD))
 			_clap(actor, target)
 
 		&"offer": _hold(_animal(kind, _series.side_of(actor)), at, func() -> bool: return _fighter(actor).arm > 0)
@@ -1067,6 +1088,8 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			if actor < 0:
 				_later(&"win_none", WIN_WAIT)
 				return
+			if _quip(_hero(actor), "ko", WIN_WAIT):
+				return
 			_later(_animal("win", actor), WIN_WAIT)
 			if _queue.any(func(next: Cue) -> bool: return next.name == &"five"):
 				# They did that together, so they both have something to say.
@@ -1083,6 +1106,8 @@ func _tell(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				return
 			play(&"done")
 			_music.go()
+			if _quip(_hero(actor), "win", LANDING + PROUD_WAIT):
+				return
 			for i: int in 3:
 				_later(_animal("win", actor), LANDING + [0.0, 0.18, 0.33][i], [1.0, SCALE[2], 0.84][i])
 
@@ -1150,6 +1175,8 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_make_way()
 			_soon(kind, at)
 			_lose(target, at)
+			if _talked <= 0.0 and target in _series.controls.humans():
+				_quip(target, "robbed", ROBBED_WAIT, _spot(at))
 		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
 		&"dive":
@@ -1299,6 +1326,55 @@ func _get_up() -> void:
 		_down.erase(id)
 		if body.hp > 0 and _series.phase == Series.Phase.PLAY:
 			play(&"up", _spot(body.center()))
+
+
+# What somebody's bro says to something, or nothing if they're no bro or he hasn't found his voice.
+func _line(id: int, about: String) -> StringName:
+	var bro := Model.bro_of(id) if id >= 0 else -1
+	var voice: String = Roster.LIST[bro].get("voice", "") if bro >= 0 else ""
+	return StringName("says_%s_%s" % [voice, about]) if voice else &""
+
+
+func _tone(id: int) -> float:
+	var twins := range(id).filter(func(other: int) -> bool: return Model.bro_of(other) == Model.bro_of(id))
+	return pow(SECOND_BRO, twins.size())
+
+
+# Lets somebody's bro say something, whatever anybody else was about to. Says whether he has anything to say.
+func _quip(id: int, about: String, wait: float, at := CENTRE) -> bool:
+	var line := _line(id, about)
+	if not line:
+		return false
+	_drop("says")
+	_queue.append(Cue.new(line, at, 0.0, _tone(id), wait))
+	_speaker = id
+	_talked = wait + QUIET_FOR
+	return true
+
+
+# Whoever knocks somebody out has something to say about it, if they're still there and there's anybody to hear it. Says
+# whether they do.
+func _gloat(actor: int, target: int, at: Vector2) -> bool:
+	if not _series or actor < 0 or _fighter(actor).hp <= 0:
+		return false
+	_champion = actor
+	return not _among_computers(actor, target, at) and _quip(actor, "ko", SAYS_WAIT, _spot(_fighter(actor).center()))
+
+
+# Whoever is knocked out never gets to finish what they were saying.
+func _cut_short(id: int) -> void:
+	if id == _speaker:
+		_drop("says")
+		_step_back(SILENT_DB, [&"says"])
+
+
+# Who speaks for a side: whoever knocked somebody out last, or somebody else who's still standing.
+func _hero(side: int) -> int:
+	if not _series:
+		return -1
+	var team := _series.players.filter(func(id: int) -> bool: return _series.side_of(id) == side)
+	var standing := team.filter(func(id: int) -> bool: return _fighter(id).hp > 0)
+	return _champion if _champion in standing else (standing + team)[0]
 
 
 # The clip for one of an enum's names, or nothing if it hasn't got one.
@@ -1769,7 +1845,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 	play(_pressed)
 	_pressed = &""
 	for hello: StringName in _hellos:
-		play(hello)
+		play(hello, CENTRE, 0.0, _hellos[hello])
 	_hellos.clear()
 	if not paused:
 		# What's still to come waits for as long as the picture stands still.
@@ -1807,6 +1883,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_lock -= moved
 		_aloft -= moved
 		_awe -= dt
+		_talked -= moved
 		_top -= FADES * dt
 		_now += dt
 		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
