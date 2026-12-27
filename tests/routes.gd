@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_check_ceiling()
 	_check_pads()
 	_check_waiting()
+	_check_ropes()
 	_check_pits()
 	_check_walks()
 	_check_launching()
@@ -151,6 +152,35 @@ func _check_waiting() -> void:
 		paths.work()
 	if paths.ask(left, right, true).cost[left] != paths.field(right, true)[left]:
 		_fail("CPUs should find a new hole within a second")
+
+
+# With ropes on both sides nobody gets round the outside, whatever they dig there.
+func _check_ropes() -> void:
+	var board := Ground.new(Vector2.ZERO, 160, 120)
+	_block(board, Rect2i(0, 58, 80, 2))
+	_block(board, Rect2i(1, 50, 2, 8), Ground.DIRT)
+	var paths := Paths.new(board)
+	var left := _stand(paths, 9, 58)
+	var right := _stand(paths, 70, 58)
+	if paths.field(right, true)[left] >= 61 * Paths.SIDE:
+		_fail("Round the outside should be the shorter way")
+	paths.ask(left, right, true)
+	paths.close(1.0)
+	board.dig(Vector2(2, 57) * Paths.STEP, 40)
+	paths.update(board.changes[-1])
+	var search: Paths.Search
+	for tick: int in 40:
+		search = paths.ask(left, right, true)
+		paths.work()
+	if not search or search.cost[left] != 61 * Paths.SIDE or paths.apart(left, right) != 61:
+		_fail("With a rope on either side the only way is right across the map")
+	paths.close(7.5 * Paths.STEP)
+	for spot: Array in [[2.5, 8], [7.9, 8], [8.5, 8], [76.0, 71], [71.5, 71]]:
+		var node := paths.node_at(Vector2(spot[0], 57.5) * Paths.STEP)
+		if node % paths.columns != spot[1] or paths.tough[node]:
+			_fail("The nearest step to column %.1f that isn't behind a rope is in column %d" % [spot[0], node % paths.columns])
+	if paths.field(right)[left] != 61 * Paths.SIDE or paths.holds[_stand(paths, 8, 56)] & Paths.WALL:
+		_fail("A rope is no wall to hold on to, and doesn't get in the way of anybody inside")
 
 
 # The floor of a wide cavern, too far down to jump out of the hole in its roof.

@@ -48,6 +48,8 @@ var holds := PackedByteArray()
 ## The step in front of each door and each launch pad, and which one it is.
 var doors := {}
 var pads := {}
+## How many columns on either side are behind a rope.
+var shut := 0
 var down := 1
 var gravity := 1.0
 var _ground: Ground
@@ -145,6 +147,33 @@ func _rescan(left: int, right: int, top: int, bottom: int) -> void:
 		_grade(posmod(column, columns), top - 1, bottom + 1)
 
 
+## The ropes have come in this far from both sides. Nobody gets past them any more, nor round the outside.
+func close(reach: float) -> void:
+	var before := shut
+	shut = clampi(ceili(reach / STEP), shut, columns / 2 - 1)
+	if shut == before:
+		return
+	_rescan(before, shut - 1, 0, rows - 1)
+	_rescan(columns - shut, columns - before - 1, 0, rows - 1)
+	if not before:
+		# Any of these might lead round the outside.
+		_searches.clear()
+	for search: Search in _searches:
+		search.expires = mini(search.expires, _clock + _STALE)
+
+
+## The nearest spot that isn't behind a rope.
+func inside(spot: Vector2) -> Vector2:
+	if shut:
+		var least := (shut + 0.5) * STEP
+		spot.x = _ground.origin.x + clampf(fposmod(spot.x - _ground.origin.x, columns * STEP), least, columns * STEP - least)
+	return spot
+
+
+func _is_shut(column: int) -> bool:
+	return mini(column, columns - 1 - column) < shut
+
+
 func point(node: int) -> Vector2:
 	return _ground.origin + Vector2(node % columns + 0.5, node / columns + 0.5) * STEP
 
@@ -153,7 +182,7 @@ func point(node: int) -> Vector2:
 func apart(one: int, two: int) -> int:
 	var across := absi(one % columns - two % columns)
 	var deep := absi(one / columns - two / columns)
-	return maxi(mini(across, columns - across), mini(deep, rows - deep))
+	return maxi(across if shut else mini(across, columns - across), mini(deep, rows - deep))
 
 
 ## How many steps higher the second one is, by the shorter way round.
@@ -163,7 +192,7 @@ func rise(from: int, to: int) -> int:
 
 ## The step a fighter's middle is on. Beside a wall or on a half step, that's the nearest open one.
 func node_at(middle: Vector2) -> int:
-	var at := (middle - _ground.origin - Vector2(0, 4 * down)) / STEP
+	var at := (inside(middle) - _ground.origin - Vector2(0, 4 * down)) / STEP
 	var column := floori(at.x)
 	var row := floori(at.y)
 	var aside := -1 if at.x - column < 0.5 else 1
@@ -276,13 +305,14 @@ func _scan(column: int, top: int, bottom: int) -> void:
 	var across := _ground.columns
 	var deep := _ground.rows
 	var before := 0
+	var closed := _is_shut(column)
 	# A fighter on a step reaches half a step past it at each end.
 	for row: int in range(top - 1, bottom + 1):
 		var one := posmod(row * 2 + 1, deep) * across + column * 2
 		var two := posmod(row * 2 + 2, deep) * across + column * 2
 		var hardest := maxi(maxi(cells[one], cells[one + 1]), maxi(cells[two], cells[two + 1]))
 		if row >= top:
-			tough[posmod(row, rows) * columns + column] = DIG[maxi(before, hardest)]
+			tough[posmod(row, rows) * columns + column] = NONE if closed else DIG[maxi(before, hardest)]
 		before = hardest
 	# Work up from the lowest, and on past the highest for as long as it makes a difference.
 	var row := bottom if down > 0 else top
@@ -305,6 +335,11 @@ func _scan(column: int, top: int, bottom: int) -> void:
 func _grade(column: int, top: int, bottom: int) -> void:
 	var left := posmod(column - 1, columns)
 	var right := posmod(column + 1, columns)
+	# There's no clinging to a rope.
+	if _is_shut(left):
+		left = column
+	if _is_shut(right):
+		right = column
 	for row: int in range(maxi(top, bottom - rows + 1), bottom + 1):
 		var line := posmod(row, rows) * columns
 		var node := line + column

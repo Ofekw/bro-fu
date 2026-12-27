@@ -179,8 +179,9 @@ const PUNCHES := 130.0
 const TAKEN := 1.7
 # Somebody who gets a second chance looks this much further away.
 const SPARED := 3.0
-# How far ahead to look for a wall while wandering about.
+# How far ahead to look for a wall while wandering about, and for a rope, which has come closer by the next decision.
 const STRIDE := 24.0
+const ROPE_STRIDE := 100.0
 # How often to dive at somebody underneath, with a sword and without.
 const DIVES := 0.05
 const DIVES_BARE := 0.4
@@ -724,7 +725,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			travel = _fetches(stage, body)
 			if rival and not _open(rival) and gap.length() < ESCAPE:
 				# Past them in a dash, or away from them until we can.
-				if body.recharge > 0.0 and travel.x * gap.x > 0.0:
+				if body.recharge > 0.0 and travel.x * gap.x > 0.0 and not _roped(game, body, -signf(gap.x)):
 					travel = Vector2(-signf(gap.x) * 106.0, travel.y)
 					_leg = Vector2.INF
 					_rock = Vector2.INF
@@ -742,7 +743,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		var gap := stage.delta(body.center(), rival.center())
 		var side := signf(gap.x) if gap.x else body.facing
 		if _clock < _back_until or absf(gap.x) < DUEL_GAP.x:
-			travel = Vector2(-side * 106.0, 0)
+			travel = Vector2.ZERO if _roped(game, body, -side) else Vector2(-side * 106.0, 0)
 		elif absf(gap.x) > DUEL_GAP.y:
 			travel = Vector2(side * 106.0, 0)
 		_steer(game, body, seat, travel, false, false)
@@ -780,14 +781,20 @@ func _fancies(game: Series, body: Fighter) -> bool:
 	return far < FANCY_NEAR or (body.kit.size() < Perks.MOST and far < FANCY_FAR)
 
 
-# Wander this way while there's something to wait for, or the other way if that's into a wall.
+# Wander this way while there's something to wait for, or the other way if that's into a wall or a rope.
 func _ambles(game: Series, body: Fighter, seat: Controls.Seat, way: float) -> void:
-	if way and game.arena.ground.reach_x(_chest(body), way * STRIDE) != way * STRIDE:
+	if way and (game.arena.ground.reach_x(_chest(body), way * STRIDE) != way * STRIDE or _roped(game, body, way)):
 		way = -way
 	if _habits.hops(body) and _jump_time < -0.05:
 		_jump_time = 0.1
 		seat.button(Controls.JUMP, true)
 	_steer(game, body, seat, Vector2(way * 106.0, 0), false, false)
+
+
+# Whether a few steps this way there's a rope, or there's about to be one.
+func _roped(game: Series, body: Fighter, way: float) -> bool:
+	var half := game.arena.width * 0.5
+	return game.arena.paths().shut and (body.pos.x - half) * way > half - game.edge - ROPE_STRIDE
 
 
 # Which way to wander without walking off the edge: this way, the other way, or not at all.
@@ -839,7 +846,7 @@ func _just_short(stage: Arena, middle: Vector2, off: Vector2) -> Vector2:
 
 # Whether it's worth keeping just out of their reach for now. Whoever can't slash back is worth going in for at once.
 func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
-	var gap := stage.delta(body.center(), rival.center())
+	var gap := _on_foot(stage, body.center(), rival.center())
 	if _open(rival) or gap.length() > DUEL or absf(gap.y) > 48.0 or not _sees(stage, body, rival):
 		_dare_at = INF
 		return false
@@ -869,7 +876,7 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 	for other: Fighter in game.fighters:
 		if other.hp <= 0 or other.side == body.side:
 			continue
-		var far := game.arena.delta(body.center(), other.center()).length()
+		var far := _on_foot(game.arena, body.center(), other.center()).length()
 		if other.daze > 0.0:
 			far *= 0.5
 		elif not other.sword.in_hand():
@@ -1101,7 +1108,7 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 		# Someone's dug out the ground this was heading for.
 		_ride = -1
 	var paths := stage.paths()
-	var goal := feet - Vector2(0, Fighter.HALF_HEIGHT * stage.down)
+	var goal := paths.inside(feet - Vector2(0, Fighter.HALF_HEIGHT * stage.down))
 	var here := paths.node_at(body.center())
 	var there := paths.node_at(goal)
 	# Someone far away can move a few steps before it changes which way to go.
@@ -1115,7 +1122,7 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 		return stage.delta(body.center(), _leg)
 	if not search or search.cost[here] >= Paths.NONE:
 		_cut_off = search != null and not paths.tough[here]
-		return stage.delta(body.pos, feet)
+		return _on_foot(stage, body.center(), goal)
 	if _mark < 0 or search.cost[here] < 30 or (search.knows(_mark) and search.cost[here] + 12 <= search.cost[_mark]):
 		_mark = here
 		_stalled = 0.0
@@ -1158,6 +1165,14 @@ func _trek(stage: Arena, body: Fighter, feet: Vector2, dig := false) -> Vector2:
 		for i: int in mini(2, nodes.size()):
 			_sink = _sink or paths.rise(here, nodes[i]) < 0
 	return stage.delta(body.center(), _leg)
+
+
+# The shorter way round the map, or straight across it once there are ropes on the outside.
+func _on_foot(stage: Arena, from: Vector2, to: Vector2) -> Vector2:
+	var off := stage.delta(from, to)
+	if stage.paths().shut:
+		off.x = to.x - from.x
+	return off
 
 
 # Whether there's nothing in the way at head height. Feet can step over the rest.

@@ -104,6 +104,7 @@ func _initialize() -> void:
 	_check_watch()
 	_check_ping()
 	_check_ropes()
+	_check_way_round()
 	_check_gold()
 	_check_gold_lost()
 	_check_gold_thrown()
@@ -858,6 +859,32 @@ func _check_ropes() -> void:
 		if body.ramming or absf(body.pos.x - Stage.MIDDLE.x) > 45:
 			_fail("Between two walls that are nearly shut they've got to %.0f after %d ticks" % [body.pos.x, tick + 1])
 			break
+
+
+# Once the ropes are on their way, computers don't run into them, although that would be the shorter way to their sword or to a
+# rival. While they wait for something they don't either.
+func _check_way_round() -> void:
+	for skill: Rules.Skill in [Rules.Skill.CHILLER, Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+		for late: float in [-1.0, 1.0]:
+			for armed: bool in [false, true]:
+				var bumps := [0]
+				for key: int in 4:
+					_pair(800)
+					_game.elapsed = Series.SHRINK + late
+					_ticks(2)
+					_game.event.connect(func(kind: StringName, actor: int, _target: int, _at: Vector2, _value: int) -> void:
+						bumps[0] += int(kind == &"boing" and actor == 0))
+					var body := _game.fighters[0]
+					if not armed:
+						body.sword.drop(Vector2(1032, Stage.FLOOR - 40))
+					_game.controls.seats[0].assign(Controls.CPU)
+					var brain := Cpu.new(key, 0, skill)
+					for tick: int in 110:
+						_think([body], [brain])
+						_ticks(1)
+				if bumps[0]:
+					_fail("%s runs into a rope %d times in four goes on the way to %s, %.0f s after they've come" % [
+						Rules.SKILL_NAMES[skill], bumps[0], "a rival" if armed else "their sword", late])
 
 
 # Two people once the walls have stopped, the first one 10 px away from the left one.

@@ -42,6 +42,8 @@ const CLEAR := 24.0
 const HELD_UP := 0.2
 # Whoever is sent through the rock is out of it once it's open that far ahead of them, and behind them up to the rope.
 const WAY_FREE := 40.0
+# This long before the ropes come it's too late to set off round the outside of the map.
+const LAST_WAY_ROUND := 1.5
 # How long somebody who's out has to wait until they can point out their partner's sword, because they're often still hammering
 # the button they went down with, and then until they can do it again.
 const HUSH := 0.5
@@ -2180,6 +2182,8 @@ func _standoff(dt: float) -> void:
 		_next_surge = walls_from
 	if elapsed >= countdown and elapsed - dt < countdown:
 		event.emit(&"warning", -1, -1, Vector2.ZERO, 0)
+	if rules.swords and not arena.lies and elapsed >= walls_from - LAST_WAY_ROUND:
+		arena.paths().close(maxf(edge, 1.0))
 	if elapsed < walls_from:
 		return
 	if elapsed - dt < walls_from:
