@@ -244,18 +244,19 @@ func place(view: Transform2D, under: PackedVector4Array) -> void:
 	_ink.set_shader_parameter(&"shades", all)
 
 
-## Rings on the ground: where, how wide and how much of each shows, how high the ground is there, and their colours. "a" of
-## those is half as wide as the line. One that's down in a pit is less than 0 wide.
-func mark(rings: PackedVector4Array, highs: PackedFloat32Array, colors: Array[Color]) -> void:
+## Rings on the ground: where, how wide and how much of each shows. One that's down in a pit is less than 0 wide. "fills" is how
+## high the ground is there, how full the ring is, how much of the wedges round it shows and how brightly it's lit. "a" of their
+## colours is half as wide as the line.
+func mark(rings: PackedVector4Array, fills: PackedVector4Array, colors: Array[Color]) -> void:
 	var all := PackedVector4Array()
 	for ring: Vector4 in rings:
 		all.append(Vector4(ring.x - _origin.x, ring.y - _origin.y, ring.z, ring.w))
 	all.resize(MARKS)
 	var inks := Look._layers(colors)
 	inks.resize(MARKS)
-	highs.resize(MARKS)
+	fills.resize(MARKS)
 	_ink.set_shader_parameter(&"marks", all)
-	_ink.set_shader_parameter(&"stands", highs)
+	_ink.set_shader_parameter(&"fills", fills)
 	_ink.set_shader_parameter(&"inks", inks)
 
 
