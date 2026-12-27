@@ -20,9 +20,24 @@ const GRASP := 44.0
 const GIRTH := 11.0
 ## How close to somebody's middle boots have to come down to land on their head.
 const TREAD := 28.0
+# Whoever hops at somebody comes down on their head if they'd have missed it by no more than this, and by this much more for
+# every pixel they jump off from higher up.
+const HOMES := 46.0
+const HOMES_HIGH := 0.4
+# How hard they can turn in the air for that, and how fast they get.
+const PULL := 2200.0
+const SWOOP := 437.0
+# How far above somebody's feet they aim, and how close they are when it no longer matters which way they steer.
+const HEAD := 26.0
+const CLOSE := 12.0
+# How much longer boots from HIGH up keep somebody down, as a share of the usual time.
+const HEAVY := 0.45
 const HOP := 460.0
 # Off somebody's head they get higher.
 const SPRING := 1.15
+# Counted in ticks a fall is this much ahead of what the formula says. The feet get this high in a hop.
+const LAG := Fighter.GRAVITY / 120.0
+const TOP := (HOP - LAG) * (HOP - LAG) / (2.0 * Fighter.GRAVITY)
 # What a slope costs on the way up and gives on the way down.
 const UPHILL := 0.9
 const DOWNHILL := 0.35
@@ -144,15 +159,19 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 	return Fighter.Move.LAND if body.ground and hard else motion
 
 
-# Up to speed the way they're steering. Slopes slow them down or carry them along.
+# Up to speed the way they're steering. Slopes slow them down or carry them along, and in the air a head draws them in.
 static func _pace(body: Fighter, dt: float, steer: Vector2) -> void:
 	if steer:
 		body.heading = steer.normalized()
 		if absf(steer.x) > 0.2:
 			body.facing = signf(steer.x)
-		if steer.dot(body.velocity) < 0.0:
-			body.velocity = Vector2.ZERO
-			body.coast = 0.0
+	if body.prey >= 0:
+		body.coast = 0.0
+		body.velocity = body.velocity.move_toward(body.swoop.limit_length(SWOOP), PULL * dt)
+		return
+	if steer.dot(body.velocity) < 0.0:
+		body.velocity = Vector2.ZERO
+		body.coast = 0.0
 	var grade := body.stage.relief.slope(body.center()).dot(body.heading) if body.ground else 0.0
 	var speed := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) \
 			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else body._sword_pace()) \
@@ -194,6 +213,63 @@ static func bounce(body: Fighter, way: float) -> void:
 		body.heading = Vector2(way, 0)
 		body.rising = maxf(body.rising, _way_up(body, body.stage.relief.pit_at(body.center())))
 		body.knee = 0.0
+
+
+## Look for a head to come down on. Somebody they're hopping at draws them in, and the more so the higher up they jump off.
+## Whoever is hopping as well isn't there to land on, and a dash or a quick turn gets anybody away.
+static func stalk(body: Fighter, steer: Vector2, others: Array[Fighter]) -> void:
+	var last := body.prey
+	body.prey = -1
+	if body.ground or not body.sword or body.flung or maxf(maxf(body.dash, body.lunge), maxf(body.hang, maxf(body.daze, body.reel))) > 0.0:
+		return
+	var least := 1.0
+	for rival: Fighter in others:
+		if rival.hp <= 0 or rival.side == body.side:
+			continue
+		var low := body.stage.relief.under(rival.center())
+		var time := _until(body, low + HEAD)
+		if time <= 0.0 or Fighter.GRAVITY * time - body.rising < Fighter.HOP_TREAD:
+			continue
+		if maxf(rival.entry, maxf(rival.protection, rival._steady)) > time or (not rival.ground and _until(rival, low) > time):
+			continue
+		var gap := body.stage.delta(body.center(), rival.center()) + rival.velocity * time
+		var far := gap.length()
+		if far > CLOSE and gap.dot(steer) < 0.4 * far * steer.length():
+			continue
+		# How far they'd miss by if they did the best they can without letting go of the stick.
+		var way := steer * maxf(Fighter.SPEED, body.velocity.length()) * time
+		var miss := gap.distance_to(Geometry2D.get_closest_point_to_segment(gap, Vector2.ZERO, way))
+		miss /= minf(HOMES + HOMES_HIGH * above(body, low), 20.0 + 0.5 * PULL * time * time)
+		# They don't change their mind for a few pixels.
+		if rival.id == last:
+			miss *= 0.7
+		if miss < least:
+			least = miss
+			body.prey = rival.id
+			body.swoop = gap / time
+
+
+# Seconds until their feet come down to this height, or -1 if they never get up there.
+static func _until(body: Fighter, high: float) -> float:
+	var pace := body.rising - LAG
+	var root := pace * pace + 2.0 * Fighter.GRAVITY * (body.height - high)
+	return (pace + sqrt(root)) / Fighter.GRAVITY if root >= 0.0 else -1.0
+
+
+## How much higher than this they jumped off, however far down they are by now. Jumping off a head counts as high up.
+static func above(body: Fighter, low: float) -> float:
+	var pace := body.rising - LAG
+	return maxf(0.0, body.height + pace * pace / (2.0 * Fighter.GRAVITY) - low - TOP)
+
+
+## Where they come down if nobody gets in the way, or INF while they're on their feet, dashing or knocked down.
+static func touchdown(body: Fighter) -> Vector2:
+	if body.ground or maxf(body.dash, maxf(body.hang, body.daze)) > 0.0:
+		return Vector2.INF
+	var spot := body.center()
+	for i: int in 3:
+		spot = body.center() + body.velocity * maxf(0.0, _until(body, body.stage.relief.under(spot)))
+	return body.stage.wrap_point(spot)
 
 
 static func _stop(body: Fighter) -> void:
@@ -270,6 +346,8 @@ static func stand(body: Fighter) -> void:
 ## The canyon falls over or gets up, so they let go of the ground. When it falls it drops away under them.
 static func let_go(body: Fighter) -> void:
 	_stop(body)
+	body.prey = -1
+	body.landing = Vector2.INF
 	body.rising = 0.0
 	body.ground = null
 	body.wall = 0.0
@@ -380,15 +458,20 @@ static func face(body: Fighter, travel: Vector2) -> Vector2:
 	return Vector2.INF
 
 
-## Whether they've come down on the head of somebody who stands here.
-static func tramples(body: Fighter, at: Vector2) -> bool:
+## Whether they've come down on the head of somebody who's here, with their feet this high up.
+static func tramples(body: Fighter, at: Vector2, high: float) -> bool:
 	return body.stage.delta(body.center(), at).length() <= TREAD \
-		and absf(body.height - body.stage.relief.under(at) - 2.0 * Fighter.HALF_HEIGHT) <= 14.0
+		and absf(body.height - high - 2.0 * Fighter.HALF_HEIGHT) <= 14.0
 
 
-static func perch(body: Fighter, at: Vector2) -> void:
+## How much longer than usual somebody stays down under them.
+static func weight(body: Fighter, rival: Fighter) -> float:
+	return 1.0 + HEAVY * minf(1.0, above(body, rival.height) / Relief.HIGH)
+
+
+static func perch(body: Fighter, at: Vector2, high: float) -> void:
 	body.center_on(at)
-	body.height = body.stage.relief.under(at) + 2.0 * Fighter.HALF_HEIGHT
+	body.height = high + 2.0 * Fighter.HALF_HEIGHT
 	body.rising = 0.0
 	body.ground = null
 

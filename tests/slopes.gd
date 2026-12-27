@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_check_dash()
 	_check_hop()
 	_check_boots()
+	_check_heads()
 	_check_throws()
 	_check_bounce()
 	_check_landings()
@@ -174,6 +175,73 @@ func _check_boots() -> void:
 		_fail("Boots on their head left them with %.1f s to go and their sword %s" % [rival.daze, "in hand" if rival.sword.in_hand() else "gone"])
 	if top < 80:
 		_fail("Off somebody's head they only get %.0f px up" % top)
+
+
+# Whoever hops at somebody comes down on their head from near and far, a little off to the side, and while they run. A late
+# turn, a dash and a hop of their own get them out of it, and nobody is drawn to somebody they aren't steering at.
+func _check_heads() -> void:
+	var runs := func(way: Vector2) -> Callable: return func(_tick: int) -> void: _steer(1, way)
+	var turns := func(tick: int) -> void: _steer(1, Vector2.DOWN if tick < 10 else Vector2.UP)
+	var does := func(bit: int, when: int) -> Callable: return func(tick: int) -> void:
+		if tick == when:
+			_steer(1, Vector2.DOWN)
+			_press(1, bit)
+	var slant := Vector2(1, 1).normalized()
+	for hop: Array in [
+		["from close by", Vector2(-40, 0), Vector2.RIGHT, Callable(), true],
+		["past somebody who stands there", Vector2(-100, 40), Vector2.RIGHT, Callable(), true],
+		["from far away", Vector2(-150, 0), Vector2.RIGHT, Callable(), true],
+		["down the map", Vector2(-30, -110), Vector2.DOWN, Callable(), true],
+		["straight up beside them", Vector2(-30, 10), Vector2.ZERO, Callable(), true],
+		["after somebody who runs away", Vector2(-40, 0), Vector2.RIGHT, runs.call(Vector2.RIGHT), true],
+		["at somebody who comes closer", Vector2(-200, 0), Vector2.RIGHT, runs.call(Vector2.LEFT), true],
+		["where somebody is running to", Vector2(-100, 0), slant, runs.call(Vector2.DOWN), true],
+		["at somebody who hops too late", Vector2(-100, 0), Vector2.RIGHT, does.call(Controls.JUMP, 20), true],
+		["at somebody who hops in time", Vector2(-100, 0), Vector2.RIGHT, does.call(Controls.JUMP, 14), false],
+		["at somebody who turns round", Vector2(-100, 0), slant, turns, false],
+		["at somebody who dashes", Vector2(-100, 0), Vector2.RIGHT, does.call(Controls.DODGE, 12), false],
+		["somewhere else", Vector2(-60, 0), Vector2.UP, Callable(), false],
+		["from too far away", Vector2(-190, 0), Vector2.RIGHT, Callable(), false],
+	]:
+		_pair(hop[1], Vector2.ZERO)
+		if _hop_at(hop[2], hop[3]) != hop[4]:
+			_fail("A hop %s %s on their head" % [hop[0], "doesn't end" if hop[4] else "ends"])
+	# From up on a rock it goes further and hits harder.
+	for high: bool in [false, true]:
+		_pair(Vector2(40, 0), Vector2(-145, 0), [PLATEAU] if high else ([] as Array[Rect2]))
+		if _hop_at(Vector2.LEFT) != high:
+			_fail("From %s a hop %s 185 px away" % ["up on a rock" if high else "level ground", "misses" if high else "gets"])
+		if high and _game.fighters[1].daze < Fighter.SQUASH_TIME * 1.4:
+			_fail("A jump from up on a rock only keeps them down for %.2f s" % _game.fighters[1].daze)
+	# They see where they'll come down.
+	_pair(Vector2.ZERO, Vector2(-300, 200))
+	var body := _game.fighters[0]
+	_steer(0, Vector2.RIGHT)
+	_ticks(2)
+	if body.landing.is_finite():
+		_fail("Running they already see where they'd come down")
+	_press(0, Controls.JUMP)
+	_ticks(8)
+	var mark := body.landing
+	while not body.ground:
+		_ticks(1)
+	if _game.arena.delta(mark, body.center()).length() > 6.0 or body.landing.is_finite() or body.prey >= 0:
+		_fail("They come down %.0f px from where the mark was" % _game.arena.delta(mark, body.center()).length())
+
+
+# The first one hops this way, and the other one does what they do about it, tick by tick. Returns whether it ends on their
+# head.
+func _hop_at(way: Vector2, answer := Callable()) -> bool:
+	_steer(0, way)
+	_ticks(2)
+	_press(0, Controls.JUMP)
+	for tick: int in 32:
+		if answer:
+			answer.call(tick)
+		_ticks(1)
+		if &"boop" in _said:
+			return true
+	return false
 
 
 # What flies level sticks in a cliff that's higher than the hand that threw it. It passes over every hill and hits whoever

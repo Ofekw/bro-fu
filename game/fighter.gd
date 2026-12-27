@@ -203,8 +203,12 @@ var swing := Vector2.RIGHT
 var diving := false
 ## Seconds left hanging in the air: before the drop, or on top of someone's head after it.
 var hang := 0.0
-## The floor where a dive will end, whoever is in its way. It counts on past the bottom of the map.
-var landing: Vector2
+## The floor where a dive will end, whoever is in its way. It counts on past the bottom of the map. While the canyon lies
+## on its back it's where a hop will end, and INF with their feet on the ground.
+var landing := Vector2.INF
+## Whose head they're about to come down on while it lies, or -1, and how fast they'd have to go for that.
+var prey := -1
+var swoop := Vector2.ZERO
 ## Seconds left down on one knee after a dive that missed.
 var knee := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
@@ -961,8 +965,9 @@ func _lunge() -> void:
 	thrown = false
 
 
-# Whether this punch or dive has got to someone it hasn't hit yet, whose middle is here.
-func reaches(rival: int, at: Vector2) -> bool:
+# Whether this punch or dive has got to someone it hasn't hit yet, whose middle is here. While the canyon lies on its back
+# their feet are this high up.
+func reaches(rival: int, at: Vector2, high := 0.0) -> bool:
 	if (lunge > 0.0 or diving) and _struck & (1 << rival):
 		return false
 	if lunge > 0.0:
@@ -973,7 +978,7 @@ func reaches(rival: int, at: Vector2) -> bool:
 			and stage.shot_cover(center(), near[1], 0.0, false, false, hand_level()).fraction > 1
 	if treads():
 		if stage.lies:
-			return Slopes.tramples(self, at)
+			return Slopes.tramples(self, at, high)
 		var gap := stage.delta(at, pos)
 		# Whoever only drops has to come from above.
 		return absf(gap.x) <= BOOTS.x and absf(gap.y) <= BOOTS.y and (diving or gap.y * down < 0.0)
@@ -1009,14 +1014,15 @@ func _smash(travel: Vector2) -> Vector2:
 	return stage.wrap_point(center() + travel * reach)
 
 
-# Stand for a moment on the head of whoever's middle is here, before springing off it.
-func perch(at: Vector2) -> void:
+# Stand for a moment on the head of whoever's middle is here, before springing off it. While the canyon lies on its back
+# their feet are this high up.
+func perch(at: Vector2, high := 0.0) -> void:
 	var crown := stage.delta(pos, at).y - HALF_HEIGHT * down
 	calm()
 	hang = PERCH_TIME
 	velocity = Vector2.ZERO
 	if stage.lies:
-		Slopes.perch(self, at)
+		Slopes.perch(self, at, high)
 		return
 	# A ledge beside them can be higher than their head.
 	crown = stage.ground.reach_y(box(), crown)

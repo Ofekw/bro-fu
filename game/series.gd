@@ -643,7 +643,11 @@ func _run(dt: float) -> Fighter:
 		if not body.laden:
 			body.heave = 0.0
 		body.lure = _lure(body)
+		if arena.lies:
+			Slopes.stalk(body, seat.lean(), fighters)
 		var motion := body.advance(dt, seat, arena)
+		if arena.lies:
+			body.landing = Slopes.touchdown(body)
 		if track_aim:
 			if seat.source == Controls.WASD and not controls.click.is_finite():
 				pointer_pilot = body
@@ -1788,7 +1792,11 @@ func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) ->
 	if perks and rival.hp > 0 and perks.struck(rival, by, means):
 		return Fighter.Hit.ABSORB
 	var boots := means != &"punch"
-	var hit := rival.knock_down(way, 0.0 if boots else Fighter.KNOCK, Fighter.SQUASH_TIME if boots else Fighter.DAZE_TIME)
+	var time := Fighter.SQUASH_TIME if boots else Fighter.DAZE_TIME
+	if boots and arena.lies and by:
+		# From up on a rock they come down harder.
+		time *= Slopes.weight(by, rival)
+	var hit := rival.knock_down(way, 0.0 if boots else Fighter.KNOCK, time)
 	if hit == Fighter.Hit.ABSORB:
 		_impact(hit, rival, by, 0, means)
 	if hit != Fighter.Hit.CLONK:
@@ -1980,7 +1988,7 @@ func _blows() -> void:
 		if body.hp <= 0 or (body.lunge <= 0.0 and not body.diving and not body.treads()):
 			continue
 		for rival: Fighter in fighters:
-			if rival.hp > 0 and rival.side != body.side and body.reaches(rival.id, rival.center()):
+			if rival.hp > 0 and rival.side != body.side and body.reaches(rival.id, rival.center(), rival.height):
 				blows.append(Blow.new(body, rival))
 	var clashed: Array[Fighter] = []
 	for blow: Blow in blows:
@@ -2015,11 +2023,12 @@ func _land(blow: Blow) -> void:
 	var body := blow.body
 	var rival := blow.rival
 	var middle := rival.center()
+	var high := rival.height
 	if body.sword:
 		var fall := knock_down(rival, body, Vector2(0, body.down) if blow.boots else body.swing, &"stomp" if blow.boots else &"punch")
 		if blow.boots and body.hp > 0:
 			# However little it does to them, everybody bounces off a head.
-			body.perch(middle)
+			body.perch(middle, high)
 		elif fall != Fighter.Hit.NONE:
 			body.landed_on(rival.id)
 		return
@@ -2031,7 +2040,7 @@ func _land(blow: Blow) -> void:
 	if blow.boots and hit != Fighter.Hit.ABSORB:
 		event.emit(&"stomp", body.id, rival.id, arena.wrap_point(middle - Vector2(0, Fighter.HALF_HEIGHT * rival.down)), 0)
 		if body.hp > 0:
-			body.perch(middle)
+			body.perch(middle, high)
 	_impact(hit, rival, body, 0, &"stomp" if blow.boots else &"punch")
 	loot = mini(loot, body.capacity - body.ammo)
 	if hit == Fighter.Hit.KO and body.hp > 0 and loot > 0:
