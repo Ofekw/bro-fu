@@ -9,7 +9,7 @@ const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 const Paths = Arena.Paths
 
-enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP, DIVE, THUD }
+enum Move { NONE, JUMP, FLIP, KICK, DASH, LAND, LAUNCH, WARP, DIVE, THUD, KIP }
 enum Hit { NONE, ABSORB, HURT, KO, CLONK }
 # What an empty hand has just started.
 enum Fist { NONE, WINDUP, THROW, PUNCH }
@@ -213,6 +213,11 @@ var prey := -1
 var swoop := Vector2.ZERO
 ## Seconds left down on one knee after a dive that missed.
 var knee := 0.0
+## How long ago whoever is falling into a pit pressed Jump to spring straight out of it again, or INF if they haven't yet. It's
+## only their first try that counts.
+var braced := INF
+# For how much longer it still counts now that they're down there.
+var _late := 0.0
 ## Seconds left stumbling from a thrown gun or a clash of fists.
 var reel := 0.0
 ## The sword they fight with, wherever it is. Null in a gunfight.
@@ -1180,6 +1185,12 @@ func _dive(dt: float, arena: Arena) -> Move:
 	return Move.NONE
 
 
+## Whether they've just pressed Jump. While the canyon lies on its back W is for running up the map, so on the keyboard it's
+## Space that hops.
+func jumps(seat: Controls.Seat) -> bool:
+	return bool(seat.pressed & (Controls.HOP if stage.lies and seat.source == Controls.WASD else Controls.JUMP))
+
+
 func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	# Flip can expire before this tick's input. Count only grace that survives this tick.
 	var roof_before_flip := down != stage.down and (ground != null or _ledge_grace > dt)
@@ -1240,8 +1251,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 			velocity = swing * LUNGE_EXIT
 	if door_locked and arena.station_at(pos, arena.doors) < 0:
 		door_locked = false
-	# While the canyon lies on its back W is for running up the map, so on the keyboard it's Space that hops.
-	if seat.pressed & (Controls.HOP if stage.lies and seat.source == Controls.WASD else Controls.JUMP):
+	if jumps(seat):
 		_queued_jump = 0.12
 		_queued_roof_jump = false
 		_fresh_up = FRESH_UP

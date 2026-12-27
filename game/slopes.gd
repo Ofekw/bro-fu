@@ -73,6 +73,10 @@ const HARD := -285.0
 ## Seconds on one knee at the bottom of a pit after the fall, once they can do anything at all. Only then they get out
 ## again. Whatever hits them down there doesn't start that all over.
 const FOOTING := 0.35
+## Whoever presses Jump just as they reach the bottom of a pit springs straight out of it again. It counts from this many
+## seconds before that to this many after it.
+const EARLY := 0.15
+const LATE := 0.1
 # The deeper down, the closer they are to one place, so that all of them shows. At the bottom they're this far from it at most,
 # and it's as far up the map from the middle, because everything down there shows further down. Two of them lie this far apart.
 const BED := Vector2(12.0, 6.0)
@@ -108,6 +112,10 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 	var steer := Vector2.ZERO if floored else seat.lean()
 	var relief := body.stage.relief
 	var pit := relief.pit_at(body.center())
+	_braces(body, dt, seat, pit)
+	if poised(body):
+		return _kip(body, seat.lean(), pit)
+	body._late = maxf(0.0, body._late - dt)
 	if (dodge or body._queued_dash > 0.0) and body.recharge <= 0.0 and not floored and not body.undead:
 		_stop(body)
 		body.lunge = 0.0
@@ -152,7 +160,10 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 			body._queued_jump = 0.0
 			body._ledge_grace = 0.0
 			body.ground = null
-			body.rising = _way_up(body, pit) if down else HOP
+			body.rising = HOP
+			if down:
+				body.velocity = body.heading * Fighter.SPEED
+				body.rising = _lift(body, pit, body.heading, OVER)
 			motion = Fighter.Move.JUMP
 	if pit:
 		_catch(body, dt)
@@ -250,12 +261,47 @@ static func _slip(body: Fighter) -> void:
 		body._cast_step = -body.stage.relief.off(pit, body.center()).normalized() * maxf(push.length(), SLIDE)
 
 
-# Off the floor of a pit the way they're heading. Returns how fast they have to go up to get out on that side.
-static func _way_up(body: Fighter, pit: Relief.Pit) -> float:
+# How fast somebody down in a pit has to go up to get this far over its edge on that side.
+static func _lift(body: Fighter, pit: Relief.Pit, way: Vector2, over: float) -> float:
 	var relief := body.stage.relief
+	var edge := maxf(relief.at(body.center()), relief.at(pit.at + way * (pit.radius + GIRTH)))
+	return LAG + sqrt(2.0 * Fighter.GRAVITY * (edge + over - body.height))
+
+
+# Whoever is over a pit has one try at pressing Jump just as they come down in it. Hammering it only spends that too early.
+static func _braces(body: Fighter, dt: float, seat: Controls.Seat, pit: Relief.Pit) -> void:
+	if not pit:
+		body.braced = INF
+	elif body.braced == INF and body.jumps(seat):
+		body.braced = 0.0
+	elif not body.ground:
+		body.braced += dt
+
+
+## Whether they're down in a pit and spring straight out of it in this very tick.
+static func poised(body: Fighter) -> bool:
+	return body._late > 0.0 and body.braced <= EARLY
+
+
+# Out of a pit the way they're steering and as high over its edge as in a hop, whatever has sent them in.
+static func _kip(body: Fighter, steer: Vector2, pit: Relief.Pit) -> Fighter.Move:
+	_stop(body)
+	body.daze = 0.0
+	body.reel = 0.0
+	body.knee = 0.0
+	body.braced = INF
+	body._late = 0.0
+	# That press was for this. It isn't for another hop on top of it.
+	body._queued_jump = 0.0
+	body._ledge_grace = 0.0
+	body.ground = null
+	if steer:
+		body.heading = steer.normalized()
+		if absf(steer.x) > 0.2:
+			body.facing = signf(steer.x)
 	body.velocity = body.heading * Fighter.SPEED
-	var edge := maxf(relief.at(body.center()), relief.at(pit.at + body.heading * (pit.radius + GIRTH)))
-	return sqrt(2.0 * Fighter.GRAVITY * (edge + OVER - body.height))
+	body.rising = _lift(body, pit, body.heading, TOP)
+	return Fighter.Move.KIP
 
 
 ## A wall throws them up and back in, this way. That gets them out of a pit as well.
@@ -263,7 +309,8 @@ static func bounce(body: Fighter, way: float) -> void:
 	body.rising = maxf(body.rising, Fighter.BOUNCE_LIFT)
 	if sunk(body):
 		body.heading = Vector2(way, 0)
-		body.rising = maxf(body.rising, _way_up(body, body.stage.relief.pit_at(body.center())))
+		body.velocity = body.heading * Fighter.SPEED
+		body.rising = maxf(body.rising, _lift(body, body.stage.relief.pit_at(body.center()), body.heading, OVER))
 		body.knee = 0.0
 
 
@@ -299,13 +346,15 @@ static func stalk(body: Fighter, steer: Vector2, others: Array[Fighter]) -> void
 			body.swoop = gap / time
 
 
-## Whether a hop right now would come down on somebody's head, if they went on like that and it was drawn in by no more than
-## this share of what's possible.
+## Whether a hop right now, or springing out of the pit they're in, would come down on somebody's head, if they went on like
+## that and it was drawn in by no more than this share of what's possible.
 static func gets(body: Fighter, rival: Fighter, share: float) -> bool:
-	var time := _onto(body, HOP, rival)
+	var gap := body.stage.delta(body.center(), rival.center())
+	var pit := body.stage.relief.pit_at(body.center()) if sunk(body) else null
+	var time := _onto(body, _lift(body, pit, gap.normalized(), TOP) if pit else HOP, rival)
 	if time < 0.0:
 		return false
-	var gap := body.stage.delta(body.center(), rival.center()) + rival.velocity * time
+	gap += rival.velocity * time
 	return gap.length() - Fighter.SPEED * time < share * (HOMES + HOMES_HIGH * maxf(0.0, body.height - rival.height))
 
 
@@ -343,14 +392,24 @@ static func above(body: Fighter, low: float) -> float:
 	return maxf(0.0, body.height + pace * pace / (2.0 * Fighter.GRAVITY) - low - TOP)
 
 
-## Where they come down if nobody gets in the way, or INF while they're on their feet, dashing or knocked down.
+## Where they come down if nobody gets in the way, or INF while they're on their feet, dashing or knocked down. Over a pit it's
+## there even for whoever is knocked down, because that shows them when to press Jump.
 static func touchdown(body: Fighter) -> Vector2:
-	if body.ground or maxf(body.dash, maxf(body.hang, body.daze)) > 0.0:
+	if body.ground or maxf(body.dash, body.hang) > 0.0:
 		return Vector2.INF
+	if body.daze > 0.0:
+		return body.center() if body.stage.relief.pit_at(body.center()) else Vector2.INF
 	var spot := body.center()
 	for i: int in 3:
 		spot = body.center() + body.velocity * maxf(0.0, _until(body, body.stage.relief.under(spot)))
 	return body.stage.wrap_point(spot)
+
+
+## Seconds until whoever is falling into a pit is at its bottom, or INF if nothing like that is about to happen.
+static func plunges(body: Fighter) -> float:
+	if body.ground or maxf(body.dash, body.hang) > 0.0 or not body.stage.relief.pit_at(body.center()):
+		return INF
+	return maxf(0.0, _until(body, body.stage.relief.under(body.center())))
 
 
 static func _stop(body: Fighter) -> void:
@@ -433,6 +492,7 @@ static func stand(body: Fighter) -> void:
 	body.ground = body._perch
 	if sunk(body):
 		body.knee = maxf(body.daze, body.reel) + (FOOTING if hard else 0.0)
+		body._late = LATE if hard else 0.0
 
 
 ## The canyon falls over or gets up, so they let go of the ground. When it falls it drops away under them.
@@ -443,6 +503,8 @@ static func let_go(body: Fighter) -> void:
 	body.rising = 0.0
 	body.ground = null
 	body.wall = 0.0
+	body.braced = INF
+	body._late = 0.0
 	body.heading = Vector2(body.facing, 0)
 	if body.stage.lies:
 		hang(body)

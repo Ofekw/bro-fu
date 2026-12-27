@@ -113,6 +113,8 @@ const SPARED := 3.0
 const PANIC := 9.0
 # Somebody who comes running does harm this long before they're there.
 const ARM := 0.2
+# How long before it comes down in a pit it presses Jump, to spring straight out again.
+const KIP := 0.05
 
 var _dice := RandomNumberGenerator.new()
 var _habits: Habits
@@ -186,6 +188,13 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_trap = _find_trap(_rival) if _rival else Vector2.ZERO
 		if _rival and _move == Move.NONE:
 			_way = _best_way(game, body)
+	var plunge := Slopes.plunges(body)
+	if plunge <= KIP and plunge + dt > KIP and _dice.randf() < _habits.kips:
+		seat.button(Controls.JUMP, true)
+	if Slopes.poised(body):
+		_move = Move.NONE
+		seat.motion(_springs(body), false)
+		return
 	if body.daze > 0.0 or body.lock > 0.0:
 		_move = Move.NONE
 		seat.motion(Vector2.ZERO, false)
@@ -228,6 +237,13 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			if rest.length() < NEXT:
 				_way = rest.normalized()
 	seat.motion(_skirts(body, seat), false)
+
+
+# Which way it springs out of a pit: onto its rival's head if it gets there, or else where it wants to be anyway.
+func _springs(body: Fighter) -> Vector2:
+	if _rival and Slopes.gets(body, _rival, SURE):
+		return Slopes.towards(body, _rival).normalized()
+	return _way if _way else body.heading
 
 
 func _among(span: Vector2) -> float:

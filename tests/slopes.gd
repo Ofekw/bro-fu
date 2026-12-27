@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_check_slide()
 	_check_fists()
 	_check_pits()
+	_check_kips()
 	_check_pit_swords()
 	_check_rim()
 	_check_left_alone()
@@ -515,6 +516,73 @@ func _check_pits() -> void:
 	var newcomer := Fighter.new(1, 1, MIDDLE + Vector2(20, 5), _game.arena)
 	if _game.arena.relief.pit_at(newcomer.center()) or newcomer.height != 0.0:
 		_fail("Somebody starts in a pit, at %s" % _game.arena.delta(MIDDLE, newcomer.center()))
+
+
+# Whoever presses Jump just as they reach the bottom of a pit springs straight out of it the way they steer, dazed or not, and
+# onto a head if there is one. They have one try. Too soon, too late or by hammering it they stay down there.
+func _check_kips() -> void:
+	for keys: bool in [false, true]:
+		var lands := _knock_in([], keys)
+		for case: Array in [["just before", [-6], true], ["too soon before", [-14], false], ["just after", [4], true],
+				["too long after", [10], false], ["again and again around", range(-20, 20, 4), false]]:
+			_knock_in(case[1].map(func(tick: int) -> int: return lands + tick), keys)
+			var body := _game.fighters[1]
+			var off := _game.arena.delta(MIDDLE + Vector2(30, 0), body.center())
+			if _said.count(&"kip") != int(case[2]) or Slopes.sunk(body) == case[2] or (case[2] and (off.y < Relief.PIT or absf(off.x) > 13.0)):
+				_fail("With Jump %s they reach the bottom of a pit they spring out %d times and are at %s then, %.0f px high" \
+						% [case[0], _said.count(&"kip"), off, body.height])
+	var lands := _knock_in([])
+	_knock_in([lands - 3], false, Vector2.LEFT)
+	_ticks(20)
+	if &"boop" not in _said or _game.fighters[0].daze <= 0.0:
+		_fail("Out of a pit they don't spring onto the head of whoever has punched them in")
+	# Computers do it as well, and the better they are the more often.
+	var sprung := [0, 0]
+	for key: int in 16:
+		for skill: int in [Rules.Skill.CHILLER, Rules.Skill.CRACKED]:
+			_knock_in([], false, Vector2.ZERO, Cpu.new(key, 1, skill))
+			sprung[int(skill == Rules.Skill.CRACKED)] += _said.count(&"kip")
+	if sprung[0] > 6 or sprung[1] < 11:
+		_fail("Of 16 times CHILLER springs out of a pit %d times and CRACKED %d times" % sprung)
+
+
+# Punch the second one into a pit. From the blow on they press Jump in these ticks and steer this way, unless a computer plays
+# for them. Returns the tick they reach the bottom in. It's a third of a second after that when this ends.
+func _knock_in(presses: Array, keys := false, way := Vector2.DOWN, brain: Cpu = null) -> int:
+	_pair(Vector2(-75, 0), Vector2(-28, 0))
+	_dig_pit(Vector2(30, 0))
+	_game.fighters[0].sword.drop(MIDDLE + Vector2(-300, 200))
+	_aim(0)
+	_press(0, Controls.ATTACK)
+	var body := _game.fighters[1]
+	var seat := _game.controls.seats[1]
+	if keys or brain:
+		seat.assign(Controls.WASD if keys else Controls.CPU)
+	for tick: int in 30:
+		if body.daze <= 0.0:
+			_ticks(1)
+	if keys:
+		_key(KEY_S, true)
+	elif not brain:
+		_steer(1, way)
+	var lands := -1
+	for tick: int in 110:
+		if brain:
+			brain.drive(STEP, _game, body, seat)
+		elif tick in presses and keys:
+			_key(KEY_SPACE, true)
+			_key(KEY_SPACE, false)
+		elif tick in presses:
+			_press(1, Controls.JUMP)
+		_ticks(1)
+		if lands < 0 and &"tumble" in _said:
+			lands = tick
+		if lands < 0 and body.daze > 0.0 and body.landing.is_finite() != (_game.arena.relief.pit_at(body.center()) != null):
+			_fail("Whoever is punched into a pit sees where they come down only %s" % ("before it" if body.landing.is_finite() else "after it"))
+			break
+		if lands >= 0 and tick >= lands + 20:
+			break
+	return lands
 
 
 # From down in a pit nobody can slash, throw or get hold of their sword. Whoever is up at its edge gets at them, and so does

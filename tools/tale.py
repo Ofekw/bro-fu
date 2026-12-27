@@ -120,6 +120,8 @@ def tell(events):
             text = "that leaves a pit in the ground"
         elif kind == "tumble":
             text = f"{name(who)} falls into a pit"
+        elif kind == "kip":
+            text = f"{name(who)} presses Jump just as they land in it and springs straight out again"
         elif kind == "world":
             if row["world"] in WORLDS:
                 turned = row["world"]

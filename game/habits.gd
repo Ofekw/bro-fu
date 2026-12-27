@@ -68,6 +68,8 @@ const TABLE := {
 	&"answers": [[0.7, 0.15, 0.1, 0.05], [0.4, 0.2, 0.2, 0.2], [0.2, 0.25, 0.25, 0.3]],
 	# And whether they do any of that about somebody's boots over their head.
 	&"looks_up": [false, false, true],
+	# How often they press Jump just as they come down in a pit, to spring straight out of it.
+	&"kips": [0.1, 0.35, 0.9],
 	# How often they call a sword they've thrown back instead of running for it.
 	&"recalls": [0.05, 0.4, 1.0],
 }
@@ -97,6 +99,7 @@ var ambles: bool
 var jolly: bool
 var answers: Array
 var looks_up: bool
+var kips: float
 var recalls: float
 
 ## How much longer they don't know where their own sword is.

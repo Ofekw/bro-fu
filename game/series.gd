@@ -25,7 +25,7 @@ const MODE_NAMES := Rules.MODE_NAMES
 enum Phase { READY, PLAY, RESULT, DONE }
 # What the canyon does on a map: it stands, falls onto its back in the middle of the fight, or lies on it from the start.
 enum Plan { STAND, FALL, LIE }
-const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp", &"dive", &"thud"]
+const MOVES := [&"", &"jump", &"flip", &"kick", &"dash", &"land", &"launch", &"warp", &"dive", &"thud", &"kip"]
 const WARNING := 19.0
 const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
