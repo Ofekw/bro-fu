@@ -7,6 +7,7 @@ import { along, throat } from "../voices.mjs";
 import { bro } from "./brofu.mjs";
 
 // Their mouths. A search found the numbers, as it did for the Bro-Fu's (see brofu.mjs, which says what they mean).
+// Major Broblem shouts, so his jaw hangs open and his voice is all edge. `cry` is how much lower his sobs begin.
 export const MOUTHS = {
   chosen: {
     hz: 116, pop: 0.273, push: 1.59, lips: 0.0467, hum: 0.158, curl: 0.0522, glide: 0.0843,
@@ -17,8 +18,8 @@ export const MOUTHS = {
     r: [373, 1270, 1340, 0.444], o: [668, 954, 2700], shut: [435, 620], q: [8.25, 11, 8.76], bright: [0.631, 0.769, 0.281], width: 0.0502, breath: 0.281, jitter: 0.00392,
   },
   broblem: {
-    hz: 165, pop: 0.287, push: 2.39, lips: 0.0193, hum: 0.0633, curl: 0.0472, glide: 0.0663, rough: 0.323,
-    r: [425, 1110, 1470, 0.74], o: [499, 1200, 2480], shut: [348, 682], q: [7.7, 13.1, 14.5], bright: [0.957, 0.296, 0.4], width: 0.056, breath: 0.376, jitter: 0.02,
+    hz: 180, cry: 0.895, pop: 0.102, push: 3.67, lips: 0.03, hum: 0.03, curl: 0.0736, glide: 0.0834, rough: 0.305,
+    r: [576, 1350, 1770, 0.9], o: [788, 1100, 2740], shut: [371, 833], q: [3.82, 7.35, 14.5], bright: [1.5, 2.52, 0.47], width: 0.0363, breath: 0.7, jitter: 0.00497,
   },
   bro800: {
     hz: 82.41, pop: 0.9, push: 2.91, lips: 0.0255, hum: 0.126, curl: 0.0705, glide: 0.0673, can: 0.382, late: 0.00309,
@@ -140,9 +141,9 @@ function closes(random, who) {
 
 const rasp = who => ({ ...who, rough: t => who.rough * rise(t - 0.07, 0.12) });
 
-/** "BROOO!" */
+/** "BROOOOO!" */
 export function roar(random, who, k = 0) {
-  const [long, top] = [[0.5, 1.1], [0.42, 1.18], [0.6, 1.05]][k], pitch = along([[0, 0.8], [0.09, 1], [0.45 * long, top], [long, 0.74]]);
+  const [long, top] = [[0.64, 1.12], [0.56, 1.2], [0.76, 1.06]][k], pitch = along([[0, 0.78], [0.1, 1], [0.45 * long, top], [0.75 * long, 0.96 * top], [long, 0.7]]);
   return bro(random, rasp(who), long, t => who.hz * pitch(t), t => rise(long - t, 0.14));
 }
 
@@ -166,7 +167,7 @@ export function sobs(random, who, k = 0) {
   points.push([long, 0.42 * high]);
   // His voice shuts before every sob, and a breath bursts it open.
   const pitch = along(points), open = t => starts.reduce((all, s) => all * (t < s - 0.05 || t > s + 0.035 ? 1 : Math.max(rise(s - 0.02 - t, 0.03), rise(t - s, 0.035))), 1);
-  const said = bro(random, { ...who, rough: t => who.rough * rise(word - t, 0.02) }, long, t => who.hz * pitch(t) * (1 + 0.035 * Math.sin(41 * t) * rise(t - long + 0.3, 0.1)), t => open(t) * rise(long - t, 0.2));
+  const said = bro(random, { ...who, rough: t => who.rough * rise(word - t, 0.02) }, long, t => who.cry * who.hz * pitch(t) * (1 + 0.035 * Math.sin(41 * t) * rise(t - long + 0.3, 0.1)), t => open(t) * rise(long - t, 0.2));
   const puffs = make(long, t => {
     const x = random.noise() * starts.reduce((all, s) => all + rise(t - s + 0.03, 0.02) * fall(t - s, 0.03), 0);
     return breath.step(x, who.o[0] * 1.2, 2).band + 0.6 * wide.step(x, who.o[1] * 1.5, 1.5).band;
@@ -223,7 +224,7 @@ export default [
   ...takes("says_brotocol_ko", 3, (random, k) => notes(random, brotocol, k)),
   ...takes("says_brotocol_robbed", 2, (random, k) => looks(random, brotocol, k)),
   ...takes("says_brotocol_win", 1, random => closes(random, brotocol)),
-  ...takes("says_broblem_ko", 3, (random, k) => echoed(roar(random, broblem, k), 0.36, 1)),
+  ...takes("says_broblem_ko", 3, (random, k) => echoed(roar(random, broblem, k), 0.46, 1)),
   ...takes("says_broblem_robbed", 2, (random, k) => sobs(random, broblem, k)),
   ...takes("says_broblem_win", 1, random => echoed(pounds(random, broblem))),
   ...takes("says_bro800_ko", 2, (random, k) => works(random, bro800, [[0.12, 0.1, 190], [0.16, 0.07, 170]][k])),
