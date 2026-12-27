@@ -47,6 +47,7 @@ func _initialize() -> void:
 	_check_copies()
 	_check_fall()
 	_check_computers()
+	_check_hunt()
 	_check_matches()
 	quit(int(_failed))
 
@@ -395,6 +396,41 @@ func _check_computers() -> void:
 		_pair(Vector2(-150, 0), Vector2(150, 0), rocks)
 		if Slopes.clear(_game.fighters[0], _game.fighters[1]) == blocked or not Slopes.clear(_game.fighters[1], _game.fighters[0]):
 			_fail("With%s a cliff in the way they get it wrong whether a throw would get there" % ("" if blocked else "out"))
+
+
+# Whoever stands there without a sword doesn't for long. No computer slashes at somebody it can't hurt yet, and none gets
+# caught by the walls while it's busy.
+func _check_hunt() -> void:
+	var slowest := 0.0
+	for key: int in 12:
+		_pair(Vector2(-130, 0), Vector2(130, 0))
+		_game.elapsed = 5.0
+		var brain := Cpu.new(key, 0)
+		var rival := _game.fighters[1]
+		rival.sword.drop(MIDDLE + Vector2(420, 0))
+		rival.protection = 0.8
+		var ticks := 0
+		while rival.hp > 0 and ticks < 300:
+			ticks += 1
+			var safe := rival.protection > 0.2
+			brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+			_ticks(1)
+			if safe and &"slash" in _said:
+				_fail("Seed %d: a computer slashes at somebody it can't hurt for another %.1f s" % [key, rival.protection])
+				break
+		slowest = maxf(slowest, ticks * STEP)
+	if slowest > 2.5:
+		_fail("A computer takes %.1f s to get somebody without a sword who just stands there" % slowest)
+	var caught := 0
+	for key: int in 12:
+		_pair(Vector2(-460, 0), Vector2(-300, 60))
+		_game.elapsed = 20.0
+		var brains := _brains(key)
+		while _game.phase == Series.Phase.PLAY:
+			_think(brains)
+		caught += int(_game.fighters.any(func(body: Fighter) -> bool: return body.ko_how == &"walls"))
+	if caught > 1:
+		_fail("The walls get somebody in %d of 12 duels" % caught)
 
 
 # Everybody's a computer from here on.
