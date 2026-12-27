@@ -610,6 +610,8 @@ var _blow := 0.0
 var _lock := 0.0
 var _awe := 0.0
 var _quiet := false
+# What the slashes that have just got to somebody sounded like. What comes of them shows a little later, and then it's silent.
+var _touched: Array[StringName] = []
 # How much longer the clock has the word.
 var _clear := 0.0
 # How loud the loudest of what has just been played still is, and how much softer whatever is happening right now is.
@@ -889,7 +891,8 @@ func set_volumes(music: float, effects: float) -> void:
 
 func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> void:
 	# Whoever could be heard being knocked down can be heard landing, and after a canyon that falls over everybody can.
-	var soft := kind != &"ko" and _aloft <= 0.0 and not _down.has(actor) and _among_computers(actor, target, at)
+	var kills := kind == &"ko" or kind == &"touch" and value
+	var soft := not kills and _aloft <= 0.0 and not _down.has(actor) and _among_computers(actor, target, at)
 	_soft = AMONG_DB if soft else 0.0
 	if not soft or kind not in UNSEEN:
 		_tell(kind, actor, target, at, value)
@@ -1309,13 +1312,23 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_drop(_blade("here", _fighter(actor).own)) # If they've asked for it, that's the answer.
 			_soon(kind, at, CRASH_DB if _boom > 0 else 0.0, minf(Perks.BLAST / value, 1.0))
 			_boom = CRASH_TIME
-		&"clash" when value == 1: _lock_blades(at)
+		&"touch":
+			_touched.append(&"cut" if value else &"disarm")
+			_soon(_touched[-1], at)
+			if not value:
+				_make_way()
+		# If they slash back at the last moment, that breaks off what it sounded like until then.
+		&"clash" when value == 1:
+			for cue: StringName in _touched:
+				_break_off(cue)
+			_lock_blades(at)
 		&"clash" when value == 2:
 			_make_way()
 			_soon(&"clash_bang", at, MIDAIR_DB)
 		&"disarm":
-			_make_way()
-			_soon(kind, at)
+			if kind not in _touched:
+				_make_way()
+				_soon(kind, at)
 			_lose(target, at)
 			var complains := (_sulk <= 0.0 or _itches(target)) and _silent_for(QUIET_FOR)
 			if complains and target in _series.controls.humans() and _quip(target, "robbed", ROBBED_WAIT, _spot(at)):
@@ -1346,9 +1359,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		# It spits them right out again, so its answer breaks off, and nobody has to get up any more.
 		&"kip":
 			_down.erase(actor)
-			for voice: AudioStreamPlayer2D in _groups[&"duel"]:
-				if voice.playing and voice.stream.resource_path.get_file().begins_with("tumble"):
-					_held[voice] = func() -> bool: return false
+			_break_off(&"tumble")
 			_soon(kind, at)
 		&"pit": _soon(kind, at, 0.0, 1.0, SLIDE)
 		# The bang has its hole in it.
@@ -1363,10 +1374,18 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				_bored[actor] = _series.elapsed
 				_soon(&"bore", at, 0.0, _size(sword.owner))
 		&"ko" when _series.how in [&"slash", &"sword"]:
-			_soon(&"cut", at)
+			if &"cut" not in _touched:
+				_soon(&"cut", at)
 			return false
 		_: return false
 	return true
+
+
+# Lets go of what a sword or a pit is just sounding like, because something else has come of it.
+func _break_off(cue: StringName) -> void:
+	for voice: AudioStreamPlayer2D in _groups[&"duel"]:
+		if voice.playing and voice.stream.resource_path.get_file().begins_with(cue):
+			_held[voice] = func() -> bool: return false
 
 
 func _blade(kind: String, sword: Sword) -> StringName:
@@ -1672,6 +1691,7 @@ func _forget() -> void:
 	_lock = 0.0
 	_awe = 0.0
 	_quiet = false
+	_touched.clear()
 	_top = SILENT_DB
 	_pieces = 0
 	_boom = 0.0
@@ -2055,6 +2075,8 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		# What's still to come waits for as long as the picture stands still.
 		var moved := 0.0 if series and series.freeze > 0.0001 else dt
 		_quiet = _quiet and not moved
+		if moved:
+			_touched.clear()
 		_hush = maxf(0.0, _hush - dt)
 		if _lock <= 0.0 and not _quiet:
 			_thaw()
@@ -2100,9 +2122,12 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		# They've been cut, but they only burst once the picture moves on. A bang goes on for all that.
 		if _kills and moved:
 			_kill()
-		elif _kills and not _quiet and not _burning():
-			_quiet = true
-			_silence(series.freeze)
+		elif (_kills or &"cut" in _touched) and not _burning():
+			if not _quiet:
+				_quiet = true
+				_silence(series.freeze)
+			# It stands still a little longer once they're dead.
+			_music.rest(series.freeze)
 	_music.tick(dt, series, paused)
 
 

@@ -989,7 +989,7 @@ func _fence(body: Fighter, act: Act, dt: float) -> void:
 		_regained = REGAINED
 	elif body.lock > 0.0:
 		# Blade to blade, straight in front, and both of them push.
-		swipe = (0.40 if Perk.DOUBLE in _kit and not _two else 0.53) + 0.02 * sin(body.lock * 200.0)
+		swipe = (0.21 if Perk.DOUBLE in _kit and not _two else 0.31) + 0.02 * sin(body.lock * 200.0)
 		_slip = 0.0
 		_facing = body.swing
 		_spent = 0.0
@@ -1064,9 +1064,14 @@ func _slash_age(body: Fighter, dt: float) -> float:
 	return age if _slashes else -1.0
 
 
-# Whether his slash has hit this one since the last moment.
+# Whether his slash has hit this one since the last moment. It gets to them first and stands still there, and if they die of it,
+# that's another hit.
 func _strikes(body: Fighter, rival: Fighter) -> bool:
-	return not _cut & 1 << rival.id and body.sword.has_cut(rival.id) and rival.stage == body.stage and is_instance_valid(_crowd[rival])
+	return not _cut & _mark(rival) and body.sword.has_cut(rival.id) and rival.stage == body.stage and is_instance_valid(_crowd[rival])
+
+
+static func _mark(rival: Fighter) -> int:
+	return 1 << (2 * rival.id + int(rival.hp <= 0))
 
 
 func _join(body: Fighter) -> void:
@@ -1086,7 +1091,7 @@ func _find_struck(body: Fighter, age: float, dt: float) -> void:
 	for rival: Fighter in _crowd:
 		if not _strikes(body, rival):
 			continue
-		_cut |= 1 << rival.id
+		_cut |= _mark(rival)
 		var way := body.stage.delta(body.center(), rival.center())
 		# The rules don't care who's jumping there, but it's a long way in the picture.
 		var high := Relief.RISE * (rival.height - body.height) if body.stage.lies else 0.0
