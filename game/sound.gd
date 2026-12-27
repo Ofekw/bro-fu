@@ -363,12 +363,14 @@ const SHED_WAIT := 0.6
 const NOON := 1.0
 # Everybody goes by the clock and its bell. A kill and what somebody has to say about it, news and swords on their way home
 # may come close to them. Everything else steps back, even if it has only just begun, and what starts up to this long after
-# them is softer. They're louder when the band plays on behind them.
+# them is softer. If the band plays on behind them, the first two ticks are only taps that nobody has to step back for, and
+# the last one and the bell are louder.
 const CLOCK: Array[StringName] = [&"clack", &"tock_low", &"tock_high", &"toll"]
 const BIG: Array[StringName] = [&"kill", &"says", &"prize", &"world", &"flight"]
 const CLEAR := 0.2
 const CLEAR_DB := -6.0
 const LONE_DB := 3.0
+const TAP_DB := -3.0
 # How long it takes to pull the golden sword out of the rock.
 const POPS := 0.15
 # A sword on its way through rock growls this often. If one starts to hum this soon after another, nobody needs to hear both.
@@ -742,7 +744,7 @@ func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStre
 	var plan := _plan(cue)
 	var loud := _level(plan, lift)
 	if _series and _series.rules.swords:
-		var strikes := cue in CLOCK
+		var strikes := cue in CLOCK and lift >= 0.0
 		if _clear > 0.0 and not strikes and plan[0] not in BIG and cue != &"cut":
 			loud = minf(loud, plan[1] + lift + PLACED_DB + CLEAR_DB)
 		if (plan[0] in LITTLE or plan[0] in SMALL) and loud < _top - DROWNS:
@@ -2000,8 +2002,8 @@ func _play_due(dt: float) -> void:
 
 
 # Wooden blocks count a map in, and the last seconds of a timed one out. Without that, a clock ticks away the last seconds
-# before sudden death in a sword fight, or only the very last one if the band doesn't stop for it. With guns the horn goes
-# again.
+# before sudden death in a sword fight. If the band doesn't stop for it, it only taps along until the very last one. With guns
+# the horn goes again.
 func _count() -> void:
 	match _series.phase:
 		Series.Phase.READY:
@@ -2013,11 +2015,12 @@ func _count() -> void:
 		Series.Phase.PLAY when _series.timed or _series.rules.swords:
 			var left := _seconds_left(_series.elapsed)
 			var waits := _series.timed or _music.waits()
-			if left < _seconds_left(_elapsed) and left in ([1, 2, 3] if waits else [1]):
-				var second := play(&"clack" if _series.timed else &"tock_low" if left == 2 else &"tock_high", CENTRE, 0.0 if waits else LONE_DB)
+			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
+				var lift := 0.0 if waits else LONE_DB if left == 1 else TAP_DB
+				var second := play(&"clack" if _series.timed else &"tock_low" if left == 2 else &"tock_high", CENTRE, lift)
 				if second:
 					_safe[second] = INF
-				if not waits:
+				if not waits and left == 1:
 					_music.dip(1.0 + NOON)
 		Series.Phase.PLAY:
 			if _elapsed < _series.sudden and _series.elapsed >= _series.sudden:

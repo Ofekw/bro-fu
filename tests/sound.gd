@@ -1317,6 +1317,13 @@ func _noon() -> void:
 					_fail("%s after %s, %s is this much louder: %.1f" % ["Some time" if later else "Right", strike, news, by])
 			for i: int in ceili(Sound.CLEAR / STEP) + 1:
 				ears.tick(STEP, duel.game)
+		# A tap is only there to keep time.
+		var slash := ears.play(&"slash_deep")
+		var loud := slash.volume_db
+		ears.play(strike, Sound.CENTRE, Sound.TAP_DB)
+		var next := ears.play(&"slash_deep")
+		if slash.volume_db != loud or next.volume_db != loud:
+			_fail("A tap of %s takes a slash from %.1f to %.1f dB, and the next one is at %.1f" % [strike, loud, slash.volume_db, next.volume_db])
 		ears.free()
 
 	# As long after that as between two ticks everybody is back at once, on the first beat of a phrase and on top of the rock.
@@ -1353,9 +1360,9 @@ func _noon() -> void:
 			_fail("After the bell and %s they come back at %s on beat %.2f" % [story, heard[back], beats[back]])
 		ears.free()
 
-	# All that is for a match's first sudden death and for any that could settle it. For the others the band only takes a step
-	# back at the last tick, and that and the bell are louder. After the bell it's in front again on a beat, with the closing
-	# layer and on top of the rock.
+	# All that is for a match's first sudden death and for any that could settle it. For the others the clock taps along until
+	# the last tick, where the band takes a step back, and that and the bell are louder. After the bell it's in front again on a
+	# beat, with the closing layer and on top of the rock.
 	for story: String in ["the next one", "a fall", "match point", "a new match", "one that never came"]:
 		duel = Duel.new(root, 600)
 		ears = duel.ears
@@ -1385,18 +1392,20 @@ func _noon() -> void:
 				dips.append(music.get(&"_dip"))
 		var all := Vector4(1, 1, 0, 0)
 		var lone := story in ["the next one", "a fall"]
-		if ears.lifts != ({&"tock_high": [Sound.LONE_DB], &"toll": [Sound.LONE_DB]} if lone else {&"tock_high": [0.0, 0.0], &"tock_low": [0.0], &"toll": [0.0]}):
-			_fail("Sudden death again, with %s: the clock and the bell are this much louder: %s" % [story, ears.lifts])
+		var tap := Sound.TAP_DB if lone else 0.0
+		var last := Sound.LONE_DB if lone else 0.0
+		if ears.told != {&"tock_high": [60, 180], &"tock_low": [120], &"toll": [240]} or ears.lifts != {&"tock_high": [tap, last], &"tock_low": [tap], &"toll": [last]}:
+			_fail("Sudden death again, with %s: the clock and the bell strike at %s and are this much louder: %s" % [story, ears.told, ears.lifts])
 		if not lone:
-			if ears.told != {&"tock_high": [60, 180], &"tock_low": [120], &"toll": [240]} or heard.slice(80, 295).any(func(one: Vector4) -> bool: return one != Vector4.ZERO):
-				_fail("After %s nobody stops for sudden death: %s, %s" % [story, ears.told, heard[170]])
+			if heard.slice(80, 295).any(func(one: Vector4) -> bool: return one != Vector4.ZERO):
+				_fail("After %s nobody stops for sudden death: %s" % [story, heard[170]])
 		else:
 			var before := Vector4(db_to_linear(Music.FLOAT_DB), 0, 0, 1) if story == "a fall" else all
 			var front := dips.find(0.0, 180)
 			var beat: float = 60.0 / Music.TEMPOS[music.get(&"_song")] / STEP
 			var closes := heard.find_custom(func(one: Vector4) -> bool: return one.z > 0.0, 60)
-			if ears.told != {&"tock_high": [180], &"toll": [240]} or dips[178] or not dips[181] or front not in range(299, 302 + ceili(beat)):
-				_fail("Sudden death again, with %s: %s, and the band steps back until tick %d" % [story, ears.told, front])
+			if dips[178] or not dips[181] or front not in range(299, 302 + ceili(beat)):
+				_fail("Sudden death again, with %s: the band steps back too soon (%s), or until tick %d" % [story, dips[178], front])
 			elif not heard[239].is_equal_approx(before) or not heard[339].is_equal_approx(all + Vector4(0, 0, db_to_linear(Music.CLOSE_DB), 0)) or absi(closes - front) > 3:
 				_fail("Sudden death again, with %s: first %s, then %s, and the closing layer from tick %d on, not %d" % [story, heard[239], heard[339], closes, front])
 		ears.free()
