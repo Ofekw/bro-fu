@@ -2790,7 +2790,6 @@ func _turning_card() -> void:
 	_open_air(0, false, true)
 	var bout := game.series
 	var blades := Main.Blades.new()
-	blades.in_3d = true
 	game.add_child(blades)
 	blades.set_process(false) # Only works once it's in the tree.
 	blades.show_match(bout)
