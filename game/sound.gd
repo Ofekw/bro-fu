@@ -144,6 +144,10 @@ const MIX := {
 	&"stomp": [&"fist", -5.0, 0.04],
 	&"thud": [&"fist", -7.0, 0.04],
 	&"plop": [&"fist", -8.0, 0.04],
+	# A pit in a canyon that's lying down is one huge clay pot. It answers whoever comes down in it, and a new one is only
+	# just finished.
+	&"tumble": [&"duel", -5.0, 0.03],
+	&"pit": [&"blast", -10.0, 0.03],
 	# A head that has been knocked off is a jack-in-the-box on its way home. It hops all the time, so only
 	# just, and coming home is the best news there is.
 	&"pop": [&"head", -5.0, 0.03],
@@ -490,6 +494,8 @@ const SILENT_DB := -50.0
 # Big rocks that break up and dynamite that goes off this close together have to share the room.
 const CRASH_TIME := 0.3
 const CRASH_DB := -3.0
+# The rock slides into a new pit once the bang that has torn it open is almost over.
+const SLIDE := 0.35
 # Two rivals down within this long were one good move, and the clap comes this long after it.
 const TOGETHER := 0.5
 const CLAP_WAIT := 0.34
@@ -1267,6 +1273,11 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"land" when _down.get(actor, true) == false:
 			_down[actor] = true
 			_soon(&"flop", at)
+		# Whoever comes down in a pit, everybody should look there.
+		&"tumble":
+			_drop("flop")
+			_soon(kind, at, -_soft)
+		&"pit": _soon(kind, at, 0.0, 1.0, SLIDE)
 		# The bang has its hole in it.
 		&"dig" when _boom > 0 or at == _bulb: pass
 		&"dig" when value == Sword.BITE and _fighter(actor).slashing(): _dig(at, value, DIRT_DB)

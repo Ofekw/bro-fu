@@ -43,6 +43,7 @@ const FELT := {
 	&"ping": [NOTHING, TAP],
 	&"knock": [TAP, KICK],
 	&"boop": [TAP, SQUASH],
+	&"tumble": [KNOCK, NOTHING],
 	&"butt": [KNOCK, KNOCK],
 	&"clonk": [TAP, KNOCK],
 	&"punt": [TAP, KNOCK],

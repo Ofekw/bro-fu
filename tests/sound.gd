@@ -129,6 +129,7 @@ func _run() -> void:
 	_blade()
 	_cuts()
 	_boops()
+	_pits()
 	_calm()
 	_words()
 	_noon()
@@ -929,6 +930,38 @@ func _boops() -> void:
 		if ears.when(&"ko_blow") or ears.when(&"cut") or ears.when(&"windup"):
 			_fail("Nobody has died, but it sounds like it: %s" % ears.told)
 		ears.free()
+
+
+# A pit in a canyon that's lying down answers whoever comes down in it, instead of their backside if they've been punched,
+# and as loud for a computer far away as for anybody. A new one can be heard after its bang, but not that it was dug.
+func _pits() -> void:
+	for punched: bool in [false, true]:
+		var duel := Duel.new(root, 600)
+		var ears := duel.ears
+		duel.game.controls.seats[1].source = Controls.CPU
+		if punched:
+			ears.event(&"knock", 0, 1, Stage.MIDDLE, 0)
+		for i: int in 30:
+			ears.tick(STEP, duel.game)
+		ears.event(&"land", 1, -1, Stage.MIDDLE, 0)
+		ears.event(&"tumble", 1, -1, Stage.MIDDLE, 0)
+		ears.now += 1
+		ears.tick(STEP, duel.game)
+		if ears.when(&"tumble") != [ears.now] or ears.lifts[&"tumble"] != [0.0] or ears.when(&"flop"):
+			_fail("Somebody who %s comes down in a pit with %s, this much louder: %s" % ["was punched" if punched else "jumped", ears.told, ears.lifts])
+		ears.free()
+
+	var duel := Duel.new(root, 600)
+	var ears := duel.ears
+	var slides := 1 + ceili(Sound.SLIDE / STEP - 0.01)
+	for deed: Array in [[&"boom", Perks.BLAST], [&"dig", 48], [&"pit", 44]]:
+		ears.event(deed[0], 0, -1, Stage.MIDDLE, deed[1])
+	for i: int in slides + 5:
+		ears.now += 1
+		ears.tick(STEP, duel.game)
+	if ears.when(&"boom") != [1] or ears.when(&"pit") != [slides] or ears.told.keys().any(func(cue: StringName) -> bool: return cue.begins_with("dig")):
+		_fail("A bang that tears a pit open sounds like %s, not like rock that slides in on tick %d" % [ears.told, slides])
+	ears.free()
 
 
 # In a sword fight whatever matters most wins. Something small isn't heard under a bang, whatever starts pushes back what's

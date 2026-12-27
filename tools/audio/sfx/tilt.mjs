@@ -1,7 +1,9 @@
 // The canyon falls onto its back, away from the camera, and later it gets up again. It's a drawbridge the size of a
 // cliff: a chain that takes the strain, runs out and drops it flat, and a winch that hauls it up until the latch
 // catches. Everyone hangs in the air meanwhile and nothing else can happen, so there's room for all of it.
-import { RATE, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing } from "../dsp.mjs";
+import {
+  RATE, add, blank, blend, convolve, drive, filter, Filter, fall, make, mix, pair, pink, place, ring, rise, scale, shape, swing, turning,
+} from "../dsp.mjs";
 import { clunk, crack, lump, outdoors, snaps, takes, thump } from "../parts.mjs";
 import { WARNING, closer, pebbles } from "./worlds.mjs";
 
@@ -117,9 +119,43 @@ function latched(random) {
   return outdoors(out, random, { gain: 0.2, near: 0.09, slaps: 4, bright: 2800, wash: 0.4, seconds: 0.7 });
 }
 
+// --- Pits ---
+// While it lies there, a pit in it is a clay pot as big as a house: whoever comes down at the bottom makes it answer.
+
+/** A knock on its floor. The wall rings, and the air in it slides up on its way out. */
+function pot(random, hz, { wall = 1, air = 1, long = 0.6 } = {}) {
+  const out = blank(long), turn = turning(), hollow = new Filter();
+  add(out, ring(0.4, [[hz * 2.76, 0.055, 1], [hz * 4.31, 0.04, 0.8, 1], [hz * 6.9, 0.024, 0.6, 2], [hz * 10.7, 0.012, 0.45, 3]]), 0, wall);
+  const pitch = t => hz * 2 ** (0.65 * rise(t - 0.05, 0.16)), swell = t => rise(t, 0.012) * (t < 0.1 ? 1 : fall(t - 0.1, 0.1)) * rise(long - 0.02 - t, 0.05);
+  const breath = drive(make(long - 0.02, t => Math.sin(turn(pitch(t))) * swell(t)), 3, 0.6);
+  add(out, breath, 0.012, 0.8 * air);
+  return add(out, make(long - 0.02, t => hollow.step(random.noise(), 3 * pitch(t), 7).band * swell(t)), 0.012, 1.8 * air);
+}
+
+/** Somebody comes down there, and a moment later so does the pebble they took along. */
+function tumble(random, take) {
+  const out = blank(0.85), hz = [192, 176, 204][take] * random.between(0.98, 1.02);
+  add(out, thump(0.2, { floor: 96, drop: 170, sag: 20, hold: 0.006, tau: 0.024, push: 2.6 }), 0, 0.7);
+  add(out, crack(random, { low: 500, high: 5200, tau: 0.004 }), 0, 0.9);
+  add(out, pot(random, hz), 0.004, 1);
+  if (take < 2) add(out, pot(random, hz * [2.2, 2.7][take], { air: 0.3, long: 0.25 }), [0.5, 0.42][take], 0.35);
+  return out;
+}
+
+/** A blast has torn one open: the rock slides in, deeper and deeper, until the pot has a floor to knock on. */
+function pit(random) {
+  const full = 0.6, out = blank(full + 0.55), grit = pink(random), slope = new Filter();
+  add(out, make(full, t => slope.step(grit() * 1.5, mix(2700, 420, (t / full) ** 0.6), 0.9).band * rise(t, 0.03) * rise(full - t, full)), 0, 1.6);
+  for (let i = 0; i < 26; i++) {
+    const s = ((i + random()) / 26) ** 1.6;
+    add(out, clunk(random, 1900 * 0.18 ** s * random.between(0.8, 1.25), { tau: mix(0.006, 0.015, s), bright: mix(0.8, 0.2, s) }), full * s, random.between(0.6, 1.4));
+  }
+  return add(out, pot(random, 140, { long: 0.5 }), full, 0.8);
+}
+
 const clip = (name, make) => ({ name: `${name}_1`, make, dull: true });
 
 export default [
   clip("omen_tilt", coming), clip("world_tilt", falling), clip("turned_tilt", landing), ...takes("plop", 3, plop, { dull: true }),
-  clip("stand_tilt", standing), clip("stood_tilt", latched),
+  clip("stand_tilt", standing), clip("stood_tilt", latched), ...takes("tumble", 3, tumble, { dull: true }), ...takes("pit", 2, pit, { dull: true }),
 ];
