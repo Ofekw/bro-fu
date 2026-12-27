@@ -7,6 +7,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Cast = preload("res://game/cast.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Series = preload("res://game/series.gd")
+const Slopes = preload("res://game/slopes.gd")
 const Powers = preload("res://game/powers.gd")
 const Hud = preload("res://game/hud.gd")
 const Perks = preload("res://game/perks.gd")
@@ -677,7 +678,10 @@ class Late extends Cpu:
 		_queue.append({"held":_hands.held, "aim":_hands.aim, "bearing":_hands.get(&"bearing"), "stick":_hands._stick})
 		if _queue.size() <= LAG:
 			return
-		var past: Dictionary = _queue.pop_front()
+		_press(_queue.pop_front(), seat)
+
+
+	func _press(past: Dictionary, seat: Controls.Seat) -> void:
 		for i: int in CODES.length():
 			seat.button(1 << i, bool(past.held & (1 << i)))
 		seat.aim = past.aim
@@ -699,6 +703,7 @@ class Person extends Late:
 
 	# What was changed to show it that, as [whose, which variable, what it was].
 	var _real: Array[Array] = []
+	var _soon := Controls.Seat.new(Controls.CPU)
 
 	func _init(key: int, id: int) -> void:
 		super(key, id)
@@ -721,7 +726,10 @@ class Person extends Late:
 		for who: Fighter in bout.fighters:
 			if who.hp <= 0:
 				continue
-			if who == body and not who.stage.lies:
+			if who == body and who.stage.lies:
+				_runs_on(who, seat)
+				continue
+			if who == body:
 				_plays_on(who, seat)
 			else:
 				_carries_on(who, wait)
@@ -832,12 +840,41 @@ class Person extends Late:
 		_put(who, way, speed, stands, LAG * STEP)
 
 
+	# The same while the canyon lies on its back. There it really runs, hops, dashes and punches the way its hands are about to,
+	# and is put back afterwards like everybody else.
+	func _runs_on(who: Fighter, seat: Controls.Seat) -> void:
+		for mine: Dictionary in who.get_property_list():
+			if mine.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				_real.append([who, mine.name, who.get(mine.name)])
+		_real.append([who._perch, &"pos", who._perch.pos])
+		var rest := who.sword.rest
+		_soon.held = seat.held
+		for past: Dictionary in _queue:
+			_soon.pressed = 0
+			_press(past, _soon)
+			rest = maxf(0.0, rest - STEP)
+			if _soon.pressed & Controls.ATTACK and rest <= 0.0 and not who.busy:
+				rest = Sword.REST
+			if past.aim:
+				who.aim = past.aim
+			if who.ground:
+				who.prey = -1
+			who.advance(STEP, _soon, who.stage)
+			if not who.sword.in_hand() and who.stage.rules.fists:
+				who.brawl(STEP, _soon)
+		who.landing = Slopes.touchdown(who)
+		_pretend(who.sword, &"rest", rest)
+
+
 	# Show it somebody this far from where they are, on whatever they come down on until then.
 	func _put(who: Fighter, way: Vector2, speed: Vector2, stands: bool, wait: float) -> void:
 		var stage := who.stage
 		way += _slides(Vector2(who._shove, 0), wait) + _slides(who._cast_step, wait)
 		if stage.lies:
 			var spot := stage.wrap_point(who.center() + way)
+			if stands and not Slopes.sunk(who):
+				# Nobody just runs into a pit.
+				spot = stage.relief.beside(spot, Slopes.LIP)
 			_pretend(who, &"pos", spot + Vector2(0, Fighter.HALF_HEIGHT * who.down))
 			if stands:
 				_pretend(who, &"height", stage.relief.under(spot))
