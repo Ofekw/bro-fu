@@ -6,6 +6,7 @@ extends SceneTree
 const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Blade = preload("res://game/view/blade.gd")
+const Blades = preload("res://game/view/blades.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Perks = preload("res://game/perks.gd")
@@ -48,6 +49,7 @@ func _initialize() -> void:
 	_check_gifts()
 	_check_behind()
 	_check_outlines()
+	_check_colours()
 	_check_trios()
 	_game = null
 	quit(int(_failed))
@@ -715,6 +717,21 @@ func _check_outlines() -> void:
 		var drawn := Blade.sign_of(perk, Color.RED).get_aabb()
 		if maxf(drawn.position.abs()[drawn.position.abs().max_axis_index()], drawn.end.abs()[drawn.end.abs().max_axis_index()]) > 0.5 + Blade.GLOW:
 			_fail("The sign of %s doesn't fit into its circle: %s" % [Perks.NAMES[perk], drawn])
+
+
+# A sword that nobody holds is in its owner's colour, whatever's on it.
+func _check_colours() -> void:
+	var blades := Blades.new()
+	var seen := {}
+	for kit: Array in _kits():
+		for id: int in 4 if kit.size() < 2 else 0:
+			for hot: bool in [true, false]:
+				var drawn := blades._sword(kit, id, hot)
+				if seen.has(drawn):
+					_fail("P%d's sword with %s is drawn as %s" % [id + 1, _names(kit), seen[drawn]])
+				seen[drawn] = "P%d's with %s" % [id + 1, _names(kit)]
+	blades.free()
+
 
 # Every set of up to three, thrown and slashed about among rock of every kind. Nothing may break, and each of them has to
 # change something about what the other two do.

@@ -223,7 +223,8 @@ static func _length(kit: Array) -> float:
 
 # One that isn't hot only falls, and hurts nobody.
 func _sword(kit: Array, id: int, hot := true) -> ArrayMesh:
-	var key := id << 1 | int(hot)
+	# Never 0, or the first player's would be the same as somebody else's with one power-up less.
+	var key := (id + 1) << 1 | int(hot)
 	for perk: int in kit:
 		key = key << 4 | perk + 1
 	if key not in _swords:
