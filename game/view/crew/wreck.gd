@@ -41,13 +41,13 @@ const STAY_THERE := 2.2
 const SETTLE := 1.5
 # In pixels: how far back a flying piece may drift, because the rock is right behind the fight.
 const BEHIND := 12.0
-# Cut in two, the halves only slide apart for this many seconds before they fly. The picture stands still in there for a
-# moment, and they go on sliding: that's when everybody looks. How far apart they are, away from the cut and along it, in
-# units: at first, and once they've slid for so long.
-const POISED := 0.07
+# Cut in two, he's still whole in the picture of the blow itself. Then the halves only slide apart while the picture stands
+# still (see CUT_FREEZE in series.gd), because that's when everybody looks. They fly once it moves again. How many seconds they
+# slide for, and how far apart they are after that, away from the cut and along it, in units.
+const SLIDES := 0.1
 const APART := Vector2(0.36, 0.14)
-const FARTHER := Vector2(0.55, 0.28)
-const SLIDES := 0.2
+# How long a head that has just come off stays in front of everybody, and halves keep their size, in seconds.
+const POISED := 0.07
 # Where the cut is, from the hips to the head, for each of the bros. The Officer has next to no waist, so it takes a slice off
 # his chest plate.
 const WAISTLINE := [0.36, 0.5, 0.36, 0.36]
@@ -136,11 +136,13 @@ class Piece:
 	var high := 0.0
 	var rising := 0.0
 	# Half of somebody has its own material and bones, and so has a bro's head: only its bones are kept here. A half ends at a
-	# plane: a point of that, and the way from there into this half, as they were when it came off.
+	# plane: a point of that, and the way from there into this half, as they were when it came off. As long as the other half is
+	# still on it, that way is "flush" with the other's.
 	var ink: ShaderMaterial
 	var rows: PackedVector4Array
 	var cut: Vector3
 	var inward: Vector3
+	var flush: Vector3
 	# What it looks like from the side, around its middle and in pixels, y up, and which way those sides of it face that it
 	# can lie on. Two legs in a box would lie on nothing but air.
 	var outline: PackedVector2Array
@@ -187,6 +189,8 @@ var face := Vector2.INF
 var over := 0.0
 # The way the blood goes that a blade let out, in the picture and y down, or zero if none did.
 var along := Vector2.ZERO
+# The ways his blood still has to go. The gore lets it out once the picture moves, and nobody who was cut in two flies before that.
+var ways: Array[Vector2] = []
 # Which bro it was, or -1, and whether he still has on him what's going to fly out.
 var bro := -1
 var laden := false
@@ -242,6 +246,8 @@ var _veer := 0.0
 var _bro := false
 # Whether he's in his own colours from the first moment, because that's the one everybody looks at.
 var _vivid := false
+# How bloody he was already, as the shader counts it.
+var _smeared := 0.1
 # A second material, for his lower half or for the head he has lost. The rest of him keeps the body's.
 var _other: ShaderMaterial
 # The bones for that head. How pale the body is that runs on without it, from 0 to 1, and which way its arms trail, as the
@@ -302,6 +308,9 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	_rows.resize(_still.size() * 3)
 	_material = left.material
 	_vivid = style == Style.CUT or style == Style.HEADLESS and bro >= 0
+	if _vivid:
+		var worn: Variant = _material.get_shader_parameter(&"gore")
+		_smeared = maxf(0.04, worn if worn else 0.0)
 	if style == Style.CUT:
 		_material.shader = HALF
 	if _vivid:
@@ -354,7 +363,9 @@ func _fade(share: float) -> void:
 	_faded = share
 	# Some have to be known at once, and by more than their shape.
 	paint(&"cold", 0.0 if _lies else lerpf(0.0 if _vivid else DULL, 1.0, share))
-	paint(&"gore", lerpf(0.04 if _vivid else 0.10, 0.5, share))
+	# And nobody gets any bloodier while he's only just being cut in two.
+	if style != Style.CUT or _slid > 0.0:
+		paint(&"gore", lerpf(_smeared, 0.5, share))
 	if _loose:
 		_pale()
 
@@ -363,7 +374,7 @@ func _fade(share: float) -> void:
 func _pale() -> void:
 	_material.set_shader_parameter(&"dead", 0.75 * _drained)
 	_material.set_shader_parameter(&"cold", maxf(0.4 * _drained, 0.0 if _lies else _faded))
-	_material.set_shader_parameter(&"gore", lerpf(0.04, 0.5, maxf(0.4 * _drained, _faded)))
+	_material.set_shader_parameter(&"gore", lerpf(_smeared, 0.5, maxf(0.4 * _drained, _faded)))
 
 
 func _copy(mesh: ArrayMesh) -> MeshInstance3D:
@@ -664,6 +675,7 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 		one.cut = middle
 		var turned := clampf(TURNED + side * asin(clampf(out.z, -1.0, 1.0)), 0.0, 0.8)
 		one.inward = out * side * cos(turned) - near * sin(turned)
+		one.flush = out * side
 		var gone := 0
 		for bone: int in whole.bones:
 			var part := _owners[bone]
@@ -686,7 +698,6 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 		spout.at = _still[Physique.WAIST].affine_inverse() * one.cut
 		spout.out = _still[Physique.WAIST].basis.inverse() * (out * -side)
 		spout.joint = Physique.RIBS
-		spout.born = POISED
 		spouts.append(spout)
 	_holding = true
 	_broke = POISED + 0.35
@@ -699,7 +710,6 @@ func _slice(whole: Piece, left: Model.Remains) -> void:
 			legs.at = to
 			legs.ledge = _surfaces.ledge
 			legs.lying = true
-	_open(APART)
 
 
 # He knows before his legs do: he shouts, and up go his hands. That keeps his arms out of the gap, and since the near one goes
@@ -834,23 +844,29 @@ func parting() -> bool:
 	return _holding or uncorked() and clock < POISED
 
 
-# When somebody dies, the picture stands still for a moment and nothing here ticks. The halves go on sliding all the same.
+# When somebody dies, the picture stands still for a moment and nothing here ticks. The halves slide apart all the same.
 func slide(dt: float) -> void:
-	if _holding:
+	if _holding and _slid < 1.0:
 		_slide(dt)
 		_pose()
 
 
-# Quickly at first, and slower and slower.
 func _slide(dt: float) -> void:
-	var was := pow(1.0 - _slid, 2.0)
+	var was := _opened()
 	_slid = minf(1.0, _slid + dt / SLIDES)
-	_open((FARTHER - APART) * (was - pow(1.0 - _slid, 2.0)))
+	_open(APART * (_opened() - was))
 
 
-# The upper half goes head over heels, the way of the blow. Legs that stood are the last to notice.
+# How far apart they are by now, from 0 to 1: quickly at first, and slower and slower.
+func _opened() -> float:
+	return 1.0 - pow(1.0 - _slid, 2.0)
+
+
+# From now on there's blood on them. The upper half goes head over heels, the way of the blow. Legs that stood are the last to
+# notice.
 func _toss() -> void:
 	_holding = false
+	_fade(_faded)
 	var top := pieces[0]
 	var legs := pieces[1]
 	legs.toppling = 1.0
@@ -1261,8 +1277,9 @@ func tick(dt: float) -> bool:
 		_drained = minf(1.0, _drained + dt / DRAINS)
 		_pale()
 	if _holding:
-		_slide(dt)
-		if clock >= POISED:
+		if clock > dt:
+			_slide(dt)
+		if _slid >= 1.0 and not ways:
 			_toss()
 	for piece: Piece in pieces:
 		piece.size = lerpf(piece.small, piece.full * lerpf(1.0, 0.8, fade), 1.0 - pow(1.0 - clampf((clock - piece.born) / 0.16, 0.0, 1.0), 2.0))
@@ -1816,11 +1833,11 @@ func _pose() -> void:
 	_repeat(middle)
 
 
-# One half has bones of its own, and the shader ends it at the plane that goes through that point.
+# One half has bones of its own, and the shader ends it at the plane that goes through that point. The cut turns to us as it opens.
 func _pose_half(one: Piece, lay: Transform3D, at: Vector3) -> void:
 	for bone: int in one.bones:
 		_ride(bone, lay * _still[bone], one.rows)
-	var way := one.turn * one.inward
+	var way := one.turn * one.flush.lerp(one.inward, _opened()).normalized()
 	var into := _stance.basis.transposed() * way
 	one.ink.set_shader_parameter(&"slit", Vector4(into.x, into.y, into.z, way.dot(_stance.origin - at)))
 	one.ink.set_shader_parameter(&"core", _back * at)

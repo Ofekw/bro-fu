@@ -107,8 +107,10 @@ const PRINTS := 9
 const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
 const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8, Wreck.Style.CUT: 0.95}
-# A blade lets it out in a fan this narrow, against what comes out of any other wound, and so does a neck.
+# A blade lets it out in a fan this narrow, against what comes out of any other wound, and so does a neck. And that's out at
+# once, as if it had left this many seconds ago.
 const FAN := 0.35
+const SOONER := 0.05
 
 
 # A stream as thick as an arm: where it starts, which way it goes, how much it has of a whole body's
@@ -306,6 +308,8 @@ var _turned := -10.0
 var _hung := false
 var _eye := Vector3(0, 0, 30)
 var _series: Series
+# How much longer the picture was going to stand still when this last looked.
+var _froze := 0.0
 # The power of the shot that got each player.
 var _causes := {}
 # By fighter: where they last left a print, and how many more their feet are good for.
@@ -604,8 +608,8 @@ func tick(dt: float, quiet := false) -> void:
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
 		var alive := wreck.tick(dt)
-		if wreck.laden and not wreck.parting() and not _lay:
-			# Not before he's in two. While the picture stands still there's nothing to see but that.
+		if wreck.laden and not wreck.ways and not wreck.parting() and not _lay:
+			# Not before his blood, and not while he's still coming apart.
 			_scraps.shed(wreck.bro, wreck.crown(), wreck.gash(), wreck.along.x * 30.0, surfaces.down)
 			wreck.shed()
 		for burst: Array in wreck.bursts:
@@ -628,11 +632,18 @@ func tick(dt: float, quiet := false) -> void:
 	_light()
 
 
-# Whoever has just fallen.
+# Whoever has just fallen. While the picture stands still for a cut there's nothing to see but that, and the blood comes when it
+# moves again.
 func _take(quiet: bool) -> void:
 	for left: Model.Remains in Model.fallen:
-		_burst(left, quiet)
+		_burst(left)
 	Model.fallen.clear()
+	if _series and _series.freeze > 0.0001:
+		return
+	for wreck: Wreck in wrecks:
+		for way: Vector2 in wreck.ways:
+			_spray(wreck, wreck.gash(), way, SHARES[wreck.style], quiet)
+		wreck.ways.clear()
 
 
 func _light() -> void:
@@ -719,7 +730,7 @@ func line_up(eye: Vector3) -> void:
 # --- A knockout ---------------------------------------------------------------------------------
 
 
-func _burst(left: Model.Remains, quiet: bool) -> void:
+func _burst(left: Model.Remains) -> void:
 	var wreck := Wreck.new(left, Actors.SIZE * (Actors.TALLER if left.lies else 1.0), surfaces, _dice, _style(left))
 	add_child(wreck)
 	_rank(wreck)
@@ -727,10 +738,10 @@ func _burst(left: Model.Remains, quiet: bool) -> void:
 	if wrecks.size() > WRECKS:
 		wrecks[0].queue_free()
 		wrecks.remove_at(0)
-	_spray(wreck, wreck.gash(), wreck.along if wreck.along else left.impact.normalized(), SHARES[wreck.style], quiet)
+	wreck.ways.append(wreck.along if wreck.along else left.impact.normalized())
 	if wreck.style == Wreck.Style.BEAM:
 		# Out of the other side as well.
-		_spray(wreck, wreck.gash(), -left.impact.normalized(), SHARES[wreck.style], quiet)
+		wreck.ways.append(-left.impact.normalized())
 
 
 # The dead lie behind the living. But whoever was cut in two is in front until that has been seen, though never right before
@@ -739,11 +750,14 @@ func _rank(wreck: Wreck) -> void:
 	wreck.lane(_eye, minf(SHOWN, _eye.z * 0.25) if wreck.parting() else FALLEN, ASIDE)
 
 
-# While the picture stands still because somebody died, only the halves of a body move. Nothing ticks then.
-func _process(dt: float) -> void:
-	if _series and _series.freeze > 0.0001:
+# While the picture stands still because somebody died, only the halves of a body move. Nothing ticks then, so this goes by how
+# much of that time has passed.
+func _process(_dt: float) -> void:
+	var left := maxf(0.0, _series.freeze) if _series else 0.0
+	if left < _froze:
 		for wreck: Wreck in wrecks:
-			wreck.slide(dt)
+			wreck.slide(_froze - left)
+	_froze = left
 
 
 # How a body goes: by what hit it, and by luck.
@@ -813,15 +827,16 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 			_split(gush, behind.at + behind.facing * 8.0, behind.facing, shot, share * 0.5, behind.after)
 		if cut or neck:
 			gush.wild = FAN
-			# A thin sheet of it is out already. The picture is about to stand still, and nothing else would show in there.
-			_now = _clock - 0.05
+			# A thin sheet of it is out already, because the jets only get going on the next tick.
+			_now = _clock - SOONER
 			for i: int in 5:
 				var go := (shot * -0.6 if cut and i > 2 else shot) * _dice.randf_range(1300, 1900) * fast
 				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), _dice.randf_range(4, 6), 0.055 if neck else 0.02, 0.24, 8.0)
 			_now = _clock
 		if cut:
-			# And a little where the blade went in.
+			# And a little where the blade went in. He has been in two for a while, so none of it takes its time.
 			gush.jets.append(Jet.new(at - shot * 6.0, -shot, share * 0.3, fast * 0.7))
+			gush.born = _clock - SOONER
 	_gushes.append(gush)
 	if not _lay and wreck.bro < 0:
 		_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
@@ -986,10 +1001,11 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		for i: int in clampi(int(hard / 110.0), 1, 9):
 			var go := up.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(60, 90 + hard * 0.35)
 			_drop(at + up * 3.0, go, _wide(3.5, 7.0), _dice.randf_range(0.18, 0.4))
+	if wreck.ways:
+		# Not before the picture moves again.
+		return
 	for spout: Wreck.Spout in wreck.spouts:
 		var age := wreck.clock - spout.born
-		if age < 0.0:
-			continue
 		# The neck and the waist gush. An arm or a leg only drips.
 		var trunk := spout.joint <= Physique.SKULL
 		var flow := maxf(0.0, 1.0 - age / 0.75)

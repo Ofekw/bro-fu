@@ -9,7 +9,7 @@ extends SceneTree
 # both hands. A hero's gun has to point where it shoots, and an arm that's up for a Bro-Fu has to go up as
 # far on everybody. Somebody undead is as easy to hit as before, and the hand out of a grave points where they'll leap.
 # Whoever a blast throws turns over in the air, still with the gun on the target, and is upright again once they're down.
-# And a sword leaves two halves of a hero, with a gap between them that's there before the picture moves again.
+# And a sword leaves two halves of a hero, with a gap between them that's there before the picture moves again. His blood isn't.
 
 const Arena = preload("res://game/arena.gd")
 const Cast = preload("res://game/cast.gd")
@@ -21,6 +21,7 @@ const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
 const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
+const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
 const Actors = preload("res://game/view/actors.gd")
 const Gore = preload("res://game/view/crew/gore.gd")
@@ -107,6 +108,7 @@ func _initialize() -> void:
 		_lie(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
+		_hold_back(which, problems)
 		_unhead(which, problems)
 		_litter(which, which, problems)
 	for which: int in range(-1, Roster.LIST.size()):
@@ -1040,8 +1042,8 @@ func _tilt(model: Node3D, down: float) -> float:
 	return absf(back.angle_to(Vector2(0, down)))
 
 
-# A sword goes right through him. He has to come apart at once, with every limb on one half of him, and farther while the picture
-# still stands still. Neither half's skin may stretch after the limbs that went with the other one.
+# A sword goes right through him, and leaves every limb on one half of him. He's whole in the picture of the blow itself, and has to
+# be well apart by the time it moves again. Neither half's skin may stretch after the limbs that went with the other one.
 func _sever(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var who := posmod(which + 1, 4)
@@ -1077,8 +1079,8 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 				wreck.slide(STEP)
 			gap.y = _apart(wreck, arena)
 			gaps.append(gap)
-			if gap.x < 10.0 or gap.y < gap.x + 3.0:
-				problems.append("%s, cut on %s: the halves are %d px apart at first and %d px when the picture moves again" % [name, where, gap.x, gap.y])
+			if gap.x > 1.0 or gap.y < 12.0:
+				problems.append("%s, cut on %s: the halves are %.1f px apart at first and %.1f px when the picture moves again" % [name, where, gap.x, gap.y])
 			var things := Vector2i(gore._scraps.all.size(), 0)
 			if not lying:
 				for tick: int in 260:
@@ -1092,6 +1094,60 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 	print("%s, cut in two: gaps of %s px, and his longest facet is %.2f" % [name, gaps, longest])
 	if longest > 0.7:
 		problems.append("%s, cut in two, has a facet that is %.2f long" % [name, longest])
+
+
+# While the picture stands still for a cut, for as long as it does, there has to be nothing to see but how he comes apart. Then his
+# blood and his things have to be there at once, and what he already had on him has to stay.
+func _hold_back(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var inputs := Controls.new()
+	for id: int in 2:
+		inputs.seats[id].assign(id)
+	var rules := Rules.new()
+	rules.swords = true
+	rules.worlds = 0
+	rules.tilt = Rules.Tilt.NEVER
+	rules.perks = 0
+	var series := Series.new(inputs, 108 + which, Series.Mode.LAST, rules)
+	var gore := Gore.new()
+	gore.show_match(series)
+	for long: float in [Series.CUT_FREEZE, Series.LAST_FREEZE]:
+		gore.reset(series.arena)
+		var model := _knock_out(which % 2, series.arena, false, 0, which, &"slash")
+		Model.fallen[-1].material.set_shader_parameter(&"gore", 0.15)
+		series.freeze = long
+		gore.tick(STEP)
+		gore._process(STEP)
+		var wreck: Wreck = gore.wrecks[0]
+		var gap := Vector2(_apart(wreck, series.arena), 0)
+		var early := _spilt(gore)
+		while series.freeze > 0.0001:
+			series.freeze -= STEP
+			gore._process(STEP)
+			early = early.max(_spilt(gore))
+		gap.y = _apart(wreck, series.arena)
+		var stains := Vector2(wreck._material.get_shader_parameter(&"gore"), 0)
+		for tick: int in 3:
+			gore.tick(STEP)
+		stains.y = wreck._material.get_shader_parameter(&"gore")
+		var late := _spilt(gore)
+		print("%s, cut in a picture that stands still for %.2f s: a gap of %.1v px, %.0v of blood and things in there and %.0v after it" % [name, long, gap, early, late])
+		if gap.x > 1.0 or gap.y < 12.0 or gap.y > 24.0:
+			problems.append("%s is %.1f px apart in the picture of the blow, and %.1f px after %.2f s of it" % [name, gap.x, gap.y, long])
+		if early or not late.x or late.y != Scraps.OWN[which].size():
+			problems.append("%s: %.0v of blood and things are in the way of the cut, and %.0v come after that" % [name, early, late])
+		if stains.x < 0.149 or stains.y < stains.x:
+			problems.append("%s was bloody before (0.15), but he's cleaner once he's cut: %.2v" % [name, stains])
+		model.free()
+	gore.free()
+
+
+# How much blood there is, in the air and on the rock, and how many of somebody's things.
+func _spilt(gore: Gore) -> Vector2i:
+	var blood := 0
+	for swarm: MultiMesh in [gore._ropes.swarm, gore._drops.swarm, gore._mess, gore._blots]:
+		blood += swarm.visible_instance_count
+	return Vector2i(blood, gore._scraps.all.size())
 
 
 # His head comes off and the rest of him runs on. The head has to be well above him while the picture stands still, and in its own
