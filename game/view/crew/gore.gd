@@ -14,6 +14,7 @@ const Fighter := preload("res://game/fighter.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
 const Physique := preload("res://game/view/crew/physique.gd")
 const Powers := preload("res://game/powers.gd")
+const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
 const Scraps := preload("res://game/view/crew/scraps.gd")
 const Series := preload("res://game/series.gd")
@@ -21,6 +22,7 @@ const Surfaces := preload("res://game/view/crew/surfaces.gd")
 const Terrain := preload("res://game/view/terrain.gd")
 const Wreck := preload("res://game/view/crew/wreck.gd")
 const BLOOD := preload("res://game/view/crew/blood.gdshader")
+const BLOT := preload("res://game/view/crew/blot.gdshader")
 const SCRAP := preload("res://game/view/crew/scrap.gdshader")
 const STAIN := preload("res://game/view/crew/stain.gdshader")
 
@@ -30,6 +32,10 @@ const BEADS := 6
 const FALLS := 4
 const DROPS := 1400
 const STAINS := 640
+# Blots on the ground of the lying canyon, how many of the latest can still grow, and half the length of the largest.
+const BLOTS := 160
+const LATEST := 24
+const LARGEST := 27.0
 const WRECKS := 6
 # How many sides a map can have: level, turned to its other face and tipped over.
 const SIDES := 3
@@ -47,6 +53,8 @@ const AIR := 0.08
 const LITTER := 0.3
 const FALLEN := 0.3
 const ASIDE := 0.25
+# The same over the lying canyon, whose ground comes up towards the eye.
+const OVER := 0.6
 # Blood on a surface: how many columns its coat has, how light the top of that is, and how light each
 # facet of its run is, from root to tip, on its dark and its light side. A bead goes down it, past lumps
 # that look the same behind it (from LUMPS on) as ahead (from AHEAD on). Two drops that have broken off
@@ -119,11 +127,27 @@ class Jet:
 # A wound that has just opened. Writing a whole body's blood takes longer than one tick has, so it comes
 # out over four, all of it as if it had left in the first.
 class Gush:
+	# The line of the map it's over, while the canyon lies on its back.
+	var over := 0.0
 	var at: Vector2
 	var share: float
 	var born: float
 	var step := 0
 	var jets: Array[Jet] = []
+
+
+# Blood on the ground of the lying canyon.
+class Blot:
+	# On the map, and the way it came down.
+	var at: Vector2
+	var along: Vector2
+	# Half of it, in pixels.
+	var long: float
+	var wide: float
+	# When it landed or last grew, and how large it was then against now.
+	var born: float
+	var was := 0.3
+	var dice: float
 
 
 # Instances that fly by themselves once they're written, handed out again when they've finished.
@@ -219,18 +243,30 @@ var rock := Callable()
 var _clock := 0.0
 # When the blood that's being written left the body.
 var _now := 0.0
+# And the line of the map it was over then, while the canyon lies on its back.
+var _over := 0.0
 var _dice := RandomNumberGenerator.new()
 var _ropes: Pool
 var _drops: Pool
 var _mess: MultiMesh
 var _air_inks: Array[ShaderMaterial] = []
 var _mess_inks: Array[ShaderMaterial] = []
+var _blots: MultiMesh
+var _blot_inks: Array[ShaderMaterial] = []
+var _spots: Array[Blot] = []
+var _next_blot := 0
+# How much is left of all of them. None goes along when the canyon gets up.
+var _left := 1.0
+# Whether the canyon lay on its back a tick ago.
+var _lay := false
 var _scraps: Scraps
 var _scrap_inks: Array[ShaderMaterial] = []
 # The second draw of everything. See _swarm().
 var _twins: Array[MultiMeshInstance3D] = []
 var _next_stain := 0
 var _gushes: Array[Gush] = []
+# Blood that runs along the ground of the lying canyon: [when it gets there, where on the map, how wide, which way].
+var _strokes: Array[Array] = []
 # When each bead of each rope lands.
 var _ends := PackedFloat32Array()
 # The drops that are still looking for a place to land. The others wait in "_due" for the sixtieth of a
@@ -279,6 +315,10 @@ func _init() -> void:
 	for slot: int in STAINS:
 		# It multiplies the colours of the mesh.
 		_mess.set_instance_color(slot, Color.WHITE)
+	_blots = _swarm(_blob(), BLOTS, BLOT, _blot_inks, true)
+	for slot: int in BLOTS:
+		_blots.set_instance_color(slot, Color.WHITE)
+	_spots.resize(BLOTS)
 	_scraps = Scraps.new(_swarm(Scraps.mesh(), Scraps.MOST, SCRAP, _scrap_inks, true, true), _dice)
 	_ends.resize(ROPES * FALLS)
 	_slots.resize(STAINS)
@@ -340,6 +380,34 @@ static func _liquid(beads: int, sides: int) -> ArrayMesh:
 					var d := b + sides
 					order.append_array([d, a, b, d, c, a] if layer else [d, b, a, d, a, c])
 	return _mesh(points, marks, white, order)
+
+
+# A flat puddle with twelve corners, its edge behind it, a gleam on top, and three drops that got further. See blot.gdshader for
+# what the numbers say.
+static func _blob() -> ArrayMesh:
+	var points: Array[Vector3] = []
+	var parts: Array[Vector2] = []
+	for i: int in 12:
+		points.append_array([Vector3(0, 0, 0), Vector3(i, 1, 0), Vector3(i + 1, 1, 0)])
+		points.append_array([Vector3(0, 0, 1), Vector3(i, 1, 1), Vector3(i + 1, 1, 1)])
+		for part: int in [0, 2]:
+			for corner: int in 3:
+				parts.append(Vector2(part, i))
+	points.append_array([Vector3(-1, 0, 0), Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0)])
+	for corner: int in 6:
+		parts.append(Vector2(3, 0))
+	for drop: int in 3:
+		for i: int in range(1, 4):
+			points.append_array([Vector3(0, 1, 0), Vector3(i, 1, 0), Vector3(i + 1, 1, 0)])
+			for corner: int in 3:
+				parts.append(Vector2(4 + drop, i))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array(points)
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array(parts)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 # See stain.gdshader: a coat with columns along the edge and three heights, a run with a ridge and two
@@ -436,6 +504,7 @@ func reset(arena: Arena) -> void:
 	_dice.seed = arena.map_seed + 77
 	_down = arena.down
 	_pour = surfaces.pour
+	_lay = arena.lies
 	_light()
 
 
@@ -465,6 +534,8 @@ func _clear() -> void:
 	_lost.clear()
 	_next_stain = 0
 	_mess.visible_instance_count = 0
+	_dry_up()
+	_left = 1.0
 	_turned = -10.0
 	for ink: ShaderMaterial in _mess_inks:
 		ink.set_shader_parameter(&"turned", _turned)
@@ -487,7 +558,19 @@ func tick(dt: float, quiet := false) -> void:
 		return
 	surfaces.update()
 	_change_sides()
-	if surfaces.arena.turn:
+	var turn := surfaces.arena.turn
+	if turn:
+		if turn.kind == Rules.World.TILT:
+			# The ground goes away under all of it.
+			if not _hung:
+				_gushes.clear()
+				_empty_air()
+				_scraps.clear()
+			_left = move_toward(_left, 0.0, dt * 4.0)
+			for wreck: Wreck in wrecks:
+				if not wreck.stays():
+					wreck.uproot()
+					wreck.vanish(dt)
 		_hung = true
 		_take(quiet)
 		_light()
@@ -498,10 +581,14 @@ func tick(dt: float, quiet := false) -> void:
 	_drops.tidy(_clock)
 	if _hung:
 		_hung = false
+		_left = 1.0
 		_uproot()
+	elif _lay != surfaces.arena.lies:
+		_start_over()
 	elif surfaces.pour != _pour:
 		_turn_over()
 	_gush()
+	_brush()
 	_take(quiet)
 	for i: int in range(wrecks.size() - 1, -1, -1):
 		var wreck := wrecks[i]
@@ -515,13 +602,14 @@ func tick(dt: float, quiet := false) -> void:
 			wreck.queue_free()
 			wrecks.remove_at(i)
 	_scraps.tick(dt, surfaces)
-	if _series:
+	if _series and not _lay:
 		for body: Fighter in _series.fighters:
 			_tread(body)
 	_land()
-	_reroute()
-	_dribble()
-	_follow()
+	if not _lay:
+		_reroute()
+		_dribble()
+		_follow()
 	_light()
 
 
@@ -535,7 +623,7 @@ func _take(quiet: bool) -> void:
 func _light() -> void:
 	var arena := surfaces.arena
 	var middle := surfaces.middle()
-	for ink: ShaderMaterial in _air_inks + _mess_inks + _scrap_inks:
+	for ink: ShaderMaterial in _air_inks + _mess_inks + _scrap_inks + _blot_inks:
 		ink.set_shader_parameter(&"clock", _clock)
 		ink.set_shader_parameter(&"middle", middle)
 		ink.set_shader_parameter(&"map", Vector2(arena.width, arena.height))
@@ -549,6 +637,8 @@ func _light() -> void:
 		ink.set_shader_parameter(&"watched", watched)
 	for ink: ShaderMaterial in _mess_inks:
 		ink.set_shader_parameter(&"down", surfaces.down)
+	for ink: ShaderMaterial in _blot_inks:
+		ink.set_shader_parameter(&"left", _left)
 	# Only a picture that's nearly as wide as the map shows anything twice. A canyon tipping over isn't
 	# always in the middle of it, though.
 	var wide := arena.turn != null or Arena.SCREEN.x / arena.view.x.x + 120.0 > arena.width
@@ -562,7 +652,10 @@ func _seen() -> PackedVector3Array:
 	if _series:
 		for body: Fighter in _series.fighters:
 			if body.hp > 0:
-				seen.append(Vector3(body.center().x, body.center().y, SPARED))
+				var at := body.center()
+				if _lay:
+					at.y -= Relief.RISE * body.height + 22.0
+				seen.append(Vector3(at.x, at.y, SPARED))
 			elif body.head:
 				seen.append(Vector3(body.head.pos.x, body.head.pos.y, SPARED_HEAD))
 	for wreck: Wreck in wrecks:
@@ -579,7 +672,7 @@ func line_up(eye: Vector3) -> void:
 	if not surfaces:
 		return
 	for ink: ShaderMaterial in _air_inks:
-		ink.set_shader_parameter(&"behind", 1.0 - AIR / eye.z)
+		ink.set_shader_parameter(&"behind", 1.0 - (OVER if _lay else AIR) / eye.z)
 	for ink: ShaderMaterial in _scrap_inks:
 		ink.set_shader_parameter(&"share", 1.0 - LITTER / eye.z)
 	for wreck: Wreck in wrecks:
@@ -590,7 +683,7 @@ func line_up(eye: Vector3) -> void:
 		var stand := Transform3D.IDENTITY
 		var ends := Vector2(1, 0)
 		var face: Terrain = rock.call(_grounds[i]) if rock.is_valid() else null
-		if face and face.visible:
+		if face and face.visible and (surfaces.arena.turn or not surfaces.arena.lies):
 			stand = face.transform
 			ends = face.ends
 			# Not set until the side has been cut for the first time.
@@ -612,7 +705,7 @@ func line_up(eye: Vector3) -> void:
 
 
 func _burst(left: Model.Remains, quiet: bool) -> void:
-	var wreck := Wreck.new(left, Actors.SIZE, surfaces, _dice, _style(left))
+	var wreck := Wreck.new(left, Actors.SIZE * (Actors.TALLER if left.lies else 1.0), surfaces, _dice, _style(left))
 	add_child(wreck)
 	wreck.lane(_eye, FALLEN, ASIDE)
 	wrecks.append(wreck)
@@ -629,6 +722,8 @@ func _burst(left: Model.Remains, quiet: bool) -> void:
 func _style(left: Model.Remains) -> Wreck.Style:
 	if forced >= 0:
 		return forced as Wreck.Style
+	if left.lies and left.how in [&"stomp", &"rock", &"roll", &"punch"]:
+		return Wreck.Style.BURST
 	match left.how:
 		&"stomp", &"rock", &"roll": return Wreck.Style.STOMP
 		&"punch": return Wreck.Style.PUNCH
@@ -662,6 +757,8 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 		at = wreck.root + off * 8.0
 	var gush := Gush.new()
 	gush.at = at
+	gush.over = wreck.over
+	_over = wreck.over
 	gush.share = share
 	gush.born = _clock
 	if off:
@@ -669,17 +766,19 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 	else:
 		# Out of the far side, the way the shot was going.
 		var behind := _behind(at, shot)
-		gush.jets.append(Jet.new(at + shot * 6.0, shot, share * (0.6 if behind else 1.0), 1.15 if wreck.style == Wreck.Style.PUNCH else 1.0))
+		var fast := 0.66 if _lay else 1.15 if wreck.style == Wreck.Style.PUNCH else 1.0
+		gush.jets.append(Jet.new(at + shot * 6.0, shot, share * (0.6 if behind else 1.0), fast))
 		if behind:
 			_split(gush, behind.at + behind.facing * 8.0, behind.facing, shot, share * 0.5, behind.after)
 	_gushes.append(gush)
-	_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
-	if wreck.face.is_finite():
+	if not _lay:
+		_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
+	if wreck.face.is_finite() and not _lay:
 		_scraps.stare(wreck.face, surfaces.down)
 		wreck.face = Vector2.INF
 	if _series:
 		for body: Fighter in _series.fighters:
-			var there := surfaces.arena.delta(at, body.center())
+			var there := surfaces.arena.delta(Vector2(at.x, wreck.over) if _lay else at, body.center())
 			# Whoever stands in the way of a jet gets most of it.
 			var reach := SPLASH * 0.6
 			for jet: Jet in gush.jets:
@@ -701,6 +800,8 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 
 # What stops a jet right behind the body, or null.
 func _behind(at: Vector2, shot: Vector2) -> Surfaces.Landing:
+	if _lay:
+		return null
 	var flight := Surfaces.Flight.new()
 	flight.from = at
 	flight.go = shot * 1200.0
@@ -721,21 +822,24 @@ func _gush() -> void:
 	var up := -surfaces.down
 	for gush: Gush in _gushes:
 		gush.step += 1
+		_over = gush.over
 		for jet: Jet in gush.jets:
 			_now = gush.born + jet.late
 			if gush.step == 1:
 				_jet(jet)
+				if _lay:
+					_splash(jet)
 				continue
 			if gush.step == 2:
 				# Threads that get ahead of the jet.
 				for i: int in roundi(5 * jet.share):
 					var go := jet.way.rotated(_dice.randf_range(-0.3, 0.3)) * _dice.randf_range(700, 1500) * jet.fast
-					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10))
+					_rope(jet.at, go + Vector2(0, up * 90.0), _dice.randf_range(5, 8.5), _dice.randf_range(0.05, 0.10), LIFE, 0.0, go.y)
 			else:
 				# A plume, which leans the same way. It's low, or it would hang in front of everybody.
 				for i: int in roundi(5 * jet.share):
 					var go := jet.way * jet.fast * _dice.randf_range(250, 650)
-					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)), _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12))
+					_rope(gush.at, go + Vector2(_dice.randf_range(-60, 60), up * _dice.randf_range(100, 360)), _wide(6.0, 13.0), _dice.randf_range(0.05, 0.12), LIFE, 0.0, go.y)
 			# And half of a mist of small ones.
 			for i: int in int(26 * jet.share):
 				var go := Vector2.from_angle(_dice.randf() * TAU) * _dice.randf_range(60, 260)
@@ -754,23 +858,24 @@ func _jet(jet: Jet) -> void:
 	var thick := minf(1.0, 0.6 + 0.4 * jet.share)
 	for wave: Vector4 in WAVES:
 		_now = start + wave.x
-		var count := maxi(1, roundi(wave.y * jet.share))
+		var count := maxi(1, roundi(wave.y * jet.share * (0.6 if _lay else 1.0)))
 		for i: int in count:
 			var aside := i - (count - 1) * 0.5
 			var go := jet.way.rotated(aside * 0.10 + _dice.randf_range(-0.05, 0.05)) * wave.z * jet.fast * _dice.randf_range(0.86, 1.08)
-			_rope(jet.at + side * aside * 5.0, go + lift, wave.w * thick * (1.0 - 0.16 * absf(aside)), 0.07)
+			_rope(jet.at + side * aside * 5.0, go + lift, wave.w * thick * (1.0 - 0.16 * absf(aside)), 0.07, LIFE, 0.0, go.y)
 	_now = start
 	for i: int in roundi(4 * jet.share):
 		var aside := _dice.randf_range(0.10, 0.22) * (1.0 if i % 2 else -1.0)
-		_rope(jet.at, jet.way.rotated(aside) * _dice.randf_range(600, 950) * jet.fast + lift, _dice.randf_range(11, 15), _dice.randf_range(0.04, 0.08))
+		var go := jet.way.rotated(aside) * _dice.randf_range(600, 950) * jet.fast
+		_rope(jet.at, go + lift, _dice.randf_range(11, 15), _dice.randf_range(0.04, 0.08), LIFE, 0.0, go.y)
 	for i: int in roundi(7 * jet.share):
 		var go := jet.way.rotated(_dice.randf_range(-0.22, 0.22)) * _dice.randf_range(900, 1450) * jet.fast + lift
-		_fall(jet.at, Vector3(go.x, go.y, 0), _dice.randf_range(8, 14))
+		_fall(jet.at, Vector3(go.x, go.y, go.y - lift.y), _dice.randf_range(8, 14))
 
 
 # A string of blood. See blood.gdshader, which flies it. With no drag its beads come down and leave
 # marks. Otherwise it's gone after "life" seconds.
-func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0) -> void:
+func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, drag := 0.0, south := 0.0) -> void:
 	var slot := _ropes.take(_now, life)
 	var dice := _dice.randf()
 	_ropes.swarm.set_instance_transform(slot, Transform3D(Vector3(go.x, go.y, _dice.randf_range(-12, 12)),
@@ -787,6 +892,8 @@ func _rope(at: Vector2, go: Vector2, wide: float, delay: float, life := LIFE, dr
 		flight.slot = slot
 		flight.bead = bead
 		flight.from = at
+		flight.over = _over
+		flight.south = south * (1.0 - LAG * back)
 		flight.go = (go * (1.0 - LAG * back)).rotated(LAG * 0.14 * sin(back * 5.0 + dice * 40.0))
 		flight.born = _now + back * delay
 		flight.wide = wide * (1.0 if bead == 0 else (0.87 if wide > THICK else 0.72) * lerpf(0.38, 1.3, _roll(dice, bead)))
@@ -820,6 +927,8 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		var up: Vector2 = thud[1]
 		var hard: float = thud[3]
 		_smack(at, up, thud[2], hard)
+		if _lay:
+			at = surfaces.shown(at)
 		for i: int in clampi(int(hard / 110.0), 1, 9):
 			var go := up.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(60, 90 + hard * 0.35)
 			_drop(at + up * 3.0, go, _wide(3.5, 7.0), _dice.randf_range(0.18, 0.4))
@@ -837,12 +946,17 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		while spout.due > 0.0:
 			spout.due -= 1.0
 			var at := wreck.mouth(spout)
+			_over = wreck.line(spout)
 			var out := wreck.facing(spout)
 			var speed := _dice.randf_range(90, 330) * (1.5 if trunk else 1.0) * (0.4 + 0.6 * minf(flow, 1.3))
-			var go := Vector3(out.x, -out.y, 0) * speed + wreck.drift(spout) * 0.55
+			var go := Vector3(out.x, -out.y, 0) * speed
+			if _lay:
+				go.z = out.dot(Surfaces.SOUTH) * speed
+				go.y = go.z - Relief.RISE * out.dot(Surfaces.SKY) * speed
+			go += wreck.drift(spout) * 0.55
 			go += Vector3(_dice.randf_range(-40, 40), _dice.randf_range(-40, 40), 0)
 			if trunk:
-				_rope(Vector2(at.x, at.y), Vector2(go.x, go.y), _dice.randf_range(6, 10), _dice.randf_range(0.05, 0.09))
+				_rope(Vector2(at.x, at.y), Vector2(go.x, go.y), _dice.randf_range(6, 10), _dice.randf_range(0.05, 0.09), LIFE, 0.0, go.z)
 			elif _dice.randf() < 0.4:
 				_fall(Vector2(at.x, at.y), go, _wide(4.0, 8.0))
 			else:
@@ -867,6 +981,8 @@ func _fall(at: Vector2, go: Vector3, wide: float, marks := true) -> void:
 	flight.slot = _drop(at, Vector2(go.x, go.y), wide, LIFE, 0.0, flight.dice)
 	flight.from = at
 	flight.go = Vector2(go.x, go.y)
+	flight.over = _over
+	flight.south = go.z
 	flight.born = _now
 	flight.wide = wide
 	_seek(flight)
@@ -908,6 +1024,16 @@ func _land() -> void:
 # It's down.
 func _touch(flight: Surfaces.Flight) -> void:
 	var landing := flight.landing
+	if landing.flat:
+		if flight.wide >= 8.5 or _dice.randf() < 0.25:
+			_stamp(landing.at, flight.wide * 0.7, Vector2(flight.go.x, flight.south))
+		if flight.wide >= THICK:
+			# Some of it bounces.
+			_over = landing.at.y
+			for i: int in 3:
+				var hop := Vector2(flight.go.x * _dice.randf_range(0.1, 0.4), 0) + Vector2.UP.rotated(_dice.randf_range(-1.1, 1.1)) * _dice.randf_range(80, 240)
+				_drop(surfaces.shown(landing.at), hop, _wide(3.5, 8.0), _dice.randf_range(0.2, 0.4))
+		return
 	if landing.ledge and not landing.ledge.panel.solid or not landing.ledge and not surfaces.backed(landing.at, landing.facing):
 		# What it was about to hit is gone, so it falls on.
 		_fall(landing.at + landing.facing * 2.0, Vector3(flight.go.x, flight.go.y + surfaces.pour * landing.after, 0), flight.wide)
@@ -932,6 +1058,10 @@ func _touch(flight: Surfaces.Flight) -> void:
 
 # A piece of somebody hits a surface, or all of them if it's "hard" enough.
 func _smack(at: Vector2, up: Vector2, ledge: Surfaces.Ledge, hard: float) -> void:
+	if _lay:
+		if hard > 120.0:
+			_stamp(at, clampf(hard / 24.0, 6.0, 20.0), Vector2.ZERO)
+		return
 	if not ledge:
 		# Pieces get a little way into what they hit.
 		at = surfaces.flush(at, up)
@@ -946,6 +1076,99 @@ func _smack(at: Vector2, up: Vector2, ledge: Surfaces.Ledge, hard: float) -> voi
 			_splat(at + up.orthogonal() * _dice.randf_range(-46, 46), up, ledge, _dice.randf_range(10, 22), _dice.randf_range(20, 90), _dice.randf_range(5, 14))
 	else:
 		_splat(at, up, ledge, clampf(hard / 60.0, 5.0, 13.0), clampf(hard / 22.0, 8.0, 40.0))
+
+
+# Blood comes down on the ground of the lying canyon. "at" is its place on the map, and "way" how it was going. What falls
+# into a wet blot makes that grow.
+func _stamp(at: Vector2, wide: float, way: Vector2) -> void:
+	at = surfaces.arena.wrap_point(at)
+	var count := _blots.visible_instance_count
+	for back: int in mini(count, LATEST):
+		var slot := posmod(_next_blot - 1 - back, count)
+		var old := _spots[slot]
+		if not old or _clock - old.born > 2.5:
+			continue
+		var off := surfaces.arena.delta(old.at, at)
+		if Vector2(off.dot(old.along) / (old.long + wide * 0.5), off.dot(old.along.orthogonal()) / (old.wide + wide * 0.5)).length() > 1.0:
+			continue
+		var more := minf(sqrt(1.0 + wide * wide / (old.long * old.wide)), LARGEST / old.long)
+		if more > 1.01 and _fits(old.at, old.along * old.long * more, old.wide * more):
+			old.was = lerpf(old.was, 1.0, 1.0 - exp((old.born - _clock) * 16.0)) / more
+			old.long *= more
+			old.wide *= more
+			old.born = _clock
+			_lay_down(slot)
+		return
+	var blot := Blot.new()
+	blot.at = at
+	blot.along = way.normalized() if way.length() > 60.0 else Vector2.from_angle(_dice.randf() * TAU)
+	blot.wide = wide
+	blot.long = minf(LARGEST, wide * (1.0 + minf(1.6, way.length() / 500.0)))
+	while not _fits(at, blot.along * blot.long, blot.wide):
+		blot.long *= 0.6
+		blot.wide *= 0.6
+		if blot.wide < 2.0:
+			return
+	blot.born = _clock
+	blot.dice = _dice.randf()
+	_spots[_next_blot] = blot
+	_blots.visible_instance_count = maxi(count, _next_blot + 1)
+	_lay_down(_next_blot)
+	_next_blot = (_next_blot + 1) % BLOTS
+
+
+# On the canyon's back there's ground to paint: one long splash the way the blow went, up to the first cliff.
+func _splash(jet: Jet) -> void:
+	var from := Vector2(jet.at.x, _over)
+	var high := surfaces.floor_at(from)
+	var count := roundi(11 * jet.share)
+	for i: int in count:
+		var share := (i + _dice.randf()) / count
+		var way := jet.way.rotated(_dice.randf_range(-0.32, 0.32) * (0.3 + share))
+		var at := from + way * (8.0 + 130.0 * share)
+		if absf(surfaces.floor_at(at) - high) > 16.0:
+			break
+		high = surfaces.floor_at(at)
+		_strokes.append([_now + 0.02 + share * 0.12, at, lerpf(13.0, 4.5, share) * _dice.randf_range(0.75, 1.2), way * lerpf(150.0, 850.0, share)])
+
+
+func _brush() -> void:
+	while _strokes and float(_strokes[0][0]) <= _clock:
+		var stroke: Array = _strokes.pop_front()
+		_stamp(stroke[1], stroke[2], stroke[3])
+
+
+# Whether the ground goes on the way it slopes here. Over the edge of a cliff blood would hang in the air.
+func _fits(at: Vector2, along: Vector2, wide: float) -> bool:
+	var high := surfaces.floor_at(at)
+	var steep := surfaces.arena.relief.slope(at)
+	var across := along.normalized().orthogonal() * wide
+	for way: Vector2 in [along, -along, across, -across]:
+		if absf(surfaces.floor_at(at + way) - high - steep.dot(way)) > 9.0:
+			return false
+	return true
+
+
+func _lay_down(slot: int) -> void:
+	var blot := _spots[slot]
+	var high := surfaces.floor_at(blot.at)
+	var steep := surfaces.arena.relief.slope(blot.at).limit_length(1.2)
+	# The facets of the ground come up to 6 px nearer than the ground they stand for.
+	_blots.set_instance_transform(slot, Transform3D(_slanted(blot.along * blot.long, steep), _slanted(blot.along.orthogonal() * blot.wide, steep),
+		Vector3(blot.born, blot.was, blot.dice), Vector3(blot.at.x, blot.at.y - Relief.RISE * high, 0.15 * high + 9.0)))
+
+
+# A way along sloping ground as it shows, in pixels, y down. What goes uphill shows further up, and comes nearer.
+static func _slanted(way: Vector2, steep: Vector2) -> Vector3:
+	var up := steep.dot(way)
+	return Vector3(way.x, way.y - Relief.RISE * up, 0.15 * up)
+
+
+func _dry_up() -> void:
+	_blots.visible_instance_count = 0
+	_strokes.clear()
+	_next_blot = 0
+	_spots.fill(null)
 
 
 # Tells the graphics card when a drop will be gone.
@@ -1016,6 +1239,9 @@ func _pluck(flight: Surfaces.Flight) -> void:
 # The map has turned its other side round. What's in the air has to land somewhere else, and what
 # was lying about falls.
 func _uproot() -> void:
+	if _lay != surfaces.arena.lies:
+		_start_over()
+		return
 	if _tipping:
 		_carry_over()
 	_turn_over()
@@ -1025,6 +1251,21 @@ func _uproot() -> void:
 	for wreck: Wreck in wrecks:
 		wreck.uproot()
 	_scraps.uproot(surfaces)
+
+
+# The canyon has fallen onto its back or stands again, and nothing that lay about went along.
+func _start_over() -> void:
+	_lay = surfaces.arena.lies
+	_pour = surfaces.pour
+	_down = surfaces.down
+	_drips.clear()
+	_prints.clear()
+	_empty_air()
+	_dry_up()
+	for i: int in range(wrecks.size() - 1, -1, -1):
+		if not wrecks[i].stays():
+			wrecks[i].queue_free()
+			wrecks.remove_at(i)
 
 
 # --- Stains -------------------------------------------------------------------------------------
@@ -1646,6 +1887,11 @@ func _follow() -> void:
 
 # The ground was shot away here. Whatever stuck to it falls, and nothing runs down where it was.
 func _undermine(at: Vector2, radius: float) -> void:
+	for slot: int in _blots.visible_instance_count:
+		var blot := _spots[slot]
+		if blot and surfaces.arena.delta(at, blot.at).length() < radius + blot.long:
+			_spots[slot] = null
+			_blots.set_instance_transform(slot, NOTHING)
 	for stain: Stain in _stains.values():
 		if stain.ledge:
 			continue
@@ -1676,4 +1922,6 @@ func _shed(stain: Stain, at: Vector2) -> void:
 
 
 func _drip(at: Vector2, wide: float) -> void:
+	if _lay:
+		return
 	_fall(at + Vector2(0, 4.0 * surfaces.down), Vector3(_dice.randf_range(-50, 50), 30.0 * surfaces.down, 0), clampf(wide, 4.0, 9.0))

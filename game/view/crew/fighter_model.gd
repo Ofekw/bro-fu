@@ -7,6 +7,7 @@ const Bindings := preload("res://game/bindings.gd")
 const Fighter := preload("res://game/fighter.gd")
 const Head := preload("res://game/head.gd")
 const Powers := preload("res://game/powers.gd")
+const Relief := preload("res://game/relief.gd")
 const Rules := preload("res://game/rules.gd")
 const Sword := preload("res://game/sword.gd")
 const Ghost := preload("res://game/view/crew/ghost.gd")
@@ -124,6 +125,12 @@ class Remains:
 	var hand := 1.0
 	var tip := 0.0
 	var lift := 0.0
+	# Whether the canyon lay on its back, and then which line of the map it stood on, how far it leaned back and which way it
+	# had turned.
+	var lies := false
+	var over := 0.0
+	var lean := 0.0
+	var front := 0.0
 
 
 # When a bro has a band round it in its player's colour. The rest of the time only the sword says whose it is.
@@ -344,6 +351,9 @@ static func revive(left: Remains) -> Node3D:
 	model._down = left.down
 	model._tip = left.tip
 	model._frantic = true
+	if left.lies:
+		model.lain = 1.0
+		model._front = left.front
 	return model
 
 
@@ -759,6 +769,14 @@ func _fall(body: Fighter) -> void:
 	left.stance = _inner.transform
 	# The stage may already have moved this node to the head.
 	left.place = Vector3(body.pos.x, body.settle * (scale.y - 1.0) - body.pos.y, 0) / UNIT
+	if _lies(body):
+		# Where it stood is a place on the map, and what's high up shows further up the screen.
+		left.lies = true
+		left.over = body.center().y
+		left.lean = rotation.x
+		left.front = _front
+		left.place.y = (body.settle * scale.y * cos(rotation.x) + Relief.RISE * body.height - left.over) / UNIT
+		left.stance = Transform3D(Basis(Vector3.RIGHT, rotation.x)) * left.stance
 	left.velocity = body.velocity
 	left.impact = body.impact
 	left.down = body.down
@@ -1287,6 +1305,8 @@ func stagger(act: Act, dt: float, shift: Vector2, wave: float, down: float) -> v
 	_lift = 0.0
 	var way := Vector2(_side * cos(wave), sin(wave)).rotated(_tip)
 	aim = Vector2(way.x, -way.y)
+	if lain > 0.0:
+		aim = Vector2.from_angle(_front - 0.6 * wave)
 	pace = shift / dt
 	perform(act, dt, shift)
 
@@ -1456,7 +1476,8 @@ func _turn_to(act: Act, dt: float) -> void:
 		if absf(off) > 2.6:
 			off = PI if cos(_front) >= 0.0 else -PI
 		_front = wrapf(_front + clampf(off, -TURNS * dt, TURNS * dt), -PI, PI)
-	if cos(_front) * _side < (-0.12 if flat else -0.35):
+	# Not if a wreck moves them, though: the parts that came off already stay as they were.
+	if not _frantic and cos(_front) * _side < (-0.12 if flat else -0.35):
 		_side = -_side
 
 

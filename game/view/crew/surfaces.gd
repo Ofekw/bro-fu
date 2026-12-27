@@ -4,6 +4,10 @@ extends RefCounted
 # In the simulation's pixels, y down, whichever way gravity points.
 
 const Arena := preload("res://game/arena.gd")
+const Relief := preload("res://game/relief.gd")
+# Where the canyon lies on its back it's seen from above, at an angle. This is straight up there, and that down the map.
+const SKY := Vector3(0, 0.6, 0.8)
+const SOUTH := Vector3(0, -0.8, 0.6)
 const PULL := 1260.0
 # Blood comes down faster than what it came out of, so that the air clears.
 const POUR := 1900.0
@@ -30,6 +34,8 @@ class Landing:
 	var at := Vector2.ZERO
 	var facing := Vector2.UP
 	var ledge: Ledge
+	# On the ground of the lying canyon. "at" is a place on the map then.
+	var flat := false
 
 
 # A drop on its way down.
@@ -38,6 +44,9 @@ class Flight:
 	var go: Vector2
 	var born: float
 	var wide: float
+	# Over the lying canyon: the line of the map it starts from, and how fast it goes down the map.
+	var over := 0.0
+	var south := 0.0
 	# What makes it look unlike the others, and whether it leaves a mark where it comes down.
 	var dice := 0.5
 	var marks := true
@@ -86,7 +95,7 @@ func update() -> void:
 	var turned := fresh or down != arena.down
 	down = arena.down
 	pull = PULL * arena.gravity * down
-	pour = POUR * arena.gravity * down
+	pour = POUR * arena.gravity * down * (Relief.RISE if arena.lies else 1.0)
 	for one: Ledge in ledges:
 		var face := one.panel.surface(down) * down
 		one.shift = 0.0 if turned else face - one.face
@@ -200,6 +209,10 @@ func follow(flight: Flight, until: float) -> void:
 	if until <= flight.seen:
 		# It hasn't left yet.
 		return
+	if arena.lies:
+		_skim(flight, until)
+		flight.seen = until
+		return
 	if flight.seen == 0.0:
 		flight.shelf = _shelf(flight.from, flight.go)
 	var stop := minf(until, flight.shelf.after) if flight.shelf else until
@@ -295,3 +308,56 @@ func flush(at: Vector2, facing: Vector2) -> Vector2:
 				var edge := (((spot - arena.ground.origin) / CELL).round() * CELL + arena.ground.origin)
 				return Vector2(edge.x, spot.y) if facing.x else Vector2(spot.x, edge.y)
 	return Vector2.INF
+
+
+# --- The lying canyon ---------------------------------------------------------------------------
+
+
+# How high the ground is at a place on its map.
+func floor_at(at: Vector2) -> float:
+	return arena.relief.at(arena.wrap_point(at))
+
+
+# Where the ground at that place shows: what's high up shows further up.
+func shown(at: Vector2) -> Vector2:
+	return at - Vector2(0, Relief.RISE * floor_at(at)) if arena.lies else at
+
+
+# Follows a drop over the map. How high it is follows from where it shows and which line of the map it's over.
+func _skim(flight: Flight, until: float) -> void:
+	var when := flight.seen
+	while when < until:
+		var was := when
+		when = minf(when + 0.024, until)
+		if _aloft(flight, when):
+			flight.clear = true
+			continue
+		if not flight.clear and when < 0.08:
+			continue
+		# Somewhere in this step it came down.
+		for i: int in 2:
+			var between := (was + when) * 0.5
+			if _aloft(flight, between):
+				was = between
+			else:
+				when = between
+		var landing := Landing.new()
+		landing.after = when
+		landing.flat = true
+		landing.facing = Vector2.UP if flight.clear else Vector2.ZERO
+		var before := _under(flight, was)
+		var at := _under(flight, when)
+		# What hits a cliff ends up at the foot of it.
+		landing.at = arena.wrap_point(before if floor_at(at) - floor_at(before) > 14.0 else at)
+		flight.landing = landing
+		return
+
+
+# The place on the map a drop is over.
+static func _under(flight: Flight, when: float) -> Vector2:
+	return Vector2(flight.from.x + flight.go.x * when, flight.over + flight.south * when)
+
+
+func _aloft(flight: Flight, when: float) -> bool:
+	var at := _under(flight, when)
+	return at.y - flight.from.y - (flight.go.y + 0.5 * pour * when) * when > Relief.RISE * floor_at(at)

@@ -18,6 +18,7 @@ const Head = preload("res://game/head.gd")
 const Perks = preload("res://game/perks.gd")
 const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
+const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
 const Sword = preload("res://game/sword.gd")
 const Actors = preload("res://game/view/actors.gd")
@@ -101,6 +102,8 @@ func _initialize() -> void:
 		_rob(which, problems)
 		_lie(which, problems)
 		_hold_together(which, problems)
+	for which: int in range(-1, Roster.LIST.size()):
+		_spill(which, problems)
 	for problem: String in problems:
 		push_error(problem)
 	quit(1 if problems else 0)
@@ -961,11 +964,11 @@ func _tilt(model: Node3D, down: float) -> float:
 
 
 # Knocks somebody out where they start. What's left of them is the last thing in Model.fallen.
-func _knock_out(who: int, arena: Arena, headless := false, power := 0) -> Node3D:
+func _knock_out(who: int, arena: Arena, headless := false, power := 0, which := -1) -> Node3D:
 	var body := Fighter.new(who, 0, arena.spawns[who], arena)
 	body.entry = 0.0
 	body.power = power
-	var model: Node3D = Model.build(who, power)
+	var model: Node3D = Model.build(who, power, which)
 	model.position = Vector3(body.pos.x, -body.pos.y, 0) / Model.UNIT
 	model.pose(body, STEP)
 	body.hp = 0
@@ -1343,6 +1346,76 @@ func _lie(which: int, problems: PackedStringArray) -> void:
 		if not bone.is_finite():
 			problems.append("%s has a bone nowhere on the canyon's back" % name)
 			break
+	model.free()
+
+
+# Knocks somebody out while the canyon lies on its back. All that's left of them comes down on the map around them, at the height
+# the ground has there, and so does their blood. None of it is left once the canyon stands again.
+func _spill(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name if which >= 0 else "A robot"
+	var who := posmod(which + 1, 4)
+	var arena := Arena.new(108 + who, 4)
+	arena.start_lying()
+	var place := Fighter.new(who, 0, arena.spawns[who], arena).center()
+	var surfaces := Surfaces.new(arena)
+	var farthest := 0.0
+	# Nobody gets stomped flat or knocked across the map there.
+	for style: Wreck.Style in [Wreck.Style.BURST, Wreck.Style.HEADLESS, Wreck.Style.HALVED, Wreck.Style.BEAM]:
+		var model := _knock_out(who, arena, false, 0, which)
+		var dice := RandomNumberGenerator.new()
+		dice.seed = who * 10 + style
+		surfaces.update()
+		var wreck := Wreck.new(Model.fallen.pop_back(), Actors.SIZE * Actors.TALLER, surfaces, dice, style)
+		var inside := {}
+		for tick: int in 170:
+			wreck.tick(STEP)
+			for bone: int in wreck._still.size():
+				var row := bone * 3
+				var x := wreck._rows[row]
+				var y := wreck._rows[row + 1]
+				var z := wreck._rows[row + 2]
+				if Vector3(x.x, x.y, x.z).cross(Vector3(y.x, y.y, y.z)).dot(Vector3(z.x, z.y, z.z)) < -1e-6:
+					inside[bone] = tick
+		if inside:
+			problems.append("%s, %s on the canyon's back: bones %s show their inside" % [name, Wreck.Style.keys()[style], inside])
+		for piece: Wreck.Piece in wreck.pieces:
+			if piece.gone:
+				continue
+			var here := Vector2(piece.at.x, piece.over)
+			var above := piece.high - surfaces.floor_at(here)
+			var far := arena.delta(place, here).length()
+			farthest = maxf(farthest, far)
+			if not piece.lying or above < -1.0 or above > 26.0 or far > 420.0 or absf(piece.at.y - piece.over + Relief.RISE * piece.high) > 0.5:
+				problems.append("%s, %s on the canyon's back: the piece from part %d ends up %d px away and %d px above the ground there%s" % [
+					name, Wreck.Style.keys()[style], piece.part, far, above, "" if piece.lying else ", still flying"])
+		wreck.free()
+		model.free()
+	var gore := Gore.new()
+	gore.reset(arena)
+	var model := _knock_out(who, arena, false, 0, which)
+	for tick: int in 150:
+		gore.tick(STEP)
+	var blots: Array = gore._spots.filter(func(blot: Gore.Blot) -> bool: return blot != null)
+	var widest := 0.0
+	for blot: Gore.Blot in blots:
+		widest = maxf(widest, arena.delta(place, blot.at).length())
+		if blot.wide > 5.0 and not gore._fits(blot.at, blot.along * blot.long, blot.wide):
+			problems.append("%s: blood hangs over a cliff at %v" % [name, blot.at])
+	print("%s on the canyon's back: %d blots up to %d px away, pieces up to %d px" % [name, blots.size(), widest, farthest])
+	if blots.size() < 8 or blots.size() > 90 or widest > 330.0:
+		problems.append("%s: %d blots of blood around him, up to %d px away" % [name, blots.size(), widest])
+	if gore._stains:
+		problems.append("%s: blood on walls that aren't there while the canyon lies on its back" % name)
+	arena.set_world(Rules.World.NORMAL)
+	for tick: int in 30:
+		gore.tick(STEP)
+	if gore._left > 0.0 or gore.wrecks.any(func(wreck: Wreck) -> bool: return wreck.pieces.any(func(piece: Wreck.Piece) -> bool: return piece.size > 0.02)):
+		problems.append("%s: what's left of him goes along when the canyon gets up" % name)
+	arena.turn = null
+	gore.tick(STEP)
+	if gore.wrecks or gore._falling or gore._blots.visible_instance_count:
+		problems.append("%s: something of him is left once the canyon stands again" % name)
+	gore.free()
 	model.free()
 
 
