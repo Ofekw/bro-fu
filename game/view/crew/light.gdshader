@@ -1,23 +1,28 @@
 shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_never, shadows_disabled;
 
-// One layer of the light in somebody's hand. Only its far side is drawn, so whatever is inside it stays in front.
+// One layer of the light in somebody's hand, or what it leaves in the air. Only its far side is drawn, so whatever is inside
+// it stays in front. VERTEX is the middle of the beam, CUSTOM0 the way to its skin and how thick it is.
 uniform vec4 ink : source_color = vec4(1.0);
 // How much weaker it gets towards its edge: 0 for a solid beam, 2 for a glow that fades out.
 uniform float fades = 0.0;
+// How wide this layer is, for a thin beam (x) and a thick one (y and z), and how much wider it always is and when it's small.
+uniform vec3 wide = vec3(1.0, 1.0, 0.0);
+uniform vec2 more = vec2(0.0);
 // Small, a sword is drawn fatter, the same as whoever holds it. It starts below "large" pixels to a unit on a screen that's
 // 720 high.
-uniform float swell = 1.55;
 uniform float small = 50.0;
 uniform float large = 110.0;
 
 void vertex() {
 	vec4 middle = PROJECTION_MATRIX * vec4(0.0, 0.0, MODELVIEW_MATRIX[3].z, 1.0);
 	float unit = length(MODELVIEW_MATRIX[1].xyz) * abs(PROJECTION_MATRIX[1][1]) / middle.w * 360.0;
-	VERTEX.xz *= mix(swell, 1.0, smoothstep(small, large, unit));
+	float thick = max(CUSTOM0.w * wide.x, CUSTOM0.w * wide.y + wide.z);
+	VERTEX += CUSTOM0.xyz * (thick + more.x + more.y * (1.0 - smoothstep(small, large, unit)));
 }
 
 void fragment() {
-	ALBEDO = ink.rgb;
-	ALPHA = ink.a * pow(abs(dot(normalize(NORMAL), VIEW)), fades);
+	// A colour of 1 is the ink itself, and 0 is white.
+	ALBEDO = mix(vec3(1.0), ink.rgb, COLOR.rgb);
+	ALPHA = ink.a * COLOR.a * pow(abs(dot(normalize(NORMAL), VIEW)), fades);
 }

@@ -6,16 +6,23 @@ extends RefCounted
 
 const Facet := preload("res://game/view/crew/facet.gd")
 const SHADER := preload("res://game/view/crew/bro.gdshader")
-const LIGHT := preload("res://game/view/crew/light.gdshader")
+const Rays := preload("res://game/view/crew/rays.gd")
 
-# Physique.GUN: the bone that every hilt rides.
+# Physique.GUN: the bone that every hilt rides. And the one for a second sword in the other hand.
 const BONE := 44
+const OTHER := 55
 const BONES := 64
 # Where the light starts, and how long it is. Together with the hilt that's Sword.length at the size the stage draws.
 const MOUTH := 0.150
 const REACH := 0.72
 # The middle of the whole sword, which is where the rules say that a loose one is.
 const MIDDLE := 0.36
+# A hilt with light at both ends is two of them, pommel to pommel: how far down the lower one is, and how far it's from one
+# light to the other.
+const LOWER := 0.29
+const GAP := LOWER + 2.0 * MOUTH
+# What a giant beam comes out of, next to the ordinary hilt: longer, and a good deal thicker.
+const HEFTY := Vector3(1.3, 1.7, 1.7)
 enum { LACQUER, JUNGLE, PATROL, ENGINE }
 
 const SILVER := [Color("ffffff"), Color("b4bedc"), Color("5c66a0")]
@@ -31,28 +38,94 @@ const BRASS := [Color("ffe08a"), Color("d99a36"), Color("8a5230")]
 const STEEL := [Color("5a6088"), Color("343a62"), Color("1c1f42")]
 
 static var _made := {}
+# What the plain one of each kind is made of.
+static var _plain := {}
 
 
-static func mesh(kind: int) -> ArrayMesh:
-	if not _made.has(kind):
-		var kit := Facet.new(21 + kind)
-		kit.whole = true
-		kit.pieces.resize(BONES)
-		match kind:
-			LACQUER:
-				_lacquer(kit)
-			JUNGLE:
-				_jungle(kit)
-			PATROL:
-				_patrol(kit)
-			_:
-				_engine(kit)
-		_made[kind] = kit.build()
-	return _made[kind]
+static func mesh(kind: int, double := false, pair := false) -> ArrayMesh:
+	var key := kind + 8 * int(double) + 16 * int(pair)
+	if not _made.has(key):
+		if not _plain.has(kind):
+			var kit := Facet.new(21 + kind)
+			kit.whole = true
+			kit.pieces.resize(BONES)
+			_forge(kit, kind)
+			_made[kind] = kit.build()
+			_plain[kind] = kit
+		if key != kind:
+			_made[key] = _several(_plain[kind], double, pair)
+	return _made[key]
+
+
+# The same hilt in more places. Somebody gets it in the middle of a fight, and there's no time to make every one from scratch.
+static func _several(kit: Facet, double: bool, pair: bool) -> ArrayMesh:
+	var places := [[BONE, Transform3D.IDENTITY]]
+	if double:
+		places.append([BONE, Transform3D(Basis(Vector3.UP, PI), Vector3(-LOWER, 0, 0))])
+	if pair:
+		for place: Array in places.duplicate():
+			places.append([OTHER, place[1]])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var boxes: Array[AABB] = []
+	boxes.resize(OTHER + 1)
+	var room: AABB = _made[_plain.find_key(kit)].get_meta(&"boxes")[BONE]
+	for i: int in places.size():
+		var bone: int = places[i][0]
+		var place: Transform3D = places[i][1]
+		boxes[bone] = (place * room).merge(boxes[bone]) if boxes[bone].size else place * room
+		for slot: int in Mesh.ARRAY_MAX:
+			if kit.arrays[slot] == null:
+				continue
+			var part: Variant = kit.arrays[slot].duplicate()
+			match slot:
+				Mesh.ARRAY_VERTEX:
+					part = place * part
+				Mesh.ARRAY_NORMAL:
+					part = Transform3D(place.basis, Vector3.ZERO) * part
+				Mesh.ARRAY_TEX_UV:
+					part = Transform2D(0, Vector2(bone - BONE, 0)) * part
+				Mesh.ARRAY_CUSTOM2:
+					# Where its planes face, in bytes round 128. Half a turn leaves only the middle one as it is.
+					if place != Transform3D.IDENTITY:
+						for corner: int in range(0, part.size(), 4):
+							part[corner] = mini(255, 256 - part[corner])
+							part[corner + 2] = mini(255, 256 - part[corner + 2])
+			if i == 0:
+				arrays[slot] = part
+			else:
+				arrays[slot].append_array(part)
+	var made := ArrayMesh.new()
+	made.set_meta(&"boxes", boxes)
+	made.set_meta(&"wounds", [])
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, kit.custom)
+	made.custom_aabb = _made[_plain.find_key(kit)].custom_aabb
+	return made
+
+
+static func _forge(kit: Facet, kind: int) -> void:
+	match kind:
+		LACQUER:
+			_lacquer(kit)
+		JUNGLE:
+			_jungle(kit)
+		PATROL:
+			_patrol(kit)
+		_:
+			_engine(kit)
+
+
+static func _on(kit: Facet, at: Vector3, turn := Vector3.ZERO) -> void:
+	kit.on(BONE, at, turn)
 
 
 static func mouth(_kind := 0) -> Transform3D:
 	return Transform3D(Basis.IDENTITY, Vector3(MOUTH, 0, 0))
+
+
+# How far behind the upper light the lower one of a double sword starts.
+static func gap(kit: Array) -> float:
+	return GAP * (HEFTY.x if Rays.Blade.Perk.GIANT in kit else 1.0)
 
 
 # A hilt on its own, for a sword that flies or sticks in the rock.
@@ -71,7 +144,7 @@ static func build(kind: int) -> MeshInstance3D:
 
 # Rings round the hilt, each given as (how far along, how thick), in one colour.
 static func _tube(kit: Facet, swatch: Array, cuts: Array, sides := 8, at := Vector3.ZERO, tilt := 0.0) -> void:
-	kit.on(BONE, at, Vector3(0, 0, tilt - PI / 2))
+	_on(kit, at, Vector3(0, 0, tilt - PI / 2))
 	kit.paint(swatch)
 	var rings := []
 	for cut: Vector2 in cuts:
@@ -91,7 +164,7 @@ static func _switch(kit: Facet, swatch: Array, along: float, out: float, size: V
 	kit.bare = true
 	kit.paint(swatch)
 	for side: float in [-1.0, 1.0]:
-		kit.on(BONE, Vector3(along, 0, out * side))
+		_on(kit, Vector3(along, 0, out * side))
 		kit.box(Vector3(size.x, size.y, 0.007))
 	kit.bare = false
 
@@ -151,26 +224,6 @@ static func _engine(kit: Facet) -> void:
 	_tube(kit, CHROME, [Vector2(0.126, 0.031), Vector2(0.144, 0.034), Vector2(0.150, 0.028)])
 
 
-# A plain beam until the stage has a real one. It starts at zero and goes along +X. Its edge is a deeper shade of the
-# player's colour, because pale green gets lost against the sky.
-static func beam(ink: Color) -> Node3D:
-	var made := Node3D.new()
-	var deep := Color.from_hsv(ink.h, minf(1.0, ink.s * 1.25), ink.v * 0.94)
-	var layers := [[0.100, Color(ink, 0.85), 2.2], [0.043, deep, 0.0], [0.019, Color.WHITE.lerp(ink, 0.06), 0.0]]
-	for i: int in layers.size():
-		var part := MeshInstance3D.new()
-		var tube := CapsuleMesh.new()
-		tube.radius = layers[i][0]
-		tube.height = REACH + minf(tube.radius, 0.078) * 0.6
-		tube.radial_segments = 12
-		tube.rings = 3
-		part.mesh = tube
-		var material := ShaderMaterial.new()
-		material.shader = LIGHT
-		material.render_priority = i
-		material.set_shader_parameter(&"ink", layers[i][1])
-		material.set_shader_parameter(&"fades", layers[i][2])
-		part.material_override = material
-		part.transform = Transform3D(Basis(Vector3.BACK, -PI / 2), Vector3(REACH * 0.5, 0, 0))
-		made.add_child(part)
-	return made
+# The light, for somebody with these power-ups. It starts at zero and goes along +X.
+static func beam(ink: Color, kit := []) -> Node3D:
+	return Rays.build(ink, kit, gap(kit))

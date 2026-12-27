@@ -6,7 +6,9 @@ extends "res://game/view/crew/physique.gd"
 # player.
 
 # Bones on top of the ones everybody has: two brows, two eyelids, the mouths he can make and two open hands. The ones
-# from FREE on, and those between TRAIL and MITT, are for whatever each of them has that swings.
+# behind FREE, and those between TRAIL and MITT, are for whatever each of them has that swings. FREE itself is the hilt in the
+# other hand.
+const Hilts := preload("res://game/view/crew/hilts.gd")
 const BROW := 45
 const LID := 47
 const MOUTH := 50
@@ -49,8 +51,16 @@ var drowsy := 0.0
 var laid := 0.0
 # How far the open palm is turned from straight ahead to the camera.
 var shown := 0.0
-# How surely he has his sword, and how open the free hand is.
+# How surely he has his sword.
 var _has := 1.0
+# What kind it is: one with a beam at both ends, one that's too big for one hand, or one for each hand.
+var _double := false
+var _giant := false
+var _pair := false
+# How surely the free hand is on the same hilt, whether it should be, and how far below the other one.
+var _grips := 0.0
+var _wants := 0.0
+var _below := 0.0
 
 
 func _init() -> void:
@@ -110,6 +120,7 @@ func pieces() -> PackedInt32Array:
 		owners[bone] = SKULL
 	owners[SPREAD] = owners[HAND]
 	owners[SPREAD + 1] = owners[OFF_HAND]
+	owners[FREE] = owners[OFF_HAND]
 	var next := LOOSE
 	for trail: Trail in trails:
 		for i: int in trail.spots.size() - 1:
@@ -366,10 +377,17 @@ func _mouths(kit: Facet, y: float, wide := 1.0) -> void:
 
 func fuss(dt: float) -> void:
 	_has = move_toward(_has, armed, dt / 0.12)
-	_hold_on()
+	_grips = move_toward(_grips, _wants if armed > 0.5 and not _pair else 0.0, dt / 0.08)
+	_wants = 0.0
 	_unclench()
 	_make_faces()
 	_straighten()
+
+
+# Hands first: sleeves and everything else that hangs on an arm comes after this.
+func solve(planted: bool) -> void:
+	super(planted)
+	_hold_on()
 
 
 # Nobody makes a face, or shows a palm, for longer than somebody tells them to.
@@ -392,21 +410,55 @@ func rot() -> void:
 	_straighten()
 
 
-# The fist closes round the handle, with the thumb towards the blade.
+# The fists close round what they hold, with the thumbs towards the blade.
 func _hold_on() -> void:
+	bones[GUN] = GONE
+	bones[FREE] = GONE
 	if armed < 0.5:
-		bones[GUN] = GONE
 		return
-	var limb := bones[HAND].basis.orthonormalized()
-	var line := Vector3(dials[BLADE_X], dials[BLADE_Y], dials[BLADE_Z])
+	_clutch(HAND, GUN, Vector3(dials[BLADE_X], dials[BLADE_Y], dials[BLADE_Z]))
+	if _pair:
+		var other := Vector3(dials[TWIN_X], dials[TWIN_Y], dials[TWIN_Z])
+		# Whoever doesn't say where the second one points fans it out from the first.
+		_clutch(OFF_HAND, FREE, other if other.length() > 0.05 else bones[GUN].basis.x.rotated(Vector3.BACK, -0.5))
+	elif _grips > 0.0:
+		_help()
+
+
+func _clutch(hand: int, handle: int, line: Vector3) -> void:
+	var limb := bones[hand].basis.orthonormalized()
 	line = line.normalized() if line.length() > 0.05 else limb.x
+	bones[hand].basis = _closed(limb, line)
+	bones[handle] = Transform3D(_closed(limb, line, PI) * Basis.from_scale(Hilts.HEFTY if _giant else Vector3.ONE), bones[hand] * grasp)
+
+
+# A hand at the end of this arm, turned round it and bent until its thumb points along the line, or as far as it goes.
+static func _closed(limb: Basis, line: Vector3, most := WRIST) -> Basis:
 	var slant := clampf(line.dot(limb.y), -1.0, 1.0)
 	var aside := line - limb.y * slant
 	aside = aside.normalized() if aside.length() > 0.05 else limb.x
-	var tip := asin(slant)
-	bones[HAND].basis = _tipped(aside, limb.y, clampf(tip, -WRIST, WRIST))
-	var held := _tipped(aside, limb.y, tip)
-	bones[GUN] = Transform3D(held, bones[HAND] * grasp)
+	return _tipped(aside, limb.y, clampf(asin(slant), -most, most))
+
+
+# The free hand takes the same hilt: as far below the other one as it should be, or wherever on it the arm can reach. If it
+# can't reach any of it, it lets go.
+func _help() -> void:
+	var way := bones[GUN].basis.x.normalized()
+	var from := bones[CHEST] * (shoulder * Vector3(1, 1, -trigger))
+	var pole := Vector3(dials[OFF_PX], dials[OFF_PY], dials[OFF_PZ])
+	var was := bones[OFF_HAND].origin
+	var out := bones[GUN].origin - from
+	var most := (arm + fore) * 0.98 + grasp.y * 0.6
+	var middle := out.dot(way)
+	var room := sqrt(maxf(0.0, middle * middle - out.length_squared() + most * most))
+	var down := clampf(clampf(_below, middle - room, middle + room), 0.085, maxf(0.085, _below))
+	var at := bones[GUN].origin - way * down
+	var by := _grips * (1.0 - smoothstep(0.02, 0.10, at.distance_to(from) - most))
+	var held := bones[OFF_HAND].basis.orthonormalized()
+	for i: int in 2:
+		_limb(OFF_ARM, from, was.lerp(at - held * grasp, by), pole, arm, fore)
+		held = _closed(bones[OFF_HAND].basis.orthonormalized(), way)
+	bones[OFF_HAND].basis = bones[OFF_HAND].basis.orthonormalized().slerp(held, by)
 
 
 static func _tipped(ahead: Vector3, up: Vector3, by: float) -> Basis:
@@ -415,10 +467,10 @@ static func _tipped(ahead: Vector3, up: Vector3, by: float) -> Basis:
 	return Basis(x, y, x.cross(y))
 
 
-# The free hand opens: the fist gets smaller while the open hand grows. The hand with the sword never does.
+# The free hand opens: the fist gets smaller while the open hand grows. A hand with a sword in it never does.
 func _unclench() -> void:
 	bones[SPREAD] = GONE
-	var open := clampf(dials[OPEN], 0.0, 1.0)
+	var open := 0.0 if _pair and armed > 0.5 else clampf(dials[OPEN], 0.0, 1.0) * (1.0 - _grips)
 	var fist := bones[OFF_HAND]
 	bones[SPREAD + 1] = Transform3D(fist.basis.orthonormalized() * Basis(Vector3.UP, -shown) * smoothstep(0.1, 0.7, open), fist.origin) if open > 0.12 else GONE
 	if open > 0.12:
@@ -453,14 +505,113 @@ func arms(hand: Vector3, blade: Vector3, free: Vector3, open := 0.0, elbow := Ve
 	shown = 1.1
 
 
-func _point(blade: Vector3, by := 1.0) -> void:
+# Which way a blade goes: the one in his sword hand, or with TWIN_X the one in the other.
+func _point(blade: Vector3, by := 1.0, dial := BLADE_X) -> void:
 	for i: int in 3:
-		dials[BLADE_X + i] = lerpf(dials[BLADE_X + i], blade[i], by)
+		dials[dial + i] = lerpf(dials[dial + i], blade[i], by)
 
 
 # A direction that follows the aim up and down, but not all the way.
 func along(calm: Vector3, follow := 0.5) -> Vector3:
 	return calm.rotated(Vector3.BACK, aim.angle() * follow)
+
+
+# From a shoulder to a place in front of his chest: ahead of it, up and across, however he's turned right now.
+func _from_chest(at: Vector3, side := 1.0) -> Vector3:
+	return _bend(1.0) * (at - shoulder * Vector3(1, 1, side))
+
+
+# Legs apart, for whoever has more in his hands than one ordinary sword.
+func _straddle(by: float) -> void:
+	dials[HIP_Y] -= 0.035 * by
+	dials[NEAR_X] -= 0.09 * by
+	dials[FAR_X] += 0.11 * by
+
+
+# How far apart two fists are on one hilt.
+func _width() -> float:
+	return (Hilts.LOWER if _double else 0.10) * (Hilts.HEFTY.x if _giant else 1.0)
+
+
+# Both hands on it, its middle in front of his chest.
+func _both_on(at: Vector3, blade: Vector3, by: float) -> void:
+	blade = blade.normalized()
+	var half := blade * _width() * 0.5
+	_ease(GUN_X, _from_chest(at) + half, Vector3(-0.8, -0.5, 0.5), by)
+	_ease(OFF_X, _from_chest(at, -1.0) - half, Vector3(0.6, -0.8, 0.2), by)
+	_point(blade, by)
+	_wants = 1.0
+	_below = _width()
+
+
+func wield(double_ended: bool, huge: bool, both: bool) -> void:
+	_double = double_ended
+	_giant = huge
+	_pair = both
+
+
+func bear(footing: Footing) -> void:
+	if armed < 0.5 or not (_double or _giant or _pair) or footing not in [Footing.STANDING, Footing.RUNNING, Footing.ALOFT]:
+		return
+	dials[HOLD] = 0.0
+	dials[OPEN] *= 1.0 - _has
+	if _pair:
+		_brandish(footing, _has)
+	elif _double:
+		_staff(footing, _has)
+	else:
+		_lug(footing, _has)
+
+
+# A beam at both ends, across the body: from high behind him to low in front of him, one fist at the chest, one below it.
+func _staff(footing: Footing, by: float) -> void:
+	match footing:
+		Footing.RUNNING:
+			_both_on(Vector3(0.16, -0.10, 0), along(Vector3(-0.90, 0.42, 0.06), 0.2), by)
+		Footing.ALOFT:
+			_both_on(Vector3(0.15, 0.10, 0), along(Vector3(-0.86, 0.50, 0.06), 0.35), by)
+		_:
+			_straddle(by)
+			# Past his face and not in front of it.
+			_both_on(Vector3(0.15, -0.05, 0.10), along(Vector3(-0.70, 0.71 + 0.05 * sin(clock * 2.2), -0.12), 0.35), by)
+
+
+# Far too big for him. Standing he leans back to keep it up, and it trembles. Running he drags it along behind him, and in
+# the air it's up over his head.
+func _lug(footing: Footing, by: float) -> void:
+	match footing:
+		Footing.RUNNING:
+			_both_on(Vector3(0.10, -0.16, 0.10), Vector3(-0.95, 0.28, 0.08), by)
+		Footing.ALOFT:
+			_both_on(Vector3(0.12, 0.34, 0.02), along(Vector3(-0.55, 0.83, 0.05), 0.35), by)
+		_:
+			dials[LEAN] -= 0.10 * by
+			_straddle(by)
+			_both_on(Vector3(0.19, -0.12, 0.03), along(Vector3(0.42 + 0.012 * sin(clock * 34.0) + 0.05 * sin(clock * 1.7), 0.91, 0), 0.35), by)
+
+
+# One in each hand: arms wide, one blade up behind him and one up ahead. In a run both of them trail behind.
+func _brandish(footing: Footing, by: float) -> void:
+	var near := [Vector3(-0.30, 0.03, 0.08), Vector3(-0.42, 0.90, 0.10)]
+	var far := [Vector3(0.30, 0.02, -0.04), Vector3(0.42, 0.90, -0.08)]
+	var sway := 0.03 * sin(clock * 2.4)
+	match footing:
+		Footing.RUNNING:
+			near = [Vector3(-0.29, -0.17, 0.10), Vector3(-0.95, 0.26, 0.14)]
+			far = [Vector3(-0.30, -0.08, -0.12), Vector3(-0.84, 0.52, -0.14)]
+		Footing.ALOFT:
+			near = [Vector3(-0.28, 0.14, 0.08), Vector3(-0.66, 0.75, 0.10)]
+			far = [Vector3(0.28, 0.15, -0.05), Vector3(0.66, 0.75, -0.08)]
+		_:
+			_straddle(by)
+			dials[LEAN] -= 0.06 * by
+			dials[NOD] -= 0.08 * by
+			near = [near[0] + Vector3(0, sway, 0), near[1] + Vector3(-sway, 0, 0)]
+			far = [far[0] + Vector3(0, sway, 0), far[1] + Vector3(sway, 0, 0)]
+	_ease(GUN_X, near[0], Vector3(-0.3, -1, 0.4), by)
+	_ease(OFF_X, far[0], Vector3(0.2, -1, -0.4), by)
+	_point(along(near[1], 0.25), by)
+	_point(along(far[1], 0.25), by, TWIN_X)
 
 
 # Without his sword he runs with his elbows.
@@ -482,16 +633,10 @@ func slash(t: float, by := 1.0) -> void:
 	var on := smoothstep(0.5, 1.0, t)
 	var up := maxf(0.0, aim.y)
 	var under := maxf(0.0, -aim.y)
-	var ahead := aim.angle() + lerpf(1.75, -1.20, cut) - 0.30 * on
-	var swept := aim.angle() + lerpf(1.30, -0.75, cut) - 0.15 * on
-	var far := (arm + fore) * lerpf(0.66, 0.97, smoothstep(0.0, 0.5, cut)) * (1.0 - 0.30 * up)
-	_ease(GUN_X, inside(Vector3(cos(swept), sin(swept), 0.24).normalized() * far), inside(Vector3(-sin(swept), -0.6, 0.8)), by)
-	_point(inside(Vector3(cos(ahead), sin(ahead), lerpf(0.30, -0.10, cut))), by)
-	_ease(OFF_X, Vector3(-0.22, -0.04 + 0.10 * cut, -0.18), Vector3(-0.6, -0.8, -0.4), by)
-	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
 	dials[LEAN] += (0.06 + 0.42 * under - 0.10 * up) * by
 	dials[BEND] += (lerpf(-0.16, 0.26, cut) + 0.45 * under - 0.25 * up) * by
-	dials[TWIST] += lerpf(0.60, -0.65, cut) * by
+	# Two swords from two sides, or both hands in front of him, and there's nothing left to turn for.
+	dials[TWIST] += lerpf(0.60, -0.65, cut) * by * (0.3 if _pair or _double else 1.0)
 	dials[NOD] += (0.30 * under - 0.30 * up) * by
 	if footed and absf(speed) < 1.5:
 		# Standing, he puts all of himself behind it.
@@ -499,24 +644,70 @@ func slash(t: float, by := 1.0) -> void:
 		dials[HIP_X] += 0.05 * cut * by
 		dials[NEAR_X] -= 0.12 * by
 		dials[FAR_X] += 0.16 * by
+	var far := (arm + fore) * lerpf(0.66, 0.97, smoothstep(0.0, 0.5, cut)) * (1.0 - 0.30 * up)
+	if _pair:
+		_cut(GUN_X, BLADE_X, 1.0, cut, on, far, by)
+		_cut(OFF_X, TWIN_X, -1.0, cut, on, far, by)
+	elif _double:
+		_propel(t, by)
+	elif _giant:
+		# As far out as the other hand can follow.
+		_cut(GUN_X, BLADE_X, 1.0, cut, on, far * 0.82, by)
+		_ease(OFF_X, _from_chest(Vector3(0.20, 0, 0.05), -1.0), Vector3(0.6, -0.8, 0.2), by)
+		_wants = 1.0
+		_below = _width()
+	else:
+		_cut(GUN_X, BLADE_X, 1.0, cut, on, far, by)
+		_ease(OFF_X, Vector3(-0.22, -0.04 + 0.10 * cut, -0.18), Vector3(-0.6, -0.8, -0.4), by)
+		dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
 	if by > 0.4:
 		mouth = YELL
 		scowl = 0.5
 
 
+# One arm's share of it. "side" is 1 for the sword hand, which comes down from behind the head, and -1 for the other one, which
+# comes up from below.
+func _cut(hand: int, blade: int, side: float, cut: float, on: float, far: float, by: float) -> void:
+	var ahead := aim.angle() + side * (lerpf(1.75, -1.20, cut) - 0.30 * on)
+	var swept := aim.angle() + side * (lerpf(1.30, -0.75, cut) - 0.15 * on)
+	_ease(hand, inside(Vector3(cos(swept), sin(swept), 0.24 * side).normalized() * far), inside(Vector3(-sin(swept) * side, -0.6, 0.8 * side)), by)
+	_point(inside(Vector3(cos(ahead), sin(ahead), lerpf(0.30, 0.16 if _giant else -0.10, cut) * side)), by, blade)
+
+
+# With a beam at both ends it's a propeller: once all the way round, and both hands stay on it. It goes round him and not only
+# round itself, so that one end of it gets as far as it cuts.
+func _propel(t: float, by: float) -> void:
+	var turned := aim.angle() + PI * (1.0 - 2.0 * smoothstep(0.0, 0.8, t))
+	var blade := Vector3(cos(turned), sin(turned), 0.06).normalized()
+	var middle := Vector3(blade.x * 0.24, blade.y * 0.12 - 0.12, 0.20)
+	var half := blade * _width() * 0.5
+	_ease(GUN_X, _from_chest(Vector3.ZERO) + inside(middle + half), inside(Vector3(-0.8, -0.6, 0.5)), by)
+	_ease(OFF_X, _from_chest(Vector3.ZERO, -1.0) + inside(middle - half), inside(Vector3(0.8, -0.6, 0.2)), by)
+	_point(inside(blade), by)
+	_wants = 1.0
+	_below = _width()
+
+
 # The throw. The sword left as soon as he wanted it to, so the arm has just come over: the hand points after it, and then
-# the swing carries him on. "t" goes from 0 to 1.
+# the swing carries him on. "t" goes from 0 to 1. Of two swords it's the one in the far hand that flies, so the one he still
+# has never changes hands.
 func hurl(t: float) -> void:
 	var by := 1.0 - smoothstep(0.55, 1.0, t)
 	var on := smoothstep(0.08, 0.60, t)
+	var side := -1.0 if armed > 0.5 else 1.0
 	var swept := aim.angle() - 1.25 * on
 	var far := (arm + fore) * lerpf(0.99, 0.80, on)
-	_ease(GUN_X, inside(Vector3(cos(swept), sin(swept), 0.10 + 0.30 * on).normalized() * far), inside(Vector3(-sin(swept), -0.4, 0.8)), by)
-	_ease(OFF_X, Vector3(-0.24, -0.02, -0.16), Vector3(-0.6, -0.8, -0.4), by)
+	_ease(OFF_X if side < 0.0 else GUN_X, inside(Vector3(cos(swept), sin(swept), (0.10 + 0.30 * on) * side).normalized() * far), inside(Vector3(-sin(swept), -0.4, 0.8 * side)), by)
+	if side < 0.0:
+		_ease(GUN_X, Vector3(-0.25, 0.04, 0.14), Vector3(-0.5, -1, 0.4), by)
+		_point(Vector3(-0.75, 0.66, 0.10), by)
+		_wants = 0.0 if by > 0.3 else _wants
+	else:
+		_ease(OFF_X, Vector3(-0.24, -0.02, -0.16), Vector3(-0.6, -0.8, -0.4), by)
 	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
 	dials[LEAN] += 0.16 * by
 	dials[BEND] += lerpf(0.12, 0.36, on) * by
-	dials[TWIST] -= lerpf(0.35, 0.70, on) * by
+	dials[TWIST] -= lerpf(0.35, 0.70, on) * by * side
 	if by > 0.4:
 		mouth = YELL
 		scowl = 0.6
@@ -531,11 +722,15 @@ func cock(by: float, strain: float, footing: Footing) -> void:
 	var fly := inside(Vector3(aim.x, aim.y, 0))
 	var over := inside(Vector3(-aim.y, aim.x, 0))
 	var shake := 0.006 * sin(clock * 60.0) * strain
-	_ease(GUN_X, over * (0.17 + shake) - fly * lerpf(0.10, 0.19, strain) + Vector3(0, 0, 0.09), over - fly * 0.6 + Vector3(0, 0, 0.9), by)
-	_ease(OFF_X, fly * (arm + fore) * 0.93, Vector3(0, -1, -0.3), by)
-	_point(fly, by)
+	var side := -1.0 if _pair else 1.0
+	_ease(OFF_X if _pair else GUN_X, over * (0.17 + shake) - fly * lerpf(0.10, 0.19, strain) + Vector3(0, 0, 0.09 * side), over - fly * 0.6 + Vector3(0, 0, 0.9 * side), by)
+	_ease(GUN_X if _pair else OFF_X, fly * (arm + fore) * 0.93, Vector3(0, -1, -0.3 * side), by)
+	_point(fly, by, TWIN_X if _pair else BLADE_X)
+	if _pair:
+		_point(fly * 0.6 + over, by)
+	_wants = 0.0
 	dials[OPEN] = lerpf(dials[OPEN], 1.0, by)
-	dials[TWIST] += 0.55 * by
+	dials[TWIST] += 0.55 * by * side
 	dials[BEND] -= 0.12 * by
 	scowl = 0.45 * by
 
@@ -563,10 +758,16 @@ func pull(t: float) -> void:
 func recoil(t: float) -> void:
 	var hit := exp(-5.0 * t)
 	var by := 1.0 - smoothstep(0.22, 0.40, t)
-	_ease(GUN_X, inside(Vector3(-0.06 - 0.12 * hit, 0.24 + 0.08 * hit, 0.12)), inside(Vector3(-0.8, 0.2, 0.6)), by)
-	_point(inside(Vector3(-0.5 - 0.4 * hit, 1.0, 0.1)), by)
 	dials[LEAN] -= 0.35 * hit
 	dials[TWIST] += 0.35 * hit
+	_ease(GUN_X, inside(Vector3(-0.06 - 0.12 * hit, 0.24 + 0.08 * hit, 0.12)), inside(Vector3(-0.8, 0.2, 0.6)), by)
+	_point(inside(Vector3(-0.5 - 0.4 * hit, 1.0, 0.1)), by)
+	if _pair:
+		_ease(OFF_X, inside(Vector3(-0.10 - 0.10 * hit, 0.22 + 0.06 * hit, -0.14)), inside(Vector3(-0.8, 0.2, -0.6)), by)
+		_point(inside(Vector3(-0.9 - 0.4 * hit, 0.8, -0.1)), by, TWIN_X)
+	elif _double or _giant:
+		_wants = 1.0
+		_below = _width()
 	if by > 0.4:
 		brows = Vector2.ONE * 0.008
 		mouth = YELL
@@ -575,8 +776,13 @@ func recoil(t: float) -> void:
 # Got it back, and everybody may see that: up it goes, straight over his head. "t" goes from 0 to 1.
 func regain(t: float) -> void:
 	var by := 1.0 - smoothstep(0.50, 1.0, t)
-	_ease(GUN_X, inside(Vector3(0.10, 0.36, 0.06)), inside(Vector3(-0.3, 0.2, 1)), by)
-	_point(inside(Vector3(0.12, 1, 0.05)), by)
+	if _pair:
+		# The second one.
+		_ease(OFF_X, inside(Vector3(0.16, 0.35, -0.06)), inside(Vector3(0.3, 0.2, -1)), by)
+		_point(inside(Vector3(0.30, 1, -0.05)), by, TWIN_X)
+	else:
+		_ease(GUN_X, inside(Vector3(0.10, 0.36, 0.06)), inside(Vector3(-0.3, 0.2, 1)), by)
+		_point(inside(Vector3(0.12, 1, 0.05)), by)
 	dials[BEND] -= 0.10 * by
 	if by > 0.4:
 		mouth = GRIN

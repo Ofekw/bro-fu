@@ -15,6 +15,7 @@ const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Head = preload("res://game/head.gd")
+const Perks = preload("res://game/perks.gd")
 const Powers = preload("res://game/powers.gd")
 const Rally = preload("res://game/rally.gd")
 const Rules = preload("res://game/rules.gd")
@@ -29,6 +30,7 @@ const Suits = preload("res://game/view/crew/suits.gd")
 const Surfaces = preload("res://game/view/crew/surfaces.gd")
 const Wreck = preload("res://game/view/crew/wreck.gd")
 const Act = Model.Act
+const Perk = Perks.Perk
 
 const STEP := 1.0 / 60.0
 const MIDDLE := Vector2(0, 0.5)
@@ -95,6 +97,7 @@ func _initialize() -> void:
 	_throw(problems)
 	for which: int in Roster.LIST.size():
 		_fence(which, problems)
+		_empower(which, problems)
 		_hold_together(which, problems)
 	for problem: String in problems:
 		push_error(problem)
@@ -619,25 +622,25 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 				body.sword.age = tick * STEP
 				model.pose(body, STEP)
 			var blades: Array = model.hilts()
-			if blades.size() != 1 or not model._light.visible:
+			if blades.size() != 1 or not model._lights[0].visible:
 				problems.append("%s has %d beams while he slashes" % [name, blades.size()])
 				break
 			var line := _flat(blades[0].basis.x)
 			line.y = -line.y
 			var side := (signf(way.x) if absf(way.x) > 0.1 else body.facing) * down
 			off = maxf(off, absf(line.angle_to(way.rotated(body.sword.arc * side))))
-			var tip := _flat(model.transform * (blades[0] * Vector3(0.72, 0, 0))) * Actors.SIZE - Vector2(0, 0.5 * down)
+			var tip := _flat(model.transform * (blades[0] * Vector3(0.72, 0, 0))) - Vector2(0, 0.5 * down)
 			near = minf(near, tip.length() * Model.UNIT)
 			far = maxf(far, tip.length() * Model.UNIT)
 	print("%s: at the end of a slash the tip is %.0f to %.0f px from his middle and at most %.2f off" % [name, near, far, off])
 	if off > 0.5:
 		problems.append("%s: the blade ends a slash %.2f away from where the rules have it" % [name, off])
-	if near < body.sword.reach * 0.6 or far > body.sword.reach * 1.75:
+	if near < body.sword.reach * 0.5 or far > body.sword.reach * 1.4:
 		problems.append("%s: the tip is %.0f to %.0f px away at the end of a slash" % [name, near, far])
 	body.down = 1.0
 	body.sword.state = Sword.State.FLYING
 	model.pose(body, STEP)
-	if model.hilts() or model._light.visible:
+	if model.hilts() or model._lights[0].visible:
 		problems.append("%s still has a beam after throwing his sword" % name)
 	for boots: bool in [false, true]:
 		var time := Fighter.SQUASH_TIME if boots else Fighter.DAZE_TIME
@@ -661,6 +664,110 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 	model.free()
 
 
+# A bro with power-ups on his sword. Both hands are on one that's too long or too heavy for one, whether he stands, runs, jumps
+# or cuts to any side. Of one in either hand the second is the mirror image of the first, and the first stays when the second is
+# thrown. The light gets about as far as the rules cut, and what a slash leaves in the air is gone a moment later.
+func _empower(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var rules := Rules.new()
+	rules.swords = true
+	var arena := Arena.new(110, 4, rules)
+	var perks := Perks.new()
+	var model: Node3D = Model.build(1, 0, which)
+	print("%s: how far his light gets at the end of a slash to the right, down right, down and so on, in px from his middle" % name)
+	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.GIANT, Perk.DOUBLE], [Perk.TWIN], [Perk.TWIN, Perk.DOUBLE, Perk.GIANT],
+			[Perk.SPLIT, Perk.RETURN, Perk.BLAST]]:
+		var title := "%s with %s" % [name, "+".join(kit.map(func(perk: int) -> String: return Perk.keys()[perk]))]
+		var both := Perk.TWIN not in kit and (Perk.DOUBLE in kit or Perk.GIANT in kit)
+		var body := Fighter.new(1, 0, arena.spawns[1], arena)
+		body.entry = 0.0
+		body.kit = kit
+		perks._fit(body.sword, kit)
+		if Perk.TWIN in kit:
+			body.other = Sword.new(1, arena)
+			perks._fit(body.other, kit)
+		var began := Time.get_ticks_usec()
+		model.equip(kit, body.other != null)
+		began = Time.get_ticks_usec() - began
+		model.pose(body, STEP)
+		# How far the free fist is from the hilt.
+		var off := {}
+		for act: Act in [Act.IDLE, Act.RUN, Act.LEAP]:
+			model.pace = Vector2.ZERO if act == Act.IDLE else Vector2(10, 0)
+			for tick: int in 40:
+				model.perform(act, STEP, model.pace * STEP)
+				if tick >= 20:
+					off[Act.keys()[act]] = maxf(off.get(Act.keys()[act], 0.0), _off_hilt(model))
+		# The least that any slash gets to a side it should cut on.
+		var gets: Array[float] = []
+		gets.resize(8)
+		gets.fill(INF)
+		off.slash = 0.0
+		for turn: int in 8:
+			var way := Vector2.from_angle(TAU * turn / 8)
+			body.sword.state = Sword.State.HAND
+			body.aim = way
+			for tick: int in 20:
+				model.pose(body, STEP)
+			if model._lights[2].visible:
+				problems.append("%s: his last slash hangs in the air for good" % title)
+			body.sword.state = Sword.State.SLASH
+			body.swing = way
+			if absf(way.x) > 0.1:
+				body.facing = signf(way.x)
+			body.sword.age = 0.0
+			var most: Array[float] = []
+			most.resize(8)
+			while body.sword.age < Sword.SLASH_TIME * 0.95:
+				model.pose(body, STEP)
+				body.sword.age += STEP * body.sword.pace
+				if body.sword.age > Sword.SLASH_TIME * 0.4:
+					off.slash = maxf(off.slash, _off_hilt(model))
+				for blade: Transform3D in model.hilts():
+					for end: Vector3 in [model._beam_end(), model._beam_end(true)] if Perk.DOUBLE in kit else [model._beam_end()]:
+						var tip := (_flat(model.transform * (blade * end)) - Vector2(0, 0.5)) * Model.UNIT * Vector2(1, -1)
+						for side: int in 8:
+							most[side] = maxf(most[side], tip.dot(Vector2.from_angle(TAU * side / 8)))
+			if not model._lights[2].visible:
+				problems.append("%s: his slash leaves nothing in the air" % title)
+			for side: int in 8:
+				if absf(angle_difference(way.angle(), TAU * side / 8)) < body.sword.arc * 0.5:
+					gets[side] = minf(gets[side], most[side])
+		print("  %s: %s where the rules say %.0f; %.1f ms to make; his free hand is off the hilt by %s" % [title.get_slice(" with ", 1),
+			" ".join(gets.map(func(far: float) -> String: return str(roundi(far)))), body.sword.reach, began / 1000.0,
+			" ".join(off.values().map(func(far: float) -> String: return "%.3f" % far))])
+		# Whoever is only just hit is drawn a little wider than the box that gets hit, and stands taller, so he's nearer from above.
+		if gets.min() < body.sword.reach * 0.35 or gets.max() > body.sword.reach * 1.45:
+			problems.append("%s: his light gets %.0f to %.0f px far where the rules say %.0f" % [title, gets.min(), gets.max(), body.sword.reach])
+		for act: String in off:
+			if both and off[act] > 0.06:
+				problems.append("%s: his free hand is %.2f away from the hilt in %s" % [title, off[act], act])
+		body.sword.state = Sword.State.HAND
+		model.pose(body, STEP)
+		var held: int = model.hilts().size()
+		if held != (2 if body.other else 1) or model._lights[1].visible != (held == 2):
+			problems.append("%s has %d swords in his hands" % [title, held])
+		if body.other:
+			if model._lights[0].transform.basis.determinant() * model._lights[1].transform.basis.determinant() > 0.0:
+				problems.append("%s: his swords aren't the mirror image of each other" % title)
+			body.other.state = Sword.State.FLYING
+			model.pose(body, STEP)
+			if model.hilts().size() != 1 or not model._lights[0].visible or model._lights[1].visible:
+				problems.append("%s has %d swords left after throwing one" % [title, model.hilts().size()])
+		for bone: Transform3D in model.figure.bones:
+			if not bone.is_finite():
+				problems.append("%s has a bone nowhere" % title)
+				break
+	model.free()
+
+
+# How far the middle of somebody's free fist is from the middle of the hilt in his other one.
+func _off_hilt(model: Node3D) -> float:
+	var hilt: Transform3D = model.figure.bones[Physique.GUN]
+	var out: Vector3 = model.figure.bones[Physique.OFF_HAND] * model.figure.grasp - hilt.origin
+	return out.slide(hilt.basis.x.normalized()).length()
+
+
 # Whatever becomes of a bro, his skin never stretches across the picture: not with the big boots on, undead, as an arm or a
 # hand out of the ground, or as a head on its own. It runs across the joints, and some of those have gone by then.
 func _hold_together(which: int, problems: PackedStringArray) -> void:
@@ -682,7 +789,7 @@ func _hold_together(which: int, problems: PackedStringArray) -> void:
 	for tick: int in 20:
 		model.pose(body, STEP)
 	longest.undead = _longest(model)
-	if model.figure.armed > 0.0 or model._light.visible:
+	if model.figure.armed > 0.0 or model._lights[0].visible:
 		problems.append("%s has a sword undead" % name)
 	model.mate = Vector2(0.9, -0.4)
 	for tick: int in 20:
@@ -708,7 +815,7 @@ func _hold_together(which: int, problems: PackedStringArray) -> void:
 	for tick: int in 20:
 		model.pose(back, STEP)
 	longest.back = _longest(model)
-	if not model._parts[0].visible or model._parts[3].visible or not model._light.visible:
+	if not model._parts[0].visible or model._parts[3].visible or not model._lights[0].visible:
 		problems.append("%s doesn't come back whole" % name)
 	print("%s: his longest facets are %s" % [name, longest])
 	for state: String in longest:

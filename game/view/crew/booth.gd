@@ -40,6 +40,8 @@ extends SceneTree
 # --bro=N puts a bro from roster.gd into the player's place and --unarmed=1 takes his sword away.
 #          --slash=N,M starts a slash N ticks into the pictures that takes M ticks, over any act. A sword is drawn back to
 #          throw with --windup, and --aim says where.
+#          --kit=GIANT+SPLIT gives him power-ups (see perks.gd). --shot=kits is all of them: one row per act, one column
+#          for each of --kits. Behind a colon in --acts is how many ticks into a slash it is: idle:4.
 # --tune=sun:0.6,0.7,0.3;rim:0.2 tries out shader settings
 
 const Arena := preload("res://game/arena.gd")
@@ -48,6 +50,7 @@ const Gore := preload("res://game/view/crew/gore.gd")
 const Head := preload("res://game/head.gd")
 const Hilts := preload("res://game/view/crew/hilts.gd")
 const Model := preload("res://game/view/crew/fighter_model.gd")
+const Perks := preload("res://game/perks.gd")
 const Roster := preload("res://game/view/crew/roster.gd")
 const STEP := 1.0 / 60.0
 const PACES := {
@@ -171,6 +174,7 @@ func _shoot() -> void:
 		"grave": sheet = await _graves()
 		"film": sheet = await _film()
 		"hilts": sheet = await _hilts()
+		"kits": sheet = await _kits()
 	var zoom := int(_text("zoom", "1"))
 	if zoom > 1:
 		sheet.resize(sheet.get_width() * zoom, sheet.get_height() * zoom, Image.INTERPOLATE_NEAREST)
@@ -245,6 +249,9 @@ func _play(model: Node3D, act: String, ticks: int) -> void:
 	model.rear = float(_text("rear", "0"))
 	if model.undead or "unarmed" in _args:
 		model.figure.armed = 0.0
+	if model.bro >= 0:
+		var kit := Array(_text("kit", "").split("+", false)).map(func(perk: String) -> int: return Perks.Perk[perk])
+		model.equip(kit, Perks.Perk.TWIN in kit and model.figure.armed > 0.0)
 	var caught := act in ["catch", "sent"]
 	model.figure.footed = "air" not in _args
 	model.figure.let_go = float(_text("left", "1"))
@@ -338,6 +345,29 @@ func _strip() -> Image:
 				var at := Vector2i(cell.x * moment, cell.y * (actor * acts.size() + line))
 				sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), at)
 				_play(model, acts[line], int(_text("every", "2")))
+		model.free()
+	return sheet
+
+
+func _kits() -> Image:
+	var acts := _text("acts", "idle,run,leap,idle:1,idle:3,idle:5,idle:8").split(",")
+	var kits := _text("kits", ",DOUBLE,TWIN,GIANT,SPLIT,RETURN,BOUNCE,PIERCE,BLAST").split(",")
+	var cell := _size("cell", "260x260")
+	var sheet := Image.create(cell.x * kits.size(), cell.y * acts.size(), false, Image.FORMAT_RGBA8)
+	_aim_at(cell, float(_text("ppu", "100")), Vector3(0, 0.80, 0))
+	for column: int in kits.size():
+		_args["kit"] = kits[column]
+		var model := _enter(int(_text("who", "0")))
+		for line: int in acts.size():
+			var act := acts[line].get_slice(":", 0)
+			_play(model, "idle", 30)
+			_play(model, act, int(_text("ticks", "24")))
+			if ":" in acts[line]:
+				for tick: int in int(acts[line].get_slice(":", 1)) + 1:
+					_slash(model, tick, SLASH)
+					_play(model, act, 1)
+			sheet.blit_rect(await _snap(), Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * column, cell.y * line))
+			_slash(model, -1.0, SLASH)
 		model.free()
 	return sheet
 

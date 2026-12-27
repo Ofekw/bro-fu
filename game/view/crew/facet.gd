@@ -48,6 +48,9 @@ var pieces := PackedInt32Array()
 var rest: Array[Transform3D] = []
 # Whether small facets that face nearly the same way are lit as one plane. Only the bros' shader can.
 var whole := false
+# What build() has made its mesh of, for whoever needs the same thing again somewhere else.
+var arrays := []
+var custom := 0
 var _raw := false
 var _joint := 0
 var _wounds: Array[Array] = []
@@ -485,7 +488,6 @@ func build() -> ArrayMesh:
 		ways[i + 2] = way
 		for j: int in 3:
 			_rides[i + j].y += 4.0 if i < count * 2 else 20.0
-	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _at
 	arrays[Mesh.ARRAY_NORMAL] = ways
@@ -493,7 +495,7 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = _rides
 	arrays[Mesh.ARRAY_CUSTOM0] = _middle
 	arrays[Mesh.ARRAY_CUSTOM1] = _shade
-	var custom := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	custom = (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 	if whole:
 		arrays[Mesh.ARRAY_CUSTOM2] = planes

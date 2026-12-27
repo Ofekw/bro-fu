@@ -14,6 +14,10 @@ const Physique := preload("res://game/view/crew/physique.gd")
 const Suits := preload("res://game/view/crew/suits.gd")
 const Roster := preload("res://game/view/crew/roster.gd")
 const Hilts := preload("res://game/view/crew/hilts.gd")
+const Rays := preload("res://game/view/crew/rays.gd")
+const Perk := Rays.Blade.Perk
+# How long a slash can be seen in the air, in seconds.
+const SWOOSH := 0.10
 const SHADER := preload("res://game/view/crew/facet.gdshader")
 const NATURAL := preload("res://game/view/crew/bro.gdshader")
 const HAZE := preload("res://game/view/crew/ghost.gdshader")
@@ -216,7 +220,15 @@ var _facing := Vector2.RIGHT
 var _dazed := 0.0
 var _booped := false
 var _rising := 0.0
-var _light: Node3D
+# The light in his sword hand, the one in his other hand, and what a slash leaves in the air.
+var _lights: Array[Node3D] = []
+# What his power-ups have made of his sword: the list, what can be seen of it as one number, and whether he has one in either
+# hand right now.
+var _kit: Array = []
+var _look := -1
+var _two := false
+# Where the ends of the lights were in the last moment: the upper and the lower one of his sword, then of the other one.
+var _arcs: Array[Array] = [[], [], [], []]
 # How far the arm is drawn back for a punch, how big a bare hand and a bare foot are next to the fist, the
 # open hand and the boot that grow around them, and how far those have grown.
 var _raised := 0.0
@@ -382,8 +394,9 @@ func _dress_up() -> void:
 	for bone: int in range(Physique.TRAIL, owners.size()):
 		if owners[bone] in [Physique.CALF, Physique.FAR_CALF]:
 			_shod[0 if owners[bone] == Physique.CALF else 1].append(bone)
-	_light = Hilts.beam(Roster.INKS[player])
-	_inner.add_child(_light)
+	_lights = [Hilts.beam(Roster.INKS[player]), Hilts.beam(Roster.INKS[player]), Rays.wake(Roster.INKS[player])]
+	for light: Node3D in _lights:
+		_inner.add_child(light)
 	_ready_up()
 
 
@@ -422,8 +435,8 @@ func echo(offsets: PackedVector3Array) -> void:
 		var copy := Node3D.new()
 		for part: MeshInstance3D in _parts:
 			copy.add_child(_part(part.mesh, part.material_override))
-		if _light:
-			copy.add_child(_light.duplicate())
+		for light: Node3D in _lights:
+			copy.add_child(light.duplicate())
 		add_child(copy)
 		_echoes.append(copy)
 	for i: int in _echoes.size():
@@ -432,10 +445,10 @@ func echo(offsets: PackedVector3Array) -> void:
 			_echoes[i].transform = _inner.transform.translated(offsets[i])
 			for part: int in range(1, _parts.size()):
 				_echoes[i].get_child(part).visible = _parts[part].visible
-			if _light:
-				var twin: Node3D = _echoes[i].get_child(-1)
-				twin.visible = _light.visible
-				twin.transform = _light.transform
+			for light: int in _lights.size():
+				var twin: Node3D = _echoes[i].get_child(_parts.size() + light)
+				twin.visible = _lights[light].visible
+				twin.transform = _lights[light].transform
 
 
 # A point on a bone, in this node's space.
@@ -620,16 +633,22 @@ func pose(body: Fighter, dt: float) -> void:
 	if hum > 0.0:
 		aim = mate
 	var bare := _bare_handed(body)
-	if bare and not unarmed and body.daze <= 0.0:
+	var had := _two
+	var known := _look >= 0
+	if bro >= 0:
+		equip(body.kit, not bare and body.other != null and body.other.in_hand())
+	if (bare and not unarmed or not bare and had and not _two and body.other) and body.daze <= 0.0:
 		throw()
-	elif unarmed and not bare and body.sword:
+	elif body.sword and not bare and (unarmed or known and _two and not had):
 		_regained = 0.0
+		_throw_time = 1.0
 	elif _heave > 0.9 and body.heave <= 0.0:
 		_throw_time = 0.0
 	_heave = body.heave
 	# Nobody has a hand to spare for their gun with gold in their arms.
 	unarmed = bare or body.laden
-	figure.armed = 0.0 if unarmed else 1.0
+	# The others have no hilt yet for the sword that blades.gd draws at them, but a gun as well would be wrong.
+	figure.armed = 0.0 if unarmed or body.sword and bro < 0 else 1.0
 	_lift = -body.settle / UNIT
 	if absf(body.gust()) > 20.0:
 		tossed = signf(body.gust())
@@ -895,9 +914,9 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	_carry_left = maxf(0.0, _carry_left - dt)
 	if swipe >= 0.0:
 		# The blade is where it cuts, whatever he was doing a moment ago.
-		for i: int in range(Physique.GUN_X, Physique.OFF_X):
+		for i: int in range(Physique.GUN_X, Physique.OFF_X + (6 if _two else 0)):
 			_carry[i] = 0.0
-		for i: int in 3:
+		for i: int in 6 if _two else 3:
 			_carry[Physique.BLADE_X + i] = 0.0
 	if _carry_left > 0:
 		var left := _carry_left / _carry_time
@@ -938,6 +957,7 @@ func perform(act: Act, dt: float, shift := Vector2.ZERO) -> void:
 	_gear(stage, dt)
 	if bro >= 0:
 		_flag()
+		_swoosh(dt)
 	if undead:
 		_bare_bones()
 	if _head:
@@ -956,12 +976,69 @@ func _flag() -> void:
 		_banded = goal
 		paint(&"halo", goal)
 	paint(&"beam_on", 1.0 if lit else 0.0)
-	_light.visible = lit
+	_lights[0].visible = lit
+	_lights[1].visible = lit and _two
 	if lit:
 		var grip := _straight(figure.bones[Physique.GUN] * Hilts.mouth(hilt_kind()))
-		_light.transform = grip
-		paint(&"beam_from", grip.origin)
-		paint(&"beam_to", grip.origin + grip.basis.x * Hilts.REACH)
+		_lights[0].transform = grip
+		# The other one is its mirror image, or two bent ones that cross would be a sign that nobody wants to see.
+		_lights[1].transform = _straight(figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())) * Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO)
+		paint(&"beam_from", grip * _beam_end(true) if Perk.DOUBLE in _kit else grip.origin)
+		paint(&"beam_to", grip * _beam_end())
+
+
+# Where the light ends, from where it starts. A double sword has a lower one as well.
+func _beam_end(lower := false) -> Vector3:
+	var tip := Rays.tip(_kit)
+	return Vector3(-Hilts.gap(_kit) - tip.x, tip.y, 0) if lower else tip
+
+
+# What a slash leaves in the air. It goes where he goes.
+func _swoosh(dt: float) -> void:
+	# The double one goes all the way round in a moment. A full ring would hide whoever it hits.
+	var long := SWOOSH * (1.4 if Perk.GIANT in _kit else 1.0) * (0.45 if Perk.DOUBLE in _kit else 1.0)
+	# Two blades that push against each other don't leave anything.
+	var cuts := swipe >= 0.0 and _parted > 0.0 and _lights[0].visible
+	var seen := false
+	for i: int in _arcs.size():
+		var arc: Array = _arcs[i]
+		var other := i > 1
+		var lower := i % 2 == 1
+		for sample: Array in arc:
+			sample[0] += dt
+		while arc and arc[0][0] >= long:
+			arc.pop_front()
+		if cuts and (_two or not other) and (Perk.DOUBLE in _kit or not lower):
+			var fist := _inner.transform * figure.bones[Hilts.OTHER if other else Physique.GUN].origin
+			var out := _inner.transform * (_lights[1 if other else 0].transform * _beam_end(lower)) - fist
+			var far := maxf(0.01, Vector2(out.x, out.y).length())
+			var angle := atan2(out.y, out.x)
+			if arc:
+				angle = arc[-1][2] + wrapf(angle - arc[-1][2], -PI, PI)
+			arc.append([0.0, fist, angle, far, out.z / far])
+		seen = seen or arc.size() > 1
+	_lights[2].visible = seen
+	if seen:
+		_lights[2].transform = _inner.transform.affine_inverse()
+		Rays.sweep((_lights[2] as MeshInstance3D).mesh, _arcs, long)
+
+
+# What his power-ups make of his sword, and whether he has one in either hand.
+func equip(kit: Array, both := false) -> void:
+	_two = both
+	figure.wield(Perk.DOUBLE in kit, Perk.GIANT in kit, both)
+	var look := Rays.key(kit) * 2 + int(Perk.TWIN in kit)
+	if look == _look:
+		return
+	_look = look
+	_kit = kit.duplicate()
+	_parts[2].mesh = Hilts.mesh(hilt_kind(), Perk.DOUBLE in kit, Perk.TWIN in kit)
+	var all := _lights.slice(0, 2)
+	for copy: Node3D in _echoes:
+		(copy.get_child(2) as MeshInstance3D).mesh = _parts[2].mesh
+		all.append_array([copy.get_child(_parts.size()), copy.get_child(_parts.size() + 1)])
+	for light: Node3D in all:
+		Rays.dress(light, kit, Hilts.gap(kit))
 
 
 # Where a bro's beam starts, in this node's space: it leaves along +X and is Hilts.REACH long. +Y is up in the picture or
@@ -983,6 +1060,8 @@ func hilts() -> Array[Transform3D]:
 	var held: Array[Transform3D] = []
 	if bro >= 0 and _inner.visible and figure.armed > 0.5 and not _head:
 		held.append(hilt())
+		if _two:
+			held.append(_straight(_inner.transform * figure.bones[Hilts.OTHER] * Hilts.mouth(hilt_kind())))
 	return held
 
 
@@ -1200,6 +1279,8 @@ func _play(act: Act) -> void:
 			figure.flung()
 			# The bang itself pulls them long.
 			figure.lengthen(0.32 * exp(-figure.since * 9.0))
+	if bro >= 0:
+		figure.bear(_footing(act))
 	if undead:
 		if act == Act.DASH:
 			figure.pounce()

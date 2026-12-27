@@ -74,7 +74,7 @@ enum {
 	NEAR_X, NEAR_Y, NEAR_Z, NEAR_PITCH, FAR_X, FAR_Y, FAR_Z, FAR_PITCH, TOES, SPLAY,
 	GUN_X, GUN_Y, GUN_Z, GUN_PX, GUN_PY, GUN_PZ,
 	OFF_X, OFF_Y, OFF_Z, OFF_PX, OFF_PY, OFF_PZ,
-	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, ASTRIDE, BLADE_X, BLADE_Y, BLADE_Z, OPEN, DIALS,
+	STRETCH, SPIN, TWIRL, FLARE, HOLD, GAPE, ASTRIDE, BLADE_X, BLADE_Y, BLADE_Z, TWIN_X, TWIN_Y, TWIN_Z, OPEN, DIALS,
 }
 
 # What somebody who draws a fist back is standing on, or whether the rest of the body is busy with something else.
@@ -1608,6 +1608,16 @@ func daze(_t: float, _up := 0.0) -> void:
 
 func squash(_t: float) -> void:
 	land()
+
+
+# What kind of sword it is: one with a beam at both ends, one that's too big for one hand, or one for each hand.
+func wield(_double_ended: bool, _huge: bool, _both: bool) -> void:
+	pass
+
+
+# How he carries one of those while the rest of him does what it always does.
+func bear(_footing: Footing) -> void:
+	pass
 
 
 # Runs after fuss() on somebody undead: hats slip and eyes glaze over.
