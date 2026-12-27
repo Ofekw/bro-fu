@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
 
 // facet.gdshader for the bros. The mesh and the settings are the same, so whatever can be done to a fighter can be done
-// to them. But a bro keeps its natural colours at every size: the player's colour is only in the band round somebody
-// whose sword is gone, and in the light a sword throws on whoever holds it.
+// to them. But a bro keeps its natural colours at every size: the player's colour is only in the light a sword throws on
+// whoever holds it, and in the band round somebody whose sword is gone.
 
 // Three rows per bone. Every point rides one bone; UV.x says which.
 uniform vec4 bones[192];
@@ -53,11 +53,19 @@ uniform float behind = 0.55;
 uniform vec3 halo_ink = vec3(1.0);
 uniform float halo = 0.0;
 uniform vec2 band = vec2(2.8, 0.022);
-// The sword's light: where the beam starts and ends, how far its light reaches and how bright it is.
+// The sword's light: where the beam starts and ends, how far its light reaches and how bright it is. At play size that light
+// is how to tell whose bro this is, so all of him has some of it: "aglow" is how much of the player's colour is on whatever
+// is far from the beam or faces away from it, and on what's right in front of it. Up close he keeps his own colours, and
+// only what faces the beam nearby catches its light: "beam_near" and "modest" instead.
 uniform vec3 beam_from = vec3(0.0);
 uniform vec3 beam_to = vec3(0.0);
-uniform float beam_far = 0.36;
+uniform float beam_far = 1.2;
+uniform float beam_near = 0.5;
 uniform float beam_on = 0.0;
+uniform vec2 aglow = vec2(0.09, 0.42);
+uniform vec2 modest = vec2(0.0, 0.46);
+// Decoration too small to be more than specks isn't drawn below this many pixels to a unit.
+uniform float specks = 72.0;
 // Small, everybody is drawn a little fatter, the way small type is. It starts below "large" pixels to a unit.
 uniform float swell = 0.8;
 uniform float small = 50.0;
@@ -78,6 +86,7 @@ varying flat float edging;
 varying flat float outer;
 varying flat float coarse;
 varying flat float hot;
+varying flat float big;
 
 void vertex() {
 	int row = int(UV.x + 0.5) * 3;
@@ -95,7 +104,8 @@ void vertex() {
 	kind -= 32.0 * step(31.5, kind);
 	outer = step(15.5, kind);
 	kind -= 16.0 * outer;
-	kind -= 8.0 * step(7.5, kind);
+	float speck = step(7.5, kind);
+	kind -= 8.0 * speck;
 	edging = step(3.5, kind);
 	kind -= 4.0 * edging;
 	hot = heat.y;
@@ -122,12 +132,19 @@ void vertex() {
 	float size = tall * abs(PROJECTION_MATRIX[1][1]) / feet.w * 0.5;
 	float unit = size * screen;
 	coarse = 1.0 - smoothstep(planed.x, planed.y, size * VIEWPORT_SIZE.y);
+	big = smoothstep(small + 20.0, large, unit);
+	folded = folded || speck > 0.5 && kind < 0.5 && unit < specks;
 	vec3 face = CUSTOM2.xyz * 255.0 - 128.0;
 	face = vec3(dot(bones[row].xyz, face), dot(bones[row + 1].xyz, face), dot(bones[row + 2].xyz, face));
 	plane = normalize((MODEL_MATRIX * vec4(face, 0.0)).xyz);
 	vec3 beam = beam_to - beam_from;
 	vec3 across = beam_from + beam * clamp(dot(VERTEX - beam_from, beam) / max(dot(beam, beam), 0.0001), 0.0, 1.0) - VERTEX;
-	close = beam_on * (1.0 - smoothstep(0.06, beam_far, length(across)));
+	close = 1.0 - smoothstep(0.05, mix(beam_far, beam_near, big), length(across));
+	// Up close a face has to stay a face. The head, his hat and all of his face: see physique.gd and bro.gd.
+	int bone = row / 3;
+	if (bone == 3 || bone == 20 || bone == 21 || bone > 44 && bone < 53) {
+		close *= 1.0 - 0.7 * big;
+	}
 	ray = (MODEL_MATRIX * vec4(across, 0.0)).xyz;
 	if (folded) {
 		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
@@ -165,13 +182,14 @@ void fragment() {
 	// Up close no two facets are quite alike.
 	tone *= mix(0.90 + 0.16 * smoothstep(-0.7, 1.0, light), 1.0, coarse);
 	tone = mix(tone, glint.rgb, smoothstep(spark, 1.0, light) * glint.a);
-	// The light of the sword, in steps as well.
-	float fall = close * clamp(dot(n, normalize(ray)) * 1.10 + 0.05, 0.0, 1.0);
-	fall = (step(0.14, fall) + step(0.34, fall) + step(0.58, fall)) / 3.0;
-	tone = mix(tone, tone * mix(vec3(1.0), halo_ink * 1.25, 0.6), fall * 0.35);
-	tone = 1.0 - (1.0 - tone) * (1.0 - halo_ink * fall * 0.20);
 	tone += rim_ink * rim * pow(1.0 - facing, 3.0) * (1.0 - coarse);
 	tone = mix(tone, COLOR.rgb, COLOR.a);
+	// The light of the sword, in steps as well. Only a lamp outshines it.
+	float fall = close * clamp(dot(n, normalize(ray)) * mix(0.75, 1.10, big) + mix(0.36, 0.0, big), 0.0, 1.0);
+	fall = (step(0.12, fall) + step(0.34, fall) + step(0.60, fall)) / 3.0;
+	vec2 shine = beam_on * mix(aglow, modest, big);
+	float tint = mix(shine.x, shine.y, fall) * (1.0 - smoothstep(0.6, 1.0, COLOR.a));
+	tone = mix(tone, halo_ink * (0.66 + 0.60 * dot(tone, vec3(0.30, 0.59, 0.11))), tint);
 	tone = mix(tone, dot(tone, vec3(0.30, 0.59, 0.11)) * vec3(0.84, 0.96, 0.98) + vec3(0.02, 0.05, 0.06), dead);
 	tone = mix(tone, gore_ink * (0.62 + 0.45 * lit.y), step(chance + 0.002, gore));
 	tone *= mix(vec3(1.0), vec3(0.50, 0.40, 0.58), cold);
