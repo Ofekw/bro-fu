@@ -1,6 +1,6 @@
-"""Tells a match of the sword game in plain words, a line for everything that happens, for testers who can't watch it.
+"""Tells a match in plain words, a line for everything that happens, for testers who can't watch it.
 
-    godot --headless --path . --script tests/drive.gd -- --seed=301 --seats=person,cpu --rules=swords:true --detail > LOG
+    godot --headless --path . --script tests/drive.gd -- --seed=301 --seats=person,cpu --detail > LOG
     python tools/tale.py LOG [ROUND ...]
 """
 import json

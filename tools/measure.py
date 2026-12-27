@@ -23,7 +23,7 @@ from statistics import median
 
 import capture
 
-MODES = ["last", "slayer", "desk", "run", "pay"]
+MODES = ["last", "slayer", "pay"]
 QUICK = 15  # Ticks. A quarter of a second, about as fast as people react to something they expect.
 RESAMPLES = 200
 HOLD = 6  # Seconds of matches before giving another session's capture a turn.
@@ -92,11 +92,6 @@ def waits(matches):
     return [wait["seconds"] for match in matches for wait in match.get("waits", [])]
 
 
-def idles(matches):
-    """The longest each of them had to wait, every time they were knocked out, before their buttons did something."""
-    return [wait["idle"] for match in matches for wait in match.get("waits", []) if "idle" in wait]
-
-
 def longest_wait(match):
     """The time the unluckiest player of a match spent knocked out, over all its rounds."""
     each = Counter()  # A Counter is a dictionary whose missing keys are 0.
@@ -105,143 +100,14 @@ def longest_wait(match):
     return max(each.values(), default=0)
 
 
-def spills(matches, *ends):
-    """How many prizes burst out of a piñata and ended one of these ways. *ends collects them like params in C#."""
-    return sum(match.get("spills", {}).get(end, 0) for match in matches for end in ends)
-
-
-def reached(matches, stage):
-    """Which pairs got how far with The Bro-Fu, in which rounds. "offer" and "beam" are events, and "ko" is a hit."""
-    found = set()  # Keeps one of each, so trying twice in a round counts once.
-    for index, match in enumerate(matches):
-        steps = match.get("arms", []) + [{**ko, "kind": "ko"} for ko in match["kos"] if ko["how"] == "beam"]
-        found |= {(index, step["map"], match["sides"][step["by"]]) for step in steps if step["kind"] == stage}
-    return found
-
-
-def returns(matches, count):
-    """How many shots were sent back at least this many times in a row."""
-    return sum(back["count"] == count for match in matches for back in match.get("rallies", []))
-
-
 def ways(matches, *which):
     """How many dashes went these ways, or how many there were if none is given."""
     return sum(count for match in matches for way, count in match.get("dashes", {}).items() if not which or way in which)
 
 
-def taken(what, step=1):
-    """Builds a measure: how much of something was taken in a dash, or in one that wasn't level with step=2."""
-    def measure(matches):
-        counts = [match["takes"][what] for match in matches if "takes" in match]
-        return share(sum(count[step] for count in counts), sum(count[0] for count in counts))
-    return measure
-
-
-def gold(matches, what):
-    """How often something happened to the gold."""
-    return sum(match.get("gold", {}).get(what, 0) for match in matches)
-
-
-def gold_a_map(what):
-    """Builds a measure: the same for each map, in matches that had any gold to pick up."""
-    def measure(matches):
-        rush = [match for match in matches if gold([match], "found")]
-        return gold(rush, what) / len(rounds(rush)) if rush else None
-    return measure
-
-
-def nights(matches):
-    return [entry for entry in rounds(matches) if entry.get("night")]
-
-
-def bitten(matches):
-    """The rounds at night whose winners bit someone, so a zombie had a hand in them."""
-    found = []
-    for match in matches:
-        bites = {(step["map"], match["sides"][step["by"]]) for step in match.get("zombies", []) if step["kind"] == "bite"}
-        found += [entry for entry in nights([match]) if (entry["map"], entry["winner"]) in bites]
-    return found
-
-
-def lost(matches, kind="pop"):
-    """The heads nobody could bring home any more, or the rivals that were bowled over by one with kind="butt"."""
-    return [step for match in matches for step in match.get("zombies", []) if step["kind"] == kind]
-
-
-def finished_off(match, butt):
-    """Whether whoever was bowled over was knocked out within a second."""
-    # any() stops at the first one that fits, like Any() in LINQ.
-    return any(ko["on"] == butt["on"] and ko["map"] == butt["map"] and 0 <= ko["t"] - butt["t"] <= 1
-               for ko in match["kos"])
-
-
-def comebacks(matches):
-    """The rounds won by a side that got someone back who'd been knocked out: their head came home, or they bit a rival."""
-    found = []
-    for match in matches:
-        bites = [step for step in match.get("zombies", []) if step["kind"] == "bite"]
-        # Braces without colons make a set, like a HashSet in C#.
-        back = {(step["map"], match["sides"][step["by"]]) for step in match.get("rescues", []) + bites}
-        found += [entry for entry in rounds([match]) if (entry["map"], entry["winner"]) in back]
-    return found
-
-
-def standing(match, number, moment):
-    """How many of each side were up on one map, just before a moment."""
-    steps = [(ko["t"], ko["on"], False) for ko in match["kos"] if ko["map"] == number]
-    steps += [(step["t"], step["on"], True) for step in match.get("rescues", []) if step["map"] == number]
-    steps += [(step["t"], step["by"], True) for step in match.get("zombies", [])
-              if step["map"] == number and step["kind"] == "bite"]
-    up = set(range(len(match["sides"])))
-    for when, who, back in sorted(steps):  # Lists of tuples sort by their first part, then the second and so on.
-        if when < moment:
-            up = up | {who} if back else up - {who}
-    return Counter(match["sides"][who] for who in up)
-
-
-def turned(matches):
-    """The rounds won by a side that was behind until somebody who'd been knocked out did something about it: they
-    came home, bit a rival, or bowled one over who was out within a second."""
-    found = []
-    for match in matches:
-        deeds = match.get("rescues", []) + [step for step in match.get("zombies", []) if step["kind"] == "bite"]
-        deeds += [butt for butt in match.get("butts", []) if finished_off(match, butt)]
-        for entry in rounds([match]):
-            for deed in deeds:
-                if deed["map"] != entry["map"] or match["sides"][deed["by"]] != entry["winner"]:
-                    continue
-                up = standing(match, deed["map"], deed["t"])
-                if up.pop(entry["winner"], 0) < max(up.values(), default=0):
-                    found.append(entry)
-                    break
-    return found
-
-
-def picks(matches):
-    """Every choice of the next map's gun, with whether the side that had it went on to win that map."""
-    found = []
-    for match in matches:
-        winners = {entry["map"]: entry["winner"] for entry in rounds([match])}  # A dictionary, made in one go.
-        for pick in match.get("picks", []):
-            winner = winners.get(pick["map"] + 1, -1)
-            found.append({**pick, "won": winner == match["sides"][pick["by"]] if winner >= 0 else None})
-    return found
-
-
-def bets(matches):
-    """Everyone who was out and could back one of the others: for how long, whom they backed last and who won the round."""
-    return [bet for match in matches for bet in match.get("bets", [])]
-
-
-def first_bets(matches):
-    """The same for whoever could do it longest in each round."""
-    longest = {}
-    for number, match in enumerate(matches):  # enumerate() counts along, like Select((match, number) => ...).
-        for bet in match.get("bets", []):
-            place = (number, bet["map"])
-            if place not in longest or bet["had"] > longest[place]["had"]:
-                longest[place] = bet
-    return list(longest.values())
+def throws(matches):
+    """How often somebody threw the golden sword."""
+    return sum(match["gold"]["hurl"] for match in matches)
 
 
 def tally(matches, kind):
@@ -262,8 +128,8 @@ def per_minute(count, matches):
 
 def dashed_through(matches):
     counted = [match for match in matches if "counts" in match]
-    absorbed, broken = (sum(match["counts"].get(kind, 0) for match in counted) for kind in ("absorb", "hit"))
-    return share(absorbed, absorbed + broken + len(by_rivals(counted)))
+    absorbed = tally(counted, "absorb")
+    return share(absorbed, absorbed + len(by_rivals(counted)))
 
 
 def cpu_wins(matches):
@@ -322,7 +188,7 @@ def leader(points):
 
 
 def job_maps(matches):
-    """Maps of the three jobs, from files that say who was ahead when."""
+    """Maps with the golden sword, from files that say who was ahead when."""
     return [entry for entry in rounds(matches) if "late" in entry and "points" in entry]
 
 
@@ -377,13 +243,6 @@ def per(group, part, whole, scale=1):
     return measure
 
 
-def prize_wins(matches, even=False):
-    """Counts every first prize, or only those taken while no side was a fighter ahead."""
-    taken = [entry for entry in rounds(matches) if entry["prize"] >= 0 and entry["winner"] >= 0
-             and (not even or entry.get("lead") == 0)]
-    return share(sum(entry["prize"] == entry["winner"] for entry in taken), len(taken))
-
-
 def first_blood_wins(matches):
     """How often the side that gets a round's first KO goes on to win it."""
     first, won = first_kos(matches), []
@@ -395,81 +254,38 @@ def first_blood_wins(matches):
     return share(sum(won), len(won))
 
 
-def shielded_hits(matches):
-    counted = [match for match in matches if "counts" in match]
-    broken = sum(match["counts"].get("hit", 0) for match in counted)
-    return share(broken, broken + len(by_rivals(counted)))
-
-
 MEASURES = {
     "PACE": [
         ("Seconds to the first KO", "{:.1f}", lambda m: middle(
             [ko["t"] for ko in first_kos(m).values()])),
         ("KOs a minute", "{:.1f}", lambda m: per_minute(len(kos(m)), m)),
         ("Round length in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in rounds(m)])),
-        ("Rounds the closing grid has to finish", "{:.0f}%", lambda m: share(
+        ("Rounds the closing walls have to finish", "{:.0f}%", lambda m: share(
             sum(entry["seconds"] >= 22 for entry in rounds(untimed(m))), len(rounds(untimed(m))))),
-        ("Time with nothing fired for 2 seconds", "{:.0f}%", per("time", "lull", "play", 100)),
-        ("Player time out of ammo", "{:.0f}%", per("time", "dry", "alive", 100)),
+        ("Time in which nobody does anything for 2 seconds", "{:.0f}%", per("time", "lull", "play", 100)),
     ],
     "SITTING OUT": [
         ("Player time spent knocked out", "{:.0f}%", lambda m: share(
             total(m, "time", "out"), total(m, "time", "out") + total(m, "time", "alive"))),
-        ("Player time spent only watching", "{:.0f}%", lambda m: share(
-            # get() again: files saved before heads could hop or a gun could be chosen don't have these.
-            total(m, "time", "out") - sum(match["time"].get(what, 0) for match in m for what in ("head", "picking")),
-            total(m, "time", "out") + total(m, "time", "alive"))),
         ("Seconds before playing again", "{:.1f}", lambda m: middle(waits(m))),
         ("Waits of 5 seconds or more", "{:.0f}%", lambda m: share(sum(wait >= 5 for wait in waits(m)), len(waits(m)))),
-        ("Knockouts that leave someone with nothing to do for 2 seconds", "{:.0f}%", lambda m: share(
-            sum(idle >= 2 for idle in idles(m)), len(idles(m)))),
         ("Unluckiest player's wait in a match, in seconds", "{:.0f}", lambda m: middle(
             [longest_wait(match) for match in m if "waits" in match])),
         ("Lives that end within 3 seconds", "{:.0f}%", lambda m: share(
             sum(ko["life"] < 3 for ko in kos(m) if "life" in ko), sum("life" in ko for ko in kos(m)))),
-        ("Time knocked out that's spent hopping about", "{:.0f}%", lambda m: share(
-            sum(match["time"].get("head", 0) for match in m if "time" in match), total(m, "time", "out"))),
-        ("Loose heads that make it home", "{:.0f}%", lambda m: share(tally(m, "rescue"), tally(m, "pop") - len(lost(m)))),
-        ("Rounds won by a side that got someone back", "{:.0f}%", lambda m: share(len(comebacks(m)), len(rounds(m)))),
-        ("Rounds turned by someone who'd been knocked out", "{:.0f}%", lambda m: share(len(turned(m)), len(rounds(m)))),
-        ("Heads booted away a minute", "{:.1f}", rate("punt")),
-        ("Headbutts a minute", "{:.1f}", rate("butt")),
     ],
     "KNOCKOUTS": [
         ("Victim had under 0.25 s to react", "{:.0f}%", rival_kos(lambda ko: ko["warning"] < QUICK)),
         ("Warning in seconds", "{:.2f}", warning()),
         ("... from the start of a slash to its hit", "{:.2f}", warning("slash")),
         ("... from a sword being thrown or sent back to its hit", "{:.2f}", warning("sword")),
-        ("... from the arm going back to a punch", "{:.2f}", warning("punch")),
-        ("... from the start of a dive to a stomp", "{:.2f}", warning("stomp")),
-        ("Punches that turned 30 degrees or more in the last 0.2 s", "{:.0f}%", lambda m: share(
-            sum(turn >= 30 for match in m for turn in match.get("turns", [])), sum(len(match.get("turns", [])) for match in m))),
-        ("... from the second arm going up to a Bro-Fu", "{:.2f}", warning("beam")),
-        ("... from a shot being sent back to its hit", "{:.2f}", warning("rally")),
-        ("... from a hand coming up or a zombie rearing up to its bite", "{:.2f}", warning("bite")),
-        ("... from rock coming loose to its landing on someone", "{:.2f}", warning("rock")),
-        ("... from a round stone being sent rolling to it running someone over", "{:.2f}", warning("roll")),
-        ("... from the fuse being lit to a blast", "{:.2f}", warning("blast")),
-        ("Fired from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "shot") if "range" in ko])),
-        ("Killer wasn't the nearest rival", "{:.0f}%", rival_kos(
-            lambda ko: not ko["nearest"], lambda ko: ko.get("rivals", 0) > 1)),
+        ("... from the same to its blast", "{:.2f}", warning("blast")),
         ("Victim had a dash ready", "{:.0f}%", rival_kos(lambda ko: ko["dash"])),
         ("Attacks on target that a dash beat", "{:.0f}%", dashed_through),
-        ("Clean hits that only broke a shield", "{:.0f}%", shielded_hits),
-        ("By a plain shot", "{:.0f}%", lambda m: share(sum(ko.get("form") == "TEMP" for ko in kos(m)), len(kos(m)))),
-        ("By a suit", "{:.0f}%", lambda m: share(sum(ko.get("form", "TEMP") != "TEMP" for ko in kos(m)), len(kos(m)))),
         ("By a slash", "{:.0f}%", lambda m: share(len(kos(m, "slash")), len(kos(m)))),
         ("By a thrown sword", "{:.0f}%", lambda m: share(len(kos(m, "sword")), len(kos(m)))),
-        ("By a punch", "{:.0f}%", lambda m: share(len(kos(m, "punch")), len(kos(m)))),
-        ("By a stomp", "{:.0f}%", lambda m: share(len(kos(m, "stomp")), len(kos(m)))),
-        ("By a Bro-Fu", "{:.0f}%", lambda m: share(len(kos(m, "beam")), len(kos(m)))),
-        ("By a shot that was sent back", "{:.0f}%", lambda m: share(len(kos(m, "rally")), len(kos(m)))),
-        ("By a bite", "{:.0f}%", lambda m: share(len(kos(m, "bite")), len(kos(m)))),
-        ("By falling rock", "{:.0f}%", lambda m: share(len(kos(m, "rock")), len(kos(m)))),
-        ("By a round stone", "{:.0f}%", lambda m: share(len(kos(m, "roll")), len(kos(m)))),
-        ("By dynamite", "{:.0f}%", lambda m: share(len(kos(m, "blast")), len(kos(m)))),
-        ("By thrown gold", "{:.0f}%", lambda m: share(len(kos(m, "gold")), len(kos(m)))),
-        ("By the closing grid", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
+        ("By a sword that blows up", "{:.0f}%", lambda m: share(len(kos(m, "blast")), len(kos(m)))),
+        ("By the closing walls", "{:.0f}%", lambda m: share(len(kos(m, "grid")), len(kos(m)))),
         ("By spikes", "{:.0f}%", lambda m: share(len(kos(m, "spikes")), len(kos(m)))),
     ],
     "SWORDS": [
@@ -507,71 +323,15 @@ MEASURES = {
         ("Rounds that last 8 to 22 seconds", "{:.0f}%", lambda m: share(
             sum(8 <= entry.get("seconds", 0) <= 22 for entry in rounds(m)), len(rounds(m)))),
     ],
-    "THE BRO-FU": [  # Two pairs, so two chances a round.
-        ("Chances a pair puts an arm up for", "{:.0f}%", lambda m: share(len(reached(m, "offer")), 2 * len(rounds(m)))),
-        ("Chances that end in a beam", "{:.0f}%", lambda m: share(len(reached(m, "beam")), 2 * len(rounds(m)))),
-        ("Beams that knock someone out", "{:.0f}%", lambda m: share(len(reached(m, "ko")), len(reached(m, "beam")))),
-    ],
-    "RETURN TO SENDER": [
-        ("Shots sent back in a match", "{:.1f}", lambda m: returns(m, 1) / len(m)),
-        ("... that are sent back again", "{:.0f}%", lambda m: share(returns(m, 2), returns(m, 1))),
-        ("Longest rally in a match", "{:.0f}", lambda m: middle(
-            [max((back["count"] for back in match["rallies"]), default=0) for match in m if "rallies" in match])),
-    ],
-    "LIVING BROS": [
-        ("Zombies in a round at night", "{:.1f}", lambda m: tally(m, "rise") / len(nights(m)) if nights(m) else None),
-        ("... that bite someone", "{:.0f}%", lambda m: share(tally(m, "bite"), tally(m, "rise"))),
-        ("... that get put down", "{:.0f}%", lambda m: share(sum("undead" in ko for ko in kos(m)), tally(m, "rise"))),
-        ("Rounds at night won by a side that bit someone", "{:.0f}%", lambda m: share(len(bitten(m)), len(nights(m)))),
-        ("Heads lost for good in a round at night", "{:.2f}", lambda m: len(lost(m)) / len(nights(m)) if nights(m) else None),
-        ("Rivals each of those bowls over", "{:.2f}", lambda m: len(lost(m, "butt")) / len(lost(m)) if lost(m) else None),
-        ("... who are knocked out within a second", "{:.0f}%", lambda m: share(
-            sum(finished_off(match, butt) for match in m for butt in lost([match], "butt")), len(lost(m, "butt")))),
-        ("Length of a round at night in seconds", "{:.1f}", lambda m: middle([entry["seconds"] for entry in nights(m)])),
-    ],
-    "PICKING THE NEXT GUN": [
-        ("Maps whose gun someone could choose", "{:.0f}%", lambda m: share(
-            len(picks(m)), sum(entry["map"] > 1 for entry in rounds(m)))),
-        ("... and did", "{:.0f}%", lambda m: share(sum(pick["chosen"] for pick in picks(m)), len(picks(m)))),
-        ("Seconds they had for it", "{:.1f}", lambda m: middle([pick["had"] for pick in picks(m)])),
-        ("Map won by the side that chose", "{:.0f}%", lambda m: share(
-            sum(pick["won"] is True for pick in picks(m)), sum(pick["won"] is not None for pick in picks(m)))),
-    ],
-    "BACKING SOMEONE WHILE YOU'RE OUT": [
-        ("Seconds the first one out has for it", "{:.1f}", lambda m: middle([bet["had"] for bet in first_bets(m)])),
-        ("Rounds by day where that's 1.5 seconds or more", "{:.0f}%", lambda m: share(
-            sum(bet["had"] >= 1.5 for bet in first_bets(m)), len(rounds(m)) - len(nights(m)))),
-        ("Rounds by day where the first one out backed someone", "{:.0f}%", lambda m: share(  # At night they're a zombie.
-            sum(bet["on"] >= 0 for bet in first_bets(m)), len(rounds(m)) - len(nights(m)))),
-        ("Bets that were right", "{:.0f}%", lambda m: share(
-            sum(bet["on"] == bet["won"] for bet in bets(m)), sum(bet["on"] >= 0 for bet in bets(m)))),
-    ],
-    "DYNAMITE": [
-        ("Bundles lit in a match", "{:.1f}", lambda m: tally(m, "fuse") / len(m)),
-        ("KOs for every ten of them", "{:.1f}", lambda m: 10 * len(kos(m, "blast")) / tally(m, "fuse") if tally(m, "fuse") else None),
-        ("... that were the lighter's own side", "{:.0f}%", lambda m: share(
-            sum(ko["by"] < 0 for ko in kos(m, "blast")), len(kos(m, "blast")))),
-    ],
-    "BRO-ULDERS": [
-        ("Round stones sent rolling or back in a match", "{:.1f}", lambda m: tally(m, "roll") / len(m)),
-        ("KOs for every ten times", "{:.1f}", lambda m: 10 * len(kos(m, "roll")) / tally(m, "roll") if tally(m, "roll") else None),
-        ("... that were the sender's own side", "{:.0f}%", lambda m: share(
-            sum(ko["by"] < 0 for ko in kos(m, "roll")), len(kos(m, "roll")))),
-    ],
     "DASHES": [
         ("Dashes a minute", "{:.0f}", rate("dash")),
         ("... straight up", "{:.0f}%", lambda m: share(ways(m, "up"), ways(m))),
         ("... straight down", "{:.0f}%", lambda m: share(ways(m, "down"), ways(m))),
         ("... diagonally", "{:.0f}%", lambda m: share(ways(m, "rising", "falling"), ways(m))),
-        ("Crates of shots taken in a dash", "{:.0f}%", taken("ammo")),
-        ("Prizes taken in a dash", "{:.0f}%", taken("prize")),
-        ("Teammates' heads picked up in a dash", "{:.0f}%", taken("head")),
-        ("Gold taken in a dash", "{:.0f}%", taken("gold")),
-        ("Shots sent back by a dash that wasn't level", "{:.0f}%", taken("shot", 2)),
         ("Player time in the top third of the map", "{:.0f}%", lambda m: share(
             sum(match["time"].get("high", 0) for match in m), sum(match["time"]["alive"] for match in m if "high" in match["time"]))),
     ],
-    "A JOB'S LAST SECONDS": [
+    "THE GOLDEN SWORD'S LAST SECONDS": [
         ("Maps won by whoever was ahead at half-time", "{:.0f}%", lambda m: held(m, "half")),
         ("Maps won by whoever was ahead with 5 seconds to go", "{:.0f}%", lambda m: held(m, "late")),
         ("Maps whose winner wasn't ahead with 5 seconds to go", "{:.0f}%", snatched),
@@ -583,20 +343,13 @@ MEASURES = {
         ("Comebacks that last under 2 seconds", "{:.0f}%", lambda m: share(
             sum(life < 2 for life in second_lives(m)), len(second_lives(m)))),
     ],
-    "GOLD RUSH": [
-        ("Times the gold changes hands on a map", "{:.1f}", gold_a_map("swaps")),
-        ("Times it's thrown on a map", "{:.1f}", gold_a_map("hurl")),
-        ("... that knocks a rival out", "{:.0f}%", lambda m: share(len(kos(m, "gold")), gold(m, "hurl"))),
-        ("... that a teammate catches", "{:.0f}%", lambda m: share(gold(m, "caught"), gold(m, "hurl"))),
-        ("... that a rival snatches out of the air", "{:.0f}%", lambda m: share(gold(m, "snatched"), gold(m, "hurl"))),
-    ],
     "GOLDEN SWORD": [
         ("Times it changes hands on a map", "{:.1f}", lambda m: per_map(m, len(swaps(m)))),
         ("Seconds somebody keeps it", "{:.1f}", lambda m: middle([time["ticks"] / 60 for time in reigns(m)])),
         ("... the longest in a match", "{:.1f}", lambda m: middle([max(time["ticks"] for time in reigns([match])) / 60
             for match in m if reigns([match])])),
         ("Time nobody has it", "{:.0f}%", lambda m: share(nobody(m), total(m, "time", "play")) if reigns(m) else None),
-        ("Times it's thrown on a map", "{:.1f}", lambda m: per_map(m, gold(m, "hurl"))),
+        ("Times it's thrown on a map", "{:.1f}", lambda m: per_map(m, throws(m))),
     ],
     "CROWDING": [
         ("Pixels to the nearest rival", "{:.0f}", per("space", "gap", "faced")),
@@ -604,25 +357,12 @@ MEASURES = {
             total(m, "space", "near"), total(m, "time", "alive"))),
         ("Time with two rivals that close", "{:.1f}%", lambda m: share(
             total(m, "space", "ganged"), total(m, "time", "alive"))),
-        ("Time with two enemy shots that close", "{:.1f}%", lambda m: share(
-            total(m, "space", "swarmed"), total(m, "time", "alive"))),
-        ("Fighters and shots on screen", "{:.1f}", lambda m: total(m, "space", "moving") / total(m, "time", "play")),
+        ("Fighters and flying swords on screen", "{:.1f}", lambda m: total(m, "space", "moving") / total(m, "time", "play")),
         ("Fighter height on screen, in pixels", "{:.0f}", lambda m: total(m, "space", "size") / total(m, "time", "play")),
     ],
     "CONTEST": [
         ("Matches won by a single point", "{:.0f}%", lambda m: share(sum(margin(match) == 1 for match in m), len(m))),
         ("Winner came from behind", "{:.0f}%", lambda m: share(sum(came_back(match) for match in m), len(m))),
-        ("Round won by whoever took the first prize", "{:.0f}%", prize_wins),
-        ("... taken while the sides were even", "{:.0f}%", lambda m: prize_wins(m, even=True)),
-        ("Seconds from the gong to someone having the prize", "{:.1f}", lambda m: middle(
-            [seconds for match in m for seconds in match.get("fetches", [])])),
-        ("Hits on a piñata a minute", "{:.1f}", rate("whack")),
-        ("Seconds from the burst to someone catching the prize", "{:.1f}", lambda m: middle(
-            [seconds for match in m for seconds in match.get("scrambles", [])])),
-        ("Burst prizes caught by the side that burst them", "{:.0f}%", lambda m: share(
-            spills(m, "kept"), spills(m, "kept", "stolen"))),
-        ("... that nobody catches", "{:.0f}%", lambda m: share(
-            spills(m, "burst") - spills(m, "kept", "stolen"), spills(m, "burst"))),
         ("Round won by the side with the first KO", "{:.0f}%", first_blood_wins),
         ("Rounds nobody wins", "{:.1f}%", lambda m: share(
             sum(entry["winner"] < 0 for entry in rounds(m)), len(rounds(m)))),
@@ -734,65 +474,6 @@ def layout(lines):
                         for index, cell in enumerate(line)).rstrip())
 
 
-def powers(matches):
-    """Says how much each hero, pattern, effect and world effect gets used, and how often it kills."""
-    casts, prizes, killers = Counter(), Counter(), Counter()
-    for match in matches:
-        casts.update(match["casts"])
-        prizes.update(match["prizes"])
-        killers.update(ko["form"] for ko in match["kos"] if "form" in ko)
-    for part, heading in enumerate(["SUIT", "PATTERN", "EFFECT"]):
-        groups = {}
-        for source, column in ((casts, 0), (killers, 1), (prizes, 2)):
-            for form, count in source.items():
-                pieces = form.split("/")
-                if len(pieces) == 3 or (part == 0 and form == "TEMP"):
-                    groups.setdefault(pieces[part], [0, 0, 0])[column] += count
-        lines = [[heading, "Shots", "KOs", "KOs per 100 shots", "Share of KOs", "Taken"]]
-        for name, (shots, kills, taken) in sorted(groups.items(), key=lambda item: -item[1][1] / max(1, item[1][0])):
-            lines.append([name, str(shots), str(kills), f"{100 * kills / max(1, shots):.0f}",
-                          f"{100 * kills / max(1, sum(killers.values())):.0f}%", str(taken) if name != "TEMP" else "-"])
-        print()
-        layout(lines)
-    worlds = [(name, count) for name, count in prizes.most_common() if "/" not in name and name != "TEMP"]
-    print()
-    layout([["WORLD EFFECT", "Taken"], *([name, str(count)] for name, count in worlds)])
-    print(f"\n{sum('/' in form for form in casts)} of the 240 suit forms were fired and "
-          f"{sum('/' in form for form in killers)} of them got a KO.")
-
-
-def guns(matches):
-    """Says how rounds go with each gun that everyone starts with, and which ones fill the screen."""
-    played = [entry for entry in rounds(matches) if "space" in entry]
-    if not played:
-        raise capture.Problem("this file was saved before starting guns were recorded. Run it again.")
-    parts = [entry["gun"].split("/") if "/" in entry["gun"] else ["none"] * 3 for entry in played]
-    for part, heading in enumerate(["STARTING SUIT", "STARTING PATTERN"]):
-        groups = {}
-        for pieces, entry in zip(parts, played):  # zip walks two lists side by side.
-            groups.setdefault(pieces[part], []).append(entry)
-        lines = [[heading, "Rounds", "Seconds", "Moving things", "At the busiest", "Two shots close by"]]
-        for name, group in sorted(groups.items(), key=lambda item: -busiest(item[1])):
-            count = {key: sum(entry["space"][key] for entry in group) for key in ("play", "alive", "swarmed", "moving")}
-            lines.append([name, str(len(group)), f"{middle([entry['seconds'] for entry in group]):.1f}",
-                          f"{count['moving'] / count['play']:.1f}", f"{busiest(group):.0f}",
-                          f"{share(count['swarmed'], count['alive']):.1f}%"])
-        print()
-        layout(lines)
-    suits, patterns = (sorted({pieces[part] for pieces in parts}) for part in (0, 1))
-    lines = [["AT THE BUSIEST", *patterns]]
-    for suit in suits:
-        groups = [[entry for pieces, entry in zip(parts, played) if pieces[:2] == [suit, pattern]] for pattern in patterns]
-        lines.append([suit, *(f"{busiest(group):.0f}" if group else "-" for group in groups)])
-    print()
-    layout(lines)
-
-
-def busiest(played):
-    """The most fighters and shots on screen at once, in a typical round."""
-    return middle([entry["space"]["most"] for entry in played])
-
-
 def show(chosen):
     columns = {}
     for path in chosen.files:
@@ -803,11 +484,7 @@ def show(chosen):
         for match in matches:
             group = {"mode": match["mode"], "players": f"{match['seats'].count(',') + 1} players", "": ""}[chosen.by]
             columns.setdefault(" ".join(filter(None, [path.stem, group])), []).append(match)
-    if chosen.powers or chosen.guns:
-        for name, matches in columns.items():
-            print(f"\n=== {name}, {len(matches)} matches")
-            (powers if chosen.powers else guns)(matches)
-    elif chosen.events:
+    if chosen.events:
         happenings(columns)
     else:
         table(columns)
@@ -819,7 +496,7 @@ def main():
     play = commands.add_parser("run", help="play a batch of matches and save how they went")
     play.add_argument("out", type=Path, help="the .json file to save")
     play.add_argument("--seed", type=numbers, default="1-30", help="seeds, such as 108,204 or 1-30 (the default)")
-    play.add_argument("--mode", default="last", help="last, slayer, desk, run or pay; several with commas")
+    play.add_argument("--mode", default="last", help="last, slayer or pay; several with commas")
     play.add_argument("--players", default="4", help="how many CPU players; several with commas, such as 2,3,4")
     play.add_argument("--seats", action="append", help="exact players instead, as in tests\\drive.gd; repeatable")
     play.add_argument("--rules", default="", help="house rules, as in tests\\drive.gd")
@@ -831,8 +508,6 @@ def main():
     look = commands.add_parser("show", help="put saved batches side by side")
     look.add_argument("files", type=Path, nargs="+")
     look.add_argument("--by", choices=["mode", "players"], default="", help="split each file into columns")
-    look.add_argument("--powers", action="store_true", help="show which suits, patterns and effects get used and kill")
-    look.add_argument("--guns", action="store_true", help="show how rounds go with each starting gun")
     look.add_argument("--events", action="store_true", help="count everything the game announces, per minute")
     look.set_defaults(command=show)
     chosen = parser.parse_args()

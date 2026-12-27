@@ -1,11 +1,11 @@
-"""Scores how far each fighter and shot stands out in the pictures capture.py saved.
+"""Scores how far each fighter and each sword nobody holds stands out in the pictures capture.py saved.
 
     python tools\\standout.py C:\\shots\\before C:\\shots\\after
     python tools\\standout.py C:\\shots\\after --sheet=C:\\shots\\cuts.jpg
 
 A score counts the other places in the picture that catch the eye at least as much: 0 means nothing
 else does, and lower is better. "Catching the eye" is how different a spot's average colour is from the
-ring around it. The score bar, the bottom strip and everything near another fighter or shot don't count.
+ring around it. The score bar, the bottom strip and everything near another fighter or sword don't count.
 """
 import argparse
 import itertools
@@ -98,9 +98,9 @@ class Picture:
 
 
 def score(path, where):
-    """One entry per fighter and shot in a picture."""
+    """One entry per fighter and sword in a picture."""
     picture = Picture(path)
-    things = [("fighter", spot) for spot in where["fighters"]] + [("shot", spot) for spot in where["shots"]]
+    things = [("fighter", spot) for spot in where["fighters"]] + [("sword", spot) for spot in where.get("swords", [])]
     # A badge floats over each fighter, so what's within two body lengths belongs to them.
     taken = [(spot["at"][0] / 2, spot["at"][1] / 2, spot["tall"] / 2 * (2.2 if kind == "fighter" else 1.5))
              for kind, spot in things]
@@ -113,7 +113,7 @@ def score(path, where):
         if shape not in known:
             known[shape] = picture.rivals(*shape, taken)
         pull = max(picture.pull(x + i, y + j, *shape) for i in (-2, 0, 2) for j in (-3, -1, 1, 3))
-        found.append({"who": f"P{spot['player']}" + (" shot" if kind == "shot" else ""), "path": path,
+        found.append({"who": f"P{spot['player']}" + (" sword" if kind == "sword" else ""), "path": path,
                       "at": spot["at"], "score": sum(other >= pull for other in known[shape])})
     return found
 
@@ -133,7 +133,7 @@ def study(folder):
 
 def sheet(found, out):
     """Cut-outs of every fighter, easiest to find first."""
-    fighters = sorted((entry for entry in found if "shot" not in entry["who"]), key=lambda entry: entry["score"])
+    fighters = sorted((entry for entry in found if "sword" not in entry["who"]), key=lambda entry: entry["score"])
     rows = math.ceil(len(fighters) / ACROSS)
     page = tkinter.PhotoImage(width=ACROSS * (CUT + 4), height=rows * (CUT + 4))
     page.put("#202020", to=(0, 0, page.width(), page.height()))
@@ -161,17 +161,17 @@ def main():
     wide = max(16, *(len(folder.name) + 2 for folder in chosen.sets))
     print(" " * 22 + "".join(f"{folder.name:>{wide}}" for folder in chosen.sets))
     lines = dict.fromkeys((entry["take"], entry["who"]) for found in studies for entry in found)  # Distinct, in order.
-    order = sorted(lines, key=lambda line: (line[0] == "night", "shot" in line[1], line[1]))
+    order = sorted(lines, key=lambda line: (line[0] == "night", "sword" in line[1], line[1]))
     for take, who in order:
         cells = []
         for found in studies:
             scores = [entry["score"] for entry in found if (entry["take"], entry["who"]) == (take, who)]
             cells.append(f"{statistics.median(scores):.0f} ({max(scores)})" if scores else "-")
         print(f"{take:<10}{who:<12}" + "".join(f"{cell:>{wide}}" for cell in cells))
-    for name, wanted in (("Fighters", False), ("Shots", True)):
+    for name, wanted in (("Fighters", False), ("Swords", True)):
         cells = []
         for found in studies:
-            scores = [entry["score"] for entry in found if ("shot" in entry["who"]) == wanted]
+            scores = [entry["score"] for entry in found if ("sword" in entry["who"]) == wanted]
             cells.append(f"{statistics.median(scores):.0f} ({max(scores)})" if scores else "-")
         print(f"{'all':<10}{name:<12}" + "".join(f"{cell:>{wide}}" for cell in cells))
     print(f"\nHardest to find in {chosen.sets[-1].name}:")

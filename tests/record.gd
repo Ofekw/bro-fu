@@ -2,20 +2,19 @@ extends SceneTree
 # Records what the game sounds like without playing it out loud. Godot's movie mode writes the real
 # mix, in step with the picture:
 #   python tools\quiet.py --audio-driver Dummy --write-movie C:\out\take.avi --path . --script <full path to this file> -- FLAGS
-# A match:      --seed=108 --seconds=20 --mode=last|slayer|desk|run|pay --seats=4 --rules=light:2,ammo:1 --title=2
-# With swords:  --rules=swords:true --kits=HOOK+BLAST,,GIANT gives the first and the third player these power-ups
+# A match:      --seed=108 --seconds=20 --mode=last|slayer|pay --seats=4 --rules=light:2,tilt:1 --title=2
+#               --kits=HOOK+BLAST,,GIANT gives the first and the third player these power-ups
 # Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
 # Add --mute=Music to leave the music out (--mute=Effects leaves only the music).
 # --draw=no freezes the picture, which is quicker when only the sound matters.
 # A cue has an event's kind (with actor, target and value), or the name of a clip in game\audio without its
-# number. Events that look at the match, such as a prize or a reload, need the clip. With "holds":0.9 it's let go after
+# number. Events that look at the match, such as a power-up, need the clip. With "holds":0.9 it's let go after
 # that many seconds, as the game does once whatever it belongs to is over.
 #
 # Unlike tests\drive.gd, this lets Main run its own clock and leaves the sound on.
 
 const Main = preload("res://game/main.gd")
 const Perks = preload("res://game/perks.gd")
-const Series = preload("res://game/series.gd")
 const Sound = preload("res://game/sound.gd")
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 
@@ -100,6 +99,7 @@ func _run() -> void:
 	game.settings_path = ""
 	game.controls_path = ""
 	game.rules = Main.Rules.new()
+	game.rules.swords = true
 	for entry: String in flags.rules.split(",", false):
 		var value := entry.get_slice(":", 1)
 		game.rules.set(StringName(entry.get_slice(":", 0)), value.to_int() if value.is_valid_int() else value == "true")

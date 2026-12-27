@@ -76,33 +76,21 @@ Open every picture in both folders once before you decide.
 - **Biggest gap:** the one change that would most improve the better one.
 """
 
-# What a fight is about, with swords, with guns, and for comparing one with the other.
-GAMES = {
-    True: """Bro-Fu is a couch brawler for two to four players. Everyone has one laser sword in their own color, and one hit
+# What a fight is about.
+GAME = """Bro-Fu is a couch brawler for two to four players. Everyone has one laser sword in their own color, and one hit
 with it knocks a rival out, as a slash or as a throw. A thrown sword stays where it lands until its owner fetches it. A
-punch or a jump on somebody's head only knocks them down.""",
-    False: "Bro-Fu is a couch brawler for two to four players. One clean hit knocks you out.",
-}
-GAMES[None] = GAMES[False]
+punch or a jump on somebody's head only knocks them down."""
 
-SHARED_WISHES = """- It's fun: you want one more match, and people laugh together on the couch.
+MATCH_WISHES = """- It's fun: you want one more match, and people laugh together on the couch.
 - With four people playing, you never lose track of who is where and what is happening to whom. The picture is calm. The
   chaos comes from the fighting, never from what is drawn around it.
 - Anyone can start playing at once, and there is a lot to master.
-- Movement is fast, responsive and fun: wall jumps, and a dash that gets you through an attack."""
-
-MATCH_WISHES = {
-    True: SHARED_WISHES + """
+- Movement is fast, responsive and fun: wall jumps, and a dash that gets you through an attack.
 - You can always tell who has their sword in hand, who hasn't, and where the lost ones are.
 - The swords are clean, straight beams of light, all of one length. The only jokes are the fighters and what happens to them.
 - The fighters wear natural colors, and only the sword has the player's color. Nothing else glows in it.
 - It looks like low-poly neon 3D with strong depth. The fighters are striking, tall and easy to tell apart.
-- Icons do the work of words wherever they can.""",
-    False: SHARED_WISHES + """
-- It looks like low-poly neon 3D with strong depth. The fighters are striking and easy to tell apart.
-- Icons do the work of words wherever they can.""",
-}
-MATCH_WISHES[None] = MATCH_WISHES[False]
+- Icons do the work of words wherever they can."""
 
 PLAIN_WISHES = """- It looks like low-poly neon 3D, and like no other game.
 - The fighters are caricatures of action-movie heroes in natural colors: striking, tall, funny at a glance and impossible to
@@ -121,11 +109,6 @@ The same file name shows the same kind of moment in both folders. In a `-sheet` 
 counts ticks (60 a second) from that moment, and 0 is the moment itself."""
 
 
-def has_swords(entry):
-    """Whether a capture set shows the sword game."""
-    return "swords:true" in entry["chosen"].get("rules", "").split(",")
-
-
 def moments(entry):
     """Every moment in a set, keyed by its match and how it was asked for, so the two sets can be lined up."""
     return {(take["label"], moment["spec"]): {**moment, "story": take["story"]}
@@ -139,7 +122,7 @@ def caption(label, spec, first, second):
     parts = re.match(r"([a-z]+)(?::(\d+|last))?(?:@(\d))?([+-]\d+)?", spec)
     if not parts:
         return f"{label}, {first['tick'] / 60:.1f} s in"
-    what = {"go": "map to open", "ko": "knockout", "hit": "broken shield", "busy": "peak of shots in the air",
+    what = {"go": "map to open", "ko": "knockout", "busy": "peak of swords in the air",
             "result": "map to end", "done": "end of the match"}.get(parts[1], f"\"{parts[1]}\"")
     which = parts[2] or "1"
     which = "the last" if which == "last" else "the first" if which == "1" else f"number {which}:"
@@ -206,9 +189,7 @@ def pair_sets(folders, at, most):
     guide = MATCH_GUIDE.format(same="Both versions play the same match, blow for blow." if same else
                                "Both versions start from the same match, but the fight goes differently in each.")
     sources = [{"source": entry["source"], "set": entry["chosen"]["set"]} for entry in sets]
-    swords = [has_swords(entry) for entry in sets]
-    kind = swords[0] if swords[0] == swords[1] else None  # None: one of each.
-    return files, sources, {"game": GAMES[kind], "wishes": MATCH_WISHES[kind], "guide": guide, "pictures": "\n".join(lines)}
+    return files, sources, {"game": GAME, "wishes": MATCH_WISHES, "guide": guide, "pictures": "\n".join(lines)}
 
 
 def pictures(folder):
@@ -239,7 +220,7 @@ def pair_pictures(folders, most):
     if len(files) * 2 > most:
         print(f"Careful: this pack has {len(files) * 2} pictures, and the app keeps each one in memory. Leave out the "
               "ones that don't test the change, or put several views in one picture.")
-    return files, [{}, {}], {"game": GAMES[True], "wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
+    return files, [{}, {}], {"game": GAME, "wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
                              "pictures": "\n".join(f"- `{name}`" for name in files)}
 
 

@@ -9,23 +9,23 @@ extends "drive.gd"
 ## {"tick":900, "without":["spray", "tags"], "raw":FILE, "still":FILE}. "raw" gets the picture at half size as plain
 ## RGB bytes and "still" gets all of it as a PNG.
 
+const Arena = preload("res://game/arena.gd")
+
 const SCREEN := Vector2(1280, 720)
 # Everything that can be left out by itself, and what draws it: a node, a list of them or the MultiMesh they show,
 # as a path of properties that starts at Main. Anything that isn't in here goes by its path, so whatever is new can
 # be left out at once: "stage.blows._puffs".
 const THINGS := {
-	"fighters": ["stage.actors"],
-	"shots": ["stage.shots"],
+	"fighters": ["stage.actors", "stage.shots"], # With the light on their fists and boots.
 	"swords": ["_blades", "stage.blades", "stage.swords", "stage.beacons"],
 	"verdict": ["stage.verdict"],
 	"prize": ["stage.traces._prize"],
-	"gold": ["stage.traces._gold"],
 	# What's left of the fallen.
 	"spray": ["stage.gore._ropes.swarm", "stage.gore._drops.swarm"],
 	"stains": ["stage.gore._mess"],
 	"bodies": ["stage.gore.wrecks"],
 	"keepsakes": ["stage.gore._scraps._swarm"],
-	# What blows, shots and feet leave in the air.
+	# What blows and feet leave in the air.
 	"dust": ["stage.blows._puffs"],
 	"sparks": ["stage.blows._chips", "stage.traces._splinters"],
 	"bursts": ["stage.blows._rays", "stage.blows._smacks", "stage.blows._stars"],
@@ -33,20 +33,13 @@ const THINGS := {
 	"wakes": ["stage.blows._wakes", "stage.blows._ribbon"],
 	"splinters": ["stage.blows._shards", "stage.blows._clods", "stage.blows._slabs", "stage.blows._ridges", "stage.blows._mounds"],
 	"confetti": ["stage.blows._scraps", "stage.blows._hearts", "stage.blows._halves", "stage.blows._ghosts"],
-	"blasts": ["stage.blasts"],
-	"trails": ["stage.shots._trails", "stage.shots._tails"],
-	"flashes": ["stage.shots._stars", "stage.shots._sparks", "stage.shots._bangs"],
-	"glow": ["stage.shots._glows", "stage.shots._fills", "stage.blows._shine", "stage.traces._prize._glows"],
-	# What says where something is about to go, or came from.
-	"targets": ["stage.shots._marks", "stage.shots._brackets"],
-	"ways": ["stage.traces._parts"],
-	"calls": ["stage.traces._rescue", "stage.traces._rally"],
-	"beams": ["stage.traces._beam"],
+	"flashes": ["stage.shots._sparks"],
+	"glow": ["stage.shots._glows", "stage.blows._shine", "stage.traces._prize._glows"],
+	# What says where somebody is about to come down.
 	"arrows": ["stage._pane"],
 	# The rock and what's on it.
 	"rock": ["stage.world._near", "stage.world._far", "stage.world._block"],
 	"loose": ["stage.world._boulders"],
-	"stones": ["stage.rollers"],
 	"props": ["stage.world._props"],
 	"calm": ["stage.calm"],
 	# The canyon behind it.
@@ -218,7 +211,7 @@ func _sweep() -> Callable:
 		_redraw()
 
 
-# The light that shots and blows throw on the rock.
+# The light that blows throw on the rock.
 func _put_out() -> Callable:
 	var paints := game.stage.world.paints()
 	var lit := paints.map(func(paint: ShaderMaterial) -> Variant: return paint.get_shader_parameter(&"lamps"))
@@ -235,41 +228,23 @@ func _locate(bout: Series) -> void:
 	var arena := bout.arena
 	var report := {"event":"state", "frame":frame, "map":bout.map, "live":bout.phase == Series.Phase.PLAY,
 		"night":arena.night, "turning":arena.turn != null, "world":arena.world, "zoom":arena.view.get_scale().y,
-		"fighters":[], "shots":[]}
+		"fighters":[], "swords":[]}
 	var marks := _find("hud._match.marks")
 	var tags: Array = marks[0].get(&"_marks") if marks and marks[0].get(&"_marks") else []
 	for body: Fighter in bout.fighters:
-		var one := {"player":body.id + 1, "up":body.hp > 0, "at":_places(arena, body.center() + _lift(arena, body, 16.0)), "ammo":body.ammo,
-			"undead":body.undead, "shield":body.shielded}
+		var one := {"player":body.id + 1, "up":body.hp > 0, "at":_places(arena, body.center() + _lift(arena, body, 16.0)),
+			"armed":body.sword.in_hand(), "golden":body.sword.in_hand() and body.sword.golden, "dazed":body.daze > 0.0}
 		if body.hp > 0 and body.id < tags.size():
 			# The number over their head: left, top, width and height. On its left somebody else's can point at it.
 			var tag: Object = tags[body.id]
 			var box: Rect2 = tag.box()
 			var left := maxf(box.position.x, tag.stone().x - tag.STONE * 1.6 * tag.grow * tag.zoom)
 			one.tag = [roundi(left), roundi(box.position.y), roundi(box.end.x - left), roundi(box.size.y)]
-		if body.hp <= 0 and body.head:
-			one.head = _places(arena, body.head.pos)
-		elif body.hp <= 0 and body.grave and body.grave.seen():
-			one.head = _places(arena, body.grave.pos)
-		# Older versions have no swords.
-		var blade: Variant = body.get(&"sword")
-		if blade:
-			one.armed = blade.in_hand()
-			one.golden = one.armed and blade.get(&"golden") == true
-			one.dazed = body.get(&"daze") > 0.0
 		report.fighters.append(one)
-	for shot: Cast.Pulse in bout.pulses:
-		if shot.age >= 0.0 and not shot.hidden and not shot.dead and not shot.demo:
-			report.shots.append({"player":shot.caster.id + 1, "at":_places(arena, shot.pos), "gun":shot.empty_gun})
-	if bout.rules.get(&"swords"):
-		report.swords = []
-		for sword: Variant in bout.get(&"swords"):
-			if not sword.in_hand():
-				report.swords.append({"player":sword.owner + 1, "at":_places(arena, sword.pos + _lift(arena, sword)), "hot":sword.hot,
-					"spare":sword.get(&"spare"), "golden":sword.get(&"golden") == true})
-	if bout.pinata:
-		report.prize = _places(arena, bout.pinata.pos)
-		report.burst = bout.pinata.loose
+	for sword: Series.Sword in bout.swords:
+		if not sword.in_hand():
+			report.swords.append({"player":sword.owner + 1, "at":_places(arena, sword.pos + _lift(arena, sword)), "hot":sword.hot,
+				"spare":sword.spare, "golden":sword.golden})
 	print(JSON.stringify(report))
 
 

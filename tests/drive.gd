@@ -1,25 +1,20 @@
 extends SceneTree
 
 const Main = preload("res://game/main.gd")
-const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
-const Cast = preload("res://game/cast.gd")
 const Cpu = preload("res://game/cpu.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
-const Powers = preload("res://game/powers.gd")
 const Lineup = preload("res://game/ui/lineup.gd")
 const Perks = preload("res://game/perks.gd")
 const STEP := 1.0 / 60.0
-const SCHEMES := ["cpu", "late", "person", "guest", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const SCHEMES := ["cpu", "late", "person", "guest", "pilot", "idle", "tape"]
 const ROBOTS := ["cpu", "late", "person"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
-const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN,
-	JOY_BUTTON_LEFT_SHOULDER]
-## The same with swords: F is Slash and B is Throw.
-const SWORD_BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X,
-	JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_Y]
+# What the letters in CODES press on a pad: left, right, jump, slash, dash, drop and throw.
+const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_DPAD_DOWN,
+	JOY_BUTTON_Y]
 const KEYS := [KEY_A, KEY_D, KEY_W, KEY_F, KEY_SPACE, KEY_S, KEY_E]
 const CODES := "LRJFDSB"
 
@@ -35,7 +30,6 @@ var capture := ""
 var capture_frame := 0
 var frame := 0
 var map_start := 0
-var peak := 0
 var totals := {}
 var held := [0, 0, 0, 0]
 var tape := {}
@@ -45,7 +39,6 @@ var record := ""
 var replay := {}
 var _pressed := {}
 var cursor := Vector2(640, 404)
-var wall_dash := [-1, -1, -1, -1]
 # How long each guest who's out has been watching their partner without a sword.
 var _watched := {}
 var captured := false
@@ -103,11 +96,6 @@ class Film:
 				film._drawn[before] = true
 		return film
 
-	# The first versions in 3D had only the shared transform.
-	static func on_screen(bout: Series, point: Vector2) -> Vector2:
-		var arena: Variant = bout.arena
-		return arena.on_screen(point) if arena.has_method(&"on_screen") else arena.view * point
-
 	func draws(tick: int) -> bool:
 		return _drawn.has(tick)
 
@@ -131,10 +119,7 @@ class Film:
 			var middle := Vector2(sheet.at[0], sheet.at[1])
 			for body: Fighter in bout.fighters:
 				if body.id == int(sheet.follow) - 1:
-					# Knocked out, there may be a loose head or a grave to follow. Older versions have neither.
-					var head: Object = body.get("head")
-					var grave: Object = body.get("grave")
-					middle = on_screen(bout, head.center() if head else grave.pos if grave else body.center())
+					middle = bout.arena.on_screen(body.center())
 			var corner := (Vector2i(middle) - crop / 2).clamp(Vector2i.ZERO, shot.get_size() - crop)
 			var cell := shot.get_region(Rect2i(corner, crop))
 			var size := Vector2i(sheet.cell[0], sheet.cell[1])
@@ -168,56 +153,27 @@ class Film:
 
 # What --stats adds up over a match. tools\measure.py turns it into answers.
 class Ledger:
-	# Few people react within a quarter of a second. A plain shot flies about REACH pixels in that time.
+	# Few people react within a quarter of a second. A thrown sword flies about REACH pixels in that time.
 	const REACH := 210.0
 	const LULL := 120
-	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
-		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite",
-		&"hurl", &"rev", &"roll", &"slash", &"draw", &"parry", &"knock", &"boop", &"fetch", &"disarm"]
+	const ACTIONS := [&"go", &"absorb", &"ko", &"throw", &"punch", &"clash", &"dive", &"stomp", &"blast", &"slash", &"draw", &"parry",
+		&"knock", &"boop", &"fetch", &"disarm"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
-	var casts := {}
-	var prizes := {}
-	# How long each prize took to win, and who ended up with the ones that burst out of a piñata.
-	var fetches: Array[float] = []
-	var spills := {"burst":0, "kept":0, "stolen":0}
-	# How long each one that burst was in the air before someone had it.
-	var scrambles: Array[float] = []
 	var waits: Array[Dictionary] = []
-	# Every arm that went up or down for The Bro-Fu, and every beam that came of it.
-	var arms: Array[Dictionary] = []
-	# Which way every dash went, and what was taken: how often, how often in a dash, and in one that wasn't level.
+	# Which way every dash went.
 	var dashes := {"level":0, "up":0, "down":0, "rising":0, "falling":0}
-	var takes := {"ammo":[0, 0, 0], "prize":[0, 0, 0], "head":[0, 0, 0], "gold":[0, 0, 0], "shot":[0, 0, 0]}
 	var _rush := {}
-	# What became of the gold: how often it was thrown, picked up, caught from a teammate or snatched from a rival, and how
-	# often whoever got it wasn't the last one to have it.
-	var gold := {"hurl":0, "found":0, "caught":0, "snatched":0, "swaps":0}
-	var _bearer := -1
-	# Every time somebody had it, and for how many ticks.
+	# How often the golden sword was thrown, every time somebody had it, and for how many ticks.
+	var gold := {"hurl":0}
 	var reigns: Array[Dictionary] = []
 	var _reign := {}
-	# Where everyone was when it was last thrown.
-	var _lob := {}
-	# Every shot that was sent back, and how many times that made.
-	var rallies: Array[Dictionary] = []
-	# Every hand that came out of the ground, what the zombie it belonged to got up to, and whoever was left with a lost
-	# head after that ("pop") and bowled someone over with it ("butt").
-	var zombies: Array[Dictionary] = []
-	# Who came home, and whom a leaping head bowled over.
-	var rescues: Array[Dictionary] = []
-	var butts: Array[Dictionary] = []
-	# Who had the choice of the next map's gun when a round was over, for how long, and whether they made one.
-	var picks: Array[Dictionary] = []
-	var bets: Array[Dictionary] = []
-	var _remote: Object
-	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0, "unarmed":0,
-		"still":0, "stuck":0}
+	var time := {"play":0, "alive":0, "out":0, "lull":0, "high":0, "unarmed":0, "still":0, "stuck":0}
 	# Where everyone was when they last got anywhere and when that was, then where they were a tick ago and since when they've
 	# been running against something.
 	var _posts := {}
-	# How often each of these happened in a sword fight.
+	# How often each of these happened.
 	var blades := {"slash":0, "draw":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0,
 		"disarm":0, "whistle":0, "ping":0, "perk":0, "unperk":0, "prize":0, "recall":0, "hook":0, "unhook":0, "ricochet":0, "hum":0,
 		"boom":0, "pit":0, "tumble":0, "kip":0}
@@ -227,44 +183,19 @@ class Ledger:
 	# What everyone's sword was doing a tick ago, and where everyone was when each one was last thrown or sent back.
 	var _stance := {}
 	var _flung := {}
-	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
-		"moving":0, "most":0, "size":0.0, "smallest":999.0}
-	var _shots := {}
-	# When each fighter last drew a fist back or tipped into a dive.
+	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "moving":0, "size":0.0, "smallest":999.0}
+	# When each fighter last did something with their sword.
 	var _tells := {}
-	var _reared := {}
-	# How far each punch turned in its last 0.2 seconds, and which way every raised fist has pointed so far.
-	var turns: Array[int] = []
-	var _ways := {}
-	# When each piece of falling rock came loose, and when a round stone was last sent on its way.
-	var _loose := {}
-	var _sent := 0
-	# The world change everyone was last warned about.
-	var _warned := 0
 	var _dash := {}
 	var _entered := {}
-	# For everyone who's out: how long they've been away, for how long they've had nothing to do by now, and the longest
-	# they've been kept waiting like that.
+	# For everyone who's out: how long they've been away.
 	var _away := {}
-	var _idle := {}
-	var _longest := {}
 	var _go := 0
 	var _action := 0
-	var _rang := -1
-	var _burster := -1
-	var _burst := 0
 
-	static func form(power: int) -> String:
-		if power == 0:
-			return Powers.HEROES[0]
-		return "/".join([Powers.HEROES[Powers.family(power)], Powers.PATTERNS[Powers.pattern(power)],
-			Powers.EFFECTS[Powers.effect(power)]])
-
-	func _gets_gold(bout: Series, actor: int, how: int) -> void:
-		_take(bout, "gold", actor)
-		gold[["found", "caught", "snatched"][how]] += 1
-		gold.swaps += int(_bearer not in [-1, actor])
-		_bearer = actor
+	# The swords in the air that can still cut somebody.
+	static func flying(bout: Series) -> Array:
+		return bout.swords.filter(func(sword: Object) -> bool: return sword.hot)
 
 	func tick(frame: int, bout: Series) -> void:
 		if bout.phase != Series.Phase.PLAY:
@@ -278,64 +209,36 @@ class Ledger:
 				rounds.back().half = bout.job.points.duplicate()
 			if left <= 5.0 and not rounds.back().has("late"):
 				rounds.back().late = bout.job.points.duplicate()
-			if bout.job.sword:
-				var has_it: int = bout.job.carrier.id if bout.job.carrier else -1
-				if _reign.get("by") != has_it or _reign.map != bout.map:
-					_reign = {"by":has_it, "map":bout.map, "ticks":0}
-					if has_it >= 0:
-						reigns.append(_reign)
-				_reign.ticks += 1
+			var has_it: int = bout.job.carrier.id if bout.job.carrier else -1
+			if _reign.get("by") != has_it or _reign.map != bout.map:
+				_reign = {"by":has_it, "map":bout.map, "ticks":0}
+				if has_it >= 0:
+					reigns.append(_reign)
+			_reign.ticks += 1
 		var size := Fighter.HALF_HEIGHT * 2 * bout.arena.view.get_scale().y
 		space.size += size
 		space.smallest = minf(space.smallest, size)
-		var moving := bout.pulses.size()
-		var scene: Dictionary = rounds.back().space
+		space.moving += flying(bout).size()
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				_end_stray(frame, body.id, "ko")
 				_posts.erase(body.id)
 				time.out += 1
-				# A loose head is still playing whenever it isn't tumbling through the air, and so is whoever crawls along under the
-				# ground or has a hand out of it. Older versions have none of these.
-				var head: Object = body.get(&"head")
-				var grave: Object = body.get(&"grave")
-				var dug: Variant = grave.get(&"dug") if grave else null
-				var acting: bool = (head != null and (head.grounded or not head.tumbling)) or (dug != null and dug > 0) \
-						or (grave != null and grave.out > 0)
-				time.head += int(acting)
-				# And whoever is out first may have the next map's gun to choose.
-				var remote: Object = bout.get(&"remote")
-				var booth: Object = bout.get(&"bets")
-				var picking: bool = not acting and ((remote != null and remote.holder == body.id) or (booth != null and booth.waiting(body.id)))
-				time.picking += int(picking)
 				_away[body.id] = _away.get(body.id, 0) + 1
-				_idle[body.id] = 0 if acting or picking else _idle.get(body.id, 0) + 1
-				_longest[body.id] = maxi(_longest.get(body.id, 0), _idle[body.id])
 				continue
 			if _away.has(body.id):
 				_entered[body.id] = frame
 				_end_wait(body.id)
-			moving += 1
+			space.moving += 1
 			time.alive += 1
-			scene.alive += 1
 			_watch_steps(frame, bout, body)
-			var undead: bool = body.get(&"undead") == true
-			time.undead += int(undead)
-			if body.windup > 0 and not undead:
-				var ways: Array = _ways.get_or_add(body.id, [])
-				ways.append(body.punch_way())
-			elif body.lunge <= 0:
-				_ways.erase(body.id)
-			var blade: Object = body.get(&"sword")
-			if blade != null and not blade.in_hand():
+			if body.sword.in_hand():
+				_end_stray(frame, body.id, "fetch")
+			else:
 				time.unarmed += 1
 				_bare.get_or_add(body.id, frame)
-			else:
-				_end_stray(frame, body.id, "fetch")
-			if blade != null:
-				_stance[body.id] = "dazed" if body.daze > 0 else "unarmed" if not blade.in_hand() \
-						else "slashing" if body.slashing() else "spent" if blade.rest > 0 else "ready"
-			time.dry += int(blade == null and body.ammo == 0 and not undead)
+			_stance[body.id] = "dazed" if body.daze > 0 else "unarmed" if not body.sword.in_hand() \
+					else "slashing" if body.slashing() else "spent" if body.sword.rest > 0 else "ready"
 			_dash[body.id] = body.recharge <= 0
 			time.high += int((bout.arena.height * 0.5 - body.center().y) * body.down > bout.arena.height / 6.0)
 			if body.dash > 0:
@@ -353,18 +256,6 @@ class Ledger:
 				space.gap += gaps.min()
 			space.near += int(near > 0)
 			space.ganged += int(near > 1)
-			var shots := 0
-			for shot: Cast.Pulse in bout.pulses:
-				if shot.caster.side != body.side and bout.arena.delta(body.center(), shot.pos).length() < REACH:
-					shots += 1
-			space.shots += shots
-			space.swarmed += int(shots > 1)
-			scene.swarmed += int(shots > 1)
-		space.moving += moving
-		space.most = maxi(space.most, moving)
-		scene.play += 1
-		scene.moving += moving
-		scene.most = maxi(scene.most, moving)
 
 	# Two seconds within a step of the same place is standing around, and half a second of running without getting anywhere is
 	# being stuck.
@@ -386,10 +277,10 @@ class Ledger:
 		time.still += int(frame - post[1] >= 120)
 		time.stuck += int(frame - post[3] >= 30)
 
-	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
+	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int) -> void:
 		if kind in ACTIONS:
 			_action = frame
-		if blades.has(kind) and bout.rules.get(&"swords"):
+		if blades.has(kind):
 			blades[kind] += 1
 			if kind in [&"slash", &"draw", &"parry", &"hum"]:
 				_tells[actor] = frame
@@ -397,141 +288,26 @@ class Ledger:
 				_flung[actor] = _spots(bout)
 			if rounds:
 				rounds.back()[str(kind)] = rounds.back().get(str(kind), 0) + 1
-		if kind in [&"burrow", &"hand", &"rise", &"pounce", &"bite"] or (kind in [&"pop", &"butt"] and _lost(bout, actor)):
-			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 		match kind:
-			&"remote":
-				_remote = bout.get(&"remote")
-			&"map":
-				if _remote and _remote.holder >= 0:
-					var seat := bout.controls.seats[_remote.holder]
-					picks.append({"by":_remote.holder, "map":bout.map - 1, "had":_remote.held, "chosen":_remote.chosen,
-						"pick":_remote.pick, "cpu":seat.source == Controls.CPU})
-				_remote = null
 			&"go":
 				_go = frame
-				_rang = -1
-				_burster = -1
-				_shots.clear()
-				_loose.clear()
 				_tells.clear()
 				_entered.clear()
 				_posts.clear()
-				_bearer = -1
-				rounds.append({"map":bout.map, "night":bout.arena.get(&"night") == true, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
-					"space":{"play":0, "alive":0, "swarmed":0, "moving":0, "most":0}})
-			&"cast":
-				casts[form(data)] = casts.get(form(data), 0) + 1
-				var spots := _spots(bout)
-				for shot: Cast.Pulse in bout.pulses:
-					if not _shots.has(shot):
-						_shots[shot] = {"frame":frame, "spots":spots}
-			&"windup", &"dive", &"hand", &"heave":
-				_tells[actor] = frame
-			&"rear":
-				_reared[actor] = frame
-			&"pounce":
-				# Until it pounces, a zombie bites by leaping or running into someone, and its hand came up long before.
-				_tells[actor] = _reared[actor]
-			&"punch":
-				var ways: Array = _ways.get(actor, [])
-				if ways.size() >= 12:
-					var now: Vector2 = bout.fighters[bout.players.find(actor)].swing
-					turns.append(roundi(rad_to_deg(absf(now.angle_to(ways[-12])))))
-			&"ammo":
-				_take(bout, "ammo", actor)
-			&"rescue":
-				_take(bout, "head", actor)
-				rescues.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
-			&"butt":
-				butts.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
-			&"hurl":
-				_lob = _spots(bout)
+				rounds.append({"map":bout.map, "winner":-1})
+			&"throw" when bout.job and bout.fighters[bout.players.find(actor)].sword == bout.job.sword:
 				gold.hurl += 1
-			&"carry":
-				_gets_gold(bout, actor, data)
-			&"throw", &"fetch":
-				if bout.job and bout.job.sword and bout.fighters[bout.players.find(actor)].sword == bout.job.sword:
-					if kind == &"throw":
-						gold.hurl += 1
-					elif data == 1:
-						_gets_gold(bout, actor, bout.job.take)
-			&"rally":
-				_take(bout, "shot", actor)
-				_shots[bout.cause] = {"frame":frame, "spots":_spots(bout)}
-				rallies.append({"by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0, "count":data})
-			&"fuse":
-				_shots[bout.cause] = {"frame":frame}
-			&"loose":
-				_loose[bout.get(&"boulder")] = frame
-			&"rev":
-				_sent = frame
-			&"roll":
-				# They could see it coming since it began to spin.
-				if not bout.roller.away:
-					_sent = frame
-			&"offer", &"answer", &"waver", &"snub", &"beam":
-				if kind == &"answer":
-					_tells[actor] = frame
-					_tells[target] = frame
-				arms.append({"kind":kind, "by":actor, "map":bout.map, "t":(frame - _go) / 60.0, "off":_off_line(bout, actor),
-					"out":bout.fighters[bout.players.find(actor)].hp <= 0, "long":data})
-			&"gong":
-				_rang = frame
-			&"whack":
-				if data == 0:
-					_burster = _side(bout, actor)
-					_burst = frame
-					spills.burst += 1
-			&"pickup", &"world", &"omen":
-				# With a warning first, the world changes a second after its prize was taken.
-				if actor >= 0 and not (kind == &"world" and data == _warned):
-					var prize: String = form(data) if kind == &"pickup" else Main.Rules.WORLD_NAMES[data]
-					prizes[prize] = prizes.get(prize, 0) + 1
-					_take(bout, "prize", actor)
-					var side := _side(bout, actor)
-					if rounds.back().prize < 0:
-						rounds.back().prize = side
-						rounds.back().lead = _lead(bout, side)
-						rounds.back().first = "suit" if kind == &"pickup" else "world"
-					if _rang >= 0:
-						fetches.append((frame - _rang) / 60.0)
-					if _burster >= 0:
-						spills["kept" if side == _burster else "stolen"] += 1
-						scrambles.append((frame - _burst) / 60.0)
-					_rang = -1
-					_burster = -1
-				if kind == &"omen":
-					_warned = data
 			&"ko":
 				var report := {"map":bout.map, "t":(frame - _go) / 60.0, "by":actor, "on":target,
 					"life":(frame - _entered.get(target, _go)) / 60.0}
-				var how: Variant = bout.get(&"how") # Older versions of the game don't say.
-				if bout.fighters[bout.players.find(target)].get(&"undead") == true:
-					report.undead = true
-				if how in [&"slash", &"sword", &"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
-					var told := int(_tells.get(actor, frame))
-					if how == &"rock":
-						told = _loosened(bout, target)
-					elif how == &"roll":
-						told = _sent
-					elif how == &"blast":
-						told = _shots[bout.cause].frame if bout.cause else told
-					report.how = str(how)
-					report.dash = _dash.get(target, false)
-					report.warning = frame - told
-					if how in [&"slash", &"sword"]:
-						report.merge(_duel(bout, actor, target))
-					if how == &"gold" and _lob.has_all([actor, target]):
-						report.away = roundi(bout.arena.delta(_lob[actor], _lob[target]).length())
-				elif actor < 0:
+				if actor < 0:
 					report.how = "grid" if bout.edge > 0.0 else "spikes"
 				else:
-					report.how = "rally" if how == &"rally" else "shot"
-					if report.how == "shot":
-						report.form = form(data)
+					report.how = str(bout.how)
 					report.dash = _dash.get(target, false)
-					report.merge(_trace(frame, bout, actor, target, at))
+					report.warning = frame - int(_tells.get(actor, frame))
+					if bout.how != &"blast":
+						report.merge(_duel(bout, actor, target))
 				kos.append(report)
 			&"result":
 				for id: int in _away.keys():
@@ -541,9 +317,6 @@ class Ledger:
 				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
 				if bout.job:
 					rounds.back().points = bout.job.points.duplicate()
-				var booth: Object = bout.get(&"bets")
-				for id: int in booth.asked if booth else {}:
-					bets.append({"map":bout.map, "by":id, "had":booth.asked[id], "on":booth.backed.get(id, -1), "won":actor})
 
 	# How somebody was caught who has just been cut: what their own sword was doing, whether it came from behind, how many
 	# rivals were around them, and for a thrown one how far off that was and how often it had been sent back.
@@ -562,31 +335,18 @@ class Ledger:
 					report.returns = sword.returns
 		return report
 
-	static func _lost(bout: Series, id: int) -> bool:
-		var head: Object = bout.fighters[bout.players.find(id)].get(&"head")
-		return head != null and head.get(&"lost") == true
-
 	# Which way someone is dashing, with up as the way a jump goes.
 	func _way(body: Fighter) -> String:
-		# Up to 15 degrees off still looks level, or upright. Older versions only go sideways.
-		var way: Variant = body.get(&"dash_way")
-		if way == null or absf(way.y) < 0.26:
+		# Up to 15 degrees off still looks level, or upright.
+		if absf(body.dash_way.y) < 0.26:
 			return "level"
-		if absf(way.x) < 0.26:
-			return "down" if way.y * body.down > 0 else "up"
-		return "falling" if way.y * body.down > 0 else "rising"
-
-	func _take(bout: Series, what: String, id: int) -> void:
-		var body := bout.fighters[bout.players.find(id)]
-		var dashing := body.dash > 0 or what == "shot" # Only a dash sends a shot back, and the catch ends it.
-		takes[what][0] += 1
-		takes[what][1] += int(dashing)
-		takes[what][2] += int(dashing and _way(body) != "level")
+		if absf(body.dash_way.x) < 0.26:
+			return "down" if body.dash_way.y * body.down > 0 else "up"
+		return "falling" if body.dash_way.y * body.down > 0 else "rising"
 
 	func _end_wait(id: int) -> void:
-		waits.append({"on":id, "seconds":_away[id] / 60.0, "idle":_longest[id] / 60.0})
-		for counter: Dictionary in [_away, _idle, _longest]:
-			counter.erase(id)
+		waits.append({"on":id, "seconds":_away[id] / 60.0})
+		_away.erase(id)
 
 	func _end_stray(frame: int, id: int, how: String) -> void:
 		if _bare.has(id):
@@ -601,68 +361,10 @@ class Ledger:
 				spots[body.id] = body.center()
 		return spots
 
-	# When the rock that has just landed on them came loose.
-	func _loosened(bout: Series, target: int) -> int:
-		# Older versions of the game don't know the type.
-		for piece: Variant in bout.arena.get(&"boulders"):
-			if piece.struck & (1 << target) and _loose.has(piece):
-				return _loose[piece]
-		return 0
-
-	# Follows the shot that landed back to when it was fired.
-	func _trace(frame: int, bout: Series, actor: int, target: int, at: Vector2) -> Dictionary:
-		var found: Cast.Pulse
-		var closest := INF
-		for shot: Cast.Pulse in bout.pulses:
-			var gap := bout.arena.delta(shot.pos, at).length()
-			if shot.caster.id == actor and shot._hit_mask & (1 << target) and gap < closest:
-				found = shot
-				closest = gap
-		if not _shots.has(found):
-			return {}
-		var fired: Dictionary = _shots[found]
-		var report := {"warning":frame - int(fired.frame)}
-		if not fired.spots.has(target):
-			return report
-		var gaps := {}
-		for id: int in fired.spots:
-			if _side(bout, id) != _side(bout, target):
-				gaps[id] = bout.arena.delta(fired.spots[target], fired.spots[id]).length()
-		report.range = gaps.get(actor, 0.0)
-		report.rivals = gaps.size()
-		report.nearest = report.range <= gaps.values().min()
-		return report
-
-	func _side(bout: Series, id: int) -> int:
-		return bout.fighters[bout.players.find(id)].side
-
-	# How many more fighters a side has standing than the next best one.
-	func _lead(bout: Series, side: int) -> int:
-		var standing := {}
-		for body: Fighter in bout.fighters:
-			standing[body.side] = standing.get(body.side, 0) + int(body.hp > 0 and body.get(&"undead") != true)
-		var own: int = standing[side]
-		standing.erase(side)
-		return own - standing.values().max()
-
-	# How far the rival nearest to a pair's line is from it, or -1 with nobody between the two of them.
-	func _off_line(bout: Series, actor: int) -> int:
-		var pair: Variant = bout.call(&"bro", actor) # Older versions of the game have no pairs.
-		var half: Vector2 = (pair.to - pair.from) * 0.5
-		var best := -1
-		for rival: Fighter in bout.fighters:
-			var gap := bout.arena.delta((pair.from + pair.to) * 0.5, rival.center())
-			var off := roundi(absf(gap.cross(half.normalized())))
-			if rival.id not in pair.ids and rival.hp > 0 and absf(gap.dot(half.normalized())) < half.length() and (best < 0 or off < best):
-				best = off
-		return best
-
-
 	func report(bout: Series) -> Dictionary:
-		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
-			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
-			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues, "butts":butts,
-			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "reigns":reigns, "blades":blades, "strays":strays, "time":time, "space":space}
+		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return bout.side_of(id)),
+			"kos":kos, "rounds":rounds, "waits":waits, "dashes":dashes, "gold":gold, "reigns":reigns, "blades":blades, "strays":strays,
+			"time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.
@@ -697,8 +399,8 @@ class Late extends Cpu:
 		super.drive(dt, bout, body, _hands)
 
 
-# The same hands, on somebody who's used to them. In a sword fight it plays for where everyone will be once its hands do what
-# it wants, if they all carry on as they are. That's how people do it: nobody slashes at where a rival was a moment ago.
+# The same hands, on somebody who's used to them. It plays for where everyone will be once its hands do what it wants, if they
+# all carry on as they are. That's how people do it: nobody slashes at where a rival was a moment ago.
 class Person extends Late:
 	const DRAWN := 6
 	# How often it slashes at somebody who comes close, and by how many seconds it gets the moment wrong.
@@ -722,7 +424,7 @@ class Person extends Late:
 
 
 	func _decides(dt: float, bout: Series, body: Fighter, seat: Controls.Seat) -> void:
-		if not bout.rules.swords or _pilot != body or _queue.size() < LAG or body.hp <= 0 or bout.phase != Series.Phase.PLAY:
+		if _pilot != body or _queue.size() < LAG or body.hp <= 0 or bout.phase != Series.Phase.PLAY:
 			super(dt, bout, body, seat)
 			return
 		var drawn := _draws(body, seat)
@@ -976,7 +678,8 @@ func _initialize() -> void:
 func _parse() -> bool:
 	var steps := ""
 	var aims := ""
-	styles = "rush,cpu,guard,cpu".split(",")
+	options.swords = true
+	styles = "cpu,cpu,cpu,cpu".split(",")
 	for arg: String in OS.get_cmdline_user_args():
 		var value := arg.get_slice("=", 1)
 		match arg.get_slice("=", 0):
@@ -1086,7 +789,7 @@ func _takes(_arg: String) -> bool:
 
 func _run() -> void:
 	if not _parse():
-		push_error("Use --seed=0..999999 --mode=last|slayer|desk|run|pay --seats=2..4 styles %s --rules=ammo:1,wide:false. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Swords: --kits=HOOK+BLAST,,GIANT. Capture requires graphics and .png." % str(SCHEMES))
+		push_error("Use --seed=0..999999 --mode=last|slayer|pay --seats=2..4 styles %s --rules=tilt:1,skill:2 --kits=HOOK+BLAST,,GIANT. Tape: --moves=frame:seat:buttons --aim=frame:seat:x:y. Capture requires graphics and .png." % str(SCHEMES))
 		quit(2)
 		return
 	if film or not capture.is_empty():
@@ -1111,7 +814,7 @@ func _run() -> void:
 	game.set_physics_process(false)
 	game.next_seed = key
 	_tap(KEY_ENTER)
-	# Every Tab is one game further in the menu, which has fewer of them with swords.
+	# Every Tab is one game further in the menu.
 	var games := Main.Rules.modes(options.swords)
 	for i: int in posmod(games.find(MODES.find(rules)) - games.find(game.mode), games.size()):
 		_tap(KEY_TAB)
@@ -1149,19 +852,15 @@ func _run() -> void:
 		Recording.tick = frame
 		for body: Fighter in match_now.fighters:
 			var id := body.id
-			if styles[id] in ROBOTS:
-				continue
 			if styles[id] in ["pilot", "guest"]:
 				_pilot(body, match_now)
 				continue
-			var next := 0
-			if styles[id] == "tape":
-				var stamp := Vector2i(frame, id)
-				if headings.has(stamp):
-					_aim(id, headings[stamp])
-				next = tape.get(stamp, held[id])
-			elif match_now.phase == Series.Phase.PLAY and body.hp > 0:
-				next = _decide(body, styles[id], match_now)
+			if styles[id] != "tape":
+				continue
+			var stamp := Vector2i(frame, id)
+			if headings.has(stamp):
+				_aim(id, headings[stamp])
+			var next: int = tape.get(stamp, held[id])
 			for bit: int in BUTTONS.size():
 				if (held[id] ^ next) & (1 << bit):
 					_send(id, bit, bool(next & (1 << bit)))
@@ -1173,7 +872,6 @@ func _run() -> void:
 					game._brains[body.id].drive(STEP, match_now, body, match_now.controls.seats[body.id])
 		game.tick(STEP)
 		if match_now.phase == Series.Phase.PLAY:
-			peak = maxi(peak, match_now.pulses.size())
 			_note_crowd(match_now)
 		if ledger:
 			ledger.tick(frame, match_now)
@@ -1210,7 +908,7 @@ func _run() -> void:
 		print(JSON.stringify(ledger.report(match_now)))
 	var summary := {"event":"summary", "complete":match_now.phase == Series.Phase.DONE,
 		"frame":frame, "seconds":snappedf(frame * STEP, 0.01), "maps":match_now.map,
-		"score":_scores(), "winner":_side(match_now.winner), "peak_pulses":peak, "busy":busy, "counts":totals}
+		"score":_scores(), "winner":_side(match_now.winner), "busy":busy, "counts":totals}
 	print(JSON.stringify(summary))
 	if film:
 		var error := film.finish() if frame == film.last else ERR_DOES_NOT_EXIST
@@ -1244,29 +942,32 @@ func _expose(bout: Series) -> bool:
 	return true
 
 
-# The busiest tick has the most shots flying past the most living fighters.
+# The busiest tick has the most swords flying past the most living fighters.
 func _note_crowd(bout: Series) -> void:
+	var swords := Ledger.flying(bout)
 	var middle := Vector2.ZERO
-	var count := bout.pulses.size()
-	for pulse: Cast.Pulse in bout.pulses:
-		middle += pulse.pos / maxi(1, count)
+	for sword: Object in swords:
+		middle += sword.pos / swords.size()
+	var count := swords.size()
 	for body: Fighter in bout.fighters:
 		count += int(body.hp > 0)
-	if bout.pulses and count > crowd:
+	if swords and count > crowd:
 		crowd = count
-		var spot := Film.on_screen(bout, middle)
+		var spot := bout.arena.on_screen(middle)
 		busy = {"frame":frame, "map":bout.map, "screen":[roundi(spot.x), roundi(spot.y)]}
 
 
-# Where each living fighter and each shot is on the screen, and how many pixels tall it is there.
+# Where each living fighter and each sword that nobody holds is on the screen, and how many pixels tall it is there.
 func _locate(bout: Series) -> void:
 	var zoom := bout.arena.view.get_scale().y
-	var report := {"event":"where", "frame":frame, "map":bout.map, "fighters":[], "shots":[]}
+	var report := {"event":"where", "frame":frame, "map":bout.map, "fighters":[], "swords":[]}
 	for body: Fighter in bout.fighters:
 		if body.hp > 0:
-			report.fighters.append(_spot(body.id, Film.on_screen(bout, body.center()), Fighter.HALF_HEIGHT * 2 * zoom))
-	for pulse: Cast.Pulse in bout.pulses:
-		report.shots.append(_spot(pulse.caster.id, Film.on_screen(bout, pulse.pos), pulse.radius * 2 * zoom))
+			report.fighters.append(_spot(body.id, bout.arena.on_screen(body.center()), Fighter.HALF_HEIGHT * 2 * zoom))
+	for sword: Object in bout.swords:
+		if not sword.in_hand():
+			# It points every which way, so half its length is about how tall it looks.
+			report.swords.append(_spot(sword.owner, bout.arena.on_screen(sword.pos), sword.length * 0.5 * zoom))
 	print(JSON.stringify(report))
 
 
@@ -1278,7 +979,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 	var match_now := game.series
 	totals[kind] = totals.get(kind, 0) + 1
 	if ledger:
-		ledger.note(frame, match_now, kind, actor, target, at, data)
+		ledger.note(frame, match_now, kind, actor, target)
 	if kind == &"go":
 		map_start = frame
 	if not detail and kind not in [&"go", &"ko", &"warning", &"point", &"move", &"carry", &"drop", &"result", &"done"]:
@@ -1287,8 +988,6 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 		"map":match_now.map, "in_map":frame - map_start}
 	if kind in [&"go", &"map"]:
 		report.seed = match_now.arena.map_seed
-		var offer := match_now.arena.special()
-		report.opening = _offer(offer)
 		if match_now.arena.get(&"lies"):
 			report.lies = true
 	elif kind in [&"result", &"done"]:
@@ -1299,22 +998,12 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 	else:
 		if actor >= 0:
 			report.player = actor + 1
-			if detail and kind in [&"cast", &"perfect", &"pickup", &"ammo", &"return"]:
-				var body := match_now.fighters[match_now.players.find(actor)]
-				report.ammo = body.ammo
-				report.shield = body.shielded
-				if kind == &"cast":
-					report.aim = [snappedf(body.aim.x, 0.001), snappedf(body.aim.y, 0.001)]
 		if target >= 0:
 			report.target = target + 1
 		if kind in [&"world", &"omen", &"bang"]:
 			report.world = Main.Rules.world_name(data)
 		if kind == &"point":
 			report.score = _scores()
-		if kind == &"rescue":
-			report.caught = bool(data)
-		if kind == &"rally":
-			report.count = data
 		if kind in [&"split", &"loose", &"crash"]:
 			report.cells = data
 		if kind in [&"prize", &"perk", &"unperk"]:
@@ -1329,32 +1018,16 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.arrived = data == 1
 		if kind == &"clash":
 			report.how = [&"punch", &"slash", &"sword"][data]
-		if kind in [&"cast", &"ko", &"pickup", &"hit", &"catch", &"absorb", &"perfect", &"dodge", &"miss",
-				&"volley", &"comeback", &"burst", &"bounce"]:
-			var grid := actor < 0 or (kind in [&"absorb", &"perfect"] and target < 0)
-			var how: Variant = match_now.get(&"how")
-			if how:
-				report.how = how
-			if how not in [&"slash", &"sword", &"throw", &"rally", &"punch", &"stomp", &"bite", &"beam", &"rock", &"roll", &"blast", &"gold"]:
-				report.form = "GRID" if grid else Powers.title(data)
+		if kind in [&"ko", &"absorb", &"perfect"] and match_now.how:
+			report.how = match_now.how
 		if detail:
-			var spot := Film.on_screen(match_now, at)
+			var spot := match_now.arena.on_screen(at)
 			report.xy = [roundi(at.x), roundi(at.y)]
 			report.screen = [roundi(spot.x), roundi(spot.y)]
 	if match_now.job and kind in [&"go", &"move"]:
 		var stop := match_now.job.target
 		report.goal = [roundi(stop.x), roundi(stop.y)]
 	print(JSON.stringify(report))
-
-
-func _offer(item: Arena.Pickup) -> String:
-	if not item:
-		return "OFF"
-	if item.world:
-		return Main.Rules.WORLD_NAMES[item.world]
-	if not item.power:
-		return "SHIELD"
-	return ("SHIELD + " if item.shield else "") + Powers.title(item.power)
 
 
 func _scores() -> Dictionary:
@@ -1370,34 +1043,23 @@ func _side(id: int) -> String:
 	return Lineup.SIDES[id] if styles.size() == 4 and game.series.sides.size() == 2 else "P%d" % (id + 1)
 
 
-# The copy of a spot that's in the picture. Older versions never moved the picture, so they have just the one.
-func _in_view(arena: Arena, point: Vector2) -> Vector2:
-	return arena.call(&"nearest", point) if arena.has_method(&"nearest") else point
-
-
 # The computer at a person's controls, so the screen shows what it shows people.
 func _pilot(body: Fighter, bout: Series) -> void:
 	var seat := game.controls.seats[body.id]
-	# Older versions have no graves, no Bro-Fu, no choice of guns and no bets.
-	var picks: bool = bout.has_method(&"picks") and bout.call(&"picks", body.id)
-	if bout.phase == Series.Phase.RESULT and picks:
-		game._brains[body.id].call(&"flick", STEP, bout, body, seat)
-	elif bout.phase != Series.Phase.PLAY:
+	if bout.phase != Series.Phase.PLAY:
 		seat.release()
-	elif body.hp > 0 or body.head or body.get(&"grave") or picks or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
+	elif body.hp > 0:
 		game._brains[body.id].drive(STEP, bout, body, seat)
 		if styles[body.id] == "guest" and seat.pressed & Controls.DODGE and seat.bearing:
 			# A pad dashes the way it's pushed. Only a computer can say where to without that.
 			for key: int in [Controls.LEFT, Controls.RIGHT]:
 				seat.button(key, false)
 			seat.motion(seat.bearing, false)
-		if seat.source >= 0 and bout.rules.get(&"swords"):
+		if seat.source >= 0:
 			# It points with the right stick. Without that it would only ever slash the way it runs.
 			_aim(body.id, seat.aim)
 	elif styles[body.id] == "guest":
 		_point_out(body, bout, seat)
-	if bout.phase == Series.Phase.PLAY and bout.get(&"bets") and body.id in bout.get(&"bets").asked:
-		_back(body, bout, seat)
 
 
 # Someone who's out lets go of everything. When their partner's sword has been gone for a moment, they show them where it is, and
@@ -1405,101 +1067,12 @@ func _pilot(body: Fighter, bout: Series) -> void:
 func _point_out(body: Fighter, bout: Series, seat: Controls.Seat) -> void:
 	seat.release()
 	var partner := bout.teammate(body)
-	var gone: bool = partner != null and partner.get(&"sword") != null and not partner.sword.in_hand()
+	var gone := partner != null and not partner.sword.in_hand()
 	_watched[body.id] = _watched.get(body.id, 0.0) + STEP if gone else 0.0
 	if _watched[body.id] > 0.7:
 		_watched[body.id] = -1.1
 		seat.button(Controls.ATTACK, true)
 		seat.button(Controls.ATTACK, false)
-
-
-# Someone who's out lets go of the keys they ran with, then after about a second pushes towards whoever has most
-# shots left.
-func _back(body: Fighter, bout: Series, seat: Controls.Seat) -> void:
-	for key: int in [Controls.LEFT, Controls.RIGHT, Controls.JUMP, Controls.DROP]:
-		seat.button(key, false)
-	seat.raised = false
-	var bets: Object = bout.get(&"bets")
-	var way := Vector2.ZERO
-	var asked: Dictionary = bets.get(&"asked")
-	if bets.call(&"waiting", body.id) and asked[body.id] > 1.0 + 0.3 * body.id:
-		var best: Fighter
-		for other: Fighter in bout.fighters:
-			if other.id in bets.get(&"row") and (not best or other.ammo > best.ammo):
-				best = other
-		var side: int = bets.call(&"way_to", best.id)
-		way = Vector2(side, 0) if side else Vector2.UP
-	seat.motion(way, false)
-
-
-func _decide(body: Fighter, style: String, bout: Series) -> int:
-	var left := body.pos.x < bout.arena.width * 0.5
-	var outward := Controls.LEFT if left else Controls.RIGHT
-	var tick := frame - map_start
-	match style:
-		"idle": return 0
-		"surge":
-			var closing := bout.elapsed + STEP - Series.SHRINK
-			var beat := roundi(closing / Series.SURGE_PERIOD)
-			var dodge := beat > 0 and absf(closing - beat * Series.SURGE_PERIOD) < STEP * 0.5
-			return outward | (Controls.DODGE if dodge else 0)
-		"wall":
-			if wall_dash[body.id] == frame:
-				return Controls.DODGE | Controls.ATTACK
-			if body.wall != 0 and body.recharge <= 0:
-				wall_dash[body.id] = frame + 3
-				return Controls.JUMP | outward
-			if body.ground and body.rail_normal(bout.arena, Fighter.KICK_REACH) == (1 if left else -1):
-				return Controls.JUMP | Controls.DODGE | outward
-			return outward
-	var foe := bout.nearest_rival(body)
-	if not foe:
-		return 0
-	var offer := bout.arena.special()
-	var seeking := offer != null and (body.ammo == 0 or (not body.shielded and style in ["sample", "rush"]))
-	# Older versions never hang the prize up.
-	var pinata: Variant = bout.get(&"pinata") if seeking else null
-	var lift: Vector2 = bout.arena.delta(body.center(), pinata.pos) if pinata else Vector2.ZERO
-	var mouse := mixed and body.id == 0
-	# A mouse aims at whichever copy of its rival is in the picture.
-	var delta := _in_view(bout.arena, foe.pos) - _in_view(bout.arena, body.pos) if mouse else bout.arena.delta(body.pos, foe.pos)
-	var aim := delta + foe.velocity.limit_length(325) * minf(delta.length() / 900, 0.24)
-	if pinata and pinata.hanging() and body.ammo and lift.length() < 300:
-		delta = lift
-		aim = lift
-	_aim(body.id, bout.arena.view * (_in_view(bout.arena, body.center()) + aim) if mouse else aim.normalized())
-	var travel := lift if pinata else offer.pos - body.pos if seeking else delta
-	if not body.ammo and (not offer or not offer.power or offer.cooldown > 1.0):
-		var best := INF
-		for crate: Arena.Cache in bout.arena.caches:
-			if body.id in crate.visitors:
-				continue
-			var offset := bout.arena.delta(body.pos, bout.arena.face(crate.pos))
-			var cost := offset.length() + crate.cooldown * 250
-			if cost < best:
-				best = cost
-				seeking = true
-				travel = offset
-	travel.y *= body.down
-	var mask := 0
-	if not seeking and style == "kite" and absf(delta.x) < 200 and tick % 40 < 24:
-		travel.x *= -1
-	if absf(travel.x) > (12 if seeking else 116):
-		mask |= Controls.RIGHT if travel.x > 0 else Controls.LEFT
-	if travel.y < -32 and tick % 32 < 18:
-		mask |= Controls.JUMP
-	if travel.y > 66 and absf(travel.x) < 152 and tick % 12 == 0:
-		mask |= Controls.DROP
-	if body.ammo and body.cooldown <= 0 and tick > 32 and (style != "sample" or body.power) and delta.length() < 465:
-		mask |= Controls.ATTACK
-	if pinata and pinata.hanging() and not body.ammo and body.recharge <= 0 and absf(lift.x) < 110 and absf(lift.y) < 24:
-		mask |= Controls.DODGE
-	if style == "guard" and body.recharge <= 0:
-		for pulse: Cast.Pulse in bout.pulses:
-			if pulse.caster.side != body.side and bout.arena.delta(body.center(), pulse.pos).length() < 94:
-				mask |= Controls.DODGE
-				break
-	return mask
 
 
 func _tap(code: Key) -> void:
@@ -1522,12 +1095,11 @@ func _send(id: int, bit: int, down: bool) -> void:
 		key_event.physical_keycode = KEYS[bit]
 		key_event.pressed = down
 		_push(key_event)
-	elif bit == 3 and game.series and not options.get(&"swords"):
-		_axis(id, JOY_AXIS_TRIGGER_RIGHT, 1.0 if down else 0.0)
 	else:
 		var button := InputEventJoypadButton.new()
 		button.device = id
-		button.button_index = (SWORD_BUTTONS if game.series and options.get(&"swords") else BUTTONS)[bit]
+		# Before the fight X joins in, and B would go back a page.
+		button.button_index = BUTTONS[bit] if game.series else JOY_BUTTON_X
 		button.pressed = down
 		_push(button)
 

@@ -63,7 +63,7 @@ def options():
     match.add_argument("--seed", default="108", help="one or more seeds, separated by commas (default 108)")
     match.add_argument("--light", default="", help="day, night or day,night; default leaves it to the map")
     match.add_argument("--camera", default="", help="follow, still or follow,still: Dynamic Camera on or off (default on)")
-    match.add_argument("--mode", default="last", help="last, slayer, desk, run or pay")
+    match.add_argument("--mode", default="last", help="last, slayer or pay")
     match.add_argument("--seats", default="cpu,cpu,cpu,cpu", help="2 to 4 players, as in tests\\drive.gd")
     match.add_argument("--rules", default="", help="house rules, as in tests\\drive.gd")
     match.add_argument("--drive", action="append", default=[], help="any other tests\\drive.gd flag; repeatable")
@@ -191,12 +191,11 @@ def describe(tick, event, events):
     whom = f"P{event.get('target')}"
     match event["event"]:  # Like a C# switch; `case name` with no quotes catches the rest.
         case "go": what = "the map opens"
-        case "busy": what = "the most shots in the air at once"
+        case "busy": what = "the most swords in the air at once"
         case "ko": what = f"{who} knocks out {whom}"
-        case "hit": what = f"{who} breaks {whom}'s shield"
         case "result": what = "the map ends"
         case "done": what = "the match ends"
-        case "warning": what = "the closing grid warns"
+        case "warning": what = "the closing walls warn"
         case name: what = f"{who}: {name}"
     return f"{when}: {what}"
 
@@ -385,7 +384,7 @@ def capture(take, chosen, project, out, number):
         ticks = ",".join(sorted({str(moment["tick"]) for moment in moments}, key=int))
         drawn = drive(project, [*flags, f"--plan={path}", f"--where={ticks}"], drawn=True)
         # Where everyone stood in each still. standout.py reads these.
-        spots = {event["frame"]: {"fighters": event["fighters"], "shots": event["shots"]}
+        spots = {event["frame"]: {"fighters": event["fighters"], "swords": event["swords"]}
                  for event in drawn if event["event"] == "where"}
         drawn = [event for event in drawn if event["event"] != "where"]
         for moment in moments:

@@ -22,7 +22,7 @@ by night. Then it draws them over and over and tells you three things:
 
 --each leaves things out one at a time, from the blood to the clouds, to find out what hides people the most.
 
-`gate` draws the same moments of the sword game from your working tree and from the version of main that you started from, so
+`gate` draws the same moments from your working tree and from the version of main that you started from, so
 only your own changes count. It says in one line whether yours is as easy to follow, and saves the two moments that got worse
 the most side by side as gate.jpg. With other rules the same moments show other fights, so then each version gets its own.
 
@@ -61,32 +61,25 @@ SEEDS = "108,204,12,77,31,5,8,41,3,16,22,27,9,14,19,33,2,11,24,7,6,10,15,28"
 LIGHTS = {"day": 1, "night": 2}
 
 # What the fight is about. The rest of the picture is there to look good and stay out of the way.
-MATTERS = ["fighters", "shots", "swords", "verdict", "beams", "prize", "gold"]
+MATTERS = ["fighters", "swords", "verdict", "prize"]
 # What can be left out one at a time, by the names in clutter.gd.
-THINGS = ["fighters", "shots", "swords", "prize", "tags", "darts", "signs", "words", "score", "spray", "stains", "bodies", "keepsakes", "rubble",
-          "dust", "sparks", "bursts", "guards", "wakes", "splinters", "confetti", "blasts", "trails", "flashes", "glow", "lamps",
-          "targets", "ways", "calls", "beams", "arrows", "loose", "stones", "props", "rock", "calm", "shake", "weather", "clouds",
-          "balloons", "train", "viaduct", "valley", "sun", "stars", "canyon", "hud"]
+THINGS = ["fighters", "swords", "prize", "tags", "darts", "signs", "words", "score", "spray", "stains", "bodies", "keepsakes", "rubble",
+          "dust", "sparks", "bursts", "guards", "wakes", "splinters", "confetti", "flashes", "glow", "lamps", "arrows", "loose", "props",
+          "rock", "calm", "shake", "weather", "clouds", "balloons", "train", "viaduct", "valley", "sun", "stars", "canyon", "hud"]
 # How busy a moment is: what each thing that happens adds. Anything new counts as 1.
 WEIGHT = collections.defaultdict(lambda: 1.0, {
-    "ko": 8, "disarm": 5, "blast": 4, "beam": 4, "world": 3, "roll": 2, "smash": 2, "fall": 2, "crash": 2, "hit": 2, "absorb": 2, "rally": 2,
-    "clash": 2, "stomp": 2, "bite": 2, "rise": 2, "rescue": 2, "pickup": 2, "parry": 2, "knock": 2, "boop": 2, "split": 1.5,
+    "ko": 8, "disarm": 5, "world": 3, "fall": 2, "crash": 2, "absorb": 2, "clash": 2, "parry": 2, "knock": 2, "boop": 2, "split": 1.5,
     "loose": 1.5, "dig": 0.7, "throw": 0.7, "slash": 0.5, "fetch": 0.3, "dash": 0.3, "stick": 0.2, "whistle": 0.2,
-    **dict.fromkeys(["jump", "land", "flip", "kick", "coil", "hop", "dodge", "miss", "grind", "plough", "volley", "bounce", "empty",
-                     "loot", "perfect", "catch", "cover", "ammo", "move", "point", "burst", "comeback"], 0.1),
-    **dict.fromkeys(["start", "summary", "state", "map", "go", "result", "done", "gong", "teeth", "demo"], 0.0)})
+    **dict.fromkeys(["jump", "land", "flip", "kick", "grind", "perfect", "move", "point"], 0.1),
+    **dict.fromkeys(["start", "summary", "state", "map", "go", "result", "done", "teeth"], 0.0)})
 # What changed on the map, in the judge's words.
 CHANGES = {
     "rock": "a piece of rock cracked loose, shook or came down",
-    "dynamite": "a bundle of dynamite went off",
-    "stone": "the giant round stone head started to spin or rolled",
     "turn": "the whole canyon turned round or tipped over",
     "rule": "a new rule began for everyone, such as low gravity (its name hangs in the canyon in big letters)",
-    "prize": "the hanging prize was burst open, or somebody caught what was in it",
     "glass": "a glass bridge broke",
 }
-EVENTS = {"loose": "rock", "fall": "rock", "crash": "rock", "blast": "dynamite", "rev": "stone", "roll": "stone", "smash": "stone",
-          "turned": "turn", "pickup": "prize", "glass": "glass"}
+EVENTS = {"loose": "rock", "fall": "rock", "crash": "rock", "turned": "turn", "glass": "glass"}
 TURNS = ("SWING WORLD", "ROLL WORLD", "TILT WORLD")
 # An answer is right this far from the truth, in pixels on the screen: about as far as a fighter is tall.
 NEAR = 56
@@ -165,7 +158,7 @@ def busiest(match):
         standing = [sum(one["up"] for one in look["fighters"]) for look in looks]
         if standing[0] < len(looks[0]["fighters"]):
             continue
-        flying = statistics.mean(len(look["shots"]) + 2 * len(look.get("swords", [])) for look in looks)
+        flying = statistics.mean(2 * len(look["swords"]) for look in looks)
         busy = sum(heat[tick] for tick in range(last - SPAN + WATCH, last + 1, WATCH)) + statistics.mean(standing) + flying
         best = max(best, (busy, last))  # Tuples compare by their first entry, then by the next.
     return best
@@ -173,8 +166,7 @@ def busiest(match):
 
 def seen(one):
     """Where somebody is on the screen, or None if there's nothing of them left to see."""
-    places = one["at"] if one["up"] else one.get("head")
-    return places[0] if places else None
+    return one["at"][0] if one["up"] and one["at"] else None
 
 
 def course(match, last):
@@ -186,11 +178,11 @@ def lost(state):
     """Everywhere the swords show that nobody holds, by the number of whose they are. With power-ups somebody can have two of
     them out there, or throw three at once. Those extra ones are gone as soon as they land, so on their own they don't count."""
     places, real = {}, set()
-    for one in state.get("swords", []):
-        if one.get("golden"):
+    for one in state["swords"]:
+        if one["golden"]:
             continue  # Anybody can take that one, so it isn't lost.
         places.setdefault(one["player"], []).extend(one["at"])  # setdefault returns what's there already, or puts [] there first.
-        if one["at"] and not one.get("spare"):
+        if one["at"] and not one["spare"]:
             real.add(one["player"])
     return {player: at for player, at in places.items() if player in real}
 
@@ -203,15 +195,9 @@ def truth(match, last):
     for event in window:
         if event["event"] == "world" and event.get("world", "NORMAL") != "NORMAL":
             changes.add("turn" if event["world"] in TURNS else "rule")
-        # A prize that changes the world only does it a second after somebody caught it.
-        if event["event"] == "omen" and "player" in event:
-            changes.add("prize")
-    burst = [match["states"][tick].get("burst", False) for tick in range(last - SPAN, last + 1, WATCH)]
-    if True in burst and not burst[0]:
-        changes.add("prize")
     places = {}
     for one in end["fighters"]:
-        places[f"P{one['player']}"] = {"at": one["at"] if one["up"] else one.get("head", []), "in": one["up"]}
+        places[f"P{one['player']}"] = {"at": one["at"] if one["up"] else [], "in": one["up"]}
 
     def pairs(kind, since=last - SPAN):
         return [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"]
@@ -220,7 +206,7 @@ def truth(match, last):
     def disarms():
         """A cut knocks a sword away, and so does whatever knocks them down while they hold it."""
         def armed(name, tick):
-            return any(one.get("armed") and f"P{one['player']}" == name for one in match["states"].get(tick, end)["fighters"])
+            return any(one["armed"] and f"P{one['player']}" == name for one in match["states"].get(tick, end)["fighters"])
         fallen = []
         for kind in ("knock", "boop"):
             for by, name in pairs(kind):
@@ -230,11 +216,9 @@ def truth(match, last):
         return pairs("disarm") + fallen
 
     return {"places": places, "knockouts": pairs("ko"), "fresh": pairs("ko", last - FRESH), "disarms": disarms(),
-            "unarmed": [f"P{one['player']}" for one in end["fighters"]
-                        if one["up"] and not one.get("armed", one["ammo"]) and not one["undead"]],
+            "unarmed": [f"P{one['player']}" for one in end["fighters"] if one["up"] and not one["armed"]],
             "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
-            "gold": [f"P{one['player']}" for one in end["fighters"] if one.get("golden")],
-            "shots": sorted({f"P{shot['player']}" for shot in end["shots"] if shot["at"] and not shot["gun"]}),
+            "gold": [f"P{one['player']}" for one in end["fighters"] if one["golden"]],
             "changes": sorted(changes)}
 
 
@@ -673,8 +657,6 @@ def run_draw(arguments):
     chosen = {name: getattr(arguments, name) for name in ("mode", "seats", "rules", "set", "seconds", "drive")}
     chosen["hide"] = [thing for thing in arguments.hide.split(",") if thing]
     like = read(Path(arguments.like)) if arguments.like and ":" not in arguments.like[2:] else None
-    if not arguments.guns and (chosen["rules"] or not like):  # Left alone, it plays by the rules of the set it's like.
-        chosen["rules"] = ",".join(filter(None, ["swords:true", chosen["rules"]]))  # filter(None, ...) drops empty texts.
     if like:
         # ** copies the entries in, and later ones win.
         chosen = {**like["chosen"], **{name: chosen[name] or like["chosen"][name] for name in ("rules", "set")},
@@ -833,7 +815,7 @@ def show(folders):
                 where = f"in the same {found[2]} moments" if found[2] else "in other moments"
                 print(f"\n{names[i]} against {names[0]}, {title} {where}: {found[0]:+.0f} +-{found[1]:.0f}")
 
-    print("\nLOUD: how much of the loudest 1% of the screen is fighters, their shots and swords, and the prize. More is better.\n")
+    print("\nLOUD: how much of the loudest 1% of the screen is fighters, their swords and the power-up on the map. More is better.\n")
     line("ALL", lambda numbers: part(numbers, "what matters"))
     for light in LIGHTS:
         line(f"  by {light}", lambda numbers: part(numbers, "what matters"), light)
@@ -877,11 +859,10 @@ def run_gate(arguments):
     """Draws the same moments from two versions and says whether the newer one is as easy to follow."""
     out = arguments.out.resolve()
     rev = arguments.rev or origin()
-    game = ["--guns"] if arguments.guns else []
     more = [f"--drive={flag}" for flag in arguments.drive] + [f"--moments={arguments.moments}", f"--rules={arguments.rules}"]
 
     def make(name, *flags):
-        run_draw(options().parse_args(["draw", str(out / name), *game, *more, *flags]))
+        run_draw(options().parse_args(["draw", str(out / name), *more, *flags]))
         return read(out / name)
 
     old = make("main", f"--rev={rev}")
@@ -998,23 +979,8 @@ KNOCKOUTS = ("Who knocked out whom, from picture 1 to picture 6? Give pairs, the
 CHANGED = "What has just changed on the map, from picture 1 to picture 6? Pick all that are true from this list, or give an empty list: "
 
 
-class Guns:
-    """What a judge gets asked about the gun game."""
-    WHO = """The two teams are green and blue against red and yellow. A small stone with
-their number floats over each of them, with a sliver beside it for every shot they have left. A red cross or a fist there
-means that they have none. Each shot has the color of whoever fired it."""
-    ASKS = {
-        "now": NOW, "knockouts": KNOCKOUTS,
-        "unarmed": "Who of those still in the fight has no shots left in picture 6?",
-        "shots": "Whose shots are in the air in picture 6?",
-        "changes": CHANGED + "; ".join(f'"{name}": {words}' for name, words in CHANGES.items()) + ".",
-    }
-    EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "unarmed": ["P3"],
-               "shots": ["P1", "P4"], "changes": ["rock", "prize"]}
-
-
 class Swords:
-    """The same about the sword game."""
+    """What a judge gets asked."""
     WHO = """Everyone has one sword of light in that color and nothing
 else. They slash with it or throw it. A thrown sword sticks where it lands and stays there until its owner comes and picks
 it up. Whoever gets cut while they hold their sword only loses it: it whirls out of their hand and they stagger back.
@@ -1028,7 +994,7 @@ never out."""
         "unarmed": "Who of those still in the fight is without their sword in picture 6?",
         "swords": "Where are the swords that nobody holds in picture 6, whether they fly, stick somewhere or lie about? Give a place "
                   "for each by whose it is, or \"lost\" if you know it's gone but not where to.",
-        "changes": CHANGED + "; ".join(f'"{name}": {CHANGES[name]}' for name in ("rock", "turn", "rule", "glass")) + ".",
+        "changes": CHANGED + "; ".join(f'"{name}": {words}' for name, words in CHANGES.items()) + ".",
     }
     EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "disarms": [["P1", "P3"]], "unarmed": ["P3", "P4"],
                "swords": {"P3": [12, 80], "P4": "lost"}, "changes": ["rock"]}
@@ -1043,11 +1009,7 @@ their own standing in its place, and scores for as long as they hold the golden 
     EXAMPLE = {**Swords.EXAMPLE, "gold": ["P1"]}
 
 
-GAMES = {game.__name__: game for game in (Guns, Swords, Golden)}
-
-
-def game_of(chosen):
-    return Guns if "swords:true" not in chosen["rules"] else Golden if chosen["mode"] == "pay" else Swords
+GAMES = {game.__name__: game for game in (Swords, Golden)}
 
 
 def run_pack(arguments):
@@ -1061,7 +1023,7 @@ def run_pack(arguments):
         moments = {name: moment for name, moment in moments.items() if name in arguments.only.split(",")}
     for name in moments:
         shutil.copyfile(folder / f"{name}.jpg", pack / f"{name}.jpg")
-    game = game_of(made["chosen"])
+    game = Golden if made["chosen"]["mode"] == "pay" else Swords
     example = f'{{"{next(iter(moments))}": {json.dumps(game.EXAMPLE)},\n "why": "..."}}'  # {{ is a plain brace in an f-string.
     (pack / "brief.md").write_text(BRIEF.format(
         who=game.WHO, note=" " + arguments.note if arguments.note else "",
@@ -1123,7 +1085,7 @@ def grade(key, said, names):
 
     found = {"now": statistics.mean(placed(said.get(name, {}).get("now", {}).get(player, "lost"), spot)
                                     for name in names for player, spot in truth[name]["places"].items() if player != truth[name].get("you"))}
-    for ask in GAMES[key.get("game", "Guns")].ASKS:
+    for ask in GAMES[key["game"]].ASKS:
         if ask == "swords":
             found[ask] = pointed([(said.get(name, {}).get(ask, {}), truth[name][ask]) for name in names])
         elif ask == "knockouts":
@@ -1166,20 +1128,17 @@ def options():
     gate = commands.add_parser("gate", help="does the working tree pass, next to another version?")
     gate.add_argument("out", type=Path, help="folder for both sets and gate.jpg")
     gate.add_argument("--rev", help="measure it against this commit or branch instead of the version of main it's built on")
-    gate.add_argument("--guns", action="store_true", help="the gun game instead of the sword game")
-    gate.add_argument("--rules", default="", help="house rules on top of that, such as tilt:true for Tilt World")
+    gate.add_argument("--rules", default="", help="house rules, such as tilt:1 for Tilt World")
     gate.add_argument("--moments", type=int, default=16, help="how many to look at, as many by day as by night (default 16)")
     gate.add_argument("--drive", action="append", default=[], metavar="FLAG", help="the same as for draw")
     gate.set_defaults(run=run_gate)
     make = commands.add_parser("draw", help="draw and measure the busiest moments")
     make.add_argument("out", type=Path, help="folder for the sheets and the numbers")
     make.add_argument("--rev", help="measure this commit or branch instead of the working tree")
-    make.add_argument("--guns", action="store_true", help="the gun game instead of the sword game")
-    make.add_argument("--swords", action="store_true", help="the sword game, which it is anyway")
     make.add_argument("--moments", type=int, default=16, help="how many to keep, as many by day as by night (default 16)")
     make.add_argument("--seeds", default=SEEDS, help="the matches to look for them in")
     make.add_argument("--light", default="day,night")
-    make.add_argument("--mode", default="last", help="last, slayer, desk, run or pay")
+    make.add_argument("--mode", default="last", help="last, slayer or pay")
     make.add_argument("--seats", default="pilot,pilot,pilot,pilot", help="who plays, as in tests\\drive.gd (default: four people)")
     make.add_argument("--rules", default="", help="house rules, as in tests\\drive.gd")
     make.add_argument("--set", default="", help="variables to set on Main first")
