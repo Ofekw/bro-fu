@@ -262,7 +262,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 				_ray(at + back * 8, back.angle() + (i - 2) * 0.42, 0.56 - 0.1 * absi(i - 2), 0.8, 240.0, _crew(actor, 0.3), 0.2)
 		&"stomp":
 			_skid(at, up, 0.62, _crew(actor, 0.3))
-		&"clash":
+		&"clash", &"disarm":
 			_clash(at, _body(actor).swing, actor, target)
 		&"thud":
 			_dust(at, up, 9, 1.7)

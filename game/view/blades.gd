@@ -55,7 +55,7 @@ func _event(kind: StringName, actor: int, _target: int, at: Vector2, value: int)
 	match kind:
 		&"whistle":
 			_flash[actor] = 0.5
-		&"clash", &"parry":
+		&"clash", &"parry", &"disarm":
 			_sparks.append(Vector3(at.x, at.y, SPARK))
 		&"boom":
 			_blasts.append([Vector3(at.x, at.y, value), actor, 0.0])
@@ -150,6 +150,9 @@ func _hold(stage: Arena, body: Fighter) -> void:
 	var up := Vector2(0.55 * body.facing, -0.83 * body.down)
 	if body.other and body.other.in_hand():
 		_carry(stage, body, body.center() + Vector2(body.facing * -8.0, 2.0 * body.down), Vector2(-up.x, up.y), -1.0)
+	if body.drawn > 0.0:
+		_carry(stage, body, body.center() - body.aim * 14.0 * body.drawn, body.aim)
+		return
 	if sword.state != Sword.State.SLASH:
 		_carry(stage, body, body.center() + Vector2(body.facing * 6.0, 2.0 * body.down), up)
 		return

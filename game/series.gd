@@ -65,6 +65,17 @@ const RESULT_GUARD := 0.38
 const UNDECIDED := -2
 # Rock has to come at someone faster than this to hurt.
 const CRUSH_SPEED := 60.0
+## How long everything stands still when a sword gets somebody, and when that decides the round.
+const CUT_FREEZE := 0.1
+const LAST_FREEZE := 0.25
+const DISARM_FREEZE := 0.05
+## From closer than this nobody could get out of the way of their own sword coming back. So it only gets knocked away.
+const PARRY_ROOM := 110.0
+# How fast a sword flies out of somebody's hand: past whoever did it, and up.
+const LOSS := Vector2(280, 460)
+const DISARM_LOSS := Vector2(280, 720)
+# A throw from a gamepad turns this far towards a rival, in radians.
+const THROW_HELP := 0.2
 
 signal event(kind: StringName, actor: int, target: int, at: Vector2, value: int)
 
@@ -80,6 +91,8 @@ var pulses: Array[Cast.Pulse] = []
 var swords: Array[Sword] = []
 ## What everyone's power-ups do in a sword fight, or null without any.
 var perks: Perks
+## How much longer everything stands still.
+var freeze := 0.0
 # The shot behind the event being sent. Fists, boots, spikes and the closing grid have none.
 var cause: Cast.Pulse
 # What did it, while a hit, a knockout or a block is being sent: slash, sword (thrown), shot, throw, rally (a shot that was sent back),
@@ -273,6 +286,7 @@ func _open_map() -> void:
 	fighters.clear()
 	pulses.clear()
 	swords.clear()
+	freeze = 0.0
 	map_kos.fill(0)
 	for i: int in players.size():
 		var id := players[i]
@@ -388,6 +402,12 @@ func throw_ready(body: Fighter) -> bool:
 
 
 func step(dt: float) -> void:
+	if freeze > 0.0001:
+		freeze -= dt
+		for body: Fighter in fighters:
+			if body.hp > 0:
+				_keep_press(controls.seats[body.id])
+		return
 	clock += dt
 	if remote:
 		_use_remote(dt)
@@ -678,13 +698,18 @@ func _wait(dt: float, ending: bool) -> void:
 		if body.tracks_aim(seat):
 			_aim(body, body.center())
 		if ending:
-			seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP | Controls.HOP
-					| (Controls.THROW if rules.swords else 0))
+			_keep_press(seat)
 		if seat.source == Controls.CPU:
 			_scout(body)
 	arena.work()
 	if perks:
 		perks.wait(dt)
+
+
+# It counts as soon as everyone can move.
+func _keep_press(seat: Controls.Seat) -> void:
+	seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP | Controls.HOP
+			| (Controls.THROW if rules.swords else 0))
 
 
 # How long until the rock tips over, either way. INF if it isn't about to.
@@ -1416,10 +1441,33 @@ func _handle(body: Fighter, dt: float) -> void:
 			if perks:
 				perks.slash(body)
 			event.emit(&"slash", body.id, -1, body.center(), 0)
+		Fighter.Blade.DRAW:
+			event.emit(&"draw", body.id, -1, body.center(), 0)
 		Fighter.Blade.THROW:
+			_help_throw(body)
 			if perks:
 				perks.throw(body.sword)
 			event.emit(&"throw", body.id, -1, body.center(), 1)
+
+
+# A stick is hard to aim with, so a throw that's nearly right gets there.
+func _help_throw(body: Fighter) -> void:
+	if controls.seats[body.id].source < 0:
+		return
+	var best := THROW_HELP
+	var way := Vector2.ZERO
+	for rival: Fighter in fighters:
+		if rival.hp <= 0 or rival.side == body.side or rival.entry > 0.0:
+			continue
+		var gap := Slopes.towards(body, rival)
+		gap += rival.estimated_travel(gap.length() / body.sword.speed, Fighter.SPEED)
+		var off := absf(body.swing.angle_to(gap))
+		if off < best and arena.shot_cover(body.center(), gap, 2.0, true, false, body.hand_level()).fraction > 1:
+			best = off
+			way = gap
+	if way:
+		body.swing = way.normalized()
+		body.sword.steer(body.swing)
 
 
 func _fence(dt: float) -> void:
@@ -1475,6 +1523,11 @@ func _cross_blades() -> void:
 func _parry(body: Fighter, sword: Sword) -> void:
 	var sender := fighters[players.find(sword.by)]
 	var way := Slopes.towards(body, sender).normalized()
+	var gap := arena.delta(body.center(), sender.center())
+	if sender.hp > 0 and gap.length() < PARRY_ROOM:
+		_knock_away(sword, sword.pos, -gap.normalized(), LOSS)
+		event.emit(&"clash", body.id, sword.owner, sword.pos, 2)
+		return
 	if sender.hp <= 0 or absf(body.swing.angle_to(way)) > 0.7:
 		way = body.swing
 	sword.send_back(way, body.id)
@@ -1491,20 +1544,63 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 	var by := fighters[players.find(sword.by)]
 	if perks and rival.hp > 0 and perks.struck(rival, by, means):
 		return Fighter.Hit.ABSORB
-	var hit := rival.strike(0, way if way else by.swing if means == &"slash" else sword.velocity.normalized())
+	if not way:
+		way = by.swing if means == &"slash" else sword.velocity.normalized()
+	if rules.disarms and rival.hp > 0 and rival.sword.in_hand():
+		return _disarm(sword, rival, by, means, way)
+	var hit := rival.strike(0, way)
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
-	if perks and hit == Fighter.Hit.KO:
-		perks.cut(sword, rival)
+	if hit == Fighter.Hit.KO:
+		freeze = CUT_FREEZE
+		if perks:
+			perks.cut(sword, rival)
 	return hit
 
 
-## A punch or a pair of boots knocks them down. It hurts nobody, but they lose hold of their sword.
+# Their sword takes the hit for them and flies off, over whoever did it. One that was thrown at them bounces off.
+func _disarm(sword: Sword, rival: Fighter, by: Fighter, means: StringName, way: Vector2) -> Fighter.Hit:
+	var hit := rival.disarm(way)
+	if hit == Fighter.Hit.ABSORB:
+		_impact(hit, rival, by, 0, means)
+	if hit != Fighter.Hit.CLONK:
+		return hit
+	var lost := rival.sword
+	_lose_sword(rival, by, way, DISARM_LOSS)
+	if means == &"sword":
+		_bounce(sword)
+	freeze = DISARM_FREEZE
+	event.emit(&"disarm", by.id, rival.id, rival.center(), [&"slash", &"sword", &"blast"].find(means))
+	if perks:
+		perks.disarm(rival, lost, by)
+	return hit
+
+
+# It flies out of their hand and over whoever knocked them this way, so they have to get past them to fetch it.
+func _lose_sword(body: Fighter, by: Fighter, way: Vector2, push := LOSS) -> void:
+	_knock_away(body.sword, body.center(), -way if way.x or arena.lies else Vector2(by.facing if by else 1.0, 0), push)
+
+
+# It goes to that side and up. While the canyon lies on its back it goes any way along the ground, and not as high.
+func _knock_away(sword: Sword, from: Vector2, way: Vector2, push: Vector2) -> void:
+	if arena.lies:
+		sword.drop(from, way * push.x)
+		sword.rising = push.y * 0.6
+	else:
+		sword.drop(from, Vector2(signf(way.x) * push.x, -push.y * arena.down))
+
+
+# It has met something and comes down right there.
+func _bounce(sword: Sword) -> void:
+	sword.drop(sword.pos, sword.velocity * -0.3 - (Vector2.ZERO if arena.lies else Vector2(0, 200.0 * arena.down)))
+
+
+## A punch, a pair of boots or falling rock knocks them down. It hurts nobody, but they lose hold of their sword.
 func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) -> Fighter.Hit:
-	var boots := means == &"stomp"
-	if rival.aloft() and not boots:
+	if rival.aloft() and means != &"stomp":
 		return Fighter.Hit.NONE
 	if perks and rival.hp > 0 and perks.struck(rival, by, means):
 		return Fighter.Hit.ABSORB
+	var boots := means != &"punch"
 	var hit := rival.knock_down(way, 0.0 if boots else Fighter.KNOCK, Fighter.SQUASH_TIME if boots else Fighter.DAZE_TIME)
 	if hit == Fighter.Hit.ABSORB:
 		_impact(hit, rival, by, 0, means)
@@ -1514,11 +1610,11 @@ func knock_down(rival: Fighter, by: Fighter, way: Vector2, means: StringName) ->
 	event.emit(&"boop" if boots else &"knock", by.id if by else -1, rival.id, rival.center(), 0)
 	how = &""
 	if rival.sword.in_hand():
-		rival.sword.drop(rival.center(), way * 260.0 * float(not boots) if arena.lies else Vector2(way.x * 260.0, -420.0 * rival.down))
+		_lose_sword(rival, by, way)
 	if perks and by:
-		if boots:
+		if means == &"stomp":
 			perks.stomp(by, rival)
-		else:
+		elif means == &"punch":
 			perks.punch(by, rival)
 	return hit
 
@@ -1543,6 +1639,8 @@ func _fly_swords(dt: float, live: bool) -> void:
 	for i: int in out.size():
 		if live and out[i].hot:
 			_run_through(out[i])
+			if not out[i].hot:
+				continue
 		if ends[i].is_finite():
 			_run_into(out[i], ends[i])
 
@@ -1553,7 +1651,7 @@ func _cross_in_flight(one: Sword, other: Sword) -> bool:
 		return false
 	var middle := arena.wrap_point(one.pos + arena.delta(one.pos, other.pos) * 0.5)
 	for sword: Sword in [one, other]:
-		sword.drop(sword.pos, sword.velocity * -0.3 - (Vector2.ZERO if arena.lies else Vector2(0, 200.0 * arena.down)))
+		_bounce(sword)
 	event.emit(&"clash", one.owner, other.owner, middle, 2)
 	return true
 
@@ -1566,6 +1664,8 @@ func _run_through(sword: Sword) -> void:
 		if rival.id == sword.owner and rival.dash > 0.0:
 			continue
 		cut(sword, rival, &"sword")
+		if not sword.hot:
+			return
 
 
 func _run_into(sword: Sword, at: Vector2) -> void:
@@ -1585,7 +1685,7 @@ func _run_into(sword: Sword, at: Vector2) -> void:
 		swords.erase(sword)
 
 
-# Whoever touches their own sword has it back.
+# Whoever touches their own sword has it back. From close by it jumps into their hand.
 func _fetch() -> void:
 	for sword: Sword in swords:
 		if sword.in_hand() or sword.spare or sword.away < Sword.SLIP:
@@ -1596,14 +1696,20 @@ func _fetch() -> void:
 		# One that's coming back at them has to be sent back, dodged or caught in a dash.
 		if sword.hot and side_of(sword.by) != body.side and body.dash <= 0.0:
 			continue
-		if sword.distance(body.gap) > Sword.FETCH and not body.grabs(sword.pos):
+		if sword.distance(body.gap) > Sword.FETCH and not body.grabs(sword.pos) and not _leaps(sword, body):
 			continue
+		var from := sword.pos
 		sword.home()
 		body.windup = 0.0
 		body.spend_fire()
 		if perks:
 			perks.fetch(body, sword)
-		event.emit(&"fetch", body.id, -1, body.center(), 0)
+		event.emit(&"fetch", body.id, -1, from, 0)
+
+
+func _leaps(sword: Sword, body: Fighter) -> bool:
+	var hilt := sword.hilt()
+	return body.gap(hilt) <= Sword.LEAP and arena.shot_cover(body.center(), arena.delta(body.center(), hilt)).fraction > 1
 
 
 class Blow:
@@ -1741,7 +1847,8 @@ func _spikes(dt: float) -> void:
 			break
 
 
-# Falling rock knocks out whoever has their head in the way. Whoever is on top just comes down too.
+# Falling rock knocks out whoever has their head in the way, or in a sword fight only squashes them. Whoever is on top just
+# comes down too.
 func _crush() -> void:
 	for piece: Arena.Boulder in arena.boulders:
 		if piece.wait > 0:
@@ -1758,15 +1865,21 @@ func _crush() -> void:
 				if absf(piece.fallen) > Arena.Boulder.CELL:
 					piece.struck |= 1 << body.id
 				continue
-			var hit := body.strike(0, Vector2(0, way))
-			if hit == Fighter.Hit.NONE:
-				continue
-			piece.struck |= 1 << body.id
 			var digger: Fighter
 			for other: Fighter in fighters:
 				# Bringing it down on yourself, or on your own side, is nobody's point.
 				if other.id == piece.digger and other.side != body.side:
 					digger = other
+			if rules.swords:
+				if knock_down(body, digger, Vector2(0, way), &"rock") != Fighter.Hit.NONE:
+					piece.struck |= 1 << body.id
+					# It comes down round them and has a hole in the shape of them.
+					piece.dig(body.center(), 20.0, Arena.Ground.YIELD)
+				continue
+			var hit := body.strike(0, Vector2(0, way))
+			if hit == Fighter.Hit.NONE:
+				continue
+			piece.struck |= 1 << body.id
 			_impact(hit, body, digger, 0, &"rock")
 
 
@@ -1942,12 +2055,15 @@ func _end_map(side: int) -> void:
 		scores[side] += 1
 	phase = Phase.RESULT
 	clock = 0.0
+	if freeze > 0.0:
+		freeze = LAST_FREEZE
 	# Lifts stop, still pointing the way they were going.
 	for panel: Arena.Platform in arena.platforms:
 		panel.last_y = lerpf(panel.pos.y, panel.last_y, 0.001)
 		panel.shift_x = 0.0
 	for body: Fighter in fighters:
 		body.windup = 0.0
+		body.drawn = 0.0
 		if body.sword and body.sword.in_hand():
 			body.sword.go(Sword.State.HAND)
 		if controls.seats[body.id].source == Controls.CPU:

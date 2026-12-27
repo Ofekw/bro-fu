@@ -111,7 +111,7 @@ static func _pace(body: Fighter, dt: float, steer: Vector2) -> void:
 			body.coast = 0.0
 	var grade := body.stage.relief.slope(body.center()).dot(body.heading) if body.ground else 0.0
 	var speed := Fighter.SPEED * (0.54 if body.frost > 0.0 else 1.32 if body.haste > 0.0 else 1.0) \
-			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else 1.0) \
+			* (Fighter.SHAMBLE if body.undead else Fighter.LADEN if body.laden else body._sword_pace()) \
 			* (1.0 / (1.0 + UPHILL * grade) if grade > 0.0 else 1.0 - DOWNHILL * grade)
 	body.velocity = body.velocity.limit_length(430.0)
 	var accel := 6300.0 if body.ground else 3650.0
@@ -260,6 +260,8 @@ static func sail(sword: Sword, dt: float) -> Vector2:
 			sword.normal = out if out.dot(sword.way) < 0.0 else -sword.way
 			sword.pos = stage.wrap_point(at - lead)
 			return stage.wrap_point(at)
+	elif sword.whirl != 0.0 and sword.rising > 0.0:
+		sword.way = sword.way.rotated(sword.whirl * Sword.WHIRL * dt)
 	else:
 		sword.way = Vector2.from_angle(rotate_toward(sword.way.angle(), PI * 0.5, Sword.TUMBLE * dt))
 	sword.pos = _along(stage, sword.pos, travel)

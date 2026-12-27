@@ -133,21 +133,42 @@ const SHARP := 0.5
 const SLASH_LEAD := 0.08
 const SLASH_ROOM := 14.0
 const JAB_RANGE := 70.0
-const DRAW_TIME := Vector2(0.03, 0.2)
+const DRAW_TIME := Vector2(0.05, 0.3)
 # How far off to throw it, the odds at each decision, the same for somebody who can't send it back, and how well.
 const TOSS_NEAR := 110.0
 const TOSS_FAR := 460.0
-const TOSS_ODDS := 0.06
-const TOSS_HELPLESS := 0.25
+const TOSS_ODDS := 0.03
+const TOSS_HELPLESS := 0.12
 const TOSS_ERROR := 0.07
 # How much more often with one that comes back, or with another one in the other hand.
 const TOSS_FREE := 2.5
 # How far to go for a power-up: this far in any case, and this far with a hand free for it.
 const FANCY_NEAR := 110.0
 const FANCY_FAR := 520.0
+# How long to look around at the start of a round before going for anybody or throwing.
+const OPENING := Vector2(0.3, 1.5)
 # How often to wait for somebody beside the sword they've lost, and how far from it.
 const LURKS := 0.35
 const LURK_GAP := 58.0
+# Two people with a sword each feel each other out first: from how far off, how far apart they stay, for how long before one
+# of them dares to go in, and for how long they keep back after a slash.
+const DUEL := 190.0
+const DUEL_GAP := Vector2(80, 104)
+const PATIENT := Vector2(0.6, 2.0)
+const BACK_OFF := Vector2(0.35, 0.8)
+# How often daring means a dash right through them, and how often to dash through a flying sword.
+const THROUGH := 0.3
+const NIMBLE := 0.25
+# How far a slash that has just missed has to be from the next one for us to go in.
+const SPENT := 0.12
+# How close somebody with a sword comes before we run without ours, and how close we'd go for a punch.
+const ESCAPE := 130.0
+const PUNCHES := 130.0
+# Somebody a friend is already busy with looks this much further away.
+const TAKEN := 1.7
+# How often to dive at somebody underneath, with a sword and without.
+const DIVES := 0.05
+const DIVES_BARE := 0.4
 
 var _rng := RandomNumberGenerator.new()
 var _map := 0
@@ -233,6 +254,13 @@ var _lost := false
 var _lurks := false
 # Takes over while the canyon lies on its back.
 var _rover: Rover
+# When we dare to go in, whether that's with a dash, until when we keep back, and whether we'd dash through a flying sword.
+var _dare_at := INF
+var _through := false
+var _back_until := 0.0
+var _nimble := false
+# When we've looked around for long enough, or less than zero before we've thought about it.
+var _opens := -1.0
 
 
 func _init(key: int, id: int) -> void:
@@ -254,6 +282,10 @@ func reset_intent(map: int) -> void:
 	_draw_on = INF
 	_sharp = false
 	_lost = false
+	_dare_at = INF
+	_back_until = 0.0
+	_nimble = false
+	_opens = -1.0
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
@@ -547,15 +579,22 @@ func _arc(stage: Arena, from: Vector2, rival: Fighter, speed: float) -> Vector2:
 	return Vector2(1.0 if gap.x >= 0 else -1.0, -slope * stage.down).normalized().rotated(_miss)
 
 
-# In a sword fight: go for somebody, slash once they're close, throw when nothing's in the way, and run for our own sword
-# as soon as it has left us.
+# In a sword fight: go for somebody, wait for the right moment to slash, throw when nothing's in the way, and run for our own
+# sword as soon as it has left us.
 func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var stage := game.arena
 	var armed := body.sword.in_hand()
 	seat.button(Controls.ATTACK, false)
+	if _opens < 0.0:
+		_opens = _clock + _rng.randf_range(OPENING.x, OPENING.y)
 	if body.diving or body.daze > 0.0:
 		return
 	var rival := _victim(game, body)
+	if body.drawn > 0.0:
+		# It leaves in a moment, so keep pointing to where they'll be.
+		if rival:
+			seat.aim = _throw_way(stage, body, rival).normalized().rotated(_askew)
+		return
 	# None of this can wait for the next decision.
 	var blade := _blade_comes(game, body)
 	if blade and _sharp:
@@ -566,6 +605,10 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_sharp = false
 		_jump_time = 0.2
 		seat.button(Controls.JUMP, true)
+	elif blade and _nimble and body.recharge <= 0.0:
+		_nimble = false
+		_dash_at(body, seat, -blade.velocity)
+		return
 	if rival and _strikes(stage, body, seat, rival):
 		return
 	if _keen and _overhead(game, body):
@@ -581,11 +624,14 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	_think()
 	_sharp = _rng.randf() < SHARP
+	_nimble = _rng.randf() < NIMBLE
+	_keen = _rng.randf() < (DIVES if armed else DIVES_BARE)
 	_look_up(stage, body)
 	_look_out(game, body)
+	var early := _clock < _opens
 	if rival:
 		seat.aim = stage.delta(body.center(), rival.center()).normalized()
-		if armed and _tosses(stage, body, seat, rival):
+		if armed and not early and _tosses(stage, body, seat, rival):
 			return
 	var midpoint := stage.width * 0.5
 	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85 - game.edge
@@ -596,10 +642,39 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
 	elif not armed and not (rival and body.has(Perks.Perk.RETURN)):
-		travel = _trek(stage, body, _hilt(stage, body.sword))
+		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
+		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and _sees(stage, body, rival):
+			travel = _trek(stage, body, rival.pos)
+		else:
+			travel = _trek(stage, body, _hilt(stage, body.sword))
+			if rival and not _open(rival) and gap.length() < ESCAPE:
+				# Past them in a dash, or away from them until we can.
+				if body.recharge > 0.0 and travel.x * gap.x > 0.0:
+					travel = Vector2(-signf(gap.x) * 106.0, travel.y)
+					_leg = Vector2.INF
+				elif body.recharge <= 0.0 and _rng.randf() < 0.4:
+					_dash_at(body, seat, travel)
+					return
 	elif pad and _seek_prize(game, body, pad):
 		travel = _go_for(game, body, pad)
+	elif rival and _duels(stage, body, rival):
+		var gap := stage.delta(body.center(), rival.center())
+		var side := signf(gap.x) if gap.x else body.facing
+		if _clock < _back_until or absf(gap.x) < DUEL_GAP.x:
+			travel = Vector2(-side * 106.0, 0)
+		elif absf(gap.x) > DUEL_GAP.y:
+			travel = Vector2(side * 106.0, 0)
+		_steer(game, body, seat, travel, false, false)
+		return
+	elif rival and early and stage.delta(body.center(), rival.center()).length() > DUEL:
+		_steer(game, body, seat, Vector2.ZERO, false, false)
+		return
 	elif rival:
+		var gap := stage.delta(body.center(), rival.center())
+		if _through and _dare_at < INF and body.recharge <= 0.0 and absf(gap.x) > 50.0 and absf(gap.x) < 130.0 and absf(gap.y) < 24.0:
+			_dare_at = INF
+			_dash_at(body, seat, gap)
+			return
 		travel = _trek(stage, body, _stalks(stage, body, rival), true)
 	else:
 		_keeps_clear(stage, body, seat, 0.0)
@@ -616,7 +691,32 @@ func _fancies(game: Series, body: Fighter) -> bool:
 	return far < FANCY_NEAR or (body.kit.size() < Perks.MOST and far < FANCY_FAR)
 
 
-# Whoever is easiest to get: close, dazed or without a sword.
+# Whether it's worth keeping just out of their reach for now. Whoever can't slash back is worth going in for at once.
+func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
+	var gap := stage.delta(body.center(), rival.center())
+	if _open(rival) or gap.length() > DUEL or absf(gap.y) > 48.0 or not _sees(stage, body, rival):
+		_dare_at = INF
+		return false
+	if _clock < _back_until:
+		return true
+	if _dare_at == INF:
+		_dare_at = _clock + _rng.randf_range(PATIENT.x, PATIENT.y)
+		_through = _rng.randf() < THROUGH
+	return _clock < _dare_at
+
+
+# Whether they couldn't slash back right now.
+func _open(rival: Fighter) -> bool:
+	return rival.daze > 0.0 or not rival.sword.in_hand() or rival.sword.rest > SPENT
+
+
+func _dash_at(body: Fighter, seat: Controls.Seat, way: Vector2) -> void:
+	seat.button(Controls.LEFT, way.x < 0)
+	seat.button(Controls.RIGHT, way.x > 0)
+	_dash_along(body, seat, way)
+
+
+# Whoever is easiest to get: close, dazed or without a sword, and not already in a fight with somebody else.
 func _victim(game: Series, body: Fighter) -> Fighter:
 	var best: Fighter
 	var least := INF
@@ -628,6 +728,10 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 			far *= 0.5
 		elif not other.sword.in_hand():
 			far *= 0.75
+		for third: Fighter in game.fighters:
+			if third != body and third.hp > 0 and third.side != other.side \
+					and game.arena.delta(third.center(), other.center()).length() < PUNCHES:
+				far *= TAKEN
 		if far < least:
 			least = far
 			best = other
@@ -660,6 +764,9 @@ func _strikes(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) 
 	if _clock < _draw_on:
 		return false
 	_draw_on = INF
+	_dare_at = INF
+	if armed:
+		_back_until = _clock + _rng.randf_range(BACK_OFF.x, BACK_OFF.y)
 	seat.aim = gap.normalized()
 	seat.button(Controls.ATTACK, true)
 	return true
@@ -677,16 +784,26 @@ func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -
 		odds *= TOSS_FREE
 	if _rng.randf() > odds:
 		return false
-	gap += rival.estimated_travel(far / body.sword.speed, Fighter.SPEED)
+	gap = _throw_way(stage, body, rival)
 	if stage.shot_cover(body.center(), gap).fraction <= 1 and not body.has(Perks.Perk.PIERCE):
 		return false
-	seat.aim = gap.normalized().rotated(_rng.randf_range(-TOSS_ERROR, TOSS_ERROR))
+	_askew = _rng.randf_range(-TOSS_ERROR, TOSS_ERROR)
+	seat.aim = gap.normalized().rotated(_askew)
 	seat.button(Controls.THROW, true)
 	return true
 
 
-# Where to stand to take it back: its handle is what sticks out of the rock.
+# To where they'll be when it gets there, if they carry on like this.
+func _throw_way(stage: Arena, body: Fighter, rival: Fighter) -> Vector2:
+	var gap := stage.delta(body.center(), rival.center())
+	var flight := gap.length() / body.sword.speed + (1.0 - body.drawn) * Fighter.DRAW_TIME
+	return gap + rival.estimated_travel(flight, Fighter.SPEED)
+
+
+# Where to stand to take it back: its handle is what sticks out of the rock. While it's in the air, that's where it's going.
 func _hilt(stage: Arena, sword: Sword) -> Vector2:
+	if sword.state == Sword.State.FLYING:
+		return sword.lands()
 	return stage.wrap_point(sword.pos - sword.way * sword.length * 0.5 + Vector2(0, Fighter.HALF_HEIGHT * stage.down))
 
 

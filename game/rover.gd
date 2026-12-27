@@ -69,6 +69,8 @@ var _goal := Vector2.INF
 # Which way round them it goes.
 var _round := 1.0
 var _nerve := 0.0
+# Which way it throws while its arm is back.
+var _aim := Vector2.ZERO
 var _move := Move.NONE
 var _left := 0.0
 var _draw := INF
@@ -111,7 +113,7 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_move = Move.NONE
 		seat.motion(Vector2.ZERO, false)
 		return
-	seat.aim = Slopes.towards(body, _rival).normalized()
+	seat.aim = _aim if body.drawn > 0.0 else Slopes.towards(body, _rival).normalized()
 	if not _answers(game, body, seat) and not _slashes(dt, game, body, seat):
 		if body.sword.in_hand():
 			_moves(dt, game, body, seat)
@@ -220,7 +222,9 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		if body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand()):
 			odds += CAREFREE
 		if far > NEAR and not _rival.aloft() and _dice.randf() < odds and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
-			seat.aim = (Slopes.towards(body, _rival) + _rival.velocity * far / body.sword.speed).normalized().rotated(_dice.randfn(0.0, 0.05))
+			var later := far / body.sword.speed + Fighter.DRAW_TIME
+			_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05))
+			seat.aim = _aim
 			seat.button(Controls.THROW, true)
 			return
 		if far > RUSH:

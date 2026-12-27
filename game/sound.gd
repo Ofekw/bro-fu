@@ -1056,6 +1056,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_boom = CRASH_TIME
 		&"clash" when value == 1: _lock_blades(at)
 		&"clash" when value == 2: _soon(&"clash_bang", at, MIDAIR_DB)
+		&"disarm": _soon(&"clash_bang", at, MIDAIR_DB)
 		&"windup": pass # It's over before anyone could do something about it.
 		&"punch": _soon(kind, at, AIR_DB)
 		&"knock":
@@ -1453,9 +1454,9 @@ func _back(body: Fighter) -> float:
 
 
 # An arm goes on creaking for as long as it's held back, or whistling if it's the gold, and several of them take turns. It
-# starts as the one sound of the arm going back dies away.
+# starts as the one sound of the arm going back dies away. With swords nobody holds a punch back.
 func _strain(dt: float) -> void:
-	var fighting := _series.phase == Series.Phase.PLAY
+	var fighting := _series.phase == Series.Phase.PLAY and not _series.rules.swords
 	var arms := _series.fighters.filter(func(body: Fighter) -> bool: return fighting and _back(body) >= 1)
 	for body: Fighter in _tense.keys():
 		if body not in arms:

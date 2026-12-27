@@ -166,7 +166,7 @@ class Ledger:
 	const LULL := 120
 	const ACTIONS := [&"go", &"cast", &"hit", &"absorb", &"ko", &"throw", &"clonk", &"punch", &"clash", &"dive", &"stomp",
 		&"punt", &"butt", &"rescue", &"whack", &"answer", &"beam", &"rally", &"fuse", &"blast", &"rise", &"pounce", &"bite",
-		&"hurl", &"rev", &"roll", &"slash", &"parry", &"knock", &"boop", &"fetch"]
+		&"hurl", &"rev", &"roll", &"slash", &"draw", &"parry", &"knock", &"boop", &"fetch", &"disarm"]
 
 	var kos: Array[Dictionary] = []
 	var rounds: Array[Dictionary] = []
@@ -204,8 +204,14 @@ class Ledger:
 	var _remote: Object
 	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0, "unarmed":0}
 	# How often each of these happened in a sword fight.
-	var blades := {"slash":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0, "whistle":0,
-		"perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0}
+	var blades := {"slash":0, "draw":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0,
+		"disarm":0, "whistle":0, "perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0}
+	# Every time someone was without their sword: for how long, and whether they fetched it, went down or the round was over.
+	var strays: Array[Dictionary] = []
+	var _bare := {}
+	# What everyone's sword was doing a tick ago, and where everyone was when each one was last thrown or sent back.
+	var _stance := {}
+	var _flung := {}
 	var space := {"faced":0, "gap":0.0, "near":0, "ganged":0, "shots":0, "swarmed":0,
 		"moving":0, "most":0, "size":0.0, "smallest":999.0}
 	var _shots := {}
@@ -258,6 +264,7 @@ class Ledger:
 		var scene: Dictionary = rounds.back().space
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
+				_end_stray(frame, body.id, "ko")
 				time.out += 1
 				# A loose head is still playing whenever it isn't tumbling through the air, and so is whoever crawls along under the
 				# ground or has a hand out of it. Older versions have none of these.
@@ -290,7 +297,14 @@ class Ledger:
 			elif body.lunge <= 0:
 				_ways.erase(body.id)
 			var blade: Object = body.get(&"sword")
-			time.unarmed += int(blade != null and not blade.in_hand())
+			if blade != null and not blade.in_hand():
+				time.unarmed += 1
+				_bare.get_or_add(body.id, frame)
+			else:
+				_end_stray(frame, body.id, "fetch")
+			if blade != null:
+				_stance[body.id] = "dazed" if body.daze > 0 else "unarmed" if not blade.in_hand() \
+						else "slashing" if body.slashing() else "spent" if blade.rest > 0 else "ready"
 			time.dry += int(blade == null and body.ammo == 0 and not undead)
 			_dash[body.id] = body.recharge <= 0
 			time.high += int((bout.arena.height * 0.5 - body.center().y) * body.down > bout.arena.height / 6.0)
@@ -327,8 +341,12 @@ class Ledger:
 			_action = frame
 		if blades.has(kind) and bout.rules.get(&"swords"):
 			blades[kind] += 1
-			if kind in [&"slash", &"throw", &"parry", &"hum"]:
+			if kind in [&"slash", &"draw", &"parry", &"hum"]:
 				_tells[actor] = frame
+			if kind in [&"throw", &"parry"]:
+				_flung[actor] = _spots(bout)
+			if rounds:
+				rounds.back()[str(kind)] = rounds.back().get(str(kind), 0) + 1
 		if kind in [&"burrow", &"hand", &"rise", &"pounce", &"bite"] or (kind in [&"pop", &"butt"] and _lost(bout, actor)):
 			zombies.append({"kind":kind, "by":actor, "on":target, "map":bout.map, "t":(frame - _go) / 60.0})
 		match kind:
@@ -448,6 +466,8 @@ class Ledger:
 					report.how = str(how)
 					report.dash = _dash.get(target, false)
 					report.warning = frame - told
+					if how in [&"slash", &"sword"]:
+						report.merge(_duel(bout, actor, target))
 					if how == &"gold" and _lob.has_all([actor, target]):
 						report.away = roundi(bout.arena.delta(_lob[actor], _lob[target]).length())
 				elif actor < 0:
@@ -462,12 +482,31 @@ class Ledger:
 			&"result":
 				for id: int in _away.keys():
 					_end_wait(id)
+				for id: int in _bare.keys():
+					_end_stray(frame, id, "ko" if bout.fighters[bout.players.find(id)].hp <= 0 else "over")
 				rounds.back().merge({"seconds":(frame - _go) / 60.0, "winner":actor, "scores":bout.scores.duplicate()}, true)
 				if bout.job:
 					rounds.back().points = bout.job.points.duplicate()
 				var booth: Object = bout.get(&"bets")
 				for id: int in booth.asked if booth else {}:
 					bets.append({"map":bout.map, "by":id, "had":booth.asked[id], "on":booth.backed.get(id, -1), "won":actor})
+
+	# How somebody was caught who has just been cut: what their own sword was doing, whether it came from behind, how many
+	# rivals were around them, and for a thrown one how far off that was and how often it had been sent back.
+	func _duel(bout: Series, actor: int, target: int) -> Dictionary:
+		var body: Fighter = bout.fighters[bout.players.find(target)]
+		var from: Fighter = bout.fighters[bout.players.find(actor)]
+		var report := {"stance":_stance.get(target, "ready"), "near":0,
+			"behind":body.facing * bout.arena.delta(body.center(), from.center()).x < 0}
+		for rival: Fighter in bout.fighters:
+			if rival.hp > 0 and rival.side != body.side and bout.arena.delta(body.center(), rival.center()).length() < 130:
+				report.near += 1
+		if bout.how == &"sword" and _flung.has(actor) and _flung[actor].has_all([actor, target]):
+			report.range = roundi(bout.arena.delta(_flung[actor][actor], _flung[actor][target]).length())
+			for sword: Object in bout.swords:
+				if sword.by == actor and sword.has_cut(target):
+					report.returns = sword.returns
+		return report
 
 	static func _lost(bout: Series, id: int) -> bool:
 		var head: Object = bout.fighters[bout.players.find(id)].get(&"head")
@@ -494,6 +533,11 @@ class Ledger:
 		waits.append({"on":id, "seconds":_away[id] / 60.0, "idle":_longest[id] / 60.0})
 		for counter: Dictionary in [_away, _idle, _longest]:
 			counter.erase(id)
+
+	func _end_stray(frame: int, id: int, how: String) -> void:
+		if _bare.has(id):
+			strays.append({"by":id, "seconds":(frame - _bare[id]) / 60.0, "end":how})
+			_bare.erase(id)
 
 	# Where everyone who's in is standing.
 	func _spots(bout: Series) -> Dictionary:
@@ -564,7 +608,7 @@ class Ledger:
 		return {"event":"stats", "sides":bout.players.map(func(id: int) -> int: return _side(bout, id)),
 			"kos":kos, "rounds":rounds, "casts":casts, "prizes":prizes, "fetches":fetches, "spills":spills,
 			"scrambles":scrambles, "waits":waits, "arms":arms, "rallies":rallies, "zombies":zombies, "rescues":rescues, "butts":butts,
-			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "blades":blades, "time":time, "space":space}
+			"picks":picks, "bets":bets, "turns":turns, "dashes":dashes, "takes":takes, "gold":gold, "blades":blades, "strays":strays, "time":time, "space":space}
 
 
 # A CPU whose hands lag behind its eyes. Playing it against a plain one shows what quick reactions win.

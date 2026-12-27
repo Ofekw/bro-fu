@@ -14,7 +14,7 @@ enum Hit { NONE, ABSORB, HURT, KO, CLONK }
 # What an empty hand has just started.
 enum Fist { NONE, WINDUP, THROW, PUNCH }
 # What they have just started with the sword in their hand.
-enum Blade { NONE, SLASH, THROW }
+enum Blade { NONE, SLASH, DRAW, THROW }
 
 const FULL_HP := 1
 const HALF_HEIGHT := 16.0
@@ -59,24 +59,37 @@ const FIST_REACH := 30.0
 const FIST_WIDTH := 15.0
 const FIST_HOLE := 22.0
 # In a sword fight a punch comes sooner, and it knocks people down: how fast they fly, how long they lie there, and how
-# long after that nobody can knock them down again. A jump on their head only squashes them.
+# long after that nobody can knock them down again. A jump on their head only squashes them. It costs them their sword but
+# not their life, since nobody can hurt them until they're nearly up again.
 const JAB_TIME := 0.16
 const KNOCK := 620.0
 const KNOCK_LIFT := 320.0
 const DAZE_TIME := 0.9
-const SQUASH_TIME := 0.7
+const SQUASH_TIME := 0.45
+const SQUASH_MERCY := 0.3
 const STEADY := 0.6
 # Two swords that meet: how long they stay locked, how hard that pushes them apart, and how soon either can slash again.
 const LOCK_TIME := 0.08
 const CLASH_PUSH := 560.0
 const CLASH_TIME := 0.2
+# When their sword takes a hit for them: how hard it throws them back, how long until they have hold of themselves again,
+# and how long nobody can hurt them.
+const DISARM_PUSH := 560.0
+const DISARM_TIME := 0.2
+const MERCY := 0.5
 # They meet a little further out than they cut.
 const CLASH_ROOM := 16.0
 # A slash takes them this fast towards a rival who's only just too far away.
 const STEP_IN := 300.0
 const STEP_ROOM := 38.0
-# How fast they have to come down on a head to squash it.
-const TREAD := 240.0
+# How long the arm takes to go back for a throw. It stays back for as long as the button is held, and slows them down.
+# Without their sword they're faster.
+const DRAW_TIME := 0.1
+const DRAWN_PACE := 0.7
+const BARE_PACE := 1.18
+# How fast they have to come down on a head to squash it. That takes a fall of about 40 px, or a hop while the canyon lies.
+const TREAD := 420.0
+const HOP_TREAD := 240.0
 # Down in the air: curl up, then drop boots first. BOOTS is how close the feet come to the middle of whoever they hit.
 const CURL_TIME := 0.28
 const CURL_BRAKE := 3300.0
@@ -195,6 +208,8 @@ var sword: Sword
 var other: Sword
 ## The power-ups they carry, the oldest first.
 var kit: Array = []
+## How far back their arm is to throw it, 0 to 1.
+var drawn := 0.0
 ## Seconds left knocked down.
 var daze := 0.0
 ## Seconds left with their sword locked to someone else's.
@@ -358,6 +373,7 @@ func clear_buffered_input() -> void:
 	_queued_jump = 0.0
 	_queued_roof_jump = false
 	_queued_dash = 0.0
+	drawn = 0.0
 	_fist_buffer = 0.0
 	_throw_buffer = 0.0
 	windup = 0.0
@@ -366,6 +382,7 @@ func clear_buffered_input() -> void:
 
 # Drop whatever a fist or a pair of boots was doing.
 func calm() -> void:
+	drawn = 0.0
 	_fist_buffer = 0.0
 	_throw_buffer = 0.0
 	windup = 0.0
@@ -590,6 +607,25 @@ func knock_down(way: Vector2, force: float, time: float) -> Hit:
 		velocity.y = -KNOCK_LIFT * down if force else 200.0 * down
 	daze = time
 	_steady = time + STEADY
+	protection = 0.0 if force else SQUASH_MERCY
+	return Hit.CLONK
+
+
+## Cut while they hold their sword. It takes the hit for them, and they're thrown back without it.
+func disarm(way: Vector2) -> Hit:
+	if hp <= 0:
+		return Hit.NONE
+	if _swallows([]):
+		return Hit.ABSORB
+	if entry > 0.0 or protection > 0.0:
+		return Hit.NONE
+	impact = way
+	stagger(way, DISARM_PUSH, DISARM_TIME)
+	if stage.lies:
+		rising = KNOCK_LIFT
+	else:
+		velocity.y = -KNOCK_LIFT * down
+	protection = MERCY
 	return Hit.CLONK
 
 
@@ -637,7 +673,8 @@ func gust() -> float:
 	return _shove if flung else 0.0
 
 
-## What the two sword buttons do with it in hand: one slashes, the other throws, both the moment they're pressed.
+## What the two sword buttons do with it in hand: one slashes the moment it's pressed. The other takes the arm back, and from
+## there it flies as soon as the button is let go. Slashing or dashing calls that off.
 func wield(dt: float, seat: Controls.Seat) -> Blade:
 	# A press that comes too early counts as soon as it can.
 	if dry:
@@ -649,20 +686,38 @@ func wield(dt: float, seat: Controls.Seat) -> Blade:
 			return Blade.NONE
 		sword.go(Sword.State.HAND)
 	if dash > 0.0 or busy:
+		drawn = 0.0
 		return Blade.NONE
-	if _throw_buffer > 0.0:
+	var slashes := _fist_buffer > 0.0 and sword.rest <= 0.0
+	if drawn > 0.0 and not slashes:
+		drawn = minf(1.0, drawn + dt / DRAW_TIME)
+		if drawn < 0.9999 or seat.held & Controls.THROW:
+			return Blade.NONE
+		drawn = 0.0
 		spend_fire()
 		_swing_at_aim()
 		sword.fly(center(), aim, height)
 		_fist_rest = THROW_REST
 		return Blade.THROW
-	if _fist_buffer <= 0.0 or sword.rest > 0.0:
+	if _throw_buffer > 0.0 and not slashes:
+		_throw_buffer = 0.0
+		drawn = dt / DRAW_TIME
+		return Blade.DRAW
+	if not slashes:
 		return Blade.NONE
+	drawn = 0.0
 	spend_fire()
 	_swing_at_aim()
 	_smashed = false
 	sword.slash()
 	return Blade.SLASH
+
+
+# How fast they run with their sword in the hand, drawn back or gone, as a share of the usual speed.
+func _sword_pace() -> float:
+	if not sword:
+		return 1.0
+	return BARE_PACE if not sword.in_hand() else DRAWN_PACE if drawn >= 0.9999 else 1.0
 
 
 func _swing_at_aim() -> void:
@@ -869,7 +924,7 @@ func treads() -> bool:
 	if diving:
 		return hang <= 0.0
 	return sword != null and not ground and hang <= 0.0 and dash <= 0.0 and lunge <= 0.0 and daze <= 0.0 \
-		and (-rising if stage.lies else velocity.y * down) > TREAD
+		and (-rising > HOP_TREAD if stage.lies else velocity.y * down > TREAD)
 
 
 func landed_on(rival: int) -> void:
@@ -1186,7 +1241,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 		var accel := 6300.0 if ground else 3650.0
 		velocity.x = clampf(velocity.x, -430.0, 430.0)
 		var speed := SPEED * (0.54 if frost > 0.0 else 1.32 if haste > 0.0 else 1.0) \
-				* (SHAMBLE if undead else LADEN if laden else 1.0)
+				* (SHAMBLE if undead else LADEN if laden else _sword_pace())
 		if arena.world == Arena.Rules.World.RUSH:
 			speed = minf(430, speed * 1.3)
 		if velocity.x * axis > speed:

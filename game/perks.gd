@@ -356,6 +356,11 @@ func cut(_sword: Sword, _rival: Fighter) -> void:
 	pass
 
 
+## This sword of somebody's has just been knocked out of their hand, instead of them.
+func disarm(_body_: Fighter, _sword: Sword, _by: Fighter) -> void:
+	pass
+
+
 ## Someone has their sword back.
 func fetch(_body_: Fighter, sword: Sword) -> void:
 	_trips.erase(sword)

@@ -16,11 +16,15 @@ const Perk = Perks.Perk
 
 const STEP := 1.0 / 60
 const AIR := Stage.FLOOR - 200.0
+# How many ticks an arm goes back before the sword flies.
+const DRAWN := 5
 
 var _game: Series
 # What has happened in the match so far, like "ko 0>1 blast".
 var _said: Array[String] = []
 var _failed := false
+# Whether a sword in the hand takes the first hit.
+var _disarms := false
 
 
 func _initialize() -> void:
@@ -33,6 +37,7 @@ func _initialize() -> void:
 	_check_bounce()
 	_check_pierce()
 	_check_blast()
+	_check_armed()
 	_check_carrying()
 	_check_prizes()
 	_check_behind()
@@ -64,7 +69,7 @@ func _check_double() -> void:
 		_game.fighters[1].velocity = Vector2.ZERO
 		_aim(0, Vector2.RIGHT)
 		_press(0, Controls.THROW)
-		for tick: int in 20:
+		for tick: int in DRAWN + 20:
 			_hold_up(1, Vector2(760, Stage.FLOOR - 16 - 42))
 			_ticks(1)
 		if ("ko 0>1 sword" in _said) != (not kit.is_empty()):
@@ -138,7 +143,9 @@ func _check_split() -> void:
 		_aim(0, Vector2.RIGHT)
 		_put(0, from)
 		_press(0, Controls.THROW)
-		for tick: int in 26:
+		for tick: int in DRAWN + 26:
+			if tick <= DRAWN:
+				_hold_up(0, from)
 			_hold_up(1, there)
 			_ticks(1)
 		if "ko 0>1 sword" not in _said:
@@ -157,7 +164,7 @@ func _check_return() -> void:
 	_put(0, Vector2(200, AIR))
 	_aim(0, Vector2.RIGHT)
 	_press(0, Controls.THROW)
-	for tick: int in 90:
+	for tick: int in DRAWN + 90:
 		_hold_up(0, Vector2(200, AIR))
 		_ticks(1)
 	_expect("A throw into the air with RETURN", ["throw 0", "recall 0", "fetch 0"])
@@ -179,7 +186,7 @@ func _check_return() -> void:
 	Stage.rock(_game.arena, Vector2(440, Stage.FLOOR - 96), Vector2(456, Stage.FLOOR))
 	_ticks(60)
 	_expect("With a wall in between", ["throw 0", "stick 0"])
-	_put(0, Vector2(480, Stage.FLOOR - 16))
+	_put(0, Vector2(464, Stage.FLOOR - 16))
 	_ticks(40)
 	_expect("Once that's no longer in between", ["throw 0", "stick 0", "recall 0", "fetch 0"])
 
@@ -248,6 +255,30 @@ func _check_blast() -> void:
 			_fail("It blows up %d times" % _said.count("boom 0"))
 
 
+# A sword in the hand stops a blast as well, and somebody with two of them can lose one after the other.
+func _check_armed() -> void:
+	_disarms = true
+	_pair(700, [Perk.BLAST])
+	_wall(560)
+	_throw(0, Vector2.RIGHT)
+	_ticks(14)
+	_put(1, Vector2(520, Stage.FLOOR - 56))
+	_ticks(40)
+	if "disarm 0>1" not in _said or _game.fighters[1].hp <= 0:
+		_fail("A blast at somebody with a sword: %s" % [_said])
+
+	_pair(300, [])
+	_game.perks.give(1, Perk.TWIN)
+	for wanted: String in ["disarm 0>1", "disarm 0>1", "ko 0>1 slash"]:
+		_said.clear()
+		_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
+		if wanted not in _said:
+			_fail("Somebody with TWIN is cut: %s, not %s" % [_said, wanted])
+		# Until they can be hurt again.
+		_ticks(40)
+	_disarms = false
+
+
 # --- Carrying and prizes -------------------------------------------------------------------------
 
 
@@ -314,7 +345,8 @@ func _check_prizes() -> void:
 		if perks.prize and perks.prize.perk == perk:
 			_fail("Seed %d: there's only one of each" % seed_key)
 		_game.cut(_game.fighters[0].sword, _game.fighters[1], &"slash")
-		_ticks(2)
+		# Everything stands still for a moment first.
+		_ticks(10)
 		if perks.prize:
 			_fail("Seed %d: with somebody out there's still a prize" % seed_key)
 		_ticks(400)
@@ -412,7 +444,7 @@ func _play(kit: Array) -> Array:
 	var stage := _game.arena
 	# Dirt with bedrock behind it on one side, a shaft on the other and a roof over it all.
 	Stage.rock(stage, Vector2(520, Stage.FLOOR - 120), Vector2(560, Stage.FLOOR), Arena.Ground.DIRT)
-	Stage.rock(stage, Vector2(720, Stage.FLOOR - 200), Vector2(744, Stage.FLOOR), Arena.Ground.BEDROCK)
+	Stage.rock(stage, Vector2(664, Stage.FLOOR - 200), Vector2(688, Stage.FLOOR), Arena.Ground.BEDROCK)
 	_wall(240)
 	var body := _game.fighters[0]
 	var start := body.center()
@@ -494,6 +526,8 @@ func _pair(apart: float, kit: Array) -> void:
 		_game.perks.outfit(body)
 	for perk: int in kit:
 		_game.perks.give(0, perk)
+	# With a pad, a throw that's nearly right gets there. Here it has to go exactly where it's aimed.
+	_game.controls.seats[0].source = Controls.CPU
 	_said.clear()
 
 
@@ -503,6 +537,7 @@ func _match(key: int, people: int) -> void:
 		inputs.seats[id].assign(id)
 	var rules := Rules.new()
 	rules.swords = true
+	rules.disarms = _disarms
 	rules.worlds = 0
 	rules.solo = true
 	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
@@ -514,7 +549,7 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 	match kind:
 		&"throw", &"fetch", &"recall", &"ricochet", &"boom", &"stick":
 			_said.append("%s %d" % [kind, actor])
-		&"clash", &"parry":
+		&"clash", &"parry", &"disarm":
 			_said.append("%s %d>%d" % [kind, actor, target])
 		&"perk", &"unperk":
 			_said.append("%s %d =%d" % [kind, actor, value])
@@ -555,9 +590,11 @@ func _aim(id: int, way: Vector2) -> void:
 	_game.controls.seats[id].aim = way
 
 
+# From the next tick on it's in the air.
 func _throw(id: int, way: Vector2) -> void:
 	_aim(id, way)
 	_press(id, Controls.THROW)
+	_ticks(DRAWN)
 
 
 func _expect(name: String, said: Array[String]) -> void:

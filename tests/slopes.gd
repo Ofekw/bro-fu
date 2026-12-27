@@ -16,6 +16,8 @@ const Stage = preload("res://tests/stage.gd")
 const Sword = preload("res://game/sword.gd")
 
 const STEP := 1.0 / 60
+# How many ticks after the press a throw leaves the hand.
+const DRAWN := 5
 const MIDDLE := Vector2(640, 392)
 # The right half of the map as one big rock. Its cliff goes from low to HIGH within 24 px to either side of the middle.
 const PLATEAU := Rect2(640, 88, 640, 608)
@@ -37,6 +39,7 @@ func _initialize() -> void:
 	_check_landings()
 	_check_slash()
 	_check_parry()
+	_check_disarm()
 	_check_keys()
 	_check_slide()
 	_check_fall()
@@ -127,7 +130,7 @@ func _check_hop() -> void:
 			_aim(0)
 			_press(0, bit)
 			if bit == Controls.THROW:
-				_ticks(8)
+				_ticks(8 + DRAWN)
 			if hops:
 				_press(1, Controls.JUMP)
 			var top := 0.0
@@ -240,12 +243,31 @@ func _check_slash() -> void:
 func _check_parry() -> void:
 	_pair(Vector2(-110, 40), Vector2(110, -40), [], func(at: Vector2) -> float: return clampf(0.3 * (at.x - 540), 0, 60))
 	_throw_at(0, 1)
-	_ticks(8)
+	_ticks(8 + DRAWN)
 	_aim(1)
 	_press(1, Controls.ATTACK)
 	_ticks(40)
 	if &"parry" not in _said or _game.fighters[0].hp > 0 or _game.fighters[1].hp <= 0:
 		_fail("Whoever threw a sword that was sent back has %d hp left, and what happened is %s" % [_game.fighters[0].hp, _said])
+
+
+# Cut with their sword in hand, they only lose hold of it. It flies off past whoever did it, whichever way that is, and
+# they get it back by touching it.
+func _check_disarm() -> void:
+	for way: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2(-1, -1).normalized()]:
+		_pair(way * -25, way * 25)
+		_game.rules.disarms = true
+		var body := _game.fighters[1]
+		_aim(0)
+		_press(0, Controls.ATTACK)
+		_ticks(60)
+		var gone := _game.arena.delta(MIDDLE, body.sword.pos)
+		if body.hp <= 0 or &"disarm" not in _said or body.sword.state != Sword.State.STUCK or gone.dot(way) > -60:
+			_fail("Cut towards %s with their sword in hand, they have %d hp and it's at %s" % [way, body.hp, gone])
+		body.center_on(body.sword.pos)
+		_ticks(1)
+		if not body.sword.in_hand():
+			_fail("They can't pick it up again")
 
 
 # On the keyboard W runs up the map there, and Space hops instead of dashing.
@@ -372,7 +394,7 @@ func _check_matches() -> void:
 		var brains := _brains(key)
 		var spots: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
 		var since := [0, 0, 0, 0]
-		for tick: int in 2400:
+		for tick: int in 3600:
 			_think(brains)
 			for body: Fighter in _game.fighters:
 				if body.height < _game.arena.relief.at(body.center()) - 0.01:
@@ -384,14 +406,15 @@ func _check_matches() -> void:
 				elif tick - since[body.id] > 300:
 					_fail("Seed %d: P%d has been at %s for 5 s" % [key, body.id + 1, body.center()])
 					return
-		if _said.count(&"result") < 3:
-			_fail("Seed %d: %d rounds in 40 s" % [key, _said.count(&"result")])
+		if _said.count(&"result") < 2:
+			_fail("Seed %d: %d rounds in 60 s" % [key, _said.count(&"result")])
 
 
 # Two people at these places, as seen from the middle of a map of our own. The round is on and nothing else happens.
 func _pair(one: Vector2, other: Vector2, rocks: Array[Rect2] = [], hill := Callable(), lies := true) -> void:
 	var rules := Rules.new()
 	rules.swords = true
+	rules.disarms = false
 	rules.worlds = 0
 	_open(57, 2, rules)
 	var arena := Stage.clear(_game.arena)

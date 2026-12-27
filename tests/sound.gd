@@ -63,6 +63,7 @@ class Duel:
 			inputs.seats[i].assign(i)
 		var rules := Rules.new()
 		rules.swords = true
+		rules.disarms = false
 		game = Series.new(inputs, 57, Series.Mode.LAST, rules)
 		game.perks._to_come = 0 # No prizes.
 		var arena := Stage.room(game.arena)
@@ -700,7 +701,8 @@ func _blade() -> void:
 	var body := duel.game.fighters[0]
 	Stage.rock(duel.game.arena, Vector2(800, Stage.FLOOR - 96), Vector2(816, Stage.FLOOR))
 	duel.press(0, Controls.THROW)
-	duel.run(5)
+	# Their arm goes back first.
+	duel.run(8)
 	var voice: AudioStreamPlayer2D = (ears.get(&"_held").keys() + [null])[0]
 	if not voice or not _plays(voice, "fly_deep") or not voice.position.is_equal_approx(ears.call(&"_spot", body.sword.pos)):
 		_fail("A sword at %s flies with %s" % [body.sword.pos, ears.told])

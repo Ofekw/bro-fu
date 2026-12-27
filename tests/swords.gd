@@ -20,6 +20,8 @@ var _game: Series
 # What has happened in the match so far, like "clash 0>1".
 var _said: Array[String] = []
 var _failed := false
+# Whether a sword in the hand takes the first hit.
+var _disarms := false
 
 
 # Writes down what the match asks it, and answers however the check wants.
@@ -50,6 +52,9 @@ class Spy extends "res://game/perks.gd":
 	func cut(_sword: Sword, _rival: Fighter) -> void:
 		calls.append(&"cut")
 
+	func disarm(_body: Fighter, _sword: Sword, _by: Fighter) -> void:
+		calls.append(&"disarm")
+
 	func fetch(_body: Fighter, _sword: Sword) -> void:
 		calls.append(&"fetch")
 
@@ -79,11 +84,16 @@ func _initialize() -> void:
 	_check_slashes_meet()
 	_check_slash()
 	_check_throw()
+	_check_draw()
+	_check_leap()
+	_check_freeze()
 	_check_sent_back()
 	_check_throws_meet()
 	_check_fists_and_boots()
 	_check_rock()
+	_check_rockfall()
 	_check_perks()
+	_check_disarm()
 	_check_buttons()
 	Bindings.swords = false
 	_game = null
@@ -168,7 +178,7 @@ func _check_slash() -> void:
 func _check_throw() -> void:
 	_pair(240)
 	_throw_at(0)
-	_ticks(20)
+	_ticks(26)
 	_expect("A throw", ["throw 0", "ko 0>1 sword"])
 
 	_pair(600)
@@ -178,7 +188,7 @@ func _check_throw() -> void:
 	var rival := _game.fighters[1]
 	var sword := body.sword
 	_throw_at(0)
-	_ticks(40)
+	_ticks(48)
 	_expect("A throw at a wall", ["throw 0", "stick 0 =1"])
 	if sword.state != Sword.State.STUCK or absf(stage.delta(sword.point(), Vector2(800, sword.pos.y)).x) > 16:
 		_fail("A sword thrown at a wall ends up at %s, in state %d" % [sword.pos, sword.state])
@@ -195,10 +205,70 @@ func _check_throw() -> void:
 		_fail("A sword that has been fetched isn't in the hand")
 
 
+# The arm goes back first and stays there for as long as the button is held. A slash or a dash calls it off.
+func _check_draw() -> void:
+	_pair(600)
+	_aim(0)
+	_hold(0, Controls.THROW)
+	_ticks(30)
+	_expect("Holding Throw", [])
+	_game.controls.seats[0].button(Controls.THROW, false)
+	_ticks(1)
+	_expect("Letting go of Throw", ["throw 0"])
+	for bit: int in [Controls.ATTACK, Controls.DODGE]:
+		_pair(600)
+		_aim(0)
+		_hold(0, Controls.THROW)
+		_ticks(10)
+		_press(0, bit)
+		_ticks(2)
+		_game.controls.seats[0].button(Controls.THROW, false)
+		_ticks(20)
+		var said: Array[String] = []
+		if bit == Controls.ATTACK:
+			said.append("slash 0")
+		_expect("Letting go of Throw after a %s" % ("slash" if said else "dash"), said)
+
+
+# From close by it jumps into its owner's hand, but not through rock.
+func _check_leap() -> void:
+	for walled: bool in [false, true]:
+		_pair(600)
+		var body := _game.fighters[0]
+		if walled:
+			Stage.rock(_game.arena, body.pos + Vector2(12, -96), body.pos + Vector2(28, 0))
+		body.sword.drop(body.pos + Vector2(40, -40))
+		_ticks(40)
+		if ("fetch 0" in _said) == walled:
+			_fail("A sword 40 px away, %s: %s" % ["behind a wall" if walled else "with nothing in between", _said])
+
+
+# Everything stands still for a moment when somebody is cut, and what they press meanwhile still counts.
+func _check_freeze() -> void:
+	_pair(50)
+	var body := _game.fighters[0]
+	_slash_at(0)
+	for tick: int in 12:
+		_ticks(1)
+		if _dead():
+			break
+	if not is_equal_approx(_game.freeze, Series.LAST_FREEZE):
+		_fail("The cut that decides a round stops everything for %.2f s" % _game.freeze)
+	var at := body.pos
+	_ticks(5)
+	_press(0, Controls.JUMP)
+	_ticks(9)
+	if body.pos != at:
+		_fail("Someone moves %s while everything stands still" % (body.pos - at))
+	_ticks(6)
+	if body.velocity.y * body.down >= 0:
+		_fail("A jump pressed while everything stands still never comes")
+
+
 # There's a comfortable moment for it, and it goes back to whoever threw it, every time.
 func _check_sent_back() -> void:
 	var good := 0
-	for late: int in 22:
+	for late: int in 28:
 		_pair(260)
 		_throw_at(0)
 		for tick: int in 60:
@@ -213,6 +283,15 @@ func _check_sent_back() -> void:
 			_fail("A slash %d ticks after a throw neither sends it back nor dies: %s" % [late, _said])
 	if good < 7 or good > 16:
 		_fail("A flying sword can be sent back on %d different ticks" % good)
+	for late: int in 5:
+		_pair(80)
+		_throw_at(0)
+		for tick: int in 40:
+			if tick == 3 + late:
+				_slash_at(1)
+			_ticks(1)
+		if "parry 1>0" in _said or "ko 1>0 sword" in _said:
+			_fail("A sword sent back from close by, %d ticks after the throw, gets its owner: %s" % [3 + late, _said])
 
 
 # Even from close by, and however much later the other one throws.
@@ -260,11 +339,14 @@ func _check_fists_and_boots() -> void:
 			_fail("%s: dazed for %.2f s, sword in state %d. %s" % [name, rival.daze, rival.sword.state, _said])
 		if boots and body.velocity.y * body.down > 0 and body.hang <= 0.0 and body.knee <= 0.0:
 			_fail("Boots don't spring off a head: %s" % body.velocity)
+		if boots and rival.strike(0, Vector2.RIGHT) != Fighter.Hit.NONE:
+			_fail("Somebody who has just been jumped on can be cut in the same moment")
 		var dazed := 0
+		var least := 20 if boots else 40
 		while rival.daze > 0.0 and dazed < 120:
 			_ticks(1)
 			dazed += 1
-		if dazed < 30 or dazed > 60 or _dead():
+		if dazed < least or dazed > least + 20 or _dead():
 			_fail("%s: up again after %d ticks, %d dead" % [name, dazed, _dead()])
 
 
@@ -282,13 +364,30 @@ func _check_rock() -> void:
 	body.center_on(Vector2(300, Stage.FLOOR - 100))
 	body.ground = null
 	_throw_at(0)
-	_ticks(12)
+	_ticks(18)
 	_expect("A throw into dirt", ["slash 0", "dig 0 =20", "throw 0", "dig 0 =12", "stick 0 =0"])
 	_said.clear()
 	stage.dig(body.sword.point(), 44)
 	_ticks(60)
 	if _said != ["stick 0 =2"] and _said != ["stick 0 =3"]:
 		_fail("A sword whose rock has gone: %s, at %s" % [_said, body.sword.pos])
+
+
+# Falling rock only squashes people. It comes down round them, and they get up again.
+func _check_rockfall() -> void:
+	_pair(600)
+	var stage := _game.arena
+	var rival := _game.fighters[1]
+	Stage.rock(stage, Vector2(480, 400), Vector2(800, 440), Arena.Ground.DIRT)
+	stage.ground.settle()
+	rival.center_on(Vector2(764, rival.center().y))
+	stage.dig(Vector2(700, 420), 30, Arena.Ground.YIELD, 0)
+	var dazed := 0
+	for tick: int in 150:
+		_ticks(1)
+		dazed += int(rival.daze > 0.0)
+	if _dead() or _said.count("boop 0>1") != 1 or dazed < 20 or dazed > 40:
+		_fail("Someone under falling rock is down for %d ticks, %d dead. %s" % [dazed, _dead(), _said])
 
 
 func _check_perks() -> void:
@@ -316,13 +415,21 @@ func _check_perks() -> void:
 	_ticks(10)
 	_heard(spy, "A slash", [&"slash", &"struck by slash", &"cut"])
 
+	_disarms = true
+	_pair(50)
+	_disarms = false
+	_game.perks = spy
+	_slash_at(0)
+	_ticks(10)
+	_heard(spy, "A slash at somebody with a sword", [&"slash", &"struck by slash", &"disarm"])
+
 	for bounces: bool in [true, false]:
 		_pair(600)
 		_game.perks = spy
 		Stage.rock(_game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(576, Stage.FLOOR))
 		spy.bounces = bounces
 		_throw_at(0)
-		_ticks(20)
+		_ticks(26)
 		if bounces:
 			_heard(spy, "A throw that bounces", [&"throw", &"fly", &"rock"])
 			if _game.fighters[0].sword.velocity.x >= 0:
@@ -354,6 +461,62 @@ func _check_perks() -> void:
 			_slash_at(0)
 			_ticks(24)
 			_heard(spy, "A fist", [&"struck by punch", &"punch"])
+
+
+# A cut knocks the sword out of their hand, and only the next one kills. Whoever has thrown theirs has nothing to stop one.
+func _check_disarm() -> void:
+	_disarms = true
+	for thrown: bool in [false, true]:
+		_pair(240 if thrown else 50)
+		var body := _game.fighters[0]
+		var rival := _game.fighters[1]
+		if thrown:
+			_throw_at(0)
+		else:
+			_slash_at(0)
+		_ticks(24 if thrown else 9)
+		var said: Array[String] = ["throw 0" if thrown else "slash 0", "disarm 0>1"]
+		_expect("A cut at someone with a sword", said)
+		if _dead() or rival.sword.in_hand() or body.sword.hot:
+			_fail("After it %d are dead, the sword is in state %d" % [_dead(), rival.sword.state])
+		if rival.strike(0, Vector2.RIGHT) != Fighter.Hit.NONE:
+			_fail("Somebody who has just lost their sword can be cut in the same moment")
+		var from := rival.sword.pos
+		var way := rival.sword.way
+		var top := from.y
+		var turned := 0.0
+		for tick: int in 36:
+			_ticks(1)
+			top = minf(top, rival.sword.pos.y)
+			turned += absf(way.angle_to(rival.sword.way))
+			way = rival.sword.way
+		if from.y - top < 100 or turned < PI * 2.0:
+			_fail("A sword knocked out of a hand rises %.0f px and turns %.1f times" % [from.y - top, turned / TAU])
+		if thrown:
+			body.sword.home()
+		rival.sword.drop(Vector2(300, Stage.FLOOR - 40))
+		rival.center_on(body.center() + Vector2(50, 0))
+		_slash_at(0)
+		_ticks(9)
+		if _dead() != 1 or "ko 0>1 slash" not in _said:
+			_fail("A cut at someone who has just lost their sword: %s" % [_said])
+
+	_pair(120)
+	_slash_at(0)
+	_press(1, Controls.DODGE)
+	_ticks(12)
+	if "disarm 0>1" in _said or not _game.fighters[1].sword.in_hand():
+		_fail("A dash through a slash costs the sword: %s" % [_said])
+
+	_pair(260)
+	_throw_at(0)
+	for tick: int in 40:
+		if tick == 13:
+			_slash_at(1)
+		_ticks(1)
+	if "ko 1>0 sword" not in _said:
+		_fail("A sword that's sent back doesn't get whoever threw it: %s" % [_said])
+	_disarms = false
 
 
 # The buttons the user chose: A jumps, B and both bumpers slash, X dashes, Y and both triggers throw. The left stick moves
@@ -411,6 +574,7 @@ func _pair(apart: float) -> void:
 		inputs.seats[id].assign(id)
 	var rules := Arena.Rules.new()
 	rules.swords = true
+	rules.disarms = _disarms
 	rules.worlds = 0
 	rules.perks = 0
 	_game = Series.new(inputs, 57, Series.Mode.LAST, rules)
@@ -432,7 +596,7 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 	match kind:
 		&"slash", &"throw", &"fetch", &"whistle":
 			_said.append("%s %d" % [kind, actor])
-		&"clash", &"parry", &"knock", &"boop":
+		&"clash", &"parry", &"knock", &"boop", &"disarm":
 			_said.append("%s %d>%d" % [kind, actor, target])
 		&"stick", &"dig":
 			_said.append("%s %d =%d" % [kind, actor, value])

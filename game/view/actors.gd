@@ -137,12 +137,13 @@ func muzzle(id: int, eye: Vector3) -> Vector2:
 
 # The colour that floods a body for a moment, and how much of it.
 func _wash(body: Fighter) -> Color:
-	if body.protection > 0:
+	if body.protection > 0 and not body.sword:
 		return Color(_bright(body), 0.9 * body.protection / Fighter.SHIELD_FLASH)
 	# Not while they hold a shot they've caught, or the hands and the face would drown in it.
 	if body.perfect_flash > 0 and body.catching <= 0:
 		return Color(_bright(body), minf(0.8, body.perfect_flash * 5.0))
-	if body.entry > 0:
+	# Nobody can hurt them just now.
+	if body.entry > 0 or body.protection > 0:
 		return Color(Look.CREW[body.id][0], 0.35 + 0.25 * sin(_clock * 34.0))
 	if body.frost > 0:
 		return Color(Look.POWER[4], 0.5 * minf(1.0, body.frost * 5.0))

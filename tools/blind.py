@@ -38,8 +38,7 @@ MATCHING = ("mode", "seats", "drive", "cells", "every", "lead", "crop", "zoom", 
 
 BRIEF = """# Compare two versions of a game
 
-Bro-Fu is a couch brawler for two to four players. One clean hit knocks you out. Folders `A` and `B` hold
-pictures of two versions, in random order.
+{game} Folders `A` and `B` hold pictures of two versions, in random order.
 
 **Goal:** {goal}
 
@@ -53,6 +52,11 @@ try to work out which version is newer.
 This is what the person it's made for asked for. Hold both versions to it as well.
 
 {wishes}
+
+They have played it with friends and said: "there is slightly too much visual clutter - especially with 4 people it's hard
+to keep track of what's going on on the screen". So more isn't better. An effect, a sign or a detail only counts in favour
+of a version if it tells the players something they need at that moment, or if the fight itself is more fun with it.
+Anything else on the screen counts against it. If both show the same thing, the one that needs less for it is better.
 
 ## Pictures
 
@@ -68,22 +72,45 @@ Open every picture in both folders once before you decide.
 - **Decided by:** what you saw that settled it, with the file names.
 - **Reaches the bar:** yes or no, for the better one.
 - **Breaks the list:** anything under "What the game has to be" that the better one fails, or "nothing".
+- **Should go:** what you'd take out of the better one, or "nothing".
 - **Biggest gap:** the one change that would most improve the better one.
 """
 
-MATCH_WISHES = """- Four players fit without it feeling crowded.
+# What a fight is about, with swords, with guns, and for comparing one with the other.
+GAMES = {
+    True: """Bro-Fu is a couch brawler for two to four players. Everyone has one laser sword in their own color, and one hit
+with it knocks a rival out, as a slash or as a throw. A thrown sword stays where it lands until its owner fetches it. A
+punch or a jump on somebody's head only knocks them down.""",
+    False: "Bro-Fu is a couch brawler for two to four players. One clean hit knocks you out.",
+}
+GAMES[None] = GAMES[False]
+
+SHARED_WISHES = """- It's fun: you want one more match, and people laugh together on the couch.
+- With four people playing, you never lose track of who is where and what is happening to whom. The picture is calm. The
+  chaos comes from the fighting, never from what is drawn around it.
 - Anyone can start playing at once, and there is a lot to master.
-- Movement is fast, responsive and fun: wall jumps, and a dash that soaks up a shot.
-- The view is zoomed out and the gore is over the top, like Soldat. There are hundreds of weapon variations.
+- Movement is fast, responsive and fun: wall jumps, and a dash that gets you through an attack."""
+
+MATCH_WISHES = {
+    True: SHARED_WISHES + """
+- You can always tell who has their sword in hand, who hasn't, and where the lost ones are.
+- The swords are clean, straight beams of light, all of one length. The only jokes are the fighters and what happens to them.
+- The fighters wear natural colors, and only the sword has the player's color. Nothing else glows in it.
+- It looks like low-poly neon 3D with strong depth. The fighters are striking, tall and easy to tell apart.
+- Icons do the work of words wherever they can.""",
+    False: SHARED_WISHES + """
 - It looks like low-poly neon 3D with strong depth. The fighters are striking and easy to tell apart.
-- Icons do the work of words wherever they can.
-- The chaos comes from the fighting. The screen itself isn't cluttered."""
+- Icons do the work of words wherever they can.""",
+}
+MATCH_WISHES[None] = MATCH_WISHES[False]
 
 PLAIN_WISHES = """- It looks like low-poly neon 3D, and like no other game.
-- The fighters are striking, easy to tell apart and not squashed.
+- The fighters are caricatures of action-movie heroes in natural colors: striking, tall, funny at a glance and impossible to
+  mix up.
+- Everyone has one laser sword, a clean and straight beam of light in the player's color. No jokes or ornaments on the swords.
 - The view is zoomed out, so things still have to read when they're small.
+- The picture is calm. Everything on it has a job.
 - Icons do the work of words wherever they can.
-- Nothing looks cluttered.
 - A first-timer knows what to do at once.
 
 Skip any that these pictures can't show."""
@@ -92,6 +119,11 @@ MATCH_GUIDE = """{same}
 
 The same file name shows the same kind of moment in both folders. In a `-sheet` file, the number in each corner
 counts ticks (60 a second) from that moment, and 0 is the moment itself."""
+
+
+def has_swords(entry):
+    """Whether a capture set shows the sword game."""
+    return "swords:true" in entry["chosen"].get("rules", "").split(",")
 
 
 def moments(entry):
@@ -174,7 +206,9 @@ def pair_sets(folders, at, most):
     guide = MATCH_GUIDE.format(same="Both versions play the same match, blow for blow." if same else
                                "Both versions start from the same match, but the fight goes differently in each.")
     sources = [{"source": entry["source"], "set": entry["chosen"]["set"]} for entry in sets]
-    return files, sources, {"wishes": MATCH_WISHES, "guide": guide, "pictures": "\n".join(lines)}
+    swords = [has_swords(entry) for entry in sets]
+    kind = swords[0] if swords[0] == swords[1] else None  # None: one of each.
+    return files, sources, {"game": GAMES[kind], "wishes": MATCH_WISHES[kind], "guide": guide, "pictures": "\n".join(lines)}
 
 
 def pictures(folder):
@@ -205,7 +239,7 @@ def pair_pictures(folders, most):
     if len(files) * 2 > most:
         print(f"Careful: this pack has {len(files) * 2} pictures, and the app keeps each one in memory. Leave out the "
               "ones that don't test the change, or put several views in one picture.")
-    return files, [{}, {}], {"wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
+    return files, [{}, {}], {"game": GAMES[True], "wishes": PLAIN_WISHES, "guide": "The same file name shows the same thing in both folders.",
                              "pictures": "\n".join(f"- `{name}`" for name in files)}
 
 

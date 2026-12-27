@@ -307,7 +307,7 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, value: int) 
 			_spray(at, 7, 170.0, 0.7, Look.PAPER, 0.28)
 		&"stomp", &"clonk":
 			_spray(at, 6, 220.0, 0.8, Look.PAPER, 0.24)
-		&"clash", &"rally":
+		&"clash", &"rally", &"disarm":
 			_spray(at, 9, 320.0, 1.1, Look.PAPER, 0.26)
 		&"swat":
 			_spray(at, 7, 240.0, 0.9, _color(target), 0.22)

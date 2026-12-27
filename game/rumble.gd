@@ -35,6 +35,7 @@ const FELT := {
 	&"clash": [KNOCK, KNOCK],
 	&"slash": [TAP, NOTHING],
 	&"parry": [KNOCK, TAP],
+	&"disarm": [KNOCK, KICK],
 	&"fetch": [CLICK, NOTHING],
 	&"knock": [TAP, KICK],
 	&"boop": [TAP, KNOCK],

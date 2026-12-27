@@ -23,6 +23,8 @@ const BITE := 20.0
 const WEIGHT := 1700.0
 const FALL_SPEED := 920.0
 const TUMBLE := 12.0
+# How fast one whirls that has been knocked away, for as long as it's on its way up.
+const WHIRL := 28.0
 # Each time it's sent back it gets this much faster.
 const RETURN := 1.15
 # How much of its speed is left after a wall it got through, how deep it goes into one that holds, and how close to its
@@ -30,9 +32,12 @@ const RETURN := 1.15
 const PIERCED := 0.75
 const SINK := 4.0
 const GRIP := 8.0
-# How close its owner has to come to pick it up, and how long after throwing it.
+# How close its owner has to come to pick it up, how close if there's no rock in between, and how long after throwing it.
 const FETCH := 16.0
+const LEAP := 40.0
 const SLIP := 0.25
+# How far apart the steps are when working out where it comes down.
+const LOOK := 0.08
 # After this long in the air it drifts to the side, so nothing falls down an open shaft for ever.
 const STRAY := 2.0
 const DRIFT := 140.0
@@ -67,6 +72,8 @@ var height: float:
 	get: return stage.relief.at(pos) + over if stage.relief else 0.0
 ## In the air and deadly. One that has come loose only falls.
 var hot := false
+## Which way round it whirls once it has been knocked away.
+var whirl := 0.0
 ## Who threw it, or sent it back last, and how often that has happened.
 var by: int
 var returns := 0
@@ -146,6 +153,12 @@ func fly(from: Vector2, heading: Vector2, high := -INF) -> void:
 	_seat = null
 
 
+## Fly this way instead.
+func steer(heading: Vector2) -> void:
+	way = heading
+	velocity = heading * speed
+
+
 func send_back(heading: Vector2, who: int) -> void:
 	go(State.FLYING)
 	by = who
@@ -163,6 +176,7 @@ func drop(from := pos, push := Vector2.ZERO) -> void:
 	velocity = push
 	over = maxf(over, Slopes.HAND)
 	rising = 260.0
+	whirl = -1.0 if push.x < 0.0 else float(push != Vector2.ZERO)
 	hot = false
 	by = owner
 	_fresh = false
@@ -195,6 +209,24 @@ func point() -> Vector2:
 	return pos + way * length * 0.5
 
 
+func hilt() -> Vector2:
+	return stage.wrap_point(pos - way * length * 0.5)
+
+
+## Where it comes down, if nothing gets in its way until then.
+func lands() -> Vector2:
+	var at := pos
+	var speed_now := velocity
+	for i: int in 16:
+		if not hot or age + i * LOOK > straight:
+			speed_now.y = stage.down * minf(FALL_SPEED, speed_now.y * stage.down + WEIGHT * stage.gravity * LOOK)
+		var wall := stage.shot_cover(at, speed_now * LOOK, 2.0)
+		at = stage.wrap_point(at + speed_now * LOOK * minf(1.0, wall.fraction))
+		if wall.fraction <= 1:
+			break
+	return at
+
+
 ## One tick on its own. Returns where its point has just run into something, or INF.
 func advance(dt: float) -> Vector2:
 	last = pos
@@ -214,12 +246,16 @@ func advance(dt: float) -> Vector2:
 		velocity.y = stage.down * minf(FALL_SPEED, velocity.y * stage.down + WEIGHT * stage.gravity * dt)
 	if age > STRAY:
 		velocity.x = move_toward(velocity.x, -DRIFT if velocity.x < 0.0 else DRIFT, DRIFT * 4.0 * dt)
+	var whirls := not hot and whirl != 0.0 and velocity.y * stage.down < 0.0
 	if hot:
 		way = velocity.normalized()
+	elif whirls:
+		way = way.rotated(whirl * WHIRL * dt)
 	else:
 		way = Vector2.from_angle(rotate_toward(way.angle(), PI * 0.5 * stage.down, TUMBLE * dt))
 	var travel := velocity * dt * (0.5 if stage.world == Arena.Rules.World.SLOW else 1.0)
-	var lead := way * length * 0.5
+	# Only the middle of one that whirls can run into something, and then it goes in point first.
+	var lead := Vector2.ZERO if whirls else way * length * 0.5
 	# At first it's all in front of whoever throws it, however close the wall is.
 	var start := pos if _fresh else stage.wrap_point(pos + lead)
 	var sweep := travel + lead if _fresh else travel
@@ -230,6 +266,9 @@ func advance(dt: float) -> Vector2:
 		return Vector2.INF
 	normal = Vector2(0, wall.normal_y) if wall.normal_y else Vector2(-signf(sweep.x), 0)
 	var at := start + sweep * wall.fraction
+	if whirls:
+		way = velocity.normalized()
+		lead = way * length * 0.5
 	pos = stage.wrap_point(at - lead)
 	return stage.wrap_point(at)
 

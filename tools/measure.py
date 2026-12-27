@@ -68,6 +68,19 @@ def first_kos(matches):
     return first
 
 
+def strays(matches, end=None):
+    """Every time someone was without their sword, or only the ones that ended this way."""
+    return [stray for match in matches for stray in match.get("strays", []) if end in (None, stray["end"])]
+
+
+def caught(stance):
+    """Builds a measure: how many of those cut down by a sword were in this state, such as "unarmed"."""
+    def measure(matches):
+        cuts = [ko for ko in kos(matches) if "stance" in ko]
+        return share(sum(ko["stance"] == stance for ko in cuts), len(cuts))
+    return measure
+
+
 def waits(matches):
     # Files saved before this was recorded don't have it, so get() supplies an empty list.
     return [wait["seconds"] for match in matches for wait in match.get("waits", [])]
@@ -443,6 +456,29 @@ MEASURES = {
         # Files from before the swords don't have this, so get() gives them 0.
         ("Player time without their sword", "{:.0f}%", lambda m: share(
             sum(match["time"].get("unarmed", 0) for match in m), total(m, "time", "alive"))),
+        ("Swords knocked out of a hand by another a minute", "{:.1f}", rate("disarm")),
+        ("Cut down with their sword at the ready", "{:.0f}%", caught("ready")),
+        ("... in the middle of a slash of their own", "{:.0f}%", caught("slashing")),
+        ("... right after one", "{:.0f}%", caught("spent")),
+        ("... without their sword", "{:.0f}%", caught("unarmed")),
+        ("... while they were dazed", "{:.0f}%", caught("dazed")),
+        ("Cut down from behind", "{:.0f}%", rival_kos(lambda ko: ko["behind"], lambda ko: "behind" in ko)),
+        ("... with two rivals or more around them", "{:.0f}%", rival_kos(lambda ko: ko["near"] > 1, lambda ko: "near" in ko)),
+        ("Thrown from, in pixels", "{:.0f}", lambda m: middle([ko["range"] for ko in kos(m, "sword") if "range" in ko])),
+        ("Swords that were sent back first", "{:.0f}%", rival_kos(lambda ko: ko["returns"] > 0, lambda ko: "returns" in ko)),
+        ("Seconds without it before it costs their life", "{:.1f}", lambda m: middle(
+            [stray["seconds"] for stray in strays(m, "ko")])),
+        ("Rounds with a clash", "{:.0f}%", lambda m: share(sum(entry.get("clash", 0) > 0 for entry in rounds(m)), len(rounds(m)))),
+        ("Rounds with a clash, or a sword that's lost and fetched", "{:.0f}%", lambda m: share(
+            sum(any(entry.get(kind) for kind in ("clash", "parry", "fetch")) for entry in rounds(m)), len(rounds(m)))),
+        ("Times somebody loses their sword in a round", "{:.1f}", lambda m: len(strays(m)) / len(rounds(m))),
+        ("... until they have it back", "{:.0f}%", lambda m: share(len(strays(m, "fetch")), len(strays(m)))),
+        ("... and it costs them their life", "{:.0f}%", lambda m: share(len(strays(m, "ko")), len(strays(m)))),
+        ("Seconds it takes to fetch it", "{:.1f}", lambda m: middle([stray["seconds"] for stray in strays(m, "fetch")])),
+        ("Rounds whose first KO comes within 3 seconds", "{:.0f}%", lambda m: share(
+            sum(ko["t"] < 3 for ko in first_kos(m).values()), len(rounds(m)))),
+        ("Rounds that last 8 to 22 seconds", "{:.0f}%", lambda m: share(
+            sum(8 <= entry.get("seconds", 0) <= 22 for entry in rounds(m)), len(rounds(m)))),
     ],
     "THE BRO-FU": [  # Two pairs, so two chances a round.
         ("Chances a pair puts an arm up for", "{:.0f}%", lambda m: share(len(reached(m, "offer")), 2 * len(rounds(m)))),

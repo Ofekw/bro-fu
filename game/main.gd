@@ -83,6 +83,7 @@ func _ready() -> void:
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
 	rules.swords = rules.swords or _asked_for("swords=1")
 	rules.tilt = rules.tilt or _asked_for("tilt=1")
+	rules.disarms = rules.disarms and not _asked_for("onecut=1")
 	if rules.swords != Bindings.swords:
 		Bindings.swords = rules.swords
 		for seat: Controls.Seat in controls.seats:
@@ -974,9 +975,12 @@ func tick(dt: float) -> void:
 	_leaving = _leaving + dt if _leaver != Controls.EMPTY else 0.0
 	if _leaving > LEAVES:
 		_close_guide()
+	var frozen := series != null and series.freeze > 0.0001
 	if series and not paused:
 		controls.sample_sticks()
-		if series.phase == Series.Phase.PLAY:
+		if frozen:
+			pass
+		elif series.phase == Series.Phase.PLAY:
 			_played += dt
 			_relieve()
 			for body: Fighter in series.fighters:
@@ -991,7 +995,7 @@ func tick(dt: float) -> void:
 		series.step(dt)
 	controls.end_tick()
 	if field:
-		if not paused:
+		if not paused and not frozen:
 			var still := settings.draft.still if settings else rules.still
 			if stage:
 				stage.tick(dt, still)
