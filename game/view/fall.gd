@@ -340,7 +340,7 @@ func _lay(laps: float, crumbs: float, everyone: Array[Fighter]) -> void:
 	_rise = up * cos(angle) - toward * sin(angle)
 	_nearer = up * sin(angle) + toward * cos(angle)
 	_upland.position += tremble
-	_upland.place(_arena.view, _shadows(everyone))
+	_shade(everyone)
 	_upland.lean(_rise, _nearer, _open(angle), Arena.TOP + _arena.height * (1.0 - laps), angle != 0.0, maxf(crumbs, 0.0))
 
 
@@ -414,13 +414,16 @@ func _wade(everyone: Array[Fighter]) -> void:
 			_slam.splash(_arena.nearest(at))
 
 
-# Where everybody's shadow is. It's small and faint while they're high above the ground.
-func _shadows(everyone: Array[Fighter]) -> PackedVector4Array:
+# Puts the ground where it shows, with everybody's shadow on it. That's small and faint while they're high above it.
+func _shade(everyone: Array[Fighter]) -> void:
 	var all := PackedVector4Array()
+	var highs := PackedFloat32Array()
 	for body: Fighter in everyone:
 		if body.hp <= 0:
 			continue
 		var at := body.center()
-		var high := clampf((body.height - _arena.relief.under(at)) / Slopes.DROP, 0.0, 1.0)
+		var under := _arena.relief.under(at)
+		var high := clampf((body.height - under) / Slopes.DROP, 0.0, 1.0)
 		all.append(Vector4(at.x, at.y, lerpf(21.0, 13.0, high), lerpf(0.85, 0.4, high)))
-	return all
+		highs.append(under)
+	_upland.place(_arena.view, all, highs)

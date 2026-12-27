@@ -231,9 +231,9 @@ const DAY := {
 		[Color("fbdcb8"), 0.6], [Color("fa8cb0"), 1.1],
 	],
 	"far_seams": [],
-	# The canyon on its back, seen from above. Low is the ground between the hills, top what's on them and bed the floor
-	# of a hole. Bands are the layers of a side that faces the viewer, from the lowest ground up, and pits the same in a
-	# hole. Their alpha is where each one ends: in pixels, or as a share of how deep the hole is. Side is a slope to the
+	# The canyon on its back, seen from above. Low is the ground between the hills and top what's on them. Bands are the
+	# layers of a side that faces the viewer, from the lowest ground up, and pits the same in a hole while the rock comes
+	# down. Their alpha is where each one ends: in pixels, or as a share of how deep the hole is. Side is a slope to the
 	# right or left, far one that faces away, and lip the edge at the top of one, with how far that goes down. Sunny and
 	# shady are where the light comes from, for the ground and for the shadows of the hills. Shade is what's left of a
 	# colour out of the light and lift what the sky adds to it. Shadow is what's left of one below somebody, and glint the
@@ -243,7 +243,6 @@ const DAY := {
 		"low": Color("f5ae7c"),
 		"top": Color("fee7b6"),
 		"crown": Color("fff6dc"),
-		"bed": Color("e2957c"),
 		"side": Color("f79a52"),
 		"far": Color("f3b183"),
 		"lip": Color("fd8426", 5.0),
@@ -416,7 +415,6 @@ const NIGHT := {
 		"low": Color("26128c"),
 		"top": Color("7228a4"),
 		"crown": Color("9a48bc"),
-		"bed": Color("1a0c70"),
 		"side": Color("52189a"),
 		"far": Color("4a1c98"),
 		"lip": Color("a84cc0", 4.0),

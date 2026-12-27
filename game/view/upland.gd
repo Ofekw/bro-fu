@@ -3,8 +3,10 @@ extends Node3D
 ## ground and a hole is a hollow. Every place stays where it was on the screen, and whatever is high up shows higher.
 ## Cliffs are what stops a sword, so they alone have layers. Hills only show in the light on them.
 ##
-## The corners of the facets are picked once for a map, along the edges of level ground first of all. A hole moves only
-## those around it. All of that takes many ticks, a little at a time.
+## The facets are those of the rock as if nobody had ever cut into it. Their corners are picked once for a map, along the
+## edges of level ground first of all, which takes many ticks, a little at a time. Only a pit that opens later changes those
+## around it. What has been cut away is in a small picture for the shader, which follows the line of sight on down into the
+## rock from there, until it meets the wall or the floor of the hole. So every hole shows at once.
 
 const Arena = preload("res://game/arena.gd")
 const Ground = preload("res://game/ground.gd")
@@ -27,19 +29,31 @@ const SPREAD := 42.0
 const SETTLES := 0.75
 
 # The corner of a cell is either on level ground or on a cliff, whatever hill they're on. Thin is a strip of level ground
-# between two cliffs, and a pit is inside the rim of a hole.
+# between two cliffs, and a pit is where people fall in.
 enum { GENTLE, STEEP, THIN, PIT }
-# What a corner is: any, one at the edge of level ground, one on the rim of a hole, one on its floor, or one on the edge or at
-# the bottom of a pit that people fall into.
-enum { ANY, EDGE, RIM, FLOOR, BRINK, BOTTOM }
-# How far outside a hole its rim is, how far inside it the floor starts, and how much lower that is at least for every
-# pixel from the middle to the edge. Small ones wouldn't show otherwise. The very smallest are only dents.
-const OUTSIDE := 14.0
-const INSIDE := 8.0
-const DEEP := 1.1
-const DENT := 16.0
-# A wall that's lower than this in the end has no rim.
-const LOW := 22.0
+# What a corner is: any, one at the edge of level ground, or one on the edge or at the bottom of a pit.
+enum { ANY, EDGE, BRINK, BOTTOM }
+# The picture of what has been cut away knows three things about every cell. The first is how far it is from its middle to the
+# edge of the cut, in eighths of a pixel, with less than this for one that's gone.
+const RIM := 128
+# These are for a cell with no cut anywhere near it, for one that's gone and nobody knows yet how, for one that had to make
+# way for something square, and for one right beside that.
+const FAR := 255
+const BARE_ROCK := 125
+const SQUARE := 96
+const BESIDE := 160
+# The others are how high the cliff is there by now, and how high it was before that. This is what a pixel of those counts.
+const FINE := 6.0
+# A place in front of the rock goes by the rock behind it, up to so many cells away. Those have none, or it isn't known yet.
+const BEHIND := 5.5
+const NOWHERE := 254
+const UNKNOWN := 255
+# Nothing knows how far away a cut is if it's further than this, in cells.
+const NEARBY := 2.0
+# How many holes to look at in one go.
+const HOLES := 4
+# So far round a pit the ground is as it really is, in pixels, because its edge can't go through rock that's no longer there.
+const REAL := 60.0
 # A cliff ends where it's no higher than this.
 const LOWEST := 6.0
 # From how much a cliff goes up over two cells it counts as steep, squared. A facet is level as long as its normal goes up
@@ -120,6 +134,8 @@ class Fresh:
 # The repeats of the map: first the one in the middle and those around it, then more of them towards the horizon.
 const NEAR_LAPS := 9
 static var _laps := _order_laps()
+# The ways from a cell to those around it, the nearest first.
+static var _steps := _order_steps()
 
 ## Whether there's a river between the hills.
 var river := true
@@ -134,7 +150,19 @@ var _grid := Vector2i.ONE
 var _size := Vector2.ONE
 var _origin := Vector2.ZERO
 var _state := PackedByteArray()
-# How high every corner of the grid is without the hills.
+# Which cells are rock, or were before somebody cut them away. Then the picture of what's gone, three bytes for every cell, and
+# which of the steps leads from each to the rock it goes by, and how far that really is.
+var _whole := PackedByteArray()
+var _cuts := PackedByteArray()
+var _homes := PackedByteArray()
+var _ways := PackedVector2Array()
+var _lids: ImageTexture
+# How many of the holes are in there by now, and how many of the pits the ground has.
+var _holed := 0
+var _pitted := 0
+# Where the ground is being built anew.
+var _mended: Array[Rect2i] = []
+# How high the cliff is at every corner of the grid if nothing was ever cut away, without the hills.
 var _cliffs := PackedFloat32Array()
 # Where a corner could go: which cell, how high the cliff is there, and how far it has to be from the next, with a minus
 # where the ground isn't level on either side. First those in a bend.
@@ -154,7 +182,6 @@ var _piece := Vector2.ONE
 var _built := {}
 var _fresh: Array[Fresh] = []
 var _shaft: MultiMeshInstance3D
-var _heights: ImageTexture
 var _lap := Vector2.INF
 # The river: where it may go, the best way so far, how good that is and where it goes on in the next repeat, its bends, and
 # how far off it every corner is.
@@ -194,7 +221,9 @@ func work(left := 0) -> void:
 		if not _arena or not _arena.relief or not _arena.relief.done:
 			return
 		_start()
-	if _jobs.is_empty() and relief.changes:
+	if shown and relief.changes:
+		_dig()
+	if shown and _jobs.is_empty() and relief.pits.size() > _pitted:
 		_mend()
 	for i: int in (ceili(float(_jobs.size()) / left) if left else 1):
 		if _jobs:
@@ -227,8 +256,9 @@ func sag(dt: float) -> void:
 		_open()
 
 
-## Puts the map and its repeats where they show. Everybody in "under" has a shadow: where, how wide and how dark.
-func place(view: Transform2D, under: PackedVector4Array) -> void:
+## Puts the map and its repeats where they show. Everybody in "under" has a shadow: where, how wide and how dark. "highs" is
+## how high the ground is that each of them stands on.
+func place(view: Transform2D, under: PackedVector4Array, highs: PackedFloat32Array) -> void:
 	var middle := view.affine_inverse() * Vector2(640, 360)
 	var lap := ((middle - _origin) / _size).floor()
 	if lap != _lap:
@@ -241,7 +271,9 @@ func place(view: Transform2D, under: PackedVector4Array) -> void:
 	for one: Vector4 in under:
 		all.append(Vector4(one.x - _origin.x, one.y - _origin.y, one.z, one.w))
 	all.resize(SHADES)
+	highs.resize(SHADES)
 	_ink.set_shader_parameter(&"shades", all)
+	_ink.set_shader_parameter(&"soles", highs)
 
 
 ## Rings on the ground: where, how wide and how much of each shows. One that's down in a pit is less than 0 wide. "fills" is how
@@ -334,6 +366,15 @@ func _start() -> void:
 	_origin = ground.origin
 	_state.resize(_grid.x * _grid.y)
 	_cliffs.resize(_grid.x * _grid.y)
+	_whole.resize(_grid.x * _grid.y)
+	_cuts.resize(_grid.x * _grid.y * 3)
+	_homes.resize(_grid.x * _grid.y)
+	_homes.fill(UNKNOWN)
+	_ways.resize(_grid.x * _grid.y)
+	_lids = null
+	_holed = 0
+	_pitted = relief.pits.size()
+	_mended.clear()
 	_keen.clear()
 	_plain.clear()
 	_box_count = Vector2i((_size / BOX).round())
@@ -343,7 +384,6 @@ func _start() -> void:
 	_piece_count = Vector2i((_size / PIECE).round())
 	_piece = _size / Vector2(_piece_count)
 	_lap = Vector2.INF
-	_heights = null
 	_ink.set_shader_parameter(&"extent", _size)
 	_ink.set_shader_parameter(&"nearer", NEARER)
 	lift(Relief.RISE)
@@ -352,12 +392,12 @@ func _start() -> void:
 		_pieces.append(_make_piece())
 	for i: int in _pieces.size():
 		_pieces[i].visible = i < pieces
-	var holes := ceili(ground.holes.size() / 8.0)
-	for todo: Callable in [_split, _sort, _narrow, _seek]:
-		if todo == _seek:
+	for todo: Callable in [_fill, _split, _level, _keep, _square, _sort, _narrow, _seek]:
+		if todo == _square:
+			for i: int in ceili(ground.holes.size() / float(HOLES)):
+				_jobs.append(_cut_next)
+		elif todo == _seek:
 			_jobs.append(_sink.bind(Rect2(-_size, _size * 3.0)))
-			for i: int in holes:
-				_jobs.append(_ring.bind(Rect2(-_size, _size * 3.0), i, holes))
 			if Look.hills == 2:
 				_peaks.clear()
 				for row: int in range(0, _grid.y, BITE):
@@ -396,13 +436,184 @@ func _start() -> void:
 	_jobs.append(_show)
 
 
-# A hole has changed how high it is somewhere, or a pit has opened. Across a seam of the map that comes in parts, so the
-# corners have to go from all of them before there are any new ones.
-func _mend() -> void:
+# Which cells are rock or were once, and which of them are gone.
+func _fill(area: Rect2i) -> void:
+	var cells := relief.ground.cells
+	var scars := relief.ground.scars
+	for i: int in range(area.position.y * _grid.x, area.end.y * _grid.x):
+		var holds := Relief._HOLDS[cells[i]]
+		_whole[i] = holds | scars[i]
+		_cuts[3 * i] = BARE_ROCK if scars[i] and not holds else FAR
+
+
+# How high the cliffs really are in an area of cells. It may reach over the seams, like all the areas here.
+func _level(area: Rect2i) -> void:
+	var heights := relief.heights
+	var hills := relief.hills
+	for row: int in range(area.position.y, area.end.y):
+		var line := posmod(row, _grid.y) * _grid.x
+		var below := posmod(row + 1, _grid.y) * _grid.x
+		for column: int in range(area.position.x, area.end.x):
+			var here := line + posmod(column, _grid.x)
+			var across := below + posmod(column + 1, _grid.x)
+			_cuts[3 * here + 1] = roundi((heights[here] - hills[here] + heights[across] - hills[across]) * 0.5 * FINE)
+
+
+# And how high they are for the facets.
+func _keep(area: Rect2i) -> void:
+	for row: int in range(area.position.y, area.end.y):
+		var line := posmod(row, _grid.y) * _grid.x
+		var below := posmod(row + 1, _grid.y) * _grid.x
+		for column: int in range(area.position.x, area.end.x):
+			var here := line + posmod(column, _grid.x)
+			_cuts[3 * here + 2] = roundi((_cliffs[here] + _cliffs[below + posmod(column + 1, _grid.x)]) * 0.5 * FINE)
+
+
+func _cut_next() -> void:
+	for i: int in mini(HOLES, relief.ground.holes.size() - _holed):
+		_cut(relief.ground.holes[_holed])
+		_holed += 1
+
+
+# Every cell round a hole gets to know how far its edge is. One in front of the rock goes by the rock behind it, so a bite out
+# of the edge of a rock is open all the way down.
+func _cut(hole: Ground.Hole) -> void:
+	var cells := relief.ground.cells
+	var radius := hole.radius / CELL
+	var tough := radius * hole.shares[Ground.ROCK]
+	# From here on every cell is where its middle is.
+	var at := (hole.at - _origin) / CELL - Vector2.ONE * 0.5
+	var reach := Vector2.ONE * (radius + BEHIND)
+	var from := Vector2i((at - reach).ceil())
+	var to := Vector2i((at + reach).floor())
+	for y: int in range(from.y, to.y + 1):
+		var row := posmod(y, _grid.y)
+		for x: int in range(from.x, to.x + 1):
+			var column := posmod(x, _grid.x)
+			var cell := row * _grid.x + column
+			var off := Vector2(x, y) - at
+			var step := _homes[cell]
+			if step == UNKNOWN:
+				# Out in the open there's no use in looking for any rock.
+				var ahead := Vector2i((Vector2(x, y) - off.limit_length(3.0)).round())
+				if not (_whole[cell] or _cliffs[cell] > 0.0 or _cliffs[posmod(ahead.y, _grid.y) * _grid.x + posmod(ahead.x, _grid.x)] > 0.0):
+					continue
+				step = _find_home(column, row)
+			if step == NOWHERE:
+				continue
+			var home := cell
+			if step:
+				var way := _steps[step]
+				off += _ways[cell]
+				home = posmod(row + way.y, _grid.y) * _grid.x + posmod(column + way.x, _grid.x)
+			var away := off.length()
+			if away > radius + NEARBY:
+				continue
+			var past := 0.0
+			if Relief._HOLDS[cells[home]]:
+				# Rock that can't be cut stops right where it is.
+				var share := hole.shares[cells[home]]
+				past = maxf((away - radius * share) * CELL, 0.5) if share else maxf((away - radius) * CELL, CELL * 0.5)
+			elif away > radius:
+				continue
+			else:
+				# Hard rock gives up less, and it was that if there's still some right behind it.
+				var next := Vector2i((at + off * (1.0 + 1.0 / maxf(away, 0.1))).round())
+				var hard := away <= tough and cells[posmod(next.y, _grid.y) * _grid.x + posmod(next.x, _grid.x)] == Ground.ROCK
+				past = minf((away - (tough if hard else radius)) * CELL, -0.5)
+			_cuts[3 * cell] = mini(_cuts[3 * cell], clampi(roundi(past * 8.0) + RIM, 0, FAR))
+
+
+# Rock that has gone without a hole had to make way for something, and its edge runs right along the cells.
+func _square(area: Rect2i) -> void:
+	for row: int in range(area.position.y, area.end.y):
+		for column: int in range(area.position.x, area.end.x):
+			var cell := row * _grid.x + column
+			if _cuts[3 * cell] != BARE_ROCK:
+				continue
+			_cuts[3 * cell] = SQUARE
+			for way: Vector2i in _steps:
+				var across := posmod(column + way.x, _grid.x)
+				var down := posmod(row + way.y, _grid.y)
+				var near := down * _grid.x + across
+				if _whole[near]:
+					if Relief._HOLDS[relief.ground.cells[near]] and maxi(absi(way.x), absi(way.y)) == 1:
+						_cuts[3 * near] = mini(_cuts[3 * near], BESIDE)
+					continue
+				var step := _homes[near]
+				if step == UNKNOWN:
+					step = _find_home(across, down)
+				if step != NOWHERE and _steps[step] == -way:
+					_cuts[3 * near] = mini(_cuts[3 * near], SQUARE)
+
+
+# Which of the steps leads from a cell to the rock it goes by. That's itself, or the nearest if it's in front of the rock. What's
+# about as near counts for how far that is, so it goes straight ahead even where the edge of the rock runs at an angle.
+func _find_home(column: int, row: int) -> int:
+	var cell := row * _grid.x + column
+	var step := NOWHERE
+	if _whole[cell]:
+		step = 0
+	else:
+		var least := INF
+		var sum := Vector2.ZERO
+		var all := 0.0
+		for i: int in range(1, _steps.size()):
+			var way := _steps[i]
+			var span := way.length()
+			if span >= least + 1.0:
+				break
+			if _whole[posmod(row + way.y, _grid.y) * _grid.x + posmod(column + way.x, _grid.x)]:
+				if step == NOWHERE:
+					step = i
+					least = span
+				var share := least + 1.0 - span
+				sum += way * share
+				all += share
+		if all:
+			_ways[cell] = sum / all
+	_homes[cell] = step
+	return step
+
+
+# Some rock has gone, and it shows at once. Whatever isn't scarred has fallen out of the rock as a whole, so nothing right
+# beside it had to make way.
+func _dig() -> void:
+	var ground := relief.ground
 	for area: Rect2i in relief.changes:
-		_clear(area.grow(1))
-		_jobs.append(_redo.bind(area.grow(1)))
+		_level(area.grow(1))
+		for row: int in range(area.position.y, area.end.y):
+			for column: int in range(area.position.x, area.end.x):
+				var cell := row * _grid.x + column
+				if _whole[cell] and not Relief._HOLDS[ground.cells[cell]] and _cuts[3 * cell] >= RIM:
+					_cuts[3 * cell] = BARE_ROCK if ground.scars[cell] else SQUARE
+	while _holed < ground.holes.size():
+		_cut_next()
+	for area: Rect2i in relief.changes:
+		_square(area)
 	relief.changes.clear()
+	_print()
+
+
+func _print() -> void:
+	var image := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RGB8, _cuts)
+	if _lids:
+		_lids.update(image)
+	else:
+		_lids = ImageTexture.create_from_image(image)
+		_ink.set_shader_parameter(&"cuts", _lids)
+
+
+# A pit has opened, so the ground round it has to be built anew.
+func _mend() -> void:
+	for pit: Relief.Pit in relief.pits.slice(_pitted):
+		var half := Vector2.ONE * (pit.radius + REAL + CELL)
+		var from := Vector2i(((pit.at - _origin - half) / CELL).floor())
+		var area := Rect2i(from, Vector2i((half * 2.0 / CELL).ceil()) + Vector2i.ONE)
+		_clear(area)
+		_jobs.append(_redo.bind(area))
+		_mended.append(area.grow(1))
+	_pitted = relief.pits.size()
 	for one: Fresh in _fresh:
 		one.due = true
 	_jobs.append(_rebuild)
@@ -431,7 +642,6 @@ func _redo(area: Rect2i) -> void:
 	_sort(area)
 	_narrow(area.grow(1))
 	_sink(where)
-	_ring(where, 0, 1)
 	if Look.hills == 2:
 		_dome(where)
 	_seek(area)
@@ -455,15 +665,26 @@ func _rebuild() -> void:
 	_jobs.append(_show)
 
 
-# How high the cliffs alone are in an area of cells. It may reach over the seams, like all the areas here.
+# How high the cliffs in an area would be if nobody had ever cut into them.
 func _split(area: Rect2i) -> void:
-	var heights := relief.heights
-	var hills := relief.hills
+	var sums := relief._add_up(_whole, Relief._plain, area)
+	var index := 0
 	for row: int in range(area.position.y, area.end.y):
 		var line := posmod(row, _grid.y) * _grid.x
 		for column: int in range(area.position.x, area.end.x):
-			var at := line + posmod(column, _grid.x)
-			_cliffs[at] = heights[at] - hills[at]
+			_cliffs[line + posmod(column, _grid.x)] = sums[index] * Relief.HIGH / (Relief._WIDE * Relief._WIDE)
+			index += 1
+	for pit: Relief.Pit in relief.pits:
+		var at := (pit.at - _origin) / CELL
+		var reach := (pit.radius + REAL) / CELL
+		for y: int in range(ceili(at.y - reach), floori(at.y + reach) + 1):
+			if posmod(y - area.position.y, _grid.y) >= area.size.y:
+				continue
+			var line := posmod(y, _grid.y) * _grid.x
+			for x: int in range(ceili(at.x - reach), floori(at.x + reach) + 1):
+				if posmod(x - area.position.x, _grid.x) < area.size.x and at.distance_to(Vector2(x, y)) < reach:
+					var corner := line + posmod(x, _grid.x)
+					_cliffs[corner] = minf(_cliffs[corner], 2.0 * (relief.heights[corner] - relief.hills[corner]))
 
 
 # Which corners of an area are on a cliff.
@@ -530,71 +751,6 @@ func _sink(area: Rect2) -> void:
 					_state[posmod(y, _grid.y) * _grid.x + posmod(x, _grid.x)] = PIT
 
 
-# Every hole has a ring of corners along its rim and another along its floor. No others go in between, so it stays one
-# round hollow. This goes through a share of the holes that reach into an area.
-func _ring(area: Rect2, part: int, parts: int) -> void:
-	var holes := relief.ground.holes
-	for i: int in range(holes.size() * part / parts, holes.size() * (part + 1) / parts):
-		var radius := holes[i].radius
-		if radius < DENT:
-			continue
-		var reach := radius + OUTSIDE
-		var off := (holes[i].at - _origin - area.get_center() + _size * 0.5).posmodv(_size) - _size * 0.5
-		var room := area.size * 0.5 + Vector2.ONE * (reach + 2.0 * CELL)
-		var at := area.get_center() + off
-		if absf(off.x) > room.x or absf(off.y) > room.y or _is_rock(at):
-			continue
-		var sides := maxi(8, roundi(TAU * reach / 32.0))
-		var lean := (hash(Vector2i(holes[i].at)) & 0xff) / 255.0
-		var ends := PackedFloat32Array()
-		var floors := PackedVector2Array()
-		var rims := PackedVector3Array()
-		var width := 0.0
-		var height := 0.0
-		for side: int in sides:
-			var way := Vector2.from_angle(TAU * (side + lean) / sides)
-			var end := 4.0
-			while end <= radius + CELL and not _is_rock(at + way * end):
-				end += 4.0
-			var last := minf(end, radius) - INSIDE
-			if last > INSIDE:
-				floors.append(at + way * last)
-			if end > radius + CELL:
-				# It opens into another hole or into the open.
-				ends.append(radius)
-				continue
-			# A thin wall has its ridge in the middle.
-			var thick := 4.0
-			while thick < 2.0 * OUTSIDE and _is_rock(at + way * (end + thick)):
-				thick += 4.0
-			var rim := end + thick * 0.5
-			var tall := maxf(_even(_cliffs, at + way * rim), _even(_cliffs, at + way * (rim + thick * 0.35)))
-			if tall < LOW:
-				ends.append(radius)
-				continue
-			ends.append(rim)
-			rims.append(Vector3(at.x + way.x * rim, at.y + way.y * rim, tall))
-			width += end
-			height += tall
-		var low := _even(_cliffs, at)
-		if rims:
-			low = minf(low, maxf((height - width * DEEP) / rims.size(), 0.0))
-		_put(area, at, low, FLOOR, 6.0)
-		for spot: Vector2 in floors:
-			if _is_dug(spot):
-				_put(area, spot, minf(_even(_cliffs, spot), low), FLOOR, 12.0)
-		for rim: Vector3 in rims:
-			_put(area, Vector2(rim.x, rim.y), rim.z, RIM, 20.0)
-		var middle := Vector2i((at / CELL).round())
-		var wide := ceili(reach / CELL)
-		for y: int in range(-wide, wide + 1):
-			for x: int in range(-wide, wide + 1):
-				var spot := middle + Vector2i(x, y)
-				var away := Vector2(spot) * CELL - at
-				if away.length() < ends[posmod(roundi(away.angle() / TAU * sides - lean), sides)]:
-					_state[posmod(spot.y, _grid.y) * _grid.x + posmod(spot.x, _grid.x)] = PIT
-
-
 func _put(area: Rect2, at: Vector2, height: float, kind: int, room: float) -> void:
 	if kind < BRINK and relief.pit_at(_origin + at, BARE):
 		return
@@ -602,20 +758,6 @@ func _put(area: Rect2, at: Vector2, height: float, kind: int, room: float) -> vo
 		at = at.posmodv(_size)
 		if _free(at, height, room, minf(room, 9.0)):
 			_add(at, height, kind)
-
-
-func _is_rock(at: Vector2) -> bool:
-	return Relief._HOLDS[relief.ground.cells[_cell(at)]] > 0
-
-
-func _is_dug(at: Vector2) -> bool:
-	var cell := _cell(at)
-	return relief.ground.scars[cell] and relief.ground.cells[cell] == Ground.AIR
-
-
-func _cell(at: Vector2) -> int:
-	var cell := Vector2i((at / CELL).floor())
-	return posmod(cell.y, _grid.y) * _grid.x + posmod(cell.x, _grid.x)
 
 
 # The tops of the hills in the open, in some rows of the grid.
@@ -880,19 +1022,10 @@ func _build(index: int) -> void:
 			if more[corner].x > more[highest].x or more[corner].x == more[highest].x and more[corner].y > more[highest].y:
 				highest = corner
 		var side := cliff.z < FLAT
-		# It's a wall of a hole if it goes from its floor to its rim.
-		var bottom := TALL
-		var rimmed := false
-		for corner: int in [a, b, c]:
-			if roundi(more[corner].y) == FLOOR:
-				bottom = minf(bottom, more[corner].x)
-			rimmed = rimmed or roundi(more[corner].y) == RIM
-		var dug := bottom < TALL and (side and rimmed or _is_dug(middle))
-		var level := roundi(more[highest].y) == EDGE or roundi(more[highest].y) == RIM
 		# Level ground has no edge, and gives its place down the map instead.
-		var edge := Vector2(float(side) + 2.0 * float(dug), middle.y if not side else more[highest].x if level else -1.0)
+		var edge := Vector2(float(side), middle.y if not side else more[highest].x if roundi(more[highest].y) == EDGE else -1.0)
 		var way := _downhill(middle, cliff)
-		var kind := Color(smoothstep(0.3, 0.42, way.y), smoothstep(0.42, 0.54, -way.y), (more[a].x + more[b].x + more[c].x) / (3.0 * TALL), bottom / TALL if side and dug else 1.0)
+		var kind := Color(smoothstep(0.3, 0.42, way.y), smoothstep(0.42, 0.54, -way.y), (more[a].x + more[b].x + more[c].x) / (3.0 * TALL))
 		if Look.hills == 2:
 			# The Wave wants to know how much a facet is turned to the light instead, and how high its hill is.
 			var turned := way if side else Vector2(normal.x, normal.y) / maxf(Vector2(normal.x, normal.y).length(), 0.06)
@@ -906,7 +1039,7 @@ func _build(index: int) -> void:
 		for corner: int in [a, b, c]:
 			tones.append(Vector2(tone, more[corner].x))
 			edges.append(Vector2(edge.x + nearby[corner], edge.y))
-			if pit and not (side and dug):
+			if pit:
 				# How far it is to the edge of the pit.
 				var past := relief.off(pit, _origin + spots[corner]).length() - pit.radius
 				kind.a = 0.0 if more[corner].y == BRINK else clampf(past / ASIDE, 0.0, 1.0)
@@ -1014,12 +1147,6 @@ func _show() -> void:
 	if _fresh:
 		_fresh = _fresh.filter(func(one: Fresh) -> bool: return not one.due)
 		_line()
-	var image := _paint(_cliffs, _grid)
-	if _heights:
-		_heights.update(image)
-	else:
-		_heights = ImageTexture.create_from_image(image)
-		_ink.set_shader_parameter(&"heights", _heights)
 	for index: int in _built:
 		var arrays: Array = _built[index]
 		var mesh := ArrayMesh.new()
@@ -1027,7 +1154,14 @@ func _show() -> void:
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		_pieces[index].multimesh.mesh = mesh
 	_built.clear()
-	shown = true
+	for area: Rect2i in _mended:
+		_keep(area)
+	_mended.clear()
+	if not shown:
+		shown = true
+		_dig()
+	else:
+		_print()
 
 
 # A number for every corner of a grid, as a picture for the shader.
@@ -1063,6 +1197,17 @@ static func _order_laps() -> Array[Vector2i]:
 			(near if absi(x) < 2 and y > -2 else far).append(Vector2i(x, y))
 	near.append_array(far)
 	return near
+
+
+static func _order_steps() -> Array[Vector2i]:
+	var steps: Array[Vector2i] = []
+	var most := int(BEHIND)
+	for y: int in range(-most, most + 1):
+		for x: int in range(-most, most + 1):
+			if Vector2(x, y).length() < BEHIND:
+				steps.append(Vector2i(x, y))
+	steps.sort_custom(func(one: Vector2i, other: Vector2i) -> bool: return one.length_squared() < other.length_squared())
+	return steps
 
 
 # Where a river could go: over low ground, away from the hills if there's room, and never straight for long. It runs across
