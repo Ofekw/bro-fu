@@ -106,6 +106,8 @@ const COMES := 0.18
 const OPENS := 0.06
 const POPS := 0.1
 const NEXT := 0.012
+# How long after a new map has come both people in a duel see what the other one brings along.
+const BRINGS := 0.2
 # How far in front of the fight all this hangs, and what the rest goes into a little further than that. Then how deep each step
 # of a letter is. A letter that turns away only gets a share of its depth, or it would reach into the fighters.
 const NEAR := 0.47
@@ -163,6 +165,11 @@ class Gift extends RefCounted:
 	var wide := 0.0
 	var own := 0.0
 	var size := 0.0
+	# How many pixels of the row beside their number there are before it, and how many the whole row takes. Then whether they've had
+	# it for a while, so there's no need to show where it goes.
+	var past := 0.0
+	var row := 0.0
+	var old := false
 	# Where its middle is on the screen, once it has looked for a place, and on which side of their number if it's beside that.
 	var at := Vector2.INF
 	var side := 1.0
@@ -182,6 +189,8 @@ var panel := Rect2()
 ## What it says about the map right now, or nothing.
 var word := ""
 var gifts: Array[Gift] = []
+# Whether it has already said on this map what people bring along.
+var _brought := false
 # Whether the picture still shows any of it.
 var _hangs := false
 var _shapes: Dictionary[String, Part] = {}
@@ -250,6 +259,7 @@ func clear() -> void:
 	word = ""
 	_cuts.clear()
 	gifts.clear()
+	_brought = false
 
 
 static func words_for(effect: int) -> String:
@@ -286,6 +296,10 @@ func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
 ## beside the stone over their head. Then its icon goes to its place there, or into them if it isn't kept.
 func give(id: int, icon: String, words: String, tone: Color, kept := true) -> void:
 	gifts.assign(gifts.filter(func(old: Gift) -> bool: return old.id != id))
+	_show(id, icon, words, tone, kept)
+
+
+func _show(id: int, icon: String, words: String, tone: Color, kept: bool) -> Gift:
 	var gift := Gift.new()
 	gift.id = id
 	gift.icon = icon
@@ -295,7 +309,31 @@ func give(id: int, icon: String, words: String, tone: Color, kept := true) -> vo
 	gift.own = 0.0 if _series.perks else 100.0 * Badge.ROOM[id] * OWNER + APART
 	gift.wide = gift.own + _width(icon) * ICON + APART + Letters.width(words, 100.0)
 	gift.size = (SMALL if _series.perks else minf(SIGN, LONG * 100.0 / gift.wide)) / 100.0
+	gift.row = gift.wide * gift.size
 	gifts.append(gift)
+	return gift
+
+
+# Before a duel goes on, each of the two sees what the other one carries, in a row beside their number. Whoever has nothing gets
+# something in that moment, and that shows anyway. With more people it would be too much to read.
+func _bring_along() -> void:
+	if _brought or _series.phase != Series.Phase.READY or _series.clock < BRINGS:
+		return
+	_brought = true
+	if not _series.perks or _series.players.size() != 2:
+		return
+	for id: int in _series.players:
+		if gifts.any(func(old: Gift) -> bool: return old.id == id):
+			continue
+		var row := 0.0
+		var signs: Array[Gift] = []
+		for perk: int in _series.perks.kits[id]:
+			signs.append(_show(id, _sign_of(perk), Perks.NAMES[perk], Look.PAPER, false))
+			signs[-1].old = true
+			signs[-1].past = row
+			row += signs[-1].wide * signs[-1].size + CLOSE * 2.0
+		for sign: Gift in signs:
+			sign.row = row
 
 
 ## Where the word about the map is on the screen, once it has found a place.
@@ -327,6 +365,7 @@ func tick(dt: float, eye: Vector3) -> void:
 	_arena = _series.arena
 	if _wanted:
 		_shape(_wanted.pop_back())
+	_bring_along()
 	if not word and not gifts and not _hangs:
 		return
 	if word:
@@ -731,17 +770,18 @@ func _hand_over(dt: float) -> void:
 	for gift: Gift in gifts.duplicate():
 		gift.age += dt
 		var over := gift.age - STAYS
-		if over >= (0.0 if still else FOLDS + LANDS) or not _fights(gift.id):
+		if over >= (0.0 if still or gift.old else FOLDS + LANDS) or not _fights(gift.id):
 			gifts.erase(gift)
 			continue
 		if _series.perks:
 			# It only changes sides where the screen ends.
 			var beside: Rect2 = tag.call(gift.id)
-			var room := gift.wide * gift.size + CLOSE
+			var room := gift.row + CLOSE
 			var fits := beside.end.x + room < Arena.SCREEN.x if gift.side > 0.0 else beside.position.x > room
 			if not fits:
 				gift.side = -gift.side
-			gift.at = Vector2((beside.end.x if gift.side > 0.0 else beside.position.x) + gift.side * (room + CLOSE) * 0.5, beside.get_center().y)
+			gift.at = Vector2((beside.end.x if gift.side > 0.0 else beside.position.x) \
+					+ gift.side * (gift.past + CLOSE + gift.wide * gift.size * 0.5), beside.get_center().y)
 		elif not gift.at.is_finite():
 			gift.at = _emptiest(Vector2(gift.wide, 100.0 * ICON) * gift.size * 0.5, gift.id)
 		var color: Color = Look.CREW[gift.id][0]

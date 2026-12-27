@@ -130,6 +130,7 @@ func _run() -> void:
 		_announcer(seats)
 	await _warning()
 	await _big_words()
+	_brought_along()
 	await _turn_ahead()
 	_falls_over()
 	_makes_way()
@@ -1786,6 +1787,50 @@ func _big_words() -> void:
 		herald.tick(STEP, eye)
 	if herald.word:
 		_fail("Once a round is decided, the big letters should go")
+
+
+# Before a duel goes on, everything the two of them carry stands in a row beside their number with its name, on the screen and clear of
+# the other one, and it goes as the fight begins. With more people it doesn't, because nobody could read that much in a second.
+func _brought_along() -> void:
+	const KITS := [["GIANT", "BOUNCE", "SPLIT"], ["HOOK"]]
+	for many: int in [2, 3]:
+		_fresh_3d(true)
+		Main.Bindings.swords = true
+		game.next_seed = 108
+		_key(KEY_ENTER)
+		_key(KEY_ENTER)
+		for id: int in many:
+			_pad(id, JOY_BUTTON_A)
+		_play()
+		_ticks(90)
+		var bout := game.series
+		var herald: Main.Ui.MatchHud.Herald = game.hud._match.herald
+		var marks: Main.Ui.MatchHud.Marks = game.hud._match.marks
+		for id: int in 2:
+			for perk: String in KITS[id]:
+				bout.perks.give(id, Series.Perks.NAMES.find(perk) as Series.Perks.Perk)
+		for id: int in range(1, many):
+			bout.fighters[id].hp = 0
+		for i: int in 240:
+			if bout.map == 2:
+				break
+			_ticks(1)
+		_ticks(40)
+		for id: int in 2:
+			var signs := herald.gifts.filter(func(gift: Herald.Gift) -> bool: return gift.id == id)
+			var says := signs.map(func(gift: Herald.Gift) -> String: return gift.words)
+			if bout.phase != Series.Phase.READY or bout.fighters.size() != many or says != (KITS[id] if many == 2 else []):
+				_fail("Before the second round, %d people should read %s beside P%d" % [bout.fighters.size(), says, id + 1])
+			for sign: Herald.Gift in signs:
+				var clear := not sign.box().intersects(marks._figure(bout.fighters[1 - id]))
+				for other: Herald.Gift in herald.gifts:
+					clear = clear and (other == sign or not other.box().intersects(sign.box()))
+				if not clear or not Rect2(Vector2.ZERO, Arena.SCREEN).encloses(sign.box()):
+					_fail("%s beside P%d should be on the screen and clear of everything else: %s" % [sign.words, id + 1, sign.box()])
+		_ticks(60)
+		if bout.phase != Series.Phase.PLAY or herald.gifts:
+			_fail("Once the fight is on, nothing of that should be left")
+	Main.Bindings.swords = false
 
 
 # In 3D, arrows at two edges of the screen say which way the rock is about to turn, clear of the fight. They fill
