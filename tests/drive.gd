@@ -12,7 +12,7 @@ const Powers = preload("res://game/powers.gd")
 const Hud = preload("res://game/hud.gd")
 const Perks = preload("res://game/perks.gd")
 const STEP := 1.0 / 60.0
-const SCHEMES := ["cpu", "late", "person", "guest", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
+const SCHEMES := ["cpu", "late", "person", "guest", "thumb", "push", "pilot", "rush", "guard", "kite", "wall", "sample", "idle", "surge", "tape"]
 const ROBOTS := ["cpu", "late", "person"]
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 const BUTTONS := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_DPAD_DOWN,
@@ -700,6 +700,8 @@ class Person extends Late:
 	# How often it slashes at somebody who comes close, and by how many seconds it gets the moment wrong.
 	const EAGER := 0.9
 	const TIMING := 0.08
+	# How many seconds until it slashes again.
+	const PAUSE := Vector2(0.4, 0.9)
 	# How often it presses Jump at the right moment when it falls into a pit.
 	const KIPS := 0.5
 
@@ -711,6 +713,7 @@ class Person extends Late:
 		super(key, id)
 		_habits.eager = EAGER
 		_habits.timing = TIMING
+		_habits.set(&"pause", PAUSE) # capture.py plays older versions with this file too, and they don't have it.
 		_habits.kips = KIPS
 
 
@@ -925,6 +928,9 @@ class Gate extends Node:
 			get_viewport().set_input_as_handled()
 
 
+var _swings := preload("res://tests/zz_swings.gd").new()
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -1082,10 +1088,11 @@ func _run() -> void:
 	for id: int in styles.size():
 		match styles[id]:
 			"late": game._brains[id] = Late.new(key, id)
-			"person", "guest": game._brains[id] = Person.new(key, id)
+			"person", "guest", "thumb", "push": game._brains[id] = Person.new(key, id)
 		# Computers go easy on people, so tell them who stands in for one.
 		match_now.controls.seats[id].set(&"used", styles[id] != "cpu")
 	match_now.event.connect(_event)
+	_swings.styles = styles
 	print(JSON.stringify({"event":"start", "seed":key, "mode":rules, "seats":styles, "mixed":mixed}))
 	for id: int in mini(kits.size(), styles.size()):
 		for perk: int in kits[id]:
@@ -1096,7 +1103,7 @@ func _run() -> void:
 			var id := body.id
 			if styles[id] in ROBOTS:
 				continue
-			if styles[id] in ["pilot", "guest"]:
+			if styles[id] in ["pilot", "guest", "thumb", "push"]:
 				_pilot(body, match_now)
 				continue
 			var next := 0
@@ -1111,7 +1118,13 @@ func _run() -> void:
 				if (held[id] ^ next) & (1 << bit):
 					_send(id, bit, bool(next & (1 << bit)))
 			held[id] = next
+		if replay and match_now.phase == Series.Phase.PLAY and match_now.freeze > 0.0001:
+			# The game doesn't ask computers for anything while the picture stands still, and on the other version it may not have.
+			for body: Fighter in match_now.fighters:
+				if body.hp > 0 and match_now.controls.seats[body.id].source == Controls.CPU:
+					game._brains[body.id].drive(STEP, match_now, body, match_now.controls.seats[body.id])
 		game.tick(STEP)
+		_swings.tick(frame, match_now)
 		if match_now.phase == Series.Phase.PLAY:
 			peak = maxi(peak, match_now.pulses.size())
 			_note_crowd(match_now)
@@ -1209,6 +1222,7 @@ func _spot(id: int, at: Vector2, tall: float) -> Dictionary:
 func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 	var match_now := game.series
 	totals[kind] = totals.get(kind, 0) + 1
+	_swings.note(frame, match_now, kind, actor, target, data)
 	if ledger:
 		ledger.note(frame, match_now, kind, actor, target, at, data)
 	if kind == &"go":
@@ -1251,6 +1265,8 @@ func _event(kind: StringName, actor: int, target: int, at: Vector2, data: int) -
 			report.cells = data
 		if kind in [&"prize", &"perk", &"unperk"]:
 			report.perk = Perks.NAMES[data]
+		if kind == &"touch":
+			report.kills = bool(data)
 		if kind == &"disarm":
 			report.how = [&"slash", &"sword", &"blast"][data]
 		if kind == &"recall":
@@ -1315,13 +1331,19 @@ func _pilot(body: Fighter, bout: Series) -> void:
 	elif bout.phase != Series.Phase.PLAY:
 		seat.release()
 	elif body.hp > 0 or body.head or body.get(&"grave") or picks or (bout.has_method(&"bro") and bout.call(&"bro", body.id)):
+		if styles[body.id] in ["thumb", "push"]:
+			seat.motion(Vector2.ZERO, false)
 		game._brains[body.id].drive(STEP, bout, body, seat)
-		if styles[body.id] == "guest" and seat.pressed & Controls.DODGE and seat.bearing:
+		if styles[body.id] == "push" and (seat.pressed & Controls.ATTACK or seat.held & Controls.THROW) and seat.aim:
+			for key: int in [Controls.LEFT, Controls.RIGHT]:
+				seat.button(key, false)
+			seat.motion(Vector2.from_angle(snappedf(seat.aim.angle(), PI / 4.0)), false)
+		if styles[body.id] in ["guest", "thumb", "push"] and seat.pressed & Controls.DODGE and seat.bearing:
 			# A pad dashes the way it's pushed. Only a computer can say where to without that.
 			for key: int in [Controls.LEFT, Controls.RIGHT]:
 				seat.button(key, false)
 			seat.motion(seat.bearing, false)
-		if seat.source >= 0 and bout.rules.get(&"swords"):
+		if seat.source >= 0 and bout.rules.get(&"swords") and styles[body.id] not in ["thumb", "push"]:
 			# It points with the right stick. Without that it would only ever slash the way it runs.
 			_aim(body.id, seat.aim)
 	elif styles[body.id] == "guest":

@@ -1,0 +1,40 @@
+{
+ "on": "linux",
+ "minutes": 30,
+ "commands": [
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "four-hold",
+   "guest,cpu,guest,cpu",
+   "1",
+   "601",
+   "640"
+  ],
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "duel-hold",
+   "person,cpu",
+   "1",
+   "601",
+   "660"
+  ],
+  [
+   "python",
+   "tests/zz_many.py",
+   "godot",
+   "OUT",
+   "crack-hold",
+   "person,cpu",
+   "2",
+   "601",
+   "630"
+  ]
+ ],
+ "revs": {}
+}

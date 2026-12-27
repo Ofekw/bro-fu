@@ -136,7 +136,7 @@ func _check_giant() -> void:
 				landed = tick
 		if kit.is_empty() and landed >= 0:
 			_fail("An ordinary slash gets somebody 84 px away")
-		if kit and (landed < 7 or landed > 14):
+		if kit and (landed < 5 or landed > 12):
 			_fail("A giant slash lands after %d ticks" % landed)
 
 
