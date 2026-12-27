@@ -247,16 +247,23 @@ def draw(project, seed, light, last, things, chosen, folder):
     plan = {"warm": 4, "stills": {str(entry["tick"]): "" for entry in draws}, "sheets": [], "clip": None, "draws": draws}
     path = folder / "plan.json"
     path.write_text(json.dumps(plan), encoding="utf-8")
-    # It happens once in a few dozen times, so twice in a row is no accident.
     for after in ("so it's drawn again", "even the second time, so have a look at it yourself"):
         match = play(project, seed, light, chosen, ("--audio-driver", "Dummy", "--fixed-fps", "60", "--disable-vsync"), [f"--plan={path}"], 2400)
-        if not any(event["event"] == "unlit" for event in match["events"]):
+        missing = [entry["raw"] for entry in draws if not Path(entry["raw"]).exists()]
+        if missing:
+            raise Problem(f"Seed {seed} by {light} was drawn without {len(missing)} of {len(draws)} pictures.")
+        if not miscolored([load(folder / f"{last - SPAN + i * STEP}-.rgb") for i in range(FRAMES)]):
             break
         print(f"Seed {seed} by {light} came out in false colors, {after}.", flush=True)
-    missing = [entry["raw"] for entry in draws if not Path(entry["raw"]).exists()]
-    if missing:
-        raise Problem(f"Seed {seed} by {light} was drawn without {len(missing)} of {len(draws)} pictures.")
     return match, len(draws)
+
+
+def miscolored(pictures):
+    """Whether a run went wrong. Once in a few hundred times the graphics card reads the map's rock where the light should be that
+    all the 3D shaders share. Then all of the rock is pitch black or bright yellow, and in an honest picture hardly anything is."""
+    shot = np.stack(pictures)
+    red, green, blue = (shot[..., i] for i in range(3))  # ... stands for all the axes before the last one.
+    return (shot.max(axis=-1) < 24).mean() > 0.02 or ((red > 235) & (green > 200) & (blue < 150)).mean() > 0.06
 
 
 def load(path):
