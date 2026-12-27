@@ -94,6 +94,7 @@ func _initialize() -> void:
 	_check_rockfall()
 	_check_perks()
 	_check_disarm()
+	_check_loose()
 	_check_buttons()
 	Bindings.swords = false
 	_game = null
@@ -517,6 +518,21 @@ func _check_disarm() -> void:
 	if "ko 1>0 sword" not in _said:
 		_fail("A sword that's sent back doesn't get whoever threw it: %s" % [_said])
 	_disarms = false
+
+
+# A lost sword starts clear of the body it comes from, so that their hand is plainly empty. Beside a wall it stays out of it.
+func _check_loose() -> void:
+	for wall: bool in [false, true]:
+		_pair(300)
+		var body := _game.fighters[0]
+		if wall:
+			Stage.rock(_game.arena, Vector2(504, Stage.FLOOR - 80), Vector2(560, Stage.FLOOR))
+		_game._lose_sword(body, _game.fighters[1], Vector2.LEFT)
+		var off := _game.arena.delta(body.center(), body.sword.pos)
+		if wall and _game.arena.ground.hits(Rect2(body.sword.pos, Vector2.ZERO).grow(2)):
+			_fail("A sword lost beside a wall starts in the rock, at %s from them" % off)
+		elif not wall and (off.x < 20 or off.y > -20):
+			_fail("A lost sword starts at %s from them, not clear of their body" % off)
 
 
 # The buttons the user chose: A jumps, B and both bumpers slash, X dashes, Y and both triggers throw. The left stick moves

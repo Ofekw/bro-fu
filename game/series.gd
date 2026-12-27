@@ -76,6 +76,8 @@ const PARRY_ROOM := 110.0
 # How fast a sword flies out of somebody's hand: past whoever did it, and up.
 const LOSS := Vector2(280, 460)
 const DISARM_LOSS := Vector2(280, 720)
+# It starts this far from their middle: towards whoever did it, and up.
+const LOOSE := Vector2(24, 26)
 # A throw from a gamepad turns this far towards a rival, in radians.
 const THROW_HELP := 0.2
 
@@ -1622,9 +1624,16 @@ func _disarm(sword: Sword, rival: Fighter, by: Fighter, means: StringName, way: 
 	return hit
 
 
-# It flies out of their hand and over whoever knocked them this way, so they have to get past them to fetch it.
+# It flies out of their hand and over whoever knocked them this way, so they have to get past them to fetch it. It
+# starts clear of their body, point up, so anyone can see at once that their hand is empty.
 func _lose_sword(body: Fighter, by: Fighter, way: Vector2, push := LOSS) -> void:
-	_knock_away(body.sword, body.center(), -way if way.x or arena.lies else Vector2(by.facing if by else 1.0, 0), push)
+	var back := -way if way.x or arena.lies else Vector2(by.facing if by else 1.0, 0)
+	var out := back * LOOSE.x if arena.lies else Vector2(signf(back.x) * LOOSE.x, -LOOSE.y * arena.down)
+	var rock := arena.shot_cover(body.center(), out, 2.0)
+	if arena.lies:
+		body.sword.over = Slopes.HAND + LOOSE.y
+	body.sword.way = out.orthogonal().normalized() * signf(out.x if out.x else 1.0) * arena.down
+	_knock_away(body.sword, arena.wrap_point(body.center() + out * clampf(rock.fraction - 0.1, 0.0, 1.0)), back, push)
 
 
 # It goes to that side and up. While the canyon lies on its back it goes any way along the ground, and not as high.
