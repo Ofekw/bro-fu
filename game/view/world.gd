@@ -231,6 +231,8 @@ func _topple(seen: Rect2) -> void:
 		_near.transform = _fall.leaning()
 		_near.spread(true)
 		_near.cut_loose(seen.position.x, seen.end.x, Vector2(seen.position.x, seen.end.x), false, _fall.grown)
+		# Its front turns to the sun and its undersides to the viewer, so by the time it's down they're what they are there.
+		_near.lay(clampf((rad_to_deg(_fall.over) - 2.0) / 58.0, 0.0, 1.0))
 		_boulders.transform = _near.transform
 
 

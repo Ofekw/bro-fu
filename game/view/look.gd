@@ -259,9 +259,9 @@ const DAY := {
 		"shadow": Color(0.62, 0.45, 0.58),
 		"haze": Color("f9c9b0"),
 	},
-	# What flies up as it lands. Each has its colour and the one of its dark side.
+	# What flies up as it lands: dust from the light down into the shade, and stones, each with the colour of its dark side.
 	"slam": {
-		"dust": [Color("ffe3b4"), Color("eea67c")],
+		"dust": [Color("fff4dc"), Color("fbc79a"), Color("bf7fbe")],
 		"stones": [[Color("e2407a"), Color("9c1c74")], [Color("fd8426"), Color("c4443c")], [Color("a8329c"), Color("5c1c84")]],
 	},
 }
@@ -387,14 +387,14 @@ const NIGHT := {
 		"lift": Color(0.0, 0.0, 0.08),
 		"gleam": Vector3(1.2, 1.2, 1.14),
 		"dim": Vector3(0.72, 0.68, 0.84),
-		"water": Color("170e5a"),
-		"shallow": Color("24167a"),
-		"glint": Color("6a58c8"),
+		"water": Color("4326a8"),
+		"shallow": Color("21137a"),
+		"glint": Color("8e68e0"),
 		"shadow": Color(0.36, 0.3, 0.6),
 		"haze": Color("4a1694"),
 	},
 	"slam": {
-		"dust": [Color("8f5ce0"), Color("4320a8")],
+		"dust": [Color("a98aec"), Color("6f48c8"), Color("341d96")],
 		"stones": [[Color("8c1478"), Color("4a0c64")], [Color("4a3fc8"), Color("241c8c")], [Color("a84cc0"), Color("5c1c94")]],
 	},
 }
@@ -463,6 +463,11 @@ static func blow() -> ShaderMaterial:
 	return _material(&"blow", "res://game/view/blow.gdshader")
 
 
+# Dust that bursts up, in three tones of its own.
+static func puffs() -> ShaderMaterial:
+	return _material(&"puffs", "res://game/view/puffs.gdshader")
+
+
 # The light round a shot.
 static func glow() -> ShaderMaterial:
 	return _material(&"glow", "res://game/view/glow.gdshader")
@@ -498,6 +503,8 @@ static func apply(next: Dictionary) -> void:
 		ink.set_shader_parameter(&"hot", HOT)
 		ink.set_shader_parameter(&"ink", INK)
 		ink.set_shader_parameter(&"neon", hour.neon)
+	for i: int in 3:
+		puffs().set_shader_parameter([&"pale", &"plain", &"deep"][i], hour.slam.dust[i])
 	glow().set_shader_parameter(&"halo", HALO)
 	glow().set_shader_parameter(&"glow", hour.glow)
 	var bands := _cake(hour.far_rock, hour.far_seams, TEXELS, TEXELS / LAYERS, 11, DAY.tones)
@@ -526,6 +533,21 @@ static func blend(name: String, to: Dictionary, share: float) -> Variant:
 	if own is Array:
 		return range(own.size()).map(func(i: int) -> Color: return own[i].lerp(to[name][i], share))
 	return lerp(own, to[name], share)
+
+
+# The colours of the lying canyon the way shaders take them, by name.
+static func lying() -> Dictionary[StringName, Variant]:
+	var all: Dictionary[StringName, Variant] = {}
+	for name: StringName in hour.lying:
+		var value: Variant = hour.lying[name]
+		if value is Array:
+			var layers := PackedVector4Array()
+			for layer: Color in value:
+				layers.append(Vector4(layer.r, layer.g, layer.b, layer.a))
+			value = layers
+		all[name] = value
+	all[&"sunny"] = (hour.lying.sunny as Vector3).normalized()
+	return all
 
 
 # The layers of one map's own rock, from the top of the map down, one texel to the pixel. Starts

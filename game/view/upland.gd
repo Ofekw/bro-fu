@@ -222,16 +222,9 @@ func flow(dt: float) -> void:
 
 ## In the colours of the hour.
 func dress() -> void:
-	var hour: Dictionary = Look.hour.lying
-	for name: StringName in hour:
-		var value: Variant = hour[name]
-		if value is Array:
-			var layers := PackedVector4Array()
-			for layer: Color in value:
-				layers.append(Vector4(layer.r, layer.g, layer.b, layer.a))
-			value = layers
-		_ink.set_shader_parameter(name, value)
-	_ink.set_shader_parameter(&"sunny", (hour.sunny as Vector3).normalized())
+	var colors := Look.lying()
+	for name: StringName in colors:
+		_ink.set_shader_parameter(name, colors[name])
 
 
 func _start() -> void:
@@ -882,3 +875,4 @@ func _show_river() -> void:
 	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RF, far.to_byte_array())
 	image.convert(Image.FORMAT_RH)
 	_ink.set_shader_parameter(&"banks", ImageTexture.create_from_image(image))
+	_ink.set_shader_parameter(&"stream", Vector2(_flow.sign()))

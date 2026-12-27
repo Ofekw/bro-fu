@@ -28,6 +28,7 @@ uniform vec4 pits[4]; // the same for the walls of a hole, as a share of how dee
 uniform vec3 water : source_color;
 uniform vec3 shallow : source_color;
 uniform vec3 glint : source_color; // the ripples on it
+uniform vec2 stream; // which way it runs
 uniform float time; // in seconds
 uniform vec4 rings[10]; // where somebody has run through it: where, how wide the ring is by now and how much of it is left
 uniform vec4 shades[12]; // who has a shadow: where, how wide and how dark
@@ -60,19 +61,24 @@ vec3 pit(float share, float soft) {
 	return color;
 }
 
-// Short strokes of light on the water. Each one comes, drifts along a little and goes.
-float ripple(vec2 spot, float blur) {
-	vec2 count = floor(extent / vec2(116.0, 34.0)) * 2.0;
-	vec2 cell = spot / extent * count;
-	cell.x += 0.5 * mod(floor(cell.y), 2.0);
-	vec2 which = mod(floor(cell), count);
-	float dice = fract(sin(which.x * 12.9898 + which.y * 78.233) * 43758.5453);
-	float age = fract(time * 0.16 + dice * 7.0);
-	vec2 off = (fract(cell) - 0.5) * extent / count;
-	off -= vec2((dice - 0.5) * 18.0 + (age - 0.5) * 16.0, (fract(dice * 13.0) - 0.5) * 7.0);
-	float wide = 17.0 * sin(PI * age) + 0.01;
-	float thin = 1.3 * (1.0 - off.x * off.x / (wide * wide));
-	return smoothstep(-blur, blur, thin - abs(off.y)) * step(0.35, fract(dice * 5.0));
+float dice(vec2 cell, vec2 count) {
+	return fract(sin(dot(mod(cell, count), vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// Soft spots all over the map that are about this far apart, from 0 to 1.
+float spots(vec2 at, float apart) {
+	vec2 count = floor(extent / apart);
+	vec2 cell = at / extent * count;
+	vec2 from = floor(cell);
+	vec2 share = smoothstep(0.0, 1.0, cell - from);
+	return mix(mix(dice(from, count), dice(from + vec2(1.0, 0.0), count), share.x),
+			mix(dice(from + vec2(0.0, 1.0), count), dice(from + vec2(1.0, 1.0), count), share.x), share.y);
+}
+
+// A stroke of light that follows the bank and gets thin at both ends, wherever such a spot drifts along there.
+float stroke(float off, float spot, float blur) {
+	float wide = smoothstep(0.5, 0.8, spot);
+	return smoothstep(-blur, blur, wide * 1.6 - off) * smoothstep(0.0, 0.3, wide);
 }
 
 void vertex() {
@@ -87,11 +93,12 @@ void vertex() {
 
 void fragment() {
 	float tone = own.x - 0.5;
-	if (away.x > reach + tone * 120.0) {
+	// It gets there facet by facet, but the first map ends as straight as the rock does.
+	if (away.x > reach + tone * min(reach * 0.6, 120.0)) {
 		discard;
 	}
 	float tall = own.y;
-	float hill = place.z - tall;
+	float hill = (place.z - tall) * swell;
 	int what = int(own.z + 0.5);
 	float cliff = float(what & 1);
 	float dug = float(what > 1);
@@ -103,10 +110,15 @@ void fragment() {
 	float edge = fwidth(river) * 0.7 + 0.001;
 	float dry = max(smoothstep(9.0, 12.0, tall), smoothstep(18.0, 24.0, place.z));
 	level *= mix(0.9, 1.0, max(smoothstep(1.32 - edge, 1.32 + edge, river), dry));
-	vec3 wet = mix(water, shallow, smoothstep(0.7 - edge, 0.7 + edge, river + 0.1 * sin(place.x * 0.05 + 1.7 * sin(place.y * 0.031))));
+	float flood = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, river)) * (1.0 - dry);
+	vec3 wet = water;
 	float blur = fwidth(place.y) * 0.7 + 0.001;
-	if (river < 1.0) {
-		float light = ripple(place.xy, blur);
+	if (flood > 0.0) {
+		float bent = river + 0.3 * (spots(place.xy, 58.0) - 0.5);
+		wet = mix(water, shallow, smoothstep(0.62 - edge, 0.62 + edge, bent));
+		vec2 drift = place.xy - stream * time * 9.0;
+		float light = max(stroke(abs(bent - 0.8) * blur / edge, spots(drift, 41.0), blur),
+				0.6 * stroke(abs(bent - 0.42) * blur / edge, spots(drift + 71.0, 53.0), blur));
 		for (int i = 0; i < 10; i++) {
 			if (rings[i].w > 0.0) {
 				vec2 off = place.xy - rings[i].xy;
@@ -117,8 +129,8 @@ void fragment() {
 		}
 		wet = mix(wet, glint, light * smoothstep(0.98, 0.86, river));
 	}
-	level = mix(wet, level, max(smoothstep(1.0 - edge, 1.0 + edge, river), dry));
-	level = mix(level, bed, dug) * (1.0 + tone * 0.05);
+	// Water is flat, so no facet shows in it.
+	level = mix(mix(level, bed, dug) * (1.0 + tone * 0.05), wet, flood);
 
 	float crest = own.w > 0.0 ? max(own.w, 14.0) : 40.0;
 	float front = kind.r;
@@ -133,7 +145,8 @@ void fragment() {
 	float sun = dot(normalize(slant + cut), sunny);
 	// The sides of a hill are all in the sun, but some more than others.
 	float turned = sun - sunny.z;
-	color *= mix(turned > 0.0 ? mix(vec3(1.0), gleam, min(turned / 0.14, 1.0)) : mix(vec3(1.0), dim, min(turned / -0.3, 1.0)), vec3(1.0), cliff);
+	vec3 light = turned > 0.0 ? mix(vec3(1.0), gleam, min(turned / 0.14, 1.0)) : mix(vec3(1.0), dim, min(turned / -0.3, 1.0));
+	color *= mix(vec3(1.0), light, (1.0 - cliff) * (1.0 - flood) * swell);
 	float facing = mix(1.0, smoothstep(0.05, 0.75, sun), cliff);
 	// Whatever cliff is higher than the way to the light is in it.
 	float hidden = -8.0;

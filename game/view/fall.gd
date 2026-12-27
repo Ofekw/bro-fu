@@ -18,8 +18,11 @@ const Upland = preload("res://game/view/upland.gd")
 const UNIT := 32.0
 const QUARTER := PI * 0.5
 # When the rock lands and when the eye sets off, as shares of the fall.
-const SLAM := 0.42
-const CLIMB := 0.2
+const SLAM := 0.5
+const CLIMB := 0.3
+# How far it jumps back up as it lands, and how long that takes.
+const BOUNCE := 0.024
+const SETTLES := 0.13
 # For getting up: by when the eye is down again, and from when to when the rock goes up.
 const SUNK := 0.6
 const HEAVE := 0.45
@@ -114,8 +117,11 @@ func tick(flat: Overlay, dt: float) -> void:
 		over = QUARTER * (cosh(3.0 * minf(share / SLAM, 1.0)) - 1.0) / (cosh(3.0) - 1.0)
 		climb = QUARTER * smoothstep(CLIMB, 1.0, share)
 		lies = share >= SLAM
+		if lies:
+			over -= BOUNCE * sin(PI * minf((share - SLAM) / SETTLES, 1.0))
 		grown = smoothstep(0.7 * SLAM, 0.15 * SLAM, share)
-		laps = lerpf(1.0, FAR, smoothstep(SLAM, SLAM + 0.17, share))
+		# The dust along its far edge hides how the ground goes on behind it.
+		laps = lerpf(1.0, FAR, smoothstep(SLAM + 0.04, SLAM + 0.25, share))
 	else:
 		climb = QUARTER * (1.0 - smoothstep(0.0, SUNK, share))
 		lies = share < HEAVE
@@ -144,7 +150,7 @@ func tick(flat: Overlay, dt: float) -> void:
 		if not flat.still:
 			_wade(series.fighters)
 			_upland.flow(dt)
-	_slam.tick(dt, _upland.transform if lies else leaning(), _rise, _nearer, lerpf(0.45, 1.0, smoothstep(0.3, 1.2, over - climb)))
+	_slam.tick(dt, _upland.transform if lies else leaning(), _rise, _nearer)
 
 
 ## How the rock stands by now, as the eye sees it: leaning back about the lower edge of the map.

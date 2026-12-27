@@ -180,18 +180,48 @@ static func puff() -> ArrayMesh:
 	return form.mesh()
 
 
-# A cloud of dust that rolls along to the right, with its biggest lump ahead. It has a radius of about 1.
-static func billow() -> ArrayMesh:
-	var form := Form.new()
-	# Where the middle of each lump is, and how big it is.
-	var lumps: PackedVector4Array = [Vector4(0.3, 0, 0, 0.62), Vector4(-0.26, 0.26, 0.04, 0.5), Vector4(-0.24, -0.3, -0.02, 0.44),
-		Vector4(0.02, 0.04, 0.36, 0.46), Vector4(-0.78, -0.02, 0, 0.32)]
+# A plume of dust 1 long that bursts out of its foot, which is at 0. It's made of lumps, and for puffs.gdshader each of
+# them knows its middle and when it goes: those at the foot first and the head last.
+static func plume() -> ArrayMesh:
+	const BIG := 0.12
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 3
+	# The middle of each lump and how big it is.
+	var lumps := PackedVector4Array()
+	var goes := PackedFloat32Array()
+	# How many of them lie round the middle, how far along it, how far out from it and how big they are.
+	for ring: Vector4 in [Vector4(1, 0.07, 0, 0.07), Vector4(1, 0.19, 0.02, 0.1), Vector4(2, 0.33, 0.06, 0.12), Vector4(3, 0.5, 0.11, 0.15),
+			Vector4(4, 0.67, 0.15, 0.17), Vector4(4, 0.83, 0.1, 0.16), Vector4(1, 0.95, 0, 0.13)]:
+		var start := dice.randf() * TAU
+		for i: int in int(ring.x):
+			var out := Vector2.from_angle(start + TAU * (i + dice.randf_range(-0.2, 0.2)) / ring.x) * ring.z
+			lumps.append(Vector4(ring.y + dice.randf_range(-0.04, 0.04), out.x, out.y, ring.w * dice.randf_range(0.85, 1.15)))
+			goes.append(clampf(0.15 + 0.6 * ring.y + dice.randf_range(-0.08, 0.08), 0.1, 0.7))
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i: int in lumps.size():
-		var middle := Vector3(lumps[i].x, lumps[i].y, lumps[i].z)
-		var ball := Shape.sphere(1, 0.14, i + 1)
+		var lump := lumps[i]
+		var middle := Vector3(lump.x, lump.y, lump.z)
+		var ball := Shape.sphere(1 if lump.w > BIG else 0, 0.12, i + 1)
+		tool.set_color(Color(lump.x, 0, 0))
+		tool.set_uv(Vector2(lump.x, lump.y))
+		tool.set_uv2(Vector2(lump.z, goes[i]))
 		for j: int in range(0, ball.size(), 3):
-			form.tri(middle + ball[j] * lumps[i].w, middle + ball[j + 1] * lumps[i].w, middle + ball[j + 2] * lumps[i].w, Layer.OWNER)
-	return form.mesh()
+			# What lies inside a lump that stays for longer never shows.
+			var hidden := false
+			for k: int in lumps.size():
+				if goes[k] > goes[i] and lumps[k].w > BIG and not hidden:
+					var other := Vector3(lumps[k].x, lumps[k].y, lumps[k].z) - middle
+					var size := lumps[k].w * 0.9
+					hidden = other.distance_to(ball[j] * lump.w) < size and other.distance_to(ball[j + 1] * lump.w) < size \
+							and other.distance_to(ball[j + 2] * lump.w) < size
+			if hidden:
+				continue
+			for n: int in 3:
+				tool.set_normal(ball[j + n])
+				tool.add_vertex(middle + ball[j + n] * lump.w)
+	tool.index()
+	return tool.commit()
 
 
 # A splinter of the floor.

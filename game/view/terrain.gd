@@ -53,6 +53,8 @@ const LEVEL := 0.55
 const EVERYWHERE := Vector2(-1000000, 1000000)
 # The same for its rows, then the stretch in the middle that's left out.
 const WHOLE := Vector4(-1000000, 1000000, 0, 0)
+# What it takes from the colours of the lying canyon.
+const LYING: Array[StringName] = [&"low", &"top", &"side", &"far", &"lip", &"bands", &"pits", &"sunny", &"shady", &"shade", &"lift"]
 
 static var _faces: Dictionary[Vector3, ArrayMesh] = {}
 
@@ -216,6 +218,9 @@ func show_side(arena: Arena, ground: Ground = null, platforms: Array[Arena.Platf
 	}
 	for key: StringName in values:
 		paint.set_shader_parameter(key, values[key])
+	var lying := Look.lying()
+	for key: StringName in LYING:
+		paint.set_shader_parameter("lying_" + key, lying[key])
 
 
 ## Whether this is the side it shows.
@@ -260,6 +265,11 @@ func light_up(share: float) -> void:
 	paint.set_shader_parameter(&"bare", share)
 
 
+## How far it has turned into what it looks like when the canyon lies on its back.
+func lay(share: float) -> void:
+	paint.set_shader_parameter(&"lies", share)
+
+
 ## Whether the front goes on for another map to either side.
 func spread(wide: bool) -> void:
 	for wing: MeshInstance3D in _wings:
@@ -271,6 +281,7 @@ func rest() -> void:
 	transform = Transform3D.IDENTITY
 	cut(EVERYWHERE.x, EVERYWHERE.y)
 	light_up(0.0)
+	lay(0.0)
 	spread(false)
 
 

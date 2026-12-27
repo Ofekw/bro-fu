@@ -29,6 +29,9 @@ const float FRONT = 0.36;
 const float RELIEF = 0.45;
 // How far below its edge the front catches the shade of it, in pixels.
 const float SHADE = 16.0;
+// How high the rock is when the canyon lies on its back, in pixels, and how deep it is while it stands.
+const float TALL = 40.0;
+const float DEEP = 2.09;
 
 uniform sampler2D cells : filter_linear, repeat_enable; // r is rock, g its kind, b the back of a cave
 uniform sampler2D strata : filter_linear, repeat_enable; // alpha marks what glows by itself
@@ -48,6 +51,18 @@ uniform float bare; // how far the rock has come out into plain light, while the
 uniform vec4 shady; // what bare rock leans towards by its alpha where it's turned away from the light
 uniform vec4 sunny; // and where it's lit
 uniform vec2 upright; // how layers that stand on end change across the map, and what they start from: 0 if they lie flat
+uniform float lies; // how far the rock has taken on the colours of the canyon on its back, which are the ones in upland.gdshader
+uniform vec3 lying_low : source_color;
+uniform vec3 lying_top : source_color;
+uniform vec3 lying_side : source_color;
+uniform vec3 lying_far : source_color;
+uniform vec4 lying_lip : source_color;
+uniform vec4 lying_bands[5];
+uniform vec4 lying_pits[4];
+uniform vec3 lying_sunny;
+uniform vec3 lying_shady;
+uniform vec3 lying_shade : source_color;
+uniform vec3 lying_lift : source_color;
 
 varying vec3 spot; // in map pixels, and how far behind the fight
 varying float high; // in the layers, but for what changes across the map
@@ -59,10 +74,56 @@ varying flat vec3 gain;
 varying flat vec3 lift;
 varying vec4 lamp; // the light of whatever burns near by
 varying vec3 stand; // where that is in the world
+varying flat vec3 slant; // which way it looks: right, up the map and towards the viewer
 
 // How far the layers sag, which goes round with the map.
 float sag(float share) {
 	return abs(fract(share * 3.0) * 2.0 - 1.0) * 4.0 + abs(fract(share * 8.0 + 0.3) * 2.0 - 1.0) * 2.0;
+}
+
+// The layers of a cliff, and those of a wall somebody has blasted.
+vec3 lying_layer(float tall, float soft) {
+	vec3 color = lying_bands[0].rgb;
+	for (int i = 1; i < 5; i++) {
+		color = mix(color, lying_bands[i].rgb, smoothstep(-soft, soft, tall - lying_bands[i - 1].a));
+	}
+	return color;
+}
+
+vec3 lying_pit(float share, float soft) {
+	vec3 color = lying_pits[0].rgb;
+	for (int i = 1; i < 4; i++) {
+		color = mix(color, lying_pits[i].rgb, smoothstep(-soft, soft, share - lying_pits[i - 1].a));
+	}
+	return color;
+}
+
+// What the rock looks like once the canyon lies on its back: the front is the high ground then, the backs of the caves
+// are the low ground and the walls between them are cliffs.
+vec3 lying(vec3 at, vec3 way, vec3 what, float tall, float soft) {
+	float tone = fract(dot(way, vec3(173.3, 317.7, 71.9))) - 0.5;
+	vec3 color = (what.z < 1.5 ? lying_top : lying_low) * (1.0 + tone * 0.05);
+	float facing = 1.0;
+	if (what.z < 0.5) {
+		way.xy = normalize(way.xy + 0.0001);
+		float front = smoothstep(0.3, 0.42, -way.y);
+		color = mix(mix(lying_side, lying_far, smoothstep(0.42, 0.54, way.y)), lying_layer(tall, soft), front);
+		color = mix(color, lying_lip.rgb, smoothstep(-soft, soft, tall - TALL + lying_lip.a) * front);
+		if (what.x > 7.5) {
+			color = lying_pit(tall / TALL, soft / TALL);
+		}
+		color *= 1.0 + tone * 0.1;
+		facing = smoothstep(0.05, 0.75, dot(normalize(vec3(way.xy, 0.55)), lying_sunny) + tone * 0.2);
+	}
+	// Whatever cliff is higher than the way to the light is in it. They start a little inside the edge of the rock.
+	float hidden = -8.0;
+	for (int i = 1; i <= 7; i++) {
+		float ahead = float(i) * 13.0;
+		float rock = textureLod(cells, (at.xy + lying_shady.xy * ahead - origin) / extent, 0.0).r;
+		hidden = max(hidden, TALL * rock - tall - (ahead + 24.0) * lying_shady.z);
+	}
+	facing *= mix(1.0, 0.36, smoothstep(2.0, 4.0, hidden));
+	return color * mix(lying_shade, vec3(1.0), facing) + lying_lift * (1.0 - facing);
 }
 
 void vertex() {
@@ -79,6 +140,12 @@ void vertex() {
 		VERTEX.z += (UV2.y - 1.0) * bare;
 	}
 	spot = vec3((VERTEX.x + lap) * PIXELS, -VERTEX.y * PIXELS, -VERTEX.z);
+	slant = NORMAL;
+	if (lies > 0.0) {
+		// It ends up as high as the lying ground is there, and without the ridge along its edge.
+		float past = VERTEX.z + FRONT;
+		VERTEX.z = past * mix(1.0, past < 0.0 ? TALL / PIXELS / DEEP : 0.0, smoothstep(0.0, 1.0, lies)) - FRONT;
+	}
 	kind = vec3(floor(UV.x + 0.001), fract(UV.x + 0.001) * 2.0, 0.0);
 	if (UV.x < -30.0) {
 		kind = vec3(-31.0 - UV.x, 0.0, 3.0);
@@ -199,4 +266,14 @@ void fragment() {
 	float takes = front ? gloom : 1.0;
 	ALBEDO = mix(mix(lit, lamp_mix(lit, lamp), takes), lamp_run(lit, lamp),
 		max(smoothstep(0.0, 0.45, glow), cover * shade.a));
+	if (lies > 0.0) {
+		float tall = TALL * (1.0 - clamp((spot.z - FRONT) / DEEP, 0.0, 1.0));
+		vec3 next = lying(spot, slant, kind, tall, fwidth(tall) * 0.7 + 0.001);
+		// Facets go one after another, undersides first because they face the viewer first. Halfway between the blue of
+		// the shade and the colours of the sun lies mud, so that way leads through magenta.
+		float order = slant.y < -0.3 ? 0.0 : 0.2 + 0.8 * fract(sin(dot(slant, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		float turned = smoothstep(0.0, 0.2, lies * 1.2 - order);
+		vec3 between = front ? mix(ALBEDO, next, 0.5) : lying_bands[4].rgb;
+		ALBEDO = mix(mix(ALBEDO, between, turned), mix(between, next, turned), turned);
+	}
 }
