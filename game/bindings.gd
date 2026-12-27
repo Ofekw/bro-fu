@@ -165,6 +165,15 @@ func clear(side: int, row: int, slot: int) -> void:
 	_index()
 
 
+## Takes over somebody's keys and mouse buttons from another layout, unless that leaves something without any.
+func take_keys(other: RefCounted) -> void:
+	var mine: Array = table[Side.DESK]
+	table[Side.DESK] = other.table[Side.DESK].duplicate(true)
+	if not missing().is_empty():
+		table[Side.DESK] = mine
+	_index()
+
+
 func write(file: ConfigFile, section: String) -> void:
 	for side: int in SLOTS.size():
 		for row: int in IDS.size():

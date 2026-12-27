@@ -1006,6 +1006,7 @@ func _run() -> void:
 	game.settings_path = ""
 	game.controls_path = ""
 	game.rules = options
+	game.set(&"swords", options.swords) # A version from before the sword game was the normal one doesn't have this.
 	for setting: String in presets:
 		if setting not in game:
 			push_error("Main has no variable named " + setting)

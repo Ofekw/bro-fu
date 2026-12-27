@@ -21,12 +21,26 @@ func _boot(path := "", swords := false) -> void:
 	if game:
 		game.free()
 	game = preload("res://game/main.tscn").instantiate()
-	game.rules.swords = swords
+	game.swords = swords
 	game.settings_path = path
 	game.controls_path = "" if swords else _controls_file(path) # With swords it would be the player's own file.
 	game.stage_3d = false # The pixel checks in hud.gd read the flat picture.
 	root.add_child(game)
 	game.controls.pads.clear() # Nobody plays with the ones plugged into this computer.
+	game.set_physics_process(false)
+
+
+# The game as people get it, with their files in this folder and these options in the page's address.
+func _opened(folder: String, options: Array, in_3d := false) -> void:
+	if game:
+		game.free()
+	game = preload("res://game/main.tscn").instantiate()
+	game.asked = PackedStringArray(options)
+	game.settings_path = folder.path_join("house-rules.cfg")
+	game.controls_path = folder.path_join("controls.cfg")
+	game.stage_3d = in_3d
+	root.add_child(game)
+	game.controls.pads.clear()
 	game.set_physics_process(false)
 
 
@@ -80,6 +94,7 @@ func _run() -> void:
 	_mode_recall()
 	_gold_takes_three()
 	_sword_modes()
+	_swords_for_all()
 	_custom_controls()
 	_pause_controls()
 	_controls_storage()
@@ -871,6 +886,74 @@ func _sword_modes() -> void:
 		_fail("Without swords the buttons are the old ones again")
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
 		_fail("Could not remove the preset with a mode the sword game hasn't got")
+
+
+# Whoever opens the page gets the game with swords, also if they've saved something in the one with guns. Their volume and the keys
+# they chose count in both, a gamepad has the new buttons, and nothing they saved for the guns is lost. ?guns=1 is the way back.
+func _swords_for_all() -> void:
+	var folder := "user://test-both-games-%d" % OS.get_process_id()
+	DirAccess.make_dir_absolute(folder)
+	var old := Main.Rules.new()
+	for rule: Array in [[&"mode", Series.Mode.DESK], [&"ammo", 3], [&"music_volume", 4], [&"still", true]]:
+		old.set(rule[0], rule[1])
+	Bindings.swords = false
+	var layouts: Array[Bindings] = []
+	for id: int in 4:
+		layouts.append(Bindings.new())
+	layouts[0].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	layouts[0].bind(Bindings.Side.PAD, 5, 0, JOY_BUTTON_LEFT_SHOULDER)
+	# With guns nobody needs a key for The Bro-Fu. With swords that's the throw.
+	layouts[1].bind(Bindings.Side.DESK, 2, 0, KEY_UP)
+	for slot: int in Bindings.SLOTS[Bindings.Side.DESK]:
+		layouts[1].clear(Bindings.Side.DESK, 6, slot)
+	var file := folder.path_join("controls.cfg")
+	if old.save_to(folder.path_join("house-rules.cfg")) != OK or Controls.save_layouts(file, layouts) != OK:
+		_fail("Could not save what somebody has from the game with guns")
+		return
+	var before := FileAccess.get_file_as_bytes(file)
+
+	_opened(folder, [])
+	var usual := Bindings.new()
+	var first := game.controls.seats[0].layout
+	if not game.rules.swords or game.mode != Series.Mode.LAST or game.rules.music_volume != 4 or not game.rules.still \
+			or not game.notice.is_empty():
+		_fail("Rules saved with guns must bring the sword game, its own mode, their volume and no complaint, not %s, %d, %d, %s and '%s'" \
+			% [game.rules.swords, game.mode, game.rules.music_volume, game.rules.still, game.notice])
+	if first.bits(Bindings.Side.DESK, KEY_UP) != Controls.JUMP or first.table[Bindings.Side.PAD] != usual.table[Bindings.Side.PAD]:
+		_fail("The keys somebody chose with guns must work with swords too, and their gamepad must have the buttons for swords")
+	if not game.controls.seats[1].layout.matches(usual):
+		_fail("Keys with none to throw must not be taken over")
+	_key(KEY_O)
+	game.settings.draft.music_volume = 6
+	game.settings.layouts[0].bind(Bindings.Side.DESK, 2, 1, KEY_I)
+	_key(KEY_ENTER)
+	_opened(folder, ["swords=1"])
+	first = game.controls.seats[0].layout
+	if game.rules.music_volume != 6 or not first.bits(Bindings.Side.DESK, KEY_UP) or not first.bits(Bindings.Side.DESK, KEY_I):
+		_fail("What somebody changes with swords must be there next time, together with the keys they had")
+	_opened(folder, ["guns=1"])
+	if game.rules.swords or Bindings.swords or game.rules.ammo != 3 or game.rules.music_volume != 6:
+		_fail("?guns=1 must bring the game with guns, with its own rules and the volume from both")
+	if not game.controls.seats[0].layout.matches(layouts[0]) or not game.controls.seats[1].layout.matches(layouts[1]) \
+			or FileAccess.get_file_as_bytes(file) != before:
+		_fail("The sword game must leave the buttons for the game with guns alone")
+
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	for case: Array in [
+			[[], {}], [["swords=1"], {}], [["guns=1"], {&"swords": false}],
+			[["swords=1", "tilt=1"], {&"tilt": Main.Rules.Tilt.ALWAYS}], [["tilt=0"], {&"tilt": Main.Rules.Tilt.NEVER}],
+			[["swords=1", "fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}], [["fall=1"], {&"tilt": Main.Rules.Tilt.FALLS}],
+			[["onecut=1"], {&"disarms": false}], [["swords=1", "skill=0"], {&"skill": 0}], [["skill=2"], {&"skill": 2}]]:
+		_opened(folder, case[0])
+		var expected := {&"swords": true, &"tilt": Main.Rules.Tilt.SOMETIMES, &"disarms": true, &"skill": Main.Rules.Skill.TRY_HARD}
+		expected.merge(case[1], true)
+		for rule: StringName in expected:
+			if game.rules.get(rule) != expected[rule]:
+				_fail("With %s in the address, %s must be %s and not %s" % [case[0], rule, expected[rule], game.rules.get(rule)])
+	_boot()
+	if DirAccess.remove_absolute(folder) != OK:
+		_fail("Opening the page must not leave any files behind")
 
 
 func _custom_controls() -> void:

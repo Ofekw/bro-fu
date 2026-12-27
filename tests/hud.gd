@@ -137,6 +137,7 @@ func _run() -> void:
 		await _pays_double(alone)
 	_pays_carrier()
 	await _bets_shown()
+	_links()
 	game.free()
 	await create_timer(0.2).timeout
 	quit(failures)
@@ -376,10 +377,18 @@ func _fresh_3d(swords := false) -> void:
 	game.settings_path = ""
 	game.controls_path = _controls_file("")
 	game.stage_3d = true
-	game.rules.swords = swords
+	game.swords = swords
 	root.add_child(game)
 	game.controls.pads.clear()
 	game.set_physics_process(false)
+
+
+# The links to night and to other hills still do what they say.
+func _links() -> void:
+	_opened("user://test-links", ["swords=1", "night=1", "hills=wave"], true)
+	if game.stage.night_choice != 1 or Main.Ui.Look.hills != Main.Ui.Look.HILLS.find("wave"):
+		_fail("?night=1 and ?hills=wave must bring night and those hills")
+	Main.Ui.Look.hills = 0
 
 
 # In 3D, each fighter's marker and what's around it, their shots or the gold, hang over their head.

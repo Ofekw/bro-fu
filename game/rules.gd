@@ -137,7 +137,7 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var charges := true
 @export var stones := true
 @export var still := false
-## Everyone has a sword of light instead of a gun. For now only the page's address turns it on.
+## Everyone has a sword of light instead of a gun. Main says so, it's never saved.
 @export var swords := false
 ## Of every four maps the canyon falls onto its back in the middle of one, and lies on it from the start of another. For
 ## now only the page's address changes that.

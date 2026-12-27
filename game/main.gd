@@ -27,6 +27,11 @@ const LATE := 5.0
 # Who the four are, as a game has last said it. The next one in the same process still knows it by that.
 static var _cast: Array[int] = []
 
+# Which game people get who don't ask for one: with swords, or with guns as it was before. ?guns=1 and --guns=1 always bring
+# the one with guns. Tests that mean a certain one say so before the node enters the tree.
+var swords := true
+# What the page's address or the command line asks for, such as "guns=1". Tests put their own in before that, too.
+var asked := _options()
 # Draws the match in 3D. For the old flat look, turn it off before the node enters the tree or
 # ask with ?view=2d on the web and "-- --view=2d" on the desktop.
 var stage_3d := true
@@ -89,7 +94,7 @@ func _ready() -> void:
 			_preset_rejected = true
 			push_warning("Could not read house rules: " + error_string(error))
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
-	rules.swords = rules.swords or _asked_for("swords=1")
+	rules.swords = rules.swords or _asked_for("swords=1") or (swords and not _asked_for("guns=1"))
 	rules.tilt = Rules.Tilt.ALWAYS if _asked_for("tilt=1") else Rules.Tilt.NEVER if _asked_for("tilt=0") else rules.tilt
 	rules.tilt = Rules.Tilt.FALLS if _asked_for("fall=1") else rules.tilt
 	rules.disarms = rules.disarms and not _asked_for("onecut=1")
@@ -102,9 +107,11 @@ func _ready() -> void:
 		Bindings.swords = rules.swords
 		for seat: Controls.Seat in controls.seats:
 			seat.layout.reset()
+	var with_guns := ""
 	if rules.swords and not controls_path.is_empty():
 		# Other buttons, so they're saved in a file of their own.
-		controls_path = "user://sword-controls.cfg"
+		with_guns = controls_path
+		controls_path = controls_path.get_base_dir().path_join("sword-controls.cfg")
 	if not controls_path.is_empty() and FileAccess.file_exists(controls_path):
 		var loaded := Controls.load_layouts(controls_path)
 		if loaded.is_empty():
@@ -117,6 +124,11 @@ func _ready() -> void:
 			if loaded.any(func(layout: Bindings) -> bool: return layout.repairs > 0):
 				_note("BAD SETTINGS FILE / SOME CONTROLS REPAIRED" if _preset_rejected
 					else "SOME CONTROLS REPAIRED")
+	elif not with_guns.is_empty() and FileAccess.file_exists(with_guns):
+		# Until there's one, everybody has the keys they chose for the game with guns. A gamepad's buttons are new to all.
+		var known := Controls.load_layouts(with_guns)
+		for id: int in known.size():
+			controls.seats[id].layout.take_keys(known[id])
 	if rules.swords:
 		controls.choices = Roster.LIST.size()
 		controls.usual.assign(Roster.SEATS)
@@ -179,11 +191,17 @@ func _ready() -> void:
 		controls.seat_identified.connect(_rumble.greet)
 
 
-# Whether the page address or the command line carries this option.
-static func _asked_for(option: String) -> bool:
+static func _options() -> PackedStringArray:
 	if OS.has_feature("web"):
-		return option in str(JavaScriptBridge.eval("location.search", true)).trim_prefix("?").split("&")
-	return "--" + option in OS.get_cmdline_user_args()
+		return str(JavaScriptBridge.eval("location.search", true)).trim_prefix("?").split("&")
+	var options := PackedStringArray()
+	for argument: String in OS.get_cmdline_user_args():
+		options.append(argument.trim_prefix("--"))
+	return options
+
+
+func _asked_for(option: String) -> bool:
+	return option in asked
 
 
 # Without a series, the view shows the backdrop for the title and lobby.
