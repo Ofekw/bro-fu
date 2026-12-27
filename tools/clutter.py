@@ -212,7 +212,7 @@ def truth(match, last):
     def pairs(kind):
         return [[f"P{event['player']}" if "player" in event else "nobody", f"P{event['target']}"] for event in window if event["event"] == kind]
 
-    return {"places": places, "knockouts": pairs("ko"), "disarmed": sorted({target for _, target in pairs("disarm")}),
+    return {"places": places, "knockouts": pairs("ko"), "disarms": pairs("disarm"),
             "unarmed": [f"P{one['player']}" for one in end["fighters"]
                         if one["up"] and not one.get("armed", one["ammo"]) and not one["undead"]],
             "swords": {f"P{player}": {"at": at, "in": True} for player, at in lost(end).items()},
@@ -247,11 +247,12 @@ def draw(project, seed, light, last, things, chosen, folder):
     plan = {"warm": 4, "stills": {str(entry["tick"]): "" for entry in draws}, "sheets": [], "clip": None, "draws": draws}
     path = folder / "plan.json"
     path.write_text(json.dumps(plan), encoding="utf-8")
-    for attempt in range(3):
+    # It happens once in a few dozen times, so twice in a row is no accident.
+    for after in ("so it's drawn again", "even the second time, so have a look at it yourself"):
         match = play(project, seed, light, chosen, ("--audio-driver", "Dummy", "--fixed-fps", "60", "--disable-vsync"), [f"--plan={path}"], 2400)
         if not any(event["event"] == "unlit" for event in match["events"]):
             break
-        print(f"Seed {seed} by {light} came out in false colors, so it's drawn again.", flush=True)
+        print(f"Seed {seed} by {light} came out in false colors, {after}.", flush=True)
     missing = [entry["raw"] for entry in draws if not Path(entry["raw"]).exists()]
     if missing:
         raise Problem(f"Seed {seed} by {light} was drawn without {len(missing)} of {len(draws)} pictures.")
@@ -425,8 +426,9 @@ LEAST, MOST_LOUD = 2.0, 1.1
 ROAMS = 130.0
 # Half of how much of the picture somebody covers there, and how far apart two places have to be to count as two.
 REACH, APART = (14, 14), (12, 12)
-# How far over somebody's middle their number usually floats there, and how much it can count against a place at most.
-FLOATS, WORST = 10, -4.0
+# How much somebody's number can count against a place at most, and how much the picture is zoomed on a large map. Everybody is
+# larger on a small one.
+WORST, LARGE = -4.0, 0.75
 # How exact eyes are: with less difference than this between two places, they look the same.
 NOISE = [2e-4, 2e-4, 2e-4, 1e-4, 1e-4, 1e-4, 1e-4]
 PICTURES = range(1, FRAMES, 2)  # Pictures 2, 4 and 6, counted from 0.
@@ -478,11 +480,15 @@ def shifted(values, across, down):
 class Glance:
     """One of the fighters looks at themselves in one picture of one moment."""
 
-    def __init__(self, moment, light, picture, viewer, places, before, tags):
+    def __init__(self, moment, light, picture, viewer, places, before, tags, zoom):
         self.moment, self.light, self.picture, self.viewer, self.places, self.before = moment, light, picture, viewer, places, before
         self.eye = places[viewer][0]
         self.others = [name for name in places if name != viewer]
         self.tags = tags
+        self.size = zoom / LARGE
+        # How far over somebody's middle their number floats.
+        gaps = [min(abs(y - top - high / 2) for _, y in places[name]) for name, (_, top, _, high) in tags.items() if name in places]
+        self.floats = round(statistics.median(gaps)) if gaps else 0
 
     def study(self, rgb):
         """Samples of what everybody looks like from here, and of what everything else does."""
@@ -492,10 +498,10 @@ class Glance:
         samples = {}
         for name, places in self.places.items():
             for x, y in places:
-                free[around((x, y), (11, 11))] = False
+                free[around((x, y), (round(11 * self.size), round(11 * self.size)))] = False
                 if name != self.viewer:
-                    rows = np.clip([y - 3, y, y + 3], 0, TINY[1] - 1)
-                    columns = np.clip([x - 2, x, x + 2], 0, TINY[0] - 1)
+                    rows = np.clip([y - round(3 * self.size), y, y + round(3 * self.size)], 0, TINY[1] - 1)
+                    columns = np.clip([x - round(2 * self.size), x, x + round(2 * self.size)], 0, TINY[0] - 1)
                     samples.setdefault(name, []).append(view[np.ix_(rows, columns)].reshape(-1, view.shape[2]))
         for name, (left, top, wide, high) in self.tags.items():
             free[around((int(left + wide / 2), int(top + high / 2)), (int(wide / 2) + 2, int(high / 2) + 2))] = False
@@ -528,7 +534,7 @@ class Glance:
                 number = likely[mark] - np.logaddexp.reduce([likely[key] for key in likely if key != mark and key[0] in "Tr"])
                 number = number.reshape(score.shape)
                 near = np.maximum.reduce([shifted(number, across, down) for across in (-3, 0, 3) for down in (-3, 0, 3)])
-                score = score + np.maximum(np.maximum(shifted(near, 0, -FLOATS), shifted(near, 0, FLOATS)), WORST)
+                score = score + np.maximum(np.maximum(shifted(near, 0, -self.floats), shifted(near, 0, self.floats)), WORST)
             if self.before.get(name):
                 away = np.full(score.shape, np.inf)
                 for x, y in self.before[name]:
@@ -536,16 +542,16 @@ class Glance:
                     # Whoever leaves on one side comes back on the other.
                     away = np.minimum(away, np.minimum(across, TINY[0] - across) ** 2 + np.minimum(down, TINY[1] - down) ** 2)
                 score = score - away / (2 * ROAMS ** 2)
-            there = max(float(score[around(spot, (4, 5))].max()) for spot in self.places[name])
+            there = max(float(score[around(spot, (round(4 * self.size), round(5 * self.size)))].max()) for spot in self.places[name])
             for spot in self.places[name]:
-                score[around(spot, REACH)] = -np.inf
+                score[around(spot, (round(REACH[0] * self.size), round(REACH[1] * self.size)))] = -np.inf
             rivals = 0
             while rivals <= 2 * RIVALS:
                 y, x = np.unravel_index(int(score.argmax()), score.shape)  # argmax counts through all rows.
                 if score[y, x] < there:
                     break
                 rivals += 1
-                score[around((int(x), int(y)), APART)] = -np.inf
+                score[around((int(x), int(y)), (round(APART[0] * self.size), round(APART[1] * self.size)))] = -np.inf
             found[name] = rivals
         return found
 
@@ -677,7 +683,8 @@ def run_draw(arguments):
             for i in PICTURES:
                 for thing in ("", *things):
                     pictures[number, i, thing] = shrink(load(folder / f"{ticks[i]}-{thing}.rgb"))
-                watching += [Glance(number, light, i, name, there[i], there[i - 2] if i > 1 else {}, tags(match["states"][ticks[i]]))
+                state = match["states"][ticks[i]]
+                watching += [Glance(number, light, i, name, there[i], there[i - 2] if i > 1 else {}, tags(state), state["zoom"])
                              for name in there[i] if name[0] == "P"]
             paths = course(match, last)
             # Whoever stays in the fight takes turns at being the one who looks.
@@ -696,7 +703,7 @@ def run_draw(arguments):
                         Image.fromarray(load(folder / f"{at}-{name}.rgb")).save(out / f"{number:02}-raw-{name or 'all'}-{at - tick}.webp", lossless=True)
         moment = {"name": f"{number:02}", "seed": seed, "light": light, "tick": last, "busy": round(busy, 1),
                   "you": you, "looks": looks, "truth": truth(match, last), "paths": paths, "numbers": numbers,
-                  "there": there, "tags": [tags(match["states"][tick]) for tick in ticks]}
+                  "there": there, "tags": [tags(match["states"][tick]) for tick in ticks], "zoom": match["states"][last]["zoom"]}
         if like and moment["truth"] != like["moments"][number - 1]["truth"]:
             print(f"{number:02}: the fight goes differently here than in {arguments.like}, so this isn't quite the same moment.")
         print(f"{number:02}: seed {seed} by {light}, tick {last}, busy {busy:.0f}, what matters has {part(numbers, 'what matters'):.0f}% "
@@ -990,13 +997,15 @@ Whoever gets cut without it is out. Without a sword all you can do is punch, whi
 never out."""
     ASKS = {
         "now": NOW, "knockouts": KNOCKOUTS,
-        "disarmed": "Whose sword has been knocked out of their hand, from picture 1 to picture 6? Don't name anybody who threw theirs.",
+        "disarms": "Who knocked whose sword out of their hand, from picture 1 to picture 6? Give pairs, the one who did it first, or an "
+                   "empty list. If you know whose sword it was but not who did it, say \"lost\" for who did it. Leave out anybody who "
+                   "threw theirs.",
         "unarmed": "Who of those still in the fight is without their sword in picture 6?",
         "swords": "Where are the swords that nobody holds in picture 6, whether they fly, stick somewhere or lie about? Give a place "
                   "for each by whose it is, or \"lost\" if you know it's gone but not where to.",
         "changes": CHANGED + "; ".join(f'"{name}": {CHANGES[name]}' for name in ("rock", "turn", "rule", "glass")) + ".",
     }
-    EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "disarmed": ["P3"], "unarmed": ["P3", "P4"],
+    EXAMPLE = {"now": {"P2": "out", "P3": [64, 18], "P4": "lost"}, "knockouts": [["P4", "P2"]], "disarms": [["P1", "P3"]], "unarmed": ["P3", "P4"],
                "swords": {"P3": [12, 80], "P4": "lost"}, "changes": ["rock"]}
 
 
@@ -1064,6 +1073,28 @@ def placed(given, spot):
     return float(any(((x - ax) ** 2 + (y - ay) ** 2) ** 0.5 <= NEAR for ax, ay in spot["at"]))
 
 
+def grade(key, said, names):
+    """The mark for each question over these sheets, and for all of them together."""
+    truth = key["truth"]
+
+    def lists(ask, pick=lambda given: given):
+        # A test from before a question was added has no answer to it.
+        return overlap([(pick(said.get(name, {}).get(ask, [])), pick(truth[name].get(ask, []))) for name in names])
+
+    found = {"now": statistics.mean(placed(said.get(name, {}).get("now", {}).get(player, "lost"), spot)
+                                    for name in names for player, spot in truth[name]["places"].items() if player != truth[name].get("you"))}
+    for ask in {"Guns": Guns, "Swords": Swords}[key.get("game", "Guns")].ASKS:
+        if ask == "swords":
+            found[ask] = pointed([(said.get(name, {}).get(ask, {}), truth[name][ask]) for name in names])
+        elif ask == "disarms":
+            # Whose sword it was is easier to see than who did it, so that gets a mark of its own.
+            found["disarmed"] = lists(ask, lambda given: [pair[1] for pair in given])
+            found[ask] = lists(ask, lambda given: [pair for pair in given if pair[0] != "lost"])
+        elif ask != "now":
+            found[ask] = lists(ask)
+    return {**found, "ALL": statistics.mean(mark for mark in found.values() if mark is not None)}  # ** copies the entries in.
+
+
 def run_mark(arguments):
     pack = arguments.pack.resolve()
     key = next((json.loads(path.read_text(encoding="utf-8")) for path in KEYS.glob("*.json")
@@ -1071,21 +1102,7 @@ def run_mark(arguments):
     if not key:
         raise Problem(f"There is no answer key for {pack}.")
     answers = json.loads((pack / "answers.json").read_text(encoding="utf-8"))
-    asks = {"Guns": Guns, "Swords": Swords}[key.get("game", "Guns")].ASKS
     print(f"{key['set']} ({key['source']})\n")
-
-    def grade(names):
-        """The mark for each question over these sheets, and for all of them together."""
-        found = {"now": statistics.mean(placed(answers.get(name, {}).get("now", {}).get(player, "lost"), spot)
-                                        for name in names for player, spot in key["truth"][name]["places"].items()
-                                        if player != key["truth"][name].get("you"))}
-        for ask in asks:
-            if ask == "swords":
-                found[ask] = pointed([(answers.get(name, {}).get(ask, {}), key["truth"][name][ask]) for name in names])
-            elif ask != "now":
-                # A test from before a question was added has no answer to it.
-                found[ask] = overlap([(answers.get(name, {}).get(ask, []), key["truth"][name].get(ask, [])) for name in names])
-        return {**found, "ALL": statistics.mean(mark for mark in found.values() if mark is not None)}  # ** copies the entries in.
 
     if arguments.answers:
         for name, right in key["truth"].items():
@@ -1094,9 +1111,9 @@ def run_mark(arguments):
     columns = {"all": list(key["truth"])}
     for light in LIGHTS:
         columns[light] = [name for name, right in key["truth"].items() if right["light"] == light]
-    marks = {title: grade(names) for title, names in columns.items() if names}
+    marks = {title: grade(key, answers, names) for title, names in columns.items() if names}
     print(f"{'':<12}" + "".join(f"{title:>7}" for title in marks))
-    for ask in [*asks, "ALL"]:
+    for ask in marks["all"]:
         print(f"{ask:<12}" + "".join(f"{'-' if found[ask] is None else round(100 * found[ask]):>7}" for found in marks.values()))
     print(f"\nWhat it blamed: {answers.get('why', '-')}")
 

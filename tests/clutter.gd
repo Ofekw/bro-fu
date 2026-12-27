@@ -137,7 +137,8 @@ global uniform vec3 look_key;
 void vertex() { POSITION = vec4(VERTEX.xy * 2.0, 0.5, 1.0); }
 void fragment() { ALBEDO = vec3(step(abs(length(look_key) - 1.0), 0.02)); ALPHA = 1.0; }
 """
-	ink.render_priority = 127
+	# The first of everything see-through. Whatever is drawn before it can take the light away from it, and in some moments does.
+	ink.render_priority = -128
 	var probe := MeshInstance3D.new()
 	probe.mesh = QuadMesh.new()
 	probe.material_override = ink
@@ -262,16 +263,19 @@ func _put_out() -> Callable:
 func _locate(bout: Series) -> void:
 	var arena := bout.arena
 	var report := {"event":"state", "frame":frame, "map":bout.map, "live":bout.phase == Series.Phase.PLAY,
-		"night":arena.night, "turning":arena.turn != null, "world":arena.world, "fighters":[], "shots":[]}
+		"night":arena.night, "turning":arena.turn != null, "world":arena.world, "zoom":arena.view.get_scale().y,
+		"fighters":[], "shots":[]}
 	var marks := _find("hud._match.marks")
 	var tags: Array = marks[0].get(&"_marks") if marks and marks[0].get(&"_marks") else []
 	for body: Fighter in bout.fighters:
 		var one := {"player":body.id + 1, "up":body.hp > 0, "at":_places(arena, body.center() + _lift(arena, body, 16.0)), "ammo":body.ammo,
 			"undead":body.undead, "shield":body.shielded}
 		if body.hp > 0 and body.id < tags.size():
-			# The number over their head: left, top, width and height.
-			var box: Rect2 = tags[body.id].box()
-			one.tag = [roundi(box.position.x), roundi(box.position.y), roundi(box.size.x), roundi(box.size.y)]
+			# The number over their head: left, top, width and height. On its left somebody else's can point at it.
+			var tag: Object = tags[body.id]
+			var box: Rect2 = tag.box()
+			var left := maxf(box.position.x, tag.stone().x - tag.STONE * 1.6 * tag.grow * tag.zoom)
+			one.tag = [roundi(left), roundi(box.position.y), roundi(box.end.x - left), roundi(box.size.y)]
 		if body.hp <= 0 and body.head:
 			one.head = _places(arena, body.head.pos)
 		elif body.hp <= 0 and body.grave and body.grave.seen():
