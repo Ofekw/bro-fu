@@ -8,7 +8,6 @@ const Bindings = preload("res://game/bindings.gd")
 const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
-const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
 const Moves = preload("res://game/ui/moves.gd")
@@ -331,19 +330,6 @@ func _landings() -> void:
 		if heard != landing[3]:
 			_fail("What lands %d ticks after a knockout sounds like %s, not %s" % [landing[0], heard, landing[3]])
 		sound.free()
-	# The 2D view only marks what has bounced.
-	var sound := _sound()
-	sound.debris = Debris.new()
-	sound.debris.burst(AT, 1, Vector2.RIGHT)
-	sound.event(&"ko", 0, 1, AT, 0)
-	for i: int in 20:
-		sound.tick(STEP, null)
-	for bit: Debris.Bit in sound.debris.bits:
-		bit.bounced = true
-	sound.tick(STEP, null)
-	if _heard(sound, &"chunk") != ["ko_head"]:
-		_fail("A head and four limbs that land together in 2D sound like %s" % [_heard(sound, &"chunk")])
-	sound.free()
 
 
 # The cues playing in a group.

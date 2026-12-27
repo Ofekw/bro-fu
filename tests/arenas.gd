@@ -66,9 +66,8 @@ func _check_maps() -> void:
 func _problem(arena: Arena) -> String:
 	var near := arena.view * Vector2(0, Arena.TOP)
 	var far := arena.view * Vector2(arena.width, arena.bottom)
-	var room := Rect2(0, Arena.strip, Arena.SCREEN.x, Arena.SCREEN.y - Arena.strip)
-	if not room.grow(0.01).encloses(Rect2(near, far - near)):
-		return "the whole arena must show, clear of the HUD's strip"
+	if not Rect2(Vector2.ZERO, Arena.SCREEN).grow(0.01).encloses(Rect2(near, far - near)):
+		return "the whole arena must show"
 	if _gadgets(arena).size() > 1:
 		return "more than one kind of toy: %s" % [_gadgets(arena)]
 	var prize := arena.pickups[0]

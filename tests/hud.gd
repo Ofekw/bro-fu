@@ -2728,7 +2728,6 @@ func _see_through_the_blast() -> void:
 	var bout := game.series
 	var victim := bout.fighters[1]
 	var blades := Main.Blades.new()
-	blades.in_3d = true
 	game.add_child(blades)
 	blades.set_process(false) # Only works once it's in the tree.
 	blades.show_match(bout)

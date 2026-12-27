@@ -180,7 +180,7 @@ func _change(changes: Array) -> Callable:
 
 
 func _redraw() -> void:
-	game.field.queue_redraw()
+	game.stage.overlay.queue_redraw()
 	var marks := _find("hud._match.marks")
 	if marks:
 		(marks[0] as CanvasItem).queue_redraw()
@@ -209,7 +209,7 @@ func _marks_of(what: String) -> Array:
 
 # The rubble that still flies about in the flat picture.
 func _sweep() -> Callable:
-	var bits := game.field.debris.bits
+	var bits := game.stage.overlay.debris.bits
 	var kept := bits.duplicate()
 	bits.clear()
 	_redraw()

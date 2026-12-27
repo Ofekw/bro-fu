@@ -336,21 +336,13 @@ func _check_debris() -> void:
 	_fill(arena, 0, 50, 160, 10)
 	var debris := Debris.new()
 	debris.reset(3)
-	debris.burst(_feet(arena, 80, 46), 0, Vector2.RIGHT)
-	for i: int in 90:
-		debris.advance(STEP, arena, false)
+	debris.rubble(_feet(arena, 80, 44), 40, func(_at: Vector2) -> Color: return Color.RED, 1)
+	for i: int in 40:
+		debris.advance(STEP, arena)
 		for bit: Debris.Bit in debris.bits:
-			if bit.kind != Debris.Kind.SPARK and arena.ground.at(bit.pos):
-				_fail("A %s fell into the rock at %s" % [Debris.Kind.keys()[bit.kind], bit.pos])
+			if arena.ground.at(bit.pos):
+				_fail("A stone fell into the rock at %s" % bit.pos)
 				return
-	var stains := debris.splashes.size()
-	if stains < 40:
-		_fail("Oil should stain the rock it lands on, got %d stains" % stains)
-	arena.ground.dig(_feet(arena, 84, 50), 60)
-	debris.advance(STEP, arena, false)
-	var left := debris.splashes.filter(func(mark: Debris.Splash) -> bool: return mark.panel.solid).size()
-	if left >= stains:
-		_fail("A stain must go when the rock under it does")
 	debris.reset(3)
 	debris.rubble(Vector2.ZERO, 28, func(at: Vector2) -> Color:
 		return Color.WHITE if absf(at.y) < 3 else Color.RED if at.y < 0 else Color.BLUE, 1)

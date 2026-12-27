@@ -40,9 +40,7 @@ The Compatibility renderer passes colours straight through, so shaders work in s
 
 ## Switches
 
-`Main` has a few switches for its look. Set them before it enters the tree, in the page's address or on the command line. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. The flat rock still follows the map, so to pin a whole match use the TIME OF DAY house rule. `stage_weather` (`?weather=1`, `--weather=1`) keeps one of the hour's kinds of weather for good, counted from 0 in the order of `weathers` in `look.gd`.
-
-Two more bring back parts of the old flat look. With `rock_3d` off (`?rock=flat`, `--rock=flat`) the rock and everything fixed to it, such as ledges, doors and crates, are drawn flat. `blood_3d` takes the fallen apart in 3D, and off (`?blood=flat`, `--blood=flat`) goes back to its blood.
+`Main` has two switches for its look. Set them before it enters the tree, in the page's address or on the command line. `stage_night` (`?night=1`, `--night=1`) forces the canyon to night with 1 and to day with 0. `stage_weather` (`?weather=1`, `--weather=1`) keeps one of the hour's kinds of weather for good, counted from 0 in the order of `weathers` in `look.gd`.
 
 A browser builds a shader the first time something uses it, which can take half a second. `Stage` draws a speck of everything in the scene while the game loads, so have every material in the tree by the end of its `_ready()`.
 
@@ -56,15 +54,13 @@ Several people and agents work on this at once. Edit only your own part and ask 
 
 | Part | Files |
 |---|---|
-| 3D stage and world | `game/view/` except `crew/`, `game/main.gd`, `game/city.gd`, `project.godot`, `export_presets.cfg`, `.github/`, `licenses/`, this file |
-| Fighters | `game/view/crew/`, `game/crew.gd` |
-| Ground, maps, the 2D camera and the turning powers | `game/ground.gd`, `rock.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `punch_clock.gd`, `rules.gd`, `powers.gd` and their test suites |
-| Title, menus and HUD | `game/settings.gd`, `game/ui/`, `game/ink.gd` and the on-screen words in `game/main.gd` |
+| 3D stage and world | `game/view/` except `crew/`, `game/main.gd`, `project.godot`, `export_presets.cfg`, `.github/`, `licenses/`, this file |
+| Fighters | `game/view/crew/` |
+| Ground, maps, the camera's path and the turning powers | `game/ground.gd`, `framing.gd`, `arena.gd`, `fighter.gd`, `cast.gd`, `debris.gd`, `cpu.gd`, `series.gd`, `objective.gd`, `rules.gd`, `powers.gd` and their test suites |
+| Title, menus and HUD | `game/settings.gd`, `game/ui/` and the on-screen words in `game/main.gd` |
 | Music, sound effects and rumble | `game/sound.gd`, `game/audio/`, `game/rumble.gd`, `tools/audio/`, the `_sound` and `_rumble` lines in `game/main.gd`, and `[audio]` in `project.godot` |
 | Playtest lab | `tests/drive.gd`, `tools/` |
 | Sword power-ups | `game/perks.gd`, `game/view/blade.gd`, `tests/perks.gd` |
-
-`game/field.gd` is the 2D view. It goes away once 3D takes over; until then, change it only to show something new in play.
 
 ## The 3D view's files
 

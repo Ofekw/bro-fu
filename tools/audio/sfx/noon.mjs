@@ -81,7 +81,7 @@ function home(random, i) {
 
 /**
  * Somebody runs into three ropes as thick as an arm and is sent straight back. The rope goes on swinging: six times a
- * second, and that's how the picture draws it too (see Twang in game/field.gd).
+ * second, and that's how the picture draws it too (see Twang in game/view/overlay.gd).
  */
 function rope(random, i) {
   const long = 0.75, out = blank(long), note = [82.4, 92.5, 73.4][i], swings = t => Math.cos(38 * t) * fall(t, 0.2);

@@ -10,7 +10,7 @@
 
 **Solo:** Click **SOLO** or press **Space / pad X** on the title to fight the CPU right away, with your saved game and rules. The shortcut is gone while somebody else has a seat.
 
-**The new look:** fights now happen in low-poly 3D, in front of a living canyon by day or by night. Clouds and hot-air balloons drift on the wind, a river winds down the valley and a train crosses the viaduct. After dark the stars twinkle, and now and then one falls. The weather changes while you fight: dust storms and sun showers by day, and an aurora, a thunderstorm or a rain of falling stars by night. You can stand on any bright rock top, and blue rock never breaks. If the 3D rock runs badly on your computer, [add `?rock=flat` to the address](https://ofekw.github.io/bro-fu/?rock=flat) or start the Windows build with `-- --rock=flat`. Knockouts come apart in 3D too, and `?blood=flat` (`-- --blood=flat`) brings the old blood back. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game fits together.
+**The look:** fights happen in low-poly 3D, in front of a living canyon by day or by night. Clouds and hot-air balloons drift on the wind, a river winds down the valley and a train crosses the viaduct. After dark the stars twinkle, and now and then one falls. The weather changes while you fight: dust storms and sun showers by day, and an aurora, a thunderstorm or a rain of falling stars by night. You can stand on any bright rock top, and blue rock never breaks. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the game and its view fit together.
 
 **Rather have guns?** Bro-Fu used to be a shooter, and [that game is still there](https://ofekw.github.io/bro-fu/guns/) the way it was on its last day. It keeps its own settings, and [its own README](https://github.com/Ofekw/bro-fu/blob/gun-game/README.md) tells you all about it.
 
@@ -285,7 +285,7 @@ foreach ($suite in 'ground','terrain','outline','rockfall','charges','stones','r
     & $godot --headless --path . --script ".\tests\$suite.gd"
     if ($LASTEXITCODE) { throw "$suite failed" }
 }
-# The HUD suite reads the rendered ammo cells and needs a display.
+# The HUD suite reads the picture and needs a display.
 & $godot --audio-driver Dummy --path . --script .\tests\hud.gd
 if ($LASTEXITCODE) { throw "HUD failed" }
 ```

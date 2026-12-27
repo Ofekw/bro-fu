@@ -49,10 +49,6 @@ const GONE := 1.15
 # -1 follows the map, 0 forces day and 1 forces night.
 var night_choice := -1
 var night := false
-# Whether knockouts are in 3D. Decide before this enters the tree.
-var blood_3d := false
-# Whether the rock and everything fixed to it are models. Set it before the stage enters the tree.
-var solid := false
 var series: Series
 var camera := Camera3D.new()
 var sky := Heavens.new()
@@ -76,7 +72,7 @@ var blasts := Blasts.new()
 # The round stones on their way through the rock.
 var rollers := Rollers.new()
 var actors := Actors.new()
-var gore: Gore
+var gore := Gore.new()
 var shots := Shots.new()
 # What is still flat. It is painted on a picture of its own that hangs between the rock and the fighters.
 var overlay := Overlay.new()
@@ -112,7 +108,6 @@ func _ready() -> void:
 	backdrop.add_child(weather)
 	add_child(calm)
 	add_child(world)
-	world.visible = solid
 	add_child(traces)
 	add_child(blows)
 	add_child(verdict)
@@ -121,11 +116,8 @@ func _ready() -> void:
 	add_child(blasts)
 	add_child(rollers)
 	add_child(actors)
-	if blood_3d:
-		gore = Gore.new()
-		gore.rock = world.side
-		add_child(gore)
-		overlay.debris = Overlay.Dry.new()
+	gore.rock = world.side
+	add_child(gore)
 	add_child(shots)
 	add_child(foyer)
 	_canvas.size = SCREEN
@@ -133,7 +125,6 @@ func _ready() -> void:
 	_canvas.disable_3d = true
 	_canvas.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	_canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	overlay.solid = solid
 	overlay.soil = world.color_at
 	_canvas.add_child(overlay)
 	add_child(_canvas)
@@ -171,7 +162,7 @@ func _warm_up() -> void:
 	for thing: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		var ink := thing.material_override as ShaderMaterial
 		var many := thing is MultiMeshInstance3D
-		if not ink or done.has([ink.shader, many]) or not solid and world.is_ancestor_of(thing):
+		if not ink or done.has([ink.shader, many]):
 			continue
 		done[[ink.shader, many]] = true
 		var speck: GeometryInstance3D = MultiMeshInstance3D.new() if many else MeshInstance3D.new()
@@ -210,8 +201,7 @@ func show_match(game: Series) -> void:
 	blasts.show_match(overlay)
 	rollers.show_match(overlay)
 	actors.show_match(overlay)
-	if gore:
-		gore.show_match(series)
+	gore.show_match(series)
 	foyer.visible = series == null
 	_dress()
 	_aim()
@@ -222,8 +212,7 @@ func show_match(game: Series) -> void:
 func tick(dt: float, quiet := false) -> void:
 	overlay.tick(dt, quiet)
 	actors.tick(overlay, dt)
-	if gore:
-		gore.tick(dt, quiet)
+	gore.tick(dt, quiet)
 	if land.visible:
 		backdrop.tick(dt, quiet)
 		weather.tick(dt, quiet)
@@ -246,10 +235,9 @@ func tick(dt: float, quiet := false) -> void:
 
 # Once the camera has moved: turns the rock, and gives everyone in the fight a lane of their own.
 func _line_up(dt := 0.0) -> void:
-	if solid:
-		world.tick(overlay, dt, _seen(), camera.position)
-		if world.lands:
-			jolt.land(series)
+	world.tick(overlay, dt, _seen(), camera.position)
+	if world.lands:
+		jolt.land(series)
 	_look_down(world.climb)
 	_lay_land(dt)
 	traces.tick(dt, camera.position)
@@ -261,8 +249,7 @@ func _line_up(dt := 0.0) -> void:
 	rollers.tick(camera.position)
 	calm.tick(overlay, world.hush, world.close)
 	actors.line_up(camera.position)
-	if gore:
-		gore.line_up(camera.position)
+	gore.line_up(camera.position)
 
 
 # Everything far behind the fight goes over with the rock, about the middle of the view. In a Swing it
@@ -320,14 +307,13 @@ func _dress() -> void:
 		night = night_choice == 1
 	Look.apply(Look.NIGHT if night else Look.DAY)
 	dusk.rest()
-	world.show_map(series.arena if series and solid else null)
+	world.show_map(series.arena if series else null)
 	var key := series.arena.map_seed if series else 108
 	sky.paint(key)
 	overlay.dress(night)
 	world.dress(night)
 	actors.dress(night)
-	if gore:
-		gore.dress(night)
+	gore.dress(night)
 	land.transform = Transform3D.IDENTITY
 	sky.tip(0.0)
 	_look_down(0.0)

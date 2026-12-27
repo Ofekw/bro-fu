@@ -6,7 +6,6 @@ const Arena = preload("res://game/arena.gd")
 const Blueprint = preload("res://game/blueprint.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
-const Ink = preload("res://game/ink.gd")
 const Look = preload("res://game/view/look.gd")
 const Relief = preload("res://game/relief.gd")
 const Rules = preload("res://game/rules.gd")
@@ -118,10 +117,10 @@ func _make_room(arena: Arena, dt: float) -> void:
 
 
 ## "spots" gives every place where a point of the map shows.
-func paint(canvas: Ink, arena: Arena, spots: Callable, still: bool) -> void:
+func paint(canvas: CanvasItem, arena: Arena, spots: Callable, still: bool) -> void:
 	var bob := 0.0 if still else BOB * (1.0 + sin(_time * 14.0))
 	for mark: Mark in marks.values():
-		var tint := Color(Ink.PAINT[mark.id], mark.shade)
+		var tint := Color(Look.CREW[mark.id][0], mark.shade)
 		var rim := Color(Look.INK, mark.shade)
 		var high := Relief.RISE * arena.relief.at(mark.at) if mark.lies else 0.0
 		for at: Vector2 in spots.call(mark.at + Vector2(mark.aside, -high), REACH * 3.0):
@@ -133,7 +132,7 @@ func paint(canvas: Ink, arena: Arena, spots: Callable, still: bool) -> void:
 				_arrow(canvas, at - Vector2(0, ABOVE + bob), Color(tint, tint.a * seen), Color(rim, rim.a * seen))
 
 
-func _ring(canvas: Ink, middle: Vector2, tint: Color, rim: Color, flat: float) -> void:
+func _ring(canvas: CanvasItem, middle: Vector2, tint: Color, rim: Color, flat: float) -> void:
 	var edge := PackedVector2Array()
 	for i: int in 33:
 		edge.append(middle + Vector2.from_angle(TAU * i / 32.0) * Vector2(REACH, REACH * flat))
@@ -142,7 +141,7 @@ func _ring(canvas: Ink, middle: Vector2, tint: Color, rim: Color, flat: float) -
 	canvas.draw_polyline(edge, tint, THICK, true)
 
 
-func _arrow(canvas: Ink, tip: Vector2, tint: Color, rim: Color) -> void:
+func _arrow(canvas: CanvasItem, tip: Vector2, tint: Color, rim: Color) -> void:
 	for out: float in [RIM, 0.0]:
 		var half := PackedVector2Array([Vector2(14.0 + out * 1.8, -15.0 - out), Vector2(6.0 + out, -15.0 - out), Vector2(6.0 + out, -29.0 - out)])
 		var shape := PackedVector2Array([tip + Vector2(0, out * 1.6)])

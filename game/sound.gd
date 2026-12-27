@@ -5,7 +5,6 @@ extends Node
 
 const Choice = preload("res://game/ui/choice.gd")
 const Controls = preload("res://game/controls.gd")
-const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Marks = preload("res://game/ui/marks.gd")
 const Model = preload("res://game/view/crew/fighter_model.gd")
@@ -289,7 +288,6 @@ const PRESSES := {
 	Controls.Cue.BACK: &"menu_back", Controls.Cue.LEAVE: &"menu_back", Controls.Cue.TOGGLE: &"menu_flip", Controls.Cue.JOIN: &"menu_join",
 	Controls.Cue.NEED_DEVICE: &"menu_no", Controls.Cue.OCCUPIED: &"menu_no",
 }
-const PARTS := [Debris.Kind.ARM, Debris.Kind.BOOT, Debris.Kind.HELMET]
 # Different sounds of a group that fall on the same tick are each this much quieter for every doubling of them. Four
 # people firing at once would clip, and so would a punch and a stomp that both knock someone out.
 const MAKE_ROOM := {&"shot": 1.5, &"fist": 3.0}
@@ -596,8 +594,6 @@ class Head:
 
 
 var _rng := RandomNumberGenerator.new()
-# The torn-off pieces the view is throwing about.
-var debris: Debris
 var _groups: Dictionary[StringName, Array] = {}
 var _clips: Dictionary[StringName, AudioStream] = {}
 var _takes: Dictionary[StringName, int] = {}
@@ -648,7 +644,6 @@ var _puff := 0.0
 # The gold that's on its way through the air, and how fast it was a tick ago if it has come off somebody's head.
 var _thrown: Series.Objective.Gold
 var _speed := Vector2.ZERO
-var _flying: Array[Debris.Bit] = []
 var _landed := 0.0
 # How many more pieces of whoever died last anyone gets to hear.
 var _pieces := 0
@@ -1678,7 +1673,6 @@ func _later(cue: StringName, wait: float, pitch := 1.0, lift := 0.0) -> void:
 # Nothing the last map set going may sound in the next one.
 func _forget() -> void:
 	_queue.clear()
-	_flying.clear()
 	_struck.clear()
 	_dashes.clear()
 	_moles.clear()
@@ -2029,24 +2023,9 @@ func _kill() -> void:
 	_kills.clear()
 	_landed = PIECE_WAIT
 	_pieces = PIECES
-	if debris:
-		for bit: Debris.Bit in debris.bits:
-			if bit.kind in PARTS and not bit.bounced and bit not in _flying:
-				_flying.append(bit)
 
 
-# A torn-off piece slaps down where the view shows it land.
-func _land(dt: float) -> void:
-	_landed -= dt
-	for i: int in range(_flying.size() - 1, -1, -1):
-		var bit := _flying[i]
-		if bit.bounced:
-			slap(bit.pos, absf(bit.velocity.y) / 0.39, bit.kind == Debris.Kind.HELMET) # What the bounce left of it.
-		if bit.bounced or bit.life <= 0:
-			_flying.remove_at(i)
-
-
-# How hard is how fast it came down, in pixels a second. The 3D view calls this itself.
+# A torn-off piece slaps down where the view shows it land. How hard is how fast it came down, in pixels a second.
 func slap(at: Vector2, hard: float, head: bool) -> void:
 	var enough := _series and _series.rules.swords and _pieces <= 0
 	if _kills or not head and (_landed > 0 or enough):
@@ -2105,7 +2084,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 			_clank()
 		if series or _tries:
 			_let_go()
-		_land(dt)
+		_landed -= dt
 		_blow -= dt
 		_crash -= dt
 		_boom -= dt

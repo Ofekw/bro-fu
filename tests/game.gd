@@ -2216,17 +2216,17 @@ func _drawn_view() -> void:
 	var view := _room().view
 	_stand([Vector2(540, 648), Vector2(740, 648)])
 	# The headless game normally skips its drawing nodes.
-	var field := Main.Field.new()
-	game.add_child(field)
-	field.show_match(bout)
+	var flat := Main.Stage.Overlay.new()
+	flat.soil = func(_at: Vector2) -> Color: return Color.WHITE
+	game.add_child(flat)
+	flat.show_match(bout)
 	await process_frame
-	field.tick(1.0 / 60)
-	var still := Transform2D.IDENTITY
-	if field.global_transform != view or not field._mask.global_transform.is_equal_approx(still) or not field.city.global_transform.is_equal_approx(still):
-		_fail("Only the map should take the match's view, not the trim or the backdrop: %s / %s" % [field.global_transform, field.city.global_transform])
+	flat.tick(1.0 / 60)
+	if flat.global_transform != view:
+		_fail("What's drawn flat should take the match's view: %s" % flat.global_transform)
 	var pilot := bout.fighters[0]
 	var ray := Vector2(102, -57)
-	var cursor := field.global_transform * pilot.center() + ray
+	var cursor := flat.global_transform * pilot.center() + ray
 	_press(KEY_D, true)
 	_click(cursor)
 	_axis(7, JOY_AXIS_RIGHT_Y, -1)
@@ -2238,19 +2238,19 @@ func _drawn_view() -> void:
 	if not bout.pulses[0].velocity.normalized().is_equal_approx(ray.normalized()) or not bout.pulses[1].velocity.normalized().is_equal_approx(Vector2.UP):
 		_fail("A click uses the displayed pose; a stick remains a direction")
 	_ticks(6)
-	field.tick(1.0 / 60)
-	if not pilot.aim.is_equal_approx((field.global_transform * pilot.center()).direction_to(cursor)):
+	flat.tick(1.0 / 60)
+	if not pilot.aim.is_equal_approx((flat.global_transform * pilot.center()).direction_to(cursor)):
 		_fail("The reticle should follow a stationary cursor as its pilot runs")
 	_key(KEY_ESCAPE)
 	_ticks(18)
-	field.tick(1.0 / 60)
-	if not game.paused or bout.arena.view != view or field.global_transform != view:
+	flat.tick(1.0 / 60)
+	if not game.paused or bout.arena.view != view or flat.global_transform != view:
 		_fail("The view must hold still through play and pause")
 	_press(KEY_D, false)
 	_key(KEY_ENTER)
 	_ticks(54) # Reload
 	var rival := bout.fighters[1]
-	_click(field.global_transform * rival.center())
+	_click(flat.global_transform * rival.center())
 	_ticks(30)
 	if rival.hp > 0:
 		_fail("Clicking a rival where they show on screen must hit them")

@@ -84,9 +84,6 @@ const FAR_SIDES: Array[Array] = [
 const FIXTURES: Array[StringName] = [&"ground", &"heart", &"platforms", &"circuit", &"spawns", &"reserve_spawns", &"caches",
 	&"lift", &"lift_reach", &"pods", &"throws", &"landings", &"doors", &"spikes", &"charges", &"stones", &"_paths", &"_crate_shelter"]
 
-## How much of the top of the screen the HUD keeps to itself. In 3D it lies over the map instead.
-static var strip := 0.0
-
 var width := WIDTH
 var height := HEIGHT
 var bottom := BOTTOM
@@ -543,9 +540,9 @@ func _init(key: int, count: int, options := Rules.new(), survey: Survey = null) 
 	width = size.x * Ground.CELL
 	height = size.y * Ground.CELL
 	bottom = TOP + height
-	var zoom := minf(SCREEN.x / width, (SCREEN.y - strip) / height)
-	var spare := Vector2(SCREEN.x, SCREEN.y - strip) - Vector2(width, height) * zoom
-	view = Transform2D(0, Vector2.ONE * zoom, 0, spare * 0.5 + Vector2(0, strip - TOP * zoom))
+	var zoom := minf(SCREEN.x / width, SCREEN.y / height)
+	var spare := SCREEN - Vector2(width, height) * zoom
+	view = Transform2D(0, Vector2.ONE * zoom, 0, spare * 0.5 - Vector2(0, TOP * zoom))
 
 	if not survey:
 		survey = chart(key, count, rules)

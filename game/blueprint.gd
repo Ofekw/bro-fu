@@ -6,7 +6,6 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Ground = preload("res://game/ground.gd")
-const Ink = preload("res://game/ink.gd")
 const Look = preload("res://game/view/look.gd")
 const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
@@ -123,7 +122,7 @@ func _read(rock: Ground, row: int) -> PackedInt32Array:
 	return found
 
 
-func paint(canvas: Ink, series: Series, shown: Rect2, still: bool) -> void:
+func paint(canvas: CanvasItem, series: Series, shown: Rect2, still: bool) -> void:
 	if not _shade:
 		return
 	var arena := series.arena
@@ -171,7 +170,7 @@ func _laps(arena: Arena, shown: Rect2, left: float, right: float) -> Array[float
 
 
 # A bright top with a thin body you can see through, so it looks like ground and not like a shot.
-func _ledge(canvas: Ink, arena: Arena, shown: Rect2, start: Vector2, length: float) -> void:
+func _ledge(canvas: CanvasItem, arena: Arena, shown: Rect2, start: Vector2, length: float) -> void:
 	var near := PackedVector2Array()
 	for spot: Vector2 in _people:
 		var away := absf(arena.delta(spot, start).y)
@@ -213,7 +212,7 @@ func _ledge(canvas: Ink, arena: Arena, shown: Rect2, start: Vector2, length: flo
 
 
 # The same for a round stone, with its sunglasses on.
-func _stone(canvas: Ink, arena: Arena, shown: Rect2, middle: Vector2) -> void:
+func _stone(canvas: CanvasItem, arena: Arena, shown: Rect2, middle: Vector2) -> void:
 	var shade := _shade * _rest
 	var pixel := shown.size.x / 1280.0
 	var reach := Arena.Roller.RADIUS
@@ -230,7 +229,7 @@ func _stone(canvas: Ink, arena: Arena, shown: Rect2, middle: Vector2) -> void:
 
 
 # One stretch of it between these corners, which fades from its left end to its right.
-func _band(canvas: Ink, left: Vector2, right: Vector2, low_left: Vector2, low_right: Vector2, tint: Color, from: float, to: float) -> void:
+func _band(canvas: CanvasItem, left: Vector2, right: Vector2, low_left: Vector2, low_right: Vector2, tint: Color, from: float, to: float) -> void:
 	var a := Color(tint, from)
 	var b := Color(tint, to)
 	canvas.draw_primitive([left, right, low_right, low_left], [a, b, b, a], [])
@@ -273,10 +272,10 @@ static func landing(side: Arena.Slice, series: Series, index: int) -> Vector2:
 	return Vector2(from.x, wrapf(from.y + Fighter.HALF_HEIGHT + fall, Arena.TOP, series.arena.bottom))
 
 
-func _mark(canvas: Ink, series: Series, shown: Rect2, index: int, still: bool) -> void:
+func _mark(canvas: CanvasItem, series: Series, shown: Rect2, index: int, still: bool) -> void:
 	var arena := series.arena
 	var body := series.fighters[index]
-	var tint := Color(Ink.PAINT[body.id], _shade)
+	var tint := Color(Look.CREW[body.id][0], _shade)
 	var rim := Color(Look.INK, 0.75 * _shade)
 	var from := middle(_side, series, index)
 	if not from.is_finite():

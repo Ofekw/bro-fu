@@ -265,7 +265,7 @@ func _go_off(blast: Blast) -> void:
 func _break_out(fire: Fire) -> void:
 	var blast := fire.blast
 	var left := fire.rock.filter(func(spot: Vector2) -> bool: return not _arena.ground.at(spot))
-	var soil := _flat._soil()
+	var soil: Callable = _flat.soil
 	for size: float in LUMPS:
 		if not left:
 			break

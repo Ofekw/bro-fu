@@ -216,7 +216,7 @@ class Track:
 
 func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) -> void:
 	_controls = controls
-	_zoom = (Arena.SCREEN.y - Arena.strip) / arena.height
+	_zoom = Arena.SCREEN.y / arena.height
 	_across = Track.new(Vector2.AXIS_X, arena.width * 0.5, arena.width, minf(Arena.SCREEN.x / _zoom, arena.width) * 0.5, _zoom)
 	_across.rest = REST
 	_across.margin = MARGIN
@@ -308,7 +308,6 @@ func _only(fighters: Array[Fighter], dear: Array[Vector2]) -> Vector2:
 
 
 func _show(arena: Arena) -> void:
-	var window := Arena.SCREEN - Vector2(0, Arena.strip)
 	var middle := Vector2(_across.focus, _down.focus)
 	arena.slid = _down.focus - _down.home
-	arena.view = Transform2D(0, Vector2.ONE * _zoom, 0, Vector2(0, Arena.strip) + window * 0.5 - middle * _zoom)
+	arena.view = Transform2D(0, Vector2.ONE * _zoom, 0, Arena.SCREEN * 0.5 - middle * _zoom)

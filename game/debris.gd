@@ -1,118 +1,46 @@
 extends RefCounted
+## The rubble that flies about in the flat picture behind the fighters: what a blow breaks out of the rock, pebbles that rain off
+## a piece before it comes down, and what's left of it then.
 
 const Arena = preload("res://game/arena.gd")
 const Boulder = preload("res://game/boulder.gd")
-const Ink = preload("res://game/ink.gd")
 const Look = preload("res://game/view/look.gd")
 const CELL := Boulder.CELL
 const MAX_BITS := 800
-const MAX_SPLASHES := 390
 const WRAP_REACH := 18.0
-const OIL := [Color("ff183d"), Color("ed003d"), Color("ff4a57"), Color("bd073b"), Color("800d36")]
-const GLINT := Color("ff9a92")
-const RIM := Vector2(-5, 9)
-const PART_LIFE := 1.82
 # Which way the light is, across the screen. It's where the 3D rock's own light comes from.
 const LIGHT := Vector2(0.66, -0.75)
 # How long chips rain off rock when it cracks or comes loose, in seconds.
 const SHOWER := 0.13
 
-enum Kind { DROP, SPARK, ARM, BOOT, HELMET, CHIP, RUBBLE }
 
 class Bit:
 	var pos: Vector2
 	var velocity: Vector2
-	var kind: Kind
 	var tint: Color
 	# A stone in full light, half light and shade.
 	var tones: Array[PackedColorArray]
 	var size: int
 	var life: float
 	var turn: float
-	var bounced := false
-	var finisher := false
 
-	func angle() -> float:
-		if kind == Kind.HELMET:
-			return snappedf((life - PART_LIFE) * turn, PI / 12)
-		return life * turn if kind == Kind.RUBBLE else snappedf(life * turn, PI / 8)
-
-class Splash:
-	# A stain on rock has a panel of its own, which goes when a shot takes the rock from under it.
-	var panel: Arena.Platform
-	# The side of the rock it's on. It only shows while that side is in play.
-	var ground: Arena.Ground
-	var down: float
-	var x: float
-	var width: int
-	var depth: int
-	var drip := 0.0
-	var tint: Color
 
 # A few shapes of stone, each as the three sides of it that show. A side starts at the corner
 # nearest the eye, and its third point is the way it faces.
 static var _stones := _cut_stones()
 
 var bits: Array[Bit] = []
-var splashes: Array[Splash] = []
 var _rng := RandomNumberGenerator.new()
 var _previous_y: Dictionary[Arena.Platform, float] = {}
-var _ground: Arena.Ground
-var _edits := -1
 
 
 func reset(key: int) -> void:
 	_rng.seed = key ^ 7749
-	_edits = -1
 	_previous_y.clear()
 	bits.clear()
-	splashes.clear()
 
 
-func burst(at: Vector2, id: int, direction: Vector2, down: float = 1.0) -> void:
-	# Only the fountain and lift flip. The hit is already in world space.
-	for i: int in 82:
-		var speed := _rng.randf_range(215, 760)
-		var v := direction.rotated(_rng.randf_range(-0.61, 0.61)) * speed
-		_drop(at, v, 7)
-	for i: int in 96:
-		var fan := Vector2(_rng.randf_range(-438, 438), _rng.randf_range(-660, 96) * down)
-		_drop(at, fan + direction * 104, 5)
-	for part: Kind in [Kind.ARM, Kind.BOOT, Kind.BOOT, Kind.ARM, Kind.CHIP, Kind.CHIP]:
-		var impulse := Vector2(_rng.randf_range(-338, 338), _rng.randf_range(-557, -244))
-		impulse.y *= down
-		# The sleeves follow the shell; the boots and chips tear off at contact.
-		if part == Kind.ARM:
-			impulse = impulse * 0.55 + direction * 557
-		else:
-			impulse += direction * 152
-		_emit(part, at, impulse, Ink.PAINT[id], 5, PART_LIFE)
-	# Start at head height so a downward blow can drive the shell into the floor.
-	var kick := Vector2(_rng.randf_range(-140, 140), -380 * absf(direction.x) * down)
-	_emit(Kind.HELMET, at - Vector2(0, 14 * down), kick + direction * 740, Ink.PAINT[id], 5, PART_LIFE)
-	sparks(at, Ink.PAPER, 12, 360)
-
-
-# Their head came off and is still in play, so the empty helmet they just lost goes.
-func keep_head() -> void:
-	for i: int in range(bits.size() - 1, -1, -1):
-		if bits[i].kind == Kind.HELMET:
-			bits.remove_at(i)
-			return
-
-
-func _drop(at: Vector2, velocity: Vector2, size: int) -> void:
-	_emit(Kind.DROP, at, velocity, OIL[_rng.randi_range(0, OIL.size() - 1)], _rng.randi_range(2, size), 1.25)
-
-
-func sparks(at: Vector2, c: Color, count: int, speed := 169.0) -> void:
-	for i: int in count:
-		var velocity := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU)) * _rng.randf_range(speed * 0.25, speed)
-		_emit(Kind.SPARK, at, velocity, c, _rng.randi_range(2, 4), _rng.randf_range(0.11, 0.32))
-
-
-# Blow the rock out of a hole. It bounces about and crumbles, and never stains. Soil gives the
-# colour of the rock at a point.
+# Blow the rock out of a hole. It bounces about and crumbles. Soil gives the colour of the rock at a point.
 func rubble(at: Vector2, radius: float, soil: Callable, down: float) -> void:
 	for i: int in roundi(radius * 0.25):
 		var out := Vector2.RIGHT.rotated(_rng.randf_range(0, TAU))
@@ -216,9 +144,17 @@ func _within(rock: Arena.Ground, cell: int) -> Vector2:
 
 
 func _stone(at: Vector2, velocity: Vector2, size: int, life: float, stone: Color) -> void:
-	var bit := _emit(Kind.RUBBLE, at, velocity, stone, size, life)
-	bit.turn *= 3.0 / size if size > 5 else 0.6
+	if bits.size() >= MAX_BITS:
+		bits.pop_front()
+	var bit := Bit.new()
+	bit.pos = at
+	bit.velocity = velocity
+	bit.tint = stone
 	bit.tones = light(stone)
+	bit.size = size
+	bit.life = life
+	bit.turn = _rng.randf_range(-17, 17) * (3.0 / size if size > 5 else 0.6)
+	bits.append(bit)
 
 
 ## The colour for a stone from here. Only shots are bright. The seams between layers are too, so it
@@ -253,43 +189,14 @@ static func _cut_stones() -> Array[Array]:
 	return stones
 
 
-func _emit(kind: Kind, point: Vector2, velocity: Vector2, color: Color, size: int, life: float) -> Bit:
-	if bits.size() >= MAX_BITS:
-		bits.pop_front()
-	var bit := Bit.new()
-	bit.kind = kind
-	bit.pos = point
-	bit.velocity = velocity
-	bit.tint = color
-	bit.size = size
-	bit.life = life
-	if kind == Kind.HELMET:
-		bit.turn = _rng.randf_range(8, 16) * (-1 if velocity.x * velocity.y < 0 else 1)
-	else:
-		bit.turn = _rng.randf_range(-17, 17)
-	bits.append(bit)
-	return bit
-
-
-func advance(dt: float, arena: Arena, round_over: bool) -> void:
+func advance(dt: float, arena: Arena) -> void:
 	if dt == 0:
 		return
-	var down := arena.down
-	var fall := dt * arena.gravity
-	var dug := _ground != arena.ground or _edits != arena.ground.edits
-	_ground = arena.ground
-	_edits = arena.ground.edits
-	for mark: Splash in splashes:
-		if mark.ground != _ground:
-			continue
-		if dug and mark.panel.kind == Arena.Kind.ROCK:
-			mark.panel.solid = arena.ground.at(mark.panel.pos + Vector2(0, mark.down)) != Arena.Ground.AIR
-		if mark.depth:
-			var target := mark.depth if mark.down == down else 0
-			mark.drip = move_toward(mark.drip, target, fall * (25 + mark.width * 2))
 	if bits.is_empty():
 		_previous_y.clear()
 		return
+	var down := arena.down
+	var fall := dt * arena.gravity
 	# Share each face's starting height and travel in gravity space across the burst.
 	var faces := PackedVector2Array()
 	faces.resize(arena.platforms.size())
@@ -302,19 +209,9 @@ func advance(dt: float, arena: Arena, round_over: bool) -> void:
 		faces[i] = Vector2(panel.surface(down) * down - shift, shift)
 	for i: int in range(bits.size() - 1, -1, -1):
 		var b := bits[i]
-		if b.kind == Kind.HELMET:
-			# The winner is decided after all hits. Don't relight an older shell at round end.
-			if b.life == PART_LIFE:
-				b.finisher = round_over
-			b.velocity.x = move_toward(b.velocity.x, 0, 840 * dt)
 		b.life -= dt
-		b.velocity.y += (280.0 if b.kind == Kind.SPARK else 1260.0) * fall * down
+		b.velocity.y += 1260.0 * fall * down
 		_move(b, arena, down, dt, faces)
-		if b.kind == Kind.HELMET and b.life > 1.28 and b.life < 1.68 and bits.size() < MAX_BITS:
-			# Fling oil from the chipped rim, tangent to the same turn we paint.
-			var rim := RIM.rotated(b.angle())
-			var fling := rim.orthogonal() * b.turn + Vector2(_rng.randf_range(-28, 28), _rng.randf_range(36, 126) * down)
-			_drop(arena.wrap_point(b.pos + rim), b.velocity * 0.35 + fling, 5)
 		if b.life <= 0:
 			bits.remove_at(i)
 
@@ -323,13 +220,10 @@ func _move(bit: Bit, arena: Arena, down: float, dt: float, faces: PackedVector2A
 	var step := bit.velocity * dt
 	var start := bit.pos
 	bit.pos = arena.wrap_point(start + step)
-	if bit.kind == Kind.SPARK:
-		return
 	var hit_index := -1
 	var first := 1.0
 	var origin := start.y * down
 	var travel := step.y * down
-	var radius := 10.0 if bit.kind == Kind.HELMET else 0.0
 	for i: int in faces.size():
 		var approach := travel - faces[i].y
 		if approach <= 0:
@@ -338,88 +232,43 @@ func _move(bit: Bit, arena: Arena, down: float, dt: float, faces: PackedVector2A
 		var gap := faces[i].x - origin
 		if gap < 0:
 			gap += arena.height
-		if gap > approach * first + radius:
+		if gap > approach * first:
 			continue
 		var panel := arena.platforms[i]
-		var t := maxf(0, gap - radius) / approach
+		var t := gap / approach
 		var x := wrapf(start.x + step.x * t, 0, arena.width)
 		if panel.solid and x >= panel.left() and x <= panel.right():
 			first = t
 			hit_index = i
 			bit.pos.x = x
-	if radius or not arena.ground.open(start, step):
-		var rock := arena.ground.sweep(start, step, Vector2.ONE * radius)
+	if not arena.ground.open(start, step):
+		var rock := arena.ground.sweep(start, step, Vector2.ZERO)
 		if rock.x < first:
-			_hit_rock(bit, arena, start + step * rock.x, Vector2(rock.y, rock.z), radius, down)
+			_hit_rock(bit, arena, start + step * rock.x, Vector2(rock.y, rock.z))
 			return
 	if hit_index < 0:
 		return
-	var hit := arena.platforms[hit_index]
-	if bit.kind == Kind.DROP or bit.bounced:
-		_stain(bit, hit, down)
-		bit.life = 0.0
-	else:
-		bit.bounced = bit.kind != Kind.RUBBLE
-		bit.pos.y = wrapf(hit.surface(down) - (radius + 1) * down, Arena.TOP, arena.bottom)
-		var speed := faces[hit_index].y * down / dt
-		bit.velocity.x *= 0.58
-		# Deflect a straight floor slam out of the rising spray.
-		if bit.kind == Kind.HELMET and absf(bit.velocity.x) < 100 and absf(bit.velocity.y - speed) > 650:
-			bit.velocity.x = -signf(bit.turn) * 310
-		bit.velocity.y = speed - (bit.velocity.y - speed) * 0.39
+	bit.pos.y = wrapf(arena.platforms[hit_index].surface(down) - down, Arena.TOP, arena.bottom)
+	var speed := faces[hit_index].y * down / dt
+	bit.velocity = Vector2(bit.velocity.x * 0.58, speed - (bit.velocity.y - speed) * 0.39)
 
 
-func _hit_rock(bit: Bit, arena: Arena, at: Vector2, normal: Vector2, radius: float, down: float) -> void:
+func _hit_rock(bit: Bit, arena: Arena, at: Vector2, normal: Vector2) -> void:
 	bit.pos = arena.wrap_point(at + normal)
-	var on_floor := normal.y == -down
-	if bit.kind == Kind.DROP or bit.bounced or not normal:
-		if on_floor:
-			var surface := arena.wrap_point(at + Vector2(0, radius * down))
-			_stain(bit, Arena.Platform.new(surface.x, surface.y, 0, Arena.Kind.ROCK), down)
+	if not normal:
 		bit.life = 0.0
 	elif normal.x:
 		bit.velocity.x *= -0.39
 	else:
-		bit.bounced = on_floor and bit.kind != Kind.RUBBLE
 		bit.velocity = Vector2(bit.velocity.x * 0.58, bit.velocity.y * -0.39)
 
 
-func _stain(bit: Bit, panel: Arena.Platform, down: float) -> void:
-	if splashes.size() >= MAX_SPLASHES:
-		splashes.pop_front()
-	var mark := Splash.new()
-	mark.panel = panel
-	mark.ground = _ground
-	mark.down = down
-	mark.x = roundf(bit.pos.x) - panel.pos.x
-	mark.width = _rng.randi_range(3, 16)
-	mark.depth = _rng.randi_range(5, 34) if _rng.randf() < 0.25 else 0
-	mark.tint = OIL[_rng.randi_range(0, 4)]
-	splashes.append(mark)
-
-
-# Draw everything but the helmets, which go over the fixtures. Shown is the stretch of the endless
-# map on screen: whatever is near enough to one side turns up past the other too. While the rock
-# turns, side is the one that shows, and card is how a map looks from the front. Stains have to wait
-# until it has tipped over.
-func paint(canvas: Ink, arena: Arena, shown: Rect2, side: Arena.Slice = null, card := Transform2D.IDENTITY) -> Array[Bit]:
-	var helmets: Array[Bit] = []
+# Shown is the stretch of the endless map on screen: whatever is near enough to one side turns up past the other too.
+func paint(canvas: CanvasItem, arena: Arena, shown: Rect2) -> void:
 	var lap := arena.lap()
 	var early := shown.end.x - arena.width + WRAP_REACH
 	var late := shown.position.x + arena.width - WRAP_REACH
-	var ground: Arena.Ground = side.ground if side else arena.ground
-	for mark: Splash in splashes:
-		if mark.panel.solid and mark.ground == ground and not card.get_rotation():
-			var x := lap + roundf((card * Vector2(mark.panel.pos.x + mark.x, 0)).x)
-			_paint_stain(canvas, mark, x)
-			if x < early:
-				_paint_stain(canvas, mark, x + arena.width)
-			if x > late:
-				_paint_stain(canvas, mark, x - arena.width)
 	for b: Bit in bits:
-		if b.kind == Kind.HELMET:
-			helmets.append(b)
-			continue
 		var p := b.pos.round() + Vector2(lap, arena.nearest(b.pos).y - b.pos.y)
 		_paint_bit(canvas, b, p)
 		var across := arena.width if p.x < early else -arena.width if p.x > late else 0.0
@@ -431,95 +280,13 @@ func paint(canvas: Ink, arena: Arena, shown: Rect2, side: Arena.Slice = null, ca
 			_paint_bit(canvas, b, p + Vector2(0, over))
 			if across:
 				_paint_bit(canvas, b, p + Vector2(across, over))
-	return helmets
 
 
-func _paint_stain(canvas: Ink, mark: Splash, x: float) -> void:
-	var y := roundf(mark.panel.surface(mark.down))
-	canvas.box(x - mark.width * 0.5, y - 2 if mark.down > 0 else y, mark.width, 3, mark.tint)
-	if mark.drip < 1:
-		return
-	var end := y + roundf(mark.drip) * mark.down
-	canvas.box(x - 1, minf(y, end), 3, mark.drip, mark.tint.darkened(0.16))
-	canvas.box(x - 2, end - 2, 5, 5, mark.tint)
-	if mark.drip >= 6:
-		canvas.box(x - 1, end - 1 + 2 * mark.down, 3, 3, mark.tint)
-		canvas.box(x - 1, end - 1 - mark.down, 2, 2, GLINT)
-
-
-func _paint_bit(canvas: Ink, b: Bit, p: Vector2) -> void:
-	if b.kind == Kind.SPARK:
-		canvas.draw_line(p, p - b.velocity * 0.032, b.tint, b.size)
-	elif b.kind == Kind.DROP:
-		var trail := b.velocity.limit_length(710) * 0.006
-		for i: int in 3:
-			var width := maxi(2, b.size - i)
-			var pixel := p - trail * i - Vector2.ONE * (width * 0.5)
-			canvas.box(pixel.x, pixel.y, width, width, b.tint)
-		if b.size > 5:
-			canvas.box(p.x - 2, p.y - 2, 3, 2, GLINT)
-	elif b.kind == Kind.RUBBLE:
-		# Drawn as primitives because they share one batch. Every polygon makes buffers of its own.
-		var angle := b.angle()
-		canvas.draw_set_transform(p, angle, Vector2.ONE * b.size * minf(1.0, b.life * 5))
-		for side: PackedVector2Array in _stones[b.size % _stones.size()]:
-			var facing := side[2].rotated(angle).dot(LIGHT)
-			canvas.draw_primitive(side, b.tones[0 if facing > -0.2 else 1 if facing > -0.65 else 2], PackedVector2Array())
-		canvas.draw_set_transform(Vector2.ZERO)
-	else:
-		canvas.draw_set_transform(p, b.angle())
-		canvas.box(-6, -5, 13, 10, Ink.INK)
-		canvas.box(-5, -3, 10, 6, b.tint.darkened(0.12))
-		match b.kind:
-			Kind.ARM:
-				canvas.box(-10, -2, 6, 4, Ink.PAPER)
-				canvas.box(3, -5, 5, 10, b.tint)
-			Kind.BOOT:
-				canvas.box(1, -3, 6, 11, b.tint)
-				canvas.box(-4, 4, 12, 4, Ink.INK)
-		canvas.draw_set_transform(Vector2.ZERO)
-
-
-func paint_helmet(canvas: Ink, b: Bit, at: Vector2) -> void:
-	var carry := clampf(1.0 - (PART_LIFE - b.life) * 5, 0, 1)
-	var spent := 0.0 if b.finisher else smoothstep(0.30, 0.70, 1.0 - carry)
-	var enamel := b.tint.lerp(Ink.INK, 0.62 * spent)
-	canvas.draw_set_transform(at, b.angle(), Vector2.ONE * (1 + 0.68 * carry))
-	# The near visor slides across the shell as the open collar turns away.
-	var shift := roundf(sin(b.life * b.turn * 0.5) * 2)
-	var shade := enamel.darkened(0.48)
-	canvas.box(-11, -8, 22, 16, Ink.INK)
-	canvas.box(-8, -11, 16, 22, Ink.INK)
-	canvas.box(-13, -5, 26, 11, Ink.INK)
-	canvas.box(-11, -4, 20, 9, shade)
-	canvas.box(-9, -6, 18, 12, enamel)
-	canvas.box(-6, -9, 12, 6, enamel)
-	canvas.box(-4 - shift, -8, 7, 2, Ink.PAPER.lerp(enamel, spent))
-	canvas.box(-8, 2, 15, 6, shade)
-	canvas.box(-4, 4, 11, 3, enamel)
-	# Keep the cap, hood points, handle or swept crest as the empty shell tumbles.
-	match b.tint:
-		Ink.PAINT[0]:
-			canvas.box(-3, -7, 20, 6, Ink.INK)
-			canvas.box(-3, -6, 18, 3, enamel)
-			canvas.box(-13, -3, 6, 9, Ink.INK)
-			canvas.box(-11, -2, 3, 6, enamel)
-		Ink.PAINT[1]:
-			for x: int in [-11, 5]:
-				canvas.box(x, -14, 6, 9, Ink.INK)
-				canvas.box(x + 2, -12, 3, 8, enamel)
-		Ink.PAINT[2]:
-			canvas.box(-7, -15, 14, 6, Ink.INK)
-			canvas.box(-5, -13, 10, 3, enamel)
-			canvas.box(-3, -11, 6, 2, Ink.INK)
-			canvas.box(-12, -8, 24, 3, enamel)
-		Ink.PAINT[3]:
-			for i: int in 3:
-				canvas.box(-16 + i * 3, -13 + i * 3, 12, 6, Ink.INK)
-				canvas.box(-14 + i * 3, -11 + i * 3, 11, 3, enamel)
-	canvas.box(RIM.x - 2, RIM.y - 2, 5, 5, OIL[0])
-	canvas.box(RIM.x - 1, RIM.y - 1, 2, 2, GLINT)
-	canvas.box(-4 + shift, -4, 17, 8, Ink.INK)
-	canvas.box(-2 + shift, -2, 13, 4, shade.lerp(Ink.INK, spent))
-	canvas.box(2 * shift, -2, 5, 2, b.tint.lightened(0.45).lerp(Ink.INK, spent))
+# Drawn as primitives because they share one batch. Every polygon makes buffers of its own.
+func _paint_bit(canvas: CanvasItem, b: Bit, p: Vector2) -> void:
+	var angle := b.life * b.turn
+	canvas.draw_set_transform(p, angle, Vector2.ONE * b.size * minf(1.0, b.life * 5))
+	for side: PackedVector2Array in _stones[b.size % _stones.size()]:
+		var facing := side[2].rotated(angle).dot(LIGHT)
+		canvas.draw_primitive(side, b.tones[0 if facing > -0.2 else 1 if facing > -0.65 else 2], PackedVector2Array())
 	canvas.draw_set_transform(Vector2.ZERO)

@@ -149,9 +149,8 @@ func _shared_frame() -> void:
 		var stage := game.arena
 		var view := stage.view
 		var shown := view * Rect2(0, Arena.TOP, stage.width, stage.height)
-		var room := Rect2(0, Arena.strip, 1280, 720 - Arena.strip)
-		if not room.grow(0.01).encloses(shown) or absf(shown.get_center().x - 640) > 0.01:
-			_fail("The whole arena should sit centered below the status strip: wide=%s, %s" % [wide, shown])
+		if not Rect2(0, 0, 1280, 720).grow(0.01).encloses(shown) or absf(shown.get_center().x - 640) > 0.01:
+			_fail("The whole arena should sit centered: wide=%s, %s" % [wide, shown])
 		if view.x.x != view.y.y or view.x.y or view.y.x:
 			_fail("The view must not stretch or turn the arena: wide=%s, %s" % [wide, view])
 		_ticks(game, 68)
@@ -185,7 +184,7 @@ func _follow_camera() -> void:
 	var rival := game.fighters[1]
 	game._framing = Series.Framing.new(stage, game.fighters)
 	var opening := stage.view
-	var zoom := (720 - Arena.strip) / stage.height
+	var zoom := 720 / stage.height
 	var apart := stage.on_screen(rival.center()) - stage.on_screen(game.fighters[0].center())
 	if not opening.get_scale().is_equal_approx(Vector2(zoom, zoom)) or not apart.is_equal_approx(Vector2(200 * zoom, 0)):
 		_fail("Two rivals either side of the edge should open side by side: %s, %s" % [opening, apart])

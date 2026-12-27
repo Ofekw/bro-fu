@@ -5,7 +5,7 @@ extends SceneTree
 # A match:      --seed=108 --seconds=20 --mode=last|slayer|desk|run|pay --seats=4 --rules=light:2,ammo:1 --title=2
 # With swords:  --rules=swords:true --kits=HOOK+BLAST,,GIANT gives the first and the third player these power-ups
 # Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
-# Add --view=2d for the flat look, or --mute=Music to leave the music out (--mute=Effects leaves only the music).
+# Add --mute=Music to leave the music out (--mute=Effects leaves only the music).
 # --draw=no freezes the picture, which is quicker when only the sound matters.
 # A cue has an event's kind (with actor, target and value), or the name of a clip in game\audio without its
 # number. Events that look at the match, such as a prize or a reload, need the clip. With "holds":0.9 it's let go after

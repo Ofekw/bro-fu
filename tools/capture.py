@@ -1,7 +1,7 @@
 """Plays a Bro-Fu match and saves pictures of it for people and judges to look at.
 
     python tools\\capture.py OUT
-    python tools\\capture.py OUT --seed=108,204 --light=day,night --camera=follow,still --view=3d --at=go:1+30,ko:1,busy
+    python tools\\capture.py OUT --seed=108,204 --light=day,night --camera=follow,still --at=go:1+30,ko:1,busy
     python tools\\capture.py AFTER --like=BEFORE
 
 Every match is played twice. A quick headless pass finds out when things happen, then a second pass
@@ -68,7 +68,7 @@ def options():
     match.add_argument("--rules", default="", help="house rules, as in tests\\drive.gd")
     match.add_argument("--drive", action="append", default=[], help="any other tests\\drive.gd flag; repeatable")
     game = parser.add_argument_group("the game")
-    game.add_argument("--view", choices=["2d", "3d"], help="force the flat or the 3D view")
+    game.add_argument("--view", choices=["3d"], help=argparse.SUPPRESS)  # There's only one by now, but many notes still ask for it.
     game.add_argument("--set", default="", help="variables to set on Main first, such as stage_night:1")
     game.add_argument("--rev", help="capture this commit or branch instead of the working tree")
     game.add_argument("--project", type=Path, default=HERE.parent, help="another checkout of the game")
@@ -355,9 +355,6 @@ def capture(take, chosen, project, out, number):
     if rules:
         flags.append(f"--rules={rules}")
     switches = chosen["set"]
-    if "stage_3d" in switches and "var stage_3d" not in (project / "game" / "main.gd").read_text(encoding="utf-8"):
-        notes.append("This version can't switch views, so --view changes nothing.")
-        switches = ",".join(entry for entry in switches.split(",") if not entry.startswith("stage_3d:"))
     if switches:
         flags.append(f"--set={switches}")
     events = drive(project, flags)
@@ -440,9 +437,6 @@ def main():
             raise Problem(f"--like copies {', '.join(sorted(ignored))} from the other set, so leave that out.")
         chosen = {**before["chosen"], "set": chosen["set"] or before["chosen"]["set"],
                   "rules": chosen["rules"] or before["chosen"]["rules"]}
-    if arguments.view:
-        kept = [entry for entry in chosen["set"].split(",") if entry and not entry.startswith("stage_3d:")]
-        chosen["set"] = ",".join([*kept, f"stage_3d:{'true' if arguments.view == '3d' else 'false'}"])
 
     with turn():
         project = revision(arguments.rev) if arguments.rev else arguments.project.resolve()

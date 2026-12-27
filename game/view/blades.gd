@@ -6,7 +6,6 @@ extends Node2D
 const Arena = preload("res://game/arena.gd")
 const Blade = preload("res://game/view/blade.gd")
 const Fighter = preload("res://game/fighter.gd")
-const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
 const Perks = preload("res://game/perks.gd")
@@ -43,7 +42,6 @@ const UP := 28.0
 const RISES := 112.0
 
 var series: Series
-var in_3d := false
 # How much longer each one's sword lights up after they've called it, and where blades have just met.
 var _flash: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sparks: Array[Vector3] = []
@@ -133,15 +131,7 @@ func _draw() -> void:
 			draw_arc(middle, fuse.reach * zoom, 0, TAU, 48, Color(tint, 0.9), 2.0 * zoom, true)
 			draw_circle(middle, fuse.reach * zoom * (1.0 - fuse.left / fuse.whole), Color(tint, 0.35))
 	for body: Fighter in series.fighters:
-		if body.hp <= 0:
-			continue
-		if in_3d and FighterModel.bro_of(body.id) >= 0:
-			pass
-		elif body.sword.in_hand():
-			_hold(stage, body)
-		else:
-			_outline(stage, body)
-		if body.daze > 0.0:
+		if body.hp > 0 and body.daze > 0.0:
 			for i: int in 3:
 				var turn := body.daze * 9.0 + TAU * i / 3.0
 				var star := body.center() + Vector2(cos(turn) * 11.0, -24.0 * body.down + sin(turn) * 3.0)
@@ -194,46 +184,6 @@ func _offer(stage: Arena, prize: Perks.Prize) -> void:
 	draw_set_transform(middle, 0, Vector2.ONE * size)
 	Type.draw(self, Icon.perk(prize.perk), Vector2(0, -SIGN * 0.5), SIGN, Look.PAPER, Type.MID)
 	draw_set_transform(Vector2.ZERO)
-
-
-# The one in their right hand, and the other one behind them in their left.
-func _hold(stage: Arena, body: Fighter) -> void:
-	var sword := body.sword
-	var up := Vector2(0.55 * body.facing, -0.83 * body.down)
-	if body.other and body.other.in_hand():
-		_carry(stage, body, body.center() + Vector2(body.facing * -8.0, 2.0 * body.down), Vector2(-up.x, up.y), -1.0)
-	if body.drawn > 0.0:
-		_carry(stage, body, body.center() - body.aim * 14.0 * body.drawn, body.aim)
-		return
-	if sword.state != Sword.State.SLASH:
-		_carry(stage, body, body.center() + Vector2(body.facing * 6.0, 2.0 * body.down), up)
-		return
-	# It comes round from behind their shoulder and stays out there for a moment.
-	var side := (signf(body.swing.x) if absf(body.swing.x) > 0.1 else float(body.facing)) * body.down
-	var arc := minf(sword.arc, PI)
-	var done := clampf(sword.age / Sword.LANDS, 0.0, 1.0)
-	var from := body.swing.angle() - arc * side
-	var now := from + 2.0 * arc * side * done
-	if done > 0.1:
-		var middle := _show(stage, body.center(), body.height)
-		var fade := Color(_color(GOLD if sword.golden else body.id), 0.45 * clampf(1.0 - sword.age / Sword.SLASH_TIME, 0.0, 1.0))
-		var inner := sword.reach * 0.45
-		for i: int in 12:
-			var one := Vector2.from_angle(lerpf(from, now, i / 12.0))
-			var two := Vector2.from_angle(lerpf(from, now, (i + 1) / 12.0))
-			var corners := PackedVector2Array([one * sword.reach, two * sword.reach, two * inner, one * inner])
-			for k: int in corners.size():
-				corners[k] = middle + stage.view.basis_xform(corners[k])
-			draw_primitive(corners, [fade, fade, fade, fade], [])
-	var way := Vector2.from_angle(now)
-	_carry(stage, body, body.center() + way * maxf(4.0, sword.reach - LIGHT * _length(body.kit)), way)
-
-
-# A sword that starts here and points this way. What's in their other hand is the mirror image, and so is whoever turns round.
-func _carry(stage: Arena, body: Fighter, grip: Vector2, way: Vector2, side := 1.0) -> void:
-	var place := Transform2D(way.angle(), Vector2(1, side * body.facing * body.down) * LIGHT * stage.view.get_scale().y, 0,
-		_show(stage, grip, body.height))
-	draw_mesh(_sword(body.kit, GOLD if body.sword.golden else body.id), null, place)
 
 
 # One that's out of their hand: in the air, or stuck with its point in the rock.
@@ -311,15 +261,6 @@ func _beam(kit: Array, id: int) -> ArrayMesh:
 	if key not in _beams:
 		_beams[key] = Blade.beam(kit, _color(id))
 	return _beams[key]
-
-
-# Whoever is without theirs can be seen from afar.
-func _outline(stage: Arena, body: Fighter) -> void:
-	var middle := _show(stage, body.center(), body.height)
-	var line := PackedVector2Array()
-	for i: int in 25:
-		line.append(middle + stage.view.basis_xform(Vector2.from_angle(TAU * i / 24.0) * Vector2(13, 22)))
-	draw_polyline(line, _color(body.id), 2.5 * stage.view.get_scale().y, true)
 
 
 func _color(id: int) -> Color:

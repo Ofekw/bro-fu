@@ -13,7 +13,6 @@ const Charges = preload("res://game/view/props/charges.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Glass = preload("res://game/view/glass.gdshader")
 const Heads = preload("res://game/view/props/heads.gd")
-const Ink = preload("res://game/ink.gd")
 const Look = preload("res://game/view/look.gd")
 const Models = preload("res://game/view/props/models.gd")
 const Overlay = preload("res://game/view/overlay.gd")
@@ -159,7 +158,7 @@ func _lay_out(arena: Arena) -> void:
 		return
 	_rise = _height_of_spikes()
 	_rounds = mini(arena.rules.cache_amount, arena.rules.ammo)
-	var wide := maxf(46.0, Ink.cell_span(_rounds) + 14.0)
+	var wide := maxf(46.0, _span(_rounds) + 14.0)
 	if wide != _rack_wide:
 		_rack_wide = wide
 		_racks.multimesh.mesh = Models.rack(wide)
@@ -354,7 +353,7 @@ func _caches() -> void:
 			_put(_racks, _foot, Basis.IDENTITY, Color.WHITE)
 			_bar(4.5, 1.5, _rack_wide - 8.0, charge, Look.NEON_CYAN)
 			for i: int in _rounds:
-				var x := Ink.cell_span(i + 1) - 5.0 - Ink.cell_span(_rounds) * 0.5
+				var x := _span(i + 1) - 5.0 - _span(_rounds) * 0.5
 				var hover := sin(_clock * 4.0 - i) if ready_now else 0.0
 				_put(_cells, _spot(x, 11.0 * charge - 1.0 + hover, -13), Basis.IDENTITY, Color(1, 1, 1, 0) if ready_now else EMPTY)
 
@@ -545,3 +544,8 @@ func _pane(spot: Vector3, size: Vector3, angle: float, tint: Color) -> void:
 # An arrowhead with its tip at a spot. Its way is measured like everything else, so y is away from the ground.
 func _chevron(tip: Vector3, way: Vector2, size: float, tint: Color) -> void:
 	_add(_chevrons, Transform3D(Basis(Vector3.BACK, atan2(way.y * _up, way.x)) * size, tip), tint)
+
+
+# How wide so many shots are side by side. There's a wider gap after every third.
+static func _span(count: int) -> int:
+	return 10 + (count - 1) * 14 + floori((count - 1) / 3.0) * 4

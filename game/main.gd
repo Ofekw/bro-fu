@@ -4,7 +4,6 @@ const Bindings = preload("res://game/bindings.gd")
 const Blades = preload("res://game/view/blades.gd")
 const Controls = preload("res://game/controls.gd")
 const Cpu = preload("res://game/cpu.gd")
-const Field = preload("res://game/field.gd")
 const Fighter = preload("res://game/fighter.gd")
 const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
@@ -36,16 +35,12 @@ static var _cast: Array[int] = []
 var swords := true
 # What the page's address or the command line asks for, such as "guns=1". Tests put their own in before that, too.
 var asked := _options()
-# Draws the rock and everything fixed to it in 3D. ?rock=flat or --rock=flat goes back to flat.
-var rock_3d := true
 # -1 follows the map, 0 forces day and 1 forces night. ?night=1 and --night=1 ask too.
 var stage_night := -1
 # -1 lets the weather come and go. Any other number picks one of the hour's, for good: ?weather=1 or --weather=1.
 var stage_weather := -1
 # Two players hardly fire in Gold Rush unless they can throw the gold, so without that it takes a third.
 var gold_for_two := false
-# Takes the fallen apart in 3D. ?blood=flat and --blood=flat go back to the flat picture's blood.
-var blood_3d := true
 var stage: Stage
 var controls := Controls.new()
 var page := Page.TITLE
@@ -74,7 +69,6 @@ var muted := false
 var notice := ""
 var notice_time := 0.0
 var _brains: Array[Cpu] = []
-var field: Field
 var hud: Ui
 var _sound: Sound
 var _rumble: Rumble
@@ -158,24 +152,18 @@ func _ready() -> void:
 			if stage_weather < 0 and _asked_for("weather=%d" % i):
 				stage_weather = i
 		stage.weather.choice = stage_weather
-		stage.blood_3d = blood_3d and not _asked_for("blood=flat")
-		stage.solid = rock_3d and not _asked_for("rock=flat")
 		# The menus stand in the stage, so they join it before it gets everything ready to draw.
 		hud = Ui.new()
 		hud.stage = stage
 		add_child(stage)
-		field = stage.overlay
 		if rules.swords:
 			_blades = Blades.new()
-			_blades.in_3d = true
 			add_child(_blades)
 		_show_match()
 		add_child(hud)
 		controls.seat_identified.connect(hud.identify)
 		_sound = Sound.new()
-		_sound.debris = field.debris
-		if stage.gore:
-			stage.gore.slapped.connect(_sound.slap)
+		stage.gore.slapped.connect(_sound.slap)
 		hud.crumbled.connect(_sound.stone)
 		hud.acted.connect(_sound.act)
 		add_child(_sound)
@@ -955,7 +943,7 @@ func _start() -> void:
 	controls.clear_actions()
 	_recast(true)
 	series = Series.new(controls, next_seed, mode, rules)
-	if field:
+	if stage:
 		_show_match()
 		series.event.connect(_sound.event)
 		_rumble.series = series
@@ -1100,7 +1088,7 @@ func tick(dt: float) -> void:
 			# The slash that everything stood still for has killed them. Everybody has to see that before it moves on.
 			frozen = false
 	controls.end_tick()
-	if field:
+	if stage:
 		if not paused and not frozen:
 			stage.tick(dt, settings.draft.still if settings else rules.still)
 		if _blades:
