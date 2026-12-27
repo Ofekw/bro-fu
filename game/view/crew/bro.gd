@@ -31,6 +31,8 @@ const BROAD := 0.2
 const SWEEP := Vector2(0.26, 0.82)
 # How high the hips of somebody with ordinary legs are.
 const USUAL := 0.662
+# How far somebody throws himself at whoever he has hit when his arm alone doesn't get there.
+const LUNGES := 0.36
 # Nothing, for a part that isn't there right now.
 const GONE := Transform3D(Basis(Vector3(0.001, 0, 0), Vector3(0, 0.001, 0), Vector3(0, 0, 0.001)), Vector3(0, 0.6, 0))
 
@@ -47,8 +49,6 @@ var stoops := 0.075
 var clears := 0.10
 # How far he stretches the arm in a slash, less than all the way for somebody who's too close.
 var tight := 1.0
-# How far he throws himself at whoever he has just hit when his arm alone doesn't get there, forward and up.
-var nearer := Vector2.ZERO
 # Half profiles of his head, chin at 0: a height and seven corners on the side of the camera, from the middle of the face
 # to the middle of the back.
 var skull_cuts := []
@@ -423,7 +423,7 @@ func _mouths(kit: Facet, y: float, wide := 1.0) -> void:
 
 func fuss(dt: float) -> void:
 	tight = move_toward(tight, 1.0, dt / 0.06)
-	nearer = nearer.move_toward(Vector2.ZERO, 6.5 * dt)
+	nearer = nearer.move_toward(Vector3.ZERO, 6.5 * dt)
 	_has = move_toward(_has, armed, dt / 0.12)
 	_grips = move_toward(_grips, _wants if armed > 0.5 and not _pair else 0.0, dt / 0.08)
 	_wants = 0.0
@@ -736,12 +736,14 @@ func slash(t: float, by := 1.0) -> void:
 		dials[NEAR_X] -= 0.12 * by
 		dials[FAR_X] += 0.16 * by
 	# In the air all of him goes along. On the ground his feet stay where they are, unless he has to jump for it.
-	var feet := Vector2(0.0, maxf(0.0, nearer.y)) if footed else nearer
+	var feet := Vector3(0.0, maxf(0.0, nearer.y), 0.0) if footed else nearer
 	dials[HIP_X] += nearer.x * by
 	dials[HIP_Y] += nearer.y * by
 	for foot: int in [NEAR_X, FAR_X]:
 		dials[foot] += feet.x * by
 		dials[foot + 1] += feet.y * by
+		if footed and nearer:
+			_drag(foot, by * smoothstep(0.0, 0.12, nearer.length()))
 	if _pair:
 		_cut(GUN_X, BLADE_X, 1.0, t, by)
 		_cut(OFF_X, TWIN_X, -1.0, t, by)
@@ -759,6 +761,17 @@ func slash(t: float, by := 1.0) -> void:
 	if by > 0.4:
 		mouth = YELL
 		scowl = 0.5
+
+
+# A foot that stays behind follows him as soon as the leg isn't long enough. Otherwise he'd drop into a split.
+func _drag(foot: int, by: float) -> void:
+	var side := 1.0 if foot == NEAR_X else -1.0
+	var whole := (thigh + shin) * 0.99
+	var tall := dials[HIP_Y] - ankle - dials[foot + 1]
+	var deep := dials[foot + 2] - side * hip * cos(dials[YAW])
+	var reach := sqrt(maxf(0.0, whole * whole - tall * tall - deep * deep))
+	var under := dials[HIP_X] - side * hip * sin(dials[YAW])
+	dials[foot] = lerpf(dials[foot], clampf(dials[foot], under - reach, under + reach), by)
 
 
 # How far that bends his chest and turns it.
@@ -836,8 +849,8 @@ func _hub(blade: Vector3) -> Vector3:
 
 # The moment of a slash that has the light in this spot of the picture, and if there are several, the one nearest to "t". "seen"
 # is how his own space gets into the picture. When somebody is so close that his fist would be behind them, he keeps the arm bent,
-# and when they're too far away, he throws himself at them.
-func meets(t: float, spot: Vector2, seen: Transform3D) -> float:
+# and when they're too far away, he throws himself at them, and farther than usual if one of them is this much higher up.
+func meets(t: float, spot: Vector2, seen: Transform3D, high := 0.0) -> float:
 	var bent := dials[BEND]
 	var turned := dials[TWIST]
 	tight = 1.0
@@ -872,8 +885,7 @@ func meets(t: float, spot: Vector2, seen: Transform3D) -> float:
 			miss = spot - near
 	dials[BEND] = bent
 	dials[TWIST] = turned
-	var rest := seen.basis.inverse() * Vector3(miss.x, miss.y, 0)
-	nearer = (nearer + Vector2(rest.x, rest.y)).limit_length(0.36)
+	nearer = (nearer + seen.basis.inverse() * Vector3(miss.x, miss.y, 0)).limit_length(LUNGES + high)
 	return best
 
 

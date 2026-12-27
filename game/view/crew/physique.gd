@@ -292,6 +292,9 @@ var armed := 1.0
 # How far the sword in his hand has gone out: 0 while it's lit, and at 1 there's only the hilt.
 var doused := 0.0
 var thud := 0.0
+# How far a bro throws himself at whoever he has just hit when his arm alone doesn't get there: forward, up and towards us. The
+# last one is up to whoever puts him into the picture, and only on the canyon's back is there any need for it.
+var nearer := Vector3.ZERO
 # The hero whose power it has, or 0. See suits.gd.
 var suit := 0
 # Whether the firing arm is on target. Otherwise the gun lies the way the hand does.
@@ -1614,7 +1617,7 @@ func slash(t: float, _by := 1.0) -> void:
 
 
 # When the blade is in this spot of the picture, for those who have one.
-func meets(t: float, _spot: Vector2, _seen: Transform3D) -> float:
+func meets(t: float, _spot: Vector2, _seen: Transform3D, _high := 0.0) -> float:
 	return t
 
 

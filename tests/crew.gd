@@ -679,8 +679,9 @@ func _fence(which: int, problems: PackedStringArray) -> void:
 
 
 # When a slash hits somebody, the game stands still. In that picture the light goes right across their belly, whatever his
-# power-ups make of his sword, wherever they are and however far the slash has come, and that's also where they'll come apart. A
-# moment later the blade is where the rules have it again.
+# power-ups make of his sword, wherever they are and however far the slash has come, and that's also where they'll come apart. That
+# goes for whoever is drawn first, him or them, on the ground and in the air, for somebody who was still flat from a jump on his
+# head, and on the canyon's back when one of them is up in the air. A moment later the blade is where the rules have it again.
 func _strike(which: int, problems: PackedStringArray) -> void:
 	var name: String = Roster.LIST[which].name
 	var rules := Rules.new()
@@ -692,7 +693,11 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 	model.scale = Vector3.ONE * Actors.SIZE
 	rival.scale = model.scale
 	var said := PackedStringArray()
-	for kit: Array in [[], [Perk.DOUBLE], [Perk.GIANT], [Perk.TWIN], [Perk.RETURN], [Perk.TWIN, Perk.RETURN, Perk.GIANT]]:
+	var turn := 0
+	for bout: Array in [[[], 0], [[Perk.DOUBLE], 0], [[Perk.GIANT], 0], [[Perk.TWIN], 0], [[Perk.RETURN], 0], [[Perk.TWIN, Perk.RETURN, Perk.GIANT], 0], [[], 50]]:
+		var kit: Array = bout[0]
+		# How high a jump goes there.
+		var high: float = bout[1]
 		var body := Fighter.new(1, 0, arena.spawns[1], arena)
 		body.entry = 0.0
 		body.kit = kit
@@ -710,10 +715,20 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 			# When it hits them, how far away they are, how far beside where he aims, and whether that was the last hit of the map,
 			# because then the rules put every sword away in the same moment.
 			for hit: Vector4 in [Vector4(5, 50, 0, 0), Vector4(5, 24, 0.9, 0), Vector4(7, 50, -0.9, 1), Vector4(9, 24, 0, 0), Vector4(9, 50, 0.9, 0)]:
+				turn += 1
 				var far := hit.y * (1.5 if Perk.GIANT in kit else 1.0)
+				arena.world = Rules.World.NORMAL
 				var other := Fighter.new(2, 0, body.pos + way.rotated(hit.z) * far, arena)
 				other.entry = 0.0
-				rival.pose(other, STEP)
+				if high > 0.0:
+					arena.world = Rules.World.TILT
+				body.height = high * (turn % 2)
+				other.height = high - body.height
+				body.ground = arena.platforms[0] if turn % 4 < 2 and body.height == 0.0 else null
+				if turn % 3 == 0:
+					other.daze = Fighter.SQUASH_TIME
+				for tick: int in 6:
+					rival.pose(other, STEP)
 				body.sword.state = Sword.State.HAND
 				body.aim = way
 				body.swing = way
@@ -724,17 +739,27 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 					body.sword.age = tick * STEP
 					if tick == int(hit.x):
 						body.sword.mark(2)
+						other.hp = 0
+						other.ko_how = &"slash"
 						Model.wounds.clear()
 						if hit.w > 0.0:
 							body.sword.go(Sword.State.HAND)
+						if turn % 8 < 4:
+							rival.pose(other, STEP)
 					model.pose(body, STEP)
-				var belly: Vector3 = rival.transform.basis * rival.spot(Physique.CHEST)
+				if turn % 8 >= 4:
+					rival.pose(other, STEP)
+				var left: Model.Remains = Model.fallen.back()
+				if left.stance.basis.y.length() < 0.95:
+					problems.append("%s with %s: whoever he cuts is still flat, %.2f of their height" % [name, kit, left.stance.basis.y.length()])
+				var belly: Vector3 = rival.transform.basis * (left.stance * left.figure.bones[Physique.CHEST].origin)
 				var line: PackedVector2Array = Model.wounds.get(2, PackedVector2Array([Vector2.ZERO, Vector2.ZERO]))
 				var off := Geometry2D.get_closest_point_to_segment(Vector2(belly.x, belly.y), line[0], line[1]).distance_to(Vector2(belly.x, belly.y))
 				if off > worst:
 					worst = off
-					where = "at tick %d, aiming at %d degrees and hitting %.1f beside that, %d px away" % [hit.x, angle, hit.z, far]
-				for tick: int in 3:
+					where = "at tick %d, aiming at %d degrees and hitting %.1f beside that, %d px away, %s: the belly is at %v, the light goes from %v to %v, and he threw himself %v at them" % [
+							hit.x, angle, hit.z, far, "on the ground" if body.ground else "in the air", Vector2(belly.x, belly.y), line[0], line[1], model.figure.nearer]
+				for tick: int in 12 if high > 0.0 else 3:
 					body.sword.age += STEP
 					model.pose(body, STEP)
 				if absf(model._slip) > 0.001 or model.figure.nearer.length() > 0.05:
@@ -743,7 +768,7 @@ func _strike(which: int, problems: PackedStringArray) -> void:
 		# A staff is held in the middle, and with a sword in each hand he can't turn his shoulder into it. They don't get that far.
 		if worst * Model.UNIT > (2.0 * MISS if Perk.DOUBLE in kit or Perk.TWIN in kit else MISS):
 			problems.append("%s with %s: the light misses whoever it has hit by %.0f px, %s" % [name, kit, worst * Model.UNIT, where])
-	print("%s: with one sword, a double, a giant, two of them, a bent one and two huge bent ones the light is at most %s px off the belly it hits" % [name, ", ".join(said)])
+	print("%s: with one sword, a double, a giant, two of them, a bent one, two huge bent ones and on the canyon's back the light is at most %s px off the belly it hits" % [name, ", ".join(said)])
 	rival.free()
 	model.free()
 

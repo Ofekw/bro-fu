@@ -246,8 +246,9 @@ var _throw_time := 1.0
 var swipe := -1.0
 # What's left of one afterwards, from 1 to 0, and how long ago two blades met and a lost sword came back.
 var _spent := 0.0
-# Whoever this slash has only just hit and where their feet are from here, everybody it has hit so far, and how old it was in
-# the last moment. Then how far the blade is ahead of the rules because it has shown the last hit, and how far it was at first.
+# Whoever this slash has only just hit, where their feet are from here and how much higher up one of the two is, everybody it has
+# hit so far, and how old it was in the last moment. Then how far the blade is ahead of the rules because it has shown the last
+# hit, and how far it was at first.
 var _struck: Array[Array] = []
 var _cut := 0
 var _aged := INF
@@ -256,6 +257,8 @@ var _slashes := false
 var _goes_on := false
 var _slip := 0.0
 var _slipped := 0.0
+# Where his chest was when he died, in this node's space: when his killer asks, he may already have his next body.
+var _heart := Vector3.ZERO
 var _fore := 0.0
 var _swept := -1.0
 var _parted := 1.0
@@ -773,6 +776,8 @@ func pose(body: Fighter, dt: float) -> void:
 
 # Hands the body over and starts a new one, ready for its return.
 func _fall(body: Fighter) -> void:
+	if bro >= 0 and body.ko_how in [&"slash", &"sword"]:
+		_spring_up()
 	if undead:
 		if bro < 0:
 			figure.bones[Physique.OFF_FORE] = figure.bones[Physique.BARE]
@@ -828,6 +833,7 @@ func _fall(body: Fighter) -> void:
 	fallen.append(left)
 	if fallen.size() > 8:
 		fallen.remove_at(0)
+	_heart = spot(Physique.CHEST)
 	_embody()
 	_body = null
 
@@ -1009,9 +1015,9 @@ func _find_struck(body: Fighter, age: float, dt: float) -> void:
 			continue
 		_cut |= 1 << rival.id
 		var way := body.stage.delta(body.center(), rival.center())
-		if body.stage.lies:
-			way.y -= Relief.RISE * (rival.height - body.height)
-		_struck.append([rival, Vector2(way.x, -way.y) / UNIT])
+		# The rules don't care who's jumping there, but it's a long way in the picture.
+		var high := Relief.RISE * (rival.height - body.height) if body.stage.lies else 0.0
+		_struck.append([rival, Vector2(way.x, high - way.y) / UNIT, absf(high) / UNIT])
 
 
 # The game stands still when a slash has hit somebody, and everybody looks. So that's where the blade is, right across their belly,
@@ -1019,11 +1025,26 @@ func _find_struck(body: Fighter, age: float, dt: float) -> void:
 func _meet() -> void:
 	# Somebody turning over in the air isn't where he was a moment ago.
 	_stand()
-	var other: Node3D = _crowd[_struck[0][0]]
-	var belly: Vector3 = other.transform.basis * other.spot(Physique.CHEST)
-	var at := figure.meets(swipe, Vector2(belly.x, belly.y) + _struck[0][1], Transform3D(transform.basis, Vector3.ZERO) * _inner.transform)
+	var rival: Fighter = _struck[0][0]
+	var there: Vector3 = _crowd[rival].belly(rival.hp <= 0)
+	var seen := Transform3D(transform.basis, Vector3.ZERO) * _inner.transform
+	var at := figure.meets(swipe, Vector2(there.x, there.y) + _struck[0][1], seen, minf(0.9, _struck[0][2] / transform.basis.y.length()))
 	_slip = at - swipe
 	_slipped = absf(_slip)
+
+
+# The middle of him in the picture, from his feet: that's what a blade goes for. If it's the last he sees, he's at his full height.
+func belly(dead: bool) -> Vector3:
+	if dead and _body:
+		_spring_up()
+	return transform.basis * (spot(Physique.CHEST) if _body else _heart)
+
+
+# Somebody who's cut while he's still flat from a jump on his head springs up again. Half an accordion isn't anybody.
+func _spring_up() -> void:
+	if figure.dials[Physique.STRETCH] < 0.0:
+		figure.dials[Physique.STRETCH] = 0.0
+		_stand()
 
 
 # Nothing hides his light while everybody looks at what it has just done.
@@ -1662,7 +1683,7 @@ func _stand() -> Transform3D:
 	turn = turn * Basis(Vector3.BACK, -d[Physique.SPIN]) * Basis(Vector3.UP, -yaw)
 	turn = turn * Basis.from_scale(Vector3(wide, tall, wide))
 	# Squash toward the feet, not the waist, or a landing would hover.
-	var stage := Transform3D(turn, turn * Vector3(0, -MIDDLE / tall, 0))
+	var stage := Transform3D(turn, turn * Vector3(0, -MIDDLE / tall, figure.nearer.z))
 	_inner.transform = stage.translated(Vector3(0, MIDDLE * _down + _lift, 0))
 	return stage
 

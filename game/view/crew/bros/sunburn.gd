@@ -1046,8 +1046,9 @@ func _empty_hand(t: float) -> void:
 func slash(t: float, by := 1.0) -> void:
 	var low := dials[HIP_Y]
 	super(t, by)
-	# On his knee there's nothing left to go down for.
-	dials[HIP_Y] = maxf(dials[HIP_Y], minf(low, KNEELS))
+	if footed:
+		# On his knee there's nothing left to go down for.
+		dials[HIP_Y] = maxf(dials[HIP_Y], minf(low, KNEELS))
 	if _pair or _double or _giant:
 		return
 	var out := pictured(Vector3(flat.x, flat.y, 0)) * 0.46
