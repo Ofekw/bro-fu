@@ -45,6 +45,8 @@ const LOWEST := 6.0
 # by at least so much, which is about the same.
 const LIMIT := 0.16 * 256.0
 const FLAT := 0.92
+# Where the light comes from for The Wave: right and up the map, so that the sides towards the viewer show their layers.
+const LAMP := Vector2(0.68, -0.73)
 # The most that two corners of one height are apart along an edge, and the least anywhere, in pixels.
 const ALONG := 46.0
 const LEAST := 14.0
@@ -69,6 +71,11 @@ const AROUND: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, 
 # those are apart.
 const BEND := Vector2(9.0, 6.0)
 const ROUND := Vector2(40.0, 48.0)
+# In The Wave every hill in the open is a dome with so many sides. It has corners at its top, and in rings: where it's
+# still so high, as a share of that. A hill that's lower than this, in pixels, isn't one.
+const SIDES := 9
+const RUNGS: Array[float] = [0.62, 0.3, 0.05]
+const MOUND := 12.0
 # How far off the river still counts, in cells, and how many of them go into one step along it. It would like to stay this
 # many away from every hill, and doesn't go up any higher than this, in pixels.
 const BANKS := 7
@@ -101,6 +108,8 @@ var _cliffs := PackedFloat32Array()
 # where the ground isn't level on either side. First those in a bend.
 var _keen := PackedVector4Array()
 var _plain := PackedVector4Array()
+# Where the tops of the hills in the open are, and how high.
+var _peaks := PackedVector3Array()
 # The corners, box by box: where, how high the cliff is, and what it is. Half of how near the next cliff is goes on top of
 # that for one on low ground.
 var _boxes: Array[PackedVector4Array] = []
@@ -273,6 +282,11 @@ func _start() -> void:
 		if todo == _seek:
 			for i: int in holes:
 				_jobs.append(_ring.bind(Rect2(-_size, _size * 3.0), i, holes))
+			if Look.hills == 2:
+				_peaks.clear()
+				for row: int in range(0, _grid.y, BITE):
+					_jobs.append(_find_peaks.bind(row, mini(row + BITE, _grid.y)))
+				_jobs.append(_dome.bind(Rect2(-_size, _size * 3.0)))
 		for row: int in range(0, _grid.y, BITE):
 			_jobs.append(todo.bind(Rect2i(0, row, _grid.x, mini(BITE, _grid.y - row))))
 	for i: int in 2:
@@ -331,6 +345,8 @@ func _redo(area: Rect2i) -> void:
 	_sort(area)
 	_narrow(area.grow(1))
 	_ring(where, 0, 1)
+	if Look.hills == 2:
+		_dome(where)
 	_seek(area)
 	for room: float in [ALONG, GAP]:
 		_pick(_keen, 0, 1, room)
@@ -479,6 +495,53 @@ func _is_dug(at: Vector2) -> bool:
 func _cell(at: Vector2) -> int:
 	var cell := Vector2i((at / CELL).floor())
 	return posmod(cell.y, _grid.y) * _grid.x + posmod(cell.x, _grid.x)
+
+
+# The tops of the hills in the open, in some rows of the grid.
+func _find_peaks(from: int, to: int) -> void:
+	var hills := relief.hills
+	for at: int in range(from * _grid.x, to * _grid.x):
+		var here := hills[at]
+		if here < MOUND or _cliffs[at] > 1.0:
+			continue
+		var column := at % _grid.x
+		var row := at / _grid.x
+		var highest := true
+		for i: int in 81:
+			var next := posmod(row + i / 9 - 4, _grid.y) * _grid.x + posmod(column + i % 9 - 4, _grid.x)
+			if hills[next] > here or hills[next] == here and next < at:
+				highest = false
+				break
+		if highest:
+			_peaks.append(Vector3(column * CELL, row * CELL, here))
+
+
+# The corners of those hills that are in an area.
+func _dome(area: Rect2) -> void:
+	for peak: Vector3 in _peaks:
+		var at := area.get_center() + (Vector2(peak.x, peak.y) - area.get_center() + _size * 0.5).posmodv(_size) - _size * 0.5
+		if not area.grow(PIECE).has_point(at):
+			continue
+		_put(area, at, 0.0, ANY, 20.0)
+		var lean := (hash(Vector2i(int(peak.x), int(peak.y))) & 0xff) / 255.0
+		for side: int in SIDES * RUNGS.size():
+			var rung := side % RUNGS.size()
+			var way := Vector2.from_angle(TAU * (side / RUNGS.size() + lean + 0.5 * rung) / SIDES)
+			var end := 12.0
+			while end < PIECE and _even(relief.hills, at + way * end) > peak.z * RUNGS[rung]:
+				end += 4.0
+			if _is_clear(at + way * end):
+				_put(area, at + way * end, 0.0, ANY, 20.0)
+
+
+# Whether there's only open ground around a place.
+func _is_clear(at: Vector2) -> bool:
+	var cell := Vector2i((at / CELL).round())
+	for step: Vector2i in AROUND:
+		var next := posmod(cell.y + step.y * 3, _grid.y) * _grid.x + posmod(cell.x + step.x * 3, _grid.x)
+		if _state[next] != GENTLE or _cliffs[next] > 1.0:
+			return false
+	return true
 
 
 # Where corners could go: along the edges of level ground, along ridges, and round the tops and feet of hills.
@@ -702,6 +765,12 @@ func _build(index: int) -> void:
 		var edge := Vector2(float(side) + 2.0 * float(dug), middle.y if not side else more[highest].x if level else -1.0)
 		var way := _downhill(middle, cliff)
 		var kind := Color(smoothstep(0.3, 0.42, way.y), smoothstep(0.42, 0.54, -way.y), (more[a].x + more[b].x + more[c].x) / (3.0 * TALL), bottom / TALL)
+		if Look.hills == 2:
+			# The Wave wants to know how much a facet is turned to the light instead, and how high its hill is.
+			var turned := way if side else Vector2(normal.x, normal.y) / maxf(Vector2(normal.x, normal.y).length(), 0.06)
+			kind.r = 0.5 + 0.5 * turned.dot(LAMP)
+			# Halfway between its corners, so that all the facets of one ring have the same.
+			kind.g = (minf(hills[a], minf(hills[b], hills[c])) + maxf(hills[a], maxf(hills[b], hills[c]))) / (2.0 * TALL)
 		# Up the map is north.
 		normal.y = -normal.y
 		points.append_array([first, second, third])
@@ -735,8 +804,7 @@ func _downhill(at: Vector2, normal: Vector3) -> Vector2:
 
 # Everything that has been built comes up at the same moment.
 func _show() -> void:
-	var image := Image.create_from_data(_grid.x, _grid.y, false, Image.FORMAT_RF, _cliffs.to_byte_array())
-	image.convert(Image.FORMAT_RH)
+	var image := _paint(_cliffs, _grid)
 	if _heights:
 		_heights.update(image)
 	else:
@@ -750,6 +818,13 @@ func _show() -> void:
 		_pieces[index].multimesh.mesh = mesh
 	_built.clear()
 	shown = true
+
+
+# A number for every corner of a grid, as a picture for the shader.
+static func _paint(grid: PackedFloat32Array, size: Vector2i) -> Image:
+	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RF, grid.to_byte_array())
+	image.convert(Image.FORMAT_RH)
+	return image
 
 
 func _make_piece() -> MultiMeshInstance3D:
@@ -914,7 +989,5 @@ func _fill_river(part: int, parts: int) -> void:
 func _show_river() -> void:
 	var size := _grid / STRIDE if river and _bends else Vector2i.ONE
 	var far := _banks if river and _bends else PackedFloat32Array([9.0])
-	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RF, far.to_byte_array())
-	image.convert(Image.FORMAT_RH)
-	_ink.set_shader_parameter(&"banks", ImageTexture.create_from_image(image))
+	_ink.set_shader_parameter(&"banks", ImageTexture.create_from_image(_paint(far, size)))
 	_ink.set_shader_parameter(&"stream", Vector2(_flow.sign()))

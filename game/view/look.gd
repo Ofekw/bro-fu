@@ -262,7 +262,9 @@ const DAY := {
 	},
 	# What the other two looks of its hills change about that. Bright and dull are the slopes of the rocks in the light and
 	# out of it. Waves are bands along the height lines, from the lowest ground up, with how high each one goes in pixels.
-	# The rest is for the rock while it falls over, and the last of its bands is what it passes through on the way there.
+	# Warm is what every slope in the light turns to then, and cool what open ground does out of it, with how much. The sides
+	# of the rocks show the layers of dusk there. Low, top, lip and bands are for the rock while it falls over, and the last
+	# of the bands is what it passes through on the way there.
 	"hills": [{}, {
 		"gleam": Vector3(1.02, 1.06, 1.08),
 		"dim": Vector3(0.97, 0.82, 0.92),
@@ -271,16 +273,25 @@ const DAY := {
 		"lip": Color("f0a087", 0.0),
 		"bands": [Color("f0a087", 99.0), Color("f0a087", 99.0), Color("f0a087", 99.0), Color("f0a087", 99.0), Color("e2407a", 99.0)],
 	}, {
-		"gleam": Vector3(1.04, 1.08, 1.08),
 		"dim": Vector3(0.95, 0.76, 0.86),
 		"waves": [
-			Color("ec8858", 9.0), Color("f3a476", 21.0), Color("f9bd90", 33.0), Color("fdd6ac", 46.0), Color("fee7c4", 64.0),
-			Color("fff4d8", 82.0), Color("fff9ec", 999.0),
+			Color("f0935a", 9.0), Color("f5a66c", 20.0), Color("f8b67e", 32.0), Color("f9c691", 46.0), Color("fbd3a2", 64.0),
+			Color("fbdfb2", 82.0), Color("fbe7c0", 999.0),
 		],
-		"low": Color("ec8858"),
-		"top": Color("fdd6ac"),
-		"lip": Color("fdd6ac", 0.0),
-		"bands": [Color("ec8858", 9.0), Color("f3a476", 21.0), Color("f9bd90", 33.0), Color("fdd6ac", 99.0), Color("e2407a", 99.0)],
+		"warm": Color("fff0bc", 0.45),
+		"cool": Color("f09a84", 0.7),
+		"gentle": 1.0,
+		"dusk": [
+			Color("f0935a", 5.0), Color("ea8266", 11.0), Color("e77678", 19.0), Color("ef8a84", 27.0), Color("f6a28e", 36.0),
+			Color("fabc9a", 44.0), Color("fad5af", 999.0),
+		],
+		"water": Color("2aa4aa"),
+		"shallow": Color("4abcbc"),
+		"glint": Color("d8f4e4"),
+		"low": Color("f0935a"),
+		"top": Color("f9c691"),
+		"lip": Color("f6a28e", 0.0),
+		"bands": [Color("ea8266", 11.0), Color("e77678", 19.0), Color("ef8a84", 27.0), Color("f6a28e", 99.0), Color("e2407a", 99.0)],
 	}],
 	# The dust that flies up as it lands and gets up, from the light down into the shade. Burst is for the crown in front
 	# and then for the one behind it.
@@ -426,16 +437,23 @@ const NIGHT := {
 		"lip": Color("4a1a94", 0.0),
 		"bands": [Color("4a1a94", 99.0), Color("4a1a94", 99.0), Color("4a1a94", 99.0), Color("4a1a94", 99.0), Color("8c1478", 99.0)],
 	}, {
-		"gleam": Vector3(1.26, 1.26, 1.18),
-		"dim": Vector3(0.6, 0.56, 0.84),
+		"gleam": Vector3(1.1, 1.1, 1.08),
+		"dim": Vector3(0.78, 0.72, 0.9),
 		"waves": [
-			Color("1f1082", 9.0), Color("33189a", 21.0), Color("5424a8", 33.0), Color("7734b6", 46.0), Color("9444c6", 64.0),
-			Color("ae5cd4", 82.0), Color("c87ae0", 999.0),
+			Color("221088", 10.0), Color("401a96", 22.0), Color("5e24a0", 34.0), Color("7a2cac", 48.0), Color("9440b8", 64.0),
+			Color("9c48bc", 82.0), Color("a450c0", 999.0),
 		],
-		"low": Color("1f1082"),
-		"top": Color("7734b6"),
-		"lip": Color("7734b6", 0.0),
-		"bands": [Color("1f1082", 9.0), Color("33189a", 21.0), Color("5424a8", 33.0), Color("7734b6", 99.0), Color("8c1478", 99.0)],
+		"warm": Color("d85cb4", 0.4),
+		"cool": Color("3a1cac", 0.7),
+		"gentle": 0.65,
+		"dusk": [
+			Color("221088", 5.0), Color("3016a0", 12.0), Color("4620b4", 20.0), Color("622cbc", 28.0), Color("7e36c0", 36.0),
+			Color("903cbe", 44.0), Color("9c48bc", 999.0),
+		],
+		"low": Color("221088"),
+		"top": Color("7a2cac"),
+		"lip": Color("7e36c0", 0.0),
+		"bands": [Color("3016a0", 12.0), Color("4620b4", 20.0), Color("622cbc", 28.0), Color("7e36c0", 99.0), Color("8c1478", 99.0)],
 	}],
 	"slam": {
 		"dust": [Color("8f6fd8"), Color("5a37b4"), Color("2e1a88")],

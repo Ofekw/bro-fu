@@ -38,19 +38,23 @@ uniform float crumbs; // how much of the low ground has dropped away under the r
 uniform float jolt = -1000000.0; // how far up the maps the jolt has come that goes through the low ground when the rock hits it
 uniform float since = -1.0; // how many seconds ago that was
 uniform float buckle = 28.0; // how far the ground jumps up at the foot of a cliff then, in pixels
-// Which look the hills have, until one of the three is picked: 0 as they were, 1 with soft slopes in two tones, and 2 in bands
-// along the height lines, like the sandstone of The Wave.
+// Which look the hills have, until one of the three is picked: 0 as they were, 1 with soft slopes in two tones, and 2 like the
+// sandstone of The Wave, with layers on the sides of the rocks and one side of every hill in the light.
 uniform int hills;
 uniform vec3 bright : source_color; // for 1, the slopes of the rocks in the light and out of it
 uniform vec3 dull : source_color;
 uniform vec4 waves[7]; // for 2, the ground from the lowest up. a is how high each colour goes, in pixels
+uniform vec4 warm : source_color; // and what slopes in the light turn to, and open ground out of it. a is how much
+uniform vec4 cool : source_color;
+uniform float gentle; // how much of that the hills on the low ground get
+uniform vec4 dusk[7]; // the layers that the sides of the rocks show out of the light, again from the lowest up
 
 const vec3 WARMTH = vec3(0.39825, 0.41816, 0.81642); // where the light comes from for 1
 
 varying vec3 place;
 varying vec3 slant;
 varying vec4 own; // a number of its own, how much of its height is cliff, 1 for a cliff and 2 more if it was dug, and how high that cliff is, or less than 0 if there's no level ground on top. For level ground it's how far down the map its middle is
-varying vec4 kind; // how much it's turned to the viewer and away, how high the cliff is in its middle, and how high the floor of the hole is, both as a share of 96
+varying vec4 kind; // how much it's turned to the viewer and away, how high the cliff is in its middle, and how high the floor of the hole is, both as a share of 96. For 2 it starts with how much its side is turned to the light, 0.5 if it isn't, and how high the hill is there
 varying vec2 away; // how far up the maps this is, and how far from the eye
 varying float slope; // how much light level ground gets while the jolt goes through it, from -1 to 1
 varying float leap; // how far the ground has jumped up around a cliff
@@ -63,6 +67,15 @@ vec3 layer(float tall, float soft) {
 	vec3 color = bands[0].rgb;
 	for (int i = 1; i < 5; i++) {
 		color = mix(color, bands[i].rgb, smoothstep(-soft, soft, tall - bands[i - 1].a));
+	}
+	return color;
+}
+
+// The same for the side of a rock out of the light.
+vec3 shaded(float high, float soft) {
+	vec3 color = dusk[0].rgb;
+	for (int i = 1; i < 7; i++) {
+		color = mix(color, dusk[i].rgb, smoothstep(-soft, soft, high - dusk[i - 1].a));
 	}
 	return color;
 }
@@ -150,12 +163,14 @@ void fragment() {
 	vec3 level = mix(low, top, smoothstep(5.0, 29.0, kind.b * 96.0));
 	level = mix(level, crown, clamp(hill / 60.0, 0.0, 1.0) * 0.5);
 	float high = tall + hill;
+	float fine = soft;
 	if (hills == 1) {
 		level = mix(mix(low, top, smoothstep(0.0, 40.0, high)), crown, smoothstep(40.0, 95.0, high));
 	} else if (hills == 2) {
-		// The bands aren't quite level.
+		// The sides of the rocks have bands that aren't quite level. On open ground every facet has one colour.
 		high += (spots(place.xy, 200.0) - 0.5) * 6.0 * smoothstep(1.0, 8.0, high);
-		level = wave(high, fwidth(high) * 0.7 + 0.001);
+		fine = fwidth(high) * 0.7 + 0.001;
+		level = cliff * (1.0 - dug) > 0.5 ? wave(high, fine) : wave((kind.b + kind.g * swell) * 96.0, 5.0);
 	}
 	// Anybody can run up the side of a rock, and these two show it. Only the wall of a hole looks like a wall.
 	float ramp = hills > 0 ? cliff * (1.0 - dug) : 0.0;
@@ -217,23 +232,35 @@ void fragment() {
 	// The sides of a hill are all in the sun, but some more than others.
 	float turned = sun - sunny.z;
 	vec3 light = turned > 0.0 ? mix(vec3(1.0), gleam, min(turned / 0.14, 1.0)) : mix(vec3(1.0), dim, min(turned / -0.3, 1.0));
+	vec4 tint = vec4(0.0);
 	if (hills == 1) {
 		light = turned > 0.0 ? mix(vec3(1.0), gleam, smoothstep(0.02, 0.09, turned)) : mix(dim, vec3(1.0), smoothstep(-0.13, -0.03, turned));
 	} else if (hills == 2) {
-		// From the right, and a little from the viewer's side.
-		float shine = clamp(dot(turns.xy, vec2(1.84, -0.76)), -1.0, 1.0);
-		light = mix(vec3(1.0), shine > 0.0 ? gleam : dim, abs(shine));
+		// Every facet is as light as it's turned. Which colours it has goes by how much its whole side is in the light.
+		float glow = clamp(dot(turns.xy, vec2(1.84, -0.76)), -1.0, 1.0);
+		light = mix(vec3(1.0), glow > 0.0 ? gleam : dim, abs(glow));
+		float shine = kind.r * 2.0 - 1.0;
+		if (ramp > 0.5) {
+			color = mix(color, shaded(high, fine) * (1.0 + tone * 0.1), 1.0 - smoothstep(-0.15, 0.1, shine));
+			tint = vec4(warm.rgb, warm.a * smoothstep(0.1, 0.5, shine));
+		} else {
+			tint = mix(vec4(mix(cool.rgb, dusk[6].rgb, smoothstep(24.0, 50.0, (kind.b + kind.g) * 96.0)), cool.a), warm, smoothstep(-0.4, 0.4, shine));
+			tint.a *= smoothstep(0.05, 0.2, length(slant.xy)) * mix(gentle, 1.0, smoothstep(10.0, 30.0, kind.b * 96.0)) * smoothstep(2.0, 16.0, (kind.b + kind.g) * 96.0);
+		}
 	}
-	color *= mix(vec3(1.0), light, (hills == 2 ? 1.0 - cliff * dug : 1.0 - cliff) * (1.0 - flood) * swell);
+	float open = (hills == 2 ? 1.0 - cliff * dug : 1.0 - cliff) * (1.0 - flood) * swell;
+	color = mix(color, tint.rgb, tint.a * open) * mix(vec3(1.0), light, open);
 	float facing = mix(1.0, smoothstep(0.05, 0.75, sun), cliff * (1.0 - ramp));
 	// Whatever cliff is higher than the way to the light is in it.
 	float hidden = -8.0;
-	for (int i = 1; i <= 7; i++) {
-		float ahead = float(i) * 13.0;
-		hidden = max(hidden, height_at(place.xy + shady.xy * ahead) - tall - ahead * shady.z);
+	if (hills != 2 || dug > 0.5) {
+		for (int i = 1; i <= 7; i++) {
+			float ahead = float(i) * 13.0;
+			hidden = max(hidden, height_at(place.xy + shady.xy * ahead) - tall - ahead * shady.z);
+		}
 	}
 	// The floor of a hole would be all dark.
-	facing *= mix(1.0, mix(0.36, 0.7, dug * (1.0 - cliff)), smoothstep(2.0, 4.0, hidden) * (hills == 2 ? dug : 1.0));
+	facing *= mix(1.0, mix(0.36, 0.7, dug * (1.0 - cliff)), smoothstep(2.0, 4.0, hidden));
 	vec3 lit = color * mix(shade, vec3(1.0), facing) + lift * (1.0 - facing);
 
 	float under = 0.0;

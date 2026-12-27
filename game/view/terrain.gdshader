@@ -110,6 +110,9 @@ vec3 lying(vec3 at, vec3 way, vec3 what, float tall, float soft) {
 		float front = smoothstep(0.3, 0.42, -way.y);
 		color = mix(mix(lying_side, lying_far, smoothstep(0.42, 0.54, way.y)), lying_layer(tall, soft), lying_hills > 0 ? 1.0 : front);
 		color = mix(color, lying_lip.rgb, smoothstep(-soft, soft, tall - TALL + lying_lip.a) * front);
+		if (lying_hills == 2) {
+			color = mix(color, mix(lying_low, lying_top, tall / TALL), smoothstep(-0.2, 0.2, dot(way.xy, vec2(1.3, 1.4))));
+		}
 		if (what.x > 7.5) {
 			color = lying_pit(tall / TALL, soft / TALL);
 		}
