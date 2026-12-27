@@ -13,11 +13,14 @@ const Terrain = preload("res://game/view/terrain.gd")
 
 # How much of the shaking is left for players who want the picture still.
 const CALM := 0.3
-# Cracks are painted in layers, just in front of the rock: a dark crack with a rim this much wider, and in it the light
-# of the hour, as a share of its width when it comes loose and just before it lets go.
+# Cracks are painted in layers, just in front of the rock: a gap that's as dark as the inside of it, with a rim this much
+# wider, and in it the light of the hour, as a share of its width when it comes loose and just before it lets go. All of it
+# is this much narrower than the piece really gapes. With swords there's always some rock coming down, and black cracks all
+# over it had more contrast than any fighter.
 const FRONT := 0.05
 const LAYER := 0.02
-const RIM := 2.0
+const SLIM := 0.6
+const RIM := 1.5
 const HEAT := Vector2(0.0, 0.5)
 # In an island they're only this wide, as a share. They open up bright, and cool down and go dark in this many seconds.
 const THIN := 0.4
@@ -88,8 +91,8 @@ class Strips:
 				_colors.append(Color(color, 0))
 
 	# One that hasn't been lit up, a layer lower than those that have.
-	func score(line: Cracks.Line, rock: Ground, halves: PackedFloat32Array, heat: float) -> void:
-		lay(line, rock, halves, THIN, Look.INK.lerp(Look.LILAC if Look.hour.neon else Look.CREAM, heat), 0)
+	func score(line: Cracks.Line, rock: Ground, halves: PackedFloat32Array, color: Color) -> void:
+		lay(line, rock, halves, THIN, color, 0)
 
 	# A band along a line that runs to the right, pointed at both ends.
 	func band(line: PackedVector2Array, half: float, past: float, color: Color, layer: int) -> void:
@@ -267,19 +270,24 @@ static func _light() -> Color:
 	return Look.LILAC if Look.hour.neon else Look.CREAM
 
 
+# What a gap in the rock looks like.
+static func _dark() -> Color:
+	return Look.hour.cave[0]
+
+
 # The cracks in a piece that has come loose. If there were any before, those open up.
 func _crack(model: Model, piece: Boulder) -> void:
 	var strips := Strips.new()
 	var heat := lerpf(HEAT.x, HEAT.y, (1.0 - maxf(0.0, piece.wait) / piece.warning) ** 2)
 	for line: Cracks.Line in piece.cracks.lines:
 		if piece.old:
-			strips.score(line, piece.rock, line.girth, 0.0)
+			strips.score(line, piece.rock, line.girth, _dark())
 		var halves := PackedFloat32Array()
 		var rims := PackedFloat32Array()
 		for i: int in line.points.size():
-			halves.append(piece.gap(line, i))
+			halves.append(piece.gap(line, i) * SLIM)
 			rims.append(halves[i] + RIM if halves[i] else 0.0)
-		strips.lay(line, piece.rock, rims, 1.0, Look.INK, 0)
+		strips.lay(line, piece.rock, rims, 1.0, _dark(), 0)
 		strips.lay(line, piece.rock, halves, heat, _light(), 1)
 	strips.finish(model.cracks)
 
@@ -293,7 +301,7 @@ func _score(fault: Fault, cracks: Cracks, island: Ground.Island, rock: Ground) -
 		var halves := PackedFloat32Array()
 		for i: int in line.points.size():
 			halves.append(line.open(i, island.since * Cracks.SPEED if fault.heat > 0 else INF))
-		strips.score(line, rock, halves, fault.heat)
+		strips.score(line, rock, halves, _dark().lerp(_light(), fault.heat))
 	strips.finish(fault.mesh)
 
 

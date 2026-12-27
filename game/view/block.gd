@@ -39,7 +39,7 @@ const ROOTS := 26.0
 # How far down is out of sight.
 const SUNK := 27.0
 # How much of the layers' colour the shade takes away behind the fight, so the rock in play stands out.
-const COVER := 0.66
+const COVER := 0.88
 # How wide the line is that lights up along the corner while the block turns, on each of its faces.
 const LINE := 0.1
 
