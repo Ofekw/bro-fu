@@ -43,11 +43,18 @@ const _INWARD := 0.3
 # With so many cells of rock gone from a square of this many each way, whoever cut them away gets a pit right there.
 const _WORN := 14
 const _SQUARE := 9
+# How many places are looked at for them, up to three times over.
+const _SPOTS := 160
 # How far a hill in the open can reach over the edge of a pit. It's low out there.
 const _OVERLAP := 20.0
 # How far from there it can be, and how many of the last cuts to look through.
 const _BESIDE := 96
 const _CUTS := 60
+# How far people run in their first second. None of it is within this much of the line that takes them there, straight ahead
+# of where they start or at somebody else, and none is this close to them on any other side.
+const _SPRINT := 415.0
+const _ASIDE := 70.0
+const _AROUND := 110.0
 # The most there are at a time, and how far from the others a new one is.
 const _MOST := 5
 const _NEXT := 110.0
@@ -83,6 +90,7 @@ var done: bool:
 	get: return _next >= ground.rows
 var _next := 0
 var _sunk := false
+var _starts: Array[Vector2] = []
 var _dice := RandomNumberGenerator.new()
 # How far in from the edge of the rock every block is, in blocks. Open air is at 0.
 var _depths := PackedInt32Array()
@@ -90,8 +98,10 @@ var _depths := PackedInt32Array()
 var _lumps := PackedByteArray()
 
 
-func _init(rock: Ground, key := 0) -> void:
+## The pits keep away from the places where people start on it.
+func _init(rock: Ground, key := 0, starts: Array[Vector2] = []) -> void:
 	ground = rock
+	_starts = starts
 	heights.resize(rock.cells.size())
 	hills.resize(rock.cells.size())
 	_dice.seed = key
@@ -151,8 +161,12 @@ func pit_at(point: Vector2, room := 0.0) -> Pit:
 
 ## Which way and how far a place is from the middle of a pit, whichever way round the map is shorter.
 func off(pit: Pit, point: Vector2) -> Vector2:
+	return _gap(pit.at, point)
+
+
+func _gap(from: Vector2, to: Vector2) -> Vector2:
 	var size := Vector2(ground.columns, ground.rows) * Ground.CELL
-	return (point - pit.at + size * 0.5).posmodv(size) - size * 0.5
+	return (to - from + size * 0.5).posmodv(size) - size * 0.5
 
 
 ## The nearest place to this one that's at least so far from the edge of a pit.
@@ -287,15 +301,36 @@ func _sink_pits() -> void:
 	dice.seed = hash(_dice.seed)
 	var size := Vector2(ground.columns, ground.rows) * Ground.CELL
 	var middle := ground.origin + size * 0.5
-	for i: int in _TRIES:
-		if pits.size() >= wanted:
+	for i: int in _SPOTS * 3:
+		# Out in the open and well out of everyone's way at first. Then right below a cliff will do. If that isn't enough for
+		# half of them, so will a place that's only half as far away from everyone.
+		var stage := i / _SPOTS
+		if pits.size() >= (wanted if stage < 2 else wanted / 2):
 			return
 		var way := (Vector2(dice.randf(), dice.randf()) - Vector2.ONE * 0.5) * (size - Vector2.ONE * 2 * _INSIDE)
-		if i < _TRIES / 2 and not pit_at(middle, _CENTRAL):
+		if i % _SPOTS < _SPOTS / 2 and not pit_at(middle, _CENTRAL):
 			way *= _INWARD
-		# Out in the open at first, and then right below a cliff as well.
-		if _has_room(middle + way, _FOOT + (16.0 if i % (_TRIES / 2) < _TRIES / 4 else 0.0), _APART):
+		if _has_room(middle + way, _FOOT + (0.0 if stage else 16.0), _APART) and not _is_ahead(middle + way, 1.0 if stage < 2 else 0.5):
 			pits.append(Pit.new(middle + way, PIT))
+
+
+# Whether anyone would run into a pit here in so much of their first second, straight ahead from where they start or at one of
+# the others. They all look towards the middle of the map then.
+func _is_ahead(point: Vector2, share: float) -> bool:
+	var middle := ground.origin.x + ground.columns * Ground.CELL * 0.5
+	var far := _SPRINT * share
+	for start: Vector2 in _starts:
+		var away := _gap(start, point)
+		if away.length() < _AROUND or _is_along(away, Vector2(far if start.x < middle else -far, 0)):
+			return true
+		for other: Vector2 in _starts:
+			if other != start and _is_along(away, _gap(start, other).limit_length(far)):
+				return true
+	return false
+
+
+func _is_along(away: Vector2, line: Vector2) -> bool:
+	return away.distance_to(Geometry2D.get_closest_point_to_segment(away, Vector2.ZERO, line)) < _ASIDE
 
 
 # How many cells of rock people have cut away round a place.

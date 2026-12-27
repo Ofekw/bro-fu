@@ -509,6 +509,8 @@ var _stir := Rules.World.NORMAL
 var _stir_in := INF
 var _rest := Vector2.ZERO
 var _restless := RandomNumberGenerator.new()
+# Whether the pits have to keep away from the starts. If the canyon only falls later and being out lasts, nobody starts there.
+var _spares_starts := true
 # Tipped over it's still the same rock, so what goes from one side goes from the other as well. These
 # are the holes, and the cells of whole pieces, that either of the two has yet to lose, oldest first.
 var _owed: Dictionary[Rules.World, Array] = { Rules.World.NORMAL: [], Rules.World.ROLL: [] }
@@ -702,7 +704,12 @@ func other_side(effect := Rules.World.SWING) -> Slice:
 # Start working out how high everything will be.
 func _level() -> void:
 	if not relief:
-		relief = Relief.new(_sides[Rules.World.NORMAL].ground, map_seed)
+		var first := _sides[Rules.World.NORMAL]
+		var starts: Array[Vector2] = []
+		if _spares_starts:
+			for spawn: Vector2 in first.spawns:
+				starts.append(spawn - Vector2(0, 16))
+		relief = Relief.new(first.ground, map_seed, starts)
 
 
 ## Every side that has grown, apart from the one in play.
@@ -1206,6 +1213,7 @@ func _upcoming() -> Array[Rules.World]:
 func wind(timed: bool, fall := false) -> void:
 	_restless.seed = map_seed ^ 0x4D8B7
 	_rest = NEXT_TIMED_STIR if timed else NEXT_STIR
+	_spares_starts = timed
 	if fall:
 		var wait := DUEL_FALL if _players == 2 else FIRST_FALL
 		_stir = Rules.World.TILT

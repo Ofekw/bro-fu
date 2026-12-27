@@ -55,6 +55,7 @@ func _initialize() -> void:
 	_check_fists()
 	_check_pits()
 	_check_kips()
+	_check_starts()
 	_check_pit_swords()
 	_check_rim()
 	_check_left_alone()
@@ -556,6 +557,29 @@ func _check_kips() -> void:
 			heads += int(&"kip" in _said and &"boop" in _said)
 	if sprung[0] > 6 or sprung[1] < 11 or heads < (sprung[0] + sprung[1]) * 0.7:
 		_fail("Of 16 times CHILLER springs out of a pit %d times and CRACKED %d times, %d of them onto a head" % (sprung + [heads]))
+
+
+# Nobody starts right in front of a pit. Half a second straight ahead or at somebody else, and they're still running. There are
+# pits all the same.
+func _check_starts() -> void:
+	var bare := 0
+	for key: int in 24:
+		var rules := _rules()
+		rules.tilt = Rules.Tilt.ALWAYS
+		rules.wide = key % 2 == 0
+		_open(key, 2 + key % 3, rules)
+		bare += int(_game.arena.relief.pits.is_empty())
+		for tick: int in 30:
+			for body: Fighter in _game.fighters:
+				var other := _game.fighters[(body.id + 1) % _game.fighters.size()]
+				_steer(body.id, Vector2(body.facing, 0) if key < 12 else Slopes.towards(body, other).normalized())
+			_ticks(1)
+			for body: Fighter in _game.fighters:
+				if Slopes.sunk(body):
+					_fail("Seed %d: P%d runs %s and is in a pit after %.2f s" % [key, body.id + 1, "ahead" if key < 12 else "at the next one", tick * STEP])
+					return
+	if bare > 1:
+		_fail("%d of 24 maps have no pit" % bare)
 
 
 # Punch the second one into a pit. From the blow on they press Jump in these ticks and steer this way, unless a computer plays
