@@ -661,7 +661,7 @@ func slide() -> void:
 	brows = Vector2.ONE * 0.005
 
 
-# Nobody keeps him down here.
+# Nobody keeps him down here. The sword stands beside him like a candle, well clear of his face.
 func boast() -> void:
 	var float_by := 0.022 * sin(clock * 1.9)
 	hips(-0.02, 0.60 + float_by, -0.04, 0.80)
@@ -671,7 +671,7 @@ func boast() -> void:
 	dials[TOES] = 0.60
 	torso(0.0, 0.10)
 	head(-0.10, 0.62)
-	arms(Vector3(0.10, -0.20, 0.20), Vector3(0.05, 1, 0.1), Vector3(0.14, -0.18, -0.16), 1.0, Vector3(-0.4, -0.6, 1), Vector3(-0.4, -0.6, -1), 0.0)
+	arms(Vector3(-0.08, -0.10, 0.31), Vector3(-0.16, 1, 0.10), Vector3(0.14, -0.18, -0.16), 1.0, Vector3(-0.3, -0.9, 0.3), Vector3(-0.4, -0.6, -1), 0.0)
 	drowsy = 0.75
 
 
