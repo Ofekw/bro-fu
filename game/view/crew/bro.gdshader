@@ -54,6 +54,9 @@ uniform float behind = 0.55;
 uniform vec3 halo_ink = vec3(1.0);
 uniform float halo = 0.0;
 uniform vec2 band = vec2(2.8, 0.022);
+// The moon's line round somebody all in black: its colour, and how much of that band it takes while the player's own doesn't
+// show. It's only for play size. Up close anybody can see him.
+uniform vec4 moon = vec4(0.0);
 // The sword's light: where the beam starts and ends, how far its light reaches and how bright it is. At play size that light
 // is how to tell whose bro this is, so all of him has some of it: "aglow" is how much of the player's colour is on whatever
 // is far from the beam or faces away from it, and on what's right in front of it. Up close he keeps his own colours, and
@@ -126,7 +129,7 @@ void vertex() {
 	// Whatever shines by itself keeps its own colour.
 	hot *= 1.0 - COLOR.a;
 	bool cut = apart > 0.0 || ((severed >> joint) & 1) == 1;
-	bool folded = (cut ? abs(kind - 1.0) < 0.1 : kind > 1.5) || outer > 0.5 && halo < 0.01;
+	bool folded = (cut ? abs(kind - 1.0) < 0.1 : kind > 1.5) || outer > 0.5 && max(halo, moon.a) < 0.01;
 	// A part that has shrunk away leaves no line behind, not even a dot. It stays where it is all the same: skin runs
 	// across the joints, and the rest of a facet may still be there to see.
 	float left = step(0.00001, dot(bones[row].xyz, bones[row].xyz));
@@ -160,7 +163,7 @@ void vertex() {
 		vec2 aside = (PROJECTION_MATRIX * vec4(way.xy, 0.0, 0.0)).xy * VIEWPORT_SIZE;
 		aside /= max(length(aside), 0.0001);
 		float push = (1.0 - smoothstep(small, large, unit)) * swell * length(way.xy);
-		push += edging * max(edge, share * unit) + outer * halo * max(band.x, band.y * unit);
+		push += edging * max(edge, share * unit) + outer * max(halo, moon.a * (1.0 - big)) * max(band.x, band.y * unit);
 		push *= left;
 		POSITION.xy += aside * push * VIEWPORT_SIZE.y / VIEWPORT_SIZE * 2.0 / screen * POSITION.w;
 	}
@@ -210,7 +213,7 @@ void fragment() {
 		tone = mix(tone, blaze, hot);
 	}
 	tone = mix(tone, wash.rgb, wash.a);
-	tone = mix(tone, mix(edge_ink, halo_ink, outer), edging);
+	tone = mix(tone, mix(edge_ink, halo < 0.01 ? moon.rgb : halo_ink, outer), edging);
 	tone = mix(tone, cutout.rgb, cutout.a);
 	tone = clamp(tone, 0.0, 1.0);
 	// Mixed in screen colour, which is what the Compatibility renderer writes.

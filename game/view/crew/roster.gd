@@ -2,6 +2,7 @@ extends RefCounted
 
 # Everybody there is to play as. Any player can be any of them, two can even be the same one, and they're all exactly as
 # big where it counts. To add one: a file in bros/ and a line here. His voice is one of MOUTHS in tools/audio/sfx/bros.mjs.
+# Somebody "dark" is all in black. He'd be lost in the night, so then the moon draws a line round him and lights the haze behind.
 
 const Hilts := preload("res://game/view/crew/hilts.gd")
 
@@ -9,7 +10,7 @@ const Hilts := preload("res://game/view/crew/hilts.gd")
 const INKS: Array[Color] = [Color("4dfaa2"), Color("ff2f58"), Color("2290ff"), Color("ffd61a")]
 
 const LIST := [
-	{name = "The Chosen Bro", body = preload("res://game/view/crew/bros/chosen.gd"), hilt = Hilts.LACQUER, voice = "chosen"},
+	{name = "The Chosen Bro", body = preload("res://game/view/crew/bros/chosen.gd"), hilt = Hilts.LACQUER, voice = "chosen", dark = true},
 	{name = "Officer Brotocol", body = preload("res://game/view/crew/bros/brotocol.gd"), hilt = Hilts.PATROL, voice = "brotocol"},
 	{name = "Major Broblem", body = preload("res://game/view/crew/bros/broblem.gd"), hilt = Hilts.JUNGLE, voice = "broblem"},
 	{name = "The Bro-800", body = preload("res://game/view/crew/bros/sunburn.gd"), hilt = Hilts.ENGINE, voice = "bro800"},

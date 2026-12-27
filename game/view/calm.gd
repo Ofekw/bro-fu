@@ -5,6 +5,7 @@ extends MultiMeshInstance3D
 
 const Cast = preload("res://game/cast.gd")
 const Fighter = preload("res://game/fighter.gd")
+const FighterModel = preload("res://game/view/crew/fighter_model.gd")
 const Look = preload("res://game/view/look.gd")
 const Overlay = preload("res://game/view/overlay.gd")
 
@@ -52,7 +53,7 @@ func tick(flat: Overlay, share := 1.0, close := false) -> void:
 				_alive[body.id] = flat.time
 			var left: float = 1.0 - (flat.time - _alive.get(body.id, -INF)) / LINGER
 			if left > 0:
-				var tint: Color = Look.hour.hush[body.id]
+				var tint: Color = Look.hour.hush_black if FighterModel.is_dark(body.id) else Look.hour.hush[body.id]
 				_lay(flat, body.center(), lerpf(KNOCKOUT, FIGHTER, left), Color(tint, tint.a * left))
 		for shot: Cast.Pulse in flat.series.pulses:
 			if not shot.hidden:

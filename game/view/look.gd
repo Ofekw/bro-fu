@@ -85,8 +85,8 @@ static func along(stops: Array, t: float) -> Color:
 # begins and how slowly it builds up, so every row of rock is paler than the one before it. Mist is
 # what lies in the valley, and veil how much of it there is over the nearest rock. Hush is laid
 # over the scenery close behind each player and their shots: by day green and yellow need shade
-# behind them, and red and blue light. Glow is how strong the light round a shot is, and how much
-# of what's behind it hides.
+# behind them, and red and blue light. Somebody all in black needs light at any hour, whoever plays
+# him. Glow is how strong the light round a shot is, and how much of what's behind it hides.
 #
 # Everything behind the fight keeps to a calm range: pastels in a lilac haze by day, cobalt and
 # violet by night, when nothing down there but a thin edge is lit. No fighter wears it, so people,
@@ -122,6 +122,7 @@ const DAY := {
 	"mist": Color("a88cf6", 0.62),
 	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("5a34e4", 0.42), Color("fff4f0", 0.55), Color("fff4f0", 0.55), Color("5a34e4", 0.42)],
+	"hush_black": Color("fff4f0", 0.55),
 	"glow": Vector2(1.0, 0.6),
 	# What the light of a shot does to the rock beside it: how much it brings out of the rock's own colours,
 	# how much of its own it adds where that's dark, and how far the neon takes it on.
@@ -314,6 +315,7 @@ const NIGHT := {
 	"mist": Color("4a1cd0", 0.7),
 	"mist_reach": Vector2(-60, -6),
 	"hush": [Color("4a12d4", 0.55), Color("2c0cb0", 0.6), Color("4a12d4", 0.55), Color("4a12d4", 0.55)],
+	"hush_black": Color("b8a8ff", 0.6),
 	"glow": Vector2(0.65, 0.85),
 	"lamps": Vector3(0.4, 0.28, 0.4),
 	"dusk": Color(0.5, 0.38, 0.78),

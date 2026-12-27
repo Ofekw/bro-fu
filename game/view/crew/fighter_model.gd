@@ -333,6 +333,12 @@ static func build(who: int, power: int, which := -1) -> Node3D:
 	return model
 
 
+# Whether that's somebody all in black.
+static func is_dark(who: int) -> bool:
+	var which := bro_of(who)
+	return which >= 0 and Roster.LIST[which].get("dark", false)
+
+
 static func bro_of(who: int) -> int:
 	if who < cast.size():
 		return cast[who]
@@ -511,6 +517,7 @@ func dress(night: bool) -> void:
 		paint(&"halo_ink", Vector3(own.r, own.g, own.b))
 		paint(&"rim", 0.55 if night else 0.25)
 		paint(&"rim_ink", Vector3(1.0, 0.42, 0.95) if night else Vector3(0.75, 0.95, 1.0))
+		paint(&"moon", Vector4(0.86, 0.80, 1.0, 0.55) if night and Roster.LIST[bro].get("dark", false) else Vector4.ZERO)
 		return
 	var inks: Array[Color] = figure.by_night if night else figure.by_day
 	var slots: Array[StringName] = [&"flag", &"flag_low", &"flag_far", &"halo_ink"]

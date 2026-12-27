@@ -226,6 +226,7 @@ func _init(left: Model.Remains, size: float, surfaces: Surfaces, dice: RandomNum
 	paint(&"wash", Vector4(1.0, 0.9, 0.86, 1.0))
 	# Only the living have a bright line. A bold dark one finds the pieces in all that red.
 	paint(&"halo", 0.0)
+	paint(&"moon", Vector4.ZERO)
 	paint(&"fine", 1.6)
 	_fade(0.0)
 	if player == 1 and _material.get_shader_parameter(&"flag") != null:
