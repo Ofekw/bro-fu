@@ -40,6 +40,9 @@ const SPRINKLES := [Color("fff6d8"), Color("7af0ff"), Color("ffe23c"), Color("8a
 const SLIP := 0.040
 const LINK := 0.17
 const LINKS := 4
+# How long it gets while he fights, and while he only stands there. All of it comes out when he's really cross.
+const SHORT := 0.22
+const LONG := 0.42
 const TREAD := 0.072
 const AXLE := Vector3(-0.116, 0.002, 0)
 # The middle of the donut's ring and how thick that is.
@@ -743,13 +746,14 @@ func _write(dt: float) -> void:
 	if _order >= 0.0:
 		_paper = _order
 	elif absf(speed) > 3.0 or absf(rise) > 3.0:
-		_paper = minf(_paper + dt, LINK * LINKS)
+		# Running away from us he'd wear it on his back.
+		_paper = SHORT if bearing > -0.5 else 0.0
 	else:
 		_due += dt
 		if _due > 0.2:
 			_due = 0.0
-			_paper = _paper + 0.03 if _paper < 0.60 else 0.06
-			if _paper >= 0.60:
+			_paper = _paper + 0.03 if _paper < LONG else 0.06
+			if _paper >= LONG:
 				_due = -0.5
 	_ticket.printed = move_toward(_ticket.printed, _paper, dt * (7.0 if _paper < _ticket.printed else 1.2))
 
