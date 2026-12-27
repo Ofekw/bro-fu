@@ -295,7 +295,7 @@ func _check_lost() -> void:
 		_pair(Vector2(-40, 0), Vector2(40, 0))
 		_game.elapsed = 5.0
 		_game.controls.seats[1].assign(Controls.CPU)
-		var brain := Cpu.new(key, 1)
+		var brain := Cpu.new(key, 1, Rules.Skill.TRY_HARD)
 		var body := _game.fighters[1]
 		brain.drive(STEP, _game, body, _game.controls.seats[1])
 		body.protection = 5.0

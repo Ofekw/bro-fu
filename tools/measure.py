@@ -81,6 +81,12 @@ def caught(stance):
     return measure
 
 
+def spent(name):
+    """Builds a measure: the share of the time somebody's alive that they spend like this, such as "unarmed"."""
+    # Files from before one of these was recorded don't have it, so get() gives them 0.
+    return lambda matches: share(sum(match["time"].get(name, 0) for match in matches), total(matches, "time", "alive"))
+
+
 def waits(matches):
     # Files saved before this was recorded don't have it, so get() supplies an empty list.
     return [wait["seconds"] for match in matches for wait in match.get("waits", [])]
@@ -260,13 +266,13 @@ def dashed_through(matches):
     return share(absorbed, absorbed + broken + len(by_rivals(counted)))
 
 
-def quicker_wins(matches):
-    """How often a side of `cpu` players beats a side of `late` or `person` ones, whose hands need 0.2 s."""
+def cpu_wins(matches):
+    """How often a side of `cpu` players beats a side of `late` or `person` ones, who stand in for people."""
     won = []
     for match in matches:
-        slow = {side for side, style in zip(match["sides"], match["seats"].split(",")) if style in ("late", "person")}
-        if slow and slow != set(match["sides"]):
-            won += [entry["winner"] not in slow for entry in rounds([match]) if entry["winner"] >= 0]
+        people = {side for side, style in zip(match["sides"], match["seats"].split(",")) if style in ("late", "person")}
+        if people and people != set(match["sides"]):
+            won += [entry["winner"] not in people for entry in rounds([match]) if entry["winner"] >= 0]
     return share(sum(won), len(won))  # True counts as 1.
 
 
@@ -453,9 +459,7 @@ MEASURES = {
         ("Swords sent back a minute", "{:.1f}", rate("parry")),
         ("Knocked down by a fist a minute", "{:.1f}", rate("knock")),
         ("Jumped on the head a minute", "{:.1f}", rate("boop")),
-        # Files from before the swords don't have this, so get() gives them 0.
-        ("Player time without their sword", "{:.0f}%", lambda m: share(
-            sum(match["time"].get("unarmed", 0) for match in m), total(m, "time", "alive"))),
+        ("Player time without their sword", "{:.0f}%", spent("unarmed")),
         ("Swords knocked out of a hand by another a minute", "{:.1f}", rate("disarm")),
         ("Cut down with their sword at the ready", "{:.0f}%", caught("ready")),
         ("... in the middle of a slash of their own", "{:.0f}%", caught("slashing")),
@@ -475,6 +479,8 @@ MEASURES = {
         ("... until they have it back", "{:.0f}%", lambda m: share(len(strays(m, "fetch")), len(strays(m)))),
         ("... and it costs them their life", "{:.0f}%", lambda m: share(len(strays(m, "ko")), len(strays(m)))),
         ("Seconds it takes to fetch it", "{:.1f}", lambda m: middle([stray["seconds"] for stray in strays(m, "fetch")])),
+        ("Player time spent in one place, for 2 seconds or more", "{:.1f}%", spent("still")),
+        ("Player time spent running into a wall", "{:.1f}%", spent("stuck")),
         ("Rounds whose first KO comes within 3 seconds", "{:.0f}%", lambda m: share(
             sum(ko["t"] < 3 for ko in first_kos(m).values()), len(rounds(m)))),
         ("Rounds that last 8 to 22 seconds", "{:.0f}%", lambda m: share(
@@ -591,7 +597,7 @@ MEASURES = {
         ("Round won by the side with the first KO", "{:.0f}%", first_blood_wins),
         ("Rounds nobody wins", "{:.1f}%", lambda m: share(
             sum(entry["winner"] < 0 for entry in rounds(m)), len(rounds(m)))),
-        ("Round won by the quicker player", "{:.0f}%", quicker_wins),
+        ("Round won by `cpu`, not `late` or `person`", "{:.0f}%", cpu_wins),
     ],
 }
 

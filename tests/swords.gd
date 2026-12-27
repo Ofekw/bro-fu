@@ -5,7 +5,10 @@ extends SceneTree
 const Arena = preload("res://game/arena.gd")
 const Bindings = preload("res://game/bindings.gd")
 const Controls = preload("res://game/controls.gd")
+const Cpu = preload("res://game/cpu.gd")
+const Eyes = preload("res://game/eyes.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Rules = Arena.Rules
 const Series = preload("res://game/series.gd")
 const Stage = preload("res://tests/stage.gd")
 const Sword = preload("res://game/sword.gd")
@@ -95,6 +98,10 @@ func _initialize() -> void:
 	_check_perks()
 	_check_disarm()
 	_check_loose()
+	_check_eyes()
+	_check_mercy()
+	_check_timing()
+	_check_company()
 	_check_buttons()
 	Bindings.swords = false
 	_game = null
@@ -581,6 +588,185 @@ func _check_buttons() -> void:
 	inputs.sample_sticks()
 	if seat.aim.distance_to(Vector2.UP) > 0.01:
 		_fail("With both sticks out it aims at %s, not where the right one goes" % seat.aim)
+
+
+# Slow eyes show everyone where they were a moment ago, or where they'd be by now if they had gone on like that. Once a
+# computer has made up its mind, everything is back the way it really is.
+func _check_eyes() -> void:
+	for guess: float in [0.0, 1.0]:
+		_pair(300.0)
+		var eyes := Eyes.new(12, guess)
+		var rival := _game.fighters[1]
+		var been: Array[Vector2] = []
+		var had: Array[Sword.State] = []
+		_hold(1, Controls.RIGHT)
+		for tick: int in 80:
+			if tick == 50:
+				_throw_at(1)
+			elif tick == 60:
+				_press(1, Controls.JUMP)
+			_ticks(1)
+			been.append(rival.pos)
+			had.append(rival.sword.state)
+			eyes.open(_game, _game.fighters[0])
+			var seen := rival.pos
+			var holds := rival.sword.state
+			eyes.close()
+			var then := tick - 12 if tick >= 12 else tick
+			if guess == 0.0 and (seen.distance_to(been[then]) > 0.01 or holds != had[then]):
+				_fail("Tick %d: they see somebody at %s who was at %s" % [tick, seen, been[then]])
+				break
+			if guess == 1.0 and tick > 24 and tick < 50 and seen.distance_to(rival.pos) > 3.0:
+				_fail("Tick %d: they think somebody who just runs is at %s, not %s" % [tick, seen, rival.pos])
+				break
+
+	var brains := _company(3, Rules.Skill.CHILLER)
+	for tick: int in 600:
+		for body: Fighter in _game.fighters:
+			var others := _others(body)
+			_think([body], brains)
+			if _others(body) != others:
+				_fail("Tick %d: P%d makes up its mind, and somebody else isn't the same after it" % [tick, body.id + 1])
+				return
+		_ticks(1)
+
+
+# CHILLER leaves a person without a sword alone for a moment, but not another computer. CRACKED goes for anyone at once.
+func _check_mercy() -> void:
+	for person: bool in [true, false]:
+		var took := _hunt(Rules.Skill.CHILLER, person)
+		if (took[0] < 2.0) == person:
+			_fail("CHILLER knocks a %s out %.2f s after their sword is gone" % ["person" if person else "computer", took[0]])
+	var median := _hunt(Rules.Skill.CRACKED, true)[6]
+	if median > 1.5:
+		_fail("CRACKED mostly takes %.2f s to knock out somebody without a sword" % median)
+
+
+# How long it takes computers to knock out somebody who has lost their sword and doesn't move, the quickest first.
+func _hunt(skill: Rules.Skill, person: bool) -> Array[float]:
+	var took: Array[float] = []
+	for key: int in 12:
+		_pair(200.0)
+		_game.controls.seats[0].assign(Controls.CPU)
+		_game.controls.seats[1].used = person
+		var brain := Cpu.new(key, 0, skill)
+		var rival := _game.fighters[1]
+		brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+		brain._opens = 0.0
+		rival.sword.drop(Vector2(300, Stage.FLOOR - 40))
+		var ticks := 0
+		while rival.hp > 0 and ticks < 600:
+			brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+			_ticks(1)
+			ticks += 1
+		took.append(ticks * STEP)
+	took.sort()
+	return took
+
+
+# Somebody runs right past a computer that runs at them. TRY-HARD mostly gets its slash out in time, CHILLER not as often,
+# and neither slashes at somebody nothing can happen to yet.
+func _check_timing() -> void:
+	_disarms = true
+	var hits: Array[int] = []
+	for skill: Rules.Skill in [Rules.Skill.CHILLER, Rules.Skill.TRY_HARD]:
+		var met := 0
+		for key: int in 60:
+			var brain := _meet(key, skill)
+			for tick: int in 60:
+				brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+				_ticks(1)
+			met += int("disarm 0>1" in _said)
+			brain = _meet(key, skill)
+			_game.fighters[1].protection = 2.0
+			for tick: int in 60:
+				brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+				_ticks(1)
+			if "slash 0" in _said:
+				_fail("%s slashes at somebody who's safe for another second" % Rules.SKILL_NAMES[skill])
+		hits.append(met)
+	print("Slashes that hit somebody who runs past, of 60: CHILLER %d, TRY-HARD %d" % hits)
+	if hits[1] < 24 or hits[0] > hits[1] * 0.75 or hits[0] < 6:
+		_fail("CHILLER hits %d of 60 people who run past, TRY-HARD %d" % hits)
+	_disarms = false
+
+
+# A computer of this kind and somebody who runs at it and doesn't stop.
+func _meet(key: int, skill: Rules.Skill) -> Cpu:
+	_pair(300.0)
+	_game.controls.seats[0].assign(Controls.CPU)
+	var brain := Cpu.new(key, 0, skill)
+	brain.drive(STEP, _game, _game.fighters[0], _game.controls.seats[0])
+	brain._opens = 0.0
+	_hold(1, Controls.LEFT)
+	return brain
+
+
+# Whole matches between computers on real maps. However badly they play, nobody stands around or keeps running into a wall.
+func _check_company() -> void:
+	for skill: Rules.Skill in [Rules.Skill.CHILLER, Rules.Skill.TRY_HARD, Rules.Skill.CRACKED]:
+		for key: int in [5, 6]:
+			var brains := _company(key, skill)
+			var spots: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
+			var steps: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF, Vector2.INF]
+			var stands := [0, 0, 0, 0]
+			var pushes := [0, 0, 0, 0]
+			var most := [0, 0]
+			for tick: int in 2700:
+				_think(_game.fighters, brains)
+				_ticks(1)
+				for body: Fighter in _game.fighters:
+					var at := body.center()
+					var out := _game.phase != Series.Phase.PLAY or body.hp <= 0
+					if out or spots[body.id].distance_to(at) > 24.0:
+						spots[body.id] = at
+						stands[body.id] = tick
+					if out or not body.ground or body.daze > 0.0 or not _game.controls.seats[body.id].move_axis() \
+							or steps[body.id].distance_to(at) > 0.5:
+						pushes[body.id] = tick
+					steps[body.id] = at
+					most[0] = maxi(most[0], tick - stands[body.id])
+					most[1] = maxi(most[1], tick - pushes[body.id])
+			if most[0] * STEP > 3.0 or most[1] * STEP > 0.6:
+				_fail("%s, seed %d: one stays in the same place for %.1f s or runs into a wall for %.1f s" % [
+					Rules.SKILL_NAMES[skill], key, most[0] * STEP, most[1] * STEP])
+
+
+# Everything there is to know about everyone but this one.
+func _others(body: Fighter) -> Array:
+	var all: Array[RefCounted] = []
+	all.assign(_game.fighters)
+	all.erase(body)
+	for sword: Sword in _game.swords:
+		all.append(sword)
+	var known := []
+	for what: RefCounted in all:
+		for property: Dictionary in what.get_property_list():
+			if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				known.append(what.get(property.name))
+	return known
+
+
+# Four computers on a map of the game's own that stays the way up it is.
+func _company(key: int, skill: Rules.Skill) -> Array[Cpu]:
+	var inputs := Controls.new()
+	var rules := Rules.new()
+	rules.swords = true
+	rules.restless = false
+	rules.tilt = Rules.Tilt.NEVER
+	var brains: Array[Cpu] = []
+	for id: int in 4:
+		inputs.seats[id].assign(Controls.CPU)
+		brains.append(Cpu.new(key, id, skill))
+	_game = Series.new(inputs, key, Series.Mode.LAST, rules)
+	return brains
+
+
+# These computers make up their minds, whenever the game would let them.
+func _think(who: Array[Fighter], brains: Array[Cpu]) -> void:
+	if _game.phase == Series.Phase.PLAY and _game.freeze <= 0.0001:
+		for body: Fighter in who:
+			brains[body.id].drive(STEP, _game, body, _game.controls.seats[body.id])
 
 
 # Two people on one long floor, this far apart and facing each other. The round is on and nothing else happens.

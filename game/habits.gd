@@ -1,0 +1,212 @@
+## How somebody the computer plays for fights with a sword. The rules are the same for everyone. What differs is how late they
+## see what others do, how often they get something right, and what they make of a chance.
+extends RefCounted
+
+const Fighter = preload("res://game/fighter.gd")
+const Series = preload("res://game/series.gd")
+# How long they wander one way before they turn round, and the same in a panic.
+const STROLL := Vector2(0.4, 0.9)
+const PANIC := Vector2(0.15, 0.3)
+# How far ahead they see that somebody will be close enough for a slash, and in how many looks. How long before that it has
+# to start, and from when on there's no stopping it.
+const AHEAD := 0.35
+const LOOKS := 7
+const SWING := 0.03
+const SURE := 0.15
+# How long after its moment a slash still comes, if something else was more important right then.
+const OVER := 0.05
+# How soon they think again about somebody they've let go by, and about somebody who has turned back.
+const AGAIN := 0.4
+const FOOLED := 0.2
+
+# One habit a line, for CHILLER, TRY-HARD and CRACKED. Unless it says otherwise, that's how much of it they do compared with
+# CRACKED.
+const TABLE := {
+	# How many ticks late they see everyone else, and how much of that they make up for by guessing.
+	&"late": [18, 14, 0],
+	&"guess": [0.5, 1.0, 1.0],
+	# How often they send a flying sword back or press Throw again at the right moment, how many seconds they need before they
+	# could send back another, and how often they dash through one.
+	&"sharp": [0.16, 0.6, 1.0],
+	&"rest": [5.0, 2.5, 0.0],
+	&"nimble": [0.2, 0.8, 1.0],
+	# How often they slash at somebody who's about to be close enough, and by how many seconds they get the moment wrong.
+	# CRACKED only slashes once somebody's there. How long they keep back after it, and how long before they go in again.
+	&"eager": [0.5, 0.8, 0.0],
+	&"timing": [0.2, 0.1, 0.0],
+	&"back_off": [0.5, 1.2, 1.0],
+	&"patience": [0.5, 0.8, 1.0],
+	# How often they throw, and how far beside.
+	&"tosses": [0.7, 1.0, 1.0],
+	&"wild": [4.0, 1.4, 1.0],
+	# Waiting beside a lost sword, diving onto heads, dashing for things and dashing right through people.
+	&"lurks": [0.0, 1.0, 1.0],
+	&"dives": [0.3, 1.0, 1.0],
+	&"snatch": [0.3, 1.0, 1.0],
+	&"through": [0.3, 1.0, 1.0],
+	# How long they look around at the start.
+	&"opening": [1.3, 1.6, 1.0],
+	# How far they keep from the walls that close in at the end.
+	&"wary": [0.4, 1.0, 1.0],
+	# How many seconds it takes them to see where their sword is once it's knocked away, and once they've thrown it.
+	&"wits": [Vector2(0.7, 1.3), Vector2(0.3, 0.55), Vector2.ZERO],
+	&"gaze": [Vector2(0.3, 0.6), Vector2.ZERO, Vector2.ZERO],
+	# How many seconds they leave a person alone who's off their feet or without a sword.
+	&"mercy": [2.4, 0.0, 0.0],
+	# Whether they wander about while they wait. Whether they hop when they're happy, and panic when their sword is gone.
+	&"ambles": [true, true, false],
+	&"jolly": [true, false, false],
+	# While the canyon lies on its back: the odds of doing nothing, hopping, dashing or hitting back at what comes at them.
+	&"answers": [[0.7, 0.15, 0.1, 0.05], [0.4, 0.2, 0.2, 0.2], [0.2, 0.25, 0.25, 0.3]],
+}
+
+var late: int
+var guess: float
+var sharp: float
+var rest: float
+var nimble: float
+var eager: float
+var timing: float
+var back_off: float
+var patience: float
+var tosses: float
+var wild: float
+var lurks: float
+var dives: float
+var snatch: float
+var through: float
+var opening: float
+var wary: float
+var wits: Vector2
+var gaze: Vector2
+var mercy: float
+var ambles: bool
+var jolly: bool
+var answers: Array
+
+## How much longer they don't know where their own sword is.
+var puzzled := 0.0
+## Whether they'd dash to get this sword back.
+var brisk := true
+
+# Their own dice, so that having habits changes nothing about how CRACKED plays.
+var _dice := RandomNumberGenerator.new()
+var _clock := 0.0
+var _body: Fighter
+var _armed := true
+# Until when they leave somebody alone, and from when they'd send a sword back again.
+var _until: Dictionary[int, float] = {}
+var _fresh_at := 0.0
+# Which way they wander and until when, and when they could hop again.
+var _way := 1.0
+var _turn_at := 0.0
+var _hop_at := 0.0
+# When they mean to slash, and until when they've made up their mind about that.
+var _swing_at := INF
+var _decided := 0.0
+
+
+func _init(skill: int, key := 0) -> void:
+	for habit: StringName in TABLE:
+		set(habit, TABLE[habit][skill])
+	_dice.seed = key + 1
+
+
+## Keep track of who has lost what. Comes before every decision, with everyone the way they see them.
+func watch(dt: float, game: Series, body: Fighter) -> void:
+	_clock += dt
+	if _body != body:
+		_body = body
+		_armed = true
+		puzzled = 0.0
+		_swing_at = INF
+		_until.clear()
+	var armed := body.sword.in_hand()
+	if armed:
+		puzzled = 0.0
+	elif _armed:
+		puzzled = _among(gaze if body.sword.hot else wits)
+		brisk = snatch >= 1.0 or _dice.randf() < snatch
+		_turn_at = 0.0
+	else:
+		puzzled -= dt
+	_armed = armed
+	if mercy <= 0.0:
+		return
+	for other: Fighter in game.fighters:
+		# Only people need a second chance. Among themselves they don't hold back.
+		if other.hp <= 0 or (other.daze <= 0.0 and other.sword.in_hand()) or not game.controls.seats[other.id].used:
+			_until.erase(other.id)
+		elif not _until.has(other.id):
+			_until[other.id] = _clock + mercy
+
+
+## Whether they'd rather give somebody a second chance.
+func spares(rival: Fighter) -> bool:
+	return _until.get(rival.id, 0.0) > _clock
+
+
+## Whether it's long enough since they last sent a sword back.
+func fresh() -> bool:
+	return _clock >= _fresh_at
+
+
+func tire() -> void:
+	_fresh_at = _clock + rest
+
+
+## How many seconds it is until somebody this far away is within [param reach], if we both carry on like this, or INF if that
+## isn't soon. [param pull] is how much faster they fall than we do.
+static func meets(gap: Vector2, speed: Vector2, pull: float, reach: float) -> float:
+	for i: int in LOOKS + 1:
+		var time := AHEAD * i / LOOKS
+		if (gap + speed * time + Vector2(0, 0.5 * pull * time * time)).length() <= reach:
+			return time
+	return INF
+
+
+## Whether to slash now at somebody who'll be close enough this soon, or INF if they won't be. People see that coming and time
+## their slash for it, more or less well. Some they let go by, and at the last moment there's no stopping it any more.
+func swings(soon: float) -> bool:
+	if _clock > _swing_at + OVER:
+		_swing_at = INF
+	if _clock >= _swing_at:
+		_swing_at = INF
+		_decided = _clock
+		return true
+	if _swing_at < INF:
+		if soon == INF and _swing_at - _clock > SURE:
+			_swing_at = INF
+			_decided = _clock + FOOLED
+	elif soon < INF and _clock >= _decided:
+		_decided = _clock + soon + AGAIN
+		if _dice.randf() < eager:
+			_swing_at = maxf(_clock, _clock + soon - SWING + _dice.randfn(0.0, timing))
+	return false
+
+
+## Whether they've lost their head over their sword.
+func panics() -> bool:
+	return jolly and puzzled > 0.0
+
+
+## Which way they wander while there's only waiting to do: 1, -1, or 0 for standing still.
+func stroll() -> float:
+	if not ambles:
+		return 0.0
+	if _clock >= _turn_at:
+		_turn_at = _clock + _among(PANIC if panics() else STROLL)
+		_way = -_way
+	return _way
+
+
+## Whether to hop now, out of joy or in a panic.
+func hops(body: Fighter) -> bool:
+	if not jolly or not body.ground or _clock < _hop_at:
+		return false
+	_hop_at = _clock + _dice.randf_range(0.4, 0.7)
+	return true
+
+
+func _among(span: Vector2) -> float:
+	return _dice.randf_range(span.x, span.y)

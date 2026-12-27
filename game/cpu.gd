@@ -4,14 +4,17 @@ const Arena = preload("res://game/arena.gd")
 const Blast = preload("res://game/blast.gd")
 const Cast = preload("res://game/cast.gd")
 const Controls = preload("res://game/controls.gd")
+const Eyes = preload("res://game/eyes.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Foresight = preload("res://game/foresight.gd")
 const Grave = preload("res://game/grave.gd")
+const Habits = preload("res://game/habits.gd")
 const Head = preload("res://game/head.gd")
 const Paths = preload("res://game/paths.gd")
 const Perks = preload("res://game/perks.gd")
 const Rally = preload("res://game/rally.gd")
 const Rover = preload("res://game/rover.gd")
+const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Sword = preload("res://game/sword.gd")
 const REPLY_TIME := 0.22
@@ -172,6 +175,10 @@ const ESCAPE := 130.0
 const PUNCHES := 130.0
 # Somebody a friend is already busy with looks this much further away.
 const TAKEN := 1.7
+# Somebody who gets a second chance looks this much further away.
+const SPARED := 3.0
+# How far ahead to look for a wall while wandering about.
+const STRIDE := 24.0
 # How often to dive at somebody underneath, with a sword and without.
 const DIVES := 0.05
 const DIVES_BARE := 0.4
@@ -269,11 +276,17 @@ var _nimble := false
 var _deft := false
 # When we've looked around for long enough, or less than zero before we've thought about it.
 var _opens := -1.0
+# How well we fight, and how late we see everyone else.
+var _habits: Habits
+var _eyes: Eyes
 
 
-func _init(key: int, id: int) -> void:
+func _init(key: int, id: int, skill := Rules.Skill.CRACKED) -> void:
 	_rng.seed = key * 1337 + id * 17
 	_reach = _rng.randf_range(134, 244)
+	_habits = Habits.new(skill, key * 1337 + id * 17)
+	if _habits.late > 0:
+		_eyes = Eyes.new(_habits.late, _habits.guess)
 
 
 func reset_intent(map: int) -> void:
@@ -297,11 +310,18 @@ func reset_intent(map: int) -> void:
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	var fences := game.rules.swords and body.hp > 0
+	if fences and _eyes:
+		_eyes.open(game, body)
+	if fences:
+		_habits.watch(dt, game, body)
 	_play(dt, game, body, seat)
 	if (_fuses or _rolling) and body.hp > 0 and not game.arena.turn:
 		_heed(dt, game, body, seat)
 	else:
 		_bolt_left = 0.0
+	if fences and _eyes:
+		_eyes.close()
 
 
 # Everything we do, except for staying out of blasts.
@@ -354,7 +374,7 @@ func _play(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	seat.button(Controls.BRO, _reaches_up(dt, game, body))
 	if game.arena.lies and game.rules.swords:
 		if not _rover:
-			_rover = Rover.new(_rng.randi())
+			_rover = Rover.new(_rng.randi(), _habits)
 		_rover.drive(dt, game, body, seat)
 		return
 	if game.rules.swords:
@@ -594,7 +614,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	var armed := body.sword.in_hand()
 	seat.button(Controls.ATTACK, false)
 	if _opens < 0.0:
-		_opens = _clock + _rng.randf_range(OPENING.x, OPENING.y)
+		_opens = _clock + _rng.randf_range(OPENING.x, OPENING.y) * _habits.opening
 	if body.diving or body.daze > 0.0:
 		return
 	var rival := _victim(game, body)
@@ -612,6 +632,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		if armed:
 			seat.aim = stage.delta(body.center(), blade.pos).normalized()
 			seat.button(Controls.ATTACK, true)
+			_habits.tire()
 			return
 		_sharp = false
 		_jump_time = 0.2
@@ -634,9 +655,9 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_hold_course(body, seat)
 		return
 	_think()
-	_sharp = _rng.randf() < SHARP
-	_nimble = _rng.randf() < NIMBLE
-	_keen = _rng.randf() < (DIVES if armed else DIVES_BARE)
+	_sharp = _rng.randf() < SHARP * _habits.sharp and _habits.fresh()
+	_nimble = _rng.randf() < NIMBLE * _habits.nimble
+	_keen = _rng.randf() < (DIVES if armed else DIVES_BARE) * _habits.dives
 	_look_up(stage, body)
 	_look_out(game, body)
 	var early := _clock < _opens
@@ -645,13 +666,18 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		if armed and not early and _tosses(stage, body, seat, rival):
 			return
 	var midpoint := stage.width * 0.5
-	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85 - game.edge
+	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85.0 * _habits.wary - game.edge
 	var pad := stage.special()
 	var travel: Vector2
 	if fleeing:
 		travel = _trek(stage, body, stage.heart, armed)
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
+	elif _habits.puzzled > 0.0 and not (game.perks and game.perks.brings_back(body)):
+		# Get away from whoever did that until we know where it is, unless we've lost our head too.
+		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
+		_ambles(game, body, seat, -signf(gap.x) if gap.length() < DUEL and not _habits.panics() else _habits.stroll())
+		return
 	elif not armed and not (rival and game.perks and game.perks.brings_back(body)):
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
 		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and _sees(stage, body, rival):
@@ -668,6 +694,11 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 					return
 	elif pad and _seek_prize(game, body, pad):
 		travel = _go_for(game, body, pad)
+	elif rival and _habits.spares(rival):
+		# Let them get their sword first.
+		var gap := stage.delta(body.center(), rival.center())
+		_ambles(game, body, seat, -signf(gap.x) if absf(gap.x) < DUEL_GAP.y else _habits.stroll())
+		return
 	elif rival and _duels(stage, body, rival):
 		var gap := stage.delta(body.center(), rival.center())
 		var side := signf(gap.x) if gap.x else body.facing
@@ -678,7 +709,7 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_steer(game, body, seat, travel, false, false)
 		return
 	elif rival and early and stage.delta(body.center(), rival.center()).length() > DUEL:
-		_steer(game, body, seat, Vector2.ZERO, false, false)
+		_ambles(game, body, seat, _habits.stroll())
 		return
 	elif rival:
 		var gap := stage.delta(body.center(), rival.center())
@@ -702,6 +733,16 @@ func _fancies(game: Series, body: Fighter) -> bool:
 	return far < FANCY_NEAR or (body.kit.size() < Perks.MOST and far < FANCY_FAR)
 
 
+# Wander this way while there's something to wait for, or the other way if that's into a wall.
+func _ambles(game: Series, body: Fighter, seat: Controls.Seat, way: float) -> void:
+	if way and game.arena.ground.reach_x(_chest(body), way * STRIDE) != way * STRIDE:
+		way = -way
+	if _habits.hops(body) and _jump_time < -0.05:
+		_jump_time = 0.1
+		seat.button(Controls.JUMP, true)
+	_steer(game, body, seat, Vector2(way * 106.0, 0), false, false)
+
+
 # Whether it's worth keeping just out of their reach for now. Whoever can't slash back is worth going in for at once.
 func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
 	var gap := stage.delta(body.center(), rival.center())
@@ -711,8 +752,8 @@ func _duels(stage: Arena, body: Fighter, rival: Fighter) -> bool:
 	if _clock < _back_until:
 		return true
 	if _dare_at == INF:
-		_dare_at = _clock + _rng.randf_range(PATIENT.x, PATIENT.y)
-		_through = _rng.randf() < THROUGH
+		_dare_at = _clock + _rng.randf_range(PATIENT.x, PATIENT.y) * _habits.patience
+		_through = _rng.randf() < THROUGH * _habits.through
 	return _clock < _dare_at
 
 
@@ -739,6 +780,8 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 			far *= 0.5
 		elif not other.sword.in_hand():
 			far *= 0.75
+		if _habits.spares(other):
+			far *= SPARED
 		for third: Fighter in game.fighters:
 			if third != body and third.hp > 0 and third.side != other.side \
 					and game.arena.delta(third.center(), other.center()).length() < PUNCHES:
@@ -765,43 +808,59 @@ func _blade_comes(game: Series, body: Fighter) -> Sword:
 func _strikes(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -> bool:
 	var armed := body.sword.in_hand()
 	var gap := stage.delta(body.center(), rival.center())
+	var soon := _meets(stage, body, rival, gap) if _habits.timing > 0.0 else INF
 	gap += rival.estimated_travel(SLASH_LEAD, Fighter.SPEED) - body.estimated_travel(SLASH_LEAD, Fighter.SPEED)
-	var reach := body.sword.reach + SLASH_ROOM if armed else JAB_RANGE
-	if gap.length() > reach or body.windup > 0.0 or (armed and body.sword.rest > 0.0) or not _sees(stage, body, rival):
+	if _habits.timing > 0.0:
+		if not _habits.swings(soon):
+			return false
+	else:
+		var reach := body.sword.reach + SLASH_ROOM if armed else JAB_RANGE
+		if gap.length() > reach or body.windup > 0.0 or (armed and body.sword.rest > 0.0) or not _sees(stage, body, rival):
+			_draw_on = INF
+			return false
+		if _draw_on == INF:
+			_draw_on = _clock + _rng.randf_range(DRAW_TIME.x, DRAW_TIME.y)
+		if _clock < _draw_on:
+			return false
 		_draw_on = INF
-		return false
-	if _draw_on == INF:
-		_draw_on = _clock + _rng.randf_range(DRAW_TIME.x, DRAW_TIME.y)
-	if _clock < _draw_on:
-		return false
-	_draw_on = INF
 	_dare_at = INF
 	if armed:
-		_back_until = _clock + _rng.randf_range(BACK_OFF.x, BACK_OFF.y)
+		_back_until = _clock + _rng.randf_range(BACK_OFF.x, BACK_OFF.y) * _habits.back_off
 	seat.aim = gap.normalized()
 	seat.button(Controls.ATTACK, true)
 	return true
+
+
+# How soon they'll be close enough for that, and we'll be able to. INF if it's too early to say.
+func _meets(stage: Arena, body: Fighter, rival: Fighter, gap: Vector2) -> float:
+	var armed := body.sword.in_hand()
+	if _habits.spares(rival) or body.windup > 0.0 or (armed and body.sword.rest > 0.0):
+		return INF
+	var reach := body.sword.reach + Fighter.HALF_WIDTH if armed else JAB_RANGE
+	var pull := Fighter.GRAVITY * stage.gravity * stage.down * (float(body.ground != null) - float(rival.ground != null))
+	var soon := Habits.meets(gap, rival.velocity - body.velocity, pull, reach)
+	return maxf(soon, rival.protection - Sword.LANDS) if soon < INF and _sees(stage, body, rival) else INF
 
 
 # Throw it at them if nothing's in the way. Somebody who can't send it back is worth it more often.
 func _tosses(stage: Arena, body: Fighter, seat: Controls.Seat, rival: Fighter) -> bool:
 	var gap := stage.delta(body.center(), rival.center())
 	var far := gap.length()
-	if body.sword.state != Sword.State.HAND or far < TOSS_NEAR or far > TOSS_FAR:
+	if body.sword.state != Sword.State.HAND or far < TOSS_NEAR or far > TOSS_FAR or _habits.spares(rival):
 		return false
 	var odds := TOSS_ODDS if rival.daze <= 0.0 and rival.sword.in_hand() else TOSS_HELPLESS
 	if (body.has(Perks.Perk.RETURN) and far > TOSS_SAFE) or (body.other and body.other.in_hand()):
 		# There's little to lose.
 		odds *= TOSS_FREE
-	if _rng.randf() > odds:
+	if _rng.randf() > odds * _habits.tosses:
 		return false
 	gap = _throw_way(stage, body, rival)
 	if stage.shot_cover(body.center(), gap).fraction <= 1 and not (body.has(Perks.Perk.PIERCE) and _rng.randf() < TOSS_BLIND):
 		return false
-	_askew = _rng.randf_range(-TOSS_ERROR, TOSS_ERROR)
+	_askew = _rng.randf_range(-TOSS_ERROR, TOSS_ERROR) * _habits.wild
 	seat.aim = gap.normalized().rotated(_askew)
 	seat.button(Controls.THROW, true)
-	_deft = _rng.randf() < DEFT
+	_deft = _rng.randf() < DEFT * _habits.sharp
 	return true
 
 
@@ -839,7 +898,7 @@ func _hilt(stage: Arena, sword: Sword) -> Vector2:
 func _stalks(stage: Arena, body: Fighter, rival: Fighter) -> Vector2:
 	var lost := rival.sword.state == Sword.State.STUCK
 	if lost and not _lost:
-		_lurks = _rng.randf() < LURKS
+		_lurks = _rng.randf() < LURKS * _habits.lurks
 	_lost = lost
 	if not lost or not _lurks:
 		return rival.pos
@@ -1750,7 +1809,7 @@ func _snatches(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 			return other.hp > 0 and other.side != body.side and game.arena.delta(other.center(), spot).length() < SNATCH_RACE)
 		if raced or absf(gap.y) > SNATCH_RISE:
 			way = gap
-	if not way or _rng.randf() > SNATCH:
+	if not way or _rng.randf() > SNATCH * _habits.snatch:
 		return false
 	_dash_along(body, seat, way)
 	return true
@@ -1759,7 +1818,7 @@ func _snatches(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 # Where the things are that we'd like to have right now.
 func _wanted(game: Series, body: Fighter) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
-	if body.sword and not body.sword.in_hand():
+	if body.sword and not body.sword.in_hand() and _habits.puzzled <= 0.0:
 		spots.append(body.sword.pos)
 	if game.pinata and game.pinata.catchable():
 		spots.append(game.pinata.soon(0.1))

@@ -6,7 +6,9 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Controls = preload("res://game/controls.gd")
 const Fighter = preload("res://game/fighter.gd")
+const Habits = preload("res://game/habits.gd")
 const Perks = preload("res://game/perks.gd")
+const Rules = preload("res://game/rules.gd")
 const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
@@ -51,8 +53,6 @@ const NERVE := Vector2(0.9, 2.6)
 const EAGER := 3.0
 const TIMID := 0.5
 const LOWER := 20.0
-# How long it takes to see where a sword has gone that was knocked out of its hand. Until then it only backs off.
-const WITS := Vector2(0.2, 0.45)
 # Nobody makes a move this early in a round, or this soon after the canyon has come down.
 const OPENING := Vector2(1.2, 2.2)
 const LANDING := Vector2(0.3, 0.7)
@@ -60,13 +60,17 @@ const LANDING := Vector2(0.3, 0.7)
 const DRAW := Vector2(0.04, 0.2)
 const LEAD := 0.08
 const FIST := 46.0
-# How often it does each of the answers to a sword or somebody coming at it, and how long that goes for.
-const ANSWERS: Array[float] = [0.2, 0.25, 0.25, 0.3]
+# For how long it sticks to its answer to a sword or somebody coming at it.
 const AGAIN := 0.4
+# How much further away somebody seems to be whom it leaves alone for now.
+const SPARED := 3.0
+# How fast it turns while it runs round in circles, in radians a second.
+const PANIC := 9.0
 # Somebody who comes running does harm this long before they're there.
 const ARM := 0.2
 
 var _dice := RandomNumberGenerator.new()
+var _habits: Habits
 # What it's like: how far off it likes to stay, how much it likes it high up, and how often it throws.
 var _keep: float
 var _climb: float
@@ -87,9 +91,6 @@ var _left := 0.0
 var _draw := INF
 # Whether it means to throw at whoever has just lost their sword.
 var _spear := false
-# Whether it had its own a moment ago, and how long until it knows where that is now.
-var _armed := true
-var _lost := 0.0
 # Until when nobody makes a move, and when it was last here.
 var _calm := 0.0
 var _seen := INF
@@ -101,12 +102,13 @@ var _due := 0.0
 var _answer := Answer.NONE
 
 
-func _init(key := 0) -> void:
+func _init(key := 0, habits: Habits = null) -> void:
 	_dice.seed = key
+	_habits = habits if habits else Habits.new(Rules.Skill.CRACKED)
 	_keep = _dice.randf_range(130.0, 200.0)
 	_climb = _dice.randf_range(0.012, 0.03)
 	_throws = _dice.randf_range(0.4, 0.7)
-	_nerve = _among(NERVE)
+	_nerve = _among(NERVE) * _habits.patience
 
 
 func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
@@ -114,11 +116,8 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		seat.button(bit, false)
 	seat.bearing = Vector2.ZERO
 	if game.elapsed < _seen or game.elapsed > _seen + 0.5:
-		_calm = game.elapsed + _among(OPENING if game.elapsed < 1.0 else LANDING)
+		_calm = game.elapsed + (_among(OPENING) * _habits.opening if game.elapsed < 1.0 else _among(LANDING))
 	_seen = game.elapsed
-	var armed := body.sword.in_hand()
-	_lost = _among(WITS) if _armed and not armed and not body.sword.hot else _lost - dt
-	_armed = armed
 	_goal = _find_goal(game, body)
 	_look -= dt
 	if _look <= 0.0 or _rival not in game.fighters or _rival.hp <= 0:
@@ -136,6 +135,10 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if not _answers(game, body, seat) and not _slashes(dt, game, body, seat):
 		if not body.sword.in_hand():
 			_fetches(game, body, seat)
+		elif _habits.spares(_rival):
+			# Let them get their sword first.
+			_move = Move.NONE
+			seat.button(Controls.JUMP, _habits.hops(body))
 		elif _rival.sword.in_hand() or game.elapsed < _calm:
 			if _move == Move.HUNT:
 				_move = Move.NONE
@@ -166,6 +169,8 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 			far *= 0.5
 		elif not other.sword.in_hand():
 			far *= EASY
+		if _habits.spares(other):
+			far *= SPARED
 		if other == _rival:
 			far *= 0.8
 		if far < least:
@@ -177,7 +182,7 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 # Its sword, if that's somewhere else. Otherwise a power-up it can use, or the other one of its two swords.
 func _find_goal(game: Series, body: Fighter) -> Vector2:
 	if not body.sword.in_hand():
-		return body.sword.pos if _lost <= 0.0 else Vector2.INF
+		return body.sword.pos if _habits.puzzled <= 0.0 else Vector2.INF
 	var prize := game.perks.prize if game.perks else null
 	if prize and (body.kit.size() < Perks.MOST or game.arena.delta(body.center(), prize.center()).length() < TREAT):
 		return prize.center()
@@ -221,7 +226,7 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 			if game.side_of(fuse.sword.by) != body.side:
 				worth -= maxf(0.0, fuse.reach + SHELTER - arena.delta(at, fuse.at).length()) / 15.0
 	if game.elapsed > Series.SHRINK - LEAVE:
-		worth -= maxf(0.0, WALLS - _room(game, at)) / 12.0
+		worth -= maxf(0.0, WALLS * _habits.wary - _room(game, at)) / 12.0
 	if _goal != Vector2.INF:
 		return worth - arena.delta(at, _goal).length() / 40.0
 	return worth - absf(arena.delta(at, _rival.center()).length() - _keep) / 50.0 \
@@ -246,21 +251,22 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		_nerve -= dt * (EAGER if open else TIMID if above < -LOWER else 1.0)
 		if _nerve > 0.0:
 			return
-		_nerve = _among(NERVE)
+		_nerve = _among(NERVE) * _habits.patience
 		# From higher up a throw is faster and not so easy to stop.
 		var odds := _throws + 0.008 * maxf(0.0, above)
 		if body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand()):
 			odds += CAREFREE
-		if far > NEAR and not _rival.aloft() and _dice.randf() < odds and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
+		if far > NEAR and not _rival.aloft() and _dice.randf() < odds * _habits.tosses \
+				and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
 			var later := far / body.sword.speed + Fighter.DRAW_TIME
-			_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05))
+			_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05 * _habits.wild))
 			seat.aim = _aim
 			seat.button(Controls.THROW, true)
 			return
 		if far > RUSH:
 			_nerve = 0.2
 			return
-		_move = Move.LEAP if above > -LOWER and _rival.daze <= 0.0 and _dice.randf() < 0.35 else Move.RUSH
+		_move = Move.LEAP if above > -LOWER and _rival.daze <= 0.0 and _dice.randf() < 0.35 * _habits.dives else Move.RUSH
 		_left = RUSH_TIME
 	_left -= dt
 	if _left <= 0.0 and body.ground:
@@ -278,7 +284,8 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 func _hunts(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _move != Move.HUNT:
 		_move = Move.HUNT
-		_spear = _dice.randf() < SPEAR + (CAREFREE if body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand()) else 0.0)
+		var carefree := body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand())
+		_spear = _dice.randf() < _habits.tosses * (SPEAR + (CAREFREE if carefree else 0.0))
 	var arena := game.arena
 	var gap := arena.delta(body.center(), _rival.center())
 	var far := gap.length()
@@ -286,7 +293,7 @@ func _hunts(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if _spear and far > SPEAR_NEAR and far < FAR and _rival.protection < later and not _rival.aloft() \
 			and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
 		_spear = false
-		_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05))
+		_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05 * _habits.wild))
 		seat.aim = _aim
 		seat.button(Controls.THROW, true)
 		return
@@ -329,18 +336,28 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	var armed := body.sword.in_hand()
 	var reach := body.sword.reach + Slopes.GIRTH if armed else FIST
 	var lead := LEAD / body.sword.pace if armed else LEAD
-	if (gap + (rival.velocity - body.velocity) * lead).length() > reach or rival.aloft() or rival.protection > lead or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
+	var speed := rival.velocity - body.velocity
+	var times := _habits.timing > 0.0
+	var soon := Habits.meets(gap, speed, 0.0, reach) if times else 0.0 if (gap + speed * lead).length() <= reach else INF
+	if soon == INF or rival.aloft() or _habits.spares(rival) \
+			or rival.protection > lead + (Habits.AHEAD if times else 0.0) or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
 			or (_move == Move.LEAP and not body.ground and rival.daze <= 0.0) or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
 		_draw = INF
+		soon = INF
+	if times:
+		if not _habits.swings(maxf(soon, rival.protection - lead)):
+			return false
+	elif soon == INF:
 		return false
-	if _draw == INF:
-		_draw = 0.0 if _move == Move.RUSH or (_answer == Answer.PARRY and _threat == rival) else _among(DRAW)
-	_draw -= dt
-	if _draw > 0.0:
-		return false
-	_draw = INF
+	else:
+		if _draw == INF:
+			_draw = 0.0 if _move == Move.RUSH or (_answer == Answer.PARRY and _threat == rival) else _among(DRAW)
+		_draw -= dt
+		if _draw > 0.0:
+			return false
+		_draw = INF
 	_move = Move.NONE
-	_nerve = _among(NERVE)
+	_nerve = _among(NERVE) * _habits.patience
 	seat.aim = gap.normalized()
 	seat.button(Controls.ATTACK, true)
 	return true
@@ -349,8 +366,13 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 # Home to its sword, the last stretch in a dash: nobody can hit it in one.
 func _fetches(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_move = Move.NONE
+	if _habits.puzzled > 0.0:
+		seat.button(Controls.JUMP, _habits.hops(body))
+		if _habits.panics() and (game.edge <= 0.0 or _room(game, body.center()) > WALLS):
+			_way = Vector2.from_angle(game.elapsed * PANIC * _round)
+		return
 	var home := game.arena.delta(body.center(), body.sword.pos)
-	if _lost <= 0.0 and body.recharge <= 0.0 and home.length() > 50.0 and home.length() < 180.0:
+	if _habits.brisk and body.recharge <= 0.0 and home.length() > 50.0 and home.length() < 180.0:
 		_way = home.normalized()
 		seat.bearing = _way
 		seat.button(Controls.DODGE, true)
@@ -363,7 +385,9 @@ func _answers(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 		return false
 	if threat != _threat or game.elapsed > _stale:
 		_threat = threat
-		_answer = _dice.rand_weighted(ANSWERS) as Answer
+		_answer = _dice.rand_weighted(_habits.answers) as Answer
+		if _answer == Answer.PARRY and not _habits.fresh():
+			_answer = Answer.NONE
 	_stale = game.elapsed + AGAIN
 	match _answer:
 		Answer.HOP when _due < 0.14 and body.ground:
@@ -377,6 +401,7 @@ func _answers(game: Series, body: Fighter, seat: Controls.Seat) -> bool:
 		Answer.PARRY when _due < 0.1 and threat is Sword and body.sword.in_hand():
 			seat.aim = -_coming
 			seat.button(Controls.ATTACK, true)
+			_habits.tire()
 			return true
 	return false
 

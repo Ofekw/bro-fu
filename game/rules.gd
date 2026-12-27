@@ -7,8 +7,11 @@ enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING, ROLL, TILT }
 enum First { MIX, SUIT, WORLD }
 ## When a sword fight has the canyon lie on its back: never, always, or now and then.
 enum Tilt { NEVER, ALWAYS, SOMETIMES }
+## How well computer players fight with a sword.
+enum Skill { CHILLER, TRY_HARD, CRACKED }
 enum Light { MIX, DAY, NIGHT }
 enum Mode { LAST, SLAYER, DESK, RUN, PAY }
+const SKILL_NAMES := ["CHILLER", "TRY-HARD", "CRACKED"]
 const WORLD_NAMES := ["NORMAL", "LOW GRAVITY", "HIGH GRAVITY", "FLIP WORLD", "TAILWIND", "HEAT HAZE", "SWING WORLD", "ROLL WORLD"]
 const WORLD_HINTS := [
 	"NO WORLD EFFECT.",
@@ -73,6 +76,7 @@ const OPTIONS := {
 	&"swords": TOGGLE,
 	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.ALWAYS],
 	&"disarms": TOGGLE,
+	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],
 	&"music_volume": LEVELS,
 	&"effects_volume": LEVELS,
@@ -136,6 +140,8 @@ const BARE := {&"ammo": 0, &"start_form": 0, &"start_shield": false, &"forms": 0
 @export var tilt := Tilt.SOMETIMES
 ## Whoever is cut with their sword in hand only loses hold of it. Without it, one cut is the end.
 @export var disarms := true
+## How well the computer players fight, in a sword fight only.
+@export var skill := Skill.TRY_HARD
 @export var light := Light.MIX
 @export var music_volume := 10
 @export var effects_volume := 10

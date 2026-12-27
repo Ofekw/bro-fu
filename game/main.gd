@@ -84,6 +84,9 @@ func _ready() -> void:
 	rules.swords = rules.swords or _asked_for("swords=1")
 	rules.tilt = Rules.Tilt.ALWAYS if _asked_for("tilt=1") else Rules.Tilt.NEVER if _asked_for("tilt=0") else rules.tilt
 	rules.disarms = rules.disarms and not _asked_for("onecut=1")
+	for i: int in Rules.SKILL_NAMES.size():
+		if _asked_for("skill=%d" % i):
+			rules.skill = i as Rules.Skill
 	if rules.swords != Bindings.swords:
 		Bindings.swords = rules.swords
 		for seat: Controls.Seat in controls.seats:
@@ -861,7 +864,7 @@ func _start() -> void:
 		series.event.connect(_rumble.event)
 	_brains.clear()
 	for i: int in 4:
-		_brains.append(Cpu.new(next_seed, i))
+		_brains.append(Cpu.new(next_seed, i, rules.skill if rules.swords else Rules.Skill.CRACKED))
 	next_seed = randi_range(0, 999999)
 	notice_time = 0.0
 

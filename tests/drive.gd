@@ -202,7 +202,11 @@ class Ledger:
 	var picks: Array[Dictionary] = []
 	var bets: Array[Dictionary] = []
 	var _remote: Object
-	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0, "unarmed":0}
+	var time := {"play":0, "alive":0, "out":0, "head":0, "dry":0, "lull":0, "high":0, "undead":0, "picking":0, "unarmed":0,
+		"still":0, "stuck":0}
+	# Where everyone was when they last got anywhere and when that was, then where they were a tick ago and since when they've
+	# been running against something.
+	var _posts := {}
 	# How often each of these happened in a sword fight.
 	var blades := {"slash":0, "draw":0, "throw":0, "stick":0, "fetch":0, "clash":0, "parry":0, "knock":0, "boop":0,
 		"disarm":0, "whistle":0, "perk":0, "unperk":0, "prize":0, "recall":0, "ricochet":0, "hum":0, "boom":0}
@@ -265,6 +269,7 @@ class Ledger:
 		for body: Fighter in bout.fighters:
 			if body.hp <= 0:
 				_end_stray(frame, body.id, "ko")
+				_posts.erase(body.id)
 				time.out += 1
 				# A loose head is still playing whenever it isn't tumbling through the air, and so is whoever crawls along under the
 				# ground or has a hand out of it. Older versions have none of these.
@@ -289,6 +294,7 @@ class Ledger:
 			moving += 1
 			time.alive += 1
 			scene.alive += 1
+			_watch_steps(frame, bout, body)
 			var undead: bool = body.get(&"undead") == true
 			time.undead += int(undead)
 			if body.windup > 0 and not undead:
@@ -336,6 +342,26 @@ class Ledger:
 		scene.moving += moving
 		scene.most = maxi(scene.most, moving)
 
+	# Two seconds within a step of the same place is standing around, and half a second of running without getting anywhere is
+	# being stuck.
+	func _watch_steps(frame: int, bout: Series, body: Fighter) -> void:
+		if bout.arena.get(&"turn"):
+			_posts.erase(body.id)
+			return
+		var at := body.center()
+		var post: Array = _posts.get_or_add(body.id, [at, frame, at, frame])
+		if at.distance_to(post[0]) > 24:
+			post[0] = at
+			post[1] = frame
+		var seat := bout.controls.seats[body.id]
+		var lies: bool = bout.arena.get(&"lies") == true
+		var runs: bool = seat.call(&"lean") != Vector2.ZERO if lies else body.ground and seat.move_axis()
+		if not runs or body.daze > 0 or at.distance_to(post[2]) > 0.5:
+			post[3] = frame
+		post[2] = at
+		time.still += int(frame - post[1] >= 120)
+		time.stuck += int(frame - post[3] >= 30)
+
 	func note(frame: int, bout: Series, kind: StringName, actor: int, target: int, at: Vector2, data: int) -> void:
 		if kind in ACTIONS:
 			_action = frame
@@ -366,6 +392,7 @@ class Ledger:
 				_loose.clear()
 				_tells.clear()
 				_entered.clear()
+				_posts.clear()
 				_bearer = -1
 				rounds.append({"map":bout.map, "night":bout.arena.get(&"night") == true, "winner":-1, "prize":-1, "gun":form(bout.fighters[0].power),
 					"space":{"play":0, "alive":0, "swarmed":0, "moving":0, "most":0}})
@@ -644,9 +671,18 @@ class Late extends Cpu:
 # it wants, if they all carry on as they are. That's how people do it: nobody slashes at where a rival was a moment ago.
 class Person extends Late:
 	const DRAWN := 6
+	# How often it slashes at somebody who comes close, and by how many seconds it gets the moment wrong.
+	const EAGER := 0.9
+	const TIMING := 0.08
 
 	# What was changed to show it that, as [whose, which variable, what it was].
 	var _real: Array[Array] = []
+
+	func _init(key: int, id: int) -> void:
+		super(key, id)
+		_habits.eager = EAGER
+		_habits.timing = TIMING
+
 
 	func _decides(dt: float, bout: Series, body: Fighter, seat: Controls.Seat) -> void:
 		if not bout.rules.swords or _pilot != body or _queue.size() < LAG or body.hp <= 0 or bout.phase != Series.Phase.PLAY:
@@ -982,6 +1018,8 @@ func _run() -> void:
 		match styles[id]:
 			"late": game._brains[id] = Late.new(key, id)
 			"person": game._brains[id] = Person.new(key, id)
+		# Computers go easy on people, so tell them who stands in for one.
+		match_now.controls.seats[id].set(&"used", styles[id] != "cpu")
 	match_now.event.connect(_event)
 	print(JSON.stringify({"event":"start", "seed":key, "mode":rules, "seats":styles, "mixed":mixed}))
 	for id: int in mini(kits.size(), styles.size()):
