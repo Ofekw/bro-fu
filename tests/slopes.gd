@@ -1041,7 +1041,8 @@ func _think(brains: Array[Cpu]) -> void:
 
 
 # Computers fight whole rounds there. Nobody gets under the ground, stays in one place or takes long to get out of a pit, and
-# whoever is the only one at the controls never leaves the picture at one edge to turn up at the other.
+# whoever is the only one at the controls never leaves the picture at one edge to turn up at the other. That can only happen once
+# the canyon is about to stand up, because the camera has to be back in the middle by then.
 func _check_matches() -> void:
 	for key: int in 6:
 		var rules := _rules()
@@ -1060,14 +1061,16 @@ func _check_matches() -> void:
 			var first := _game.fighters[0]
 			var before := shown
 			shown = Vector2.INF
-			if _game.phase == Series.Phase.PLAY and first.hp > 0:
+			var stage := _game.arena
+			if _game.phase == Series.Phase.PLAY and first.hp > 0 and stage.lies and not stage.turn and stage.world_left > Series.Framing.RETURN:
 				shown = _shown(first)
 				var moved := ((shown - before) / Arena.SCREEN).abs()
 				if before != Vector2.INF and maxf(moved.x, moved.y) > 0.5:
 					_fail("Seed %d: P1 leaves the picture at %s and turns up at %s" % [key, before, shown])
 					return
 			for body: Fighter in _game.fighters:
-				if body.height < _game.arena.relief.under(body.center()) - 0.01:
+				# Somebody can have it stand up for a while.
+				if stage.lies and not stage.turn and body.height < stage.relief.under(body.center()) - 0.01:
 					_fail("Seed %d: P%d is under the ground" % [key, body.id + 1])
 					return
 				down[body.id] = down[body.id] + 1 if body.hp > 0 and Slopes.sunk(body) else 0

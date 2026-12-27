@@ -1229,14 +1229,19 @@ func _wind(wait: Vector2) -> void:
 	_stir_in = INF
 	if not rules.restless or not wait:
 		return
-	var off := Rules.ALL_WORLDS & ~rules.worlds
-	var turns := STIRS.filter(func(effect: Rules.World) -> bool: return not off & (1 << (effect - 1)))
+	var turns := _quarter_turns()
 	var wanted := _upcoming().filter(func(effect: Rules.World) -> bool: return effect in turns)
 	if wanted:
 		turns = wanted.slice(0, 1)
 	if turns:
 		_stir_in = _restless.randf_range(wait.x, wait.y)
 		_stir = turns[_restless.randi_range(0, turns.size() - 1)]
+
+
+# The ones that the rules allow.
+func _quarter_turns() -> Array:
+	var off := Rules.ALL_WORLDS & ~rules.worlds
+	return STIRS.filter(func(effect: Rules.World) -> bool: return not off & (1 << (effect - 1)))
 
 
 ## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow, and
@@ -1272,12 +1277,14 @@ func primed(effect: Rules.World) -> bool:
 	return relief != null and relief.done if effect == Rules.World.TILT else _sides.has(effect)
 
 
-## The quarter turn that's ready first because its side has grown already or is about to. NORMAL if there's none.
-func handy_turn() -> Rules.World:
+## The quarter turn for a prize to bring: the one that's ready first because its side has grown already or is about to, or else
+## any. NORMAL if the rules don't allow one.
+func handy_turn(dice: RandomNumberGenerator) -> Rules.World:
+	var turns := _quarter_turns()
 	for effect: Rules.World in [_stir] + _sides.keys() + _surveys.keys():
-		if effect in STIRS:
+		if effect in turns:
 			return effect
-	return Rules.World.NORMAL
+	return turns[dice.randi_range(0, turns.size() - 1)] if turns else Rules.World.NORMAL
 
 
 ## Somebody has turned the rock, so on this map it doesn't do that by itself any more.

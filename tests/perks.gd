@@ -52,6 +52,9 @@ func _initialize() -> void:
 	_check_prizes()
 	_check_gifts()
 	_check_behind()
+	_check_turns()
+	_check_share()
+	_check_scrums()
 	_check_outlines()
 	_check_colours()
 	_check_trios()
@@ -809,6 +812,168 @@ func _check_first(poor: bool) -> void:
 	print("Whoever %s gets to the prize first on %d of %d maps" % [who, sooner, tries])
 
 
+# --- Prizes that turn the canyon -----------------------------------------------------------------
+
+
+# Whoever takes one turns the canyon for everybody after the usual warning, and it stays that way until somebody takes the next one.
+# It takes none of their three places. Afterwards everybody has room, and so does every sword.
+func _check_turns() -> void:
+	var seen := {}
+	for key: int in range(1, 13):
+		_deathmatch(key, 4, Rules.Tilt.SOMETIMES, true)
+		_game.perks.give(2, Perk.GIANT)
+		var stage := _game.arena
+		var tilts := true
+		for i: int in 6:
+			var there := stage.world == Rules.World.NORMAL
+			if not _await_prize(420):
+				_fail("Seed %d: prize %d doesn't come up" % [key, i + 1])
+				break
+			var effect := _game.perks.prize.world
+			var middle := _game.perks.prize.center(stage.down)
+			var wrong := (effect == Rules.World.TILT) != tilts if there else effect != stage.world
+			if not effect or wrong:
+				_fail("Seed %d: in %s prize %d is for %s" % [key, Rules.world_name(stage.world), i + 1, Rules.world_name(effect)])
+				break
+			if there:
+				tilts = not tilts
+			if stage.ground.hits(Rect2(middle - Vector2.ONE * 6, Vector2.ONE * 12)) if not stage.lies else stage.relief.pit_at(middle) != null:
+				_fail("Seed %d: prize %d is out of reach" % [key, i + 1])
+			seen[effect] = true
+			# One sword is lost, and one flies.
+			if not stage.lies:
+				_game.fighters[0].sword.drop(_game.fighters[0].center())
+			_said.clear()
+			_put(2, middle)
+			_ticks(1)
+			if _game.perks.prize or _game.perks.kits[2] != [Perk.GIANT] or "omen 2 =%d" % (effect if there else 0) not in _said:
+				_fail("Seed %d: whoever touches prize %d sets it off: %s, %s" % [key, i + 1, _game.perks.kits, _said])
+			_ticks(58)
+			if stage.turn:
+				_fail("Seed %d: prize %d gives them no second's warning" % [key, i + 1])
+			_ticks(2)
+			if not stage.turn or stage.world != (effect if there else Rules.World.NORMAL):
+				_fail("Seed %d: a second after prize %d the canyon hasn't turned" % [key, i + 1])
+				break
+			while stage.turn:
+				_ticks(1)
+			_check_room("Seed %d, after prize %d" % [key, i + 1])
+			if not there and _game.fighters.any(func(body: Fighter) -> bool: return body.height != 0.0):
+				_fail("Seed %d: it stands again, and somebody still has a height" % key)
+	if seen.size() != 3:
+		_fail("In %d maps there were only prizes for %s" % [12, seen.keys()])
+
+
+# Of three or four prizes one is for the canyon, never two in a row, never soon after it has turned and never close to the end. Once
+# somebody has taken one, it doesn't turn by itself any more.
+func _check_share() -> void:
+	var gaps: Array[int] = []
+	var turns := 0
+	var swords := 0
+	for key: int in range(40, 60):
+		_deathmatch(key, 4, Rules.Tilt.SOMETIMES)
+		var since := 0
+		var steady := INF
+		var brought := false
+		var before: Perks.Prize = null
+		var shown := 0.0
+		while _game.phase in [Series.Phase.READY, Series.Phase.PLAY]:
+			_said.clear()
+			_ticks(1)
+			steady = 0.0 if _game.arena.turn else steady + STEP
+			if brought and _said.any(func(line: String) -> bool: return line.begins_with("omen -1")):
+				_fail("Seed %d: the canyon turns by itself after somebody has turned it" % key)
+			var prize := _game.perks.prize
+			if prize and prize != before:
+				shown = 0.0
+				if prize.world:
+					turns += 1
+					gaps.append(since)
+					since = 0
+					if steady < 6.9 or _game.rules.seconds - _game.elapsed < 9.9:
+						_fail("Seed %d: a turn comes up %.1f s after the last one, %.1f s before the end" % [key, steady, _game.rules.seconds - _game.elapsed])
+				else:
+					swords += 1
+					since += 1
+			before = prize
+			shown += STEP
+			if prize and shown > 1.5:
+				brought = brought or prize.world != Rules.World.NORMAL
+				_put(int(_game.elapsed) % 4, prize.center(_game.arena.down))
+	print("%d prizes are for a sword and %d for the canyon" % [swords, turns])
+	if not turns or gaps.min() < 2 or gaps.max() > 5 or swords < 2 * turns or swords > 5 * turns:
+		_fail("%d prizes are for a sword and %d for the canyon, after %s" % [swords, turns, gaps])
+	# Whoever doesn't want 2.5D only gets the other two, and in Golden Sword it only falls if it's on its back anyway.
+	for case: Array in [[Rules.Tilt.NEVER, Series.Mode.SLAYER], [Rules.Tilt.SOMETIMES, Series.Mode.PAY]]:
+		for key: int in range(1, 7):
+			_deathmatch(key, 4, case[0], true, case[1])
+			if not _await_prize(420) or _game.perks.prize.world not in [Rules.World.SWING, Rules.World.ROLL]:
+				_fail("Seed %d: %s brings %s" % [key, case, _game.perks.prize.world if _game.perks.prize else "nothing"])
+
+
+# It falls over and gets up again while computers fight, with swords in the air and people in pits.
+func _check_scrums() -> void:
+	var turns := {}
+	for key: int in range(1, 9):
+		_deathmatch(key, 4, Rules.Tilt.SOMETIMES, true)
+		var brains: Array[Cpu] = []
+		for id: int in 4:
+			_game.controls.seats[id].assign(Controls.CPU)
+			brains.append(Cpu.new(key, id, Rules.Skill.TRY_HARD))
+		var turning := false
+		while _game.elapsed < 24.0 and _game.phase in [Series.Phase.READY, Series.Phase.PLAY]:
+			if _game.phase == Series.Phase.PLAY and _game.freeze <= 0.0001:
+				for id: int in 4:
+					brains[id].drive(STEP, _game, _game.fighters[id], _game.controls.seats[id])
+			_ticks(1)
+			if turning and not _game.arena.turn:
+				var how := "%s %s" % [Rules.world_name(_game.arena.world), "again" if _game.arena.world == Rules.World.NORMAL else ""]
+				turns[how] = turns.get(how, 0) + 1
+				_check_room("Seed %d at %.1f s, in %s" % [key, _game.elapsed, how])
+			turning = _game.arena.turn != null
+	print("While computers fight it has turned to %s" % turns)
+	if turns.size() < 3:
+		_fail("Computers have only turned it to %s" % turns)
+
+
+# Nobody who's still in it is inside rock now, and no sword that lies about, nor the prize.
+func _check_room(when: String) -> void:
+	var stage := _game.arena
+	if stage.lies:
+		return
+	for body: Fighter in _game.fighters:
+		if body.hp > 0 and stage.ground.hits(body.box().grow(-0.5)):
+			_fail("%s: P%d is inside rock" % [when, body.id + 1])
+	for sword: Sword in _game.swords:
+		if not sword.in_hand() and stage.ground.hits(Rect2(sword.pos - Vector2.ONE, Vector2.ONE * 2)):
+			_fail("%s: P%d's sword is inside rock" % [when, sword.owner + 1])
+
+
+func _await_prize(most: int) -> bool:
+	for tick: int in most:
+		if _game.perks.prize and _game.perks.prize.ready() and _game.phase == Series.Phase.PLAY:
+			return true
+		_ticks(1)
+	return false
+
+
+# With plenty of time on the clock, and nobody does anything by themselves.
+func _deathmatch(key: int, people: int, tilt: Rules.Tilt, all_turns := false, mode := Series.Mode.SLAYER) -> void:
+	var inputs := Controls.new()
+	for id: int in people:
+		inputs.seats[id].assign(id)
+	var rules := Rules.new()
+	rules.swords = true
+	rules.disarms = _disarms
+	rules.tilt = tilt
+	rules.all_turns = all_turns
+	rules.solo = true
+	rules.seconds = 90
+	_game = Series.new(inputs, key, mode, rules)
+	_said.clear()
+	_game.event.connect(_note)
+
+
 # --- Together ------------------------------------------------------------------------------------
 
 
@@ -1015,7 +1180,7 @@ func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) 
 			_said.append("%s %d" % [kind, actor])
 		&"clash", &"parry", &"disarm", &"hook", &"unhook":
 			_said.append("%s %d>%d" % [kind, actor, target])
-		&"perk", &"unperk":
+		&"perk", &"unperk", &"omen":
 			_said.append("%s %d =%d" % [kind, actor, value])
 		&"ko":
 			_said.append("ko %d>%d %s" % [actor, target, _game.how])

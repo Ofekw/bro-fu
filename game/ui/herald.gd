@@ -237,11 +237,11 @@ func show_match(flat: Overlay) -> void:
 		_want(words_for(effect) + Icon.world(effect) + Icon.world(effect, -1))
 	_want("BACK")
 	if _series.rules.swords:
-		var falls := words_for(World.TILT)
-		var pens := Letters.layout(falls)
-		for i: int in falls.length():
-			for page: int in PAGES:
-				_need(_fallen(falls[i], pens[i] + _width(falls[i]) * 0.5 - pens[-1] * 0.5, page))
+		for falls: String in [words_for(World.TILT), words_for(World.TILT, true)]:
+			var pens := Letters.layout(falls)
+			for i: int in falls.length():
+				for page: int in PAGES if falls[i] != " " else 0:
+					_need(_fallen(falls[i], pens[i] + _width(falls[i]) * 0.5 - pens[-1] * 0.5, page))
 	for id: int in 4:
 		_need(_stone_of(id))
 	if _series.perks:
@@ -262,8 +262,12 @@ func clear() -> void:
 	_brought = false
 
 
-static func words_for(effect: int) -> String:
-	return Rules.world_name(effect).trim_suffix(" WORLD")
+## What it's called, or what it's called when the map changes back. "Tilt back" could mean both.
+static func words_for(effect: int, back := false) -> String:
+	var words := Rules.world_name(effect).trim_suffix(" WORLD")
+	if not back:
+		return words
+	return words + (" UP" if effect == World.TILT else " BACK")
 
 
 func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
@@ -273,7 +277,7 @@ func hear(kind: StringName, actor: int, at: Vector2, value: int) -> void:
 				_announce(value, actor, at)
 			elif Rules.world_name(_arena.world).ends_with(" WORLD"):
 				# One that moves the world says so before it moves back: FLIP WORLD ends with FLIP BACK.
-				_announce(_arena.world, -1, at, true)
+				_announce(_arena.world, actor, at, true)
 		&"world":
 			if value and (not word or _gone >= 0.0):
 				_announce(value, actor, at)
@@ -389,7 +393,7 @@ func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 	_waits = 0.0
 	_gone = -1.0
 	_place = Vector2.INF
-	word = words_for(effect) + (" BACK" if back else "")
+	word = words_for(effect, back)
 	_cuts.clear()
 	var pen := 0.0
 	var tall := POINTS if _way and _series.rules.swords else 1.0
@@ -407,8 +411,13 @@ func _announce(effect: int, who: int, at: Vector2, back := false) -> void:
 	_wide = pen + pens[-1]
 	if _way > 0:
 		_wide = _add(_icon, _width(_icon), _wide + APART, tone, tall)
+	var middle := _wide * 0.5
+	if effect == World.TILT:
+		# The pictures of its letters only fit around the middle of the word. So whoever did it stands beside that.
+		middle = pen + pens[-1] * 0.5
+		_wide = pens[-1] + pen * 2.0
 	for cut: Cut in _cuts:
-		cut.at -= _wide * 0.5
+		cut.at -= middle
 	_tall = minf(TALL * (TALLER if effect == World.TILT else 1.0), BROAD * 100.0 / _wide)
 
 
@@ -659,8 +668,12 @@ func _in_front() -> bool:
 # _pose.
 func _over() -> float:
 	var most: float = LEANS.get(_effect, 0.0)
+	var rises := _back and _effect == World.TILT
 	if _flat.still:
-		return deg_to_rad(most * HELD)
+		return 0.0 if rises else deg_to_rad(most * HELD)
+	if rises:
+		# It's on its back already, and gets up.
+		return deg_to_rad(most * (1.0 - smoothstep(0.0, 1.0, _told)))
 	var fallen := lerpf(BEGINS, 1.0, (cosh(FALLS * _told) - 1.0) / (cosh(FALLS) - 1.0))
 	var over := most * (fallen if _effect == World.TILT else smoothstep(0.0, 1.0, _told))
 	if _gone > 0.0 and not _off and _effect in [World.SWING, World.TILT]:
@@ -760,7 +773,8 @@ func _pose(i: int, at: Vector2) -> void:
 			_left = 1.0 - share
 		World.TILT:
 			# Nothing of it shows any more once it's flat on its back.
-			_left = 1.0
+			if not _back:
+				_left = 1.0
 
 
 # What somebody has picked up: its icon bursts out of them and flies to the nearest place where nobody is, and their stone and its

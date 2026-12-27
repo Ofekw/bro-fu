@@ -255,7 +255,7 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) 
 		_down.settle()
 	elif arena.world_left <= RETURN:
 		# The canyon starts to get up before the camera moves that tick, so it has to be there on the one before.
-		_down.centre(dt, arena.world_left - dt * 0.5)
+		_down.centre(dt, arena.world_left - dt * 0.5, dear)
 	else:
 		_down.follow(dt, dear, dear, only.y)
 	_down.unwind()

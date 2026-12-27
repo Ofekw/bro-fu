@@ -864,10 +864,10 @@ func _next_turn() -> Rules.World:
 		return Rules.World.NORMAL
 	if Rules.turns(stage.world):
 		return stage.world
-	if _tilts and bout.rules.tilt != Rules.Tilt.NEVER and bout.mode != Series.Mode.PAY:
-		return Rules.World.TILT
-	var handy := stage.handy_turn()
-	return handy if handy else Arena.STIRS[_whims.randi_range(0, Arena.STIRS.size() - 1)]
+	var quarter := stage.handy_turn(_whims)
+	if bout.rules.tilt == Rules.Tilt.NEVER or bout.mode == Series.Mode.PAY:
+		return quarter
+	return Rules.World.TILT if _tilts or not quarter else quarter
 
 
 # How long until the round is over, or until sudden death.
