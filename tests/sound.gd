@@ -10,6 +10,7 @@ const Debris = preload("res://game/debris.gd")
 const Fighter = preload("res://game/fighter.gd")
 const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
+const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
@@ -33,32 +34,37 @@ class Errors extends Logger:
 			last = "%s:%d %s %s" % [file, line, code, why]
 
 
-# Writes down what it plays, and on which tick.
+# Writes down what it plays, on which tick, how high and how much louder than usual.
 class Ears extends "res://game/sound.gd":
 	var now := 0
 	var told := {}
+	var pitches := {}
+	var lifts := {}
 
 	func play(cue: StringName, at := CENTRE, lift := 0.0, pitch := 1.0) -> AudioStreamPlayer2D:
 		if cue:
 			told.get_or_add(cue, []).append(now)
+			pitches.get_or_add(cue, []).append(pitch)
+			lifts.get_or_add(cue, []).append(lift)
 		return super(cue, at, lift, pitch)
 
 	func when(cue: StringName) -> Array:
 		return told.get(cue, [])
 
 
-# Two people with swords on an empty floor, this far apart, and what there is to hear of them.
+# Two people with swords on an empty floor, this far apart, and what there is to hear of them. The first one carries these.
 class Duel:
 	var game: Series
 	var ears := Ears.new()
 
-	func _init(root: Node, apart: float) -> void:
+	func _init(root: Node, apart: float, kit: Array = []) -> void:
 		var inputs := Controls.new()
 		for i: int in 2:
 			inputs.seats[i].assign(i)
 		var rules := Rules.new()
 		rules.swords = true
 		game = Series.new(inputs, 57, Series.Mode.LAST, rules)
+		game.perks._to_come = 0 # No prizes.
 		var arena := Stage.room(game.arena)
 		Stage.rock(arena, Vector2(240, Stage.FLOOR), Vector2(1040, Stage.FLOOR + 24))
 		game.swords.clear()
@@ -66,6 +72,8 @@ class Duel:
 			var body := Fighter.new(i, game.side_of(i), Stage.MIDDLE + Vector2((i - 0.5) * apart, 0), arena)
 			game.fighters[i] = body
 			game.swords.append(body.sword)
+		for perk: int in kit:
+			game.perks.give(0, perk)
 		game.phase = Series.Phase.PLAY
 		root.add_child(ears)
 		ears.tick(STEP, game)
@@ -77,6 +85,12 @@ class Duel:
 			game.step(STEP)
 			game.controls.end_tick()
 			ears.tick(STEP, game)
+
+	# Keep somebody up here.
+	func hold(id: int, at: Vector2) -> void:
+		game.fighters[id].center_on(at)
+		game.fighters[id].velocity = Vector2.ZERO
+		game.fighters[id].ground = null
 
 	# At the other one.
 	func press(id: int, bit: int) -> void:
@@ -108,6 +122,7 @@ func _run() -> void:
 	_clash()
 	_blade()
 	_boops()
+	_perks()
 	_parachutes()
 	_tennis()
 	_grunts()
@@ -174,6 +189,8 @@ func _clips() -> void:
 	for how: String in ["punch", "stomp", "spikes", "walls", "rock", "beam", "rally", "match", "blast", "bite", "undead", "gold", "roll"]:
 		wanted.append("how_" + how)
 	wanted.append_array(["crash_small", "pop_lost"])
+	for perk: String in Perks.Perk:
+		wanted.append("perk_" + perk)
 	for blade: String in Sound.BLADES:
 		for kind: String in ["slash", "fly", "stick", "here", "fetch"]:
 			wanted.append("%s_%s" % [kind, blade])
@@ -759,6 +776,135 @@ func _boops() -> void:
 		if ears.when(&"ko_blow") or ears.when(&"cut") or ears.when(&"windup"):
 			_fail("Nobody has died, but it sounds like it: %s" % ears.told)
 		ears.free()
+
+
+# A power-up says what it is when somebody gets it, and from then on their sword sounds like it.
+func _perks() -> void:
+	var duel := Duel.new(root, 600)
+	var ears := duel.ears
+	for perk: int in Perks.Perk.values():
+		var now := ears.now
+		duel.game.perks.give(0, perk)
+		duel.run(60)
+		var cue := StringName("perk_" + str(Perks.Perk.find_key(perk)).to_lower())
+		if ears.when(cue) != [now]:
+			_fail("%s is somebody's on tick %d, and says so on %s" % [cue, now, ears.when(cue)])
+	if ears.when(&"shed").size() != Perks.Perk.size() - Perks.MOST:
+		_fail("Out of %d, somebody can carry %d, and %d drop" % [Perks.Perk.size(), Perks.MOST, ears.when(&"shed").size()])
+	duel.game.event.emit(&"prize", -1, -1, Stage.MIDDLE, 0)
+	duel.run(1)
+	if ears.when(&"gleam") != [ears.now]:
+		_fail("One comes up on tick %d with %s" % [ears.now, ears.when(&"gleam")])
+	ears.free()
+
+	# A giant's sword is lower, and with one in each hand they take turns.
+	for kit: Array in [[], [Perks.Perk.DOUBLE], [Perks.Perk.TWIN], [Perks.Perk.GIANT]]:
+		duel = Duel.new(root, 600, kit)
+		for i: int in 2:
+			duel.press(0, Controls.ATTACK)
+			duel.run(40)
+		var low := 1.0 / Sound.FOURTH if Perks.Perk.GIANT in kit else 1.0
+		var due := {&"slash_deep": [low, low * (Sound.FOURTH if Perks.Perk.TWIN in kit else 1.0)]}
+		if Perks.Perk.DOUBLE in kit:
+			due[&"whirl"] = [1.0, 1.0]
+		if Perks.Perk.GIANT in kit:
+			due[&"heft"] = [1.0, 1.0]
+		for cue: StringName in [&"slash_deep", &"whirl", &"heft"]:
+			if duel.ears.pitches.get(cue, []) != due.get(cue, []):
+				_fail("Two slashes with %s: %s" % [kit, duel.ears.pitches])
+		duel.ears.free()
+
+	# The second one they fetch makes the pair complete.
+	duel = Duel.new(root, 600, [Perks.Perk.TWIN])
+	Stage.rock(duel.game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(576, Stage.FLOOR))
+	for i: int in 2:
+		duel.press(0, Controls.THROW)
+		duel.run(40)
+	var pair := duel.game.swords.filter(func(sword: Sword) -> bool: return sword.owner == 0)
+	pair[1].pos.x -= 100
+	for sword: Sword in pair:
+		duel.game.fighters[0].center_on(sword.pos)
+		duel.run(2)
+	if duel.ears.pitches.get(&"fetch_deep", []) != [1.0, Sound.FOURTH]:
+		_fail("Fetching two swords sounds like %s" % duel.ears.pitches)
+	duel.ears.free()
+
+	# Three fly, and that's one sound.
+	duel = Duel.new(root, 600, [Perks.Perk.SPLIT, Perks.Perk.DOUBLE])
+	duel.press(0, Controls.THROW)
+	duel.run(80)
+	for cue: StringName in [&"sling", &"fan", &"whirl", &"fly_deep"]:
+		if duel.ears.when(cue).size() != 1 or duel.ears.when(cue) != duel.ears.when(&"sling"):
+			_fail("A throw that is three sounds like %s" % duel.ears.told)
+	duel.ears.free()
+
+	# Whoever threw it can hear it turn round. If it was stuck, it's in the air again.
+	for case: int in 4:
+		var wall := case % 2 == 1
+		duel = Duel.new(root, 600, [Perks.Perk.RETURN, Perks.Perk.SPLIT] if case > 1 else [Perks.Perk.RETURN])
+		if wall:
+			Stage.rock(duel.game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(576, Stage.FLOOR))
+		duel.press(0, Controls.THROW)
+		while not duel.ears.when(&"fetch_deep") and duel.ears.now < 150:
+			duel.run(1)
+		if duel.ears.when(&"recall").size() != 1 or duel.ears.when(&"fly_deep").size() != 1 + int(wall) or not duel.ears.when(&"fetch_deep"):
+			_fail("%d swords that come home by themselves %s sound like %s" % [3 if case > 1 else 1, "from a wall" if wall else "out of the air", duel.ears.told])
+		duel.ears.free()
+
+	duel = Duel.new(root, 600, [Perks.Perk.BOUNCE])
+	for x: int in [200, 400]:
+		Stage.rock(duel.game.arena, Vector2(x, Stage.FLOOR - 96), Vector2(x + 16, Stage.FLOOR))
+	duel.hold(0, Vector2(300, Stage.FLOOR - 16))
+	duel.press(0, Controls.THROW)
+	for i: int in 60:
+		duel.run(1)
+		if duel.ears.when(&"sling"):
+			duel.hold(0, Vector2(300, Stage.FLOOR - 200)) # Out of its way, or they'd catch it.
+	var climbs: Array = duel.ears.pitches.get(&"ricochet", [])
+	if climbs.size() != Perks.BOUNCES or climbs[0] >= climbs[1] or climbs[1] >= climbs[2]:
+		_fail("A sword bounces %d times, at these pitches: %s" % [Perks.BOUNCES, climbs])
+	duel.ears.free()
+
+	# Two holes a tick are one growl, and that's all there is to hear of the rock.
+	duel = Duel.new(root, 600, [Perks.Perk.PIERCE])
+	Stage.rock(duel.game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(800, Stage.FLOOR), Stage.Ground.DIRT)
+	duel.press(0, Controls.THROW)
+	duel.run(44)
+	var growls := duel.ears.when(&"bore")
+	if growls.size() < 2 or growls.size() > 3 or duel.ears.told.keys().any(func(cue: String) -> bool: return cue.begins_with("dig")):
+		_fail("A sword goes through 240 px of dirt with %s" % duel.ears.told)
+	duel.ears.free()
+
+	# It hums until it blows up. Whoever is close feels that, and the hole it leaves has nothing to add.
+	duel = Duel.new(root, 600, [Perks.Perk.BLAST])
+	ears = duel.ears
+	Stage.rock(duel.game.arena, Vector2(560, Stage.FLOOR - 96), Vector2(656, Stage.FLOOR), Stage.Ground.DIRT)
+	var rumble := Rumble.new(duel.game.controls)
+	var felt := {}
+	rumble.series = duel.game
+	rumble.shake = func(pad: int, _heavy: float, _light: float, _seconds: float) -> void: felt.get_or_add(pad, []).append(ears.now)
+	duel.game.event.connect(rumble.event)
+	duel.press(0, Controls.THROW)
+	while not ears.when(&"boom") and ears.now < 90:
+		duel.hold(1, Vector2(520, Stage.FLOOR - 66)) # Over it, and just within reach.
+		duel.run(1)
+		rumble.tick(STEP)
+	var hums := ears.when(&"hum")
+	if hums != ears.when(&"stick_deep") or hums.size() != 1 or ears.when(&"boom").size() != 1 or ears.when(&"ko_blow") != ears.when(&"boom"):
+		_fail("A sword blows somebody up with %s" % ears.told)
+	elif hums[0] not in felt.get(1, []) or hums[0] in felt.get(0, []):
+		_fail("A sword starts to hum on tick %d, and that can be felt on %s" % [hums[0], felt])
+	elif ears.lifts[&"ko_blow"] != [Sound.BANG_KO_DB]:
+		_fail("Somebody a sword blows up doesn't make room for the bang: %s" % [ears.lifts[&"ko_blow"]])
+	duel.run(5)
+	if ears.when(&"cut") or ears.told.keys().any(func(cue: String) -> bool: return cue.begins_with("dig")):
+		_fail("A sword blows somebody up with %s" % ears.told)
+	for i: int in 3:
+		duel.game.perks.fuses.append(Perks.Fuse.new(duel.game.fighters[0].sword, Stage.MIDDLE, Perks.BLAST))
+		duel.game.event.emit(&"hum", 0, -1, Stage.MIDDLE, roundi(Perks.BLAST))
+	if ears.when(&"hum").size() != 2:
+		_fail("Three swords that stick together hum %d times" % (ears.when(&"hum").size() - 1))
+	ears.free()
 
 
 # What bursts out of the piñata says when anyone can have it, once. If someone was waiting for it up there, it's gone.

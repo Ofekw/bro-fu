@@ -3,6 +3,7 @@ extends SceneTree
 # mix, in step with the picture:
 #   python tools\quiet.py --audio-driver Dummy --write-movie C:\out\take.avi --path . --script <full path to this file> -- FLAGS
 # A match:      --seed=108 --seconds=20 --mode=last|slayer|desk|run|pay --seats=4 --rules=light:2,ammo:1 --title=2
+# With swords:  --rules=swords:true --kits=RETURN+BLAST,,GIANT gives the first and the third player these power-ups
 # Single cues:  --cues=C:\out\plan.json, holding {"ticks":300, "cues":[{"tick":30, "kind":"ko", "at":[640,360]}]}
 # Add --view=2d for the flat look, or --mute=Music to leave the music out (--mute=Effects leaves only the music).
 # --draw=no freezes the picture, which is quicker when only the sound matters.
@@ -13,12 +14,13 @@ extends SceneTree
 # Unlike tests\drive.gd, this lets Main run its own clock and leaves the sound on.
 
 const Main = preload("res://game/main.gd")
+const Perks = preload("res://game/perks.gd")
 const Series = preload("res://game/series.gd")
 const Sound = preload("res://game/sound.gd")
 const MODES := ["last", "slayer", "desk", "run", "pay"]
 
 var game: Main
-var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":"", "view":"", "mute":"", "draw":""}
+var flags := {"seed":"108", "seconds":"20", "mode":"last", "seats":"4", "rules":"", "title":"0", "cues":"", "view":"", "mute":"", "draw":"", "kits":""}
 
 
 # Only events from this script reach the game, so nobody's keyboard or pad can join a recording.
@@ -121,6 +123,10 @@ func _run() -> void:
 		quit(1)
 		return
 	game.series.event.connect(_event)
+	var kits := flags.kits.split(",")
+	for id: int in kits.size():
+		for perk: String in kits[id].split("+", false):
+			game.series.perks.give(id, Perks.NAMES.find(perk))
 	print(JSON.stringify({"kind":"start", "frame":Engine.get_process_frames()}))
 	await create_timer(flags.seconds.to_float()).timeout
 	print(JSON.stringify({"kind":"close", "frame":Engine.get_process_frames()}))

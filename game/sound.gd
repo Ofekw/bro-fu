@@ -10,6 +10,7 @@ const Fighter = preload("res://game/fighter.gd")
 const Marks = preload("res://game/ui/marks.gd")
 const Moves = preload("res://game/ui/moves.gd")
 const Music = preload("res://game/audio/music.gd")
+const Perks = preload("res://game/perks.gd")
 const Podium = preload("res://game/ui/podium.gd")
 const Powers = preload("res://game/powers.gd")
 const Rules = preload("res://game/rules.gd")
@@ -110,6 +111,19 @@ const MIX := {
 	&"boop": [&"silly", -6.0, 0.03],
 	&"flop": [&"silly", -14.0, 0.04],
 	&"up": [&"silly", -12.0, 0.03],
+	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
+	# only glints, and the one that's one too many rolls away.
+	&"perk": [&"prize", -4.0, 0.0],
+	&"gleam": [&"prize", -12.0, 0.0],
+	&"shed": [&"prize", -12.0, 0.03],
+	&"whirl": [&"sword", -14.0, 0.03],
+	&"heft": [&"sword", -8.0, 0.03],
+	&"fan": [&"sword", -12.0, 0.0],
+	&"ricochet": [&"sword", -9.0, 0.0],
+	&"recall": [&"flight", -12.0, 0.0],
+	&"bore": [&"rock", -10.0, 0.04],
+	&"hum": [&"fuse", -10.0, 0.0],
+	&"boom": [&"blast", -4.0, 0.03],
 	# And their boots. The whistle warns whoever is underneath.
 	&"dive": [&"whistle", -7.0, 0.02],
 	&"stomp": [&"fist", -5.0, 0.04],
@@ -229,7 +243,7 @@ const VOICES := {
 	&"kill": 8, &"chunk": 4, &"how": 3, &"prize": 4, &"world": 3, &"ammo": 4,
 	&"shot": 10, &"tag": 6, &"burst": 4, &"guard": 4, &"rock": 4, &"move": 6, &"pad": 3, &"hazard": 4, &"job": 4,
 	&"arm": 5, &"whistle": 4, &"fist": 5, &"head": 6, &"bro": 5, &"blast": 4, &"fuse": 7, &"rally": 10, &"grave": 6, &"remote": 3, &"call": 3,
-	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 6, &"flight": 5, &"duel": 5, &"silly": 6,
+	&"roller": 7, &"round": 6, &"menu": 3, &"stone": 5, &"sword": 8, &"flight": 8, &"duel": 5, &"silly": 6,
 }
 # Who each side is. Teams are the first two, Moon and Sun.
 const ANIMALS := ["coyote", "rooster", "donkey", "goat"]
@@ -292,6 +306,16 @@ const MIDAIR_DB := -3.0
 # this.
 const WAKE := 0.3
 const ANSWER_GAP := 0.8
+# Who has got which power-up matters more than the fight around it, for this long. The one it pushes out drops after that.
+const NEWS := 0.7
+const SHED_WAIT := 0.6
+# A sword on its way through rock growls this often. If one starts to hum this soon after another, nobody needs to hear both.
+# An extra one that sticks or bounces is hardly worth a sound.
+const BORE_GAP := 0.16
+const SAME_HUM := 0.1
+const SPARE_DB := -8.0
+# How close to a sword something has to happen to be its doing, in pixels.
+const ITS_DOING := 48.0
 # How long after the blow the first piece may be heard landing, how long after one the next may, and how fast it has to
 # be, in pixels a second, to splat. A head is always heard.
 const PIECE_WAIT := 0.11
@@ -477,8 +501,12 @@ var _frozen: Dictionary[AudioStreamPlayer2D, float] = {}
 # Who's down, and whether they've landed on their backside yet. When everyone's sword last answered.
 var _down: Dictionary[int, bool] = {}
 var _answered: Dictionary[int, float] = {}
-# How much longer the next big rock or stick of dynamite shares the room with the last one.
+# How much longer the next big rock or stick of dynamite shares the room with the last one, and the next sword that blows up.
 var _crash := 0.0
+var _boom := 0.0
+# Whether everyone's last slash was with their second sword, and when they last growled through rock.
+var _second: Dictionary[int, bool] = {}
+var _bored: Dictionary[int, float] = {}
 # How many of the shots it held back each fighter's pattern has let go since they last pulled the trigger.
 var _late: Dictionary[int, int] = {}
 # Who has just dashed, and may still change their mind about the way.
@@ -975,19 +1003,57 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 # What happens in a sword fight. Says whether that's all there is to hear of it.
 func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -> bool:
 	match kind:
-		&"slash", &"fetch": _soon(_blade(kind, actor), at)
+		&"slash":
+			# With one in each hand they take turns, and the second is a little higher.
+			_second[actor] = _both(actor) and not _second.get(actor, true)
+			_soon(_blade(kind, actor), at, 0.0, _size(actor) * (FOURTH if _second[actor] else 1.0))
+			if _has(actor, Perks.Perk.DOUBLE):
+				_soon(&"whirl", at)
+			if _has(actor, Perks.Perk.GIANT):
+				_soon(&"heft", at)
 		&"throw":
-			_soon(&"sling", at)
+			_soon(&"sling", at, 0.0, _size(actor))
 			_fly(_fighter(actor).sword)
+			if _has(actor, Perks.Perk.DOUBLE):
+				_soon(&"whirl", at)
+			if _has(actor, Perks.Perk.SPLIT):
+				_soon(&"fan", at)
+		# Of two, it's the second one that makes it complete.
+		&"fetch": _soon(_blade(kind, actor), at, 0.0, _size(actor) * (FOURTH if _both(actor) else 1.0))
 		# The higher, the more often it has been sent back.
 		&"parry":
 			_soon(kind, at, 0.0, _step(value - 1))
-			_fly(_fighter(target).sword)
-		&"stick": _soon(_blade(kind, actor), at, 0.0 if value < 2 else FELL_DB)
+			_fly(_sword_at(at))
+		&"stick":
+			var sword := _sword_at(at)
+			_soon(_blade(kind, actor), at, SPARE_DB if sword and sword.spare else 0.0 if value < 2 else FELL_DB, _size(actor))
 		&"whistle":
 			if _series.elapsed - _answered.get(actor, -INF) > ANSWER_GAP:
 				_answered[actor] = _series.elapsed
-				_soon(_blade("here", actor), at)
+				_soon(_blade("here", actor), at, 0.0, _size(actor))
+		&"prize": _soon(&"gleam", at)
+		&"perk": _warn(_named(kind, Perks.Perk, value), NEWS, _spot(at))
+		&"unperk": _soon(&"shed", at, 0.0, 1.0, SHED_WAIT)
+		&"ricochet":
+			var sword := _sword_at(at)
+			_soon(kind, at, SPARE_DB if sword and sword.spare else 0.0, _step(value - 1) * _size(actor))
+		# Only the one that's really theirs, or there would be three. If it was stuck, it's in the air again now.
+		&"recall":
+			var sword := _sword_at(at)
+			if sword and not sword.spare:
+				_trail(kind, sword)
+				if sword.age <= 0.0:
+					_fly(sword)
+		&"hum":
+			var fuses := _series.perks.fuses
+			var fuse: Perks.Fuse = fuses[-1]
+			if fuses.size() < 2 or fuses[-2].left < Perks.FUSE - SAME_HUM:
+				_hold(kind, at, func() -> bool: return fuse in fuses)
+		&"boom":
+			_step_back(STEP_BACK_DB)
+			_music.dip()
+			_soon(kind, at, CRASH_DB if _boom > 0 else 0.0, minf(Perks.BLAST / value, 1.0))
+			_boom = CRASH_TIME
 		&"clash" when value == 1: _lock_blades(at)
 		&"clash" when value == 2: _soon(&"clash_bang", at, MIDAIR_DB)
 		&"windup": pass # It's over before anyone could do something about it.
@@ -1001,10 +1067,17 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"land" when _down.get(actor, true) == false:
 			_down[actor] = true
 			_soon(&"flop", at)
-		# A thrown one says so itself when it sticks.
-		&"dig" when value <= Sword.BITE:
-			if value == Sword.BITE:
-				_dig(at, value, DIRT_DB)
+		# The bang has its hole in it.
+		&"dig" when _boom > 0: pass
+		&"dig" when value == Sword.BITE and _fighter(actor).slashing(): _dig(at, value, DIRT_DB)
+		# A thrown one says so itself when it sticks. One that goes on through the rock growls all the way.
+		&"dig":
+			var sword := _sword_at(at)
+			if not sword or not sword.hot:
+				return false
+			if _has(sword.owner, Perks.Perk.PIERCE) and _series.elapsed - _bored.get(actor, -INF) > BORE_GAP:
+				_bored[actor] = _series.elapsed
+				_soon(&"bore", at, 0.0, _size(sword.owner))
 		&"ko" when _series.how in [&"slash", &"sword"]:
 			_soon(&"cut", at)
 			if not _kills:
@@ -1020,9 +1093,40 @@ func _blade(kind: String, id: int) -> StringName:
 
 # It can be heard flying until it gets somewhere or somebody sends it back, and then it goes on a little higher.
 func _fly(sword: Sword) -> void:
+	_trail(_blade("fly", sword.owner), sword, _step(sword.returns))
+
+
+func _trail(cue: StringName, sword: Sword, pitch := 1.0) -> void:
 	var nth := sword.returns
-	_hold(_blade("fly", sword.owner), sword.pos, func() -> bool: return sword.hot and sword.returns == nth, 0.0, _step(nth),
+	_hold(cue, sword.pos, func() -> bool: return sword.hot and sword.returns == nth, 0.0, pitch * _size(sword.owner),
 		func() -> Vector2: return sword.pos)
+
+
+# The sword nobody is holding that something has just happened to here.
+func _sword_at(at: Vector2) -> Sword:
+	var best: Sword
+	var gap := ITS_DOING
+	for sword: Sword in _series.swords:
+		var off := minf(sword.stage.delta(sword.pos, at).length(), sword.stage.delta(sword.point(), at).length())
+		if not sword.in_hand() and off < gap:
+			best = sword
+			gap = off
+	return best
+
+
+func _has(id: int, perk: Perks.Perk) -> bool:
+	return _fighter(id).has(perk)
+
+
+# Whether they have a sword in each hand right now.
+func _both(id: int) -> bool:
+	var body := _fighter(id)
+	return body.other != null and body.other.in_hand() and body.sword.in_hand()
+
+
+# A giant sword is a fourth lower, whatever it does.
+func _size(id: int) -> float:
+	return 1.0 / FOURTH if _has(id, Perks.Perk.GIANT) else 1.0
 
 
 # Two blades meet with a tick. Then everybody holds their breath, and the bang comes as they fly apart.
@@ -1152,9 +1256,12 @@ func _forget() -> void:
 	_cut = 0.0
 	_lock = 0.0
 	_awe = 0.0
+	_boom = 0.0
 	_thaw()
 	_down.clear()
 	_answered.clear()
+	_second.clear()
+	_bored.clear()
 	for voice: AudioStreamPlayer2D in _held:
 		voice.stop()
 	_held.clear()
@@ -1415,13 +1522,13 @@ func _reload(body: Fighter, at: Vector2, shots: int) -> void:
 		_soon(&"ammo_full", at, 0.0, 1.0, shots * SHELL_GAP - PUMP_EARLY)
 
 
-# Everyone has to hear what's coming, so everything else makes room for it.
-func _warn(cue: StringName, seconds := HUSH) -> AudioStreamPlayer2D:
+# Everyone has to hear this, so everything else makes room for it. The place is one on screen.
+func _warn(cue: StringName, seconds := HUSH, at := CENTRE) -> AudioStreamPlayer2D:
 	if _hush <= 0.0:
 		_step_back(Music.HUSH_DB)
 	_hush = maxf(_hush, seconds)
 	_music.hush(_hush)
-	return play(cue)
+	return play(cue, at)
 
 
 # `play` sets a voice's level afresh, so what steps back here stays back only until its voice is used again.
@@ -1431,9 +1538,9 @@ func _step_back(by: float, groups: Array[StringName] = EVERYDAY) -> void:
 			voice.volume_db += by
 
 
-# Whether a beam is cutting through things right now, or dynamite is going off.
+# Whether a beam is cutting through things right now, or dynamite or a sword is going off.
 func _burning() -> bool:
-	return _series and (_series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
+	return _boom > 0 or _series and (_series.bros.any(func(pair: Series.BroFu) -> bool: return pair.beam > 0)
 		or _series.pulses.any(func(one: Series.Cast.Pulse) -> bool: return one is Series.Blast and one.burst))
 
 
@@ -1524,6 +1631,7 @@ func tick(dt: float, series: Series, paused := false) -> void:
 		_land(dt)
 		_blow -= dt
 		_crash -= dt
+		_boom -= dt
 		_restless -= dt
 		_lock -= dt
 		_awe -= dt

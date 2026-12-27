@@ -59,7 +59,7 @@ function hot(random, seconds, { up = 1, long = 1, rate = t => 520 * fall(t, 0.07
 // --- What they do to the rest of the world ---
 
 /** Air in front of a blade. It gets sharper until the blade is through, `fast` seconds in, and closes behind it. */
-function air(random, { low = 800, high = 5200, q = 1.1, fast = 0.045, after = 0.018 } = {}) {
+export function air(random, { low = 800, high = 5200, q = 1.1, fast = 0.045, after = 0.018 } = {}) {
   const near = new Filter(), far = new Filter();
   return make(fast + after * 7, t => {
     const open = t < fast ? (t / fast) ** 1.5 : fall(t - fast, after), x = random.noise();

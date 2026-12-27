@@ -22,6 +22,8 @@ const HUM := [[0.2, 0.3, 0.11], [0.35, 0.45, 0.11], [0.5, 0.6, 0.11], [0.7, 0.8,
 const CLASH := [[0.3, 0.5, 0.05], [0.0, 0.0, Fighter.LOCK_TIME - 0.05], [0.9, 0.6, 0.16]]
 const CLICK := [[0.0, 0.7, 0.04], [0.0, 0.0, 0.05], [0.3, 0.9, 0.07]]
 const BLAST := [[1.0, 0.6, 0.5 * Series.BroFu.BURN_TIME], [0.0, 0.3, 0.5 * Series.BroFu.BURN_TIME], [1.0, 1.0, 0.22]]
+# A power-up is three steps up.
+const GAIN := [[0.1, 0.4, 0.06], [0.0, 0.0, 0.04], [0.2, 0.7, 0.06], [0.0, 0.0, 0.04], [0.4, 1.0, 0.09]]
 # The whole canyon lands on its back.
 const FLAT := [[1.0, 0.8, 0.22]]
 const NOTHING := []
@@ -47,6 +49,7 @@ const FELT := {
 	&"thud": [TAP, NOTHING],
 	&"return": [TAP, NOTHING],
 	&"pickup": [TAP, NOTHING],
+	&"perk": [GAIN, NOTHING],
 	&"omen": [TAP, NOTHING],
 	&"world": [TAP, NOTHING],
 	&"whack": [TAP, NOTHING],
@@ -115,10 +118,9 @@ func event(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 				if body.hp > 0 and _hangs_over(body):
 					_feel(body.id, RATTLE)
 		# Get away from it.
-		&"fuse":
-			for body: Fighter in series.fighters:
-				if body.hp > 0 and series.arena.delta(body.center(), at).length() < TOO_CLOSE:
-					_feel(body.id, RATTLE)
+		&"fuse": _around(at, TOO_CLOSE, RATTLE)
+		&"hum": _around(at, 1.5 * value, RATTLE)
+		&"boom": _around(at, 3.0 * value, KNOCK)
 		&"remote":
 			_next = actor
 			_flies = Choice.FLY
@@ -162,6 +164,13 @@ func tick(dt: float) -> void:
 func _everyone(jolt: Array) -> void:
 	for id: int in _controls.seats.size():
 		_feel(id, jolt)
+
+
+# Everyone who's still in and this close to it.
+func _around(at: Vector2, reach: float, jolt: Array) -> void:
+	for body: Fighter in series.fighters:
+		if body.hp > 0 and series.arena.delta(body.center(), at).length() < reach:
+			_feel(body.id, jolt)
 
 
 # Leaves a hum at the step it's in, which soon runs out.
