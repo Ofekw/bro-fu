@@ -12,6 +12,15 @@ uniform vec4 inks[6];
 // How long they take to shoot up, and how long they go on growing from there.
 const float SHOOTS = 0.11;
 const float GROWS = 0.4;
+// How long they stand there before they go down and out, how long that takes, and how high they are then. The middle goes
+// first and the far ends this much later, so what still stands runs out to both sides.
+const float STANDS = 0.05;
+const float FALLS = 0.13;
+const float LOW = 0.16;
+const float LATER = 0.16;
+// How much further out they are by then, and how flat every point leans.
+const float RUNS = 1.1;
+const float LEANS = 0.3;
 // How far below the line that point is where all of the dust comes from, as in blow_models.gd.
 const float HUB = 1.1;
 
@@ -24,8 +33,9 @@ void vertex() {
 	float foot = VERTEX.x / (1.0 + VERTEX.y / HUB);
 	float age = max(since - 0.018 * (abs(foot) + COLOR.b) + 0.008 * sin(foot * 23.0), 0.0);
 	VERTEX.y *= 1.0 - pow(1.0 - min(age / SHOOTS, 1.0), 3.0) + 0.2 * smoothstep(0.0, GROWS, age);
-	VERTEX.y *= 1.0 - INSTANCE_CUSTOM.x;
-	VERTEX.x = foot * (1.0 + VERTEX.y / HUB);
+	float down = smoothstep(STANDS, STANDS + FALLS, age - LATER * min(abs(foot), 0.9));
+	VERTEX.y *= (1.0 - INSTANCE_CUSTOM.x) * mix(1.0, LOW, down);
+	VERTEX.x = foot * (1.0 + RUNS * down) * (1.0 + VERTEX.y / mix(HUB, LEANS, down));
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	tone = COLOR.rgb;
 	fresh = 1.0 - smoothstep(0.015, 0.075, since);
