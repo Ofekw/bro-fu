@@ -268,8 +268,27 @@ function blast(random) {
   return blend(out, burst(random, { big: 0.35, seconds: 0.8 }), POP + 0.39, 0.95);
 }
 
-/** Get away from it. */
-const hum = () => charge(0.35);
+/**
+ * The lights that fly beside a sword are flash bulbs. Each goes "poff!" and its glass comes tinkling down, high and short, so
+ * two of them and the sword's own bang are three sounds and not one long roar.
+ */
+function bulb(random, i) {
+  const out = pair(0.5), up = [1, FOURTH ** 0.6][i];
+  place(out, crack(random, { low: 1900, high: 9500, tau: 0.0024, click: 1 }), 0, 1.5);
+  place(out, thump(0.16, { floor: 150 * up, drop: 420, sag: 70, hold: 0.003, tau: 0.024, push: 3.2, lean: 0.4 }), 0, 0.75);
+  for (const side of [-1, 1]) {
+    const puff = new Filter();
+    place(out, drive(make(0.22, t => puff.step(random.noise(), 700 + 6200 * fall(t, 0.022), 0.9).low * rise(t, 0.001) * fall(Math.max(0, t - 0.006), 0.026)), 2), 0.001, 0.95, side * 0.7);
+  }
+  for (let at = 0.05; at < 0.34; at += random.wait(0.02)) {
+    const hz = random.octaves(2900, 7600);
+    place(out, ring(0.12, [[hz, 0.02, 1], [hz * 1.47, 0.011, 0.6, 1]]), at, random.between(0.6, 1.5) * fall(at, 0.17), random.between(-0.8, 0.8));
+  }
+  return out;
+}
+
+/** Get away from it. One that has only been knocked out of a hand gives you longer, and one in the air hardly any time. */
+const HUMS = { hum: 0.35, hum_lost: 0.8, hum_out: 0.2 };
 
 // --- The prize itself ---
 
@@ -298,6 +317,7 @@ export default [
   perk("return", back, { dull }), perk("bounce", bounce, { dull }), perk("pierce", pierce, { dull }), perk("blast", blast, { dull }),
   ...[0, 1].map(i => ({ name: `whirl_${i + 1}`, make: random => whirl(random, i), dull })), ...takes("heft", 2, heft, { dull }), ...takes("fan", 2, fan, { dull }),
   ...takes("recall", 1, recall, { dull }), ...takes("ricochet", 2, ricochet, { dull }), ...takes("bore", 2, bore, { dull }),
-  ...takes("hum", 1, hum, { dull }), ...[1, 2].map(n => ({ name: `boom_${n}`, make: random => burst(random, { big: 1 }), dull })),
+  ...Object.entries(HUMS).flatMap(([name, seconds]) => takes(name, 1, () => charge(seconds), { dull })),
+  ...[0, 1].map(i => ({ name: `bulb_${i + 1}`, make: random => bulb(random, i) })), ...[1, 2].map(n => ({ name: `boom_${n}`, make: random => burst(random, { big: 1 }), dull })),
   ...takes("gleam", 1, gleam), ...takes("shed", 1, shed, { dull }),
 ];

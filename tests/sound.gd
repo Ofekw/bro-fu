@@ -133,6 +133,7 @@ func _run() -> void:
 	_words()
 	_noon()
 	_perks()
+	_fuses()
 	_parachutes()
 	_tennis()
 	_grunts()
@@ -1432,6 +1433,48 @@ func _perks() -> void:
 		duel.game.event.emit(&"hum", 0, -1, Stage.MIDDLE, roundi(Perks.BLAST))
 	if ears.when(&"hum").size() != 2:
 		_fail("Three swords that stick together hum %d times" % (ears.when(&"hum").size() - 1))
+	ears.free()
+
+
+func _fuses() -> void:
+	# However long it has, its hum is all the way up when it's over. If its owner is quicker, that's all there is to hear.
+	for left: float in [Perks.FUSE_OUT, Perks.FUSE, Perks.FUSE_LOST]:
+		var lost := Duel.new(root, 600)
+		var fuses := lost.game.perks.fuses
+		var fuse := Perks.Fuse.new(lost.game.fighters[0].sword, Stage.MIDDLE, Perks.BLAST)
+		fuse.left = left
+		fuse.whole = left
+		fuses.append(fuse)
+		lost.game.event.emit(&"hum", 0, -1, Stage.MIDDLE, roundi(Perks.BLAST))
+		var voice: AudioStreamPlayer2D = lost.ears.get(&"_groups")[&"fuse"][-1]
+		if not voice.playing or absf(voice.stream.get_length() - left) > 0.02:
+			_fail("A sword that blows up in %.2f s hums for %.2f s" % [left, voice.stream.get_length() if voice.stream else 0.0])
+		fuses.clear()
+		for i: int in 8:
+			lost.ears.tick(STEP, lost.game)
+		if voice.playing:
+			_fail("A sword that has %.2f s left hums on after it has been picked up" % left)
+		# Another one that sticks a bit later can be heard too.
+		fuses.append(fuse)
+		fuse.left -= 0.15
+		fuses.append(Perks.Fuse.new(lost.game.fighters[1].sword, Stage.MIDDLE, Perks.BLAST))
+		lost.game.event.emit(&"hum", 1, -1, Stage.MIDDLE, roundi(Perks.BLAST))
+		if not lost.ears.when(&"hum"):
+			_fail("While a sword hums for %.2f s, nobody hears another one" % left)
+		lost.ears.free()
+
+	# The two beams beside a sword only pop, and the big bang after them is as big as ever.
+	var duel := Duel.new(root, 600)
+	var ears := duel.ears
+	for value: float in [Perks.POP, Perks.POP, Perks.BLAST]:
+		ears.now += 1
+		var at := Vector2(500 + 60 * ears.now, 600)
+		duel.game.event.emit(&"boom", 0, -1, at, roundi(value))
+		duel.game.event.emit(&"dig", 0, -1, at, roundi(value * Perks.CRATER))
+		ears.tick(STEP, duel.game)
+	if ears.when(&"bulb") != [1, 2] or ears.when(&"boom") != [3] or ears.lifts[&"boom"] != [0.0] \
+			or ears.told.keys().any(func(cue: String) -> bool: return cue.begins_with("dig")):
+		_fail("Two beams and their sword blow up with %s at %s dB" % [ears.told, ears.lifts])
 	ears.free()
 
 

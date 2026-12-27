@@ -132,6 +132,7 @@ const MIX := {
 	&"bore": [&"rock", -10.0, 0.04],
 	&"hum": [&"fuse", -10.0, 0.0],
 	&"boom": [&"blast", -4.0, 0.03],
+	&"bulb": [&"blast", -8.0, 0.03],
 	# And their boots. The whistle warns whoever is underneath.
 	&"dive": [&"whistle", -7.0, 0.02],
 	&"stomp": [&"fist", -5.0, 0.04],
@@ -570,6 +571,8 @@ var _answered: Dictionary[int, float] = {}
 # How much longer the next big rock or stick of dynamite shares the room with the last one, and the next sword that blows up.
 var _crash := 0.0
 var _boom := 0.0
+# Where one of the small bangs beside a sword was last.
+var _bulb := Vector2.INF
 # Whether everyone's last slash was with their second sword, and when they last growled through rock.
 var _second: Dictionary[int, bool] = {}
 var _bored: Dictionary[int, float] = {}
@@ -1184,8 +1187,14 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 		&"hum":
 			var fuses := _series.perks.fuses
 			var fuse: Perks.Fuse = fuses[-1]
-			if fuses.size() < 2 or fuses[-2].left < Perks.FUSE - SAME_HUM:
-				_hold(kind, at, func() -> bool: return fuse in fuses)
+			if fuses.size() < 2 or fuses[-2].whole - fuses[-2].left > SAME_HUM:
+				# It has to be all the way up by the time it blows up, however long that takes.
+				var cue := &"hum_out" if fuse.whole < Perks.FUSE else &"hum_lost" if fuse.whole > Perks.FUSE else kind
+				_hold(cue, at, func() -> bool: return fuse in fuses, 0.0, 1.0, func() -> Vector2: return fuse.at)
+		# The beams beside a sword only pop, or there would be three big bangs in a row.
+		&"boom" when value < Perks.BLAST:
+			_bulb = at
+			_soon(&"bulb", at)
 		&"boom":
 			_make_way()
 			_soon(kind, at, CRASH_DB if _boom > 0 else 0.0, minf(Perks.BLAST / value, 1.0))
@@ -1219,7 +1228,7 @@ func _duel(kind: StringName, actor: int, target: int, at: Vector2, value: int) -
 			_down[actor] = true
 			_soon(&"flop", at)
 		# The bang has its hole in it.
-		&"dig" when _boom > 0: pass
+		&"dig" when _boom > 0 or at == _bulb: pass
 		&"dig" when value == Sword.BITE and _fighter(actor).slashing(): _dig(at, value, DIRT_DB)
 		# A thrown one says so itself when it sticks. One that goes on through the rock growls all the way.
 		&"dig":
