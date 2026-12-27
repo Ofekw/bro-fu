@@ -107,6 +107,7 @@ func _initialize() -> void:
 		_lie(which, problems)
 		_hold_together(which, problems)
 		_sever(which, problems)
+		_unhead(which, problems)
 		_litter(which, which, problems)
 	for which: int in range(-1, Roster.LIST.size()):
 		_spill(which, problems)
@@ -1091,6 +1092,49 @@ func _sever(which: int, problems: PackedStringArray) -> void:
 	print("%s, cut in two: gaps of %s px, and his longest facet is %.2f" % [name, gaps, longest])
 	if longest > 0.7:
 		problems.append("%s, cut in two, has a facet that is %.2f long" % [name, longest])
+
+
+# His head comes off and the rest of him runs on. The head has to be well above him while the picture stands still, and in its own
+# colours for good. Nobody may take what runs on for somebody alive: it goes pale, and no hand gets to where the head was.
+func _unhead(which: int, problems: PackedStringArray) -> void:
+	var name: String = Roster.LIST[which].name
+	var who := posmod(which + 1, 4)
+	var gaps := PackedFloat32Array()
+	var highest := -INF
+	for lying: bool in [false, true]:
+		var where := "the canyon's back" if lying else "his feet"
+		var arena := Arena.new(108 + who, 4)
+		if lying:
+			arena.start_lying()
+		var gore := Gore.new()
+		gore.reset(arena)
+		var model := _knock_out(who, arena, false, 0, which, &"bite")
+		gore.tick(STEP)
+		var wreck: Wreck = gore.wrecks[0]
+		if wreck.style != Wreck.Style.HEADLESS or not wreck.uncorked():
+			problems.append("%s, bitten on %s, goes by %s" % [name, where, Wreck.Style.keys()[wreck.style]])
+		else:
+			gaps.append((wreck.gash().y - wreck.crown().y) * arena.down)
+			if gore._scraps.all:
+				problems.append("%s, bitten on %s: his things are in the way of his head" % [name, where])
+			var ran := 0
+			while wreck.uncorked() and ran < 200:
+				ran += 1
+				for hand: int in [Physique.HAND, Physique.OFF_HAND]:
+					if not lying:
+						highest = maxf(highest, (wreck.gash().y - wreck._spot(wreck._puppet, wreck._still[hand].origin).y) * arena.down)
+				gore.tick(STEP)
+			var body: float = wreck._material.get_shader_parameter(&"dead")
+			var head: Variant = wreck._other.get_shader_parameter(&"dead")
+			if ran < 20 or ran == 200 or body < 0.5 or head:
+				problems.append("%s, bitten on %s, runs on for %d ticks and is %s pale then, and his head %s" % [name, where, ran, body, head])
+		model.free()
+		gore.free()
+	print("%s without his head: it's %s px above his neck, and his hands get %d px above that" % [name, gaps, highest])
+	if gaps.size() == 2 and (gaps[0] < 22.0 or gaps[1] < 17.0):
+		problems.append("%s keeps his head on his neck: it's %s px above that when the picture stands still" % [name, gaps])
+	if highest > 3.0:
+		problems.append("%s runs on without his head, and his hands are where that was: %d px above his neck" % [name, highest])
 
 
 # How far the halves of somebody are from where they'd be on somebody whole, in pixels.

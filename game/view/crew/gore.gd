@@ -107,7 +107,7 @@ const PRINTS := 9
 const DRIPS := 80
 # How much blood each style starts with, against a body blown apart. The rest comes when it drops.
 const SHARES := {Wreck.Style.BURST: 1.0, Wreck.Style.HEADLESS: 0.8, Wreck.Style.HALVED: 0.9, Wreck.Style.STOMP: 1.0, Wreck.Style.PUNCH: 0.6, Wreck.Style.BEAM: 0.8, Wreck.Style.CUT: 0.95}
-# A blade lets it out in a fan this narrow, against what comes out of any other wound.
+# A blade lets it out in a fan this narrow, against what comes out of any other wound, and so does a neck.
 const FAN := 0.35
 
 
@@ -777,8 +777,12 @@ func _style(left: Model.Remains) -> Wreck.Style:
 # way a surface faces that the body itself was thrown against, or zero.
 func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool, off := Vector2.ZERO) -> void:
 	var up := -surfaces.down
+	var neck := wreck.uncorked()
 	if quiet:
 		share *= 0.45
+	if neck:
+		# Whoever runs on without his head has to be seen, and there's more of it to come.
+		share *= 0.65
 	if _lay:
 		# Two whole bodies' worth from one spot would stand there like a wall.
 		if _clock - _apart < 0.5 and surfaces.arena.delta(_there, at).length() < 100.0:
@@ -802,20 +806,22 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 	else:
 		# Out of the far side, the way the shot was going.
 		var behind := _behind(at, shot)
-		var fast := 0.66 if _lay else 1.15 if wreck.style == Wreck.Style.PUNCH else 1.0
+		var fast := 0.66 if _lay else 0.6 if neck else 1.15 if wreck.style == Wreck.Style.PUNCH else 1.0
+		var cut := wreck.style == Wreck.Style.CUT
 		gush.jets.append(Jet.new(at + shot * 6.0, shot, share * (0.6 if behind else 1.0), fast))
 		if behind:
 			_split(gush, behind.at + behind.facing * 8.0, behind.facing, shot, share * 0.5, behind.after)
-		if wreck.style == Wreck.Style.CUT:
-			# And a little where the blade went in.
+		if cut or neck:
 			gush.wild = FAN
-			gush.jets.append(Jet.new(at - shot * 6.0, -shot, share * 0.3, fast * 0.7))
 			# A thin sheet of it is out already. The picture is about to stand still, and nothing else would show in there.
 			_now = _clock - 0.05
 			for i: int in 5:
-				var go := (shot if i < 3 else shot * -0.6) * _dice.randf_range(1300, 1900) * fast
-				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), _dice.randf_range(4, 6), 0.02, 0.24, 8.0)
+				var go := (shot * -0.6 if cut and i > 2 else shot) * _dice.randf_range(1300, 1900) * fast
+				_rope(at, go.rotated(_dice.randf_range(-0.1, 0.1)), _dice.randf_range(4, 6), 0.055 if neck else 0.02, 0.24, 8.0)
 			_now = _clock
+		if cut:
+			# And a little where the blade went in.
+			gush.jets.append(Jet.new(at - shot * 6.0, -shot, share * 0.3, fast * 0.7))
 	_gushes.append(gush)
 	if not _lay and wreck.bro < 0:
 		_scraps.burst(wreck.player, at, gush.jets.map(func(jet: Jet) -> Vector2: return jet.way), share, surfaces.down)
@@ -839,6 +845,8 @@ func _spray(wreck: Wreck, at: Vector2, shot: Vector2, share: float, quiet: bool,
 		_now = _clock + jet.late
 		_rope(jet.at, way * 1500.0 * jet.fast * _dice.randf_range(0.4, 1.0), _dice.randf_range(10, 15), 0.03, _dice.randf_range(0.16, 0.28), 8.0)
 	_now = _clock
+	if neck:
+		return
 	for i: int in roundi(3 * share):
 		var way := (off if off else -shot).rotated(_dice.randf_range(-0.7, 0.7) * gush.wild)
 		_rope(at + way * 4.0, way * 1500.0 * _dice.randf_range(0.18, 0.32), _dice.randf_range(9, 13), 0.03, _dice.randf_range(0.14, 0.22), 8.0)
@@ -985,26 +993,31 @@ func _bleed(wreck: Wreck, dt: float, quiet: bool) -> void:
 		# The neck and the waist gush. An arm or a leg only drips.
 		var trunk := spout.joint <= Physique.SKULL
 		var flow := maxf(0.0, 1.0 - age / 0.75)
-		if trunk and wreck.pumping(spout):
+		var pumps := trunk and wreck.pumping(spout)
+		if pumps:
 			# The heart hasn't noticed yet either.
 			flow = 2.4 * pow(maxf(0.0, sin(age * 19.0 + 0.6)), 2.0)
 		if flow <= 0.0:
 			continue
-		spout.due += (12.0 if trunk else 17.0) * flow * dt * (0.5 if quiet else 1.0)
+		# A fountain goes along with a bro who runs on without his head.
+		var fountain := pumps and wreck.uncorked()
+		spout.due += (20.0 if fountain else 12.0 if trunk else 17.0) * flow * dt * (0.5 if quiet else 1.0)
 		while spout.due > 0.0:
 			spout.due -= 1.0
 			var at := wreck.mouth(spout)
 			_over = wreck.line(spout)
 			var out := wreck.facing(spout)
 			var speed := _dice.randf_range(90, 330) * (1.5 if trunk else 1.0) * (0.4 + 0.6 * minf(flow, 1.3))
+			if fountain:
+				speed = _dice.randf_range(480, 620) * (0.5 + 0.21 * flow)
 			var go := Vector3(out.x, -out.y, 0) * speed
 			if _lay:
 				go.z = out.dot(Surfaces.SOUTH) * speed
 				go.y = go.z - Relief.RISE * out.dot(Surfaces.SKY) * speed
-			go += wreck.drift(spout) * 0.55
-			go += Vector3(_dice.randf_range(-40, 40), _dice.randf_range(-40, 40), 0)
+			go += wreck.drift(spout) * (0.9 if fountain else 0.55)
+			go += Vector3(_dice.randf_range(-40, 40), _dice.randf_range(-40, 40), 0) * (0.6 if fountain else 1.0)
 			if trunk:
-				_rope(Vector2(at.x, at.y), Vector2(go.x, go.y), _dice.randf_range(6, 10), _dice.randf_range(0.05, 0.09), LIFE, 0.0, go.z)
+				_rope(Vector2(at.x, at.y), Vector2(go.x, go.y), _dice.randf_range(7, 11) if fountain else _dice.randf_range(6, 10), _dice.randf_range(0.05, 0.09), LIFE, 0.0, go.z)
 			elif _dice.randf() < 0.4:
 				_fall(Vector2(at.x, at.y), go, _wide(4.0, 8.0))
 			else:
