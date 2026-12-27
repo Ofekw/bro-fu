@@ -4,6 +4,7 @@ extends RefCounted
 
 const Badge = preload("res://game/ui/badge.gd")
 const Bindings = preload("res://game/bindings.gd")
+const Controls = preload("res://game/controls.gd")
 const GuidePage = preload("res://game/ui/pages/guide.gd")
 const Icon = preload("res://game/ui/icons.gd")
 const Look = preload("res://game/view/look.gd")
@@ -30,6 +31,9 @@ const NAME := 216.0
 # How big the dark disc behind a power-up's sign is in its row, and how tall the sign on it.
 const DISC := 32.0
 const PERK := 24.0
+# How big the letters on the gamepad's buttons are in the table, and on two that are pressed together.
+const CAP := 13.0
+const BOTH := 15.0
 # The fighter beside the panel says what the chosen rule does. Its bubble grows upwards from here. A sword needs that room, and so
 # does a dash up a wall, so with swords it grows downwards from below their feet, with longer lines to stay clear of the buttons.
 const SPEAKER := Vector2(1046, 236)
@@ -250,7 +254,13 @@ static func _slot(on: CanvasItem, settings: Settings, row: int, cell: int, point
 	var side := Settings.side_of(cell)
 	if side == Bindings.Side.PAD and GuidePage.ARROWS.has(input) and not (active and settings.listening):
 		# One arm of the cross says more than its name.
-		Menu.cap(on, Menu.Cap.new(GuidePage.ARROWS[input], true), box.get_center(), 13)
+		Menu.cap(on, Menu.Cap.new(GuidePage.ARROWS[input], true), box.get_center(), CAP)
+		return
+	var both := down_and_jump(settings.bindings, row, cell)
+	if both and not active:
+		# A little higher, because the stick's arrow hangs below it.
+		var small := minf(BOTH, BOTH * (box.size.x - 16) / Menu.span(both, BOTH))
+		Menu.keys(on, both, box.get_center() - Vector2(0, small * 0.2), small)
 		return
 	var line := "" if input == Bindings.NONE else Bindings.fit(Bindings.describe(side, input), Settings.CELL_LETTERS)
 	if active and settings.listening:
@@ -260,6 +270,18 @@ static func _slot(on: CanvasItem, settings: Settings, row: int, cell: int, point
 	if line:
 		var size := _fit(line, 17, Settings.CELL_W - 18)
 		Type.draw(on, line, box.get_center() - Vector2(0, size * 0.5), size, Look.INK if active else Look.PAPER, Type.MID)
+
+
+# What drops them on a gamepad as long as no button of its own does: down, together with whichever button jumps right now.
+static func down_and_jump(layout: Bindings, row: int, cell: int) -> Array[Menu.Cap]:
+	var both: Array[Menu.Cap] = []
+	if Bindings.swords and Bindings.ACTIONS[row] == Controls.DROP and cell == Bindings.SLOTS[0] \
+			and layout.code(Bindings.Side.PAD, row, 0) == Bindings.NONE:
+		both = GuidePage.ways(layout, Bindings.Side.PAD, GuidePage.Move.DROP)[-1]
+	# Down by itself only aims.
+	if both.size() == 1:
+		both.clear()
+	return both
 
 
 static func _say(on: CanvasItem, line: String, below: bool) -> void:

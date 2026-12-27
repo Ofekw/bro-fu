@@ -6,6 +6,7 @@ const Rules = preload("res://game/rules.gd")
 const Drill = preload("res://game/ui/drill.gd")
 const GuidePage = preload("res://game/ui/pages/guide.gd")
 const Icon = preload("res://game/ui/icons.gd")
+const Options = preload("res://game/ui/pages/options.gd")
 const Settings = preload("res://game/settings.gd")
 
 const DESK := Bindings.Side.DESK
@@ -31,6 +32,7 @@ func _initialize() -> void:
 	_check_repairs()
 	_check_labels()
 	_check_guide()
+	_check_drop()
 	quit(failures)
 
 
@@ -146,6 +148,39 @@ func _guide_cells(layout: Bindings, wide: float, any_way := true, moves: Array =
 				cell.append(" ".join(row.map(func(key: GuidePage.Menu.Cap) -> String: return String(key.art) if key.art else key.label)))
 			cells[side].append(cell)
 	return cells
+
+
+# With swords a gamepad has no button for Drop. Its first field says what does it all the same, until somebody fills it.
+func _check_drop() -> void:
+	Bindings.swords = true
+	var layout := Bindings.new()
+	var drop := Bindings.ACTIONS.find(Controls.DROP)
+	var jump := Bindings.ACTIONS.find(Controls.JUMP)
+	_shows_drop(layout, "L A", "as long as nobody has changed anything")
+	layout.bind(PAD, jump, 0, RT)
+	_shows_drop(layout, "L RT", "once RT jumps")
+	layout.swapped = true
+	_shows_drop(layout, "R RT", "once the sticks are swapped")
+	layout.bind(PAD, drop, 0, JOY_BUTTON_RIGHT_STICK)
+	_shows_drop(layout, "", "once Drop has a button of its own")
+	layout.clear(PAD, drop, 0)
+	_shows_drop(layout, "R RT", "once that button is gone again")
+	for slot: int in Bindings.SLOTS[PAD]:
+		layout.clear(PAD, jump, slot)
+	_shows_drop(layout, "", "while no button jumps")
+	Bindings.swords = false
+
+
+func _shows_drop(layout: Bindings, wanted: String, when: String) -> void:
+	for row: int in Bindings.ACTIONS.size():
+		for cell: int in Settings.COLUMNS:
+			var names := PackedStringArray()
+			for cap: GuidePage.Menu.Cap in Options.down_and_jump(layout, row, cell):
+				if cap.label:
+					names.append(cap.label)
+			var here := wanted if Bindings.ACTIONS[row] == Controls.DROP and cell == Bindings.SLOTS[DESK] else ""
+			if " ".join(names) != here:
+				_fail("Field %d of %s should show '%s' %s, not '%s'" % [cell, Bindings.name_of(row), here, when, " ".join(names)])
 
 
 func _check_defaults() -> void:
