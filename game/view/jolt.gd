@@ -12,7 +12,7 @@ const BANG := 3.5
 const ROCK := 2.0
 const STONE := 1.2
 # And the whole canyon, when it lands on its back.
-const CANYON := 6.0
+const CANYON := 11.0
 # Nobody feels a rock of this many cells. After that every doubling adds as much again, this many times.
 const PEBBLE := 40.0
 const DOUBLINGS := 3.0

@@ -17,11 +17,12 @@ const Upland = preload("res://game/view/upland.gd")
 
 const UNIT := 32.0
 const QUARTER := PI * 0.5
-# When the eye sets off, as a share of the fall.
+# When the eye sets off, as a share of the fall, how far it has come when the rock lands, and how long it stops there with it.
 const CLIMB := 0.3
-# How far the rock jumps back up as it lands, and how long that takes.
-const BOUNCE := 0.024
-const SETTLES := 0.13
+const HALFWAY := deg_to_rad(16.0)
+const STOP := 0.08
+# How far the rock jumps back up as it lands and then once more, and how long each takes.
+const HOPS := [Vector2(0.05, 0.085), Vector2(0.014, 0.05)]
 # For getting up: by when the eye is down again, and from when the rock goes up.
 const SUNK := 0.6
 const HEAVE := 0.45
@@ -123,13 +124,15 @@ func tick(flat: Overlay, dt: float) -> void:
 	elif down:
 		# It starts to lean slowly and then goes faster and faster, like anything that falls over.
 		over = QUARTER * (cosh(3.0 * minf(share / Arena.SLAM, 1.0)) - 1.0) / (cosh(3.0) - 1.0)
-		climb = QUARTER * smoothstep(CLIMB, 1.0, share)
 		lies = share >= Arena.SLAM
+		# Everything stops dead when it lands, so that it shows how heavy it is. Only then does the eye climb all the way.
+		climb = HALFWAY * pow(clampf((share - CLIMB) / (Arena.SLAM - CLIMB), 0.0, 1.0), 1.6)
+		climb += (QUARTER - HALFWAY) * smoothstep(Arena.SLAM + STOP, 1.0, share)
 		if lies:
-			over -= BOUNCE * sin(PI * minf((share - Arena.SLAM) / SETTLES, 1.0))
+			over -= _hop(share - Arena.SLAM)
 		grown = smoothstep(0.7 * Arena.SLAM, 0.15 * Arena.SLAM, share)
 		up = float(lies)
-		gone = smoothstep(0.72, 0.86, share)
+		gone = smoothstep(0.77, 0.9, share)
 	else:
 		climb = QUARTER * (1.0 - smoothstep(0.0, SUNK, share))
 		lies = share < HEAVE
@@ -215,6 +218,15 @@ func _stand() -> void:
 	soon = 0.0
 	tremble = Vector3.ZERO
 	slams = false
+
+
+# How far the rock is off the ground again so long after it landed, as a share of the fall.
+static func _hop(past: float) -> float:
+	for hop: Vector2 in HOPS:
+		if past < hop.y:
+			return 4.0 * hop.x * past / hop.y * (1.0 - past / hop.y)
+		past -= hop.y
+	return 0.0
 
 
 # How far the lying ground has come up into its place while it leans away from the eye by so much.

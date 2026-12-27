@@ -10,7 +10,7 @@ render_mode unshaded, shadows_disabled, fog_disabled, cull_disabled;
 uniform vec4 inks[6];
 
 // How long they take to shoot up, and how long they go on growing from there.
-const float SHOOTS = 0.16;
+const float SHOOTS = 0.11;
 const float GROWS = 0.4;
 // How far below the line that point is where all of the dust comes from, as in blow_models.gd.
 const float HUB = 1.1;
