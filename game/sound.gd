@@ -119,13 +119,13 @@ const MIX := {
 	&"flop": [&"silly", -14.0, 0.04],
 	&"up": [&"silly", -12.0, 0.03],
 	# A power-up tells everybody what that sword can do now, and when it does it, it has the same voice. One that comes up
-	# only glints, and the one that's one too many rolls away.
+	# only calls, and the one that's one too many rolls away.
 	&"perk": [&"prize", -4.0, 0.0],
 	# Wherever the golden sword goes is news: somebody has it, it lands, or it stands somewhere else.
 	&"take": [&"prize", -4.0, 0.0],
 	&"stick_gold": [&"prize", -8.0, 0.0],
 	&"here_gold": [&"prize", -9.0, 0.0],
-	&"gleam": [&"prize", -12.0, 0.0],
+	&"gleam": [&"prize", -11.0, 0.0],
 	&"shed": [&"prize", -12.0, 0.03],
 	&"whirl": [&"sword", -14.0, 0.03],
 	&"heft": [&"sword", -8.0, 0.03],

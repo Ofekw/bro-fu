@@ -9,7 +9,7 @@
 // - A boot on the head is brass. It's one note, and a silly one. Fists and boots only make people look silly: they'll be
 //   back on their feet in a second, and it sounds like it.
 import {
-  TAU, add, blank, clamp, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, scale, sum, tape, turning,
+  TAU, add, blank, clamp, drive, fall, filter, Filter, make, mix, pair, place, ring, rise, scale, shape, sum, tape, turning,
 } from "../dsp.mjs";
 import { crack, slap, snaps, takes, thump } from "../parts.mjs";
 import { along, horn, shake, throat } from "../voices.mjs";
@@ -37,7 +37,8 @@ function clash_touch(random, i) {
 /** Light doesn't give, so something else has to: an anvil and a bolt of lightning at once, and each half goes its own way. */
 function clash_bang(random, i) {
   const out = pair(1.1), up = [1, 0.94, 1.07][i];
-  place(out, thump(0.3, { floor: 68, drop: 330, sag: 70, hold: 0.014, tau: 0.05, push: 5, lean: 0.6 }), 0, 0.62);
+  // Not much of a thump: that's for when it's somebody and not something that gets hit.
+  place(out, thump(0.3, { floor: 68, drop: 330, sag: 70, hold: 0.014, tau: 0.05, push: 5, lean: 0.6 }), 0, 0.32);
   // A bolt is a crowd of cracks that can't wait for each other.
   for (let k = 0, at = 0; k < 14; k++, at += random.wait(0.0065)) {
     place(out, crack(random, { low: 700, high: 8500, tau: random.between(0.002, 0.0055), click: 0.8 }), at, (k ? 1.15 : 2.1) * 0.88 ** k, k ? random.noise() * 0.8 : 0);
@@ -53,15 +54,19 @@ function clash_bang(random, i) {
   return out;
 }
 
-/** A blade that was meant for somebody goes back where it came from. It rings like a bell that's proud of itself. */
+const TURN = 0.11; // How long a parry rings before it turns round.
+
+/** A blade that was meant for somebody turns round in the air, and so does the sound: "ting!" and then "gnit", and it's off. */
 function parry(random, i) {
-  const out = blank(0.72), up = [1, 1.5, 0.75][i], away = new Filter();
+  const out = blank(0.42), up = [1, 1.5, 0.75][i], away = new Filter();
   add(out, crack(random, { low: 1700, high: 9500, tau: 0.0026, click: 0.8 }), 0, 1.5);
-  add(out, thump(0.14, { floor: 118, drop: 330, sag: 40, hold: 0.004, tau: 0.024, push: 3 }), 0, 0.6);
+  add(out, thump(0.14, { floor: 118, drop: 330, sag: 40, hold: 0.004, tau: 0.024, push: 3 }), 0, 0.3);
   // E and B, whichever of them is on top.
-  add(out, ring(0.7, [[1319, 0.15, 1, 3], [1978, 0.14, 0.8, 9], [2637, 0.17, 1, 13], [3951, 0.12, 0.7, 19], [5290, 0.09, 0.6, 27], [7930, 0.05, 0.4, 39]]
-    .flatMap(([hz, tau, gain, beat], k) => [[hz * up, tau, gain, k], [hz * up + beat, tau * 0.85, gain * 0.7, 2 * k + 1]])), 0.001, 0.42);
-  return add(out, make(0.3, t => away.step(random.noise(), mix(1500, 6800, rise(t, 0.13)), 1.5).band * rise(t, 0.05) * fall(Math.max(0, t - 0.05), 0.04)), 0.02, 1.2);
+  const there = shape(ring(TURN, [[1319, 0.052, 1, 3], [1978, 0.048, 0.8, 9], [2637, 0.045, 1, 13], [3951, 0.036, 0.7, 19], [5290, 0.03, 0.6, 27], [7930, 0.022, 0.4, 39]]
+    .flatMap(([hz, tau, gain, beat], k) => [[hz * up, tau, gain, k], [hz * up + beat, tau * 0.85, gain * 0.7, 2 * k + 1]])), t => rise(t, 0.0015));
+  add(out, there, 0, 0.5);
+  add(out, there.slice().reverse(), TURN, 0.5);
+  return add(out, make(0.2, t => away.step(random.noise(), mix(5200, 1300, rise(t, 0.12)), 1.4).band * rise(t, 0.003) * fall(t, 0.035)), 2 * TURN, 1);
 }
 
 /** "Klank!" It's out of their hand. There's nobody to hold it any more, so whatever could have rung is dead before it starts. */

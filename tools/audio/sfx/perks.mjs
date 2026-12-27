@@ -292,11 +292,14 @@ const HUMS = { hum: 0.35, hum_lost: 0.8, hum_out: 0.2 };
 
 // --- The prize itself ---
 
-/** Something gleams: "ting!" */
+/** "Yoo-hoo!" It wants to be picked up, so it calls the way people have always called across a canyon: two notes, and down. */
 function gleam(random) {
   const out = blank(0.8);
-  [1319, 1976, 2637].forEach((hz, n) => add(out, ring(0.1, [[hz, 0.012, 1], [hz * 2.01, 0.008, 0.6, 1]]), n * 0.034, 0.3 + 0.1 * n));
-  return add(add(out, ring(0.66, [[3951, 0.13, 1], [3957, 0.12, 0.7, 1], [5274, 0.09, 0.45, 2], [7902, 0.06, 0.4, 3]]), 0.11, 0.8), crack(random, { low: 4000, high: 12000, tau: 0.001, click: 0 }), 0.11, 0.5);
+  for (const [at, hz, long, gain] of [[0, 1760, 0.05, 0.8], [0.135, 1480, 0.13, 1]]) {
+    add(out, crack(random, { low: 4000, high: 12000, tau: 0.001, click: 0 }), at, 0.4 * gain);
+    add(out, ring(0.66, [[hz, long, 0.7], [hz * 1.0034, long * 0.9, 0.4, 1], [hz * 2, long * 0.9, 0.8, 2], [hz * 3.01, long * 0.8, 1, 3], [hz * 4.2, long * 0.5, 0.6, 4]]), at, gain);
+  }
+  return out;
 }
 
 /** One too many. The oldest drops off and rolls away. */
