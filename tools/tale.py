@@ -60,7 +60,7 @@ def came_of_it(events, i):
 def tell(events):
     """The story of one round."""
     lines = []
-    over, turned = False, ""
+    over, turned, sudden = False, "", False
     for i, row in enumerate(events):
         kind, who, whom = row["event"], row.get("player"), row.get("target")
         means = MEANS.get(row.get("how"), "")
@@ -106,7 +106,9 @@ def tell(events):
         elif kind == "perk":
             text = f"{name(who)} gets the power-up {row['perk']}" + (" for the next round" if over else "")
         elif kind == "recall":
-            text = f"{name(who)}'s sword turns round in the air"
+            text = f"{name(who)}'s sword " + ("flies home to them" if sudden else "turns round in the air")
+        elif kind == "boing" and sudden:
+            text = f"a wall throws {name(who)} back into the ring"
         elif kind == "ricochet":
             text = f"{name(who)}'s sword bounces off"
         elif kind == "boom":
@@ -118,7 +120,11 @@ def tell(events):
             else:
                 text = "the canyon stands up again" if turned != "SWING WORLD" else "the canyon swings back"
         elif kind == "warning":
-            text = "the walls on both sides are about to close in"
+            text = "a countdown to SUDDEN DEATH starts"
+        elif kind == "sudden":
+            sudden = True
+            text = ("SUDDEN DEATH: every lost sword flies home, the walls on both sides start to close in to a ring, "
+                    "and from now on one cut is the end")
         elif kind == "result":
             over = True
             points = ", ".join(f"{TEAMS.get(who, who)} {score}" for who, score in row["score"].items())

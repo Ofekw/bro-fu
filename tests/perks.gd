@@ -370,6 +370,16 @@ func _check_blades() -> void:
 		if ("disarm 0>1" in _said) == kit.is_empty() or ("clash 0>1" in _said) != kit.is_empty() or not _game.fighters[0].sword.in_hand():
 			_fail("Two slashes at each other, one with %s: %s" % [_names(kit), _said])
 
+		# In sudden death that would be the end of them, and nobody dies in a clash.
+		_pair(46, kit)
+		_game.elapsed = Series.SHRINK
+		for id: int in 2:
+			_aim(id, Vector2(1 - 2 * id, 0))
+			_press(id, Controls.ATTACK)
+		_ticks(12)
+		if "clash 0>1" not in _said or _game.fighters[0].hp <= 0 or _game.fighters[1].hp <= 0:
+			_fail("Two slashes at each other in sudden death, one with %s: %s" % [_names(kit), _said])
+
 		_pair(300, kit)
 		_throw(0, Vector2.RIGHT)
 		_ticks(11)

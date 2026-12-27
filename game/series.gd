@@ -30,6 +30,16 @@ const WARNING := 19.0
 const SHRINK := 22.0
 const SURGE_PERIOD := 0.61
 const BLACKOUT := 33.0
+# In a sword fight they're the ropes of a ring. They stop this far either side of the middle and leave the last ones this
+# long, so it's a sword that wins the round.
+const RING := 200.0
+const STAND_OFF := 12.0
+# How long the camera takes to the middle of the map once they start, so that they come from the sides of the picture.
+const CENTRE := 3.0
+# Somebody this far away from a rope is clear of it. Whoever has been behind it for longer than this until then is held up
+# by some rock.
+const CLEAR := 24.0
+const HELD_UP := 0.2
 const HEADS_UP := 1.0
 # How long before a wait is over a press already counts.
 const EARLY := 0.10
@@ -154,6 +164,14 @@ var elapsed := 0.0
 var round_winner := -1
 var winner := -1
 var edge := 0.0
+## Whether the walls are on the move.
+var closing := false
+## When sudden death begins. In a sword fight that's as soon as the walls start, and from then on any cut is the end.
+var sudden: float:
+	get: return SHRINK if rules.swords else BLACKOUT
+## When they've closed for good, and not even a dash helps.
+var blackout: float:
+	get: return BLACKOUT + (STAND_OFF if rules.swords else 0.0)
 var _next_surge := SHRINK
 var _spiked := 0
 var _bringer: Fighter
@@ -322,6 +340,7 @@ func _open_map() -> void:
 	clock = 0.0
 	elapsed = 0.0
 	edge = 0.0
+	closing = false
 	_next_surge = SHRINK
 	_spiked = 0
 	coming = Rules.World.NORMAL
@@ -502,7 +521,7 @@ func step(dt: float) -> void:
 		if pane.timer == Arena.GLASS_WARNING:
 			event.emit(&"crack", -1, -1, pane.pos, int(pane.width))
 	if _framing:
-		_framing.advance(dt, arena, fighters, _tips_in())
+		_framing.advance(dt, arena, fighters, _middle_in())
 	# Clicks use the image at input time. A resting cursor tracks the new image.
 	if pointer_pilot:
 		_aim(pointer_pilot, pointer_pilot.center())
@@ -739,6 +758,12 @@ func _wait(dt: float, ending: bool) -> void:
 func _keep_press(seat: Controls.Seat) -> void:
 	seat.queued |= seat.pressed & (Controls.JUMP | Controls.ATTACK | Controls.DODGE | Controls.DROP | Controls.HOP
 			| (Controls.THROW if rules.swords else 0))
+
+
+# How long the camera has until it must be on the middle of the map: that's where the rock tips over, and where the last of a
+# sword fight have their ring. INF if there's no hurry.
+func _middle_in() -> float:
+	return maxf(0.0, SHRINK + CENTRE - elapsed) if rules.swords and not timed and elapsed >= SHRINK else _tips_in()
 
 
 # How long until the rock tips over, either way. INF if it isn't about to.
@@ -1571,16 +1596,20 @@ func _cross_blades() -> void:
 	for pair: Array in meetings:
 		var one: Fighter = pair[0]
 		var other: Fighter = pair[1]
-		var strong: Sword = perks.stronger(one.sword, other.sword) if perks and rules.disarms else null
+		var strong: Sword = perks.stronger(one.sword, other.sword) if perks and _only_disarms() else null
 		if strong:
 			# It goes right through the other one and knocks it out of their hand.
 			cut(strong, other if strong == one.sword else one, &"slash")
 			continue
-		var apart := arena.delta(one.center(), other.center())
-		var away := apart.normalized() if apart.length_squared() > 1.0 else Vector2(one.facing, 0)
-		one.lock_blades(-away)
-		other.lock_blades(away)
-		event.emit(&"clash", one.id, other.id, arena.wrap_point(one.center() + apart * 0.5), 1)
+		_lock(one, other)
+
+
+func _lock(one: Fighter, other: Fighter) -> void:
+	var apart := arena.delta(one.center(), other.center())
+	var away := apart.normalized() if apart.length_squared() > 1.0 else Vector2(one.facing, 0)
+	one.lock_blades(-away)
+	other.lock_blades(away)
+	event.emit(&"clash", one.id, other.id, arena.wrap_point(one.center() + apart * 0.5), 1)
 
 
 func _parry(body: Fighter, sword: Sword) -> void:
@@ -1597,6 +1626,11 @@ func _parry(body: Fighter, sword: Sword) -> void:
 	event.emit(&"parry", body.id, sword.owner, sword.pos, sword.returns)
 
 
+# Whether a cut takes the sword out of a hand that holds one, and no more than that.
+func _only_disarms() -> bool:
+	return rules.disarms and (timed or elapsed < sudden)
+
+
 ## This sword gets this rival, and knocks them this way unless that's the way it goes itself. Whoever swung it or threw it
 ## last has the credit.
 func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -> Fighter.Hit:
@@ -1609,7 +1643,9 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 		return Fighter.Hit.ABSORB
 	if not way:
 		way = by.swing if means == &"slash" else sword.velocity.normalized()
-	if rules.disarms and rival.hp > 0 and rival.sword.in_hand():
+	if _only_disarms() and rival.hp > 0 and rival.sword.in_hand():
+		if _holds_on(sword, rival, by, means):
+			return Fighter.Hit.CLONK
 		return _disarm(sword, rival, by, means, way)
 	var hit := rival.strike(0, way)
 	_impact(hit, rival, by if by.side != rival.side else null, 0, means)
@@ -1618,6 +1654,22 @@ func cut(sword: Sword, rival: Fighter, means: StringName, way := Vector2.ZERO) -
 		if perks:
 			perks.cut(sword, rival)
 	return hit
+
+
+# A sword that somebody has only just caught holds once. Whatever would have knocked it away again clashes with it.
+func _holds_on(sword: Sword, rival: Fighter, by: Fighter, means: StringName) -> bool:
+	if rival.firm <= 0.0 or means == &"blast" or rival.guards() or rival.entry > 0.0 or rival.protection > 0.0:
+		return false
+	if (means == &"slash" and (by.hp <= 0 or not by.slashing())) or (perks and perks.stronger(sword, rival.sword) == sword):
+		return false
+	rival.firm = 0.0
+	if means == &"slash":
+		_lock(by, rival)
+		return true
+	if not (perks and perks.rebound(sword, rival)):
+		_bounce(sword)
+	event.emit(&"clash", rival.id, sword.owner, sword.pos, 2)
+	return true
 
 
 # Their sword takes the hit for them and flies off, over whoever did it. One that was thrown at them bounces off.
@@ -1695,6 +1747,9 @@ func _fly_swords(dt: float, live: bool) -> void:
 	var ends: Array[Vector2] = []
 	for sword: Sword in swords.duplicate():
 		if sword.in_hand() or sword not in swords:
+			continue
+		if sword.called:
+			sword.come(fighters[players.find(sword.owner)].center(), dt)
 			continue
 		if perks and sword.state == Sword.State.FLYING:
 			perks.fly(sword, dt)
@@ -1774,6 +1829,7 @@ func _fetch() -> void:
 			continue
 		var from := sword.pos
 		sword.home()
+		body.firm = Fighter.FIRM
 		body.windup = 0.0
 		body.spend_fire()
 		if perks:
@@ -2011,15 +2067,80 @@ func _standoff(dt: float) -> void:
 	if elapsed < SHRINK:
 		return
 	if elapsed - dt < SHRINK:
+		if rules.swords:
+			event.emit(&"sudden", -1, -1, Vector2.ZERO, 0)
 		arena.pull_in()
-	edge = (arena.width * 0.5 + 10) * clampf((elapsed - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
+	var before := edge
+	edge = _walls_at(elapsed)
+	if rules.swords:
+		edge = minf(edge, maxf(arena.width * 0.5 - RING, _walls_at(elapsed - STAND_OFF)))
+		_call_swords()
+		_throw_back(dt)
+	closing = edge > before
 	arena.close_in(edge)
 	if elapsed >= _next_surge:
 		_next_surge += SURGE_PERIOD
-		for body: Fighter in fighters:
-			if body.hp > 0 and (body.pos.x <= edge or body.pos.x >= arena.width - edge):
-				var hit := body.strike(0, Vector2.UP, elapsed >= BLACKOUT)
-				_impact(hit, body, null, 0, &"walls")
+		_surge()
+
+
+# How far in the walls are by then, if nothing stops them.
+func _walls_at(time: float) -> float:
+	return (arena.width * 0.5 + 10) * clampf((time - SHRINK) / (BLACKOUT - SHRINK), 0.0, 1.0)
+
+
+# Whoever runs or gets knocked into one of the ropes comes flying back. If there's rock right in the way, they bounce to and
+# fro, and then they go through it.
+func _throw_back(dt: float) -> void:
+	for body: Fighter in fighters:
+		var way := signf(arena.width * 0.5 - body.pos.x)
+		if body.hp <= 0 or not _walled_in(body.pos.x - way * CLEAR):
+			body.cornered = 0.0
+			continue
+		var behind := _walled_in(body.pos.x)
+		# Whoever has their sword locked with somebody else's stays where they are.
+		if behind and body.lock <= 0.0 and body.bounce(way):
+			if not body.cornered:
+				event.emit(&"boing", body.id, -1, body.center(), 1)
+			elif body.cornered > HELD_UP and not arena.lies:
+				# From their soles up, so the floor stays as it is.
+				var hole := body.center() + Vector2(way * 20.0, (Fighter.HALF_HEIGHT - Arena.WAY_OUT) * arena.down)
+				if arena.dig(hole, Arena.WAY_OUT, Arena.Ground.MAKE_WAY, body.id):
+					event.emit(&"dig", body.id, -1, hole, roundi(Arena.WAY_OUT))
+		# The way to rock that throws them straight back counts too.
+		if behind or (body.cornered and body.flung):
+			body.cornered += dt
+
+
+# Whoever is behind the walls is out. In a sword fight that's only somebody who has been stuck there for a while, or anybody
+# once they've closed. Whoever is furthest out goes first, and never the last side that's up.
+func _surge() -> void:
+	var caught: Array[Fighter] = []
+	for body: Fighter in fighters:
+		var behind := body.pos.x <= edge or body.pos.x >= arena.width - edge
+		if body.hp > 0 and (body.cornered >= SURGE_PERIOD if rules.swords and elapsed < blackout else behind):
+			caught.append(body)
+	if rules.swords:
+		var middle := arena.width * 0.5
+		caught.sort_custom(func(one: Fighter, other: Fighter) -> bool:
+			return absf(one.pos.x - middle) > absf(other.pos.x - middle))
+	for body: Fighter in caught:
+		if rules.swords and _survivor() != UNDECIDED:
+			return
+		var hit := body.strike(0, Vector2.UP, elapsed >= blackout)
+		_impact(hit, body, null, 0, &"walls")
+
+
+# When the walls start, every sword that's lying about flies home, because without one nobody can win. After that only
+# those do that end up behind the walls.
+func _call_swords() -> void:
+	for sword: Sword in swords:
+		if sword.in_hand() or sword.called or sword.spare or sword.hot or sword.away < Sword.SLIP \
+				or fighters[players.find(sword.owner)].hp <= 0:
+			continue
+		var lay := sword.away >= elapsed - SHRINK
+		if lay or (_walled_in(sword.pos.x) and (sword.state == Sword.State.STUCK or sword.age > 1.0)):
+			sword.call_home()
+			event.emit(&"recall", sword.owner, -1, sword.pos, 0)
 
 
 func _check_survivors() -> void:

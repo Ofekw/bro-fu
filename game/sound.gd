@@ -1248,7 +1248,7 @@ func _fly(sword: Sword) -> void:
 
 func _trail(cue: StringName, sword: Sword, pitch := 1.0) -> void:
 	var nth := sword.returns
-	_hold(cue, sword.pos, func() -> bool: return sword.hot and sword.returns == nth, 0.0, pitch * _size(sword.owner),
+	_hold(cue, sword.pos, func() -> bool: return (sword.hot or sword.called) and sword.returns == nth, 0.0, pitch * _size(sword.owner),
 		func() -> Vector2: return sword.pos)
 
 
@@ -1932,7 +1932,7 @@ func _count() -> void:
 			if left < _seconds_left(_elapsed) and left in [1, 2, 3]:
 				play(&"clack")
 		Series.Phase.PLAY:
-			if _elapsed < Series.BLACKOUT and _series.elapsed >= Series.BLACKOUT:
+			if _elapsed < _series.sudden and _series.elapsed >= _series.sudden:
 				play(&"warning", CENTRE, 0.0, SCALE[2])
 	_clock = _series.clock
 	_elapsed = _series.elapsed

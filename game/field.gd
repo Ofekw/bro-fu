@@ -81,6 +81,22 @@ class Strike:
 		color = tint
 
 
+# Where somebody has run into one of the ropes at the end, and how it swings after that.
+class Twang:
+	const REACH := 46.0
+	const BEAT := 38.0
+	const FADE := 5.0
+
+	var side := 0.0
+	var at := 0.0
+	var out := 0.0
+	var age := 0.0
+
+	# How far out the rope is this far above or below them.
+	func bend(off: float) -> float:
+		return out * exp(-pow(off / REACH, 2) - FADE * age) * cos(BEAT * age)
+
+
 var city := City.new()
 var rock := Rock.new()
 # The new side while the canyon tips over. Its ends come round with the old one's middle.
@@ -95,6 +111,8 @@ var _impacts: Dictionary[Color, ImageTexture] = {}
 var _pod_kick: Array[float] = [0.0, 0.0]
 var _door_flash := 0.0
 var _tag_slots: Array[int] = [0, 0, 0, 0]
+# By fighter id.
+var _twangs: Array[Twang] = [Twang.new(), Twang.new(), Twang.new(), Twang.new()]
 var _dials: Dictionary[Vector3, ArrayMesh] = {}
 # Drawn over the whole map, in screen space, and only when the view changes.
 var _mask := Node2D.new()
@@ -259,6 +277,8 @@ func tick(dt: float, quiet := false) -> void:
 		strike.age += dt
 		if strike.age > (0.10 if strike.kind == &"cast" else Strike.DURATION):
 			_strikes.remove_at(i)
+	for body: Fighter in series.fighters if series else []:
+		_pluck(body, dt)
 	_door_flash = maxf(0.0, _door_flash - dt)
 	for i: int in _pod_kick.size():
 		_pod_kick[i] = maxf(0.0, _pod_kick[i] - dt)
@@ -790,22 +810,60 @@ func _teeth(at: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+# The walls that close in at the end. In a sword fight they're the ropes of a ring, and it gets darker outside.
 func _grid() -> void:
 	if series.edge <= 0:
 		return
 	var limit := minf(arena.width * 0.5, series.edge)
-	var opacity := 0.12 + sin(series.elapsed * 10.3) * 0.035
+	var ropes := series.rules.swords
+	var shade := Color(INK, 0.3) if ropes else Color(1, 0.12, 0.24, 0.12 + sin(series.elapsed * 10.3) * 0.035)
 	var top := Arena.TOP + arena.slid
 	# It closes in from where the map meets itself, so it carries on past both sides.
 	for seam: Vector2 in _across(Vector2.ZERO, limit):
-		box(seam.x - limit, top, limit * 2, arena.height, Color(1, 0.12, 0.24, opacity))
+		box(seam.x - limit, top, limit * 2, arena.height, shade)
 	for side: float in [limit, arena.width - limit]:
-		for at: Vector2 in _across(Vector2(side, 0), 2):
+		for at: Vector2 in _across(Vector2(side, 0), 30 if ropes else 2):
+			if ropes:
+				_rope(Vector2(at.x, top), signf(side - arena.width * 0.5))
+				continue
 			for y: int in range(90, int(arena.bottom), 24):
 				var shown := top + fposmod(y - top, arena.height)
 				box(at.x - 2, shown, 4, 16, ROSE)
 				if shown > top + arena.height - 16:
 					box(at.x - 2, shown - arena.height, 4, 16, ROSE)
+
+
+# One of the ropes, from here down to the bottom of the map. It bends where somebody pushes against it.
+func _rope(from: Vector2, side: float) -> void:
+	const STEP := 8.0
+	const STRIPE := 3
+	var line := PackedVector2Array()
+	for i: int in ceili(arena.height / STEP) + 1:
+		var at := from + Vector2(0, i * STEP)
+		for twang: Twang in _twangs:
+			if twang.side == side and twang.out:
+				at.x += side * twang.bend(arena.delta(Vector2(0, twang.at), Vector2(0, at.y)).y)
+		line.append(at)
+	draw_polyline(line, INK, 9)
+	draw_polyline(line, PAPER, 5)
+	for i: int in range(0, line.size() - STRIPE, STRIPE * 2):
+		draw_polyline(line.slice(i, i + STRIPE + 1), ROSE, 5)
+
+
+# The rope goes along with whoever is behind it, and swings once it has let go of them or the round is over.
+func _pluck(body: Fighter, dt: float) -> void:
+	const SLACK := 10.0
+	var twang := _twangs[body.id]
+	twang.age += dt
+	var off := body.pos.x - arena.width * 0.5
+	var over := absf(off) + series.edge - arena.width * 0.5
+	if over > 0.0 and body.hp > 0 and series.phase == Series.Phase.PLAY:
+		twang.side = signf(off)
+		twang.at = body.center().y
+		twang.out = over + SLACK
+		twang.age = 0.0
+	elif still or twang.age > 1.0:
+		twang.out = 0.0
 
 
 # For the second before the rock turns: the line it turns round, and which way its near face goes.

@@ -98,6 +98,9 @@ func _initialize() -> void:
 	_check_perks()
 	_check_disarm()
 	_check_loose()
+	_check_firm()
+	_check_last_duel()
+	_check_ropes()
 	_check_eyes()
 	_check_mercy()
 	_check_timing()
@@ -542,6 +545,187 @@ func _check_loose() -> void:
 			_fail("A lost sword starts at %s from them, not clear of their body" % off)
 
 
+# A sword they've only just caught holds once, whatever hits it and whatever they do. That's over after half a second.
+func _check_firm() -> void:
+	_disarms = true
+	for way: String in ["slash", "throw", "late slash", "slash after one of their own"]:
+		var throws := way == "throw"
+		_pair(180 if throws else 50)
+		var body := _game.fighters[1]
+		body.sword.drop(body.pos + Vector2(8, -30))
+		for tick: int in 60:
+			if not body.sword.in_hand():
+				_ticks(1)
+		_said.clear()
+		if way == "late slash":
+			_ticks(36)
+		elif way == "slash after one of their own":
+			_game.controls.seats[1].aim = Vector2.RIGHT
+			_press(1, Controls.ATTACK)
+			_ticks(1)
+			_said.clear()
+		if throws:
+			_throw_at(0)
+		else:
+			_slash_at(0)
+		_ticks(24 if throws else 9)
+		var said: Array[String] = ["throw 0" if throws else "slash 0"]
+		said.append("clash 1>0" if throws else "disarm 0>1" if way == "late slash" else "clash 0>1")
+		_expect("A %s at a sword that's just been caught" % way, said)
+	_disarms = false
+
+
+# At the end the walls stop where there's still room for a duel, every sword that's lying about flies home and any cut is the
+# end, so that it's a sword that wins the round.
+func _check_last_duel() -> void:
+	for dazed: bool in [false, true]:
+		_pair(300)
+		var body := _game.fighters[0]
+		body.sword.drop(Vector2(300, Stage.FLOOR - 40))
+		_game.elapsed = Series.SHRINK - 0.5
+		_ticks(25)
+		if "recall 0" in _said:
+			_fail("A lost sword flies home before the walls move: %s" % [_said])
+		_said.clear()
+		if dazed:
+			body.daze = 1.0
+		_ticks(45)
+		var said: Array[String] = ["recall 0"]
+		if not dazed:
+			said.append("fetch 0")
+		_expect("A lost sword%s once the walls move" % (" of somebody who's dazed" if dazed else ""), said)
+		_ticks(30)
+		if not body.sword.in_hand():
+			_fail("A lost sword never gets home once the walls move")
+
+	_disarms = true
+	for late: bool in [false, true]:
+		for both: bool in [false, true]:
+			_pair(50)
+			_game.elapsed = Series.SHRINK + (0.1 if late else -1.0)
+			_slash_at(0)
+			if both:
+				_slash_at(1)
+			_ticks(9)
+			var wanted := "clash 0>1" if both else "ko 0>1 slash" if late else "disarm 0>1"
+			if _said[-1] != wanted or _dead() != int(late and not both):
+				_fail("%.1f s before the walls start, a slash%s: %s" % [
+					Series.SHRINK - _game.elapsed, " at a slash" if both else "", _said])
+	_disarms = false
+
+	_pair(300)
+	var middle := _game.arena.width * 0.5
+	for wait: float in [9.0, Series.STAND_OFF - 0.5]:
+		_game.elapsed = Series.SHRINK + wait
+		_ticks(2)
+		if not is_equal_approx(_game.edge, middle - Series.RING) or _game.closing or _dead():
+			_fail("%.1f s after they've started, the walls are %.0f px from the middle and %d are dead" % [
+				wait, middle - _game.edge, _dead()])
+	_game.elapsed = Series.SHRINK + Series.STAND_OFF + 8.0
+	_ticks(2)
+	if _game.edge < middle - Series.RING + 10 or not _game.closing:
+		_fail("The walls never move on")
+	# Once they've closed it's one at a time, whoever is further out first, and never the last one.
+	_game.fighters[1].center_on(_game.fighters[1].center() - Vector2(20, 0))
+	_game.elapsed = _game.blackout
+	_ticks(60)
+	if _dead() != 1 or _game.fighters[0].hp > 0 or _game.scores[1] != 1:
+		_fail("Once the walls have closed %d are dead, and the score is %s" % [_dead(), _game.scores])
+
+	# Only swords that end up behind the walls come home by themselves after that.
+	for x: float in [300.0, 600.0]:
+		_pair(300)
+		_game.elapsed = Series.SHRINK + 9.0
+		_ticks(2)
+		_game.fighters[1].sword.drop(Vector2(x, Stage.FLOOR - 40))
+		_said.clear()
+		_ticks(60)
+		if ("recall 1" in _said) != (x < middle - Series.RING):
+			_fail("With the walls %.0f px from the middle, a sword at %.0f: %s" % [Series.RING, x, _said])
+
+	# The ring gets to the middle of the picture wherever they are when it starts. Whoever is at the controls never leaves the
+	# picture on the way there, to turn up at its other edge.
+	for side: float in [-1.0, 1.0]:
+		_pair(60)
+		_game.controls.seats[1].assign(Controls.CPU)
+		var width := _game.arena.width
+		for id: int in 2:
+			_game.fighters[id].center_on(Vector2(fposmod(side * (40 if id == 0 else -40), width), Stage.FLOOR - 200))
+		_game._framing = Series.Framing.new(_game.arena, _game.fighters, _game.controls)
+		var shown := func(x: float) -> float:
+			var focus := (_game.arena.view.affine_inverse() * (Arena.SCREEN * 0.5)).x
+			return wrapf(x - focus, -width * 0.5, width * 0.5)
+		_game.elapsed = Series.SHRINK - STEP
+		var off: float = shown.call(middle)
+		var spot: float = shown.call(_game.fighters[0].pos.x)
+		for tick: int in ceili((Series.CENTRE + 0.1) / STEP):
+			_ticks(1)
+			var now: float = shown.call(_game.fighters[0].pos.x)
+			if absf(now - spot) > 60:
+				_fail("%.1f s into it the only one at the controls jumps from %.0f to %.0f in the picture" % [tick * STEP, spot, now])
+				break
+			spot = now
+		if absf(off) < 100 or absf(shown.call(middle)) > 1:
+			_fail("The ring is %.0f px off the middle of the picture when it starts, and %.0f once they've had time" % [
+				off, shown.call(middle)])
+
+
+# Until they've closed the walls throw people back in. Only somebody who can't get back in is squashed.
+func _check_ropes() -> void:
+	var line := Stage.MIDDLE.x - Series.RING
+	for way: String in ["run", "dash", "knock"]:
+		var body := _by_the_wall()
+		match way:
+			"run":
+				_hold(0, Controls.LEFT)
+			"dash":
+				_hold(0, Controls.LEFT)
+				_press(0, Controls.DODGE)
+			"knock":
+				body.knock_down(Vector2.LEFT, Fighter.KNOCK, Fighter.DAZE_TIME)
+		var out := INF
+		var back := 0.0
+		for tick: int in 90:
+			_ticks(1)
+			out = minf(out, body.pos.x)
+			back = maxf(back, body.pos.x)
+		if _dead() or out > line or out < line - 16 or back < line + 60:
+			_fail("After a %s into a wall at %.0f they get from %.0f to %.0f, and %d are dead" % [way, line, out, back, _dead()])
+
+	# Low rock doesn't hold them, because it shoves them up that. Under a roof they go through it, or they're out if it's too
+	# hard for that. It's the same if they've a step or two between the rope and the rock, whatever they do there.
+	for hole: Array in [["low rock", false, Arena.Ground.BEDROCK], ["a soft hole", true, Arena.Ground.ROCK],
+			["a hard hole", true, Arena.Ground.BEDROCK]]:
+		for off: float in [0.0, 16.0]:
+			for held: int in [0, Controls.LEFT]:
+				var body := _by_the_wall()
+				var stage := _game.arena
+				Stage.rock(stage, Vector2(line + off, Stage.FLOOR - 80), Vector2(line + off + 16, Stage.FLOOR), hole[2])
+				if hole[1]:
+					Stage.rock(stage, Vector2(line - 80, Stage.FLOOR - 80), Vector2(line + off, Stage.FLOOR - 40), hole[2])
+				body.center_on(body.center() - Vector2(20, 0))
+				_hold(0, held)
+				_ticks(20)
+				if _dead():
+					_fail("A wall squashes somebody at once")
+				var after := 20
+				while after < 240 and not _dead() and body.pos.x < line + off + 16:
+					_ticks(1)
+					after += 1
+				var stays: bool = hole[1] and hole[2] == Arena.Ground.BEDROCK
+				if after == 240 or _dead() != int(stays):
+					_fail("Between a wall and %s %.0f px from it they've got to %s after %.1f s, and %d are dead" % [
+						hole[0], off, body.pos, after * STEP, _dead()])
+
+
+# Two people once the walls have stopped, the first one 10 px away from the left one.
+func _by_the_wall() -> Fighter:
+	_pair(2 * Series.RING - 20)
+	_game.elapsed = Series.SHRINK + 9.0
+	_ticks(2)
+	return _game.fighters[0]
+
+
 # The buttons the user chose: A jumps, B and both bumpers slash, X dashes, Y and both triggers throw. The left stick moves
 # and aims. Down only aims, and with Jump it drops.
 func _check_buttons() -> void:
@@ -797,7 +981,7 @@ func _pair(apart: float) -> void:
 
 func _note(kind: StringName, actor: int, target: int, _at: Vector2, value: int) -> void:
 	match kind:
-		&"slash", &"throw", &"fetch", &"whistle":
+		&"slash", &"throw", &"fetch", &"whistle", &"recall":
 			_said.append("%s %d" % [kind, actor])
 		&"clash", &"parry", &"knock", &"boop", &"disarm":
 			_said.append("%s %d>%d" % [kind, actor, target])

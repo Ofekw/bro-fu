@@ -24,8 +24,10 @@ const AFTER := 170.0
 const BERTH := 130.0
 const ELBOWS := 80.0
 const SHELTER := 40.0
-# How far it stays from the walls that close in at the end, and how long before they do it makes for the middle.
-const WALLS := 110.0
+# How far it stays from the walls that close in at the end, how far once they stand still, and how long before they start it
+# makes for the middle.
+const WALLS := 60.0
+const STANDING := 30.0
 const LEAVE := 2.0
 # How far it goes for a power-up that would push out another one. With room for it, it always goes.
 const TREAT := 110.0
@@ -199,7 +201,8 @@ func _find_goal(game: Series, body: Fighter) -> Vector2:
 
 
 func _comes_back(game: Series, body: Fighter) -> bool:
-	return game.perks and game.perks.brings_back(body) and (body.sword.state == Sword.State.FLYING or body.sword.age < WAIT)
+	return body.sword.called \
+			or (game.perks and game.perks.brings_back(body) and (body.sword.state == Sword.State.FLYING or body.sword.age < WAIT))
 
 
 # Which way it's best to run, by what it's like a moment from now and a little later.
@@ -239,7 +242,8 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 			if game.side_of(fuse.sword.by) != body.side:
 				worth -= maxf(0.0, fuse.reach + SHELTER - arena.delta(at, fuse.at).length()) / 15.0
 	if game.elapsed > Series.SHRINK - LEAVE:
-		worth -= maxf(0.0, WALLS * _habits.wary - _room(game, at)) / 12.0
+		var clear := WALLS if game.closing or game.edge <= 0.0 else STANDING
+		worth -= maxf(0.0, clear * _habits.wary - _room(game, at)) / 12.0
 	if _goal != Vector2.INF:
 		return worth - arena.delta(at, _goal).length() / 40.0
 	return worth - absf(arena.delta(at, _rival.center()).length() - _keep) / 50.0 \
@@ -315,7 +319,7 @@ func _hunts(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	var spot := _ambush(arena, body)
 	_way = spot.normalized()
-	if game.edge > 0.0 and _room(game, body.center() + _way * NEXT) < SHELTER:
+	if game.edge > 0.0 and _room(game, body.center() + _way * NEXT) < 0.0:
 		# Not into the walls.
 		_way = _best_way(game, body)
 		return

@@ -44,6 +44,8 @@ func _initialize() -> void:
 	_check_parry()
 	_check_disarm()
 	_check_lost()
+	_check_called()
+	_check_ropes()
 	_check_keys()
 	_check_slide()
 	_check_rim()
@@ -311,6 +313,41 @@ func _check_lost() -> void:
 	backs.sort()
 	if backs[5] < 0.45 or backs[11] > 2.5:
 		_fail("Half of the computers have a sword they've just lost back after %.2f s, and all of them after %.1f s" % [backs[5], backs[11]])
+
+
+# Once the walls close in, a lost sword flies home by itself, over whatever is in its way.
+func _check_called() -> void:
+	_pair(Vector2(-150, 0), Vector2(60, 0), [PLATEAU])
+	var body := _game.fighters[0]
+	body.sword.drop(MIDDLE + Vector2(300, 100))
+	_game.elapsed = Series.SHRINK - 0.5
+	_ticks(25)
+	if body.sword.state != Sword.State.STUCK:
+		_fail("A sword they've dropped is in state %d" % body.sword.state)
+	_ticks(60)
+	if not body.sword.in_hand():
+		_fail("A lost sword is still %.0f px away from them, a second after the walls have started" % (
+			_game.arena.delta(body.center(), body.sword.pos).length()))
+
+
+# The walls throw people back in there too.
+func _check_ropes() -> void:
+	var line := MIDDLE.x - Series.RING
+	for dashes: bool in [false, true]:
+		_pair(Vector2(-Series.RING + 10, 0), Vector2(150, 0))
+		var body := _game.fighters[0]
+		_game.elapsed = Series.SHRINK + 9.0
+		_steer(0, Vector2.LEFT)
+		if dashes:
+			_press(0, Controls.DODGE)
+		var out := INF
+		var back := 0.0
+		for tick: int in 60:
+			_ticks(1)
+			out = minf(out, body.center().x)
+			back = maxf(back, body.center().x)
+		if body.hp <= 0 or out > line or out < line - 16 or back < line + 50:
+			_fail("After a %s into a wall at %.0f they get from %.0f to %.0f" % ["dash" if dashes else "run", line, out, back])
 
 
 # On the keyboard W runs up the map there, and Space hops instead of dashing.

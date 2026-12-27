@@ -123,11 +123,15 @@ class Track:
 			focus += signf(away) * (past - slack)
 			speed = clampf((focus - before) / dt, -Fighter.DASH_SPEED, Fighter.DASH_SPEED)
 
-	# Glide to the nearest middle of the map and come to rest on it just in time.
-	func centre(dt: float, left: float) -> void:
+	# Glide to a middle of the map and come to rest on it just in time. The map repeats, so there's one either side. It takes
+	# the one where those at the controls are, or they'd leave the picture at one edge and turn up at the other. If it would
+	# have to race there, it takes the nearest.
+	func centre(dt: float, left: float, dear: Array[Vector2] = []) -> void:
 		slack = INF
 		if pivot == INF:
-			pivot = roundf((focus - home) / span) * span + home
+			pivot = _middle_at(focus + _away(dear))
+			if absf(pivot - focus) * 1.5 > TOP_SPEED / zoom * left:
+				pivot = _middle_at(focus)
 		if left <= dt:
 			focus = pivot
 			speed = 0.0
@@ -136,6 +140,20 @@ class Track:
 			focus += (speed + push * dt * 0.5) * dt
 			speed += push * dt
 		goal = focus
+
+	# The middle of whichever repeat of the map this is on.
+	func _middle_at(place: float) -> float:
+		return roundf((place - home) / span) * span + home
+
+	# How far from the camera they show, on average.
+	func _away(spots: Array[Vector2]) -> float:
+		var sum := 0.0
+		var count := 0
+		for spot: Vector2 in spots:
+			if spot != Vector2.INF:
+				sum += wrapf(spot[axis] - focus, -span * 0.5, span * 0.5)
+				count += 1
+		return sum / maxi(count, 1)
 
 	# Be in the middle of the map and stay there. Its repeats look the same, so that never shows.
 	func settle() -> void:
@@ -214,7 +232,7 @@ func _init(arena: Arena, fighters: Array[Fighter], controls: Controls = null) ->
 
 
 ## The rock tips over about the middle of the map, so the camera has to be there by then. "Tips_in" is
-## how long that leaves it.
+## how long that leaves it. The ring at the end of a sword fight is there as well.
 func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) -> void:
 	for i: int in fighters.size():
 		var body := fighters[i]
@@ -225,7 +243,7 @@ func advance(dt: float, arena: Arena, fighters: Array[Fighter], tips_in := INF) 
 	var dear := _dear(fighters, spots)
 	var only := _only(fighters, dear)
 	if tips_in < INF:
-		_across.centre(dt, tips_in)
+		_across.centre(dt, tips_in, dear)
 	else:
 		_across.follow(dt, spots, dear, only.x)
 	if not _lies(arena):

@@ -75,7 +75,7 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 			and (seat.source >= 0 or seat.pressed & Fighter.WAYS):
 		# Nobody presses a direction and Dash in the very same tick.
 		var late := _dash_way(body, seat, steer)
-		if late.dot(body.dash_way) < 0.95:
+		if late.dot(body._pointed) < 0.95:
 			_dash_to(body, late)
 	if body.dash > 0.0:
 		if body._queued_jump > 0.0:
@@ -150,6 +150,7 @@ static func _dash_way(body: Fighter, seat: Controls.Seat, steer: Vector2) -> Vec
 
 
 static func _dash_to(body: Fighter, way: Vector2) -> void:
+	body._pointed = way
 	body.dash_way = way
 	body.heading = way
 	if absf(way.x) > 0.2:

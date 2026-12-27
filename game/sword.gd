@@ -36,6 +36,8 @@ const GRIP := 8.0
 const FETCH := 16.0
 const LEAP := 40.0
 const SLIP := 0.25
+# How fast one flies that has been called home.
+const CALLED := 1100.0
 # How far apart the steps are when working out where it comes down.
 const LOOK := 0.08
 # After this long in the air it drifts to the side, so nothing falls down an open shaft for ever.
@@ -72,6 +74,8 @@ var height: float:
 	get: return stage.relief.at(pos) + over if stage.relief else 0.0
 ## In the air and deadly. One that has come loose only falls.
 var hot := false
+## On its way home by itself, through rock and all. It hurts nobody.
+var called := false
 ## Which way round it whirls once it has been knocked away.
 var whirl := 0.0
 ## Who threw it, or sent it back last, and how often that has happened.
@@ -117,6 +121,7 @@ func in_hand() -> bool:
 func go(next: State) -> void:
 	state = next
 	age = 0.0
+	called = false
 
 
 func tick(dt: float) -> void:
@@ -181,6 +186,32 @@ func drop(from := pos, push := Vector2.ZERO) -> void:
 	by = owner
 	_fresh = false
 	_seat = null
+
+
+## Come back to its owner by itself. It hurts nobody on the way.
+func call_home() -> void:
+	go(State.FLYING)
+	called = true
+	hot = false
+	by = owner
+	whirl = 0.0
+	velocity = Vector2.ZERO
+	_fresh = false
+	_seat = null
+
+
+## One tick of that, hilt first. The middle of its owner is here. Beside somebody who's dazed it waits.
+func come(to: Vector2, dt: float) -> void:
+	last = pos
+	var gap := stage.delta(pos, to)
+	velocity = gap.normalized() * minf(CALLED, velocity.length() + CALLED * 3.0 * dt)
+	if stage.lies:
+		over = lerpf(over, Slopes.HAND, minf(1.0, 8.0 * dt))
+		rising = 0.0
+	if gap.length() < FETCH * 0.5:
+		return
+	way = Vector2.from_angle(rotate_toward(way.angle(), (-gap).angle(), TUMBLE * 1.5 * dt))
+	pos = stage.wrap_point(pos + gap.limit_length(velocity.length() * dt))
 
 
 func home() -> void:

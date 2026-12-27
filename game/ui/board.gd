@@ -106,7 +106,7 @@ var _struck := 0.0
 var _ending := false
 # 1 while the sides keep their scores folded away.
 var _fold := 0.0
-var _blackout := false
+var _sudden := false
 # How plainly each player's plate shows their bet, whom it says they back, which is -1 while they choose, and how much longer it
 # asks for attention.
 var _stake: Array[float] = [0.0, 0.0, 0.0, 0.0]
@@ -144,7 +144,7 @@ func open_map() -> void:
 	_before.assign(series.scores)
 	_count.fill(0)
 	_blip.fill(0.0)
-	_blackout = false
+	_sudden = false
 	_ending = false
 	_stake.fill(0.0)
 	_stays.fill(0.0)
@@ -168,7 +168,7 @@ func hear(kind: StringName, value: int) -> void:
 	match kind:
 		&"go":
 			say("GO!", 0.42, Look.GLOW)
-		&"warning":
+		&"warning" when not series.rules.swords:
 			say("LAST STAND", 1.0)
 		&"omen":
 			_ending = not value
@@ -273,8 +273,8 @@ func _follow_bet(id: int, dt: float) -> void:
 
 # Moves the middle plate towards what it should say.
 func _talk(dt: float) -> void:
-	if not _blackout and not series.timed and series.phase == Series.Phase.PLAY and series.elapsed >= Series.BLACKOUT:
-		_blackout = true
+	if not _sudden and not series.timed and series.phase == Series.Phase.PLAY and series.elapsed >= series.sudden:
+		_sudden = true
 		say("SUDDEN DEATH", 1.2)
 	_hold -= dt
 	# Nothing talks over the last seconds of a map, until they're over.
@@ -517,7 +517,7 @@ func _clock() -> String:
 		return str(maxi(0, ceili(series.rules.seconds - series.elapsed - 0.00001)))
 	if series.phase != Series.Phase.PLAY or series.elapsed <= Series.WARNING:
 		return ""
-	return Icon.SKULL if series.elapsed >= Series.BLACKOUT else str(ceili(Series.BLACKOUT - series.elapsed))
+	return Icon.SKULL if series.elapsed >= series.sudden else str(ceili(series.sudden - series.elapsed))
 
 
 # Whether a map that's level goes on past its time.

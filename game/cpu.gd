@@ -167,6 +167,9 @@ const THROUGH := 0.3
 const NIMBLE := 0.25
 # How far a slash that has just missed has to be from the next one for us to go in.
 const SPENT := 0.12
+# How far to stay from the walls at the end, while they close in and while they stand still.
+const WALLS := 40.0
+const STANDING := 24.0
 # How close somebody with a sword comes before we run without ours, and how close we'd go for a punch.
 const ESCAPE := 130.0
 const PUNCHES := 130.0
@@ -663,19 +666,20 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		if armed and not early and _tosses(stage, body, seat, rival):
 			return
 	var midpoint := stage.width * 0.5
-	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - 85.0 * _habits.wary - game.edge
+	var clear := (WALLS if game.closing else STANDING) * _habits.wary
+	var fleeing := game.edge > 0 and absf(body.pos.x - midpoint) > midpoint - clear - game.edge
 	var pad := stage.special()
 	var travel: Vector2
 	if fleeing:
 		travel = _trek(stage, body, stage.heart, armed)
 	elif _fancies(game, body):
 		travel = _trek(stage, body, game.perks.prize.pos, armed)
-	elif _habits.puzzled > 0.0 and not (game.perks and game.perks.brings_back(body)):
+	elif _habits.puzzled > 0.0 and not _comes_back(game, body):
 		# Get away from whoever did that until we know where it is, unless we've lost our head too.
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
 		_ambles(game, body, seat, -signf(gap.x) if gap.length() < DUEL and not _habits.panics() else _habits.stroll())
 		return
-	elif not armed and not (rival and game.perks and game.perks.brings_back(body)):
+	elif not armed and not (rival and _comes_back(game, body)):
 		var gap := stage.delta(body.center(), rival.center()) if rival else Vector2.INF
 		if rival and _open(rival) and rival.daze <= 0.0 and gap.length() < PUNCHES and _sees(stage, body, rival):
 			travel = _trek(stage, body, rival.pos)
@@ -719,6 +723,11 @@ func _fences(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		_keeps_clear(stage, body, seat, 0.0)
 		return
 	_steer(game, body, seat, travel, true, fleeing)
+
+
+# Whether our sword is on its way back by itself.
+func _comes_back(game: Series, body: Fighter) -> bool:
+	return body.sword.called or (game.perks and game.perks.brings_back(body))
 
 
 # Whether to run for the power-up that's on the map. One that's close is worth it even to somebody who'd lose another for it.

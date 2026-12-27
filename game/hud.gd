@@ -980,14 +980,14 @@ func _callouts() -> void:
 			elif mode == Series.Mode.DESK and series.job.owner == Series.Objective.CONTESTED:
 				text("CONTESTED", 640, 701, 2, PAPER, MID)
 			elif not series.timed and series.elapsed > Series.WARNING:
-				if series.elapsed >= Series.BLACKOUT:
+				if series.elapsed >= series.sudden:
 					plate(462, 696, 356, 24, ROSE)
-					text("SUDDEN DEATH: GRID BEATS DASH", 640, 701, 2, INK, MID)
+					text("SUDDEN DEATH: " + ("ONE CUT ENDS IT" if series.rules.swords else "GRID BEATS DASH"), 640, 701, 2, INK, MID)
 				else:
 					plate(530, 696, 220, 24, ROSE)
 					text("LAST STAND", 550, 701, 2, INK)
 					_timer_dial(Vector2(691, 708), INK, 8)
-					text(str(ceili(Series.BLACKOUT - series.elapsed)), 720, 701, 2, INK, MID)
+					text(str(ceili(series.sudden - series.elapsed)), 720, 701, 2, INK, MID)
 		Series.Phase.RESULT:
 			if series.clock < Series.RESULT_GUARD:
 				return

@@ -77,6 +77,8 @@ const CLASH_TIME := 0.2
 const DISARM_PUSH := 560.0
 const DISARM_TIME := 0.2
 const MERCY := 0.5
+# For this long after catching their sword they hold on to it once, whatever hits it.
+const FIRM := 0.5
 # They meet a little further out than they cut.
 const CLASH_ROOM := 16.0
 # A slash takes them this fast towards a rival who's only just too far away.
@@ -109,6 +111,9 @@ const FLING_RISE := 1250.0
 # How quickly the push fades while they fly, and how much of it a wall throws back at them.
 const DRAG := 400.0
 const REBOUND := 0.35
+# How fast the walls that close in at the end throw people back in, and how high.
+const BOUNCE := 560.0
+const BOUNCE_LIFT := 260.0
 # The share of their speed they keep with gold in their arms that they could throw.
 const LADEN := 0.9
 # How long it takes to get the gold far enough back to throw it. That's the warning the others get, as for a punch.
@@ -214,6 +219,10 @@ var drawn := 0.0
 var daze := 0.0
 ## Seconds left with their sword locked to someone else's.
 var lock := 0.0
+## Seconds left in which the sword they've just caught holds once, instead of flying off again.
+var firm := 0.0
+## How long they've been behind a wall that closes in at the end, since they were last clear of it.
+var cornered := 0.0
 ## What knocked them out: a shot, one that was sent back, thrown gold, a punch, a stomp, a bite, the beam, spikes, rock or
 ## the walls.
 var ko_how := &""
@@ -665,6 +674,37 @@ func fling(push: Vector2) -> bool:
 	air_jump = true
 	ground = null
 	flung = true
+	return true
+
+
+## A wall that closes in at the end throws them back in this way, 1 or -1. They don't let go of anything, and a dash just
+## turns round. Returns false if they're on their way in already.
+func bounce(way: float) -> bool:
+	if dash > 0.0 and dash_way.x:
+		if dash_way.x * way > 0.0:
+			return false
+		dash_way.x = -dash_way.x
+		velocity.x = absf(velocity.x) * way
+		heading = dash_way
+		facing = way
+		return true
+	if (velocity.x + _shove + _cast_step.x) * way > BOUNCE * 0.5:
+		return false
+	velocity.x = maxf(0.0, velocity.x * way) * way
+	_shove = way * BOUNCE
+	_cast_step = Vector2.ZERO
+	flung = true
+	if stage.lies:
+		rising = maxf(rising, BOUNCE_LIFT)
+	else:
+		# It shoves whoever is up against a rock up that.
+		velocity.y = -maxf(BOUNCE_LIFT, -velocity.y * down) * down
+	coast = 0.0
+	gripping = false
+	_jumping = false
+	_ledge_grace = 0.0
+	air_jump = true
+	ground = null
 	return true
 
 
@@ -1134,6 +1174,7 @@ func advance(dt: float, seat: Controls.Seat, arena: Arena) -> Move:
 	if ammo:
 		unarmed = false
 	protection = maxf(0.0, protection - dt)
+	firm = maxf(0.0, firm - dt)
 	absorbed = maxf(0.0, absorbed - dt)
 	perfect_flash = maxf(0.0, perfect_flash - dt)
 	refill_flash = maxf(0.0, refill_flash - dt)
