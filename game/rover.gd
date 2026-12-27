@@ -1,6 +1,6 @@
 ## How a computer fights while the canyon lies on its back. It can run straight to any place there, so there's no way to
 ## look for. It goes round somebody at a distance, likes to stand higher than they do, and every second or two it makes
-## its move: a throw, a dash with a slash at the end of it, or a hop onto their head.
+## its move: a throw, a dash with a slash at the end of it, or a hop onto their head. Whoever has lost their sword it hunts.
 extends RefCounted
 
 const Arena = preload("res://game/arena.gd")
@@ -11,7 +11,7 @@ const Series = preload("res://game/series.gd")
 const Slopes = preload("res://game/slopes.gd")
 const Sword = preload("res://game/sword.gd")
 
-enum Move { NONE, RUSH, LEAP }
+enum Move { NONE, RUSH, LEAP, HUNT }
 enum Answer { NONE, HOP, DASH, PARRY }
 
 # How many ways to run it weighs up, and how far along each of them it looks.
@@ -22,6 +22,9 @@ const AFTER := 170.0
 const BERTH := 130.0
 const ELBOWS := 80.0
 const SHELTER := 40.0
+# How far it stays from the walls that close in at the end, and how long before they do it makes for the middle.
+const WALLS := 110.0
+const LEAVE := 2.0
 # How far it goes for a power-up that would push out another one. With room for it, it always goes.
 const TREAT := 110.0
 # How far off it throws from, and how much more often if there's little to lose: with one that comes back by itself, or with
@@ -33,6 +36,12 @@ const CAREFREE := 0.3
 const RUSH := 240.0
 const RUSH_TIME := 1.1
 const DASH := Vector2(110, 200)
+# How often it throws at somebody without a sword instead of running after them, and from how close.
+const SPEAR := 0.5
+const SPEAR_NEAR := 70.0
+# How much closer somebody without a sword seems to be, and in how many steps it looks for a place to catch them.
+const EASY := 0.45
+const STEPS := 6
 # A hop comes down on a head this far on and this much later.
 const LEAP := 113.0
 const LEAP_TIME := 0.35
@@ -74,6 +83,8 @@ var _aim := Vector2.ZERO
 var _move := Move.NONE
 var _left := 0.0
 var _draw := INF
+# Whether it means to throw at whoever has just lost their sword.
+var _spear := false
 # Until when nobody makes a move, and when it was last here.
 var _calm := 0.0
 var _seen := INF
@@ -115,10 +126,14 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 		return
 	seat.aim = _aim if body.drawn > 0.0 else Slopes.towards(body, _rival).normalized()
 	if not _answers(game, body, seat) and not _slashes(dt, game, body, seat):
-		if body.sword.in_hand():
+		if not body.sword.in_hand():
+			_fetches(game, body, seat)
+		elif _rival.sword.in_hand() or game.elapsed < _calm:
+			if _move == Move.HUNT:
+				_move = Move.NONE
 			_moves(dt, game, body, seat)
 		else:
-			_fetches(game, body, seat)
+			_hunts(game, body, seat)
 		if _move == Move.NONE and _goal != Vector2.INF:
 			# The last few steps are straight there.
 			var rest := game.arena.delta(body.center(), _goal)
@@ -142,7 +157,7 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 		if other.daze > 0.0:
 			far *= 0.5
 		elif not other.sword.in_hand():
-			far *= 0.75
+			far *= EASY
 		if other == _rival:
 			far *= 0.8
 		if far < least:
@@ -197,11 +212,18 @@ func _worth(game: Series, body: Fighter, at: Vector2) -> float:
 		for fuse: Perks.Fuse in game.perks.fuses:
 			if game.side_of(fuse.sword.by) != body.side:
 				worth -= maxf(0.0, fuse.reach + SHELTER - arena.delta(at, fuse.at).length()) / 15.0
+	if game.elapsed > Series.SHRINK - LEAVE:
+		worth -= maxf(0.0, WALLS - _room(game, at)) / 12.0
 	if _goal != Vector2.INF:
 		return worth - arena.delta(at, _goal).length() / 40.0
-	var keep := _keep if _rival.sword.in_hand() else 60.0
-	return worth - absf(arena.delta(at, _rival.center()).length() - keep) / 50.0 \
+	return worth - absf(arena.delta(at, _rival.center()).length() - _keep) / 50.0 \
 		+ clampf(arena.relief.at(at) - _rival.height, -50.0, 50.0) * _climb
+
+
+# How far it is from here to the wall that's closing in.
+func _room(game: Series, at: Vector2) -> float:
+	var middle := game.arena.width * 0.5
+	return middle - game.edge - absf(game.arena.wrap_point(at).x - middle)
 
 
 # Every so often it goes for them.
@@ -211,7 +233,7 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 	if _move == Move.NONE:
 		if game.elapsed < _calm or far > FAR:
 			return
-		var open := _rival.daze > 0.0 or not _rival.sword.in_hand() or _rival.sword.rest > 0.1
+		var open := _rival.daze > 0.0 or _rival.sword.rest > 0.1
 		var above := body.height - _rival.height
 		_nerve -= dt * (EAGER if open else TIMID if above < -LOWER else 1.0)
 		if _nerve > 0.0:
@@ -244,6 +266,45 @@ func _moves(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void
 		_leaps(body, seat, gap)
 
 
+# One cut is all it takes now, so there's no waiting. It throws if nothing's in the way, or gets between them and their sword.
+func _hunts(game: Series, body: Fighter, seat: Controls.Seat) -> void:
+	if _move != Move.HUNT:
+		_move = Move.HUNT
+		_spear = _dice.randf() < SPEAR + (CAREFREE if body.has(Perks.Perk.RETURN) or (body.other and body.other.in_hand()) else 0.0)
+	var arena := game.arena
+	var gap := arena.delta(body.center(), _rival.center())
+	var far := gap.length()
+	var later := far / body.sword.speed + Fighter.DRAW_TIME
+	if _spear and far > SPEAR_NEAR and far < FAR and _rival.protection < later and not _rival.aloft() \
+			and (body.has(Perks.Perk.PIERCE) or Slopes.clear(body, _rival)):
+		_spear = false
+		_aim = (Slopes.towards(body, _rival) + _rival.velocity * later).normalized().rotated(_dice.randfn(0.0, 0.05))
+		seat.aim = _aim
+		seat.button(Controls.THROW, true)
+		return
+	var spot := _ambush(arena, body)
+	_way = spot.normalized()
+	if game.edge > 0.0 and _room(game, body.center() + _way * NEXT) < SHELTER:
+		# Not into the walls.
+		_way = _best_way(game, body)
+		return
+	if body.recharge <= 0.0 and spot.length() > DASH.x and spot.length() < DASH.y and _rival.protection < Fighter.DASH_WINDOW:
+		seat.bearing = _way
+		seat.button(Controls.DODGE, true)
+
+
+# Where to run to catch them on the way to their sword. If there's no catching them, that's where it lies.
+func _ambush(arena: Arena, body: Fighter) -> Vector2:
+	var from := arena.delta(body.center(), _rival.center())
+	var home := arena.delta(_rival.center(), _rival.sword.pos)
+	var pace := Fighter.SPEED * Fighter.BARE_PACE
+	for i: int in range(1, STEPS + 1):
+		var on := home * i / STEPS
+		if (from + on).length() - body.sword.reach < Fighter.SPEED * on.length() / pace:
+			return from + on
+	return from + home
+
+
 # Run at them, jump at the right distance and steer on the way down.
 func _leaps(body: Fighter, seat: Controls.Seat, gap: Vector2) -> void:
 	var spot := gap + _rival.velocity * (LEAP_TIME if body.ground else 0.1)
@@ -260,12 +321,12 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 	var armed := body.sword.in_hand()
 	var reach := body.sword.reach + Slopes.GIRTH if armed else FIST
 	var lead := LEAD / body.sword.pace if armed else LEAD
-	if (gap + (rival.velocity - body.velocity) * lead).length() > reach or rival.aloft() or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
+	if (gap + (rival.velocity - body.velocity) * lead).length() > reach or rival.aloft() or rival.protection > lead or (armed and body.sword.rest > 0.0) or body.windup > 0.0 \
 			or (_move == Move.LEAP and not body.ground and rival.daze <= 0.0) or game.arena.shot_cover(body.center(), gap, 0.0, false, false, body.hand_level()).fraction <= 1:
 		_draw = INF
 		return false
 	if _draw == INF:
-		_draw = 0.0 if _move == Move.RUSH or (_answer == Answer.PARRY and _threat == rival) else _among(DRAW)
+		_draw = 0.0 if _move == Move.RUSH or _move == Move.HUNT or (_answer == Answer.PARRY and _threat == rival) else _among(DRAW)
 	_draw -= dt
 	if _draw > 0.0:
 		return false
