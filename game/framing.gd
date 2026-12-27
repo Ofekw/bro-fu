@@ -102,7 +102,7 @@ class Track:
 		gliding = left * zoom > THERE and (gliding or _crowded(spots))
 		if gliding:
 			goal += signf(layout.x) * minf(left * HURRY, TOP_SPEED / zoom) * dt
-		_stay_with(dear)
+		_stay_with(dear, only)
 
 		# A spring that never overshoots takes the corners off.
 		var stiff := 2.0 / EASE
@@ -204,8 +204,13 @@ class Track:
 				return true
 		return false
 
-	func _stay_with(dear: Array[Vector2]) -> void:
+	# The map repeats, so the only one of them can be nearer to where it's heading the other way round. It never gets there,
+	# because it would have to leave them behind on the way. So what counts is the side of the picture they're on.
+	func _stay_with(dear: Array[Vector2], only := INF) -> void:
 		var layout := lay_out(dear, DEAR)
+		if only != INF:
+			var shown := focus + wrapf(only - focus, -span * 0.5, span * 0.5)
+			layout.x = shown + wrapf(goal + layout.x - shown, -span * 0.5, span * 0.5) - goal
 		goal += signf(layout.x) * overshoot(layout, INF)
 
 

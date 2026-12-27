@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_check_keys()
 	_check_slide()
 	_check_rim()
+	_check_left_alone()
 	_check_copies()
 	_check_fall()
 	_check_computers()
@@ -437,6 +438,23 @@ func _check_rim() -> void:
 				break
 		if &"boop" not in _said:
 			_fail("P1 misses the head at the edge")
+
+
+# With two at the controls the picture can go past one of them, who then leaves it at one end and turns up at the other. If
+# the other one dies while it's on its way, it comes back to whoever is left instead of sticking with them at its very edge.
+func _check_left_alone() -> void:
+	for way: int in [-1, 1]:
+		_pair(Vector2.ZERO, Vector2(200, 0))
+		_game.controls.seats[1].assign(Controls.CPU)
+		var body := _game.fighters[0]
+		var track := _game._framing._down
+		track.focus = body.center().y - (track.reach - Series.Framing.BRINK) * way
+		track.goal = track.focus - 180.0 * way
+		_game._framing._show(_game.arena)
+		_ticks(90)
+		var off := absf(_shown(body).y - Arena.SCREEN.y * 0.5)
+		if off > Series.Framing.REST_DOWN + 5.0:
+			_fail("Left alone at the %s of the picture, P1 is still %.0f px off its middle 1.5 s later" % ["top" if way < 0 else "bottom", off])
 
 
 # It drops away under them, its landing throws them where they all show and nobody's in reach of anybody, they come down
