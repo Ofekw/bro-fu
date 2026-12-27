@@ -51,6 +51,8 @@ const NERVE := Vector2(0.9, 2.6)
 const EAGER := 3.0
 const TIMID := 0.5
 const LOWER := 20.0
+# How long it takes to see where a sword has gone that was knocked out of its hand. Until then it only backs off.
+const WITS := Vector2(0.2, 0.45)
 # Nobody makes a move this early in a round, or this soon after the canyon has come down.
 const OPENING := Vector2(1.2, 2.2)
 const LANDING := Vector2(0.3, 0.7)
@@ -85,6 +87,9 @@ var _left := 0.0
 var _draw := INF
 # Whether it means to throw at whoever has just lost their sword.
 var _spear := false
+# Whether it had its own a moment ago, and how long until it knows where that is now.
+var _armed := true
+var _lost := 0.0
 # Until when nobody makes a move, and when it was last here.
 var _calm := 0.0
 var _seen := INF
@@ -111,6 +116,9 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	if game.elapsed < _seen or game.elapsed > _seen + 0.5:
 		_calm = game.elapsed + _among(OPENING if game.elapsed < 1.0 else LANDING)
 	_seen = game.elapsed
+	var armed := body.sword.in_hand()
+	_lost = _among(WITS) if _armed and not armed and not body.sword.hot else _lost - dt
+	_armed = armed
 	_goal = _find_goal(game, body)
 	_look -= dt
 	if _look <= 0.0 or _rival not in game.fighters or _rival.hp <= 0:
@@ -169,7 +177,7 @@ func _victim(game: Series, body: Fighter) -> Fighter:
 # Its sword, if that's somewhere else. Otherwise a power-up it can use, or the other one of its two swords.
 func _find_goal(game: Series, body: Fighter) -> Vector2:
 	if not body.sword.in_hand():
-		return body.sword.pos
+		return body.sword.pos if _lost <= 0.0 else Vector2.INF
 	var prize := game.perks.prize if game.perks else null
 	if prize and (body.kit.size() < Perks.MOST or game.arena.delta(body.center(), prize.center()).length() < TREAT):
 		return prize.center()
@@ -326,7 +334,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 		_draw = INF
 		return false
 	if _draw == INF:
-		_draw = 0.0 if _move == Move.RUSH or _move == Move.HUNT or (_answer == Answer.PARRY and _threat == rival) else _among(DRAW)
+		_draw = 0.0 if _move == Move.RUSH or (_answer == Answer.PARRY and _threat == rival) else _among(DRAW)
 	_draw -= dt
 	if _draw > 0.0:
 		return false
@@ -342,7 +350,7 @@ func _slashes(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> bo
 func _fetches(game: Series, body: Fighter, seat: Controls.Seat) -> void:
 	_move = Move.NONE
 	var home := game.arena.delta(body.center(), body.sword.pos)
-	if body.recharge <= 0.0 and home.length() > 50.0 and home.length() < 180.0:
+	if _lost <= 0.0 and body.recharge <= 0.0 and home.length() > 50.0 and home.length() < 180.0:
 		_way = home.normalized()
 		seat.bearing = _way
 		seat.button(Controls.DODGE, true)

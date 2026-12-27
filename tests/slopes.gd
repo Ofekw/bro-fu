@@ -42,6 +42,7 @@ func _initialize() -> void:
 	_check_slash()
 	_check_parry()
 	_check_disarm()
+	_check_lost()
 	_check_keys()
 	_check_slide()
 	_check_copies()
@@ -272,6 +273,43 @@ func _check_disarm() -> void:
 		_ticks(1)
 		if not body.sword.in_hand():
 			_fail("They can't pick it up again")
+
+
+# A sword that whirls overhead is out of reach, except in a hop. And a computer has to find out first where its own went.
+func _check_lost() -> void:
+	var took := [0, 0]
+	for hops: int in 2:
+		_pair(Vector2(-200, 0), Vector2(200, 0))
+		var body := _game.fighters[0]
+		_game._knock_away(body.sword, body.center(), Vector2.ZERO, Series.DISARM_LOSS)
+		if hops:
+			_press(0, Controls.JUMP)
+		while not body.sword.in_hand() and took[hops] < 90:
+			_ticks(1)
+			took[hops] += 1
+	if took[0] < 23 or took[1] > 17:
+		_fail("A sword overhead is back in their hand after %d ticks, or %d if they hop for it" % took)
+	var soonest := INF
+	var latest := 0.0
+	for key: int in 12:
+		_pair(Vector2(-40, 0), Vector2(40, 0))
+		_game.elapsed = 5.0
+		_game.controls.seats[1].assign(Controls.CPU)
+		var brain := Cpu.new(key, 1)
+		var body := _game.fighters[1]
+		brain.drive(STEP, _game, body, _game.controls.seats[1])
+		body.protection = 5.0
+		_game._knock_away(body.sword, body.center(), Vector2.LEFT, Series.DISARM_LOSS)
+		var gone := 0.0
+		while not body.sword.in_hand() and gone < 4.0:
+			brain.drive(STEP, _game, body, _game.controls.seats[1])
+			_ticks(1)
+			gone += STEP
+			if body.dash > 0.0:
+				soonest = minf(soonest, gone)
+		latest = maxf(latest, gone)
+	if soonest < 0.19 or latest > 2.5:
+		_fail("Computers dash for a sword they've just lost after %.2f s, and have it back after %.1f s at the latest" % [soonest, latest])
 
 
 # On the keyboard W runs up the map there, and Space hops instead of dashing.

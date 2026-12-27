@@ -14,6 +14,8 @@ const HAND := Relief.HAND
 const SHOULDER := Relief.SHOULDER
 ## Feet this far above the ground are over every slash, throw and punch.
 const CLEAR := 14.0
+## How high above their feet somebody gets hold of their sword. Whoever hops catches one that whirls overhead.
+const GRASP := 44.0
 ## From above everyone is round. This is how far it is from their middle to the outside.
 const GIRTH := 11.0
 ## How close to somebody's middle boots have to come down to land on their head.
@@ -156,6 +158,11 @@ static func carry(body: Fighter, travel: Vector2) -> void:
 		body._perch.pos = body.pos
 	else:
 		body.height = maxf(body.height, under)
+
+
+## Whether a sword in the air is too high for them.
+static func overhead(sword: Sword, body: Fighter) -> bool:
+	return sword.over > GRASP + body.height - body.stage.relief.at(body.center())
 
 
 ## Put their feet on the ground once they've come down to it.
