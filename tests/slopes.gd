@@ -27,6 +27,8 @@ const PLATEAU := Rect2(640, 88, 640, 608)
 
 var _game: Series
 var _said: Array[StringName] = []
+# In which ticks whoever fell into a pit was told that it's time to press Jump.
+var _ripe: Array[int] = []
 var _failed := false
 
 
@@ -523,14 +525,22 @@ func _check_pits() -> void:
 func _check_kips() -> void:
 	for keys: bool in [false, true]:
 		var lands := _knock_in([], keys)
+		# When it says it's time for it, that's true from the first moment to the last.
+		var first := _ripe[0] + 1 - lands
+		var last := _ripe[-1] + 1 - lands
+		if last - first < 12:
+			_fail("They have only %d ticks to press Jump as they come down in a pit" % (last - first + 1))
 		for case: Array in [["just before", [-6], true], ["too soon before", [-14], false], ["just after", [4], true],
-				["too long after", [10], false], ["again and again around", range(-20, 20, 4), false]]:
+				["too long after", [10], false], ["again and again around", range(-20, 20, 4), false],
+				["at the first chance before", [first], true], ["at the last chance after", [last], true], ["one moment too late after", [last + 1], false]]:
 			_knock_in(case[1].map(func(tick: int) -> int: return lands + tick), keys)
 			var body := _game.fighters[1]
 			var off := _game.arena.delta(MIDDLE + Vector2(30, 0), body.center())
 			if _said.count(&"kip") != int(case[2]) or Slopes.sunk(body) == case[2] or (case[2] and (off.y < Relief.PIT or absf(off.x) > 13.0)):
 				_fail("With Jump %s they reach the bottom of a pit they spring out %d times and are at %s then, %.0f px high" \
 						% [case[0], _said.count(&"kip"), off, body.height])
+			if case[1][0] < first and _ripe:
+				_fail("With Jump %s they reach the bottom of a pit it's still time for it afterwards" % case[0])
 	var lands := _knock_in([])
 	_knock_in([lands - 3], false, Vector2.LEFT)
 	_ticks(20)
@@ -569,6 +579,7 @@ func _knock_in(presses: Array, keys := false, way := Vector2.DOWN, brain: Cpu = 
 	elif not brain:
 		_steer(1, way)
 	var lands := -1
+	_ripe.clear()
 	for tick: int in 110:
 		if brain:
 			brain.drive(STEP, _game, body, seat)
@@ -578,6 +589,8 @@ func _knock_in(presses: Array, keys := false, way := Vector2.DOWN, brain: Cpu = 
 		elif tick in presses:
 			_press(1, Controls.JUMP)
 		_ticks(1)
+		if Slopes.ripe(body):
+			_ripe.append(tick)
 		if lands < 0 and &"tumble" in _said:
 			lands = tick
 		if lands < 0 and body.daze > 0.0 and body.landing.is_finite() != (_game.arena.relief.pit_at(body.center()) != null):

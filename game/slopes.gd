@@ -278,6 +278,11 @@ static func _braces(body: Fighter, dt: float, seat: Controls.Seat, pit: Relief.P
 		body.braced += dt
 
 
+## Whether it's time to press Jump for whoever comes down in a pit: right now that springs them straight out of it.
+static func ripe(body: Fighter) -> bool:
+	return body.braced == INF and (body._late > 0.0 or plunges(body) <= EARLY)
+
+
 ## Whether they're down in a pit and spring straight out of it in this very tick.
 static func poised(body: Fighter) -> bool:
 	return body._late > 0.0 and body.braced <= EARLY
