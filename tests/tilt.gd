@@ -159,7 +159,7 @@ func _check_turn() -> void:
 	game.event.connect(func(kind: StringName, _a: int, _b: int, _p: Vector2, _v: int) -> void:
 		if kind == &"omen":
 			warnings.append(arena.world_left))
-	for tick: int in roundi(Arena.LYING / STEP) + 2:
+	for tick: int in roundi(game.rules.duration / STEP) + 2:
 		if not arena.turn:
 			_tick(game)
 	if not arena.turn or warnings.size() != 1 or absf(warnings[0] - Series.HEADS_UP) > STEP:

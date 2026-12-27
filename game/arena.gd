@@ -46,16 +46,15 @@ const STANDS := 0.9
 # landing throws them there after that.
 const AFLOAT := 0.12
 const THROW := 14.0
-## How long it lies there.
-const LYING := 12.0
-# The turns the canyon makes by itself, with nobody taking a prize for them.
+# The turns the canyon makes by itself, with nobody taking a prize for them. Those are for good: it stays that way until the
+# round is over.
 const STIRS: Array[Rules.World] = [Rules.World.SWING, Rules.World.ROLL]
 # How many seconds into a round it warns of one. The first prize has just rung by then, and most rounds are over in about
 # six seconds, so any later and a lot of them would never see a turn.
 const FIRST_STIR := Vector2(1.5, 2.5)
-# How many seconds after it has turned back it warns of the next.
+# How many seconds after a prize's effect has worn off it warns of one.
 const NEXT_STIR := Vector2(4.0, 8.0)
-# The same on a map that's played for time: about one every 16 seconds, with the eight it stays turned.
+# The same on a map that's played for time.
 const FIRST_TIMED_STIR := Vector2(4.0, 7.0)
 const NEXT_TIMED_STIR := Vector2(5.0, 8.0)
 # How much longer it holds back for whoever has begun on the prize. Four out of five need no more than this to burst it.
@@ -200,7 +199,7 @@ class Pickup:
 	var cooldown := OPENING_CHARGE
 	var charge_time := OPENING_CHARGE
 	var shield := false
-	## It has come along, or is about to, because the canyon turns by itself. On the other side it's in the middle.
+	## It has come along, or is about to, because the canyon turns by itself. From then on it's always in the middle.
 	var along := false
 	## Goes up each time it's put somewhere, even back where it was.
 	var moves := 0
@@ -272,12 +271,7 @@ class Pickup:
 
 	func _put(stop: int) -> void:
 		_next = stop
-		# One that came along stays where it is until the rock turns back.
-		if not along:
-			_move(_stops[stop])
-
-	func _move(point: Vector2) -> void:
-		pos = point
+		pos = _stops[stop]
 		air = 0
 		moves += 1
 
@@ -286,11 +280,17 @@ class Pickup:
 		cooldown = maxf(cooldown, time)
 		charge_time = cooldown
 
-	## Go along to the middle of the side that has come round, or back to where it was. It shows before it rings there.
-	func follow(middle: Vector2, home: bool) -> void:
-		_move(_stops[_next] if home else middle)
-		along = not home
+	## Go along to the middle of the side that has come round, and stay there. It shows before it rings. The rock never
+	## turns again, so it holds nothing more that changes the world. False if that leaves nothing.
+	func follow(middle: Vector2) -> bool:
+		_stops = [middle]
+		_shelter = _stops
+		_effects.clear()
+		_put(0)
 		wait(PRIZE_PREVIEW)
+		if world:
+			_deal(false)
+		return power or shield
 
 	func pull_in() -> void:
 		_stops = _shelter
@@ -306,7 +306,6 @@ class Pickup:
 	func take() -> bool:
 		if _effects.is_empty() and _deck.is_empty() and not _stock:
 			return false
-		along = false
 		_put((_next + 1) % _stops.size())
 		_deal(world == Rules.World.NORMAL)
 		charge_time = _delay
@@ -481,6 +480,7 @@ var rise: Vector2:
 	get: return view.basis_xform(Vector2(0, -Relief.RISE))
 var night := false
 var world := Rules.World.NORMAL
+## How long that lasts. INF if it stays until the round is over.
 var world_left := 0.0
 var down: float:
 	get: return -1.0 if world == Rules.World.FLIP else 1.0
@@ -1081,9 +1081,8 @@ func station_at(feet: Vector2, stations: Array[Vector2]) -> int:
 	return -1
 
 
-func set_world(effect: Rules.World) -> void:
+func set_world(effect: Rules.World, for_good := false) -> void:
 	var before := down
-	var fell := world == Rules.World.TILT
 	_trials.clear()
 	if world == Rules.World.FLIP or effect == Rules.World.FLIP:
 		spikes_in = maxf(spikes_in, SPIKE_WARNING + 0.1)
@@ -1094,13 +1093,12 @@ func set_world(effect: Rules.World) -> void:
 		_turn_to(Rules.World.NORMAL, world)
 	_due = Rules.World.NORMAL
 	world = effect
-	world_left = LYING if effect == Rules.World.TILT else rules.duration if effect else 0.0
-	# Its clock stands still for as long as an effect lasts, whoever brought that. One fall is enough for a round, so after
-	# that it never starts again.
-	_wind(Vector2.ZERO if effect or fell else _rest)
-	for pad: Pickup in pickups:
-		if pad.along:
-			pad.follow(heart, not effect)
+	world_left = INF if for_good else rules.duration if effect else 0.0
+	# Its clock stands still for as long as an effect lasts, whoever brought that.
+	_wind(Vector2.ZERO if effect else _rest)
+	for pad: Pickup in pickups.duplicate():
+		if pad.along and not pad.follow(heart):
+			pickups.erase(pad)
 	if down != before:
 		# A crate's box stays put, then falls the new way.
 		for crate: Cache in caches:
@@ -1158,9 +1156,8 @@ func _lie_down() -> void:
 
 ## Open the map on its back and leave it there.
 func start_lying() -> void:
-	set_world(Rules.World.TILT)
+	set_world(Rules.World.TILT, true)
 	turn = null
-	world_left = INF
 
 
 ## Once a tick, even while nothing moves: the searches, and any side that'll be needed soon.
@@ -1229,8 +1226,8 @@ func _wind(wait: Vector2) -> void:
 
 
 ## The turn the canyon is about to make by itself, or NORMAL while there's none. It waits for the other side to grow, and
-## a while for whoever has begun on the prize. If this is a map it falls over on, the first one out sets that off. A gun or
-## a shield that's still up comes along to the other side.
+## a while for whoever has begun on the prize. If this is a map it falls over on, the first one out sets that off. The prize
+## comes along to the other side.
 func stirs(begun: bool, someone_out := false) -> Rules.World:
 	if someone_out and _stir == Rules.World.TILT:
 		_stir_in = minf(_stir_in, AFTERSHOCK)
@@ -1243,8 +1240,8 @@ func stirs(begun: bool, someone_out := false) -> Rules.World:
 	for pad: Pickup in pickups:
 		# A second's warning, and then as long as it always shows before it rings.
 		pad.wait(1.0 + PRIZE_PREVIEW)
-		# One that changes the world waits for the way back, and so do all of them while the canyon lies on its back.
-		pad.along = not pad.world and _sides.has(_stir)
+		# There are none while the canyon lies on its back.
+		pad.along = _sides.has(_stir)
 	return _stir
 
 

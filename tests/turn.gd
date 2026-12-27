@@ -629,14 +629,12 @@ func _leave() -> Dictionary:
 	}
 
 
-# With nobody taking anything, the canyon turns by itself: inside its window, with a full second's warning, to a side that
-# has grown by then. It turns back, and some time later it goes again, but never right before the end.
+# With nobody taking anything, the canyon turns by itself once: inside its window, with a full second's warning, to a side
+# that has grown by then. It stays like that until the map is over.
 func _check_restless(mode: Series.Mode) -> void:
 	var timed := mode == Series.Mode.DESK
-	var first := Arena.FIRST_TIMED_STIR if timed else Arena.FIRST_STIR
-	var later := Arena.NEXT_TIMED_STIR if timed else Arena.NEXT_STIR
+	var window := Arena.FIRST_TIMED_STIR if timed else Arena.FIRST_STIR
 	var kinds := {}
-	var again := 0
 	for key: int in 24:
 		var rules := _rules(key % 2 == 0)
 		rules.restless = true
@@ -647,33 +645,22 @@ func _check_restless(mode: Series.Mode) -> void:
 		for tick: int in WAIT:
 			arena.work()
 		var told := _heard(game, rules.seconds if timed else Series.SHRINK)
-		var last: float = (rules.seconds - Series.PHOTO if timed else Series.WARNING) - Series.HEADS_UP
-		# How long after the one before each of them comes. The match clock stops for a turn.
-		var gaps := [first, Vector2.ONE, Vector2.ZERO, Vector2.ONE * (rules.duration - 1), Vector2.ONE, Vector2.ZERO]
-		var before := 0.0
-		var right := told.size() >= 3
-		for i: int in told.size():
-			var part := i % 6
-			var kind: int = told[i - part][3] if part < 3 else NORMAL
-			var gap: float = told[i][0] - before
-			var window: Vector2 = gaps[part] if part or not i else later
-			before = told[i][0]
-			right = right and told[i].slice(1, 4) == [[&"omen", &"world", &"turned"][part % 3], -1, kind]
-			right = right and gap > window.x - 2 * STEP and gap < window.y + 2 * STEP
-			if not part:
-				kinds[kind] = true
-				again += int(i > 0)
-				right = right and before < last + STEP
-				if kind == ROLL and told[i][4] != arena._sides[ROLL].ground.tipped:
-					_fail("Seed %d: the canyon says it rolls the way it didn't grow" % key)
-				if not told[i][5]:
-					_fail("Seed %d: the side the canyon turns to was still growing when it said so" % key)
-		if not right:
+		var kind: int = told[0][3] if told else NORMAL
+		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
+		if story != [[&"omen", -1, kind], [&"world", -1, kind], [&"turned", -1, kind]] or arena.world != kind or arena.world_left != INF:
+			_fail("Seed %d: left alone, the canyon should turn once and stay like that, but %s" % [key, told])
+			continue
+		kinds[kind] = true
+		# The match clock stops for a turn.
+		if (told[0][0] < window.x - 2 * STEP or told[0][0] > window.y + 2 * STEP
+				or absf(told[1][0] - told[0][0] - Series.HEADS_UP) > 2 * STEP or told[2][0] - told[1][0] > 2 * STEP):
 			_fail("Seed %d: left alone, the canyon did this: %s" % [key, told])
+		if kind == ROLL and told[0][4] != arena._sides[ROLL].ground.tipped:
+			_fail("Seed %d: the canyon says it rolls the way it didn't grow" % key)
+		if not told[0][5]:
+			_fail("Seed %d: the side the canyon turns to was still growing when it said so" % key)
 	if kinds.size() != Arena.STIRS.size() or kinds.has(NORMAL):
 		_fail("Left alone, the canyon only makes these turns: %s" % [kinds.keys()])
-	if not again:
-		_fail("Left alone, the canyon never turns a second time")
 
 
 # Play on until this far into the map, and list what the match says about its world: when, what, who brought it, which,
@@ -728,76 +715,75 @@ func _check_patience() -> void:
 			_fail("After %d hits on the prize the canyon waited %.2f s, not %.2f" % [hits, game.elapsed - start, due])
 
 
-# Nobody gets the prize during that second, not even if it was about to ring with them right there. One that changes the
-# world rings once the rock is back, and the turn it brings winds the canyon's clock again.
+# Nobody gets the prize during that second, not even if it was about to ring with them right there. After that it rings for
+# whoever stands in the middle, again and again, and none of them turns the canyon any more. Only where a prize has turned
+# it does the canyon's clock run again, once the rock is back.
 func _check_put_away() -> void:
 	var rules := _rules(true, SWING)
 	rules.restless = true
 	rules.pinata = false
 	var game := _match(6, rules, 2)
 	var pad := game.arena.pickups[0]
+	var takers := []
+	game.event.connect(func(kind: StringName, actor: int, _b: int, _p: Vector2, _v: int) -> void:
+		if kind == &"pickup":
+			takers.append([game.elapsed, actor]))
 	_grow(game.arena)
 	pad.cooldown = STEP
 	game.arena._stir_in = 0.0
 	var told := []
-	for until: float in [rules.duration + 1.1, rules.duration + 4.0]:
-		# Whatever the turn did to them, somebody's standing there again.
+	for until: float in [1.5, 5.0, 9.0]:
+		# Whatever has happened to them, somebody's standing there again.
 		game.fighters[0] = Fighter.new(0, 0, pad.pos, game.arena)
 		told.append_array(_heard(game, until))
-	var takers := told.map(func(news: Array) -> int: return news[2])
-	if takers != [-1, -1, -1, -1, -1, -1, 0, 0, -1] or absf(told[6][0] - told[4][0] - Arena.PRIZE_PREVIEW) > 0.05:
+	if told.map(func(news: Array) -> int: return news[2]) != [-1, -1, -1]:
 		_fail("With somebody at the prize while the canyon turns by itself: %s" % [told])
-	var due := [game.arena._stir_in]
-	_turn(game, SWING)
-	due.append(game.arena._stir_in)
+	if takers.size() != 2 or takers.any(func(news: Array) -> bool: return news[1] != 0) or absf(takers[0][0] - told[1][0] - Arena.PRIZE_PREVIEW) > 0.05:
+		_fail("In a canyon that has turned for good, somebody in the middle should get one prize after another, but %s" % [takers])
+	var other := _match(6, rules, 2)
+	_turn(other, SWING)
+	var due := [other.arena._stir_in]
+	_ticks(other, TURN + 2)
+	_turn(other, SWING)
+	due.append(other.arena._stir_in)
 	if due[0] != INF or due[1] < Arena.NEXT_STIR.x or due[1] > Arena.NEXT_STIR.y:
 		_fail("During a turn somebody brought and after it, the canyon's own is this far off: %s" % [due])
 
 
-# Any other prize comes along to the middle of the other side, with the hits it has had. It goes home with the rock, even
-# if it has burst by then. Once somebody has it, the next one waits at home.
+# Any other prize comes along to the middle of the other side, with the hits it has had, and stays there. The next one waits
+# in the same place, and it's never another turn.
 func _check_along() -> void:
-	for taken: bool in [false, true]:
-		var rules := _rules(true)
-		rules.restless = true
-		rules.first = Rules.First.SUIT
-		var game := _match(6, rules, 2)
-		var arena := game.arena
-		var pad := arena.pickups[0]
-		var home := pad.pos
-		_grow(arena)
-		while not game.pinata.hanging():
-			_tick(game)
-		game._whack(game.fighters[0], Vector2.RIGHT)
-		arena._stir_in = -Arena.PATIENCE
+	var rules := _rules(true)
+	rules.restless = true
+	rules.first = Rules.First.SUIT
+	var game := _match(6, rules, 2)
+	var arena := game.arena
+	var pad := arena.pickups[0]
+	_grow(arena)
+	while not game.pinata.hanging():
 		_tick(game)
-		if not game.coming or _bands(game) != 2 or game.pinata.hanging():
-			_fail("The prize has to keep its hits while the canyon warns, and take no more")
-		_ticks(game, 60 + TURN)
-		if taken:
-			# The edges are on their way. It's in the middle already.
-			arena.pull_in()
-		for ready: bool in [false, true]:
-			_tick(game)
-			if arena.special() != pad or pad.pos.distance_to(arena.heart) > 2 or _bands(game) != 2 or game.pinata.hanging() != ready:
-				_fail("On the other side the prize is at %s with %d bands, and it should be ready: %s" % [pad.pos, _bands(game), ready])
-				return
-			_ticks(game, int(Arena.PRIZE_PREVIEW / STEP))
-		for i: int in 2:
-			game._whack(game.fighters[0], Vector2.RIGHT)
-		if taken:
-			game.fighters[1] = Fighter.new(1, 1, pad.pos, arena)
-			game.pinata.pos = game.fighters[1].center()
-			game.pinata.velocity = Vector2.ZERO
-			_ticks(game, 15)
-			if arena.special() or game.pinata or not pad.world:
-				_fail("Somebody has the prize that came along, and there's another one up")
-		_turn(game, arena.world)
-		_ticks(game, TURN + 2)
-		if arena.special() != pad or _bands(game) != (3 if taken else 1) or game.pinata.loose or game.pinata.hanging():
-			_fail("With the prize %s, it came back with %d bands" % ["taken" if taken else "in the air", _bands(game)])
-		if not taken and pad.pos.distance_to(home) > 2:
-			_fail("The prize came back to %s, not %s" % [pad.pos, home])
+	game._whack(game.fighters[0], Vector2.RIGHT)
+	arena._stir_in = -Arena.PATIENCE
+	_tick(game)
+	if not game.coming or _bands(game) != 2 or game.pinata.hanging():
+		_fail("The prize has to keep its hits while the canyon warns, and take no more")
+	_ticks(game, 60 + TURN)
+	# The edges are on their way. It's in the middle already.
+	arena.pull_in()
+	for ready: bool in [false, true]:
+		_tick(game)
+		if arena.special() != pad or pad.pos.distance_to(arena.heart) > 2 or _bands(game) != 2 or game.pinata.hanging() != ready:
+			_fail("On the other side the prize is at %s with %d bands, and it should be ready: %s" % [pad.pos, _bands(game), ready])
+			return
+		_ticks(game, int(Arena.PRIZE_PREVIEW / STEP))
+	for i: int in 2:
+		game._whack(game.fighters[0], Vector2.RIGHT)
+	game.fighters[1] = Fighter.new(1, 1, pad.pos, arena)
+	game.pinata.pos = game.fighters[1].center()
+	game.pinata.velocity = Vector2.ZERO
+	_ticks(game, 15)
+	if _bands(game) != 3 or game.pinata.hanging() or arena.special() != pad or pad.pos.distance_to(arena.heart) > 2 or pad.world:
+		_fail("Somebody has the prize that came along. The next is at %s with %d bands, and changes the world to %d" % [pad.pos, _bands(game), pad.world])
 
 
 # How many hits the prize still takes, or -1 while there's none up.
@@ -856,7 +842,8 @@ func _check_cut_short() -> void:
 
 
 # In a sword fight it falls onto its back on one of the first two maps, and lies there from the start on one of the next
-# two, and so on. Guns and jobs never have that, and the setting can rule it out or have nothing else.
+# two, and so on. Guns and jobs never have that. The setting can rule it out or have nothing else, and with a fourth value
+# it falls on every map.
 func _check_plans() -> void:
 	var stand := Series.Plan.STAND
 	var fall := Series.Plan.FALL
@@ -877,7 +864,8 @@ func _check_plans() -> void:
 	if firsts.size() != 2:
 		_fail("The canyon always falls over on the same map of a match")
 	for case: Array in [[Rules.Tilt.NEVER, true, Series.Mode.LAST, stand], [Rules.Tilt.SOMETIMES, false, Series.Mode.LAST, stand],
-			[Rules.Tilt.SOMETIMES, true, Series.Mode.DESK, stand], [Rules.Tilt.ALWAYS, true, Series.Mode.LAST, lie]]:
+			[Rules.Tilt.SOMETIMES, true, Series.Mode.DESK, stand], [Rules.Tilt.ALWAYS, true, Series.Mode.LAST, lie],
+			[Rules.Tilt.FALLS, true, Series.Mode.LAST, fall], [Rules.Tilt.FALLS, true, Series.Mode.DESK, stand]]:
 		for key: int in 4:
 			var rules := _tilting()
 			rules.tilt = case[0]
@@ -885,11 +873,13 @@ func _check_plans() -> void:
 			var game := _match(key, rules, 3, case[2])
 			if game._plan != case[3] or game.arena.lies != (case[3] == lie):
 				_fail("With tilt %d, swords %s and mode %d the first map is a %d" % [case[0], case[1], case[2], game._plan])
+			game._plan = stand
+			if game._next_plan() != case[3]:
+				_fail("With tilt %d, swords %s and mode %d the second map isn't like the first" % [case[0], case[1], case[2]])
 
 
 # It warns of a fall a few seconds in, or right after the first one goes down, once it knows how high everything will be.
-# Before the walls come it stands again, and that was it for this round, however much time is left. If the round is over
-# sooner, it falls on the next map.
+# There it lies until the round is over, however long that takes. If the round is over sooner, it falls on the next map.
 func _check_falls() -> void:
 	var out := 0.5
 	var seen := 0
@@ -906,9 +896,10 @@ func _check_falls() -> void:
 		var told := _heard(game, Series.WARNING)
 		game.elapsed = 2.0
 		told.append_array(_heard(game, Series.WARNING))
+		var arena := game.arena
 		var story := told.map(func(part: Array) -> Array: return part.slice(1, 4))
-		if story != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT], [&"omen", -1, NORMAL], [&"world", -1, NORMAL], [&"turned", -1, NORMAL]]:
-			_fail("Seed %d: it should fall over and get up again, but %s" % [key, told])
+		if story != [[&"omen", -1, TILT], [&"world", -1, TILT], [&"turned", -1, TILT]] or not arena.lies or arena.world_left != INF:
+			_fail("Seed %d: it should fall over and stay like that, but %s" % [key, told])
 			continue
 		if game._plan != Series.Plan.STAND:
 			_fail("Seed %d: it has fallen over, and is still going to" % key)

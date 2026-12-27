@@ -83,6 +83,7 @@ func _ready() -> void:
 			_note("BAD SETTINGS FILE / USING DEFAULTS")
 	rules.swords = rules.swords or _asked_for("swords=1")
 	rules.tilt = Rules.Tilt.ALWAYS if _asked_for("tilt=1") else Rules.Tilt.NEVER if _asked_for("tilt=0") else rules.tilt
+	rules.tilt = Rules.Tilt.FALLS if _asked_for("fall=1") else rules.tilt
 	rules.disarms = rules.disarms and not _asked_for("onecut=1")
 	for i: int in Rules.SKILL_NAMES.size():
 		if _asked_for("skill=%d" % i):

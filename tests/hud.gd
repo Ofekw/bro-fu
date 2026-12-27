@@ -1358,8 +1358,8 @@ func _announcer(seats: int) -> void:
 	game.series.map = 2
 	game.series.arena.start_lying()
 	board.open_map()
-	if board._words != "TILT WORLD":
-		_fail("A canyon that has fallen over before the round starts should be named, not \"%s\"" % board._words)
+	if board._words != "TILT WORLD" or board._world_shown():
+		_fail("A canyon that has fallen over before the round starts should be named, not \"%s\", and it needs no ring" % board._words)
 
 
 # In 3D, a world prize fills a ring on the score, and its name springs out of whoever took it: big letters behind the fight

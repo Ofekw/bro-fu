@@ -563,12 +563,14 @@ func _world(sheet: Pen.Sheet, at: Vector2) -> void:
 
 # How full that ring is. It fills until the effect hits, then runs out with it.
 func _share() -> float:
-	var lasts: float = Series.Arena.LYING if series.arena.world == Rules.World.TILT else series.rules.duration
-	return clampf(1.0 - series.coming_in / Series.HEADS_UP if _coming() else series.arena.world_left / lasts, 0.0, 1.0)
+	return clampf(1.0 - series.coming_in / Series.HEADS_UP if _coming() else series.arena.world_left / series.rules.duration, 0.0, 1.0)
 
 
+# One that stays until the round is over has nothing to count down, so its ring goes as soon as it has hit.
 func _world_shown() -> Rules.World:
-	return series.coming if _coming() else series.arena.world
+	if _coming():
+		return series.coming
+	return series.arena.world if series.arena.world_left < INF else Rules.World.NORMAL
 
 
 # Whether a world prize is on its way. One that the end of the map cuts short never hits.

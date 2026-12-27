@@ -339,8 +339,8 @@ func _next_plan() -> Plan:
 		return Plan.LIE
 	if rules.tilt == Rules.Tilt.NEVER or not rules.swords or mode not in [Mode.LAST, Mode.SLAYER]:
 		return Plan.STAND
-	if _plan == Plan.FALL:
-		return _plan
+	if _plan == Plan.FALL or rules.tilt == Rules.Tilt.FALLS:
+		return Plan.FALL
 	if _plans.is_empty():
 		for special: Plan in [Plan.FALL, Plan.LIE]:
 			_plans.append(special)
@@ -970,8 +970,8 @@ func _collect() -> void:
 		arena.pickups.clear()
 
 
-# Every so often the canyon turns by itself, with the same warning as for a prize. Never while a prize is in the air, and
-# never so late that it would get in the way of the end.
+# About once a round the canyon turns by itself, with the same warning as for a prize, and stays like that. Never while a
+# prize is in the air, and never so late that it would get in the way of the end.
 func _stir() -> void:
 	var left := rules.seconds - PHOTO - elapsed if timed else WARNING - elapsed
 	if coming or left <= HEADS_UP or (pinata and pinata.loose):
@@ -1268,7 +1268,8 @@ func _change_world(world: Rules.World, taker: Fighter) -> void:
 	coming_in = 0.0
 	if world == Rules.World.TILT:
 		_plan = Plan.STAND
-	arena.set_world(world)
+	# What nobody brought is there to stay. A prize wears off.
+	arena.set_world(world, not taker)
 	for body: Fighter in fighters:
 		body.align_gravity()
 	if arena.turn:

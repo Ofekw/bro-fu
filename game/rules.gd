@@ -5,8 +5,9 @@ const Powers = preload("res://game/powers.gd")
 # No prize brings TILT, so it isn't in the lists of effects below.
 enum World { NORMAL, FLOAT, HEAVY, FLIP, RUSH, SLOW, SWING, ROLL, TILT }
 enum First { MIX, SUIT, WORLD }
-## When a sword fight has the canyon lie on its back: never, always, or now and then.
-enum Tilt { NEVER, ALWAYS, SOMETIMES }
+## When a sword fight has the canyon lie on its back: never, always, or now and then. With FALLS it falls over in the middle
+## of every round.
+enum Tilt { NEVER, ALWAYS, SOMETIMES, FALLS }
 ## How well computer players fight with a sword.
 enum Skill { CHILLER, TRY_HARD, CRACKED }
 enum Light { MIX, DAY, NIGHT }
@@ -74,7 +75,7 @@ const OPTIONS := {
 	&"stones": TOGGLE,
 	&"still": TOGGLE,
 	&"swords": TOGGLE,
-	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.ALWAYS],
+	&"tilt": [Tilt.NEVER, Tilt.SOMETIMES, Tilt.ALWAYS, Tilt.FALLS],
 	&"disarms": TOGGLE,
 	&"skill": [Skill.CHILLER, Skill.TRY_HARD, Skill.CRACKED],
 	&"light": [Light.MIX, Light.DAY, Light.NIGHT],

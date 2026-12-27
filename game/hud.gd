@@ -810,7 +810,7 @@ func _timer_dial(at: Vector2, tint: Color, radius: int) -> void:
 
 
 func _counter(x: int) -> void:
-	var world := series.arena.world
+	var world := series.arena.world if series.arena.world_left < INF else Rules.World.NORMAL
 	var y := 31 if world else 44
 	plate(x - 108, 10, 216, 68, SOCKET)
 	if mode == Series.Mode.LAST:
