@@ -42,7 +42,7 @@ const PAINT := [Color("4a7f38"), Color("2f5a2b"), Color("1b3a26")]
 const LIPS := [Color("ff9d8c"), Color("df6455"), Color("963848")]
 # How much bigger his chest is than anybody else's: deep, high and wide. And how small his head is on top of it.
 const BULK := Vector3(1.20, 1.10, 1.12)
-const SMALL := 0.93
+const SMALL := 0.84
 const SHOULDER := Vector3(-0.004, 0.110, 0.249)
 # Where the pec on this side sits on his chest.
 const PEC_AT := Vector3(0.090, 0.070, 0.078) * BULK
@@ -122,25 +122,26 @@ var _slack := false
 func _init() -> void:
 	mitt = SKIN
 	super()
-	thigh = 0.305
-	shin = 0.300
+	thigh = 0.362
+	shin = 0.360
 	loin = 0.095
 	trunk = 0.165
-	stands = 0.605
+	stands = 0.727
 	leans = -0.05
 	strides = 0.275
 	rushes = 0.46
-	crouches = 0.560
+	crouches = 0.670
+	stoops = 0.140
 	hip = 0.068
 	toe = 0.150
 	heel = 0.084
-	sole = Vector3(0.160, 0.092, 0.150)
+	sole = Vector3(0.160, 0.092, 0.144)
 	shoulder = SHOULDER
 	arm = 0.250
 	fore = 0.230
 	neck = Vector3(0.012, 0.240, 0)
 	grasp = Vector3(0.0055, 0.093, 0)
-	gait = 2.15
+	gait = 2.45
 	eye_at = Vector3(0.063, 0.081, 0.0245)
 	brow_at = Vector3(0.0665, 0.097, 0.0245)
 	# More jaw than forehead.
@@ -225,11 +226,11 @@ func build_mesh() -> ArrayMesh:
 func _fatigues(kit: Facet, bone: int, shift: int) -> void:
 	kit.paint(FERN)
 	var rings := rows(kit, bone, [
-		Vector4(-0.040, 0.055, 0.064, 0.057), Vector4(0.050, 0.084, 0.088, 0.077), Vector4(0.140, 0.093, 0.083, 0.083),
-		Vector4(0.222, 0.081, 0.069, 0.076), Vector4(0.266, 0.078, 0.067, 0.074),
-	], 7, 0.2) + _hinge(kit, bone + 1, 0.024, Vector3(0.082, 0.064, 0.075)) + rows(kit, bone + 2, [
-		Vector4(0.046, 0.080, 0.080, 0.080), Vector4(0.104, 0.084, 0.100, 0.094), Vector4(0.158, 0.102, 0.112, 0.108),
-		Vector4(0.190, 0.094, 0.102, 0.100), Vector4(0.214, 0.052, 0.058, 0.054),
+		Vector4(-0.040, 0.055, 0.064, 0.057), Vector4(0.055, 0.088, 0.092, 0.082), Vector4(0.155, 0.098, 0.088, 0.089),
+		Vector4(0.262, 0.079, 0.067, 0.074), Vector4(0.322, 0.073, 0.063, 0.070),
+	], 7, 0.2) + _hinge(kit, bone + 1, 0.024, Vector3(0.077, 0.061, 0.071)) + rows(kit, bone + 2, [
+		Vector4(0.046, 0.074, 0.077, 0.075), Vector4(0.088, 0.088, 0.104, 0.098), Vector4(0.134, 0.108, 0.119, 0.115),
+		Vector4(0.170, 0.098, 0.107, 0.104), Vector4(0.194, 0.052, 0.058, 0.054),
 	], 7, 0.2)
 	for i: int in rings.size() - 1:
 		var sides := []
@@ -242,23 +243,23 @@ func _fatigues(kit: Facet, bone: int, shift: int) -> void:
 		# A pocket on the side we see.
 		var out := Vector3(cos(1.05), 0, -sin(1.05))
 		kit.paint(CANVAS)
-		kit.on(bone, out * 0.085 + Vector3(0, 0.170, 0), Vector3(0, 1.05, 0))
+		kit.on(bone, out * 0.087 + Vector3(0, 0.195, 0), Vector3(0, 1.05, 0))
 		_pad(kit, Vector3(0.034, 0.094, 0.084), Vector2(0.88, 0.88))
 		kit.paint(FLAP)
-		kit.on(bone, out * 0.089 + Vector3(0, 0.132, 0), Vector3(0, 1.05, 0))
+		kit.on(bone, out * 0.091 + Vector3(0, 0.157, 0), Vector3(0, 1.05, 0))
 		_pad(kit, Vector3(0.040, 0.028, 0.090), Vector2(0.80, 0.92))
 
 
 # Laced up to the calf, with a sole like a tyre.
 func _army_boot(kit: Facet, bone: int) -> void:
 	kit.paint(BLACKING)
-	kit.skin(rows(kit, bone + 2, [Vector4(0.186, 0.056, 0.062, 0.057), Vector4(0.246, 0.051, 0.057, 0.052), Vector4(shin + 0.004, 0.054, 0.050, 0.049)], 7, 0.2), false, true)
+	kit.skin(rows(kit, bone + 2, [Vector4(0.168, 0.056, 0.063, 0.058), Vector4(0.280, 0.051, 0.058, 0.053), Vector4(shin + 0.004, 0.054, 0.050, 0.049)], 7, 0.2), false, true)
 	kit.petty = true
 	kit.bare = true
 	kit.paint(LACE)
 	kit.on(bone + 2)
-	for i: int in 3:
-		var y := 0.228 + 0.024 * i
+	for i: int in 6:
+		var y := 0.216 + 0.024 * i
 		kit.quad(Vector3(0.0545, y - 0.004, 0.020), Vector3(0.0545, y - 0.004, -0.020), Vector3(0.0545, y + 0.004, -0.020), Vector3(0.0545, y + 0.004, 0.020))
 	kit.bare = false
 	kit.petty = false
@@ -285,7 +286,7 @@ func _army_boot(kit: Facet, bone: int) -> void:
 func _footwear(kit: Facet, limb: int) -> void:
 	_army_boot(kit, limb)
 	var rings := rows(kit, limb + 2, [
-		Vector4(0.150, 0.066, 0.074, 0.068), Vector4(0.164, 0.074, 0.082, 0.076), Vector4(0.186, 0.072, 0.080, 0.074), Vector4(0.200, 0.052, 0.058, 0.054),
+		Vector4(0.144, 0.066, 0.074, 0.068), Vector4(0.159, 0.074, 0.082, 0.076), Vector4(0.182, 0.072, 0.080, 0.074), Vector4(0.197, 0.052, 0.058, 0.054),
 	], 7, 0.2)
 	for i: int in 3:
 		var sides := []
@@ -450,7 +451,7 @@ func _trunk(kit: Facet) -> void:
 	# collarbones.
 	kit.paint(NAPE)
 	kit.skin(rows(kit, CHEST, [Vector4(0.137, 0.052, 0.078, 0.070), Vector4(0.181, 0.049, 0.071, 0.064)], 8, PI / 8)
-		+ rows(kit, HEAD, [Vector4(0.022, 0.047, 0.070, 0.062)], 8, PI / 8), false, false)
+		+ rows(kit, HEAD, [Vector4(0.024, 0.052, 0.076, 0.068)], 8, PI / 8), false, false)
 	kit.paint(SINEW)
 	kit.on(CHEST, Vector3.ZERO, Vector3.ZERO, BULK)
 	kit.bare = true
@@ -766,21 +767,21 @@ func _grins(kit: Facet, y: float) -> void:
 # end turns. The last ones swing.
 func _hair(kit: Facet) -> void:
 	var curls := [
-		[Vector3(0.034, 0.160, 0.016), Vector3(0.094, 0.232, 0.050), 0.043, Vector3(1, -0.4, 0.2)],
-		[Vector3(0.028, 0.160, -0.024), Vector3(0.079, 0.234, -0.063), 0.043, Vector3(0.5, 0.2, -1)],
-		[Vector3(0.012, 0.158, 0.002), Vector3(0.043, 0.282, 0.013), 0.054, Vector3(1, -0.2, 0.2)],
-		[Vector3(-0.040, 0.150, 0), Vector3(-0.063, 0.283, -0.006), 0.060, Vector3(-1, 0, 0.1)],
-		[Vector3(0.004, 0.158, 0.040), Vector3(0.024, 0.236, 0.112), 0.050, Vector3(0.3, -0.3, 1)],
-		[Vector3(0.004, 0.158, -0.040), Vector3(0.020, 0.230, -0.125), 0.050, Vector3(0.2, -0.2, -1)],
-		[Vector3(-0.036, 0.136, 0.046), Vector3(-0.063, 0.221, 0.153), 0.058, Vector3(0, -0.2, 1)],
-		[Vector3(-0.036, 0.138, -0.044), Vector3(-0.054, 0.251, -0.121), 0.056, Vector3(0, 0.3, -1)],
-		[Vector3(-0.070, 0.130, 0.008), Vector3(-0.173, 0.240, 0.028), 0.063, Vector3(-1, 0, 0.2)],
-		[Vector3(-0.046, 0.088, 0.050), Vector3(-0.080, 0.121, 0.190), 0.056, Vector3(0, 0.6, 1)],
-		[Vector3(-0.040, 0.088, -0.050), Vector3(-0.050, 0.132, -0.194), 0.056, Vector3(0, 0.6, -1)],
-		[Vector3(-0.078, 0.078, 0), Vector3(-0.221, 0.119, 0.011), 0.065, Vector3(-0.5, 1, 0)],
-		[Vector3(-0.048, 0.045, 0.050), Vector3(-0.084, 0.032, 0.216), 0.060, Vector3(0, 1, 0.4)],
-		[Vector3(-0.042, 0.045, -0.050), Vector3(-0.056, 0.032, -0.221), 0.060, Vector3(0, 1, -0.4)],
-		[Vector3(-0.072, 0.030, 0), Vector3(-0.221, 0.006, 0), 0.067, Vector3(-0.4, 1, 0)],
+		[Vector3(0.036, 0.152, 0.016), Vector3(0.108, 0.192, 0.056), 0.038, Vector3(1, -0.4, 0.2)],
+		[Vector3(0.030, 0.152, -0.024), Vector3(0.094, 0.196, -0.072), 0.038, Vector3(0.5, 0.2, -1)],
+		[Vector3(0.012, 0.142, 0.002), Vector3(0.062, 0.207, 0.012), 0.046, Vector3(1, -0.2, 0.2)],
+		[Vector3(-0.040, 0.130, 0), Vector3(-0.066, 0.211, -0.008), 0.052, Vector3(-1, 0, 0.1)],
+		[Vector3(0.004, 0.140, 0.040), Vector3(0.030, 0.190, 0.122), 0.046, Vector3(0.3, -0.3, 1)],
+		[Vector3(0.004, 0.140, -0.040), Vector3(0.026, 0.186, -0.134), 0.046, Vector3(0.2, -0.2, -1)],
+		[Vector3(-0.036, 0.118, 0.046), Vector3(-0.064, 0.174, 0.170), 0.056, Vector3(0, -0.2, 1)],
+		[Vector3(-0.036, 0.118, -0.044), Vector3(-0.056, 0.186, -0.156), 0.055, Vector3(0, 0.3, -1)],
+		[Vector3(-0.070, 0.116, 0.008), Vector3(-0.184, 0.182, 0.028), 0.062, Vector3(-1, 0, 0.2)],
+		[Vector3(-0.046, 0.078, 0.050), Vector3(-0.080, 0.090, 0.212), 0.060, Vector3(0, 0.6, 1)],
+		[Vector3(-0.040, 0.078, -0.050), Vector3(-0.052, 0.098, -0.214), 0.060, Vector3(0, 0.6, -1)],
+		[Vector3(-0.078, 0.070, 0), Vector3(-0.232, 0.090, 0.011), 0.066, Vector3(-0.5, 1, 0)],
+		[Vector3(-0.048, 0.034, 0.050), Vector3(-0.084, -0.006, 0.236), 0.065, Vector3(0, 1, 0.4)],
+		[Vector3(-0.042, 0.034, -0.050), Vector3(-0.058, -0.004, -0.240), 0.065, Vector3(0, 1, -0.4)],
+		[Vector3(-0.072, 0.020, 0), Vector3(-0.228, -0.032, 0), 0.070, Vector3(-0.4, 1, 0)],
 	]
 	for i: int in curls.size():
 		_curl(kit, curls[i][0], curls[i][1], curls[i][2], curls[i][3])
@@ -963,7 +964,7 @@ func carry() -> void:
 		bones[PEC + i] = chest * Transform3D(swell, PEC_AT * Vector3(1, 1, 1 - 2 * i) + Vector3(0.026, 0.026, 0) * up)
 	if _dab > 0.0:
 		# The fist waits below his chin, where it hides nothing, and goes up beside his far eye.
-		var fist := Vector3(0.130, -0.120, -0.160).lerp(Vector3(0.080, 0.018 * sin(clock * 11.0), -0.150), _wipe)
+		var fist := Vector3(0.137, -0.130, -0.170).lerp(Vector3(0.084, 0.020 * sin(clock * 11.0), -0.160), _wipe)
 		_place(OFF_X, -trigger, bones[HEAD] * fist, Vector3(1, -0.8, 0.3), smoothstep(0.0, 1.0, _dab))
 
 
@@ -1095,7 +1096,7 @@ func _smooch(side: float, by: float) -> void:
 	var there := {BEND: -0.08, TWIST: 0.54, SIDE: 0.12 if near else -0.28, NOD: -0.45 if near else 0.30, GAZE: 2.89 if near else 0.25, COCK: 0.0}
 	for dial: int in there:
 		dials[dial] = lerpf(dials[dial], there[dial], by)
-	_yearn += Vector3(-0.045 * side, -0.005, 0) * by
+	_yearn += Vector3(-0.052 * side, -0.005, 0) * by
 	if by > 0.4:
 		_lips = KISS
 
@@ -1131,7 +1132,7 @@ func run() -> void:
 	var beat := cos(TAU * stride * way)
 	var stamp := cos(2.0 * TAU * (stride * way - 0.44))
 	hips(0.02, crouches - 0.015 + 0.036 * stamp, rushes if way > 0.0 else -0.10, 0.34 - 0.18 * beat)
-	pace(STAMPEDE, stride * way, 0.085, -0.085, 1.0 if way > 0.0 else 0.75)
+	pace(STAMPEDE, stride * way, 0.085, -0.085, 1.14 if way > 0.0 else 0.85)
 	torso(-0.12, 0.35 + 0.30 * beat)
 	head(0.10 - aim.angle() * 0.40, 0.42)
 	# The fist with the sword stays low and behind him, out of his face.
@@ -1144,9 +1145,9 @@ func run() -> void:
 
 func leap() -> void:
 	var up := clampf(rise / 22.0, 0, 1)
-	hips(0.0, 0.590, 0.10, 0.42)
-	near_foot(0.16, lerpf(0.26, 0.38, up), 0.090, 0.35)
-	far_foot(-0.24, lerpf(0.02, 0.06, up), -0.085, 1.15)
+	hips(0.0, 0.700, 0.10, 0.42)
+	near_foot(0.18, lerpf(0.28, 0.42, up), 0.090, 0.35)
+	far_foot(-0.29, lerpf(0.02, 0.07, up), -0.085, 1.15)
 	torso(-0.12, 0.18)
 	head(-0.25 - aim.angle() * 0.40, 0.45)
 	arms(Vector3(-0.23, -0.25, 0.13), along(Vector3(-1.0, 0.10, 0.15), 0.35), Vector3(0.15, 0.43, -0.02), 0.0, Vector3(-0.8, -0.2, 0.6), Vector3(0.6, -0.4, -0.6), 0.0)
@@ -1156,9 +1157,9 @@ func leap() -> void:
 # Off the wall, and he's an archer: one fist far out in front and the other behind his ear.
 func kick() -> void:
 	var t := clampf(since / 0.22, 0, 1)
-	hips(0.02, 0.610, 0.42, 0.45)
-	near_foot(lerpf(-0.64, -0.50, t), lerpf(0.22, 0.12, t), 0.060, 1.35)
-	far_foot(0.24, 0.40, -0.050, 1.0)
+	hips(0.02, 0.725, 0.42, 0.45)
+	near_foot(lerpf(-0.74, -0.58, t), lerpf(0.26, 0.14, t), 0.060, 1.35)
+	far_foot(0.27, 0.46, -0.050, 1.0)
 	torso(-0.10, 0.30)
 	head(-0.20 - aim.angle() * 0.40, 0.75)
 	arms(Vector3(-0.21, 0.19, 0.10), along(Vector3(-0.35, 1, 0.1), 0.35), Vector3(0.41, 0.18, -0.06), 0.0, Vector3(-1, -0.3, 0.3), Vector3(0.6, -0.6, -0.4), 0.0)
@@ -1169,8 +1170,8 @@ func kick() -> void:
 func fall() -> void:
 	var turn := clock * 2.7
 	var beat := cos(TAU * turn)
-	hips(0.0, 0.600, 0.08, 0.40 - 0.16 * beat)
-	pace(STAMPEDE, turn, 0.085, -0.085)
+	hips(0.0, 0.710, 0.08, 0.40 - 0.16 * beat)
+	pace(STAMPEDE, turn, 0.085, -0.085, 1.14)
 	torso(-0.06, 0.12 + 0.22 * beat)
 	head(0.22 - aim.angle() * 0.40, 0.50)
 	var near := swing(lerpf(0.10, -0.55, _has) - lerpf(0.95, 0.50, _has) * beat, lerpf(1.70, 1.35, _has), 0.25, 0.12)
@@ -1184,9 +1185,9 @@ func flip() -> void:
 	var t := clampf(since / 0.34, 0, 1)
 	var ball := smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.75, 1.0, t))
 	dials[SPIN] = TAU * smoothstep(0.0, 1.0, t)
-	hips(-0.08 * ball, lerpf(0.62, 0.50, ball), 0.10 + 0.55 * ball, 0.25)
-	near_foot(lerpf(0.10, 0.06, ball), lerpf(0.20, 0.40, ball), 0.080, 0.6)
-	far_foot(lerpf(0.02, 0.10, ball), lerpf(0.10, 0.36, ball), -0.080, 0.8)
+	hips(-0.08 * ball, lerpf(0.72, 0.56, ball), 0.10 + 0.55 * ball, 0.25)
+	near_foot(lerpf(0.12, 0.07, ball), lerpf(0.22, 0.44, ball), 0.080, 0.6)
+	far_foot(lerpf(0.02, 0.12, ball), lerpf(0.10, 0.40, ball), -0.080, 0.8)
 	torso(0.45 * ball, 0.10)
 	head(0.55 * ball, 0.35)
 	arms(Vector3(0.22, -0.20, 0.13), Vector3(1.0, -0.35, 0.15), Vector3(0.22, -0.25, 0.00), 0.0, Vector3(-0.6, -0.8, 0.5), Vector3(-0.6, -0.8, -0.5), 0.0)
@@ -1197,12 +1198,12 @@ func flip() -> void:
 func slide() -> void:
 	var way := 1.0 if speed >= 0 else -1.0
 	var thrill := sin(clock * 30.0) * 0.012
-	hips(-0.10 * way, 0.315, -0.34 * way, 0.50 if way > 0.0 else 1.15)
+	hips(-0.10 * way, 0.345, -0.34 * way, 0.50 if way > 0.0 else 1.15)
 	if way < 0:
 		dials[TOES] = PI
 	dials[SPLAY] = 0.30
-	near_foot(-0.24 * way, -0.01, 0.120, 2.9)
-	far_foot(-0.24 * way, -0.01, -0.120, 2.9)
+	near_foot(-0.30 * way, -0.01, 0.120, 2.9)
+	far_foot(-0.30 * way, -0.01, -0.120, 2.9)
 	torso(-0.20 * way, 0.30)
 	head(-0.30 - aim.angle() * 0.30, 0.70)
 	arms(Vector3(-0.31, 0.25 + thrill, 0.20), Vector3(-0.50, 1, 0.1), Vector3(0.33, 0.25 - thrill, -0.14), 1.0, Vector3(-0.5, -0.9, 0.2), Vector3(0.5, -0.9, -0.2), 0.0)
@@ -1213,7 +1214,7 @@ func slide() -> void:
 # Down on both boots and up again at once. Somebody might be looking.
 func land() -> void:
 	var press := exp(-since * 10.0) * thud
-	hips(-0.02, lerpf(stands, 0.42, press), leans + 0.24 * press, 0.90)
+	hips(-0.02, lerpf(stands, 0.50, press), leans + 0.24 * press, 0.90)
 	_plant(0.05 * press)
 	torso(-0.05 + 0.28 * press, 0.72)
 	head(0.02 - 0.10 * press - aim.angle() * 0.40, 1.12)
@@ -1229,25 +1230,25 @@ func cling() -> void:
 	var wall := (0.1875 - ankle) * grip
 	var sway := sin(clock * 1.9)
 	if grip > 0.0:
-		hips(-0.09, 0.540, -0.05, 0.95)
+		hips(-0.09, 0.640, -0.05, 0.95)
 		near_foot(-0.11 + 0.03 * sway, -0.02 + 0.10 * step, 0.120, 0.85)
-		far_foot(wall, 0.25 - 0.10 * step, -0.060, -PI / 2)
+		far_foot(wall, 0.29 - 0.10 * step, -0.060, -PI / 2)
 		torso(0.02, 0.20, -0.06)
 		head(0.02 - aim.angle() * 0.20, 1.20, 0.08)
 		arms(Vector3(-0.10, -0.115, 0.19), Vector3(-0.60, 0.80, 0.10), Vector3(0.2, 0.1, 0), 0.0, Vector3(-0.9, -0.6, 0.3), Vector3(0.6, -0.2, -0.8), 0.0)
-		grab(-1, Vector3(0.160, 1.16 - 0.10 * step, -0.11), Vector3(0.6, -0.2, -0.8))
+		grab(-1, Vector3(0.160, 1.26 - 0.10 * step, -0.11), Vector3(0.6, -0.2, -0.8))
 	else:
 		# Back against it with one sole up, as if he were waiting for a bus. He holds on over his head, so that we get to
 		# see that arm.
-		hips(0.060, 0.530, -0.02, 0.60)
-		near_foot(wall, 0.20 + 0.08 * step, 0.085, PI / 2)
+		hips(0.060, 0.630, -0.02, 0.60)
+		near_foot(wall, 0.24 + 0.08 * step, 0.085, PI / 2)
 		far_foot(0.11 + 0.03 * sway, -0.03 + 0.05 * step, -0.080, 0.75)
 		torso(0.0, 0.20, 0.30)
 		head(0.04 - aim.angle() * 0.20, 1.15, -0.16)
 		arms(Vector3(0.26, -0.14, 0.12), Vector3(0.75, 0.70, 0.10), Vector3(-0.2, 0.2, 0), 0.0, Vector3(-0.3, -1, 0.4), Vector3(0.7, 0.7, -0.3), 0.0)
 		# Without a sword he has that thumb behind his belt.
 		_ease(GUN_X, Vector3(0.11, -0.35, 0.04), Vector3(-1, -0.3, 0.5), 1.0 - _has)
-		grab(-1, Vector3(-0.060, 1.24 - 0.10 * step, -0.12), Vector3(0.7, 0.7, -0.3))
+		grab(-1, Vector3(-0.060, 1.34 - 0.10 * step, -0.12), Vector3(0.7, 0.7, -0.3))
 		_slack = true
 	_bow = 0.16
 	drowsy = 0.35
@@ -1371,8 +1372,8 @@ func sulk() -> void:
 	var sob := _during(t, 0.0, 0.08, 0.10, 0.34) + _during(t, 0.40, 0.48, 0.50, 0.74) + _during(t, 0.80, 0.95, 1.15, 1.80)
 	_wipe = _during(t, 1.70, 2.00, 3.40, 3.75)
 	hips(-0.12, 0.115, -0.04, 0.95)
-	near_foot(0.10, 0, 0.240, -0.25)
-	far_foot(0.34, 0, 0.020, -0.25)
+	near_foot(0.15, 0, 0.290, -0.25)
+	far_foot(0.46, 0, 0.020, -0.25)
 	dials[TOES] = 0.95
 	_wide = -0.40
 	torso(0.38 - 0.14 * sob, 0.25)
