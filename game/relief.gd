@@ -321,6 +321,13 @@ func _has_room(point: Vector2, foot: float, apart: float) -> bool:
 		var cell := Vector2i((spot + Vector2.from_angle(i * TAU / (16 if i > 8 else 8)) * reach).floor())
 		if _HOLDS[ground.cells[posmod(cell.y, ground.rows) * ground.columns + posmod(cell.x, ground.columns)]]:
 			return false
+	# Hardly anything gets this far, and a crumb of rock can still be anywhere between those.
+	var far := foot / Ground.CELL
+	for y: int in range(floori(spot.y - far), ceili(spot.y + far)):
+		var line := posmod(y, ground.rows) * ground.columns
+		for x: int in range(floori(spot.x - far), ceili(spot.x + far)):
+			if _HOLDS[ground.cells[line + posmod(x, ground.columns)]] and spot.distance_to(Vector2(x + 0.5, y + 0.5)) < far:
+				return false
 	return true
 
 

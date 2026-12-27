@@ -638,9 +638,10 @@ func disarm(way: Vector2) -> Hit:
 	if entry > 0.0 or protection > 0.0:
 		return Hit.NONE
 	impact = way
+	var sunk := stage.lies and Slopes.sunk(self)
 	stagger(way, DISARM_PUSH, DISARM_TIME)
 	if stage.lies:
-		rising = KNOCK_LIFT
+		rising = 0.0 if sunk else KNOCK_LIFT
 	else:
 		velocity.y = -KNOCK_LIFT * down
 	protection = MERCY

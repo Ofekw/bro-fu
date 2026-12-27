@@ -136,14 +136,18 @@ func drive(dt: float, game: Series, body: Fighter, seat: Controls.Seat) -> void:
 			_round = -_round
 		if _rival and _move == Move.NONE:
 			_way = _best_way(game, body)
-	if not _rival or body.daze > 0.0 or body.lock > 0.0:
+	if body.daze > 0.0 or body.lock > 0.0:
 		_move = Move.NONE
 		seat.motion(Vector2.ZERO, false)
 		return
 	if Slopes.sunk(body):
-		# Out of that pit first of all.
+		# Out of that pit first of all, even with nobody left to fight.
 		_move = Move.NONE
 		seat.motion(_way if _way else body.heading, false)
+		return
+	if not _rival:
+		_move = Move.NONE
+		seat.motion(Vector2.ZERO, false)
 		return
 	seat.aim = _aim if body.drawn > 0.0 else Slopes.towards(body, _rival).normalized()
 	if _deft and not body.sword.in_hand() and Habits.just_missed(game, body):

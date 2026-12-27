@@ -52,7 +52,10 @@ const UNDERFOOT := 56.0
 const BESIDE := 44.0
 ## Feet no further than this below the edge of a pit get over it in their stride. Below that they're in it.
 const STEP := 14.0
-## Seconds on one knee at the bottom of a pit, once they can do anything at all. Only then they get out again.
+## Coming down faster than this is a landing. It takes a pit, a hop or a cliff.
+const HARD := -285.0
+## Seconds on one knee at the bottom of a pit after the fall, once they can do anything at all. Only then they get out
+## again. Whatever hits them down there doesn't start that all over.
 const FOOTING := 0.35
 # The deeper down, the closer to the middle they are. At the bottom it's this much at most, or the edge would hide them.
 const BED := 16.0
@@ -136,7 +139,7 @@ static func run(body: Fighter, dt: float, seat: Controls.Seat) -> Fighter.Move:
 		return motion
 	body.rising = maxf(-Sword.FALL_SPEED, body.rising - Fighter.GRAVITY * dt)
 	body.height += body.rising * dt
-	var hard := body.rising < -285.0
+	var hard := body.rising < HARD
 	stand(body)
 	return Fighter.Move.LAND if body.ground and hard else motion
 
@@ -253,6 +256,7 @@ static func stand(body: Fighter) -> void:
 	if body.height > under + (0.0 if body.rising > 0.0 else TOUCH):
 		body.ground = null
 		return
+	var hard := body.rising < HARD
 	body.height = under
 	body.rising = 0.0
 	body.air_jump = true
@@ -260,7 +264,7 @@ static func stand(body: Fighter) -> void:
 	body._perch.pos = body.pos
 	body.ground = body._perch
 	if sunk(body):
-		body.knee = maxf(body.daze, body.reel) + FOOTING
+		body.knee = maxf(body.daze, body.reel) + (FOOTING if hard else 0.0)
 
 
 ## The canyon falls over or gets up, so they let go of the ground. When it falls it drops away under them.

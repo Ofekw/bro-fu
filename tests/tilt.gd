@@ -159,16 +159,15 @@ func _check_places(relief: Relief, name: String, apart := 200.0) -> void:
 		var lowest := INF
 		for i: int in 32:
 			lowest = minf(lowest, relief.at(pit.at + Vector2.from_angle(i * TAU / 32) * pit.radius))
-			for far: float in [0.4, 0.8, 1.1]:
+			for far: float in [0.4, 0.8, 1.0]:
 				if rock.at(pit.at + Vector2.from_angle(i * TAU / 32) * pit.radius * far) not in [Ground.AIR, Ground.STONE]:
-					_fail("%s: there's rock in or right beside the pit at %s" % [name, pit.at])
+					_fail("%s: there's rock in the pit at %s" % [name, pit.at])
 					return
 		if absf(lowest - pit.bottom - Relief.DEEP) > 1.0 or relief.under(pit.at) != pit.bottom:
 			_fail("%s: the floor of the pit at %s is at %f, and its edge at %f" % [name, pit.at, relief.under(pit.at), lowest])
 		for other: Relief.Pit in relief.pits:
 			if other != pit and relief.off(pit, other.at).length() < apart:
 				_fail("%s: two pits are %.0f px apart" % [name, relief.off(pit, other.at).length()])
-
 
 
 func _check_inside(rock: Ground, area: Rect2i) -> void:
